@@ -44,15 +44,18 @@ public partial class SpaceBefore : Control
     SpaceChoice Of(Rules.SpaceFight f)
     {
         var fleets = f.Fleets; string place = f.Ground; if (fleets.IsEmpty) { var scene = Rules.SpaceScene.Load(_design, f.Ground); fleets = [scene.Fleet(0, _data), scene.Fleet(1, _data)]; place = SpaceMap.First; }
-        return new SpaceChoice { Fight = f.Id, Place = _grounds.ContainsKey(place) ? place : SpaceMap.First, Side = f.Side, Comes = f.Attacker < 0 ? SpaceChoice.Role.Both : f.Attacker == f.Side ? SpaceChoice.Role.Attack : SpaceChoice.Role.Defend, Grade = _now.Grade, Fleets = fleets };
+        return new SpaceChoice { Fight = f.Id, Place = _grounds.ContainsKey(place) ? place : SpaceMap.First, Side = f.Side, Watch = _now.Watch, Comes = f.Attacker < 0 ? SpaceChoice.Role.Both : f.Attacker == f.Side ? SpaceChoice.Role.Attack : SpaceChoice.Role.Defend, Grade = _now.Grade, Fleets = fleets };
     }
+
+    /// <summary>The classes on this page that are too long to get about in this place.</summary>
+    public string[] Stuck => _now.Fleets.SelectMany(f => f.Ships).Select(s => s.Class).Distinct().Where(c => _page.Narrow(_now.Place, c)).ToArray();
 
     /// <summary>One of the first scenes: its enemy follows the plan it was made for, whatever the player asks for.</summary>
     bool Raid => _now.Fight != SpaceChoice.Own && _fights.Any(f => f.Id == _now.Fight && f.Fleets.IsEmpty);
 
     void Place(int step) { int i = Array.FindIndex(_places, p => p.Id == _now.Place); Go(_places[(i + step + _places.Length) % _places.Length].Id); }
     void Go(string place) { if (place != _now.Place) Change(_now with { Place = place }); }
-    void Lead(int side) { if (side != _now.Side) Change(_now with { Side = side }); }
+    void Lead(int side) { if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) Change(_now with { Side = side, Watch = false }); else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
     void Comes(SpaceChoice.Role role) { if (role != _now.Comes) Change(_now with { Comes = role }); }
     void Grade(Rules.AdmiralGrade grade) { _now = _now with { Grade = grade }; _own = _own with { Grade = grade }; Keep(); }
 

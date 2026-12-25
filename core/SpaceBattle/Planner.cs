@@ -249,6 +249,8 @@ internal sealed class Planner
 
     private const int PlainTurns = 1;           // after so many ticks without a way it looks for one from corner to corner first
     private static readonly (bool Rolls, int Percent)[] TurnsAtRest = { (true, 50) }, TurnsUnderWay = { (true, 50), (true, 20), (true, 10) }; // how fast it glides, percent of top speed, while it turns first
+    private const int CreepPercent = 25;        // of top speed: so slowly it goes on while it lets a friend pass,
+    private static readonly int[] CreepTurns = { 0, 30, -30, 60, -60, 90, -90 }, Creeps = { 100, 200, 300, 450, 600 }; // straight at its place, along its nose, or so many degrees to the side, and for so many ticks
     private const int StandPart = 2;            // half the time that a big ship stands on its way counts on top
     private static readonly int[] EasyShares = { 50, 25 }; // in a narrow gap it keeps off by as much of that little more room, in percent
     private const int SlotPercent = 125;        // a gap that it only just fits through is taken when the way round it is so much longer
@@ -315,6 +317,7 @@ internal sealed class Planner
                 var round = new Circle(met.X, met.Y, Math.Min(d, wide));
                 if (here) foreach (var w in Fly(routes, Slow, OneBend, PlanKind.GiveWay)) yield return w;
                 if (here && d > wide / 2) foreach (var w in Try(s, AllRoutes(s, from, goal, new List<Circle>(s.Rooms) { round }), Full, OneBend, _p.LightUpDegrees, NoStop, PlanKind.GiveWay, round)) yield return w;
+                if (here) foreach (var w in Creeping()) yield return w;
                 if (there) foreach (int wait in Waits) foreach (var w in Halted(wait, PlanKind.GiveWay)) yield return w;
             }
         }
@@ -343,6 +346,22 @@ internal sealed class Planner
                     foreach (int bend in AllBends)
                         if (Trial(s, r, style with { BendPercent = bend }, NoStop, PlanKind.Normal)) yield return true;
             }
+        }
+
+        // it lets the other one pass, but it does not stand: slowly on meanwhile, straight or to one side, then the way from there
+        IEnumerable<bool> Creeping()
+        {
+            int to = SpaceMath.Direction(routes[0].X[0] - from.Xmm, routes[0].Y[0] - from.Ymm);
+            foreach (int way in CreepTurns.Select(turn => SpaceMath.Wrap((long)to + turn * SpaceMath.Degree)).Prepend(s.End == true ? SpaceMath.Wrap((long)from.H + SpaceMath.HalfTurn) : from.H))
+                foreach (int ticks in Creeps)
+                {
+                    var style = new Style(s.End == true, OneBend[0], 100, _p.LightUpDegrees) { Rolls = true, TurnsTo = way, TurnPercent = CreepPercent, CreepTicks = ticks };
+                    var slow = Turn(s, style);
+                    yield return true;
+                    if (slow.F.Length == 0 || !IsSafe(s, slow.F)) break;
+                    foreach (var r in PlainRoutes(s, slow.F[^1].M, goal))
+                        if (Trial(s, r, style, NoStop, PlanKind.GiveWay)) yield return true;
+                }
         }
 
         // at full speed, but slower at each corner where that went wrong
@@ -416,11 +435,12 @@ internal sealed class Planner
         return true;
     }
 
-    /// <summary>The turn at the start of a flight, until the nose is near the direction and the ship flies that way. Empty when it does already.</summary>
+    /// <summary>The turn at the start of a flight, until the nose is near the direction and the ship flies that way, and on at that slow pace when it lets somebody pass. Empty when it does already.</summary>
     private (Frame[] F, Burners[] B) Turn(Search s, Style style)
     {
         var q = s.Q;
         int to = style.TurnsTo!.Value;
+        style = style with { BendPercent = style.TurnPercent, SpeedPercent = style.CreepTicks > 0 ? style.TurnPercent : style.SpeedPercent };
         if (s.TurnOf == (q.Tick, style)) return s.Turn;
         var m = q.From;
         var far = new Route(new[] { m.Xmm + SpaceMath.Scale(4 * _scene.RadiusMm, SpaceMath.Sin(to)) }, new[] { m.Ymm + SpaceMath.Scale(4 * _scene.RadiusMm, SpaceMath.Cos(to)) }, new[] { true });
@@ -429,7 +449,7 @@ internal sealed class Planner
         var f = new List<Frame>();
         var b = new List<Burners>();
         int noseWish = m.H, longest = 4 * q.Class.QuarterTicks;
-        while (f.Count < longest && Math.Abs(SpaceMath.Delta(style.Astern ? SpaceMath.Wrap((long)m.H + SpaceMath.HalfTurn) : m.H, to)) > style.LightUpDegrees * SpaceMath.Degree)
+        while (f.Count < style.CreepTicks || f.Count < longest && Math.Abs(SpaceMath.Delta(style.Astern ? SpaceMath.Wrap((long)m.H + SpaceMath.HalfTurn) : m.H, to)) > style.LightUpDegrees * SpaceMath.Degree)
         {
             pilot.Steer(m, out var thrust, out int nose);
             Flight.Move(ref m, thrust, thrust.Main < 0 ? top * _p.BackSpeedPercent / 100 : top);
@@ -990,7 +1010,7 @@ internal sealed class Planner
     {
         var q = s.Q;
         var c = q.Class;
-        (Frame[] F, Burners[] B)? before = style.TurnsTo != null ? Turn(s, style with { BendPercent = style.TurnPercent }) : wait == NoStop || style.CornerByCorner && q.From.Speed == 0 && q.From.W == 0 ? null : Halt(s, wait, wait > 0 && q.TurnsMeanwhile ? Along(route, style, Rest(s)) : null);
+        (Frame[] F, Burners[] B)? before = style.TurnsTo != null ? Turn(s, style) : wait == NoStop || style.CornerByCorner && q.From.Speed == 0 && q.From.W == 0 ? null : Halt(s, wait, wait > 0 && q.TurnsMeanwhile ? Along(route, style, Rest(s)) : null);
         int lead = before?.F.Length ?? 0;
         var m = lead > 0 ? before!.Value.F[^1].M : q.From;
         long top = Flight.TopSpeed(c, q.EngineHits), topAstern = top * _p.BackSpeedPercent / 100; // rule: m7-space-battle §4.5
@@ -1037,14 +1057,14 @@ internal sealed class Planner
             _frames.Add(new Frame(m, thrust)); _burners.Add(pilot.B);
         }
         if (_frames.Count == 0 && lead == 0) { _frames.Add(new Frame(m, Thrust.None)); _burners.Add(pilot.B); }
-        int arrive = lead + _frames.Count;
+        int arrive = lead + _frames.Count, last = lastBurn >= 0 ? lead + lastBurn : style.TurnsTo != null ? lead - 1 : -1; // the first turn may have been the last burn
         if (q.Facing is int facing) arrive = Math.Max(arrive, lead + lastBurn + 1 + SwingTicks(c, lastBurn >= 0 ? _frames[lastBurn].M : m, facing));
         if (s.NoseAlong)
         {
             var start = lead > 0 ? before!.Value.F[^1].M : q.From;
             if (!NoseIsAlong(m.H, style.Astern, route, start)) { _trouble = route.Last - 1; return true; }
         }
-        int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c) / StandPart); // stern first pays a margin. rule: m7-space-battle §7.4
+        int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c) / StandPart);
         if (!Better(s, cost, burns, slowest, way)) return true;
         var frames = new Frame[lead + _frames.Count];
         var lights = new Burners[frames.Length];
@@ -1053,7 +1073,7 @@ internal sealed class Planner
         // after the last burn the nose is free: it turns to the arrival facing while the ship slides. rule: m7-space-battle §5.3, §8 (Move)
         if (q.Facing is int face)
         {
-            int k = lastBurn < 0 ? 0 : lead + lastBurn + 1;
+            int k = last + 1;
             var n = k == 0 ? q.From : frames[k - 1].M;
             for (; k < frames.Length; k++)
             {
@@ -1068,7 +1088,7 @@ internal sealed class Planner
         passes.RemoveRange(0, Math.Max(0, passes.Count - Math.Max(1, q.Points.Count))); // a place it flew to for room to turn in is no waypoint
         s.Best = new Found(new Plan
         {
-            Frames = frames, Burners = lights, Start = q.Tick, LastBurn = lastBurn < 0 ? -1 : lead + lastBurn, Astern = style.Astern, Kind = kind,
+            Frames = frames, Burners = lights, Start = q.Tick, LastBurn = last, Astern = style.Astern, Kind = kind,
             GoalX = goal.X, GoalY = goal.Y, Bold = s.Bold, Anew = s.Why == PlanReason.Blocked, FirstPoint = q.PlansTo - passes.Count + 1, Passes = passes.ToArray(),
             Pieces = ImmutableArray.Create(new Piece(route, style, wait, kind, round, s.Bold) { From = q.PlansTo - Math.Max(1, q.Points.Count) + 1, To = q.PlansTo }),
         }, cost, burns, slowest, way) { Side = s.Attack.PassSide };

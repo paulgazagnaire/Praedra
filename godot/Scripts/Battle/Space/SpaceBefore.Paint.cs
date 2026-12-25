@@ -107,7 +107,7 @@ public partial class SpaceBefore
     {
         bool vast = Vast; int which = Array.FindIndex(_places, p => p.Id == _now.Place); var map = _places[which]; float size = ChartSize; var ground = _grounds[map.Id];
         if (_charts.TryGetValue((map.Id, true, vast), out var chart) || _charts.TryGetValue((map.Id, true, !vast), out chart)) { var wide = chart.GetSize() / Fine; DrawTextureRect(chart, new Rect2(Whole(ChartMid - wide / 2), wide), false); }
-        Centred(map.Title, Mid, 8, White, 48); Centred(place.Words == "" ? SpaceMap.Of(map.Id).Words : place.Words, Mid, 62, Look.Text); Centred($"{which + 1} of {_places.Length}", Mid, 84, Look.Muted);
+        Centred(map.Title, Mid, 8, White, 48); Centred(place.Words == "" ? SpaceMap.Of(map.Id).Words : place.Words, Mid, 62, Look.Text); var stuck = Stuck; if (stuck.Length == 0) Centred($"{which + 1} of {_places.Length}", Mid, 84, Look.Muted); else Centred($"The {string.Join(" and the ", stuck)} {(stuck.Length == 1 ? "is" : "are")} too long for the lanes in here.", Mid, 84, Ui.Warn);
         float aside = Math.Max(184, _places.Max(p => Wide(p.Title, 48)) / 2 + 24); /* the same for all places: the next click hits the arrow again */ foreach (var (name, x, pic, step) in new[] { ("before", MathF.Round(Mid - aside - 16), _left, -1), ("next", MathF.Round(Mid + aside), _right, 1) }) { DrawTextureRect(pic, new Rect2(x, 26, 16, 28), false, Over(name) ? White : Look.Text); Take(name, new Rect2(x - 22, 10, 60, 60), () => Place(step)); }
         
         SpaceChart.Marks(this, ground, ChartMid, size);
@@ -155,7 +155,7 @@ public partial class SpaceBefore
 
     void Enemy(float y)
     {
-        float left = Size.X - Edge - RightWide; int mine = _now.Mine.Worth(_data), theirs = _now.Theirs.Worth(_data); Push("fair", "Another fair enemy", new Rect2(left, y, 156, 30), false, Fair); if (mine == 0 || theirs == 0) return; var (words, warn) = Odds(mine, theirs); Put(words, Math.Min(left + 170, left + RightWide - Wide(words)), y + 5, warn ? Ui.Warn : Look.Muted);
+        float left = Size.X - Edge - RightWide; int mine = _now.Mine.Worth(_data), theirs = _now.Theirs.Worth(_data); Push("fair", "Another fair enemy", new Rect2(left, y, 156, 30), false, Fair); if (mine == 0 || theirs == 0) return; var (words, warn) = Odds(mine, theirs); if (_now.Watch) (words, warn) = (!words.Contains("stronger") && !words.Contains("strong") ? words : $"The {((theirs > mine) == (_now.Side == 0) ? "Collective" : "Hand")} is stronger.", false); Put(words, Math.Min(left + 170, left + RightWide - Wide(words)), y + 5, warn ? Ui.Warn : Look.Muted);
     }
     /// <summary>What the difference means, in words: within a tenth it is even.</summary>
     public static (string Words, bool Warn) Odds(int mine, int theirs)
@@ -168,8 +168,8 @@ public partial class SpaceBefore
     void Below()
     {
         float y = Size.Y - 164; void Row(string label, string what, (string Text, bool On, Action Press)[] keys) { Put(label, Edge, y + 6, Look.Muted); float x = Edge + 92; for (int i = 0; i < keys.Length; i++) { float wide = MathF.Round(Wide(keys[i].Text)) + 26; Push($"{what} {i}", keys[i].Text, new Rect2(x, y, wide, 32), keys[i].On, keys[i].Press); x += wide + 3; } y += 40; }
-        Row("You lead", "lead", new[] { "The Hand", "The Collective" }.Select((t, i) => (t, _now.Side == i, (Action)(() => Lead(i)))).ToArray()); Row("You", "comes", new[] { "Defend", "Attack", "Both arrive" }.Select((t, i) => (t, (int)_now.Comes == i, (Action)(() => Comes((SpaceChoice.Role)i)))).ToArray()); if (Raid) Put("The enemy", Edge, y + 6, Look.Muted); if (Raid) Put("has a plan of its own", Edge + 92, y + 6, Look.Text); else Row("The enemy", "enemy", new[] { "Easy", "Normal", "Hard" }.Select((t, i) => (t, (int)_now.Grade == i, (Action)(() => Grade((Rules.AdmiralGrade)i)))).ToArray());
+        Row("You lead", "lead", new[] { "The Hand", "The Collective", "Nobody" }.Select((t, i) => (t, _now.Watch ? i == 2 : _now.Side == i, (Action)(() => Lead(i)))).ToArray()); Row(!_now.Watch ? "You" : _now.Side == 0 ? "The Hand" : "Collective", "comes", (_now.Watch ? new[] { "Defends", "Attacks", "Both arrive" } : ["Defend", "Attack", "Both arrive"]).Select((t, i) => (t, (int)_now.Comes == i, (Action)(() => Comes((SpaceChoice.Role)i)))).ToArray()); if (Raid) Put("The enemy", Edge, y + 6, Look.Muted); if (Raid) Put("has a plan of its own", Edge + 92, y + 6, Look.Text); else Row(_now.Watch ? "Both play" : "The enemy", "enemy", new[] { "Easy", "Normal", "Hard" }.Select((t, i) => (t, (int)_now.Grade == i, (Action)(() => Grade((Rules.AdmiralGrade)i)))).ToArray());
         float x = Edge; foreach (var (name, text, key, press) in new (string, string, string, Action)[] { ("back", "Back", "Esc", () => Back?.Invoke()), ("help", "Controls", "", Help), ("old", "The old battle", "", () => Old?.Invoke()) }) { bool over = Over(name); Put(text, x, Size.Y - 32, over ? White : Look.Text); float wide = Wide(text); if (key != "") { Put(key, x + wide + 8, Size.Y - 32, Dim); wide += 8 + Wide(key); } Take(name, new Rect2(x - 8, Size.Y - 38, wide + 16, 32), press); x += wide + 28; }
-        var go = new Rect2(Size.X - Edge - RightWide, Size.Y - 76, RightWide, 62); bool ready = _now.Ready; Push("start", ready ? "To battle" : "Both sides need a ship", go, ready, Start, ready ? 32 : 16); if (ready) ToRight("Enter", go.End.X - 10, go.End.Y - 24, Look.Muted);
+        var go = new Rect2(Size.X - Edge - RightWide, Size.Y - 76, RightWide, 62); bool ready = _now.Ready; Push("start", ready ? _now.Watch ? "Watch" : "To battle" : "Both sides need a ship", go, ready, Start, ready ? 32 : 16); if (ready) ToRight("Enter", go.End.X - 10, go.End.Y - 24, Look.Muted);
     }
 }
