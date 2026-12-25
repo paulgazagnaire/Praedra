@@ -39,8 +39,8 @@ public sealed partial class SpaceLoading : Control
 
     public override void _Draw()
     {
-        float per = Math.Max(0.5f, GetViewport().GetScreenTransform().Scale.X), mid = Size.X / 2; _shade.SetShaderParameter("page", Size); _shade.SetShaderParameter("dot", MathF.Max(1, MathF.Round(2 * per))); _shade.SetShaderParameter("per", per);
-        _shade.SetShaderParameter("gas", new Vector3(_place.Ground.R, _place.Ground.G, _place.Ground.B)); _shade.SetShaderParameter("solid", new Vector3(_place.Solid.R, _place.Solid.G, _place.Solid.B));
+        float per = Math.Max(0.5f, GetViewport().GetScreenTransform().Scale.X), mid = Size.X / 2; _shade.Put("page", Size); _shade.Put("dot", MathF.Max(1, MathF.Round(2 * per))); _shade.Put("per", per);
+        _shade.Put("gas", new Vector3(_place.Ground.R, _place.Ground.G, _place.Ground.B)); _shade.Put("solid", new Vector3(_place.Solid.R, _place.Solid.G, _place.Solid.B));
         if (_painting is { IsCompleted: true } done) { _painting = null; if (done.IsFaulted) GD.PushWarning($"no chart: {done.Exception.InnerException?.Message}"); else _chart = done.Result.Texture(); }
         var at = SpaceBefore.ChartMidOf(Size); if (_chart != null) { var wide = _chart.GetSize() * Math.Max(1, Mathf.RoundToInt(per)) / per; DrawTextureRect(_chart, new Rect2(((at - wide / 2) * per).Round() / per, wide), false); SpaceChart.Marks(this, _ground, at, _points); }
         Middle(_title, mid, 8, White, 48); Middle(_line, mid, 62, Look.Text); for (int k = 0; k < 2; k++) Fleet(k == 0 ? _side : 1 - _side, k == 0);

@@ -38,7 +38,7 @@ public sealed partial class SpacePane : Control
     public void Tell(bool on, float dt, float points, Action<SpacePane> write)
     {
         On = on; _lit = Mathf.MoveToward(_lit, on ? 1 : 0, dt / Takes); if (on) { _now.Clear(); Spots.Clear(); write(this); if (!Same()) { (_now, _drawn) = (_drawn, _now); QueueRedraw(); } }
-        Visible = _lit > 0; MouseFilter = Holds && on ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore; if (Visible) { _words.SetShaderParameter("lit", _lit); _words.SetShaderParameter("points", points); }
+        Visible = _lit > 0; MouseFilter = Holds && on ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore; if (Visible) { _words.Put("lit", _lit); _words.Put("points", points); }
     }
     bool Same() { if (_now.Count != _drawn.Count) return false; for (int i = 0; i < _now.Count; i++) if (_now[i] != _drawn[i]) return false; return true; }
 
@@ -92,7 +92,7 @@ public sealed partial class SpaceShade : Control
         {
             var p = _all[i]; var d = p.Dark; _place[i] = new Vector4(d.Position.X, d.Position.Y, d.End.X, d.End.Y); _fades[i] = p.Fades; _lit[i] = d.HasArea() ? p.Lit : 0; now[i] = _lit[i] <= 0 ? default : new Rect2(d.Position - new Vector2(p.Fades.X, p.Fades.Y), d.Size + new Vector2(p.Fades.X + p.Fades.Z, p.Fades.Y + p.Fades.W)).Intersection(frame);
         }
-        _dark.SetShaderParameter("place", _place); _dark.SetShaderParameter("fades", _fades); _dark.SetShaderParameter("lit", _lit); _dark.SetShaderParameter("many", _all.Length); _dark.SetShaderParameter("points", points); if (!now.AsSpan().SequenceEqual(_drawn)) { _drawn = now; QueueRedraw(); }
+        _dark.Put("place", _place); _dark.Put("fades", _fades); _dark.Put("lit", _lit); _dark.Put("many", _all.Length); _dark.Put("points", points); if (!now.AsSpan().SequenceEqual(_drawn)) { _drawn = now; QueueRedraw(); }
     }
     public override void _Draw() { for (int i = 0; i < _drawn.Length; i++) if (_drawn[i].HasArea()) DrawRect(_drawn[i], new Color(i / 255f, 0, 0)); }
     /// <summary>For the check: how much of the picture is more than half covered.</summary>
