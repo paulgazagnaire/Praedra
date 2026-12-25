@@ -85,7 +85,7 @@ public sealed partial class SpaceBattle
                     if (plain || !x.Out) break;
                     if (!s.Out || s.Side != side) continue;
                     plain = Sight.Sees(ToSee(x, eyes[s.Id]), x.Class, x.M);
-                    fire |= !plain && (Tick <= x.FiredUntil || x.JumpAt >= 0) && Sight.SeesFire(eyes[s.Id], x.Class, x.M); // a jump drive that counts down shines as guns do. rule: m7-space-battle §13.5, §19.4
+                    fire |= !plain && (Tick <= x.FiredUntil || x.JumpAt >= 0 || Shines(x)) && Sight.SeesFire(eyes[s.Id], x.Class, x.M); // a jump drive that counts down shines as guns do. rule: m7-space-battle §13.5, §19.4
                 }
                 bool stop = !plain && Tick <= x.ShownUntil, now = plain || fire || stop, before = (x.SeenBy & Bit(side)) != 0;
                 x.ShownByFire = !plain && fire; x.ShownByStop = stop && !fire;
@@ -102,13 +102,18 @@ public sealed partial class SpaceBattle
         }
     }
 
+    /// <summary>In a chase the drives of the hunted shine until they are cold, and those of the hunters for as long: they have just come out of the Deep behind them. A rock hides it. rule: m7-pursuit §C4</summary>
+    private bool Shines(SpaceShip x) => Scene.HotSide >= 0 && x.Squadron == null && Tick < Data.Params.HotDriveTicks;
+
     // ---- the end. rule: m7-space-battle §15
 
     /// <summary>Its guns can do something to this ship now, wherever the two are.</summary>
     internal bool CanHurt(SpaceShip s, SpaceShip t, bool engines = true) => HurtsFrom(s, t, engines) > 0;
 
     /// <summary>As <see cref="CanHurt"/>, but with the target's shield up again, if its generator still works: so it meets the hunters. rule: m7-pursuit §C1</summary>
-    internal bool CanHurtRested(SpaceShip s, SpaceShip t) => HurtsFrom(s, t, true, t.Hits(SpaceSystem.ShieldGen) < SpaceDamage.Broken && SpaceDamage.ShieldCap(t.Class, t.Hull) > 0) > 0;
+    internal bool CanHurtRested(SpaceShip s, SpaceShip t) => HurtsRestedFrom(s, t) > 0;
+    /// <summary>The longest reach of its guns that can do something to this ship then; 0 when none can.</summary>
+    internal int HurtsRestedFrom(SpaceShip s, SpaceShip t) => HurtsFrom(s, t, true, t.Hits(SpaceSystem.ShieldGen) < SpaceDamage.Broken && SpaceDamage.ShieldCap(t.Class, t.Hull) > 0);
 
     /// <summary>The longest reach of its guns that can do something to this ship now; 0 when none can.</summary>
     private int HurtsFrom(SpaceShip s, SpaceShip t, bool engines = true) => HurtsFrom(s, t, engines, t.Shield > 0);

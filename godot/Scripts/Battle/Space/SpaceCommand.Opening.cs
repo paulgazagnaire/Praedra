@@ -22,7 +22,7 @@ public partial class SpaceCommand
 
     void OpenUp()
     {
-        if (!Opens || Fought > 0 || _view.Tick > 0 || _view.Marks.IsEmpty) return; _comes = _view.Marks.OrderByDescending(m => m.Class.LengthMm).ThenBy(m => m.Id).ToArray(); _open = 0; _homewards = false; _places.Clear(); _place = _saidPlaces = 0;
+        if (!Opens || Fought > 0 || _view.Tick > 0 || _view.Marks.IsEmpty && Chase == null) return; _comes = _view.Marks.OrderByDescending(m => m.Class.LengthMm).ThenBy(m => m.Id).ToArray(); _open = 0; _homewards = false; _places.Clear(); _place = _saidPlaces = 0;
         foreach (var m in _comes) { var s = _s.Ships[m.Id]; s.Stands = Pose(Place(m.Motion), Deg(m.Motion.H)); s.Comes = -1; s.Goes = 1; }
         var left = _comes.ToList(); float at = SeesOurs; while (left.Count > 0)
         {
@@ -36,7 +36,8 @@ public partial class SpaceCommand
     /// <summary>The nearest picture, from ten kilometres on, that holds the player's ships and every place where an enemy came out of the Deep, free of everything that is written; the whole field at most.</summary>
     (Vector3 Look, float Across) Opened()
     {
-        var all = Own().Select(s => (_s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, _s.Ships[s.Id].Kind.Length * RingWide)).Concat(_comes.Select(m => (Place(m.Motion) with { Y = 0 }, m.Class.LengthMm / 1000f * RingWide))).ToArray();
+        var all = Own().Select(s => (_s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, _s.Ships[s.Id].Kind.Length * RingWide)).Concat(_comes.Select(m => (Place(m.Motion) with { Y = 0 }, m.Class.LengthMm / 1000f * RingWide)))
+            .Concat(_view.Ships.Where(s => s.Side != Side).Select(s => (_s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, _s.Ships[s.Id].Kind.Length * RingWide))).ToArray(); // in a chase they are in sight from the start
         return Frame(all, (_eye.Whole.Look.Lerp(all[0].Item1, 0.5f), SpaceEye.Fighting), _eye.Whole.Across, Places(true).ToArray()) ?? _eye.Whole;
     }
 
