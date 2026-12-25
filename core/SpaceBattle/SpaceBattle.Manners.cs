@@ -19,7 +19,7 @@ public sealed partial class SpaceBattle
     /// <summary>The class of a ship as its helm takes it for this attack: with the ranges that its manner asks for; null = its own. rule: m7-space-battle §22.6, §23.2</summary>
     private SpaceClass? HelmOf(SpaceShip s, SpaceOrder o) => o.Kind != SpaceOrderKind.Attack ? null : o.Manner switch
     {
-        AttackManner.Hold => ToHold(s.Class),
+        AttackManner.Hold => ToHold(s, _ships[o.Target]),
         AttackManner.KeepAway when !AttackFlights.Hounds(s.Class, _ships[o.Target].Class) => FarOff(s, _ships[o.Target]),
         _ => null,
     };
@@ -38,8 +38,8 @@ public sealed partial class SpaceBattle
         return false;
     }
 
-    /// <summary>Who sees the target changes all the time, and with it the distance it keeps.</summary>
-    private void KeepRange(SpaceShip s) { if (s.Order is { Manner: AttackManner.KeepAway } o) s.Helm = HelmOf(s, o); }
+    /// <summary>Who sees the target changes all the time, and with it the distance it keeps; so does the way in which the hull of a held ship lies.</summary>
+    private void KeepRange(SpaceShip s) { if (s.Order is { Manner: AttackManner.KeepAway or AttackManner.Hold } o) s.Helm = HelmOf(s, o); }
 
     /// <summary>
     /// The place that a ship which attacks from behind flies to. Not behind its target yet: round it, outside the reach of its guns, to its stern. Behind it: a small ship and one that
