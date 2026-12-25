@@ -18,6 +18,9 @@ public sealed record SpaceParams
     /// <summary>Top speed = base + per sublight point, metres a second. Ship specs. rule: m7-space-battle §3</summary>
     public int SpeedBaseMps { get; init; } = 28;
     public int SpeedPerPointMps { get; init; } = 14;
+    /// <summary>All ships, not the squadrons: top speed and with it the push, so the time to full speed stays; and how fast they turn. Paul, 2026-12-25. rule: m7-space-battle §3</summary>
+    public int ShipSpeedPercent { get; init; } = 115;
+    public int ShipTurnPercent { get; init; } = 120;
     /// <summary>Sight = base + per detection point, metres. Brief. rule: m7-space-battle §3</summary>
     public int SightBaseM { get; init; } = 2000;
     public int SightPerPointM { get; init; } = 100;
@@ -46,10 +49,21 @@ public sealed record SpaceParams
     /// <summary>Clear space of a ship, across. Brief (audit 4). rule: m7-space-battle §6.1</summary>
     public int ClearSpaceM { get; init; } = 1000;
     /// <summary>
-    /// How far apart the middles of two ships always stay: the clear space, or half of both lengths together when that is more, so that nobody flies through the hull of a very long one however
-    /// the two lie. rule: m7-space-battle §6.1
+    /// How far apart the middles of two ships lie where somebody chose the places: at the start, in a line, a column or a wedge, beside the friend an escort goes with, behind a stern; and how
+    /// far apart two enemies always stay. The clear space, or half of both lengths together when that is more, so that nobody flies through the hull of a very long one however the two lie.
+    /// rule: m7-space-battle §6.1
     /// </summary>
     internal long ClearMm(SpaceClass a, SpaceClass b) => Math.Max(ClearSpaceM * 1000L, (a.LengthMm + b.LengthMm) / 2);
+    /// <summary>
+    /// The box of a ship is its hull: one that is sent to a place shuts there for its friends only the room of its own hull, length by width, turned as it lies, and so much air. -1 = the clear
+    /// space, all round. Paul, 2026-12-25. rule: m7-space-battle §6.1
+    /// </summary>
+    public int HullGapM { get; init; } = 40;
+    /// <summary>Friends pass over and under one another: under way they keep only this far apart, or as far as their hulls side by side when that is less. -1 = the clear space. rule: m7-space-battle §6.1</summary>
+    public int PassM { get; init; } = 300;
+    /// <summary>How far apart the middles of two ships stay while one of them is under way, however they lie. rule: m7-space-battle §6.1</summary>
+    internal long PassMm(SpaceClass a, SpaceClass b) => a.Side != b.Side || PassM < 0 ? ClearMm(a, b)
+        : Math.Min(PassM * 1000L, HullGapM < 0 ? ClearMm(a, b) : (a.WidthMm + b.WidthMm) / 2 + HullGapM * 1000L);
     /// <summary>Room to a rock beyond half the ship's length. DEFAULT. rule: m7-space-battle §6.2</summary>
     public int RockMarginM { get; init; } = 50;
 
@@ -116,6 +130,7 @@ public sealed record SpaceParams
     public int RaidBackPercent { get; init; } = 33;
     /// <summary>The raid is given up when a big ship of it is below this percent of its hull and fewer than three engines are dead. rule: m7-space-battle §19.7</summary>
     public int RaidGiveUpPercent { get; init; } = 30;
+    public int RaidEscortPercent { get; init; } = 15;
     /// <summary>A small ship without a shield goes home alone below this percent of its hull. rule: m7-space-battle §19.7</summary>
     public int RaidLoneHullPercent { get; init; } = 60;
     /// <summary>A ship that has found no way under way for so long may turn on the spot, or lie still and let another pass. rule: m7-space-battle §10.6</summary>

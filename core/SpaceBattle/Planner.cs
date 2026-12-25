@@ -174,7 +174,8 @@ internal sealed class Planner
         foreach (var g in goals)
         {
             var points = new List<(long X, long Y)>(g);
-            for (int i = 0; i < points.Count; i++) points[i] = FreePlace(s.Q.Class, points[i], s.Q.Movers, s.Q.From, null, s.Q.Plain);
+            for (int i = 0; i < points.Count; i++) points[i] = FreePlace(s.Q.Class, points[i], s.Q.Movers, s.Q.From, null, s.Q.Plain,
+                (i == points.Count - 1 ? s.Q.Facing : null) ?? (i > 0 ? SpaceMath.Direction(points[i].X - points[i - 1].X, points[i].Y - points[i - 1].Y) : null));
             if (points.Count == 1 && goals.Count == 1 && !s.Yields && !s.OnlyClear && AllRoutes(s, s.Q.From, points, s.Rooms).Count == 0 && UpTo(s, points[0]) is { } place) points[0] = place;
             all.Add(points);
         }
@@ -610,7 +611,7 @@ internal sealed class Planner
             {
                 var at = (X: x + dx * k / Math.Max(1, d), Y: y + dy * k / Math.Max(1, d));
                 foreach (var o in s.Q.Movers)
-                    if (o.Settled && SpaceMath.Length(at.X - o.Rest.Xmm, at.Y - o.Rest.Ymm) < _p.ClearMm(c, o.Class) + spare) { if (last != null) s.ShutBy = o.Id; return last; }
+                    if (o.Settled && SpaceMath.Length(at.X - o.Rest.Xmm, at.Y - o.Rest.Ymm) < _p.PassMm(c, o.Class) + spare) { if (last != null) s.ShutBy = o.Id; return last; }
                 last = at;
             }
             (x, y) = (ways[0].X[i], ways[0].Y[i]);
@@ -691,7 +692,7 @@ internal sealed class Planner
         {
             if (!o.Settled) continue;
             var m = o.Rest;
-            long least = _p.ClearMm(c, o.Class);
+            long least = _p.PassMm(c, o.Class);
             if (Routes.Near(x, y, ex, ey, m.Xmm, m.Ymm) >= least) Add(m.Xmm, m.Ymm, least, spare ? KeepOffMm : 0); // else that ship comes here once this one is gone
         }
         return rooms;
@@ -820,20 +821,36 @@ internal sealed class Planner
         return null;
     }
 
-    /// <summary>The place asked for, or the nearest allowed one: off the rocks, on the field, clear of where other ships lie or come to lie. rule: m7-space-battle §7.5</summary>
-    public (long X, long Y) FreePlace(SpaceClass c, (long X, long Y) want, IReadOnlyList<Mover> movers, in Motion from, IReadOnlyList<Circle>? shut = null, bool easy = false)
+    /// <summary>
+    /// The place asked for, or the nearest allowed one: off the rocks, on the field, clear of where other ships lie or come to lie. A friend shuts the room of its hull only, for the nose that
+    /// this one will have there: the ordered one, else the way it comes. rule: m7-space-battle §6.1, §7.5
+    /// </summary>
+    public (long X, long Y) FreePlace(SpaceClass c, (long X, long Y) want, IReadOnlyList<Mover> movers, in Motion from, IReadOnlyList<Circle>? shut = null, bool easy = false, int? facing = null)
     {
-        long field = _scene.RadiusMm - 1000;
+        long field = _scene.RadiusMm - 1000, spare = 2 * KeepOffMm + _p.ArriveM * 1000L, air = (_p.HullGapM + _p.ArriveM) * 1000L;
         var rooms = new List<Circle>(shut ?? Array.Empty<Circle>());
         foreach (var r in _scene.RockCircles) rooms.Add(r with { R = easy ? Easy(r.R + c.RockRoomMm + RockSpareMm) : r.R + c.RockRoomMm + RockSpareMm });
-        foreach (var o in movers) if (o.Settled) { var m = o.Rest; rooms.Add(new Circle(m.Xmm, m.Ymm, _p.ClearMm(c, o.Class) + 2 * KeepOffMm + _p.ArriveM * 1000L)); }
-        if (Free(want.X, want.Y, rooms, field)) return want;
+        int nose = facing ?? (SpaceMath.Length(want.X - from.Xmm, want.Y - from.Ymm) > ComesFromMm ? SpaceMath.Direction(want.X - from.Xmm, want.Y - from.Ymm) : from.H);
+        var hulls = new List<(long X, long Y, Hulls Room, long Far)>();
+        foreach (var o in movers)
+        {
+            if (!o.Settled) continue;
+            var m = o.Rest;
+            if (_p.HullGapM < 0 || o.Class.Side != c.Side) rooms.Add(new Circle(m.Xmm, m.Ymm, _p.ClearMm(c, o.Class) + spare));
+            else hulls.Add((m.Xmm, m.Ymm, new Hulls(o.Class, m.H, c, nose), (o.Class.LengthMm + o.Class.WidthMm + c.LengthMm + c.WidthMm) / 2 + 2 * air));
+        }
+        bool Allowed(long x, long y)
+        {
+            foreach (var h in hulls) if (Math.Abs(x - h.X) < h.Far && Math.Abs(y - h.Y) < h.Far && h.Room.Air(x - h.X, y - h.Y) < air) return false;
+            return Free(x, y, rooms, field);
+        }
+        if (Allowed(want.X, want.Y)) return want;
         (long X, long Y) best = (from.Xmm, from.Ymm);
         long bestD = long.MaxValue;
         void Look(long x, long y)
         {
             long d = SpaceMath.Length(x - want.X, y - want.Y);
-            if (d < bestD && Free(x, y, rooms, field)) { bestD = d; best = (x, y); }
+            if (d < bestD && Allowed(x, y)) { bestD = d; best = (x, y); }
         }
         void Ring(long cx, long cy, long r)
         {
@@ -844,10 +861,44 @@ internal sealed class Planner
                 Look(cx + SpaceMath.Scale(r, SpaceMath.Sin(a)), cy + SpaceMath.Scale(r, SpaceMath.Cos(a)));
             }
         }
+        // beside a hull the nearest place lies on one of the lines along it: straight across from the place asked for, or where two lines cross, or a line and a circle
+        var lines = new List<(long X, long Y, long Off)>();
+        foreach (var h in hulls.OrderBy(h => SpaceMath.Length(h.X - want.X, h.Y - want.Y) - h.Far))
+        {
+            if (SpaceMath.Length(h.X - want.X, h.Y - want.Y) - h.Far > bestD) break;
+            int first = lines.Count;
+            h.Room.Lines(lines, h.X - want.X, h.Y - want.Y, air + LineSpareMm);
+            for (int i = first; i < lines.Count; i++)
+            {
+                var (nx, ny, off) = lines[i];
+                if (Math.Abs(off) < bestD) Look(want.X + SpaceMath.Scale(off, nx), want.Y + SpaceMath.Scale(off, ny));
+            }
+            for (int i = first; i < lines.Count; i++)
+            {
+                var (nx, ny, off) = lines[i];
+                if (Math.Abs(off) >= bestD) continue;
+                for (int j = 0; j < i; j++)
+                {
+                    long cross = SpaceMath.Scale(nx, lines[j].Y) - SpaceMath.Scale(ny, lines[j].X);
+                    if (Math.Abs(cross) < SpaceMath.Unit / 100 || Math.Abs(lines[j].Off) >= bestD) continue;
+                    Look(want.X + (off * lines[j].Y - lines[j].Off * ny) / cross, want.Y + (lines[j].Off * nx - off * lines[j].X) / cross);
+                }
+                foreach (var r in rooms.Append(new Circle(0, 0, field - 200)))
+                {
+                    long cx = r.X - want.X, cy = r.Y - want.Y, rim = r.R + LineSpareMm, to = off - SpaceMath.Scale(cx, nx) - SpaceMath.Scale(cy, ny);
+                    if (Math.Abs(to) >= rim || SpaceMath.Length(cx, cy) - rim > bestD) continue;
+                    long along = SpaceMath.Root(rim * rim - to * to), fx = r.X + SpaceMath.Scale(to, nx), fy = r.Y + SpaceMath.Scale(to, ny), sx = SpaceMath.Scale(along, ny), sy = SpaceMath.Scale(along, nx);
+                    Look(fx + sx, fy - sy); Look(fx - sx, fy + sy);
+                }
+            }
+        }
         // a ring that is nowhere nearer than the best place is not walked round; the nearest ones first
         foreach (var (r, _) in rooms.Append(new Circle(0, 0, field - 200)).Select(r => (r, D: Math.Abs(SpaceMath.Length(r.X - want.X, r.Y - want.Y) - r.R - 100) - 10)).OrderBy(r => r.D).TakeWhile(r => r.D < bestD)) Ring(r.X, r.Y, r.R + 100);
         return best;
     }
+
+    private const long ComesFromMm = 200_000; // over so short a way a ship does not turn its nose: it slides there
+    private const long LineSpareMm = 100;     // so far outside the shut room a place is looked for, for the rounding
 
     private static bool Free(long x, long y, List<Circle> rooms, long field)
     {
@@ -1471,7 +1522,8 @@ internal sealed class Planner
                 // where that ship will be when this one gets there
                 var o = moving[j].At(k);
                 o = moving[j].At(k + (int)Math.Min(AsideTicks, SpaceMath.Length(o.Xmm - m.Xmm, o.Ymm - m.Ymm) * 1000 / top));
-                near[s.Rooms.Count + j] = new Circle(o.Xmm, o.Ymm, _p.ClearMm(q.Class, moving[j].Class) + (moving[j] == friend ? Hounder.GuardSpareMm : 0));
+                near[s.Rooms.Count + j] = new Circle(o.Xmm, o.Ymm, moving[j] == friend && post.Kind == PostKind.Guard ? _p.ClearMm(q.Class, friend.Class) + Hounder.GuardSpareMm
+                    : _p.PassMm(q.Class, moving[j].Class) + (moving[j] == friend ? Hounder.GuardSpareMm : 0));
             }
             if (hounds) hound.Steer(m, friend, threat, near, k, out thrust, out nose); else helm.Steer(m, friend, threat, near, k, out thrust, out nose);
             Flight.Move(ref m, thrust, top);
