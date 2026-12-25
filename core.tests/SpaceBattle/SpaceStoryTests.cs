@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Praedra.Core.SpaceBattle;
 using Xunit.Abstractions;
 using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
@@ -73,6 +74,21 @@ public class SpaceStoryTests(ITestOutputHelper output)
         output.WriteLine($"{b.Result} {s}");
         Assert.Equal((StoryKind.Swept, -1), (s!.Kind, s.Enemy));
         Assert.Equal((side, ShipFate.Left), (b.Ships[s.Own].Side, b.Ships[s.Own].Fate));
+    }
+
+    // m7-space-battle T365: squadrons without a carrier, as they start from a planet: the card tells what they did and what they paid for all the same, and names nobody as their ship
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void SquadronsWithoutACarrier(bool shield)
+    {
+        var out3 = Enumerable.Range(0, 3).Select(k => new SquadronStart("Thresher", -1, (k - 1) * 400 * M, -500 * M, 0)).ToImmutableArray();
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Warrant", 0, -6500, 180), At("Rake", 0, 2500, 90)), Squadrons = out3 }, Clear, 1, false, true);
+        foreach (var f in b.Fighters) b.Submit(SpaceOrder.Attack(f.Id, 1));
+        for (int k = 0; k < 3000 && b.Result == null && b.Fighters.Any(f => !f.Gone); k++) { b.Ships[1].Shield = shield ? b.Ships[1].Class.ShieldMilli : 0; b.Step(); }
+        var s = shield ? b.MistakeOf(0) : b.GoodMoveOf(0);
+        output.WriteLine($"{b.Tick} {b.Result} {s}");
+        Assert.Equal((shield ? StoryKind.IntoGuns : StoryKind.Struck, -1, 1), (s!.Kind, s.Own, s.Enemy));
     }
 
     // m7-space-battle T364: eight battles of two computers: what the sentence says is what the shells did. Who was ignored was not fired at in that time, who was gone together was hit by so many
