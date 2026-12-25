@@ -31,6 +31,8 @@ public sealed partial class SpaceLog
 
     public float Radius { get; private set; }
     /// <summary>The place it is fought in (<see cref="SpaceMap.Id"/>), and whether that is laid out for a wide field.</summary>
+    /// <summary>The battle is over: nothing more will be told.</summary>
+    public bool Over { get; set; }
     public string Map { get; set; } = SpaceMap.First; public bool Wide { get; set; }
     public const float Tenth = 0.1f; public float Tick { get; private set; } = Tenth;
     /// <summary>Look: how the rock is drawn, when the log says so; null: it is drawn to fill its circle.</summary>

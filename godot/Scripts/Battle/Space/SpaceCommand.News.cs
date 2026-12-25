@@ -34,6 +34,9 @@ public partial class SpaceCommand
             case Rules.ShipGotAway gone: _away.Add(gone.Ship); break;
             case Rules.ShipLeft l: HasLeft(l.Ship); break;
             case Rules.FrontMoves or Rules.HidingEnded or Rules.FrontGone: TellFront(e); break;
+            case Rules.SideTrapped q when q.Side == Side: Trapped(q); break;
+            case Rules.ContactChanged q when q.Side == Side: TellUnknown(q); break;
+            case Rules.BeamChanged q: Beamed(q); break;
         }
         void Say(int ship, string what, bool lost = false)
         {

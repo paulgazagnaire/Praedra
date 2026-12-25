@@ -75,7 +75,7 @@ public partial class SpaceBefore : Control
 
     void Start()
     {
-        if (!_now.Ready) return; _last = _last.Where(p => p != _now.Place).Prepend(_now.Place).Take(SpaceChoice.Remembered).ToArray(); SpaceChoice.Write(_now, _own, _last); Fight?.Invoke(_now);
+        if (!_now.Ready) return; _last = _last.Where(p => p != _now.Place).Prepend(_now.Place).Take(SpaceChoice.Remembered).ToArray(); SpaceChoice.Write(_now, _own, _last); if (_charts.TryGetValue((_now.Place, true), out var chart)) SpaceLoading.Painted = (_now.Place, ChartSize, chart); Fight?.Invoke(_now);
     }
 
     // ---------------------------------------------------------------- the charts
@@ -100,7 +100,7 @@ public partial class SpaceBefore : Control
         }).ContinueWith(t => { if (t.IsFaulted) GD.PushError(t.Exception.ToString()); _drawing = false; });
     }
     /// <summary>The picture of the big chart is so much wider than the field: there the ground dissolves.</summary>
-    const float Spread = 1.5f;
+    public const float Spread = 1.5f;
     /// <summary>Where words stand near the big chart: there it stays dark.</summary>
     IEnumerable<(Rect2 At, float Fade)> Still() => [(new Rect2(Mid - 230, -40, 460, 142), 34), (new Rect2(-40, 0, 40 + 372, Size.Y), 70), (new Rect2(Size.X - Edge - RightWide - 8, 0, 500, Size.Y), 70), (new Rect2(Mid - 3 * TinyStep, TinyTop - 26, 6 * TinyStep, 400), 26)];
     /// <summary>For the checks: every small chart hangs, and the big one of this place.</summary>

@@ -10,7 +10,7 @@ public sealed partial class ComputerAdmiral
     private const long NewPlaceMm = 900_000;       // a place that has moved less than this is the same place
     private const long ScoutAheadMm = 3_000_000, ScoutBesideMm = 2_200_000;
     private const int Scouts = 2;
-    private const int FlankPercent = 40;           // of the cost of the big ships goes round
+    private const int FlankPercent = 40, PackPercent = 70; // of the cost of the big ships goes round; of the Collective's more, and on both sides. rule: m7-space-battle §30.3
     private const long FlankOutMm = 5_200_000;     // so far beside the straight way
     private const int PinPercent = 30;             // of the way: there the others hold them
     private const int FlankWaitS = 75, AmbushWaitS = 100, StandWaitS = 90; // nobody came: another plan
@@ -31,6 +31,9 @@ public sealed partial class ComputerAdmiral
     private readonly SortedSet<int> _flank = new();
     private readonly SortedDictionary<int, (long X, long Y)> _sentTo = new();
     private RaidEnemy? _raid;
+
+    /// <summary>They came to it: whoever defends can wait for them, for the clock is on its side. rule: m7-space-battle §27, §30.3</summary>
+    private bool Defends => _p.View.Scene.Attacker == 1 - _side;
 
     private void ChoosePlan()
     {
@@ -55,7 +58,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>What speaks for each plan here: the place, both fleets, who came to whom, and the character. rule: m7-space-battle §30.3</summary>
     private List<(AdmiralPlan, int)> Points()
     {
-        bool defends = _p.View.Scene.Attacker == 1 - _side, attacks = _p.View.Scene.Attacker == _side;
+        bool defends = Defends, attacks = _p.View.Scene.Attacker == _side;
         long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = Math.Max(1, _p.Foes.Sum(f => Left(f.Class, f.Hull)));
         int stronger = (int)Math.Clamp(own * 100 / foes - 100, -50, 50);
         int cover = Math.Min(5, Hides().Count);
@@ -64,8 +67,8 @@ public sealed partial class ComputerAdmiral
         long lone = _p.Foes.Where(f => !f.Class.Small).Sum(f => (long)f.Class.Cost), escorts = _p.Foes.Where(f => f.Class.Small).Sum(f => (long)f.Class.Cost);
         var all = new List<(AdmiralPlan, int)>
         {
-            (AdmiralPlan.Press, 45 + stronger / 4 + (Hand ? 12 : 0) + (attacks ? 10 : 0) - cover * 2),
-            (AdmiralPlan.Flank, _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 45 + (Hand ? -5 : 12) + cover * 2 + (attacks ? 5 : 0)),
+            (AdmiralPlan.Press, 45 + stronger / 4 + (Hand ? 12 : 0) + (attacks ? 10 : defends ? -20 : 0) - cover * 2),
+            (AdmiralPlan.Flank, _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 45 + (Hand ? -5 : 12) + cover * 2 + (attacks ? 5 : defends ? -15 : 0)),
             (AdmiralPlan.Ambush, cover < Math.Min(2, _p.Big.Count) ? -1000 : 35 + cover * 3 + (defends ? 20 : attacks ? -20 : 0) - stronger / 4 + (Hand ? -8 : 8)),
             (AdmiralPlan.StandOff, 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? 15 : attacks ? -10 : 0)),
         };
@@ -93,11 +96,11 @@ public sealed partial class ComputerAdmiral
             case AdmiralPlan.Flank: Flank(since); break;
             case AdmiralPlan.Ambush:
                 Lurk();
-                if (since > AmbushWaitS) Change(AdmiralPlan.Press);
+                if (since > AmbushWaitS && !Defends) Change(AdmiralPlan.Press);
                 break;
             case AdmiralPlan.StandOff:
                 Line(_p.Big, _way * StandPercent / 100, 0); Screen(_way * StandPercent / 100);
-                if (since > StandWaitS) Change(AdmiralPlan.Press);
+                if (since > StandWaitS && !Defends) Change(AdmiralPlan.Press);
                 break;
             default: Press(); break;
         }
@@ -135,9 +138,11 @@ public sealed partial class ComputerAdmiral
         foreach (var s in round.OrderBy(s => s.Class.Small).ThenBy(s => s.Id))
         {
             if (s.Class.Small && nth > 0) { Beside(s, round[0]); continue; }
-            long aside = FlankOutMm + nth * BesideMm; nth++;
-            var turn = Spot(s.Class, Off(_way / 2, _round * aside));
-            var end = Spot(s.Class, Off(_way, _round * aside / 2));
+            // the Hand in one column, the Collective as a pack: one to starboard, the next to port
+            int to = Hand || nth % 2 == 0 ? _round : -_round;
+            long aside = FlankOutMm + (Hand ? nth : nth / 2) * BesideMm; nth++;
+            var turn = Spot(s.Class, Off(_way / 2, to * aside));
+            var end = Spot(s.Class, Off(_way, to * aside / 2));
             Send(s, end, null, turn);
         }
     }
@@ -148,7 +153,7 @@ public sealed partial class ComputerAdmiral
         long cost = 0, all = _p.Big.Sum(s => (long)s.Class.Cost);
         foreach (var s in _p.Big.OrderByDescending(s => s.Class.TopSpeed).ThenBy(s => s.Id))
         {
-            if (_flank.Count > 0 && (cost + s.Class.Cost) * 100 > all * FlankPercent || _flank.Count == _p.Big.Count - 1) break;
+            if (_flank.Count > 0 && (cost + s.Class.Cost) * 100 > all * (Hand ? FlankPercent : PackPercent) || _flank.Count == _p.Big.Count - 1) break;
             _flank.Add(s.Id); cost += s.Class.Cost;
         }
         if (_flank.Count == 0) foreach (var s in _p.Small.Take(Math.Max(2, _p.Small.Count / 2))) _flank.Add(s.Id);                 // one big ship: the small ones go round

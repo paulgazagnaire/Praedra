@@ -106,7 +106,7 @@ public partial class SpaceFilm : Control
     /// <summary>The way in, with opens=1; nobody touches anything.</summary>
     IEnumerable<int> Open() { _at = new Vector2(-50, -50); for (; ; ) yield return 0; }
     /// <summary>The camera with one of the player's ships (F) and nobody's hand in the picture: ship=0; with led=1 the script fights the battle.</summary>
-    IEnumerable<int> Follows() { _at = new Vector2(-50, -50); foreach (int i in Choose(Own((int)F("ship", 0)))) yield return i; Hit(Key.F); Hit(Key.Space); for (; ; ) yield return 0; }
+    IEnumerable<int> Follows() { _at = new Vector2(-50, -50); foreach (int i in Choose(Own((int)F("ship", 0)))) yield return i; Hit(_c.KeyOf(Own((int)F("ship", 0)))); Hit(Key.Space); for (; ; ) yield return 0; }
     /// <summary>Two ships in the middle of the picture and nobody's hand in it: pair=1,3 across=10000 turn=0; fps=60 for a film of so many pictures a second.</summary>
     IEnumerable<int> Duel()
     {

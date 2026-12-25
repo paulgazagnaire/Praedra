@@ -106,7 +106,7 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- the last ship
 
-    int _last1 = -1; float _cardAt = float.PositiveInfinity; const float Glides = 1.5f, Rises = 1.6f, Bursts = 0.42f, LeastWide = 0.31f, MostWide = 0.45f; // seconds; seconds; share of the picture's height the ship stands at while it bursts; share of the picture's width a ship is long: lying across the picture's depth it still shows a fifth
+    int _last1 = -1; float _cardAt = float.PositiveInfinity; const float JumpShows = 1.8f, Glides = 1.5f, Rises = 1.6f, Bursts = 0.42f, LeastWide = 0.31f, MostWide = 0.45f; // seconds; seconds; share of the picture's height the ship stands at while it bursts; share of the picture's width a ship is long: lying across the picture's depth it still shows a fifth
     /// <summary>For the check: the ship the camera went to when the battle was decided, and when the card comes.</summary>
     public int LastShip => _last1; public float CardAt => _cardAt; public float CardTop => CardFrom;
 
@@ -114,6 +114,6 @@ public partial class SpaceCommand
     void Finale()
     {
         float at = _view.Result.Tick * SpaceLog.Tenth; _chosen.Clear(); Lay(); _ours = false; int shown = _wreck; _wreck = -1; _last1 = _log.Deaths.Where(d => at - d.At < _screen.KillLastsMs / 1000f).OrderByDescending(d => _log.Ships[d.Ship].Length).ThenByDescending(d => d.At).Select(d => d.Ship).FirstOrDefault(shown);
-        _cardAt = at + EndWaits; if (_last1 < 0) return; _cardAt = Math.Max(_cardAt, _log.Deaths.First(d => d.Ship == _last1).At + SpaceWar.Burns(_s.Ships[_last1].Kind.Length) + EndWaits); if (_last1 != shown) ToWreck(_last1);
+        _cardAt = at + EndWaits; foreach (float jumps in _log.Jumps.Values) if (jumps > at - 2 && jumps < at + 10) _cardAt = Math.Max(_cardAt, jumps + JumpShows); /* the last one out is seen to go */ if (_last1 < 0) return; _cardAt = Math.Max(_cardAt, _log.Deaths.First(d => d.Ship == _last1).At + SpaceWar.Burns(_s.Ships[_last1].Kind.Length) + EndWaits); if (_last1 != shown) ToWreck(_last1);
     }
 }
