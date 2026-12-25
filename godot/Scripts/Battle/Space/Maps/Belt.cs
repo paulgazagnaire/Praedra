@@ -44,10 +44,26 @@ public sealed class Belt : SpaceMap
             {
                 float x = (float)(r() * 2 - 1) * 6900, z = -(float)r() * 6300, size = low + (high - low) * (float)Math.Pow(r(), 1.6), e = 0.88f + 0.24f * (float)r(); var a = new Vector2(x, z); var b = new Vector2(x + ((float)r() - 0.5f) * 500, -z + ((float)r() - 0.5f) * 500);
                 bool Free(Vector2 p) => p.Length() < 7000 && taken.All(t => (t.At - p).Length() > t.R + size + room) && !Lane(p, size); if (!Free(a) || !Free(b) || (a - b).Length() < size * 2 + room) continue;
-                foreach (var (p, s) in new[] { (a, size), (b, size * e) }) { taken.Add((p, s)); int f = (k2 * 5 + 1) % 9; yield return new SpaceBody((s > 250 ? few : little)[f], Stuff(f), new Vector3(p.X, -0.12f * s + 20 * MathF.Sin(k2), p.Y), s, new Vector3(k2 * 1.3f, k2 * 2.1f, k2 * 0.7f)) { Kind = kind, Look = Look(f) }; k2++; } break;
+                foreach (var (p, s) in new[] { (a, size), (b, size * e) }) { taken.Add((p, s)); int f = (k2 * 5 + 1) % 9; yield return new SpaceBody((s > 250 ? few : little)[f], Stuff(f), At(Aside(p, s), s, k2), s, new Vector3(k2 * 1.3f, k2 * 2.1f, k2 * 0.7f)) { Kind = kind, Look = Look(f) }; k2++; } break;
             }
     }
-    /// <summary>Three lanes for big ships, 1.5 km wide: straight through the middle, and one round each side.</summary>
+    static Vector3 At(Vector2 p, float size, int n) => new(p.X, -0.12f * size + 20 * MathF.Sin(n), p.Y);
+
+    /// <summary>
+    /// A rock that was thrown beside a lane, but too near for an Edict (2,964 m: in its 22 km field it wants 1.7 km free on each side of its middle), goes straight away from the lane. In that field places lie 22/15 as far out and rocks are 1.2 times as big.
+    /// </summary>
+    static Vector2 Aside(Vector2 p, float size)
+    {
+        float room = (1700 + 1.2f * size) * 15 / 22;
+        for (int i = 0; i < 6; i++)
+        {
+            float round = new Vector2(p.X / 5100, p.Y / 5200).Length(), off = (round - 1) * 5150; if (MathF.Abs(off) < room) p *= (1 + MathF.CopySign(room, off) / 5150) / round;
+            float middle = 250 * MathF.Sin(p.Y / 1800), aside = p.X - middle; if (MathF.Abs(aside) < room) p.X = middle + MathF.CopySign(room, aside);
+        }
+        return p;
+    }
+
+    /// <summary>Three lanes for big ships, 1.5 km wide: straight through the middle, and one round each side. No rock is thrown into one.</summary>
     static bool Lane(Vector2 p, float size)
     {
         float room = 750 + size; if (MathF.Abs(p.X - 250 * MathF.Sin(p.Y / 1800)) < room) return true; if (new Vector2(p.X, MathF.Max(0, MathF.Abs(p.Y) - 5600)).Length() < 1500 + size && MathF.Abs(p.Y) > 5000) return true;
