@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
+#include "res://Scripts/Battle/Space/space_gas_seen.gdshaderinc"
 uniform sampler2D far_map : repeat_disable, filter_linear_mipmap;
 uniform float reach = 2.2;
 uniform float most = 0.5;
@@ -17,6 +18,7 @@ void vertex() {
 #endif
 }
 void fragment() {
+	if (gas_hides(FRAGCOORD.xy, dot_size)) discard;
 	vec3 d = v_way / max(-v_way.y, 1e-4), c = texture(far_map, d.xz / reach * 0.5 + 0.5).rgb;
 	c = c * c * most;
 #ifndef NO_DOTS
