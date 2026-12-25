@@ -64,7 +64,7 @@ public sealed class SpaceSorties
         if (_all.LastOrDefault(q => q.Unit == s.From && q.Q.Since <= s.Fired) is not { } o) return;
         if (s.Gun != SpaceLog.Gun.Torpedo) { var from = o.Q.Way(s.Fired); o.Bursts.Add(new(s.Fired, s.Shells.Length, Math.Max(60, from.DistanceTo(_f[s.At].Place(s.Lands)) - (_log.IsCraft(s.At) ? 40 : 70)), s.Shells.Any(q => q.Hit))); return; }
         if (_log.IsCraft(s.At)) return; var spots = _war.Spots(s); var foe = _f[s.At]; float wide = SpaceScene.BurstWide(_k[s.At].Length) * 0.62f;
-        for (int k = 0; k < spots.Length; k++) { var spot = spots[k]; bool hits = s.Shells[k].Hit; float lands = s.Lands; o.Q.Torpedoes.Add(new(s.Fired, k % 2 == 0 ? -1 : 1, lands, age => foe.Pose(lands + age) * spot + (hits ? default : new Vector3(0, 60, 0)), wide) { Misses = !hits }); }
+        for (int k = 0; k < spots.Length; k++) { var spot = spots[k]; bool hits = s.Shells[k].Hit; float lands = s.Lands; o.Q.Torpedoes.Add(new(s.Fired, k % 2 == 0 ? -1 : 1, lands, age => foe.Pose(lands + age) * spot + (hits ? default : new Vector3(0, 60, 0)), wide) { Misses = !hits, On = _k[s.At].Name }); }
     }
 
     /// <summary>The doors that somebody uses now: lights run out along the deck to them, and light falls out of them.</summary>

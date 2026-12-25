@@ -199,8 +199,9 @@ public sealed partial class SpaceBattle
         }
         foreach (var f in _fighters) if (!f.Gone && f.Squadron!.Home) Mend(f);
         // nobody has told it what to do, and it is badly hurt: home, while there is one. rule: m7-space-battle §14.6
-        if (Tick % ThinkTicks == 0)
-            foreach (var f in _fighters)
+        foreach (var f in _fighters)
+            // a bomber turns off in the tick in which its last pair is away: not over its target and the ships behind that. rule: m7-space-battle §14.7
+            if (Tick % ThinkTicks == 0 || f.Out && f.Squadron!.Run == Run.In && f.Squadron.Torpedoes == 0 && f.Class.Fighter!.Bomber)
                 if (f.Out && f.Squadron!.State == FighterState.Flying && GivesUp(f) is { } home)
                 {
                     var again = f.Order is { Kind: SpaceOrderKind.Attack } && f.Hull * 100 >= f.Class.HullMilli * (long)Data.Params.WingHomePercent ? f.Order : null;
@@ -236,7 +237,7 @@ public sealed partial class SpaceBattle
     /// </summary>
     private SpaceOrder? GivesUp(SpaceShip f)
     {
-        if (f.Order is { Kind: SpaceOrderKind.Attack } a && f.Class.Fighter!.Bomber && f.Squadron!.Torpedoes == 0 && a.Target < _ships.Length && Data.Params is { DockRearms: true, WingGoInPercent: < 100 } && f.Squadron.Run != Run.In && Haven(f) != null)
+        if (f.Order is { Kind: SpaceOrderKind.Attack } a && f.Class.Fighter!.Bomber && f.Squadron!.Torpedoes == 0 && a.Target < _ships.Length && Data.Params is { DockRearms: true, WingGoInPercent: < 100 } && Haven(f) != null)
             return SpaceOrder.Recall(f.Id); // for new torpedoes
         // in a dogfight that it was sent into it fights on: who turns its back there is dead
         bool fights = f.Order is { Kind: SpaceOrderKind.Escort } || f.Order is { Kind: SpaceOrderKind.Attack } at && at.Target < _ships.Length;
@@ -483,7 +484,7 @@ public sealed partial class SpaceBattle
         }
         if (w.Run == Run.Out)
         {
-            // no more than four at once. rule: m7-space-battle §14.7
+            // no more than a wing of an Edict at once. rule: m7-space-battle §14.7
             if (gap < RunOutMm || _fighters.Count(q => q.Out && q.Squadron!.Run == Run.In && q.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == t.Id && q != f) >= RunsAtOnce)
             {
                 long sin = SpaceMath.Sin(f.M.H), cos = SpaceMath.Cos(f.M.H);

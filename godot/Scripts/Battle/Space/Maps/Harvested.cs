@@ -57,9 +57,9 @@ public sealed class Harvested : SpaceMap
 
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var world = SpaceWorld.Under(root, seen, "Maps/harvested_world", World, Radius, SpaceWorld.Way(Sun.From, 24)); world.SetShaderParameter("across", Across); world.SetShaderParameter("cuts", Cuts); world.SetShaderParameter("cut_n", Cuts.Length);
+        var world = SpaceWorld.Under(root, seen, "Maps/harvested_world", World, Radius, SpaceWorld.Way(Sun.From, 24)); world.Put("across", Across); world.Put("cuts", Cuts); world.Put("cut_n", Cuts.Length);
         // the machine, still at work at the end of its cut, far below
-        var way = new Vector2(-Across.Y, Across.X); var at = Across * Works.X + way * Works.Y; world.SetShaderParameter("machine", Works); float heading = Mathf.RadToDeg(MathF.Atan2(-way.X, way.Y)); var stands = SpaceWorld.On(World, Radius, at, 350, heading); stands.Basis = stands.Basis.Scaled(Vector3.One * 4.6f);
+        var way = new Vector2(-Across.Y, Across.X); var at = Across * Works.X + way * Works.Y; world.Put("machine", Works); float heading = Mathf.RadToDeg(MathF.Atan2(-way.X, way.Y)); var stands = SpaceWorld.On(World, Radius, at, 350, heading); stands.Basis = stands.Basis.Scaled(Vector3.One * 4.6f);
         SpaceBuilt.Below(root, seen, Machine.Value, Ruin.Material(), new Vector3(0.090f, 0.070f, 0.022f), 0.62f, 40000, 90000, stands); SpaceGlow.Lamps(root, seen, SpaceGlow.In(Machine.Value, stands), 0.8f);
         SpaceGlow.Cones(root, seen, Enumerable.Range(0, 5).Select(i => new SpaceCone(stands * new Vector3((i - 2) * 96, 16, -160), stands.Basis * new Vector3((i - 2) * 0.12f, -0.75f, -1), 2400, 440, new Vector3(0.40f, 0.34f, 0.20f))));
         root.AddChild(new SpaceShafts(seen, new Vector3(0.170f, 0.132f, 0.034f), 0.07f, 130, 1f, 1700, 0.10f));

@@ -76,6 +76,6 @@ public sealed class Drain : SkyPlace
     {
         var hole = Towards(HoleFrom, -HoleDown); var level = hole.Cross(Vector3.Up).Normalized(); var above = level.Cross(hole).Normalized(); // the picture's right and up at the hole
         float tilt = Mathf.DegToRad(Tilt); var up = (above * MathF.Cos(tilt) - hole * MathF.Sin(tilt)).Normalized().Rotated(hole, Mathf.DegToRad(Roll));
-        var sky = Whole(root, seen, "Maps/drain_sky"); sky.SetShaderParameter("bends", Pictures[0]); sky.SetShaderParameter("hole", hole); sky.SetShaderParameter("up_disc", up); sky.SetShaderParameter("from", From); sky.SetShaderParameter("edge", Edge); sky.SetShaderParameter("turns", Turns);
+        var sky = Whole(root, seen, "Maps/drain_sky"); sky.Put("bends", Pictures[0]); sky.Put("hole", hole); sky.Put("up_disc", up); sky.Put("from", From); sky.Put("edge", Edge); sky.Put("turns", Turns);
     }
 }

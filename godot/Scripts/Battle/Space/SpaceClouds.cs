@@ -210,9 +210,9 @@ public partial class SpaceClouds : Node3D
     {
         var blocks = all.Blocks; if (blocks.Length > 0)
         {
-            AddChild(_half = new SpaceHalf(cam, true)); _half.Before += Order; _show = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_show"), RenderPriority = 1 }; _show.SetShaderParameter("half_map", _half.GetTexture());
+            AddChild(_half = new SpaceHalf(cam, true)); _half.Before += Order; _show = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_show"), RenderPriority = 1 }; _show.Put("half_map", _half.GetTexture());
             AddChild(_sheet = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = _show, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2 });
-            float span = SpaceBake.Span * U; _haze = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_haze"), RenderPriority = -60 }; _haze.SetShaderParameter("haze_map", all.Haze); _haze.SetShaderParameter("glow_map", all.Glow);
+            float span = SpaceBake.Span * U; _haze = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_haze"), RenderPriority = -60 }; _haze.Put("haze_map", all.Haze); _haze.Put("glow_map", all.Glow);
             AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = Vector2.One * span }, Position = Vector3.Down * 75, MaterialOverride = _haze, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2, IgnoreOcclusionCulling = true });
         }
         foreach (var b in blocks)
@@ -220,14 +220,14 @@ public partial class SpaceClouds : Node3D
             var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_clouds"), RenderPriority = 1 }; var half = _half.Layer(SpaceLook.Shader("space_clouds_half")); var l = b.Look; foreach (var q in new[] { m, half }) Dye(q, b);
             AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = b.Half * 2 * U }, Position = b.At * U, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2 }); _clouds.Add((b, m, half)); _mats.Add(m); Light(l);
         }
-        var at = new Vector3[8]; var size = new Vector3[8]; for (int i = 0; i < blocks.Length; i++) { at[i] = blocks[i].At; size[i] = blocks[i].Half; } foreach (var m in _mats.Append(_show).Where(m => m != null)) { m.SetShaderParameter("all_at", at); m.SetShaderParameter("all_half", size); m.SetShaderParameter("all_n", blocks.Length); }
+        var at = new Vector3[8]; var size = new Vector3[8]; for (int i = 0; i < blocks.Length; i++) { at[i] = blocks[i].At; size[i] = blocks[i].Half; } foreach (var m in _mats.Append(_show).Where(m => m != null)) { m.Put("all_at", at); m.Put("all_half", size); m.Put("all_n", blocks.Length); }
     }
 
     static void Dye(ShaderMaterial m, Block b)
     {
-        var l = b.Look; m.SetShaderParameter("block", b.Fog); m.SetShaderParameter("fine_map", SkyNoise.Fine); m.SetShaderParameter("at", b.At); m.SetShaderParameter("half_size", b.Half); m.SetShaderParameter("hard", l.Hard); m.SetShaderParameter("grain", l.Grain); m.SetShaderParameter("wind", l.Wind); m.SetShaderParameter("thick", l.Thick);
-        m.SetShaderParameter("lit", l.Lit!.Value); m.SetShaderParameter("edge", l.Edge!.Value); m.SetShaderParameter("body", l.Body!.Value); m.SetShaderParameter("deep", l.Deep!.Value); m.SetShaderParameter("bolt", l.Bolt); m.SetShaderParameter("threads", l.Form == CloudLook.Shape.Wisp ? 1f : 0f);
-        var glow = l.Stars.Length == 0 ? Vector3.Zero : l.Stars.Aggregate(Vector3.Zero, (a, s) => a + s.Colour) / l.Stars.Length; m.SetShaderParameter("glow", glow); m.SetShaderParameter("up", l.High / U);
+        var l = b.Look; m.Put("block", b.Fog); m.Put("fine_map", SkyNoise.Fine); m.Put("at", b.At); m.Put("half_size", b.Half); m.Put("hard", l.Hard); m.Put("grain", l.Grain); m.Put("wind", l.Wind); m.Put("thick", l.Thick);
+        m.Put("lit", l.Lit!.Value); m.Put("edge", l.Edge!.Value); m.Put("body", l.Body!.Value); m.Put("deep", l.Deep!.Value); m.Put("bolt", l.Bolt); m.Put("threads", l.Form == CloudLook.Shape.Wisp ? 1f : 0f);
+        var glow = l.Stars.Length == 0 ? Vector3.Zero : l.Stars.Aggregate(Vector3.Zero, (a, s) => a + s.Colour) / l.Stars.Length; m.Put("glow", glow); m.Put("up", l.High / U);
     }
 
     /// <summary>Which parts are on (<see cref="SpaceLook.Shader"/>).</summary>
@@ -238,7 +238,7 @@ public partial class SpaceClouds : Node3D
     /// <summary>Before every picture: the farthest cloud lowest, and each only where its block lies in the picture.</summary>
     void Order(Vector3 eye)
     {
-        _half.Sort(i => -(eye / U - _clouds[i].Block.At).LengthSquared()); foreach (var (b, _, half) in _clouds) half.SetShaderParameter("window", _half.Window(b.At * U, b.Half * U));
+        _half.Sort(i => -(eye / U - _clouds[i].Block.At).LengthSquared()); foreach (var (b, _, half) in _clouds) half.Put("window", _half.Window(b.At * U, b.Half * U));
     }
 
     /// <summary>The stars themselves: a hard point in a soft light, drawn over the cloud they stand in.</summary>
@@ -246,7 +246,7 @@ public partial class SpaceClouds : Node3D
     {
         foreach (var s in look.Stars.Where(s => s.Point > 0))
         {
-            var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_star"), RenderPriority = 2 }; m.SetShaderParameter("colour", s.Colour * s.Point); float wide = Math.Clamp(s.Reach * 0.55f, 200, 900);
+            var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_star"), RenderPriority = 2 }; m.Put("colour", s.Colour * s.Point); float wide = Math.Clamp(s.Reach * 0.55f, 200, 900);
             AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = Vector2.One * wide * 2 }, Position = new Vector3(s.X, s.Up, s.Z), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2, ExtraCullMargin = wide });
         }
     }
@@ -267,7 +267,7 @@ public partial class SpaceClouds : Node3D
         var all = ships.ToArray(); foreach (var (b, m, half) in _clouds) // each cloud hears only of the ships in it or close by
         {
             int n = 0; foreach (var (at, round) in all) if (n < _ships.Length && MathF.Abs(at.X / U - b.At.X) < b.Half.X + 20 && MathF.Abs(at.Z / U - b.At.Z) < b.Half.Z + 20) _ships[n++] = new Vector4(at.X, at.Y, at.Z, round) / U;
-            foreach (var q in new[] { m, half }) { q.SetShaderParameter("ships", _ships); q.SetShaderParameter("ship_count", n); }
+            foreach (var q in new[] { m, half }) { q.Put("ships", _ships); q.Put("ship_count", n); }
         }
     }
 
@@ -276,7 +276,7 @@ public partial class SpaceClouds : Node3D
     {
         for (int i = 0; i < _clouds.Count; i++)
         {
-            var (b, m, half) = _clouds[i]; var (at, bright) = Bolt(b, i, t); var flash = new Vector4(at.X, at.Y, at.Z, bright); m.SetShaderParameter("flash", flash); half.SetShaderParameter("flash", flash); if (bright > 0.02f) light?.Invoke(at * U, b.Look.Bolt * (3.2f * bright), 1500);
+            var (b, m, half) = _clouds[i]; var (at, bright) = Bolt(b, i, t); var flash = new Vector4(at.X, at.Y, at.Z, bright); m.Put("flash", flash); half.Put("flash", flash); if (bright > 0.02f) light?.Invoke(at * U, b.Look.Bolt * (3.2f * bright), 1500);
         }
     }
 }

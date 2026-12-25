@@ -24,7 +24,7 @@ public partial class SpaceBehind : SubViewport
     /// <summary>This piece and everything under it is drawn here and no longer in the big picture.</summary>
     public void Take(Node node)
     {
-        if (node is GeometryInstance3D g) { g.Layers = Layer; if (g.MaterialOverride is ShaderMaterial m && Mats.Add(m)) { m.Shader = SpaceLook.With(m.Shader, "BEHIND"); m.SetShaderParameter("dot_size", 1f); m.SetShaderParameter("point", 1f); } }
+        if (node is GeometryInstance3D g) { g.Layers = Layer; if (g.MaterialOverride is ShaderMaterial m && Mats.Add(m)) { m.Shader = SpaceLook.With(m.Shader, "BEHIND"); m.Put("dot_size", 1f); m.Put("point", 1f); } }
         foreach (var c in node.GetChildren()) Take(c);
     }
 

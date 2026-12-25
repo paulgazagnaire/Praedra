@@ -87,7 +87,7 @@ public sealed class Ice : SpaceMap
 
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/ice_vapour") }; seen.Dress(m); m.SetShaderParameter("streams", Streams(seen.Bodies, seen.Sun.Way)); m.SetShaderParameter("wide", Laid / SpaceLook.Unit);
+        var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/ice_vapour") }; seen.Dress(m); m.Put("streams", Streams(seen.Bodies, seen.Sun.Way)); m.Put("wide", Laid / SpaceLook.Unit);
         var sheet = new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(Laid, Laid), SubdivideDepth = 8, SubdivideWidth = 8 }, Position = new Vector3(0, -75, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; sheet.MaterialOverride = SpaceDots.Lay(sheet, seen, m, -55); root.AddChild(sheet);
         root.AddChild(new SpaceShafts(seen, new Vector3(0.060f, 0.100f, 0.105f), 0.16f, 110, 1, 2800));
     }
