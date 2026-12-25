@@ -43,6 +43,27 @@ public class SpaceChaseStartTests(ITestOutputHelper output)
         Assert.True(late * 20 <= all && hidden * 10 <= all, $"{all} chases, {late} without a shell in 20 s, {hidden} with somebody out of sight at the start");
     }
 
+    // m7-pursuit C7: a troop ship and a carrier start on the side of their big guns that is turned away from the enemy: the hunters' behind the line, those of the hunted in front of it; and the
+    // fleets stand as far apart as ever, however the rocks lie
+    [Theory]
+    [InlineData("Mandate*2+Bond+Writ", "Rake+Mule+Wasp*2", "Bond", "Mule")]
+    [InlineData("Rake*2+Mule+Wasp", "Mandate+Bond+Writ*2", "Mule", "Bond")]
+    public void TroopShipsStandOnTheFarSide(string hunters, string hunted, string behind, string before)
+    {
+        var (one, other) = (SpaceFleet.Parse(hunters), SpaceFleet.Parse(hunted));
+        Assert.True(new[] { behind, before }.All(n => SpaceScene.Part(Real[n]) == FleetPart.Rear));
+        foreach (var ground in SpaceGround.All(Design))
+        {
+            var scene = SpaceScene.InChase(ground, one, other, Real[one.Ships[0].Class].Side, 2_600_000, 1, Real);
+            var (hunter, prey) = (scene.Ships[0], scene.Ships[one.Ships.Length]);
+            long Apart(SpaceStart a, string b) => scene.Ships.Where(s => s.Class == b).Min(s => SpaceMath.Length(s.X - a.X, s.Y - a.Y));
+            output.WriteLine($"{ground.Id}: {Apart(prey, hunter.Class) / 1000} m, {behind} {Apart(prey, behind) / 1000}, {before} {Apart(hunter, before) / 1000}");
+            Assert.True(Apart(prey, behind) > Apart(prey, hunter.Class), $"{ground.Id}: the {behind} of the hunters stands in front");
+            Assert.True(Apart(hunter, before) > Apart(hunter, prey.Class), $"{ground.Id}: the {before} of the hunted stands between the fleets");
+            Assert.InRange(SpaceMath.Length(prey.X - hunter.X, prey.Y - hunter.Y), 1_800_000, 4_000_000);
+        }
+    }
+
     // m7-pursuit C7: the same number, the same places; another number, others
     [Fact]
     public void TheNumberDrawsWhere()
@@ -67,6 +88,26 @@ public class SpaceChaseStartTests(ITestOutputHelper output)
         var flees = new HuntedEnemy(1, new SimpleEnemy(1));
         for (int k = 0; k < 30; k++) { foreach (var o in flees.Think(b.View(1))) b.Submit(o); b.Step(); }
         Assert.Equal(stand, string.Join(" ", b.Ships.Where(s => s.Side == 1 && s.Order?.Kind != SpaceOrderKind.Retreat).Select(s => s.Class.Name)));
+    }
+
+    // m7-pursuit C8: whoever held the door leaves when the drives are cold and nobody is in sight, also when its fleet is the stronger one: there is nobody left to fight
+    [Fact]
+    public void NobodyInSightMeansGo()
+    {
+        var b = SB.Create(SpaceScene.InChase(SpaceGround.Load(Design, "night"), SpaceFleet.Parse("Decree"), SpaceFleet.Parse("Rake*3"), 0, 2_600_000, 1, Real) with { HotSide = 1 }, Real, 1, false, true);
+        var flees = new HuntedEnemy(1, new SimpleEnemy(1));
+        var decree = b.Ships.Single(s => s.Side == 0);
+        b.Submit(SpaceOrder.Behave(decree.Id, SpaceBehaviour.Passive)); // a ship that fires is seen from everywhere
+        bool AllGo() => b.Ships.Where(s => s.Side == 1).All(s => s.Order?.Kind == SpaceOrderKind.Retreat);
+        for (int k = 0; k < 20; k++) { foreach (var o in flees.Think(b.View(1))) b.Submit(o); b.Step(); }
+        Assert.False(AllGo());
+        for (int k = b.Tick; k < Real.Params.HotDriveTicks - 10; k++) { decree.Hull = decree.Class.HullMilli; b.Step(); }
+        Assert.Null(b.Result);
+        var rake = b.Ships.First(s => s.Side == 1);
+        Put(decree, rake.M.Xmm > 0 ? -5_500 : 5_500, rake.M.Ymm > 0 ? -4_000 : 4_000);
+        for (int k = 0; k < 30; k++) { foreach (var o in flees.Think(b.View(1))) b.Submit(o); b.Step(); }
+        Assert.DoesNotContain(b.View(1).Ships, s => s.Side == 0);
+        Assert.True(AllGo());
     }
 
     // m7-pursuit C9: the computer goes after those who ran when it is clearly the stronger one, by cost and hull that is left: the Hand from 130 % on, the Collective from 200 % on, and never on Easy

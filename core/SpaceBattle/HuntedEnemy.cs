@@ -43,7 +43,8 @@ public sealed class HuntedEnemy(int side, ISpaceCommander fights) : ISpaceComman
     }
 
     private static long Speed(ShipView s) => Flight.TopSpeed(s.Class, s.Systems[(int)SpaceSystem.Engines]);
-    private static bool Stronger(List<ShipView> own, SpaceView v) => own.Count > 0 && Worth(own) * 100 >= Worth(v.Ships.Where(s => s.Side != own[0].Side)) * StrongPercent;
+    /// <summary>Stronger than the hunters in sight. With nobody in sight there is nobody to fight: whoever can go, goes.</summary>
+    private static bool Stronger(List<ShipView> own, SpaceView v) => own.Count > 0 && Worth(v.Ships.Where(s => s.Side != own[0].Side)) is > 0 and var theirs && Worth(own) * 100 >= theirs * StrongPercent;
     /// <summary>What these ships are worth, as hurt as they are, in hundredths.</summary>
     private static long Worth(IEnumerable<ShipView> ships) => ships.Sum(s => s.Class.Worth * 100L * s.Hull / Math.Max(1, s.Class.HullMilli));
 }

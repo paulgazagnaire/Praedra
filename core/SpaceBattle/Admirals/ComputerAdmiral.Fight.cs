@@ -22,7 +22,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>Goes on thinking until the work of this tick is done. rule: m7-space-battle §30.2</summary>
     private void Ponder()
     {
-        _table ??= new SandTable(_p.View.Data, _p.View.Scene) { Onward = _d.Onward };
+        _table ??= new SandTable(_p.View.Data, _p.View.Scene) { Onward = _d.Onward, About = About() };
         _allowed = Math.Max(_allowed, _table.Work) + _d.WorkPerTick;
         while (_table.Work < _allowed)
         {
@@ -41,7 +41,7 @@ public sealed partial class ComputerAdmiral
         ShipView? next = null; int since = int.MaxValue;
         foreach (var s in _p.Own)
         {
-            if (Bound(s)) continue;
+            if (Bound(s) || _hunters.Contains(s.Id)) continue;
             int at = _weighedAt.TryGetValue(s.Id, out int t) ? t : -1_000;
             if (tick - at >= _d.ThinkTicks && at < since) (next, since) = (s, at);
         }
