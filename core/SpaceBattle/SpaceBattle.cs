@@ -510,7 +510,8 @@ public sealed partial class SpaceBattle
         }
         if (order.Kind == SpaceOrderKind.Field) { s.FieldSwitch = order.Switch; return; }
         if (order.Kind == SpaceOrderKind.Attack && Data.Params.QuietEnds && s.Behaviour == SpaceBehaviour.Passive) { s.Behaviour = SpaceBehaviour.Defensive; s.StaysQuiet = false; } // rule: m7-space-battle §24.7
-        if (Again(s, order)) { s.Order = s.PlanFor = order with { Shown = null }; s.OwnWill = ownWill; if (!ownWill) { s.Told = true; s.FightsOn = s.Returned = false; s.Guarded = null; } return; }
+        // or it has no way for this moment, and looks again within two seconds by itself
+        if (Again(s, order) || shown?.Plan == null && s.RetryAt >= 0 && Same(s, order)) { s.Order = s.PlanFor = order with { Shown = null }; s.OwnWill = ownWill; if (!ownWill) { s.Told = true; s.FightsOn = s.Returned = false; s.Guarded = null; } return; }
         s.Guarded = null;
         if (!ownWill) { s.FightsOn = s.Returned = false; s.Habit = order.Manner; }
         if (order.Kind == SpaceOrderKind.Stop) { DropOrder(s); s.Told = true; Landfall(s); return; }
@@ -521,7 +522,8 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>The same enemy to be attacked in the same way, while it is on its way there: the flight goes on, nothing begins anew. rule: m7-space-battle §10.12</summary>
-    private static bool Again(SpaceShip s, SpaceOrder order) => order.Kind == SpaceOrderKind.Attack && s.Order is { Kind: SpaceOrderKind.Attack } now && now.Target == order.Target && now.Manner == order.Manner && s.PlanFor == now && HasWay(s);
+    private static bool Again(SpaceShip s, SpaceOrder order) => Same(s, order) && HasWay(s);
+    private static bool Same(SpaceShip s, SpaceOrder order) => order.Kind == SpaceOrderKind.Attack && s.Order is { Kind: SpaceOrderKind.Attack } now && now.Target == order.Target && now.Manner == order.Manner && s.PlanFor == now;
 
     private void Begins(SpaceShip s, SpaceOrder order)
     {
