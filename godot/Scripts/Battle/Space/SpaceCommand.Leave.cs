@@ -81,22 +81,22 @@ public partial class SpaceCommand
     public IReadOnlyDictionary<int, Rect2> LeaveBoxes => _leaveAt; readonly Dictionary<int, float> _closed = new(); /// <summary>For the checks: how far the ring round a ship has closed whose jump drive counts, and what the list says of a ship.</summary>
     public IReadOnlyDictionary<int, float> Closed => _closed;
 
-    /// <summary>The seconds at every ship that leaves, and once its jump drive counts a thin ring that closes with the count.</summary>
+    /// <summary>The seconds at every ship that leaves, and once its jump drive counts a thin ring that closes with the count. And at a ship that a beam holds, who holds it.</summary>
     void DrawLeaving()
     {
         _leaveAt.Clear(); _closed.Clear(); if (Over) return; foreach (var v in _view.Ships)
         {
-            var s = _s.Ships[v.Id]; if (!Here(s) || Goes(v.Id) is not { } going) continue; var at = s.Flight.Place(_clock) with { Y = 0 }; float edge = SpaceScene.SideRing(s.Kind), r = edge - 9 * Pixel(), rim; if (r < s.Kind.Length * RingWide) r = edge * (s.Kind.Length > 600 ? 1.07f : 1) + 8 * Pixel(); rim = Math.Max(r, edge); var ink = s.You ? Way * 1.4f : Foe * 1.6f;
-            if (going.Counts) { _closed[v.Id] = going.Share(CountsFor); float from = Mathf.DegToRad(_eye.Turn), to = Mathf.Tau * going.Share(CountsFor); _over.Circle(at, r, ink * 0.22f, 1.4f); if (to > 0.03f) _over.Circle(at, r, ink, s.You ? 2.6f : 3.4f, from, from + to); }
-            if (s.You && !going.Counts && !going.Edge && !NearlyOut(v.Id) || !InPicture(v.Id)) continue; // his own: the seconds stand at the end of its way, as long as that is not in its ring
+            var s = _s.Ships[v.Id]; string held = v.HeldBy is int by ? $"Held by {(Yours(by) ? "your" : "the")} {_log.Ships[by].Class}" : null; var goes = Goes(v.Id); if (!Here(s) || goes == null && held == null) continue; var going = goes ?? default; bool counts = held == null && going.Counts, byEdge = going.Edge; var at = s.Flight.Place(_clock) with { Y = 0 }; float edge = SpaceScene.SideRing(s.Kind), r = edge - 9 * Pixel(), rim; if (r < s.Kind.Length * RingWide) r = edge * (s.Kind.Length > 600 ? 1.07f : 1) + 8 * Pixel(); rim = Math.Max(r, edge); var ink = s.You ? Way * 1.4f : Foe * 1.6f;
+            if (counts) { _closed[v.Id] = going.Share(CountsFor); float from = Mathf.DegToRad(_eye.Turn), to = Mathf.Tau * going.Share(CountsFor); _over.Circle(at, r, ink * 0.22f, 1.4f); if (to > 0.03f) _over.Circle(at, r, ink, s.You ? 2.6f : 3.4f, from, from + to); }
+            if (held == null && s.You && !counts && !byEdge && !NearlyOut(v.Id) || !InPicture(v.Id)) continue; // his own: the seconds stand at the end of its way, as long as that is not in its ring
             // above the ring; below it, and then beside it, where a name or a panel lies there
-            string text = going.Words; float k = Tall, wide = Ui.WinFace.GetStringSize(text, HorizontalAlignment.Left, -1, Mathf.RoundToInt(Letters * k)).X, tall = rim * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)) / Pixel(), broad = rim / Pixel(); var mid = Screen(at); var blocks = Taken().Concat(_edge.Select(e => e.Box)).ToArray();
+            string text = held ?? going.Words; float k = Tall, wide = Ui.WinFace.GetStringSize(text, HorizontalAlignment.Left, -1, Mathf.RoundToInt(Letters * k)).X, tall = rim * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)) / Pixel(), broad = rim / Pixel(); var mid = Screen(at); var blocks = Taken().Concat(_edge.Select(e => e.Box)).ToArray();
             var places = new[] { mid + new Vector2(0, -tall - 12 * k), mid + new Vector2(0, tall + 26 * k), mid + new Vector2(broad + 14 * k + wide / 2, 8 * k), mid + new Vector2(-broad - 14 * k - wide / 2, 8 * k), mid + new Vector2(0, tall + 58 * k), mid + new Vector2(0, -tall - 40 * k), mid + new Vector2(broad + 14 * k + wide / 2, -22 * k), mid + new Vector2(-broad - 14 * k - wide / 2, -22 * k), mid + new Vector2(broad + 14 * k + wide / 2, 38 * k), mid + new Vector2(-broad - 14 * k - wide / 2, 38 * k), mid + new Vector2(0, tall + 90 * k), mid + new Vector2(0, -tall - 70 * k) }; bool Fits(Vector2 p) { var b = Covers(p, text, true); return new Rect2(Vector2.Zero, GetViewportRect().Size).Encloses(b) && !blocks.Any(o => o.Intersects(b)) && !_leaveAt.Values.Any(o => o.Intersects(b)); } bool Free(Vector2 p) => Fits(p) && !_nameBoxes.Any(o => o.Intersects(Covers(p, text, true)));
             int n = _leavePlace.TryGetValue(v.Id, out int stood) && stood >= 0 && Free(places[stood]) ? stood : Array.FindIndex(places, Free); _leavePlace[v.Id] = n;
             // it looks out from behind a panel, or others crowd it: the nearest room there is, on a name before nowhere
             Vector2? Near(Func<Vector2, bool> good) => Enumerable.Range(16, 20 * 16).Select(i => mid + Vector2.FromAngle(i % 16 * Mathf.Pi / 8) * (i / 16 * 20 * k)).Where(good).Select(p => (Vector2?)p).FirstOrDefault();
             if ((n >= 0 ? places[n] : Near(Free) ?? Near(Fits)) is not { } there) continue;
-            Say(there, text, s.You && !going.Edge ? Blue : Orange); _leaveAt[v.Id] = Covers(there, text, true);
+            Say(there, text, held != null ? s.You ? Orange : Blue : s.You && !byEdge ? Blue : Orange); _leaveAt[v.Id] = Covers(there, text, true);
         }
     }
     /// <summary>The end of its way out is so near in this picture that words there would lie on the ship.</summary>

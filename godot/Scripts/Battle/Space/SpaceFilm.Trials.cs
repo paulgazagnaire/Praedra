@@ -332,7 +332,8 @@ public partial class SpaceFilm
         {
             for (int k = 0; k < (int)F("runs", 80) && View.Result == null; k++)
             {
-                foreach (int i in Wait(0.1f)) yield return i; if (_c.Paused) Hit(Key.Space); if (_c.Chosen.Count != 1 || View.Ship(_c.Chosen[0]) is not { } on || on.Shield > 0 || on.ShieldBackAt < 0) continue; int tick = View.Tick;
+                foreach (int i in Wait(0.1f)) yield return i; if (_c.Paused) Hit(Key.Space); if (k % 10 == 9 && Mine().Where(id => _c.Chosen.All(c => c != id) && Peppered(id)).FirstOrDefault(-1) is var other and >= 0 && !_c.Chosen.Any(Peppered)) foreach (int i in Choose(other)) yield return i; // the one that nothing but CIWS holds down is the one to look at
+                if (_c.Chosen.Count != 1 || View.Ship(_c.Chosen[0]) is not { } on || on.Shield > 0 || on.ShieldBackAt < 0) continue; int tick = View.Tick;
                 var hits = _c.Log.Shots.Where(s => s.At == on.Id && s.Lands <= tick * 0.1f + 0.01f && s.Lands > tick * 0.1f - pause + 0.01f && s.End is not (SpaceLog.End.Flying or SpaceLog.End.Rock or SpaceLog.End.Gone) && s.Shells.Any(h => h.Hit)).ToArray(); var by = hits.Select(h => h.From).Where(f => f >= 0).Distinct().ToArray();
                 bool holds = by.Length > 0 && hits.All(h => h.Gun == SpaceLog.Gun.Ciws); string want = !holds ? "Shield " : by.Length == 1 ? $"held by the {_c.Log.Ships[by[0]].Class}" : by.Select(b => _c.Log.Ships[b].Class).Distinct().Count() == 1 ? $"held by {by.Length} {_c.Log.Ships[by[0]].Class}s" : $"held by {by.Length} ships"; if (holds) held++;
                 Check("who holds the shield down", _c.ShieldSays.Contains(want) && _c.ShieldSays.Contains("held") == holds, $"\"{_c.ShieldSays}\" instead of \"{want}\", tick {tick}: {string.Join(", ", _c.Log.Shots.Where(h => h.At == on.Id && h.Lands > tick * 0.1f - pause - 0.3f && h.Lands < tick * 0.1f + 0.3f).GroupBy(h => (h.From, h.Gun, h.End)).Select(g => $"{g.Key.Gun} of {g.Key.From} {g.Key.End}, hits {g.Count(h => h.Shells.Any(q => q.Hit))} of {g.Count()}, {g.Min(h => h.Lands):0.0} to {g.Max(h => h.Lands):0.0}"))}"); Check("the panel has room for it", _c.ShieldRoom >= 0, $"\"{_c.ShieldSays}\": {_c.ShieldRoom:0} too few");
@@ -347,6 +348,7 @@ public partial class SpaceFilm
             }
             foreach (int i in Choose(Own(n % Math.Max(1, Mine().Count())))) yield return i;
         }
+        bool Peppered(int id) => View.Ship(id) is { Shield: <= 0, ShieldBackAt: >= 0 } && _c.Log.Shots.Where(s => s.At == id && s.Lands <= View.Tick * 0.1f && s.Lands > View.Tick * 0.1f - pause && s.Shells.Any(h => h.Hit)).ToArray() is { Length: > 0 } hits && hits.All(h => h.Gun == SpaceLog.Gun.Ciws);
         GD.Print($"     {lines} times an enemy under the pointer, {held} tenths of a second with a shield held down"); Check("enough was seen", lines > 20 && held > 20, $"{lines}, {held}");
     }
 
