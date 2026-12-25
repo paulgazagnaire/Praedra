@@ -34,7 +34,7 @@ public partial class FleetLayer : Control
     /// the player's own ships are after. Null: free to leave. rule: m7-pursuit §3.</summary>
     public Func<Fleet, int?> Stuck { get; set; }
     public Func<string, int?> StuckThere { get; set; }
-    /// <summary>"Pursuing to Kessik, 4 days" for a fleet of the player's that is after the enemy, else null.</summary>
+    /// <summary>"Chasing them to Kessik, 4 days" for a fleet of the player's that is after the enemy, else null.</summary>
     public Func<Fleet, string> Chasing { get; set; }
     /// <summary>The player's own HQ while it moves (path, the hop it is on, arrival day), or null.</summary>
     public Func<(IReadOnlyList<string> Path, int HopIndex, int ArrivalDay)?> HqRoute { get; set; }

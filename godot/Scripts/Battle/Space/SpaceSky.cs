@@ -71,7 +71,7 @@ public sealed record SpaceMoon
 public sealed record SpaceShine { public Vector3 Way { get; init; } = new(0.3f, -1, -0.8f); public float Size { get; init; } = 1.2f; public Vector3 Colour { get; init; } = new(1.4f, 1.25f, 1.0f); /* the glow reaches so many of its own widths, and how strong it is */ public float Reach { get; init; } = 12; public float Glow { get; init; } = 0.5f; /* thin beams of light, 0 to 1 */ public float Beams { get; init; } }
 
 /// <summary>The stars: how many in the part of the sky a camera can ever see (a picture shows about a fifth of them), how bright, and the band most of them lie in.</summary>
-public sealed record StarsLook { public int Many { get; init; } = 15000; public float Bright { get; init; } = 1; /* the band's pole: the band runs across it; and how much of them lies in it */ public Vector3 Pole { get; init; } = new(0.55f, 0.62f, 0.30f); public float Band { get; init; } = 0.55f; public int Seed { get; init; } = 7; }
+public sealed record StarsLook { public int Many { get; init; } = 36000; public float Bright { get; init; } = 1; /* the band's pole: the band runs across it; and how much of them lies in it */ public Vector3 Pole { get; init; } = new(0.55f, 0.62f, 0.30f); public float Band { get; init; } = 0.55f; public int Seed { get; init; } = 7; }
 
 /// <summary>
 /// The sky of a place: what lies behind everything. The camera always looks down (37 to 67 degrees), so the sky one sees is the lower half: a direction's y is never above 0. It only turns with the camera, it never slides.
@@ -101,8 +101,8 @@ public sealed class SpaceSky
         return (d =>
         {
             var p = d * 1.6f + off; var w = new Vector3(SpaceNoise.Cloud(p * 1.7f + Vector3.One * 5, 4), SpaceNoise.Cloud(p * 1.7f + Vector3.One * 13, 4), SpaceNoise.Cloud(p * 1.7f + Vector3.One * 23, 4)) - Vector3.One * 0.5f;
-            float a = SpaceNoise.Step(0.44f, 0.80f, SpaceNoise.Cloud(p * 1.4f + w * 1.9f, 6)), b = SpaceNoise.Step(0.46f, 0.82f, SpaceNoise.Cloud(p * 1.1f + w * 1.5f + Vector3.One * 31, 6)), t = SpaceNoise.Ridge(p * 2.4f + w * 1.2f, 5);
-            var c = near * (0.10f + a * (0.7f + 1.1f * t * t)) + far * (b * (0.6f + 1.0f * t * t)); return c * (strong * (1 - 0.85f * Lane(d)));
+            float a = SpaceNoise.Step(0.50f, 0.78f, SpaceNoise.Cloud(p * 1.4f + w * 1.1f, 6)), b = SpaceNoise.Step(0.52f, 0.80f, SpaceNoise.Cloud(p * 1.1f + w * 0.9f + Vector3.One * 31, 6)), t = SpaceNoise.Ridge(p * 2.4f + w * 1.2f, 5);
+            var c = near * (0.06f + a * (0.95f + 0.45f * t * t)) + far * (b * (0.85f + 0.4f * t * t)); return c * (strong * (1 - 0.92f * Lane(d)));
         }, d => 1 - 0.9f * Lane(d));
     }
 }

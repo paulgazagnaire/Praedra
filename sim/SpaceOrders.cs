@@ -22,8 +22,10 @@ internal static partial class SpaceCmd
             "escort" => SpaceOrder.Escort(ship, Target(), SpaceMath.HalfTurn),
             "retreat" => SpaceOrder.Retreat(ship),
             "stop" => SpaceOrder.Stop(ship),
+            "contact" => SpaceOrder.Towards(ship, Target()),
+            "passive" => SpaceOrder.Behave(ship, SpaceBehaviour.Passive),
             "field" => SpaceOrder.Field(ship, w.Length > 3 && Enum.TryParse(w[3], true, out FieldSwitch to) ? to : throw Wrong("on, off or self")),
-            var no => throw Wrong($"'{no}' is none of attack, keepaway, frombehind, hold, escort, retreat, stop, field"),
+            var no => throw Wrong($"'{no}' is none of attack, keepaway, frombehind, hold, escort, retreat, stop, field, contact, passive"),
         });
     }).ToList();
 
@@ -37,12 +39,12 @@ internal static partial class SpaceCmd
         private IEnumerable<SpaceOrder> All(SpaceView v)
         {
             foreach (var o in leader?.Think(v) ?? Array.Empty<SpaceOrder>())
-                if (!_done.Any(h => h.Ship == o.Ship && h.Order.Kind != SpaceOrderKind.Field)) yield return o;
+                if (!_done.Any(h => h.Ship == o.Ship && h.Order.Kind is not (SpaceOrderKind.Field or SpaceOrderKind.Behaviour))) yield return o;
             if (v.Tick % 10 != 0) yield break;
             foreach (var h in orders)
             {
                 if (h.Tick > v.Tick || _done.Contains(h) || v.Ship(h.Ship) is not { } s || s.Side != v.Side) continue;
-                if (h.Order.Kind == SpaceOrderKind.Attack && v.Ship(h.Order.Target) == null) continue; // not in sight yet
+                if (h.Order.Kind == SpaceOrderKind.Attack && v.Ship(h.Order.Target) == null || h.Order.Contact > 0 && v.Contacts.All(c => c.Number != h.Order.Contact)) continue; // not in sight yet
                 _done.Add(h);
                 yield return h.Order;
             }

@@ -96,9 +96,6 @@ public sealed partial class SpaceBattle
         if (by == JumpHold.None && s.JumpAt >= 0) Tell(new ShipJumps(Tick, s.Id, s.JumpAt), Seers(s));
     }
 
-    /// <summary>A ship whose field runs is seen from further off. rule: m7-space-battle §21.3</summary>
-    private Eye ToSee(SpaceShip x, in Eye eye) => x.FieldTicks > 0 ? eye with { RangeMm = (int)((long)eye.RangeMm * Data.Params.FieldSightPercent / 100) } : eye;
-
     private FieldPreview FieldShown(SpaceShip s, FieldSwitch to) => new(to == FieldSwitch.Off ? -1 : _done + Math.Max(1, Data.Params.FieldBuildTicks - s.FieldTicks),
         _ships.Where(x => x.Side != s.Side && x.Leaving && Seen(s.Side, x)).Select(x => x.Id).ToImmutableArray(), Data.Params.FieldSightPercent);
 
