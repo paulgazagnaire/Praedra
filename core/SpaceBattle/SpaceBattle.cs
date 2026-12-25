@@ -367,12 +367,12 @@ public sealed partial class SpaceBattle
             else if (Tick % LookTicks == 0 && Tick >= s.LieAt && LiesOver(s) is { } nose)
             {
                 (s.LiesAs, s.LieAt) = (nose, Tick + LieTicks);
-                if (HasWay(s) && !s.Plan!.Bold) s.Search = _planner.Begin(Request(s, s.Order!), PlanReason.Blocked, onlyClear: true); else MakePlan(s, PlanReason.Blocked);
+                if (HasWay(s) && !s.Plan!.Bold) LookForPlace(s); else MakePlan(s, PlanReason.Blocked);
             }
             else if ((s.Plan != null || s.ShutBy >= 0) && Tick % LookTicks == 0 && PlaceIsFree(s))
             {
                 // a clear way to the place beside it is not given up for one that counts on others to brake
-                if (HasWay(s) && !s.Plan!.Bold) s.Search = _planner.Begin(Request(s, s.Order!), PlanReason.Blocked, onlyClear: true);
+                if (HasWay(s) && !s.Plan!.Bold) LookForPlace(s);
                 else MakePlan(s, PlanReason.Blocked);
             }
             else if (s.ShutBy >= 0 && s.Plan == null && s.RetryAt < 0) { if (Tick % LookTicks == 0) AskForWay(s, s.ShutBy); }
@@ -828,6 +828,13 @@ public sealed partial class SpaceBattle
         int? nose = o.Facing ?? s.LiesAs ?? (o.Points.Length > 1 ? SpaceMath.Direction(want.X - o.Points[^2].X, want.Y - o.Points[^2].Y) : null); // as the plan to it looked
         var place = _planner.FreePlace(s.Class, want, movers, s.M, null, true, nose);
         return SpaceMath.Length(place.X - want.X, place.Y - want.Y) < off - BetterPlaceMm && (s.ShutBy < 0 || _planner.HasWay(s.Class, s.M, new[] { place }, movers));
+    }
+
+    /// <summary>To a better place than the one its way leads to. A few metres are not worth a stop half way: the new way may be no more than five seconds later. rule: m7-space-battle §7.5</summary>
+    private void LookForPlace(SpaceShip s)
+    {
+        s.Search = _planner.Begin(Request(s, s.Order!), PlanReason.Blocked, onlyClear: true);
+        s.Search.NotAfter = s.Plan!.Arrive + SoonerTicks;
     }
 
     /// <summary>A new plan, taken only when it leads clear of everybody.</summary>
