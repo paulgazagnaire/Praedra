@@ -118,7 +118,7 @@ public sealed record SpaceParams
     /// <summary>So far outside the longest reach of the target's guns it waits. rule: m7-space-battle §19.6</summary>
     public int WaitSpareM { get; init; } = 200;
     /// <summary>The raid: so far from its target a big ship runs out while the small ones are at the engines. rule: m7-space-battle §19.7</summary>
-    public int RaidOutM { get; init; } = 4600;
+    public int RaidOutM { get; init; } = 3700;
     /// <summary>And comes back when the target's shield is back to this percent. rule: m7-space-battle §19.7</summary>
     public int RaidBackPercent { get; init; } = 33;
     /// <summary>The raid is given up when a big ship of it is below this percent of its hull and fewer than three engines are dead. rule: m7-space-battle §19.7</summary>
