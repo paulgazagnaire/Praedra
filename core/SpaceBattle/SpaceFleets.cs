@@ -70,7 +70,10 @@ public sealed partial record SpaceScene
     /// A battle from a place and two fleets. The first fleet stands at start 0 of the place, the other at start 1; either may be the Hand. Number 0 is the plain line-up, any other number moves every
     /// ship up to 300 m and 10 degrees; the same number gives the same places. rule: m7-space-battle §20.3
     /// </summary>
-    public static SpaceScene Of(SpaceGround ground, SpaceFleet first, SpaceFleet second, int attacker, ulong number, SpaceData data)
+    public static SpaceScene Of(SpaceGround ground, SpaceFleet first, SpaceFleet second, int attacker, ulong number, SpaceData data) => Of(ground, first, second, attacker, number, data, null);
+
+    /// <param name="contact">The two middles lie so far apart, both bows the same way, the first fleet behind the second: a chase, see <see cref="InContact"/>. Null: the starts of the place.</param>
+    private static SpaceScene Of(SpaceGround ground, SpaceFleet first, SpaceFleet second, int attacker, ulong number, SpaceData data, long? contact)
     {
         SpaceFleet[] fleets = { first, second };
         foreach (var f in fleets)
@@ -84,12 +87,13 @@ public sealed partial record SpaceScene
         var g = ground.For(fleets, data); // rule: m7-space-battle §20.2
         var scene = In(g, attacker, firstSide) with { Number = number, Admirals = default(Admirals).With(firstSide, first.Leadership).With(1 - firstSide, second.Leadership) };
         var rng = new GameRng(number);
+        var sides = contact is { } apart ? scene.InContact(apart, rng) : g.Sides;
         var ships = new List<SpaceStart>();
         for (int k = 0; k < fleets.Length; k++)
         {
             var fleet = fleets[k].Ships;
-            var wanted = LineUp(fleet.Select(s => data[s.Class]).ToArray());
-            var side = g.Sides[k];
+            var wanted = LineUp(fleet.Select(s => data[s.Class]).ToArray(), contact != null);
+            var side = sides[k];
             int from = ships.Count;
             foreach (var (s, w) in fleet.Zip(wanted))
             {
@@ -107,7 +111,7 @@ public sealed partial record SpaceScene
         var placed = new List<int>();
         foreach (int i in Enumerable.Range(0, ships.Count).OrderByDescending(i => data[ships[i].Class].LengthMm).ThenBy(i => i))
         {
-            var (x, y) = scene.Nearest(data[ships[i].Class], ships[i], g.Sides[i < first.Ships.Length ? 0 : 1], placed.Select(j => (data[ships[j].Class], ships[j].X, ships[j].Y)).ToList(), (data.Params.ClearSpaceM + RoomToTurnM) * 1000);
+            var (x, y) = scene.Nearest(data[ships[i].Class], ships[i], sides[i < first.Ships.Length ? 0 : 1], placed.Select(j => (data[ships[j].Class], ships[j].X, ships[j].Y)).ToList(), (data.Params.ClearSpaceM + RoomToTurnM) * 1000);
             ships[i] = ships[i] with { X = x, Y = y };
             placed.Add(i);
         }
@@ -164,10 +168,11 @@ public sealed partial record SpaceScene
     /// Where each ship of a fleet stands, to the right of the middle and ahead of it in millimetres, and whom it escorts. Big ships side by side, the biggest in the middle; a line too wide gets
     /// a second row in front; escorts at its ends, scouts 2 km ahead, carriers and troop ships 1 km behind. rule: m7-space-battle §20.3
     /// </summary>
-    private static (long Right, long Ahead, int Friend, int Bearing)[] LineUp(SpaceClass[] fleet)
+    /// <param name="close">In a chase the scouts stay with the escorts: everybody is seen already. rule: m7-pursuit §C3</param>
+    private static (long Right, long Ahead, int Friend, int Bearing)[] LineUp(SpaceClass[] fleet, bool close)
     {
         var at = new (long Right, long Ahead, int Friend, int Bearing)[fleet.Length];
-        List<int> Those(FleetPart what) => Enumerable.Range(0, fleet.Length).Where(i => Part(fleet[i]) == what).OrderByDescending(i => fleet[i].HullMilli).ThenBy(i => i).ToList();
+        List<int> Those(FleetPart what) => Enumerable.Range(0, fleet.Length).Where(i => (close && Part(fleet[i]) == FleetPart.Scout ? FleetPart.Escort : Part(fleet[i])) == what).OrderByDescending(i => fleet[i].HullMilli).ThenBy(i => i).ToList();
         var line = Those(FleetPart.Line);
         // the row: the biggest in the middle, the next ones to its sides in turn
         var rows = new List<List<int>> { new() };

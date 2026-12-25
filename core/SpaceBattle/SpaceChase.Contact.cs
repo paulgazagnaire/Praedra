@@ -1,0 +1,50 @@
+using System.Collections.Immutable;
+using Praedra.Core.Clock;
+
+namespace Praedra.Core.SpaceBattle;
+
+// A chase begins in contact: the hunters come out of the Deep right behind the hunted, both bows the same way. rule: m7-pursuit §C3
+public sealed partial record SpaceScene
+{
+    // where that may be. rule: m7-pursuit §C3
+    private const int ContactShiftM = 1_000;                                   // the hunted are so far from the middle of the field at most, or else on one of these rings round it
+    private static readonly int[] ContactRingsM = { 2_000, 3_500, 5_000 };
+    private const int ContactPlaces = 8, ContactWays = 24;                     // so many places on a ring, and so many directions, are tried
+    private const long ContactLaneM = 700;                                     // so much room beside the line between the two: nothing stands in the way of the first shells
+    private const long ContactEdgeM = 1_500;                                   // the hunters' middle is so far inside the edge
+
+    /// <summary>
+    /// The battle of a chase: the hunters are the first fleet, the hunted the second. The number draws where on the field they meet and which way they fly.
+    /// </summary>
+    /// <param name="apart">Between the middles of the two fleets, millimetres.</param>
+    internal static SpaceScene InChase(SpaceGround ground, SpaceFleet hunters, SpaceFleet hunted, int hunter, long apart, ulong number, SpaceData data) => Of(ground, hunters, hunted, hunter, number, data, apart);
+
+    /// <summary>Where the two middles are: the first place and direction in the order of the dice with a clear line between them; where there is none, the one with the most room.</summary>
+    private ImmutableArray<SideStart> InContact(long apart, GameRng rng)
+    {
+        (long X, long Y) near = (rng.NextInt(-ContactShiftM, ContactShiftM) * 1000L, rng.NextInt(-ContactShiftM, ContactShiftM) * 1000L);
+        int first = rng.NextInt(0, ContactWays - 1), round = rng.NextInt(0, ContactPlaces - 1);
+        var places = ContactRingsM.SelectMany(r => Enumerable.Range(0, ContactPlaces).Select(k => Off(0, 0, Part(round + k, ContactPlaces), 0, r * 1000L))).Prepend(near);
+        (long X, long Y, int Heading) best = default;
+        long most = long.MinValue;
+        foreach (var (x, y) in places)
+            for (int k = 0; k < ContactWays; k++)
+            {
+                int h = Part(first + k, ContactWays);
+                var (bx, by) = Off(x, y, h, 0, -apart);
+                if (SpaceMath.Length(bx, by) > RadiusMm - ContactEdgeM * 1000) continue;
+                long room = RockCircles.Select(q => Routes.Near(bx, by, x, y, q.X, q.Y) - q.R).DefaultIfEmpty(long.MaxValue).Min();
+                if (room <= most) continue;
+                (best, most) = ((x, y, h), room);
+                if (room >= ContactLaneM * 1000) return Both();
+            }
+        return Both();
+
+        ImmutableArray<SideStart> Both()
+        {
+            var (bx, by) = Off(best.X, best.Y, best.Heading, 0, -apart);
+            return ImmutableArray.Create(new SideStart(bx, by, best.Heading), new SideStart(best.X, best.Y, best.Heading));
+        }
+        static int Part(int k, int of) => SpaceMath.Wrap((long)SpaceMath.Turn * (k % of) / of);
+    }
+}

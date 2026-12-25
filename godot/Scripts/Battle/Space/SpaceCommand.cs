@@ -24,7 +24,8 @@ public partial class SpaceCommand : Control
     /// <summary>With ByHand: the script goes on leading the player's side after that. For films and checks of a battle that nobody plays.</summary>
     public bool Led; /// <summary>The player's side holds its fire and does nothing: a battle that is lost.</summary>
     public bool Idle; /// <summary>Who leads the enemy; null: whoever the rules engine sends in this set-up. For checks and films.</summary>
-    public Rules.ISpaceCommander Against; Rules.SimpleEnemy _lead; void Script() { if (Idle) { if (_view.Tick == 0) foreach (var s in Own()) _host.Give(Rules.SpaceOrder.Behave(s.Id, Rules.SpaceBehaviour.Passive)); return; } if (_view.Tick > 0) foreach (var o in (_lead ??= new Rules.SimpleEnemy(Side)).Think(_view)) _host.Give(o); /* from the first step on, as in the runner: the same battle as sim space run --starts fixed */ }
+    public Rules.ISpaceCommander Against; /// <summary>Who leads the player's side in a check; null: the simple enemy.</summary>
+    public Rules.ISpaceCommander Leader; void Script() { if (Idle) { if (_view.Tick == 0) foreach (var s in Own()) _host.Give(Rules.SpaceOrder.Behave(s.Id, Rules.SpaceBehaviour.Passive)); return; } if (_view.Tick > 0) foreach (var o in (Leader ??= new Rules.SimpleEnemy(Side)).Think(_view)) _host.Give(o); /* from the first step on, as in the runner: the same battle as sim space run --starts fixed */ }
     /// <summary>What the player chose on the card at the end or behind the question mark.</summary>
     public event Action Leave, Again, Another;
 
@@ -178,6 +179,6 @@ public partial class SpaceCommand : Control
     SpaceLoading Loading()
     {
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"), design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data);
-        if (Chase == null) return SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, rules); return SpaceLoading.Of(design, PlaceOf(design), Side, [Chase.Scene.Fleet(0, rules), Chase.Scene.Fleet(1, rules)], rules, "They fled here, and their jump drives are still hot.");
+        if (Chase == null) return SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, rules); return SpaceLoading.Of(design, PlaceOf(design), Side, [Chase.Scene.Fleet(0, rules), Chase.Scene.Fleet(1, rules)], rules, HuntsMe ? "They came after you, and your jump drives are still hot." : "They fled here. You come out right behind them.");
     }
 }
