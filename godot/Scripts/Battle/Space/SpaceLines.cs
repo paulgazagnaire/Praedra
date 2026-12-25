@@ -91,7 +91,7 @@ public partial class SpaceLines : Node3D
     /// taken: other lines' names that are already laid out.</summary>
     public void Follow(float cameraYaw, float scale, float metre, float dt, IEnumerable<SpaceShip> all, SpaceLines first = null)
     {
-        foreach (var (ring, ship) in _rings) { ring.Position = ship.Position; ring.Rotation = new Vector3(0, ship.Rotation.Y, 0); ring.Visible = ship.Visible; }
+        foreach (var (ring, ship) in _rings) { ring.Position = ship.Position with { Y = 0 }; ring.Rotation = new Vector3(0, ship.Rotation.Y, 0); ring.Visible = ship.Visible; }
         _below.Clear(); foreach (var s in all) if (s.Index >= 0) { _shown[s.Node] = s.Shown; if (Under != null) _below[s.Node] = s.InSight ? Under(s.Index) * scale / (metre * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant))) : -1; }
         for (int i = 0; i < _rings.Count; i++) if (_shown.TryGetValue(_rings[i].ship, out float shown)) { _rings[i].ring.Visible &= shown > 0; _mats[i].Put("fade", shown); }
         if (Full != null) { _full.Clear(); foreach (var s in all) if (s.Index >= 0) _full[s.Node] = Full(s.Index); for (int i = 0; i < _rings.Count; i++) if (_full.TryGetValue(_rings[i].ship, out float full)) _mats[i].Put("full", full); }
@@ -115,7 +115,7 @@ public partial class SpaceLines : Node3D
             }
             if (w.Next != w.At) { w.Fade -= dt / 0.12f; if (w.Fade <= 0) { w.At = w.Next = Pick(w, cameraYaw); w.Fade = 0; } } else w.Fade = Math.Min(1, w.Fade + dt / 0.2f);
             bool shown = w.At != Nowhere && Free(w, w.At, cameraYaw, 0, out _); w.Node.Visible = shown; if (!shown) continue; _laid.Add(w);
-            w.Node.Position = w.Ship.Position; w.Node.Rotation = new Vector3(0, cameraYaw, 0); bool near = Math.Abs(w.At) < Mathf.Pi / 2;
+            w.Node.Position = w.Ship.Position with { Y = 0 }; w.Node.Rotation = new Vector3(0, cameraYaw, 0); bool near = Math.Abs(w.At) < Mathf.Pi / 2;
             w.Mat.Put("place", new Vector4(w.R + (w.Grow - 1) * w.High * 0.5f, w.At, w.High * w.Grow, w.Wide * w.Grow)); w.Mat.Put("near", near ? 1f : -1f); w.Mat.Put("fade", w.Fade * seen);
         }
     }

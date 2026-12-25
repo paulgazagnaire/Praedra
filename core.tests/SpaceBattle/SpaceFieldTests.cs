@@ -88,6 +88,24 @@ public class SpaceFieldTests
         Assert.False(b.View(1).Ship(1)!.Field!.Holds);
     }
 
+    // m7-space-battle T286: a Decree is near the computer's Snare, and the Homeward too far off to help it: the Snare keeps its field off. When a Mandate turns away to leave it goes on all the same, and the Mandate is still
+    // here three minutes later; when that one stays after all it goes off again
+    [Fact]
+    public void HuntedItStillHolds()
+    {
+        var b = Of(Seen, At("Mandate", 0, -4000, 180), At("Snare", 0, 3000, 0), At("Decree", 0, 200, 180), At("Homeward", 6500, 3000, 0));
+        var admiral = new ComputerAdmiral(1, Seen.Admirals[(int)AdmiralGrade.Normal], 1);
+        void Lead(int n) { for (int k = 0; k < n; k++) { b.Step(); foreach (var o in admiral.Think(b.View(1))) b.Submit(o); } }
+        Lead(20);
+        Assert.Equal((FieldSwitch.Off, 0), (b.View(1).Ship(1)!.Field!.Switch, b.View(1).Ship(1)!.Field!.Power));
+        b.Submit(SpaceOrder.Retreat(0));
+        for (int k = 0; k < 18; k++) { Lead(100); Assert.Equal((FieldSwitch.On, true), (b.View(1).Ship(1)!.Field!.Switch, b.View(1).Ship(1)!.Field!.Holds)); }
+        Assert.Equal((ShipFate.OnField, JumpHold.Field), (b.Ships[0].Fate, b.Ships[0].JumpHeld));
+        b.Submit(SpaceOrder.Stop(0));
+        Lead(20);
+        Assert.NotEqual(FieldSwitch.On, b.View(1).Ship(1)!.Field!.Switch);
+    }
+
     // m7-space-battle T213: the side that is held learns one direction of eight and nothing else, and it is the right one; the number of the ship only while it sees it
     [Fact]
     public void WhereItComesFrom()

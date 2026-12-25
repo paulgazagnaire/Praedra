@@ -138,7 +138,7 @@ public partial class SpaceCommand
     {
         if (_meets < 0 || _clock < _meetsAt) return; int ship = _meets; _meets = -1; if (_view.Ship(ship) == null) { _contact = _again; _breaker = false; _lastSeen.Remove(ship); return; } // it is gone again: the next time counts as the first
         if (!_host.Paused) { _host.Paused = true; _stopFor = $"The {_log.Ships[ship].Class} is in sight. "; }
-        ShowAll(ship); _arrives = _real + SpaceEye.Takes * 0.8f; _ours = !_eye.Follows; _goal = null; _width = 0; // from here on it is the game's, unless it goes with a ship already
+        ShowAll(ship); _arrives = _real + SpaceEye.Takes * 0.8f; if (Chase == null) _ours = !_eye.Follows; _goal = null; _width = 0; // from here on it is the game's, unless it goes with a ship already
     }
 
     readonly Dictionary<int, float> _closing = new(); float _arrives = -9; const float Closes = 0.7f, Dims = 0.25f, ClosesFrom = 4; // enemies seen for the first time, and since when a ring closes onto them (-1: not yet); when the camera is there; seconds, seconds, times the size of the ship's own ring
@@ -150,7 +150,7 @@ public partial class SpaceCommand
         foreach (int ship in _closing.Keys.ToArray())
         {
             var s = _s.Ships[ship]; if (_view.Ship(ship) == null) { if (_closing[ship] >= 0) _closing.Remove(ship); continue; } if (_closing[ship] < 0) { if (_meets >= 0 || _real < _arrives || s.Shown < 0.3f || !InPicture(ship)) continue; _closing[ship] = _real; }
-            float x = (_real - _closing[ship]) / Closes; if (x > 1 + Dims / Closes) { _closing.Remove(ship); continue; } float y = Math.Min(1, x); y = 1 - (1 - y) * (1 - y); _over.Circle(Lifted(ship), s.Kind.Length * RingWide * Mathf.Lerp(ClosesFrom, 1, y), Foe * (2 * Math.Min(1, x * 5) * (x < 1 ? 1 : 1 - (x - 1) * Closes / Dims)), 3);
+            float x = (_real - _closing[ship]) / Closes; if (x > 1 + Dims / Closes) { _closing.Remove(ship); continue; } float y = Math.Min(1, x); y = 1 - (1 - y) * (1 - y); _over.Circle(s.Flight.Place(_clock) with { Y = 0 }, s.Kind.Length * RingWide * Mathf.Lerp(ClosesFrom, 1, y), Foe * (2 * Math.Min(1, x * 5) * (x < 1 ? 1 : 1 - (x - 1) * Closes / Dims)), 3);
         }
     }
 

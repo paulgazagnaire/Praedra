@@ -34,7 +34,7 @@ public partial class SpaceCommand
     /// <summary>In every picture of the running battle. A search tries one width a picture, so it costs nothing that could be seen. The camera rests while a button is held and while the pointer moves: nothing slides away under a hand that is about to give an order.</summary>
     void KeepClose(float dt)
     {
-        if (!_ours || _wreck >= 0 || Over || Opening || _host.Paused || dt <= 0) return; Seek(); _eye.Drift(_left || _right || _real - _movedAt < _screen.CameraRestsMs / 1000f ? null : _goal, TwoThirds * 1000 / _screen.CameraDriftMs, _screen.CameraFastestPercent / 100f, dt);
+        if (Chase != null) { GoAlong(dt); return; } if (!_ours || _wreck >= 0 || Over || Opening || _host.Paused || dt <= 0) return; Seek(); _eye.Drift(_left || _right || _real - _movedAt < _screen.CameraRestsMs / 1000f ? null : _goal, TwoThirds * 1000 / _screen.CameraDriftMs, _screen.CameraFastestPercent / 100f, dt);
     }
     const float TwoThirds = 2.29f; // a move that is soft at both ends has come two thirds of the way when time times quickness is this
 
@@ -91,7 +91,7 @@ public partial class SpaceCommand
     int _wreck = -1; (int Ship, float Since) _decides = (-1, 0); (Vector3 Look, float Across, bool Follows, bool Ours) _before; // the ship that is shown while it breaks up, the one that is to be shown, the picture before that
 
     /// <summary>The enemy has nothing left that can hurt the player: the biggest of its ships that has just fallen was the one that counted.</summary>
-    void Decided() { if (Watching) return; /* nobody's kill: the camera of a watched battle finds the wreck by itself (order 95) */ var dead = _log.Deaths.Where(d => !Yours(d.Ship) && _view.Tick * SpaceLog.Tenth - d.At < _screen.KillJustNowMs / 1000f).OrderByDescending(d => _log.Ships[d.Ship].Length).ToArray(); if (dead.Length > 0) _decides = (dead[0].Ship, _clock); }
+    void Decided() { if (Watching || GoesAlong) return; /* nobody's kill: the camera of a watched battle finds the wreck by itself (order 95), and that of a chase stays with it for a moment and then goes after the next one */ var dead = _log.Deaths.Where(d => !Yours(d.Ship) && _view.Tick * SpaceLog.Tenth - d.At < _screen.KillJustNowMs / 1000f).OrderByDescending(d => _log.Ships[d.Ship].Length).ToArray(); if (dead.Length > 0) _decides = (dead[0].Ship, _clock); }
 
     /// <summary>In every picture: the camera goes there as soon as the player's hand has rested for a moment. If it does not rest, the player has something better to look at.</summary>
     void ShowKill()
