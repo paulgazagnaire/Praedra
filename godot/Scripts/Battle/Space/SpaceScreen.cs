@@ -16,7 +16,7 @@ public sealed record SpaceScreen(bool StopAtFirstContact, int CiwsSlugsPerSecond
 
     // the camera during the fight and at the kill that decides it (68-camera-and-last-points, part A): metres, thousandths of a second, percent of the picture's width
     public int CameraNearest { get; private init; } public int CameraWidest { get; private init; } public int CameraWidestOwn { get; private init; } public int CameraReach { get; private init; } public int CameraDriftMs { get; private init; } public int CameraFastestPercent { get; private init; } public int CameraLooksMs { get; private init; } public int CameraRestsMs { get; private init; } public int TouchPercent { get; private init; } public int WatcherRestsMs { get; private init; } public int ShotLeastMs { get; private init; } public int ShotMostMs { get; private init; }
-    public int KillJustNowMs { get; private init; } public int HandRestsMs { get; private init; } public int KillWaitsMs { get; private init; } public int KillLastsMs { get; private init; } public int WeakSideTellsMs { get; private init; }
+    public int KillJustNowMs { get; private init; } public int HandRestsMs { get; private init; } public int KillWaitsMs { get; private init; } public int KillLastsMs { get; private init; }
 
     /// <summary>One line for each class: what it is good at and where it is weak (70-the-battle-screen, B6), from data/design/space-class-words.csv.</summary>
     public IReadOnlyDictionary<string, string> ClassWords { get; private init; }
@@ -33,7 +33,7 @@ public sealed record SpaceScreen(bool StopAtFirstContact, int CiwsSlugsPerSecond
             Number(nameof(CiwsSlugsPerSecond)))
         {
             ClassWords = Lines(designDir), CameraNearest = Number(nameof(CameraNearest)), CameraWidest = Number(nameof(CameraWidest)), CameraWidestOwn = Number(nameof(CameraWidestOwn)), CameraReach = Number(nameof(CameraReach)), CameraDriftMs = Number(nameof(CameraDriftMs)), CameraFastestPercent = Number(nameof(CameraFastestPercent)), CameraLooksMs = Number(nameof(CameraLooksMs)), CameraRestsMs = Number(nameof(CameraRestsMs)), TouchPercent = Number(nameof(TouchPercent)), WatcherRestsMs = Number(nameof(WatcherRestsMs)), ShotLeastMs = Number(nameof(ShotLeastMs)), ShotMostMs = Number(nameof(ShotMostMs)),
-            KillJustNowMs = Number(nameof(KillJustNowMs)), HandRestsMs = Number(nameof(HandRestsMs)), KillWaitsMs = Number(nameof(KillWaitsMs)), KillLastsMs = Number(nameof(KillLastsMs)), WeakSideTellsMs = Number(nameof(WeakSideTellsMs)),
+            KillJustNowMs = Number(nameof(KillJustNowMs)), HandRestsMs = Number(nameof(HandRestsMs)), KillWaitsMs = Number(nameof(KillWaitsMs)), KillLastsMs = Number(nameof(KillLastsMs)),
         };
         int Number(string key) => int.TryParse(Of(key), NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n > 0 ? n : throw new DataLoadException($"{File}: '{key}' must be a whole number above 0.");
         if (s.CameraWidest < s.CameraNearest) throw new DataLoadException($"{File}: '{nameof(CameraWidest)}' is nearer than '{nameof(CameraNearest)}'.");

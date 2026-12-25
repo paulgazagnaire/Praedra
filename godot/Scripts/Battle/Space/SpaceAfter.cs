@@ -13,7 +13,7 @@ namespace PraedraViewer.Battle.Space;
 public sealed partial class SpaceAfter : Control
 {
     /// <summary>Title, why, what it cost: one line each; the last one may be empty.</summary>
-    public string Title = "", Why = "", More = ""; public Color Ink = Look.Text; public SpaceAccount Account; public int Side; public (string Own, string Other) Sides = ("You", "Enemy");
+    public string Title = "", Why = "", More = ""; public bool Lesson; /* what decided it, not a count */ public Color Ink = Look.Text; public SpaceAccount Account; public int Side; public (string Own, string Other) Sides = ("You", "Enemy");
     /// <summary>"Two ran. You come out right behind them, and for 2 min they cannot jump.": then there is somebody to go after. Empty: nobody.</summary>
     public string Runs = ""; /// <summary>What the button says that leads there: "Pursue", or "Fight on" when it is they who come after him.</summary>
     public string Go = "Pursue";
@@ -53,7 +53,7 @@ public sealed partial class SpaceAfter : Control
     void WriteAll(SpacePane p)
     {
         var size = GetViewportRect().Size; float mid = MathF.Round(size.X / 2), y = MathF.Round(size.Y - High + 24 * MathF.Pow(1 - _pop, 3)); p.Box = new Rect2(0, y, size.X, High); p.Dark = new Rect2(-10, y + 26, size.X + 20, High + 40); p.Fades = new Vector4(0, 110, 0, 0);
-        p.Words(mid, y, Title, Ink, 32, middle: true); p.Words(mid, y + 40, Why, Look.Text, middle: true); if (More != "") p.Words(mid, y + 60, More, Look.Muted, middle: true);
+        p.Words(mid, y, Title, Ink, 32, middle: true); p.Words(mid, y + 40, Why, Lesson ? Look.Muted : Look.Text, middle: true); if (More != "") p.Words(mid, y + 60, More, Lesson ? Look.Text : Look.Muted, middle: true);
         // the ship that decided it, first and larger; then both fleets, the enemy above and the player below, as on the page before the battle
         int most = Math.Max(3, Account.Ships.GroupBy(d => d.Side).Max(g => g.Count())); bool told = Account.Best != null; float slot = Math.Min(Slot, (size.X - 80 - (told ? Deciding + 40 : 0) - 110) / most), wide = (told ? Deciding + 40 : 0) + 110 + slot * most, x = MathF.Round(mid - wide / 2); if (told) { Decider(p, x, y + 96); x += Deciding; p.Fill(x, y + 100, 1, 150, Line1); x += 40; }
         Row(p, 1 - Side, x, y + 92, slot); Row(p, Side, x, y + 172, slot);
