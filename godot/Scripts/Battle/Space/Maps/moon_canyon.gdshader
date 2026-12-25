@@ -18,5 +18,5 @@ void fragment() {
 		float hot = exp(-pow(length(p.xz / half_size * vec2(2.6, 2.1)), 2.0));
 		light += much * (mix(vec3(0.16, 0.012, 0.010), vec3(1.10, 0.085, 0.036), hot) * hot * 1.5 + vec3(0.21, 0.165, 0.150) * sun_colour * shade_at(p) * 0.55 * (1.0 - hot));
 	}
-	COLOR = d.y < -0.05 ? vec4(light * 0.40, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);
+	COLOR = d.y < -0.05 ? vec4(light * 0.27, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);
 }

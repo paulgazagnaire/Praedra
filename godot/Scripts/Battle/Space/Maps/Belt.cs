@@ -11,7 +11,7 @@ public sealed class Belt : SpaceMap
 {
     public override string Id => "belt";
     public override string Title => "The Belt";
-    public override string Words => "Cover everywhere, never more than a mile away, and three wide lanes for the big ships.";
+    public override string Words => "Three open lanes between the rocks. Everywhere else, cover.";
     public override SunLook Sun => new() { From = 304, Up = 17, Colour = new(1.0f, 0.80f, 0.50f), Strength = 3.0f, Above = new(0.060f, 0.064f, 0.080f), Below = new(0.075f, 0.055f, 0.032f) };
     public override GasLook Gas => new() { Deep = new(0.0050f, 0.0046f, 0.0052f), Middle = new(0.030f, 0.0235f, 0.0150f), Bright = new(0.330f, 0.225f, 0.090f), Open = 0.86f, Banks = 0.8f, Shore = 0.18f, Low = 420, Amount = 0.30f, Seed = 8, Veils = 0.14f, VeilColour = new(0.022f, 0.020f, 0.026f), Fade = 0.0050f };
 
@@ -29,7 +29,7 @@ public sealed class Belt : SpaceMap
         sky.Add(new SpaceMoon { At = new Vector3(30000, -60000, -34000), Radius = 5200, Seed = 8, Colours = [Ink.Of("#2b2b31"), Ink.Of("#63605f"), Ink.Of("#a8a196")] });
     }
 
-    static readonly BodyLook Stone = BodyLook.Of(BodyStuff.Stone) with { Dark = new(0.034f, 0.033f, 0.035f), Pale = new(0.150f, 0.143f, 0.138f), Dust = new(0.115f, 0.108f, 0.100f) }, Metal = BodyLook.Of(BodyStuff.Metal), Rubble = BodyLook.Of(BodyStuff.Rubble) with { Dark = new(0.068f, 0.064f, 0.062f), Pale = new(0.225f, 0.210f, 0.192f), Dust = new(0.175f, 0.160f, 0.142f) };
+    static readonly BodyLook Stone = BodyLook.Of(BodyStuff.Stone) with { Dark = new(0.034f, 0.033f, 0.035f), Pale = new(0.150f, 0.143f, 0.138f), Dust = new(0.115f, 0.108f, 0.100f) }, Metal = BodyLook.Of(BodyStuff.Metal) with { Dark = new(0.014f, 0.0145f, 0.017f), Pale = new(0.092f, 0.089f, 0.088f), Dust = new(0.050f, 0.047f, 0.044f), Shine = 0.42f, Edge = 1.1f }, Rubble = BodyLook.Of(BodyStuff.Rubble) with { Dark = new(0.068f, 0.064f, 0.062f), Pale = new(0.225f, 0.210f, 0.192f), Dust = new(0.175f, 0.160f, 0.142f) };
 
     public override IEnumerable<SpaceBody> Bodies()
     {

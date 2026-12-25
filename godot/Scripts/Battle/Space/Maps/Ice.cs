@@ -12,7 +12,7 @@ public sealed class Ice : SpaceMap
 {
     public override string Id => "ice";
     public override string Title => "The Ice Field";
-    public override string Words => "Streets of ice that meet in one open square. Whoever comes out of a street first is shot at from all sides.";
+    public override string Words => "Streets of ice meet in one open square.";
     public override SunLook Sun => new() { From = 318, Up = 23, Colour = new(1.0f, 0.965f, 0.915f), Strength = 1.30f, Above = new(0.080f, 0.105f, 0.125f), Below = new(0.050f, 0.105f, 0.115f) };
     public override GasLook Gas => new() { Deep = new(0.0006f, 0.0070f, 0.0092f), Middle = new(0.0050f, 0.0470f, 0.0560f), Bright = new(0.245f, 0.430f, 0.450f), Open = 0.90f, Banks = 0.70f, Shore = 0.16f, Low = 520, Amount = 0.50f, Seed = 3, Veils = 0.30f, VeilColour = new(0.050f, 0.040f, 0.034f), Fade = 0.0050f };
 
@@ -33,9 +33,9 @@ public sealed class Ice : SpaceMap
 
     // ---------------------------------------------------------------- the plate
 
-    /// <summary>A piece lies between two cracks (degrees from the east over the north). Peaks: towers of ice pushed up on it, kilometres high. Shift: how far it has gone from its place, kilometres east and north; Turn: degrees; Lean: degrees it is tilted, about which side.</summary>
-    sealed record Piece(float From, float To, float East, float North, float Turn = 0, float Lean = 0, float About = 0, float Peaks = 0);
-    static readonly Piece[] Pieces = [new(0, 90, 1.10f, 0.62f, -2, Peaks: 0.13f), new(90, 150, -1.10f, 1.02f, 3), new(150, 210, -1.42f, 0, -1.5f, Peaks: 0.20f), new(210, 270, -1.08f, -1.00f, -3, 6.5f, 200), new(270, 318, 1.08f, -0.86f, 2), new(318, 360, 1.36f, -0.60f, -1)];
+    /// <summary>A piece lies between two cracks (degrees from the east over the north). Peaks: towers of ice pushed up on it, kilometres high. Shift: how far it has gone from its place, kilometres east and north; Turn: degrees; Snow: 1 all under snow, -1 swept bare; Lean: degrees it is tilted, about which side.</summary>
+    sealed record Piece(float From, float To, float East, float North, float Turn = 0, float Lean = 0, float About = 0, float Peaks = 0, float Snow = 0);
+    static readonly Piece[] Pieces = [new(0, 90, 1.10f, 0.62f, -2, Peaks: 0.13f), new(90, 150, -1.10f, 1.02f, 3, Snow: 1), new(150, 210, -1.42f, 0, -1.5f, Peaks: 0.20f), new(210, 270, -1.08f, -1.00f, -3, 6.5f, 200, Snow: -1), new(270, 318, 1.08f, -0.86f, 2), new(318, 360, 1.36f, -0.60f, -1)];
 
     static float Shore(Vector2 whole, Piece k)
     {
@@ -51,7 +51,7 @@ public sealed class Ice : SpaceMap
         {
             if (i >= Pieces.Length) { int b = i - Pieces.Length; bergs[b] = IceForms.Berg(b % 4 + 1, b < 4 ? 22 : 10, b % 4 == 3 ? new Vector3(1.35f, 0.45f, 0.8f) : null); return; }
             var k = Pieces[i]; Vector2 low = new(9, 9), high = new(-9, -9); for (float y = -5.6f; y < 5.6f; y += 0.05f) for (float x = -5.6f; x < 5.6f; x += 0.05f) { var q = new Vector2(x, y); if (Shore(q, k) < 0.05f) { low = low.Min(q); high = high.Max(q); } }
-            var middle = (low + high) / 2; var form = IceForms.Floe(i + 1, q => Shore(q, k), middle, (high - low) / 2 + Vector2.One * 0.1f, 0.095f, -0.42f, 46, k.Peaks); float about = Mathf.DegToRad(k.About), lean = Mathf.DegToRad(k.Lean);
+            var middle = (low + high) / 2; var form = IceForms.Floe(i + 1, q => Shore(q, k), middle, (high - low) / 2 + Vector2.One * 0.1f, 0.095f, -0.42f, 46, k.Peaks, k.Snow); float about = Mathf.DegToRad(k.About), lean = Mathf.DegToRad(k.Lean);
             floes[i] = new SpaceBody(form, BodyStuff.Ice, new Vector3(middle.X + k.East, k.Lean > 0 ? -0.015f : -0.008f, -middle.Y - k.North) * 1000, 1000, new Vector3(lean * MathF.Sin(about), Mathf.DegToRad(k.Turn), -lean * MathF.Cos(about))) { Kind = "large", Look = Look };
         });
         foreach (var f in floes) yield return f;
@@ -63,7 +63,7 @@ public sealed class Ice : SpaceMap
     {
         var chip = IceForms.Berg(11, 1.7f); var plate = IceForms.Berg(12, 4, new Vector3(1.25f, 0.26f, 0.9f)); var heart = RingForms.Shepherd(5, 28); var deep = Look with { Glow = Vector3.Zero, Dark = Look.Dark * 0.5f, Pale = Look.Pale * 0.5f, Dust = Look.Dust * 0.5f, Inside = Look.Inside * 0.45f }; var ink = new Vector3(0.0035f, 0.013f, 0.016f);
         // far below, half gone in the dark: the heart of the comet, and all that came off it
-        yield return new StrewnLook(heart, BodyStuff.Stone, [new Transform3D(Basis.FromEuler(new Vector3(0.5f, 0.9f, 0.35f)) * Basis.FromScale(Vector3.One * 5600), new Vector3(10800, -24000, -11500))]) { Look = BodyLook.Of(BodyStuff.Stone) with { Tile = 4200, Dark = new(0.030f, 0.022f, 0.018f), Pale = new(0.150f, 0.112f, 0.085f), Dust = new(0.190f, 0.150f, 0.118f), Dusty = 0.6f }, Haze = (9000, 70000), HazeInk = new Vector3(0.0060f, 0.0080f, 0.0085f) };
+        yield return new StrewnLook(heart, BodyStuff.Stone, [new Transform3D(Basis.FromEuler(new Vector3(0.5f, 0.9f, 0.35f)) * Basis.FromScale(Vector3.One * 5600), new Vector3(10800, -24000, -11500))]) { Look = BodyLook.Of(BodyStuff.Stone) with { Tile = 4200, Dark = new(0.007f, 0.0075f, 0.009f), Pale = new(0.040f, 0.041f, 0.046f), Dust = new(0.058f, 0.060f, 0.066f), Dusty = 0.6f }, Haze = (9000, 70000), HazeInk = new Vector3(0.0060f, 0.0080f, 0.0085f) };
         yield return new StrewnLook(plate, BodyStuff.Ice, StrewnLook.Strew(420, 51, r => { float down = 800 + 9000 * (float)Math.Pow(r(), 1.4); return (new Vector3((float)(r() * 2 - 1) * (11000 + down), -down, (float)(r() * 2 - 1) * (11000 + down)), 40 + 420 * (float)Math.Pow(r(), 3) * Mathf.Clamp(down / 3000, 0.2f, 1)); }, 0.8f)) { Look = deep, Haze = (500, 9000), HazeInk = ink };
         yield return new StrewnLook(chip, BodyStuff.Ice, StrewnLook.Strew(1500, 52, r => (new Vector3((float)(r() * 2 - 1) * 12000, -120 - 900 * (float)(r() * r()), (float)(r() * 2 - 1) * 12000), 4 + 20 * (float)Math.Pow(r(), 3)))) { Look = deep, Haze = (500, 6000), HazeInk = ink };
     }

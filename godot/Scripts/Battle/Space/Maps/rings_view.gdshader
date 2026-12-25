@@ -46,16 +46,18 @@ void fragment() {
 	vec4 c1 = texture(gas_map, vec2(run / 23.0, r / 3.1)), c2 = texture(gas_map, vec2(run / 5.3 + 0.37, r / 0.83));
 	float river = smoothstep(gap + 0.30, gap + 0.60, r) * smoothstep(93.7, 93.2, r), clump = mix(1.0, 0.25 + 1.5 * smoothstep(0.25, 0.75, 0.6 * c1.x + 0.4 * c2.x), b.a * (1.0 - river)), fine = 0.82 + 0.36 * c2.y;
 	float thread = smoothstep(0.36, 0.66, 0.50 * texture(gas_map, vec2(run / 83.0, r / 0.93)).x + 0.30 * texture(gas_map, vec2(run / 47.0 + 0.4, r / 0.31)).x + 0.20 * texture(gas_map, vec2(run / 29.0 + 0.7, r / 0.12)).y); // the river: fine straight threads, kilometres long
+	float in_it = max(r + wave * smoothstep(3.2, 0.3, abs(shore)) - 90.75, 0.0); thread *= 0.72 + 0.42 * sin(30.0 * pow(in_it, 1.55)) * smoothstep(2.4, 0.4, in_it); // the moon's pull lays waves into it, closer and closer
+	float gaps = smoothstep(0.020, 0.045, abs(in_it - 0.86)) * smoothstep(0.012, 0.034, abs(in_it - 1.42)) * smoothstep(0.030, 0.060, abs(in_it - 2.02)); // and three clean gaps
 	float ford = min(abs(s - fords.x) - fords.z, abs(s - fords.y) - fords.w) + 0.5 * (c2.x - 0.5) + 0.15 * (c2.y - 0.5); // the shores of the two fords are frayed
 	open *= mix(1.0, mix(0.10, 1.0, smoothstep(-0.18, 0.30, ford)), smoothstep(gap + 0.2, gap + 0.6, r) * smoothstep(93.7, 93.2, r));
-	float slant = clamp(-dot(d, n), 0.12, 1.0), much = mix(b.r * clump, b.r * (0.12 + 1.15 * thread), river) * open * smoothstep(moon.w * 1.15, moon.w * 1.9, length(p.xz - moon.xz));
+	float slant = clamp(-dot(d, n), 0.12, 1.0), much = mix(b.r * clump, b.r * (0.10 + 1.20 * thread) * gaps, river) * open * smoothstep(moon.w * 1.15, moon.w * 1.9, length(p.xz - moon.xz));
 	float v_cover = 1.0 - exp(-much * 2.6 / slant);
 	vec3 col = mix(dim, pale, clamp(b.g * fine + 0.25 * (clump - 1.0), 0.0, 1.0)) * mix(vec3(0.86, 0.87, 0.99), vec3(1.10, 0.99, 0.86), smoothstep(0.0, 0.8, b.b));
 	col = mix(col, mix(dim, pale, 0.10 + 0.62 * thread) * 0.62, river);
 	if (river > 0.0) { // and here and there a single lump of ice in them
 		vec2 lump = stones(vec2(run * 0.62, r), 0.095, 0.20 * smoothstep(0.03, 0.14, b.r), normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q))))) * vec2(river * open, 1.0); v_cover = max(v_cover, lump.x); col = mix(col, pale * 0.80 * lump.y, lump.x);
 	}
-	float px = max(length(fwidth(p.xz)), 1e-5), close = smoothstep(0.0060, 0.0027, px) * smoothstep(2.0, 0.5, abs(p.y)); // kilometres in one point of the picture
+	float px = max(length(fwidth(p.xz)), 1e-5), close = smoothstep(0.0090, 0.0035, px) * smoothstep(2.0, 0.5, abs(p.y)); // kilometres in one point of the picture
 	if (close > 0.0) {
 		vec2 on = vec2(run, r), sunny = normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q)))); vec2 big = stones(on, 0.062, much * 0.50, sunny), small = stones(on + 3.7, 0.023, much * 1.1, sunny); float solid = max(big.x, small.x * 0.9), lightness = mix(small.y, big.y, step(small.x * 0.9, big.x));
 		v_cover = mix(v_cover, max(v_cover * 0.62, solid * clamp(much * 3.0, 0.0, 1.0)), close); col *= mix(1.0, mix(0.60, 1.55 * lightness, solid), close);

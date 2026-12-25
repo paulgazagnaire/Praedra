@@ -11,12 +11,12 @@ public sealed class Moon : SpaceMap
 {
     public override string Id => "moon";
     public override string Title => "The Broken Moon";
-    public override string Words => "Through the canyon is the short way, and a trap. Round the outside costs a big ship a minute and a half.";
+    public override string Words => "Through the canyon is short, and a trap.";
     public override SunLook Sun => new() { From = 312, Up = 24, Colour = new(1.0f, 0.955f, 0.90f), Strength = 1.6f, Above = new(0.050f, 0.050f, 0.066f), Below = new(0.060f, 0.044f, 0.054f) };
     public override GasLook Gas => new() { Deep = new(0.0030f, 0.0030f, 0.0044f), Middle = new(0.022f, 0.022f, 0.029f), Bright = new(0.120f, 0.112f, 0.128f), Open = 0.93f, Banks = 0.70f, Shore = 0.20f, Fade = 0.0052f, Low = 420, Amount = 0.26f, Seed = 5, Veils = 0.12f, VeilColour = new(0.032f, 0.026f, 0.040f) };
 
     static readonly BodyLook Crust = BodyLook.Of(BodyStuff.Crust) with { Glow = new Vector3(2.4f, 0.17f, 0.070f), Dark = new(0.058f, 0.052f, 0.056f), Pale = new(0.20f, 0.18f, 0.172f), Dust = new(0.17f, 0.155f, 0.15f) };
-    static readonly BodyLook Burst = Crust with { Ember = (new Vector3(0.20f, -0.10f, -0.75f), new Vector3(0.20f, -0.10f, 0.75f), new Vector3(40, 3.0f, 1.5f), 0.36f) };
+    static readonly BodyLook Burst = Crust with { Ember = (new Vector3(0.20f, -0.10f, -0.75f), new Vector3(0.20f, -0.10f, 0.75f), new Vector3(28, 2.1f, 1.05f), 0.36f) };
 
     public override void Sky(SpaceSky sky)
     {
@@ -47,7 +47,7 @@ public sealed class Moon : SpaceMap
     /// <summary>A place on the moon's old way, so many radians on; and the way across it.</summary>
     static Vector3 Bow(float on, out Vector3 up, out Vector3 across)
     {
-        var u = -Planet.Normalized(); var t = new Vector3(0.45f, -(u.X * 0.45f + u.Z) / u.Y, 1).Normalized(); up = u * MathF.Cos(on) + t * MathF.Sin(on); across = u.Cross(t); return Planet + up * Planet.Length();
+        var u = -Planet.Normalized(); var t = new Vector3(-0.62f, -(u.X * -0.62f + u.Z) / u.Y, 1).Normalized(); up = u * MathF.Cos(on) + t * MathF.Sin(on); across = u.Cross(t); return Planet + up * Planet.Length();
     }
     const float BowEnd = 2.16f; // there it goes behind the planet
 
@@ -57,13 +57,13 @@ public sealed class Moon : SpaceMap
         yield return new StrewnLook(chip, BodyStuff.Crust, StrewnLook.Strew(260, 41, r => { float a = (float)(r() * Math.Tau), d = 1500 + 11000 * (float)r(); return (new Vector3(MathF.Cos(a) * d, -190 - 900 * (float)(r() * r()), MathF.Sin(a) * d), 40 + 110 * (float)Math.Pow(r(), 3)); })) { Look = look };
         yield return new StrewnLook(stone, BodyStuff.Crust, StrewnLook.Strew(900, 42, r => { float a = (float)(r() * Math.Tau), d = 900 + 13000 * (float)r(); return (new Vector3(MathF.Cos(a) * d, -130 - 700 * (float)(r() * r()), MathF.Sin(a) * d), 8 + 30 * (float)Math.Pow(r(), 3)); })) { Look = look };
         // ahead of the moon it is thick and new, behind it, where it comes up over the planet's rim, already thin
-        var grain = SpaceForms.Rock(35, 1.1f); var pale = Crust with { Glow = Vector3.Zero, Layers = 0, Pale = Crust.Pale * 1.25f, Dust = Crust.Dust * 1.35f };
+        var grain = SpaceForms.Rock(35, 1.1f); var pale = Crust with { Glow = Vector3.Zero, Layers = 0, Pale = Crust.Pale * 2.2f, Dust = Crust.Dust * 2.4f };
         (Vector3, float) OnBow(Func<double> r, float small, float big, float wide)
         {
             bool ahead = r() < 0.70; float on = ahead ? 0.10f + (BowEnd - 0.10f) * (float)Math.Pow(r(), 1.15) : -(1.15f + (BowEnd - 1.15f) * (float)r()), k = wide * (0.25f + MathF.Abs(on)); float Spread() => (float)(r() + r() + r() + r() - 2);
             var at = Bow(on, out var up, out var across) + up * Spread() * 1700 * k + across * Spread() * 900 * k; return (at, (small + (big - small) * (float)Math.Pow(r(), 5)) * Mathf.Clamp(at.Length() / 45000, 0.25f, 2.2f));
         }
-        yield return new StrewnLook(grain, BodyStuff.Crust, StrewnLook.Strew(3800, 44, r => OnBow(r, 26, 190, 1))) { Look = pale, Haze = (90000, 260000), HazeInk = new Vector3(0.004f, 0.003f, 0.005f) };
+        yield return new StrewnLook(grain, BodyStuff.Crust, StrewnLook.Strew(5200, 44, r => OnBow(r, 34, 260, 1))) { Look = pale, Haze = (90000, 260000), HazeInk = new Vector3(0.004f, 0.003f, 0.005f) };
         yield return new StrewnLook(MoonForms.Slab(10, 6), BodyStuff.Crust, StrewnLook.Strew(70, 45, r => OnBow(r, 180, 620, 0.7f))) { Look = pale, Haze = (90000, 260000), HazeInk = new Vector3(0.004f, 0.003f, 0.005f) };
     }
 

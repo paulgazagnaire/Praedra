@@ -11,7 +11,7 @@ public sealed class Rings : SpaceMap
 {
     public override string Id => "rings";
     public override string Title => "The Rings";
-    public override string Words => "A river of stones lies between the fleets. Small ships slip through anywhere, big ones need one of the two fords.";
+    public override string Words => "Two fords through a river of stones. Hold one.";
     public override SunLook Sun => new() { From = 236, Up = 19, Colour = new(1.0f, 0.955f, 0.88f), Strength = 1.35f, Above = new(0.080f, 0.082f, 0.105f), Below = new(0.115f, 0.092f, 0.078f) };
     public override GasLook Gas => null;
 
