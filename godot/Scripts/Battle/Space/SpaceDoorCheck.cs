@@ -120,6 +120,17 @@ public partial class SpaceDoorCheck : Node
         }
     }
 
+    /// <summary>All places one after the other in one sitting, twice: what the whole program holds after each. The second time round nothing may be new.</summary>
+    IEnumerable<bool> Tour()
+    {
+        for (int round = 1; round <= 2; round++) foreach (string place in Page.Places.ToArray())
+        {
+            foreach (bool b in All(On("place " + place), On("start"), There())) yield return b; if (Battle?.Raised != true) yield break; Key(Godot.Key.Space); _until = 2; yield return true; Holds($"round {round}, in {place}");
+            foreach (bool b in All(Ask(), Click("Leave the battle"))) yield return b; Check($"{place} is left", Page != null); if (Page == null) yield break; for (int i = 0; i < 2; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); _until = 0.5; yield return true; } Holds($"round {round}, after {place}");
+        }
+        static void Holds(string when) => GD.Print($"HOLDS {when}: whole program {System.Environment.WorkingSet >> 20} MB, C# {GC.GetTotalMemory(false) >> 20}, pictures {(long)Performance.GetMonitor(Performance.Monitor.RenderTextureMemUsed) >> 20}, points {(long)Performance.GetMonitor(Performance.Monitor.RenderBufferMemUsed) >> 20}, objects {Performance.GetMonitor(Performance.Monitor.ObjectCount)}, nodes {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)}, orphans {Performance.GetMonitor(Performance.Monitor.ObjectOrphanNodeCount)}, resources {Performance.GetMonitor(Performance.Monitor.ObjectResourceCount)}");
+    }
+
     /// <summary>The named fights of the list, from the one with this number on, each fought to its end with a computer on both sides, and its card.</summary>
     IEnumerable<bool> Fights(int from)
     {
@@ -149,7 +160,7 @@ public partial class SpaceDoorCheck : Node
     IEnumerable<bool> Steps()
     {
         _until = 1; yield return true; foreach (bool b in Names()) yield return b; foreach (bool b in Lists()) yield return b; if (OS.GetCmdlineUserArgs().Contains("only=lists")) yield break;
-        foreach (bool b in All(Click("Battle test mode"), On("old"), Shot("the old battle"), Click("The new battle"), Drawn(), Shot("the page"), Hover("add 0 Mandate"), Shot("a ship under the pointer"))) yield return b; Check("the page lists the fights", Page != null && Page.Names.Any(n => n.StartsWith("fight "))); if (Page == null) yield break; string only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("only=")); if (only == "only=often") { foreach (bool b in Often()) yield return b; yield break; } if (only is "only=again" or "only=sweep") { foreach (bool b in Again(only == "only=sweep")) yield return b; yield break; } if (only?.StartsWith("only=fights") == true) { foreach (bool b in Fights(int.TryParse(only["only=fights".Length..].TrimStart(':'), out int from) ? from : 0)) yield return b; yield break; } if (only == "only=wings") { foreach (bool b in Wings()) yield return b; yield break; }
+        foreach (bool b in All(Click("Battle test mode"), On("old"), Shot("the old battle"), Click("The new battle"), Drawn(), Shot("the page"), Hover("add 0 Mandate"), Shot("a ship under the pointer"))) yield return b; Check("the page lists the fights", Page != null && Page.Names.Any(n => n.StartsWith("fight "))); if (Page == null) yield break; string only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("only=")); if (only == "only=tour") { foreach (bool b in Tour()) yield return b; yield break; } if (only == "only=often") { foreach (bool b in Often()) yield return b; yield break; } if (only is "only=again" or "only=sweep") { foreach (bool b in Again(only == "only=sweep")) yield return b; yield break; } if (only?.StartsWith("only=fights") == true) { foreach (bool b in Fights(int.TryParse(only["only=fights".Length..].TrimStart(':'), out int from) ? from : 0)) yield return b; yield break; } if (only == "only=wings") { foreach (bool b in Wings()) yield return b; yield break; }
         foreach (bool b in ThePage()) yield return b; if (only == "only=page") yield break; foreach (bool b in Wings()) yield return b;
         foreach (bool b in All(On("help"), Shot("its controls"), Click("Close"), On("help"))) yield return b; Key(Godot.Key.Escape); _until = 0.5; yield return true; Check("Escape closes the controls", Find<Button>(b => b.Text == "Close") == null && Page != null); foreach (bool b in All(On("back"))) yield return b; Check("Back leads to the main menu", Page == null); foreach (bool b in Click("Battle test mode")) yield return b;
         foreach (bool b in First()) yield return b; _until = 2; yield return true; foreach (bool b in Shot("the loading picture")) yield return b;
