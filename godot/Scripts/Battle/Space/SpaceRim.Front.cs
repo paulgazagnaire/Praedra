@@ -14,7 +14,7 @@ public partial class SpaceRim
     /// <summary>For every picture, after the edge itself: where the camera looks, metres in a point there, pixels in a point.</summary>
     void ShowFront(Vector3 look, float metres, float pixels)
     {
-        _mat.SetShaderParameter("closed", Front is { Closes: true } c ? new Vector4(c.At.X, c.At.Z, c.Way.X, c.Way.Z) : Vector4.Zero);
+        _mat.Put("closed", Front is { Closes: true } c ? new Vector4(c.At.X, c.At.Z, c.Way.X, c.Way.Z) : Vector4.Zero);
         if (Front is not { } f) { if (_front != null) _front.Visible = false; return; }
         if (_front == null)
         {
@@ -24,7 +24,7 @@ public partial class SpaceRim
         float off = f.At.Dot(f.Way), level = MathF.Log2(Apart * metres), whole = MathF.Floor(level), apart = MathF.Pow(2, whole); var middle = f.Way * off; var along = new Vector3(-f.Way.Z, 0, f.Way.X); // outside the field, where it begins, it is as wide as half of that
         float half = MathF.Sqrt(MathF.Max(Radius * Radius / 4, Radius * Radius - off * off)), first = MathF.Floor(-half / apart), count = 2 * MathF.Ceiling(half / apart) + 1;
         if (count > FrontMost) { first = MathF.Round((look - middle).Dot(along) / apart) - FrontMost / 2; count = FrontMost; } // close up only the piece in front of the camera
-        _front.Visible = true; _front.Multimesh.VisibleInstanceCount = (int)count; _frontMat.SetShaderParameter("line", new Vector4(middle.X, middle.Z, along.X, along.Z)); _frontMat.SetShaderParameter("half_long", half);
-        _frontMat.SetShaderParameter("apart", apart); _frontMat.SetShaderParameter("first", first); _frontMat.SetShaderParameter("between", 1 - Mathf.SmoothStep(0.3f, 0.7f, level - whole)); _frontMat.SetShaderParameter("wide", 2 * pixels); // twice the dot of the quiet edge: this one takes ships away
+        _front.Visible = true; _front.Multimesh.VisibleInstanceCount = (int)count; _frontMat.Put("line", new Vector4(middle.X, middle.Z, along.X, along.Z)); _frontMat.Put("half_long", half);
+        _frontMat.Put("apart", apart); _frontMat.Put("first", first); _frontMat.Put("between", 1 - Mathf.SmoothStep(0.3f, 0.7f, level - whole)); _frontMat.Put("wide", 2 * pixels); // twice the dot of the quiet edge: this one takes ships away
     }
 }

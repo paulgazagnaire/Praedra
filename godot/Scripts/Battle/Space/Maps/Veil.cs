@@ -78,5 +78,5 @@ public sealed class Veil : SkyPlace
     }
 
     protected override ImageTexture[] Paint() => [SkyNoise.Paint(2560, 2560, false, Nebula), SkyNoise.Paint(1792, 1792, false, Wall)];
-    public override void More(Node3D root, SpaceSeen seen) { var sky = Whole(root, seen, "Maps/veil_sky"); sky.SetShaderParameter("paint_map", Pictures[0]); sky.SetShaderParameter("wall_map", Pictures[1]); sky.SetShaderParameter("reach", Reach); }
+    public override void More(Node3D root, SpaceSeen seen) { var sky = Whole(root, seen, "Maps/veil_sky"); sky.Put("paint_map", Pictures[0]); sky.Put("wall_map", Pictures[1]); sky.Put("reach", Reach); }
 }
