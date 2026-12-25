@@ -21,15 +21,15 @@ public partial class SpaceBodies : Node3D
 
     public static Prepared Prepare(IEnumerable<SpaceBody> bodies, IEnumerable<StrewnLook> strewn)
     {
-        var all = bodies.ToArray(); var few = strewn.ToArray(); foreach (var s in all.Select(b => b.Stuff).Concat(few.Select(s => s.Stuff)).Distinct()) SpaceGrain.Of(s);
+        var all = bodies.ToArray(); var few = strewn.ToArray(); foreach (var s in all.Where(b => b.Skin == null).Select(b => b.Stuff).Concat(few.Select(s => s.Stuff)).Distinct()) SpaceGrain.Of(s);
         return new Prepared(all, few, Shade(all));
     }
 
     public SpaceBodies(Prepared p)
     {
-        foreach (var kind in p.Bodies.GroupBy(b => (b.Stuff, Look: b.Look ?? BodyLook.Of(b.Stuff))))
+        foreach (var kind in p.Bodies.GroupBy(b => (b.Stuff, Look: b.Skin != null ? null : b.Look ?? BodyLook.Of(b.Stuff), b.Skin)))
         {
-            var mat = Mat(kind.Key.Stuff, kind.Key.Look);
+            var mat = kind.Key.Skin?.Invoke() ?? Mat(kind.Key.Stuff, kind.Key.Look); if (kind.Key.Skin != null) _mats.Add(mat);
             foreach (var b in kind) AddChild(new MeshInstance3D { Mesh = b.Form.Mesh, Transform = b.Place, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         }
         foreach (var s in p.Strewn)

@@ -218,7 +218,7 @@ public partial class SpaceScene : Node3D
     }
 
     /// <summary>The nearest place to this one where no body of the place is in a ship's way (stills only: in a battle the rules say where ships are).</summary>
-    Vector3 Free(Vector3 at, float length) { for (int i = 0; i < 400; i++) { float a = i * 2.4f, far = 130 * MathF.Sqrt(i); var p = at + new Vector3(far * MathF.Cos(a), 0, far * MathF.Sin(a)); if (_place.Bodies.All(b => new Vector2(p.X - b.At.X, p.Z - b.At.Z).Length() > b.Size * Math.Max(b.Stretch.X, b.Stretch.Z) + length * 0.6f)) return p; } return at; }
+    Vector3 Free(Vector3 at, float length) { for (int i = 0; i < 400; i++) { float a = i * 2.4f, far = 130 * MathF.Sqrt(i); var p = at + new Vector3(far * MathF.Cos(a), 0, far * MathF.Sin(a)); if (_place.Bodies.All(b => new Vector2(p.X - b.At.X, p.Z - b.At.Z).Length() > b.Size * Math.Max(b.Stretch.X, b.Stretch.Z) * (b.Skin == null ? 1 : b.Form.Radius) + length * 0.6f)) return p; } return at; }
 
     void Enter((string cls, bool you, float x, float z, float yaw, float bank) s, Node3D root, SpaceLines lines)
     {

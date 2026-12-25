@@ -29,7 +29,7 @@ public partial class SpaceCommand : Control
     public event Action Leave, Again, Another;
 
     /// <summary>Whom the player leads: 0 the Hand, 1 the Collective.</summary>
-    public int Side => Choice?.Side ?? 0; const float BarHigh = 118; // the buttons and the line over them, points
+    public int Side { get => Choice?.Side ?? _leads; set => _leads = value; } int _leads; const float BarHigh = 118; // the buttons and the line over them, points
     SpaceScreen _screen; SpaceScene _s; SpaceHost _host; SpaceLog _log; Rules.SpaceView _view; readonly SpaceEye _eye = new(); SpaceInk _ink, _over; Overlay _words;
     Task<(SpaceScene.Baked Baked, SpaceHost Host, SpaceLog Log)> _making; Func<Task<(SpaceScene.Baked Baked, SpaceHost Host, SpaceLog Log)>> _make; int _shader; float _clock, _grey, _real; double _beat; // _clock: the moment of the battle that is drawn; _real: seconds of the player
 
