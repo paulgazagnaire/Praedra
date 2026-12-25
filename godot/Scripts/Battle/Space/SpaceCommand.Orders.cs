@@ -15,10 +15,10 @@ public partial class SpaceCommand
     readonly Dictionary<int, float> _lie = new(); // how the outline lay in the moment of the click: it stays so until a way says better
     readonly List<(Vector3 At, float Born, bool Foe, int Ship)> _rings = new();
 
-    static float Deg(int millionths) => millionths / 1e6f;
+    static float Deg(int heading) => SpaceLog.Nose(heading); static float Degrees(int turn) => turn / 1e6f; // where a bow points in the picture; and a turn, or a heading beside the rules' own places
     static Vector3 Place(in Rules.Motion m) => SpaceLog.Place(m.Xmm, m.Ymm);
     static Vector3 Ahead(float nose) { float a = Mathf.DegToRad(nose); return new Vector3(Mathf.Sin(a), 0, -Mathf.Cos(a)); }
-    static int Facing(Vector3 from, Vector3 to) => Rules.SpaceMath.Direction((long)((to.X - from.X) * 1000), (long)(-(to.Z - from.Z) * 1000));
+    static int Facing(Vector3 from, Vector3 to) { var (x, y) = SpaceLog.Mm(to - from); return Rules.SpaceMath.Direction(x, y); }
 
     // ---------------------------------------------------------------- what a ship has been told
 

@@ -62,7 +62,8 @@ public sealed partial class SpaceLog
     {
         var log = new SpaceLog(); using var file = new StreamReader(path); using var head = JsonDocument.Parse(file.ReadLine() ?? throw new InvalidDataException("empty battle log: " + path)); var h = head.RootElement;
         if (h.GetProperty("log").GetString() != "praedra-space") throw new InvalidDataException("not a log of the space battle: " + path);
-        static float M(JsonElement e) => (float)(e.GetDouble() / 1000); static Circle Round(JsonElement c) => new(new Vector2(M(c[0]), -M(c[1])), M(c[2]));
+        static float M(JsonElement e) => (float)(e.GetDouble() / 1000); static Circle Round(JsonElement c) => Back(M(c[0]), M(c[1])) is var p ? new(new Vector2(p.X, p.Z), M(c[2])) : default;
+        Lies = h.TryGetProperty("ground", out var ground) && ground.TryGetProperty("turn", out var turned) ? turned.GetInt32() : 0;
         log.Tick = h.GetProperty("tickMs").GetInt32() / 1000f; log.Radius = M(h.GetProperty("field").GetProperty("radius")); if (h.TryGetProperty("map", out var map)) log.Map = map.GetString(); if (h.TryGetProperty("over", out var over)) log.Home = over.GetString(); log.Wide = h.TryGetProperty("wide", out var wide) && wide.GetBoolean();
         foreach (var r in h.GetProperty("rocks").EnumerateArray())
         {
@@ -87,9 +88,9 @@ public sealed partial class SpaceLog
             foreach (var l in rows) l.Add(default);
             foreach (var u in all.EnumerateArray())
             {
-                if (!place.TryGetValue(u[id].GetInt32(), out int i)) continue; var l = rows[i]; float n = M(u[nose]);
+                if (!place.TryGetValue(u[id].GetInt32(), out int i)) continue; var l = rows[i]; float n = M(u[nose]) - Lies;
                 if (l.Count > 1 && l[^2].There) n = l[^2].Nose + Mathf.PosMod(n - l[^2].Nose + 180, 360) - 180;
-                l[^1] = new Row(true, new Vector3(M(u[x]), 0, -M(u[y])), new Vector3(M(u[vx]), 0, -M(u[vy])), n, M(u[turn]), M(u[main]), M(u[jet]), M(u[jetDir]), hull < 0 ? 1 : M(u[hull]), shield < 0 ? 0 : M(u[shield]), seen < 0 ? 3 : u[seen].GetInt32());
+                l[^1] = new Row(true, Back(M(u[x]), M(u[y])), Back(M(u[vx]), M(u[vy])), n, M(u[turn]), M(u[main]), M(u[jet]), M(u[jetDir]) - Lies, hull < 0 ? 1 : M(u[hull]), shield < 0 ? 0 : M(u[shield]), seen < 0 ? 3 : u[seen].GetInt32());
             }
         }
         log.Rows = rows; log.Last = log.Rows.Length == 0 ? 0 : log.Rows[0].Count - 1; if (log.Last < 1) throw new InvalidDataException("the battle log has no ticks: " + path);
@@ -99,8 +100,8 @@ public sealed partial class SpaceLog
     /// <summary>How a rock is drawn, as the scene file and the log say it.</summary>
     static SpaceRocks.Rock Look(JsonElement l, string size)
     {
-        static Vector3 V(JsonElement e) => new((float)e[0].GetDouble(), (float)e[1].GetDouble(), (float)e[2].GetDouble()); var at = V(l.GetProperty("at")) / SpaceLook.Unit;
-        return new(l.GetProperty("shape").GetInt32(), new Vector3(at.X, at.Z, -at.Y), (float)l.GetProperty("r").GetDouble() / SpaceLook.Unit, V(l.GetProperty("stretch")), V(l.GetProperty("turn")), Enum.Parse<SpaceRocks.Size>(size, true));
+        static Vector3 V(JsonElement e) => new((float)e[0].GetDouble(), (float)e[1].GetDouble(), (float)e[2].GetDouble()); var at = V(l.GetProperty("at")) / SpaceLook.Unit; var flat = Back(at.X, at.Y);
+        return new(l.GetProperty("shape").GetInt32(), flat with { Y = at.Z }, (float)l.GetProperty("r").GetDouble() / SpaceLook.Unit, V(l.GetProperty("stretch")), V(l.GetProperty("turn")), Enum.Parse<SpaceRocks.Size>(size, true));
     }
 
     void Happened(string what, JsonElement e, Dictionary<int, int> place, Dictionary<int, Shot> shots, Dictionary<(int, string, int), float> aims)
@@ -111,12 +112,12 @@ public sealed partial class SpaceLog
             case "aim": if (Who("id") is >= 0 and int aimer) aims[(aimer, e.GetProperty("mount").GetString(), Who("target"))] = t; break;
             case "fire":
                 if (Who("id") is not (>= 0 and int from) || Who("target") is not (>= 0 and int at)) break;
-                var to = e.GetProperty("to"); var s = new Shot { N = e.GetProperty("n").GetInt32(), From = from, At = at, Fired = t, Lands = e.GetProperty("land").GetInt32() * Tick, Gun = Enum.Parse<Gun>(e.GetProperty("gun").GetString(), true), Mount = e.GetProperty("mount").GetString(), Arc = e.GetProperty("arc").GetString(), To = new Vector3(M(to[0]), 0, -M(to[1])) };
+                var to = e.GetProperty("to"); var s = new Shot { N = e.GetProperty("n").GetInt32(), From = from, At = at, Fired = t, Lands = e.GetProperty("land").GetInt32() * Tick, Gun = Enum.Parse<Gun>(e.GetProperty("gun").GetString(), true), Mount = e.GetProperty("mount").GetString(), Arc = e.GetProperty("arc").GetString(), To = Back(M(to[0]), M(to[1])) };
                 s.Shells = e.GetProperty("shots").EnumerateArray().Select(q => new Shell(q[0].GetInt32() == 1, q[1].GetInt32() / 1000f, q[2].GetInt32())).ToArray(); if (aims.Remove((from, s.Mount, at), out float turned)) s.Turned = turned;
                 shots[s.N] = s; (IsCraft(from) || IsCraft(at) ? WingShots : Shots).Add(s); break;
             case "land":
                 if (!shots.TryGetValue(e.GetProperty("n").GetInt32(), out var l)) break; l.Lands = t; l.End = Ended(e.GetProperty("end").GetString()); l.HullLost = M(e.GetProperty("hull")); l.ShieldLost = M(e.GetProperty("shield"));
-                if (l.End == End.Rock) { l.Rock = e.GetProperty("rock").GetInt32(); var p = e.GetProperty("at"); l.RockAt = new Vector3(M(p[0]), 0, -M(p[1])); } break;
+                if (l.End == End.Rock) { l.Rock = e.GetProperty("rock").GetInt32(); var p = e.GetProperty("at"); l.RockAt = Back(M(p[0]), M(p[1])); } break;
             case "shield": if (Who("id") is >= 0 and int up && !IsCraft(up)) Shields.Add((t, up, e.GetProperty("up").GetInt32() == 1)); break;
             case "system": if (Who("id") is >= 0 and int lame && !IsCraft(lame) && e.GetProperty("what").GetString() == "engines") Engines.Add((t, lame, e.GetProperty("hits").GetInt32())); break;
             case "destroyed": if (Who("id") is >= 0 and int dead) { if (IsCraft(dead)) Downs.Add((t, dead)); else Deaths.Add((t, dead)); } break;

@@ -10,7 +10,7 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceCommand
 {
     static string Big(Rules.ContactSize s) => s switch { Rules.ContactSize.Large => "a big ship", Rules.ContactSize.Medium => "a middling ship", _ => "a small ship" };
-    Vector3 At(Rules.Contact c) { float since = _clock - _view.Tick * SpaceLog.Tenth; return SpaceLog.Place(c.X, c.Y) + new Vector3(c.VX / 1e5f, 0, -c.VY / 1e5f) * Math.Clamp(since, -0.2f, 0.2f); }
+    Vector3 At(Rules.Contact c) { float since = _clock - _view.Tick * SpaceLog.Tenth; return SpaceLog.Place(c.X, c.Y) + SpaceLog.Back(c.VX / 1e5f, c.VY / 1e5f) * Math.Clamp(since, -0.2f, 0.2f); }
     float Blur => _view.Data.Params.ContactBlurM;
     Rules.Contact Unknown(Vector2 p) => _view.Contacts.Select(c => (c, Off: Screen(At(c)).DistanceTo(p))).Where(q => q.Off < Math.Max(18, Blur / Pixel())).OrderBy(q => q.Off).Select(q => q.c).FirstOrDefault();
     void DrawUnknown()
