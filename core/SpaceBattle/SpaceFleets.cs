@@ -41,7 +41,7 @@ public sealed partial record SpaceScene
     private const int ForwardM = 250, ForwardMostM = 1_500; // where there is no room behind the line the fleet starts further ahead, in such steps, at most so far. DEFAULT. rule: m7-space-battle §20.3
     private const long RearLeastM = 500, RearSearchM = 4_000, RearWellM = 400, RearNearM = 2_000; // so far behind the middle of the line it stays, as long as there is a place within so far. rule: m7-space-battle §20.3
     private const long RearM = 1_000, RearStepM = 1_000, BehindGunM = 1_100; // straight behind a gun a ship needs its room to turn: the clear space of two ships and RoomToTurnM
-    private const int PackShips = 3; private const long PackAheadM = 1_500, WideAheadM = 1_500; // so many fast scouts fly so far ahead; so much further off with an Edict on the field. DEFAULT. rule: m7-space-battle §20.3
+    private const int PackShips = 3; private const long PackAheadM = 1_500, WideAheadM = 2_300; // so many fast scouts fly so far ahead; so much further off with an Edict on the field: from 2.1 km on eight ships get away without a jam (T269, T270). DEFAULT. rule: m7-space-battle §20.3
     private const int CarrierSquadrons = 2;                // a ship of medium size or less with so many squadrons is a carrier
     private const long OffRockM = 100;                     // so much more room beside a rock than it needs to fly
     private const long SearchStepM = 200, SearchToM = 8_000;
