@@ -310,4 +310,60 @@ public class CampaignBattleTests
         Assert.Equal(lost ? 1 : 0, w.Events<Praedra.Core.Battle.BattleEnded>().Count(e => e.Result is { Hand: BattleOutcome.Annihilated, Collective: BattleOutcome.Victorious, Seconds: 0 }));
         Assert.Equal(lost ? 1 : 0, w.Game.Rng.Draws);
     }
+
+    // m7-campaign-battles CB30: a battle that one side only runs from is worked out on the sand table; with the switch at Never it is flown. Both know every unit, and neither gives a hull point back
+    [Theory]
+    [InlineData(SpaceTableUse.Never, 1)]
+    [InlineData(SpaceTableUse.Hopeless, 0)]
+    public void CB30_AHopelessBattleIsNotFlown(SpaceTableUse use, int flown)
+    {
+        var w = new BattleWorld(new BattleParams { Ruleset = BattleRuleset.Space, SpaceTable = use });
+        w.Fleets.SetOwner("A", Side.Collective); w.Fleets.SetOwner("B", Side.Hand);
+        w.Fleets.AddFleet(Side.Collective, "lost", new[] { "Wasp" }, "B"); w.Fleets.AddFleet(Side.Hand, "guard", new[] { "Mandate", "Mandate", "Writ" }, "B");
+        int fought = 0; var fly = w.Battles.SpaceFighter; w.Battles.SpaceFighter = f => { fought++; return fly(f); };
+        w.Run();
+        Assert.Equal(flown, fought);
+        Assert.NotEqual(BattleOutcome.Victorious, w.Events<Praedra.Core.Battle.BattleEnded>().Single().Result.Collective);
+        Assert.Equal(1, w.Game.Rng.Draws);
+    }
+
+    // m7-campaign-battles CB31: whatever meets, what the table makes of it is an outcome that could have been: every unit once, hull and counters in their bounds, a squadron on a ship that is there
+    [Fact]
+    public void CB31_TheTablesOutcomeFits()
+    {
+        var kinds = Places.Data.Classes.Where(c => c.Fighter == null).OrderBy(c => c.Name, StringComparer.Ordinal).ToList(); var wings = Places.Data.Classes.Where(c => c.Fighter != null).OrderBy(c => c.Name, StringComparer.Ordinal).ToList();
+        var rng = new GameRng(3); int gone = 0;
+        for (int n = 0; n < 60; n++)
+        {
+            var units = new List<BattleUnit>();
+            for (int side = 0; side < 2; side++)
+            {
+                var own = kinds.Where(c => c.Side == side).ToList(); var fly = wings.Where(c => c.Side == side).ToList();
+                for (int i = rng.NextInt(1, 6); i > 0; i--)
+                {
+                    var ship = Unit(own[rng.NextInt(0, own.Count - 1)].Name, 0, rng.NextInt(20, 100) / 100.0, rng.NextInt(0, 2), rng.NextInt(0, 2), rng.NextInt(0, 2), rng.NextInt(0, 2), rng.NextInt(0, 4));
+                    units.Add(ship); if (rng.NextInt(0, 2) == 0) units.Add(Unit(fly[rng.NextInt(0, fly.Count - 1)].Name, ship.ObjectId));
+                }
+            }
+            var force = Force(units.ToArray()) with { Seed = (ulong)n, Trapped = ImmutableArray.Create(n % 5 == 0, n % 7 == 0) };
+            if (CampaignFight.Unguarded(force, Places.Data) != null) continue;
+            var outcome = CampaignFight.Of(force, Places).AtOnce();
+            Assert.True(outcome.Fits(force), $"{n}");
+            gone += outcome.Units.Items.Count(a => a.Loss != null);
+        }
+        Assert.True(gone > 60, $"{gone}");
+    }
+
+    // m7-campaign-battles CB32: which battles go to the table: those one side only runs from, unless a chase has caught it; all; or none
+    [Fact]
+    public void CB32_WhichBattlesGoToTheTable()
+    {
+        var weak = CampaignFight.Of(Force(Unit("Wasp"), Unit("Mandate"), Unit("Mandate")), Places); var even = CampaignFight.Of(Force(Unit("Rake"), Unit("Mandate")), Places);
+        var caught = CampaignFight.Of(Force(Unit("Wasp"), Unit("Mandate"), Unit("Mandate")) with { Hunted = 1 }, Places);
+        bool[] Table(SpaceTableUse use) => new[] { weak, even, caught }.Select(f => f.IsForTable(use)).ToArray();
+        Assert.Equal(new[] { false, false, false }, Table(SpaceTableUse.Never));
+        Assert.Equal(new[] { true, false, false }, Table(SpaceTableUse.Hopeless));
+        Assert.Equal(new[] { true, true, true }, Table(SpaceTableUse.Always));
+        Assert.Equal(SpaceTableUse.Hopeless, new BattleParams().SpaceTable);
+    }
 }

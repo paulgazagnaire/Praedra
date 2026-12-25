@@ -149,7 +149,7 @@ public sealed partial class BattleModule
         }
         if (CampaignFight.Unguarded(meeting, Places.Data) is { } lost) return lost.Write(meeting);
         var fight = CampaignFight.Of(meeting, Places);
-        return fight.Outcome(SpaceFighter(fight)).Write(meeting);
+        return (fight.IsForTable(Params.SpaceTable) ? fight.AtOnce() : fight.Outcome(SpaceFighter(fight))).Write(meeting);
     }
 
     /// <summary>

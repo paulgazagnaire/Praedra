@@ -7,11 +7,12 @@ using Praedra.Core.Clock;
 using Praedra.Core.Economy;
 using Praedra.Core.Setup;
 using Praedra.Core.SpaceBattle;
+using SpaceBattle = Praedra.Core.SpaceBattle.SpaceBattle;
 
 // Whole games between two computer players, with the battles in free flight and with today's, side by side: who wins, what is lost, and how long a real battle takes. rule: m7-campaign-battles §Marks
 internal static class SpaceCampaign
 {
-    public const string Usage = "space campaign [--seeds 1-8] [--days 1600] [--level hard] [--jobs 4] [--rules space|new|both] [--csv FILE] [--hand-in yes]   whole games of the computer against itself, battles in free flight beside today's";
+    public const string Usage = "space campaign [--seeds 1-8] [--days 1600] [--level hard] [--jobs 4] [--rules space|new|both] [--table never|hopeless|always|beside] [--csv FILE] [--hand-in yes]   whole games of the computer against itself, battles in free flight beside today's; --table: which of them at once on the sand table; beside = each one in earnest and on the table, and what the two make of it";
 
     private sealed class Game(int seed, BattleRuleset rules)
     {
@@ -22,11 +23,38 @@ internal static class SpaceCampaign
         public double Seconds; public string Hash = ""; public int Waited, Unforeseen;
         public readonly long[] Parts = new long[3]; // of the battles: the step, the views, the two heads
         public readonly List<(string Text, int Ticks, double Ms, int Ships)> Real = new();
+        public readonly List<Pair> Beside = new();
+    }
+
+    /// <summary>One battle in earnest and at once: by side the cost and the number of ships lost, squadrons lost, who has gone, and the hull that is left.</summary>
+    private sealed class Pair
+    {
+        public sealed record Sum(int Winner, int[] Lost, int[] Gone, int[] Squadrons, long[] Hull, int Seconds);
+        public readonly Sum Real, Table;
+        public readonly string Text; public readonly double Ms;
+
+        public Pair(CampaignFight fight, SpaceBattle b)
+        {
+            Real = Of(fight, fight.Outcome(b)); long from = Stopwatch.GetTimestamp(); var t = fight.AtOnce(); Ms = Stopwatch.GetElapsedTime(from).TotalMilliseconds; Table = Of(fight, t);
+            string Fleet(int side) => string.Join("+", fight.Ships.Where(u => (int)u.Side == side).Select(u => u.Class.Name)) + $"({b.Fighters.Count(f => f.Side == side)})";
+            string Text1(Sum s) => $"{s.Winner},{string.Join("/", s.Lost)},{string.Join("/", s.Gone)},{string.Join("/", s.Squadrons)},{string.Join("/", s.Hull)},{s.Seconds}";
+            Text = $"{b.Scene.Name},{Fleet(0)},{Fleet(1)},{b.Result!.Reason},{Text1(Real)},{Text1(Table)}";
+        }
+
+        private static Sum Of(CampaignFight fight, CampaignOutcome o)
+        {
+            var at = o.Units.Items.ToDictionary(u => u.Unit); // lookup only
+            int[] By(Func<int, bool> of) => new[] { 0, 1 }.Select(side => fight.Ships.Count(u => (int)u.Side == side && of(u.ObjectId))).ToArray();
+            var stays = By(id => at[id].Loss == null && !at[id].Left);
+            return new(stays[0] > 0 == stays[1] > 0 ? -1 : stays[0] > 0 ? 0 : 1, By(id => at[id].Loss != null), By(id => at[id].Left),
+                new[] { 0, 1 }.Select(side => fight.Squadrons.Count(u => (int)u.Side == side && at[u.ObjectId].Loss != null)).ToArray(),
+                new[] { 0, 1 }.Select(side => fight.Ships.Where(u => (int)u.Side == side).Sum(u => (long)at[u.ObjectId].Hull)).ToArray(), o.Seconds);
+        }
     }
 
     public static int Run(string[] a)
     {
-        var seeds = Enumerable.Range(1, 8).ToList(); int days = 1600, jobs = 4; bool handIn = false; var level = AiLevel.Hard; string? csv = null; var rules = new[] { BattleRuleset.New, BattleRuleset.Space };
+        var seeds = Enumerable.Range(1, 8).ToList(); int days = 1600, jobs = 4; var level = AiLevel.Hard; string? csv = null; bool beside = false, handIn = false; SpaceTableUse? table = null; var rules = new[] { BattleRuleset.New, BattleRuleset.Space };
         for (int i = 0; i < a.Length; i++)
         {
             string key = a[i], v = ++i < a.Length ? a[i] : throw new ArgumentException($"{key} needs a value.");
@@ -37,13 +65,14 @@ internal static class SpaceCampaign
                 case "--jobs": jobs = int.Parse(v, CultureInfo.InvariantCulture); break;
                 case "--level": level = AiLevels.Parse(v) ?? throw new ArgumentException("--level must be easy, medium or hard."); break;
                 case "--rules": rules = v switch { "space" => new[] { BattleRuleset.Space }, "new" => new[] { BattleRuleset.New }, "both" => rules, _ => throw new ArgumentException("--rules must be space, new or both.") }; break;
+                case "--table": beside = v == "beside"; table = beside ? SpaceTableUse.Never : Enum.Parse<SpaceTableUse>(v, true); break;
                 case "--csv": csv = v; break;
                 case "--hand-in": handIn = v == "yes"; break; // every battle is fought outside the day and its outcome handed in: the same game to the last number. rule: m7-campaign-battles CB13
                 default: throw new ArgumentException($"space campaign: '{key}'?\n{Usage}");
             }
         }
         var done = new ConcurrentBag<Game>();
-        Parallel.ForEach(seeds.SelectMany(s => rules.Select(r => (s, r))), new ParallelOptions { MaxDegreeOfParallelism = jobs }, k => { var g = Play(k.s, k.r, days, level, handIn); done.Add(g); Console.Error.WriteLine($"{Row(g)}"); });
+        Parallel.ForEach(seeds.SelectMany(s => rules.Select(r => (s, r))), new ParallelOptions { MaxDegreeOfParallelism = jobs }, k => { var g = Play(k.s, k.r, days, level, table, beside, handIn); done.Add(g); Console.Error.WriteLine($"{Row(g)}"); });
         Console.WriteLine($"level {level}, {days} days at most; ships and squadrons lost: Hand/Collective\n{"game",-10} {"ends",-18} {"worlds H/C",-11} {"battles",7} {"ships lost",-10} {"squadrons",-10} {"won H/C",-8} {"left H/C",-8} {"undecided",9} {"hunts",-7} {"s",6} {"of it battles",8}");
         foreach (var g in done.OrderBy(g => g.Seed).ThenBy(g => g.Rules)) Console.WriteLine(Row(g));
         foreach (var r in rules)
@@ -63,6 +92,17 @@ internal static class SpaceCampaign
             foreach (var g in real.GroupBy(b => b.Ships switch { <= 2 => "2 ships", <= 5 => "3 to 5", <= 9 => "6 to 9", _ => "10 and more" }).OrderBy(g => g.Min(b => b.Ships)))
                 Console.WriteLine($"  {g.Key,-12} {g.Count(),4} battles, {g.Average(b => b.Ms),6:F0} ms each, {g.Average(b => b.Ticks) / 10,5:F0} s on the field");
         }
+        if (beside)
+        {
+            var two = done.SelectMany(g => g.Beside).ToList();
+            foreach (var g in two.GroupBy(p => p.Real.Seconds < 60 ? "under 60 s" : "60 s and more").OrderBy(g => g.Key).Append(two.GroupBy(_ => "all").First()))
+            {
+                string Two(Func<Pair.Sum, int[]> of) => $"{g.Sum(p => of(p.Real)[0])}/{g.Sum(p => of(p.Real)[1])} v {g.Sum(p => of(p.Table)[0])}/{g.Sum(p => of(p.Table)[1])}";
+                Console.WriteLine($"{g.Key}: {g.Count()} battles, the same one holds the field in {g.Count(p => p.Real.Winner == p.Table.Winner) * 100.0 / g.Count():F0} of 100; ships lost {Two(s => s.Lost)}, gone {Two(s => s.Gone)}, squadrons lost {Two(s => s.Squadrons)}, "
+                    + $"hull left {Two(s => s.Hull.Select(h => (int)h).ToArray())}, {g.Average(p => p.Real.Seconds):F0} v {g.Average(p => p.Table.Seconds):F0} s; {g.Average(p => p.Ms):F1} ms, longest {g.Max(p => p.Ms):F0}");
+            }
+            if (csv != null) { File.WriteAllLines(csv, two.Select(p => p.Text).Prepend("place,hand,collective,reason,winner,lost,gone,squadrons,hull,seconds,table winner,lost,gone,squadrons,hull,seconds")); return 0; }
+        }
         if (csv != null) File.WriteAllLines(csv, done.OrderBy(g => g.Seed).SelectMany(g => g.Real.Select(b => string.Create(CultureInfo.InvariantCulture, $"{g.Seed},{b.Text},{b.Ticks / 10},{b.Ms:F0}"))).Prepend("seed,day,system,hand,collective,winner,reason,left,seconds,ms"));
         return 0;
 
@@ -70,11 +110,11 @@ internal static class SpaceCampaign
             + $"{string.Join("/", g.Won),-8} {string.Join("/", g.Ran),-8} {g.Even,9} {g.Caught + "/" + g.Pursuits,-7} {g.Seconds,6:F0} {g.Real.Sum(b => b.Ms) / 1000,8:F0}  {g.Hash}{(g.Waited > 0 ? $", waited on {g.Waited} days, {g.Unforeseen} of them not foreseen in the morning" : "")}";
     }
 
-    private static Game Play(int seed, BattleRuleset rules, int days, AiLevel level, bool handIn)
+    private static Game Play(int seed, BattleRuleset rules, int days, AiLevel level, SpaceTableUse? table, bool beside, bool handIn)
     {
         var g = new Game(seed, rules);
         var from = Stopwatch.StartNew();
-        var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedA, Settings = new GameSettings { Battle = new BattleParams { Ruleset = rules } } });
+        var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedA, Settings = new GameSettings { Battle = new BattleParams { Ruleset = rules, SpaceTable = table ?? new BattleParams().SpaceTable } } });
         host.Battles.SpaceFighter = fight =>
         {
             var watch = Stopwatch.StartNew();
@@ -91,6 +131,7 @@ internal static class SpaceCampaign
                     g.Parts[2] += Stopwatch.GetTimestamp() - t1;
                 }
             }
+            if (beside) g.Beside.Add(new Pair(fight, b));
             string Fleet(int side) => string.Join("+", b.Ships.Where(s => s.Side == side).Select(s => s.Class.Name)) + $"({b.Fighters.Count(f => f.Side == side)})";
             g.Real.Add(($"{host.Game.Day},{b.Scene.Name},{Fleet(0)},{Fleet(1)},{b.Result!.Winner},{b.Result.Reason},{string.Join("+", b.Ships.Where(s => s.Fate != ShipFate.Destroyed).Select(s => $"{s.Class.Name}:{s.Fate}"))}", b.Tick, watch.Elapsed.TotalMilliseconds, b.Ships.Count));
             return b;
