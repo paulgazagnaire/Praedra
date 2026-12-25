@@ -51,6 +51,7 @@ public sealed class Moon : SpaceMap
     }
     const float BowEnd = 2.16f; // there it goes behind the planet
 
+    public override (Vector3 Colour, float Dense)? High => (new(0.050f, 0.045f, 0.048f), 26);
     public override IEnumerable<StrewnLook> Strewn()
     {
         var chip = MoonForms.Slab(9, 3.5f); var stone = SpaceForms.Rock(31, 1.8f); var look = Crust with { Glow = Vector3.Zero, Layers = 0, Dark = Crust.Dark * 0.6f, Pale = Crust.Pale * 0.6f, Dust = Crust.Dust * 0.6f };
