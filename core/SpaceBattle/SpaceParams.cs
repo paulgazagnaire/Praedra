@@ -45,6 +45,11 @@ public sealed record SpaceParams
 
     /// <summary>Clear space of a ship, across. Brief (audit 4). rule: m7-space-battle §6.1</summary>
     public int ClearSpaceM { get; init; } = 1000;
+    /// <summary>
+    /// How far apart the middles of two ships always stay: the clear space, or half of both lengths together when that is more, so that nobody flies through the hull of a very long one however
+    /// the two lie. rule: m7-space-battle §6.1
+    /// </summary>
+    internal long ClearMm(SpaceClass a, SpaceClass b) => Math.Max(ClearSpaceM * 1000L, (a.LengthMm + b.LengthMm) / 2);
     /// <summary>Room to a rock beyond half the ship's length. DEFAULT. rule: m7-space-battle §6.2</summary>
     public int RockMarginM { get; init; } = 50;
 

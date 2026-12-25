@@ -26,8 +26,8 @@ public sealed partial class SpaceBattle
         var by = o.Points.IsDefaultOrEmpty ? ImmutableArray<(long X, long Y)>.Empty : o.Points.Select(p => _planner.Reachable(s.Class, p, s.M)).ToImmutableArray();
         var from = by.IsEmpty ? s.M : new Motion { X = by[^1].X * 1000, Y = by[^1].Y * 1000 };
         int nose = by.IsEmpty ? s.M.H : by.Length > 1 ? SpaceMath.Direction(by[^1].X - by[^2].X, by[^1].Y - by[^2].Y) : SpaceMath.Direction(by[0].X - s.M.Xmm, by[0].Y - s.M.Ymm);
-        long room = _apart * EdgeRoomPercent / 100, top = Math.Max(1000, Flight.TopSpeed(s.Class, s.EngineHits)), radius = Scene.RadiusMm - EdgeRestMm;
-        var rests = _ships.Where(f => f != s && f.Side == s.Side && !f.Gone && f.Order is null or { Goes: true }).Select(f => f.Order is { } go ? go.Points[^1] : (X: f.M.Xmm, Y: f.M.Ymm)).ToList(); // where friends lie or will lie
+        long top = Math.Max(1000, Flight.TopSpeed(s.Class, s.EngineHits)), radius = Scene.RadiusMm - EdgeRestMm;
+        var rests = _ships.Where(f => f != s && f.Side == s.Side && !f.Gone && f.Order is null or { Goes: true }).Select(f => (At: f.Order is { } go ? go.Points[^1] : (X: f.M.Xmm, Y: f.M.Ymm), Room: Clear(s, f) * EdgeRoomPercent / 100)).ToList(); // where friends lie or will lie
         var guns = _ships.Where(x => x.Side != s.Side && Seen(s.Side, x)).Select(x => (x.M, Reach: (long)HurtsFrom(x, s))).Where(g => g.Reach > 0).ToArray();
         (long X, long Y)? best = null;
         long least = long.MaxValue;
@@ -37,7 +37,7 @@ public sealed partial class SpaceBattle
             long x = from.Xmm, y = from.Ymm, along = SpaceMath.Scale(x, SpaceMath.Sin(way)) + SpaceMath.Scale(y, SpaceMath.Cos(way));
             long far = Math.Max(0, SpaceMath.Root(Math.Max(0, along * along + radius * radius - x * x - y * y)) - along);
             (long X, long Y) p = (x + SpaceMath.Scale(far, SpaceMath.Sin(way)), y + SpaceMath.Scale(far, SpaceMath.Cos(way)));
-            if (rests.Any(r => SpaceMath.Length(p.X - r.X, p.Y - r.Y) < room) || _planner.ShortestWay(s.Class, from, p) is not { } route) continue;
+            if (rests.Any(r => SpaceMath.Length(p.X - r.At.X, p.Y - r.At.Y) < r.Room) || _planner.ShortestWay(s.Class, from, p) is not { } route) continue;
             var (length, exposed) = Along(from, route);
             bool here = InReach(x, y);
             long counts = InReach(p.X, p.Y) ? Data.Params.JumpTicks : 0;
