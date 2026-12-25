@@ -1,7 +1,7 @@
 // The Drain: a black hole and everything that falls into it, as one flat disc that fills the whole sky under the field. Light runs in bent lines there. How a line of sight bends depends only on how far beside the hole
 // it passes, so all bends are worked out once (Drain.Bends: across, how far beside; down, how far round the hole; the value, one over the distance) and the picture looks up where its line meets the disc, first in front, then behind the hole.
-shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+shader_type canvas_item;
+render_mode unshaded;
 #include "res://Scripts/Battle/Space/Maps/sky_common.gdshaderinc"
 uniform sampler2D bends : repeat_disable, filter_linear;
 uniform sampler2D gas_map : repeat_enable, filter_linear_mipmap;
@@ -11,7 +11,7 @@ uniform float from = 36.0;                  // how far away we are, in widths of
 uniform float edge = 0.07;                  // the angle at which light no longer comes back
 uniform float turns = 9.4248;               // how far round the table goes
 uniform float depth = 2200.0;               // units, for how the sky slides
-void vertex() { v_dir = sky_ray(VERTEX.xy, PROJECTION_MATRIX, INV_VIEW_MATRIX); POSITION = sky_place(VERTEX.xy); }
+void vertex() { VERTEX = half_place(UV); }
 
 float across(float a) { return a > edge ? 0.3 + 0.7 * sqrt((a - edge) / (PI - edge)) : 0.3 - 0.3 * sqrt((edge - a) / edge); }
 vec3 heat(float h) { // dark red, crimson, rose, cream, white: never orange, that is the enemy's
@@ -52,7 +52,7 @@ vec3 stream(vec2 p, float r, inout float open) {
 }
 
 void fragment() {
-	vec3 eye = CAMERA_POSITION_WORLD / UNIT; vec2 q = layer(eye, normalize(v_dir), depth);
+	vec3 eye = look_from / UNIT; vec2 q = layer(eye, normalize(half_ray(SCREEN_UV)), depth);
 	vec3 d = normalize(vec3(q.x, -1.0, q.y)), e1 = -hole, side = d - hole * dot(d, hole); float far_side = length(side); vec3 e2 = side / max(far_side, 1e-5);
 	float a = atan(far_side, dot(d, hole)), u0 = across(a);
 	float round1 = atan(-dot(e1, up_disc), dot(e2, up_disc)); round1 = mod(round1, PI);
@@ -84,5 +84,5 @@ void fragment() {
 			c += STAR * (0.10 * exp(-max(b2 - 0.9, 0.0) * 3.0) + 0.012 / (0.3 + b2 * b2 * 0.25)) * (1.0 - face) * smoothstep(14.0, 4.0, b2);
 		}
 	}
-	ALBEDO = sky_out(c, FRAGCOORD.xy);
+	COLOR = sky_out(c);
 }
