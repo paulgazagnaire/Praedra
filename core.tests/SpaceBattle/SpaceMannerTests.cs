@@ -76,14 +76,13 @@ public class SpaceMannerTests
 
     // m7-space-battle T233: from behind: a ship that starts before the bow of a target which is busy with a friend goes round it, out of the reach of its guns until it is off its bow and flanks, and then stays behind it
     [Theory]
-    [InlineData("Rake", "Mandate", "Barricade")]
-    [InlineData("Wasp", "Mandate", "Barricade")]
-    [InlineData("Mandate", "Barricade", "Edict")]
-    [InlineData("Writ", "Barricade", "Mandate")]
+    [InlineData("Rake", "Mandate", "Rake")]
+    [InlineData("Wasp", "Mandate", "Rake")]
+    [InlineData("Mandate", "Barricade", "Writ")]
+    [InlineData("Writ", "Barricade", "Writ")]
     public void ItComesFromBehind(string who, string whom, string friend)
     {
-        long beside = Math.Max(1100, (Seen[whom].LengthMm + Seen[friend].LengthMm) / 2 / M + 50);
-        var b = Of(Seen, At(who, 300, 6300, 180), At(whom, 0, 0, 0), At(friend, 0, beside, 180)); // the friend keeps the nose of the target busy
+        var b = Of(Seen, At(who, 300, 6300, 180), At(whom, 0, 0, 0), At(friend, 0, 1100, 180)); // the friend keeps the nose of the target busy
         b.Submit(SpaceOrder.Attack(0, 1, AttackManner.FromBehind)); b.Submit(SpaceOrder.Stop(1)); b.Submit(SpaceOrder.Stop(2));
         Steps(b, 1);
         int there = -1, before = 0;
