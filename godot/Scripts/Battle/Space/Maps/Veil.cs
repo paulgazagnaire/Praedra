@@ -77,6 +77,8 @@ public sealed class Veil : SkyPlace
         float rim = MathF.Exp(-Math.Max(h, 0) / 0.055f) * much * (0.45f + 0.75f * lit), fold = lit * MathF.Exp(-Math.Max(h, 0) / 0.30f); return new(much, Math.Min(1, rim), Math.Min(1, fold), SkyNoise.Step(-0.55f, 0.20f, y + 0.5f * (SkyNoise.Layers(x * 1.5f, y * 1.5f, 31.3f, 3) - 0.5f)));
     }
 
+    /// <summary>Over a system its planet stands far down in the hollow, half drowned in the glow.</summary>
+    protected override void Far(SpaceSky sky) { if (sky.Over != null) sky.Add(new SpacePlanet { Home = true, HomeBright = 0.32f, At = new Vector3(31000, -70000, -36000), Radius = 17500, NightLost = 1, Drowned = 0.8f }); }
     protected override ImageTexture[] Paint() => [SkyNoise.Paint(2560, 2560, false, Nebula), SkyNoise.Paint(1792, 1792, false, Wall)];
     public override void More(Node3D root, SpaceSeen seen) { var sky = Whole(root, seen, "Maps/veil_sky"); sky.Put("paint_map", Pictures[0]); sky.Put("wall_map", Pictures[1]); sky.Put("reach", Reach); }
 }
