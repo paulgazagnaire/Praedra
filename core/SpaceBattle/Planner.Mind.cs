@@ -23,11 +23,13 @@ internal sealed partial class Planner
     /// </summary>
     private bool ForLittle(Search s, Frame[]? before, bool astern, bool toPlace)
     {
-        if (s.Q.Begun is not { } on || on.Kind != s.Attack.Post.Kind || !TurnsAbout(on, before, astern, toPlace)) return false;
+        if (s.Q.Begun is not { } on || on.Kind != s.Attack.Post.Kind) return false;
+        bool about = TurnsAbout(on, before, astern, toPlace);
+        if (!about && on.Kind != PostKind.Waiting) return false;
         if (on.Kind == PostKind.Astern && on.Plan.Frames.Length < EscortTicks(s.Attack)) return false; // something cuts it short: it is flown only until a whole way round turns up. rule: §8 (Escort)
         int lead = before?.Length ?? 0;
         Motion Now(int k) => k < lead ? before![k].M : _frames[Math.Min(k - lead, _frames.Count - 1)].M;
-        if (on.Kind == PostKind.Waiting) return s.Kept = GetsOut(s, on, Now, lead + _frames.Count);
+        if (on.Kind == PostKind.Waiting) return s.Kept = lead + _frames.Count > 0 && KeepsOut(s, on, Now, lead + _frames.Count, about);
         s.Kept = true;
         if (on.Turned) return true;
         if (Leaves(s, on)) { s.Kept = false; return false; }
@@ -37,21 +39,22 @@ internal sealed partial class Planner
         return now + SoonerShellTicks > was && more * 100 <= fire * MoreShellsPercent;
     }
 
-    /// <summary>The shield has mended while it is near: it gets out of reach by the way it has begun, unless another one is out 5 s sooner. rule: m7-space-battle §10.12, §19.6</summary>
-    private static bool GetsOut(Search s, Begun on, Func<int, Motion> now, int ticks)
+    /// <summary>
+    /// One that waits for a shield. The shield has mended while it is near: it gets out of reach by the way it has begun, unless another one is out 5 s sooner. It is out: it does not leave
+    /// its way for one that leads deep into the enemy's reach. rule: m7-space-battle §10.12, §19.6
+    /// </summary>
+    private static bool KeepsOut(Search s, Begun on, Func<int, Motion> now, int ticks, bool about)
     {
         if (s.Target is not { } target) return false;
-        long reach = target.Class.LongReachMm;
-        var (m0, t0) = (s.Q.From, target.At(0));
-        if (SpaceMath.Length(m0.Xmm - t0.Xmm, m0.Ymm - t0.Ymm) * 100 > reach * DeepPercent) return false; // at the rim it comes and goes as it likes
-        int was = OutAfter(k => on.Plan.Frames[on.From + k].M, on.Plan.Frames.Length - on.From);
-        return was >= 0 && OutAfter(now, ticks) is var soon && (soon < 0 || soon + SoonerShellTicks > was);
+        long reach = target.Class.LongReachMm, deep = reach * DeepPercent / 100;
+        Motion Was(int k) => on.Plan.Frames[on.From + k].M;
+        int left = on.Plan.Frames.Length - on.From;
+        if (Off(s.Q.From, 0) > deep) return Nearest(now, ticks) < deep && Nearest(Was, left) >= deep;
+        return about && OutAfter(Was, left) is >= 0 and var was && OutAfter(now, ticks) is var soon && (soon < 0 || soon + SoonerShellTicks > was);
 
-        int OutAfter(Func<int, Motion> at, int all)
-        {
-            for (int k = 0; k < all; k += 5) if (at(k) is var m && target.At(k) is var t && SpaceMath.Length(m.Xmm - t.Xmm, m.Ymm - t.Ymm) > reach) return k;
-            return -1;
-        }
+        long Off(in Motion m, int k) => target.At(k) is var t ? SpaceMath.Length(m.Xmm - t.Xmm, m.Ymm - t.Ymm) : 0;
+        int OutAfter(Func<int, Motion> at, int all) { for (int k = 0; k < all; k += 5) if (Off(at(k), k) > reach) return k; return -1; }
+        long Nearest(Func<int, Motion> at, int all) { long near = long.MaxValue; for (int k = 0; k < all; k += 5) near = Math.Min(near, Off(at(k), k)); return near; }
     }
 
     /// <summary>

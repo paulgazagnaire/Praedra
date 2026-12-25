@@ -83,7 +83,7 @@ public class SpaceMindTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T176: every fight of the list once, the computer on both sides. A turn-about is a new flight within 5 s of the last one, at the same enemy, that ends with the nose more than 100
-    // degrees elsewhere or goes the other end first. Counted over the time that living ships have an attack order: 1.2 a minute (2.4 before order 99), and 15.5 new ways. The marks are a third above
+    // degrees elsewhere or goes the other end first. Counted over the time that living ships have an attack order: 1.1 to 1.2 a minute (2.4 before order 99), and 15 new ways. The marks are a third above
     [Fact, Trait("Category", "Play")]
     public void NobodyTurnsToAndFro()
     {
