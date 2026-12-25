@@ -54,11 +54,31 @@ public sealed class SpaceChase
     public static SpaceChase Start(SpaceBattle ended, int hunter, SpaceGround refuge, ulong number)
     {
         if (!Can(ended, hunter)) throw new InvalidOperationException("Nobody got away from this side, or it cannot go after them.");
+        var hunters = Hunters(ended, hunter).ToList();
+        var hunted = Hunted(ended, hunter).ToList();
         // rule: m7-pursuit §C2: hull and systems as they are, the shield full again, the squadrons that are left
-        SpaceFleet Now(IEnumerable<SpaceShip> ships) => new(ships.Select(s => new FleetShip(s.Class.Name)
-            { HullMilli = s.Hull, Hits = Enum.GetValues<SpaceSystem>().Select(s.Hits).ToImmutableArray(), Squadrons = ended.Scene.Ships[s.Id].Squadrons }).ToImmutableArray());
-        var scene = SpaceScene.Of(refuge, Now(Hunters(ended, hunter)), Now(Hunted(ended, hunter)), hunter, number, ended.Data);
+        SpaceFleet Now(List<SpaceShip> ships)
+        {
+            var aboard = Aboard(ended, ships);
+            return new(ships.Select((s, i) => new FleetShip(s.Class.Name) { HullMilli = s.Hull, Hits = Enum.GetValues<SpaceSystem>().Select(s.Hits).ToImmutableArray(), Squadrons = aboard[i] }).ToImmutableArray());
+        }
+        var scene = SpaceScene.Of(refuge, Now(hunters), Now(hunted), hunter, number, ended.Data);
         return new SpaceChase(ended, hunter, scene with { HotSide = 1 - hunter });
+    }
+
+    /// <summary>
+    /// The squadrons each of these ships takes along: its own that are not lost, then those whose carrier does not go, by id, in the first ship with a free place. On the way they are mended and
+    /// get new torpedoes, as aboard any carrier; for whom there is no place, that one stays behind. rule: m7-pursuit §C2
+    /// </summary>
+    private static ImmutableArray<string>[] Aboard(SpaceBattle ended, List<SpaceShip> ships)
+    {
+        var aboard = ships.Select(_ => new List<string>()).ToArray();
+        var homeless = new List<SpaceShip>();
+        foreach (var f in ended.Fighters.Where(f => f.Side == ships[0].Side && f.Fate != ShipFate.Destroyed))
+            if (ships.FindIndex(s => s.Id == f.Carrier) is >= 0 and var own) aboard[own].Add(f.Class.Name); else homeless.Add(f);
+        foreach (var f in homeless)
+            if (Enumerable.Range(0, ships.Count).FirstOrDefault(i => aboard[i].Count < ships[i].Class.Hangar, -1) is >= 0 and var free) aboard[free].Add(f.Class.Name);
+        return aboard.Select(a => a.ToImmutableArray()).ToArray();
     }
 
     /// <summary>The second battle, ready for its first tick.</summary>
