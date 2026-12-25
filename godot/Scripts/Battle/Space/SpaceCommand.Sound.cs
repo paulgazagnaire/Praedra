@@ -27,7 +27,8 @@ public partial class SpaceCommand
     Vector3 LastAt(int unit) { var l = _log.Rows[unit]; for (int i = l.Count - 1; i >= 0; i--) if (l[i].There) return l[i].At; return _eye.Look; }
 
     Func<Vector3, (float, float)> _where;
-    void Sound(float dt) => _sounds.Step(dt, _clock, _host.Speed, _host.Paused || Opening || Ended, _where);
+    /// <summary>silent: the battle is being settled or has broken off, and what still sounds dies away.</summary>
+    void Sound(float dt, bool silent = false) => _sounds.Step(dt, _clock, _host.Speed, silent || _host.Paused || Opening || Ended, _where);
 
     /// <summary>How much a place loses on the way to the camera, and how far to the side of the picture it is.</summary>
     (float Loss, float Pan) Heard1(Vector3 at)
