@@ -193,7 +193,7 @@ public class SpaceOrderTests
     [Fact]
     public void ThePreviewSaysWhenATargetIsInRange()
     {
-        var b = Fight(Sheet, 1, Open, new SpaceStart("Mandate", -2 * Km, -5 * Km, 0), new SpaceStart("Decree", 0, -6 * Km, 0), new SpaceStart("Edict", 2500 * M, -3 * Km, 0), new SpaceStart("Barricade", 0, 3 * Km, 90 * Deg));
+        var b = Fight(Sheet, 1, Open, new SpaceStart("Mandate", -2 * Km, -5 * Km, 0), new SpaceStart("Decree", 0, -6 * Km, 0), new SpaceStart("Edict", 2500 * M, -3 * Km, 0), new SpaceStart("Barricade", 0, 3 * Km, 180 * Deg)); // its bow points at them already: one that turns it to them is in range 9 s sooner, and nobody can know that before
         var orders = Enumerable.Range(0, 3).Select(i => SpaceOrder.Attack(i, 3)).ToArray();
         var shown = b.Preview(orders);
         for (int k = 0; k < 200 && shown.Any(p => p!.Searching); k++) shown = b.Preview(orders, shown);
@@ -206,7 +206,7 @@ public class SpaceOrderTests
             for (int i = 0; i < 3; i++) if (there[i] == 0 && SB.Gap(b.Ships[i].Class, b.Ships[i].Motion, b.Ships[3].Class, b.Ships[3].Motion) <= Reach(i)) there[i] = b.Tick;
         }
         string told = string.Join(", ", there.Select((at, i) => $"{b.Ships[i].Class.Name}: told {shown[i]!.InRangeAt}, came at {at}"));
-        Assert.True(there.Select((at, i) => at > 0 && Math.Abs(shown[i]!.InRangeAt - at) * 10 <= at).All(x => x), told); // to a tenth of the time
+        Assert.True(there.Select((at, i) => at > 0 && Math.Abs(shown[i]!.InRangeAt - at) * 20 <= Math.Max(at, 100)).All(x => x), told); // to a twentieth of the time
         Assert.True(there.Max() - there.Min() > 100, string.Join(" ", there));
         Assert.Equal(b.Tick, b.Preview(orders[0])!.InRangeAt);
 
