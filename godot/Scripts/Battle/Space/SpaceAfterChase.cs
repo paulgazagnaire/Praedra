@@ -52,7 +52,7 @@ public partial class SpaceCommand
     (string Title, Color Ink, string More) Hunted(Rules.SpaceChase chase, Rules.SpaceBattle ended)
     {
         int hunted = ended.Ships.Count(s => s.Side != chase.Hunter), caught = ended.Ships.Count(s => s.Side != chase.Hunter && s.Fate == Rules.ShipFate.Destroyed); var end = chase.End(ended); string it = hunted == 1 ? "it" : "them";
-        if (chase.Hunter != Side) return (caught == hunted ? "They hunted you down" : caught > 0 ? $"{Capital(Said(hunted - caught))} of {Said(hunted)} got away" : "You got away", caught == hunted ? Orange : Look.Text, $"Two battles, {end.Destroyed} of your {end.Hunted} ships lost, {(end.OwnLost == 0 ? "none" : end.OwnLost)} of theirs.");
+        if (chase.Hunter != Side) return (caught == hunted ? "They hunted you down" : caught > 0 ? $"{Capital(Said(hunted - caught))} of {Said(hunted)} got away" : "You got away", caught == hunted ? Orange : Look.Text, $"Two battles, {(end.Hunted == 1 ? end.Destroyed == 1 ? "your only ship lost" : "your ship got away" : $"{end.Destroyed} of your {end.Hunted} ships lost")}, {(end.OwnLost == 0 ? "none" : end.OwnLost)} of theirs.");
         return (caught == hunted ? $"You hunted {it} down" : caught > 0 ? $"You caught {Said(caught)} of {Said(hunted)}" : hunted == 1 ? "It got away" : "They got away", caught > 0 ? Ui.You : Look.Text, $"{end.Words()}.");
     }
     static string Said(int n) => n is > 0 and <= 8 ? new[] { "one", "two", "three", "four", "five", "six", "seven", "eight" }[n - 1] : n.ToString();
