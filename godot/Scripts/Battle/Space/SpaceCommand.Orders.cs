@@ -129,7 +129,7 @@ public partial class SpaceCommand
     Rules.SpaceOrder[] Wanted()
     {
         if (OnRetreat) return LeaveOrders(Input.IsKeyPressed(Key.Shift)); if (OnPower() is { } would) return would; if (_strikes) return []; if (_overPanel || _onTop || _drop != null || _mouse.X < 0) return []; if (_left) return _drawn && _grip is Grip.End or Grip.Look or Grip.Point ? Dragged(_mouse) : []; bool add = Input.IsKeyPressed(Key.Shift);
-        if (_right) return OrdersAt(_pressed, add, _drawn ? _mouse : null); return !_backing && !_turns && !_holds && !_strikes && (!_host.Paused || Kept(_mouse)) ? [] : OrdersAt(_mouse, add, null);
+        if (_right) return MenuUp && _menuOver >= 0 ? _menu[_menuOver].Orders : OrdersAt(_pressed, add, _drawn ? _mouse : null); return !_backing && !_turns && !_holds && !_strikes && (!_host.Paused || Kept(_mouse)) ? [] : OrdersAt(_mouse, add, null);
     }
 
     const float Room = 15; // pixels round a thing on the field that still count as the thing
@@ -180,7 +180,7 @@ public partial class SpaceCommand
     void DrawOrders()
     {
         float scale = GetWindow().Size.X / 1920f, pixel = Pixel(); _ink.Begin(scale, pixel); _over.Begin(scale, pixel); _texts.Clear(); _lying.Clear(); _nameBoxes = NameBoxes(); if (Over || _page != null) { _ink.End(); _over.End(); return; } bool still = _host.Paused; int aim = Aim; bool places = aim < 0 && _want.Length > 0 && !SpaceHost.Aside(_want[0]), kept = still && !places && aim < 0 && Kept(_mouse); var asked = _want.Select(o => o.Ship).ToHashSet();
-        foreach (var s in _view.Ships.Where(s => s.Side == Side)) { bool chosen = _chosen.Contains(s.Id); if (chosen || still) Told(s.Id, chosen, asked.Contains(s.Id), places || aim >= 0 ? Back : chosen ? kept ? 1 : 0.75f : 0.45f); }
+        bool all = Shows1; foreach (var s in _view.Ships.Where(s => s.Side == Side)) { bool chosen = _chosen.Contains(s.Id); if (chosen || still || all) Told(s.Id, chosen, asked.Contains(s.Id), places || aim >= 0 ? Back : chosen ? kept ? 1 : 0.75f : 0.45f); }
         if (_shown != null) foreach (var w in _shown.Ways) if (w.Plan != null) { float lit = places ? _lit : Back * _lit; Fading(w.Plan, w.Order.Ship, w.Order, true, lit); if (places && _shown.Ways.Length == 1 && w.Order.Kind != Rules.SpaceOrderKind.Retreat) Aids(w, lit); }
         foreach (var o in _want) { var way = _shown?.Ways.FirstOrDefault(w => w.Order.Ship == o.Ship); if (o.Kind == Rules.SpaceOrderKind.Retreat) Points(o, way?.Plan, way?.Ahead ?? o.Points.Length + 1, places); else if (o.Leader < 0) Points(o.Points, o.Ship, places, way?.Ahead ?? o.Points.Length); }
         foreach (var (ship, at, nose) in _ghosts)
@@ -197,7 +197,7 @@ public partial class SpaceCommand
         {
             if (!Here(s)) continue; if (_chosen.Contains(s.Index)) Edge(s, White * (still ? 1 : 0.6f), still ? 1.8f : 1.3f); if (s.Index == _under) Edge(s, s.You ? Way : Foe, 1.3f + 2.2f * Math.Clamp(1.3f - _underFor, 0, 1));
         }
-        PlaceShips(); if (!Opening) { DrawLeaving(); LastSeen(); DrawUnknown(); }
+        PlaceShips(); if (!Opening) { DrawLeaving(); LastSeen(); DrawUnknown(); } if (all) Everything();
         _rings.RemoveAll(r => _real - r.Born > 0.6f); foreach (var (at, born, foe, ship) in _rings) { float x = (_real - born) / 0.6f; var p = ship >= 0 ? _s.Ships[ship].Flight.Place(_clock) : at; float r = ship >= 0 ? _s.Ships[ship].Kind.Length * 0.6f + 20 * pixel : 9 * pixel; _over.Circle(p, r + (1 - x) * (1 - x) * 46 * pixel, (foe ? Foe : Way * 1.4f) * (1.6f * (1 - x)), 2.6f); }
         CloseIn(); DrawFighterRing(); DrawSide(); _ink.End(); _over.End(); var parts = Taken().ToArray(); _texts.RemoveAll(t => parts.Any(p => p.Intersects(Covers(t.At, t.Text, t.Middle)))); // under the lists and the buttons no word can be read
     }
@@ -235,6 +235,22 @@ public partial class SpaceCommand
         }
     }
     const float ArrivalStays = 45; // seconds
+    /// <summary>Alt is held down: everything at once (70-the-battle-screen, C5).</summary>
+    static bool Shows1 => Input.IsKeyPressed(Key.Alt);
+    /// <summary>Every way (see above), how far every ship in sight can hit with the guns that reach furthest, and how far each of the player's sees.</summary>
+    void Everything()
+    {
+        var said = _texts.Select(t => Covers(t.At, t.Text, t.Middle)).Concat(_nameBoxes).ToList(); foreach (var s in _view.Ships)
+        {
+            if (!Here(_s.Ships[s.Id])) continue; bool own = s.Side == Side; var at = _s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }; float half = s.Class.LengthMm / 2000f; var ink = own ? Way : Foe;
+            if (!s.Class.Batteries.IsDefaultOrEmpty) { var far = s.Class.Batteries.MaxBy(b => b.ReachMm); float r = far.ReachMm / 1000f + half; _over.Circle(at, r, ink * 0.6f, 1.5f); Word(at, r, Kinds.First(k => k.Gun == far.Gun).Name, new Color(own ? Blue : Orange, 0.8f)); }
+            if (own) { float r = s.Class.SightMm / 1000f; _over.Circle(at, r, Pale * 0.9f, 1.2f); Word(at, r, "SEES", new Color(Look.Muted, 0.9f)); }
+        }
+        void Word(Vector3 at, float r, string text, Color colour)
+        {
+            for (int i = 0; i < 16; i++) { float a = (i % 2 == 0 ? i : -i - 1) * Mathf.Pi / 16; var p = Screen(at + new Vector3(MathF.Sin(a), 0, MathF.Cos(a)) * r) + new Vector2(0, -5); var box = Covers(p, text, true); if (!Open(at + new Vector3(MathF.Sin(a), 0, MathF.Cos(a)) * r) || said.Any(b => b.Intersects(box))) continue; said.Add(box); Say(p, text, colour); return; }
+        }
+    }
     readonly Dictionary<string, Vector2> _noteAt = new(StringComparer.Ordinal); // where the words of these marks stand, off their usual place
     static string Capital(string s) => char.ToUpperInvariant(s[0]) + s[1..];
     /// <summary>"Rake and 5 Wasps", in the order they are named in; article: "a Rake and 5 Wasps".</summary>

@@ -1,0 +1,72 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+// Two fingers down and held still for a third of a second, or the right button: a ring of what the chosen ships can do there (70-the-battle-screen, C4). He lets go on one of them; in the middle it is the plain click. Only what one of the ships can do is on it.
+public partial class SpaceCommand
+{
+    const float MenuAfter = 0.33f, MenuFar = 74, MenuNear = 26, MenuSide = 40; // seconds; points from the middle to a choice, the plain click in the middle, and a choice's side
+    /// <summary>A choice: what it orders the ships (shown while the pointer is on it), or what else it does.</summary>
+    sealed record RingItem(string Name, string[] Icon, Rules.SpaceOrder[] Orders, Action Does = null) { public Rect2 Box, Word; }
+    RingItem[] _menu = []; int _menuOver = -1; Vector2 _menuAt; SpacePane _ringPane;
+    bool MenuUp => _menu.Length > 0; /// <summary>For the checks: the choices of the ring and where they stand, in points of the picture; the one under the pointer.</summary>
+    public IEnumerable<(string Name, Vector2 At)> MenuShows => _menu.Select(c => (c.Name, c.Box.GetCenter() * (GetViewportRect().Size / Wide))); public string MenuOn => _menuOver >= 0 ? _menu[_menuOver].Name : "";
+
+    /// <summary>Every picture: it comes up once the button has been still for a third of a second, and the pointer picks from it.</summary>
+    void Menus()
+    {
+        if (!_right || Over || _page != null || _chosen.Count == 0) { _menu = []; _menuOver = -1; return; }
+        if (!MenuUp && !_drawn && _drop == null && !_strikes && !_holds && !_backing && !_turns && !Input.IsKeyPressed(Key.Shift) && _real - _heldSince >= MenuAfter) { _menu = Choices(); _menuAt = Pointer; if (_menu.Length < 2) _menu = []; else LayMenu(); }
+        _menuOver = !MenuUp || Pointer.DistanceTo(_menuAt) < MenuNear ? -1 : Enumerable.Range(0, _menu.Length).MinBy(i => _menu[i].Box.GetCenter().DistanceTo(Pointer));
+    }
+    /// <summary>The button comes up. True: it was on one of the choices, and that is done.</summary>
+    bool TakeMenu()
+    {
+        if (!MenuUp) return false; Menus1(); var c = _menuOver >= 0 ? _menu[_menuOver] : null; _menu = []; _menuOver = -1; if (c == null) return false; Did("menu"); if (c.Does != null) c.Does(); else Give(c.Orders); return true;
+        void Menus1() { _menuOver = Pointer.DistanceTo(_menuAt) < MenuNear ? -1 : Enumerable.Range(0, _menu.Length).MinBy(i => _menu[i].Box.GetCenter().DistanceTo(Pointer)); }
+    }
+
+    RingItem[] Choices()
+    {
+        int on = _rightMark >= 0 ? _rightMark : Under(_pressed); if (on >= 0 && _view.Ship(on) == null) return []; if (on >= 0 && _chosen.Count == 1 && _chosen[0] == on) on = -1; var all = new List<RingItem>(); var wing = Wings(); bool guns = _chosen.Any(i => _view.Ship(i) is { } s && !s.Class.Batteries.IsDefaultOrEmpty);
+        if (on >= 0 && !Mine(on))
+        {
+            void Attack(string name, string[] icon, Rules.AttackManner how) => all.Add(new(name, icon, _chosen.Select(i => Rules.SpaceOrder.Attack(i, on, how)).ToArray(), () => { foreach (int i in _chosen) _manner[i] = how; Give(_chosen.Select(i => Rules.SpaceOrder.Attack(i, on, how)).ToArray()); }));
+            if (guns) { Attack("Attack", SpaceIcons.Close, Rules.AttackManner.Close); Attack("From behind", SpaceIcons.Behind, Rules.AttackManner.FromBehind); Attack("Keep away", SpaceIcons.Afar, Rules.AttackManner.KeepAway); }
+            if (_chosen.Any(i => _view.Ship(i) is { Class.HasBeam: true } s && !ShotOut(s))) all.Add(new("Hold", SpaceIcons.HoldBeam, HoldOrders(on))); if (wing.Length > 0) all.Add(new("Fighters strike", SpaceIcons.Strike, [], () => StrikeAt(on)));
+            return [.. all];
+        }
+        if (on >= 0)
+        {
+            all.Add(new("Escort", SpaceIcons.Defensive, _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray())); if (wing.Length > 0) all.Add(new("Fighters guard it", SpaceIcons.Strike, [], () => TakeStrike(on, _pressed))); if (wing.Any(IsOut)) all.Add(new("Fighters land", SpaceIcons.Home, [], () => { foreach (int i in _chosen.Where(i => Wing(i).Any())) { _winged[i] = (false, _view.Tick); Send(Rules.SpaceOrder.Recall(i)); } Sent(); })); return [.. all];
+        }
+        var way = OrdersAt(_pressed, false, null); if (way.Length == 0) return []; all.Add(new("Move", SpaceIcons.Go, way)); all.Add(new("Move quietly", SpaceIcons.Quiet, [.. way, .. _chosen.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Passive))]));
+        if (_chosen.Count > 1) { var to = SpaceLog.Mm(Ground(_pressed)); var form = _form ?? Rules.FormationKind.Wedge; all.Add(new("Move in formation", form switch { Rules.FormationKind.Column => SpaceIcons.Column, Rules.FormationKind.Line => SpaceIcons.Line, _ => SpaceIcons.Formation }, [.. Rules.Formation.Orders(_view, _chosen, form, to.X, to.Y, null)], () => { _form = form; Give([.. Rules.Formation.Orders(_view, _chosen, form, to.X, to.Y, null)]); })); }
+        _backing = true; var back = OrdersAt(_pressed, false, null); _backing = false; all.Add(new("Back up", SpaceIcons.Back, back)); if (wing.Length > 0) all.Add(new("Fighters go there", SpaceIcons.Strike, [], () => TakeStrike(-1, _pressed))); return [.. all];
+    }
+
+    /// <summary>Round the pointer, the first above it; near the edge of the picture the whole ring moves in until every word is to be read.</summary>
+    void LayMenu()
+    {
+        var all = new Rect2(_menuAt, Vector2.Zero); for (int i = 0; i < _menu.Length; i++)
+        {
+            float a = i * Mathf.Tau / _menu.Length; var way = new Vector2(MathF.Sin(a), -MathF.Cos(a)); var mid = _menuAt + way * new Vector2(MenuFar * 1.12f, MenuFar); float wide = SpacePane.Wide(_menu[i].Name) + 12; var box = new Rect2((mid - Vector2.One * MenuSide / 2).Round(), Vector2.One * MenuSide);
+            var word = Math.Abs(way.X) > 0.2f ? new Vector2(way.X > 0 ? box.End.X + 4 : box.Position.X - 4 - wide, box.Position.Y + 9) : new Vector2(mid.X - wide / 2, way.Y < 0 ? box.Position.Y - 26 : box.End.Y + 4); _menu[i].Box = box; _menu[i].Word = new Rect2(word.Round(), new Vector2(wide, 22)); all = all.Merge(_menu[i].Box).Merge(_menu[i].Word);
+        }
+        var size = Wide; var move = new Vector2(Math.Max(6 - all.Position.X, 0) + Math.Min(size.X - 6 - all.End.X, 0), Math.Max(6 - all.Position.Y, 0) + Math.Min(size.Y - 6 - all.End.Y, 0)).Round(); foreach (var c in _menu) { c.Box = new Rect2(c.Box.Position + move, c.Box.Size); c.Word = new Rect2(c.Word.Position + move, c.Word.Size); }
+    }
+
+    void WriteMenu(SpacePane p)
+    {
+        for (int i = 0; i < _menu.Length; i++)
+        {
+            var c = _menu[i]; bool hot = i == _menuOver; p.Fill(c.Box.Position.X, c.Box.Position.Y, MenuSide, MenuSide, hot ? new Color(0.106f, 0.192f, 0.286f, 0.94f) : new Color(0.035f, 0.043f, 0.067f, 0.86f)); p.Frame(c.Box, hot ? Ui.You : Line1); p.Picture(c.Box.Position.X + 4, c.Box.Position.Y + 4, SpaceIcons.Of(c.Icon, hot ? "you" : "words"), 2);
+            p.Fill(c.Word.Position.X, c.Word.Position.Y, c.Word.Size.X, c.Word.Size.Y, new Color(Look.Band, 0.84f)); p.Words(c.Word.Position.X + 6, c.Word.Position.Y + 1, c.Name, hot ? Bright : Look.Muted);
+        }
+        p.Arc(_menuAt, Vector2.One * MenuNear, 0, 360, 1, _menuOver < 0 ? Ui.You : Line1);
+    }
+}

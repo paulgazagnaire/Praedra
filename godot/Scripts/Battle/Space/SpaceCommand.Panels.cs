@@ -23,7 +23,7 @@ public partial class SpaceCommand
     void Panels()
     {
         _numbered = Own().Select(s => s.Id).ToArray(); _panes = [_fleet = Pane(true), _balance = Pane(false), _wire = Pane(false), _orderBar = Pane(true), _ship = Pane(true), _foe = Pane(false)];
-        AddChild(_shade = new SpaceShade(_panes)); MoveChild(_shade, _words.GetIndex()); foreach (var p in _panes) AddChild(p); AddChild(_tag = Pane(false)); Resized += Fit; Fit(); Lists();
+        AddChild(_shade = new SpaceShade(_panes)); MoveChild(_shade, _words.GetIndex()); foreach (var p in _panes) AddChild(p); AddChild(_tag = Pane(false)); AddChild(_ringPane = Pane(false)); Resized += Fit; Fit(); Lists();
         SpacePane Pane(bool holds) => new() { Holds = holds, Pressed = Press, Drawn = Drag, Else = Through };
     }
     void Fit() { var w = GetWindow().Size; _s.Readable(73f * Tall * w.Y / w.X, Open, BarRoom); _s.Rings(FullShield); }
@@ -35,7 +35,7 @@ public partial class SpaceCommand
         float points = GetWindow().Size.X / Math.Max(1, Wide.X), dt = _step; bool there = !Over && _page == null && !Opening; _side = null; if (there && _overPanel && _ship.At(Pointer) is { Name: "side" } side) _side = (Rules.GunArc)side.Of;
         _rowOver = there && _overPanel && _fleet.At(Pointer) is { Name: "ship" } row ? row.Of : -1; _onTop = there && _balance.At(Pointer) is { Name: "clock" or "help" };
         _fleet.Tell(there, dt, points, WriteFleet); _balance.Tell(_page == null && !Opening && _card is not { Visible: true }, dt, points, WriteBalance); _ship.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteShip); _orderBar.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteBar);
-        LayNews(); _wire.Tell(_news.Count > 0 && _page == null && !Opening, dt, points, WriteNews); var foe = there ? FoeShown() : -1; if (foe >= 0) _foeShown = foe; _foe.Tell(foe >= 0, dt, points, WriteFoe); var tag = there ? AtPointer() : null; _tagSays = tag is var (verb, rest, _) ? $"{verb} {rest}".Trim() : ""; _tag.Tell(tag != null, 1, points, p => WriteTag(p, tag.Value)); _shade.Lay(points);
+        LayNews(); _wire.Tell(_news.Count > 0 && _page == null && !Opening, dt, points, WriteNews); var foe = there ? FoeShown() : -1; if (foe >= 0) _foeShown = foe; _foe.Tell(foe >= 0, dt, points, WriteFoe); var tag = there ? AtPointer() : null; _tagSays = tag is var (verb, rest, _) ? $"{verb} {rest}".Trim() : ""; _tag.Tell(tag != null, 1, points, p => WriteTag(p, tag.Value)); _ringPane.Tell(MenuUp, 1, points, WriteMenu); _shade.Lay(points);
     }
 
     /// <summary>A button of the mouse on one of them.</summary>
