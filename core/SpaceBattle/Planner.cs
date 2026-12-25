@@ -1058,7 +1058,7 @@ internal sealed class Planner
             _frames.Add(new Frame(m, thrust)); _burners.Add(pilot.B);
         }
         if (_frames.Count == 0 && lead == 0) { _frames.Add(new Frame(m, Thrust.None)); _burners.Add(pilot.B); }
-        int arrive = lead + _frames.Count;
+        int arrive = lead + _frames.Count, last = lastBurn >= 0 ? lead + lastBurn : style.TurnsTo != null ? lead - 1 : -1; // the first turn may have been the last burn
         if (q.Facing is int facing) arrive = Math.Max(arrive, lead + lastBurn + 1 + SwingTicks(c, lastBurn >= 0 ? _frames[lastBurn].M : m, facing));
         if (s.NoseAlong)
         {
@@ -1074,7 +1074,7 @@ internal sealed class Planner
         // after the last burn the nose is free: it turns to the arrival facing while the ship slides. rule: m7-space-battle §5.3, §8 (Move)
         if (q.Facing is int face)
         {
-            int k = lastBurn < 0 ? 0 : lead + lastBurn + 1;
+            int k = last + 1;
             var n = k == 0 ? q.From : frames[k - 1].M;
             for (; k < frames.Length; k++)
             {
@@ -1089,7 +1089,7 @@ internal sealed class Planner
         passes.RemoveRange(0, Math.Max(0, passes.Count - Math.Max(1, q.Points.Count))); // a place it flew to for room to turn in is no waypoint
         s.Best = new Found(new Plan
         {
-            Frames = frames, Burners = lights, Start = q.Tick, LastBurn = lastBurn < 0 ? -1 : lead + lastBurn, Astern = style.Astern, Kind = kind,
+            Frames = frames, Burners = lights, Start = q.Tick, LastBurn = last, Astern = style.Astern, Kind = kind,
             GoalX = goal.X, GoalY = goal.Y, Bold = s.Bold, Anew = s.Why == PlanReason.Blocked, FirstPoint = q.PlansTo - passes.Count + 1, Passes = passes.ToArray(),
             Pieces = ImmutableArray.Create(new Piece(route, style, wait, kind, round, s.Bold) { From = q.PlansTo - Math.Max(1, q.Points.Count) + 1, To = q.PlansTo }),
         }, cost, burns, slowest, way) { Side = s.Attack.PassSide };
