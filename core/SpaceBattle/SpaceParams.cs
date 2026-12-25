@@ -176,6 +176,8 @@ public sealed record SpaceParams
     public int JumpTicks { get; init; } = 150;
     /// <summary>In the battle after a chase no hunted ship can jump for so long from the start: its drives are still hot. Admiral (board, 23:38). rule: m7-pursuit §C4</summary>
     public int HotDriveTicks { get; init; } = 1200;
+    /// <summary>A hunted side that a computer leads runs in two parties: the places where they come to the edge lie so far apart, when the field has such places. 0 = all by the nearest edge. rule: m7-pursuit §C4b</summary>
+    public int DoorsApartM { get; init; } = 4000;
     /// <summary>The hunters come out of the Deep behind the hunted, so much of the reach of their longest gun away that can hurt one of them. DEFAULT. rule: m7-pursuit §C3</summary>
     public int ChaseReachPercent { get; init; } = 80;
     /// <summary>And never nearer than this. DEFAULT. rule: m7-pursuit §C3</summary>
@@ -226,6 +228,8 @@ public sealed record SpaceParams
     public int FrontOutsideM { get; init; } = 1500;
     /// <summary>All guns of a side hit harder by the leadership of its Admiral divided by this, per cent. Today: AdmiralFighterStep. rule: m7-space-battle §28.2</summary>
     public int AdmiralStep { get; init; } = 4;
+    /// <summary>The Admirals of a fight that a player is offered bring the leadership of their record in the campaign. Off until the fair fights are weighed with it: they have a face and a name only. Admiral (79). rule: m7-space-battle §28.5</summary>
+    public bool FightAdmirals { get; init; }
     /// <summary>A formation flies at this share of the top speed of its slowest ship: what is left takes out small differences. DEFAULT. rule: m7-space-battle §25.3</summary>
     public int FormationPacePercent { get; init; } = 95;
     /// <summary>A target this many times as long as the ship itself, in hundredths, or longer, is too big. Admiral (77). rule: m7-space-battle §22.1</summary>

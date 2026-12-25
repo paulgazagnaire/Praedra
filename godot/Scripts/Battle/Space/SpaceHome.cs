@@ -56,13 +56,13 @@ public sealed partial class SpaceHome : Node
     // ---------------------------------------------------------------- the picture
 
     sealed record Kept(ImageTexture Ground, ImageTexture Cover, ImageTexture Ring, float Mean);
-    static readonly List<(string Key, Kept Is)> _kept = new(); // the last ones: "Again" and the same system once more paint nothing
+    static readonly List<(string Key, Kept Is)> _kept = new(); // this one and the one before it, up to 47 MB each: "Again" and the same system once more paint nothing
     readonly ShaderMaterial _mat; readonly SpacePlanet _planet; readonly string _key; readonly SpaceSkin _ground, _cover, _ring, _whole; int _frames;
 
     /// <summary>map: how the skin's map lies, z towards the field; sun: the way to the place's sun; span: radii across the map.</summary>
     public SpaceHome(ShaderMaterial mat, SpacePlanet planet, Basis seen, Vector3 sun, float span)
     {
-        _mat = mat; _planet = planet; var look = planet.Look; float big = planet.Radius / planet.At.Length(); int n = big > 0.22f ? 3072 : big > 0.12f ? 2048 : 1024; if (RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.Cpu) n = Math.Min(n, 2048); _key = $"{look.Seed}|{look.Kind}|{seen}|{sun}|{n}|{span}|{planet.Ring != null}";
+        _mat = mat; _planet = planet; var look = planet.Look; float big = planet.Radius / planet.At.Length(); int n = big > 0.12f ? 2048 : 1024; /* the nearest world is about 1240 dots across on a screen of 2880 x 1800: more is only memory */ _key = $"{look.Seed}|{look.Kind}|{seen}|{sun}|{n}|{span}|{planet.Ring != null}";
         var own = new PlanetLive(look, false, 8); var numbers = own.Paint; own.Free(); // PlanetLive works out every number of the Planet Maker's own page
         if (Whole(look))
         {
@@ -86,13 +86,15 @@ public sealed partial class SpaceHome : Node
     public override void _Process(double delta)
     {
         if (++_frames < 3) return; SetProcess(false); // painted in the first picture after it came, read once it is certain
-        if (_whole != null) { if (_whole.Take() is { } all) { var one = new Kept(ImageTexture.CreateFromImage(all), null, null, 1); Keep(one); _mat.Put("picture", one.Ground); _whole.QueueFree(); } return; }
+        if (_whole != null) { if (_whole.Take() is { } all) { var one = new Kept(ImageTexture.CreateFromImage(all), null, null, Light(all)); Keep(one); _mat.Put("picture", one.Ground); _whole.QueueFree(); } return; }
         var ground = _ground.Take(); var cover = _cover.Take(); var ring = _ring?.Take(); if (ground == null || cover == null) return; // no screen: nobody sees it
         var kept = new Kept(ImageTexture.CreateFromImage(ground), ImageTexture.CreateFromImage(cover), ring == null ? null : ImageTexture.CreateFromImage(ring), Mean(ground, cover)); Keep(kept); Show(kept);
         foreach (var s in new[] { _ground, _cover, _ring }) s?.QueueFree();
     }
 
-    void Keep(Kept k) { _kept.Add((_key, k)); if (_kept.Count > 3) _kept.RemoveAt(0); }
+    /// <summary>How light a finished picture is, from a very small copy.</summary>
+    static float Light(Image all) { var s = (Image)all.Duplicate(); const int N = 32; s.Resize(N, N, Image.Interpolation.Trilinear); float sum = 0; for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) { var c = s.GetPixel(x, y); sum += c.Luminance * c.A; } return sum / (N * N); }
+    void Keep(Kept k) { _kept.Add((_key, k)); if (_kept.Count > 2) _kept.RemoveAt(0); GD.Print($"world {_planet.Look.Kind} {_planet.Look.Seed} painted, light {k.Mean:0.000}"); /* check-places.sh reads this */ }
     void Show(Kept k)
     {
         _mat.Put("ground", k.Ground); _mat.Put("cover", k.Cover); if (k.Ring != null) _mat.Put("ring_map", k.Ring);
