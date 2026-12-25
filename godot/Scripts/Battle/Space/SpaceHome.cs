@@ -28,10 +28,12 @@ public sealed partial class SpaceHome : Node
     /// <summary>For a place that belongs to one system: p, but it is the planet of that system.</summary>
     public static SpacePlanet Over(string system, SpacePlanet p) => PlanetLook.Of(system) is { } look ? Like(p, look) : p;
 
+    /// <summary>A world close below the field fills half the picture; a ring world there would only be a piece of its rim, so it stands farther north and smaller, whole.</summary>
+    static bool Off(SpacePlanet p, PlanetLook l) => Whole(l) && p.At.Length() < 1.6f * p.Radius;
     static SpacePlanet Like(SpacePlanet p, PlanetLook l) => p with
     {
-        Look = l, Radius = p.Radius * (Whole(l) && p.At.Length() < 1.6f * p.Radius ? 0.62f : l.R.On && !p.NoRing ? 0.72f : 1), /* rings need room, and a ring world close below would only be a piece of its rim */ Air = l.Haze > 0.01 ? Calm(Ink.Of(l.HazeCol), 0.32f) * (float)(0.45 + 0.75 * l.Haze) : Vector3.Zero, AirWide = (float)(0.6 + 0.7 * l.Haze), Clouds = l.Kind is "rock" or "gas" ? 0 : (float)l.Clouds,
-        Bright = p.HomeBright > 0 ? p.HomeBright : p.Bright, Ring = l.R.On && !p.NoRing ? new RingLook { From = (float)l.R.Inner, To = (float)(l.R.Inner + l.R.Width), Light = Calm(Ink.Of(l.R.C1)), Dark = Calm(Ink.Of(l.R.C2)) } : null,
+        Look = l, At = Off(p, l) ? p.At + new Vector3(9000, 0, -36000) : p.At, Radius = p.Radius * (Off(p, l) ? 0.62f : l.R.On && !p.NoRing ? 0.72f : 1), /* rings need room */ Air = l.Haze > 0.01 ? Calm(Ink.Of(l.HazeCol), 0.32f) * (float)(0.45 + 0.75 * l.Haze) : Vector3.Zero, AirWide = (float)(0.6 + 0.7 * l.Haze), Clouds = l.Kind is "rock" or "gas" ? 0 : (float)l.Clouds,
+        Bright = p.HomeBright > 0 ? p.HomeBright : p.Bright, Ring = l.R.On && !p.NoRing ? new RingLook { From = (float)l.R.Inner, To = (float)(l.R.Inner + l.R.Width), Light = Quiet(Ink.Of(l.R.C1), 0.40f), Dark = Quiet(Ink.Of(l.R.C2), 0.16f) } : null,
     };
 
     /// <summary>Orange belongs to the enemy, so a planet never shows a strong one: a colour between red and yellow loses what is too much of it and keeps its lightness.</summary>
@@ -41,6 +43,8 @@ public sealed partial class SpaceHome : Node
         return (new Vector3(light, light, light) * (1 - keep) + c * keep);
     }
 
+    /// <summary>Not lighter than so much.</summary>
+    static Vector3 Quiet(Vector3 c, float most) { c = Calm(c); return c * Math.Min(1, most / Math.Max(1e-4f, c.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f)))); }
     /// <summary>One of a system's colours as a place needs it that draws its world itself: as light as the place says (luminance), its colour from the system, no stronger than top.</summary>
     internal static Vector3 Tone(Vector3 ink, float light, float top = 0.62f)
     {
@@ -65,7 +69,7 @@ public sealed partial class SpaceHome : Node
             mat.Put("reach", 1 / (float)numbers.GetShaderParameter("uZoom")); mat.Put("bright", planet.Bright);
             if (_kept.Find(k => k.Key == _key).Is is { } had) { mat.Put("picture", had.Ground); SetProcess(false); return; } AddChild(_whole = new SpaceSkin(look, numbers, SpaceSkin.Part.Whole, seen, sun, span, Vector2I.One * Math.Min(n, 2048))); mat.Put("picture", _whole.GetTexture()); return;
         }
-        var (u, axis, w) = SpaceSkin.Lies(look, seen); mat.Put("axis", axis); mat.Put("turn_u", u); mat.Put("turn_w", w); mat.Put("lamp", Lamp(look)); mat.Put("lamp_weak", look.Kind == "city" ? new Vector3(0.72f, 0.80f, 1.0f) : Lamp(look)); mat.Put("lava", look.Kind == "lava" ? 1f : 0f); mat.Put("cloud_ink", CloudInk(look.Kind));
+        var (u, axis, w) = SpaceSkin.Lies(look, seen); mat.Put("axis", axis); mat.Put("turn_u", u); mat.Put("turn_w", w); mat.Put("lamp", Lamp(look)); mat.Put("lamp_weak", look.Kind == "city" ? new Vector3(0.72f, 0.80f, 1.0f) : Lamp(look)); mat.Put("lava", look.Kind == "lava" ? 1f : 0f); mat.Put("cloud_ink", CloudInk(look.Kind) * 0.76f); /* white clouds would be lighter than the ships */
         if (look.OOn || look.EOn)
         {
             var a = (Vector4)numbers.GetShaderParameter("uOrbA"); var b = (Vector4)numbers.GetShaderParameter("uOrbB"); if (a.X < 0.5f) a = new Vector4(0, 0, 0.0001f, 0); mat.Put("band", new Vector4(a.Y, a.Z, b.X, b.Y)); mat.Put("cables", new Vector2(b.Z, b.W));

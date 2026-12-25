@@ -157,7 +157,7 @@ void fragment() {
 		float past = dot(q, sun_dir), beside = length(q - sun_dir * past), lit = past < 0.0 ? smoothstep(0.97, 1.03, beside) : 1.0; // it lies in the planet's shadow
 		vec3 rc = mix(ring_dark, ring_light, rg.y) * light * (0.04 + 0.75 * lit);
 #ifdef HOME
-		rc *= 0.6; // it may lie under half the field
+		rc *= 0.48; // it may lie under half the field
 #endif
 		c = mix(c, rc, a > 0.0 ? clamp(rg.x / max(rg.x + a * (1.0 - rg.x), 1e-4), 0.0, 1.0) : 1.0); a = rg.x + a * (1.0 - rg.x);
 	}
