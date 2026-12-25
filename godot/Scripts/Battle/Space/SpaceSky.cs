@@ -95,7 +95,7 @@ public sealed record StarsLook { public int Many { get; init; } = 36000; public 
 public sealed class SpaceSky
 {
     /// <summary>The place's sun and gas, for whoever wants to match them.</summary>
-    public SunLook Sun { get; init; } public GasLook Gas { get; init; }
+    public SunLook Sun { get; private set; } = new(); public GasLook Gas { get; init; }
     public StarsLook Stars { get; set; } = new();
     /// <summary>The place draws its whole sky itself (<see cref="SkyPlace"/>): no far sky, no stars, no planets of the common kind.</summary>
     public bool Own { get; set; }
@@ -110,6 +110,14 @@ public sealed class SpaceSky
     public void Add(SpacePlanet p) => Planets.Add(p);
     public void Add(SpaceMoon m) => Planets.Add(m.Ball);
     public void Add(SpaceShine s) => Shines.Add(s);
+    public SpaceSky(SunLook sun) => Sun = sun;
+    /// <summary>All of it as a player sees it who comes from another side (<see cref="SpacePlace.Lies"/>): planets, moons, suns and far clouds go round with him, the many small stars stay.</summary>
+    public void Turn(int lies)
+    {
+        if (lies == 0) return; var on = new Basis(Vector3.Up, Mathf.DegToRad(lies)); var back = on.Transposed(); Sun = Sun.Over(lies);
+        for (int i = 0; i < Planets.Count; i++) Planets[i] = Planets[i] with { At = on * Planets[i].At, Day = Planets[i].Day is { } day ? on * day : null }; for (int i = 0; i < Shines.Count; i++) Shines[i] = Shines[i] with { Way = on * Shines[i].Way };
+        if (Far is { } far) Far = d => far(back * d); if (StarsSeen is { } seen) StarsSeen = d => seen(back * d);
+    }
 
     /// <summary>The sky a place gets when it says nothing: two families of faint clouds, one the gas's own colour and one across from it, and lanes of dust that nothing shines through.</summary>
     public static (Func<Vector3, Vector3> Far, Func<Vector3, float> Seen) Plain(Vector3 near, Vector3 far, int seed, float strong = 1)
