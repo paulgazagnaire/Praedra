@@ -18,18 +18,19 @@ public sealed partial class CampaignFight
     private const int OtherStarts = 4; // so many more starts are tried where the ships of one find no room
     private const int KnownHits = 5; // of the campaign's six counters those of SpaceSystem, in the same order; the sixth, the second jump drive, stays as it is
 
-    private readonly CampaignForce _force;
+    /// <summary>Who met, as they were before it.</summary>
+    public CampaignForce Force { get; }
     private readonly ImmutableArray<BattleUnit> _ships, _squadrons; // by their numbers in the battle
 
     private CampaignFight(CampaignForce force, SpaceData data, SpaceScene scene, ImmutableArray<BattleUnit> ships, ImmutableArray<BattleUnit> squadrons)
     {
-        _force = force; Data = data; Scene = scene; _ships = ships; _squadrons = squadrons;
+        Force = force; Data = data; Scene = scene; _ships = ships; _squadrons = squadrons;
     }
 
     public SpaceData Data { get; }
     /// <summary>The ships at their places. Its number and its dice come from the seed of the force, so the same force gives the same battle.</summary>
     public SpaceScene Scene { get; }
-    private ulong Dice => _force.Seed + 1;
+    private ulong Dice => Force.Seed + 1;
     /// <summary>The unit of the campaign behind each ship of the battle, by its number.</summary>
     public IReadOnlyList<BattleUnit> Ships => _ships;
     /// <summary>And behind each squadron.</summary>
@@ -115,7 +116,7 @@ public sealed partial class CampaignFight
     /// </summary>
     public ISpaceCommander Admiral(int side, AdmiralGrade grade)
     {
-        var head = SpaceFight.Enemy(Scene, side, grade, _force.Seed);
+        var head = SpaceFight.Enemy(Scene, side, grade, Force.Seed);
         if (Scene.HotSide == side) return new HuntedEnemy(side, head);
         var ids = Leaving(side);
         return ids.IsEmpty ? head : new LeavingShips(side, ids, head);
@@ -124,8 +125,8 @@ public sealed partial class CampaignFight
     /// <summary>The ships of this side, by number, that only leave: all of them when their fleets are set to or they are far too weak, else those of the fleets that are. rule: m7-campaign-battles §Who runs</summary>
     private ImmutableSortedSet<int> Leaving(int side)
     {
-        long Side(int s) => Flying(_force, s, Data).Sum(u => Worth(u, Data));
-        bool runs = _force.Leaves[side] || Side(side) * 100 < Side(1 - side) * RunsPercent;
+        long Side(int s) => Flying(Force, s, Data).Sum(u => Worth(u, Data));
+        bool runs = Force.Leaves[side] || Side(side) * 100 < Side(1 - side) * RunsPercent;
         return Enumerable.Range(0, _ships.Length).Where(i => (int)_ships[i].Side == side && (runs || _ships[i].Elusive)).ToImmutableSortedSet();
     }
 
@@ -166,13 +167,13 @@ public sealed partial class CampaignFight
         var after = new SortedDictionary<int, UnitAfter>();
         for (int i = 0; i < _ships.Length; i++) after[_ships[i].ObjectId] = Ship(_ships[i], ship(i), end);
         // the ships that did not come into the battle do as the others: where all of those are gone, they are gone too, unless nobody got away
-        foreach (var u in _force.Units.Where(u => u.IsCapital && Data.Has(u.Class.Name) && !after.ContainsKey(u.ObjectId)))
+        foreach (var u in Force.Units.Where(u => u.IsCapital && Data.Has(u.Class.Name) && !after.ContainsKey(u.ObjectId)))
         {
             var own = _ships.Where(s => s.Side == u.Side).Select(s => after[s.ObjectId]).ToList();
             after[u.ObjectId] = Whole(u, own.All(a => a.Loss != null || a.Left) && own.Any(a => a.Left), u.Carrier, end);
         }
         var lost = Enumerable.Range(0, _squadrons.Length).Where(i => squadron(i) >= 0).ToDictionary(i => _squadrons[i].ObjectId, squadron); // lookup only
-        return Settled(_force, Data, after, lost, end);
+        return Settled(Force, Data, after, lost, end);
     }
 
     /// <summary>
@@ -211,7 +212,7 @@ public sealed partial class CampaignFight
     private UnitAfter Ship(BattleUnit u, Ended s, int end)
     {
         if (s.Fate == ShipFate.Destroyed) return Lost(u, UnitLossReason.Combat, s.GoneAt);
-        bool trapped = _force.Trapped[(int)u.Side], jumps = s.Hits[(int)SpaceSystem.Jump] < SpaceDamage.Broken;
+        bool trapped = Force.Trapped[(int)u.Side], jumps = s.Hits[(int)SpaceSystem.Jump] < SpaceDamage.Broken;
         // its side has lost and it could do nothing any more: it got away, but only with a jump drive that works and somewhere to go
         if (s.Fate == ShipFate.GotAway && !jumps) return Lost(u, trapped ? UnitLossReason.Combat : UnitLossReason.NoHyperdrive, end);
         var hits = Enumerable.Range(0, u.Hits.Length).Select(i => i >= KnownHits || trapped && i == (int)SpaceSystem.Jump ? u.Hits[i] : s.Hits[i]).ToList();
