@@ -19,10 +19,10 @@ THE RULES (order 98 on the board of the big night, and 78-the-campaign-fights.md
     more than any sign gives: it happens only where nothing else fits.
  7. A place has 20 systems at least and 72 at most (The Harvested World, The Drain and a place with a system's name: as many as rules 1 to 3 give).
  8. The best sum of points under rules 6 and 7 wins. It is looked for by moving one system at a time, or two in exchange, in the order of their names, until no such move makes the sum better.
- 9. TURNS says how each place may be turned (to the right, seen from above) and mirrored (left and right first). Every place may be mirrored. Halfway round looks the same in The Yard and The Harvested
-    World, so they are only mirrored; a place that belongs to one system stays as it was built. A quarter round only in Night Side, The Storm and The Veil. Everywhere else rock lies where a fleet would start: eight ships stand scattered over up to
-    6 km instead of 4, an Edict gets no nearer to the enemy's start than 0.2 to 1.7 km, and in The Ice Field it cannot move at all (measured with the game's own way finder, 2026-12-25; the test
-    EveryViewCanBeFought holds it).
+ 9. TURNS says how each place may be turned (to the right, seen from above) and mirrored (left and right first). The fleets keep their edges, the place turns under them. Half round everywhere. A quarter
+    round only in Night Side, The Storm and The Veil: everywhere else rock lies where a fleet would start, eight ships stand scattered over up to 6 km instead of 4, an Edict gets no nearer to the enemy's
+    start than 0.2 to 1.7 km, and in The Ice Field it cannot move at all (measured with the game's own way finder, 2026-12-25; the test EveryViewCanBeFought holds it). What somebody built is never
+    mirrored: The Yard, The Graveyard, The Harvested World (the seal of the Hand is a RIGHT hand; the Admiral, 2026-12-25). A place that only one system has stays as it was drawn.
 10. Two systems with the same place that lie less than 100 apart on the map (a lane is 29 in the middle) see it in different ways, as long as there is a way left; else the one is taken that keeps them
     farthest apart. Which way a system tries first hangs on its name alone, so that a change at one end of the galaxy turns nothing round at the other.
 """
@@ -34,8 +34,8 @@ OUT = os.path.join(DESIGN, "system-battle-place.csv")
 LEAST, MOST, SAME_NEIGHBOUR = 20, 72, 12
 NEAREST, APART = 3, 100
 
-ALL_FOUR, ALL_EIGHT, MIRROR = [(0, 0), (180, 0), (0, 1), (180, 1)], [(t, m) for m in (0, 1) for t in (0, 90, 180, 270)], [(0, 0), (0, 1)]
-TURNS = {"night": ALL_EIGHT, "storm": ALL_EIGHT, "veil": ALL_EIGHT, "yard": MIRROR, "harvested": MIRROR}
+ALL_FOUR, ALL_EIGHT, BUILT = [(0, 0), (180, 0), (0, 1), (180, 1)], [(t, m) for m in (0, 1) for t in (0, 90, 180, 270)], [(0, 0), (180, 0)]
+TURNS = {"night": ALL_EIGHT, "storm": ALL_EIGHT, "veil": ALL_EIGHT, "yard": BUILT, "graveyard": BUILT, "harvested": BUILT}
 
 # place, points, where to look (w world, f from_space, m moons, s story, h history, r resources), words
 WORDS = [
@@ -128,11 +128,6 @@ def signs_of(lore, planet, shipyard):
     return best
 
 
-def own(place, names):
-    """Rule 1: the system this place belongs to, or None."""
-    return next((n for n in names if n.lower() == place), None)
-
-
 def neighbours(names):
     at = {r["name"]: (float(r["map_x"]), float(r["map_y"])) for r in read("extended-galaxy-v6-planets.csv")}
     near = {n: set() for n in names}
@@ -170,11 +165,11 @@ def share_out(free, signs, near, given):
 
 
 def turn(names, has, at):
-    """Rule 10: how each system sees its place."""
+    """Rules 9 and 10: how each system sees its place."""
     view = {}
     for n in names:
         place = has[n]
-        ways = [(0, 0)] if own(place, names) else TURNS.get(place, ALL_FOUR)
+        ways = [(0, 0)] if list(has.values()).count(place) == 1 else TURNS.get(place, ALL_FOUR)
         ways = sorted(ways, key=lambda w: zlib.crc32(f"{n} {w[0]} {w[1]}".encode()))
         def room(w): return min((math.dist(at[n], at[o]) for o in view if has[o] == place and view[o] == w), default=math.inf)
         view[n] = next((w for w in ways if room(w) >= APART), None) or max(ways, key=room)
