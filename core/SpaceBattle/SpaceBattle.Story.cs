@@ -83,6 +83,9 @@ public sealed partial class SpaceBattle
         _blows.Add(new Blow(Tick, by.Id, t.Id, hull, ArcTo(t.Fighting, t.M, by.Fighting, by.M), helped, answered, near, apart, _prey.GetValueOrDefault(t.Id, -1), target, target >= 0 && _ships[target].Shield > 0));
     }
 
+    /// <summary>How much of a unit's hull another one has shot away, in thousandths of a point: for the account of a battle that is over.</summary>
+    public long HullShot(int by, int at) => _blows.Where(b => b.By == by && b.At == at).Sum(b => b.Hull);
+
     private readonly SortedDictionary<int, (int Times, long Milli)> _mended = new(); // by ship: how often its shield came back after it was broken, and how much of it
 
     private void NoteMended(SpaceShip s, long milli, bool again) { var m = _mended.GetValueOrDefault(s.Id); _mended[s.Id] = (m.Times + (again ? 1 : 0), m.Milli + milli); }

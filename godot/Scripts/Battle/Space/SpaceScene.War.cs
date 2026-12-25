@@ -228,6 +228,12 @@ public partial class SpaceScene
         var wreck = _wreckage.Find(w => w.S == s); foreach (var m in wreck == null ? [s.Hull, s.Lit] : new[] { s.Hull, s.Lit, wreck.Hull[0], wreck.Hull[1], wreck.Lit[0], wreck.Lit[1] }) { m.Put("gun_at", _gunAt); m.Put("gun_kick", _gunKick); m.Put("gun_n", n); }
     }
 
+    /// <summary>For the clouds: where a ship that the player saw burns and breaks. While it burns the cloud over it goes thin, its blast tears it open, and it closes over the wreck half a minute later.</summary>
+    IEnumerable<(Vector3 At, float Round, float Gone)> Blasts(float t)
+    {
+        foreach (var s in Ships) if (s.Index >= 0 && _war.Dies[s.Index] is { } die && t >= die.At && Math.Max(s.Least, _war.Shown(s.Index, Math.Min(t, s.Flight.Dead - 0.01f))) > 0) { float since = t - die.Bursts, len = s.Long; yield return (s.Node.Position, len * (0.75f + 0.35f * Soft(0, 0.6f, since)) + 120, (0.55f * Soft(0, 1.5f, t - die.At) + 0.45f * Soft(0, 0.3f, since)) * (1 - Soft(22, 34, since))); }
+    }
+
     /// <summary>What the fight has done to a ship: scars, dark sections, smoke, fires, engines that stutter (checks H3, L14), the ripple over its shield and the flicker when that fails (H2), how much of it is in sight.</summary>
     void State(SpaceShip s, float t)
     {

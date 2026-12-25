@@ -35,9 +35,11 @@ public partial class SpaceCommand
     /// <summary>Any part of its ring, or of what lies inside it, is in the picture and not under the list or the panel (64-played-a-third-time, point 4).</summary>
     public bool InPicture(int ship)
     {
-        var at = _s.Ships[ship].Flight.Place(_clock); if (Shown(OnScreen(at))) return true; float r = _s.Ships[ship].Long * RingWide;
+        var at = Lifted(ship); if (Shown(OnScreen(at))) return true; float r = _s.Ships[ship].Long * RingWide;
         for (int i = 0; i < 72; i++) { float a = i * Mathf.Tau / 72; var way = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * r; if (Shown(OnScreen(at + way)) || i % 3 == 0 && Shown(OnScreen(at + way * 0.5f))) return true; } return false; // every five degrees: a sliver of the ring in the corner of the picture is enough
     }
+    /// <summary>Where the ship is drawn: over the point the rules mean when it passes over a friend (order 124). Its ring, its marks and its lines are there too; goals stay on the plane.</summary>
+    Vector3 Lifted(int ship) => _s.Ships[ship].Flight.Place(_clock) with { Y = _s.Ships[ship].Node.Position.Y };
     const float RingWide = 0.6f; // of a ship's length: how far its ring stands from its middle
     bool Shown(Vector2 p) => new Rect2(Vector2.Zero, GetViewportRect().Size).HasPoint(p) && !Hides(p);
     /// <summary>The list or the panel lies over this place.</summary>
@@ -164,7 +166,7 @@ public partial class SpaceCommand
     {
         foreach (var s in _s.Ships)
         {
-            if (!Here(s) || s.Shown <= 0) continue; float strong = Math.Clamp((Far1 - s.Long / Pixel()) / (Far1 - Far0), 0, 1) * s.Shown; if (strong <= 0) continue; var of = SpaceIcons.Class(_log.Ships[s.Index].Class, s.You ? "you" : "enemy"); var at = Screen(s.Flight.Place(_clock)); float up = SpaceScene.SideRing(s) * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)) / Pixel();
+            if (!Here(s) || s.Shown <= 0) continue; float strong = Math.Clamp((Far1 - s.Long / Pixel()) / (Far1 - Far0), 0, 1) * s.Shown; if (strong <= 0) continue; var of = SpaceIcons.Class(_log.Ships[s.Index].Class, s.You ? "you" : "enemy"); var at = Screen(Lifted(s.Index)); float up = SpaceScene.SideRing(s) * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)) / Pixel();
             // over the ring; where a name lies there, its own or another ship's, beside the ring or under it: the name was there first
             var half = of.GetSize() / 2; float wide = SpaceScene.SideRing(s) / Pixel(); var spots = new[] { new Vector2(0, -up - half.Y - 3), new Vector2(wide + half.X + 4, 0), new Vector2(-wide - half.X - 4, 0), new Vector2(0, up + half.Y + 3) }; Rect2 At(int i) => new Rect2((at + spots[i] - half).Round(), of.GetSize()); bool Free(int i) => !_nameBoxes.Any(o => o.Intersects(At(i))); int was = _farAt.GetValueOrDefault(s.Index), n = Free(was) && (was == 0 || !Free(0)) ? was : Array.FindIndex([0, 1, 2, 3], Free); if (n < 0) continue; _farAt[s.Index] = n;
             var box = At(n); if (Taken().Any(t => t.Intersects(box))) continue; on.DrawTextureRect(of, s.You ? box : new Rect2(box.Position, new Vector2(-box.Size.X, box.Size.Y)), false, new Color(1, 1, 1, strong));

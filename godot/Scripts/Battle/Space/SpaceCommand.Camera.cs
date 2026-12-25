@@ -41,7 +41,7 @@ public partial class SpaceCommand
         for (int x = -12; x <= 12; x++) for (int z = -12; z <= 12; z++)
         {
             var look = _eye.Within(mid + lens.Right * (across * 0.035f * x) + away * (across * 0.03f * z), across); float room = Spare(all, blocks, lens, look, across, enough); if (room < enough) continue;
-            float worth = Math.Min(room, Good * Tall) - 0.12f * lens.See(look, mid).DistanceTo(size / 2); if (worth > best.Worth) best = (worth, look);
+            float worth = Math.Min(room, Good * Tall) - 0.2f * lens.See(look, mid).DistanceTo(size / 2); if (worth > best.Worth) best = (worth, look);
         }
         return best.Worth > float.NegativeInfinity ? best.Look : null;
     }

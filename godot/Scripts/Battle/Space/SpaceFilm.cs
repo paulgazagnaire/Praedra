@@ -19,7 +19,7 @@ public partial class SpaceFilm : Control
     (int From, int To) _cut = (0, int.MaxValue); bool Kept(int picture) => _live && _shoot || _stills.Contains(picture) || _out != null && picture >= _cut.From && picture < _cut.To && Fast(picture); int[] _fast = []; bool Fast(int p) { for (int i = _fast.Length - 2; i >= 0; i -= 2) if (p >= _fast[i]) return (p - _fast[i]) % _fast[i + 1] == 0; return true; }
     static string Opt(string k, string d) => OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith(k + "="))?[(k.Length + 1)..] ?? d;
     static float F(string k, float d) => float.Parse(Opt(k, d.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
-    static readonly float Dt = 1 / F("fps", 30); bool Real => Trial is "live" or "real" or "load" or "quick" || Opt("real", "0") == "1"; // the battle runs on its own thread and by the clock, as in the game
+    static readonly float Dt = 1 / F("fps", 30); bool Real => Trial is "yours" or "live" or "real" or "load" or "quick" || Opt("real", "0") == "1"; // the battle runs on its own thread and by the clock, as in the game
 
     public override void _Ready()
     {

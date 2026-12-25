@@ -88,7 +88,7 @@ public partial class SpaceCommand
     /// <summary>On the field, while the pointer is on a side: how far each of its guns reaches there.</summary>
     void DrawSide()
     {
-        if (_side is not { } arc || _chosen.Count != 1 || _view.Ship(_chosen[0]) is not { } s) return; var me = _s.Ships[s.Id]; var at = me.Flight.Place(_clock); var bow = Ahead(me.Flight.Nose(_clock)); var right = new Vector3(-bow.Z, 0, bow.X); float half = s.Class.LengthMm / 2000f, mid = arc switch { Rules.GunArc.Bow => 0, Rules.GunArc.Starboard => Mathf.Pi / 2, Rules.GunArc.Stern => Mathf.Pi, _ => -Mathf.Pi / 2 }, far = 0;
+        if (_side is not { } arc || _chosen.Count != 1 || _view.Ship(_chosen[0]) is not { } s) return; var me = _s.Ships[s.Id]; var at = Lifted(s.Id); var bow = Ahead(me.Flight.Nose(_clock)); var right = new Vector3(-bow.Z, 0, bow.X); float half = s.Class.LengthMm / 2000f, mid = arc switch { Rules.GunArc.Bow => 0, Rules.GunArc.Starboard => Mathf.Pi / 2, Rules.GunArc.Stern => Mathf.Pi, _ => -Mathf.Pi / 2 }, far = 0;
         foreach (var b in s.Class.Batteries.Where(b => b.Arc == arc)) { float reach = b.ReachMm / 1000f; far = Math.Max(far, reach); var line = new Vector3[33]; for (int i = 0; i <= 32; i++) line[i] = On(mid + (i / 32f - 0.5f) * Mathf.Pi / 2, reach); _ink.Line(line, Way * 1.3f, b.Gun == Rules.GunKind.Heavy ? 5 : 2.4f); }
         for (int k = -1; k <= 1; k += 2) _ink.Line(On(mid + k * Mathf.Pi / 4, me.Long * 0.3f), On(mid + k * Mathf.Pi / 4, far), Way * 0.5f, 1.4f);
         Vector3 On(float a, float reach) => at + bow * (MathF.Cos(a) * reach + half * Math.Clamp(MathF.Cos(a) * 20, -1, 1)) + right * (MathF.Sin(a) * reach);
