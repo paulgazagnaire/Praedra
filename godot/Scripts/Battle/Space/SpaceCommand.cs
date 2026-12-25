@@ -36,13 +36,16 @@ public partial class SpaceCommand : Control
     /// <summary>What is written over the field: names, seconds, numbers, the answer to a refused order.</summary>
     sealed partial class Overlay : Control { public Action<Overlay> Paint; public override void _Draw() => Paint?.Invoke(this); }
 
+    /// <summary>For the checks: what is set on every battle before it begins.</summary>
+    public static Action<SpaceCommand> Before;
+
     public override void _Ready()
     {
-        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.All;
+        Before?.Invoke(this); SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.All;
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0; string file = byHand ? null : SpaceRecords.New(Setup);
         _make = () => Task.Run(() =>
         {
-            string design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = Choice?.Scene(design, rules, Start) ?? SpaceGroundFile.Scene(design, Setup, rules).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, Against ?? Choice?.Enemy(scene, Seed) ?? Rules.SpaceFight.Enemy(scene, 1 - Side, Rules.AdmiralGrade.Normal, Seed), byHand) { Keeps = file };
+            string design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = Chase?.Scene ?? Choice?.Scene(design, rules, Start) ?? SpaceGroundFile.Scene(design, Setup, rules).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, Leads(scene), byHand) { Keeps = file, Chase = Chase };
             Rules.SpaceMath.Direction(1, 2); // its tables take a third of a second: not in the first picture
             var log = SpaceLog.Start(scene, rules, host.First, screen); foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); Plans(log.Ships.Where(s => s.Hand).Select(s => s.Class)); return (baked, host, log);
         });
@@ -124,7 +127,7 @@ public partial class SpaceCommand : Control
         while (_host.Taken(out var way)) Took(way);
     }
 
-    readonly Dictionary<int, (int Ship, Rules.GunKind Gun)> _shotBy = new(); readonly Dictionary<int, long> _dealt = new(); readonly Dictionary<int, int> _lamed = new(); // whose shells are on their way, what each ship has done so far (thousandths), and how often it has hit engines: as far as the player's side saw who fired
+    readonly Dictionary<int, (int Ship, Rules.GunKind Gun)> _shotBy = new(); // whose shells are on their way, as far as the player's side saw who fired
     void Happened(IReadOnlyList<Rules.SpaceEvent> events)
     {
         foreach (int i in _given.Where(g => g.Value < _view.Tick).Select(g => g.Key).ToArray()) { _given.Remove(i); _newest.Remove(i); } foreach (var (i, b) in _behaves.ToArray()) if (_view.Ship(i) is not { } s || s.Behaviour == b.Now || b.Tick + 5 < _view.Tick) _behaves.Remove(i);
@@ -135,8 +138,7 @@ public partial class SpaceCommand : Control
                 // the ship flies its old way until the new one is laid out: until then the way in the battle's view is not the way of its order, and an old way is never shown
                 case Rules.OrderTaken t when t.Order.Kind is not Rules.SpaceOrderKind.Behaviour: if (t.Order.Kind == Rules.SpaceOrderKind.Stop) _awaits.Remove(t.Order.Ship); else _awaits.Add(t.Order.Ship); break;
                 case Rules.TurnFired f: _shotBy[f.N] = (f.Ship, f.Gun); if (f.Ship >= 0 && f.Mount != null) _firedAt[(f.Ship, f.Mount)] = _clock; break;
-                case Rules.SystemHit { What: Rules.SpaceSystem.Engines, By: >= 0 } lamed: _lamed[lamed.By] = _lamed.GetValueOrDefault(lamed.By) + 1; break;
-                case Rules.TurnLanded l: var by = _shotBy.Remove(l.N, out var shot) ? shot : (Ship: -1, Gun: Rules.GunKind.Heavy); if (by.Ship >= 0) _dealt[by.Ship] = _dealt.GetValueOrDefault(by.Ship) + l.Shield + l.Hull; if (l is { Hits: > 0, Target: >= 0 }) { if (!_hits.TryGetValue(l.Target, out var hits)) _hits[l.Target] = hits = new(); hits.RemoveAll(h => l.Tick - h.Tick >= Pause); hits.Add((l.Tick, by.Ship, by.Gun)); } break;
+                case Rules.TurnLanded l: var by = _shotBy.Remove(l.N, out var shot) ? shot : (Ship: -1, Gun: Rules.GunKind.Heavy); if (l is { Hits: > 0, Target: >= 0 }) { if (!_hits.TryGetValue(l.Target, out var hits)) _hits[l.Target] = hits = new(); hits.RemoveAll(h => l.Tick - h.Tick >= Pause); hits.Add((l.Tick, by.Ship, by.Gun)); } break;
                 case Rules.PlanMade p: _awaits.Remove(p.Ship); if (!_newest.ContainsKey(p.Ship)) _held.Remove(p.Ship); break;
             }
         foreach (var e in events) if (!_log.AboutCraft(e)) Tell(e); Leavers(); Behind();

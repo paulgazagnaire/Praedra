@@ -24,7 +24,7 @@ public partial class SpaceCommand
     public IReadOnlyList<int> Chosen => _chosen;
     /// <summary>For the checks: what the pointer rests on, the place on the field under a point of the picture, where the end of a ship's way, its chevron and its waypoints are, and the way that is shown for it.</summary>
     /// <summary>Everything that is written on the card at the end.</summary>
-    public string CardSays => _card == null ? "" : string.Join(" | ", _card.FindChildren("*", "Label", true, false).OfType<Label>().Select(l => l.Text));
+    public string CardSays => _card?.Says ?? "";
     public int Pointed => _under; public Vector3 FieldAt(Vector2 p) => Ground(p); public Vector2 EndAt(int ship) => Screen(End(ship).Value.At); public Vector2 ChevronAt(int ship) => Screen(Chevron(ship, End(ship).Value)); public Vector2[] PointsAt(int ship) => Left(ship).Select(p => Screen(SpaceLog.Place(p.X, p.Y))).ToArray(); public Rules.Plan WayOf(int ship) => PlanOf(ship); public int Ghosts => _ghosts.Count; public float GhostNose => _ghosts.Count > 0 ? _ghosts[0].Nose : 0; public bool WayShown => _shown != null && _shown.Ways.Any(w => w.Plan != null); public Vector2[] OutlineOf(int ship) { var e = End(ship).Value; return SpaceOutline.Of(_s.Ships[ship].Kind, Pose(e.At, e.Nose), Towards(e.At)).Select(Screen).ToArray(); } public float Metres => Pixel(); public string Refused => _no.Text != null && _real < _no.Until ? _no.Text : null; public int Nearest(Vector2 p) => Under(p);
     void Choose(IEnumerable<int> ids, bool add = false) { if (Over) return; if (!add) _chosen.Clear(); foreach (int i in ids) if (!_chosen.Contains(i) && Mine(i)) _chosen.Add(i); _backing = _turns = false; }
     /// <summary>Of the side the player leads, also when it is gone.</summary>

@@ -12,7 +12,7 @@ public sealed class Graveyard : SpaceMap
 {
     public override string Id => "graveyard";
     public override string Title => "The Graveyard";
-    public override string Words => "Dead ships stand like walls and make rooms. Hold a door, or go round and take them from behind.";
+    public override string Words => "Dead ships make walls and doors. Hold a door.";
 
     public override SunLook Sun { get; } = new() { From = 305, Up = 21, Colour = new(0.86f, 0.95f, 1.0f), Strength = 1.35f, Above = new(0.058f, 0.084f, 0.110f), Below = new(0.046f, 0.064f, 0.082f) };
     public override GasLook Gas { get; } = new() { Deep = new(0.0038f, 0.0062f, 0.0088f), Middle = new(0.0150f, 0.0245f, 0.0335f), Bright = new(0.150f, 0.205f, 0.245f), Amount = 0.45f, Open = 0.93f, Banks = 0.85f, Shore = 0.17f, Seed = 21, Sunlight = 2.0f, Veils = 0.10f, VeilColour = new(0.012f, 0.020f, 0.030f) };
@@ -60,7 +60,7 @@ public sealed class Graveyard : SpaceMap
 
     public override void More(Node3D root, SpaceSeen seen)
     {
-        root.AddChild(new SpaceShafts(seen, new Vector3(0.125f, 0.172f, 0.205f), 0.32f, 130, 1f, 1500, 0.07f)); SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.4f);
+        root.AddChild(new SpaceShafts(seen, new Vector3(0.125f, 0.172f, 0.205f), 0.30f, 130, 1f, 1500, 0.07f, 1)); SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.4f);
         SpaceBuilt.Motes(root, seen, 2600, 5, new Vector3(0.26f, 0.31f, 0.35f), new Vector3(4, 5, 2), (-700, 240), (1.5f, 7));
         // the rest of both fleets, farther and farther down, until the dark takes them
         var f = Few.Value; var haze = new Vector3(0.0040f, 0.0066f, 0.0095f); float P = seen.Wide ? WidePlaces : 1;

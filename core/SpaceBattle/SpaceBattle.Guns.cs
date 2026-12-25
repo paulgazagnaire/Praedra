@@ -414,7 +414,7 @@ public sealed partial class SpaceBattle
             var (sh, hu, off) = t.Squadron != null ? SpaceDamage.StrikeFighter(w, v.Damage, Data.Params.DamagePercent, by.Class.Maneuver, t.Class, t.Shield)
                 : SpaceDamage.Strike(w, v.Damage, Data.Params.DamagePercent, t.Class, t.Shield);
             if (off) { bounced++; by.Tally.Bounced++; continue; }
-            if (sh > 0) { t.Shield -= sh; shield += sh; if (t.Shield == 0) Tell(new ShieldChanged(Tick, t.Id, false), Seers(t)); }
+            if (sh > 0) { t.Shield -= sh; shield += sh; if (t.Shield == 0) { by.Tally.ShieldsBroken++; Tell(new ShieldChanged(Tick, t.Id, false), Seers(t)); } }
             if (w.Light && t.Class.Armoured)
             {
                 // nothing for the hull; from behind its engines feel it. rule: m7-space-battle §12.10

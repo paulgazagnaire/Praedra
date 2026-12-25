@@ -11,7 +11,7 @@ public sealed class Yard : SpaceMap
 {
     public override string Id => "yard";
     public override string Title => "The Yard";
-    public override string Words => "A dock covers a big ship on three sides, and is its grave when somebody stands in the door.";
+    public override string Words => "A dock covers you on three sides, and traps you.";
 
     /// <summary>A small white sun, low behind the yard; what one sees by are the lamps.</summary>
     public override SunLook Sun { get; } = new() { From = 318, Up = 17, Colour = new(0.92f, 0.96f, 1.0f), Strength = 1.35f, Above = new(0.040f, 0.056f, 0.088f), Below = new(0.060f, 0.052f, 0.048f) };
@@ -24,7 +24,7 @@ public sealed class Yard : SpaceMap
         var (far, seen) = SpaceSky.Plain(new Vector3(0.010f, 0.017f, 0.034f), new Vector3(0.016f, 0.011f, 0.020f), 29); sky.Far = far; sky.StarsSeen = seen;
         _works ??= SpaceWorld.Works(1024, 5); _world ??= Built(1024);
     }
-    /// <summary>The world below: r how densely it is built, g land over sea, b smoke, alpha its great roads. Kilometres, x to the east, y to the south.</summary>
+    /// <summary>The world below: r how densely it is built, g land over sea, b smoke. Kilometres, x to the east, y to the south.</summary>
     static ImageTexture Built(int n)
     {
         var r = SpaceLook.Rng(77); float R() => (float)r(); static float Noise(Vector2 p, float z, int l) => SpaceNoise.Cloud(new Vector3(p.X, p.Y, z), l);
@@ -35,7 +35,7 @@ public sealed class Yard : SpaceMap
         {
             var p = new Vector2(u * 2 - 1, v * 2 - 1) * Reach; float land = Math.Clamp(Land(p), 0, 1), much = 0, warp = Noise(p * 0.22f, 5, 5) - 0.5f, smoke = 0; foreach (var (at, wide, m) in works) { float d = p.DistanceTo(at) / wide; if (d > 2.4f) continue; d += 1.5f * warp; much = Math.Max(much, m * SpaceNoise.Step(1.35f, 0.25f, d)); }
             much = Math.Max(much, 0.50f * SpaceNoise.Step(0.46f, 0.58f, Noise(p * 0.09f, 31, 5))); foreach (var (at, far) in stacks) { var o = p - at; float x = o.Dot(wind); if (x < 0 || x > far) continue; float y = o.Dot(side) + 0.5f * (Noise(new Vector2(x * 0.5f, at.X), at.Y, 3) - 0.5f) * x * 0.5f, w = 0.10f + 0.11f * x; if (Math.Abs(y) > w * 2) continue; smoke = Math.Max(smoke, MathF.Exp(-y * y / (w * w)) * (1 - x / far) * Math.Min(1, x * 5)); }
-            float road = SpaceNoise.Step(0.955f, 0.985f, SpaceNoise.Ridge(new Vector3(p.X * 0.075f, p.Y * 0.075f, 50), 2)); return new Color(much, land, smoke, road);
+            return new Color(much, land, smoke);
         });
     }
 
