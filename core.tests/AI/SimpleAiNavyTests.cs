@@ -120,17 +120,17 @@ public class SimpleAiNavyTests
     }
 
     // RefitBelowPercent: at the room cap with refined to spare, idle weak warships are scrapped for the best one (a Scrap order naming the refit).
-    // Seed 2 MedE (seed 1 before 2026-12-25), Medium mirror, the Collective given the whole ship ladder, 5,000 refined and four more shipyards at one of its shipyards on
+    // Seeds 1-8 MedE, Medium mirror, pooled (Dev lead 2026-12-25, no hand-picked seed: with the extra starting pairs seed 1 refits nothing and
+    // seeds 2-8 refit 2 each; m5-setup-and-victory §Starting forces), the Collective given the whole ship ladder, 5,000 refined and four more shipyards at one of its shipyards on
     // day 0, and refineries taken away until less than a Homeward's upkeep (90) is free (test setup: the room cap of a grown side).
     [Fact]
     public void AtTheRoomCapWeakWarshipsAreRefitted()
     {
-        int Refits(int below)
+        int Refits(int below) => MultiSeed.Play(MultiSeed.OneToEight, seed => RefitsOn(below, seed)).Sum();
+        int RefitsOn(int below, int seed)
         {
             // the Classic build pace this seed's setup was picked under (FastEconomyBuildings, #657: the fast pace moves the warships out of idle)
-            // seed 2 since the extra starting pairs (m5-setup-and-victory §Starting forces, Paul 2026-12-25): with them seed 1 refits nothing by day 300 at 50,
-            // seeds 2-8 refit 2 each (the Collective's room and income change, so it plays another game; the AI code does not change)
-            var host = NewGame.Create(new NewGameOptions { Seed = 2, Preset = StartPreset.MedE, Settings = new GameSettings { FastEconomyBuildings = false } });
+            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = new GameSettings { FastEconomyBuildings = false } });
             host.Research.SetLevel(Side.Collective, ResearchKind.Ship, 11);
             var eco = host.Economy;
             eco.SetPools(Side.Collective, eco.Raw(Side.Collective), 5000);
@@ -148,7 +148,7 @@ public class SimpleAiNavyTests
                 m.Step();
                 n += m.Collective.Submitted.Count(o => o.Kind == "Scrap" && o.Detail.Contains("(refit for "));
             }
-            _out.WriteLine($"RefitBelowPercent {below}: {n} refit scraps by day 300");
+            _out.WriteLine($"RefitBelowPercent {below}, seed {seed}: {n} refit scraps by day 300");
             return n;
         }
         Assert.Equal(0, Refits(0));

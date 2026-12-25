@@ -187,9 +187,11 @@ public static class NewGame
         {
             if (pairs <= 0) break;
             if (CountOf(eco, sys, "Mine") > 0 || CountOf(eco, sys, "Refinery") > 0) continue;
-            // both fit: two free energy slots and a free raw slot (m2-slots-and-resources §Occupied slots)
+            // both fit: two free energy slots and a free raw slot (m2-slots-and-resources §Occupied slots); the refinery is asked again once the mine stands
             if (eco.FreeEnergy(sys) < 2 || eco.CheckPlace(sys, FacilityKind.Mine) != null) continue;
             eco.AddFacility(sys, FacilityKind.Mine);
+            if (eco.CheckPlace(sys, FacilityKind.Refinery) != null)
+                throw new InvalidOperationException($"new-game-forces.csv extra_start_pairs: no room for the refinery at {sys} after its mine.");
             eco.AddFacility(sys, FacilityKind.Refinery);
             pairs--;
         }

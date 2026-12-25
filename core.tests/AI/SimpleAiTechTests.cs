@@ -26,22 +26,25 @@ public class SimpleAiTechTests
         Assert.False(AiLevels.For(AiLevel.Medium).AdvancedYards || AiLevels.For(AiLevel.Medium).CovenantBatteries); // Medium not measured
     }
 
-    // Seed 4 MedE (seed 1 before 2026-12-25), Medium mirror, the Hand given facility research level 6 (every yard and battery of m2-construction §Families) and 5,000
-    // refined on day 0 (test setup), four Fortify worlds with two Lien-150s each: by day 300 it has ordered the class only with the switch on.
-    private int HandFacilities(string cls, SimpleAiParams p)
+    // Seeds 1-8 MedE, Medium mirror, the Hand given facility research level 6 (every yard and battery of m2-construction §Families) and 5,000
+    // refined on day 0 (test setup), four Fortify worlds with two Lien-150s each: by day 300, pooled over the seeds, it has ordered the class
+    // only with the switch on (none at all with it off, at least one with it on). Pooled since the extra starting pairs (Dev lead 2026-12-25, no
+    // hand-picked seed; m5-setup-and-victory §Starting forces): one seed's game moves with every change of the start (seed 1 gave 9 advanced yards
+    // before the Bond changes, 0 after; with the pairs seeds 1-8 give 0/0/0/4/2/0/0/1). The Bond changes stay off, as when the scenario was made
+    // (m3-ships-and-fighters §Troop ship changes, 2026-12-18).
+    private int HandFacilities(SimpleAiParams p, params string[] classes)
     {
-        // the seed was picked before the Bond changes (m3-ships-and-fighters §Troop ship changes, 2026-12-18): with them seed 1 plays another
-        // game whose Hand orders neither advanced yard by day 300 (seeds 1-4: 9/0/2/2 before, 0/0/2/0 after), so the scenario keeps them off.
-        // Seed 4 since the extra starting pairs (m5-setup-and-victory §Starting forces, Paul 2026-12-25): with them seeds 1-8 give 0/0/0/4/2/0/0/1
-        // advanced yards with the switch on (the Hand's room and income change, so it plays another game; the AI code does not change)
-        var host = NewGame.Create(new NewGameOptions { Seed = 4, Preset = StartPreset.MedE, Settings = new GameSettings { TroopShipChanges = false } });
-        host.Research.SetLevel(Side.Hand, ResearchKind.Facility, 6);
-        host.Economy.SetPools(Side.Hand, host.Economy.Raw(Side.Hand), 5000);
-        var m = new AiMatch(host, p, p);
-        m.RunTo(300);
-        int n = host.Economy.Objects.Count(o => o.Class == cls && host.Economy.OwnerOf(o) == Side.Hand);
-        _out.WriteLine($"{cls}: {n} by day {host.Game.Day}");
-        return n;
+        var counts = MultiSeed.Play(MultiSeed.OneToEight, seed =>
+        {
+            var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedE, Settings = new GameSettings { TroopShipChanges = false } });
+            host.Research.SetLevel(Side.Hand, ResearchKind.Facility, 6);
+            host.Economy.SetPools(Side.Hand, host.Economy.Raw(Side.Hand), 5000);
+            var m = new AiMatch(host, p, p);
+            m.RunTo(300);
+            return host.Economy.Objects.Count(o => classes.Contains(o.Class) && host.Economy.OwnerOf(o) == Side.Hand);
+        });
+        _out.WriteLine($"{string.Join(" + ", classes)}: {string.Join("/", counts)} by day 300 (seeds 1-8)");
+        return counts.Sum();
     }
 
     private static SimpleAiParams Medium() => AiLevels.For(AiLevel.Medium) with { FortifyWorlds = 4, FortifyBatteries = 2 };
@@ -49,18 +52,17 @@ public class SimpleAiTechTests
     [Fact]
     public void AdvancedYardsBuildTheAdvancedTrainingAndConstructionYards()
     {
-        var off = Medium() with { AdvancedYards = false };
-        var on = Medium() with { AdvancedYards = true };
-        Assert.Equal(0, HandFacilities("Advanced Training Facility", off) + HandFacilities("Advanced Construction Yard", off));
-        Assert.True(HandFacilities("Advanced Training Facility", on) + HandFacilities("Advanced Construction Yard", on) > 0,
-            "no Advanced Training Facility or Advanced Construction Yard with AdvancedYards on");
+        string[] advanced = { "Advanced Training Facility", "Advanced Construction Yard" };
+        Assert.Equal(0, HandFacilities(Medium() with { AdvancedYards = false }, advanced));
+        Assert.True(HandFacilities(Medium() with { AdvancedYards = true }, advanced) > 0,
+            "no Advanced Training Facility or Advanced Construction Yard with AdvancedYards on, seeds 1-8");
     }
 
     [Fact]
     public void CovenantBatteriesBuildMordantCovenantII()
     {
-        Assert.Equal(0, HandFacilities("Mordant Covenant II", Medium() with { CovenantBatteries = false }));
-        Assert.True(HandFacilities("Mordant Covenant II", Medium() with { CovenantBatteries = true }) > 0, "no Mordant Covenant II with CovenantBatteries on");
+        Assert.Equal(0, HandFacilities(Medium() with { CovenantBatteries = false }, "Mordant Covenant II"));
+        Assert.True(HandFacilities(Medium() with { CovenantBatteries = true }, "Mordant Covenant II") > 0, "no Mordant Covenant II with CovenantBatteries on, seeds 1-8");
     }
 
     // Ponytail #541: rule: m2-construction §Founding a construction yard. Only a standard Construction Yard founds itself, so with AdvancedYards on
