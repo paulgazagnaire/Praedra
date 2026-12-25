@@ -291,7 +291,32 @@ public class SpaceFormationTests
         }
     }
 
-    // m7-space-battle T270: an Edict lies as near to a rock as it may, the rock just off its bow, and waits for a Mandate that crosses its way. It turns meanwhile, past the rock, and no point of its
+    // m7-space-battle T280: the preview says under whose guns the ships would come together: only of an enemy that is seen, that can hurt this ship, and with no rock in between; nothing for ships
+    // that are together already
+    [Theory]
+    [InlineData("Rake", 3000, true)]   // its guns reach 4 km
+    [InlineData("Rake", 7000, false)]
+    [InlineData("Wasp", 1500, false)]  // CIWS does nothing to a Mandate
+    public void ItSaysUnderWhoseGunsTheyComeTogether(string enemy, long off, bool under)
+    {
+        int foe = under ? 2 : -1;
+        Assert.Equal(new[] { foe, foe }, Under(Quiet, Empty, -2500));
+        Assert.Equal(new[] { -1, -1 }, Under(SpaceSpecials.With(p => p with { Guns = false }), Empty, -2500)); // in the fog nobody sees it, and nothing is said
+        if (under) Assert.Equal(new[] { -1, -1 }, Under(Quiet, Empty with { Rocks = ImmutableArray.Create(new SpaceShape(1, "large", ImmutableArray.Create(new Circle(0, 1700 * M, 900 * M)))) }, -2500));
+        Assert.Equal(new[] { -1, -1 }, Under(Quiet, Empty, -6500)); // from far off they come together on the way, before its guns reach them
+
+        int[] Under(SpaceData data, SpaceScene on, long from)
+        {
+            var b = Fight(data, 1, on, At("Mandate", -3000, from, 0), At("Mandate", 3000, from, 0), At(enemy, 0, off, 180));
+            var orders = Formation.Orders(b, new[] { 0, 1 }, FormationKind.Line, 0, 0, 0);
+            var shown = b.Preview(orders).Select(p => p!.FormsUnder).ToArray();
+            foreach (var o in orders) Put(b.Ships[o.Ship], o.Points[^1].X / M, o.Points[^1].Y / M);
+            Assert.All(b.Preview(Formation.Orders(b, new[] { 0, 1 }, FormationKind.Line, 0, 100 * M, 0)), p => Assert.Equal(-1, p!.FormsUnder));
+            return shown;
+        }
+    }
+
+    // m7-space-battle T281: an Edict lies as near to a rock as it may, the rock just off its bow, and waits for a Mandate that crosses its way. It turns meanwhile, past the rock, and no point of its
     // hull ever comes into the rock or into the Mandate: every ship keeps the room to turn on the spot (6.1, 6.2)
     [Fact]
     public void ItTurnsBesideARock()
