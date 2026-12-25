@@ -103,14 +103,19 @@ public sealed class SpacePlate
         Vector3 G(Vector2 p, float up = 0) => new(p.X, Height(p.X, p.Y) + up, p.Y); void Box(Vector2 p, float y, Vector3 size, SpaceKit.Paint c) => k.Block(G(p, y + size.Y / 2), X, Vector3.Up, Z, size / 2, c, 8);
         if (Ground == 1)
         {
-            const float Bx = 84, By = 62; for (float sx = MathF.Floor((mid.X - far) / Bx) * Bx; sx < mid.X + far; sx += Bx) for (float sy = MathF.Floor((mid.Y - far) / By) * By; sy < mid.Y + far; sy += By)
+            const float Bx = 118, By = 92; for (float sx = MathF.Floor((mid.X - far) / Bx) * Bx; sx < mid.X + far; sx += Bx) for (float sy = MathF.Floor((mid.Y - far) / By) * By; sy < mid.Y + far; sy += By)
             {
-                var at = Land(new Vector2(sx + Bx / 2, sy + By / 2)) - Was; if (!On(at, 26)) continue; int ix = (int)MathF.Round(sx / Bx), iy = (int)MathF.Round(sy / By); if (ix % 5 == 0) continue; float R(int i) => SpaceLook.Hash(ix, iy, 500 + i); float busy = Old(at + Was, 40, 620) + 0.62f - at.Length() / (Length * 0.9f); if (R(0) > 0.30f + busy) continue;
-                if (busy > 0.32f && R(1) < 0.30f) { float h = 60 + 190 * R(2) * R(3) + 60 * busy; Box(at, 0, new Vector3(46, h, 34), wall with { Colour = wall.Colour * (0.6f + 0.4f * R(4)) }); for (int q = 1; q * 15 < h; q++) k.Block(G(at, q * 15), X, Vector3.Up, Z, new Vector3(24, 1.6f, 18), dark); Box(at + ax * 8, h, new Vector3(22, 18 * R(5), 20), dark); continue; } // a tower
+                var at = Land(new Vector2(sx + Bx / 2, sy + By / 2)) - Was; if (!On(at, 34)) continue; int ix = (int)MathF.Round(sx / Bx), iy = (int)MathF.Round(sy / By); if (ix % 5 == 0) continue; float R(int i) => SpaceLook.Hash(ix, iy, 500 + i); float busy = Old(at + Was, 40, 620) + 0.62f - at.Length() / (Length * 0.9f); if (R(0) > 0.20f + busy) continue;
+                if (busy > 0.32f && R(1) < 0.30f) { float h = 70 + 210 * R(2) * R(3) + 60 * busy, w = 48 + 26 * R(6), l = 36 + 22 * R(7); Box(at, 0, new Vector3(w, h, l), wall with { Colour = wall.Colour * (0.6f + 0.4f * R(4)) }); for (int q = 1; q * 24 < h; q++) k.Block(G(at, q * 24), X, Vector3.Up, Z, new Vector3(w / 2 + 1.4f, 2.6f, l / 2 + 1.4f), dark); if (R(8) < 0.5f) Box(at - ax * (w * 0.5f + 10), 0, new Vector3(30, h * (0.25f + 0.3f * R(9)), l * 0.9f), wall); Box(at + ax * 8, h, new Vector3(w * 0.45f, 18 * R(5), l * 0.55f), dark); continue; } // a tower
+                if (R(1) > 0.60f && R(1) <= 0.86f)
+                { // one great hall over the whole block, open to the sky, ribs where the roof was
+                    float w = 78 + 14 * R(2), l = 50 + 16 * R(3), h = 20 + 26 * R(4), t = 4; Box(at, -3, new Vector3(w, 5, l), dark); Box(at - ax * w / 2, -2, new Vector3(t, h, l), wall); Box(at + ax * w / 2, -2, new Vector3(t, h * (0.4f + 0.6f * R(5)), l), wall); Box(at - ay * l / 2, -2, new Vector3(w, h, t), wall); if (R(6) < 0.7f) Box(at + ay * l / 2, -2, new Vector3(w * 0.6f, h * 0.8f, t), wall);
+                    for (int q = 1; q < 5; q++) if (SpaceLook.Hash(ix * 5 + q, iy, 524) < 0.7f) { var p = at + ax * (w * (q / 5f - 0.5f)); k.Block(G(p, h - 4), X, Vector3.Up, Z, new Vector3(1.6f, 1.8f, l / 2), iron); } continue;
+                }
                 if (R(1) > 0.92f) { Box(at, -2, new Vector3(64, 5, 44), dark); continue; }
-                for (int c = 0; c < 6; c++) // six houses round a yard: four walls, some fallen
+                for (int c = 0; c < 4; c++) // four houses round a yard: four walls, some fallen
                 {
-                    float hx = 11, hy = 12, h = (8 + 22 * SpaceLook.Hash(ix * 6 + c, iy, 520)) * (0.4f + 0.9f * SpaceLook.Hash(c, ix * 7 + iy, 521)); if (SpaceLook.Hash(ix + c, iy * 5, 522) < 0.22f) continue; var p = at + ax * ((c % 3 - 1) * 23.5f) + ay * (c < 3 ? -13.5f : 13.5f); float t = 2.4f; int gone = (int)(SpaceLook.Hash(ix, iy + c, 523) * 5);
+                    float hx = 19, hy = 16, h = (10 + 26 * SpaceLook.Hash(ix * 4 + c, iy, 520)) * (0.4f + 0.9f * SpaceLook.Hash(c, ix * 7 + iy, 521)); if (SpaceLook.Hash(ix + c, iy * 5, 522) < 0.30f) continue; var p = at + ax * (c % 2 == 0 ? -23 : 23) + ay * (c < 2 ? -20 : 20); float t = 3; int gone = (int)(SpaceLook.Hash(ix, iy + c, 523) * 5);
                     if (gone != 0) Box(p - ax * hx, -2, new Vector3(t, h, hy * 2), wall); if (gone != 1) Box(p + ax * hx, -2, new Vector3(t, h * 0.8f, hy * 2), wall); if (gone != 2) Box(p - ay * hy, -2, new Vector3(hx * 2, h * 0.9f, t), wall); if (gone != 3) Box(p + ay * hy, -2, new Vector3(hx * 2, h, t), wall);
                 }
             }

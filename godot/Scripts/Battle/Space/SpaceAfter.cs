@@ -16,7 +16,7 @@ public sealed partial class SpaceAfter : Control
     public string Title = "", Why = "", More = ""; public Color Ink = Look.Text; public SpaceAccount Account; public int Side;
     /// <summary>"Two ran, their drives are hot for 3 min 30 s": then there is somebody to go after. Empty: nobody.</summary>
     public string Runs = "";
-    /// <summary>"They are faster than your Mandate. You catch them only if they come to you.": said before the click. Empty: somebody can catch them.</summary>
+    /// <summary>"Your Mandate is too slow to reach them in that time. You catch them only if they come to you.": said before the click. Empty: somebody can reach them.</summary>
     public string Slow = "";
     /// <summary>What was pressed: "pursue", "again", "another", "new", "leave".</summary>
     public event Action<string> Does;
