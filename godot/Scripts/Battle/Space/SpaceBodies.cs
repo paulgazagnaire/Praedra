@@ -34,7 +34,7 @@ public partial class SpaceBodies : Node3D
         }
         foreach (var s in p.Strewn)
         {
-            var mat = Mat(s.Stuff, s.Look ?? BodyLook.Of(s.Stuff), "STREWN"); mat.SetShaderParameter("haze_from", s.Haze.From); mat.SetShaderParameter("haze_gone", s.Haze.Gone); if (s.HazeInk is Vector3 ink) mat.SetShaderParameter("haze_ink", ink);
+            var mat = Mat(s.Stuff, s.Look ?? BodyLook.Of(s.Stuff), s.At.Length > 20 ? ["STREWN", "PLAIN"] : ["STREWN"]); mat.SetShaderParameter("haze_from", s.Haze.From); mat.SetShaderParameter("haze_gone", s.Haze.Gone); if (s.HazeInk is Vector3 ink) mat.SetShaderParameter("haze_ink", ink);
             float wide = s.At.Length == 0 ? 0 : s.At.Max(t => Math.Max(MathF.Abs(t.Origin.X), MathF.Abs(t.Origin.Z))), Patch = Math.Max(5000, wide / 2.5f);
             foreach (var part in s.At.GroupBy(t => (X: (int)MathF.Floor(t.Origin.X / Patch), Z: (int)MathF.Floor(t.Origin.Z / Patch))).OrderBy(g => g.Key)) // in patches: what is out of the picture costs nothing
             {

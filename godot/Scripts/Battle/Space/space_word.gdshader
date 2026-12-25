@@ -15,7 +15,7 @@ void vertex() {
 void fragment() {
 	// a dark edge, so that it can be read over the bright planet
 	vec2 e = vec2(0.075 * place.z / place.w, 0.075); float dark = 0.0; for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; dark = max(dark, texture(word, UV + vec2(cos(a), sin(a)) * e).r); }
-	dark = max(dark, texture(word, UV).r) * 0.75 * fade;
+	dark = max(dark, texture(word, UV).r) * 0.85 * fade;
 	ALBEDO = given_on(colour * texture(word, UV).r * 1.5 * fade, 1.0 - dark);
 	ALPHA = dark;
 }
