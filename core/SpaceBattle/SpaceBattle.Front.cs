@@ -16,12 +16,14 @@ public sealed record Front(int Side, long X, long Y, int Heading, int StartsAt, 
 public sealed partial class SpaceBattle
 {
     private const int FrontToldMm = 500_000; // it is told anew each time it has come so far. rule: m7-space-battle §27.5
+    private const int GoesForwardMm = 500_000; // an attacker that has come so much further than ever before is looking for the enemy, not hiding. rule: m7-space-battle §27.1
 
     private int _knownAt;         // the last tick in which a side saw or heard an enemy
     private int _frontFrom = -1;  // the tick in which the edge began to move; -1 = it has not
     private long _frontIn;        // how far it has come, millimetres
     private bool _frontOver;      // the first shot has been fired
     private bool _allSeen;        // rule: m7-space-battle §27.4
+    private long[]? _forward;     // by ship: how far the attackers have come towards the defender's side, millimetres
 
     private bool HasFront => Data.Params.HidingTicks > 0 && Data.Params.Fog && Scene.Third != null;
     private long FrontMmPerTick => Data.Params.FrontMps * 100L;
@@ -50,7 +52,7 @@ public sealed partial class SpaceBattle
         }
         if (_frontFrom < 0)
         {
-            if (KnowsOne(0) || KnowsOne(1) || FrontHeld) _knownAt = Tick;
+            if (KnowsOne(0) || KnowsOne(1) || FrontHeld || GoForward()) _knownAt = Tick;
             if (Tick - _knownAt < Data.Params.HidingTicks) return;
             _frontFrom = Tick;
             Tell(new FrontMoves(Tick, Scene.Attacker, 0), AllSides);
@@ -65,6 +67,23 @@ public sealed partial class SpaceBattle
         var front = FrontAfter(0);
         foreach (var s in _ships) if (!s.Gone && s.Side == front.Side && front.Ahead(s.M.Xmm, s.M.Ymm) <= 0) Leave(s);
         if (front.Stopped && !_allSeen) { _allSeen = true; Tell(new HidingEnded(Tick), AllSides); }
+    }
+
+    /// <summary>One of the attackers has come further towards the defender's side than it was when this last said so. A slow fleet in a wide field needs minutes to meet anybody. rule: m7-space-battle §27.1</summary>
+    private bool GoForward()
+    {
+        int back = Scene.Third!.Value.Heading; // from the defender's side to the attackers'
+        bool any = false, first = _forward == null;
+        _forward ??= new long[_ships.Length];
+        foreach (var s in _ships)
+        {
+            if (s.Gone || s.Side != Scene.Attacker) continue;
+            long at = -SpaceMath.Scale(s.M.Xmm, SpaceMath.Sin(back)) - SpaceMath.Scale(s.M.Ymm, SpaceMath.Cos(back));
+            if (!first && at < _forward[s.Id] + GoesForwardMm) continue;
+            _forward[s.Id] = at;
+            any = true;
+        }
+        return any && !first;
     }
 
     /// <summary>This side sees or hears an enemy now, a ship or a squadron.</summary>

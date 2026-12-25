@@ -77,7 +77,34 @@ public class SpaceFrontTests
         int known = -1;
         while (b.Tick < 4000 && b.Front == null) { b.Step(); if (!b.View(0).Contacts.IsEmpty || b.View(0).Ships.Any(s => s.Side == 1) || b.View(1).Ships.Any(s => s.Side == 0)) known = b.Tick; }
         Assert.InRange(known, 50, 2000);
-        Assert.Equal(known + Wait, b.Front!.StartsAt);
+        Assert.InRange(b.Front!.StartsAt, known + Wait, known + Wait + 5); // its last metres forward count as well (T263)
+    }
+
+    // m7-space-battle T263: attackers who fly towards the enemy are never caught, however slow they are and however wide the field: the 90 s begin anew with every 500 m that one of them comes further than before.
+    // When they lie still the edge comes for them, also there
+    [Theory]
+    [InlineData("shallows")]
+    [InlineData("drain")]
+    public void WhoGoesForwardIsNotCaught(string ground)
+    {
+        var scene = SpaceScene.Of(SpaceGround.Load(Design, ground), SpaceFleet.Of("Edict", "Writ"), SpaceFleet.Of("Rake", "Wasp"), 0, 0, Data);
+        Assert.True(scene.IsWide);
+        var b = SB.Create(scene, Data, 5, true, true);
+        var edict = Of(b, 0)[0];
+        foreach (var s in Of(b, 1)) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
+        long from = In(b, edict), furthest = from;
+        b.Submit(SpaceOrder.Move(edict.Id, (edict.Motion.Xmm / 3, edict.Motion.Ymm / 3)));
+        int last = 0;
+        while (b.Front == null && b.Tick < 9000 && b.Result == null)
+        {
+            b.Step();
+            if (Of(b, 0).Max(s => In(b, s)) is var now && now > furthest) { furthest = now; last = b.Tick; }
+        }
+        Assert.True(last > Wait + 300, $"it was on its way for {last / 10} s only");
+        Assert.True(furthest > from + 5000, $"{furthest - from} m");
+        Assert.True(b.Front != null, $"no edge at {b.Tick}; seen by {string.Join(" ", b.Ships.Select(s => s.SeenBy))}, contacts {b.View(0).Contacts.Length} {b.View(1).Contacts.Length}, shots {string.Join(" ", b.FirstShot)}");
+        Assert.InRange(b.Front!.StartsAt, last + Wait - 300, last + Wait); // the last piece may be shorter than 500 m
+        Assert.All(Of(b, 0), s => Assert.False(s.Gone));
     }
 
     // m7-space-battle T258: while a field of the defender keeps the attackers here nobody can leave: the front does not begin to move, and one that moves waits, takes nobody, and goes on from there afterwards
