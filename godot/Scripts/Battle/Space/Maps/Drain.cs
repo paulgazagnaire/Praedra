@@ -19,19 +19,19 @@ public sealed class Drain : SkyPlace
     const float HoleFrom = -13, HoleDown = 44, Tilt = 19, Roll = -17; // where the hole lies in the sky (degrees), how the disc leans to us and to its side
     const float From = 36, Turns = 3 * MathF.PI; const int Across = 1024, Rows = 768; static readonly float Edge = MathF.Asin(1.5f * MathF.Sqrt(3) / From * MathF.Sqrt(1 - 1 / From)); // how far away we are (radii of the hole), and at which angle beside its middle light no longer comes back
 
-    // Each arm from its inner end to the rim: where (metres, y as in the ground file), from its middle to its end, how far it is turned off the pull (degrees), rolled round its length, and which shape.
+    // Each arm from its inner end to the rim: where (metres, y as in the ground file), from its middle to its end, how far it is turned off the pull (degrees), rolled round its length (lying flat, give or take 30: it is widest at the height of the ships then), and which shape.
     static readonly (float X, float Y, float Size, float Off, float Roll, int Form)[] Arms =
     [
-        (930, 360, 330, 8, 40, 1), (1480, 1270, 640, -6, 200, 0), (640, 2300, 290, 24, 90, 5), (850, 3640, 940, 14, 10, 2), (-760, 4560, 250, -20, 300, 5), (-1960, 4720, 480, 32, 150, 3), (-3720, 4560, 960, 12, 230, 4), (-5230, 4080, 350, -8, 20, 5),
-        (-1040, 640, 540, -14, 120, 3), (-2040, 1080, 200, 20, 0, 5), (-2820, -160, 720, -26, 330, 0), (-3560, -1250, 430, 6, 70, 1), (-3420, -2900, 1380, -18, 160, 2), (-3480, -4760, 240, 10, 250, 5), (-2320, -5130, 590, -36, 30, 0),
-        (-180, -560, 270, 30, 310, 5), (290, -1560, 510, -12, 20, 1), (720, -2730, 960, 4, 100, 4), (3250, -1750, 320, -32, 190, 5), (3740, -2460, 700, 17, 280, 0), (4660, -1250, 380, -6, 60, 3), (5560, -80, 1180, 8, 130, 2), (6010, 2150, 420, 27, 220, 1),
+        (930, 360, 330, 8, 13, 1), (1480, 1270, 640, -6, 187, 0), (640, 2300, 290, 24, 150, 5), (850, 3640, 940, 14, 3, 2), (-760, 4560, 250, -20, 340, 5), (-1960, 4720, 480, 32, 170, 3), (-3720, 4560, 960, 12, 197, 4), (-5230, 4080, 350, -8, 7, 5),
+        (-1040, 640, 540, -14, 160, 3), (-2040, 1080, 200, 20, 0, 5), (-2820, -160, 720, -26, 350, 0), (-3560, -1250, 430, 6, 23, 1), (-3420, -2900, 1380, -18, 173, 2), (-3480, -4760, 240, 10, 203, 5), (-2320, -5130, 590, -36, 10, 0),
+        (-180, -560, 270, 30, 343, 5), (290, -1560, 510, -12, 7, 1), (720, -2730, 960, 4, 153, 4), (3250, -1750, 320, -32, 183, 5), (3740, -2460, 700, 17, 333, 0), (4660, -1250, 380, -6, 20, 3), (5560, -80, 1180, 8, 163, 2), (6010, 2150, 420, 27, 193, 1),
     ];
     static readonly BodyLook Torn = new() { Dark = new(0.026f, 0.022f, 0.026f), Pale = new(0.20f, 0.172f, 0.168f), Dust = new(0.105f, 0.078f, 0.076f), Dusty = 0.25f, Edge = 1.5f, Bump = 1.15f, Tile = 620, Glow = new(0.62f, 0.060f, 0.066f) }; // dark stone, red where it tears
 
     SpaceBody[] _rocks; public override IEnumerable<SpaceBody> Bodies() => _rocks ??= Rocks();
     static SpaceBody[] Rocks()
     {
-        var made = new Func<SpaceForm>[] { () => DrainForms.Torn(3, 62, 0.37f, (-0.30f, 0), (0.42f, 0.04f)), () => DrainForms.Torn(8, 44, 0.42f, (0.10f, 0)), () => DrainForms.Torn(14, 78, 0.33f, (-0.55f, 0.08f), (0.12f, 0)), () => DrainForms.Torn(21, 52, 0.38f, (-0.35f, 0.09f)), () => DrainForms.Torn(29, 76, 0.36f, (-0.52f, 0), (0.30f, 0.05f)), () => DrainForms.Torn(35, 30, 0.45f) };
+        var made = new Func<SpaceForm>[] { () => DrainForms.Torn(3, 62, 0.45f, (-0.30f, 0), (0.42f, 0.04f)), () => DrainForms.Torn(8, 44, 0.50f, (0.10f, 0)), () => DrainForms.Torn(14, 78, 0.42f, (-0.55f, 0.08f), (0.12f, 0)), () => DrainForms.Torn(21, 52, 0.47f, (-0.35f, 0.09f)), () => DrainForms.Torn(29, 76, 0.44f, (-0.52f, 0), (0.30f, 0.05f)), () => DrainForms.Torn(35, 30, 0.54f) };
         var forms = new SpaceForm[made.Length]; Parallel.For(0, made.Length, i => forms[i] = made[i]());
         return Arms.Select(a => new SpaceBody(forms[a.Form], BodyStuff.Stone, new Vector3(a.X, -a.Size * 0.05f, -a.Y), a.Size, new Vector3(0, Mathf.DegToRad(-HoleFrom - a.Off), Mathf.DegToRad(a.Roll))) { Kind = a.Size > 450 ? "medium" : "small", Look = Torn }).ToArray();
     }
