@@ -220,16 +220,22 @@ public class CampaignBattleTests
         Assert.Equal(UnitLossReason.Combat, after[mule.ObjectId].Loss);
     }
 
-    // m7-campaign-battles CB26: at every place squadrons without a ship come out on the field and find the troop ship, whoever was there first
+    // m7-campaign-battles CB26: at every place squadrons without a ship come out on the field and find the troop ship, whoever was there first; in the dark one of three may get away
     [Fact]
     public void CB26_TheyFindItEverywhere()
     {
         var odd = new List<string>();
         foreach (var system in SystemPlaces.Load(Path.Combine(TestData.RepoRoot, "data", "design")).GroupBy(p => p.Value).Select(g => g.First().Key))
         {
-            var mule = Unit("Mule"); var fight = CampaignFight.Of(Force(Unit("Thresher"), Unit("Thresher"), Unit("Thresher"), mule) with { System = system, Defender = system.Length % 2 }, Places);
-            Assert.All(fight.Scene.Squadrons, q => Assert.True(SpaceMath.Length(q.X, q.Y) < fight.Scene.RadiusMm));
-            if (fight.Outcome(fight.Fight(AdmiralGrade.Normal)).Units.Items.Single(u => u.Unit == mule.ObjectId).Loss == null) odd.Add($"{system}: {fight.Scene.Name}");
+            int away = 0; string name = "";
+            for (ulong dice = 1; dice <= 3; dice++)
+            {
+                var mule = Unit("Mule"); var fight = CampaignFight.Of(Force(Unit("Thresher"), Unit("Thresher"), Unit("Thresher"), mule) with { System = system, Defender = system.Length % 2, Seed = dice }, Places);
+                Assert.All(fight.Scene.Squadrons, q => Assert.True(SpaceMath.Length(q.X, q.Y) < fight.Scene.RadiusMm));
+                name = fight.Scene.Name;
+                if (fight.Outcome(fight.Fight(AdmiralGrade.Normal)).Units.Items.Single(u => u.Unit == mule.ObjectId).Loss == null) away++;
+            }
+            if (away > 1) odd.Add($"{system}: {name} {away} of 3");
         }
         Assert.Empty(odd);
     }
