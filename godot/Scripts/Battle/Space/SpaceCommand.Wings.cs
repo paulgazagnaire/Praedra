@@ -37,15 +37,20 @@ public partial class SpaceCommand
     /// <summary>At the ship that their carrier attacks; without one the next click says where.</summary>
     void Strike1()
     {
-        var all = Wings(); if (all.Length == 0) { _strikes = false; Refuse(_chosen.Count == 0 ? "Choose a ship first" : "It carries no squadrons", Pointer); return; } _backing = _turns = _holds = false; if (!_strikes && WaitAt(all) is >= 0 and int shut) { StrikeAt(shut); return; } // told a second time they go in, shield or not
-        int on = _chosen.Select(i => OrderOf(i) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null ? o.Target : -1).FirstOrDefault(t => t >= 0, -1); if (!_strikes && on >= 0 && all.Any(f => f.Order is not { Kind: Rules.SpaceOrderKind.Attack } o || o.Target != on)) { StrikeAt(on); _struckAt = _real; } else _strikes = !_strikes;
+        var all = Wings(); if (all.Length == 0) { _strikes = false; Refuse(_chosen.Count == 0 ? "Choose a ship first" : "It carries no squadrons", Pointer); return; } _backing = _turns = _holds = false; if (!_strikes && GoInAt(all) is >= 0 and int shut) { StrikeAt(shut); return; } // told a second time they go in, shield or not
+        int on = _chosen.Select(ShipsAim).FirstOrDefault(t => t >= 0, -1); if (!_strikes && on >= 0 && all.Any(f => f.Order is not { Kind: Rules.SpaceOrderKind.Attack } o || o.Target != on)) { StrikeAt(on); _struckAt = _real; } else _strikes = !_strikes;
     }
     float _struckAt = -99; const float StrikeAsks = 2; // seconds
     /// <summary>The key has just sent them at the ship their carrier attacks. Whoever has learned "K, then click an enemy" clicks now: that enemy is meant (the Admiral, 25 December, 11:18).</summary>
     bool JustStruck => _real - _struckAt < StrikeAsks && Wings().Length > 0;
     /// <summary>The enemy whose shield these squadrons wait for, beside a friend; -1: none does. rule: m7-space-battle §14.7</summary>
     int WaitAt(IEnumerable<Rules.FighterView> wing) => StruckBy(wing.Where(f => f.Waits && _view.Ship(f.Order?.Target ?? -1) != null));
-    void StrikeAt(int on) { foreach (var f in Wings()) Send(Rules.SpaceOrder.Attack(f.Id, on)); _rings.Add((default, _real, true, on)); foreach (int i in _chosen.Where(i => Wing(i).Any())) _winged[i] = (true, _view.Tick); Sent(); }
+    /// <summary>The same for the chosen ships, unless one has another target since its squadrons were sent: then the key means that one.</summary>
+    int GoInAt(Rules.FighterView[] all) => WaitAt(all) is >= 0 and int on && !_chosen.Any(i => ShipsAim(i) is >= 0 and int to && to != on && to != _aimed.GetValueOrDefault(i, -1)) ? on : -1;
+    /// <summary>What this ship attacks, as far as anybody sees it; -1: nothing.</summary>
+    int ShipsAim(int ship) => OrderOf(ship) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null ? o.Target : -1;
+    readonly Dictionary<int, int> _aimed = new(); // what each carrier attacked when its squadrons were last sent
+    void StrikeAt(int on) { foreach (int i in _chosen) _aimed[i] = ShipsAim(i); foreach (var f in Wings()) Send(Rules.SpaceOrder.Attack(f.Id, on)); _rings.Add((default, _real, true, on)); foreach (int i in _chosen.Where(i => Wing(i).Any())) _winged[i] = (true, _view.Tick); Sent(); }
     /// <summary>A click while the squadrons wait for a word.</summary>
     void TakeStrike(int on, Vector2 at)
     {
@@ -66,8 +71,8 @@ public partial class SpaceCommand
             case "Launch": { var inside = all.Where(f => !GoesOut(f)).ToArray(); int wait = inside.Length > 0 && inside.All(f => f.State == Rules.FighterState.Rearming) ? inside.Min(f => f.ReadyAt) - _view.Tick : 0; return $"Launch. {Counts1(inside)}{(wait > 0 ? $" come out in {(wait + 9) / 10} s, rearmed" : inside.Length == 1 ? " guards its ship until you send it" : " guard their ship until you send them")}."; }
             case "Come home": return $"Come home. {(all.Length == 1 ? "It lands and takes" : "They land and take")} new torpedoes aboard.{(arms > 0 ? $" {arms} rearm now." : "")}";
             case "Strike":
-                int on = StruckBy(all); if (_strikes) return "Strike. Click an enemy; one of yours: guard it; free space: circle there."; if (WaitAt(all) is >= 0 and int shut) return $"Strike. They wait until the {_log.Ships[shut].Class}'s shield is down. Click: they go in now."; if (on >= 0) return $"Strike. They go for {(on < _log.Ships.Length ? $"the {_log.Ships[on].Class}{TorpedoWord(on)}" : "their squadrons")}. Click: another target.";
-                int next = _chosen.Select(i => OrderOf(i) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null ? o.Target : -1).FirstOrDefault(t => t >= 0, -1); return next >= 0 ? $"Strike the {_log.Ships[next].Class} with {Counts1(all)}{TorpedoWord(next)}." : $"Strike with {Counts1(all)}. Then click the target.";
+                int on = StruckBy(all); if (_strikes) return "Strike. Click an enemy; one of yours: guard it; free space: circle there."; int next = _chosen.Select(ShipsAim).FirstOrDefault(t => t >= 0, -1); if (GoInAt(all) is >= 0 and int shut) return $"Strike. They wait until the {_log.Ships[shut].Class}'s shield is down. Click: they go in now."; if (on >= 0 && (next < 0 || next == on)) return $"Strike. They go for {(on < _log.Ships.Length ? $"the {_log.Ships[on].Class}{TorpedoWord(on)}" : "their squadrons")}. Click: another target.";
+                return next >= 0 ? $"Strike the {_log.Ships[next].Class} with {Counts1(all)}{TorpedoWord(next)}." : $"Strike with {Counts1(all)}. Then click the target.";
         }
         return name + ".";
     }

@@ -109,7 +109,7 @@ public partial class SpaceCommand
 
     void Button(InputEventMouseButton b)
     {
-        if (b is { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } && JustGone(b.Position)) return; // it was meant for a line of news that is no longer there
+        if (b is { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } && JustGone(b.Position) && _wire.At(b.Position) is not { Name: "fire" }) return; // it was meant for a line of news that is no longer there; the button is there
         if (Over && b.ButtonIndex is (MouseButton.Left or MouseButton.Right)) return; // the battle is decided: only the camera is left to move
         switch (b.ButtonIndex)
         {
