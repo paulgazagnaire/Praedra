@@ -77,10 +77,11 @@ public sealed partial class SpaceBackdrop : Node3D
             for (int x = 0; x < n; x++)
             {
                 float u = ((x + 0.5f) / n * 2 - 1) * Span / 2, v = -((y + 0.5f) / n * 2 - 1) * Span / 2, r2 = u * u + v * v; if (r2 > 2.45f) continue; if (r2 > 2.24f) { u *= 1.4967f / MathF.Sqrt(r2); v *= 1.4967f / MathF.Sqrt(r2); r2 = 2.24f; }
-                float k = MathF.Sqrt(1 - r2 / 4); var d = seen.X * (u * k) + seen.Y * (v * k) + seen.Z * (1 - r2 / 2); int i = y * n + x; way[i] = d; if (!byNight && d.Dot(sun) < -0.16f) { colour[i * 4] = colour[i * 4 + 1] = colour[i * 4 + 2] = 90; colour[i * 4 + 3] = 128; continue; } var q = new Vector3(d.Dot(e1), d.Dot(axis), d.Dot(e2)); var c = skin.At(q, out high[i]); if (cloud != null) cloud[i] = skin.Cloud(q);
+                float k = MathF.Sqrt(1 - r2 / 4); var d = seen.X * (u * k) + seen.Y * (v * k) + seen.Z * (1 - r2 / 2); int i = y * n + x; way[i] = d; if (p.Relief) continue; if (!byNight && d.Dot(sun) < -0.16f) { colour[i * 4] = colour[i * 4 + 1] = colour[i * 4 + 2] = 90; colour[i * 4 + 3] = 128; continue; } var q = new Vector3(d.Dot(e1), d.Dot(axis), d.Dot(e2)); var c = skin.At(q, out high[i]); if (cloud != null) cloud[i] = skin.Cloud(q);
                 colour[i * 4] = Root(c.X); colour[i * 4 + 1] = Root(c.Y); colour[i * 4 + 2] = Root(c.Z);
             }
         });
+        if (p.Relief) return new Globe(p, Finish(n, Image.Format.Rgba8, SpaceMoonSkin.Paint(p, sun, way, n, d => { float z = d.Dot(seen.Z), k = MathF.Sqrt(2 / Math.Max(1 + z, 0.05f)) / Span; return new Vector2(d.Dot(seen.X) * k + 0.5f, 0.5f - d.Dot(seen.Y) * k); })), null, seen, axis);
         // how much more or less sun a slope gets than the ball itself does there
         float Relief(float[] h, int x, int y, float tall)
         {
@@ -121,7 +122,7 @@ public sealed partial class SpaceBackdrop : Node3D
         foreach (var s in p.Shines) { var m = Piece(_shines, whole, "space_shine", -92); m.Put("way", s.Way.Normalized()); m.Put("size", Mathf.Tan(Mathf.DegToRad(s.Size / 2))); m.Put("colour", s.Colour); m.Put("glow_wide", s.Reach); m.Put("glow", s.Glow); m.Put("beams", s.Beams); }
         int nth = 0; foreach (var g in p.Globes.OrderByDescending(g => g.Planet.At.Length())) // the far ones first
         {
-            var l = g.Planet; const float U = SpaceLook.Unit; var with = new List<string>(); if (g.Cover != null) with.Add("CLOUDS"); if (l.Ring != null) with.Add("RING"); if (l.Air.LengthSquared() > 1e-8f) with.Add("AIR"); if (l.Look != null) with.Add("HOME"); else if (l.Kind == PlanetKind.Lava) with.Add("LAVA");
+            var l = g.Planet; const float U = SpaceLook.Unit; var with = new List<string>(); if (g.Cover != null) with.Add("CLOUDS"); if (l.Ring != null) with.Add("RING"); if (l.Air.LengthSquared() > 1e-8f) with.Add("AIR"); if (l.Look != null) with.Add("HOME"); else if (l.Kind == PlanetKind.Lava) with.Add("LAVA"); else if (l.Relief) with.Add("BARE");
             if (l.Look is { } at && SpaceHome.Whole(at))
             {
                 var flat = Piece(_globes, whole, "space_whole", -90 + Math.Min(nth++, 8)); flat.Put("ball", new Vector4(l.At.X / U, l.At.Y / U, l.At.Z / U, l.Radius / U)); flat.Put("map_x", g.Seen.X); flat.Put("map_y", g.Seen.Y); AddChild(new SpaceHome(flat, l, g.Seen, l.Day ?? p.Sun, Span)); continue;
