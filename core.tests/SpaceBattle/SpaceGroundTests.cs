@@ -145,6 +145,29 @@ public class SpaceGroundTests
         Assert.All(s.Skip(5), w => Assert.Equal(open.Sides[1].Y, w.Y)); // nobody to be ahead of
     }
 
+    // m7-space-battle T202: a troop ship never starts in front of the big gun that is nearest to it, on any place, on either side, however the rocks lie
+    [Fact]
+    public void TroopShipsStartBehindTheGuns()
+    {
+        SpaceFleet hand = SpaceFleet.Parse("Mandate+Warrant*2+Bond+Bond II"), collective = SpaceFleet.Parse("Rake+Grudge+Mule+Barge");
+        foreach (var ground in SpaceGround.All(Design))
+            foreach (bool turned in new[] { false, true })
+                for (ulong n = 0; n < 6; n++)
+                {
+                    var scene = turned ? SpaceScene.Of(ground, collective, hand, -1, n, Real) : SpaceScene.Of(ground, hand, collective, -1, n, Real);
+                    for (int side = 0; side < 2; side++)
+                    {
+                        var own = scene.Ships.Where(s => Real[s.Class].Side == side).ToList(); bool north = ground.Sides[side == scene.FirstSide ? 0 : 1].Heading != 0;
+                        long Ahead(SpaceStart s) => north ? -s.Y : s.Y;
+                        foreach (var t in own.Where(s => Real[s.Class].Small && Real[s.Class].Troops > 0))
+                        {
+                            var gun = own.Where(s => !Real[s.Class].Small).MinBy(s => SpaceMath.Length(s.X - t.X, s.Y - t.Y))!;
+                            Assert.True(Ahead(t) < Ahead(gun), $"{ground.Id} {n}: {t.Class} {(Ahead(t) - Ahead(gun)) / M} m in front of {gun.Class}");
+                        }
+                    }
+                }
+    }
+
     // m7-space-battle T203: the plain line-up of the first four ships in the first place is the start of the scene `first`
     [Fact]
     public void TheFirstFourStandWhereTheyAlwaysDid()
