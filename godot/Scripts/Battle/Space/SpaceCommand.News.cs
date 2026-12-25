@@ -106,7 +106,7 @@ public partial class SpaceCommand
         {
             Rules.StoryKind.Ignored => $"Nobody fired at the {foe} from {At(s.From)} to {At(s.To)}. {(s.Share >= 50 ? $"It did most of the damage to your {own}." : $"It hit your {own} hardest.")}",
             Rules.StoryKind.Alone => $"Your {own} died alone, {s.ApartMm / 1e6:0.#} km from your {(friend == own ? "other " : "")}{friend}: nobody could help it.",
-            Rules.StoryKind.FewGuns => $"The {foe} stood {where} your {own} for {Long(s.Ticks * SpaceLog.Tenth)}. {a} {own} has {Guns("only ")} {(s.Behind ? "astern" : "to the side")}: {(s.Behind ? "let nobody get behind it" : $"keep its {(_view.Data[own].SideOn ? "side to" : "bow on")} the enemy")}.",
+            Rules.StoryKind.FewGuns => $"The {foe} stood {where} your {own} for {Long(s.Ticks * SpaceLog.Tenth)}. {a} {own} has {Guns("only ")} {(s.Behind ? "astern" : "to the side")}: {(s.Behind && !_view.Data[own].SideOn ? "let nobody get behind it" : $"keep its {(_view.Data[own].SideOn ? "side to" : "bow on")} the enemy")}.",
             Rules.StoryKind.IntoGuns => $"{(s.Count == 1 ? "A squadron of yours was" : $"{Capital(Few(s.Count))} of your squadrons were")} shot down at the {foe} while its shield was up. Send them in when it is down.",
             Rules.StoryKind.Engines => $"The engines of your {own} were hit {s.Count} times from behind, most of all by the {foe}. Keep a small ship at its stern.",
             Rules.StoryKind.CameBack => $"The shield of the {foe} was down and came back {(s.Count == 1 ? "" : $"{(s.Count == 2 ? "twice" : $"{Few(s.Count)} times")} ")}because your ships let go of it. Stay on one ship until it is gone.",
@@ -130,6 +130,6 @@ public partial class SpaceCommand
     {
         if (Over) return; if (_page != null) { _page.QueueFree(); _page = null; GrabFocus(); _host.Paused = !_ranOn; Where(); return; } // it goes on if it was running when he opened the page
         _ranOn = !_host.Paused; _host.Paused = true; var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); foreach (var (text, does) in new (string, Action)[] { ("Back to the battle", ToggleControls), ("Again", () => Again?.Invoke()), ("Leave the battle", () => New?.Invoke()) }) { var b = SpaceHelp.Square(text, does); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; keys.AddChild(b); }
-        AddChild(_page = SpaceHelp.Middle(SpaceHelp.Controls(keys), () => Tall));
+        var under = new VBoxContainer(); under.AddThemeConstantOverride("separation", 0); under.AddChild(Switches()); under.AddChild(keys); AddChild(_page = SpaceHelp.Middle(SpaceHelp.Controls(under), () => Tall));
     }
 }
