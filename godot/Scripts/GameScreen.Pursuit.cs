@@ -131,22 +131,27 @@ public partial class GameScreen
             .OrderByDescending(o => SizeOfClass(o.Class)).ThenBy(o => o.Class, StringComparer.Ordinal).ThenBy(o => o.Id).ToList();
         foreach (var o in ships.Take(ships.Count > RunnersShown ? RunnersShown - 1 : RunnersShown))
         {
-            float hull = Fm.ClassOf(o) is { Hull: > 0 } c ? o.Hull / (float)c.Hull : 1f;
-            var tile = new PanelContainer { CustomMinimumSize = new Vector2(53, 40), MouseFilter = MouseFilterEnum.Pass };
-            tile.AddThemeStyleboxOverride("panel", Look.Box(Look.PicTile));
-            tile.TooltipText = $"{o.Class}, hull {Mathf.RoundToInt(hull * 100)}%";
-            var v = Ui.VBox(0);
-            v.MouseFilter = MouseFilterEnum.Ignore;
-            var icon = UnitIcon.For(UnitIcon.Kind.Ship, o.Side == Praedra.Core.Clock.Side.Hand, Ui.Enemy, SizeOfClass(o.Class), new Vector2(53, 36), cls: o.Class);
-            v.AddChild(icon);
-            // a hurt ship must look hurt at a glance: amber, and what is missing dark red and never under 6 px of the 53
-            v.AddChild(hull >= 1 ? new ThinBar { Share = 1, Fill = Look.Accent, Track = Look.Divider, CustomMinimumSize = new Vector2(53, 4) }
-                : new ThinBar { Share = Mathf.Min(hull, 47 / 53f), Fill = HullInk(hull) ?? Ui.Warn, Track = HullGone, CustomMinimumSize = new Vector2(53, 4) });
-            tile.AddChild(v);
-            row.AddChild(tile);
+            row.AddChild(ShipTile(o.Class, o.Side == Praedra.Core.Clock.Side.Hand, Ui.Enemy, Fm.ClassOf(o) is { Hull: > 0 } c ? o.Hull / (float)c.Hull : 1f));
         }
         if (ships.Count > RunnersShown) row.AddChild(Look.Words($"+{ships.Count - RunnersShown + 1}", 16, Look.Muted));
         return row;
+    }
+
+    /// <summary>One ship on a card of the map: its picture and what is left of its hull.</summary>
+    Control ShipTile(string cls, bool hand, Color ink, float hull)
+    {
+        var tile = new PanelContainer { CustomMinimumSize = new Vector2(53, 40), MouseFilter = MouseFilterEnum.Pass };
+        tile.AddThemeStyleboxOverride("panel", Look.Box(Look.PicTile));
+        tile.TooltipText = $"{cls}, hull {Mathf.RoundToInt(hull * 100)}%";
+        var v = Ui.VBox(0);
+        v.MouseFilter = MouseFilterEnum.Ignore;
+        var icon = UnitIcon.For(UnitIcon.Kind.Ship, hand, ink, SizeOfClass(cls), new Vector2(53, 36), cls: cls);
+        v.AddChild(icon);
+        // a hurt ship must look hurt at a glance: amber, and what is missing dark red and never under 6 px of the 53
+        v.AddChild(hull >= 1 ? new ThinBar { Share = 1, Fill = Look.Accent, Track = Look.Divider, CustomMinimumSize = new Vector2(53, 4) }
+            : new ThinBar { Share = Mathf.Min(hull, 47 / 53f), Fill = HullInk(hull) ?? Ui.Warn, Track = HullGone, CustomMinimumSize = new Vector2(53, 4) });
+        tile.AddChild(v);
+        return tile;
     }
 
     static Label ChaseText(string text, Color color)

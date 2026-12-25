@@ -56,6 +56,7 @@ uniform float cut = 0.0;                // the hull is broken here (units along 
 uniform float cut_aside = 0.0;
 uniform float half_side = 1.0;          // +1 keeps the stern (starboard), -1 the bow (port)
 uniform float glow_edge = 1.0;          // the torn edge still glows
+uniform float cut_deep = 0.0;           // how deep the break is torn (units, SpaceStump.Deep): big hulls break in teeth, not in a wave; 0: a small ship
 uniform float frost = 0.0;              // 1: it has lain here for months; its own air froze on it, most of it round the break
 #endif
 
@@ -108,6 +109,11 @@ void fragment() {
 #endif
 #ifdef WRECK
 	vec2 torn = mix(p.xy, p.zy, cut_aside); float edge = (mix(p.z, p.x, cut_aside) - cut - ((texture(steel, torn * 0.13).r - 0.5) * 2.4 + (texture(steel, torn * 0.6).g - 0.5) * 0.5) * (1.0 - 0.6 * cut_aside)) * half_side;
+	if (cut_deep > 0.0) { // plates give way at their seams: steps, some deep, some hardly any, with a ragged end each
+		vec2 g = vec2(torn.x + torn.y * 1.7, torn.y) / (cut_deep * 0.30); float strip = floor(g.x), next = floor(g.x * 2.7 + 3.0);
+		edge = (p.z - cut) * half_side - cut_deep * (0.42 * h1(vec2(strip, 5.0)) * h1(vec2(strip, 8.0)) + 0.12 * h1(vec2(next, 2.0)) + 0.16 * (texture(steel, torn * 0.5).g - 0.5) - 0.06);
+	}
+	float stump = step(0.5, UV.y); edge = mix(edge, (1.0 - UV.x) * 2.2 + 0.02, stump); // what sticks out of the break (SpaceStump) is not cut off; it is hottest at its ends
 	if (edge < 0.0) discard;
 #endif
 	// flat coordinates on the plate: along the ship, and up or across it

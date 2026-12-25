@@ -55,11 +55,11 @@ internal static partial class SpaceCmd
     /// <summary>What becomes of those who got away when the winner goes after them. rule: m7-pursuit §C4</summary>
     private static int Chase(string[] a)
     {
-        var o = Options(a, "--battles", "--seed", "--set", "--hunter", "--hunted", "--hot", "--each", "--drawn");
+        var o = Options(a, "--battles", "--seed", "--set", "--hunter", "--hunted", "--hot", "--each", "--drawn", "--hand", "--collective", "--runs");
         int first = (int)Seed(o); var data = Data(o.GetValueOrDefault("--set", ""));
         var trials = (from who in o.GetValueOrDefault("--hunter", "click,nearest").Split(',') from hot in o.GetValueOrDefault("--hot", $"{data.Params.HotDriveTicks / 10}").Split(',')
             select new Chases.Trial($"{who,-8} {hot} s hot", (side, dice) => Lead(who, side, dice, data), Data($"{o.GetValueOrDefault("--set", "")},HotDriveTicks={int.Parse(hot) * 10}".TrimStart(',')))).ToArray();
-        foreach (var (name, sum) in Chases.Count(DesignDir, data, first, first + Whole(o, "--battles", 30) - 1, trials, (side, dice) => Lead(o.GetValueOrDefault("--hunted", "normal"), side, dice, data), o.ContainsKey("--each") ? Console.Error.WriteLine : null, Whole(o, "--drawn", 0))) Console.WriteLine($"{name}: {sum}");
+        foreach (var (name, sum) in Chases.Count(DesignDir, data, first, first + Whole(o, "--battles", 30) - 1, trials, (side, dice) => Lead(o.GetValueOrDefault("--hunted", "normal"), side, dice, data), o.ContainsKey("--each") ? Console.Error.WriteLine : null, Whole(o, "--drawn", 0), o.GetValueOrDefault("--hand"), o.GetValueOrDefault("--collective"), o.GetValueOrDefault("--runs") switch { "hand" => 0, "collective" => 1, _ => -1 })) Console.WriteLine($"{name}: {sum}");
         return 0;
     }
 

@@ -78,7 +78,7 @@ public static class GameBoot
     };
 
     /// <summary>Display name of a space battle ruleset (start screen, top bar, How to play, battle report).</summary>
-    public static string RulesName(Praedra.Core.Battle.BattleRuleset r) => r == Praedra.Core.Battle.BattleRuleset.New ? "New (weapons matter)" : "Classic";
+    public static string RulesName(Praedra.Core.Battle.BattleRuleset r) => r switch { Praedra.Core.Battle.BattleRuleset.New => "New (weapons matter)", Praedra.Core.Battle.BattleRuleset.Space => "Free flight", _ => "Classic" };
 
     /// <summary>
     /// The core settings for the chosen space battle rules: only BattleParams.Ruleset is set, every other battle value keeps its default.
