@@ -16,6 +16,8 @@ public partial class SpaceCommand
         string Of(string fight) => Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == fight)?.Ground;
     }
 
+    /// <summary>What the list says that a ship of the player's is doing. For our own check.</summary>
+    public string Does(int ship) => _view.Ship(ship) is { } s ? Doing(s) : "";
     readonly Dictionary<(int Ship, int Foe), (float At, float When)> _reached = new();
     /// <summary>
     /// In how many seconds a ship has an enemy that leaves in reach of its longest gun, 0 when it has already: that enemy flies on as it does now to the edge and waits there until it jumps, the ship goes
