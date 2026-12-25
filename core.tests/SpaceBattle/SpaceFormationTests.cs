@@ -332,7 +332,7 @@ public class SpaceFormationTests
         {
             b.Step();
             var (e, m) = (b.Ships[0], b.Ships[1]);
-            if (b.View(e.Side).Ship(0)!.WaitsFor == 1 && e.Motion is { Speed: 0, W: not 0 }) turned++;
+            if (e.WaitsFor == 1 && b.View(e.Side).Ship(0)!.Turning && e.Motion is { Speed: 0, W: not 0 }) turned++;
             for (int part = -500; part <= 500; part += 25) { var (x, y) = Sight.OnHull(e.Class, e.Motion, part); rockOff = Math.Min(rockOff, SpaceMath.Length(x - rock.X, y - rock.Y) - rock.R); }
             friendOff = Math.Min(friendOff, SB.Gap(e.Class, e.Motion, m.Class, m.Motion));
         }
