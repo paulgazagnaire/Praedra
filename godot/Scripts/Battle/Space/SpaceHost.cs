@@ -18,11 +18,11 @@ public sealed class SpaceHost : IDisposable
     /// <summary>What an order would do, or does: the way, who can shoot at whom from its end, what the ship sees there. Plan null: none is known yet, and Why says it when the ship cannot take the order at all. Searching: a way, or a better one, may still come.</summary>
     public sealed record Way(SpaceOrder Order, Plan Plan, IReadOnlyList<FireLine> Lines, IReadOnlyList<(long X, long Y)> Sight, int Tick) { public bool Searching { get; init; } /* it is after a ship that is faster */ public bool TooSlow { get; init; } /* it will wait out of reach until the shield of the one it attacks is down */ public bool Waits { get; init; } public string Why { get; init; } /* holding a ship, a field, how far it shows itself, and what would hold its count at the edge: what these orders would do */ public HoldPreview Holds { get; init; } public FieldPreview Field { get; init; } public Showing Showing { get; init; } public JumpHold Held { get; init; } /* waypoints the way does not reach yet; of a retreat the place at the edge is one of them */ public int Ahead { get; init; } /* a retreat: the tick in which the ship would be gone, -1 not known yet */ public int LeavesAt { get; init; } = -1; }
     /// <summary>The newest question with its answers, one for each order asked about. Now: who can shoot at whom from where these ships are this moment.</summary>
-    public sealed record Answer(int Ask, Way[] Ways, (int Ship, IReadOnlyList<FireLine> Lines)[] Now);
+    public sealed record Answer(int Ask, Way[] Ways, (int Ship, IReadOnlyList<FireLine> Lines)[] Now) { /* what an attack of the squadrons asked about would do there */ public (int On, IReadOnlyList<StrikeView> List)? Strikes { get; init; } }
 
     readonly SpaceBattle _b; readonly int _side; readonly ISpaceCommander _foe; readonly Thread _thread; readonly object _wake = new(); readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
     readonly ConcurrentQueue<Tock> _tocks = new(); readonly ConcurrentQueue<SpaceOrder> _orders = new(); readonly ConcurrentQueue<Way> _taken = new();
-    (int N, SpaceOrder[] Orders, int[] Now)? _ask; Answer _answer; bool _stop, _paused = true; double _due; float _speed = 1;
+    (int N, SpaceOrder[] Orders, int[] Now, int[] Wing, int On)? _ask; Answer _answer; bool _stop, _paused = true; double _due; float _speed = 1;
     /// <summary>What went wrong on the battle's thread; the screen has to say so.</summary>
     public Exception Broken => Volatile.Read(ref _broken); Exception _broken;
     const int Sweep = 5; // ticks: used memory is cleared away in small pieces twice a second (1 to 3 ms each). Left to itself the computer does it every 8 seconds, and every picture waits up to a tenth of a second for it
@@ -59,7 +59,7 @@ public sealed class SpaceHost : IDisposable
     /// <summary>Gives an order. It counts from the next tick; its way is worked out at once (<see cref="Taken"/>).</summary>
     public void Give(SpaceOrder order) { _orders.Enqueue(order); Wake(); }
     /// <summary>Asks what these orders would do. Only the newest question is answered.</summary>
-    public void Ask(int n, SpaceOrder[] orders, int[] now) => Hand(() => { _ask = (n, orders, now); Monitor.Pulse(_wake); });
+    public void Ask(int n, SpaceOrder[] orders, int[] now, int[] wing = null, int on = -1) => Hand(() => { _ask = (n, orders, now, wing ?? [], on); Monitor.Pulse(_wake); });
     void Wake() => Hand(() => Monitor.Pulse(_wake));
 
     public bool Next(out Tock tock) => _tocks.TryDequeue(out tock);
@@ -85,7 +85,7 @@ public sealed class SpaceHost : IDisposable
     }
 
     readonly List<(SpaceOrder Order, SpacePreview Shown, Way Told)> _waits = new(); // orders the battle takes with its next tick; in the pause their ways are looked for here
-    int _n; SpaceOrder[] _asked = []; SpacePreview[] _shown = []; int[] _now = []; Way[] _ways = [];
+    int[] _wing = []; int _on = -1; int _n; SpaceOrder[] _asked = []; SpacePreview[] _shown = []; int[] _now = []; Way[] _ways = [];
     /// <summary>Somebody is still looking for a way: there is work without a tick.</summary>
     public bool More { get; private set; }
 
@@ -121,15 +121,15 @@ public sealed class SpaceHost : IDisposable
     /// <summary>The newest question, and the last one again while there may be a better answer to it. The orders that wait come first: the new way keeps clear of theirs.</summary>
     bool Asked()
     {
-        (int N, SpaceOrder[] Orders, int[] Now)? ask; lock (_wake) { ask = _ask; _ask = null; } if (ask == null && !_ways.Any(w => w.Searching)) return false;
-        if (ask is var (n, orders, now)) { _shown = orders.Select(o => Array.FindIndex(_asked, a => Same(a, o)) is int k and >= 0 ? _shown[k] : null).ToArray(); _ways = new Way[orders.Length]; (_n, _asked, _now) = (n, orders, now); }
+        (int N, SpaceOrder[] Orders, int[] Now, int[] Wing, int On)? ask; lock (_wake) { ask = _ask; _ask = null; } if (ask == null && !_ways.Any(w => w.Searching)) return false;
+        if (ask is var (n, orders, now, wing, on)) { (_wing, _on) = (wing, on); _shown = orders.Select(o => Array.FindIndex(_asked, a => Same(a, o)) is int k and >= 0 ? _shown[k] : null).ToArray(); _ways = new Way[orders.Length]; (_n, _asked, _now) = (n, orders, now); }
         var first = _waits.TakeWhile(w => _asked.All(a => a.Ship != w.Order.Ship)).Where(w => w.Shown != null).ToArray(); var seen = _b.Preview([.. first.Select(w => w.Order), .. _asked], [.. first.Select(w => w.Shown), .. _shown]);
         for (int i = 0; i < _asked.Length; i++) { var p = _shown[i] = seen[first.Length + i]; _ways[i] = p == null ? new Way(_asked[i], null, [], [], _b.Tick) { Why = _b.WhyNot(_asked[i]) } : Of(_asked[i], p, _ways[i]); }
-        var view = _b.View(_side); Volatile.Write(ref _answer, new Answer(_n, [.. _ways], _now.Select(i => (i, view.Ship(i) is { } s ? _b.FireLines(i, s.Motion.Xmm, s.Motion.Ymm, s.Motion.H) : (IReadOnlyList<FireLine>)[])).ToArray())); return _ways.Any(w => w.Searching);
+        var view = _b.View(_side); Volatile.Write(ref _answer, new Answer(_n, [.. _ways], _now.Select(i => (i, view.Ship(i) is { } s ? _b.FireLines(i, s.Motion.Xmm, s.Motion.Ymm, s.Motion.H) : (IReadOnlyList<FireLine>)[])).ToArray()) { Strikes = _wing.Length > 0 ? (_on, _b.Strike(_wing, _on)) : null }); return _ways.Any(w => w.Searching);
     }
 
     /// <summary>It sets something on the ship and leaves its order alone.</summary>
-    public static bool Aside(SpaceOrder o) => o.Kind is SpaceOrderKind.Behaviour or SpaceOrderKind.Field;
+    public static bool Aside(SpaceOrder o) => o.Kind is SpaceOrderKind.Behaviour or SpaceOrderKind.Field or SpaceOrderKind.Launch or SpaceOrderKind.Recall;
 
     Way Of(SpaceOrder o, SpacePreview p, Way before) => Laid(o, p, before) with { Holds = p.Holds, Field = p.Field, Showing = p.Showing, Held = p.JumpHeld };
     Way Laid(SpaceOrder o, SpacePreview p, Way before)

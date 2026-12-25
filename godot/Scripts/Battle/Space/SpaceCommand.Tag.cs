@@ -15,13 +15,16 @@ public partial class SpaceCommand
         if (_no.Text != null && _real < _no.Until) return (_no.Text, "", true); if (_mouse.X < 0 || _overPanel || _wreck >= 0 && _edgeOver < 0) return null; if (_balance.At(Pointer) is { Name: "clock" or "help" } top) return top.Name == "help" ? ("Controls", "", false) : _host.Paused ? null : ("Stop", "space bar", false);
         if (_edgeOver >= 0) return _view.Ship(_edgeOver) == null ? ("Go there", _log.Deaths.Any(d => d.Ship == _edgeOver) ? "its wreck" : "seen there last", false) : ("Go there", _chosen.Count == 0 || _chosen.Count == 1 && _chosen[0] == _edgeOver ? "" : Mine(_edgeOver) ? "two fingers: escort" : "two fingers: attack", false);
         if (_left && _drawn && _grip == Grip.Box) return null; if (_grip is Grip.End or Grip.Point && _drawn) return ("Move", Seconds(), false); if (_grip == Grip.Look && _drawn) return ("Look there", Seconds(), false);
-        if (_holds) return OnHold(); if (_backing) return ("Back up", Seconds(), false); if (_turns) return ("Look there", Seconds(), false); if (_under >= 0 && !Mine(_under) && _view.Ship(_under) is { } foe) return OnFoe(foe);
+        if (_strikes) return OnStrike(); if (_holds) return OnHold(); if (_backing) return ("Back up", Seconds(), false); if (_turns) return ("Look there", Seconds(), false); if (_under >= 0 && !Mine(_under) && _view.Ship(_under) is { } foe) return OnFoe(foe);
         if (_under >= 0 && Mine(_under)) return _chosen.Count == 0 ? ("Choose", "", false) : _chosen.Count == 1 && _chosen[0] == _under ? null : ("Escort", $"the {_log.Ships[_under].Class}", false);
         if (_chosen.Count == 0) return _done.GetValueOrDefault("choose") < Knows ? ("Click one of your ships", "", false) : null; bool far = Ground(_mouse).Length() > Scene.Radius;
+        if (!_left && Unknown(_mouse) is { } heard) return ("Go and look", _want.Length > 0 ? Seconds() : Big(heard.Size), false);
         if (_want.Length > 0 && _want[0].Kind is Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Retreat) return _right && _drawn ? ("Move, look there", Seconds(), false) : (Input.IsKeyPressed(Key.Shift) ? "Then move" : "Move", far ? "as far as the edge" : Seconds(), far);
         if (_host.Paused) switch (Hold(_mouse).Grip) { case Grip.End: return ("Drag", "where it stops", false); case Grip.Look: return ("Drag", "where it looks", false); case Grip.Point: return ("Drag", "or two fingers: take it away", false); }
         return !_ordered && _done.GetValueOrDefault("move") + _done.GetValueOrDefault("attack") < Knows ? ("Two-finger tap", "it goes there", false) : null; // until he has done it, over all battles; the right button is the same
-        string Seconds() { int last = _shown == null ? -1 : _shown.Ways.Where(w => w.Plan != null && w.Ahead == 0).Select(w => w.Plan.Arrive - _view.Tick).DefaultIfEmpty(-1).Max(); return last < 0 ? "" : $"{Math.Max(0, last / 10)} s"; }
+        string Seconds() { int last = _shown == null ? -1 : _shown.Ways.Where(w => w.Plan != null && w.Ahead == 0).Select(w => w.Plan.Arrive - _view.Tick).DefaultIfEmpty(-1).Max(); return last < 0 ? "" : $"{Math.Max(0, last / 10)} s{(RoundRock() ? ", round the rock" : "")}"; }
+        // the straight way is shut by a rock: that is why it takes so long
+        bool RoundRock() => _chosen.Count == 1 && _view.Ship(_chosen[0]) is { } s && _shown?.Ways.FirstOrDefault(w => w.Plan != null) is { } way && Place(s.Motion) is var a && Place(way.Plan.Rest) is var b && a.DistanceTo(b) > 500 && _view.Scene.RockCircles.Any(r => Between(new(a.X, a.Z), new(b.X, b.Z), new(SpaceLog.Place(r.X, r.Y).X, SpaceLog.Place(r.X, r.Y).Z)) < r.R / 1000f);
     }
 
     (string, string, bool)? OnFoe(Rules.ShipView foe)

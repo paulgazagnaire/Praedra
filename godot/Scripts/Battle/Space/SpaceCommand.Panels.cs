@@ -91,6 +91,7 @@ public partial class SpaceCommand
     string Doing(Rules.ShipView s)
     {
         if ((s.State & 4) != 0) return "Engines shot out"; if (s.HeldBy is int holder) return $"Held by the {_log.Ships[holder].Class}: it cannot fly"; var o = OrderOf(s.Id); var plan = PlanOf(s.Id); if ((s.WaitsFor ?? s.MakesWayFor) is int by && !_newest.ContainsKey(s.Id)) { if (_waits.TryAdd(s.Id, _clock) || _clock - _waits[s.Id] < WaitsLong) { } else return s.WaitsFor == null ? "Making way for the " + _log.Ships[by].Class : by < 0 ? "Held up by a rock" : "Held up by the " + _log.Ships[by].Class; } else _waits.Remove(s.Id); if (o?.Kind == Rules.SpaceOrderKind.Retreat) return Goes(s.Id) is not { } going || float.IsNaN(going.Seconds) ? "Leaving" : going.Counts ? going.Words : $"Leaving, {Mathf.CeilToInt(going.Seconds)} s"; string left = plan == null ? "" : $", {Math.Max(0, (plan.Arrive - _view.Tick) / 10)} s"; if (s.WayAhead.Length > 0) left = "";
+        if (o is { Kind: Rules.SpaceOrderKind.Move, Contact: > 0 }) return "Going to look what it is" + left;
         return o?.Kind switch
         {
             Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back when plan == null && !_newest.ContainsKey(s.Id) && !_awaits.Contains(s.Id) && !o.Points.IsEmpty && Rules.SpaceMath.Length(o.Points[^1].X - s.Motion.Xmm, o.Points[^1].Y - s.Motion.Ymm) < 200_000 => "Holding its place", // it is there and minds the enemy; the order only ends with the next one
@@ -110,7 +111,7 @@ public partial class SpaceCommand
         DrawEdge(on);
         void Words(Vector2 at, string text, Color ink, bool middle)
         {
-            var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); if (middle) at.X -= f.GetStringSize(text, HorizontalAlignment.Left, -1, size).X / 2; at = at.Round(); on.DrawStringOutline(f, at, text, HorizontalAlignment.Left, -1, size, Mathf.RoundToInt(8 * Tall), new Color(0, 0.01f, 0.02f, 0.9f)); on.DrawString(f, at, text, HorizontalAlignment.Left, -1, size, ink);
+            var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float wide = f.GetStringSize(text, HorizontalAlignment.Left, -1, size).X; if (middle) at.X -= wide / 2; at = at.Round(); on.DrawRect(new Rect2(at.X - 5, at.Y - 14, wide + 10, 19), new Color(Look.Bg, 0.74f * ink.A)); /* every word on the picture lies on a dark plate */ on.DrawStringOutline(f, at, text, HorizontalAlignment.Left, -1, size, Mathf.RoundToInt(8 * Tall), new Color(0, 0.01f, 0.02f, 0.9f)); on.DrawString(f, at, text, HorizontalAlignment.Left, -1, size, ink);
         }
     }
 }

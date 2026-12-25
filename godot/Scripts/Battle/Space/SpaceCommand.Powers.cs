@@ -62,7 +62,7 @@ public partial class SpaceCommand
     int HoldTarget() => _chosen.Where(i => _view.Ship(i) is { Class.HasBeam: true }).Select(i => OrderOf(i) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null ? o.Target : -1).DefaultIfEmpty(-1).First();
     void Holds1()
     {
-        var with = _chosen.Where(i => _view.Ship(i) is { Class.HasBeam: true }).ToArray(); if (with.Length == 0) { _holds = false; Refuse(_chosen.Count == 0 ? "Choose a ship first" : Why("nobeam"), Pointer); return; } _backing = _turns = false;
+        var with = _chosen.Where(i => _view.Ship(i) is { Class.HasBeam: true }).ToArray(); if (with.Length == 0) { _holds = false; Refuse(_chosen.Count == 0 ? "Choose a ship first" : Why("nobeam"), Pointer); return; } _backing = _turns = _strikes = false;
         if (with.All(i => HoldsBy(i) >= 0)) { _holds = false; Give(with.Select(i => Rules.SpaceOrder.Attack(i, HoldsBy(i), MannerOf(i))).ToArray()); return; } // it lets go and goes on fighting
         if (!_holds && HoldTarget() is >= 0 and int on && HoldWay(on)?.Why == null) Give(HoldOrders(on)); else _holds = !_holds;
     }

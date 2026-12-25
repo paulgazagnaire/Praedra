@@ -127,7 +127,7 @@ public partial class SpaceCommand : Control
     readonly Dictionary<int, (int Ship, Rules.GunKind Gun)> _shotBy = new(); readonly Dictionary<int, long> _dealt = new(); readonly Dictionary<int, int> _lamed = new(); // whose shells are on their way, what each ship has done so far (thousandths), and how often it has hit engines: as far as the player's side saw who fired
     void Happened(IReadOnlyList<Rules.SpaceEvent> events)
     {
-        foreach (int i in _given.Where(g => g.Value < _view.Tick).Select(g => g.Key).ToArray()) { _given.Remove(i); _newest.Remove(i); } foreach (var (i, b) in _behaves.ToArray()) if (_view.Ship(i) is not { } s || s.Behaviour == b.Now || b.Tick + 5 < _view.Tick) _behaves.Remove(i); foreach (var (i, b) in _switched.ToArray()) if (_view.Ship(i)?.Field is not { } f || f.Switch == b.Now || b.Tick + 5 < _view.Tick) _switched.Remove(i);
+        foreach (int i in _given.Where(g => g.Value < _view.Tick).Select(g => g.Key).ToArray()) { _given.Remove(i); _newest.Remove(i); } foreach (var (i, b) in _behaves.ToArray()) if (_view.Ship(i) is not { } s || s.Behaviour == b.Now || b.Tick + 5 < _view.Tick) _behaves.Remove(i); foreach (int i in _winged.Where(w => w.Value.Tick < _view.Tick).Select(w => w.Key).ToArray()) _winged.Remove(i); foreach (var (i, b) in _switched.ToArray()) if (_view.Ship(i)?.Field is not { } f || f.Switch == b.Now || b.Tick + 5 < _view.Tick) _switched.Remove(i);
         _chosen.RemoveAll(i => _view.Ship(i) == null);
         foreach (var e in events) switch (e)
             {
@@ -139,7 +139,7 @@ public partial class SpaceCommand : Control
                 case Rules.TurnLanded l: var by = _shotBy.Remove(l.N, out var shot) ? shot : (Ship: -1, Gun: Rules.GunKind.Heavy); if (by.Ship >= 0) _dealt[by.Ship] = _dealt.GetValueOrDefault(by.Ship) + l.Shield + l.Hull; if (l is { Hits: > 0, Target: >= 0 }) { if (!_hits.TryGetValue(l.Target, out var hits)) _hits[l.Target] = hits = new(); hits.RemoveAll(h => l.Tick - h.Tick >= Pause); hits.Add((l.Tick, by.Ship, by.Gun)); } break;
                 case Rules.PlanMade p: _awaits.Remove(p.Ship); if (!_newest.ContainsKey(p.Ship)) _held.Remove(p.Ship); break;
             }
-        foreach (var e in events) if (!_log.AboutCraft(e)) Tell(e); Leavers(); Behind();
+        foreach (var e in events) if (!_log.AboutCraft(e)) Tell(e); else TellCraft(e); Leavers(); Behind();
         foreach (int i in _awaits.Where(i => _view.Ship(i)?.Order == null).ToArray()) { _awaits.Remove(i); if (!_newest.ContainsKey(i)) _held.Remove(i); }
     }
 
@@ -160,6 +160,7 @@ public partial class SpaceCommand : Control
     /// <summary>The loading picture: the controls, to read meanwhile, and a line that fills. The heavy work is done on another thread; what has to be done here comes in small pieces, one between two pictures.</summary>
     void Load(float dt)
     {
+        if (_failed) return;
         if (_loading == null) { AddChild(_loading = new Control { MouseFilter = MouseFilterEnum.Ignore }); _loading.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); var dark = new ColorRect { Color = Colors.Black }; _loading.AddChild(dark); dark.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); _loading.AddChild(SpaceHelp.Middle(SpaceHelp.Controls(_bar = new Bar { CustomMinimumSize = new Vector2(0, 52) }), () => Tall)); return; }
         _bar.Now += dt; _bar.QueueRedraw(); if (_shader < SpaceScene.Shaders.Length) { var (name, without) = SpaceScene.Shaders[_shader++]; SpaceLook.Shader(name, without); _piece = $"shader {name} {string.Join(' ', without)}"; if (_shader == 2) _making = _make(); return; } // the first two are what the other thread needs of the graphics chip
         if (_making.IsFaulted) { if (_failed) return; _loading.QueueFree(); Fail("The battle could not be made ready", _making.Exception.InnerException); return; }

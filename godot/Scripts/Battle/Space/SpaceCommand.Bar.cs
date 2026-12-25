@@ -11,7 +11,7 @@ public partial class SpaceCommand
 {
     /// <summary>One button. Works: how far it has come, 0 to 1, below 0: nothing is going on.</summary>
     readonly record struct Can(string Name, Key Key, string[] Icon, bool On = false, bool Not = false, float Works = -1, bool Own = false); // Own: only some ships have it
-    bool _turns; // the next click says which way to look
+    Rules.FormationKind? _form; /* how several ships fly together when they are sent somewhere; null: as they stand */ bool _turns; // the next click says which way to look
 
     IEnumerable<Can> Orders()
     {
@@ -21,7 +21,8 @@ public partial class SpaceCommand
         yield return new("Turn", Key.T, SpaceIcons.Turn, On: _turns);
         yield return AttackButton(ships); yield return new("Defensive", Key.V, BehaviourOf(ships[0]) switch { Rules.SpaceBehaviour.Aggressive => SpaceIcons.Aggressive, Rules.SpaceBehaviour.Passive => SpaceIcons.Passive, _ => SpaceIcons.Defensive });
         yield return QuietButton(ships); bool leaves = ships.All(s => Retreats(s.Id)); float counts = leaves ? ships.Max(s => Goes(s.Id) is { Counts: true } g ? g.Share(CountsFor) : 0) : -1; yield return new("Retreat", Key.R, SpaceIcons.Retreat, On: leaves, Not: ships.All(s => s.CannotLeave != null), Works: counts);
-        foreach (var c in Powers(ships)) yield return c;
+        if (ships.Length > 1) yield return new("Formation", Key.G, _form switch { Rules.FormationKind.Column => SpaceIcons.Column, Rules.FormationKind.Line => SpaceIcons.Line, _ => SpaceIcons.Formation }, On: _form != null, Not: !moves);
+        foreach (var c in WingButtons()) yield return c; foreach (var c in Powers(ships)) yield return c;
     }
 
     void WriteBar(SpacePane p)
@@ -44,16 +45,17 @@ public partial class SpaceCommand
             case "Back up": return "Back up. Then tap where to: stern first, the bow stays on the enemy.";
             case "Turn": return "Turn. Then tap which way to look. It takes " + (_chosen.Count == 1 ? $"{s.Class.QuarterTicks * SpaceLog.Tenth:0} s for a quarter." : "a while.");
             case "Defensive": return BehaviourOf(s) switch { Rules.SpaceBehaviour.Aggressive => "Aggressive. Attacks the nearest enemy it sees.", Rules.SpaceBehaviour.Passive => "Passive. Holds its fire.", _ => "Defensive. Keeps its place and fires at all in reach." };
-            case "Retreat": return OnLeave(); case "Attack": case "Quiet": case "Field": case "Hold beam": return PowerWords(name, s);
+            case "Formation": return _form switch { Rules.FormationKind.Wedge => "Formation: wedge, the biggest ahead. The next move flies in it. Click: line.", Rules.FormationKind.Line => "Formation: line, side by side, bows ahead. Click: column.", Rules.FormationKind.Column => "Formation: column, one behind the other. Click: none.", _ => "Formation: none, each keeps its place to the others. Click: wedge." };
+            case "Retreat": return OnLeave(); case "Attack": case "Quiet": case "Field": case "Hold beam": return PowerWords(name, s); case "Launch": case "Come home": case "Strike": return WingWords(name);
         }
         return name + ".";
     }
     /// <summary>A button is pressed, with the mouse or by its key.</summary>
     void Do(string name)
     {
-        if (name is not "Hold beam") _holds = false; switch (name)
+        if (name is not "Hold beam") _holds = false; if (name is not "Strike") _strikes = false; switch (name)
         {
-            case "Attack": NextManner(); break; case "Quiet": Hush(); break; case "Field": SwitchField(); break; case "Hold beam": Holds1(); break;
+            case "Attack": NextManner(); break; case "Formation": _form = _form switch { null => Rules.FormationKind.Wedge, Rules.FormationKind.Wedge => Rules.FormationKind.Line, Rules.FormationKind.Line => Rules.FormationKind.Column, _ => null }; break; case "Quiet": Hush(); break; case "Field": SwitchField(); break; case "Hold beam": Holds1(); break; case "Launch": case "Come home": LaunchOrHome(); break; case "Strike": Strike1(); break;
             case "Stop": _turns = false; Give(_chosen.Select(Rules.SpaceOrder.Stop).ToArray()); break;
             case "Back up": _turns = false; _backing = !_backing && _chosen.Count > 0; break;
             case "Turn": _backing = false; _turns = !_turns && _chosen.Count > 0; break;
