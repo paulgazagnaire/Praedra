@@ -43,7 +43,8 @@ public sealed class SimpleEnemy : ISpaceCommander
         var big = own.Where(s => Heavy(s.Class)).ToList();
         foreach (var s in big) Lead(v, s, enemies, orders);
         var small = own.Where(s => !Heavy(s.Class)).ToList();
-        for (int i = 0; i < small.Count; i++) Follow(v, small[i], i, small.Count, big, enemies, orders);
+        if (_side == 0 || v.Tick >= v.Scene.SmallWaitTicks) // rule: m7-space-battle §18.7
+            for (int i = 0; i < small.Count; i++) Follow(v, small[i], i, small.Count, big, enemies, orders);
         _wings.Think(v, orders);
         return orders;
     }
