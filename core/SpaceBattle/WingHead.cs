@@ -10,6 +10,7 @@ public sealed class WingHead
     private const int ThinkTicks = 10;              // no order more often than once a second. rule: m7-space-battle §18
     private const long StrikeMm = 6_000_000;        // a target for the bombers lies so near to one of their ships at most. rule: m7-space-battle §14.10
     private const int OpenPercent = 25, ShutPercent = 50; // of its shield: they go below this, and turn back above that. rule: m7-space-battle §14.10
+    private const int MendedPercent = 80;           // of its hull: aboard it stays until then. rule: m7-space-battle §14.6
     private const long GuardMm = 2_500_000;         // an enemy squadron so near to a bomber is taken by the dogfighters. rule: m7-space-battle §14.10
 
     private readonly int _side;
@@ -26,7 +27,10 @@ public sealed class WingHead
         foreach (var wing in own.GroupBy(f => f.Carrier).OrderBy(g => g.Key).Select(g => g.ToList()))
         {
             var bombers = wing.Where(f => f.Class.Fighter!.Bomber).ToList();
-            var armed = bombers.Where(f => f.Torpedoes > 0 && f.State != FighterState.Rearming).ToList();
+            int home = v.Data.Params.WingHomePercent;
+            // one that has just come home badly hurt mends first. rule: m7-space-battle §14.6
+            bool Fit(FighterView f) => home == 0 || f.Hull * 100 >= f.Class.HullMilli * (long)(f.Motion == null ? Math.Max(home, MendedPercent) : home);
+            var armed = bombers.Where(f => f.Torpedoes > 0 && f.State != FighterState.Rearming && Fit(f)).ToList();
             // from where they start: their ship, or the first of them that is out
             var at = ships.FirstOrDefault(s => s.Id == wing[0].Carrier)?.Motion ?? wing.Select(f => f.Motion).FirstOrDefault(m => m != null) ?? default;
             int now = armed.Select(f => f.Order).FirstOrDefault(o => o is { Kind: SpaceOrderKind.Attack } && enemies.Any(e => e.Id == o.Target))?.Target ?? -1;
@@ -42,7 +46,7 @@ public sealed class WingHead
                 else if (f.Motion != null && f.Order is { Kind: SpaceOrderKind.Attack } and { } on && enemies.Any(e => e.Id == on.Target)) Home(f);
             }
             var strikers = bombers.Where(f => f.Motion != null).ToList();
-            foreach (var f in wing.Where(f => !f.Class.Fighter!.Bomber))
+            foreach (var f in wing.Where(f => !f.Class.Fighter!.Bomber && Fit(f)))
             {
                 bool hunts = f.Order is { Kind: SpaceOrderKind.Attack } o && foes.Any(e => e.Id == o.Target);
                 if (hunts) continue;

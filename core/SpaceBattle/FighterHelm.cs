@@ -6,14 +6,24 @@ public sealed record FighterKind(int Torpedoes, SpaceBattery? Tube)
     public bool Bomber => Torpedoes > 0;
 }
 
-/// <summary>A ship as the helm of a squadron looks at it: the two ends of its hull line now, and how far each moves in a tick while it flies and turns on as it does. Millimetres.</summary>
-internal readonly record struct HullLine(int Id, long AX, long AY, long BX, long BY, long AVX, long AVY, long BVX, long BVY)
+/// <summary>A ship as the helm of a squadron looks at it: the two ends of its hull line now, and how far each moves in a tick while it flies and turns on as it does. Millimetres.
+/// Its speed goes on changing as in this tick (GX, GY), when it brakes until it stands (Until).</summary>
+internal readonly record struct HullLine(int Id, long AX, long AY, long BX, long BY, long AVX, long AVY, long BVX, long BVY, long GX, long GY, int Until)
 {
-    public static HullLine Of(int id, SpaceClass c, in Motion m)
+    /// <summary>The two ends so many ticks ahead.</summary>
+    public (long AX, long AY, long BX, long BY) After(int ticks)
+    {
+        long k = Math.Min(ticks, Until), sum = k * (k + 1) / 2, x = GX * sum, y = GY * sum;
+        return (AX + AVX * k + x, AY + AVY * k + y, BX + BVX * k + x, BY + BVY * k + y);
+    }
+
+    public static HullLine Of(int id, SpaceClass c, in Motion m, long wasVX, long wasVY)
     {
         var (ax, ay) = Sight.OnHull(c, m, 500); var (bx, by) = Sight.OnHull(c, m, -500);
         long vx = m.VX / 1000, vy = m.VY / 1000, tx = (ay - m.Ymm) * m.W / 57_295_780, ty = (m.Xmm - ax) * m.W / 57_295_780; // the bow end swings by its turn in radians
-        return new HullLine(id, ax, ay, bx, by, vx + tx, vy + ty, vx - tx, vy - ty);
+        long gx = (m.VX - wasVX) / 1000, gy = (m.VY - wasVY) / 1000, slows = SpaceMath.Length(gx, gy);
+        bool brakes = slows > 0 && gx * vx + gy * vy < 0;
+        return new HullLine(id, ax, ay, bx, by, vx + tx, vy + ty, vx - tx, vy - ty, brakes ? gx : 0, brakes ? gy : 0, brakes ? (int)(SpaceMath.Length(vx, vy) / slows) : int.MaxValue);
     }
 }
 
@@ -72,7 +82,8 @@ internal sealed class FighterHelm
         if (!ships) return true;
         foreach (var h in _hulls)
         {
-            if (Routes.Near(h.AX + h.AVX * ticks, h.AY + h.AVY * ticks, h.BX + h.BVX * ticks, h.BY + h.BVY * ticks, x, y) < _room + ticks * DriftMm) return false;
+            var (ax, ay, bx, by) = h.After(ticks);
+            if (Routes.Near(ax, ay, bx, by, x, y) < _room + ticks * DriftMm) return false;
         }
         return true;
     }
@@ -149,7 +160,7 @@ internal sealed class FighterHelm
         long near = long.MaxValue;
         for (int k = 1; ; k++)
         {
-            foreach (var h in _hulls) near = Math.Min(near, Routes.Near(h.AX + h.AVX * k, h.AY + h.AVY * k, h.BX + h.BVX * k, h.BY + h.BVY * k, m.Xmm, m.Ymm));
+            foreach (var h in _hulls) { var (ax, ay, bx, by) = h.After(k); near = Math.Min(near, Routes.Near(ax, ay, bx, by, m.Xmm, m.Ymm)); }
             if (k > LookTicks) return near;
             Step(c, ref m, turn, Toward(c, m.Speed, speed));
         }
