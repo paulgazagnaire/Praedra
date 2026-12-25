@@ -10,7 +10,7 @@ public sealed class Shallows : SpaceMap
 {
     public override string Id => First;
     public override string Title => "The Shallows";
-    public override string Words => "Open space with room to turn. Two great rocks to slip behind, and one cloud to hide in.";
+    public override string Words => "Open space, two great rocks, one cloud to hide in.";
     public override IReadOnlyList<SpaceRocks.Rock> Rocks { get; } = SpaceRocks.Field();
     public override IEnumerable<CloudLook> Clouds() { yield return new CloudLook((-4030, 1960, 1100), (-3030, 1560, 900), (-4630, 1160, 800)); }
 
@@ -29,6 +29,7 @@ public sealed class Shallows : SpaceMap
         for (int i = 0; i < 4; i++) yield return new StrewnLook(SpaceForms.Rock(61 + i, 7), BodyStuff.Stone, all[i].ToArray()) { Look = Pebble };
     }
     public override float Dust => 1;
+    public override Color ChartGas => new("#5f9079"); public override Color ChartSolid => new("#b5a493");
     static readonly BodyLook Pebble = BodyLook.Of(BodyStuff.Stone) with { Dark = new(0.030f, 0.040f, 0.036f), Pale = new(0.100f, 0.118f, 0.104f), Dust = new(0.085f, 0.105f, 0.092f), Tile = 210 };
 
     public override void Sky(SpaceSky sky)
@@ -36,7 +37,7 @@ public sealed class Shallows : SpaceMap
         sky.Add(new SpacePlanet
         {
             At = new Vector3(19000, -60000, -41000), Radius = 22500, Kind = PlanetKind.Dry, Seed = 11, Scale = 1.5f, Mountains = 0.8f, Clouds = 0.42f, Craters = 0.2f,
-            Colours = [Ink.Of("#3b262b"), Ink.Of("#78493f"), Ink.Of("#a87862"), Ink.Of("#ccae98"), Ink.Of("#e8dcd2")], CloudColour = Ink.Of("#dccfc6"), Air = Ink.Of("#e2b4ae"), Dusk = Ink.Of("#8d4450"),
+            Colours = [Ink.Of("#33272b"), Ink.Of("#694a42"), Ink.Of("#957364"), Ink.Of("#bca796"), Ink.Of("#ddd4cb")], CloudColour = Ink.Of("#d2c8c0"), Air = Ink.Of("#e2b8b0", 1.5f), Dusk = Ink.Of("#76434e"), Bright = 0.66f, // ground under a fight: calm and dark, only its edge is bright
         });
         sky.Add(new SpaceMoon { At = new Vector3(-52000, -78000, 40000), Radius = 5200, Seed = 5, Colours = [Ink.Of("#3b3a40"), Ink.Of("#75706c"), Ink.Of("#a8a094")] });
         sky.Add(new SpaceMoon { At = new Vector3(118000, -128000, 34000), Radius = 5000, Seed = 9, Colours = [Ink.Of("#54404a"), Ink.Of("#8f7476"), Ink.Of("#c7b2a4")] });

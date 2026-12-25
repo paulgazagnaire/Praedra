@@ -19,8 +19,10 @@ public abstract class SpaceMap
     public abstract string Id { get; }
     /// <summary>"The Rings".</summary>
     public abstract string Title { get; }
-    /// <summary>One line for the player: what this place is good for.</summary>
+    /// <summary>One plain line for the player, ten words at most: "Thick clouds hide whole fleets."</summary>
     public abstract string Words { get; }
+    /// <summary>The two colours of its chart on the page before the battle: thick gas, and what is solid.</summary>
+    public virtual Color ChartGas => new("#6f8f88"); public virtual Color ChartSolid => new("#a9a69c");
     /// <summary>Where the light comes from, how high, its colour and strength, and the weak light on the dark sides.</summary>
     public virtual SunLook Sun => new();
     /// <summary>The gas sheet and the veils under it; null: this place has none.</summary>
