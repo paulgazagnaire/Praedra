@@ -188,11 +188,11 @@ internal static class Routes
         {
             var c = all[i];
             long far = SpaceMath.Length(c.X, c.Y);
-            if (far + c.R >= fieldMm && far > 0 && Tie(i, n, Cross(sx, sy, gx, gy, (c.X, c.Y, c.X * 2 * fieldMm / far, c.Y * 2 * fieldMm / far)))) return true;
+            if (far + c.R >= fieldMm && far > 0 && Tie(i, n, Parts(sx, sy, gx, gy, (c.X, c.Y, c.X * 2 * fieldMm / far, c.Y * 2 * fieldMm / far)))) return true;
             for (int j = 0; j < i; j++)
             {
                 long dx = c.X - all[j].X, dy = c.Y - all[j].Y, r = c.R + all[j].R;
-                if (Math.Abs(dx) < r && Math.Abs(dy) < r && dx * dx + dy * dy < r * r && Tie(i, j, Cross(sx, sy, gx, gy, (c.X, c.Y, all[j].X, all[j].Y)))) return true;
+                if (Math.Abs(dx) < r && Math.Abs(dy) < r && dx * dx + dy * dy < r * r && Tie(i, j, Parts(sx, sy, gx, gy, (c.X, c.Y, all[j].X, all[j].Y)))) return true;
             }
         }
         return false;
@@ -578,6 +578,16 @@ internal static class Routes
             if (n > 0) _heap[at] = e;
             return top;
         }
+    }
+
+    /// <summary>
+    /// The same for counting how often a ring crosses the line: a middle that lies exactly on the line belongs to one side of it. With <see cref="Cross"/> the way over such a middle counted as two
+    /// crossings and the one beside it as one, and an open place straight ahead behind a dock was taken for shut off (the Yard, 2026-12-25). rule: m7-space-battle §7.4
+    /// </summary>
+    private static bool Parts(long ax, long ay, long bx, long by, (long X1, long Y1, long X2, long Y2) w)
+    {
+        static bool Right(long ax, long ay, long bx, long by, long px, long py) => (bx - ax) * (py - ay) - (by - ay) * (px - ax) >= 0;
+        return Right(ax, ay, bx, by, w.X1, w.Y1) != Right(ax, ay, bx, by, w.X2, w.Y2) && Right(w.X1, w.Y1, w.X2, w.Y2, ax, ay) != Right(w.X1, w.Y1, w.X2, w.Y2, bx, by);
     }
 
     private static bool Cross(long ax, long ay, long bx, long by, (long X1, long Y1, long X2, long Y2) w)
