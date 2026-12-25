@@ -23,14 +23,16 @@ public partial class SpaceCommand
     void Menus()
     {
         if (!_right || Over || Watching || _page != null || _chosen.Count == 0) { _menu = []; _menuOver = -1; return; }
-        if (!MenuUp && !_drawn && _drop == null && !_strikes && !_holds && !_backing && !_turns && !Input.IsKeyPressed(Key.Shift) && _real - _heldSince >= MenuAfter) { _menu = Choices(); Offered = _menu.Length; _menuAt = Pointer; if (_menu.Length < 2) _menu = []; else LayMenu(); }
-        _menuOver = !MenuUp || Pointer.DistanceTo(_menuAt) < MenuNear ? -1 : Enumerable.Range(0, _menu.Length).MinBy(i => _menu[i].Box.GetCenter().DistanceTo(Pointer));
+        if (!MenuUp && !_drawn && _drop == null && !_strikes && !_holds && !_backing && !_turns && !Input.IsKeyPressed(Key.Shift) && _real - _heldSince >= MenuAfter) { _menu = Choices(); Offered = _menu.Length; _menuAt = _menuFrom = Pointer; _menuMoved = false; if (_menu.Length < 2) _menu = []; else LayMenu(); }
+        _menuOver = MenuUp ? OnMenu() : -1;
     }
+    Vector2 _menuFrom; bool _menuMoved; // near the edge of the picture the ring comes up beside the pointer, and one of its choices may lie right under it: that one counts only once the pointer has moved
+    int OnMenu() { _menuMoved |= Pointer.DistanceTo(_menuFrom) > 8; return !_menuMoved || Pointer.DistanceTo(_menuAt) < MenuNear ? -1 : Enumerable.Range(0, _menu.Length).MinBy(i => _menu[i].Box.GetCenter().DistanceTo(Pointer)); }
     /// <summary>The button comes up. True: it was on one of the choices, and that is done.</summary>
     bool TakeMenu()
     {
         if (!MenuUp) return false; Menus1(); var c = _menuOver >= 0 ? _menu[_menuOver] : null; _menu = []; _menuOver = -1; if (c == null) return false; Did("menu"); if (c.Does != null) c.Does(); else Give(c.Orders); return true;
-        void Menus1() { _menuOver = Pointer.DistanceTo(_menuAt) < MenuNear ? -1 : Enumerable.Range(0, _menu.Length).MinBy(i => _menu[i].Box.GetCenter().DistanceTo(Pointer)); }
+        void Menus1() => _menuOver = OnMenu();
     }
 
     RingItem[] Choices()
@@ -68,7 +70,7 @@ public partial class SpaceCommand
             float a = i * Mathf.Tau / _menu.Length; var way = new Vector2(MathF.Sin(a), -MathF.Cos(a)); var mid = _menuAt + way * new Vector2(MenuFar * 1.12f, MenuFar); float wide = SpacePane.Wide(_menu[i].Name) + 12; var box = new Rect2((mid - Vector2.One * MenuSide / 2).Round(), Vector2.One * MenuSide);
             var word = Math.Abs(way.X) > 0.2f ? new Vector2(way.X > 0 ? box.End.X + 4 : box.Position.X - 4 - wide, box.Position.Y + 9) : new Vector2(mid.X - wide / 2, way.Y < 0 ? box.Position.Y - 26 : box.End.Y + 4); _menu[i].Box = box; _menu[i].Word = new Rect2(word.Round(), new Vector2(wide, 22)); all = all.Merge(_menu[i].Box).Merge(_menu[i].Word);
         }
-        var size = Wide; var move = new Vector2(Math.Max(6 - all.Position.X, 0) + Math.Min(size.X - 6 - all.End.X, 0), Math.Max(6 - all.Position.Y, 0) + Math.Min(size.Y - 6 - all.End.Y, 0)).Round(); foreach (var c in _menu) { c.Box = new Rect2(c.Box.Position + move, c.Box.Size); c.Word = new Rect2(c.Word.Position + move, c.Word.Size); }
+        var size = Wide; var move = new Vector2(Math.Max(6 - all.Position.X, 0) + Math.Min(size.X - 6 - all.End.X, 0), Math.Max(6 - all.Position.Y, 0) + Math.Min(size.Y - 6 - all.End.Y, 0)).Round(); _menuAt += move; foreach (var c in _menu) { c.Box = new Rect2(c.Box.Position + move, c.Box.Size); c.Word = new Rect2(c.Word.Position + move, c.Word.Size); }
     }
 
     void WriteMenu(SpacePane p)
