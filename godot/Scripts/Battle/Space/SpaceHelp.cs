@@ -23,6 +23,7 @@ public static class SpaceHelp
             ("Orders", "The buttons below, or their keys", "The buttons below, or their keys"),
             ("Which side to the enemy", "Click that side on the ship's picture", "Tap that side on the ship's picture"),
             ("The next idle ship, all ships", $"Tab, {(OS.GetName() == "macOS" ? "Cmd" : "Ctrl")} + {K(Key.A)}", $"Tab, {(OS.GetName() == "macOS" ? "Cmd" : "Ctrl")} + {K(Key.A)}"),
+            ("Hide behind a rock", "Right click on the rock", "Tap on the rock with two fingers"),
             ("Every way, reach and sight", $"Hold {option}", $"Hold {option}"),
             ("Go to a ship", "Click its icon, its line or its news", "Tap its icon, its line or its news"),
             ("Look elsewhere", TacticalLook.SlideKeys, "Two fingers"),

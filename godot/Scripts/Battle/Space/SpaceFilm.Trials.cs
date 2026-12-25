@@ -14,7 +14,7 @@ public partial class SpaceFilm
 
     void Try()
     {
-        if (_over) return; if (_play == null) { GetViewport().Disable3D = true; if (!Real && Opt("shots", "") == "") RenderingServer.ViewportSetActive(GetViewport().GetViewportRid(), false); /* nobody looks, and a machine without a graphics chip draws slowly */ _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "place" => Places(), "ring" => RingMenu(), "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "open" => Opened(), "words" => Worded(), "fell" => Fallen(), "wing" => Winged(), "last" => Lasts(), "broke" => Broke(), "leave" => Leaving(), "close" => Closely(), "ciws" => Streams(), "live" => Live(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
+        if (_over) return; if (_play == null) { GetViewport().Disable3D = true; if (!Real && Opt("shots", "") == "") RenderingServer.ViewportSetActive(GetViewport().GetViewportRid(), false); /* nobody looks, and a machine without a graphics chip draws slowly */ _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "place" => Places(), "ring" => RingMenu(), "cover" => CoverTrial(), "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "open" => Opened(), "words" => Worded(), "fell" => Fallen(), "wing" => Winged(), "last" => Lasts(), "broke" => Broke(), "leave" => Leaving(), "close" => Closely(), "ciws" => Streams(), "live" => Live(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
         _now += Real ? (float)GetProcessDeltaTime() : Dt; if (_play.MoveNext()) return; _over = true; foreach (var (row, (good, of)) in _rows) GD.Print($"{(good == of ? "ok  " : "no  ")} {row}: {good} of {of}"); GD.Print($"{_good} of {_tried}. {_c.Costs}"); GetTree().Quit(_good == _tried && _tried > 0 ? 0 : 1);
     }
 
@@ -43,7 +43,7 @@ public partial class SpaceFilm
     void Over(Vector3 at, float across, float turn) => _c.Eye.Set(at, across, turn);
     Vector3 Middle() { var all = View.Ships.Select(s => _c.Scene.Ships[s.Id].Flight.Place(_c.Clock)).ToArray(); return all.Aggregate(Vector3.Zero, (a, b) => a + b) / all.Length; }
 
-    IEnumerable<int> Choose(int ship) { if (_c.Chosen.Count > 0) Hit(Key.Escape); yield return 0; Hit(ship == Own(0) ? Key.Key1 : Key.Key2); yield return 0; yield return 0; }
+    IEnumerable<int> Choose(int ship) { if (_c.Chosen.Count > 0) Hit(Key.Escape); yield return 0; Hit(_c.KeyOf(ship)); yield return 0; yield return 0; }
     int Own(int n) => Mine().ElementAtOrDefault(n);
     IEnumerable<int> Press(string button) { foreach (int i in Go(() => _c.ButtonAt(button), 0.15f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; }
 

@@ -16,11 +16,14 @@ public partial class SpaceCommand
     bool MenuUp => _menu.Length > 0; /// <summary>For the checks: the choices of the ring and where they stand, in points of the picture; the one under the pointer.</summary>
     public IEnumerable<(string Name, Vector2 At)> MenuShows => _menu.Select(c => (c.Name, c.Box.GetCenter() * (GetViewportRect().Size / Wide))); public string MenuOn => _menuOver >= 0 ? _menu[_menuOver].Name : "";
 
+    /// <summary>For the check: how many choices there were the last time; one alone is the plain click and brings up nothing.</summary>
+    public int Offered { get; private set; }
+
     /// <summary>Every picture: it comes up once the button has been still for a third of a second, and the pointer picks from it.</summary>
     void Menus()
     {
         if (!_right || Over || _page != null || _chosen.Count == 0) { _menu = []; _menuOver = -1; return; }
-        if (!MenuUp && !_drawn && _drop == null && !_strikes && !_holds && !_backing && !_turns && !Input.IsKeyPressed(Key.Shift) && _real - _heldSince >= MenuAfter) { _menu = Choices(); _menuAt = Pointer; if (_menu.Length < 2) _menu = []; else LayMenu(); }
+        if (!MenuUp && !_drawn && _drop == null && !_strikes && !_holds && !_backing && !_turns && !Input.IsKeyPressed(Key.Shift) && _real - _heldSince >= MenuAfter) { _menu = Choices(); Offered = _menu.Length; _menuAt = Pointer; if (_menu.Length < 2) _menu = []; else LayMenu(); }
         _menuOver = !MenuUp || Pointer.DistanceTo(_menuAt) < MenuNear ? -1 : Enumerable.Range(0, _menu.Length).MinBy(i => _menu[i].Box.GetCenter().DistanceTo(Pointer));
     }
     /// <summary>The button comes up. True: it was on one of the choices, and that is done.</summary>

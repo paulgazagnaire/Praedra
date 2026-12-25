@@ -56,7 +56,7 @@ public partial class SpaceCommand
         if (on >= 0 && _chosen.Count == 1 && _chosen[0] == on) on = -1;
         if (_holds) return on >= 0 && !Mine(on) ? HoldOrders(on) : []; if (on >= 0) return Mine(on) ? _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray() : _chosen.Select(i => Rules.SpaceOrder.Attack(i, on, MannerOf(i))).ToArray();
         if (!add && !_backing && look == null && Unknown(p) is { } heard) return _chosen.Select(i => Rules.SpaceOrder.Towards(i, heard.Number, MannerOf(i))).ToArray();
-        var goal = Ground(p); var mid = _chosen.Select(From).Aggregate(Vector3.Zero, (a, b) => a + b) / _chosen.Count; int? facing = look is Vector2 l ? Facing(goal, Ground(l)) : null;
+        var goal = _chosen.Count == 1 ? Snug(_chosen[0], Ground(p)) : Ground(p); var mid = _chosen.Select(From).Aggregate(Vector3.Zero, (a, b) => a + b) / _chosen.Count; int? facing = look is Vector2 l ? Facing(goal, Ground(l)) : null;
         if (_form is { } form && _chosen.Count > 1 && !_backing && !add) { var to = SpaceLog.Mm(goal); return [.. Rules.Formation.Orders(_view, _chosen, form, to.X, to.Y, facing)]; }
         return _chosen.Select(i =>
         {
@@ -78,7 +78,7 @@ public partial class SpaceCommand
     Rules.SpaceOrder[] Dragged(Vector2 p)
     {
         if (Retreats(_gripShip)) { var set = Set(_gripShip); return _grip == Grip.Point && _gripPoint < set.Length ? [Rules.SpaceOrder.Retreat(_gripShip, [.. set.SetItem(_gripPoint, SpaceLog.Mm(Ground(p)))])] : []; } if (OrderOf(_gripShip) is not { Kind: Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back } o || End(_gripShip) is not { } end) return []; var left = Left(_gripShip); o = o with { Points = left }; var at = SpaceLog.Mm(Ground(p));
-        return [_grip switch { Grip.Look => o with { Facing = Facing(end.At, Ground(p)) }, Grip.End => o with { Points = left.SetItem(left.Length - 1, SpaceLog.Mm(Ground(p) + _gripOff)) }, _ => _gripPoint < left.Length ? o with { Points = left.SetItem(_gripPoint, at) } : o }];
+        return [_grip switch { Grip.Look => o with { Facing = Facing(end.At, Ground(p)) }, Grip.End => o with { Points = left.SetItem(left.Length - 1, SpaceLog.Mm(Snug(_gripShip, Ground(p) + _gripOff))) }, _ => _gripPoint < left.Length ? o with { Points = left.SetItem(_gripPoint, at) } : o }];
     }
 
     void Drop(int ship, int point) { var left = Set(ship); if (point < left.Length) Give([Retreats(ship) ? Rules.SpaceOrder.Retreat(ship, [.. left.RemoveAt(point)]) : OrderOf(ship) with { Points = left.RemoveAt(point) }]); }
@@ -185,7 +185,7 @@ public partial class SpaceCommand
         foreach (var o in _want) { var way = _shown?.Ways.FirstOrDefault(w => w.Order.Ship == o.Ship); if (o.Kind == Rules.SpaceOrderKind.Retreat) Points(o, way?.Plan, way?.Ahead ?? o.Points.Length + 1, places); else if (o.Leader < 0) Points(o.Points, o.Ship, places, way?.Ahead ?? o.Points.Length); }
         foreach (var (ship, at, nose) in _ghosts)
         {
-            var way = _shown?.Ways.FirstOrDefault(w => w.Order.Ship == ship); var plan = way?.Plan; bool leaves = way?.Order.Kind == Rules.SpaceOrderKind.Retreat; Lies(ship, at, nose, plan == null || way.Ahead > 0 ? null : leaves ? LeavesIn(way.LeavesAt) : null, places, places ? 1 : Back);
+            var way = _shown?.Ways.FirstOrDefault(w => w.Order.Ship == ship); var plan = way?.Plan; bool leaves = way?.Order.Kind == Rules.SpaceOrderKind.Retreat; Lies(ship, at, nose, plan == null || way.Ahead > 0 ? null : leaves ? LeavesIn(way.LeavesAt) : null, places, places ? 1 : Back); if (places && !leaves && _ghosts.Count == 1) DrawCover(ship, at, nose);
             if (places && !leaves && _circles && _ghosts.Count == 1) Guns(_view.Ship(ship).Class, at, nose, Way * Back, Fires(plan == null ? null : _shown.Ways[0].Lines)); if (_late) _turning.Add(Beside(ship, at));
         }
         if (aim >= 0)
