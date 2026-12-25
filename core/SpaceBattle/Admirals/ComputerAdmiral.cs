@@ -16,6 +16,8 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     private const int LookTicks = 5;              // it puts its picture in order twice a second
     private const long ContactSpareMm = 600_000;  // the fight begins when an enemy is this near to the reach of either
     private const int LostTicks = 150;            // nobody in sight for so long: the fight is over for now, it searches
+    private const int DryTicks = 600;             // it has hurt nobody for so long: no more flying about, everybody attacks. rule: m7-space-battle §30.6
+    private const int EnoughTicks = 1200, WeakPercent = 80; // nor for so long, and it has less left than this against them: it goes home
 
     private enum Stage { Approach, Fight, Search }
 
@@ -28,8 +30,9 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     private readonly List<string> _story = new();
     private AdmiralDials _d = null!;
     private Stage _stage;
-    private bool _left, _planned;
-    private int _seenAt;
+    private bool _left, _planned, _enough;
+    private int _seenAt, _hurtAt = -1;             // when it saw somebody last, and when it hurt somebody last; -1 = the fight has not begun
+    private readonly SortedDictionary<int, long> _hulls = new(); // of the enemies, as it knew them last
 
     /// <param name="number">The same fleets and another number: often another plan.</param>
     public ComputerAdmiral(int side, AdmiralGrade grade, ulong number)
@@ -51,9 +54,9 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     {
         _orders.Clear();
         _d ??= v.Data.Admirals[(int)_grade];
-        if (v.Helpless == _side)
+        if (v.Helpless == _side || _enough)
         {
-            // nothing it has left can hurt anybody: all of them leave together. rule: m7-space-battle §15.3, §30.6
+            // nothing it has left can hurt anybody, or it has not for minutes and is the weaker one: all of them leave together. rule: m7-space-battle §15.3, §30.6
             if (!_left) { _p.Look(v); foreach (var s in _p.Own.Concat(_p.Spent)) Away(s); }
             _left = true;
             return _orders.ToArray();
@@ -72,6 +75,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (_p.Own.Count == 0) return;
         Rear();
         if (_p.Seen.Count > 0) _seenAt = v.Tick;
+        Hurts();
         if (!_planned) { _planned = true; ChoosePlan(); }
         if (_stage != Stage.Fight && Contact()) { _stage = Stage.Fight; Loud(); }
         else if (_stage == Stage.Fight && v.Tick - _seenAt > LostTicks) { _stage = Stage.Search; _quietSince = v.Tick; }
@@ -81,6 +85,22 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         else Told();
         Fields();
         Listen();
+    }
+
+    private bool Dry => _hurtAt >= 0 && _p.Tick - _hurtAt > DryTicks;
+
+    /// <summary>Whether its ships still get anything done, and when it is time to go home. rule: m7-space-battle §30.6</summary>
+    private void Hurts()
+    {
+        foreach (var f in _p.Foes)
+        {
+            if (_hulls.TryGetValue(f.Id, out long was) && f.Hull < was) _hurtAt = _p.Tick;
+            _hulls[f.Id] = f.Hull;
+        }
+        if (_hurtAt < 0 || _p.Tick - _hurtAt <= EnoughTicks) return;
+        long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
+        if (own * 100 < foes * WeakPercent) _enough = true;
+        else _hurtAt = _p.Tick - DryTicks;
     }
 
     /// <summary>An enemy that counts is nearly in reach, or one of its own is under fire.</summary>

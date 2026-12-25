@@ -58,7 +58,7 @@ public sealed partial class ComputerAdmiral
         if (!_toldAt.TryGetValue(s.Id, out int at) || _p.Tick - at >= KeepTicks) return false;
         return o.Kind switch
         {
-            SpaceOrderKind.Move => Picture.Far(s.Motion, o.Points[^1]) > DoneMm,
+            SpaceOrderKind.Move => !Dry && Picture.Far(s.Motion, o.Points[^1]) > DoneMm,
             SpaceOrderKind.Attack => _p.Foe(o.Target) != null,
             SpaceOrderKind.Escort => _p.Mine(o.Target) != null,
             _ => false,
@@ -128,7 +128,7 @@ public sealed partial class ComputerAdmiral
         if (i < 0) yield break;
         var ship = own[i];
         var had = jobs[i];
-        long now = _table!.Play(jobs, _d.AheadS), best = now + (ship.Order == null ? 0 : Margin);
+        long now = _table!.Play(jobs, _d.AheadS), best = Dry && ship.Order?.Kind == SpaceOrderKind.Move ? long.MinValue : now + (ship.Order == null ? 0 : Margin);
         bool dies = _table.After[i].Gone;
         SpaceOrder? pick = null;
         yield return true;
@@ -149,7 +149,7 @@ public sealed partial class ComputerAdmiral
     private IEnumerable<(Job, SpaceOrder)> Options(ShipView s, List<ShipView> own, List<Known> foes)
     {
         foreach (var f in Near(s, foes)) yield return (new Job(Errand.Attack, own.Count + foes.IndexOf(f)), SpaceOrder.Attack(s.Id, f.Id));
-        if (Picture.Drifts(s)) yield break;
+        if (Picture.Drifts(s) || Dry) yield break;
         // the other manners only at the one it is at already, or at the nearest: they are ways to go about it, not other targets. rule: m7-space-battle §23
         if (_d.Manners && !s.Class.Small)
         {
