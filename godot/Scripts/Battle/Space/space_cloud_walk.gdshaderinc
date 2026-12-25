@@ -41,6 +41,7 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 	float jitter = fract(52.9829189 * fract(dot(floor(point), vec2(0.06711056, 0.00583715))));
 	float ds = clamp(0.0045 * length(at - eye), 0.62, 1.5); // far away a longer step is as good
 	float t = t0 + ds * jitter, through = 1.0;
+	int edge_at = hard > 2.0 ? 0 : 2; // a hard cloud: 0 outside, 1 looks once more half a step earlier, 2 inside. Its edge is then found twice as well as the steps are long
 	float toward = pow(max(dot(d, sun_dir), 0.0), 3.0); // thin edges shine when one looks towards the sun
 	vec3 c = vec3(0.0), sun_c = sun_colour * 3.0 * (1.0 + 0.8 * toward);
 	vec3 per = 0.5 / half_size;
@@ -49,14 +50,15 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 		vec3 p = eye + d * t;
 		vec4 v = textureLod(block, (p - at) * per + 0.5, 0.0);
 		float q = (v.r - 0.5) * 2.5;
-		if (q <= -0.15) { t += max(v.a * SKIP, ds); continue; }
+		if (q <= -0.15) { if (edge_at == 1) { t += 0.5 * ds; edge_at = 2; } else { t += max(v.a * SKIP, ds); if (hard > 2.0) edge_at = 0; } continue; }
 		vec3 o = p - vec3(wind.x, 0.0, wind.y) * dot(p.xz, wind) * 0.70; vec2 f2 = textureLod(fine_map, o * 0.083, 0.0).rg; // drawn out along the wind
 		float fine = mix(f2.r, f2.g, threads * 0.45);
 		if (threads > 0.0) fine = mix(fine, textureLod(fine_map, o * vec3(0.031, 0.037, 0.029) + fine * 0.05, 0.0).g * 1.15, 0.55); // long wisps, bent by the small ones
 		float raw = fine; fine = mix(0.42, fine, grain);
 		q = clamp((q + (fine - 0.42) * mix(0.30, 0.62, threads)) * hard, 0.0, 1.0);
-		t += ds;
-		if (q <= 0.004) continue;
+		if (q <= 0.004) { if (edge_at == 1) { t += 0.5 * ds; edge_at = 2; } else { t += ds; if (hard > 2.0) edge_at = 0; } continue; }
+		if (edge_at == 0) { t -= 0.5 * ds; edge_at = 1; continue; }
+		t += ds; edge_at = 2;
 		float s = v.g * sqrt(v.g) * (0.45 + 1.0 * fine) * mix(0.10, 1.45, smoothstep(-0.75, 0.75, dot(p.xz - at.xz, across))); // the side towards the sun is the bright one
 		float high = clamp(p.y / up * 0.5 + 0.5, 0.0, 1.0);
 		float g = v.b * v.b;
