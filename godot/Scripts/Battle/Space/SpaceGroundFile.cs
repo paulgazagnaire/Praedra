@@ -26,21 +26,13 @@ public static class SpaceGroundFile
     public static Rules.SpaceScene Scene(string design, string setup)
     {
         if (!setup.StartsWith("map:", StringComparison.Ordinal)) return Rules.SpaceScene.Load(design, setup);
-        string id = setup[4..], file = Path.Combine(design, "space-maps", id + ".csv"); var first = Rules.SpaceScene.Load(design, "first"); if (!File.Exists(file)) file = Path.Combine(Kept, id + ".csv");
-        if (!File.Exists(file)) return id == SpaceMap.First ? first with { Name = id } : throw new FileNotFoundException($"no ground for the place {id}: write it with --space-still x outlines={id}", file);
-        var t = CsvTable.Load(file); long radius = 7500000; var rocks = new SortedDictionary<int, (string Kind, List<Rules.Circle> C)>(); var gas = new SortedDictionary<int, (string Kind, List<Rules.Circle> C)>(); var looks = new Dictionary<int, string>(); var sides = new (long X, long Y, int H)[] { (0, -6300000, 0), (0, 6300000, 180) };
-        for (int r = 0; r < t.RowCount; r++)
-        {
-            string kind = t.Get(r, "kind").Trim(), name = t.Get(r, "name").Trim(); int n = t.GetInt(r, "id"); if (kind == "look") { looks[n] = name; continue; } if (kind == "field") { radius = t.GetInt(r, "radius_m") * 1000L; continue; } long x = t.GetInt(r, "x_m") * 1000L, y = t.GetInt(r, "y_m") * 1000L;
-            if (kind == "side") { sides[n] = (x, y, t.GetInt(r, "heading_deg")); continue; } var d = kind == "gas" ? gas : rocks; if (!d.TryGetValue(n, out var s)) d[n] = s = (name, new()); s.C.Add(new Rules.Circle(x, y, t.GetInt(r, "radius_m") * 1000L));
-        }
-        static ImmutableArray<Rules.SpaceShape> Shapes(SortedDictionary<int, (string Kind, List<Rules.Circle> C)> d, Dictionary<int, string> looks) => d.Select(k => new Rules.SpaceShape(k.Key, k.Value.Kind, k.Value.C.ToImmutableArray()) { Look = looks?.GetValueOrDefault(k.Key) }).ToImmutableArray();
+        var first = Rules.SpaceScene.Load(design, "first"); var ground = Rules.SpaceGround.Load(design, setup[4..]); if (ground.Id == SpaceMap.First) return first with { Name = ground.Id };
         // the four ships as they stand to each other in the first battle, turned to where this side looks
         Rules.SpaceStart Stand(Rules.SpaceStart s)
         {
-            int side = s.Y < 0 ? 0 : 1; var (x, y, h) = sides[side]; double a = (h - side * 180) * Math.PI / 180, dx = s.X, dy = s.Y - (side == 0 ? -6300000 : 6300000); return s with { X = x + (long)(dx * Math.Cos(a) + dy * Math.Sin(a)), Y = y + (long)(-dx * Math.Sin(a) + dy * Math.Cos(a)), Heading = Rules.SpaceMath.Wrap(h * (long)Rules.SpaceMath.Degree) };
+            int side = s.Y < 0 ? 0 : 1; var (x, y, h) = ground.Sides[side]; double a = Rules.SpaceMath.Wrap(h - side * 180L * Rules.SpaceMath.Degree) / (double)Rules.SpaceMath.Degree * Math.PI / 180, dx = s.X, dy = s.Y - (side == 0 ? -6300000 : 6300000); return s with { X = x + (long)(dx * Math.Cos(a) + dy * Math.Sin(a)), Y = y + (long)(-dx * Math.Sin(a) + dy * Math.Cos(a)), Heading = h };
         }
-        return new Rules.SpaceScene(id, radius, Shapes(rocks, looks), Shapes(gas, null), first.Ships.Select(Stand).ToImmutableArray());
+        return new Rules.SpaceScene(ground.Id, ground.RadiusMm, ground.Rocks, ground.Gas, first.Ships.Select(Stand).ToImmutableArray());
     }
 
     // ---------------------------------------------------------------- writing: what is drawn becomes what stops a ship
