@@ -80,7 +80,7 @@ public partial class SpaceBefore : Control
 
     // ---------------------------------------------------------------- the charts
 
-    readonly Dictionary<(string Id, bool Big), ImageTexture> _charts = new(); int _chartsFor; readonly System.Collections.Concurrent.ConcurrentQueue<(int For, string Id, bool Big, Image Image)> _drawn = new(); bool _drawing;
+    readonly Dictionary<(string Id, bool Big), ImageTexture> _charts = new(); int _chartsFor; readonly System.Collections.Concurrent.ConcurrentQueue<(int For, string Id, bool Big, Sheet Sheet)> _drawn = new(); bool _drawing;
     /// <summary>Pixels of the screen for a point of the page.</summary>
     float Per => Math.Max(0.5f, GetViewport().GetScreenTransform().Scale.X);
     int Dots => Math.Max(1, Mathf.RoundToInt(2 * Per));
@@ -110,7 +110,7 @@ public partial class SpaceBefore : Control
 
     float _asked; public override void _Process(double delta)
     {
-        while (_drawn.TryDequeue(out var one)) if (one.For == _chartsFor) { _charts[(one.Id, one.Big)] = ImageTexture.CreateFromImage(one.Image); QueueRedraw(); }
+        while (_drawn.TryDequeue(out var one)) if (one.For == _chartsFor) { _charts[(one.Id, one.Big)] = one.Sheet.Texture(); QueueRedraw(); }
         if ((_asked += (float)delta) > 0.1f) { _asked = 0; Charts(); } if (_full.At > 0 && Time.GetTicksMsec() - _full.At > 1600) { _full = default; QueueRedraw(); }
     }
 

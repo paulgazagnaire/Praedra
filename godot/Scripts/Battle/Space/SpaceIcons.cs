@@ -443,7 +443,7 @@ public static class SpaceIcons
     // ---------------------------------------------------------------- a ship from above
 
     /// <summary>A ship from above, bow to the right, drawn from its model: points of the picture in a metre, and the picture itself.</summary>
-    public sealed class Plan { public Image Raw; public float Scale; ImageTexture _of; public ImageTexture Of => _of ??= ImageTexture.CreateFromImage(Raw); }
+    public sealed class Plan { public Sheet Raw; public float Scale; ImageTexture _of; public ImageTexture Of => _of ??= Raw.Texture(); }
     static readonly ConcurrentDictionary<(string, int), Plan> _plans = new();
     /// <summary>No longer than long points and no wider than wide. Its plates are shaded in four tones with the dots of the map, its edge is one bright line. It is worked out beside the window (see <see cref="SpaceCommand"/>), and once for each class.</summary>
     public static Plan From(SpaceShips.Kind k, int longest, int widest) => _plans.GetOrAdd((k.Name, longest), _ =>
@@ -456,11 +456,11 @@ public static class SpaceIcons
             for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { var p = new Vector2(x + 0.5f, y + 0.5f); float u = (B - p).Cross(C - p) / area, v = (C - p).Cross(A - p) / area, q = 1 - u - v; if (u < -0.001f || v < -0.001f || q < -0.001f) continue; float high = u * a.Y + v * b.Y + q * c.Y; int i = y * fw + x; if (high > top[i]) (top[i], light[i]) = (high, shade); }
         }
         // four tones: how the plate lies to the light, and a step down where something higher stands beside it
-        Color[] ink = [new("0b101b"), new("131b30"), new("1c2849"), new("2b3b68")]; var edge = new Color("6f86c0"); var im = Image.CreateEmpty(w, h, false, Image.Format.Rgba8); float tall = Math.Max(1, k.Size.Y); bool There(int x, int y) { if (x < 0 || y < 0 || x >= w || y >= h) return false; int many = 0; for (int j = 0; j < Fine; j++) for (int i = 0; i < Fine; i++) if (top[(y * Fine + j) * fw + x * Fine + i] > float.NegativeInfinity) many++; return many * 2 >= Fine * Fine; }
+        Color[] ink = [new("0b101b"), new("131b30"), new("1c2849"), new("2b3b68")]; var edge = new Color("6f86c0"); var im = new Sheet(w, h); float tall = Math.Max(1, k.Size.Y); bool There(int x, int y) { if (x < 0 || y < 0 || x >= w || y >= h) return false; int many = 0; for (int j = 0; j < Fine; j++) for (int i = 0; i < Fine; i++) if (top[(y * Fine + j) * fw + x * Fine + i] > float.NegativeInfinity) many++; return many * 2 >= Fine * Fine; }
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
         {
-            if (!There(x, y)) continue; if (!There(x - 1, y) || !There(x + 1, y) || !There(x, y - 1) || !There(x, y + 1)) { im.SetPixel(x, y, edge); continue; }
-            float high = High(x, y), lit = 0; for (int j = 0; j < Fine; j++) for (int i = 0; i < Fine; i++) lit += light[(y * Fine + j) * fw + x * Fine + i] / (Fine * Fine); float over = Math.Max(High(x - 1, y), High(x, y - 1)) - high; float tone = 0.15f + lit * 0.85f + Math.Clamp(-over / tall * 3, 0, 0.5f) - Math.Clamp(over / tall * 4, 0, 0.8f); int step = Math.Clamp((int)(tone * 3 + (Sieve(x, y) + 0.5f) / 64), 0, 3); im.SetPixel(x, y, ink[step]);
+            if (!There(x, y)) continue; if (!There(x - 1, y) || !There(x + 1, y) || !There(x, y - 1) || !There(x, y + 1)) { im.Set(x, y, edge); continue; }
+            float high = High(x, y), lit = 0; for (int j = 0; j < Fine; j++) for (int i = 0; i < Fine; i++) lit += light[(y * Fine + j) * fw + x * Fine + i] / (Fine * Fine); float over = Math.Max(High(x - 1, y), High(x, y - 1)) - high; float tone = 0.15f + lit * 0.85f + Math.Clamp(-over / tall * 3, 0, 0.5f) - Math.Clamp(over / tall * 4, 0, 0.8f); int step = Math.Clamp((int)(tone * 3 + (Sieve(x, y) + 0.5f) / 64), 0, 3); im.Set(x, y, ink[step]);
         }
         return new Plan { Raw = im, Scale = scale };
         Vector2 On(Vector3 p) => new((-p.Z) * s + fw / 2f, p.X * s + fh / 2f); float High(int x, int y) => x < 0 || y < 0 || x >= w || y >= h ? 0 : Math.Max(-tall, top[(y * Fine) * fw + x * Fine]);

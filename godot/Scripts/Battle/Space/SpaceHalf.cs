@@ -45,7 +45,7 @@ public sealed partial class SpaceHalf : SubViewport
         if (!IsInstanceValid(_cam) || !_cam.IsInsideTree()) return; var vp = _cam.GetViewport(); Vector2 full = vp is Window w ? w.Size : ((SubViewport)vp).Size; if (full.X < 2 || full.Y < 2) return;
         float share = Whole ? 1 : Math.Max(0.5f, Math.Min(1, Fine / full.Y)); var size = new Vector2I((int)MathF.Ceiling(full.X * share), (int)MathF.Ceiling(full.Y * share)); if (Size != size) Size = size;
         var see = _cam.GlobalTransform; float up = MathF.Tan(Mathf.DegToRad(_cam.Fov) / 2); var look = new Basis(see.Basis.X.Normalized() * up * full.X / full.Y, see.Basis.Y.Normalized() * up, see.Basis.Z.Normalized()); (_from, _look) = (see.Origin, look);
-        foreach (var (m, _) in _layers) { m.SetShaderParameter("look_from", see.Origin); m.SetShaderParameter("look_way", look); m.SetShaderParameter("look_size", (Vector2)size); }
+        foreach (var (m, _) in _layers) { m.Put("look_from", see.Origin); m.Put("look_way", look); m.Put("look_size", (Vector2)size); }
         Before?.Invoke(see.Origin);
     }
 }

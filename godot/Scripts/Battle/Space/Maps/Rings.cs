@@ -64,9 +64,9 @@ public sealed class Rings : SpaceMap
     public override void More(Node3D root, SpaceSeen seen)
     {
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_view") }; const float Turned = 31; float a = Mathf.DegToRad(Turned);
-        m.SetShaderParameter("bands", Bands()); m.SetShaderParameter("bands_from", new Vector2(From, Till)); m.SetShaderParameter("giant", To * Far); m.SetShaderParameter("giant_wide", Wide); m.SetShaderParameter("along", Along); m.SetShaderParameter("moon", new Vector4(Moon.X, 0, Moon.Z, MoonSize) / 1000);
-        m.SetShaderParameter("fords", new Vector4(West, East, WideFord + 40, Ford + 20) / 1000); m.SetShaderParameter("falls", -To * Mathf.Cos(a) + Along * Mathf.Sin(a)); seen.Dress(m);
-        var dots = new SpaceDots(seen, m, 2); root.AddChild(dots); var sheet = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_sheet"), RenderPriority = -69 }); sheet.SetShaderParameter("seen", dots.GetTexture());
+        m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); m.Put("giant", To * Far); m.Put("giant_wide", Wide); m.Put("along", Along); m.Put("moon", new Vector4(Moon.X, 0, Moon.Z, MoonSize) / 1000);
+        m.Put("fords", new Vector4(West, East, WideFord + 40, Ford + 20) / 1000); m.Put("falls", -To * Mathf.Cos(a) + Along * Mathf.Sin(a)); seen.Dress(m);
+        var dots = new SpaceDots(seen, m, 2); root.AddChild(dots); var sheet = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_sheet"), RenderPriority = -69 }); sheet.Put("seen", dots.GetTexture());
         root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(240000, 240000), SubdivideDepth = 24, SubdivideWidth = 24 }, Layers = 2, MaterialOverride = sheet, Position = new Vector3(0, -160, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
     }
 

@@ -31,7 +31,7 @@ public partial class SpaceScene
     {
         var k = s.Kind; if (k.Wells.Length > 0)
         {
-            float p = FieldOf(s.Index, t), hum = 0.86f + 0.14f * MathF.Sin(t * 7.3f + s.Index); s.Hull.SetShaderParameter("coil_glow", Coils(k) * (2.2f * p * p * hum));
+            float p = FieldOf(s.Index, t), hum = 0.86f + 0.14f * MathF.Sin(t * 7.3f + s.Index); s.Hull.Put("coil_glow", Coils(k) * (2.2f * p * p * hum));
             if (p > 0) Snaring(s, t, p, hum);
         }
         foreach (var b in _log.Beams) if (b.Ship == s.Index && t >= b.At && b.State != SpaceLog.Grip.Lost)
