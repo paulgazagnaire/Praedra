@@ -37,23 +37,26 @@ public class SpaceChaseTests
         var all = Fought(SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Mandate", "Mandate"), SpaceFleet.Of(new[] { "Rake" }), 1, 0, Real), Real, 1), new SimpleEnemy(0), new SimpleEnemy(1));
         Assert.Equal((0, ShipFate.Destroyed), (all.Result!.Winner, all.Ships[2].Fate));
         Assert.False(SpaceChase.Can(all, 0));
+        Assert.Null(SpaceChase.WhyNot(all, 0));
         Assert.Throws<InvalidOperationException>(() => SpaceChase.Start(all, 0, Shallows, 1));
         // nobody left who can jump
         var hurt = new SpaceFleet(ImmutableArray.Create(new FleetShip("Mandate") { Hits = ImmutableArray.Create(0, 0, 0, 0, 4) }, new FleetShip("Mandate") { Hits = ImmutableArray.Create(0, 0, 0, 4, 0) }));
         var stuck = Fought(SB.Create(SpaceScene.Of(Shallows, hurt, SpaceFleet.Of("Wasp"), 1, 0, Real), Real, 1), new SimpleEnemy(0), new SimpleEnemy(1));
         Assert.Equal((0, ShipFate.GotAway), (stuck.Result!.Winner, stuck.Ships[2].Fate));
         Assert.False(SpaceChase.Can(stuck, 0));
+        Assert.Equal(2, SpaceChase.WhyNot(stuck, 0)!.Count);
     }
 
     // m7-pursuit C1: the card says it before the click when none of the hunters gets across the field while the drives are hot and no squadron goes along
     [Fact]
     public void WhoIsTooSlow()
     {
+        var unmended = SpaceData.Load(Data, SpaceParams.Load(Design) with { ChaseEngineHits = 4 });
         SB Alone(int engines, params string[] squadrons)
         {
             var hits = Enum.GetValues<SpaceSystem>().Select(s => s == SpaceSystem.Engines ? engines : 0).ToImmutableArray();
             var fleet = new SpaceFleet(ImmutableArray.Create(new FleetShip("Mandate") { Hits = hits, Squadrons = squadrons.ToImmutableArray() }));
-            var b = Fought(SB.Create(SpaceScene.Of(Shallows, fleet, SpaceFleet.Of("Wasp"), 1, 0, Real), Real, 1), new SimpleEnemy(0), new SimpleEnemy(1));
+            var b = Fought(SB.Create(SpaceScene.Of(Shallows, fleet, SpaceFleet.Of("Wasp"), 1, 0, unmended), unmended, 1), new SimpleEnemy(0), new SimpleEnemy(1));
             Assert.Equal(engines, b.Ships[0].Hits(SpaceSystem.Engines));
             return b;
         }
@@ -65,6 +68,38 @@ public class SpaceChaseTests
         Assert.Equal("Mandate", Assert.Single(SpaceChase.TooSlow(lame, 0)!).Class.Name);
         var wings = Alone(2, "Sickle", "Sickle");
         Assert.True(!SpaceChase.Can(wings, 0) || SpaceChase.TooSlow(wings, 0) == null, "squadrons get everywhere in time");
+    }
+
+    // m7-pursuit C1: a chase in which the hunters can hurt nobody is not offered: the Mandate that won cannot jump, and a Writ alone does nothing to a Wasp whose shield is up again
+    [Fact]
+    public void WhoCanHurtNobody()
+    {
+        SB With(int jump)
+        {
+            var hand = new SpaceFleet(ImmutableArray.Create(new FleetShip("Mandate") { Hits = ImmutableArray.Create(0, 0, 0, 0, jump) }, new FleetShip("Writ")));
+            return Fought(SB.Create(SpaceScene.Of(Shallows, hand, SpaceFleet.Of("Wasp"), 1, 0, Real), Real, 1), new SimpleEnemy(0), new SimpleEnemy(1));
+        }
+        var alone = With(SpaceDamage.Broken);
+        Assert.Equal("Writ", Assert.Single(SpaceChase.Hunters(alone, 0)).Class.Name);
+        Assert.False(SpaceChase.Can(alone, 0));
+        Assert.Equal("Mandate", Assert.Single(SpaceChase.WhyNot(alone, 0)!).Class.Name); // it could, but it cannot jump: the card names it
+        Assert.Throws<InvalidOperationException>(() => SpaceChase.Start(alone, 0, Shallows, 1));
+        var both = With(0);
+        Assert.True(SpaceChase.Can(both, 0));
+        Assert.Null(SpaceChase.WhyNot(both, 0));
+        Assert.Null(SpaceChase.WhyNot(both, 1)); // the side that ran
+    }
+
+    // m7-pursuit C2: the crews of the hunters mend their engines on the way, down to ChaseEngineHits; those who ran do not
+    [Fact]
+    public void CrewsMendTheEngines()
+    {
+        ImmutableArray<int> Lame(int engines) => Enum.GetValues<SpaceSystem>().Select(s => s == SpaceSystem.Engines ? engines : 0).ToImmutableArray();
+        var hand = new SpaceFleet(ImmutableArray.Create(new FleetShip("Mandate") { Hits = Lame(3) }, new FleetShip("Mandate") { Hits = Lame(1) }));
+        var b = Fought(SB.Create(SpaceScene.Of(Shallows, hand, new SpaceFleet(ImmutableArray.Create(new FleetShip("Wasp") { Hits = Lame(2) })), 1, 0, Real), Real, 1), new SimpleEnemy(0), new SimpleEnemy(1));
+        Assert.Equal((0, 3, 1, 2), (b.Result!.Winner, b.Ships[0].Hits(SpaceSystem.Engines), b.Ships[1].Hits(SpaceSystem.Engines), b.Ships[2].Hits(SpaceSystem.Engines)));
+        var s = SpaceChase.Start(b, 0, Shallows, 1).Battle();
+        Assert.Equal(new[] { 1, 1, 2 }, s.Ships.Select(x => x.Hits(SpaceSystem.Engines)));
     }
 
     // m7-pursuit C2: the second battle: another place, both fleets as they are, shields full, the hunted with hot drives; the same battle and number give the same chase
@@ -79,7 +114,7 @@ public class SpaceChaseTests
         Assert.All(hunters.Concat(hunted).Zip(s.Ships), p =>
         {
             Assert.Equal((p.First.Class.Name, p.First.Hull), (p.Second.Class.Name, p.Second.Hull));
-            foreach (var k in Enum.GetValues<SpaceSystem>()) Assert.Equal(p.First.Hits(k), p.Second.Hits(k));
+            foreach (var k in Enum.GetValues<SpaceSystem>()) Assert.Equal(k == SpaceSystem.Engines && p.First.Side == 0 ? Math.Min(p.First.Hits(k), Real.Params.ChaseEngineHits) : p.First.Hits(k), p.Second.Hits(k));
             if (p.Second.Hits(SpaceSystem.ShieldGen) < SpaceDamage.Broken) Assert.Equal(SpaceDamage.ShieldCap(p.Second.Class, p.Second.Hull), p.Second.Shield);
         });
         Assert.Contains(s.Ships, x => x.Hull < x.Class.HullMilli);

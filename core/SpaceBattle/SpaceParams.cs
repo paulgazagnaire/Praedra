@@ -176,6 +176,8 @@ public sealed record SpaceParams
     public int JumpTicks { get; init; } = 150;
     /// <summary>In the battle after a chase no hunted ship can jump for so long from the start: its drives are still hot. Admiral (board, 23:38). rule: m7-pursuit §C4</summary>
     public int HotDriveTicks { get; init; } = 2100;
+    /// <summary>The crews of the hunters mend their engines on the way until at most so many hits are left; 4 = they mend nothing. DEFAULT. rule: m7-pursuit §C2</summary>
+    public int ChaseEngineHits { get; init; } = 1;
     /// <summary>A field generator holds after so long. Admiral (77). rule: m7-space-battle §21.2</summary>
     public int FieldBuildTicks { get; init; } = 50;
     /// <summary>One that went on by itself stays on for so long after the last enemy seen to leave. DEFAULT. rule: m7-space-battle §21.2</summary>
@@ -187,7 +189,9 @@ public sealed record SpaceParams
     /// <summary>A beam of this power or more holds a ship. Paul (2026-11-22). rule: m7-space-battle §22.1</summary>
     public int BeamMinPower { get; init; } = 6;
     /// <summary>From hull line to hull line, metres: so far it reaches; and one that holds lets go only beyond this share of that. Admiral (77), DEFAULT. rule: m7-space-battle §22.2, §22.5</summary>
-    public int BeamReachM { get; init; } = 3000;
+    public int BeamReachM { get; init; } = 4500;
+    /// <summary>The beam draws on the shield of its ship: it takes hold with at least this much of it, per cent, and lets go when the shield is down; 0 = it does without. rule: m7-space-battle §22.2, §22.5</summary>
+    public int BeamShieldPercent { get; init; } = 10;
     public int BeamLetsGoPercent { get; init; } = 110;
     /// <summary>So long it takes to take hold. Admiral (77). rule: m7-space-battle §22.2</summary>
     public int BeamHoldTicks { get; init; } = 30;

@@ -9,7 +9,7 @@ public enum SpaceSystem { ShieldGen, Weapons, HoldBeam, Engines, Jump }
 public enum ShellEnd { Hull, Shield, Bounced, Missed, Rock, Gone, Armour, Engines }
 
 /// <summary>Helpless: one side had nothing left that could hurt an enemy, and what was left of it got away. Left: the last ship of a side has left the field. rule: m7-space-battle §15, §19.5</summary>
-public enum SpaceEndReason { Destroyed, Cap, Losses, Helpless, Left }
+public enum SpaceEndReason { Destroyed, Cap, Losses, Helpless, Left, Task }
 
 /// <summary>
 /// Something that happened in a tick. The log writes these, and a live battle hands them to the screen (<see cref="SpaceBattle.DrainEvents"/>), each side only

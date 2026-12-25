@@ -17,6 +17,18 @@ public abstract class SkyPlace : SpaceMap
     protected abstract ImageTexture[] Paint();
     public sealed override void Sky(SpaceSky sky) { sky.Own = true; if (_held != null && _held != this) _held._pictures = null; _held = this; _pictures = Paint(); }
 
+    /// <summary>Three lights that flash in this sky (place in kilometres, brightness). The shader gets them only while one of them burns, and once more when the last has gone out.</summary>
+    protected static void Flashes(ShaderMaterial sky, SpaceSeen seen, Func<int, float, Vector3> light)
+    {
+        var now = new Vector3[3]; bool burns = true;
+        seen.Each += q =>
+        {
+            bool before = burns; burns = false;
+            for (int k = 0; k < now.Length; k++) { now[k] = light(k, q.Now); burns |= now[k].Z != 0; }
+            if (burns || before) sky.Put("flashes", now);
+        };
+    }
+
     /// <summary>The picture behind everything: a shader of this folder over the whole screen, drawn at half size on a fine one (<see cref="SpaceHalf"/>). It is told the battle's clock (now) and everything the shared includes ask for.</summary>
     protected static ShaderMaterial Whole(Node3D root, SpaceSeen seen, string shader)
     {
