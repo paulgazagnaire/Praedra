@@ -40,6 +40,8 @@ public partial class SpaceFx : MultiMeshInstance3D
     public void Piece(Vector3 tail, Vector3 head, float w0, float w1, Vector3 c, float a = 1) => Put(tail, head - tail, w0, w1, c, a, 2, 0, 1, 0);
     /// <summary>The thin wavering trail of a shell; it is brightest at the shell.</summary>
     public void Trail(Vector3 end, Vector3 shell, float w0, float w1, Vector3 c, float a, float seed, float waver) => Put(end, shell - end, w0, w1, c, a, 3, seed, waver, 0);
+    /// <summary>Gas that shoots out of a hole and spreads until it is gone; fire: how much of it burns.</summary>
+    public void Leak(Vector3 hole, Vector3 end, float half, Vector3 c, float a, float seed, float fire) => Put(hole, end - hole, half, half, c, a, 5, seed, fire, 0);
     /// <summary>A puff of fire (heat 1 and more is white-hot) or, cold, of smoke in the given colour.</summary>
     public void Puff(Vector3 p, float r, Vector3 smoke, float a, float seed, float heat, float turn = 0, float soft = 30) => Put(p, Vector3.Right, r, turn, smoke, a, 4, seed, heat, soft);
 }

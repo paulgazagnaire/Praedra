@@ -267,6 +267,7 @@ public partial class SpaceScene
         if (t >= _war.Hurt[i]) Smoke(s, wound, _war.Hurt[i], t, (t < _war.Broken[i] ? 0.62f : 1) * shown, t < _war.Broken[i] ? 1 : 1.35f); if (t >= _war.Broken[i]) Smoke(s, _war.Fires[i][1], _war.Broken[i], t, 0.85f * shown, 1.1f);
         for (int k = 2; k < 4; k++) if (t >= _war.Lost[i]) Smoke(s, _war.Fires[i][k], _war.Lost[i], t, shown, 1.5f);
         for (int k = 0; k < 4; k++) { float since = t - (k < 2 ? _war.Broken[i] : _war.Lost[i]); if (since >= 0) Burning(s.World(_war.Fires[i][k]), FireWide(len) * (1 + 0.35f * Soft(1 / 3f, 0.08f, hull)), since, i * 10 + k, shown); }
+        if (t >= _war.Leaking[i]) Leaking(s, t, hull, shown);
         if (hull < 1 / 3f) s.Power = H((int)(t * 8) + i * 97) < 0.30f ? 0.25f : 1; // engines that stutter
         if (dying >= 0) { s.Power = 0; Dying(s, die, dying); return; }
         foreach (var (at, ship, hits) in _log.Engines) if (ship == i && hits >= 4 && at <= t) { for (int k = 0; k < Math.Min(3, s.Kind.Engines.Length); k++) Smoke(s, s.Kind.Engines[k], at, t, 0.7f * shown, 0.8f); break; } // the engines are out: dark, and they smoke
@@ -288,6 +289,19 @@ public partial class SpaceScene
         float grow = Soft(0, 0.5f, age) * strong; if (grow <= 0.02f) return; float f = 0.85f + 0.15f * MathF.Sin(age * 13 + seed) + 0.10f * MathF.Sin(age * 29 + seed * 3);
         for (int k = 0; k < 3; k++) { float turn = age * 1.1f + k / 3f + H(seed, 1), cycle = Frac(turn), born = MathF.Floor(turn) * 7 + k; var lean = new Vector3(H(seed, (int)born) - 0.5f, 0, H(seed, (int)born + 50) - 0.5f) * r * (0.5f + 0.9f * cycle); Bursts.Ball(p + lean + Vector3.Up * r * (0.2f + 1.6f * cycle), r * (0.62f + 0.75f * cycle) * grow, Soot, 0.95f * (1 - cycle * cycle), (1.45f - 1.25f * cycle) * f, H(seed + 3, (int)born), 0.15f + 0.6f * cycle, age * 0.3f + k); } // tongues of fire that rise, tear and go out, never a smooth ball
         Fx.Glow(p + Vector3.Up * r * 0.5f, r * 2.6f, new Vector3(0.34f, 0.24f, 0.11f) * f * grow, 0.5f, 14); if (Parts.FireLight) Field.Light(p, FireLight * 2.6f * f * grow, r * 9); Lamp(p + Vector3.Up * r * 1.4f, FireLit, 6 * f * grow, r * 9 * FieldReach);
+    }
+
+    static readonly Vector3 Gas = new(1.00f, 1.12f, 1.18f);
+    /// <summary>Below a quarter of its hull a ship leaks: pale gas shoots out of its widest holes, far enough to be seen with the whole field in the picture, more and longer the less is left of it; below a sixth some of it catches fire. Whoever leaks is about to die, and the player sees it without reading a bar.</summary>
+    void Leaking(SpaceShip s, float t, float hull, float shown)
+    {
+        var leaks = _war.Leaks(s.Index); float worse = Soft(1 / 4f, 0.06f, hull), far = Math.Clamp(s.Kind.Length * 0.52f, 190, 820) * (0.62f + 0.38f * worse) * Math.Clamp(Across / 6000, 1, 1.5f), since = t - _war.Leaking[s.Index]; var lag = s.Flight.Speed(Math.Min(t, s.Flight.Dead - 0.1f)) * -1.1f; int many = Math.Min(leaks.Length, worse < 0.35f ? 2 : worse < 0.7f ? 3 : 4);
+        for (int k = 0; k < many; k++)
+        {
+            int seed = s.Index * 17 + k * 5; float gust = 0.80f + 0.20f * MathF.Sin(t * (2.1f + k * 0.7f) + seed), beat = t / (1.9f + 0.5f * k) + H(seed, 3), x = Frac(beat), burns = t >= _war.Lost[s.Index] && H(seed, (int)beat) < 0.55f ? Soft(0, 0.08f, x) * Soft(0.55f, 0.15f, x) : 0;
+            var hole = s.World(leaks[k].Local); var way = (s.Node.Basis * leaks[k].Way).Normalized(); float length = far * gust * Soft(0, 0.5f, since - k * 0.2f); if (length < 5) continue; Fx.Leak(hole, hole + way * length + lag, length * 0.18f, Gas, 0.9f * shown, H(seed, 9), burns);
+            if (burns > 0.05f) Fx.Glow(hole + way * length * 0.2f, length * 0.35f, new Vector3(0.50f, 0.36f, 0.17f) * burns, 0.4f, 20);
+        }
     }
 
     /// <summary>Smoke that keeps coming out of a wound and stays behind as the ship flies on.</summary>
