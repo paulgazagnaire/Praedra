@@ -65,7 +65,7 @@ public partial class SpaceDoorCheck : Node
     /// <summary>The battle is there, and Escape has ended the way in.</summary>
     IEnumerable<bool> There()
     {
-        foreach (bool b in Until(() => Battle?.Raised == true, 240)) yield return b; yield return true; Check("the battle is there", Battle?.Raised == true); if (Battle?.Raised != true) yield break; Key(Godot.Key.Escape); foreach (bool b in Until(() => !Battle.Opening, 20)) yield return b; Check("Escape ends the way in", !Battle.Opening); yield return true;
+        foreach (bool b in Until(() => Battle?.Raised == true, 240)) yield return b; yield return true; Check("the battle is there", Battle?.Raised == true); if (Battle?.Raised != true) yield break; Key(Godot.Key.Escape); int pictures = 0; foreach (bool b in Until(() => !Battle.Opening || pictures++ > 60, 240)) yield return b; /* the way home takes 0.6 s, and no picture counts for more than 0.1 s, however long it took to draw: so pictures are counted, not seconds */ Check($"Escape ends the way in, after {pictures} pictures", !Battle.Opening); yield return true;
     }
     /// <summary>The battle is there; it is started with the space bar and runs forty times as fast, to its end.</summary>
     IEnumerable<bool> ToTheEnd()
@@ -81,12 +81,13 @@ public partial class SpaceDoorCheck : Node
     /// <summary>A surprise in which both fleets have squadrons aboard, until squadrons have fired at each other or at ships, one is down and one is back in its hangar. The screen has to know the same squadrons in the same order as the battle: on 2026-12-25 it did not, and stood still at the first fighter in sight.</summary>
     IEnumerable<bool> Wings()
     {
+        foreach (bool b in Hover("start")) yield return b; // away from a ship: its picture lies over the last lines of the list
         bool Carries(SpaceChoice c) => c.Fleets.All(f => f.Ships.Sum(s => s.Squadrons.Length) >= 4); for (int i = 0; i < 60 && !Carries(Page.Now); i++) foreach (bool b in On("surprise")) yield return b; var chosen = Page.Now; Check($"a surprise with squadrons on both sides: {chosen.Mine.Line} against {chosen.Theirs.Line}", Carries(chosen)); if (!Carries(chosen)) yield break;
         foreach (bool b in On("start")) yield return b; _until = 0.5; yield return true; foreach (bool b in There()) yield return b; if (Battle?.Raised != true) yield break; var log = Battle.Log; int aboard = chosen.Fleets.Sum(f => f.Ships.Sum(s => s.Squadrons.Length)); Check($"the screen knows {log.Crafts.Length} of {aboard} squadrons", log.Crafts.Length == aboard);
         bool Fought() => log.WingShots.Count > 0 && log.Downs.Count > 0; GetViewport().Disable3D = true; Engine.MaxFps = 10; Key(Godot.Key.Space); Battle.Host.Speed = 40; double from = Time.GetTicksMsec(), until = from + 180000; int stood = 0; long tick = -1;
         while (!Battle.Ended && !Fought() && stood < 40 && Time.GetTicksMsec() < until) { _until = 0.5; yield return true; if (Battle.Paused && !Battle.Ended) Key(Godot.Key.Space); stood = Battle.View.Tick == tick ? stood + 1 : 0; tick = Battle.View.Tick; }
         GetViewport().Disable3D = false; Engine.MaxFps = 0; Battle.Host.Speed = 1; Check($"squadrons have fought after {Battle.View.Tick} ticks and {(Time.GetTicksMsec() - from) / 1000:0} s: {log.Berths.Count} times out of a hangar or into one, {log.WingShots.Count} shots, {log.Downs.Count} down", Fought()); Check("the battle did not stand still", stood < 40); foreach (bool b in Shot("squadrons in the fight")) yield return b;
-        if (Battle.Ended) { foreach (bool b in Card("new")) yield return b; } else { foreach (bool b in Ask()) yield return b; foreach (bool b in Click("Leave the battle")) yield return b; } Check("back on the page", Page != null);
+        if (Battle.View.Result != null) { /* it is over: the last wreck burns before the card comes */ foreach (bool b in Until(() => Battle.Ended, 60)) yield return b; foreach (bool b in Card("new")) yield return b; } else { foreach (bool b in Ask()) yield return b; foreach (bool b in Click("Leave the battle")) yield return b; } Check("back on the page", Page != null);
     }
 
     static IEnumerable<bool> All(params IEnumerable<bool>[] parts) { foreach (var p in parts) foreach (bool b in p) yield return b; }

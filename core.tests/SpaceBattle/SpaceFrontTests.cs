@@ -83,9 +83,9 @@ public class SpaceFrontTests
     // m7-space-battle T263: attackers who fly towards the enemy are never caught, however slow they are and however wide the field: the 90 s begin anew with every 500 m that one of them comes further than before.
     // When they lie still the edge comes for them, also there
     [Theory]
-    [InlineData("shallows")]
-    [InlineData("drain")]
-    public void WhoGoesForwardIsNotCaught(string ground)
+    [InlineData("shallows", 3)]
+    [InlineData("drain", 5)] // further in: the way finder for crowded fields brings it to a third of its way within 115 s, and the trip has to be longer than the wait
+    public void WhoGoesForwardIsNotCaught(string ground, int part)
     {
         var scene = SpaceScene.Of(SpaceGround.Load(Design, ground), SpaceFleet.Of("Edict", "Writ"), SpaceFleet.Of("Rake", "Wasp"), 0, 0, Data);
         Assert.True(scene.IsWide);
@@ -93,7 +93,7 @@ public class SpaceFrontTests
         var edict = Of(b, 0)[0];
         foreach (var s in Of(b, 1)) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
         long from = In(b, edict), furthest = from;
-        b.Submit(SpaceOrder.Move(edict.Id, (edict.Motion.Xmm / 3, edict.Motion.Ymm / 3)));
+        b.Submit(SpaceOrder.Move(edict.Id, (edict.Motion.Xmm / part, edict.Motion.Ymm / part)));
         int last = 0;
         while (b.Front == null && b.Tick < 9000 && b.Result == null)
         {
