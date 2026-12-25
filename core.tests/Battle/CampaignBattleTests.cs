@@ -499,4 +499,78 @@ public class CampaignBattleTests
         Assert.Empty(endless);
         Assert.InRange(lost, 50, 72);
     }
+
+    private static CampaignBrief Brief(CampaignForce force, Side side, CampaignKnows? knows = null) => CampaignBrief.Of(CampaignFight.Of(force, Places), Places, side, knows ?? CampaignKnows.Nothing, c => Fleets.World.Ships.Value.TryGetValue(c, out var k) ? k : null);
+    private static CampaignKnows SeenThere(params (string Class, int Count)[] seen)
+    {
+        SortedDictionary<string, int> Of(bool ship) => new(seen.Where(s => Places.Data[s.Class].Fighter == null == ship).ToDictionary(s => s.Class, s => s.Count));
+        return new CampaignKnows(Of(true), Of(false), false, false);
+    }
+
+    // m7-campaign-battles CB40: who is come upon sees all that come out, but not that more wait; who comes knows only what it saw there before, and not whether they have an Admiral
+    [Fact]
+    public void CB40_TheCardTellsOnlyWhatOneCanKnow()
+    {
+        var force = Force(Enumerable.Range(0, 10).Select(_ => Unit("Rake")).Append(Unit("Mandate")).Append(Unit("Writ")).Append(Unit("Bond")).ToArray()) with { Defender = 0, Leadership = ImmutableArray.Create(-1, 60) };
+        var home = Brief(force, Side.Hand);
+        Assert.Equal((8, 3, 0, false, true), (home.Theirs.Count, home.Own.Count, home.Waiting.Count, home.HasAdmiral, home.EnemyHasAdmiral));
+        var comes = Brief(force, Side.Collective);
+        Assert.Equal((0, 8, 2, true, null, null), (comes.Theirs.Count, comes.Own.Count, comes.Waiting.Count, comes.HasAdmiral, comes.EnemyHasAdmiral, comes.Play(0, AdmiralGrade.Normal)));
+        Assert.Equal(BattleMatters.Unknown, comes.Matters);
+        comes = Brief(force, Side.Collective, SeenThere(("Writ", 1), ("Mandate", 2), ("Sickle", 3)));
+        Assert.Equal(new[] { "Mandate", "Mandate", "Writ" }, comes.Theirs.Select(u => u.Class.Name));
+        Assert.All(comes.Theirs, u => Assert.True(u.ObjectId < 0 && u.Hull == u.HullMax));
+    }
+
+    // m7-campaign-battles CB41: "wins about 6 of 10" is played with what this side knows: scouts that are wrong make it wrong; the real battle stays as it is
+    [Fact]
+    public void CB41_TheForecastIsAsWrongAsTheScouts()
+    {
+        var force = Force(Unit("Rake"), Unit("Rake"), Unit("Mandate"), Unit("Mandate"), Unit("Mandate"), Unit("Mandate")) with { Defender = 0 };
+        static int Forecast(CampaignBrief b) => CampaignBrief.WinsOfTen(Enumerable.Range(0, CampaignBrief.Plays).AsParallel().AsOrdered().Select(i => b.Play(i, AdmiralGrade.Normal)!.Value).ToList());
+        int home = Forecast(Brief(force, Side.Hand));
+        Assert.InRange(home, 8, 10);
+        int Hopes(params (string, int)[] seen) => Forecast(Brief(force, Side.Collective, SeenThere(seen)));
+        Assert.InRange(Hopes(("Mandate", 4)), 0, 2);
+        Assert.InRange(Hopes(("Writ", 1)), 8, 10);
+        Assert.Equal(home, Forecast(Brief(force, Side.Hand)));
+        Assert.Equal(6, Brief(force, Side.Collective, SeenThere(("Writ", 1))).Fight.Scene.Ships.Length);
+        Assert.Equal((0, 5, 10, 6), (CampaignBrief.WinsOfTen(new[] { 0, 0 }), CampaignBrief.WinsOfTen(new[] { 1, 1 }), CampaignBrief.WinsOfTen(new[] { 2, 2 }), CampaignBrief.WinsOfTen(new[] { 2, 2, 2, 0, 0 })));
+    }
+
+    // m7-campaign-battles CB42: when the player is asked: a chase, a leader, a seat, a harvester, troop ships to save, a fair fight, an enemy nobody has seen; not a sure thing
+    [Fact]
+    public void CB42_WhenThePlayerIsAsked()
+    {
+        BattleUnit[] Ships(params string[] all) => all.Select(c => Unit(c)).ToArray();
+        CampaignForce Home(params string[] all) => Force(Ships(all)) with { Defender = 0 };
+        Assert.Equal(BattleMatters.Fair, Brief(Home("Mandate", "Writ", "Rake", "Wasp"), Side.Hand).Matters);
+        var sure = Home("Mandate", "Mandate", "Writ", "Wasp");
+        Assert.Null(Brief(sure, Side.Hand).Matters);
+        Assert.Equal((true, false, false), (Brief(sure, Side.Hand).Asked(AskBefore.Always), Brief(sure, Side.Hand).Asked(AskBefore.WhenItMatters), Brief(sure, Side.Hand).Asked(AskBefore.Never)));
+        Assert.Equal(BattleMatters.Leader, Brief(sure, Side.Hand, CampaignKnows.Nothing with { Leader = true }).Matters);
+        Assert.Equal(BattleMatters.Seat, Brief(sure, Side.Hand, CampaignKnows.Nothing with { Seat = true }).Matters);
+        Assert.Equal(BattleMatters.Chase, Brief(sure with { Hunted = 1 }, Side.Hand).Matters);
+        Assert.Equal(BattleMatters.Chase, Brief(sure with { Hunted = 1 }, Side.Collective).Matters);
+        var lone = Home("Bond", "Rake", "Rake"); var run = Brief(lone, Side.Hand);
+        Assert.Equal((BattleMatters.CanSaveSomething, 0), (run.Matters, run.Runs));
+        Assert.Null(Brief(lone with { Trapped = ImmutableArray.Create(true, false) }, Side.Hand).Matters);
+        var planet = Brief(Force(Unit("Thresher"), Unit("Bond")) with { Defender = 1 }, Side.Hand); // squadrons alone never ask: nobody to lead
+        Assert.False(planet.Asked(AskBefore.Always));
+    }
+
+    // m7-campaign-battles CB43: in a whole game the host knows the leaders with the fleet, the capital, and what was seen there
+    [Fact]
+    public void CB43_TheHostKnows()
+    {
+        var host = NewGame.Create(new NewGameOptions { Seed = 6, Preset = StartPreset.MedA, Settings = new GameSettings { Battle = new BattleParams { Ruleset = BattleRuleset.Space } } });
+        string sys = host.HqSystem!;
+        host.Fleets.AddFleet(Side.Hand, "raid", new[] { "Mandate", "Writ" }, sys); host.Fleets.AddFleet(Side.Collective, "guard", new[] { "Rake", "Rake", "Wasp" }, sys);
+        CampaignBrief? hand = null, collective = null;
+        host.Battles.Asks = f => { if (f.Force.System == sys) (hand, collective) = (host.Battles.Brief(f, Side.Hand), host.Battles.Brief(f, Side.Collective)); return false; };
+        host.Game.Step();
+        Assert.Equal(BattleMatters.Seat, collective!.Matters);
+        Assert.NotEqual(BattleMatters.Seat, hand!.Matters);
+        Assert.NotEmpty(collective.Theirs);
+    }
 }

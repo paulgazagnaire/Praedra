@@ -98,8 +98,8 @@ public sealed partial class CampaignFight
         var there = ships.Where(data.Has).Select(c => data[c]).ToList();
         return there.Any(c => c.Small) && there.Sum(c => c.Batteries.Where(b => b.Gun == GunKind.Ciws).Sum(b => b.Shells)) < data.Params.CoverGuns;
     }
-    private static bool IsTransport(SpaceClass c) => c.Troops > 0 && c.Hangar == 0 && c.Small;
-    private static long Worth(BattleUnit u, SpaceData data) => (long)(data[u.Class.Name].Worth * 100L * u.Hull / u.HullMax);
+    internal static bool IsTransport(SpaceClass c) => c.Troops > 0 && c.Hangar == 0 && c.Small;
+    internal static long Worth(BattleUnit u, SpaceData data) => (long)(data[u.Class.Name].Worth * 100L * u.Hull / u.HullMax);
 
     /// <summary>The squadrons that this ship brings, by id, as many as it has room for.</summary>
     private static List<BattleUnit> Aboard(CampaignForce force, BattleUnit ship, SpaceData data) =>

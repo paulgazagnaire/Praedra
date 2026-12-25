@@ -1,0 +1,128 @@
+using System.Collections.Immutable;
+using Praedra.Core.Battle;
+using Praedra.Core.Clock;
+using Praedra.Core.Ships;
+
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>The setting "Ask me before a battle". rule: m7-campaign-battles §When the player is asked</summary>
+public enum AskBefore { Always, WhenItMatters, Never }
+
+/// <summary>Why a battle is worth the player's time; the first one that is true. rule: m7-campaign-battles §When the player is asked</summary>
+public enum BattleMatters { Chase, Leader, Seat, Harvester, CanSaveSomething, Fair, Unknown }
+
+/// <summary>What the campaign knows about a system that the field does not, for one side. rule: m7-campaign-battles §What the card says</summary>
+/// <param name="Ships">Ships of the enemy that this side has seen there, by class; that may be long ago. Only for whoever comes to them.</param>
+/// <param name="Squadrons">Squadrons of the enemy that it has seen there, by class.</param>
+/// <param name="Leader">A leader of this side is with its fleets there.</param>
+/// <param name="Seat">It is the capital of this side, or its headquarters are there.</param>
+public sealed record CampaignKnows(IReadOnlyDictionary<string, int> Ships, IReadOnlyDictionary<string, int> Squadrons, bool Leader, bool Seat)
+{
+    public static readonly CampaignKnows Nothing = new(ImmutableSortedDictionary<string, int>.Empty, ImmutableSortedDictionary<string, int>.Empty, false, false);
+}
+
+/// <summary>
+/// All that the card before a battle of the campaign can say to one side, and whether it is asked at all. No words: those are the screen's. Nothing in it tells what this side cannot know.
+/// rule: m7-campaign-battles §What the card says
+/// </summary>
+public sealed class CampaignBrief
+{
+    private const int FairPercent = 40;  // the weaker side is worth at least two fifths of the stronger. rule: m7-campaign-battles §When the player is asked
+    private const int FairShips = 2;
+    private const int Tenth = 10;
+    private const ulong OtherDice = 7919; // far enough from the number of the battle itself, and from the next one
+
+    private readonly CampaignPlaces _places;
+    private readonly CampaignForce _believed;
+    private readonly int _side;
+
+    private CampaignBrief(CampaignFight fight, CampaignPlaces places, CampaignForce believed, int side) { Fight = fight; _places = places; _believed = believed; _side = side; }
+
+    public CampaignFight Fight { get; }
+    /// <summary>The ships of this side that start, strongest first, and those that wait in the Deep, the next one first.</summary>
+    public required IReadOnlyList<BattleUnit> Own { get; init; }
+    public required IReadOnlyList<BattleUnit> Waiting { get; init; }
+    /// <summary>
+    /// The ships of the enemy as this side knows them, strongest first. Who is come upon sees all that come out of the Deep, but not how many wait there. Who comes to others knows only what it has seen there before.
+    /// </summary>
+    public required IReadOnlyList<BattleUnit> Theirs { get; init; }
+    /// <summary>It comes to them, and what it knows of them is what it saw there before.</summary>
+    public required bool Blind { get; init; }
+    /// <summary>The side that has nothing to hurt the enemy with, comes out right beside them and can only run; -1 = nobody. Of an enemy it has not seen for a while: as it imagines it. rule: m7-campaign-battles §Alone among enemies</summary>
+    public int Runs { get; private init; } = -1;
+    /// <summary>The side that is hunted down here; -1 = nobody.</summary>
+    public int Hunted => Fight.Force.Hunted;
+    public bool HasAdmiral => Fight.Force.Leadership[_side] >= 0;
+    /// <summary>The enemy's Admiral is known to whoever knows the enemy's ships.</summary>
+    public bool? EnemyHasAdmiral => Blind ? null : Fight.Force.Leadership[1 - _side] >= 0;
+    /// <summary>Null: not worth the player's time.</summary>
+    public BattleMatters? Matters { get; private init; }
+
+    /// <summary>So many battles make a forecast. DEFAULT. rule: m7-campaign-battles §What the card says</summary>
+    public const int Plays = 10;
+
+    /// <summary>
+    /// One battle of the forecast "your Admiral wins about 6 of 10": the real battle between the two real admirals, against the enemies this side knows of, with other dice than the one that is about to be
+    /// fought. 2 = the Admiral of this side wins, 1 = nobody does, 0 = the other. Null when it knows of no enemy. It takes as long as a battle that nobody looks at (2 s, some 27) and touches nothing, so
+    /// the screen plays them side by side in the background. rule: m7-campaign-battles §What the card says
+    /// </summary>
+    public int? Play(int nth, AdmiralGrade grade)
+    {
+        if (Theirs.Count == 0 || Own.Count == 0) return null;
+        var fight = CampaignFight.Of(_believed with { Seed = Fight.Force.Seed + OtherDice + (ulong)nth }, _places);
+        return fight.Fight(grade).Result!.Winner is var w && w == _side ? 2 : w < 0 ? 1 : 0;
+    }
+
+    /// <summary>What the battles of <see cref="Play"/> come to: 0 = it hardly ever wins, 10 = nearly always.</summary>
+    public static int WinsOfTen(IReadOnlyCollection<int> played) => (played.Sum() * Tenth + played.Count) / (2 * played.Count);
+
+    /// <summary>Is the player asked, with this setting? rule: m7-campaign-battles §When the player is asked</summary>
+    public bool Asked(AskBefore setting) => !Fight.SquadronsOnly && (setting == AskBefore.Always || setting == AskBefore.WhenItMatters && Matters != null);
+
+    public static CampaignBrief Of(CampaignFight fight, CampaignPlaces places, Side of, CampaignKnows knows, Func<string, ShipClass?> classes)
+    {
+        int side = (int)of; var data = places.Data; var force = fight.Force;
+        // whoever was there first is come upon; in a chase, and when both come, nobody is surprised
+        bool blind = force.Hunted < 0 && force.Defender == 1 - side;
+        var starts = Enumerable.Range(0, fight.Ships.Count).ToLookup(i => fight.Scene.Ships[i].Waits, i => fight.Ships[i]);
+        var own = starts[false].Where(u => u.Side == of).ToList(); var waits = starts[true].Where(u => u.Side == of).ToList();
+        var theirs = blind ? Seen(knows, 1 - side, classes) : starts[false].Where(u => u.Side != of).ToList();
+        if (blind) theirs = theirs.Where(u => u.IsCapital && data.Has(u.Class.Name)).Take(SpaceFleet.MostShips).Concat(theirs.Where(u => !u.IsCapital)).ToList();
+        var ships = theirs.Where(u => u.IsCapital).OrderByDescending(u => CampaignFight.Worth(u, data)).ThenBy(u => u.Class.Name, StringComparer.Ordinal).ThenBy(u => u.ObjectId).ToList();
+        // the battle as this side imagines it: its own ships as they are, and the others as it knows them
+        var believed = force;
+        if (blind) believed = force with { Units = force.Units.Where(u => u.Side == of).Concat(theirs).ToList(), Trapped = force.Trapped.SetItem(1 - side, false), Leaves = force.Leaves.SetItem(1 - side, false), Leadership = force.Leadership.SetItem(1 - side, -1) };
+        else believed = force with { Units = force.Units.Where(u => u.Side == of || !starts[true].Contains(u) && !starts[true].Any(w => w.ObjectId == u.Carrier)).ToList() };
+        int runs = !blind || fight.Scene.Runs == side ? fight.Scene.Runs : ships.Count > 0 && own.Count > 0 ? CampaignFight.Of(believed, places).Scene.Runs : -1;
+        return new CampaignBrief(fight, places, believed, side)
+        {
+            Own = own, Waiting = waits, Theirs = ships, Blind = blind, Runs = runs,
+            Matters = Why(force, side, own, waits, ships, knows, data),
+        };
+    }
+
+    private static BattleMatters? Why(CampaignForce force, int side, List<BattleUnit> own, List<BattleUnit> waits, List<BattleUnit> theirs, CampaignKnows knows, SpaceData data)
+    {
+        if (force.Hunted >= 0) return BattleMatters.Chase; // ordered and waited for
+        if (knows.Leader) return BattleMatters.Leader;
+        if (knows.Seat) return BattleMatters.Seat;
+        if (force.Units.Any(u => (int)u.Side == side && u.IsCapital && !data.Has(u.Class.Name))) return BattleMatters.Harvester;
+        if (theirs.Count == 0) return BattleMatters.Unknown;
+        long mine = own.Concat(waits).Sum(u => CampaignFight.Worth(u, data)), other = theirs.Sum(u => CampaignFight.Worth(u, data));
+        if (mine < other && own.Concat(waits).Any(u => CampaignFight.IsTransport(data[u.Class.Name]) && !force.Trapped[side] && u.Hits[(int)SpaceSystem.Jump] < SpaceDamage.Broken)) return BattleMatters.CanSaveSomething;
+        return own.Count >= FairShips && theirs.Count >= FairShips && Math.Min(mine, other) * 100 >= Math.Max(mine, other) * FairPercent ? BattleMatters.Fair : null;
+    }
+
+    /// <summary>Units for what was seen: whole, for nobody saw their damage; the squadrons aboard whoever has room for them. Their ids are below zero: they are nobody's.</summary>
+    private static List<BattleUnit> Seen(CampaignKnows knows, int side, Func<string, ShipClass?> classes)
+    {
+        var all = new List<BattleUnit>();
+        BattleUnit? Unit(string name, bool ship) => classes(name) is not { } c ? null
+            : new BattleUnit { Index = all.Count, ObjectId = -1 - all.Count, Side = (Side)side, Class = c, IsCapital = ship, HullMax = ship ? c.Hull : 1, Hull = ship ? c.Hull : 1 };
+        foreach (var (name, n) in knows.Ships.OrderBy(s => s.Key, StringComparer.Ordinal)) for (int i = 0; i < n; i++) if (Unit(name, true) is { } u) all.Add(u);
+        var berths = all.SelectMany(u => Enumerable.Repeat(u.ObjectId, u.Class.FighterCapacity)).ToList(); int taken = 0;
+        foreach (var (name, n) in knows.Squadrons.OrderBy(s => s.Key, StringComparer.Ordinal))
+            for (int i = 0; i < n; i++) if (Unit(name, false) is { } u) { if (taken < berths.Count) u.Carrier = berths[taken++]; all.Add(u); }
+        return all;
+    }
+}

@@ -47,6 +47,11 @@ public sealed partial class BattleModule
     /// <summary>This side holds the system and has a shipyard there; wired by GameHost to the repairs. rule: m7-campaign-battles §Where</summary>
     internal Func<string, Side, bool> HasShipyard { get; set; } = (_, _) => false;
 
+    /// <summary>What a side knows about a system that is not on the field: enemies it has seen there, its leaders, its capital; wired by GameHost. rule: m7-campaign-battles §What the card says</summary>
+    internal Func<string, Side, CampaignKnows> Knows { get; set; } = (_, _) => CampaignKnows.Nothing;
+    /// <summary>All that a card before this battle can say to this side, and whether it is worth its time. rule: m7-campaign-battles §What the card says, §When the player is asked</summary>
+    public CampaignBrief Brief(CampaignFight fight, Side side) => CampaignBrief.Of(fight, Places, side, Knows(fight.Force.System, side), _fleets.ClassOf);
+
     private readonly Lazy<CampaignPlaces>? _space;
     private readonly SortedDictionary<string, BattleFoughtOrder> _fought = new(StringComparer.Ordinal); // handed in for this day, by system; empty between Steps
     private static readonly Side[] Sides = { Side.Collective, Side.Hand };

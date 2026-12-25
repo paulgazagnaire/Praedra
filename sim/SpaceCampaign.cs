@@ -21,6 +21,7 @@ internal static class SpaceCampaign
         public readonly int[] ShipsLost = new int[2], SquadronsLost = new int[2], Won = new int[2], Ran = new int[2];
         public int Even; // battles after which both sides are still there
         public double Seconds; public string Hash = ""; public int Waited, Unforeseen;
+        public readonly SortedDictionary<string, int>[] Asked = { new(StringComparer.Ordinal), new(StringComparer.Ordinal) }; // battles a player of this side would be asked about, by why. rule: m7-campaign-battles §When the player is asked
         public readonly long[] Parts = new long[3]; // of the battles: the step, the views, the two heads
         public readonly List<(string Text, int Ticks, double Ms, int Ships)> Real = new();
         public readonly List<Pair> Beside = new();
@@ -82,6 +83,10 @@ internal static class SpaceCampaign
             Console.WriteLine($"{r}: the Hand wins {all.Count(g => g.Winner == Side.Hand)}, the Collective {all.Count(g => g.Winner == Side.Collective)}, open {all.Count(g => g.Winner == null)}; a game: {all.Sum(g => g.Battles) / n:F1} battles, "
                 + $"ships lost {Both(g => g.ShipsLost)}, squadrons {Both(g => g.SquadronsLost)}, {all.Sum(g => g.Seconds) / n:F0} s");
         }
+        var asked = done.Where(g => g.Rules == BattleRuleset.Space && g.Waited == 0).ToList();
+        for (int side = 0; side < 2 && asked.Count > 0; side++)
+            Console.WriteLine($"  asked when it matters, a game: {(Side)side} {asked.Sum(g => g.Asked[side].Values.Sum()) / (double)asked.Count:F1} times: "
+                + string.Join(", ", asked.SelectMany(g => g.Asked[side]).GroupBy(p => p.Key, StringComparer.Ordinal).OrderByDescending(g => g.Sum(p => p.Value)).Select(g => $"{g.Key} {g.Sum(p => p.Value) / (double)asked.Count:F1}")));
         var real = done.SelectMany(g => g.Real).ToList();
         if (real.Count > 0)
         {
@@ -137,6 +142,13 @@ internal static class SpaceCampaign
             return b;
         };
         bool foreseen = false;
+        if (!handIn && rules == BattleRuleset.Space)
+            host.Battles.Asks = f =>
+            {
+                foreach (var side in new[] { Side.Hand, Side.Collective })
+                    if (host.Battles.Brief(f, side) is var brief && brief.Asked(AskBefore.WhenItMatters)) g.Asked[(int)side][brief.Matters.ToString()!] = g.Asked[(int)side].GetValueOrDefault(brief.Matters.ToString()!) + 1;
+                return false;
+            };
         if (handIn) { host.Battles.Asks = _ => true; host.Game.RegisterSettle(_ => foreseen = host.Battles.MayWaitToday(), _ => { }); }
         var match = new AiMatch(host, AiLevels.For(level, null), AiLevels.For(level, null));
         var known = new Dictionary<int, (bool Ship, Side Side)>(); // a lost unit is not in the state any more; lookup only
