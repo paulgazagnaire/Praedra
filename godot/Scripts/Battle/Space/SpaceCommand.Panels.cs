@@ -30,6 +30,7 @@ public partial class SpaceCommand
     {
         float points = GetWindow().Size.X / Math.Max(1, Wide.X), dt = _step; bool there = !Over && _page == null && !Opening; _side = null; if (there && _overPanel && _ship.At(Pointer) is { Name: "side" } side) _side = (Rules.GunArc)side.Of;
         _rowOver = there && _overPanel && _fleet.At(Pointer) is { Name: "ship" } row ? row.Of : -1; _onTop = there && _balance.At(Pointer) is { Name: "clock" or "help" };
+        ShowFace(dt, points); Stars();
         _fleet.Tell(there, dt, points, WriteFleet); _balance.Tell(_page == null && !Opening && _card is not { Visible: true }, dt, points, WriteBalance); _ship.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteShip); _orderBar.Tell(there && (Watching || _chosen.Any(i => _view.Ship(i) != null)), dt, points, WriteBar);
         LayNews(); _wire.Tell(_news.Count > 0 && _page == null && !Opening, dt, points, WriteNews); var foe = there ? FoeShown() : -1; if (foe >= 0) _foeShown = foe; _foe.Tell(foe >= 0, dt, points, WriteFoe); var tag = there ? AtPointer() : null; _tagSays = tag is var (verb, rest, _) ? $"{verb} {rest}".Trim() : ""; _tag.Tell(tag != null, 1, points, p => WriteTag(p, tag.Value)); _ringPane.Tell(MenuUp, 1, points, WriteMenu); _shade.Lay(points);
     }
@@ -105,7 +106,7 @@ public partial class SpaceCommand
         if (!_ready) return; if (!Over && _page == null) { DrawCrafts(on); DrawFar(on); DrawHurt(on); DrawFighterWords(on); }
         foreach (var (at, text, ink, middle) in _texts) Words(at, text, ink, middle); foreach (var at in _turning) on.DrawArc(at, 8, _real * 7, _real * 7 + 4.4f, 20, Colors.White, 2, true); _turning.Clear();
         if (_left && _drawn && _grip == Grip.Box) { var r = new Rect2(_pressed, _mouse - _pressed).Abs(); on.DrawRect(r, new Color(Ui.You, 0.10f)); on.DrawRect(r, new Color(Ui.You, 0.9f), false, 1); }
-       
+        DrawStars(on);
         DrawEdge(on);
         void Words(Vector2 at, string text, Color ink, bool middle)
         {

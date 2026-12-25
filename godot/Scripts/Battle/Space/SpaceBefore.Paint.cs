@@ -12,7 +12,7 @@ namespace PraedraViewer.Battle.Space;
 /// <summary>How the page before the battle looks: no boxes, a shade behind the words that dissolves into dots, Pixel Operator 16 with names in 32, icons before words, a line only round what is a button. rule: 78-before-and-after-the-battle A, B</summary>
 public partial class SpaceBefore
 {
-    const float Edge = 16, Tiny = 72, TinyStep = 80, RightWide = 360, RowHigh = 24, FleetHigh = 44 + Rules.SpaceFleet.MostShips * RowHigh + 8 + 2 * RowHigh; static readonly Color White = new("e6eaf6"), Dim = Look.Soft;
+    const float Edge = 16, Tiny = 72, TinyStep = 80, RightWide = 360, RowHigh = 24, FleetHigh = HeadHigh + Rules.SpaceFleet.MostShips * RowHigh + 8 + 2 * RowHigh; static readonly Color White = new("e6eaf6"), Dim = Look.Soft;
     float TinyTop => Size.Y - 2 * TinyStep - 8; float Mid => Size.X / 2; float ChartSize => ChartOf(Size); Vector2 ChartMid => ChartMidOf(Size);
     /// <summary>How wide the field is on the big chart, and where its middle lies; the picture while the battle loads has it at the same place.</summary>
     public static float ChartOf(Vector2 page) => MathF.Floor(Math.Clamp(page.Y - 2 * TinyStep - 8 - 30 - 112, 200, 640)); public static Vector2 ChartMidOf(Vector2 page) => new(MathF.Round(page.X / 2), 112 + MathF.Round(ChartOf(page) / 2));
@@ -55,7 +55,7 @@ public partial class SpaceBefore
     public override void _Draw()
     {
         _spots.Clear(); var place = _page.Of(_now.Place); _shade.Put("page", Size); _shade.Put("dot", (float)Dots); _shade.Put("per", Per); _shade.Put("gas", new Vector3(place.Ground.R, place.Ground.G, place.Ground.B)); _shade.Put("solid", new Vector3(place.Solid.R, place.Solid.G, place.Solid.B));
-        Plan(); Fights(); Middle(place); float room = Size.Y - 92 - 44 - 14 - 2 * FleetHigh, gap = Math.Clamp(room, 8, 48), second = 14 + FleetHigh + gap; One(14, _now.Side); One(second, 1 - _now.Side); Enemy(second + FleetHigh + 12); Below(); Tip();
+        Plan(); Fights(); Middle(place); float room = Size.Y - 92 - 44 - 14 - 2 * FleetHigh, gap = Math.Clamp(room, 8, 48), second = 14 + FleetHigh + gap; One(14, _now.Side); One(second, 1 - _now.Side); Enemy(second + FleetHigh + 12); Below(); Tip(); List(_list == _now.Side ? 14 : second);
     }
 
     // ---------------------------------------------------------------- left: the fights
@@ -125,7 +125,7 @@ public partial class SpaceBefore
     /// <summary>One fleet: its ships, one line each, and under them everything its side has. The lists stand still while ships come and go, so that the next click hits what the last one hit.</summary>
     void One(float top, int side)
     {
-        bool hand = side == 0, mine = side == _now.Side; var ink = mine ? Ui.You : Ui.Enemy; float left = Size.X - Edge - RightWide, right = Size.X - Edge; var fleet = _now.Fleets[side]; Put(hand ? "The Hand" : "The Collective", left, top - 4, ink, 32); ToRight(N(fleet.Worth(_data)), right, top + 6, Look.Text); float y = top + 44;
+        bool hand = side == 0, mine = side == _now.Side; var ink = mine ? Ui.You : Ui.Enemy; float left = Size.X - Edge - RightWide, right = Size.X - Edge; var fleet = _now.Fleets[side]; Head(top, side); float y = top + HeadHigh;
         for (int i = 0; i < fleet.Ships.Length; i++, y += RowHigh)
         {
             var s = fleet.Ships[i]; int which = i; string name = $"ship {side} {i}"; bool over = Over(name); Take(name, new Rect2(left - 4, y - 2, RightWide + 4, RowHigh), () => Drop(side, which)); Icon(s.Class, false, hand, left, y + 4, ink, flip: !hand); Put(s.Class, left + 42, y, over ? White : Look.Text);
@@ -133,7 +133,7 @@ public partial class SpaceBefore
             if (over) Cross(right - 12, y + 5, Ui.Warn); else ToRight(N(_data[s.Class].Worth), right, y, Dim);
         }
         for (int i = fleet.Ships.Length; i < Rules.SpaceFleet.MostShips; i++, y += RowHigh) DrawRect(new Rect2(left + 12, y + 9, 8, 2), Look.Line);
-        bool full = _full.At > 0 && _full.Side == side; y += 8; if (fleet.Ships.Length == 0) Put("Click ships below to add them.", left + 42, top + 44, Look.Muted); if (full) ToRight("Eight is the most.", right, top + 24, Ui.Warn);
+        bool full = _full.At > 0 && _full.Side == side; y += 8; if (fleet.Ships.Length == 0) Put("Click ships below to add them.", left + 42, top + HeadHigh, Look.Muted); if (full) Say("Eight is the most.", y - 8);
         var all = _data.Classes.Where(c => c.Side == side && c.Size != Praedra.Core.Battle.SizeClass.Fighter && PixelIcons.Unit(UnitIcon.Kind.Ship, hand, 1, c.Name) != null).OrderBy(c => c.Troops > 0 && c.Batteries.IsEmpty || c.Small && c.Troops > 0).ThenByDescending(c => c.Cost).ThenBy(c => c.Name, StringComparer.Ordinal).ToArray(); int across = 8; float each = RightWide / across;
         for (int i = 0; i < all.Length; i++)
         {

@@ -24,10 +24,10 @@ public partial class SpaceBefore : Control
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.All; TextureFilter = TextureFilterEnum.Nearest;
-        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); _design = System.IO.Path.Combine(data, "design"); _data = Rules.SpaceData.Load(data); _page = SpacePage.Load(_design); _fights = Rules.SpaceFight.All(_design);
+        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); _design = System.IO.Path.Combine(data, "design"); _data = Rules.SpaceData.Load(data); _page = SpacePage.Load(_design); _fights = Rules.SpaceFight.All(_design); _leaders = Rules.SpaceLeaders.Load(data);
         foreach (var g in Rules.SpaceGround.All(_design)) if (SpaceMap.All.Any(m => m.Id == g.Id)) _grounds[g.Id] = g;
         _places = Order.Where(_grounds.ContainsKey).Concat(_grounds.Keys.Except(Order).Order(StringComparer.Ordinal)).Select(id => (id, SpaceMap.Of(id).Title)).ToArray();
-        (_now, _own, _last) = SpaceChoice.Read(_data, _grounds.Keys.ToHashSet(), _fights.Select(f => f.Id).ToHashSet()); if (_now == null) { _now = _own; _now = Of(_fights[0]); } /* the first time: the small fight one learns with */ else if (_now.Fight != SpaceChoice.Own) _now = Of(_fights.First(f => f.Id == _now.Fight)) with { Grade = _now.Grade };
+        (_now, _own, _last) = SpaceChoice.Read(_data, _grounds.Keys.ToHashSet(), _fights.Select(f => f.Id).ToHashSet()); if (_now == null) { _now = _own; _now = Of(_fights[0]); } /* the first time: the small fight one learns with */ else if (_now.Fight != SpaceChoice.Own) _now = Of(_fights.First(f => f.Id == _now.Fight)) with { Grade = _now.Grade, Admirals = _now.Known(_leaders) }; _own = _own with { Admirals = _own.Known(_leaders) };
         Backdrop(); Resized += () => { Charts(); QueueRedraw(); }; Charts(); GrabFocus();
     }
     /// <summary>The order in which the places are offered: from the simplest to the strangest (73-twelve-maps).</summary>
@@ -36,8 +36,8 @@ public partial class SpaceBefore : Control
     // ---------------------------------------------------------------- what a click changes
 
     /// <summary>Everything the player changes himself makes the battle his own.</summary>
-    void Change(SpaceChoice to) { _now = _own = to with { Fight = SpaceChoice.Own }; Keep(); }
-    void Show(SpaceChoice to) { _now = to; _surprise = false; Keep(); }
+    void Change(SpaceChoice to) { _now = _own = to with { Fight = SpaceChoice.Own, Admirals = to.Pair(_leaders) }; Keep(); }
+    void Show(SpaceChoice to) { _now = to; _surprise = false; _list = -1; Keep(); }
     void Keep() { SpaceChoice.Write(_now, _own, _last); Charts(); QueueRedraw(); }
 
     /// <summary>A fight of the file, as it stands there. One without fleets of its own is a scene of the rules' tests: its ships are asked, and its rocks are those of the first place.</summary>
@@ -73,7 +73,7 @@ public partial class SpaceBefore : Control
     void Surprise()
     {
         var free = _places.Select(p => p.Id).Where(p => p != _now.Place && !_last.Contains(p)).ToArray(); if (free.Length == 0) free = _places.Select(p => p.Id).Where(p => p != _now.Place).DefaultIfEmpty(_now.Place).ToArray();
-        var mine = SpaceChoice.Drawn(_now.Side, _dice, _data); var theirs = SpaceChoice.Fair(mine, 1 - _now.Side, (ulong)_dice.NextInt64(1, 1L << 40), _data, 3); var fleets = _now.Side == 0 ? ImmutableArray.Create(mine, theirs) : [theirs, mine]; Change(_now with { Place = free[_dice.Next(free.Length)], Comes = (SpaceChoice.Role)_dice.Next(2), Fleets = fleets }); _surprise = true; QueueRedraw();
+        var mine = SpaceChoice.Drawn(_now.Side, _dice, _data); var theirs = SpaceChoice.Fair(mine, 1 - _now.Side, (ulong)_dice.NextInt64(1, 1L << 40), _data, 3); var fleets = _now.Side == 0 ? ImmutableArray.Create(mine, theirs) : [theirs, mine]; Change(_now with { Place = free[_dice.Next(free.Length)], Comes = (SpaceChoice.Role)_dice.Next(2), Fleets = fleets, Admirals = ByChance() }); _surprise = true; QueueRedraw();
     }
 
     void Start()
@@ -143,7 +143,7 @@ public partial class SpaceBefore : Control
             case Key.Left: Place(-1); break;
             case Key.Right: Place(1); break;
             case Key.Enter or Key.KpEnter when !k.Echo: Start(); break;
-            case Key.Escape when !k.Echo: Back?.Invoke(); break;
+            case Key.Escape when !k.Echo: if (_list >= 0) { _list = -1; QueueRedraw(); } else Back?.Invoke(); break;
             default: used = false; break;
         }
         if (used) GetViewport()?.SetInputAsHandled();
