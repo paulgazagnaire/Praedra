@@ -353,6 +353,8 @@ internal sealed class Search
 
     /// <summary>Never stern first, unless the order says so.</summary>
     public bool BowFirst { get; set; }
+    /// <summary>There is a plain way already, only not a quick one: a longer one is none for the player. rule: m7-space-battle §7.10</summary>
+    public bool NoLonger { get; set; }
     public bool? Told => Q.Astern ?? (BowFirst ? false : null);
     public bool? SternFirst => Astern ? true : Told ?? End;
 }

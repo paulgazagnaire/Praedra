@@ -18,19 +18,37 @@ internal sealed partial class Planner
 
     /// <summary>
     /// Another way than the one it is on, and not clearly better: the first shell 5 s sooner, or a quarter more fire in the next 20 s, with the turn that is already made counted for
-    /// the way it is on. rule: m7-space-battle §10.12
+    /// the way it is on. One that waits out of reach for a shield to fall (§19.6) flies there and back all the time and is not meant. rule: m7-space-battle §10.12
     /// </summary>
     private bool ForLittle(Search s, Frame[]? before, bool astern, bool toPlace)
     {
-        if (s.Q.Begun is not { } on || on.Kind != s.Attack.Post.Kind || !TurnsAbout(on, before, astern, toPlace)) return false;
+        if (s.Q.Begun is not { } on || on.Kind == PostKind.Waiting || on.Kind != s.Attack.Post.Kind || !TurnsAbout(on, before, astern, toPlace)) return false;
         s.Kept = true;
         if (on.Turned) return true;
+        if (Leaves(s, on)) { s.Kept = false; return false; }
         if (s.Target == null) return (before?.Length ?? 0) + _frames.Count + SoonerShellTicks > on.Plan.Frames.Length - on.From; // to where it saw its target last: the sooner way counts
         var (was, fire) = Shoots(s, k => on.Plan.Frames[Math.Min(on.From + k, on.Plan.Frames.Length - 1)].M, on.Plan.Frames.Length - on.From);
         int lead = before?.Length ?? 0;
         var (now, more) = Shoots(s, k => k < lead ? before![k].M : _frames[Math.Min(k - lead, _frames.Count - 1)].M, lead + _frames.Count);
         return now + SoonerShellTicks > was && more * 100 <= fire * MoreShellsPercent;
     }
+
+    /// <summary>
+    /// The flight it is on leads away from its target, which flew elsewhere than expected, and no rock lies between that it would have to go round: nobody holds on to that.
+    /// rule: m7-space-battle §10.12
+    /// </summary>
+    private bool Leaves(Search s, Begun on)
+    {
+        if (s.Target is not { } target) return false;
+        var (m, t) = (s.Q.From, target.At(0));
+        var (then, there) = (on.Plan.Frames[Math.Min(on.From + MindTicks, on.Plan.Frames.Length - 1)].M, target.At(MindTicks));
+        long off = SpaceMath.Length(there.Xmm - then.Xmm, there.Ymm - then.Ymm);
+        if (on.Kind == PostKind.Astern) return true; // the engines are bare only from there: it follows every turn of its target
+        return off > SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) + LeavesMm
+            && !Reaches(s.Q.Class, then, target.Class, there) && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
+    }
+
+    private const long LeavesMm = 100_000; // so much further off in ten seconds
 
     /// <summary>The next ten seconds look quite different, or the way ends with the nose elsewhere.</summary>
     private bool TurnsAbout(Begun on, Frame[]? before, bool astern, bool toPlace)

@@ -77,6 +77,7 @@ internal sealed class AttackFlights
     private IEnumerable<bool> Beside(Search s)
     {
         foreach (var w in _planner.Escort(s)) yield return w;
+        if (s.Best == null && s.Kept) yield break; // there is one, but not worth a turn-about: no worse one instead. rule: m7-space-battle §10.12
         if (s.Best is { } b && (s.Attack.Fights || b.Plan.Frames.Length >= Planner.EscortTicks(s.Attack))) yield break;
         // a rock or a ship cuts it short: it is flown until a whole way round turns up. In a fight it does not come to rest for that
         if (s.Best != null) s.Best = s.Best with { Cost = Planner.LongestFlight };
@@ -153,13 +154,24 @@ internal sealed class AttackFlights
     /// <summary>The target is near enough for its guns, and a rock lies between. rule: m7-space-battle §10.11</summary>
     private bool Covered(Search s) => s.Target!.At(0) is var t && SpaceMath.Length(t.Xmm - s.Q.From.Xmm, t.Ymm - s.Q.From.Ymm) <= s.Q.Class.LongReachMm && !Routes.Clear(s.Q.From.Xmm, s.Q.From.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
 
+    /// <summary>The target is near enough for its guns and flies out from behind the rock within ten seconds: no way round is laid out for that. rule: m7-space-battle §10.12</summary>
+    private bool ComesOut(Search s)
+    {
+        if (!Covered(s)) return false;
+        for (int k = RockSteps; k <= ComesOutTicks; k += RockSteps)
+            if (s.Target!.At(k) is var t && Routes.Clear(s.Q.From.Xmm, s.Q.From.Ymm, t.Xmm, t.Ymm, _scene.RockCircles)) return true;
+        return false;
+    }
+
+    private const int ComesOutTicks = 100;
+
     private static long FarSpotMm(SpaceClass c) => c.LongReachMm * FarSpotPercent / 100L;
 
     /// <summary>With no way to a place at good range, close by a rock for example, it goes slowly along its nose or turns aside, as it does near its target: it does not lie there. rule: m7-space-battle §10.6</summary>
     private IEnumerable<bool> HoldOrPress(Search s)
     {
         foreach (var w in HoldOrBackOff(s)) yield return w;
-        if (!s.OnlyClear && !s.Attack.BackingOff) foreach (var w in AsMove(s)) yield return w;
+        if (!s.OnlyClear && !s.Attack.BackingOff && !ComesOut(s)) foreach (var w in AsMove(s)) yield return w;
         if (s.Best != null || s.OnlyClear || _p.PressPercent == 0) yield break;
         s.Attack.Pressing = true;
         foreach (var w in _planner.Press(s)) yield return w;

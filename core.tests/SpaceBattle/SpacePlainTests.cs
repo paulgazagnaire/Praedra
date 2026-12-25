@@ -42,7 +42,7 @@ public class SpacePlainTests
         var far = ways.Where(w => w.LineM >= 300).ToList();
         var line = far.Where(w => w.Straight && !w.Ships).ToList();
         var round = far.Where(w => !w.Straight && !w.Ships).ToList();
-        Assert.True(line.Count > 50 && line.All(w => w.Percent <= 110), marks);
+        Assert.True(line.Count > 50 && line.All(w => w.Percent <= 110), marks + "\n  " + line.MaxBy(w => w.Percent).Note);
         Assert.True(round.Count > 50 && round.Count(w => w.Percent > 125) * 20 <= round.Count && round.Count(w => w.Percent > 160) * 100 <= round.Count, marks);
         Assert.True(far.Count(w => w.NoseOff > 45) * 50 <= far.Count, marks);
         Assert.True(ways.Count(w => w.Astern && (w.LineM > 3000 || w.OffStern > 45)) * 100 <= ways.Count, marks);

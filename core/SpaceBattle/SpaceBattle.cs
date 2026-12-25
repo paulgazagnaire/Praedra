@@ -643,7 +643,7 @@ public sealed partial class SpaceBattle
     private void LookForSooner(SpaceShip s, bool plain = false)
     {
         s.Search = _planner.Begin(Request(s, s.Order!), PlanReason.Blocked, onlyClear: true);
-        s.Search.NotAfter = s.Plan!.Arrive - SoonerTicks; s.Search.BowFirst = plain;
+        s.Search.NotAfter = s.Plan!.Arrive - SoonerTicks; s.Search.BowFirst = plain; s.Search.NoLonger = plain && s.Plan.Kind != PlanKind.LastWay;
     }
 
     /// <summary>The way to the first waypoint comes first and ends at rest there. While the ship flies it, it looks for the way on, waypoint by waypoint, up to three minutes ahead.</summary>
@@ -715,7 +715,7 @@ public sealed partial class SpaceBattle
 
     /// <summary>A Back order goes stern first; a big ship that attacks bow on what it sees goes bow first; every other flight as is best. rule: m7-space-battle §7.1, §10.3</summary>
     private bool? SternFirst(SpaceShip s, SpaceOrder o) => o.Kind == SpaceOrderKind.Back ? true
-        : o.Kind == SpaceOrderKind.Attack ? false : null;
+        : o.Kind == SpaceOrderKind.Attack && !s.Waiting ? false : null;
 
     /// <summary>
     /// A friend that is not in the way: for a ship on its way to a place every smaller one, which clears it (§10.8); and as long as it is not near, its own escort,
@@ -765,8 +765,8 @@ public sealed partial class SpaceBattle
             for (int n = 0; n < Data.Params.PredictTicks && k + n < p.Frames.Length; n += 5)
                 if (Apart(n == 0 ? s.M : p.Frames[k + n - 1].M, o.At(n)) < Clear(s, x)) 
                 {
-                    // somebody stands in the way for a moment: half a second later it looks again before it throws its way away. rule: m7-space-battle §10.12
-                    if (s.Order!.Kind == SpaceOrderKind.Attack && n > OnTicks && _done - s.WarnedAt > 2 * AgainTicks) { s.WarnedAt = _done; s.DodgeAt = Tick + AgainTicks; return false; }
+                    // somebody stands in the way for a moment: half a second later it looks again before it throws its way away; a small ship is there too soon for that. rule: m7-space-battle §10.12
+                    if (!s.Class.Small && s.Order!.Kind == SpaceOrderKind.Attack && n > OnTicks && _done - s.WarnedAt > 2 * AgainTicks) { s.WarnedAt = _done; s.DodgeAt = Tick + AgainTicks; return false; }
                     s.MeetsAt = _done + n;
                     return true;
                 }

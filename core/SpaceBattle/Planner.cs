@@ -181,7 +181,7 @@ internal sealed partial class Planner
         if (s.Q.Plain && !s.Yields && !s.Q.OnlyLastWay && all.Count == 1)
         {
             foreach (var w in Plain(s, all[0])) yield return w;
-            if (s.Best != null || s.On != null && !s.Rests) yield break; // past a waypoint only on a plain way: else it stops there and flies on
+            if (s.Best != null || s.NoLonger || s.On != null && !s.Rests) yield break; // past a waypoint only on a plain way: else it stops there and flies on
         }
         bool looked = false;
         // first under way all the time, then turning on the spot where the ship may; each time past the others, then boldly
@@ -226,7 +226,7 @@ internal sealed partial class Planner
         bool looked = false;
         foreach (var (kind, bold, strict) in Phases)
         {
-            if (bold && alone || !strict && s.Best != null) continue;
+            if (bold && alone || !strict && (s.Best != null || s.NoLonger)) continue;
             if (!Halting(s) && !Poor(s)) break;
             s.Bold = bold;
             foreach (var w in PlainWays(s, goal, kind, strict))
