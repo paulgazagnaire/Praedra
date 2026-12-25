@@ -39,9 +39,17 @@ public partial class SpaceCommand
     /// <summary>From hull to hull, as reach is counted, in millimetres; roughly: both seen as round at half their length.</summary>
     static float Gap(Rules.ShipView a, Rules.ShipView b) => Math.Max(0, Place(a.Motion).DistanceTo(Place(b.Motion)) * 1000 - (a.Class.LengthMm + b.Class.LengthMm) / 4f);
 
+    /// <summary>Where the words stand: to the right below the pointer, else on whichever side of it is free. They never lie over the news, the lists and the cards; in a corner full of those they stand under or over them.</summary>
+    Vector2 Beside(float wide, float high, Vector2 size)
+    {
+        var all = new[] { _wire, _fleet, _orderBar, _ship, _foe, _balance }.Where(q => q.On && q.Box.HasArea()).Select(q => q == _balance && _waitsFor != "" ? q.Box.GrowSide(Godot.Side.Bottom, 28) : q.Box).ToArray(); float right = Pointer.X + 22, left = Pointer.X - 14 - wide, under = Pointer.Y + 18, over = Pointer.Y - 14 - high; bool Inside(Vector2 a) => a.X >= 4 && a.Y >= 4 && a.X + wide <= size.X - 4 && a.Y + high <= size.Y - 4;
+        var tries = new List<Vector2> { new(right, under), new(left, under), new(right, over), new(left, over) }; foreach (var q in all) foreach (float x in new[] { right, left }) { tries.Add(new(x, q.End.Y + 4)); tries.Add(new(x, q.Position.Y - 4 - high)); } foreach (var q in all) foreach (float y in new[] { under, over }) { tries.Add(new(q.End.X + 6, y)); tries.Add(new(q.Position.X - 6 - wide, y)); }
+        for (int i = 0; i < tries.Count; i++) { var a = tries[i].Round(); if (Inside(a) && (i < 4 || a.DistanceTo(Pointer) < 260) && !all.Any(q => q.Intersects(new Rect2(a, wide, high)))) return a; } var last = new Vector2(right + wide > size.X - 4 ? left : right, under + high > size.Y - 4 ? over : under); return last.Round();
+    }
+
     void WriteTag(SpacePane p, (string Verb, string Word, bool Bad) t)
     {
-        const float Pad = 8, High2 = 25; float wide = SpacePane.Wide(t.Verb) + (t.Word == "" ? 0 : 8 + SpacePane.Wide(t.Word)) + 2 * Pad; var size = Wide; var at = (Pointer + new Vector2(22, 18)).Round(); if (at.X + wide > size.X - 4) at.X = Pointer.X - 14 - wide; if (at.Y + High2 > size.Y - 4) at.Y = Pointer.Y - 14 - High2; at = at.Round();
+        const float Pad = 8, High2 = 25; float wide = SpacePane.Wide(t.Verb) + (t.Word == "" ? 0 : 8 + SpacePane.Wide(t.Word)) + 2 * Pad; var size = Wide; var at = Beside(wide, High2, size);
         p.Fill(at.X, at.Y, wide, High2, new Color(Look.Band, 0.84f)); float x = at.X + Pad; x += p.Words(x, at.Y + 2, t.Verb, t.Bad && t.Word == "" ? Ui.Enemy : Bright); if (t.Word != "") p.Words(x + 8, at.Y + 2, t.Word, t.Bad ? Ui.Enemy : Look.Muted); p.Box = new Rect2(at, new Vector2(wide, High2));
     }
 }
