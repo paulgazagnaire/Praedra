@@ -32,10 +32,17 @@ public partial class SpaceCommand
     {
         if (_chosen.Count == 0) return null; bool already = _chosen.All(c => OrderOf(c) is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == foe.Id); string verb = (already ? "Attacking" : "Attack") + (_chosen.All(c => MannerOf(c) == Rules.AttackManner.FromBehind) ? " from behind" : _chosen.All(c => MannerOf(c) == Rules.AttackManner.KeepAway) ? " from afar" : ""); bool slow = _shown?.Ways.Any(w => w.TooSlow && w.Order.Target == foe.Id) == true || already && _chosen.Any(c => _view.Ship(c)?.TooSlow == true);
         if (StaysOut(foe.Id)) return (verb, "waits until its shield is down", true); if (foe.Class.Armoured && _chosen.All(c => _view.Ship(c)?.Class.Small == true)) return (verb, "only CIWS: no harm to its hull", true); if (slow) return (verb, "it is faster than you", true);
+        if (Arrivals(foe.Id) is { } when) return (verb, when, false);
         // the guns that reach it from where they are now, the heavy ones first; else how long it takes until they do
         var kinds = new Dictionary<Rules.GunKind, int>(); foreach (var (ship, lines) in _shown?.Now ?? []) if (_view.Ship(ship) is { } s) foreach (var l in lines) if (l.Enemy == foe.Id && l.With is { } arc) for (int i = 0; i < s.Guns.Length; i++) if (s.Guns[i].Arc == arc && s.Class.Batteries[i].ReachMm >= Gap(s, foe)) kinds[s.Guns[i].Gun] = kinds.GetValueOrDefault(s.Guns[i].Gun) + s.Guns[i].ShellsLeft;
         foreach (var (gun, name) in new[] { (Rules.GunKind.Heavy, "heavy"), (Rules.GunKind.Pulse, "pulse"), (Rules.GunKind.Ciws, "CIWS") }) if (kinds.GetValueOrDefault(gun) is > 0 and int n) return (verb, $"{n} {name} in reach", false);
         var me = _chosen.Select(c => _view.Ship(c)).Where(s => s != null).MinBy(s => Gap(s, foe)); if (me == null) return (verb, "", false); float more = Math.Max(0, Gap(me, foe) - me.Class.LongReachMm) / 1e6f; return (verb, more < 0.05f ? "turns its guns there" : $"{more.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} km too far yet", false);
+    }
+    /// <summary>"first in 20 s, last in 1:25": when three ships or more are sent at one, how far apart they come within reach of it. By fives, so that it does not flicker under a moving pointer. Null: fewer, or their ways are not all laid out yet.</summary>
+    string Arrivals(int on)
+    {
+        if (_chosen.Count < 3 || _shown == null) return null; var ways = _shown.Ways.Where(w => w.Order.Kind == Rules.SpaceOrderKind.Attack && w.Order.Target == on).ToArray(); if (ways.Length < 3 || ways.Any(w => w.Searching && w.Plan == null)) return null; var at = ways.Where(w => w.InRangeAt >= 0).Select(w => (Math.Max(0, w.InRangeAt - _view.Tick) + 25) / 50 * 5).ToArray(); if (at.Length < 2) return null;
+        int first = at.Min(), last = at.Max(); return last == 0 ? "all in range now" : first == last ? $"all in range in {Time(first)}" : $"first {(first == 0 ? "now" : $"in {Time(first)}")}, last in {Time(last)}"; static string Time(int s) => s < 60 ? $"{s} s" : $"{s / 60}:{s % 60:00}";
     }
     /// <summary>From hull to hull, as reach is counted, in millimetres; roughly: both seen as round at half their length.</summary>
     static float Gap(Rules.ShipView a, Rules.ShipView b) => Math.Max(0, Place(a.Motion).DistanceTo(Place(b.Motion)) * 1000 - (a.Class.LengthMm + b.Class.LengthMm) / 4f);
