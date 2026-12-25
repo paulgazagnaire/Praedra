@@ -190,6 +190,8 @@ public sealed record SpaceParams
     public int StartLeastHugeM { get; init; } = 16000;
     /// <summary>The crews of the hunters mend their engines on the way until at most so many hits are left; 4 = they mend nothing. DEFAULT. rule: m7-pursuit §C2</summary>
     public int ChaseEngineHits { get; init; } = 1;
+    /// <summary>A chase in which two heads kill everybody who ran within this time is not shown: the card says at once what came of it. 0 = every chase is a battle. DEFAULT. rule: m7-pursuit §C11</summary>
+    public int QuickChaseTicks { get; init; } = 300;
     /// <summary>In a battle about a place a big ship of the guard that is there stops the count. DEFAULT off: he has to destroy or drive out whoever stands there. rule: m7-space-battle §31.9</summary>
     public bool HoldGuardStops { get; init; }
     /// <summary>A field generator holds after so long. Admiral (77). rule: m7-space-battle §21.2</summary>

@@ -108,7 +108,7 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         var scene = Meet("shallows", "Mandate+Decree II+Injunction+Writ*2", "Rake*2+Shiv+Wasp*2", 3);
         var b = SB.Create(scene, Real, 3, false, true);
         var d = Real.Admirals[(int)AdmiralGrade.Hard];
-        long most = d.WorkPerTick + (long)scene.Ships.Length * d.AheadS, had = 0;
+        long most = d.WorkPerTick + (long)scene.Ships.Length * Math.Max(d.AheadS, WayOut.LongestS), had = 0; // a way out is played further ahead than a fight
         int refused = 0;
         while (b.Result == null && b.Tick < 2000)
         {
@@ -164,6 +164,47 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
             b.DrainEvents();
         }
         Assert.True(sent && struck);
+    }
+
+    // m7-space-battle T318: a badly hurt Rake near the edge leaves while the others stay and the nearest of them turns to the Mandate that is after it; when it would not live to jump it stays and fires.
+    // The player who asks about his own ship is told the same.
+    [Theory]
+    [InlineData(25, 2_800_000, true)]
+    [InlineData(6, 2_400_000, false)]
+    public void OneHurtShipLeavesWhileTheOthersFight(int hullPercent, long mandateMm, bool leaves)
+    {
+        // the Grudge starts where the file of the place has it: from the nearer start it would be in this fight too
+        var far = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { StartLeastM = 100_000 });
+        var scene = SpaceScene.Of(SpaceGround.Load(Design, "night"), SpaceFleet.Parse("Mandate+Writ"), SpaceFleet.Parse("Rake+Homeward+Grudge"), -1, 1, far);
+        int At(string c) => scene.Ships.Select((s, i) => (s, i)).Single(x => x.s.Class == c).i;
+        int hurt = At("Rake"), friend = At("Homeward"), mandate = At("Mandate"), writ = At("Writ");
+        long y = scene.RadiusMm - 1_600_000;
+        SpaceStart Put(int i, long x, long at, int degrees) => scene.Ships[i] with { X = x, Y = at, Heading = degrees * SpaceMath.Degree };
+        scene = scene with
+        {
+            Ships = scene.Ships.SetItem(hurt, Put(hurt, 0, y, 0) with { HullMilli = Real["Rake"].HullMilli * hullPercent / 100 }).SetItem(friend, Put(friend, 1_900_000, y - 700_000, 180))
+                .SetItem(mandate, Put(mandate, 0, y - mandateMm, 0)).SetItem(writ, Put(writ, -1_600_000, y - mandateMm, 90)),
+        };
+        var b = SB.Create(scene, Real, 1, false, true);
+        var collective = new ComputerAdmiral(1, AdmiralGrade.Normal, 1); var hand = new SimpleEnemy(0);
+        bool late = false, covered = false; int left = -1, others = 0;
+        while (b.Result == null && b.Tick < 300 && !b.Ships[hurt].Gone)
+        {
+            b.Step();
+            if (b.Tick == 50) late = WayOut.TooLate(b.View(1), hurt);
+            foreach (var o in hand.Think(b.View(0)).Concat(collective.Think(b.View(1))))
+            {
+                b.Submit(o);
+                if (o.Kind == SpaceOrderKind.Retreat) { if (o.Ship == hurt) left = b.Tick; else others++; }
+            }
+            covered |= left >= 0 && b.Ships[friend].Order is { Kind: SpaceOrderKind.Attack } at && at.Target == mandate;
+        }
+        output.WriteLine($"told to leave at {left}, {b.Ships[hurt].Fate} at {b.Tick}; asked at 50: too late {late}; covered {covered}");
+        Assert.Equal(0, others);
+        Assert.Equal(leaves, left >= 0);
+        Assert.Equal(leaves, covered);
+        Assert.Equal(!leaves, late);
+        Assert.Equal(!leaves, b.Ships[hurt].Fate == ShipFate.Destroyed);
     }
 
     // m7-space-battle T307: nobody is there where it looks: after a minute its big ships go to the middle, and on the way it does not leave the field

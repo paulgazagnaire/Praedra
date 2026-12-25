@@ -12,11 +12,11 @@ public sealed partial class ComputerAdmiral
     private readonly SortedSet<int> _hunters = new(); // the ships that this part leads now: the small ones that go for them
 
     /// <summary>What it knows of the task; null = nothing, or there is none.</summary>
-    private SpaceTask? Cause => _d!.TaskPercent > 0 && _p.View.Scene.Task is { Kind: not SpaceTaskKind.Hold } task ? task : null;
+    private SpaceTask? Cause => _d!.TaskPercent > 0 ? _p.View.Scene.Task : null;
     private bool Guards(SpaceTask task) => task.Side == _side;
 
-    /// <summary>The enemy ships that decide the task: those that it came for; for the guard of an escort the ones whose field keeps his ships here.</summary>
-    private bool Decides(SpaceTask task, Known f) => !Guards(task) ? task.Ships.Contains(f.Id) : task.Kind == SpaceTaskKind.Escort && f.Class.HasField;
+    /// <summary>The enemy ships that decide the task: those that it came for; for the guard of an escort the ones whose field keeps his ships here, for the guard of a place whoever stands there.</summary>
+    private bool Decides(SpaceTask task, Known f) => !Guards(task) ? task.Ships.Contains(f.Id) : task.Kind == SpaceTaskKind.Escort && f.Class.HasField || AtGoal(f.Class, f.M);
 
     /// <summary>
     /// The ships the battle is about count together as much as all that it fights with, whatever they cost: else nobody would turn his guns from a Mandate to a troop ship.
@@ -24,7 +24,7 @@ public sealed partial class ComputerAdmiral
     private (ImmutableArray<int>, int)? About()
     {
         if (Cause is not { } task) return null;
-        var ships = task.Ships.Concat(_p.Foes.Where(f => Guards(task) && Decides(task, f)).Select(f => f.Id)).Concat(_p.Own.Where(s => Keeps(task, s)).Select(s => s.Id)).ToImmutableArray();
+        var ships = task.Ships.Concat(_p.Foes.Where(f => Guards(task) && Decides(task, f)).Select(f => f.Id)).Concat(_p.Own.Where(s => Keeps(task, s) || !Guards(task) && AtGoal(s.Class, s.Motion)).Select(s => s.Id)).ToImmutableArray();
         return (ships, _p.Own.Concat(_p.Spent).Sum(s => s.Class.Cost) * _d!.TaskPercent / 100 / Math.Max(1, ships.Length));
     }
 
@@ -65,7 +65,7 @@ public sealed partial class ComputerAdmiral
     /// </summary>
     private void Seek()
     {
-        if (_stage == Stage.Fight || _p.View.Trapped is not { } trap || Cause is not { } task || !Guards(task) || _p.Tick - _bearingAt < AnewTicks) return;
+        if (_stage == Stage.Fight || _p.View.Trapped is not { } trap || Cause is not { Kind: SpaceTaskKind.Escort } task || !Guards(task) || _p.Tick - _bearingAt < AnewTicks) return;
         _bearingAt = _p.Tick;
         var known = _p.Foes.Where(f => Decides(task, f)).OrderBy(f => f.Id).FirstOrDefault();
         int way = trap.Eighth * (SpaceMath.Turn / 8);
@@ -79,7 +79,7 @@ public sealed partial class ComputerAdmiral
     private void Hunt()
     {
         _hunters.Clear();
-        if (Cause is not { } task || Guards(task) && _p.View.Trapped == null || !InTouch()) return;
+        if (Cause is not { Kind: not SpaceTaskKind.Hold } task || Guards(task) && _p.View.Trapped == null || !InTouch()) return;
         var prey = _p.Foes.Where(f => Decides(task, f)).ToList();
         if (prey.Count == 0 && _stage != Stage.Fight) return; // on the way in they are the eyes of the others
         foreach (var s in _p.Small)

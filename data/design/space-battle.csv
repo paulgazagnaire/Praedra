@@ -80,6 +80,7 @@ StartFlyTicks,600,Admiral,"m7-space-battle §20.3 (69-the-big-night board, order
 StartLeastM,7500,Admiral,"m7-space-battle §20.3 (order 90): two fleets never start nearer to each other"
 StartLeastHugeM,16000,DEFAULT,"m7-space-battle §20.3 (order 90): nor nearer than this with an Edict; measured 2026-12-25 with T271, 15 places on each of the twelve maps: from 16 km on it loses no more time than from the 18.5 km of the file"
 ChaseEngineHits,1,DEFAULT,"m7-pursuit §C2 (the hunters mend their engines on the way until at most so many hits are left, 4 = nothing; measured 2026-12-25)"
+QuickChaseTicks,300,DEFAULT,"m7-pursuit §C11 (QA-202, 2026-12-25: half of the chases after drawn fleets were over before the first order; 0 = every chase is a battle)"
 HoldGuardStops,off,DEFAULT,"m7-space-battle §31.9 (a big ship of the guard at the place stops the count; off = he has to destroy or drive out whoever stands there)"
 FieldBuildTicks,50,Admiral,"m7-space-battle §21.2 (77-ground-and-specials B: 5 s to build up)"
 FieldStaysTicks,300,DEFAULT,"m7-space-battle §21.2 (how long a field that went on by itself stays after the last enemy seen to leave)"
