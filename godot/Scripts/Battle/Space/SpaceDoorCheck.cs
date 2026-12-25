@@ -81,6 +81,7 @@ public partial class SpaceDoorCheck : Node
     /// <summary>A surprise in which both fleets have squadrons aboard, until squadrons have fired at each other or at ships, one is down and one is back in its hangar. The screen has to know the same squadrons in the same order as the battle: on 2026-12-25 it did not, and stood still at the first fighter in sight.</summary>
     IEnumerable<bool> Wings()
     {
+        foreach (bool b in Hover("start")) yield return b; // away from a ship: its picture lies over the last lines of the list
         bool Carries(SpaceChoice c) => c.Fleets.All(f => f.Ships.Sum(s => s.Squadrons.Length) >= 4); for (int i = 0; i < 60 && !Carries(Page.Now); i++) foreach (bool b in On("surprise")) yield return b; var chosen = Page.Now; Check($"a surprise with squadrons on both sides: {chosen.Mine.Line} against {chosen.Theirs.Line}", Carries(chosen)); if (!Carries(chosen)) yield break;
         foreach (bool b in On("start")) yield return b; _until = 0.5; yield return true; foreach (bool b in There()) yield return b; if (Battle?.Raised != true) yield break; var log = Battle.Log; int aboard = chosen.Fleets.Sum(f => f.Ships.Sum(s => s.Squadrons.Length)); Check($"the screen knows {log.Crafts.Length} of {aboard} squadrons", log.Crafts.Length == aboard);
         bool Fought() => log.WingShots.Count > 0 && log.Downs.Count > 0; GetViewport().Disable3D = true; Engine.MaxFps = 10; Key(Godot.Key.Space); Battle.Host.Speed = 40; double from = Time.GetTicksMsec(), until = from + 180000; int stood = 0; long tick = -1;
