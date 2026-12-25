@@ -76,6 +76,18 @@ public static class SpaceChart
         }
     }
 
+    /// <summary>The quarter turn that comes nearest to a heading, 0 to 3.</summary>
+    public static int Quarters(int heading) => Mathf.PosMod(Mathf.RoundToInt(heading / (90f * Rules.SpaceMath.Degree)), 4);
+    /// <summary>On a big chart, a chase: both fleets where they come out, one right behind the other, their bows the same way. Side 0 is the player's. The chart is turned back by so many quarters.</summary>
+    public static void Hunt(CanvasItem on, Rules.SpaceGround ground, Vector2 mid, float size, int quarters)
+    {
+        for (int side = 0; side < 2; side++)
+        {
+            var s = ground.Sides[side]; float back = quarters * Mathf.Pi / 2, turn = Mathf.DegToRad(Rules.SpaceMath.Wrap(s.Heading) / (float)Rules.SpaceMath.Degree) - back; var to = new Vector2(MathF.Sin(turn), -MathF.Cos(turn)); var at = ((mid + new Vector2(s.X, -s.Y).Rotated(-back) * (size / 2 / ground.RadiusMm)) / 2).Round() * 2; var ink = side == 0 ? Ui.You : Ui.Enemy;
+            for (int y = -22; y <= 22; y += 2) for (int x = -22; x <= 22; x += 2) { var p = new Vector2(x, y); float along = p.Dot(to), across = Math.Abs(p.Dot(to.Orthogonal())); if (along is > -8 and <= 8 && across < (8 - along) * 0.5f + 1) on.DrawRect(new Rect2(at + p - Vector2.One, new Vector2(2, 2)), ink); else if (((x + y) & 3) == 0 && along is <= -11 and > -20 && across < 9) on.DrawRect(new Rect2(at + p - Vector2.One, new Vector2(2, 2)), ink with { A = 0.75f + along * 0.03f }); }
+        }
+    }
+
     /// <summary>On a small chart: from where the two sides come, the player's below in blue.</summary>
     public static Sheet Arrows(Sheet im, Rules.SpaceGround g, float radius)
     {

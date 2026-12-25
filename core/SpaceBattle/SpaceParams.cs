@@ -176,6 +176,8 @@ public sealed record SpaceParams
     public int JumpTicks { get; init; } = 150;
     /// <summary>In the battle after a chase no hunted ship can jump for so long from the start: its drives are still hot. Admiral (board, 23:38). rule: m7-pursuit §C4</summary>
     public int HotDriveTicks { get; init; } = 1200;
+    /// <summary>A hunted side that a computer leads runs in two parties: the places where they come to the edge lie so far apart, when the field has such places. 0 = all by the nearest edge. rule: m7-pursuit §C4b</summary>
+    public int DoorsApartM { get; init; } = 4000;
     /// <summary>The hunters come out of the Deep behind the hunted, so much of the reach of their longest gun away that can hurt one of them. DEFAULT. rule: m7-pursuit §C3</summary>
     public int ChaseReachPercent { get; init; } = 80;
     /// <summary>And never nearer than this. DEFAULT. rule: m7-pursuit §C3</summary>
