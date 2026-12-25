@@ -47,6 +47,7 @@ public partial class SpaceScene
             w.Hull[h] = (ShaderMaterial)s.Hull.Duplicate(); w.Lit[h] = (ShaderMaterial)s.Lit.Duplicate(); w.Half[h] = SpaceShips.Spawn(s.Kind, w.Hull[h], w.Lit[h]); w.Half[h].Visible = false; _firstShips.AddChild(w.Half[h]);
             foreach (var m in new[] { w.Hull[h], w.Lit[h] }) m.Put("half_side", h == 0 ? -1f : 1f); w.Lit[h].Put("power", 0f); w.Hull[h].Put("engines_on", 0f); w.Lit[h].Put("engines_on", 0f);
         }
+        if (_wreckage.Count == 0) w.Half[0].AddChild(new MeshInstance3D { Mesh = SpaceStump.Seed(), MaterialOverride = w.Hull[0] }); // so that Warm draws one of these too, and the first death of a battle waits for nothing
         _wreckage.Add(w);
     }
 
@@ -274,7 +275,8 @@ public partial class SpaceScene
         // and at the very end four, with more smoke than ship
         if (t >= _war.Hurt[i]) Smoke(s, wound, _war.Hurt[i], t, (t < _war.Broken[i] ? 0.62f : 1) * shown, t < _war.Broken[i] ? 1 : 1.35f); if (t >= _war.Broken[i]) Smoke(s, _war.Fires[i][1], _war.Broken[i], t, 0.85f * shown, 1.1f);
         for (int k = 2; k < 4; k++) if (t >= _war.Lost[i]) Smoke(s, _war.Fires[i][k], _war.Lost[i], t, shown, 1.5f);
-        for (int k = 0; k < 4; k++) { float since = t - (k < 2 ? _war.Broken[i] : _war.Lost[i]); if (since >= 0) Burning(s.World(_war.Fires[i][k]), FireWide(len) * (1 + 0.35f * Soft(1 / 3f, 0.08f, hull)), since, i * 10 + k, shown); }
+        float calms = dying < 0 && t >= _war.Broken[i] ? Soft(45, 70, _war.Quiet(i, t)) : 0; // nobody has hit it for a minute: it only smoulders
+        for (int k = 0; k < 4; k++) { float since = t - (k < 2 ? _war.Broken[i] : _war.Lost[i]); if (since >= 0) Burning(s.World(_war.Fires[i][k]), FireWide(len) * (1 + 0.35f * Soft(1 / 3f, 0.08f, hull)) * (1 - 0.5f * calms), since, i * 10 + k, shown); }
         if (t >= _war.Leaking[i]) Leaking(s, t, hull, shown, dying);
         if (hull < 1 / 3f) s.Power = H((int)(t * 8) + i * 97) < 0.30f ? 0.25f : 1; // engines that stutter
         if (dying >= 0) { s.Power = 0; Dying(s, die, dying); return; }

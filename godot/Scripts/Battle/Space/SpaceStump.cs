@@ -35,6 +35,9 @@ public static class SpaceStump
         public Made Done() => new(V.ToArray(), N.ToArray(), C.ToArray(), T.ToArray(), I.ToArray());
     }
 
+    /// <summary>One small piece deep inside a hull, of the same make as all of them.</summary>
+    public static ArrayMesh Seed() { var m = new Sheet(); m.Quad(new(-1, 0, -1), new(1, 0, -1), new(1, 0, 1), new(-1, 0, 1), 0, 0, new Color(0.05f, 0.05f, 0.05f)); return m.Done().Mesh(); }
+
     /// <summary>0: what stays on the bow, 1: on the stern. Both are cut off z metres astern of the ship's middle.</summary>
     public static Made[] Of(SpaceShips.Kind k, float cut)
     {
