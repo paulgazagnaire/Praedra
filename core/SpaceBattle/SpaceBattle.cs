@@ -526,6 +526,7 @@ public sealed partial class SpaceBattle
         if (o.Kind == SpaceOrderKind.Field) return !s.Class.HasField ? "nofield" : !FieldWorks(s) ? "broken" : null; // rule: m7-space-battle §21.2
         if (o.Kind == SpaceOrderKind.Retreat && CannotLeave(s) is { } why) return why;
         if (s.EnginesOut && o.Kind != SpaceOrderKind.Attack) return "engines";
+        if (o is { Contact: > 0, Manner: AttackManner.Hold } && !BeamWorks(s)) return s.Class.HasBeam ? "broken" : "nobeam"; // rule: m7-space-battle §24.4
         if (o.Goes) return o.Points.IsDefaultOrEmpty ? o.Contact > 0 ? "nocontact" : "nowhere" : !_planner.HasWay(s.Class, s.M, o.Points) ? "noway" : null;
         if (o.Target < 0 || o.Target >= _ships.Length) return "gone";
         var t = _ships[o.Target];
