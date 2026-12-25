@@ -23,7 +23,7 @@ public class SpaceEndTests
     [InlineData(SpaceBehaviour.Defensive)] [InlineData(SpaceBehaviour.Aggressive)] [InlineData(SpaceBehaviour.Passive)]
     public void ThreeBehaviours(SpaceBehaviour how)
     {
-        SB New() => Fight(Quiet, 1, Open, At("Mandate", 0, 0, 90), At("Rake", 0, 2900, 90));
+        SB New() => Fight(With(p => p with { DamagePercent = 0, QuietPercent = 100 }), 1, Open, At("Mandate", 0, 0, 90), At("Rake", 0, 2900, 90));
         var b = New();
         b.Submit(SpaceOrder.Behave(1, SpaceBehaviour.Passive)); b.Submit(SpaceOrder.Behave(0, how));
         var all = Run(b, 1200);
@@ -106,7 +106,7 @@ public class SpaceEndTests
         Assert.Equal(Whole[0].B.Result, again.Result);
         Assert.Equal(BattleHash, again.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong BattleHash = 4638762941264619935;
+    private const ulong BattleHash = 10278270288048056038;
 
     // m7-space-battle T63: with an enemy in sight a Wasp keeps to its place beside a Rake that flies and turns, without falling below its least speed for it. Eight flights with other starts together:
     // in one of them the Rake may turn right across its escort's way

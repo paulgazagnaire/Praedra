@@ -26,21 +26,13 @@ public static class SpaceGroundFile
     public static Rules.SpaceScene Scene(string design, string setup)
     {
         if (!setup.StartsWith("map:", StringComparison.Ordinal)) return Rules.SpaceScene.Load(design, setup);
-        string id = setup[4..], file = Path.Combine(design, "space-maps", id + ".csv"); var first = Rules.SpaceScene.Load(design, "first"); if (!File.Exists(file)) file = Path.Combine(Kept, id + ".csv");
-        if (!File.Exists(file)) return id == SpaceMap.First ? first with { Name = id } : throw new FileNotFoundException($"no ground for the place {id}: write it with --space-still x outlines={id}", file);
-        var t = CsvTable.Load(file); long radius = 7500000; var rocks = new SortedDictionary<int, (string Kind, List<Rules.Circle> C)>(); var gas = new SortedDictionary<int, (string Kind, List<Rules.Circle> C)>(); var looks = new Dictionary<int, string>(); var sides = new (long X, long Y, int H)[] { (0, -6300000, 0), (0, 6300000, 180) };
-        for (int r = 0; r < t.RowCount; r++)
-        {
-            string kind = t.Get(r, "kind").Trim(), name = t.Get(r, "name").Trim(); int n = t.GetInt(r, "id"); if (kind == "look") { looks[n] = name; continue; } if (kind == "field") { radius = t.GetInt(r, "radius_m") * 1000L; continue; } long x = t.GetInt(r, "x_m") * 1000L, y = t.GetInt(r, "y_m") * 1000L;
-            if (kind == "side") { sides[n] = (x, y, t.GetInt(r, "heading_deg")); continue; } var d = kind == "gas" ? gas : rocks; if (!d.TryGetValue(n, out var s)) d[n] = s = (name, new()); s.C.Add(new Rules.Circle(x, y, t.GetInt(r, "radius_m") * 1000L));
-        }
-        static ImmutableArray<Rules.SpaceShape> Shapes(SortedDictionary<int, (string Kind, List<Rules.Circle> C)> d, Dictionary<int, string> looks) => d.Select(k => new Rules.SpaceShape(k.Key, k.Value.Kind, k.Value.C.ToImmutableArray()) { Look = looks?.GetValueOrDefault(k.Key) }).ToImmutableArray();
+        var first = Rules.SpaceScene.Load(design, "first"); var ground = Rules.SpaceGround.Load(design, setup[4..]); if (ground.Id == SpaceMap.First) return first with { Name = ground.Id };
         // the four ships as they stand to each other in the first battle, turned to where this side looks
         Rules.SpaceStart Stand(Rules.SpaceStart s)
         {
-            int side = s.Y < 0 ? 0 : 1; var (x, y, h) = sides[side]; double a = (h - side * 180) * Math.PI / 180, dx = s.X, dy = s.Y - (side == 0 ? -6300000 : 6300000); return s with { X = x + (long)(dx * Math.Cos(a) + dy * Math.Sin(a)), Y = y + (long)(-dx * Math.Sin(a) + dy * Math.Cos(a)), Heading = Rules.SpaceMath.Wrap(h * (long)Rules.SpaceMath.Degree) };
+            int side = s.Y < 0 ? 0 : 1; var (x, y, h) = ground.Sides[side]; double a = Rules.SpaceMath.Wrap(h - side * 180L * Rules.SpaceMath.Degree) / (double)Rules.SpaceMath.Degree * Math.PI / 180, dx = s.X, dy = s.Y - (side == 0 ? -6300000 : 6300000); return s with { X = x + (long)(dx * Math.Cos(a) + dy * Math.Sin(a)), Y = y + (long)(-dx * Math.Sin(a) + dy * Math.Cos(a)), Heading = h };
         }
-        return new Rules.SpaceScene(id, radius, Shapes(rocks, looks), Shapes(gas, null), first.Ships.Select(Stand).ToImmutableArray());
+        return new Rules.SpaceScene(ground.Id, ground.RadiusMm, ground.Rocks, ground.Gas, first.Ships.Select(Stand).ToImmutableArray());
     }
 
     // ---------------------------------------------------------------- writing: what is drawn becomes what stops a ship
@@ -70,13 +62,17 @@ public static class SpaceGroundFile
             if (into is Vector2 s && outof is Vector2 e) cuts.Add((s, e));
         }
         if (cuts.Count == 0) return ([], 0, 0); Vector2 low = cuts[0].A, high = low; foreach (var (a, b) in cuts) { low = low.Min(a).Min(b); high = high.Max(a).Max(b); }
-        float wide = Math.Max(high.X - low.X, high.Y - low.Y), within = wide > 1000 ? 75 : wide > 400 ? 50 : 30, cell = Math.Max(wide / 180, 2); low -= Vector2.One * cell * 2; int w = (int)((high.X - low.X) / cell) + 4, h = (int)((high.Y - low.Y) / cell) + 4; var solid = new bool[w * h];
+        float wide = Math.Max(high.X - low.X, high.Y - low.Y), within = wide > 2200 ? 110 : wide > 1000 ? 80 : wide > 600 ? 66 : wide > 400 ? 50 : wide > 200 ? 38 : 30, cell = Math.Max(wide / 180, 2); low -= Vector2.One * (cell * 2 + 50); int w = (int)((high.X - low.X + 50) / cell) + 4, h = (int)((high.Y - low.Y + 50) / cell) + 4; var solid = new bool[w * h];
         for (int y = 0; y < h; y++) // inside is where the outlines go round it, however many pieces the thing is made of
         {
             float z = low.Y + (y + 0.5f) * cell; var hits = new List<(float X, int Way)>(); foreach (var (a, b) in cuts) if (a.Y > z != b.Y > z) hits.Add((a.X + (z - a.Y) / (b.Y - a.Y) * (b.X - a.X), b.Y > a.Y ? 1 : -1)); hits.Sort((a, b) => a.X.CompareTo(b.X)); int round = 0;
             for (int i = 0; i + 1 < hits.Count; i++) { round += hits[i].Way; if (round == 0) continue; int x0 = Math.Max(0, (int)MathF.Ceiling((hits[i].X - low.X) / cell - 0.5f)), x1 = Math.Min(w - 1, (int)MathF.Floor((hits[i + 1].X - low.X) / cell - 0.5f)); for (int x = x0; x <= x1; x++) solid[y * w + x] = true; }
         }
-        var free = new bool[w * h]; var next = new Stack<int>(); next.Push(0); free[0] = true; while (next.Count > 0) { int i = next.Pop(), x = i % w, y = i / w; void Go(int q, bool there) { if (there && !free[q] && !solid[q]) { free[q] = true; next.Push(q); } } Go(i - 1, x > 0); Go(i + 1, x < w - 1); Go(i - w, y > 0); Go(i + w, y < h - 1); } // a hollow nobody can fly into is solid
+        // free is where a small ship gets to from outside: a hollow with no way in is solid, and so is a crack narrower than 90 m
+        int narrow = wide > 400 ? (int)MathF.Ceiling(45 / cell) : 0; bool[] Wider(bool[] of) { if (narrow == 0) return of; var to = new bool[w * h]; System.Threading.Tasks.Parallel.For(0, h, y => { for (int x = 0; x < w; x++) for (int dy = -narrow; dy <= narrow && !to[y * w + x]; dy++) for (int dx = -narrow; dx <= narrow; dx++) { int qx = x + dx, qy = y + dy; if (dx * dx + dy * dy > narrow * narrow || qx < 0 || qy < 0 || qx >= w || qy >= h || !of[qy * w + qx]) continue; to[y * w + x] = true; break; } }); return to; }
+        var shut = Wider(solid); var free = new bool[w * h]; var next = new Stack<int>(); for (int i = 0; i < w * h; i++) if ((i % w == 0 || i % w == w - 1 || i < w || i >= w * (h - 1)) && !solid[i]) { free[i] = true; next.Push(i); }
+        while (next.Count > 0) { int i = next.Pop(), x = i % w, y = i / w; void Go(int q, bool there) { if (there && !free[q] && !shut[q]) { free[q] = true; next.Push(q); } } Go(i - 1, x > 0); Go(i + 1, x < w - 1); Go(i - w, y > 0); Go(i + w, y < h - 1); }
+        free = Wider(free); for (int i = 0; i < w * h; i++) if (solid[i]) free[i] = false;
         var inside = Enumerable.Range(0, w * h).Where(i => !free[i]).ToList(); if (inside.Count == 0) return ([], 0, within); var shore = Enumerable.Range(0, w * h).Where(i => free[i] && (i % w > 0 && !free[i - 1] || i % w < w - 1 && !free[i + 1] || i >= w && !free[i - w] || i < w * (h - 1) && !free[i + w])).Select(i => new Vector2(i % w, i / w)).ToArray();
         var deep = new float[w * h]; System.Threading.Tasks.Parallel.ForEach(inside, i => { var p = new Vector2(i % w, i / w); float best = 1e9f; foreach (var s in shore) best = Math.Min(best, p.DistanceSquaredTo(s)); deep[i] = MathF.Sqrt(best) * cell; });
         // from one end of its length to the other: the outermost place that still lies open, and of all circles that cover it the one that covers most. Half as many as with the deepest place first.

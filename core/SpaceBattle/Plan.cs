@@ -151,6 +151,9 @@ internal sealed class Mover
     }
     private Mover? _braked;
 
+    /// <summary>The same friend for a ship of its own formation: until it is there, the others may fly over the place where it will come to lie. rule: m7-space-battle §25.4</summary>
+    public Mover Underway() => new(Id, Class, _now, _plan, _tick, Settled && _now.Speed == 0, _guess.Length > 0 ? _guess : null) { Friend = Friend, Drifts = Drifts, _ahead = _ahead };
+
     /// <summary>The same ship for a flight that starts so many ticks from now.</summary>
     public Mover Later(int ticks) { if (ticks == 0) return this; var m = (Mover)MemberwiseClone(); m._ahead += ticks; m._braked = null; return m; }
 
@@ -292,6 +295,8 @@ internal sealed class Search
     public bool Rests { get; init; }
     /// <summary>The old plan stays unless a way is found that keeps clear of everybody. rule: m7-space-battle §7.6 (dodge)</summary>
     public bool OnlyClear { get; init; }
+    /// <summary>The best slow flight comes to a rock within ten seconds under way. rule: m7-space-battle §10.6</summary>
+    public bool Hemmed { get; set; }
     /// <summary>It clears the way of a friend, and never counts on the safe stop for that. rule: m7-space-battle §10.8</summary>
     public bool Yields { get; init; }
     /// <summary>A way that is flown again: it needs no more room than the battle asks for. rule: m7-space-battle §17.3</summary>

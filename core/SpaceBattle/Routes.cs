@@ -46,9 +46,17 @@ internal static class Routes
     /// </summary>
     public static void Past(long x, long y, long ahead, IReadOnlyList<Circle> rooms, ref long wx, ref long wy, int last = 0)
     {
-        int side = 0; // 1 = past on the right
+        // where the smaller turn leads to and fro between the last room and another one, all of them are passed on the side of the last
+        long gx = wx, gy = wy;
+        if (Past(x, y, ahead, rooms, ref wx, ref wy, last, 0) || last == 0) return;
+        (wx, wy) = (gx, gy);
+        Past(x, y, ahead, rooms, ref wx, ref wy, last, last);
+    }
+
+    private static bool Past(long x, long y, long ahead, IReadOnlyList<Circle> rooms, ref long wx, ref long wy, int last, int side) // 1 = past on the right
+    {
         long w = SpaceMath.Length(wx, wy);
-        if (w == 0) return;
+        if (w == 0) return true;
         var all = Span(rooms);
         for (int n = 0; n < PastSteps; n++)
         {
@@ -62,12 +70,13 @@ internal static class Routes
                 if (along <= 0 || along >= first || along - wide > ahead || Math.Abs((ox * uy - oy * ux) / 1000) >= wide) continue;
                 (first, cx, cy, cr) = (along, ox, oy, wide);
             }
-            if (first == long.MaxValue) return;
+            if (first == long.MaxValue) return true;
             if (side == 0) side = cx * uy - cy * ux > 0 ? -1 : 1;
             int to = last != 0 && cx + x == rooms[^1].X && cy + y == rooms[^1].Y ? last : side; // a ship at rest is among the rooms twice
             long d = Math.Max(1, SpaceMath.Length(cx, cy)), sin = Math.Min(1000, cr * 1000 / d), cos = SpaceMath.Root(1_000_000 - sin * sin);
             wx = (cx * cos + to * cy * sin) / d * w / 1000; wy = (cy * cos - to * cx * sin) / d * w / 1000;
         }
+        return false;
     }
 
     /// <summary>The same circles without a call for each of them: some of them are looked at a million times in a second of a big battle.</summary>

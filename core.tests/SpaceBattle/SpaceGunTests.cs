@@ -21,14 +21,15 @@ public class SpaceGunTests
 
     private static List<TurnFired> Turns(IEnumerable<SpaceEvent> all, int ship, GunKind gun, GunArc arc) => all.OfType<TurnFired>().Where(f => f.Ship == ship && f.Gun == gun && f.Arc == arc).ToList();
 
-    // m7-space-battle T27
+    // m7-space-battle T27, for every class that can be in a battle (74-every-ship A3)
     [Fact]
     public void TurretsAndTurnsFitTheGunData()
     {
         var guns = CsvTable.Load(Path.Combine(TestData.RepoRoot, "data", "design", "weapons.csv"));
-        foreach (string name in Four)
+        foreach (string name in SpaceData.Default.Names)
         {
             var c = SpaceData.Default[name];
+            if (c.Fighter != null) continue; // a squadron fires with everything it has at what lies ahead (T121 to T133)
             int batteries = 0;
             for (int r = 0; r < guns.RowCount; r++)
             {

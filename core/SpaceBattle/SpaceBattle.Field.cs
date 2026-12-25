@@ -96,9 +96,6 @@ public sealed partial class SpaceBattle
         if (by == JumpHold.None && s.JumpAt >= 0) Tell(new ShipJumps(Tick, s.Id, s.JumpAt), Seers(s));
     }
 
-    /// <summary>A ship whose field runs is seen from further off. rule: m7-space-battle §21.3</summary>
-    private Eye ToSee(SpaceShip x, in Eye eye) => x.FieldTicks > 0 ? eye with { RangeMm = (int)((long)eye.RangeMm * Data.Params.FieldSightPercent / 100) } : eye;
-
     private FieldPreview FieldShown(SpaceShip s, FieldSwitch to) => new(to == FieldSwitch.Off ? -1 : _done + Math.Max(1, Data.Params.FieldBuildTicks - s.FieldTicks),
         _ships.Where(x => x.Side != s.Side && x.Leaving && Seen(s.Side, x)).Select(x => x.Id).ToImmutableArray(), Data.Params.FieldSightPercent);
 
@@ -108,6 +105,7 @@ public sealed partial class SpaceBattle
         foreach (var s in _ships) if (s.Class.HasField) { h.Add((int)s.FieldSwitch); h.Add(s.FieldTicks); h.Add(s.FieldFor); }
         foreach (var s in _ships) if (s.BeamTicks > 0) { h.Add(s.BeamTarget); h.Add(s.BeamTicks); }
         foreach (var s in _ships) if (s.Habit != default) { h.Add((int)s.Habit); h.Add(s.RoundOff); h.Add(s.RoundSince); }
+        foreach (var s in _ships) if (s.Order is { Leader: >= 0 }) { h.Add(s.Catches); h.Add(s.Together ? 1 : 0); h.Add(s.Beside?.Mark ?? 0); }
         foreach (var t in _trapped) if (t.By >= 0) { h.Add(t.By); h.Add(t.Told); }
         for (int side = 0; side < 2; side++) if (_helplessHeld[side] > 0) h.Add(_helplessHeld[side]);
     }

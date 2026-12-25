@@ -51,12 +51,14 @@ public sealed class SpacePreview
     public HoldPreview? Holds { get; internal set; }
     /// <summary>Field: what it would do. rule: m7-space-battle §21.4</summary>
     public FieldPreview? Field { get; internal set; }
+    /// <summary>Behaviour: from how far off the ship would be seen while its engines are dark, and from how far off they show it when they burn. rule: m7-space-battle §24.5</summary>
+    public Showing? Showing { get; internal set; }
     /// <summary>The waypoints the plan does not reach yet.</summary>
     public ImmutableArray<(long X, long Y)> WayAhead => SpaceBattle.Ahead(Ship);
     /// <summary>It is still looking for a way, a better way or the way on: ask again.</summary>
     public bool Searching => Ship.Search != null;
 
-    internal bool Shows(SpaceOrder o) => !Given && o.Ship == Told.Ship && o.Kind == Told.Kind && o.Facing == Told.Facing && o.Target == Told.Target && o.Bearing == Told.Bearing && o.Switch == Told.Switch && o.Manner == Told.Manner
+    internal bool Shows(SpaceOrder o) => !Given && o.Ship == Told.Ship && o.Kind == Told.Kind && o.Facing == Told.Facing && o.Target == Told.Target && o.Bearing == Told.Bearing && o.Switch == Told.Switch && o.Manner == Told.Manner && o.Contact == Told.Contact && o.Pace == Told.Pace && o.JoinPace == Told.JoinPace && o.Leader == Told.Leader
         && o.Points.AsSpan().SequenceEqual(Told.Points.AsSpan());
 }
 
@@ -101,12 +103,20 @@ public sealed partial class SpaceBattle
         return shown;
     }
 
+    /// <summary>
+    /// What <see cref="SpacePreview.Waits"/> says, without looking for a way: this ship, told to attack that one, would wait out of reach until the shield is down. False when the order would
+    /// be refused. rule: m7-space-battle §19.6
+    /// </summary>
+    public bool WouldWait(int ship, int target) => Refusal(SpaceOrder.Attack(ship, target)) == null && WaitsForShield(_ships[ship], _ships[target], _ships[ship].Waiting && target == _ships[ship].Order?.Target);
+
     private SpacePreview? Shown(SpaceOrder order, SpacePreview? before, ImmutableArray<Plan?> known, long steps, Hint? hint, bool again)
     {
         var o = OnField(order, before);
         if (o.Kind == SpaceOrderKind.Field) return Refusal(o) != null ? null : new SpacePreview(order, _ships[o.Ship].Copy()) { Tick = _done, Field = FieldShown(_ships[o.Ship], o.Switch) };
         // a squadron is steered, not planned: there is no way to show. rule: m7-space-battle §14.2
-        if (Refusal(o) != null || Fighter(o.Ship) != null || o.Kind is SpaceOrderKind.Stop or SpaceOrderKind.Behaviour or SpaceOrderKind.Launch or SpaceOrderKind.Recall || _ships[o.Ship].EnginesOut) return null;
+        if (Fighter(o.Ship) != null || o.Kind is SpaceOrderKind.Launch or SpaceOrderKind.Recall) return null;
+        if (o.Kind == SpaceOrderKind.Behaviour) return Refusal(o) != null ? null : new SpacePreview(order, _ships[o.Ship].Copy()) { Tick = _done, Showing = ShowingOf(_ships[o.Ship], o.Behaviour == SpaceBehaviour.Passive, true) };
+        if (Refusal(o) != null || o.Kind is SpaceOrderKind.Stop || _ships[o.Ship].EnginesOut) return null;
         var real = _ships[o.Ship];
         var p = before != null && before.Shows(order) ? before : new SpacePreview(order, real.Copy());
         var s = p.Ship;
@@ -118,7 +128,7 @@ public sealed partial class SpaceBattle
         {
             s.M = real.M; s.B = real.B;
             // the clock runs, or a ship before it has another way now: the same way from here; when something new stands in it, or there was none, another one
-            if (p != before || !(HasWay(s) ? o.Goes && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))
+            if (p != before || !(HasWay(s) ? o.Goes && SameGoal(s.Order, o) && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))
             {
                 p.Last = HasWay(s) && p == before ? s.Plan : p.Last;
                 s.Plan = null; p.SoonerThan = -1;
@@ -137,7 +147,7 @@ public sealed partial class SpaceBattle
         if (o.Kind == SpaceOrderKind.Attack && s.Class.SideOn) to = SpaceMath.Wrap((long)to + (SpaceMath.Delta(to, s.M.H) > 0 ? SpaceMath.QuarterTurn : -SpaceMath.QuarterTurn));
         p.Turn = (to, Planner.SwingTicks(s.Class, s.M, to));
         p.TooSlow = TooSlow(s, o);
-        p.Waits = o.Kind == SpaceOrderKind.Attack && WaitsForShield(s, _ships[o.Target], _ships[s.Id].Waiting && o.Target == _ships[s.Id].Order?.Target);
+        p.Waits = o.Kind == SpaceOrderKind.Attack && WouldWait(s.Id, o.Target);
         p.LeavesAt = LeavesAt(s);
         p.JumpHeld = o.Kind == SpaceOrderKind.Retreat ? Holder(s) : JumpHold.None;
         p.Caught = real.Caught;

@@ -439,7 +439,7 @@ public partial class GameScreen
     IEnumerable<Rect2> MapBoxes()
     {
         var origin = _view.GlobalPosition;
-        foreach (var box in new Control[] { _orderBar, _topLeft, _barStrip, _barLeft, _barRight, _searchResults, _layersCard, _bottomLeft, _selCard, _drawer })
+        foreach (var box in new Control[] { _orderBar, _topLeft, _barStrip, _barLeft, _barRight, _searchResults, _layersCard, _bottomLeft, _selCard, _drawer, _chaseCard })
         {
             if (box == null || !box.IsVisibleInTree()) continue;
             var g = box.GetGlobalRect();

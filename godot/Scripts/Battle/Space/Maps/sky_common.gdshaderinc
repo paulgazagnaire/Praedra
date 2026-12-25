@@ -1,19 +1,9 @@
 // What the great skies of the maps share: a picture that fills the screen behind everything, the line of sight, flat layers far below the field, stars.
+// A sky is drawn at half size on a fine screen (SpaceHalf) and laid behind everything (space_half_sky.gdshader), which adds the dots.
 // The camera looks down at 52 degrees and never sees a horizon, so a sky is what lies under the field: a layer at some depth is a plane, and it slides the slower the deeper it lies.
-#include "res://Scripts/Battle/Space/space_common.gdshaderinc"
+#include "res://Scripts/Battle/Space/space_half.gdshaderinc"
 uniform float now = 0.0;        // seconds
-uniform float dot_size = 2.0;   // screen pixels
-uniform float dot_levels = 15.0;
-varying vec3 v_dir;
 
-vec3 sky_ray(vec2 corner, mat4 projection, mat4 inv_view) { return mat3(inv_view) * vec3(corner.x / projection[0][0], corner.y / projection[1][1], -1.0); }
-vec4 sky_place(vec2 corner) { // behind everything
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	return vec4(corner, 0.999995, 1.0);
-#else
-	return vec4(corner, 0.000005, 1.0);
-#endif
-}
 // Where the line of sight meets a layer so many units below the ships, in shares of that depth: 0,0 is straight down.
 vec2 layer(vec3 eye, vec3 d, float depth) { return (eye.xz + d.xz * ((eye.y + depth) / -d.y)) / depth; }
 
@@ -27,10 +17,4 @@ vec3 stars(vec2 p, float px, float share, float bright, float size) {
 	vec3 tint = mix(vec3(1.0, 0.80, 0.62), vec3(0.72, 0.84, 1.0), h.y); tint = mix(tint, vec3(1.0), 0.45);
 	return tint * b * exp(-r * r / (w * w));
 }
-vec3 sky_out(vec3 c, vec2 frag) {
-#ifndef NO_DOTS
-	return dots_stored(c, frag, dot_size, dot_levels);
-#else
-	return stored(c);
-#endif
-}
+vec4 sky_out(vec3 c) { return vec4(tone(max(c, vec3(0.0))), 1.0); }

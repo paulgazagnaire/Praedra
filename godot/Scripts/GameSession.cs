@@ -106,6 +106,7 @@ public sealed partial class GameSession
         public List<int> Collective = new(), Hand = new();
         public List<(int Unit, Side Side)> Lost = new();
         public List<string> Retreats = new();
+        public HashSet<Side> Hot = new(); // sides whose jump drives were still hot: told with their losses. rule: m7-pursuit §5
         public HashSet<int> Held = new(); // ships already told as held by a Hold beam in this battle (QA-119: one line per ship)
         public List<int> MineHeld = new(); // the player's ships held, told as one news line when the battle ends (QA round 204)
     }
@@ -442,6 +443,7 @@ public sealed partial class GameSession
         RejectReason.NotYours => "it is not yours",
         RejectReason.InTransit => "the fleet is travelling (wait until it arrives)",
         RejectReason.Immobile => "it cannot move (no working jump drive)",
+        RejectReason.DrivesHot => "its jump drives are still hot: the enemy is after it",
         RejectReason.AlreadyThere => "it is already there",
         RejectReason.UnknownSystem => "unknown system",
         RejectReason.Unreachable => "there is no route there",

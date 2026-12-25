@@ -155,6 +155,24 @@ public class SpaceWingFightTests
         if (lost) Assert.Equal(0, b.Result!.Winner);
     }
 
+    // m7-space-battle T124: a squadron can be sent to a contact, and finds out what it is; a contact that nobody knows of is refused
+    [Fact]
+    public void ASquadronGoesAndLooks()
+    {
+        var fog = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), Clear.Params with { Fog = true, Guns = false });
+        int sight = fog["Mandate"].SightMm / 1000;
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Mandate", 0, -4000, 0), At("Rake", 0, sight * 13 / 10 - 4000, 90)), Squadrons = ImmutableArray.Create(new SquadronStart("Sickle", 0)) }, fog, 1, false, true);
+        b.Submit(SpaceOrder.Move(1, (5000 * M, (sight * 13 / 10 - 4000) * M)));
+        while (b.Tick < 100 && b.View(0).Contacts.IsEmpty) b.Step();
+        b.DrainEvents();
+        Assert.Equal("nocontact", b.WhyNot(SpaceOrder.Towards(2, 99)));
+        Assert.Null(b.Preview(SpaceOrder.Towards(2, 1)));
+        b.Submit(SpaceOrder.Towards(2, b.View(0).Contacts.Single().Number));
+        while (b.Tick < 600 && b.View(0).Ship(1) == null) b.Step();
+        Assert.NotNull(b.View(0).Ship(1));
+        Assert.DoesNotContain(b.DrainEvents(), e => e is OrderRefused);
+    }
+
     // m7-space-battle T133, T145: a battle of two wings with the simple heads on both sides, over the rocks and in the fog: nobody orders what is refused, strikes happen, and it comes out
     // the same when it is fought again from its record
     [Fact]
