@@ -179,9 +179,10 @@ public partial class SpaceCommand
     }
     bool Does(InputEventKey k) => (_page == null || k.Keycode is Key.Escape or Key.Space) && (Sign(k.Keycode) || Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed, k.CtrlPressed || k.MetaPressed));
 
-    /// <summary>The zoom keys go by the sign that is printed on them: on a French Mac the minus lies where an American keyboard has the equals sign.</summary>
+    /// <summary>The zoom keys and the one for the sound go by the sign that is printed on them: on a French Mac the minus lies where an American keyboard has the equals sign.</summary>
     bool Sign(Key k)
     {
+        if (k == Key.M) { SoundKey(); return true; } // by the letter too: on a French Mac it lies elsewhere
         bool wider = k is Key.Minus or Key.KpSubtract; if (!wider && k is not (Key.Equal or Key.Plus or Key.KpAdd)) return false; if (Watching && !Over) { Faster(!wider); return true; } if (Touches()) _eye.Go(across: wider ? _eye.Wanted * 1.5f : _eye.Wanted / 1.5f); return true;
     }
 
