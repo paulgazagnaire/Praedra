@@ -68,6 +68,9 @@ public sealed class SpaceChase
     public static IEnumerable<SpaceShip> Hunters(SpaceBattle ended, int hunter) =>
         ended.Ships.Where(s => s.Side == hunter && s.Fate == ShipFate.OnField && !s.EnginesOut && s.Hits(SpaceSystem.Jump) < SpaceDamage.Broken);
 
+    /// <summary>The own ships on the field that cannot go along: without engines, or with a broken jump drive. The end card says so before anybody presses the button. rule: m7-pursuit §C2</summary>
+    public static IEnumerable<SpaceShip> StayBehind(SpaceBattle ended, int hunter) => ended.Ships.Where(s => s.Side == hunter && s.Fate == ShipFate.OnField).Except(Hunters(ended, hunter));
+
     /// <summary>Where they fled to: one of the other places, always the same for the same battle and number. rule: m7-pursuit §C3</summary>
     public static SpaceGround Refuge(IReadOnlyList<SpaceGround> places, SpaceBattle ended, ulong number)
     {

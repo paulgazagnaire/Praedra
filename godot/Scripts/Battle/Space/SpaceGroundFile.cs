@@ -22,19 +22,22 @@ public static class SpaceGroundFile
 
     // ---------------------------------------------------------------- reading
 
-    /// <summary>A fight of space-fights.csv by its id; "map:rings" is that place with the first battle's ships at its two starts; any other name is a set-up of space-scenes.csv.</summary>
+    /// <summary>A fight of space-fights.csv by its id; "map:rings" is that place with the first battle's ships at its two starts, "map:rings@180" the same turned half round; "map:rings+Ark:0:100:200:100,..." the same with old wrecks there, as they lie in the place's own file (order 108); any other name is a set-up of space-scenes.csv.</summary>
     public static Rules.SpaceScene Scene(string design, string setup, Rules.SpaceData rules = null)
     {
         if (rules != null && Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == setup) is { } fight) return fight.Scene(design, rules);
         if (!setup.StartsWith("map:", StringComparison.Ordinal)) return Rules.SpaceScene.Load(design, setup);
-        var first = Rules.SpaceScene.Load(design, "first"); var ground = Rules.SpaceGround.Load(design, setup[4..]); if (ground.Id == SpaceMap.First) return first with { Name = ground.Id };
+        if (setup.Split('+', 2) is [_, var wrecks]) return Rules.SpaceScene.Of(Rules.SpaceGround.Load(design, Named(setup).Id).Turned(Named(setup).Lies, false) with { Wrecks = [.. wrecks.Split(',').Select(Rules.OldWreck.Parse)] }, Rules.SpaceFleet.Of("Mandate", "Writ"), Rules.SpaceFleet.Of("Rake", "Wasp"), -1, 0, rules);
+        var first = Rules.SpaceScene.Load(design, "first"); var (id, lies) = Named(setup); var ground = Rules.SpaceGround.Load(design, id).Turned(lies, false); if (ground.Id == SpaceMap.First && lies == 0) return first with { Name = ground.Id };
         // the four ships as they stand to each other in the first battle, turned to where this side looks
         Rules.SpaceStart Stand(Rules.SpaceStart s)
         {
             int side = s.Y < 0 ? 0 : 1; var (x, y, h) = ground.Sides[side]; double a = Rules.SpaceMath.Wrap(h - side * 180L * Rules.SpaceMath.Degree) / (double)Rules.SpaceMath.Degree * Math.PI / 180, dx = s.X, dy = s.Y - (side == 0 ? -6300000 : 6300000); return s with { X = x + (long)(dx * Math.Cos(a) + dy * Math.Sin(a)), Y = y + (long)(-dx * Math.Sin(a) + dy * Math.Cos(a)), Heading = h };
         }
-        return new Rules.SpaceScene(ground.Id, ground.RadiusMm, ground.Rocks, ground.Gas, first.Ships.Select(Stand).ToImmutableArray());
+        return new Rules.SpaceScene(ground.Id, ground.RadiusMm, ground.Rocks, ground.Gas, first.Ships.Select(Stand).ToImmutableArray()) { Ground = ground };
     }
+    /// <summary>The place of "map:storm@90", and how far it is turned.</summary>
+    public static (string Id, int Lies) Named(string setup) { var p = setup[4..].Split('+')[0].Split('@'); return (p[0], p.Length > 1 ? int.Parse(p[1], C) : 0); }
 
     // ---------------------------------------------------------------- writing: what is drawn becomes what stops a ship
 
@@ -61,15 +64,21 @@ public static class SpaceGroundFile
         Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.WriteAllText(to, string.Join("\n", rows) + "\n"); said.Add($"{map.Title}: {n} bodies in {all} circles{(all > 150 ? " (TOO MANY: 150 at most)" : "")}, {g} clouds, written to {to}"); return string.Join("\n", said);
     }
 
-    /// <summary>Lays circles over a cut: everything solid lies in a circle or within the tolerance of one, and no circle reaches farther than half of it into free space.</summary>
-    static (List<(float X, float Z, float R)> Rounds, float Wide, float Within) Fit(Vector3[] v, int[] ix, bool hollow = false)
+    /// <summary>The lines in which a thing cuts the height of the ships.</summary>
+    public static List<(Vector2 A, Vector2 B)> Cuts(Vector3[] v, int[] ix)
     {
         var cuts = new List<(Vector2 A, Vector2 B)>(); for (int t = 0; t + 2 < ix.Length; t += 3)
         {
             Span<Vector3> p = [v[ix[t]], v[ix[t + 1]], v[ix[t + 2]]]; Vector2? into = null, outof = null; for (int i = 0; i < 3; i++) { Vector3 a = p[i], b = p[(i + 1) % 3]; if (a.Y > 0 == b.Y > 0) continue; var q = a.Lerp(b, -a.Y / (b.Y - a.Y)); if (a.Y > 0) into = new Vector2(q.X, q.Z); else outof = new Vector2(q.X, q.Z); }
             if (into is Vector2 s && outof is Vector2 e) cuts.Add((s, e));
         }
-        if (cuts.Count == 0) return ([], 0, 0); Vector2 low = cuts[0].A, high = low; foreach (var (a, b) in cuts) { low = low.Min(a).Min(b); high = high.Max(a).Max(b); }
+        return cuts;
+    }
+
+    /// <summary>Lays circles over a cut: everything solid lies in a circle or within the tolerance of one, and no circle reaches farther than half of it into free space.</summary>
+    static (List<(float X, float Z, float R)> Rounds, float Wide, float Within) Fit(Vector3[] v, int[] ix, bool hollow = false)
+    {
+        var cuts = Cuts(v, ix); if (cuts.Count == 0) return ([], 0, 0); Vector2 low = cuts[0].A, high = low; foreach (var (a, b) in cuts) { low = low.Min(a).Min(b); high = high.Max(a).Max(b); }
         float wide = Math.Max(high.X - low.X, high.Y - low.Y), within = hollow ? wide > 1000 ? 105 : wide > 400 ? 80 : 30 : wide > 2200 ? 110 : wide > 1000 ? 80 : wide > 600 ? 66 : wide > 400 ? 50 : wide > 200 ? 38 : 30, cell = Math.Max(wide / 180, 2), reach = hollow ? 75 : 45; low -= Vector2.One * (cell * 2 + reach + 5); int w = (int)((high.X - low.X + reach + 5) / cell) + 4, h = (int)((high.Y - low.Y + reach + 5) / cell) + 4; var solid = new bool[w * h];
         for (int y = 0; y < h; y++) // inside is where the outlines go round it, however many pieces the thing is made of
         {

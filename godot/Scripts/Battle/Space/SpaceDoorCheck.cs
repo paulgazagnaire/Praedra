@@ -68,6 +68,7 @@ public partial class SpaceDoorCheck : Node
         int Worth(int side) => Page.Now.Fleets[side].Worth(Page.Data); /* with its squadrons, the number the page shows */ string was = Page.Now.Place; foreach (string p in Page.Places) { foreach (bool b in On("place " + p)) yield return b; if (Page.Now.Place != p) Check($"a click on the small chart of {p} shows it", false); } Check($"{Page.Places.Count} places can be clicked", Page.Now.Place == Page.Places[^1]);
         foreach (bool b in On("next")) yield return b; Check("the arrow behind the last place leads to the first", Page.Now.Place == Page.Places[0]); Key(Godot.Key.Left); _until = 0.2; yield return true; Check("the left key leads back", Page.Now.Place == Page.Places[^1]); Key(Godot.Key.Right); _until = 0.2; yield return true; Check("and the right key on", Page.Now.Place == Page.Places[0]);
         foreach (bool b in Clicks("place drain", "place shallows")) yield return b; string home = Page.Now.Over; Check($"the Shallows lie over one of their systems: {home}", Page.Homes.Contains(home)); foreach (bool b in On("over next")) yield return b; Check($"the small arrow leads to the next one: {Page.Now.Over}", Page.Now.Over != home); foreach (bool b in On("over before")) yield return b; Check("and the other one back", Page.Now.Over == home);
+        for (int i = 0; i < Page.Homes.Length && Page.Lies == 0; i++) foreach (bool b in On("over next")) yield return b; Check($"{Page.Now.Over} sees the Shallows turned half round", Page.Lies == 180); foreach (bool b in Drawn()) yield return b; foreach (bool b in Shot($"turned over {Page.Now.Over}, you defend")) yield return b; string there = Page.Now.Over; foreach (bool b in Clicks(Page.Now.Comes == SpaceChoice.Role.Attack ? "comes 0" : "comes 1")) yield return b; Check("who attacks there comes from the other side", Page.Now.Over == there && Page.Lies == 0); foreach (bool b in Drawn()) yield return b; foreach (bool b in Shot($"over {there}, you attack")) yield return b; foreach (bool b in Clicks("comes 0")) yield return b;
         foreach (bool b in On("over")) yield return b; Check($"a click on the name draws another: {Page.Now.Over}", Page.Homes.Contains(Page.Now.Over)); foreach (bool b in Shot("over " + Page.Now.Over)) yield return b; foreach (bool b in On("place drain")) yield return b; Check("the Drain keeps its own", Page.Now.Over == "" && Page.Where("over") == null);
         foreach (int side in new[] { 0, 1 })
         {
@@ -239,9 +240,23 @@ public partial class SpaceDoorCheck : Node
         System.Threading.Volatile.Write(ref go, false); sweep.Join(); Check($"{filled} lists handed over while memory is swept, {missing} lost", missing == 0 && filled > 500);
     }
 
+    /// <summary>A ship has a model for near and simpler ones for far. All of them must be measured to the same middle, or there is a distance at which none is drawn and the hull vanishes in flight.</summary>
+    IEnumerable<bool> Whole()
+    {
+        var holes = new List<string>(); int swaps = 0; (float Wide, string Name) most = default;
+        foreach (string name in SpaceShips.All)
+        {
+            var k = SpaceShips.Get(name); var ship = SpaceShips.Spawn(k); var far = ship.GetChildren().OfType<MeshInstance3D>().Where(m => !m.Name.ToString().StartsWith("Ring")).ToArray(); swaps += far.Length - 1;
+            if (far.Length > 1 && far.Any(m => m.CustomAabb.Size == Vector3.Zero || m.CustomAabb != far[0].CustomAabb)) holes.Add(name); ship.Free();
+            for (int i = 1; i < k.Meshes.Length; i++) { float wide = k.Meshes[i].GetAabb().GetCenter().DistanceTo(k.Meshes[i - 1].GetAabb().GetCenter()); if (wide > most.Wide) most = (wide, name); }
+            yield return true;
+        }
+        Check($"{swaps} swaps between near and far models, none leaves a hole (measured each to its own middle: up to {most.Wide:0} m, {most.Name})", holes.Count == 0 && swaps > 20); if (holes.Count > 0) GD.Print("     holes: " + string.Join(", ", holes));
+    }
+
     IEnumerable<bool> Steps()
     {
-        _until = 1; yield return true; foreach (bool b in Names()) yield return b; foreach (bool b in Lists()) yield return b; if (OS.GetCmdlineUserArgs().Contains("only=lists")) yield break;
+        _until = 1; yield return true; foreach (bool b in Names()) yield return b; foreach (bool b in Lists()) yield return b; foreach (bool b in Whole()) yield return b; if (OS.GetCmdlineUserArgs().Contains("only=lists")) yield break;
         foreach (bool b in All(Click("Battle test mode"), On("old"), Shot("the old battle"), Click("The new battle"), Drawn(), Shot("the page"), Hover("add 0 Mandate"), Shot("a ship under the pointer"))) yield return b; Check("the page lists the fights", Page != null && Page.Names.Any(n => n.StartsWith("fight "))); if (Page == null) yield break; string only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("only=")); if (only == "only=tour") { foreach (bool b in Tour()) yield return b; yield break; } if (only == "only=often") { foreach (bool b in Often()) yield return b; yield break; } if (only is "only=again" or "only=sweep") { foreach (bool b in Again(only == "only=sweep")) yield return b; yield break; } if (only == "only=watch") { foreach (bool b in Watches()) yield return b; yield break; } if (only?.StartsWith("only=tasks") == true) { foreach (bool b in Tasks(only.Split(':').ElementAtOrDefault(1) ?? "")) yield return b; yield break; } if (only == "only=task") { foreach (bool b in Convoy()) yield return b; yield break; } if (only?.StartsWith("only=fights") == true) { foreach (bool b in Fights(int.TryParse(only["only=fights".Length..].TrimStart(':'), out int from) ? from : 0)) yield return b; yield break; } if (only == "only=wings") { foreach (bool b in Wings()) yield return b; yield break; }
         if (only != "only=waits") foreach (bool b in Leaders()) yield return b; if (only == "only=admirals") yield break; foreach (bool b in Waits(only == "only=waits")) yield return b; if (only == "only=waits") yield break; foreach (bool b in ThePage()) yield return b; if (only == "only=page") yield break; foreach (bool b in Wings()) yield return b;
         foreach (bool b in All(On("help"), Shot("its controls"), Click("Close"), On("help"))) yield return b; Key(Godot.Key.Escape); _until = 0.5; yield return true; Check("Escape closes the controls", Find<Button>(b => b.Text == "Close") == null && Page != null); foreach (bool b in All(On("back"))) yield return b; Check("Back leads to the main menu", Page == null); foreach (bool b in Click("Battle test mode")) yield return b;

@@ -7,21 +7,22 @@ using PraedraViewer.Battle.Space;
 
 namespace PraedraViewer.Home;
 
-/// <summary>First light: Charter, one city from pole to pole, with the dawn along its edge and its ring round its middle. It turns slowly; before it stands a Mandate at full burn with a Writ on either side, over them the game's name (Paul 2026-12-25:
-/// "draw Charter, and make the Mandate fly full burner but not move forward. Make sure the planet behind slowly rotates."). The ships are those of the battles; Charter, its ring and its lifts are built as under the battle over it.
+/// <summary>First light: Charter, one city from pole to pole, with the dawn along its edge and its ring round its middle. It turns slowly; in the middle of the window stands a Mandate at full burn with a Writ on either side; the game's name stands a little behind the globe's edge (Paul 2026-12-25:
+/// "draw Charter, and make the Mandate fly full burner but not move forward. Make sure the planet behind slowly rotates."; "Center the ship in the frame. Move the planet a little bit higher and display the game title just a teeny tiny bit behind the planet."; "Make the planet rotate in the same direction as the ship"; "The angle is good, now invert the planet rotation"). The ships are those of the battles; Charter, its ring and its lifts are built as under the battle over it.
 /// Only ships whose models Paul approved by name belong here.</summary>
 public partial class FirstLight : DotPicture
 {
-    // the globe: how much of the sky it fills (from its middle to its edge), how far over the picture's middle its edge stands, how far to the right of it and how high the sun waits; how it lies: its ring comes nearest so far beside the
-    // point under the window, in that direction (0 is away from us); how far it turns in a second: once round in fifteen minutes; and where it begins: two old seas come by. All in degrees.
-    const float Fills = 46, Edge = 4, SunRight = 20, SunHigh = 3.2f, Beside = 13.5f, Way = 26, Turns = 0.4f, Starts = 56;
+    // the globe: how much of the sky it fills (from its middle to its edge), how far over the picture's middle its edge stands, how far to the right of it and how high the sun waits; how it lies: its ring runs so far beside the
+    // point under the window, in that direction (0 is away from us, right is more), so that ground and ring go by along the Mandate's line, back under it as if it flew on, and the ring stays clear of the name; how far it turns in a second: once round in fifteen minutes; and where it begins: two old seas come by. All in degrees.
+    const float Fills = 46, Edge = 12.4f, SunRight = 20, SunHigh = 8.1f, Beside = -3.4f, Way = -156.8f, Turns = -0.4f, Starts = 40;
+    const float NameFoot = 0.27f; // where the name's feet stand, as a share of the window's height: a touch lower than the edge of the globe comes up, so that the globe hides a little of them
     // the ring: its size (1: three kilometres across), how high over the middle of the world (kilometres), and how many lifts go up to it
     const float RingThin = 1.2f, RingHigh = 150; const int Lifts = 24;
     static readonly Vector3 KeyWay = new Vector3(0.85f, 0.42f, 0.12f).Normalized(), KeyLight = Light("fff2e0") * 1.7f; // what lights the ships: the sun over the picture's right shoulder
 
     /// <summary>One of the ships: where it stands (metres from the camera), where it looks (degrees: heading, pitch), how far it bobs up and down, how slowly, and whether its engines burn as hard as they can.</summary>
     sealed record Place(string Class, Vector3 At, Vector2 Look, float Bobs, float Slow, bool Full);
-    static readonly Place[] Places = [new("Mandate", new(90, 52, -950), new(-132, -8), 0, 31, true), new("Writ", new(-1300, -60, -3600), new(-124, -4), 12, 47, false), new("Writ", new(2330, 777, -3600), new(-124, -4), 12, 39, false)];
+    static readonly Place[] Places = [new("Mandate", new(-92, 34, -950), new(-132, -8), 0, 31, true), new("Writ", new(-2170, -173, -3600), new(-124, -4), 12, 47, false), new("Writ", new(2330, 777, -3600), new(-124, -4), 12, 39, false)];
 
     sealed record Ship(Place Place, SpaceShips.Kind Kind, Node3D Node, ShaderMaterial[] Burners);
     readonly List<Ship> _ships = new(); ShaderMaterial _sky, _lifts; SpaceFx _fx; ImageTexture _name; Node3D _globe; Basis _lies;
@@ -48,7 +49,7 @@ public partial class FirstLight : DotPicture
         _sky = new ShaderMaterial { Shader = GD.Load<Shader>("res://Scripts/Home/first_light.gdshader"), RenderPriority = -100 }; /* before the lifts, which leave no depth */ _sky.Put("avenue_map", _charter.Value.Avenues); _sky.Put("ground_map", _charter.Value.Ground); _sky.Put("gas_map", SpaceLook.GasMap);
         _sky.Put("belt", Mathf.DegToRad(CharterGlobe.Belt)); _sky.Put("radius", CharterGlobe.Radius); _sky.Put("middle", middle); _sky.Put("sun_at", new Vector3(MathF.Sin(right) * MathF.Cos(high), MathF.Sin(high), -MathF.Cos(right) * MathF.Cos(high)));
         World.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = _sky, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(Vector3.One * -1e6f, Vector3.One * 2e6f) });
-        BuildRing(middle);
+        Early(); BuildRing(middle);
         // the sun, and two soft lamps that keep the dark side of the hulls readable: blue from the left, violet from below
         World.AddChild(new DirectionalLight3D { Basis = Basis.LookingAt(-KeyWay, Vector3.Up), ShadowEnabled = true, DirectionalShadowMode = DirectionalLight3D.ShadowMode.Orthogonal, DirectionalShadowMaxDistance = 8000, ShadowBias = 0.06f, ShadowNormalBias = 0.8f, SkyMode = DirectionalLight3D.SkyModeEnum.LightOnly });
         World.AddChild(new OmniLight3D { Position = new(-900, 200, -300), LightColor = new Color("5a7cc8"), LightEnergy = 4, OmniRange = 3500, OmniAttenuation = 0 }); World.AddChild(new OmniLight3D { Position = new(200, -900, -700), LightColor = new Color("8a86c8"), LightEnergy = 2, OmniRange = 3500, OmniAttenuation = 0 });
@@ -86,8 +87,8 @@ public partial class FirstLight : DotPicture
     /// <summary>The game's name stands there from the first moment, the world comes up behind it.</summary>
     protected override void Early()
     {
-        int high = Math.Max(24, (int)Math.Min(Dots.X * 0.123f, Dots.Y * 0.197f)); if (_name?.GetHeight() != high) Paper.Put("name_map", _name = ImageTexture.CreateFromImage(Lettering.Draw(high)));
-        Paper.Put("contrast", 1.21f); Paper.Put("name_at", new Vector4I((Dots.X - _name.GetWidth()) / 2, (int)(Dots.Y * 0.068f), _name.GetWidth(), high));
+        int high = Math.Max(24, (int)Math.Min(Dots.X * 0.123f, Dots.Y * 0.197f)); if (_name?.GetHeight() != high) _name = ImageTexture.CreateFromImage(Lettering.Draw(high)); Paper.Put("contrast", 1.21f);
+        foreach (var m in new[] { Paper, _sky }) if (m != null) { m.Put("name_map", _name); m.Put("name_at", new Vector4I((Dots.X - _name.GetWidth()) / 2, (int)(Dots.Y * NameFoot) - high, _name.GetWidth(), high)); }
     }
 
     protected override void Move(float seconds)
