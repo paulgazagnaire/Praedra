@@ -115,12 +115,17 @@ void fragment() {
 	float shadow = texture(cover, on_map(normalize(n + flat_sun * 0.014))).r; // the clouds stand a little way over the ground
 	c *= 1.0 - 0.72 * shadow * (1.0 - cl.r);
 #endif
+#ifdef BARE // a moon without air: its light and its shadows are painted (SpaceMoonSkin)
+	day = g.a * g.a; slope = 1.0;
+#endif
 	c *= light * day * slope;
 #if defined(CLOUDS) || defined(HOME)
 	c = mix(c, cloud_ink * light * day * mix(1.0, cl.g * 2.0, 0.75), cl.r * 0.92);
 #endif
 	float rim = 1.0 - h; // 0 in the middle of the disc, 1 at its edge
+#ifndef BARE
 	c = mix(c, c * (dusk * 2.4 + 0.35), exp(-pow((nl - 0.05) / 0.08, 2.0)) * 0.7); // the last light is red
+#endif
 #ifdef AIR
 	float seen = smoothstep(-0.18, 0.30, nl);
 	c += air * light * seen * (0.05 * rim + 0.50 * pow(rim, 5.0)) ;
