@@ -92,6 +92,13 @@ public sealed partial class SpaceBackdrop : Node3D
 
     /// <summary>All its materials, for the scene's loop of shared uniforms.</summary>
     public List<ShaderMaterial> Mats { get; } = new();
+    ShaderMaterial _starMat; (Vector3 At, float Radius)[] _globeAt = [];
+    /// <summary>All but the stars is drawn in dots and small (<see cref="SpaceBehind"/>).</summary>
+    public void Hang(SpaceBehind small, bool gas) { if (_starMat != null) _starMat.RenderPriority = gas ? -60 : -71; /* without gas a place may have a sheet of its own at -70 over them */ foreach (var n in new[] { _far, _globes, _shines }) small.Take(n); }
+    /// <summary>One more ball that hides the stars.</summary>
+    public void Ball(Vector3 at, float radius) => _globeAt = [.. _globeAt, (at, radius)];
+    /// <summary>Before every picture: which part of the stars the planets hide from here.</summary>
+    public void Follow(Vector3 eye) { if (_starMat == null) return; int n = Math.Min(6, _globeAt.Length); var b = new Vector4[6]; for (int i = 0; i < n; i++) { var to = _globeAt[i].At - eye; float far = to.Length(), k = _globeAt[i].Radius / far; to /= far; b[i] = new Vector4(to.X, to.Y, to.Z, MathF.Sqrt(Math.Max(0, 1 - k * k))); } _starMat.SetShaderParameter("balls", b); _starMat.SetShaderParameter("ball_n", n); }
     readonly Node3D _far = new(), _stars = new(), _globes = new(), _shines = new();
     /// <summary>Its pieces by name, for the price list and for a first drawing one by one.</summary>
     public IEnumerable<(string Name, Node3D Node)> Pieces => [("far sky", _far), ("stars", _stars), ("planets", _globes), ("shines", _shines)];
@@ -103,13 +110,13 @@ public sealed partial class SpaceBackdrop : Node3D
         var whole = new QuadMesh { Size = Vector2.One * 2 };
         if (p.Far == null) return; // the place draws its own
         var sky = Piece(_far, whole, "space_sky", -100); sky.SetShaderParameter("far_map", p.Far); sky.SetShaderParameter("reach", Reach); sky.SetShaderParameter("most", FarMost);
-        Piece(_stars, p.Stars, "space_star", -95);
+        _globeAt = p.Globes.Select(g => (g.Planet.At, g.Planet.Radius)).ToArray(); _starMat = Piece(_stars, p.Stars, "space_star", -60); // over the gas and the planets, sharp
         foreach (var s in p.Shines) { var m = Piece(_shines, whole, "space_shine", -92); m.SetShaderParameter("way", s.Way.Normalized()); m.SetShaderParameter("size", Mathf.Tan(Mathf.DegToRad(s.Size / 2))); m.SetShaderParameter("colour", s.Colour); m.SetShaderParameter("glow_wide", s.Reach); m.SetShaderParameter("glow", s.Glow); m.SetShaderParameter("beams", s.Beams); }
         int nth = 0; foreach (var g in p.Globes.OrderByDescending(g => g.Planet.At.Length())) // the far ones first
         {
             var l = g.Planet; const float U = SpaceLook.Unit; var with = new List<string>(); if (g.Cover != null) with.Add("CLOUDS"); if (l.Ring != null) with.Add("RING"); if (l.Air.LengthSquared() > 1e-8f) with.Add("AIR"); if (l.Kind == PlanetKind.Lava) with.Add("LAVA");
             var m = Piece(_globes, whole, "space_planet", -90 + Math.Min(nth++, 8), [.. with]); m.SetShaderParameter("ball", new Vector4(l.At.X / U, l.At.Y / U, l.At.Z / U, l.Radius / U)); m.SetShaderParameter("map_x", g.Seen.X); m.SetShaderParameter("map_y", g.Seen.Y); m.SetShaderParameter("map_z", g.Seen.Z); m.SetShaderParameter("span", Span);
-            m.SetShaderParameter("ground", g.Ground); if (g.Cover != null) m.SetShaderParameter("cover", g.Cover); m.SetShaderParameter("cloud_ink", l.CloudColour); m.SetShaderParameter("air", l.Air); m.SetShaderParameter("air_wide", l.AirWide); m.SetShaderParameter("dusk", l.Dusk); m.SetShaderParameter("dusk_wide", l.DuskWide); m.SetShaderParameter("bright", l.Bright); m.SetShaderParameter("towns", l.Towns); m.SetShaderParameter("axis", g.Axis);
+            m.SetShaderParameter("ground", g.Ground); if (g.Cover != null) m.SetShaderParameter("cover", g.Cover); m.SetShaderParameter("cloud_ink", l.CloudColour); m.SetShaderParameter("air", l.Air); m.SetShaderParameter("air_wide", l.AirWide); m.SetShaderParameter("dusk", l.Dusk); m.SetShaderParameter("dusk_wide", l.DuskWide); m.SetShaderParameter("bright", l.Bright); m.SetShaderParameter("towns", l.Towns); m.SetShaderParameter("lost", l.NightLost); m.SetShaderParameter("axis", g.Axis);
             if (l.Ring is { } ring) { m.SetShaderParameter("ring", new Vector4(ring.From, ring.To, ring.Thick, ring.Seed * 0.37f)); m.SetShaderParameter("ring_light", ring.Light); m.SetShaderParameter("ring_dark", ring.Dark); m.SetShaderParameter("noise", SpaceLook.Noise); }
         }
     }

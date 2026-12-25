@@ -19,8 +19,10 @@ public abstract class SpaceMap
     public abstract string Id { get; }
     /// <summary>"The Rings".</summary>
     public abstract string Title { get; }
-    /// <summary>One line for the player: what this place is good for.</summary>
+    /// <summary>One plain line for the player, ten words at most: "Thick clouds hide whole fleets."</summary>
     public abstract string Words { get; }
+    /// <summary>The two colours of its chart on the page before the battle: thick gas, and what is solid.</summary>
+    public virtual Color ChartGas => new("#6f8f88"); public virtual Color ChartSolid => new("#a9a69c");
     /// <summary>Where the light comes from, how high, its colour and strength, and the weak light on the dark sides.</summary>
     public virtual SunLook Sun => new();
     /// <summary>The gas sheet and the veils under it; null: this place has none.</summary>
@@ -115,4 +117,10 @@ public sealed class SpaceSeen
     internal readonly List<ShaderMaterial> Dressed = new(); internal Action<ShaderMaterial> Dresser;
     /// <summary>A material of this place gets everything the shared includes ask for, now and whenever it changes: sun, gas colours, the shadows of the bodies, the light of fire, the size of the dots, the drift.</summary>
     public T Dress<T>(T m) where T : ShaderMaterial { Dressed.Add(m); Dresser?.Invoke(m); return m; }
+    internal SpaceBehind Small;
+    /// <summary>A world of the place's own that hides the stars behind it: its middle and radius in metres.</summary>
+    internal Action<Vector3, float> Ball { get; init; }
+    /// <summary>For everything that is drawn in dots and lies under the field: this node and all under it is worked out once per dot instead of once per pixel (<see cref="SpaceBehind"/>), a ninth of the work on a fine screen. Call it when its
+    /// materials have their shaders (SpaceLook.Shader).</summary>
+    public T Behind<T>(T node) where T : Node { Small.Take(node); return node; }
 }

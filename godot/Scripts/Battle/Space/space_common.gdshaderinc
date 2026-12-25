@@ -35,7 +35,9 @@ vec3 grey(vec3 c) {
 #endif
 }
 vec3 stored(vec3 c) { // what light() adds up
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+#ifdef BEHIND // drawn into the small picture of what is behind the battle (SpaceBehind): the light as it is; curve, grey and dots come when that is laid under the ships
+	return c;
+#elif CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	return grey(c);
 #else
 	return grey(tone(c)) * STORE;
@@ -45,7 +47,9 @@ vec3 stored(vec3 c) { // what light() adds up
 // Compatibility takes the colour of an unlit surface and its own glow as a picture's colour and turns it into light with a curve of
 // its own (scene.glsl, srgb_to_linear). This is that curve backwards, so that what goes in as light comes out as the same light.
 vec3 given(vec3 c) {
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+#ifdef BEHIND
+	return c;
+#elif CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	c = max(c, vec3(0.0));
 	c = grey(c); vec3 x = pow(c + 1e-7, vec3(0.42));
 	for (int i = 0; i < 2; i++) x -= (x * (x * (x * 0.305306011 + 0.682171111) + 0.012522878) - c) / (x * (x * 0.915918033 + 1.364342222) + 0.012522878);
@@ -70,7 +74,9 @@ vec3 dots_toned(vec3 c, vec2 px, float size, float levels) {
 }
 vec3 dots(vec3 c, vec2 px, float size, float levels) { return untone(dots_toned(c, px, size, levels)); }
 vec3 dots_stored(vec3 c, vec2 px, float size, float levels) { // the same, ready for light()
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+#ifdef BEHIND
+	return c;
+#elif CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	return grey(dots(c, px, size, levels));
 #else
 	return grey(dots_toned(c, px, size, levels)) * STORE;

@@ -22,15 +22,15 @@ public partial class SpaceLines : Node3D
     {
         var c = you ? SpaceLook.You : SpaceLook.Foe;
         Add(ship, radius, c * strength, 3.0f, true, 0); if (thick) Add(ship, radius * 1.068f, c * strength * 0.9f, 5.8f, false, 1);
-        var pale = c * 0.75f + Vector3.One * 0.28f;
-        float line = (2.0f + radius / SpaceLook.Unit * 0.07f) * SpaceLook.Unit; Word(ship, name.ToUpperInvariant(), radius * 1.1f + 47 + line * 0.45f, 0.12f, new Vector3(Math.Min(1, pale.X), Math.Min(1, pale.Y), Math.Min(1, pale.Z)), line, true);
+        var pale = (c * 0.9f + Vector3.One * 0.42f) * 1.6f; // light, with only a breath of the side's colour: the ring says whose it is, the name has to be read on any ground
+        float line = (2.0f + radius / SpaceLook.Unit * 0.07f) * SpaceLook.Unit; Word(ship, name.ToUpperInvariant(), radius * 1.1f + 47 + line * 0.45f, 0.12f, pale, line, true);
     }
 
     /// <summary>A labelled circle: how far a kind of gun reaches (check K2).</summary>
     public void Reach(Node3D ship, string word, bool you, float radius)
     {
         var c = you ? SpaceLook.You : SpaceLook.Foe;
-        Add(ship, radius, c * 0.34f, 1.7f, false, 2); Word(ship, word, radius + 105, 0.21f, c, 118, false);
+        Add(ship, radius, c * 0.34f, 1.7f, false, 2); Word(ship, word, radius + 105, 0.21f, c * 0.9f + Vector3.One * 0.14f, 118, false);
     }
 
     // kind: 0 quarters, 1 a thick arc ahead, 2 whole
