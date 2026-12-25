@@ -158,6 +158,8 @@ public partial class SpaceLines : Node3D
 
     const float Crowds = 0.3f, BarsWide = 1.2f; // what each spot inside another ship's ring costs: with half of them there the other side is better; half the bars' width against their room
     /// <summary>Whether a name could lie there with this much room (metres) to every hull and every name laid out before it. crowded: how much of it would lie inside another ship's ring.</summary>
+    const float Deck = 0.6f; // a name over the deck of a friend its ship is just passing over: only when there is no place beside the hulls, but better than none
+    static bool Above(Title w, Body b) => w.Ship.Position.Y > b.Ship.Position.Y + 40;
     bool Free(Title w, float at, float yaw, float room, out float crowded)
     {
         crowded = 0; float high = w.High * w.Grow, r = w.R + (w.Grow - 1) * w.High * 0.5f, half = high * 0.36f, wide = w.Wide * w.Grow * 0.5f; var o = Flat(w.Ship);
@@ -166,7 +168,7 @@ public partial class SpaceLines : Node3D
             float a = yaw + at + (i / 3f - 1) * (wide - half) / r; var p = w.Spots[i] = o + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * r;
             foreach (var b in _bodies)
             {
-                var e = p - b.At; float x = Math.Max(0, Math.Abs(e.Dot(b.Way)) - b.Long), y = Math.Max(0, Math.Abs(e.Cross(b.Way)) - b.Wide), far = half + room; if (x * x + y * y < far * far) return false;
+                var e = p - b.At; float x = Math.Max(0, Math.Abs(e.Dot(b.Way)) - b.Long), y = Math.Max(0, Math.Abs(e.Cross(b.Way)) - b.Wide), far = half + room; if (x * x + y * y < far * far) { if (!Above(w, b)) return false; crowded += Deck; }
                 if (b.Ship != w.Ship && e.LengthSquared() < b.Ring * b.Ring) crowded += Crowds;
             }
             foreach (var n in _laid) { if (n == w) continue; float far = half + n.High * n.Grow * 0.36f + room; foreach (var q in n.Spots) if ((p - q).LengthSquared() < far * far) return false; }
@@ -175,7 +177,7 @@ public partial class SpaceLines : Node3D
         if (w.Room > 0) for (int i = -1; i <= 1; i++)
         {
             float a = yaw + at, far = r + half + w.Room * 0.5f; var p = o + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * far + new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw)) * (i * w.Room * BarsWide);
-            foreach (var b in _bodies) if (b.Ship != w.Ship) { var e = p - b.At; if (Math.Abs(e.Dot(b.Way)) < b.Long + w.Room * 0.5f && Math.Abs(e.Cross(b.Way)) < b.Wide + w.Room * 0.5f) return false; if (e.LengthSquared() < b.Ring * b.Ring) crowded += Crowds; }
+            foreach (var b in _bodies) if (b.Ship != w.Ship) { var e = p - b.At; if (Math.Abs(e.Dot(b.Way)) < b.Long + w.Room * 0.5f && Math.Abs(e.Cross(b.Way)) < b.Wide + w.Room * 0.5f) { if (!Above(w, b)) return false; crowded += Deck; } if (e.LengthSquared() < b.Ring * b.Ring) crowded += Crowds; }
         }
         return true;
     }
