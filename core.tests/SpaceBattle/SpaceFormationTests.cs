@@ -174,10 +174,10 @@ public class SpaceFormationTests
     {
         var b = Fight(Quiet, 1, Scene("first"), At("Mandate", -500, -5800, 0), At("Writ", 900, -5600, 0), At("Writ", -1900, -5600, 0), At("Rake", 0, 6500, 180));
         var orders = Give(b, kind, 0, 1500, 0);
-        for (int k = 0; k < 3000 && (k < 5 || b.Ships.Take(3).Any(s => s.CurrentPlan != null || s.Search != null || s.Motion.Speed > 0)); k++) b.Step();
+        for (int k = 0; k < 3000 && (k < 5 || b.Ships.Take(3).Any(s => s.CurrentPlan != null || s.Search != null || s.Motion.Speed > 0 || s.Motion.W != 0)); k++) b.Step();
         AreThere(b, orders, 0);
         var again = SpaceRecord.Of(b.Record.Lines());
-        Assert.Contains(b.Record.Lines(), l => l.StartsWith("order") && l.Contains("+leader0"));
+        Assert.Contains(b.Record.Lines(), l => l.StartsWith("order") && l.Contains("+leader0") && l.Contains("+turn"));
         Assert.Equal(b.StateHash(), again.Again(Path.Combine(TestData.RepoRoot, "data", "design"), Quiet).StateHash());
         Assert.Null(again.PartsAt);
     }
@@ -193,45 +193,96 @@ public class SpaceFormationTests
         int to = SpaceMath.Direction(-x, -y);
         return Formation.Orders(b, mine.Select(s => s.Id), kind, x + SpaceMath.Scale(ahead * M, SpaceMath.Sin(to)) + SpaceMath.Scale(right * M, SpaceMath.Cos(to)), y + SpaceMath.Scale(ahead * M, SpaceMath.Cos(to)) - SpaceMath.Scale(right * M, SpaceMath.Sin(to)));
     }
-    /// <summary>How long it takes until the last ship is in its place for good, ticks, and the longest time for which one was held up.</summary>
-    private static (int There, int Held) Flown(SB b, ImmutableArray<SpaceOrder> orders)
+    /// <summary>How long it takes until the last ship is in its place for good, ticks; and the longest time in one piece for which one was held up: by a ship that sets out before it (it waits for
+    /// its turn), and by anybody else (a knot).</summary>
+    private static (int There, int Turn, int Knot) Flown(SB b, ImmutableArray<SpaceOrder> orders)
     {
         foreach (var o in orders) b.Submit(o);
-        var held = new int[b.Ships.Count];
-        int there = 0, longest = 0;
+        int[] turn = new int[b.Ships.Count], knot = new int[b.Ships.Count];
+        int there = 0, longest = 0, worst = 0;
         for (int k = 0; k < 4000 && (k < 5 || orders.Any(o => b.Ships[o.Ship].Motion.Speed > 0 || b.Ships[o.Ship].CurrentPlan != null)); k++)
         {
             b.Step();
             var view = b.View(b.Ships[orders[0].Ship].Side);
             foreach (var o in orders)
             {
-                var s = view.Ship(o.Ship)!;
-                longest = Math.Max(longest, held[s.Id] = s.WaitsFor != null ? held[s.Id] + 1 : 0);
-                if (Away(s.Motion, o.Points[^1].X, o.Points[^1].Y) > 60 * M) there = b.Tick;
+                bool first = view.Ship(o.Ship)!.WaitsFor is int who && orders.Any(x => x.Ship == who && x.Turn < o.Turn), held = view.Ship(o.Ship)!.WaitsFor != null;
+                longest = Math.Max(longest, turn[o.Ship] = held && first ? turn[o.Ship] + 1 : 0);
+                worst = Math.Max(worst, knot[o.Ship] = held && !first ? knot[o.Ship] + 1 : 0);
+                if (Away(b.Ships[o.Ship].Motion, o.Points[^1].X, o.Points[^1].Y) > 60 * M) there = b.Tick;
             }
         }
-        return (there, longest);
+        return (there, longest, worst);
     }
 
-    // m7-space-battle T264: the eight of "What the Hand Left" and the six of "Among the Dead", from their start, one click for a wedge: nobody is held up for longer than 5 s (between
-    // the wrecks 10 s), and all are in their places within 1.3 times the longest time that one of them needs when it flies there alone. Before, they stood in a knot: after 400 s most were not there
+    // m7-space-battle T264: the eight of "What the Hand Left" and the six of "Among the Dead", from their start, one click for a wedge: nobody is held up for longer than 10 s by a ship that sets out
+    // after it, or by a rock; nobody waits for longer than 45 s for its turn; all are in their places within 1.3 times the longest time that one of them needs when it flies there alone, and then
+    // nobody says any more that it is held up. Before, they stood in a knot: after 400 s most were not there
     [Theory]
-    [InlineData("what-the-hand-left", 0, 4000, 50)]
-    [InlineData("what-the-hand-left", 3000, 3500, 50)]
-    [InlineData("among-the-dead", -3500, 2000, 100)]
-    public void NoKnot(string id, long right, long ahead, int most)
+    [InlineData("what-the-hand-left", 0, 4000)]
+    [InlineData("what-the-hand-left", 3000, 3500)]
+    [InlineData("what-the-hand-left", -3500, 2000)]
+    [InlineData("among-the-dead", -3500, 2000)]
+    public void NoKnot(string id, long right, long ahead)
     {
         var scene = Fleets(id);
         var b = SB.Create(scene, Quiet, 1, false, true);
         var orders = Click(b, FormationKind.Wedge, right, ahead);
-        var (there, held) = Flown(b, orders);
+        var (there, turn, knot) = Flown(b, orders);
         int alone = orders.Max(o =>
         {
             var one = Fight(Quiet, 1, scene with { Squadrons = ImmutableArray<SquadronStart>.Empty }, scene.Ships[o.Ship] with { Escorts = -1 });
             return Flown(one, ImmutableArray.Create(SpaceOrder.Move(0, o.Points[^1]) with { Facing = o.Facing })).There;
         });
-        Assert.True(held <= most, $"{held}");
+        Assert.True(knot <= 100 && turn <= 450, $"a knot {knot}, its turn {turn}");
         Assert.True(there * 10 <= alone * 13, $"{there}, alone {alone}");
+        var view = b.View(b.Ships[orders[0].Ship].Side);
+        Assert.All(orders, o => Assert.Null(view.Ship(o.Ship)!.WaitsFor));
+    }
+
+    // m7-space-battle T267: the tip of a wedge and the middle of a line are for the big ship with the most hull left; the Edict, with its hangar for 12 squadrons, only when no other big one is there
+    [Theory]
+    [InlineData("Writ,Edict,Decree,Mandate,Injunction", 3)]
+    [InlineData("Writ,Decree,Writ,Injunction,Writ", 1)]
+    [InlineData("Writ,Writ,Edict,Writ,Writ", 2)]
+    public void TheStrongestStandsInFront(string ships, int strongest)
+    {
+        foreach (var kind in new[] { FormationKind.Wedge, FormationKind.Line })
+        {
+            var b = Scattered(ships);
+            var orders = Formation.Orders(b, Enumerable.Range(0, b.Ships.Count), kind, 0, 0, Bow);
+            var places = Places(orders, 0, 0, Bow);
+            var who = Enumerable.Range(0, orders.Length).ToArray();
+            Assert.Equal(strongest, orders[kind == FormationKind.Wedge ? who.MaxBy(i => places[i].Ahead) : who.OrderBy(i => places[i].Right).ElementAt(who.Length / 2)].Ship);
+        }
+        // what counts is the hull it has left
+        var hurt = Fight(Quiet, 1, Empty, At("Decree", -2000, -4000, 0), At("Mandate", 0, -4000, 0), At("Decree", 2000, -4000, 0));
+        hurt.Ships[1].Hull = hurt.Ships[1].Class.HullMilli / 4;
+        var wedge = Formation.Orders(hurt, new[] { 0, 1, 2 }, FormationKind.Wedge, 0, 0, 0);
+        Assert.NotEqual(1, wedge.MaxBy(o => o.Points[^1].Y)!.Ship);
+    }
+
+    // m7-space-battle T268: they set out one after the other: whoever comes later makes way for the ones before it, whatever their size. The Mandate waits for the Writ that has the earlier turn,
+    // and with no turns the Writ clears the way for the Mandate
+    [Fact]
+    public void WhoComesLaterMakesWay()
+    {
+        var wedge = Click(SB.Create(Fleets("what-the-hand-left"), Quiet, 1, false, true), FormationKind.Wedge, 0, 4000);
+        Assert.Equal(Enumerable.Range(1, 8), wedge.Select(o => o.Turn).Order());
+        var alone = Writ(0, true);
+        Assert.Equal(alone, Writ(1, false));
+        Assert.NotEqual(alone, Writ(0, false));
+
+        // where the Writ is every ten ticks, while a Mandate wants to pass where it flies
+        static string Writ(int turn, bool alone)
+        {
+            var b = Fight(Quiet, 1, Empty, At("Writ", -1500, -1200, 90), alone ? At("Mandate", -4000, 5000, 0) : At("Mandate", 0, -3000, 0));
+            b.Submit(SpaceOrder.Move(0, (2500 * M, -1200 * M)) with { Leader = 0, Pace = 1, JoinPace = 1_000_000, Turn = turn });
+            if (!alone) b.Submit(SpaceOrder.Move(1, (0, 4000 * M)) with { Leader = 0, Pace = 1, JoinPace = 1_000_000, Turn = turn * 2 });
+            var way = new List<string>();
+            for (int k = 0; k < 600; k++) { b.Step(); if (k % 10 == 0) way.Add($"{b.Ships[0].Motion.Xmm} {b.Ships[0].Motion.Ymm}"); }
+            return string.Join(' ', way);
+        }
     }
 
     // m7-space-battle T265: the places lie best to where the ships are: who stands in a formation keeps its place when the same click comes again, whichever ships they are

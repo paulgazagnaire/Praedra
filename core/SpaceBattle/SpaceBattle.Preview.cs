@@ -60,7 +60,7 @@ public sealed class SpacePreview
     /// <summary>It is still looking for a way, a better way or the way on: ask again.</summary>
     public bool Searching => Ship.Search != null;
 
-    internal bool Shows(SpaceOrder o) => !Given && o.Ship == Told.Ship && o.Kind == Told.Kind && o.Facing == Told.Facing && o.Target == Told.Target && o.Bearing == Told.Bearing && o.Switch == Told.Switch && o.Manner == Told.Manner && o.Contact == Told.Contact && o.Pace == Told.Pace && o.JoinPace == Told.JoinPace && o.Leader == Told.Leader
+    internal bool Shows(SpaceOrder o) => !Given && o.Ship == Told.Ship && o.Kind == Told.Kind && o.Facing == Told.Facing && o.Target == Told.Target && o.Bearing == Told.Bearing && o.Switch == Told.Switch && o.Manner == Told.Manner && o.Contact == Told.Contact && o.Pace == Told.Pace && o.JoinPace == Told.JoinPace && o.Leader == Told.Leader && o.Turn == Told.Turn
         && o.Points.AsSpan().SequenceEqual(Told.Points.AsSpan());
 }
 

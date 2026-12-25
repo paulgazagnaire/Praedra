@@ -33,6 +33,8 @@ public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
     public int JoinPace { get; init; }
     /// <summary>Move: it flies in a formation, and this ship leads it (its own number: it is the leader); -1 = it does not. <see cref="Formation"/> makes these orders. rule: m7-space-battle §25</summary>
     public int Leader { get; init; } = -1;
+    /// <summary>In a formation: who sets out first, 1, 2, 3 ...; whoever comes later lays its way out clear of the ones before it, whatever their size. 0 = no turn. rule: m7-space-battle §25.3</summary>
+    public int Turn { get; init; }
     /// <summary>It leads to places: Move, Back and Retreat.</summary>
     internal bool Goes => Kind is SpaceOrderKind.Move or SpaceOrderKind.Back or SpaceOrderKind.Retreat;
     /// <summary>The preview of this order that was on the screen: the ship flies what it shows. rule: m7-space-battle §17.3</summary>
@@ -708,6 +710,7 @@ public sealed partial class SpaceBattle
     private bool MakesWay(SpaceShip x, SpaceShip s, SpaceOrder told)
     {
         if (x.Side != s.Side || x.Adrift) return false;
+        if (Turns(x.Order, told) is int later) return later > 0 && Apart(s.M, x.M) > Clear(s, x) + NearMm;
         if ((told.Goes || told.Kind == SpaceOrderKind.Attack) && Clears(x, s)) return true;
         long d = Apart(s.M, x.M);
         if (x.YieldsTo == s.Id || x.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == s.Id) return d > Clear(s, x) + NearMm;
@@ -715,7 +718,10 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>A smaller friend, unless it has just found no room to clear the way.</summary>
-    private bool Clears(SpaceShip x, SpaceShip s) => x.Side == s.Side && !x.Gone && x.JumpAt < 0 && !x.Adrift && x.Class.LengthMm < s.Class.LengthMm && x.BoxedUntil <= Tick;
+    private bool Clears(SpaceShip x, SpaceShip s) => x.Side == s.Side && !x.Gone && x.JumpAt < 0 && !x.Adrift && (Turns(x.Order, s.Order) is int later ? later > 0 : x.Class.LengthMm < s.Class.LengthMm) && x.BoxedUntil <= Tick;
+
+    /// <summary>Two of one formation that set out one after the other: more than 0 = the first of these comes later. rule: m7-space-battle §25.3</summary>
+    private static int? Turns(SpaceOrder? x, SpaceOrder? s) => x is { Turn: > 0 } && s is { Turn: > 0 } && x.Leader == s.Leader ? x.Turn - s.Turn : null;
 
     /// <summary>
     /// A small enemy that attacks or guards somebody turns all the time: nobody can tell where it will be in ten seconds, and it is the one that can get out of the way. So a big ship
@@ -830,7 +836,7 @@ public sealed partial class SpaceBattle
         bool jam = again && ToPlaces(s, f) || Stuck(s) && Stuck(f) || s.ShutBy == f.Id && f.ShutBy == s.Id;
         if (!jam && s.ShutBy == inWay && Stuck(s) && f.Plan == null && f.Search == null && f.RetryAt < 0 && f.ShutBy < 0 && f.M.Speed == 0) { if (f.BoxedUntil <= Tick) Yield(f, s); return; } // it has nothing to do there but lie in the way
         if (!jam && (!(f.Class.Small && !s.Class.Small) || Chases(f) && !Stuck(s))) return;
-        var (one, other) = (s.Class.LengthMm != f.Class.LengthMm ? s.Class.LengthMm < f.Class.LengthMm : s.Id > f.Id) ? (s, f) : (f, s);
+        var (one, other) = (Turns(s.Order, f.Order) is int later ? later > 0 : s.Class.LengthMm != f.Class.LengthMm ? s.Class.LengthMm < f.Class.LengthMm : s.Id > f.Id) ? (s, f) : (f, s);
         if (one.BoxedUntil <= Tick) Yield(one, other);
         else if (jam && other.BoxedUntil <= Tick) Yield(other, one);
     }
@@ -1306,7 +1312,7 @@ public sealed partial class SpaceBattle
             foreach (bool fresh in new[] { true, false })
             {
                 bool any = false; // one of each kind gets its turn in every tick
-                var mine = _ships.Where(s => s.Side == side && s.Search is { } w && (w.Best == null && w.On == null && !w.OnlyClear) == fresh && !WaitsForFriend(s, w)).ToList();
+                var mine = _ships.Where(s => s.Side == side && s.Search is { } w && (w.Best == null && w.On == null && !w.OnlyClear) == fresh && !WaitsForFriend(s, w)).OrderBy(s => s.Order?.Turn ?? 0).ToList(); // in a formation one after the other. rule: m7-space-battle §25.3
                 int open = mine.Count;
                 foreach (var s in turns ? mine.OrderBy(s => s.LastTurn).ToList() : mine)
                 {
@@ -1326,7 +1332,8 @@ public sealed partial class SpaceBattle
     private long StepsPerTick => _ships.Count(s => !s.Gone) is var n && n > AllAtOnce ? (long)Data.Params.PlanStepsPerTick * AllAtOnce / (n * BigShare) : Data.Params.PlanStepsPerTick;
 
     /// <summary>An escort lays its way out beside its friend's: when both get their orders together, the friend's way is worked out first. rule: m7-space-battle §8 (Escort)</summary>
-    private bool WaitsForFriend(SpaceShip s, Search w) => _done - w.Since < FriendTicks && s.Order is { Kind: SpaceOrderKind.Escort } o && _ships[o.Target].Search is { Why: PlanReason.Order };
+    private bool WaitsForFriend(SpaceShip s, Search w) => _done - w.Since < FriendTicks && (s.Order is { Kind: SpaceOrderKind.Escort } o && _ships[o.Target].Search is { Why: PlanReason.Order }
+        || s.Order is { Turn: > 0 } && _ships.Any(f => !f.Gone && Turns(f.Order, s.Order) < 0 && f.Search is { Why: PlanReason.Order, Best: null }));
 
     private void Work(SpaceShip s, Search w, long steps)
     {
