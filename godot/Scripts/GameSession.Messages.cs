@@ -233,7 +233,8 @@ public sealed partial class GameSession
             {
                 string why = RefusalWords(rr.Reason);
                 string who = rr.ElusiveOnly ? "Elusive fleets" : "ships"; // per fleet: often only the Elusive ones tried (m4-battle-classic §1.3)
-                if (_battles.TryGetValue(rr.System, out var rbd)) rbd.Retreats.Add($"{You(rr.Side)}{(rr.ElusiveOnly ? " Elusive fleets" : "")} could not retreat: {why}");
+                if (_battles.TryGetValue(rr.System, out var rbd) && rr.Reason == RetreatRefusal.HotDrives) rbd.Hot.Add(rr.Side); // often they get away later: the report tells both in one line
+                else rbd?.Retreats.Add($"{You(rr.Side)}{(rr.ElusiveOnly ? " Elusive fleets" : "")} could not retreat: {why}");
                 if (Mine(rr.Side)) yield return new Message(d, $"Your {who} at {rr.System} could not leave the battle: {why}.", rr.System, MsgKind.Bad);
                 break;
             }
@@ -537,18 +538,20 @@ public sealed partial class GameSession
             string fleets = FleetsOf(units);
             return $"{You(s)}: {(fleets.Length > 0 ? fleets + " - " : "")}{Group(units)}";
         }
-        string Lost(Side s)
+        // what became of a side, in one line: how many it lost, which, and whether the others got away
+        string Fate(Side s, BattleOutcome oc, int left)
         {
             var ids = draft.Lost.Where(l => l.Side == s).Select(l => l.Unit).ToList();
-            return ids.Count == 0 ? "no losses" : $"lost {ids.Count}: {Group(ids)}";
+            int all = ids.Count + left;
+            bool ran = oc == BattleOutcome.Retreated, hot = draft.Hot.Contains(s);
+            string which = ids.Count == 0 ? "" : Group(ids), own = Mine(s) ? "your" : "their";
+            // rule: m7-pursuit §5: hunted ships cannot jump at once, and what that cost them is the point of the chase
+            if (hot) return $"{You(s)}: {own} jump drives were still hot. " + (ids.Count == 0 ? (ran ? "All got away in the end." : "No losses.")
+                : left == 0 ? $"None got away: {which}." : ran ? $"{Ui.NumberWord(ids.Count, true)} of {Ui.NumberWord(all)} never got away: {which}." : $"Lost {ids.Count} of {all}: {which}.");
+            if (ids.Count == 0) return $"{You(s)}: no losses{(ran ? all == 1 ? ", it got away" : ", all got away" : "")}.";
+            if (left == 0) return $"{You(s)}: {(all == 1 ? "destroyed" : $"all {all} destroyed")}: {which}.";
+            return $"{You(s)}: lost {ids.Count} of {all}{(ran ? left == 1 ? ", the last one got away" : ", the others got away" : "")}: {which}.";
         }
-        string Outcome(BattleOutcome oc) => oc switch
-        {
-            BattleOutcome.Victorious => "victorious",
-            BattleOutcome.Annihilated => "destroyed",
-            BattleOutcome.Retreated => "retreated",
-            _ => "no decision",
-        };
         string verdict = r.Collective == BattleOutcome.Victorious ? "The Collective won."
             : r.Hand == BattleOutcome.Victorious ? "The Hand won."
             : "Neither side won.";
@@ -559,8 +562,8 @@ public sealed partial class GameSession
             SideLine(Side.Collective, draft.Collective) + "\n" +
             SideLine(Side.Hand, draft.Hand) + "\n\n" +
             $"{verdict}\n" +
-            $"Collective ({Outcome(r.Collective)}): {Lost(Side.Collective)}; {r.CollectiveSurvivors} survivor(s).\n" +
-            $"Hand ({Outcome(r.Hand)}): {Lost(Side.Hand)}; {r.HandSurvivors} survivor(s).";
+            Fate(Side.Collective, r.Collective, r.CollectiveSurvivors) + "\n" +
+            Fate(Side.Hand, r.Hand, r.HandSurvivors);
         if (draft.Retreats.Count > 0) detail += "\n\n" + string.Join("\n", draft.Retreats) + ".";
         string line = $"Battle at {r.System}: {(youWon ? "you won" : youLost ? "you lost" : verdict.TrimEnd('.').ToLowerInvariant())}. " +
                       $"Collective losses {r.CollectiveLosses}, Hand losses {r.HandLosses}. (click for the report)";

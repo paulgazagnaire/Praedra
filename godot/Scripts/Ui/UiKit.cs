@@ -857,6 +857,11 @@ public static class Ui
     public static string Plural(int n, string one, string many) => n == 1 ? one : many;
     public static string Count(int n, string one, string many) => $"{n} {(n == 1 ? one : many)}";
 
+    static readonly string[] Numbers = { "none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve" };
+    /// <summary>"two" for 2, "Two" at the start of a sentence; digits from 13 on.</summary>
+    public static string NumberWord(int n, bool capital = false) =>
+        n < 0 || n >= Numbers.Length ? n.ToString() : capital ? char.ToUpperInvariant(Numbers[n][0]) + Numbers[n][1..] : Numbers[n];
+
     /// <summary>"in 1 day" / "in 6 days" / "today".</summary>
     public static string InDays(int days) => days <= 0 ? "today" : days == 1 ? "in 1 day" : $"in {days} days";
     public static string DaysAgo(int days) => days <= 0 ? "today" : days == 1 ? "yesterday" : $"{days} days ago";
