@@ -1068,7 +1068,11 @@ public sealed partial class SpaceBattle
             else MakePlan(s, PlanReason.Target);
             return;
         }
-        if (!Strayed(s, t, d) || s.Class.SideOn && s.Attack.Approaching && KeepsSpot(s, t)) return;
+        if (!Strayed(s, t, d) || s.Class.SideOn && s.Attack.Approaching && KeepsSpot(s, t))
+        {
+            if (s.Attack.Approaching && Tick % LingerTicks < ThinkTicks && CreepsUp(s)) { s.Search = _attacks.Begin(Request(s, s.Order!), t.Id, s.Attack.PassSide, 0, PlanReason.Target, onlyClear: true); s.Search.NotAfter = s.Plan.Arrive - SoonerTicks; }
+            return;
+        }
         // a bow-on ship that has come within its range brakes here, nose on the target, and does not run after a better place
         if (!s.Class.SideOn && d <= s.Flies.GoodRangeMm)
         {
@@ -1091,6 +1095,20 @@ public sealed partial class SpaceBattle
         s.Attack.Expected = seen; s.Attack.ExpectedFrom = _done;
         return true;
     }
+
+    /// <summary>
+    /// The way to its target takes much longer than the straight one would with a turn: stern first for two minutes, for example, because friends stood in front when it was ordered.
+    /// It looks again whether there is a sooner one by now. rule: m7-space-battle §10.11
+    /// </summary>
+    private bool CreepsUp(SpaceShip s)
+    {
+        if (!HasWay(s)) return false;
+        long dx = s.Plan!.GoalX - s.M.Xmm, dy = s.Plan.GoalY - s.M.Ymm, turn = Math.Abs(SpaceMath.Delta(s.M.H, SpaceMath.Direction(dx, dy)));
+        long straight = SpaceMath.Length(dx, dy) * 1000 / Flight.TopSpeed(s.Class, s.EngineHits) + s.Class.QuarterTicks * turn / SpaceMath.QuarterTurn + s.Class.BurnTicks;
+        return s.Plan.Arrive - Tick > straight * CreepsPercent / 100 + SoonerTicks;
+    }
+
+    private const int CreepsPercent = 130; // of the straight way with the turn to it, the burn and the stop. rule: m7-space-battle §10.11
 
     /// <summary>The target is not where the plan took it to be; far away a small shift does not matter yet. rule: m7-space-battle §7.6</summary>
     private bool Strayed(SpaceShip s, SpaceShip t, long d) => Apart(s.Attack.Expected!.At(_done - s.Attack.ExpectedFrom), t.M) > Math.Max(Data.Params.ReplanTargetM * 1000L, d / 10);
