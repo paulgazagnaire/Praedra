@@ -41,6 +41,8 @@ public sealed class SpaceHost : IDisposable
     const int Minute = 600; // ticks
     /// <summary>The battle is a chase: the record holds the one before it as well. rule: m7-pursuit §C6</summary>
     public SpaceChase Chase { get; init; }
+    /// <summary>For the checks, which have no thread: the battle so far into this file.</summary>
+    public void Keep(string file) => SpaceRecords.Write(_b, Chase, file);
     void Keep() { if (Keeps != null && _b.Tick > 0) SpaceRecords.Write(_b, Chase, Keeps); }
     /// <summary>The battle itself, once it is over: nobody steps it any more, so the account of it may be read here. Null before.</summary>
     public SpaceBattle Ended => _b.Result != null ? _b : null;
