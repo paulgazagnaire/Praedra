@@ -11,11 +11,11 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public partial class SpaceDoorCheck : Node
 {
-    public Control Main; public string Path; IEnumerator<bool> _steps; int _good, _bad, _shot; double _until;
+    public Control Main; public string Path; IEnumerator<bool> _steps; int _good, _bad, _shot, _pictures; double _until;
 
     public override void _Process(double delta)
     {
-        _steps ??= Steps().GetEnumerator(); _until -= delta; if (_until > 0) return; if (_steps.MoveNext()) return; GD.Print($"{(_bad == 0 ? "ok  " : "no  ")} the door: {_good} of {_good + _bad}"); SetProcess(false); GetTree().Quit(_bad == 0 && _good > 0 ? 0 : 1);
+        _steps ??= Steps().GetEnumerator(); _until -= delta; _pictures--; if (_until > 0 || _pictures > 0) return; if (_steps.MoveNext()) { _pictures = _until > 0 ? 3 : 0; /* a slow machine needs seconds for a picture, and a click is answered in the next one or the one after it */ return; } GD.Print($"{(_bad == 0 ? "ok  " : "no  ")} the door: {_good} of {_good + _bad}"); SetProcess(false); GetTree().Quit(_bad == 0 && _good > 0 ? 0 : 1);
     }
 
     T Find<T>(Func<T, bool> which) where T : Control { var all = new List<Node> { Main }; for (int i = 0; i < all.Count; i++) all.AddRange(all[i].GetChildren()); return all.OfType<T>().LastOrDefault(b => b.IsVisibleInTree() && which(b)); }
@@ -28,7 +28,7 @@ public partial class SpaceDoorCheck : Node
     /// <summary>A click on the button with this text.</summary>
     IEnumerable<bool> Click(string text) { var b = Find<Button>(q => q.Text == text); Check($"the button \"{text}\" is there", b != null); if (b != null) Press(b); _until = 0.4; yield return true; }
     IEnumerable<bool> Shot(string page) { _until = 0.3; yield return true; GetViewport().GetTexture().GetImage().SavePng(Path.Replace(".png", "") + $"-{++_shot}.png"); GD.Print($"     picture {_shot}: {page}"); yield return true; }
-    IEnumerable<bool> Until(Func<bool> there, double most) { double from = Time.GetTicksMsec(); while (!there() && Time.GetTicksMsec() - from < most * 1000) yield return true; }
+    IEnumerable<bool> Until(Func<bool> there, double most) { double from = Time.GetTicksMsec(); for (int pictures = 0; !there() && (pictures < 30 || Time.GetTicksMsec() - from < most * 1000); pictures++) yield return true; }
     /// <summary>The page before the battle, and a click on something of it by its name.</summary>
     SpaceBefore Page => Find<SpaceBefore>(_ => true);
     IEnumerable<bool> On(string name) { var at = Page?.Where(name); if (at == null) { Check($"\"{name}\" is on the page", false); yield break; } Press(name.StartsWith("ship ") ? at.Value.Position + new Vector2(60, 12) : at.Value.GetCenter()); /* a ship by its name: further right are its squadrons */ _until = 0.15; yield return true; }
