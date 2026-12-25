@@ -39,7 +39,7 @@ public partial class SpaceDoorCheck : Node
     IEnumerable<bool> ThePage()
     {
         IEnumerable<bool> Clicks(params string[] names) { foreach (string n in names) foreach (bool b in On(n)) yield return b; }
-        int Worth(int side) => Page.Now.Fleets[side].Ships.Sum(q => Page.Data[q.Class].Worth); string was = Page.Now.Place; foreach (string p in Page.Places) { foreach (bool b in On("place " + p)) yield return b; if (Page.Now.Place != p) Check($"a click on the small chart of {p} shows it", false); } Check($"{Page.Places.Count} places can be clicked", Page.Now.Place == Page.Places[^1]);
+        int Worth(int side) => Page.Now.Fleets[side].Worth(Page.Data); /* with its squadrons, the number the page shows */ string was = Page.Now.Place; foreach (string p in Page.Places) { foreach (bool b in On("place " + p)) yield return b; if (Page.Now.Place != p) Check($"a click on the small chart of {p} shows it", false); } Check($"{Page.Places.Count} places can be clicked", Page.Now.Place == Page.Places[^1]);
         foreach (bool b in On("next")) yield return b; Check("the arrow behind the last place leads to the first", Page.Now.Place == Page.Places[0]); Key(Godot.Key.Left); _until = 0.2; yield return true; Check("the left key leads back", Page.Now.Place == Page.Places[^1]); Key(Godot.Key.Right); _until = 0.2; yield return true; Check("and the right key on", Page.Now.Place == Page.Places[0]);
         foreach (int side in new[] { 0, 1 })
         {
