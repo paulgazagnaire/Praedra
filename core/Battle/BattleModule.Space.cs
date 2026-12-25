@@ -91,9 +91,11 @@ public sealed partial class BattleModule
         var waiting = new List<CampaignFight>();
         foreach (var force in Forces(GameRng.Import(ctx.Rng.Export())))
         {
-            if (_fought.ContainsKey(force.System) || !InSpace(force)) continue; // the morning's orders brought it along: a game that is played again
+            if (_fought.ContainsKey(force.System)) continue; // the morning's orders brought it along: a game that is played again
             var (alert, _, has, stood) = Look(force);
-            var fight = CampaignFight.Of(Meeting(force, stood, has, alert), Places);
+            var meeting = Meeting(force, stood, has, alert);
+            if (CampaignFight.Unguarded(meeting, Places.Data) != null) continue; // nothing to fight about
+            var fight = CampaignFight.Of(meeting, Places);
             if (asks(fight)) waiting.Add(fight);
         }
         Waiting = waiting;
@@ -115,8 +117,13 @@ public sealed partial class BattleModule
 
     // ---- one battle
 
-    /// <summary>The harvester does not fly: its battles are worked out as in New. rule: m7-campaign-battles §What is a battle</summary>
-    private bool InSpace(ArmedForce force) => force.Units.All(u => Places.Knows(u.Class.Name));
+    private IEnumerable<string> ShipsAt(string system, Side side) => State.Fleets.Values.Where(f => f.At == system && f.Side == side).SelectMany(f => f.Ships).Select(id => E.Objects[id].Class);
+
+    /// <summary>
+    /// Ships of both sides are there; is it something for a battle day? A harvester alone cannot do anything, and a troop ship cannot do anything to it: then nothing happens.
+    /// rule: m7-campaign-battles §The harvester
+    /// </summary>
+    private bool MeetInSpace(string system) => Sides.All(s => ShipsAt(system, s).Any(Places.Knows)) || Sides.Any(s => ShipsAt(system, s).Any(c => Places.Knows(c) && CampaignFight.CanDestroyIt(Places.Data[c])));
 
     /// <summary>The outcome that was handed in, or else two computer admirals of the same grade fight it to its end. rule: m7-campaign-battles §Who computes</summary>
     private ClassicBattleResult FightInSpace(StepContext ctx, ArmedForce force, bool[] stood, bool[] hasRefuge, OnContactMode[] alert)
@@ -128,6 +135,7 @@ public sealed partial class BattleModule
             if (why == null) { _fought.Remove(force.System); return fought.Outcome.Write(meeting); }
             Refuse(ctx, force.System, why);
         }
+        if (CampaignFight.Unguarded(meeting, Places.Data) is { } lost) return lost.Write(meeting);
         var fight = CampaignFight.Of(meeting, Places);
         return fight.Outcome(SpaceFighter(fight)).Write(meeting);
     }

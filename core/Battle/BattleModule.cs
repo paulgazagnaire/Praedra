@@ -181,7 +181,7 @@ public sealed partial class BattleModule
 
     // ================================================================== presence
 
-    private bool Present(string system, Side side) => Space ? State.Fleets.Values.Any(f => f.At == system && f.Side == side && f.Ships.Count > 0) : // rule: m7-campaign-battles §What is a battle
+    private bool Present(string system, Side side) => Space ? ShipsAt(system, side).Any() : // rule: m7-campaign-battles §What is a battle
         State.Fleets.Values.Any(f => f.At == system && f.Side == side) || _fleets.BasedSquadrons(system, side).Any();
 
     private sealed class ArmedForce
@@ -215,7 +215,7 @@ public sealed partial class BattleModule
         var names = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var f in State.Fleets.Values) if (f.At != null) names.Add(f.At);
         foreach (var o in E.Objects.Values) if (o.Category == ObjectCategory.Fighter && o.Completed && o.System != null && o.AboardShip == 0) names.Add(o.System);
-        var systems = names.Where(s => Present(s, Side.Collective) && Present(s, Side.Hand)).ToList();
+        var systems = names.Where(s => Present(s, Side.Collective) && Present(s, Side.Hand) && (!Space || MeetInSpace(s))).ToList();
 
         // rule: m4-battle-classic §1.4: Classic with ClassicBattleRng = Classic (DEFAULT) makes no game draw (each battle restarts its own fixed
         // generator); Game and the New ruleset take one draw per battle, in system-name order, also when none is needed. Forces are fixed now, so a
@@ -369,15 +369,14 @@ public sealed partial class BattleModule
 
         // rule: m4-battle-new §Rule (New): the second ruleset runs where Classic runs; both give the same result and steps
         ClassicBattleResult result;
-        bool inSpace = Space && InSpace(force);
-        if (Params.Ruleset == BattleRuleset.New || Space && !inSpace)
+        if (Params.Ruleset == BattleRuleset.New)
         {
             var battle = new NewBattle(Params, _newData ?? NewBattleData.Default, force.Units, new GameRng(force.Seed), has, alert);
             foreach (var s in new[] { Side.Collective, Side.Hand })
                 battle.SetHotDrives(s, force.Units.Where(u => u.Side == s && u.IsCapital).Select(u => HotSeconds(u.ObjectId, force.System)).DefaultIfEmpty(0).Max());
             result = battle.Run();
         }
-        else if (inSpace) result = FightInSpace(ctx, force, stood, has, alert);
+        else if (Space) result = FightInSpace(ctx, force, stood, has, alert);
         else
         {
             var ai = new bool[2];

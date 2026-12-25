@@ -43,9 +43,6 @@ public sealed record CampaignForce(string System, ulong Seed, IReadOnlyList<Batt
         }
     }
     private const ulong Offset = 14695981039346656037, Prime = 1099511628211; // FNV-1a
-
-    /// <summary>Both sides have a ship here. Squadrons on the ground can do nothing to a ship with a shield, so without a ship of theirs they stay there. rule: m7-campaign-battles §What is a battle</summary>
-    public bool IsBattle => Units.Any(u => u.IsCapital && u.Side == Side.Hand) && Units.Any(u => u.IsCapital && u.Side == Side.Collective);
 }
 
 /// <summary>What became of one ship or squadron. rule: m7-campaign-battles §What comes out</summary>
