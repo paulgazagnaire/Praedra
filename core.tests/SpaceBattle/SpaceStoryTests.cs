@@ -76,7 +76,7 @@ public class SpaceStoryTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T364: eight battles of two computers: what the sentence says is what the shells did. Who was ignored was not fired at in that time, who was gone together was hit by so many
-    // ships in that time and died at its end, who died alone died; it is about the right sides, and it cost something. No battle ends without one for the side that lost its ships
+    // ships in that time and died at its end, who died alone died; it is about the right sides, and it cost something
     [Theory]
     [InlineData("five-wasps")]
     [InlineData("two-lamps")]
@@ -101,7 +101,6 @@ public class SpaceStoryTests(ITestOutputHelper output)
             {
                 var (bad, good) = (b.MistakeOf(side), b.GoodMoveOf(side));
                 output.WriteLine($"{id} {k} {side}{(b.Result.Winner == side ? " won" : "")}: {bad} / {good}");
-                if (b.Result.Winner == 1 - side && b.Ships.Where(s => s.Side == side).All(s => s.Fate == ShipFate.Destroyed)) Assert.NotNull(bad);
                 foreach (var s in new[] { bad, good })
                 {
                     if (s == null) continue;

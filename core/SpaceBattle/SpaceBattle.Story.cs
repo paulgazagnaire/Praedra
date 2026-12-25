@@ -142,15 +142,13 @@ public sealed partial class SpaceBattle
         }
     }
 
-    /// <summary>Big enemies beside or behind a big ship of this side; only the part of the damage counts for which guns were missing there.</summary>
-    private IEnumerable<SpaceStory> Outgunned(int side, bool good)
-    {
-        foreach (var w in WeakSidesOf(side))
-        {
-            long worth = _blows.Where(b => b.At == w.Ship && b.By == w.Enemy && b.Arc == GunArc.Stern == w.Behind).Sum(b => Worth(b) * Math.Max(0, w.Of - GunsOn(_ships[w.Ship].Class, b.Arc)) / w.Of);
-            if (worth > 0) yield return new SpaceStory(good ? StoryKind.WhereFewGuns : StoryKind.FewGuns, good ? w.Enemy : w.Ship, good ? w.Ship : w.Enemy, worth, 0) { Behind = w.Behind, Ticks = w.Ticks, Guns = w.Guns, Of = w.Of };
-        }
-    }
+    /// <summary>
+    /// Big enemies beside or behind a big ship of this side; only the part of the damage counts for which guns were missing there. A ship that shows its weak side to one enemy after the other
+    /// makes one mistake: all of it counts, and the dearest enemy is named. Of the good moves each ship has its own.
+    /// </summary>
+    private IEnumerable<SpaceStory> Outgunned(int side, bool good) => WeakSidesOf(side).Select(w => new SpaceStory(good ? StoryKind.WhereFewGuns : StoryKind.FewGuns, good ? w.Enemy : w.Ship, good ? w.Ship : w.Enemy,
+            _blows.Where(b => b.At == w.Ship && b.By == w.Enemy && b.Arc == GunArc.Stern == w.Behind).Sum(b => Worth(b) * Math.Max(0, w.Of - GunsOn(_ships[w.Ship].Class, b.Arc)) / w.Of), 0) { Behind = w.Behind, Ticks = w.Ticks, Guns = w.Guns, Of = w.Of })
+        .Where(s => s.Worth > 0).GroupBy(s => s.Own).Select(g => g.MaxBy(s => s.Worth)! with { Worth = g.Sum(s => s.Worth) });
 
     private IEnumerable<SpaceStory> Wasted(int side) => _blows.Where(b => b.Shield && _units[b.At].Side == side && _units[b.At].Fate == ShipFate.Destroyed).GroupBy(b => b.Target).OrderBy(g => g.Key)
         .Select(g => new SpaceStory(StoryKind.IntoGuns, Ship(g.First().At), g.Key, g.Sum(b => Worth(b)), 0) { Count = g.Select(b => b.At).Distinct().Count() });
