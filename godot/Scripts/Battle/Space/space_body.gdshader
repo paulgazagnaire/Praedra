@@ -47,6 +47,16 @@ varying vec3 v_gas_lit;
 varying float v_sunk;
 varying float v_shade;
 varying float v_thin;
+varying vec3 v_fire;   // what burns near by, on this corner
+varying float v_haze;  // how much of the open distance lies before it
+
+vec3 fire_at(vec3 p, vec3 n) { // a burning ship lights the stone that faces it
+#ifdef NO_FIRE_LIGHT
+	return vec3(0.0);
+#else
+	return fire_on_stone(field_light(p.xz + n.xz * 5.0).rgb) * (fire_strength * (0.25 + 0.75 * clamp(0.75 - 0.5 * n.y, 0.0, 1.0)) * smoothstep(16.0, 2.0, p.y));
+#endif
+}
 
 void vertex() {
 	vec3 s = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
@@ -54,7 +64,8 @@ void vertex() {
 	v_own = VERTEX * s + fract(MODEL_MATRIX[3].xyz * 0.00137) * 700.0;
 	v_on = normalize(NORMAL / s);
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / UNIT;
-	v_kind = COLOR;
+	v_kind = COLOR; v_fire = fire_at(v_world, normalize(v_turn * v_on));
+	v_haze = clamp(0.03 + (length(CAMERA_POSITION_WORLD / UNIT - v_world) - fog_from) * fog_far, 0.0, 0.42);
 #ifdef GLOW
 	v_hot = UV.x; v_form = VERTEX;
 #endif
@@ -68,19 +79,17 @@ void lay(vec3 p, vec3 w, out vec3 slope, out vec2 deep) {
 	deep = a.ba * w.x + b.ba * w.y + c.ba * w.z;
 }
 
-// how much of the sun a spot sees past everything solid: the picture of the field as the sun sees it, looked at in nine places
+// how much of the sun a spot sees past everything solid: the picture of the field as the sun sees it, four of its points in one look
 float sun_at(vec3 p, vec3 n) {
 #ifdef NO_SHADE
 	return 1.0;
 #else
-	float up = p.y - gas_y; if (up < 0.0) return shade_on_gas(p.xz);
-	vec2 size = vec2(textureSize(shade_top, 0)), u = ((p.xz - sun_dir.xz * (up / sun_dir.y)) / shade_span + 0.5) * size - 0.5, f = fract(u);
-	ivec2 at = ivec2(floor(u)); if (at.x < 1 || at.y < 1 || at.x > int(size.x) - 4 || at.y > int(size.y) - 4) return 1.0;
-	float nl = max(dot(n, sun_dir), 0.04), free = 0.10 + 1.6 * shade_span / size.x * length(n.xz) * sun_dir.y / nl; free = min(free, 3.0);
-	float lit = 0.0; vec3 wx = vec3(1.0 - f.x, 1.0, f.x), wy = vec3(1.0 - f.y, 1.0, f.y);
-	// three by three, the outer ones by how far the spot reaches into them
-	for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) lit += wx[x] * wy[y] * step(texelFetch(shade_top, at + ivec2(x, y), 0).r * shade_high, up + free);
-	return lit * 0.25;
+	float up = p.y - gas_y, facing = dot(n, sun_dir); if (up < 0.0) return shade_on_gas(p.xz); if (facing < -0.35) return 0.0;
+	vec2 size = vec2(textureSize(shade_top, 0)), u = ((p.xz - sun_dir.xz * (up / sun_dir.y)) / shade_span + 0.5) * size - 0.5, at = floor(u), f = u - at;
+	if (min(at.x, at.y) < 1.0 || max(at.x, at.y) > size.x - 3.0) return 1.0;
+	float free = min(0.10 + 1.6 * shade_span / size.x * length(n.xz) * sun_dir.y / max(facing, 0.04), 3.0);
+	vec4 sees = step(textureGather(shade_top, (at + 1.0) / size) * shade_high, vec4(up + free));
+	return mix(mix(sees.w, sees.z, f.x), mix(sees.x, sees.y, f.x), f.y);
 #endif
 }
 
@@ -116,10 +125,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	float shut = open * mix(0.6, 1.0, crack); vec3 sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y);
 	v_sky = sky * shut * clamp(1.0 + 1.3 * dot(wn - wide_n, sun_dir), 0.4, 2.0); // the haze on the sun's side glows a little: it draws the folds of the dark side
-#ifndef NO_FIRE_LIGHT
-	vec3 fire = fire_on_stone(field_light(v_world.xz + wide_n.xz * 5.0).rgb); // a burning ship lights the stone that faces it
-	v_sky += fire * fire_strength * (0.25 + 0.75 * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0)) * mix(0.5, 1.0, shut) * smoothstep(16.0, 2.0, v_world.y);
-#endif
+	v_sky += v_fire * mix(0.5, 1.0, shut);
 	v_sky *= c;
 #ifdef ICE
 	v_sky += inside * (sky * 0.55 * (0.35 + 0.65 * v_thin) + sun_colour * sun_strength * 0.050 * v_thin * (0.35 + 0.65 * v_shade)) * mix(0.35, 1.0, crack) * (1.0 - 0.5 * swept); // light that wanders about in it
@@ -129,22 +135,19 @@ void fragment() {
 	vec3 on_line = ember_b - ember_a; on_line = ember_a + on_line * clamp(dot(v_form - ember_a, on_line) / max(dot(on_line, on_line), 1e-4), 0.0, 1.0); vec3 to = on_line - v_form; float away = length(to);
 	float near = ember_reach * ember_reach / (ember_reach * ember_reach + away * away); v_sky += c * ember_ink * near * near * (0.12 + max(dot(worn, to / max(away, 1e-3)), 0.0)) * mix(0.4, 1.0, crack);
 #endif
-	v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0;
+	v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0; float under = gas_y + 1.7 - v_world.y;
 #ifdef STREWN
 	float down = -v_world.y * UNIT; v_sunk = smoothstep(haze_from, haze_gone, down);
-	if (abs(v_world.y - gas_y) < 9.0 || v_sunk > 0.0) {
 #else
-	float far_off = clamp(0.03 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42);
-	if (v_world.y < gas_y + 9.0 || far_off > 0.031) {
+	v_sunk = v_haze * min(gas_amount, 1.0) * 0.7; v_gas_dark = v_gas_lit = mix(gas_mid, gas_hi, 0.10); // far away everything pales a little
 #endif
-		vec3 eye = CAMERA_POSITION_WORLD / UNIT, d = normalize(v_world - eye), dark, lit; float cover;
-		gas_colour(eye, d, dark, lit, cover); // the very gas that lies in front of this spot
-		v_gas_dark = dark; v_gas_lit = mix(dark, lit, shade_on_gas((eye + d * ((gas_y - eye.y) / d.y)).xz));
-		float sunk = 1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * 0.20);
+	if (under > 0.0) { // the very gas that lies in front of this spot
+		vec3 eye = CAMERA_POSITION_WORLD / UNIT, d = normalize(v_world - eye), dark, lit; float cover, sunk = 1.0 - exp(-under * 0.20);
+		gas_colour(eye, d, dark, lit, cover); lit = mix(dark, lit, shade_on_gas((eye + d * ((gas_y - eye.y) / d.y)).xz));
 #ifdef STREWN
-		vec3 ink = haze_ink.r < 0.0 ? gas_mid * 0.7 : haze_ink; sunk *= cover; v_gas_dark = mix(ink, dark, cover); v_gas_lit = mix(ink, v_gas_lit, cover); v_sunk = max(v_sunk, sunk);
+		vec3 ink = haze_ink.r < 0.0 ? gas_mid * 0.7 : haze_ink; sunk *= cover; v_gas_dark = mix(ink, dark, cover); v_gas_lit = mix(ink, lit, cover); v_sunk = max(v_sunk, sunk);
 #else
-		v_sunk = max(sunk, far_off) * cover;
+		float all = max(sunk * cover, v_sunk), of_it = sunk * cover / max(all, 1e-4); v_gas_dark = mix(v_gas_dark, dark, of_it); v_gas_lit = mix(v_gas_lit, lit, of_it); v_sunk = all;
 #endif
 	}
 	ALBEDO = vec3(1.0);
