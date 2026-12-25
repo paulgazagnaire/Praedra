@@ -46,7 +46,7 @@ public partial class SpaceCommand
             (title, ink, more) = Hunted(Chase, ended);
         }
         bool can = !Watching && Campaign == null && Rules.SpaceChase.Can(ended, Side), comes = !Watching && Campaign == null && Rules.SpaceChase.Comes(ended, 1 - Side, Choice?.Grade ?? Rules.AdmiralGrade.Normal); int fled = Rules.SpaceChase.Hunted(ended, Side).Count(), ran = can ? fled : 0; string hot = Long(ended.Data.Params.HotDriveTicks * SpaceLog.Tenth).Replace(" 0 s", "");
-        Put(new SpaceAfter { Title = title, Ink = ink, Why = $"{why} {took}", More = more, Lesson = Chase == null && more != "", Side = Side, Sides = Watching ? ("The Hand", "The Collective") : ("You", "Enemy"), Visible = false, Victor = VictorOf(r), Account = Chase == null ? new SpaceAccount(ended, Side, began: FirstShot) : new SpaceAccount(Chase.First, Side, Chase, ended), Go = comes ? "Fight on" : "Pursue", Runs = comes ? $"They come after you: they will be right behind you, and for {hot} your ships cannot jump." : !can ? "" : $"{Capital(Said(ran))} ran. You come out right behind {(ran == 1 ? "it" : "them")}, and for {hot} {(ran == 1 ? "it" : "they")} cannot jump.", Map = Campaign != null, Stays = can || Watching || Campaign != null ? "" : WhyNot(ended, Capital(Said(fled)), fled == 1 ? "it" : "them") });
+        Put(new SpaceAfter { Title = title, Ink = ink, Why = $"{why} {took}", More = more, Lesson = Chase == null && more != "", Side = Side, Sides = Watching ? ("The Hand", "The Collective") : ("You", "Enemy"), Visible = false, Victor = VictorOf(r), Account = Chase == null ? new SpaceAccount(ended, Side, began: FirstShot) : new SpaceAccount(Chase.First, Side, Chase, ended), Go = comes ? "Fight on" : "Pursue", Runs = comes ? $"They come after you: they will be right behind you, and for {hot} your ships cannot jump." : !can ? "" : $"{Capital(Said(ran))} ran. You come out right behind {(ran == 1 ? "it" : "them")}, and for {hot} {(ran == 1 ? "it" : "they")} cannot jump.", Map = Campaign != null, Follow = can ? WhoFollows(ended) : "", Stays = can || Watching || Campaign != null ? "" : WhyNot(ended, Capital(Said(fled)), fled == 1 ? "it" : "them") });
         if (can || comes) Foresee(ended, ended.Result.Winner);
     }
 
@@ -76,7 +76,19 @@ public partial class SpaceCommand
 
     /// <summary>Somebody ran and there is no chase: without this line the player looks for the button. rule: m7-pursuit §C1</summary>
     string WhyNot(Rules.SpaceBattle ended, string ran, string them) => Rules.SpaceChase.WhyNot(ended, Side) is not { } stay ? "" : stay.Count == 0 ? $"{ran} ran, but nothing you have left can hurt {them}."
-        : stay.Count == 1 ? $"{ran} ran. Your {stay[0].Class.Name} could go after {them}, but it cannot jump any more." : $"{ran} ran. Those of your ships that could hurt {them} cannot jump any more.";
+        : stay.Count == 1 ? $"{ran} ran. Your {stay[0].Class.Name} could hurt {them}, but its {Broke(stay)}." : $"{ran} ran. Of your ships that could hurt {them}, {Plural(stay)}.";
+
+    /// <summary>
+    /// When not all of the player's ships go along: who does, and why the others do not. "Only your Writ can follow: the Mandate's engines are dead." Empty: everybody goes. rule: m7-pursuit §C2 (order 119)
+    /// </summary>
+    string WhoFollows(Rules.SpaceBattle ended)
+    {
+        var stay = Rules.SpaceChase.StayBehind(ended, Side).ToList(); var go = Rules.SpaceChase.Hunters(ended, Side).ToList(); if (stay.Count == 0) return ""; bool twins = go.Any(s => stay.Any(t => t.Class == s.Class)); // of the same class: "your Mandate" could be either of them
+        string lead = go.Count == 1 ? $"Only {(twins ? "one" : "your")} {go[0].Class.Name} can follow" : stay.Count == 1 ? $"{(twins ? "One" : "Your")} {stay[0].Class.Name} stays behind" : $"{Capital(Said(go.Count))} of your {Said(go.Count + stay.Count)} ships can follow";
+        return stay.Count > 1 ? $"{lead}. Of the others, {Plural(stay)}." : $"{lead}: {(go.Count > 1 ? "its" : twins ? "the other's" : $"the {stay[0].Class.Name}'s")} {Broke(stay)}.";
+    }
+    static string Broke(IReadOnlyList<Rules.SpaceShip> one) => one[0].EnginesOut ? "engines are dead" : "jump drive is broken";
+    static string Plural(IReadOnlyList<Rules.SpaceShip> many) { int engines = many.Count(s => s.EnginesOut), drives = many.Count - engines; return drives == 0 ? "all have dead engines" : engines == 0 ? "all have a broken jump drive" : $"{Said(engines)} {(engines == 1 ? "has" : "have")} dead engines and {Said(drives)} a broken jump drive"; }
 
     /// <summary>After them, or they after him: to the place where the others fled, with what is left. rule: m7-pursuit §C3</summary>
     void Pursue()

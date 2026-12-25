@@ -68,6 +68,7 @@ public partial class Main : Control
             return;
         }
         if (Arg("--ship-portraits") is string portraits) { Swap(new ShipPortraitSheet { ShotPath = portraits, Group = ArgAfter("--ship-portraits", 2) ?? "hand", CardW = int.TryParse(ArgAfter("--ship-portraits", 3), out int pw) ? pw : 0, CardH = int.TryParse(ArgAfter("--ship-portraits", 4), out int ph) ? ph : 0 }); return; }
+        if (_args.Contains("--close-check")) { ThrowAway(); GC.Collect(0, GCCollectionMode.Forced, blocking: false); GetTree().Quit(); return; } // closes over a heap of thrown-away things (check-packed.sh)
         if (smoke) { Smoke(); GetTree().Quit(); return; }
 
         // --zones on|off: switch InfluenceZones for the games started or loaded here (screenshots; rule: m6-influence-zones §Switch)
@@ -117,6 +118,13 @@ public partial class Main : Control
         Swap(menu);
         if (shot != null) ScreenshotLater(shot, shotFrames);
     }
+
+    /// <summary>The last thing the game does: what .NET has given up already is cleaned away before the engine goes. Otherwise that clean-up still runs beside a closing engine and the game dies while it closes
+    /// (once in 20 playtests; 8 of 8 times in the packed game with <c>--close-check</c>).</summary>
+    public override void _ExitTree() { GC.Collect(); GC.WaitForPendingFinalizers(); }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static void ThrowAway() { for (int i = 0; i < 60_000; i++) _ = new StyleBoxFlat(); }
 
     /// <summary>Quits, but not while the home screen's picture is still being made beside the window: the engine must not go away under it.</summary>
     async void Leave() { while (!Home.DotPicture.Quiet) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); GetTree().Quit(); }
