@@ -250,7 +250,7 @@ internal sealed class Planner
     private const int PlainTurns = 1;           // after so many ticks without a way it looks for one from corner to corner first
     private static readonly (bool Rolls, int Percent)[] TurnsAtRest = { (true, 50) }, TurnsUnderWay = { (true, 50), (true, 20), (true, 10) }; // how fast it glides, percent of top speed, while it turns first
     private const int CreepPercent = 25;        // of top speed: so slowly it goes on while it lets a friend pass,
-    private static readonly int[] CreepTurns = { 0, 30, -30, 60, -60, 90, -90 }; // straight at its place or so many degrees to the side
+    private static readonly int[] CreepTurns = { 0, 30, -30, 60, -60, 90, -90 }, Creeps = { 100, 200, 300, 450, 600 }; // straight at its place, along its nose, or so many degrees to the side, and for so many ticks
     private const int StandPart = 2;            // half the time that a big ship stands on its way counts on top
     private static readonly int[] EasyShares = { 50, 25 }; // in a narrow gap it keeps off by as much of that little more room, in percent
     private const int SlotPercent = 125;        // a gap that it only just fits through is taken when the way round it is so much longer
@@ -352,11 +352,10 @@ internal sealed class Planner
         IEnumerable<bool> Creeping()
         {
             int to = SpaceMath.Direction(routes[0].X[0] - from.Xmm, routes[0].Y[0] - from.Ymm);
-            foreach (int turn in CreepTurns)
-                foreach (int ticks in Waits)
+            foreach (int way in CreepTurns.Select(turn => SpaceMath.Wrap((long)to + turn * SpaceMath.Degree)).Prepend(s.End == true ? SpaceMath.Wrap((long)from.H + SpaceMath.HalfTurn) : from.H))
+                foreach (int ticks in Creeps)
                 {
-                    if (ticks == 0) continue;
-                    var style = new Style(s.End == true, OneBend[0], 100, _p.LightUpDegrees) { Rolls = true, TurnsTo = SpaceMath.Wrap((long)to + turn * SpaceMath.Degree), TurnPercent = CreepPercent, CreepTicks = ticks };
+                    var style = new Style(s.End == true, OneBend[0], 100, _p.LightUpDegrees) { Rolls = true, TurnsTo = way, TurnPercent = CreepPercent, CreepTicks = ticks };
                     var slow = Turn(s, style);
                     yield return true;
                     if (slow.F.Length == 0 || !IsSafe(s, slow.F)) break;

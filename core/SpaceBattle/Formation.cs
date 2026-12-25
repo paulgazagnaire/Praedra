@@ -45,7 +45,7 @@ public static class Formation
 
     /// <summary>
     /// Moves that several ships get with one click, each to a place of its own and as fast as it can: they set out one after the other, so that nobody shuts another one in. Orders of other kinds
-    /// come back as they were. rule: m7-space-battle §25.6
+    /// come back as they were. rule: m7-space-battle §25.7
     /// </summary>
     public static ImmutableArray<SpaceOrder> InTurn(SpaceView view, IReadOnlyList<SpaceOrder> orders)
     {
