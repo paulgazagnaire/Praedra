@@ -226,7 +226,7 @@ public class SpaceFormationTests
     // nobody says any more that it is held up. Before, they stood in a knot: after 400 s most were not there
     [Theory]
     [InlineData("what-the-hand-left", 0, 4000)]
-    [InlineData("what-the-hand-left", 3000, 2300)] // the same place on the field as 3000, 3500 from starts 12.6 km apart
+    [InlineData("what-the-hand-left", 3000, 3500)]
     [InlineData("what-the-hand-left", -3500, 2000)]
     [InlineData("among-the-dead", -3500, 2000)]
     public void NoKnot(string id, long right, long ahead)

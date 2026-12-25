@@ -41,7 +41,7 @@ public sealed partial record SpaceScene
     private const int ForwardM = 250, ForwardMostM = 1_500; // where there is no room behind the line the fleet starts further ahead, in such steps, at most so far. DEFAULT. rule: m7-space-battle §20.3
     private const long RearLeastM = 500, RearSearchM = 4_000, RearWellM = 400, RearNearM = 2_000; // so far behind the middle of the line it stays, as long as there is a place within so far. rule: m7-space-battle §20.3
     private const long RearM = 1_000, RearStepM = 1_000, BehindGunM = 1_100; // straight behind a gun a ship needs its room to turn: the clear space of two ships and RoomToTurnM
-    private const int PackShips = 3; private const long PackAheadM = 1_500; // so many fast scouts fly so far ahead. DEFAULT. rule: m7-space-battle §20.3
+    private const int PackShips = 3; private const long PackAheadM = 1_500, WideAheadM = 1_500; // so many fast scouts fly so far ahead; so much further off with an Edict on the field. DEFAULT. rule: m7-space-battle §20.3
     private const int CarrierSquadrons = 2;                // a ship of medium size or less with so many squadrons is a carrier
     private const long OffRockM = 100;                     // so much more room beside a rock than it needs to fly
     private const long SearchStepM = 200, SearchToM = 8_000;
@@ -160,6 +160,8 @@ public sealed partial record SpaceScene
         long meet = Math.Max(Hits(fleets[0]) + fleets[1].Max(s => s.Ahead), Hits(fleets[1]) + fleets[0].Max(s => s.Ahead));
         // three fast scouts and more hunt ahead of their fleet: the shells find them first
         if (fleets.Any(f => f.Count(s => Part(s.C) == FleetPart.Scout && s.C.TopSpeed > f.Where(o => Part(o.C) == FleetPart.Line).Select(o => o.C.TopSpeed).DefaultIfEmpty(0).Max()) >= PackShips)) meet += PackAheadM * 1000;
+        // an Edict comes about more slowly than any other ship and has the longest guns: without this its fleet stands among the stones before it is sorted
+        if (fleets.Any(f => f.Any(s => s.C.Size == SizeClass.Huge))) meet += WideAheadM * 1000;
         var come = fleets.SelectMany(f => f).Select(s => s.C).Where(c => attacker < 0 || c.Side == attacker).ToList();
         if (come.Any(c => Part(c) == FleetPart.Line)) come.RemoveAll(c => Part(c) != FleetPart.Line);
         return Math.Max(meet + come.Min(c => c.TopSpeed) * data.Params.StartFlyTicks / 1000, data.Params.StartLeastM * 1000L); // a top speed is in thousandths of a millimetre a tick
