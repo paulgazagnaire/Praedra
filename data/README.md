@@ -67,7 +67,7 @@ Missions (m5-missions):
 
 `design/space-maps/<id>.csv` is one place of the space battle each (m7-space-battle §20): field, rocks, their looks, gas, and the rows `side` 0 and 1, where the middle of each fleet starts and where its bows point. The same columns as `space-scenes.csv`, no ships; every file of the folder is a place in the game, `scene` is the file's own name.
 
-`design/space-page.csv` (kind, id, words, gas, solid, look, source) is what the page before the new battle says and shows: for each place one plain line of at most ten words and the two colours of its chart (thick gas, solid things; look: rock, ice or steel), for each ship class and each squadron one line for the player. Screens only; no rule reads it.
+`design/space-page.csv` (kind, id, words, ground, against, gas, solid, source) is what the page before the new battle says and shows: for each place one plain line of at most ten words and the four colours of its chart (the ground, the one against it, thick gas, solid things), for each ship class and each squadron one line for the player. Screens only; no rule reads it.
 
 `design/space-admirals.csv` holds the numbers of the space battle's computer admiral, a column for each grade (m7-space-battle §30.7); `design/space-worth.csv` what each ship class is worth in a battle, in points of cost, as it was measured (§31.3); `design/space-fights.csv` the fights the game offers a player, in their order: name, one line, place, the player's side, who attacks, both fleets (`Mandate(Sickle*2)+Writ*2`), the number of the first start and where its marks stand (§31.1). A fight without fleets is a scene of `space-scenes.csv`.
 
