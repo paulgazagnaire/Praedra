@@ -89,6 +89,8 @@ vec2 relief(vec3 p, vec3 n) {
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 // Plates are full of small things that shade one another when the sun only grazes them.
+// Neither the shadow map nor the relief can follow a plate that the sun runs along: they draw a saw on it, or stripes. Such a plate hardly has any sun to lose, so it keeps what it has.
+float shaded(float att, float nl) { return mix(1.0, att, smoothstep(0.06, 0.24, nl)); }
 float grazed(float nl) { return nl * mix(graze, 1.0, smoothstep(0.25, 0.70, nl)); }
 
 void vertex() {
@@ -183,7 +185,7 @@ void fragment() {
 	v_metal = mix(mix(0.42, 0.04, pt), 0.06, ca);
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_shade = shade_at((MODEL_MATRIX * vec4(v_p * UNIT, 1.0)).xyz / UNIT); // a ship in the shadow of a rock goes dark
-	vec2 open = relief(p * UNIT, n); v_shade *= open.x;
+	vec2 open = relief(p * UNIT, n); open.x = shaded(open.x, max(dot(wn, sun_dir), 0.0)); v_shade *= open.x; // on a slope the relief is a stair: where the sun runs along it, every step would throw its own shadow
 	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * (1.0 - 0.85 * inside) * open.y * open.y * mix(1.0, 0.5 + 0.5 * open.x, smoothstep(0.3, 0.8, n.y)); // on a deck in shadow the ship itself hides a good part of the bright gas
 	vec3 to = engine_at - p; float far = length(to);
 	v_sky += engine_light * (engines_on * pow(clamp(1.0 - far / engine_reach, 0.0, 1.0), 1.7) * max(dot(n, to / far), 0.0) * (1.0 - 0.7 * inside) * (1.0 - smoothstep(0.1, 0.8, n.y))); // the roof hardly sees it
@@ -205,7 +207,7 @@ void light() {
 		float dn = nh * nh * (a2 - 1.0) + 1.0, k = 0.5 * a;
 		float ggx = a2 / (dn * dn) * 0.25 / ((nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
 		vec3 f0 = mix(vec3(0.04), v_albedo, v_metal);
-		vec3 sun = sun_colour * sun_strength * grazed(nl) * ATTENUATION * v_shade;
+		vec3 sun = sun_colour * sun_strength * grazed(nl) * shaded(ATTENUATION, nl) * v_shade;
 		vec3 c = matt * (sun + v_sky) + min(f0 * ggx * sun * 0.55, vec3(4.0)) + f0 * v_sky * 0.5;
 		DIFFUSE_LIGHT += stored(mix(c, fog_colour, v_fog));
 	} else {
