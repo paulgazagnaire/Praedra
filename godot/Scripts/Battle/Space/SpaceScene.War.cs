@@ -110,22 +110,21 @@ public partial class SpaceScene
     /// <summary>Where a spot of a hull is so many seconds after a moment; on a wreck it stays with its half.</summary>
     Func<float, Vector3> Spot(SpaceShip s, Vector3 local, float from) => age => { float t = from + age; var die = _war.Dies[s.Index]; return die != null && t > die.Bursts ? HalfAt(s, die, (die.Aside ? local.X : local.Z) < die.Cut ? 0 : 1, t) * local : s.Flight.Pose(t) * local; };
 
-    /// <summary>A pulse gun (check P1): no bolt. A hard blue-white flash at the gun; the lamps of the target go out section by section (State) and its shield crackles.</summary>
+    /// <summary>A pulse gun (check P1): no bolt. A hard blue-white flash at the gun, the bigger the gun; the lamps of the target go out section by section (State) and its shield crackles.</summary>
     void Pulse(SpaceWar.Turn turn, float t)
     {
-        var s = turn.Shot; float age = t - s.Fired; var ship = s.From < 0 || !_war.Known(s.From, s.Fired) ? null : Ships[s.From]; var p = ship?.World(turn.Muzzle) ?? s.Out;
+        var s = turn.Shot; float big = turn.Size, age = t - s.Fired; var ship = s.From < 0 || !_war.Known(s.From, s.Fired) ? null : Ships[s.From]; var p = ship?.World(turn.Muzzle) ?? s.Out;
         if (ship == null) { }
         else if (age < 0.1f)
         {
-            float k = 1 - 0.5f * age / 0.1f; Fx.Glow(p, 85, new Vector3(2.4f, 3.1f, 4.4f) * k, 2.4f, 16); Fx.Glow(p, 240, new Vector3(0.30f, 0.44f, 0.66f) * k, 0, 60);
+            float k = 1 - 0.5f * age / 0.1f; Fx.Glow(p, 85 * big, new Vector3(2.4f, 3.1f, 4.4f) * k, 2.4f, 16); Fx.Glow(p, 240 * big, new Vector3(0.30f, 0.44f, 0.66f) * k, 0, 60);
             if (turn.Muzzle.Y < 0) // a gun under the belly: from above the hull hides its flash, so its light shows where it comes out from under the hull, on the side the gun fires to
             {
-                var way = ship.Node.Basis.Transposed() * turn.Way; float out1 = Math.Min((ship.Kind.Size.X * 0.5f - turn.Muzzle.X * MathF.Sign(way.X)) / Math.Max(0.02f, Math.Abs(way.X)), (ship.Kind.Length * 0.5f - turn.Muzzle.Z * MathF.Sign(way.Z)) / Math.Max(0.02f, Math.Abs(way.Z)));
-                p += turn.Way * (Math.Max(0, out1) + 26); p.Y = ship.Node.Position.Y + ship.Kind.Size.Y * 0.36f; Fx.Glow(p, 85, new Vector3(2.4f, 3.1f, 4.4f) * k, 2.4f, 0); Fx.Glow(p, 240, new Vector3(0.30f, 0.44f, 0.66f) * k, 0, 60);
+                p += turn.Way * (ship.Kind.Clear(turn.Muzzle, ship.Node.Basis.Transposed() * turn.Way) + 26); p.Y = ship.Node.Position.Y + ship.Kind.Size.Y * 0.36f; Fx.Glow(p, 85 * big, new Vector3(2.4f, 3.1f, 4.4f) * k, 2.4f, 0); Fx.Glow(p, 240 * big, new Vector3(0.30f, 0.44f, 0.66f) * k, 0, 60);
             }
-            Say("flash", turn, p); if (Parts.FireLight) Field.Light(p, PulseLight * 9 * k, 330); Lamp(p + turn.Way * 20 - Vector3.Up * 12, PulseLight, 10 * k, 380);
+            Say("flash", turn, p); if (Parts.FireLight) Field.Light(p, PulseLight * 9 * k * big, 330 * big); Lamp(p + turn.Way * 20 - Vector3.Up * 12, PulseLight, 10 * k, 380);
         }
-        else if (age < 0.35f) Fx.Glow(p, 40, new Vector3(0.5f, 0.75f, 1.2f) * (1 - (age - 0.1f) / 0.25f), 1, 16);
+        else if (age < 0.35f) Fx.Glow(p, 40 * big, new Vector3(0.5f, 0.75f, 1.2f) * (1 - (age - 0.1f) / 0.25f), 1, 16);
         for (int shell = 0; shell < turn.Rounds.Length; shell++)
         {
             var r = turn.Rounds[shell];
