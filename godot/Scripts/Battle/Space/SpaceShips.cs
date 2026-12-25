@@ -176,7 +176,7 @@ public static class SpaceShips
     {
         if (f == null) return; var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = f.V; arrays[(int)Mesh.ArrayType.Normal] = f.N; arrays[(int)Mesh.ArrayType.Color] = f.C; arrays[(int)Mesh.ArrayType.Index] = f.Ix; if (f.Edges != null) arrays[(int)Mesh.ArrayType.Custom0] = f.Edges;
-        target.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, f.Edges != null ? (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaHalf << (int)Mesh.ArrayFormat.FormatCustom0Shift) : 0);
+        target.Fill(Mesh.PrimitiveType.Triangles, arrays, f.Edges != null ? (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaHalf << (int)Mesh.ArrayFormat.FormatCustom0Shift) : 0);
         target.SurfaceSetName(target.GetSurfaceCount() - 1, f.Name);
     }
 

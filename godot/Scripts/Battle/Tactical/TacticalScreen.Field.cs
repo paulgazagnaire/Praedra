@@ -70,7 +70,7 @@ public partial class TacticalScreen
             var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
             arrays[(int)Mesh.ArrayType.Vertex] = p.ToArray();
             arrays[(int)Mesh.ArrayType.Color] = c.ToArray();
-            m.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, arrays);
+            m.Fill(Mesh.PrimitiveType.Lines, arrays);
             m.SurfaceSetMaterial(m.GetSurfaceCount() - 1, mat);
         }
         Surface(pts, cols, gridMat); // the hex lines: fade while the battle runs
@@ -256,12 +256,12 @@ public partial class TacticalScreen
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = v.ToArray();
         arrays[(int)Mesh.ArrayType.Color] = col.ToArray();
-        m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        m.Fill(Mesh.PrimitiveType.Triangles, arrays);
         m.SurfaceSetMaterial(0, ShipModels.HullMaterial); // the ships' own lighting, so rocks and hulls sit in one light
         var fa = new Godot.Collections.Array(); fa.Resize((int)Mesh.ArrayType.Max);
         fa[(int)Mesh.ArrayType.Vertex] = floorV.ToArray();
         fa[(int)Mesh.ArrayType.Color] = floorC.ToArray();
-        m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, fa);
+        m.Fill(Mesh.PrimitiveType.Triangles, fa);
         m.SurfaceSetMaterial(1, TacticalLook.Lines);
         return m;
     }
