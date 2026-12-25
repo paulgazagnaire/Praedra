@@ -584,8 +584,8 @@ public partial class Main
         PlaytestEnding(Gs, false);
         ShowMenu();
         Expect(GameBoot.SlotWorlds(GameBoot.AutoSaveSlot) > 0, "the autosave says how many worlds you held: " + GameBoot.SlotWorlds(GameBoot.AutoSaveSlot));
-        Expect(UiTest.Click(_screen, "Continue"), "Continue (autosave) is on the start screen");
-        Expect(Gs != null && Gs.S.Game.Day > 0 && Gs.S.Player == side && !Gs.HowToVisible, $"Continue loads the autosave (day {Gs?.S.Game.Day})");
+        Expect(UiTest.Click(_screen, "Continue"), "Continue is on the start screen");
+        Expect(Gs != null && Gs.S.Game.Day > 0 && Gs.S.Player == side && !Gs.HowToVisible, $"Continue loads the save written last ({GameBoot.LastSave()}, day {Gs?.S.Game.Day})");
         ShowMenu();
         Expect(UiTest.Click(_screen, "Load game") && UiTest.Click(_screen, "Load slot 1") && Gs != null && Gs.S.Game.Day > 0, "Load game, then a slot, from the start screen");
         ShowMenu();
