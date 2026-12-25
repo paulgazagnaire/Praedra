@@ -23,6 +23,27 @@ public sealed record CampaignForce(string System, ulong Seed, IReadOnlyList<Batt
     /// <summary>Of the best Admiral of this side, -1 = it has none. rule: m7-space-battle §28.1</summary>
     public ImmutableArray<int> Leadership { get; init; } = ImmutableArray.Create(-1, -1);
 
+    /// <summary>
+    /// One number for who met and in what state: ids, sides, classes, hull, hits and carriers, in the order of the campaign. The seed is not in it: whoever fought them, they are lost or not.
+    /// rule: m7-campaign-battles §How the day waits
+    /// </summary>
+    public ulong Mark
+    {
+        get
+        {
+            ulong mark = Offset;
+            void Add(long v) { for (int i = 0; i < 8; i++) { mark = unchecked((mark ^ (byte)(v >> 8 * i)) * Prime); } }
+            foreach (var u in Units)
+            {
+                Add(u.ObjectId); Add((int)u.Side); Add(u.IsCapital ? (long)u.Hull : 0); Add(u.Carrier);
+                foreach (char c in u.Class.Name) Add(c);
+                foreach (int h in u.Hits) Add(h);
+            }
+            return mark;
+        }
+    }
+    private const ulong Offset = 14695981039346656037, Prime = 1099511628211; // FNV-1a
+
     /// <summary>Both sides have a ship here. Squadrons on the ground can do nothing to a ship with a shield, so without a ship of theirs they stay there. rule: m7-campaign-battles §What is a battle</summary>
     public bool IsBattle => Units.Any(u => u.IsCapital && u.Side == Side.Hand) && Units.Any(u => u.IsCapital && u.Side == Side.Collective);
 }
@@ -38,6 +59,26 @@ public sealed record UnitAfter(int Unit, int Hull, ValueList<int> Hits, bool Lef
 /// <summary>The outcome of one battle: all that the day needs of it, whoever fought it. rule: m7-campaign-battles §What comes out</summary>
 public sealed record CampaignOutcome(int Seconds, ValueList<UnitAfter> Units)
 {
+    /// <summary>
+    /// Can this have come of a battle between them? Everybody is in it once; nobody has more hull than before; a squadron is aboard a ship of its side that lives and went the same way, with a berth
+    /// for it, or lands where it may. An outcome that somebody else worked out is looked at before it is taken. rule: m7-campaign-battles §How the day waits
+    /// </summary>
+    public bool Fits(CampaignForce force)
+    {
+        if (Units.Items.Count != force.Units.Count || !Units.Items.Select(a => a.Unit).OrderBy(i => i).SequenceEqual(force.Units.Select(u => u.ObjectId).OrderBy(i => i))) return false;
+        var after = Units.Items.ToDictionary(a => a.Unit); // lookup only
+        foreach (var u in force.Units)
+        {
+            var a = after[u.ObjectId];
+            if (a.Loss != null) { if (a.Left) return false; continue; }
+            if (u.IsCapital) { if (a.Hull < 1 || a.Hull > Math.Ceiling(u.Hull) || a.Hits.Items.Count != u.Hits.Length || a.Hits.Items.Any(h => h is < 0 or > SpaceDamage.Broken)) return false; continue; }
+            if (a.Carrier == 0) { if (a.Left || u.Carrier != 0 && force.Owner != (int)u.Side) return false; continue; }
+            var ship = force.Units.FirstOrDefault(s => s.IsCapital && s.ObjectId == a.Carrier);
+            if (ship == null || ship.Side != u.Side || after[ship.ObjectId] is not { Loss: null } on || on.Left != a.Left) return false;
+        }
+        return true;
+    }
+
     /// <summary>Writes it into the units and gives the steps that the day goes through, the same as those of the other two rulesets.</summary>
     public ClassicBattleResult Write(CampaignForce force)
     {
@@ -49,7 +90,8 @@ public sealed record CampaignOutcome(int Seconds, ValueList<UnitAfter> Units)
             if (a.Loss is { } why) { u.Hull = 0; u.Alive = false; u.Loss = why; u.LostAt = a.Second; steps.Add(new UnitDestroyedStep(u, a.Second, why)); continue; }
             if (u.IsCapital) { u.Hull = a.Hull; for (int i = 0; i < u.Hits.Length; i++) u.Hits[i] = a.Hits.Items[i]; }
             else if (a.Carrier != u.Carrier) { u.Carrier = u.NewCarrier = a.Carrier; u.Lands = a.Carrier == 0; }
-            if (a.Left) { u.Alive = false; u.Left = true; }
+            // with nowhere to flee to it is still there; only an outcome from outside can say otherwise, when another battle of the same day has taken the refuge
+            if (a.Left && !force.Trapped[(int)u.Side]) { u.Alive = false; u.Left = true; }
         }
         steps = steps.Cast<UnitDestroyedStep>().OrderBy(s => s.Second).ThenBy(s => s.Unit.Index).Cast<BattleStep>().ToList();
         bool Stays(Side s) => force.Units.Any(u => u.IsCapital && u.Side == s && u.Alive);

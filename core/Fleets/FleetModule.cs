@@ -49,6 +49,8 @@ public sealed partial class FleetModule
     private readonly HashSet<int> _arrivedNow = new(); // the fleets step 3 of this Step placed; membership only, never saved
     /// <summary>Did step 3 of the running Step bring this fleet to where it is (else it stood there before)? rule: m7-pursuit §1.</summary>
     internal bool ArrivedThisStep(int fleet) => _arrivedNow.Contains(fleet);
+    /// <summary>The systems where the coming Step can find this fleet, as it flies now: where it stands, or where its stretch ends with this day. rule: m7-campaign-battles §How the day waits</summary>
+    internal IEnumerable<string> NextPlaces(Fleet f) => f.At != null ? new[] { f.At } : f.Transit is { } t && t.DueDay == _game.Day + 1 ? new[] { t.Path[t.HopIndex + 1] } : Array.Empty<string>();
     /// <summary>A MoveFleet was accepted (step 1, after the transit is set). The character module listens (OfficersRideFleet). rule: m5-characters-and-talent §Riding.</summary>
     public event Action<StepContext, Fleet>? MoveAccepted;
     /// <summary>
