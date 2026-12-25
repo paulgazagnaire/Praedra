@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
-using Praedra.Core.Data;
 using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
@@ -22,23 +21,22 @@ public partial class SpaceDoor : Control
         var all = classes.GroupBy(c => c).Select(g => g.Count() == 1 ? g.Key : $"{g.Count()} {g.Key}s").ToArray(); return all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " and " + all[^1];
     }
 
-    const string File = "space-fights.csv";
-    public static (string Name, string You, string Foe, int Rocks, string Words)[] Fights(string data)
+    public static (string Name, string You, string Foe, int Rocks, string Words, string Title)[] Fights(string data)
     {
-        string design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data); var t = CsvTable.Load(System.IO.Path.Combine(design, File));
-        return Enumerable.Range(0, t.RowCount).Select(r => { string n = t.Get(r, "scene").Trim(); var s = Rules.SpaceScene.Load(design, n); string Of(int side) => Who(s.Ships.Where(q => rules[q.Class].Side == side).OrderByDescending(q => rules[q.Class].LengthMm).Select(q => q.Class)); return (n, Of(0), Of(1), s.Rocks.Length, t.Get(r, "words").Trim()); }).ToArray();
+        string design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data);
+        return Rules.SpaceFight.All(design).Select(f => { var s = f.Scene(design, rules); string Of(int side) => Who(s.Ships.Where(q => rules[q.Class].Side == side).OrderByDescending(q => rules[q.Class].LengthMm).Select(q => q.Class)); return (f.Id, Of(f.Side), Of(1 - f.Side), s.Rocks.Length, f.Line, f.Name); }).ToArray();
     }
 
     /// <summary>One fight: yours in blue against theirs in orange, and below it what the player should know.</summary>
     public sealed partial class Row : Control
     {
-        public (string Name, string You, string Foe, int Rocks, string Words) S; public Action Press; bool _over;
+        public (string Name, string You, string Foe, int Rocks, string Words, string Title) S; public Action Press; bool _over;
         public override void _Ready() { CustomMinimumSize = new Vector2(900, 92); MouseDefaultCursorShape = CursorShape.PointingHand; MouseEntered += () => { _over = true; QueueRedraw(); }; MouseExited += () => { _over = false; QueueRedraw(); }; }
         public override void _GuiInput(InputEvent e) { if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false }) { AcceptEvent(); Press(); } }
         public override void _Draw()
         {
             DrawRect(new Rect2(Vector2.Zero, Size), _over ? Look.CellHover : Look.Bg); DrawRect(new Rect2(0, 0, Size.X, 1), Look.Line); float x = 24; void Put(string text, Color ink) { DrawString(Ui.WinFace, new Vector2(x, 38), text, HorizontalAlignment.Left, -1, 24, ink); x += Ui.WinFace.GetStringSize(text, HorizontalAlignment.Left, -1, 24).X; }
-            Put(S.You, Ui.You); Put("  against  ", Look.Muted); Put(S.Foe, Ui.Enemy); string rocks = $"{S.Rocks} rocks"; x = Size.X - 24 - Ui.WinFace.GetStringSize(rocks, HorizontalAlignment.Left, -1, 24).X; Put(rocks, Look.Muted); DrawString(Ui.WinFace, new Vector2(24, 70), S.Words, HorizontalAlignment.Left, -1, 24, _over ? Look.Text : Look.Muted);
+            Put(S.You, Ui.You); Put("  against  ", Look.Muted); Put(S.Foe, Ui.Enemy); x = Size.X - 24 - Ui.WinFace.GetStringSize(S.Title, HorizontalAlignment.Left, -1, 24).X; Put(S.Title, Look.Muted); DrawString(Ui.WinFace, new Vector2(24, 70), S.Words, HorizontalAlignment.Left, -1, 24, _over ? Look.Text : Look.Muted);
         }
     }
 

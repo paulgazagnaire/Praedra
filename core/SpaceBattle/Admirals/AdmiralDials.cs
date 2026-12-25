@@ -39,10 +39,12 @@ public sealed record AdmiralDials
     /// <summary>A ship this badly hurt, percent of its hull, leaves when its side can spare it. 0 = never.</summary>
     public int HandLeavePercent { get; init; } = 20;
     public int CollectiveLeavePercent { get; init; } = 30;
+    /// <summary>For trials.</summary>
+    public bool Onward { get; init; } = true;
     /// <summary>For trials: 0 = it chooses its plan, else the number of the plan it takes, counted from 1.</summary>
     public int OnlyPlan { get; init; }
 
-    private static IReadOnlyList<PropertyInfo> Props() => typeof(AdmiralDials).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(x => x.CanWrite && x.Name != nameof(OnlyPlan)).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
+    private static IReadOnlyList<PropertyInfo> Props() => typeof(AdmiralDials).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(x => x.CanWrite && x.Name is not (nameof(OnlyPlan) or nameof(Onward))).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
 
     /// <summary>The three grades, by number; every value must be there exactly once, with its tag.</summary>
     public static ImmutableArray<AdmiralDials> Load(string designDir)

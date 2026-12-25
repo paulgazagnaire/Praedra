@@ -22,9 +22,10 @@ public static class SpaceGroundFile
 
     // ---------------------------------------------------------------- reading
 
-    /// <summary>"map:rings" is that place with the first battle's ships at its two starts; any other name is a set-up of space-scenes.csv.</summary>
-    public static Rules.SpaceScene Scene(string design, string setup)
+    /// <summary>A fight of space-fights.csv by its id; "map:rings" is that place with the first battle's ships at its two starts; any other name is a set-up of space-scenes.csv.</summary>
+    public static Rules.SpaceScene Scene(string design, string setup, Rules.SpaceData rules = null)
     {
+        if (rules != null && Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == setup) is { } fight) return fight.Scene(design, rules);
         if (!setup.StartsWith("map:", StringComparison.Ordinal)) return Rules.SpaceScene.Load(design, setup);
         string id = setup[4..], file = Path.Combine(design, "space-maps", id + ".csv"); var first = Rules.SpaceScene.Load(design, "first"); if (!File.Exists(file)) file = Path.Combine(Kept, id + ".csv");
         if (!File.Exists(file)) return id == SpaceMap.First ? first with { Name = id } : throw new FileNotFoundException($"no ground for the place {id}: write it with --space-still x outlines={id}", file);

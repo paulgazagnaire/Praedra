@@ -21,6 +21,12 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
         return SpaceScene.Of(SpaceGround.Load(designDir, Ground), Fleets[Side], Fleets[1 - Side], Attacker, number ?? Number, data); // the player's fleet at start 0
     }
 
+    /// <summary>
+    /// Who leads the enemy: the computer admiral wherever two fleets meet on a place; the first scenes, which were tried out against the simple one, keep it, and the raid its own. rule: m7-space-battle §31.1
+    /// </summary>
+    public static ISpaceCommander Enemy(SpaceScene scene, int side, AdmiralGrade grade, ulong number) =>
+        scene.Ground != null ? new ComputerAdmiral(side, grade, number) : side == 1 ? RaidEnemy.Leads(scene) : new SimpleEnemy(side);
+
     public static ImmutableArray<SpaceFight> All(string designDir)
     {
         var t = CsvTable.Load(Path.Combine(designDir, File));
