@@ -141,6 +141,36 @@ public class SpaceContactTests
         Assert.Null(b.View(b.Ships[1].Side).Ship(0)!.Showing);
     }
 
+    // m7-space-battle T283: a hit ends Passive: the ship says so once and fires back; told again while it is being hit it means it, whatever hits it; an attack order ends it too; with QuietEnds off only an order about its fire does
+    [Theory]
+    [InlineData(true)] [InlineData(false)]
+    public void QuietEndsByItself(bool ends)
+    {
+        var b = Fight(SpaceSpecials.With(p => p with { DamagePercent = 0, QuietPercent = 100, QuietEnds = ends }), 1, Open, At("Mandate", 0, 0, 90), At("Rake", 0, 2900, 90));
+        ShipView Mine() => b.View(b.Ships[0].Side).Ship(0)!;
+        List<SpaceEvent> Next(int ticks) { var all = new List<SpaceEvent>(); for (int k = 0; k < ticks; k++) { b.Step(); all.AddRange(b.DrainEvents()); } return all; }
+        static bool Found(SpaceEvent e) => e is OrderTaken { OwnWill: true, Order: { Ship: 0, Kind: SpaceOrderKind.Behaviour, Behaviour: SpaceBehaviour.Defensive } };
+        b.Submit(SpaceOrder.Behave(0, SpaceBehaviour.Passive));
+
+        var all = Next(600);
+        int hit = all.OfType<TurnLanded>().First(l => l.Target == 0 && l.Hits > 0).Tick;
+        Assert.Equal(ends ? 1 : 0, all.Count(Found));
+        Assert.Equal(ends, all.OfType<TurnFired>().Any(f => f.Ship == 0));
+        Assert.DoesNotContain(all.OfType<TurnFired>(), f => f.Ship == 0 && f.Tick < hit);
+        if (ends) Assert.Equal(hit, all.OfType<OrderTaken>().Single(Found).Tick);
+        Assert.Equal((ends ? SpaceBehaviour.Defensive : SpaceBehaviour.Passive, false), (Mine().Behaviour!.Value, Mine().StaysQuiet));
+
+        b.Submit(SpaceOrder.Behave(0, SpaceBehaviour.Passive));
+        all = Next(600);
+        Assert.Contains(all.OfType<TurnLanded>(), l => l.Target == 0 && l.Hits > 0);
+        Assert.Equal("", string.Join("; ", all.Where(e => Found(e) || e is TurnFired { Ship: 0 }).Take(3)));
+        Assert.Equal((SpaceBehaviour.Passive, true), (Mine().Behaviour!.Value, Mine().StaysQuiet));
+
+        b.Submit(SpaceOrder.Attack(0, 1));
+        Assert.Contains(Next(300).OfType<TurnFired>(), f => f.Ship == 0 && f.Target == 1);
+        Assert.Equal((ends ? SpaceBehaviour.Defensive : SpaceBehaviour.Passive, !ends), (Mine().Behaviour!.Value, Mine().StaysQuiet));
+    }
+
     // m7-space-battle T240: towards a contact to take hold of it: refused without a beam, and the preview shows a way like any other (QA-192)
     [Fact]
     public void TowardsAContactToHoldIt()
