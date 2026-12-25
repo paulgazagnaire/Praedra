@@ -8,13 +8,13 @@ using PraedraViewer.Battle.Space;
 namespace PraedraViewer.Home;
 
 /// <summary>First light: Charter, one city from pole to pole, with the dawn along its edge and its ring round its middle. It turns slowly; in the middle of the window stands a Mandate at full burn with a Writ on either side; the game's name stands a little behind the globe's edge (Paul 2026-12-25:
-/// "draw Charter, and make the Mandate fly full burner but not move forward. Make sure the planet behind slowly rotates."; "Center the ship in the frame. Move the planet a little bit higher and display the game title just a teeny tiny bit behind the planet."). The ships are those of the battles; Charter, its ring and its lifts are built as under the battle over it.
+/// "draw Charter, and make the Mandate fly full burner but not move forward. Make sure the planet behind slowly rotates."; "Center the ship in the frame. Move the planet a little bit higher and display the game title just a teeny tiny bit behind the planet."; "Make the planet rotate in the same direction as the ship"). The ships are those of the battles; Charter, its ring and its lifts are built as under the battle over it.
 /// Only ships whose models Paul approved by name belong here.</summary>
 public partial class FirstLight : DotPicture
 {
-    // the globe: how much of the sky it fills (from its middle to its edge), how far over the picture's middle its edge stands, how far to the right of it and how high the sun waits; how it lies: its ring comes nearest so far beside the
-    // point under the window, in that direction (0 is away from us, right is more), so that it stays clear of the name; how far it turns in a second: once round in fifteen minutes; and where it begins: two old seas come by. All in degrees.
-    const float Fills = 46, Edge = 12.4f, SunRight = 20, SunHigh = 8.1f, Beside = 13.5f, Way = -14, Turns = 0.4f, Starts = 40;
+    // the globe: how much of the sky it fills (from its middle to its edge), how far over the picture's middle its edge stands, how far to the right of it and how high the sun waits; how it lies: its ring runs so far beside the
+    // point under the window, in that direction (0 is away from us, right is more), so that ground and ring go by along the Mandate's line, towards where its nose points, and the ring stays clear of the name; how far it turns in a second: once round in fifteen minutes; and where it begins: two old seas come by. All in degrees.
+    const float Fills = 46, Edge = 12.4f, SunRight = 20, SunHigh = 8.1f, Beside = -3.4f, Way = -156.8f, Turns = 0.4f, Starts = 40;
     const float NameFoot = 0.27f; // where the name's feet stand, as a share of the window's height: a touch lower than the edge of the globe comes up, so that the globe hides a little of them
     // the ring: its size (1: three kilometres across), how high over the middle of the world (kilometres), and how many lifts go up to it
     const float RingThin = 1.2f, RingHigh = 150; const int Lifts = 24;
