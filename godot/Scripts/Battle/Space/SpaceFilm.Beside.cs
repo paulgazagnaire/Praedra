@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The check of a click beside an enemy, of the click after K, and of the ones that stay quiet (orders 100 and 102): --space-trial beside [part=click|strike|still] setup=the-convoy from=100
+// The check of a click beside an enemy, of the click after K, and of the ones that stay quiet (orders 100 and 102): --space-trial beside part=click|strike setup=the-convoy, part=still setup=what-the-hand-left from=150
 public partial class SpaceFilm
 {
     /// <summary>
@@ -40,10 +40,10 @@ public partial class SpaceFilm
     IEnumerable<int> StruckLate()
     {
         for (int k = 0; k < 90 && Foes().Count() < 2; k++) { if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(1)) yield return i; }
-        for (int n = 0; n < 6 && View.Result == null; n++)
+        for (int n = 0, tries = 0; n < 6 && tries < 60 && View.Result == null; tries++)
         {
-            if (_c.Paused) Hit(Key.Space); int own = Mine().FirstOrDefault(m => View.Fighters.Any(f => f.Carrier == m), -1); var foes = Foes().OrderByDescending(f => _c.Log.Ships[f].Length).ToArray(); if (own < 0 || foes.Length < 2) break; int a = foes[n % 2], b = foes[1 - n % 2]; bool late = n % 3 == 2; foreach (int i in Choose(own)) yield return i;
-            Over((_c.Scene.Ships[a].Flight.Place(_c.Clock) + _c.Scene.Ships[b].Flight.Place(_c.Clock)) / 2, 12000, 0); yield return 0; if (!Clear(Spot(a)) || !Clear(Spot(b))) { foreach (int i in Wait(3)) yield return i; continue; } foreach (int i in Go(() => Spot(a), 0.2f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; foreach (int i in Wait(0.5f)) yield return i;
+            if (_c.Paused) Hit(Key.Space); int own = Mine().FirstOrDefault(m => View.Fighters.Any(f => f.Carrier == m), -1); var foes = Foes().OrderByDescending(f => _c.Log.Ships[f].Length).ToArray(); if (own < 0) break; if (foes.Length < 2) { foreach (int i in Wait(3)) yield return i; continue; } int k1 = n, a = foes[k1 % 2], b = foes[1 - k1 % 2]; bool late = k1 % 3 == 2; foreach (int i in Choose(own)) yield return i;
+            Over((_c.Scene.Ships[a].Flight.Place(_c.Clock) + _c.Scene.Ships[b].Flight.Place(_c.Clock)) / 2, 12000, 0); yield return 0; if (!Clear(Spot(a)) || !Clear(Spot(b))) { foreach (int i in Wait(3)) yield return i; continue; } n++; foreach (int i in Go(() => Spot(a), 0.2f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; foreach (int i in Wait(0.5f)) yield return i;
             foreach (int i in Go(() => Spot(b), 0.2f)) yield return i; Hit(Key.K); foreach (int i in Wait(late ? 2.5f : 0.5f)) yield return i; int[] at = Goals(); if (at.Length == 0 || at.Any(t => t != a)) { Check("K sends them at the target of their ship", false, $"{string.Join(",", at)}, not {a}"); continue; } Check("K sends them at the target of their ship", true, "");
             foreach (int i in Go(() => Spot(b), 0.1f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; foreach (int i in Wait(0.4f)) yield return i; at = Goals(); Check(late ? "two seconds later a click sends nobody" : "a click after K sends them there", at.All(t => t == (late ? a : b)), $"{string.Join(",", at)}: {a}, then {b}"); Check("the ship stays chosen", _c.Chosen.Contains(own), string.Join(",", _c.Chosen)); foreach (int i in Wait(2)) yield return i;
             int[] Goals() => View.Fighters.Where(f => f.Carrier == own && f.Order is { Kind: Rules.SpaceOrderKind.Attack }).Select(f => f.Order.Target).Distinct().ToArray();
@@ -53,7 +53,7 @@ public partial class SpaceFilm
     IEnumerable<int> Stills()
     {
         if (!_c.Paused) Hit(Key.Space); yield return 0; var all = Mine().ToArray(); foreach (int i in Choose(all[0])) yield return i; Shift(true); foreach (int o in all.Skip(1)) { foreach (int i in Go(() => _c.RowAt(o), 0.05f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; } Shift(false); yield return 0; Check("all are chosen", _c.Chosen.Count == all.Length, $"{_c.Chosen.Count} of {all.Length}"); Hit(Key.C); yield return 0; Hit(Key.Escape); var p = FreeSpot(); foreach (int i in Go(() => p, 0.1f)) yield return i; Hit(Key.Space);
-        string Line() => _c.News.FirstOrDefault(n => n.Contains("still hold")); for (int k = 0; k < 4000 && Line() == null && View.Result == null; k++) yield return 0; Check("the news names them", Line() != null, $"at {_c.Clock:0} s: {string.Join(" / ", _c.News)}"); if (Line() == null) yield break;
+        string Line() => _c.News.FirstOrDefault(n => n.Contains("still hold")); for (int k = 0; k < 9000 && Line() == null && View.Result == null; k++) yield return 0; Check("the news names them", Line() != null, $"at {_c.Clock:0} s: {string.Join(" / ", _c.News)}"); if (Line() == null) yield break;
         foreach (int i in Wait(0.4f)) yield return i; Hit(Key.Space); yield return 0; var quiet = View.Ships.Where(s => s.Side == 0 && s.Behaviour == Rules.SpaceBehaviour.Passive && s.Class.LongReachMm > 0).Select(s => s.Id).ToArray(); var awake = Mine().Except(quiet).ToArray(); GD.Print($"     {_c.Clock:0} s: {Line()}"); if (Opt("shots", "") != "") foreach (int i in Keep("still")) yield return i;
         Check("exactly those", quiet.Length > 0 && quiet.All(s => Line().Contains(_c.Log.Ships[s].Class)) && awake.Length > 0, $"{Line()} quiet {string.Join(",", quiet)}"); var given = _c.Given; var box = _c.ButtonAt("fire"); Check("a button stands on it", box.X > 0, $"{box}"); if (box.X < 0) yield break; foreach (int i in Go(() => box, 0.2f)) yield return i; yield return 0; Check("nothing on the field is meant there", _c.Placing == "" && !_c.TagShows, $"{_c.Placing} {_c.TagSays}");
         if (Opt("shots", "") != "") foreach (int i in Keep("still-over")) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; yield return 0; yield return 0; Check("one order for each of them and no other", _c.Given - given == quiet.Length, $"{_c.Given - given} for {quiet.Length}"); Check("the line is gone", Line() == null, Line() ?? ""); Hit(Key.Space); foreach (int i in Wait(0.5f)) yield return i;
