@@ -26,7 +26,7 @@ public sealed partial class SpaceBackdrop : Node3D
     /// <summary>Beside the window, under the bake's lock. had: the same place over another system, its far sky and its stars are the same.</summary>
     public static Prepared Prepare(SpaceSky sky, Prepared had = null)
     {
-        var globes = sky.Planets.Select(p => Ball(p, sky.Sun.Way)).ToArray(); if (had != null) return had with { Globes = globes };
+        var globes = sky.Planets.Select(p => Ball(p, p.Day ?? sky.Sun.Way)).ToArray(); if (had != null) return had with { Globes = globes };
         if (sky.Own) return new Prepared(null, null, globes, [], sky.Sun.Way);
         var (plain, seen) = SpaceSky.Plain((sky.Gas ?? new GasLook()).Middle * 0.55f, new Vector3(0.030f, 0.016f, 0.020f), 3, 0.8f); var far = sky.Far ?? plain; var through = sky.StarsSeen ?? (sky.Far == null ? seen : null);
         return new Prepared(FarSky(far), StarField(sky.Stars, through), globes, sky.Shines.ToArray(), sky.Sun.Way);
@@ -112,7 +112,7 @@ public sealed partial class SpaceBackdrop : Node3D
         foreach (var (_, n) in Pieces) AddChild(n); var box = new Aabb(Vector3.One * -HugeBox, Vector3.One * HugeBox * 2);
         ShaderMaterial Piece(Node3D root, Mesh mesh, string shader, int at, params string[] with) { var m = new ShaderMaterial { Shader = SpaceLook.Shader(shader, with), RenderPriority = at }; Mats.Add(m); root.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = box, IgnoreOcclusionCulling = true }); return m; }
         var whole = new QuadMesh { Size = Vector2.One * 2 };
-        _globeAt = p.Globes.Select(g => (g.Planet.At, g.Planet.Radius)).ToArray();
+        _globeAt = p.Globes.Where(g => g.Planet.Look == null || !SpaceHome.Whole(g.Planet.Look)).Select(g => (g.Planet.At, g.Planet.Radius)).ToArray();
         if (p.Far != null) // else the place draws its own
         {
             var sky = Piece(_far, whole, "space_sky", -100); sky.Put("far_map", p.Far); sky.Put("reach", Reach); sky.Put("most", FarMost);
@@ -122,10 +122,15 @@ public sealed partial class SpaceBackdrop : Node3D
         int nth = 0; foreach (var g in p.Globes.OrderByDescending(g => g.Planet.At.Length())) // the far ones first
         {
             var l = g.Planet; const float U = SpaceLook.Unit; var with = new List<string>(); if (g.Cover != null) with.Add("CLOUDS"); if (l.Ring != null) with.Add("RING"); if (l.Air.LengthSquared() > 1e-8f) with.Add("AIR"); if (l.Look != null) with.Add("HOME"); else if (l.Kind == PlanetKind.Lava) with.Add("LAVA");
+            if (l.Look is { } at && SpaceHome.Whole(at))
+            {
+                var flat = Piece(_globes, whole, "space_whole", -90 + Math.Min(nth++, 8)); flat.Put("ball", new Vector4(l.At.X / U, l.At.Y / U, l.At.Z / U, l.Radius / U)); flat.Put("map_x", g.Seen.X); flat.Put("map_y", g.Seen.Y); AddChild(new SpaceHome(flat, l, g.Seen, l.Day ?? p.Sun, Span)); continue;
+            }
+            if (l.Look is { OOn: true } or { EOn: true }) with.Add("BAND");
             var m = Piece(_globes, whole, "space_planet", -90 + Math.Min(nth++, 8), [.. with]); m.Put("ball", new Vector4(l.At.X / U, l.At.Y / U, l.At.Z / U, l.Radius / U)); m.Put("map_x", g.Seen.X); m.Put("map_y", g.Seen.Y); m.Put("map_z", g.Seen.Z); float span = l.Look == null ? Span : SpanOf(l); m.Put("span", span);
             if (l.Look == null) m.Put("ground", g.Ground); if (g.Cover != null) m.Put("cover", g.Cover); m.Put("cloud_ink", l.CloudColour); m.Put("air", l.Air); m.Put("air_wide", l.AirWide); m.Put("dusk", l.Dusk); m.Put("dusk_wide", l.DuskWide); m.Put("bright", l.Bright); m.Put("towns", l.Towns); m.Put("lost", l.NightLost); m.Put("axis", g.Axis);
             if (l.Ring is { } ring) { m.Put("ring", new Vector4(ring.From, ring.To, ring.Thick, ring.Seed * 0.37f)); m.Put("ring_light", ring.Light); m.Put("ring_dark", ring.Dark); m.Put("noise", SpaceLook.Noise); }
-            if (l.Look != null) AddChild(new SpaceHome(m, l, g.Seen, p.Sun, span));
+            if (l.Look != null) { var day = l.Day ?? p.Sun; m.Put("day_from", day); if (l.Drowned > 0) { m.Put("drowned", l.Drowned); m.Put("wisps", SpaceLook.GasMap); } AddChild(new SpaceHome(m, l, g.Seen, day, span)); }
         }
     }
 }

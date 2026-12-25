@@ -34,6 +34,8 @@ public sealed partial class SpaceLog
     /// <summary>The battle is over: nothing more will be told.</summary>
     public bool Over { get; set; }
     public string Map { get; set; } = SpaceMap.First; public bool Wide { get; set; }
+    /// <summary>The system one fights at (<see cref="SpacePlace.Over"/>); null: just the place.</summary>
+    public string Home { get; set; }
     public const float Tenth = 0.1f; public float Tick { get; private set; } = Tenth;
     /// <summary>Look: how the rock is drawn, when the log says so; null: it is drawn to fill its circle.</summary>
     public readonly List<(string Size, Circle Round, SpaceRocks.Rock Look)> Rocks = new();
@@ -61,7 +63,7 @@ public sealed partial class SpaceLog
         var log = new SpaceLog(); using var file = new StreamReader(path); using var head = JsonDocument.Parse(file.ReadLine() ?? throw new InvalidDataException("empty battle log: " + path)); var h = head.RootElement;
         if (h.GetProperty("log").GetString() != "praedra-space") throw new InvalidDataException("not a log of the space battle: " + path);
         static float M(JsonElement e) => (float)(e.GetDouble() / 1000); static Circle Round(JsonElement c) => new(new Vector2(M(c[0]), -M(c[1])), M(c[2]));
-        log.Tick = h.GetProperty("tickMs").GetInt32() / 1000f; log.Radius = M(h.GetProperty("field").GetProperty("radius")); if (h.TryGetProperty("map", out var map)) log.Map = map.GetString(); log.Wide = h.TryGetProperty("wide", out var wide) && wide.GetBoolean();
+        log.Tick = h.GetProperty("tickMs").GetInt32() / 1000f; log.Radius = M(h.GetProperty("field").GetProperty("radius")); if (h.TryGetProperty("map", out var map)) log.Map = map.GetString(); if (h.TryGetProperty("over", out var over)) log.Home = over.GetString(); log.Wide = h.TryGetProperty("wide", out var wide) && wide.GetBoolean();
         foreach (var r in h.GetProperty("rocks").EnumerateArray())
         {
             string size = r.GetProperty("size").GetString(); if (r.TryGetProperty("look", out var look)) { log.Rocks.Add((size, null, Look(look, size))); continue; }

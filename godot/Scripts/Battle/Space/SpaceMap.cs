@@ -39,6 +39,8 @@ public abstract class SpaceMap
     public virtual float Dust => 0;
     /// <summary>A place that strews nothing gets the pebbles of the first place; false: not even those.</summary>
     public virtual bool Pebbles => true;
+    /// <summary>What hangs behind this field belongs to the place and to no system: a black hole, the world the harvesters left. It never takes a system's planet.</summary>
+    public virtual bool KeepsWorld => false;
     /// <summary>What only this place has. Asked once when the scene is built; <see cref="SpaceSeen.Each"/> comes with every picture.</summary>
     public virtual void More(Node3D root, SpaceSeen seen) { }
     /// <summary>The worn stones of the target pictures, with their finished skins: only the first place has them.</summary>
@@ -111,6 +113,8 @@ public sealed class SpaceSeen
     public Vector2 Pixels { get; internal set; } = new(1920, 1080); public float Dot { get; internal set; } = 2;
     /// <summary>The field's radius in metres, and whether this is the wide field (<see cref="SpaceMap.WidePlaces"/>).</summary>
     public float Radius { get; init; } public bool Wide { get; init; }
+    /// <summary>The system one fights at, for a place that draws its world itself and takes that world's colours from it (<see cref="SpaceHome.Tone"/>); null: just this place.</summary>
+    internal PlanetLook Over { get; init; }
     /// <summary>Everything solid of the place, where it stands now.</summary>
     public System.Collections.Generic.IReadOnlyList<SpaceBody> Bodies { get; init; } = [];
     /// <summary>Before every picture.</summary>
