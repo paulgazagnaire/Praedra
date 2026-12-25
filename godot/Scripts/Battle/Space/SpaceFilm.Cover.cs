@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The check of cover beside a rock (70-the-battle-screen, C3): --space-trial cover setup=what-the-hand-left
+// The check of cover beside a rock (70-the-battle-screen, C3): --space-trial cover setup=the-convoy
 public partial class SpaceFilm
 {
     /// <summary>The pointer on a rock and beside it, for every ship: the place lies clear of every rock and near it, the rules fly there and nowhere else, and whoever the word at the pointer calls hidden from has no line to bow, middle or stern.</summary>
