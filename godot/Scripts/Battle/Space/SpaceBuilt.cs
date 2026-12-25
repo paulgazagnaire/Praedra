@@ -66,10 +66,14 @@ public static class SpaceBuilt
         switch (which)
         {
             case 0: for (int i = 0; i < 5; i++) for (int j = 0; j < 4; j++) { if (k.Chance(0.18f)) continue; float x = (i - 2) * 38, z = (j - 1.5f) * 38; k.Block(new Vector3(x, x * x * 0.0025f + k.R(-3, 3), z), new Vector3(1, x * 0.004f, 0).Normalized(), Vector3.Up, Vector3.Back, new Vector3(k.R(12, 20), 2.5f, k.R(14, 20)), p); } for (int i = 0; i < 4; i++) k.Beam(new Vector3((i - 1.5f) * 44, -8, -76), new Vector3((i - 1.5f) * 44 + k.R(-14, 14), k.R(-20, 0), k.R(40, 90)), 6, 12, Vector3.Up, p); break;
-            case 1: { var at = new Vector3(-96, 0, 0); var way = new Vector3(1, 0, 0); for (int i = 0; i < 5; i++) { var to = at + way * 38; k.Truss(at, to, 17, 17, Vector3.Up, 3.4f, p, 2); at = to; way = (way + new Vector3(0, k.R(-0.3f, 0.3f), k.R(-0.25f, 0.45f))).Normalized(); } break; }
+            case 1: { var at = new Vector3(-96, 0, 0); var way = new Vector3(1, 0, 0); for (int i = 0; i < 5; i++) { var to = at + way * 38; Girder(at, to); at = to; way = (way + new Vector3(0, k.R(-0.3f, 0.3f), k.R(-0.25f, 0.45f))).Normalized(); } break; }
             case 2: k.Container(Vector3.Zero, Vector3.Back, Vector3.Up, new Vector3(56, 56, 150), p, true); k.Block(new Vector3(18, 34, 62), new Vector3(0.8f, 0.6f, 0).Normalized(), new Vector3(-0.6f, 0.8f, 0).Normalized(), Vector3.Back, new Vector3(26, 2, 24), p); break;
             default: for (int i = 0; i < 4; i++) k.Pipe(new Vector3(-90 + i * 8, (i - 1.5f) * 16, 0), new Vector3(k.R(50, 95), (i - 1.5f) * 16 + k.R(-20, 20), k.R(-30, 30)), 6, p, 7); k.Pipe(new Vector3(-20, -40, 0), new Vector3(-20, 40, 0), 9, p, 8); k.Block(new Vector3(-70, 0, 0), new Vector3(20, 84, 34), p); break;
         }
         return k.Bits();
+        void Girder(Vector3 a, Vector3 b) // a few pixels long: four beams and a slant on each side
+        {
+            var z = (b - a).Normalized(); var x = Vector3.Up.Cross(z).Normalized() * 8.5f; var y = z.Cross(x); var c = new[] { x + y, y - x, -x - y, x - y }; for (int i = 0; i < 4; i++) { k.Beam(a + c[i], b + c[i], 5, 5, y, p, false); k.Beam(a + c[i], b + c[(i + 1) % 4], 3.4f, 3.4f, z.Cross(c[i]), p, false); }
+        }
     }
 }
