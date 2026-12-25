@@ -115,6 +115,7 @@ public sealed class SpaceData
         var worth = CsvTable.Load(Path.Combine(design, WorthFile));
         worth.Require("name", "worth", "tag", "source");
         var worthRow = Rows(worth);
+        int Worth(string name) => worthRow.TryGetValue(name, out int w) && worth.GetInt(w, "worth") is int points and > 0 ? points : throw new DataLoadException($"{WorthFile}: no worth for '{name}'.");
         var statRow = Rows(stats);
         var capRow = Rows(caps);
         var byName = new SortedDictionary<string, SpaceClass>(StringComparer.Ordinal);
@@ -122,7 +123,6 @@ public sealed class SpaceData
         {
             string name = ships.Get(r, "name").Trim();
             if (!statRow.TryGetValue(name, out int s) || !capRow.TryGetValue(name, out int c)) throw new DataLoadException($"{ships.Where(r)}: '{name}' is not a ship class.");
-            if (!worthRow.TryGetValue(name, out int w) || worth.GetInt(w, "worth") < 1) throw new DataLoadException($"{WorthFile}: no worth for '{name}'.");
             int burn = ships.GetInt(r, "burn_ticks"), quarter = ships.GetInt(r, "quarter_turn_ticks"), length = ships.GetInt(r, "length_m");
             if (burn < 1 || quarter < 10 || length < 1) throw new DataLoadException($"{ships.Where(r)}: numbers must be above 0.");
             // rule: m7-space-battle §3: metres a second = micrometres a tick / 100,000
@@ -141,11 +141,11 @@ public sealed class SpaceData
                 HullMilli = Milli.Parse(stats.Get(s, "hull"), stats.Where(s)), ShieldMilli = Milli.Parse(stats.Get(s, "shield_pool"), stats.Where(s)),
                 RegenMilli = Milli.Parse(stats.Get(s, "shield_regen_per_s"), stats.Where(s)), DeflectionMilli = Milli.Parse(stats.Get(s, "shield_deflection"), stats.Where(s)),
                 Armoured = ships.Get(r, "armoured").Trim() switch { "on" => true, "off" => false, _ => throw new DataLoadException($"{ships.Where(r)}: 'armoured' must be on or off.") },
-                Size = Enum.Parse<SizeClass>(stats.Get(s, "size_class").Trim(), true), Cost = stats.GetInt(s, "cost"), Worth = worth.GetInt(w, "worth"), Turrets = mounts, Batteries = batteries,
+                Size = Enum.Parse<SizeClass>(stats.Get(s, "size_class").Trim(), true), Cost = stats.GetInt(s, "cost"), Worth = Worth(name), Turrets = mounts, Batteries = batteries,
                 Maneuver = stats.GetInt(s, "maneuver"), Hangar = stats.GetInt(s, "fighter_squadrons"), Troops = stats.GetInt(s, "troop_capacity"), HasField = stats.GetInt(s, "gravity_well") > 0, HasBeam = stats.GetInt(s, "Hold beam") >= p.BeamMinPower,
             });
         }
-        Fighters(CsvTable.Load(Path.Combine(design, FightersFile)), stats, statRow, guns, p, byName);
+        Fighters(CsvTable.Load(Path.Combine(design, FightersFile)), stats, statRow, guns, p, byName, Worth);
         return new SpaceData(byName, SpaceGuns.Weapons(CsvTable.Load(Path.Combine(design, NewBattleData.TablesFile)), p), p) { Admirals = AdmiralDials.Load(design) };
     }
 
@@ -153,7 +153,7 @@ public sealed class SpaceData
     /// The squadrons: speed, turning and sight as in Ship specs, the rest from the ship data. They turn at once and fly no slower than a share of their top
     /// speed, so the push is what takes them from there to the top. rule: m7-space-battle §14.1, §14.2
     /// </summary>
-    private static void Fighters(CsvTable t, CsvTable stats, Dictionary<string, int> statRow, CsvTable guns, SpaceParams p, SortedDictionary<string, SpaceClass> byName)
+    private static void Fighters(CsvTable t, CsvTable stats, Dictionary<string, int> statRow, CsvTable guns, SpaceParams p, SortedDictionary<string, SpaceClass> byName, Func<string, int> worth)
     {
         t.Require("name", "top_speed_mps", "quarter_turn_ticks", "sight_m", "length_m", "source");
         for (int r = 0; r < t.RowCount; r++)
@@ -167,7 +167,7 @@ public sealed class SpaceData
             int reach = batteries.Select(b => b.ReachMm).DefaultIfEmpty(0).Max(), rate = SpaceMath.QuarterTurn / quarter;
             byName.Add(name, new SpaceClass
             {
-                Name = name, Side = stats.Get(s, "side").Trim() == "Collective" ? 1 : 0, Size = SizeClass.Fighter, Cost = stats.GetInt(s, "cost"), Worth = stats.GetInt(s, "cost"), Armoured = false,
+                Name = name, Side = stats.Get(s, "side").Trim() == "Collective" ? 1 : 0, Size = SizeClass.Fighter, Cost = stats.GetInt(s, "cost"), Worth = worth(name), Armoured = false,
                 TopSpeed = top, Push = top * (100 - p.FighterLeastPercent) / 100 / p.FighterBurnTicks, BurnTicks = p.FighterBurnTicks, QuarterTicks = quarter, SwingRate = rate, SwingGain = rate,
                 LengthMm = length, WidthMm = length, SightMm = t.GetInt(r, "sight_m") * 1000, RockRoomMm = p.FighterRoomM * 1000, SideOn = false, GoodRangeMm = reach, LongReachMm = reach,
                 HullMilli = Milli.Parse(stats.Get(s, "hull"), stats.Where(s)), ShieldMilli = Milli.Parse(stats.Get(s, "shield_pool"), stats.Where(s)),

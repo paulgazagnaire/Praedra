@@ -22,6 +22,7 @@ public sealed partial class ComputerAdmiral
 
     // how much speaks for a plan: points, none of them a promise; the number of the battle adds up to Whim. rule: m7-space-battle §30.3
     private const int Whim = 60;
+    private const int StrikeFrom = 2;              // squadrons of bombers make a plan of their own
 
     private (long X, long Y) _home, _theirs;       // the middle of its ships at the start, and of theirs
     private long _way;                             // from one to the other
@@ -68,6 +69,8 @@ public sealed partial class ComputerAdmiral
             (AdmiralPlan.Ambush, cover < Math.Min(2, _p.Big.Count) ? -1000 : 35 + cover * 3 + (defends ? 20 : attacks ? -20 : 0) - stronger / 4 + (Hand ? -8 : 8)),
             (AdmiralPlan.StandOff, 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? 15 : attacks ? -10 : 0)),
         };
+        int bombers = _p.View.Fighters.Count(f => f.Side == _side && f.Class.Fighter!.Bomber);
+        if (bombers >= StrikeFrom && bigFoes > 0 && _p.Big.Count > 0) all.Add((AdmiralPlan.StripAndStrike, 45 + Math.Min(30, bombers * 6)));
         if (_d.Specials && bigFoes == 1 && escorts * 4 < lone && _p.Small.Count >= 4 && _p.Big.Count > 0 && _p.Foes.Exists(f => !f.Class.Small && f.Class.Armoured)) all.Add((AdmiralPlan.Raid, 60 + (Hand ? 0 : 20) - stronger));
         return all;
     }

@@ -18,7 +18,7 @@ internal sealed class SandTable
     internal struct Piece
     {
         public int Id, Kind, Side, X, Y, VX, VY, H, W, Hull, Shield, Quiet, Bite, EngineHits, WeaponHits, GeneratorHits, Threat, Worth;
-        public bool Gone;
+        public bool Gone, Waits;                   // Waits: an enemy that lies still is taken to stay where it is and to fire
         public Job Job;
     }
 
@@ -49,6 +49,9 @@ internal sealed class SandTable
     private int[] _loss = Array.Empty<int>();
     private int _n;
     private const int Stick = 50;                  // percent: so much better another target must be for an enemy to turn to it
+    private const int StrikeAfterS = 10, StrikePercent = 60, OpenPercent = 25; // the bombers are there so long after a shield is down to a quarter, and so much of their load gets through. rule: m7-space-battle §14.10
+    private readonly long[] _strike = new long[2], _load = new long[2]; // what the torpedoes of either side would do to a bare hull, thousandths of a point; the first is what is left of it in this play
+    private readonly int[] _open = new int[2];     // and how long a big ship of the other side has lain open to them
     public bool Onward = true;                     // who has got to its place goes on by attacking from there
 
     /// <summary>Steps of single ships since the table was made: what its thinking costs.</summary>
@@ -98,8 +101,38 @@ internal sealed class SandTable
 
     private int At(int by, int arc, int target, int up, int band) => (((by * 4 + arc) * _kinds.Length + target) * 2 + up) * Bands + band;
 
+    /// <summary>The bombers that are ready: one's own as they are, of the enemy's those in sight, taken to have all their torpedoes. rule: m7-space-battle §30.2</summary>
+    public void Bombers(SpaceView v)
+    {
+        _load[0] = _load[1] = 0;
+        foreach (var f in v.Fighters)
+            if (f.Class.Fighter is { Tube: { } tube } kind && f.State != FighterState.Rearming)
+                _load[f.Side == v.Side ? 0 : 1] += (long)(f.Side == v.Side ? f.Torpedoes : kind.Torpedoes) * tube.ShotMilli * StrikePercent / 100;
+    }
+
+    /// <summary>A big ship whose shield is nearly gone draws the bombers: once in a play, and the dearest one first.</summary>
+    private void Strike()
+    {
+        for (int side = 0; side < 2; side++)
+        {
+            if (_strike[side] == 0) continue;
+            int best = -1;
+            for (int i = 0; i < _n; i++)
+            {
+                ref var p = ref _now[i];
+                if (p.Gone || p.Side == side || _kinds[p.Kind].Small || p.Shield * 100L > _kinds[p.Kind].Shield * (long)OpenPercent) continue;
+                if (best < 0 || p.Worth > _now[best].Worth) best = i;
+            }
+            _open[side] = best < 0 ? 0 : _open[side] + 1;
+            if (_open[side] < StrikeAfterS) continue;
+            ref var q = ref _now[best];
+            q.Hull -= (int)Math.Min(q.Hull, Math.Max(0, _strike[side] - q.Shield)); q.Shield = 0; q.Quiet = 0; _strike[side] = 0;
+            if (q.Hull <= 0) q.Gone = true;
+        }
+    }
+
     /// <summary>Puts the pieces down as they are now.</summary>
-    public void Set(IReadOnlyList<ShipView> own, IReadOnlyList<Known> foes)
+    public void Set(IReadOnlyList<ShipView> own, IReadOnlyList<Known> foes, Func<Known, bool> waits)
     {
         foreach (var s in own) KindOf(s.Class);
         foreach (var f in foes) KindOf(f.Class);
@@ -109,7 +142,8 @@ internal sealed class SandTable
         foreach (var s in own) _start[i++] = Of(s.Id, 0, s.Class, s.Motion, s.Hull, s.Shield, s.Systems[(int)SpaceSystem.Engines], s.Systems[(int)SpaceSystem.Weapons], s.Systems[(int)SpaceSystem.ShieldGen]);
         foreach (var f in foes) _start[i++] = Of(f.Id, 1, f.Class, f.M, f.Hull, f.Shield, f.EngineHits, f.WeaponHits, 0);
         for (int f = 0; f < foes.Count; f++) // whom an enemy goes for it goes on with
-            for (int j = 0; j < own.Count; j++) if (own[j].Id == foes[f].After) _start[own.Count + f].Job = new(Errand.Attack, j);
+            if (waits(foes[f])) _start[own.Count + f].Waits = true;
+            else for (int j = 0; j < own.Count; j++) if (own[j].Id == foes[f].After) _start[own.Count + f].Job = new(Errand.Attack, j);
         // how much each hurts the other side when it has its best side on them
         for (int a = 0; a < _n; a++)
         {
@@ -145,12 +179,14 @@ internal sealed class SandTable
         Array.Copy(_start, _now, _n);
         for (int i = 0; i < own.Length; i++) _now[i].Job = own[i];
         long before = Value();
+        for (int side = 0; side < 2; side++) { _strike[side] = _load[side]; _open[side] = 0; }
         for (int t = 0; t < seconds; t++)
         {
             if (t % 5 == 0) Look(t == 0);
             for (int i = 0; i < _n; i++) if (!_now[i].Gone) Fly(ref _now[i]);
             Apart();
             FireAll();
+            Strike();
             Work += _n;
         }
         return Value() - before;
@@ -188,7 +224,7 @@ internal sealed class SandTable
             bool lost = p.Job.Do == Errand.Attack && _now[p.Job.Who].Gone;
             // it has got to where it was sent, and has stood there for a look or two: from then on it fights
             if (Onward && p.Side == 0 && !first && p.Job.Do == Errand.Go && Far(p.X - p.Job.X, p.Y - p.Job.Y) < ThereDm) lost = true;
-            if (p.Side == 0 && !lost) continue;
+            if (p.Side == 0 && !lost || p.Waits) continue;
             // an enemy, or one of ours whose target is gone: the best of those near it
             int best = -1; long score = long.MinValue;
             for (int j = 0; j < _n; j++)
