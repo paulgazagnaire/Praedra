@@ -9,7 +9,7 @@ public sealed class Veil : SkyPlace
 {
     public override string Id => "veil";
     public override string Title => "The Veil";
-    public override string Words => "Six thick clouds and hardly a rock. Who hides sees nothing; who fires first is seen.";
+    public override string Words => "Six thick clouds to hide in. Firing gives you away.";
     public override SunLook Sun => new() { From = 322, Up = 24, Colour = new(1.0f, 0.93f, 0.92f), Above = new(0.085f, 0.070f, 0.115f), Below = new(0.120f, 0.045f, 0.080f) };
     public override GasLook Gas => null; // the sky under it says it all; the sheet cost a third of the picture
     public override bool Pebbles => false;

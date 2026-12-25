@@ -12,7 +12,7 @@ public sealed class Drain : SkyPlace
     public override string Id => "drain";
     public override string Title => "The Drain";
     public override bool Pebbles => false;
-    public override string Words => "Three arms of torn rock lead into the middle. Nobody sees far, and everybody meets in the same place.";
+    public override string Words => "A black hole eats a star. Its fire lights everything.";
     public override SunLook Sun => new() { From = 338, Up = 17, Colour = new(1.0f, 0.90f, 0.84f), Strength = 1.7f, Above = new(0.030f, 0.040f, 0.070f), Below = new(0.20f, 0.034f, 0.040f) };
     public override GasLook Gas => null; // the sky under it says it all; the sheet cost a third of the picture
 

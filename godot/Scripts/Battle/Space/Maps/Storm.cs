@@ -11,7 +11,7 @@ public sealed class Storm : SkyPlace
 {
     public override string Id => "storm";
     public override string Title => "The Storm";
-    public override string Words => "Two walls of thundercloud with a channel between them. They hide a ship; they do not stop a shell.";
+    public override string Words => "Two cloud walls, one channel, and lightning far below.";
     public override SunLook Sun => new() { From = 302, Up = 21, Colour = new(1.0f, 0.91f, 0.80f), Strength = 1.1f, Above = new(0.150f, 0.155f, 0.215f), Below = new(0.200f, 0.150f, 0.150f) };
     public override GasLook Gas => null; // the sky under it says it all; the sheet cost a third of the picture
     public override bool Pebbles => false;

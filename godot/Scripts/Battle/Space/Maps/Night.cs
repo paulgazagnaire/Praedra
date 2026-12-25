@@ -11,7 +11,7 @@ public sealed class Night : SkyPlace
 {
     public override string Id => "night";
     public override string Title => "Night Side";
-    public override string Words => "Nearly nothing to hide behind. One great rock with its children in the middle, and whoever holds it holds the field.";
+    public override string Words => "A city world asleep. Old satellites still blink above it.";
     /// <summary>The light of a moon, and of the cities below.</summary>
     public override SunLook Sun => new() { From = 52, Up = 25, Colour = new(0.68f, 0.76f, 0.80f), Above = new(0.030f, 0.044f, 0.056f), Below = new(0.095f, 0.080f, 0.070f) };
     public override GasLook Gas => null; // the sky under it says it all; the sheet cost a third of the picture
