@@ -251,7 +251,7 @@ public class SpaceChaseTests
         int battles = 0;
         for (ulong seed = 1; seed <= 6; seed++)
         {
-            var raid = First(seed);
+            var raid = Raid(seed, default);
             if (!SpaceChase.Can(raid, 0)) continue;
             var hunt = SpaceChase.Start(raid, 0, SpaceGround.Load(Design, "night"), seed);
             var whole = Fought(hunt.Battle(), Head(0), new HuntedEnemy(1, Head(1)));
