@@ -56,15 +56,15 @@ public sealed partial class SpaceLog
     /// <summary>One tick more: what the player's side knows after it, and what happened in it.</summary>
     public void Add(Rules.SpaceView view, IEnumerable<Rules.SpaceEvent> events)
     {
-        Over |= view.Result != null;
+        Over |= view.Result != null; int all = view.Side == null ? 3 : 0; // nobody leads: there is nothing to hide, whoever is in the picture is drawn (order 111)
         for (int i = 0; i < Ships.Length; i++)
         {
             var l = Rows[i]; var s = view.Ship(i); bool was = l.Count > 0 && l[^1].There; float before = l.Count > 0 ? l[^1].Nose : 0;
-            if (s != null) { l.Add(Of(s, s.Motion, s.Thrust, before, s.SeenBy)); _gone[i] = 0; } // seen, or it would not be here
+            if (s != null) { l.Add(Of(s, s.Motion, s.Thrust, before, s.SeenBy | all)); _gone[i] = 0; } // seen, or it would not be here
             else if (was && ++_gone[i] <= Fades / Tick && !Deaths.Any(d => d.Ship == i) && !Lefts.Any(l => l.Ship == i)) l.Add(On(l[^1]) with { Seen = 0 });
             else l.Add(default);
         }
-        foreach (var f in view.Fighters) if (f.Motion is { } m) { var l = Rows[f.Id]; l.Add(new(true, Place(m.Xmm, m.Ymm), new Vector3(m.VX / 1e5f, 0, -m.VY / 1e5f), Turned(l.Count > 0 ? l[^1].Nose : 0, m), m.W / 1e5f, 1, 0, 0, f.Hull / 1000f, f.Shield / 1000f, f.SeenBy)); _gone[f.Id] = 0; }
+        foreach (var f in view.Fighters) if (f.Motion is { } m) { var l = Rows[f.Id]; l.Add(new(true, Place(m.Xmm, m.Ymm), new Vector3(m.VX / 1e5f, 0, -m.VY / 1e5f), Turned(l.Count > 0 ? l[^1].Nose : 0, m), m.W / 1e5f, 1, 0, 0, f.Hull / 1000f, f.Shield / 1000f, f.SeenBy | all)); _gone[f.Id] = 0; }
         for (int i = Ships.Length; i < Rows.Length; i++)
         {
             var l = Rows[i]; if (l.Count == Rows[0].Count) { if (!Units[i].Hand && (l.Count < 2 || !l[^2].There)) Berths.Add((view.Tick * Tick, i, AtHome(i) ? Berth.Launching : Berth.Flying)); continue; }
