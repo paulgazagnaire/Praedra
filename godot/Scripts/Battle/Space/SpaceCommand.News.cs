@@ -48,12 +48,15 @@ public partial class SpaceCommand
         int at = _news.FindLastIndex(n => n.Lost && !Yours(n.Ship) && _clock - n.At < 3); if (at < 0) return; if (_kill.Ship != _news[at].Ship || _kill.At != _news[at].At) { _kill = (_news[at].Ship, _news[at].Text, _news[at].At); _goOn.Clear(); } _goOn.RemoveAll(g => g.Ship == ship); _goOn.Add((ship, target));
         _news[at] = _news[at] with { Text = $"{_kill.Text}. {string.Join(" ", _goOn.GroupBy(g => g.Target).Select(g => $"{Listed(g.Select(q => q.Ship))} {(g.Count() == 1 ? "goes" : "go")} on to the {_log.Ships[g.Key].Class}."))}" };
     }
-    /// <summary>"The Mandate and the Writ", "The Rake and 2 Wasps".</summary>
-    string Listed(IEnumerable<int> ships) { var all = ships.Select(s => _log.Ships[s]).OrderByDescending(s => s.Length).GroupBy(s => s.Class).Select((g, i) => g.Count() > 1 ? $"{g.Count()} {g.Key}s" : $"{(i == 0 ? "The" : "the")} {g.Key}").ToArray(); return all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " and " + all[^1]; }
-    /// <summary>What the card says of a side that had nothing left to fight with: the costliest ship it lost, then who got away (65-first-fight-without-fighters, C9). rule: m7-space-battle §15.3</summary>
+    /// <summary>"The Mandate and the Writ", "The Rake and 2 Wasps", and one of several: "A Wasp".</summary>
+    string Listed(IEnumerable<int> ships)
+    {
+        var all = ships.Select(s => _log.Ships[s]).OrderByDescending(s => s.Length).GroupBy(s => s.Class).Select((g, i) => { string word = _log.Ships.Count(s => s.Class == g.Key && s.Hand == g.First().Hand) > 1 ? "a" : "the"; return g.Count() > 1 ? $"{g.Count()} {g.Key}s" : $"{(i == 0 ? Capital(word) : word)} {g.Key}"; }).ToArray(); return all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " and " + all[^1];
+    }
+    /// <summary>What the card says of a side that had nothing left to fight with: what it lost, then who got away (65-first-fight-without-fighters, C9). rule: m7-space-battle §15.3</summary>
     string GotAway(bool hand)
     {
-        var dead = _log.Deaths.Where(d => Yours(d.Ship) == hand).Select(d => d.Ship).OrderByDescending(d => _view.Data[_log.Ships[d].Class].Cost).ThenBy(d => d).Take(1).ToArray(); var away = _away.Where(s => Yours(s) == hand).Order().ToArray(); return (dead.Length == 0 ? "" : $"{Listed(dead)} is {(hand ? "lost" : "destroyed")}. ") + $"{Listed(away)} got away.";
+        var dead = _log.Deaths.Where(d => Yours(d.Ship) == hand).Select(d => d.Ship).ToArray(); var away = _away.Where(s => Yours(s) == hand).Order().ToArray(); return (dead.Length == 0 ? "" : $"{Listed(dead)} {(dead.Length == 1 ? "is" : "are")} {(hand ? "lost" : "destroyed")}. ") + $"{Listed(away)} got away.";
     }
     void Put(int ship, string text, bool lost)
     {
@@ -105,7 +108,7 @@ public partial class SpaceCommand
     public void ToggleControls()
     {
         if (Over) return; if (_page != null) { _page.QueueFree(); _page = null; GrabFocus(); _host.Paused = !_ranOn; Where(); return; } // it goes on if it was running when he opened the page
-        _ranOn = !_host.Paused; _host.Paused = true; var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); foreach (var (text, does) in new (string, Action)[] { ("Back to the battle", ToggleControls), ("Again", () => Again?.Invoke()), ("Leave the battle", () => Leave?.Invoke()) }) { var b = SpaceHelp.Square(text, does); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; keys.AddChild(b); }
+        _ranOn = !_host.Paused; _host.Paused = true; var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); foreach (var (text, does) in new (string, Action)[] { ("Back to the battle", ToggleControls), ("Again", () => Again?.Invoke()), ("Leave the battle", () => New?.Invoke()) }) { var b = SpaceHelp.Square(text, does); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; keys.AddChild(b); }
         AddChild(_page = SpaceHelp.Middle(SpaceHelp.Controls(keys), () => Tall));
     }
 }
