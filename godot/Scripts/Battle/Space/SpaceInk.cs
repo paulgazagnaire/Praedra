@@ -21,13 +21,14 @@ public partial class SpaceInk : MeshInstance3D
     }
     SpaceInk() : this(false) { }
 
+    readonly Godot.Collections.Array _lists = HeldLists.New(); // filled anew in every picture
     public void Begin(float scale, float pixel) { _v.Clear(); _n.Clear(); _uv.Clear(); _c.Clear(); _ix.Clear(); Pixel = pixel; _mat.Put("screen_scale", scale); }
 
     public void End()
     {
-        _mesh.ClearSurfaces(); Visible = _ix.Count > 0; if (!Visible) return; var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max);
+        _mesh.ClearSurfaces(); Visible = _ix.Count > 0; if (!Visible) return; var a = _lists;
         a[(int)Mesh.ArrayType.Vertex] = _v.ToArray(); a[(int)Mesh.ArrayType.Normal] = _n.ToArray(); a[(int)Mesh.ArrayType.TexUV] = _uv.ToArray(); a[(int)Mesh.ArrayType.Color] = _c.ToArray(); a[(int)Mesh.ArrayType.Index] = _ix.ToArray();
-        _mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a); _mesh.SurfaceSetMaterial(0, _mat);
+        _mesh.Fill(Mesh.PrimitiveType.Triangles, a); _mesh.SurfaceSetMaterial(0, _mat);
     }
 
     /// <summary>A line through these points. wide: pixels of a picture 1,920 wide. In a corner it is cut, on a bend it runs through.</summary>
