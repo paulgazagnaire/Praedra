@@ -88,7 +88,7 @@ public sealed partial record SpaceScene
         if (firstSide == data[second.Ships[0].Class].Side) throw new ArgumentException("The two fleets are of the same side.");
         if (attacker is < -1 or > 1) throw new ArgumentException($"The attacker is 0 (the Hand), 1 (the Collective) or -1 (nobody), not {attacker}.");
         var g = contact != null ? ground.For(first, second, data) : ground.For(first, second, attacker, data); // rule: m7-space-battle §20.2, §20.3
-        var scene = In(g, attacker, firstSide) with { Number = number, Admirals = default(Admirals).With(firstSide, first.Leadership).With(1 - firstSide, second.Leadership) };
+        var scene = In(g, attacker, firstSide) with { Number = number, Contact = contact, Admirals = default(Admirals).With(firstSide, first.Leadership).With(1 - firstSide, second.Leadership) };
         var rng = new GameRng(number);
         var sides = contact is { } apart ? scene.InContact(apart, HasRear(first), HasRear(second), rng) : g.Sides;
         var ships = new List<SpaceStart>();
@@ -256,14 +256,14 @@ public sealed partial record SpaceScene
         bool any = line.Count > 0;
         void Spread(List<int> who, long step, long ahead) { for (int k = 0; k < who.Count; k++) at[who[k]] = ((2 * k - who.Count + 1) * step * 500, any ? ahead * 1000 : 0, -1, 0); }
         Spread(Those(FleetPart.Scout), ScoutStepM, ScoutAheadM);
-        // one troop ship or carrier behind each big gun where there are two and more of them, else side by side behind the middle; who is hunted has them ahead of the line. rule: m7-space-battle §20.3, m7-pursuit §C3
+        // one troop ship or carrier behind each big gun where there are two and more of them, else side by side behind the middle; in a chase those of the hunted stand in front. rule: m7-space-battle §20.3, m7-pursuit §C3
         var (rear, guns) = (Those(FleetPart.Rear), line.Where(i => fleet[i].Size > SizeClass.Medium).ToList());
-        if (hunted) Spread(rear, RearStepM, (rows.Count - 1) * BesideM + RearM);
-        else if (guns.Count < 2) Spread(rear, RearStepM, -RearM);
+        long front = (rows.Count - 1) * BesideM;
+        if (guns.Count < 2) Spread(rear, RearStepM, hunted ? front + RearM : -RearM);
         else for (int k = 0; k < rear.Count; k++)
             {
                 int gun = guns[k % guns.Count], others = (rear.Count - k % guns.Count - 1) / guns.Count; // so many more stand behind the same one
-                at[rear[k]] = (at[gun].Right + (2 * (k / guns.Count) - others) * RearStepM * 500, -BehindGunM * 1000, -1, 0);
+                at[rear[k]] = (at[gun].Right + (2 * (k / guns.Count) - others) * RearStepM * 500, (hunted ? front + BehindGunM : -BehindGunM) * 1000, -1, 0);
             }
         var escorts = Those(FleetPart.Escort);
         if (any) for (int k = 0; k < escorts.Count; k++) at[escorts[k]] = ((k % 2 == 0 ? 1 : -1) * (end + (EscortBesideM + k / 2 * EscortStepM) * 1000), EscortAheadM * 1000, -1, 0);

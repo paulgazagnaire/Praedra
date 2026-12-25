@@ -88,7 +88,8 @@ public class SpaceFrontTests
     [InlineData("drain")] // between rocks: it goes round them and slows down for them
     public void WhoGoesForwardIsNotCaught(string ground)
     {
-        var scene = SpaceScene.Of(SpaceGround.Load(Design, ground), SpaceFleet.Of("Edict", "Writ"), SpaceFleet.Of("Rake", "Wasp"), 0, 0, SpaceFights.FarApart); // from the starts of the file: a long way without an enemy
+        var far = SpaceSpecials.With(p => p with { StartLeastM = 100_000 }); // as far apart as the place has them: a long way without an enemy
+        var scene = SpaceScene.Of(SpaceGround.Load(Design, ground), SpaceFleet.Of("Edict", "Writ"), SpaceFleet.Of("Rake", "Wasp"), 0, 0, far);
         Assert.True(scene.IsWide);
         var b = SB.Create(scene, Data, 5, true, true);
         var edict = Of(b, 0)[0];
