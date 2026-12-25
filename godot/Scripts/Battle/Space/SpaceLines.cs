@@ -36,18 +36,18 @@ public partial class SpaceLines : Node3D
     // kind: 0 quarters, 1 a thick arc ahead, 2 whole
     void Add(Node3D ship, float r, Vector3 colour, float px, bool quarters, int kind)
     {
-        const int N = 192; var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var ix = new List<int>();
+        const int N = 192; var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var round = new List<Vector2>(); var ix = new List<int>();
         for (int i = 0; i <= N; i++)
         {
             float a = Mathf.Tau * i / N; var d = new Vector3(Mathf.Sin(a), 0, -Mathf.Cos(a));
-            v.Add(d * r); v.Add(d * r); n.Add(d); n.Add(d); uv.Add(new Vector2(-1, px)); uv.Add(new Vector2(1, px));
+            v.Add(d * r); v.Add(d * r); n.Add(d); n.Add(d); uv.Add(new Vector2(-1, px)); uv.Add(new Vector2(1, px)); float turn = i / (float)N * 4 + 0.5f; round.Add(new Vector2(turn, kind == 0 ? 1 : 0)); round.Add(round[^1]);
             if (i == N) break; float mid = (i + 0.5f) / N;
             if (kind == 0) { float q = Mathf.PosMod(mid * 4 + 0.5f, 1); if (q < 0.03f || q > 0.97f) continue; } // gaps at the four corners
             if (kind == 1 && Math.Abs(Mathf.PosMod(mid + 0.5f, 1) - 0.5f) > 0.105f) continue;
             int k = i * 2; ix.AddRange(new[] { k, k + 1, k + 3, k, k + 3, k + 2 });
         }
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
-        arrays[(int)Mesh.ArrayType.Vertex] = v.ToArray(); arrays[(int)Mesh.ArrayType.Normal] = n.ToArray(); arrays[(int)Mesh.ArrayType.TexUV] = uv.ToArray(); arrays[(int)Mesh.ArrayType.Index] = ix.ToArray();
+        arrays[(int)Mesh.ArrayType.Vertex] = v.ToArray(); arrays[(int)Mesh.ArrayType.Normal] = n.ToArray(); arrays[(int)Mesh.ArrayType.TexUV] = uv.ToArray(); arrays[(int)Mesh.ArrayType.TexUV2] = round.ToArray(); arrays[(int)Mesh.ArrayType.Index] = ix.ToArray();
         var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         var mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_line"), RenderPriority = 5 }; mat.SetShaderParameter("colour", colour); m.SurfaceSetMaterial(0, mat); _mats.Add(mat);
         var mi = new MeshInstance3D { Mesh = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 200 }; AddChild(mi); _rings.Add((mi, ship));
@@ -94,6 +94,7 @@ public partial class SpaceLines : Node3D
         foreach (var (ring, ship) in _rings) { ring.Position = ship.Position with { Y = 0 }; ring.Rotation = new Vector3(0, ship.Rotation.Y, 0); ring.Visible = ship.Visible; }
         _below.Clear(); foreach (var s in all) if (s.Index >= 0) { _shown[s.Node] = s.Shown; if (Under != null) _below[s.Node] = s.InSight ? Under(s.Index) * scale / (metre * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant))) : -1; }
         for (int i = 0; i < _rings.Count; i++) if (_shown.TryGetValue(_rings[i].ship, out float shown)) { _rings[i].ring.Visible &= shown > 0; _mats[i].SetShaderParameter("fade", shown); }
+        if (Full != null) { _full.Clear(); foreach (var s in all) if (s.Index >= 0) _full[s.Node] = Full(s.Index); for (int i = 0; i < _rings.Count; i++) if (_full.TryGetValue(_rings[i].ship, out float full)) _mats[i].SetShaderParameter("full", full); }
         foreach (var m in _mats) m.SetShaderParameter("screen_scale", scale);
         _bodies.Clear(); var from = new Vector2(Mathf.Sin(cameraYaw), Mathf.Cos(cameraYaw));
         foreach (var s in all)
@@ -119,6 +120,8 @@ public partial class SpaceLines : Node3D
         }
     }
 
+    /// <summary>How full the shield of this ship is, 0 to 1: its ring closes and breaks up with it. Nothing: every ring is whole.</summary>
+    public Func<int, float> Full; readonly Dictionary<Node3D, float> _full = new();
     const float Playing = 0.192f; // screen pixels in a metre at the playing distance, 10 km across a picture 1,920 wide
     const float Nowhere = 99; readonly List<Body> _bodies = new(); readonly List<Title> _laid = new();
     static readonly float[] Slides = { 0, 0.14f, -0.14f, 0.28f, -0.28f, 0.42f, -0.42f, 0.56f, -0.56f, 0.72f, -0.72f, 0.9f, -0.9f, 1.08f, -1.08f };

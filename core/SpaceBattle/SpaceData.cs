@@ -292,6 +292,9 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
         };
     }
 
+    /// <summary>Every squadron in the order of its number in the battle, the first one right behind the last ship: those a scene names one by one and those a fleet has aboard, by carrier. rule: m7-space-battle §14.1, §20.3</summary>
+    public IEnumerable<SquadronStart> AllSquadrons => Squadrons.Concat(Ships.SelectMany((s, i) => s.Squadrons.Select(q => new SquadronStart(q, i)))).OrderBy(q => q.Carrier < 0 ? int.MaxValue : q.Carrier);
+
     /// <summary>Which start of the scene this is, see <see cref="Start"/>.</summary>
     public ulong Number { get; init; }
 

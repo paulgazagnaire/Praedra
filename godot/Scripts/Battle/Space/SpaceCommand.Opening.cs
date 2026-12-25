@@ -37,7 +37,7 @@ public partial class SpaceCommand
     (Vector3 Look, float Across) Opened()
     {
         var all = Own().Select(s => (_s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, _s.Ships[s.Id].Kind.Length * RingWide)).Concat(_comes.Select(m => (Place(m.Motion) with { Y = 0 }, m.Class.LengthMm / 1000f * RingWide))).ToArray();
-        return Frame(all, (_eye.Whole.Look.Lerp(all[0].Item1, 0.5f), SpaceEye.Fighting), _eye.Whole.Across, [_list.GetGlobalRect(), _panel.GetGlobalRect(), _question.GetGlobalRect(), _helpPlace]) ?? _eye.Whole;
+        return Frame(all, (_eye.Whole.Look.Lerp(all[0].Item1, 0.5f), SpaceEye.Fighting), _eye.Whole.Across, Places(true).ToArray()) ?? _eye.Whole;
     }
 
     /// <summary>In every picture until the camera has come to its last view.</summary>

@@ -124,6 +124,8 @@ public sealed partial class SpaceShip
     internal int HurtBy = -1;       // who did the last damage to it
     internal int LastBy = -1;
     internal SquadronState? Squadron; // only a squadron has it. rule: m7-space-battle §14
+    /// <summary>A squadron: the ship it belongs to, or -1; a ship: -1. rule: m7-space-battle §14.3</summary>
+    public int Carrier => Squadron?.Carrier ?? -1;
     internal int BayFreeAt;         // a carrier: the next squadron comes out in this tick at the earliest. rule: m7-space-battle §14.3
 
     public required int Id { get; init; }

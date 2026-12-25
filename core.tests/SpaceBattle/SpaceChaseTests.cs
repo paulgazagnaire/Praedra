@@ -80,6 +80,33 @@ public class SpaceChaseTests
         }
     }
 
+    // m7-pursuit C2: a chase takes the squadrons along that are left, with their own carrier; whose carrier does not go moves in where a place is free, or stays behind
+    [Fact]
+    public void SquadronsThatAreLeft()
+    {
+        var hand = new SpaceFleet(ImmutableArray.Create(new FleetShip("Mandate") { Squadrons = ImmutableArray.Create("Sickle", "Sickle", "Thresher", "Thresher") }, new FleetShip("Writ"), new FleetShip("Writ")));
+        var them = new SpaceFleet(ImmutableArray.Create(new FleetShip("Rake") { Squadrons = ImmutableArray.Create("Fang", "Fang")[..Math.Min(2, Real["Rake"].Hangar)] }, new FleetShip("Wasp"), new FleetShip("Wasp"), new FleetShip("Wasp")));
+        int chases = 0, lost = 0;
+        for (ulong seed = 1; seed <= 12; seed++)
+        {
+            var b = Fought(SB.Create(SpaceScene.Of(Shallows, hand, them, 1, seed, Real), Real, seed), new SimpleEnemy(0), new RaidEnemy(1));
+            if (!SpaceChase.Can(b, 0)) continue;
+            chases++;
+            var c = SpaceChase.Start(b, 0, Shallows, seed);
+            foreach (int side in new[] { 0, 1 })
+            {
+                var before = (side == 0 ? SpaceChase.Hunters(b, 0) : SpaceChase.Hunted(b, 0)).ToList();
+                var alive = b.Fighters.Where(f => f.Side == side && f.Fate != ShipFate.Destroyed).ToList();
+                var ships = c.Scene.Ships.Where(s => Real[s.Class].Side == side).ToList();
+                Assert.Equal(Math.Min(alive.Count, before.Sum(s => s.Class.Hangar)), ships.Sum(s => s.Squadrons.Length));
+                Assert.All(before.Zip(ships), p => Assert.True(p.Second.Squadrons.Length >= alive.Count(f => f.Carrier == p.First.Id) && p.Second.Squadrons.Length <= p.First.Class.Hangar));
+                lost += b.Fighters.Count(f => f.Side == side) - alive.Count;
+            }
+            Assert.All(c.Battle().Fighters, f => Assert.Equal((f.Class.HullMilli, true), (f.Hull, !f.Out)));
+        }
+        Assert.True(chases > 0 && lost > 0, $"{chases} chases, {lost} squadrons lost before them: this test sees nothing");
+    }
+
     // m7-pursuit C2: they flee to another place than the one of the battle, and every other place comes up
     [Fact]
     public void AnotherPlace()
