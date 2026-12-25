@@ -64,7 +64,8 @@ jobs:
           if [ $all = true ]; then parts='["marks","battle","rocks","starts","harvesters","long","rest"]'; elif grep -vE "$places" <<< "$files" | grep -qE "$battle"; then parts='["marks","battle","rocks"]'; else parts='[]'; fi
           # the places to open and draw: on a pull request those with a file in it that begins with their name (RingForms.cs and rings.csv: rings), on main every one
           visit=""; for f in data/design/space-maps/*.csv; do id=$(basename "$f" .csv); if [ "$GITHUB_EVENT_NAME" != pull_request ] || grep -qiE "/Maps/${id%s}[^/]*\.cs$|/space-maps/$id\.csv$" <<< "$files"; then visit="$visit $id"; fi; done; [ $look = true ] || visit=""
-          { echo "visit=${visit# }"; echo "all=$all"; echo "battle=$rules"; echo "screen=$look"; echo "parts=$parts"; } | tee -a "$GITHUB_OUTPUT"
+          visit=$(xargs -n3 <<< "$visit" | jq -Rnc '[inputs | select(. != "")]')
+          { echo "visit=$visit"; echo "all=$all"; echo "battle=$rules"; echo "screen=$look"; echo "parts=$parts"; } | tee -a "$GITHUB_OUTPUT"
       - name: the campaign does not call the space battle
         run: |
           if grep -rl --include=*.cs 'Core\.SpaceBattle' core | grep -v '^core/SpaceBattle/'; then
@@ -199,7 +200,7 @@ jobs:
           timeout 1200 xvfb-run -a -s "-screen 0 1440x900x24" "$GODOT" --path . --rendering-method mobile --resolution 1440x900 -- --space-door "$RUNNER_TEMP/pages/page.png" > "$log" 2>&1 || code=$?
           grep -E '^(ok|no) ' "$log" || tail -40 "$log"
           grep -q 'Forward Mobile' "$log" || { echo "It was not drawn in the Mobile mode."; grep -m3 -i 'vulkan\|opengl' "$log"; code=1; }
-          if grep -m10 'Exception:\|SHADER ERROR\|SCRIPT ERROR' "$log"; then code=1; fi
+          if grep -m10 -A8 'Exception:\|SHADER ERROR\|SCRIPT ERROR' "$log"; then code=1; fi
           exit $code
       - if: always()
         uses: actions/upload-artifact@v4
@@ -209,12 +210,17 @@ jobs:
           retention-days: 3
           if-no-files-found: ignore
 
-  # Can the battle be fought at every place, and what does it look like there? The pictures are the run's "places" artifact.
+  # Can the battle be fought at every place, and what does it look like there? Three places to a job, side by side (one after the other all twelve took
+  # 28 minutes). The pictures are the run's "places ..." artifacts.
   places:
     needs: scope
-    if: needs.scope.outputs.visit != ''
+    if: needs.scope.outputs.visit != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        visit: ${{ fromJSON(needs.scope.outputs.visit) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -233,11 +239,11 @@ jobs:
         run: timeout 600 "$GODOT" --headless --path . --import
       - run: godot/check-places.sh "$RUNNER_TEMP/places" $VISIT
         env:
-          VISIT: ${{ needs.scope.outputs.visit }}
+          VISIT: ${{ matrix.visit }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: places
+          name: places ${{ matrix.visit }}
           path: ${{ runner.temp }}/places
           retention-days: 3
           if-no-files-found: ignore
