@@ -7,8 +7,8 @@ using PraedraViewer.Battle.Space;
 
 namespace PraedraViewer.Home;
 
-/// <summary>Charter, the capital of the Hand, as a globe that can turn for ever: one city from pole to pole. It grows by the same rules as the piece of it under the battle (CharterCity), but round: every district from its own middle as frost
-/// does, arms, twigs on the arms, until it meets a neighbour or one of the old seas. Unrolled into a belt: once round the world, and as far towards its poles as the home screen ever shows.</summary>
+/// <summary>Charter, the capital of the Hand, as a globe that can turn for ever: one city from pole to pole. Its districts lie as in the piece of it under the battle (CharterCity). From this high they have to
+/// read as a city at once, so they are planned: streets that cross at right angles, or round roads about a round place, until they meet a neighbour or one of the old seas. Unrolled into a belt: once round the world, and as far towards its poles as the home screen ever shows.</summary>
 static class CharterGlobe
 {
     /// <summary>Kilometres, as in the battle over it; and how far the belt reaches to both sides of the ring (degrees).</summary>
@@ -18,7 +18,7 @@ static class CharterGlobe
     const int Round = 128, Up = 23;                 // squares for looking up the nearest middles
 
     readonly record struct Hub(Vector3 At, float Big, float White, float Bright, bool Great);
-    readonly record struct Stroke(Vector3 A, Vector3 B, float From, float To, float Wide);
+    readonly record struct Stroke(Vector3 A, Vector3 B, float Bright, float Wide);
 
     /// <summary>Where a place lies on the belt, both from 0 to 1: once round, and from its northern rim to its southern.</summary>
     static Vector2 On(Vector3 p) => new(MathF.Atan2(p.Z, p.X) / Mathf.Tau + 0.5f, 0.5f - Mathf.RadToDeg(MathF.Asin(Math.Clamp(p.Y, -1, 1))) / (2 * Belt));
@@ -58,8 +58,8 @@ static class CharterGlobe
         {
             for (int x = 0; x < wide; x++)
             {
-                var q = new Vector2((x + 0.5f) / wide, (y + 0.5f) / high); var p = Place(q.X, q.Y); int hub = Nearest(p, q, out float d, out float second), k = y * wide + x; float burn = 0, white = 0, middle = 0;
-                if (hub >= 0) { var h = hubs[hub]; float far = d * h.Big; middle = MathF.Exp(-far / (1.15f * h.Big)) * h.Bright; burn = h.Bright * (0.20f + 0.80f * MathF.Exp(-far / (3.5f * h.Big))) * (0.35f + 1.1f * SpaceNoise.Step(0.30f, 0.68f, Noise(p * (Radius * 0.16f), 41, 3))) * (0.6f + 0.4f * SpaceNoise.Step(0, 1.2f, second - d)); white = h.White + 0.35f * middle; }
+                var q = new Vector2((x + 0.5f) / wide, (y + 0.5f) / high); var p = Place(q.X, q.Y); int hub = Nearest(p, q, out float d, out _), k = y * wide + x; float burn = 0, white = 0, middle = 0;
+                if (hub >= 0) { var h = hubs[hub]; float far = d * h.Big; middle = MathF.Exp(-far / (1.15f * h.Big)) * h.Bright; burn = h.Bright * (0.20f + 0.80f * MathF.Exp(-far / (3.5f * h.Big))) * (0.35f + 1.1f * SpaceNoise.Step(0.30f, 0.68f, Noise(p * (Radius * 0.16f), 41, 3))); white = h.White + 0.35f * middle; }
                 ground[k * 4] = B(burn); ground[k * 4 + 1] = B(0.5f + 0.5f * (sea[k] - 0.35f)); ground[k * 4 + 2] = B(white); ground[k * 4 + 3] = B(middle);
             }
         });
@@ -69,28 +69,47 @@ static class CharterGlobe
         List<Stroke> District(int i)
         {
             var h = hubs[i]; var r = SpaceLook.Rng(911 + i * 7919); float R() => (float)r(); var own = new List<Stroke>(1000); var east = Vector3.Up.Cross(h.At).Normalized();
-            int arms = h.Great ? 13 : 8 + (int)(R() * 4); float round = R() * Mathf.Tau; for (int a = 0; a < arms; a++) { var way = Turn(h.At, east, round + (a + (h.Great ? 0.15f : 0.6f) * (R() - 0.5f)) * Mathf.Tau / arms); var (at, on) = Go(h.At, way, h.Big * (0.15f + 0.9f * R())); Arm(at, Turn(at, on, (R() - 0.5f) * (h.Great ? 0.3f : 0.9f)), (h.Great ? 10.5f : 8.8f * h.Big) * (0.8f + 0.4f * R()), h.Bright, 0); }
-            // round roads about the middle, seldom closed
-            int rings = h.Great ? 3 : (int)(R() * 2.6f); for (int q = 0; q < rings; q++) { float far = h.Big * (1.25f + 1.9f * q) * (0.85f + 0.3f * R()), from = R() * Mathf.Tau, much = Mathf.Tau * (0.45f + 0.7f * R()), wave = R() * 9, bright = h.Bright * (0.72f - 0.13f * q); int m = 10 + (int)(far * 4); Vector3 At(int k) { float w = from + much * k / m; return Go(h.At, Turn(h.At, east, w), far * (1 + 0.07f * MathF.Sin(w * 3 + wave))).At; } for (int k = 0; k < m; k++) if (Wet(At(k + 1)) < 0.2f) own.Add(new(At(k), At(k + 1), bright, bright, 0.08f)); }
-            // the great roads to the next middles: in long bends, round the water where they can, over it on a bridge where not
+            float heading = R() * Mathf.Tau, block = 0.95f + 0.40f * R(), room = 9.4f * h.Big; bool round = R() < (h.Great ? 0.45f : 0.07f); Vector3 Toward(float angle) => Turn(h.At, east, heading + angle);
+            // a piece of a round road about the middle
+            void Bend(float far, float from, float much, float bright, float wide, bool main) { int m = Math.Max(2, (int)(far * much / 0.5f)); Vector3 At(int k) => Go(h.At, Toward(from + much * k / m), far).At; for (int k = 0; k < m; k++) if (Free(At(k)) && Free(At(k + 1)) && (main || !Park(At(k)))) own.Add(new(At(k), At(k + 1), bright, wide)); }
+            if (round)
+            {
+                // a round place in the middle, avenues straight out from it, some great and some small; round roads from avenue to avenue; further out new streets begin between the avenues
+                int arms = h.Great ? 11 : 6 + (int)(R() * 3); float step = 0.62f * block; var ways = Enumerable.Range(0, arms + 1).Select(a => (a + 0.45f * (R() - 0.5f)) * Mathf.Tau / arms).ToArray(); ways[arms] = ways[0] + Mathf.Tau;
+                for (int a = 0; a < arms; a++) { bool main = R() < 0.55f; var (at, on) = Go(h.At, Toward(ways[a]), step); Street(at, on, room * (main ? 0.65f + 0.45f * R() : 0.35f + 0.4f * R()), h.Bright * (main ? 0.8f : 0.5f), main ? 0.10f : 0.07f, true); }
+                for (int q = 1; q * step < room; q++) for (int a = 0; a < arms; a++)
+                {
+                    float far = q * step, thin = 1 - far / room, from = ways[a], part = ways[a + 1] - from; bool main = q is 1 or 6; if (R() > (main ? 0.12f : 0.25f) + 0.4f * (1 - thin)) Bend(far, from, part, h.Bright * (main ? 0.85f : 0.36f + 0.16f * R()) * (0.45f + 0.55f * thin), main ? 0.10f : 0.07f, main);
+                    if (q % 3 == 0) { int more = (int)(far * part / (0.8f * block)); for (int c = 1; c < more; c++) { var (at, on) = Go(h.At, Toward(from + c / (float)more * part), far); Street(at, on, step * (R() < 0.6f ? 3 : 5), h.Bright * 0.46f * (0.45f + 0.55f * thin), 0.07f, false); } }
+                }
+            }
+            else
+            {
+                // streets that cross at right angles, every eighth one an avenue
+                float half = block / 2; int n = (int)(room / half), shift = (int)(R() * 4) * 2; for (int dir = 0; dir < 2; dir++) for (int k = -n; k <= n; k++)
+                {
+                    bool main = (k + 400 + shift) % 8 == 0, small = (k & 1) != 0; float width = MathF.Sqrt(1 - k * k / ((n + 1f) * (n + 1f))); Vector3 across = Toward(dir * MathF.PI / 2), along = Toward((dir + 1) * MathF.PI / 2), at = Go(h.At, across, k * half).At; along = (along - at * at.Dot(along)).Normalized();
+                    for (int way = -1; way <= 1; way += 2) Street(at, along * way, room * width * (main ? 0.85f + 0.3f * R() : small ? 0.35f + 0.45f * R() : 0.5f + 0.55f * R()), h.Bright * (main ? 0.95f : small ? 0.30f : 0.48f) * (0.5f + 0.5f * width), main ? 0.10f : 0.07f, main);
+                }
+                // some have a round road about them, some an avenue that cuts across
+                float extra = R(); if (extra < 0.16f) Bend(room * (0.36f + 0.16f * R()), 0, Mathf.Tau * (0.5f + 0.5f * R()), h.Bright * 0.6f, 0.09f, true); else if (extra < 0.55f) { float slant = (0.6f + 0.35f * R()) * (R() < 0.5f ? 1 : -1); var at = Go(h.At, Toward(slant + MathF.PI / 2), (R() - 0.5f) * 3).At; for (int way = 0; way < 2; way++) { var along = Toward(slant + way * MathF.PI); Street(at, (along - at * at.Dot(along)).Normalized(), room * (0.8f + 0.3f * R()), h.Bright * 0.85f, 0.10f, true); } }
+            }
+            // the great roads from district to district: in long bends, round the water where they can, over it on a bridge where not
             for (int j = i + 1; j < hubs.Count; j++)
             {
-                var at = h.At; var goal = hubs[j].At; if (at.DistanceTo(goal) * Radius > Step * 1.45f || SpaceLook.Hash(i, j, 3) > 0.62f) continue; float b = (0.34f + 0.3f * SpaceLook.Hash(i, j, 5)) * 0.8f; Vector3 To(Vector3 p) => (goal - p * goal.Dot(p)).Normalized(); var way = Turn(at, To(at), 1.5f * (SpaceLook.Hash(i, j, 9) - 0.5f));
+                var at = h.At; var goal = hubs[j].At; if (at.DistanceTo(goal) * Radius > Step * 1.45f || SpaceLook.Hash(i, j, 3) > 0.62f) continue; float b = (0.34f + 0.3f * SpaceLook.Hash(i, j, 5)) * 0.8f; Vector3 To(Vector3 p) => (goal - p * goal.Dot(p)).Normalized(); var way = Turn(at, To(at), 0.6f * (SpaceLook.Hash(i, j, 9) - 0.5f));
                 for (int k = 0; k < 60 && at.DistanceTo(goal) * Radius > 0.8f; k++)
                 {
                     float left = at.DistanceTo(goal) * Radius, bend = left < 4 ? 0.6f : 0.14f; var to = To(at); way = Turn(at, way, Math.Clamp(MathF.Atan2(at.Dot(way.Cross(to)), way.Dot(to)), -bend, bend));
-                    if (left > 2.5f && Wet(Go(at, way, 1.2f).At) > 0.10f) { float l = Wet(Go(at, Turn(at, way, -0.6f), 1.2f).At), r2 = Wet(Go(at, Turn(at, way, 0.6f), 1.2f).At); if (Math.Min(l, r2) < 0.5f) way = Turn(at, way, l < r2 ? -0.5f : 0.5f); } var (next, on) = Go(at, way, 0.8f); own.Add(new(at, next, b, b, 0.08f)); at = next; way = on;
+                    if (left > 2.5f && Wet(Go(at, way, 1.2f).At) > 0.10f) { float l = Wet(Go(at, Turn(at, way, -0.6f), 1.2f).At), r2 = Wet(Go(at, Turn(at, way, 0.6f), 1.2f).At); if (Math.Min(l, r2) < 0.5f) way = Turn(at, way, l < r2 ? -0.5f : 0.5f); } var (next, on) = Go(at, way, 0.8f); if (Wet(at) > 0.05f || at.DistanceTo(h.At) * Radius > 3.4f * h.Big && left > 3.4f * hubs[j].Big) own.Add(new(at, next, b, 0.08f)); at = next; way = on;
                 }
             }
             return own;
-            void Arm(Vector3 at, Vector3 way, float far, float bright, int deep)
+            bool Free(Vector3 p) => Wet(p) <= 0.10f && Nearest(p, On(p), out float d, out float second) == i && second - d >= 0.04f;
+            bool Park(Vector3 p) => Noise(p * (Radius * 0.42f), 61, 2) < 0.36f; // no streets there
+            void Street(Vector3 at, Vector3 way, float far, float bright, float wide, bool main)
             {
-                float gone = 0, piece = deep == 0 ? 0.8f : 0.5f, next = piece * (0.6f + R()), turn = (R() - 0.5f) * (R() < 0.6f ? 0.44f : 0.13f) * piece; int side = R() < 0.5f ? -1 : 1; while (gone < far)
-                {
-                    way = Turn(at, way, turn + (R() - 0.5f) * 0.29f * piece); if (Wet(Go(at, way, piece).At) > 0.10f) { float by = 9; for (float q = 0.2f; q < 1.7f && by > 8; q += 0.2f) foreach (float s in new[] { side * q, -side * q }) if (Wet(Go(at, Turn(at, way, s), piece).At) <= 0.10f) { by = s; break; } if (by > 8) return; way = Turn(at, way, by); } // along the shore
-                    var (to, on) = Go(at, way, piece); if (Nearest(to, On(to), out float d, out float second) != i || second - d < 0.35f) return; float f0 = gone / far, f1 = (gone + piece) / far; own.Add(new(at, to, bright * (1 - 0.62f * f0), bright * (1 - 0.62f * f1), deep == 0 ? 0.11f : 0.075f)); at = to; way = on; gone += piece; next -= piece;
-                    if (next < 0 && deep < 3) { float left = (far - gone) * (deep == 0 ? 0.62f : 0.55f); if (left > piece) { Arm(at, Turn(at, way, side * (0.95f + 0.2f * R())), left * (0.6f + 0.6f * R()), bright * (deep == 0 ? 0.80f : 0.78f) * (1 - 0.35f * f1), deep + 1); side = -side; } next = piece * (0.5f + 0.8f * R()); }
-                }
+                if (!Free(at)) return; const float piece = 0.55f; for (float gone = 0; gone < far; gone += piece) { var (to, on) = Go(at, way, piece); if (!Free(to)) return; if (main || !Park(at)) { float lit = bright * (1 - 0.55f * gone / far) * (main ? 0.85f + 0.5f * R() : 0.45f + 1.1f * R()) * (1 + (round ? 0.15f : 0.8f) * MathF.Exp(-to.DistanceTo(h.At) * Radius / (2.4f * h.Big))); own.Add(new(at, to, lit, wide)); } at = to; way = on; }
             }
         }
     }
@@ -100,6 +119,6 @@ static class CharterGlobe
     {
         const float Px = Mathf.Tau * Radius / Wide; var size = new Vector2(Wide, High); var a = On(s.A) * size; var b = On(s.B) * size; if (a.X - b.X > Wide / 2) b.X += Wide; else if (b.X - a.X > Wide / 2) a.X += Wide; float w = Math.Max(s.Wide / Px, 0.62f), fine = 1 / (w * w);
         int x0 = (int)MathF.Floor(Math.Min(a.X, b.X) - w * 2.2f), x1 = (int)MathF.Ceiling(Math.Max(a.X, b.X) + w * 2.2f), y0 = Math.Max(0, (int)MathF.Floor(Math.Min(a.Y, b.Y) - w * 2.2f)), y1 = Math.Min(High - 1, (int)MathF.Ceiling(Math.Max(a.Y, b.Y) + w * 2.2f)); var way = b - a; float len = 1 / Math.Max(way.LengthSquared(), 1e-4f);
-        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { var q = new Vector2(x + 0.5f, y + 0.5f); float f = Math.Clamp((q - a).Dot(way) * len, 0, 1), d = (a + way * f).DistanceSquaredTo(q) * fine; if (d > 5) continue; float v = (s.From + (s.To - s.From) * f) * Fades[(int)(d * 100)]; int k = y * Wide + (x % Wide + Wide) % Wide; if (v > line[k]) line[k] = v; }
+        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { var q = new Vector2(x + 0.5f, y + 0.5f); float f = Math.Clamp((q - a).Dot(way) * len, 0, 1), d = (a + way * f).DistanceSquaredTo(q) * fine; if (d > 5) continue; float v = s.Bright * Fades[(int)(d * 100)]; int k = y * Wide + (x % Wide + Wide) % Wide; if (v > line[k]) line[k] = v; }
     }
 }
