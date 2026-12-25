@@ -15,7 +15,7 @@ public sealed class Shallows : SpaceMap
     public override IEnumerable<CloudLook> Clouds() { yield return new CloudLook((-4030, 1960, 1100), (-3030, 1560, 900), (-4630, 1160, 800)); }
 
     /// <summary>Gas on the side of the sun, where the big rock lies and the cloud; open water to the south-east, where the planet stands.</summary>
-    public override GasLook Gas => new() { Open = 0.38f, Shape = [(2500, 500, 4300, -0.34f), (1900, 3900, 3000, -0.30f), (-1500, 5000, 2600, -0.20f), (-3400, -3000, 4200, 0.12f), (-3800, 1500, 2600, 0.10f), (5200, -3600, 2200, 0.14f)] };
+    public override GasLook Gas => new() { Deep = new(0.0036f, 0.0112f, 0.0106f), Bright = new(0.094f, 0.168f, 0.127f), VeilColour = new(0.0118f, 0.0310f, 0.0268f), Open = 0.38f, Shape = [(2500, 500, 4300, -0.34f), (1900, 3900, 3000, -0.30f), (-1500, 5000, 2600, -0.20f), (-3400, -3000, 4200, 0.12f), (-3800, 1500, 2600, 0.10f), (5200, -3600, 2200, 0.14f)] };
 
     /// <summary>Big pebbles under the ships, half sunk in the gas, a little darker and greener than the rocks one can hide behind. None reaches higher than 60 m below the ships, none lies within 300 m of a rock (order 66 point 1).</summary>
     public override IEnumerable<StrewnLook> Strewn()
