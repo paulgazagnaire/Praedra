@@ -25,6 +25,7 @@ uniform float deep_gone = 2e6;
 uniform vec3 deep_ink = vec3(0.02);
 uniform float deep_least = 0.4;
 uniform float grain = 1.0;         // DEEP: a thing that lies there many times its own size gets plates of its real size
+uniform vec4 veil = vec4(0.0);     // BEHIND: streaks of dust between it and the ships, as light, and how thick they are
 varying vec3 v_p;
 varying vec3 v_n;
 varying vec3 v_world;
@@ -88,16 +89,23 @@ void fragment() {
 	float soot = clamp(v_burnt.g * 1.5 - 0.35 + 0.9 * (A.r - 0.5) + 0.4 * (B.g - 0.5), 0.0, 1.0) * step(0.004, v_burnt.g); c *= mix(1.0, 0.10, soot);
 	float lies = dust.a * smoothstep(0.35, 0.92, wn.y) * smoothstep(0.30, 0.66, 0.55 * L.r + 0.45 * A.r + 0.10) * (1.0 - v_part.b); c = mix(c, dust.rgb * (0.8 + 0.4 * B.g), lies);
 	v_rough = clamp(0.5 + 0.3 * ru + 0.4 * lies + 0.2 * soot + 0.2 * (A.g - 0.5), 0.3, 1.0);
-	v_albedo = c * (1.0 - v_part.b);
+	vec3 skin = c * (1.0 - v_part.b);
 	float open = mix(fill, 1.0, COLOR.a);
-	v_shade = sun_at(v_world, wn) * smoothstep(0.0, 0.10, COLOR.a);
-	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * open * clamp(1.0 + 0.5 * dot(wn, sun_dir), 0.4, 1.6);
+	float shade = sun_at(v_world, wn) * smoothstep(0.0, 0.10, COLOR.a);
+	vec3 sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * open * clamp(1.0 + 0.5 * dot(wn, sun_dir), 0.4, 1.6);
 	float slow = drift * 0.9 + v_world.x * 0.7, fire = mix(1.0, 0.62 + 0.30 * sin(slow) * sin(slow * 2.3 + 1.0) + 0.16 * sin(slow * 5.1), v_lamps.a); vec3 lamp = v_lamps.rgb * fire;
-	v_sky += lamp;
+	sky += lamp;
 #ifndef NO_FIRE_LIGHT
-	v_sky += fire_on_stone(field_light(v_world.xz + wn.xz * 4.0).rgb) * (0.34 * open * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0));
+	sky += fire_on_stone(field_light(v_world.xz + wn.xz * 4.0).rgb) * (0.34 * open * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0));
 #endif
-	float far_off = clamp(0.03 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42); v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0;
+	v_albedo = skin; v_shade = shade; v_sky = sky; v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0; // all of them always: one that is left out shifts the others
+#ifdef BEHIND // in the small picture (SpaceBehind) no lamp shines: the sun is worked out here, and the gas comes when that picture is laid under the ships
+	vec2 way = normalize(sun_dir.xz); vec4 streak = textureLod(gas_map, vec2(dot(v_world.xz, vec2(-way.y, way.x)), dot(v_world.xz, way) * 0.07) * 0.0042 + 0.31, 1.0);
+	float glows = v_part.b * (1.0 - v_lamps.a), gone = mix(deep_least, 1.0, smoothstep(deep_from, deep_gone, -v_world.y)), dusty = veil.a * smoothstep(0.52, 0.74, streak.x) * (0.5 + streak.y);
+	vec3 seen = skin * (sun_colour * sun_strength * max(dot(wn, sun_dir), 0.0) * shade + sky) + COLOR.rgb * glows * 9.0;
+	ALBEDO = vec3(0.0); EMISSION = mix(mix(seen, deep_ink, gone), veil.rgb, min(dusty, 1.0));
+#else
+	float far_off = clamp(0.03 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42);
 	if (v_world.y < gas_y + 9.0 || far_off > 0.031) {
 		vec3 dark, lit; float cover;
 		gas_behind(FRAGCOORD.xy, dot_size, dark, lit, cover); v_gas_dark = dark; v_gas_lit = lit; // the very gas that lies in front of this spot
@@ -110,6 +118,7 @@ void fragment() {
 	ALBEDO = vec3(1.0);
 	float coals = v_lamps.a * clamp(v_lamps.g * 1.2, 0.0, 1.0) * smoothstep(0.50, 0.72, texture(steel, u / 2.3 + drift * 0.003).g * 0.6 + B.g * 0.5); // what still burns
 	EMISSION = given((COLOR.rgb * v_part.b * 9.0 * mix(1.0, fire, v_part.b * v_lamps.a) + vec3(1.0, 0.42, 0.13) * coals * coals * 3.0 * fire) * (1.0 - v_sunk));
+#endif
 }
 
 void light() {

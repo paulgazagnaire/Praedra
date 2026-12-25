@@ -65,7 +65,7 @@ public sealed class Graveyard : SpaceMap
         SpaceBuilt.Motes(root, seen, 2600, 5, new Vector3(0.26f, 0.31f, 0.35f), new Vector3(4, 5, 2), (-700, 240), (1.5f, 7));
         // the rest of both fleets, farther and farther down, until the dark takes them
         var f = Few.Value; var haze = new Vector3(0.0040f, 0.0066f, 0.0095f); float P = seen.Wide ? WidePlaces : 1;
-        var g = Giant.Value; void Lie(int half, Transform3D at) { var m = Ancient.Material(); m.Put("grain", Giants); SpaceBuilt.Below(root, seen, g[half], m, haze, 0.42f, 2500, 12500, at); }
+        var g = Giant.Value; void Lie(int half, Transform3D at) => SpaceBuilt.Ground(root, seen, g[half], Ancient.Material(), new Vector3(0.0066f, 0.0102f, 0.0136f), 0.50f, 2500, 12500, new Vector4(0.023f, 0.033f, 0.041f, 0.60f), Giants, at);
         Lie(0, SpaceBuilt.Under(3700 * P, 1900 * P, 4600, Giants, 52, 24, -7)); Lie(1, SpaceBuilt.Under(2900 * P, 300 * P, 6600, Giants, 40, 2, 9));
         foreach (var many in Lost.GroupBy(l => l.Which)) SpaceBuilt.Below(root, seen, f[many.Key], Old.Material(), haze, 0.58f, 500, 8500, many.Select(l => SpaceBuilt.Under(l.East * P, l.North * P, l.Deep, l.Size, l.Heading, l.Roll, l.Tip)).ToArray());
     }
@@ -85,10 +85,10 @@ public sealed class Graveyard : SpaceMap
     }
     static SpaceHulk Hull() => new()
     {
-        Seed = 91, Shape = [new(0, 60, 40), new(180, 150, 70), new(700, 235, 110), new(712, 262, 128), new(1500, 290, 140), new(1512, 240, 120), new(1900, 250, 128), new(1912, 300, 150), new(2700, 270, 140)], Skin = new(0.120f, 0.140f, 0.152f, 0.45f), Second = new(0.070f, 0.084f, 0.096f, 0.40f), Bone = new(0.100f, 0.104f, 0.104f, 0.55f), Sound = 0.72f, Guns = 0, Towers = true, Ragged = 260, Burnt = 0.8f, Frame = 36, Deck = 44,
+        Seed = 91, Shape = [new(0, 60, 40), new(180, 150, 70), new(700, 235, 110), new(712, 262, 128), new(1500, 290, 140), new(1512, 240, 120), new(1900, 250, 128), new(1912, 300, 150), new(2700, 270, 140)], Skin = new(0.120f, 0.140f, 0.152f, 0.45f), Second = new(0.070f, 0.084f, 0.096f, 0.40f), Bone = new(0.100f, 0.104f, 0.104f, 0.55f), Sound = 0.72f, Guns = 0, Towers = true, Ragged = 260, Burnt = 0.8f, Frame = 60, Deck = 72,
         Blasts = [new(new(-150, 90, -700), 210), new(new(160, 60, -140), 170), new(new(90, 110, 700), 240)], Bare = [(1050, 1420, 0.12f), (1500, 1760, 0.14f), (260, 420, 0.2f), (2250, 2420, 0.22f)],
     };
-    const float Giants = 6; static readonly BuiltLook Ancient = Old with { Mix = 0.45f, RustA = new(0.075f, 0.105f, 0.115f), RustB = new(0.120f, 0.075f, 0.050f), Sun = 3.2f };
+    const float Giants = 6; static readonly BuiltLook Ancient = Old with { Mix = 0.45f, RustA = new(0.075f, 0.105f, 0.115f), RustB = new(0.120f, 0.075f, 0.050f), Sun = 2.3f };
 
     /// <summary>The same kinds of hulls with few, large plates: nobody comes near them. The first five for those one still sees well, then five for the deep.</summary>
     static readonly System.Lazy<SpaceForm[]> Few = new(() => SpaceBuilt.Forms([.. Rough(100, 130, 2), .. Rough(190, 320, 0)]));
