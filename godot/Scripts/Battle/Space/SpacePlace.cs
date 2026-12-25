@@ -25,7 +25,8 @@ public sealed record SpacePlace
     public (float near, float reach, float dense, float upTo, float scale) Specks { get; init; } = (120, 190, 0.0566f, 18, 1);
 
     /// <summary>Two battles in the same place: everything that was worked out for one is right for the other.</summary>
-    public bool Same(SpacePlace o) => o != null && Map.Id == o.Map.Id && Radius == o.Radius && Wide == o.Wide && Gas == o.Gas && Sun == o.Sun && Rocks.SequenceEqual(o.Rocks) && Clouds.Count == o.Clouds.Count && Clouds.Zip(o.Clouds).All(p => p.First.Same(p.Second));
+    static bool Alike(GasLook a, GasLook b) => a == null || b == null ? a == b : a with { Shape = [] } == b with { Shape = [] } && a.Shape.SequenceEqual(b.Shape);
+    public bool Same(SpacePlace o) => o != null && Map.Id == o.Map.Id && Radius == o.Radius && Wide == o.Wide && Alike(Gas, o.Gas) && Sun == o.Sun && Rocks.SequenceEqual(o.Rocks) && Clouds.Count == o.Clouds.Count && Clouds.Zip(o.Clouds).All(p => p.First.Same(p.Second));
 
     /// <summary>A place as its class describes it.</summary>
     public static SpacePlace Field(string map = null, bool wide = false)
@@ -41,6 +42,7 @@ public sealed record SpacePlace
         return this with
         {
             Wide = true, Radius = MathF.Round(SpaceLook.FieldRadius * P / 100) * 100, Clouds = clouds.Select(c => c.Wide()).ToArray(), Bodies = bodies.Select(b => b with { At = Out(b.At), Size = b.Size * S }).ToArray(),
+            Gas = Gas == null ? null : Gas with { Shape = Gas.Shape.Select(s => (s.X * P, s.Z * P, s.R * P, s.More)).ToArray() },
             Strewn = strewn.Select(s => s with { At = s.At.Select(t => new Transform3D(t.Basis, Out(t.Origin))).ToArray() }).ToArray(), Rocks = Rocks.Select(r => r with { At = Out(r.At), R = r.R * S }).ToArray(),
         };
     }
