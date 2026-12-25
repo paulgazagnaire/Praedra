@@ -22,7 +22,7 @@ public partial class SpaceFilm
     }
 
     /// <summary>An enemy that stays where it is and does nothing.</summary>
-    sealed class Nobody : Rules.ISpaceCommander { public IReadOnlyList<Rules.SpaceOrder> Think(Rules.SpaceView v) => v.Tick > 1 ? [] : v.Ships.Where(s => s.Side == 1).Select(s => Rules.SpaceOrder.Behave(s.Id, Rules.SpaceBehaviour.Passive)).ToArray(); }
+    sealed class Nobody : Rules.ISpaceCommander { public IReadOnlyList<Rules.SpaceOrder> Think(Rules.SpaceView v) => v.Ships.Where(s => s.Side == 1 && s.Behaviour != Rules.SpaceBehaviour.Passive).Select(s => Rules.SpaceOrder.Behave(s.Id, Rules.SpaceBehaviour.Passive)).ToArray(); }
 
     static int Number(string words) { var d = words == null ? "" : new string(words.SkipWhile(c => !char.IsDigit(c)).TakeWhile(char.IsDigit).ToArray()); return d == "" ? -1 : int.Parse(d); }
     IEnumerable<int> Again(Rules.ISpaceCommander foe, bool led) { string setup = _c.Setup; ulong seed = _c.Seed; RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Opens = false, StopsAtContact = false, ByHand = Real ? 0 : Dt, Setup = setup, Seed = seed, Against = foe, Led = led }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; }
