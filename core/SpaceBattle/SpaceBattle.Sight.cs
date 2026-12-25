@@ -177,6 +177,7 @@ public sealed partial class SpaceBattle
         for (int side = 0; side < 2 && Data.Params.HelplessTicks > 0; side++)
         {
             if (side == Scene.HotSide) continue; // the hunted have not got away before they have jumped. rule: m7-pursuit §C4
+            if (side == Scene.Runs && _ships.Any(s => !s.Gone && s.Side == side && s.Hits(SpaceSystem.Jump) < SpaceDamage.Broken)) continue; // nor has whoever had no weapon to begin with, as long as one of them can jump. rule: m7-campaign-battles §Alone among enemies
             if (side == Scene.Task?.Side) continue; // nor have the ships that are guarded. rule: m7-space-battle §31.7
             // whoever is kept here has not got away. rule: m7-space-battle §21.5
             _helplessHeld[side] = _couldHurt[side] == Tick ? 0 : _helplessHeld[side] + (IsKept(side) ? 1 : 0);
@@ -225,6 +226,9 @@ public sealed partial class SpaceBattle
             yield return new WeakSide(at.Ship, at.Enemy, at.Behind, ticks, GunsOn(c, at.Behind ? GunArc.Stern : ahead ? GunArc.Bow : GunArc.Port), most) { Ahead = ahead };
         }
     }
+
+    /// <summary>Nothing this side has can do anything to any enemy as they are now. rule: m7-campaign-battles §Alone among enemies</summary>
+    internal bool IsHelpless(int side) => !Strikes(side) && !_ships.Any(s => !s.Gone && s.Side == side && _ships.Any(t => !t.Gone && t.Side != side && CanHurt(s, t)));
 
     /// <summary>It has a ship, or a squadron that can still hurt one. rule: m7-space-battle §14.11, §15.1</summary>
     private bool Fights(int side) => _ships.Any(s => !s.Gone && s.Side == side) || Strikes(side) || Reserve(side).Any() && !GaveUp(side);

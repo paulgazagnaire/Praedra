@@ -18,7 +18,8 @@ public sealed partial class CampaignFight
         return Outcome(t.Seconds, i => new Ended(t.Ships[i].Class, t.Ships[i].Fate, t.Ships[i].Hull, t.Ships[i].Hits, t.Ships[i].GoneAt), i => t.SquadronsGone[i]);
     }
 
-    internal bool IsForTable(SpaceTableUse use) => use == SpaceTableUse.Always || use == SpaceTableUse.Hopeless && Scene.HotSide < 0 && Enumerable.Range(0, 2).Any(side => Leaving(side).Count == _ships.Count(u => (int)u.Side == side));
+    /// <summary>Squadrons against a ship without cover are always fought: the table does not know that rule, and there is little to compute.</summary>
+    internal bool IsForTable(SpaceTableUse use) => !SquadronsOnly && (use == SpaceTableUse.Always || use == SpaceTableUse.Hopeless && Scene.HotSide < 0 && Enumerable.Range(0, 2).Any(side => Leaving(side).Count == _ships.Count(u => (int)u.Side == side)));
 
     /// <summary>In how many of a hundred battles this side holds the field, by the ships that are in this one. rule: m7-space-battle §34.4</summary>
     public int Chance(int side) => TableBattle.Chance(Scene, Data, side, Dice);

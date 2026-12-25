@@ -58,6 +58,8 @@ public sealed partial record SpaceScene
     public int HotSide { get; init; } = -1;
     /// <summary>So many squadrons of a side are in the battle at once, the others wait aboard their ships; 0 = all of them are in it. rule: m7-space-battle §32.6</summary>
     public int MostSquadrons { get; init; }
+    /// <summary>The side that had nothing to hurt an enemy with from the first second: it does not get away by lying there, it must fly to the edge. -1 = nobody. rule: m7-campaign-battles §Alone among enemies</summary>
+    public int Runs { get; init; } = -1;
     /// <summary>The first tick in which the jump drives of this side can count down; 0 = from the start. Both sides know it. rule: m7-pursuit §C4</summary>
     public int HotUntil(int side, SpaceParams p) => side == HotSide ? p.HotDriveTicks : 0;
     /// <summary>The same for one ship: those of a <see cref="Task"/> wait for their drives as well. rule: m7-space-battle §31.7</summary>
@@ -210,10 +212,10 @@ public sealed partial record SpaceScene
     private const int BasedInRow = 8;
 
     /// <summary>
-    /// The same battle with squadrons that belong to no ship, those of the planet: in rows behind the middle of their fleet, on the wing; in a chase beside it, for behind it are the others. A
+    /// The same battle with squadrons that belong to no ship, those of the planet: in rows behind the middle of their fleet, on the wing; in a chase beside it, for behind it are the others (<paramref name="near"/>). A
     /// place in a rock is left out. rule: m7-campaign-battles §Who stands where
     /// </summary>
-    internal SpaceScene WithBased(int side, IReadOnlyList<string> squadrons, SpaceData data)
+    internal SpaceScene WithBased(int side, IReadOnlyList<string> squadrons, SpaceData data, bool near)
     {
         if (squadrons.Count == 0) return this;
         var own = Ships.Where(s => data[s.Class].Side == side).ToList();
@@ -226,7 +228,7 @@ public sealed partial record SpaceScene
             for (int tries = 0; ; tries++, k++)
             {
                 long right = (2 * (k % BasedInRow) - BasedInRow + 1) * BasedAsideM * 500, behind = (BasedBehindM + k / BasedInRow * BasedAsideM) * 1000;
-                var (x, y) = HotSide < 0 ? Off(mx, my, heading, right, -behind) : Off(mx, my, heading, behind, right);
+                var (x, y) = near ? Off(mx, my, heading, behind, right) : Off(mx, my, heading, right, own.Count == 0 ? behind : -behind); // without ships in front of the place: behind it is the edge
                 if (tries < BasedInRow * BasedInRow && Why(data[q], x, y, new(), 0) != NoPlace.None) continue;
                 all.Add(new SquadronStart(q, -1, x, y, heading)); k++;
                 break;

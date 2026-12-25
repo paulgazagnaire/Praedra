@@ -63,6 +63,10 @@ public sealed class WingHead
                 else if (f.Motion != null && f.Order is { Kind: SpaceOrderKind.Attack } and { } on && enemies.Any(e => e.Id == on.Target)) Home(f);
             }
 
+            // squadrons of a planet without a ship of theirs see nobody: they fly to where the nearest enemy was seen last. rule: m7-campaign-battles §Who stands where
+            if (ships.Count == 0 && wing[0].Carrier < 0 && enemies.Count == 0 && v.Marks.MinBy(m => (Far(at, m.Motion), m.Id)) is { } last)
+                foreach (var f in wing.Where(f => f.Motion != null && (f.Order is not { Kind: SpaceOrderKind.Move, Points: [var to] } || to != (last.Motion.Xmm, last.Motion.Ymm)))) orders.Add(SpaceOrder.Move(f.Id, (last.Motion.Xmm, last.Motion.Ymm)));
+
             // back to the ship it belongs to, or to the biggest one
             void Home(FighterView f)
             {
