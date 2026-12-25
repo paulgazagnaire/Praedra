@@ -149,16 +149,18 @@ public class SpaceAttackTests
         Assert.True(all >= 15 && late.Count == 0, $"{late.Count} of {all} later than {Harmless[name].QuarterTicks / 10 + 10} s, the last after {most / 10} s: {string.Join("; ", late.Take(8))}");
     }
 
-    // m7-space-battle T172: a side-on ship that goes for a target which flies to and fro among the rocks does not jump to its other side and back within a minute
+    // m7-space-battle T172: a side-on ship that goes for a target which flies to and fro among the rocks does not jump to its other side and back within a minute, but in half of the attacks once
     [Theory]
     [InlineData("Statute", "Rake")]
     [InlineData("Rake", "Mandate")]
     public void ItKeepsItsTargetOnOneSide(string name, string target)
     {
         int jumps = 0, turns = 0;
-        for (int v = 0; v < 12; v++)
+        const int Attacks = 48;
+        Parallel.For(0, Attacks, k =>
         {
-            var b = Fight(Harmless, (ulong)v, SpaceRuns.Free(Scene("three-rocks")), At(name, -1500 + v * 250, -5000, v * 30), At(target, 1500 - v * 250, 4500, 180));
+            int v = k % 12, r = k / 12;
+            var b = Fight(Harmless, (ulong)k, SpaceRuns.Free(Scene("three-rocks")), At(name, -1500 + v * 250 + r * 40, -5000 - r * 55, v * 30 + r * 7), At(target, 1500 - v * 250, 4500, 180));
             b.Submit(SpaceOrder.Attack(0, 1));
             b.Submit(SpaceOrder.Move(1, (2000 * M, 1000 * M), (-2000 * M, -1000 * M), (1000 * M, -3000 * M), (0, 4000 * M), (2000 * M, 1000 * M)));
             for (int t = 0, side = 0, since = -600; t < 3600; t++)
@@ -166,11 +168,11 @@ public class SpaceAttackTests
                 b.Step();
                 int now = b.Ships[0].Attack.PassSide;
                 if (now == 0 || now == side) continue;
-                if (side != 0) { turns++; if (t - since < 600) jumps++; }
+                if (side != 0) { Interlocked.Increment(ref turns); if (t - since < 600) Interlocked.Increment(ref jumps); }
                 (side, since) = (now, t);
             }
-        }
-        Assert.True(jumps <= 6, $"{jumps} jumps within a minute, of {turns} in 12 attacks of 6 minutes");
+        });
+        Assert.True(jumps * 2 <= Attacks, $"{jumps} jumps within a minute, of {turns} in {Attacks} attacks of 6 minutes");
     }
 
     // m7-space-battle T64: the duel of the first scene. A Wasp that has run out too far turns straight round and is slow for a second or two, but does not lie there

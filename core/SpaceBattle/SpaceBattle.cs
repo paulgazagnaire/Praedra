@@ -1111,6 +1111,9 @@ public sealed partial class SpaceBattle
         else MakePlan(s, PlanReason.Target);
     }
 
+    /// <summary>It kept its way when the target flew elsewhere than expected, and by now that way leads away from it: it looks for a new one. rule: m7-space-battle §10.12</summary>
+    private bool HoldsOnTooLong(SpaceShip s, SpaceShip t) => HasWay(s) && s.Attack.ExpectedFrom > s.Plan!.Start && _planner.Leaves(s.Flies, s.Plan, _done - s.Plan.Start, AsSeenBy(s, t));
+
     private const long SpotSlackMm = 300_000; // the hulls reach out from their middles: so much further than its longest gun a place may lie. rule: m7-space-battle §10.11
 
     /// <summary>
@@ -1226,7 +1229,7 @@ public sealed partial class SpaceBattle
         if (s.Plan == null || s.Plan == s.Waits || s.Plan.Arrive - Tick < EscortOnTicks) { MakePlan(s, PlanReason.Target); return; }
         var place = post.At(AsSeenBy(s, f), threat, 0);
         var was = s.Attack.Expected == null ? place : s.Attack.Post.At(s.Attack.Expected, s.Attack.Threat, _done - s.Attack.ExpectedFrom);
-        if (SpaceMath.Length(place.X - was.X, place.Y - was.Y) > EscortOffMm) MakePlan(s, PlanReason.Target);
+        if (SpaceMath.Length(place.X - was.X, place.Y - was.Y) > EscortOffMm || post.Kind == PostKind.Closing && HoldsOnTooLong(s, f)) MakePlan(s, PlanReason.Target);
     }
 
     /// <summary>The place that an escort takes to be its own right now; null for any other ship, and while it has not made up its mind. rule: m7-space-battle §8 (Escort)</summary>
@@ -1414,7 +1417,7 @@ public sealed partial class SpaceBattle
     /// <summary>What the trials of this tick have found, or that there was nothing to find.</summary>
     private void Take(SpaceShip s, Search w, bool over)
     {
-        if (w.Fresh && KeepsItsWay(s, w)) { s.Attack.Expected = w.Target; s.Attack.ExpectedFrom = _done; }
+        if (w.Fresh && (KeepsItsWay(s, w) || OnlyLeftOver(s, w))) { s.Attack.Expected = w.Target; s.Attack.ExpectedFrom = _done; }
         else if (w.Fresh)
         {
             if (HasWay(s) && Planner.TurnsAbout(s.Plan!, _done - s.Plan!.Start, w.Best!.Plan)) s.TurnedAt = _done;
@@ -1471,6 +1474,11 @@ public sealed partial class SpaceBattle
         long now = _planner.Shells(s.Class, s.Plan, _done - s.Plan.Start, w.Target);
         return now > 0 && _planner.Shells(s.Class, w.Best!.Plan, 0, w.Target) * 100 < now * WorthAChange;
     }
+
+    /// <summary>
+    /// It may not turn about again so soon, and the best of what is left leads away from its target: then it stays on the way it is on. rule: m7-space-battle §10.12
+    /// </summary>
+    private bool OnlyLeftOver(SpaceShip s, Search w) => w.Kept && w.Target != null && HasWay(s) && w.Attack.Post.Kind != PostKind.Waiting && _planner.Leaves(s.Flies, w.Best!.Plan, 0, w.Target);
 
     /// <summary>
     /// The flight that an attacking ship is on and does not give up for little. None when it was laid out for another order, when little of it is left, when it leads into somebody, or when the

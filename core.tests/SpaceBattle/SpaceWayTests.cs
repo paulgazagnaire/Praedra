@@ -62,7 +62,8 @@ public class SpaceWayTests
         _ => Duty.Plain,
     };
 
-    // m7-space-battle T80: further than 75% of its good range from a target that it sees, the Mandate does not fly away from it, but while its nose comes about
+    // m7-space-battle T80: further than 75% of its good range from a target that it sees, the Mandate does not fly away from it, but while its nose comes about, or while a rock lies between and
+    // it goes round that (§10.12)
     [Fact]
     public void ABigShipDoesNotRunFromItsOwnTarget()
     {
@@ -80,7 +81,8 @@ public class SpaceWayTests
                 b.Step();
                 Motion m = b.Ships[0].M, e = b.Ships[1].M;
                 long d = Away(m, e);
-                bool flees = d * 100 > c.GoodRangeMm * 75L && ((m.Xmm - e.Xmm) * m.VX + (m.Ymm - e.Ymm) * m.VY) / d * 100 > c.TopSpeed * 2L && !Planner.ComesAbout(m, e);
+                bool flees = d * 100 > c.GoodRangeMm * 75L && ((m.Xmm - e.Xmm) * m.VX + (m.Ymm - e.Ymm) * m.VY) / d * 100 > c.TopSpeed * 2L && !Planner.ComesAbout(m, e)
+                    && Routes.Clear(m.Xmm, m.Ymm, e.Xmm, e.Ymm, b.Scene.RockCircles);
                 k = flees ? k + 1 : 0; all++; if (flees) away++; longest = Math.Max(longest, k);
             }
         }
