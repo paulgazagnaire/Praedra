@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The check of the camera of a battle that nobody leads (order 95): --space-trial director setup=what-the-hand-left watch=1 [for=SECONDS]
+// The check of the camera of a battle that nobody leads (order 95): --space-trial director setup=what-the-hand-left watch=1 [for=SECONDS] [shots=DIR: a picture five seconds into every one]
 public partial class SpaceFilm
 {
     /// <summary>
@@ -23,6 +23,7 @@ public partial class SpaceFilm
             Check("it waits until the hand has rested", films == rested >= rests - 0.001f || Math.Abs(rested - rests) < 2 * Dt, $"{rested:0.00} s after the hand, films {films}"); if (!films) { if (sinceHand > 1.5f && filmed) Check("the watcher has the height of always", Math.Abs(_c.Eye.Slant - SpaceLook.Slant) < 0.5f, $"{_c.Eye.Slant:0.0}"); sinceHand += Dt; behind = lost = 0; was = default; continue; }
             filmed = true; sinceHand = 0; var now = _c.Filming; float age = _c.FilmedFor; Check("no panels meanwhile", !_c.PanelsUp || age < 1 || went < 9, $"after {age:0.0} s"); Check("not lower than the picture is good for", _c.Eye.Slant > 27.9f && _c.Eye.Slant < SpaceLook.Slant + 0.1f, $"{_c.Eye.Slant:0.0}");
             if (now.Ship != was.Ship || now.What != was.What && age < 2 * Dt) { if (was.What != null && now.Ship != was.Ship) Check("it stays six to twelve seconds", began >= least - 3 * Dt, $"{was.What} of {was.Ship}: {began:0.0} s"); shots.Add($"{_c.Clock:0} {now.What} {_c.Log.Ships[now.Ship].Class}"); behind = lost = 0; } if (now.Ship != was.Ship) began = 0; began += Dt; was = (now.What, now.Ship, now.With);
+            if (Opt("shots", "") != "" && age >= 5 && age < 5 + Dt * 1.01f) foreach (int i in Keep($"{shots.Count:00}-{now.What.Replace(' ', '-')}-{_c.Log.Ships[now.Ship].Class}")) yield return i;
             Check("not one thing for ever while there are others", began < 3.2f * most, $"{now.What} of {now.Ship} for {began:0.0} s"); if (now.What == "first shells") firstShells = true;
             var cam = _c.Scene.Cam.GlobalPosition; Check("never in a rock", rocks.All(r => cam.DistanceTo(r.At) > r.R), $"{cam}"); if (_c.Eye.Rides) continue; var at = Spot(now.Ship); bool inside = at.X > 0 && at.Y > 0 && at.X < Size.X && at.Y < Size.Y; lost = inside ? 0 : lost + Dt; Check("what it shows is in the picture", lost < 0.5f, $"{now.What} of {_c.Log.Ships[now.Ship].Class} at {at}, for {lost:0.0} s");
             var p = _c.Scene.Ships[now.Ship].Flight.Place(_c.Clock); bool hidden = rocks.Any(r => { var d = p - cam; float t = Math.Clamp((r.At - cam).Dot(d) / d.LengthSquared(), 0, 1); return t < 0.97f && (cam + d * t).DistanceTo(r.At) < r.R * 0.8f && p.DistanceTo(r.At) > r.R; }); behind = hidden ? behind + Dt : 0; Check("no rock before it for long", behind < 5, $"{now.What} of {_c.Log.Ships[now.Ship].Class} for {behind:0.0} s");

@@ -40,7 +40,7 @@ public partial class SpaceCommand
         _eye.Go(across: pose.Across, turn: turns, follow: () => _films ? _aim1 : null, takes: Math.Clamp(1.8f + far + Math.Abs(turns) / 60, 2, 4.5f), near: true, arc: Math.Clamp(far - 0.8f, 0, 0.5f), slant: pose.Slant);
     }
     /// <summary>The place the camera looks at now: between the two, nearer to the one that counts.</summary>
-    Vector3 Aim1() { var a = Unit1(_now1.Ship); return _now1.With >= 0 && Lives(_now1.With) ? a.Lerp(Unit1(_now1.With), _pose.Share) : a; }
+    Vector3 Aim1() { var a = Unit1(_now1.Ship); if (_now1.With < 0 || !Lives(_now1.With)) return a; return a + (Unit1(_now1.With) - a).LimitLength(_eye.Wanted * 0.45f) * _pose.Share; } // whoever flies off does not take the picture along
     Vector3 Unit1(int unit) => (unit < _log.Ships.Length ? _s.Ships[unit].Flight.Place(_clock) : Craft1(unit) is { } m ? Place(m) : _aim1) with { Y = 0 };
     Rules.Motion? Craft1(int unit) => _view.Fighters.FirstOrDefault(f => f.Id == unit)?.Motion;
     bool Lives(int unit) => _view.Ship(unit) != null || Craft1(unit) != null;
