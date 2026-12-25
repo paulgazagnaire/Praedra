@@ -109,14 +109,14 @@ public class SpaceFlagshipTests
         Assert.True(moves > 12 && toldEnemy > 0, $"{moves} moves, {toldEnemy} told to the enemy, {untold} without the old one");
     }
 
-    // m7-space-battle T285: whoever has a line may be an Admiral in the campaign, has all five of them, none longer than 60 letters, and nobody but who goes over names a ship; every fight on offer has a pair, one of each
+    // m7-space-battle T285: whoever has a line may be an Admiral in the campaign, has all six of them, none longer than 60 letters, and nobody but who goes over names a ship; every fight on offer has a pair, one of each
     // side. As long as FightAdmirals is off a fight is the very same with and without them; on, both bring the leadership of their record, and somebody else, or nobody, can take their place
     [Fact]
     public void EveryFightHasItsTwoAdmirals()
     {
         var all = SpaceLeaders.Load(Path.Combine(TestData.RepoRoot, "data"));
         Assert.True(all.All.Count(l => l.Side == 0) >= 9 && all.All.Count(l => l.Side == 1) >= 6);
-        Assert.All(all.All, l => Assert.Equal(5, l.Lines.Length));
+        Assert.All(all.All, l => Assert.Equal(6, l.Lines.Length));
         Assert.Equal("The Injunction? I suppose it will have to do.", all["Lucan Mordant"]!.Says(AdmiralMoment.Over, "Injunction"));
         Assert.Null(all["Mae Abara"]);
         Assert.Equal(("", ""), all.Pair("no such fight"));
