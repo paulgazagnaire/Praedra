@@ -90,7 +90,7 @@ public sealed partial class SpaceBattle
         {
             foreach (int i in Enumerable.Range(0, shown.Length).OrderByDescending(i => orders[i].Ship >= 0 && orders[i].Ship < _ships.Length ? _ships[orders[i].Ship].Class.LengthMm : 0))
             {
-                shown[i] = Shown(orders[i], before != null && i < before.Count ? before[i] : null, known, Data.Params.PlanStepsPerTick / shown.Length, hints?[i], hints != null);
+                shown[i] = Shown(orders[i], before != null && i < before.Count ? before[i] : null, known, StepsPerTick / shown.Length, hints?[i], hints != null);
                 began[i] = shown[i]?.Ship.Hint;
                 if (shown[i] is { } p) _instead[p.Ship.Id] = p.Ship;
                 known = known.Add(shown[i] is { } q && HasWay(q.Ship) ? q.Ship.Plan : null);

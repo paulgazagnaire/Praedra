@@ -483,8 +483,8 @@ internal sealed class Planner
     {
         long x = from.Xmm, y = from.Ymm;
         var start = from;
-        List<(Route R, long D)> Ways(List<Circle> rooms) => AllRoutes(s, start, goal, rooms).Select(r => (R: r, D: Routes.Length(x, y, r))).OrderBy(r => r.D).ToList();
-        var all = Ways(Easy(s.Rooms, x, y, goal));
+        List<(Route R, long D)> Ways(List<Circle> rooms, int kind = 0) => AllRoutes(s, start, goal, rooms, kind).Select(r => (R: r, D: Routes.Length(x, y, r))).OrderBy(r => r.D).ToList();
+        var all = Ways(Easy(s.Rooms, x, y, goal), 100);
         if (all.Count > 0 && all[0].R.Last < goal.Count) return new List<Route> { all[0].R };
         // the straight line, or a shorter way, may lead through a gap that is not wide enough for the little more room
         var close = Ways(s.Rooms);
@@ -492,7 +492,7 @@ internal sealed class Planner
         if (close.Count > 0 && (all.Count == 0 || close[0].D * MuchSoonerPercent < all[0].D * 100))
         {
             // with as much more room as that gap allows. One that the ship only just fits through, creeping, is taken when the way round it is much longer
-            var more = EasyShares.Select(share => Ways(Easy(s.Rooms, x, y, goal, share))).FirstOrDefault(w => w.Count > 0 && w[0].D * 100 <= close[0].D * EasyPercent);
+            var more = EasyShares.Select(share => Ways(Easy(s.Rooms, x, y, goal, share), share)).FirstOrDefault(w => w.Count > 0 && w[0].D * 100 <= close[0].D * EasyPercent);
             if (more != null || all.Count == 0 || close[0].D * SlotPercent < all[0].D * 100) all = (more ?? close).Concat(all).OrderBy(r => r.D).ToList();
         }
         if (all.Count == 0) return new List<Route>();
@@ -785,8 +785,8 @@ internal sealed class Planner
                 Look(cx + SpaceMath.Scale(r, SpaceMath.Sin(a)), cy + SpaceMath.Scale(r, SpaceMath.Cos(a)));
             }
         }
-        foreach (var r in rooms) Ring(r.X, r.Y, r.R + 100);
-        Ring(0, 0, field - 100);
+        // a ring that is nowhere nearer than the best place is not walked round; the nearest ones first
+        foreach (var (r, _) in rooms.Append(new Circle(0, 0, field - 200)).Select(r => (r, D: Math.Abs(SpaceMath.Length(r.X - want.X, r.Y - want.Y) - r.R - 100) - 10)).OrderBy(r => r.D).TakeWhile(r => r.D < bestD)) Ring(r.X, r.Y, r.R + 100);
         return best;
     }
 
@@ -798,7 +798,16 @@ internal sealed class Planner
     }
 
     /// <summary>Whole ways through all points: every choice at the first blocked leg, the shortest way for the others.</summary>
-    private List<Route> AllRoutes(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms)
+    private List<Route> AllRoutes(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms, int kind = 0)
+    {
+        if (s?.Q.Lately is not { } lately || rooms.Count <= Routes.Crowd) return LookForRoutes(s, from, points, rooms);
+        if (lately.Again(kind, s.Q.Tick, from.Xmm, from.Ymm, points, rooms) is { } same) { Steps += (same.Count + 1) * rooms.Count / LinesPerStep; return same; }
+        var found = LookForRoutes(s, from, points, rooms);
+        lately.Keep(kind, s.Q.Tick, from.Xmm, from.Ymm, points, found);
+        return found;
+    }
+
+    private List<Route> LookForRoutes(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms)
     {
         var result = new List<Route>();
         long lines = 0;
@@ -826,7 +835,7 @@ internal sealed class Planner
             choice = Math.Max(0, choice);
             foreach (var first in legs[choice])
                 result.Add(Join(legs.Select((l, i) => i == choice ? first : l[0])));
-            if (legs.All(l => l.All(r => r.Last == 0))) break; // open water: the ring makes no difference
+            if (legs.All(l => l.All(r => r.Last == 0)) || rooms.Count > Routes.Crowd) break; // open water: the ring makes no difference; and among many rocks one ring has to do
         }
         Steps += lines / LinesPerStep;
         return result;

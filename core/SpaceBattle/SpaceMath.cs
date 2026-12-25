@@ -115,18 +115,16 @@ public static class SpaceMath
         return y >= 0 ? (x >= 0 ? a : Wrap(-(long)a)) : (x >= 0 ? HalfTurn - a : HalfTurn + a);
     }
 
-    /// <summary>Whole-number square root, rounded down. Three divisions, each doubling the digits that are right, then at most one step back. rule: m7-space-battle §1.4</summary>
+    /// <summary>
+    /// Whole-number square root, rounded down. The processor's own root is only the first guess; whole numbers then decide, so the result is the same on every machine.
+    /// A quarter of a big battle's time was spent here. rule: m7-space-battle §1.4
+    /// </summary>
     public static long Root(long v)
     {
-        if (v < 2) return v < 0 ? throw new ArgumentOutOfRangeException(nameof(v)) : v;
-        int up = BitOperations.LeadingZeroCount((ulong)v) & ~1;
-        ulong n = (ulong)v << up; // the highest two bits are not both 0
-        uint r = 1 + (uint)(n >> 62);
-        r = (r << 1) + (uint)(n >> 59) / r;
-        r = (r << 3) + (uint)(n >> 53) / r;
-        r = (r << 7) + (uint)(n >> 41) / r;
-        ulong root = (((ulong)r << 15) + (n >> 17) / r) >> (up / 2);
-        while (root * root > (ulong)v) root--;
+        if (v < 0) throw new ArgumentOutOfRangeException(nameof(v));
+        ulong n = (ulong)v, root = (ulong)Math.Sqrt((double)v);
+        while (root * root > n) root--;
+        while ((root + 1) * (root + 1) <= n) root++;
         return (long)root;
     }
 
