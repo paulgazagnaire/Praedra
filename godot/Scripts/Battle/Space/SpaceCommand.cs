@@ -25,7 +25,7 @@ public partial class SpaceCommand : Control
     public bool Led; /// <summary>The player's side holds its fire and does nothing: a battle that is lost.</summary>
     public bool Idle; /// <summary>Who leads the enemy; null: whoever the rules engine sends in this set-up. For checks and films.</summary>
     public Rules.ISpaceCommander Against; /// <summary>Who leads the player's side in a check; null: the simple enemy.</summary>
-    public Rules.ISpaceCommander Leader; void Script() { if (Idle) { if (_view.Tick == 0) foreach (var s in Own()) _host.Give(Rules.SpaceOrder.Behave(s.Id, Rules.SpaceBehaviour.Passive)); return; } if (_view.Tick > 0) foreach (var o in (Leader ??= new Rules.SimpleEnemy(Side)).Think(_view)) _host.Give(o); /* from the first step on, as in the runner: the same battle as sim space run --starts fixed */ }
+    public Rules.ISpaceCommander Leader; void Script() { if (Idle) { foreach (var s in Own().Where(s => s.Behaviour != Rules.SpaceBehaviour.Passive)) _host.Give(Rules.SpaceOrder.Behave(s.Id, Rules.SpaceBehaviour.Passive)); return; } if (_view.Tick > 0) foreach (var o in (Leader ??= new Rules.SimpleEnemy(Side)).Think(_view)) _host.Give(o); /* from the first step on, as in the runner: the same battle as sim space run --starts fixed */ }
     /// <summary>What the player chose on the card at the end or behind the question mark.</summary>
     public event Action Leave, Again, Another;
 

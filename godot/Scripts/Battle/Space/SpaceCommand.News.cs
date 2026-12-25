@@ -30,6 +30,7 @@ public partial class SpaceCommand
             case Rules.SightChanged s when s.Side == Side && !Yours(s.Ship): Sighted(s.Ship, s.Seen); break;
             case Rules.ShipDestroyed d: if (_ready && !InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, Yours(d.Ship) ? "lost" : "destroyed", true); if (Own().Count == 0) _news.RemoveAll(n => n.Text == _helpless); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Attack } o } when Mine(o.Ship): GoesOn(o.Ship, o.Target); break;
+            case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Behaviour } o } when Mine(o.Ship): Put(o.Ship, $"Your {_log.Ships[o.Ship].Class} is found. It fires back.", false); break; // rule: m7-space-battle §24.7
             case Rules.SideHelpless h: // rule: m7-space-battle §15.3
                 _news.RemoveAll(n => n.Text == _helpless); if (h.Side != Side) { if (h.On) Decided(); else { _decides = (-1, 0); Restores(true); } } if (h.On && Own().Count > 0) Put(-1, _helpless = h.Side == Side ? "You have nothing left that can hurt them." : $"Nothing they have left can hurt you. {Runs()}", false); break;
             case Rules.ShipGotAway gone: _away.Add(gone.Ship); break;
