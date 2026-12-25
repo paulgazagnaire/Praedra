@@ -31,7 +31,7 @@ internal sealed partial class SandTable
             var m = new Motion { X = s.X * 1000, Y = s.Y * 1000, H = s.Heading };
             _now[i] = Of(i, c.Side, c, m, s.HullMilli < 0 ? c.HullMilli : s.HullMilli, c.ShieldMilli, Hit(SpaceSystem.Engines), Hit(SpaceSystem.Weapons), Hit(SpaceSystem.ShieldGen));
             _now[i].Luck = Math.Max(10, 100 + (rng.NextInt(-dials.Luck, dials.Luck) + rng.NextInt(-dials.Luck, dials.Luck)) / 2 + (c.Side == 0 ? day : -day) / 2) * (scene.Runs >= 0 ? 100 : dials.FireOf(c)) / 100; // nobody turns away from one that cannot shoot back: there every gun bears. rule: m7-space-battle §34.3
-            _now[i].Waits = scene.Attacker >= 0 && c.Side != scene.Attacker;
+            _now[i].Waits = scene.Attacker >= 0 && c.Side != scene.Attacker; _now[i].Deep = _now[i].Gone = s.Waits;
             (_now[i].BeamHits, _now[i].JumpHits) = (Hit(SpaceSystem.HoldBeam), Hit(SpaceSystem.Jump));
         }
         _wings = scene.AllSquadrons.Select(q => WingOf(_data[q.Class], q.Carrier)).ToArray();
@@ -40,9 +40,10 @@ internal sealed partial class SandTable
         for (int i = 0; i < _taste.Length; i++) _taste[i] = Math.Max(5, 100 + rng.NextInt(-dials.Taste, dials.Taste));
         foreach (int i in leaving) Home(ref _now[i]);
         Array.Copy(_now, _start, _n);
-        int cap = rules.TickCap / 10, quiet = 0, t = 0;
+        int cap = rules.TickCap / 10, quiet = 0, t = 0; var due = new[] { new List<int>(), new List<int>() };
         for (; t < cap; t++)
         {
+            Relieve(t, due);
             if (t % LookS == 0) { Wake(t, dials); GoHome(dials); Look(t == 0); Rounds(); }
             for (int i = 0; i < _n; i++) if (!_now[i].Gone) Fly(ref _now[i]);
             Apart();
@@ -56,23 +57,23 @@ internal sealed partial class SandTable
                 ref var p = ref _now[i];
                 // whom an enemy's field keeps here waits at the edge, and so does a drive that is hot from the flight. rule: m7-space-battle §19.2, §21.1; m7-pursuit §C4
                 if (!p.Gone && p.Leaves && p.JumpHits < SpaceDamage.Broken && Far(p.X, p.Y) >= _radius - EdgeDm && t * 10 >= scene.HotUntil(p.Side, rules) && !Kept(p.Side) && ++p.AtEdge * 10 > rules.JumpTicks) p.Gone = p.Away = true;
-                if (p.Gone && p.GoneAt < 0) p.GoneAt = t;
+                if (p.Gone && !p.Deep && p.GoneAt < 0) p.GoneAt = t;
             }
             Work += _n;
-            bool hand = Any(0), coll = Any(1);
+            bool hand = Any(0) || Comes(0), coll = Any(1) || Comes(1);
             if (!hand || !coll) break;
             // whoever can hurt nobody any more gets away, and when that is both of them it is over. rule: m7-space-battle §15.2, §15.3
             if (t % LookS == 0)
             {
-                for (int side = 0; side < 2; side++) { able[side] = Able(side) || Bared(1 - side) && Array.Exists(_wings, w => w.GoneAt < 0 && w.Side == side && w.Load > 0); idle[side] = able[side] ? 0 : idle[side] + LookS; }
+                for (int side = 0; side < 2; side++) { able[side] = Able(side) || Comes(side) || Bared(1 - side) && Array.Exists(_wings, w => Flies(w) && w.Side == side && w.Load > 0); idle[side] = able[side] ? 0 : idle[side] + LookS; }
                 if (!able[0] && !able[1]) { if (Math.Min(idle[0], idle[1]) * 10 >= rules.NoFightTicks) break; }
                 else for (int side = 0; side < 2; side++)
                     if (rules.HelplessTicks > 0 && side != scene.HotSide && side != scene.Runs && idle[side] * 10 >= rules.HelplessTicks && !Kept(side)) for (int i = 0; i < _n; i++) if (!_now[i].Gone && _now[i].Side == side) { _now[i].Gone = _now[i].Away = true; _now[i].GoneAt = t; }
-                if (!Any(0) || !Any(1)) break;
+                if (!Any(0) && !Comes(0) || !Any(1) && !Comes(1)) break;
             }
             // nobody has lost anything for minutes: they do not find each other any more
             bool hurt = false; for (int i = 0; i < _n; i++) hurt |= _loss[i] > 0;
-            quiet = hurt ? 0 : quiet + 1;
+            quiet = hurt || Comes(0) && !Any(0) || Comes(1) && !Any(1) ? 0 : quiet + 1;
             if (quiet > QuietS) break;
         }
         seconds = t; wingsGone = _wings.Select(w => w.GoneAt).ToImmutableArray();
@@ -81,6 +82,49 @@ internal sealed partial class SandTable
         bool Any(int side) { for (int i = 0; i < _n; i++) if (!_now[i].Gone && _now[i].Side == side) return true; return false; }
         Wing WingOf(SpaceClass q, int carrier) => new() { Side = q.Side, Carrier = carrier, GoneAt = -1, Load = q.Fighter is { Tube: { } tube } kind ? (long)kind.Torpedoes * tube.ShotMilli * dials.Wing / 100 : 0, Hunts = q.Fighter is { Tube: { } } ? 0 : q.Worth * 1000L };
     }
+
+    /// <summary>
+    /// Those that wait in the Deep: a side that has fewer than eight ships there, and has not given the field up, gets the next one after so many seconds, in the middle of where its fleet started. On the table they
+    /// come one after the other as in the battle, but nobody looks for a place without an enemy near it. rule: m7-space-battle §32.2, §34.2
+    /// </summary>
+    private void Relieve(int t, List<int>[] due)
+    {
+        for (int side = 0; side < 2; side++)
+        {
+            int next = Array.FindIndex(_now, 0, _n, p => p.Deep && p.Side == side);
+            if (next < 0) continue;
+            int there = 0, waiting = 0; long x = 0, y = 0; int began = 0;
+            for (int i = 0; i < _n; i++)
+            {
+                if (_now[i].Side != side) continue;
+                if (_now[i].Deep) waiting++; else if (!_now[i].Gone) there++;
+                if (!_start[i].Deep) { x += _start[i].X; y += _start[i].Y; began++; }
+            }
+            while (there + due[side].Count < SpaceFleet.MostShips && due[side].Count < waiting) due[side].Add(t + _data.Params.ReliefTicks / 10);
+            if (due[side].Count == 0 || due[side][0] > t || !Comes(side)) continue;
+            due[side].RemoveAt(0);
+            ref var p = ref _now[next];
+            (p.X, p.Y, p.Waits, p.Gone, p.Deep) = ((int)(x / began), (int)(y / began), false, false, false);
+        }
+    }
+
+    /// <summary>Somebody of this side is still to come: it has not given the field up. rule: m7-space-battle §32.4</summary>
+    private bool Comes(int side)
+    {
+        bool waits = false, any = false, stays = false; int last = -1;
+        for (int i = 0; i < _n; i++)
+        {
+            ref var p = ref _now[i];
+            if (p.Side != side) continue;
+            if (p.Deep) { waits = true; continue; }
+            if (!p.Gone) { any = true; stays |= !p.Leaves; }
+            else if (last < 0 || p.GoneAt >= _now[last].GoneAt) last = i;
+        }
+        return waits && (any ? stays : last < 0 || !_now[last].Away);
+    }
+
+    /// <summary>It is there: not lost, and not aboard a ship that waits in the Deep.</summary>
+    private bool Flies(in Wing w) => w.GoneAt < 0 && (w.Carrier < 0 || !_now[w.Carrier].Deep);
 
     private const int LookS = 5, QuietS = 240;
     private const int PerWing = 4;                 // a squadron shoots down squadrons as well as so many ships do
@@ -123,7 +167,7 @@ internal sealed partial class SandTable
     {
         if (_wings.Length == 0) return;
         Span<long> load = stackalloc long[2], hunts = stackalloc long[2];
-        foreach (var w in _wings) if (w.GoneAt < 0) { load[w.Side] += w.Load; hunts[w.Side] += w.Hunts; }
+        foreach (var w in _wings) if (Flies(w)) { load[w.Side] += w.Load; hunts[w.Side] += w.Hunts; }
         for (int side = 0; side < 2; side++)
         {
             _strike[side] = t >= ready[side] ? Math.Max(0, load[side] - hunts[1 - side] * dials.Hunters / 100) : 0;
@@ -134,20 +178,20 @@ internal sealed partial class SandTable
             if (_open[side] >= StrikeAfterS)
             {
                 _open[side] = 0; ready[side] = t + dials.RearmS;
-                for (int i = 0; i < _wings.Length; i++) if (_wings[i].GoneAt < 0 && _wings[i].Side == side && _wings[i].Load > 0 && rng.NextInt(0, 99) < dials.StrikeLoss) _wings[i].GoneAt = t;
+                for (int i = 0; i < _wings.Length; i++) if (Flies(_wings[i]) && _wings[i].Side == side && _wings[i].Load > 0 && rng.NextInt(0, 99) < dials.StrikeLoss) _wings[i].GoneAt = t;
             }
         // from the first shell on they shoot each other down, and the ships' close-in guns shoot at both. rule: m7-space-battle §14
         Span<int> many = stackalloc int[2];
-        foreach (var w in _wings) if (w.GoneAt < 0) many[w.Side] += PerWing;
+        foreach (var w in _wings) if (Flies(w)) many[w.Side] += PerWing;
         int hand = many[0], coll = many[1];
         for (int i = 0; i < _n; i++) if (!_now[i].Gone) { if (_now[i].Side == 0) hand++; else coll++; }
         if (_met) for (int i = 0; i < _wings.Length; i++)
         {
             ref var w = ref _wings[i];
-            if (w.GoneAt < 0 && rng.NextInt(0, 9999) < (long)dials.WingLoss * Math.Min(100, 100 * (w.Side == 0 ? coll : hand) / many[w.Side]) / 100) w.GoneAt = t;
+            if (Flies(w) && rng.NextInt(0, 9999) < (long)dials.WingLoss * Math.Min(100, 100 * (w.Side == 0 ? coll : hand) / many[w.Side]) / 100) w.GoneAt = t;
         }
         for (int i = 0; i < _wings.Length; i++)
-            if (_wings[i].GoneAt < 0 && _wings[i].Carrier is >= 0 and var c && _now[c].Gone && !_now[c].Away && _now[c].GoneAt < 0 && rng.NextInt(0, 99) < dials.AboardLoss) _wings[i].GoneAt = t;
+            if (Flies(_wings[i]) && _wings[i].Carrier is >= 0 and var c && _now[c].Gone && !_now[c].Away && _now[c].GoneAt < 0 && rng.NextInt(0, 99) < dials.AboardLoss) _wings[i].GoneAt = t;
     }
 
     /// <summary>Whose straight way leads into a rock flies past it first, on the side on which the way past all of them is shorter. Asked anew at every look.</summary>

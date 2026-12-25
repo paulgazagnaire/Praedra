@@ -19,7 +19,7 @@ internal sealed partial class SandTable
     {
         public long Done;
         public int Id, Kind, Side, Luck, Since, BeamHits, JumpHits, AtEdge, GoneAt, RoundX, RoundY, RoundSide, X, Y, VX, VY, H, W, Hull, Shield, Quiet, Bite, EngineHits, WeaponHits, GeneratorHits, Threat, Worth;
-        public bool Gone, Leaves, Away, Round, Waits;                   // Waits: an enemy that lies still is taken to stay where it is and to fire
+        public bool Gone, Leaves, Away, Round, Waits, Deep;             // Waits: an enemy that lies still is taken to stay where it is and to fire. Deep: it has not come out of the Deep yet, and is Gone till then
         public Job Job;
     }
 

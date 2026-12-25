@@ -108,6 +108,34 @@ public class SpaceTableTests(ITestOutputHelper output)
         Assert.InRange(r.Seconds, Real.Params.NoFightTicks / 10 - 5, Real.Params.NoFightTicks / 10 + 10);
     }
 
+    // m7-space-battle T447: who waits in the Deep is not in the battle, nor are the squadrons aboard: it comes 20 s after one is lost, to a side that has not given the field up, and else it is as it was
+    [Fact]
+    public void WhoWaitsIsNotThere()
+    {
+        SpaceScene With(string hand, string collective, string waits, ulong n) => Meet("shallows", hand, collective, n).WithReserve(0, SpaceFleet.Parse(waits).Ships, Real);
+        int came = 0, won = 0, wonAlone = 0;
+        for (ulong n = 0; n < 20; n++)
+        {
+            // one Mule that runs from eight Warrants: four more wait and have nothing to do
+            var scene = With("Warrant*8", "Mule", "Mandate(Sickle*2)*4", n) with { MostSquadrons = 24 };
+            var r = TableBattle.Fight(scene, Real, n, ImmutableSortedSet.Create(8));
+            Assert.All(r.Ships.Skip(9), s => Assert.Equal((ShipFate.Waiting, Real["Mandate"].HullMilli, -1, 0L), (s.Fate, s.Hull, s.GoneAt, s.Done)));
+            Assert.Equal(8, r.SquadronsGone.Length); Assert.All(r.SquadronsGone, at => Assert.Equal(-1, at));
+            Assert.NotEqual(1, r.Winner);
+            // eight Writs against three Rakes lose one after the other, and four Mandates come for them
+            scene = With("Writ*8", "Rake*3", "Mandate*4", n); r = TableBattle.Fight(scene, Real, n);
+            var there = r.Ships.Skip(11).Where(s => s.Fate != ShipFate.Waiting).ToList(); came += there.Count;
+            Assert.True(there.Count <= r.Ships.Where((_, i) => i is < 8 or >= 11).Count(s => s.GoneAt >= 0 && s.GoneAt + Real.Params.ReliefTicks / 10 <= r.Seconds)); // also for one that came itself
+            if (r.Winner == 0) won++;
+            if (TableBattle.Fight(Meet("shallows", "Writ*8", "Rake*3", n), Real, n).Winner == 0) wonAlone++;
+            // a side of which all leave gets nobody more
+            r = TableBattle.Fight(scene, Real, n, Enumerable.Range(0, 8).ToImmutableSortedSet());
+            Assert.All(r.Ships.Skip(11), s => Assert.Equal(ShipFate.Waiting, s.Fate));
+        }
+        output.WriteLine($"{came} of 80 came; won {won} of 20 with them, {wonAlone} without");
+        Assert.True(came > 40 && won > wonAlone + 5, $"{came} came, {won} won, {wonAlone} without them");
+    }
+
     // m7-space-battle T436: every squadron of the scene is told of, by its number; in a long fight some fall, and seldom all of both sides
     [Fact]
     public void SquadronsAreCounted()

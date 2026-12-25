@@ -23,9 +23,9 @@ public static class TableBattle
         var after = new SandTable(data, scene).Whole(scene, number, dials ?? data.Table, leaving ?? ImmutableSortedSet<int>.Empty, out int seconds, out var squadrons);
         // who is alone on the field has won; when both are still there, who has lost less. rule: m7-space-battle §15.1, §15.2
         bool hand = Array.Exists(after, p => p.Side == 0 && !p.Gone), coll = Array.Exists(after, p => p.Side == 1 && !p.Gone);
-        long Lost(int side) => after.Where(p => p.Side == side && p.Gone && !p.Away).Sum(p => (long)data[scene.Ships[p.Id].Class].Cost);
+        long Lost(int side) => after.Where(p => p.Side == side && p.Gone && !p.Away && !p.Deep).Sum(p => (long)data[scene.Ships[p.Id].Class].Cost);
         int winner = hand != coll ? hand ? 0 : 1 : Lost(0) == Lost(1) ? -1 : Lost(0) < Lost(1) ? 0 : 1;
-        return new(winner, seconds, after.Select(p => new TableShip(data[scene.Ships[p.Id].Class], !p.Gone ? ShipFate.OnField : p.Away ? ShipFate.Left : ShipFate.Destroyed,
+        return new(winner, seconds, after.Select(p => new TableShip(data[scene.Ships[p.Id].Class], p.Deep ? ShipFate.Waiting : !p.Gone ? ShipFate.OnField : p.Away ? ShipFate.Left : ShipFate.Destroyed,
             Math.Max(0, p.Hull), ImmutableArray.Create(p.GeneratorHits, p.WeaponHits, p.BeamHits, p.EngineHits, p.JumpHits), p.GoneAt, p.Done)).ToImmutableArray(), squadrons);
     }
 
