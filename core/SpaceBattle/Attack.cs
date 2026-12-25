@@ -187,25 +187,34 @@ internal sealed class AttackFlights
             s.Attack.Pressing = false;
         }
         if (s.OnlyClear) yield break;
-        foreach (var w in Hold(s, PassMm(s.Q.Class))) yield return w;
+        foreach (var w in Hold(s, PassMm(s.Q.Class), s.Q.Class.GoodRangeMm, s.Q.Class.LongReachMm * FarSpotPercent / 100L)) yield return w;
     }
 
-    /// <summary>To a place at <paramref name="range"/> from the target with a clear line to it; the soonest of the nearest few. Nothing is found when there is none.</summary>
-    private IEnumerable<bool> Hold(Search s, long range)
+    private const int FarSpotPercent = 90; // of its longest reach: so far off a place may lie from which a side-on ship means to fire. rule: m7-space-battle §10.11
+
+    /// <summary>
+    /// To a place at one of these ranges from the target with a clear line to it; the soonest of the nearest few. Nothing is found when there is none. A side-on ship behind a rock looks at
+    /// several ranges: the place from which it fires first counts, not the best one. rule: m7-space-battle §10.3, §10.11
+    /// </summary>
+    private IEnumerable<bool> Hold(Search s, params long[] ranges)
     {
         var q = s.Q;
-        var t = Expected(q, s.Target!, range);
-        long tx = t.Xmm, ty = t.Ymm;
-        int toMe = SpaceMath.Direction(q.From.Xmm - tx, q.From.Ymm - ty);
         var spots = new List<(long D, int K, long X, long Y)>();
-        for (int k = 0; k < PointsRound; k++)
+        for (int n = 0; n < ranges.Length; n++)
         {
-            int a = SpaceMath.Wrap(toMe + (long)k * SpaceMath.Turn / PointsRound);
-            long x = tx + SpaceMath.Scale(range, SpaceMath.Sin(a)), y = ty + SpaceMath.Scale(range, SpaceMath.Cos(a));
-            if (SpaceMath.Length(x, y) >= _scene.RadiusMm - 2000 || !Routes.Clear(x, y, tx, ty, _scene.RockCircles)) continue;
-            if (_scene.RockCircles.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R + q.Class.RockRoomMm + 2 * Planner.RockSpareMm)) continue;
-            if (s.RoundGas && s.Rooms.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R)) continue;
-            spots.Add((SpaceMath.Length(x - q.From.Xmm, y - q.From.Ymm), k, x, y));
+            long range = ranges[n];
+            var t = Expected(q, s.Target!, range);
+            long tx = t.Xmm, ty = t.Ymm;
+            int toMe = SpaceMath.Direction(q.From.Xmm - tx, q.From.Ymm - ty);
+            for (int k = 0; k < PointsRound; k++)
+            {
+                int a = SpaceMath.Wrap(toMe + (long)k * SpaceMath.Turn / PointsRound);
+                long x = tx + SpaceMath.Scale(range, SpaceMath.Sin(a)), y = ty + SpaceMath.Scale(range, SpaceMath.Cos(a));
+                if (SpaceMath.Length(x, y) >= _scene.RadiusMm - 2000 || !Routes.Clear(x, y, tx, ty, _scene.RockCircles)) continue;
+                if (_scene.RockCircles.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R + q.Class.RockRoomMm + 2 * Planner.RockSpareMm)) continue;
+                if (s.RoundGas && s.Rooms.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R)) continue;
+                spots.Add((SpaceMath.Length(x - q.From.Xmm, y - q.From.Ymm), n * PointsRound + k, x, y));
+            }
         }
         spots.Sort();
         return spots.Count == 0 ? Array.Empty<bool>() : _planner.To(s, spots.Take(PointsFlown).Select(p => new[] { (p.X, p.Y) }).ToArray());
