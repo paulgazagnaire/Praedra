@@ -44,9 +44,17 @@ public partial class SpaceCommand
         {
             all.Add(new("Escort", SpaceIcons.Defensive, _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray())); if (wing.Length > 0) all.Add(new("Fighters guard it", SpaceIcons.Strike, [], () => TakeStrike(on, _pressed))); if (wing.Any(IsOut)) all.Add(new("Fighters land", SpaceIcons.Home, [], () => { foreach (int i in _chosen.Where(i => Wing(i).Any())) { _winged[i] = (false, _view.Tick); Send(Rules.SpaceOrder.Recall(i)); } Sent(); })); return [.. all];
         }
-        var way = OrdersAt(_pressed, false, null); if (way.Length == 0) return []; all.Add(new("Move", SpaceIcons.Go, way)); all.Add(new("Move quietly", SpaceIcons.Quiet, [.. way, .. _chosen.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Passive))]));
+        var way = OrdersAt(_pressed, false, null); if (way.Length == 0) return []; all.Add(new("Move", SpaceIcons.Go, way)); all.Add(new("Move quietly", SpaceIcons.Quiet, [.. way, .. _chosen.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Passive))], () => { Give([.. way, .. _chosen.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Passive))]); _stealthy.UnionWith(_chosen); }));
         if (_chosen.Count > 1) { var to = SpaceLog.Mm(Ground(_pressed)); var form = _form ?? Rules.FormationKind.Wedge; all.Add(new("Move in formation", form switch { Rules.FormationKind.Column => SpaceIcons.Column, Rules.FormationKind.Line => SpaceIcons.Line, _ => SpaceIcons.Formation }, [.. Rules.Formation.Orders(_view, _chosen, form, to.X, to.Y, null)], () => { _form = form; Give([.. Rules.Formation.Orders(_view, _chosen, form, to.X, to.Y, null)]); })); }
         _backing = true; var back = OrdersAt(_pressed, false, null); _backing = false; all.Add(new("Back up", SpaceIcons.Back, back)); if (wing.Length > 0) all.Add(new("Fighters go there", SpaceIcons.Strike, [], () => TakeStrike(-1, _pressed))); return [.. all];
+    }
+
+    readonly HashSet<int> _stealthy = new(); // sent somewhere quietly: they hold their fire on this way only
+    /// <summary>The next order after a quiet way: they defend themselves again, unless he has said otherwise.</summary>
+    Rules.SpaceOrder[] Loud(Rules.SpaceOrder[] orders)
+    {
+        var again = orders.Select(o => o.Ship).Distinct().Where(_stealthy.Contains).ToArray(); if (again.Length == 0) return orders; _stealthy.ExceptWith(again); var said = orders.Where(o => o.Kind == Rules.SpaceOrderKind.Behaviour).Select(o => o.Ship).ToHashSet();
+        return [.. again.Where(i => !said.Contains(i) && _view.Ship(i) is { } s && BehaviourOf(s) == Rules.SpaceBehaviour.Passive).Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Defensive)), .. orders];
     }
 
     /// <summary>Round the pointer, the first above it; near the edge of the picture the whole ring moves in until every word is to be read.</summary>
