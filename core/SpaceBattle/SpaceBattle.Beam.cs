@@ -147,12 +147,12 @@ public sealed partial class SpaceBattle
     private SpaceClass Ranged(SpaceClass c, long near, long back) => c with { GoodRangeMm = (int)(near * 100 / Data.Params.HoldPercent), PressToMm = (int)near, BackOffMm = (int)back };
 
     /// <summary>Its class with the ranges of a ship that holds another one. rule: m7-space-battle §22.6</summary>
-    private SpaceClass ToHold(SpaceClass c)
+    private SpaceClass ToHold(SpaceShip s, SpaceShip t)
     {
-        var p = Data.Params;
-        // near enough for the beam wherever on the hull of the target it ends, but no further off than its guns like it, and no nearer than it drags
-        long nose = c.LengthMm / 2, near = Math.Max(Math.Min(c.PressTo100(p) / 100, p.BeamReachM * 10L * HoldAtPercent + nose), p.BeamDragToM * 1000L + nose);
-        long back = Math.Min(near - BandMm, Math.Max(_apart * LeastApartPercent / 100, p.BeamDragToM * 10L * HoldBackPercent + nose));
+        var (c, p) = (s.Class, Data.Params);
+        // near enough for the beam wherever on the hull of the target it ends, but no further off than its guns like it, and no nearer than it drags: the hulls count as they lie now
+        long nose = c.LengthMm / 2, both = Math.Max(nose, Apart(s.M, t.M) - Gap(c, s.M, t.Class, t.M)), near = Math.Max(Math.Min(c.PressTo100(p) / 100, p.BeamReachM * 10L * HoldAtPercent + nose), p.BeamDragToM * 1000L + both);
+        long back = Math.Min(near - BandMm, Math.Max(_apart * LeastApartPercent / 100, p.BeamDragToM * 10L * HoldBackPercent + both));
         return Ranged(c, near, back);
     }
 }

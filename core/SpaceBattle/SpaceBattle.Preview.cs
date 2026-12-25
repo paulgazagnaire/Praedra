@@ -107,6 +107,8 @@ public sealed partial class SpaceBattle
     {
         var o = OnField(order, before);
         if (o.Kind == SpaceOrderKind.Field) return Refusal(o) != null ? null : new SpacePreview(order, _ships[o.Ship].Copy()) { Tick = _done, Field = FieldShown(_ships[o.Ship], o.Switch) };
+        // a squadron is steered, not planned: there is no way to show. rule: m7-space-battle §14.2
+        if (Fighter(o.Ship) != null || o.Kind is SpaceOrderKind.Launch or SpaceOrderKind.Recall) return null;
         if (o.Kind == SpaceOrderKind.Behaviour) return Refusal(o) != null ? null : new SpacePreview(order, _ships[o.Ship].Copy()) { Tick = _done, Showing = ShowingOf(_ships[o.Ship], o.Behaviour == SpaceBehaviour.Passive, true) };
         if (Refusal(o) != null || o.Kind is SpaceOrderKind.Stop || _ships[o.Ship].EnginesOut) return null;
         var real = _ships[o.Ship];
