@@ -15,6 +15,8 @@ public partial class SpaceCommand : Control
 {
     /// <summary>The set-up in space-scenes.csv, the battle's dice, and the number of the start: 0 is the one in the file, with every other number the ships stand a little elsewhere (65-first-fight-without-fighters, C5).</summary>
     public string Setup = "first"; public ulong Seed = 1, Start;
+    /// <summary>The battle as it was put together on the page before it (SpaceBefore): its place, fleets, sides and enemy count then, and <see cref="Setup"/> is only what its record is called.</summary>
+    public SpaceChoice Choice;
     /// <summary>A film or a check: the battle takes its steps between the pictures, each of them so many seconds after the last, so that it is the same every time.</summary>
     public float ByHand;
     /// <summary>With ByHand: so many seconds of the battle have been fought before the first picture, the player's side led by the rules engine's script.</summary>
@@ -27,7 +29,7 @@ public partial class SpaceCommand : Control
     public event Action Leave, Again, Another;
 
     /// <summary>Whom the player leads: 0 the Hand, 1 the Collective.</summary>
-    public int Side; const float BarHigh = 118; // the buttons and the line over them, points
+    public int Side => Choice?.Side ?? 0; const float BarHigh = 118; // the buttons and the line over them, points
     SpaceScreen _screen; SpaceScene _s; SpaceHost _host; SpaceLog _log; Rules.SpaceView _view; readonly SpaceEye _eye = new(); SpaceInk _ink, _over; Overlay _words;
     Task<(SpaceScene.Baked Baked, SpaceHost Host, SpaceLog Log)> _making; Func<Task<(SpaceScene.Baked Baked, SpaceHost Host, SpaceLog Log)>> _make; int _shader; float _clock, _grey, _real; double _beat; // _clock: the moment of the battle that is drawn; _real: seconds of the player
 
@@ -40,7 +42,7 @@ public partial class SpaceCommand : Control
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0; string file = byHand ? null : SpaceRecords.New(Setup);
         _make = () => Task.Run(() =>
         {
-            string design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = SpaceGroundFile.Scene(design, Setup).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, Against ?? Rules.RaidEnemy.Leads(scene), byHand) { Keeps = file };
+            string design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = Choice?.Scene(design, rules, Start) ?? SpaceGroundFile.Scene(design, Setup, rules).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, Against ?? Choice?.Enemy(scene, Seed) ?? Rules.SpaceFight.Enemy(scene, 1 - Side, Rules.AdmiralGrade.Normal, Seed), byHand) { Keeps = file };
             Rules.SpaceMath.Direction(1, 2); // its tables take a third of a second: not in the first picture
             var log = SpaceLog.Start(scene, rules, host.First, screen); foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); Plans(log.Ships.Where(s => s.Hand).Select(s => s.Class)); return (baked, host, log);
         });
@@ -137,7 +139,7 @@ public partial class SpaceCommand : Control
                 case Rules.TurnLanded l: var by = _shotBy.Remove(l.N, out var shot) ? shot : (Ship: -1, Gun: Rules.GunKind.Heavy); if (by.Ship >= 0) _dealt[by.Ship] = _dealt.GetValueOrDefault(by.Ship) + l.Shield + l.Hull; if (l is { Hits: > 0, Target: >= 0 }) { if (!_hits.TryGetValue(l.Target, out var hits)) _hits[l.Target] = hits = new(); hits.RemoveAll(h => l.Tick - h.Tick >= Pause); hits.Add((l.Tick, by.Ship, by.Gun)); } break;
                 case Rules.PlanMade p: _awaits.Remove(p.Ship); if (!_newest.ContainsKey(p.Ship)) _held.Remove(p.Ship); break;
             }
-        foreach (var e in events) Tell(e); Leavers(); Behind();
+        foreach (var e in events) if (!_log.AboutCraft(e)) Tell(e); Leavers(); Behind();
         foreach (int i in _awaits.Where(i => _view.Ship(i)?.Order == null).ToArray()) { _awaits.Remove(i); if (!_newest.ContainsKey(i)) _held.Remove(i); }
     }
 

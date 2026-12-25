@@ -19,8 +19,9 @@ public class SpaceClassTests
     [Fact]
     public void EveryClassIsInTheBigScene()
     {
-        Assert.Equal(29, SpaceData.Default.Names.Count());
-        Assert.Equal(SpaceData.Default.Names.Order(StringComparer.Ordinal), Every.Ships.Select(s => s.Class).Order(StringComparer.Ordinal));
+        var ships = SpaceData.Default.Names.Where(n => SpaceData.Default[n].Fighter == null).ToList(); // squadrons have a scene of their own, `wings`
+        Assert.Equal(29, ships.Count);
+        Assert.Equal(ships.Order(StringComparer.Ordinal), Every.Ships.Select(s => s.Class).Order(StringComparer.Ordinal));
         Assert.Equal(11_000 * M, Every.RadiusMm);
         Assert.All(Every.Ships, s => Assert.Equal(s.Y > 0 ? 1 : 0, SpaceData.Default[s.Class].Side)); // the Hand below, the Collective above
     }
@@ -43,21 +44,25 @@ public class SpaceClassTests
         Assert.InRange(SpaceMath.Length(s.Motion.Xmm - to.X, s.Motion.Ymm - to.Y), 0, 130 * M);
     }
 
-    // 74-every-ship A5: in ten minutes of a battle with every class once nobody lies still for a minute while it wants to go somewhere, and nobody flies through a rock
+    // 74-every-ship A5: in ten minutes of a battle with every class once nobody lies still for a minute while it wants to go somewhere, and nobody flies through a rock.
+    // Swinging the nose is not lying still: a quarter turn takes an Edict a minute (25-ship-specs), and between rocks it has no room to glide on meanwhile. But never longer than half a turn and that minute.
     [Fact, Trait("Category", "Play")]
     public void ABattleWithEveryClass()
     {
         var b = SB.Create(Every, SpaceData.Default, 1);
         var leaders = new ISpaceCommander[] { new SimpleEnemy(0), new SimpleEnemy(1) };
-        var still = new int[b.Ships.Count];
+        int[] still = new int[b.Ships.Count], stood = new int[b.Ships.Count];
         while (b.Result == null && b.Tick < 6000)
         {
             b.Step();
             foreach (var s in b.Ships)
             {
                 bool stands = !s.Gone && !s.EnginesOut && s.CurrentOrder is { Kind: not SpaceOrderKind.Stop } && s.Motion.Speed * 20 < Flight.TopSpeed(s.Class, s.EngineHits);
-                still[s.Id] = stands ? still[s.Id] + 1 : 0;
+                bool swings = Math.Abs(s.Motion.W) * 4L >= s.Class.SwingRate;
+                still[s.Id] = stands && !swings ? still[s.Id] + 1 : 0;
+                stood[s.Id] = stands ? stood[s.Id] + 1 : 0;
                 Assert.True(still[s.Id] < StandsTicks, $"{s.Class.Name} has not moved for a minute at {b.Tick}");
+                Assert.True(stood[s.Id] < 2 * s.Class.QuarterTicks + StandsTicks, $"{s.Class.Name} has turned on the spot for {stood[s.Id]} ticks at {b.Tick}");
                 Assert.False(!s.Gone && InRock(b, s), $"{s.Class.Name} in a rock at {b.Tick}");
             }
             for (int side = 0; side < 2; side++) foreach (var order in leaders[side].Think(b.View(side))) b.Submit(order);
