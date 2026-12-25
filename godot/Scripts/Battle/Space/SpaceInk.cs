@@ -21,7 +21,7 @@ public partial class SpaceInk : MeshInstance3D
     }
     SpaceInk() : this(false) { }
 
-    public void Begin(float scale, float pixel) { _v.Clear(); _n.Clear(); _uv.Clear(); _c.Clear(); _ix.Clear(); Pixel = pixel; _mat.SetShaderParameter(Par.ScreenScale, scale); }
+    public void Begin(float scale, float pixel) { _v.Clear(); _n.Clear(); _uv.Clear(); _c.Clear(); _ix.Clear(); Pixel = pixel; _mat.Put("screen_scale", scale); }
 
     public void End()
     {

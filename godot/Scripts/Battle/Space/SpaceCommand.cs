@@ -149,14 +149,14 @@ public partial class SpaceCommand : Control
     /// <summary>The order view (check O3): the picture turns grey while the battle stands still, within 0.3 seconds.</summary>
     void Grey(float dt)
     {
-        _grey = Mathf.MoveToward(_grey, _host.Paused && (!Opening || _homewards && _open > _leaves + Home - 0.5f) ? 1 : 0, dt / 0.3f); _s.Calm = Mathf.SmoothStep(0, 1, _grey); _s.Field.Dim = 1 - _s.Calm; RenderingServer.GlobalShaderParameterSet(Par.SpaceGrey, _s.Calm);
+        _grey = Mathf.MoveToward(_grey, _host.Paused && (!Opening || _homewards && _open > _leaves + Home - 0.5f) ? 1 : 0, dt / 0.3f); _s.Calm = Mathf.SmoothStep(0, 1, _grey); _s.Field.Dim = 1 - _s.Calm; RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey"), _s.Calm);
     }
 
     public void TogglePause() { if (Over) return; _host.Paused = !_host.Paused; if (!_begun) Did("start"); _begun = true; }
     bool _begun; // the first line of help goes with the first start
 
     System.Runtime.GCLatencyMode? _latency;
-    public override void _ExitTree() { if (_latency is { } mode) System.Runtime.GCSettings.LatencyMode = mode; _host?.Dispose(); RenderingServer.GlobalShaderParameterSet(Par.SpaceGrey, 0f); TacticalLook.ResetCursor(); }
+    public override void _ExitTree() { if (_latency is { } mode) System.Runtime.GCSettings.LatencyMode = mode; _host?.Dispose(); RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey"), 0f); TacticalLook.ResetCursor(); }
 
     // ---------------------------------------------------------------- until it is there
 
