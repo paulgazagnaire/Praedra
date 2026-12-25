@@ -146,7 +146,7 @@ public partial class SpaceScene : Node3D
     public static readonly (string Name, string[] Without)[] Shaders = [("space_hull", []), ("space_lit", []), ("space_hull", ["WAR"]), ("space_lit", ["WAR"]), ("space_hull", ["WAR", "WRECK"]), ("space_lit", ["WRECK"]), ("space_sky", []), ("space_star", []), ("space_planet", ["CLOUDS", "AIR"]), ("space_planet", []), ("space_gas", []), ("space_rock", []), ("space_speck", []), ("space_rim", []), ("space_front", []), ("space_clouds", []), ("space_clouds_half", []), ("space_cloud_show", []), ("space_half_sky", []), ("space_field", []), ("space_wake", []), ("space_burst", []), ("space_fx", []), ("space_line", []), ("space_word", []), ("space_ink", [])];
     IEnumerable<string> Raise(Baked baked, (string cls, bool you, float x, float z, float yaw, float bank)[] first, SpaceParts parts = null)
     {
-        var place = _place = baked.Place; var log = _log = baked.Log; if (log != null) Now = 0;
+        var place = _place = baked.Place; Planets = [.. baked.Back.Globes.Select(g => (g.Planet.At, g.Planet.Radius))]; var log = _log = baked.Log; if (log != null) Now = 0;
         Cam = new Camera3D { Fov = SpaceLook.Fov, Current = true, CullMask = ~SpaceBehind.Layer & 0xFFFFF }; AddChild(Cam);
         bool compat = RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility"; // the other modes get the tone curve from the shaders (space_common.gdshaderinc, STORE)
         _env = new Godot.Environment
@@ -192,7 +192,7 @@ public partial class SpaceScene : Node3D
         AddChild(_cloudRoot = _clouds = new SpaceClouds(baked.Clouds, Cam)); _clouds.Over.ToArray().CopyTo(_cloudAt, 0); yield return "clouds";
         AddChild(_rim = new SpaceRim(place.Radius)); AddChild(Bursts = new SpaceBurst(place.Sun)); AddChild(Fx = new SpaceFx(place.Sun)); yield return "fire";
         for (int i = 0; i < 8; i++) { var l = new OmniLight3D { Visible = false, ShadowEnabled = false, OmniAttenuation = 0, LightCullMask = 1 }; _lamps.Add(l); AddChild(l); } // without a fall-off of their own (lamp_falls makes it); they do not reach the gas (layer 2): it hears of fire through SpaceField, and asking every spot of it about eight lamps costs time
-        _seen = new SpaceSeen { Cam = Cam, Sun = place.Sun, Gas = place.Gas, Radius = place.Radius, Wide = place.Wide, Small = _behind, Ball = _back.Ball, Bodies = place.Bodies }; AddChild(_more = new Node3D()); place.Map.More(_more, _seen); if (_behind.Used) _behind.TakeLow(_more); if (log == null) Fight = new SpaceFight(this, _moreShips);
+        _seen = new SpaceSeen { Cam = Cam, Sun = place.Sun, Gas = place.Gas, Radius = place.Radius, Wide = place.Wide, Small = _behind, Ball = _back.Ball, Bodies = place.Bodies, Over = PlanetLook.Of(place.Over) }; AddChild(_more = new Node3D()); place.Map.More(_more, _seen); if (_behind.Used) _behind.TakeLow(_more); if (log == null) Fight = new SpaceFight(this, _moreShips);
         yield return "lamps"; Set(parts ?? new SpaceParts());
     }
     readonly Vector4[] _cloudAt = new Vector4[8]; Vector4 _banks; Vector2 _open; ImageTexture _bankMap; float _bankSpan;
@@ -200,7 +200,8 @@ public partial class SpaceScene : Node3D
     /// <summary>The field's radius in metres.</summary>
     public float Radius => _place.Radius;
     /// <summary>The place this battle is fought in.</summary>
-    public SpaceMap Map => _place.Map;
+    public SpaceMap Map => _place.Map; /// <summary>The planets far below, as real balls: where, and how big.</summary>
+    public (Vector3 At, float Radius)[] Planets { get; private set; } = [];
     /// <summary>Every material that asks the shared includes for the gas, the shadows or the light of fire.</summary>
     IEnumerable<ShaderMaterial> Grounded => _rockMats.Concat(_bodies?.Mats ?? []).Append(_gasMat).Append(_view.Mat).Append(_speckMat).Append(_dustMat).Concat(_clouds.Told).Concat(_seen.Dressed);
 
