@@ -242,7 +242,7 @@ public class SpaceBeamTests
     [Fact]
     public void ItIsFoughtAgain()
     {
-        var data = SpaceSpecials.With();
+        var data = SpaceSpecials.With(p => p with { StartLeastM = 100_000 }); // as far apart as the place has them
         string design = Path.Combine(TestData.RepoRoot, "data", "design");
         var b = SB.Create(SpaceScene.Of(SpaceGround.Load(design, "shallows"), SpaceFleet.Of("Mandate", "Writ"), SpaceFleet.Of("Barricade", "Rake"), 0, 1, data), data, 5, true);
         // the enemy is not in sight yet

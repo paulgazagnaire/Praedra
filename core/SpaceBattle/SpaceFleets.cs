@@ -40,7 +40,8 @@ public sealed partial record SpaceScene
     private const long ScoutAheadM = 2_000, ScoutStepM = 1_500, ScoutSightM = 5_000;
     private const int ForwardM = 250, ForwardMostM = 1_500; // where there is no room behind the line the fleet starts further ahead, in such steps, at most so far. DEFAULT. rule: m7-space-battle §20.3
     private const long RearLeastM = 500, RearSearchM = 4_000, RearWellM = 400, RearNearM = 2_000; // so far behind the middle of the line it stays, as long as there is a place within so far. rule: m7-space-battle §20.3
-    private const long RearM = 1_000, RearStepM = 1_000;
+    private const long RearM = 1_000, RearStepM = 1_000, BehindGunM = 1_100; // straight behind a gun a ship needs its room to turn: the clear space of two ships and RoomToTurnM
+    private const int PackShips = 3; private const long PackAheadM = 1_500, WideAheadM = 1_500; // so many fast scouts fly so far ahead; so much further off with an Edict on the field. DEFAULT. rule: m7-space-battle §20.3
     private const int CarrierSquadrons = 2;                // a ship of medium size or less with so many squadrons is a carrier
     private const long OffRockM = 100;                     // so much more room beside a rock than it needs to fly
     private const long SearchStepM = 200, SearchToM = 8_000;
@@ -86,8 +87,8 @@ public sealed partial record SpaceScene
         int firstSide = data[first.Ships[0].Class].Side;
         if (firstSide == data[second.Ships[0].Class].Side) throw new ArgumentException("The two fleets are of the same side.");
         if (attacker is < -1 or > 1) throw new ArgumentException($"The attacker is 0 (the Hand), 1 (the Collective) or -1 (nobody), not {attacker}.");
-        var g = ground.For(fleets, data); // rule: m7-space-battle §20.2
-        var scene = In(g, attacker, firstSide) with { Number = number, Admirals = default(Admirals).With(firstSide, first.Leadership).With(1 - firstSide, second.Leadership) };
+        var g = contact != null ? ground.For(first, second, data) : ground.For(first, second, attacker, data); // rule: m7-space-battle §20.2, §20.3
+        var scene = In(g, attacker, firstSide) with { Number = number, Contact = contact, Admirals = default(Admirals).With(firstSide, first.Leadership).With(1 - firstSide, second.Leadership) };
         var rng = new GameRng(number);
         var sides = contact is { } apart ? scene.InContact(apart, HasRear(first), HasRear(second), rng) : g.Sides;
         var ships = new List<SpaceStart>();
@@ -147,6 +148,25 @@ public sealed partial record SpaceScene
                 return well ? behind >= RearWellM * 1000 && SpaceMath.Length(gun.X - s.X, gun.Y - s.Y) <= RearNearM * 1000 : behind > 0;
             });
         }
+    }
+
+    /// <summary>
+    /// How far apart the middles of two fleets start, millimetres: so near that the first gun reaches a ship its side sees, as both stand in their line-up, and what the slowest big ship of those who
+    /// come flies in <see cref="SpaceParams.StartFlyTicks"/> on top; never less than <see cref="SpaceParams.StartLeastM"/>. rule: m7-space-battle §20.3
+    /// </summary>
+    internal static long Apart(SpaceFleet first, SpaceFleet second, int attacker, SpaceData data)
+    {
+        var fleets = new[] { first, second }.Select(f => { var c = f.Ships.Select(s => data[s.Class]).ToArray(); return c.Zip(LineUp(c, false, false), (k, w) => (C: k, w.Ahead)).ToArray(); }).ToArray();
+        // so far ahead of the middle of its own fleet a side hits something: as far as its guns reach and as far as somebody of it sees
+        long Hits((SpaceClass C, long Ahead)[] f) => Math.Min(f.Max(s => s.C.LongReachMm + s.Ahead), f.Max(s => s.C.SightMm + s.Ahead));
+        long meet = Math.Max(Hits(fleets[0]) + fleets[1].Max(s => s.Ahead), Hits(fleets[1]) + fleets[0].Max(s => s.Ahead));
+        // three fast scouts and more hunt ahead of their fleet: the shells find them first
+        if (fleets.Any(f => f.Count(s => Part(s.C) == FleetPart.Scout && s.C.TopSpeed > f.Where(o => Part(o.C) == FleetPart.Line).Select(o => o.C.TopSpeed).DefaultIfEmpty(0).Max()) >= PackShips)) meet += PackAheadM * 1000;
+        // an Edict comes about more slowly than any other ship and has the longest guns: without this its fleet stands among the stones before it is sorted
+        if (fleets.Any(f => f.Any(s => s.C.Size == SizeClass.Huge))) meet += WideAheadM * 1000;
+        var come = fleets.SelectMany(f => f).Select(s => s.C).Where(c => attacker < 0 || c.Side == attacker).ToList();
+        if (come.Any(c => Part(c) == FleetPart.Line)) come.RemoveAll(c => Part(c) != FleetPart.Line);
+        return Math.Max(meet + come.Min(c => c.TopSpeed) * data.Params.StartFlyTicks / 1000, data.Params.StartLeastM * 1000L); // a top speed is in thousandths of a millimetre a tick
     }
 
     /// <summary>The place, with nobody in it yet.</summary>
@@ -236,7 +256,15 @@ public sealed partial record SpaceScene
         bool any = line.Count > 0;
         void Spread(List<int> who, long step, long ahead) { for (int k = 0; k < who.Count; k++) at[who[k]] = ((2 * k - who.Count + 1) * step * 500, any ? ahead * 1000 : 0, -1, 0); }
         Spread(Those(FleetPart.Scout), ScoutStepM, ScoutAheadM);
-        Spread(Those(FleetPart.Rear), RearStepM, hunted ? (rows.Count - 1) * BesideM + RearM : -RearM);
+        // one troop ship or carrier behind each big gun where there are two and more of them, else side by side behind the middle; in a chase those of the hunted stand in front. rule: m7-space-battle §20.3, m7-pursuit §C3
+        var (rear, guns) = (Those(FleetPart.Rear), line.Where(i => fleet[i].Size > SizeClass.Medium).ToList());
+        long front = (rows.Count - 1) * BesideM;
+        if (guns.Count < 2) Spread(rear, RearStepM, hunted ? front + RearM : -RearM);
+        else for (int k = 0; k < rear.Count; k++)
+            {
+                int gun = guns[k % guns.Count], others = (rear.Count - k % guns.Count - 1) / guns.Count; // so many more stand behind the same one
+                at[rear[k]] = (at[gun].Right + (2 * (k / guns.Count) - others) * RearStepM * 500, (hunted ? front + BehindGunM : -BehindGunM) * 1000, -1, 0);
+            }
         var escorts = Those(FleetPart.Escort);
         if (any) for (int k = 0; k < escorts.Count; k++) at[escorts[k]] = ((k % 2 == 0 ? 1 : -1) * (end + (EscortBesideM + k / 2 * EscortStepM) * 1000), EscortAheadM * 1000, -1, 0);
         else Spread(escorts, EscortStepM, 0);
