@@ -47,6 +47,7 @@ internal sealed class SandTable
     private Piece[] _start = Array.Empty<Piece>(), _now = Array.Empty<Piece>();
     private bool[] _clear = Array.Empty<bool>();
     private int[] _loss = Array.Empty<int>();
+    private readonly int _weakens; // of 100: how far the guns go down with the hull. rule: m7-space-battle §12.3
     private int _n;
     private const int Stick = 50;                  // percent: so much better another target must be for an enemy to turn to it
     private const int StrikeAfterS = 10, StrikePercent = 60, OpenPercent = 25; // the bombers are there so long after a shield is down to a quarter, and so much of their load gets through. rule: m7-space-battle §14.10
@@ -60,6 +61,7 @@ internal sealed class SandTable
     public SandTable(SpaceData data, SpaceScene scene)
     {
         _data = data;
+        _weakens = data.Params.HullWeakensFirePercent;
         _radius = (int)(scene.RadiusMm / 100);
         _rocks = scene.RockCircles.Where(c => c.R >= 100_000).Select(c => ((int)(c.X / 100), (int)(c.Y / 100), (int)(c.R / 100))).ToArray();
         _cell = 2 * _radius / Cells + 1;
@@ -516,11 +518,13 @@ internal sealed class SandTable
                 if (p.Job.Do == Errand.Attack && p.Job.Who == j) s = long.MaxValue;
                 if (best[arc] < 0 || s > score[arc]) { best[arc] = j; score[arc] = s; dps[arc] = v; }
             }
+            // what a hurt ship still fires with, as in the battle. rule: m7-space-battle §12.3
+            long able = (long)p.Hull * _weakens + (long)k.Hull * (100 - _weakens), whole = k.Hull * 100L;
             // turrets serve more than one side: the best side has all of its own, the others what is left of them
             int most = 0;
             for (int arc = 1; arc < 4; arc++) if (dps[arc] > dps[most]) most = arc;
             for (int arc = 0; arc < 4; arc++)
-                if (best[arc] >= 0) _loss[best[arc]] += (int)((long)dps[arc] * p.Hull / k.Hull * (4 - p.WeaponHits) / (arc == most ? 4 : 8));
+                if (best[arc] >= 0) _loss[best[arc]] += (int)(dps[arc] * able / whole * (4 - p.WeaponHits) / (arc == most ? 4 : 8));
         }
         for (int i = 0; i < _n; i++)
         {

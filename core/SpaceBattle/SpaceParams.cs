@@ -159,7 +159,7 @@ public sealed record SpaceParams
     /// <summary>All damage, after deflection. Review. rule: m7-space-battle §12.6</summary>
     public int DamagePercent { get; init; } = 100;
     /// <summary>How much of a ship's lost hull its guns feel: 100 = half the hull, half the damage (Today); 0 = only broken guns fall silent. Admiral (36). rule: m7-space-battle §12.3</summary>
-    public int HullWeakensFirePercent { get; init; } = 100;
+    public int HullWeakensFirePercent { get; init; } = 0;
     /// <summary>Shields come back when nothing has hit the ship for this long. Today, Review. rule: m7-space-battle §12.7</summary>
     public int ShieldPauseTicks { get; init; } = 50;
     public int ShieldPauseVolleyTicks { get; init; } = 200;

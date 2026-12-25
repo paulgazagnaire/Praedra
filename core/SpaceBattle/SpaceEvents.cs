@@ -5,7 +5,7 @@ namespace Praedra.Core.SpaceBattle;
 /// <summary>The systems that take damage, in the order of today's roll. rule: m7-space-battle §12.8</summary>
 public enum SpaceSystem { ShieldGen, Weapons, HoldBeam, Engines, Jump }
 
-/// <summary>How a turn of shells ended. Armour: CIWS that glanced off; Engines: CIWS from behind that struck bare engines. rule: m7-space-battle §12.5, §12.10, §16.5</summary>
+/// <summary>How a turn of shells ended. Armour: CIWS on armour, or a turn whose every shell glanced off an Edict; Engines: CIWS from behind that struck bare engines. rule: m7-space-battle §12.5, §12.10, §16.5</summary>
 public enum ShellEnd { Hull, Shield, Bounced, Missed, Rock, Gone, Armour, Engines }
 
 /// <summary>Helpless: one side had nothing left that could hurt an enemy, and what was left of it got away. Left: the last ship of a side has left the field. rule: m7-space-battle §15, §19.5</summary>
@@ -34,8 +34,11 @@ public sealed record PlanDone(int Tick, int Ship, Motion At) : SpaceEvent(Tick);
 /// <summary>A turret begins to swing to this target. rule: m7-space-battle §11.5</summary>
 public sealed record TurretAims(int Tick, int Ship, string Mount, int Target) : SpaceEvent(Tick);
 
-/// <summary>One shell: it will strike the hull so many thousandths of the length ahead of the middle, or pass so many metres off the bow (plus) or the stern.</summary>
-public readonly record struct SpaceShot(bool Hit, int Along, int MissM);
+/// <summary>
+/// One shell: it will strike the hull so many thousandths of the length ahead of the middle, or pass so many metres off the bow (plus) or the stern. Glances: the plates of an Edict
+/// turn it away, when it meets the bare hull and not from behind. rule: m7-space-battle §12.11
+/// </summary>
+public readonly record struct SpaceShot(bool Hit, int Along, int MissM, bool Glances = false);
 
 /// <summary>
 /// One turn of one turret. The shells leave (FromX, FromY) in FromTick and land in Land; (ToX, ToY) is where the gunner expects the target then. A side that
@@ -45,7 +48,7 @@ public sealed record TurnFired(int Tick, int N, int Ship, GunKind Gun, GunArc Ar
     ImmutableArray<SpaceShot> Shots) : SpaceEvent(Tick);
 
 /// <summary>What that turn did. Rock: the shells a rock took, at (AtX, AtY). rule: m7-space-battle §12.5</summary>
-public sealed record TurnLanded(int Tick, int N, int Target, ShellEnd End, int Hits, long Shield, long Hull, int Bounced, int Rock, long AtX, long AtY) : SpaceEvent(Tick);
+public sealed record TurnLanded(int Tick, int N, int Target, ShellEnd End, int Hits, long Shield, long Hull, int Bounced, int Rock, long AtX, long AtY, int Glanced = 0) : SpaceEvent(Tick);
 public sealed record ShieldChanged(int Tick, int Ship, bool Up) : SpaceEvent(Tick);
 /// <summary>By is the ship that did it, the last one that hurt it in this tick; -1 for a side that does not see that one. rule: m7-space-battle §12.8, §12.10</summary>
 public sealed record SystemHit(int Tick, int Ship, SpaceSystem What, int Hits, int By) : SpaceEvent(Tick);

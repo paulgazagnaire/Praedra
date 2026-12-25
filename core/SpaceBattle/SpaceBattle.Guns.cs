@@ -341,7 +341,8 @@ public sealed partial class SpaceBattle
                 for (int i = 0; i < Sight.HullPoints.Length; i++) if ((clear >> i & 1) != 0 && nth-- == 0) at = Sight.HullPoints[i];
                 int along = at + draw % (2 * HitSpread + 1) - HitSpread;
                 var spot = Sight.OnHull(t.Class, t.M, along);
-                shots.Add(new SpaceShot(true, Routes.Clear(x, y, spot.X, spot.Y, Scene.RockCircles) ? along : at, 0));
+                bool glances = SpaceDamage.CanGlance(Data.Weapon(b.Gun), t.Class) && _rng.NextInt(0, 99) < t.Class.GlancePercent; // drawn now: it does not matter in which order they land. rule: m7-space-battle §12.11
+                shots.Add(new SpaceShot(true, Routes.Clear(x, y, spot.X, spot.Y, Scene.RockCircles) ? along : at, 0, glances));
                 s.Tally.Hit++;
             }
             else
@@ -404,7 +405,7 @@ public sealed partial class SpaceBattle
         int struck = v.Shots.Count(q => q.Hit);
         if (!t.Out) { by.Tally.OnWreck += struck; Tell(new TurnLanded(Tick, v.N, v.Target, ShellEnd.Gone, 0, 0, 0, 0, -1, 0, 0), who); return; }
         var w = Data.Weapon(v.Gun);
-        int hits = 0, bounced = 0, rock = -1;
+        int hits = 0, bounced = 0, glanced = 0, rock = -1;
         long shield = 0, hull = 0, engines = 0, atX = 0, atY = 0;
         foreach (var q in v.Shots)
         {
@@ -424,6 +425,7 @@ public sealed partial class SpaceBattle
                 for (long one = Data.Params.EngineBitePoints * 1000L; t.EngineBite >= one; t.EngineBite -= one) Break(t, SpaceSystem.Engines, by);
                 continue;
             }
+            if (q.Glances && hu > 0 && !Behind(t.M, v.By)) { glanced++; continue; } // rule: m7-space-battle §12.11
             hull += hu;
             if (t.LastBy < 0 && t.Hull - t.HullLost > 0 && t.Hull - t.HullLost - hu <= 0) t.LastBy = by.Id; // the shell that finished it
             t.HullLost += hu;
@@ -435,7 +437,7 @@ public sealed partial class SpaceBattle
         t.ShieldLost += shield;
         by.Tally.ShieldDone += shield; by.Tally.HullDone += hull; t.Tally.ShieldTaken += shield; t.Tally.HullTaken += hull;
         var end = hull > 0 ? ShellEnd.Hull : engines > 0 ? ShellEnd.Engines : shield > 0 ? ShellEnd.Shield : bounced > 0 ? ShellEnd.Bounced : hits > 0 ? t.Class.Armoured ? ShellEnd.Armour : ShellEnd.Hull : rock >= 0 ? ShellEnd.Rock : ShellEnd.Missed; // a hit too weak to count is still a hit
-        Tell(new TurnLanded(Tick, v.N, v.Target, end, hits, shield, hull, bounced, rock, atX, atY), who);
+        Tell(new TurnLanded(Tick, v.N, v.Target, end, hits, shield, hull, bounced, rock, atX, atY, glanced), who);
     }
 
     /// <summary>The rock that stands on this line, and where the line meets it.</summary>
@@ -566,7 +568,7 @@ public sealed partial class SpaceBattle
         foreach (var v in _inAir)
         {
             h.Add(v.N); h.Add(v.Shooter); h.Add(v.Target); h.Add(v.FromX); h.Add(v.FromY); h.Add(v.Land); h.Add(v.Damage);
-            foreach (var q in v.Shots) { h.Add(q.Hit ? 1 : 0); h.Add(q.Along); }
+            foreach (var q in v.Shots) { h.Add(q.Hit ? 1 : 0); h.Add(q.Along); if (q.Glances) h.Add(1); }
         }
     }
 }
