@@ -21,7 +21,7 @@ public class SpaceChaseTests
     }
 
     /// <summary>A raid that was beaten off: the Mandate holds the field, some of the raiders are gone and some have left.</summary>
-    private static SB First(ulong seed = 1) => Fought(SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Mandate", "Writ", "Writ"), SpaceFleet.Of("Rake", "Wasp", "Wasp", "Wasp"), 1, seed, Real), Real, seed), new SimpleEnemy(0), new RaidEnemy(1));
+    private static SB First(ulong seed = 1) => Fought(SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Mandate", "Writ", "Writ"), SpaceFleet.Of("Rake", "Wasp", "Wasp", "Wasp"), -1, seed, Real), Real, seed), new SimpleEnemy(0), new RaidEnemy(1));
 
     // m7-pursuit C1: who may go after whom: the side that holds the field, while somebody got away and it has a ship that can jump
     [Fact]
