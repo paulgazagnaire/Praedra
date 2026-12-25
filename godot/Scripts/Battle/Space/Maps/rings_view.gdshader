@@ -53,7 +53,7 @@ void fragment() {
 	vec3 col = mix(dim, pale, clamp(b.g * fine + 0.25 * (clump - 1.0), 0.0, 1.0)) * mix(vec3(0.86, 0.87, 0.99), vec3(1.10, 0.99, 0.86), smoothstep(0.0, 0.8, b.b));
 	col = mix(col, mix(dim, pale, 0.10 + 0.62 * thread) * 0.62, river);
 	if (river > 0.0) { // and here and there a single lump of ice in them
-		vec2 lump = stones(vec2(run * 0.55, r), 0.20, 0.20, normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q))))) * vec2(river * open, 1.0); v_cover = max(v_cover, lump.x); col = mix(col, pale * 0.95 * lump.y, lump.x);
+		vec2 lump = stones(vec2(run * 0.62, r), 0.095, 0.20 * smoothstep(0.03, 0.14, b.r), normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q))))) * vec2(river * open, 1.0); v_cover = max(v_cover, lump.x); col = mix(col, pale * 0.80 * lump.y, lump.x);
 	}
 	float px = max(length(fwidth(p.xz)), 1e-5), close = smoothstep(0.0060, 0.0027, px) * smoothstep(2.0, 0.5, abs(p.y)); // kilometres in one point of the picture
 	if (close > 0.0) {
