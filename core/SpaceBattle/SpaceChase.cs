@@ -44,7 +44,7 @@ public sealed class SpaceChase
     public static IReadOnlyList<SpaceShip>? WhyNot(SpaceBattle ended, int hunter) =>
         Fits(ended, hunter) && !Bites(ended, hunter) ? ended.Ships.Where(s => s.Side == hunter && s.Fate == ShipFate.OnField && Hurts(ended, hunter, s)).ToList() : null;
 
-    private static bool Fits(SpaceBattle ended, int hunter) => ended.Result is { } r && r.Winner == hunter && ended.Scene.HotSide < 0 && Hunted(ended, hunter).Any();
+    private static bool Fits(SpaceBattle ended, int hunter) => ended.Result is { Reason: not SpaceEndReason.Task } r && r.Winner == hunter && ended.Scene.HotSide < 0 && Hunted(ended, hunter).Any();
     private static bool Bites(SpaceBattle ended, int hunter)
     {
         var hunters = Hunters(ended, hunter).ToList();
