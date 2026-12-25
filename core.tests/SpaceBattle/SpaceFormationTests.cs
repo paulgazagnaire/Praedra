@@ -291,7 +291,7 @@ public class SpaceFormationTests
         }
     }
 
-    // m7-space-battle T269: the preview says under whose guns the ships would come together: only of an enemy that is seen, that can hurt this ship, and with no rock in between; nothing for ships
+    // m7-space-battle T280: the preview says under whose guns the ships would come together: only of an enemy that is seen, that can hurt this ship, and with no rock in between; nothing for ships
     // that are together already
     [Theory]
     [InlineData("Rake", 3000, true)]   // its guns reach 4 km
@@ -316,7 +316,7 @@ public class SpaceFormationTests
         }
     }
 
-    // m7-space-battle T270: an Edict lies as near to a rock as it may, the rock just off its bow, and waits for a Mandate that crosses its way. It turns meanwhile, past the rock, and no point of its
+    // m7-space-battle T281: an Edict lies as near to a rock as it may, the rock just off its bow, and waits for a Mandate that crosses its way. It turns meanwhile, past the rock, and no point of its
     // hull ever comes into the rock or into the Mandate: every ship keeps the room to turn on the spot (6.1, 6.2)
     [Fact]
     public void ItTurnsBesideARock()
