@@ -1,0 +1,71 @@
+using Praedra.Core.SpaceBattle;
+using Xunit.Abstractions;
+using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
+
+namespace Praedra.Core.Tests.SpaceBattle;
+
+/// <summary>A chase begins in contact, and what the hunted do then. rule: m7-pursuit §C3, §C4</summary>
+public class SpaceChaseStartTests(ITestOutputHelper output)
+{
+    private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
+    private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design));
+
+    // m7-pursuit C7: at every place the hunters come out behind the hunted, both bows the same way, with nothing in between; both sides see the other from the first tick on, nobody puts ships
+    // down first, and the first shell of the hunters is under way within 20 s
+    [Fact]
+    public void RightBehindThem()
+    {
+        long reach = Real["Mandate"].LongReachMm * Real.Params.ChaseReachPercent / 100;
+        int all = 0, late = 0, hidden = 0;
+        foreach (var ground in SpaceGround.All(Design))
+            for (ulong number = 1; number <= 3; number++)
+            {
+                var scene = SpaceScene.InChase(ground, SpaceFleet.Of("Mandate", "Writ", "Writ"), SpaceFleet.Of("Rake", "Wasp", "Wasp"), 0, reach, number, Real) with { HotSide = 1 };
+                Assert.Equal(-1, scene.Places);
+                var (hunter, hunted) = (scene.Ships[0], scene.Ships[3]);
+                Assert.True(Math.Abs(SpaceMath.Delta(hunter.Heading, hunted.Heading)) <= 20 * SpaceMath.Degree, $"{ground.Id} {number}: their bows point different ways");
+                int to = SpaceMath.Direction(hunted.X - hunter.X, hunted.Y - hunter.Y);
+                Assert.True(Math.Abs(SpaceMath.Delta(hunter.Heading, to)) < 45 * SpaceMath.Degree, $"{ground.Id} {number}: the Rake is not ahead of the Mandate");
+                var b = SB.Create(scene, Real, number, false, true);
+                all++;
+                var lead = new SimpleEnemy(0); var flees = new HuntedEnemy(1, new SimpleEnemy(1));
+                b.Step();
+                hidden += b.View(0).Ships.Count(s => s.Side == 1) == 3 && b.View(1).Ships.Count(s => s.Side == 0) == 3 ? 0 : 1;
+                while (b.Result == null && b.FirstShot[0] < 0 && b.Tick < 600)
+                {
+                    foreach (var o in lead.Think(b.View(0)).Concat(flees.Think(b.View(1)))) b.Submit(o);
+                    b.Step();
+                }
+                if (b.FirstShot[0] is < 0 or > 200) { late++; output.WriteLine($"{ground.Id} {number}: first shell {b.FirstShot[0]}"); }
+            }
+        output.WriteLine($"{all} chases, {late} without a shell in 20 s, {hidden} with somebody out of sight at the start");
+        Assert.True(late * 20 <= all && hidden * 10 <= all, $"{all} chases, {late} without a shell in 20 s, {hidden} with somebody out of sight at the start");
+    }
+
+    // m7-pursuit C7: the same number, the same places; another number, others
+    [Fact]
+    public void TheNumberDrawsWhere()
+    {
+        var ground = SpaceGround.Load(Design, "ice");
+        SpaceScene Of(ulong n) => SpaceScene.InChase(ground, SpaceFleet.Of("Mandate"), SpaceFleet.Of("Rake"), 0, 3_000_000, n, Real);
+        Assert.Equal(Of(4).Ships.Select(s => (s.X, s.Y, s.Heading)), Of(4).Ships.Select(s => (s.X, s.Y, s.Heading)));
+        Assert.True(Enumerable.Range(1, 12).Select(n => Of((ulong)n).Ships[1].Heading / (30 * SpaceMath.Degree)).Distinct().Count() > 4, "they always fly the same way");
+    }
+
+    // m7-pursuit C8: who can get away runs at once, the slowest turns round for the others; where nobody is faster than the hunters, or the hunted are the stronger ones, nobody runs
+    [Theory]
+    [InlineData("Mandate*2+Warrant", "Grudge+Dodger*2", "Grudge")]
+    [InlineData("Mandate*2+Warrant", "Barge+Wasp*2", "")]                 // it has no guns: it holds no door
+    [InlineData("Mandate*2+Warrant", "Rake+Wasp*2", "Rake")]
+    [InlineData("Mandate*2+Warrant", "Grudge+Hauler", "Grudge Hauler")]
+    [InlineData("Mandate", "Wasp*3", "")]
+    [InlineData("Writ*2", "Rake*2+Wasp", "Rake Rake Wasp")]
+    public void WhoHoldsTheDoor(string hunters, string hunted, string stand)
+    {
+        var b = SB.Create(SpaceScene.InChase(SpaceGround.Load(Design, "night"), SpaceFleet.Parse(hunters), SpaceFleet.Parse(hunted), 0, 2_600_000, 1, Real) with { HotSide = 1 }, Real, 1, false, true);
+        var flees = new HuntedEnemy(1, new SimpleEnemy(1));
+        for (int k = 0; k < 30; k++) { foreach (var o in flees.Think(b.View(1))) b.Submit(o); b.Step(); }
+        Assert.Equal(stand, string.Join(" ", b.Ships.Where(s => s.Side == 1 && s.Order?.Kind != SpaceOrderKind.Retreat).Select(s => s.Class.Name)));
+    }
+}
