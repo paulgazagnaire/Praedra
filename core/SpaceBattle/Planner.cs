@@ -6,7 +6,7 @@ namespace Praedra.Core.SpaceBattle;
 /// Flies an order ahead in several ways with the battle's own step and keeps the one that arrives soonest. The search flies one trial at a time, so that
 /// the work of a tick can be counted and the rest goes on in the next one. rule: m7-space-battle §7
 /// </summary>
-internal sealed class Planner
+internal sealed partial class Planner
 {
     // the numbers of this file that are not in data/design/space-battle.csv. rule: m7-space-battle §Numbers (in the code)
     public const int LongestFlight = 40_000; // a stop for safety only: across the field stern first with one engine hit left takes less. rule: m7-space-battle §Numbers (in the code)
@@ -1065,7 +1065,7 @@ internal sealed class Planner
             if (!NoseIsAlong(m.H, style.Astern, route, start)) { _trouble = route.Last - 1; return true; }
         }
         int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c) / StandPart);
-        if (!Better(s, cost, burns, slowest, way)) return true;
+        if (!Better(s, cost, burns, slowest, way) || ForLittle(s, before?.F, style.Astern, true)) return true;
         var frames = new Frame[lead + _frames.Count];
         var lights = new Burners[frames.Length];
         if (before is { } bf) { bf.F.CopyTo(frames, 0); bf.B.CopyTo(lights, 0); }
@@ -1175,6 +1175,7 @@ internal sealed class Planner
         bool free = k == RoundTicks;
         score /= 100;
         if (s.Best != null && score <= (s.Fresh ? s.Best.Score : s.Best.Score * (100 + _p.TieTicksPercent) / 100)) return free;
+        if (ForLittle(s, null, false, false)) return free;
         s.Best = new Found(new Plan
         {
             Frames = _frames.ToArray(), Burners = _burners.ToArray(), Start = q.Tick, LastBurn = _frames.FindLastIndex(f => f.T.Main != 0), Astern = false,
@@ -1327,7 +1328,7 @@ internal sealed class Planner
             bool goesOn = aside == 0 && (mode == SlowMode.Astern ? along < -on : along > on);
             long score = under * (goesOn && !rock ? GoesOnWeight : TurnsWeight);
             bool enough = mode == SlowMode.BackFirst ? under >= SpinLook && free >= NoseOnLook : mode == SlowMode.TurnFirst ? under >= SpinLook : free >= (mode == SlowMode.Run ? RunLook : first == SlowMode.Press && aside == 0 && !rock ? goesOn ? NoseOnLook : NoseLook : goesOn ? GoesOnLook : PressLook);
-            if (free >= ShortestPress && score > best && (enough || !s.OnlyClear))
+            if (free >= ShortestPress && score > best && (enough || !s.OnlyClear) && !(target != null && ForLittle(s, null, false, false)))
             {
                 best = score; atRock = rock && free < RockLook; s.Hemmed = rock && under < RockLook;
                 int n = Math.Min(free, PressTicks);
@@ -1394,7 +1395,7 @@ internal sealed class Planner
     private bool Keep(Search s, int free, int fly, int all, int lastBurn, int nearness = 0, int rests = 0)
     {
         int score = free * (MostOffM + 1) + nearness;
-        if (free + rests < ShortestPress || s.Best != null && s.Best.Score >= score) return free == all;
+        if (free + rests < ShortestPress || s.Best != null && s.Best.Score >= score || ForLittle(s, null, false, true)) return free == all;
         int n = Math.Min(free + rests, fly);
         s.Best = new Found(Flown(s, n, lastBurn), n, 0, 0, 0) { Side = s.Attack.PassSide, Score = score };
         s.Fresh = true;

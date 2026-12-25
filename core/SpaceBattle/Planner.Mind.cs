@@ -1,0 +1,70 @@
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>
+/// The flight an attacking ship is on, from its frame <paramref name="From"/> on, laid out for a place of this kind. <paramref name="Turned"/>: it has turned about a short while ago.
+/// rule: m7-space-battle §10.12
+/// </summary>
+internal sealed record Begun(Plan Plan, int From, PostKind Kind, bool Turned);
+
+/// <summary>A ship that attacks does not change its mind: a flight that has begun is flown. rule: m7-space-battle §10.12</summary>
+internal sealed partial class Planner
+{
+    public const int MindTicks = 100;          // the nose is compared so far ahead: what a player sees of a new way at once
+    private const int AboutDegrees = 45;       // the nose is so far elsewhere by then: the ship turns about
+    private const int EndsAboutDegrees = 100;  // or so far at the end of a way to a place: it goes to another side of its target
+    private const int SoonerShellTicks = 50;   // clearly better: the first shell so much sooner
+    private const int MoreShellsPercent = 125; // or a quarter more fire
+    private const int NextTicks = 200;         // in the next 20 s
+
+    /// <summary>
+    /// Another way than the one it is on, and not clearly better: the first shell 5 s sooner, or a quarter more fire in the next 20 s, with the turn that is already made counted for
+    /// the way it is on. rule: m7-space-battle §10.12
+    /// </summary>
+    private bool ForLittle(Search s, Frame[]? before, bool astern, bool toPlace)
+    {
+        if (s.Q.Begun is not { } on || on.Kind != s.Attack.Post.Kind || !TurnsAbout(on, before, astern, toPlace)) return false;
+        s.Kept = true;
+        if (on.Turned) return true;
+        var (was, fire) = Shoots(s, k => on.Plan.Frames[Math.Min(on.From + k, on.Plan.Frames.Length - 1)].M, on.Plan.Frames.Length - on.From);
+        int lead = before?.Length ?? 0;
+        var (now, more) = Shoots(s, k => k < lead ? before![k].M : _frames[Math.Min(k - lead, _frames.Count - 1)].M, lead + _frames.Count);
+        return now + SoonerShellTicks > was && more * 100 <= fire * MoreShellsPercent;
+    }
+
+    /// <summary>The next ten seconds look quite different, or the way ends with the nose elsewhere.</summary>
+    private bool TurnsAbout(Begun on, Frame[]? before, bool astern, bool toPlace)
+    {
+        int lead = before?.Length ?? 0, all = lead + _frames.Count;
+        if (all == 0) return false;
+        var now = MindTicks < lead ? before![MindTicks].M : _frames.Count == 0 ? before![^1].M : _frames[Math.Min(MindTicks - lead, _frames.Count - 1)].M;
+        return astern != on.Plan.Astern || TurnsAbout(on.Plan, on.From, now.H) || toPlace && Off((_frames.Count > 0 ? _frames[^1] : before![^1]).M.H, on.Plan.Frames[^1].M.H) > EndsAboutDegrees * SpaceMath.Degree;
+    }
+
+    private static bool TurnsAbout(Plan was, int from, int now) => Off(was.Frames[Math.Clamp(from + MindTicks, 0, was.Frames.Length - 1)].M.H, now) > AboutDegrees * SpaceMath.Degree;
+    /// <summary>The same for two plans, the second one new.</summary>
+    public static bool TurnsAbout(Plan was, int from, Plan now) => was.Astern != now.Astern || TurnsAbout(was, from, now.Frames[Math.Min(MindTicks, now.Frames.Length - 1)].M.H);
+    private static int Off(int a, int b) => Math.Abs(SpaceMath.Delta(a, b));
+
+    /// <summary>After how many ticks a flight brings the first shell, and how much fire in the next 20 s. One that ends without a shell fires when it has turned there, or never when the target is out of reach.</summary>
+    private (long First, long Fire) Shoots(Search s, Func<int, Motion> at, int ticks)
+    {
+        var (c, target) = (s.Q.Class, s.Target!);
+        long first = -1, fire = 0;
+        for (int k = 0; k < ticks && (first < 0 || k < NextTicks); k += 5)
+        {
+            int f = Bears(c, at(k), target.Class, target.At(k));
+            if (f == 0) continue;
+            if (first < 0) first = k;
+            if (k < NextTicks) fire += f;
+        }
+        if (first >= 0) return (first, fire);
+        var (m, t) = (at(ticks - 1), target.At(ticks));
+        long far = Math.Max(0, SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) - c.LongReachMm);
+        return (ticks + c.QuarterTicks + far * 1000 / Flight.TopSpeed(c, s.Q.EngineHits), 0);
+    }
+
+    /// <summary>The guns that count bear: the flank of a side-on ship, the bow of any other big one, every side of a small one.</summary>
+    private int Bears(SpaceClass c, in Motion m, SpaceClass tc, in Motion t) => c.SideOn ? Fire(c, m, tc, t)
+        : !c.Small && Off(m.H, SpaceMath.Direction(t.Xmm - m.Xmm, t.Ymm - m.Ymm)) > SpaceMath.QuarterTurn / 2 || !Reaches(c, m, tc, t) ? 0
+        : SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) <= c.GoodRangeMm ? GoodWorth : FarWorth;
+}
