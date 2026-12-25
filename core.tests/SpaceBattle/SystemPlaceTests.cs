@@ -71,6 +71,8 @@ public class SystemPlaceTests
                         Assert.Equal(To(a.Middle.X, a.Middle.Y), b.Middle);
                         Assert.Equal(a.Circles.Select(c => (To(c.X, c.Y), c.R)), b.Circles.Select(c => ((c.X, c.Y), c.R)));
                     }
+                    var mark = (g with { Marks = ImmutableArray.Create(new GroundMark("Tabularium", 1_000_000, 2_000_000, 500_000)) }).Turned(degrees, mirrored).Marks.Single(); // m7-space-battle §31.9
+                    Assert.Equal((To(1_000_000, 2_000_000), 500_000L), ((mark.X, mark.Y), mark.ReachMm));
                     if (degrees is 0 or 180) for (int k = 0; k < 2; k++) Assert.Equal(To(g.Sides[k].X, g.Sides[k].Y), (t.Sides[degrees == 0 ? k : 1 - k].X, t.Sides[degrees == 0 ? k : 1 - k].Y));
                     // the wide one of the turned place is the turned one of the wide place
                     var (one, two) = (t.Wide, g.Wide.Turned(degrees, mirrored));

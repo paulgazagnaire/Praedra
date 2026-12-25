@@ -103,6 +103,28 @@ public class SpaceChaseStartTests(ITestOutputHelper output)
         Assert.Equal(stand, string.Join(" ", b.Ships.Where(s => s.Side == 1 && s.Order?.Kind != SpaceOrderKind.Retreat).Select(s => s.Class.Name)));
     }
 
+    // m7-pursuit C10: who runs, runs in two parties, the dearest ship in one and the second in the other: at every place they make for two places at the edge, far from each other, the others go with
+    // one of the two, and nobody runs back into the hunters
+    [Fact]
+    public void TwoWaysOut()
+    {
+        foreach (var place in SpaceGround.All(Design))
+            foreach (int apart in new[] { Real.Params.DoorsApartM, 0 })
+            {
+                var data = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { DoorsApartM = apart });
+                var b = SB.Create(SpaceScene.InChase(place, SpaceFleet.Parse("Mandate*2"), SpaceFleet.Parse("Dodger*2+Wasp*2"), 0, 2_600_000, 1, data) with { HotSide = 1 }, data, 1, false, true);
+                var hunter = b.Ships.First(s => s.Side == 0).M; var flees = new HuntedEnemy(1, new SimpleEnemy(1));
+                for (int k = 0; k < 30 && b.Ships.Any(s => s.Side == 1 && s.Order == null); k++) { foreach (var o in flees.Think(b.View(1))) b.Submit(o); b.Step(); }
+                var to = b.Ships.Where(s => s.Side == 1).OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).Select(s => (s, P: s.Order!.Points[^1])).ToArray();
+                long Between(int i, int j) => SpaceMath.Length(to[i].P.X - to[j].P.X, to[i].P.Y - to[j].P.Y) / 1000;
+                output.WriteLine($"{place.Id}, {apart} m: {Between(0, 1)} m between the two dearest, the others {Math.Min(Between(0, 2), Between(1, 2))} and {Math.Min(Between(0, 3), Between(1, 3))} m from one of them");
+                Assert.All(to, t => Assert.True(SpaceMath.Length(t.P.X - hunter.Xmm, t.P.Y - hunter.Ymm) > SpaceMath.Length(t.s.M.Xmm - hunter.Xmm, t.s.M.Ymm - hunter.Ymm), $"{place.Id}: {t.s.Class.Name} runs into the hunters"));
+                if (apart == 0) continue;
+                Assert.True(Between(0, 1) > apart * 3 / 4, $"{place.Id}: {Between(0, 1)} m between the two dearest"); // these places lie 800 m short of the edge
+                foreach (int k in new[] { 2, 3 }) Assert.True(Math.Min(Between(0, k), Between(1, k)) < apart * 3 / 4, $"{place.Id}: number {k} goes a way of its own");
+            }
+    }
+
     // m7-pursuit C8: whoever held the door leaves when the drives are cold and nobody is in sight, also when its fleet is the stronger one: there is nobody left to fight
     [Fact]
     public void NobodyInSightMeansGo()

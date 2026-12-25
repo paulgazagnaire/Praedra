@@ -15,10 +15,10 @@ public sealed class Veil : SkyPlace
     public override bool Pebbles => false;
 
     static readonly Vector3 Rose = new(1.0f, 0.30f, 0.46f), Teal = new(0.22f, 0.95f, 0.88f), Violet = new(0.62f, 0.34f, 1.0f), White = new(1.0f, 0.86f, 0.84f);
-    static CloudLook Pink(params (float X, float Z, float R)[] rounds) => new(rounds) { Form = CloudLook.Shape.Wisp, Wind = Wind, Lit = new(0.42f, 0.105f, 0.13f), Edge = new(0.30f, 0.10f, 0.26f), Body = new(0.030f, 0.0085f, 0.022f), Deep = new(0.005f, 0.0018f, 0.0065f), Coarse = 0.40f, Hard = 0.95f, Thick = 0.75f };
-    static CloudLook Purple(params (float X, float Z, float R)[] rounds) => Pink(rounds) with { Lit = new(0.25f, 0.105f, 0.30f), Edge = new(0.10f, 0.17f, 0.30f), Body = new(0.017f, 0.0085f, 0.032f), Deep = new(0.0035f, 0.0020f, 0.0090f) };
-    static CloudLook Green(params (float X, float Z, float R)[] rounds) => Pink(rounds) with { Lit = new(0.13f, 0.27f, 0.23f), Edge = new(0.15f, 0.12f, 0.27f), Body = new(0.0070f, 0.022f, 0.024f), Deep = new(0.0018f, 0.0052f, 0.0080f) };
-    static readonly Vector2 Wind = new Vector2(0.88f, 0.47f); // one wind for all of them: it blew the hollows open and tears at the clouds
+    static CloudLook Pink(params (float X, float Z, float R)[] rounds) => new(rounds) { Heads = CloudLook.Filled(rounds), Form = CloudLook.Shape.Heap, Wind = Wind, Lit = new(0.40f, 0.110f, 0.195f), Edge = new(0.30f, 0.10f, 0.26f), Body = new(0.051f, 0.0145f, 0.0374f), Deep = new(0.0075f, 0.0027f, 0.0098f), Coarse = 0.95f, Grain = 0.35f, Hard = 2.4f, Thick = 1.2f };
+    static CloudLook Purple(params (float X, float Z, float R)[] rounds) => Pink(rounds) with { Lit = new(0.25f, 0.105f, 0.30f), Edge = new(0.10f, 0.17f, 0.30f), Body = new(0.029f, 0.0145f, 0.0544f), Deep = new(0.0053f, 0.0030f, 0.0135f) };
+    static CloudLook Green(params (float X, float Z, float R)[] rounds) => Pink(rounds) with { Lit = new(0.13f, 0.27f, 0.23f), Edge = new(0.15f, 0.12f, 0.27f), Body = new(0.0119f, 0.0374f, 0.0408f), Deep = new(0.0027f, 0.0078f, 0.0120f) };
+    static readonly Vector2 Wind = new Vector2(0.71f, 0.38f); // one wind for all of them: it blew the hollows open and tears at the clouds
     public override IEnumerable<CloudLook> Clouds() =>
     [
         // the bank: two strands with holes between them, across the way in from the south; the lower one trails off over 3 km
@@ -26,11 +26,11 @@ public sealed class Veil : SkyPlace
         // the horseshoe: open to the east, one can lie in it
         Purple((2050, -2350, 370), (1400, -2480, 500), (740, -2000, 540), (430, -1300, 480), (760, -620, 460), (1400, -260, 400), (2020, -60, 270), (2680, -2050, 230), (3200, -1780, 150)) with { Seed = 2, High = 330, Stars = [new(760, -1500, 40, Violet, 1000)], Lightning = 5 },
         // the tower: high, steep and dense
-        Green((-4550, -3150, 560), (-3900, -2800, 700), (-4550, -2350, 420), (-3350, -2250, 400), (-3900, -3520, 380), (-2820, -1980, 240)) with { Seed = 3, High = 560, Coarse = 0.5f, Hard = 1.3f, Uneven = 0.35f, Stars = [new(-4000, -2750, 180, Teal, 1300, 0.6f)] },
+        Green((-4550, -3150, 560), (-3900, -2800, 700), (-4550, -2350, 420), (-3350, -2250, 400), (-3900, -3520, 380), (-2820, -1980, 240)) with { Heads = [], Seed = 3, High = 560, Coarse = 0.75f, Hard = 2.6f, Uneven = 0.35f, Stars = [new(-4000, -2750, 180, Teal, 1300, 0.6f)] },
         // the torn one, with a hole in it
-        Pink((4080, 1200, 470), (4720, 1480, 430), (5150, 2100, 520), (4950, 2850, 420), (4180, 3300, 260), (3420, 1560, 330), (3080, 2060, 210), (5760, 2560, 300), (6260, 2880, 190)) with { Seed = 4, High = 300, Hard = 0.8f, Thick = 0.62f, Uneven = 0.5f, Stars = [new(4250, 2250, -120, White, 1500, 1)] },
+        Pink((4080, 1200, 470), (4720, 1480, 430), (5150, 2100, 520), (4950, 2850, 420), (4180, 3300, 260), (3420, 1560, 330), (3080, 2060, 210), (5760, 2560, 300), (6260, 2880, 190)) with { Seed = 4, High = 300, Hard = 2.1f, Thick = 0.9f, Uneven = 0.5f, Stars = [new(4250, 2250, -120, White, 1500, 1)] },
         // a small dense one, and its paler sister that the wind has drawn out to a tail
-        Purple((-720, 4120, 500), (-1180, 4340, 310), (-260, 4020, 350), (180, 4300, 210)) with { Seed = 5, High = 380, Hard = 1.6f, Thick = 1.2f, Coarse = 0.55f, Stars = [new(-600, 4200, 100, Rose, 700)] },
+        Purple((-720, 4120, 500), (-1180, 4340, 310), (-260, 4020, 350), (180, 4300, 210)) with { Seed = 5, High = 380, Hard = 3, Thick = 1.5f, Coarse = 0.9f, Stars = [new(-600, 4200, 100, Rose, 700)] },
         Green((1000, 4700, 420), (1500, 4860, 390), (2020, 5060, 330), (2520, 5300, 260), (3020, 5560, 190), (3500, 5820, 130)) with { Seed = 6, High = 260 },
     ];
 

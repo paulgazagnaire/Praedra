@@ -34,13 +34,13 @@ public sealed partial class ComputerAdmiral
             {
                 int h = SpaceMath.Turn / Math.Max(1, _p.Big.Count) * nth++;
                 long r = _p.Big.Count == 1 ? 0 : BesideMm;
-                var to = Spot(s.Class, (SpaceMath.Scale(r, SpaceMath.Sin(h)), SpaceMath.Scale(r, SpaceMath.Cos(h))));
+                var to = Spot(s, (SpaceMath.Scale(r, SpaceMath.Sin(h)), SpaceMath.Scale(r, SpaceMath.Cos(h))));
                 Send(s, to, null); sent.Add(to);
                 continue;
             }
             int q = Square(s, sent);
             _square[s.Id] = q; sent.Add(_squares[q]);
-            Send(s, Spot(s.Class, _squares[q]), null);
+            Send(s, Spot(s, _squares[q]), null);
         }
     }
 

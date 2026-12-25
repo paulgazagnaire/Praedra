@@ -23,14 +23,17 @@ public partial class SpaceCommand
         if (Watching && !_begun && !Opening && !Over && _page == null && _host.Paused) TogglePause(); // nobody has ships to place: it begins by itself
         bool may = Watching && !Over && !Opening && _page == null && !_host.Paused && _card == null && _real - _handAt >= _screen.WatcherRestsMs / 1000f; if (Over && _films) { _films = false; Shown(); return; } /* the last ship is shown by the end of the battle itself */ if (!may) { if (_films) Hands(); return; }
         if (_films && _now1.What != "breaks" && Broke(_now1.Ship)) { _now1 = _now1 with { What = "breaks" }; _sceneAt = _real; } // the one it shows breaks: it stays for that
-        float age = _real - _sceneAt; bool begins = !_films, big = _films && age >= LeavesAll && _now1.What != "breaks" && _log.Deaths.Any(d => d.At <= _clock && d.At > _clock - 2 && Great(d.Ship)); if (begins || big || age >= _screen.ShotLeastMs / 1000f)
+        _gone1 = _films && !ToSee(_now1.Ship) ? _gone1 + dt : 0; float age = _real - _sceneAt; bool begins = !_films, none = _gone1 > LooksOn, big = _films && age >= LeavesAll && _now1.What != "breaks" && _log.Deaths.Any(d => d.At <= _clock && d.At > _clock - 2 && Great(d.Ship)); if (begins || big || none || age >= _screen.ShotLeastMs / 1000f)
         {
             var all = Scenes().Select(s => s with { Worth = s.Worth * (s.What != "breaks" && s.Ship != _now1.Ship && _filmed.TryGetValue(s.Ship, out float ago) && _real - ago < 25 ? 0.6f : 1) }).OrderByDescending(s => s.Worth).ThenBy(s => s.Ship).ToArray(); if (all.Length == 0) return;
             float still = all.Where(s => s.Ship == _now1.Ship).Select(s => s.Worth).DefaultIfEmpty(0).Max(); var other = all.FirstOrDefault(s => s.Ship != _now1.Ship, all[0]);
-            if (begins || big) To(all[0]); else if (other.Ship != _now1.Ship && (other.Worth > still * 1.4f || age >= _screen.ShotMostMs / 1000f)) To(other); else if (age >= _screen.ShotMostMs / 1000f) To(all[0]);
+            if (begins || big) To(all[0]); else if (other.Ship != _now1.Ship && (none || other.Worth > still * 1.4f || age >= _screen.ShotMostMs / 1000f)) To(other); else if (age >= _screen.ShotMostMs / 1000f) To(all[0]);
         }
         if (!_films) return; _filmed[_now1.Ship] = _real; _aim1 = _aim1.Lerp(Aim1(), 1 - MathF.Exp(-dt * 1.6f)); if (!_eye.Rides) _eye.Spin(_circles1 * dt); // it goes slowly round what it shows
     }
+    float _gone1; const float LooksOn = 1.5f; // since when there is nothing left of what it shows; seconds it still looks at the place
+    /// <summary>There is something to see of this ship: it stands in the picture as a ship, or it burns, breaks and drifts apart. One that has jumped is gone.</summary>
+    public bool ToSee(int ship) => _log.Deaths.FirstOrDefault(d => d.Ship == ship && d.At <= _clock) is { At: > 0 } d ? _clock < d.At + SpaceWar.Burns(_log.Ships[ship].Length) + 4 : _s.Ships[ship].Node.Visible && _s.Ships[ship].Shown > 0.5f;
     const float LeavesAll = 2.5f; // seconds after which it leaves everything for a great ship that breaks somewhere else
     bool Great(int ship) => ship < _log.Ships.Length && _log.Ships[ship].Length > 600; bool Broke(int ship) => _log.Deaths.Any(d => d.Ship == ship && d.At <= _clock);
     /// <summary>The watcher's hand takes the camera: the picture stands where it is and comes up again to where he always looks from.</summary>

@@ -7,7 +7,7 @@ namespace PraedraViewer.Battle.Space;
 
 /// <summary>
 /// For our own check (`-- --space-door PICTURE.png`): from the main menu to a battle, to its end and back with nothing but real clicks, and every button on the way pressed once. The battle itself runs faster than a player's.
-/// Pictures PICTURE-N.png of every page. only=page: no battle, only the page before it, in half a minute; only=wings: only the battle with squadrons aboard both fleets; only=fights:7: the named fights from the eighth on, each to its end; only=again: one battle again and again from its card, 24 times; only=sweep: the same while the memory is swept a thousand times a second, which presses out faults that kill the game once in a night; only=task: The Convoy, from the corner that says what it is about to the card that says that it got through; only=watch: two computer Admirals fight The Convoy, and the player only watches, to the card; only=often: twelve battles one after the other. Leaves with 1 when something is not where it should be.
+/// Pictures PICTURE-N.png of every page. only=page: no battle, only the page before it, in half a minute; only=admirals: only who leads the fleets; only=wings: only the battle with squadrons aboard both fleets; only=fights:7: the named fights from the eighth on, each to its end; only=again: one battle again and again from its card, 24 times; only=sweep: the same while the memory is swept a thousand times a second, which presses out faults that kill the game once in a night; only=task: The Convoy, from the corner that says what it is about to the card that says that it got through; only=watch: two computer Admirals fight The Convoy, and the player only watches, to the card; only=often: twelve battles one after the other. Leaves with 1 when something is not where it should be.
 /// </summary>
 public partial class SpaceDoorCheck : Node
 {
@@ -35,6 +35,18 @@ public partial class SpaceDoorCheck : Node
     /// <summary>The pointer goes there and does nothing.</summary>
     IEnumerable<bool> Hover(string name) { var at = Page?.Where(name); Check($"\"{name}\" is on the page", at != null); if (at == null) yield break; var to = Main.GetViewport().GetScreenTransform() * at.Value.GetCenter(); Input.ParseInputEvent(new InputEventMouseMotion { Position = to, GlobalPosition = to }); _until = 1.5; yield return true; }
     IEnumerable<bool> Drawn() { foreach (bool b in Until(() => Page?.Drawn == true, 30)) yield return b; Check("the charts are drawn", Page?.Drawn == true); }
+    /// <summary>Each fight has its two Admirals; a click on one opens the list of all who could be it, everybody in it can be taken, "No Admiral" too, and a click beside it closes it. It stays the same fight, and the next one has its own two again. 79-the-admiral-has-a-face 1</summary>
+    IEnumerable<bool> Leaders()
+    {
+        foreach (bool b in Hover("start")) yield return b; /* away from a ship: its picture lies over the last lines of the list */ var pairs = new HashSet<string>(); foreach (string f in Page.Names.Where(n => n.StartsWith("fight ")).ToArray()) { foreach (bool b in On(f)) yield return b; var (h, c) = Page.Admirals; if (!LeaderArt.Has(h) || !LeaderArt.Has(c)) Check($"{f} has two Admirals with a face: '{h}' and '{c}'", false); pairs.Add(h + c); } Check($"the fights have {pairs.Count} pairs of Admirals", pairs.Count > 5); string fight = Page.Now.Fight; var usual = Page.Admirals; foreach (bool b in Shot("the last fight with its two Admirals")) yield return b;
+        foreach (int side in new[] { 0, 1 })
+        {
+            foreach (bool b in On($"admiral {side}")) yield return b; var all = Page.Names.Where(n => n.StartsWith($"admiral {side} ")).ToArray(); Check($"the list of side {side} has {all.Length - 1} Admirals and none", all.Length - 1 >= (side == 0 ? 9 : 6) && all[^1].EndsWith("No Admiral")); foreach (bool b in Shot($"who can lead side {side}")) yield return b;
+            foreach (string one in all) { if (Page.Where(one) == null) foreach (bool b in On($"admiral {side}")) yield return b; foreach (bool b in On(one)) yield return b; string now = side == 0 ? Page.Admirals.Hand : Page.Admirals.Collective, want = one[10..]; if (now != (want == "No Admiral" ? "" : want)) Check($"a click on {want} takes him: '{now}'", false); }
+        }
+        Check($"it is still {fight}, with nobody aboard", Page.Now.Fight == fight && Page.Admirals == ("", "")); foreach (bool b in Shot("no Admirals")) yield return b; foreach (bool b in On("admiral 0")) yield return b; Press(new Vector2(200, 700)); _until = 0.2; yield return true; Check("a click beside the list closes it and does nothing else", Page.Where("admirals close") == null && Page.Now.Fight == fight);
+        foreach (bool b in On("fight " + fight)) yield return b; Check("the fight has its own two again", Page.Admirals == usual);
+    }
     /// <summary>Every place, both arrows, every class of both sides, eight at the most, away again, squadrons, fair enemies, the switches, a surprise; and the page is as it was after coming back.</summary>
     IEnumerable<bool> ThePage()
     {
@@ -151,6 +163,36 @@ public partial class SpaceDoorCheck : Node
         var task = Battle.View.Scene.Task; Battle.Host.Mine = new Sender(task); string says = ""; GetViewport().Disable3D = true; Key(Godot.Key.Space); Battle.Host.Speed = 20; double until = Time.GetTicksMsec() + 240000; while (!Battle.Ended && Time.GetTicksMsec() < until) { _until = 0.2; yield return true; if (Battle.TaskSays != "") says = Battle.TaskSays; if (Battle.Paused && !Battle.Ended) Key(Godot.Key.Space); } GetViewport().Disable3D = false;
         Check($"the last word of the clock: {says}", says != ""); Check($"it ended with its task: {Battle.View.Result?.Reason}, {Battle.CardSays}", Battle.Ended && Battle.CardSays.Contains("onvoy")); _until = 1.5; yield return true; foreach (bool b in Shot("the card of the convoy")) yield return b; foreach (bool b in Card("new")) yield return b;
     }
+    /// <summary>Every fight of the list that has a task, or the one named, led by two computers to its end: everything that stood under the clock and in the corner, a picture of the start, of every new word and of the card. rule: m7-space-battle §31.7 to §31.9</summary>
+    IEnumerable<bool> Tasks(string only)
+    {
+        foreach (bool b in Hover("start")) yield return b; string design = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data", "design"); foreach (var f in Praedra.Core.SpaceBattle.SpaceFight.All(design).Where(f => f.Task != "" && (only == "" || f.Id == only)))
+        {
+            foreach (bool b in All(On("fight " + f.Id), On("start"))) yield return b; _until = 0.5; yield return true; foreach (bool b in There()) yield return b; if (Battle?.Raised != true) yield break; _until = 6; yield return true; foreach (bool b in Shot($"{f.Id}: {string.Join(" | ", Battle.Corner)}")) yield return b;
+            var leads = new Praedra.Core.SpaceBattle.ComputerAdmiral(Battle.Side, Praedra.Core.SpaceBattle.AdmiralGrade.Normal, 7); var duty = Battle.View.Scene.Task; Battle.Host.Mine = duty.Side == Battle.Side ? leads : duty.Kind switch { Praedra.Core.SpaceBattle.SpaceTaskKind.Hold => new Goer(Battle.Side, duty.Place.Value), Praedra.Core.SpaceBattle.SpaceTaskKind.Raid => new Raider(Battle.Side, duty, leads), _ => leads }; var said = new HashSet<string>(); if (Battle.Paused) Key(Godot.Key.Space); double until = Time.GetTicksMsec() + 420000; GetViewport().Disable3D = true; Battle.Host.Speed = 20;
+            while (!Battle.Ended && Time.GetTicksMsec() < until)
+            {
+                _until = 0.1; yield return true; if (Battle.Paused && !Battle.Ended) Key(Godot.Key.Space); string bare = System.Text.RegularExpressions.Regex.Replace(Battle.TaskSays, "[0-9]+", "0"); if (bare == "" || Battle.Ended || !said.Add(bare)) continue;
+                Battle.Host.Speed = 1; GetViewport().Disable3D = false; _until = 1; yield return true; foreach (bool b in Shot($"at {Battle.View.Tick / 10} s: {Battle.TaskSays} | {string.Join(" | ", Battle.Corner)}")) yield return b; GetViewport().Disable3D = true; Battle.Host.Speed = 20;
+            }
+            GetViewport().Disable3D = false; Check($"{f.Id} ended: {Battle.View.Result}", Battle.Ended); _until = 1.5; yield return true; foreach (bool b in All(Shot($"its card: {Battle.CardSays}"), Card("new"))) yield return b; if (Page == null) yield break;
+        }
+    }
+    /// <summary>Everybody goes to the place that the battle is about, the big ones round its middle, and fires from there.</summary>
+    sealed class Goer(int side, Praedra.Core.SpaceBattle.GroundMark goal) : Praedra.Core.SpaceBattle.ISpaceCommander
+    {
+        bool _sent; public IReadOnlyList<Praedra.Core.SpaceBattle.SpaceOrder> Think(Praedra.Core.SpaceBattle.SpaceView v) { if (_sent) return []; _sent = true; return v.Ships.Where(s => s.Side == side).Select((s, i) => Praedra.Core.SpaceBattle.SpaceOrder.Move(s.Id, (goal.X + (i % 3 - 1) * 1_200_000L, goal.Y + goal.ReachMm * 3 / 5 + i / 3 * 700_000L))).ToList(); }
+    }
+    /// <summary>A computer leads the raid until it has found the raid's prey; then everybody fires at that and nothing else, and when it is burnt everybody goes home at once.</summary>
+    sealed class Raider(int side, Praedra.Core.SpaceBattle.SpaceTask task, Praedra.Core.SpaceBattle.ISpaceCommander leads) : Praedra.Core.SpaceBattle.ISpaceCommander
+    {
+        bool _found, _home;
+        public IReadOnlyList<Praedra.Core.SpaceBattle.SpaceOrder> Think(Praedra.Core.SpaceBattle.SpaceView v)
+        {
+            var own = v.Ships.Where(s => s.Side == side); if (v.TaskLeft == 0) { if (_home) return []; _home = true; return own.Select(s => Praedra.Core.SpaceBattle.SpaceOrder.Retreat(s.Id)).ToList(); }
+            var prey = task.Ships.Where(i => v.Ship(i) != null).ToArray(); if (prey.Length == 0) return _found ? [] : leads.Think(v); if (_found) return []; _found = true; return own.Select(s => Praedra.Core.SpaceBattle.SpaceOrder.Attack(s.Id, prey[0])).ToList();
+        }
+    }
     /// <summary>The warships stay where they are and fire, the convoy is sent off when its drives are ready.</summary>
     sealed class Sender(Praedra.Core.SpaceBattle.SpaceTask task) : Praedra.Core.SpaceBattle.ISpaceCommander
     {
@@ -186,8 +228,8 @@ public partial class SpaceDoorCheck : Node
     IEnumerable<bool> Steps()
     {
         _until = 1; yield return true; foreach (bool b in Names()) yield return b; foreach (bool b in Lists()) yield return b; if (OS.GetCmdlineUserArgs().Contains("only=lists")) yield break;
-        foreach (bool b in All(Click("Battle test mode"), On("old"), Shot("the old battle"), Click("The new battle"), Drawn(), Shot("the page"), Hover("add 0 Mandate"), Shot("a ship under the pointer"))) yield return b; Check("the page lists the fights", Page != null && Page.Names.Any(n => n.StartsWith("fight "))); if (Page == null) yield break; string only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("only=")); if (only == "only=tour") { foreach (bool b in Tour()) yield return b; yield break; } if (only == "only=often") { foreach (bool b in Often()) yield return b; yield break; } if (only is "only=again" or "only=sweep") { foreach (bool b in Again(only == "only=sweep")) yield return b; yield break; } if (only == "only=watch") { foreach (bool b in Watches()) yield return b; yield break; } if (only == "only=task") { foreach (bool b in Convoy()) yield return b; yield break; } if (only?.StartsWith("only=fights") == true) { foreach (bool b in Fights(int.TryParse(only["only=fights".Length..].TrimStart(':'), out int from) ? from : 0)) yield return b; yield break; } if (only == "only=wings") { foreach (bool b in Wings()) yield return b; yield break; }
-        foreach (bool b in ThePage()) yield return b; if (only == "only=page") yield break; foreach (bool b in Wings()) yield return b;
+        foreach (bool b in All(Click("Battle test mode"), On("old"), Shot("the old battle"), Click("The new battle"), Drawn(), Shot("the page"), Hover("add 0 Mandate"), Shot("a ship under the pointer"))) yield return b; Check("the page lists the fights", Page != null && Page.Names.Any(n => n.StartsWith("fight "))); if (Page == null) yield break; string only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("only=")); if (only == "only=tour") { foreach (bool b in Tour()) yield return b; yield break; } if (only == "only=often") { foreach (bool b in Often()) yield return b; yield break; } if (only is "only=again" or "only=sweep") { foreach (bool b in Again(only == "only=sweep")) yield return b; yield break; } if (only == "only=watch") { foreach (bool b in Watches()) yield return b; yield break; } if (only?.StartsWith("only=tasks") == true) { foreach (bool b in Tasks(only.Split(':').ElementAtOrDefault(1) ?? "")) yield return b; yield break; } if (only == "only=task") { foreach (bool b in Convoy()) yield return b; yield break; } if (only?.StartsWith("only=fights") == true) { foreach (bool b in Fights(int.TryParse(only["only=fights".Length..].TrimStart(':'), out int from) ? from : 0)) yield return b; yield break; } if (only == "only=wings") { foreach (bool b in Wings()) yield return b; yield break; }
+        foreach (bool b in Leaders()) yield return b; if (only == "only=admirals") yield break; foreach (bool b in ThePage()) yield return b; if (only == "only=page") yield break; foreach (bool b in Wings()) yield return b;
         foreach (bool b in All(On("help"), Shot("its controls"), Click("Close"), On("help"))) yield return b; Key(Godot.Key.Escape); _until = 0.5; yield return true; Check("Escape closes the controls", Find<Button>(b => b.Text == "Close") == null && Page != null); foreach (bool b in All(On("back"))) yield return b; Check("Back leads to the main menu", Page == null); foreach (bool b in Click("Battle test mode")) yield return b;
         foreach (bool b in First()) yield return b; _until = 2; yield return true; foreach (bool b in Shot("the loading picture")) yield return b;
         var drawn = new List<(ulong Start, ulong Dice)>(); void Draws() { if (Battle != null) drawn.Add((Battle.Start, Battle.Seed)); } foreach (bool b in There()) yield return b; Draws(); foreach (bool b in All(Ask(), Shot("the question mark in the battle"), Click("Back to the battle"), Ask(), Click("Leave the battle"))) yield return b; Check("Leave the battle leads to the page", Battle == null && Page != null);

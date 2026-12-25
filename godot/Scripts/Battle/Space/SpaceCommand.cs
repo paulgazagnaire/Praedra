@@ -48,7 +48,7 @@ public partial class SpaceCommand : Control
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0; string file = byHand ? null : SpaceRecords.New(Setup);
         _make = () => Task.Run(() =>
         {
-            string design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = Chase?.Scene ?? Choice?.Scene(design, rules, Start) ?? SpaceGroundFile.Scene(design, Setup, rules).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, Leads(scene), byHand, Watching) { Keeps = file, Chase = Chase, Mine = Watching ? Other(scene) : null };
+            string design = System.IO.Path.Combine(data, "design"); Leaders(data); var rules = Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = Chase?.Scene ?? Choice?.Scene(design, rules, Start) ?? SpaceGroundFile.Scene(design, Setup, rules).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, Leads(scene), byHand, Watching) { Keeps = file, Chase = Chase, Mine = Watching ? Other(scene) : null };
             Rules.SpaceMath.Direction(1, 2); // its tables take a third of a second: not in the first picture
             var log = SpaceLog.Start(scene, rules, host.First, screen); log.Home = Chase == null ? Choice?.Over ?? FoughtAt : null; foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); Plans(log.Ships.Where(s => s.Hand).Select(s => s.Class)); return (baked, host, log);
         });
@@ -59,17 +59,17 @@ public partial class SpaceCommand : Control
     IEnumerable<string> Begin()
     {
         (var baked, _host, _log) = _making.Result; _view = _host.First; AddChild(_s = new SpaceScene { Visible = false }); MoveChild(_s, 0); foreach (string p in _s.Raise(baked, new SpaceParts(6))) yield return p; yield return "what is on"; _s.AddChild(_ink = new SpaceInk(false)); _s.AddChild(_over = new SpaceInk(true));
-        AddChild(_words = new Overlay { MouseFilter = MouseFilterEnum.Ignore, Paint = Write }); _words.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(_words = new Overlay { MouseFilter = MouseFilterEnum.Ignore, Paint = Write }); _words.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MarkPlace();
         for (int i = 0; i < _log.Ships.Length; i++) _s.Ships[i].Flight.Guess(_log.Ahead(i, _view));
         if (ByHand > 0 && Fought > 0) { _host.Paused = false; while (_view.Tick * SpaceLog.Tenth < Fought && _view.Result == null) { Script(); _host.Work(true); Take(); } _host.Paused = true; _clock = _s.Now = Fought; _begun = true; }
         // it opens on ten kilometres with the player's own ships in the lower third (check C2)
         _s.Turn = 0; _eye.Radius = _s.Radius; _eye.Whole = _s.WholeView(); var own = _s.Ships.Where(s => s.You).Select(s => s.Flight.Place(_clock)).ToArray(); var mid = own.Aggregate(Vector3.Zero, (a, b) => a + b) / own.Length + Vector3.Forward * 1000;
         // and with the circle and the name of the nearest one above the help line (57-played-by-hand, point 8)
         var last = _s.Ships.Where(s => s.You).MaxBy(s => s.Flight.Place(_clock).Z); var size = GetViewportRect().Size; float up = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), room = (size.Y / 2 - BarHigh) * SpaceEye.Fighting / size.X / up * 0.92f - last.Kind.Length * RingWide; mid.Z = Math.Max(mid.Z, last.Flight.Place(_clock).Z - room); _eye.Set(mid, SpaceEye.Fighting, 0);
-        _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; yield return "the first seconds"; foreach (string p in _s.Warm()) yield return p;
+        _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; foreach (string who in _admirals) LeaderArt.For(who, LeaderArt.Setting.ShipWindow); yield return "the first seconds"; foreach (string p in _s.Warm()) yield return p;
         // whatever was needed only to build the scene goes now, in the last picture of the loading screen; during the battle the clean-ups of memory happen beside it and in small pieces
         GC.Collect(); _latency = System.Runtime.GCSettings.LatencyMode; System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
-        foreach (var c in Enum.GetValues<TacticalLook.Cursor>()) TacticalLook.CursorTexture(c); Choose([FirstShip()]); Panels(); GrabFocus(); _loading?.QueueFree(); _loading = null; OpenUp(); _ready = true; Where(); // whoever clicked in the menu and waits has not moved it since (65-first-fight-without-fighters, C9)
+        foreach (var c in Enum.GetValues<TacticalLook.Cursor>()) TacticalLook.CursorTexture(c); Choose([FirstShip()]); FacePane(); Panels(); GrabFocus(); _loading?.QueueFree(); _loading = null; OpenUp(); _ready = true; Where(); // whoever clicked in the menu and waits has not moved it since (65-first-fight-without-fighters, C9)
     }
     /// <summary>Where the pointer is after something else had it.</summary>
     void Where() { if (ByHand == 0 && GetViewportRect().HasPoint(GetViewport().GetMousePosition())) _mouse = GetViewport().GetMousePosition(); }
@@ -145,7 +145,7 @@ public partial class SpaceCommand : Control
                 case Rules.TurnLanded l: var by = _shotBy.Remove(l.N, out var shot) ? shot : (Ship: -1, Gun: Rules.GunKind.Heavy); if (l is { Hits: > 0, Target: >= 0 }) { if (!_hits.TryGetValue(l.Target, out var hits)) _hits[l.Target] = hits = new(); hits.RemoveAll(h => l.Tick - h.Tick >= Pause); hits.Add((l.Tick, by.Ship, by.Gun)); } break;
                 case Rules.PlanMade p: _awaits.Remove(p.Ship); if (!_newest.ContainsKey(p.Ship)) _held.Remove(p.Ship); break;
             }
-        foreach (var e in events) if (!_log.AboutCraft(e)) Tell(e); else TellCraft(e); Leavers(); Behind(); if (!Watching && !Over) TellWaits();
+        foreach (var e in events) if (!_log.AboutCraft(e)) Tell(e); else TellCraft(e); Leavers(); Behind(); if (!Watching && !Over) TellWaits(); Moments(events);
         foreach (int i in _awaits.Where(i => _view.Ship(i)?.Order == null).ToArray()) { _awaits.Remove(i); if (!_newest.ContainsKey(i)) _held.Remove(i); }
     }
 
@@ -181,6 +181,7 @@ public partial class SpaceCommand : Control
     SpaceLoading Loading()
     {
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"), design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data);
-        if (Chase == null) return SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, rules, over: Choice?.Over, found: Choice == null || Rules.SpaceFight.All(design).Any(f => f.Id == Choice.Fight && f.Fleets.IsEmpty) ? null : g => Choice.On(g, rules)); return SpaceLoading.Of(design, PlaceOf(design), Side, [Chase.Scene.Fleet(0, rules), Chase.Scene.Fleet(1, rules)], rules, HuntsMe ? "They came after you, and your jump drives are still hot." : "They fled here. You come out right behind them.", found: _ => Chase.Scene.Ground);
+        if (Chase == null) return SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, rules, over: Choice?.Over, found: Choice == null || Rules.SpaceFight.All(design).Any(f => f.Id == Choice.Fight && f.Fleets.IsEmpty) ? null : g => Choice.On(g, rules)); return SpaceLoading.Of(design, PlaceOf(design), Side, [Chase.Scene.Fleet(0, rules), Chase.Scene.Fleet(1, rules)], rules, HuntsMe ? "They came after you, and your jump drives are still hot." : "They fled here. You come out right behind them.",
+            chase: Chase.Scene.Ground with { Sides = HuntsMe ? [Chase.Scene.Ground.Sides[1], Chase.Scene.Ground.Sides[0]] : Chase.Scene.Ground.Sides }, hunts: !HuntsMe);
     }
 }

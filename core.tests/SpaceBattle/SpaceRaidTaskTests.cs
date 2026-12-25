@@ -1,0 +1,100 @@
+using System.Collections.Immutable;
+using Praedra.Core.SpaceBattle;
+using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
+using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
+
+namespace Praedra.Core.Tests.SpaceBattle;
+
+/// <summary>Burn it and get home, and nobody leaves this place: the two other tasks. rule: m7-space-battle §31.7, §31.8</summary>
+public class SpaceRaidTaskTests
+{
+    private static readonly string Data = Path.Combine(TestData.RepoRoot, "data"), Design = Path.Combine(Data, "design");
+    private static readonly SpaceData Real = SpaceData.Load(Data, SpaceParams.Load(Design));
+
+    /// <summary>A Tender and a Mandate in the middle; a Homeward and two Rakes that came for the Tender lie at the edge.</summary>
+    private static SB Yard() => SB.Create(Open with
+    {
+        Ships = ImmutableArray.Create(At("Mandate", 0, 4500, 0), At("Tender", 0, 6900, 0), At("Homeward", -2000, -7050, 180), At("Rake", 0, -7350, 180), At("Rake", 2000, -7050, 180)),
+        Task = new SpaceTask(SpaceTaskKind.Raid, 0, ImmutableArray.Create(1), 100_000_000, 50),
+    }, Real, 1, true, true);
+
+    private static void Until(SB b, Func<bool> there, int most = 3000) { for (int end = b.Tick + most; !there() && b.Tick < end;) b.Step(); Assert.True(there(), $"not until tick {b.Tick}"); }
+
+    // m7-space-battle T346: the Tender is burnt and at least half of the raiders by cost are home: won, in the tick in which the last of them jumps; fewer, or the Tender lives: lost
+    [Theory]
+    [InlineData(true, 0, 1)]
+    [InlineData(true, 1, 1)]
+    [InlineData(true, 2, 0)]
+    [InlineData(false, 0, 0)]
+    public void BurnItAndGetHome(bool burnt, int lost, int winner)
+    {
+        var b = Yard(); var task = b.Scene.Task!;
+        b.Step();
+        if (burnt) b.Ships[1].Hull = 0;
+        for (int i = 0; i < lost; i++) b.Ships[3 - i].Hull = 0; // a Rake first, then the Homeward
+        for (int i = 0; i < 5; i++) b.Step();
+        Assert.Null(b.Result); // burnt is not home yet
+        Assert.Equal((burnt ? 0 : 1, burnt ? 0 : 1), (b.View(0).TaskLeft, b.View(1).TaskLeft)); // both sides know
+        for (int i = 2; i < 5; i++) if (!b.Ships[i].Gone) b.Submit(SpaceOrder.Retreat(i));
+        Until(b, () => b.Result != null);
+        Assert.Equal(b.Ships.Where(s => s.Side == 1).Max(s => s.Tally.GoneAt), b.Tick);
+        Assert.Equal((winner, SpaceEndReason.Task), (b.Result!.Winner, b.Result.Reason));
+        Assert.Equal(winner == 1, burnt && task.RaidersLeft(b.Ships) >= 50);
+    }
+
+    // m7-space-battle T347: a ship in its dock does not jump, whoever tells it to; and when all raiders are destroyed the battle is over as any other
+    [Fact]
+    public void InItsDock()
+    {
+        var b = Yard();
+        b.Ships[1].M.Y = 7_350_000_000;
+        b.Submit(SpaceOrder.Retreat(1));
+        for (int i = 0; i < 1200; i++) b.Step();
+        Assert.False(b.Ships[1].Gone);
+        b.Ships[1].Hull = 0; foreach (int i in new[] { 2, 3, 4 }) b.Ships[i].Hull = 0;
+        Until(b, () => b.Result != null, 5);
+        Assert.Equal((0, SpaceEndReason.Destroyed), (b.Result!.Winner, b.Result.Reason));
+    }
+
+    // m7-space-battle T348: who came to stop an escort keeps everybody here from the first tick on with his field, nobody has to switch it on; in a battle without such a task it is by itself
+    [Fact]
+    public void NobodyLeavesFromTheStart()
+    {
+        SB Fall(SpaceTask? task)
+        {
+            var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Subpoena", 0, 0, 0), At("Homeward", 0, 7350, 0), At("Writ", -3000, -6000, 0)), Task = task }, Real, 1, true, true);
+            b.Submit(SpaceOrder.Retreat(1));
+            for (int i = 0; i < 100; i++) b.Step();
+            return b;
+        }
+        var held = Fall(new SpaceTask(SpaceTaskKind.Escort, 1, ImmutableArray.Create(1), 0));
+        Assert.Equal((FieldSwitch.On, JumpHold.Field), (held.Ships[0].FieldSwitch, held.Ships[1].JumpHeld));
+        Assert.Equal(FieldSwitch.Self, Fall(null).Ships[0].FieldSwitch);
+        held.Ships[0].Hull = 0; // the field is gone with its ship, and the Homeward with it
+        held.Step(); Assert.Null(held.Result);
+        Until(held, () => held.Result != null, 400);
+        Assert.Equal((1, true), (held.Result!.Winner, held.Ships[1].Fate is ShipFate.Left or ShipFate.OnField));
+    }
+
+    // m7-space-battle T349: the file says it, and the record keeps it: the same battle ends in the same tick when it is fought again
+    [Fact]
+    public void WrittenDownAndFoughtAgain()
+    {
+        var scene = SpaceFight.Load(Design, "night-shift").Scene(Design, Real, 4);
+        Assert.Equal((SpaceTaskKind.Raid, 0, 50), (scene.Task!.Kind, scene.Task.Side, scene.Task.Home));
+        Assert.Equal("Tender", scene.Ships[scene.Task.Ships.Single()].Class);
+        var b = SB.Create(scene, Real, 3);
+        foreach (var s in b.Ships.Where(s => s.Side == 1)) b.Submit(SpaceOrder.Retreat(s.Id));
+        while (b.Result == null) b.Step();
+        Assert.Equal(0, b.Result.Winner); Assert.NotEqual(SpaceEndReason.Destroyed, b.Result.Reason); // home without having done anything
+        var record = SpaceRecord.Of(b.Record.Lines());
+        Assert.Equal((b.Scene.Task!.Kind, b.Scene.Task.Home, b.Scene.Task.Ready), (record.Task!.Kind, record.Task.Home, record.Task.Ready));
+        var again = record.Again(Design, Real);
+        Assert.Equal((b.StateHash(), b.Result.Tick, b.Result.Winner), (again.StateHash(), again.Result!.Tick, again.Result.Winner));
+
+        var fall = SpaceFight.Load(Design, "the-long-fall").Scene(Design, Real, 4).Task!;
+        Assert.Equal((SpaceTaskKind.Escort, 1, 1200), (fall.Kind, fall.Side, fall.Ready));
+        foreach (string wrong in new[] { "raid: Tender", "raid: Edict home 50", "raid: Tender home all" }) Assert.Throws<Praedra.Core.Data.DataLoadException>(() => (SpaceFight.Load(Design, "night-shift") with { Task = wrong }).Scene(Design, Real));
+    }
+}
