@@ -111,10 +111,17 @@ public sealed partial class SpaceCommand
         string why = $"{(away.Length == 0 ? "" : $"{Listed(away)} got away. ")}{(all ? "" : $"{Listed(dead)} {(dead.Length == 1 ? "is" : "are")} {(OnGuard && !Watching ? "lost" : "destroyed")}.")}".Trim();
         if (!IsConvoy)
         {
-            string who = Listed(away.Length > 0 ? away : dead); int prison = _log.Deaths.Where(d => _view.Data[_log.Ships[d.Ship].Class].HasField && !Duty.Ships.Contains(d.Ship)).Select(d => d.Ship).FirstOrDefault(-1); string freed = through && prison >= 0 ? $"It could leave when {(Yours(prison) && !Watching ? "your" : "the")} {_log.Ships[prison].Class} was gone." : null;
-            return Watching ? (through ? $"{who} got away" : $"{who} was stopped", r.Winner == 0 ? Ui.You : Orange, freed) : through ? ($"{who} got away", OnGuard ? Ui.You : Orange, freed) : OnGuard ? ($"{who} is lost", Orange, null) : ($"You stopped {Them}", Ui.You, null);
+            string who = Listed(away.Length > 0 ? away : dead); int prison = _log.Deaths.Where(d => _view.Data[_log.Ships[d.Ship].Class].HasField && !Duty.Ships.Contains(d.Ship)).Select(d => d.Ship).FirstOrDefault(-1); string freed = through && prison >= 0 ? $"It could leave when {(Yours(prison) && !Watching ? "your" : "the")} {_log.Ships[prison].Class} was gone." : null, rest = through ? $"{(One ? "It" : "They")} jumped before anybody could stop {(One ? "it" : "them")}." : Remain(dead);
+            return Watching ? (through ? $"{who} got away" : $"{who} was stopped", r.Winner == 0 ? Ui.You : Orange, freed ?? rest) : through ? ($"{who} got away", OnGuard ? Ui.You : Orange, freed ?? rest) : OnGuard ? ($"{who} is lost", Orange, rest) : ($"You stopped {Them}", Ui.You, rest);
         }
         if (Watching) return (through ? $"{part} got through" : "The convoy was stopped", r.Winner == 0 ? Ui.You : Orange, why); if (OnGuard) return through ? ($"{part} got through", Ui.You, why) : ("The convoy is lost", Orange, why); return through ? ($"{part} got away", Orange, why) : ("You stopped the convoy", Ui.You, why);
+    }
+
+    /// <summary>What becomes of the others when the ship is gone that it was all about: they are still there, and the card must not say that nobody is left.</summary>
+    string Remain(int[] dead)
+    {
+        var others = _host.Ended.Ships.Where(s => s.Side == Duty.Side && s.Fate is not (Rules.ShipFate.Destroyed or Rules.ShipFate.Left or Rules.ShipFate.GotAway) && !dead.Contains(s.Id)).Select(s => s.Id).ToArray(); bool own = OnGuard && !Watching; if (others.Length == 0) return null;
+        return $"{Listed(dead)} {(dead.Length == 1 ? "is" : "are")} gone. {(others.Length == 1 ? $"{(own ? "Your" : "The")} {_log.Ships[others[0]].Class} turns away." : $"{(own ? "Your" : "The")} other {Said(others.Length)} turn away.")}";
     }
 
     (string Title, Color Ink, string Why) RaidEnds(Rules.SpaceResult r)
