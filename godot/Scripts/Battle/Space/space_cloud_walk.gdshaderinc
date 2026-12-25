@@ -1,0 +1,75 @@
+// The walk through one finished block of fog (SpaceClouds). The block knows how thick the cloud is at every spot (r), how much sun gets there (g), how much of the light of its own stars (b, square root) and how far it is to the
+// next cloudy spot (a). Used twice: by the picture of all clouds that is drawn on its own (space_clouds_half), and by the clouds in the scene for the points where something solid stands in one (space_clouds).
+uniform sampler3D block : repeat_disable, filter_linear;
+uniform sampler3D fine_map : repeat_enable, filter_linear;            // SkyNoise.Fine: billows, threads
+uniform sampler2D field_map : repeat_disable, filter_linear;          // SpaceField: left half light of fire
+uniform float field_span = 444.4;
+uniform vec3 at;        // middle of the block, units
+uniform vec3 half_size;
+uniform float hard = 1.7;
+uniform float up = 7.5; // how high it stands over the ships
+uniform vec3 lit = vec3(0.24, 0.38, 0.30);
+uniform vec3 body = vec3(0.030, 0.066, 0.056);
+uniform vec3 deep = vec3(0.006, 0.017, 0.016);
+uniform vec3 edge = vec3(0.10, 0.36, 0.33); // where it is thin
+uniform vec3 glow = vec3(0.0);
+uniform vec3 bolt = vec3(0.85, 0.80, 1.0);
+uniform vec4 flash = vec4(0.0); // where and how bright
+uniform float threads = 0.0;    // 1: its nearest detail is threads, not billows
+uniform float thick = 1.35;     // how much a unit of it hides
+uniform vec4 ships[24];         // every ship the player sees: where (units), and how far from its middle the cloud is thin
+uniform int ship_count = 0;
+const int STEPS = 46;
+const float SKIP = 16.0; // SpaceClouds.SkipMost
+uniform vec3 all_at[8];    // every cloud of the place: the middle of its block and half its size, units
+uniform vec3 all_half[8];
+uniform int all_n = 0;
+
+vec2 through_box(vec3 eye, vec3 d, vec3 mid, vec3 size) { vec3 a = (mid - size - eye) / d, b = (mid + size - eye) / d, lo = min(a, b), hi = max(a, b); return vec2(max(max(lo.x, lo.y), max(lo.z, 0.0)), min(hi.x, min(hi.y, hi.z))); }
+// Whether something solid so far away stands in a block on this line of sight or before it: then the picture of all clouds is wrong here.
+bool solid_in(vec3 eye, vec3 d, float solid) { for (int i = 0; i < all_n; i++) { vec2 t = through_box(eye, d, all_at[i], all_half[i]); if (t.y > t.x && solid < t.y) return true; } return false; }
+
+vec3 fire_light(vec2 p) {
+	vec2 u = p / field_span + 0.5;
+	return textureLod(field_map, vec2(clamp(u.x, 0.001, 0.999) * 0.5, clamp(u.y, 0.001, 0.999)), 0.0).rgb;
+}
+
+// Its light and how much it hides of what lies behind it, from t0 to t1 along the line of sight.
+vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
+	float jitter = fract(52.9829189 * fract(dot(floor(point), vec2(0.06711056, 0.00583715))));
+	float ds = clamp(0.0045 * length(at - eye), 0.62, 1.5); // far away a longer step is as good
+	float t = t0 + ds * jitter, through = 1.0;
+	float toward = pow(max(dot(d, sun_dir), 0.0), 3.0); // thin edges shine when one looks towards the sun
+	vec3 c = vec3(0.0), sun_c = sun_colour * 3.0 * (1.0 + 0.8 * toward);
+	vec3 per = 0.5 / half_size;
+	vec2 across = normalize(sun_dir.xz) / max(half_size.x, half_size.z);
+	for (int i = 0; i < STEPS && t < t1; i++) {
+		vec3 p = eye + d * t;
+		vec4 v = textureLod(block, (p - at) * per + 0.5, 0.0);
+		float q = (v.r - 0.5) * 2.5;
+		if (q <= -0.15) { t += max(v.a * SKIP, ds); continue; }
+		vec2 f2 = textureLod(fine_map, p * 0.083, 0.0).rg;
+		float fine = mix(f2.r, f2.g, threads * 0.45);
+		if (threads > 0.0) fine = mix(fine, textureLod(fine_map, p * vec3(0.031, 0.037, 0.029) + fine * 0.05, 0.0).g * 1.15, 0.55); // long wisps, bent by the small ones
+		q = clamp((q + (fine - 0.42) * mix(0.30, 0.62, threads)) * hard, 0.0, 1.0);
+		t += ds;
+		if (q <= 0.004) continue;
+		float s = v.g * sqrt(v.g) * (0.45 + 1.0 * fine) * mix(0.10, 1.45, smoothstep(-0.75, 0.75, dot(p.xz - at.xz, across))); // the side towards the sun is the bright one
+		float high = clamp(p.y / up * 0.5 + 0.5, 0.0, 1.0);
+		float g = v.b * v.b;
+		vec3 hue = mix(edge, lit, smoothstep(0.05, 0.75, q));
+		vec3 li = sun_c * hue * s + mix(deep, body, clamp(0.25 + 0.55 * high + 0.9 * (fine - 0.5), 0.0, 1.0)) + glow * g * (0.30 + 1.2 * fine) * (0.7 + 2.2 * g);
+		if (flash.w > 0.0) { vec3 e = (p - flash.xyz) * 0.085; float r2 = dot(e, e); li += bolt * flash.w * (5.0 * exp(-r2 * 3.2) + 0.60 * exp(-r2 * 0.55)) * (0.15 + 1.5 * fine * fine); }
+#ifndef NO_FIRE_LIGHT
+		if (through > 0.4) li += (body * 6.0 + lit) * fire_light(p.xz) * 0.55;
+#endif
+		float al = 1.0 - exp(-q * ds * thick);
+		c += through * al * li;
+		through *= 1.0 - al;
+		if (through < 0.03) { through = 0.0; break; }
+	}
+	float k = 1.0 - through; if (k < 0.004) return vec4(0.0);
+	float clear = 0.0; // over a ship one sees it thins out softly, so that its hull can be read
+	for (int i = 0; i < ship_count; i++) { vec3 e = ships[i].xyz - eye; float r = length(cross(e, d)) / ships[i].w; clear = max(clear, 1.0 - smoothstep(0.45, 1.25, r)); }
+	return vec4(c / k, k * (1.0 - 0.66 * clear));
+}
