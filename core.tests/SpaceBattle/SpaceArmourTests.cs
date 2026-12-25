@@ -146,11 +146,12 @@ public class SpaceArmourTests
         Assert.Equal(SpaceDamage.Worth(torpedo, 10_000, edict, false, true), SpaceDamage.Worth(torpedo, 10_000, edict, false));
     }
 
-    // m7-space-battle T422: a ship with a tenth of its hull hits as hard as a whole one, and the computer admiral's table says the same
+    // m7-space-battle T422: with `HullWeakensFirePercent` 0 a ship with a tenth of its hull hits as hard as a whole one, at 100 its fire goes down with it, and the computer admiral's table says the same
     [Fact]
-    public void AHurtShipHitsAsHard()
+    public void WhatAHurtShipStillFires()
     {
-        long Each(int hull) { var (_, landed, _) = AtAnEdict(180, 20, false, null, hull); return landed.Sum(l => l.Hull) / landed.Sum(l => l.Hits); }
+        SpaceData strong = With(p => p with { Fog = false, HullWeakensFirePercent = 0 }), weak = With(p => p with { Fog = false, HullWeakensFirePercent = 100 });
+        long Each(int hull) { var (_, landed, _) = AtAnEdict(180, 20, false, strong, hull); return landed.Sum(l => l.Hull) / landed.Sum(l => l.Hits); }
         Assert.Equal(Each(100), Each(10));
         long Reckoned(SpaceData data, int hull)
         {
@@ -164,9 +165,8 @@ public class SpaceArmourTests
             table.Play([new Job(Errand.Hold)], 10);
             return b.Ships[1].Hull - table.After[1].Hull;
         }
-        Assert.Equal(Reckoned(Clear, 100), Reckoned(Clear, 50));
-        var before = With(p => p with { Fog = false, HullWeakensFirePercent = 100 });
-        Assert.InRange(Reckoned(before, 50) * 100 / Reckoned(before, 100), 45, 55);
+        Assert.Equal(Reckoned(strong, 100), Reckoned(strong, 50));
+        Assert.InRange(Reckoned(weak, 50) * 100 / Reckoned(weak, 100), 45, 55);
     }
 
     // m7-space-battle T104: on a thin hull CIWS does all its damage: one flank of a Writ, 1.2 km from a Wasp without a shield
