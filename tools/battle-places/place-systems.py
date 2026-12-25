@@ -23,15 +23,16 @@ THE RULES (order 98 on the board of the big night, and 78-the-campaign-fights.md
     World, so they are only mirrored; a place that belongs to one system stays as it was built. A quarter round only in Night Side, The Storm and The Veil. Everywhere else rock lies where a fleet would start: eight ships stand scattered over up to
     6 km instead of 4, an Edict gets no nearer to the enemy's start than 0.2 to 1.7 km, and in The Ice Field it cannot move at all (measured with the game's own way finder, 2026-12-25; the test
     EveryViewCanBeFought holds it).
-10. Of the systems with the same place, those that see it the same way lie as far from each other as possible.
+10. Two systems with the same place that lie less than 100 apart on the map (a lane is 29 in the middle) see it in different ways, as long as there is a way left; else the one is taken that keeps them
+    farthest apart. Which way a system tries first hangs on its name alone, so that a change at one end of the galaxy turns nothing round at the other.
 """
-import csv, json, math, os, re, sys
+import csv, json, math, os, re, sys, zlib
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 DESIGN = os.path.join(ROOT, "data", "design")
 OUT = os.path.join(DESIGN, "system-battle-place.csv")
 LEAST, MOST, SAME_NEIGHBOUR = 20, 72, 12
-NEAREST = 3
+NEAREST, APART = 3, 100
 
 ALL_FOUR, ALL_EIGHT, MIRROR = [(0, 0), (180, 0), (0, 1), (180, 1)], [(t, m) for m in (0, 1) for t in (0, 90, 180, 270)], [(0, 0), (0, 1)]
 TURNS = {"night": ALL_EIGHT, "storm": ALL_EIGHT, "veil": ALL_EIGHT, "yard": MIRROR, "harvested": MIRROR}
@@ -45,7 +46,7 @@ WORDS = [
     ("graveyard", 5, "wsr", r"\bsalvage[a-z]*\b|\bscrap\b|\bwrecks\b|wreckage"),
     ("graveyard", 4, "h", r"\bwrecks\b|wreckage"),
     ("moon", 10, "wm", r"shattered moon|broken moon|broken stump of rock|half shot away|half mined away|mined to rubble|cracked moon"),
-    ("moon", 7, "m", r"volcanic moon|lava moon|cut into pits|open pits?|stepped pits|scarred by|hollowed|quarries|all mined|cut by (dark|brown|black) cracks|cracked"),
+    ("moon", 7, "m", r"volcanic moon|lava moon|cut into pits|vast open pit|old open pits|stepped pits|scarred by|hollowed|quarries|all mined|cut by (dark|brown|black) cracks|cracked"),
     ("belt", 10, "wmfs", r"asteroid belt|belt of (grey )?rocks?\b|hollow (airless )?asteroid|hundreds of moonlets|drawn in from the belt|\basteroids?\b"),
     ("belt", 8, "wfm", r"band of (grey )?rubble|ring of rubble|debris ring|moonlets"),
     ("belt", 6, "m", r"captured rocks|captured lumps|(three|four|five) more small"),
@@ -58,7 +59,7 @@ WORDS = [
     ("night", 10, "f", r"no dark side"),
     ("night", 9, "wf", r"never dark|one city covers|whole world is lit|city-world"),
     ("night", 7, "f", r"(nearly|almost) (black|dark)|night side (is )?(black|dark)|without a single light|not a single light|blaze|carpet of light|grid of lights|sea of light"),
-    ("night", 4, "f", r"(at|by) night[^.;]*\b(cit(y|ies)|towns?|lights?|lit)\b"),
+    ("night", 4, "f", r"(at|by) night[^.;]*?\b(cit(y|ies)|towns?|lights?|lit)\b"),
     ("veil", 8, "wf", r"\bfog\b|\bmists?\b|\bsmog\b|aurora"),
     ("veil", 7, "f", r"\b(violet|mauve|purple|pink|rose|magenta|lilac|crimson|plum)\b"),
     ("veil", 5, "wf", r"\bhaz[ey]\b|dust storms?"),
@@ -171,18 +172,12 @@ def share_out(free, signs, near, given):
 def turn(names, has, at):
     """Rule 10: how each system sees its place."""
     view = {}
-    for place in sorted(set(has.values())):
-        those = [n for n in names if has[n] == place]
+    for n in names:
+        place = has[n]
         ways = [(0, 0)] if own(place, names) else TURNS.get(place, ALL_FOUR)
-        def room(n, w): return min((math.dist(at[n], at[o]) for o in those if o != n and view.get(o) == w), default=1e9)
-        for n in those: view[n] = max(ways, key=lambda w: room(n, w))
-        for _ in range(50):
-            moved = False
-            # the two that lie closest and see the same: one of them turns, if that gives it more room and takes nobody else's below what these two have
-            for n in sorted(those, key=lambda n: (room(n, view[n]), n)):
-                best = max(ways, key=lambda w: room(n, w))
-                if room(n, best) > room(n, view[n]): view[n] = best; moved = True
-            if not moved: break
+        ways = sorted(ways, key=lambda w: zlib.crc32(f"{n} {w[0]} {w[1]}".encode()))
+        def room(w): return min((math.dist(at[n], at[o]) for o in view if has[o] == place and view[o] == w), default=math.inf)
+        view[n] = next((w for w in ways if room(w) >= APART), None) or max(ways, key=room)
     return view
 
 
