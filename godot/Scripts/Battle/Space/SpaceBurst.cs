@@ -31,7 +31,7 @@ public partial class SpaceBurst : MultiMeshInstance3D
             int k = i * Stride; float points = _buf[k] * tall / Math.Max(1, camera.DistanceTo(new Vector3(_buf[k + 3], _buf[k + 7], _buf[k + 11]))), gone = _buf[k + 18], reach = Math.Clamp(1.5f - 1.35f * gone, 0.05f, 1.45f) * points;
             steps[i] = Mathf.Lerp(Least, Full, Mathf.SmoothStep(8, 90, points)) * (_buf[k + 16] > 0.05f ? 1 : 0.8f); all += steps[i] * Math.Min(MathF.PI * reach * reach, 1080 * 1920);
         }
-        float less = Math.Min(1, Budget / Math.Max(1, all)); for (int i = 0; i < _n; i++) _buf[i * Stride + 17] = MathF.Floor(Math.Max(Least, steps[i] * Math.Max(0.55f, less))) + Math.Clamp(_buf[i * Stride + 17], 0, 0.999f);
+        float less = Math.Max(Math.Clamp(0.68f - 0.065f * all / Budget, 0.42f, 0.55f), Budget / Math.Max(Budget, all)); /* the greatest blasts, close by, more than four times the budget: coarser still */ for (int i = 0; i < _n; i++) _buf[i * Stride + 17] = MathF.Floor(Math.Max(Least, steps[i] * less)) + Math.Clamp(_buf[i * Stride + 17], 0, 0.999f);
         Cost = all; Multimesh.Buffer = _buf; Multimesh.VisibleInstanceCount = _n;
     }
     /// <summary>Steps times points of the last picture, before the budget.</summary>
