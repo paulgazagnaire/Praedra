@@ -10,10 +10,11 @@ internal static partial class SpaceCmd
     private const int StandTicks = 250;           // longer than this at rest with an order: "stands". 75-computer-admiral, Marks
 
     /// <summary>What one battle came to, for whoever compares heads.</summary>
-    private sealed record Bout(int Winner, SpaceEndReason Why, int Ticks, long[] CostLost, long[] CostLeft, int LongestStand, string StandsWho, double[] ThinkMs, double SlowestThink, string[] Plans, int[] Refused, (string Class, long Done, long Taken, int Gone)[] Ships, int[] WingsLost, int[] Wings, int[] ShipsLost, string[] FirstShots);
+    private sealed record Bout(int Winner, SpaceEndReason Why, int Ticks, long[] CostLost, long[] CostLeft, int LongestStand, string StandsWho, double[] ThinkMs, double SlowestThink, string[] Plans, int[] Refused, (string Class, long Done, long Taken, int Gone)[] Ships, int[] WingsLost, int[] Wings, int[] ShipsLost, string[] FirstShots, string Task);
 
     private static ISpaceCommander? Lead(string who, int side, ulong seed, SpaceData data)
     {
+        if (who.StartsWith("away", StringComparison.Ordinal) && who.IndexOf('+') is > 3 and var plus) return new Escorting(side, Lead(who[(plus + 1)..], side, seed, data), int.Parse(who[4..plus]));
         if (who.StartsWith("rush+", StringComparison.Ordinal)) return new Rushed(side, Lead(who[5..], side, seed, data)!);
         string head = who.Split(';')[0];
         if (Enum.TryParse<AdmiralGrade>(head, true, out var grade)) return new ComputerAdmiral(side, Dials(who, data.Admirals[(int)grade]), seed);
@@ -132,6 +133,18 @@ internal static partial class SpaceCmd
         static SpaceFleet Bare(SpaceFleet f) => new(f.Ships.Select(s => s with { Squadrons = ImmutableArray<string>.Empty }).ToImmutableArray());
     }
 
+    /// <summary>A head that sends the ships of the task into the Deep after so many seconds: "away210+hard".</summary>
+    private sealed class Escorting(int side, ISpaceCommander? ships, int after) : ISpaceCommander
+    {
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var dear = v.Ships.Where(s => s.Side == side && v.Scene.Task is { } t && t.Side == side && t.Ships.Contains(s.Id)).ToList();
+            var orders = (ships?.Think(v) ?? Array.Empty<SpaceOrder>()).Where(o => v.Tick < after * 10 || dear.All(s => s.Id != o.Ship)).ToList();
+            if (v.Tick >= after * 10) foreach (var s in dear) if (s.Order?.Kind != SpaceOrderKind.Retreat) orders.Add(SpaceOrder.Retreat(s.Id));
+            return orders;
+        }
+    }
+
     /// <summary>A head whose squadrons all go for the dearest enemy ship in sight at once: what a player does who presses Strike and looks away.</summary>
     private sealed class Rushed(int side, ISpaceCommander ships) : ISpaceCommander
     {
@@ -222,9 +235,9 @@ internal static partial class SpaceCmd
             int i = range.Item1 % all.Length, k = range.Item1 / all.Length;
             var f = fights[i / players.Length]; ulong n = seed + (ulong)k;
             ISpaceCommander? player = Lead(players[i % players.Length], f.Side, n, data), foe = Lead(enemy, 1 - f.Side, n + 1_000_003, data);
-            all[i][k] = BoutOf(f.Scene(design, data, n), data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player);
+            all[i][k] = BoutOf(f.Scene(design, data, n), data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player, null, $"{f.Id},{players[i % players.Length]}");
             var one = all[i][k];
-            Console.Error.WriteLine($"{f.Id} {players[i % players.Length]} {k} {(one.Winner == f.Side ? "won" : "lost")} {one.Why} {one.Ticks / 10} s, lost {one.CostLost[f.Side]} v {one.CostLost[1 - f.Side]}; {one.Plans[1 - f.Side]}; squadrons {one.WingsLost[f.Side]} of {one.Wings[f.Side]} v {one.WingsLost[1 - f.Side]} of {one.Wings[1 - f.Side]}; ships {one.ShipsLost[f.Side]} v {one.ShipsLost[1 - f.Side]}; first shots {one.FirstShots[f.Side]}");
+            Console.Error.WriteLine($"{f.Id} {players[i % players.Length]} {k} {(one.Winner == f.Side ? "won" : "lost")} {one.Why} {one.Ticks / 10} s, lost {one.CostLost[f.Side]} v {one.CostLost[1 - f.Side]}; {one.Plans[1 - f.Side]}; squadrons {one.WingsLost[f.Side]} of {one.Wings[f.Side]} v {one.WingsLost[1 - f.Side]} of {one.Wings[1 - f.Side]}; ships {one.ShipsLost[f.Side]} v {one.ShipsLost[1 - f.Side]}; first shots {one.FirstShots[f.Side]}{one.Task}");
         });
         for (int i = 0; i < all.Length; i++)
         {
@@ -237,7 +250,8 @@ internal static partial class SpaceCmd
 
     private static int Admirals(string[] a)
     {
-        var o = Options(a, "--ground", "--pairs", "--hand", "--coll", "--leads", "--battles", "--seed", "--threads", "--data", "--list", "--ships", "--trace", "--versus", "--turned", "--fights", "--attacker", "--percent", "--seats");
+        var o = Options(a, "--ground", "--pairs", "--hand", "--coll", "--leads", "--battles", "--seed", "--threads", "--data", "--list", "--ships", "--trace", "--versus", "--turned", "--fights", "--attacker", "--percent", "--seats", "--watch");
+        if (o.TryGetValue("--watch", out var file)) _watch = new StreamWriter(file);
         string dir = o.GetValueOrDefault("--data", Path.GetDirectoryName(DesignDir)!);
         var data = SpaceData.Load(dir);
         int battles = Whole(o, "--battles", 40), threads = Whole(o, "--threads", Environment.ProcessorCount);
@@ -268,7 +282,7 @@ internal static partial class SpaceCmd
                     Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k =>
                     {
                         ulong n = first + (ulong)k;
-                        all[k] = BoutOf(Meet(g, data, hand, coll, n, k % 2 == 1), data, n, Lead(led[0], 0, n, data), Lead(led[1], 1, n + 1_000_003, data));
+                        all[k] = BoutOf(Meet(g, data, hand, coll, n, k % 2 == 1), data, n, Lead(led[0], 0, n, data), Lead(led[1], 1, n + 1_000_003, data), null, $"{ground},{leads}");
                     });
                     Console.WriteLine($"{ground} {hand} v {coll} ({Cost(data, hand)} v {Cost(data, coll)}), {leads}: {Tell(all)}; {watch.Elapsed.TotalSeconds:F0} s");
                     if (o.ContainsKey("--ships")) Console.WriteLine("   " + string.Join(", ", all.SelectMany(b => b.Ships).GroupBy(s => s.Class).Select(q => $"{q.Key} x{q.Count() / all.Length}: does {q.Average(s => s.Done):F0}, takes {q.Average(s => s.Taken):F0}, lost {q.Count(s => s.Gone >= 0) * 100 / q.Count()}%")));
@@ -315,12 +329,13 @@ internal static partial class SpaceCmd
             + $"thinks {all.Average(b => b.ThinkMs[0]):F2}/{all.Average(b => b.ThinkMs[1]):F2} ms a tick, worst {all.Max(b => b.SlowestThink):F0}; refused {all.Sum(b => b.Refused[0])}/{all.Sum(b => b.Refused[1])}; plans {plans(0)} | {plans(1)}";
     }
 
-    private static Bout BoutOf(SpaceScene scene, SpaceData data, ulong seed, ISpaceCommander? hand, ISpaceCommander? coll, string? trace = null)
+    private static Bout BoutOf(SpaceScene scene, SpaceData data, ulong seed, ISpaceCommander? hand, ISpaceCommander? coll, string? trace = null, string of = "")
     {
         using var lines = trace == null ? null : new StreamWriter(trace);
         if (lines != null) foreach (var c in scene.RockCircles) lines.WriteLine($"rock,{c.X / 1000},{c.Y / 1000},{c.R / 1000}");
         if (lines != null) foreach (var c in scene.Gas.SelectMany(q => q.Circles)) lines.WriteLine($"gas,{c.X / 1000},{c.Y / 1000},{c.R / 1000}");
         var b = SpaceBattle.Create(scene, data, seed, false, true);
+        var watch = _watch == null ? null : new Watcher(b);
         var led = new[] { hand, coll };
         var think = new double[2]; double slowest = 0;
         var still = new int[b.Ships.Count]; int longest = 0; string who = "";
@@ -329,8 +344,12 @@ internal static partial class SpaceCmd
         {
             b.Step();
             foreach (var e in b.DrainEvents())
+            {
+                if (watch != null && e is TurnFired fired) watch.Fired(fired);
                 if (e is TurnFired t && t.Ship < shot.Length && shot[t.Ship] < 0 && t.Gun != GunKind.Ciws) shot[t.Ship] = b.Tick;
                 else if (e is OrderRefused r) refused[(r.Order.Ship < b.Ships.Count ? b.Ships[r.Order.Ship] : b.Fighters[r.Order.Ship - b.Ships.Count]).Side]++;
+            }
+            watch?.Tick();
             for (int side = 0; side < 2; side++)
             {
                 if (led[side] is not { } leader) continue;
@@ -351,11 +370,13 @@ internal static partial class SpaceCmd
                 if (still[s.Id] > longest) (longest, who) = (still[s.Id], $"{s.Class.Name} {s.CurrentOrder?.Kind} until {b.Tick / 10} s");
             }
         }
-        int[] Both(Func<int, int> of) => new[] { of(0), of(1) };
+        watch?.Tell($"{of},{seed}");
+        int[] Both(Func<int, int> each) => new[] { each(0), each(1) };
         long Of(int side, bool lost) => b.Ships.Where(s => s.Side == side && lost == (s.Fate == ShipFate.Destroyed)).Sum(s => (long)s.Class.Cost);
         return new(b.Result!.Winner, b.Result.Reason, b.Tick, new[] { Of(0, true), Of(1, true) }, new[] { Of(0, false), Of(1, false) }, longest, who, think.Select(t => t / b.Tick).ToArray(), slowest,
             led.Select(l => l is IPlansAloud p ? p.Story : "").ToArray(), refused, b.Ships.Select(s => (s.Class.Name, (s.Tally.ShieldDone + s.Tally.HullDone) / 1000, (s.Tally.ShieldTaken + s.Tally.HullTaken) / 1000, s.Fate == ShipFate.Destroyed ? s.Tally.GoneAt / 10 : -1)).ToArray(),
             Both(q => b.Fighters.Count(f => f.Side == q && f.Fate == ShipFate.Destroyed)), Both(q => b.Fighters.Count(f => f.Side == q)), Both(q => b.Ships.Count(x => x.Side == q && x.Fate == ShipFate.Destroyed)),
-            new[] { 0, 1 }.Select(q => string.Join("/", b.Ships.Where(x => x.Side == q && !x.Class.Small).Select(x => shot[x.Id] < 0 ? "-" : $"{shot[x.Id] / 10}"))).ToArray());
+            new[] { 0, 1 }.Select(q => string.Join("/", b.Ships.Where(x => x.Side == q && !x.Class.Small).Select(x => shot[x.Id] < 0 ? "-" : $"{shot[x.Id] / 10}"))).ToArray(),
+            scene.Task is not { } task ? "" : $"; task: {string.Join(" ", task.Ships.Select(i => $"{b.Ships[i].Class.Name} {(b.Ships[i].Fate == ShipFate.Destroyed ? $"lost at {b.Ships[i].Tally.GoneAt / 10}" : "alive")}"))}");
     }
 }

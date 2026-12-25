@@ -293,4 +293,30 @@ public class SpaceFightTests(ITestOutputHelper output)
         var hurt = whole with { Ships = whole.Ships.SetItem(0, whole.Ships[0] with { HullMilli = Real["Mandate"].HullMilli / 2 }) };
         Assert.Equal(whole.Worth(Real) - Real["Mandate"].Worth + Real["Mandate"].Worth / 2, hurt.Worth(Real));
     }
+
+    // m7-space-battle T317: a battle about certain ships: the small ships of the other side go for those, past the big guns; the same fleets without a task, or an Easy one: hardly ever
+    [Fact]
+    public void TheSmallShipsHuntWhatTheEnemyGuards()
+    {
+        var fight = SpaceFight.Load(Design, "the-convoy");
+        int Hunts(AdmiralGrade grade, bool task)
+        {
+            int ticks = 0; const ulong n = 501;
+            var scene = fight.Scene(Design, Real, n); var guarded = scene.Task!.Ships;
+            var b = SB.Create(task ? scene : scene with { Task = null }, Real, n, false, true);
+            var collective = new ComputerAdmiral(1, grade, n + 1); // nobody leads the Hand: its ships stand and fire
+            while (b.Result == null && b.Tick < 1800)
+            {
+                b.Step();
+                foreach (var o in collective.Think(b.View(1))) b.Submit(o);
+                ticks += b.Ships.Count(s => s is { Side: 1, Gone: false, Class.Small: true, CurrentOrder: { Kind: SpaceOrderKind.Attack } o } && guarded.Contains(o.Target));
+            }
+            output.WriteLine($"{grade}, task {task}: {ticks} ship ticks at the troop ships");
+            return ticks;
+        }
+        int hunted = Hunts(AdmiralGrade.Normal, true);
+        Assert.True(hunted > 500);
+        Assert.True(Hunts(AdmiralGrade.Normal, false) * 2 < hunted);
+        Assert.True(Hunts(AdmiralGrade.Easy, true) * 2 < hunted);
+    }
 }

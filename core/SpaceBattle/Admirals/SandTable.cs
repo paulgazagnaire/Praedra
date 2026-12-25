@@ -160,13 +160,18 @@ internal sealed class SandTable
         }
     }
 
+    /// <summary>The ships the battle is about, by id, and what each of them counts here. rule: m7-space-battle §30.9</summary>
+    public (ImmutableArray<int> Ships, int Worth)? About { get; init; }
+
+    private int WorthOf(int id, SpaceClass c) => About is { } a && a.Ships.Contains(id) ? Math.Max(a.Worth, c.Cost) : c.Cost;
+
     private Piece Of(int id, int side, SpaceClass c, in Motion m, long hull, long shield, int engines, int weapons, int generator)
     {
         int k = KindOf(c);
         return new Piece
         {
             Id = id, Kind = k, Side = side, X = (int)(m.Xmm / 100), Y = (int)(m.Ymm / 100), VX = (int)(m.VX / 10_000), VY = (int)(m.VY / 10_000), H = Part(m.H), W = (int)((long)m.W * 10 * Parts / SpaceMath.Turn),
-            Hull = (int)hull, Shield = (int)shield, Quiet = shield > 0 ? 9 : 0, EngineHits = Math.Min(4, engines), WeaponHits = Math.Min(4, weapons), GeneratorHits = Math.Min(4, generator), Worth = c.Cost, Job = new(Errand.Hold),
+            Hull = (int)hull, Shield = (int)shield, Quiet = shield > 0 ? 9 : 0, EngineHits = Math.Min(4, engines), WeaponHits = Math.Min(4, weapons), GeneratorHits = Math.Min(4, generator), Worth = WorthOf(id, c), Job = new(Errand.Hold),
         };
     }
 
