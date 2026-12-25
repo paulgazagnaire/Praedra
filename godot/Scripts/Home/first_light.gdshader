@@ -2,7 +2,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
-// CharterGlobe, unrolled: how bright the avenues are; and the ground: r how much light a district burns, g how deep in an old sea (0.5: the shore), b gold (0) to white (1), alpha how near the middle of its district
+// CharterGlobe, unrolled: how bright the streets are; and the ground: r how much light a district burns, g how deep in an old sea (0.5: the shore), b gold (0) to white (1), alpha how near the middle of its district
 uniform sampler2D avenue_map : repeat_enable, filter_linear_mipmap;
 uniform sampler2D ground_map : repeat_enable, filter_linear_mipmap;
 uniform sampler2D gas_map : repeat_enable, filter_linear_mipmap;
@@ -12,8 +12,9 @@ uniform float belt = 0.5585;                   // how far the maps reach to both
 uniform mat3 turn = mat3(1.0);                 // from the window's space to the globe's own: it turns
 uniform vec3 sun_at = vec3(0.2, -0.1, -0.9);
 uniform float now = 0.0;
+uniform sampler2D name_map : repeat_disable, filter_nearest; // the game's name, a point for a dot: it stands behind the world and before the stars
+uniform ivec4 name_at = ivec4(0);                             // where, how wide and high
 const vec3 GOLD = vec3(1.0, 0.73, 0.36), WHITE = vec3(0.95, 0.96, 0.98);
-const float BLOCKS = 518.0; // of streets, once round the world
 void vertex() {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	POSITION = vec4(VERTEX.xy, 0.999995, 1.0);
@@ -32,12 +33,6 @@ vec2 lamps(vec2 p, float size, float px, float much) {
 	vec2 e = (f - (0.28 + 0.44 * h.xy)) * size; float wide = max(px * 0.55, 0.045 * size); float lit = smoothstep(h.z, h.z + 0.08, much);
 	return vec2(lit * (0.25 + 1.6 * h.w * h.w * h.w) * exp(-dot(e, e) / (wide * wide)) * smoothstep(3.2, 6.0, size / px), h.w);
 }
-// the net of small streets between the avenues, so many blocks once round the world: how near the next street is, gone where a block is smaller than a few dots; px: how much of a block a dot covers; many: how many of the blocks have streets
-float streets(vec2 uv, float blocks, float px, float many) {
-	vec2 g = uv * vec2(blocks, blocks * 2.0 * belt / TAU), i = floor(g), f = g - i; float a = 9.0, b = 9.0, own = 0.0;
-	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)); vec3 h = hash3(vec2(mod(i.x + o.x, blocks), i.y + o.y)); float d = length(o + 0.12 + 0.76 * h.xy - f); if (d < a) { b = a; a = d; own = h.z; } else b = min(b, d); }
-	return (1.0 - smoothstep(0.0, max(px * 1.1, 0.10), b - a)) * smoothstep(0.32, 0.12, px) * step(own, many);
-}
 void fragment() {
 	vec4 r4 = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, 0.5, 1.0); vec3 d = normalize((INV_VIEW_MATRIX * vec4(r4.xyz / r4.w, 0.0)).xyz);
 	vec3 to = middle; float along = dot(to, d), near2 = dot(to, to) - along * along, near = sqrt(max(near2, 0.0)), over = near - radius;
@@ -55,12 +50,11 @@ void fragment() {
 		vec2 uv = seamless(on_belt(q)), p = uv * vec2(TAU, 2.0 * belt) * radius; vec4 g = texture(ground_map, uv), soil = round_map(gas_map, q, 4.3); float line = texture(avenue_map, uv, -0.5).r, deep = g.g, dry = 1.0 - smoothstep(0.495, 0.505, deep);
 		vec3 ink = mix(GOLD, WHITE, clamp(0.85 * g.b + 0.6 * g.a, 0.0, 1.0));
 		// the ground between the avenues is never quite dark; the old seas are
-		float burn = g.r * (0.6 + 0.8 * soil.x), much = clamp(burn * 0.95 + 0.5 * line, 0.0, 1.0);
+		float burn = g.r * (0.35 + 0.95 * soil.x), much = clamp(burn * 0.95 + 0.5 * line, 0.0, 1.0);
 		c = mix(vec3(0.0022, 0.0045, 0.0100), vec3(0.0060, 0.0070, 0.0095) + ink * burn * (0.084 + 0.525 * burn), dry);
 		vec2 l0 = lamps(p + 1.7, 2.9, fine, much * 0.7), l1 = lamps(p + 0.37, 1.60, fine, much * 0.8), l2 = lamps(p * mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)), 0.95, fine, much), l3 = lamps(p * mat2(vec2(0.96, 0.28), vec2(-0.28, 0.96)) + 5.1, 0.55, fine, much);
-		float block = TAU * radius / BLOCKS, net = streets(uv, BLOCKS, fine / block, 1.0) + 0.55 * streets(uv, BLOCKS * 2.5, fine / block * 2.5, 0.65);
 		float px = max(fwidth(deep), 0.004), shore = clamp(1.4 - abs(deep - 0.475) / (px * 0.9), 0.0, 1.0) * step(deep, 0.5);
-		vec3 light = mix(ink, WHITE, 0.6 * max(l1.y, l2.y)) * (l0.x * 3.2 + l1.x * 2.4 + l2.x * 1.8 + l3.x * 1.2) + ink * net * burn * (0.5 + 4.5 * burn) + WHITE * g.a * g.a * 1.6;
+		vec3 light = mix(ink, WHITE, 0.6 * max(l1.y, l2.y)) * (l0.x * 3.2 + l1.x * 2.4 + l2.x * 1.8 + l3.x * 1.2) + WHITE * g.a * g.a * 0.8;
 		c += light * dry + ink * line * (0.59 + 5.15 * line) + ink * shore * (0.25 + 0.9 * g.r) * smoothstep(0.02, 0.10, g.r);
 		// thin cloud, lit from below, blown a little faster than the ground turns
 		float a = now * 0.0016; vec3 q2 = vec3(q.x * cos(a) - q.z * sin(a), q.y, q.x * sin(a) + q.z * cos(a)); vec4 m = round_map(gas_map, q2, 1.9), m2 = round_map(gas_map, q2, 6.1); float cover = smoothstep(0.52, 0.72, 0.62 * m.x + 0.38 * m2.x), under = textureLod(ground_map, on_belt(q2), 4.0).r, low = smoothstep(0.30, 0.02, slant) * sun_side;
@@ -72,4 +66,7 @@ void fragment() {
 	rim += (vec3(0.20, 0.17, 0.12) * exp(-up * 1.2) + vec3(0.050, 0.085, 0.150) * exp(-up * 0.35)) * exp(-down * 0.5) * (0.6 + 0.9 * exp(-(1.0 - side) * 3.0)); // the thin line of the night air: ivory, slate blue over it
 	c += rim + vec3(1.0, 0.88, 0.70) * pow(to_sun, 900.0) * 5.0 + vec3(0.273, 0.176, 0.097) * pow(to_sun, 90.0) + vec3(0.038, 0.027, 0.045) * pow(to_sun, 14.0);
 	ALBEDO = stored(c);
+	ivec2 q = ivec2(FRAGCOORD.xy) - name_at.xy;
+	if (over >= 0.0 && q.x >= 0 && q.y >= 0 && q.x < name_at.z && q.y < name_at.w && texelFetch(name_map, q, 0).r > 0.5) // the same colours as in dot_picture; its feet stand in a little of the glow, or an E there would read as an F
+		ALBEDO = to_linear(mix(vec3(1.0), vec3(0.56, 0.63, 0.82), smoothstep(0.35, 1.0, float(q.y) / float(name_at.w)))) * STORE + 0.25 * stored(rim);
 }

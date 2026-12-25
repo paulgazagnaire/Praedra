@@ -99,6 +99,13 @@ public partial class Main
         Expect(gs.HoverCardShown, "and shows after a short rest");
         gs.ShotSectorHover("-");
         Expect(!gs.HoverCardShown, "it goes when the mouse leaves the dot");
+        // the map jumps to where the news is while the mouse stands still: the card of the system it pointed at does not stay beside another one (QA-211)
+        view.Centre(view.Galaxy.TryFindSystem(home, out int hi) ? hi : 0);
+        view._GuiInput(new InputEventMouseMotion { Position = gs.SystemOnScreen(home) }); gs.RestHover(0.5);
+        Expect(gs.HoverCardShown && gs.HoverWords.StartsWith(home, StringComparison.Ordinal), "a real mouse on the dot shows it too: " + gs.HoverWords);
+        view.Centre(Enumerable.Range(0, view.Galaxy.Systems.Count).MaxBy(i => gs.SystemOnScreen(view.Galaxy.Systems[i].Name).DistanceTo(gs.SystemOnScreen(home))));
+        Expect(!gs.HoverWords.StartsWith(home, StringComparison.Ordinal), $"the map has jumped away under a still mouse, and the card of {home} is gone: \"{gs.HoverWords}\"");
+        view.Notification((int)Control.NotificationMouseExit);
 
         // ---- the HQ buttons are gone (pick 10): H and the menu
         Expect(!gs.ButtonTexts().Any(b => b.Contains("HQ")), "no HQ button on the screen: " + string.Join(", ", gs.ButtonTexts().Where(b => b.Contains("HQ"))));
