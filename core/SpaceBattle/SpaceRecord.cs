@@ -26,7 +26,7 @@ public sealed class SpaceRecord
     private int _at;
     private List<string>? _read; // the lines of a record from a file
 
-    private SpaceRecord(SpaceScene scene, ulong dice, ulong numbers) { Scene = scene.Name; Start = scene.Number; Dice = dice; Numbers = numbers; Ships = scene.Ships; Squadrons = scene.Squadrons; Set = scene.Ground == null ? null : (scene.IsWide, scene.Attacker, scene.FirstSide); if (scene.Ground is { } place) (Turn, Mirrored) = (place.Turn, place.Mirrored); Admirals = scene.Admirals; Hot = scene.HotSide; Task = scene.Task; }
+    private SpaceRecord(SpaceScene scene, ulong dice, ulong numbers) { Scene = scene.Name; Start = scene.Number; Dice = dice; Numbers = numbers; Ships = scene.Ships; Squadrons = scene.Squadrons; Set = scene.Ground == null ? null : (scene.IsWide, scene.Attacker, scene.FirstSide); if (scene.Ground is { } place) (Turn, Mirrored) = (place.Turn, place.Mirrored); Admirals = scene.Admirals; Hot = scene.HotSide; Runs = scene.Runs; Task = scene.Task; }
 
     public string Scene { get; private init; }
     /// <summary>Which start of the scene, see <see cref="SpaceScene.Start"/>; only for whoever reads it: the places themselves are written down.</summary>
@@ -45,6 +45,8 @@ public sealed class SpaceRecord
     public Admirals Admirals { get; private init; }
     /// <summary>The side whose jump drives were hot, see <see cref="SpaceScene.HotSide"/>. rule: m7-pursuit §C6</summary>
     public int Hot { get; private init; } = -1;
+    /// <summary>The side that could only run, see <see cref="SpaceScene.Runs"/>. rule: m7-campaign-battles §Alone among enemies</summary>
+    public int Runs { get; private init; } = -1;
     /// <summary>rule: m7-space-battle §31.7</summary>
     public SpaceTask? Task { get; private init; }
     /// <summary>Which game wrote it, in the words of the caller, on one line.</summary>
@@ -91,6 +93,7 @@ public sealed class SpaceRecord
         if (Set is { } set) lines.Add($"ground {(set.Wide ? 1 : 0)} {set.Attacker} {set.FirstSide}" + (Turn != 0 || Mirrored ? $" {Turn} {(Mirrored ? 1 : 0)}" : "")); // as it always was, for a place that is not turned
         if (Admirals != default) lines.Add($"admirals {Admirals.Hand} {Admirals.Collective}");
         if (Hot >= 0) lines.Add($"hot {Hot}");
+        if (Runs >= 0) lines.Add($"runs {Runs}");
         if (Task is { } task) lines.Add($"task {task.Kind} {task.Side} {task.Ready} {task.Ships.Length}{string.Concat(task.Ships.Select(i => $" {i}"))}{(task.Home > 0 || task.Place != null ? $" {task.Home}" : "")}{(task.Place is { } p ? $" {p.X} {p.Y} {p.ReachMm} {Joined(p.Name)}" : "")}");
         foreach (var s in Ships)
             lines.Add($"ship {Joined(s.Class)} {s.X} {s.Y} {s.Heading} {(s.FullSpeed ? 1 : 0)} {s.Escorts}"
@@ -141,7 +144,7 @@ public sealed class SpaceRecord
         bool whole = false;
         (bool, int, int)? set = null;
         Admirals admirals = default;
-        int hot = -1, turn = 0;
+        int hot = -1, runs = -1, turn = 0;
         bool mirrored = false;
         SpaceTask? task = null;
         var ships = ImmutableArray.CreateBuilder<SpaceStart>();
@@ -156,6 +159,7 @@ public sealed class SpaceRecord
                 case "dice": dice = w.Mark(); break;
                 case "numbers": numbers = w.Mark(); break;
                 case "hot": hot = w.Int(); break;
+                case "runs": runs = w.Int(); break;
                 case "task": var kind = Enum.Parse<SpaceTaskKind>(w.Next()); int guard = w.Int(), ready = w.Int(); task = new SpaceTask(kind, guard, w.Many(w.Int(), (ref Words x) => x.Int()), ready, w.More ? w.Int() : 0); if (w.More) task = task with { Place = new GroundMark(X: w.Long(), Y: w.Long(), ReachMm: w.Long(), Name: w.Next().Replace('_', ' ')) }; break;
                 case "ground": set = (w.Int() == 1, w.Int(), w.Int()); if (w.More) (turn, mirrored) = (w.Int(), w.Int() == 1); break;
                 case "admirals": admirals = new Admirals(w.Int(), w.Int()); break;
@@ -171,7 +175,7 @@ public sealed class SpaceRecord
             }
         }
         return new SpaceRecord(new SpaceScene(scene, 1, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceShape>.Empty, ships.ToImmutable()) { Number = start, Squadrons = squadrons.ToImmutable() }, dice, numbers)
-            { Version = version, Ticks = end, Whole = whole, Set = set, Turn = turn, Mirrored = mirrored, Admirals = admirals, Hot = hot, Task = task, _read = lines.ToList() };
+            { Version = version, Ticks = end, Whole = whole, Set = set, Turn = turn, Mirrored = mirrored, Admirals = admirals, Hot = hot, Runs = runs, Task = task, _read = lines.ToList() };
     }
 
     // ---- fought again
@@ -185,7 +189,7 @@ public sealed class SpaceRecord
     /// </summary>
     public SpaceBattle Again(string designDir, SpaceData data, bool log = false, bool events = false, Action<SpaceBattle>? stepped = null)
     {
-        var b = SpaceBattle.Create(Field(designDir) with { Ships = Ships, Squadrons = Squadrons, Number = Start, Admirals = Admirals, HotSide = Hot, Task = Task }, data, Dice, log, events);
+        var b = SpaceBattle.Create(Field(designDir) with { Ships = Ships, Squadrons = Squadrons, Number = Start, Admirals = Admirals, HotSide = Hot, Runs = Runs, Task = Task }, data, Dice, log, events);
         var shown = new Dictionary<int, SpacePreview?>(); // by number; only ever asked for one
         PartsAt = data.Params.Mark == Numbers ? null : 0;
         var lines = Lines();

@@ -30,7 +30,7 @@ internal sealed partial class SandTable
             int Hit(SpaceSystem q) => s.Hits.IsDefaultOrEmpty ? 0 : s.Hits[(int)q];
             var m = new Motion { X = s.X * 1000, Y = s.Y * 1000, H = s.Heading };
             _now[i] = Of(i, c.Side, c, m, s.HullMilli < 0 ? c.HullMilli : s.HullMilli, c.ShieldMilli, Hit(SpaceSystem.Engines), Hit(SpaceSystem.Weapons), Hit(SpaceSystem.ShieldGen));
-            _now[i].Luck = Math.Max(10, 100 + (rng.NextInt(-dials.Luck, dials.Luck) + rng.NextInt(-dials.Luck, dials.Luck)) / 2 + (c.Side == 0 ? day : -day) / 2) * dials.FireOf(c) / 100;
+            _now[i].Luck = Math.Max(10, 100 + (rng.NextInt(-dials.Luck, dials.Luck) + rng.NextInt(-dials.Luck, dials.Luck)) / 2 + (c.Side == 0 ? day : -day) / 2) * (scene.Runs >= 0 ? 100 : dials.FireOf(c)) / 100; // nobody turns away from one that cannot shoot back: there every gun bears. rule: m7-space-battle §34.3
             _now[i].Waits = scene.Attacker >= 0 && c.Side != scene.Attacker;
             (_now[i].BeamHits, _now[i].JumpHits) = (Hit(SpaceSystem.HoldBeam), Hit(SpaceSystem.Jump));
         }
@@ -67,7 +67,7 @@ internal sealed partial class SandTable
                 for (int side = 0; side < 2; side++) { able[side] = Able(side) || Bared(1 - side) && Array.Exists(_wings, w => w.GoneAt < 0 && w.Side == side && w.Load > 0); idle[side] = able[side] ? 0 : idle[side] + LookS; }
                 if (!able[0] && !able[1]) { if (Math.Min(idle[0], idle[1]) * 10 >= rules.NoFightTicks) break; }
                 else for (int side = 0; side < 2; side++)
-                    if (rules.HelplessTicks > 0 && side != scene.HotSide && idle[side] * 10 >= rules.HelplessTicks && !Kept(side)) for (int i = 0; i < _n; i++) if (!_now[i].Gone && _now[i].Side == side) { _now[i].Gone = _now[i].Away = true; _now[i].GoneAt = t; }
+                    if (rules.HelplessTicks > 0 && side != scene.HotSide && side != scene.Runs && idle[side] * 10 >= rules.HelplessTicks && !Kept(side)) for (int i = 0; i < _n; i++) if (!_now[i].Gone && _now[i].Side == side) { _now[i].Gone = _now[i].Away = true; _now[i].GoneAt = t; }
                 if (!Any(0) || !Any(1)) break;
             }
             // nobody has lost anything for minutes: they do not find each other any more

@@ -52,9 +52,15 @@ public sealed partial class CampaignFight
         // the first fleet stands at the near end of the place, or it hunts
         int first = force.Hunted >= 0 ? 1 - force.Hunted : force.Defender >= 0 ? force.Defender : 0;
         int attacker = force.Hunted >= 0 ? first : force.Defender >= 0 ? 1 - force.Defender : -1;
-        var scene = Placed(places, force, Fleet(first), Fleet(1 - first), attacker);
-        if (force.Hunted >= 0) scene = scene with { HotSide = force.Hunted };
-        for (int side = 0; side < 2; side++) scene = scene.WithBased(side, based[side].Select(q => q.Class.Name).ToList(), data);
+        var scene = Placed(places, force, (ground, number) => SpaceScene.Of(ground, Fleet(first), Fleet(1 - first), attacker, number, data));
+        int runs = force.Hunted >= 0 ? -1 : Unarmed(scene, data, force.Seed);
+        if (force.Hunted >= 0) scene = Placed(places, force, (ground, number) => SpaceChase.InContact(scene, ground, Fleet(first), Fleet(1 - first), attacker, number, data)) with { HotSide = force.Hunted };
+        else if (runs >= 0)
+        {
+            first = 1 - runs;
+            scene = Placed(places, force, (ground, number) => Beside(ground, Fleet(first), Fleet(runs), attacker, number, data)) with { Runs = runs };
+        }
+        for (int side = 0; side < 2; side++) scene = scene.WithBased(side, based[side].Select(q => q.Class.Name).ToList(), data, force.Hunted >= 0 || runs >= 0);
         // the numbers of the battle: ships of the first fleet, then of the other; squadrons ship by ship, then those of the planet
         var order = ships[first].Concat(ships[1 - first]).ToImmutableArray();
         return new CampaignFight(force, data, scene, order, order.SelectMany(u => aboard[u.ObjectId]).Concat(based[0]).Concat(based[1]).ToImmutableArray());
@@ -92,21 +98,51 @@ public sealed partial class CampaignFight
 
     // ---- where they start. rule: m7-campaign-battles §Who stands where, §The chase
 
-    private static SpaceScene Placed(CampaignPlaces places, CampaignForce force, SpaceFleet first, SpaceFleet second, int attacker)
+    private static SpaceScene Placed(CampaignPlaces places, CampaignForce force, Func<SpaceGround, ulong, SpaceScene> at)
     {
         var here = places.At(force.System, force.Shipyard);
         for (int k = 0; ; k++)
         {
             // where these ships find no room at the place of the system, they meet where there is room for everybody
             var ground = k < OtherStarts ? here : places.Built(new SystemPlace(CampaignPlaces.Open, 0, false));
-            try
-            {
-                var scene = SpaceScene.Of(ground, first, second, attacker, force.Seed + (ulong)k, places.Data);
-                return force.Hunted < 0 ? scene : SpaceChase.InContact(scene, ground, first, second, attacker, force.Seed + (ulong)k, places.Data);
-            }
+            try { return at(ground, force.Seed + (ulong)k); }
             catch (ArgumentException) when (k < 2 * OtherStarts) { }
         }
     }
+
+    // ---- alone among enemies. rule: m7-campaign-battles §Alone among enemies
+
+    private const long BesideThemM = 5_000; // from a ship that can hurt nobody to the nearest enemy that can. Admiral, 2026-12-25
+
+    /// <summary>The side that has nothing to hurt an enemy with while the other one has; -1 = neither, or both.</summary>
+    private static int Unarmed(SpaceScene scene, SpaceData data, ulong dice)
+    {
+        var there = SpaceBattle.Create(scene, data, dice); // only to ask who can hurt whom
+        return there.IsHelpless(0) == there.IsHelpless(1) ? -1 : there.IsHelpless(0) ? 0 : 1;
+    }
+
+    /// <summary>
+    /// The unarmed fleet close to the armed one, so far off that <see cref="BesideThemM"/> lie between the nearest two that count. The place is that of a chase, but the ships that have to run look at the
+    /// others and must turn round first: with their bows away 20 of 91 were destroyed, so 61 (2026-12-25; in New 113 of 168).
+    /// </summary>
+    private static SpaceScene Beside(SpaceGround ground, SpaceFleet armed, SpaceFleet runs, int attacker, ulong number, SpaceData data)
+    {
+        long wanted = BesideThemM * 1000, apart = wanted, off = long.MaxValue; SpaceScene? best = null;
+        for (int tries = 0; tries < Nearer && off > NearEnoughMm; tries++)
+        {
+            var scene = SpaceScene.InChase(ground, armed, runs, attacker, apart, number, data);
+            scene = scene with { Ships = scene.Ships.Select((s, i) => i < armed.Ships.Length ? s : s with { Heading = SpaceMath.Wrap(s.Heading + SpaceMath.HalfTurn) }).ToImmutableArray() };
+            var there = SpaceBattle.Create(scene, data, number);
+            long least = there.Ships.Take(armed.Ships.Length).SelectMany(f => there.Ships.Skip(armed.Ships.Length).Where(o => there.CanHurt(f, o, false)).Select(o => SpaceMath.Length(f.Motion.Xmm - o.Motion.Xmm, f.Motion.Ymm - o.Motion.Ymm))).Min();
+            if (Math.Abs(least - wanted) < off) (off, best) = (Math.Abs(least - wanted), scene);
+            apart = Math.Max(0, apart + (wanted - least) * (tries < Nearer / 2 ? 2 : 1) / 2); // another distance may lead to another place: smaller steps after a while
+        }
+        return best!;
+    }
+
+    // the ships of a fleet do not stand in its middle, and rocks push them aside: so often the distance is put right at most, until it is right to within so much. DEFAULT
+    private const int Nearer = 8;
+    private const long NearEnoughMm = 200_000;
 
     // ---- who leads
 
@@ -126,7 +162,7 @@ public sealed partial class CampaignFight
     private ImmutableSortedSet<int> Leaving(int side)
     {
         long Side(int s) => Flying(Force, s, Data).Sum(u => Worth(u, Data));
-        bool runs = Force.Leaves[side] || Side(side) * 100 < Side(1 - side) * RunsPercent;
+        bool runs = Force.Leaves[side] || Scene.Runs == side || Side(side) * 100 < Side(1 - side) * RunsPercent;
         return Enumerable.Range(0, _ships.Length).Where(i => (int)_ships[i].Side == side && (runs || _ships[i].Elusive)).ToImmutableSortedSet();
     }
 

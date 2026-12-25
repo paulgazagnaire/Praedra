@@ -326,4 +326,71 @@ public class CampaignBattleTests
         Assert.Equal(new[] { true, true, true }, Table(SpaceTableUse.Always));
         Assert.Equal(SpaceTableUse.Hopeless, new BattleParams().SpaceTable);
     }
+
+    // m7-campaign-battles CB33: whoever has nothing that can hurt an enemy starts 5 km from the nearest enemy that can, whether it arrives or lies there; so do small warships alone, whose guns stop at a shield
+    [Theory]
+    [InlineData("Bond", "Rake+Wasp*2", 0)]
+    [InlineData("Bond", "Rake+Wasp*2", 1)]
+    [InlineData("Bond*2+Bond II", "Homeward*3+Rake*2+Wasp*3", 1)]
+    [InlineData("Mandate*2+Writ", "Mule", 0)]
+    [InlineData("Mandate*2+Writ", "Mule*2", 1)]
+    [InlineData("Mandate*2+Writ", "Mule*2", -1)]
+    [InlineData("Mandate*2+Writ", "Wasp*2", 0)]
+    public void CB33_AloneAmongEnemies(string hand, string collective, int defender)
+    {
+        int lone = hand.StartsWith("Bond") ? 0 : 1;
+        foreach (string system in SystemPlaces.Load(Path.Combine(TestData.RepoRoot, "data", "design")).GroupBy(p => p.Value.Place).Select(g => g.First().Key))
+        {
+            var fight = CampaignFight.Of(Force(new[] { hand, collective }.SelectMany(f => SpaceFleet.Parse(f).Ships).Select(s => Unit(s.Class)).ToArray()) with { System = system, Defender = defender }, Places);
+            Assert.Equal((lone, -1, defender < 0 ? -1 : 1 - defender), (fight.Scene.Runs, fight.Scene.Places, fight.Scene.Attacker));
+            var b = fight.Battle(); var own = b.Ships.Where(s => s.Side == lone).ToList(); var armed = b.Ships.Where(s => s.Side != lone && own.Any(o => b.CanHurt(s, o, false)));
+            Assert.InRange(armed.Min(f => own.Min(o => SpaceMath.Length(f.Motion.Xmm - o.Motion.Xmm, f.Motion.Ymm - o.Motion.Ymm))) / 1000, 4_500, 5_500);
+            Assert.Equal(own.Count, fight.Admiral(lone, AdmiralGrade.Normal).Think(Ticked(b).View(lone)).Count(o => o.Kind == SpaceOrderKind.Retreat));
+            Assert.True(fight.IsForTable(SpaceTableUse.Hopeless));
+        }
+        static Praedra.Core.SpaceBattle.SpaceBattle Ticked(Praedra.Core.SpaceBattle.SpaceBattle b) { b.Step(); return b; }
+    }
+
+    // m7-campaign-battles CB34: whoever had no weapon to begin with does not get away by lying there; and with nobody armed, or both, the battle starts as it did
+    [Fact]
+    public void CB34_LyingThereIsNoWayOut()
+    {
+        var alone = CampaignFight.Of(Force(Unit("Bond"), Unit("Rake")), Places).Battle();
+        while (alone.Tick < 1_000) alone.Step(); // nobody leads anybody
+        Assert.Null(alone.Result);
+        Assert.Equal((0, true), (SpaceRecord.Of(alone.Record.Lines()).Runs, alone.Scene.Runs == 0)); // and a record of it knows
+        Assert.Equal(-1, CampaignFight.Of(Force(Unit("Bond"), Unit("Mule")), Places).Scene.Runs);
+        Assert.Equal(-1, CampaignFight.Of(Force(Unit("Mandate"), Unit("Rake")), Places).Scene.Runs);
+    }
+
+    /// <summary>Seven meetings of an unarmed fleet with an armed one at each of the thirteen places.</summary>
+    private static List<CampaignForce> Lone()
+    {
+        var places = SystemPlaces.Load(Path.Combine(TestData.RepoRoot, "data", "design")).GroupBy(p => p.Value.Place).Select(g => g.First().Key).ToList();
+        var pairs = new[] { "Mule+Mandate", "Mule+Decree+Writ", "Mule+Mandate+Statute+Writ*2", "Barge+Mandate+Writ", "Bond+Rake+Wasp*2", "Bond+Homeward+Rake+Dodger*2", "Bond II+Rake" };
+        return pairs.SelectMany(f => places.Select(p => (f, p))).Select((k, i) => Force(SpaceFleet.Parse(k.f).Ships.Select(s => Unit(s.Class)).ToArray()) with { System = k.p, Seed = (ulong)i + 1, Defender = i % 2 }).ToList();
+    }
+
+    // m7-campaign-battles CB35: of the unarmed ships that meet a warship about two in three are destroyed and one gets away: on the table, over ten numbers each
+    [Fact]
+    public void CB35_TwoInThreeAreCaught()
+    {
+        int lost = Lone().Sum(f => Enumerable.Range(1, 10).Count(n => CampaignFight.Of(f with { Seed = f.Seed + 1_000UL * (ulong)n }, Places).AtOnce().Units.Items.Any(u => u.Loss != null)));
+        Assert.InRange(lost * 100 / 910, 55, 78);
+    }
+
+    // m7-campaign-battles CB35: and in earnest, each of the ninety-one once
+    [Fact, Trait("Category", "Play")]
+    public void CB35_TwoInThreeAreCaughtInEarnest()
+    {
+        int lost = 0; var endless = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.ForEach(Lone(), f =>
+        {
+            var fight = CampaignFight.Of(f, Places); var b = fight.Fight(AdmiralGrade.Normal);
+            if (b.Ships.Any(s => s.Fate == ShipFate.Destroyed)) Interlocked.Increment(ref lost);
+            if (b.Result!.Reason == SpaceEndReason.Cap) endless.Add(f.System);
+        });
+        Assert.Empty(endless);
+        Assert.InRange(lost, 50, 72);
+    }
 }
