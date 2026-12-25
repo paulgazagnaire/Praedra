@@ -50,7 +50,7 @@ public partial class SpaceDoorCheck : Node
         var wing = Page.Names.FirstOrDefault(n => n.StartsWith("wing 0 0 ")); if (wing != null) { string before = Page.Now.Fleets[0].Line; foreach (bool b in On(wing)) yield return b; Check($"a click on a squadron changes its kind: {before} to {Page.Now.Fleets[0].Line}", Page.Now.Fleets[0].Line != before); }
         var seen = new HashSet<string>(); for (int i = 0; i < 5; i++) { foreach (bool b in On("fair")) yield return b; seen.Add(Page.Now.Theirs.Line); if (Math.Abs(Worth(0) - Worth(1)) * 100 > Worth(0) * 10) Check($"a fair enemy is worth the same: {Worth(0)} and {Worth(1)}", false); } Check($"five clicks, {seen.Count} fair enemies", seen.Count >= 4);
         foreach (bool b in Clicks("lead 1", "comes 1", "enemy 2")) yield return b; Check("the switches: the Collective, attack, hard", Page.Now is { Side: 1, Comes: SpaceChoice.Role.Attack, Grade: Praedra.Core.SpaceBattle.AdmiralGrade.Hard, Attacker: 1 }); foreach (bool b in Shot("the Collective, hard")) yield return b;
-        foreach (bool b in Clicks("lead 2", "place ice", "add 0 Edict")) yield return b; Check("he leads nobody and watches, and the page says that an Edict is stuck in the Ice Field", Page.Now is { Watch: true, Side: 1, Place: "ice" } && Page.Stuck.Contains("Edict")); foreach (bool b in Shot("nobody leads, an Edict in the ice")) yield return b; foreach (bool b in Clicks("place belt", "lead 1")) yield return b; Check("he leads the Collective again, and nobody is stuck", Page.Now is { Watch: false, Side: 1 } && Page.Stuck.Length == 0);
+        foreach (bool b in Clicks("lead 2", "place ice", "add 0 Edict")) yield return b; Check("he leads nobody and watches, an Edict in the Ice Field", Page.Now is { Watch: true, Side: 1, Place: "ice" } && Page.Now.Mine.Ships.Concat(Page.Now.Theirs.Ships).Any(s => s.Class == "Edict")); foreach (bool b in Shot("nobody leads, an Edict in the ice")) yield return b; foreach (bool b in Clicks("place belt", "lead 1")) yield return b; Check("he leads the Collective again", Page.Now is { Watch: false, Side: 1 }); if (Page.Stuck.Length > 0) Check($"too long for a place: {string.Join(", ", Page.Stuck)}", false);
         for (int i = 0; i < 5; i++) { foreach (bool b in On("surprise")) yield return b; int n = Page.Now.Mine.Ships.Length; if (n is < 3 or > 8 || Math.Abs(Worth(0) - Worth(1)) * 100 > Worth(1) * 10) Check($"a surprise is three to eight ships against a fair enemy: {Page.Now.Mine.Line} against {Page.Now.Theirs.Line}", false); } Check("five surprises", true); foreach (bool b in Shot("a surprise")) yield return b;
         var kept = Page.Now; Key(Godot.Key.Escape); _until = 0.5; yield return true; Check("Escape leads to the main menu", Page == null); foreach (bool b in Click("Battle test mode")) yield return b; Check("the page is as it was", Page.Now.Place == kept.Place && Page.Now.Mine.Line == kept.Mine.Line && Page.Now.Theirs.Line == kept.Theirs.Line && Page.Now.Side == 1 && Page.Now.Grade == kept.Grade);
         foreach (bool b in Clicks("lead 0", "comes 0", "enemy 1")) yield return b;
@@ -124,6 +124,17 @@ public partial class SpaceDoorCheck : Node
         }
     }
 
+    /// <summary>All places one after the other in one sitting, twice: what the whole program holds after each. The second time round nothing may be new.</summary>
+    IEnumerable<bool> Tour()
+    {
+        for (int round = 1; round <= 2; round++) foreach (string place in Page.Places.ToArray())
+        {
+            foreach (bool b in All(On("place " + place), On("start"), There())) yield return b; if (Battle?.Raised != true) yield break; Key(Godot.Key.Space); _until = 2; yield return true; Holds($"round {round}, in {place}");
+            foreach (bool b in All(Ask(), Click("Leave the battle"))) yield return b; Check($"{place} is left", Page != null); if (Page == null) yield break; for (int i = 0; i < 2; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); _until = 0.5; yield return true; } Holds($"round {round}, after {place}");
+        }
+        static void Holds(string when) => GD.Print($"HOLDS {when}: whole program {System.Environment.WorkingSet >> 20} MB, C# {GC.GetTotalMemory(false) >> 20}, pictures {(long)Performance.GetMonitor(Performance.Monitor.RenderTextureMemUsed) >> 20}, points {(long)Performance.GetMonitor(Performance.Monitor.RenderBufferMemUsed) >> 20}, objects {Performance.GetMonitor(Performance.Monitor.ObjectCount)}, nodes {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)}, orphans {Performance.GetMonitor(Performance.Monitor.ObjectOrphanNodeCount)}, resources {Performance.GetMonitor(Performance.Monitor.ObjectResourceCount)}");
+    }
+
     /// <summary>Nobody leads: a fight of the list between two computer Admirals, watched to its card.</summary>
     IEnumerable<bool> Watches()
     {
@@ -142,17 +153,6 @@ public partial class SpaceDoorCheck : Node
     sealed class Sender(Praedra.Core.SpaceBattle.SpaceTask task) : Praedra.Core.SpaceBattle.ISpaceCommander
     {
         bool _sent; public IReadOnlyList<Praedra.Core.SpaceBattle.SpaceOrder> Think(Praedra.Core.SpaceBattle.SpaceView v) { if (_sent || v.Tick < task.Ready) return []; _sent = true; return task.Ships.Where(i => v.Ship(i) != null).Select(i => Praedra.Core.SpaceBattle.SpaceOrder.Retreat(i)).ToList(); }
-    }
-
-    /// <summary>All places one after the other in one sitting, twice: what the whole program holds after each. The second time round nothing may be new.</summary>
-    IEnumerable<bool> Tour()
-    {
-        for (int round = 1; round <= 2; round++) foreach (string place in Page.Places.ToArray())
-        {
-            foreach (bool b in All(On("place " + place), On("start"), There())) yield return b; if (Battle?.Raised != true) yield break; Key(Godot.Key.Space); _until = 2; yield return true; Holds($"round {round}, in {place}");
-            foreach (bool b in All(Ask(), Click("Leave the battle"))) yield return b; Check($"{place} is left", Page != null); if (Page == null) yield break; for (int i = 0; i < 2; i++) { GC.Collect(); GC.WaitForPendingFinalizers(); _until = 0.5; yield return true; } Holds($"round {round}, after {place}");
-        }
-        static void Holds(string when) => GD.Print($"HOLDS {when}: whole program {System.Environment.WorkingSet >> 20} MB, C# {GC.GetTotalMemory(false) >> 20}, pictures {(long)Performance.GetMonitor(Performance.Monitor.RenderTextureMemUsed) >> 20}, points {(long)Performance.GetMonitor(Performance.Monitor.RenderBufferMemUsed) >> 20}, objects {Performance.GetMonitor(Performance.Monitor.ObjectCount)}, nodes {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)}, orphans {Performance.GetMonitor(Performance.Monitor.ObjectOrphanNodeCount)}, resources {Performance.GetMonitor(Performance.Monitor.ObjectResourceCount)}");
     }
 
     /// <summary>The named fights of the list, from the one with this number on, each fought to its end with a computer on both sides, and its card.</summary>

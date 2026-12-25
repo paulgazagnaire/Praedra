@@ -15,14 +15,10 @@ public partial class SpaceCommand
     static readonly Color Red = new("e98181"), Amber = new("e0b34f"), Bright = new("e6eaf6"), Pulse1 = new("a9cfe5"), Line1 = new("2a3a66");
     SpacePane _fleet, _balance, _wire, _orderBar, _ship, _foe, _tag; SpaceShade _shade; SpacePane[] _panes = []; bool _onTop; /* the pointer is on the clock or the question mark: nothing on the field is meant */ float _step; int[] _numbered = []; // the player's ships in the order of their number keys: a lost one keeps its number
 
-    /// <summary>What the field shows (check O7): three switches.</summary>
-    bool _sights = true, _circles = true, _ways = true;
-    /// <summary>For the check: the field without a single line.</summary>
-    public void Bare() => _sights = _circles = _ways = false;
 
     void Panels()
     {
-        _numbered = Own().Select(s => s.Id).ToArray(); _panes = [_fleet = Pane(true), _balance = Pane(false), _wire = Pane(false), _orderBar = Pane(true), _ship = Pane(true), _foe = Pane(false)];
+        ShowsAsKept(); _numbered = Own().Select(s => s.Id).ToArray(); _panes = [_fleet = Pane(true), _balance = Pane(false), _wire = Pane(false), _orderBar = Pane(true), _ship = Pane(true), _foe = Pane(false)];
         AddChild(_shade = new SpaceShade(_panes)); MoveChild(_shade, _words.GetIndex()); foreach (var p in _panes) AddChild(p); AddChild(_tag = Pane(false)); AddChild(_ringPane = Pane(false)); Resized += Fit; Fit(); Lists();
         SpacePane Pane(bool holds) => new() { Holds = holds, Pressed = Press, Drawn = Drag, Else = Through };
     }
@@ -92,7 +88,7 @@ public partial class SpaceCommand
     /// <summary>What a ship is doing, in one line.</summary>
     string Doing(Rules.ShipView s)
     {
-        if ((s.State & 4) != 0) return "Engines shot out"; if (s.HeldBy is int holder) return $"Held by the {_log.Ships[holder].Class}: it cannot fly"; var o = OrderOf(s.Id); var plan = PlanOf(s.Id); if ((s.WaitsFor ?? s.MakesWayFor) is int by && !_newest.ContainsKey(s.Id)) { if (_waits.TryAdd(s.Id, _clock) || _clock - _waits[s.Id] < WaitsLong) { } else return s.WaitsFor == null ? "Making way for the " + _log.Ships[by].Class : by < 0 ? "Held up by a rock" : "Held up by the " + _log.Ships[by].Class; } else _waits.Remove(s.Id); if (o?.Kind == Rules.SpaceOrderKind.Retreat) return Goes(s.Id) is not { } going || float.IsNaN(going.Seconds) ? "Leaving" : going.Counts ? going.Words : $"Leaving, {Mathf.CeilToInt(going.Seconds)} s"; string left = plan == null ? "" : $", {Math.Max(0, (plan.Arrive - _view.Tick) / 10)} s"; if (s.WayAhead.Length > 0) left = "";
+        if ((s.State & 4) != 0) return "Engines shot out"; if (s.HeldBy is int holder) return $"Held by the {_log.Ships[holder].Class}: it cannot fly"; var o = OrderOf(s.Id); var plan = PlanOf(s.Id); if ((s.WaitsFor ?? s.MakesWayFor) is int by && !_newest.ContainsKey(s.Id)) { if (_waits.TryAdd(s.Id, _clock) || _clock - _waits[s.Id] < WaitsLong) { } else return s.WaitsFor == null ? "Making way for the " + _log.Ships[by].Class : by < 0 ? "Held up by a rock" : o is { Turn: > 0, Leader: >= 0 } mine && _view.Ship(by)?.Order?.Leader == mine.Leader ? $"Lets the {_log.Ships[by].Class} go first" : "Held up by the " + _log.Ships[by].Class; } else _waits.Remove(s.Id); if (o?.Kind == Rules.SpaceOrderKind.Retreat) return Goes(s.Id) is not { } going || float.IsNaN(going.Seconds) ? "Leaving" : going.Counts ? going.Words : $"Leaving, {Mathf.CeilToInt(going.Seconds)} s"; string left = plan == null ? "" : $", {Math.Max(0, (plan.Arrive - _view.Tick) / 10)} s"; if (s.WayAhead.Length > 0) left = "";
         if (o is { Kind: Rules.SpaceOrderKind.Move, Contact: > 0 }) return "Going to look what it is" + left;
         return o?.Kind switch
         {
