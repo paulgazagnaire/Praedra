@@ -22,11 +22,12 @@ public static class SpaceGroundFile
 
     // ---------------------------------------------------------------- reading
 
-    /// <summary>A fight of space-fights.csv by its id; "map:rings" is that place with the first battle's ships at its two starts, "map:rings@180" the same turned half round; any other name is a set-up of space-scenes.csv.</summary>
+    /// <summary>A fight of space-fights.csv by its id; "map:rings" is that place with the first battle's ships at its two starts, "map:rings@180" the same turned half round; "map:rings+Ark:0:100:200:100,..." the same with old wrecks there, as they lie in the place's own file (order 108); any other name is a set-up of space-scenes.csv.</summary>
     public static Rules.SpaceScene Scene(string design, string setup, Rules.SpaceData rules = null)
     {
         if (rules != null && Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == setup) is { } fight) return fight.Scene(design, rules);
         if (!setup.StartsWith("map:", StringComparison.Ordinal)) return Rules.SpaceScene.Load(design, setup);
+        if (setup.Split('+', 2) is [_, var wrecks]) return Rules.SpaceScene.Of(Rules.SpaceGround.Load(design, Named(setup).Id).Turned(Named(setup).Lies, false) with { Wrecks = [.. wrecks.Split(',').Select(Rules.OldWreck.Parse)] }, Rules.SpaceFleet.Of("Mandate", "Writ"), Rules.SpaceFleet.Of("Rake", "Wasp"), -1, 0, rules);
         var first = Rules.SpaceScene.Load(design, "first"); var (id, lies) = Named(setup); var ground = Rules.SpaceGround.Load(design, id).Turned(lies, false); if (ground.Id == SpaceMap.First && lies == 0) return first with { Name = ground.Id };
         // the four ships as they stand to each other in the first battle, turned to where this side looks
         Rules.SpaceStart Stand(Rules.SpaceStart s)
@@ -36,7 +37,7 @@ public static class SpaceGroundFile
         return new Rules.SpaceScene(ground.Id, ground.RadiusMm, ground.Rocks, ground.Gas, first.Ships.Select(Stand).ToImmutableArray()) { Ground = ground };
     }
     /// <summary>The place of "map:storm@90", and how far it is turned.</summary>
-    public static (string Id, int Lies) Named(string setup) { var p = setup[4..].Split('@'); return (p[0], p.Length > 1 ? int.Parse(p[1], C) : 0); }
+    public static (string Id, int Lies) Named(string setup) { var p = setup[4..].Split('+')[0].Split('@'); return (p[0], p.Length > 1 ? int.Parse(p[1], C) : 0); }
 
     // ---------------------------------------------------------------- writing: what is drawn becomes what stops a ship
 
