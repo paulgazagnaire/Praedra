@@ -41,6 +41,8 @@ public sealed record SpaceClass
     /// <summary>CIWS does nothing to its hull; its engines are bare from behind. rule: m7-space-battle §12.10</summary>
     public required bool Armoured { get; init; }
     public required int Cost { get; init; }
+    /// <summary>What it is worth in a battle, in points of cost, as it was measured: <c>data/design/space-worth.csv</c>. rule: m7-space-battle §31.3</summary>
+    public required int Worth { get; init; }
     public required ImmutableArray<SpaceTurret> Turrets { get; init; }
     /// <summary>In the order they fire. rule: m7-space-battle §11.2, §Tick order</summary>
     public required ImmutableArray<SpaceBattery> Batteries { get; init; }
@@ -64,7 +66,7 @@ public sealed record SpaceClass
 /// <summary>The classes that have flight data, by name. rule: m7-space-battle §3, §Numbers</summary>
 public sealed class SpaceData
 {
-    public const string ShipsFile = "space-ships.csv";
+    public const string ShipsFile = "space-ships.csv", WorthFile = "space-worth.csv";
 
     private static readonly Lazy<SpaceData> _default = new(() => Load(Path.Combine(Setup.GameData.FindRepoRoot(), "data")));
     /// <summary>The repository's data with the numbers of the data file, loaded once.</summary>
@@ -78,8 +80,13 @@ public sealed class SpaceData
 
     private SpaceData(SortedDictionary<string, SpaceClass> byName, ImmutableArray<SpaceWeapon> weapons, SpaceParams p) { _byName = byName; _weapons = weapons; Params = p; }
 
+    /// <summary>The computer admiral's numbers, by grade. rule: m7-space-battle §30.7</summary>
+    public ImmutableArray<AdmiralDials> Admirals { get; private init; } = ImmutableArray<AdmiralDials>.Empty;
+
     public SpaceWeapon Weapon(GunKind gun) => _weapons[(int)gun];
 
+    /// <summary>All of them, by name.</summary>
+    public IEnumerable<SpaceClass> Classes => _byName.Values;
     public SpaceClass this[string name] => _byName.TryGetValue(name, out var c) ? c : throw new ArgumentException($"{ShipsFile}: no class '{name}'.");
     public IEnumerable<string> Names => _byName.Keys;
 
@@ -98,6 +105,9 @@ public sealed class SpaceData
         guns.Require("name", "arc", "weapon", "guns", "shot_damage", "reload_s", "dps_battery", "range_dat");
         var turrets = CsvTable.Load(Path.Combine(design, SpaceGuns.TurretsFile));
         turrets.Require("name", "kind", "id", "along_m", "across_m", "on", "gun", "arc", "turns", "mounts", "source");
+        var worth = CsvTable.Load(Path.Combine(design, WorthFile));
+        worth.Require("name", "worth", "tag", "source");
+        var worthRow = Rows(worth);
         var statRow = Rows(stats);
         var capRow = Rows(caps);
         var byName = new SortedDictionary<string, SpaceClass>(StringComparer.Ordinal);
@@ -105,6 +115,7 @@ public sealed class SpaceData
         {
             string name = ships.Get(r, "name").Trim();
             if (!statRow.TryGetValue(name, out int s) || !capRow.TryGetValue(name, out int c)) throw new DataLoadException($"{ships.Where(r)}: '{name}' is not a ship class.");
+            if (!worthRow.TryGetValue(name, out int w) || worth.GetInt(w, "worth") < 1) throw new DataLoadException($"{WorthFile}: no worth for '{name}'.");
             int burn = ships.GetInt(r, "burn_ticks"), quarter = ships.GetInt(r, "quarter_turn_ticks"), length = ships.GetInt(r, "length_m");
             if (burn < 1 || quarter < 10 || length < 1) throw new DataLoadException($"{ships.Where(r)}: numbers must be above 0.");
             // rule: m7-space-battle §3: metres a second = micrometres a tick / 100,000
@@ -123,11 +134,11 @@ public sealed class SpaceData
                 HullMilli = Milli.Parse(stats.Get(s, "hull"), stats.Where(s)), ShieldMilli = Milli.Parse(stats.Get(s, "shield_pool"), stats.Where(s)),
                 RegenMilli = Milli.Parse(stats.Get(s, "shield_regen_per_s"), stats.Where(s)), DeflectionMilli = Milli.Parse(stats.Get(s, "shield_deflection"), stats.Where(s)),
                 Armoured = ships.Get(r, "armoured").Trim() switch { "on" => true, "off" => false, _ => throw new DataLoadException($"{ships.Where(r)}: 'armoured' must be on or off.") },
-                Size = Enum.Parse<SizeClass>(stats.Get(s, "size_class").Trim(), true), Cost = stats.GetInt(s, "cost"), Turrets = mounts, Batteries = batteries,
+                Size = Enum.Parse<SizeClass>(stats.Get(s, "size_class").Trim(), true), Cost = stats.GetInt(s, "cost"), Worth = worth.GetInt(w, "worth"), Turrets = mounts, Batteries = batteries,
                 Hangar = stats.GetInt(s, "fighter_squadrons"), Troops = stats.GetInt(s, "troop_capacity"), HasField = stats.GetInt(s, "gravity_well") > 0, HasBeam = stats.GetInt(s, "Hold beam") >= p.BeamMinPower,
             });
         }
-        return new SpaceData(byName, SpaceGuns.Weapons(CsvTable.Load(Path.Combine(design, NewBattleData.TablesFile)), p), p);
+        return new SpaceData(byName, SpaceGuns.Weapons(CsvTable.Load(Path.Combine(design, NewBattleData.TablesFile)), p), p) { Admirals = AdmiralDials.Load(design) };
     }
 
     /// <summary>
