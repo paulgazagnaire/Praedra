@@ -1,0 +1,83 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Praedra.Core.Data;
+
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>
+/// A battle the game offers a player: a place, two fleets, a name and one line about it. <c>data/design/space-fights.csv</c> holds them in the order in which they are offered, the easy ones first.
+/// rule: m7-space-battle §31
+/// </summary>
+public sealed partial record SpaceFight(string Id, string Name, string Line, string Ground, int Side, int Attacker, ImmutableArray<SpaceFleet> Fleets, ulong Number)
+{
+    public const string File = "space-fights.csv";
+
+    /// <summary>The field, the rocks and everybody at their places. Another number: the same fight from another start. rule: m7-space-battle §2.3, §20.3</summary>
+    public SpaceScene Scene(string designDir, SpaceData data, ulong? number = null)
+    {
+        // a fight without fleets is a scene of space-scenes.csv, with its own ships at their own places
+        if (Fleets.IsEmpty) return SpaceScene.Load(designDir, Ground).Start(number ?? Number, data);
+        return SpaceScene.Of(SpaceGround.Load(designDir, Ground), Fleets[Side], Fleets[1 - Side], Attacker, number ?? Number, data); // the player's fleet at start 0
+    }
+
+    /// <summary>
+    /// Who leads the enemy: the computer admiral wherever two fleets meet on a place; the first scenes, which were tried out against the simple one, keep it, and the raid its own. rule: m7-space-battle §31.1
+    /// </summary>
+    public static ISpaceCommander Enemy(SpaceScene scene, int side, AdmiralGrade grade, ulong number) =>
+        scene.Ground != null ? new ComputerAdmiral(side, grade, number) : side == 1 ? RaidEnemy.Leads(scene) : new SimpleEnemy(side);
+
+    public static ImmutableArray<SpaceFight> All(string designDir)
+    {
+        var t = CsvTable.Load(Path.Combine(designDir, File));
+        t.Require("id", "name", "line", "ground", "side", "attacker", "hand", "collective", "number", "source");
+        var all = new List<SpaceFight>();
+        for (int r = 0; r < t.RowCount; r++)
+        {
+            string at = t.Where(r), id = t.Get(r, "id").Trim(), hand = t.Get(r, "hand").Trim(), collective = t.Get(r, "collective").Trim();
+            if (id.Length == 0 || all.Exists(f => f.Id == id)) throw new DataLoadException($"{at}: a fight needs an id of its own, not '{id}'.");
+            if (hand.Length == 0 != (collective.Length == 0)) throw new DataLoadException($"{at}: '{id}' has only one fleet.");
+            if (!ulong.TryParse(t.Get(r, "number"), NumberStyles.None, CultureInfo.InvariantCulture, out ulong number)) throw new DataLoadException($"{at}: '{id}' has no number.");
+            all.Add(new SpaceFight(id, t.Get(r, "name").Trim(), t.Get(r, "line").Trim(), t.Get(r, "ground").Trim(), SideOf(t.Get(r, "side").Trim(), at), t.Get(r, "attacker").Trim() is "" ? -1 : SideOf(t.Get(r, "attacker").Trim(), at),
+                hand.Length == 0 ? ImmutableArray<SpaceFleet>.Empty : ImmutableArray.Create(SpaceFleet.Parse(hand), SpaceFleet.Parse(collective)), number));
+        }
+        return all.ToImmutableArray();
+    }
+
+    public static SpaceFight Load(string designDir, string id) => All(designDir).FirstOrDefault(f => f.Id == id) ?? throw new DataLoadException($"{File}: no fight '{id}'.");
+
+    private static int SideOf(string s, string at) => s switch { "hand" => 0, "collective" => 1, _ => throw new DataLoadException($"{at}: a side is 'hand' or 'collective', not '{s}'.") };
+}
+
+public sealed partial record SpaceFleet
+{
+    /// <summary>
+    /// A fleet in one line: <c>Mandate(Sickle*2 Thresher)+Writ*2</c> is a Mandate with three squadrons aboard and two Writs. rule: m7-space-battle §31
+    /// </summary>
+    public static SpaceFleet Parse(string text)
+    {
+        var ships = new List<FleetShip>();
+        foreach (string part in text.Split('+'))
+        {
+            var m = Part().Match(part.Trim());
+            if (!m.Success) throw new DataLoadException($"'{part}' is no ship of a fleet: 'Writ*2' or 'Mandate(Sickle*2 Thresher)'.");
+            var squadrons = m.Groups["wings"].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).SelectMany(w => Many(w.Split('*'))).ToImmutableArray();
+            foreach (string c in Many(new[] { m.Groups["class"].Value, m.Groups["n"].Value })) ships.Add(new FleetShip(c) { Squadrons = squadrons });
+        }
+        return new SpaceFleet(ships.ToImmutableArray());
+
+        static IEnumerable<string> Many(string[] q) => Enumerable.Repeat(q[0], q.Length < 2 || q[1].Length == 0 ? 1 : int.Parse(q[1], NumberStyles.None, CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>The same line again.</summary>
+    public string Line => string.Join("+", Runs(Ships.Select(s => s.Class + (s.Squadrons.IsEmpty ? "" : $"({string.Join(" ", Runs(s.Squadrons))})"))));
+
+    private static IEnumerable<string> Runs(IEnumerable<string> all)
+    {
+        string? had = null; int n = 0;
+        foreach (string s in all.Append(null!)) { if (s == had) { n++; continue; } if (had != null) yield return n > 1 ? $"{had}*{n}" : had; (had, n) = (s, 1); }
+    }
+
+    [GeneratedRegex(@"^(?<class>[^(*]+?)(\((?<wings>[^)]*)\))?(\*(?<n>[1-9]))?$")]
+    private static partial Regex Part();
+}

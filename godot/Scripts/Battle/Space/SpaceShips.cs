@@ -33,6 +33,8 @@ public static class SpaceShips
         /// <summary>The lit hearts of the coils of a ship that lets nobody leave (Subpoena, Snare), in order round their ring; the ring's middle and how wide it is; whether it lies flat.</summary>
         public Vector3[] Wells = []; public Vector4 Coil; public bool Flat;
         public SpaceGuns.Gun[] Turrets;
+        /// <summary>Where fighters leave and land, and the way out of there.</summary>
+        public (Vector3 At, Vector3 Way)[] Doors = [];
         public ShaderMaterial Hull, Lit;
         public float SunStrength; public Color Mean; public int Triangles;
         /// <summary>The hull's faces, three corners each, in metres from its middle, without its smallest parts: to find where a shell strikes it.</summary>
@@ -99,6 +101,7 @@ public static class SpaceShips
             k.RingAt = ring[0].Pivot - mid; k.Ring = new ArrayMesh[Math.Min(far, ring.Min(p => p.Lods.Length)) + 1];
             for (int l = 0; l < k.Ring.Length; l++) { k.Ring[l] = new ArrayMesh(); foreach (var p in ring) Add(k.Ring[l], Cut(p, l == 0 ? p.Idx : p.Lods[l - 1], mid, null, false)); }
         }
+        k.Doors = SpaceHangars.Doors(cls, G);
         if (cls is "Subpoena" or "Snare") FindWells(k, cls == "Subpoena" ? ring : parts, mid);
         k.Skin = parts.Where(p => p.Kind == 0).SelectMany(p => (p.Lods.Length > 0 ? p.Lods[0] : p.Idx).Select(i => p.V[i] - mid)).ToArray();
         k.Mean = MeanTop(parts.First(p => p.Kind == 0));
@@ -232,6 +235,18 @@ public static class SpaceShips
         if (rough) return Near(k, Mathf.PosMod((int)MathF.Round(Mathf.Atan2(from.X, from.Z) / Mathf.Tau * Ways), Ways), (int)MathF.Round(z / k.Length * Spots));
         from = new Vector3(from.X, Math.Max(from.Y, 0) + 0.42f * new Vector2(from.X, from.Z).Length(), from.Z).Normalized(); // it comes in a little from above, so that what it does can be seen
         return Cast(k, z, from);
+    }
+
+    /// <summary>The highest place of the hull over a spot of its plan; beside the hull its middle height.</summary>
+    public static Vector3 Above(this Kind k, float x, float z)
+    {
+        float high = float.NegativeInfinity; var s = k.Skin;
+        for (int t = 0; t < s.Length; t += 3)
+        {
+            Vector3 a = s[t], b = s[t + 1], c = s[t + 2]; float area = (b.X - a.X) * (c.Z - a.Z) - (c.X - a.X) * (b.Z - a.Z); if (Math.Abs(area) < 1e-3f) continue;
+            float u = ((x - a.X) * (c.Z - a.Z) - (c.X - a.X) * (z - a.Z)) / area, v = ((b.X - a.X) * (z - a.Z) - (x - a.X) * (b.Z - a.Z)) / area; if (u >= 0 && v >= 0 && u + v <= 1) high = Math.Max(high, a.Y + u * (b.Y - a.Y) + v * (c.Y - a.Y));
+        }
+        return new Vector3(x, float.IsNegativeInfinity(high) ? 0 : high, z);
     }
 
     const int Ways = 24, Spots = 50; // directions all round, places along the hull

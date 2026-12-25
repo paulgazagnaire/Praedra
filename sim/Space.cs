@@ -13,7 +13,8 @@ internal static partial class SpaceCmd
           dotnet run --project sim -- space battle [--out space-battle-film.html] [--seed 1]
           dotnet run --project sim -- space film   [--out space-film.html] [--only <part of a run's name>]
           dotnet run --project sim -- space pick   [--seed 1] [--battles 30]
-          dotnet run --project sim -- space raid   [--battles 100] [--seed 1] [--row 1..4] [--set <Name>=<value>,...]
+          dotnet run --project sim -- space raid   [--battles 100] [--seed 1] [--row 1..5] [--set <Name>=<value>,...]
+          dotnet run --project sim -- space chase  [--battles 30] [--seed 1] [--set <Name>=<value>,...]
           dotnet run --project sim -- space replay <record> [--log <file>] [--out <film.html>]
         space run fights one battle of a scene to its end and writes the log (JSON lines, m7-space-battle §16). --hand is who leads the Hand:
         idle (no orders), nearest (every ship attacks the nearest enemy), big (what can break a shield attacks the biggest enemy, --late seconds after
@@ -26,11 +27,13 @@ internal static partial class SpaceCmd
         --orders gives some ships their orders by hand, from a second of the battle on: 0:0:keepaway:2,30:1:field:on lets ship 0 attack ship 2 from far off and ship 1 switch its field on after
         30 s. What: attack, keepaway, frombehind, hold, escort (each with a ship), field (on, off, self), contact (the number of one), retreat, stop, passive;
         or for several ships at once line, column or wedge and a place in metres: 0:0+1+2:line:0;3000.
+        --place puts ships of the defender down before the clock starts, in metres: 2:0;4000,3:900;5000.
         space fights fights many battles from slightly different starts and prints who won, how long they took, laps, slowed attacks and the slowest tick
         (true only with --threads 1).
         space pick looks for a new exact start of the first fight a player gets (five-wasps) among so many other starts, the first with the number --seed,
         and prints the best one as rows for data/design/space-scenes.csv. For after a change to how ships fly or hurt, when T136 fails and T137 does not.
         space raid counts what becomes of the raid (scene raid, led by its own enemy) for each way to play the Hand.
+        space chase lets the winner go after those who got away, and counts how many of them are destroyed (about half: that is what HotDriveTicks is for).
         space replay fights a battle again from its record (--record of space run, or the file the game writes) and says whether it was the same one.
         space battle writes one self-contained web page that plays whole battles: shells, shields, and what each side sees.
         space film writes one self-contained web page that plays each ship's manoeuvres, the rocks, the crossing and the duel without guns.
@@ -47,11 +50,14 @@ internal static partial class SpaceCmd
         if (a.Length > 0 && a[0] == "run") return RunOne(a.Skip(1).ToArray());
         if (a.Length > 0 && a[0] == "fights") return Fights(a.Skip(1).ToArray());
         if (a.Length > 0 && a[0] == "pick") return Pick(a.Skip(1).ToArray());
+        if (a.Length > 0 && a[0] == "admirals") return Admirals(a.Skip(1).ToArray());
+        if (a.Length > 0 && a[0] == "worth") return Worths(a.Skip(1).ToArray());
         if (a.Length > 0 && a[0] == "raid") return Raid(a.Skip(1).ToArray());
+        if (a.Length > 0 && a[0] == "chase") return Chase(a.Skip(1).ToArray());
         if (a.Length > 1 && a[0] == "replay") return Replay(a[1], a.Skip(2).ToArray());
         if (a.Length > 0 && a[0] == "battle") return Battles(a.Skip(1).ToArray());
         if (a.Length > 0 && a[0] == "film") return Film(a.Skip(1).ToArray());
-        throw new ArgumentException("space needs run, fights, pick, raid, replay <record>, battle or film.");
+        throw new ArgumentException("space needs run, fights, pick, raid, chase, replay <record>, battle or film.");
     }
 
     private static Dictionary<string, string> Options(string[] a, params string[] known)
@@ -132,6 +138,20 @@ internal static partial class SpaceCmd
         return grounds.Split(',').Select(id => SpaceScene.Of(SpaceGround.Load(DesignDir, id), fleets[0], fleets[1], attacker, 0, data));
     }
 
+    /// <summary>`--place <ship>:<x>;<y>`, several with commas: the defender puts these ships down there, in metres, or at the nearest place where they may stand. rule: m7-space-battle §26</summary>
+    private static SpaceScene Placed(SpaceScene scene, Dictionary<string, string> o, SpaceData data, bool tell)
+    {
+        foreach (string one in o.GetValueOrDefault("--place", "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var w = one.Split(':', ';');
+            if (w.Length != 3 || !int.TryParse(w[0], out int ship) || !long.TryParse(w[1], out long x) || !long.TryParse(w[2], out long y)) throw new ArgumentException($"--place '{one}': it is <ship>:<x>;<y> in metres.");
+            if (scene.NearestPlace(ship, x * 1000, y * 1000, data) is not { } at) throw new ArgumentException($"--place '{one}': ship {ship} is not the defender's, or there is no room. --attacker says who comes.");
+            if (tell && at != (x * 1000, y * 1000)) Console.WriteLine($"Ship {ship} may not stand at {x}, {y} ({scene.Why(ship, x * 1000, y * 1000, data)}): it stands at {at.X / 1000}, {at.Y / 1000}.");
+            scene = scene.Put(ship, at.X, at.Y, scene.Third!.Value.Heading, data);
+        }
+        return scene;
+    }
+
     private static FleetShip Ship(string text, SpaceData data)
     {
         string[] words = text.Split(':');
@@ -141,16 +161,16 @@ internal static partial class SpaceCmd
     }
 
     /// <summary>The start as it stands in the data (fixed), or another one by the seed (moved).</summary>
-    private static SpaceScene Start(Dictionary<string, string> o, string otherwise, SpaceScene scene, SpaceData data, ulong seed) => o.GetValueOrDefault("--starts", otherwise) switch
+    private static SpaceScene Start(Dictionary<string, string> o, string otherwise, SpaceScene scene, SpaceData data, ulong seed, bool tell = true) => Placed(o.GetValueOrDefault("--starts", otherwise) switch
     {
         "fixed" => scene,
         "moved" => scene.Start(seed, data),
         var no => throw new ArgumentException($"--starts is fixed or moved, not '{no}'."),
-    };
+    }, o, data, tell);
 
     private static int RunOne(string[] a)
     {
-        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--late", "--set", "--log", "--record", "--ground", "--fleets", "--attacker", "--orders");
+        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--late", "--set", "--log", "--record", "--ground", "--fleets", "--attacker", "--orders", "--place");
         var data = Data(o.GetValueOrDefault("--set", ""));
         var scene = Scenes(o, data).Single();
         scene = Start(o, "fixed", scene, data, Seed(o));
@@ -197,13 +217,13 @@ internal static partial class SpaceCmd
     /// <summary>One web page with whole battles seen from above: battle n of `fights` for every seed n that is asked for.</summary>
     private static int Battles(string[] a)
     {
-        var o = Options(a, "--out", "--scene", "--seeds", "--hand", "--set", "--ground", "--fleets", "--attacker", "--orders");
+        var o = Options(a, "--out", "--scene", "--seeds", "--hand", "--set", "--ground", "--fleets", "--attacker", "--orders", "--place");
         var data = Data(o.GetValueOrDefault("--set", ""));
         var scene = Scenes(o, data).Single();
         var js = o.GetValueOrDefault("--seeds", "1").Split(',').Select(n =>
         {
             ulong seed = ulong.TryParse(n, out ulong k) ? k : throw new ArgumentException($"--seeds needs whole numbers, not '{n}'.");
-            var b = Fight(scene.Start(seed, data), data, seed, Hand(o.GetValueOrDefault("--hand", "script")), true, orders: o.GetValueOrDefault("--orders", ""));
+            var b = Fight(Placed(scene.Start(seed, data), o, data, true), data, seed, Hand(o.GetValueOrDefault("--hand", "script")), true, orders: o.GetValueOrDefault("--orders", ""));
             Console.WriteLine($"Battle {n}: {Story(b)}");
             return FilmRow($"Battle {n}", b);
         }).ToList();

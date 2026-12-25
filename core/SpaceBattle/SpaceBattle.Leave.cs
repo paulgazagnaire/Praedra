@@ -26,8 +26,8 @@ public sealed partial class SpaceBattle
         var by = o.Points.IsDefaultOrEmpty ? ImmutableArray<(long X, long Y)>.Empty : o.Points.Select(p => _planner.Reachable(s.Class, p, s.M)).ToImmutableArray();
         var from = by.IsEmpty ? s.M : new Motion { X = by[^1].X * 1000, Y = by[^1].Y * 1000 };
         int nose = by.IsEmpty ? s.M.H : by.Length > 1 ? SpaceMath.Direction(by[^1].X - by[^2].X, by[^1].Y - by[^2].Y) : SpaceMath.Direction(by[0].X - s.M.Xmm, by[0].Y - s.M.Ymm);
-        long room = _apart * EdgeRoomPercent / 100, top = Math.Max(1000, Flight.TopSpeed(s.Class, s.EngineHits)), radius = Scene.RadiusMm - EdgeRestMm;
-        var rests = _ships.Where(f => f != s && f.Side == s.Side && !f.Gone && f.Order is null or { Goes: true }).Select(f => f.Order is { } go ? go.Points[^1] : (X: f.M.Xmm, Y: f.M.Ymm)).ToList(); // where friends lie or will lie
+        long top = Math.Max(1000, Flight.TopSpeed(s.Class, s.EngineHits)), radius = Scene.RadiusMm - EdgeRestMm;
+        var rests = _ships.Where(f => f != s && f.Side == s.Side && !f.Gone && f.Order is null or { Goes: true }).Select(f => (At: f.Order is { } go ? go.Points[^1] : (X: f.M.Xmm, Y: f.M.Ymm), Room: Clear(s, f) * EdgeRoomPercent / 100)).ToList(); // where friends lie or will lie
         var guns = _ships.Where(x => x.Side != s.Side && Seen(s.Side, x)).Select(x => (x.M, Reach: (long)HurtsFrom(x, s))).Where(g => g.Reach > 0).ToArray();
         (long X, long Y)? best = null;
         long least = long.MaxValue;
@@ -37,7 +37,7 @@ public sealed partial class SpaceBattle
             long x = from.Xmm, y = from.Ymm, along = SpaceMath.Scale(x, SpaceMath.Sin(way)) + SpaceMath.Scale(y, SpaceMath.Cos(way));
             long far = Math.Max(0, SpaceMath.Root(Math.Max(0, along * along + radius * radius - x * x - y * y)) - along);
             (long X, long Y) p = (x + SpaceMath.Scale(far, SpaceMath.Sin(way)), y + SpaceMath.Scale(far, SpaceMath.Cos(way)));
-            if (rests.Any(r => SpaceMath.Length(p.X - r.X, p.Y - r.Y) < room) || _planner.ShortestWay(s.Class, from, p) is not { } route) continue;
+            if (rests.Any(r => SpaceMath.Length(p.X - r.At.X, p.Y - r.At.Y) < r.Room) || _planner.ShortestWay(s.Class, from, p) is not { } route) continue;
             var (length, exposed) = Along(from, route);
             bool here = InReach(x, y);
             long counts = InReach(p.X, p.Y) ? Data.Params.JumpTicks : 0;
@@ -92,8 +92,10 @@ public sealed partial class SpaceBattle
     /// <summary>Why this ship can never leave this battle, as things stand: "engines", "jump"; null when it can. rule: m7-space-battle §19.3</summary>
     private static string? CannotLeave(SpaceShip s) => s.EnginesOut ? "engines" : s.Hits(SpaceSystem.Jump) >= SpaceDamage.Broken ? "jump" : null;
 
-    /// <summary>Its jump drive can count down now. rule: m7-space-battle §19.2, §21.1</summary>
-    private static bool CountsDown(SpaceShip s) => s.JumpHeld == JumpHold.None;
+    /// <summary>Its jump drive can count down now: nothing holds it, and it is not hot from a flight. rule: m7-space-battle §19.2, §21.1, m7-pursuit §C4</summary>
+    private bool CountsDown(SpaceShip s) => s.JumpHeld == JumpHold.None && Tick >= Scene.HotUntil(s.Side, Data.Params);
+    /// <summary>It lies at the edge, at the end of its way. rule: m7-space-battle §19.2</summary>
+    private bool AtItsEnd(SpaceShip s) => s.Leg == s.Order!.Points.Length - 1 && AtEdge(s.M);
 
     private bool AtEdge(in Motion m) => SpaceMath.Length(m.Xmm, m.Ymm) >= Scene.RadiusMm - Data.Params.EdgeM * 1000L;
     private static bool Retreats(SpaceShip s) => s.Order?.Kind == SpaceOrderKind.Retreat;
@@ -106,13 +108,15 @@ public sealed partial class SpaceBattle
     {
         if (!Retreats(s) || Holder(s) != JumpHold.None) return -1; // held: nobody knows. rule: m7-space-battle §21.1
         if (s.JumpAt >= 0) return s.JumpAt;
+        int cold = Scene.HotUntil(s.Side, Data.Params);
+        if (AtItsEnd(s)) return Math.Max(Tick + 1, cold) + Data.Params.JumpTicks; // it waits there for its drive. rule: m7-pursuit §C4
         if (!HasWay(s) || s.PlannedTo < s.Order!.Points.Length - 1) return -1;
         var p = s.Plan!;
         // as the flight will go: the last waypoint is passed, then it comes to the edge
         for (int k = Math.Max(0, _done - p.Start), leg = s.Leg; k < p.Frames.Length; k++)
         {
             while (leg < s.Order.Points.Length - 1 && Passes(s, leg, p.Frames[k].M, p.Start + k + 1)) leg++;
-            if (leg == s.Order.Points.Length - 1 && AtEdge(p.Frames[k].M)) return p.Start + k + 1 + Data.Params.JumpTicks;
+            if (leg == s.Order.Points.Length - 1 && AtEdge(p.Frames[k].M)) return Math.Max(p.Start + k + 1, cold) + Data.Params.JumpTicks;
         }
         return -1;
     }
@@ -128,7 +132,7 @@ public sealed partial class SpaceBattle
             if (leaves != s.Leaving) { s.Leaving = leaves; Tell(new ShipLeaving(Tick, s.Id, leaves), Seers(s)); }
             HoldCount(s);
             if (!leaves) continue;
-            if (s.JumpAt < 0 && s.Leg == s.Order!.Points.Length - 1 && AtEdge(s.M) && CountsDown(s)) { s.JumpAt = Tick + Data.Params.JumpTicks; Tell(new ShipJumps(Tick, s.Id, s.JumpAt), Seers(s)); }
+            if (s.JumpAt < 0 && AtItsEnd(s)) { if (CountsDown(s)) { s.JumpAt = Tick + Data.Params.JumpTicks; Tell(new ShipJumps(Tick, s.Id, s.JumpAt), Seers(s)); } }
             else if (s.JumpAt >= 0 && Tick >= s.JumpAt) Leave(s);
             // a friend lay where it was going, and its way ended short of the edge: to the place that costs least now. rule: m7-space-battle §19.1
             else if (s.JumpAt < 0 && s.JumpHeld == JumpHold.None && Tick % ThinkTicks == 0 && s.Plan == null && s.Search == null && s.RetryAt < 0 && !s.Caught) { Begins(s, ToEdge(SpaceOrder.Retreat(s.Id), null)); MakePlan(s, PlanReason.Blocked); }
@@ -142,6 +146,13 @@ public sealed partial class SpaceBattle
         for (int side = 0; side < 2; side++) if (Seen(side, s)) _marks[side][s.Id] = default; // who did not see it leave keeps the mark
         foreach (var x in _ships)
             if (x != s && !x.Gone && x.Order is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } o && o.Target == s.Id && (x.Side == s.Side || Seen(x.Side, s))) EndOrder(x, "left");
+        foreach (var f in _fighters)
+        {
+            if (f.Gone) continue;
+            // those aboard go with it; who is out stays behind. rule: m7-space-battle §14.3
+            if (f.Squadron!.Carrier == s.Id && f.Squadron.Home) { f.Left = f.Gone = true; f.SeenBy = 0; f.Tally.GoneAt = Tick; Tell(new ShipLeft(Tick, f.Id), Own(f)); }
+            else if (f.Order is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } o && o.Target == s.Id && (f.Side == s.Side || Seen(f.Side, s))) OrderOver(f, "left", s);
+        }
         DropOrder(s);
         s.Left = s.Gone = true; s.Leaving = false; s.SeenBy = 0; s.Thrust = Thrust.None; s.M.VX = s.M.VY = 0; s.M.W = 0;
     }
