@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_gas_colour.gdshaderinc"
+#include "res://Scripts/Battle/Space/space_gas_seen.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_shade.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_sun_at.gdshaderinc"
 uniform sampler2D steel : repeat_enable, filter_linear_mipmap; // SpaceLook.Noise: cloud, fine, grain, scratches
@@ -92,8 +93,8 @@ void fragment() {
 #endif
 	float far_off = clamp(0.03 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42); v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0;
 	if (v_world.y < gas_y + 9.0 || far_off > 0.031) {
-		vec3 eye = CAMERA_POSITION_WORLD / UNIT, dark, lit, d = normalize(v_world - eye); float cover;
-		gas_colour(eye, d, dark, lit, cover); v_gas_dark = dark; v_gas_lit = mix(dark, lit, shade_on_gas((eye + d * ((gas_y - eye.y) / d.y)).xz));
+		vec3 dark, lit; float cover;
+		gas_behind(FRAGCOORD.xy, dot_size, dark, lit, cover); v_gas_dark = dark; v_gas_lit = lit; // the very gas that lies in front of this spot
 #ifdef DEEP
 		float gone = mix(deep_least, 1.0, smoothstep(deep_from, deep_gone, -v_world.y)); v_gas_dark = mix(deep_ink, dark, cover); v_gas_lit = mix(deep_ink, lit, cover); v_sunk = gone + (1.0 - gone) * cover;
 #else
