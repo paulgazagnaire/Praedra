@@ -10,6 +10,7 @@ public sealed class WingHead
     private const int ThinkTicks = 10;              // no order more often than once a second. rule: m7-space-battle §18
     private const long StrikeMm = 6_000_000;        // a target for the bombers lies so near to one of their ships at most. rule: m7-space-battle §14.10
     private const int OpenPercent = 25, ShutPercent = 50; // of its shield: they go below this, and turn back above that. rule: m7-space-battle §14.10
+    private const int BegunPercent = 75;            // of its shield: squadrons that wait for it by themselves are sent below this. DEFAULT. rule: m7-space-battle §14.10
     private const int MendedPercent = 80;           // of its hull: aboard it stays until then. rule: m7-space-battle §14.6
     private const long GuardMm = 2_500_000;         // an enemy squadron so near to a bomber is taken by the dogfighters. rule: m7-space-battle §14.10
 
@@ -36,7 +37,10 @@ public sealed class WingHead
             int now = armed.Select(f => f.Order).FirstOrDefault(o => o is { Kind: SpaceOrderKind.Attack } && enemies.Any(e => e.Id == o.Target))?.Target ?? -1;
             // small ships are for the guns of the big ones: their CIWS shoots a bomber down before it is through. Only when there is nothing else
             bool any = enemies.Any(e => !e.Class.Small);
-            var prey = armed.Count == 0 ? null : enemies.Where(e => (!e.Class.Small || !any) && (e.Shield * 100 <= (long)(e.Id == now ? ShutPercent : OpenPercent) * e.Class.ShieldMilli) && (e.Id == now || Far(at, e.Motion) <= StrikeMm))
+            // squadrons that wait for the shield by themselves are told as soon as our guns have begun on it, and are never called back from it. rule: m7-space-battle §14.7, §14.10
+            bool wait = v.Data.Params.WingGoInPercent < 100;
+            int open = wait ? BegunPercent : OpenPercent, shut = wait ? 100 : ShutPercent;
+            var prey = armed.Count == 0 ? null : enemies.Where(e => (!e.Class.Small || !any) && (e.Shield * 100 <= (long)(e.Id == now ? shut : open) * e.Class.ShieldMilli) && (e.Id == now || Far(at, e.Motion) <= StrikeMm))
                 .OrderByDescending(e => e.Id == now).ThenByDescending(e => e.Class.Cost).ThenBy(e => e.Id).FirstOrDefault();
             foreach (var f in bombers)
             {

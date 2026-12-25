@@ -141,7 +141,7 @@ public partial class ShipLineup : Control
         for (int i = 0; i < 6; i++) { pts[i * 2] = p[i]; pts[i * 2 + 1] = p[(i + 1) % 6]; }
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = pts;
-        var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, arrays);
+        var m = new ArrayMesh(); m.Fill(Mesh.PrimitiveType.Lines, arrays);
         m.SurfaceSetMaterial(0, new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(1, 1, 1, 0.5f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha });
         return new MeshInstance3D { Mesh = m };
     }

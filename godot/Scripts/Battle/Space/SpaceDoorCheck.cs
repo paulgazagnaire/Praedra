@@ -137,9 +137,18 @@ public partial class SpaceDoorCheck : Node
         GD.Print("     names thrown away for ten seconds: if this is the last line, Godot's library is not mended (tools/mend-godotsharp)"); foreach (var t in threads) t.Start(); _until = 10; yield return true; System.Threading.Volatile.Write(ref go, false); foreach (var t in threads) t.Join(); Check($"{made / 1000} thousand names thrown away, and the game lives", made > 100_000);
     }
 
+    /// <summary>Lists handed to a mesh while another thread throws away whatever nobody holds: not one surface may be missing (HeldLists). Only the packed game can show the fault: from the source .NET holds everything to the end of a method.</summary>
+    IEnumerable<bool> Lists()
+    {
+        bool go = true; int filled = 0, missing = 0; var mesh = new ArrayMesh(); var v = new Vector3[600]; var ix = Enumerable.Range(0, 600).ToArray(); var sweep = new System.Threading.Thread(() => { while (System.Threading.Volatile.Read(ref go)) { GC.Collect(0, GCCollectionMode.Forced, true); GC.WaitForPendingFinalizers(); } }) { IsBackground = true }; sweep.Start();
+        void One() { var lists = HeldLists.New(); lists[(int)Mesh.ArrayType.Vertex] = v; lists[(int)Mesh.ArrayType.Index] = ix; mesh.ClearSurfaces(); mesh.Fill(Mesh.PrimitiveType.Triangles, lists); }
+        ulong end = Time.GetTicksMsec() + 5000; while (Time.GetTicksMsec() < end) { for (int i = 0; i < 200; i++, filled++) { One(); if (mesh.GetSurfaceCount() != 1) missing++; } _until = 0; yield return true; }
+        System.Threading.Volatile.Write(ref go, false); sweep.Join(); Check($"{filled} lists handed over while memory is swept, {missing} lost", missing == 0 && filled > 500);
+    }
+
     IEnumerable<bool> Steps()
     {
-        _until = 1; yield return true; foreach (bool b in Names()) yield return b;
+        _until = 1; yield return true; foreach (bool b in Names()) yield return b; foreach (bool b in Lists()) yield return b; if (OS.GetCmdlineUserArgs().Contains("only=lists")) yield break;
         foreach (bool b in All(Click("Battle test mode"), On("old"), Shot("the old battle"), Click("The new battle"), Drawn(), Shot("the page"), Hover("add 0 Mandate"), Shot("a ship under the pointer"))) yield return b; Check("the page lists the fights", Page != null && Page.Names.Any(n => n.StartsWith("fight "))); if (Page == null) yield break; string only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("only=")); if (only == "only=often") { foreach (bool b in Often()) yield return b; yield break; } if (only is "only=again" or "only=sweep") { foreach (bool b in Again(only == "only=sweep")) yield return b; yield break; } if (only?.StartsWith("only=fights") == true) { foreach (bool b in Fights(int.TryParse(only["only=fights".Length..].TrimStart(':'), out int from) ? from : 0)) yield return b; yield break; } if (only == "only=wings") { foreach (bool b in Wings()) yield return b; yield break; }
         foreach (bool b in ThePage()) yield return b; if (only == "only=page") yield break; foreach (bool b in Wings()) yield return b;
         foreach (bool b in All(On("help"), Shot("its controls"), Click("Close"), On("help"))) yield return b; Key(Godot.Key.Escape); _until = 0.5; yield return true; Check("Escape closes the controls", Find<Button>(b => b.Text == "Close") == null && Page != null); foreach (bool b in All(On("back"))) yield return b; Check("Back leads to the main menu", Page == null); foreach (bool b in Click("Battle test mode")) yield return b;
