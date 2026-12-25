@@ -19,8 +19,11 @@ public sealed partial record SpaceScene
     /// <param name="apart">Between the middles of the two fleets, millimetres.</param>
     internal static SpaceScene InChase(SpaceGround ground, SpaceFleet hunters, SpaceFleet hunted, int hunter, long apart, ulong number, SpaceData data) => Of(ground, hunters, hunted, hunter, number, data, apart);
 
-    /// <summary>Where the two middles are: the first place and direction in the order of the dice with a clear line between them; where there is none, the one with the most room.</summary>
-    private ImmutableArray<SideStart> InContact(long apart, GameRng rng)
+    /// <summary>
+    /// Where the two middles are: the first place and direction in the order of the dice with a clear line between them; where there is none, the one with the most room. The line goes on behind the
+    /// hunters and ahead of the hunted when they have a troop ship or a carrier there.
+    /// </summary>
+    private ImmutableArray<SideStart> InContact(long apart, bool rearBehind, bool rearAhead, GameRng rng)
     {
         (long X, long Y) near = (rng.NextInt(-ContactShiftM, ContactShiftM) * 1000L, rng.NextInt(-ContactShiftM, ContactShiftM) * 1000L);
         int first = rng.NextInt(0, ContactWays - 1), round = rng.NextInt(0, ContactPlaces - 1);
@@ -33,7 +36,9 @@ public sealed partial record SpaceScene
                 int h = Part(first + k, ContactWays);
                 var (bx, by) = Off(x, y, h, 0, -apart);
                 if (SpaceMath.Length(bx, by) > RadiusMm - ContactEdgeM * 1000) continue;
-                long room = RockCircles.Select(q => Routes.Near(bx, by, x, y, q.X, q.Y) - q.R).DefaultIfEmpty(long.MaxValue).Min();
+                var (sx, sy) = rearBehind ? Off(bx, by, h, 0, -RearM * 1000) : (bx, by);
+                var (ex, ey) = rearAhead ? Off(x, y, h, 0, RearM * 1000) : (x, y);
+                long room = RockCircles.Select(q => Routes.Near(sx, sy, ex, ey, q.X, q.Y) - q.R).DefaultIfEmpty(long.MaxValue).Min();
                 if (room <= most) continue;
                 (best, most) = ((x, y, h), room);
                 if (room >= ContactLaneM * 1000) return Both();
