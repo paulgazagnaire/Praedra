@@ -295,11 +295,11 @@ public partial class SpaceScene
     /// <summary>Below a quarter of its hull a ship leaks: pale gas shoots out of its widest holes, far enough to be seen with the whole field in the picture, more and longer the less is left of it; below a sixth some of it catches fire. Whoever leaks is about to die, and the player sees it without reading a bar.</summary>
     void Leaking(SpaceShip s, float t, float hull, float shown)
     {
-        var leaks = _war.Leaks(s.Index); float worse = Soft(1 / 4f, 0.06f, hull), far = Math.Clamp(s.Kind.Length * 0.52f, 190, 820) * (0.62f + 0.38f * worse) * Math.Clamp(Across / 6000, 1, 1.5f), since = t - _war.Leaking[s.Index]; var lag = s.Flight.Speed(Math.Min(t, s.Flight.Dead - 0.1f)) * -1.1f; int many = Math.Min(leaks.Length, worse < 0.35f ? 2 : worse < 0.7f ? 3 : 4);
+        var leaks = _war.Leaks(s.Index); float worse = Soft(1 / 4f, 0.06f, hull), far = Math.Clamp(s.Kind.Length * 0.58f, 230, 820) * (0.70f + 0.30f * worse) * Math.Clamp(Across / 3600, 1, 2.1f), since = t - _war.Leaking[s.Index]; var lag = s.Flight.Speed(Math.Min(t, s.Flight.Dead - 0.1f)) * -1.1f; int many = Math.Min(leaks.Length, worse < 0.35f ? 2 : worse < 0.7f ? 3 : 4);
         for (int k = 0; k < many; k++)
         {
             int seed = s.Index * 17 + k * 5; float gust = 0.80f + 0.20f * MathF.Sin(t * (2.1f + k * 0.7f) + seed), beat = t / (1.9f + 0.5f * k) + H(seed, 3), x = Frac(beat), burns = t >= _war.Lost[s.Index] && H(seed, (int)beat) < 0.55f ? Soft(0, 0.08f, x) * Soft(0.55f, 0.15f, x) : 0;
-            var hole = s.World(leaks[k].Local); var way = (s.Node.Basis * leaks[k].Way).Normalized(); float length = far * gust * Soft(0, 0.5f, since - k * 0.2f); if (length < 5) continue; Fx.Leak(hole, hole + way * length + lag, length * 0.18f, Gas, 0.9f * shown, H(seed, 9), burns);
+            var hole = s.World(leaks[k].Local); var way = (s.Node.Basis * leaks[k].Way).Normalized(); float length = far * gust * Soft(0, 0.5f, since - k * 0.2f); if (length < 5) continue; Fx.Leak(hole, hole + way * length + lag, length * 0.18f, Gas * Math.Clamp(Across / 6000, 1, 1.4f), 0.95f * shown, H(seed, 9), burns);
             if (burns > 0.05f) Fx.Glow(hole + way * length * 0.2f, length * 0.35f, new Vector3(0.50f, 0.36f, 0.17f) * burns, 0.4f, 20);
         }
     }
