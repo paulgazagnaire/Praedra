@@ -45,10 +45,10 @@ public partial class SpaceCommand : Control
     public override void _Ready()
     {
         Before?.Invoke(this); SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.All;
-        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0; string file = byHand ? null : SpaceRecords.New(Setup);
+        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0; string file = byHand ? null : Written ?? SpaceRecords.New(Setup);
         _make = () => Task.Run(() =>
         {
-            string design = System.IO.Path.Combine(data, "design"); Leaders(data); var rules = Campaign?.Data ?? Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = Campaign?.Scene ?? Chase?.Scene ?? Choice?.Scene(design, rules, Start) ?? SpaceGroundFile.Scene(design, Setup, rules).Start(Start, rules); var host = new SpaceHost(Campaign?.Battle(events: true) ?? Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, Campaign?.Admiral(1 - Side, Choice.Grade) ?? Leads(scene), byHand, Watching) { Keeps = file, Chase = Chase, Mine = Watching ? Other(scene) : null };
+            string design = System.IO.Path.Combine(data, "design"); Leaders(data); var rules = Campaign?.Data ?? Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var begun = Resumes?.Begin(design, rules, false, true); var scene = begun?.Scene ?? Campaign?.Scene ?? Chase?.Scene ?? Choice?.Scene(design, rules, Start) ?? SpaceGroundFile.Scene(design, Setup, rules).Start(Start, rules); var host = new SpaceHost(begun ?? Campaign?.Battle(events: true) ?? Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, Campaign?.Admiral(1 - Side, Choice.Grade) ?? Leads(scene), byHand, Watching, Resumes == null ? null : after => Resumes.Again(design, rules, false, true, after)) { Keeps = file, Chase = Chase, Mine = Watching ? Other(scene) : null };
             Rules.SpaceMath.Direction(1, 2); // its tables take a third of a second: not in the first picture
             var log = SpaceLog.Start(scene, rules, host.First, screen); log.Home = Chase == null ? Choice?.Over ?? FoughtAt : null; foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); Plans(log.Ships.Where(s => s.Hand).Select(s => s.Class)); return (baked, host, log);
         });
@@ -62,6 +62,7 @@ public partial class SpaceCommand : Control
         AddChild(_words = new Overlay { MouseFilter = MouseFilterEnum.Ignore, Paint = Write }); _words.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MarkPlace();
         for (int i = 0; i < _log.Ships.Length; i++) _s.Ships[i].Flight.Guess(_log.Ahead(i, _view));
         if (ByHand > 0 && Fought > 0) { _host.Paused = false; while (_view.Tick * SpaceLog.Tenth < Fought && _view.Result == null) { Script(); _host.Work(true); Take(); } _host.Paused = true; _clock = _s.Now = Fought; _begun = true; }
+        if (Resumes != null) { int n = 0; while (_host.Next(out var tock)) { Came(tock); if (++n % 40 == 0) yield return "what has happened"; } _news.Clear(); _clock = _s.Now = _view.Tick * SpaceLog.Tenth; _begun = true; }
         // it opens on ten kilometres with the player's own ships in the lower third (check C2)
         _s.Turn = 0; _eye.Radius = _s.Radius; _eye.Whole = _s.WholeView(); var own = _s.Ships.Where(s => s.You).Select(s => s.Flight.Place(_clock)).ToArray(); var mid = own.Aggregate(Vector3.Zero, (a, b) => a + b) / own.Length + Vector3.Forward * 1000;
         // and with the circle and the name of the nearest one above the help line (57-played-by-hand, point 8)
@@ -124,12 +125,12 @@ public partial class SpaceCommand : Control
 
     void Take()
     {
-        while (_host.Next(out var tock))
-        {
-            if (tock.Anew) { _log.Begin(tock.View); _view = tock.View; for (int i = 0; i < _log.Ships.Length; i++) { _s.Ships[i].Flight.Stands(_log.Rows[i][0]); _s.Ships[i].Flight.Guess(_log.Ahead(i, _view)); } continue; }
+        while (_host.Next(out var tock)) Came(tock); while (_host.Taken(out var way)) Took(way);
+    }
+    void Came(SpaceHost.Tock tock)
+    {
+            if (tock.Anew) { _log.Begin(tock.View); _view = tock.View; for (int i = 0; i < _log.Ships.Length; i++) { _s.Ships[i].Flight.Stands(_log.Rows[i][0]); _s.Ships[i].Flight.Guess(_log.Ahead(i, _view)); } return; }
             _log.Add(tock.View, tock.Events); _view = tock.View; _beat = tock.At; for (int i = 0; i < _log.Ships.Length; i++) _s.Ships[i].Flight.Grow(_log.Rows[i][^1], _log.Ahead(i, _view)); _s.Grow(); Happened(tock.Events);
-        }
-        while (_host.Taken(out var way)) Took(way);
     }
 
     readonly Dictionary<int, (int Ship, Rules.GunKind Gun)> _shotBy = new(); // whose shells are on their way, as far as the player's side saw who fired

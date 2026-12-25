@@ -14,11 +14,11 @@ namespace PraedraViewer;
 /// </summary>
 public partial class GameScreen
 {
-    /// <summary>He wants to fight it himself: whoever shows the battle hands its outcome back.</summary>
-    public event Action<CampaignFight, Action<CampaignOutcome>> FightRequested;
+    /// <summary>He wants to fight it himself: whoever shows the battle hands its outcome back, and whether he saw it to its end. With the record of it when he left it in the middle.</summary>
+    public event Action<CampaignFight, SpaceRecord, Action<CampaignOutcome, bool>> FightRequested;
 
     PanelContainer _battleCard; CampaignFight _battle; List<CampaignFight> _battlesLeft = new(); bool _ranBefore;
-    Task<CampaignOutcome> _admiral; string _admiralDoes = "";
+    (SpaceRecord Of, bool Ours)? _left; Task<CampaignOutcome> _admiral; string _admiralDoes = "";
     /// <summary>The day waits for an answer.</summary>
     internal bool BattleOpen => _battle != null;
 
@@ -31,7 +31,7 @@ public partial class GameScreen
     void NextBattle()
     {
         _battle = _battlesLeft.FirstOrDefault(); _admiral = null; _admiralDoes = "";
-        if (_battle != null) { FrameBattle(); BuildBattle(); return; }
+        if (_battle != null) { _left = Battle.Space.SpaceRecords.Left(S.RecordOf(_battle), _battle.Data); FrameBattle(); BuildBattle(); return; }
         if (_battleCard != null) _battleCard.Visible = false;
         _playing = _ranBefore; RunDay(); RefreshTop(); // the same day goes on, and may stop for what came of it
     }
@@ -56,9 +56,10 @@ public partial class GameScreen
         using var look = Ui.Window();
         var force = _battle.Force; var stakes = S.StakesOf(_battle);
         var v = Ui.VBox(10); v.CustomMinimumSize = new Vector2(ChaseWidth - 32, 0); _battleCard.AddChild(v);
-        v.AddChild(Look.Words($"Battle at {force.System}", 24, Look.Text));
-        if (AtStake(force, stakes) is { } most) v.AddChild(ChaseText(most, Ui.Warn));
-        foreach (var side in new[] { S.Enemy, Me })
+        v.AddChild(Look.Words(_left == null ? $"Battle at {force.System}" : $"The battle at {force.System} goes on", 24, Look.Text));
+        if (_left is { } left) v.AddChild(ChaseText(left.Ours ? $"You left it after {left.Of.Ticks / 600}:{left.Of.Ticks / 10 % 60:00}." : "This battle was fought with an older version. Your Admiral finishes it.", Look.Text));
+        if (_left == null && AtStake(force, stakes) is { } most) v.AddChild(ChaseText(most, Ui.Warn));
+        if (_left == null) foreach (var side in new[] { S.Enemy, Me })
         {
             bool mine = side == Me; var ships = force.Units.Where(u => u.Side == side && u.IsCapital).OrderByDescending(u => SizeOfClass(u.Class.Name)).ThenByDescending(u => u.HullMax).ThenBy(u => u.ObjectId).ToList(); int wings = force.Units.Count(u => u.Side == side && !u.IsCapital);
             v.AddChild(Look.Words($"{(mine ? "You" : "Enemy")}: {Ui.Count(ships.Count, "ship", "ships")}{(wings > 0 ? $", {Ui.Count(wings, "squadron", "squadrons")}" : "")}", 16, mine ? Ui.You : Ui.Enemy));
@@ -67,16 +68,16 @@ public partial class GameScreen
             v.AddChild(tiles);
             if (ships.Count > SpaceFleet.MostShips) v.AddChild(ChaseText(ships.Count == SpaceFleet.MostShips + 1 ? "One more waits in the Deep and comes when one is gone." : $"{ships.Count - SpaceFleet.MostShips} more wait in the Deep and come when one is gone.", Look.Muted));
         }
-        v.AddChild(ChaseText(Odds(stakes), Look.Text));
+        if (_left == null) v.AddChild(ChaseText(Odds(stakes), Look.Text));
         var buttons = Ui.HBox(8); bool busy = _admiral != null;
         void Key(string words, Action act, string tip, bool first = false)
         {
             var b = FleetAction(words, words, act, tip, disabled: busy); if (first) b.AddThemeStyleboxOverride("normal", ButtonBox(Look.Text)); // the brighter line: Enter presses it
             b.SizeFlagsHorizontal = SizeFlags.ExpandFill; if (b.GetChild(0).GetChild(0) is BoxContainer inner) inner.Alignment = BoxContainer.AlignmentMode.Center; buttons.AddChild(b);
         }
-        Key("Fight", FightBattle, "You lead your ships yourself (Enter).", true);
+        if (_left == null) Key("Fight", FightBattle, "You lead your ships yourself (Enter).", true); else if (_left.Value.Ours) Key("Go on", FightBattle, "You lead your ships on from where you left them (Enter).", true);
         Key("Your Admiral", () => LetAdmiral(false), "Your Admiral fights it, and you read what came of it.");
-        if (!force.Trapped[(int)Me]) Key("Leave", () => LetAdmiral(true), "Your ships jump away as soon as they can. The enemy shoots until then.");
+        if (_left == null && !force.Trapped[(int)Me]) Key("Leave", () => LetAdmiral(true), "Your ships jump away as soon as they can. The enemy shoots until then.");
         v.AddChild(buttons);
         if (busy) v.AddChild(ChaseText(_admiralDoes, Look.Muted)); else if (_battlesLeft.Count > 1) v.AddChild(ChaseText($"{_battlesLeft.Count - 1} more today.", Look.Muted));
         _battleCard.Visible = true; _battleCard.ResetSize(); PlaceBattle();
@@ -102,8 +103,8 @@ public partial class GameScreen
 
     void FightBattle()
     {
-        if (_battle is not { } fight || _admiral != null || FightRequested == null) return;
-        FightRequested(fight, outcome => Answered(fight, outcome));
+        if (_battle is not { } fight || _admiral != null || FightRequested == null) return; if (_left is { Ours: false }) { LetAdmiral(false); return; }
+        FightRequested(fight, _left?.Of, (outcome, seen) => Answered(fight, outcome, seen));
     }
 
     /// <summary>The computer leads his ships too, on a thread of its own: a whole battle takes a few seconds.</summary>
@@ -111,12 +112,12 @@ public partial class GameScreen
     {
         if (_battle is not { } fight || _admiral != null) return;
         var grade = S.Host.Battles.Params.SpaceGrade; int side = (int)Me; _admiralDoes = leaves ? "Your ships are leaving." : "Your Admiral fights.";
-        _admiral = Task.Run(() => fight.Outcome(fight.Fight(grade, leaves ? side : -1))); BuildBattle();
+        var left = _left is { Ours: true } l ? l.Of : null; _admiral = Task.Run(() => fight.Outcome(left == null ? fight.Fight(grade, leaves ? side : -1) : fight.Finish(left.Again(Battle.Space.SpaceRecords.Design, fight.Data), grade))); BuildBattle();
     }
 
-    void Answered(CampaignFight fight, CampaignOutcome outcome)
+    void Answered(CampaignFight fight, CampaignOutcome outcome, bool seen)
     {
-        _battlesLeft.Remove(fight); S.Decided(fight, outcome, _battlesLeft.Count > 0); if (_battlesLeft.Count > 0) Autosave(); _view.NamedSystem = -1; NextBattle();
+        _battlesLeft.Remove(fight); S.Decided(fight, outcome, seen, _battlesLeft.Count > 0); if (_battlesLeft.Count > 0) Autosave(); _view.NamedSystem = -1; NextBattle();
     }
 
     /// <summary>Every frame: the card stays beside its system, and the Admiral may be done.</summary>
@@ -126,7 +127,7 @@ public partial class GameScreen
         PlaceBattle();
         if (_admiral is not { IsCompleted: true } done) return;
         if (done.IsFaulted) { GD.PushError($"The battle at {_battle.Force.System}: {done.Exception?.InnerException}"); _battlesLeft.Remove(_battle); NextBattle(); return; } // the day works it out by itself
-        Answered(_battle, done.Result);
+        Answered(_battle, done.Result, false);
     }
 
     void PlaceBattle()

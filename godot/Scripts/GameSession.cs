@@ -319,7 +319,7 @@ public sealed partial class GameSession
     /// <summary>The day is over: what happened in it becomes messages.</summary>
     StepOutcome Evening(int day, int firstEvent, List<string> switched, IReadOnlyList<SubmittedOrder> advised)
     {
-        _half = null; _morning = null;
+        _half = null; _morning = _fights = null;
         var outcome = new StepOutcome();
         foreach (var t in switched)
         {
@@ -343,7 +343,7 @@ public sealed partial class GameSession
             var m = new Message(day, $"Sibyl: no upkeep room to send regiments to {rising} (uprising). Free some upkeep, or order them yourself.", rising, MsgKind.Warn) { Cat = MsgCat.Orders, Tag = "Sibyl" };
             Messages.Add(m); outcome.New.Add(m);
         }
-        ReadEvents(outcome);
+        ReadEvents(outcome); _seen.Clear();
         // Every order given before this day was judged in this Step: nothing is "waiting" any more.
         _pending.Clear(); _pendingFleet.Clear(); _pendingInto.Clear(); _plannedMoves.Clear(); PendingHqMove = null; _hqSeq = -1;
         _pendingChar.Clear(); _charOrders.Clear(); _plannedCharMoves.Clear();

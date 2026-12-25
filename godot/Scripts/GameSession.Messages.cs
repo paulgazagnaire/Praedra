@@ -568,7 +568,7 @@ public sealed partial class GameSession
         string line = $"Battle at {r.System}: {(youWon ? "you won" : youLost ? "you lost" : verdict.TrimEnd('.').ToLowerInvariant())}. " +
                       $"Collective losses {r.CollectiveLosses}, Hand losses {r.HandLosses}. (click for the report)";
         var m = new Message(e.Day, line, r.System, MsgKind.Battle, $"Battle at {r.System}", detail);
-        if (o.PauseReason != "destroyed") { o.Popup = m; o.PauseReason = "battle"; } // QA-98: a harvest the same day keeps the popup
+        if (o.PauseReason != "destroyed" && !_seen.Contains(r.System)) { o.Popup = m; o.PauseReason = "battle"; } // QA-98: a harvest the same day keeps the popup
         return m;
     }
 

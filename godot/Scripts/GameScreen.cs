@@ -125,6 +125,7 @@ public partial class GameScreen : Control
         if (S.Game.Day == 0) _pauseNote = StartNote;
         if (ShowChase() && UiSettings.PausePursuit) _pauseNote = "Paused: the enemy ran";   // a game saved with the choice still open
         RefreshTop();
+        if (S.CardWasOpen) Callable.From(() => RunDay()).CallDeferred(); // that morning is over: the battle's card stands there again. rule: 78-the-campaign-fights 4
         if (_showHowToOnStart && GameBoot.HowToUnseen()) ShowHowTo();
     }
 
