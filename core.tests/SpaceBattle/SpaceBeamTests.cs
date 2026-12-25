@@ -215,7 +215,7 @@ public class SpaceBeamTests
     {
         var data = SpaceSpecials.With();
         string design = Path.Combine(TestData.RepoRoot, "data", "design");
-        var b = SB.Create(SpaceScene.Of(SpaceGround.Load(design, "shallows"), SpaceFleet.Of("Mandate", "Writ"), SpaceFleet.Of("Barricade", "Rake"), 0, 1, data), data, 5, true);
+        var b = SB.Create(SpaceScene.Of(SpaceGround.Load(design, "shallows"), SpaceFleet.Of("Mandate", "Writ"), SpaceFleet.Of("Barricade", "Rake"), 0, 1, data, true), data, 5, true); // as far apart as after a chase
         // the enemy is not in sight yet
         b.Submit(SpaceOrder.Move(0, (b.Ships[2].Motion.Xmm, b.Ships[2].Motion.Ymm)));
         b.Submit(SpaceOrder.Move(2, (b.Ships[0].Motion.Xmm, b.Ships[0].Motion.Ymm)));

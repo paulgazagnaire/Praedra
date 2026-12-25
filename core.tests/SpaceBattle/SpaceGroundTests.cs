@@ -168,6 +168,30 @@ public class SpaceGroundTests
                 }
     }
 
+    // m7-space-battle T209: with two big guns and more each has its own troop ship or carrier straight behind it, a third one shares; with one gun they stand side by side behind it
+    [Fact]
+    public void OneBehindEachBigGun()
+    {
+        var open = Shallows with { Rocks = [], Gas = [] };
+        // to the right of the first gun and behind it, metres
+        (long Right, long Behind)[] Own(string fleet)
+        {
+            var own = SpaceScene.Of(open, SpaceFleet.Parse(fleet), SpaceFleet.Of("Rake"), 1, 0, Real).Ships.Where(x => Real[x.Class].Side == 0).ToArray();
+            double turn = own[0].Heading / (double)SpaceMath.Turn * Math.Tau;
+            return own.Select(x => (X: x.X - own[0].X, Y: x.Y - own[0].Y)).Select(d => ((long)Math.Round((d.X * Math.Cos(turn) - d.Y * Math.Sin(turn)) / M), -(long)Math.Round((d.X * Math.Sin(turn) + d.Y * Math.Cos(turn)) / M))).ToArray();
+        }
+        var two = Own("Mandate+Decree+Bond+Bond II");
+        long other = two[1].Right;
+        Assert.InRange(Math.Abs(other), 1299, 1301);
+        Assert.Equal(new[] { (0L, 1100L), (other, 1100L) }.Order(), two.Skip(2).Order());
+        var three = Own("Mandate+Decree+Bond+Bond II+Bond").Skip(2).ToArray();
+        Assert.All(three, r => Assert.InRange(r.Behind, 1000, 1200));
+        Assert.Equal(1, three.Count(r => Math.Abs(r.Right - other) < Math.Abs(r.Right)));
+        var one = Own("Mandate+Bond+Bond II").Skip(1).Order().ToArray();
+        Assert.All(one, r => Assert.Equal(1000, r.Behind));
+        Assert.True(one[0].Right is >= -700 and <= -500 && one[1].Right is >= 500 and <= 700);
+    }
+
     // m7-space-battle T203: the plain line-up of the first four ships in the first place is the start of the scene `first`, but for how far apart the two sides start (T208)
     [Fact]
     public void TheFirstFourStandWhereTheyAlwaysDid()

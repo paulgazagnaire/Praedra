@@ -33,7 +33,7 @@ public class SpacePlacingTests
                     // the ends of the front lie on the edge
                     long ex = third.X + SpaceMath.Scale(third.HalfMm, SpaceMath.Cos(third.Heading)), ey = third.Y - SpaceMath.Scale(third.HalfMm, SpaceMath.Sin(third.Heading));
                     Assert.InRange(SpaceMath.Length(ex, ey), g.RadiusMm - 50, g.RadiusMm + 50);
-                    foreach (int i in Of(s, own)) Assert.NotNull(s.NearestPlace(i, home.X, home.Y, Data));
+                    foreach (int i in Of(s, own)) Assert.Equal(NoPlace.None, s.Why(i, s.Ships[i].X, s.Ships[i].Y, Data));
                 }
         var nobody = On(SpaceGround.Load(Design, "shallows"), -1);
         Assert.Equal(-1, nobody.Places);
@@ -42,7 +42,7 @@ public class SpacePlacingTests
         Assert.Equal(NoPlace.NotYours, nobody.Why(0, nobody.Ships[0].X, nobody.Ships[0].Y, Data));
     }
 
-    // m7-space-battle T250: why a ship may not stand somewhere: in front of the front, off the field, in a rock, too near to a friend; never a ship of the attackers. A cloud is allowed. The nearest place is one where it may stand, and the place itself when that is one
+    // m7-space-battle T250: why a ship may not stand somewhere: in front of the front, off the field, in a rock, too near to a friend; never a ship of the attackers. A cloud is allowed. The nearest place is one where it may stand, no further than 700 m from the pointer, and the place itself when that is one
     [Fact]
     public void WhereAShipMayStand()
     {
@@ -53,6 +53,7 @@ public class SpacePlacingTests
         var rng = new GameRng(1);
         var seen = new HashSet<NoPlace>();
         bool cloud = false;
+        int none = 0, beside = 0;
         for (int k = 0; k < 4000; k++)
         {
             var (x, y) = RandomPlace(rng, s.RadiusMm / 1000);
@@ -63,17 +64,53 @@ public class SpacePlacingTests
             Assert.Equal(third.Behind(x, y) >= 0 && room, why == NoPlace.None);
             if (why == NoPlace.None && s.Gas.Any(g => g.Circles.Any(q => SpaceMath.Length(x - q.X, y - q.Y) < q.R))) cloud = true;
             if (k % 40 != 0) continue;
-            var near = s.NearestPlace(ship, x, y, Data)!.Value;
+            if (s.NearestPlace(ship, x, y, Data) is not { } near) { Assert.NotEqual(NoPlace.None, why); none++; continue; }
             Assert.Equal(NoPlace.None, s.Why(ship, near.X, near.Y, Data));
-            if (why == NoPlace.None) Assert.Equal((x, y), near);
+            Assert.InRange(SpaceMath.Length(near.X - x, near.Y - y), 0, 700 * M);
+            if (why == NoPlace.None) Assert.Equal((x, y), near); else beside++;
         }
         Assert.Superset(new HashSet<NoPlace> { NoPlace.None, NoPlace.NotYours, NoPlace.OffTheField, NoPlace.InTheRock }, seen);
+        Assert.True(none > 5 && beside > 0, $"{none} without a place, {beside} beside the pointer");
         Assert.True(cloud || s.Gas.All(g => g.Circles.All(q => third.Behind(q.X, q.Y) < q.R)));
         Assert.Equal(NoPlace.TooNear, s.Why(ship, s.Ships[friend].X + 300 * M, s.Ships[friend].Y, Data));
         Assert.Equal(NoPlace.NotYours, s.Why(foe, s.Ships[ship].X, s.Ships[ship].Y, Data));
         Assert.Null(s.NearestPlace(foe, 0, 0, Data));
         Assert.All(Enumerable.Range(0, s.Ships.Length).Where(i => i != foe && Of(s, 0).Contains(i)), i => Assert.Equal(NoPlace.None, s.Why(i, s.Ships[i].X, s.Ships[i].Y, Data)));
         Assert.Throws<ArgumentException>(() => s.Put(ship, 0, 0, 0, Data));
+    }
+
+    // m7-space-battle T346: a ship let go too near to the Mandate, or in a rock, stands on the same side of it as the pointer, no further than 700 m from it, or nowhere: then the screen can say what is in the way
+    [Fact]
+    public void NeverOnTheOtherSide()
+    {
+        var s = On(SpaceGround.Load(Design, "shallows"), 1);
+        int big = Of(s, 0).First(), small = Of(s, 0).Last();
+        Assert.Equal("Mandate", s.Ships[big].Class);
+        var (at, h) = (s.Ships[big], s.Ships[big].Heading);
+        // the pointer goes round the Mandate, 100 m to 1,000 m from its middle
+        int stands = 0, back = 0;
+        for (int far = 100; far <= 1000; far += 100)
+            for (int a = 0; a < SpaceMath.Turn; a += 15 * SpaceMath.Degree)
+            {
+                long dx = SpaceMath.Scale(far * M, SpaceMath.Sin(h + a)), dy = SpaceMath.Scale(far * M, SpaceMath.Cos(h + a));
+                var (why, friend) = s.WhyNot(small, at.X + dx, at.Y + dy, Data);
+                if (why == NoPlace.TooNear) Assert.True(friend == big || Data[s.Ships[friend].Class].Side == 0 && friend != small);
+                if (s.NearestPlace(small, at.X + dx, at.Y + dy, Data) is not { } p) { back++; continue; }
+                stands++;
+                Assert.InRange(SpaceMath.Length(p.X - at.X - dx, p.Y - at.Y - dy), 0, 700 * M);
+                Assert.True(dx / 1000 * ((p.X - at.X) / 1000) + dy / 1000 * ((p.Y - at.Y) / 1000) >= 0 || Routes.Near(at.X + dx, at.Y + dy, p.X, p.Y, at.X, at.Y) >= Data["Mandate"].LengthMm / 2, $"{far} m, {a / SpaceMath.Degree} degrees");
+            }
+        Assert.True(stands > 40 && back > 40, $"{stands} beside the pointer, {back} times back");
+        Assert.Equal((NoPlace.TooNear, big), s.WhyNot(small, at.X, at.Y, Data));
+        Assert.Null(s.NearestPlace(small, at.X, at.Y, Data)); // on the Mandate itself: nowhere
+        // the same with every rock behind the front, from a point well inside it
+        foreach (var q in s.RockCircles.Where(q => s.Third!.Value.Behind(q.X, q.Y) > 0))
+            for (int a = 0; a < SpaceMath.Turn; a += 30 * SpaceMath.Degree)
+            {
+                long dx = SpaceMath.Scale(q.R / 2, SpaceMath.Sin(a)), dy = SpaceMath.Scale(q.R / 2, SpaceMath.Cos(a));
+                if (s.NearestPlace(small, q.X + dx, q.Y + dy, Data) is not { } p) continue;
+                Assert.True(dx / 1000 * ((p.X - q.X) / 1000) + dy / 1000 * ((p.Y - q.Y) / 1000) >= 0 || Routes.Near(q.X + dx, q.Y + dy, p.X, p.Y, q.X, q.Y) >= q.R);
+            }
     }
 
     // m7-space-battle T251: ships put down stand there when the battle starts, everybody else where they were; a small ship goes with the nearest big friend, on the side on which it was put, one sent far off stays there by itself until it is put back; moving the big ship takes nobody from it; the record starts them there again
