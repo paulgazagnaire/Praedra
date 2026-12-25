@@ -182,11 +182,11 @@ public class SpaceOrderTests
     [Fact]
     public void WhoHasArrivedIsHeldUpByNobody()
     {
-        int gaveWay = 0;
+        int gaveWay = 0; var stays = SpaceSpecials.With(p => p with { PassM = -1 }); // friends pass over one another now, so nobody would have to wait here
         for (int k = 0; k < 12; k++)
         {
             // two that cross: the small one makes way for the big one
-            var b = Fight(Sheet, 1, Open, new SpaceStart("Mandate", -3 * Km, 0, 90 * Deg), new SpaceStart("Writ", 0, (-2000 - 150 * k) * M, 0));
+            var b = Fight(stays, 1, Open, new SpaceStart("Mandate", -3 * Km, 0, 90 * Deg), new SpaceStart("Writ", 0, (-2000 - 150 * k) * M, 0));
             b.Submit(SpaceOrder.Move(0, (3 * Km, 0))); b.Submit(SpaceOrder.Move(1, (0, 2500 * M)));
             bool waited = false;
             for (int t = 0; t < 1500; t++) { b.Step(); waited |= b.View(0).Ship(1)!.WaitsFor == 0; }
@@ -202,11 +202,11 @@ public class SpaceOrderTests
     [Fact]
     public void WhoTurnsWaitsForNobody()
     {
-        int turned = 0;
+        int turned = 0; var stays = SpaceSpecials.With(p => p with { PassM = -1 }); // as in T168
         for (int k = 0; k < 6; k++)
         {
             long apart = (2000 + 100 * k) * M;
-            var b = Fight(Sheet, 1, Open, new SpaceStart("Edict", 0, 0, 0), new SpaceStart("Mandate", -apart, 0, 0), new SpaceStart("Decree", apart, 0, 0), new SpaceStart("Decree", 2 * apart, 0, 0), new SpaceStart("Warrant", -2 * apart, 0, 0), new SpaceStart("Writ", -3 * apart, 0, 0));
+            var b = Fight(stays, 1, Open, new SpaceStart("Edict", 0, 0, 0), new SpaceStart("Mandate", -apart, 0, 0), new SpaceStart("Decree", apart, 0, 0), new SpaceStart("Decree", 2 * apart, 0, 0), new SpaceStart("Warrant", -2 * apart, 0, 0), new SpaceStart("Writ", -3 * apart, 0, 0));
             foreach (var o in Formation.InTurn(b.View(0), b.Ships.Select(s => SpaceOrder.Move(s.Id, (s.Motion.Xmm + (k % 2 == 0 ? 3 : -3) * Km, s.Motion.Ymm - Km))).ToArray())) b.Submit(o);
             for (int t = 0; t < 600; t++)
             {
