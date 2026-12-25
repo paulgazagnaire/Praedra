@@ -5,8 +5,11 @@ public sealed partial class ComputerAdmiral
 {
     // the way in. rule: m7-space-battle §30.3
     private const int StepTicks = 10;              // so often it looks at the ships on their way
-    private const long BoundMm = 3_500_000;        // a line goes on in bounds of so much, measured from its last ship
-    private const long BesideMm = 1_500_000;       // big ships in a line, side by side
+    private const int GatherS = 45, GatherPercent = 30; // so long into the battle a line stands so far along the way: whoever is fast over there runs into all of it; then it goes on, and nobody waits for the last one. DEFAULT
+    private const long ThereMm = 1_750_000;        // this near to the place where they stood it has come there
+    private const long BesideMm = 800_000;         // big ships in a line, side by side: friends pass over and under one another. rule: m7-space-battle §10.8
+    private const int StuckTicks = 600;            // the line has not come on by GotOnMm for so long: a rock is in its way. DEFAULT
+    private const long GotOnMm = 500_000;
     private const long NewPlaceMm = 900_000;       // a place that has moved less than this is the same place
     private const long ScoutAheadMm = 3_000_000, ScoutBesideMm = 2_200_000;
     private const int Scouts = 2;
@@ -33,6 +36,7 @@ public sealed partial class ComputerAdmiral
     private readonly SortedDictionary<int, (long X, long Y)> _sentTo = new();
     private readonly List<(ShipView Ship, (long X, long Y) At)> _placed = new(); // where its ships are sent in this look
     private RaidEnemy? _raid;
+    private long _gotTo; private int _gotAt;       // how far along the last ship of the line has come, and when it had
 
     /// <summary>They came to it: whoever defends can wait for them, for the clock is on its side. rule: m7-space-battle §27, §30.3</summary>
     private bool Defends => _p.View.Scene.Attacker == 1 - _side;
@@ -78,7 +82,7 @@ public sealed partial class ComputerAdmiral
         {
             (AdmiralPlan.Press, 45 + stronger / 4 + (Hand ? 12 : 0) + (attacks ? 10 : defends ? -20 : 0) - cover * 2),
             (AdmiralPlan.Flank, _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 45 + (Hand ? -5 : 12) + cover * 2 + (attacks ? 5 : defends ? -15 : 0)),
-            (AdmiralPlan.Ambush, takes || cover < Math.Min(2, _p.Big.Count) ? -1000 : 35 + cover * 3 + (defends ? 20 : attacks ? -20 : 0) - stronger / 4 + (Hand ? -8 : 8)),
+            (AdmiralPlan.Ambush, takes || cover < Math.Min(2, _p.Big.Count) ? -1000 : 20 + cover * 3 + (defends ? 20 : attacks ? -20 : 0) - stronger / 4 + (Hand ? -8 : 8)),
             (AdmiralPlan.StandOff, takes ? -1000 : 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? 15 : attacks ? -10 : 0)),
         };
         int bombers = _p.View.Fighters.Count(f => f.Side == _side && f.Class.Fighter!.Bomber);
@@ -118,7 +122,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>What it did has not worked: another plan, and everybody sees it. rule: m7-space-battle §30.3</summary>
     private void Change(AdmiralPlan plan)
     {
-        _planAt = _p.Tick; _flank.Clear(); _sentTo.Clear();
+        _planAt = _p.Tick; _flank.Clear(); _sentTo.Clear(); _gotAt = 0;
         Loud();
         Take(plan);
     }
@@ -126,14 +130,16 @@ public sealed partial class ComputerAdmiral
     /// <summary>Whoever lay quiet may fire again.</summary>
     private void Loud() { foreach (var s in _p.Own) if (s.Behaviour == SpaceBehaviour.Passive) _orders.Add(SpaceOrder.Behave(s.Id, SpaceBehaviour.Defensive)); }
 
-    /// <summary>In a line, bow on, straight at them. rule: m7-space-battle §30.3 (Press)</summary>
+    /// <summary>In a line, bow on, straight at them; whoever is not clearly stronger lets the fast ones over there come into it first. rule: m7-space-battle §30.3 (Press)</summary>
     private void Press()
     {
         var line = _p.Big.Count > 0 ? _p.Big : _p.Small;
-        long back = line.Where(s => !Picture.Drifts(s)).Select(Along).DefaultIfEmpty(_way).Min(), to = Math.Min(_way, back + BoundMm);
-        Line(line, to, 0);
+        long back = line.Where(s => !Picture.Drifts(s)).Select(Along).DefaultIfEmpty(_way).Min();
+        long to = Goal == null && !_strong && !Prey && _p.Tick < GatherS * 10 ? _way * GatherPercent / 100 : _way;
+        if (back > _gotTo + GotOnMm || _gotAt == 0) (_gotTo, _gotAt) = (back, _p.Tick);
+        Line(line, to, 0, _p.Tick - _gotAt > StuckTicks);
         if (_p.Big.Count > 0) Screen(back);
-        if (Goal == null && back > _way - BoundMm / 2) { _stage = Stage.Search; _quietSince = Math.Max(1, _seenAt); } // it stands where they stood
+        if (Goal == null && back > _way - ThereMm) { _stage = Stage.Search; _quietSince = Math.Max(1, _seenAt); } // it stands where they stood
     }
 
     /// <summary>One part holds them, the other goes round. rule: m7-space-battle §30.3 (Flank)</summary>
@@ -228,11 +234,14 @@ public sealed partial class ComputerAdmiral
     }
 
     /// <summary>These ships side by side across the way, so far along it. The order in the line is the one they have now: nobody crosses a friend's bow.</summary>
-    private void Line(List<ShipView> ships, long along, long aside)
+    /// <param name="past">A place in a rock is put behind it, on the way on, not beside it: else it changes sides with each step, and a ship too long to turn there never gets past.</param>
+    private void Line(List<ShipView> ships, long along, long aside, bool past = false)
     {
         var line = ships.Where(s => !Picture.Drifts(s)).OrderBy(s => Where((s.Motion.Xmm, s.Motion.Ymm)).Aside).ThenBy(s => s.Id).ToList();
+        long Aside(int i) => aside + (2 * i - line.Count + 1) * BesideMm / 2;
+        if (past) while (along < _way && Enumerable.Range(0, line.Count).Any(i => !Free(line[i].Class, Off(along, Aside(i))))) along += SpotStepMm;
         for (int i = 0; i < line.Count; i++)
-            Send(line[i], Spot(line[i], Off(along, aside + (2 * i - line.Count + 1) * BesideMm / 2)), line[i].Class.SideOn ? null : _axis);
+            Send(line[i], Spot(line[i], Off(along, Aside(i))), line[i].Class.SideOn ? null : _axis);
     }
 
     /// <summary>The small ones: two look round the corners in front, the others stay with the big ones. rule: m7-space-battle §30.5</summary>
