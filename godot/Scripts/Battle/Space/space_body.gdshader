@@ -1,5 +1,5 @@
 // Something solid (SpaceBodies): stone, metal, rubble, ice, crust. Its light is worked out live; its shape, its grain and the picture of the field as the sun sees it come finished.
-// STREWN: many small ones, cheaper. ICE: light goes in and comes out again. SHINE: it mirrors the sun. GLOW: it shines by itself where the shape says so. LAYERS: beds of stone show where it is broken.
+// STREWN: far below, the deep swallows it. PLAIN: many small ones: one look at the grain, the sun once per corner. ICE: light goes in and comes out again. SHINE: it mirrors the sun. GLOW: it shines by itself where the shape says so. LAYERS: beds of stone show where it is broken.
 shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
@@ -43,7 +43,7 @@ varying vec3 v_albedo;
 varying vec3 v_sky;    // light that does not come from the sun, already times the colour
 varying vec3 v_gas_dark;
 varying vec3 v_gas_lit;
-varying vec4 v_fire;   // what burns near by, on this corner, and how much of the open distance lies before it
+varying vec4 v_fire;   // what burns near by, on this corner, and how much of the open distance lies before it (PLAIN: how much sun it sees)
 varying vec3 v_rest;   // how much sun it sees, how deep it lies in the gas, how thin it is (in packs: a shader may have 32)
 
 vec3 fire_at(vec3 p, vec3 n) { // a burning ship lights the stone that faces it
@@ -60,18 +60,25 @@ void vertex() {
 	v_own = VERTEX * s + fract(MODEL_MATRIX[3].xyz * 0.00137) * 700.0;
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / UNIT;
 	v_kind = COLOR; v_fire.rgb = fire_at(v_world, normalize(v_turn * (NORMAL / s)));
+#ifdef PLAIN
+	v_fire.w = shade_at(v_world);
+#else
 	v_fire.w = clamp(0.03 + (length(CAMERA_POSITION_WORLD / UNIT - v_world) - fog_from) * fog_far, 0.0, 0.42);
+#endif
 #ifdef GLOW
 	v_form = vec4(VERTEX, UV.x);
 #endif
 }
 
-// the grain from three sides: how steep it is along the thing's own axes, and depth and tone
+// the grain from the two sides it faces most (the third counts for nothing there): how steep it is along the thing's own axes, and depth and tone
+void side(int k, vec3 p, vec3 dx, vec3 dy, float w, inout vec3 slope, inout vec2 deep) {
+	vec4 g = textureGrad(grain, k == 0 ? p.zy : k == 1 ? p.xz + 0.37 : p.xy + 0.71, k == 0 ? dx.zy : k == 1 ? dx.xz : dx.xy, k == 0 ? dy.zy : k == 1 ? dy.xz : dy.xy);
+	vec2 s = (g.rg - 0.502) * 2.0 * w; slope += k == 0 ? vec3(0.0, s.y, s.x) : k == 1 ? vec3(s.x, 0.0, s.y) : vec3(s, 0.0); deep += g.ba * w;
+}
 void lay(vec3 p, vec3 w, out vec3 slope, out vec2 deep) {
-	vec4 a = texture(grain, p.zy), b = texture(grain, p.xz + 0.37), c = texture(grain, p.xy + 0.71);
-	vec2 sa = (a.rg - 0.502) * 2.0 * w.x, sb = (b.rg - 0.502) * 2.0 * w.y, sc = (c.rg - 0.502) * 2.0 * w.z;
-	slope = vec3(sb.x + sc.x, sa.y + sc.y, sa.x + sb.y);
-	deep = a.ba * w.x + b.ba * w.y + c.ba * w.z;
+	int most = w.x > w.y ? (w.x > w.z ? 0 : 2) : (w.y > w.z ? 1 : 2), least = w.x <= w.y ? (w.x <= w.z ? 0 : 2) : (w.y <= w.z ? 1 : 2), next = 3 - most - least;
+	vec3 dx = dFdx(p), dy = dFdy(p); vec2 much = vec2(w[most], w[next]) - w[least]; much /= max(much.x + much.y, 1e-4); slope = vec3(0.0); deep = vec2(0.0);
+	side(most, p, dx, dy, much.x, slope, deep); side(next, p, dx, dy, much.y, slope, deep);
 }
 
 // how much of the sun a spot sees past everything solid: the picture of the field as the sun sees it, four of its points in one look
@@ -90,13 +97,11 @@ float sun_at(vec3 p, vec3 n) {
 
 void fragment() {
 	vec3 wide_n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz), n = wide_n * v_turn, w = abs(n); w *= w; w *= w; w /= w.x + w.y + w.z;
-	vec3 slope, more; vec2 deep, wide;
-	lay(v_own / tile, w, slope, deep);
-#ifndef STREWN
-	lay(v_own.yzx / (tile * 4.3) + 0.21, w.yzx, more, wide);
-	slope = slope * 0.75 + more.zxy * 0.9; float low = 0.55 * deep.x + 0.45 * wide.x, tone = 0.5 * deep.y + 0.5 * wide.y;
+#ifdef PLAIN
+	vec4 g = texture(grain, (v_own.xz + v_own.y * vec2(0.71, -0.53)) / tile); vec3 slope = vec3((g.r - 0.502) * 2.0, 0.0, (g.g - 0.502) * 2.0); float low = g.b, tone = g.a; // from aslant: nobody sees it on a pebble
 #else
-	float low = deep.x, tone = deep.y;
+	vec3 slope, more; vec2 deep, wide; lay(v_own / tile, w, slope, deep); lay(v_own.yzx / (tile * 4.3) + 0.21, w.yzx, more, wide);
+	slope = slope * 0.75 + more.zxy * 0.9; float low = 0.55 * deep.x + 0.45 * wide.x, tone = 0.5 * deep.y + 0.5 * wide.y;
 #endif
 	slope *= bump; vec3 worn = normalize(n - (slope - n * dot(slope, n)));
 	vec3 wn = normalize(v_turn * worn);
@@ -116,7 +121,11 @@ void fragment() {
 	c *= mix(0.42, 1.0, crack) * mix(0.55, 1.0, open);
 	c += tone_pale * edge_light * v_kind.g * smoothstep(0.45, 0.75, low) * 0.6;
 	v_albedo = c; v_rest.z = v_kind.b;
+#ifdef PLAIN
+	v_rest.x = v_fire.w;
+#else
 	v_rest.x = sun_at(v_world, wide_n);
+#endif
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	float shut = open * mix(0.6, 1.0, crack); vec3 sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y);
 	v_sky = sky * shut * clamp(1.0 + 1.3 * dot(wn - wide_n, sun_dir), 0.4, 2.0); // the haze on the sun's side glows a little: it draws the folds of the dark side

@@ -46,22 +46,22 @@ public sealed class Ice : SpaceMap
 
     public override IEnumerable<SpaceBody> Bodies()
     {
-        var floes = new SpaceBody[Pieces.Length]; var bergs = new SpaceForm[4];
+        var floes = new SpaceBody[Pieces.Length]; var bergs = new SpaceForm[8];
         Parallel.For(0, Pieces.Length + bergs.Length, i =>
         {
-            if (i >= Pieces.Length) { int b = i - Pieces.Length; bergs[b] = IceForms.Berg(b + 1, 30, b == 3 ? new Vector3(1.35f, 0.45f, 0.8f) : null); return; }
+            if (i >= Pieces.Length) { int b = i - Pieces.Length; bergs[b] = IceForms.Berg(b % 4 + 1, b < 4 ? 22 : 10, b % 4 == 3 ? new Vector3(1.35f, 0.45f, 0.8f) : null); return; }
             var k = Pieces[i]; Vector2 low = new(9, 9), high = new(-9, -9); for (float y = -5.6f; y < 5.6f; y += 0.05f) for (float x = -5.6f; x < 5.6f; x += 0.05f) { var q = new Vector2(x, y); if (Shore(q, k) < 0.05f) { low = low.Min(q); high = high.Max(q); } }
             var middle = (low + high) / 2; var form = IceForms.Floe(i + 1, q => Shore(q, k), middle, (high - low) / 2 + Vector2.One * 0.1f, 0.095f, -0.42f, 46, k.Peaks); float about = Mathf.DegToRad(k.About), lean = Mathf.DegToRad(k.Lean);
             floes[i] = new SpaceBody(form, BodyStuff.Ice, new Vector3(middle.X + k.East, k.Lean > 0 ? -0.015f : -0.008f, -middle.Y - k.North) * 1000, 1000, new Vector3(lean * MathF.Sin(about), Mathf.DegToRad(k.Turn), -lean * MathF.Cos(about))) { Kind = "large", Look = Look };
         });
         foreach (var f in floes) yield return f;
         (float x, float z, float size, int f)[] few = [(-6500, -2900, 380, 0), (-6400, 3100, 340, 1), (6700, -2300, 330, 2), (6650, 2100, 360, 0), (-4500, -5500, 300, 3), (-4300, 5600, 320, 2), (4700, -5400, 340, 1), (4800, 5300, 300, 3), (-2300, -6000, 130, 1), (-2500, 5900, 130, 0), (2900, -6100, 120, 2), (2800, 6200, 130, 1), (-650, -600, 95, 2), (800, 500, 110, 0), (-300, 900, 70, 1)]; int n = 0;
-        foreach (var (x, z, size, f) in few) { yield return new SpaceBody(bergs[f], BodyStuff.Ice, new Vector3(x, -0.1f * size, z), size, new Vector3(0.25f * MathF.Sin(n * 1.7f), n * 2.1f, 0.25f * MathF.Cos(n * 2.3f))) { Kind = size > 180 ? "medium" : "small", Look = Look }; n++; }
+        foreach (var (x, z, size, f) in few) { yield return new SpaceBody(bergs[size > 180 ? f : f + 4], BodyStuff.Ice, new Vector3(x, -0.1f * size, z), size, new Vector3(0.25f * MathF.Sin(n * 1.7f), n * 2.1f, 0.25f * MathF.Cos(n * 2.3f))) { Kind = size > 180 ? "medium" : "small", Look = Look }; n++; }
     }
 
     public override IEnumerable<StrewnLook> Strewn()
     {
-        var chip = IceForms.Berg(11, 2.2f); var plate = IceForms.Berg(12, 6, new Vector3(1.25f, 0.26f, 0.9f)); var heart = RingForms.Shepherd(5, 40); var deep = Look with { Glow = Vector3.Zero, Dark = Look.Dark * 0.5f, Pale = Look.Pale * 0.5f, Dust = Look.Dust * 0.5f, Inside = Look.Inside * 0.45f }; var ink = new Vector3(0.0035f, 0.013f, 0.016f);
+        var chip = IceForms.Berg(11, 1.7f); var plate = IceForms.Berg(12, 4, new Vector3(1.25f, 0.26f, 0.9f)); var heart = RingForms.Shepherd(5, 28); var deep = Look with { Glow = Vector3.Zero, Dark = Look.Dark * 0.5f, Pale = Look.Pale * 0.5f, Dust = Look.Dust * 0.5f, Inside = Look.Inside * 0.45f }; var ink = new Vector3(0.0035f, 0.013f, 0.016f);
         // far below, half gone in the dark: the heart of the comet, and all that came off it
         yield return new StrewnLook(heart, BodyStuff.Stone, [new Transform3D(Basis.FromEuler(new Vector3(0.5f, 0.9f, 0.35f)) * Basis.FromScale(Vector3.One * 5600), new Vector3(10800, -24000, -11500))]) { Look = BodyLook.Of(BodyStuff.Stone) with { Tile = 4200, Dark = new(0.030f, 0.022f, 0.018f), Pale = new(0.150f, 0.112f, 0.085f), Dust = new(0.190f, 0.150f, 0.118f), Dusty = 0.6f }, Haze = (9000, 70000), HazeInk = new Vector3(0.0060f, 0.0080f, 0.0085f) };
         yield return new StrewnLook(plate, BodyStuff.Ice, StrewnLook.Strew(420, 51, r => { float down = 800 + 9000 * (float)Math.Pow(r(), 1.4); return (new Vector3((float)(r() * 2 - 1) * (11000 + down), -down, (float)(r() * 2 - 1) * (11000 + down)), 40 + 420 * (float)Math.Pow(r(), 3) * Mathf.Clamp(down / 3000, 0.2f, 1)); }, 0.8f)) { Look = deep, Haze = (500, 9000), HazeInk = ink };

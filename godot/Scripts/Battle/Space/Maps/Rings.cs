@@ -81,14 +81,14 @@ public sealed class Rings : SpaceMap
 
     public override IEnumerable<SpaceBody> Bodies()
     {
-        SpaceForm moon = null; var few = new SpaceForm[10];
-        System.Threading.Tasks.Parallel.For(0, 11, i =>
+        SpaceForm moon = null; var few = new SpaceForm[20]; // the first ten for the stones, the same ten with fewer triangles for the little ones
+        System.Threading.Tasks.Parallel.For(0, 21, i =>
         {
-            if (i == 10) moon = RingForms.Shepherd(2, 72);
-            else few[i] = i switch // slabs, splinters, pairs that touch, lumps: no two alike
+            if (i == 20) { moon = RingForms.Shepherd(2, 66); return; } float fine = i < 10 ? 18 : 8;
+            few[i] = (i % 10) switch // slabs, splinters, pairs that touch, lumps: no two alike
             {
-                0 => SpaceForms.Rubble(50, 20, new Vector3(1.25f, 0.65f, 0.85f)), 1 => SpaceForms.Rock(51, 20, new Vector3(1.20f, 0.30f, 0.95f), 0.8f), 2 => SpaceForms.Rock(52, 20, new Vector3(1.55f, 0.42f, 0.44f), 0.9f), 3 => SpaceForms.Metal(53, 18, new Vector3(1.1f, 0.7f, 0.8f)), 4 => BeltForms.Twins(54, 20),
-                5 => IceForms.Berg(55, 18, new Vector3(1.4f, 0.45f, 0.7f)), 6 => SpaceForms.Rock(56, 18, new Vector3(1.0f, 0.75f, 0.85f), 0.8f), 7 => MoonForms.Slab(7, 20, 0.26f), 8 => SpaceForms.Rock(58, 20, new Vector3(1.7f, 0.36f, 0.55f), 0.9f), _ => SpaceForms.Rubble(59, 20, new Vector3(0.95f, 0.8f, 0.9f)),
+                0 => SpaceForms.Rubble(50, fine, new Vector3(1.25f, 0.65f, 0.85f)), 1 => SpaceForms.Rock(51, fine, new Vector3(1.20f, 0.30f, 0.95f), 0.8f), 2 => SpaceForms.Rock(52, fine, new Vector3(1.55f, 0.42f, 0.44f), 0.9f), 3 => SpaceForms.Metal(53, fine, new Vector3(1.1f, 0.7f, 0.8f)), 4 => BeltForms.Twins(54, fine),
+                5 => IceForms.Berg(55, fine, new Vector3(1.4f, 0.45f, 0.7f)), 6 => SpaceForms.Rock(56, fine, new Vector3(1.0f, 0.75f, 0.85f), 0.8f), 7 => MoonForms.Slab(7, fine, 0.26f), 8 => SpaceForms.Rock(58, fine, new Vector3(1.7f, 0.36f, 0.55f), 0.9f), _ => SpaceForms.Rubble(59, fine, new Vector3(0.95f, 0.8f, 0.9f)),
             };
         });
         yield return new SpaceBody(moon, BodyStuff.Stone, Moon, MoonSize, new Vector3(0.10f, 0.4f, -0.08f)) { Kind = "large", Look = Old };
@@ -99,13 +99,13 @@ public sealed class Rings : SpaceMap
             {
                 float s = (float)(r() * 2 - 1) * 7100, off = (float)(r() + r() - 1) * 1150, size = Mathf.Lerp(low, high, (float)Math.Pow(r(), 1.5)); if (Open(s, size)) continue; var p = River(s, off); var q = new Vector2(p.X, p.Z);
                 if (q.Length() > 7200 || taken.Any(t => (t.At - q).Length() < t.R + size + room)) continue; taken.Add((q, size)); int f = (k * 3 + i) % 10; bool pale = f is 0 or 5 or 9;
-                yield return new SpaceBody(few[f], pale ? BodyStuff.Rubble : BodyStuff.Stone, new Vector3(p.X, -0.1f * size, p.Z), size, new Vector3(k * 1.1f, k * 2.3f, k * 0.8f)) { Kind = size > 180 ? "medium" : "small", Look = pale ? Stone : Hard }; k++; break;
+                yield return new SpaceBody(few[size > 110 ? f : f + 10], pale ? BodyStuff.Rubble : BodyStuff.Stone, new Vector3(p.X, -0.1f * size, p.Z), size, new Vector3(k * 1.1f, k * 2.3f, k * 0.8f)) { Kind = size > 180 ? "medium" : "small", Look = pale ? Stone : Hard }; k++; break;
             }
     }
 
     public override IEnumerable<StrewnLook> Strewn()
     {
-        BodyLook Dim(BodyLook l, float by) => l with { Dark = l.Dark * by, Pale = l.Pale * by, Dust = l.Dust * by }; var drift = -Along * 6; SpaceForm a = SpaceForms.Rubble(61, 4.5f), b = SpaceForms.Rock(62, 4, null, 0.8f), c = SpaceForms.Rock(63, 1.4f), d = SpaceForms.Rock(64, 1.8f);
+        BodyLook Dim(BodyLook l, float by) => l with { Dark = l.Dark * by, Pale = l.Pale * by, Dust = l.Dust * by }; var drift = -Along * 6; SpaceForm a = SpaceForms.Rubble(61, 3.2f), b = SpaceForms.Rock(62, 3, null, 0.8f), c = SpaceForms.Rock(63, 1.4f), d = SpaceForms.Rock(64, 1.8f);
         (Vector3, float) In(Func<double> r, float deep, float low, float high, float spread) { float s, off; do { s = (float)(r() * 2 - 1) * 17000 + 1500; off = (float)(r() + r() + r() - 1.5) / 1.5f * spread; } while (Open(s, 0) && r() < 0.88); var p = River(s, off); float size = low + (high - low) * (float)Math.Pow(r(), 3.4); return (new Vector3(p.X, -deep - size * 0.8f - (float)(r() * r()) * 260, p.Z), size); }
         yield return new StrewnLook(a, BodyStuff.Rubble, StrewnLook.Strew(300, 71, r => In(r, 100, 20, 110, 1500))) { Look = Dim(Stone, 0.6f), Drift = drift, Haze = (900, 9000) };
         yield return new StrewnLook(b, BodyStuff.Stone, StrewnLook.Strew(420, 72, r => In(r, 100, 16, 95, 1600))) { Look = Dim(Hard, 0.7f), Drift = drift, Haze = (900, 9000) };

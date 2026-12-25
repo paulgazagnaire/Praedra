@@ -30,7 +30,7 @@ public sealed class Moon : SpaceMap
 
     public override IEnumerable<SpaceBody> Bodies()
     {
-        SpaceForm west = null, east = null; var slabs = new SpaceForm[4]; System.Threading.Tasks.Parallel.Invoke(() => west = MoonForms.Half(1, false, 72), () => east = MoonForms.Half(2, true, 64), () => { for (int i = 0; i < slabs.Length; i++) slabs[i] = MoonForms.Slab(i + 1, 44); });
+        SpaceForm west = null, east = null; var slabs = new SpaceForm[4]; System.Threading.Tasks.Parallel.Invoke(() => west = MoonForms.Half(1, false, 66), () => east = MoonForms.Half(2, true, 58), () => { for (int i = 0; i < slabs.Length; i++) slabs[i] = MoonForms.Slab(i + 1, 32); });
         SpaceBody B(SpaceForm f, float x, float z, float size, float rx, float ry, float rz, string kind, float y = -40) => new(f, BodyStuff.Crust, new Vector3(x, y, z), size, new Vector3(rx, ry, rz)) { Look = Crust, Kind = kind };
         yield return B(west, -1050, 0, 1750, 0, 0.05f, 0.50f, "large", -380) with { Look = Burst }; yield return B(east, 1000, 60, 1400, 0, Mathf.Pi - 0.12f, 0.55f, "large", -330) with { Look = Burst };
         // two arms, the same way round: each begins at a half and swings out past the front of the other
@@ -43,7 +43,7 @@ public sealed class Moon : SpaceMap
 
     public override IEnumerable<StrewnLook> Strewn()
     {
-        var chip = MoonForms.Slab(9, 5); var stone = SpaceForms.Rock(31, 1.8f); var look = Crust with { Glow = Vector3.Zero, Layers = 0, Dark = Crust.Dark * 0.6f, Pale = Crust.Pale * 0.6f, Dust = Crust.Dust * 0.6f };
+        var chip = MoonForms.Slab(9, 3.5f); var stone = SpaceForms.Rock(31, 1.8f); var look = Crust with { Glow = Vector3.Zero, Layers = 0, Dark = Crust.Dark * 0.6f, Pale = Crust.Pale * 0.6f, Dust = Crust.Dust * 0.6f };
         yield return new StrewnLook(chip, BodyStuff.Crust, StrewnLook.Strew(260, 41, r => { float a = (float)(r() * Math.Tau), d = 1500 + 11000 * (float)r(); return (new Vector3(MathF.Cos(a) * d, -190 - 900 * (float)(r() * r()), MathF.Sin(a) * d), 40 + 110 * (float)Math.Pow(r(), 3)); })) { Look = look };
         yield return new StrewnLook(stone, BodyStuff.Crust, StrewnLook.Strew(900, 42, r => { float a = (float)(r() * Math.Tau), d = 900 + 13000 * (float)r(); return (new Vector3(MathF.Cos(a) * d, -130 - 700 * (float)(r() * r()), MathF.Sin(a) * d), 8 + 30 * (float)Math.Pow(r(), 3)); })) { Look = look };
     }
