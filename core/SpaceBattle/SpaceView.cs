@@ -71,7 +71,7 @@ public sealed record FighterView(int Id, SpaceClass Class, long Hull, long Shiel
     public int Carrier { get; init; } = -1;
     /// <summary>Those with the same number fly together and do the same: it is the lowest number among them. An order to some of a wing splits it. rule: m7-space-battle §14.4</summary>
     public int Group { get; init; }
-    /// <summary>Null for an enemy's, as are the next four.</summary>
+    /// <summary>Null for an enemy's, as are the next ones.</summary>
     public FighterState? State { get; init; }
     public int Torpedoes { get; init; }
     /// <summary>The tick in which it has its torpedoes again; -1 = it is not waiting for any.</summary>
@@ -81,6 +81,10 @@ public sealed record FighterView(int Id, SpaceClass Class, long Hull, long Shiel
     /// <summary>Null: it defends its carrier. rule: m7-space-battle §14.5</summary>
     public SpaceOrder? Order { get; init; }
     public SpaceBehaviour? Behaviour { get; init; }
+    /// <summary>It was sent at a ship whose shield holds, and waits beside a friend until that is down. The same order once more sends it in at once. rule: m7-space-battle §14.7</summary>
+    public bool Waits { get; init; }
+    /// <summary>It was told a second time and goes in without waiting. rule: m7-space-battle §14.7</summary>
+    public bool GoesIn { get; init; }
     /// <summary>The enemy squadron it is after without an order for it; -1 = none, and for an enemy's.</summary>
     public int Prey { get; init; } = -1;
 }

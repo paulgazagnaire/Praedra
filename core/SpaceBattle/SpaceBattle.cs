@@ -83,6 +83,7 @@ internal struct AttackState
 public sealed partial class SpaceShip
 {
     internal Motion M;
+    internal long WasVX, WasVY;     // its speed in the tick before: a squadron sees that it brakes. rule: m7-space-battle §14.2
     internal Burners B = Burners.Dark;
     internal Plan? Plan;
     internal Plan? Waits;           // the slow flight it is on while it finds no way. rule: m7-space-battle §10.6
@@ -1421,7 +1422,7 @@ public sealed partial class SpaceBattle
             AskForWay(s, s.HeldBy, again);
         }
         StopDead(next, thrust);
-        for (int i = 0; i < n; i++) if (!_ships[i].Gone) { var s = _ships[i]; s.M = next[i]; s.Thrust = thrust[i]; s.B = burn[i]; }
+        for (int i = 0; i < n; i++) if (!_ships[i].Gone) { var s = _ships[i]; (s.WasVX, s.WasVY) = (s.M.VX, s.M.VY); s.M = next[i]; s.Thrust = thrust[i]; s.B = burn[i]; }
     }
 
     private static Burners Braked(SpaceShip s)
