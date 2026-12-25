@@ -38,6 +38,7 @@ jobs:
       all: ${{ steps.want.outputs.all }}
       battle: ${{ steps.want.outputs.battle }}
       screen: ${{ steps.want.outputs.screen }}
+      visit: ${{ steps.want.outputs.visit }}
       parts: ${{ steps.want.outputs.parts }}
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +62,9 @@ jobs:
           if [ $all = true ] || grep -qE "$battle" <<< "$files"; then rules=true; fi
           if [ $rules = true ] || grep -q '^godot/' <<< "$files"; then look=true; else look=false; fi
           if [ $all = true ]; then parts='["marks","battle","rocks","starts","harvesters","long","rest"]'; elif grep -vE "$places" <<< "$files" | grep -qE "$battle"; then parts='["marks","battle","rocks"]'; else parts='[]'; fi
-          { echo "all=$all"; echo "battle=$rules"; echo "screen=$look"; echo "parts=$parts"; } | tee -a "$GITHUB_OUTPUT"
+          # the places to open and draw: on a pull request those with a file in it that begins with their name (RingForms.cs and rings.csv: rings), on main every one
+          visit=""; for f in data/design/space-maps/*.csv; do id=$(basename "$f" .csv); if [ "$GITHUB_EVENT_NAME" != pull_request ] || grep -qiE "/Maps/${id%s}[^/]*\.cs$|/space-maps/$id\.csv$" <<< "$files"; then visit="$visit $id"; fi; done; [ $look = true ] || visit=""
+          { echo "visit=${visit# }"; echo "all=$all"; echo "battle=$rules"; echo "screen=$look"; echo "parts=$parts"; } | tee -a "$GITHUB_OUTPUT"
       - name: the campaign does not call the space battle
         run: |
           if grep -rl --include=*.cs 'Core\.SpaceBattle' core | grep -v '^core/SpaceBattle/'; then
@@ -203,6 +206,39 @@ jobs:
         with:
           name: battle-screen
           path: ${{ runner.temp }}/pages
+          retention-days: 3
+          if-no-files-found: ignore
+
+  # Can the battle be fought at every place, and what does it look like there? The pictures are the run's "places" artifact.
+  places:
+    needs: scope
+    if: needs.scope.outputs.visit != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Godot 4.7.1 mono, and a graphics card made of software
+        run: |
+          (sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb mesa-vulkan-drivers) > "$RUNNER_TEMP/apt.txt" 2>&1 || { tail -20 "$RUNNER_TEMP/apt.txt"; exit 1; }
+          curl -sSLf -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.7.1-stable/Godot_v4.7.1-stable_mono_linux_x86_64.zip
+          echo "6ca7ff0459f1b806900be683c1b0837c607a9c16834c530dc68c81b9fc3ae1f6  $RUNNER_TEMP/godot.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          echo "GODOT=$RUNNER_TEMP/Godot_v4.7.1-stable_mono_linux_x86_64/Godot_v4.7.1-stable_mono_linux.x86_64" >> "$GITHUB_ENV"
+      - run: dotnet build godot/PraedraViewer.csproj
+      - name: import assets
+        working-directory: godot
+        run: timeout 600 "$GODOT" --headless --path . --import
+      - run: godot/check-places.sh "$RUNNER_TEMP/places" $VISIT
+        env:
+          VISIT: ${{ needs.scope.outputs.visit }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: places
+          path: ${{ runner.temp }}/places
           retention-days: 3
           if-no-files-found: ignore
 

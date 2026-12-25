@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
+#include "res://Scripts/Battle/Space/space_gas_seen.gdshaderinc"
 uniform float point = 1.0; // pixels in a point
 varying vec4 v_light;
 varying vec2 v_at;
@@ -15,6 +16,7 @@ void vertex() {
 #else
 	POSITION = vec4(px / VIEWPORT_SIZE * 2.0 - 1.0, 0.00001, 1.0);
 #endif
+	vec2 dot_at = (p.xy / p.w * 0.5 + 0.5) * gas_dots; if (texelFetch(gas_view, ivec2(clamp(dot_at, vec2(0.0), gas_dots - 1.0)) + ivec2(int(gas_dots.x), 0), 0).a > 0.80) POSITION = vec4(9.0, 9.0, 0.0, 1.0);
 	if (p.w <= 0.0) POSITION = vec4(9.0, 9.0, 0.0, 1.0);
 }
 void fragment() {
