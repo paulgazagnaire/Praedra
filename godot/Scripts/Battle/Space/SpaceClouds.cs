@@ -323,6 +323,15 @@ public partial class SpaceClouds : Node3D
         }
     }
 
+    readonly Vector4[] _holes = new Vector4[6]; readonly float[] _torn = new float[6];
+    /// <summary>The blast of a ship tears a cloud open, and it closes again slowly (QA-209: the last kill of a battle was hidden in one). metres, how far round, how much is gone. Only for a death the player sees.</summary>
+    public void Tear(IEnumerable<(Vector3 At, float Round, float Gone)> blasts)
+    {
+        int n = 0; foreach (var (at, round, gone) in blasts.Where(b => b.Gone > 0).OrderByDescending(b => b.Gone * b.Round).Take(_holes.Length)) { _holes[n] = new Vector4(at.X, at.Y, at.Z, round) / U; _torn[n++] = gone; }
+        if (n == 0 && _tears == 0) return; _tears = n; foreach (var (_, m, half) in _clouds) foreach (var q in new[] { m, half }) { q.Put("holes", _holes); q.Put("torn", _torn); q.Put("hole_count", n); }
+    }
+    int _tears;
+
     /// <summary>One picture: its moment. light: told where a flash lights the gas and the hulls (metres, colour, reach).</summary>
     public void Show(float t, Action<Vector3, Vector3, float> light = null)
     {
