@@ -27,7 +27,7 @@ public partial class SpaceBefore : Control
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); _design = System.IO.Path.Combine(data, "design"); _data = Rules.SpaceData.Load(data); _page = SpacePage.Load(_design); _fights = Rules.SpaceFight.All(_design);
         foreach (var g in Rules.SpaceGround.All(_design)) if (SpaceMap.All.Any(m => m.Id == g.Id)) _grounds[g.Id] = g;
         _places = Order.Where(_grounds.ContainsKey).Concat(_grounds.Keys.Except(Order).Order(StringComparer.Ordinal)).Select(id => (id, SpaceMap.Of(id).Title)).ToArray();
-        (_now, _own, _last) = SpaceChoice.Read(_data, _grounds.Keys.ToHashSet(), _fights.Select(f => f.Id).ToHashSet()); if (_now.Fight != SpaceChoice.Own) _now = Of(_fights.First(f => f.Id == _now.Fight)) with { Grade = _now.Grade };
+        (_now, _own, _last) = SpaceChoice.Read(_data, _grounds.Keys.ToHashSet(), _fights.Select(f => f.Id).ToHashSet()); if (_now == null) { _now = _own; _now = Of(_fights[0]); } /* the first time: the small fight one learns with */ else if (_now.Fight != SpaceChoice.Own) _now = Of(_fights.First(f => f.Id == _now.Fight)) with { Grade = _now.Grade };
         Backdrop(); Resized += () => { Charts(); QueueRedraw(); }; Charts(); GrabFocus();
     }
     /// <summary>The order in which the places are offered: from the simplest to the strangest (73-twelve-maps).</summary>
@@ -75,7 +75,7 @@ public partial class SpaceBefore : Control
 
     void Start()
     {
-        if (!_now.Ready) return; _last = _last.Where(p => p != _now.Place).Prepend(_now.Place).Take(SpaceChoice.Remembered).ToArray(); SpaceChoice.Write(_now, _own, _last); Fight?.Invoke(_now);
+        if (!_now.Ready) return; _last = _last.Where(p => p != _now.Place).Prepend(_now.Place).Take(SpaceChoice.Remembered).ToArray(); SpaceChoice.Write(_now, _own, _last); if (_charts.TryGetValue((_now.Place, true), out var chart)) SpaceLoading.Painted = (_now.Place, ChartSize, chart); Fight?.Invoke(_now);
     }
 
     // ---------------------------------------------------------------- the charts
@@ -100,9 +100,9 @@ public partial class SpaceBefore : Control
         }).ContinueWith(t => { if (t.IsFaulted) GD.PushError(t.Exception.ToString()); _drawing = false; });
     }
     /// <summary>The picture of the big chart is so much wider than the field: there the ground dissolves.</summary>
-    const float Spread = 1.5f;
+    public const float Spread = 1.5f;
     /// <summary>Where words stand near the big chart: there it stays dark.</summary>
-    IEnumerable<(Rect2 At, float Fade)> Still() => [(new Rect2(Mid - 230, -40, 460, 142), 34), (new Rect2(-40, 0, 40 + 344, Size.Y), 70), (new Rect2(Size.X - Edge - RightWide - 8, 0, 500, Size.Y), 70), (new Rect2(Mid - 3 * TinyStep, TinyTop - 26, 6 * TinyStep, 400), 26)];
+    IEnumerable<(Rect2 At, float Fade)> Still() => [(new Rect2(Mid - 230, -40, 460, 142), 34), (new Rect2(-40, 0, 40 + 372, Size.Y), 70), (new Rect2(Size.X - Edge - RightWide - 8, 0, 500, Size.Y), 70), (new Rect2(Mid - 3 * TinyStep, TinyTop - 26, 6 * TinyStep, 400), 26)];
     /// <summary>For the checks: every small chart hangs, and the big one of this place.</summary>
     public bool Drawn => _charts.ContainsKey((_now.Place, true)) && _places.All(p => _charts.ContainsKey((p.Id, false)));
     /// <summary>The places the arrows lead to next.</summary>

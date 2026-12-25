@@ -140,6 +140,27 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         Assert.True(won >= 7, $"{won} of 12");
     }
 
+    // m7-space-battle T308: when a big enemy's shield is down its bombers go there, and nobody has to tell it
+    [Fact]
+    public void TheBombersGoWhereAShieldIsDown()
+    {
+        var b = SB.Create(Meet("night", "Mandate(Sickle*2 Thresher*4)+Writ", "Rake+Wasp", 1), Real, 1, false, true);
+        ISpaceCommander hand = new ComputerAdmiral(0, AdmiralGrade.Normal, 1), collective = new SimpleEnemy(1);
+        bool struck = false;
+        while (b.Result == null && !struck)
+        {
+            b.Step();
+            foreach (var o in hand.Think(b.View(0)))
+            {
+                b.Submit(o);
+                struck |= o.Kind == SpaceOrderKind.Attack && o.Ship >= b.Ships.Count && o.Target < b.Ships.Count && b.Ships[o.Target].Shield * 4 <= b.Ships[o.Target].Class.ShieldMilli;
+            }
+            foreach (var o in collective.Think(b.View(1))) b.Submit(o);
+            b.DrainEvents();
+        }
+        Assert.True(struck);
+    }
+
     // m7-space-battle T307: nobody is there where it looks: after a minute its big ships go to the middle, and on the way it does not leave the field
     [Fact]
     public void WhoFindsNobodyGoesToTheMiddle()
@@ -187,6 +208,31 @@ public class SpaceFightTests(ITestOutputHelper output)
                 Assert.Null(SB.NoStart(scene, Real));
                 foreach (int side in new[] { 0, 1 }) Assert.InRange(scene.Ships.Count(s => Real[s.Class].Side == side), 1, SpaceFleet.MostShips);
             }
+        }
+    }
+
+    // m7-space-battle T314: a fight for every place, nine for the Hand and three for the Collective, every class and every squadron in one of them at least; no ship has more aboard than it can hold
+    [Fact]
+    public void TheTwelveFightsShowEverything()
+    {
+        var all = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).ToArray();
+        Assert.Equal(SpaceGround.All(Design).Select(g => g.Id).Order(StringComparer.Ordinal), all.Select(f => f.Ground).Order(StringComparer.Ordinal));
+        Assert.Equal(3, all.Count(f => f.Side == 1));
+        var ships = all.SelectMany(f => f.Fleets).SelectMany(f => f.Ships).ToArray();
+        Assert.All(ships, s => Assert.InRange(s.Squadrons.Length, 0, Real[s.Class].Hangar));
+        var there = ships.Select(s => s.Class).Concat(ships.SelectMany(s => s.Squadrons)).ToHashSet();
+        Assert.Empty(Real.Classes.Select(c => c.Name).Where(c => !there.Contains(c)));
+    }
+
+    // m7-space-battle T315: the hangars of a fair enemy are full, and its squadrons count
+    [Fact]
+    public void AFairEnemyHasItsHangarsFull()
+    {
+        for (ulong n = 1; n <= 20; n++)
+        {
+            var other = SpaceFleet.Against(SpaceFleet.Parse("Homeward(Fang*4)+Ark(Ox*3)+Wasp*2"), 0, n, Real);
+            Assert.All(other.Ships, s => Assert.Equal(Real[s.Class].Hangar, s.Squadrons.Length));
+            Assert.Equal(other.Ships.Sum(s => Real[s.Class].Worth + s.Squadrons.Sum(q => Real[q].Worth)), other.Worth(Real));
         }
     }
 

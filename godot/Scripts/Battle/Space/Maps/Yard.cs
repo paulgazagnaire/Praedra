@@ -12,6 +12,7 @@ public sealed class Yard : SpaceMap
     public override string Id => "yard";
     public override string Title => "The Yard";
     public override string Words => "A dock covers you on three sides, and traps you.";
+    public override Color ChartGas => new("#5a6f94"); public override Color ChartSolid => new("#cdb67c");
 
     /// <summary>A small white sun, low behind the yard; what one sees by are the lamps.</summary>
     public override SunLook Sun { get; } = new() { From = 318, Up = 17, Colour = new(0.92f, 0.96f, 1.0f), Strength = 1.35f, Above = new(0.040f, 0.056f, 0.088f), Below = new(0.060f, 0.052f, 0.048f) };
