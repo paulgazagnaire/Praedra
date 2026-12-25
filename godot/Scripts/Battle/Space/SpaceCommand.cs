@@ -69,7 +69,7 @@ public partial class SpaceCommand : Control
         _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; foreach (string who in _admirals) LeaderArt.For(who, LeaderArt.Setting.ShipWindow); yield return "the first seconds"; foreach (string p in _s.Warm()) yield return p;
         // whatever was needed only to build the scene goes now, in the last picture of the loading screen; during the battle the clean-ups of memory happen beside it and in small pieces
         GC.Collect(); _latency = System.Runtime.GCSettings.LatencyMode; System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
-        foreach (var c in Enum.GetValues<TacticalLook.Cursor>()) TacticalLook.CursorTexture(c); Choose([FirstShip()]); FacePane(); Panels(); GrabFocus(); _loading?.QueueFree(); _loading = null; OpenUp(); _ready = true; Where(); // whoever clicked in the menu and waits has not moved it since (65-first-fight-without-fighters, C9)
+        foreach (var c in Enum.GetValues<TacticalLook.Cursor>()) TacticalLook.CursorTexture(c); Choose([FirstShip()]); FacePane(); Panels(); GrabFocus(); _loading?.QueueFree(); _loading = null; OpenUp(); _ready = true; _ours = Chase != null && !Watching; Where(); // whoever clicked in the menu and waits has not moved it since (65-first-fight-without-fighters, C9)
     }
     /// <summary>Where the pointer is after something else had it.</summary>
     void Where() { if (ByHand == 0 && GetViewportRect().HasPoint(GetViewport().GetMousePosition())) _mouse = GetViewport().GetMousePosition(); }
@@ -91,7 +91,7 @@ public partial class SpaceCommand : Control
         if (Still) return; float dt = ByHand > 0 ? ByHand : Math.Min(0.1f, (float)delta); _real += dt;
         if (_host.Broken != null) { if (!_failed) Fail("The battle broke off", _host.Broken); return; }
         double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); float was = _clock; OpenOn(dt); Run(dt); Leaves(dt); Lean(_clock - was); if (!_films) ShowKill(); Direct(dt); KeepClose(_clock - was); Meet(); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; _s.Slant = _eye.Slant; Appear(dt); ShowFront(); if (ByHand == 0) _s.KeepPace(); _s.Advance(_clock - _s.Now, false, dt); Cost(2);
-        Pointing(dt); Cost(3); if (!Over && _page == null && !Opening) Ask(); Cost(4); DrawOrders(); Cost(5); _step = dt; Lists(); EdgeOf(); End(); _words.QueueRedraw(); Cost(6); LastPicture = (_host.Seconds - began) * 1000; if (LastPicture > 5) { Slowest.Add((LastPicture, _real, string.Join(" ", _now.Select(n => n.ToString("0"))) + $", memory {(GC.GetTotalPauseDuration() - _swept).TotalMilliseconds:0}{Swept()}")); if (Slowest.Count > 40) Slowest.Remove(Slowest.Min()); }
+        Pointing(dt); Cost(3); if (!Over && _page == null && !Opening) Ask(); AskTooLate(); Cost(4); DrawOrders(); Cost(5); _step = dt; Lists(); EdgeOf(); End(); _words.QueueRedraw(); Cost(6); LastPicture = (_host.Seconds - began) * 1000; if (LastPicture > 5) { Slowest.Add((LastPicture, _real, string.Join(" ", _now.Select(n => n.ToString("0"))) + $", memory {(GC.GetTotalPauseDuration() - _swept).TotalMilliseconds:0}{Swept()}")); if (Slowest.Count > 40) Slowest.Remove(Slowest.Min()); }
     }
 
     /// <summary>An enemy fades in with the battle's clock. When the battle stops in that second, it goes on appearing all the same: it is in sight, so it can be seen and pointed at.</summary>

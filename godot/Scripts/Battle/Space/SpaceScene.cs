@@ -133,7 +133,7 @@ public partial class SpaceScene : Node3D
             else if (kept.Place.Over != place.Over) { _last = kept = kept with { Place = place, Back = Sky(kept.Back) }; Say("sky"); }
             SpaceBackdrop.Prepared Sky(SpaceBackdrop.Prepared had) { var sky = new SpaceSky { Sun = place.Sun, Gas = place.Gas, Over = place.Over }; place.Map.Sky(sky); SpaceHome.Dress(sky, place.Over); return SpaceBackdrop.Prepare(sky, had); }
             foreach (string c in log != null ? log.Units.Select(s => s.Class) : First.Concat(More).Select(s => s.cls)) SpaceShips.Get(c); Say("ships");
-            var flights = log?.Units.Select((_, i) => new SpaceFlight(log, i)).ToArray(); var war = log == null ? null : new SpaceWar(log, flights, log.Units.Select(s => SpaceShips.Get(s.Class)).ToArray()); Say("fight"); GD.Print(said + " ms");
+            var flights = log?.Units.Select((_, i) => new SpaceFlight(log, i)).ToArray(); if (log != null) _ = new SpaceLevels(log, flights, log.Units.Select(s => SpaceShips.Get(s.Class).Size).ToArray()); var war = log == null ? null : new SpaceWar(log, flights, log.Units.Select(s => SpaceShips.Get(s.Class)).ToArray()); Say("fight"); GD.Print(said + " ms");
             return kept with { Place = place, Log = log, Flights = flights, War = war };
         }
     }

@@ -1183,7 +1183,7 @@ public sealed partial class SpaceBattle
     {
         int nth = Nth(s, order);
         if (s.Threat >= 0 && nth == 0 && Hounded(s, _ships[s.Threat], _ships[order.Target])) return Hounder.Guard(s.Class, s.EngineHits, _ships[order.Target].Class, Data.Params);
-        if (s.Threat >= 0) return new Post(order.Bearing, Math.Max(Data.Params.EscortM * 1000L, Clear(s, _ships[order.Target]) + Hounder.GuardSpareMm));
+        if (s.Threat >= 0) return new Post(order.Bearing, Math.Max(Data.Params.EscortM * 1000L, Data.Params.ClearMm(s.Class, _ships[order.Target].Class) + Hounder.GuardSpareMm));
         return new Post((nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * Data.Params.EscortSpreadDegrees * SpaceMath.Degree, Data.Params.EscortAheadM * 1000L);
     }
 
@@ -1485,7 +1485,7 @@ public sealed partial class SpaceBattle
             if (j == i || _ships[j].Gone) continue;
             var o = _ships[j];
             long other = Drifts(o) ? next[j].Speed * DriftLookTicks / 1000 : Flight.Slide(o.Class, next[j].Speed);
-            if (Apart(step, next[j]) - slide - other > Data.Params.ClearMm(c, o.Class)) continue; // too far apart to meet
+            if (Apart(step, next[j]) - slide - other > Data.Params.PassMm(c, o.Class)) continue; // too far apart to meet
             if (!Together(c, step, o, next[j]) && !(Drifts(o) && FliesClear(_ships[i], o, next[j]))) return j;
         }
         return -1;
@@ -1493,9 +1493,9 @@ public sealed partial class SpaceBattle
 
     private bool Together(SpaceClass c, in Motion m, SpaceShip o, in Motion n)
     {
-        if (!Drifts(o)) return Lookout.Together(c, m, o.Class, n, Data.Params.ClearMm(c, o.Class));
+        if (!Drifts(o)) return Lookout.Together(c, m, o.Class, n, Data.Params.PassMm(c, o.Class));
         Motion a = m, b = n;
-        long clear = Data.Params.ClearMm(c, o.Class);
+        long clear = Data.Params.PassMm(c, o.Class);
         for (int k = 0; k < DriftLookTicks; k++)
         {
             if (Apart(a, b) < clear) return false;
@@ -1536,7 +1536,7 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>How far apart these two always stay. rule: m7-space-battle §6.1</summary>
-    private long Clear(SpaceShip a, SpaceShip b) => Data.Params.ClearMm(a.Class, b.Class);
+    private long Clear(SpaceShip a, SpaceShip b) => Data.Params.PassMm(a.Class, b.Class);
 
     private static long Apart(in Motion a, in Motion b) => SpaceMath.Length(a.Xmm - b.Xmm, a.Ymm - b.Ymm);
 
