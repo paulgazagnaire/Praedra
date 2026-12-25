@@ -49,6 +49,26 @@ public sealed partial class FleetModule
     private readonly HashSet<int> _arrivedNow = new(); // the fleets step 3 of this Step placed; membership only, never saved
     /// <summary>Did step 3 of the running Step bring this fleet to where it is (else it stood there before)? rule: m7-pursuit §1.</summary>
     internal bool ArrivedThisStep(int fleet) => _arrivedNow.Contains(fleet);
+    /// <summary>
+    /// The systems where the coming Step can find ships of this side: where its fleets stand, where a stretch of their flight ends with this day, and where an order that is waiting takes them
+    /// within the day. rule: m7-campaign-battles §How the day waits
+    /// </summary>
+    internal IEnumerable<string> PlacesOfTheDay(Side side)
+    {
+        foreach (var f in State.Fleets.Values.Where(f => f.Side == side && f.Ships.Count > 0))
+            if (f.At != null) yield return f.At;
+            else if (f.Transit is { } t && t.DueDay == _game.Day + 1) yield return t.Path[t.HopIndex + 1];
+        foreach (var o in _game.Queue.Where(o => o.Side == side))
+        {
+            var path = o switch
+            {
+                MoveFleetOrder m when State.Fleets.TryGetValue(m.FleetId, out var f) => PlanPath(f, m.Destination, m.Waypoints?.Items),
+                SplitFleetOrder p => SplitSendPath(p),
+                _ => PathResult.Rejected(PathStatus.InTransit),
+            };
+            if (path.Ok && path.HopTicks[0] == 1) yield return path.Names(Galaxy)[1];
+        }
+    }
     /// <summary>A MoveFleet was accepted (step 1, after the transit is set). The character module listens (OfficersRideFleet). rule: m5-characters-and-talent §Riding.</summary>
     public event Action<StepContext, Fleet>? MoveAccepted;
     /// <summary>

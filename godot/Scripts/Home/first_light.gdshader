@@ -12,6 +12,8 @@ uniform float belt = 0.5585;                   // how far the maps reach to both
 uniform mat3 turn = mat3(1.0);                 // from the window's space to the globe's own: it turns
 uniform vec3 sun_at = vec3(0.2, -0.1, -0.9);
 uniform float now = 0.0;
+uniform sampler2D name_map : repeat_disable, filter_nearest; // the game's name, a point for a dot: it stands behind the world and before the stars
+uniform ivec4 name_at = ivec4(0);                             // where, how wide and high
 const vec3 GOLD = vec3(1.0, 0.73, 0.36), WHITE = vec3(0.95, 0.96, 0.98);
 void vertex() {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -64,4 +66,7 @@ void fragment() {
 	rim += (vec3(0.20, 0.17, 0.12) * exp(-up * 1.2) + vec3(0.050, 0.085, 0.150) * exp(-up * 0.35)) * exp(-down * 0.5) * (0.6 + 0.9 * exp(-(1.0 - side) * 3.0)); // the thin line of the night air: ivory, slate blue over it
 	c += rim + vec3(1.0, 0.88, 0.70) * pow(to_sun, 900.0) * 5.0 + vec3(0.273, 0.176, 0.097) * pow(to_sun, 90.0) + vec3(0.038, 0.027, 0.045) * pow(to_sun, 14.0);
 	ALBEDO = stored(c);
+	ivec2 q = ivec2(FRAGCOORD.xy) - name_at.xy;
+	if (over >= 0.0 && q.x >= 0 && q.y >= 0 && q.x < name_at.z && q.y < name_at.w && texelFetch(name_map, q, 0).r > 0.5) // the same colours as in dot_picture; its feet stand in a little of the glow, or an E there would read as an F
+		ALBEDO = to_linear(mix(vec3(1.0), vec3(0.56, 0.63, 0.82), smoothstep(0.35, 1.0, float(q.y) / float(name_at.w)))) * STORE + 0.25 * stored(rim);
 }

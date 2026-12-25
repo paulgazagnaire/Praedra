@@ -213,7 +213,13 @@ public class EconomyOutlookTests
         h.Economy.AutoscrapMode = mode;
         h.Economy.SpareRegimentsFirst = spareFirst;
         h.Economy.SpareRegimentsAtOnce = atOnce;
-        foreach (var r in Held(h, FacilityKind.Refinery).Take(Held(h, FacilityKind.Refinery).Count() / 2).ToList()) h.Economy.RemoveObject(r.Id);
+        // refineries out until the Hand is overdrawn by 400, about what taking half of them gave before the extra starting pairs
+        // (m5-setup-and-victory §Starting forces, 2026-12-25), so tolls earned before the firing cannot end the overdraft
+        foreach (var r in Held(h, FacilityKind.Refinery).ToList())
+        {
+            if (h.Economy.Load(Side.Hand) - h.Economy.Capacity(Side.Hand) >= 400) break;
+            h.Economy.RemoveObject(r.Id);
+        }
         Assert.True(h.Economy.Load(Side.Hand) > h.Economy.Capacity(Side.Hand));
         int? days = h.Economy.DaysToNextAutoscrap(Side.Hand, h.Game.Day);
         var picks = h.Economy.NextAutoscrapPicks(Side.Hand).Select(o => o.Id).ToArray();
