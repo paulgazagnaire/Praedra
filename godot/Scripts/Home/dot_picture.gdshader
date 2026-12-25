@@ -8,6 +8,7 @@ uniform float open = 1.0;     // 0 dark, 1 the whole picture
 uniform float contrast = 1.0;
 uniform float shade = 0.0;    // how much darker the picture gets under the words
 uniform vec4 shade_at = vec4(0.06, 0.70, 0.36, 0.52); // shares of the window: darkest left of x and below y, gone right of z and above w
+uniform float shade_corner = 0.0; // the same for the small line at the lower right
 const float STEPS = 5.0;
 float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
@@ -16,5 +17,6 @@ void fragment() {
 	ivec2 at = ivec2(floor(UV * dots)); vec2 u = (vec2(at) + 0.5) / dots;
 	vec3 c = clamp((texelFetch(world, at, 0).rgb - 0.5) * contrast + 0.5, 0.0, 1.0) * open;
 	c *= 1.0 - shade * smoothstep(shade_at.z, shade_at.x, u.x) * smoothstep(shade_at.w, shade_at.y, u.y);
+	c *= 1.0 - shade_corner * smoothstep(0.72, 0.86, u.x) * smoothstep(0.87, 0.96, u.y);
 	float l = max(max(c.r, max(c.g, c.b)), 1e-4); COLOR = vec4(c / l * floor(l * STEPS + bayer8(vec2(at)) + 1.0 / 128.0) / STEPS, 1.0);
 }
