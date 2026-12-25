@@ -1,7 +1,10 @@
 namespace Praedra.Core.Battle;
 
-/// <summary>Which battle engine runs when two sides meet. DEFAULT New (Paul, 2026-10-18; Classic = the Classic battle, opt-in). rule: m4-battle-new §Rule (New) (second ruleset).</summary>
-public enum BattleRuleset { Classic = 0, New = 1 }
+/// <summary>
+/// Which battle engine runs when two sides meet. DEFAULT New (Paul, 2026-10-18; Classic = the Classic battle, opt-in). rule: m4-battle-new §Rule (New) (second ruleset).
+/// Space = the battle in free flight, off until Paul has played it. rule: m7-campaign-battles §Switch
+/// </summary>
+public enum BattleRuleset { Classic = 0, New = 1, Space = 2 }
 
 /// <summary>
 /// Switches and numbers of the New (per-gun) battle, each with the sheet's DEFAULT and its tag. The weapon table and the per-class numbers are

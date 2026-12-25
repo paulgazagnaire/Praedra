@@ -54,6 +54,8 @@ public sealed class BattleUnit
     public bool Elusive { get; set; }
     /// <summary>Retreat: a squadron that docked in (or found a free berth on) this ship (object id), or 0.</summary>
     public int NewCarrier { get; set; }
+    /// <summary>A squadron whose ship is lost comes down on the planet here. rule: m7-campaign-battles §What comes out</summary>
+    public bool Lands { get; set; }
     /// <summary>Retreat: a squadron with a working hyperdrive that jumped on its own (it needs no berth).</summary>
     public bool JumpedAlone { get; set; }
     /// <summary>Why the unit was destroyed (set with <see cref="Alive"/> = false and <see cref="Left"/> = false).</summary>

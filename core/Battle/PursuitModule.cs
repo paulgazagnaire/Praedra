@@ -129,7 +129,7 @@ public sealed class PursuitModule
     /// <summary>Attach after <see cref="BattleModule.Attach"/>: its slot 5 hook must run after the battles.</summary>
     public static PursuitModule Attach(Game game, FleetModule fleets, BattleModule battles, bool on, PursuitParams? p = null)
     {
-        var m = new PursuitModule(game, fleets, on && battles.Params.Ruleset == BattleRuleset.New, p ?? new PursuitParams());
+        var m = new PursuitModule(game, fleets, on && battles.Params.Ruleset != BattleRuleset.Classic, p ?? new PursuitParams());
         if (m.Params.HoldDays < 1 || m.Params.HotSeconds < 0) throw new ArgumentOutOfRangeException(nameof(p), "A pursuit needs HoldDays of at least 1 and HotSeconds of at least 0.");
         game.RegisterOrderHandler<PursueOrder>(m.HandlePursue);
         game.RegisterOrderHandler<CallOffPursuitOrder>(m.HandleCallOff);

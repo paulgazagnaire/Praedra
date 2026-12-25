@@ -85,10 +85,20 @@ public sealed class SpaceChase
             var aboard = Aboard(ended, ships);
             return new(ships.Select((s, i) => new FleetShip(s.Class.Name) { HullMilli = s.Hull, Hits = Enum.GetValues<SpaceSystem>().Select(k => Hits(s, k, side == hunter, ended.Data.Params)).ToImmutableArray(), Squadrons = aboard[i] }).ToImmutableArray()) { Leadership = ended.Scene.Admirals[side] };
         }
-        // behind them, in reach of the longest gun that can do anything to one of them: the first shell is under way at once. rule: m7-pursuit §C3
-        long reach = hunters.Max(h => hunted.Max(t => (long)ended.HurtsRestedFrom(h, t))) * ended.Data.Params.ChaseReachPercent / 100;
-        var scene = SpaceScene.InChase(refuge, Now(hunter, hunters), Now(1 - hunter, hunted), hunter, Math.Max(reach, ended.Data.Params.ChaseStartM * 1000L), number, ended.Data);
+        var scene = SpaceScene.InChase(refuge, Now(hunter, hunters), Now(1 - hunter, hunted), hunter, Apart(ended, hunters, hunted), number, ended.Data);
         return new SpaceChase(ended, hunter, scene with { HotSide = 1 - hunter });
+    }
+
+    /// <summary>So far behind the hunted the hunters come out: in reach of the longest gun that can do anything to one of them, so the first shell is under way at once. rule: m7-pursuit §C3</summary>
+    private static long Apart(SpaceBattle now, List<SpaceShip> hunters, List<SpaceShip> hunted) =>
+        Math.Max(hunters.Max(h => hunted.Max(t => (long)now.HurtsRestedFrom(h, t))) * now.Data.Params.ChaseReachPercent / 100, now.Data.Params.ChaseStartM * 1000L);
+
+    /// <summary>The same start for a chase of the campaign, which has fleets and no first battle. rule: m7-campaign-battles §The chase</summary>
+    internal static SpaceScene InContact(SpaceScene met, SpaceGround refuge, SpaceFleet hunters, SpaceFleet hunted, int hunter, ulong number, SpaceData data)
+    {
+        var there = SpaceBattle.Create(met, data, number); // they meet somewhere, only to ask who can hurt whom from how far
+        List<SpaceShip> Of(bool hunts) => there.Ships.Where(s => s.Side == hunter == hunts).ToList();
+        return SpaceScene.InChase(refuge, hunters, hunted, hunter, Apart(there, Of(true), Of(false)), number, data);
     }
 
     /// <summary>
