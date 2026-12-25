@@ -59,7 +59,7 @@ public partial class SpaceCommand
     /// <summary>Every ship in sight that lies outside the picture, or under the list or the panel, and for a while every one that died there, has an arrowhead with its name at the nearest free place of the edge.</summary>
     void EdgeOf()
     {
-        _edge.Clear(); if (Over || _page != null || Opening || _films) { _goWith.Clear(); return; } var size = GetViewportRect().Size; float k = Tall, wide = Inset * k; var frame = new Rect2(Vector2.Zero, size).Grow(-wide); var blocks = Taken().Concat(_face is { On: true } ? [_face.Box] : Array.Empty<Rect2>()).ToArray(); var taken = blocks.Select(r => r.Grow(wide * 0.8f)).ToArray(); var mid = size / 2; var f = Ui.WinFace; int letters = Mathf.RoundToInt(Letters * k); GoTogether(id => Ideal(id).At);
+        var stood = _edge.ToArray(); _edge.Clear(); if (Over || _page != null || Opening || _films) { _goWith.Clear(); return; } var size = GetViewportRect().Size; float k = Tall, wide = Inset * k; var frame = new Rect2(Vector2.Zero, size).Grow(-wide); var blocks = Taken().Concat(_face is { On: true } ? [_face.Box] : Array.Empty<Rect2>()).ToArray(); var taken = blocks.Select(r => r.Grow(wide * 0.8f)).ToArray(); var mid = size / 2; var f = Ui.WinFace; int letters = Mathf.RoundToInt(Letters * k); GoTogether(id => Ideal(id).At);
         foreach (int id in _view.Ships.OrderByDescending(s => s.Side != Side && s.Leaving).Select(s => s.Id).Concat(_fell.Where(g => _clock - g.Value < FellStays && _view.Ship(g.Key) == null).Select(g => g.Key)))
         {
             var place = _s.Ships[id].Flight.Place(_clock); var on = OnScreen(place); if (InPicture(id) || _goWith.ContainsKey(id)) continue; var (ideal, way) = Ideal(id);
@@ -67,6 +67,8 @@ public partial class SpaceCommand
             foreach (var p in Round(ideal)) { float off = p.DistanceTo(ideal); if (off >= least) continue; var b = Box(p, text); if (_nameBoxes.Any(o => o.Intersects(b))) off += 4000; if (off >= least) continue; if (taken.Any(r => r.HasPoint(p)) || blocks.Any(r => r.Intersects(b)) || _edge.Any(e => e.Box.Grow(4 * k).Intersects(b))) continue; (best, least, box) = (p, off, b); }
             if (least < 1e9f) _edge.Add((id, best, (on - best).LengthSquared() > 4 ? (on - best).Normalized() : way, box));
         }
+        // a mark that has made way for a picture or a list still counts for a moment where it stood: somebody may be about to click it
+        _moved.RemoveAll(m => _real - m.At > MarkStays); foreach (var e in stood) if (_edge.FindIndex(n => n.Ship == e.Ship) is var now && (now < 0 || !_edge[now].Box.Intersects(e.Box))) _moved.Add((e.Ship, e.Box.Grow(6 * Tall), _real));
         // along the line from the middle of the picture to the ship, as far out as the edge
         (Vector2 At, Vector2 Way) Ideal(int id)
         {
@@ -92,8 +94,8 @@ public partial class SpaceCommand
     }
 
     /// <summary>The mark or the line of news under the pointer; a click on it brings the camera to its ship. The end of a way, its arrow and its waypoints go first: a hand that reaches for them means them.</summary>
-    int EdgeAt(Vector2 p) { if (Over || _page != null) return -1; if (_balance?.At(p) is { Name: "ship" } icon) return Saw(icon.Of) ? icon.Of : -1; if (_newsRows.FindIndex(r => r.Ship >= 0 && r.Box.HasPoint(p)) is >= 0 and int line) return _newsRows[line].Ship; if (_edge.Count == 0 && _real - _markWas.At > MarkStays || Hold(p).Grip != Grip.Box) return -1; int i = _edge.FindIndex(e => e.Box.Grow(6 * Tall).HasPoint(p)); if (i < 0) return _real - _markWas.At <= MarkStays && _markWas.Box.HasPoint(p) && _view.Ship(_markWas.Ship) != null ? _markWas.Ship : -1; if (p == _mouse) _markWas = (_edge[i].Ship, _edge[i].Box.Grow(6 * Tall), _real); return _edge[i].Ship; }
-    (int Ship, Rect2 Box, float At) _markWas = (-1, default, -9); const float MarkStays = 0.35f; // a mark that goes or moves away in the moment of the click was still meant
+    int EdgeAt(Vector2 p) { if (Over || _page != null) return -1; if (_balance?.At(p) is { Name: "ship" } icon) return Saw(icon.Of) ? icon.Of : -1; if (_newsRows.FindIndex(r => r.Ship >= 0 && r.Box.HasPoint(p)) is >= 0 and int line) return _newsRows[line].Ship; if (_edge.Count == 0 && _real - _markWas.At > MarkStays || Hold(p).Grip != Grip.Box) return -1; int i = _edge.FindIndex(e => e.Box.Grow(6 * Tall).HasPoint(p)); if (i < 0) return _real - _markWas.At <= MarkStays && _markWas.Box.HasPoint(p) && _view.Ship(_markWas.Ship) != null ? _markWas.Ship : _moved.FindLastIndex(m => _real - m.At <= MarkStays && m.Box.HasPoint(p) && _view.Ship(m.Ship) != null) is >= 0 and int left ? _moved[left].Ship : -1; if (p == _mouse) _markWas = (_edge[i].Ship, _edge[i].Box.Grow(6 * Tall), _real); return _edge[i].Ship; }
+    (int Ship, Rect2 Box, float At) _markWas = (-1, default, -9); const float MarkStays = 0.35f; readonly List<(int Ship, Rect2 Box, float At)> _moved = new(); // a mark that goes or moves away in the moment of the click was still meant
 
     /// <summary>For the checks: the left button would take hold of a way's end, its arrow or a waypoint here.</summary>
     public bool Grips(Vector2 p) => Hold(p).Grip != Grip.Box;

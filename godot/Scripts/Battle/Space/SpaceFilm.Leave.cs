@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The check of leaving the field (67-the-raid, part D): `-- --space-trial leave [setup= seed= dice= part=own|theirs|count|behind|lame|why shots=DIR]`. First the player's own ships with button and key, the way before the click, the count, the ring; then enemies that leave in sight and outside the picture; then the card.
+// The check of leaving the field (67-the-raid, part D): `-- --space-trial leave [setup= seed= dice= part=own|theirs|count|behind|lame|why|late shots=DIR]`. First the player's own ships with button and key, the way before the click, the count, the ring; then enemies that leave in sight and outside the picture; then the card.
 public partial class SpaceFilm
 {
     /// <summary>The script of the rules engine, which breaks off so many seconds after the player has seen the first of its ships: all of them leave, or only its small ones.</summary>
@@ -27,9 +27,21 @@ public partial class SpaceFilm
     static int Number(string words) { var d = words == null ? "" : new string(words.SkipWhile(c => !char.IsDigit(c)).TakeWhile(char.IsDigit).ToArray()); return d == "" ? -1 : int.Parse(d); }
     IEnumerable<int> Again(Rules.ISpaceCommander foe, bool led) { string setup = _c.Setup; ulong seed = _c.Seed; RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Opens = false, StopsAtContact = false, ByHand = Real ? 0 : Dt, Setup = setup, Seed = seed, Against = foe, Led = led }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; }
 
+    IEnumerable<int> Lates()
+    {
+        // a whole battle: every few seconds the pointer goes onto Retreat for one ship after the other, and the line over the buttons says in amber what the rules expect (order 87)
+        if (_c.Paused) Hit(Key.Space); int late = 0, lives = 0, slow = 0; for (int n = 0; n < (int)F("times", 60) && View.Result == null; n++)
+        {
+            if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(3)) yield return i; if (!_c.Paused) Hit(Key.Space); yield return 0; yield return 0; var mine = Mine().ToArray(); if (mine.Length == 0 || View.Result != null) break; int own = mine.OrderBy(m => View.Ship(m).Hull / (float)View.Ship(m).Class.HullMilli).ElementAt(n % 2 % mine.Length); if (View.Ship(own) is not { CannotLeave: null, Leaving: false }) continue;
+            foreach (int i in Choose(own)) yield return i; foreach (int i in Go(() => _c.ButtonAt("Retreat"), 0.1f)) yield return i; foreach (int i in Wait(1.1f)) yield return i; bool want = SpaceCommand.Hurt(View.Ship(own)) && Rules.WayOut.TooLate(View, own), says = _c.Helps.Contains("will not live that long"); if (want) late++; else lives++; string what = $"{View.Ship(own).Class.Name} {own} with {View.Ship(own).Hull * 100 / View.Ship(own).Class.HullMilli} of 100 at {_c.Clock:0} s: {_c.Helps}";
+            Check("the line says it when the ship will not live that long, and only then", says == want, what); if (want && late <= 3) { GD.Print("     " + what); foreach (int i in Keep($"late-{late}")) yield return i; } var p = new Vector2(Size.X * 0.5f, Size.Y * 0.4f); foreach (int i in Go(() => p, 0.1f)) yield return i; yield return 0; Check("away from the button nothing is said", !_c.Helps.Contains("will not live"), _c.Helps);
+        }
+        GD.Print($"     {late} times too late, {lives} times not"); Check("both have happened", late > 0 && lives > 0, $"{late}, {lives}");
+    }
+
     IEnumerable<int> Leaving()
     {
-        string part = Opt("part", ""); if (part is "" or "own") foreach (int i in Own1()) yield return i; if (part is "" or "theirs") foreach (int i in Theirs()) yield return i; if (part is "" or "count") foreach (int i in Counted()) yield return i; if (part is "" or "behind") foreach (int i in Astern()) yield return i; if (part is "" or "lame") foreach (int i in Lamed()) yield return i; if (part is "" or "why") foreach (int i in Told1()) yield return i;
+        string part = Opt("part", ""); if (part is "" or "own") foreach (int i in Own1()) yield return i; if (part is "" or "theirs") foreach (int i in Theirs()) yield return i; if (part is "" or "count") foreach (int i in Counted()) yield return i; if (part is "" or "behind") foreach (int i in Astern()) yield return i; if (part is "" or "lame") foreach (int i in Lamed()) yield return i; if (part is "" or "why") foreach (int i in Told1()) yield return i; if (part is "late") foreach (int i in Lates()) yield return i;
     }
 
     /// <summary>The card names what decided the battle: after a defeat the dearest mistake, after a victory the best move, and is silent when nothing stands out (order 85b). `each=N` battles, `seed=`; the sentences stand in the log to be read.</summary>
