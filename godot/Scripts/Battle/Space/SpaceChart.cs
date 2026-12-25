@@ -142,6 +142,14 @@ public static class SpaceChart
                 return lamp ? (0.95f, true) : (0.07f + 0.55f * Math.Max(0, smog - 0.38f) + (line ? 0.16f : 0) + 0.30f * MathF.Exp(-(gx * gx + gy * gy) * 40) * (Some(bx * 3 + 5, by * 5 + 1) > 0.35f ? 1 : 0), false);
             }
             case "harvested": { float across = u * 0.42f + v * 0.91f, along = u * 0.91f - v * 0.42f, saw = MathF.Abs((across * 3.6f + 40) % 1 - 0.5f), ash = Fbm(along * 1.3f, across * 4.2f + 8, 5); if (saw < 0.045f && Fbm(along * 3 + 60, across, 3) > 0.40f) return (0.55f + 0.45f * ash, true); return (0.06f + 0.75f * Math.Max(0, ash - 0.34f) * Step(0.05f, 0.30f, saw), false); }
+            case "charter": // the city: rays out of its middles, single lamps, a dark sea in the middle; the ring crosses it
+            {
+                float bow = MathF.Abs(v + 0.52f - 0.42f * u - 0.30f * u * u); if (bow < 0.030f) return (0.75f, false); if (bow < 0.055f) return (0, false);
+                float sea = 1.25f * MathF.Exp(-r * r * 9) + 1.1f * (Fbm(u * 2.1f + 7, v * 2.1f + 2, 4) - 0.5f); if (sea > 0.42f) return (0.03f, false); if (sea > 0.37f) return (0.40f, true); float gx = u * 1.55f + 20, gy = v * 1.55f + 20, near = 9, way = 0, own = 0; // the nearest middle
+                for (int y = (int)gy - 1; y <= (int)gy + 1; y++) for (int x = (int)gx - 1; x <= (int)gx + 1; x++) { float dx = x + 0.2f + 0.6f * Some(x, y) - gx, dy = y + 0.2f + 0.6f * Some(x + 31, y) - gy, d = MathF.Sqrt(dx * dx + dy * dy); if (d < near) { near = d; way = MathF.Atan2(dy, dx); own = Some(x, y + 57); } }
+                float arm = MathF.Pow(0.5f + 0.5f * MathF.Cos(way * (6 + (int)(own * 3)) + own * 9 + 1.6f * MathF.Sin(near * 9 + own * 5)), 7) * MathF.Exp(-near * 1.9f), lamps = Some(cx * 3 + 2, cy * 5 + 9) < 0.42f * MathF.Exp(-near * 2.6f) ? 0.55f : 0; float light = 0.85f * MathF.Exp(-near * 7) + 0.9f * arm + lamps;
+                return light > 0.30f + mix ? (0.30f + 0.8f * light, own > 0.4f) : (0.05f + 0.25f * light, false);
+            }
             default: { float bend = Fbm(u * 1.1f + 1.7f, v * 1.1f + 9.2f, 4), shoal = Fbm(u * 1.35f + bend * 1.7f, v * 1.35f + 4 - bend, 5), rim = MathF.Pow(Ridge(u * 1.35f + bend * 1.7f, v * 1.35f + 4 - bend, 5), 14); return (0.05f + 0.72f * Step(0.36f, 0.82f, shoal) + 0.22f * rim, false); }
         }
     }
