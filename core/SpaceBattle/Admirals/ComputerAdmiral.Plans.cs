@@ -48,7 +48,8 @@ public sealed partial class ComputerAdmiral
     private void ChoosePlan()
     {
         var from = Picture.Middle(_p.Own.Select(s => s.Motion));
-        Aim(from, _p.Foes.Count > 0 ? Picture.Middle(_p.Foes.Select(f => f.M)) : (-from.X, -from.Y));
+        var foes = _p.Foes.Count > 0 ? Picture.Middle(_p.Foes.Select(f => f.M)) : (-from.X, -from.Y);
+        Aim(from, foes); AimAtGoal(from, foes);
         _round = BetterSide();
         _planAt = _p.Tick;
         if (!_d.Plans) { Take(AdmiralPlan.Press); return; }
@@ -66,7 +67,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>What speaks for each plan here: the place, both fleets, who came to whom, and the character. rule: m7-space-battle §30.3</summary>
     private List<(AdmiralPlan, int)> Points()
     {
-        bool defends = Defends, attacks = _p.View.Scene.Attacker == _side;
+        bool defends = Defends, attacks = _p.View.Scene.Attacker == _side, takes = Goal != null && attacks; // who came for a place cannot wait for them. rule: m7-space-battle §30.10
         long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = Math.Max(1, _p.Foes.Sum(f => Left(f.Class, f.Hull)));
         int stronger = (int)Math.Clamp(own * 100 / foes - 100, -50, 50);
         int cover = Math.Min(5, Hides().Count);
@@ -77,8 +78,8 @@ public sealed partial class ComputerAdmiral
         {
             (AdmiralPlan.Press, 45 + stronger / 4 + (Hand ? 12 : 0) + (attacks ? 10 : defends ? -20 : 0) - cover * 2),
             (AdmiralPlan.Flank, _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 45 + (Hand ? -5 : 12) + cover * 2 + (attacks ? 5 : defends ? -15 : 0)),
-            (AdmiralPlan.Ambush, cover < Math.Min(2, _p.Big.Count) ? -1000 : 35 + cover * 3 + (defends ? 20 : attacks ? -20 : 0) - stronger / 4 + (Hand ? -8 : 8)),
-            (AdmiralPlan.StandOff, 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? 15 : attacks ? -10 : 0)),
+            (AdmiralPlan.Ambush, takes || cover < Math.Min(2, _p.Big.Count) ? -1000 : 35 + cover * 3 + (defends ? 20 : attacks ? -20 : 0) - stronger / 4 + (Hand ? -8 : 8)),
+            (AdmiralPlan.StandOff, takes ? -1000 : 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? 15 : attacks ? -10 : 0)),
         };
         int bombers = _p.View.Fighters.Count(f => f.Side == _side && f.Class.Fighter!.Bomber);
         if (bombers >= StrikeFrom && bigFoes > 0 && _p.Big.Count > 0) all.Add((AdmiralPlan.StripAndStrike, 45 + Math.Min(30, bombers * 6)));
@@ -132,7 +133,7 @@ public sealed partial class ComputerAdmiral
         long back = line.Where(s => !Picture.Drifts(s)).Select(Along).DefaultIfEmpty(_way).Min(), to = Math.Min(_way, back + BoundMm);
         Line(line, to, 0);
         if (_p.Big.Count > 0) Screen(back);
-        if (back > _way - BoundMm / 2) { _stage = Stage.Search; _quietSince = Math.Max(1, _seenAt); } // it stands where they stood
+        if (Goal == null && back > _way - BoundMm / 2) { _stage = Stage.Search; _quietSince = Math.Max(1, _seenAt); } // it stands where they stood
     }
 
     /// <summary>One part holds them, the other goes round. rule: m7-space-battle §30.3 (Flank)</summary>

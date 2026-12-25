@@ -105,7 +105,7 @@ public sealed partial class ComputerAdmiral
         long best = _table!.Play(jobs, _d.AheadS) + Margin * UrgeMargin;
         Known? on = null;
         yield return true;
-        var free = own.Select(s => !s.Class.Small && !Bound(s)).ToArray();
+        var free = own.Select(s => !s.Class.Small && !Bound(s) && !_hunters.Contains(s.Id)).ToArray();
         foreach (var f in Near(_p.Big[0], foes))
         {
             var trial = (Job[])jobs.Clone();

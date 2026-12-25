@@ -199,15 +199,24 @@ internal static partial class SpaceCmd
     private sealed class NearestHead(int side) : ISpaceCommander
     {
         private readonly WingHead _wings = new(side);
+        private int _stands = -1; // who came for a place reads what to do: his biggest ship goes there and stays, and nobody asks what waits for it
+
+        private SpaceOrder? Stands(SpaceView v)
+        {
+            if (v.Scene.Task is not { Kind: SpaceTaskKind.Hold, Place: { } place } task || task.Side == side) return null;
+            if (v.Ships.All(s => s.Id != _stands)) _stands = v.Ships.Where(s => s.Side == side && !s.Class.Small && s.Order?.Kind != SpaceOrderKind.Retreat).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).Select(s => s.Id).FirstOrDefault(-1);
+            return v.Ship(_stands) is { } own && own.Order?.Kind != SpaceOrderKind.Move ? SpaceOrder.Move(_stands, (place.X, place.Y)) : null;
+        }
 
         public IReadOnlyList<SpaceOrder> Think(SpaceView v)
         {
             var orders = new List<SpaceOrder>();
             if (v.Tick % 10 != 0) return orders;
             var foes = v.Ships.Where(s => s.Side != side).ToList();
+            if (v.Helpless != side && Stands(v) is { } there) orders.Add(there);
             foreach (var s in v.Ships.Where(s => s.Side == side))
             {
-                if (s.Order?.Kind == SpaceOrderKind.Retreat) continue;
+                if (s.Order?.Kind == SpaceOrderKind.Retreat || s.Id == _stands && v.Helpless != side) continue;
                 if (v.Helpless == side) { orders.Add(SpaceOrder.Retreat(s.Id)); continue; }
                 var near = foes.OrderBy(e => SpaceMath.Length(e.Motion.Xmm - s.Motion.Xmm, e.Motion.Ymm - s.Motion.Ymm)).ThenBy(e => e.Id).FirstOrDefault();
                 if (near != null) { if (s.Order is not { Kind: SpaceOrderKind.Attack } o || foes.All(e => e.Id != o.Target)) orders.Add(SpaceOrder.Attack(s.Id, near.Id)); }
