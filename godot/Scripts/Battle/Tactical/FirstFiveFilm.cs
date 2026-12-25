@@ -267,7 +267,7 @@ public partial class FirstFiveFilm : CanvasLayer
         Stage("Main menu");
         await Shot("the game opens");
         Log("MENU buttons: " + string.Join(" | ", All<Button>(Screen()).Where(b => b.IsVisibleInTree()).Select(b => b.Text)));
-        await ClickButton("Space battle", "LEFT CLICK Space battle");
+        await ClickButton("Battle test mode", "LEFT CLICK Battle test mode");
         await Frames(20); _lastScreen = Screen();
 
         Stage("Setup screen, untouched");

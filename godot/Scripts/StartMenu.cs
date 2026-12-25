@@ -55,7 +55,7 @@ public partial class StartMenu : Control
         var page = Page(); if (_sides != null) { _sides.QueueFree(); _sides = null; } if (_light != null) { _light.Visible = true; _light.Shade(false); }
         var words = new System.Collections.Generic.List<MenuWord>(); if (GameBoot.SlotInfo(GameBoot.AutoSaveSlot) is string auto) words.Add(new MenuWord("Continue", () => LoadRequested?.Invoke(GameBoot.AutoSaveSlot), Last(auto)));
         words.Add(new MenuWord("New game", NewGame)); bool any = false; for (int n = 1; n <= GameBoot.Slots; n++) any |= GameBoot.SaveExists(GameBoot.SlotPath(n)); if (any) words.Add(new MenuWord("Load game", Saves));
-        words.Add(new MenuWord("Space battle", () => BattleTestRequested?.Invoke())); words.Add(new MenuWord("Quit", () => QuitRequested?.Invoke())); Words(page, words.ToArray());
+        words.Add(new MenuWord("Space battle", () => BattleTestRequested?.Invoke(), name: "Battle test mode")); /* what its checks call it */ words.Add(new MenuWord("Quit", () => QuitRequested?.Invoke())); Words(page, words.ToArray());
         // BitPotion is free for whoever names its maker (CC BY)
         var credit = Look.Words("BitPotion font by Joeb Rogers", 16, Look.Soft); page.AddChild(credit); credit.SetAnchorsAndOffsetsPreset(LayoutPreset.BottomRight); credit.GrowHorizontal = GrowDirection.Begin; credit.GrowVertical = GrowDirection.Begin; credit.OffsetLeft = credit.OffsetRight = -24; credit.OffsetTop = credit.OffsetBottom = -14;
     }
