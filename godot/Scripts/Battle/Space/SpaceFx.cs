@@ -12,7 +12,7 @@ public partial class SpaceFx : MultiMeshInstance3D
 
     public SpaceFx()
     {
-        _mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_fx"), RenderPriority = 10 }; _mat.SetShaderParameter("noise", SpaceLook.Noise);
+        _mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_fx"), RenderPriority = 10 }; _mat.Put("noise", SpaceLook.Noise);
         var quad = new QuadMesh { Size = new Vector2(2, 2), Material = _mat };
         Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = quad, InstanceCount = Most, VisibleInstanceCount = 0 };
         CustomAabb = new Aabb(new Vector3(-60000, -5000, -60000), new Vector3(120000, 10000, 120000)); CastShadow = ShadowCastingSetting.Off;
@@ -20,7 +20,7 @@ public partial class SpaceFx : MultiMeshInstance3D
 
     /// <summary>Everything drawn from now on is only so much there (1: all of it).</summary>
     public float Fade = 1;
-    public void Begin(float clock) { _n = 0; Fade = 1; _mat.SetShaderParameter("clock", clock % 1000); }
+    public void Begin(float clock) { _n = 0; Fade = 1; _mat.Put("clock", clock % 1000); }
     public void End() { Multimesh.Buffer = _buf; Multimesh.VisibleInstanceCount = _n; }
 
     void Put(Vector3 at, Vector3 along, float w0, float w1, Vector3 c, float a, float kind, float seed, float z, float soft)

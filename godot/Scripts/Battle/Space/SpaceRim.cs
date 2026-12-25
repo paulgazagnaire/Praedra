@@ -32,8 +32,8 @@ public partial class SpaceRim : MultiMeshInstance3D
         int shown = Math.Min(count, Most), first = count <= Most ? 0 : (int)MathF.Round(MathF.Atan2(look.X, -look.Z) / Mathf.Tau * count) - Most / 2; // close up only the piece in front of the camera
         _n = 0; foreach (var s in ships) if (s.Node.Visible) { var p = s.Node.Position; float far = Radius - new Vector2(p.X, p.Z).Length(); Call(p, Mathf.SmoothStep(Near, Near * 0.6f, far) * Math.Min(1, s.Shown)); }
         foreach (var p in _leaving) Call(p, 1); _leaving.Clear();
-        Multimesh.VisibleInstanceCount = shown; _mat.SetShaderParameter("radius", Radius); _mat.SetShaderParameter("count", (float)count); _mat.SetShaderParameter("first", (float)first); _mat.SetShaderParameter("between", Mathf.SmoothStep(0.3f, 0.7f, part)); _mat.SetShaderParameter("wide", pixels);
-        _mat.SetShaderParameter("calls", _calls); _mat.SetShaderParameter("call_n", _n); ShowFront(look, metres, pixels);
+        Multimesh.VisibleInstanceCount = shown; _mat.Put("radius", Radius); _mat.Put("count", (float)count); _mat.Put("first", (float)first); _mat.Put("between", Mathf.SmoothStep(0.3f, 0.7f, part)); _mat.Put("wide", pixels);
+        _mat.Put("calls", _calls); _mat.Put("call_n", _n); ShowFront(look, metres, pixels);
     }
 
     void Call(Vector3 at, float loud) { var q = new Vector2(at.X, at.Z); if (loud <= 0.01f || _n >= _calls.Length || q.Length() < 1) return; q = q.Normalized() * Radius; _calls[_n++] = new Vector4(q.X, q.Y, loud, 0); }

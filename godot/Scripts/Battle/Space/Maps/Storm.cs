@@ -83,9 +83,9 @@ public sealed class Storm : SkyPlace
     protected override ImageTexture[] Paint() { var (deck, flow) = Bake(Sun.Way, 2560); return [deck, flow]; }
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var sky = Whole(root, seen, "Maps/storm_sky"); sky.SetShaderParameter("deck_map", Pictures[0]); sky.SetShaderParameter("flow_map", Pictures[1]); sky.SetShaderParameter("span", Span); sky.SetShaderParameter("tall", Tall); float p = seen.Wide ? WidePlaces : 1, s = seen.Wide ? WideSizes : 1;
-        var walls = Clouds().SelectMany(c => c.Rounds).Select(c => new Vector3(c.X * p, c.Z * p, c.R * s) / 1000).ToArray(); sky.SetShaderParameter("walls", walls); sky.SetShaderParameter("wall_count", walls.Length);
-        seen.Each += q => sky.SetShaderParameter("flashes", new[] { Deep(0, q.Now), Deep(1, q.Now), Deep(2, q.Now) });
+        var sky = Whole(root, seen, "Maps/storm_sky"); sky.Put("deck_map", Pictures[0]); sky.Put("flow_map", Pictures[1]); sky.Put("span", Span); sky.Put("tall", Tall); float p = seen.Wide ? WidePlaces : 1, s = seen.Wide ? WideSizes : 1;
+        var walls = Clouds().SelectMany(c => c.Rounds).Select(c => new Vector3(c.X * p, c.Z * p, c.R * s) / 1000).ToArray(); sky.Put("walls", walls); sky.Put("wall_count", walls.Length);
+        seen.Each += q => sky.Put("flashes", new[] { Deep(0, q.Now), Deep(1, q.Now), Deep(2, q.Now) });
     }
 
     /// <summary>Lightning far down in the clouds: up to three places that light up from below at a moment (kilometres, brightness).</summary>
