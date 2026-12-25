@@ -17,7 +17,7 @@ public sealed partial class SpaceBattle
     private const int RimOfFieldPercent = 60;                  // it goes round no further off than this share of the field's radius
 
     /// <summary>The class of a ship as its helm takes it for this attack: with the ranges that its manner asks for; null = its own. rule: m7-space-battle §22.6, §23.2</summary>
-    private SpaceClass? HelmOf(SpaceShip s, SpaceOrder o) => o.Kind != SpaceOrderKind.Attack ? null : o.Manner switch
+    private SpaceClass? HelmOf(SpaceShip s, SpaceOrder o) => o.Kind == SpaceOrderKind.Move ? AtPace(s, o, o == s.Order ? s.Leg : 0) : o.Kind != SpaceOrderKind.Attack ? null : o.Manner switch
     {
         AttackManner.Hold => ToHold(s, _ships[o.Target]),
         AttackManner.KeepAway when !AttackFlights.Hounds(s.Class, _ships[o.Target].Class) => FarOff(s, _ships[o.Target]),

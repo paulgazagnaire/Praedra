@@ -197,6 +197,8 @@ public sealed record SpaceParams
     public int ContactStaysTicks { get; init; } = 100;
     /// <summary>A Passive ship with dark engines is seen from so far, per cent of what is usual. Admiral. rule: m7-space-battle §24.5</summary>
     public int QuietPercent { get; init; } = 75;
+    /// <summary>A formation flies at this share of the top speed of its slowest ship: what is left takes out small differences. DEFAULT. rule: m7-space-battle §25.3</summary>
+    public int FormationPacePercent { get; init; } = 95;
     /// <summary>A target this many times as long as the ship itself, in hundredths, or longer, is too big. Admiral (77). rule: m7-space-battle §22.1</summary>
     public int BeamSizePercent { get; init; } = 200;
     /// <summary>A ship whose target or friend is gone goes on fighting by itself. Admiral (63). rule: m7-space-battle §9</summary>

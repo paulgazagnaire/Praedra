@@ -17,11 +17,12 @@ public abstract class SkyPlace : SpaceMap
     protected abstract ImageTexture[] Paint();
     public sealed override void Sky(SpaceSky sky) { sky.Own = true; if (_held != null && _held != this) _held._pictures = null; _held = this; _pictures = Paint(); }
 
-    /// <summary>The picture behind everything: a shader of this folder over the whole screen. It is told the battle's clock (now) and everything the shared includes ask for.</summary>
+    /// <summary>The picture behind everything: a shader of this folder over the whole screen, drawn at half size on a fine one (<see cref="SpaceHalf"/>). It is told the battle's clock (now) and everything the shared includes ask for.</summary>
     protected static ShaderMaterial Whole(Node3D root, SpaceSeen seen, string shader)
     {
-        var m = Told(seen, new ShaderMaterial { Shader = SpaceLook.Shader(shader), RenderPriority = -100 }); m.SetShaderParameter("gas_map", SpaceLook.GasMap);
-        root.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = m, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2 }); return m;
+        var half = new SpaceHalf(seen.Cam, false); root.AddChild(half); var m = Told(seen, half.Layer(SpaceLook.Shader(shader))); m.SetShaderParameter("gas_map", SpaceLook.GasMap);
+        var show = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("space_half_sky"), RenderPriority = -100 }); show.SetShaderParameter("half_map", half.GetTexture());
+        root.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = show, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2 }); return m;
     }
     /// <summary>A material that hears the battle's clock.</summary>
     protected static ShaderMaterial Told(SpaceSeen seen, ShaderMaterial m) { seen.Dress(m); m.SetShaderParameter("now", seen.Now); seen.Each += s => m.SetShaderParameter("now", s.Now); return m; }
