@@ -11,6 +11,10 @@ public sealed record SpaceBody(SpaceForm Form, BodyStuff Stuff, Vector3 At, floa
     public string Kind { get; init; } = "medium";
     /// <summary>What it looks like; null: as all of its stuff in this place.</summary>
     public BodyLook Look { get; init; }
+    /// <summary>A material of its own instead of a stuff's grain (things that somebody built); one for all bodies that share the same function.</summary>
+    public Func<ShaderMaterial> Skin { get; init; }
+    /// <summary>A thing with holes and rooms in it, no closed lump of stone: at the height of the ships it stops everything where its walls and ribs stand and in the rooms between them, but not in a bay wider than 150 m.</summary>
+    public bool Hollow { get; init; }
     public Transform3D Place => new(Basis.FromEuler(Turn, EulerOrder.Xyz) * Basis.FromScale(Stretch * Size), At);
 }
 
