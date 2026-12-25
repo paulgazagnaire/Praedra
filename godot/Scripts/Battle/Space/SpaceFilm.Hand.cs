@@ -39,13 +39,14 @@ public partial class SpaceFilm
 
     IEnumerable<int> Do(string[] w)
     {
-        bool shift = w[0] == "shift"; if (shift) w = w[1..]; float N(int i) => float.Parse(w[i], CultureInfo.InvariantCulture); var a = w.Length > 2 && w[0] is not ("pinch" or "slide") ? Point(N(1), N(2)) : _at;
+        bool shift = w[0] == "shift"; if (shift) w = w[1..]; float N(int i) => float.Parse(w[i], CultureInfo.InvariantCulture); var a = w.Length > 2 && w[0] is not ("pinch" or "slide" or "over") ? Point(N(1), N(2)) : _at;
         IEnumerable<int> All(params IEnumerable<int>[] parts) { foreach (var p in parts) foreach (int i in p) yield return i; }
         IEnumerable<int> Then(Action act) { act(); yield return 0; }
         IEnumerable<int> Drag(MouseButton b) { var to = Point(N(3), N(4)); return All(Go(() => a, 0.5f), Wait(0.2f), Then(() => Mouse(b, true)), Go(() => to, 0.7f), Wait(0.2f), Then(() => Mouse(b, false)), Wait(0.3f)); }
         var does = w[0] switch
         {
             "tap" => All(Go(() => a, 0.5f), Wait(0.3f), Click(MouseButton.Right), Wait(0.3f)), "click" => All(Go(() => a, 0.5f), Wait(0.1f), Click(MouseButton.Left), Wait(0.3f)), "point" => All(Go(() => a, 0.5f), Wait(0.6f)),
+            "here" => All(Click(MouseButton.Left), Wait(0.4f)), "there" => All(Click(MouseButton.Right), Wait(0.4f)), "over" => All(Go(() => _c.ButtonAt(string.Join(" ", w[1..])), 0.4f), Wait(0.7f)), "ship" => All(Go(() => _c.Scene.Cam.UnprojectPosition(_c.Scene.Ships[int.Parse(w[1])].Node.Position), 0.5f), Wait(0.6f)),
             "press" => All(Go(() => a, 0.5f), Then(() => Mouse(MouseButton.Right, true)), Wait(0.6f)), "release" => All(Then(() => Mouse(MouseButton.Right, false)), Wait(0.3f)), "drag" => Drag(MouseButton.Left), "look" => Drag(MouseButton.Right),
             "pinch" => All(w.Length > 3 ? Go(() => Point(N(2), N(3)), 0.3f) : [], Pinch(N(1), 0.6f), Wait(0.5f)), "slide" => All(Pan(new Vector2(N(1), N(2)) / (2 * 0.0053f * GetWindow().Size.X), 0.6f), Wait(0.4f)), "turn" => All(Pan(new Vector2(N(1), 0), 0.6f, true), Wait(0.4f)),
             "key" => All(Then(() => Hit(Enum.Parse<Key>(w[1].Length == 1 && char.IsDigit(w[1][0]) ? "Key" + w[1] : w[1], true))), Wait(0.7f)), "run" => Wait(N(1)), _ => throw new ArgumentException("no such thing to do")

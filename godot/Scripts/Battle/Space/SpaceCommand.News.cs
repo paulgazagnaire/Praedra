@@ -33,6 +33,9 @@ public partial class SpaceCommand
                 _news.RemoveAll(n => n.Text == _helpless); if (h.Side != Side) { if (h.On) Decided(); else { _decides = (-1, 0); Restores(true); } } if (h.On && Own().Count > 0) Put(-1, _helpless = h.Side == Side ? "You have nothing left that can hurt them." : $"Nothing they have left can hurt you. {Runs()}", false); break;
             case Rules.ShipGotAway gone: _away.Add(gone.Ship); break;
             case Rules.ShipLeft l: HasLeft(l.Ship); break;
+            case Rules.SideTrapped q when q.Side == Side: Trapped(q); break;
+            case Rules.ContactChanged q when q.Side == Side: TellUnknown(q); break;
+            case Rules.BeamChanged q: Beamed(q); break;
         }
         void Say(int ship, string what, bool lost = false)
         {
