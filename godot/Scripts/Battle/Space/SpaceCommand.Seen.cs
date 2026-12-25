@@ -24,7 +24,7 @@ public partial class SpaceCommand
     IEnumerable<Rect2> Places(bool all)
     {
         var size = Wide; if (_panes.Length == 0) yield break; if (_fleet.On) yield return _fleet.Box; else if (all) yield return new Rect2(0, size.Y - 24 - _numbered.Length * (RowHigh + RowGap) - RowTwo, FleetWide, 24 + _numbered.Length * (RowHigh + RowGap) + RowTwo); if (_ship.On) yield return _ship.Box; else if (all) yield return new Rect2(size.X - ShipWide, size.Y - ShipHigh, ShipWide, ShipHigh);
-        if (_orderBar.On || all) yield return new Rect2(size.X / 2 - 170, size.Y - 102, 340, 102); if (_balance.On || all) yield return new Rect2(_balance.On ? _balance.Box.Position : new Vector2(size.X / 2 - 200, 6), _balance.On ? _balance.Box.Size : new Vector2(400, 38)); yield return new Rect2(size.X - 350, 8, 342, 104); if (_newsBox.Size.Y > 0) yield return _newsBox;
+        if (_orderBar.On || all) yield return new Rect2(size.X / 2 - 170, size.Y - 102, 340, 102); if (_balance.On || all) yield return new Rect2(_balance.On ? _balance.Box.Position : new Vector2(size.X / 2 - 200, 6), _balance.On ? _balance.Box.Size : new Vector2(400, 38)); if (_underClock.Size.Y > 0) yield return _underClock; yield return new Rect2(size.X - 350, 8, 342, 104); if (_newsBox.Size.Y > 0) yield return _newsBox;
     }
 
     readonly Dictionary<int, float> _fell = new(); const float FellStays = 8; // the ships that died where the picture did not show them, and when; seconds their mark stays
@@ -76,7 +76,7 @@ public partial class SpaceCommand
     }
 
     /// <summary>The mark or the line of news under the pointer; a click on it brings the camera to its ship. The end of a way, its arrow and its waypoints go first: a hand that reaches for them means them.</summary>
-    int EdgeAt(Vector2 p) { if (Over || _page != null) return -1; if (_balance?.At(p) is { Name: "ship" } icon) return icon.Of; if (_newsRows.FindIndex(r => r.Ship >= 0 && r.Box.HasPoint(p)) is >= 0 and int line) return _newsRows[line].Ship; if (_edge.Count == 0 || Hold(p).Grip != Grip.Box) return -1; int i = _edge.FindIndex(e => e.Box.Grow(6 * Tall).HasPoint(p)); return i < 0 ? -1 : _edge[i].Ship; }
+    int EdgeAt(Vector2 p) { if (Over || _page != null) return -1; if (_balance?.At(p) is { Name: "ship" } icon) return Saw(icon.Of) ? icon.Of : -1; if (_newsRows.FindIndex(r => r.Ship >= 0 && r.Box.HasPoint(p)) is >= 0 and int line) return _newsRows[line].Ship; if (_edge.Count == 0 || Hold(p).Grip != Grip.Box) return -1; int i = _edge.FindIndex(e => e.Box.Grow(6 * Tall).HasPoint(p)); return i < 0 ? -1 : _edge[i].Ship; }
 
     void DrawEdge(Overlay on)
     {
