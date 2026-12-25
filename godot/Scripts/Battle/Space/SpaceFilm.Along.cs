@@ -14,8 +14,8 @@ public partial class SpaceFilm
     static readonly (string Place, string Hand, string Collective, int Side, bool Runs, int Dice)[] Flights =
     [
         ("shallows", "Decree+Writ", "Dodger+Dodger", 0, false, 1), ("shallows", "Mandate+Mandate+Writ+Writ", "Rake+Grudge+Wasp+Wasp", 1, true, 1), ("ice", "Mandate+Writ+Writ", "Rake+Wasp+Wasp+Wasp+Wasp", 0, false, 1), ("belt", "Statute+Injunction+Writ", "Ark+Shiv+Wasp", 0, false, 5),
-        ("storm", "Mandate+Writ+Writ", "Rake+Wasp+Wasp", 1, true, 1), ("rings", "Mandate+Mandate+Injunction+Writ", "Rake+Grudge+Dodger", 1, true, 1), ("night", "Mandate+Statute+Injunction", "Ark+Rake+Shiv+Wasp+Wasp", 0, false, 7), ("veil", "Edict+Writ+Writ", "Ark+Shiv+Dodger+Dodger", 1, true, 1),
-        ("graveyard", "Writ+Writ+Injunction", "Rake+Rake+Grudge+Wasp", 1, false, 1), ("yard", "Mandate+Writ+Writ", "Rake+Rake+Grudge+Wasp", 0, true, 1), ("shallows", "Mandate+Warrant+Warrant+Bond+Bond II", "Rake+Grudge+Dodger+Dodger+Wasp", 0, false, 1), ("charter", "Mandate+Writ+Writ+Injunction", "Rake+Rake+Wasp+Wasp", 1, true, 1),
+        ("storm", "Mandate+Writ+Writ", "Rake+Wasp+Wasp", 1, true, 1), ("rings", "Mandate+Mandate+Injunction+Writ", "Rake+Grudge+Dodger", 1, true, 1), ("night", "Mandate+Statute+Injunction", "Rake+Shiv+Dodger+Wasp+Wasp", 0, false, 1), ("veil", "Edict+Writ+Writ", "Ark+Shiv+Dodger+Dodger", 1, true, 2),
+        ("graveyard", "Writ+Writ+Injunction", "Rake+Rake+Grudge+Wasp", 1, false, 9), ("yard", "Mandate+Writ+Writ", "Rake+Rake+Grudge+Wasp", 0, true, 4), ("shallows", "Mandate+Warrant+Warrant+Bond+Bond II", "Rake+Grudge+Dodger+Dodger+Wasp", 0, false, 10), ("charter", "Mandate+Writ+Writ+Injunction", "Rake+Rake+Wasp+Wasp", 1, true, 1),
     ];
 
     /// <summary>One key to begin, and then no hand on the view until the end. Never a second in which neither the hunted nor the hunter is in the picture; both in its middle 70 of 100, two seconds after it has changed from one to the other; whoever jumps is in it for the last six seconds and as it goes; it never jerks.</summary>
