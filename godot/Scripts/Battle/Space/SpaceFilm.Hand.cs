@@ -39,7 +39,7 @@ public partial class SpaceFilm
 
     IEnumerable<int> Do(string[] w)
     {
-        bool shift = w[0] == "shift"; if (shift) w = w[1..]; float N(int i) => float.Parse(w[i], CultureInfo.InvariantCulture); var a = w.Length > 2 && w[0] is not ("pinch" or "slide") ? Point(N(1), N(2)) : _at;
+        bool shift = w[0] == "shift"; if (shift) w = w[1..]; float N(int i) => float.Parse(w[i], CultureInfo.InvariantCulture); var a = w.Length > 2 && w[0] is not ("pinch" or "slide" or "over") ? Point(N(1), N(2)) : _at;
         IEnumerable<int> All(params IEnumerable<int>[] parts) { foreach (var p in parts) foreach (int i in p) yield return i; }
         IEnumerable<int> Then(Action act) { act(); yield return 0; }
         IEnumerable<int> Drag(MouseButton b) { var to = Point(N(3), N(4)); return All(Go(() => a, 0.5f), Wait(0.2f), Then(() => Mouse(b, true)), Go(() => to, 0.7f), Wait(0.2f), Then(() => Mouse(b, false)), Wait(0.3f)); }
