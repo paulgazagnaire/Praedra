@@ -33,9 +33,16 @@ public partial class SpaceCommand
             int hunted = ended.Ships.Count(s => s.Side != Side), caught = ended.Ships.Count(s => s.Side != Side && s.Fate == Rules.ShipFate.Destroyed); title = caught == hunted ? "You hunted them down" : caught > 0 ? $"You caught {Said(caught)} of {Said(hunted)}" : "They got away"; ink = caught > 0 ? Ui.You : Look.Text; more = $"{Chase.End(ended).Words()}.";
         }
         bool can = Rules.SpaceChase.Can(ended, Side); int ran = can ? Rules.SpaceChase.Hunted(ended, Side).Count() : 0; string hot = Long(ended.Data.Params.HotDriveTicks * SpaceLog.Tenth).Replace(" 0 s", "");
-        _card = new SpaceAfter { Title = title, Ink = ink, Why = $"{why} {took}", More = more, Side = Side, Visible = false, Account = Chase == null ? new SpaceAccount(ended, Side) : new SpaceAccount(Chase.First, Side, Chase, ended), Runs = !can ? "" : $"{Capital(Said(ran))} ran. {(ran == 1 ? "Its" : "Their")} jump drives stay hot for {hot}: until then {(ran == 1 ? "it" : "they")} cannot run again." };
+        _card = new SpaceAfter { Title = title, Ink = ink, Why = $"{why} {took}", More = more, Side = Side, Visible = false, Account = Chase == null ? new SpaceAccount(ended, Side) : new SpaceAccount(Chase.First, Side, Chase, ended), Runs = !can ? "" : $"{Capital(Said(ran))} ran. {(ran == 1 ? "Its" : "Their")} jump drives stay hot for {hot}: until then {(ran == 1 ? "it" : "they")} cannot run again.", Slow = can ? Slow(ended, ran) : "" };
         _card.Does += what => { switch (what) { case "pursue": Pursue(); break; case "again": Again?.Invoke(); break; case "another": Another?.Invoke(); break; case "new": New?.Invoke(); break; case "leave": Leave?.Invoke(); break; } }; AddChild(_card);
         static string Said(int n) => n is > 0 and <= 8 ? new[] { "one", "two", "three", "four", "five", "six", "seven", "eight" }[n - 1] : n.ToString();
+    }
+
+    /// <summary>What the player has to know before he goes after somebody he cannot catch: a hunt nobody can win is three minutes of nothing.</summary>
+    string Slow(Rules.SpaceBattle ended, int ran)
+    {
+        if (Rules.SpaceChase.TooSlow(ended, Side) is not { } slow) return ""; string they = ran == 1 ? "It is" : "They are", them = ran == 1 ? "it" : "them"; if (slow.Count == 0) return $"Nothing you have left can hurt {them}.";
+        return $"{they} faster than your {(slow.Count == 1 ? slow[0].Class.Name : "ships")}. You catch {them} only if {(ran == 1 ? "it comes" : "they come")} to you.";
     }
 
     /// <summary>After them: to the place where they fled, with what is left. rule: m7-pursuit §C3</summary>

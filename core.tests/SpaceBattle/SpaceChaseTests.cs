@@ -45,6 +45,18 @@ public class SpaceChaseTests
         Assert.False(SpaceChase.Can(stuck, 0));
     }
 
+    // m7-pursuit C1: the card says it before the click when nobody of the hunters is faster than those who ran and no squadron goes along
+    [Fact]
+    public void WhoIsTooSlow()
+    {
+        SB Alone(string fleet) => Fought(SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Parse(fleet), SpaceFleet.Of("Wasp"), 1, 0, Real), Real, 1), new SimpleEnemy(0), new SimpleEnemy(1));
+        var b = Alone("Mandate");
+        Assert.True(SpaceChase.Can(b, 0));
+        Assert.Equal("Mandate", Assert.Single(SpaceChase.TooSlow(b, 0)!).Class.Name);
+        var wings = Alone("Mandate(Sickle*2)");
+        Assert.True(!SpaceChase.Can(wings, 0) || SpaceChase.TooSlow(wings, 0) == null, "squadrons are faster than anything that runs");
+    }
+
     // m7-pursuit C2: the second battle: another place, both fleets as they are, shields full, the hunted with hot drives; the same battle and number give the same chase
     [Fact]
     public void ShipsAsTheyAre()

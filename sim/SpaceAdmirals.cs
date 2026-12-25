@@ -229,7 +229,9 @@ internal static partial class SpaceCmd
 
     private static SpaceScene Meet(SpaceGround g, SpaceData data, string hand, string coll, ulong n, bool turned)
     {
-        SpaceFleet h = SpaceFleet.Parse(hand), c = SpaceFleet.Parse(coll);
+        SpaceFleet h = Aboard(SpaceFleet.Parse(hand)), c = Aboard(SpaceFleet.Parse(coll));
+        // as on the page before the battle: no hangar stays empty
+        SpaceFleet Aboard(SpaceFleet f) => new(f.Ships.Select(s => s.Squadrons.IsEmpty ? s with { Squadrons = SpaceFleet.Wing(data[s.Class]) } : s).ToImmutableArray());
         return turned ? SpaceScene.Of(g, c, h, -1, n, data) : SpaceScene.Of(g, h, c, -1, n, data);
     }
 
