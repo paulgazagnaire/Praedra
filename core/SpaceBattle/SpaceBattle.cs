@@ -1266,9 +1266,9 @@ public sealed partial class SpaceBattle
     {
         int nth = Nth(s, order);
         if (s.Threat >= 0 && nth == 0 && Hounded(s, _ships[s.Threat], _ships[order.Target])) return Hounder.Guard(s.Class, s.EngineHits, _ships[order.Target].Class, Data.Params);
-        if (s.Threat >= 0) return new Post(order.Bearing, Math.Max(Data.Params.EscortM * 1000L, Clear(s, _ships[order.Target]) + Hounder.GuardSpareMm));
+        if (s.Threat >= 0) return new Post(order.Bearing, Math.Max(Data.Params.EscortM * 1000L, Data.Params.ClearMm(s.Class, _ships[order.Target].Class) + Hounder.GuardSpareMm));
         return new Post((nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * Data.Params.EscortSpreadDegrees * SpaceMath.Degree,
-            Data.Params.EscortAheadM * 1000L + Clear(s, _ships[order.Target]) - Data.Params.ClearSpaceM * 1000L); // further ahead of a friend that needs more room: an Edict ran into its own escort
+            Data.Params.EscortAheadM * 1000L + Data.Params.ClearMm(s.Class, _ships[order.Target].Class) - Data.Params.ClearSpaceM * 1000L); // further ahead of a friend that needs more room: an Edict ran into its own escort
     }
 
     /// <summary>How many escorts of the same friend come before it, by id: the first one guards the stern.</summary>

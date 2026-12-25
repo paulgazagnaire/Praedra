@@ -336,7 +336,8 @@ public class SpaceFormationTests
     public void ItTurnsBesideARock()
     {
         var rock = new Circle(345 * M, -40 * M, 400 * M);
-        var b = Fight(Quiet, 1, Empty with { Rocks = ImmutableArray.Create(new SpaceShape(1, "medium", ImmutableArray.Create(rock))) }, At("Edict", 0, -2000, 340), At("Mandate", 3500, -6000, 0));
+        var stays = SpaceSpecials.With(p => p with { Guns = false, Fog = false, PassM = -1 }); // friends pass over one another now, so nobody would have to wait here
+        var b = Fight(stays, 1, Empty with { Rocks = ImmutableArray.Create(new SpaceShape(1, "medium", ImmutableArray.Create(rock))) }, At("Edict", 0, -2000, 340), At("Mandate", 3500, -5500, 0));
         b.Submit(SpaceOrder.Move(1, (3500 * M, 3500 * M)) with { Leader = 1, Pace = 1, JoinPace = 4500, Turn = 1 });
         b.Submit(SpaceOrder.Move(0, (6000 * M, -2000 * M)) with { Leader = 1, Pace = 1, JoinPace = 1_000_000, Turn = 2 });
         long rockOff = long.MaxValue, friendOff = long.MaxValue;

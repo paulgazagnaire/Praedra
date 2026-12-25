@@ -584,8 +584,8 @@ public partial class Main
         PlaytestEnding(Gs, false);
         ShowMenu();
         Expect(GameBoot.SlotWorlds(GameBoot.AutoSaveSlot) > 0, "the autosave says how many worlds you held: " + GameBoot.SlotWorlds(GameBoot.AutoSaveSlot));
-        Expect(UiTest.Click(_screen, "Continue"), "Continue (autosave) is on the start screen");
-        Expect(Gs != null && Gs.S.Game.Day > 0 && Gs.S.Player == side && !Gs.HowToVisible, $"Continue loads the autosave (day {Gs?.S.Game.Day})");
+        Expect(UiTest.Click(_screen, "Continue"), "Continue is on the start screen");
+        Expect(Gs != null && Gs.S.Game.Day > 0 && Gs.S.Player == side && !Gs.HowToVisible, $"Continue loads the save written last ({GameBoot.LastSave()}, day {Gs?.S.Game.Day})");
         ShowMenu();
         Expect(UiTest.Click(_screen, "Load game") && UiTest.Click(_screen, "Load slot 1") && Gs != null && Gs.S.Game.Day > 0, "Load game, then a slot, from the start screen");
         ShowMenu();
@@ -760,8 +760,10 @@ public partial class Main
         // (B5a) under derived control a world is taken by regiments standing on it: six of the winner's Army regiments replace those there
         s.Host.Control.SubmitDebugSetTroops(winner, goal, winner, winner == Side.Collective ? "Militia" : "Tranches", 6);
         // Standard victory (the default since 2026-10-16) also needs the two enemy leaders captive: test-only, straight through the character module.
+        // Held at the goal the winner now holds: held where he stood (Fallout, a world his own side held), a key leader was free again after the
+        // day, so the ending failed once the AI no longer won the long run first (2026-12-25, extra starting pairs: Collective run, day 460).
         foreach (var k in s.Host.Victory.Keys.Where(k => k.Standard && k.Side == winner))
-            if (s.Host.Characters.Get(k.Character) is { } c) s.Host.Characters.Capture(null, c, winner, null, "Playtest");
+            if (s.Host.Characters.Get(k.Character) is { } c) s.Host.Characters.Capture(null, c, winner, goal, "Playtest");
         gs.PlayDay();
         Expect(s.Winner == winner, $"core declares {winner} the winner ({GameBoot.WinReason(s.Host)})");
         Expect(gs.VictoryVisible, "victory screen shows");
