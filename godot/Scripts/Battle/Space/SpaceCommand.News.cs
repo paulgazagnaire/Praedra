@@ -95,7 +95,7 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- the end
 
     /// <summary>When a side has nothing left the camera goes to its last ship; four seconds after that one has broken up the card comes, at the lower edge.</summary>
-    void End() { if (!Over) return; if (_host.Paused) _host.Paused = false; /* stopped in the very picture in which it ended: nobody could start it any more */ if (_card == null) Finale(); else if (!_card.Visible && _clock >= _cardAt) _card.Visible = true; }
+    void End() { if (!Over) return; if (_host.Paused) _host.Paused = false; /* stopped in the very picture in which it ended: nobody could start it any more */ if (_card == null) Finale(); else if (!_card.Visible && _clock >= _cardAt) { _card.Visible = true; _s.NoNames(); } }
 
     /// <summary>The one thing that cost the battle, when the rules engine has counted one that lasted (68-camera-and-last-points, C2): a big enemy stood where the player's ship has few guns. Only on the card of a lost battle. rule: m7-space-battle §15.6</summary>
     string WhyLost(Rules.SpaceResult r)

@@ -24,7 +24,7 @@ public partial class SpaceCommand
     IEnumerable<Rect2> Places(bool all)
     {
         var size = Wide; if (_panes.Length == 0) yield break; if (_fleet.On) yield return _fleet.Box; else if (all) yield return new Rect2(0, size.Y - 24 - _numbered.Length * (RowHigh + RowGap) - RowTwo, FleetWide, 24 + _numbered.Length * (RowHigh + RowGap) + RowTwo); if (_ship.On) yield return _ship.Box; else if (all) yield return new Rect2(size.X - ShipWide, size.Y - ShipHigh, ShipWide, ShipHigh);
-        if (_orderBar.On || all) yield return new Rect2(size.X / 2 - 170, size.Y - 102, 340, 102); if (_balance.On || all) yield return new Rect2(_balance.On ? _balance.Box.Position : new Vector2(size.X / 2 - 200, 6), _balance.On ? _balance.Box.Size : new Vector2(400, 38)); if (_underClock.Size.Y > 0) yield return _underClock; yield return new Rect2(size.X - 350, 8, 342, 104); if (_newsBox.Size.Y > 0) yield return _newsBox;
+        if (_orderBar.On) yield return _orderBar.Box; else if (all) yield return new Rect2(size.X / 2 - 300, size.Y - 102, 600, 102); /* ten buttons for a ship that can do everything */ if (_balance.On || all) yield return new Rect2(_balance.On ? _balance.Box.Position : new Vector2(size.X / 2 - 200, 6), _balance.On ? _balance.Box.Size : new Vector2(400, 38)); if (_underClock.Size.Y > 0) yield return _underClock; yield return new Rect2(size.X - 350, 8, 342, 104); if (_newsBox.Size.Y > 0) yield return _newsBox;
     }
 
     readonly Dictionary<int, float> _fell = new(); const float FellStays = 8; // the ships that died where the picture did not show them, and when; seconds their mark stays
@@ -143,9 +143,12 @@ public partial class SpaceCommand
         foreach (var s in _s.Ships)
         {
             if (!Here(s) || s.Shown <= 0) continue; float strong = Math.Clamp((Far1 - s.Kind.Length / Pixel()) / (Far1 - Far0), 0, 1) * s.Shown; if (strong <= 0) continue; var of = SpaceIcons.Class(_log.Ships[s.Index].Class, s.You ? "you" : "enemy"); var at = Screen(s.Flight.Place(_clock)); float up = SpaceScene.SideRing(s.Kind) * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)) / Pixel();
-            var box = new Rect2((at + new Vector2(-of.GetWidth() / 2f, -up - of.GetHeight() - 3)).Round(), of.GetSize()); if (Taken().Any(t => t.Intersects(box))) continue; on.DrawTextureRect(of, s.You ? box : new Rect2(box.Position, new Vector2(-box.Size.X, box.Size.Y)), false, new Color(1, 1, 1, strong));
+            // over the ring; where a name lies there, its own or another ship's, beside the ring or under it: the name was there first
+            var half = of.GetSize() / 2; float wide = SpaceScene.SideRing(s.Kind) / Pixel(); var spots = new[] { new Vector2(0, -up - half.Y - 3), new Vector2(wide + half.X + 4, 0), new Vector2(-wide - half.X - 4, 0), new Vector2(0, up + half.Y + 3) }; Rect2 At(int i) => new Rect2((at + spots[i] - half).Round(), of.GetSize()); bool Free(int i) => !_nameBoxes.Any(o => o.Intersects(At(i))); int was = _farAt.GetValueOrDefault(s.Index), n = Free(was) && (was == 0 || !Free(0)) ? was : Array.FindIndex([0, 1, 2, 3], Free); if (n < 0) continue; _farAt[s.Index] = n;
+            var box = At(n); if (Taken().Any(t => t.Intersects(box))) continue; on.DrawTextureRect(of, s.You ? box : new Rect2(box.Position, new Vector2(-box.Size.X, box.Size.Y)), false, new Color(1, 1, 1, strong));
         }
     }
+    readonly Dictionary<int, int> _farAt = new(); // on which side of its ring the icon of a ship stands
     /// <summary>What the bars take beyond the name, in pixels of a picture 1,920 wide: the name looks for a place where both have room.</summary>
     float BarRoom(int ship) => Hurt(ship) ? 22 * Tall * 1920 / GetViewportRect().Size.X : 0;
     /// <summary>For the checks: the enemies whose bars stand in the picture and where, and those whose names do.</summary>
