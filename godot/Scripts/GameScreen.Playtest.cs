@@ -36,7 +36,8 @@ public static class UiTest
     /// <summary>Meta key for a short button's full words ("Move..." on a leader's card is "Move Nobody..."); the finder matches either.</summary>
     public const string FullName = "full_name";
 
-    static string TextOf(BaseButton b) => b.HasMeta(FullName) ? b.GetMeta(FullName).AsString() : b switch { Button x => x.Text ?? "", LinkButton l => l.Text ?? "", _ => "" };
+    /// <summary>A button's full words.</summary>
+    public static string TextOf(BaseButton b) => b.HasMeta(FullName) ? b.GetMeta(FullName).AsString() : b switch { Button x => x.Text ?? "", LinkButton l => l.Text ?? "", _ => "" };
 
     public static bool Has(Node root, string prefix) => Find<BaseButton>(root, prefix) != null;
 

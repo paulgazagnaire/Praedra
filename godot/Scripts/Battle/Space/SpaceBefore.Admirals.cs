@@ -31,8 +31,10 @@ public partial class SpaceBefore
     /// <summary>"All guns hit 22% harder.", once the rules count it; until then the ship.</summary>
     string Worth(string name, Rules.SpaceFleet fleet)
     {
-        if (name == "") return ""; int more = _data.Params.FightAdmirals ? _leaders[name].Leadership / _data.Params.AdmiralStep : 0; if (more > 0) return $"All guns hit {more}% harder."; if (fleet.Ships.IsEmpty) return ""; string ship = fleet.Ships.MaxBy(s => _data[s.Class].Cost).Class; return $"Aboard the {ship}."; // of two equal ones the first, as in the rules. rule: m7-space-battle §28.1
+        if (name == "") return ""; int more = _data.Params.FightAdmirals ? _leaders[name].Leadership / _data.Params.AdmiralStep : 0; if (more > 0) return $"All guns hit {more}% harder."; return fleet.Ships.IsEmpty ? "" : $"Aboard the {Flag(fleet, _data)}.";
     }
+    /// <summary>The class of the flagship; of two equal ones the first, as in the rules. rule: m7-space-battle §28.1</summary>
+    public static string Flag(Rules.SpaceFleet fleet, Rules.SpaceData data) => fleet.Ships.MaxBy(s => data[s.Class].Cost).Class;
     /// <summary>Whole points, so that all its dots are alike; a line under it while the pointer is there.</summary>
     void Portrait(string name, Rect2 box, bool over)
     {
