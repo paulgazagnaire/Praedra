@@ -12,6 +12,10 @@ internal sealed record FirstFight(int? Nobody, int? Nearest, int? Big, int? Late
 
     /// <summary>So many battles the mark that is met most narrowly could lose or win more; below 0 it is not met. What is not counted counts for nothing.</summary>
     public int Room => new[] { 8 - Nobody, Nearest - 3, 25 - Nearest, Big - 32, Late10 - 32, Late20 - 24, Big - 8 - Alone }.Min() ?? 0;
+    /// <summary>
+    /// Something is badly wrong with the fight, whatever the start: who does nothing wins half of it, or who plays well, even late, does not. Which start wins a few more is chance and no fault.
+    /// </summary>
+    public bool Alarm => Nobody > 20 || Nearest > 30 || Big < 25 || Late10 < 25 || Late20 < 20;
     public override string ToString() => string.Join(", ", new[] { ("nobody", Nobody), ("the nearest", Nearest), ("the big one", Big), ("10 s late", Late10), ("20 s late", Late20), ("without the Writ", Alone) }
         .Where(x => x.Item2 != null).Select(x => $"{x.Item1} {x.Item2}")) + $" of {Dice}; room {Room}";
 
