@@ -19,7 +19,7 @@ public partial class SpaceBefore : Control
     Rules.SpaceData _data; SpacePage _page; string _design; readonly Dictionary<string, Rules.SpaceGround> _grounds = new(StringComparer.Ordinal); (string Id, string Title)[] _places; ImmutableArray<Rules.SpaceFight> _fights;
     /// <summary>What is shown, and the player's own battle, which waits while he looks at another fight.</summary>
     SpaceChoice _now, _own; bool _surprise; string[] _last; ulong _fair = 1; readonly Random _dice = new();
-    public SpaceChoice Now => _now; public IReadOnlyList<string> Places => _places.Select(p => p.Id).ToArray(); public string[] Last => _last;
+    public SpaceChoice Now => _now; public IReadOnlyList<string> Places => _places.Select(p => p.Id).ToArray(); public string[] Last => _last; public Rules.SpaceData Data => _data;
 
     public override void _Ready()
     {
