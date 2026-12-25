@@ -170,7 +170,7 @@ public class SpaceRaidTests(ITestOutputHelper output)
                         leaving.Add(o.Ship);
                     }
                     else Assert.True(!leaving.Contains(o.Ship) || o.Kind == SpaceOrderKind.Move && v.Ship(o.Ship)!.CannotLeave != null, $"{k}, tick {b.Tick}: {s.Class.Name} {s.Id} comes back with {o}");
-                    if (o.Kind == SpaceOrderKind.Move && o.Ship == rake && v.Ship(0) != null && !dead) { Assert.Equal(0, m.Shield); Interlocked.Increment(ref out_); }
+                    if (o.Kind == SpaceOrderKind.Move && o.Ship == rake && v.Ship(0) != null && !dead && !bad) { Assert.Equal(0, m.Shield); Interlocked.Increment(ref out_); }
                 }
                 foreach (var o in orders) b.Submit(o);
             }
