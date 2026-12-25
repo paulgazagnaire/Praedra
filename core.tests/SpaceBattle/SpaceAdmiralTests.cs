@@ -205,6 +205,19 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         Assert.Equal(!leaves, b.Ships[hurt].Fate == ShipFate.Destroyed);
     }
 
+    // m7-space-battle T353: a Mender lies in the wall of The Storm and nobody leads it: the Mandate that came for it looks into the clouds and finds it; from outside a cloud nothing in it has been looked at
+    [Fact]
+    public void ItLooksIntoTheClouds()
+    {
+        var scene = Meet("storm", "Mandate", "Mender", 1, 0);
+        scene = scene with { Ships = scene.Ships.SetItem(1, scene.Ships[1] with { X = -2_949_000, Y = 2_350_000 }) };
+        var b = SB.Create(scene, Real, 1, false, true);
+        var head = new ComputerAdmiral(0, AdmiralGrade.Normal, 1);
+        while (b.FirstSight[0] < 0 && b.Tick < 3600) { b.Step(); foreach (var o in head.Think(b.View(0))) b.Submit(o); }
+        output.WriteLine($"found at {b.FirstSight[0] / 10} s");
+        Assert.InRange(b.FirstSight[0], 1, 3600);
+    }
+
     // m7-space-battle T307: nobody is there where it looks: after a minute its big ships go to the middle, and on the way it does not leave the field
     [Fact]
     public void WhoFindsNobodyGoesToTheMiddle()

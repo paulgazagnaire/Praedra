@@ -10,11 +10,13 @@ public sealed partial class ComputerAdmiral
     private const long ApartMm = 3_500_000;        // two that search keep so far apart
     private const int StaleS = 200;                // longer ago than this makes no difference
     private const long LookRockMm = 150_000;       // behind a rock of this size a ship is not seen
+    private const long HideMm = 400_000;           // a head of a cloud of this size hides a ship
     private const int PerKm = 9, NotThere = 60;    // points: what a kilometre of way costs, and a place where nobody can be yet
 
     private int _quietSince;
     private (long X, long Y)[] _squares = Array.Empty<(long, long)>();
     private int[] _lookedAt = Array.Empty<int>();
+    private ulong[] _clouds = Array.Empty<ulong>();   // which clouds a square lies in
     private readonly SortedDictionary<int, int> _square = new(); // by ship: the square it goes to
 
     private void Search()
@@ -68,9 +70,21 @@ public sealed partial class ComputerAdmiral
         for (long x = -most / GridMm * GridMm; x <= most; x += GridMm)
             for (long y = -most / GridMm * GridMm; y <= most; y += GridMm)
                 if (SpaceMath.Length(x, y) <= most && _p.View.Scene.RockCircles.All(r => SpaceMath.Length(r.X - x, r.Y - y) > r.R)) all.Add((x, y));
+        // a cloud hides whoever lies in it, and no square need fall into one: the biggest heads of each are places to look at too, not two near each other
+        foreach (var c in _p.View.Scene.Gas.SelectMany(g => g.Circles).OrderByDescending(c => c.R).ThenBy(c => c.X).ThenBy(c => c.Y))
+            if (c.R >= HideMm && SpaceMath.Length(c.X, c.Y) <= most && all.TrueForAll(q => GasAt(q) == 0 || SpaceMath.Length(q.Item1 - c.X, q.Item2 - c.Y) > c.R) && _p.View.Scene.RockCircles.All(r => SpaceMath.Length(r.X - c.X, r.Y - c.Y) > r.R)) all.Add((c.X, c.Y));
         _squares = all.ToArray();
+        _clouds = _squares.Select(GasAt).ToArray();
         _lookedAt = new int[_squares.Length];
         Array.Fill(_lookedAt, -StaleS * 10);
+    }
+
+    /// <summary>The clouds this place lies in, one bit each.</summary>
+    private ulong GasAt((long X, long Y) p)
+    {
+        ulong clouds = 0; int i = 0;
+        foreach (var g in _p.View.Scene.Gas) { if (g.Circles.Any(c => SpaceMath.Length(c.X - p.X, c.Y - p.Y) < c.R)) clouds |= 1UL << i; i++; }
+        return clouds;
     }
 
     private void LookAround()
@@ -78,7 +92,9 @@ public sealed partial class ComputerAdmiral
         for (int i = 0; i < _squares.Length; i++)
             foreach (var s in _p.Own)
             {
-                if (Picture.Far(s.Motion, _squares[i]) * 100 > (long)s.Class.SightMm * SightPercent || Behind(s.Motion, _squares[i])) continue;
+                long sight = s.Class.SightMm;
+                if (_clouds[i] != 0) sight = (_clouds[i] & GasAt((s.Motion.Xmm, s.Motion.Ymm))) == 0 ? 0 : sight * _p.View.Data.Params.GasSightPercent / 100; // from outside nobody sees into a cloud. rule: m7-space-battle §13.1
+                if (Picture.Far(s.Motion, _squares[i]) * 100 > sight * SightPercent || Behind(s.Motion, _squares[i])) continue;
                 _lookedAt[i] = _p.Tick;
                 break;
             }
