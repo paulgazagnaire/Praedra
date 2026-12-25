@@ -9,7 +9,7 @@ namespace PraedraViewer.Battle.Space;
 /// <summary>
 /// Stills of the new space battle for review: `-- --space-still FILE.png [view=fight|close|field] [turn=DEGREES] [step=1..7] [time=SECONDS] [off=gas,dots,specks,shadows,glow,edges,firelight,ships,bursts] [paint=1: only the hulls, in flat colours, for measuring] [sharp=0.75]`.
 /// Several views or turns with commas (fight and field share a scene, close has one of its own) make several stills, FILE-view-turn.png. sweep=N: N pictures a thirtieth of a second apart while the camera
-/// turns slowly from there (check L13). measure=N: nothing is saved; it prints how long a picture takes over N of them, on average and the fastest one (the machine's other work disturbs that least).
+/// turns slowly from there (check L13); move=slide,X,Z: it slides so many metres east and south instead, move=zoom,FROM,TO: it goes from so many metres across to so many (mark P11). measure=N: nothing is saved; it prints how long a picture takes over N of them, on average and the fastest one (the machine's other work disturbs that least).
 /// log=FILE: the battle of a log of the rules engine (`sim space run --log`) at time=SECONDS. film=N: N pictures from there, pace=SECONDS (a thirtieth) apart, one after the other as raw RGB into FILE (give it a pipe to a
 /// film maker); into FILE.csv: no pictures, but where every ship stands in them (picture, ship, metres east, metres north, degrees of its nose, degrees of its lean). times=SECONDS,SECONDS,...: the same with one picture for each of these moments. across=METRES look=X,Z (metres, east and south) follow=SHIP[,SHARE,SHIP] (the camera goes with a ship, or with the place that share of the way to a second one) paint=2: with the engines' flames. paint=3: only the thick cloud, white.
 /// slant=89.9: straight from above. hit=SECONDS: how old the hit on the Rake is in the target pictures' moment; with film=N it grows older; look=hit: straight at it.
@@ -22,12 +22,14 @@ namespace PraedraViewer.Battle.Space;
 /// field=Subpoena,20,60: a field that lets nobody leave, on from second 20 to 60; beam=Edict,Rake,30: a Hold beam that reaches out at 30 and holds from 33; both not in the log, to look at them.
 /// map=ID [wide=1]: one of the places (SpaceMap) with the four ships of the target picture; off=ships without them. outlines=ID: no picture, but its ground file for the rules is written from what is drawn (to=FILE: there).
 /// over=Charter: the place over a system of the map, with that system's planet. over=Charter@night;Ardlinn;...: one after the other, each at its place (or at map), FILE-Charter.png.
+/// lies=180: the place turned to the right by so much, as its system has it (0, 90, 180, 270), and the camera on the player's side; over=Agnaar@night@90;...: each its own, FILE-Agnaar-90.png. turn= is counted from there.
+/// turns=ID: no picture, but whether every stone of the rules is where the player sees it, however the place is turned (SpaceTurnCheck).
 /// outlines=FILE.csv: no picture, but where every rock cuts the height of the ships, and in FILE.json how it is drawn.
 /// fight and close with the four ships (step 4 to 6) show the very moment of the two target pictures, from their camera.
 /// </summary>
 public partial class SpaceStill : Control
 {
-    public string Path; SpaceScene _s; int _frame, _shot, _measure; ulong _from, _last, _fastest; bool _frozen, _sweeping; readonly List<(string view, float turn, string file)> _shots = new(); int _film; System.IO.Stream _out; (SpaceShip, float, SpaceShip)? _follow; bool _twice; SpaceDirector _lead; float _leadFrom; float[] _slide, _nearer, _south; float _across, _pace, _start, _hit; float[] _times; (SpaceShip Ship, float Across)[] _stops; bool _atHit;
+    public string Path; SpaceScene _s; int _frame, _shot, _measure; ulong _from, _last, _fastest; bool _frozen, _sweeping; readonly List<(string view, float turn, string file)> _shots = new(); int _film; System.IO.Stream _out; (SpaceShip, float, SpaceShip)? _follow; bool _twice; SpaceDirector _lead; Vector3 _slideFrom; float _leadFrom; float[] _slide, _nearer, _south; float _across, _pace, _start, _hit; float[] _times; (SpaceShip Ship, float Across)[] _stops; bool _atHit;
     static string Opt(string k, string d) => OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith(k + "="))?[(k.Length + 1)..] ?? d;
     static float F(string k, float d) => float.Parse(Opt(k, d.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
     const float SlowTurn = 6f / 30; // degrees a picture
@@ -38,8 +40,9 @@ public partial class SpaceStill : Control
         string stem = Path.EndsWith(".png") ? Path[..^4] : Path; bool many = views.Length * turns.Length > 1;
         foreach (string v in views) foreach (float t in turns) if (sweep > 0) for (int i = 0; i < sweep; i++) _shots.Add((v, t + i * SlowTurn, $"{stem}-{i:000}.png")); else _shots.Add((v, t, many ? $"{stem}-{v}-{t:0}.png" : stem + ".png"));
         if (Opt("outlines", "") is { Length: > 0 } id && !id.EndsWith(".csv")) { GD.Print(SpaceGroundFile.Write(SpaceMap.Of(id), Opt("to", null))); GetTree().Quit(); SetProcess(false); return; }
+        if (Opt("turns", "") is { Length: > 0 } turned) { GetTree().Quit(SpaceTurnCheck.All(turned) ? 0 : 1); SetProcess(false); return; }
         if (Opt("over", "") is { Length: > 0 } over && over.Contains(';')) { _overs = over.Split(';', StringSplitOptions.RemoveEmptyEntries); _views = (views, turns, stem); Next(); return; }
-        AddChild(_s = new SpaceScene()); var clock = Time.GetTicksMsec(); if (Opt("log", "") is { Length: > 0 } log) { var read = SpaceLog.Read(log); foreach (var f in Opt("field", "").Split(';', StringSplitOptions.RemoveEmptyEntries)) { var h = f.Split(','); int who = Array.FindIndex(read.Ships, q => q.Class == h[0]); for (int k = 1; k < h.Length; k++) read.Fields.Add((float.Parse(h[k], CultureInfo.InvariantCulture), who, k % 2 == 1)); } foreach (var b in Opt("beam", "").Split(';', StringSplitOptions.RemoveEmptyEntries)) { var h = b.Split(','); int Who(string c) => Array.FindIndex(read.Ships, q => q.Class == c); float at = float.Parse(h[2], CultureInfo.InvariantCulture); read.Beams.Add((at, Who(h[0]), Who(h[1]), SpaceLog.Grip.Reaches)); read.Beams.Add((at + 3, Who(h[0]), Who(h[1]), SpaceLog.Grip.Holds)); } foreach (var hit in Opt("lame", "").Split(';', StringSplitOptions.RemoveEmptyEntries)) { var h = hit.Split(','); read.Engines.Add((float.Parse(h[1], CultureInfo.InvariantCulture), Array.FindIndex(read.Ships, q => q.Class == h[0]), int.Parse(h[2]))); } _s.Build(read); } else if (Opt("sheet", "") is { Length: > 0 } sheet) Sheet(stem, sheet == "all" ? [.. SpaceShips.All] : sheet.Split(',')); else if (Opt("map", "") is { Length: > 0 } map) _s.Build(map, Opt("wide", "0") == "1", Opt("over", null)); else _s.Build(views[0] == "close"); GD.Print("built in " + (Time.GetTicksMsec() - clock) + " ms");
+        SpaceShipSize.Set((int)F("size", 100), false); AddChild(_s = new SpaceScene()); var clock = Time.GetTicksMsec(); if (Opt("log", "") is { Length: > 0 } log) { var read = SpaceLog.Read(log); foreach (var f in Opt("field", "").Split(';', StringSplitOptions.RemoveEmptyEntries)) { var h = f.Split(','); int who = Array.FindIndex(read.Ships, q => q.Class == h[0]); for (int k = 1; k < h.Length; k++) read.Fields.Add((float.Parse(h[k], CultureInfo.InvariantCulture), who, k % 2 == 1)); } foreach (var b in Opt("beam", "").Split(';', StringSplitOptions.RemoveEmptyEntries)) { var h = b.Split(','); int Who(string c) => Array.FindIndex(read.Ships, q => q.Class == c); float at = float.Parse(h[2], CultureInfo.InvariantCulture); read.Beams.Add((at, Who(h[0]), Who(h[1]), SpaceLog.Grip.Reaches)); read.Beams.Add((at + 3, Who(h[0]), Who(h[1]), SpaceLog.Grip.Holds)); } foreach (var hit in Opt("lame", "").Split(';', StringSplitOptions.RemoveEmptyEntries)) { var h = hit.Split(','); read.Engines.Add((float.Parse(h[1], CultureInfo.InvariantCulture), Array.FindIndex(read.Ships, q => q.Class == h[0]), int.Parse(h[2]))); } _s.Build(read); _lies = SpaceLog.Lies; } else if (Opt("sheet", "") is { Length: > 0 } sheet) Sheet(stem, sheet == "all" ? [.. SpaceShips.All] : sheet.Split(',')); else if (Opt("map", "") is { Length: > 0 } map) _s.Build(map, Opt("wide", "0") == "1", Opt("over", null), _lies = (int)F("lies", 0)); else _s.Build(views[0] == "close"); GD.Print("built in " + (Time.GetTicksMsec() - clock) + " ms");
         if (Opt("outlines", "") is { Length: > 0 } outlines) { System.IO.File.WriteAllText(outlines, _s.Outlines()); System.IO.File.WriteAllText(System.IO.Path.ChangeExtension(outlines, "json"), _s.Looks()); GetTree().Quit(); SetProcess(false); return; }
         _frozen = step < 7; _s.Now = F("time", 30.9f); if (Opt("map", "") == "") GD.Print(_s.Measured());
         _s.Set(new SpaceParts(step, !off.Contains("gas"), !off.Contains("dots"), !off.Contains("specks"), !off.Contains("shadows"), !off.Contains("glow"), !off.Contains("edges"), !off.Contains("firelight"), F("sharp", 1)));
@@ -52,17 +55,17 @@ public partial class SpaceStill : Control
         if (Opt("stops", "") is { Length: > 0 } stops) { var each = stops.Split(';').Select(v => v.Split(',')).ToArray(); _stops = each.Select(v => (_s.Ships.First(q => q.Kind.Name == v[0]), float.Parse(v[1], CultureInfo.InvariantCulture))).ToArray(); _times = each.Select(v => float.Parse(v[2], CultureInfo.InvariantCulture)).ToArray(); }
         if (Opt("events", "") is { Length: > 0 } events) { _events = new System.IO.StreamWriter(events); _s.Drawn = new(); } _twice = Opt("twice", "") == "guns"; _s.OnlyShot = (int)F("shot", 0);
         _leadFrom = F("leadfrom", _start); float[] Three(string n) => Opt(n, "") is { Length: > 0 } v ? v.Split(',').Select(q => float.Parse(q, CultureInfo.InvariantCulture)).ToArray() : null; _slide = Three("slide"); _nearer = Three("nearer"); _south = Three("south");
-        if (Opt("lead", "") == "whole") { _s.Turn = turns[0]; _lead = new SpaceDirector(_s.Log, _s.Ships.Select(q => q.Flight).ToArray(), _leadFrom, F("leadlong", F("film", 0) * _pace), _s.WholeView()) { Lower = F("lower", 0) }; GD.Print("camera: " + _lead); }
+        if (Opt("lead", "") == "whole") { _s.Turn = turns[0] + _lies; _lead = new SpaceDirector(_s.Log, _s.Ships.Select(q => q.Flight).ToArray(), _leadFrom, F("leadlong", F("film", 0) * _pace), _s.WholeView()) { Lower = F("lower", 0) }; GD.Print("camera: " + _lead); }
         _film = _times == null ? (int)F("film", 0) : _times.Length * (_twice ? 2 : 1); if (_film > 0) _out = new System.IO.FileStream(Path, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.Write);
     }
 
-    string[] _overs; int _overAt; (string[] Views, float[] Turns, string Stem) _views;
+    int _lies; string[] _overs; int _overAt; (string[] Views, float[] Turns, string Stem) _views;
     /// <summary>The next one of over=...;...</summary>
     bool Next()
     {
         if (_overs == null || _overAt == _overs.Length) return false; var (views, turns, stem) = _views; var p = _overs[_overAt++].Split('@'); if (_s != null) { RemoveChild(_s); _s.QueueFree(); }
-        AddChild(_s = new SpaceScene()); _s.Build(p.Length > 1 ? p[1] : Opt("map", null), Opt("wide", "0") == "1", p[0]); _s.Set(new SpaceParts((int)F("step", 7))); _s.Now = F("time", 30.9f); _s.Slant = F("slant", SpaceLook.Slant); _across = F("across", 0); if (Opt("off", "").Contains("ships")) _s.MakeBare();
-        _shots.Clear(); _shot = 0; bool many = views.Length * turns.Length > 1; foreach (string v in views) foreach (float t in turns) _shots.Add((v, t, $"{stem}-{p[0].Replace(' ', '-')}" + (many ? $"-{v}-{t:0}.png" : ".png"))); return true;
+        AddChild(_s = new SpaceScene()); _lies = p.Length > 2 ? int.Parse(p[2]) : (int)F("lies", 0); _s.Build(p.Length > 1 ? p[1] : Opt("map", null), Opt("wide", "0") == "1", p[0], _lies); _s.Set(new SpaceParts((int)F("step", 7))); _s.Now = F("time", 30.9f); _s.Slant = F("slant", SpaceLook.Slant); _across = F("across", 0); if (Opt("off", "").Contains("ships")) _s.MakeBare();
+        _shots.Clear(); _shot = 0; bool many = views.Length * turns.Length > 1; foreach (string v in views) foreach (float t in turns) _shots.Add((v, t, $"{stem}-{p[0].Replace(' ', '-')}" + (p.Length > 2 ? "-" + p[2] : "") + (many ? $"-{v}-{t:0}.png" : ".png"))); return true;
     }
 
     /// <summary>sheet=all or sheet=Edict,Ark,...: one picture of each class by itself in the battle's light, FILE-Edict.png, filling part=0.75 of the picture's width; a small ship and a fighter as big as a big one. swing=60: with every turret turned so far.</summary>
@@ -74,12 +77,18 @@ public partial class SpaceStill : Control
     void Show(int shot, float dt)
     {
         if (Opt("sheet", "") != "") { var one = _s.Ships.First(q => q.Kind.Name == _shots[shot].view); _s.Look = one.Home; _s.Only(one); _s.Across = Math.Max(one.Kind.Length, one.Kind.Size.X * 2.2f) / F("part", 0.8f); _s.Advance(dt, true); return; }
-        var (view, turn, _) = _shots[shot]; _s.Across = _across > 0 ? _across : view == "close" ? 4200 : view == "field" ? 0 : 10000; _s.Turn = turn;
+        var (view, turn, _) = _shots[shot]; _s.Across = _across > 0 ? _across : view == "close" ? 4200 : view == "field" ? 0 : 10000; _s.Turn = turn + _lies;
         if (_lead != null) (_s.Look, _s.Across) = _lead.At(_s.Now + dt - _leadFrom);
         if (_follow is var (a, share, b)) { Vector3 At(SpaceShip s) => s.Flight?.Place(_s.Now + dt) ?? s.Home; _s.Look = b == null ? At(a) : At(a).Lerp(At(b), share * Part(_slide)); }
         if (_south != null) { float far = 0; for (int i = 0; i + 2 < _south.Length; i += 3) far = Mathf.Lerp(far, _south[i + 2], Part([_south[i], _south[i + 1]])); _s.Look.Z += far; }
         if (_nearer != null) _s.Across = MathF.Exp(Mathf.Lerp(MathF.Log(_s.Across), MathF.Log(_nearer[2]), Part(_nearer)));
         float Part(float[] when) => when == null ? 1 : SpaceDirector.Soft((_s.Now + dt - _leadFrom - when[0]) / (when[1] - when[0]));
+        if (_sweeping && Opt("move", "") is { Length: > 0 } way) // marks P11: the same slow camera, but it slides or comes nearer instead of turning
+        {
+            var by = way.Split(','); float part = shot / (float)(_shots.Count - 1); _s.Turn = _shots[0].turn;
+            if (by[0] == "slide") { if (shot == 0) _slideFrom = _s.Look; _s.Look = _slideFrom + new Vector3(float.Parse(by[1], CultureInfo.InvariantCulture), 0, float.Parse(by[2], CultureInfo.InvariantCulture)) * part; }
+            else _s.Across = MathF.Exp(Mathf.Lerp(MathF.Log(float.Parse(by[1], CultureInfo.InvariantCulture)), MathF.Log(float.Parse(by[2], CultureInfo.InvariantCulture)), part));
+        }
         _s.Advance(dt, _frozen);
     }
     /// <summary>events=FILE: what every picture shows of the battle's events (picture, second, flash or impact or pass, number of the shot, which of its shells, pixels from the left and from the top).</summary>

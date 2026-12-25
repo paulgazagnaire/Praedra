@@ -112,7 +112,7 @@ public sealed partial class SpaceWar
                 var q = s.Shells[k]; var from = at * muzzle + side * (k - (rounds.Length - 1) * 0.5f); bool rock = s.End == SpaceLog.End.Rock, told = rock || q.Hit && s.End is not (SpaceLog.End.Gone or SpaceLog.End.Missed), strikes = told && (rock || Known(s.At, s.Lands)); Vector3 local = default, to;
                 if (rock) to = s.RockAt + side * (k - (rounds.Length - 1) * 0.5f);
                 else if (told && Craft(s.At)) to = foe.Origin;
-                else if (told) { var spot = new Vector3(0, 0, -q.Along * _k[s.At].Length); local = before != null && before[k].Local != default ? before[k].Local : _k[s.At].Strike(spot.Z, foe.Basis.Transposed() * (from - foe.Origin) - spot); to = foe * local; }
+                else if (told) { var spot = new Vector3(0, 0, -q.Along * _k[s.At].Length); local = before != null && before[k].Local != default ? before[k].Local : _k[s.At].Strike(spot.Z, foe.Basis.Inverse() * (from - foe.Origin) - spot); to = foe * local; }
                 else { float half = Body(s.At).Z * 0.5f, off = q.Miss != 0 ? q.Miss : (H(seed, k) < 0.5f ? -1 : 1) * 90; to = foe * new Vector3(0, 0, off > 0 ? -half - off : half - off); }
                 rounds[k] = new Round(from, to, local, s.Fired, s.Lands, told ? s.Lands : s.Lands + FliesOn, strikes, seed + k * 7, told && !strikes && s.Gun == SpaceLog.Gun.Heavy && _gas.Any(g => g.At.DistanceTo(new Vector2(to.X, to.Z)) < g.R));
             }

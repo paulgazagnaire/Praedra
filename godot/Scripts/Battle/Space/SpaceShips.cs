@@ -94,7 +94,7 @@ public static class SpaceShips
         byte[][] marks; if (own is JsonElement listed) k.Turrets = SpaceGuns.Find(parts, listed.GetProperty("turrets").EnumerateArray().Select(Turret).ToArray(), mid, out marks);
         else { k.Turrets = GuessTurrets(k); marks = new byte[parts.Count][]; }
         int far = parts.Min(p => p.Lods.Length); k.Meshes = new ArrayMesh[far + 1];
-        var faces = new Faces[(far + 1) * parts.Count]; System.Threading.Tasks.Parallel.For(0, faces.Length, j => { int l = j / parts.Count, i = j % parts.Count; faces[j] = Cut(parts[i], l == 0 ? parts[i].Idx : parts[i].Lods[l - 1], mid, marks[i], l < 2, k.Grown); });
+        var faces = new Faces[(far + 1) * parts.Count]; System.Threading.Tasks.Parallel.For(0, faces.Length, j => { int l = j / parts.Count, i = j % parts.Count; faces[j] = Cut(parts[i], l == 0 ? parts[i].Idx : parts[i].Lods[l - 1], mid, marks[i], true, k.Grown); }); // the far models have lit edges too, or a ship went dark in the very picture in which it changes its model
         for (int l = 0; l <= far; l++) { k.Meshes[l] = new ArrayMesh(); for (int i = 0; i < parts.Count; i++) Add(k.Meshes[l], faces[l * parts.Count + i]); }
         if (ring.Count > 0)
         {

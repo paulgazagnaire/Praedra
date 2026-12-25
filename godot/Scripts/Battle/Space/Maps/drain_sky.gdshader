@@ -52,7 +52,7 @@ vec3 stream(vec2 p, float r, inout float open) {
 }
 
 void fragment() {
-	vec3 eye = look_from / UNIT; vec2 q = layer(eye, normalize(half_ray(SCREEN_UV)), depth);
+	vec3 eye = sky_from * look_from / UNIT; vec2 q = layer(eye, normalize(sky_from * half_ray(SCREEN_UV)), depth);
 	vec3 d = normalize(vec3(q.x, -1.0, q.y)), e1 = -hole, side = d - hole * dot(d, hole); float far_side = length(side); vec3 e2 = side / max(far_side, 1e-5);
 	float a = atan(far_side, dot(d, hole)), u0 = across(a);
 	float round1 = atan(-dot(e1, up_disc), dot(e2, up_disc)); round1 = mod(round1, PI);

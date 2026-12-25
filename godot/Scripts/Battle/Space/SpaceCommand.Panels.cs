@@ -29,7 +29,7 @@ public partial class SpaceCommand
     void Lists()
     {
         float points = GetWindow().Size.X / Math.Max(1, Wide.X), dt = _step; bool there = !Over && _page == null && !Opening && !_films; _side = null; if (there && _overPanel && _ship.At(Pointer) is { Name: "side" } side) _side = (Rules.GunArc)side.Of;
-        _rowOver = there && _overPanel && _fleet.At(Pointer) is { Name: "ship" } row ? row.Of : -1; _onTop = there && (_balance.At(Pointer) is { Name: "clock" or "help" } || _wire.At(Pointer) is { Name: "fire" });
+        _rowOver = there && _overPanel && _fleet.At(Pointer) is { Name: "ship" } row ? row.Of : -1; _onTop = there && (_balance.At(Pointer) is { Name: "clock" or "help" or "follow" } || _wire.At(Pointer) is { Name: "fire" });
         ShowFace(dt, points); Stars();
         _fleet.Tell(there, dt, points, WriteFleet); _balance.Tell(_page == null && !Opening && !_films && _card is not { Visible: true }, dt, points, WriteBalance); _ship.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteShip); _orderBar.Tell(there && (Watching || _chosen.Any(i => _view.Ship(i) != null)), dt, points, WriteBar);
         LayNews(); _wire.Tell(_news.Count > 0 && _page == null && !Opening && (!_films || _clock < NewsStays), dt, points, WriteNews); var foe = there ? FoeShown() : -1; if (foe >= 0) _foeShown = foe; _foe.Tell(foe >= 0, dt, points, WriteFoe); var tag = there ? AtPointer() : null; _tagSays = tag is var (verb, rest, _) ? $"{verb} {rest}".Trim() : ""; _tag.Tell(tag != null && Speaks(tag.Value), _tag.On ? dt : 1, points, p => WriteTag(p, tag.Value)); _ringPane.Tell(MenuUp, 1, points, WriteMenu); ShineThrough(); _shade.Lay(points);
@@ -62,13 +62,13 @@ public partial class SpaceCommand
     void ShineThrough()
     {
         var behind = new List<(Vector2, Vector2)>(); var over = new[] { _ship, _fleet, _foe }.Where(q => q.On && q.Box.HasArea()).ToArray(); float flat = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), pixel = Pixel();
-        if (!Over && over.Length > 0) foreach (var s in _s.Ships) { if (!Here(s) || _chosen.Contains(s.Index)) continue; var at = Screen(s.Flight.Place(_clock)); float r = SpaceScene.SideRing(s.Kind) / pixel; var half = new Vector2(r, r * flat); if (over.Any(q => q.Box.Intersects(new Rect2(at - half, half * 2)))) behind.Add((at, half + Vector2.One * 22)); }
+        if (!Over && over.Length > 0) foreach (var s in _s.Ships) { if (!Here(s) || _chosen.Contains(s.Index)) continue; var at = Screen(Lifted(s.Index)); float r = SpaceScene.SideRing(s) / pixel; var half = new Vector2(r, r * flat); if (over.Any(q => q.Box.Intersects(new Rect2(at - half, half * 2)))) behind.Add((at, half + Vector2.One * 22)); }
         _shade.Open(behind); int on = Beneath(Pointer); foreach (var q in new[] { _ship, _fleet }) q.Stands = Mathf.MoveToward(q.Stands, on >= 0 && q.Box.HasPoint(Pointer) ? 0.3f : 1, _step / 0.2f);
     }
     bool OnPane(Vector2 p) => _panes.Any(q => q.Holds && q.On && q.Box.HasPoint(p));
 
     /// <summary>The circle a ship stands in, in the picture: its middle and how far it reaches.</summary>
-    (Vector2 Mid, float R) Ring(SpaceShip s) => (Screen(s.Node.Position), s.Kind.Length * RingWide / Pixel() * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)));
+    (Vector2 Mid, float R) Ring(SpaceShip s) => (Screen(s.Node.Position), s.Long * RingWide / Pixel() * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)));
     bool _ordered; // the player has given an order in this battle
     /// <summary>What the player has done himself, over all battles since the game was started. A line that tells him how goes for good once he has done it three times (57-played-by-hand, point 8); what a line says about the battle stays.</summary>
     static readonly Dictionary<string, int> _done = new(StringComparer.Ordinal); const int Knows = 3;
@@ -118,7 +118,7 @@ public partial class SpaceCommand
     {
         if (!_ready) return; if (!Over && _page == null) { DrawCrafts(on); DrawFar(on); DrawHurt(on); DrawFighterWords(on); }
         foreach (var (at, text, ink, middle) in _texts) Words(at, text, ink, middle); foreach (var at in _turning) on.DrawArc(at, 8, _real * 7, _real * 7 + 4.4f, 20, Colors.White, 2, true); _turning.Clear();
-        if (_left && _drawn && _grip == Grip.Box) { var r = new Rect2(_pressed, _mouse - _pressed).Abs(); on.DrawRect(r, new Color(Ui.You, 0.10f)); on.DrawRect(r, new Color(Ui.You, 0.9f), false, 1); }
+        if (_left && _drawn && _grip == Grip.Box && !Over) { var r = new Rect2(_pressed, _mouse - _pressed).Abs(); on.DrawRect(r, new Color(Ui.You, 0.10f)); on.DrawRect(r, new Color(Ui.You, 0.9f), false, 1); }
         DrawStars(on);
         DrawEdge(on);
         void Words(Vector2 at, string text, Color ink, bool middle)

@@ -6,6 +6,7 @@ param,Collective,base_draw_free_energy,4,"DEFAULT (AI trainer 2026-11-19): a dra
 param,Hand,economy_systems,14,DEFAULT (playable slice 2026-10-12)
 param,Hand,mines_per_system,2,DEFAULT (playable slice 2026-10-12)
 param,Hand,refineries_per_system,2,DEFAULT (playable slice 2026-10-12)
+param,Hand,extra_start_pairs,20,"Paul 2026-12-25 (""Build it into the main game, not behind a switch""): mine and refinery pairs added at the start, one per system, richest raw first after the economy systems; not scaled; m5-setup-and-victory §Starting forces"
 param,Hand,extra_yard_sites,1,DEFAULT (playable slice 2026-10-12)
 param,Hand,min_garrison,1,"Classic = 0 (B4 §6, [EXE-own] 0x51ab20); applies with the Classic setup, part B (GameSettings.MinGarrison 0 with HqFixedForces); 1 until then (playable-slice DEFAULT 2026-10-12)"
 param,Hand,base_regiments,6,DEFAULT (playable slice 2026-10-12)
@@ -16,6 +17,7 @@ param,Hand,start_refined,600,"Paul 2026-12-20 (""Implement refined doubled at th
 param,Collective,economy_systems,14,DEFAULT (playable slice 2026-10-12)
 param,Collective,mines_per_system,2,DEFAULT (playable slice 2026-10-12)
 param,Collective,refineries_per_system,2,DEFAULT (playable slice 2026-10-12)
+param,Collective,extra_start_pairs,10,"Paul 2026-12-25 (""Build it into the main game, not behind a switch""): mine and refinery pairs added at the start, one per system, richest raw first after the economy systems; not scaled; m5-setup-and-victory §Starting forces"
 param,Collective,extra_yard_sites,1,DEFAULT (playable slice 2026-10-12)
 param,Collective,min_garrison,1,"Classic = 0 (B4 §6, [EXE-own] 0x51ab20); applies with the Classic setup, part B (GameSettings.MinGarrison 0 with HqFixedForces); 1 until then (playable-slice DEFAULT 2026-10-12)"
 param,Collective,base_regiments,6,DEFAULT (playable slice 2026-10-12)

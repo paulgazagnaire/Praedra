@@ -42,7 +42,7 @@ public sealed record SpacePlanet
     public float NightLost { get; init; }
     public RingLook Ring { get; init; }
     /// <summary>It is the planet (or a moon) of the system one fights at: over a system it keeps its place, its size and how bright it is, everything else is the system's (<see cref="SpaceHome"/>).</summary>
-    public bool Home { get; init; } internal bool IsMoon { get; init; } internal PlanetLook Look { get; init; }
+    public bool Home { get; init; } internal bool IsMoon { get; init; } internal bool Relief { get; init; } internal PlanetLook Look { get; init; }
     /// <summary>How bright a system's planet is here if it is neither light nor dark by itself (a dark one comes out darker, a white one lighter, but not by much); 0: as <see cref="Bright"/>.</summary>
     public float HomeBright { get; init; }
     /// <summary>Where its day comes from if not from the place's sun: a world close below may have its night under the field while the ships are still in the sun.</summary>
@@ -78,7 +78,9 @@ public sealed record RingLook
 public sealed record SpaceMoon
 {
     public Vector3 At { get; init; } = new(-40000, -70000, 20000); public float Radius { get; init; } = 5000; public int Seed { get; init; } = 1; public Vector3[] Colours { get; init; } = [Ink.Of("#3b3a40"), Ink.Of("#75706c"), Ink.Of("#a8a094")]; public float Craters { get; init; } = 0.8f; public float Bright { get; init; } = 1; public bool Home { get; init; } = true;
-    internal SpacePlanet Ball => new() { Home = Home, IsMoon = true, At = At, Radius = Radius, Seed = Seed, Kind = PlanetKind.Dry, Colours = [Colours[0], Colours[0].Lerp(Colours[1], 0.5f), Colours[1], Colours[1].Lerp(Colours[2], 0.5f), Colours[2]], Scale = 1.6f, Mountains = 0.7f, Craters = Craters, Clouds = 0, Air = Vector3.Zero, Bright = Bright, Dusk = Colours[1] };
+    /// <summary>It is looked at from near enough to have craters with rims and shadows (<see cref="SpaceMoonSkin"/>); the first colour is then that of its dark plains, the other two its high ground.</summary>
+    public bool Relief { get; init; }
+    internal SpacePlanet Ball => new() { Home = Home, IsMoon = true, Relief = Relief, At = At, Radius = Radius, Seed = Seed, Kind = PlanetKind.Dry, Colours = [Colours[0], Colours[0].Lerp(Colours[1], 0.5f), Colours[1], Colours[1].Lerp(Colours[2], 0.5f), Colours[2]], Scale = 1.6f, Mountains = 0.7f, Craters = Craters, Clouds = 0, Air = Vector3.Zero, Bright = Bright, Dusk = Colours[1] };
 }
 
 /// <summary>Another sun, or a thing that shines, far below the field: a disc with a glow round it. Way: the direction one looks to see it (y below 0). Size in degrees across.</summary>
@@ -93,7 +95,7 @@ public sealed record StarsLook { public int Many { get; init; } = 36000; public 
 public sealed class SpaceSky
 {
     /// <summary>The place's sun and gas, for whoever wants to match them.</summary>
-    public SunLook Sun { get; init; } public GasLook Gas { get; init; }
+    public SunLook Sun { get; private set; } = new(); public GasLook Gas { get; init; }
     public StarsLook Stars { get; set; } = new();
     /// <summary>The place draws its whole sky itself (<see cref="SkyPlace"/>): no far sky, no stars, no planets of the common kind.</summary>
     public bool Own { get; set; }
@@ -108,6 +110,14 @@ public sealed class SpaceSky
     public void Add(SpacePlanet p) => Planets.Add(p);
     public void Add(SpaceMoon m) => Planets.Add(m.Ball);
     public void Add(SpaceShine s) => Shines.Add(s);
+    public SpaceSky(SunLook sun) => Sun = sun;
+    /// <summary>All of it as a player sees it who comes from another side (<see cref="SpacePlace.Lies"/>): planets, moons, suns and far clouds go round with him, the many small stars stay.</summary>
+    public void Turn(int lies)
+    {
+        if (lies == 0) return; var on = new Basis(Vector3.Up, Mathf.DegToRad(lies)); var back = on.Transposed(); Sun = Sun.Over(lies);
+        for (int i = 0; i < Planets.Count; i++) Planets[i] = Planets[i] with { At = on * Planets[i].At, Day = Planets[i].Day is { } day ? on * day : null }; for (int i = 0; i < Shines.Count; i++) Shines[i] = Shines[i] with { Way = on * Shines[i].Way };
+        if (Far is { } far) Far = d => far(back * d); if (StarsSeen is { } seen) StarsSeen = d => seen(back * d);
+    }
 
     /// <summary>The sky a place gets when it says nothing: two families of faint clouds, one the gas's own colour and one across from it, and lanes of dust that nothing shines through.</summary>
     public static (Func<Vector3, Vector3> Far, Func<Vector3, float> Seen) Plain(Vector3 near, Vector3 far, int seed, float strong = 1)
