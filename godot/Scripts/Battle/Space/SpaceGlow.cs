@@ -31,7 +31,7 @@ public static class SpaceGlow
         var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = mesh, InstanceCount = all.Length }; for (int i = 0; i < all.Length; i++) { mm.SetInstanceTransform(i, all[i].At); mm.SetInstanceColor(i, all[i].Ink); }
         var n = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader(shader), RenderPriority = at }), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = Everywhere }; root.AddChild(n); return n;
     }
-    static ArrayMesh Sheet(Vector3[] v, Vector3[] n, Vector2[] uv, int[] ix) { var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = v; if (n != null) a[(int)Mesh.ArrayType.Normal] = n; if (uv != null) a[(int)Mesh.ArrayType.TexUV] = uv; a[(int)Mesh.ArrayType.Index] = ix; var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a); return m; }
+    static ArrayMesh Sheet(Vector3[] v, Vector3[] n, Vector2[] uv, int[] ix) { var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = v; if (n != null) a[(int)Mesh.ArrayType.Normal] = n; if (uv != null) a[(int)Mesh.ArrayType.TexUV] = uv; a[(int)Mesh.ArrayType.Index] = ix; var m = new ArrayMesh(); m.Fill(Mesh.PrimitiveType.Triangles, a); return m; }
 
     /// <summary>The halos of lamps. strong: 1 for a lamp among many.</summary>
     public static void Lamps(Node3D root, SpaceSeen seen, IEnumerable<SpaceLit> lamps, float strong = 1)

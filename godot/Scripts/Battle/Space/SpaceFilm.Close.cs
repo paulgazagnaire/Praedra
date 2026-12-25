@@ -27,7 +27,7 @@ public partial class SpaceFilm
     {
         var seeds = Opt("seeds", "1,3").Split(',').Select(int.Parse).ToArray(); for (int seed = seeds[0]; seed <= seeds[1]; seed++)
         {
-            foreach (int i in Anew((ulong)seed, seed % 2 == 0)) yield return i; foreach (int i in Pan(new Vector2(Any(-60, 60), Any(-40, 40)), 0.4f)) yield return i; Hit(Key.Space); while (!_c.Paused || !Foes().Any()) { yield return 0; if (_c.Clock > 120) break; } Check("the battle stops at the first contact", _c.Paused, $"seed {seed}"); if (!_c.Paused) continue; bool sent = false;
+            foreach (int i in Anew((ulong)seed, seed % 2 == 0)) yield return i; foreach (int i in Pan(new Vector2(Any(-60, 60), Any(-40, 40)), 0.4f)) yield return i; if (_c.Paused) Hit(Key.Space); /* whoever attacks and is told nothing has no opening to skip: the clock runs already */ while (!_c.Paused || !Foes().Any()) { yield return 0; if (_c.Clock > 120) break; } Check("the battle stops at the first contact", _c.Paused, $"seed {seed}"); if (!_c.Paused) continue; bool sent = false;
             var away = new Dictionary<int, float>(); float worst = 0, near = 1e9f, wide = 0, runs = 0, stands = 0, seconds = 0, sum = 0, shows = -1, since = 0; string where = "", whence = ""; float lost = 0, most = 0; int wreck = -1, kills = 0; bool kept = true, wrong = false, seen = true, quiet = true; var was = _c.Eye.Look; float width = _c.Eye.Across; int shot = 0; bool settled = false;
             while (View.Result == null && _c.Clock < 900)
             {

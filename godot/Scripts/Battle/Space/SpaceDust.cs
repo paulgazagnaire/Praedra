@@ -20,7 +20,7 @@ public partial class SpaceDust : MeshInstance3D
             int o = i * 4; ix[i * 6] = o; ix[i * 6 + 1] = o + 1; ix[i * 6 + 2] = o + 2; ix[i * 6 + 3] = o + 1; ix[i * 6 + 4] = o + 3; ix[i * 6 + 5] = o + 2;
         }
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max); arrays[(int)Mesh.ArrayType.Vertex] = v; arrays[(int)Mesh.ArrayType.TexUV] = uv; arrays[(int)Mesh.ArrayType.Custom0] = c; arrays[(int)Mesh.ArrayType.Index] = ix;
-        var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift));
+        var m = new ArrayMesh(); m.Fill(Mesh.PrimitiveType.Triangles, arrays, (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift));
         Mesh = m; MaterialOverride = mat; CastShadow = ShadowCastingSetting.Off; CustomAabb = new Aabb(new Vector3(-reach, -400, -reach), new Vector3(reach * 2, 4000, reach * 2));
     }
 }

@@ -76,7 +76,7 @@ public sealed class Moon : SpaceMap
             int first = v.Count; for (int i = 0; i <= N; i++) { float on = Mathf.Lerp(from, to, i / (float)N); var at = Bow(on, out var up, out _); float half = 1900 * (0.25f + MathF.Abs(on)); v.Add(at - up * half); v.Add(at + up * half); uv.Add(new Vector2(on, 0)); uv.Add(new Vector2(on, 1)); }
             for (int i = 0; i < N; i++) { int a = first + i * 2; ix.AddRange([a, a + 1, a + 2, a + 1, a + 3, a + 2]); }
         }
-        var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max); arrays[(int)Mesh.ArrayType.Vertex] = v.ToArray(); arrays[(int)Mesh.ArrayType.TexUV] = uv.ToArray(); arrays[(int)Mesh.ArrayType.Index] = ix.ToArray(); var mesh = new ArrayMesh(); mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays); return mesh;
+        var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max); arrays[(int)Mesh.ArrayType.Vertex] = v.ToArray(); arrays[(int)Mesh.ArrayType.TexUV] = uv.ToArray(); arrays[(int)Mesh.ArrayType.Index] = ix.ToArray(); var mesh = new ArrayMesh(); mesh.Fill(Mesh.PrimitiveType.Triangles, arrays); return mesh;
     }
 
     public override void More(Node3D root, SpaceSeen seen)

@@ -500,7 +500,7 @@ public partial class BattleBench : Control
     {
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = v; arrays[(int)Mesh.ArrayType.Index] = idx;
-        var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        var m = new ArrayMesh(); m.Fill(Mesh.PrimitiveType.Triangles, arrays);
         var mat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = c, CullMode = BaseMaterial3D.CullModeEnum.Disabled, VertexColorUseAsAlbedo = instanceColour };
         if (blend) { mat.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; mat.BlendMode = BaseMaterial3D.BlendModeEnum.Add; }
         m.SurfaceSetMaterial(0, mat);
@@ -519,7 +519,7 @@ public partial class BattleBench : Control
         }
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = pts.ToArray();
-        var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Lines, arrays);
+        var m = new ArrayMesh(); m.Fill(Mesh.PrimitiveType.Lines, arrays);
         m.SurfaceSetMaterial(0, new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = new Color(1, 1, 1, 0.05f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha });
         return new MeshInstance3D { Mesh = m, Name = "Grid" };
     }
