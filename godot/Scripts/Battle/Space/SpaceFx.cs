@@ -10,12 +10,13 @@ public partial class SpaceFx : MultiMeshInstance3D
     readonly float[] _buf = new float[Most * Stride]; int _n; readonly ShaderMaterial _mat;
     public int Count => _n;
 
-    public SpaceFx()
+    public SpaceFx(SunLook sun)
     {
         _mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_fx"), RenderPriority = 10 }; _mat.Put("noise", SpaceLook.Noise);
         var quad = new QuadMesh { Size = new Vector2(2, 2), Material = _mat };
         Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = quad, InstanceCount = Most, VisibleInstanceCount = 0 };
         CustomAabb = new Aabb(new Vector3(-60000, -5000, -60000), new Vector3(120000, 10000, 120000)); CastShadow = ShadowCastingSetting.Off;
+        _mat.SetShaderParameter("sun_dir", sun.Way); _mat.SetShaderParameter("sun_colour", sun.Colour * sun.Strength); // the plates lie in it
     }
 
     /// <summary>Everything drawn from now on is only so much there (1: all of it).</summary>
@@ -40,6 +41,10 @@ public partial class SpaceFx : MultiMeshInstance3D
     public void Piece(Vector3 tail, Vector3 head, float w0, float w1, Vector3 c, float a = 1) => Put(tail, head - tail, w0, w1, c, a, 2, 0, 1, 0);
     /// <summary>The thin wavering trail of a shell; it is brightest at the shell.</summary>
     public void Trail(Vector3 end, Vector3 shell, float w0, float w1, Vector3 c, float a, float seed, float waver) => Put(end, shell - end, w0, w1, c, a, 3, seed, waver, 0);
+    /// <summary>Gas that shoots out of a hole and spreads until it is gone; fire: how much of it burns.</summary>
+    public void Leak(Vector3 hole, Vector3 end, float half, Vector3 c, float a, float seed, float fire) => Put(hole, end - hole, half, half, c, a, 5, seed, fire, 0);
+    /// <summary>A piece of hull that tumbles: its middle and its two half sides, as they lie in space at this moment; hot: how much its torn edge still glows.</summary>
+    public void Plate(Vector3 at, Vector3 x, Vector3 y, Vector3 c, float a, float seed, float hot) { int n = _n; Put(at, x, y.X, y.Y, c, a, 6, seed, hot, 0); if (_n > n) _buf[n * Stride + 9] = y.Z; }
     /// <summary>A puff of fire (heat 1 and more is white-hot) or, cold, of smoke in the given colour.</summary>
     public void Puff(Vector3 p, float r, Vector3 smoke, float a, float seed, float heat, float turn = 0, float soft = 30) => Put(p, Vector3.Right, r, turn, smoke, a, 4, seed, heat, soft);
 }
