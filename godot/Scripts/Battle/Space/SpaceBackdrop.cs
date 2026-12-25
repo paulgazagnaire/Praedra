@@ -95,6 +95,8 @@ public sealed partial class SpaceBackdrop : Node3D
     ShaderMaterial _starMat; (Vector3 At, float Radius)[] _globeAt = [];
     /// <summary>All but the stars is drawn in dots and small (<see cref="SpaceBehind"/>).</summary>
     public void Hang(SpaceBehind small, bool gas) { if (_starMat != null) _starMat.RenderPriority = gas ? -60 : -71; /* without gas a place may have a sheet of its own at -70 over them */ foreach (var n in new[] { _far, _globes, _shines }) small.Take(n); }
+    /// <summary>One more ball that hides the stars.</summary>
+    public void Ball(Vector3 at, float radius) => _globeAt = [.. _globeAt, (at, radius)];
     /// <summary>Before every picture: which part of the stars the planets hide from here.</summary>
     public void Follow(Vector3 eye) { if (_starMat == null) return; int n = Math.Min(6, _globeAt.Length); var b = new Vector4[6]; for (int i = 0; i < n; i++) { var to = _globeAt[i].At - eye; float far = to.Length(), k = _globeAt[i].Radius / far; to /= far; b[i] = new Vector4(to.X, to.Y, to.Z, MathF.Sqrt(Math.Max(0, 1 - k * k))); } _starMat.SetShaderParameter("balls", b); _starMat.SetShaderParameter("ball_n", n); }
     readonly Node3D _far = new(), _stars = new(), _globes = new(), _shines = new();
