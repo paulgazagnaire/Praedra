@@ -111,4 +111,8 @@ public sealed class SpaceSeen
     internal readonly List<ShaderMaterial> Dressed = new(); internal Action<ShaderMaterial> Dresser;
     /// <summary>A material of this place gets everything the shared includes ask for, now and whenever it changes: sun, gas colours, the shadows of the bodies, the light of fire, the size of the dots, the drift.</summary>
     public T Dress<T>(T m) where T : ShaderMaterial { Dressed.Add(m); Dresser?.Invoke(m); return m; }
+    internal SpaceBehind Small;
+    /// <summary>For everything that is drawn in dots and lies under the field: this node and all under it is worked out once per dot instead of once per pixel (<see cref="SpaceBehind"/>), a ninth of the work on a fine screen. Call it when its
+    /// materials have their shaders (SpaceLook.Shader).</summary>
+    public T Behind<T>(T node) where T : Node { Small.Take(node); return node; }
 }

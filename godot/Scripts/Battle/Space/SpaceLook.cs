@@ -54,9 +54,12 @@ public static class SpaceLook
                 foreach (string d in without) code = code.Insert(at, "#define " + d + "\n");
                 s = new Shader { Code = code };
             }
-            return _shaders[key] = s;
+            _named[s] = (name, without); return _shaders[key] = s;
         }
     }
+    static readonly Dictionary<Shader, (string Name, string[] Without)> _named = new();
+    /// <summary>The same shader with one more switch.</summary>
+    public static Shader With(Shader s, string more) { (string Name, string[] Without) was; lock (_shaders) was = _named[s]; return was.Without.Contains(more) ? s : Shader(was.Name, [.. was.Without, more]); }
 
     // ---------------------------------------------------------------- noise pictures
 
