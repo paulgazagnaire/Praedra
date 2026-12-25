@@ -210,7 +210,7 @@ public sealed partial class SimpleAi
     /// <summary>The endgame load: HandEndgameRegiments, or HandHoldMax with HandHoldLanding. rule: ai tuning, SimpleAiParams.HandHoldLanding.</summary>
     private int EndgameLoad => _p.HandHoldLanding ? Math.Max(_p.HandEndgameRegiments, _p.HandHoldMax) : _p.HandEndgameRegiments;
 
-    private bool Pending(Fleet f) => _h.Bombardment.HasPending(f.Id) || _h.Assault.HasPending(f.Id);
+    private bool Pending(Fleet f) => _pursuing.Contains(f.Id) || _h.Bombardment.HasPending(f.Id) || _h.Assault.HasPending(f.Id);
 
     private int _offensives = -1;
     /// <summary>
@@ -234,7 +234,8 @@ public sealed partial class SimpleAi
 
     private bool Move(Fleet f, string dest)
     {
-        if (f.At == null || dest == f.At || f.Transit != null) return false;
+        if (f.At == null || dest == f.At || f.Transit != null || _pursuing.Contains(f.Id)) return false;
+        if (_h.Pursuits.HuntOf(f) != null) return false; // rule: m7-pursuit §4: its drives are hot, and it knows (it was told)
         int speed = _h.Fleets.SpeedOf(f);
         var path = _h.Fleets.FindPath(f.At, dest, speed);
         if (speed <= 0 || !path.Ok) return false;

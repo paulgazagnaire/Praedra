@@ -10,7 +10,7 @@ public sealed class Harvested : SpaceMap
 {
     public override string Id => "harvested";
     public override string Title => "The Harvested World";
-    public override string Words => "Ribs of a dead world make long lanes. You see along your own; every gap to the next lies under fire.";
+    public override string Words => "Long lanes between dead ribs. Every gap lies under fire.";
 
     /// <summary>Low, through sulphur dust.</summary>
     public override SunLook Sun { get; } = new() { From = 62, Up = 20, Colour = new(1.0f, 0.90f, 0.62f), Strength = 1.25f, Above = new(0.062f, 0.060f, 0.056f), Below = new(0.085f, 0.064f, 0.030f) };
