@@ -16,9 +16,9 @@ public static class SpaceChart
     public readonly record struct Quiet(Rect2 At, float Fade);
 
     /// <summary>The chart. mid and radius: where the field lies in the picture; dot: how wide a dot of the ground is; beyond: how far the ground goes on past the field, in radii, until only dots and then nothing is left of it (0: it ends there).</summary>
-    public static Image Paint(SpacePage.Place look, Rules.SpaceGround ground, Vector2I size, Vector2 mid, float radius, int dot, float beyond, params Quiet[] quiet)
+    public static Sheet Paint(SpacePage.Place look, Rules.SpaceGround ground, Vector2I size, Vector2 mid, float radius, int dot, float beyond, params Quiet[] quiet)
     {
-        int w = size.X, h = size.Y; var px = new byte[w * h * 4]; float k = radius / (ground.RadiusMm / 1000f); var high = new float[w * h]; var cloud = new float[w * h]; float most = 0; const float Rise = 0.62f, SunX = -0.72f, SunY = -0.69f, Slope = 0.62f;
+        int w = size.X, h = size.Y; var sheet = new Sheet(w, h); var px = sheet.Rgba; float k = radius / (ground.RadiusMm / 1000f); var high = new float[w * h]; var cloud = new float[w * h]; float most = 0; const float Rise = 0.62f, SunX = -0.72f, SunY = -0.69f, Slope = 0.62f;
         // the stones: every circle a dome, the highest counts, then grain on it
         foreach (var rock in ground.Rocks) foreach (var c in rock.Circles)
         {
@@ -58,7 +58,7 @@ public static class SpaceChart
         }
         // where the field ends: dots, as on the field itself
         int marks = beyond > 0 ? 180 : 48; for (int i = 0; i < marks; i++) { float a = i * Mathf.Tau / marks; int x = (int)(mid.X + MathF.Cos(a) * radius), y = (int)(mid.Y + MathF.Sin(a) * radius), big = beyond > 0 && i % 15 == 0 ? 2 : 1; for (int dy = 0; dy < big; dy++) for (int dx = 0; dx < big; dx++) if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h) Set(x + dx, y + dy, big > 1 ? Look.Muted : new Color("45557f")); }
-        return Image.CreateFromData(w, h, false, Image.Format.Rgba8, px);
+        return sheet;
 
         void Set(int x, int y, Color c) { int i = (y * w + x) * 4; px[i] = (byte)(Math.Clamp(c.R, 0, 1) * 255); px[i + 1] = (byte)(Math.Clamp(c.G, 0, 1) * 255); px[i + 2] = (byte)(Math.Clamp(c.B, 0, 1) * 255); px[i + 3] = (byte)(c.A * 255); }
         void Put(int cx, int cy, Color c) { if (beyond <= 0) { float u = ((cx + 0.5f) * dot - mid.X) / radius, v = ((cy + 0.5f) * dot - mid.Y) / radius; if (u * u + v * v > 1.0f) c = Colors.Transparent; } for (int y = cy * dot; y < Math.Min(h, (cy + 1) * dot); y++) for (int x = cx * dot; x < Math.Min(w, (cx + 1) * dot); x++) Set(x, y, c); }
@@ -77,12 +77,12 @@ public static class SpaceChart
     }
 
     /// <summary>On a small chart: from where the two sides come, the player's below in blue.</summary>
-    public static Image Arrows(Image im, Rules.SpaceGround g, float radius)
+    public static Sheet Arrows(Sheet im, Rules.SpaceGround g, float radius)
     {
-        float mid = im.GetWidth() / 2f; for (int side = 0; side < 2; side++)
+        float mid = im.Wide / 2f; for (int side = 0; side < 2; side++)
         {
             var s = g.Sides[side]; float k = radius / g.RadiusMm, a = s.Heading / 1e6f * Mathf.Pi / 180; var to = new Vector2(MathF.Sin(a), -MathF.Cos(a)); var at = new Vector2(mid + s.X * k, mid - s.Y * k); var ink = side == 0 ? Ui.You : Ui.Enemy;
-            for (int y = 0; y < im.GetHeight(); y++) for (int x = 0; x < im.GetWidth(); x++) { var p = new Vector2(x + 0.5f, y + 0.5f) - at; float along = p.Dot(to), across = Math.Abs(p.Dot(to.Orthogonal())); if (along is > -4 and < 5 && across < (5 - along) * 0.62f) im.SetPixel(x, y, ink); else if (along is > -5.5f and < 7.5f && across < (7.5f - along) * 0.62f) im.SetPixel(x, y, new Color("07080d")); }
+            for (int y = 0; y < im.High; y++) for (int x = 0; x < im.Wide; x++) { var p = new Vector2(x + 0.5f, y + 0.5f) - at; float along = p.Dot(to), across = Math.Abs(p.Dot(to.Orthogonal())); if (along is > -4 and < 5 && across < (5 - along) * 0.62f) im.Set(x, y, ink); else if (along is > -5.5f and < 7.5f && across < (7.5f - along) * 0.62f) im.Set(x, y, new Color("07080d")); }
         }
         return im;
     }

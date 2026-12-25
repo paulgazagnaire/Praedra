@@ -10,7 +10,7 @@ public partial class SpaceCommand
 {
     int _puts = -1; (long X, long Y)? _putAt; int _putTurn; bool _hasPut; const int TurnStep = 15; // the ship on the pointer, where it would stand, how far it was turned meanwhile (degrees); he has done it once in this battle
     /// <summary>The player's side was here first, and the clock has not started.</summary>
-    public bool CanPlace => _ready && !Opening && !_begun && !Over && _page == null && Chase == null && _view.Tick == 0 && _view.Scene.Places == Side;
+    public bool CanPlace => _ready && !Watching && !Opening && !_begun && !Over && _page == null && Chase == null && _view.Tick == 0 && _view.Scene.Places == Side;
     /// <summary>For the checks: the ship that hangs on the pointer, or -1.</summary>
     public int Puts => _puts;
 

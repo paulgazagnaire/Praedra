@@ -20,8 +20,8 @@ public sealed record BuiltLook
 
     public ShaderMaterial Material()
     {
-        var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_built") }; m.SetMeta("shader", "space_built"); m.SetShaderParameter("steel", SpaceLook.Noise); m.SetShaderParameter("rust_a", RustA); m.SetShaderParameter("rust_b", RustB); m.SetShaderParameter("rust_mix", Mix); m.SetShaderParameter("dust", new Vector4(Dust.X, Dust.Y, Dust.Z, Dusty));
-        m.SetShaderParameter("sun_strength", Sun); m.SetShaderParameter("fill", Fill); m.SetShaderParameter("sink", Sink); return m;
+        var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_built") }; m.SetMeta("shader", "space_built"); m.Put("steel", SpaceLook.Noise); m.Put("rust_a", RustA); m.Put("rust_b", RustB); m.Put("rust_mix", Mix); m.Put("dust", new Vector4(Dust.X, Dust.Y, Dust.Z, Dusty));
+        m.Put("sun_strength", Sun); m.Put("fill", Fill); m.Put("sink", Sink); return m;
     }
 }
 
@@ -40,7 +40,7 @@ public static class SpaceBuilt
     /// <summary>The same things as scenery far below the ships, many at once: they fade into the haze of the place with their depth. least: how much of them the haze has taken already where it begins (0 to 1); from, gone: metres under the ships.</summary>
     public static void Below(Node3D root, SpaceSeen seen, SpaceForm form, ShaderMaterial skin, Vector3 haze, float least, float from, float gone, params Transform3D[] at)
     {
-        const float U = SpaceLook.Unit; var file = (string)skin.GetMeta("shader"); var m = (ShaderMaterial)skin.Duplicate(); m.Shader = SpaceLook.Shader(file, "DEEP"); m.SetShaderParameter("deep_from", from / U); m.SetShaderParameter("deep_gone", gone / U); m.SetShaderParameter("deep_ink", haze); m.SetShaderParameter("deep_least", least); seen.Dress(m);
+        const float U = SpaceLook.Unit; var file = (string)skin.GetMeta("shader"); var m = (ShaderMaterial)skin.Duplicate(); m.Shader = SpaceLook.Shader(file, "DEEP"); m.Put("deep_from", from / U); m.Put("deep_gone", gone / U); m.Put("deep_ink", haze); m.Put("deep_least", least); seen.Dress(m);
         foreach (var t in at) root.AddChild(new MeshInstance3D { Mesh = form.Mesh, Transform = t, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true, ExtraCullMargin = 16000 });
     }
     /// <summary>A place for <see cref="Below"/>: metres to the east and north, metres under the ships, how large, turned to a heading and rolled (degrees).</summary>
@@ -52,12 +52,12 @@ public static class SpaceBuilt
         var quad = new ArrayMesh(); var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = new Vector3[] { new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0) }; a[(int)Mesh.ArrayType.Index] = new[] { 0, 1, 2, 0, 2, 3 }; quad.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
         var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = quad, InstanceCount = many }; var buf = new float[many * 12]; var r = SpaceLook.Rng(seed);
         for (int i = 0; i < many; i++) { float w = (float)(r() * Math.Tau), far = seen.Radius * 1.25f * MathF.Sqrt((float)r()), s = size.Least + (size.Most - size.Least) * MathF.Pow((float)r(), 4); buf[i * 12] = buf[i * 12 + 5] = buf[i * 12 + 10] = s; buf[i * 12 + 3] = far * MathF.Cos(w); buf[i * 12 + 7] = heights.From + (heights.To - heights.From) * (float)r(); buf[i * 12 + 11] = far * MathF.Sin(w); }
-        mm.Buffer = buf; var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("space_mote"), RenderPriority = 2 }); m.SetShaderParameter("ink", ink); m.SetShaderParameter("hot", hot); m.SetShaderParameter("hot_share", hotShare); m.SetShaderParameter("going", going); m.SetShaderParameter("heights", new Vector2(heights.From, heights.To));
+        mm.Buffer = buf; var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("space_mote"), RenderPriority = 2 }); m.Put("ink", ink); m.Put("hot", hot); m.Put("hot_share", hotShare); m.Put("going", going); m.Put("heights", new Vector2(heights.From, heights.To));
         root.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-40000, -9000, -40000), new Vector3(80000, 12000, 80000)) });
     }
 
     /// <summary>The material of <see cref="SpacePlate"/>.</summary>
-    public static ShaderMaterial Crust() { var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_crust") }; m.SetMeta("shader", "space_crust"); m.SetShaderParameter("steel", SpaceLook.Noise); return m; }
+    public static ShaderMaterial Crust() { var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_crust") }; m.SetMeta("shader", "space_crust"); m.Put("steel", SpaceLook.Noise); return m; }
 
     /// <summary>Small wreckage for the strewn things of a place, 100 m in radius so that a size in metres is divided by 100: 0 a torn plate with its ribs, 1 a bent beam, 2 a burst box, 3 a piece of pipe work.</summary>
     public static SpaceForm Scrap(int which, int seed)
@@ -66,10 +66,14 @@ public static class SpaceBuilt
         switch (which)
         {
             case 0: for (int i = 0; i < 5; i++) for (int j = 0; j < 4; j++) { if (k.Chance(0.18f)) continue; float x = (i - 2) * 38, z = (j - 1.5f) * 38; k.Block(new Vector3(x, x * x * 0.0025f + k.R(-3, 3), z), new Vector3(1, x * 0.004f, 0).Normalized(), Vector3.Up, Vector3.Back, new Vector3(k.R(12, 20), 2.5f, k.R(14, 20)), p); } for (int i = 0; i < 4; i++) k.Beam(new Vector3((i - 1.5f) * 44, -8, -76), new Vector3((i - 1.5f) * 44 + k.R(-14, 14), k.R(-20, 0), k.R(40, 90)), 6, 12, Vector3.Up, p); break;
-            case 1: { var at = new Vector3(-96, 0, 0); var way = new Vector3(1, 0, 0); for (int i = 0; i < 5; i++) { var to = at + way * 38; k.Truss(at, to, 17, 17, Vector3.Up, 3.4f, p, 2); at = to; way = (way + new Vector3(0, k.R(-0.3f, 0.3f), k.R(-0.25f, 0.45f))).Normalized(); } break; }
+            case 1: { var at = new Vector3(-96, 0, 0); var way = new Vector3(1, 0, 0); for (int i = 0; i < 5; i++) { var to = at + way * 38; Girder(at, to); at = to; way = (way + new Vector3(0, k.R(-0.3f, 0.3f), k.R(-0.25f, 0.45f))).Normalized(); } break; }
             case 2: k.Container(Vector3.Zero, Vector3.Back, Vector3.Up, new Vector3(56, 56, 150), p, true); k.Block(new Vector3(18, 34, 62), new Vector3(0.8f, 0.6f, 0).Normalized(), new Vector3(-0.6f, 0.8f, 0).Normalized(), Vector3.Back, new Vector3(26, 2, 24), p); break;
             default: for (int i = 0; i < 4; i++) k.Pipe(new Vector3(-90 + i * 8, (i - 1.5f) * 16, 0), new Vector3(k.R(50, 95), (i - 1.5f) * 16 + k.R(-20, 20), k.R(-30, 30)), 6, p, 7); k.Pipe(new Vector3(-20, -40, 0), new Vector3(-20, 40, 0), 9, p, 8); k.Block(new Vector3(-70, 0, 0), new Vector3(20, 84, 34), p); break;
         }
         return k.Bits();
+        void Girder(Vector3 a, Vector3 b) // a few pixels long: four beams and a slant on each side
+        {
+            var z = (b - a).Normalized(); var x = Vector3.Up.Cross(z).Normalized() * 8.5f; var y = z.Cross(x); var c = new[] { x + y, y - x, -x - y, x - y }; for (int i = 0; i < 4; i++) { k.Beam(a + c[i], b + c[i], 5, 5, y, p, false); k.Beam(a + c[i], b + c[(i + 1) % 4], 3.4f, 3.4f, z.Cross(c[i]), p, false); }
+        }
     }
 }
