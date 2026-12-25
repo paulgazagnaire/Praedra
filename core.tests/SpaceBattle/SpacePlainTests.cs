@@ -252,7 +252,7 @@ public class SpacePlainTests
         var c = Sheet["Mandate"];
         var planner = new Planner(First, Sheet.Params);
         var q = new PlanRequest(c, 0, new Motion { Y = -4 * Km * 1000, VY = 2 * c.Push }, Burners.Dark, 1, new[] { (0L, -6 * Km) }) { OnlyLastWay = true };
-        var s = planner.Yield(q, PlanReason.Blocked, false, (0L, -6 * Km));
+        var s = planner.Yield(q, PlanReason.Blocked, (0L, -6 * Km));
         bool over = planner.Run(s, 1);
         for (int tick = 2; !over; tick++)
         {

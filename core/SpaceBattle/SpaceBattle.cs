@@ -333,11 +333,6 @@ public sealed partial class SpaceBattle
             }
             else if (s.ShutBy >= 0 && s.Plan == null && s.RetryAt < 0) { if (Tick % LookTicks == 0) AskForWay(s, s.ShutBy); }
             else if (Tick % LingerTicks == 0 && Lingers(s)) LookForSooner(s);
-            else if (Tick % LingerTicks == 0 && LingersAside(s))
-            {
-                s.Search = BeginYield(s, s.Order!, PlanReason.Blocked, onlyClear: true);
-                s.Search.NotAfter = s.Plan!.Arrive - SoonerTicks;
-            }
             else if (GoesOn(s)) LookOnward(s, false);
             else if (s.YieldsTo >= 0)
             {
@@ -592,12 +587,6 @@ public sealed partial class SpaceBattle
     /// </summary>
     private bool Lingers(SpaceShip s) => s.YieldsTo < 0 && s.Order is { Goes: true } && s.PlannedTo == s.Leg
         && s.Plan is { } p && (p.Kind != PlanKind.Normal && !p.Bold || p.Anew && s.FoeMet) && p.Arrive - Tick > 2 * SoonerTicks;
-
-    /// <summary>
-    /// It clears the way for a friend, but lies there or turns, because a third one was in its own way: that one may have flown on since, and the friend stands behind the two of them.
-    /// rule: m7-space-battle §10.8
-    /// </summary>
-    private bool LingersAside(SpaceShip s) => s.YieldsTo >= 0 && s.Order != null && s.Plan is { } p && s.M.Speed == 0 && p.Arrive - Tick > 2 * SoonerTicks && p.Frames[Tick - p.Start + LiesTicks].M.Speed == 0;
 
     /// <summary>Another way is only taken when it is clear of everybody and clearly sooner. In a preview it must be a plain one as well: not stern first. rule: m7-space-battle §7.10</summary>
     private void LookForSooner(SpaceShip s, bool plain = false)
@@ -918,7 +907,7 @@ public sealed partial class SpaceBattle
     /// Off to the side on which it already is, far enough for the other one to pass, on the slant that takes the least time to turn to and to fly, bow or stern
     /// first; when there is no way to that, straight aside, then straight away from the other one.
     /// </summary>
-    private Search BeginYield(SpaceShip s, SpaceOrder order, PlanReason why, bool onlyClear = false)
+    private Search BeginYield(SpaceShip s, SpaceOrder order, PlanReason why)
     {
         var o = _ships[s.YieldsTo].M;
         var (_, aside, way) = BesideTheWay(s, _ships[s.YieldsTo]);
@@ -937,7 +926,7 @@ public sealed partial class SpaceBattle
         var places = new List<(long X, long Y)>();
         if (ToPlaces(s, _ships[s.YieldsTo]) && HasOpenWay(_ships[s.YieldsTo])) places.AddRange(OffTheWay(s, _ships[s.YieldsTo].Plan!));
         places.Add(aslant); places.Add(At(abeam, off)); places.Add(At(away, _apart + LeavesMm));
-        return _planner.Yield(Yielding(Request(s, order)), why, onlyClear, places.ToArray());
+        return _planner.Yield(Yielding(Request(s, order)), why, places.ToArray());
     }
 
     /// <summary>The nearest places beside the whole of a friend's flight, those first that the ship reaches soonest, bow or stern first.</summary>
@@ -1030,10 +1019,7 @@ public sealed partial class SpaceBattle
         {
             if (s.Attack.Pressing && s.Plan.Frames.Length < PressOnTicks && !RunsOut(s.Plan, PressOnTicks) && !Lies(s)) return;
             s.LookAt = Tick + HoldThinkTicks;
-            // slow, but on a way out, or it turns on the spot and will go then: it goes on with that, unless it can fly round the target at once. rule: m7-space-battle §10.6
-            if (s.Attack.Holding && Planner.Crawls(s.Class, s.EngineHits, s.M) && !Strayed(s, t, d) && (s.Attack.Pressing ? !RunsOut(s.Plan, PressOnTicks) && s.Plan.Frames[^1].M.Speed * 10 >= s.Class.TopSpeed : s.Plan.Arrive - Tick > PressOnTicks))
-                s.Search = _attacks.Begin(Request(s, s.Order!), t.Id, s.Attack.PassSide, 0, PlanReason.Target, onlyClear: true);
-            else MakePlan(s, PlanReason.Target);
+            MakePlan(s, PlanReason.Target);
             return;
         }
         if (!Strayed(s, t, d)) return;
@@ -1338,7 +1324,7 @@ public sealed partial class SpaceBattle
             if (w.Attack.Pressing && w.Target != null && !_attacks.CanPress(s.Flies, s.M, w.Target.At(0))) { if (s.NoWaySince < 0) s.NoWaySince = Tick; }
             else s.NoWaySince = -1;
         }
-        else if (w.Yields && !w.OnlyClear) BoxedIn(s);
+        else if (w.Yields) BoxedIn(s);
         else if (w.Attack.Pressing) s.Attack = w.Attack; // it lies well where it is; it thinks again in 2 s
         else if (!w.OnlyClear)
         {

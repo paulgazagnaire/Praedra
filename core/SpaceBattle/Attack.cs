@@ -182,12 +182,9 @@ internal sealed class AttackFlights
         {
             s.Attack.Pressing = true;
             foreach (var w in _planner.Press(s)) yield return w;
-            if (s.Best != null && !s.Hemmed) yield break;
-            // between rocks: it goes slowly until a whole way out turns up
-            if (s.Best != null) s.Best = s.Best with { Cost = Planner.LongestFlight };
+            if (s.Best != null) yield break;
             s.Attack.Pressing = false;
         }
-        if (s.OnlyClear) yield break;
         foreach (var w in Hold(s, PassMm(s.Q.Class))) yield return w;
     }
 
