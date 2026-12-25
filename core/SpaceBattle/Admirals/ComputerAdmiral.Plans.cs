@@ -18,6 +18,7 @@ public sealed partial class ComputerAdmiral
     private const long HideRockMm = 300_000, HideGasMm = 700_000, HideAsideMm = 4_200_000; // what hides a big ship, and how far from their way it may lie
     private const int HideFromPercent = 5, HideToPercent = 60, TheirWayPercent = 65; // of the way: where it hides, and from where they are taken to come
     private const long SpotStepMm = 350_000, SpotToMm = 3_500_000;
+    private const long ApartSpareMm = 200_000;     // between the places of two friends, more than both need
     private const long AsideMm = 150_000;          // beside a rock, more than it needs to fly
 
     // how much speaks for a plan: points, none of them a promise; the number of the battle adds up to Whim. rule: m7-space-battle §30.3
@@ -30,17 +31,24 @@ public sealed partial class ComputerAdmiral
     private int _planAt, _round;                   // since when; the flank goes round to starboard (+1) or to port (-1)
     private readonly SortedSet<int> _flank = new();
     private readonly SortedDictionary<int, (long X, long Y)> _sentTo = new();
+    private readonly List<(ShipView Ship, (long X, long Y) At)> _placed = new(); // where its ships are sent in this look
     private RaidEnemy? _raid;
 
     /// <summary>They came to it: whoever defends can wait for them, for the clock is on its side. rule: m7-space-battle §27, §30.3</summary>
     private bool Defends => _p.View.Scene.Attacker == 1 - _side;
 
+    /// <summary>Where they come from and where the enemy is thought to be: the way that every plan is laid along.</summary>
+    private void Aim((long X, long Y) from, (long X, long Y) to)
+    {
+        (_home, _theirs) = (from, to);
+        _way = Math.Max(1, SpaceMath.Length(to.X - from.X, to.Y - from.Y));
+        _axis = SpaceMath.Direction(to.X - from.X, to.Y - from.Y);
+    }
+
     private void ChoosePlan()
     {
-        _home = Picture.Middle(_p.Own.Select(s => s.Motion));
-        _theirs = _p.Foes.Count > 0 ? Picture.Middle(_p.Foes.Select(f => f.M)) : (-_home.X, -_home.Y);
-        _way = Math.Max(1, SpaceMath.Length(_theirs.X - _home.X, _theirs.Y - _home.Y));
-        _axis = SpaceMath.Direction(_theirs.X - _home.X, _theirs.Y - _home.Y);
+        var from = Picture.Middle(_p.Own.Select(s => s.Motion));
+        Aim(from, _p.Foes.Count > 0 ? Picture.Middle(_p.Foes.Select(f => f.M)) : (-from.X, -from.Y));
         _round = BetterSide();
         _planAt = _p.Tick;
         if (!_d.Plans) { Take(AdmiralPlan.Press); return; }
@@ -141,8 +149,8 @@ public sealed partial class ComputerAdmiral
             // the Hand in one column, the Collective as a pack: one to starboard, the next to port
             int to = Hand || nth % 2 == 0 ? _round : -_round;
             long aside = FlankOutMm + (Hand ? nth : nth / 2) * BesideMm; nth++;
-            var turn = Spot(s.Class, Off(_way / 2, to * aside));
-            var end = Spot(s.Class, Off(_way, to * aside / 2));
+            var turn = Spot(s, Off(_way / 2, to * aside));
+            var end = Spot(s, Off(_way, to * aside / 2));
             Send(s, end, null, turn);
         }
     }
@@ -185,7 +193,7 @@ public sealed partial class ComputerAdmiral
             {
                 var taken = _sentTo.Values.ToList();
                 var place = free.Where(h => taken.All(t => SpaceMath.Length(t.X - h.X, t.Y - h.Y) > BesideMm) && Free(s.Class, h)).OrderBy(h => Picture.Far(s.Motion, h)).ThenBy(h => h.X).ThenBy(h => h.Y)
-                    .Select(h => ((long X, long Y)?)h).FirstOrDefault() ?? Spot(s.Class, (s.Motion.Xmm, s.Motion.Ymm));
+                    .Select(h => ((long X, long Y)?)h).FirstOrDefault() ?? Spot(s, (s.Motion.Xmm, s.Motion.Ymm));
                 Send(s, place, SpaceMath.Direction(Off(_way * TheirWayPercent / 100, 0).X - place.X, Off(_way * TheirWayPercent / 100, 0).Y - place.Y));
                 if (s.Behaviour != SpaceBehaviour.Passive) _orders.Add(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
             }
@@ -223,7 +231,7 @@ public sealed partial class ComputerAdmiral
     {
         var line = ships.Where(s => !Picture.Drifts(s)).OrderBy(s => Where((s.Motion.Xmm, s.Motion.Ymm)).Aside).ThenBy(s => s.Id).ToList();
         for (int i = 0; i < line.Count; i++)
-            Send(line[i], Spot(line[i].Class, Off(along, aside + (2 * i - line.Count + 1) * BesideMm / 2)), line[i].Class.SideOn ? null : _axis);
+            Send(line[i], Spot(line[i], Off(along, aside + (2 * i - line.Count + 1) * BesideMm / 2)), line[i].Class.SideOn ? null : _axis);
     }
 
     /// <summary>The small ones: two look round the corners in front, the others stay with the big ones. rule: m7-space-battle §30.5</summary>
@@ -233,7 +241,7 @@ public sealed partial class ComputerAdmiral
         foreach (var s in _p.Small)
         {
             if (_flank.Contains(s.Id)) continue;
-            if (nth < scouts) Send(s, Spot(s.Class, Off(Math.Min(_way, along + ScoutAheadMm), (2 * nth - scouts + 1) * ScoutBesideMm)), null);
+            if (nth < scouts) Send(s, Spot(s, Off(Math.Min(_way, along + ScoutAheadMm), (2 * nth - scouts + 1) * ScoutBesideMm)), null);
             else if (_p.Big.Count > 0) Beside(s, _p.Big[nth % _p.Big.Count]);
             nth++;
         }
@@ -245,11 +253,16 @@ public sealed partial class ComputerAdmiral
         Give(SpaceOrder.Escort(s.Id, friend.Id, Place(s, friend)));
     }
 
+    /// <summary>It is on its way to something that it only heard, and that is still there: nobody calls it back every second for that. rule: m7-space-battle §30.8</summary>
+    private bool Looks(ShipView s) => s.Order?.Contact > 0 && _p.View.Contacts.Any(c => c.Number == s.Order.Contact);
+
     /// <summary>Sends a ship there, unless it is on its way already.</summary>
     private void Send(ShipView s, (long X, long Y) to, int? facing, params (long X, long Y)[] by)
     {
-        if (Picture.Drifts(s)) return;
-        if (_sentTo.TryGetValue(s.Id, out var had) && SpaceMath.Length(had.X - to.X, had.Y - to.Y) < NewPlaceMm && s.Order?.Kind == SpaceOrderKind.Move) return;
+        if (Picture.Drifts(s) || Looks(s)) return;
+        bool same = _sentTo.TryGetValue(s.Id, out var had) && SpaceMath.Length(had.X - to.X, had.Y - to.Y) < NewPlaceMm && s.Order?.Kind == SpaceOrderKind.Move;
+        if (same && Alone(s, had)) { _placed.Add((s, had)); return; }
+        _placed.Add((s, to));
         if (Picture.Far(s.Motion, to) < DoneMm && s.Order == null) return;
         _sentTo[s.Id] = to;
         Give(SpaceOrder.Move(s.Id, by.Append(to).ToArray()) with { Facing = facing });
@@ -268,18 +281,21 @@ public sealed partial class ComputerAdmiral
 
     private long Along(ShipView s) => Where((s.Motion.Xmm, s.Motion.Ymm)).Along;
 
+    /// <summary>No friend is sent to a place so near to this one that the second of the two could not get there. rule: m7-space-battle §30.5, §6.1</summary>
+    private bool Alone(ShipView s, (long X, long Y) p) => _placed.TrueForAll(t => t.Ship.Id == s.Id || SpaceMath.Length(t.At.X - p.X, t.At.Y - p.Y) >= _p.View.Data.Params.ClearMm(s.Class, t.Ship.Class) + ApartSpareMm);
+
     /// <summary>The nearest place to this one where the ship has room.</summary>
-    private (long X, long Y) Spot(SpaceClass c, (long X, long Y) p)
+    private (long X, long Y) Spot(ShipView s, (long X, long Y) p)
     {
         long most = _p.View.Scene.RadiusMm - 2 * EdgeSpareMm, far = SpaceMath.Length(p.X, p.Y);
         if (far > most) p = (p.X * most / far, p.Y * most / far);
-        if (Free(c, p)) return p;
+        if (Free(s.Class, p) && Alone(s, p)) return p;
         for (long r = SpotStepMm; r <= SpotToMm; r += SpotStepMm)
             for (int k = 0; k < 16; k++)
             {
                 int h = SpaceMath.Turn / 16 * k;
                 (long X, long Y) q = (p.X + SpaceMath.Scale(r, SpaceMath.Sin(h)), p.Y + SpaceMath.Scale(r, SpaceMath.Cos(h)));
-                if (Free(c, q)) return q;
+                if (Free(s.Class, q) && Alone(s, q)) return q;
             }
         return p;
     }

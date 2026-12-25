@@ -55,7 +55,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     {
         _orders.Clear();
         _d ??= v.Data.Admirals[(int)_grade];
-        if (v.Helpless == _side || _enough)
+        if (v.Helpless == _side || _enough || _p.View != null && Done())
         {
             // nothing it has left can hurt anybody, or it has not for minutes and is the weaker one: all of them leave together. rule: m7-space-battle §15.3, §30.6
             if (!_left) { _p.Look(v); foreach (var s in _p.Own.Concat(_p.Spent)) Away(s); }
@@ -66,7 +66,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (v.Tick % LookTicks == 1 || _p.View == null) See(v);
         if (Plan == AdmiralPlan.Raid) return _orders.Concat((_raid ??= new RaidEnemy(_side)).Think(v)).ToArray(); // rule: m7-space-battle §19.7
         if (_stage == Stage.Fight) Ponder();
-        _orders.RemoveAll(o => o.Kind == SpaceOrderKind.Attack && v.Ship(o.Target) == null); // its picture is up to a second old: who went out of sight since cannot be attacked. rule: m7-space-battle §30.1
+        _orders.RemoveAll(o => o is { Kind: SpaceOrderKind.Attack, Contact: 0 } && v.Ship(o.Target) == null); // it looks twice a second: whoever it saw then may be out of sight now, and the order would be refused
         _wings.Think(v, _orders);
         return _orders.ToArray();
     }
@@ -74,7 +74,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     /// <summary>What there is to see, and what it changes: the way in, the fight, the search.</summary>
     private void See(SpaceView v)
     {
-        _p.Look(v);
+        _p.Look(v); _placed.Clear();
         if (_p.Own.Count == 0) return;
         Rear();
         if (_p.Seen.Count > 0) _seenAt = v.Tick;
@@ -83,10 +83,13 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (_stage != Stage.Fight && Contact()) { _stage = Stage.Fight; Loud(); }
         else if (_stage == Stage.Fight && v.Tick - _seenAt > LostTicks) { _stage = Stage.Search; _quietSince = v.Tick; }
         if (Plan == AdmiralPlan.Raid) return;
+        Seek();
         if (_stage == Stage.Approach) Approach();
         else if (_stage == Stage.Search) Search();
         else Told();
         Hunt();
+        Shelter();
+        Slip();
         Fields();
         HoldBack();
         Listen();

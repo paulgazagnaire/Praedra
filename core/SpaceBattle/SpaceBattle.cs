@@ -121,6 +121,8 @@ public sealed partial class SpaceShip
     public bool FightsOn { get; internal set; } // it had an attack or escort order that ended by itself: it goes on fighting until it is told something else. rule: m7-space-battle §9
     internal bool Returned;         // it has fought, found nobody it could hurt and went back to a big friend: it escorts that one, and strikes from there. rule: m7-space-battle §9
     internal int? Guarded;          // it escorted a friend that is gone, on this bearing: the next big friend gets the escort. rule: m7-space-battle §9
+    /// <summary>So many ticks without a break it has stood at the place that the battle is about. rule: m7-space-battle §31.9</summary>
+    public int Holds { get; internal set; }
     internal bool Told;             // it was told to stop: an aggressive ship then waits for a new order
     internal int Struck = -1;       // engine hits from the next tick on, -1 = no change
     internal int ShownUntil = -1, FiredUntil = -1; // both sides see it until then: held back by an unseen ship; fired. rule: m7-space-battle §6.5, §13.5
@@ -314,6 +316,8 @@ public sealed partial class SpaceBattle
     {
         var b = new SpaceBattle(scene, data, seed) { Log = log ? new SpaceLog() : null, _keepEvents = events };
         b.Embark();
+        // whoever came to stop these ships keeps everybody here from the first tick on. rule: m7-space-battle §31.7
+        if (scene.Task is { Kind: SpaceTaskKind.Escort } task) foreach (var s in b._ships) if (s.Class.HasField && s.Side != task.Side) s.FieldSwitch = FieldSwitch.On;
         b.Log?.Header(b);
         b.Look();
         b.CloseTick();
@@ -403,6 +407,7 @@ public sealed partial class SpaceBattle
         Jumps();
         CloseIn();
         MoveFlags();
+        CountHold();
         CheckEnd();
         _done = Tick;
         CloseTick();
@@ -721,7 +726,8 @@ public sealed partial class SpaceBattle
     /// rule: m7-space-battle §7.1, §10.3, §10.12
     /// </summary>
     private bool? SternFirst(SpaceShip s, SpaceOrder o) => o.Kind == SpaceOrderKind.Back ? true
-        : o.Kind == SpaceOrderKind.Attack && !s.Waiting && !(s.Class.Small && (s.NoWaySince >= 0 || s.WaitsFor != null)) ? false : null;
+        : o.Kind == SpaceOrderKind.Attack && !s.Waiting && !(s.Class.Small && (s.NoWaySince >= 0 || s.WaitsFor != null) && s.M.Speed * ShutInOf < s.Class.TopSpeed) ? false : null;
+    private const int ShutInOf = 10; // slower than a tenth of its top speed: it is shut in
 
     /// <summary>
     /// A friend that is not in the way: for a ship on its way to a place or an enemy every smaller one, which clears it (§10.8); and as long as it is not near every one that got its order with the same
