@@ -37,6 +37,8 @@ public partial class SpaceCommand
         var p = cam.UnprojectPosition(at); return (SpaceSounds.Loss(across, _eye.Whole.Across, !new Rect2(Vector2.Zero, size).HasPoint(p)), Math.Clamp(p.X / size.X * 2 - 1, -1, 1));
     }
 
-    /// <summary>The key: off, and back to what it was.</summary>
-    void SoundKey() { SpaceSounds.Toggle(); KeepShows(); _no = (SpaceSounds.Choice == 0 ? "Sound off" : "Sound on", _mouse, _real + 1.5f); }
+    /// <summary>The key: off, and back to what it was. The pointer says so for a moment.</summary>
+    void SoundKey() { SpaceSounds.Toggle(); KeepShows(); _soundSaid = _real + SoundSays; }
+    float _soundSaid = -1; const float SoundSays = 1.5f; // seconds
+    (string, string, bool)? SoundWords() => _real > _soundSaid || _mouse.X < 0 ? null : (SpaceSounds.Choice == 0 ? "Sound off" : "Sound on", "", false);
 }
