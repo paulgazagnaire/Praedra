@@ -280,7 +280,7 @@ public class SpaceGroundTests
         // two hits on the engines of the Decree that comes, and it starts nearer by as much as it is slower in these 60 s; with four it cannot come at all, and the Writ's pace counts
         long Hurt(int hits) => Apart(Shallows.For(new SpaceFleet(ImmutableArray.Create(new FleetShip("Decree") { Hits = ImmutableArray.Create(0, 0, 0, hits, 0) }, new FleetShip("Writ"))), SpaceFleet.Parse("Mender+Dodger*2"), 0, Real));
         Assert.InRange(Hurt(0) - Hurt(2) - (Flight.TopSpeed(Real["Decree"], 0) - Flight.TopSpeed(Real["Decree"], 2)) * 600 / 1_000_000, -1, 1);
-        Assert.True(Hurt(4) > Hurt(0), $"{Hurt(4)} against {Hurt(0)}");
+        Assert.InRange(Hurt(0) - Hurt(4) - (Real["Decree"].TopSpeed - Real["Writ"].TopSpeed) * 600L / 1_000_000, -1, 1);
         Assert.InRange(Apart(SpaceGround.Load(Design, "drain").For(SpaceFleet.Of("Bond"), SpaceFleet.Of("Barge"), -1, Real)), 9_499, 9_501);
         Assert.InRange(At("Edict", "Wasp", -1), 15_999, 16_001);
         foreach (var ground in SpaceGround.All(Design))
