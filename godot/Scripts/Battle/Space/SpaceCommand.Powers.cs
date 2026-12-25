@@ -1,0 +1,134 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+// What only some ships can do, and how a ship goes about its attack (70-the-battle-screen, B4): the field that lets nobody leave, the Hold beam, lying quiet, and close in, from afar or from behind.
+// The rules decide what comes of it (sheet m7-space-battle §21 to §24); the numbers in the line over the bar are those of their preview.
+public partial class SpaceCommand
+{
+    bool _holds; // the next click says whom the Hold beam takes
+    readonly Dictionary<int, Rules.AttackManner> _manner = new(); // by ship: how the player told it to attack
+    readonly Dictionary<int, (Rules.FieldSwitch Now, int Tick)> _switched = new(); // set in this tick, not in the battle's view yet
+    /// <summary>One more line under the clock, from whoever has something to say there ("Their drives are still hot: 2:10"); null or empty: none.</summary>
+    public Func<string> Below;
+
+    // ---------------------------------------------------------------- how it attacks
+
+    Rules.AttackManner MannerOf(int ship) => _manner.TryGetValue(ship, out var m) ? m : OrderOf(ship) is { Kind: Rules.SpaceOrderKind.Attack, Manner: not Rules.AttackManner.Hold } o ? o.Manner : Rules.AttackManner.Close;
+    Can AttackButton(Rules.ShipView[] ships)
+    {
+        var m = MannerOf(ships[0].Id); return new("Attack", Key.N, m switch { Rules.AttackManner.KeepAway => SpaceIcons.Afar, Rules.AttackManner.FromBehind => SpaceIcons.Behind, _ => SpaceIcons.Close }, On: m != Rules.AttackManner.Close, Not: ships.All(s => s.Class.Batteries.IsDefaultOrEmpty));
+    }
+    /// <summary>Close in, from afar, from behind, and round again: for what the ships attack now and for whatever they attack next.</summary>
+    void NextManner()
+    {
+        if (_chosen.Count == 0) { Refuse("Choose a ship first", Pointer); return; } var next = MannerOf(_chosen[0]) switch { Rules.AttackManner.Close => Rules.AttackManner.KeepAway, Rules.AttackManner.KeepAway => Rules.AttackManner.FromBehind, _ => Rules.AttackManner.Close };
+        foreach (int i in _chosen) _manner[i] = next; var now = _chosen.Where(i => OrderOf(i) is { Kind: Rules.SpaceOrderKind.Attack, Manner: not Rules.AttackManner.Hold } o && o.Manner != next && _view.Ship(o.Target) != null).Select(i => Rules.SpaceOrder.Attack(i, OrderOf(i).Target, next)).ToArray(); if (now.Length > 0) Give(now);
+    }
+
+    // ---------------------------------------------------------------- quiet
+
+    /// <summary>It holds its fire and has nowhere to go: its engines are dark as soon as it stands.</summary>
+    bool Hushed(Rules.ShipView s) => BehaviourOf(s) == Rules.SpaceBehaviour.Passive && OrderOf(s.Id) == null;
+    Can QuietButton(Rules.ShipView[] ships) => new("Quiet", Key.C, SpaceIcons.Quiet, On: ships.All(Hushed));
+    void Hush()
+    {
+        if (_chosen.Count == 0) { Refuse("Choose a ship first", Pointer); return; } if (_chosen.All(i => Hushed(_view.Ship(i)))) Give(_chosen.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Defensive)).ToArray());
+        else Give([.. _chosen.Where(i => OrderOf(i) != null).Select(Rules.SpaceOrder.Stop), .. _chosen.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Passive))]);
+    }
+
+    // ---------------------------------------------------------------- what only some can
+
+    static bool ShotOut(Rules.ShipView s) => s.Systems[(int)Rules.SpaceSystem.HoldBeam] >= Rules.SpaceDamage.Broken;
+    IEnumerable<Can> Powers(Rules.ShipView[] ships)
+    {
+        var field = ships.Where(s => s.Class.HasField).ToArray(); if (field.Length > 0) { int power = field.Max(s => s.Field?.Power ?? 0); yield return new("Field", Key.F, SpaceIcons.Field, On: power > 0 || field.Any(s => SwitchOf(s) == Rules.FieldSwitch.On), Not: field.All(ShotOut), Works: power is > 0 and < Rules.SpaceBattle.FullPower ? power / (float)Rules.SpaceBattle.FullPower : -1, Own: true); }
+        var beam = ships.Where(s => s.Class.HasBeam).ToArray(); if (beam.Length > 0) { int power = beam.Max(s => s.Beam?.Power ?? 0); yield return new("Hold beam", Key.H, SpaceIcons.HoldBeam, On: _holds || beam.All(s => HoldsBy(s.Id) >= 0), Not: beam.All(ShotOut), Works: power is > 0 and < Rules.SpaceBattle.FullPower ? power / (float)Rules.SpaceBattle.FullPower : -1, Own: true); }
+    }
+
+    Rules.FieldSwitch SwitchOf(Rules.ShipView s) => _switched.TryGetValue(s.Id, out var b) ? b.Now : s.Field?.Switch ?? Rules.FieldSwitch.Self;
+    static Rules.FieldSwitch After(Rules.FieldSwitch now) => now switch { Rules.FieldSwitch.Self => Rules.FieldSwitch.On, Rules.FieldSwitch.On => Rules.FieldSwitch.Off, _ => Rules.FieldSwitch.Self };
+    Rules.SpaceOrder[] FieldOrders() { var with = _chosen.Select(i => _view.Ship(i)).Where(s => s is { Class.HasField: true }).ToArray(); return with.Length == 0 ? [] : with.Select(s => Rules.SpaceOrder.Field(s.Id, After(SwitchOf(with[0])))).ToArray(); }
+    void SwitchField() { var orders = FieldOrders(); if (orders.Length > 0) Give(orders); else Refuse(_chosen.Count == 0 ? "Choose a ship first" : Why("nofield"), Pointer); }
+
+    /// <summary>Whom this ship has been told to hold, or -1.</summary>
+    int HoldsBy(int ship) => OrderOf(ship) is { Kind: Rules.SpaceOrderKind.Attack, Manner: Rules.AttackManner.Hold } o ? o.Target : -1;
+    Rules.SpaceOrder[] HoldOrders(int on) => _chosen.Where(i => _view.Ship(i) is { Class.HasBeam: true }).Select(i => Rules.SpaceOrder.Hold(i, on)).ToArray();
+    /// <summary>The one it attacks already is the one the button means.</summary>
+    int HoldTarget() => _chosen.Where(i => _view.Ship(i) is { Class.HasBeam: true }).Select(i => OrderOf(i) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null ? o.Target : -1).DefaultIfEmpty(-1).First();
+    void Holds1()
+    {
+        var with = _chosen.Where(i => _view.Ship(i) is { Class.HasBeam: true }).ToArray(); if (with.Length == 0) { _holds = false; Refuse(_chosen.Count == 0 ? "Choose a ship first" : Why("nobeam"), Pointer); return; } _backing = _turns = false;
+        if (with.All(i => HoldsBy(i) >= 0)) { _holds = false; Give(with.Select(i => Rules.SpaceOrder.Attack(i, HoldsBy(i), MannerOf(i))).ToArray()); return; } // it lets go and goes on fighting
+        if (!_holds && HoldTarget() is >= 0 and int on && HoldWay(on)?.Why == null) Give(HoldOrders(on)); else _holds = !_holds;
+    }
+    void TakeHold(int on, Vector2 at) { if (on < 0 || Mine(on)) Refuse("Click the ship that is to stay", at); else Give(HoldOrders(on)); }
+    SpaceHost.Way HoldWay(int on) => _shown?.Ways.FirstOrDefault(w => w.Order.Manner == Rules.AttackManner.Hold && w.Order.Target == on);
+
+    /// <summary>The pointer is on a button whose doing the rules can tell beforehand: what it would order.</summary>
+    Rules.SpaceOrder[] OnPower()
+    {
+        if (!_ready || Over || !_overPanel || _orderBar.At(Pointer) is not { } b) return null; return b.Name switch { "Quiet" => _chosen.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Passive)).ToArray(), "Field" => FieldOrders(), "Hold beam" when HoldTarget() is >= 0 and int on => HoldOrders(on), _ => null };
+    }
+
+    // ---------------------------------------------------------------- in words
+
+    static string Km(int metres) => (metres / 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+    string PowerWords(string name, Rules.ShipView s)
+    {
+        switch (name)
+        {
+            case "Attack": return MannerOf(s.Id) switch { Rules.AttackManner.KeepAway => "Attack from afar. It stays at the end of its reach. Click: from behind.", Rules.AttackManner.FromBehind => "Attack from behind. It goes round to the stern. Click: close in.", _ => "Attack close in. It goes where its guns hit best. Click: from afar." };
+            case "Quiet":
+                if (_chosen.All(i => Hushed(_view.Ship(i)))) return "Quiet. Engines dark, no shots" + (s.Showing is { Quiet: true } dark ? $": it is seen from {Km(dark.SeenM)} km" : "") + ". Click: Defensive.";
+                return "Quiet. It stops, engines dark, no shots" + (_shown?.Ways.FirstOrDefault(w => w.Showing != null)?.Showing is { } will && s.Showing is { } is1 && will.SeenM < is1.SeenM ? $": seen from {Km(will.SeenM)} km, not {Km(is1.SeenM)}." : ".");
+            case "Field":
+                var f = _chosen.Select(i => _view.Ship(i)).First(q => q.Class.HasField); if (ShotOut(f)) return "Field. Its generator is shot out."; bool runs = f.Field is { Power: > 0 }; var way = _shown?.Ways.FirstOrDefault(w => w.Field != null)?.Field; return SwitchOf(f) switch
+                {
+                    Rules.FieldSwitch.On => $"Field on. No enemy can jump out; the ship is seen from {Times(way?.SeenPercent ?? _view.Data.Params.FieldSightPercent)} as far. Click: off.", Rules.FieldSwitch.Off => "Field off. They can leave. Click: by itself.",
+                    _ => runs ? "Field on, by itself. No enemy can jump out. Click: keep it on." : $"Field, by itself when an enemy wants to leave. Click: on now{(way is { HoldsAt: >= 0 } ? $", it holds in {Math.Max(1, (way.HoldsAt - _view.Tick + 9) / 10)} s" : "")}.",
+                };
+            case "Hold beam": return "Hold. " + HoldWords(_chosen.Select(i => _view.Ship(i)).First(q => q.Class.HasBeam));
+        }
+        return name + ".";
+    }
+    static string Times(int percent) => percent == 150 ? "half again" : percent == 200 ? "twice" : (percent / 100f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " times";
+
+    string HoldWords(Rules.ShipView s)
+    {
+        if (ShotOut(s)) return "Its beam is shot out."; int on = HoldsBy(s.Id); if (on >= 0 && _view.Ship(on) is { } his) return s.Beam is { Holds: true } ? $"The {his.Class.Name} cannot fly or jump. Click: let it go." : s.Beam is { Power: > 0 } ? $"The beam takes hold of the {his.Class.Name}." : Blocked(s, his, s.Beam?.Why ?? Rules.BeamBlock.None) ?? $"It goes for the {his.Class.Name}.";
+        on = HoldTarget(); if (on < 0 || _holds || _view.Ship(on) is not { } foe) return $"Then click the ship that is to stay. It reaches {Km(_view.Data.Params.BeamReachM)} km."; var way = HoldWay(on); if (way?.Why != null) return $"The {foe.Class.Name}: {char.ToLowerInvariant(Why(way.Why)[0])}{Why(way.Why)[1..]}.";
+        return way?.Holds is not { } h ? $"The {foe.Class.Name} cannot fly or jump any more." : h.HeldAt >= 0 ? $"The {foe.Class.Name} cannot fly or jump any more, in {Math.Max(1, (h.HeldAt - _view.Tick + 9) / 10)} s." : Blocked(s, foe, h.Why) ?? $"It goes for the {foe.Class.Name}.";
+    }
+    string Blocked(Rules.ShipView s, Rules.ShipView foe, Rules.BeamBlock why) => why switch { Rules.BeamBlock.Reach => $"The {foe.Class.Name} is {Math.Max(50, MathF.Round((Gap(s, foe) / 1000 - _view.Data.Params.BeamReachM) / 50) * 50):0} m too far.", Rules.BeamBlock.Rock => $"A rock lies between it and the {foe.Class.Name}.", Rules.BeamBlock.Unseen => $"Nobody sees the {foe.Class.Name} now.", _ => null };
+
+    /// <summary>At the pointer, while it says whom the beam is to take.</summary>
+    (string, string, bool)? OnHold()
+    {
+        int on = _edgeOver >= 0 ? _edgeOver : _under; if (on < 0 || Mine(on)) return ("Hold", "click the ship that is to stay", false); var way = HoldWay(on); if (way?.Why != null) return (Why(way.Why), "", true); return way?.Holds is not { } h ? ("Hold", $"the {_log.Ships[on].Class}", false) : h.HeldAt >= 0 ? ("Hold", $"in {Math.Max(1, (h.HeldAt - _view.Tick + 9) / 10)} s", false) : ("Hold", h.Why switch { Rules.BeamBlock.Rock => "a rock lies between", Rules.BeamBlock.Unseen => "nobody sees it", _ => "too far yet" }, true);
+    }
+
+    /// <summary>What an enemy's or our own gear does to it or to us at this moment.</summary>
+    string Special(Rules.ShipView s) => s.HeldBy is int by ? $"Held by {(Yours(by) ? "your" : "the")} {_log.Ships[by].Class}" : s.JumpHeld == Rules.JumpHold.Field ? "Cannot jump: your field" : s.Beam is { Holds: true, Target: >= 0 } b ? $"Its beam holds your {_log.Ships[b.Target].Class}" : s.Beam is { Power: > 0, Target: >= 0 } r ? $"Its beam reaches for your {_log.Ships[r.Target].Class}" : s.Field is { Holds: true } ? "Its field keeps you here" : s.Field is { Power: > 0 } ? "Its field builds up" : null;
+
+    /// <summary>Under the clock, as long as an enemy field lets nobody of ours leave.</summary>
+    string KeepsUs() => Over || _view.Trapped is not { } t ? "" : t.Ship >= 0 ? $"The {_log.Ships[t.Ship].Class}'s field keeps you here" : $"A field {From(t.Eighth)} keeps you here";
+    /// <summary>One of eight directions, as the picture is turned now: "from the upper right".</summary>
+    string From(int eighth)
+    {
+        float a = eighth * Mathf.Pi / 4; var way = Screen(_eye.Look + new Vector3(MathF.Sin(a), 0, -MathF.Cos(a)) * 1000) - Screen(_eye.Look); int k = Mathf.PosMod(Mathf.RoundToInt(MathF.Atan2(way.X, -way.Y) / (Mathf.Pi / 4)), 8); return "from " + new[] { "above", "the upper right", "the right", "the lower right", "below", "the lower left", "the left", "the upper left" }[k];
+    }
+    void Trapped(Rules.SideTrapped q) => Put(-1, q.On ? $"An enemy field {From(q.Eighth)}: none of your ships can jump out until its ship is gone." : "The field is gone. Your ships can leave.", false);
+    void Beamed(Rules.BeamChanged q)
+    {
+        string holder = _log.Ships[q.Ship].Class, held = _log.Ships[q.Target].Class; bool ours = Yours(q.Ship); switch (q.What)
+        {
+            case Rules.BeamStep.Holds: Put(q.Target, ours ? $"Your {holder} holds the {held}: it cannot fly or jump." : $"The {holder}'s beam holds your {held}: it cannot fly or jump.", false); break;
+            case Rules.BeamStep.Lost when q.Why is Rules.BeamBlock.Reach or Rules.BeamBlock.Rock or Rules.BeamBlock.Broken or Rules.BeamBlock.Gone && _view.Ship(q.Target) != null: Put(q.Target, ours ? $"Your {holder} has lost its hold on the {held}{(q.Why == Rules.BeamBlock.Rock ? ": a rock came between" : q.Why == Rules.BeamBlock.Broken ? ": its beam is shot out" : "")}." : $"Your {held} is free again.", false); break;
+        }
+    }
+}

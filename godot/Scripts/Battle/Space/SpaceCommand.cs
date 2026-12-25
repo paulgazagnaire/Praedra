@@ -127,13 +127,13 @@ public partial class SpaceCommand : Control
     readonly Dictionary<int, (int Ship, Rules.GunKind Gun)> _shotBy = new(); readonly Dictionary<int, long> _dealt = new(); readonly Dictionary<int, int> _lamed = new(); // whose shells are on their way, what each ship has done so far (thousandths), and how often it has hit engines: as far as the player's side saw who fired
     void Happened(IReadOnlyList<Rules.SpaceEvent> events)
     {
-        foreach (int i in _given.Where(g => g.Value < _view.Tick).Select(g => g.Key).ToArray()) { _given.Remove(i); _newest.Remove(i); } foreach (var (i, b) in _behaves.ToArray()) if (_view.Ship(i) is not { } s || s.Behaviour == b.Now || b.Tick + 5 < _view.Tick) _behaves.Remove(i);
+        foreach (int i in _given.Where(g => g.Value < _view.Tick).Select(g => g.Key).ToArray()) { _given.Remove(i); _newest.Remove(i); } foreach (var (i, b) in _behaves.ToArray()) if (_view.Ship(i) is not { } s || s.Behaviour == b.Now || b.Tick + 5 < _view.Tick) _behaves.Remove(i); foreach (var (i, b) in _switched.ToArray()) if (_view.Ship(i)?.Field is not { } f || f.Switch == b.Now || b.Tick + 5 < _view.Tick) _switched.Remove(i);
         _chosen.RemoveAll(i => _view.Ship(i) == null);
         foreach (var e in events) switch (e)
             {
                 case Rules.OrderRefused r when r.Order.Ship >= 0: _held.Remove(r.Order.Ship); Refuse(Why(r.Why), Vector2.Inf); break;
                 // the ship flies its old way until the new one is laid out: until then the way in the battle's view is not the way of its order, and an old way is never shown
-                case Rules.OrderTaken t when t.Order.Kind is not Rules.SpaceOrderKind.Behaviour: if (t.Order.Kind == Rules.SpaceOrderKind.Stop) _awaits.Remove(t.Order.Ship); else _awaits.Add(t.Order.Ship); break;
+                case Rules.OrderTaken t when !SpaceHost.Aside(t.Order): if (t.Order.Kind == Rules.SpaceOrderKind.Stop) _awaits.Remove(t.Order.Ship); else _awaits.Add(t.Order.Ship); break;
                 case Rules.TurnFired f: _shotBy[f.N] = (f.Ship, f.Gun); if (f.Ship >= 0 && f.Mount != null) _firedAt[(f.Ship, f.Mount)] = _clock; break;
                 case Rules.SystemHit { What: Rules.SpaceSystem.Engines, By: >= 0 } lamed: _lamed[lamed.By] = _lamed.GetValueOrDefault(lamed.By) + 1; break;
                 case Rules.TurnLanded l: var by = _shotBy.Remove(l.N, out var shot) ? shot : (Ship: -1, Gun: Rules.GunKind.Heavy); if (by.Ship >= 0) _dealt[by.Ship] = _dealt.GetValueOrDefault(by.Ship) + l.Shield + l.Hull; if (l is { Hits: > 0, Target: >= 0 }) { if (!_hits.TryGetValue(l.Target, out var hits)) _hits[l.Target] = hits = new(); hits.RemoveAll(h => l.Tick - h.Tick >= Pause); hits.Add((l.Tick, by.Ship, by.Gun)); } break;

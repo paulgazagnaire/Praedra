@@ -29,7 +29,7 @@ public partial class SpaceCommand
     /// <summary>What is happening to an enemy at this moment, the gravest first.</summary>
     string Now(Rules.ShipView s)
     {
-        if ((s.State & 4) != 0) return "Its engines are dead"; if (Goes(s.Id) is { } going) return going.Words; if (s.Class.ShieldMilli == 0 || s.Shield > 0) return s.Systems[(int)Rules.SpaceSystem.Engines] is > 0 and int e ? $"{e} of 4 engines out" : null; if (s.Systems[(int)Rules.SpaceSystem.ShieldGen] >= Rules.SpaceDamage.Broken) return "Its shield is gone for good";
+        if ((s.State & 4) != 0) return "Its engines are dead"; if (Special(s) is { } special) return special; if (Goes(s.Id) is { } going) return going.Words; if (s.Class.ShieldMilli == 0 || s.Shield > 0) return s.Systems[(int)Rules.SpaceSystem.Engines] is > 0 and int e ? $"{e} of 4 engines out" : null; if (s.Systems[(int)Rules.SpaceSystem.ShieldGen] >= Rules.SpaceDamage.Broken) return "Its shield is gone for good";
         int last = _hits.GetValueOrDefault(s.Id)?.Select(h => h.Tick).DefaultIfEmpty(-999).Max() ?? -999, left = Pause - (_view.Tick - last); return left > Pause - 10 ? "Its shield is down" : left > 0 ? $"No shield for {(left + 9) / 10} s" : "Its shield comes back";
     }
     /// <summary>Words in lines no wider than that.</summary>

@@ -10,7 +10,7 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceCommand
 {
     /// <summary>One button. Works: how far it has come, 0 to 1, below 0: nothing is going on.</summary>
-    readonly record struct Can(string Name, Key Key, string[] Icon, bool On = false, bool Not = false, float Works = -1);
+    readonly record struct Can(string Name, Key Key, string[] Icon, bool On = false, bool Not = false, float Works = -1, bool Own = false); // Own: only some ships have it
     bool _turns; // the next click says which way to look
 
     IEnumerable<Can> Orders()
@@ -19,15 +19,16 @@ public partial class SpaceCommand
         yield return new("Stop", Key.X, SpaceIcons.Stop, Not: !moves || ships.All(s => OrderOf(s.Id) == null && s.Motion.Speed == 0));
         yield return new("Back up", Key.B, SpaceIcons.Back, On: _backing || ships.All(s => OrderOf(s.Id)?.Kind == Rules.SpaceOrderKind.Back), Not: !moves);
         yield return new("Turn", Key.T, SpaceIcons.Turn, On: _turns);
-        yield return new("Defensive", Key.V, BehaviourOf(ships[0]) switch { Rules.SpaceBehaviour.Aggressive => SpaceIcons.Aggressive, Rules.SpaceBehaviour.Passive => SpaceIcons.Passive, _ => SpaceIcons.Defensive });
-        bool leaves = ships.All(s => Retreats(s.Id)); float counts = leaves ? ships.Max(s => Goes(s.Id) is { Counts: true } g ? g.Share(CountsFor) : 0) : -1; yield return new("Retreat", Key.R, SpaceIcons.Retreat, On: leaves, Not: ships.All(s => s.CannotLeave != null), Works: counts);
+        yield return AttackButton(ships); yield return new("Defensive", Key.V, BehaviourOf(ships[0]) switch { Rules.SpaceBehaviour.Aggressive => SpaceIcons.Aggressive, Rules.SpaceBehaviour.Passive => SpaceIcons.Passive, _ => SpaceIcons.Defensive });
+        yield return QuietButton(ships); bool leaves = ships.All(s => Retreats(s.Id)); float counts = leaves ? ships.Max(s => Goes(s.Id) is { Counts: true } g ? g.Share(CountsFor) : 0) : -1; yield return new("Retreat", Key.R, SpaceIcons.Retreat, On: leaves, Not: ships.All(s => s.CannotLeave != null), Works: counts);
+        foreach (var c in Powers(ships)) yield return c;
     }
 
     void WriteBar(SpacePane p)
     {
-        const float Side1 = 52, Step = 56; var all = Orders().ToArray(); float high = Wide.Y, x = MathF.Round(Wide.X / 2 - (all.Length * Step - 4) / 2), x0 = x, y = high - 70; string over = null; foreach (var c in all)
+        const float Side1 = 52, Step = 56, Apart = 14; var all = Orders().ToArray(); float high = Wide.Y, x = MathF.Round(Wide.X / 2 - (all.Length * Step - 4 + (all.Any(c => c.Own) ? Apart : 0)) / 2), x0 = x, y = high - 70; string over = null; bool own = false; foreach (var c in all)
         {
-            var box = new Rect2(x, y, Side1, Side1); bool hot = _overPanel && box.HasPoint(Pointer); if (hot) over = c.Name; p.Fill(x, y, Side1, Side1, c.On ? new Color(0.106f, 0.192f, 0.286f, 0.8f) : new Color(0.035f, 0.043f, 0.067f, 0.62f)); if (c.Works >= 0) p.Picture(x, y, SpaceIcons.Dots(c.Works));
+            if (c.Own && !own) { own = true; x += Apart; } var box = new Rect2(x, y, Side1, Side1); bool hot = _overPanel && box.HasPoint(Pointer); if (hot) over = c.Name; p.Fill(x, y, Side1, Side1, c.On ? new Color(0.106f, 0.192f, 0.286f, 0.8f) : new Color(0.035f, 0.043f, 0.067f, 0.62f)); if (c.Works >= 0) p.Picture(x, y, SpaceIcons.Dots(c.Works));
             p.Frame(box, c.On ? Ui.You : hot ? Look.Muted : Line1); p.Picture(x + 8, y + 6, SpaceIcons.Of(c.Icon, c.On ? "you" : "words"), 2, c.Not ? 0.4f : 1); p.Words(x + 48, y + 32, TacticalLook.KeyLabel(c.Key), c.Not ? Look.Dim : c.On ? Pulse1 : Look.Muted, right: true); p.Spots.Add(new(box, c.Name, 0)); x += Step;
         }
         _barSays = over != null ? BarWords(over) : _side is { } arc ? SideWords(arc) : ""; float to = x - 4; if (_barSays != "") { int dot = _barSays.IndexOf('.') is >= 0 and var d ? d + 1 : _barSays.Length; float wide = SpacePane.Wide(_barSays), from = Math.Min(x0, MathF.Round(Wide.X / 2 - wide / 2)); from += p.Words(from, high - 100, _barSays[..dot], Bright); if (dot < _barSays.Length) p.Words(from, high - 100, _barSays[dot..], Look.Muted); to = Math.Max(to, from + wide); }
@@ -43,15 +44,16 @@ public partial class SpaceCommand
             case "Back up": return "Back up. Then tap where to: stern first, the bow stays on the enemy.";
             case "Turn": return "Turn. Then tap which way to look. It takes " + (_chosen.Count == 1 ? $"{s.Class.QuarterTicks * SpaceLog.Tenth:0} s for a quarter." : "a while.");
             case "Defensive": return BehaviourOf(s) switch { Rules.SpaceBehaviour.Aggressive => "Aggressive. Attacks the nearest enemy it sees.", Rules.SpaceBehaviour.Passive => "Passive. Holds its fire.", _ => "Defensive. Keeps its place and fires at all in reach." };
-            case "Retreat": return OnLeave();
+            case "Retreat": return OnLeave(); case "Attack": case "Quiet": case "Field": case "Hold beam": return PowerWords(name, s);
         }
         return name + ".";
     }
     /// <summary>A button is pressed, with the mouse or by its key.</summary>
     void Do(string name)
     {
-        switch (name)
+        if (name is not "Hold beam") _holds = false; switch (name)
         {
+            case "Attack": NextManner(); break; case "Quiet": Hush(); break; case "Field": SwitchField(); break; case "Hold beam": Holds1(); break;
             case "Stop": _turns = false; Give(_chosen.Select(Rules.SpaceOrder.Stop).ToArray()); break;
             case "Back up": _turns = false; _backing = !_backing && _chosen.Count > 0; break;
             case "Turn": _backing = false; _turns = !_turns && _chosen.Count > 0; break;

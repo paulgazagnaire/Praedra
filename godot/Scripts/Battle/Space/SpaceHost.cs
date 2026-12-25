@@ -16,7 +16,7 @@ public sealed class SpaceHost : IDisposable
     /// <summary>One tick: what the side knows after it and what happened in it. At: when it was ready, on the clock that stands still with the battle (<see cref="Ran"/>).</summary>
     public sealed record Tock(SpaceView View, IReadOnlyList<SpaceEvent> Events, double At);
     /// <summary>What an order would do, or does: the way, who can shoot at whom from its end, what the ship sees there. Plan null: none is known yet, and Why says it when the ship cannot take the order at all. Searching: a way, or a better one, may still come.</summary>
-    public sealed record Way(SpaceOrder Order, Plan Plan, IReadOnlyList<FireLine> Lines, IReadOnlyList<(long X, long Y)> Sight, int Tick) { public bool Searching { get; init; } /* it is after a ship that is faster */ public bool TooSlow { get; init; } /* it will wait out of reach until the shield of the one it attacks is down */ public bool Waits { get; init; } public string Why { get; init; } /* waypoints the way does not reach yet; of a retreat the place at the edge is one of them */ public int Ahead { get; init; } /* a retreat: the tick in which the ship would be gone, -1 not known yet */ public int LeavesAt { get; init; } = -1; }
+    public sealed record Way(SpaceOrder Order, Plan Plan, IReadOnlyList<FireLine> Lines, IReadOnlyList<(long X, long Y)> Sight, int Tick) { public bool Searching { get; init; } /* it is after a ship that is faster */ public bool TooSlow { get; init; } /* it will wait out of reach until the shield of the one it attacks is down */ public bool Waits { get; init; } public string Why { get; init; } /* holding a ship, a field, how far it shows itself, and what would hold its count at the edge: what these orders would do */ public HoldPreview Holds { get; init; } public FieldPreview Field { get; init; } public Showing Showing { get; init; } public JumpHold Held { get; init; } /* waypoints the way does not reach yet; of a retreat the place at the edge is one of them */ public int Ahead { get; init; } /* a retreat: the tick in which the ship would be gone, -1 not known yet */ public int LeavesAt { get; init; } = -1; }
     /// <summary>The newest question with its answers, one for each order asked about. Now: who can shoot at whom from where these ships are this moment.</summary>
     public sealed record Answer(int Ask, Way[] Ways, (int Ship, IReadOnlyList<FireLine> Lines)[] Now);
 
@@ -95,7 +95,7 @@ public sealed class SpaceHost : IDisposable
         bool took = false; while (_orders.TryDequeue(out var o))
         {
             if (_b.WhyNot(o) is string why) { _taken.Enqueue(new Way(o, null, [], [], _b.Tick) { Why = why }); continue; }
-            if (o.Kind != SpaceOrderKind.Behaviour) _waits.RemoveAll(w => w.Order.Ship == o.Ship && w.Order.Kind != SpaceOrderKind.Behaviour); int k = Array.FindIndex(_asked, a => Same(a, o)); _waits.Add((o, k < 0 ? null : _shown[k], null)); took |= k >= 0; // what the pointer was looking for goes on being looked for
+            if (!Aside(o)) _waits.RemoveAll(w => w.Order.Ship == o.Ship && !Aside(w.Order)); int k = Array.FindIndex(_asked, a => Same(a, o)); _waits.Add((o, k < 0 ? null : _shown[k], null)); took |= k >= 0; // what the pointer was looking for goes on being looked for
         }
         if (took) (_asked, _shown, _ways) = ([], [], []);
         if (step && _b.Result == null)
@@ -128,12 +128,17 @@ public sealed class SpaceHost : IDisposable
         var view = _b.View(_side); Volatile.Write(ref _answer, new Answer(_n, [.. _ways], _now.Select(i => (i, view.Ship(i) is { } s ? _b.FireLines(i, s.Motion.Xmm, s.Motion.Ymm, s.Motion.H) : (IReadOnlyList<FireLine>)[])).ToArray())); return _ways.Any(w => w.Searching);
     }
 
-    Way Of(SpaceOrder o, SpacePreview p, Way before)
+    /// <summary>It sets something on the ship and leaves its order alone.</summary>
+    public static bool Aside(SpaceOrder o) => o.Kind is SpaceOrderKind.Behaviour or SpaceOrderKind.Field;
+
+    Way Of(SpaceOrder o, SpacePreview p, Way before) => Laid(o, p, before) with { Holds = p.Holds, Field = p.Field, Showing = p.Showing, Held = p.JumpHeld };
+    Way Laid(SpaceOrder o, SpacePreview p, Way before)
     {
+        if (Aside(o)) return new Way(o, null, [], [], _b.Tick);
         if (p.Plan is not { } plan) return new Way(o, null, [], [], _b.Tick) { Searching = p.Searching, Waits = p.Waits, Ahead = o.Points.Length + (o.Kind == SpaceOrderKind.Retreat ? 1 : 0) }; if (before != null && ReferenceEquals(before.Plan, plan) && before.Tick == _b.Tick) return before with { Searching = p.Searching, Waits = p.Waits };
         var rest = plan.Rest; return new Way(o, plan, _b.FireLines(o.Ship, rest.Xmm, rest.Ymm, rest.H), _b.OutlineAt(o.Ship, rest.Xmm, rest.Ymm), _b.Tick) { Searching = p.Searching, TooSlow = p.TooSlow, Waits = p.Waits, Ahead = p.WayAhead.Length, LeavesAt = p.LeavesAt };
     }
-    public static bool Same(SpaceOrder a, SpaceOrder b) => a.Ship == b.Ship && a.Kind == b.Kind && a.Target == b.Target && a.Facing == b.Facing && a.Bearing == b.Bearing && a.Points.SequenceEqual(b.Points);
+    public static bool Same(SpaceOrder a, SpaceOrder b) => a.Ship == b.Ship && a.Kind == b.Kind && a.Target == b.Target && a.Facing == b.Facing && a.Bearing == b.Bearing && a.Manner == b.Manner && a.Switch == b.Switch && a.Behaviour == b.Behaviour && a.Contact == b.Contact && a.Pace == b.Pace && a.JoinPace == b.JoinPace && a.Leader == b.Leader && a.Points.SequenceEqual(b.Points);
 
     /// <summary>The thread ends after the piece of work it is on. If that takes longer than two seconds it goes on alone for a moment; it touches nothing but its own battle.</summary>
     public void Dispose() { lock (_wake) { _stop = true; Monitor.Pulse(_wake); } _thread?.Join(2000); }
