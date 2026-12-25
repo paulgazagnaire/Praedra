@@ -36,6 +36,8 @@ public sealed record ShipView(int Id, SpaceClass Class, Motion Motion, Thrust Th
     public bool Leaving { get; init; }
     /// <summary>The tick in which it will be gone: of an own ship as soon as its way to the edge is laid out, of an enemy when its count runs; -1 = not known. rule: m7-space-battle §19.4</summary>
     public int LeavesAt { get; init; } = -1;
+    /// <summary>The tick in which the front takes an own ship out of the battle when it flies on as it does now; -1 = never, as things stand. rule: m7-space-battle §27.3</summary>
+    public int FrontAt { get; init; } = -1;
     /// <summary>Why an own ship can never leave this battle: "engines" or "jump"; null when it can. rule: m7-space-battle §19.3</summary>
     public string? CannotLeave { get; init; }
     public SpaceBehaviour? Behaviour { get; init; }
@@ -66,6 +68,8 @@ public sealed record SpaceView(int Tick, int? Side, SpaceData Data, SpaceScene S
     public Trap? Trapped { get; init; }
     /// <summary>The engines this side sees burning beyond its sight, by number. rule: m7-space-battle §24</summary>
     public ImmutableArray<Contact> Contacts { get; init; } = ImmutableArray<Contact>.Empty;
+    /// <summary>The attackers' edge while it moves in; null while it is where it was. rule: m7-space-battle §27.5</summary>
+    public Front? Front { get; init; }
     public ShipView? Ship(int id) => Ships.FirstOrDefault(s => s.Id == id);
 }
 
@@ -79,10 +83,10 @@ public sealed partial class SpaceBattle
             var v = new ShipView(s.Id, s.Class, s.M, s.Thrust, s.Hull, s.Shield, s.SeenBy, s.State, s.Systems.ToImmutableArray()) 
                 { Leaving = s.Leaving, LeavesAt = s.JumpHeld == JumpHold.None ? s.JumpAt : -1, JumpHeld = s.JumpHeld, JumpLeft = s.JumpAt >= 0 ? s.JumpAt - Tick : s.JumpHeld != JumpHold.None ? Data.Params.JumpTicks : -1, Field = FieldOf(s, side == null || s.Side == side), Beam = BeamOf(s, side == null || s.Side == side), HeldBy = s.Caught ? s.CaughtBy : null };
             return side == null || s.Side == side
-                ? v with { Order = s.Order, Plan = s.Plan, Leg = s.Leg, InStep = InStep(s), WayAhead = Ahead(s), WaitsFor = s.WaitsFor, Waits = s.Waiting, GoesRound = s.Order?.Manner == AttackManner.FromBehind && !s.Waiting && s.Attack.Post.Kind == PostKind.Waiting, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, TooSlow = TooSlow(s, s.Order), ShieldBackAt = ShieldBackAt(s), LeavesAt = LeavesAt(s), CannotLeave = CannotLeave(s), Behaviour = s.Behaviour, Showing = ShowingOf(s, IsQuiet(s), Burns(s)), Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray() } : v;
+                ? v with { Order = s.Order, Plan = s.Plan, Leg = s.Leg, InStep = InStep(s), FrontAt = FrontAt(s), WayAhead = Ahead(s), WaitsFor = s.WaitsFor, Waits = s.Waiting, GoesRound = s.Order?.Manner == AttackManner.FromBehind && !s.Waiting && s.Attack.Post.Kind == PostKind.Waiting, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, TooSlow = TooSlow(s, s.Order), ShieldBackAt = ShieldBackAt(s), LeavesAt = LeavesAt(s), CannotLeave = CannotLeave(s), Behaviour = s.Behaviour, Showing = ShowingOf(s, IsQuiet(s), Burns(s)), Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray() } : v;
         });
         var marks = side is int own ? _marks[own].Select((m, i) => (m, i)).Where(x => x.m.Shown).Select(x => new MarkView(x.i, _ships[x.i].Class, x.m.M, x.m.Tick)) : Array.Empty<MarkView>();
-        return new SpaceView(Tick, side, Data, Scene, ships.ToImmutableArray(), marks.ToImmutableArray(), Result) { Helpless = Helpless, Trapped = side is int kept ? TrapOf(kept) : null, Contacts = side is int far ? ContactsOf(far) : ImmutableArray<Contact>.Empty };
+        return new SpaceView(Tick, side, Data, Scene, ships.ToImmutableArray(), marks.ToImmutableArray(), Result) { Helpless = Helpless, Front = Front, Trapped = side is int kept ? TrapOf(kept) : null, Contacts = side is int far ? ContactsOf(far) : ImmutableArray<Contact>.Empty };
     }
 
     internal static ImmutableArray<(long X, long Y)> Ahead(SpaceShip s) => s.Order is { Goes: true } o && s.Plan != null && s.PlannedTo < o.Points.Length - 1

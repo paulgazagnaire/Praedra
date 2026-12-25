@@ -202,6 +202,10 @@ public sealed record SpaceParams
     public int ContactStaysTicks { get; init; } = 100;
     /// <summary>A Passive ship with dark engines is seen from so far, per cent of what is usual. Admiral. rule: m7-space-battle §24.5</summary>
     public int QuietPercent { get; init; } = 75;
+    /// <summary>So long nobody has fired in this battle and nobody sees or hears an enemy: the attackers' edge begins to move in. 0 = never. Admiral (77). rule: m7-space-battle §27.1</summary>
+    public int HidingTicks { get; init; } = 900;
+    /// <summary>It moves so fast, metres a second. Admiral (77: 500 m every 10 seconds). rule: m7-space-battle §27.2</summary>
+    public int FrontMps { get; init; } = 50;
     /// <summary>A formation flies at this share of the top speed of its slowest ship: what is left takes out small differences. DEFAULT. rule: m7-space-battle §25.3</summary>
     public int FormationPacePercent { get; init; } = 95;
     /// <summary>A target this many times as long as the ship itself, in hundredths, or longer, is too big. Admiral (77). rule: m7-space-battle §22.1</summary>

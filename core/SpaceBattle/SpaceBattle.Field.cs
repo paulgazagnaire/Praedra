@@ -108,5 +108,6 @@ public sealed partial class SpaceBattle
         foreach (var s in _ships) if (s.Order is { Leader: >= 0 }) { h.Add(s.Catches); h.Add(s.Together ? 1 : 0); h.Add(s.Beside?.Mark ?? 0); }
         foreach (var t in _trapped) if (t.By >= 0) { h.Add(t.By); h.Add(t.Told); }
         for (int side = 0; side < 2; side++) if (_helplessHeld[side] > 0) h.Add(_helplessHeld[side]);
+        if (_frontFrom >= 0 || _allSeen) { h.Add(_frontFrom); h.Add(_frontIn); h.Add(_allSeen ? 1 : 0); }
     }
 }

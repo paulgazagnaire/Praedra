@@ -349,6 +349,7 @@ public sealed partial class SpaceBattle
         Beams();
         Fields();
         Jumps();
+        CloseIn();
         CheckEnd();
         _done = Tick;
         CloseTick();

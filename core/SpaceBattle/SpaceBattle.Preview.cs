@@ -43,6 +43,8 @@ public sealed class SpacePreview
     public bool Waits { get; internal set; }
     /// <summary>Retreat: the tick in which the ship will be gone, its 15 s at the edge counted; -1 while the way there is not laid out yet. rule: m7-space-battle §19.4</summary>
     public int LeavesAt { get; internal set; } = -1;
+    /// <summary>The tick in which the front would take the ship out of the battle on this way; -1 = never, as things stand. rule: m7-space-battle §27.3</summary>
+    public int FrontAt { get; internal set; } = -1;
     /// <summary>Retreat: what would hold its count at the edge as things stand. rule: m7-space-battle §21.1</summary>
     public JumpHold JumpHeld { get; internal set; }
     /// <summary>A beam holds the ship: it takes the way shown when it is free again. rule: m7-space-battle §22.3</summary>
@@ -141,6 +143,7 @@ public sealed partial class SpaceBattle
         p.TooSlow = TooSlow(s, o);
         p.Waits = o.Kind == SpaceOrderKind.Attack && WaitsForShield(s, _ships[o.Target], _ships[s.Id].Waiting && o.Target == _ships[s.Id].Order?.Target);
         p.LeavesAt = LeavesAt(s);
+        p.FrontAt = FrontAt(s);
         p.JumpHeld = o.Kind == SpaceOrderKind.Retreat ? Holder(s) : JumpHold.None;
         p.Caught = real.Caught;
         p.Holds = o.Manner == AttackManner.Hold ? HoldShown(s, _ships[o.Target], p.Plan) : null;

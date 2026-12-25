@@ -26,6 +26,7 @@ internal static partial class SpaceCmd
         --orders gives some ships their orders by hand, from a second of the battle on: 0:0:keepaway:2,30:1:field:on lets ship 0 attack ship 2 from far off and ship 1 switch its field on after
         30 s. What: attack, keepaway, frombehind, hold, escort (each with a ship), field (on, off, self), contact (the number of one), retreat, stop, passive;
         or for several ships at once line, column or wedge and a place in metres: 0:0+1+2:line:0;3000.
+        --collective idle (run): nobody gives it orders; with --hand idle too both sides hide, and the attackers' edge moves in.
         --place puts ships of the defender down before the clock starts, in metres: 2:0;4000,3:900;5000.
         space fights fights many battles from slightly different starts and prints who won, how long they took, laps, slowed attacks and the slowest tick
         (true only with --threads 1).
@@ -106,10 +107,10 @@ internal static partial class SpaceCmd
     };
 
     /// <summary>One battle to its end; the Collective is led by the script, in the raid by the raid's head. rule: m7-space-battle §18, §19.7</summary>
-    private static SpaceBattle Fight(SpaceScene scene, SpaceData data, ulong seed, ISpaceCommander? hand, bool log, Action<SpaceBattle>? stepped = null, Action? before = null, string orders = "")
+    private static SpaceBattle Fight(SpaceScene scene, SpaceData data, ulong seed, ISpaceCommander? hand, bool log, Action<SpaceBattle>? stepped = null, Action? before = null, string orders = "", bool collectiveIdle = false)
     {
         var b = SpaceBattle.Create(scene, data, seed, log);
-        var leaders = new[] { hand, RaidEnemy.Leads(scene) };
+        var leaders = new[] { hand, collectiveIdle ? null : RaidEnemy.Leads(scene) };
         if (ByHands(orders) is { Count: > 0 } told) for (int side = 0; side < 2; side++) leaders[side] = new WithOrders(leaders[side], told);
         while (b.Result == null)
         {
@@ -165,11 +166,12 @@ internal static partial class SpaceCmd
 
     private static int RunOne(string[] a)
     {
-        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--late", "--set", "--log", "--record", "--ground", "--fleets", "--attacker", "--orders", "--place");
+        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--collective", "--late", "--set", "--log", "--record", "--ground", "--fleets", "--attacker", "--orders", "--place");
         var data = Data(o.GetValueOrDefault("--set", ""));
         var scene = Scenes(o, data).Single();
         scene = Start(o, "fixed", scene, data, Seed(o));
-        var b = Fight(scene, data, Seed(o), Hand(o.GetValueOrDefault("--hand", "script"), Late(o)), true, orders: o.GetValueOrDefault("--orders", ""));
+        var b = Fight(scene, data, Seed(o), Hand(o.GetValueOrDefault("--hand", "script"), Late(o)), true, orders: o.GetValueOrDefault("--orders", ""),
+            collectiveIdle: o.GetValueOrDefault("--collective", "script") switch { "idle" => true, "script" => false, var no => throw new ArgumentException($"--collective is script or idle, not '{no}'.") });
         if (o.TryGetValue("--log", out var file)) File.WriteAllLines(file, b.Log!.Lines);
         if (o.TryGetValue("--record", out var record)) { b.Record.Version = "sim space run"; b.Record.Write(record); }
         Tell(b);
@@ -201,7 +203,7 @@ internal static partial class SpaceCmd
         string end = b.Result is { } r ? $"{Outcome(b)} after {b.Tick / 10.0:F1} s ({r.Reason}), longest silence {r.LongestSilence / 10.0:F1} s" : $"Not over after {b.Tick / 10.0:F1} s";
         Console.WriteLine($"{end}, hash {b.StateHash():X16}");
         foreach (var s in b.Ships)
-            Console.WriteLine($"  {s.Class.Name}: {(s.Gone ? $"destroyed at {s.Tally.GoneAt / 10.0:F1} s" : $"hull {s.Hull / 1000} of {s.Class.HullMilli / 1000}, shield {s.Shield / 1000}")}; fired {s.Tally.Fired} shells, "
+            Console.WriteLine($"  {s.Class.Name}: {(s.Gone ? $"{(s.Fate == ShipFate.Left ? "left" : "destroyed")} at {s.Tally.GoneAt / 10.0:F1} s" : $"hull {s.Hull / 1000} of {s.Class.HullMilli / 1000}, shield {s.Shield / 1000}")}; fired {s.Tally.Fired} shells, "
                 + $"{s.Tally.Hit} on their way to hit, {s.Tally.TakenByRock} taken by a rock, {s.Tally.Bounced} bounced off; damage {s.Tally.ShieldDone / 1000} to shields, {s.Tally.HullDone / 1000} to hulls");
     }
 
