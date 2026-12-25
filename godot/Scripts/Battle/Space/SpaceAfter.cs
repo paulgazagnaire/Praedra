@@ -64,10 +64,10 @@ public sealed partial class SpaceAfter : Control
         float at = 0, all = _keys.Sum(k => WideOf(k)) + 12 * (_keys.Count - 1), left = MathF.Round(mid - all / 2), top = size.Y - 24 - Key; p.Words(mid, top - 28, Runs != "" ? Runs : Stays, Runs != "" ? Amber : Bright, middle: true);
         foreach (var k in _keys) { Button(p, k, new Rect2(left + at, top, WideOf(k), Key)); at += WideOf(k) + 12; }
     }
-    static float WideOf((string Name, string Text, string Hint) k) => k.Name == "pursue" ? 220 : MathF.Round(SpacePane.Wide(k.Text)) + 48;
+    static float WideOf((string Name, string Text, string Hint) k) => k.Name == "pursue" ? 220 : MathF.Round(SpacePane.Wide(k.Text)) + (k.Hint == "" ? 48 : MathF.Round(SpacePane.Wide(k.Hint)) + 40);
     void Button(SpacePane p, (string Name, string Text, string Hint) k, Rect2 r)
     {
-        bool first = k.Name == "pursue", over = _over == k.Name; var ink = first ? Amber : Ui.You; p.Fill(r.Position.X, r.Position.Y, r.Size.X, r.Size.Y, first ? new Color(Amber, over ? 0.34f : 0.18f + 0.06f * MathF.Sin(_real * 3)) : new Color(over ? Line1 : Look.Band, 0.85f)); p.Frame(r, first || over ? ink : Line1); p.Words(r.GetCenter().X - (k.Hint != "" ? 20 : 0), r.Position.Y + 11, k.Text, first ? over ? Colors.White : Amber : over ? Bright : Look.Text, middle: true); if (k.Hint != "") p.Words(r.End.X - 10, r.Position.Y + 11, k.Hint, new Color(ink, 0.7f), right: true);
+        bool first = k.Name == "pursue", over = _over == k.Name; var ink = first ? Amber : Ui.You; p.Fill(r.Position.X, r.Position.Y, r.Size.X, r.Size.Y, first ? new Color(Amber, over ? 0.34f : 0.18f + 0.06f * MathF.Sin(_real * 3)) : new Color(over ? Line1 : Look.Band, 0.85f)); p.Frame(r, first || over ? ink : Line1); p.Words(k.Hint != "" ? (r.Position.X + r.End.X - 10 - SpacePane.Wide(k.Hint)) / 2 : r.GetCenter().X, r.Position.Y + 11, k.Text, first ? over ? Colors.White : Amber : over ? Bright : Look.Text, middle: true); if (k.Hint != "") p.Words(r.End.X - 10, r.Position.Y + 11, k.Hint, new Color(ink, 0.7f), right: true);
         p.Spots.Add(new(r, k.Name, 0));
     }
 

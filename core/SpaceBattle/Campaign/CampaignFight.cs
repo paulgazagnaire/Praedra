@@ -22,9 +22,11 @@ public sealed class CampaignFight
     public CampaignForce Force { get; }
     private readonly ImmutableArray<BattleUnit> _ships, _squadrons; // by their numbers in the battle
 
-    private CampaignFight(CampaignForce force, SpaceData data, SpaceScene scene, ImmutableArray<BattleUnit> ships, ImmutableArray<BattleUnit> squadrons)
+    private readonly CampaignPlaces _places;
+
+    private CampaignFight(CampaignForce force, CampaignPlaces places, SpaceScene scene, ImmutableArray<BattleUnit> ships, ImmutableArray<BattleUnit> squadrons)
     {
-        Force = force; Data = data; Scene = scene; _ships = ships; _squadrons = squadrons;
+        Force = force; _places = places; Data = places.Data; Scene = scene; _ships = ships; _squadrons = squadrons;
     }
 
     public SpaceData Data { get; }
@@ -34,7 +36,11 @@ public sealed class CampaignFight
     /// <summary>The unit of the campaign behind each ship of the battle, by its number.</summary>
     public IReadOnlyList<BattleUnit> Ships => _ships;
 
-    public static CampaignFight Of(CampaignForce force, CampaignPlaces places)
+    public static CampaignFight Of(CampaignForce force, CampaignPlaces places) => Of(force, places, -1);
+    /// <summary>The same forces at the same place, but this side stands at the near edge, where a player always stands; in a chase the hunter does. What comes of it goes into the day like that of the other. rule: 78-the-campaign-fights §The rules 11</summary>
+    public CampaignFight SeenBy(int side) => Of(Force, _places, side);
+
+    private static CampaignFight Of(CampaignForce force, CampaignPlaces places, int near)
     {
         var data = places.Data;
         var ships = new[] { Starts(force, 0, data), Starts(force, 1, data) };
@@ -48,14 +54,14 @@ public sealed class CampaignFight
             Squadrons = aboard[u.ObjectId].Select(q => q.Class.Name).ToImmutableArray(),
         }).ToImmutableArray()) { Leadership = force.Leadership[side] };
         // the first fleet stands at the near end of the place, or it hunts
-        int first = force.Hunted >= 0 ? 1 - force.Hunted : force.Defender >= 0 ? force.Defender : 0;
+        int first = force.Hunted >= 0 ? 1 - force.Hunted : near >= 0 ? near : force.Defender >= 0 ? force.Defender : 0;
         int attacker = force.Hunted >= 0 ? first : force.Defender >= 0 ? 1 - force.Defender : -1;
-        var scene = Placed(places, force, Fleet(first), Fleet(1 - first), attacker);
+        var scene = Placed(places, force, first, Fleet(first), Fleet(1 - first), attacker);
         if (force.Hunted >= 0) scene = scene with { HotSide = force.Hunted };
         for (int side = 0; side < 2; side++) scene = scene.WithBased(side, based[side].Select(q => q.Class.Name).ToList(), data);
         // the numbers of the battle: ships of the first fleet, then of the other; squadrons ship by ship, then those of the planet
         var order = ships[first].Concat(ships[1 - first]).ToImmutableArray();
-        return new CampaignFight(force, data, scene, order, order.SelectMany(u => aboard[u.ObjectId]).Concat(based[0]).Concat(based[1]).ToImmutableArray());
+        return new CampaignFight(force, places, scene, order, order.SelectMany(u => aboard[u.ObjectId]).Concat(based[0]).Concat(based[1]).ToImmutableArray());
     }
 
     // ---- who starts. rule: m7-campaign-battles §More than eight
@@ -90,9 +96,9 @@ public sealed class CampaignFight
 
     // ---- where they start. rule: m7-campaign-battles §Who stands where, §The chase
 
-    private static SpaceScene Placed(CampaignPlaces places, CampaignForce force, SpaceFleet first, SpaceFleet second, int attacker)
+    private static SpaceScene Placed(CampaignPlaces places, CampaignForce force, int side, SpaceFleet first, SpaceFleet second, int attacker)
     {
-        var here = places.At(force.System, force.Shipyard);
+        var here = places.At(force.System, force.Shipyard, force.Hunted < 0 && force.Defender == 1 - side);
         for (int k = 0; ; k++)
         {
             // where these ships find no room at the place of the system, they meet where there is room for everybody

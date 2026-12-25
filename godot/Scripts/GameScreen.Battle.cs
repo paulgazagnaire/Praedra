@@ -31,6 +31,7 @@ public partial class GameScreen
     void NextBattle()
     {
         _battle = _battlesLeft.FirstOrDefault(); _admiral = null; _admiralDoes = "";
+        ShowHover(null); HideLaneHover();
         if (_battle != null) { _left = Battle.Space.SpaceRecords.Left(S.RecordOf(_battle), _battle.Data); FrameBattle(); BuildBattle(); return; }
         if (_battleCard != null) _battleCard.Visible = false;
         _playing = _ranBefore; RunDay(); RefreshTop(); // the same day goes on, and may stop for what came of it
@@ -112,7 +113,7 @@ public partial class GameScreen
     {
         if (_battle is not { } fight || _admiral != null) return;
         var grade = S.Host.Battles.Params.SpaceGrade; int side = (int)Me; _admiralDoes = leaves ? "Your ships are leaving." : "Your Admiral fights.";
-        var left = _left is { Ours: true } l ? l.Of : null; _admiral = Task.Run(() => fight.Outcome(left == null ? fight.Fight(grade, leaves ? side : -1) : fight.Finish(left.Again(Battle.Space.SpaceRecords.Design, fight.Data), grade))); BuildBattle();
+        var left = _left is { Ours: true } l ? l.Of : null; _admiral = Task.Run(() => left == null ? fight.Outcome(fight.Fight(grade, leaves ? side : -1)) : fight.SeenBy(side) is var his /* as he began it: his ships are the first */ ? his.Outcome(his.Finish(left.Again(Battle.Space.SpaceRecords.Design, his.Data), grade)) : null); BuildBattle();
     }
 
     void Answered(CampaignFight fight, CampaignOutcome outcome, bool seen)

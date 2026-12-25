@@ -198,7 +198,7 @@ public sealed partial class GameSession
             // ---- battle
             case BattleStarted b:
                 _battles[b.System] = new BattleDraft { Collective = b.CollectiveUnits.Items.ToList(), Hand = b.HandUnits.Items.ToList() };
-                o.PauseReason ??= "battle";
+                if (!_seen.Contains(b.System)) o.PauseReason ??= "battle";
                 break;
             case UnitDestroyed u when _battles.TryGetValue(u.System, out var bd):
                 // a unit aboard a ship (a regiment, a special force) is in neither list: whose it was comes from before the day ran

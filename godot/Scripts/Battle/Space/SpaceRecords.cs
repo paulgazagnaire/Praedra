@@ -38,7 +38,7 @@ public static class SpaceRecords
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)); battle.Record.Version = Version; if (chase == null) battle.Record.Write(path); else chase.Write(path, battle);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)); battle.Record.Version = Version; string half = path + ".half"; if (chase == null) battle.Record.Write(half); else chase.Write(half, battle); File.Move(half, path, true); // a game that ends in the middle of the writing leaves the file of ten seconds ago whole
             foreach (string old in Directory.GetFiles(Path.GetDirectoryName(path), "*.txt").OrderDescending(StringComparer.Ordinal).Skip(Most)) File.Delete(old);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { GD.PushWarning($"This battle could not be written down: {e.Message}"); }
