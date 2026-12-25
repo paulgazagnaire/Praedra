@@ -58,6 +58,8 @@ public partial class SpaceCommand
         if (best >= 0) return best; foreach (var (ship, spots, half, _) in _s.Names()) if (Here(_s.Ships[ship]) && spots.Any(q => Screen(new Vector3(q.X, 0, q.Y)).DistanceTo(p) < half / Pixel() + 6)) return ship; return -1;
     }
 
+    /// <summary>For the checks: whom a click there is for, how far beside a hull it is, and whether a contact lies there.</summary>
+    public int MeantAt(Vector2 p) => Aims(p); public float OffHull(int ship, Vector2 p) { var s = _s.Ships[ship]; var pose = s.Node.Transform; return SpaceOutline.Off(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin)).Select(Screen).ToArray(), p); } public bool ContactAt(Vector2 p) => Unknown(p) != null || _fighter != null;
     const float MeansIt = 60; // points beside an enemy at which it is still meant (order 100)
     /// <summary>What a click there is for: what lies under it, else the enemy close beside it, when no rock, no friend and no other enemy lies nearer (order 100). A fast ship has flown on by the time the finger comes down.</summary>
     int Aims(Vector2 p)
