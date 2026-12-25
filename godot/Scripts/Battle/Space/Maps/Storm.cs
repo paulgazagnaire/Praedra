@@ -80,11 +80,22 @@ public sealed class Storm : SkyPlace
         return (SkyNoise.Paint(n, n, false, (u, v) => { int k = At(u, v); return new(high[k], tone[k], lit[k], tint[k]); }), SkyNoise.Paint(Flow, Flow, true, (u, v) => { var w = winds[Math.Clamp((int)(v * Flow), 0, Flow - 1) * Flow + Math.Clamp((int)(u * Flow), 0, Flow - 1)]; return new(w.X, w.Y, 0, 0); }));
     }
 
+    /// <summary>The storm of a system's own giant: each step from shade to crest stays as dark as it is, its colour comes from the giant's belts; the shade leans to blue, as shade does. The floor of the eye takes what lies farthest from the belts' colour,
+    /// so that it still reads as another depth. A world that is no giant has white weather, and its sea or its ground in the eye.</summary>
+    static void Deck(ShaderMaterial sky, PlanetLook l)
+    {
+        Vector3 C(int i) => Ink.Of(l.Pal[i]); static Vector3 To(Vector3 a, Vector3 b, float t) => SpaceHome.Tone(SpaceHome.Calm(a, 0.42f), 1).Lerp(SpaceHome.Tone(b, 1), t); var blue = new Vector3(0.22f, 0.26f, 1.0f); var haze = Ink.Of(l.HazeCol); bool gas = l.Kind == "gas";
+        Vector3 belt = gas ? C(0) : haze, dark = gas ? C(2) : haze, light = gas ? C(3) : Vector3.One, other = gas ? C(1) : Vector3.One;
+        sky.Put("warm_0", SpaceHome.Tone(To(dark, blue, 0.50f), 0.021f)); sky.Put("warm_1", SpaceHome.Tone(To(dark, blue, 0.22f), 0.095f)); sky.Put("warm_2", SpaceHome.Tone(To(belt, light, 0.25f), 0.32f)); sky.Put("warm_3", SpaceHome.Tone(To(light, new Vector3(1.02f, 0.86f, 0.66f), 0.35f), 0.86f, 0.40f));
+        sky.Put("cold_0", SpaceHome.Tone(To(dark, blue, 0.70f), 0.0155f)); sky.Put("cold_1", SpaceHome.Tone(To(haze, blue, 0.45f), 0.067f)); sky.Put("cold_2", SpaceHome.Tone(To(other, blue, 0.20f), 0.25f)); sky.Put("cold_3", SpaceHome.Tone(To(light, Vector3.One, 0.5f), 0.80f, 0.35f));
+        var teal = new Vector3(0.014f, 0.090f, 0.104f); Vector3 deep = teal; if (gas) { float Off(Vector3 c) { var a = SpaceHome.Tone(c, 1, 1); var b = SpaceHome.Tone(belt, 1, 1); return (a - b).Length(); } deep = new[] { C(4), dark, haze, teal }.MaxBy(Off); } else deep = C(l.Sea > 0.2 ? 0 : 1);
+        var floor = To(deep, teal, gas ? 0.35f : 0.1f); sky.Put("floor_0", SpaceHome.Tone(floor, 0.0052f, 0.88f)); sky.Put("floor_1", SpaceHome.Tone(floor, 0.075f, 0.86f));
+    }
     protected override ImageTexture[] Paint() { var (deck, flow) = Bake(Sun.Way, 2560); return [deck, flow]; }
     public override void More(Node3D root, SpaceSeen seen)
     {
         var sky = Whole(root, seen, "Maps/storm_sky"); sky.Put("deck_map", Pictures[0]); sky.Put("flow_map", Pictures[1]); sky.Put("span", Span); sky.Put("tall", Tall); float p = seen.Wide ? WidePlaces : 1, s = seen.Wide ? WideSizes : 1;
-        var walls = Clouds().SelectMany(c => c.Rounds).Select(c => new Vector3(c.X * p, c.Z * p, c.R * s) / 1000).ToArray(); sky.Put("walls", walls); sky.Put("wall_count", walls.Length);
+        var walls = Clouds().SelectMany(c => c.Rounds).Select(c => new Vector3(c.X * p, c.Z * p, c.R * s) / 1000).ToArray(); sky.Put("walls", walls); sky.Put("wall_count", walls.Length); if (seen.Over is { } giant) Deck(sky, giant);
         Flashes(sky, seen, Deep);
     }
 

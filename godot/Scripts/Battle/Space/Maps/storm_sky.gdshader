@@ -12,6 +12,10 @@ uniform vec2 eye_at = vec2(1.2, -0.9); // the middle of the eye, kilometres
 uniform vec3 flashes[3];      // kilometres, brightness
 uniform vec3 walls[24];       // the circles of the thick clouds, kilometres
 uniform int wall_count = 0;
+// the deck from its shade to its crests, on the warm and on the cold side of the storm, and the floor of the eye: a giant's own colours when one fights at its system (Storm.Deck)
+uniform vec3 warm_0 = vec3(0.024, 0.017, 0.058); uniform vec3 warm_1 = vec3(0.120, 0.078, 0.190); uniform vec3 warm_2 = vec3(0.42, 0.29, 0.36); uniform vec3 warm_3 = vec3(1.02, 0.86, 0.66);
+uniform vec3 cold_0 = vec3(0.010, 0.014, 0.046); uniform vec3 cold_1 = vec3(0.052, 0.062, 0.160); uniform vec3 cold_2 = vec3(0.22, 0.24, 0.40); uniform vec3 cold_3 = vec3(0.80, 0.80, 0.82);
+uniform vec3 floor_0 = vec3(0.0010, 0.0060, 0.0095); uniform vec3 floor_1 = vec3(0.014, 0.090, 0.104);
 const float KM = 22.2222;     // units
 const float LONG = 70.0, PACE = 0.030; // seconds, kilometres a second
 void vertex() { VERTEX = half_place(UV); }
@@ -39,11 +43,11 @@ void fragment() {
 	float round_ = textureLod(deck_map, ua, lod + 3.0).r, crown = clamp(0.5 + 3.2 * (soft.r - round_), 0.0, 1.0); // what stands out is bright, what lies between is not: that makes heads of it and not stones
 	float sun = smoothstep(-0.45, 0.80, dot(n, sun_dir)) * mix(soft.b, m.b, 0.3), tone = clamp(m.g + (f.x - 0.5) * mix(0.05, 0.14, rim), 0.0, 1.0), patch = smoothstep(0.30, 0.68, textureLod(gas_map, p * 0.011 + vec2(0.31, 0.12) - now * 0.0002, 0.0).x);
 	float v = clamp(sun * (0.16 + 0.52 * tone + 0.40 * crown) + 0.14 * crown + 0.10 * tone + mix(0.07, 0.20, rim) * (f.y - 0.45), 0.0, 1.0) * mix(0.62, 1.0, patch); // light is scattered in a cloud: its shade is violet, never black
-	vec3 warm = mix(vec3(0.024, 0.017, 0.058), vec3(0.120, 0.078, 0.190), smoothstep(0.06, 0.36, v)); warm = mix(warm, vec3(0.42, 0.29, 0.36), smoothstep(0.30, 0.62, v)); warm = mix(warm, vec3(1.02, 0.86, 0.66), smoothstep(0.55, 0.95, v));
-	vec3 cold = mix(vec3(0.010, 0.014, 0.046), vec3(0.052, 0.062, 0.160), smoothstep(0.06, 0.36, v)); cold = mix(cold, vec3(0.22, 0.24, 0.40), smoothstep(0.30, 0.62, v)); cold = mix(cold, vec3(0.80, 0.80, 0.82), smoothstep(0.55, 0.95, v));
+	vec3 warm = mix(warm_0, warm_1, smoothstep(0.06, 0.36, v)); warm = mix(warm, warm_2, smoothstep(0.30, 0.62, v)); warm = mix(warm, warm_3, smoothstep(0.55, 0.95, v));
+	vec3 cold = mix(cold_0, cold_1, smoothstep(0.06, 0.36, v)); cold = mix(cold, cold_2, smoothstep(0.30, 0.62, v)); cold = mix(cold, cold_3, smoothstep(0.55, 0.95, v));
 	vec3 col = mix(warm, cold, m.a); col = mix(col, vec3(0.0055, 0.0120, 0.0420) + col * vec3(0.20, 0.26, 0.42), smoothstep(0.42, 0.04, crown) * smoothstep(0.75, 0.25, sun)); vec3 c = col; // between the heads one looks down into blue depth
 	float deep = smoothstep(0.62, 0.10, soft.r), bottom = smoothstep(0.34, 0.08, soft.r); // down in the eye, and on its floor
-	{ vec3 water = mix(vec3(0.0010, 0.0060, 0.0095), vec3(0.014, 0.090, 0.104), smoothstep(0.10, 0.75, tone) * (0.35 + 0.9 * f.y)); c = mix(c * mix(vec3(1.0), vec3(0.36, 0.60, 0.92), deep), water * (1.0 + 1.6 * sun) * mix(0.10, 1.0, smoothstep(0.8, 7.5, length(p - eye_at))), max(deep * 0.62, bottom)); }
+	{ vec3 water = mix(floor_0, floor_1, smoothstep(0.10, 0.75, tone) * (0.35 + 0.9 * f.y)); c = mix(c * mix(vec3(1.0), vec3(0.36, 0.60, 0.92), deep), water * (1.0 + 1.6 * sun) * mix(0.10, 1.0, smoothstep(0.8, 7.5, length(p - eye_at))), max(deep * 0.62, bottom)); }
 	c *= mix(0.34, 1.0, smoothstep(0.02, 0.45, m.b)); // the side of the eye the sun does not reach
 	{ vec2 over = eye.xz + slant * eye.y; float field = 1.0 - smoothstep(6.0, 10.5, length(over)), lit_side = smoothstep(0.10, 0.60, sun); c *= mix(vec3(1.0), vec3(0.36, 0.38, 0.50), field * lit_side * (0.75 + 0.5 * f.x)); } // the walls throw their shadow under the field: where ships fly nothing is as bright as their rings
 	for (int i = 0; i < 3; i++) if (flashes[i].z > 0.0) { vec2 o = p - flashes[i].xy; float r2 = dot(o, o); c += vec3(0.62, 0.74, 1.0) * flashes[i].z * (3.4 * exp(-r2 * 0.9) + 0.80 * exp(-r2 * 0.09)) * (0.35 + 1.3 * f.y) * (0.25 + 0.75 * deep + 0.6 * col); }
