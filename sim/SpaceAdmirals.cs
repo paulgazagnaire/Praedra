@@ -23,7 +23,7 @@ internal static partial class SpaceCmd
             "simple" => new SimpleEnemy(side),
             "raid" => new RaidEnemy(side),
             "nearest" => new NearestHead(side),
-            "click" => new ClickHead(side),
+            _ when head.StartsWith("click", StringComparison.Ordinal) => new ClickHead(side, head[5..]),
             _ => throw new ArgumentException($"Unknown leader '{who}'."),
         };
     }
@@ -147,22 +147,32 @@ internal static partial class SpaceCmd
     /// <summary>
     /// The careless player of a big fight: everything it has, squadrons too, at the dearest enemy in sight with one click, and then it looks away until that one is gone. With nobody in sight it
     /// goes where they came out of the Deep, or over the middle to the other side. rule: board of the big night, 05:32 (ONE CLICK IS ONE ATTACK)
+    /// To find out what of it does the harm, letters behind the name take one mistake away each: w = the squadrons are led as the computer leads them, s = the small ships stay with the big ones,
+    /// n = the nearest big enemy, not the dearest one.
     /// </summary>
-    private sealed class ClickHead(int side) : ISpaceCommander
+    private sealed class ClickHead(int side, string without) : ISpaceCommander
     {
+        private readonly WingHead? _wings = without.Contains('w') ? new(side) : null;
         private int _at = -1;
 
         public IReadOnlyList<SpaceOrder> Think(SpaceView v)
         {
             var orders = new List<SpaceOrder>();
+            _wings?.Think(v, orders);
             if (v.Tick % 10 != 0) return orders;
             var own = v.Ships.Where(s => s.Side == side && s.Order?.Kind != SpaceOrderKind.Retreat).ToList();
             if (v.Helpless == side) { foreach (var s in own) orders.Add(SpaceOrder.Retreat(s.Id)); return orders; }
             if (v.Ships.Any(s => s.Id == _at) || v.Marks.Any(m => m.Id == _at)) return orders;
-            if (v.Ships.Where(s => s.Side != side).OrderByDescending(s => s.Class.Cost).ThenBy(s => s.Id).FirstOrDefault() is { } prey)
+            var foes = v.Ships.Where(s => s.Side != side).ToList(); var big = own.Where(s => !s.Class.Small).ToList();
+            var prey = without.Contains('n') && big.Count > 0 && foes.Exists(s => !s.Class.Small) ? foes.Where(s => !s.Class.Small).OrderBy(e => big.Min(s => SpaceMath.Length(e.Motion.Xmm - s.Motion.Xmm, e.Motion.Ymm - s.Motion.Ymm))).ThenBy(e => e.Id).First()
+                : foes.OrderByDescending(s => s.Class.Cost).ThenBy(s => s.Id).FirstOrDefault();
+            if (prey != null)
             {
-                _at = prey.Id;
-                foreach (int id in own.Select(s => s.Id).Concat(v.Fighters.Where(f => f.Side == side).Select(f => f.Id))) orders.Add(SpaceOrder.Attack(id, _at));
+                _at = prey.Id; int nth = 0;
+                foreach (var s in own)
+                    if (s.Class.Small && big.Count > 0 && without.Contains('s')) { if (s.Order?.Kind != SpaceOrderKind.Escort) orders.Add(SpaceOrder.Escort(s.Id, big[nth++ % big.Count].Id)); }
+                    else orders.Add(SpaceOrder.Attack(s.Id, _at));
+                if (_wings == null) foreach (var f in v.Fighters.Where(f => f.Side == side)) orders.Add(SpaceOrder.Attack(f.Id, _at));
                 return orders;
             }
             _at = -1;
