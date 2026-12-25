@@ -118,16 +118,21 @@ public class SpaceTaskTests
     [Fact]
     public void WrittenDownAndFoughtAgain()
     {
-        var b = SB.Create(SpaceFight.Load(Design, "the-convoy").Scene(Design, Real), Real, 3);
-        foreach (int i in b.Scene.Task!.Ships) b.Submit(SpaceOrder.Retreat(i));
-        var foe = new SimpleEnemy(1);
-        while (b.Result == null) { b.Step(); foreach (var o in foe.Think(b.View(1))) b.Submit(o); }
-        Assert.Equal(SpaceEndReason.Task, b.Result.Reason);
+        static SB Fought(ulong dice)
+        {
+            var b = SB.Create(SpaceFight.Load(Design, "the-convoy").Scene(Design, Real), Real, dice);
+            foreach (int i in b.Scene.Task!.Ships) b.Submit(SpaceOrder.Retreat(i));
+            var foe = new SimpleEnemy(1);
+            while (b.Result == null) { b.Step(); foreach (var o in foe.Think(b.View(1))) b.Submit(o); }
+            return b;
+        }
+        // with some dice the Mandate shoots all of them down before the convoy is off (on the wider Belt with 3): this is about the first one that ends with its task
+        var b = new ulong[] { 3, 4, 5, 6, 7, 8 }.Select(Fought).First(x => x.Result!.Reason == SpaceEndReason.Task);
         var record = SpaceRecord.Of(b.Record.Lines());
-        Assert.Equal((b.Scene.Task.Kind, b.Scene.Task.Side, b.Scene.Task.Ready), (record.Task!.Kind, record.Task.Side, record.Task.Ready));
+        Assert.Equal((b.Scene.Task!.Kind, b.Scene.Task.Side, b.Scene.Task.Ready), (record.Task!.Kind, record.Task.Side, record.Task.Ready));
         Assert.Equal(b.Scene.Task.Ships.ToArray(), record.Task.Ships.ToArray());
         var again = record.Again(Design, Real);
         Assert.Null(record.PartsAt);
-        Assert.Equal((b.StateHash(), b.Result.Tick, b.Result.Winner), (again.StateHash(), again.Result!.Tick, again.Result.Winner));
+        Assert.Equal((b.StateHash(), b.Result!.Tick, b.Result.Winner), (again.StateHash(), again.Result!.Tick, again.Result.Winner));
     }
 }
