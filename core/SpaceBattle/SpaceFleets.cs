@@ -39,7 +39,7 @@ public sealed partial record SpaceScene
     private const long EscortBesideM = 900, EscortStepM = 600, EscortAheadM = 400;
     private const long ScoutAheadM = 2_000, ScoutStepM = 1_500, ScoutSightM = 5_000;
     private const int ForwardM = 250, ForwardMostM = 1_500; // where there is no room behind the line the fleet starts further ahead, in such steps, at most so far. DEFAULT. rule: m7-space-battle §20.3
-    private const long RearLeastM = 500, RearSearchM = 4_000; // so far behind the middle of the line it stays, as long as there is a place within so far. rule: m7-space-battle §20.3
+    private const long RearLeastM = 500, RearSearchM = 4_000, RearWellM = 400, RearNearM = 2_000; // so far behind the middle of the line it stays, as long as there is a place within so far. rule: m7-space-battle §20.3
     private const long RearM = 1_000, RearStepM = 1_000;
     private const int CarrierSquadrons = 2;                // a ship of medium size or less with so many squadrons is a carrier
     private const long OffRockM = 100;                     // so much more room beside a rock than it needs to fly
@@ -100,12 +100,12 @@ public sealed partial record SpaceScene
                 ships.Add(new SpaceStart(s.Class, x, y, h) { Escorts = w.Friend < 0 ? -1 : from + w.Friend, Bearing = w.Bearing, HullMilli = s.HullMilli, Hits = s.Hits, Squadrons = s.Squadrons });
             }
         }
-        var stand = Stand(0, 0);
         // rocks behind the line leave no room there: the whole fleet comes out so much further ahead that there is. rule: m7-space-battle §20.3
-        var ahead = new int[2];
+        var stand = Stand(0, 0); var ahead = new int[2];
         for (int k = 0; k < fleets.Length; k++)
-            for (int more = ForwardM; !Covered(stand, k) && more <= ForwardMostM; more += ForwardM)
-                if (Stand(k == 0 ? more : ahead[0], k == 1 ? more : 0) is var tried && Covered(tried, k)) { (stand, ahead[k]) = (tried, more); break; }
+            for (int well = 1; well >= 0 && !Covered(stand, k, well == 1); well--)
+                for (int more = ForwardM; more <= ForwardMostM; more += ForwardM)
+                    if (Stand(k == 0 ? more : ahead[0], k == 1 ? more : 0) is var tried && Covered(tried, k, well == 1)) { (stand, ahead[k]) = (tried, more); break; }
         ships = stand;
         return scene with { Ships = ships.ToImmutableArray() };
 
@@ -124,14 +124,18 @@ public sealed partial record SpaceScene
             }
             return at;
         }
-        // no troop ship and no carrier of this fleet stands in front of its nearest big gun
-        bool Covered(List<SpaceStart> at, int k)
+        // no troop ship and no carrier of this fleet stands in front of its nearest big gun; well covered: well behind it, and near
+        bool Covered(List<SpaceStart> at, int k, bool well)
         {
             var side = g.Sides[k];
             long Ahead(SpaceStart s) => SpaceMath.Scale(s.X - side.X, SpaceMath.Sin(side.Heading)) + SpaceMath.Scale(s.Y - side.Y, SpaceMath.Cos(side.Heading));
             var own = at.Where((_, i) => Of(i) == k).ToList();
             var line = own.Where(s => Part(data[s.Class]) == FleetPart.Line).ToList();
-            return line.Count == 0 || own.Where(s => Part(data[s.Class]) == FleetPart.Rear).All(s => Ahead(s) < Ahead(line.MinBy(l => SpaceMath.Length(l.X - s.X, l.Y - s.Y))!));
+            return line.Count == 0 || own.Where(s => Part(data[s.Class]) == FleetPart.Rear).All(s =>
+            {
+                var gun = line.MinBy(l => SpaceMath.Length(l.X - s.X, l.Y - s.Y))!; long behind = Ahead(gun) - Ahead(s);
+                return well ? behind >= RearWellM * 1000 && SpaceMath.Length(gun.X - s.X, gun.Y - s.Y) <= RearNearM * 1000 : behind > 0;
+            });
         }
     }
 
