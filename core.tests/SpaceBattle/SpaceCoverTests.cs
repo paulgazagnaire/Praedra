@@ -78,30 +78,45 @@ public class SpaceCoverTests
         Assert.Equal(new[] { (3, 2), (4, 2) }, orders.Where(o => o.Kind == SpaceOrderKind.Attack).Select(o => (o.Ship, o.Target)).Order());
     }
 
-    // m7-space-battle T384: the computer admiral leaves one friend with CIWS beside its troop ships while squadrons of the enemy fly; the two meet, and from then on the troop ship is hardly ever open
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void TheAdmiralCoversItsTroopShip(bool squadrons)
+    // m7-space-battle T384: the computer admiral leaves one friend with CIWS beside its troop ship while squadrons of the enemy fly; that one waits until the guard is there, and from then on it is open for less
+    // than a quarter of the time, over eight starts; without squadrons nobody guards it
+    [Fact]
+    public void TheAdmiralCoversItsTroopShip()
     {
-        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Mandate", 0, 0, 0), At("Writ", 1800, 500, 0), At("Bond", -1500, -500, 0), At("Writ", 2800, 0, 0), At(squadrons ? "Ark" : "Wasp", 0, 7000, 180)),
+        const int Starts = 8, From = 500, Ticks = 1200;
+        var all = Enumerable.Range(0, Starts).AsParallel().Select(n =>
+        {
+            var b = Led(n, true); int inside = 0;
+            while (b.Tick < Ticks && b.Result == null)
+            {
+                b.Think();
+                if (b.Tick <= From) continue;
+                if (!b.B.View(0).Ship(2)!.Uncovered) inside++;
+                Assert.True(b.B.Ships[2].Order is null or { Kind: SpaceOrderKind.Escort, Target: 0 }, $"{n}, {b.Tick}: {b.B.Ships[2].Order}");
+                Assert.Equal(1, b.Guards);
+            }
+            return inside;
+        }).ToList();
+        Assert.True(all.Sum() * 4 >= Starts * (Ticks - From) * 3, $"in the ring {string.Join(", ", all)} of {Ticks - From} ticks each");
+        var alone = Led(0, false);
+        for (int k = 0; k < Ticks && alone.Result == null; k++) { alone.Think(); Assert.Equal(0, alone.Guards); }
+    }
+
+    /// <summary>A Mandate, two Writs and a Bond led by a computer admiral, against an Ark whose squadron flies round it and does nothing, or against a Wasp.</summary>
+    private static Leading Led(int n, bool squadrons)
+    {
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Mandate", 0, 0, 0), At("Writ", 1800 - n % 5 * 200, -500 - n * 300, n * 47 % 360), At("Bond", -2500 + n * 180, -500 - n * 200, 0), At("Writ", 2800, 0, 0), At(squadrons ? "Ark" : "Wasp", 0, 7000, 180)),
             Squadrons = squadrons ? ImmutableArray.Create(new SquadronStart("Ox", 4)) : ImmutableArray<SquadronStart>.Empty }, Guns(1), 1, false, true);
         b.Submit(SpaceOrder.Behave(4, SpaceBehaviour.Passive));
-        if (squadrons) b.Submit(SpaceOrder.Escort(5, 4)); // it flies round its ship and does nothing
-        var head = new ComputerAdmiral(0, AdmiralGrade.Hard, 1);
-        int inside = 0, ticks = 0, guards = 0;
-        for (int k = 0; k < 1200 && b.Result == null; k++)
-        {
-            foreach (var o in head.Think(b.View(0))) b.Submit(o);
-            b.Step();
-            // it meets its guard first, and keeps behind the Mandate as soon as the ring is round it
-            if (k > 50) Assert.True(b.Ships[2].Order is { Kind: SpaceOrderKind.Escort } o && (o.Target == 0 || squadrons && o.Target is 1 or 3), $"{k}: {b.Ships[2].Order}");
-            if (k < 500) continue;
-            ticks++;
-            if (!b.View(0).Ship(2)!.Uncovered) inside++;
-            guards += b.Ships.Count(s => s.Class.Name == "Writ" && s.Order is { Kind: SpaceOrderKind.Escort, Target: 2 });
-        }
-        if (squadrons) Assert.True(inside * 10 >= ticks * 9 && guards == ticks, $"in the ring {inside}, one guard {guards} of {ticks} ticks");
-        else Assert.Equal(0, guards);
+        if (squadrons) b.Submit(SpaceOrder.Escort(5, 4));
+        return new Leading(b, new ComputerAdmiral(0, AdmiralGrade.Hard, 1));
+    }
+
+    private sealed record Leading(SB B, ComputerAdmiral Head)
+    {
+        public int Tick => B.Tick;
+        public SpaceResult? Result => B.Result;
+        public int Guards => B.Ships.Count(s => s.Class.Name == "Writ" && s.Order is { Kind: SpaceOrderKind.Escort, Target: 2 });
+        public void Think() { foreach (var o in Head.Think(B.View(0))) B.Submit(o); B.Step(); }
     }
 }

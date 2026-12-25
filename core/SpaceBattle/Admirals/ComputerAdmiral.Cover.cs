@@ -20,10 +20,11 @@ public sealed partial class ComputerAdmiral
         if (guard == null) return;
         _hunters.Add(guard.Id); _orders.RemoveAll(o => o.Ship == guard.Id && o.Kind != SpaceOrderKind.Behaviour);
         if (guard.Order is not { Kind: SpaceOrderKind.Escort } o || o.Target != ward!.Id) Give(SpaceOrder.Escort(guard.Id, ward!.Id, SpaceMath.HalfTurn));
-        // a Writ is hardly faster than a troop ship: until the ring is round it, that one comes to meet its guard
+        // a Writ is hardly faster than a troop ship: until the ring is round it, that one stops and waits for its guard. Coming to meet it they flew past each other (in the ring for 54 of 100 seconds), as its
+        // escort they flew side by side for ever (71, some never); waiting 87 (24 starts, 2026-12-25)
         if (!ward!.Uncovered || ward.Order?.Kind == SpaceOrderKind.Retreat || _orders.Exists(q => q.Ship == ward.Id && q.Kind == SpaceOrderKind.Retreat)) return;
         _hunters.Add(ward.Id); _orders.RemoveAll(q => q.Ship == ward.Id);
-        if (ward.Order is not { Kind: SpaceOrderKind.Escort } to || to.Target != guard.Id) Give(SpaceOrder.Escort(ward.Id, guard.Id, SpaceMath.HalfTurn));
+        if (ward.Order != null) Give(SpaceOrder.Stop(ward.Id));
     }
 
     private static int Ciws(ShipView s) { int n = 0; foreach (var g in s.Guns) if (g.Gun == GunKind.Ciws) n += g.ShellsLeft; return n; }
