@@ -73,17 +73,26 @@ public partial class SpaceBefore
 
     const int PlanLong = 320, PlanWide = 96, PlanHigh = 236; float PlanTop => Size.Y - 176 - PlanHigh;
     Rules.SpaceClass _plan; readonly HashSet<string> _planned = new(StringComparer.Ordinal); readonly System.Collections.Concurrent.ConcurrentDictionary<string, SpaceIcons.Plan> _plans = new(StringComparer.Ordinal);
-    /// <summary>A ship from above is worked out beside the window, once for each class; those of the two fleets before anybody asks.</summary>
-    void Sketch(string cls)
+    /// <summary>A ship from above is worked out beside the window, once for each class: the one the pointer is on before all others.</summary>
+    void Sketch(string cls, bool now = false)
     {
-        if (_planned.Add(cls)) _sketching = _sketching.ContinueWith(_ => { try { _plans[cls] = SpaceIcons.From(SpaceShips.Get(cls), PlanLong, PlanWide); } catch (Exception e) { GD.PushWarning($"no picture of the {cls}: {e.Message}"); } Callable.From(() => { if (IsInstanceValid(this)) QueueRedraw(); }).CallDeferred(); });
+        lock (_wanted) { if (_planned.Contains(cls)) return; _wanted.Remove(cls); if (now) _wanted.Insert(0, cls); else _wanted.Add(cls); if (_sketching) return; _sketching = true; }
+        Task.Run(() =>
+        {
+            while (true)
+            {
+                string next; lock (_wanted) { if (_wanted.Count == 0 || _gone) { _sketching = false; return; } next = _wanted[0]; _wanted.RemoveAt(0); _planned.Add(next); }
+                ulong t0 = Time.GetTicksMsec(); try { _plans[next] = SpaceIcons.From(SpaceShips.Get(next), PlanLong, PlanWide); GD.Print($"TIMING {next} {Time.GetTicksMsec() - t0}"); } catch (Exception e) { GD.PushWarning($"no picture of the {next}: {e.Message}"); }
+                Callable.From(() => { if (!_gone) QueueRedraw(); }).CallDeferred();
+            }
+        });
     }
-    Task _sketching = Task.CompletedTask;
+    readonly List<string> _wanted = new(); bool _sketching; volatile bool _gone; public override void _ExitTree() => _gone = true;
     /// <summary>The class the pointer is on, in either fleet or in what a side has: seen from above, what it is good for, and its numbers. It stands over the last lines of the list, which make room for it.</summary>
     void Plan()
     {
         var at = _over.Split(' ', 3); string cls = at is ["add", _, _] ? at[2] : at is ["ship", _, _] && _now.Fleets[at[1][0] - '0'].Ships is var ships && int.Parse(at[2]) is var i && i < ships.Length ? ships[i].Class : null; _plan = cls == null ? null : _data[cls]; if (_plan == null) return; var c = _plan; bool you = c.Side == _now.Side; float y = PlanTop, right = Edge + PlanLong;
-        Sketch(cls);
+        Sketch(cls, true);
         Put(cls, Edge, y, you ? Ui.You : Ui.Enemy, 32); Icon(cls, false, c.Side == 0, right - 32, y + 12, you ? Ui.You : Ui.Enemy, flip: !you); if (_plans.TryGetValue(cls, out var plan)) { var size = plan.Of.GetSize(); DrawTextureRect(plan.Of, new Rect2((new Vector2(Edge + PlanLong / 2, y + 44 + PlanWide / 2) - size / 2).Round(), size), false); }
         float line = y + 44 + PlanWide + 10; Put(_page.Class(cls), Edge, line, Look.Text); line += 24; float x = Edge; foreach (var (what, much) in new (string, long)[] { ("Hull", c.HullMilli / 1000), ("Shield", c.ShieldMilli / 1000), ("Squadrons", c.Hangar), ("Strength", c.Worth) }) if (much > 0 || what is "Shield") { Put(what, x, line, Look.Muted); x += Wide(what) + 6; Put(N(much), x, line, White); x += Wide(N(much)) + 16; }
     }
