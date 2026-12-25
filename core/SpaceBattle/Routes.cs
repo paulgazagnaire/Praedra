@@ -411,7 +411,7 @@ internal static class Routes
                 for (int j = 0; j < _all.Count && free; j++) free = j == i || SpaceMath.Length(x - _all[j].X, y - _all[j].Y) >= _all[j].R;
                 Add(x, y, free);
             }
-            for (int k = 0, at = _x.Count - RingPoints; k < RingPoints; k++) _last[at + k] = !_there[at + (k + 1) % RingPoints] || !_there[at + (k + RingPoints - 1) % RingPoints];
+            for (int k = 0, at = _x.Count - RingPoints; k < RingPoints && !_haste; k++) _last[at + k] = !_there[at + (k + 1) % RingPoints] || !_there[at + (k + RingPoints - 1) % RingPoints];
         }
 
         /// <summary>The shortest way that crosses no wall and stays out of every circle; ties go to the lower corner.</summary>
