@@ -152,7 +152,7 @@ public sealed class CampaignFight
     {
         int end = (ended.Result ?? throw new InvalidOperationException("The battle is not over.")).Tick / TicksPerSecond;
         var after = new SortedDictionary<int, UnitAfter>();
-        for (int i = 0; i < _ships.Length; i++) after[_ships[i].ObjectId] = Ship(_ships[i], ended.Ships[i], end);
+        for (int i = 0; i < _ships.Length; i++) after[_ships[i].ObjectId] = Ship(_ships[i], ended.Ships[i], end, ended.Result.Winner < 0);
         // the ships that did not come into the battle do as the others: where all of those are gone, they are gone too, unless nobody got away
         foreach (var u in Force.Units.Where(u => u.IsCapital && Data.Has(u.Class.Name) && !after.ContainsKey(u.ObjectId)))
         {
@@ -196,7 +196,7 @@ public sealed class CampaignFight
         return new CampaignOutcome(end, new ValueList<UnitAfter>(after.Values.ToList()));
     }
 
-    private UnitAfter Ship(BattleUnit u, SpaceShip s, int end)
+    private UnitAfter Ship(BattleUnit u, SpaceShip s, int end, bool drawn)
     {
         if (s.Fate == ShipFate.Destroyed) return Lost(u, UnitLossReason.Combat, s.Tally.GoneAt / TicksPerSecond);
         bool trapped = Force.Trapped[s.Side], jumps = s.Hits(SpaceSystem.Jump) < SpaceDamage.Broken;
@@ -205,7 +205,9 @@ public sealed class CampaignFight
         var hits = Enumerable.Range(0, u.Hits.Length).Select(i => i >= KnownHits || trapped && i == (int)SpaceSystem.Jump ? u.Hits[i] : s.Hits((SpaceSystem)i)).ToList();
         // half a point rounds up, and whoever lives has one
         int hull = (int)Math.Clamp((s.Hull * (long)u.HullMax * 2 + s.Class.HullMilli) / (2 * s.Class.HullMilli), 1, (long)u.HullMax);
-        return new UnitAfter(u.ObjectId, hull, new ValueList<int>(hits), s.Fate is ShipFate.Left or ShipFate.GotAway, 0, null, s.Fate == ShipFate.Left ? s.Tally.GoneAt / TicksPerSecond : end);
+        // a battle that ends because nobody can hurt anybody does not keep whoever was on the way out: the ship would be in the same battle the next day
+        bool onItsWay = drawn && s.Fate == ShipFate.OnField && s.Order?.Kind == SpaceOrderKind.Retreat && jumps && !trapped;
+        return new UnitAfter(u.ObjectId, hull, new ValueList<int>(hits), s.Fate is ShipFate.Left or ShipFate.GotAway || onItsWay, 0, null, s.Fate == ShipFate.Left ? s.Tally.GoneAt / TicksPerSecond : end);
     }
 
     private static UnitAfter Whole(BattleUnit u, bool left, int carrier, int end) => new(u.ObjectId, (int)u.Hull, new ValueList<int>(u.IsCapital ? u.Hits.ToList() : new List<int>()), left, carrier, null, end);
