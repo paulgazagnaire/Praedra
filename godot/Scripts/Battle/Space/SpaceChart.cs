@@ -66,6 +66,16 @@ public static class SpaceChart
         static Color Star(int x, int y, Color c) { uint n = Hash(x * 3 + 1, y * 5 + 2); if (n % 1000 > 2) return c; float how = 0.25f + (n >> 12) % 100 / 160f; return new Color(0.62f * how, 0.70f * how, 0.92f * how); }
     }
 
+    /// <summary>On a big chart: from where the two sides come. Yours always comes from the near end.</summary>
+    public static void Marks(CanvasItem on, Rules.SpaceGround ground, Vector2 mid, float size)
+    {
+        for (int side = 0; side < 2; side++)
+        {
+            var ink = side == 0 ? Ui.You : Ui.Enemy; var s = ground.Sides[side]; var p = mid + new Vector2(s.X, -s.Y) * (size / 2 / ground.RadiusMm); float up = side == 0 ? -1 : 1; if (p.Y < mid.Y != (side == 1)) up = -up; for (int row = 0; row < 7; row++) on.DrawRect(new Rect2(MathF.Round(p.X) - row * 2 - 1, MathF.Round(p.Y) - up * row * 2, 4 * row + 2, 2), ink);
+            for (int k = 1; k <= 3; k++) for (int d = -k; d <= k; d++) if (((d + k) & 1) == 0) on.DrawRect(new Rect2(MathF.Round(p.X) + d * 4 - 1, MathF.Round(p.Y) - up * (14 + k * 5), 2, 2), ink with { A = 0.7f - k * 0.17f });
+        }
+    }
+
     /// <summary>On a small chart: from where the two sides come, the player's below in blue.</summary>
     public static Image Arrows(Image im, Rules.SpaceGround g, float radius)
     {

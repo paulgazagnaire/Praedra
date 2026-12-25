@@ -162,7 +162,7 @@ public partial class SpaceCommand : Control
     /// <summary>The loading picture: the controls, to read meanwhile, and a line that fills. The heavy work is done on another thread; what has to be done here comes in small pieces, one between two pictures.</summary>
     void Load(float dt)
     {
-        if (_loading == null) { AddChild(_loading = new Control { MouseFilter = MouseFilterEnum.Ignore }); _loading.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); var dark = new ColorRect { Color = Colors.Black }; _loading.AddChild(dark); dark.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); _loading.AddChild(SpaceHelp.Middle(SpaceHelp.Controls(_bar = new Bar { CustomMinimumSize = new Vector2(0, 52) }), () => Tall)); return; }
+        if (_loading == null) { AddChild(_loading = _bar = Loading()); return; }
         _bar.Now += dt; _bar.QueueRedraw(); if (_shader < SpaceScene.Shaders.Length) { var (name, without) = SpaceScene.Shaders[_shader++]; SpaceLook.Shader(name, without); _piece = $"shader {name} {string.Join(' ', without)}"; if (_shader == 2) _making = _make(); return; } // the first two are what the other thread needs of the graphics chip
         if (_making.IsFaulted) { if (_failed) return; _loading.QueueFree(); Fail("The battle could not be made ready", _making.Exception.InnerException); return; }
         if (!_making.IsCompleted) { _bar.Done = Mathf.MoveToward(_bar.Done, 0.75f * SpaceScene.Baking, dt * 0.5f); return; }
@@ -170,16 +170,13 @@ public partial class SpaceCommand : Control
     }
     /// <summary>Says it once in the middle of the picture, with the way back; the whole error goes into the game's log.</summary>
     void Fail(string what, Exception e) { _failed = true; GD.PushError($"{what}: {e}"); var way = SpaceHelp.Square($"{what}: {e.Message}\nClick to go back.", () => Leave?.Invoke()); way.AutowrapMode = TextServer.AutowrapMode.WordSmart; way.CustomMinimumSize = new Vector2(900, 110); AddChild(SpaceHelp.Middle(way, () => Tall)); }
-    Bar _bar; bool _failed; string _piece = "";
+    SpaceLoading _bar; bool _failed; string _piece = "";
     /// <summary>For the check: what the loading screen has just done.</summary>
     public string Stage => _making?.IsCompleted != false || _shader < SpaceScene.Shaders.Length ? _piece : $"the other thread at {SpaceScene.Baking:0.00}";
-    sealed partial class Bar : Control
+    /// <summary>The picture for the time until then: the place, both fleets, and what can be done. In a chase the enemy is who fled.</summary>
+    SpaceLoading Loading()
     {
-        public float Done, Now;
-        public override void _Draw()
-        {
-            DrawRect(new Rect2(0, 0, Size.X, 1), Look.Line); DrawRect(new Rect2(0, 0, Size.X * Done, 2), Ui.You); DrawString(Ui.WinFace, new Vector2(24, 34), "Making the battle ready", HorizontalAlignment.Left, -1, 24, Look.Muted);
-            for (int i = 0; i < 5; i++) DrawRect(new Rect2(300 + i * 16, 23, 8, 8), new Color(Ui.You, 0.2f + 0.8f * MathF.Pow(0.5f + 0.5f * MathF.Sin(Now * 5 - i * 0.9f), 3))); // these move until the battle is there
-        }
+        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"), design = System.IO.Path.Combine(data, "design"); if (Chase == null) return SpaceLoading.Of(design, Choice?.Place ?? Setup.Replace("map:", ""), Side, Choice?.Fleets ?? default);
+        var rules = Rules.SpaceData.Load(data); return SpaceLoading.Of(design, Chase.Scene.Ground?.Id, Side, [Chase.Scene.Fleet(0, rules), Chase.Scene.Fleet(1, rules)], "They fled here, and their jump drives are still hot.");
     }
 }

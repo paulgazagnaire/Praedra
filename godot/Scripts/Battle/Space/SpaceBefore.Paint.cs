@@ -13,7 +13,9 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceBefore
 {
     const float Edge = 16, Tiny = 72, TinyStep = 80, RightWide = 360, RowHigh = 24, FleetHigh = 44 + Rules.SpaceFleet.MostShips * RowHigh + 8 + 2 * RowHigh; static readonly Color White = new("e6eaf6"), Dim = Look.Soft;
-    float TinyTop => Size.Y - 2 * TinyStep - 8; float ChartSize => MathF.Floor(Math.Clamp(TinyTop - 30 - 112, 200, 640)); float Mid => Size.X / 2; Vector2 ChartMid => new(MathF.Round(Mid), 112 + MathF.Round(ChartSize / 2));
+    float TinyTop => Size.Y - 2 * TinyStep - 8; float Mid => Size.X / 2; float ChartSize => ChartOf(Size); Vector2 ChartMid => ChartMidOf(Size);
+    /// <summary>How wide the field is on the big chart, and where its middle lies; the picture while the battle loads has it at the same place.</summary>
+    public static float ChartOf(Vector2 page) => MathF.Floor(Math.Clamp(page.Y - 2 * TinyStep - 8 - 30 - 112, 200, 640)); public static Vector2 ChartMidOf(Vector2 page) => new(MathF.Round(page.X / 2), 112 + MathF.Round(ChartOf(page) / 2));
     (int Side, ulong At) _full; Texture2D _left, _right;
 
     // ---------------------------------------------------------------- the ground everything stands on
@@ -108,11 +110,7 @@ public partial class SpaceBefore
         Centred(map.Title, Mid, 8, White, 48); Centred(place.Words == "" ? SpaceMap.Of(map.Id).Words : place.Words, Mid, 62, Look.Text); Centred($"{which + 1} of {_places.Length}", Mid, 84, Look.Muted);
         float aside = Math.Max(184, _places.Max(p => Wide(p.Title, 48)) / 2 + 24); /* the same for all places: the next click hits the arrow again */ foreach (var (name, x, pic, step) in new[] { ("before", MathF.Round(Mid - aside - 16), _left, -1), ("next", MathF.Round(Mid + aside), _right, 1) }) { DrawTextureRect(pic, new Rect2(x, 26, 16, 28), false, Over(name) ? White : Look.Text); Take(name, new Rect2(x - 22, 10, 60, 60), () => Place(step)); }
         
-        for (int side = 0; side < 2; side++) // yours always comes from the near end
-        {
-            var ink = side == 0 ? Ui.You : Ui.Enemy; var s = ground.Sides[side]; var p = ChartMid + new Vector2(s.X, -s.Y) * (size / 2 / ground.RadiusMm); float up = side == 0 ? -1 : 1; if (p.Y < ChartMid.Y != (side == 1)) up = -up; float slow = 0; for (int row = 0; row < 7; row++) DrawRect(new Rect2(MathF.Round(p.X) - row * 2 - 1, MathF.Round(p.Y) - up * row * 2 + slow, 4 * row + 2, 2), ink);
-            for (int k = 1; k <= 3; k++) for (int d = -k; d <= k; d++) if (((d + k) & 1) == 0) DrawRect(new Rect2(MathF.Round(p.X) + d * 4 - 1, MathF.Round(p.Y) - up * (14 + k * 5), 2, 2), ink with { A = 0.7f - k * 0.17f });
-        }
+        SpaceChart.Marks(this, ground, ChartMid, size);
         int row1 = Math.Max(6, (_places.Length + 1) / 2); for (int i = 0; i < _places.Length; i++)
         {
             int down = i / row1, many = Math.Min(row1, _places.Length - down * row1); var box = new Rect2(MathF.Round(Mid - many * TinyStep / 2) + i % row1 * TinyStep, TinyTop + down * TinyStep, TinyStep, TinyStep); string name = $"place {_places[i].Id}", id = _places[i].Id; bool on = i == which, over = Over(name);
