@@ -202,7 +202,7 @@ public class SpaceGroundTests
     }
 
     // m7-space-battle T208: how far apart two fleets start follows from where the first gun can hit and from the slowest big ship of those who come; never nearer than 7.5 km, never further off than the
-    // file of the place says, both sides further in by the same; a fleet with a pack of fast scouts starts 1.5 km further off; whoever fled is met where the file says
+    // file of the place says, both sides further in by the same; a fleet with a pack of fast scouts starts 1.5 km further off, one with an Edict 2.3 km
     [Fact]
     public void HowFarApartTheyStart()
     {

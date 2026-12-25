@@ -18,6 +18,8 @@ internal static class SpaceFights
         var p = change(Numbers with { HelplessTicks = 0 });
         return SpaceData.Load(Data, p.Guns && p.DamagePercent > 0 ? p : p with { GoInShieldPercent = 100 });
     }
+    /// <summary>For a scene that is to begin from the starts in the file of the place, however near the guns would allow. rule: m7-space-battle §20.3</summary>
+    public static readonly SpaceData FarApart = With(p => p with { StartLeastM = 100_000 });
     /// <summary>Everybody sees everybody.</summary>
     public static readonly SpaceData Clear = With(p => p with { Fog = false });
     /// <summary>And no shell does damage.</summary>

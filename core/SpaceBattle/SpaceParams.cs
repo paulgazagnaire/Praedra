@@ -175,7 +175,11 @@ public sealed record SpaceParams
     /// <summary>So long its jump drive counts down before it is gone. Brief. rule: m7-space-battle §19.2</summary>
     public int JumpTicks { get; init; } = 150;
     /// <summary>In the battle after a chase no hunted ship can jump for so long from the start: its drives are still hot. Admiral (board, 23:38). rule: m7-pursuit §C4</summary>
-    public int HotDriveTicks { get; init; } = 2100;
+    public int HotDriveTicks { get; init; } = 1200;
+    /// <summary>The hunters come out of the Deep behind the hunted, so much of the reach of their longest gun away that can hurt one of them. DEFAULT. rule: m7-pursuit §C3</summary>
+    public int ChaseReachPercent { get; init; } = 80;
+    /// <summary>And never nearer than this. DEFAULT. rule: m7-pursuit §C3</summary>
+    public int ChaseStartM { get; init; } = 2500;
     /// <summary>So long the slowest big ship of those who come flies from the start until the first gun can hit something: how far apart two fleets start follows from it. rule: m7-space-battle §20.3</summary>
     public int StartFlyTicks { get; init; } = 600;
     /// <summary>Two fleets never start nearer to each other than this. rule: m7-space-battle §20.3</summary>
@@ -212,6 +216,10 @@ public sealed record SpaceParams
     public int ContactStaysTicks { get; init; } = 100;
     /// <summary>A Passive ship with dark engines is seen from so far, per cent of what is usual. Admiral. rule: m7-space-battle §24.5</summary>
     public int QuietPercent { get; init; } = 75;
+    /// <summary>A hit or an attack order ends Passive: the ship is Defensive from then on. Admiral (order 93). rule: m7-space-battle §24.7</summary>
+    public bool QuietEnds { get; init; } = true;
+    /// <summary>Who is told to be Passive so soon after a hit means it: it holds its fire whatever hits it. DEFAULT. rule: m7-space-battle §24.7</summary>
+    public int QuietMeantTicks { get; init; } = 300;
     /// <summary>So long nobody has fired in this battle and nobody sees or hears an enemy: the attackers' edge begins to move in. 0 = never. Admiral (77). rule: m7-space-battle §27.1</summary>
     public int HidingTicks { get; init; } = 900;
     /// <summary>It moves so fast, metres a second. Admiral (77: 500 m every 10 seconds). rule: m7-space-battle §27.2</summary>

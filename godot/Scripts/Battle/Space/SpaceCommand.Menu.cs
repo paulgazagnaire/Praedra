@@ -14,7 +14,7 @@ public partial class SpaceCommand
     sealed record RingItem(string Name, string[] Icon, Rules.SpaceOrder[] Orders, Action Does = null) { public Rect2 Box, Word; }
     RingItem[] _menu = []; int _menuOver = -1; Vector2 _menuAt; SpacePane _ringPane;
     bool MenuUp => _menu.Length > 0; /// <summary>For the checks: the choices of the ring and where they stand, in points of the picture; the one under the pointer.</summary>
-    public IEnumerable<(string Name, Vector2 At)> MenuShows => _menu.Select(c => (c.Name, c.Box.GetCenter() * (GetViewportRect().Size / Wide))); public string MenuOn => _menuOver >= 0 ? _menu[_menuOver].Name : "";
+    public IEnumerable<(string Name, Vector2 At)> MenuShows => _menu.Select(c => (c.Name, c.Box.GetCenter() * (GetViewportRect().Size / Wide))); /* how much of it lies over the clock, the lists, the panels: 0 to 1 */ public float MenuOver { get { var own = _menu.SelectMany(c => new[] { c.Box, c.Word }).ToArray(); return own.Length == 0 ? 0 : Taken().Sum(b => own.Sum(o => o.Intersection(b).Area)) / own.Sum(o => o.Area); } } public string MenuOn => _menuOver >= 0 ? _menu[_menuOver].Name : "";
 
     /// <summary>For the check: how many choices there were the last time; one alone is the plain click and brings up nothing.</summary>
     public int Offered { get; private set; }
@@ -27,7 +27,8 @@ public partial class SpaceCommand
         _menuOver = MenuUp ? OnMenu() : -1;
     }
     Vector2 _menuFrom; bool _menuMoved; // near the edge of the picture the ring comes up beside the pointer, and one of its choices may lie right under it: that one counts only once the pointer has moved
-    int OnMenu() { _menuMoved |= Pointer.DistanceTo(_menuFrom) > 8; return !_menuMoved || Pointer.DistanceTo(_menuAt) < MenuNear ? -1 : Enumerable.Range(0, _menu.Length).MinBy(i => _menu[i].Box.GetCenter().DistanceTo(Pointer)); }
+    bool _menuPushed; // it stands so far beside the pointer that a small movement means nothing yet: only a choice near the pointer counts
+    int OnMenu() { _menuMoved |= Pointer.DistanceTo(_menuFrom) > 8; if (!_menuMoved || Pointer.DistanceTo(_menuAt) < MenuNear) return -1; int i = Enumerable.Range(0, _menu.Length).MinBy(i => _menu[i].Box.GetCenter().DistanceTo(Pointer)); return _menuPushed && !_menu[i].Box.Grow(16).HasPoint(Pointer) && !_menu[i].Word.HasPoint(Pointer) ? -1 : i; }
     /// <summary>The button comes up. True: it was on one of the choices, and that is done.</summary>
     bool TakeMenu()
     {
@@ -70,7 +71,14 @@ public partial class SpaceCommand
             float a = i * Mathf.Tau / _menu.Length; var way = new Vector2(MathF.Sin(a), -MathF.Cos(a)); var mid = _menuAt + way * new Vector2(MenuFar * 1.12f, MenuFar); float wide = SpacePane.Wide(_menu[i].Name) + 12; var box = new Rect2((mid - Vector2.One * MenuSide / 2).Round(), Vector2.One * MenuSide);
             var word = Math.Abs(way.X) > 0.2f ? new Vector2(way.X > 0 ? box.End.X + 4 : box.Position.X - 4 - wide, box.Position.Y + 9) : new Vector2(mid.X - wide / 2, way.Y < 0 ? box.Position.Y - 26 : box.End.Y + 4); _menu[i].Box = box; _menu[i].Word = new Rect2(word.Round(), new Vector2(wide, 22)); all = all.Merge(_menu[i].Box).Merge(_menu[i].Word);
         }
-        var size = Wide; var move = new Vector2(Math.Max(6 - all.Position.X, 0) + Math.Min(size.X - 6 - all.End.X, 0), Math.Max(6 - all.Position.Y, 0) + Math.Min(size.Y - 6 - all.End.Y, 0)).Round(); _menuAt += move; foreach (var c in _menu) { c.Box = new Rect2(c.Box.Position + move, c.Box.Size); c.Word = new Rect2(c.Word.Position + move, c.Word.Size); }
+        // out of the edges, and away from the clock, the lists and the corners (order 83): each time out of the nearest thing it lies over, the shortest way that stays in the picture
+        var frame = new Rect2(Vector2.Zero, Wide).Grow(-6); var start = all.Position; Vector2 In(Rect2 r) => new(Math.Max(frame.Position.X - r.Position.X, 0) + Math.Min(frame.End.X - r.End.X, 0), Math.Max(frame.Position.Y - r.Position.Y, 0) + Math.Min(frame.End.Y - r.End.Y, 0)); all.Position += In(all); var blocks = Taken().Select(b => b.Grow(4)).ToArray();
+        for (int k = 0; k < 8 && blocks.Where(b => b.Intersects(all)).ToArray() is { Length: > 0 } over; k++)
+        {
+            var b = over.MaxBy(o => o.Intersection(all).Area); var ways = new[] { new Vector2(b.End.X - all.Position.X, 0), new Vector2(b.Position.X - all.End.X, 0), new Vector2(0, b.End.Y - all.Position.Y), new Vector2(0, b.Position.Y - all.End.Y) }.Where(w => frame.Encloses(new Rect2(all.Position + w, all.Size))).ToArray(); if (ways.Length == 0) break;
+            all.Position += ways.MinBy(w => blocks.Sum(o => o.Intersection(new Rect2(all.Position + w, all.Size)).Area) * 0.05f + w.Length());
+        }
+        var move = (all.Position - start).Round(); _menuPushed = move.Length() > 30; _menuAt += move; foreach (var c in _menu) { c.Box = new Rect2(c.Box.Position + move, c.Box.Size); c.Word = new Rect2(c.Word.Position + move, c.Word.Size); }
     }
 
     void WriteMenu(SpacePane p)

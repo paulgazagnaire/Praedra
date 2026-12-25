@@ -27,7 +27,7 @@ public sealed class SpaceChase
     public SpaceBattle First { get; }
     /// <summary>The side that goes after the other: 0 the Hand, 1 the Collective.</summary>
     public int Hunter { get; }
-    /// <summary>The second battle: a place, both fleets as they are, the hunted side with hot drives (<see cref="SpaceScene.HotSide"/>). The hunter stands at start 0.</summary>
+    /// <summary>The second battle: a place, both fleets as they are, the hunted side with hot drives (<see cref="SpaceScene.HotSide"/>), the hunter behind it in reach of its guns.</summary>
     public SpaceScene Scene { get; }
     /// <summary>The dice of the second battle come from those of the first, so nobody has to write them down.</summary>
     public ulong Dice => First.Seed + 1;
@@ -52,24 +52,20 @@ public sealed class SpaceChase
     }
     private static bool Hurts(SpaceBattle ended, int hunter, SpaceShip s) => Hunted(ended, hunter).Any(t => ended.CanHurtRested(s, t));
 
+    // so much of what the hunted are worth its own ships must be worth before the computer goes after them: as in the campaign. rule: m7-pursuit §7, §C7
+    private const int HandOddsPercent = 130, CollectiveOddsPercent = 200;
+    /// <summary>The computer that leads this side goes after those who ran: it may, and it is clearly the stronger one. Never on Easy. rule: m7-pursuit §C7</summary>
+    public static bool Comes(SpaceBattle ended, int hunter, AdmiralGrade grade)
+    {
+        static long Worth(IEnumerable<SpaceShip> ships) => ships.Sum(s => s.Class.Worth * 100L * s.Hull / Math.Max(1, s.Class.HullMilli));
+        return grade != AdmiralGrade.Easy && Can(ended, hunter) && Worth(Hunters(ended, hunter)) * 100 >= Worth(Hunted(ended, hunter)) * (hunter == 0 ? HandOddsPercent : CollectiveOddsPercent);
+    }
+
     /// <summary>The enemy ships that got away, by id. rule: m7-pursuit §C2</summary>
     public static IEnumerable<SpaceShip> Hunted(SpaceBattle ended, int hunter) => ended.Ships.Where(s => s.Side != hunter && s.Fate is (ShipFate.Left or ShipFate.GotAway));
     /// <summary>The own ships that go along: still there, with engines and a jump drive that work. rule: m7-pursuit §C2</summary>
     public static IEnumerable<SpaceShip> Hunters(SpaceBattle ended, int hunter) =>
         ended.Ships.Where(s => s.Side == hunter && s.Fate == ShipFate.OnField && !s.EnginesOut && s.Hits(SpaceSystem.Jump) < SpaceDamage.Broken);
-
-    /// <summary>
-    /// Those of the hunters that could hurt the hunted, when each of them needs longer across the field than the drives stay hot and no squadron goes along: then the hunted are only caught if they come. Null: somebody can reach them.
-    /// To be slower than they are is no such reason: of 30 battles (2026-12-25) a whole Mandate caught 10 of 15 faster ships, for most of them come and fight; one with half its engines 2 of 8.
-    /// </summary>
-    public static IReadOnlyList<SpaceShip>? TooSlow(SpaceBattle ended, int hunter)
-    {
-        long hot = ended.Data.Params.HotDriveTicks, across = 2 * ended.Scene.RadiusMm;
-        bool Reaches(SpaceShip s) => Flight.TopSpeed(s.Class, Hits(s, SpaceSystem.Engines, true, ended.Data.Params)) * hot / 1000 >= across; // a top speed is in thousandths of a millimetre a tick
-        var hunters = Hunters(ended, hunter).ToList();
-        if (hunters.Count == 0 || Aboard(ended, hunters).Any(a => a.Length > 0) || hunters.Any(h => Reaches(h) && Hurts(ended, hunter, h))) return null;
-        return hunters.Where(h => Hurts(ended, hunter, h)).ToList();
-    }
 
     /// <summary>Where they fled to: one of the other places, always the same for the same battle and number. rule: m7-pursuit §C3</summary>
     public static SpaceGround Refuge(IReadOnlyList<SpaceGround> places, SpaceBattle ended, ulong number)
@@ -89,7 +85,9 @@ public sealed class SpaceChase
             var aboard = Aboard(ended, ships);
             return new(ships.Select((s, i) => new FleetShip(s.Class.Name) { HullMilli = s.Hull, Hits = Enum.GetValues<SpaceSystem>().Select(k => Hits(s, k, side == hunter, ended.Data.Params)).ToImmutableArray(), Squadrons = aboard[i] }).ToImmutableArray()) { Leadership = ended.Scene.Admirals[side] };
         }
-        var scene = SpaceScene.Of(refuge, Now(hunter, hunters), Now(1 - hunter, hunted), hunter, number, ended.Data, true);
+        // behind them, in reach of the longest gun that can do anything to one of them: the first shell is under way at once. rule: m7-pursuit §C3
+        long reach = hunters.Max(h => hunted.Max(t => (long)ended.HurtsRestedFrom(h, t))) * ended.Data.Params.ChaseReachPercent / 100;
+        var scene = SpaceScene.InChase(refuge, Now(hunter, hunters), Now(1 - hunter, hunted), hunter, Math.Max(reach, ended.Data.Params.ChaseStartM * 1000L), number, ended.Data);
         return new SpaceChase(ended, hunter, scene with { HotSide = 1 - hunter });
     }
 
@@ -136,29 +134,5 @@ public sealed class SpaceChase
     {
         int at = Enumerable.Range(0, lines.Count).FirstOrDefault(i => lines[i].StartsWith(Line + " ", StringComparison.Ordinal), -1);
         return at < 0 ? (SpaceRecord.Of(lines, name), null) : (SpaceRecord.Of(lines.Take(at).ToList(), name), SpaceRecord.Of(lines.Skip(at + 1).ToList(), $"{name} (the chase)"));
-    }
-}
-
-/// <summary>
-/// Leads a hunted side: it fights as its own head tells it, and gets away as soon as its drives allow: each ship sets out for the edge so that it is there when they are cold.
-/// rule: m7-pursuit §C4
-/// </summary>
-public sealed class HuntedEnemy(int side, ISpaceCommander fights) : ISpaceCommander
-{
-    private const int ThinkTicks = 10; // rule: m7-space-battle §18
-    private readonly SortedSet<int> _leaves = new();
-
-    public IReadOnlyList<SpaceOrder> Think(SpaceView v)
-    {
-        var orders = new List<SpaceOrder>();
-        if (v.Helpless != side && v.Tick % ThinkTicks == 0)
-            foreach (var s in v.Ships.Where(s => s.Side == side && s.CannotLeave == null && !_leaves.Contains(s.Id)))
-            {
-                long far = Math.Max(0, v.Scene.RadiusMm - SpaceMath.Length(s.Motion.Xmm, s.Motion.Ymm));
-                long takes = far * 1000 / Math.Max(1, s.Class.TopSpeed) + s.Class.QuarterTicks + s.Class.BurnTicks / 2;
-                if (v.Tick + takes >= v.Scene.HotUntil(side, v.Data.Params)) { _leaves.Add(s.Id); orders.Add(SimpleEnemy.Away(v, s)); }
-            }
-        orders.AddRange(fights.Think(v).Where(o => !_leaves.Contains(o.Ship)));
-        return orders;
     }
 }
