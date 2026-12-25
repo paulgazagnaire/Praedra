@@ -39,12 +39,16 @@ public sealed record AdmiralDials
     /// <summary>A ship this badly hurt, percent of its hull, leaves when its side can spare it. 0 = never.</summary>
     public int HandLeavePercent { get; init; } = 20;
     public int CollectiveLeavePercent { get; init; } = 30;
+    /// <summary>All big ships together: to places in so many directions; 0 = it only sends them at one enemy together.</summary>
+    public int Fronts { get; init; }
+    /// <summary>It plays each plan to the end on the table before it takes one; 2 = and says what came out.</summary>
+    public int Rehearse { get; init; }
     /// <summary>For trials.</summary>
     public bool Onward { get; init; } = true;
     /// <summary>For trials: 0 = it chooses its plan, else the number of the plan it takes, counted from 1.</summary>
     public int OnlyPlan { get; init; }
 
-    private static IReadOnlyList<PropertyInfo> Props() => typeof(AdmiralDials).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(x => x.CanWrite && x.Name is not (nameof(OnlyPlan) or nameof(Onward))).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
+    private static IReadOnlyList<PropertyInfo> Props() => typeof(AdmiralDials).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(x => x.CanWrite && x.Name is not (nameof(OnlyPlan) or nameof(Fronts) or nameof(Rehearse) or nameof(Onward))).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
 
     /// <summary>The three grades, by number; every value must be there exactly once, with its tag.</summary>
     public static ImmutableArray<AdmiralDials> Load(string designDir)
