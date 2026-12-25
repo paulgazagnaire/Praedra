@@ -199,7 +199,7 @@ public partial class SpaceCommand
         }
         PlaceShips(); if (!Opening) { DrawLeaving(); LastSeen(); DrawUnknown(); }
         _rings.RemoveAll(r => _real - r.Born > 0.6f); foreach (var (at, born, foe, ship) in _rings) { float x = (_real - born) / 0.6f; var p = ship >= 0 ? _s.Ships[ship].Flight.Place(_clock) : at; float r = ship >= 0 ? _s.Ships[ship].Kind.Length * 0.6f + 20 * pixel : 9 * pixel; _over.Circle(p, r + (1 - x) * (1 - x) * 46 * pixel, (foe ? Foe : Way * 1.4f) * (1.6f * (1 - x)), 2.6f); }
-        CloseIn(); DrawFighterRing(); DrawSide(); _ink.End(); _over.End();
+        CloseIn(); DrawFighterRing(); DrawSide(); _ink.End(); _over.End(); var parts = Taken().ToArray(); _texts.RemoveAll(t => parts.Any(p => p.Intersects(Covers(t.At, t.Text, t.Middle)))); // under the lists and the buttons no word can be read
     }
     readonly List<(int[] Ships, string Text, Rect2 Box)> _lost = new(); /// <summary>For the checks: the words at the places where enemies were seen last, and whose they are.</summary>
     public IEnumerable<(int[] Ships, string Text, Rect2 Box)> LostWords => _lost; /// <summary>The same for everything else that is written on the field: seconds, names of guns.</summary>

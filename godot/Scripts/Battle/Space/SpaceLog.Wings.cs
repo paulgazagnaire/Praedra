@@ -19,5 +19,5 @@ public sealed partial class SpaceLog
     public readonly List<(float At, int Unit, Berth State)> Berths = new(); public readonly List<Shot> WingShots = new(); public readonly List<(float At, int Unit)> Downs = new();
     public bool IsCraft(int unit) => unit >= Ships.Length;
     /// <summary>It tells of a squadron, not of a ship: the lines of news about ships leave it alone.</summary>
-    public bool AboutCraft(Rules.SpaceEvent what) => IsCraft(what switch { Rules.ShieldChanged e => e.Ship, Rules.SightChanged e => e.Ship, Rules.ShipDestroyed e => e.Ship, Rules.SystemHit e => e.Ship, Rules.OrderTaken e => e.Order.Ship, Rules.ShipGotAway e => e.Ship, _ => -1 });
+    public bool AboutCraft(Rules.SpaceEvent what) => IsCraft(what switch { Rules.ShieldChanged e => e.Ship, Rules.SightChanged e => e.Ship, Rules.ShipDestroyed e => e.Ship, Rules.SystemHit e => e.Ship, Rules.OrderTaken e => e.Order.Ship, Rules.ShipGotAway e => e.Ship, Rules.ShipLeft e => e.Ship, _ => -1 });
 }
