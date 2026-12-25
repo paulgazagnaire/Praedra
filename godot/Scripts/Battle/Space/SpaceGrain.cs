@@ -55,9 +55,11 @@ public static class SpaceGrain
                         float big = Dome(11, seed + 2, 0.55f), mid = Dome(27, seed + 5, 0.75f), small = Dome(70, seed + 8, 0.9f); up = Math.Max(big, Math.Max(mid, small)) + 0.14f * Vs(u, v, 24, 4, seed + 11); light = 0.42f + 0.30f * Vs(u, v, 14, 4, seed + 13) + (big > mid ? 0.10f : 0); break;
                     }
                     case BodyStuff.Ice:
-                    { // smooth, with long cracks that meet, fine ones between them, and frost
-                        var (a, b, _) = Cells(wu, wv, 5, seed + 2); var (a2, b2, _) = Cells(wu, wv, 17, seed + 5); float crack = Soft(0.045f, 0, b - a), fine = Soft(0.07f, 0, b2 - a2) * Soft(0.45f, 0.7f, V(u, v, 6, seed + 9)), frost = Vs(u, v, 30, 5, seed + 10);
-                        up = 0.5f + 0.22f * Vs(u, v, 7, 3, seed + 15) - 0.35f * crack - 0.14f * fine + 0.12f * frost; light = 0.30f + 0.5f * Soft(0.35f, 0.7f, frost) * V(u, v, 10, seed + 18) + 0.55f * crack + 0.4f * fine; break;
+                    { // snow the wind has combed into long low ridges, frost, and here and there a crack that begins and ends: no net of them, else a floe looks tiled
+                        float Combed(int n, int s2) { float a = SpaceLook.Value(u * n + 0.8f * V(u, v, 6, s2 + 1), v * n * 4, n, n * 4, s2); return 1 - MathF.Abs(2 * a - 1); }
+                        float Line(int n, int s2, float wide, float most) => Soft(wide, 0, MathF.Abs(Vs(wu, wv, n, 3, s2) - 0.5f)) * Soft(most, most + 0.12f, V(u, v, n + 2, s2 + 7));
+                        float ridges = 0.6f * Combed(9, seed + 2) + 0.4f * Combed(21, seed + 5), crack = Line(3, seed + 20, 0.006f, 0.50f), fine = Line(7, seed + 30, 0.010f, 0.58f), frost = Vs(u, v, 30, 5, seed + 10);
+                        up = 0.42f + 0.22f * Vs(u, v, 7, 3, seed + 15) + 0.10f * ridges * ridges * Soft(0.35f, 0.65f, V(u, v, 4, seed + 40)) - 0.30f * crack - 0.12f * fine + 0.12f * frost; light = 0.30f + 0.5f * Soft(0.35f, 0.7f, frost) * V(u, v, 10, seed + 18) + 0.10f * ridges + 0.45f * crack + 0.25f * fine; break;
                     }
                     default:
                     { // stone and crust: grain, pits of all sizes, a few cracks

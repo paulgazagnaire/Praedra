@@ -89,7 +89,7 @@ public sealed record SpaceChoice
     /// <summary>What was on the page the last time, his own battle beside it, and the places of the last battles, the newest first. A file that says something impossible counts as none.</summary>
     public static (SpaceChoice Shown, SpaceChoice Mine, string[] Places) Read(Rules.SpaceData data, ISet<string> places, ISet<string> fights)
     {
-        var c = new ConfigFile(); var first = First(data); if (c.Load(File) != Error.Ok) return (first, first, []);
+        var c = new ConfigFile(); var first = First(data); if (c.Load(File) != Error.Ok) return (null, first, []);
         SpaceChoice One(string part)
         {
             try

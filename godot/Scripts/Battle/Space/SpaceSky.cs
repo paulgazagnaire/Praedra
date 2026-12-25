@@ -32,10 +32,14 @@ public sealed record SpacePlanet
     public Vector3 Air { get; init; } = Ink.Of("#a9c4c0"); public float AirWide { get; init; } = 1;
     /// <summary>The colour of its dusk; how bright it is in the sun (1 is a fair amount for a planet behind ships).</summary>
     public Vector3 Dusk { get; init; } = Ink.Of("#a4443c"); public float Bright { get; init; } = 1;
+    /// <summary>How far its dusk reaches into the day: 0.32 soft, 0.1 a clean edge.</summary>
+    public float DuskWide { get; init; } = 0.32f;
     /// <summary>Degrees its axis leans, as one sees it.</summary>
     public float Lean { get; init; } = 18;
     /// <summary>Lights of towns on its night side, 0 to 1.</summary>
     public float Towns { get; init; }
+    /// <summary>0 to 1: how far its night side runs out into the sky towards the edge. With a clean edge the dark half reads as a circle drawn round the field, seen from far up.</summary>
+    public float NightLost { get; init; }
     public RingLook Ring { get; init; }
 
     /// <summary>A planet of our galaxy as the Planet Maker has it, in its own colours ("Consolatio"); null: it knows none of that name.</summary>

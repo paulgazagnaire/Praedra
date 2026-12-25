@@ -21,7 +21,7 @@ public partial class SpaceCommand
     void Retreat(bool after)
     {
         if (_chosen.Count == 0 || Over) { Give([]); return; } var orders = LeaveOrders(after); if (orders.Length == 0) { Refuse(Why(_view.Ship(_chosen[0])?.CannotLeave ?? ""), Pointer); return; }
-        _backing = false; Give(orders);
+        _backing = _holds = _strikes = false; Give(orders);
     }
     bool Retreats(int ship) => OrderOf(ship)?.Kind == Rules.SpaceOrderKind.Retreat;
     /// <summary>The waypoints of a retreat, and as the last one the place at its edge as soon as the rules have found the way there.</summary>

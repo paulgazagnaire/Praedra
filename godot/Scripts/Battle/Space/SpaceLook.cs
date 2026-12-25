@@ -54,8 +54,18 @@ public static class SpaceLook
                 foreach (string d in without) code = code.Insert(at, "#define " + d + "\n");
                 s = new Shader { Code = code };
             }
-            return _shaders[key] = s;
+            _named[s.GetInstanceId()] = (name, without); return _shaders[key] = s;
         }
+    }
+    // Told apart by their numbers, not by the C# object: a material can hand its shader back in a new wrapper.
+    static readonly Dictionary<ulong, (string Name, string[] Without)> _named = new();
+    /// <summary>The same shader with one more switch.</summary>
+    public static Shader With(Shader s, string more)
+    {
+        (string Name, string[] Without) was; bool known; lock (_shaders) known = _named.TryGetValue(s.GetInstanceId(), out was);
+        if (known) return was.Without.Contains(more) ? s : Shader(was.Name, [.. was.Without, more]);
+        string code = s.Code, line = "#define " + more + "\n"; if (code.Contains(line)) return s;
+        int at = code.IndexOf('\n', code.IndexOf("shader_type", StringComparison.Ordinal)) + 1; return new Shader { Code = code.Insert(at, line) };
     }
 
     // ---------------------------------------------------------------- noise pictures
@@ -200,7 +210,7 @@ public static class SpaceLook
     /// <summary>What every material of the scene that knows the gas needs.</summary>
     public static void Common(ShaderMaterial m, SunLook sun, GasLook gas)
     {
-        m.SetShaderParameter("sun_dir", sun.Way); m.SetShaderParameter("sun_colour", sun.Colour * sun.Strength); m.SetShaderParameter("sky_light", sun.Above); m.SetShaderParameter("gas_light", sun.Below); m.SetShaderParameter("gas_map", GasMap);
+        m.SetShaderParameter("sun_dir", sun.Way); m.SetShaderParameter("sun_colour", sun.Colour * sun.Strength); m.SetShaderParameter("sky_light", sun.Above); m.SetShaderParameter("gas_light", sun.Below); m.SetShaderParameter("fill_light", sun.Fill); m.SetShaderParameter("gas_map", GasMap);
         gas ??= new GasLook { Amount = 0, Open = 1 }; m.SetShaderParameter("gas_deep", gas.Deep); m.SetShaderParameter("gas_mid", gas.Middle); m.SetShaderParameter("gas_hi", gas.Bright); m.SetShaderParameter("gas_y", -gas.Low / Unit); m.SetShaderParameter("gas_amount", gas.Amount);
         m.SetShaderParameter("sunlight", gas.Sunlight); m.SetShaderParameter("haze", gas.Haze); m.SetShaderParameter("sun_fade", gas.Fade);
     }

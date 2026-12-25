@@ -13,6 +13,7 @@ public sealed class Graveyard : SpaceMap
     public override string Id => "graveyard";
     public override string Title => "The Graveyard";
     public override string Words => "Dead ships make walls and doors. Hold a door.";
+    public override Color ChartGas => new("#6f8794"); public override Color ChartSolid => new("#a5b3bb");
 
     public override SunLook Sun { get; } = new() { From = 305, Up = 21, Colour = new(0.86f, 0.95f, 1.0f), Strength = 1.35f, Above = new(0.058f, 0.084f, 0.110f), Below = new(0.046f, 0.064f, 0.082f) };
     public override GasLook Gas { get; } = new() { Deep = new(0.0038f, 0.0062f, 0.0088f), Middle = new(0.0150f, 0.0245f, 0.0335f), Bright = new(0.150f, 0.205f, 0.245f), Amount = 0.45f, Open = 0.93f, Banks = 0.85f, Shore = 0.17f, Seed = 21, Sunlight = 2.0f, Veils = 0.10f, VeilColour = new(0.012f, 0.020f, 0.030f) };
@@ -20,7 +21,7 @@ public sealed class Graveyard : SpaceMap
     public override void Sky(SpaceSky sky)
     {
         var (far, seen) = SpaceSky.Plain(new Vector3(0.018f, 0.034f, 0.050f), new Vector3(0.022f, 0.017f, 0.015f), 17, 1.2f); sky.Far = far; sky.StarsSeen = seen;
-        sky.Add(new SpacePlanet { At = new Vector3(-24000, -62000, -30000), Radius = 31000, Kind = PlanetKind.Dry, Seed = 23, Scale = 1.9f, Mountains = 1, Craters = 0.8f, Clouds = 0, Air = Vector3.Zero, Bright = 2.4f, Colours = [Ink.Of("#141417"), Ink.Of("#2e2b2b"), Ink.Of("#56493f"), Ink.Of("#7f7264"), Ink.Of("#bdb5a6")], Dusk = Ink.Of("#3a3836") });
+        sky.Add(new SpacePlanet { At = new Vector3(-24000, -62000, -30000), Radius = 31000, Kind = PlanetKind.Dry, Seed = 23, Scale = 1.9f, Mountains = 1, Craters = 0.8f, Clouds = 0, Air = Vector3.Zero, Bright = 2.4f, Colours = [Ink.Of("#141417"), Ink.Of("#2e2b2b"), Ink.Of("#56493f"), Ink.Of("#7f7264"), Ink.Of("#bdb5a6")], Dusk = Ink.Of("#3a3836"), NightLost = 1 });
         sky.Add(new SpaceMoon { At = new Vector3(-26000, -66000, 40000), Radius = 13000, Seed = 9, Bright = 1.6f, Craters = 1, Colours = [Ink.Of("#23241f"), Ink.Of("#6e6a58"), Ink.Of("#b7ae93")] });
         sky.Add(new SpaceShine { Way = new Vector3(0.45f, -1, 0.62f), Size = 0.5f, Colour = new(1.5f, 1.65f, 1.7f), Reach = 26, Glow = 0.45f, Beams = 0.35f }); // the other sun, small and cold, behind the dust
     }

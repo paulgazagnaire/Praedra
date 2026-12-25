@@ -47,7 +47,7 @@ public sealed partial class ComputerAdmiral
     }
 
     /// <summary>It has nothing to do in the line: no gun that hurts a big ship, and room for troops or squadrons. rule: m7-space-battle §30.5</summary>
-    private static bool Rears(SpaceClass c) => c.Batteries.IsEmpty || c.Small && c.Hangar > 0;
+    private static bool Rears(SpaceClass c) => c.Batteries.IsEmpty || c.Small && c.Hangar > 0 || Picture.Carrier(c);
 
     /// <summary>Engines far off that nobody goes after yet: the nearest small ship looks who it is, else the nearest big one. rule: m7-space-battle §24, §30.8</summary>
     private void Listen()
