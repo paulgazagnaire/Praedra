@@ -53,6 +53,14 @@ internal sealed class FighterHelm
     /// <summary>How tightly it turns at this speed, millimetres: speed / turn rate in radians.</summary>
     public static long Radius(SpaceClass c, long speed) => speed / 1000 * 57_295_780 / c.SwingRate;
 
+    /// <summary>As a squadron comes out: at the bow end of the hull line, along the ship's heading, at its least speed. rule: m7-space-battle §14.3</summary>
+    public Motion OverTheBow(SpaceClass c, SpaceClass ship, in Motion s)
+    {
+        var (x, y) = Sight.OnHull(ship, s, 500);
+        long v = Least(c);
+        return new Motion { X = x * 1000, Y = y * 1000, H = s.H, VX = SpaceMath.Scale(v, SpaceMath.Sin(s.H)), VY = SpaceMath.Scale(v, SpaceMath.Cos(s.H)) };
+    }
+
     /// <summary>One tick: the nose turns, the speed changes by the push at most, and it moves along its nose.</summary>
     private static void Step(SpaceClass c, ref Motion m, int turn, long speed)
     {

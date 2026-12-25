@@ -137,7 +137,8 @@ public sealed partial record SpaceScene
             {
                 Lane? lane = big[Of(i)] is >= 0 and var b && b != i ? new Lane(data[at[b].Class], at[b].X, at[b].Y, at[b].Heading) : null;
                 var side = sides[Of(i)]; var (mx, my) = Off(side.X, side.Y, side.Heading, 0, (Of(i) == 0 ? moreFirst : moreSecond) * 1000L);
-                var (x, y) = scene.Nearest(data[at[i].Class], at[i], side with { X = mx, Y = my }, placed.Select(j => (data[at[j].Class], at[j].X, at[j].Y)).ToList(), (data.Params.ClearSpaceM + RoomToTurnM) * 1000, contact != null && Of(i) == 1, lane, sides[1 - Of(i)]);
+                var (x, y) = scene.Nearest(data[at[i].Class], at[i], side with { X = mx, Y = my }, placed.Select(j => (data[at[j].Class], at[j].X, at[j].Y)).ToList(), (data.Params.ClearSpaceM + RoomToTurnM) * 1000, contact != null && Of(i) == 1, lane, sides[1 - Of(i)],
+                    (x, y) => scene.AllLeave(placed.Select(j => at[j]).Append(at[i] with { X = x, Y = y }).ToList(), data));
                 at[i] = at[i] with { X = x, Y = y };
                 placed.Add(i);
             }
@@ -190,14 +191,27 @@ public sealed partial record SpaceScene
     }
 
     /// <summary>The nearest place to the wanted one where this ship may stand. rule: m7-space-battle §20.3</summary>
-    private (long X, long Y) Nearest(SpaceClass c, SpaceStart at, SideStart side, List<(SpaceClass C, long X, long Y)> others, long clear, bool hunted, Lane? lane, SideStart enemy)
+    private (long X, long Y) Nearest(SpaceClass c, SpaceStart at, SideStart side, List<(SpaceClass C, long X, long Y)> others, long clear, bool hunted, Lane? lane, SideStart enemy, Func<long, long, bool> doors)
     {
-        // a way has to lead from there to the enemy's start or to the middle: among the rocks there are holes that this ship does not get out of. And out of the lane of the biggest ship. When no place
-        // has both, the way counts for more
+        // a way has to lead from there to the enemy's start or to the middle: among the rocks there are holes that this ship does not get out of. Whatever a carrier has aboard has to get out over its bow
+        // (order 132). And out of the lane of the biggest ship. When no place has all three, the way counts most and the lane least
         var rooms = RockCircles.Select(q => q with { R = q.R + c.RockRoomMm + Planner.RockSpareMm }).ToList();
-        foreach (var (free, way) in new[] { (lane, true), (null, true), (lane, false), (null, false) })
-            if (Nearest(c, at, side, others, clear, hunted, free, way ? (x, y) => !Routes.ShutOff(x, y, enemy.X, enemy.Y, rooms, RadiusMm - 1000) || !Routes.ShutOff(x, y, 0, 0, rooms, RadiusMm - 1000) : null, out var place)) return place;
+        bool Way(long x, long y) => !Routes.ShutOff(x, y, enemy.X, enemy.Y, rooms, RadiusMm - 1000) || !Routes.ShutOff(x, y, 0, 0, rooms, RadiusMm - 1000);
+        foreach (var good in new Func<long, long, bool>?[] { (x, y) => doors(x, y) && Way(x, y), Way, null })
+            foreach (var free in new[] { lane, null })
+                if (Nearest(c, at, side, others, clear, hunted, free, good, out var place)) return place;
         throw new ArgumentException($"{Name} has no room for a {c.Name}.");
+    }
+
+    /// <summary>With the ships so, every squadron that is aboard one of them can come out over its bow: no rock and no other ship shuts the door. rule: m7-space-battle §20.3, §14.2</summary>
+    internal bool AllLeave(IReadOnlyList<SpaceStart> ships, SpaceData data)
+    {
+        if (ships.All(s => s.Squadrons.IsDefaultOrEmpty)) return true;
+        static Motion At(SpaceStart s) => new() { X = s.X * 1000, Y = s.Y * 1000, H = s.Heading };
+        var helm = new FighterHelm(this, data.Params);
+        var hulls = ships.Select((s, i) => HullLine.Of(i, data[s.Class], At(s), 0, 0)).ToList();
+        return ships.Select((s, i) => (s, i)).Where(q => !q.s.Squadrons.IsDefaultOrEmpty)
+            .All(q => q.s.Squadrons.Distinct().All(f => { int side = 1; return helm.Safe(data[f], helm.OverTheBow(data[f], data[q.s.Class], At(q.s)), hulls, q.i, ref side); }));
     }
 
     /// <summary>The biggest ship of a fleet and the way it has to have free: where it turns, and <see cref="LaneM"/> straight ahead of its bow. rule: m7-space-battle §20.3</summary>
@@ -210,9 +224,9 @@ public sealed partial record SpaceScene
         }
     }
 
-    private bool Nearest(SpaceClass c, SpaceStart at, SideStart side, List<(SpaceClass C, long X, long Y)> others, long clear, bool hunted, Lane? lane, Func<long, long, bool>? getsAway, out (long X, long Y) place)
+    private bool Nearest(SpaceClass c, SpaceStart at, SideStart side, List<(SpaceClass C, long X, long Y)> others, long clear, bool hunted, Lane? lane, Func<long, long, bool>? good, out (long X, long Y) place)
     {
-        bool Free(long x, long y) => lane?.Clear(c, x, y, clear) != false && this.Free(c, x, y, others, clear) && getsAway?.Invoke(x, y) != false;
+        bool Free(long x, long y) => lane?.Clear(c, x, y, clear) != false && this.Free(c, x, y, others, clear) && good?.Invoke(x, y) != false;
         place = (at.X, at.Y);
         if (Free(at.X, at.Y)) return true;
         // who belongs behind the big guns stays behind them, even further off, if there is such a place; who is hunted has the enemy behind him, and there it is the other side. rule: m7-space-battle §20.3, m7-pursuit §C3

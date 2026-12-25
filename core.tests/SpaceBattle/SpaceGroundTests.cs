@@ -256,6 +256,28 @@ public class SpaceGroundTests
             }
     }
 
+    // m7-space-battle T460: a carrier starts where everything it has aboard can leave over its bow. Every named fight from twelve starts, and its fleets on every other place. Before, the six
+    // squadrons of the Tender in Burn the Books stayed aboard from every start: its bow stood before a gun station
+    [Fact]
+    public void NoSquadronIsShutIn()
+    {
+        var fights = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).ToList();
+        var scenes = fights.SelectMany(f => Enumerable.Range(0, 12).Select(n => (Name: $"{f.Id} {n}", Scene: f.Scene(Design, Real, (ulong)n)))).ToList();
+        var grounds = SpaceGround.All(Design);
+        scenes.AddRange(grounds.SelectMany((g, k) => fights.Select((f, n) => ($"{f.Id} on {g.Id}", SpaceScene.Of(g, f.Fleets[0], f.Fleets[1], -1, (ulong)(k + n), Real)))));
+        int carriers = 0;
+        Parallel.ForEach(scenes, q =>
+        {
+            var b = SB.Create(q.Scene, Real, 1, false, true);
+            var own = b.Ships.Where(s => b.Fighters.Any(f => f.Carrier == s.Id)).ToList();
+            foreach (var s in own) b.Submit(SpaceOrder.Launch(s.Id));
+            for (int t = 0; t < 150; t++) b.Step();
+            foreach (var s in own) Assert.True(s.Gone || !b.Fighters.Any(f => f.Carrier == s.Id && !f.Out), $"{q.Name}: a squadron of the {s.Class.Name} is still aboard");
+            Interlocked.Add(ref carriers, own.Count);
+        });
+        Assert.True(carriers > 300, $"{carriers} carriers");
+    }
+
     // m7-space-battle T203: the plain line-up of the first four ships in the first place is the start of the scene `first`, but for how far apart the two sides start (T208)
     [Fact]
     public void TheFirstFourStandWhereTheyAlwaysDid()
