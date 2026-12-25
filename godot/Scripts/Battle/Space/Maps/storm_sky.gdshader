@@ -24,7 +24,7 @@ void fragment() {
 	float a = fract(now / LONG), b = fract(a + 0.5), k = abs(2.0 * a - 1.0); vec2 wa = wind * (a - 0.5), wb = wind * (b - 0.5);
 	float fine = max(0.0, 0.3 + log2(px / span * float(textureSize(deck_map, 0).x))), lod = max(fine, log2(float(textureSize(deck_map, 0).x) / 900.0)); // its body is soft, only its colours are fine
 	// down through the height of the deck until the line of sight is under the cloud
-	float s = 0.0, h = 0.0, last_gap = 1.0, last_s = 0.0; const float N = 22.0;
+	float s = 0.0, h = 0.0, last_gap = 1.0, last_s = 0.0; const float N = 18.0;
 	for (float i = 1.0; i <= N; i++) {
 		s = i / N; vec2 q = p0 + step_p * s; h = mix(textureLod(deck_map, (q - wa) / span + 0.5, lod).r, textureLod(deck_map, (q - wb) / span + 0.5, lod).r, k);
 		float gap = 1.0 - s - h; if (gap <= 0.0) { s = mix(last_s, s, last_gap / max(last_gap - gap, 1e-4)); break; } last_gap = gap; last_s = s;
