@@ -54,7 +54,7 @@ public partial class SpaceBefore
 
     public override void _Draw()
     {
-        _spots.Clear(); var place = _page.Of(_now.Place); _shade.SetShaderParameter("page", Size); _shade.SetShaderParameter("dot", (float)Dots); _shade.SetShaderParameter("per", Per); _shade.SetShaderParameter("gas", new Vector3(place.Ground.R, place.Ground.G, place.Ground.B)); _shade.SetShaderParameter("solid", new Vector3(place.Solid.R, place.Solid.G, place.Solid.B));
+        _spots.Clear(); var place = _page.Of(_now.Place); _shade.Put("page", Size); _shade.Put("dot", (float)Dots); _shade.Put("per", Per); _shade.Put("gas", new Vector3(place.Ground.R, place.Ground.G, place.Ground.B)); _shade.Put("solid", new Vector3(place.Solid.R, place.Solid.G, place.Solid.B));
         Plan(); Fights(); Middle(place); float room = Size.Y - 92 - 44 - 14 - 2 * FleetHigh, gap = Math.Clamp(room, 8, 48), second = 14 + FleetHigh + gap; One(14, _now.Side); One(second, 1 - _now.Side); Enemy(second + FleetHigh + 12); Below(); Tip();
     }
 

@@ -111,9 +111,16 @@ public partial class SpaceDoorCheck : Node
         }
     }
 
+    /// <summary>Names made and thrown away on two threads while .NET moves things about: with Godot's library as it comes the game is dead within seconds (tools/mend-godotsharp).</summary>
+    IEnumerable<bool> Names()
+    {
+        bool go = true; long made = 0; var threads = Enumerable.Range(0, 3).Select(t => new System.Threading.Thread(() => { for (int i = 0; System.Threading.Volatile.Read(ref go); i++) if (t == 2) { GC.Collect(1, GCCollectionMode.Forced, true, true); System.Threading.Thread.Sleep(2); } else { _ = new StringName("n" + i % 5000); System.Threading.Interlocked.Increment(ref made); } }) { IsBackground = true }).ToArray();
+        GD.Print("     names thrown away for ten seconds: if this is the last line, Godot's library is not mended (tools/mend-godotsharp)"); foreach (var t in threads) t.Start(); _until = 10; yield return true; System.Threading.Volatile.Write(ref go, false); foreach (var t in threads) t.Join(); Check($"{made / 1000} thousand names thrown away, and the game lives", made > 100_000);
+    }
+
     IEnumerable<bool> Steps()
     {
-        _until = 1; yield return true;
+        _until = 1; yield return true; foreach (bool b in Names()) yield return b;
         foreach (bool b in All(Click("Battle test mode"), On("old"), Shot("the old battle"), Click("The new battle"), Drawn(), Shot("the page"), Hover("add 0 Mandate"), Shot("a ship under the pointer"))) yield return b; Check("the page lists the fights", Page != null && Page.Names.Any(n => n.StartsWith("fight "))); if (Page == null) yield break; string only = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("only=")); if (only == "only=often") { foreach (bool b in Often()) yield return b; yield break; } if (only?.StartsWith("only=fights") == true) { foreach (bool b in Fights(int.TryParse(only["only=fights".Length..].TrimStart(':'), out int from) ? from : 0)) yield return b; yield break; } if (only == "only=wings") { foreach (bool b in Wings()) yield return b; yield break; }
         foreach (bool b in ThePage()) yield return b; if (only == "only=page") yield break; foreach (bool b in Wings()) yield return b;
         foreach (bool b in All(On("help"), Shot("its controls"), Click("Close"), On("help"))) yield return b; Key(Godot.Key.Escape); _until = 0.5; yield return true; Check("Escape closes the controls", Find<Button>(b => b.Text == "Close") == null && Page != null); foreach (bool b in All(On("back"))) yield return b; Check("Back leads to the main menu", Page == null); foreach (bool b in Click("Battle test mode")) yield return b;
