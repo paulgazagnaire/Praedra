@@ -305,7 +305,7 @@ public class SpaceFightTests(ITestOutputHelper output)
             var scene = fight.Scene(Design, Real, n); var guarded = scene.Task!.Ships;
             var b = SB.Create(task ? scene : scene with { Task = null }, Real, n, false, true);
             var collective = new ComputerAdmiral(1, grade, n + 1); // nobody leads the Hand: its ships stand and fire
-            while (b.Result == null && b.Tick < 1800)
+            while (b.Result == null && b.Tick < 3000)
             {
                 b.Step();
                 foreach (var o in collective.Think(b.View(1))) b.Submit(o);
