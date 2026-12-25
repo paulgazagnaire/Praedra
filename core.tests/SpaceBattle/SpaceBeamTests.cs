@@ -134,14 +134,15 @@ public class SpaceBeamTests
         if (there) Assert.Equal(at + left, b.Tick); else Assert.True(b.Tick > at + Seen.Params.JumpTicks);
     }
 
-    // m7-space-battle T224: a Barricade (975 m) can hold a Mandate (900 m), not an Edict (2,700 m); a Rake has no beam; a broken one holds nobody; nor a friend, nor what is not seen
+    // m7-space-battle T224: a Barricade (1,607 m) can hold a Mandate (900 m), and with twice its own length as the limit an Edict (2,964 m) as well; with one and a half times it can not. A Rake has no beam; a broken one holds nobody; nor a friend, nor what is not seen
     [Fact]
     public void WhoCanBeHeld()
     {
-        var b = Of(Foggy, At("Mandate", 0, 0, 0), At("Edict", 4000, 0, 0), At("Barricade", 0, 3000, 0), At("Rake", 2000, 3000, 0), Broken(At("Barricade", -2000, 3000, 0), SpaceSystem.HoldBeam, 4), At("Writ", 0, -7000, 0));
+        var b = Of(SpaceSpecials.With(p => p with { Guns = false, BeamSizePercent = 150 }), At("Mandate", 0, 0, 0), At("Edict", 4000, 0, 0), At("Barricade", 0, 3000, 0), At("Rake", 2000, 3000, 0), Broken(At("Barricade", -2000, 3000, 0), SpaceSystem.HoldBeam, 4), At("Writ", 0, -7000, 0));
         string? Why(int s, int t) => b.WhyNot(SpaceOrder.Hold(s, t));
         Assert.Equal((null, "size", "nobeam", "broken", "friend", "unseen", null), (Why(2, 0), Why(2, 1), Why(3, 0), Why(4, 0), Why(2, 3), Why(2, 5), Why(1, 2)));
         Assert.Null(b.Preview(SpaceOrder.Hold(2, 1)));
+        Assert.Null(Of(Foggy, At("Edict", 0, 0, 0), At("Barricade", 0, 3000, 0)).WhyNot(SpaceOrder.Hold(1, 0)));
         Assert.Null(b.View(0).Ship(2)!.Beam); // an enemy's beam that is off is not told
         Assert.Equal(new BeamView(-1, 0, BeamBlock.None), b.View(1).Ship(2)!.Beam);
         // its guns have nothing to do with it
