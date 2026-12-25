@@ -99,7 +99,7 @@ public partial class PlanetLive : SubViewport
         ("arcs", false, true, true), ("wreck", true, true, true), ("moonfed", false, false, true),
     };
     // CLOUD_COL and LOW_CLOUD: what a world's clouds are made of, and how much of the low deck a frozen world keeps
-    static Vector3 CloudCol(string k) => k switch
+    internal static Vector3 CloudCol(string k) => k switch
     {
         "lava" => new(0.36f, 0.31f, 0.28f), "desert" => new(0.86f, 0.68f, 0.48f), "ice" => new(0.62f, 0.78f, 1.0f), _ => new(0.96f, 0.97f, 1.0f),
     };
@@ -155,18 +155,22 @@ public partial class PlanetLive : SubViewport
             + (mega ? "G" : "") + (orb ? "O" : "") + "D" + (_harvested ? "X" : "");
     }
 
+    /// <summary>The Planet Maker's shader as text, without switches.</summary>
+    internal static string Code => _code ??= FileAccess.FileExists(ShaderPath) ? FileAccess.GetFileAsString(ShaderPath) : GD.Load<Shader>(ShaderPath).Code;
+    /// <summary>This planet's material with every number in it: the space battle paints its large picture of the same planet with it (Battle/Space/SpaceSkin).</summary>
+    internal ShaderMaterial Paint => _mat;
+
     static Shader Variant(string key)
     {
         if (_variants.TryGetValue(key, out var s)) return s;
-        _code ??= FileAccess.FileExists(ShaderPath) ? FileAccess.GetFileAsString(ShaderPath) : GD.Load<Shader>(ShaderPath).Code;
         var defs = string.Concat(key.Select(c => c switch
         {
             'C' => "#define PM_CLOUDS\n", 'H' => "#define PM_HIQ\n", 'M' => "#define PM_MOONS\n", 'R' => "#define PM_RINGS\n",
             'G' => "#define PM_MEGA\n", 'O' => "#define PM_ORB\n", 'D' => "#define PM_DITHER\n", 'X' => "#define PM_HARV\n", _ => "",
         }));
         const string mark = "render_mode unshaded, blend_disabled;\n";
-        int at = _code.IndexOf(mark, StringComparison.Ordinal);
-        s = new Shader { Code = at < 0 ? _code : _code.Insert(at + mark.Length, defs) };
+        int at = Code.IndexOf(mark, StringComparison.Ordinal);
+        s = new Shader { Code = at < 0 ? Code : Code.Insert(at + mark.Length, defs) };
         _variants[key] = s;
         return s;
     }
