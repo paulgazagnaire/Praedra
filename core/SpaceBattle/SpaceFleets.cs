@@ -58,6 +58,11 @@ public sealed partial record SpaceScene
     public int HotSide { get; init; } = -1;
     /// <summary>The first tick in which the jump drives of this side can count down; 0 = from the start. Both sides know it. rule: m7-pursuit §C4</summary>
     public int HotUntil(int side, SpaceParams p) => side == HotSide ? p.HotDriveTicks : 0;
+    /// <summary>The same for one ship: those of a <see cref="Task"/> wait for their drives as well. rule: m7-space-battle §31.7</summary>
+    public int HotUntil(ShipView s, SpaceParams p) => HotUntil(s.Id, s.Side, p);
+    internal int HotUntil(int ship, int side, SpaceParams p) => Math.Max(HotUntil(side, p), Task?.Ships.Contains(ship) == true ? Task.Ready : 0);
+    /// <summary>What the battle is about; null = who holds the field. rule: m7-space-battle §31.7</summary>
+    public SpaceTask? Task { get; init; }
 
     /// <summary>The fleet of this side as it goes into the battle. rule: m7-space-battle §20.5</summary>
     public SpaceFleet Fleet(int side, SpaceData data) => new(Ships.Where(s => data[s.Class].Side == side)

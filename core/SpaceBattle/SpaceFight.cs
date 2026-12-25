@@ -12,13 +12,16 @@ namespace Praedra.Core.SpaceBattle;
 public sealed partial record SpaceFight(string Id, string Name, string Line, string Ground, int Side, int Attacker, ImmutableArray<SpaceFleet> Fleets, ulong Number)
 {
     public const string File = "space-fights.csv";
+    /// <summary>What it is about, as the file says it: `escort: Bond+Bond II after 210 s`; empty = who holds the field. rule: m7-space-battle §31.7</summary>
+    public string Task { get; init; } = "";
 
     /// <summary>The field, the rocks and everybody at their places. Another number: the same fight from another start. rule: m7-space-battle §2.3, §20.3</summary>
     public SpaceScene Scene(string designDir, SpaceData data, ulong? number = null)
     {
         // a fight without fleets is a scene of space-scenes.csv, with its own ships at their own places
         if (Fleets.IsEmpty) return SpaceScene.Load(designDir, Ground).Start(number ?? Number, data);
-        return SpaceScene.Of(SpaceGround.Load(designDir, Ground), Fleets[Side], Fleets[1 - Side], Attacker, number ?? Number, data); // the player's fleet at start 0
+        var scene = SpaceScene.Of(SpaceGround.Load(designDir, Ground), Fleets[Side], Fleets[1 - Side], Attacker, number ?? Number, data); // the player's fleet at start 0
+        return scene with { Task = SpaceTask.Of(Task, scene, data, Id) };
     }
 
     /// <summary>
@@ -30,7 +33,7 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
     public static ImmutableArray<SpaceFight> All(string designDir)
     {
         var t = CsvTable.Load(Path.Combine(designDir, File));
-        t.Require("id", "name", "line", "ground", "side", "attacker", "hand", "collective", "number", "source");
+        t.Require("id", "name", "line", "ground", "side", "attacker", "hand", "collective", "number", "task", "source");
         var all = new List<SpaceFight>();
         for (int r = 0; r < t.RowCount; r++)
         {
@@ -39,7 +42,7 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
             if (hand.Length == 0 != (collective.Length == 0)) throw new DataLoadException($"{at}: '{id}' has only one fleet.");
             if (!ulong.TryParse(t.Get(r, "number"), NumberStyles.None, CultureInfo.InvariantCulture, out ulong number)) throw new DataLoadException($"{at}: '{id}' has no number.");
             all.Add(new SpaceFight(id, t.Get(r, "name").Trim(), t.Get(r, "line").Trim(), t.Get(r, "ground").Trim(), SideOf(t.Get(r, "side").Trim(), at), t.Get(r, "attacker").Trim() is "" ? -1 : SideOf(t.Get(r, "attacker").Trim(), at),
-                hand.Length == 0 ? ImmutableArray<SpaceFleet>.Empty : ImmutableArray.Create(SpaceFleet.Parse(hand), SpaceFleet.Parse(collective)), number));
+                hand.Length == 0 ? ImmutableArray<SpaceFleet>.Empty : ImmutableArray.Create(SpaceFleet.Parse(hand), SpaceFleet.Parse(collective)), number) { Task = t.Get(r, "task").Trim() });
         }
         return all.ToImmutableArray();
     }

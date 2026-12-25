@@ -107,12 +107,16 @@ public sealed partial class SpaceBattle
     /// <summary>Its guns can do something to this ship now, wherever the two are.</summary>
     internal bool CanHurt(SpaceShip s, SpaceShip t, bool engines = true) => HurtsFrom(s, t, engines) > 0;
 
+    /// <summary>As <see cref="CanHurt"/>, but with the target's shield up again, if its generator still works: so it meets the hunters. rule: m7-pursuit §C1</summary>
+    internal bool CanHurtRested(SpaceShip s, SpaceShip t) => HurtsFrom(s, t, true, t.Hits(SpaceSystem.ShieldGen) < SpaceDamage.Broken && SpaceDamage.ShieldCap(t.Class, t.Hull) > 0) > 0;
+
     /// <summary>The longest reach of its guns that can do something to this ship now; 0 when none can.</summary>
-    private int HurtsFrom(SpaceShip s, SpaceShip t, bool engines = true)
+    private int HurtsFrom(SpaceShip s, SpaceShip t, bool engines = true) => HurtsFrom(s, t, engines, t.Shield > 0);
+    private int HurtsFrom(SpaceShip s, SpaceShip t, bool engines, bool shield)
     {
         int reach = 0;
         foreach (var b in s.Class.Batteries)
-            if (b.ReachMm > reach && SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)) > 0 && SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0, engines && Bare(t)) > 0) reach = b.ReachMm;
+            if (b.ReachMm > reach && SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)) > 0 && SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, shield, engines && Bare(t)) > 0) reach = b.ReachMm;
         return reach;
     }
 
@@ -134,6 +138,12 @@ public sealed partial class SpaceBattle
         if (!Data.Params.Guns) return; // flights alone have no end
         bool hand = Fights(0), collective = Fights(1);
         if (_units.All(s => s.Side == 0) || _units.All(s => s.Side == 1)) return; // one side alone from the start: a scene for tests
+        if (Scene.Task is { } task && task.Count(_ships) is (0, var away))
+        {
+            // the last of them has jumped or is lost: that is what they came for, whoever is still here. rule: m7-space-battle §31.7
+            Finish(away > 0 ? task.Side : 1 - task.Side, SpaceEndReason.Task);
+            return;
+        }
         if (!hand || !collective)
         {
             // squadrons that can do nothing to a ship any more leave the field. rule: m7-space-battle §14.11
@@ -158,6 +168,7 @@ public sealed partial class SpaceBattle
         for (int side = 0; side < 2 && Data.Params.HelplessTicks > 0; side++)
         {
             if (side == Scene.HotSide) continue; // the hunted have not got away before they have jumped. rule: m7-pursuit §C4
+            if (side == Scene.Task?.Side) continue; // nor have the ships that are guarded. rule: m7-space-battle §31.7
             // whoever is kept here has not got away. rule: m7-space-battle §21.5
             _helplessHeld[side] = _couldHurt[side] == Tick ? 0 : _helplessHeld[side] + (IsKept(side) ? 1 : 0);
             if (Tick - _couldHurt[side] - _helplessHeld[side] < Data.Params.HelplessTicks || _couldHurt[1 - side] != Tick) continue;
@@ -169,9 +180,9 @@ public sealed partial class SpaceBattle
         {
             // who lost less has won. rule: m7-space-battle §15.2
             int Lost(int side) => _units.Where(s => s.Fate == ShipFate.Destroyed && s.Side == side).Sum(s => s.Class.Cost);
-            Finish(Math.Sign(Lost(0) - Lost(1)) switch { < 0 => 0, > 0 => 1, _ => -1 }, SpaceEndReason.Losses);
+            Finish(Scene.Task?.Side ?? Math.Sign(Lost(0) - Lost(1)) switch { < 0 => 0, > 0 => 1, _ => -1 }, SpaceEndReason.Losses); // nobody can stop them any more. rule: m7-space-battle §31.7
         }
-        else if (Tick >= Data.Params.TickCap) Finish(-1, SpaceEndReason.Cap);
+        else if (Tick >= Data.Params.TickCap) Finish(Scene.Task?.Side ?? -1, SpaceEndReason.Cap);
     }
 
     private readonly SortedDictionary<(int Ship, int Enemy, bool Behind), int> _weak = new();
