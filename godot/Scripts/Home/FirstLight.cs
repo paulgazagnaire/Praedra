@@ -13,8 +13,8 @@ namespace PraedraViewer.Home;
 public partial class FirstLight : DotPicture
 {
     // the globe: how much of the sky it fills (from its middle to its edge), how far over the picture's middle its edge stands, how far to the right of it and how high the sun waits; how it lies: its ring comes nearest so far beside the
-    // point under the window, in that direction (0 is away from us); and how far it turns in a second: once round in fifteen minutes. All in degrees.
-    const float Fills = 46, Edge = 4, SunRight = 20, SunHigh = 3.2f, Beside = 13.5f, Way = 26, Turns = 0.4f;
+    // point under the window, in that direction (0 is away from us); how far it turns in a second: once round in fifteen minutes; and where it begins: two old seas come by. All in degrees.
+    const float Fills = 46, Edge = 4, SunRight = 20, SunHigh = 3.2f, Beside = 13.5f, Way = 26, Turns = 0.4f, Starts = 56;
     // the ring: its size (1: three kilometres across), how high over the middle of the world (kilometres), and how many lifts go up to it
     const float RingThin = 1.2f, RingHigh = 150; const int Lifts = 24;
     static readonly Vector3 KeyWay = new Vector3(0.85f, 0.42f, 0.12f).Normalized(), KeyLight = Light("fff2e0") * 1.7f; // what lights the ships: the sun over the picture's right shoulder
@@ -92,7 +92,7 @@ public partial class FirstLight : DotPicture
 
     protected override void Move(float seconds)
     {
-        var lies = _lies * new Basis(Vector3.Up, Mathf.DegToRad(Turns * Clock)); _globe.Basis = lies.Scaled(Vector3.One * (RingHigh * 1000 / Charter.RingHigh)); _sky.Put("turn", lies.Transposed()); _sky.Put("now", Clock); _lifts.Put("now", Clock); _fx.Begin(Clock + 3);
+        var lies = _lies * new Basis(Vector3.Up, Mathf.DegToRad(Starts + Turns * Clock)); _globe.Basis = lies.Scaled(Vector3.One * (RingHigh * 1000 / Charter.RingHigh)); _sky.Put("turn", lies.Transposed()); _sky.Put("now", Clock); _lifts.Put("now", Clock); _fx.Begin(Clock + 3);
         foreach (var s in _ships)
         {
             var p = s.Place; float turn = Clock * Mathf.Tau / p.Slow; var basis = Basis.FromEuler(new Vector3(Mathf.DegToRad(p.Look.Y), Mathf.DegToRad(p.Look.X), Mathf.DegToRad(0.6f * MathF.Sin(turn * 0.7f)))); s.Node.Transform = new Transform3D(basis, p.At + Vector3.Up * (p.Bobs * MathF.Sin(turn))); Burn(s, -basis.Z);
