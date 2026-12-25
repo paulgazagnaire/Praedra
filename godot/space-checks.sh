@@ -30,6 +30,7 @@ for r in $(seq $runs); do
   beside "ciws-$r" ciws "seed=$r" from=$((r * 40 + 80)) for=60
   beside "ring-$r" ring setup=the-long-fall from=60 "dice=$r"; beside "groups-$r" groups setup=what-the-hand-left "dice=$r"; beside "cover-$r" cover setup=the-convoy "dice=$r"; beside "place-$r" place setup=the-convoy "dice=$r"; beside "leave-$r" leave part=own setup=two-lamps "dice=$r"
   beside "behind-$r-a" behind part=panel setup=what-the-hand-left "dice=$r"; beside "behind-$r-b" behind part=ride setup=two-lamps from=100 "dice=$r"; beside "behind-$r-c" behind part=rest setup=what-the-hand-left "dice=$r"
+  beside "director-$r" director setup=$(echo what-the-hand-left the-convoy night-shift | cut -d' ' -f$r) from=40 "dice=$r"
   beside "quick-$r" quick "seed=$r" "dice=$r"
   beside "wing-$r" wing from=94 "dice=$r"
   beside "close-$r-a" close "setup=$fight" part=battle "seeds=$((r * 2 - 1)),$((r * 2))"; beside "close-$r-b" close "setup=$fight" part=hand "dice=$r"; beside "close-$r-c" close "setup=$fight" part=kill "seed=$((r * 20 - 19))"; beside "close-$r-d" close "setup=$fight" part=apart "seed=$r"
