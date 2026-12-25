@@ -27,6 +27,8 @@ internal sealed class FighterHelm
     private const int LookTicks = 25;               // it looks so far ahead, at full speed
     private const long BesideMm = 60_000;           // a way is laid this much wider than the room it must keep
 
+    private const long DriftMm = 1000;              // a ship may be this much farther from where it seems to go, for every tick ahead: it steers and brakes too
+
     private readonly SpaceScene _scene;
     private readonly long _room;
     private readonly int _least;
@@ -62,20 +64,21 @@ internal sealed class FighterHelm
         _edge = SpaceMath.Length(m.Xmm, m.Ymm) > _scene.RadiusMm - far;
     }
 
-    private bool Free(in Motion m, int ticks)
+    private bool Free(in Motion m, int ticks, bool ships = true)
     {
         long x = m.Xmm, y = m.Ymm;
         if (_edge && SpaceMath.Length(x, y) > _scene.RadiusMm - _room) return false;
         foreach (var r in _rocks) if (SpaceMath.Length(r.X - x, r.Y - y) < r.R + _room) return false;
+        if (!ships) return true;
         foreach (var h in _hulls)
         {
-            if (Routes.Near(h.AX + h.AVX * ticks, h.AY + h.AVY * ticks, h.BX + h.BVX * ticks, h.BY + h.BVY * ticks, x, y) < _room) return false;
+            if (Routes.Near(h.AX + h.AVX * ticks, h.AY + h.AVY * ticks, h.BX + h.BVX * ticks, h.BY + h.BVY * ticks, x, y) < _room + ticks * DriftMm) return false;
         }
         return true;
     }
 
     /// <summary>From here it can brake to its least speed in a turn to this side and fly one full circle. The ships fly and turn on in the meantime as they do now.</summary>
-    private bool Circles(SpaceClass c, Motion m, int side)
+    private bool Circles(SpaceClass c, Motion m, int side, bool ships = true)
     {
         long v = m.Speed, least = Least(c);
         for (int k = 1, round = 0; round <= 4 * c.QuarterTicks; k++)
@@ -83,7 +86,7 @@ internal sealed class FighterHelm
             v = Math.Max(least, v - c.Push);
             if (v == least) round++;
             Step(c, ref m, side * c.SwingRate, v);
-            if (!Free(m, k)) return false;
+            if (!Free(m, k, ships)) return false;
         }
         return true;
     }
@@ -122,10 +125,34 @@ internal sealed class FighterHelm
             Step(c, ref next, other, slow);
             if (Safe(c, next, ref side)) return next;
         }
-        // a ship has turned into the circle that was free: on round it, that is still the best
+        // a ship has turned into the circle that was free: the way that stays farthest from the ships for the next while, as long as it leaves a circle between the rocks
+        var best = m; long most = long.MinValue;
+        foreach (int other in turns)
+            for (int fast = 0; fast < 2; fast++)
+            {
+                long pace = fast * c.TopSpeed;
+                next = m;
+                Step(c, ref next, other, Toward(c, m.Speed, pace));
+                if (!Circles(c, next, side, ships: false) && !Circles(c, next, -side, ships: false)) continue;
+                long far = Clear(c, next, other, pace);
+                if (far > most) { most = far; best = next; }
+            }
+        if (most > long.MinValue) return best;
         next = m;
         Step(c, ref next, side * c.SwingRate, slow);
         return next;
+    }
+
+    /// <summary>How near it comes to a ship when it turns on like this, up to the time it would look ahead.</summary>
+    private long Clear(SpaceClass c, Motion m, int turn, long speed)
+    {
+        long near = long.MaxValue;
+        for (int k = 1; ; k++)
+        {
+            foreach (var h in _hulls) near = Math.Min(near, Routes.Near(h.AX + h.AVX * k, h.AY + h.AVY * k, h.BX + h.BVX * k, h.BY + h.BVY * k, m.Xmm, m.Ymm));
+            if (k > LookTicks) return near;
+            Step(c, ref m, turn, Toward(c, m.Speed, speed));
+        }
     }
 
     /// <summary>The heading nearest to the straight way on which nothing stands in its way for a while; one outside of the danger, when there is one.</summary>
