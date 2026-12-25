@@ -149,14 +149,14 @@ public partial class SpaceCommand
     /// <summary>What the bars take beyond the name, in pixels of a picture 1,920 wide: the name looks for a place where both have room.</summary>
     float BarRoom(int ship) => Hurt(ship) ? 22 * Tall * 1920 / GetViewportRect().Size.X : 0;
     /// <summary>For the checks: the enemies whose bars stand in the picture and where, and those whose names do.</summary>
-    public IReadOnlyDictionary<int, Rect2> Barred => _hurt; public int[] NamesSeen => _s.Names().Select(n => n.Ship).ToArray(); public IEnumerable<Rect2> Panelled => Taken();
+    public IReadOnlyDictionary<int, Rect2> Barred => _hurt; public readonly HashSet<int> BarsUnder = new(); /* their bars would lie under a part of the screen */ public int[] NamesSeen => _s.Names().Select(n => n.Ship).ToArray(); public IEnumerable<Rect2> Panelled => Taken();
     /// <summary>Under the name of every enemy that has lost hull or shield: two thin bars as in the list, the hull and the shield.</summary>
     void DrawHurt(Overlay on)
     {
-        _hurt.Clear(); float k = Tall, wide = 62 * k; foreach (var (ship, spots, half, lit) in _s.Names())
+        _hurt.Clear(); BarsUnder.Clear(); float k = Tall, wide = 62 * k; foreach (var (ship, spots, half, lit) in _s.Names())
         {
             if (!Hurt(ship) || _edge.Any(e => e.Ship == ship)) continue; var s = _view.Ship(ship); var mid = Screen(Mid(spots)); var ring = Screen(_s.Ships[ship].Flight.Place(_clock)); float to = half / Pixel() * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)) + 6 * k; bool below = mid.Y > ring.Y; float lowest = spots.Max(p => Screen(new Vector3(p.X, 0, p.Y)).Y), highest = spots.Min(p => Screen(new Vector3(p.X, 0, p.Y)).Y); var at = new Vector2(mid.X - wide / 2, below ? lowest + to : highest - to - 10 * k).Round();
-            if (_panes.Any(q => q.Holds && q.On && q.Box.Intersects(new Rect2(at, new Vector2(wide, 10 * k))))) continue; // under a part of the screen nothing of it can be read
+            if (_panes.Any(q => q.Holds && q.On && q.Box.Intersects(new Rect2(at, new Vector2(wide, 10 * k))))) { BarsUnder.Add(ship); continue; } // under a part of the screen nothing of it can be read
             _hurt[ship] = new Rect2(at, new Vector2(wide, 10 * k)); Bars(on, at, wide, s.Hull / (float)s.Class.HullMilli, s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli, lit, false); // they come and go with the name
         }
         static Vector3 Mid(Vector2[] spots) { var p = spots[spots.Length / 2]; return new Vector3(p.X, 0, p.Y); }

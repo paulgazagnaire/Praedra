@@ -19,8 +19,9 @@ public partial class SpaceCommand
     {
         bool holds = CanPlace && _left && _drawn && _grip == Grip.Ship; if (!holds) { if (_puts >= 0 && (!CanPlace || _grip != Grip.Ship)) Back1(_puts); if (!CanPlace) return; }
         if (_view.Scene.Third is { } own) { float h = own.Heading / 1e6f, k = Mathf.DegToRad(h); var mid = Place(own.X, own.Y); var along = new Vector3(MathF.Cos(k), 0, MathF.Sin(k)) * (own.HalfMm / 1000f); float px = Pixel(); _over.Dashes(mid - along, mid + along, Way * (holds ? 1 : 0.55f), 1.2f, 3 * px, 6 * px); }
-        if (!holds) return; _puts = _gripShip; var at = Ground(_mouse) + _gripOff; _putAt = _view.Scene.NearestPlace(_puts, (long)(at.X * 1000), (long)(-at.Z * 1000), _view.Data); if (_putAt is { } p) Stands(_puts, p, Heading1(_puts));
+        if (!holds) return; _puts = _gripShip; Hang(); if (_putAt is { } p) Stands(_puts, p, Heading1(_puts));
     }
+    void Hang() { var at = Ground(_mouse) + _gripOff; _putAt = _view.Scene.NearestPlace(_puts, (long)(at.X * 1000), (long)(-at.Z * 1000), _view.Data); }
     static Vector3 Place(long x, long y) => SpaceLog.Place(x, y);
     int Heading1(int ship) => Rules.SpaceMath.Wrap(_view.Scene.Ships[ship].Heading + (long)_putTurn * Rules.SpaceMath.Degree);
     void Stands(int ship, (long X, long Y) at, int heading) => _s.Ships[ship].Flight.Stands(_log.Rows[ship][0] with { At = Place(at.X, at.Y), Nose = heading / 1e6f });
@@ -29,7 +30,7 @@ public partial class SpaceCommand
     /// <summary>The button comes up: there it stands, and the battle begins from there.</summary>
     void PutDown()
     {
-        if (_puts < 0) return; int ship = _puts, heading = Heading1(ship); var at = _putAt; Back1(ship); if (!CanPlace || at is not { } p) return; var scene = _view.Scene; if (scene.Why(ship, p.X, p.Y, _view.Data) != Rules.NoPlace.None) return;
+        if (_puts < 0) return; Hang(); int ship = _puts, heading = Heading1(ship); var at = _putAt; Back1(ship); if (!CanPlace || at is not { } p) return; var scene = _view.Scene; if (scene.Why(ship, p.X, p.Y, _view.Data) != Rules.NoPlace.None) return;
         Stands(ship, p, heading); _hasPut = true; _host.Put(scene.Put(ship, p.X, p.Y, heading, _view.Data)); Choose([ship]); Did("place");
     }
     /// <summary>The wheel, or the keys that turn the view, turn the ship on the pointer.</summary>
