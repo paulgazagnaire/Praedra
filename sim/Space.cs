@@ -130,18 +130,18 @@ internal static partial class SpaceCmd
         var fleets = o.GetValueOrDefault("--fleets", "Mandate,Writ/Rake,Wasp").Split('/').Select(f => new SpaceFleet(f.Split(',').Select(s => Ship(s, data)).ToImmutableArray())).ToArray();
         if (fleets.Length != 2) throw new ArgumentException("--fleets needs two fleets with a / between them.");
         int attacker = o.GetValueOrDefault("--attacker", "none") switch { "hand" => 0, "collective" => 1, "none" => -1, var no => throw new ArgumentException($"--attacker is hand, collective or none, not '{no}'.") };
-        return grounds.Split(',').Select(id => SpaceScene.Of(SpaceGround.Load(DesignDir, id), fleets[0], fleets[1], attacker, 0, data)).Select(s => Placed(s, o.GetValueOrDefault("--place"), data));
+        return grounds.Split(',').Select(id => SpaceScene.Of(SpaceGround.Load(DesignDir, id), fleets[0], fleets[1], attacker, 0, data));
     }
 
     /// <summary>`--place <ship>:<x>;<y>`, several with commas: the defender puts these ships down there, in metres, or at the nearest place where they may stand. rule: m7-space-battle §26</summary>
-    private static SpaceScene Placed(SpaceScene scene, string? places, SpaceData data)
+    private static SpaceScene Placed(SpaceScene scene, Dictionary<string, string> o, SpaceData data, bool tell)
     {
-        foreach (string one in (places ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+        foreach (string one in o.GetValueOrDefault("--place", "").Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
             var w = one.Split(':', ';');
             if (w.Length != 3 || !int.TryParse(w[0], out int ship) || !long.TryParse(w[1], out long x) || !long.TryParse(w[2], out long y)) throw new ArgumentException($"--place '{one}': it is <ship>:<x>;<y> in metres.");
             if (scene.NearestPlace(ship, x * 1000, y * 1000, data) is not { } at) throw new ArgumentException($"--place '{one}': ship {ship} is not the defender's, or there is no room. --attacker says who comes.");
-            if (at != (x * 1000, y * 1000)) Console.WriteLine($"Ship {ship} may not stand at {x}, {y} ({scene.Why(ship, x * 1000, y * 1000, data)}): it stands at {at.X / 1000}, {at.Y / 1000}.");
+            if (tell && at != (x * 1000, y * 1000)) Console.WriteLine($"Ship {ship} may not stand at {x}, {y} ({scene.Why(ship, x * 1000, y * 1000, data)}): it stands at {at.X / 1000}, {at.Y / 1000}.");
             scene = scene.Put(ship, at.X, at.Y, scene.Third!.Value.Heading, data);
         }
         return scene;
@@ -156,12 +156,12 @@ internal static partial class SpaceCmd
     }
 
     /// <summary>The start as it stands in the data (fixed), or another one by the seed (moved).</summary>
-    private static SpaceScene Start(Dictionary<string, string> o, string otherwise, SpaceScene scene, SpaceData data, ulong seed) => o.GetValueOrDefault("--starts", otherwise) switch
+    private static SpaceScene Start(Dictionary<string, string> o, string otherwise, SpaceScene scene, SpaceData data, ulong seed, bool tell = true) => Placed(o.GetValueOrDefault("--starts", otherwise) switch
     {
         "fixed" => scene,
         "moved" => scene.Start(seed, data),
         var no => throw new ArgumentException($"--starts is fixed or moved, not '{no}'."),
-    };
+    }, o, data, tell);
 
     private static int RunOne(string[] a)
     {
@@ -218,7 +218,7 @@ internal static partial class SpaceCmd
         var js = o.GetValueOrDefault("--seeds", "1").Split(',').Select(n =>
         {
             ulong seed = ulong.TryParse(n, out ulong k) ? k : throw new ArgumentException($"--seeds needs whole numbers, not '{n}'.");
-            var b = Fight(scene.Start(seed, data), data, seed, Hand(o.GetValueOrDefault("--hand", "script")), true, orders: o.GetValueOrDefault("--orders", ""));
+            var b = Fight(Placed(scene.Start(seed, data), o, data, true), data, seed, Hand(o.GetValueOrDefault("--hand", "script")), true, orders: o.GetValueOrDefault("--orders", ""));
             Console.WriteLine($"Battle {n}: {Story(b)}");
             return FilmRow($"Battle {n}", b);
         }).ToList();

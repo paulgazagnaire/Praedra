@@ -36,7 +36,7 @@ internal static partial class SpaceCmd
         {
             var scene = whole.Without(o.GetValueOrDefault("--without", ""));
             var all = new Outcome_[battles];
-            Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k => all[k] = Measure(Start(o, "moved", scene, data, first + (ulong)k), data, first + (ulong)k, Hand(who, Late(o)), o.GetValueOrDefault("--orders", "")));
+            Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k => all[k] = Measure(Start(o, "moved", scene, data, first + (ulong)k, k == 0), data, first + (ulong)k, Hand(who, Late(o)), o.GetValueOrDefault("--orders", "")));
             Report(scene.Name, who, all, o.ContainsKey("--list"));
         }
         return 0;
