@@ -39,12 +39,14 @@ public sealed class Drain : SkyPlace
 
     /// <summary>What crumbles off the rocks: a trail from the thin end of each towards the hole, fine and mostly below the ships; and splinters far down, on their way in.</summary>
     public override (Vector3 Colour, float Dense)? High => (new(0.062f, 0.050f, 0.052f), 18);
-    public override IEnumerable<StrewnLook> Strewn()
+    public override IEnumerable<StrewnLook> Strewn() => Strewn(Basis.Identity);
+    /// <summary>Whoever plays has the hole before him, so in a place turned half round every rock crumbles at its other end.</summary>
+    public override IEnumerable<StrewnLook> Strewn(Basis sky)
     {
-        var chip = SpaceForms.Rock(52, 5, new(0.55f, 0.45f, 1.2f), 0.9f); var pull = Towards(HoleFrom, 0); var side = new Vector3(-pull.Z, 0, pull.X);
+        var chip = SpaceForms.Rock(52, 5, new(0.55f, 0.45f, 1.2f), 0.9f); var pull = sky * Towards(HoleFrom, 0); var side = new Vector3(-pull.Z, 0, pull.X);
         yield return new StrewnLook(chip, BodyStuff.Stone, StrewnLook.Strew(2600, 881, r =>
         {
-            var a = Arms[(int)(r() * Arms.Length * 0.999)]; float far = (float)Math.Pow(r(), 1.9), off = ((float)(r() + r() + r()) - 1.5f) * (0.10f + 0.34f * far), up = -(float)(r() * r()) * 420 * (0.15f + far) + 14; var from = new Vector3(a.X, 0, -a.Y) + Towards(HoleFrom + a.Off, 0) * a.Size * 0.72f;
+            var a = Arms[(int)(r() * Arms.Length * 0.999)]; float far = (float)Math.Pow(r(), 1.9), off = ((float)(r() + r() + r()) - 1.5f) * (0.10f + 0.34f * far), up = -(float)(r() * r()) * 420 * (0.15f + far) + 14; var end = Towards(HoleFrom + a.Off, 0); var from = new Vector3(a.X, 0, -a.Y) + end * (end.Dot(pull) < 0 ? -1 : 1) * a.Size * 0.72f;
             return (from + pull * far * a.Size * 2.3f + side * off * a.Size + Vector3.Up * up, up > -45 ? 4 + 9 * (float)Math.Pow(r(), 3) : 5 + 20 * (float)Math.Pow(r(), 4));
         })) { Look = Torn with { Glow = Vector3.Zero }, Drift = pull * 5 };
         yield return new StrewnLook(chip, BodyStuff.Stone, StrewnLook.Strew(1500, 882, r => (new Vector3((float)(r() * 2 - 1) * 15000, -700 - 5200 * (float)Math.Pow(r(), 1.4), (float)(r() * 2 - 1) * 15000), 6 + 60 * (float)Math.Pow(r(), 6)))) { Look = Torn with { Glow = Vector3.Zero }, Drift = pull * 9, Haze = (400, 7000) };

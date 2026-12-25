@@ -102,7 +102,7 @@ public sealed class SpaceLog
         SightChanged e => $"\"{(e.Seen ? "seen" : "lost")}\",\"side\":\"{Side(e.Side)}\",\"id\":{e.Ship}}}",
         GasChanged e => $"\"gas\",\"id\":{e.Ship},\"in\":{(e.In ? 1 : 0)}}}",
         WingChanged e => $"\"wing\",\"id\":{e.Unit},\"state\":\"{Low(e.State)}\",\"ready\":{e.ReadyAt},\"torpedoes\":{e.Torpedoes}}}",
-        ShipDestroyed e => $"\"destroyed\",\"id\":{e.Ship},\"by\":{e.By}}}",
+        ShipDestroyed e => $"\"destroyed\",\"id\":{e.Ship},\"by\":{e.By},\"break\":{e.BreakM}}}",
         SideHelpless e => $"\"helpless\",\"side\":\"{Side(e.Side)}\",\"on\":{(e.On ? 1 : 0)}}}",
         ShipLeaving e => $"\"leaving\",\"id\":{e.Ship},\"on\":{(e.On ? 1 : 0)}}}",
         ShipJumps e => $"\"jump\",\"id\":{e.Ship},\"at\":{e.At}}}",
