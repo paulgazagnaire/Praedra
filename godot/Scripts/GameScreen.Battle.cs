@@ -68,7 +68,7 @@ public partial class GameScreen
             var tiles = new GridContainer { Columns = RunnersShown, MouseFilter = MouseFilterEnum.Ignore }; tiles.AddThemeConstantOverride("h_separation", 6); tiles.AddThemeConstantOverride("v_separation", 6);
             foreach (var u in ships.Take(SpaceFleet.MostShips)) tiles.AddChild(ShipTile(u.Class.Name, side == Praedra.Core.Clock.Side.Hand, mine ? Ui.You : Ui.Enemy, (float)(u.Hull / u.HullMax)));
             v.AddChild(tiles);
-            if (ships.Count > SpaceFleet.MostShips) v.AddChild(ChaseText($"The strongest {Ui.NumberWord(SpaceFleet.MostShips)} fight. {(ships.Count == SpaceFleet.MostShips + 1 ? "One stays" : $"{ships.Count - SpaceFleet.MostShips} stay")} out of it.", Look.Muted));
+            if (ships.Count > SpaceFleet.MostShips) v.AddChild(ChaseText($"The strongest {Ui.NumberWord(SpaceFleet.MostShips)} start. {(ships.Count == SpaceFleet.MostShips + 1 ? "One waits in the Deep and comes" : $"{ships.Count - SpaceFleet.MostShips} wait in the Deep and come")} when a ship is gone.", Look.Muted));
         }
         if (_left == null)
         {

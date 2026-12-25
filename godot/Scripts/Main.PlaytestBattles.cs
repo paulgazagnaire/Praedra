@@ -80,7 +80,8 @@ public partial class Main
         Asked(BattleAsk.Never, "Mandate,Warrant", "Rake,Wasp", false, "Never: his Admiral fights a fair fight without asking");
         Asked(BattleAsk.WhenItMatters, "Mandate,Mandate,Mandate,Mandate", "Wasp,Wasp", false, "When it matters: four Mandates against two Wasps are not asked about");
         Gs.S.Host.Battles.AdmiralLeadership = f => f.Side == Side.Collective ? 60 : 0;
-        Asked(BattleAsk.Always, "Mandate,Mandate,Mandate,Mandate", "Wasp,Wasp", true, "Always: they are");
+        Asked(BattleAsk.Always, "Mandate,Mandate,Mandate,Mandate,Writ,Writ,Writ,Writ,Writ,Writ", "Wasp,Wasp", true, "Always: they are");
+        Expect(led.Contains("You: 10 ships") && led.Contains("The strongest eight start. 2 wait in the Deep and come when a ship is gone."), "more than eight: the card says that the others come later: " + led);
         Expect(led.Contains("They have an Admiral aboard: their guns hit ") && led.Contains("You have none aboard."), "the card says who has an Admiral: " + led);
         UiSettings.AskBattles = BattleAsk.WhenItMatters;
     }
