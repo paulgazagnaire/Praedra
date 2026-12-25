@@ -49,7 +49,8 @@ public partial class SpaceFilm : Control
     static void Send(InputEvent e) => Input.ParseInputEvent(e);
     Vector2 Window(Vector2 p) => p * ((Vector2)GetWindow().Size / GetViewportRect().Size);
     void Mouse(MouseButton b, bool down) { if (down) { _press = _at; _pressed = _now; } Send(new InputEventMouseButton { ButtonIndex = b, Pressed = down, Position = Window(_at), GlobalPosition = Window(_at), ShiftPressed = _shift }); }
-    void Hit(Key k) { Send(new InputEventKey { PhysicalKeycode = k, Keycode = k, ShiftPressed = _shift, Pressed = true }); Send(new InputEventKey { PhysicalKeycode = k, Keycode = k, ShiftPressed = _shift, Pressed = false }); }
+    bool _ctrl, _cmd; // held with the next key
+    void Hit(Key k) { Send(new InputEventKey { PhysicalKeycode = k, Keycode = k, ShiftPressed = _shift, CtrlPressed = _ctrl, MetaPressed = _cmd, Pressed = true }); Send(new InputEventKey { PhysicalKeycode = k, Keycode = k, ShiftPressed = _shift, CtrlPressed = _ctrl, MetaPressed = _cmd, Pressed = false }); }
     void Shift(bool down) { _shift = down; Send(new InputEventKey { PhysicalKeycode = Key.Shift, Keycode = Key.Shift, Pressed = down }); }
     IEnumerable<int> Wait(float seconds) { if (Real) { float until = _now + seconds; while (_now < until) yield return 0; } else for (int i = 0; i < seconds / Dt; i++) yield return 0; }
     /// <summary>The hand goes there, soft at both ends and on a slight bow, as a hand does. to is asked in every picture: a ship moves on meanwhile.</summary>
