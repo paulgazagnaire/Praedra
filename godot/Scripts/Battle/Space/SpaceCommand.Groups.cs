@@ -30,7 +30,7 @@ public partial class SpaceCommand
         var crew = Crew(n); if (crew.Length == 0) return false; Restores(true); if (_chosen.Count == crew.Length && crew.All(_chosen.Contains)) Follow(); else Choose(crew); return true;
     }
 
-    (string, string, bool)? KeptWords() => _kept.Number < 0 || _real > _kept.Until ? null : ($"Number {_kept.Number + 1}", Crew(_kept.Number).Length is var many && many == 1 ? "is this ship" : $"brings these {many} ships", false);
+    (string, string, bool)? KeptWords() => _kept.Number < 0 || _real > _kept.Until || _mouse.X < 0 ? null : ($"Number {_kept.Number + 1}", Crew(_kept.Number).Length is var many && many == 1 ? "is this ship" : $"brings these {many} ships", false);
 
     static readonly string[] Digits = ["010110010010111", "111001111100111", "111001111001111", "101101111001001", "111100111001111", "111100111101111", "111001001010010", "111101111101111", "111101111001111"]; // 3 by 5, in the size of an icon's own points
     void KeptMarks(SpacePane p, int ship, float x, float y)

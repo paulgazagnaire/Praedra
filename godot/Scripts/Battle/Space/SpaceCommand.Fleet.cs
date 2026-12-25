@@ -11,11 +11,11 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceCommand
 {
     const float FleetWide = 345, RowHigh = 26, RowTwo = 44, RowGap = 4, Dying = 0.12f, Weak1 = 0.25f; // points; share of the hull at which a ship is about to die, and is in danger
-    readonly HashSet<int> _two = new(); int _rowFrom = -1, _rowOver = -1; // the line a drag began on, and the one under the pointer
+    readonly HashSet<int> _two = new(); int _rowFrom = -1, _rowOver = -1, _rowWas = -1; float _rowRests; const float RowOpens = 0.25f; // the line a drag began on, and the one under the pointer; it opens after so many seconds: a pointer on its way up the list must not push the line away that it is going to
 
     void WriteFleet(SpacePane p)
     {
-        var size = Wide; bool inside = _overPanel && p.Box.HasPoint(Pointer); if (inside) { if (_rowOver >= 0) _two.Add(_rowOver); } // while the pointer is on the list no line under it moves: what it opens grows upwards, and nothing closes until it has gone
+        var size = Wide; bool inside = _overPanel && p.Box.HasPoint(Pointer); _rowRests = inside && _rowOver == _rowWas ? _rowRests + _step : 0; _rowWas = _rowOver; if (inside) { if (_rowOver >= 0 && _rowRests > RowOpens) _two.Add(_rowOver); } // while the pointer is on the list no line under it moves: what it opens grows upwards, and nothing closes until it has gone
         else { _two.Clear(); foreach (int i in _numbered) if (_chosen.Contains(i) || Trouble(i) != null) _two.Add(i); _rowFrom = -1; }
         // too many for the height there is: the second line only where the player is looking
         float all = _numbered.Sum(i => (_two.Contains(i) ? RowTwo : RowHigh) + RowGap); bool tight = all > size.Y * 0.62f; if (tight && !inside) _two.RemoveWhere(i => !_chosen.Contains(i)); float gap = _numbered.Length * (RowHigh + RowGap) > size.Y * 0.62f ? 0 : RowGap;
