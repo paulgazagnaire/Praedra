@@ -15,7 +15,9 @@ public abstract class SkyPlace : SpaceMap
     protected IReadOnlyList<ImageTexture> Pictures => _pictures;
     /// <summary>Works its pictures out: 3 to 10 seconds on all cores, beside the window.</summary>
     protected abstract ImageTexture[] Paint();
-    public sealed override void Sky(SpaceSky sky) { sky.Own = true; if (_held != null && _held != this) _held._pictures = null; _held = this; _pictures = Paint(); }
+    public sealed override void Sky(SpaceSky sky) { sky.Own = true; if (_held != null && _held != this) _held._pictures = null; _held = this; _pictures ??= Paint(); Far(sky); }
+    /// <summary>What hangs in front of its picture: the planet of the system one fights at.</summary>
+    protected virtual void Far(SpaceSky sky) { }
 
     /// <summary>Three lights that flash in this sky (place in kilometres, brightness). The shader gets them only while one of them burns, and once more when the last has gone out.</summary>
     protected static void Flashes(ShaderMaterial sky, SpaceSeen seen, Func<int, float, Vector3> light)
