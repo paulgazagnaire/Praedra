@@ -50,6 +50,9 @@ public sealed partial class SpaceLog
     static Row Of(Rules.ShipView s, in Rules.Motion m, in Rules.Thrust t, float before, int seen) => new(true, Place(m.Xmm, m.Ymm), new Vector3(m.VX / 1e5f, 0, -m.VY / 1e5f), Turned(before, m), m.W / 1e5f,
         (float)t.Main / s.Class.Push, Math.Min(1, (float)t.Jet / s.Class.Push), t.Jet == 0 ? 0 : Rules.SpaceMath.Direction(t.JetX, t.JetY) / 1e6f, s.Hull / 1000f, s.Shield / 1000f, seen);
 
+    /// <summary>Before the first tick: the ships stand elsewhere, and everything begins from there.</summary>
+    public void Begin(Rules.SpaceView view) { foreach (var l in Rows) l.Clear(); Berths.Clear(); Add(view, []); }
+
     /// <summary>One tick more: what the player's side knows after it, and what happened in it.</summary>
     public void Add(Rules.SpaceView view, IEnumerable<Rules.SpaceEvent> events)
     {
