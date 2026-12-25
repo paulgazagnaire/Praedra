@@ -137,11 +137,11 @@ public partial class SpaceDoorCheck : Node
         GD.Print("     names thrown away for ten seconds: if this is the last line, Godot's library is not mended (tools/mend-godotsharp)"); foreach (var t in threads) t.Start(); _until = 10; yield return true; System.Threading.Volatile.Write(ref go, false); foreach (var t in threads) t.Join(); Check($"{made / 1000} thousand names thrown away, and the game lives", made > 100_000);
     }
 
-    /// <summary>Lists handed to a mesh while another thread throws away whatever nobody holds: not one surface may be missing (HeldLists). Only the packed game can show the fault: from the source .NET holds everything to the end of a method.</summary>
+    /// <summary>Lists handed to a mesh while another thread throws away whatever nobody holds: not one surface may be missing. Straight to the engine, without HeldLists: the library itself has to hold them (tools/mend-godotsharp). Only the packed game can show the fault: from the source .NET holds everything to the end of a method.</summary>
     IEnumerable<bool> Lists()
     {
         bool go = true; int filled = 0, missing = 0; var mesh = new ArrayMesh(); var v = new Vector3[600]; var ix = Enumerable.Range(0, 600).ToArray(); var sweep = new System.Threading.Thread(() => { while (System.Threading.Volatile.Read(ref go)) { GC.Collect(0, GCCollectionMode.Forced, true); GC.WaitForPendingFinalizers(); } }) { IsBackground = true }; sweep.Start();
-        void One() { var lists = HeldLists.New(); lists[(int)Mesh.ArrayType.Vertex] = v; lists[(int)Mesh.ArrayType.Index] = ix; mesh.ClearSurfaces(); mesh.Fill(Mesh.PrimitiveType.Triangles, lists); }
+        void One() { var lists = HeldLists.New(); lists[(int)Mesh.ArrayType.Vertex] = v; lists[(int)Mesh.ArrayType.Index] = ix; mesh.ClearSurfaces(); mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, lists); }
         ulong end = Time.GetTicksMsec() + 5000; while (Time.GetTicksMsec() < end) { for (int i = 0; i < 200; i++, filled++) { One(); if (mesh.GetSurfaceCount() != 1) missing++; } _until = 0; yield return true; }
         System.Threading.Volatile.Write(ref go, false); sweep.Join(); Check($"{filled} lists handed over while memory is swept, {missing} lost", missing == 0 && filled > 500);
     }
