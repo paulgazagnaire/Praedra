@@ -112,26 +112,6 @@ public sealed partial class ComputerAdmiral
             if (v > best) (best, on) = (v, f);
             yield return true;
         }
-        // or all of them to another place, side by side as they are: out of a cross fire, back behind their reach, round to one end of the enemy's line
-        SpaceOrder?[]? there = null;
-        if (!Dry) for (int far = 0; far < (_d.Fronts > 0 ? FarMm.Length : 0); far++)
-            for (int w = 0; w < _d.Fronts; w++)
-            {
-                int h = (int)((long)w * SpaceMath.Turn / _d.Fronts);
-                long dx = SpaceMath.Scale(FarMm[far], SpaceMath.Sin(h)), dy = SpaceMath.Scale(FarMm[far], SpaceMath.Cos(h));
-                var trial = (Job[])jobs.Clone(); var orders = new SpaceOrder?[own.Count]; int go = 0;
-                for (int i = 0; i < own.Count; i++)
-                    if (free[i] && !Picture.Drifts(own[i]) && Free(own[i].Class, (own[i].Motion.Xmm + dx, own[i].Motion.Ymm + dy))) { (trial[i], orders[i]) = Go(own[i], (own[i].Motion.Xmm + dx, own[i].Motion.Ymm + dy)); go++; }
-                if (go < 2) continue;
-                long v = _table.Play(trial, _d.AheadS);
-                if (v > best) (best, there) = (v, orders);
-                yield return true;
-            }
-        if (there != null)
-        {
-            for (int i = 0; i < own.Count; i++) if (there[i] is { } o && _p.Mine(own[i].Id) is { } s && !Bound(s)) Give(o);
-            yield break;
-        }
         if (on == null || _p.Foe(on.Id) is not { Seen: true }) yield break;
         for (int i = 0; i < own.Count; i++)
             if (free[i] && _p.Mine(own[i].Id) is { } s && !Bound(s) && !(s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == on.Id)) Give(SpaceOrder.Attack(s.Id, on.Id));

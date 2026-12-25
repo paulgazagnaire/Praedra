@@ -53,8 +53,6 @@ internal sealed class SandTable
     private readonly long[] _strike = new long[2], _load = new long[2]; // what the torpedoes of either side would do to a bare hull, thousandths of a point; the first is what is left of it in this play
     private readonly int[] _open = new int[2];     // and how long a big ship of the other side has lain open to them
     public bool Onward = true;                     // who has got to its place goes on by attacking from there
-    public bool Rehearses;                         // a whole battle by a plan: whoever has a place keeps to it until the fleets meet, then everybody fights. rule: m7-space-battle §30.3
-    private bool _met;
 
     /// <summary>Steps of single ships since the table was made: what its thinking costs.</summary>
     public long Work { get; private set; }
@@ -218,14 +216,6 @@ internal sealed class SandTable
             for (int b = a + 1; b < _n; b++)
                 if (_now[a].Side != _now[b].Side && !_now[a].Gone && !_now[b].Gone)
                     _clear[a * _n + b] = _clear[b * _n + a] = Far(_now[a].X - _now[b].X, _now[a].Y - _now[b].Y) < Math.Max(_kinds[_now[a].Kind].Long, _kinds[_now[b].Kind].Long) + LookSpareDm && Clear(_now[a].X, _now[a].Y, _now[b].X, _now[b].Y);
-        if (Rehearses)
-        {
-            if (first) _met = false;
-            for (int a = 0; a < _n && !_met; a++)
-                for (int b = a + 1; b < _n && !_met; b++)
-                    _met = _now[a].Side != _now[b].Side && !_now[a].Gone && !_now[b].Gone && !(_kinds[_now[a].Kind].Small && _kinds[_now[b].Kind].Small)
-                        && Far(_now[a].X - _now[b].X, _now[a].Y - _now[b].Y) < Math.Max(_kinds[_now[a].Kind].Long, _kinds[_now[b].Kind].Long) + MeetDm;
-        }
         for (int i = 0; i < _n; i++)
         {
             ref var p = ref _now[i];
@@ -234,8 +224,6 @@ internal sealed class SandTable
             bool lost = p.Job.Do == Errand.Attack && _now[p.Job.Who].Gone;
             // it has got to where it was sent, and has stood there for a look or two: from then on it fights
             if (Onward && p.Side == 0 && !first && p.Job.Do == Errand.Go && Far(p.X - p.Job.X, p.Y - p.Job.Y) < ThereDm) lost = true;
-            if (Rehearses && p.Side == 0) lost = _met || p.Job.Do == Errand.Go && p.Job.Who == OnFrom && Far(p.X - p.Job.X, p.Y - p.Job.Y) < ThereDm;
-            if (p.Waits && Rehearses && _met && p.Shield < k.Shield) p.Waits = false; // whoever lay in wait fights once it is shot at
             if (p.Side == 0 && !lost || p.Waits) continue;
             // an enemy, or one of ours whose target is gone: the best of those near it
             int best = -1; long score = long.MinValue;
@@ -479,8 +467,6 @@ internal sealed class SandTable
     }
 
     private const int ClearDm = 10_000;
-    private const int MeetDm = 6_000;              // so near to the reach of either: the fight begins. rule: m7-space-battle §30.4
-    public const int OnFrom = 1;                   // in a rehearsal, as the one whom a Go is about: from there it goes on to the enemy by itself
     private const int LookSpareDm = 15_000;        // two ships come so much nearer to each other between two looks, their lengths counted
 
     private void FireAll()

@@ -22,7 +22,6 @@ public sealed partial class ComputerAdmiral
 
     // how much speaks for a plan: points, none of them a promise; the number of the battle adds up to Whim. rule: m7-space-battle §30.3
     private const int Whim = 60;
-    private const int RehearseS = 300, WhimPercent = 8; // a rehearsal lasts so long; and the whim, in parts of what its own ships cost
     private const int StrikeFrom = 2;              // squadrons of bombers make a plan of their own
 
     private (long X, long Y) _home, _theirs;       // the middle of its ships at the start, and of theirs
@@ -52,71 +51,8 @@ public sealed partial class ComputerAdmiral
             int with = p + _rng.NextInt(0, Whim); // drawn for each plan, so that one more plan changes nothing for the others
             if (_d.OnlyPlan > 0 ? (int)plan == _d.OnlyPlan - 1 : with > most) (best, most) = (plan, with);
         }
-        if (_d.Rehearse > 0 && _d.OnlyPlan == 0 && best != AdmiralPlan.Raid && _p.Foes.Count > 0 && _p.Big.Count > 0) best = Rehearsed(points);
         Take(best);
         if (best == AdmiralPlan.Flank) PickFlank();
-    }
-
-    /// <summary>
-    /// Each plan played on the sand table to the end, once against an enemy that comes and once against one that waits, as likely as either is; the best one, with a little whim, is taken.
-    /// rule: m7-space-battle §30.3
-    /// </summary>
-    private AdmiralPlan Rehearsed(List<(AdmiralPlan Plan, int Points)> points)
-    {
-        _table ??= new SandTable(_p.View.Data, _p.View.Scene) { Onward = _d.Onward };
-        int comes = Defends ? 100 : _p.View.Scene.Attacker == _side ? 30 : 50;
-        long cost = _p.Own.Sum(s => (long)s.Class.Cost) * 1000;
-        var best = AdmiralPlan.Press; long most = long.MinValue; string told = "";
-        _table.Rehearses = true;
-        foreach (var (plan, p) in points)
-        {
-            long whim = cost * _rng.NextInt(0, WhimPercent) / 100;
-            if (p <= 0 || plan == AdmiralPlan.Raid) continue;
-            long v = 0;
-            foreach (bool waits in new[] { false, true })
-            {
-                int weight = waits ? 100 - comes : comes;
-                if (weight == 0) continue;
-                _table.Set(_p.Own, _p.Foes, _ => waits); _table.Bombers(_p.View);
-                v += _table.Play(Jobs(plan), RehearseS) * weight / 100;
-            }
-            told += $" {plan} {v * 100 / cost}";
-            if (v + whim > most) (best, most) = (plan, v + whim);
-        }
-        _table.Rehearses = false;
-        if (_d.Rehearse > 1) _story.Add("(" + told.Trim() + ")");
-        return best;
-    }
-
-    /// <summary>What everybody does first by this plan, as jobs on the table.</summary>
-    private Job[] Jobs(AdmiralPlan plan)
-    {
-        var own = _p.Own; var jobs = new Job[own.Count];
-        if (plan == AdmiralPlan.Flank) PickFlank(); else _flank.Clear();
-        var free = plan == AdmiralPlan.Ambush ? Hides() : new List<(long X, long Y)>();
-        var line = _p.Big.Where(s => !_flank.Contains(s.Id)).OrderBy(s => Where((s.Motion.Xmm, s.Motion.Ymm)).Aside).ThenBy(s => s.Id).ToList();
-        int percent = plan switch { AdmiralPlan.StandOff => StandPercent, AdmiralPlan.Flank => PinPercent, _ => 0 }, nth = 0;
-        for (int i = 0; i < own.Count; i++)
-        {
-            var s = own[i];
-            if (s.Class.Small && !(_flank.Contains(s.Id) && _p.Big.All(b => !_flank.Contains(b.Id)))) { jobs[i] = new Job(Errand.Follow, own.IndexOf(_p.Big[_p.Small.IndexOf(s) % _p.Big.Count])); continue; }
-            if (_flank.Contains(s.Id))
-            {
-                int to = Hand || nth % 2 == 0 ? _round : -_round;
-                jobs[i] = Goes(Spot(s.Class, Off(_way / 2, to * (FlankOutMm + (Hand ? nth : nth / 2) * BesideMm))), null) with { Who = SandTable.OnFrom }; nth++;
-                continue;
-            }
-            if (plan is AdmiralPlan.Press or AdmiralPlan.StripAndStrike) { var f = _p.Foes.OrderBy(f => f.Class.Small).ThenBy(f => Picture.Far(s.Motion, f.M)).ThenBy(f => f.Id).First(); jobs[i] = new Job(Errand.Attack, own.Count + _p.Foes.IndexOf(f)); continue; }
-            if (plan == AdmiralPlan.Ambush && free.Where(h => Free(s.Class, h)).OrderBy(h => Picture.Far(s.Motion, h)).ThenBy(h => h.X).ThenBy(h => h.Y).Select(h => ((long X, long Y)?)h).FirstOrDefault() is { } hide)
-            {
-                free.RemoveAll(h => SpaceMath.Length(h.X - hide.X, h.Y - hide.Y) <= BesideMm);
-                var from = Off(_way * TheirWayPercent / 100, 0);
-                jobs[i] = Goes(hide, SpaceMath.Direction(from.X - hide.X, from.Y - hide.Y)); continue;
-            }
-            int k = line.IndexOf(s);
-            jobs[i] = Goes(Spot(s.Class, Off(_way * percent / 100, (2 * k - line.Count + 1) * BesideMm / 2)), s.Class.SideOn ? null : _axis);
-        }
-        return jobs;
     }
 
     /// <summary>What speaks for each plan here: the place, both fleets, who came to whom, and the character. rule: m7-space-battle §30.3</summary>
