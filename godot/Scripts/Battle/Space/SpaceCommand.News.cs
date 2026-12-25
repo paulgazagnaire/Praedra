@@ -75,7 +75,7 @@ public partial class SpaceCommand
     /// <summary>In every picture, before anything is put beside the lines: which of them stand, and where.</summary>
     void LayNews()
     {
-        if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, Watching ? "Two Admirals fight. You watch." : _view.Scene.Attacker == Side && Chase == null ? "You attack. Find them." : _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships and destroy them.", _clock, false)); } if (Reads >= 0) for (int i = 0; i < _news.Count; i++) _news[i] = _news[i] with { At = Math.Max(_news[i].At, _clock - Stays(_news[i]) + 1) }; _news.RemoveAll(n => _clock - n.At > Stays(n)); var before = _newsRows.ToArray(); _newsRows.Clear(); float y = 12, most = 0;
+        if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, Duty != null ? TaskAim() : Watching ? "Two Admirals fight. You watch." : _view.Scene.Attacker == Side && Chase == null ? "You attack. Find them." : _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships and destroy them.", _clock, false)); } if (Reads >= 0) for (int i = 0; i < _news.Count; i++) _news[i] = _news[i] with { At = Math.Max(_news[i].At, _clock - Stays(_news[i]) + 1) }; _news.RemoveAll(n => _clock - n.At > Stays(n)); var before = _newsRows.ToArray(); _newsRows.Clear(); float y = 12, most = 0;
         foreach (var n in _news) { var lines = Broken(Neutral(n.Text), NewsWide).ToArray(); float wide = lines.Max(l => SpacePane.Wide(l)) + 48, high = 4 + lines.Length * 20; _newsRows.Add((n.Ship, new Rect2(12, y, wide, high))); y += high; most = Math.Max(most, wide); }
         _wentAway.RemoveAll(g => _real - g.At > 1); _wentAway.AddRange(before.Where(r => !_newsRows.Any(n => n.Ship == r.Ship && n.Box.Position == r.Box.Position)).Select(r => (r.Box, _real))); _newsBox = _news.Count == 0 ? default : new Rect2(12, 12, most, y - 12);
     }
@@ -101,8 +101,8 @@ public partial class SpaceCommand
     /// <summary>The one thing that cost the battle, when the rules engine has counted one that lasted (68-camera-and-last-points, C2): a big enemy stood where the player's ship has few guns. Only on the card of a lost battle. rule: m7-space-battle §15.6</summary>
     string WhyLost(Rules.SpaceResult r)
     {
-        if (Watching || r.Winner != 1 - Side || _host.Weak is not { } w || w.Ticks * 100 < _screen.WeakSideTellsMs) return null; string name = _log.Ships[w.Ship].Class, guns = w.Guns * 2 == w.Of ? "half its guns" : $"{w.Guns} of its {w.Of} guns";
-        return $"The {_log.Ships[w.Enemy].Class} stood {(w.Behind ? "behind" : "beside")} your {name} for {Long(w.Ticks * SpaceLog.Tenth)}. {("AEIOU".Contains(name[0]) ? "An" : "A")} {name} has only {guns} {(w.Behind ? "astern" : "to the side")}: keep its {(_view.Data[name].SideOn ? "side to" : "bow on")} the enemy.";
+        if (Watching || r.Winner != 1 - Side || _host.Weak is not { } w || w.Ticks * 100 < _screen.WeakSideTellsMs) return null; string its = _log.Ships[w.Ship].Class, a = "AEIOU".Contains(its[0]) ? "An" : "A", guns = w.Guns * 2 == w.Of ? "half its guns" : w.Guns == 0 ? "none of its guns" : $"{w.Guns} of its {w.Of} guns";
+        return $"The {_log.Ships[w.Enemy].Class} stood {(w.Behind ? "behind" : "beside")} your {its} for {Long(w.Ticks * SpaceLog.Tenth)}. {a} {its} has {(w.Guns == 0 ? "" : "only ")}{guns} {(w.Behind ? "astern: " + (_view.Data[its].SideOn ? "keep its side to the enemy" : "let nobody get behind it") : "to the side: keep its bow on the enemy")}.";
     }
     static string Long(float seconds) { int s = (int)seconds; return s < 60 ? $"{s} s" : $"{s / 60} min {s % 60} s"; }
 

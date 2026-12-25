@@ -93,7 +93,7 @@ public sealed partial class SpaceBattle
     private static string? CannotLeave(SpaceShip s) => s.EnginesOut ? "engines" : s.Hits(SpaceSystem.Jump) >= SpaceDamage.Broken ? "jump" : null;
 
     /// <summary>Its jump drive can count down now: nothing holds it, and it is not hot from a flight. rule: m7-space-battle §19.2, §21.1, m7-pursuit §C4</summary>
-    private bool CountsDown(SpaceShip s) => s.JumpHeld == JumpHold.None && Tick >= Scene.HotUntil(s.Side, Data.Params);
+    private bool CountsDown(SpaceShip s) => s.JumpHeld == JumpHold.None && Tick >= Scene.HotUntil(s.Id, s.Side, Data.Params);
     /// <summary>It lies at the edge, at the end of its way. rule: m7-space-battle §19.2</summary>
     private bool AtItsEnd(SpaceShip s) => s.Leg == s.Order!.Points.Length - 1 && AtEdge(s.M);
 
@@ -108,7 +108,7 @@ public sealed partial class SpaceBattle
     {
         if (!Retreats(s) || Holder(s) != JumpHold.None) return -1; // held: nobody knows. rule: m7-space-battle §21.1
         if (s.JumpAt >= 0) return s.JumpAt;
-        int cold = Scene.HotUntil(s.Side, Data.Params);
+        int cold = Scene.HotUntil(s.Id, s.Side, Data.Params);
         if (AtItsEnd(s)) return Math.Max(Tick + 1, cold) + Data.Params.JumpTicks; // it waits there for its drive. rule: m7-pursuit §C4
         if (!HasWay(s) || s.PlannedTo < s.Order!.Points.Length - 1) return -1;
         var p = s.Plan!;
