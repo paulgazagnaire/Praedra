@@ -1,0 +1,4 @@
+scene,kind,id,name,x_m,y_m,radius_m,heading_deg,source
+charter,field,0,,0,0,7500,,"72-space-itself.md B"
+charter,side,0,,0,-5500,,0,"73-twelve-maps.md A"
+charter,side,1,,0,5500,,180,"73-twelve-maps.md A"
