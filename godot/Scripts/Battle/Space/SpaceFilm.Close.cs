@@ -68,7 +68,7 @@ public partial class SpaceFilm
         var hands = new (string Name, bool Takes, Func<IEnumerable<int>> Do)[]
         {
             ("a tap that slides a little", false, () => Pan(new Vector2(1.2f, 0.6f), 0.15f)), ("a pinch of one in a hundred", false, () => Pinch(1.005f, 0.15f)), ("an order", false, Ordered), ("choosing", false, () => Choose(Own(1))), ("the pointer", false, () => Go(() => Size * new Vector2(0.5f, 0.35f), 0.4f)),
-            ("two fingers", true, () => Pan(new Vector2(12, 5), 0.3f)), ("a pinch", true, () => Pinch(1.2f, 0.3f)), ("the wheel", true, Wheel), ("W", true, Held), ("plus", true, () => Key1(Key.Equal)), ("Q", true, () => Key1(Key.Q)), ("F", true, () => Key1(Key.F)), ("H", true, () => Key1(Key.H)),
+            ("two fingers", true, () => Pan(new Vector2(12, 5), 0.3f)), ("a pinch", true, () => Pinch(1.2f, 0.3f)), ("the wheel", true, Wheel), ("W", true, Held), ("plus", true, () => Key1(Key.Equal)), ("Q", true, () => Key1(Key.Q)), ("its number", true, () => Key1(_c.KeyOf(Own(0)))), ("O", true, () => Key1(Key.O)),
         };
         foreach (var (name, takes, act) in hands.Concat(hands))
         {
@@ -93,7 +93,7 @@ public partial class SpaceFilm
         string setup = _c.Setup; for (int n = 0, tries = 0; n < 2;) // the Writ can fall before the two are far enough apart: then other dice
         {
             RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, ByHand = Dt, Fought = F("from", 1), Seed = (ulong)(F("seed", 1) + n + 10 * tries) }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
-            int big = Own(0), small = Own(1); Hit(Key.H); foreach (int i in Wait(2)) yield return i; foreach (var (ship, far) in new[] { (big, new Vector3(n == 0 ? 7300 : -7300, 0, 0)), (small, new Vector3(n == 0 ? -7300 : 7300, 0, 0)) }) // to both sides, where no enemy is
+            int big = Own(0), small = Own(1); Hit(Key.O); foreach (int i in Wait(2)) yield return i; foreach (var (ship, far) in new[] { (big, new Vector3(n == 0 ? 7300 : -7300, 0, 0)), (small, new Vector3(n == 0 ? -7300 : 7300, 0, 0)) }) // to both sides, where no enemy is
             {
                 foreach (int i in Choose(ship)) yield return i; foreach (int i in Go(() => _c.Scene.Cam.UnprojectPosition(far), 0.3f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i;
             }

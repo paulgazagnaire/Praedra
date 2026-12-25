@@ -24,8 +24,8 @@ public partial class SpaceCommand
             int id = _numbered[n]; var s = _view.Ship(id); bool two = _two.Contains(id), chosen = _chosen.Contains(id), over = inside && _rowOver == id; float high = two ? RowTwo : RowHigh; y -= high + gap;
             float hull = s == null ? 0 : s.Hull / (float)s.Class.HullMilli, shield = s == null || s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli; bool hurt = s != null && hull < Weak1; string name = _log.Ships[id].Class;
             if (chosen) p.Fill(0, y - 3, 3, high + 2, Ui.You); p.Words(16, y, (n + 1).ToString(), chosen ? Bright : Look.Soft); Icon(p, 34, y + 3, name, s == null ? "words" : hurt ? "danger" : "you", s == null ? 0.3f : hull < Dying && _real % 0.8f > 0.5f ? 0.25f : 1);
-            p.Words(76, y, name, s == null ? Look.Dim : chosen || over ? Bright : Look.Text); string more = two ? s == null ? null : Trouble(id) is var (words, _) && !chosen && !over ? words : Doing(s) : null; if (more != null) p.Words(76, y + 18, more, Trouble(id) is (_, true) ? Red : Look.Muted);
-            if (s == null) p.Words(336, y, _away.Contains(id) ? "got away" : "lost", Look.Dim, right: true); else { p.Bar(240, y + 6, 96, 4, hull, hurt ? Red : Look.Text); if (s.Class.ShieldMilli > 0) p.Bar(240, y + 12, 96, 3, shield, Ui.You); }
+            p.Words(76, y, name, s == null ? Look.Dim : chosen || over ? Bright : Look.Text); string more = two ? s == null ? null : Trouble(id) is var (words, _) && !chosen && !over ? words : Doing(s) : null; if (more == null && s != null && WingDoes(id) is { } flies && two) more = flies; else if (more != null && WingDoes(id) is { } also && Trouble(id) == null && SpacePane.Wide(more + ". " + also) < FleetWide - 84) more += ". " + also; if (more != null) p.Words(76, y + 18, more, Trouble(id) is (_, true) ? Red : Look.Muted);
+            if (s != null) WingMarks(p, id, 82 + SpacePane.Wide(name), y + 2, 150 - SpacePane.Wide(name)); if (s == null) p.Words(336, y, _away.Contains(id) ? "got away" : "lost", Look.Dim, right: true); else { p.Bar(240, y + 6, 96, 4, hull, hurt ? Red : Look.Text); if (s.Class.ShieldMilli > 0) p.Bar(240, y + 12, 96, 3, shield, Ui.You); }
             _spots.Add(new(new Rect2(0, y - gap / 2, FleetWide, high + gap), "ship", id));
         }
         p.Spots.AddRange(_spots); _spots.Clear(); p.Box = new Rect2(0, y - 6, FleetWide, size.Y - y + 6); p.Dark = new Rect2(-10, y + 6, 300, size.Y - y + 10); p.Fades = new Vector4(0, 80, 110, 0);
@@ -36,7 +36,7 @@ public partial class SpaceCommand
     /// <summary>What is wrong with a ship, in one line, and whether it is dangerous; null: nothing.</summary>
     (string Words, bool Bad)? Trouble(int ship)
     {
-        if (_view.Ship(ship) is not { } s) return null; if ((s.State & 4) != 0) return ("Engines dead", true); if (Goes(ship) is { } going) return (going.Words, false); if (s.Class.ShieldMilli > 0 && s.Shield == 0) return (ShieldWords(s), s.Class.HullMilli * Weak1 > s.Hull); if (s.Hull < s.Class.HullMilli * Weak1) return ("Hull " + s.Hull * 100 / s.Class.HullMilli + "%", true);
+        if (_view.Ship(ship) is not { } s) return null; if ((s.State & 4) != 0) return ("Engines dead", true); if (s.HeldBy is int by) return ($"Held by the {_log.Ships[by].Class}: it cannot fly", true); if (s.JumpHeld == Rules.JumpHold.Field) return ("Cannot jump: a field holds it", true); if (Goes(ship) is { } going) return (going.Words, false); if (s.Class.ShieldMilli > 0 && s.Shield == 0) return (ShieldWords(s), s.Class.HullMilli * Weak1 > s.Hull); if (s.Hull < s.Class.HullMilli * Weak1) return ("Hull " + s.Hull * 100 / s.Class.HullMilli + "%", true);
         string doing = Doing(s); return doing.StartsWith("Held up", StringComparison.Ordinal) ? (doing, false) : null;
     }
     public string RowSays(int ship) => _view.Ship(ship) is { } s ? Doing(s) : _away.Contains(ship) ? "Got away" : "Lost";
