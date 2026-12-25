@@ -31,7 +31,7 @@ public partial class SpaceScene
 
     /// <summary>A heavy shell on a hull (checks H1, L16, L17). A flash of a tenth of a second; a burst, white at its heart and torn at its edge, that is full after half a second; cream and yellow fire in the folds
     /// for two seconds; then dark smoke, which stays behind when the ship flies on. at: where that spot of the hull is now. was: where it was so many seconds after the hit. back: towards the gun. share: how much of the light is its own, when several shells land at once.</summary>
-    public void HullHit(Func<float, Vector3> was, Vector3 back, float wide, float age, int seed, float share = 1)
+    public void HullHit(Func<float, Vector3> was, Vector3 back, float wide, float age, int seed, float share = 1, string on = null)
     {
         if (age < 0 || age > 6) return; float r = wide * 0.5f; var at = was(age); var side = back.Cross(Vector3.Up).Normalized(); var up = Vector3.Up;
         // the smoke first: it lies behind the fire. Each cloud leaves the hull at its own moment and then stands still in space, more or less
@@ -62,7 +62,37 @@ public partial class SpaceScene
             if (Parts.FireLight) Field.Light(at, FireLight * 21 * light, Math.Max(wide * 3.2f, 300)); Lamp(at + back * r * 0.7f + up * r * 0.6f, FireLit, 42 * light, Math.Max(wide * 3.2f, 300) * FieldReach);
         }
         Field.Hole(at, wide * 1.9f * Curve(age, [0, 0.4f], [0.3f, 1]), Curve(age, [0, 0.1f, 1.5f, 4], [0, 0.9f, 0.6f, 0]), Curve(age, [0, 0.1f, 1.2f, 3], [0, 0.9f, 0.4f, 0]));
-        Sparks(at, back, wide, age, seed, 46, 1);
+        Sparks(at, back, wide, age, seed, 46, 1); Plates(was, back, wide, age, seed, share); if (on == "Hauler") Ore(was, back, wide, age, seed, share);
+    }
+
+    /// <summary>What a heavy hit tears off the hull: ragged plates that tumble away with the ship's own speed, flash in the sun as they turn and glow at the edge at first. A salvo throws hardly more than one shell (share).</summary>
+    void Plates(Func<float, Vector3> was, Vector3 back, float wide, float age, int seed, float share)
+    {
+        var from = was(0); var drift = (was(0.2f) - from) / 0.2f * 0.75f; int many = Math.Max(1, (int)MathF.Round(Math.Clamp(wide / 22, 4, 13) * Math.Min(1, share))); float seen = Math.Clamp(Across / 6000, 1, 1.5f);
+        for (int i = 0; i < many; i++)
+        {
+            float life = 3.2f + 2.6f * H(seed, i + 910); if (age > life) continue; var d = (back * 0.8f + new Vector3(H(seed, i + 920) - 0.5f, H(seed, i + 930) * 0.75f, H(seed, i + 940) - 0.5f) * 2).Normalized();
+            float v = wide * (0.16f + 0.62f * H(seed, i + 950) * H(seed, i + 960)), half = Math.Clamp(wide * (0.035f + 0.075f * H(seed, i + 970) * H(seed, i + 980)), 4, 24) * seen; var axis = HV(seed, i + 990).Normalized(); float turn = H(seed, i + 1000) * 6 + age * (1.2f + 4.5f * H(seed, i + 1010));
+            var x = new Vector3(axis.Y, -axis.X, 0).Normalized().Rotated(axis, turn); var y = axis.Cross(x).Rotated(x, 0.9f); var steel = H(seed, i + 1020) < 0.4f ? new Vector3(0.090f, 0.088f, 0.080f) : new Vector3(0.21f, 0.21f, 0.20f);
+            Fx.Plate(from + drift * age + back * wide * 0.10f + d * (v * (age + 0.45f * (1 - MathF.Exp(-age * 5)))), x * half, y * half * (0.45f + 0.4f * H(seed, i + 1030)), steel, Math.Min(1, (life - age) * 1.6f), H(seed, i + 1040), Math.Max(0, 1 - age / 1.3f));
+        }
+    }
+
+    static readonly Vector3 Dust = new(0.30f, 0.255f, 0.19f);
+    /// <summary>The Hauler carries rock: whatever hits it throws pale dust away from the hull, never so much that the ship is lost in it, and lumps of stone.</summary>
+    void Ore(Func<float, Vector3> was, Vector3 back, float wide, float age, int seed, float share)
+    {
+        var from = was(0); var drift = (was(0.2f) - from) / 0.2f * 0.8f; float thick = MathF.Sqrt(Math.Min(1, share)), seen = Math.Clamp(Across / 6000, 1, 1.5f);
+        for (int i = 0; i < 6; i++)
+        {
+            float old = age - i * 0.05f, lasts = 3.4f - 0.25f * i; if (old <= 0 || old > lasts) continue; float x = old / lasts; var d = back * 0.6f + new Vector3(H(seed, i + 1110) - 0.5f, H(seed, i + 1120) * 0.6f, H(seed, i + 1130) - 0.5f) * 2;
+            Fx.Puff(from + drift * age + d * (wide * (0.25f + 1.25f * (1 - MathF.Exp(-old * 1.1f)))), wide * (0.16f + 0.34f * MathF.Sqrt(x)), Dust, 0.42f * thick * (1 - x) * Soft(0, 0.25f, old), H(seed, i + 1140), 0, H(seed, i + 1150) * 6 + old * 0.12f);
+        }
+        int many = Math.Max(2, (int)MathF.Round(12 * Math.Min(1, share))); for (int i = 0; i < many; i++)
+        {
+            float life = 3.5f + 2.4f * H(seed, i + 1210); if (age > life) continue; var d = (back * 0.7f + new Vector3(H(seed, i + 1220) - 0.5f, H(seed, i + 1230) * 0.7f, H(seed, i + 1240) - 0.5f) * 2).Normalized(); float v = wide * (0.10f + 0.40f * H(seed, i + 1250)), half = (4 + 9 * H(seed, i + 1260) * H(seed, i + 1270)) * seen;
+            var axis = HV(seed, i + 1290).Normalized(); var side = new Vector3(axis.Y, -axis.X, 0).Normalized().Rotated(axis, H(seed, i + 1300) * 6 + age * (0.8f + 2.2f * H(seed, i + 1310))); Fx.Plate(from + drift * age + d * (v * (age + 0.45f * (1 - MathF.Exp(-age * 5)))), side * half, axis.Cross(side) * half * 0.8f, Dust, Math.Min(1, (life - age) * 1.6f), H(seed, i + 1320), 0);
+        }
     }
 
     /// <summary>Sparks that fan back towards the gun: thin hot scratches, fast at first, gone within a second.</summary>

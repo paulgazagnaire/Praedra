@@ -20,13 +20,13 @@ public sealed partial class SpaceDots : SubViewport
     /// <summary>For a layer that is only light: the material of a sheet under the ships that adds it to the picture. The layer itself hangs on the sheet.</summary>
     public static ShaderMaterial Lay(Node sheet, SpaceSeen seen, ShaderMaterial layer, int priority)
     {
-        var dots = new SpaceDots(seen, layer); sheet.AddChild(dots); var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("space_dots_lay"), RenderPriority = priority }); m.SetShaderParameter("seen", dots.GetTexture()); return m;
+        var dots = new SpaceDots(seen, layer); sheet.AddChild(dots); var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("space_dots_lay"), RenderPriority = priority }); m.Put("seen", dots.GetTexture()); return m;
     }
 
     void Follow(SpaceSeen s)
     {
-        int wide = (int)MathF.Ceiling(s.Pixels.X / s.Dot); var n = new Vector2I(wide * _many, (int)MathF.Ceiling(s.Pixels.Y / s.Dot)); if (n != Size) { Size = n; _all.Size = n; if (_many > 1) _mat.SetShaderParameter("half_wide", (float)wide); }
+        int wide = (int)MathF.Ceiling(s.Pixels.X / s.Dot); var n = new Vector2I(wide * _many, (int)MathF.Ceiling(s.Pixels.Y / s.Dot)); if (n != Size) { Size = n; _all.Size = n; if (_many > 1) _mat.Put("half_wide", (float)wide); }
         float up = Mathf.Tan(Mathf.DegToRad(s.Cam.Fov / 2)), across = up * s.Pixels.X / s.Pixels.Y; var b = s.Cam.GlobalTransform.Basis;
-        _mat.SetShaderParameter("eye", s.Cam.GlobalPosition / SpaceLook.Unit); _mat.SetShaderParameter("ray_0", -b.Z - b.X * across + b.Y * up); _mat.SetShaderParameter("ray_x", b.X * (2 * across * s.Dot / s.Pixels.X)); _mat.SetShaderParameter("ray_y", -b.Y * (2 * up * s.Dot / s.Pixels.Y));
+        _mat.Put("eye", s.Cam.GlobalPosition / SpaceLook.Unit); _mat.Put("ray_0", -b.Z - b.X * across + b.Y * up); _mat.Put("ray_x", b.X * (2 * across * s.Dot / s.Pixels.X)); _mat.Put("ray_y", -b.Y * (2 * up * s.Dot / s.Pixels.Y));
     }
 }
