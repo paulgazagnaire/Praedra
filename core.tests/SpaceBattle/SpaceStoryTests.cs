@@ -83,9 +83,16 @@ public class SpaceStoryTests(ITestOutputHelper output)
     public void SquadronsWithoutACarrier(bool shield)
     {
         var out3 = Enumerable.Range(0, 3).Select(k => new SquadronStart("Thresher", -1, (k - 1) * 400 * M, -500 * M, 0)).ToImmutableArray();
-        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Warrant", 0, -6500, 180), At("Rake", 0, 2500, 90)), Squadrons = out3 }, Clear, 1, false, true);
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Warrant", 0, -6500, 180), At("Barricade", 0, 2500, 90)), Squadrons = out3 }, Clear, 1, false, true);
         foreach (var f in b.Fighters) b.Submit(SpaceOrder.Attack(f.Id, 1));
-        for (int k = 0; k < 3000 && b.Result == null && b.Fighters.Any(f => !f.Gone); k++) { b.Ships[1].Shield = shield ? b.Ships[1].Class.ShieldMilli : 0; b.Step(); }
+        bool back = false; // the shield comes back when they are right in front of the guns
+        for (int k = 0; k < 3000 && b.Result == null && b.Fighters.Any(f => !f.Gone); k++)
+        {
+back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xmm, f.M.Ymm - b.Ships[1].M.Ymm) < 700 * M);
+            if (back) foreach (var f in b.Fighters) if (!f.Gone) { f.Hull = Math.Min(f.Hull, f.Class.HullMilli / 5); b.Submit(SpaceOrder.Attack(f.Id, 1)); }
+            b.Ships[1].Shield = back ? b.Ships[1].Class.ShieldMilli : 0;
+            b.Step();
+        }
         var s = shield ? b.MistakeOf(0) : b.GoodMoveOf(0);
         output.WriteLine($"{b.Tick} {b.Result} {s}");
         Assert.Equal((shield ? StoryKind.IntoGuns : StoryKind.Struck, -1, 1), (s!.Kind, s.Own, s.Enemy));
