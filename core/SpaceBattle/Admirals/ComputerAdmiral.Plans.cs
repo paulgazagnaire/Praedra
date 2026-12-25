@@ -63,10 +63,10 @@ public sealed partial class ComputerAdmiral
         long lone = _p.Foes.Where(f => !f.Class.Small).Sum(f => (long)f.Class.Cost), escorts = _p.Foes.Where(f => f.Class.Small).Sum(f => (long)f.Class.Cost);
         var all = new List<(AdmiralPlan, int)>
         {
-            (AdmiralPlan.Press, 50 + stronger / 2 + (Hand ? 15 : 0) + (attacks ? 10 : 0) - cover * 2),
-            (AdmiralPlan.Flank, _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 45 + (Hand ? 0 : 20) + cover * 3 + (attacks ? 5 : 0)),
-            (AdmiralPlan.Ambush, cover < Math.Min(2, _p.Big.Count) ? -1000 : 30 + cover * 4 + (defends ? 20 : attacks ? -20 : 0) - stronger / 2 + (Hand ? -10 : 10)),
-            (AdmiralPlan.StandOff, 35 + reach + (defends ? 15 : attacks ? -10 : 0)),
+            (AdmiralPlan.Press, 45 + stronger / 4 + (Hand ? 12 : 0) + (attacks ? 10 : 0) - cover * 2),
+            (AdmiralPlan.Flank, _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 45 + (Hand ? -5 : 12) + cover * 2 + (attacks ? 5 : 0)),
+            (AdmiralPlan.Ambush, cover < Math.Min(2, _p.Big.Count) ? -1000 : 35 + cover * 3 + (defends ? 20 : attacks ? -20 : 0) - stronger / 4 + (Hand ? -8 : 8)),
+            (AdmiralPlan.StandOff, 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? 15 : attacks ? -10 : 0)),
         };
         if (_d.Specials && bigFoes == 1 && escorts * 4 < lone && _p.Small.Count >= 4 && _p.Big.Count > 0 && _p.Foes.Exists(f => !f.Class.Small && f.Class.Armoured)) all.Add((AdmiralPlan.Raid, 60 + (Hand ? 0 : 20) - stronger));
         return all;

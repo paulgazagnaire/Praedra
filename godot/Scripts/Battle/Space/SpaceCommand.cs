@@ -40,7 +40,7 @@ public partial class SpaceCommand : Control
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0; string file = byHand ? null : SpaceRecords.New(Setup);
         _make = () => Task.Run(() =>
         {
-            string design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = Choice?.Scene(design, rules, Start) ?? SpaceGroundFile.Scene(design, Setup).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, Choice?.Enemy(Seed) ?? new Rules.SimpleEnemy(1 - Side), byHand) { Keeps = file };
+            string design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var scene = Choice?.Scene(design, rules, Start) ?? SpaceGroundFile.Scene(design, Setup, rules).Start(Start, rules); var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, Choice?.Enemy(scene, Seed) ?? Rules.SpaceFight.Enemy(scene, 1 - Side, Rules.AdmiralGrade.Normal, Seed), byHand) { Keeps = file };
             Rules.SpaceMath.Direction(1, 2); // its tables take a third of a second: not in the first picture
             var log = SpaceLog.Start(scene, rules, host.First, screen); foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); return (baked, host, log);
         });

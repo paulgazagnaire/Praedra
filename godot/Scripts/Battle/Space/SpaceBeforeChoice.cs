@@ -50,7 +50,7 @@ public sealed record SpaceChoice
     /// <summary>The ships at their places; the player's fleet always stands at the near end.</summary>
     public Rules.SpaceScene Scene(string design, Rules.SpaceData data, ulong start) => Fight != Own && Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == Fight) is { } fight ? fight.Scene(design, data, start)
         : Rules.SpaceScene.Of(Rules.SpaceGround.Load(design, Place), Mine, Theirs, Attacker, start, data);
-    public Rules.ISpaceCommander Enemy(ulong seed) => new Rules.ComputerAdmiral(1 - Side, Grade, seed);
+    public Rules.ISpaceCommander Enemy(Rules.SpaceScene scene, ulong seed) => Rules.SpaceFight.Enemy(scene, 1 - Side, Grade, seed);
     /// <summary>What the battle's record is called.</summary>
     public string Name => Fight == Own ? Place : Fight;
 
@@ -75,7 +75,7 @@ public sealed record SpaceChoice
     /// <summary>Three to eight ships as somebody might send them: one to three big ones, no more than one of the biggest, and small ones round them.</summary>
     public static Rules.SpaceFleet Drawn(int side, Random dice, Rules.SpaceData data)
     {
-        var fights = data.Classes.Where(c => c.Side == side && c.Size != Praedra.Core.Battle.SizeClass.Fighter && c.Worth > 0 && !c.Batteries.IsEmpty && c.Troops * 300_000L < c.HullMilli && !(c.Small && c.Hangar > 0)).ToArray(); var small = fights.Where(c => c.Small).ToArray(); var big = fights.Where(c => !c.Small).ToArray();
+        var fights = data.Classes.Where(c => c.Side == side && c.Size != Praedra.Core.Battle.SizeClass.Fighter && c.Worth > 0 && !c.Batteries.IsEmpty && !(c.Small && (c.Troops > 0 || c.Hangar > 0))).ToArray(); var small = fights.Where(c => c.Small).ToArray(); var big = fights.Where(c => !c.Small).ToArray();
         int all = dice.Next(3, 9), heavy = Math.Min(all - 1, dice.Next(1, 4) + (all > 5 ? 1 : 0)); var had = new List<Rules.SpaceClass>();
         while (had.Count < heavy) { var c = big[dice.Next(big.Length)]; if (had.Contains(c) || c.Size == Praedra.Core.Battle.SizeClass.Huge && (all < 6 || had.Exists(h => h.Size == c.Size))) continue; had.Add(c); }
         while (had.Count < all) had.Add(small[dice.Next(small.Length)]);

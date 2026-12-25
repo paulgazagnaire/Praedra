@@ -70,6 +70,8 @@ internal static partial class SpaceCmd
             var (hand, coll) = pairs[PairOf(k)];
             ulong n = seed + (ulong)Start(k);
             done[h][k] = BoutOf(Meet(places[PlaceOf(k)], data, hand, coll, n, Start(k) / 2 % 2 == 1), data, n, Lead(seat == 0 ? heads[h].First : heads[h].Second, 0, n, data), Lead(seat == 0 ? heads[h].Second : heads[h].First, 1, n + 1_000_003, data));
+            var b = done[h][k]!;
+            Console.Error.WriteLine($"{h} {k} {(b.Winner == seat ? "won" : "lost")} {b.Why} {b.Ticks / 10} s, lost {b.CostLost[seat]} v {b.CostLost[1 - seat]}; {b.Plans[seat]}");
         });
         for (int h = 0; h < heads.Length; h++)
         {

@@ -22,7 +22,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>Goes on thinking until the work of this tick is done. rule: m7-space-battle §30.2</summary>
     private void Ponder()
     {
-        _table ??= new SandTable(_p.View.Data, _p.View.Scene);
+        _table ??= new SandTable(_p.View.Data, _p.View.Scene) { Onward = _d.Onward };
         _allowed = Math.Max(_allowed, _table.Work) + _d.WorkPerTick;
         while (_table.Work < _allowed)
         {

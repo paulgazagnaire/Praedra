@@ -47,6 +47,9 @@ public partial class SpaceBefore : Control
         return new SpaceChoice { Fight = f.Id, Place = _grounds.ContainsKey(place) ? place : SpaceMap.First, Side = f.Side, Comes = f.Attacker < 0 ? SpaceChoice.Role.Both : f.Attacker == f.Side ? SpaceChoice.Role.Attack : SpaceChoice.Role.Defend, Grade = _now.Grade, Fleets = fleets };
     }
 
+    /// <summary>One of the first scenes: its enemy follows the plan it was made for, whatever the player asks for.</summary>
+    bool Raid => _now.Fight != SpaceChoice.Own && _fights.Any(f => f.Id == _now.Fight && f.Fleets.IsEmpty);
+
     void Place(int step) { int i = Array.FindIndex(_places, p => p.Id == _now.Place); Go(_places[(i + step + _places.Length) % _places.Length].Id); }
     void Go(string place) { if (place != _now.Place) Change(_now with { Place = place }); }
     void Lead(int side) { if (side != _now.Side) Change(_now with { Side = side }); }
