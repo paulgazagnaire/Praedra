@@ -43,7 +43,7 @@ public sealed class SpaceAccount
             var went = Rules.SpaceChase.Hunters(first, chase.Hunter).Concat(Rules.SpaceChase.Hunted(first, chase.Hunter)).Select(s => all[s.Id]).ToArray(); foreach (var d in all) d.Stayed = d.Side == chase.Hunter && !d.Gone && !d.Away && !went.Contains(d);
             for (int i = 0; i < went.Length; i++) { var (d, now) = (went[i], Of(second, second.Ships[i])); (d.Fate, d.Hull, d.WingsLeft) = (now.Fate, now.Hull, now.WingsLeft); d.Damage += now.Damage; d.HullDamage += now.HullDamage; d.Engines += now.Engines; d.Shields += now.Shields; d.Fighters += now.Fighters; d.Kills.AddRange(now.Kills); }
         }
-        Ships.AddRange(all.OrderByDescending(d => data[d.Class].LengthMm).ThenBy(d => d.Class, StringComparer.Ordinal).ThenBy(d => d.Id)); if (all.Length == 0) return;
+        Ships.AddRange(all.Where(d => d.Fate != Rules.ShipFate.Waiting) /* they never came */.OrderByDescending(d => data[d.Class].LengthMm).ThenBy(d => d.Class, StringComparer.Ordinal).ThenBy(d => d.Id)); if (all.Length == 0) return;
         // whose battle it was: whose guns took most of what the other side has lost, and what a ship does that no gun shows: it shoots down who comes, and lames who wants to leave
         long Score(SpaceDeed d) => d.HullDamage + d.Damage / 4 + d.Kills.Sum(k => (long)data[k].Cost) * 25 + d.Fighters * 220L + d.Engines * 260L + d.Shields * 120L; var task = first.Scene.Task; Best = Ships.Where(d => d.Side == (winner < 0 ? side : winner) && task?.Ships.Contains(d.Id) != true).MaxBy(Score); if (Best == null) return; if (Score(Best) == 0) { Best = null; return; }
         string you = Best.Side == side ? "your" : "the", its = Best.Class; var b = Best; string foes = b.Side == side ? "their" : "your";
