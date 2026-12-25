@@ -80,6 +80,12 @@ public sealed record NewBattleParams
     /// <summary>A squadron with at least this many craft alive counts as whole at the end. DEFAULT.</summary>
     public int SquadronSurvivalCraft { get; init; } = 6;
     /// <summary>
+    /// Squadrons based on a planet (never carried in this battle) fight without a ship of their side: the side goes on fighting while one of them lives,
+    /// they stay when their side's ships run, and at the end those that live stay on their planet. DEFAULT on (Development lead 2026-12-25, QA-206);
+    /// off = a side without a ship has lost, and its squadrons with it. New rules only (in Classic they always fight). rule: m4-battle-new §10, §11.6.
+    /// </summary>
+    public bool BasedSquadronsFight { get; init; } = true;
+    /// <summary>
     /// The fleet's Admiral boosts its fighter squadrons: each squadron's shot and torpedo damage gains leadership / this percent (integer division),
     /// so leadership 100 gives +25%. DEFAULT 4 (Paul 2026-11-27, "Merge into Admiral": the Commander post goes, the Admiral takes its fighter job);
     /// 0 = off. rule: m4-battle-new §8 step 4.

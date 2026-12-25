@@ -169,7 +169,11 @@ public class SimpleAiAgentsTests
         // extra starting pairs re-pin 2026-12-25 (Paul: "Build it into the main game, not behind a switch", m5-setup-and-victory §Starting forces,
         // new-game-forces.csv extra_start_pairs Hand 20 / Collective 10): more room and income, so the game changes; the AI code does not. With both
         // rows at 0 this test and the two pins below give exactly their previous pins (checked when re-pinned). Previous pin 666d1bf4...6142.
-        Assert.Equal("43eac84bd7f7b3280bdd4d7b0b5d4436fc6cedcae2c9e65975325d9de049eff0", h.StateHash());
+        // Based squadrons re-pin 2026-12-25 (QA-206, m4-battle-new §10, §11.6): squadrons based on a planet now fight and live without a ship of
+        // their side, a battle rule that this old AI's game meets, so it takes another course; the AI code does not change. With
+        // NewBattleParams.BasedSquadronsFight off this test and the two pins below give exactly their previous pins (checked when re-pinned).
+        // Previous pin 43eac84b...eff0.
+        Assert.Equal("1138359d251611eeede97f7a12a2d29250aeecaf375b523383f7609d5f7d533f", h.StateHash());
     }
 
     // m6-lane-tolls T1 (the switch off changes nothing): the same old-AI game with LaneTolls off gives exactly the pin from before the tolls
@@ -186,7 +190,8 @@ public class SimpleAiAgentsTests
         Assert.Null(h.Game.State.Economy.Tolls);
         // harvested worlds re-pin 2026-12-21 (see above; without them exactly the previous pin c1824555...6bca)
         // extra starting pairs re-pin 2026-12-25 (see above; with both rows at 0 exactly the previous pin 37f04b2e...06df)
-        Assert.Equal("30884fc6f5ab624482ba565b6dec08a8465c71df95170d7138f9731aef2c7cce", h.StateHash());
+        // based squadrons re-pin 2026-12-25 (see above; with the switch off exactly the previous pin 30884fc6...7cce)
+        Assert.Equal("0d11a9b6650b246961f4272ef2da53947433e625a309e270b74b07a94e1a9693", h.StateHash());
     }
 
     // m5-fog-and-hq §N8, FN3 in spirit: the agents code names no truth getter (all reads of the other side go through the "what the AI may see"
@@ -207,7 +212,8 @@ public class SimpleAiAgentsTests
         // the network's pin, the same with the ramp on and off
         // harvested worlds re-pin 2026-12-21 (see above; without them exactly the previous pin 9223c5e8...2d63)
         // extra starting pairs re-pin 2026-12-25 (see above; with both rows at 0 exactly the previous pin 3383973b...822a)
-        Assert.Equal("2d179995f5d28bb6aae79af7953241de79ca5956dece18137954a3cf08fccf9f", h.StateHash());
+        // based squadrons re-pin 2026-12-25 (see above; with the switch off exactly the previous pin 2d179995...cf9f)
+        Assert.Equal("9ac56e059a0bbdd299be95c375df4a7fa6ce744e735f7f70a9fe852bbb51ce37", h.StateHash());
     }
 
     [Fact]
