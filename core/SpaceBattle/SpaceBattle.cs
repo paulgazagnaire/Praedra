@@ -1182,14 +1182,14 @@ public sealed partial class SpaceBattle
 
     /// <summary>
     /// Where an escort flies. With an enemy in sight beside its friend, on the side that was ordered; when that enemy is after the friend's engines, at its stern.
-    /// With none it scouts ahead of the friend's bow. Several spread out to both sides, by id. rule: m7-space-battle §8 (Escort)
+    /// With none it scouts ahead of the friend's bow, but no further than its CIWS covers a friend that has too little of its own. Several spread out to both sides, by id. rule: m7-space-battle §8 (Escort), §14.16
     /// </summary>
     private Post PostOf(SpaceShip s, SpaceOrder order)
     {
         int nth = Nth(s, order);
         if (s.Threat >= 0 && nth == 0 && Hounded(s, _ships[s.Threat], _ships[order.Target])) return Hounder.Guard(s.Class, s.EngineHits, _ships[order.Target].Class, Data.Params);
         if (s.Threat >= 0) return new Post(order.Bearing, Math.Max(Data.Params.EscortM * 1000L, Clear(s, _ships[order.Target]) + Hounder.GuardSpareMm));
-        return new Post((nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * Data.Params.EscortSpreadDegrees * SpaceMath.Degree, Data.Params.EscortAheadM * 1000L);
+        return new Post((nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * Data.Params.EscortSpreadDegrees * SpaceMath.Degree, (s.Class.CiwsReachMm > 0 && Lacks(_ships[order.Target]) ? Data.Params.EscortM : Data.Params.EscortAheadM) * 1000L);
     }
 
     /// <summary>How many escorts of the same friend come before it, by id: the first one guards the stern.</summary>
