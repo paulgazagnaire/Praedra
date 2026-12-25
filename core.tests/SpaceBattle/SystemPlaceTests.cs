@@ -11,6 +11,7 @@ public class SystemPlaceTests
 {
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
     private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design));
+    private static readonly SpaceData FromTheFile = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { StartLeastM = 100_000 });
     private static readonly ImmutableSortedDictionary<string, SystemPlace> Places = SystemPlaces.Load(Design);
     private static readonly CsvTable Galaxy = CsvTable.Load(Path.Combine(Design, "extended-galaxy-v6-planets.csv"));
 
@@ -103,10 +104,10 @@ public class SystemPlaceTests
                     {
                         var s = At(n);
                         Assert.Null(SB.NoStart(s, Real));
-                        Assert.All(s.Ships.Select((x, i) => (x, i)), p => { var side = s.Ground!.Sides[p.i < fleets[first].Ships.Length ? 0 : 1]; Assert.InRange(SpaceMath.Length(p.x.X - side.X, p.x.Y - side.Y), 0, 4 * Km); });
+                        Assert.All(s.Ships.Select((x, i) => (x, i)), p => { var side = s.Ground!.Sides[p.i < fleets[first].Ships.Length ? 0 : 1]; Assert.InRange(SpaceMath.Length(p.x.X - side.X, p.x.Y - side.Y), 0, 5 * Km); }); // 4 km, before nobody stood in the lane of the biggest ship any more (§20.3)
                     }
                     if (fleets == small) continue;
-                    var b = SB.Create(At(0), Real, 1);
+                    var b = SB.Create(SpaceScene.Of(view.Ground(Design), fleets[first], fleets[1 - first], -1, 0, FromTheFile), Real, 1); // where the place has its starts; how much nearer two fleets stand is T208
                     var across = new[] { (Ship: 0, To: b.Scene.Ground!.Sides[1]), (Ship: fleets[first].Ships.Length, To: b.Scene.Ground.Sides[0]) };
                     foreach (var (ship, to) in across) b.Submit(new SpaceOrder(ship, SpaceOrderKind.Move) { Points = ImmutableArray.Create((to.X, to.Y)) });
                     b.Step();

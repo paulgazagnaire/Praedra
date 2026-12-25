@@ -192,6 +192,53 @@ public class SpaceGroundTests
         Assert.True(one[0].Right is >= -700 and <= -500 && one[1].Right is >= 500 and <= 700);
     }
 
+    // m7-space-battle T391: nobody of a fleet of three and more stands where its biggest ship turns or in its way for 3 km straight ahead of its bow, random shift, rocks and all: every named fight from
+    // twelve starts, drawn fleets, and the biggest ones on every place. Before, the Edict of What the Hand Left had a Mandate beside its stern and three ships before its bow, and lost three minutes
+    [Fact]
+    public void TheBiggestHasItsWayFree()
+    {
+        var scenes = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).SelectMany(f => Enumerable.Range(0, 12).Select(n => (Name: $"{f.Id} {n}", Scene: f.Scene(Design, Real, (ulong)n)))).ToList();
+        var places = SpaceGround.All(Design);
+        SpaceFleet hand = SpaceFleet.Parse("Edict+Mandate*2+Decree+Injunction+Writ*3"), collective = SpaceFleet.Parse("Barricade+Ark+Shiv+Rake+Dodger*2+Wasp*2");
+        foreach (var g in places) for (ulong n = 0; n < 6; n++) scenes.Add(($"{g.Id} {n}", SpaceScene.Of(g, hand, collective, -1, n, Real)));
+        for (ulong n = 0; n < 120; n++)
+        {
+            var one = SpaceFleet.Against(collective, 0, n, Real);
+            scenes.Add(($"drawn {n}", SpaceScene.Of(places[(int)n % places.Length], one, SpaceFleet.Against(one, 1, n, Real), (int)n % 2, n, Real)));
+        }
+        int asked = 0;
+        foreach (var (name, scene) in scenes)
+            foreach (var fleet in scene.Ships.GroupBy(s => Real[s.Class].Side).Select(g => g.ToList()).Where(f => f.Count >= 3))
+            {
+                if (fleet.Where(s => SpaceScene.Part(Real[s.Class]) == FleetPart.Line).MaxBy(s => Real[s.Class].HullMilli) is not { } big) continue;
+                long ex = big.X + SpaceMath.Scale(3000 * M, SpaceMath.Sin(big.Heading)), ey = big.Y + SpaceMath.Scale(3000 * M, SpaceMath.Cos(big.Heading));
+                foreach (var s in fleet.Where(s => s != big))
+                {
+                    long room = Math.Max(1000 * M, (Real[s.Class].LengthMm + Real[big.Class].LengthMm) / 2), off = Routes.Near(big.X, big.Y, ex, ey, s.X, s.Y);
+                    Assert.True(off >= room, $"{name}: {s.Class} {off / M} m from the way of {big.Class}, {room / M} m are needed");
+                    asked++;
+                }
+            }
+        Assert.True(asked > 2000, $"{asked} ships looked at");
+    }
+
+    // m7-space-battle T392: no ship starts in a hole among the rocks that is too narrow for it: from every start a way leads to where the enemy starts, or to the middle. Every named fight from twelve starts, two full
+    // fleets on every place from six. Before, a ship could not leave its start in 3 of 144
+    [Fact]
+    public void NobodyIsShutIn()
+    {
+        var scenes = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).SelectMany(f => Enumerable.Range(0, 12).Select(n => (Name: $"{f.Id} {n}", Scene: f.Scene(Design, Real, (ulong)n)))).ToList();
+        foreach (var g in SpaceGround.All(Design)) for (ulong n = 0; n < 6; n++) scenes.Add(($"{g.Id} {n}", SpaceScene.Of(g, Hand, Collective, -1, n, Real)));
+        foreach (var (name, scene) in scenes)
+            foreach (var s in scene.Ships)
+            {
+                var c = Real[s.Class];
+                var to = scene.Ground!.Sides[c.Side == scene.FirstSide ? 1 : 0];
+                var rooms = scene.RockCircles.Select(q => q with { R = q.R + c.RockRoomMm + Planner.RockSpareMm }).ToList();
+                Assert.False(Routes.ShutOff(s.X, s.Y, to.X, to.Y, rooms, scene.RadiusMm - 1000) && Routes.ShutOff(s.X, s.Y, 0, 0, rooms, scene.RadiusMm - 1000), $"{name}: {s.Class} at {s.X / M}, {s.Y / M} does not get away");
+            }
+    }
+
     // m7-space-battle T203: the plain line-up of the first four ships in the first place is the start of the scene `first`, but for how far apart the two sides start (T208)
     [Fact]
     public void TheFirstFourStandWhereTheyAlwaysDid()
@@ -201,8 +248,8 @@ public class SpaceGroundTests
         Assert.Equal(Scene("first").Ships.Select(x => (x.Class, x.X, x.Y, x.Heading)), scene.Ships.Select((x, i) => (x.Class, x.X + In(i / 2).X, x.Y + In(i / 2).Y, x.Heading)));
     }
 
-    // m7-space-battle T208: how far apart two fleets start follows from where the first gun can hit and from the slowest big ship of those who come; never nearer than 7.5 km, never further off than the
-    // file of the place says, both sides further in by the same; a fleet with a pack of fast scouts starts 1.5 km further off, one with an Edict 2.3 km
+    // m7-space-battle T208: how far apart two fleets start follows from where the first gun can hit and from the slowest big ship of those who come; never nearer than 7.5 km, with an
+    // Edict 16 km, in the Drain 9.5 km, never further off than the file of the place says, both sides further in by the same; a fleet with a pack of fast scouts starts 1.5 km further off
     [Fact]
     public void HowFarApartTheyStart()
     {
@@ -213,6 +260,8 @@ public class SpaceGroundTests
         Assert.InRange(At("Decree+Writ", "Mender+Dodger*2", 1), At("Decree+Writ", "Mender+Dodger*2", 0) + 100, 12_600); // the Mender is the faster one of the two
         Assert.InRange(At("Decree*2+Statute", "Shiv+Grudge+Wasp*3", 0) - At("Decree*2+Statute", "Shiv+Grudge+Wasp*2", 0), 1_499, 1_501);
         Assert.InRange(At("Bond", "Barge", -1), 7_499, 7_501);
+        Assert.InRange(Apart(SpaceGround.Load(Design, "drain").For(SpaceFleet.Of("Bond"), SpaceFleet.Of("Barge"), -1, Real)), 9_499, 9_501);
+        Assert.InRange(At("Edict", "Wasp", -1), 15_999, 16_001);
         foreach (var ground in SpaceGround.All(Design))
             foreach (var g in new[] { ground, ground.Wide })
                 foreach (int attacker in new[] { -1, 0, 1 })

@@ -184,6 +184,8 @@ public sealed record SpaceParams
     public int StartFlyTicks { get; init; } = 600;
     /// <summary>Two fleets never start nearer to each other than this. rule: m7-space-battle §20.3</summary>
     public int StartLeastM { get; init; } = 7500;
+    /// <summary>And with an Edict on the field never nearer than this. rule: m7-space-battle §20.3</summary>
+    public int StartLeastHugeM { get; init; } = 16000;
     /// <summary>The crews of the hunters mend their engines on the way until at most so many hits are left; 4 = they mend nothing. DEFAULT. rule: m7-pursuit §C2</summary>
     public int ChaseEngineHits { get; init; } = 1;
     /// <summary>A field generator holds after so long. Admiral (77). rule: m7-space-battle §21.2</summary>

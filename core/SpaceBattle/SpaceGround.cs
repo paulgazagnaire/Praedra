@@ -28,9 +28,12 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
     /// </summary>
     public SpaceGround Wide => IsWide ? this : this with
     {
-        IsWide = true, RadiusMm = Out(RadiusMm), Rocks = Rocks.Select(Out).ToImmutableArray(), Gas = Gas.Select(Out).ToImmutableArray(),
+        IsWide = true, RadiusMm = Out(RadiusMm), NearMm = Out(NearMm), Rocks = Rocks.Select(Out).ToImmutableArray(), Gas = Gas.Select(Out).ToImmutableArray(),
         Sides = Sides.Select(s => s with { X = Out(s.X), Y = Out(s.Y) }).ToImmutableArray(),
     };
+
+    /// <summary>Two fleets never start nearer to each other here than this, millimetres: a row `near` of the file, for a place whose stones lie so that a ship among them needs long to get out. rule: m7-space-battle §20.3</summary>
+    public long NearMm { get; private init; }
 
     /// <summary>How far the place is turned to the right, seen from above, in degrees: 0, 90, 180 or 270. <see cref="Mirrored"/>: left and right had changed sides before. rule: 78-the-campaign-fights §The rules 10</summary>
     public int Turn { get; private init; }
@@ -81,7 +84,7 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
         var g = For(new[] { first, second }, data);
         if (first.Ships.Length == 0 || second.Ships.Length == 0) return g;
         var (a, b) = (g.Sides[0], g.Sides[1]);
-        long file = SpaceMath.Length(b.X - a.X, b.Y - a.Y), nearer = (file - SpaceScene.Apart(first, second, attacker, data)) / 2;
+        long file = SpaceMath.Length(b.X - a.X, b.Y - a.Y), nearer = (file - Math.Max(NearMm, SpaceScene.Apart(first, second, attacker, data))) / 2;
         if (nearer <= 0) return g;
         long dx = (b.X - a.X) * nearer / file, dy = (b.Y - a.Y) * nearer / file;
         return g with { Sides = ImmutableArray.Create(a with { X = a.X + dx, Y = a.Y + dy }, b with { X = b.X - dx, Y = b.Y - dy }) };
@@ -126,7 +129,7 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
     internal static SpaceGround Load(CsvTable t, string id)
     {
         t.Require("scene", "kind", "id", "name", "x_m", "y_m", "radius_m", "heading_deg", "source");
-        long radius = 0;
+        long radius = 0, near = 0;
         SortedDictionary<int, (string Size, List<Circle> C)> rocks = new(), gas = new();
         var looks = new SortedDictionary<int, string>();
         var inWide = new SortedDictionary<int, (long X, long Y)>();
@@ -141,6 +144,7 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
             switch (kind)
             {
                 case "field": radius = Size(); break;
+                case "near": near = Size(); break; // rule: m7-space-battle §20.3
                 case "rock": Add(rocks); break;
                 case "gas": Add(gas); break;
                 case "wide": if (!inWide.TryAdd(n, (x, y))) throw new DataLoadException($"{t.Where(r)}: rock {n} has two places in the wide field."); break; // rule: m7-space-battle §20.2
@@ -167,6 +171,6 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
             if (SpaceMath.Length(at.X, at.Y) >= Out(radius)) throw new DataLoadException($"{t.Source}: rock {n} of '{id}' stands off the wide field.");
         }
         ImmutableArray<SpaceShape> Shapes(SortedDictionary<int, (string Size, List<Circle> C)> d) => d.Select(k => new SpaceShape(k.Key, k.Value.Size, k.Value.C.ToImmutableArray())).ToImmutableArray();
-        return new SpaceGround(id, radius, Shapes(rocks).Select(s => s with { Look = looks.GetValueOrDefault(s.Id), InWide = inWide.TryGetValue(s.Id, out var at) ? at : null }).ToImmutableArray(), Shapes(gas), ImmutableArray.Create(one, two));
+        return new SpaceGround(id, radius, Shapes(rocks).Select(s => s with { Look = looks.GetValueOrDefault(s.Id), InWide = inWide.TryGetValue(s.Id, out var at) ? at : null }).ToImmutableArray(), Shapes(gas), ImmutableArray.Create(one, two)) { NearMm = near };
     }
 }

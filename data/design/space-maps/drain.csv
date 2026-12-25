@@ -1,5 +1,6 @@
 scene,kind,id,name,x_m,y_m,radius_m,heading_deg,source
 drain,field,0,,0,0,7500,,"72-space-itself.md B"
+drain,near,0,,0,0,9500,,"m7-space-battle §20.3 (order 90), DEFAULT: nearer than that 8 to 35 of 420 orders for one ship lead round the whole ring of stones, as measured 2026-12-25"
 drain,side,0,,0,-6300,,0,"72-space-itself.md B (as in the first battle)"
 drain,side,1,,0,6300,,180,"72-space-itself.md B (as in the first battle)"
 drain,rock,0,small,1424,451,116,,"drawn: Drain.cs, cut at the height of the ships, circles fitted within 50 m"
