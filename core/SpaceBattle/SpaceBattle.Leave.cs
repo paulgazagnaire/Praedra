@@ -143,6 +143,7 @@ public sealed partial class SpaceBattle
         foreach (var x in _ships)
             if (x != s && !x.Gone && x.Order is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } o && o.Target == s.Id && (x.Side == s.Side || Seen(x.Side, s))) EndOrder(x, "left");
         DropOrder(s);
+        s.GoneFor = s.SeenBy;
         s.Left = s.Gone = true; s.Leaving = false; s.SeenBy = 0; s.Thrust = Thrust.None; s.M.VX = s.M.VY = 0; s.M.W = 0;
     }
 }

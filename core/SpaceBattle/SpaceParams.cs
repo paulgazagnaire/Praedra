@@ -206,6 +206,8 @@ public sealed record SpaceParams
     public int HidingTicks { get; init; } = 900;
     /// <summary>It moves so fast, metres a second. Admiral (77: 500 m every 10 seconds). rule: m7-space-battle §27.2</summary>
     public int FrontMps { get; init; } = 50;
+    /// <summary>All guns of a side hit harder by the leadership of its Admiral divided by this, per cent. Today: AdmiralFighterStep. rule: m7-space-battle §28.2</summary>
+    public int AdmiralStep { get; init; } = 4;
     /// <summary>A formation flies at this share of the top speed of its slowest ship: what is left takes out small differences. DEFAULT. rule: m7-space-battle §25.3</summary>
     public int FormationPacePercent { get; init; } = 95;
     /// <summary>A target this many times as long as the ship itself, in hundredths, or longer, is too big. Admiral (77). rule: m7-space-battle §22.1</summary>

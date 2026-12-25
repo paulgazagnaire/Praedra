@@ -129,6 +129,8 @@ public sealed partial class SpaceShip
     /// <summary>It is no longer in the battle.</summary>
     /// <summary>It is not on the field any more: destroyed, or left.</summary>
     public bool Gone { get; internal set; }
+    /// <summary>The sides that saw it go, as bits. rule: m7-space-battle §28.4</summary>
+    internal int GoneFor;
     public bool Left { get; internal set; }
     internal bool GotAway;          // its side had lost, and it was still there
     /// <summary>rule: m7-space-battle §19.5</summary>
@@ -272,6 +274,7 @@ public sealed partial class SpaceBattle
     public static SpaceBattle Create(SpaceScene scene, SpaceData data, ulong seed, bool log = false, bool events = false)
     {
         var b = new SpaceBattle(scene, data, seed) { Log = log ? new SpaceLog() : null, _keepEvents = events };
+        b.Embark();
         b.Log?.Header(b);
         b.Look();
         b.CloseTick();
@@ -350,6 +353,7 @@ public sealed partial class SpaceBattle
         Fields();
         Jumps();
         CloseIn();
+        MoveFlags();
         CheckEnd();
         _done = Tick;
         CloseTick();

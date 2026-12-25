@@ -76,6 +76,9 @@ public sealed record FrontMoves(int Tick, int Side, int Metres) : SpaceEvent(Tic
 public sealed record HidingEnded(int Tick) : SpaceEvent(Tick);
 /// <summary>The first shot: the front is no more, the whole field is open again. rule: m7-space-battle §27.5</summary>
 public sealed record FrontGone(int Tick) : SpaceEvent(Tick);
+/// <summary>The flagship is gone, and the Admiral of this side is on another ship; To -1: no ship of the side is left. Told to the enemy when it sees the new one, with From -1 when it did not see the old
+/// one go. rule: m7-space-battle §28.3, §28.4</summary>
+public sealed record FlagshipMoved(int Tick, int Side, int From, int To) : SpaceEvent(Tick);
 /// <summary>It has left the field by its order. It is not destroyed and not lost. rule: m7-space-battle §19.2</summary>
 public sealed record ShipLeft(int Tick, int Ship) : SpaceEvent(Tick);
 /// <summary>Its side has lost, and it left the field. rule: m7-space-battle §15.3</summary>

@@ -26,7 +26,7 @@ public sealed class SpaceRecord
     private int _at;
     private List<string>? _read; // the lines of a record from a file
 
-    private SpaceRecord(SpaceScene scene, ulong dice, ulong numbers) { Scene = scene.Name; Start = scene.Number; Dice = dice; Numbers = numbers; Ships = scene.Ships; Set = scene.Ground == null ? null : (scene.IsWide, scene.Attacker, scene.FirstSide); }
+    private SpaceRecord(SpaceScene scene, ulong dice, ulong numbers) { Scene = scene.Name; Start = scene.Number; Dice = dice; Numbers = numbers; Ships = scene.Ships; Set = scene.Ground == null ? null : (scene.IsWide, scene.Attacker, scene.FirstSide); Admirals = scene.Admirals; }
 
     public string Scene { get; private init; }
     /// <summary>Which start of the scene, see <see cref="SpaceScene.Start"/>; only for whoever reads it: the places themselves are written down.</summary>
@@ -37,6 +37,8 @@ public sealed class SpaceRecord
     public ImmutableArray<SpaceStart> Ships { get; private init; }
     /// <summary>For a battle put together from a place and two fleets: Scene is the place, and this is what else <see cref="SpaceScene.Of(SpaceGround, SpaceFleet, SpaceFleet, int, ulong, SpaceData)"/> was told. rule: m7-space-battle §20.5</summary>
     public (bool Wide, int Attacker, int FirstSide)? Set { get; private init; }
+    /// <summary>rule: m7-space-battle §28.1</summary>
+    public Admirals Admirals { get; private init; }
     /// <summary>Which game wrote it, in the words of the caller, on one line.</summary>
     public string Version { get; set; } = "";
     /// <summary>The last tick written down.</summary>
@@ -79,6 +81,7 @@ public sealed class SpaceRecord
         if (_read != null) return _read;
         var lines = new List<string> { Head, $"version {Version.ReplaceLineEndings(" ")}", $"scene {Scene} {Start}", $"dice {Dice}", $"numbers {Numbers}" };
         if (Set is { } set) lines.Add($"ground {(set.Wide ? 1 : 0)} {set.Attacker} {set.FirstSide}");
+        if (Admirals != default) lines.Add($"admirals {Admirals.Hand} {Admirals.Collective}");
         foreach (var s in Ships)
             lines.Add($"ship {Joined(s.Class)} {s.X} {s.Y} {s.Heading} {(s.FullSpeed ? 1 : 0)} {s.Escorts}"
                 + (Set == null && s.Bearing == 0 && s.HullMilli < 0 && s.Hits.IsEmpty && s.Squadrons.IsEmpty ? "" // as a record always was
@@ -125,6 +128,7 @@ public sealed class SpaceRecord
         int end = 0;
         bool whole = false;
         (bool, int, int)? set = null;
+        Admirals admirals = default;
         var ships = ImmutableArray.CreateBuilder<SpaceStart>();
         for (int i = 1; i < lines.Count; i++)
         {
@@ -136,6 +140,7 @@ public sealed class SpaceRecord
                 case "dice": dice = w.Mark(); break;
                 case "numbers": numbers = w.Mark(); break;
                 case "ground": set = (w.Int() == 1, w.Int(), w.Int()); break;
+                case "admirals": admirals = new Admirals(w.Int(), w.Int()); break;
                 case "ship":
                     var ship = new SpaceStart(Apart(w.Next()), w.Long(), w.Long(), w.Int(), w.Int() == 1) { Escorts = w.Int() };
                     if (w.More) ship = ship with { Bearing = w.Int(), HullMilli = w.Long(), Hits = w.Many(w.Int(), (ref Words x) => x.Int()), Squadrons = w.Many(w.Int(), (ref Words x) => Apart(x.Next())) };
@@ -147,7 +152,7 @@ public sealed class SpaceRecord
             }
         }
         return new SpaceRecord(new SpaceScene(scene, 1, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceShape>.Empty, ships.ToImmutable()) { Number = start }, dice, numbers)
-            { Version = version, Ticks = end, Whole = whole, Set = set, _read = lines.ToList() };
+            { Version = version, Ticks = end, Whole = whole, Set = set, Admirals = admirals, _read = lines.ToList() };
     }
 
     // ---- fought again
@@ -161,7 +166,7 @@ public sealed class SpaceRecord
     /// </summary>
     public SpaceBattle Again(string designDir, SpaceData data, bool log = false, bool events = false, Action<SpaceBattle>? stepped = null)
     {
-        var b = SpaceBattle.Create(Field(designDir) with { Ships = Ships, Number = Start }, data, Dice, log, events);
+        var b = SpaceBattle.Create(Field(designDir) with { Ships = Ships, Number = Start, Admirals = Admirals }, data, Dice, log, events);
         var shown = new Dictionary<int, SpacePreview?>(); // by number; only ever asked for one
         PartsAt = data.Params.Mark == Numbers ? null : 0;
         var lines = Lines();
