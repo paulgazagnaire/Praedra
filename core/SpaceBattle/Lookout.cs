@@ -55,11 +55,13 @@ internal struct Lookout
         if (tick >= _due)
         {
             _due = int.MaxValue;
-            for (int i = 0; i < _rooms.Count; i++)
+            var rooms = Routes.Span(_rooms);
+            long len = SpaceMath.Length(ex - x, ey - y);
+            for (int i = 0; i < rooms.Length; i++)
             {
                 if (tick >= _next[i])
                 {
-                    long room = Routes.Near(x, y, ex, ey, _rooms[i].X, _rooms[i].Y) - _rooms[i].R;
+                    long room = Routes.Near(x, y, ex - x, ey - y, len, rooms[i].X, rooms[i].Y) - rooms[i].R;
                     if (room < 0) return false;
                     _next[i] = tick + 1 + (int)(room / rate);
                 }

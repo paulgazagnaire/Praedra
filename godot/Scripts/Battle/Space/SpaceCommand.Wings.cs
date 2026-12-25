@@ -61,7 +61,7 @@ public partial class SpaceCommand
             case "Launch": { var inside = all.Where(f => !GoesOut(f)).ToArray(); int wait = inside.Length > 0 && inside.All(f => f.State == Rules.FighterState.Rearming) ? inside.Min(f => f.ReadyAt) - _view.Tick : 0; return $"Launch. {Counts1(inside)}{(wait > 0 ? $" come out in {(wait + 9) / 10} s, rearmed" : inside.Length == 1 ? " guards its ship until you send it" : " guard their ship until you send them")}."; }
             case "Come home": return $"Come home. {(all.Length == 1 ? "It lands and takes" : "They land and take")} new torpedoes aboard.{(arms > 0 ? $" {arms} rearm now." : "")}";
             case "Strike":
-                int on = StruckBy(all); if (_strikes) return "Strike. Click an enemy; one of yours: guard it; free space: circle there."; if (on >= 0 && _log.Ships[on] is var foe) return $"Strike. They go for the {foe.Class}{TorpedoWord(on)}. Click: another target.";
+                int on = StruckBy(all); if (_strikes) return "Strike. Click an enemy; one of yours: guard it; free space: circle there."; if (on >= 0) return $"Strike. They go for {(on < _log.Ships.Length ? $"the {_log.Ships[on].Class}{TorpedoWord(on)}" : "their squadrons")}. Click: another target.";
                 int next = _chosen.Select(i => OrderOf(i) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null ? o.Target : -1).FirstOrDefault(t => t >= 0, -1); return next >= 0 ? $"Strike the {_log.Ships[next].Class} with {Counts1(all)}{TorpedoWord(next)}." : $"Strike with {Counts1(all)}. Then click the target.";
         }
         return name + ".";
@@ -81,7 +81,7 @@ public partial class SpaceCommand
     /// <summary>What the squadrons of a ship do, for its line in the list; null: they are all aboard and ready.</summary>
     string WingDoes(int ship)
     {
-        var all = Wing(ship).ToArray(); if (all.Length == 0) return null; int outside = all.Count(IsOut), arms = all.Count(f => f.State == Rules.FighterState.Rearming); int on = StruckBy(all); if (outside == 0) return arms > 0 ? $"{arms} rearm" : null; int back = all.Count(f => IsOut(f) && f.Order?.Kind == Rules.SpaceOrderKind.Recall); if (back == outside) return $"{back} coming home" + (arms > 0 ? $", {arms} rearm" : ""); return $"{outside} out" + (on >= 0 ? $" at the {_log.Ships[on].Class}" : "") + (arms > 0 ? $", {arms} rearm" : "");
+        var all = Wing(ship).ToArray(); if (all.Length == 0) return null; int outside = all.Count(IsOut), arms = all.Count(f => f.State == Rules.FighterState.Rearming); int on = StruckBy(all); if (outside == 0) return arms > 0 ? $"{arms} rearm" : null; int back = all.Count(f => IsOut(f) && f.Order?.Kind == Rules.SpaceOrderKind.Recall); if (back == outside) return $"{back} coming home" + (arms > 0 ? $", {arms} rearm" : ""); return $"{outside} out" + (on < 0 ? "" : on < _log.Ships.Length ? $" at the {_log.Ships[on].Class}" : " at squadrons") + (arms > 0 ? $", {arms} rearm" : "");
     }
 
     /// <summary>One mark for every squadron a ship came with: bright while it is out, amber while it takes new torpedoes aboard, a dot when it is lost. A bomber that has its torpedoes is a point taller.</summary>

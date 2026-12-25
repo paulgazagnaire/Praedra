@@ -20,6 +20,8 @@ public sealed class SpaceLog
         s.Append("{\"log\":\"praedra-space\",\"v\":1,\"source\":\"Praedra.Core\",\"tickMs\":100,\"seed\":").Append(b.Seed);
         s.Append(",\"field\":{\"radius\":").Append(b.Scene.RadiusMm).Append('}');
         if (b.Scene.Ground is { } g) s.Append(",\"ground\":{\"id\":\"").Append(g.Id).Append("\",\"wide\":").Append(g.IsWide ? 1 : 0).Append(",\"attacker\":\"").Append(Side(b.Scene.Attacker)).Append("\"}"); // rule: m7-space-battle §20.5
+        s.Append(",\"flagships\":[").Append(b.Flagship(0)).Append(',').Append(b.Flagship(1)).Append(']'); // rule: m7-space-battle §28.4
+        if (b.Scene.Admirals != default) s.Append(",\"admirals\":[").Append(b.Scene.Admirals.Hand).Append(',').Append(b.Scene.Admirals.Collective).Append(']');
         Shapes("rocks", b.Scene.Rocks, true);
         Shapes("gas", b.Scene.Gas, false);
         s.Append(",\"cols\":[\"id\",\"x\",\"y\",\"h\",\"vx\",\"vy\",\"main\",\"jetDir\",\"jet\",\"turn\",\"hull\",\"shield\",\"seenBy\",\"state\"],\"ships\":[");
@@ -109,6 +111,10 @@ public sealed class SpaceLog
         JumpStopped e => $"\"jumpheld\",\"id\":{e.Ship},\"by\":\"{Low(e.Why)}\"}}",
         BeamChanged e => $"\"beam\",\"id\":{e.Ship},\"target\":{e.Target},\"what\":\"{Low(e.What)}\"{(e.Why == BeamBlock.None ? "" : $",\"why\":\"{Low(e.Why)}\"")}}}",
         ContactChanged e => $"\"contact\",\"side\":\"{Side(e.Side)}\",\"n\":{e.Number},\"on\":{(e.On ? 1 : 0)}{(e.Ship < 0 ? "" : $",\"id\":{e.Ship}")}}}",
+        FrontMoves e => $"\"front\",\"side\":\"{Side(e.Side)}\",\"m\":{e.Metres}}}",
+        HidingEnded => "\"hiding\"}",
+        FrontGone => "\"frontgone\"}",
+        FlagshipMoved e => $"\"flagship\",\"side\":\"{Side(e.Side)}\",\"from\":{e.From},\"to\":{e.To}}}",
         ShipLeft e => $"\"left\",\"id\":{e.Ship}}}",
         ShipGotAway e => $"\"away\",\"id\":{e.Ship}}}",
         BattleEnded e => $"\"end\",\"winner\":\"{Side(e.Winner)}\",\"reason\":\"{Low(e.Reason)}\"}}",

@@ -7,7 +7,7 @@ using Godot;
 namespace PraedraViewer.Battle.Space;
 
 /// <summary>
-/// Plays the new space battle with real mouse, trackpad and key events and films it with the pointer in the picture: `-- --space-film FILE [play=rough] [setup=first] [from=SECONDS already fought] [stills=N,N,...] [cut=FIRST,LAST pictures: one part of a film, so that several can be made at the same time] [fast=FROM,EVERY,FROM,EVERY,...: from that picture on only every so many is kept]`.
+/// Plays the new space battle with real mouse, trackpad and key events and films it with the pointer in the picture: `-- --space-film FILE [play=rough] [setup=first | hides=attack or defend: The Shallows, both sides do nothing, so the edge moves in after 90 s] [from=SECONDS already fought] [stills=N,N,...] [cut=FIRST,LAST pictures: one part of a film, so that several can be made at the same time] [fast=FROM,EVERY,FROM,EVERY,...: from that picture on only every so many is kept]`.
 /// FILE: raw RGB pictures one after the other, 30 a second (give it a pipe to a film maker), or a .png name for the stills only: FILE-N.png is picture N.
 /// The battle takes its steps between the pictures, so a film is the same every time, however slow the computer draws.
 /// </summary>
@@ -23,7 +23,7 @@ public partial class SpaceFilm : Control
 
     public override void _Ready()
     {
-        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; AddChild(_c = new SpaceCommand { StopsAtContact = Trial == null && Opt("play", "") is "lines" or "game" || Trial == "contact", Led = Opt("led", "0") == "1", Opens = Opt("opens", "0") == "1", ByHand = Real ? 0 : Dt, Fought = F("from", 0), Setup = Opt("setup", "first"), Start = (ulong)F("start", 0), Seed = (ulong)F("seed", 1) });
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; AddChild(_c = new SpaceCommand { StopsAtContact = Trial == null && Opt("play", "") is "lines" or "game" || Trial == "contact", Led = Opt("led", "0") == "1", Opens = Opt("opens", "0") == "1", ByHand = Real ? 0 : Dt, Fought = F("from", 0), Choice = Hides, Against = Hides == null ? null : new Nobody(), Idle = Hides != null, Setup = Opt("setup", "first"), Start = (ulong)F("start", 0), Seed = (ulong)F("seed", 1) });
         _pointer = new Pointer { MouseFilter = MouseFilterEnum.Ignore, Film = this }; AddChild(_pointer); _pointer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); _stills = Opt("stills", "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToHashSet(); if (Opt("cut", "") is { Length: > 0 } cut) { var c = cut.Split(','); _cut = (int.Parse(c[0]), int.Parse(c[1])); } if (Opt("fast", "") is { Length: > 0 } fast) _fast = fast.Split(',').Select(int.Parse).ToArray(); if (Path != null && !Path.EndsWith(".png")) _out = new System.IO.FileStream(Path, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.Write);
     }
 
