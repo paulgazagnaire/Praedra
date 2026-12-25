@@ -191,7 +191,7 @@ public partial class SpaceCommand
             case Key.K: Do("Strike"); return true;
             case Key.Escape when MenuUp: _menu = []; _right = false; _rightMark = -2; return true;
             case Key.Escape: if (_page != null || !_backing && !_turns && !_holds && !_strikes && _chosen.Count == 0) ToggleControls(); else if (_backing || _turns || _holds || _strikes) _backing = _turns = _holds = _strikes = false; else Choose([]); return true;
-            case >= Key.Key1 and <= Key.Key9: { int n = (int)(k - Key.Key1); if (n >= _numbered.Length || !Mine(_numbered[n])) return false; Restores(true); if (_chosen.Count == 1 && _chosen[0] == _numbered[n] && !shift) Follow(); else Choose([_numbered[n]], shift); return true; }
+            case >= Key.Key1 and <= Key.Key9: return Numbered((int)(k - Key.Key1), shift);
         }
         return false;
     }
