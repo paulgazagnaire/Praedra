@@ -194,51 +194,6 @@ internal sealed class Mover
 internal sealed record Hint(Route Route, long X, long Y, ulong Corners = 0);
 
 /// <summary>What the planner is asked for. Places in millimetres.</summary>
-/// <summary>
-/// The ways round many rocks that a ship has found in the last few seconds. It asks for nearly the same ones again and again: from a little further on, to a place beside
-/// a target that has moved a little. They are held against everything that stands there now before they are used. rule: m7-space-battle §7.4 (The work is shared out)
-/// </summary>
-internal sealed class WaysLately
-{
-    private const int Ticks = 50;             // so old they may be,
-    private const long FromMm = 1_500_000;    // so far the ship may have flown since,
-    private const long GoalMm = 500_000;      // and so far the goal may have moved
-    private const int NoneTicks = 10;         // that there was none is true for so long
-    private const long NoneMm = 100_000;      // and so near to where it was asked
-    private const int Most = 24;              // so many answers are kept
-
-    private readonly List<(int Kind, int Tick, long X, long Y, (long X, long Y)[] Points, List<Route> Routes)> _found = new();
-
-    public WaysLately Copy() { var c = new WaysLately(); c._found.AddRange(_found); return c; }
-
-    public void Keep(int kind, int tick, long x, long y, List<(long X, long Y)> points, List<Route> routes)
-    {
-        _found.RemoveAll(f => tick - f.Tick > Ticks);
-        if (_found.Count == Most) _found.RemoveAt(0);
-        _found.Add((kind, tick, x, y, points.ToArray(), routes));
-    }
-
-    /// <summary>The same ways from here to these points, those that are still free; null when they have to be looked for.</summary>
-    public List<Route>? Again(int kind, int tick, long x, long y, List<(long X, long Y)> points, IReadOnlyList<Circle> rooms)
-    {
-        int at = -1;
-        long least = GoalMm + 1;
-        for (int i = _found.Count - 1; i >= 0; i--)
-        {
-            var f = _found[i];
-            if (f.Kind != kind || f.Points.Length != points.Count || tick - f.Tick > Ticks || SpaceMath.Length(x - f.X, y - f.Y) > FromMm) continue;
-            long off = 0;
-            for (int k = 0; k < points.Count; k++) off = Math.Max(off, SpaceMath.Length(points[k].X - f.Points[k].X, points[k].Y - f.Points[k].Y));
-            if (off < least) { least = off; at = i; }
-        }
-        if (at < 0) return null;
-        var was = _found[at];
-        if (was.Routes.Count == 0) return least <= NoneMm && tick - was.Tick <= NoneTicks && SpaceMath.Length(x - was.X, y - was.Y) <= NoneMm ? was.Routes : null;
-        var still = was.Routes.Select(r => Routes.FromHere(x, y, r.To(points), rooms)).OfType<Route>().ToList();
-        return still.Count > 0 ? still : null;
-    }
-}
-
 internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From, Burners Burners, int Tick, IReadOnlyList<(long X, long Y)> Points)
 {
     public int? Facing { get; init; }
@@ -265,8 +220,6 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     public bool Plain { get; init; }
     /// <summary>The way that was shown last, for another place: the rocks are passed on the same sides. rule: m7-space-battle §7.10</summary>
     public Hint? Hint { get; init; }
-    /// <summary>The ways round the rocks this ship has found lately; null when there are few rocks. rule: m7-space-battle §7.4 (The work is shared out)</summary>
-    public WaysLately? Lately { get; init; }
     /// <summary>Only the last way, for the test of its own (T60).</summary>
     public bool OnlyLastWay { get; init; }
 }
@@ -313,9 +266,6 @@ internal sealed class Search
     public int Trials { get; set; }
     /// <summary>The ticks in which it was worked on.</summary>
     public int Turns { get; set; }
-
-    /// <summary>The tick in which it was last its turn. rule: m7-space-battle §7.4 (The work is shared out)</summary>
-    public int LastTurn { get; set; } = -1;
 
     // of the search that is running
     /// <summary>The routes found so far, by their ends, the ring and the rooms: the later trials ask for the same ones again.</summary>

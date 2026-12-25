@@ -16,14 +16,6 @@ public struct Burners
 internal sealed record Route(long[] X, long[] Y, bool[] Hard)
 {
     public int Last => X.Length - 1;
-
-    /// <summary>The same corners on the way to other points.</summary>
-    public Route To(IReadOnlyList<(long X, long Y)> points)
-    {
-        var (x, y) = ((long[])X.Clone(), (long[])Y.Clone());
-        for (int i = 0, k = 0; i < x.Length; i++) if (Hard[i]) { (x[i], y[i]) = points[k]; k++; }
-        return new Route(x, y, Hard);
-    }
 }
 
 /// <summary>How a trial flight is flown. rule: m7-space-battle §7.4</summary>
