@@ -40,6 +40,9 @@ public class SpaceGroundTests
     [InlineData("p,field,0,,0,0,7500,,x\nq,rock,0,small,0,0,100,,x", "not 'q'")]
     [InlineData("p,field,0,,0,0,7500,,x\np,ship,0,Writ,0,0,,0,x", "no 'ship'")]
     [InlineData("p,field,0,,0,0,7500,,x\np,rock,0,small,0,0,0,,x", "above 0")]
+    [InlineData("p,field,0,,0,0,7500,,x\np,side,0,,0,-5000,,0,x\np,side,1,,0,5000,,180,x\np,wide,3,,0,0,,,x", "wide field for rock 3")]
+    [InlineData("p,field,0,,0,0,7500,,x\np,side,0,,0,-5000,,0,x\np,side,1,,0,5000,,180,x\np,rock,3,small,0,0,100,,x\np,wide,3,,0,11000,,,x", "stands off")]
+    [InlineData("p,field,0,,0,0,7500,,x\np,wide,3,,0,0,,,x\np,wide,3,,0,9,,,x", "two places")]
     public void AFileThatIsNoPlace(string rows, string why)
     {
         var e = Assert.Throws<DataLoadException>(() => SpaceGround.Load(CsvTable.Parse("scene,kind,id,name,x_m,y_m,radius_m,heading_deg,source\n" + rows + "\n", "test"), "p"));
@@ -59,8 +62,9 @@ public class SpaceGroundTests
             foreach (var (a, b) in g.Rocks.Concat(g.Gas).Zip(w.Rocks.Concat(w.Gas)))
             {
                 var (from, to) = (a.Middle, b.Middle);
-                Assert.InRange(to.X - from.X * 22 / 15, -1000, 1000); // a look is in whole metres
-                Assert.InRange(to.Y - from.Y * 22 / 15, -1000, 1000);
+                var (x, y) = a.InWide ?? (from.X * 22 / 15, from.Y * 22 / 15);
+                Assert.InRange(to.X - x, -1000, 1000); // a look is in whole metres
+                Assert.InRange(to.Y - y, -1000, 1000);
                 foreach (var (p, q) in a.Circles.Zip(b.Circles))
                 {
                     Assert.Equal(p.R * 12 / 10, q.R);
@@ -71,6 +75,35 @@ public class SpaceGroundTests
         }
         Assert.Equal(11_000_000, Shallows.Wide.RadiusMm);
         Assert.Equal("""{"shape":211,"at":[-5676,4092,-486],"r":1836,"stretch":[1.2,0.8,0.95],"turn":[0.3,0.7,0.1]}""", Shallows.Wide.Rocks[0].Look);
+    }
+
+    // m7-space-battle T207: only in the wide field does a rock of The Shallows stand elsewhere, as one body with what is drawn, and an Edict has a way through the middle there
+    [Fact]
+    public void ARockElsewhereInTheWideField()
+    {
+        var a = Assert.Single(Shallows.Rocks, r => r.InWide != null);
+        var b = Assert.Single(Shallows.Wide.Rocks, r => r.Id == a.Id);
+        Assert.Equal((5, (4_972_000L, 4_312_000L)), (a.Id, a.InWide!.Value));
+        Assert.Equal((2_790_000L, 2_340_000L), a.Middle);
+        Assert.Equal(a.InWide, b.Middle);
+        Assert.Equal(new Circle(4_972_000 + 8_000 * 12 / 10, 4_312_000 + 5_000 * 12 / 10, 124_000 * 12 / 10), Assert.Single(b.Circles));
+        Assert.Contains("\"at\":[4972,4312,-38]", b.Look);
+        SpaceFleet edict = SpaceFleet.Of("Edict");
+        Assert.True(Shallows.For(new[] { Collective, edict }, Real).IsWide);
+        Assert.False(Shallows.For(new[] { Collective, Hand }, Real).IsWide);
+    }
+
+    // m7-space-battle T207: sent at a place in the far half it takes the street, not the way round the field: after 155 s it was 10 km away and more, now less than 8
+    [Fact]
+    public void AnEdictTakesTheStreetOfTheShallows()
+    {
+        var wide = Shallows.Wide;
+        var from = wide.Sides[0];
+        var b = SB.Create(new SpaceScene("wide", wide.RadiusMm, wide.Rocks, wide.Gas, [new SpaceStart("Edict", from.X, from.Y, from.Heading)]), Sheet, 1, true);
+        long x = 2_000 * M, y = 5_500 * M;
+        b.Submit(SpaceOrder.Move(0, (x, y)));
+        while (b.Tick < 1550) b.Step();
+        Assert.InRange(Away(b.Ships[0].Motion, x, y) / M, 0, 8_000);
     }
 
     // m7-space-battle T202: two fleets of eight in every place, either side at either start, forty numbers: nobody in a rock, in gas or too near to somebody, bows to the enemy; the same number, the same places
