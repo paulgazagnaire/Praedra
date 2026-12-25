@@ -53,6 +53,7 @@ public sealed partial class SpaceLog
     /// <summary>One tick more: what the player's side knows after it, and what happened in it.</summary>
     public void Add(Rules.SpaceView view, IEnumerable<Rules.SpaceEvent> events)
     {
+        Over |= view.Result != null;
         for (int i = 0; i < Ships.Length; i++)
         {
             var l = Rows[i]; var s = view.Ship(i); bool was = l.Count > 0 && l[^1].There; float before = l.Count > 0 ? l[^1].Nose : 0;
