@@ -38,7 +38,7 @@ public partial class SpaceCommand
 
     RingItem[] Choices()
     {
-        int on = _rightMark >= 0 ? _rightMark : Under(_pressed); if (on >= 0 && _view.Ship(on) == null) return []; if (on >= 0 && _chosen.Count == 1 && _chosen[0] == on) on = -1; var all = new List<RingItem>(); var wing = Wings(); bool guns = _chosen.Any(i => _view.Ship(i) is { } s && !s.Class.Batteries.IsDefaultOrEmpty);
+        int on = _rightMark >= 0 ? _rightMark : Aims(_pressed); if (on >= 0 && _view.Ship(on) == null) return []; if (on >= 0 && _chosen.Count == 1 && _chosen[0] == on) on = -1; var all = new List<RingItem>(); var wing = Wings(); bool guns = _chosen.Any(i => _view.Ship(i) is { } s && !s.Class.Batteries.IsDefaultOrEmpty);
         if (on >= 0 && !Mine(on))
         {
             void Attack(string name, string[] icon, Rules.AttackManner how) => all.Add(new(name, icon, _chosen.Select(i => Rules.SpaceOrder.Attack(i, on, how)).ToArray(), () => { foreach (int i in _chosen) _manner[i] = how; Give(_chosen.Select(i => Rules.SpaceOrder.Attack(i, on, how)).ToArray()); }));

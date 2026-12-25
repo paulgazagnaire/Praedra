@@ -29,7 +29,7 @@ public partial class SpaceCommand
     void Lists()
     {
         float points = GetWindow().Size.X / Math.Max(1, Wide.X), dt = _step; bool there = !Over && _page == null && !Opening && !_films; _side = null; if (there && _overPanel && _ship.At(Pointer) is { Name: "side" } side) _side = (Rules.GunArc)side.Of;
-        _rowOver = there && _overPanel && _fleet.At(Pointer) is { Name: "ship" } row ? row.Of : -1; _onTop = there && _balance.At(Pointer) is { Name: "clock" or "help" };
+        _rowOver = there && _overPanel && _fleet.At(Pointer) is { Name: "ship" } row ? row.Of : -1; _onTop = there && (_balance.At(Pointer) is { Name: "clock" or "help" } || _wire.At(Pointer) is { Name: "fire" });
         ShowFace(dt, points); Stars();
         _fleet.Tell(there, dt, points, WriteFleet); _balance.Tell(_page == null && !Opening && !_films && _card is not { Visible: true }, dt, points, WriteBalance); _ship.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteShip); _orderBar.Tell(there && (Watching || _chosen.Any(i => _view.Ship(i) != null)), dt, points, WriteBar);
         LayNews(); _wire.Tell(_news.Count > 0 && _page == null && !Opening && (!_films || _clock < NewsStays), dt, points, WriteNews); var foe = there ? FoeShown() : -1; if (foe >= 0) _foeShown = foe; _foe.Tell(foe >= 0, dt, points, WriteFoe); var tag = there ? AtPointer() : null; _tagSays = tag is var (verb, rest, _) ? $"{verb} {rest}".Trim() : ""; _tag.Tell(tag != null && Speaks(tag.Value), _tag.On ? dt : 1, points, p => WriteTag(p, tag.Value)); _ringPane.Tell(MenuUp, 1, points, WriteMenu); ShineThrough(); _shade.Lay(points);
@@ -50,7 +50,7 @@ public partial class SpaceCommand
     public string Helps => _barSays != "" ? _barSays : _tagSays != "" ? _tagSays : _waitsFor; string _tagSays = "", _barSays = "", _waitsFor = "";
     public Rect2 HelpBox => _tag.Box; public Rect2 ListBox => _fleet.Box; public Rect2 PanelBox => _ship.Box; public int HelpLines => 1; public float ShieldRoom => FleetWide - 76 - SpacePane.Wide(ShieldSays); public string ShieldSays => _chosen.Count > 0 && _view.Ship(_chosen[0]) is { } s ? ShieldWords(s) : ""; public float Shaded => _shade.Covers();
     /// <summary>The middle of a button of the bar, or of what else can be pressed under that name.</summary>
-    public Vector2 ButtonAt(string name) => (_orderBar?.Named(name) ?? _ship?.Named(name) ?? _balance?.Named(name))?.Box.GetCenter() ?? new Vector2(-1, -1);
+    public Vector2 ButtonAt(string name) => (_orderBar?.Named(name) ?? _ship?.Named(name) ?? _balance?.Named(name) ?? _wire?.Named(name))?.Box.GetCenter() ?? new Vector2(-1, -1);
     /// <summary>The number key of a ship of the player.</summary>
     public Key KeyOf(int ship) => Key.Key1 + Array.IndexOf(_numbered, ship);
     public Vector2 RowAt(int ship) => _fleet.Named("ship", ship)?.Box.GetCenter() ?? new Vector2(-1, -1); public Vector2 SideAt(Rules.GunArc arc) => _ship.Spots.First(s => s.Name == "side" && s.Of == (int)arc).Box.GetCenter(); public Vector2 IconAt(int ship) => _balance.Named("ship", ship)?.Box.GetCenter() ?? new Vector2(-1, -1);

@@ -31,6 +31,7 @@ for r in $(seq $runs); do
   beside "ring-$r" ring setup=the-long-fall from=60 "dice=$r"; beside "groups-$r" groups setup=what-the-hand-left "dice=$r"; beside "cover-$r" cover setup=the-convoy "dice=$r"; beside "place-$r" place setup=the-convoy "dice=$r"; beside "leave-$r" leave part=own setup=two-lamps "dice=$r"
   beside "behind-$r-a" behind part=panel setup=what-the-hand-left "dice=$r"; beside "behind-$r-b" behind part=ride setup=two-lamps from=100 "dice=$r"; beside "behind-$r-c" behind part=rest setup=what-the-hand-left "dice=$r"
   beside "director-$r" director setup=$(echo what-the-hand-left the-convoy night-shift | cut -d' ' -f$r) from=40 "dice=$r"
+  beside "beside-$r-a" beside part=click setup=the-convoy "dice=$r"; beside "beside-$r-b" beside part=strike setup=the-convoy from=80 "dice=$r"; beside "beside-$r-c" beside part=still setup=what-the-hand-left from=$((r * 20 + 130)) "dice=$r"
   beside "quick-$r" quick "seed=$r" "dice=$r"
   beside "faces-$r" faces setup=what-the-hand-left "seeds=$r,$r"
   beside "wing-$r" wing from=94 "dice=$r"
