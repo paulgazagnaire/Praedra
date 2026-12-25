@@ -120,7 +120,7 @@ public class SimpleAiNavyTests
     }
 
     // RefitBelowPercent: at the room cap with refined to spare, idle weak warships are scrapped for the best one (a Scrap order naming the refit).
-    // Seed 1 MedE, Medium mirror, the Collective given the whole ship ladder, 5,000 refined and four more shipyards at one of its shipyards on
+    // Seed 2 MedE (seed 1 before 2026-12-25), Medium mirror, the Collective given the whole ship ladder, 5,000 refined and four more shipyards at one of its shipyards on
     // day 0, and refineries taken away until less than a Homeward's upkeep (90) is free (test setup: the room cap of a grown side).
     [Fact]
     public void AtTheRoomCapWeakWarshipsAreRefitted()
@@ -128,7 +128,9 @@ public class SimpleAiNavyTests
         int Refits(int below)
         {
             // the Classic build pace this seed's setup was picked under (FastEconomyBuildings, #657: the fast pace moves the warships out of idle)
-            var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = new GameSettings { FastEconomyBuildings = false } });
+            // seed 2 since the extra starting pairs (m5-setup-and-victory §Starting forces, Paul 2026-12-25): with them seed 1 refits nothing by day 300 at 50,
+            // seeds 2-8 refit 2 each (the Collective's room and income change, so it plays another game; the AI code does not change)
+            var host = NewGame.Create(new NewGameOptions { Seed = 2, Preset = StartPreset.MedE, Settings = new GameSettings { FastEconomyBuildings = false } });
             host.Research.SetLevel(Side.Collective, ResearchKind.Ship, 11);
             var eco = host.Economy;
             eco.SetPools(Side.Collective, eco.Raw(Side.Collective), 5000);

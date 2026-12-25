@@ -173,11 +173,25 @@ public static class NewGame
 
         // economy: mines and refineries on the systems richest in raw slots
         int mines = forces.Int(side, "mines_per_system"), refs = forces.Int(side, "refineries_per_system");
-        foreach (var sys in held.Where(h => eco.EffectiveRaw(h) > 0).OrderByDescending(h => eco.EffectiveRaw(h)).ThenBy(h => h, StringComparer.Ordinal)
-                     .Take(ScaledEconomySystems(host, forces.Int(side, "economy_systems"))).ToList())
+        var byRaw = held.Where(h => eco.EffectiveRaw(h) > 0).OrderByDescending(h => eco.EffectiveRaw(h)).ThenBy(h => h, StringComparer.Ordinal).ToList();
+        int economySystems = ScaledEconomySystems(host, forces.Int(side, "economy_systems"));
+        foreach (var sys in byRaw.Take(economySystems))
         {
             for (int i = 0; i < mines; i++) if (eco.CheckPlace(sys, FacilityKind.Mine) == null) eco.AddFacility(sys, FacilityKind.Mine);
             for (int i = 0; i < refs; i++) if (eco.CheckPlace(sys, FacilityKind.Refinery) == null) eco.AddFacility(sys, FacilityKind.Refinery);
+        }
+        // extra starting pairs: one mine and one refinery on each of the next held systems richest in raw slots that got none above, only where
+        // both fit, until extra_start_pairs are placed (not scaled, no draw). rule: m5-setup-and-victory §Starting forces (Extra starting pairs, Paul 2026-12-25)
+        int pairs = forces.Int(side, "extra_start_pairs");
+        foreach (var sys in byRaw.Skip(economySystems))
+        {
+            if (pairs <= 0) break;
+            if (CountOf(eco, sys, "Mine") > 0 || CountOf(eco, sys, "Refinery") > 0) continue;
+            // both fit: two free energy slots and a free raw slot (m2-slots-and-resources §Occupied slots)
+            if (eco.FreeEnergy(sys) < 2 || eco.CheckPlace(sys, FacilityKind.Mine) != null) continue;
+            eco.AddFacility(sys, FacilityKind.Mine);
+            eco.AddFacility(sys, FacilityKind.Refinery);
+            pairs--;
         }
 
         // garrison: the sheet's required N for the holder's support (N = ceil((60 - s) / 10) below 60, else 0), at least min_garrison (Classic = 0,
@@ -270,7 +284,7 @@ public static class NewGame
     /// garrisons grew with the 555-system v5 galaxy, so the mines and refineries (the upkeep capacity) grow with them. DEFAULT (2026-10-16, v5):
     /// without it the Hand's 166 garrison regiments ate a third of an unchanged capacity of 1400.
     /// </summary>
-    private static int ScaledEconomySystems(GameHost host, int perBase)
+    internal static int ScaledEconomySystems(GameHost host, int perBase)
     {
         int inSectors = host.Data.Galaxy.Systems.Count(x => !x.IsOutsideSectors && x.InPlay); // rule: m5-harvester §2b (a world harvested before the game is not counted)
         return (int)(((long)perBase * inSectors * 2 + EconomyBaseSystems) / (2L * EconomyBaseSystems));

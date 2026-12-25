@@ -26,13 +26,15 @@ public class SimpleAiTechTests
         Assert.False(AiLevels.For(AiLevel.Medium).AdvancedYards || AiLevels.For(AiLevel.Medium).CovenantBatteries); // Medium not measured
     }
 
-    // Seed 1 MedE, Medium mirror, the Hand given facility research level 6 (every yard and battery of m2-construction §Families) and 5,000
+    // Seed 4 MedE (seed 1 before 2026-12-25), Medium mirror, the Hand given facility research level 6 (every yard and battery of m2-construction §Families) and 5,000
     // refined on day 0 (test setup), four Fortify worlds with two Lien-150s each: by day 300 it has ordered the class only with the switch on.
     private int HandFacilities(string cls, SimpleAiParams p)
     {
         // the seed was picked before the Bond changes (m3-ships-and-fighters §Troop ship changes, 2026-12-18): with them seed 1 plays another
-        // game whose Hand orders neither advanced yard by day 300 (seeds 1-4: 9/0/2/2 before, 0/0/2/0 after), so the scenario keeps them off
-        var host = NewGame.Create(new NewGameOptions { Seed = 1, Preset = StartPreset.MedE, Settings = new GameSettings { TroopShipChanges = false } });
+        // game whose Hand orders neither advanced yard by day 300 (seeds 1-4: 9/0/2/2 before, 0/0/2/0 after), so the scenario keeps them off.
+        // Seed 4 since the extra starting pairs (m5-setup-and-victory §Starting forces, Paul 2026-12-25): with them seeds 1-8 give 0/0/0/4/2/0/0/1
+        // advanced yards with the switch on (the Hand's room and income change, so it plays another game; the AI code does not change)
+        var host = NewGame.Create(new NewGameOptions { Seed = 4, Preset = StartPreset.MedE, Settings = new GameSettings { TroopShipChanges = false } });
         host.Research.SetLevel(Side.Hand, ResearchKind.Facility, 6);
         host.Economy.SetPools(Side.Hand, host.Economy.Raw(Side.Hand), 5000);
         var m = new AiMatch(host, p, p);
