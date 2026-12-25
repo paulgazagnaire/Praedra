@@ -98,6 +98,7 @@ public sealed partial class SimpleAi
         _rng = new GameRng(((ulong)day * 2 + (ulong)_side + 0x5A1D) ^ PlanNumber(), 0xA1);
         _seenForces.Clear(); ClearFogScratch();
         if (_view != null && _side == Side.Hand) KnownEnemyHq = _view.KnownHq?.System; // only what the Hand's own picture shows
+        PlanPursuit(); // rule: m7-pursuit §7 (SimpleAiPursuit.cs), before anybody gives these fleets another order
         PlanUpkeepCrisis();
         if (HearthWallsOn) PlanHearthWalls(); // SimpleAiCollectivePlans.cs: room for the Hearth's walls
         PlanCampaign(); // rule: ai tuning, SimpleAiParams.Campaign (before the agents and the fleets, which read it)
@@ -502,10 +503,12 @@ public sealed partial class SimpleAi
     /// trust squadrons when it weighs a fight: a carrier full of Breakers measured 437 and was annihilated by two Mandates in the same
     /// build's battles (see SimpleAiParams.FighterTrustPercent).
     /// </summary>
-    private List<Combatant> ShipUnits(Fleet f)
+    private List<Combatant> ShipUnits(Fleet f) => UnitsOf(f.Ships);
+
+    private List<Combatant> UnitsOf(IEnumerable<int> ships)
     {
         var list = new List<Combatant>();
-        foreach (var id in f.Ships)
+        foreach (var id in ships)
         {
             var o = _h.Economy.Find(id); var cls = o == null ? null : _h.Fleets.ClassOf(o);
             if (o == null || cls == null) continue;

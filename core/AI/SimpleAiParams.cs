@@ -258,6 +258,13 @@ public sealed partial record SimpleAiParams
     public int DefendOddsPercent { get; init; } = 110;
     /// <summary>A fleet standing with enemy fleets leaves when its power is below this percent of theirs. DEFAULT.</summary>
     public int RetreatOddsPercent { get; init; } = 80;
+    /// <summary>
+    /// The AI goes after an enemy that attacked it and fled (switch Pursuit), when its fleets as they are now are at least this strong, in percent of what it saw flee and what it knows
+    /// of at the refuge: the Hand goes often, the Collective when it can win cheaply (Admiral 2026-12-24). rule: m7-pursuit §7.
+    /// </summary>
+    public bool Pursue { get; init; } = true;
+    public int HandPursueOddsPercent { get; init; } = 130;
+    public int CollectivePursueOddsPercent { get; init; } = 200;
     /// <summary>Enemy fleets are hunted only when at most this many ticks away. DEFAULT.</summary>
     public int HuntTicks { get; init; } = 60;
     /// <summary>The system that wins the game (the Hearth for the Hand, Charter for the Collective) is attacked from any distance once a pile is this strong (percent of REF). DEFAULT.</summary>
