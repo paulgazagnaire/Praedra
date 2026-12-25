@@ -87,7 +87,7 @@ public partial class SpaceCommand
     public int Given { get; private set; }
     void Give(Rules.SpaceOrder[] orders)
     {
-        if (Over) return;
+        if (Over || Watching) return;
         _ordered |= orders.Length > 0; if (orders.Length == 0) { if (_chosen.Count == 0) Refuse("Choose a ship first", _mouse); return; } if (_stealthy.Count > 0) orders = Loud(orders);
         foreach (var o in orders.Any(o => o.Leader >= 0) ? orders : orders.OrderByDescending(o => _log.Ships[o.Ship].Length).ThenBy(o => o.Ship).ToArray()) // the biggest first: the others lay their ways round it
         {
@@ -128,7 +128,7 @@ public partial class SpaceCommand
     /// <summary>What the player could order with the pointer where it is: in the order view it follows the pointer, in the running battle it shows as long as the right button is down.</summary>
     Rules.SpaceOrder[] Wanted()
     {
-        if (OnRetreat) return LeaveOrders(Input.IsKeyPressed(Key.Shift)); if (OnPower() is { } would) return would; if (_strikes) return []; if (_overPanel || _onTop || _drop != null || _mouse.X < 0) return []; if (_left) return _drawn && _grip is Grip.End or Grip.Look or Grip.Point ? Dragged(_mouse) : []; bool add = Input.IsKeyPressed(Key.Shift);
+        if (Watching) return [];        if (OnRetreat) return LeaveOrders(Input.IsKeyPressed(Key.Shift)); if (OnPower() is { } would) return would; if (_strikes) return []; if (_overPanel || _onTop || _drop != null || _mouse.X < 0) return []; if (_left) return _drawn && _grip is Grip.End or Grip.Look or Grip.Point ? Dragged(_mouse) : []; bool add = Input.IsKeyPressed(Key.Shift);
         if (_right) return MenuUp && _menuOver >= 0 ? _menu[_menuOver].Orders : OrdersAt(_pressed, add, _drawn ? _mouse : null); return !_backing && !_turns && !_holds && !_strikes && (!_host.Paused || Kept(_mouse)) ? [] : OrdersAt(_mouse, add, null);
     }
 
@@ -138,7 +138,7 @@ public partial class SpaceCommand
     bool OnEnd(int ship, (Vector3 At, float Nose) end, Vector2 p) => SpaceOutline.Off(SpaceOutline.Of(_s.Ships[ship].Kind, Pose(end.At, end.Nose), Towards(end.At)).Select(Screen).ToArray(), p) < Room;
     static float Between(Vector2 a, Vector2 b, Vector2 p) { var d = b - a; return p.DistanceTo(a + d * Math.Clamp((p - a).Dot(d) / Math.Max(1e-3f, d.LengthSquared()), 0, 1)); }
     /// <summary>The enemy the pointer rests on; the lines between it and the chosen ships are asked for where they are now.</summary>
-    int Aim => _under >= 0 && !Mine(_under) && !_left ? _under : -1;
+    int Aim => _under >= 0 && !Mine(_under) && !_left && !Watching ? _under : -1;
 
     void Ask()
     {
@@ -169,7 +169,8 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- lines on the field
 
-    static readonly Vector3 White = new(0.80f, 0.86f, 0.92f), Way = new(0.16f, 0.52f, 1.05f), WayDim = new(0.06f, 0.20f, 0.42f), Foe = new(0.95f, 0.30f, 0.07f), Pale = new(0.20f, 0.24f, 0.28f);
+    static readonly Vector3 White = new(0.80f, 0.86f, 0.92f), YourWay = new(0.16f, 0.52f, 1.05f), YourDim = new(0.06f, 0.20f, 0.42f), Foe = new(0.95f, 0.30f, 0.07f), Pale = new(0.20f, 0.24f, 0.28f);
+    bool _theirs; Vector3 Way => _theirs ? Foe : YourWay; Vector3 WayDim => _theirs ? Foe * 0.4f : YourDim; // the ways that are drawn now are those of the orange side: only for somebody who watches both
     readonly List<(Vector2 At, string Text, Color Ink, bool Middle)> _texts = new();
     static readonly Color Blue = new("a9ccff"), Orange = new("ffb98c"), Grey1 = new("b8c2e0");
     void Say(Vector2 at, string text, Color ink, bool middle = true) => _texts.Add((at, text, ink, middle));
@@ -180,7 +181,7 @@ public partial class SpaceCommand
     void DrawOrders()
     {
         float scale = GetWindow().Size.X / 1920f, pixel = Pixel(); _ink.Begin(scale, pixel); _over.Begin(scale, pixel); _texts.Clear(); _lying.Clear(); _nameBoxes = NameBoxes(); if (Over || _page != null) { _ink.End(); _over.End(); return; } bool still = _host.Paused; int aim = Aim; bool places = aim < 0 && _want.Length > 0 && !SpaceHost.Aside(_want[0]), kept = still && !places && aim < 0 && Kept(_mouse); var asked = _want.Select(o => o.Ship).ToHashSet();
-        bool all = Shows1; foreach (var s in _view.Ships.Where(s => s.Side == Side)) { bool chosen = _chosen.Contains(s.Id); if (chosen || still || all) Told(s.Id, chosen, asked.Contains(s.Id), places || aim >= 0 ? Back : chosen ? kept ? 1 : 0.75f : 0.45f); }
+        bool all = Shows1; foreach (var s in _view.Ships.Where(s => s.Side == Side || Watching)) { bool chosen = _chosen.Contains(s.Id); _theirs = s.Side != Side; if (chosen || still || all) Told(s.Id, chosen, asked.Contains(s.Id), places || aim >= 0 ? Back : chosen ? kept ? 1 : 0.75f : 0.45f); } _theirs = false;
         if (_shown != null) foreach (var w in _shown.Ways) if (w.Plan != null) { float lit = places ? _lit : Back * _lit; Fading(w.Plan, w.Order.Ship, w.Order, true, lit); if (places && _shown.Ways.Length == 1 && w.Order.Kind != Rules.SpaceOrderKind.Retreat) Aids(w, lit); }
         foreach (var o in _want) { var way = _shown?.Ways.FirstOrDefault(w => w.Order.Ship == o.Ship); if (o.Kind == Rules.SpaceOrderKind.Retreat) Points(o, way?.Plan, way?.Ahead ?? o.Points.Length + 1, places); else if (o.Leader < 0) Points(o.Points, o.Ship, places, way?.Ahead ?? o.Points.Length); }
         foreach (var (ship, at, nose) in _ghosts)

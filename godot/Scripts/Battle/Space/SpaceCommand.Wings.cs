@@ -47,7 +47,7 @@ public partial class SpaceCommand
         if (on >= 0 && !Mine(on)) { StrikeAt(on); return; } var all = Wings(); if (on >= 0) { foreach (var f in all) Send(Rules.SpaceOrder.Escort(f.Id, on)); _rings.Add((default, _real, false, on)); }
         else { var to = Ground(at); var mm = SpaceLog.Mm(to); foreach (var f in all) Send(Rules.SpaceOrder.Move(f.Id, mm)); _rings.Add((to, _real, false, -1)); } foreach (int i in _chosen.Where(i => Wing(i).Any())) _winged[i] = (true, _view.Tick); Sent();
     }
-    void Send(Rules.SpaceOrder o) { _host.Give(o); Given++; }
+    void Send(Rules.SpaceOrder o) { if (Watching) return; _host.Give(o); Given++; }
     void Sent() { _ordered = true; _backing = _turns = _holds = _strikes = false; _gaveAt = _real; Restores(true); }
 
     // ---------------------------------------------------------------- in words
@@ -100,9 +100,9 @@ public partial class SpaceCommand
     {
         switch (e)
         {
-            case Rules.SightChanged s when s.Seen && s.Side == Side && !_metCraft && !_log.Units[s.Ship].Hand: _metCraft = true; Put(-1, "Enemy squadrons are out. CIWS stops them, and squadrons of your own.", false); break;
-            case Rules.ShipDestroyed d when _log.Units[d.Ship].Hand:
-                int c = _log.Units[d.Ship].Carrier, left = _view.Fighters.Count(f => f.Side == Side && f.Carrier == c); string of = c >= 0 ? $"Your {_log.Ships[c].Class}" : "You", text = left == 0 ? $"{of}: the last squadron is lost" : $"{of}: squadron lost, {left} left"; int at = _news.FindLastIndex(n => n.Ship == c && n.Text.Contains("squadron lost")); if (at >= 0) _news[at] = _news[at] with { Text = text, At = _clock }; else Put(c, text, false); break;
+            case Rules.SightChanged s when !Watching && s.Seen && s.Side == Side && !_metCraft && !_log.Units[s.Ship].Hand: _metCraft = true; Put(-1, "Enemy squadrons are out. CIWS stops them, and squadrons of your own.", false); break;
+            case Rules.ShipDestroyed d when _log.Units[d.Ship].Hand || Watching:
+                int c = _log.Units[d.Ship].Carrier, left = _view.Fighters.Count(f => f.Carrier == c && (f.Side == Side || Watching)); string of = c >= 0 ? $"Your {_log.Ships[c].Class}" : "You", text = left == 0 ? $"{of}: the last squadron is lost" : $"{of}: squadron lost, {left} left"; int at = _news.FindLastIndex(n => n.Ship == c && n.Text.Contains("squadron lost")); if (at >= 0) _news[at] = _news[at] with { Text = text, At = _clock }; else Put(c, text, false); break;
         }
     }
 }

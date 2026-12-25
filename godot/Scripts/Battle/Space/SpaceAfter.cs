@@ -13,7 +13,7 @@ namespace PraedraViewer.Battle.Space;
 public sealed partial class SpaceAfter : Control
 {
     /// <summary>Title, why, what it cost: one line each; the last one may be empty.</summary>
-    public string Title = "", Why = "", More = ""; public Color Ink = Look.Text; public SpaceAccount Account; public int Side;
+    public string Title = "", Why = "", More = ""; public Color Ink = Look.Text; public SpaceAccount Account; public int Side; public (string Own, string Other) Sides = ("You", "Enemy");
     /// <summary>"Two ran, their drives are hot for 3 min 30 s": then there is somebody to go after. Empty: nobody.</summary>
     public string Runs = "";
     /// <summary>"Your Mandate is too slow to reach them in that time. You catch them only if they come to you.": said before the click. Empty: somebody can reach them.</summary>
@@ -76,7 +76,7 @@ public sealed partial class SpaceAfter : Control
     /// <summary>One side in a row: who is there with a bar of what is left of it, dim when it is destroyed, with an arrow when it got away.</summary>
     void Row(SpacePane p, int side, float x, float y, float slot)
     {
-        bool own = side == Side; var ink = own ? Ui.You : Ui.Enemy; var all = Account.Ships.Select((d, i) => (d, i)).Where(q => q.d.Side == side).ToArray(); p.Words(x, y + 6, own ? "You" : "Enemy", ink); int lost = all.Count(q => q.d.Gone); p.Words(x, y + 26, lost == 0 ? "none lost" : $"{lost} of {all.Length} lost", Look.Muted); x += 110;
+        bool own = side == Side; var ink = own ? Ui.You : Ui.Enemy; var all = Account.Ships.Select((d, i) => (d, i)).Where(q => q.d.Side == side).ToArray(); p.Words(x, y + 6, own ? Sides.Own : Sides.Other, ink); int lost = all.Count(q => q.d.Gone); p.Words(x, y + 26, lost == 0 ? "none lost" : $"{lost} of {all.Length} lost", Look.Muted); x += 110;
         foreach (var (d, i) in all)
         {
             bool over = _over == "ship" && _overOf == i; var of = SpaceIcons.Class(d.Class, own ? "you" : "enemy"); float mid = x + slot / 2, dark = d.Gone ? 0.26f : d.Away || d.Stayed ? 0.7f : 1; int w = of.GetWidth() * 2, h = of.GetHeight() * 2; p.Picture(mid - w / 2f, y + 16 - h / 2f, of, 2, dark, !own); if (d.Away) Arrow(p, mid + 30, y - 2, own ? Look.Text : Amber);

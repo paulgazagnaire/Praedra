@@ -10,7 +10,7 @@ namespace PraedraViewer.Battle.Space;
 // the rules' business (FireLines); this only looks where a rock lies between the two, also when the enemy is still far away.
 public partial class SpaceCommand
 {
-    const float CoverFrom = 400, CoverMost = 2500, CoverWide = 0.5f; // metres: so near to a rock the place snaps; further than this it does not move; a rock hides a ship that is at most twice as long as the rock is wide
+    const float CoverFrom = 400, CoverMost = 2500, CoverWide = 0.5f, CoverOff = 100; // metres: so near to a rock the place snaps; further than this it does not move; as in the rules' own placing it lies 100 m further off than it must; a rock hides a ship that is at most twice as long as the rock is wide
     static Vector2 Flat(Vector3 p) => new(p.X, p.Z);
     static (Vector2 At, float R) Flat(Rules.Circle c) => (Flat(SpaceLog.Place(c.X, c.Y)), c.R / 1000f);
 
@@ -21,7 +21,7 @@ public partial class SpaceCommand
         foreach (var shape in _view.Scene.Rocks) { var all = shape.Circles.Select(Flat).ToArray(); if (Across(all) < s.Class.LengthMm / 1000f * CoverWide) continue; foreach (var c in all) if (p.DistanceTo(c.At) - c.R is var d && d < near) { near = d; rock = all; by = c; } }
         if (rock == null) return goal; var from = by.At; var way = p - by.At;
         if (near < 0 && Known().OrderBy(k => Flat(k.At).DistanceTo(p)).Select(k => (Vector3?)k.At).FirstOrDefault() is { } foe) { from = rock.Aggregate(Vector2.Zero, (a, c) => a + c.At) / rock.Length; way = from - Flat(foe); }
-        if (way.LengthSquared() < 1) return goal; way = way.Normalized(); float room = s.Class.RockRoomMm / 1000f + 3, far = 0; var rooms = _view.Scene.RockCircles.Select(Flat).ToArray(); bool moved = true;
+        if (way.LengthSquared() < 1) return goal; way = way.Normalized(); float room = s.Class.RockRoomMm / 1000f + CoverOff, far = 0; var rooms = _view.Scene.RockCircles.Select(Flat).ToArray(); bool moved = true;
         while (moved && far < 20000) { moved = false; foreach (var c in rooms) { var a = from + way * far - c.At; float r = c.R + room; if (a.LengthSquared() >= r * r) continue; float along = a.Dot(way); far += -along + MathF.Sqrt(Math.Max(0, along * along - a.LengthSquared() + r * r)) + 0.5f; moved = true; } } // out along that line until there is room beside every rock
         var to = from + way * far; return to.DistanceTo(p) > CoverMost || to.Length() > Scene.Radius - 5 ? goal : new Vector3(to.X, goal.Y, to.Y);
         static float Across((Vector2 At, float R)[] all) => Math.Max(all.Max(c => c.At.X + c.R) - all.Min(c => c.At.X - c.R), all.Max(c => c.At.Y + c.R) - all.Min(c => c.At.Y - c.R));

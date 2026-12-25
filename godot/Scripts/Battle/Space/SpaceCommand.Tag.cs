@@ -13,6 +13,7 @@ public partial class SpaceCommand
     (string Verb, string Word, bool Bad)? AtPointer()
     {
         if (MenuUp) return null; if (_no.Text != null && _real < _no.Until) return (_no.Text, "", true); if (_mouse.X < 0 || _overPanel || _wreck >= 0 && _edgeOver < 0) return null; if (_balance.At(Pointer) is { Name: "clock" or "help" } top) return top.Name == "help" ? ("Controls", "", false) : _host.Paused ? null : ("Stop", "space bar", false);
+        if (Watching) return _edgeOver >= 0 ? ("Go there", "", false) : _under >= 0 && !(_chosen.Count == 1 && _chosen[0] == _under) ? ("Choose", "", false) : null;
         if (_edgeOver >= 0) return _view.Ship(_edgeOver) == null ? ("Go there", _log.Deaths.Any(d => d.Ship == _edgeOver) ? "its wreck" : "seen there last", false) : ("Go there", _chosen.Count == 0 || _chosen.Count == 1 && _chosen[0] == _edgeOver ? "" : Mine(_edgeOver) ? "two fingers: escort" : "two fingers: attack", false);
         if (OnPlace() is { } put) return put; if (_left && _drawn && _grip == Grip.Box) return null; if (_grip is Grip.End or Grip.Point && _drawn) return (CoverWords() ?? "Move", Seconds(), false); if (_grip == Grip.Look && _drawn) return ("Look there", Seconds(), false);
         if (_strikes) return OnStrike(); if (_holds) return OnHold(); if (_backing) return ("Back up", Seconds(), false); if (_turns) return ("Look there", Seconds(), false); if (_under >= 0 && !Mine(_under) && _view.Ship(_under) is { } foe) return OnFoe(foe);

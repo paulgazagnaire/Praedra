@@ -34,14 +34,14 @@ public partial class SpaceCommand
     {
         float points = GetWindow().Size.X / Math.Max(1, Wide.X), dt = _step; bool there = !Over && _page == null && !Opening; _side = null; if (there && _overPanel && _ship.At(Pointer) is { Name: "side" } side) _side = (Rules.GunArc)side.Of;
         _rowOver = there && _overPanel && _fleet.At(Pointer) is { Name: "ship" } row ? row.Of : -1; _onTop = there && _balance.At(Pointer) is { Name: "clock" or "help" };
-        _fleet.Tell(there, dt, points, WriteFleet); _balance.Tell(_page == null && !Opening && _card is not { Visible: true }, dt, points, WriteBalance); _ship.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteShip); _orderBar.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteBar);
+        _fleet.Tell(there, dt, points, WriteFleet); _balance.Tell(_page == null && !Opening && _card is not { Visible: true }, dt, points, WriteBalance); _ship.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteShip); _orderBar.Tell(there && (Watching || _chosen.Any(i => _view.Ship(i) != null)), dt, points, WriteBar);
         LayNews(); _wire.Tell(_news.Count > 0 && _page == null && !Opening, dt, points, WriteNews); var foe = there ? FoeShown() : -1; if (foe >= 0) _foeShown = foe; _foe.Tell(foe >= 0, dt, points, WriteFoe); var tag = there ? AtPointer() : null; _tagSays = tag is var (verb, rest, _) ? $"{verb} {rest}".Trim() : ""; _tag.Tell(tag != null, 1, points, p => WriteTag(p, tag.Value)); _ringPane.Tell(MenuUp, 1, points, WriteMenu); _shade.Lay(points);
     }
 
     /// <summary>A button of the mouse on one of them.</summary>
     void Press(SpacePane on, SpacePane.Spot? what, InputEventMouseButton b)
     {
-        if (!b.Pressed || what is not { } spot || TooLate) return; if (on == _fleet) OnRow(spot.Of, b); else if (on == _orderBar && b.ButtonIndex == MouseButton.Left) Do(spot.Name); else if (on == _ship && b.ButtonIndex == MouseButton.Left) { if (spot.Name == "side") TurnSide((Rules.GunArc)spot.Of); else if (spot.Name == "ship") Choose([spot.Of]); }
+        if (!b.Pressed || what is not { } spot || TooLate) return; if (on == _fleet) OnRow(spot.Of, b); else if (on == _orderBar && b.ButtonIndex == MouseButton.Left) { if (spot.Name == "pace") SetPace(spot.Of); else Do(spot.Name); } else if (on == _ship && b.ButtonIndex == MouseButton.Left) { if (spot.Name == "side") TurnSide((Rules.GunArc)spot.Of); else if (spot.Name == "ship") Choose([spot.Of]); }
     }
     void Drag(SpacePane on, SpacePane.Spot? what) { if (on == _fleet && what is { Name: "ship" } s && _rowFrom >= 0 && s.Of != _rowFrom && !_chosen.Contains(s.Of)) Choose([s.Of], true); }
     /// <summary>Wheel and fingers over the words move the camera as they do beside them.</summary>

@@ -6,13 +6,13 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The check of the ring that comes up under two fingers held still (70-the-battle-screen, C4): --space-trial ring setup=the-long-fall
+// The check of the ring that comes up under two fingers held still (70-the-battle-screen, C4): --space-trial ring setup=the-long-fall from=60
 public partial class SpaceFilm
 {
     /// <summary>Every choice of the ring, on free space, on a friend and on an enemy, anywhere in the picture: all of it is in the picture, no two words touch, and letting go on it gives that order; in the middle it is the plain click, and a quick click never brings it up.</summary>
     IEnumerable<int> RingMenu()
     {
-        var met = new Dictionary<string, int>(); while (!_c.Raised || _c.Opening) { if (_c.Raised) Hit(Key.Escape); foreach (int i in Wait(0.3f)) yield return i; } if (_c.Paused) Hit(Key.Space); for (int k = 0; k < 90 && !Foes().Any(); k++) { if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(1)) yield return i; } if (!_c.Paused) Hit(Key.Space); yield return 0;
+        var met = new Dictionary<string, int>(); while (!_c.Raised || _c.Opening) { if (_c.Raised) Hit(Key.Escape); foreach (int i in Wait(0.3f)) yield return i; } if (_c.Paused) Hit(Key.Space); for (int k = 0; k < 8 && !Foes().Any(); k++) { if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(1)) yield return i; } if (!_c.Paused) Hit(Key.Space); yield return 0;
         for (int n = 0; n < 60 && View.Result == null; n++)
         {
             var mine = Mine().ToArray(); if (mine.Length == 0) break; int own = mine[n % mine.Length]; foreach (int i in Choose(own)) yield return i; if (n % 4 == 3 && mine.Length > 1) { Shift(true); Hit(_c.KeyOf(mine[(n + 1) % mine.Length])); Shift(false); yield return 0; }

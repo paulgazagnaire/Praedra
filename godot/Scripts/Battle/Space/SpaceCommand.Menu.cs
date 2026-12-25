@@ -22,7 +22,7 @@ public partial class SpaceCommand
     /// <summary>Every picture: it comes up once the button has been still for a third of a second, and the pointer picks from it.</summary>
     void Menus()
     {
-        if (!_right || Over || _page != null || _chosen.Count == 0) { _menu = []; _menuOver = -1; return; }
+        if (!_right || Over || Watching || _page != null || _chosen.Count == 0) { _menu = []; _menuOver = -1; return; }
         if (!MenuUp && !_drawn && _drop == null && !_strikes && !_holds && !_backing && !_turns && !Input.IsKeyPressed(Key.Shift) && _real - _heldSince >= MenuAfter) { _menu = Choices(); Offered = _menu.Length; _menuAt = Pointer; if (_menu.Length < 2) _menu = []; else LayMenu(); }
         _menuOver = !MenuUp || Pointer.DistanceTo(_menuAt) < MenuNear ? -1 : Enumerable.Range(0, _menu.Length).MinBy(i => _menu[i].Box.GetCenter().DistanceTo(Pointer));
     }

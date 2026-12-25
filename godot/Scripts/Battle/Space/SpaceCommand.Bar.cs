@@ -27,6 +27,7 @@ public partial class SpaceCommand
 
     void WriteBar(SpacePane p)
     {
+        if (Watching) { WritePaces(p); return; }
         const float Side1 = 52, Step = 56, Apart = 14; var all = Orders().ToArray(); float high = Wide.Y, x = MathF.Round(Wide.X / 2 - (all.Length * Step - 4 + (all.Any(c => c.Own) ? Apart : 0)) / 2), x0 = x, y = high - 70; string over = null; bool own = false; foreach (var c in all)
         {
             if (c.Own && !own) { own = true; x += Apart; } var box = new Rect2(x, y, Side1, Side1); bool hot = _overPanel && box.HasPoint(Pointer); if (hot) over = c.Name; p.Fill(x, y, Side1, Side1, c.On ? new Color(0.106f, 0.192f, 0.286f, 0.8f) : new Color(0.035f, 0.043f, 0.067f, 0.62f)); if (c.Works >= 0) p.Picture(x, y, SpaceIcons.Dots(c.Works));
@@ -53,7 +54,7 @@ public partial class SpaceCommand
     /// <summary>A button is pressed, with the mouse or by its key.</summary>
     void Do(string name)
     {
-        if (name is not "Hold beam") _holds = false; if (name is not "Strike") _strikes = false; switch (name)
+        if (Watching) return; if (name is not "Hold beam") _holds = false; if (name is not "Strike") _strikes = false; switch (name)
         {
             case "Attack": NextManner(); break; case "Formation": _form = _form switch { null => Rules.FormationKind.Wedge, Rules.FormationKind.Wedge => Rules.FormationKind.Line, Rules.FormationKind.Line => Rules.FormationKind.Column, _ => null }; break; case "Quiet": Hush(); break; case "Field": SwitchField(); break; case "Hold beam": Holds1(); break; case "Launch": case "Come home": LaunchOrHome(); break; case "Strike": Strike1(); break;
             case "Stop": _turns = false; Give(_chosen.Select(Rules.SpaceOrder.Stop).ToArray()); break;

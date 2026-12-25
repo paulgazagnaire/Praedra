@@ -147,6 +147,7 @@ public partial class SpaceCommand
     /// <summary>What the player has left behind on the field when the last enemy is gone, and what he has not: the title and one sentence. Driving them off is written like a victory (67-the-raid D4).</summary>
     (string Title, Color Ink, string Why) Ends(Rules.SpaceResult r)
     {
+        if (Watching) return Watched(r);
         bool won = r.Winner == Side; int[] Of(bool hand, bool dead) => _log.Ships.Where(s => s.Hand == hand && _log.Deaths.Any(d => d.Ship == s.Id) == dead).Select(s => s.Id).ToArray(); var fled = Of(!won, false);
         string dead = won && _view.Ships.Where(s => s.Side == Side && s.Class.Armoured && (s.State & 4) != 0).Select(s => s.Id).ToArray() is { Length: > 0 } lame ? $" Your {_log.Ships[lame[0]].Class}'s engines are dead." : "";
         if (!won && r.Winner >= 0 && r.Reason == Rules.SpaceEndReason.Helpless && _away.Any(Yours) && _view.Ships.Where(s => s.Side == Side).All(s => Retreats(s.Id))) return ("You left the field", Look.Text, null); // the rules end it when only small ones are still on their way out: he has not lost, he has gone
