@@ -35,6 +35,7 @@ public enum Side { Hand = 0, Collective = 1 }
 [JsonDerivedType(typeof(Praedra.Core.Battle.SetFleetOnContactOrder), "SetFleetOnContact")]
 [JsonDerivedType(typeof(Praedra.Core.Battle.PursueOrder), "Pursue")]
 [JsonDerivedType(typeof(Praedra.Core.Battle.CallOffPursuitOrder), "CallOffPursuit")]
+[JsonDerivedType(typeof(Praedra.Core.Battle.BattleFoughtOrder), "BattleFought")]
 [JsonDerivedType(typeof(Praedra.Core.Fog.MoveHqOrder), "MoveHq")]
 [JsonDerivedType(typeof(Praedra.Core.Characters.AttachCharacterOrder), "AttachCharacter")]
 [JsonDerivedType(typeof(Praedra.Core.Characters.DetachCharacterOrder), "DetachCharacter")]

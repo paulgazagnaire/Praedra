@@ -41,6 +41,22 @@ public partial class SpaceCommand
     /// <summary>The pointer is on the button: what it would order is shown before the click, as everything else is.</summary>
     bool OnRetreat => _ready && !Over && _overPanel && _orderBar.At(Pointer) is { Name: "Retreat" };
 
+    /// <summary>With the pointer on the button, once a second: the rules play the way out ahead with what the player sees, and say whether the ship lives until it jumps. It takes a moment, so it is worked out beside the picture. rule: m7-space-battle §30.6 (order 87)</summary>
+    void AskTooLate()
+    {
+        if (_lateAsk is { IsCompleted: true } told) { _lateAsk = null; if (told.IsCompletedSuccessfully) Take(told.Result); } if (!OnRetreat) { _tooLate.Clear(); _lateAt = -9; return; } if (_lateAsk != null || _real - _lateAt < 1) return;
+        _lateAt = _real; var view = _view; int[] ships = _chosen.Where(i => view.Ship(i) is { CannotLeave: null } s && Hurt(s) && !Retreats(i)).ToArray(); (int, bool)[] Asks() => [.. ships.Select(i => (i, Rules.WayOut.TooLate(view, i)))]; if (ByHand > 0) Take(Asks()); else _lateAsk = System.Threading.Tasks.Task.Run(Asks);
+        void Take((int Ship, bool Late)[] all) { _tooLate.Clear(); foreach (var (ship, late) in all) if (late) _tooLate.Add(ship); }
+    }
+    /// <summary>Only of a ship that has lost a quarter of its hull: 155 retreats played out to the end, "too late" was right 15 times of 18 about those and 3 times of 10 about the others (order 87).</summary>
+    public static bool Hurt(Rules.ShipView s) => s.Hull * 4L <= s.Class.HullMilli * 3L;
+    readonly HashSet<int> _tooLate = new(); float _lateAt = -9; System.Threading.Tasks.Task<(int, bool)[]> _lateAsk;
+    /// <summary>"It will not live that long.", in amber after the line about the button.</summary>
+    string Doomed()
+    {
+        var late = _chosen.Where(i => _tooLate.Contains(i) && !Retreats(i)).ToArray(); if (late.Length == 0) return ""; return _chosen.Count == 1 ? "It will not live that long." : late.Length == _chosen.Count ? "None of them will live that long." : late.Length == 1 ? $"The {_log.Ships[late[0]].Class} will not live that long." : $"{late.Length} of them will not live that long.";
+    }
+
     // ---------------------------------------------------------------- who is leaving
 
     /// <summary>A ship that leaves. Seconds: until it is gone; NaN: nobody can say. Counts: its jump drive counts them; else they are the rules' own forecast (Sure) or what the player could measure himself.</summary>
@@ -91,7 +107,7 @@ public partial class SpaceCommand
     {
         _leaveAt.Clear(); _closed.Clear(); if (Over) return; foreach (var v in _view.Ships)
         {
-            var s = _s.Ships[v.Id]; string held = v.HeldBy is int by ? $"Held by {(Yours(by) ? "your" : "the")} {_log.Ships[by].Class}" : null; var goes = Goes(v.Id); if (!Here(s) || goes == null && held == null) continue; var going = goes ?? default; bool counts = held == null && going.Counts, byEdge = going.Edge || going.Kept; var at = s.Flight.Place(_clock) with { Y = 0 }; float edge = SpaceScene.SideRing(s.Kind), r = edge - 9 * Pixel(), rim; if (r < s.Kind.Length * RingWide) r = edge * (s.Kind.Length > 600 ? 1.07f : 1) + 8 * Pixel(); rim = Math.Max(r, edge); var ink = s.You ? Way * 1.4f : Foe * 1.6f;
+            var s = _s.Ships[v.Id]; string held = v.HeldBy is int by ? $"Held by {(Yours(by) ? "your" : "the")} {_log.Ships[by].Class}" : null; var goes = Goes(v.Id); if (!Here(s) || goes == null && held == null) continue; var going = goes ?? default; bool counts = held == null && going.Counts, byEdge = going.Edge || going.Kept; var at = s.Flight.Place(_clock); float edge = SpaceScene.SideRing(s.Kind), r = edge - 9 * Pixel(), rim; if (r < s.Kind.Length * RingWide) r = edge * (s.Kind.Length > 600 ? 1.07f : 1) + 8 * Pixel(); rim = Math.Max(r, edge); var ink = s.You ? Way * 1.4f : Foe * 1.6f;
             if (counts) { _closed[v.Id] = going.Share(CountsFor); float from = Mathf.DegToRad(_eye.Turn), to = Mathf.Tau * going.Share(CountsFor); _over.Circle(at, r, ink * 0.22f, 1.4f); if (to > 0.03f) _over.Circle(at, r, ink, s.You ? 2.6f : 3.4f, from, from + to); }
             if (held == null && s.You && !counts && !byEdge && !NearlyOut(v.Id) || !InPicture(v.Id)) continue; // his own: the seconds stand at the end of its way, as long as that is not in its ring
             // above the ring; below it, and then beside it, where a name or a panel lies there

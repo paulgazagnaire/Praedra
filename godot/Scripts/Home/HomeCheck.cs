@@ -44,6 +44,9 @@ public partial class HomeCheck : Node
             string game = ""; int games = 0; main.AskedForGame = (side, preset, rules) => { games++; game = $"{side} {preset} {rules}"; }; Hit(Key.Enter); _wait = 3; yield return true; Check("Enter starts that game: " + game, games == 1 && game == "Collective Hard Classic");
             Press(Spot(Word("Start"))); _wait = 3; yield return true; Check("so does the button", games == 2); Press(size * new Vector2(0.2f, 0.3f), true); _wait = 3; yield return true; Check("two clicks on a face start with that side: " + game, games == 3 && game == "Hand Hard Classic"); main.AskedForGame = null;
             Press(Spot(Word("Back"))); _wait = 3; yield return true; Check("Back leads home", Word("Quit") != null); foreach (bool b in Risen()) yield return b; Take("home again");
+            // a slot saved a minute after the autosave
+            string note = ProjectSettings.GlobalizePath(GameBoot.SlotPath(1)) + ".meta"; var part = System.IO.File.ReadAllText(note).Trim().Split('|'); part[3] = $"{long.Parse(part[3]) + 60}"; System.IO.File.WriteAllText(note, string.Join('|', part));
+            main.BackToMenu(); _wait = 4; yield return true; string goes = (Word("Continue") as MenuWord)?.Small; Check("Continue goes on with the save written last: " + goes, GameBoot.LastSave() == GameBoot.SlotPath(1) && goes == "The Hand, day 180");
         }
         finally { GameBoot.SaveSlot = kept; GameBoot.AutoSaveSlot = auto; if (System.IO.Directory.Exists(home)) System.IO.Directory.Delete(home, true); }
     }

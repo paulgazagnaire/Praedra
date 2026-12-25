@@ -126,8 +126,9 @@ public sealed class SpaceData
             if (!statRow.TryGetValue(name, out int s) || !capRow.TryGetValue(name, out int c)) throw new DataLoadException($"{ships.Where(r)}: '{name}' is not a ship class.");
             int burn = ships.GetInt(r, "burn_ticks"), quarter = ships.GetInt(r, "quarter_turn_ticks"), length = ships.GetInt(r, "length_m");
             if (burn < 1 || quarter < 10 || length < 1) throw new DataLoadException($"{ships.Where(r)}: numbers must be above 0.");
-            // rule: m7-space-battle §3: metres a second = micrometres a tick / 100,000
-            long top = (p.SpeedBaseMps + (long)p.SpeedPerPointMps * stats.GetInt(s, "sublight")) * 100_000;
+            // rule: m7-space-battle §3: metres a second = micrometres a tick / 100,000, and the share of it that Paul gave them
+            long top = (p.SpeedBaseMps + (long)p.SpeedPerPointMps * stats.GetInt(s, "sublight")) * 1_000 * p.ShipSpeedPercent;
+            quarter = quarter * 100 / p.ShipTurnPercent;
             int ramp = Math.Max(1, quarter * p.SwingRampPercent / 100);
             int rate = SpaceMath.QuarterTurn / (quarter - ramp);
             var (sideOn, good, longest) = Strength(guns, name, p);
