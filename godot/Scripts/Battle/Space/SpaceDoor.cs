@@ -175,7 +175,7 @@ public partial class SpaceDoor : Control
 
     void WriteGo(SpacePane p)
     {
-        const float W = 300, H = 56; var box = new Rect2(Mid - W / 2, Wide.Y - 104, W, H); bool can = _why == "", over = _over == "go"; p.Box = box; var halo = new Vector2(150, 7); _shine.Position = box.Position - halo; _shine.Size = box.Size + 2 * halo; _shineInk.SetShaderParameter("box", box.Size); _shineInk.SetShaderParameter("halo", halo); _shineInk.SetShaderParameter("points", Points); _shineInk.SetShaderParameter("much", can ? over ? 1.5f : 1f : 0f);
+        const float W = 300, H = 56; var box = new Rect2(Mid - W / 2, Wide.Y - 104, W, H); bool can = _why == "", over = _over == "go"; p.Box = box; var halo = new Vector2(150, 3); _shine.Position = box.Position - halo; _shine.Size = box.Size + 2 * halo; _shineInk.SetShaderParameter("box", box.Size); _shineInk.SetShaderParameter("halo", halo); _shineInk.SetShaderParameter("points", Points); _shineInk.SetShaderParameter("much", can ? over ? 1.5f : 1f : 0f);
         p.Frame(box, can ? over ? Pulse1 : Ui.You : Line1); p.Words(Mid, box.Position.Y + 11, "To battle", can ? Colors.White : Look.Dim, 32, middle: true); if (can) { p.Words(box.End.X - 8, box.End.Y - 24, "Enter", Pulse1, right: true); p.Spots.Add(new(box, "go", 0)); } else p.Words(Mid, box.Position.Y - 22, _why, Amber, middle: true);
     }
     static readonly Color Pulse1 = new("a9cfe5");

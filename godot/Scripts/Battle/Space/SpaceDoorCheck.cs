@@ -108,7 +108,7 @@ public partial class SpaceDoorCheck : Node
     IEnumerable<bool> Page()
     {
         string only = Opt("only"); bool Do(string part) => only == "" || only.Split(',').Contains(part); double from = Time.GetTicksMsec(); foreach (bool b in Drawn()) yield return b; GD.Print($"     drawn after {(Time.GetTicksMsec() - from) / 1000:0.0} s; {Door.Classes.Length} classes, {Door.Fights.Length} fights"); GD.Print($"     found: {Said(Door.Now)}"); foreach (bool b in Shot("first")) yield return b;
-        Check("the first fight is chosen and the button can be pressed", Door.Fights.Length > 0 && Door.Now.Fight == Door.Fights[0].Id && Door.Why == "" && Door.At("go") != null);
+        if (Opt("keep") == "") Check("the first fight is chosen and the button can be pressed", Door.Fights.Length > 0 && Door.Now.Fight == Door.Fights[0].Id && Door.Why == "" && Door.At("go") != null);
         if (Do("places")) for (int i = 0; i < DoorStandIns.Places.Length; i++)
             {
                 string id = DoorStandIns.Places[i].Id, was = Door.Now.Place; foreach (bool b in On("place", i)) yield return b; bool there = System.IO.File.Exists(System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data", "design", "space-maps", id + ".csv")); Check($"{id}: a click goes there", there ? Door.Now.Place == id : Door.Now.Place == was, there ? "" : "not there yet"); if (!there) continue; double t = Time.GetTicksMsec(); foreach (bool b in Drawn()) yield return b; GD.Print($"     {id} after {(Time.GetTicksMsec() - t) / 1000:0.0} s; {(Door.Why == "" ? "room for all" : Door.Why)}"); _until = 0.4; yield return true; foreach (bool b in Shot(id)) yield return b;
