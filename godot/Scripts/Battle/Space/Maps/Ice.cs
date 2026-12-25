@@ -35,7 +35,8 @@ public sealed class Ice : SpaceMap
 
     /// <summary>A piece lies between two cracks (degrees from the east over the north). Peaks: towers of ice pushed up on it, kilometres high. Shift: how far it has gone from its place, kilometres east and north; Turn: degrees; Snow: 1 all under snow, -1 swept bare; Lean: degrees it is tilted, about which side.</summary>
     sealed record Piece(float From, float To, float East, float North, float Turn = 0, float Lean = 0, float About = 0, float Peaks = 0, float Snow = 0);
-    static readonly Piece[] Pieces = [new(0, 90, 1.10f, 0.62f, -2, Peaks: 0.13f), new(90, 150, -1.10f, 1.02f, 3, Snow: 1), new(150, 210, -1.42f, 0, -1.5f, Peaks: 0.20f), new(210, 270, -1.08f, -1.00f, -3, 6.5f, 200, Snow: -1), new(270, 318, 1.08f, -0.86f, 2), new(318, 360, 1.36f, -0.60f, -1)];
+    // An Edict (2,964 m) turns only where 1.6 km are free on each side of its middle. In its 22 km field the street from start to start and one branch to each side, south of the west and of the east floe, have that: nothing may stand in the square. In the 15 km field every street is at least 1.3 km wide: at 1.02 km a Mandate (900 m) went in and could not turn any more.
+    static readonly Piece[] Pieces = [new(0, 90, 1.15f, 0.90f, -2, Peaks: 0.13f), new(90, 150, -1.15f, 1.49f, 3, Snow: 1), new(150, 210, -1.54f, 0, -1.5f, Peaks: 0.20f), new(210, 270, -1.13f, -1.40f, -3, 6.5f, 200, Snow: -1), new(270, 318, 1.18f, -1.26f, 2), new(318, 360, 1.56f, -0.50f, -1)];
 
     static float Shore(Vector2 whole, Piece k)
     {
@@ -55,7 +56,7 @@ public sealed class Ice : SpaceMap
             floes[i] = new SpaceBody(form, BodyStuff.Ice, new Vector3(middle.X + k.East, k.Lean > 0 ? -0.015f : -0.008f, -middle.Y - k.North) * 1000, 1000, new Vector3(lean * MathF.Sin(about), Mathf.DegToRad(k.Turn), -lean * MathF.Cos(about))) { Kind = "large", Look = Look };
         });
         foreach (var f in floes) yield return f;
-        (float x, float z, float size, int f)[] few = [(-6500, -2900, 380, 0), (-6400, 3100, 340, 1), (6700, -2300, 330, 2), (6650, 2100, 360, 0), (-4500, -5500, 300, 3), (-4300, 5600, 320, 2), (4700, -5400, 340, 1), (4800, 5300, 300, 3), (-2300, -6000, 130, 1), (-2500, 5900, 130, 0), (2900, -6100, 120, 2), (2800, 6200, 130, 1), (-650, -600, 95, 2), (800, 500, 110, 0), (-300, 900, 70, 1)]; int n = 0;
+        (float x, float z, float size, int f)[] few = [(-6500, -2900, 380, 0), (-6400, 3100, 340, 1), (6700, -2300, 330, 2), (6650, 2100, 360, 0), (-4500, -5500, 300, 3), (-4600, 5300, 320, 2), (4700, -5400, 340, 1), (5600, 4750, 300, 3), (-2300, -6000, 130, 1), (-2500, 5900, 130, 0), (2900, -6100, 120, 2), (2800, 6200, 130, 1), (-6050, -3500, 95, 2), (6250, -2900, 110, 0), (-6000, 3750, 70, 1)]; int n = 0;
         foreach (var (x, z, size, f) in few) { yield return new SpaceBody(bergs[size > 180 ? f : f + 4], BodyStuff.Ice, new Vector3(x, -0.1f * size, z), size, new Vector3(0.25f * MathF.Sin(n * 1.7f), n * 2.1f, 0.25f * MathF.Cos(n * 2.3f))) { Kind = size > 180 ? "medium" : "small", Look = Look }; n++; }
     }
 
