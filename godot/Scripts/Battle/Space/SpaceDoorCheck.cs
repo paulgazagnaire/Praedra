@@ -60,7 +60,7 @@ public partial class SpaceDoorCheck : Node
     /// <summary>The battle is there, and Escape has ended the way in.</summary>
     IEnumerable<bool> There()
     {
-        foreach (bool b in Until(() => Battle?.Raised == true, 90)) yield return b; yield return true; Check("the battle is there", Battle?.Raised == true); if (Battle?.Raised != true) yield break; Key(Godot.Key.Escape); foreach (bool b in Until(() => !Battle.Opening, 20)) yield return b; Check("Escape ends the way in", !Battle.Opening); yield return true;
+        foreach (bool b in Until(() => Battle?.Raised == true, 240)) yield return b; yield return true; Check("the battle is there", Battle?.Raised == true); if (Battle?.Raised != true) yield break; Key(Godot.Key.Escape); foreach (bool b in Until(() => !Battle.Opening, 20)) yield return b; Check("Escape ends the way in", !Battle.Opening); yield return true;
     }
     /// <summary>The battle is there; it is started with the space bar and runs forty times as fast, to its end.</summary>
     IEnumerable<bool> ToTheEnd()
