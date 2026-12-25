@@ -10,8 +10,8 @@ public sealed partial class ComputerAdmiral
     private const long GripSpareMm = 1_000_000;    // somebody who leaves so far beyond the reach of a beam is still worth flying after
 
     /// <summary>
-    /// The field: by itself it goes on when somebody in sight wants to leave; the admiral switches it on as soon as it is winning and has lost sight of them, and off when the ship is alone and hunted.
-    /// rule: m7-space-battle §21, §30.6
+    /// The field: it is on while anybody is on the way out, also when the ship is alone and an enemy near it: that is the moment it is there for. Else it is left to itself; the admiral switches it on as soon as it
+    /// is winning and has lost sight of them, and off when the ship is alone and hunted. rule: m7-space-battle §21, §30.6
     /// </summary>
     private void Fields()
     {
@@ -22,7 +22,8 @@ public sealed partial class ComputerAdmiral
             long own = _p.Own.Sum(x => Left(x.Class, x.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
             bool hunted = _p.Seen.Exists(f => Picture.Far(s.Motion, f.M) < HuntedMm) && !_p.Big.Exists(x => x.Id != s.Id && Picture.Far(s.Motion, x.Motion) < HuntedMm);
             bool stops = Cause is { Kind: SpaceTaskKind.Escort } task && !Guards(task); // the task is that nobody leaves
-            var want = stops ? FieldSwitch.On : hunted ? FieldSwitch.Off : _stage != Stage.Approach && _p.Seen.Count == 0 && foes > 0 && own * 100 > foes * WinningPercent ? FieldSwitch.On : FieldSwitch.Self;
+            bool runs = _p.Foes.Exists(f => f.Leaving);
+            var want = stops || runs ? FieldSwitch.On : hunted ? FieldSwitch.Off : _stage != Stage.Approach && _p.Seen.Count == 0 && foes > 0 && own * 100 > foes * WinningPercent ? FieldSwitch.On : FieldSwitch.Self;
             if (field.Switch != want) _orders.Add(SpaceOrder.Field(s.Id, want));
         }
     }

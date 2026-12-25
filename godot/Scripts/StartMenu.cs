@@ -49,11 +49,11 @@ public partial class StartMenu : Control
 
     static string Line(string info) => "The " + info; // a save's line begins with its side: "Hand, day 120, Medium"
     /// <summary>What Continue goes on with: "The Hand, day 214, 100 worlds" (a save from before the worlds were written down says no number).</summary>
-    static string Last(string info) => Line(string.Join(',', info.Split("  ·  ")[0].Split(',').Take(2))) + (GameBoot.SlotWorlds(GameBoot.AutoSaveSlot) switch { null => "", 1 => ", 1 world", var n => $", {n} worlds" });
+    static string Last(string path) => Line(string.Join(',', GameBoot.SlotInfo(path).Split("  ·  ")[0].Split(',').Take(2))) + (GameBoot.SlotWorlds(path) switch { null => "", 1 => ", 1 world", var n => $", {n} worlds" });
     void Home()
     {
         var page = Page(); if (_sides != null) { _sides.QueueFree(); _sides = null; } if (_light != null) { _light.Visible = true; _light.Shade(false); }
-        var words = new System.Collections.Generic.List<MenuWord>(); if (GameBoot.SlotInfo(GameBoot.AutoSaveSlot) is string auto) words.Add(new MenuWord("Continue", () => LoadRequested?.Invoke(GameBoot.AutoSaveSlot), Last(auto)));
+        var words = new System.Collections.Generic.List<MenuWord>(); if (GameBoot.LastSave() is string last) words.Add(new MenuWord("Continue", () => LoadRequested?.Invoke(last), Last(last)));
         words.Add(new MenuWord("New game", NewGame)); bool any = false; for (int n = 1; n <= GameBoot.Slots; n++) any |= GameBoot.SaveExists(GameBoot.SlotPath(n)); if (any) words.Add(new MenuWord("Load game", Saves));
         words.Add(new MenuWord("Space battle", () => BattleTestRequested?.Invoke(), name: "Battle test mode")); /* what its checks call it */ words.Add(new MenuWord("Quit", () => QuitRequested?.Invoke())); Words(page, words.ToArray());
         // BitPotion is free for whoever names its maker (CC BY)

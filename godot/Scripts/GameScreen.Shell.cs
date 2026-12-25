@@ -466,7 +466,7 @@ public partial class GameScreen
     /// <summary>How long the mouse rests on a dot before its card shows: crossing the map no longer flashes a card at every dot.</summary>
     const double HoverRest = 0.4;
     double _hoverWait;
-    int _hoverAt = -1;
+    int _hoverAt = -1, _hoverDay = -1;
 
     /// <summary>The card for the dot under the mouse (null: none). Its words are set at once; the card itself shows after a short rest
     /// on the same dot (Paul 2026-11-18, pick 8).</summary>
@@ -480,10 +480,11 @@ public partial class GameScreen
 
     void TickHover(double delta)
     {
+        if (_hoverCard.Visible && _hoverAt >= 0 && S.Game.Day != _hoverDay) { _hoverDay = S.Game.Day; string now = HoverText(_hoverAt); if (now != _hoverLabel.Text) { _hoverLabel.Text = now; PlaceHover(); } }   // days pass under a still mouse (QA-211)
         if (_hoverAt < 0 || _hoverCard.Visible || string.IsNullOrEmpty(_hoverLabel.Text)) return;
         _hoverWait -= delta;
         if (_hoverWait > 0) return;
-        _hoverCard.Visible = true;
+        _hoverCard.Visible = true; _hoverDay = S.Game.Day;
         PlaceHover();
     }
 
