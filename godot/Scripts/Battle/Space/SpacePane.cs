@@ -15,7 +15,7 @@ public sealed partial class SpacePane : Control
     /// <summary>Something on it that can be pressed or pointed at: its name, and the ship or the number it stands for.</summary>
     public readonly record struct Spot(Rect2 Box, string Name, int Of);
 
-    List<Piece> _now = new(64), _drawn = new(64); readonly ShaderMaterial _words; public readonly List<Spot> Spots = new(); float _lit;
+    List<Piece> _now = new(64), _drawn = new(64); readonly ShaderMaterial _words; public readonly List<Spot> Spots = new(); float _lit, _points = 1;
     /// <summary>It is to be there.</summary>
     public bool On { get; private set; }
     /// <summary>How much of it is there: it comes and goes within a fifth of a second.</summary>
@@ -42,7 +42,7 @@ public sealed partial class SpacePane : Control
     public void Tell(bool on, float dt, float points, Action<SpacePane> write)
     {
         On = on; _lit = Mathf.MoveToward(_lit, on ? 1 : 0, dt / Takes); if (on) { _now.Clear(); Spots.Clear(); write(this); if (!Same()) { (_now, _drawn) = (_drawn, _now); QueueRedraw(); } }
-        Visible = _lit > 0; MouseFilter = Holds && on ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore; if (Visible) { _words.Put("lit", _lit * Stands); _words.Put("points", points); }
+        Visible = _lit > 0; MouseFilter = Holds && on ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore; if (points != _points) { _points = points; QueueRedraw(); } if (Visible) { _words.Put("lit", _lit * Stands); _words.Put("points", points); }
     }
     bool Same() { if (_now.Count != _drawn.Count) return false; for (int i = 0; i < _now.Count; i++) if (_now[i] != _drawn[i]) return false; return true; }
 
@@ -68,7 +68,7 @@ public sealed partial class SpacePane : Control
             {
                 case What.Fill: DrawRect(p.At, p.Ink); break;
                 case What.Frame: DrawRect(new Rect2(p.At.Position + Vector2.One * 0.5f, p.At.Size - Vector2.One), p.Ink, false, 1); break;
-                case What.Words: DrawString(Ui.WinFace, p.At.Position + new Vector2(0, p.Wide == Letters ? 15 : 27), p.Text, HorizontalAlignment.Left, -1, (int)p.Wide, p.Ink); break;
+                case What.Words: DrawString(Ui.WinFace, ((p.At.Position + new Vector2(0, p.Wide == Letters ? 15 : 27)) * _points).Round() / _points, /* on whole pixels of the screen, or the last row of the letters is cut off */ p.Text, HorizontalAlignment.Left, -1, (int)p.Wide, p.Ink); break;
                 case What.Picture: DrawTextureRect((Texture2D)p.Of, p.From > 0 ? new Rect2(p.At.Position, new Vector2(-p.At.Size.X, p.At.Size.Y)) : p.At, false, p.Ink); break;
                 case What.Line: DrawLine(p.At.Position, p.At.End, p.Ink, p.Wide); break;
                 case What.Arc: { int n = Math.Max(4, (int)(Math.Abs(p.To - p.From) / 4)); var line = new Vector2[n + 1]; for (int i = 0; i <= n; i++) line[i] = On1(p, i / (float)n); DrawPolyline(line, p.Ink, p.Wide, true); break; }

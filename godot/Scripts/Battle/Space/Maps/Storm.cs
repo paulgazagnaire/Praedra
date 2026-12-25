@@ -16,12 +16,12 @@ public sealed class Storm : SkyPlace
     public override GasLook Gas => null; // the sky under it says it all; the sheet cost a third of the picture
     public override bool Pebbles => false;
 
-    static CloudLook Head(int seed, float high, params (float X, float Z, float R)[] rounds) => new(rounds) { Form = CloudLook.Shape.Tower, Seed = seed, High = high, Hard = 1.5f, Coarse = 0.50f, Grain = 0.55f, Thick = 1.4f, Uneven = 0.40f, Lightning = 4, Bolt = new(0.80f, 0.82f, 1.0f), Lit = new(1.44f, 1.24f, 1.00f), Edge = new(0.30f, 0.29f, 0.50f), Body = new(0.036f, 0.030f, 0.098f), Deep = new(0.0060f, 0.0058f, 0.0250f) };
+    static CloudLook Head(int seed, float high, params (float X, float Z, float R)[] rounds) => new(rounds) { Form = CloudLook.Shape.Heap, Heads = CloudLook.Filled(rounds), Seed = seed, High = high, Hard = 2.5f, Coarse = 0.90f, Grain = 0.50f, Thick = 1.3f, Uneven = 0.55f, Sky = 1, Wind = new(0.24f, 0.30f), Loose = 1, Lightning = 4, Bolt = new(0.66f, 0.72f, 1.20f), Lit = new(1.32f, 1.13f, 0.92f), Edge = new(0.30f, 0.29f, 0.50f), Body = new(0.064f, 0.054f, 0.160f), Deep = new(0.0090f, 0.0086f, 0.0360f) };
     /// <summary>The west wall breaks up into thunderheads of every height; the east wall is one long bank that bends round the eye.</summary>
     public override IEnumerable<CloudLook> Clouds() =>
     [
         Head(11, 620, (-3500, -3000, 480), (-2950, -2350, 760)), Head(17, 1050, (-2350, -1250, 900), (-2700, -500, 520)), Head(23, 360, (-2350, 150, 430), (-1850, 650, 560), (-1500, 1250, 400)), Head(31, 800, (-1500, 2250, 660), (-1950, 2850, 380)),
-        Head(12, 430, (900, -2900, 380), (1500, -2350, 560), (2150, -1700, 640), (2600, -850, 700), (2800, 100, 640), (2700, 1000, 720), (2350, 1850, 560), (1950, 2600, 430)) with { Uneven = 0.25f, Lightning = 3 },
+        Head(12, 480, (900, -2900, 380), (1500, -2350, 560), (2150, -1700, 640), (2600, -850, 700), (2800, 100, 640), (2700, 1000, 720), (2350, 1850, 560), (1950, 2600, 430)) with { Tops = [1.4f, 1.9f, 1.0f, 0.75f, 1.35f, 1.05f, 0.65f, 0.45f], Uneven = 0.35f, Lightning = 3 },
     ];
 
     // ---------------------------------------------------------------- the deck of cloud: kilometres, x right, z towards a camera at 0 degrees

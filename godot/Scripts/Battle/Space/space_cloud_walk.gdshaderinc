@@ -10,6 +10,8 @@ uniform float hard = 1.7;
 uniform float grain = 1.0; // how much of its nearest detail it shows
 uniform vec2 wind = vec2(0.0); // which way it is torn (x, z), and how much
 uniform float up = 7.5; // how high it stands over the ships
+uniform float down = 6.4; // how deep its foot reaches under them
+uniform float loose = 0.0; // how far its foot dissolves into the haze under the field: 1: up to the ships' plane
 uniform vec3 lit = vec3(0.24, 0.38, 0.30);
 uniform vec3 body = vec3(0.030, 0.066, 0.056);
 uniform vec3 deep = vec3(0.006, 0.017, 0.016);
@@ -17,6 +19,7 @@ uniform vec3 edge = vec3(0.10, 0.36, 0.33); // where it is thin
 uniform vec3 glow = vec3(0.0);
 uniform vec3 bolt = vec3(0.85, 0.80, 1.0);
 uniform vec4 flash = vec4(0.0); // where and how bright
+uniform float sky = 0.0; // over 0: the block's b says how much of the sky a spot sees, and its shaded side goes by that so far
 uniform float threads = 0.0;    // 1: its nearest detail is threads, not billows
 uniform float thick = 1.35;     // how much a unit of it hides
 uniform vec4 ships[24];         // every ship the player sees: where (units), and how far from its middle the cloud is thin
@@ -41,7 +44,7 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 	float jitter = fract(52.9829189 * fract(dot(floor(point), vec2(0.06711056, 0.00583715))));
 	float ds = clamp(0.0045 * length(at - eye), 0.62, 1.5); // far away a longer step is as good
 	float t = t0 + ds * jitter, through = 1.0;
-	int edge_at = hard > 2.0 ? 0 : 2; // a hard cloud: 0 outside, 1 looks once more half a step earlier, 2 inside. Its edge is then found twice as well as the steps are long
+	int edge_at = hard > 2.0 ? 0 : 2; float was = -1.0, came = ds; // a hard cloud: 0 outside, 1 goes back to where the line of sight entered it, 2 inside. Found from how thick it is before and after; else its slopes would show the steps as lines like those on a map
 	float toward = pow(max(dot(d, sun_dir), 0.0), 3.0); // thin edges shine when one looks towards the sun
 	vec3 c = vec3(0.0), sun_c = sun_colour * 3.0 * (1.0 + 0.8 * toward);
 	vec3 per = 0.5 / half_size;
@@ -50,23 +53,29 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 		vec3 p = eye + d * t;
 		vec4 v = textureLod(block, (p - at) * per + 0.5, 0.0);
 		float q = (v.r - 0.5) * 2.5;
-		if (q <= -0.15) { if (edge_at == 1) { t += 0.5 * ds; edge_at = 2; } else { t += max(v.a * SKIP, ds); if (hard > 2.0) edge_at = 0; } continue; }
+		if (q <= -0.15) { if (edge_at == 1) { t += 0.3 * ds; edge_at = 2; } else { came = max(v.a * SKIP, ds); t += came; was = q; if (hard > 2.0) edge_at = 0; } continue; }
 		vec3 o = p - vec3(wind.x, 0.0, wind.y) * dot(p.xz, wind) * 0.70; vec2 f2 = textureLod(fine_map, o * 0.083, 0.0).rg; // drawn out along the wind
 		float fine = mix(f2.r, f2.g, threads * 0.45);
 		if (threads > 0.0) fine = mix(fine, textureLod(fine_map, o * vec3(0.031, 0.037, 0.029) + fine * 0.05, 0.0).g * 1.15, 0.55); // long wisps, bent by the small ones
 		float raw = fine; fine = mix(0.42, fine, grain);
-		q = clamp((q + (fine - 0.42) * mix(0.30, 0.62, threads)) * hard, 0.0, 1.0);
-		if (q <= 0.004) { if (edge_at == 1) { t += 0.5 * ds; edge_at = 2; } else { t += ds; if (hard > 2.0) edge_at = 0; } continue; }
-		if (edge_at == 0) { t -= 0.5 * ds; edge_at = 1; continue; }
+		float foot = loose > 0.0 ? 1.0 - smoothstep(-down, down * (loose - 1.0) + 0.01, p.y + (fine - 0.42) * 3.0) : 0.0; // threads that hang out of it, thinner the deeper they are
+		float now = q + (fine - 0.42) * (mix(0.30, 0.62, threads) + 0.9 * foot) - 0.35 * foot; q = clamp(now * hard * (1.0 - 0.75 * foot), 0.0, 1.0);
+		if (q <= 0.004) { if (edge_at == 1) { t += 0.3 * ds; edge_at = 2; } else { t += ds; came = ds; was = now; if (hard > 2.0) edge_at = 0; } continue; }
+		if (edge_at == 0) { t -= min(came, 1.5 * ds) * clamp(now / (now - min(was, 0.0) + 0.001), 0.0, 1.0); edge_at = 1; continue; }
 		t += ds; edge_at = 2;
 		float s = v.g * sqrt(v.g) * (0.45 + 1.0 * fine) * mix(0.10, 1.45, smoothstep(-0.75, 0.75, dot(p.xz - at.xz, across))); // the side towards the sun is the bright one
 		float high = clamp(p.y / up * 0.5 + 0.5, 0.0, 1.0);
-		float g = v.b * v.b;
+		float g = sky > 0.0 ? 0.0 : v.b * v.b, open = mix(1.0, 0.12 + 1.75 * v.b * v.b, sky);
 		vec3 hue = mix(edge, lit, smoothstep(0.05, 0.75, q));
-		vec3 li = sun_c * hue * s + mix(deep, body, clamp(0.25 + 0.55 * high + 0.9 * (fine - 0.5), 0.0, 1.0)) + glow * g * (0.30 + 1.2 * fine) * (0.7 + 2.2 * g);
-		if (flash.w > 0.0) { vec3 e = (p - flash.xyz) * 0.066; float r2 = dot(e, e); li = li * (1.0 - 0.55 * flash.w) + bolt * flash.w * (5.0 * exp(-r2 * 2.6) + 0.75 * exp(-r2 * 0.65)) * mix(1.25, 0.40, smoothstep(0.25, 0.70, raw)); } // lit from inside: its heads stand dark before the light, the clefts between them glow
+		vec3 li = sun_c * hue * s + mix(deep, body, clamp(0.25 + 0.55 * high + 0.9 * (fine - 0.5), 0.0, 1.0)) * open + glow * g * (0.30 + 1.2 * fine) * (0.7 + 2.2 * g);
+		if (flash.w > 0.0) { // lit from inside: its heads stand dark before the light, the clefts between them glow
+			vec3 e = (p - flash.xyz) * 0.066; float r2 = dot(e, e), cleft = mix(1.25, 0.40, smoothstep(0.25, 0.70, raw));
+			float near = 5.0 * exp(-r2 * 2.6) + 0.75 * exp(-r2 * 0.65), dim = 0.55;
+			if (sky > 0.0) { float deep_in = 1.0 - smoothstep(0.10, 0.68, v.b + 0.35 * (raw - 0.42)); near = 4.5 * exp(-r2 * 1.7) + 2.4 * exp(-r2 * 0.38); cleft = (0.03 + 3.4 * deep_in * deep_in) * (0.35 + 0.65 * through); dim = 0.55 + 0.45 * exp(-r2 * 0.30); } // what sees little of the sky lies deep between the heads
+			li = mix(li, (body * 0.45 + li * 0.10) * sky, min(dim * flash.w * (1.0 + sky), 0.94)) + bolt * flash.w * near * cleft;
+		}
 #ifndef NO_FIRE_LIGHT
-		if (through > 0.4) li += (body * 6.0 + lit) * fire_light(p.xz) * (0.55 - 0.50 * min(flash.w, 1.0)); // the light its own flash throws on the ships must not paint it flat
+		if (through > 0.4) li += (body * 6.0 + lit) * fire_light(p.xz) * (sky > 0.0 ? 0.40 * v.b * v.b * (1.0 - min(flash.w * 5.0, 1.0)) : 0.55 - 0.50 * min(flash.w, 1.0)); // the light its own flash throws on the ships must not paint it flat
 #endif
 		float al = 1.0 - exp(-q * ds * thick);
 		c += through * al * li;

@@ -4,12 +4,13 @@ using Praedra.Core.SpaceBattle;
 /// What becomes of those who fled: battles between two computer players at every place in turn, and where some got away, the chase. Says how many of the hunted ships are destroyed, which is
 /// what `HotDriveTicks` is set by: about half when the hunter plays well, a third when it only clicks. Count again when ships, guns or the retreat have changed. rule: m7-pursuit §C4
 /// </summary>
-internal sealed record Chases(int Battles, int Fought, int Hunted, int Destroyed, int OwnLost, int AllGone, int AllAway, int[] Seconds, int[] FirstShell)
+internal sealed record Chases(int Battles, int Fought, int Hunted, int Destroyed, int OwnLost, int AllGone, int AllAway, int[] Seconds, int[] FirstShell, int[] Quick)
 {
     private const int Soon = 20; // seconds: the hunter's first shell should be under way by then. rule: m7-pursuit §C3
 
     public override string ToString() => $"{Battles} battles, {Fought} chases: {Destroyed} of {Hunted} hunted ships destroyed ({100 * Destroyed / Math.Max(1, Hunted)} of 100), the hunters lost {OwnLost}; "
-        + $"nobody got away {AllGone} times, everybody {AllAway} times; {Of(Seconds)} s long; the hunter's first shell after {Of(FirstShell)} s, within {Soon} s in {FirstShell.Count(s => s <= Soon)}";
+        + $"nobody got away {AllGone} times, everybody {AllAway} times; {Of(Seconds)} s long; the hunter's first shell after {Of(FirstShell)} s, within {Soon} s in {FirstShell.Count(s => s <= Soon)}"
+        + $"; over within 30 s with everybody caught {Quick.Length} times, the others {Of(Seconds.Where((_, i) => !Quick.Contains(i)).ToArray())} s long";
 
     /// <summary>The shortest, the one in the middle and the longest.</summary>
     private static string Of(int[] s) => s.Length == 0 ? "-" : $"{s.Min()}/{s.Order().ElementAt(s.Length / 2)}/{s.Max()}";
@@ -23,13 +24,13 @@ internal sealed record Chases(int Battles, int Fought, int Hunted, int Destroyed
     /// Battle k has the place, the fleets, the start and the dice of its number, and is led by the simple enemy on both sides. The chase after it is fought once for each trial.
     /// </summary>
     /// <param name="hunted">Who leads the hunted until they leave, by side and dice.</param>
-    public static IEnumerable<(string Name, Chases Sum)> Count(string design, SpaceData data, int first, int last, Trial[] trials, Func<int, ulong, ISpaceCommander?> hunted, Action<string>? each = null)
+    public static IEnumerable<(string Name, Chases Sum)> Count(string design, SpaceData data, int first, int last, Trial[] trials, Func<int, ulong, ISpaceCommander?> hunted, Action<string>? each = null, int drawn = 0)
     {
         var places = SpaceGround.All(design);
         var all = new One?[trials.Length, last - first + 1];
         Parallel.For(first, last + 1, k =>
         {
-            var b = FirstFight.Play(SpaceScene.Of(places[k % places.Length], Fleet(Hand[k % 3]), Fleet(Collective[k / 3 % 3]), -1, (ulong)k, data), data, (ulong)k, new SimpleEnemy(0), null, new RaidEnemy());
+            var b = FirstFight.Play(SpaceScene.Of(places[k % places.Length], drawn > 0 ? Drawn(data, 0, drawn, k) : Fleet(Hand[k % 3]), drawn > 0 ? Drawn(data, 1, drawn, k) : Fleet(Collective[k / 3 % 3]), -1, (ulong)k, data), data, (ulong)k, new SimpleEnemy(0), null, new RaidEnemy());
             int hunter = b.Result!.Winner;
             if (hunter < 0 || !SpaceChase.Can(b, hunter)) return;
             var chase = SpaceChase.Start(b, hunter, SpaceChase.Refuge(places, b, 1), (ulong)k);
@@ -45,12 +46,20 @@ internal sealed record Chases(int Battles, int Fought, int Hunted, int Destroyed
         return trials.Select((t, i) =>
         {
             var o = Enumerable.Range(0, last - first + 1).Select(k => all[i, k]).OfType<One>().ToArray();
-            return (t.Name, new Chases(last - first + 1, o.Length, o.Sum(x => x.Hunted), o.Sum(x => x.Destroyed), o.Sum(x => x.OwnLost), o.Count(x => x.Destroyed == x.Hunted), o.Count(x => x.Destroyed == 0), o.Select(x => x.Seconds).ToArray(), o.Select(x => x.FirstShell).ToArray()));
+            return (t.Name, new Chases(last - first + 1, o.Length, o.Sum(x => x.Hunted), o.Sum(x => x.Destroyed), o.Sum(x => x.OwnLost), o.Count(x => x.Destroyed == x.Hunted), o.Count(x => x.Destroyed == 0), o.Select(x => x.Seconds).ToArray(), o.Select(x => x.FirstShell).ToArray(), o.Select((x, k) => (x, k)).Where(x => x.x.Destroyed == x.x.Hunted && x.x.Seconds <= 30).Select(x => x.k).ToArray()));
         });
     }
 
     /// <summary>What one chase came to.</summary>
     private sealed record One(int Hunted, int Destroyed, int OwnLost, int Seconds, int FirstShell);
+
+    /// <summary>Any ships of a side, one to so many of them, as somebody puts them together who tries things out: transports and carriers too.</summary>
+    private static SpaceFleet Drawn(SpaceData data, int side, int most, int k)
+    {
+        var rng = new Praedra.Core.Clock.GameRng((ulong)(2 * k + side) * 7919 + 13);
+        var of = data.Classes.Where(c => c.Fighter == null && c.Side == side).Select(c => c.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        return SpaceFleet.Of(Enumerable.Range(0, rng.NextInt(1, most)).Select(_ => of[rng.NextInt(0, of.Length - 1)]).ToArray());
+    }
 
     private static SpaceFleet Fleet(string ships) => SpaceFleet.Of(ships.Split(','));
 }

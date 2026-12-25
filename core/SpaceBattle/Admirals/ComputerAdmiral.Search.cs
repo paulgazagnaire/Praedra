@@ -21,6 +21,7 @@ public sealed partial class ComputerAdmiral
     {
         if (_p.Tick % StepTicks != 1) return;
         if (_p.Seen.Count > 0 && Quiet == 0) { Chase(); return; }
+        if (Goal != null) { _stage = Stage.Approach; Change(Defends ? AdmiralPlan.StandOff : AdmiralPlan.Press); return; } // they come to the place, or it is theirs already: nobody looks for them elsewhere. rule: m7-space-battle §30.10
         if (_squares.Length == 0) Squares();
         LookAround();
         var sent = new List<(long X, long Y)>();
