@@ -69,7 +69,7 @@ internal static partial class SpaceCmd
     {
         var watch = Stopwatch.StartNew();
         var done = heads.Select(_ => new Bout?[battles]).ToArray();
-        var places = grounds.Select(g => SpaceGround.Load(Path.Combine(dir, "design"), g)).ToArray();
+        var places = grounds.Select(g => Ground(Path.Combine(dir, "design"), g)).ToArray();
         int Start(int k) => swap ? k / 2 : k; int Seat(int k) => swap ? k % 2 : 0;
         int PairOf(int k) => Start(k) % pairs.Length;
         int PlaceOf(int k) => (Start(k) + Start(k) / pairs.Length) % places.Length;         // every pair comes to every place
@@ -116,7 +116,7 @@ internal static partial class SpaceCmd
         var data = SpaceData.Load(dir);
         int battles = Whole(o, "--battles", 100), done = 0;
         ulong first = Seed(o);
-        var places = (o.TryGetValue("--ground", out var g) ? g.Split(',').Select(x => SpaceGround.Load(Path.Combine(dir, "design"), x)) : SpaceGround.All(Path.Combine(dir, "design"))).ToArray();
+        var places = (o.TryGetValue("--ground", out var g) ? g.Split(',').Select(x => Ground(Path.Combine(dir, "design"), x)) : SpaceGround.All(Path.Combine(dir, "design"))).ToArray();
         var led = o.GetValueOrDefault("--leads", "normal:normal").Split(':');
         using var lines = new StreamWriter(o.GetValueOrDefault("--out", "worth.csv"), true);
         Parallel.ForEach(Partitioner.Create(0, battles, 1), new ParallelOptions { MaxDegreeOfParallelism = Whole(o, "--threads", Environment.ProcessorCount) }, range =>
@@ -292,7 +292,7 @@ internal static partial class SpaceCmd
                 int wins = 0, of = 0;
                 foreach (var (hand, coll) in pairs)
                 {
-                    var g = SpaceGround.Load(Path.Combine(dir, "design"), ground);
+                    var g = Ground(Path.Combine(dir, "design"), ground);
                     var led = leads.Split(':');
                     if (o.TryGetValue("--trace", out var trace)) { BoutOf(Meet(g, data, hand, coll, first, o.ContainsKey("--turned")), data, first, Lead(led[0], 0, first, data), Lead(led[1], 1, first + 1_000_003, data), trace); return 0; }
                     var all = new Bout[battles];
