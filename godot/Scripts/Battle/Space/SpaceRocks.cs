@@ -23,7 +23,7 @@ public static class SpaceRocks
         var l = new List<Rock>
         {
             One(211, -86, -9, -62, 34, new(1.2f, 0.8f, 0.95f), 0.3f, 0.7f, 0.1f, Size.Large), One(223, 62, -10, 128, 31, new(1.15f, 0.8f, 1), 0.5f, 1.9f, 0.2f, Size.Large),
-            One(11, 54, -2.5f, 31, 11.5f, new(1.15f, 0.92f, 0.95f), 0.9f, 2.1f, 0.4f, Size.Medium), One(23, 6, -2.4f, -66, 9.5f, new(1.25f, 0.85f, 0.9f), 0.8f, 0.2f, 0.4f, Size.Medium),
+            One(11, 54, -2.5f, 31, 11.5f, new(1.15f, 0.92f, 0.95f), 0.9f, 2.1f, 0.4f, Size.Medium), One(23, -54, -2.4f, -6, 9.5f, new(1.25f, 0.85f, 0.9f), 0.8f, 0.2f, 0.4f, Size.Medium), // the last one stood before the bows of the north fleet (6, -66), and stands there still in the first fight
         };
         // the small and the medium ones lie so high that the ships' height cuts them near their widest: a ship is stopped where it seems to be
         float[][] small = { new float[] { 37, -14, -0.7f, -34, 3.6f }, new float[] { 41, 62, -0.7f, -52, 4.0f }, new float[] { 53, 86, -0.7f, -12, 3.4f }, new float[] { 67, -70, -0.7f, 4, 3.3f }, new float[] { 71, -4, -0.7f, 46, 3.2f },
