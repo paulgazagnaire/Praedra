@@ -1016,11 +1016,9 @@ internal sealed class Planner
     }
 
     /// <summary>How long the ship of the last trial flight hardly moves on its way, in ticks. rule: m7-space-battle §7.10</summary>
-    private int Stands(SpaceClass c, Frame[]? before)
+    private int Stands(SpaceClass c)
     {
         int n = 0;
-        // waiting at the start for somebody to pass is standing like any other: without this it cost nothing, and a fast ship behind a slower friend stood for half a minute
-        if (before != null) foreach (var f in before) if (f.M.Speed * 20 < c.TopSpeed) n++;
         for (int k = 0; k < _frames.Count; k++) if (_frames[k].M.Speed * 20 < c.TopSpeed) n++;
         return n;
     }
@@ -1094,7 +1092,7 @@ internal sealed class Planner
             var start = lead > 0 ? before!.Value.F[^1].M : q.From;
             if (!NoseIsAlong(m.H, style.Astern, route, start)) { _trouble = route.Last - 1; return true; }
         }
-        int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c, before?.F) / StandPart);
+        int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c) / StandPart);
         if (!Better(s, cost, burns, slowest, way)) return true;
         var frames = new Frame[lead + _frames.Count];
         var lights = new Burners[frames.Length];
