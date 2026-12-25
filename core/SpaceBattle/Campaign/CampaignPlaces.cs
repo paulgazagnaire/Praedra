@@ -27,10 +27,12 @@ public sealed class CampaignPlaces
     public static CampaignPlaces Load(string dataDir) => new(Path.Combine(dataDir, "design"), SpaceData.Load(dataDir));
 
     /// <summary>The place of this system as its defender sees it; over a shipyard of the defender it is The Yard, which is never mirrored. rule: m7-campaign-battles §Where</summary>
-    public SpaceGround At(string system, bool shipyard)
+    /// <remarks>otherSide: as whoever attacks there sees it.</remarks>
+    public SpaceGround At(string system, bool shipyard, bool otherSide = false)
     {
         var at = _of.TryGetValue(system, out var p) ? p : new SystemPlace(Open, 0, false);
-        return Built(shipyard ? new SystemPlace(Yard, at.Turned == HalfRound ? HalfRound : 0, false) : at);
+        if (shipyard) at = new SystemPlace(Yard, at.Turned == HalfRound ? HalfRound : 0, false);
+        return Built(otherSide ? at.FromTheOtherSide() : at);
     }
 
     internal SpaceGround Built(SystemPlace p)
