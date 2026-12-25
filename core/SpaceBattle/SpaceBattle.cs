@@ -28,6 +28,11 @@ public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
     public AttackManner Manner { get; init; }
     /// <summary>Move: to this contact of its side, wherever that goes; 0 = none. Its places are where the contact was when the way was laid out last. rule: m7-space-battle §24.4</summary>
     public int Contact { get; init; }
+    /// <summary>Move: no faster than this, millimetres a tick (100 = 1 m/s); 0 = as fast as it can. JoinPace: the same on the way to the first of its places. rule: m7-space-battle §25.3</summary>
+    public int Pace { get; init; }
+    public int JoinPace { get; init; }
+    /// <summary>Move: it flies in a formation, and this ship leads it (its own number: it is the leader); -1 = it does not. <see cref="Formation"/> makes these orders. rule: m7-space-battle §25</summary>
+    public int Leader { get; init; } = -1;
     /// <summary>It leads to places: Move, Back and Retreat.</summary>
     internal bool Goes => Kind is SpaceOrderKind.Move or SpaceOrderKind.Back or SpaceOrderKind.Retreat;
     /// <summary>The preview of this order that was on the screen: the ship flies what it shows. rule: m7-space-battle §17.3</summary>
@@ -344,6 +349,7 @@ public sealed partial class SpaceBattle
         }
         PlanAhead();
         KeepMoving();
+        FlyAsOne();
         MoveAll();
         FlyFighters();
         foreach (var s in _ships)
@@ -477,7 +483,7 @@ public sealed partial class SpaceBattle
 
     private void Begins(SpaceShip s, SpaceOrder order)
     {
-        s.Helm = HelmOf(s, order); s.RoundSince = _done; s.RoundOff = 180; s.Order = order with { Shown = null }; s.Leg = 0; s.PlannedTo = -1; s.WaitsFor = null; s.Waits = null; s.Waiting = s.Told = s.FoeMet = false; s.Attack = default; s.OnwardAt = s.BoxedUntil = 0; s.JumpAt = s.NoWaySince = s.Threat = s.YieldsTo = s.ShutBy = -1;
+        s.Beside = null; s.Together = false; s.Catches = s.Leg = 0; s.Helm = HelmOf(s, order); s.RoundSince = _done; s.RoundOff = 180; s.Order = order with { Shown = null }; s.Leg = 0; s.PlannedTo = -1; s.WaitsFor = null; s.Waits = null; s.Waiting = s.Told = s.FoeMet = false; s.Attack = default; s.OnwardAt = s.BoxedUntil = 0; s.JumpAt = s.NoWaySince = s.Threat = s.YieldsTo = s.ShutBy = -1;
     }
 
     /// <summary>No order and nothing to fly: the ship brakes.</summary>
@@ -564,6 +570,7 @@ public sealed partial class SpaceBattle
         if (s.Order is not { Goes: true } o) return;
         int leg = s.Leg;
         while (s.Leg < o.Points.Length - 1 && Passes(s, s.Leg, s.M, Tick)) s.Leg++;
+        if (s.Leg != leg && o.JoinPace > 0) { s.Helm = HelmOf(s, o); if (s.YieldsTo < 0) MakePlan(s, PlanReason.Onward); return; } // from here on at the pace of all. rule: m7-space-battle §25.3
         // a search for the way to the waypoint that is behind it now begins anew
         if (s.Leg != leg && s.YieldsTo < 0 && s.Search is { On: null } w) s.Search = _planner.Begin(Request(s, o), w.Why, w.OnlyClear);
     }
@@ -644,7 +651,7 @@ public sealed partial class SpaceBattle
         foreach (var other in _ships)
         {
             var x = _instead[other.Id] ?? other;
-            if (x.Id != s.Id && Seen(s.Side, x) && !(x.Id != o.Target && (MakesWay(x, s, o) || Slips(x, s, o)))) movers.Add(AsSeenBy(s, x)); // no plan knows of a ship its side does not see. rule: m7-space-battle §7.5
+            if (x.Id != s.Id && Seen(s.Side, x) && !(x.Id != o.Target && (MakesWay(x, s, o) || Slips(x, s, o)))) movers.Add(InFormation(x, o) ? AsSeenBy(s, x).Underway() : AsSeenBy(s, x)); // no plan knows of a ship its side does not see. rule: m7-space-battle §7.5
         }
         bool waited = Data.Params.WayPercent == 0 || s.NoWaySince >= 0 && _done - s.NoWaySince >= (s.Attack.Pressing ? PressedTicks : Data.Params.LieStillTicks);
         int to = o == s.Order ? s.Leg : 0;
