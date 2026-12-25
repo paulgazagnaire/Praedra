@@ -12,7 +12,16 @@ public sealed class Shallows : SpaceMap
     public override string Title => "The Shallows";
     public override string Words => "Open space, two great rocks, one cloud to hide in.";
     public override IReadOnlyList<SpaceRocks.Rock> Rocks { get; } = SpaceRocks.Field();
-    public override IEnumerable<CloudLook> Clouds() { yield return new CloudLook((-4030, 1960, 1100), (-3030, 1560, 900), (-4630, 1160, 800)); }
+    /// <summary>One cloud. The rules know its three big circles; it is drawn from twenty smaller heads that fill them (nowhere out of them, at most 95 m short of their rim), warm where the sun meets it, dark at its feet, torn by a wind that blows from the sun.</summary>
+    public override IEnumerable<CloudLook> Clouds()
+    {
+        yield return new CloudLook((-4030, 1960, 1100), (-3030, 1560, 900), (-4630, 1160, 800))
+        {
+            Heads = [(-4139, 2099, 600), (-2902, 1379, 600), (-4667, 970, 600), (-3617, 2212, 600), (-3906, 1385, 480), (-4644, 2052, 480), (-2779, 1894, 480), (-4163, 2567, 480), (-4868, 1356, 480), (-3218, 1135, 430), (-2626, 1686, 480), (-4510, 2499, 380), (-3686, 2592, 380), (-4220, 924, 330), (-5097, 1124, 330), (-2537, 1385, 380), (-3000, 1038, 380), (-2711, 1088, 330), (-4998, 879, 330), (-4005, 2735, 330)],
+            Form = CloudLook.Shape.Wisp, Seed = 11, Wind = new(0.56f, 0.27f), Coarse = 0.34f, Grain = 0.5f, High = 430, Uneven = 0.8f, Hard = 1.15f, Thick = 1,
+            Lit = new(0.37f, 0.48f, 0.345f), Edge = new(0.075f, 0.205f, 0.175f), Body = new(0.0085f, 0.027f, 0.0245f), Deep = new(0.0012f, 0.0042f, 0.0048f),
+        };
+    }
 
     /// <summary>Gas on the side of the sun, where the big rock lies and the cloud; open water to the south-east, where the planet stands.</summary>
     public override GasLook Gas => new() { Deep = new(0.0036f, 0.0112f, 0.0106f), Bright = new(0.094f, 0.168f, 0.127f), VeilColour = new(0.0118f, 0.0310f, 0.0268f), Open = 0.38f, Shape = [(2500, 500, 4300, -0.34f), (1900, 3900, 3000, -0.30f), (-1500, 5000, 2600, -0.20f), (-3400, -3000, 4200, 0.12f), (-3800, 1500, 2600, 0.10f), (5200, -3600, 2200, 0.14f)] };
