@@ -35,10 +35,12 @@ public sealed record CampaignForecast(int WinsOfTen, int Killed, int Lost)
 {
     private const int Win = 2, Ten = 10;
 
-    public static CampaignForecast Of(IReadOnlyCollection<CampaignTrial> played)
+    /// <summary>Null when nothing was played.</summary>
+    public static CampaignForecast? Of(IReadOnlyCollection<CampaignTrial> played)
     {
+        if (played.Count == 0) return null;
         int Mean(int sum, int of) => (2 * sum + of) / (2 * of); // to the nearest, a half goes up
-        return new(Mean(played.Sum(t => t.Points) * Ten, Win * played.Count), Mean(played.Sum(t => t.Killed), played.Count), Mean(played.Sum(t => t.Lost), played.Count));
+        return new CampaignForecast(Mean(played.Sum(t => t.Points) * Ten, Win * played.Count), Mean(played.Sum(t => t.Killed), played.Count), Mean(played.Sum(t => t.Lost), played.Count));
     }
 }
 
@@ -63,7 +65,8 @@ public sealed class CampaignBrief
     public required IReadOnlyList<BattleUnit> Own { get; init; }
     public required IReadOnlyList<BattleUnit> Waiting { get; init; }
     /// <summary>
-    /// The ships of the enemy as this side knows them, strongest first. Who is come upon sees all that come out of the Deep, but not how many wait there. Who comes to others knows only what it has seen there before.
+    /// The ships of the enemy as this side knows them, strongest first. Who is come upon sees all that come out of the Deep, but not how many wait there. Who comes to others knows only what it has seen there before,
+    /// and all of that, also more than eight.
     /// </summary>
     public required IReadOnlyList<BattleUnit> Theirs { get; init; }
     /// <summary>It comes to them, and what it knows of them is what it saw there before.</summary>
@@ -104,8 +107,7 @@ public sealed class CampaignBrief
         var starts = Enumerable.Range(0, fight.Ships.Count).ToLookup(i => fight.Scene.Ships[i].Waits, i => fight.Ships[i]);
         var own = starts[false].Where(u => u.Side == of).ToList(); var waits = starts[true].Where(u => u.Side == of).ToList();
         var theirs = blind ? Seen(knows, 1 - side, classes) : starts[false].Where(u => u.Side != of).ToList();
-        if (blind) theirs = theirs.Where(u => u.IsCapital && data.Has(u.Class.Name)).Take(SpaceFleet.MostShips).Concat(theirs.Where(u => !u.IsCapital)).ToList();
-        var ships = theirs.Where(u => u.IsCapital).OrderByDescending(u => CampaignFight.Worth(u, data)).ThenBy(u => u.Class.Name, StringComparer.Ordinal).ThenBy(u => u.ObjectId).ToList();
+        var ships = theirs.Where(u => u.IsCapital && data.Has(u.Class.Name)).OrderByDescending(u => CampaignFight.Worth(u, data)).ThenBy(u => u.Class.Name, StringComparer.Ordinal).ThenBy(u => u.ObjectId).ToList();
         // the battle as this side imagines it: its own ships as they are, and the others as it knows them
         var believed = force;
         if (blind) believed = force with { Units = force.Units.Where(u => u.Side == of).Concat(theirs).ToList(), Trapped = force.Trapped.SetItem(1 - side, false), Leaves = force.Leaves.SetItem(1 - side, false), Leadership = force.Leadership.SetItem(1 - side, -1) };

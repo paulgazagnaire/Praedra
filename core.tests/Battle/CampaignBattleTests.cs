@@ -539,7 +539,7 @@ public class CampaignBattleTests
     private static CampaignBrief Brief(CampaignForce force, Side side, CampaignKnows? knows = null) => CampaignBrief.Of(CampaignFight.Of(force, Places), Places, side, knows ?? CampaignKnows.Nothing, c => Fleets.World.Ships.Value.TryGetValue(c, out var k) ? k : null);
     private static CampaignKnows SeenThere(params (string Class, int Count)[] seen)
     {
-        SortedDictionary<string, int> Of(bool ship) => new(seen.Where(s => Places.Data[s.Class].Fighter == null == ship).ToDictionary(s => s.Class, s => s.Count));
+        SortedDictionary<string, int> Of(bool ship) => new(seen.Where(s => (!Places.Data.Has(s.Class) || Places.Data[s.Class].Fighter == null) == ship).ToDictionary(s => s.Class, s => s.Count));
         return new CampaignKnows(Of(true), Of(false), false, false);
     }
 
@@ -556,6 +556,10 @@ public class CampaignBattleTests
         comes = Brief(force, Side.Collective, SeenThere(("Writ", 1), ("Mandate", 2), ("Sickle", 3)));
         Assert.Equal(new[] { "Mandate", "Mandate", "Writ" }, comes.Theirs.Select(u => u.Class.Name));
         Assert.All(comes.Theirs, u => Assert.True(u.ObjectId < 0 && u.Hull == u.HullMax));
+        // all that it saw, also more than eight, the strongest first and with their squadrons, whatever their names are; a harvester is no ship of the battle, but its squadrons are
+        comes = Brief(force, Side.Collective, SeenThere(("Bond", 9), ("Warrant", 1), ("Mandate", 1), (EconomyModule.HarvesterClass, 1), ("Sickle", 8)));
+        Assert.Equal(new[] { "Mandate", "Warrant" }, comes.Theirs.Take(2).Select(u => u.Class.Name));
+        Assert.Equal(11, comes.Theirs.Count);
     }
 
     // m7-campaign-battles CB41: "wins about 6 of 10" is played with what this side knows: scouts that are wrong make it wrong; the real battle stays as it is; a chase says how many are likely caught
@@ -563,7 +567,7 @@ public class CampaignBattleTests
     public void CB41_TheForecastIsAsWrongAsTheScouts()
     {
         var force = Force(Unit("Rake"), Unit("Rake"), Unit("Mandate"), Unit("Mandate"), Unit("Mandate"), Unit("Mandate")) with { Defender = 0 };
-        static CampaignForecast All(CampaignBrief b) => CampaignForecast.Of(Enumerable.Range(0, CampaignBrief.Plays).AsParallel().AsOrdered().Select(i => b.Play(i, AdmiralGrade.Normal)!).ToList());
+        static CampaignForecast All(CampaignBrief b) => CampaignForecast.Of(Enumerable.Range(0, CampaignBrief.Plays).AsParallel().AsOrdered().Select(i => b.Play(i, AdmiralGrade.Normal)!).ToList())!;
         static int Forecast(CampaignBrief b) => All(b).WinsOfTen;
         int home = Forecast(Brief(force, Side.Hand));
         Assert.InRange(home, 8, 10);
@@ -577,8 +581,9 @@ public class CampaignBattleTests
         var (hunter, hunted) = (All(Brief(chase, Side.Collective)), All(Brief(chase, Side.Hand)));
         Assert.Equal((hunter.Killed, hunter.Lost), (hunted.Lost, hunted.Killed));
         Assert.InRange(hunter.Killed, 1, 2);
-        static CampaignForecast Sum(params (int P, int K, int L)[] t) => CampaignForecast.Of(t.Select(x => new CampaignTrial(x.P, x.K, x.L)).ToList());
+        static CampaignForecast Sum(params (int P, int K, int L)[] t) => CampaignForecast.Of(t.Select(x => new CampaignTrial(x.P, x.K, x.L)).ToList())!;
         Assert.Equal(new CampaignForecast(6, 2, 1), Sum((2, 3, 0), (2, 3, 0), (2, 2, 1), (0, 0, 1), (0, 1, 1)));
+        Assert.Null(CampaignForecast.Of(Array.Empty<CampaignTrial>()));
         Assert.Equal((0, 5, 10), (Sum((0, 0, 4)).WinsOfTen, Sum((1, 0, 0), (1, 0, 0)).WinsOfTen, Sum((2, 0, 0)).WinsOfTen));
     }
 
