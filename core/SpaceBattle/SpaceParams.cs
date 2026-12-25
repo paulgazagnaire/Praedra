@@ -116,6 +116,7 @@ public sealed record SpaceParams
     public int RaidBackPercent { get; init; } = 33;
     /// <summary>The raid is given up when a big ship of it is below this percent of its hull and fewer than three engines are dead. rule: m7-space-battle §19.7</summary>
     public int RaidGiveUpPercent { get; init; } = 30;
+    public int RaidEscortPercent { get; init; } = 15;
     /// <summary>A small ship without a shield goes home alone below this percent of its hull. rule: m7-space-battle §19.7</summary>
     public int RaidLoneHullPercent { get; init; } = 60;
     /// <summary>A ship that has found no way under way for so long may turn on the spot, or lie still and let another pass. rule: m7-space-battle §10.6</summary>
@@ -158,7 +159,7 @@ public sealed record SpaceParams
     /// <summary>All damage, after deflection. Review. rule: m7-space-battle §12.6</summary>
     public int DamagePercent { get; init; } = 100;
     /// <summary>How much of a ship's lost hull its guns feel: 100 = half the hull, half the damage (Today); 0 = only broken guns fall silent. Admiral (36). rule: m7-space-battle §12.3</summary>
-    public int HullWeakensFirePercent { get; init; } = 100;
+    public int HullWeakensFirePercent { get; init; } = 0;
     /// <summary>Shields come back when nothing has hit the ship for this long. Today, Review. rule: m7-space-battle §12.7</summary>
     public int ShieldPauseTicks { get; init; } = 50;
     public int ShieldPauseVolleyTicks { get; init; } = 200;

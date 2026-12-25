@@ -42,6 +42,8 @@ public sealed record SpaceClass
     public required SizeClass Size { get; init; }
     /// <summary>CIWS does nothing to its hull; its engines are bare from behind. rule: m7-space-battle §12.10</summary>
     public required bool Armoured { get; init; }
+    /// <summary>So many of 100 heavy and pulse shells glance off its bare hull, but for those from behind: the Edict's plates. rule: m7-space-battle §12.11</summary>
+    public int GlancePercent { get; init; }
     public required int Cost { get; init; }
     /// <summary>What it is worth in a battle, in points of cost, as it was measured: <c>data/design/space-worth.csv</c>. rule: m7-space-battle §31.3</summary>
     public required int Worth { get; init; }
@@ -108,7 +110,7 @@ public sealed class SpaceData
         var ships = CsvTable.Load(Path.Combine(design, ShipsFile));
         stats.Require("name", "side", "cost", "hull", "shield_pool", "shield_regen_per_s", "shield_deflection", "size_class", "sublight", "maneuver", "fighter_squadrons", "troop_capacity", "gravity_well", "Hold beam");
         caps.Require("name", "detection");
-        ships.Require("name", "burn_ticks", "quarter_turn_ticks", "length_m", "width_m", "armoured", "source");
+        ships.Require("name", "burn_ticks", "quarter_turn_ticks", "length_m", "width_m", "armoured", "glance_percent", "source");
         var guns = CsvTable.Load(Path.Combine(design, NewBattleData.WeaponsFile));
         guns.Require("name", "arc", "weapon", "guns", "shot_damage", "reload_s", "dps_battery", "range_dat");
         var turrets = CsvTable.Load(Path.Combine(design, SpaceGuns.TurretsFile));
@@ -142,6 +144,7 @@ public sealed class SpaceData
                 HullMilli = Milli.Parse(stats.Get(s, "hull"), stats.Where(s)), ShieldMilli = Milli.Parse(stats.Get(s, "shield_pool"), stats.Where(s)),
                 RegenMilli = Milli.Parse(stats.Get(s, "shield_regen_per_s"), stats.Where(s)), DeflectionMilli = Milli.Parse(stats.Get(s, "shield_deflection"), stats.Where(s)),
                 Armoured = ships.Get(r, "armoured").Trim() switch { "on" => true, "off" => false, _ => throw new DataLoadException($"{ships.Where(r)}: 'armoured' must be on or off.") },
+                GlancePercent = ships.GetInt(r, "glance_percent") is >= 0 and < 100 and var glance ? glance : throw new DataLoadException($"{ships.Where(r)}: 'glance_percent' must be 0 to 99."),
                 Size = Enum.Parse<SizeClass>(stats.Get(s, "size_class").Trim(), true), Cost = stats.GetInt(s, "cost"), Worth = Worth(name), Turrets = mounts, Batteries = batteries,
                 Maneuver = stats.GetInt(s, "maneuver"), Hangar = stats.GetInt(s, "fighter_squadrons"), Troops = stats.GetInt(s, "troop_capacity"), HasField = stats.GetInt(s, "gravity_well") > 0, HasBeam = stats.GetInt(s, "Hold beam") >= p.BeamMinPower,
             });
@@ -309,6 +312,9 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
     /// </summary>
     public ImmutableArray<SpaceStart> About { get; init; }
 
+    /// <summary>So many ticks the script leaves the small ships of the enemy without an order at the start, so that a player sees the big one first. Only a scene of its own has it. rule: m7-space-battle §2.3, §18.7</summary>
+    public int SmallWaitTicks { get; init; }
+
     private readonly ImmutableArray<SquadronStart> _squadrons = ImmutableArray<SquadronStart>.Empty;
 
     /// <summary>In the order of their numbers: by carrier, those without one last. rule: m7-space-battle §14.1</summary>
@@ -344,6 +350,7 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
         var escorts = new List<(int Ship, int Friend)>();
         var squadrons = new List<SquadronStart>();
         SpaceScene? like = null;
+        int wait = 0;
         for (int r = 0; r < t.RowCount; r++)
         {
             if (t.Get(r, "scene").Trim() != scene) continue;
@@ -352,6 +359,7 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
             if (kind == "like") { like = Load(t, name); continue; } // the field, the rocks and the gas of that scene
             if (kind == "escort") { escorts.Add((id, t.GetInt(r, "name"))); continue; }
             if (kind == "look") { looks[id] = name; continue; }
+            if (kind == "wait") { wait = t.GetInt(r, "name"); continue; } // ticks: the script's small ships get no order before
             if (kind == "squadron" && id >= 0) { squadrons.Add(new SquadronStart(name, id)); continue; }
             long x = t.GetInt(r, "x_m") * 1000L, y = t.GetInt(r, "y_m") * 1000L;
             switch (kind)
@@ -381,6 +389,6 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
         foreach (int id in about.Keys.ToList()) about[id] = about[id] with { Escorts = ships[id].Escorts };
         foreach (var q in squadrons) if (q.Carrier >= 0 && !ships.ContainsKey(q.Carrier)) throw new DataLoadException($"{File}: scene '{scene}' has no ship {q.Carrier}, the carrier of a {q.Class}.");
         static ImmutableArray<SpaceShape> Shapes(SortedDictionary<int, (string Size, List<Circle> C)> d) => d.Select(k => new SpaceShape(k.Key, k.Value.Size, k.Value.C.ToImmutableArray())).ToImmutableArray();
-        return new SpaceScene(scene, radius, like?.Rocks ?? Shapes(rocks).Select(r => r with { Look = looks.GetValueOrDefault(r.Id) }).ToImmutableArray(), like?.Gas ?? Shapes(gas), ships.Values.ToImmutableArray()) { About = about.Values.ToImmutableArray(), Squadrons = squadrons.ToImmutableArray() };
+        return new SpaceScene(scene, radius, like?.Rocks ?? Shapes(rocks).Select(r => r with { Look = looks.GetValueOrDefault(r.Id) }).ToImmutableArray(), like?.Gas ?? Shapes(gas), ships.Values.ToImmutableArray()) { SmallWaitTicks = wait, About = about.Values.ToImmutableArray(), Squadrons = squadrons.ToImmutableArray() };
     }
 }

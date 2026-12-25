@@ -159,7 +159,7 @@ public class SpaceRaidTests(ITestOutputHelper output)
                 var m = b.Ships[0];
                 var big = b.Ships[rake];
                 bool helpless = v.Helpless == 1, dead = m.EnginesOut || m.Gone;
-                bool bad = big.Gone || big.Hull * 100 < big.Class.HullMilli * Real.Params.RaidGiveUpPercent || b.Ships.Count(s => s is { Side: 1, Class.Small: true, Gone: false } && !leaving.Contains(s.Id)) <= 1;
+                bool bad = big.Gone || big.Hull * 100 < big.Class.HullMilli * RaidEnemy.GiveUpPercent(Real.Params, 2) || b.Ships.Count(s => s is { Side: 1, Class.Small: true, Gone: false } && !leaving.Contains(s.Id)) <= 1;
                 foreach (var o in orders)
                 {
                     var s = b.Ships[o.Ship];
@@ -170,7 +170,13 @@ public class SpaceRaidTests(ITestOutputHelper output)
                         leaving.Add(o.Ship);
                     }
                     else Assert.True(!leaving.Contains(o.Ship) || o.Kind == SpaceOrderKind.Move && v.Ship(o.Ship)!.CannotLeave != null, $"{k}, tick {b.Tick}: {s.Class.Name} {s.Id} comes back with {o}");
-                    if (o.Kind == SpaceOrderKind.Move && o.Ship == rake && v.Ship(0) != null && !dead) { Assert.Equal(0, m.Shield); Interlocked.Increment(ref out_); }
+                    if (o.Kind == SpaceOrderKind.Move && o.Ship == rake && v.Ship(0) != null && !dead)
+                    {
+                        // it sets out while the shield is down; on its way it may be sent on after the target has moved, as long as the shield is not back to a third (§19.7 b)
+                        bool sentOn = v.Ship(rake)!.Order?.Kind == SpaceOrderKind.Move;
+                        Assert.True(sentOn ? m.Shield * 100 < m.Class.ShieldMilli * Real.Params.RaidBackPercent : m.Shield == 0, $"{k}, tick {b.Tick}: runs out with a shield of {m.Shield}");
+                        Interlocked.Increment(ref out_);
+                    }
                 }
                 foreach (var o in orders) b.Submit(o);
             }

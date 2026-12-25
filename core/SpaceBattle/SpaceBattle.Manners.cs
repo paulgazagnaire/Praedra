@@ -94,7 +94,8 @@ public sealed partial class SpaceBattle
     {
         if (s.Order!.Manner != AttackManner.FromBehind) return false;
         int off = OffStern(s, t);
-        if (off <= s.RoundOff - NearerDegrees) { s.RoundOff = off; s.RoundSince = _done; }
+        // one that has given up going round stays in and fights: that it glides nearer to the stern while it fires does not send it out again. rule: m7-space-battle §10.11
+        if (s.Attack.Post.Kind is PostKind.Waiting or PostKind.Astern && off <= s.RoundOff - NearerDegrees) { s.RoundOff = off; s.RoundSince = _done; }
         else if (s.Attack.Post is { Kind: PostKind.Waiting } way && Apart(s.M, t.M) * 100 > way.FarMm * RimPercent) s.RoundSince = _done;
         var post = PostBehind(s, s.Order);
         if (post == null && s.Attack.Post.Kind is not (PostKind.Waiting or PostKind.Astern)) return false;
