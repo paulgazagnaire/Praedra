@@ -264,7 +264,7 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
     /// </summary>
     public SpaceScene Start(ulong n, SpaceData data)
     {
-        if (Ground != null) return Of(Ground, Fleet(FirstSide, data), Fleet(1 - FirstSide, data), Attacker, n, data) with { Task = Task }; // the same ships in the same order, so the same task. rule: m7-space-battle §31
+        if (Ground != null) return Of(Ground, Fleet(FirstSide, data), Fleet(1 - FirstSide, data), Attacker, n, data, Contact) with { HotSide = HotSide, Task = Task }; // a chase stays a chase, and the same ships in the same order have the same task. rule: m7-pursuit §C3, m7-space-battle §31
         if (n == 0) return this;
         var rng = new GameRng(n);
         for (int draw = 0; draw < StartDraws; draw++)

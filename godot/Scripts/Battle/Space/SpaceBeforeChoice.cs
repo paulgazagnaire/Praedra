@@ -57,6 +57,8 @@ public sealed record SpaceChoice
     /// <summary>The ships at their places; the player's fleet always stands at the near end.</summary>
     public Rules.SpaceScene Scene(string design, Rules.SpaceData data, ulong start) => Fight != Own && Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == Fight) is { } fight ? fight.Scene(design, data, start)
         : Rules.SpaceScene.Of(Rules.SpaceGround.Load(design, Place), Mine, Theirs, Attacker, start, data);
+    /// <summary>The place as this battle finds it: the wide field with an Edict, and the starts as far apart as both fleets ask for. rule: m7-space-battle §20.2, §20.3</summary>
+    public Rules.SpaceGround On(Rules.SpaceGround place, Rules.SpaceData data) => place.For(Mine, Theirs, Attacker, data);
     public Rules.ISpaceCommander Enemy(Rules.SpaceScene scene, ulong seed) => Rules.SpaceFight.Enemy(scene, 1 - Side, Grade, seed);
     /// <summary>What the battle's record is called.</summary>
     public string Name => Fight == Own ? Place : Fight;

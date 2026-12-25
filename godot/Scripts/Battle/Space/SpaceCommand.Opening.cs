@@ -29,7 +29,7 @@ public partial class SpaceCommand
             var of = new List<Rules.MarkView> { left[0] }; left.RemoveAt(0); for (int i = 0; i < left.Count; i++) if (of.Any(m => Place(m.Motion).DistanceTo(Place(left[i].Motion)) < OnePlace)) { of.Add(left[i]); left.RemoveAt(i); i = -1; }
             var (look, across) = Around(of.Select(m => Place(m.Motion)).ToArray()); at += Crosses; _places.Add((of.ToArray(), look, across, at, at += _places.Count == 0 && left.Count == 0 ? SeesOnly : SeesPlace));
         }
-        _leaves = at; turn = Hunts(); var ours = Around(Own().Select(s => _s.Ships[s.Id].Flight.Place(_clock)).ToArray()); _eye.Set(ours.Look, ours.Across, turn); _s.Look = _eye.Look; _s.Across = _eye.Across;
+        _leaves = at; turn = Hunts(); var ours = Around(Own().Select(s => _s.Ships[s.Id].Flight.Place(_clock)).ToArray()); _eye.Set(ours.Look, ours.Across, turn); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn;
         (Vector3 Look, float Across) Around(Vector3[] all) { var mid = all.Aggregate(Vector3.Zero, (a, b) => a + b) / all.Length; float across = Math.Clamp(all.Max(p => p.DistanceTo(mid)) * 3.8f + 2200, 4200, SpaceEye.Fighting); return (mid + new Vector3(0, 0, across * 0.05f).Rotated(Vector3.Up, Mathf.DegToRad(turn)), across); } // a little above the middle: names keep off the line at the lower edge
     }
 
