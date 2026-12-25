@@ -14,7 +14,7 @@ public sealed class Night : SkyPlace
     public override string Words => "Nearly nothing to hide behind. One great rock with its children in the middle, and whoever holds it holds the field.";
     /// <summary>The light of a moon, and of the cities below.</summary>
     public override SunLook Sun => new() { From = 52, Up = 25, Colour = new(0.68f, 0.76f, 0.80f), Above = new(0.030f, 0.044f, 0.056f), Below = new(0.095f, 0.080f, 0.070f) };
-    public override GasLook Gas => new() { Deep = new(0.0022f, 0.0040f, 0.0050f), Middle = new(0.0080f, 0.0140f, 0.0160f), Bright = new(0.040f, 0.066f, 0.070f), Open = 0.80f, Amount = 0.5f, Shore = 0.16f, Veils = 0, Seed = 5 };
+    public override GasLook Gas => null; // the sky under it says it all; the sheet cost a third of the picture
     public override bool Pebbles => false;
 
     SpaceBody[] _solid; public override IEnumerable<SpaceBody> Bodies() => _solid ??= [.. Rocks(), .. Satellites()];

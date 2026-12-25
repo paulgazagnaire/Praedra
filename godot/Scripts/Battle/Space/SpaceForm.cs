@@ -27,6 +27,12 @@ public sealed class SpaceForm
         return new SpaceForm { Mesh = mesh, V = v.ToArray(), Ix = ix.ToArray() };
     }
 
+    /// <summary>A mesh whose corners and faces are at hand already (SpaceKit, SpacePlate).</summary>
+    public static SpaceForm Of(ArrayMesh mesh, Vector3[] v, int[] ix) => new() { Mesh = mesh, V = v, Ix = ix };
+    float _radius = -1;
+    /// <summary>How far it reaches from its middle, seen from above.</summary>
+    public float Radius { get { if (_radius < 0) { float r = 0; foreach (var p in V) r = Math.Max(r, p.X * p.X + p.Z * p.Z); _radius = MathF.Sqrt(r); } return _radius; } }
+
     /// <summary>Distance to the surface, below 0 inside. It may be off by a third, not more.</summary>
     public delegate float Rule(Vector3 p);
 

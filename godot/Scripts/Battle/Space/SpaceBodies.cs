@@ -21,23 +21,27 @@ public partial class SpaceBodies : Node3D
 
     public static Prepared Prepare(IEnumerable<SpaceBody> bodies, IEnumerable<StrewnLook> strewn)
     {
-        var all = bodies.ToArray(); var few = strewn.ToArray(); foreach (var s in all.Select(b => b.Stuff).Concat(few.Select(s => s.Stuff)).Distinct()) SpaceGrain.Of(s);
+        var all = bodies.ToArray(); var few = strewn.ToArray(); foreach (var s in all.Where(b => b.Skin == null).Select(b => b.Stuff).Concat(few.Select(s => s.Stuff)).Distinct()) SpaceGrain.Of(s);
         return new Prepared(all, few, Shade(all));
     }
 
     public SpaceBodies(Prepared p)
     {
-        foreach (var kind in p.Bodies.GroupBy(b => (b.Stuff, Look: b.Look ?? BodyLook.Of(b.Stuff))))
+        foreach (var kind in p.Bodies.GroupBy(b => (b.Stuff, Look: b.Skin != null ? null : b.Look ?? BodyLook.Of(b.Stuff), b.Skin)))
         {
-            var mat = Mat(kind.Key.Stuff, kind.Key.Look);
+            var mat = kind.Key.Skin?.Invoke() ?? Mat(kind.Key.Stuff, kind.Key.Look); if (kind.Key.Skin != null) _mats.Add(mat);
             foreach (var b in kind) AddChild(new MeshInstance3D { Mesh = b.Form.Mesh, Transform = b.Place, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         }
         foreach (var s in p.Strewn)
         {
-            var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = s.Form.Mesh, InstanceCount = s.At.Length }; var buf = new float[s.At.Length * 12];
-            for (int i = 0; i < s.At.Length; i++) { var t = s.At[i]; for (int row = 0; row < 3; row++) { buf[i * 12 + row * 4] = t.Basis.X[row]; buf[i * 12 + row * 4 + 1] = t.Basis.Y[row]; buf[i * 12 + row * 4 + 2] = t.Basis.Z[row]; buf[i * 12 + row * 4 + 3] = t.Origin[row]; } }
-            mm.Buffer = buf; var mat = Mat(s.Stuff, s.Look ?? BodyLook.Of(s.Stuff), "STREWN"); mat.SetShaderParameter("haze_from", s.Haze.From); mat.SetShaderParameter("haze_gone", s.Haze.Gone);
-            var node = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(node); if (s.Drift != Vector3.Zero) _drifting.Add((node, s.Drift));
+            var mat = Mat(s.Stuff, s.Look ?? BodyLook.Of(s.Stuff), "STREWN"); mat.SetShaderParameter("haze_from", s.Haze.From); mat.SetShaderParameter("haze_gone", s.Haze.Gone); if (s.HazeInk is Vector3 ink) mat.SetShaderParameter("haze_ink", ink);
+            float wide = s.At.Length == 0 ? 0 : s.At.Max(t => Math.Max(MathF.Abs(t.Origin.X), MathF.Abs(t.Origin.Z))), Patch = Math.Max(5000, wide / 2.5f);
+            foreach (var part in s.At.GroupBy(t => (X: (int)MathF.Floor(t.Origin.X / Patch), Z: (int)MathF.Floor(t.Origin.Z / Patch))).OrderBy(g => g.Key)) // in patches: what is out of the picture costs nothing
+            {
+                var at = part.ToArray(); var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = s.Form.Mesh, InstanceCount = at.Length }; var buf = new float[at.Length * 12];
+                for (int i = 0; i < at.Length; i++) { var t = at[i]; for (int row = 0; row < 3; row++) { buf[i * 12 + row * 4] = t.Basis.X[row]; buf[i * 12 + row * 4 + 1] = t.Basis.Y[row]; buf[i * 12 + row * 4 + 2] = t.Basis.Z[row]; buf[i * 12 + row * 4 + 3] = t.Origin[row]; } }
+                mm.Buffer = buf; var node = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(node); if (s.Drift != Vector3.Zero) _drifting.Add((node, s.Drift));
+            }
         }
     }
 
@@ -49,7 +53,8 @@ public partial class SpaceBodies : Node3D
         var how = also.ToList(); if (stuff == BodyStuff.Ice) how.Add("ICE"); if (l.Shine > 0) how.Add("SHINE"); if (l.Glow != Vector3.Zero) how.Add("GLOW"); if (l.Layers > 0) how.Add("LAYERS");
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_body", how.ToArray()) }; _mats.Add(m);
         m.SetShaderParameter("grain", SpaceGrain.Of(stuff)); m.SetShaderParameter("tone_dark", l.Dark); m.SetShaderParameter("tone_pale", l.Pale); m.SetShaderParameter("tone_dust", l.Dust); m.SetShaderParameter("dusty", l.Dusty); m.SetShaderParameter("edge_light", l.Edge); m.SetShaderParameter("bump", l.Bump);
-        m.SetShaderParameter("shine", l.Shine); m.SetShaderParameter("tile", l.Tile); m.SetShaderParameter("glow", l.Glow); m.SetShaderParameter("inside", l.Inside); m.SetShaderParameter("layers", l.Layers); return m;
+        m.SetShaderParameter("shine", l.Shine); m.SetShaderParameter("tile", l.Tile); m.SetShaderParameter("glow", l.Glow); m.SetShaderParameter("inside", l.Inside); m.SetShaderParameter("layers", l.Layers);
+        if (l.Ember is var (a, b, ink, reach)) { m.SetShaderParameter("ember_a", a); m.SetShaderParameter("ember_b", b); m.SetShaderParameter("ember_ink", ink); m.SetShaderParameter("ember_reach", reach); } return m;
     }
 
     // ---------------------------------------------------------------- the field as the sun sees it
