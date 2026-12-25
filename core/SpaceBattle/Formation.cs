@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 
 namespace Praedra.Core.SpaceBattle;
 
-/// <summary>Line: side by side, bow to the enemy. Column: one behind the other. Wedge: the biggest in front, the others behind it to both sides. rule: m7-space-battle §25.1</summary>
+/// <summary>Line: side by side, bow to the enemy. Column: one behind the other. Wedge: one in front, the others behind it to both sides. rule: m7-space-battle §25.1</summary>
 public enum FormationKind { Line, Column, Wedge }
 
 /// <summary>
@@ -14,6 +14,9 @@ public static class Formation
 {
     // the numbers of this file that are not in data/design/space-battle.csv. rule: m7-space-battle §25
     private const long SpareMm = 200_000;                       // between two neighbours, on top of the clear space that every ship keeps
+    private const int SwapRounds = 8;                            // so often at most every two ships look whether they had better swap their places
+    private const int NearWeight = 100;                          // so much more a metre counts by which two ships come too near on the way than a metre that a ship has to fly
+    private const long InsideMm = 600_000;                       // the places stay so far inside the edge of the field
     private const int WingPermille = 707;                       // the wings of a wedge run back at 45 degrees
     private const long InPlaceMm = 250_000;                     // so near to their places they are together already
     private const int SlantPercent = 120;                       // on the way to its place each ship flies at least so much ahead for what it goes to the side,
@@ -43,19 +46,35 @@ public static class Formation
             .Select(s => new One(s!.Id, s.Class, s.Motion, s.Systems[(int)SpaceSystem.Engines])).OrderBy(s => s.Id).ToList();
         if (all.Count == 0) return ImmutableArray<SpaceOrder>.Empty;
         int to = facing ?? Facing(view, all, x, y);
-        // the biggest first: it leads; of several as big, the one that is furthest ahead now
+        // the biggest first: it leads, wherever its place is; of several as big, the one that is furthest ahead now
         all = all.OrderByDescending(s => s.Class.LengthMm).ThenByDescending(s => Ahead(s, to)).ThenBy(s => s.Id).ToList();
-        var slots = Slots(all, kind, to, view.Data.Params.ClearSpaceM * 1000L + SpareMm);
+        var slots = Slots(all, kind, to, view.Data.Params.ClearSpaceM * 1000L);
         long ax = SpaceMath.Sin(to), ay = SpaceMath.Cos(to); // ahead; to the right is (ay, -ax)
-        var places = all.Select((s, i) => free(s.Class, s.M, (x + SpaceMath.Scale(slots[i].Ahead, ax) + SpaceMath.Scale(slots[i].Right, ay), y + SpaceMath.Scale(slots[i].Ahead, ay) - SpaceMath.Scale(slots[i].Right, ax)))).ToArray();
+        var places = Inside(slots.Select(s => (X: x + SpaceMath.Scale(s.Ahead, ax) + SpaceMath.Scale(s.Right, ay), Y: y + SpaceMath.Scale(s.Ahead, ay) - SpaceMath.Scale(s.Right, ax))).ToArray(), view.Scene.RadiusMm - InsideMm);
+        for (int i = 0; i < places.Length; i++) places[i] = free(all[i].Class, all[i].M, places[i]);
         if (all.Count == 1) return ImmutableArray.Create(SpaceOrder.Move(all[0].Id, places[0]) with { Facing = to });
         int pace = (int)(all.Min(s => s.Top) * view.Data.Params.FormationPacePercent / 100), leader = all[0].Id;
         var join = Join(all, places);
         if (join == null) return all.Select((s, i) => SpaceOrder.Move(s.Id, places[i]) with { Facing = to, Leader = leader, Pace = pace }).ToImmutableArray();
         for (int i = 0; i < join.Length; i++) join[i] = free(all[i].Class, all[i].M, join[i]);
         bool last = join.SequenceEqual(places);
-        var paces = Paces(all, join);
-        return all.Select((s, i) => (last ? SpaceOrder.Move(s.Id, places[i]) with { Pace = paces[i] } : SpaceOrder.Move(s.Id, join[i], places[i]) with { Pace = pace, JoinPace = paces[i] }) with { Facing = to, Leader = leader }).ToImmutableArray();
+        // straight to the last place each flies as fast as it can: then those in front are out of the way before the others come
+        var paces = last ? all.Select(s => (int)s.Top).ToArray() : Paces(all, join);
+        return all.Select((s, i) => (last ? SpaceOrder.Move(s.Id, places[i]) : SpaceOrder.Move(s.Id, join[i], places[i])) with { Pace = pace, JoinPace = paces[i], Facing = to, Leader = leader }).ToImmutableArray();
+    }
+
+    /// <summary>A formation that would reach over the edge of the field moves inwards as a whole: otherwise its last ships would all get the same place there. rule: m7-space-battle §25.1</summary>
+    private static (long X, long Y)[] Inside((long X, long Y)[] places, long most)
+    {
+        for (int k = 0; k < places.Length; k++)
+        {
+            var (fx, fy) = places.MaxBy(p => SpaceMath.Length(p.X, p.Y));
+            long far = SpaceMath.Length(fx, fy);
+            if (far <= most) break;
+            long dx = fx - fx * most / far, dy = fy - fy * most / far;
+            for (int i = 0; i < places.Length; i++) places[i] = (places[i].X - dx, places[i].Y - dy);
+        }
+        return places;
     }
 
     private static long Ahead(One s, int to) => SpaceMath.Scale(s.M.Xmm, SpaceMath.Sin(to)) + SpaceMath.Scale(s.M.Ymm, SpaceMath.Cos(to));
@@ -69,42 +88,101 @@ public static class Formation
     }
 
     /// <summary>
-    /// The place of each ship, to the right and ahead of where the click was. Nobody has to cross the way of another one to get there: whoever is further to the right now, or further ahead, is
-    /// so in the formation. rule: m7-space-battle §25.2
+    /// The place of each ship, to the right and ahead of where the click was: the one that lies best to where it is now. The ships and the places are laid round their middles, and any two ships swap
+    /// their places while that makes the sum of the squared distances smaller; after each swap the places are worked out again, because the room between two neighbours depends on who they are.
+    /// Then nobody's way crosses another one's: of two ships that set out together none comes near the other. rule: m7-space-battle §25.2
     /// </summary>
-    private static (long Right, long Ahead)[] Slots(List<One> all, FormationKind kind, int to, long between)
+    private static (long Right, long Ahead)[] Slots(List<One> all, FormationKind kind, int to, long clear)
     {
-        var slots = new (long Right, long Ahead)[all.Count];
-        long Right(int i) => SpaceMath.Scale(all[i].M.Xmm, SpaceMath.Cos(to)) - SpaceMath.Scale(all[i].M.Ymm, SpaceMath.Sin(to));
-        long Gap(int i, int j) => between + (all[i].Class.LengthMm + all[j].Class.LengthMm) / 2; // each can turn round in its place
+        long between = clear + SpareMm;
+        int n = all.Count;
+        var now = all.Select(s => (Right: SpaceMath.Scale(s.M.Xmm, SpaceMath.Cos(to)) - SpaceMath.Scale(s.M.Ymm, SpaceMath.Sin(to)), Ahead: Ahead(s, to))).ToArray();
+        // who stands where to begin with: in a line from left to right, in a column and a wedge from the first to the last
+        var first = Enumerable.Range(0, n).OrderBy(i => kind == FormationKind.Line ? now[i].Right : -now[i].Ahead).ThenBy(i => i).ToArray();
+        // in a wedge those furthest to the right stand on the right wing, each wing from the first to the last
+        int[] Wings(bool leftFirst)
+        {
+            var across = first.Skip(1).OrderBy(i => leftFirst ? now[i].Right : -now[i].Right).ThenBy(i => i).ToList();
+            var (one, other) = (across.Take(n / 2).OrderBy(i => Array.IndexOf(first, i)).ToList(), across.Skip(n / 2).OrderBy(i => Array.IndexOf(first, i)).ToList());
+            return Enumerable.Range(0, n).Select(k => k == 0 ? first[0] : k % 2 == 1 ? one[k / 2] : other[k / 2 - 1]).ToArray();
+        }
+        ((long Right, long Ahead)[] Slots, long Off) best = (Array.Empty<(long, long)>(), long.MaxValue);
+        // a wedge with an even number of ships has one more on one of its wings: it tries both
+        for (int side = 0; side < (kind == FormationKind.Wedge ? 2 : 1); side++)
+        {
+            var who = kind == FormationKind.Wedge ? Wings(side == 1) : first;
+            var slots = Stand(all, who, kind, side == 1, between);
+            long off = Off(all, now, slots, clear);
+            for (int round = 0, swaps = 1; round < SwapRounds && swaps > 0; round++)
+            {
+                swaps = 0;
+                for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++)
+                {
+                    (who[i], who[j]) = (who[j], who[i]);
+                    var other = Stand(all, who, kind, side == 1, between);
+                    long then = Off(all, now, other, clear);
+                    if (then < off) { slots = other; off = then; swaps++; }
+                    else (who[i], who[j]) = (who[j], who[i]);
+                }
+            }
+            if (off < best.Off) best = (slots, off);
+        }
+        return best.Slots;
+    }
+
+    /// <summary>The places when the ships stand in this order: each can turn round in its own. rule: m7-space-battle §25.2</summary>
+    private static (long Right, long Ahead)[] Stand(List<One> all, int[] who, FormationKind kind, bool leftFirst, long between)
+    {
+        var slots = new (long Right, long Ahead)[who.Length];
+        long Gap(int i, int j) => between + (all[i].Class.LengthMm + all[j].Class.LengthMm) / 2;
         if (kind == FormationKind.Wedge)
         {
-            int left = 0, right = 0; // the last ship of each wing
-            for (int i = 1; i < all.Count; i += 2)
+            // the first is the tip, the others stand by turns on the one wing and the other
+            for (int k = 1; k < who.Length; k++)
             {
-                bool two = i + 1 < all.Count, first = two ? Right(i) > Right(i + 1) : Right(i) > Right(0); // the first of the two goes to the right
-                Put(first, i);
-                if (two) Put(!first, i + 1);
+                int before = who[Math.Max(0, k - 2)];
+                long step = Gap(before, who[k]) * WingPermille / 1000;
+                slots[who[k]] = (slots[before].Right + (k % 2 == 1 == leftFirst ? -step : step), slots[before].Ahead - step);
             }
             return slots;
-
-            void Put(bool toRight, int i)
-            {
-                int before = toRight ? right : left;
-                long step = Gap(before, i) * WingPermille / 1000;
-                slots[i] = (slots[before].Right + (toRight ? step : -step), slots[before].Ahead - step);
-                if (toRight) right = i; else left = i;
-            }
         }
-        var row = Enumerable.Range(0, all.Count).OrderBy(i => kind == FormationKind.Line ? Right(i) : -Ahead(all[i], to)).ThenBy(i => i).ToList();
         long at = 0;
-        for (int k = 1; k < row.Count; k++)
+        for (int k = 1; k < who.Length; k++)
         {
-            at += Gap(row[k - 1], row[k]);
-            slots[row[k]] = kind == FormationKind.Line ? (at, 0) : (0, -at);
+            at += Gap(who[k - 1], who[k]);
+            slots[who[k]] = kind == FormationKind.Line ? (at, 0) : (0, -at);
         }
         if (kind == FormationKind.Line) for (int i = 0; i < slots.Length; i++) slots[i].Right -= at / 2;
         return slots;
+    }
+
+    /// <summary>
+    /// How badly these places lie: the squared distances between where the ships are and their places, when the one middle lies on the other, square metres; and for any two of them, many times over, how
+    /// much too near they come to one another when all fly there in the same time. rule: m7-space-battle §25.2
+    /// </summary>
+    private static long Off(List<One> all, (long Right, long Ahead)[] now, (long Right, long Ahead)[] slots, long clear)
+    {
+        long right = 0, ahead = 0, sum = 0;
+        for (int i = 0; i < now.Length; i++) { right += now[i].Right - slots[i].Right; ahead += now[i].Ahead - slots[i].Ahead; }
+        right /= now.Length; ahead /= now.Length;
+        for (int i = 0; i < now.Length; i++)
+        {
+            long r = (now[i].Right - slots[i].Right - right) / 1000, a = (now[i].Ahead - slots[i].Ahead - ahead) / 1000;
+            sum += r * r + a * a;
+            for (int j = 0; j < i; j++)
+            {
+                // from the one to the other, metres: now, and how that changes on the way. Nearest where the way passes the first one
+                long x = (now[j].Right - now[i].Right) / 1000, y = (now[j].Ahead - now[i].Ahead) / 1000;
+                long dx = (slots[j].Right - slots[i].Right) / 1000 - x, dy = (slots[j].Ahead - slots[i].Ahead) / 1000 - y, whole = dx * dx + dy * dy, at = -(x * dx + y * dy);
+                if (at <= 0 || whole == 0) continue; // they only part
+                if (at >= whole) continue;           // they are nearest in their places
+                long nx = x + dx * at / whole, ny = y + dy * at / whole, need = Math.Min((clear + (all[i].Class.LengthMm + all[j].Class.LengthMm) / 2) / 1000, SpaceMath.Length(x, y));
+                if (nx * nx + ny * ny >= need * need) continue;
+                long lacks = need - SpaceMath.Length(nx, ny);
+                sum += NearWeight * lacks * lacks;
+            }
+        }
+        return sum;
     }
 
     /// <summary>Where on the way each of them has its place beside the others for the first time: the formation, moved back along the way it will fly. Null = they stand like that now. rule: m7-space-battle §25.3</summary>
@@ -172,7 +250,7 @@ public sealed partial class SpaceBattle
     private static SpaceClass? AtPace(SpaceShip s, SpaceOrder o, int leg)
     {
         int catches = o == s.Order ? s.Catches : 0;
-        long pace = catches > 0 ? 0 : leg == 0 && o.Points.Length > 1 && o.JoinPace > 0 ? o.JoinPace : catches < 0 ? o.Pace * AheadPercent[-catches - 1] / 100 : o.Pace;
+        long pace = catches > 0 ? 0 : leg == 0 && o.JoinPace > 0 ? o.JoinPace : catches < 0 ? o.Pace * AheadPercent[-catches - 1] / 100 : o.Pace;
         if (o == s.Order && leg > 0 && catches == 0 && !s.Together) pace = pace * ComePercent / 100;
         return pace <= 0 || pace * 1000 >= s.Class.TopSpeed ? null : s.Class with { TopSpeed = pace * 1000 };
     }
@@ -203,7 +281,9 @@ public sealed partial class SpaceBattle
             }
             if (g.Catches != 0) { g.Catches = 0; g.Helm = HelmOf(g, to); MakePlan(g, PlanReason.Onward); continue; }
             if (g.PlannedTo < to.Points.Length - 1) continue;
-            if (Copy(s, g, dx, dy) is not { } plan) { ComeUp(s, o, g.M.Xmm + dx, g.M.Ymm + dy); continue; }
+            // it is in its last place already: it does not leave it again to turn as the leader does
+            if (s.Beside == null && LeftOf(s, o) <= OffMm && s.M.Speed == 0) continue;
+            if (Copy(s, g, dx, dy) is not { } plan) { if (o.Points.Length > 1 || o.JoinPace == 0) ComeUp(s, o, g.M.Xmm + dx, g.M.Ymm + dy); continue; }
             s.Plan = plan; s.Beside = g.Plan; s.Catches = 0; s.Together = g.Together; s.Helm = HelmOf(s, o); s.Search = null; s.Leg = s.PlannedTo = o.Points.Length - 1;
             s.RetryAt = s.NoWaySince = s.ShutBy = -1; s.WaitsFor = null; s.Waits = null;
             Tell(new PlanMade(Tick, s.Id, PlanReason.Onward, plan), Own(s));
