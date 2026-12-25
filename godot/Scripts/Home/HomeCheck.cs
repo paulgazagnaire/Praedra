@@ -22,6 +22,7 @@ public partial class HomeCheck : Node
     static void Hit(Key key) { foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Keycode = key, Pressed = down }); }
     static Vector2 Spot(Control c) => c.GetGlobalTransformWithCanvas() * new Vector2(Math.Min(40, c.Size.X / 2), Math.Min(16, c.Size.Y / 2));
     void Take(string name) { GetViewport().GetTexture().GetImage().SavePng($"{Dir}/{++_shot}-{name}.png"); GD.Print($"       picture {_shot}: {name}"); }
+    float White() { var i = GetViewport().GetTexture().GetImage(); int n = 0, all = 0; for (int y = 0; y < i.GetHeight() / 3; y += 4) for (int x = 0; x < i.GetWidth(); x += 4) { all++; if (i.GetPixel(x, y).Luminance > 0.9f) n++; } return n / (float)all; } // of the window's upper third
     IEnumerable<bool> Risen() { double from = Time.GetTicksMsec(); while (Find<DotPicture>(Menu, p => p.Visible)?.Up != true && Time.GetTicksMsec() - from < 60000) yield return true; Check("the picture is there", Find<DotPicture>(Menu, p => p.Visible)?.Up == true); _wait = 4; yield return true; }
     bool Lit(string name) => Word(name)?.HasFocus() == true;
 
@@ -30,7 +31,7 @@ public partial class HomeCheck : Node
         string kept = GameBoot.SaveSlot, auto = GameBoot.AutoSaveSlot; GameBoot.SaveSlot = "user://home-check/save1.json"; GameBoot.AutoSaveSlot = "user://home-check/autosave.json"; string home = ProjectSettings.GlobalizePath("user://home-check"); if (System.IO.Directory.Exists(home)) System.IO.Directory.Delete(home, true); System.IO.Directory.CreateDirectory(home);
         try
         {
-            var main = GetParent<Main>(); main.BackToMenu(); yield return true; foreach (bool b in Risen()) yield return b;
+            var main = GetParent<Main>(); main.BackToMenu(); _wait = 4; yield return true; Check("the name stands there before the picture", Find<DotPicture>(Menu, p => p.Visible)?.Up == false && White() > 0.02f); Take("the first moment"); foreach (bool b in Risen()) yield return b;
             Check("the first time: no Continue, no Load game, the arrow on New game", Word("Continue") == null && Word("Load game") == null && Lit("New game")); Take("first time");
             GameBoot.WriteSave(GameBoot.AutoSaveSlot, "{}", Praedra.Core.Clock.Side.Hand, day: 214, worlds: 100); GameBoot.WriteSave(GameBoot.SlotPath(1), "{}", Praedra.Core.Clock.Side.Hand, day: 180); GameBoot.WriteSave(GameBoot.SlotPath(3), "{}", Praedra.Core.Clock.Side.Collective, day: 77);
             main.BackToMenu(); yield return true; foreach (bool b in Risen()) yield return b; Check("with saves: the arrow on Continue, and Load game", Lit("Continue") && Word("Load game") != null); Take("home");
