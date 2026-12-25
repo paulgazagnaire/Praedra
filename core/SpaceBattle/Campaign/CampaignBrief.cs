@@ -21,6 +21,27 @@ public sealed record CampaignKnows(IReadOnlyDictionary<string, int> Ships, IRead
     public static readonly CampaignKnows Nothing = new(ImmutableSortedDictionary<string, int>.Empty, ImmutableSortedDictionary<string, int>.Empty, false, false);
 }
 
+/// <summary>How one battle of the forecast ended for the side that asks. rule: m7-campaign-battles §What the card says</summary>
+/// <param name="Points">2 = its Admiral won, 1 = nobody did, 0 = the other.</param>
+/// <param name="Killed">Ships of the enemy that were destroyed.</param>
+/// <param name="Lost">Its own ships that were destroyed.</param>
+public sealed record CampaignTrial(int Points, int Killed, int Lost);
+
+/// <summary>What the battles of <see cref="CampaignBrief.Play"/> come to. rule: m7-campaign-battles §What the card says</summary>
+/// <param name="WinsOfTen">"Your Admiral wins about 6 of 10": 0 = it hardly ever wins, 10 = nearly always.</param>
+/// <param name="Killed">So many of theirs it destroys, on average. In a chase: how many the hunter is likely to catch.</param>
+/// <param name="Lost">So many of its own it loses, on average.</param>
+public sealed record CampaignForecast(int WinsOfTen, int Killed, int Lost)
+{
+    private const int Win = 2, Ten = 10;
+
+    public static CampaignForecast Of(IReadOnlyCollection<CampaignTrial> played)
+    {
+        int Mean(int sum, int of) => (2 * sum + of) / (2 * of); // to the nearest, a half goes up
+        return new(Mean(played.Sum(t => t.Points) * Ten, Win * played.Count), Mean(played.Sum(t => t.Killed), played.Count), Mean(played.Sum(t => t.Lost), played.Count));
+    }
+}
+
 /// <summary>
 /// All that the card before a battle of the campaign can say to one side, and whether it is asked at all. No words: those are the screen's. Nothing in it tells what this side cannot know.
 /// rule: m7-campaign-battles §What the card says
@@ -29,7 +50,6 @@ public sealed class CampaignBrief
 {
     private const int FairPercent = 40;  // the weaker side is worth at least two fifths of the stronger. rule: m7-campaign-battles §When the player is asked
     private const int FairShips = 2;
-    private const int Tenth = 10;
     private const ulong OtherDice = 7919; // far enough from the number of the battle itself, and from the next one
 
     private readonly CampaignPlaces _places;
@@ -62,19 +82,16 @@ public sealed class CampaignBrief
     public const int Plays = 10;
 
     /// <summary>
-    /// One battle of the forecast "your Admiral wins about 6 of 10": the real battle between the two real admirals, against the enemies this side knows of, with other dice than the one that is about to be
-    /// fought. 2 = the Admiral of this side wins, 1 = nobody does, 0 = the other. Null when it knows of no enemy. It takes as long as a battle that nobody looks at (2 s, some 27) and touches nothing, so
-    /// the screen plays them side by side in the background. rule: m7-campaign-battles §What the card says
+    /// One battle of the forecast: the real battle between the two real admirals, against the enemies this side knows of, with other dice than the one that is about to be fought. Null when it knows of no
+    /// enemy. It takes as long as a battle that nobody looks at (2 s, some 27) and touches nothing, so the screen plays them side by side in the background. rule: m7-campaign-battles §What the card says
     /// </summary>
-    public int? Play(int nth, AdmiralGrade grade)
+    public CampaignTrial? Play(int nth, AdmiralGrade grade)
     {
         if (Theirs.Count == 0 || Own.Count == 0) return null;
-        var fight = CampaignFight.Of(_believed with { Seed = Fight.Force.Seed + OtherDice + (ulong)nth }, _places);
-        return fight.Fight(grade).Result!.Winner is var w && w == _side ? 2 : w < 0 ? 1 : 0;
+        var ended = CampaignFight.Of(_believed with { Seed = Fight.Force.Seed + OtherDice + (ulong)nth }, _places).Fight(grade);
+        int Lost(int side) => ended.Ships.Count(s => s.Side == side && s.Fate == ShipFate.Destroyed);
+        return new CampaignTrial(ended.Result!.Winner is var w && w == _side ? 2 : w < 0 ? 1 : 0, Lost(1 - _side), Lost(_side));
     }
-
-    /// <summary>What the battles of <see cref="Play"/> come to: 0 = it hardly ever wins, 10 = nearly always.</summary>
-    public static int WinsOfTen(IReadOnlyCollection<int> played) => (played.Sum() * Tenth + played.Count) / (2 * played.Count);
 
     /// <summary>Is the player asked, with this setting? rule: m7-campaign-battles §When the player is asked</summary>
     public bool Asked(AskBefore setting) => !Fight.SquadronsOnly && (setting == AskBefore.Always || setting == AskBefore.WhenItMatters && Matters != null);

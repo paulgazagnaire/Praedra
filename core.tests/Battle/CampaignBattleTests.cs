@@ -522,12 +522,13 @@ public class CampaignBattleTests
         Assert.All(comes.Theirs, u => Assert.True(u.ObjectId < 0 && u.Hull == u.HullMax));
     }
 
-    // m7-campaign-battles CB41: "wins about 6 of 10" is played with what this side knows: scouts that are wrong make it wrong; the real battle stays as it is
+    // m7-campaign-battles CB41: "wins about 6 of 10" is played with what this side knows: scouts that are wrong make it wrong; the real battle stays as it is; a chase says how many are likely caught
     [Fact]
     public void CB41_TheForecastIsAsWrongAsTheScouts()
     {
         var force = Force(Unit("Rake"), Unit("Rake"), Unit("Mandate"), Unit("Mandate"), Unit("Mandate"), Unit("Mandate")) with { Defender = 0 };
-        static int Forecast(CampaignBrief b) => CampaignBrief.WinsOfTen(Enumerable.Range(0, CampaignBrief.Plays).AsParallel().AsOrdered().Select(i => b.Play(i, AdmiralGrade.Normal)!.Value).ToList());
+        static CampaignForecast All(CampaignBrief b) => CampaignForecast.Of(Enumerable.Range(0, CampaignBrief.Plays).AsParallel().AsOrdered().Select(i => b.Play(i, AdmiralGrade.Normal)!).ToList());
+        static int Forecast(CampaignBrief b) => All(b).WinsOfTen;
         int home = Forecast(Brief(force, Side.Hand));
         Assert.InRange(home, 8, 10);
         int Hopes(params (string, int)[] seen) => Forecast(Brief(force, Side.Collective, SeenThere(seen)));
@@ -535,7 +536,14 @@ public class CampaignBattleTests
         Assert.InRange(Hopes(("Writ", 1)), 8, 10);
         Assert.Equal(home, Forecast(Brief(force, Side.Hand)));
         Assert.Equal(6, Brief(force, Side.Collective, SeenThere(("Writ", 1))).Fight.Scene.Ships.Length);
-        Assert.Equal((0, 5, 10, 6), (CampaignBrief.WinsOfTen(new[] { 0, 0 }), CampaignBrief.WinsOfTen(new[] { 1, 1 }), CampaignBrief.WinsOfTen(new[] { 2, 2 }), CampaignBrief.WinsOfTen(new[] { 2, 2, 2, 0, 0 })));
+        // a chase: both know the same, so what the hunter is likely to catch is what the hunted is likely to lose
+        var chase = Force(Unit("Bond"), Unit("Writ"), Unit("Rake"), Unit("Rake"), Unit("Wasp")) with { Hunted = 0, Defender = -1 };
+        var (hunter, hunted) = (All(Brief(chase, Side.Collective)), All(Brief(chase, Side.Hand)));
+        Assert.Equal((hunter.Killed, hunter.Lost), (hunted.Lost, hunted.Killed));
+        Assert.InRange(hunter.Killed, 1, 2);
+        static CampaignForecast Sum(params (int P, int K, int L)[] t) => CampaignForecast.Of(t.Select(x => new CampaignTrial(x.P, x.K, x.L)).ToList());
+        Assert.Equal(new CampaignForecast(6, 2, 1), Sum((2, 3, 0), (2, 3, 0), (2, 2, 1), (0, 0, 1), (0, 1, 1)));
+        Assert.Equal((0, 5, 10), (Sum((0, 0, 4)).WinsOfTen, Sum((1, 0, 0), (1, 0, 0)).WinsOfTen, Sum((2, 0, 0)).WinsOfTen));
     }
 
     // m7-campaign-battles CB42: when the player is asked: a chase, a leader, a seat, a harvester, troop ships to save, a fair fight, an enemy nobody has seen; not a sure thing
