@@ -45,6 +45,7 @@ public partial class Main : Control
         if (Arg("--space-film") is string film) { Swap(new Battle.Space.SpaceFilm { Path = film }); return; }
         if (_args.Contains("--space-before")) { ShowSpaceDoor(); return; } // the page before the new battle
         if (Arg("--space-after") is string after) { AddChild(new Battle.Space.SpaceAfterCheck { Main = this, Path = after, Show = (choice, seed, start) => ShowSpaceBattle(choice.Name, seed, start, choice) }); return; }
+        if (Arg("--home-check") is string homes) { ShowMenu(); AddChild(new Home.HomeCheck { Dir = homes }); return; } // the home screen's pages, with a real pointer and real keys
         if (Arg("--space-door") is string door) { ShowMenu(); AddChild(new Battle.Space.SpaceDoorCheck { Main = this, Path = door }); return; }
         if (Arg("--space-trial") is string trial) { Swap(new Battle.Space.SpaceFilm { Trial = trial }); return; }
         if (Arg("--space-still") is string still) { Swap(new Battle.Space.SpaceStill { Path = still }); return; }
@@ -103,16 +104,22 @@ public partial class Main : Control
         AddChild(next);
     }
 
+    /// <summary>For the check of the home screen: it hears what was asked for, and no game starts.</summary>
+    internal Action<Side, Preset, Praedra.Core.Battle.BattleRuleset> AskedForGame; internal void BackToMenu() => ShowMenu();
+
     void ShowMenu(string shot = null, int shotFrames = 30)
     {
         var menu = new StartMenu();
-        menu.NewGameRequested += (side, preset, rules) => StartGame(GameSession.New(GameBoot.LoadData(), side, preset, rules, NewGameSeed()), newGame: true);
+        menu.NewGameRequested += (side, preset, rules) => { if (AskedForGame != null) AskedForGame(side, preset, rules); else StartGame(GameSession.New(GameBoot.LoadData(), side, preset, rules, NewGameSeed()), newGame: true); };
         menu.LoadRequested += LoadSave;
-        menu.QuitRequested += () => GetTree().Quit();
+        menu.QuitRequested += Leave;
         menu.BattleTestRequested += ShowSpaceDoor;
         Swap(menu);
         if (shot != null) ScreenshotLater(shot, shotFrames);
     }
+
+    /// <summary>Quits, but not while the home screen's picture is still being made beside the window: the engine must not go away under it.</summary>
+    async void Leave() { while (!Home.DotPicture.Quiet) await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame); GetTree().Quit(); }
 
     void ShowBench() => ShowBench(false);
 

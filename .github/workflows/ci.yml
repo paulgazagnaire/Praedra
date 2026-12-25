@@ -27,8 +27,8 @@ permissions:
 jobs:
   # What a change can break decides what runs (Dev lead 2026-12-24, for the night of forty pull requests):
   #   all      something the campaign reads, or these checks themselves: everything
-  #   battle   only the space battle's rules, their data and tests: its own tests, short and long. Nothing in the campaign calls core/SpaceBattle
-  #            (the step below fails as soon as something does), so the AI games cannot tell the difference
+  #   battle   only the space battle's rules, their data and tests: its own tests, short and long, and those of the campaign's battles in it. The campaign
+  #            calls core/SpaceBattle only with the ruleset Space, which is off (the step below fails as soon as that changes), so the AI games cannot tell the difference
   #   places   only the space battle's places, the list of its fights and its screen's numbers: its short tests and the battle screen
   #   neither  only screens, tools or docs: the build, the playtest and the battle screen
   # The same on main after a merge. Everything also runs every night, by hand (workflow_dispatch) and with the label "play".
@@ -66,10 +66,11 @@ jobs:
           visit=""; for f in data/design/space-maps/*.csv; do id=$(basename "$f" .csv); if [ "$GITHUB_EVENT_NAME" != pull_request ] || grep -qiE "/Maps/${id%s}[^/]*\.cs$|/space-maps/$id\.csv$" <<< "$files"; then visit="$visit $id"; fi; done; [ $look = true ] || visit=""
           visit=$(xargs -n3 <<< "$visit" | jq -Rnc '[inputs | select(. != "")]')
           { echo "visit=$visit"; echo "all=$all"; echo "battle=$rules"; echo "screen=$look"; echo "parts=$parts"; } | tee -a "$GITHUB_OUTPUT"
-      - name: the campaign does not call the space battle
+      - name: the AI games do not fight the space battle
         run: |
-          if grep -rl --include=*.cs 'Core\.SpaceBattle' core | grep -v '^core/SpaceBattle/'; then
-            echo "The campaign uses core/SpaceBattle now: take it out of the pattern 'battle' above, so that the AI games run for it too."; exit 1; fi
+          others=$(grep -rl --include=*.cs 'Core\.SpaceBattle' core | grep -v -e '^core/SpaceBattle/' -e '^core/Battle/BattleModule\.cs$') || true
+          if [ -n "$others" ] || ! grep -q 'BattleRuleset Ruleset { get; init; } = BattleRuleset\.New;' core/Battle/BattleParams.cs; then
+            echo "$others"; echo "The campaign uses core/SpaceBattle now without anybody asking for it: take it out of the pattern 'battle' above, so that the AI games run for it too."; exit 1; fi
 
   battle:
     needs: scope
@@ -81,7 +82,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - run: dotnet build Praedra.sln -c Release
-      - run: dotnet test Praedra.sln --no-build -c Release --filter "FullyQualifiedName~SpaceBattle|FullyQualifiedName~Architecture" --logger "console;verbosity=normal"
+      - run: dotnet test Praedra.sln --no-build -c Release --filter "FullyQualifiedName~SpaceBattle|FullyQualifiedName~CampaignBattle|FullyQualifiedName~Architecture" --logger "console;verbosity=normal"
 
   test:
     needs: scope
@@ -169,7 +170,7 @@ jobs:
           timeout 1200 "$GODOT" --headless --path . -- --playtest 2>&1 | tee "$RUNNER_TEMP/playtest.log" | grep -E "PLAYTEST|^===" || true
           grep -q "PLAYTEST PASSED" "$RUNNER_TEMP/playtest.log" || { grep -E "FAIL" "$RUNNER_TEMP/playtest.log"; exit 1; }
 
-  # The new space battle, drawn and clicked: main menu, Battle test mode, The new battle, two fights to their end card (SpaceDoorCheck). The playtest
+  # The home screen and the new space battle, drawn and clicked: every page of the home screen (HomeCheck), then Space battle, The new battle, two fights to their end card (SpaceDoorCheck). The playtest
   # above draws nothing, so it cannot see a shader that does not compile or a battle that never starts. Without a graphics card: Mesa draws. The
   # pictures of every page are the run's "battle-screen" artifact.
   battle-screen:
@@ -193,7 +194,15 @@ jobs:
       - name: import assets
         working-directory: godot
         run: timeout 600 "$GODOT" --headless --path . --import
-      - name: the battle, from the main menu to the end card
+      - name: the home screen, all its pages
+        working-directory: godot
+        run: |
+          log="$RUNNER_TEMP/pages/home.txt"; code=0; mkdir -p "$RUNNER_TEMP/pages"
+          timeout 300 xvfb-run -a -s "-screen 0 1440x900x24" "$GODOT" --path . --rendering-method mobile --resolution 1440x900 -- --home-check "$RUNNER_TEMP/pages/home" > "$log" 2>&1 || code=$?
+          grep -E '^ +(ok|FAIL) |HOME CHECK' "$log" || tail -40 "$log"
+          if grep -m10 -A8 'Exception:\|SHADER ERROR\|SCRIPT ERROR' "$log"; then code=1; fi
+          exit $code
+      - name: the battle, from the home screen to the end card
         working-directory: godot
         run: |
           mkdir -p "$RUNNER_TEMP/pages"; log="$RUNNER_TEMP/pages/log.txt"; code=0

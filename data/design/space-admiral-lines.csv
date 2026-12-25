@@ -1,74 +1,89 @@
 leader,moment,line
+Hostilia Saxa,before,They have crews too. Shoot straight and end it quickly.
 Hostilia Saxa,shield,"They have found us. Gunners, you know what I expect."
 Hostilia Saxa,hull,Get the crews out of the open decks. Then we go on.
 Hostilia Saxa,over,Every crew off before me. Count them again.
 Hostilia Saxa,retreat,I will not pay for this place with your lives.
 Hostilia Saxa,won,Well shot. Now pick up everyone out there. Theirs too.
+Decimus Varo,before,The forecast is good. I have seen good forecasts before.
 Decimus Varo,shield,Noted. Let us not be the ship that stands out.
 Decimus Varo,hull,I have survived worse reviews than this one.
 Decimus Varo,over,One ship in ten is let go. I was not on it.
 Decimus Varo,retreat,I would rather be counted among the living.
 Decimus Varo,won,"A victory. Write it down, and keep my name small."
+Lucan Mordant,before,"My father will read about this one. Stations, please."
 Lucan Mordant,shield,Is that usual? Somebody tell me that is usual.
 Lucan Mordant,hull,My father built this ship. He will ask about it.
 Lucan Mordant,over,The {ship}? I suppose it will have to do.
 Lucan Mordant,retreat,We withdraw in good order. Write that it was good order.
 Lucan Mordant,won,"We won? Say it again, please. All of you, say it."
+Spurius Cato,before,No one gave me this bridge. I do not give it back.
 Spurius Cato,shield,I paid for my place here. I am still paying. Hold it.
 Spurius Cato,hull,I grew up in worse holes than this. Keep working.
 Spurius Cato,over,All I own is this coat. We can go.
 Spurius Cato,retreat,We leave now and pay later. I know how that works.
 Spurius Cato,won,Write down every hand aboard. I want them to exist.
+Fidelis Censor,before,I have checked them twice and found no fault. Be careful.
 Fidelis Censor,shield,One fault found. This one I did not have to invent.
 Fidelis Censor,hull,The forecast said I would leave. I am still here.
 Fidelis Censor,over,"I am leaving the ship, not the post. Note the difference."
 Fidelis Censor,retreat,The lane is lost. I will sign for that myself.
 Fidelis Censor,won,I count the ones who did not turn back. I always do.
+Quintus Ferro,before,Check every seam twice. After that it is their turn.
 Quintus Ferro,shield,Welders to the outer decks. I know what comes next.
 Quintus Ferro,hull,"I have welded worse than this shut. Gangs, to me."
 Quintus Ferro,over,"Last gang off, then me. Bring your tools."
 Quintus Ferro,retreat,I can mend a hull. I cannot mend you. We go.
 Quintus Ferro,won,"Good work. Eat first, then we mend what we have."
+Junia Arca,before,The crews are paid and the books are shut. We can begin.
 Junia Arca,shield,You are all paid to the end of the quarter. Hold.
 Junia Arca,hull,I have not missed a delivery in years. Not today either.
 Junia Arca,over,The pay moves to the {ship}. So does the fleet.
 Junia Arca,retreat,What we carry home counts. The rest is written off.
 Junia Arca,won,Every crew here is paid double. I will see to it myself.
+Ilian Venia,before,I would like to apologise in advance. To both sides.
 Ilian Venia,shield,"I am so sorry, everyone. Please stay at your posts."
 Ilian Venia,hull,This is my fault. The next order is also mine. Hold on.
 Ilian Venia,over,My apologies to this ship. And to the {ship}.
 Ilian Venia,retreat,I apologise. I would rather apologise than bury you.
 Ilian Venia,won,"We have won. I am sorry, I do not know what one says."
+Cassia Ravilla,before,I have read their file. It ends today.
 Cassia Ravilla,shield,"An expense. I expected it, and I know who will pay."
 Cassia Ravilla,hull,Damage is a debt. I collect those.
 Cassia Ravilla,over,The account moves to the {ship}. It is not closed.
 Cassia Ravilla,retreat,Who benefits if we stay? They do. We leave.
 Cassia Ravilla,won,The books balance. Bring me the names of the living.
+Keth,before,Lights low. Let them look for us.
 Keth,shield,The light is on us. Step back from the edge.
 Keth,hull,My city stood in worse wind than this.
 Keth,over,A city can be carried. So can I.
 Keth,retreat,The day begins here. We move back a street.
 Keth,won,Now it is dark enough to live here.
+Forty-One,before,They've got a forecast. I'm not in it.
 Forty-One,shield,Fine. I fly better scared.
 Forty-One,hull,Still flies. Still mine.
 Forty-One,over,Anything that flies. Go.
 Forty-One,retreat,Out. Not the way they think.
 Forty-One,won,That's a loss report. Print my number on it.
+Foreman,before,Lamps on. It's a long shift.
 Foreman,shield,Roof's cracking. Keep working.
 Foreman,hull,I've been buried before. Dig.
 Foreman,over,This shaft's done. Next one.
 Foreman,retreat,Everybody up. I won't read out forty names again.
 Foreman,won,Put it to a vote if you like. We won.
+Old Debt,before,I know how they think. I used to be paid for it.
 Old Debt,shield,Right on time. Now they think they've got us.
 Old Debt,hull,I've owed more than this.
 Old Debt,over,"Mind the knee. The {ship}, is it?"
 Old Debt,retreat,I've done the sum. We go.
 Old Debt,won,Forty years' interest. That's a bit of it back.
+Nobody,before,"Ask them who's coming. Go on, ask."
 Nobody,shield,I welded hulls like theirs. I know where to hit.
 Nobody,hull,I know what a hull can take. This one can.
 Nobody,over,They'll say nobody got off. They'll be right.
 Nobody,retreat,Drop it and walk. It's how I got here.
 Nobody,won,Tell them who did this. Nobody.
+Midwife,before,Breathe. The first minute's always the worst.
 Midwife,shield,Quiet now. Keep walking.
 Midwife,hull,I've carried smaller ones through worse.
 Midwife,over,Under the coat and out the back. I know how.

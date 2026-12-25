@@ -63,8 +63,7 @@ public sealed partial class ComputerAdmiral
         var guard = _p.Big.Where(s => !Rears(s.Class)).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault();
         foreach (var s in _p.Spent)
         {
-            if (Picture.Drifts(s) || s.Order?.Kind == SpaceOrderKind.Retreat || Grips(s)) continue;
-            if (Cause is { Kind: SpaceTaskKind.Raid } dock && dock.Ships.Contains(s.Id)) continue; // that one lies in its dock
+            if (Picture.Drifts(s) || s.Order?.Kind == SpaceOrderKind.Retreat || Grips(s) || Cause is { Kind: SpaceTaskKind.Raid } dock && dock.Ships.Contains(s.Id)) continue; // that one lies in its dock
             bool hunted = _p.Seen.Exists(f => !Rears(f.Class) && Picture.Far(s.Motion, f.M) < HuntedMm);
             if (guard == null || hunted && Picture.Far(s.Motion, guard.Motion) > HuntedMm || !Rears(s.Class)) Away(s); // whoever has lost its guns goes home
             else if (s.Order is not { Kind: SpaceOrderKind.Escort } o || o.Target != guard.Id) Give(SpaceOrder.Escort(s.Id, guard.Id, SpaceMath.HalfTurn));
