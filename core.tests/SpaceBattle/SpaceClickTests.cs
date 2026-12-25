@@ -81,6 +81,64 @@ public class SpaceClickTests
         Assert.True(got.Sum(g => g.Late) <= LateMost && got.Sum(g => g.Stood) <= StoodMost, $"of {got.Sum(g => g.Ships)} ships late {got.Sum(g => g.Late)}, stood {got.Sum(g => g.Stood)}\n{bad}");
     }
 
+    private const int LeavesTicks = 450, OfAlonePercent = 40, WaitsMost = 200; // the Admiral's marks for the biggest ship of a fleet, 2026-12-25
+
+    /// <summary>One click for the whole fleet to the far side: how far the biggest ship has flown after 45 s, how far it flies when it is alone, and the longest time in two minutes that a ship waited for a friend, ticks.</summary>
+    private static (long Flown, long Alone, int Waited, string Who) Leaves(string fight, int side, ulong start)
+    {
+        var scene = SpaceFight.Load(Design, fight).Scene(Design, Quiet, start) with { Squadrons = ImmutableArray<SquadronStart>.Empty };
+        var b = SB.Create(scene, Quiet, start);
+        var mine = b.Ships.Where(s => s.Side == side).ToList();
+        var big = mine.OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).First();
+        var orders = Click(b, side, 0, 15000);
+        // the same ship with none of its friends on the field
+        var lone = SB.Create(scene with { Ships = scene.Ships.Where((_, i) => b.Ships[i].Side != side || i == big.Id).ToImmutableArray() }, Quiet, start);
+        var it = lone.Ships.First(s => s.Side == side);
+        lone.Submit(orders.First(o => o.Ship == big.Id) with { Ship = it.Id, Turn = 0 });
+        foreach (var o in orders) b.Submit(o);
+        long flown = 0, alone = 0; int most = 0; string who = "";
+        var waited = new int[b.Ships.Count];
+        for (int k = 1; k <= 1200; k++)
+        {
+            var (was, then) = (big.Motion, it.Motion);
+            b.Step();
+            if (k <= LeavesTicks) { lone.Step(); flown += Away(big.Motion, was); alone += Away(it.Motion, then); }
+            var v = b.View(side);
+            foreach (var s in mine)
+            {
+                waited[s.Id] = v.Ship(s.Id)?.WaitsFor is >= 0 and var f && b.Ships[f].Side == side ? waited[s.Id] + 1 : 0;
+                if (waited[s.Id] > most) (most, who) = (waited[s.Id], $"{s.Class.Name} for {b.Ships[v.Ship(s.Id)!.WaitsFor!.Value].Class.Name}");
+            }
+        }
+        return (flown, alone, most, who);
+    }
+
+    // m7-space-battle T276: one click for the whole fleet, and the biggest ship leaves its start at once: after 45 s it has flown at least 40 of 100 of what it flies alone, and nobody waits longer than
+    // 20 s for a friend. Before, the Edict had flown 33 and 24 of 100
+    [Theory]
+    [InlineData("what-the-hand-left", 0, 1)]
+    [InlineData("what-the-hand-left", 0, 2)]
+    [InlineData("the-canyon", 0, 1)]
+    [InlineData("thunderheads", 0, 2)]
+    [InlineData("night-shift", 0, 2)]
+    public void TheBiggestLeavesAtOnce(string fight, int side, int start)
+    {
+        var g = Leaves(fight, side, (ulong)start);
+        Assert.True(g.Flown * 100 >= g.Alone * OfAlonePercent && g.Waited <= WaitsMost, $"{g.Flown / M} m of {g.Alone / M}, waited {g.Waited / 10} s: {g.Who}");
+    }
+
+    // m7-space-battle T277: the same for both sides of all named fights, starts 1 to 6 (long run)
+    [Fact, Trait("Category", "Play")]
+    public void EveryBiggestLeavesAtOnce()
+    {
+        var all = (from f in SpaceFight.All(Design) from side in new[] { 0, 1 } from start in Enumerable.Range(1, 6) select (f.Id, Side: side, Start: start)).ToArray();
+        var got = new (long Flown, long Alone, int Waited, string Who)[all.Length];
+        Parallel.For(0, all.Length, i => got[i] = Leaves(all[i].Id, all[i].Side, (ulong)all[i].Start));
+        var slow = all.Where((_, i) => got[i].Flown * 100 < got[i].Alone * OfAlonePercent).ToList(); var long_ = all.Where((_, i) => got[i].Waited > WaitsMost).ToList();
+        Assert.True(slow.Count <= SlowMost && long_.Count <= LongMost, $"of {all.Length} slow {slow.Count}: {string.Join(", ", slow)}\nwaited {long_.Count}: {string.Join(", ", long_)}");
+    }
+    private const int SlowMost = 6, LongMost = 6; // of 156. The goal is none
+
     // the middle two thirds of the field: five columns and three rows, in hundredths of its radius
     private static readonly int[] Columns = { -50, -25, 0, 25, 50 }, Rows = { -40, 0, 40 };
     private const long NearerM = 3000;

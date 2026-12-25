@@ -34,8 +34,6 @@ internal sealed partial class Planner
     private readonly List<Burners> _burners = new();
 
     public Planner(SpaceScene scene, SpaceParams p) { _scene = scene; _p = p; }
-    private static readonly int Tries = int.Parse(Environment.GetEnvironmentVariable("TRY") ?? "0");
-    internal static bool Try(int bit) => (Tries & bit) != 0;
 
     /// <summary>Many ships among many rocks: it looks at fewer ways, so that all of them get theirs in time. rule: m7-space-battle §7.4 (The work is shared out)</summary>
     public bool Haste { get; set; }
@@ -177,8 +175,11 @@ internal sealed partial class Planner
         {
             var points = new List<(long X, long Y)>(g);
             for (int i = 0; i < points.Count; i++) points[i] = FreePlace(s.Q.Class, points[i], s.Q.Movers, s.Q.From, null, s.Q.Plain);
-            if (Try(4) && points.Count == 1 && goals.Count == 1 && !s.Yields) s.MostRound = Alone(s, points);
-            if (points.Count == 1 && goals.Count == 1 && !s.Yields && !s.OnlyClear && (AllRoutes(s, s.Q.From, points, s.Rooms) is var open && open.Count == 0 || s.MostRound < long.MaxValue && Routes.Length(s.Q.From.Xmm, s.Q.From.Ymm, open[0]) > s.MostRound / 1000) && UpTo(s, points[0]) is { } place) { points[0] = place; if (Try(4)) s.MostRound = Alone(s, points); }
+            if (points.Count == 1 && goals.Count == 1 && !s.Yields)
+            {
+                s.MostRound = Alone(s, points);
+                if (!s.OnlyClear && ShutOff(s, points) && UpTo(s, points[0]) is { } place) { points[0] = place; s.MostRound = Alone(s, points); }
+            }
             all.Add(points);
         }
         if (s.Q.Plain && !s.Yields && !s.Q.OnlyLastWay && all.Count == 1)
@@ -268,7 +269,7 @@ internal sealed partial class Planner
 
     private const int PlainTurns = 1;           // after so many ticks without a way it looks for one from corner to corner first
     private static readonly (bool Rolls, int Percent)[] TurnsAtRest = { (true, 50) }, TurnsUnderWay = { (true, 50), (true, 20), (true, 10) }; // how fast it glides, percent of top speed, while it turns first
-    private const int FarTicks = 400;
+    private const int FarTicks = 400;           // a ship that it would meet only after so long is no reason to wait now
     private const int CreepPercent = 25;        // of top speed: so slowly it goes on while it lets a friend pass,
     private static readonly int[] CreepTurns = { 0, 30, -30, 60, -60, 90, -90 }, Creeps = { 100, 200, 300, 450, 600 }; // straight at its place, along its nose, or so many degrees to the side, and for so many ticks
     private const int StandPart = 2;            // half the time that a big ship stands on its way counts on top
@@ -338,7 +339,7 @@ internal sealed partial class Planner
                 var round = new Circle(met.X, met.Y, Math.Min(d, wide));
                 if (here) foreach (var w in Fly(routes, Slow, OneBend, PlanKind.GiveWay)) yield return w;
                 if (here && d > wide / 2) foreach (var w in Try(s, AllRoutes(s, from, goal, new List<Circle>(s.Rooms) { round }), Full, OneBend, _p.LightUpDegrees, NoStop, PlanKind.GiveWay, round)) yield return w;
-                if (Try(32) && d * 1000 > (long)c.TopSpeed * FarTicks) continue; // whoever it meets so late is no reason to wait here: by then the two are somewhere else
+                if (d * 1000 > (long)c.TopSpeed * FarTicks) continue;
                 if (here) foreach (var w in Creeping()) yield return w;
                 if (there) foreach (int wait in Waits) foreach (var w in Halted(wait, PlanKind.GiveWay)) yield return w;
             }
@@ -614,6 +615,13 @@ internal sealed partial class Planner
             foreach (var w in LastWay(s, goals[g])) yield return w;
     }
 
+    /// <summary>There is no way to the place, or its friends leave it only one that is much longer. rule: m7-space-battle §7.5</summary>
+    private bool ShutOff(Search s, List<(long X, long Y)> goal)
+    {
+        var ways = AllRoutes(s, s.Q.From, goal, s.Rooms);
+        return ways.Count == 0 || s.MostRound < long.MaxValue && Routes.Length(s.Q.From.Xmm, s.Q.From.Ymm, ways[0]) > s.MostRound / 1000;
+    }
+
     /// <summary>The longest way it flies because of its friends, in micrometres: a quarter more than without them. rule: m7-space-battle §7.5</summary>
     private long Alone(Search s, List<(long X, long Y)> goal)
     {
@@ -626,7 +634,7 @@ internal sealed partial class Planner
         if (from.Speed > 0 && Halt(s, 0).F[^1].M is var stop && AllRoutes(null, stop, goal, rooms) is { Count: > 0 } after) least = Math.Max(least, Flight.Slide(c, from.Speed) + Routes.Length(stop.Xmm, stop.Ymm, after[0]));
         return 1000 * (least * AroundFriendsPercent / 100 + LittleMm);
     }
-    private const int AroundFriendsPercent = 125;
+    private const int AroundFriendsPercent = 125; // the Admiral, 2026-12-25: "No flight round the world"
 
     /// <summary>
     /// Ships that lie still shut off the way to the place: up to the first of them, on the shortest way there is among the rocks. Null when it lies right ahead.
