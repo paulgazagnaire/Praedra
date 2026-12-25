@@ -73,7 +73,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     /// <summary>What there is to see, and what it changes: the way in, the fight, the search.</summary>
     private void See(SpaceView v)
     {
-        _p.Look(v);
+        _p.Look(v); _placed.Clear();
         if (_p.Own.Count == 0) return;
         Rear();
         if (_p.Seen.Count > 0) _seenAt = v.Tick;

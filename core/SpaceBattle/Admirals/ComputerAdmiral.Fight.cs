@@ -172,7 +172,7 @@ public sealed partial class ComputerAdmiral
             {
                 int h = (int)((long)w * SpaceMath.Turn / _d.Ways);
                 (long X, long Y) p = (s.Motion.Xmm + SpaceMath.Scale(FarMm[far], SpaceMath.Sin(h)), s.Motion.Ymm + SpaceMath.Scale(FarMm[far], SpaceMath.Cos(h)));
-                if (Free(s.Class, p)) yield return Go(s, p);
+                if (Free(s.Class, p) && !_p.Big.Exists(x => x.Id != s.Id && x.Order is { Kind: SpaceOrderKind.Move } m && SpaceMath.Length(m.Points[^1].X - p.X, m.Points[^1].Y - p.Y) < _p.View.Data.Params.ClearMm(s.Class, x.Class) + ApartSpareMm)) yield return Go(s, p);
             }
         if (_d.Ways > 0 && s.Shield == 0 && Shelter(s) is { } hides) yield return Go(s, hides);
     }
