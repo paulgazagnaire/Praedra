@@ -1,0 +1,237 @@
+using System.Collections.Immutable;
+using Praedra.Core.Battle;
+using Praedra.Core.Clock;
+using Praedra.Core.Economy;
+using Praedra.Core.Setup;
+using Praedra.Core.SpaceBattle;
+
+namespace Praedra.Core.Tests.Battle;
+
+/// <summary>The battles of the campaign in free flight: what goes in, what comes out, and that the day does with it what it always did. rule: m7-campaign-battles</summary>
+public class CampaignBattleTests
+{
+    private static readonly CampaignPlaces Places = GameData.Default.Space!.Value;
+
+    private static BattleWorld World(ulong seed = 1, BattleRuleset rules = BattleRuleset.Space) => new(new BattleParams { Ruleset = rules }, seed);
+
+    private static int _next;
+    private static BattleUnit Unit(string cls, int carrier = 0, double hull = 1, params int[] hits)
+    {
+        var c = Fleets.World.Ships.Value[cls]; bool ship = Places.Data[cls].Fighter == null;
+        var u = new BattleUnit { ObjectId = Interlocked.Increment(ref _next), Side = (Side)Places.Data[cls].Side, Class = c, IsCapital = ship, HullMax = ship ? c.Hull : 96, Carrier = carrier };
+        u.Hull = Math.Floor(u.HullMax * hull);
+        hits.CopyTo(u.Hits, 0);
+        return u;
+    }
+
+    private static CampaignForce Force(params BattleUnit[] units)
+    {
+        for (int i = 0; i < units.Length; i++) units[i].Index = i;
+        return new CampaignForce("Nowhere", 7, units);
+    }
+
+    // m7-campaign-battles CB1: it is off until Paul has played it
+    [Fact]
+    public void CB1_NewStaysTheDefault() => Assert.Equal(BattleRuleset.New, new BattleParams().Ruleset);
+
+    // m7-campaign-battles CB2: one draw a battle, the events of any battle of today, and the same day twice is the same to the last number
+    [Fact]
+    public void CB2_ADayWithABattle()
+    {
+        BattleWorld Day()
+        {
+            var w = World();
+            w.Fleets.SetOwner("A", Side.Collective); w.Fleets.SetOwner("B", Side.Hand);
+            w.Fleets.AddFleet(Side.Collective, "raiders", new[] { "Rake", "Wasp", "Wasp" }, "B"); w.Fleets.AddFleet(Side.Hand, "guard", new[] { "Mandate", "Writ" }, "B");
+            w.Run();
+            return w;
+        }
+        var one = Day(); var two = Day();
+        Assert.Equal(1, one.Game.Rng.Draws);
+        var end = one.Events<Praedra.Core.Battle.BattleEnded>().Single().Result;
+        Assert.Equal(one.Events<UnitDestroyed>().Count, end.HandLosses + end.CollectiveLosses);
+        Assert.Equal(end.Collective == BattleOutcome.Retreated, one.Events<FleetRetreated>().Any(r => r.From == "B"));
+        Assert.True(end.Seconds > 10);
+        Assert.Equal(one.Game.Events.Select(e => e.ToString()), two.Game.Events.Select(e => e.ToString()));
+        Assert.Equal(GameSave.StateHash(one.Game), GameSave.StateHash(two.Game));
+    }
+
+    // m7-campaign-battles CB3: hull and counters go in as they are and come back as the battle left them; the second jump drive is the campaign's alone
+    [Fact]
+    public void CB3_DamageGoesInAndComesBack()
+    {
+        var hurt = Unit("Mandate", 0, 0.4, 1, 2, 3, 2, 1, 1); var foe = Unit("Mule");
+        var f = Force(hurt, foe); var fight = CampaignFight.Of(f, Places);
+        var there = fight.Scene.Ships.Single(s => s.Class == "Mandate");
+        Assert.Equal(new[] { 1, 2, 3, 2, 1 }, there.Hits);
+        Assert.Equal(1_100_000, there.HullMilli);
+        var outcome = fight.Outcome(fight.Fight(AdmiralGrade.Normal));
+        var after = outcome.Units.Items.Single(u => u.Unit == hurt.ObjectId);
+        Assert.Equal(1_100, after.Hull); // a Mule has no gun that could hurt it
+        Assert.Equal(new[] { 1, 2, 3, 2, 1, 1 }, after.Hits.Items);
+        var result = outcome.Write(f);
+        Assert.Equal((1100.0, true), (hurt.Hull, hurt.Alive));
+        Assert.Equal(BattleOutcome.Victorious, result.HandOutcome);
+        Assert.NotEqual(BattleOutcome.Victorious, result.CollectiveOutcome);
+    }
+
+    // m7-campaign-battles CB4: the eight strongest start, as hurt as they are, and no troop ship among them; the others do as the rest of their side
+    [Fact]
+    public void CB4_TheEightStrongestStart()
+    {
+        var weak = Unit("Mandate", 0, 0.05); var bond = Unit("Bond"); var writs = Enumerable.Range(0, 3).Select(_ => Unit("Writ")).ToArray();
+        var big = Enumerable.Range(0, 6).Select(_ => Unit("Mandate")).ToArray();
+        var fight = CampaignFight.Of(Force(big.Concat(writs).Append(bond).Append(weak).Append(Unit("Mule")).ToArray()), Places);
+        var hand = fight.Ships.Where(u => u.Side == Side.Hand).Select(u => u.ObjectId).ToList();
+        Assert.Equal(8, hand.Count);
+        Assert.All(big, u => Assert.Contains(u.ObjectId, hand));
+        Assert.DoesNotContain(bond.ObjectId, hand); Assert.DoesNotContain(weak.ObjectId, hand);
+        var outcome = fight.Outcome(fight.Fight(AdmiralGrade.Easy));
+        Assert.All(outcome.Units.Items.Where(u => u.Unit == bond.ObjectId || u.Unit == weak.ObjectId), u => Assert.Equal((false, null), (u.Left, u.Loss)));
+        // with fewer than eight others the troop ship is in it
+        Assert.Contains(bond.ObjectId, CampaignFight.Of(Force(big[0], bond, Unit("Mule")), Places).Ships.Select(u => u.ObjectId));
+    }
+
+    // m7-campaign-battles CB5: who was there first stands at the near end; nobody attacks when both came today; the planet's squadrons fly with their ships and go down again
+    [Fact]
+    public void CB5_WhoWasThereFirstDefends()
+    {
+        CampaignForce Meet(int defender) => Force(Unit("Mandate"), Unit("Sickle"), Unit("Sickle"), Unit("Rake")) with { Defender = defender };
+        var held = CampaignFight.Of(Meet(0), Places);
+        Assert.Equal((1, 0), (held.Scene.Attacker, held.Scene.FirstSide));
+        Assert.Equal((0, 1), (CampaignFight.Of(Meet(1), Places).Scene is var s ? (s.Attacker, s.FirstSide) : default));
+        Assert.Equal(-1, CampaignFight.Of(Meet(-1), Places).Scene.Attacker);
+        Assert.Equal(new[] { "Sickle", "Sickle" }, held.Scene.Squadrons.Select(q => q.Class));
+        Assert.All(held.Scene.Squadrons, q => Assert.Equal(-1, q.Carrier));
+        var after = held.Outcome(held.Fight(AdmiralGrade.Normal));
+        Assert.All(after.Units.Items.Where(u => u.Hits.Items.Count == 0 && u.Loss == null), u => Assert.Equal((0, false), (u.Carrier, u.Left)));
+    }
+
+    // m7-campaign-battles CB6: squadrons on the ground can do nothing to a ship and stay there. In New one Mule destroys them all. The blockade begins although they are there
+    [Fact]
+    public void CB6_SquadronsAloneStayOnTheGround()
+    {
+        BattleWorld Castra(BattleRuleset rules)
+        {
+            var w = World(1, rules);
+            w.Fleets.SetOwner("B", Side.Hand);
+            for (int i = 0; i < 6; i++) w.Eco.AddObject(Side.Hand, "Sickle", "B");
+            w.Fleet(Side.Collective, "B", "Mule", 1);
+            w.Run();
+            return w;
+        }
+        var w = Castra(BattleRuleset.Space);
+        Assert.Empty(w.Events<BattleStarted>());
+        Assert.Equal(0, w.Game.Rng.Draws);
+        Assert.Equal(6, w.Fleets.BasedSquadrons("B", Side.Hand).Count());
+        Assert.True(w.Fleets.IsBlockadedClassic("B"));
+        Assert.Empty(Castra(BattleRuleset.New).Fleets.BasedSquadrons("B", Side.Hand));
+    }
+
+    // m7-campaign-battles CB7: with nowhere to flee to nobody leaves, and who is given up on the field is lost; the jump counter is not touched
+    [Fact]
+    public void CB7_NowhereToFleeTo()
+    {
+        var mule = Unit("Mule"); var guard = Unit("Mandate");
+        var f = Force(mule, guard) with { Trapped = ImmutableArray.Create(false, true) }; var fight = CampaignFight.Of(f, Places);
+        var after = fight.Outcome(fight.Fight(AdmiralGrade.Normal));
+        Assert.NotNull(after.Units.Items.Single(u => u.Unit == mule.ObjectId).Loss);
+        // the same Mule gets away where there is somewhere to go
+        fight = CampaignFight.Of(Force(Unit("Mule"), Unit("Mandate")), Places);
+        Assert.Contains(fight.Outcome(fight.Fight(AdmiralGrade.Normal)).Units.Items, u => u.Left);
+        // the stronger side is the trapped one: its counter comes back as it went in
+        var held = Unit("Mandate"); f = Force(Unit("Mule"), held) with { Trapped = ImmutableArray.Create(true, false) }; fight = CampaignFight.Of(f, Places);
+        Assert.Equal(new int[6], fight.Outcome(fight.Fight(AdmiralGrade.Normal)).Units.Items.Single(u => u.Unit == held.ObjectId).Hits.Items);
+    }
+
+    // m7-campaign-battles CB8: a squadron whose ship is lost goes aboard another one with room, else down to the planet if it is theirs, else it is lost
+    [Theory]
+    [InlineData(true, -1, 1)]  // a second carrier with room
+    [InlineData(false, 0, 2)]  // no carrier, but the planet
+    [InlineData(false, -1, 3)] // neither
+    public void CB8_ASquadronWithoutItsShip(bool other, int owner, int becomes)
+    {
+        // the Tender lets its squadrons out at once; the enemy wants nothing but the Tender, and pays for it
+        for (ulong seed = 1; seed <= 8; seed++)
+        {
+            var tender = Unit("Tender", 0, 0.33, 4, 0, 0, 3); var second = Unit("Tender"); var wing = new[] { Unit("Sickle", tender.ObjectId), Unit("Sickle", tender.ObjectId) };
+            var hand = Enumerable.Repeat("Subpoena", 3).Select(c => Unit(c)).Append(tender).Concat(other ? new[] { second } : Array.Empty<BattleUnit>());
+            var fight = CampaignFight.Of(Force(hand.Concat(wing).Append(Unit("Rake")).Append(Unit("Rake")).ToArray()) with { Seed = seed, Owner = owner }, Places);
+            var b = fight.Battle(); int prey = Enumerable.Range(0, b.Ships.Count).Single(i => fight.Ships[i] == tender);
+            var heads = new[] { fight.Admiral(0, AdmiralGrade.Normal), new SimpleEnemy(1) };
+            b.Submit(SpaceOrder.Launch(prey));
+            while (b.Result == null)
+            {
+                b.Step();
+                for (int side = 0; side < 2; side++)
+                    foreach (var o in heads[side].Think(b.View(side))) if (side == 0 && b.Ships.All(x => x.Id != o.Ship || x.Id != prey) || side == 1 && b.Ships[prey].Gone) b.Submit(o);
+                if (!b.Ships[prey].Gone && b.Tick % 100 == 1) foreach (var rake in b.Ships.Where(x => x.Side == 1 && !x.Gone)) b.Submit(b.View(1).Ship(prey) != null ? SpaceOrder.Attack(rake.Id, prey) : SpaceOrder.Move(rake.Id, (b.Ships[prey].Motion.Xmm, b.Ships[prey].Motion.Ymm)));
+            }
+            var after = fight.Outcome(b).Units.Items.ToDictionary(u => u.Unit);
+            if (after[tender.ObjectId].Loss == null || other && after[second.ObjectId].Loss != null) continue;
+            foreach (var q in wing.Select(q => after[q.ObjectId]).Where(q => q.Loss != UnitLossReason.Combat))
+            {
+                Assert.Equal(becomes, q.Loss == UnitLossReason.NoBerth ? 3 : q.Carrier == 0 ? 2 : q.Carrier == second.ObjectId ? 1 : 0);
+                return;
+            }
+        }
+        Assert.Fail("In eight battles no squadron outlived its ship.");
+    }
+
+    // m7-campaign-battles CB9: hunted ships are met by the hunters right behind them, their drives hot
+    [Fact]
+    public void CB9_TheChaseBeginsInContact()
+    {
+        var scene = CampaignFight.Of(Force(Unit("Mandate"), Unit("Writ"), Unit("Rake")) with { Hunted = 1, Defender = 1 }, Places).Scene;
+        Assert.Equal((1, 0, -1), (scene.HotSide, scene.Attacker, scene.Places));
+        var hunter = scene.Ships.First(s => s.Class == "Mandate"); var rake = scene.Ships.Single(s => s.Class == "Rake");
+        Assert.InRange(SpaceMath.Length(hunter.X - rake.X, hunter.Y - rake.Y), 1_500_000, 7_000_000);
+    }
+
+    // m7-campaign-battles CB10: who is far too weak leaves at once, and of a mixed side the fleets that are set to
+    [Fact]
+    public void CB10_WhoRuns()
+    {
+        HashSet<int> Leaving(CampaignFight fight, int side)
+        {
+            var b = fight.Battle(); b.Step();
+            return fight.Admiral(side, AdmiralGrade.Normal).Think(b.View(side)).Where(o => o.Kind == SpaceOrderKind.Retreat).Select(o => fight.Ships[o.Ship].ObjectId).ToHashSet();
+        }
+        var wasps = new[] { Unit("Wasp"), Unit("Wasp") };
+        var weak = CampaignFight.Of(Force(wasps.Append(Unit("Mandate")).Append(Unit("Mandate")).ToArray()), Places);
+        Assert.Equal(wasps.Select(u => u.ObjectId).ToHashSet(), Leaving(weak, 1));
+        Assert.Empty(Leaving(weak, 0));
+        var sly = Unit("Writ"); sly.Elusive = true;
+        Assert.Equal(new HashSet<int> { sly.ObjectId }, Leaving(CampaignFight.Of(Force(sly, Unit("Mandate"), Unit("Rake"), Unit("Rake")), Places), 0));
+    }
+
+    // m7-campaign-battles CB11: wherever eight big ships meet eight others, there is room for them, or they meet in The Shallows
+    [Fact]
+    public void CB11_RoomAtEveryPlace()
+    {
+        var odd = new List<string>();
+        foreach (var system in SystemPlaces.Load(Path.Combine(TestData.RepoRoot, "data", "design")).GroupBy(p => p.Value).Select(g => g.First().Key))
+        {
+            var units = Enumerable.Repeat("Mandate", 6).Append("Tender").Append("Tender").Concat(Enumerable.Repeat("Homeward", 6)).Append("Ark").Append("Ark").Select(c => Unit(c)).ToArray();
+            var scene = CampaignFight.Of(Force(units) with { System = system, Defender = 0 }, Places).Scene;
+            Assert.Equal(16, scene.Ships.Length);
+            if (scene.Name != Places.At(system, false).Id) odd.Add($"{system}: {Places.At(system, false).Id}");
+        }
+        Assert.Empty(odd);
+    }
+
+    // m7-campaign-battles CB12: a game saved in the middle goes on the same, with the ruleset it was begun with; the harvester's battles stay with New until it can fly
+    [Fact]
+    public void CB12_SavedInTheMiddle()
+    {
+        var host = NewGame.Create(new NewGameOptions { Seed = 6, Preset = StartPreset.MedA, Settings = new GameSettings { Battle = new BattleParams { Ruleset = BattleRuleset.Space } } });
+        string sys = host.HqSystem!;
+        host.Fleets.AddFleet(Side.Hand, "raid", new[] { "Mandate", "Writ" }, sys); host.Fleets.AddFleet(Side.Collective, "guard", new[] { "Rake", "Rake", "Wasp" }, sys);
+        var twin = GameHost.Load(host.SaveWithSettings());
+        Assert.Equal(BattleRuleset.Space, twin.Battles.Params.Ruleset);
+        for (int i = 0; i < 3; i++) { host.Game.Step(); twin.Game.Step(); }
+        Assert.NotEmpty(host.Game.Events.OfType<Praedra.Core.Battle.BattleEnded>());
+        Assert.Equal(GameSave.StateHash(host.Game), GameSave.StateHash(twin.Game));
+        Assert.False(Places.Knows(EconomyModule.HarvesterClass));
+    }
+}

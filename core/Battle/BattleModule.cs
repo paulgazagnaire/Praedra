@@ -1,8 +1,10 @@
+using System.Collections.Immutable;
 using Praedra.Core.Clock;
 using Praedra.Core.Economy;
 using Praedra.Core.Fleets;
 using Praedra.Core.Map;
 using Praedra.Core.Ships;
+using Praedra.Core.SpaceBattle;
 
 namespace Praedra.Core.Battle;
 
@@ -50,18 +52,27 @@ public sealed class BattleModule
 
     /// <summary>Seconds a ship (object id) cannot jump at the start of a New battle at a system, because it is hunted there; the pursuit module sets it. rule: m7-pursuit §5.</summary>
     internal Func<int, string, int> HotSeconds { get; set; } = (_, _) => 0;
+    /// <summary>Who fights a battle in free flight to its end: two computer admirals of the same grade. The simulator puts itself in between to look on. rule: m7-campaign-battles §Who computes</summary>
+    public Func<CampaignFight, SpaceBattle.SpaceBattle> SpaceFighter { get; set; }
+    /// <summary>This side holds the system and has a shipyard there; wired by GameHost to the repairs. rule: m7-campaign-battles §Where</summary>
+    internal Func<string, Side, bool> HasShipyard { get; set; } = (_, _) => false;
     /// <summary>A battle is over, written back and told; the pursuit module listens. rule: m7-pursuit §1.</summary>
     internal event Action<StepContext, BattleAftermath>? Fought;
 
-    private BattleModule(Game game, Galaxy galaxy, FleetModule fleets, EconomyModule eco, BattleParams p, NewBattleData? newData)
+    private readonly Lazy<CampaignPlaces>? _space;
+
+    private BattleModule(Game game, Galaxy galaxy, FleetModule fleets, EconomyModule eco, BattleParams p, NewBattleData? newData, Lazy<CampaignPlaces>? space)
     {
-        _game = game; _galaxy = galaxy; _fleets = fleets; _eco = eco; Params = p; _newData = newData;
+        _game = game; _galaxy = galaxy; _fleets = fleets; _eco = eco; Params = p; _newData = newData; _space = space;
+        SpaceFighter = fight => fight.Fight(Params.SpaceGrade);
+        if (Space) fleets.SquadronsLiftBlockade = false; // rule: m7-campaign-battles §What is a battle
     }
 
     /// <summary>Register the SetOnContact handler and the step 5 hook. Attach after <see cref="FleetModule.Attach"/> (its contact and blockade hook runs first in slot 5).</summary>
-    public static BattleModule Attach(Game game, Galaxy galaxy, FleetModule fleets, EconomyModule eco, BattleParams? p = null, NewBattleData? newData = null)
+    public static BattleModule Attach(Game game, Galaxy galaxy, FleetModule fleets, EconomyModule eco, BattleParams? p = null, NewBattleData? newData = null,
+        Lazy<CampaignPlaces>? space = null)
     {
-        var m = new BattleModule(game, galaxy, fleets, eco, p ?? new BattleParams(), newData);
+        var m = new BattleModule(game, galaxy, fleets, eco, p ?? new BattleParams(), newData, space);
         game.RegisterOrderHandler<SetOnContactOrder>(m.HandleSetOnContact);
         game.RegisterOrderHandler<SetFleetOnContactOrder>(m.HandleSetFleetOnContact);
         game.RegisterHook("5", m.Resolve);
@@ -176,7 +187,7 @@ public sealed class BattleModule
 
     // ================================================================== presence
 
-    private bool Present(string system, Side side) =>
+    private bool Present(string system, Side side) => Space ? State.Fleets.Values.Any(f => f.At == system && f.Side == side && f.Ships.Count > 0) : // rule: m7-campaign-battles §What is a battle
         State.Fleets.Values.Any(f => f.At == system && f.Side == side) || _fleets.BasedSquadrons(system, side).Any();
 
     private sealed class ArmedForce
@@ -204,7 +215,7 @@ public sealed class BattleModule
         // rule: m4-battle-classic §1.4: Classic with ClassicBattleRng = Classic (DEFAULT) makes no game draw (each battle restarts its own fixed
         // generator); Game and the New ruleset take one draw per battle, in system-name order, also when none is needed. Forces are fixed now, so a
         // fleet that retreats into another battle's system this Step is not in that battle (it meets the enemy next Step).
-        bool seedDraw = Params.Ruleset == BattleRuleset.New || Params.BattleRng == ClassicBattleRng.Game;
+        bool seedDraw = !Classic || Params.BattleRng == ClassicBattleRng.Game;
         var forces = new List<ArmedForce>();
         foreach (var sys in systems)
         {
@@ -253,6 +264,7 @@ public sealed class BattleModule
     }
 
     private bool Classic => Params.Ruleset == BattleRuleset.Classic;
+    private bool Space => Params.Ruleset == BattleRuleset.Space;
 
     // rule: m4-battle-classic §5 (start state: hull and counters as stored; shields full, set by the battle). New: as its sheet (squadrons whole).
     private BattleUnit MakeUnit(int index, EconObject o, Side side, bool capital)
@@ -343,15 +355,21 @@ public sealed class BattleModule
         var has = new bool[2];
         foreach (var s in dest.Keys) has[(int)s] = dest[s].Count > 0;
 
+        var stood = new bool[2]; // before anything moves: whose fleets were there before this day. rule: m7-pursuit §1
+        foreach (var fid in force.Fleets.OrderBy(i => i))
+            if (State.Fleets.TryGetValue(fid, out var fl) && !_fleets.ArrivedThisStep(fid)) stood[(int)fl.Side] = true;
+
         // rule: m4-battle-new §Rule (New): the second ruleset runs where Classic runs; both give the same result and steps
         ClassicBattleResult result;
-        if (Params.Ruleset == BattleRuleset.New)
+        bool inSpace = Space && force.Units.All(u => Places.Knows(u.Class.Name)); // the harvester does not fly yet: its battles are worked out as in New. rule: m7-campaign-battles §What is a battle
+        if (Params.Ruleset == BattleRuleset.New || Space && !inSpace)
         {
             var battle = new NewBattle(Params, _newData ?? NewBattleData.Default, force.Units, new GameRng(force.Seed), has, alert);
             foreach (var s in new[] { Side.Collective, Side.Hand })
                 battle.SetHotDrives(s, force.Units.Where(u => u.Side == s && u.IsCapital).Select(u => HotSeconds(u.ObjectId, force.System)).DefaultIfEmpty(0).Max());
             result = battle.Run();
         }
+        else if (inSpace) result = FightInSpace(force, stood, has, alert);
         else
         {
             var ai = new bool[2];
@@ -406,12 +424,10 @@ public sealed class BattleModule
         foreach (var u in force.Units)
             if (!u.IsCapital && !u.Destroyed && !u.Left && u.NewCarrier != 0 && E.Objects.TryGetValue(u.ObjectId, out var sq) && E.Objects.ContainsKey(u.NewCarrier))
             { sq.AboardShip = u.NewCarrier; sq.System = null; }
+            else if (u.Lands && E.Objects.TryGetValue(u.ObjectId, out var down)) { down.AboardShip = 0; down.System = sys; } // rule: m7-campaign-battles §What comes out
 
         // relocation of retreating sides: sets were computed above, before anything moved
         touched.Add(sys);
-        var stood = new bool[2]; // before anything moves: whose fleets were there before this day. rule: m7-pursuit §1
-        foreach (var fid in force.Fleets.OrderBy(i => i))
-            if (State.Fleets.TryGetValue(fid, out var fl) && !_fleets.ArrivedThisStep(fid)) stood[(int)fl.Side] = true;
         var fled = new List<(int Fleet, Side Side, string To)>();
         foreach (var side in new[] { Side.Collective, Side.Hand })
             if (left[side]) Relocate(ctx, day, force, side, dest[side], touched, fled);
@@ -424,6 +440,31 @@ public sealed class BattleModule
         ctx.Emit((i, _) => new BattleEnded(i, day, res));
         Fought?.Invoke(ctx, new BattleAftermath(sys, force.Units, force.Fleets, stood, fled));
     }
+
+    /// <summary>
+    /// The battle in free flight, two computer admirals of the same grade leading. Who was there first defends; both came today, or both have stood there since yesterday: the holder of the system,
+    /// if any does. rule: m7-campaign-battles §What goes in
+    /// </summary>
+    private ClassicBattleResult FightInSpace(ArmedForce force, bool[] stood, bool[] hasDestination, OnContactMode[] alert)
+    {
+        string sys = force.System;
+        int owner = _fleets.OwnerOf(sys) is { } holder ? (int)holder : -1, defender = -1;
+        foreach (var s in Sides) if (stood[(int)s] || _fleets.BasedSquadrons(sys, s).Any()) defender = defender < 0 ? (int)s : owner;
+        var units = new CampaignForce(sys, force.Seed, force.Units)
+        {
+            Defender = defender, Owner = owner,
+            Hunted = Sides.Where(s => force.Units.Any(u => u.Side == s && u.IsCapital && HotSeconds(u.ObjectId, sys) > 0)).Select(s => (int)s).DefaultIfEmpty(-1).First(),
+            Shipyard = defender >= 0 && defender == owner && HasShipyard(sys, (Side)defender),
+            Trapped = ImmutableArray.Create(!hasDestination[0], !hasDestination[1]),
+            Leaves = ImmutableArray.Create(alert[0] == OnContactMode.Retreat, alert[1] == OnContactMode.Retreat),
+            Leadership = Sides.OrderBy(s => (int)s).Select(s => force.Fleets.Where(State.Fleets.ContainsKey).Select(f => State.Fleets[f]).Where(f => f.Side == s).Select(AdmiralLeadership).DefaultIfEmpty(0).Max() is > 0 and var l ? l : -1).ToImmutableArray(),
+        };
+        var fight = CampaignFight.Of(units, Places);
+        return fight.Outcome(SpaceFighter(fight)).Write(units);
+    }
+
+    private CampaignPlaces Places => (_space ?? throw new InvalidOperationException("The game was made without the data of the battle in free flight.")).Value;
+    private static readonly Side[] Sides = { Side.Collective, Side.Hand };
 
     /// <summary>A destroyed unit leaves the registry, its fleet (dissolved if empty) and, for a ship, takes its regiments with it. rule: m4-battle-classic §10; m3-fleets Q6.</summary>
     private void DestroyUnit(StepContext ctx, int day, string sys, UnitDestroyedStep d)
