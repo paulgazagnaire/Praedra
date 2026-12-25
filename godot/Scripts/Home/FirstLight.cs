@@ -7,7 +7,7 @@ using PraedraViewer.Battle.Space;
 
 namespace PraedraViewer.Home;
 
-/// <summary>First light: Charter, one city from pole to pole, with the dawn along its edge and its ring round its middle. It turns slowly; before it stands a Mandate at full burn with a Writ on either side, and behind them the game's name (Paul 2026-12-25:
+/// <summary>First light: Charter, one city from pole to pole, with the dawn along its edge and its ring round its middle. It turns slowly; before it stands a Mandate at full burn with a Writ on either side, over them the game's name (Paul 2026-12-25:
 /// "draw Charter, and make the Mandate fly full burner but not move forward. Make sure the planet behind slowly rotates."). The ships are those of the battles; Charter, its ring and its lifts are built as under the battle over it.
 /// Only ships whose models Paul approved by name belong here.</summary>
 public partial class FirstLight : DotPicture
@@ -58,7 +58,7 @@ public partial class FirstLight : DotPicture
             hull.Put("sun_dir", KeyWay); hull.Put("sun_colour", KeyLight); hull.Put("sky_light", new Vector3(0.05f, 0.075f, 0.12f) * 2.1f); hull.Put("gas_light", Light("3c4a66") * 1.05f); hull.Put("fog_far", 0f); hull.Put("engines_on", p.Full ? 2.2f : 1f); lit.Put("power", 9f);
             _ships.Add(new Ship(p, k, node, p.Full ? [.. k.Engines.Select((_, i) => Burner(0.13f * i + 0.31f))] : null));
         }
-        World.AddChild(_fx = new SpaceFx(new SunLook())); Paper.Put("contrast", 1.21f); Paper.Put("shade", 0.85f); Paper.Put("shade_corner", 0.9f); Shade(false);
+        World.AddChild(_fx = new SpaceFx(new SunLook())); Paper.Put("shade", 0.85f); Paper.Put("shade_corner", 0.9f); Shade(false);
     }
 
     /// <summary>The ring, the stations on it and the lifts that go up to them: one piece with the globe, so that they turn with it.</summary>
@@ -83,10 +83,11 @@ public partial class FirstLight : DotPicture
     /// <summary>The picture is darker under the words at its lower left; for a long list it is darker higher up.</summary>
     public void Shade(bool tall) => Paper.Put("shade_at", tall ? new Vector4(0.20f, 0.50f, 0.52f, 0.38f) : new Vector4(0.06f, 0.70f, 0.36f, 0.52f));
 
-    protected override void Fit()
+    /// <summary>The game's name stands there from the first moment, the world comes up behind it.</summary>
+    protected override void Early()
     {
-        int high = Math.Max(24, (int)Math.Min(Dots.X * 0.123f, Dots.Y * 0.197f)); if (_name?.GetHeight() != high) { _name = ImageTexture.CreateFromImage(Lettering.Draw(high)); _sky.Put("title_map", _name); }
-        _sky.Put("title_at", new Vector2I((Dots.X - _name.GetWidth()) / 2, (int)(Dots.Y * 0.068f)));
+        int high = Math.Max(24, (int)Math.Min(Dots.X * 0.123f, Dots.Y * 0.197f)); if (_name?.GetHeight() != high) Paper.Put("name_map", _name = ImageTexture.CreateFromImage(Lettering.Draw(high)));
+        Paper.Put("contrast", 1.21f); Paper.Put("name_at", new Vector4I((Dots.X - _name.GetWidth()) / 2, (int)(Dots.Y * 0.068f), _name.GetWidth(), high));
     }
 
     protected override void Move(float seconds)

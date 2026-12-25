@@ -1,4 +1,4 @@
-// First light: Charter behind the ships, one city from pole to pole, turning; over its edge the air glows and the sun waits. In front of the stars, behind everything that has a shape, stands the game's name.
+// First light: Charter behind the ships, one city from pole to pole, turning; over its edge the air glows and the sun waits.
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
@@ -12,8 +12,6 @@ uniform float belt = 0.5585;                   // how far the maps reach to both
 uniform mat3 turn = mat3(1.0);                 // from the window's space to the globe's own: it turns
 uniform vec3 sun_at = vec3(0.2, -0.1, -0.9);
 uniform float now = 0.0;
-uniform sampler2D title_map : repeat_disable, filter_nearest; // the game's name, a point for a dot
-uniform ivec2 title_at = ivec2(74, 40);
 const vec3 GOLD = vec3(1.0, 0.73, 0.36), WHITE = vec3(0.95, 0.96, 0.98);
 const float BLOCKS = 518.0; // of streets, once round the world
 void vertex() {
@@ -73,7 +71,5 @@ void fragment() {
 	vec3 rim = (vec3(6.0, 4.9, 3.5) * exp(-up * 1.1) + vec3(0.128, 0.069, 0.035) * exp(-up * 0.36) + vec3(0.192, 0.128, 0.218) * exp(-up * 0.13)) * sun_side * exp(-down * 1.1);
 	rim += (vec3(0.20, 0.17, 0.12) * exp(-up * 1.2) + vec3(0.050, 0.085, 0.150) * exp(-up * 0.35)) * exp(-down * 0.5) * (0.6 + 0.9 * exp(-(1.0 - side) * 3.0)); // the thin line of the night air: ivory, slate blue over it
 	c += rim + vec3(1.0, 0.88, 0.70) * pow(to_sun, 900.0) * 5.0 + vec3(0.273, 0.176, 0.097) * pow(to_sun, 90.0) + vec3(0.038, 0.027, 0.045) * pow(to_sun, 14.0);
-	ivec2 q = ivec2(FRAGCOORD.xy) - title_at, big = textureSize(title_map, 0);
-	if (q.x >= 0 && q.y >= 0 && q.x < big.x && q.y < big.y && texelFetch(title_map, q, 0).r > 0.5) { float f = smoothstep(0.35, 1.0, float(q.y) / float(big.y)); ALBEDO = to_linear(mix(vec3(1.0), vec3(0.56, 0.63, 0.82), f)) * STORE; }
-	else ALBEDO = stored(c);
+	ALBEDO = stored(c);
 }
