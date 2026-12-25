@@ -89,7 +89,7 @@ public sealed class SpaceHost : IDisposable
             }
         }
         catch (Exception e) { Volatile.Write(ref _broken, e); }
-        Keep();
+        try { Keep(); } catch (Exception e) { Godot.GD.PushWarning($"This battle could not be written down: {e.Message}"); } // nothing may end the game from here: it is not the window's thread
     }
 
     readonly List<(SpaceOrder Order, SpacePreview Shown, Way Told)> _waits = new(); // orders the battle takes with its next tick; in the pause their ways are looked for here
