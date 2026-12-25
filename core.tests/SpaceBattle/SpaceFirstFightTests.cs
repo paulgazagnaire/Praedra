@@ -23,14 +23,14 @@ public class SpaceFirstFightTests(ITestOutputHelper output)
         return wins;
     }
 
-    // m7-space-battle T136: from its exact start, 40 dice: what each player makes of the first fight. This start is a picked showcase: when T137 holds and this does not, the fight is
-    // as good as before, and `sim space pick` finds the next start
+    // m7-space-battle T136: from its exact start, 40 dice: an alarm bell only, for no player gets this start (68, file "camera and last points": every fight has a new one). From one start a few
+    // metres decide who wins, so what the fight has to come to is for T137 to say
     [Fact, Trait("Category", "Play")]
     public void TheFirstFightFromItsOwnStart()
     {
         var fight = FirstFight.From(Scene(FirstFight.Scene), Real);
         output.WriteLine($"{fight}");
-        Assert.True(fight.Room >= 0, $"{fight}");
+        Assert.False(fight.Alarm, $"{fight}");
     }
 
     // m7-space-battle T137: the same from varied starts, 200 each for the two whose mark is close, 100 for the others
