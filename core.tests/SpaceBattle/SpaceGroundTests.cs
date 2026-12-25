@@ -168,6 +168,36 @@ public class SpaceGroundTests
                 }
     }
 
+    // m7-space-battle T391: nobody of a fleet of three and more stands where its biggest ship turns or in its way for 3 km straight ahead of its bow, random shift, rocks and all: every named fight from
+    // twelve starts, drawn fleets, and the biggest ones on every place. Before, the Edict of What the Hand Left had a Mandate beside its stern and three ships before its bow, and lost three minutes
+    [Fact]
+    public void TheBiggestHasItsWayFree()
+    {
+        var scenes = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).SelectMany(f => Enumerable.Range(0, 12).Select(n => (Name: $"{f.Id} {n}", Scene: f.Scene(Design, Real, (ulong)n)))).ToList();
+        var places = SpaceGround.All(Design);
+        SpaceFleet hand = SpaceFleet.Parse("Edict+Mandate*2+Decree+Injunction+Writ*3"), collective = SpaceFleet.Parse("Barricade+Ark+Shiv+Rake+Dodger*2+Wasp*2");
+        foreach (var g in places) for (ulong n = 0; n < 6; n++) scenes.Add(($"{g.Id} {n}", SpaceScene.Of(g, hand, collective, -1, n, Real)));
+        for (ulong n = 0; n < 120; n++)
+        {
+            var one = SpaceFleet.Against(collective, 0, n, Real);
+            scenes.Add(($"drawn {n}", SpaceScene.Of(places[(int)n % places.Length], one, SpaceFleet.Against(one, 1, n, Real), (int)n % 2, n, Real)));
+        }
+        int asked = 0;
+        foreach (var (name, scene) in scenes)
+            foreach (var fleet in scene.Ships.GroupBy(s => Real[s.Class].Side).Select(g => g.ToList()).Where(f => f.Count >= 3))
+            {
+                if (fleet.Where(s => SpaceScene.Part(Real[s.Class]) == FleetPart.Line).MaxBy(s => Real[s.Class].HullMilli) is not { } big) continue;
+                long ex = big.X + SpaceMath.Scale(3000 * M, SpaceMath.Sin(big.Heading)), ey = big.Y + SpaceMath.Scale(3000 * M, SpaceMath.Cos(big.Heading));
+                foreach (var s in fleet.Where(s => s != big))
+                {
+                    long room = Math.Max(1000 * M, (Real[s.Class].LengthMm + Real[big.Class].LengthMm) / 2), off = Routes.Near(big.X, big.Y, ex, ey, s.X, s.Y);
+                    Assert.True(off >= room, $"{name}: {s.Class} {off / M} m from the way of {big.Class}, {room / M} m are needed");
+                    asked++;
+                }
+            }
+        Assert.True(asked > 2000, $"{asked} ships looked at");
+    }
+
     // m7-space-battle T203: the plain line-up of the first four ships in the first place is the start of the scene `first`
     [Fact]
     public void TheFirstFourStandWhereTheyAlwaysDid()

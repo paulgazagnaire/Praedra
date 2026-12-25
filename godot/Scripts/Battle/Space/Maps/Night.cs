@@ -49,9 +49,19 @@ public sealed class Night : SkyPlace
     static readonly Vector3 Middle = new Vector3(0, -Mathf.Cos(Mathf.DegToRad(Lean)), Mathf.Sin(Mathf.DegToRad(Lean))) * (R + High);
 
     protected override ImageTexture[] Paint() => [NightLights.World(2560), NightLights.Lamps(2048), NightLights.Weather(1280)];
+    /// <summary>The night of a system's own world: its lamps and how many of them, how much of it is sea, its ground in the light of the moon (easier to see where few lamps burn), its clouds, its air in the dawn. How dark all this is, the dawn's place, the moon and the aurora stay as they are.</summary>
+    static void World(ShaderMaterial sky, PlanetLook l)
+    {
+        bool frozen = l.Kind == "ice" && l.Ice > 0.45; bool gas = l.Kind == "gas", city = l.Kind == "city", lava = l.Kind == "lava"; var lamp = SpaceHome.Lamp(l); float people = l.Cities <= 0 ? 0 : (float)Math.Clamp(0.38 + 1.55 * (l.Cities - 0.32), 0.30, 1.0), dark = Math.Clamp(1 - people, 0, 1), haze = (float)Math.Min(1, l.Haze);
+        sky.Put("gold", city ? new Vector3(0.72f, 0.80f, 1.0f) : lamp); sky.Put("cream", city ? new Vector3(1.0f, 0.86f, 0.64f) : lamp.Lerp(new Vector3(1.0f, 0.95f, 0.86f), 0.7f)); sky.Put("people", people); sky.Put("every", city ? 0.20f : 0.001f); sky.Put("hilly", 1f); sky.Put("frozen", frozen ? 1f : 0f); sky.Put("floats", gas ? 1f : 0f);
+        float ground = 0.0064f * (1 + 2.6f * dark) * (1 + 1.2f * (float)l.Ice);  sky.Put("sea_ink", gas ? SpaceHome.Tone(l.Pal[2], 0.008f) : frozen ? SpaceHome.Tone(Ink.Of(l.HazeCol).Lerp(Ink.Of(l.Pal[4]), 0.4f), ground * 0.9f) : SpaceHome.Tone(l.Pal[0], 0.0040f * (1 + 1.5f * dark), 0.8f)); sky.Put("soil_ink", SpaceHome.Tone(l.Pal[1], ground, 0.55f)); sky.Put("high_ink", SpaceHome.Tone(l.Pal[l.Ice > 0.3 ? 3 : 2], ground * 1.5f, 0.55f));
+        sky.Put("shore", gas ? 2f : l.Sea <= 0.01 ? -1f : 0.5025f + 0.55f * ((float)l.Sea - 0.42f)); sky.Put("weather", gas ? 1.6f : l.Kind == "rock" ? 0f : (float)Math.Clamp(l.Clouds / 0.42, 0, 1.6)); sky.Put("cloud_ink", SpaceHome.Tone(gas ? l.Pal[1] : l.HazeCol, 0.0125f * (1 + 0.8f * dark), 0.5f)); if (lava) sky.Put("veins", new Vector3(0.9f, 0.22f, 0.07f) * 0.5f);
+        var air = l.HazeCol; sky.Put("dawn_1", new Vector3(1.15f, 0.42f, 0.40f).Lerp(SpaceHome.Tone(air, 0.62f, 0.7f), 0.55f) * (0.35f + 0.65f * haze)); sky.Put("dawn_2", new Vector3(0.16f, 0.13f, 0.30f).Lerp(SpaceHome.Tone(air, 0.16f, 0.8f), 0.6f) * (0.3f + 0.9f * haze)); sky.Put("dawn_0", new Vector3(3.6f, 2.7f, 2.0f).Lerp(SpaceHome.Tone(air, 2.8f, 0.5f), 0.4f)); sky.Put("air_ink", new Vector3(0.030f, 0.085f, 0.085f).Lerp(SpaceHome.Tone(air, 0.07f, 0.75f), 0.6f) * (0.3f + 0.9f * haze));
+    }
+
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var sky = Whole(root, seen, "Maps/night_sky"); sky.Put("world_map", Pictures[0]); sky.Put("city_map", Pictures[1]); sky.Put("weather_map", Pictures[2]); sky.Put("middle", Middle); sky.Put("radius", R); sky.Put("reach", Reach); sky.Put("dawn_at", Towards(-24, 0)); Flashes(sky, seen, Flash);
+        var sky = Whole(root, seen, "Maps/night_sky"); sky.Put("world_map", Pictures[0]); sky.Put("city_map", Pictures[1]); sky.Put("weather_map", Pictures[2]); sky.Put("middle", Middle); sky.Put("radius", R); sky.Put("reach", Reach); sky.Put("dawn_at", Towards(-24, 0)); Flashes(sky, seen, Flash); if (seen.Over is { } world) World(sky, world);
         // the one lamp of every satellite: two short flashes, then dark
         for (int i = 0; i < Dead.Length; i++)
         {

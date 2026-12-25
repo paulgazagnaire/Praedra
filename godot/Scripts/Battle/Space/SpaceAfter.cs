@@ -13,11 +13,12 @@ namespace PraedraViewer.Battle.Space;
 public sealed partial class SpaceAfter : Control
 {
     /// <summary>Title, why, what it cost: one line each; the last one may be empty.</summary>
-    public string Title = "", Why = "", More = ""; public Color Ink = Look.Text; public SpaceAccount Account; public int Side; public (string Own, string Other) Sides = ("You", "Enemy");
-    /// <summary>"Two ran, their drives are hot for 3 min 30 s": then there is somebody to go after. Empty: nobody.</summary>
-    public string Runs = "";
-    /// <summary>"Your Mandate is too slow to reach them in that time. You catch them only if they come to you.": said before the click. Or why there is nobody to go after: "Two ran. Your Mandate could go after them, but it cannot jump any more." Empty: somebody can reach them.</summary>
-    public string Slow = "";
+    public string Title = "", Why = "", More = ""; public bool Lesson; /* what decided it, not a count */ public Color Ink = Look.Text; public SpaceAccount Account; public int Side; public (string Own, string Other) Sides = ("You", "Enemy");
+    /// <summary>"Two ran. You come out right behind them, and for 2 min they cannot jump.": then there is somebody to go after. Empty: nobody.</summary>
+    public string Runs = ""; /// <summary>What the button says that leads there: "Pursue", or "Fight on" when it is they who come after him.</summary>
+    public string Go = "Pursue";
+    /// <summary>Somebody ran, and why nobody goes after him: "Two ran. Your Mandate could go after them, but it cannot jump any more." Empty: there is nothing to explain.</summary>
+    public string Stays = "";
     /// <summary>What was pressed: "pursue", "again", "another", "new", "leave".</summary>
     public event Action<string> Does;
 
@@ -27,13 +28,13 @@ public sealed partial class SpaceAfter : Control
     /// <summary>The upper edge of the card, also before it can be seen.</summary>
     public float Top => GetViewportRect().Size.Y - High;
     /// <summary>For the checks: everything that is written on it, and where its buttons are.</summary>
-    public string Says => string.Join(" | ", new[] { Title, Why, More }.Concat(Account.Ships.Select(d => $"{d.Class}: {d.State}, {d.Says()}")).Append(Runs).Append(Slow).Where(t => t != "")); public string[] Buttons => _keys.Select(k => k.Text).ToArray();
+    public string Says => string.Join(" | ", new[] { Title, Why, More }.Concat(Account.Ships.Select(d => $"{d.Class}: {d.State}, {d.Says()}")).Append(Runs).Append(Stays).Where(t => t != "")); public string[] Buttons => _keys.Select(k => k.Text).ToArray();
     public Vector2? At(string name) => _all.Named(name)?.Box.GetCenter() is { } p ? GetGlobalTransform() * p : null;
 
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; _all = new SpacePane { Holds = true, Pressed = (_, s, b) => { if (b is { Pressed: true, ButtonIndex: MouseButton.Left } && s is { Name: not "ship" and not "best" } on) Does?.Invoke(on.Name); } }; _tag = new SpacePane(); AddChild(_shade = new SpaceShade(_all)); AddChild(_all); AddChild(_tag);
-        if (Runs != "") _keys.Add(("pursue", "Pursue", "Enter")); _keys.Add(("again", "Again", "")); _keys.Add(("another", "Another start", "")); _keys.Add(("new", "New battle", "")); _keys.Add(("leave", "Main menu", "")); Write();
+        if (Runs != "") _keys.Add(("pursue", Go, "Enter")); _keys.Add(("again", "Again", "")); _keys.Add(("another", "Another start", "")); _keys.Add(("new", "New battle", "")); _keys.Add(("leave", "Main menu", "")); Write();
     }
     public override void _Input(InputEvent e) { if (e is InputEventMouse && MakeInputLocal(e) is InputEventMouse m) _mouse = m.Position; }
     public override void _UnhandledKeyInput(InputEvent e)
@@ -52,12 +53,12 @@ public sealed partial class SpaceAfter : Control
     void WriteAll(SpacePane p)
     {
         var size = GetViewportRect().Size; float mid = MathF.Round(size.X / 2), y = MathF.Round(size.Y - High + 24 * MathF.Pow(1 - _pop, 3)); p.Box = new Rect2(0, y, size.X, High); p.Dark = new Rect2(-10, y + 26, size.X + 20, High + 40); p.Fades = new Vector4(0, 110, 0, 0);
-        p.Words(mid, y, Title, Ink, 32, middle: true); p.Words(mid, y + 40, Why, Look.Text, middle: true); if (More != "") p.Words(mid, y + 60, More, Look.Muted, middle: true);
+        p.Words(mid, y, Title, Ink, 32, middle: true); p.Words(mid, y + 40, Why, Lesson ? Look.Muted : Look.Text, middle: true); if (More != "") p.Words(mid, y + 60, More, Lesson ? Look.Text : Look.Muted, middle: true);
         // the ship that decided it, first and larger; then both fleets, the enemy above and the player below, as on the page before the battle
         int most = Math.Max(3, Account.Ships.GroupBy(d => d.Side).Max(g => g.Count())); bool told = Account.Best != null; float slot = Math.Min(Slot, (size.X - 80 - (told ? Deciding + 40 : 0) - 110) / most), wide = (told ? Deciding + 40 : 0) + 110 + slot * most, x = MathF.Round(mid - wide / 2); if (told) { Decider(p, x, y + 96); x += Deciding; p.Fill(x, y + 100, 1, 150, Line1); x += 40; }
         Row(p, 1 - Side, x, y + 92, slot); Row(p, Side, x, y + 172, slot);
         // what to do now
-        float at = 0, all = _keys.Sum(k => WideOf(k)) + 12 * (_keys.Count - 1), left = MathF.Round(mid - all / 2), top = size.Y - 24 - Key; if (Runs != "") p.Words(mid, top - (Slow == "" ? 28 : 48), Runs, Amber, middle: true); if (Slow != "") p.Words(mid, top - 28, Slow, Bright, middle: true);
+        float at = 0, all = _keys.Sum(k => WideOf(k)) + 12 * (_keys.Count - 1), left = MathF.Round(mid - all / 2), top = size.Y - 24 - Key; p.Words(mid, top - 28, Runs != "" ? Runs : Stays, Runs != "" ? Amber : Bright, middle: true);
         foreach (var k in _keys) { Button(p, k, new Rect2(left + at, top, WideOf(k), Key)); at += WideOf(k) + 12; }
     }
     static float WideOf((string Name, string Text, string Hint) k) => k.Name == "pursue" ? 220 : MathF.Round(SpacePane.Wide(k.Text)) + 48;

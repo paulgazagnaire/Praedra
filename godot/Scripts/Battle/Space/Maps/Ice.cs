@@ -29,6 +29,7 @@ public sealed class Ice : SpaceMap
             return new Vector3(0.0004f, 0.0007f, 0.0011f) + new Vector3(0.090f, 0.066f, 0.049f) * dust + new Vector3(0.006f, 0.034f, 0.038f) * gas;
         };
         sky.Stars = new StarsLook { Bright = 1.3f }; sky.StarsSeen = _ => 1;
+        if (sky.Over != null) { sky.Add(new SpacePlanet { Home = true, At = new Vector3(-27000, -78000, -34000), Radius = 13500, HomeBright = 0.60f, NightLost = 0.8f }); sky.Add(new SpaceMoon { At = new Vector3(-9500, -74000, -26000), Radius = 1700 }); } // across from the tails
     }
 
     // ---------------------------------------------------------------- the plate

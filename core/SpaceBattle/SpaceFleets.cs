@@ -35,7 +35,10 @@ public sealed partial record SpaceScene
     // the line-up. rule: m7-space-battle §20.3
     private const long BesideM = 1_300;                    // big ships side by side
     private const long RoomToTurnM = 100;                  // and never nearer than that both can turn on the spot, or than so much more than the room ships keep in flight
-    private const long RowWidthM = 5_600;                  // a wider line gets a second row, in front, where the smaller ones stand
+    private const long RowWidthM = 5_600, HugeRowWidthM = 8_400; // a wider line gets a second row, in front, where the smaller ones stand; with an Edict in the middle it is wider
+    private const long LaneM = 3_000;                      // nobody of a fleet stands where its biggest ship turns, or in its way straight ahead for so far. Admiral (2026-12-25)
+    private const int LaneShips = 3;                       // of two ships the small one flies ahead of the big one: it is off before it is in the way. DEFAULT
+    private const long HugeRoomM = 400;                    // so much more room on both sides of an Edict: it needs a kilometre and a half to come about. DEFAULT
     private const long EscortBesideM = 900, EscortStepM = 600, EscortAheadM = 400;
     private const long ScoutAheadM = 2_000, ScoutStepM = 1_500, ScoutSightM = 5_000;
     private const int ForwardM = 250, ForwardMostM = 1_500; // where there is no room behind the line the fleet starts further ahead, in such steps, at most so far. DEFAULT. rule: m7-space-battle §20.3
@@ -72,7 +75,10 @@ public sealed partial record SpaceScene
     /// A battle from a place and two fleets. The first fleet stands at start 0 of the place, the other at start 1; either may be the Hand. Number 0 is the plain line-up, any other number moves every
     /// ship up to 300 m and 10 degrees; the same number gives the same places. rule: m7-space-battle §20.3
     /// </summary>
-    public static SpaceScene Of(SpaceGround ground, SpaceFleet first, SpaceFleet second, int attacker, ulong number, SpaceData data)
+    public static SpaceScene Of(SpaceGround ground, SpaceFleet first, SpaceFleet second, int attacker, ulong number, SpaceData data) => Of(ground, first, second, attacker, number, data, null);
+
+    /// <param name="contact">The two middles lie so far apart, both bows the same way, the first fleet behind the second: a chase, see <see cref="InContact"/>. Null: the starts of the place.</param>
+    private static SpaceScene Of(SpaceGround ground, SpaceFleet first, SpaceFleet second, int attacker, ulong number, SpaceData data, long? contact)
     {
         SpaceFleet[] fleets = { first, second };
         foreach (var f in fleets)
@@ -86,12 +92,13 @@ public sealed partial record SpaceScene
         var g = ground.For(fleets, data); // rule: m7-space-battle §20.2
         var scene = In(g, attacker, firstSide) with { Number = number, Admirals = default(Admirals).With(firstSide, first.Leadership).With(1 - firstSide, second.Leadership) };
         var rng = new GameRng(number);
+        var sides = contact is { } apart ? scene.InContact(apart, HasRear(first), HasRear(second), rng) : g.Sides;
         var ships = new List<SpaceStart>();
         for (int k = 0; k < fleets.Length; k++)
         {
             var fleet = fleets[k].Ships;
-            var wanted = LineUp(fleet.Select(s => data[s.Class]).ToArray());
-            var side = g.Sides[k];
+            var wanted = LineUp(fleet.Select(s => data[s.Class]).ToArray(), contact != null, contact != null && k == 1);
+            var side = sides[k];
             int from = ships.Count;
             foreach (var (s, w) in fleet.Zip(wanted))
             {
@@ -105,25 +112,30 @@ public sealed partial record SpaceScene
                 ships.Add(new SpaceStart(s.Class, x, y, h) { Escorts = w.Friend < 0 ? -1 : from + w.Friend, Bearing = w.Bearing, HullMilli = s.HullMilli, Hits = s.Hits, Squadrons = s.Squadrons });
             }
         }
-        // rocks behind the line leave no room there: the whole fleet comes out so much further ahead that there is. rule: m7-space-battle §20.3
+        // rocks behind the line leave no room there: the whole fleet comes out so much further ahead that there is; not in a chase, where that would be into the others. rule: m7-space-battle §20.3, m7-pursuit §C3
         var stand = Stand(0, 0); var ahead = new int[2];
-        for (int k = 0; k < fleets.Length; k++)
+        for (int k = 0; k < fleets.Length && contact == null; k++)
             for (int well = 1; well >= 0 && !Covered(stand, k, well == 1); well--)
                 for (int more = ForwardM; more <= ForwardMostM; more += ForwardM)
                     if (Stand(k == 0 ? more : ahead[0], k == 1 ? more : 0) is var tried && Covered(tried, k, well == 1)) { (stand, ahead[k]) = (tried, more); break; }
         ships = stand;
         return scene with { Ships = ships.ToImmutableArray() };
 
+        bool HasRear(SpaceFleet f) => f.Ships.Any(s => Part(data[s.Class]) == FleetPart.Rear);
         int Of(int i) => i < first.Ships.Length ? 0 : 1;
         // the longest ones first: they have the fewest places where they fit
         List<SpaceStart> Stand(int moreFirst, int moreSecond)
         {
-            var at = ships.Select((s, i) => { var (x, y) = Off(s.X, s.Y, g.Sides[Of(i)].Heading, 0, (Of(i) == 0 ? moreFirst : moreSecond) * 1000L); return s with { X = x, Y = y }; }).ToList();
+            var at = ships.Select((s, i) => { var (x, y) = Off(s.X, s.Y, sides[Of(i)].Heading, 0, (Of(i) == 0 ? moreFirst : moreSecond) * 1000L); return s with { X = x, Y = y }; }).ToList();
             var placed = new List<int>();
-            foreach (int i in Enumerable.Range(0, at.Count).OrderByDescending(i => data[at[i].Class].LengthMm).ThenBy(i => i))
+            // the biggest of each fleet before all others: they keep out of its way. Not in a chase: there everybody flies already, one way
+            int[] big = { contact == null ? Biggest(first.Ships.Select(s => data[s.Class]).ToArray()) : -1, contact == null ? Biggest(second.Ships.Select(s => data[s.Class]).ToArray()) : -1 };
+            if (big[1] >= 0) big[1] += first.Ships.Length;
+            foreach (int i in Enumerable.Range(0, at.Count).OrderByDescending(i => big.Contains(i)).ThenByDescending(i => data[at[i].Class].LengthMm).ThenBy(i => i))
             {
-                var side = g.Sides[Of(i)]; var (mx, my) = Off(side.X, side.Y, side.Heading, 0, (Of(i) == 0 ? moreFirst : moreSecond) * 1000L);
-                var (x, y) = scene.Nearest(data[at[i].Class], at[i], side with { X = mx, Y = my }, placed.Select(j => (data[at[j].Class], at[j].X, at[j].Y)).ToList(), (data.Params.ClearSpaceM + RoomToTurnM) * 1000);
+                Lane? lane = big[Of(i)] is >= 0 and var b && b != i ? new Lane(data[at[b].Class], at[b].X, at[b].Y, at[b].Heading) : null;
+                var side = sides[Of(i)]; var (mx, my) = Off(side.X, side.Y, side.Heading, 0, (Of(i) == 0 ? moreFirst : moreSecond) * 1000L);
+                var (x, y) = scene.Nearest(data[at[i].Class], at[i], side with { X = mx, Y = my }, placed.Select(j => (data[at[j].Class], at[j].X, at[j].Y)).ToList(), (data.Params.ClearSpaceM + RoomToTurnM) * 1000, contact != null && Of(i) == 1, lane);
                 at[i] = at[i] with { X = x, Y = y };
                 placed.Add(i);
             }
@@ -132,7 +144,7 @@ public sealed partial record SpaceScene
         // no troop ship and no carrier of this fleet stands in front of its nearest big gun; well covered: well behind it, and near
         bool Covered(List<SpaceStart> at, int k, bool well)
         {
-            var side = g.Sides[k];
+            var side = sides[k];
             long Ahead(SpaceStart s) => SpaceMath.Scale(s.X - side.X, SpaceMath.Sin(side.Heading)) + SpaceMath.Scale(s.Y - side.Y, SpaceMath.Cos(side.Heading));
             var own = at.Where((_, i) => Of(i) == k).ToList();
             var line = own.Where(s => Part(data[s.Class]) == FleetPart.Line).ToList();
@@ -155,12 +167,31 @@ public sealed partial record SpaceScene
     }
 
     /// <summary>The nearest place to the wanted one where this ship may stand. rule: m7-space-battle §20.3</summary>
-    private (long X, long Y) Nearest(SpaceClass c, SpaceStart at, SideStart side, List<(SpaceClass C, long X, long Y)> others, long clear)
+    private (long X, long Y) Nearest(SpaceClass c, SpaceStart at, SideStart side, List<(SpaceClass C, long X, long Y)> others, long clear, bool hunted, Lane? lane)
     {
-        if (Free(c, at.X, at.Y, others, clear)) return (at.X, at.Y);
-        // who belongs behind the big guns stays behind them, even further off, if there is such a place. rule: m7-space-battle §20.3
+        // out of the lane of the biggest ship; in it only when there is no other place at all
+        for (int k = lane == null ? 1 : 0; k < 2; k++) if (Nearest(c, at, side, others, clear, hunted, k == 0 ? lane : null, out var place)) return place;
+        throw new ArgumentException($"{Name} has no room for a {c.Name}.");
+    }
+
+    /// <summary>The biggest ship of a fleet and the way it has to have free: where it turns, and <see cref="LaneM"/> straight ahead of its bow. rule: m7-space-battle §20.3</summary>
+    private sealed record Lane(SpaceClass C, long X, long Y, int Heading)
+    {
+        public bool Clear(SpaceClass c, long x, long y, long clear)
+        {
+            var (ex, ey) = Off(X, Y, Heading, 0, LaneM * 1000);
+            return Routes.Near(X, Y, ex, ey, x, y) >= Math.Max(Beside(C, c), clear);
+        }
+    }
+
+    private bool Nearest(SpaceClass c, SpaceStart at, SideStart side, List<(SpaceClass C, long X, long Y)> others, long clear, bool hunted, Lane? lane, out (long X, long Y) place)
+    {
+        bool Free(long x, long y) => lane?.Clear(c, x, y, clear) != false && this.Free(c, x, y, others, clear);
+        place = (at.X, at.Y);
+        if (Free(at.X, at.Y)) return true;
+        // who belongs behind the big guns stays behind them, even further off, if there is such a place; who is hunted has the enemy behind him, and there it is the other side. rule: m7-space-battle §20.3, m7-pursuit §C3
         long sin = SpaceMath.Sin(side.Heading), cos = SpaceMath.Cos(side.Heading);
-        bool Behind(long x, long y, long by) => SpaceMath.Scale(x - side.X, sin) + SpaceMath.Scale(y - side.Y, cos) <= -by * 1000;
+        bool Behind(long x, long y, long by) => (SpaceMath.Scale(x - side.X, sin) + SpaceMath.Scale(y - side.Y, cos)) * (hunted ? -1 : 1) <= -by * 1000;
         // with no rock between it and the middle of its fleet, if there is such a place: nobody starts alone behind a mountain
         for (int behind = Part(c) == FleetPart.Rear ? 2 : 0; behind >= 0; behind--) // well behind it, at least not in front of it, anywhere
         for (int alone = 0; alone < 2; alone++)
@@ -171,9 +202,11 @@ public sealed partial record SpaceScene
                 int off = (k / 2 + 1) / 2 * (k / 2 % 2 == 0 ? SearchDegrees : -SearchDegrees), turn = k % 2 == 0 ? 90 + off : 270 - off;
                 var (x, y) = Off(at.X, at.Y, SpaceMath.Wrap(at.Heading + turn * (long)SpaceMath.Degree), 0, r * 1000);
                 if (behind > 0 && !Behind(x, y, behind == 2 ? RearLeastM : 0)) continue;
-                if (Free(c, x, y, others, clear) && (alone == 1 || RockCircles.All(q => Routes.Near(side.X, side.Y, x, y, q.X, q.Y) >= q.R))) return (x, y);
+                if (!Free(x, y) || alone == 0 && !RockCircles.All(q => Routes.Near(side.X, side.Y, x, y, q.X, q.Y) >= q.R)) continue;
+                place = (x, y);
+                return true;
             }
-        throw new ArgumentException($"{Name} has no room for a {c.Name}.");
+        return false;
     }
 
     /// <summary>A ship may stand here at the start: on the field, clear of every rock, in no gas, and with room to turn beside everybody else. rule: m7-space-battle §20.3</summary>
@@ -195,50 +228,65 @@ public sealed partial record SpaceScene
     internal static FleetPart Part(SpaceClass c) => c.Size is SizeClass.Small or SizeClass.Medium && c.Hangar >= CarrierSquadrons || c.Size == SizeClass.Small && c.Troops > 0 ? FleetPart.Rear
         : c.Size != SizeClass.Small ? FleetPart.Line : c.SightMm >= ScoutSightM * 1000 ? FleetPart.Scout : FleetPart.Escort;
 
+    /// <summary>The ship that has its lane, the one in the middle of the line with the most hull, of several the first; -1: there is no line, or nobody to be in the way. rule: m7-space-battle §20.3</summary>
+    private static int Biggest(SpaceClass[] fleet) => fleet.Length < LaneShips ? -1 : Enumerable.Range(0, fleet.Length).Where(i => Part(fleet[i]) == FleetPart.Line).OrderByDescending(i => fleet[i].HullMilli).ThenBy(i => i).DefaultIfEmpty(-1).First();
+
     /// <summary>
     /// Where each ship of a fleet stands, to the right of the middle and ahead of it in millimetres, and whom it escorts. Big ships side by side, the biggest in the middle; a line too wide gets
-    /// a second row in front; escorts at its ends, scouts 2 km ahead, carriers and troop ships 1 km behind. rule: m7-space-battle §20.3
+    /// a second row in front; escorts at its ends, two of them beside an Edict; scouts 2 km ahead, carriers and troop ships 1 km behind. The way ahead of the biggest stays free. rule: m7-space-battle §20.3
     /// </summary>
-    private static (long Right, long Ahead, int Friend, int Bearing)[] LineUp(SpaceClass[] fleet)
+    /// <param name="close">In a chase the scouts stay with the escorts: everybody is seen already. rule: m7-pursuit §C3</param>
+    private static (long Right, long Ahead, int Friend, int Bearing)[] LineUp(SpaceClass[] fleet, bool close, bool hunted)
     {
         var at = new (long Right, long Ahead, int Friend, int Bearing)[fleet.Length];
-        List<int> Those(FleetPart what) => Enumerable.Range(0, fleet.Length).Where(i => Part(fleet[i]) == what).OrderByDescending(i => fleet[i].HullMilli).ThenBy(i => i).ToList();
+        List<int> Those(FleetPart what) => Enumerable.Range(0, fleet.Length).Where(i => (close && Part(fleet[i]) == FleetPart.Scout ? FleetPart.Escort : Part(fleet[i])) == what).OrderByDescending(i => fleet[i].HullMilli).ThenBy(i => i).ToList();
         var line = Those(FleetPart.Line);
+        var escorts = Those(FleetPart.Escort);
+        bool lane = Biggest(fleet) >= 0, huge = line.Count > 0 && fleet[line[0]].Size == SizeClass.Huge;
+        // beside an Edict stand its escorts, then the smaller ones of the line, and the second biggest furthest out: the longer a ship, the longer it is in the way
+        var guards = huge ? escorts.Take(2).ToList() : new List<int>();
+        escorts.RemoveAll(guards.Contains);
+        long Step(int a, int b) => Math.Max(BesideM * 1000, Beside(fleet[a], fleet[b]) + (huge && (a == line[0] || b == line[0]) ? HugeRoomM * 1000 : 0));
+        // out of the way of the biggest one: to the right of its lane, to the left, then further out
+        void Out(List<int> who, long step, long ahead)
+        {
+            for (int k = 0; k < who.Count; k++) at[who[k]] = ((k % 2 == 0 ? 1 : -1) * (Step(line[0], who[k]) + k / 2 * step * 1000), ahead * 1000, -1, 0);
+        }
         // the row: the biggest in the middle, the next ones to its sides in turn
         var rows = new List<List<int>> { new() };
         long width = 0;
-        foreach (int i in line)
+        foreach (int i in line.Take(1).Concat(guards).Concat(huge ? line.Skip(1).Reverse() : line.Skip(1)))
         {
-            long more = rows[^1].Count == 0 ? 0 : Math.Max(BesideM * 1000, Beside(fleet[i], fleet[rows[^1][^1]]));
-            if (width + more > RowWidthM * 1000) { rows.Add(new()); more = 0; width = 0; }
+            long more = rows[^1].Count == 0 ? 0 : Step(i, rows[^1][^1]);
+            if (width + more > (rows.Count == 1 && huge ? HugeRowWidthM : RowWidthM) * 1000) { rows.Add(new()); more = 0; width = 0; }
             rows[^1].Add(i); width += more;
         }
         long end = 0;
         for (int r = 0; r < rows.Count; r++)
         {
+            if (r > 0) { Out(rows[r], BesideM, r * BesideM); continue; }
             var row = new List<int>();
             foreach (int i in rows[r]) if (row.Count % 2 == 0) row.Add(i); else row.Insert(0, i);
             long right = 0;
             for (int k = 0; k < row.Count; k++)
             {
-                if (k > 0) right += Math.Max(BesideM * 1000, Beside(fleet[row[k - 1]], fleet[row[k]]));
-                at[row[k]] = (right, r * BesideM * 1000, -1, 0);
+                if (k > 0) right += Step(row[k - 1], row[k]);
+                at[row[k]] = (right, 0, -1, 0);
             }
             foreach (int i in row) at[i].Right -= right / 2;
-            end = Math.Max(end, right / 2);
+            end = right / 2;
         }
         bool any = line.Count > 0;
         void Spread(List<int> who, long step, long ahead) { for (int k = 0; k < who.Count; k++) at[who[k]] = ((2 * k - who.Count + 1) * step * 500, any ? ahead * 1000 : 0, -1, 0); }
-        Spread(Those(FleetPart.Scout), ScoutStepM, ScoutAheadM);
-        Spread(Those(FleetPart.Rear), RearStepM, -RearM);
-        var escorts = Those(FleetPart.Escort);
+        if (lane) Out(Those(FleetPart.Scout), ScoutStepM, ScoutAheadM); else Spread(Those(FleetPart.Scout), ScoutStepM, ScoutAheadM);
+        Spread(Those(FleetPart.Rear), RearStepM, hunted ? (rows.Count - 1) * BesideM + RearM : -RearM);
         if (any) for (int k = 0; k < escorts.Count; k++) at[escorts[k]] = ((k % 2 == 0 ? 1 : -1) * (end + (EscortBesideM + k / 2 * EscortStepM) * 1000), EscortAheadM * 1000, -1, 0);
         else Spread(escorts, EscortStepM, 0);
         // the small ships stay with a big one until somebody tells them otherwise: with the nearest, a second one with the next where there is one. rule: m7-space-battle §8 (Escort)
         var has = new int[fleet.Length];
-        foreach (int i in any ? Those(FleetPart.Scout).Concat(escorts) : Array.Empty<int>())
+        foreach (int i in any ? guards.Concat(Those(FleetPart.Scout)).Concat(escorts) : Array.Empty<int>())
         {
-            int friend = line.OrderBy(j => has[j]).ThenBy(j => Math.Abs(at[j].Right - at[i].Right)).ThenBy(j => j).First();
+            int friend = guards.Contains(i) ? line[0] : line.OrderBy(j => has[j]).ThenBy(j => Math.Abs(at[j].Right - at[i].Right)).ThenBy(j => j).First();
             int n = has[friend]++;
             at[i].Friend = friend; at[i].Bearing = SpaceMath.Wrap((n + 1) / 2 * (n % 2 == 0 ? -1L : 1L) * BesideDegrees * SpaceMath.Degree);
         }

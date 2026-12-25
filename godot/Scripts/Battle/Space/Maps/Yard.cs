@@ -23,6 +23,7 @@ public sealed class Yard : SpaceMap
     public override void Sky(SpaceSky sky)
     {
         var (far, seen) = SpaceSky.Plain(new Vector3(0.010f, 0.017f, 0.034f), new Vector3(0.016f, 0.011f, 0.020f), 29); sky.Far = far; sky.StarsSeen = seen;
+        if (sky.Over != null) sky.Add(new SpacePlanet { Home = true, HomeBright = 0.46f, At = World, Radius = Radius, Day = SpaceWorld.Way(Sun.From, -21), NightLost = 0.6f });
         _works ??= SpaceWorld.Works(1024, 5); _world ??= Built(1024);
     }
     /// <summary>The world below: r how densely it is built, g land over sea, b smoke. Kilometres, x to the east, y to the south.</summary>
@@ -80,7 +81,7 @@ public sealed class Yard : SpaceMap
 
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var world = SpaceWorld.Under(root, seen, "Maps/yard_world", World, Radius, SpaceWorld.Way(Sun.From, -21)); world.Put("world_map", _world); world.Put("works_map", _works); world.Put("reach", Reach);
+        if (seen.Over == null) { var world = SpaceWorld.Under(root, seen, "Maps/yard_world", World, Radius, SpaceWorld.Way(Sun.From, -21)); world.Put("world_map", _world); world.Put("works_map", _works); world.Put("reach", Reach); }
         SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.6f); SpaceGlow.Cones(root, seen, Floods(seen));
         var f = Shapes.Value; var skin = seen.Dress(Steel.Material()); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; var runs = new List<(Node3D Node, Transform3D At, float From, float To, float Pace)>(); var arms = new List<(Node3D Node, float Pace, float From)>();
         MeshInstance3D Add(SpaceForm form, Transform3D at) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.On }; root.AddChild(n); SpaceGlow.Lamps(n, seen, SpaceGlow.In(form)); return n; }

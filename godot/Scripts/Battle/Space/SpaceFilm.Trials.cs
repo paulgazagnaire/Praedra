@@ -210,10 +210,10 @@ public partial class SpaceFilm
 
     /// <summary>The same battle fought without a screen: when its first ship dies and when it ends, in seconds, and the side that had nothing left that could hurt an enemy, or -1.</summary>
     static (float Falls, float Ends, int Helpless) Fate(string setup, ulong seed) { var (falls, _, result) = Foretold(setup, seed); return (falls, result.Tick * SpaceLog.Tenth, result.Reason == Rules.SpaceEndReason.Helpless ? 1 - result.Winner : -1); }
-    static (float Falls, Rules.WeakSide Weak, Rules.SpaceResult Result) Foretold(string setup, ulong seed)
+    static (float Falls, Rules.SpaceStory Told, Rules.SpaceResult Result) Foretold(string setup, ulong seed)
     {
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); var rules = Rules.SpaceData.Load(data); var scene = Rules.SpaceScene.Load(System.IO.Path.Combine(data, "design"), setup).Start(0, rules); using var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, seed, false, true), 0, Rules.RaidEnemy.Leads(scene), true) { Paused = false }; var lead = new Rules.SimpleEnemy(0); var view = host.First; int falls = 0;
-        while (view.Result == null) { if (Idles) foreach (var o in view.Ships.Where(q => q.Side == 0 && q.Behaviour != Rules.SpaceBehaviour.Passive)) host.Give(Rules.SpaceOrder.Behave(o.Id, Rules.SpaceBehaviour.Passive)); else if (view.Tick > 0) foreach (var o in lead.Think(view)) host.Give(o); host.Work(true); while (host.Next(out var tock)) { view = tock.View; if (falls == 0 && tock.Events.Any(e => e is Rules.ShipDestroyed)) falls = view.Tick; } } return (falls * SpaceLog.Tenth, host.Weak, view.Result);
+        while (view.Result == null) { if (Idles) foreach (var o in view.Ships.Where(q => q.Side == 0 && q.Behaviour != Rules.SpaceBehaviour.Passive)) host.Give(Rules.SpaceOrder.Behave(o.Id, Rules.SpaceBehaviour.Passive)); else if (view.Tick > 0) foreach (var o in lead.Think(view)) host.Give(o); host.Work(true); while (host.Next(out var tock)) { view = tock.View; if (falls == 0 && tock.Events.Any(e => e is Rules.ShipDestroyed)) falls = view.Tick; } } return (falls * SpaceLog.Tenth, view.Result.Winner == 0 ? host.GoodMove : host.Mistake, view.Result);
     }
     const float EndWaits = 4; static bool Idles => Opt("idle", "0") == "1"; // nobody leads the player's side: battles that are lost
 

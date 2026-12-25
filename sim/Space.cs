@@ -15,7 +15,7 @@ internal static partial class SpaceCmd
           dotnet run --project sim -- space film   [--out space-film.html] [--only <part of a run's name>]
           dotnet run --project sim -- space pick   [--seed 1] [--battles 30]
           dotnet run --project sim -- space raid   [--battles 100] [--seed 1] [--row 1..5] [--set <Name>=<value>,...]
-          dotnet run --project sim -- space chase  [--battles 30] [--seed 1] [--set <Name>=<value>,...]
+          dotnet run --project sim -- space chase  [--battles 30] [--seed 1] [--set <Name>=<value>,...] [--hunter click,nearest,simple,normal,hard] [--hot 90,120] [--hunted normal] [--each on]
           dotnet run --project sim -- space replay <record> [--log <file>] [--out <film.html>]
         space run fights one battle of a scene to its end and writes the log (JSON lines, m7-space-battle §16). --hand is who leads the Hand:
         idle (no orders), nearest (every ship attacks the nearest enemy), big (what can break a shield attacks the biggest enemy, --late seconds after
@@ -23,7 +23,7 @@ internal static partial class SpaceCmd
         enemy it sees and gets no other order), hunt (as big, and the small ships go for those behind the Mandate) or script (as the enemy).
         --starts: fixed is the start in the data, moved another one for every seed (the game's "Another start"). --without leaves out the ships of a class.
         --set changes numbers of data/design/space-battle.csv for this run, for example PressPercent=0,VolleyFire=true.
-        --ground is a place of data/design/space-maps instead of a scene, --fleets who meets there: the first fleet stands at start 0. A ship may start hurt,
+        --ground is a place of data/design/space-maps instead of a scene (turned and mirrored: rings@90, rings@180m), --fleets who meets there: the first fleet stands at start 0. A ship may start hurt,
         Mandate:40 has 40% of its hull left. --attacker is hand, collective or none.
         --orders gives some ships their orders by hand, from a second of the battle on: 0:0:keepaway:2,30:1:field:on lets ship 0 attack ship 2 from far off and ship 1 switch its field on after
         30 s. What: attack, keepaway, frombehind, hold, escort (each with a ship), field (on, off, self), contact (the number of one), retreat, stop, passive;
@@ -145,7 +145,17 @@ internal static partial class SpaceCmd
         var fleets = o.GetValueOrDefault("--fleets", "Mandate,Writ/Rake,Wasp").Split('/').Select(f => new SpaceFleet(f.Split(',').Select(s => Ship(s, data)).ToImmutableArray())).ToArray();
         if (fleets.Length != 2) throw new ArgumentException("--fleets needs two fleets with a / between them.");
         int attacker = o.GetValueOrDefault("--attacker", "none") switch { "hand" => 0, "collective" => 1, "none" => -1, var no => throw new ArgumentException($"--attacker is hand, collective or none, not '{no}'.") };
-        return grounds.Split(',').Select(id => SpaceScene.Of(SpaceGround.Load(DesignDir, id), fleets[0], fleets[1], attacker, 0, data));
+        return grounds.Split(',').Select(id => SpaceScene.Of(Ground(DesignDir, id), fleets[0], fleets[1], attacker, 0, data));
+    }
+
+    /// <summary>A place by its id, turned with `@90`, mirrored with `@0m`: rings@270m. rule: 78-the-campaign-fights §The rules 10</summary>
+    private static SpaceGround Ground(string designDir, string text)
+    {
+        var w = text.Split('@');
+        if (w.Length == 1) return SpaceGround.Load(designDir, text);
+        bool mirrored = w[1].EndsWith('m');
+        return w.Length == 2 && int.TryParse(mirrored ? w[1][..^1] : w[1], NumberStyles.None, CultureInfo.InvariantCulture, out int degrees) ? SpaceGround.Load(designDir, w[0]).Turned(degrees, mirrored)
+            : throw new ArgumentException($"'{text}': a turned place is <place>@<degrees>, with an m behind it when it is mirrored: rings@90m.");
     }
 
     /// <summary>`--place <ship>:<x>;<y>`, several with commas: the defender puts these ships down there, in metres, or at the nearest place where they may stand. rule: m7-space-battle §26</summary>
