@@ -22,7 +22,7 @@ public partial class SpaceCommand
 
     void OpenUp()
     {
-        if (!Opens || Fought > 0 || _view.Tick > 0 || _view.Marks.IsEmpty && Chase == null) return; _comes = _view.Marks.OrderByDescending(m => m.Class.LengthMm).ThenBy(m => m.Id).ToArray(); _open = 0; _homewards = false; _places.Clear(); _place = _saidPlaces = 0;
+        if (!Opens || Fought > 0 || _view.Tick > 0 || _view.Marks.IsEmpty && !Chased) return; _comes = _view.Marks.OrderByDescending(m => m.Class.LengthMm).ThenBy(m => m.Id).ToArray(); _open = 0; _homewards = false; _places.Clear(); _place = _saidPlaces = 0;
         float turn = SpaceLog.Lies; foreach (var m in _comes) { var s = _s.Ships[m.Id]; s.Stands = Pose(Place(m.Motion), Deg(m.Motion.H)); s.Comes = -1; s.Goes = 1; }
         var left = _comes.ToList(); float at = SeesOurs; while (left.Count > 0)
         {
@@ -36,7 +36,7 @@ public partial class SpaceCommand
     /// <summary>Who hunts stands at the lower edge of the picture and sees them run away upwards: so many degrees the view is turned for that. Everybody else looks as the place lies. rule: 69-the-big-night board, order 83, 11:18</summary>
     float Hunts()
     {
-        if (Chase == null || HuntsMe) return SpaceLog.Lies; Vector3 Mid(bool his) => _view.Ships.Where(s => s.Side == Side == his).Select(s => Place(s.Motion)).DefaultIfEmpty().Aggregate(Vector3.Zero, (a, b) => a + b) / Math.Max(1, _view.Ships.Count(s => s.Side == Side == his));
+        if (!Chased || HuntsMe) return SpaceLog.Lies; Vector3 Mid(bool his) => _view.Ships.Where(s => s.Side == Side == his).Select(s => Place(s.Motion)).DefaultIfEmpty().Aggregate(Vector3.Zero, (a, b) => a + b) / Math.Max(1, _view.Ships.Count(s => s.Side == Side == his));
         var way = Mid(false) - Mid(true); return way with { Y = 0 } == Vector3.Zero ? SpaceLog.Lies : Mathf.RadToDeg(MathF.Atan2(-way.X, -way.Z));
     }
 

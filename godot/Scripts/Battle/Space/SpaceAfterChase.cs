@@ -15,9 +15,11 @@ public partial class SpaceCommand
     public event Action<Rules.SpaceChase> Pursues; public event Action New;
 
     /// <summary>The enemy's head: his grade from the page; a hunted fleet leaves as soon as its drives are cold. rule: m7-pursuit §C4</summary>
-    Rules.ISpaceCommander Leads(Rules.SpaceScene scene) { var head = Against ?? Choice?.Enemy(scene, Seed) ?? Rules.SpaceFight.Enemy(scene, 1 - Side, Rules.AdmiralGrade.Normal, Seed); return Chase == null || HuntsMe ? head : _hunted = new Rules.HuntedEnemy(1 - Side, head); }
+    Rules.ISpaceCommander Leads(Rules.SpaceScene scene) { if (Campaign != null) { var his = Campaign.Admiral(1 - Side, Choice.Grade); _hunted = his as Rules.HuntedEnemy; return his; } var head = Against ?? Choice?.Enemy(scene, Seed) ?? Rules.SpaceFight.Enemy(scene, 1 - Side, Rules.AdmiralGrade.Normal, Seed); return Chase == null || HuntsMe ? head : _hunted = new Rules.HuntedEnemy(1 - Side, head); }
     /// <summary>In this chase the player is the one who ran. rule: m7-pursuit §C7</summary>
-    bool HuntsMe => Chase != null && Chase.Hunter != Side; Rules.HuntedEnemy _hunted; bool _toldDoor;
+    /// <summary>The side that is right behind the other from the start, or -1: in the battle after one that somebody fled from, here or on the map.</summary>
+    int Hunter => Chase?.Hunter ?? (Campaign is { Scene.HotSide: >= 0 and int hot } ? 1 - hot : -1); bool Chased => Hunter >= 0;
+    bool HuntsMe => Chased && Hunter != Side; Rules.HuntedEnemy _hunted; bool _toldDoor;
 
     /// <summary>What the first line in the corner says of a chase.</summary>
     string ChaseAim() => HuntsMe ? "They are right behind you. Run until your drives are cold, and let one ship hold them off if you must." : "You are right behind them. Stop them before their drives are cold.";
@@ -86,8 +88,8 @@ public partial class SpaceCommand
 
     const float Soon = 60; // seconds: from here on it is amber
     /// <summary>What stands under the battle's clock in a chase: how long they still cannot jump. Empty in any other battle. rule: m7-pursuit §C4</summary>
-    public string HotSays { get { if (Chase == null || Over) return ""; float left = HotLeft; string whose = HuntsMe ? "Your" : "Their"; return left > 0 ? $"{whose} drives are still hot: {(int)MathF.Ceiling(left) / 60}:{(int)MathF.Ceiling(left) % 60:00}" : left > -6 ? $"{whose} drives are cold" : ""; } }
-    float HotLeft => _view.Scene.HotUntil(1 - Chase.Hunter, _view.Data.Params) * SpaceLog.Tenth - _clock;
+    public string HotSays { get { if (!Chased || Over) return ""; float left = HotLeft; string whose = HuntsMe ? "Your" : "Their"; return left > 0 ? $"{whose} drives are still hot: {(int)MathF.Ceiling(left) / 60}:{(int)MathF.Ceiling(left) % 60:00}" : left > -6 ? $"{whose} drives are cold" : ""; } }
+    float HotLeft => _view.Scene.HotUntil(1 - Hunter, _view.Data.Params) * SpaceLog.Tenth - _clock;
     /// <summary>Written under the clock of the battle; returns how much room it took.</summary>
     float WriteHot(SpacePane p, float mid, float y) { string says = HotSays; if (says == "") return WriteTask(p, mid, y); p.Words(mid, y, says, HotLeft > Soon ? Bright : HotLeft > 0 ? Amber : HuntsMe ? Ui.You : Ui.Enemy, middle: true); return 20; }
 
