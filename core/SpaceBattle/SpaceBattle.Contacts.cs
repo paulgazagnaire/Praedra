@@ -95,7 +95,7 @@ public sealed partial class SpaceBattle
         return false;
     }
 
-    private static ContactSize SizeOf(SpaceClass c) => c.LengthMm >= LargeMm ? ContactSize.Large : c.LengthMm >= MediumMm ? ContactSize.Medium : ContactSize.Small;
+    internal static ContactSize SizeOf(SpaceClass c) => c.LengthMm >= LargeMm ? ContactSize.Large : c.LengthMm >= MediumMm ? ContactSize.Medium : ContactSize.Small;
 
     private ImmutableArray<Contact> ContactsOf(int side) => _traces[side].Select((t, i) => (t, i)).Where(x => x.t.On).OrderBy(x => x.t.Number)
         .Select(x => new Contact(x.t.Number, x.t.M.Xmm + x.t.OffX, x.t.M.Ymm + x.t.OffY, SizeOf(_ships[x.i].Class), x.t.Since) { VX = x.t.M.VX, VY = x.t.M.VY, Heard = x.t.Heard }).ToImmutableArray();

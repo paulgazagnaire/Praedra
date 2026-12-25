@@ -29,7 +29,7 @@ public partial class SpaceCommand : Control
     public event Action Leave, Again, Another;
 
     /// <summary>Whom the player leads: 0 the Hand, 1 the Collective.</summary>
-    public int Side; const float BarHigh = 118; // the buttons and the line over them, points
+    public int Side { get => Choice?.Side ?? _leads; set => _leads = value; } int _leads; const float BarHigh = 118; // the buttons and the line over them, points
     SpaceScreen _screen; SpaceScene _s; SpaceHost _host; SpaceLog _log; Rules.SpaceView _view; readonly SpaceEye _eye = new(); SpaceInk _ink, _over; Overlay _words;
     Task<(SpaceScene.Baked Baked, SpaceHost Host, SpaceLog Log)> _making; Func<Task<(SpaceScene.Baked Baked, SpaceHost Host, SpaceLog Log)>> _make; int _shader; float _clock, _grey, _real; double _beat; // _clock: the moment of the battle that is drawn; _real: seconds of the player
 
@@ -41,7 +41,7 @@ public partial class SpaceCommand : Control
 
     public override void _Ready()
     {
-        Before?.Invoke(this); SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.All; if (Choice != null) Side = Choice.Side;
+        Before?.Invoke(this); SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.All;
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0; string file = byHand ? null : SpaceRecords.New(Setup);
         _make = () => Task.Run(() =>
         {
@@ -141,7 +141,7 @@ public partial class SpaceCommand : Control
                 case Rules.TurnLanded l: var by = _shotBy.Remove(l.N, out var shot) ? shot : (Ship: -1, Gun: Rules.GunKind.Heavy); if (l is { Hits: > 0, Target: >= 0 }) { if (!_hits.TryGetValue(l.Target, out var hits)) _hits[l.Target] = hits = new(); hits.RemoveAll(h => l.Tick - h.Tick >= Pause); hits.Add((l.Tick, by.Ship, by.Gun)); } break;
                 case Rules.PlanMade p: _awaits.Remove(p.Ship); if (!_newest.ContainsKey(p.Ship)) _held.Remove(p.Ship); break;
             }
-        foreach (var e in events) Tell(e); Leavers(); Behind();
+        foreach (var e in events) if (!_log.AboutCraft(e)) Tell(e); Leavers(); Behind();
         foreach (int i in _awaits.Where(i => _view.Ship(i)?.Order == null).ToArray()) { _awaits.Remove(i); if (!_newest.ContainsKey(i)) _held.Remove(i); }
     }
 

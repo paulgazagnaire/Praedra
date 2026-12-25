@@ -1,0 +1,61 @@
+// The Harvested World: black ash under sulphur air, and across all of it the cuts of the machine, side by side, some forty kilometres of them: steps down to a floor where thin lines still glow. The cuts are really deep:
+// a line of sight goes down into them until it meets a step.
+shader_type spatial;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+#include "res://Scripts/Battle/Space/world_common.gdshaderinc"
+uniform vec2 across = vec2(0.86, -0.51);   // on the map: from one cut to the next
+uniform vec4 cuts[12];                     // middle (km from the map's middle, across), half its width, from, to (km along)
+uniform int cut_n = 0;
+uniform vec3 sulphur = vec3(0.68, 0.535, 0.115);
+uniform float deep = 1.7;                  // km
+uniform float steps = 6.0;
+uniform vec2 machine = vec2(0.0);           // where it works, across and along (km): dust stands over it
+void vertex() { v_dir = world_ray(VERTEX.xy, PROJECTION_MATRIX, INV_VIEW_MATRIX); POSITION = world_place(VERTEX.xy); }
+
+// how far inside a cut a place lies: 0 at its rim, 1 in its middle
+float inside(vec2 q, vec4 cut, float wob) { float s = (cut.y - abs(q.x - cut.x + wob)) / cut.y, e = min(q.y - cut.z, cut.w - q.y) / cut.y; return min(s, e + 0.25 * wob); }
+// and how deep the ground lies there (km)
+float down(float x) { if (x <= 0.0) return 0.0; float f = min(x * 1.45, 1.0) * steps, i = floor(f); return deep * min((i + smoothstep(0.0, 0.30, f - i)) / steps, 1.0); }
+
+void fragment() {
+	vec3 eye = CAMERA_POSITION_WORLD / UNIT / KM, d = normalize(v_dir), to = middle - eye;
+	float along = dot(to, d), near2 = dot(to, to) - along * along, near = sqrt(near2), over = near - radius, px = max(length(fwidth(d)) * along * 0.7, 1e-5), disc = clamp(0.5 - over / px, 0.0, 1.0);
+	vec3 rim_n = normalize(d * along - to); float sun_side = smoothstep(-0.75, 0.95, dot(rim_n, normalize(day_from - pole * dot(day_from, pole)))), up = max(over, 0.0);
+	vec3 halo = sulphur * (exp(-up * 1.5) * 1.5 + exp(-up * 0.50) * 0.42 + exp(-up * 0.20) * 0.07) * (0.10 + 1.15 * sun_side * sun_side); halo *= mix(vec3(1.0), vec3(1.0, 0.78, 0.58), smoothstep(0.5, 7.0, up));
+	if (disc <= 0.0) { ALBEDO = world_out(halo, FRAGCOORD.xy); ALPHA = clamp(max(halo.r, halo.g) * 14.0, 0.0, 1.0); }
+	else {
+		float t = along - sqrt(max(radius * radius - near2, 0.0)); vec3 n = (eye + d * t - middle) / radius; vec2 p = on_map(n); float slant = max(-dot(n, d), 0.05), nl = dot(n, day_from);
+		vec4 a = texture(grain, p * 0.043), b = texture(grain, p * 0.27 + a.xy * 0.08), g = texture(gas_map, p * 0.019 + 0.3), far = texture(gas_map, p * 0.0085); float wob = 0.42 * (g.x - 0.5) + 0.16 * (a.r - 0.5) + 0.035 * (b.r - 0.5);
+		// into the cut under this place, or the one the line of sight enters
+		vec2 q = vec2(dot(p, across), dot(p, vec2(-across.y, across.x))), way = vec2(dot(d, map_x), dot(d, map_y)) / slant; way = vec2(dot(way, across), dot(way, vec2(-across.y, across.x))); float fall = 0.0, x = -1.0, high = 0.0; int which = -1; vec2 hit = q;
+		for (int i = 0; i < cut_n; i++) { float best = max(inside(q, cuts[i], wob), inside(q + way * deep, cuts[i], wob)); if (best > x) { x = best; which = i; } }
+		float in0 = -1.0;
+		if (which >= 0 && x > 0.0) {
+			vec4 cut = cuts[which]; float h0 = 0.0, h1 = deep; in0 = inside(q, cut, wob);
+			for (int i = 1; i <= 18; i++) { float h = deep * float(i) / 18.0; if (down(inside(q + way * h, cut, wob)) <= h) { h1 = h; break; } h0 = h; }
+			for (int i = 0; i < 5; i++) { float h = 0.5 * (h0 + h1); if (down(inside(q + way * h, cut, wob)) <= h) h1 = h; else h0 = h; }
+			fall = h1; if (in0 <= 0.0 && down(inside(q + way * 0.02, cut, wob)) <= 0.0) fall = 0.0; hit = q + way * fall; x = inside(hit, cut, wob);
+		}
+		// the ground: black ash, paler where the wind has swept it, the beds of dead rivers, the pattern of drowned fields
+		float river = smoothstep(0.030, 0.004, abs(texture(gas_map, p * 0.0125 + 0.63).x - 0.5 + 0.05 * (a.r - 0.5))), swept = smoothstep(0.42, 0.72, 0.5 * a.r + 0.5 * far.x);
+		vec3 ground = mix(vec3(0.0065, 0.0060, 0.0062), vec3(0.052, 0.046, 0.038), swept * swept * (0.3 + 1.0 * b.r)); ground = mix(ground, vec3(0.040, 0.036, 0.031), 0.25 * river);
+		float light = 0.35 + 1.5 * clamp(nl, 0.0, 1.0) + 2.2 * (a.r - texture(grain, (p + vec2(day_from.x, -day_from.z) * 0.10) * 0.043).r) + 0.9 * (b.r - texture(grain, (p + 0.03) * 0.27 + a.xy * 0.08).r); light = max(light, 0.05);
+		vec3 sun = vec3(1.0, 0.84, 0.50) * 1.55, c = ground * sun * light, shine = vec3(0.0);
+		if (which >= 0 && fall > 0.0) {
+			float f = min(x * 1.45, 1.0) * steps, i = floor(f), riser = 1.0 - smoothstep(0.24, 0.34, f - i), side = sign(cuts[which].x - hit.x + wob), lit = clamp(side * dot(vec2(day_from.x, day_from.z), vec2(across.x, across.y)) * 1.7, 0.0, 1.0), low = fall / deep; // sunlit only on the side that looks at the sun
+			vec4 s = texture(grain, vec2(hit.x * 1.6 + fall * 3.0, hit.y * 0.11)), tooth = texture(grain, vec2(hit.y * 0.9, fall * 1.3));
+			vec3 rock = mix(vec3(0.060, 0.050, 0.040), vec3(0.200, 0.168, 0.110), s.r) * (0.75 + 0.5 * tooth.r); float shade = mix(0.10, 1.0, lit) * mix(1.0, 0.35, low);
+			c = rock * sun * mix(0.30 * mix(1.0, 0.25, low), 1.35 * shade, riser);
+			// thin lines along the floor, broken here and there; the lowest steps have their light
+			float wide = cuts[which].y, u = (hit.x - cuts[which].x) / wide * 5.0, line = abs(fract(u + 0.5) - 0.5) * wide / 5.0, thick = 0.010 + 0.022 * s.r, floor_ = smoothstep(0.93, 0.99, low), hot = texture(gas_map, vec2(hit.y * 0.045, floor(u + 0.5) * 0.31 + float(which) * 0.17)).x;
+			float alive = smoothstep(0.40, 0.56, hot + 0.10 * (s.g - 0.5)), aa = max(px / slant * 0.6, 0.012); float seam = (1.0 - smoothstep(thick, thick + aa, line)) * clamp(thick / aa * 0.8, 0.0, 1.0);
+			shine = vec3(0.80, 0.040, 0.014) * seam * alive * floor_ * (0.35 + 1.9 * s.g * s.g) + vec3(0.30, 0.017, 0.005) * alive * floor_ * exp(-line * 12.0) * 0.40 + vec3(0.12, 0.0075, 0.003) * smoothstep(0.55, 1.0, low) * smoothstep(0.42, 0.60, texture(gas_map, vec2(hit.y * 0.045, float(which) * 0.17)).x) * (0.25 + 0.5 * riser);
+			c = mix(c, vec3(0.13, 0.105, 0.045) * light, 0.30 * low); // dust lies in it
+		} else if (which >= 0 && in0 > -0.30) c = mix(c, mix(vec3(0.120, 0.104, 0.074), ground, 0.35) * sun * light * (0.6 + 0.9 * b.r), 0.65 * smoothstep(-0.30, -0.02, in0)); // what was dug out lies along its rim
+		// sulphur dust that blows over it, and the thick air towards the edge of the world
+		vec2 blow = vec2(drift * 0.012, -drift * 0.004); vec4 m = texture(gas_map, vec2(dot(p + blow, vec2(0.8, 0.6)) * 0.011, dot(p + blow, vec2(-0.6, 0.8)) * 0.030) + 0.11); float dust = smoothstep(0.58, 0.84, m.x + 0.12 * (a.r - 0.5)) * (0.25 + 0.85 * m.z);
+		{ vec2 o = q - machine + 0.9 * (vec2(g.x, a.r) - 0.5) + vec2(0.0, 0.0); float back = max(o.y, 0.0), wide = 1.7 + 0.24 * back, smoke = exp(-o.x * o.x / (wide * wide)) * (o.y < 0.0 ? exp(-o.y * o.y * 0.55) : exp(-back * 0.11)); dust = max(dust, 1.35 * smoke * smoothstep(0.22, 0.75, 0.55 * a.r + 0.45 * b.r + 0.12 * smoke)); }
+		float scatter = 0.25 + 1.0 * smoothstep(0.2, 1.0, nl) + 0.5 * sun_side; c = mix(c + shine, sulphur * vec3(1.0, 0.92, 0.85) * 0.26 * scatter, clamp(dust * 0.55, 0.0, 0.7)); float air = 1.0 - exp(-0.0105 / (slant * slant * slant)); c = mix(c, sulphur * (0.05 + 1.15 * pow(sun_side, 3.0)), air);
+		ALBEDO = world_out(mix(halo, c, disc), FRAGCOORD.xy); ALPHA = 1.0;
+	}
+}

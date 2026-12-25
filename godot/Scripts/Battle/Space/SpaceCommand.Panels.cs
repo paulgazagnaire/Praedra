@@ -53,7 +53,7 @@ public partial class SpaceCommand
     public string Helps => _barSays != "" ? _barSays : _tagSays != "" ? _tagSays : _waitsFor; string _tagSays = "", _barSays = "", _waitsFor = "";
     public Rect2 HelpBox => _tag.Box; public Rect2 ListBox => _fleet.Box; public Rect2 PanelBox => _ship.Box; public int HelpLines => 1; public float ShieldRoom => FleetWide - 76 - SpacePane.Wide(ShieldSays); public string ShieldSays => _chosen.Count > 0 && _view.Ship(_chosen[0]) is { } s ? ShieldWords(s) : ""; public float Shaded => _shade.Covers();
     /// <summary>The middle of a button of the bar, or of what else can be pressed under that name.</summary>
-    public Vector2 ButtonAt(string name) => (_orderBar.Named(name) ?? _ship.Named(name))?.Box.GetCenter() ?? new Vector2(-1, -1);
+    public Vector2 ButtonAt(string name) => (_orderBar?.Named(name) ?? _ship?.Named(name) ?? _balance?.Named(name))?.Box.GetCenter() ?? new Vector2(-1, -1);
     public Vector2 RowAt(int ship) => _fleet.Named("ship", ship)?.Box.GetCenter() ?? new Vector2(-1, -1); public Vector2 SideAt(Rules.GunArc arc) => _ship.Spots.First(s => s.Name == "side" && s.Of == (int)arc).Box.GetCenter(); public Vector2 IconAt(int ship) => _balance.Named("ship", ship)?.Box.GetCenter() ?? new Vector2(-1, -1);
     /// <summary>What the player has clicked on lies on the field or on one of the places that take clicks.</summary>
     public bool Covered(Vector2 p) => _panes.Any(q => q.Holds && q.On && q.Box.Grow(4).HasPoint(p)) || _balance.Box.HasPoint(p) || _wire.On && _wire.Box.HasPoint(p) || _foe.Box.HasPoint(p);
@@ -74,7 +74,7 @@ public partial class SpaceCommand
     string ShieldWords(Rules.ShipView s)
     {
         if (s.Shield > 0 || s.Class.ShieldMilli == 0) return $"Shield {s.Shield / 1000}/{s.Class.ShieldMilli / 1000}"; if (s.ShieldBackAt < 0) return "Shield gone"; var hits = _hits.GetValueOrDefault(s.Id)?.Where(h => _view.Tick - h.Tick < Pause).ToArray() ?? [];
-        if (hits.Length > 0 && hits.All(h => h.Gun == Rules.GunKind.Ciws) && hits.Select(h => h.By).Where(b => b >= 0).Distinct().ToArray() is { Length: > 0 } by) return "Shield down, held by " + (by.Select(b => _log.Ships[b].Class).Distinct().Count() == 1 ? $"{(by.Length == 1 ? "the" : by.Length)} {_log.Ships[by[0]].Class}{(by.Length == 1 ? "" : "s")}" : $"{by.Length} ships");
+        if (hits.Length > 0 && hits.All(h => h.Gun == Rules.GunKind.Ciws) && hits.Select(h => h.By).Where(b => b >= 0).Distinct().ToArray() is { Length: > 0 } by) return "Shield down, held by " + (by.Select(b => _log.Units[b].Class).Distinct().Count() == 1 ? $"{(by.Length == 1 ? "the" : by.Length)} {_log.Units[by[0]].Class}{(by.Length == 1 ? "" : "s")}" : $"{by.Length} ships");
         return hits.Any(h => _view.Tick - h.Tick <= 10) ? "Shield down" : $"Shield back in {Math.Max(1, (s.ShieldBackAt - _view.Tick + 9) / 10)} s"; // while hits keep coming nobody can say when
     }
     int Pause => _view.Data.Params is { VolleyFire: true } p ? p.ShieldPauseVolleyTicks : _view.Data.Params.ShieldPauseTicks; // ticks without a hit until a shield starts again

@@ -46,7 +46,7 @@ public partial class SpaceScene : Node3D
     public SpaceField Field { get; private set; }
     public SpaceFight Fight { get; private set; }
     /// <summary>The fighters of a battle.</summary>
-    public SpaceWing Wing { get; } = new();
+    public SpaceWing Wing { get; } = new(); SpaceSorties _sorties; SpaceFlight[] _flights;
     public SpaceParts Parts { get; private set; } = new();
     /// <summary>Camera: degrees round the field (0 = as in the target pictures), and metres across the picture at its middle; 0 = the whole field in the picture.</summary>
     public float Turn, Across = 10000;
@@ -129,8 +129,8 @@ public partial class SpaceScene : Node3D
                 var clouds = SpaceClouds.Prepare(place.Clouds, place.Sun.Way, place.Gas); shade = SpaceClouds.Shadows(clouds, place.Sun.Way, shade);
                 var lies = SpaceLook.Banks(gas, size, piece, place.Radius); kept = new Baked(place, null, shade, skins, bodies, clouds, back, new Vector4(size, piece.X, piece.Y, 0), new Vector2(lies.Open, Math.Max(0.01f, gas.Shore)), lies.Map, lies.Span, null, null); Say("clouds"); _last = kept;
             }
-            foreach (string c in log != null ? log.Ships.Select(s => s.Class) : First.Concat(More).Select(s => s.cls)) SpaceShips.Get(c); Say("ships");
-            var flights = log?.Ships.Select((_, i) => new SpaceFlight(log, i)).ToArray(); var war = log == null ? null : new SpaceWar(log, flights, log.Ships.Select(s => SpaceShips.Get(s.Class)).ToArray()); Say("fight"); GD.Print(said + " ms");
+            foreach (string c in log != null ? log.Units.Select(s => s.Class) : First.Concat(More).Select(s => s.cls)) SpaceShips.Get(c); Say("ships");
+            var flights = log?.Units.Select((_, i) => new SpaceFlight(log, i)).ToArray(); var war = log == null ? null : new SpaceWar(log, flights, log.Units.Select(s => SpaceShips.Get(s.Class)).ToArray()); Say("fight"); GD.Print(said + " ms");
             return kept with { Place = place, Log = log, Flights = flights, War = war };
         }
     }
@@ -171,7 +171,7 @@ public partial class SpaceScene : Node3D
         if (baked.Bodies != null) { AddChild(_bodies = new SpaceBodies(baked.Bodies)); yield return "bodies"; }
         AddChild(_firstShips = new Node3D()); AddChild(_moreShips = new Node3D());
         AddChild(_lines = new SpaceLines()); AddChild(_linesAll = new SpaceLines());
-        if (log != null) { _war = baked.War; for (int i = 0; i < log.Ships.Length; i++) { Enter(log, i, baked.Flights[i]); yield return "ship " + log.Ships[i].Class; } }
+        if (log != null) { _war = baked.War; if (log.Crafts.Length > 0) { _flights = baked.Flights; _sorties = new SpaceSorties(log, _flights, log.Units.Select(s => SpaceShips.Get(s.Class)).ToArray(), _war, Wing.All.Add); Wing.Extra = t => _sorties.Draw(this, t); } for (int i = 0; i < log.Ships.Length; i++) { Enter(log, i, baked.Flights[i]); yield return "ship " + log.Ships[i].Class; } }
         else
         {
             foreach (var s in first) Enter(s, _firstShips, _lines);
@@ -218,7 +218,7 @@ public partial class SpaceScene : Node3D
     }
 
     /// <summary>The nearest place to this one where no body of the place is in a ship's way (stills only: in a battle the rules say where ships are).</summary>
-    Vector3 Free(Vector3 at, float length) { for (int i = 0; i < 400; i++) { float a = i * 2.4f, far = 130 * MathF.Sqrt(i); var p = at + new Vector3(far * MathF.Cos(a), 0, far * MathF.Sin(a)); if (_place.Bodies.All(b => new Vector2(p.X - b.At.X, p.Z - b.At.Z).Length() > b.Size * Math.Max(b.Stretch.X, b.Stretch.Z) + length * 0.6f)) return p; } return at; }
+    Vector3 Free(Vector3 at, float length) { for (int i = 0; i < 400; i++) { float a = i * 2.4f, far = 130 * MathF.Sqrt(i); var p = at + new Vector3(far * MathF.Cos(a), 0, far * MathF.Sin(a)); if (_place.Bodies.All(b => new Vector2(p.X - b.At.X, p.Z - b.At.Z).Length() > b.Size * Math.Max(b.Stretch.X, b.Stretch.Z) * (b.Skin == null ? 1 : b.Form.Radius) + length * 0.6f)) return p; } return at; }
 
     void Enter((string cls, bool you, float x, float z, float yaw, float bank) s, Node3D root, SpaceLines lines)
     {

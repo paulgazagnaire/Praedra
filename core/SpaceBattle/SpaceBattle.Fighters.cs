@@ -61,7 +61,7 @@ public sealed partial class SpaceBattle
     private static SpaceShip[] Muster(SpaceScene scene, SpaceData data)
     {
         // those that a fleet has aboard, and those that a scene names one by one. rule: m7-space-battle §14.1, §20.3
-        var there = scene.Squadrons.Concat(scene.Ships.SelectMany((s, i) => s.Squadrons.Select(q => new SquadronStart(q, i)))).OrderBy(q => q.Carrier < 0 ? int.MaxValue : q.Carrier).ToArray();
+        var there = scene.AllSquadrons.ToArray();
         var all = new SpaceShip[there.Length];
         for (int i = 0; i < all.Length; i++)
         {
