@@ -1,0 +1,133 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>
+/// The page before the new battle: which fight, which place, which ships on both sides, who leads whom and how good the enemy is, all at once and without scrolling. Here is what it knows and what a click changes; SpaceBefore.Paint.cs draws it.
+/// The charts are worked out beside the picture. rule: 78-before-and-after-the-battle B
+/// </summary>
+public partial class SpaceBefore : Control
+{
+    public event Action<SpaceChoice> Fight; public event Action Back;
+
+    Rules.SpaceData _data; SpacePage _page; string _design; readonly Dictionary<string, Rules.SpaceGround> _grounds = new(StringComparer.Ordinal); (string Id, string Title)[] _places; ImmutableArray<Rules.SpaceFight> _fights;
+    /// <summary>What is shown, and the player's own battle, which waits while he looks at another fight.</summary>
+    SpaceChoice _now, _own; bool _surprise; string[] _last; ulong _fair = 1; readonly Random _dice = new();
+    public SpaceChoice Now => _now; public IReadOnlyList<string> Places => _places.Select(p => p.Id).ToArray(); public string[] Last => _last; public Rules.SpaceData Data => _data;
+
+    public override void _Ready()
+    {
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.All; TextureFilter = TextureFilterEnum.Nearest;
+        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); _design = System.IO.Path.Combine(data, "design"); _data = Rules.SpaceData.Load(data); _page = SpacePage.Load(_design); _fights = Rules.SpaceFight.All(_design);
+        foreach (var g in Rules.SpaceGround.All(_design)) if (SpaceMap.All.Any(m => m.Id == g.Id)) _grounds[g.Id] = g;
+        _places = Order.Where(_grounds.ContainsKey).Concat(_grounds.Keys.Except(Order).Order(StringComparer.Ordinal)).Select(id => (id, SpaceMap.Of(id).Title)).ToArray();
+        (_now, _own, _last) = SpaceChoice.Read(_data, _grounds.Keys.ToHashSet(), _fights.Select(f => f.Id).ToHashSet()); if (_now.Fight != SpaceChoice.Own) _now = Of(_fights.First(f => f.Id == _now.Fight)) with { Grade = _now.Grade };
+        Backdrop(); Resized += () => { Charts(); QueueRedraw(); }; Charts(); GrabFocus();
+    }
+    /// <summary>The order in which the places are offered: from the simplest to the strangest (73-twelve-maps).</summary>
+    static readonly string[] Order = ["shallows", "rings", "ice", "belt", "moon", "veil", "storm", "drain", "night", "graveyard", "yard", "harvested"];
+
+    // ---------------------------------------------------------------- what a click changes
+
+    /// <summary>Everything the player changes himself makes the battle his own.</summary>
+    void Change(SpaceChoice to) { _now = _own = to with { Fight = SpaceChoice.Own }; Keep(); }
+    void Show(SpaceChoice to) { _now = to; _surprise = false; Keep(); }
+    void Keep() { SpaceChoice.Write(_now, _own, _last); Charts(); QueueRedraw(); }
+
+    /// <summary>A fight of the file, as it stands there. One without fleets of its own is a scene of the rules' tests: its ships are asked, and its rocks are those of the first place.</summary>
+    SpaceChoice Of(Rules.SpaceFight f)
+    {
+        var fleets = f.Fleets; string place = f.Ground; if (fleets.IsEmpty) { var scene = Rules.SpaceScene.Load(_design, f.Ground); fleets = [scene.Fleet(0, _data), scene.Fleet(1, _data)]; place = SpaceMap.First; }
+        return new SpaceChoice { Fight = f.Id, Place = _grounds.ContainsKey(place) ? place : SpaceMap.First, Side = f.Side, Comes = f.Attacker < 0 ? SpaceChoice.Role.Both : f.Attacker == f.Side ? SpaceChoice.Role.Attack : SpaceChoice.Role.Defend, Grade = _now.Grade, Fleets = fleets };
+    }
+
+    /// <summary>One of the first scenes: its enemy follows the plan it was made for, whatever the player asks for.</summary>
+    bool Raid => _now.Fight != SpaceChoice.Own && _fights.Any(f => f.Id == _now.Fight && f.Fleets.IsEmpty);
+
+    void Place(int step) { int i = Array.FindIndex(_places, p => p.Id == _now.Place); Go(_places[(i + step + _places.Length) % _places.Length].Id); }
+    void Go(string place) { if (place != _now.Place) Change(_now with { Place = place }); }
+    void Lead(int side) { if (side != _now.Side) Change(_now with { Side = side }); }
+    void Comes(SpaceChoice.Role role) { if (role != _now.Comes) Change(_now with { Comes = role }); }
+    void Grade(Rules.AdmiralGrade grade) { _now = _now with { Grade = grade }; _own = _own with { Grade = grade }; Keep(); }
+
+    void Fleet(int side, IEnumerable<Rules.FleetShip> ships) => Change(_now with { Fleets = _now.Fleets.SetItem(side, new Rules.SpaceFleet(ships.ToImmutableArray())) });
+    void Add(int side, string name) { var ships = _now.Fleets[side].Ships; if (ships.Length >= Rules.SpaceFleet.MostShips) { _full = (side, Time.GetTicksMsec()); QueueRedraw(); return; } Fleet(side, ships.Append(SpaceChoice.Ship(name, _data)).OrderBy(s => _data[s.Class].Small).ThenByDescending(s => _data[s.Class].Worth).ThenBy(s => s.Class, StringComparer.Ordinal)); }
+    void Drop(int side, int which) => Fleet(side, _now.Fleets[side].Ships.RemoveAt(which));
+    /// <summary>The next kind of squadron in this place of the hangar.</summary>
+    void Turn(int side, int which, int squadron)
+    {
+        var ship = _now.Fleets[side].Ships[which]; var kinds = SpaceChoice.Craft[side]; string next = kinds[(Array.IndexOf(kinds, ship.Squadrons[squadron]) + 1) % kinds.Length]; Fleet(side, _now.Fleets[side].Ships.SetItem(which, ship with { Squadrons = ship.Squadrons.SetItem(squadron, next) }));
+    }
+    void Fair() { if (_now.Mine.Ships.Length == 0) return; _fair = (ulong)_dice.NextInt64(1, 1L << 40); var fleet = SpaceChoice.Fair(_now.Mine, 1 - _now.Side, _fair, _data, Math.Min(3, _now.Mine.Ships.Length)); Fleet(1 - _now.Side, fleet.Ships); }
+
+    /// <summary>A place none of the last six battles was fought at, three to eight ships, a fair enemy. It is only shown.</summary>
+    void Surprise()
+    {
+        var free = _places.Select(p => p.Id).Where(p => p != _now.Place && !_last.Contains(p)).ToArray(); if (free.Length == 0) free = _places.Select(p => p.Id).Where(p => p != _now.Place).DefaultIfEmpty(_now.Place).ToArray();
+        var mine = SpaceChoice.Drawn(_now.Side, _dice, _data); var theirs = SpaceChoice.Fair(mine, 1 - _now.Side, (ulong)_dice.NextInt64(1, 1L << 40), _data, 3); var fleets = _now.Side == 0 ? ImmutableArray.Create(mine, theirs) : [theirs, mine]; Change(_now with { Place = free[_dice.Next(free.Length)], Comes = (SpaceChoice.Role)_dice.Next(2), Fleets = fleets }); _surprise = true; QueueRedraw();
+    }
+
+    void Start()
+    {
+        if (!_now.Ready) return; _last = _last.Where(p => p != _now.Place).Prepend(_now.Place).Take(SpaceChoice.Remembered).ToArray(); SpaceChoice.Write(_now, _own, _last); Fight?.Invoke(_now);
+    }
+
+    // ---------------------------------------------------------------- the charts
+
+    readonly Dictionary<(string Id, bool Big), ImageTexture> _charts = new(); int _chartsFor; readonly System.Collections.Concurrent.ConcurrentQueue<(int For, string Id, bool Big, Image Image)> _drawn = new(); bool _drawing;
+    /// <summary>Pixels of the screen for a point of the page.</summary>
+    float Per => Math.Max(0.5f, GetViewport().GetScreenTransform().Scale.X);
+    int Dots => Math.Max(1, Mathf.RoundToInt(2 * Per)); int Sharp(float points) => Math.Max(8, Mathf.RoundToInt(points * Per));
+    /// <summary>Whatever chart is missing for this size of the window: the big one of the place first, then the small ones, then the other big ones.</summary>
+    void Charts()
+    {
+        int want = Sharp(ChartSize); if (want != _chartsFor) { _chartsFor = want; _charts.Clear(); } if (_drawing || _grounds.Count == 0) return;
+        var todo = _places.OrderBy(p => p.Id == _now.Place ? 0 : 1).Select(p => (p.Id, Big: true)).Take(1).Concat(_places.Select(p => (p.Id, Big: false))).Concat(Near().Select(p => (Id: p, Big: true))).Where(q => !_charts.ContainsKey((q.Id, q.Big))).Distinct().ToArray(); if (todo.Length == 0) return;
+        _drawing = true; int big = want, small = Sharp(Tiny), dot = Dots; Task.Run(() => { foreach (var (id, large) in todo) _drawn.Enqueue((big, id, large, SpaceBeforeChart.Draw(_grounds[id], _page.Of(id), large ? big : small, dot, large))); }).ContinueWith(_ => _drawing = false);
+    }
+    /// <summary>The places the arrows lead to next.</summary>
+    IEnumerable<string> Near() { int i = Array.FindIndex(_places, p => p.Id == _now.Place); return new[] { 1, _places.Length - 1 }.Select(k => _places[(i + k) % _places.Length].Id); }
+
+    float _asked; public override void _Process(double delta)
+    {
+        while (_drawn.TryDequeue(out var one)) if (one.For == _chartsFor) { _charts[(one.Id, one.Big)] = ImageTexture.CreateFromImage(one.Image); QueueRedraw(); }
+        if ((_asked += (float)delta) > 0.1f) { _asked = 0; Charts(); } if (_full.At > 0 && Time.GetTicksMsec() - _full.At > 1600) { _full = default; QueueRedraw(); }
+    }
+
+    // ---------------------------------------------------------------- mouse and keys
+
+    /// <summary>Something that can be clicked. Name: for the checks and for what lies under the pointer.</summary>
+    sealed record Spot(string Name, Rect2 Box, Action Press, Action Twice = null);
+    readonly List<Spot> _spots = new(); string _over = ""; Control _help;
+    /// <summary>Where the thing with this name stands, for the checks: "place drain", "lead 1", "add 0 Writ", "start".</summary>
+    public Rect2? Where(string name) => _spots.LastOrDefault(s => s.Name == name)?.Box; public IEnumerable<string> Names => _spots.Select(s => s.Name);
+    Spot At(Vector2 p) => _spots.LastOrDefault(s => s.Box.HasPoint(p));
+    bool Over(string name) => _over == name;
+
+    public override void _GuiInput(InputEvent e)
+    {
+        if (e is InputEventMouseMotion m) { string over = At(m.Position)?.Name ?? ""; if (over != _over) { _over = over; MouseDefaultCursorShape = over == "" ? CursorShape.Arrow : CursorShape.PointingHand; QueueRedraw(); } }
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } b && At(b.Position) is { } s) { AcceptEvent(); if (b.DoubleClick && s.Twice != null) s.Twice(); else s.Press?.Invoke(); }
+    }
+    public override void _UnhandledKeyInput(InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: true } k) return; bool used = true;
+        if (_help != null) { if (k.Keycode is Key.Escape or Key.Enter && !k.Echo) Help(); else return; }
+        else switch (k.Keycode)
+        {
+            case Key.Left: Place(-1); break;
+            case Key.Right: Place(1); break;
+            case Key.Enter or Key.KpEnter when !k.Echo: Start(); break;
+            case Key.Escape when !k.Echo: Back?.Invoke(); break;
+            default: used = false; break;
+        }
+        if (used) GetViewport()?.SetInputAsHandled();
+    }
+    void Help() { if (_help != null) { _help.QueueFree(); _help = null; GrabFocus(); return; } AddChild(_help = SpaceHelp.Middle(SpaceHelp.Controls(SpaceHelp.Square("Close", Help)), () => Math.Max(0.5f, Size.Y / 810))); }
+}
