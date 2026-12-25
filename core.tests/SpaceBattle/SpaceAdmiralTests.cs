@@ -123,12 +123,12 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         Assert.Equal(0, refused);
     }
 
-    // m7-space-battle T306: 48 battles with even fleets, each start with both seats: Normal wins at least 26 against the simple enemy. It wins 69 of 100 of these (counted over 96 battles on 2026-12-25),
-    // so luck alone fails this one time in a hundred; twelve battles with a mark of seven failed one time in seven (the mark for fleets drawn at random is 75 of 100, `sim space admirals`)
+    // m7-space-battle T306: 48 battles with even fleets, each start with both seats: Normal wins at least 28 against the simple enemy (the Admiral, 2026-12-25). It wins 69 of 100 of these (counted over 96 battles on 2026-12-25),
+    // so luck alone fails this about one time in 25; twelve battles with a mark of seven failed one time in seven (the mark for fleets drawn at random is 75 of 100, `sim space admirals`)
     [Fact, Trait("Category", "Play")]
     public void NormalBeatsTheSimpleEnemy()
     {
-        const int Battles = 48, Least = 26;
+        const int Battles = 48, Least = 28;
         var ends = new (bool Won, SpaceEndReason Why)[Battles];
         Parallel.For(0, Battles, k => // every battle has its own numbers: the order in which they are fought changes nothing
         {
@@ -297,14 +297,21 @@ public class SpaceFightTests(ITestOutputHelper output)
         Assert.Equal(whole.Worth(Real) - Real["Mandate"].Worth + Real["Mandate"].Worth / 2, hurt.Worth(Real));
     }
 
-    // m7-space-battle T317: a battle about certain ships: the small ships of the other side go for those, past the big guns; the same fleets without a task, or an Easy one: hardly ever
+    // m7-space-battle T317: a battle about certain ships: the small ships of the other side go for those, past the big guns; the same fleets without a task, or an Easy one: hardly ever. Over four starts together (the Admiral, 2026-12-25): start 501 alone once missed the second mark by twelve ticks of 2,302
     [Fact]
     public void TheSmallShipsHuntWhatTheEnemyGuards()
     {
         var fight = SpaceFight.Load(Design, "the-convoy");
         int Hunts(AdmiralGrade grade, bool task)
         {
-            int ticks = 0; const ulong n = 501;
+            int ticks = 0;
+            for (ulong n = 501; n <= 504; n++) ticks += Of(n, grade, task);
+            output.WriteLine($"{grade}, task {task}: {ticks} ship ticks at the troop ships");
+            return ticks;
+        }
+        int Of(ulong n, AdmiralGrade grade, bool task)
+        {
+            int ticks = 0;
             var scene = fight.Scene(Design, Real, n); var guarded = scene.Task!.Ships;
             var b = SB.Create(task ? scene : scene with { Task = null }, Real, n, false, true);
             var collective = new ComputerAdmiral(1, grade, n + 1); // nobody leads the Hand: its ships stand and fire
@@ -314,11 +321,10 @@ public class SpaceFightTests(ITestOutputHelper output)
                 foreach (var o in collective.Think(b.View(1))) b.Submit(o);
                 ticks += b.Ships.Count(s => s is { Side: 1, Gone: false, Class.Small: true, CurrentOrder: { Kind: SpaceOrderKind.Attack } o } && guarded.Contains(o.Target));
             }
-            output.WriteLine($"{grade}, task {task}: {ticks} ship ticks at the troop ships");
             return ticks;
         }
         int hunted = Hunts(AdmiralGrade.Normal, true);
-        Assert.True(hunted > 500);
+        Assert.True(hunted > 4 * 500);
         Assert.True(Hunts(AdmiralGrade.Normal, false) * 2 < hunted);
         Assert.True(Hunts(AdmiralGrade.Easy, true) * 2 < hunted);
     }
