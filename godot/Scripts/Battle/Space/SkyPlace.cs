@@ -21,7 +21,7 @@ public abstract class SkyPlace : SpaceMap
     protected static ShaderMaterial Whole(Node3D root, SpaceSeen seen, string shader)
     {
         var m = Told(seen, new ShaderMaterial { Shader = SpaceLook.Shader(shader), RenderPriority = -100 }); m.SetShaderParameter("gas_map", SpaceLook.GasMap);
-        var whole = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = m, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; root.AddChild(whole); seen.Behind(whole); return m;
+        root.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = m, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2 }); return m;
     }
     /// <summary>A material that hears the battle's clock.</summary>
     protected static ShaderMaterial Told(SpaceSeen seen, ShaderMaterial m) { seen.Dress(m); m.SetShaderParameter("now", seen.Now); seen.Each += s => m.SetShaderParameter("now", s.Now); return m; }

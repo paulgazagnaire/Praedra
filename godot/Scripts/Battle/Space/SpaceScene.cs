@@ -259,10 +259,10 @@ public partial class SpaceScene : Node3D
         var veils = _place.Gas is { } g ? g.VeilColour ?? g.Middle : Vector3.Zero; _view.Tell(_back.Mats); _view.Mat.SetShaderParameter("veil", new Vector4(veils.X, veils.Y, veils.Z, _place.Gas?.Veils ?? 0)); foreach (var m in _back.Mats) { m.SetShaderParameter("sun_dir", _place.Sun.Way); m.SetShaderParameter("sun_colour", _place.Sun.Colour * _place.Sun.Strength); }
         bool told = n >= 4 && (fire || gas); if (!told) { Field.Begin(); Field.End(); } // no ships, no fire: the gas is told once that nothing happens over it
         Field.RenderTargetUpdateMode = told ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Once;
-        _speckRoot.Visible = n >= 2 && p.Specks; _rockRoot.Visible = n >= 3; _rim.Visible = n >= 4 && (_place.Crowd || _log != null) && !_sheet; _firstShips.Visible = n >= 4; _lines.Visible = n >= 4 && !_sheet; _moreShips.Visible = _linesAll.Visible = n >= 7; _cloudRoot.Visible = n >= 6; _gas.Visible = _place.Gas != null && gas; _under.Visible = !_gas.Visible && n >= 1; _back.Visible = n >= 1; if (_bodies != null) _bodies.Visible = n >= 3; _more.Visible = n >= 3; Fx.Visible = n >= 4;
+        _speckRoot.Visible = n >= 2 && p.Specks; _rockRoot.Visible = n >= 3; _rim.Visible = n >= 4 && (_place.Crowd || _log != null) && !_sheet; _firstShips.Visible = n >= 4; _lines.Visible = n >= 4 && !_sheet; _moreShips.Visible = _linesAll.Visible = n >= 7; _cloudRoot.Visible = n >= 6; _gas.Visible = _place.Gas != null && gas; _under.Visible = !_gas.Visible && n >= 1 && _behind.Used; _back.Visible = n >= 1; if (_bodies != null) _bodies.Visible = n >= 3; _more.Visible = n >= 3; Fx.Visible = n >= 4;
         _sun.ShadowEnabled = n >= 3 && p.Shadows;
         bool glow = n >= 5 && p.Glow; _env.GlowEnabled = glow;
-        vp.Msaa3D = n >= 5 && p.Edges ? Viewport.Msaa.Msaa4X : Viewport.Msaa.Disabled;
+        Smooth();
         vp.Scaling3DScale = p.Sharp;
         Ships.Clear(); if (n >= 4) Ships.AddRange(n >= 7 || _log != null || _sheet ? _all : _all.Take(4));
         foreach (var l in _lamps) l.Visible = false;
@@ -271,6 +271,9 @@ public partial class SpaceScene : Node3D
         _env.GlowNormalized = false; _env.GlowBlendMode = Godot.Environment.GlowBlendModeEnum.Additive; _env.GlowIntensity = compat ? 0.55f : 0.75f; _env.GlowStrength = 1.0f; _env.GlowBloom = 0; _env.GlowHdrThreshold = compat ? 0.78f : 1.0f; _env.GlowHdrScale = 2; _env.GlowHdrLuminanceCap = 12;
         for (int i = 0; i < 7; i++) _env.SetGlowLevel(i, i switch { 0 => 0.6f, 1 => 0.8f, 2 => 0.9f, 3 => 0.8f, 4 => 0.6f, _ => 0f });
     }
+
+    /// <summary>Four looks at every edge; on a screen as fine as 2,560 by 1,440 two are enough, the points are too small to tell, and a place full of stone is drawn a fifth faster.</summary>
+    void Smooth() { var px = Size() * Parts.Sharp; var want = Parts.Step < 5 || !Parts.Edges ? Viewport.Msaa.Disabled : px.X * px.Y > 2.5e6f ? Viewport.Msaa.Msaa2X : Viewport.Msaa.Msaa4X; var vp = GetViewport(); if (vp.Msaa3D != want) vp.Msaa3D = want; }
 
     /// <summary>What everything that asks the shared includes has to know of this place.</summary>
     void Dress(ShaderMaterial m)
@@ -304,7 +307,7 @@ public partial class SpaceScene : Node3D
     /// <summary>Lets the scene's clock run and draws the moment. frozen: the ships lie exactly as in the target pictures (stills). eye: seconds since the last picture for the player, when they are not the battle's (it stands still, the camera does not).</summary>
     public void Advance(float dt, bool frozen = false, float eye = -1)
     {
-        if (eye < 0) eye = dt; Now += dt; Place(); float t = Now;
+        if (eye < 0) eye = dt; Now += dt; Place(); Smooth(); float t = Now;
         float dot = Math.Max(2, MathF.Round(2 * Wide / 1920f * Parts.Sharp)); foreach (var m in Grounded) { m.SetShaderParameter("dot_size", _behind.Mats.Contains(m) ? 1 : dot); m.SetShaderParameter("drift", t * (_place.Gas?.Drift ?? 1)); }
         float point = Math.Max(1, MathF.Round(Size().Y * Parts.Sharp / 950)); foreach (var m in _back.Mats) if (!_behind.Mats.Contains(m)) { m.SetShaderParameter("dot_size", dot); m.SetShaderParameter("point", point); } _back.Follow(Cam.Position); _behind.Follow(Cam, Size() * Parts.Sharp, dot); _underMat.SetShaderParameter("dot_size", dot); foreach (var m in new[] { _gasMat, _underMat }) { m.SetShaderParameter("behind_view", _behind.GetTexture()); m.SetShaderParameter("behind_px", (Vector2)_behind.Size * dot); } _view.Follow(Cam, Size() * Parts.Sharp, dot, Grounded.Concat(_back.Mats)); _dustMat.SetShaderParameter("point", point); _dustMat.SetShaderParameter("focus", _far / SpaceLook.Unit); _seen.Now = t; _seen.Across = Across; _seen.Turn = Turn; _seen.Look = Look; _seen.Tell(); _bodies?.Move(t); _rim.Follow(Across > 0 ? Look : Vector3.Zero, 2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)) * _far / (Size().Y * Parts.Sharp) * point, point, Ships); // a point is one pixel of a picture 1,080 high, two on a double-density screen
         if (Parts.Step < 4) return; if (_bare) { Field.Begin(); Field.End(); return; }
