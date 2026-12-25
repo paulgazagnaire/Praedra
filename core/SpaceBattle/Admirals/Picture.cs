@@ -40,7 +40,7 @@ internal sealed class Picture
     public int Tick => View.Tick;
     /// <summary>Own ships that still have a gun: all, those with guns that hurt a shield, the small ones.</summary>
     public readonly List<ShipView> Own = new(), Big = new(), Small = new();
-    /// <summary>Own ships without a gun.</summary>
+    /// <summary>Own ships that do not fight: without a gun, or there to carry squadrons.</summary>
     public readonly List<ShipView> Spent = new();
     /// <summary>The enemies it knows of, and those it has in sight, by id.</summary>
     public readonly List<Known> Foes = new(), Seen = new();
@@ -52,7 +52,7 @@ internal sealed class Picture
         foreach (var s in v.Ships)
         {
             if (s.Side != _side) continue;
-            if (!Armed(s)) { Spent.Add(s); continue; }
+            if (!Armed(s) || s.Class.Small && s.Class.Hangar > 0) { Spent.Add(s); continue; }
             Own.Add(s); (s.Class.Small ? Small : Big).Add(s);
         }
         foreach (var k in _known.Values) k.Seen = false;

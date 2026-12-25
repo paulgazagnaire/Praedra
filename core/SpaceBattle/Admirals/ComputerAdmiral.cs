@@ -70,7 +70,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     {
         _p.Look(v);
         if (_p.Own.Count == 0) return;
-        foreach (var s in _p.Spent) if (s.Order?.Kind != SpaceOrderKind.Retreat) Away(s); // a ship without a gun has nothing to do here
+        Rear();
         if (_p.Seen.Count > 0) _seenAt = v.Tick;
         if (!_planned) { _planned = true; ChoosePlan(); }
         if (_stage != Stage.Fight && Contact()) { _stage = Stage.Fight; Loud(); }
@@ -79,6 +79,8 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (_stage == Stage.Approach) Approach();
         else if (_stage == Stage.Search) Search();
         else Told();
+        Fields();
+        Listen();
     }
 
     /// <summary>An enemy that counts is nearly in reach, or one of its own is under fire.</summary>
@@ -114,7 +116,11 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         return best;
     }
 
-    private void Give(SpaceOrder o) { _orders.Add(o); _toldAt[o.Ship] = _p.Tick; }
+    private void Give(SpaceOrder o)
+    {
+        if (_p.Mine(o.Ship) is { } s) o = WithBeam(s, o);
+        _orders.Add(o); _toldAt[o.Ship] = _p.Tick;
+    }
 
     private void Away(ShipView s)
     {

@@ -16,6 +16,9 @@ public sealed partial class ComputerAdmiral
     private int _togetherAt;
     private readonly SortedDictionary<int, int> _weighedAt = new(); // by ship: when it was thought about last
 
+    /// <summary>What it has thought so far: steps of single ships on the sand table.</summary>
+    internal long Worked => _table?.Work ?? 0;
+
     /// <summary>Goes on thinking until the work of this tick is done. rule: m7-space-battle §30.2</summary>
     private void Ponder()
     {
@@ -27,7 +30,6 @@ public sealed partial class ComputerAdmiral
             _thought = Next()?.GetEnumerator();
             if (_thought == null) { _allowed = _table.Work; return; }
         }
-        _allowed = Math.Max(_allowed, _table.Work) == _table.Work ? _table.Work : _allowed; // what was too much in this tick is not taken from the next
     }
 
     /// <summary>What to think about next: all together now and then, else the ship that has waited longest.</summary>

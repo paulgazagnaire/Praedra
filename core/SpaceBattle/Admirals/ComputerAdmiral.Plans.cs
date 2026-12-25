@@ -21,7 +21,7 @@ public sealed partial class ComputerAdmiral
     private const long AsideMm = 150_000;          // beside a rock, more than it needs to fly
 
     // how much speaks for a plan: points, none of them a promise; the number of the battle adds up to Whim. rule: m7-space-battle §30.3
-    private const int Whim = 45;
+    private const int Whim = 60;
 
     private (long X, long Y) _home, _theirs;       // the middle of its ships at the start, and of theirs
     private long _way;                             // from one to the other
@@ -63,7 +63,7 @@ public sealed partial class ComputerAdmiral
         long lone = _p.Foes.Where(f => !f.Class.Small).Sum(f => (long)f.Class.Cost), escorts = _p.Foes.Where(f => f.Class.Small).Sum(f => (long)f.Class.Cost);
         var all = new List<(AdmiralPlan, int)>
         {
-            (AdmiralPlan.Press, 50 + stronger / 2 + (Hand ? 25 : 0) + (attacks ? 10 : 0) - cover * 2),
+            (AdmiralPlan.Press, 50 + stronger / 2 + (Hand ? 15 : 0) + (attacks ? 10 : 0) - cover * 2),
             (AdmiralPlan.Flank, _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 45 + (Hand ? 0 : 20) + cover * 3 + (attacks ? 5 : 0)),
             (AdmiralPlan.Ambush, cover < Math.Min(2, _p.Big.Count) ? -1000 : 30 + cover * 4 + (defends ? 20 : attacks ? -20 : 0) - stronger / 2 + (Hand ? -10 : 10)),
             (AdmiralPlan.StandOff, 35 + reach + (defends ? 15 : attacks ? -10 : 0)),

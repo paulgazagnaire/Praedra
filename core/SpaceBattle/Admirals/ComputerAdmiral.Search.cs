@@ -86,7 +86,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>A rock lies between the two.</summary>
     private bool Behind(in Motion m, (long X, long Y) p)
     {
-        long dx = p.X - m.Xmm, dy = p.Y - m.Ymm, d = Math.Max(1, SpaceMath.Length(dx, dy));
+        long dx = p.X - m.Xmm, dy = p.Y - m.Ymm, d = Math.Max(1000, SpaceMath.Length(dx, dy));
         foreach (var r in _p.View.Scene.RockCircles)
         {
             if (r.R < LookRockMm) continue;
