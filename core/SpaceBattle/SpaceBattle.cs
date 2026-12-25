@@ -721,7 +721,7 @@ public sealed partial class SpaceBattle
     private bool Clears(SpaceShip x, SpaceShip s) => x.Side == s.Side && !x.Gone && x.JumpAt < 0 && !x.Adrift && (Turns(x.Order, s.Order) is int later ? later > 0 : x.Class.LengthMm < s.Class.LengthMm) && x.BoxedUntil <= Tick;
 
     /// <summary>Two of one formation that set out one after the other: more than 0 = the first of these comes later. rule: m7-space-battle §25.3</summary>
-    private static int? Turns(SpaceOrder? x, SpaceOrder? s) => x is { Turn: > 0 } && s is { Turn: > 0 } && x.Leader == s.Leader ? x.Turn - s.Turn : null;
+    private static int? Turns(SpaceOrder? x, SpaceOrder? s) => x is { Turn: > 0 } && s is { Turn: > 0 } && x.Leader == s.Leader && x.Turn != s.Turn ? x.Turn - s.Turn : null;
 
     /// <summary>
     /// A small enemy that attacks or guards somebody turns all the time: nobody can tell where it will be in ten seconds, and it is the one that can get out of the way. So a big ship

@@ -249,6 +249,8 @@ internal sealed class Planner
 
     private const int PlainTurns = 1;           // after so many ticks without a way it looks for one from corner to corner first
     private static readonly (bool Rolls, int Percent)[] TurnsAtRest = { (true, 50) }, TurnsUnderWay = { (true, 50), (true, 20), (true, 10) }; // how fast it glides, percent of top speed, while it turns first
+    private const int CreepPercent = 25;        // of top speed: so slowly it goes on while it lets a friend pass,
+    private static readonly int[] CreepTurns = { 0, 30, -30, 60, -60, 90, -90 }; // straight at its place or so many degrees to the side
     private const int StandPart = 2;            // half the time that a big ship stands on its way counts on top
     private static readonly int[] EasyShares = { 50, 25 }; // in a narrow gap it keeps off by as much of that little more room, in percent
     private const int SlotPercent = 125;        // a gap that it only just fits through is taken when the way round it is so much longer
@@ -315,6 +317,7 @@ internal sealed class Planner
                 var round = new Circle(met.X, met.Y, Math.Min(d, wide));
                 if (here) foreach (var w in Fly(routes, Slow, OneBend, PlanKind.GiveWay)) yield return w;
                 if (here && d > wide / 2) foreach (var w in Try(s, AllRoutes(s, from, goal, new List<Circle>(s.Rooms) { round }), Full, OneBend, _p.LightUpDegrees, NoStop, PlanKind.GiveWay, round)) yield return w;
+                if (here) foreach (var w in Creeping()) yield return w;
                 if (there) foreach (int wait in Waits) foreach (var w in Halted(wait, PlanKind.GiveWay)) yield return w;
             }
         }
@@ -343,6 +346,23 @@ internal sealed class Planner
                     foreach (int bend in AllBends)
                         if (Trial(s, r, style with { BendPercent = bend }, NoStop, PlanKind.Normal)) yield return true;
             }
+        }
+
+        // it lets the other one pass, but it does not stand: slowly on meanwhile, straight or to one side, then the way from there
+        IEnumerable<bool> Creeping()
+        {
+            int to = SpaceMath.Direction(routes[0].X[0] - from.Xmm, routes[0].Y[0] - from.Ymm);
+            foreach (int turn in CreepTurns)
+                foreach (int ticks in Waits)
+                {
+                    if (ticks == 0) continue;
+                    var style = new Style(s.End == true, OneBend[0], 100, _p.LightUpDegrees) { Rolls = true, TurnsTo = SpaceMath.Wrap((long)to + turn * SpaceMath.Degree), TurnPercent = CreepPercent, CreepTicks = ticks };
+                    var slow = Turn(s, style);
+                    yield return true;
+                    if (slow.F.Length == 0 || !IsSafe(s, slow.F)) break;
+                    foreach (var r in PlainRoutes(s, slow.F[^1].M, goal))
+                        if (Trial(s, r, style, NoStop, PlanKind.GiveWay)) yield return true;
+                }
         }
 
         // at full speed, but slower at each corner where that went wrong
@@ -416,11 +436,12 @@ internal sealed class Planner
         return true;
     }
 
-    /// <summary>The turn at the start of a flight, until the nose is near the direction and the ship flies that way. Empty when it does already.</summary>
+    /// <summary>The turn at the start of a flight, until the nose is near the direction and the ship flies that way, and on at that slow pace when it lets somebody pass. Empty when it does already.</summary>
     private (Frame[] F, Burners[] B) Turn(Search s, Style style)
     {
         var q = s.Q;
         int to = style.TurnsTo!.Value;
+        style = style with { BendPercent = style.TurnPercent, SpeedPercent = style.CreepTicks > 0 ? style.TurnPercent : style.SpeedPercent };
         if (s.TurnOf == (q.Tick, style)) return s.Turn;
         var m = q.From;
         var far = new Route(new[] { m.Xmm + SpaceMath.Scale(4 * _scene.RadiusMm, SpaceMath.Sin(to)) }, new[] { m.Ymm + SpaceMath.Scale(4 * _scene.RadiusMm, SpaceMath.Cos(to)) }, new[] { true });
@@ -429,7 +450,7 @@ internal sealed class Planner
         var f = new List<Frame>();
         var b = new List<Burners>();
         int noseWish = m.H, longest = 4 * q.Class.QuarterTicks;
-        while (f.Count < longest && Math.Abs(SpaceMath.Delta(style.Astern ? SpaceMath.Wrap((long)m.H + SpaceMath.HalfTurn) : m.H, to)) > style.LightUpDegrees * SpaceMath.Degree)
+        while (f.Count < style.CreepTicks || f.Count < longest && Math.Abs(SpaceMath.Delta(style.Astern ? SpaceMath.Wrap((long)m.H + SpaceMath.HalfTurn) : m.H, to)) > style.LightUpDegrees * SpaceMath.Degree)
         {
             pilot.Steer(m, out var thrust, out int nose);
             Flight.Move(ref m, thrust, thrust.Main < 0 ? top * _p.BackSpeedPercent / 100 : top);
@@ -986,7 +1007,7 @@ internal sealed class Planner
     {
         var q = s.Q;
         var c = q.Class;
-        (Frame[] F, Burners[] B)? before = style.TurnsTo != null ? Turn(s, style with { BendPercent = style.TurnPercent }) : wait == NoStop || style.CornerByCorner && q.From.Speed == 0 && q.From.W == 0 ? null : Halt(s, wait);
+        (Frame[] F, Burners[] B)? before = style.TurnsTo != null ? Turn(s, style) : wait == NoStop || style.CornerByCorner && q.From.Speed == 0 && q.From.W == 0 ? null : Halt(s, wait);
         int lead = before?.F.Length ?? 0;
         var m = lead > 0 ? before!.Value.F[^1].M : q.From;
         long top = Flight.TopSpeed(c, q.EngineHits), topAstern = top * _p.BackSpeedPercent / 100; // rule: m7-space-battle §4.5
@@ -1040,7 +1061,7 @@ internal sealed class Planner
             var start = lead > 0 ? before!.Value.F[^1].M : q.From;
             if (!NoseIsAlong(m.H, style.Astern, route, start)) { _trouble = route.Last - 1; return true; }
         }
-        int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c) / StandPart); // stern first pays a margin. rule: m7-space-battle §7.4
+        int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c) / StandPart);
         if (!Better(s, cost, burns, slowest, way)) return true;
         var frames = new Frame[lead + _frames.Count];
         var lights = new Burners[frames.Length];
