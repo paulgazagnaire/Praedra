@@ -55,7 +55,7 @@ public sealed partial class ComputerAdmiral
     private bool Bound(ShipView s)
     {
         if (s.Order is not { } o) return false;
-        if (o.Kind == SpaceOrderKind.Retreat) return true;
+        if (o.Kind == SpaceOrderKind.Retreat || Grips(s)) return true;
         if (!_toldAt.TryGetValue(s.Id, out int at) || _p.Tick - at >= KeepTicks) return false;
         return o.Kind switch
         {

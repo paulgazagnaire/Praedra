@@ -41,6 +41,12 @@ public sealed record SpacePlanet
     /// <summary>0 to 1: how far its night side runs out into the sky towards the edge. With a clean edge the dark half reads as a circle drawn round the field, seen from far up.</summary>
     public float NightLost { get; init; }
     public RingLook Ring { get; init; }
+    /// <summary>It is the planet (or a moon) of the system one fights at: over a system it keeps its place, its size and how bright it is, everything else is the system's (<see cref="SpaceHome"/>).</summary>
+    public bool Home { get; init; } internal bool IsMoon { get; init; } internal PlanetLook Look { get; init; }
+    /// <summary>How bright a system's planet is here if it is neither light nor dark by itself (a dark one comes out darker, a white one lighter, but not by much); 0: as <see cref="Bright"/>.</summary>
+    public float HomeBright { get; init; }
+    /// <summary>The place has a ring of its own under the ships: the planet comes without its rings.</summary>
+    public bool NoRing { get; init; }
 
     /// <summary>A planet of our galaxy as the Planet Maker has it, in its own colours ("Consolatio"); null: it knows none of that name.</summary>
     public static SpacePlanet Of(string system)
@@ -67,8 +73,8 @@ public sealed record RingLook
 /// <summary>A moon: a small ball without air. Three colours from its low plains to its heights.</summary>
 public sealed record SpaceMoon
 {
-    public Vector3 At { get; init; } = new(-40000, -70000, 20000); public float Radius { get; init; } = 5000; public int Seed { get; init; } = 1; public Vector3[] Colours { get; init; } = [Ink.Of("#3b3a40"), Ink.Of("#75706c"), Ink.Of("#a8a094")]; public float Craters { get; init; } = 0.8f; public float Bright { get; init; } = 1;
-    internal SpacePlanet Ball => new() { At = At, Radius = Radius, Seed = Seed, Kind = PlanetKind.Dry, Colours = [Colours[0], Colours[0].Lerp(Colours[1], 0.5f), Colours[1], Colours[1].Lerp(Colours[2], 0.5f), Colours[2]], Scale = 1.6f, Mountains = 0.7f, Craters = Craters, Clouds = 0, Air = Vector3.Zero, Bright = Bright, Dusk = Colours[1] };
+    public Vector3 At { get; init; } = new(-40000, -70000, 20000); public float Radius { get; init; } = 5000; public int Seed { get; init; } = 1; public Vector3[] Colours { get; init; } = [Ink.Of("#3b3a40"), Ink.Of("#75706c"), Ink.Of("#a8a094")]; public float Craters { get; init; } = 0.8f; public float Bright { get; init; } = 1; public bool Home { get; init; } = true;
+    internal SpacePlanet Ball => new() { Home = Home, IsMoon = true, At = At, Radius = Radius, Seed = Seed, Kind = PlanetKind.Dry, Colours = [Colours[0], Colours[0].Lerp(Colours[1], 0.5f), Colours[1], Colours[1].Lerp(Colours[2], 0.5f), Colours[2]], Scale = 1.6f, Mountains = 0.7f, Craters = Craters, Clouds = 0, Air = Vector3.Zero, Bright = Bright, Dusk = Colours[1] };
 }
 
 /// <summary>Another sun, or a thing that shines, far below the field: a disc with a glow round it. Way: the direction one looks to see it (y below 0). Size in degrees across.</summary>
@@ -87,6 +93,8 @@ public sealed class SpaceSky
     public StarsLook Stars { get; set; } = new();
     /// <summary>The place draws its whole sky itself (<see cref="SkyPlace"/>): no far sky, no stars, no planets of the common kind.</summary>
     public bool Own { get; set; }
+    /// <summary>The system one fights at, as the map calls it; null: just this place, with the planet its class gave it.</summary>
+    public string Over { get; init; }
     /// <summary>The colour of the far sky in a direction (normalised, y below 0), as light: 0.002 is nearly black, 0.02 a faint cloud, 0.1 a bright one. Null: faint clouds in the gas's colours with dark lanes. It is asked four
     /// million times on several threads: it may use nothing but its argument and <see cref="SpaceNoise"/>.</summary>
     public Func<Vector3, Vector3> Far { get; set; }
