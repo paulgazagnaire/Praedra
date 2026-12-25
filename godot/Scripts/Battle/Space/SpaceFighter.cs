@@ -13,8 +13,8 @@ public sealed class SpaceSquadron(string cls, bool you, int id)
     /// <summary>Metres it is drawn long. At its true length nobody would find it, at six times that it was lost between the small rocks; every fighter stays well under the smallest ship.</summary>
     public float Drawn => Kind.Drawn;
     public Func<float, Vector3> Way;
-    /// <summary>When it left its carrier and when it was shot down.</summary>
-    public float Since = float.NegativeInfinity, Dead = float.PositiveInfinity;
+    /// <summary>When it left its carrier, when it was shot down, and when it was back aboard.</summary>
+    public float Since = float.NegativeInfinity, Dead = float.PositiveInfinity, Home = float.PositiveInfinity;
     /// <summary>How much of its health and of its shield is left at a moment, 0 to 1.</summary>
     public Func<float, float> Health = _ => 1, Shield = _ => 1;
     /// <summary>What it has fired and what is still to be seen at that moment.</summary>
@@ -23,10 +23,13 @@ public sealed class SpaceSquadron(string cls, bool you, int id)
     /// <summary>One string of dots (check S1): when, how many, how far they fly in metres, and whether something stops them there.</summary>
     public readonly record struct Burst(float At, int Dots, float Far, bool Hits);
     /// <summary>One torpedo (check S2): when it drops off, on which side (-1, 1), when it arrives, and the place it arrives at so many seconds after that (it moves on with the ship it hits).</summary>
-    public readonly record struct Torpedo(float At, int Side, float Lands, Func<float, Vector3> Hits, float Wide);
+    public readonly record struct Torpedo(float At, int Side, float Lands, Func<float, Vector3> Hits, float Wide) { public bool Misses { get; init; } }
 
-    public bool Flies(float t) => t >= Since && t < Dead;
-    public Vector3 Nose(float t) { t = Math.Max(t, Since + 0.05f); return (Way(t) - Way(t - 0.05f)).Normalized(); }
+    /// <summary>Whether the player sees it at a moment; which way it points where it does not move.</summary>
+    public Func<float, bool> Seen = _ => true; public Func<float, Vector3> Heads = _ => Vector3.Forward;
+
+    public bool Flies(float t) => t >= Since && t < Dead && t < Home && Seen(t);
+    public Vector3 Nose(float t) { t = Math.Max(t, Since + 0.05f); var d = Way(t) - Way(t - 0.05f); return d.LengthSquared() > 1e-4f ? d.Normalized() : Heads(t); }
     public float Speed(float t) { t = Math.Max(t, Since + 0.05f); return Way(t).DistanceTo(Way(t - 0.05f)) / 0.05f; }
 }
 
@@ -48,7 +51,7 @@ public partial class SpaceWing : Node3D
         foreach (var c in _craft.Values) c.Many = 0; Extra?.Invoke(t);
         foreach (var q in All)
         {
-            if (t < q.Since) continue; foreach (var o in q.Torpedoes) if (t >= o.At) Torpedo(s, q, o, t); if (t > q.Dead + BurstLasts) continue;
+            if (t < q.Since) continue; foreach (var o in q.Torpedoes) if (t >= o.At) Torpedo(s, q, o, t); if (t > Math.Min(q.Dead, q.Home) + BurstLasts || !q.Seen(Math.Min(t, q.Dead - 0.05f))) continue;
             if (q.Flies(t)) Body(q, t); Behind(s.Fx, q, t, s.Metre); Smoke(s, q, t); foreach (var b in q.Fired(t)) Dots(s, q, b, t); if (t >= q.Dead) Bursts(s, q, t - q.Dead);
         }
         foreach (var c in _craft.Values)
@@ -69,7 +72,7 @@ public partial class SpaceWing : Node3D
             AddChild(new MultiMeshInstance3D { Multimesh = c.Mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-20000, -3000, -20000), new Vector3(40000, 6000, 40000)) }); // a fighter is too small to throw one (check L5: from the Wasp up)
         }
         if (c.Many * 12 == c.Buffer.Length) { c.Mesh.InstanceCount = All.Count(o => o.Kind == q.Kind); Array.Resize(ref c.Buffer, c.Mesh.InstanceCount * 12); }
-        var nose = q.Nose(t); var before = q.Nose(t - 0.2f); float turns = new Vector2(before.X, before.Z).AngleTo(new Vector2(nose.X, nose.Z)) / 0.2f; if (t - q.Since < 0.3f) turns = 0; float big = q.Kind.Grown * Mathf.Lerp(0.3f, 1, Mathf.SmoothStep(0, 0.9f, t - q.Since));
+        var nose = q.Nose(t); var before = q.Nose(t - 0.2f); float turns = new Vector2(before.X, before.Z).AngleTo(new Vector2(nose.X, nose.Z)) / 0.2f; if (t - q.Since < 0.3f) turns = 0; float big = q.Kind.Grown * Mathf.Lerp(0.3f, 1, Mathf.SmoothStep(0, 0.9f, t - q.Since) * (float.IsFinite(q.Home) ? Mathf.SmoothStep(0, 0.6f, q.Home - t) : 1));
         var b = (Basis.LookingAt(nose, Vector3.Up) * new Basis(Vector3.Back, -Math.Clamp(turns * 1.6f, -1.15f, 1.15f))).Scaled(Vector3.One * big); var p = q.Way(t); int k = c.Many++ * 12; var f = c.Buffer;
         f[k] = b.X.X; f[k + 1] = b.Y.X; f[k + 2] = b.Z.X; f[k + 3] = p.X; f[k + 4] = b.X.Y; f[k + 5] = b.Y.Y; f[k + 6] = b.Z.Y; f[k + 7] = p.Y; f[k + 8] = b.X.Z; f[k + 9] = b.Y.Z; f[k + 10] = b.Z.Z; f[k + 11] = p.Z;
     }
@@ -80,7 +83,7 @@ public partial class SpaceWing : Node3D
     /// metre: metres in a pixel of a picture 1,080 high; from far away the trail stays as wide as a thin line needs to be seen.</summary>
     static void Behind(SpaceFx fx, SpaceSquadron q, float t, float metre)
     {
-        float seed = SpaceScene.H(q.Id, 2), drawn = q.Drawn, now = Math.Min(t, q.Dead), from = Math.Max(t - TrailLasts, q.Since); if (now <= from) return; var head = Stern(q, now);
+        float seed = SpaceScene.H(q.Id, 2), drawn = q.Drawn, now = Math.Min(t, Math.Min(q.Dead, q.Home)), from = Math.Max(t - TrailLasts, q.Since); if (now <= from) return; var head = Stern(q, now);
         if (q.Flies(t)) { var nose = q.Nose(t); fx.Flame(head, head - nose * drawn * 0.9f, drawn * 0.085f, SpaceLook.Engine * 1.5f, seed); fx.Glow(head, drawn * 0.17f, SpaceLook.Engine, 1, 0); }
         var ink = (q.You ? SpaceLook.You : SpaceLook.Foe) * 2.1f; float wide = Math.Max(drawn / 14, 4.0f * metre), thin = 0.9f * metre, step = (now - from) / Pieces, was = 1 - (t - now) / TrailLasts;
         for (int i = 1; i <= Pieces; i++)
@@ -92,7 +95,7 @@ public partial class SpaceWing : Node3D
     /// <summary>Below half its health it drags dark smoke, below a quarter it burns as well (check S5).</summary>
     static void Smoke(SpaceScene s, SpaceSquadron q, float t)
     {
-        float now = Math.Min(t, q.Dead); if (q.Health(now) >= 0.5f && q.Flies(t)) return;
+        float now = Math.Min(t, Math.Min(q.Dead, q.Home)); if (q.Health(now) >= 0.5f && q.Flies(t)) return;
         for (int n = (int)MathF.Ceiling(Math.Max(q.Since, t - SmokeLasts) / SmokeEvery); n * SmokeEvery <= now; n++)
         {
             float then = n * SmokeEvery, old = t - then, x = old / SmokeLasts, health = q.Health(then); if (health >= 0.5f) continue; bool burns = health < 0.25f; int seed = q.Id * 977 + n;
@@ -132,7 +135,7 @@ public partial class SpaceWing : Node3D
         float away = Math.Max(1, s.Metre / 2.6f), flash = Math.Min(0.09f * away, 0.18f); if (now >= Dark && now < Dark + flash && hit < 0) s.Fx.Glow(p - d * 14, 70 * MathF.Pow(away, 1.3f), new Vector3(2.6f, 2.5f, 2.1f) * (1 - (now - Dark) / flash), 1.6f, 0); // the moment it lights, larger and longer from 5 km across outwards
         const int Parts = 12; var ink = (q.You ? SpaceLook.You : SpaceLook.Foe) * 0.30f + Vector3.One * 0.22f; var head = p; float was = Fresh(now), thin = 1.125f * s.Metre; /* never thinner than 1.5 points of a picture 1,280 wide */
         for (int i = 1; i <= Parts && now > Dark; i++) { float then = Mathf.Lerp(now, Dark, i / (float)Parts), left = Fresh(then); var tail = At(then); if (left > 0 || was > 0) s.Fx.Piece(tail, head, Math.Max(thin, 3 + 9 * (1 - left)), Math.Max(thin, 3 + 9 * (1 - was)), ink, 0.8f * (left + was) / 2); head = tail; was = left; }
-        if (hit >= 0) s.HullHit(o.Hits, -d, o.Wide, hit, q.Id * 53 + (int)(o.At * 100) + o.Side, 0.6f);
+        if (hit >= 0 && !o.Misses) s.HullHit(o.Hits, -d, o.Wide, hit, q.Id * 53 + (int)(o.At * 100) + o.Side, 0.6f);
         float Fresh(float then) => MathF.Pow(Math.Max(0, 1 - (t - o.At - then) / Hangs), 1.3f);
     }
 }

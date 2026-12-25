@@ -38,6 +38,8 @@ public sealed record SpacePlanet
     public float Lean { get; init; } = 18;
     /// <summary>Lights of towns on its night side, 0 to 1.</summary>
     public float Towns { get; init; }
+    /// <summary>0 to 1: how far its night side runs out into the sky towards the edge. With a clean edge the dark half reads as a circle drawn round the field, seen from far up.</summary>
+    public float NightLost { get; init; }
     public RingLook Ring { get; init; }
 
     /// <summary>A planet of our galaxy as the Planet Maker has it, in its own colours ("Consolatio"); null: it knows none of that name.</summary>

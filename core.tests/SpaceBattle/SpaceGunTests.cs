@@ -29,6 +29,7 @@ public class SpaceGunTests
         foreach (string name in SpaceData.Default.Names)
         {
             var c = SpaceData.Default[name];
+            if (c.Fighter != null) continue; // a squadron fires with everything it has at what lies ahead (T121 to T133)
             int batteries = 0;
             for (int r = 0; r < guns.RowCount; r++)
             {
@@ -382,11 +383,11 @@ public class SpaceGunTests
         var data = With(p => p with { Fog = false, HullWeakensFirePercent = 0 }); // else a ship with no hull left fires blanks
         for (ulong seed = 1; seed < 200; seed++)
         {
-            var b = Fight(data, seed, Open, At("Writ", 0, 0, 0), At("Wasp", 0, 1400, 180));
-            foreach (var s in b.Ships) { s.Hull = 1; s.Shield = 0; }
-            var all = Nailed(b, 200, () => { foreach (var s in b.Ships) s.Shield = 0; });
+            var b = Fight(data, seed, Open, At("Writ", 0, 0, 0), At("Wasp", 0, 1100 + (int)(seed % 10) * 40, 180)); // from each distance the shells need another time
+            foreach (var s in b.Ships) { s.Hull = 1; s.Shield = 0; s.LastHit = 0; }
+            var all = Nailed(b, 200, () => { foreach (var s in b.Ships) { s.Shield = 0; s.LastHit = b.Tick; } });
             var end = b.Result!;
-            var last = all.OfType<TurnFired>().Where(f => f.Tick == end.Tick).ToList();
+            var last = all.OfType<TurnFired>().Where(f => f.Land == end.Tick).ToList();
             var struck = all.OfType<TurnLanded>().Where(l => l.Tick == end.Tick && l.Hits > 0).Select(l => l.Target).Distinct().ToList();
             Assert.Equal(struck.Count == 2 ? -1 : struck[0] == 0 ? 1 : 0, end.Winner);
             if (struck.Count < 2) continue;

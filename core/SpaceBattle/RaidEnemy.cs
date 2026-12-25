@@ -19,6 +19,7 @@ public sealed class RaidEnemy(int side = 1) : ISpaceCommander
     private const long PlaceOffMm = 500_000;      // the target has moved so far: another place to run out to
 
     private readonly SimpleEnemy _first = new(side);
+    private readonly WingHead _wings = new(side);
     private readonly HashSet<int> _alone = new();  // small ships that go home by themselves
     private int _target = -1;
     private bool _seen, _hadBig, _out, _over;
@@ -39,6 +40,7 @@ public sealed class RaidEnemy(int side = 1) : ISpaceCommander
             else if (v.Ship(_target) is { } t) Raid(p, own, s, t, orders);
             else if (s.Order?.Kind != SpaceOrderKind.Attack && s.Order?.Kind != SpaceOrderKind.Move && v.Marks.FirstOrDefault(m => m.Id == _target) is { } mark && !SimpleEnemy.Drifts(s)) orders.Add(SpaceOrder.Move(s.Id, (mark.Motion.Xmm, mark.Motion.Ymm)));
         }
+        _wings.Think(v, orders);
         return orders;
     }
 

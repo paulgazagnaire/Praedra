@@ -1,0 +1,285 @@
+using System.Collections.Concurrent;
+using System.Collections.Immutable;
+using System.Diagnostics;
+using Praedra.Core.Clock;
+using Praedra.Core.SpaceBattle;
+
+// `sim space admirals`: any two fleets on any place, led by whom you like, many times over from varied starts. Only measures. rule: 75-computer-admiral §Marks
+internal static partial class SpaceCmd
+{
+    private const int StandTicks = 250;           // longer than this at rest with an order: "stands". 75-computer-admiral, Marks
+
+    /// <summary>What one battle came to, for whoever compares heads.</summary>
+    private sealed record Bout(int Winner, SpaceEndReason Why, int Ticks, long[] CostLost, long[] CostLeft, int LongestStand, string StandsWho, double[] ThinkMs, double SlowestThink, string[] Plans, int[] Refused, (string Class, long Done, long Taken, int Gone)[] Ships);
+
+    private static ISpaceCommander? Lead(string who, int side, ulong seed, SpaceData data)
+    {
+        string head = who.Split(';')[0];
+        if (Enum.TryParse<AdmiralGrade>(head, true, out var grade)) return new ComputerAdmiral(side, Dials(who, data.Admirals[(int)grade]), seed);
+        return head switch
+        {
+            "idle" => null,
+            "simple" => new SimpleEnemy(side),
+            "raid" => new RaidEnemy(side),
+            "nearest" => new NearestHead(side),
+            _ => throw new ArgumentException($"Unknown leader '{who}'."),
+        };
+    }
+
+    /// <summary>"hard;AheadS=60;Plans=off": a grade with some of its numbers changed.</summary>
+    private static AdmiralDials Dials(string who, AdmiralDials of)
+    {
+        var d = of with { };
+        foreach (string set in who.Split(';').Skip(1))
+        {
+            var kv = set.Split('=');
+            var dial = typeof(AdmiralDials).GetProperty(kv[0]) ?? throw new ArgumentException($"No dial '{kv[0]}'.");
+            dial.SetValue(d, kv[1] switch { "on" => true, "off" => false, var n => int.Parse(n) });
+        }
+        return d;
+    }
+
+    /// <summary>Pairs that end about even when the simple enemy leads both, measured on the shallows: equal cost is not equal strength.</summary>
+    private static readonly (string Hand, string Coll)[] Pairs =
+    {
+        ("Decree+Decree II+Statute+Warrant*2+Writ", "Rake*2+Grudge+Hauler+Wasp*3"),
+        ("Mandate*2+Injunction+Writ*2", "Rake*2+Shiv+Jubilee+Wasp"),
+        ("Mandate+Decree*2+Writ*2", "Rake+Shiv+Mender+Wasp*3"),
+        ("Mandate II+Decree+Writ", "Homeward+Rake+Dodger*2+Wasp"),
+        ("Mandate+Injunction+Writ*2", "Rake*2+Wasp*2"),
+        ("Decree+Decree II+Statute*2+Warrant+Writ", "Rake*2+Grudge+Hauler+Wasp*3"),
+    };
+
+    /// <summary>
+    /// One head against another, each start fought twice with the seats changed, so that it does not matter which fleet is the better one. Only what the first head does better counts. All the
+    /// comparisons run at the same time, start by start.
+    /// </summary>
+    private static void Versus(SpaceData data, string dir, string[] grounds, (string Hand, string Coll)[] pairs, (string First, string Second)[] heads, int battles, ulong seed, int threads, bool each)
+    {
+        var watch = Stopwatch.StartNew();
+        var done = heads.Select(_ => new Bout?[battles]).ToArray();
+        var places = grounds.Select(g => SpaceGround.Load(Path.Combine(dir, "design"), g)).ToArray();
+        int Start(int k) => k / 2;
+        int PairOf(int k) => Start(k) % pairs.Length;
+        int PlaceOf(int k) => (Start(k) + Start(k) / pairs.Length) % places.Length;         // every pair comes to every place
+        Parallel.ForEach(Partitioner.Create(0, battles * heads.Length, 1), new ParallelOptions { MaxDegreeOfParallelism = threads }, range =>
+        {
+            int k = range.Item1 / heads.Length, h = range.Item1 % heads.Length, seat = k % 2;  // the first head has the Hand, then the Collective
+            var (hand, coll) = pairs[PairOf(k)];
+            ulong n = seed + (ulong)Start(k);
+            done[h][k] = BoutOf(Meet(places[PlaceOf(k)], data, hand, coll, n, Start(k) / 2 % 2 == 1), data, n, Lead(seat == 0 ? heads[h].First : heads[h].Second, 0, n, data), Lead(seat == 0 ? heads[h].Second : heads[h].First, 1, n + 1_000_003, data));
+            var b = done[h][k]!;
+            Console.Error.WriteLine($"{h} {k} {(b.Winner == seat ? "won" : "lost")} {b.Why} {b.Ticks / 10} s, lost {b.CostLost[seat]} v {b.CostLost[1 - seat]}; {b.Plans[seat]}");
+        });
+        for (int h = 0; h < heads.Length; h++)
+        {
+            var all = done[h].Select(b => b!).ToArray();
+            var jobs = Enumerable.Range(0, battles).ToArray();
+            string Line(IEnumerable<int> ks)
+            {
+                var q = ks.ToList();
+                int won = q.Count(k => all[k].Winner == k % 2), lost = q.Count(k => all[k].Winner == 1 - k % 2);
+                return $"wins {won}, loses {lost} of {q.Count} (as the Hand {q.Count(k => k % 2 == 0 && all[k].Winner == 0)}, as the Collective {q.Count(k => k % 2 == 1 && all[k].Winner == 1)}); cost lost {q.Average(k => all[k].CostLost[k % 2]):F0} v {q.Average(k => all[k].CostLost[1 - k % 2]):F0}";
+            }
+            var t = all.Select(b => b.Ticks).Order().ToList();
+            Console.WriteLine($"{heads[h].First} v {heads[h].Second}: {Line(jobs)}; {t[t.Count / 10] / 10}/{t[t.Count / 2] / 10}/{t[t.Count * 9 / 10] / 10} s, no end {all.Count(b => b.Why == SpaceEndReason.Cap)}; stands over 25 s in {all.Count(b => b.LongestStand > StandTicks)}; "
+                + $"thinks {jobs.Average(k => all[k].ThinkMs[k % 2]):F2} ms a tick, worst {all.Max(b => b.SlowestThink):F0}; refused {jobs.Sum(k => all[k].Refused[k % 2])}");
+            // what it began with, how often, how often it won with that, and how often it changed its mind
+            foreach (var g in jobs.Where(k => all[k].Plans[k % 2] != "").GroupBy(k => all[k].Plans[k % 2].Split(", ")[0].Split(' ')[^1]).OrderByDescending(g => g.Count()))
+                Console.WriteLine($"  {g.Key}: {g.Count()} times, wins {g.Count(k => all[k].Winner == k % 2)}, changed to another plan in {g.Count(k => all[k].Plans[k % 2].Contains(','))}");
+            foreach (int k in jobs) if (all[k].Why == SpaceEndReason.Cap) Console.WriteLine($"  NO END: --ground {places[PlaceOf(k)].Id} --hand \"{pairs[PairOf(k)].Hand}\" --coll \"{pairs[PairOf(k)].Coll}\" --seed {seed + (ulong)Start(k)}{(Start(k) / 2 % 2 == 1 ? " --turned 1" : "")}, the first head has the {(k % 2 == 0 ? "Hand" : "Collective")}; {all[k].Plans[0]} | {all[k].Plans[1]}");
+            if (!each) continue;
+            for (int p = 0; p < pairs.Length; p++) if (jobs.Any(k => PairOf(k) == p)) Console.WriteLine($"   {pairs[p].Hand} v {pairs[p].Coll} ({Cost(data, pairs[p].Hand)} v {Cost(data, pairs[p].Coll)}): {Line(jobs.Where(k => PairOf(k) == p))}; the Hand wins {jobs.Count(k => PairOf(k) == p && all[k].Winner == 0)}");
+            if (places.Length > 1) for (int g = 0; g < places.Length; g++) if (jobs.Any(k => PlaceOf(k) == g)) Console.WriteLine($"   {places[g].Id}: {Line(jobs.Where(k => PlaceOf(k) == g))}");
+        }
+        Console.WriteLine($"{watch.Elapsed.TotalSeconds:F0} s");
+    }
+
+    /// <summary>
+    /// `sim space worth`: battles between fleets drawn at random that the data takes for a fair match, one line each, for whoever works out what a class is worth. rule: m7-space-battle §31.3
+    /// </summary>
+    private static int Worths(string[] a)
+    {
+        var o = Options(a, "--battles", "--seed", "--threads", "--data", "--ground", "--leads", "--out");
+        string dir = o.GetValueOrDefault("--data", Path.GetDirectoryName(DesignDir)!);
+        var data = SpaceData.Load(dir);
+        int battles = Whole(o, "--battles", 100), done = 0;
+        ulong first = Seed(o);
+        var places = (o.TryGetValue("--ground", out var g) ? g.Split(',').Select(x => SpaceGround.Load(Path.Combine(dir, "design"), x)) : SpaceGround.All(Path.Combine(dir, "design"))).ToArray();
+        var led = o.GetValueOrDefault("--leads", "normal:normal").Split(':');
+        using var lines = new StreamWriter(o.GetValueOrDefault("--out", "worth.csv"), true);
+        Parallel.ForEach(Partitioner.Create(0, battles, 1), new ParallelOptions { MaxDegreeOfParallelism = Whole(o, "--threads", Environment.ProcessorCount) }, range =>
+        {
+            ulong n = first + (ulong)range.Item1;
+            var rng = new GameRng(n * 7919);
+            // a side of any strength between a cruiser and a full fleet, and a match for it
+            var seedling = SpaceFleet.Parse("Mandate") with { Ships = ImmutableArray.Create(Enumerable.Range(0, rng.NextInt(1, 5)).Select(_ => new FleetShip("Decree II")).ToArray()) };
+            int side = (int)(n % 2);
+            var one = SpaceFleet.Against(seedling, side, n * 2, data); var other = SpaceFleet.Against(one, 1 - side, n * 2 + 1, data);
+            if (rng.NextInt(0, 2) == 0) one = Bare(one);     // now and then with empty hangars: else nobody could tell what a ship is worth from what its squadrons are
+            if (rng.NextInt(0, 2) == 0) other = Bare(other);
+            var (hand, coll) = side == 0 ? (one, other) : (other, one);
+            var ground = places[(int)(n / 2 % (ulong)places.Length)];
+            var scene = rng.NextInt(0, 1) == 0 ? SpaceScene.Of(ground, hand, coll, -1, n, data) : SpaceScene.Of(ground, coll, hand, -1, n, data);
+            var b = BoutOf(scene, data, n, Lead(led[0], 0, n, data), Lead(led[1], 1, n + 1_000_003, data));
+            lock (lines) { lines.WriteLine($"{ground.Id},{hand.Line},{coll.Line},{b.Winner},{b.Why},{b.Ticks},{b.CostLost[0]},{b.CostLost[1]},{hand.Worth(data)},{coll.Worth(data)}"); lines.Flush(); done++; }
+        });
+        Console.WriteLine($"{done} battles");
+        return 0;
+
+        static SpaceFleet Bare(SpaceFleet f) => new(f.Ships.Select(s => s with { Squadrons = ImmutableArray<string>.Empty }).ToImmutableArray());
+    }
+
+    /// <summary>Somebody who plays the game for the first time: everybody forward, everybody at the nearest enemy, the squadrons where a shield is down.</summary>
+    private sealed class NearestHead(int side) : ISpaceCommander
+    {
+        private readonly WingHead _wings = new(side);
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = new List<SpaceOrder>();
+            if (v.Tick % 10 != 0) return orders;
+            var foes = v.Ships.Where(s => s.Side != side).ToList();
+            foreach (var s in v.Ships.Where(s => s.Side == side))
+            {
+                if (s.Order?.Kind == SpaceOrderKind.Retreat) continue;
+                if (v.Helpless == side) { orders.Add(SpaceOrder.Retreat(s.Id)); continue; }
+                var near = foes.OrderBy(e => SpaceMath.Length(e.Motion.Xmm - s.Motion.Xmm, e.Motion.Ymm - s.Motion.Ymm)).ThenBy(e => e.Id).FirstOrDefault();
+                if (near != null) { if (s.Order is not { Kind: SpaceOrderKind.Attack } o || foes.All(e => e.Id != o.Target)) orders.Add(SpaceOrder.Attack(s.Id, near.Id)); }
+                else if (s.Order == null && v.Marks.FirstOrDefault() is { } m) orders.Add(SpaceOrder.Move(s.Id, (m.Motion.Xmm, m.Motion.Ymm)));
+            }
+            _wings.Think(v, orders);
+            return orders;
+        }
+    }
+
+    /// <summary>
+    /// `sim space admirals --fights all`: the fights of the game, each from many starts, with the player's side led by several players: nobody, the nearest enemy, a sensible one. Their marks:
+    /// at most 25, 30 to 55 and 60 to 85 won of 100; half of the battles over in 2 to 4 minutes, none longer than 10. rule: m7-space-battle §31.2
+    /// </summary>
+    private static void OfferedFights(SpaceData data, string dir, string which, string[] players, string enemy, int battles, ulong seed, int threads, string? trace)
+    {
+        string design = Path.Combine(dir, "design");
+        var fights = SpaceFight.All(design).Where(f => !f.Fleets.IsEmpty && (which == "all" || which.Split(',').Contains(f.Id))).ToArray();
+        if (trace != null) { var g = fights[0]; ISpaceCommander? me = Lead(players[0], g.Side, seed, data), they = Lead(enemy, 1 - g.Side, seed + 1_000_003, data); BoutOf(g.Scene(design, data, seed), data, seed, g.Side == 0 ? me : they, g.Side == 0 ? they : me, trace); return; }
+        var all = new Bout[fights.Length * players.Length][];
+        for (int i = 0; i < all.Length; i++) all[i] = new Bout[battles];
+        Parallel.ForEach(Partitioner.Create(0, all.Length * battles, 1), new ParallelOptions { MaxDegreeOfParallelism = threads }, range =>
+        {
+            int i = range.Item1 % all.Length, k = range.Item1 / all.Length;
+            var f = fights[i / players.Length]; ulong n = seed + (ulong)k;
+            ISpaceCommander? player = Lead(players[i % players.Length], f.Side, n, data), foe = Lead(enemy, 1 - f.Side, n + 1_000_003, data);
+            all[i][k] = BoutOf(f.Scene(design, data, n), data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player);
+            var one = all[i][k];
+            Console.Error.WriteLine($"{f.Id} {players[i % players.Length]} {k} {(one.Winner == f.Side ? "won" : "lost")} {one.Why} {one.Ticks / 10} s, lost {one.CostLost[f.Side]} v {one.CostLost[1 - f.Side]}; {one.Plans[1 - f.Side]}");
+        });
+        for (int i = 0; i < all.Length; i++)
+        {
+            var f = fights[i / players.Length]; var b = all[i]; var t = b.Select(x => x.Ticks).Order().ToList();
+            if (i % players.Length == 0) Console.WriteLine($"{f.Id} ({f.Ground}, {(f.Side == 0 ? "Hand" : "Collective")}, worth {f.Fleets[f.Side].Worth(data)} v {f.Fleets[1 - f.Side].Worth(data)})");
+            Console.WriteLine($"   {players[i % players.Length],-8} wins {b.Count(x => x.Winner == f.Side) * 100 / battles,3}%, lost {b.Average(x => x.CostLost[f.Side]):F0} v {b.Average(x => x.CostLost[1 - f.Side]):F0}, {t[0] / 10}/{t[t.Count / 2] / 10}/{t[^1] / 10} s, "
+                + $"{string.Join(" ", b.GroupBy(x => x.Why).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}; stands over 25 s {b.Count(x => x.LongestStand > StandTicks)}; enemy {string.Join(" ", b.SelectMany(x => x.Plans[1 - f.Side].Split('>')).Where(p => p != "").GroupBy(p => p).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}; refused {b.Sum(x => x.Refused[f.Side])}/{b.Sum(x => x.Refused[1 - f.Side])}");
+        }
+    }
+
+    private static int Admirals(string[] a)
+    {
+        var o = Options(a, "--ground", "--pairs", "--hand", "--coll", "--leads", "--battles", "--seed", "--threads", "--data", "--list", "--ships", "--trace", "--versus", "--turned", "--fights");
+        string dir = o.GetValueOrDefault("--data", Path.GetDirectoryName(DesignDir)!);
+        var data = SpaceData.Load(dir);
+        int battles = Whole(o, "--battles", 40), threads = Whole(o, "--threads", Environment.ProcessorCount);
+        ulong first = Seed(o);
+        if (o.TryGetValue("--fights", out var which))
+        {
+            var led = o.GetValueOrDefault("--leads", "idle,nearest,hard:normal").Split(':');
+            OfferedFights(data, dir, which, led[0].Split(','), led[1], battles, first, threads, o.GetValueOrDefault("--trace"));
+            return 0;
+        }
+        var pairs = o.ContainsKey("--hand") ? new[] { (Hand: o["--hand"], Coll: o["--coll"]) } : o.TryGetValue("--pairs", out var some) ? some.Split(',').Select(n => Pairs[int.Parse(n)]).ToArray() : Pairs;
+        if (o.TryGetValue("--versus", out var versus))
+        {
+            Versus(data, dir, o.GetValueOrDefault("--ground", "shallows").Split(','), pairs, versus.Split(',').Select(v => (v.Split(':')[0], v.Split(':')[1])).ToArray(), battles, first, threads, o.ContainsKey("--list"));
+            return 0;
+        }
+        foreach (string ground in o.GetValueOrDefault("--ground", "shallows").Split(','))
+            foreach (string leads in o.GetValueOrDefault("--leads", "simple:simple").Split(','))
+            {
+                int wins = 0, of = 0;
+                foreach (var (hand, coll) in pairs)
+                {
+                    var g = SpaceGround.Load(Path.Combine(dir, "design"), ground);
+                    var led = leads.Split(':');
+                    if (o.TryGetValue("--trace", out var trace)) { BoutOf(Meet(g, data, hand, coll, first, o.ContainsKey("--turned")), data, first, Lead(led[0], 0, first, data), Lead(led[1], 1, first + 1_000_003, data), trace); return 0; }
+                    var all = new Bout[battles];
+                    var watch = Stopwatch.StartNew();
+                    Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k =>
+                    {
+                        ulong n = first + (ulong)k;
+                        all[k] = BoutOf(Meet(g, data, hand, coll, n, k % 2 == 1), data, n, Lead(led[0], 0, n, data), Lead(led[1], 1, n + 1_000_003, data));
+                    });
+                    Console.WriteLine($"{ground} {hand} v {coll} ({Cost(data, hand)} v {Cost(data, coll)}), {leads}: {Tell(all)}; {watch.Elapsed.TotalSeconds:F0} s");
+                    if (o.ContainsKey("--ships")) Console.WriteLine("   " + string.Join(", ", all.SelectMany(b => b.Ships).GroupBy(s => s.Class).Select(q => $"{q.Key} x{q.Count() / all.Length}: does {q.Average(s => s.Done):F0}, takes {q.Average(s => s.Taken):F0}, lost {q.Count(s => s.Gone >= 0) * 100 / q.Count()}%")));
+                    if (o.ContainsKey("--list")) for (int k = 0; k < all.Length; k++) Console.WriteLine($"   {first + (ulong)k}: {all[k].Winner} {all[k].Why} {all[k].Ticks / 10} s, lost {all[k].CostLost[0]} v {all[k].CostLost[1]}, plans {all[k].Plans[0]} v {all[k].Plans[1]}, longest stand {all[k].LongestStand / 10} s {all[k].StandsWho}");
+                    wins += all.Count(b => b.Winner == 0); of += all.Length;
+                }
+                if (pairs.Length > 1) Console.WriteLine($"== {ground}, {leads}: Hand {wins} of {of}");
+            }
+        return 0;
+    }
+
+    private static SpaceScene Meet(SpaceGround g, SpaceData data, string hand, string coll, ulong n, bool turned)
+    {
+        SpaceFleet h = SpaceFleet.Parse(hand), c = SpaceFleet.Parse(coll);
+        return turned ? SpaceScene.Of(g, c, h, -1, n, data) : SpaceScene.Of(g, h, c, -1, n, data);
+    }
+
+    private static long Cost(SpaceData data, string fleet) => SpaceFleet.Parse(fleet).Ships.Sum(s => (long)data[s.Class].Cost + s.Squadrons.Sum(q => data[q].Cost));
+
+    private static string Tell(Bout[] all)
+    {
+        var t = all.Select(b => b.Ticks).Order().ToList();
+        string plans(int side) => string.Join(" ", all.SelectMany(b => b.Plans[side].Split('>')).Where(p => p != "").GroupBy(p => p).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"));
+        return $"Hand {all.Count(b => b.Winner == 0)}, Coll {all.Count(b => b.Winner == 1)}, nobody {all.Count(b => b.Winner < 0)} of {all.Length}; cost lost {all.Average(b => b.CostLost[0]):F0} v {all.Average(b => b.CostLost[1]):F0}; "
+            + $"{t[t.Count / 10] / 10}/{t[t.Count / 2] / 10}/{t[t.Count * 9 / 10] / 10} s; stands over 25 s in {all.Count(b => b.LongestStand > StandTicks)}, longest {all.Max(b => b.LongestStand) / 10} s ({all.MaxBy(b => b.LongestStand)!.StandsWho}); "
+            + $"thinks {all.Average(b => b.ThinkMs[0]):F2}/{all.Average(b => b.ThinkMs[1]):F2} ms a tick, worst {all.Max(b => b.SlowestThink):F0}; refused {all.Sum(b => b.Refused[0])}/{all.Sum(b => b.Refused[1])}; plans {plans(0)} | {plans(1)}";
+    }
+
+    private static Bout BoutOf(SpaceScene scene, SpaceData data, ulong seed, ISpaceCommander? hand, ISpaceCommander? coll, string? trace = null)
+    {
+        using var lines = trace == null ? null : new StreamWriter(trace);
+        if (lines != null) foreach (var c in scene.RockCircles) lines.WriteLine($"rock,{c.X / 1000},{c.Y / 1000},{c.R / 1000}");
+        if (lines != null) foreach (var c in scene.Gas.SelectMany(q => q.Circles)) lines.WriteLine($"gas,{c.X / 1000},{c.Y / 1000},{c.R / 1000}");
+        var b = SpaceBattle.Create(scene, data, seed, false, true);
+        var led = new[] { hand, coll };
+        var think = new double[2]; double slowest = 0;
+        var still = new int[b.Ships.Count]; int longest = 0; string who = "";
+        var refused = new int[2];
+        while (b.Result == null)
+        {
+            b.Step();
+            foreach (var e in b.DrainEvents()) if (e is OrderRefused r) refused[(r.Order.Ship < b.Ships.Count ? b.Ships[r.Order.Ship] : b.Fighters[r.Order.Ship - b.Ships.Count]).Side]++;
+            for (int side = 0; side < 2; side++)
+            {
+                if (led[side] is not { } leader) continue;
+                var view = b.View(side);
+                long from = Stopwatch.GetTimestamp();
+                var orders = leader.Think(view);
+                double ms = Stopwatch.GetElapsedTime(from).TotalMilliseconds;
+                think[side] += ms; if (b.Tick > WarmUpTicks) slowest = Math.Max(slowest, ms);
+                foreach (var order in orders) b.Submit(order);
+            }
+            if (lines != null && b.Tick % 10 == 0)
+                foreach (var s in b.Ships.Concat(b.Fighters)) if (s.Out)
+                    lines.WriteLine($"ship,{b.Tick / 10},{s.Id},{s.Side},{s.Class.Name},{s.Motion.Xmm / 1000},{s.Motion.Ymm / 1000},{s.Motion.H / SpaceMath.Degree},{s.Motion.Speed / 1000},{s.Shield * 100 / Math.Max(1, s.Class.ShieldMilli)},{s.Hull * 100 / s.Class.HullMilli},{s.CurrentOrder?.Kind},{s.CurrentOrder?.Target ?? -1},{(s.Tally.ShieldDone + s.Tally.HullDone) / 1000},{(led[s.Side] is IPlansAloud p ? p.Story.Split('>').Last() : "")}");
+            foreach (var s in b.Ships)
+            {
+                bool rests = !s.Gone && !s.EnginesOut && s.CurrentOrder is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } && s.Motion.Speed * 100 < Flight.TopSpeed(s.Class, s.EngineHits) * RestPercent;
+                still[s.Id] = rests ? still[s.Id] + 1 : 0;
+                if (still[s.Id] > longest) (longest, who) = (still[s.Id], $"{s.Class.Name} {s.CurrentOrder?.Kind} until {b.Tick / 10} s");
+            }
+        }
+        long Of(int side, bool lost) => b.Ships.Where(s => s.Side == side && lost == (s.Fate == ShipFate.Destroyed)).Sum(s => (long)s.Class.Cost);
+        return new(b.Result!.Winner, b.Result.Reason, b.Tick, new[] { Of(0, true), Of(1, true) }, new[] { Of(0, false), Of(1, false) }, longest, who, think.Select(t => t / b.Tick).ToArray(), slowest,
+            led.Select(l => l is IPlansAloud p ? p.Story : "").ToArray(), refused, b.Ships.Select(s => (s.Class.Name, (s.Tally.ShieldDone + s.Tally.HullDone) / 1000, (s.Tally.ShieldTaken + s.Tally.HullTaken) / 1000, s.Fate == ShipFate.Destroyed ? s.Tally.GoneAt / 10 : -1)).ToArray());
+    }
+}

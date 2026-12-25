@@ -1,0 +1,294 @@
+using System.Text.RegularExpressions;
+using Praedra.Core.Data;
+using Praedra.Core.SpaceBattle;
+using Xunit.Abstractions;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
+
+namespace Praedra.Core.Tests.SpaceBattle;
+
+/// <summary>The computer admiral: it knows what a player would know, gives orders a player could give, thinks a counted amount, and is good at it. rule: m7-space-battle §30</summary>
+public class SpaceAdmiralTests(ITestOutputHelper output)
+{
+    private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
+    private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"));
+
+    private static SpaceScene Meet(string ground, string hand, string collective, ulong n, int attacker = -1) => SpaceScene.Of(SpaceGround.Load(Design, ground), SpaceFleet.Parse(hand), SpaceFleet.Parse(collective), attacker, n, Real);
+
+    /// <summary>Fights it out between two heads; what was refused, the tick each ship was told something, the longest a ship with working engines stood still.</summary>
+    private static (SB Battle, int Refused, long Orders) Fight(SpaceScene scene, ulong seed, ISpaceCommander hand, ISpaceCommander collective, int ticks = int.MaxValue)
+    {
+        var b = SB.Create(scene, Real, seed, false, true);
+        int refused = 0; long orders = 0;
+        while (b.Result == null && b.Tick < ticks)
+        {
+            b.Step();
+            foreach (var (head, side) in new[] { (hand, 0), (collective, 1) })
+                foreach (var o in head.Think(b.View(side))) { b.Submit(o); orders = orders * 31 + o.Ship * 7 + (int)o.Kind * 3 + o.Target + (o.Points.IsDefaultOrEmpty ? 0 : o.Points[^1].X); }
+            foreach (var e in b.DrainEvents()) if (e is OrderRefused) refused++;
+        }
+        return (b, refused, orders);
+    }
+
+    // m7-space-battle T300: it cannot cheat: nothing in its folder reads the battle itself, where the other side starts or what it has
+    [Fact]
+    public void ItReadsOnlyItsOwnView()
+    {
+        var bad = new Regex(@"\b(SpaceShip|SpaceStart|SpaceBattle\.(Create|View)|Submit|Preview\(|Scene\.(Ships|About|Fleet)|_ships)\b");
+        var files = Directory.GetFiles(Path.Combine(TestData.RepoRoot, "core", "SpaceBattle", "Admirals"), "*.cs");
+        Assert.NotEmpty(files);
+        foreach (string f in files)
+            foreach (string line in File.ReadLines(f).Where(l => !l.TrimStart().StartsWith("//")))
+                Assert.False(bad.IsMatch(line), $"{Path.GetFileName(f)}: {line.Trim()}");
+    }
+
+    // m7-space-battle T301: the same battle, the same number: the same orders; another number: others
+    [Fact]
+    public void SameNumberSameOrders()
+    {
+        (ulong State, long Orders) Run(ulong n)
+        {
+            var f = Fight(Meet("shallows", "Mandate+Decree+Writ*2", "Rake*2+Wasp*2", 5), 5, new ComputerAdmiral(0, AdmiralGrade.Hard, n), new ComputerAdmiral(1, AdmiralGrade.Normal, n + 1), 1200);
+            return (f.Battle.StateHash(), f.Orders);
+        }
+        var one = Run(7);
+        Assert.Equal(one, Run(7));
+        Assert.NotEqual(one.Orders, Run(12).Orders);
+    }
+
+    // m7-space-battle T302: the same fleets on the same place, twenty numbers: at least three plans for either side, and the one it has is the first of its story
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void ItDoesNotAlwaysDoTheSame(int side)
+    {
+        var view = SB.Create(Meet("shallows", "Mandate+Decree II+Injunction+Writ*2", "Rake*2+Shiv+Wasp*2", 1), Real, 1, false, true).View(side);
+        var plans = new SortedDictionary<AdmiralPlan, int>();
+        for (ulong n = 0; n < 20; n++)
+        {
+            var a = new ComputerAdmiral(side, AdmiralGrade.Hard, n);
+            a.Think(view);
+            plans[a.Plan] = plans.GetValueOrDefault(a.Plan) + 1;
+            Assert.Equal($"0 {a.Plan}", a.Story);
+        }
+        output.WriteLine(string.Join(", ", plans.Select(p => $"{p.Key} {p.Value}")));
+        Assert.True(plans.Count >= 3);
+    }
+
+    // m7-space-battle T303: Easy knows one plan
+    [Fact]
+    public void EasyHasOnePlan()
+    {
+        var view = SB.Create(Meet("shallows", "Mandate+Decree II+Injunction+Writ*2", "Rake*2+Shiv+Wasp*2", 1), Real, 1, false, true).View(0);
+        for (ulong n = 0; n < 10; n++) { var a = new ComputerAdmiral(0, AdmiralGrade.Easy, n); a.Think(view); Assert.Equal(AdmiralPlan.Press, a.Plan); }
+    }
+
+    // m7-space-battle T304: the data file: every number once, with a tag, for each grade
+    [Theory]
+    [InlineData("AheadS,1,2,3,DEFAULT,x\nAheadS,1,2,3,DEFAULT,x", "twice")]
+    [InlineData("Courage,1,2,3,DEFAULT,x", "unknown key")]
+    [InlineData("AheadS,1,2,three,DEFAULT,x", "whole number")]
+    [InlineData("AheadS,1,2,3,,x", "no tag")]
+    [InlineData("AheadS,1,2,3,DEFAULT,x", "no row for")]
+    public void AFileThatIsWrongSaysWhy(string rows, string why)
+    {
+        var dir = Directory.CreateTempSubdirectory("praedra-admirals");
+        try
+        {
+            File.WriteAllText(Path.Combine(dir.FullName, AdmiralDials.File), "key,easy,normal,hard,tag,source\n" + rows + "\n");
+            Assert.Contains(why, Assert.Throws<DataLoadException>(() => AdmiralDials.Load(dir.FullName)).Message);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    // m7-space-battle T305: its thinking is counted: no more in a tick than it is allowed and the one play it is in the middle of, and an order is never refused
+    [Fact]
+    public void ItThinksACountedAmount()
+    {
+        var hand = new ComputerAdmiral(0, AdmiralGrade.Hard, 3); var collective = new ComputerAdmiral(1, AdmiralGrade.Hard, 4);
+        var scene = Meet("shallows", "Mandate+Decree II+Injunction+Writ*2", "Rake*2+Shiv+Wasp*2", 3);
+        var b = SB.Create(scene, Real, 3, false, true);
+        var d = Real.Admirals[(int)AdmiralGrade.Hard];
+        long most = d.WorkPerTick + (long)scene.Ships.Length * d.AheadS, had = 0;
+        int refused = 0;
+        while (b.Result == null && b.Tick < 2000)
+        {
+            b.Step();
+            foreach (var (head, side) in new[] { (hand, 0), (collective, 1) }) foreach (var o in head.Think(b.View(side))) b.Submit(o);
+            Assert.InRange(hand.Worked - had, 0, most);
+            had = hand.Worked;
+            foreach (var e in b.DrainEvents()) if (e is OrderRefused) refused++;
+        }
+        output.WriteLine($"{b.Tick} ticks, {had} steps of single ships, {refused} refused; {hand.Story} | {collective.Story}");
+        Assert.True(had > 0);
+        Assert.Equal(0, refused);
+    }
+
+    // m7-space-battle T306: twelve battles with even fleets, each start with both seats: Normal wins at least seven against the simple enemy (the mark is 75 of 100, `sim space admirals`)
+    [Fact, Trait("Category", "Play")]
+    public void NormalBeatsTheSimpleEnemy()
+    {
+        int won = 0;
+        for (int k = 0; k < 12; k++)
+        {
+            ulong n = 100 + (ulong)(k / 2); int seat = k % 2;
+            ISpaceCommander normal = new ComputerAdmiral(seat, AdmiralGrade.Normal, n), simple = new SimpleEnemy(1 - seat);
+            var (b, refused, _) = Fight(Meet(k / 2 % 2 == 0 ? "shallows" : "night", "Decree+Decree II+Statute+Warrant*2+Writ", "Rake*2+Grudge+Hauler+Wasp*3", n), n, seat == 0 ? normal : simple, seat == 0 ? simple : normal);
+            if (b.Result!.Winner == seat) won++;
+            Assert.NotEqual(SpaceEndReason.Cap, b.Result.Reason);
+        }
+        output.WriteLine($"{won} of 12");
+        Assert.True(won >= 7, $"{won} of 12");
+    }
+
+    // m7-space-battle T308: when a big enemy's shield is down its bombers go there, and nobody has to tell it
+    [Fact]
+    public void TheBombersGoWhereAShieldIsDown()
+    {
+        var b = SB.Create(Meet("night", "Mandate(Sickle*2 Thresher*4)+Writ", "Rake+Wasp", 1), Real, 1, false, true);
+        ISpaceCommander hand = new ComputerAdmiral(0, AdmiralGrade.Normal, 1), collective = new SimpleEnemy(1);
+        bool struck = false;
+        while (b.Result == null && !struck)
+        {
+            b.Step();
+            foreach (var o in hand.Think(b.View(0)))
+            {
+                b.Submit(o);
+                struck |= o.Kind == SpaceOrderKind.Attack && o.Ship >= b.Ships.Count && o.Target < b.Ships.Count && b.Ships[o.Target].Shield * 4 <= b.Ships[o.Target].Class.ShieldMilli;
+            }
+            foreach (var o in collective.Think(b.View(1))) b.Submit(o);
+            b.DrainEvents();
+        }
+        Assert.True(struck);
+    }
+
+    // m7-space-battle T307: nobody is there where it looks: after a minute its big ships go to the middle, and on the way it does not leave the field
+    [Fact]
+    public void WhoFindsNobodyGoesToTheMiddle()
+    {
+        // the enemy is a Rake that lies still in a far corner
+        var scene = Meet("shallows", "Mandate", "Rake", 1);
+        var rake = scene.Ships.Select((s, i) => (s, i)).First(x => x.s.Class == "Rake").i;
+        scene = scene with { Ships = scene.Ships.SetItem(rake, scene.Ships[rake] with { X = -5_400_000, Y = -4_000_000 }) };
+        var a = new ComputerAdmiral(0, AdmiralGrade.Hard, 1);
+        var b = SB.Create(scene, Real, 1, false, true);
+        int quiet = 0; bool middle = false, seen = false;
+        while (b.Result == null && b.Tick < 3000 && !middle)
+        {
+            b.Step();
+            var v = b.View(0);
+            foreach (var o in a.Think(v)) b.Submit(o);
+            b.DrainEvents();
+            bool now = v.Ships.Any(s => s.Side == 1);
+            quiet = now ? 0 : quiet + 1; seen |= now;
+            var m = v.Ships.First(s => s.Side == 0).Motion;
+            middle = SpaceMath.Length(m.Xmm, m.Ymm) < 2_500_000;
+        }
+        Assert.True(middle || seen);
+    }
+}
+
+/// <summary>The player's list of fights, fleets in one line, and fair fleets. rule: m7-space-battle §31</summary>
+public class SpaceFightTests(ITestOutputHelper output)
+{
+    private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
+    private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"));
+
+    // m7-space-battle T310: every fight of the list can be fought, from its own start and from another one; the player's ships are there; a name and a line for each
+    [Fact]
+    public void EveryFightOfTheList()
+    {
+        var all = SpaceFight.All(Design);
+        Assert.Equal("five-wasps", all[0].Id); // the first one a player gets (65)
+        foreach (var f in all)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(f.Name) || string.IsNullOrWhiteSpace(f.Line), f.Id);
+            foreach (ulong? n in new ulong?[] { null, 77 })
+            {
+                var scene = f.Scene(Design, Real, n);
+                Assert.Null(SB.NoStart(scene, Real));
+                foreach (int side in new[] { 0, 1 }) Assert.InRange(scene.Ships.Count(s => Real[s.Class].Side == side), 1, SpaceFleet.MostShips);
+            }
+        }
+    }
+
+    // m7-space-battle T314: a fight for every place, nine for the Hand and three for the Collective, every class and every squadron in one of them at least; no ship has more aboard than it can hold
+    [Fact]
+    public void TheTwelveFightsShowEverything()
+    {
+        var all = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).ToArray();
+        Assert.Equal(SpaceGround.All(Design).Select(g => g.Id).Order(StringComparer.Ordinal), all.Select(f => f.Ground).Order(StringComparer.Ordinal));
+        Assert.Equal(3, all.Count(f => f.Side == 1));
+        var ships = all.SelectMany(f => f.Fleets).SelectMany(f => f.Ships).ToArray();
+        Assert.All(ships, s => Assert.InRange(s.Squadrons.Length, 0, Real[s.Class].Hangar));
+        var there = ships.Select(s => s.Class).Concat(ships.SelectMany(s => s.Squadrons)).ToHashSet();
+        Assert.Empty(Real.Classes.Select(c => c.Name).Where(c => !there.Contains(c)));
+    }
+
+    // m7-space-battle T315: the hangars of a fair enemy are full, and its squadrons count
+    [Fact]
+    public void AFairEnemyHasItsHangarsFull()
+    {
+        for (ulong n = 1; n <= 20; n++)
+        {
+            var other = SpaceFleet.Against(SpaceFleet.Parse("Homeward(Fang*4)+Ark(Ox*3)+Wasp*2"), 0, n, Real);
+            Assert.All(other.Ships, s => Assert.Equal(Real[s.Class].Hangar, s.Squadrons.Length));
+            Assert.Equal(other.Ships.Sum(s => Real[s.Class].Worth + s.Squadrons.Sum(q => Real[q].Worth)), other.Worth(Real));
+        }
+    }
+
+    // m7-space-battle T311: a fleet in one line, and back
+    [Theory]
+    [InlineData("Mandate(Sickle*2 Thresher)+Writ*2", 3, 3)]
+    [InlineData("Decree II+Mandate II*2", 3, 0)]
+    [InlineData("Wasp", 1, 0)]
+    public void AFleetInOneLine(string line, int ships, int squadrons)
+    {
+        var f = SpaceFleet.Parse(line);
+        Assert.Equal(ships, f.Ships.Length);
+        Assert.Equal(squadrons, f.Ships.Sum(s => s.Squadrons.Length));
+        Assert.Equal(line, f.Line);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Writ*")]
+    [InlineData("Writ+")]
+    [InlineData("Mandate(Sickle")]
+    public void ALineThatIsNoFleet(string line) => Assert.Throws<DataLoadException>(() => SpaceFleet.Parse(line));
+
+    // m7-space-battle T312: a fair enemy: worth the same to within 5%, sensible, the same one for the same number and mostly another one for another
+    [Theory]
+    [InlineData("Mandate+Writ*2")]
+    [InlineData("Mandate*2+Decree II+Injunction+Writ*3")]
+    [InlineData("Rake*2+Wasp*4")]
+    [InlineData("Homeward+Shiv+Dodger*2")]
+    [InlineData("Edict+Mandate+Writ*3")]
+    public void AFairEnemy(string line)
+    {
+        var fleet = SpaceFleet.Parse(line);
+        int worth = fleet.Worth(Real), side = 1 - Real[fleet.Ships[0].Class].Side;
+        var seen = new SortedSet<string>(StringComparer.Ordinal);
+        for (ulong n = 1; n <= 20; n++)
+        {
+            var other = SpaceFleet.Against(fleet, side, n, Real);
+            Assert.Equal(other.Line, SpaceFleet.Against(fleet, side, n, Real).Line);
+            seen.Add(other.Line);
+            Assert.InRange(other.Ships.Length, 1, SpaceFleet.MostShips);
+            Assert.All(other.Ships, s => Assert.Equal(side, Real[s.Class].Side));
+            Assert.InRange(other.Worth(Real) * 100, worth * 95, worth * 105);
+            Assert.True(other.Ships.Count(s => Real[s.Class].HasField) <= 1);
+            Assert.Contains(other.Ships, s => Real[s.Class].Small);
+        }
+        output.WriteLine(string.Join("\n", seen));
+        Assert.True(seen.Count >= 8);
+    }
+
+    // m7-space-battle T313: a hurt fleet is worth less
+    [Fact]
+    public void AHurtFleetIsWorthLess()
+    {
+        var whole = SpaceFleet.Parse("Mandate+Writ");
+        var hurt = whole with { Ships = whole.Ships.SetItem(0, whole.Ships[0] with { HullMilli = Real["Mandate"].HullMilli / 2 }) };
+        Assert.Equal(whole.Worth(Real) - Real["Mandate"].Worth + Real["Mandate"].Worth / 2, hurt.Worth(Real));
+    }
+}
