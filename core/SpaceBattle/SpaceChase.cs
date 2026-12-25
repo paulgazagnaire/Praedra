@@ -54,10 +54,10 @@ public sealed class SpaceChase
     public static SpaceChase Start(SpaceBattle ended, int hunter, SpaceGround refuge, ulong number)
     {
         if (!Can(ended, hunter)) throw new InvalidOperationException("Nobody got away from this side, or it cannot go after them.");
-        // rule: m7-pursuit §C2: hull and systems as they are, the shield full again, the squadrons that are left
-        SpaceFleet Now(IEnumerable<SpaceShip> ships) => new(ships.Select(s => new FleetShip(s.Class.Name)
-            { HullMilli = s.Hull, Hits = Enum.GetValues<SpaceSystem>().Select(s.Hits).ToImmutableArray(), Squadrons = ended.Scene.Ships[s.Id].Squadrons }).ToImmutableArray());
-        var scene = SpaceScene.Of(refuge, Now(Hunters(ended, hunter)), Now(Hunted(ended, hunter)), hunter, number, ended.Data);
+        // rule: m7-pursuit §C2: hull and systems as they are, the shield full again, the squadrons that are left; the Admirals go along. rule: m7-space-battle §28.1
+        SpaceFleet Now(int side, IEnumerable<SpaceShip> ships) => new(ships.Select(s => new FleetShip(s.Class.Name)
+            { HullMilli = s.Hull, Hits = Enum.GetValues<SpaceSystem>().Select(s.Hits).ToImmutableArray(), Squadrons = ended.Scene.Ships[s.Id].Squadrons }).ToImmutableArray()) { Leadership = ended.Scene.Admirals[side] };
+        var scene = SpaceScene.Of(refuge, Now(hunter, Hunters(ended, hunter)), Now(1 - hunter, Hunted(ended, hunter)), hunter, number, ended.Data);
         return new SpaceChase(ended, hunter, scene with { HotSide = 1 - hunter });
     }
 

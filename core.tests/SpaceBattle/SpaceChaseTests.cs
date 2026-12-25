@@ -21,7 +21,7 @@ public class SpaceChaseTests
     }
 
     /// <summary>A raid that was beaten off: the Mandate holds the field, some of the raiders are gone and some have left.</summary>
-    private static SB First(ulong seed = 1) => Fought(SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Mandate", "Writ", "Writ"), SpaceFleet.Of("Rake", "Wasp", "Wasp", "Wasp"), 1, seed, Real), Real, seed), new SimpleEnemy(0), new RaidEnemy(1));
+    private static SB First(ulong seed = 1, Admirals led = default) => Fought(SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Mandate", "Writ", "Writ"), SpaceFleet.Of("Rake", "Wasp", "Wasp", "Wasp"), 1, seed, Real) with { Admirals = led }, Real, seed), new SimpleEnemy(0), new RaidEnemy(1));
 
     // m7-pursuit C1: who may go after whom: the side that holds the field, while somebody got away and it has a ship that can jump
     [Fact]
@@ -64,6 +64,20 @@ public class SpaceChaseTests
         var same = SpaceChase.Start(b, 0, Shallows, 5).Battle();
         Assert.Equal(s.StateHash(), same.StateHash());
         Assert.NotEqual(s.Scene.Ships.Select(x => (x.X, x.Y)), SpaceChase.Start(b, 0, Shallows, 6).Scene.Ships.Select(x => (x.X, x.Y)));
+    }
+
+    // m7-space-battle T262: each Admiral goes along into the chase, aboard the most powerful ship that is in it
+    [Fact]
+    public void TheAdmiralsGoAlong()
+    {
+        var b = First(1, new Admirals(80, 41));
+        var s = SpaceChase.Start(b, 0, Shallows, 5).Battle();
+        Assert.Equal(new Admirals(80, 41), s.Scene.Admirals);
+        for (int side = 0; side < 2; side++)
+        {
+            Assert.Equal(s.Ships.Where(x => x.Side == side).Max(x => x.Class.Cost), s.Ships[s.Flagship(side)].Class.Cost);
+            Assert.Equal((side, side == 0 ? 20 : 10), (s.Ships[s.Flagship(side)].Side, s.AdmiralPercent(side)));
+        }
     }
 
     // m7-pursuit C2: they flee to another place than the one of the battle, and every other place comes up

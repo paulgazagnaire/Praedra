@@ -26,7 +26,7 @@ internal static partial class SpaceCmd
 
     private static int Fights(string[] a)
     {
-        var o = Options(a, "--scene", "--hand", "--late", "--battles", "--seed", "--set", "--threads", "--list", "--starts", "--without", "--ground", "--fleets", "--attacker", "--orders", "--place");
+        var o = Options(a, "--scene", "--hand", "--late", "--battles", "--seed", "--set", "--threads", "--list", "--starts", "--without", "--ground", "--fleets", "--attacker", "--orders", "--place", "--admirals");
         int battles = Whole(o, "--battles", 100), threads = Whole(o, "--threads", Environment.ProcessorCount);
         ulong first = Seed(o);
         string who = o.GetValueOrDefault("--hand", "nearest");

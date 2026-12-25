@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Text;
 using Praedra.Core.SpaceBattle;
 
@@ -29,6 +30,7 @@ internal static partial class SpaceCmd
         or for several ships at once line, column or wedge and a place in metres: 0:0+1+2:line:0;3000.
         --collective idle (run): nobody gives it orders; with --hand idle too both sides hide, and the attackers' edge moves in.
         --place puts ships of the defender down before the clock starts, in metres: 2:0;4000,3:900;5000.
+        --admirals 80,none is the leadership of the Admiral of the Hand and of the Collective (0,0 without it): all guns of a side hit harder by a quarter of it, in per cent.
         space fights fights many battles from slightly different starts and prints who won, how long they took, laps, slowed attacks and the slowest tick
         (true only with --threads 1).
         space pick looks for a new exact start of the first fight a player gets (five-wasps) among so many other starts, the first with the number --seed,
@@ -131,6 +133,13 @@ internal static partial class SpaceCmd
     /// <summary>The scenes by name, or the places with two fleets in them. rule: m7-space-battle §20.3</summary>
     private static IEnumerable<SpaceScene> Scenes(Dictionary<string, string> o, SpaceData data)
     {
+        var admirals = o.GetValueOrDefault("--admirals", "0,0").Split(',').Select(w => w == "none" ? -1 : int.TryParse(w, NumberStyles.None, CultureInfo.InvariantCulture, out int l) ? l : -2).ToArray();
+        if (admirals.Length != 2 || admirals.Contains(-2)) throw new ArgumentException("--admirals needs the leadership of the Hand's and of the Collective's, or none: 80,none.");
+        return Fields(o, data).Select(s => s with { Admirals = new Admirals(admirals[0], admirals[1]) }); // rule: m7-space-battle §28.1
+    }
+
+    private static IEnumerable<SpaceScene> Fields(Dictionary<string, string> o, SpaceData data)
+    {
         if (!o.TryGetValue("--ground", out var grounds)) return o.GetValueOrDefault("--scene", "first").Split(',').Select(name => SpaceScene.Load(DesignDir, name));
         if (o.ContainsKey("--scene")) throw new ArgumentException("--ground or --scene, not both.");
         var fleets = o.GetValueOrDefault("--fleets", "Mandate,Writ/Rake,Wasp").Split('/').Select(f => new SpaceFleet(f.Split(',').Select(s => Ship(s, data)).ToImmutableArray())).ToArray();
@@ -171,7 +180,7 @@ internal static partial class SpaceCmd
 
     private static int RunOne(string[] a)
     {
-        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--collective", "--late", "--set", "--log", "--record", "--ground", "--fleets", "--attacker", "--orders", "--place");
+        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--collective", "--late", "--set", "--log", "--record", "--ground", "--fleets", "--attacker", "--orders", "--place", "--admirals");
         var data = Data(o.GetValueOrDefault("--set", ""));
         var scene = Scenes(o, data).Single();
         scene = Start(o, "fixed", scene, data, Seed(o));
@@ -219,7 +228,7 @@ internal static partial class SpaceCmd
     /// <summary>One web page with whole battles seen from above: battle n of `fights` for every seed n that is asked for.</summary>
     private static int Battles(string[] a)
     {
-        var o = Options(a, "--out", "--scene", "--seeds", "--hand", "--set", "--ground", "--fleets", "--attacker", "--orders", "--place");
+        var o = Options(a, "--out", "--scene", "--seeds", "--hand", "--set", "--ground", "--fleets", "--attacker", "--orders", "--place", "--admirals");
         var data = Data(o.GetValueOrDefault("--set", ""));
         var scene = Scenes(o, data).Single();
         var js = o.GetValueOrDefault("--seeds", "1").Split(',').Select(n =>
