@@ -29,6 +29,8 @@ public sealed record BodyLook
     public float Tile { get; init; } = 560;
     /// <summary>Light that comes out of it where the shape says so (alpha of its corners).</summary>
     public Vector3 Glow { get; init; }
+    /// <summary>What glows lights the walls beside it: a line of light from A to B in the shape's own measure, its colour, and how far it reaches. Null: none.</summary>
+    public (Vector3 A, Vector3 B, Vector3 Colour, float Reach)? Ember { get; init; }
     /// <summary>Ice: the colour light has once it has gone through it.</summary>
     public Vector3 Inside { get; init; } = new(0.10f, 0.42f, 0.44f);
     /// <summary>Layers (crust): how many metres apart; 0: none.</summary>
@@ -52,6 +54,8 @@ public sealed record StrewnLook(SpaceForm Form, BodyStuff Stuff, Transform3D[] A
     public BodyLook Look { get; init; }
     /// <summary>Stones deeper than this many metres under the ships fade into the haze, all gone at the second number.</summary>
     public (float From, float Gone) Haze { get; init; } = (900, 9000);
+    /// <summary>What they fade into (light, dark); null: the gas's own middle colour, darker.</summary>
+    public Vector3? HazeInk { get; init; }
 
     /// <summary>Places for many: draw gives one place (metres) and one size (metres to a radius); each is turned its own way.</summary>
     public static Transform3D[] Strew(int count, int seed, Func<Func<double>, (Vector3 At, float Size)> draw, float flat = 1)

@@ -53,13 +53,6 @@ public static class SpaceGroundFile
         Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.WriteAllText(to, string.Join("\n", rows) + "\n"); said.Add($"{map.Title}: {n} bodies in {all} circles{(all > 150 ? " (TOO MANY: 150 at most)" : "")}, {g} clouds, written to {to}"); return string.Join("\n", said);
     }
 
-    /// <summary>Gaps up to twice as wide as reach are filled: first everything grows by it, then all of it shrinks again.</summary>
-    static bool[] Closed(bool[] s, int w, int h, int reach)
-    {
-        bool[] Grown(bool[] from, bool what, bool edge) { var to = (bool[])from.Clone(); System.Threading.Tasks.Parallel.For(0, h, y => { for (int x = 0; x < w; x++) { if (from[y * w + x] == what) continue; bool near = false; for (int dy = -reach; dy <= reach && !near; dy++) for (int dx = -reach; dx <= reach && !near; dx++) { if (dx * dx + dy * dy > reach * reach) continue; int a = x + dx, b = y + dy; near = a < 0 || b < 0 || a >= w || b >= h ? edge : from[b * w + a] == what; } if (near) to[y * w + x] = what; } }); return to; }
-        return Grown(Grown(s, true, false), false, true);
-    }
-
     /// <summary>Lays circles over a cut: everything solid lies in a circle or within the tolerance of one, and no circle reaches farther than half of it into free space.</summary>
     static (List<(float X, float Z, float R)> Rounds, float Wide, float Within) Fit(Vector3[] v, int[] ix, bool hollow = false)
     {
@@ -69,14 +62,19 @@ public static class SpaceGroundFile
             if (into is Vector2 s && outof is Vector2 e) cuts.Add((s, e));
         }
         if (cuts.Count == 0) return ([], 0, 0); Vector2 low = cuts[0].A, high = low; foreach (var (a, b) in cuts) { low = low.Min(a).Min(b); high = high.Max(a).Max(b); }
-        float wide = Math.Max(high.X - low.X, high.Y - low.Y), within = wide > 1000 ? hollow ? 105 : 75 : wide > 400 ? hollow ? 80 : 50 : 30, cell = Math.Max(wide / 180, 2); int reach = hollow ? (int)MathF.Ceiling(75 / cell) : 0, rim = reach + 2; low -= Vector2.One * cell * rim; int w = (int)((high.X - low.X) / cell) + 2 + rim, h = (int)((high.Y - low.Y) / cell) + 2 + rim; var solid = new bool[w * h];
+        float wide = Math.Max(high.X - low.X, high.Y - low.Y), within = hollow ? wide > 1000 ? 105 : wide > 400 ? 80 : 30 : wide > 2200 ? 110 : wide > 1000 ? 80 : wide > 600 ? 66 : wide > 400 ? 50 : wide > 200 ? 38 : 30, cell = Math.Max(wide / 180, 2), reach = hollow ? 75 : 45; low -= Vector2.One * (cell * 2 + reach + 5); int w = (int)((high.X - low.X + reach + 5) / cell) + 4, h = (int)((high.Y - low.Y + reach + 5) / cell) + 4; var solid = new bool[w * h];
         for (int y = 0; y < h; y++) // inside is where the outlines go round it, however many pieces the thing is made of
         {
             float z = low.Y + (y + 0.5f) * cell; var hits = new List<(float X, int Way)>(); foreach (var (a, b) in cuts) if (a.Y > z != b.Y > z) hits.Add((a.X + (z - a.Y) / (b.Y - a.Y) * (b.X - a.X), b.Y > a.Y ? 1 : -1)); hits.Sort((a, b) => a.X.CompareTo(b.X)); int round = 0;
             for (int i = 0; i + 1 < hits.Count; i++) { round += hits[i].Way; if (round == 0) continue; int x0 = Math.Max(0, (int)MathF.Ceiling((hits[i].X - low.X) / cell - 0.5f)), x1 = Math.Min(w - 1, (int)MathF.Floor((hits[i + 1].X - low.X) / cell - 0.5f)); for (int x = x0; x <= x1; x++) solid[y * w + x] = true; }
         }
-        if (hollow) { solid = new bool[w * h]; foreach (var (a, b) in cuts) { int n = (int)(a.DistanceTo(b) / cell * 1.5f) + 1; for (int i = 0; i <= n; i++) { var p = (a.Lerp(b, i / (float)n) - low) / cell; solid[Math.Clamp((int)p.Y, 0, h - 1) * w + Math.Clamp((int)p.X, 0, w - 1)] = true; } } solid = Closed(solid, w, h, reach); }
-        var free = new bool[w * h]; var next = new Stack<int>(); next.Push(0); free[0] = true; while (next.Count > 0) { int i = next.Pop(), x = i % w, y = i / w; void Go(int q, bool there) { if (there && !free[q] && !solid[q]) { free[q] = true; next.Push(q); } } Go(i - 1, x > 0); Go(i + 1, x < w - 1); Go(i - w, y > 0); Go(i + w, y < h - 1); } // a hollow nobody can fly into is solid
+        // a thing built of girders and plates: only its walls are solid, not what they go round
+        if (hollow) { solid = new bool[w * h]; foreach (var (a, b) in cuts) { int n = (int)(a.DistanceTo(b) / cell * 1.5f) + 1; for (int i = 0; i <= n; i++) { var p = (a.Lerp(b, i / (float)n) - low) / cell; solid[Math.Clamp((int)p.Y, 0, h - 1) * w + Math.Clamp((int)p.X, 0, w - 1)] = true; } } }
+        // free is where a small ship gets to from outside: a hollow with no way in is solid, and so is a crack narrower than 90 m (150 m between girders)
+        int narrow = hollow || wide > 400 ? (int)MathF.Ceiling(reach / cell) : 0; bool[] Wider(bool[] of) { if (narrow == 0) return of; var to = new bool[w * h]; System.Threading.Tasks.Parallel.For(0, h, y => { for (int x = 0; x < w; x++) for (int dy = -narrow; dy <= narrow && !to[y * w + x]; dy++) for (int dx = -narrow; dx <= narrow; dx++) { int qx = x + dx, qy = y + dy; if (dx * dx + dy * dy > narrow * narrow || qx < 0 || qy < 0 || qx >= w || qy >= h || !of[qy * w + qx]) continue; to[y * w + x] = true; break; } }); return to; }
+        var shut = Wider(solid); var free = new bool[w * h]; var next = new Stack<int>(); for (int i = 0; i < w * h; i++) if ((i % w == 0 || i % w == w - 1 || i < w || i >= w * (h - 1)) && !solid[i]) { free[i] = true; next.Push(i); }
+        while (next.Count > 0) { int i = next.Pop(), x = i % w, y = i / w; void Go(int q, bool there) { if (there && !free[q] && !shut[q]) { free[q] = true; next.Push(q); } } Go(i - 1, x > 0); Go(i + 1, x < w - 1); Go(i - w, y > 0); Go(i + w, y < h - 1); }
+        free = Wider(free); for (int i = 0; i < w * h; i++) if (solid[i]) free[i] = false;
         var inside = Enumerable.Range(0, w * h).Where(i => !free[i]).ToList(); if (inside.Count == 0) return ([], 0, within); var shore = Enumerable.Range(0, w * h).Where(i => free[i] && (i % w > 0 && !free[i - 1] || i % w < w - 1 && !free[i + 1] || i >= w && !free[i - w] || i < w * (h - 1) && !free[i + w])).Select(i => new Vector2(i % w, i / w)).ToArray();
         var deep = new float[w * h]; System.Threading.Tasks.Parallel.ForEach(inside, i => { var p = new Vector2(i % w, i / w); float best = 1e9f; foreach (var s in shore) best = Math.Min(best, p.DistanceSquaredTo(s)); deep[i] = MathF.Sqrt(best) * cell; });
         // from one end of its length to the other: the outermost place that still lies open, and of all circles that cover it the one that covers most. Half as many as with the deepest place first.
