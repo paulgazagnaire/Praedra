@@ -40,6 +40,7 @@ public sealed class Shallows : SpaceMap
         for (int i = 0; i < 4; i++) yield return new StrewnLook(SpaceForms.Rock(61 + i, 7), BodyStuff.Stone, all[i].ToArray()) { Look = Pebble };
     }
     public override float Dust => 1;
+    public override (Vector3 Colour, float Dense)? High => (new(0.125f, 0.135f, 0.125f), 40);
     public override Color ChartGas => new("#5f9079"); public override Color ChartSolid => new("#b5a493");
     static readonly BodyLook Pebble = BodyLook.Of(BodyStuff.Stone) with { Dark = new(0.030f, 0.040f, 0.036f), Pale = new(0.100f, 0.118f, 0.104f), Dust = new(0.085f, 0.105f, 0.092f), Tile = 210 };
 

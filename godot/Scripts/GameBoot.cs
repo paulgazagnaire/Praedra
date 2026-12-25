@@ -144,7 +144,7 @@ public static class GameBoot
 
     public static bool SaveExists(string path) => FileAccess.FileExists(path);
 
-    public static void WriteSave(string path, string json, Side player, AiLevel level = AiLevel.Medium, int day = -1)
+    public static void WriteSave(string path, string json, Side player, AiLevel level = AiLevel.Medium, int day = -1, int worlds = -1)
     {
         using (var f = FileAccess.Open(path, FileAccess.ModeFlags.Write))
         {
@@ -155,7 +155,7 @@ public static class GameBoot
         }
         // A one-line note beside the save, so the save list can show the side, day and time without reading the whole game.
         using var meta = FileAccess.Open(path + ".meta", FileAccess.ModeFlags.Write);
-        meta?.StoreLine($"{player}|{level}|{day}|{(long)Time.GetUnixTimeFromSystem()}");
+        meta?.StoreLine($"{player}|{level}|{day}|{(long)Time.GetUnixTimeFromSystem()}|{worlds}");
     }
 
     // ------------------------------------------------------------------ save slots (user story L2)
@@ -164,6 +164,13 @@ public static class GameBoot
 
     /// <summary>Slot 1 is the one save slot of older versions (so their saves show up as slot 1); the others sit beside it.</summary>
     public static string SlotPath(int n) => n <= 1 ? SaveSlot : SaveSlot.Replace("save1.json", $"save{n}.json");
+
+    /// <summary>How many worlds the player held when he saved (the home screen's line under Continue), or null: an empty slot, or a save from before this was written down.</summary>
+    public static int? SlotWorlds(string path)
+    {
+        if (!FileAccess.FileExists(path) || !FileAccess.FileExists(path + ".meta")) return null; using var m = FileAccess.Open(path + ".meta", FileAccess.ModeFlags.Read); var parts = (m?.GetLine() ?? "").Split('|');
+        return parts.Length >= 5 && int.TryParse(parts[4], out int n) && n >= 0 ? n : null;
+    }
 
     /// <summary>What a save list shows for a slot: "Hand, day 120, Medium · 2026-10-28 14:03", or null when the slot is empty.</summary>
     public static string SlotInfo(string path)
