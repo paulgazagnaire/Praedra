@@ -34,6 +34,14 @@ public class SystemPlaceTests
         Assert.All(Places.Values.GroupBy(p => p.Place).Where(g => g.Key is not ("harvested" or "drain") && !Places.Keys.Any(n => n.Equals(g.Key, StringComparison.OrdinalIgnoreCase))), g => Assert.InRange(g.Count(), 20, 80));
     }
 
+    // order 98: what somebody built is never mirrored (the seal of the Hand is a right hand), and a place that only one system has stands as it was drawn
+    [Fact]
+    public void WhatIsBuiltIsNotMirrored()
+    {
+        Assert.DoesNotContain(Places.Values, p => p.Mirrored && p.Place is ("yard" or "graveyard" or "harvested"));
+        Assert.All(Places.Values.GroupBy(p => p.Place).Where(g => g.Count() == 1), g => Assert.Equal((0, false), (g.First().Turned, g.First().Mirrored)));
+    }
+
     // order 98: neighbours do not have the same place where it can be avoided, and two that a lane joins never see the same
     [Fact]
     public void NeighboursDiffer()
