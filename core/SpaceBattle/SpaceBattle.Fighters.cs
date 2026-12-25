@@ -444,7 +444,7 @@ public sealed partial class SpaceBattle
         var w = f.Squadron!;
         if (w.Run == Run.In || w.Now) return w.Holds = false;
         long full = t.Class.ShieldMilli;
-        bool holds = full > 0 && t.Shield * 100 > full * (w.Holds || w.Run == Run.To ? Data.Params.WingGoInPercent : Data.Params.WingTurnBackPercent);
+        bool holds = full > 0 && ShieldAgainst(f, t, f.Side) * 100 > full * (w.Holds || w.Run == Run.To ? Data.Params.WingGoInPercent : Data.Params.WingTurnBackPercent);
         if (holds) { w.Run = Run.To; w.From = -1; }
         else if (w.Holds || f.Class.Fighter!.Bomber) w.Prey = -1;
         return w.Holds = holds;
@@ -564,10 +564,11 @@ public sealed partial class SpaceBattle
         var list = new List<StrikeView>();
         if (target < 0 || target >= _units.Length || _units[target].Gone) return list;
         var t = _units[target];
+        long shield = all.Any() ? ShieldAgainst(all.First().First(), t, all.First().First().Side) : 0;
         foreach (var g in all)
         {
             var c = g.First().Class;
-            bool shoots = c.Batteries.Any(b => SpaceDamage.Worth(Data.Weapon(b.Gun), b.ShotMilli, t.Class, t.Shield > 0) > 0), torpedoes = t.Squadron == null && g.Any(f => f.Squadron!.Torpedoes > 0), up = t.Shield > 0;
+            bool shoots = c.Batteries.Any(b => SpaceDamage.Worth(Data.Weapon(b.Gun), b.ShotMilli, t.Class, shield > 0) > 0), torpedoes = t.Squadron == null && g.Any(f => f.Squadron!.Torpedoes > 0), up = shield > 0;
             list.Add(new StrikeView(c.Name, g.Count(), shoots, t.Squadron == null && up, torpedoes && !up, t.Squadron == null && c.Fighter!.Bomber && !torpedoes, !shoots, Lives(c, t.Class)));
         }
         return list;

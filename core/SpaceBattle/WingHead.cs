@@ -40,8 +40,10 @@ public sealed class WingHead
             // squadrons that wait for the shield by themselves are told as soon as our guns have begun on it, and are never called back from it. rule: m7-space-battle §14.7, §14.10
             bool wait = v.Data.Params.WingGoInPercent < 100;
             int open = wait ? BegunPercent : OpenPercent, shut = wait ? 100 : ShutPercent;
-            var prey = armed.Count == 0 ? null : enemies.Where(e => (!e.Class.Small || !any) && (e.Shield * 100 <= (long)(e.Id == now ? shut : open) * e.Class.ShieldMilli) && (e.Id == now || Far(at, e.Motion) <= StrikeMm))
-                .OrderByDescending(e => e.Id == now).ThenByDescending(e => e.Class.Cost).ThenBy(e => e.Id).FirstOrDefault();
+            // whoever nobody covers comes first, wherever it is: their shield does not count and nobody shoots at them there. rule: m7-space-battle §14.10, §14.16
+            var bare = enemies.Where(e => e.Uncovered).OrderByDescending(e => e.Id == now).ThenByDescending(e => e.Class.Cost).ThenBy(e => e.Id).FirstOrDefault();
+            var prey = bare ?? (armed.Count == 0 ? null : enemies.Where(e => (!e.Class.Small || !any) && (e.Shield * 100 <= (long)(e.Id == now ? shut : open) * e.Class.ShieldMilli) && (e.Id == now || Far(at, e.Motion) <= StrikeMm))
+                .OrderByDescending(e => e.Id == now).ThenByDescending(e => e.Class.Cost).ThenBy(e => e.Id).FirstOrDefault());
             foreach (var f in bombers)
             {
                 if (f.Torpedoes == 0 && f.Motion != null) { if (v.Data.Params.DockRearms && f.Order?.Kind != SpaceOrderKind.Recall && Haven(f, ships, own)) orders.Add(SpaceOrder.Recall(f.Id)); continue; }

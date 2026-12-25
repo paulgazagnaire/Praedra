@@ -125,7 +125,7 @@ public sealed partial class SpaceBattle
     private int Good(SpaceShip s, SpaceBattery b, SpaceShip t)
     {
         bool bites = b.Gun is GunKind.Ciws or GunKind.Cannon && Bare(t) && Behind(t.M, s.M);
-        return SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0, bites) > 0 ? bites ? 2 : 3 : b.Gun == GunKind.Ciws ? 1 : 0;
+        return SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, ShieldAgainst(s, t) > 0, bites) > 0 ? bites ? 2 : 3 : b.Gun == GunKind.Ciws ? 1 : 0;
     }
 
     private bool CanShoot(SpaceShip s, SpaceBattery b, int mount, SpaceShip t) => Seen(s.Side, t) && t.Side != s.Side && Good(s, b, t) > 0
@@ -406,6 +406,7 @@ public sealed partial class SpaceBattle
         var w = Data.Weapon(v.Gun);
         int hits = 0, bounced = 0, rock = -1;
         long shield = 0, hull = 0, engines = 0, atX = 0, atY = 0;
+        bool open = by.Squadron != null && Uncovered(t, null); // rule: m7-space-battle §14.16
         foreach (var q in v.Shots)
         {
             if (!q.Hit) continue;
@@ -413,7 +414,7 @@ public sealed partial class SpaceBattle
             if (RockBetween(v.FromX, v.FromY, spot.X, spot.Y) is { } r) { rock = r.Rock; atX = r.X; atY = r.Y; by.Tally.TakenByRock++; continue; }
             hits++;
             var (sh, hu, off) = t.Squadron != null ? SpaceDamage.StrikeFighter(w, v.Damage, Data.Params.DamagePercent, by.Class.Maneuver, t.Class, t.Shield)
-                : SpaceDamage.Strike(w, v.Damage, Data.Params.DamagePercent, t.Class, t.Shield);
+                : SpaceDamage.Strike(w, v.Damage, Data.Params.DamagePercent, t.Class, open ? 0 : t.Shield);
             if (off) { bounced++; by.Tally.Bounced++; continue; }
             if (sh > 0) { t.Shield -= sh; shield += sh; if (t.Shield == 0) { by.Tally.ShieldsBroken++; _shieldBy[t.Id] = by.Id; Tell(new ShieldChanged(Tick, t.Id, false), Seers(t)); } }
             if (w.Light && t.Class.Armoured)
