@@ -106,7 +106,7 @@ public partial class SpaceCommand
 
     void Write(Overlay on)
     {
-        if (!_ready) return; if (!Over && _page == null) { DrawFar(on); DrawHurt(on); DrawFighterWords(on); }
+        if (!_ready) return; if (!Over && _page == null) { DrawCrafts(on); DrawFar(on); DrawHurt(on); DrawFighterWords(on); }
         foreach (var (at, text, ink, middle) in _texts) Words(at, text, ink, middle); foreach (var at in _turning) on.DrawArc(at, 8, _real * 7, _real * 7 + 4.4f, 20, Colors.White, 2, true); _turning.Clear();
         if (_left && _drawn && _grip == Grip.Box) { var r = new Rect2(_pressed, _mouse - _pressed).Abs(); on.DrawRect(r, new Color(Ui.You, 0.10f)); on.DrawRect(r, new Color(Ui.You, 0.9f), false, 1); }
        
