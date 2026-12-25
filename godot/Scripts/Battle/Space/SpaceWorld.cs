@@ -11,11 +11,11 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public static class SpaceWorld
 {
-    /// <summary>middle: metres from the middle of the field; radius: metres. day: the way to the sun as the world sees it (its night may begin under the field).</summary>
+    /// <summary>It lies under the field as the player sees it, whichever side he comes from (<see cref="SpaceSeen.Sky"/>). middle: metres from the middle of the field; radius: metres. day: the way to the sun as the world sees it (its night may begin under the field).</summary>
     public static ShaderMaterial Under(Node3D root, SpaceSeen seen, string shader, Vector3 middle, float radius, Vector3 day)
     {
-        var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader(shader), RenderPriority = -88 }); var pole = -middle.Normalized(); var x = Vector3.Right; x = (x - pole * x.Dot(pole)).Normalized();
-        m.Put("middle", middle / 1000); m.Put("radius", radius / 1000); m.Put("pole", pole); m.Put("map_x", x); m.Put("map_y", x.Cross(pole)); m.Put("day_from", day.Normalized());
+        var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader(shader), RenderPriority = -88 }); middle = seen.Sky * middle; var pole = -middle.Normalized(); var x = seen.Sky.X; x = (x - pole * x.Dot(pole)).Normalized();
+        m.Put("middle", middle / 1000); m.Put("radius", radius / 1000); m.Put("pole", pole); m.Put("map_x", x); m.Put("map_y", x.Cross(pole)); m.Put("day_from", seen.Sky * day.Normalized());
         m.Put("gas_map", SpaceLook.GasMap); m.Put("grain", SpaceLook.Noise);
         root.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = m, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); seen.Ball?.Invoke(middle, radius); return m;
     }
