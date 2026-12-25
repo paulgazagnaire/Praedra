@@ -102,12 +102,12 @@ public static class ShipModels
         root.AddChild(hull);
         if (far && m.Far.Length > 0)
         {
-            float prev = 0;
+            float prev = 0; var box = m.Mesh.GetAabb(); foreach (var f in m.Far) box = box.Merge(f.GetAabb()); // one box for all: Godot measures the distance to the middle of each model's box, and between two middles the ship was not drawn at all
             for (int i = 0; i <= m.Far.Length; i++)
             {
                 float next = i < m.Far.Length ? DistanceForPixels(m.Size.Z, FarPixels[Math.Min(i, FarPixels.Length - 1)]) : 0;
                 var mi = i == 0 ? hull : new MeshInstance3D { Name = "Far" + i, Mesh = m.Far[i - 1] };
-                mi.VisibilityRangeBegin = prev; mi.VisibilityRangeEnd = next;
+                mi.CustomAabb = box; mi.VisibilityRangeBegin = prev; mi.VisibilityRangeEnd = next;
                 if (i > 0) root.AddChild(mi);
                 prev = next;
             }
