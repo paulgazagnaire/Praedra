@@ -73,8 +73,8 @@ public sealed partial class SpaceBattle
         }
         for (int side = 0; side < 2; side++)
         {
-            // everybody has seen where the others came out of the Deep. rule: m7-space-battle §13.6
-            if (_marks[side].Length == 0) _marks[side] = _units.Select(x => x.Side == side || x.Squadron != null ? default : new LastSeen { M = x.M, Tick = Tick, Shown = true }).ToArray();
+            // everybody has seen where the others came out of the Deep; only the defender of a place was there before: its attackers have to find it. In a chase everybody knows it. rule: m7-space-battle §13.6
+            if (_marks[side].Length == 0) _marks[side] = _units.Select(x => x.Side == side || x.Squadron != null || (fog && Scene.Attacker == side && Scene.HotSide < 0) ? default : new LastSeen { M = x.M, Tick = Tick, Shown = true }).ToArray();
             foreach (var x in _units)
             {
                 if (x.Gone) continue;
