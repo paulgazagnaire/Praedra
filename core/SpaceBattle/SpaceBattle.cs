@@ -727,6 +727,7 @@ public sealed partial class SpaceBattle
     /// </summary>
     private bool? SternFirst(SpaceShip s, SpaceOrder o) => o.Kind == SpaceOrderKind.Back ? true
         : o.Kind == SpaceOrderKind.Attack && !s.Waiting && !(s.Class.Small && (s.NoWaySince >= 0 || s.WaitsFor != null) && s.M.Speed * ShutInOf < s.Class.TopSpeed) ? false : null;
+    private const int UnderWayOf = 4; // faster than a quarter of its top speed: it is under way
     private const int ShutInOf = 10; // slower than a tenth of its top speed: it is shut in
 
     /// <summary>
@@ -738,8 +739,9 @@ public sealed partial class SpaceBattle
         if (x.Side != s.Side || x.Adrift) return false;
         // the bigger one keeps its way: a smaller friend gets out of it, or it brakes for that one and flies on
         if ((told.Goes || told.Kind == SpaceOrderKind.Attack) && x.Class.LengthMm < s.Class.LengthMm && !x.EnginesOut && x.JumpAt < 0) return !(Stuck(s) && s.MetBy == x.Id); // one that has held it up for three seconds does not get away: it goes round that one
-        // all of them set out at once: only those near by count, and those that lie in their places
-        if (Mates(x.Order, told) && (x.Plan != null || x.Search != null || _told.Contains(x.Id))) return Apart(s.M, x.M) > Clear(s, x) + NearMm;
+        // all of them set out at once: only those near by count, and those that lie in their places. Under way it is different: the bigger ones have their flights, and a small one keeps out of them (not in a formation, where all fly side by side)
+        bool keepsOut = told.Leader < 0 && x.Class.LengthMm > s.Class.LengthMm && x.Plan != null && s.M.Speed * UnderWayOf > s.Class.TopSpeed;
+        if (Mates(x.Order, told) && !keepsOut && (x.Plan != null || x.Search != null || _told.Contains(x.Id))) return Apart(s.M, x.M) > Clear(s, x) + NearMm;
         if ((told.Goes || told.Kind == SpaceOrderKind.Attack) && Clears(x, s)) return true;
         long d = Apart(s.M, x.M);
         if (x.YieldsTo == s.Id || x.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == s.Id) return d > Clear(s, x) + NearMm;
