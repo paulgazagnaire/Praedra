@@ -128,6 +128,8 @@ public sealed record SpaceParams
     public int EscortM { get; init; } = 1500;
     /// <summary>With no enemy in sight an escort flies this far ahead of its friend's bow; several spread out to both sides, so many degrees apart. Admiral (42). rule: m7-space-battle §8 (Escort)</summary>
     public int EscortAheadM { get; init; } = 2000;
+    /// <summary>So near its place lies to a friend with too little cover of its own: with the circle that a small ship flies round its place, the friend stays inside its CIWS. rule: m7-space-battle §8 (Escort), §14.16</summary>
+    public int EscortCoverM { get; init; } = 1000;
     public int EscortSpreadDegrees { get; init; } = 40;
     /// <summary>It keeps its place for a fight until its side has seen no enemy for so long. Admiral (47). rule: m7-space-battle §8 (Escort)</summary>
     public int EscortKeepTicks { get; init; } = 300;
