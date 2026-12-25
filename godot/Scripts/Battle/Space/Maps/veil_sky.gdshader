@@ -1,14 +1,14 @@
 // The Veil: a nebula far below the field, rose and violet with teal in the hollows its young stars have blown. Painted once (Veil.Paint); the picture lays its three depths over one another.
-shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+shader_type canvas_item;
+render_mode unshaded;
 #include "res://Scripts/Battle/Space/Maps/sky_common.gdshaderinc"
 uniform sampler2D paint_map : repeat_disable, filter_linear_mipmap; // r rose, g teal, b dust, a violet
 uniform sampler2D gas_map : repeat_enable, filter_linear_mipmap;    // SpaceLook.GasMap
 uniform float reach = 1.9;
-void vertex() { v_dir = sky_ray(VERTEX.xy, PROJECTION_MATRIX, INV_VIEW_MATRIX); POSITION = sky_place(VERTEX.xy); }
+void vertex() { VERTEX = half_place(UV); }
 vec2 uv(vec2 q) { return q / reach * 0.5 + 0.5; }
 void fragment() {
-	vec3 eye = CAMERA_POSITION_WORLD / UNIT, d = normalize(v_dir);
+	vec3 eye = look_from / UNIT, d = normalize(half_ray(SCREEN_UV));
 	vec2 q0 = layer(eye, d, 2600.0), q1 = layer(eye, d, 1300.0), q2 = layer(eye, d, 620.0);
 	float px = length(fwidth(q0)) * 0.7071;
 	vec4 g0 = texture(gas_map, q0 * 0.9), g1 = texture(gas_map, q1 * 1.7 + 0.31);
@@ -23,5 +23,5 @@ void fragment() {
 	c += vec3(0.050, 0.019, 0.105) * a.a * a.a * (0.4 + 1.2 * g0.x);
 	c += s * (1.0 - 0.75 * max(a.r, a.g));
 	c = c * exp(-dust * vec3(2.6, 3.4, 3.0)) + vec3(0.010, 0.0035, 0.008) * dust;
-	ALBEDO = sky_out(c, FRAGCOORD.xy);
+	COLOR = sky_out(c);
 }
