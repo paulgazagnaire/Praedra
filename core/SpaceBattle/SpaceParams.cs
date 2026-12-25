@@ -187,7 +187,7 @@ public sealed record SpaceParams
     /// <summary>A beam of this power or more holds a ship. Paul (2026-11-22). rule: m7-space-battle §22.1</summary>
     public int BeamMinPower { get; init; } = 6;
     /// <summary>From hull line to hull line, metres: so far it reaches; and one that holds lets go only beyond this share of that. Admiral (77), DEFAULT. rule: m7-space-battle §22.2, §22.5</summary>
-    public int BeamReachM { get; init; } = 3000;
+    public int BeamReachM { get; init; } = 4500;
     public int BeamLetsGoPercent { get; init; } = 110;
     /// <summary>So long it takes to take hold. Admiral (77). rule: m7-space-battle §22.2</summary>
     public int BeamHoldTicks { get; init; } = 30;

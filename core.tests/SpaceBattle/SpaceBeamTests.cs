@@ -90,7 +90,7 @@ public class SpaceBeamTests
         b.DrainEvents();
         if (why == BeamBlock.Broken) b.Ships[0].Systems[(int)SpaceSystem.HoldBeam] = SpaceDamage.Broken;
         if (why == BeamBlock.Gone) b.Ships[1].Gone = true;
-        var (x, y) = why == BeamBlock.Rock ? Behind(scene) : (0, 6500);
+        var (x, y) = why == BeamBlock.Rock ? Behind(scene) : (0, 7400);
         if (why is BeamBlock.Reach or BeamBlock.Rock) Put(b.Ships[1], x, y);
         b.Step();
         Assert.Equal((BeamStep.Lost, why), b.DrainEvents().OfType<BeamChanged>().Select(e => (e.What, e.Why)).First());

@@ -78,7 +78,7 @@ FieldStaysTicks,300,DEFAULT,"m7-space-battle §21.2 (how long a field that went 
 FieldSightPercent,150,Admiral,"m7-space-battle §21.3 (77-ground-and-specials B: seen at 1.5 times the distance)"
 FieldHintTicks,100,Today,"m7-space-battle §21.3 (old sheet §15.4: the direction is told anew every 10 s)"
 BeamMinPower,6,Paul,"m7-space-battle §22.1 (2026-11-22: only Hold beams of power 6 and more hold a ship)"
-BeamReachM,3000,Admiral,"m7-space-battle §22.2 (77-ground-and-specials C: about 3 km)"
+BeamReachM,4500,Specials lead,"m7-space-battle §22.2 (the guns of the two ships that carry it reach 4.7 km; 77-ground-and-specials C said about 3 km)"
 BeamLetsGoPercent,110,DEFAULT,"m7-space-battle §22.5 (so that it does not blink at the end of its reach)"
 BeamHoldTicks,30,Admiral,"m7-space-battle §22.2 (77-ground-and-specials C: 3 s)"
 BeamDragMps,30,Admiral,"m7-space-battle §22.3 (77-ground-and-specials C)"
