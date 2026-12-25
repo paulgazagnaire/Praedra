@@ -11,20 +11,21 @@ namespace PraedraViewer.Battle.Space;
 /// <summary>What the page before the battle says about a place or a class: data/design/space-page.csv. rule: 78-before-and-after-the-battle B</summary>
 public sealed class SpacePage
 {
-    public sealed record Place(string Id, string Words, Color Gas, Color Solid, string Look);
+    /// <summary>A place: one line for the player, and its colours on the chart: the ground's, the one against it, the clouds' and the stones'.</summary>
+    public sealed record Place(string Id, string Words, Color Ground, Color Against, Color Gas, Color Solid);
     readonly Dictionary<string, Place> _places = new(StringComparer.Ordinal); readonly Dictionary<string, string> _classes = new(StringComparer.Ordinal);
     public static SpacePage Load(string design)
     {
-        var page = new SpacePage(); var t = CsvTable.Load(System.IO.Path.Combine(design, "space-page.csv")); t.Require("kind", "id", "words", "gas", "solid", "look", "source");
+        var page = new SpacePage(); var t = CsvTable.Load(System.IO.Path.Combine(design, "space-page.csv")); t.Require("kind", "id", "words", "ground", "against", "gas", "solid", "source");
         for (int r = 0; r < t.RowCount; r++)
         {
             string id = t.Get(r, "id").Trim(), words = t.Get(r, "words").Trim();
-            if (t.Get(r, "kind").Trim() == "class") page._classes[id] = words; else page._places[id] = new Place(id, words, new Color(t.Get(r, "gas").Trim()), new Color(t.Get(r, "solid").Trim()), t.Get(r, "look").Trim());
+            if (t.Get(r, "kind").Trim() == "class") page._classes[id] = words; else page._places[id] = new Place(id, words, Ink("ground"), Ink("against"), Ink("gas"), Ink("solid")); Color Ink(string of) => new(t.Get(r, of).Trim());
         }
         return page;
     }
     /// <summary>A place nobody has written down here yet has its own words and quiet colours.</summary>
-    public Place Of(string id) => _places.GetValueOrDefault(id) ?? new Place(id, "", Look.Accent, Look.Text, "rock");
+    public Place Of(string id) => _places.GetValueOrDefault(id) ?? new Place(id, "", new("4d6a8a"), new("b8c2e0"), new("8fa6c8"), new("9aa6c4"));
     public string Class(string name) => _classes.GetValueOrDefault(name) ?? "";
 }
 

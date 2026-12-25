@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using Godot;
 using Rules = Praedra.Core.SpaceBattle;
 
@@ -11,8 +12,8 @@ namespace PraedraViewer.Battle.Space;
 /// <summary>How the page before the battle looks: no boxes, a shade behind the words that dissolves into dots, Pixel Operator 16 with names in 32, icons before words, a line only round what is a button. rule: 78-before-and-after-the-battle A, B</summary>
 public partial class SpaceBefore
 {
-    const float Edge = 16, Tiny = 50, TinyStep = 56, RightWide = 360, RowHigh = 24, FleetHigh = 44 + Rules.SpaceFleet.MostShips * RowHigh + 8 + 2 * RowHigh; static readonly Color White = new("e6eaf6"), Dim = Look.Soft;
-    float ChartSize => MathF.Floor(Math.Clamp(Size.Y - 128 - 100, 200, 560)); float Mid => Size.X / 2;
+    const float Edge = 16, Tiny = 72, TinyStep = 80, RightWide = 360, RowHigh = 24, FleetHigh = 44 + Rules.SpaceFleet.MostShips * RowHigh + 8 + 2 * RowHigh; static readonly Color White = new("e6eaf6"), Dim = Look.Soft;
+    float TinyTop => Size.Y - 2 * TinyStep - 8; float ChartSize => MathF.Floor(Math.Clamp(TinyTop - 30 - 112, 200, 640)); float Mid => Size.X / 2; Vector2 ChartMid => new(MathF.Round(Mid), 112 + MathF.Round(ChartSize / 2));
     (int Side, ulong At) _full; Texture2D _left, _right;
 
     // ---------------------------------------------------------------- the ground everything stands on
@@ -31,6 +32,8 @@ public partial class SpaceBefore
     void Put(string text, float x, float y, Color ink, int size = 16) => DrawString(Face, new Vector2(MathF.Round(x), MathF.Round(y + Face.GetAscent(size))), text, HorizontalAlignment.Left, -1, size, ink);
     void Centred(string text, float x, float y, Color ink, int size = 16) => Put(text, x - Wide(text, size) / 2, y, ink, size);
     void ToRight(string text, float x, float y, Color ink, int size = 16) => Put(text, x - Wide(text, size), y, ink, size);
+    /// <summary>The nearest whole pixel of the screen.</summary>
+    Vector2 Whole(Vector2 at) => (at * Per).Round() / Per;
     static string N(long n) => n.ToString("#,0", CultureInfo.InvariantCulture);
     void Take(string name, Rect2 box, Action press, Action twice = null) => _spots.Add(new Spot(name, box, press, twice));
 
@@ -47,8 +50,8 @@ public partial class SpaceBefore
 
     public override void _Draw()
     {
-        _spots.Clear(); var place = _page.Of(_now.Place); _shade.SetShaderParameter("page", Size); _shade.SetShaderParameter("dot", (float)Dots); _shade.SetShaderParameter("per", Per); _shade.SetShaderParameter("gas", new Vector3(place.Gas.R, place.Gas.G, place.Gas.B)); _shade.SetShaderParameter("solid", new Vector3(place.Solid.R, place.Solid.G, place.Solid.B));
-        Fights(); Middle(place); float room = Size.Y - 92 - 44 - 14 - 2 * FleetHigh, gap = Math.Clamp(room, 8, 48), second = 14 + FleetHigh + gap; One(14, _now.Side); One(second, 1 - _now.Side); Enemy(second + FleetHigh + 12); Below(); Tip();
+        _spots.Clear(); var place = _page.Of(_now.Place); _shade.SetShaderParameter("page", Size); _shade.SetShaderParameter("dot", (float)Dots); _shade.SetShaderParameter("per", Per); _shade.SetShaderParameter("gas", new Vector3(place.Ground.R, place.Ground.G, place.Ground.B)); _shade.SetShaderParameter("solid", new Vector3(place.Solid.R, place.Solid.G, place.Solid.B));
+        Plan(); Fights(); Middle(place); float room = Size.Y - 92 - 44 - 14 - 2 * FleetHigh, gap = Math.Clamp(room, 8, 48), second = 14 + FleetHigh + gap; One(14, _now.Side); One(second, 1 - _now.Side); Enemy(second + FleetHigh + 12); Below(); Tip();
     }
 
     // ---------------------------------------------------------------- left: the fights
@@ -63,8 +66,26 @@ public partial class SpaceBefore
         float y = 70, high = Math.Min(56, MathF.Floor((Size.Y - 176 - y - 12) / rows.Count)); bool two = high >= 42;
         for (int i = 0; i < rows.Count; i++)
         {
-            var r = rows[i]; bool over = Over(r.Name); var box = new Rect2(0, y, 340, high); if (r.On) DrawRect(new Rect2(0, y, 3, two ? 42 : 22), Ui.You); Put(r.Title, Edge, y + 2, r.On || over ? White : Look.Text); if (two) Put(Short(r.Words, 330), Edge, y + 20, over ? Look.Text : Look.Muted); Take(r.Name, box, r.Press, r.Twice); y += high; if (i == 1) { DrawRect(new Rect2(Edge, y - 2, 300, 1), Look.Line); y += 10; }
+            var r = rows[i]; if (_plan != null && y + high > PlanTop - 6) break; bool over = Over(r.Name); var box = new Rect2(0, y, 340, high); if (r.On) DrawRect(new Rect2(0, y, 3, two ? 42 : 22), Ui.You); Put(r.Title, Edge, y + 2, r.On || over ? White : Look.Text); if (two) Put(Short(r.Words, 330), Edge, y + 20, over ? Look.Text : Look.Muted); Take(r.Name, box, r.Press, r.Twice); y += high; if (i == 1) { DrawRect(new Rect2(Edge, y - 2, 300, 1), Look.Line); y += 10; }
         }
+    }
+    // ---------------------------------------------------------------- left, below: the ship under the pointer
+
+    const int PlanLong = 320, PlanWide = 96, PlanHigh = 236; float PlanTop => Size.Y - 176 - PlanHigh;
+    Rules.SpaceClass _plan; readonly HashSet<string> _planned = new(StringComparer.Ordinal); readonly System.Collections.Concurrent.ConcurrentDictionary<string, SpaceIcons.Plan> _plans = new(StringComparer.Ordinal);
+    /// <summary>A ship from above is worked out beside the window, once for each class; those of the two fleets before anybody asks.</summary>
+    void Sketch(string cls)
+    {
+        if (_planned.Add(cls)) _sketching = _sketching.ContinueWith(_ => { try { _plans[cls] = SpaceIcons.From(SpaceShips.Get(cls), PlanLong, PlanWide); } catch (Exception e) { GD.PushWarning($"no picture of the {cls}: {e.Message}"); } Callable.From(() => { if (IsInstanceValid(this)) QueueRedraw(); }).CallDeferred(); });
+    }
+    Task _sketching = Task.CompletedTask;
+    /// <summary>The class the pointer is on, in either fleet or in what a side has: seen from above, what it is good for, and its numbers. It stands over the last lines of the list, which make room for it.</summary>
+    void Plan()
+    {
+        var at = _over.Split(' ', 3); string cls = at is ["add", _, _] ? at[2] : at is ["ship", _, _] && _now.Fleets[at[1][0] - '0'].Ships is var ships && int.Parse(at[2]) is var i && i < ships.Length ? ships[i].Class : null; _plan = cls == null ? null : _data[cls]; if (_plan == null) return; var c = _plan; bool you = c.Side == _now.Side; float y = PlanTop, right = Edge + PlanLong;
+        Sketch(cls);
+        Put(cls, Edge, y, you ? Ui.You : Ui.Enemy, 32); Icon(cls, false, c.Side == 0, right - 32, y + 12, you ? Ui.You : Ui.Enemy, flip: !you); if (_plans.TryGetValue(cls, out var plan)) { var size = plan.Of.GetSize(); DrawTextureRect(plan.Of, new Rect2((new Vector2(Edge + PlanLong / 2, y + 44 + PlanWide / 2) - size / 2).Round(), size), false); }
+        float line = y + 44 + PlanWide + 10; Put(_page.Class(cls), Edge, line, Look.Text); line += 24; float x = Edge; foreach (var (what, much) in new (string, long)[] { ("Hull", c.HullMilli / 1000), ("Shield", c.ShieldMilli / 1000), ("Squadrons", c.Hangar), ("Strength", c.Worth) }) if (much > 0 || what is "Shield") { Put(what, x, line, Look.Muted); x += Wide(what) + 6; Put(N(much), x, line, White); x += Wide(N(much)) + 16; }
     }
     static string Short(string text, float room) { if (Wide(text) <= room) return text; while (text.Length > 0 && Wide(text + "...") > room) text = text[..^1]; return text.TrimEnd() + "..."; }
 
@@ -72,17 +93,21 @@ public partial class SpaceBefore
 
     void Middle(SpacePage.Place place)
     {
-        int which = Array.FindIndex(_places, p => p.Id == _now.Place); var map = _places[which]; Centred(map.Title, Mid, 8, White, 48); Centred(place.Words == "" ? SpaceMap.Of(map.Id).Words : place.Words, Mid, 62, Look.Text); Centred($"{which + 1} of {_places.Length}", Mid, 84, Look.Muted);
+        int which = Array.FindIndex(_places, p => p.Id == _now.Place); var map = _places[which]; float size = ChartSize; var ground = _grounds[map.Id];
+        if (_charts.TryGetValue((map.Id, true), out var chart)) { var wide = chart.GetSize() / Fine; DrawTextureRect(chart, new Rect2(Whole(ChartMid - wide / 2), wide), false); }
+        Centred(map.Title, Mid, 8, White, 48); Centred(place.Words == "" ? SpaceMap.Of(map.Id).Words : place.Words, Mid, 62, Look.Text); Centred($"{which + 1} of {_places.Length}", Mid, 84, Look.Muted);
         float aside = Math.Max(184, _places.Max(p => Wide(p.Title, 48)) / 2 + 24); /* the same for all places: the next click hits the arrow again */ foreach (var (name, x, pic, step) in new[] { ("before", MathF.Round(Mid - aside - 16), _left, -1), ("next", MathF.Round(Mid + aside), _right, 1) }) { DrawTextureRect(pic, new Rect2(x, 26, 16, 28), false, Over(name) ? White : Look.Text); Take(name, new Rect2(x - 22, 10, 60, 60), () => Place(step)); }
-        float size = ChartSize, top = 110; var ground = _grounds[map.Id]; var at = new Vector2(MathF.Round(Mid - size / 2), top); if (_charts.TryGetValue((map.Id, true), out var chart)) DrawTextureRect(chart, new Rect2(at, size, size), false);
+        
         for (int side = 0; side < 2; side++) // yours always comes from the near end
         {
-            var ink = side == 0 ? Ui.You : Ui.Enemy; var p = at + Vector2.One * size / 2 + SpaceBeforeChart.Start(ground, side, size); float up = side == 0 ? -1 : 1; if (p.Y < at.Y + size / 2 != (side == 1)) up = -up; float slow = 0; for (int row = 0; row < 7; row++) DrawRect(new Rect2(MathF.Round(p.X) - row * 2 - 1, MathF.Round(p.Y) - up * row * 2 + slow, 4 * row + 2, 2), ink);
+            var ink = side == 0 ? Ui.You : Ui.Enemy; var s = ground.Sides[side]; var p = ChartMid + new Vector2(s.X, -s.Y) * (size / 2 / ground.RadiusMm); float up = side == 0 ? -1 : 1; if (p.Y < ChartMid.Y != (side == 1)) up = -up; float slow = 0; for (int row = 0; row < 7; row++) DrawRect(new Rect2(MathF.Round(p.X) - row * 2 - 1, MathF.Round(p.Y) - up * row * 2 + slow, 4 * row + 2, 2), ink);
             for (int k = 1; k <= 3; k++) for (int d = -k; d <= k; d++) if (((d + k) & 1) == 0) DrawRect(new Rect2(MathF.Round(p.X) + d * 4 - 1, MathF.Round(p.Y) - up * (14 + k * 5), 2, 2), ink with { A = 0.7f - k * 0.17f });
         }
-        float left = MathF.Round(Mid - _places.Length * TinyStep / 2), low = Size.Y - 70; for (int i = 0; i < _places.Length; i++)
+        int row1 = Math.Max(6, (_places.Length + 1) / 2); for (int i = 0; i < _places.Length; i++)
         {
-            var box = new Rect2(left + i * TinyStep, low, TinyStep, TinyStep); string name = $"place {_places[i].Id}", id = _places[i].Id; bool on = i == which, over = Over(name); if (on) { DrawRect(box, new Color(0.106f, 0.192f, 0.286f, 0.6f)); Frame(box, Ui.You); } if (_charts.TryGetValue((id, false), out var tiny)) DrawTextureRect(tiny, new Rect2(box.Position + Vector2.One * (TinyStep - Tiny) / 2, Tiny, Tiny), false, Colors.White with { A = on || over ? 1 : 0.72f }); Take(name, box, () => Go(id)); if (over && !on) Centred(_places[i].Title, box.GetCenter().X, low - 22, Look.Text);
+            int down = i / row1, many = Math.Min(row1, _places.Length - down * row1); var box = new Rect2(MathF.Round(Mid - many * TinyStep / 2) + i % row1 * TinyStep, TinyTop + down * TinyStep, TinyStep, TinyStep); string name = $"place {_places[i].Id}", id = _places[i].Id; bool on = i == which, over = Over(name);
+            if (_charts.TryGetValue((id, false), out var tiny)) { var wide = tiny.GetSize() / Fine; DrawTextureRect(tiny, new Rect2(Whole(box.GetCenter() - wide / 2), wide), false, on || over ? Colors.White : new Color(0.74f, 0.74f, 0.8f)); }
+            if (on || over) DrawArc(box.GetCenter(), Tiny / 2 + 2, 0, MathF.Tau, 72, on ? Ui.You : Look.Muted, on ? 2 : 1, true); Take(name, box, () => Go(id)); if (over && !on) Centred(_places[i].Title, Mid, TinyTop - 24, White);
         }
     }
 
@@ -104,7 +129,7 @@ public partial class SpaceBefore
         var all = _data.Classes.Where(c => c.Side == side && c.Size != Praedra.Core.Battle.SizeClass.Fighter && PixelIcons.Unit(UnitIcon.Kind.Ship, hand, 1, c.Name) != null).OrderBy(c => c.Troops > 0 && c.Batteries.IsEmpty || c.Small && c.Troops > 0).ThenByDescending(c => c.Cost).ThenBy(c => c.Name, StringComparer.Ordinal).ToArray(); int across = 8; float each = RightWide / across;
         for (int i = 0; i < all.Length; i++)
         {
-            var c = all[i]; string name = $"add {side} {c.Name}"; var box = new Rect2(left - 4 + i % across * each, y + i / across * RowHigh, each, RowHigh); bool over = Over(name); Icon(c.Name, false, hand, box.Position.X + 4, box.Position.Y + 6, ink, over ? 1 : 0.62f, !hand); Take(name, box, () => Add(side, c.Name)); if (over) { DrawRect(new Rect2(box.Position + new Vector2(4, RowHigh - 2), each - 8, 1), White); Say($"{c.Name}. {_page.Class(c.Name)} Strength {N(c.Worth)}, costs {N(c.Cost)}.", box.Position.Y); }
+            var c = all[i]; string name = $"add {side} {c.Name}"; var box = new Rect2(left - 4 + i % across * each, y + i / across * RowHigh, each, RowHigh); bool over = Over(name); Icon(c.Name, false, hand, box.Position.X + 4, box.Position.Y + 6, ink, over ? 1 : 0.62f, !hand); Take(name, box, () => Add(side, c.Name)); if (over) DrawRect(new Rect2(box.Position + new Vector2(4, RowHigh - 2), each - 8, 1), White);
         }
     }
     /// <summary>What the thing under the pointer is, in one line to the left of the fleets.</summary>
@@ -117,7 +142,7 @@ public partial class SpaceBefore
     void Cloud(Rect2 box)
     {
         var dark = new Color(0.035f, 0.043f, 0.067f, 0.94f); DrawRect(box, dark); int ring = 8; int x0 = (int)(box.Position.X / 2) - ring, x1 = (int)(box.End.X / 2) + ring, y0 = (int)(box.Position.Y / 2) - ring, y1 = (int)(box.End.Y / 2) + ring;
-        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { var p = new Vector2(x * 2, y * 2); if (box.HasPoint(p)) continue; float d = (p - p.Clamp(box.Position, box.End)).Length() / (ring * 2); if (1 - d > SpaceBeforeChart.Dot(x, y)) DrawRect(new Rect2(p, 2, 2), dark); }
+        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { var p = new Vector2(x * 2, y * 2); if (box.HasPoint(p)) continue; float d = (p - p.Clamp(box.Position, box.End)).Length() / (ring * 2); if (1 - d > (SpaceIcons.Sieve(x, y) + 0.5f) / 64) DrawRect(new Rect2(p, 2, 2), dark); }
     }
 
     void Enemy(float y)
@@ -136,7 +161,7 @@ public partial class SpaceBefore
     {
         float y = Size.Y - 164; void Row(string label, string what, (string Text, bool On, Action Press)[] keys) { Put(label, Edge, y + 6, Look.Muted); float x = Edge + 92; for (int i = 0; i < keys.Length; i++) { float wide = MathF.Round(Wide(keys[i].Text)) + 26; Push($"{what} {i}", keys[i].Text, new Rect2(x, y, wide, 32), keys[i].On, keys[i].Press); x += wide + 3; } y += 40; }
         Row("You lead", "lead", new[] { "The Hand", "The Collective" }.Select((t, i) => (t, _now.Side == i, (Action)(() => Lead(i)))).ToArray()); Row("You", "comes", new[] { "Defend", "Attack", "Both arrive" }.Select((t, i) => (t, (int)_now.Comes == i, (Action)(() => Comes((SpaceChoice.Role)i)))).ToArray()); if (Raid) Put("The enemy", Edge, y + 6, Look.Muted); if (Raid) Put("has a plan of its own", Edge + 92, y + 6, Look.Text); else Row("The enemy", "enemy", new[] { "Easy", "Normal", "Hard" }.Select((t, i) => (t, (int)_now.Grade == i, (Action)(() => Grade((Rules.AdmiralGrade)i)))).ToArray());
-        float x = Edge; foreach (var (name, text, key, press) in new (string, string, string, Action)[] { ("back", "Back", "Esc", () => Back?.Invoke()), ("help", "Controls", "", Help) }) { bool over = Over(name); Put(text, x, Size.Y - 32, over ? White : Look.Text); float wide = Wide(text); if (key != "") { Put(key, x + wide + 8, Size.Y - 32, Dim); wide += 8 + Wide(key); } Take(name, new Rect2(x - 8, Size.Y - 38, wide + 16, 32), press); x += wide + 28; }
+        float x = Edge; foreach (var (name, text, key, press) in new (string, string, string, Action)[] { ("back", "Back", "Esc", () => Back?.Invoke()), ("help", "Controls", "", Help), ("old", "The old battle", "", () => Old?.Invoke()) }) { bool over = Over(name); Put(text, x, Size.Y - 32, over ? White : Look.Text); float wide = Wide(text); if (key != "") { Put(key, x + wide + 8, Size.Y - 32, Dim); wide += 8 + Wide(key); } Take(name, new Rect2(x - 8, Size.Y - 38, wide + 16, 32), press); x += wide + 28; }
         var go = new Rect2(Size.X - Edge - RightWide, Size.Y - 76, RightWide, 62); bool ready = _now.Ready; Push("start", ready ? "To battle" : "Both sides need a ship", go, ready, Start, ready ? 32 : 16); if (ready) ToRight("Enter", go.End.X - 10, go.End.Y - 24, Look.Muted);
     }
 }
