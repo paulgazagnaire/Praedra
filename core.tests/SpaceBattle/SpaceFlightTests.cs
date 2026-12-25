@@ -15,8 +15,23 @@ public class SpaceFlightTests
         string dir = Path.Combine(TestData.RepoRoot, "core", "SpaceBattle");
         var bad = new Regex(@"\b(float|double|decimal|Math\.(Sin|Cos|Tan|Atan|Atan2|Sqrt|Pow|Round|Floor)|MathF|System\.Random|new Random|DateTime|Stopwatch|Guid|Environment|Godot)\b");
         foreach (string file in Directory.GetFiles(dir, "*.cs"))
-            foreach (string line in File.ReadLines(file))
+            foreach (string line in File.ReadLines(file).Where(l => !l.Contains("root = (ulong)Math.Sqrt((double)v);"))) // the one first guess that whole numbers put right: the test after this one
                 Assert.False(bad.IsMatch(Regex.Replace(line, "//.*", "")), $"{Path.GetFileName(file)}: {line.Trim()}");
+    }
+
+    // m7-space-battle T1: the root is the whole-number one, whatever the processor's first guess was
+    [Fact]
+    public void RootsAreWholeAndRoundedDown()
+    {
+        void Holds(long v) { long r = SpaceMath.Root(v); Assert.True((UInt128)(ulong)r * (ulong)r <= (ulong)v && (UInt128)(ulong)(r + 1) * (ulong)(r + 1) > (ulong)v, $"{v}: {r}"); }
+        for (long v = 0; v < 100_000; v++) Holds(v);
+        var rng = new GameRng(1);
+        for (int k = 0; k < 200_000; k++)
+        {
+            long r = (long)rng.NextInt(1, int.MaxValue) + rng.NextInt(0, 890_000_000); // up to the root of the largest number
+            Holds(r * r); Holds(r * r - 1); Holds(r * r + 1);
+        }
+        Holds(long.MaxValue); Holds(long.MaxValue - 1);
     }
 
     // m7-space-battle T2

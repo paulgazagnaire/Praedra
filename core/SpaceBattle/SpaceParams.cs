@@ -45,6 +45,11 @@ public sealed record SpaceParams
 
     /// <summary>Clear space of a ship, across. Brief (audit 4). rule: m7-space-battle §6.1</summary>
     public int ClearSpaceM { get; init; } = 1000;
+    /// <summary>
+    /// How far apart the middles of two ships always stay: the clear space, or half of both lengths together when that is more, so that nobody flies through the hull of a very long one however
+    /// the two lie. rule: m7-space-battle §6.1
+    /// </summary>
+    internal long ClearMm(SpaceClass a, SpaceClass b) => Math.Max(ClearSpaceM * 1000L, (a.LengthMm + b.LengthMm) / 2);
     /// <summary>Room to a rock beyond half the ship's length. DEFAULT. rule: m7-space-battle §6.2</summary>
     public int RockMarginM { get; init; } = 50;
 
@@ -145,7 +150,7 @@ public sealed record SpaceParams
     public int KeepTargetTicks { get; init; } = 50;
     /// <summary>The target score counts the damage of so many seconds. Today. rule: m7-space-battle §11.7</summary>
     public int TargetHorizonS { get; init; } = 10;
-    /// <summary>Heavy shells only; the other guns land in the tick they fire. Brief (G4). rule: m7-space-battle §12.4</summary>
+    /// <summary>Heavy shells; pulse guns land in the tick they fire. Brief (G4). rule: m7-space-battle §12.4</summary>
     public int ShellSpeedMps { get; init; } = 1100;
     /// <summary>A miss passes this far off the bow or the stern. Brief (G8). rule: m7-space-battle §12.3</summary>
     public int MissMinM { get; init; } = 50;
@@ -169,6 +174,8 @@ public sealed record SpaceParams
     public int EdgeM { get; init; } = 300;
     /// <summary>So long its jump drive counts down before it is gone. Brief. rule: m7-space-battle §19.2</summary>
     public int JumpTicks { get; init; } = 150;
+    /// <summary>In the battle after a chase no hunted ship can jump for so long from the start: its drives are still hot. Admiral (board, 23:38). rule: m7-pursuit §C4</summary>
+    public int HotDriveTicks { get; init; } = 2100;
     /// <summary>A field generator holds after so long. Admiral (77). rule: m7-space-battle §21.2</summary>
     public int FieldBuildTicks { get; init; } = 50;
     /// <summary>One that went on by itself stays on for so long after the last enemy seen to leave. DEFAULT. rule: m7-space-battle §21.2</summary>
@@ -197,6 +204,12 @@ public sealed record SpaceParams
     public int ContactStaysTicks { get; init; } = 100;
     /// <summary>A Passive ship with dark engines is seen from so far, per cent of what is usual. Admiral. rule: m7-space-battle §24.5</summary>
     public int QuietPercent { get; init; } = 75;
+    /// <summary>So long nobody has fired in this battle and nobody sees or hears an enemy: the attackers' edge begins to move in. 0 = never. Admiral (77). rule: m7-space-battle §27.1</summary>
+    public int HidingTicks { get; init; } = 900;
+    /// <summary>It moves so fast, metres a second. Admiral (77: 500 m every 10 seconds). rule: m7-space-battle §27.2</summary>
+    public int FrontMps { get; init; } = 50;
+    /// <summary>All guns of a side hit harder by the leadership of its Admiral divided by this, per cent. Today: AdmiralFighterStep. rule: m7-space-battle §28.2</summary>
+    public int AdmiralStep { get; init; } = 4;
     /// <summary>A formation flies at this share of the top speed of its slowest ship: what is left takes out small differences. DEFAULT. rule: m7-space-battle §25.3</summary>
     public int FormationPacePercent { get; init; } = 95;
     /// <summary>A target this many times as long as the ship itself, in hundredths, or longer, is too big. Admiral (77). rule: m7-space-battle §22.1</summary>
@@ -205,6 +218,32 @@ public sealed record SpaceParams
     public bool FightsOn { get; init; } = true;
     /// <summary>Nobody could hurt anybody for this long: the battle ends without a winner. Today. rule: m7-space-battle §15.2</summary>
     public int NoFightTicks { get; init; } = 300;
+
+    /// <summary>A squadron flies between this share of its top speed and all of it, and goes from the one to the other in so many ticks. Admiral (62 B3), DEFAULT. rule: m7-space-battle §14.2</summary>
+    public int FighterLeastPercent { get; init; } = 50;
+    public int FighterBurnTicks { get; init; } = 20;
+    /// <summary>What a squadron keeps free to rocks, to hull lines and to the edge. DEFAULT. rule: m7-space-battle §14.2</summary>
+    public int FighterRoomM { get; init; } = 100;
+    /// <summary>They leave their carrier one after the other, so many ticks apart. Admiral (62 B4). rule: m7-space-battle §14.3</summary>
+    public int LaunchGapTicks { get; init; } = 5;
+    /// <summary>The hull a squadron gets back in a second aboard. Today. rule: m7-space-battle §14.3</summary>
+    public int DockRepairPerSecond { get; init; } = 1;
+    /// <summary>A squadron that docks without all its torpedoes takes on new ones, in so many ticks. Admiral (62 B8). rule: m7-space-battle §14.3</summary>
+    public bool DockRearms { get; init; } = true;
+    public int RearmTicks { get; init; } = 300;
+    /// <summary>The ring it flies round a place. DEFAULT. rule: m7-space-battle §14.5</summary>
+    public int FighterRingM { get; init; } = 600;
+    /// <summary>The ring it flies round a friend, and how near to that friend it goes for an enemy squadron. Admiral (62 B10). rule: m7-space-battle §14.6</summary>
+    public int DefendRingM { get; init; } = 1000;
+    public int DefendReachM { get; init; } = 2500;
+    /// <summary>A squadron fires at what is so near to straight ahead. DEFAULT. rule: m7-space-battle §14.7</summary>
+    public int FighterGunDegrees { get; init; } = 12;
+    /// <summary>Torpedoes leave in pairs, so many ticks apart, the last one no nearer than this, and fly this fast: each is seen for 1.2 s at least. Admiral (62 B7), DEFAULT. rule: m7-space-battle §14.7</summary>
+    public int TorpedoPairTicks { get; init; } = 2;
+    public int TorpedoSpeedMps { get; init; } = 700;
+    public int TorpedoLastM { get; init; } = 850;
+    /// <summary>The rounds of CIWS and of a squadron's autocannons. Admiral (62 B12). rule: m7-space-battle §14.9</summary>
+    public int CiwsSpeedMps { get; init; } = 1100;
 
     /// <summary>Reads the data file; every value must be there exactly once, with its tag.</summary>
     public static SpaceParams Load(string designDir)

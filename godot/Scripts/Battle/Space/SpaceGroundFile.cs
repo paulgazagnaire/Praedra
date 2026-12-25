@@ -22,9 +22,10 @@ public static class SpaceGroundFile
 
     // ---------------------------------------------------------------- reading
 
-    /// <summary>"map:rings" is that place with the first battle's ships at its two starts; any other name is a set-up of space-scenes.csv.</summary>
-    public static Rules.SpaceScene Scene(string design, string setup)
+    /// <summary>A fight of space-fights.csv by its id; "map:rings" is that place with the first battle's ships at its two starts; any other name is a set-up of space-scenes.csv.</summary>
+    public static Rules.SpaceScene Scene(string design, string setup, Rules.SpaceData rules = null)
     {
+        if (rules != null && Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == setup) is { } fight) return fight.Scene(design, rules);
         if (!setup.StartsWith("map:", StringComparison.Ordinal)) return Rules.SpaceScene.Load(design, setup);
         var first = Rules.SpaceScene.Load(design, "first"); var ground = Rules.SpaceGround.Load(design, setup[4..]); if (ground.Id == SpaceMap.First) return first with { Name = ground.Id };
         // the four ships as they stand to each other in the first battle, turned to where this side looks
@@ -82,11 +83,15 @@ public static class SpaceGroundFile
         double lean = 0.5 * Math.Atan2(2 * xy, xx - yy); float ax = (float)Math.Cos(lean), ay = (float)Math.Sin(lean); var thick = inside.Where(i => deep[i] >= 20).ToArray(); if (thick.Length == 0) thick = inside.ToArray(); // what is thinner than 40 m stops nobody: the tips of splinters need no circle
         var open = inside.AsParallel().Where(i => thick.Any(j => { int x = i % w - j % w, y = i / w - j / w; return (x * x + y * y) * cell * cell <= deep[j] * deep[j]; })).OrderBy(i => i % w * ax + i / w * ay).ThenBy(i => i).ToList();
         bool Covers(int at, int i) { float far = (deep[at] + within * 0.95f) / cell; int x = i % w - at % w, y = i / w - at / w; return x * x + y * y <= far * far; }
-        while (open.Count > 0)
+        // three ways to choose, from either end or simply the one that covers most; then out goes what the others cover without it, and the shortest list wins
+        var lists = new List<int>[3]; System.Threading.Tasks.Parallel.For(0, 3, way =>
         {
-            int first = open[0]; var can = tries.Where(k => Covers(k, first)).Append(first).ToArray(); var gain = new int[can.Length]; System.Threading.Tasks.Parallel.For(0, can.Length, k => { int n = 0; foreach (int i in open) if (Covers(can[k], i)) n++; gain[k] = n; });
-            int best = can[Enumerable.Range(0, can.Length).MaxBy(k => (gain[k], deep[can[k]], -k))]; rounds.Add((low.X + (best % w + 0.5f) * cell, low.Y + (best / w + 0.5f) * cell, deep[best] + within * 0.45f)); open.RemoveAll(i => Covers(best, i));
-        }
+            var left = new List<int>(open); var took = new List<int>(); if (way == 1) left.Reverse();
+            while (left.Count > 0) { int first = left[0]; int best = tries.Where(k => way == 2 || Covers(k, first)).Append(first).AsParallel().Select(k => { int n = 0; foreach (int i in left) if (Covers(k, i)) n++; return (Gain: n, Deep: deep[k], Not: -k); }).Max().Not * -1; took.Add(best); left.RemoveAll(i => Covers(best, i)); }
+            var by = open.Select(i => took.Count(k => Covers(k, i))).ToArray(); foreach (int k in took.OrderBy(k => deep[k]).ToArray()) { bool needed = false; for (int q = 0; q < by.Length && !needed; q++) needed = by[q] == 1 && Covers(k, open[q]); if (needed) continue; took.Remove(k); for (int q = 0; q < by.Length; q++) if (Covers(k, open[q])) by[q]--; }
+            lists[way] = took;
+        });
+        foreach (int k in lists.OrderBy(l => l.Count).First()) rounds.Add((low.X + (k % w + 0.5f) * cell, low.Y + (k / w + 0.5f) * cell, deep[k] + within * 0.45f));
         return (rounds, wide, within);
     }
 }

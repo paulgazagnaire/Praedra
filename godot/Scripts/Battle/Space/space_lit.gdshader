@@ -12,6 +12,7 @@ uniform float lamps[8];           // how bright the lamps of each eighth of the 
 uniform float long_half = 1.0;    // half its length (units)
 uniform float there = 1.0;
 uniform float through = 1e6;
+uniform float past = -1e6;
 uniform float pale = 0.0;
 #include "res://Scripts/Battle/Space/space_guns.gdshaderinc"
 #endif
@@ -33,7 +34,7 @@ void fragment() {
 #endif
 	float on = v_p.z > mouth_from ? engines_on : 1.0;
 #ifdef WAR
-	if (there < 1.0 && bayer4(FRAGCOORD.xy) >= there || v_p.z > through) discard;
+	if (there < 1.0 && bayer4(FRAGCOORD.xy) >= there || v_p.z > through || v_p.z < past) discard;
 	if (v_p.z > mouth_from && mouth_n > 0) {
 		float least = 1e9;
 		for (int i = 0; i < mouth_n; i++) { float d = distance(v_p.xy, mouths[i].xy); if (d < least) { least = d; on = engines_on * mouths[i].w; } }

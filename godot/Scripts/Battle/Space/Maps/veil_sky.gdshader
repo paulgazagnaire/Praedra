@@ -3,6 +3,7 @@ shader_type canvas_item;
 render_mode unshaded;
 #include "res://Scripts/Battle/Space/Maps/sky_common.gdshaderinc"
 uniform sampler2D paint_map : repeat_disable, filter_linear_mipmap; // r rose, g teal, b dust, a violet
+uniform sampler2D wall_map : repeat_disable, filter_linear_mipmap;  // the far wall in the east: r how much, g its rim, b its folds, a which colour the rim has
 uniform sampler2D gas_map : repeat_enable, filter_linear_mipmap;    // SpaceLook.GasMap
 uniform float reach = 1.9;
 void vertex() { VERTEX = half_place(UV); }
@@ -23,5 +24,9 @@ void fragment() {
 	c += vec3(0.050, 0.019, 0.105) * a.a * a.a * (0.4 + 1.2 * g0.x);
 	c += s * (1.0 - 0.75 * max(a.r, a.g));
 	c = c * exp(-dust * vec3(2.6, 3.4, 3.0)) + vec3(0.010, 0.0035, 0.008) * dust;
+	vec4 w = texture(wall_map, uv(q1 * 0.94 + bend * 0.35)); // nearer than the glow, so it slides before it
+	vec3 rim = mix(vec3(0.16, 0.62, 0.60), vec3(1.00, 0.24, 0.47), smoothstep(0.35, 0.85, w.a)); rim = mix(rim, vec3(0.46, 0.34, 0.98), 0.8 * smoothstep(0.25, 0.0, abs(w.a - 0.55))); // from teal through violet to rose
+	vec3 wall = vec3(0.0040, 0.0020, 0.0060) + (vec3(0.012, 0.004, 0.016) + rim * 0.030) * w.b * w.b * (0.35 + 1.4 * g1.y) + rim * w.g * w.g * (0.8 + 1.8 * g1.z);
+	c = mix(c, wall, w.r);
 	COLOR = sky_out(c);
 }

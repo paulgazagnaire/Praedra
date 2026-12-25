@@ -1,0 +1,34 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+// Top middle: who is winning (70-the-battle-screen, B1). The clock between two rows of class icons, the player's left and the enemy's right, the biggest nearest the clock, and under each row what is left of that side's strength.
+// A ship that is gone stays as a dim icon; one the player has never seen is not there. A click brings the camera, two fingers give the order they would give on the ship itself.
+public partial class SpaceCommand
+{
+    const float Step1 = 38, From1 = 32; Rect2 _clockBox; string _stopFor = ""; /* why the battle has stopped by itself */ // points: from icon to icon, from the middle to the first one
+
+    /// <summary>The player knows that this ship is here.</summary>
+    bool Met(int ship) => Yours(ship) || _view.Ship(ship) != null || _view.Marks.Any(m => m.Id == ship) || _lastSeen.ContainsKey(ship) || _away.Contains(ship) || _log.Deaths.Any(d => d.Ship == ship);
+
+    void WriteBalance(SpacePane p)
+    {
+        float mid = MathF.Round(Wide.X / 2); bool stands = _host.Paused && !Over; int at = Math.Max(0, (int)_clock); p.Words(mid, 12, $"{at / 60}:{at % 60:00}", stands ? Amber : Bright, middle: true); if (!stands) _stopFor = ""; _waitsFor = !stands ? "" : _stopFor + (_begun ? "Space goes on" : "Space starts"); float under = 46; foreach (string line in new[] { _waitsFor, KeepsUs() }) if (line != "") { p.Words(mid, under, line, Amber, middle: true); under += High1; } under += WriteHot(p, mid, under); _clockBox = new Rect2(mid - 30, 6, 60, stands ? 62 : 30); p.Spots.Add(new(_clockBox, "clock", 0)); var ask = new Rect2(Wide.X - 34, 6, 30, 30); if (!Over) { p.Words(ask.GetCenter().X, 12, "?", ask.HasPoint(Pointer) ? Bright : Look.Muted, middle: true); p.Spots.Add(new(ask, "help", 0)); }
+        float most = 0; foreach (bool own in new[] { true, false })
+        {
+            var ships = _log.Ships.Where(s => s.Hand == own && Met(s.Id)).OrderByDescending(s => s.Length).ThenBy(s => s.Id).ToArray(); if (ships.Length == 0) continue; float step = Math.Min(Step1, 330f / ships.Length), wide = step * ships.Length, whole = 0, left = 0; most = Math.Max(most, wide);
+            for (int i = 0; i < ships.Length; i++)
+            {
+                var k = ships[i]; var c = _view.Data[k.Class]; var now = _view.Ship(k.Id); bool gone = _away.Contains(k.Id) || _log.Deaths.Any(d => d.Ship == k.Id); whole += c.HullMilli + c.ShieldMilli; if (!gone) left += now != null ? now.Hull + now.Shield : LastHull(k.Id) * c.HullMilli + c.ShieldMilli;
+                var box = new Rect2(own ? mid - From1 - (i + 1) * step : mid + From1 + i * step, 6, step, 38); var of = SpaceIcons.Class(k.Class, own ? "you" : "enemy"); bool hot = k.Id == _edgeOver || k.Id == _under; float dark = gone ? 0.28f : now == null ? 0.6f : now.Hull < c.HullMilli * Dying && _real % 0.8f > 0.5f ? 0.25f : 1;
+                if (hot) p.Fill(box.Position.X + 2, 9, step - 4, 26, Look.Line); p.Picture(box.GetCenter().X - of.GetWidth() / 2f, 14, of, 1, dark, !own); p.Spots.Add(new(box, "ship", k.Id));
+            }
+            float full = MathF.Round(wide * left / Math.Max(1, whole)); p.Fill(own ? mid - From1 - wide : mid + From1, 38, wide, 3, Look.Line); if (full > 0) p.Fill(own ? mid - From1 - full : mid + From1, 38, full, 3, own ? Ui.You : Ui.Enemy);
+        }
+        p.Box = new Rect2(mid - From1 - most, 6, 2 * (From1 + most), 38); p.Dark = new Rect2(mid - From1 - most + 40, -10, 2 * (From1 + most) - 80, under > 46 ? under - 18 : 20); p.Fades = new Vector4(130, 0, 130, under > 46 ? 50 : 64);
+    }
+}

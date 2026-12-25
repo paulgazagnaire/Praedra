@@ -90,14 +90,14 @@ internal sealed class AttackFlights
         (long X, long Y) place;
         int k = 0;
         do place = s.Attack.Post.At(friend, s.Attack.Threat, k += AheadStep);
-        while (k < EscortAhead && (SpaceMath.Length(place.X - m.Xmm, place.Y - m.Ymm) * 1000 > top * k || RunsOver(friend, place, k)));
+        while (k < EscortAhead && (SpaceMath.Length(place.X - m.Xmm, place.Y - m.Ymm) * 1000 > top * k || RunsOver(s.Q.Class, friend, place, k)));
         return place;
     }
 
-    private bool RunsOver(Mover friend, (long X, long Y) place, int from)
+    private bool RunsOver(SpaceClass c, Mover friend, (long X, long Y) place, int from)
     {
         for (int k = from; k < from + EscortAhead; k += AheadStep)
-            if (friend.At(k) is var f && SpaceMath.Length(f.Xmm - place.X, f.Ymm - place.Y) < _p.ClearSpaceM * 1000L) return true;
+            if (friend.At(k) is var f && SpaceMath.Length(f.Xmm - place.X, f.Ymm - place.Y) < _p.ClearMm(c, friend.Class)) return true;
         return false;
     }
 
@@ -107,7 +107,7 @@ internal sealed class AttackFlights
     public static bool Hounds(SpaceClass c, SpaceClass target) => c.Small && target.Armoured;
 
     /// <summary>Straight astern, well within the reach of its guns and clear of the target. rule: m7-space-battle §10.10</summary>
-    public Post Stern(SpaceClass c, int nth, int of) => new((nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * Math.Max(SternSpread, Hounder.Apart(c, _p)) * SpaceMath.Degree, Math.Max(_p.ClearSpaceM * 1000L + SternSpareMm, c.LongReachMm * SternPercent / 100L), PostKind.Astern) { Alone = of == 1 };
+    public Post Stern(SpaceClass c, SpaceClass target, int nth, int of) => new((nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * Math.Max(SternSpread, Hounder.Apart(c, _p)) * SpaceMath.Degree, Math.Max(_p.ClearMm(c, target) + SternSpareMm, c.LongReachMm * SternPercent / 100L), PostKind.Astern) { Alone = of == 1 };
 
     /// <summary>
     /// To the first spot where it meets the target. One that will not be met is followed to where it will be in forty seconds.
@@ -115,7 +115,7 @@ internal sealed class AttackFlights
     /// </summary>
     private IEnumerable<bool> Chase(Search s)
     {
-        var t = UpToRock(s.Target!, Meets(s.Q.From, Flight.TopSpeed(s.Q.Class, s.Q.EngineHits), s.Target!, _p.ClearSpaceM * 1000L) ?? ChaseTicks);
+        var t = UpToRock(s.Target!, Meets(s.Q.From, Flight.TopSpeed(s.Q.Class, s.Q.EngineHits), s.Target!, _p.ClearMm(s.Q.Class, s.Target!.Class)) ?? ChaseTicks);
         foreach (var w in _planner.To(s, new[] { new[] { (t.Xmm, t.Ymm) } })) yield return w;
         if (s.Best == null) foreach (var w in Hold(s, HoldMm(s.Q.Class))) yield return w;
     }
@@ -182,9 +182,12 @@ internal sealed class AttackFlights
         {
             s.Attack.Pressing = true;
             foreach (var w in _planner.Press(s)) yield return w;
-            if (s.Best != null) yield break;
+            if (s.Best != null && !s.Hemmed) yield break;
+            // between rocks: it goes slowly until a whole way out turns up
+            if (s.Best != null) s.Best = s.Best with { Cost = Planner.LongestFlight };
             s.Attack.Pressing = false;
         }
+        if (s.OnlyClear) yield break;
         foreach (var w in Hold(s, PassMm(s.Q.Class))) yield return w;
     }
 

@@ -7,7 +7,7 @@ using Godot;
 namespace PraedraViewer.Battle.Space;
 
 /// <summary>
-/// Plays the new space battle with real mouse, trackpad and key events and films it with the pointer in the picture: `-- --space-film FILE [play=rough] [setup=first] [from=SECONDS already fought] [stills=N,N,...] [cut=FIRST,LAST pictures: one part of a film, so that several can be made at the same time] [fast=FROM,EVERY,FROM,EVERY,...: from that picture on only every so many is kept]`.
+/// Plays the new space battle with real mouse, trackpad and key events and films it with the pointer in the picture: `-- --space-film FILE [play=rough] [setup=first | hides=attack or defend: The Shallows, both sides do nothing, so the edge moves in after 90 s] [from=SECONDS already fought] [stills=N,N,...] [cut=FIRST,LAST pictures: one part of a film, so that several can be made at the same time] [fast=FROM,EVERY,FROM,EVERY,...: from that picture on only every so many is kept]`.
 /// FILE: raw RGB pictures one after the other, 30 a second (give it a pipe to a film maker), or a .png name for the stills only: FILE-N.png is picture N.
 /// The battle takes its steps between the pictures, so a film is the same every time, however slow the computer draws.
 /// </summary>
@@ -19,11 +19,11 @@ public partial class SpaceFilm : Control
     (int From, int To) _cut = (0, int.MaxValue); bool Kept(int picture) => _live && _shoot || _stills.Contains(picture) || _out != null && picture >= _cut.From && picture < _cut.To && Fast(picture); int[] _fast = []; bool Fast(int p) { for (int i = _fast.Length - 2; i >= 0; i -= 2) if (p >= _fast[i]) return (p - _fast[i]) % _fast[i + 1] == 0; return true; }
     static string Opt(string k, string d) => OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith(k + "="))?[(k.Length + 1)..] ?? d;
     static float F(string k, float d) => float.Parse(Opt(k, d.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
-    static readonly float Dt = 1 / F("fps", 30); bool Real => Trial is "live" or "real" or "load" or "quick"; // the battle runs on its own thread and by the clock, as in the game
+    static readonly float Dt = 1 / F("fps", 30); bool Real => Trial is "live" or "real" or "load" or "quick" || Opt("real", "0") == "1"; // the battle runs on its own thread and by the clock, as in the game
 
     public override void _Ready()
     {
-        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; AddChild(_c = new SpaceCommand { StopsAtContact = Trial == null && Opt("play", "") is "lines" or "game" || Trial == "contact", Led = Opt("led", "0") == "1", Opens = Opt("opens", "0") == "1", ByHand = Real ? 0 : Dt, Fought = F("from", 0), Setup = Opt("setup", "first"), Start = (ulong)F("start", 0), Seed = (ulong)F("seed", 1) });
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; AddChild(_c = new SpaceCommand { StopsAtContact = Trial == null && Opt("play", "") is "lines" or "game" || Trial == "contact", Led = Opt("led", "0") == "1", Opens = Opt("opens", "0") == "1", ByHand = Real ? 0 : Dt, Fought = F("from", 0), Choice = Hides, Against = Hides == null ? null : new Nobody(), Idle = Hides != null, Setup = Opt("setup", "first"), Start = (ulong)F("start", 0), Seed = (ulong)F("seed", 1) });
         _pointer = new Pointer { MouseFilter = MouseFilterEnum.Ignore, Film = this }; AddChild(_pointer); _pointer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); _stills = Opt("stills", "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToHashSet(); if (Opt("cut", "") is { Length: > 0 } cut) { var c = cut.Split(','); _cut = (int.Parse(c[0]), int.Parse(c[1])); } if (Opt("fast", "") is { Length: > 0 } fast) _fast = fast.Split(',').Select(int.Parse).ToArray(); if (Path != null && !Path.EndsWith(".png")) _out = new System.IO.FileStream(Path, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.Write);
     }
 
@@ -106,7 +106,7 @@ public partial class SpaceFilm : Control
     /// <summary>The way in, with opens=1; nobody touches anything.</summary>
     IEnumerable<int> Open() { _at = new Vector2(-50, -50); for (; ; ) yield return 0; }
     /// <summary>The camera with one of the player's ships (F) and nobody's hand in the picture: ship=0; with led=1 the script fights the battle.</summary>
-    IEnumerable<int> Follows() { _at = new Vector2(-50, -50); foreach (int i in Choose(Own((int)F("ship", 0)))) yield return i; Hit(Key.F); Hit(Key.Space); for (; ; ) yield return 0; }
+    IEnumerable<int> Follows() { _at = new Vector2(-50, -50); foreach (int i in Choose(Own((int)F("ship", 0)))) yield return i; Hit(_c.KeyOf(Own((int)F("ship", 0)))); Hit(Key.Space); for (; ; ) yield return 0; }
     /// <summary>Two ships in the middle of the picture and nobody's hand in it: pair=1,3 across=10000 turn=0; fps=60 for a film of so many pictures a second.</summary>
     IEnumerable<int> Duel()
     {

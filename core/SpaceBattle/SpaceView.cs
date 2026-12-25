@@ -36,9 +36,13 @@ public sealed record ShipView(int Id, SpaceClass Class, Motion Motion, Thrust Th
     public bool Leaving { get; init; }
     /// <summary>The tick in which it will be gone: of an own ship as soon as its way to the edge is laid out, of an enemy when its count runs; -1 = not known. rule: m7-space-battle §19.4</summary>
     public int LeavesAt { get; init; } = -1;
+    /// <summary>The tick in which the front takes an own ship out of the battle when it flies on as it does now; -1 = never, as things stand. rule: m7-space-battle §27.3</summary>
+    public int FrontAt { get; init; } = -1;
     /// <summary>Why an own ship can never leave this battle: "engines" or "jump"; null when it can. rule: m7-space-battle §19.3</summary>
     public string? CannotLeave { get; init; }
     public SpaceBehaviour? Behaviour { get; init; }
+    /// <summary>The Admiral of its side is aboard; of an enemy too, as soon as it is seen. rule: m7-space-battle §28.4</summary>
+    public bool Flagship { get; init; }
     /// <summary>Its field generator; null when its class has none, and for an enemy whose field is off. rule: m7-space-battle §21.2</summary>
     public FieldView? Field { get; init; }
     /// <summary>It is at the edge and wants to leave, and this holds its count; so many ticks are left of that, -1 when it is not there. rule: m7-space-battle §21.1</summary>
@@ -54,6 +58,40 @@ public sealed record ShipView(int Id, SpaceClass Class, Motion Motion, Thrust Th
     public Fighting Fighting => new(Class, Hull, Shield, Systems[(int)SpaceSystem.Weapons]);
 }
 
+/// <summary>
+/// A squadron as a side may know it. Of an enemy's: class, motion, hull, shield and who sees it. Of one's own, aboard or outside: everything. They are not among the
+/// ships of the view. Thousandths of a point. rule: m7-space-battle §14.13
+/// </summary>
+public sealed record FighterView(int Id, SpaceClass Class, long Hull, long Shield, int SeenBy)
+{
+    public int Side => Class.Side;
+    /// <summary>Null while it is aboard.</summary>
+    public Motion? Motion { get; init; }
+    /// <summary>The ship it belongs to; -1 for one that has none, and for an enemy's.</summary>
+    public int Carrier { get; init; } = -1;
+    /// <summary>Those with the same number fly together and do the same: it is the lowest number among them. An order to some of a wing splits it. rule: m7-space-battle §14.4</summary>
+    public int Group { get; init; }
+    /// <summary>Null for an enemy's, as are the next four.</summary>
+    public FighterState? State { get; init; }
+    public int Torpedoes { get; init; }
+    /// <summary>The tick in which it has its torpedoes again; -1 = it is not waiting for any.</summary>
+    public int ReadyAt { get; init; } = -1;
+    /// <summary>It is aboard and has been told to come out: it does as soon as it is ready and the bay is free.</summary>
+    public bool Leaves { get; init; }
+    /// <summary>Null: it defends its carrier. rule: m7-space-battle §14.5</summary>
+    public SpaceOrder? Order { get; init; }
+    public SpaceBehaviour? Behaviour { get; init; }
+    /// <summary>The enemy squadron it is after without an order for it; -1 = none, and for an enemy's.</summary>
+    public int Prey { get; init; } = -1;
+}
+
+/// <summary>
+/// What an attack of the squadrons of one class on this target would do now. Shoots: their guns hurt it. ShieldUp: its shield holds, and the torpedoes stay aboard
+/// until it is down. Now: it is down, and the torpedoes go. Empty: bombers without torpedoes, they strafe. Glances: their guns do nothing there.
+/// LivesTicks: so long one of them lives within the reach of the target's own CIWS, -1 = it has none. rule: m7-space-battle §14.13
+/// </summary>
+public readonly record struct StrikeView(string Class, int Count, bool Shoots, bool ShieldUp, bool Now, bool Empty, bool Glances, int LivesTicks);
+
 /// <summary>Where an enemy was when it went out of sight. rule: m7-space-battle §13.6</summary>
 public sealed record MarkView(int Id, SpaceClass Class, Motion Motion, int Tick);
 
@@ -62,10 +100,16 @@ public sealed record SpaceView(int Tick, int? Side, SpaceData Data, SpaceScene S
 {
     /// <summary>The side that has nothing left that could hurt an enemy, while the other side has: it is about to have lost. Null = none. rule: m7-space-battle §15.3</summary>
     public int? Helpless { get; init; }
+    /// <summary>One's own squadrons, aboard or outside, and those of the enemy that are seen, by number. rule: m7-space-battle §14.13</summary>
+    public ImmutableArray<FighterView> Fighters { get; init; } = ImmutableArray<FighterView>.Empty;
     /// <summary>An enemy field keeps this side in the battle; null = none does. rule: m7-space-battle §21.3</summary>
     public Trap? Trapped { get; init; }
     /// <summary>The engines this side sees burning beyond its sight, by number. rule: m7-space-battle §24</summary>
     public ImmutableArray<Contact> Contacts { get; init; } = ImmutableArray<Contact>.Empty;
+    /// <summary>The attackers' edge while it moves in; null while it is where it was. rule: m7-space-battle §27.5</summary>
+    public Front? Front { get; init; }
+    /// <summary>So much harder all guns of this side hit while its Admiral is aboard, per cent; nothing is known of the enemy's. rule: m7-space-battle §28.4</summary>
+    public int AdmiralPercent { get; init; }
     public ShipView? Ship(int id) => Ships.FirstOrDefault(s => s.Id == id);
 }
 
@@ -77,12 +121,16 @@ public sealed partial class SpaceBattle
         var ships = _ships.Where(s => side is int k ? Seen(k, s) : !s.Gone).Select(s =>
         {
             var v = new ShipView(s.Id, s.Class, s.M, s.Thrust, s.Hull, s.Shield, s.SeenBy, s.State, s.Systems.ToImmutableArray()) 
-                { Leaving = s.Leaving, LeavesAt = s.JumpHeld == JumpHold.None ? s.JumpAt : -1, JumpHeld = s.JumpHeld, JumpLeft = s.JumpAt >= 0 ? s.JumpAt - Tick : s.JumpHeld != JumpHold.None ? Data.Params.JumpTicks : -1, Field = FieldOf(s, side == null || s.Side == side), Beam = BeamOf(s, side == null || s.Side == side), HeldBy = s.Caught ? s.CaughtBy : null };
+                { Flagship = _flag[s.Side] == s.Id, Leaving = s.Leaving, LeavesAt = s.JumpHeld == JumpHold.None ? s.JumpAt : -1, JumpHeld = s.JumpHeld, JumpLeft = s.JumpAt >= 0 ? s.JumpAt - Tick : s.JumpHeld != JumpHold.None ? Data.Params.JumpTicks : -1, Field = FieldOf(s, side == null || s.Side == side), Beam = BeamOf(s, side == null || s.Side == side), HeldBy = s.Caught ? s.CaughtBy : null };
             return side == null || s.Side == side
-                ? v with { Order = s.Order, Plan = s.Plan, Leg = s.Leg, InStep = InStep(s), WayAhead = Ahead(s), WaitsFor = s.WaitsFor, Waits = s.Waiting, GoesRound = s.Order?.Manner == AttackManner.FromBehind && !s.Waiting && s.Attack.Post.Kind == PostKind.Waiting, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, TooSlow = TooSlow(s, s.Order), ShieldBackAt = ShieldBackAt(s), LeavesAt = LeavesAt(s), CannotLeave = CannotLeave(s), Behaviour = s.Behaviour, Showing = ShowingOf(s, IsQuiet(s), Burns(s)), Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray() } : v;
+                ? v with { Order = s.Order, Plan = s.Plan, Leg = s.Leg, InStep = InStep(s), FrontAt = FrontAt(s), WayAhead = Ahead(s), WaitsFor = s.WaitsFor, Waits = s.Waiting, GoesRound = s.Order?.Manner == AttackManner.FromBehind && !s.Waiting && s.Attack.Post.Kind == PostKind.Waiting, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, TooSlow = TooSlow(s, s.Order), ShieldBackAt = ShieldBackAt(s), LeavesAt = LeavesAt(s), CannotLeave = CannotLeave(s), Behaviour = s.Behaviour, Showing = ShowingOf(s, IsQuiet(s), Burns(s)), Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray() } : v;
         });
         var marks = side is int own ? _marks[own].Select((m, i) => (m, i)).Where(x => x.m.Shown).Select(x => new MarkView(x.i, _ships[x.i].Class, x.m.M, x.m.Tick)) : Array.Empty<MarkView>();
-        return new SpaceView(Tick, side, Data, Scene, ships.ToImmutableArray(), marks.ToImmutableArray(), Result) { Helpless = Helpless, Trapped = side is int kept ? TrapOf(kept) : null, Contacts = side is int far ? ContactsOf(far) : ImmutableArray<Contact>.Empty };
+        return new SpaceView(Tick, side, Data, Scene, ships.ToImmutableArray(), marks.ToImmutableArray(), Result)
+        {
+            Helpless = Helpless, AdmiralPercent = side is int led ? AdmiralPercent(led) : 0, Front = Front, Trapped = side is int kept ? TrapOf(kept) : null, Contacts = side is int far ? ContactsOf(far) : ImmutableArray<Contact>.Empty,
+            Fighters = _fighters.Where(f => side is int k ? Seen(k, f) : !f.Gone).Select(f => FighterOf(f, side == null || f.Side == side)).ToImmutableArray(),
+        };
     }
 
     internal static ImmutableArray<(long X, long Y)> Ahead(SpaceShip s) => s.Order is { Goes: true } o && s.Plan != null && s.PlannedTo < o.Points.Length - 1

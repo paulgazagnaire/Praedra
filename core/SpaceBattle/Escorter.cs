@@ -183,7 +183,7 @@ internal struct Escorter
     private readonly bool LetsPass(in Motion m, Mover escorted, int k, out long wx, out long wy)
     {
         var (f, to) = (escorted.At(k), escorted.At(k + LeadTicks));
-        long ux = to.Xmm - f.Xmm, uy = to.Ymm - f.Ymm, u = SpaceMath.Length(ux, uy), beside = _p.ClearSpaceM * 10L * BesidePercent;
+        long ux = to.Xmm - f.Xmm, uy = to.Ymm - f.Ymm, u = SpaceMath.Length(ux, uy), beside = _p.ClearMm(_c, escorted.Class) / 100 * BesidePercent;
         wx = wy = 0;
         if (u < beside) return false;
         ux = ux * 1000 / u; uy = uy * 1000 / u;

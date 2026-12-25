@@ -19,13 +19,20 @@ public static class SpaceHelp
             ("Attack, or escort", "Right click on the ship", "Tap on the ship with two fingers"),
             ("One more waypoint", "Shift + right click", "Shift + tap with two fingers"),
             ("Where it looks, where it stops", "Drag the arrow, drag the end", "Drag the arrow, drag the end"),
+            ("Orders", "The buttons below, or their keys", "The buttons below, or their keys"),
+            ("Which side to the enemy", "Click that side on the ship's picture", "Tap that side on the ship's picture"),
+            ("The next idle ship, all ships", $"Tab, {(OS.GetName() == "macOS" ? "Cmd" : "Ctrl")} + {K(Key.A)}", $"Tab, {(OS.GetName() == "macOS" ? "Cmd" : "Ctrl")} + {K(Key.A)}"),
+            ("Go to a ship", "Click its icon, its line or its news", "Tap its icon, its line or its news"),
             ("Look elsewhere", TacticalLook.SlideKeys, "Two fingers"),
             ("Nearer and farther", "Wheel", "Pinch"),
             ("Turn the view", "Drag with the middle button", $"{option} + two fingers"),
             ("Start and stop the battle", "Space bar", "Space bar"),
-            ("Follow the ship, whole field", $"{K(Key.F)}, {K(Key.H)}", $"{K(Key.F)}, {K(Key.H)}"),
+            ("The whole field, or its number twice: a ship", $"{K(Key.O)}, 1 to 9", $"{K(Key.O)}, 1 to 9"),
         ];
     }
+
+    /// <summary>The same, one thing at a time, in the words for a trackpad on a Mac and for a mouse elsewhere.</summary>
+    public static (string What, string How)[] Tips() { bool pad = OS.GetName() == "macOS"; return Array.ConvertAll(Rows(), r => (r.What, pad ? r.Pad : r.Mouse)); }
 
     /// <summary>The table with something under it.</summary>
     public static Control Controls(Control under)

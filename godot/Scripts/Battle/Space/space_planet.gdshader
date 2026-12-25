@@ -13,7 +13,9 @@ uniform vec3 air = vec3(0.4, 0.55, 0.52);
 uniform float air_wide = 1.0;
 uniform vec3 dusk = vec3(0.37, 0.06, 0.045);
 uniform float bright = 1.0;
+uniform float dusk_wide = 0.32;
 uniform float towns = 0.0;
+uniform float lost = 0.0; // how far its night side runs out into the sky towards its edge: a dark disc with a clean edge reads as a circle drawn round the field
 uniform float dot_size = 2.0;
 #ifdef RING
 uniform vec3 axis = vec3(0.0, 1.0, 0.0);
@@ -56,7 +58,7 @@ void fragment() {
 	vec3 n = normalize(near - d * h);
 	vec2 u = on_map(n);
 	vec4 g = texture(ground, u);
-	float nl = dot(n, sun_dir), day = smoothstep(-0.05, 0.32, nl) * (0.30 + 0.70 * clamp(nl * 1.15, 0.0, 1.0));
+	float nl = dot(n, sun_dir), day = smoothstep(-0.05, dusk_wide, nl) * (0.30 + 0.70 * clamp(nl * 1.15, 0.0, 1.0));
 	vec3 light = sun_colour * 2.3 * bright;
 	vec3 c = g.rgb * g.rgb; float slope = mix(1.0, g.a * 2.0, 0.9);
 #ifdef LAVA
@@ -83,7 +85,7 @@ void fragment() {
 	c += shines;
 #endif
 	if (towns > 0.0) { float t = textureLod(ground, u * 7.3 + 0.17, 0.0).a; c += vec3(1.0, 0.86, 0.60) * towns * smoothstep(0.56, 0.66, t) * smoothstep(0.02, -0.12, nl) * 0.30 * g.r; }
-	float a = disc;
+	float a = disc * (1.0 - lost * smoothstep(0.12, -0.30, nl) * smoothstep(0.25, 1.0, off));
 #ifdef AIR
 	{ // the thin line of air, on the day side only
 		float up = max(off - 1.0, 0.0) / (0.011 * air_wide); vec3 e = near / max(off, 1e-4);

@@ -35,6 +35,9 @@ internal sealed class Planner
 
     public Planner(SpaceScene scene, SpaceParams p) { _scene = scene; _p = p; }
 
+    /// <summary>Many ships among many rocks: it looks at fewer ways, so that all of them get theirs in time. rule: m7-space-battle §7.4 (The work is shared out)</summary>
+    public bool Haste { get; set; }
+
     /// <summary>Trial flights so far (for the report).</summary>
     public long Trials { get; private set; }
     /// <summary>Ticks flown ahead so far: the measure of the work. rule: m7-space-battle §7.4 (The work is shared out)</summary>
@@ -84,9 +87,9 @@ internal sealed class Planner
     private static long PoorTicks(SpaceClass c, (long X, long Y) from, Route r) => Routes.Length(from.X, from.Y, r) * 1000 / c.TopSpeed * PoorPercent / 100 + 2 * (c.BurnTicks + c.QuarterTicks);
 
     /// <summary>A search for a way out of a friend's way: to the first of these places that has one, clear of everybody. rule: m7-space-battle §10.8</summary>
-    public Search Yield(PlanRequest q, PlanReason why, params (long X, long Y)[] places)
+    public Search Yield(PlanRequest q, PlanReason why, bool onlyClear, params (long X, long Y)[] places)
     {
-        var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Yields = true };
+        var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Yields = true, OnlyClear = onlyClear };
         s.Work = ToOneOf(s, places).GetEnumerator();
         return s;
     }
@@ -308,7 +311,7 @@ internal sealed class Planner
             {
                 // somebody comes across the way: slower, round the place where they would meet, or behind it
                 var met = s.InTheWay!.Value;
-                long d = SpaceMath.Length(met.X - from.Xmm, met.Y - from.Ymm), wide = _p.ClearSpaceM * 1000L + 2 * KeepOffMm;
+                long d = SpaceMath.Length(met.X - from.Xmm, met.Y - from.Ymm), wide = Widest(s.Q) + 2 * KeepOffMm;
                 var round = new Circle(met.X, met.Y, Math.Min(d, wide));
                 if (here) foreach (var w in Fly(routes, Slow, OneBend, PlanKind.GiveWay)) yield return w;
                 if (here && d > wide / 2) foreach (var w in Try(s, AllRoutes(s, from, goal, new List<Circle>(s.Rooms) { round }), Full, OneBend, _p.LightUpDegrees, NoStop, PlanKind.GiveWay, round)) yield return w;
@@ -483,8 +486,8 @@ internal sealed class Planner
     {
         long x = from.Xmm, y = from.Ymm;
         var start = from;
-        List<(Route R, long D)> Ways(List<Circle> rooms) => AllRoutes(s, start, goal, rooms).Select(r => (R: r, D: Routes.Length(x, y, r))).OrderBy(r => r.D).ToList();
-        var all = Ways(Easy(s.Rooms, x, y, goal));
+        List<(Route R, long D)> Ways(List<Circle> rooms, int kind = 0) => AllRoutes(s, start, goal, rooms, kind).Select(r => (R: r, D: Routes.Length(x, y, r))).OrderBy(r => r.D).ToList();
+        var all = Ways(Easy(s.Rooms, x, y, goal), 100);
         if (all.Count > 0 && all[0].R.Last < goal.Count) return new List<Route> { all[0].R };
         // the straight line, or a shorter way, may lead through a gap that is not wide enough for the little more room
         var close = Ways(s.Rooms);
@@ -492,7 +495,7 @@ internal sealed class Planner
         if (close.Count > 0 && (all.Count == 0 || close[0].D * MuchSoonerPercent < all[0].D * 100))
         {
             // with as much more room as that gap allows. One that the ship only just fits through, creeping, is taken when the way round it is much longer
-            var more = EasyShares.Select(share => Ways(Easy(s.Rooms, x, y, goal, share))).FirstOrDefault(w => w.Count > 0 && w[0].D * 100 <= close[0].D * EasyPercent);
+            var more = EasyShares.Select(share => Ways(Easy(s.Rooms, x, y, goal, share), share)).FirstOrDefault(w => w.Count > 0 && w[0].D * 100 <= close[0].D * EasyPercent);
             if (more != null || all.Count == 0 || close[0].D * SlotPercent < all[0].D * 100) all = (more ?? close).Concat(all).OrderBy(r => r.D).ToList();
         }
         if (all.Count == 0) return new List<Route>();
@@ -578,7 +581,7 @@ internal sealed class Planner
         var (c, from) = (s.Q.Class, s.Q.From);
         var ways = AllRoutes(null, from, new List<(long X, long Y)> { goal }, Rooms(c, Array.Empty<Mover>(), from));
         if (ways.Count == 0) return null;
-        long room = _p.ClearSpaceM * 1000L + 2 * KeepOffMm + _p.ArriveM * 1000L, x = from.Xmm, y = from.Ymm;
+        long spare = 2 * KeepOffMm + _p.ArriveM * 1000L, x = from.Xmm, y = from.Ymm;
         (long X, long Y)? last = null;
         for (int i = 0; i <= ways[0].Last; i++)
         {
@@ -587,7 +590,7 @@ internal sealed class Planner
             {
                 var at = (X: x + dx * k / Math.Max(1, d), Y: y + dy * k / Math.Max(1, d));
                 foreach (var o in s.Q.Movers)
-                    if (o.Settled && SpaceMath.Length(at.X - o.Rest.Xmm, at.Y - o.Rest.Ymm) < room) { if (last != null) s.ShutBy = o.Id; return last; }
+                    if (o.Settled && SpaceMath.Length(at.X - o.Rest.Xmm, at.Y - o.Rest.Ymm) < _p.ClearMm(c, o.Class) + spare) { if (last != null) s.ShutBy = o.Id; return last; }
                 last = at;
             }
             (x, y) = (ways[0].X[i], ways[0].Y[i]);
@@ -632,7 +635,7 @@ internal sealed class Planner
     private IEnumerable<bool> GiveWay(Search s, List<(long X, long Y)> points, List<Route> routes, (long X, long Y) met)
     {
         var from = s.Q.From;
-        long d = SpaceMath.Length(met.X - from.Xmm, met.Y - from.Ymm), wide = _p.ClearSpaceM * 1000L + 2 * KeepOffMm;
+        long d = SpaceMath.Length(met.X - from.Xmm, met.Y - from.Ymm), wide = Widest(s.Q) + 2 * KeepOffMm;
         if (d > wide / 2)
         {
             var round = new Circle(met.X, met.Y, Math.Min(d, wide));
@@ -664,14 +667,22 @@ internal sealed class Planner
         // a little more room than the battle asks for, but never more than there is right now
         void Add(long cx, long cy, long r, long more) => rooms.Add(new Circle(cx, cy, Math.Min(r + more, Math.Max(r, Routes.Near(x, y, ex, ey, cx, cy)))));
         foreach (var r in _scene.RockCircles) Add(r.X, r.Y, r.R + c.RockRoomMm, spare ? RockSpareMm : 0);
-        long least = _p.ClearSpaceM * 1000L;
         foreach (var o in movers)
         {
             if (!o.Settled) continue;
             var m = o.Rest;
+            long least = _p.ClearMm(c, o.Class);
             if (Routes.Near(x, y, ex, ey, m.Xmm, m.Ymm) >= least) Add(m.Xmm, m.Ymm, least, spare ? KeepOffMm : 0); // else that ship comes here once this one is gone
         }
         return rooms;
+    }
+
+    /// <summary>The clear space to the longest ship around: nobody knows here which one it met.</summary>
+    private long Widest(in PlanRequest q)
+    {
+        long wide = _p.ClearSpaceM * 1000L;
+        foreach (var o in q.Movers) wide = Math.Max(wide, _p.ClearMm(q.Class, o.Class));
+        return wide;
     }
 
     /// <summary>The rooms of this search from where the ship is now.</summary>
@@ -767,7 +778,7 @@ internal sealed class Planner
         long field = _scene.RadiusMm - 1000;
         var rooms = new List<Circle>(shut ?? Array.Empty<Circle>());
         foreach (var r in _scene.RockCircles) rooms.Add(r with { R = easy ? Easy(r.R + c.RockRoomMm + RockSpareMm) : r.R + c.RockRoomMm + RockSpareMm });
-        foreach (var o in movers) if (o.Settled) { var m = o.Rest; rooms.Add(new Circle(m.Xmm, m.Ymm, _p.ClearSpaceM * 1000L + 2 * KeepOffMm + _p.ArriveM * 1000L)); }
+        foreach (var o in movers) if (o.Settled) { var m = o.Rest; rooms.Add(new Circle(m.Xmm, m.Ymm, _p.ClearMm(c, o.Class) + 2 * KeepOffMm + _p.ArriveM * 1000L)); }
         if (Free(want.X, want.Y, rooms, field)) return want;
         (long X, long Y) best = (from.Xmm, from.Ymm);
         long bestD = long.MaxValue;
@@ -785,8 +796,8 @@ internal sealed class Planner
                 Look(cx + SpaceMath.Scale(r, SpaceMath.Sin(a)), cy + SpaceMath.Scale(r, SpaceMath.Cos(a)));
             }
         }
-        foreach (var r in rooms) Ring(r.X, r.Y, r.R + 100);
-        Ring(0, 0, field - 100);
+        // a ring that is nowhere nearer than the best place is not walked round; the nearest ones first
+        foreach (var (r, _) in rooms.Append(new Circle(0, 0, field - 200)).Select(r => (r, D: Math.Abs(SpaceMath.Length(r.X - want.X, r.Y - want.Y) - r.R - 100) - 10)).OrderBy(r => r.D).TakeWhile(r => r.D < bestD)) Ring(r.X, r.Y, r.R + 100);
         return best;
     }
 
@@ -798,7 +809,16 @@ internal sealed class Planner
     }
 
     /// <summary>Whole ways through all points: every choice at the first blocked leg, the shortest way for the others.</summary>
-    private List<Route> AllRoutes(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms)
+    private List<Route> AllRoutes(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms, int kind = 0)
+    {
+        if (s?.Q.Lately is not { } lately || rooms.Count <= Routes.Crowd) return LookForRoutes(s, from, points, rooms);
+        if (lately.Again(kind, s.Q.Tick, from.Xmm, from.Ymm, points, rooms) is { } same) { Steps += (same.Count + 1) * rooms.Count / LinesPerStep; return same; }
+        var found = LookForRoutes(s, from, points, rooms);
+        lately.Keep(kind, s.Q.Tick, from.Xmm, from.Ymm, points, found);
+        return found;
+    }
+
+    private List<Route> LookForRoutes(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms)
     {
         var result = new List<Route>();
         long lines = 0;
@@ -815,7 +835,7 @@ internal sealed class Planner
                 var key = (x, y, px, py, choice < 0 ? ring : -ring, of);
                 if (s == null || !s.Legs.TryGetValue(key, out var r))
                 {
-                    r = Routes.Find(x, y, px, py, rooms, _scene.RadiusMm - 1000, ring, choice >= 0, ref lines);
+                    r = Routes.Find(x, y, px, py, rooms, _scene.RadiusMm - 1000, ring, choice >= 0, ref lines, Haste);
                     s?.Legs.Add(key, r);
                 }
                 if (r.Count == 0) { legs.Clear(); break; }
@@ -826,7 +846,7 @@ internal sealed class Planner
             choice = Math.Max(0, choice);
             foreach (var first in legs[choice])
                 result.Add(Join(legs.Select((l, i) => i == choice ? first : l[0])));
-            if (legs.All(l => l.All(r => r.Last == 0))) break; // open water: the ring makes no difference
+            if (legs.All(l => l.All(r => r.Last == 0)) || Haste) break; // open water: the ring makes no difference; and in haste one ring has to do
         }
         Steps += lines / LinesPerStep;
         return result;
@@ -1089,7 +1109,8 @@ internal sealed class Planner
                 foreach (int share in Wide) { RoundTrial(s, new Rounder(s.Q.Class, _p, s.Q.EngineHits, WayOf(s.Q), to, share, 0, s.Q.Burners), least); yield return true; }
     }
 
-    public static bool Crawls(in PlanRequest q) => q.From.Speed * 100 < Flight.TopSpeed(q.Class, q.EngineHits) * CrawlPercent;
+    public static bool Crawls(in PlanRequest q) => Crawls(q.Class, q.EngineHits, q.From);
+    public static bool Crawls(SpaceClass c, int engineHits, in Motion m) => m.Speed * 100 < Flight.TopSpeed(c, engineHits) * CrawlPercent;
 
     /// <summary>
     /// Flies one way round and keeps it when it is the best so far. What counts: the ticks with the flank on the target, in good range, in clear sight and
@@ -1221,7 +1242,7 @@ internal sealed class Planner
             bool enough = mode == SlowMode.BackFirst ? under >= SpinLook && free >= NoseOnLook : mode == SlowMode.TurnFirst ? under >= SpinLook : free >= (mode == SlowMode.Run ? RunLook : first == SlowMode.Press && aside == 0 && !rock ? goesOn ? NoseOnLook : NoseLook : goesOn ? GoesOnLook : PressLook);
             if (free >= ShortestPress && score > best && (enough || !s.OnlyClear))
             {
-                best = score; atRock = rock && free < RockLook;
+                best = score; atRock = rock && free < RockLook; s.Hemmed = rock && under < RockLook;
                 int n = Math.Min(free, PressTicks);
                 s.Best = new Found(Flown(s, n, n - 1), n, 0, 0, 0) { Side = s.Attack.PassSide, Score = free };
                 s.Fresh = true;
@@ -1283,11 +1304,11 @@ internal sealed class Planner
     }
 
     /// <summary>The first <paramref name="fly"/> ticks of what was just flown ahead become the plan, when it is free for longer than the best so far, or as long and better placed. True when it is free all the way.</summary>
-    private bool Keep(Search s, int free, int fly, int all, int lastBurn, int nearness = 0)
+    private bool Keep(Search s, int free, int fly, int all, int lastBurn, int nearness = 0, int rests = 0)
     {
         int score = free * (MostOffM + 1) + nearness;
-        if (free < ShortestPress || s.Best != null && s.Best.Score >= score) return free == all;
-        int n = Math.Min(free, fly);
+        if (free + rests < ShortestPress || s.Best != null && s.Best.Score >= score) return free == all;
+        int n = Math.Min(free + rests, fly);
         s.Best = new Found(Flown(s, n, lastBurn), n, 0, 0, 0) { Side = s.Attack.PassSide, Score = score };
         s.Fresh = true;
         return free == all;
@@ -1313,6 +1334,7 @@ internal sealed class Planner
     private const int LoopTicks = 180;         // a flight behind a stern that is free for so long is flown: it is laid out on in good time
     private const int AsideTicks = 150;        // a helm flies round the place where another ship is so much later at most
     private const int OvertakePercent = 115;   // of the clear space: that near is too near
+    private const int RestPercent = 5, RestTicks = 50; // of top speed: slower than this it lies still, and five seconds of that are too long behind an armoured ship
     private const int MostOffM = 9_999;        // metres off its place count up to here
     private static readonly int[][] Places = { new[] { 0 }, new[] { 30, -30 }, new[] { 60, -60 }, new[] { 90, -90 }, new[] { 135, -135 }, new[] { 180 } }; // degrees round the friend from its place
 
@@ -1359,7 +1381,7 @@ internal sealed class Planner
         var (m, friend, top) = (s.Q.From, s.Target!, Flight.TopSpeed(s.Q.Class, s.Q.EngineHits));
         if (top >= friend.Class.TopSpeed) return 0;
         var (x, y) = s.Attack.Post.At(friend, s.Attack.Threat, OvertakeTicks);
-        long gx = x - m.Xmm, gy = y - m.Ymm, g = Math.Max(1, SpaceMath.Length(gx, gy)), near = _p.ClearSpaceM * 10L * OvertakePercent;
+        long gx = x - m.Xmm, gy = y - m.Ymm, g = Math.Max(1, SpaceMath.Length(gx, gy)), near = _p.ClearMm(s.Q.Class, friend.Class) / 100 * OvertakePercent;
         for (int k = 0; k <= OvertakeTicks; k += OvertakeStep)
         {
             var f = friend.At(k);
@@ -1376,7 +1398,7 @@ internal sealed class Planner
         Mover friend = s.Target!;
         Mover? threat = s.Attack.Threat;
         var helm = new Escorter(q.Class, _p, q.EngineHits, WayOf(q), post, q.Burners, aside);
-        var hound = new Hounder(q.Class, _p, q.EngineHits, post, q.Burners, q.Tick);
+        var hound = new Hounder(q.Class, _p, q.EngineHits, post, q.Burners, q.Tick, friend.Class);
         bool hounds = post.Kind != PostKind.Beside;
         long top = Math.Max(1, Flight.TopSpeed(q.Class, q.EngineHits));
         var m = q.From;
@@ -1397,7 +1419,7 @@ internal sealed class Planner
                 // where that ship will be when this one gets there
                 var o = moving[j].At(k);
                 o = moving[j].At(k + (int)Math.Min(AsideTicks, SpaceMath.Length(o.Xmm - m.Xmm, o.Ymm - m.Ymm) * 1000 / top));
-                near[s.Rooms.Count + j] = new Circle(o.Xmm, o.Ymm, _p.ClearSpaceM * 1000L + (moving[j] == friend ? Hounder.GuardSpareMm : 0));
+                near[s.Rooms.Count + j] = new Circle(o.Xmm, o.Ymm, _p.ClearMm(q.Class, moving[j].Class) + (moving[j] == friend ? Hounder.GuardSpareMm : 0));
             }
             if (hounds) hound.Steer(m, friend, threat, near, k, out thrust, out nose); else helm.Steer(m, friend, threat, near, k, out thrust, out nose);
             Flight.Move(ref m, thrust, top);
@@ -1407,7 +1429,9 @@ internal sealed class Planner
         }
         var place = s.Attack.Post.At(friend, threat, k);
         long off = Math.Min(MostOffM, SpaceMath.Length(m.Xmm - place.X, m.Ymm - place.Y) / 1000);
-        return Keep(s, k, all, all, _frames.FindLastIndex(f => f.T.Main != 0), MostOffM - (int)off);
+        // a small ship behind an armoured one never lies still: the time that it rests is no flight
+        int rests = hounds ? _frames.Count(f => f.M.Speed * 100 < top * RestPercent) : 0;
+        return Keep(s, k - rests, all, all, _frames.FindLastIndex(f => f.T.Main != 0), MostOffM - (int)off, rests) || k == all && rests <= RestTicks;
     }
 
     public static int SwingTicks(SpaceClass c, Motion m, int to)

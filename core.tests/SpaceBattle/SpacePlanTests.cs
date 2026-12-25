@@ -17,7 +17,7 @@ public class SpacePlanTests
         for (int t = 0; t < 1800; t++) { a.Step(); b.Step(); Assert.Equal(a.StateHash(), b.StateHash()); }
         Assert.Equal(DuelHash, a.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong DuelHash = 2945459392275246280;
+    private const ulong DuelHash = 3254336083619467755;
 
     private static SB Duel()
     {
@@ -427,7 +427,7 @@ public class SpacePlanTests
         Assert.Equal(2, shown.WayAhead.Length);
         var plan = shown.Plan!;
         b.Submit(o with { Shown = shown }); b.Step();
-        Assert.Equal(plan.Mark, Assert.Single(b.DrainEvents().OfType<PlanMade>().Where(e => e.Ship == 0)).Plan.Mark);
+        Assert.Equal(plan.Mark, b.DrainEvents().OfType<PlanMade>().First(e => e.Ship == 0).Plan.Mark); // the search may find a better way in the same tick
         for (int t = 0; t < 300; t++) b.Step();
         Assert.Empty(b.View(0).Ship(0)!.WayAhead);
         // a preview that was given away begins anew, and does not touch the battle's search

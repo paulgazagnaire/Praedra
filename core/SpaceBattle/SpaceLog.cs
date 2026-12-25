@@ -20,15 +20,17 @@ public sealed class SpaceLog
         s.Append("{\"log\":\"praedra-space\",\"v\":1,\"source\":\"Praedra.Core\",\"tickMs\":100,\"seed\":").Append(b.Seed);
         s.Append(",\"field\":{\"radius\":").Append(b.Scene.RadiusMm).Append('}');
         if (b.Scene.Ground is { } g) s.Append(",\"ground\":{\"id\":\"").Append(g.Id).Append("\",\"wide\":").Append(g.IsWide ? 1 : 0).Append(",\"attacker\":\"").Append(Side(b.Scene.Attacker)).Append("\"}"); // rule: m7-space-battle §20.5
+        s.Append(",\"flagships\":[").Append(b.Flagship(0)).Append(',').Append(b.Flagship(1)).Append(']'); // rule: m7-space-battle §28.4
+        if (b.Scene.Admirals != default) s.Append(",\"admirals\":[").Append(b.Scene.Admirals.Hand).Append(',').Append(b.Scene.Admirals.Collective).Append(']');
         Shapes("rocks", b.Scene.Rocks, true);
         Shapes("gas", b.Scene.Gas, false);
         s.Append(",\"cols\":[\"id\",\"x\",\"y\",\"h\",\"vx\",\"vy\",\"main\",\"jetDir\",\"jet\",\"turn\",\"hull\",\"shield\",\"seenBy\",\"state\"],\"ships\":[");
-        foreach (var x in b.Ships)
+        foreach (var x in b.Ships.Concat(b.Fighters))
         {
             var c = x.Class;
             if (x.Id > 0) s.Append(',');
             s.Append("{\"id\":").Append(x.Id).Append(",\"cls\":\"").Append(c.Name).Append("\",\"side\":\"").Append(c.Side == 0 ? "Hand" : "Collective")
-                .Append("\",\"kind\":\"ship\",\"length\":").Append(c.LengthMm).Append(",\"width\":").Append(c.WidthMm).Append(",\"topSpeed\":").Append(Speed(c.TopSpeed))
+                .Append(x.Squadron is { } w ? $"\",\"kind\":\"squadron\",\"carrier\":{w.Carrier},\"torpedoes\":{w.Torpedoes},\"length\":" : "\",\"kind\":\"ship\",\"length\":").Append(c.LengthMm).Append(",\"width\":").Append(c.WidthMm).Append(",\"topSpeed\":").Append(Speed(c.TopSpeed))
                 .Append(",\"burnTicks\":").Append(c.BurnTicks).Append(",\"sight\":").Append(c.SightMm).Append(",\"hull\":").Append(c.HullMilli)
                 .Append(",\"shield\":").Append(c.ShieldMilli).Append(",\"turrets\":[").AppendJoin(',', c.Turrets.Select(t => $"{{\"id\":\"{t.Id}\",\"at\":[{t.AlongMm},{t.AcrossMm}],\"on\":\"{t.On}\"}}"))
                 .Append("],\"batteries\":[").AppendJoin(',', c.Batteries.Select(g => $"{{\"gun\":\"{Low(g.Gun)}\",\"arc\":\"{Low(g.Arc)}\",\"reach\":{g.ReachMm},\"reload\":{g.ReloadTicks},"
@@ -63,15 +65,15 @@ public sealed class SpaceLog
         var s = new StringBuilder();
         s.Append("{\"t\":").Append(b.Tick).Append(",\"s\":[");
         bool first = true;
-        foreach (var x in b.Ships)
+        foreach (var x in b.Ships.Concat(b.Fighters))
         {
-            if (x.Gone) continue;
+            if (!x.Out) continue;
             var m = x.Motion;
             long jet = x.Thrust.Jet;
             if (!first) s.Append(',');
             first = false;
             s.Append('[').Append(x.Id).Append(',').Append(m.Xmm).Append(',').Append(m.Ymm).Append(',').Append(Angle(m.H)).Append(',').Append(Speed(m.VX)).Append(',')
-                .Append(Speed(m.VY)).Append(',').Append(x.Thrust.Main * 1000 / x.Class.Push).Append(',')
+                .Append(Speed(m.VY)).Append(',').Append(x.Squadron == null ? x.Thrust.Main * 1000 / x.Class.Push : x.Motion.Speed * 1000 / x.Class.TopSpeed).Append(',')
                 .Append(jet == 0 ? 0 : Angle(SpaceMath.Direction(x.Thrust.JetX, x.Thrust.JetY))).Append(',').Append(Math.Min(1000, jet * 1000 / x.Class.Push)).Append(',')
                 .Append(m.W / 100).Append(',').Append(x.Hull).Append(',').Append(x.Shield).Append(',').Append(x.SeenBy).Append(',').Append(x.State).Append(']');
         }
@@ -99,6 +101,7 @@ public sealed class SpaceLog
         SystemHit e => $"\"system\",\"id\":{e.Ship},\"what\":\"{Low(e.What)}\",\"hits\":{e.Hits},\"by\":{e.By}}}",
         SightChanged e => $"\"{(e.Seen ? "seen" : "lost")}\",\"side\":\"{Side(e.Side)}\",\"id\":{e.Ship}}}",
         GasChanged e => $"\"gas\",\"id\":{e.Ship},\"in\":{(e.In ? 1 : 0)}}}",
+        WingChanged e => $"\"wing\",\"id\":{e.Unit},\"state\":\"{Low(e.State)}\",\"ready\":{e.ReadyAt},\"torpedoes\":{e.Torpedoes}}}",
         ShipDestroyed e => $"\"destroyed\",\"id\":{e.Ship},\"by\":{e.By}}}",
         SideHelpless e => $"\"helpless\",\"side\":\"{Side(e.Side)}\",\"on\":{(e.On ? 1 : 0)}}}",
         ShipLeaving e => $"\"leaving\",\"id\":{e.Ship},\"on\":{(e.On ? 1 : 0)}}}",
@@ -108,6 +111,10 @@ public sealed class SpaceLog
         JumpStopped e => $"\"jumpheld\",\"id\":{e.Ship},\"by\":\"{Low(e.Why)}\"}}",
         BeamChanged e => $"\"beam\",\"id\":{e.Ship},\"target\":{e.Target},\"what\":\"{Low(e.What)}\"{(e.Why == BeamBlock.None ? "" : $",\"why\":\"{Low(e.Why)}\"")}}}",
         ContactChanged e => $"\"contact\",\"side\":\"{Side(e.Side)}\",\"n\":{e.Number},\"on\":{(e.On ? 1 : 0)}{(e.Ship < 0 ? "" : $",\"id\":{e.Ship}")}}}",
+        FrontMoves e => $"\"front\",\"side\":\"{Side(e.Side)}\",\"m\":{e.Metres}}}",
+        HidingEnded => "\"hiding\"}",
+        FrontGone => "\"frontgone\"}",
+        FlagshipMoved e => $"\"flagship\",\"side\":\"{Side(e.Side)}\",\"from\":{e.From},\"to\":{e.To}}}",
         ShipLeft e => $"\"left\",\"id\":{e.Ship}}}",
         ShipGotAway e => $"\"away\",\"id\":{e.Ship}}}",
         BattleEnded e => $"\"end\",\"winner\":\"{Side(e.Winner)}\",\"reason\":\"{Low(e.Reason)}\"}}",

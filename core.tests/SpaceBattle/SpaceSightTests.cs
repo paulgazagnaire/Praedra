@@ -226,6 +226,8 @@ public class SpaceSightTests
                         TurnLanded x => own[x.Target] || shots.Contains(x.N),
                         SightChanged x => x.Side == side, ContactChanged x => x.Side == side && (x.Ship < 0 || Seen(x.Ship, e.Tick)), BattleEnded or ShipGotAway => true,
                         ShipDestroyed x => (Seen(x.Ship, e.Tick) || x.By >= 0 && own[x.By]) && (x.By < 0 || Seen(x.By, e.Tick)),
+                        FrontMoves or FrontGone or HidingEnded => true, // both see the edge, §27.5
+                        FlagshipMoved x => x.Side == side || Seen(x.To, e.Tick) && (x.From < 0 || Seen(x.From, e.Tick)), // §28.4
                         _ => false,
                     };
                     Assert.True(ok, $"side {side}, tick {e.Tick}: {e}");

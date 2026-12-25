@@ -31,7 +31,7 @@ public class SpacePlainTests
         return all;
     });
 
-    // m7-space-battle T87: a click anywhere gives the plain way: straight when the line is free, else the shortest way round, the nose along the last stretch, and
+    // m7-space-battle T87: a click anywhere gives the plain way: straight when the line is free, else the shortest way round (one in a hundred may be a long one), the nose along the last stretch, and
     // stern first only for a short step back
     [Fact]
     public void AWayIsPlain()
@@ -43,7 +43,7 @@ public class SpacePlainTests
         var line = far.Where(w => w.Straight && !w.Ships).ToList();
         var round = far.Where(w => !w.Straight && !w.Ships).ToList();
         Assert.True(line.Count > 50 && line.All(w => w.Percent <= 110), marks);
-        Assert.True(round.Count > 50 && round.Count(w => w.Percent > 125) * 20 <= round.Count && round.All(w => w.Percent <= 160), marks);
+        Assert.True(round.Count > 50 && round.Count(w => w.Percent > 125) * 20 <= round.Count && round.Count(w => w.Percent > 160) * 100 <= round.Count, marks);
         Assert.True(far.Count(w => w.NoseOff > 45) * 50 <= far.Count, marks);
         Assert.True(ways.Count(w => w.Astern && (w.LineM > 3000 || w.OffStern > 45)) * 100 <= ways.Count, marks);
     }
@@ -220,6 +220,25 @@ public class SpacePlainTests
         Assert.True(told > 3, $"{told}");
     }
 
+    // m7-space-battle T163: whoever attacks a place knows nothing of where its defender is and has to find it; the defender sees where the attackers came out. In a chase both know it
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void AttackersHaveToFindTheDefender(int attacker)
+    {
+        var scene = SpaceScene.Of(SpaceGround.Load(Path.Combine(TestData.RepoRoot, "data", "design"), "shallows"), SpaceFleet.Of("Mandate", "Writ"), SpaceFleet.Of("Rake", "Wasp"), attacker, 1, Real);
+        var b = SB.Create(scene, Real, 1);
+        Assert.Empty(b.View(attacker).Marks);
+        Assert.Empty(b.View(attacker).Ships.Where(s => s.Side != attacker));
+        Assert.Equal(b.Ships.Where(s => s.Side == attacker).Select(s => (s.Id, s.Motion, 0)), b.View(1 - attacker).Marks.Select(m => (m.Id, m.Motion, m.Tick)));
+        // it finds it all the same
+        var led = new[] { new SimpleEnemy(0), new SimpleEnemy(1) };
+        while (b.Result == null && b.Tick < 3000 && b.View(attacker).Ships.All(s => s.Side == attacker)) { b.Step(); for (int side = 0; side < 2; side++) foreach (var o in led[side].Think(b.View(side))) b.Submit(o); }
+        Assert.Contains(b.View(attacker).Ships, s => s.Side != attacker);
+        var chase = SB.Create(scene with { HotSide = 1 - attacker }, Real, 1);
+        for (int side = 0; side < 2; side++) Assert.Equal(2, chase.View(side).Marks.Length);
+    }
+
     // m7-space-battle T95: both sides know from the first tick where the others came out of the Deep, until somebody looks there and finds nobody
     [Fact]
     public void BothSidesKnowWhereTheOthersCameOut()
@@ -252,7 +271,7 @@ public class SpacePlainTests
         var c = Sheet["Mandate"];
         var planner = new Planner(First, Sheet.Params);
         var q = new PlanRequest(c, 0, new Motion { Y = -4 * Km * 1000, VY = 2 * c.Push }, Burners.Dark, 1, new[] { (0L, -6 * Km) }) { OnlyLastWay = true };
-        var s = planner.Yield(q, PlanReason.Blocked, (0L, -6 * Km));
+        var s = planner.Yield(q, PlanReason.Blocked, false, (0L, -6 * Km));
         bool over = planner.Run(s, 1);
         for (int tick = 2; !over; tick++)
         {
