@@ -31,6 +31,9 @@ public static class SpaceHelp
         ];
     }
 
+    /// <summary>The same, one thing at a time, in the words for a trackpad on a Mac and for a mouse elsewhere.</summary>
+    public static (string What, string How)[] Tips() { bool pad = OS.GetName() == "macOS"; return Array.ConvertAll(Rows(), r => (r.What, pad ? r.Pad : r.Mouse)); }
+
     /// <summary>The table with something under it.</summary>
     public static Control Controls(Control under)
     {
