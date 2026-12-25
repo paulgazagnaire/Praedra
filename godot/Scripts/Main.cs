@@ -108,7 +108,7 @@ public partial class Main : Control
         menu.NewGameRequested += (side, preset, rules) => StartGame(GameSession.New(GameBoot.LoadData(), side, preset, rules, NewGameSeed()), newGame: true);
         menu.LoadRequested += LoadSave;
         menu.QuitRequested += () => GetTree().Quit();
-        menu.BattleTestRequested += ShowBattleSetup;
+        menu.BattleTestRequested += ShowSpaceDoor;
         Swap(menu);
         if (shot != null) ScreenshotLater(shot, shotFrames);
     }
@@ -144,13 +144,13 @@ public partial class Main : Control
     /// <summary>The new space battle (Scripts/Battle/Space): its door, then the battle, then back. Every fight from the door has a start and dice of its own, drawn here and written down in its record: from one fixed start one and the same plan wins nearly always or nearly never. "Again" has the same start and other dice, "Another start" puts the ships elsewhere. rule: m7-space-battle §2.3 (68-camera-and-last-points A5)</summary>
     void ShowSpaceDoor()
     {
-        var door = new Battle.Space.SpaceBefore(); door.Back += ShowBattleSetup; door.Fight += choice => ShowSpaceBattle(choice.Name, Drawn(), Drawn(), choice); Swap(door);
+        var door = new Battle.Space.SpaceBefore(); door.Back += () => ShowMenu(); door.Old += ShowBattleSetup; door.Fight += choice => ShowSpaceBattle(choice.Name, Drawn(), Drawn(), choice); Swap(door);
         static ulong Drawn() => GD.Randi() % 999_999 + 1; // start 0 is the one in the data, for checks and films
     }
 
     void ShowSpaceBattle(string name, ulong seed, ulong start = 0, Battle.Space.SpaceChoice choice = null)
     {
-        var battle = new Battle.Space.SpaceCommand { Setup = name, Seed = seed, Start = start, Choice = choice }; battle.Leave += ShowBattleSetup; battle.Another += () => ShowSpaceBattle(name, seed + 1, start + 1, choice); battle.Again += () => ShowSpaceBattle(name, seed + 1, start, choice); Swap(battle);
+        var battle = new Battle.Space.SpaceCommand { Setup = name, Seed = seed, Start = start, Choice = choice }; battle.Leave += ShowSpaceDoor; battle.Another += () => ShowSpaceBattle(name, seed + 1, start + 1, choice); battle.Again += () => ShowSpaceBattle(name, seed + 1, start, choice); Swap(battle);
     }
 
     void ShowBattle(Battle.BattleTestSetup s, Battle.TacticalScript script = null)
