@@ -269,6 +269,8 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     public WaysLately? Lately { get; init; }
     /// <summary>Only the last way, for the test of its own (T60).</summary>
     public bool OnlyLastWay { get; init; }
+    /// <summary>The order has a turn: while it lets another ship pass it turns its nose to where it will fly. rule: m7-space-battle §25.3</summary>
+    public bool TurnsMeanwhile { get; init; }
 }
 
 /// <summary>
@@ -321,7 +323,7 @@ internal sealed class Search
     // work out again and so how far it gets in a tick. rule: m7-space-battle §17.3 (a look changes nothing)
     /// <summary>The way to a stop from where the ship is now, for the trials that stop first, and for which tick and wait it was worked out.</summary>
     public (Frame[] F, Burners[] B) Halt { get; set; }
-    public (int Tick, int Wait)? HaltOf { get; set; }
+    public (int Tick, int Wait, int? Nose)? HaltOf { get; set; }
     /// <summary>The same for those that turn first. rule: m7-space-battle §7.10</summary>
     public (Frame[] F, Burners[] B) Turn { get; set; }
     public (int Tick, Style Style)? TurnOf { get; set; }
