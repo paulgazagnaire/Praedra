@@ -227,6 +227,9 @@ public sealed record SpaceShape(int Id, string Size, ImmutableArray<Circle> Circ
     public (long X, long Y) Middle => Look != null && System.Text.Json.Nodes.JsonNode.Parse(Look)?["at"] is System.Text.Json.Nodes.JsonArray { Count: >= 2 } at
         ? (SpaceGround.Whole(at[0]) * 1000, SpaceGround.Whole(at[1]) * 1000)
         : ((Circles.Min(c => c.X - c.R) + Circles.Max(c => c.X + c.R)) / 2, (Circles.Min(c => c.Y - c.R) + Circles.Max(c => c.Y + c.R)) / 2);
+
+    /// <summary>Where its <see cref="Middle"/> stands in a wide field, when the place says so; null: 22/15 further out like everything else. Millimetres. rule: m7-space-battle §20.2</summary>
+    public (long X, long Y)? InWide { get; init; }
 }
 
 /// <summary>Where a ship starts: millimetres, heading in millionths of a degree; at full speed along its nose when asked for (tests and film).</summary>
