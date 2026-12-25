@@ -27,8 +27,8 @@ permissions:
 jobs:
   # What a change can break decides what runs (Dev lead 2026-12-24, for the night of forty pull requests):
   #   all      something the campaign reads, or these checks themselves: everything
-  #   battle   only the space battle's rules, their data and tests: its own tests, short and long. Nothing in the campaign calls core/SpaceBattle
-  #            (the step below fails as soon as something does), so the AI games cannot tell the difference
+  #   battle   only the space battle's rules, their data and tests: its own tests, short and long, and those of the campaign's battles in it. The campaign
+  #            calls core/SpaceBattle only with the ruleset Space, which is off (the step below fails as soon as that changes), so the AI games cannot tell the difference
   #   places   only the space battle's places, the list of its fights and its screen's numbers: its short tests and the battle screen
   #   neither  only screens, tools or docs: the build, the playtest and the battle screen
   # The same on main after a merge. Everything also runs every night, by hand (workflow_dispatch) and with the label "play".
@@ -66,10 +66,11 @@ jobs:
           visit=""; for f in data/design/space-maps/*.csv; do id=$(basename "$f" .csv); if [ "$GITHUB_EVENT_NAME" != pull_request ] || grep -qiE "/Maps/${id%s}[^/]*\.cs$|/space-maps/$id\.csv$" <<< "$files"; then visit="$visit $id"; fi; done; [ $look = true ] || visit=""
           visit=$(xargs -n3 <<< "$visit" | jq -Rnc '[inputs | select(. != "")]')
           { echo "visit=$visit"; echo "all=$all"; echo "battle=$rules"; echo "screen=$look"; echo "parts=$parts"; } | tee -a "$GITHUB_OUTPUT"
-      - name: the campaign does not call the space battle
+      - name: the AI games do not fight the space battle
         run: |
-          if grep -rl --include=*.cs 'Core\.SpaceBattle' core | grep -v '^core/SpaceBattle/'; then
-            echo "The campaign uses core/SpaceBattle now: take it out of the pattern 'battle' above, so that the AI games run for it too."; exit 1; fi
+          others=$(grep -rl --include=*.cs 'Core\.SpaceBattle' core | grep -v -e '^core/SpaceBattle/' -e '^core/Battle/BattleModule\.cs$') || true
+          if [ -n "$others" ] || ! grep -q 'BattleRuleset Ruleset { get; init; } = BattleRuleset\.New;' core/Battle/BattleParams.cs; then
+            echo "$others"; echo "The campaign uses core/SpaceBattle now without anybody asking for it: take it out of the pattern 'battle' above, so that the AI games run for it too."; exit 1; fi
 
   battle:
     needs: scope
@@ -81,7 +82,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - run: dotnet build Praedra.sln -c Release
-      - run: dotnet test Praedra.sln --no-build -c Release --filter "FullyQualifiedName~SpaceBattle|FullyQualifiedName~Architecture" --logger "console;verbosity=normal"
+      - run: dotnet test Praedra.sln --no-build -c Release --filter "FullyQualifiedName~SpaceBattle|FullyQualifiedName~CampaignBattle|FullyQualifiedName~Architecture" --logger "console;verbosity=normal"
 
   test:
     needs: scope
