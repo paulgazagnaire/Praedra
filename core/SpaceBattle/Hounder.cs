@@ -36,7 +36,7 @@ internal struct Hounder
 
     private readonly SpaceClass _c;
     private readonly SpaceParams _p;
-    private readonly long _top, _push, _back;
+    private readonly long _top, _push, _back, _clear;
     private readonly Post _post;
     private readonly int _tick; // of the battle, in which this flight begins
     private int _way; // round the target: 1 = clockwise, -1 = the other way, 0 = not decided
@@ -44,9 +44,9 @@ internal struct Hounder
     private readonly long _loop; // half of that circle
     public Burners B;
 
-    public Hounder(SpaceClass c, SpaceParams p, int engineHits, Post post, Burners b, int tick)
+    public Hounder(SpaceClass c, SpaceParams p, int engineHits, Post post, Burners b, int tick, SpaceClass around)
     {
-        _tick = tick; _c = c; _p = p; B = b; _post = post;
+        _tick = tick; _c = c; _p = p; B = b; _post = post; _clear = p.ClearMm(c, around);
         _top = Flight.TopSpeed(c, engineHits); _push = Flight.MainPush(c, engineHits); _back = _top * p.BackSpeedPercent / 100;
         _loop = HalfLoop(c, _top);
     }
@@ -79,7 +79,7 @@ internal struct Hounder
             if (_post.Kind == PostKind.Astern && !_post.Alone && Fits(_c, _p, HalfLoop(_c, _c.TopSpeed)))
             {
                 // what keeps the place is the middle of its circle
-                far = _p.ClearSpaceM * 1000L + LoopSpareMm + HalfLoop(_c, _c.TopSpeed);
+                far = _clear + LoopSpareMm + HalfLoop(_c, _c.TopSpeed);
                 InStep(far * target.At(0).W / RadianInverse, k, out cx, out cy, out cvx, out cvy);
                 px -= cx; py -= cy; r = Math.Max(1, SpaceMath.Length(px, py)); ux = px * 1000 / r; uy = py * 1000 / r; off = SpaceMath.Delta(middle, SpaceMath.Direction(px, py));
             }
@@ -101,7 +101,7 @@ internal struct Hounder
             ux = (px + cx) * 1000 / away; uy = (py + cy) * 1000 / away; // from the ship again, no longer from the middle of its circle
         }
         // never so fast toward the target that it could not stop outside its clear space
-        long inward = -((wx - t.VX) * ux + (wy - t.VY) * uy) / 1000, most = Stops(Math.Max(0, away - _p.ClearSpaceM * 1000L - KeepOffMm));
+        long inward = -((wx - t.VX) * ux + (wy - t.VY) * uy) / 1000, most = Stops(Math.Max(0, away - _clear - KeepOffMm));
         if (inward > most) { wx += ux * (inward - most) / 1000; wy += uy * (inward - most) / 1000; }
         long w = SpaceMath.Length(wx, wy);
         if (w > _top) { wx = wx * _top / w; wy = wy * _top / w; w = _top; }
@@ -166,7 +166,7 @@ internal struct Hounder
     private void Loop(in Motion m, in Motion t, int middle, out long wx, out long wy)
     {
         int wide = _p.SternLoopPercent;
-        long sin = SpaceMath.Sin(middle), cos = SpaceMath.Cos(middle), c = _p.ClearSpaceM * 1000L + LoopSpareMm + _loop;
+        long sin = SpaceMath.Sin(middle), cos = SpaceMath.Cos(middle), c = _clear + LoopSpareMm + _loop;
         long dx = m.Xmm - t.Xmm - SpaceMath.Scale(c, sin), dy = m.Ymm - t.Ymm - SpaceMath.Scale(c, cos);
         // it flies along with the target, but not with every turn of its nose: a ship that aims turns to and fro all the time
         long vx = m.VX - t.VX, vy = m.VY - t.VY;
@@ -230,7 +230,7 @@ internal struct Hounder
 
     /// <summary>The place of a guard: near its friend, so that it keeps up with the stern when that one turns. rule: m7-space-battle §8 (Escort)</summary>
     public static Post Guard(SpaceClass c, int engineHits, SpaceClass friend, SpaceParams p) => new(0,
-        Math.Clamp(Flight.TopSpeed(c, engineHits) * KeepUpPercent / 100 * RadianInverse / friend.SwingRate, p.ClearSpaceM * 1000L + GuardSpareMm, p.EscortM * 1000L), PostKind.Guard) { Alone = true };
+        Math.Clamp(Flight.TopSpeed(c, engineHits) * KeepUpPercent / 100 * RadianInverse / friend.SwingRate, p.ClearMm(c, friend) + GuardSpareMm, Math.Max(p.ClearMm(c, friend) + GuardSpareMm, p.EscortM * 1000L)), PostKind.Guard) { Alone = true };
 
     /// <summary>
     /// Clockwise or the other way round an enemy to its stern, for the whole flight: on in the way that it goes already, else the shorter one. The enemy keeps its bow on it

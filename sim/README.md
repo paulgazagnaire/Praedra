@@ -51,6 +51,7 @@ dotnet run --project sim -- space run    --ground shallows --fleets Mandate:40,W
 dotnet run --project sim -- space fights [--scene first,...] [--hand nearest] [--late <s>] [--battles 100] [--seed 1] [--starts moved] [--without <class>] [--set <Name>=<value>,...] [--threads <n>]
 dotnet run --project sim -- space pick   [--seed 1] [--battles 30]
 dotnet run --project sim -- space raid   [--battles 100] [--seed 1] [--row 1..4] [--set <Name>=<value>,...]
+dotnet run --project sim -- space chase  [--battles 30] [--seed 1] [--set <Name>=<value>,...]
 dotnet run --project sim -- space battle [--scene first] [--seeds 1,2,...] [--hand script] [--set <Name>=<value>,...] [--out space-battle-film.html]
 dotnet run --project sim -- space admirals --versus <first>:<second>,... [--ground shallows,night] [--battles 48] [--pairs 0,3 | --hand <fleet> --coll <fleet>] [--seed 1] [--threads <n>] [--list 1]
 dotnet run --project sim -- space admirals --leads <hand>:<collective> --ground night --hand Mandate+Writ*2 --coll Rake*2+Wasp [--battles 40] [--ships 1] [--trace one.csv]
@@ -78,6 +79,9 @@ how often an escort changed its place, how well the bow-on ships kept their nose
 (the same fight from varied starts) passes, the fight is as good as before and only its showcase has to be picked again. It counts the start in the data and then `--battles` others
 round it, the first with the number `--seed`, and prints the best one as rows for `data/design/space-scenes.csv`. About 10 seconds for a start that is far off, two minutes for one
 that is not.
+
+`chase` fights battles between two computer players at every place in turn, lets the winner go after those who got away (m7-pursuit §C), and counts how many of the hunted ships are
+destroyed. `HotDriveTicks` is set so that it is about half; measure again when ships, guns or the retreat have changed. About a minute for 30 battles.
 
 `battle` writes one web page that plays battles of `fights` from above, one for each seed: shells, shields, damage, and what each side sees. `film` writes one with the movement
 alone: the duel of the first scene without guns, and a set of single manoeuvres folded away below it.

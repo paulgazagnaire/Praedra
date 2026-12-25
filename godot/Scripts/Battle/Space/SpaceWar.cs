@@ -45,19 +45,19 @@ public sealed partial class SpaceWar
 
     public SpaceWar(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds)
     {
-        _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Ships; _gas = log.Gas.SelectMany(g => g).ToArray(); int n = kinds.Length; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
-        _guns = Enumerable.Range(0, n).Select(i => Guns(log.Ships[i], kinds[i])).ToArray(); _swings = kinds.Select(k => k.Turrets.Select(_ => new List<Swing>()).ToArray()).ToArray();
-        foreach (var s in log.Shots) { Turns.Add(Make(s)); Tear(Turns[^1]); }
+        _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Units; _many = log.Ships.Length; _gas = log.Gas.SelectMany(g => g).ToArray(); int n = kinds.Length; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
+        _guns = Enumerable.Range(0, n).Select(i => Guns(log.Units[i], kinds[i])).ToArray(); _swings = kinds.Select(k => k.Turrets.Select(_ => new List<Swing>()).ToArray()).ToArray();
+        foreach (var s in log.Shots.Concat(log.WingShots.Where(s => !Craft(s.From))).OrderBy(s => s.Fired)) { Turns.Add(Make(s)); Tear(Turns[^1]); } Wings(log);
         foreach (var turn in Turns) Swings(turn);
-        for (int i = 0; i < n; i++) Judge(log, i);
-        _shots = log.Shots.Count; _aimed = log.Aims.Count; _died = log.Deaths.Count;
+        for (int i = 0; i < _many; i++) Judge(log, i);
+        _shots = log.Shots.Count; _wingTurns = log.WingShots.Count; _aimed = log.Aims.Count; _died = log.Deaths.Count;
     }
 
     static float H(int a, int b = 0) => SpaceScene.H(a, b);
 
     // ---------------------------------------------------------------- a battle that is being fought
 
-    readonly List<int> _open = new(); readonly Dictionary<(int, string), Swing> _aims = new(); int _shots, _aimed, _died; readonly int[] _judged;
+    readonly List<int> _open = new(); readonly Dictionary<(int, string), Swing> _aims = new(); int _shots, _wingTurns, _aimed, _died; readonly int[] _judged;
 
     /// <summary>The log has grown by a tick. Shells in the air are laid out anew: where they will strike is a guess until they do.</summary>
     public void Grow(SpaceLog log)
@@ -68,19 +68,20 @@ public sealed partial class SpaceWar
             var (at, ship, mount, target) = log.Aims[_aimed]; if (!_guns[ship].TryGetValue(mount ?? "", out int g)) continue; var way = _f[target].Place(at) - _f[ship].Pose(at) * _k[ship].Turrets[g].Pivot; way.Y = 0; float takes = _k[ship].Turrets[g].Kind == "ciws" ? 0.5f : 1.5f;
             if (_bursts.TryGetValue((ship, g), out var fires) && fires[^1].Target != target) Cut(fires[^1], at); Unaim(ship, mount, g); var swing = _aims[(ship, mount)] = new Swing(at, Math.Clamp(takes - 0.1f, 0.15f, 1.35f), way.Normalized(), at + takes); _swings[ship][g].Add(swing);
         }
-        for (; _shots < log.Shots.Count; _shots++) { var s = log.Shots[_shots]; if (s.From >= 0 && _guns[s.From].TryGetValue(s.Mount ?? "", out int g)) Unaim(s.From, s.Mount, g); Turns.Add(Make(s)); _open.Add(_shots); Swings(Turns[^1]); }
+        void Turned(SpaceLog.Shot s) { if (s.From >= 0 && _guns[s.From].TryGetValue(s.Mount ?? "", out int g)) Unaim(s.From, s.Mount, g); Turns.Add(Make(s)); _open.Add(Turns.Count - 1); Swings(Turns[^1]); }
+        for (; _shots < log.Shots.Count; _shots++) Turned(log.Shots[_shots]); for (; _wingTurns < log.WingShots.Count; _wingTurns++) if (!Craft(log.WingShots[_wingTurns].From)) Turned(log.WingShots[_wingTurns]); Wings(log);
         for (int i = _open.Count - 1; i >= 0; i--)
         {
             int k = _open[i]; var turn = Turns[k] = Make(Turns[k].Shot, Turns[k], now); if (turn.Shot.End == SpaceLog.End.Flying || turn.Rounds.Any(r => r.Lands > now)) continue; _open.RemoveAt(i); Tear(turn);
         }
         for (; _died < log.Deaths.Count; _died++) _f[log.Deaths[_died].Ship].Die(log.Deaths[_died].At);
-        for (int i = 0; i < _f.Length; i++) Judge(log, i);
+        for (int i = 0; i < _many; i++) Judge(log, i);
     }
     void Unaim(int ship, string mount, int g) { if (_aims.Remove((ship, mount), out var old)) _swings[ship][g].Remove(old); }
 
     void Tear(Turn turn)
     {
-        var s = turn.Shot; if (s.Gun != SpaceLog.Gun.Heavy || s.End != SpaceLog.End.Hull) return;
+        var s = turn.Shot; if (Craft(s.At) || s.Gun != SpaceLog.Gun.Heavy || s.End != SpaceLog.End.Hull) return;
         for (int k = 0; k < turn.Rounds.Length; k++) if (s.Shells[k].Hit) Wounds[s.At].Add(new Wound(s.Lands, turn.Rounds[k].Local, SpaceScene.BurstWide(_k[s.At].Length) * SpaceScene.BurstOf(turn.Size)));
     }
 
@@ -99,8 +100,9 @@ public sealed partial class SpaceWar
             {
                 var q = s.Shells[k]; var from = at * muzzle + side * (k - (rounds.Length - 1) * 0.5f); bool rock = s.End == SpaceLog.End.Rock, told = rock || q.Hit && s.End is not (SpaceLog.End.Gone or SpaceLog.End.Missed), strikes = told && (rock || Known(s.At, s.Lands)); Vector3 local = default, to;
                 if (rock) to = s.RockAt + side * (k - (rounds.Length - 1) * 0.5f);
+                else if (told && Craft(s.At)) to = foe.Origin;
                 else if (told) { var spot = new Vector3(0, 0, -q.Along * _k[s.At].Length); local = before != null && before[k].Local != default ? before[k].Local : _k[s.At].Strike(spot.Z, foe.Basis.Transposed() * (from - foe.Origin) - spot); to = foe * local; }
-                else { float half = _k[s.At].Length * 0.5f, off = q.Miss != 0 ? q.Miss : (H(seed, k) < 0.5f ? -1 : 1) * 90; to = foe * new Vector3(0, 0, off > 0 ? -half - off : half - off); }
+                else { float half = Body(s.At).Z * 0.5f, off = q.Miss != 0 ? q.Miss : (H(seed, k) < 0.5f ? -1 : 1) * 90; to = foe * new Vector3(0, 0, off > 0 ? -half - off : half - off); }
                 rounds[k] = new Round(from, to, local, s.Fired, s.Lands, told ? s.Lands : s.Lands + FliesOn, strikes, seed + k * 7, told && !strikes && s.Gun == SpaceLog.Gun.Heavy && _gas.Any(g => g.At.DistanceTo(new Vector2(to.X, to.Z)) < g.R));
             }
             until = s.Lands + (s.Gun == SpaceLog.Gun.Heavy ? 6.5f : 3);

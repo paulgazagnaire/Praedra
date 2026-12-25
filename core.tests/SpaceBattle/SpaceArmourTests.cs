@@ -84,7 +84,7 @@ public class SpaceArmourTests
         Parallel.For(0, takes.Length, k =>
         {
             var b = Fight(Clear, (ulong)k + 1, Open, At("Writ", 0, 0, 0), At("Wasp", 1200, 0, 0));
-            b.Ships[Foe].Shield = 0;
+            b.Ships[Foe].Shield = 0; b.Ships[Foe].LastHit = 0; // it has just been shot down: the first shells are a second on their way
             int first = -1;
             for (int t = 0; t < 1200 && !b.Ships[Foe].Gone; t++)
                 if (Nailed(b, 1, () => Mend(b.Ships[Hand])).OfType<TurnFired>().Any(f => f.Ship == Hand) && first < 0) first = b.Tick;

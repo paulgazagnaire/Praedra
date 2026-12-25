@@ -14,6 +14,7 @@ public sealed partial class SpaceBattle
     private const int InSightPercent = 92;                     // of its own sight: no further off when nobody else sees the target
     private const int BehindDegrees = 45, NotBehindDegrees = 75; // off the stern of its target: so near to it the ship goes in, and so far off it has to go round again
     private const int NearerDegrees = 10, RimPercent = 120;     // it gets on when it has come so much nearer to the stern, or is still so much further off than it goes round
+    private const long LongSpareMm = 300_000, LongBackMm = 50_000; // round a very long target: so much further off than the space the two keep it goes on, and backs away
     private const int RimOfFieldPercent = 60;                  // it goes round no further off than this share of the field's radius
 
     /// <summary>The class of a ship as its helm takes it for this attack: with the ranges that its manner asks for; null = its own. rule: m7-space-battle §22.6, §23.2</summary>
@@ -21,8 +22,22 @@ public sealed partial class SpaceBattle
     {
         AttackManner.Hold => ToHold(s, _ships[o.Target]),
         AttackManner.KeepAway when !AttackFlights.Hounds(s.Class, _ships[o.Target].Class) => FarOff(s, _ships[o.Target]),
-        _ => null,
+        _ => AtLong(s, _ships[o.Target]),
     };
+
+    /// <summary>
+    /// A bow-on ship goes on to 90% of good range and backs away below 55%, counted from middle to middle. Round a very long target that would lie inside the space the two keep: so it goes no
+    /// nearer than that space and a little more. Null = the target is not that long. rule: m7-space-battle §10.3
+    /// </summary>
+    private SpaceClass? AtLong(SpaceShip s, SpaceShip t)
+    {
+        long clear = Clear(s, t);
+        if (clear <= _apart || AttackFlights.Hounds(s.Class, t.Class)) return null;
+        var c = s.Class;
+        if (c.SideOn) return _attacks.PassMm(c) >= clear + LongSpareMm ? null : c with { GoodRangeMm = (int)((clear + LongSpareMm) * 100 / Data.Params.PassPercent) };
+        long near = c.PressTo100(Data.Params) / 100, back = c.BackOff100(Data.Params) / 100;
+        return near >= clear + LongSpareMm && back >= clear ? null : Ranged(c, Math.Max(near, clear + LongSpareMm), Math.Max(back, clear + LongBackMm));
+    }
 
     /// <summary>At the end of its reach; but when nobody else of its side sees the target it stays near enough to see it itself: guns reach further than eyes. rule: m7-space-battle §23.2</summary>
     private SpaceClass FarOff(SpaceShip s, SpaceShip t)
@@ -55,7 +70,7 @@ public sealed partial class SpaceBattle
         if (OffStern(s, t) > (goesRound ? BehindDegrees : NotBehindDegrees))
             return mine && _done - s.RoundSince >= Data.Params.BehindTicks ? null : Hounder.Round(s.Class, Data.Params, t.Class, SpaceMath.Wrap((long)t.M.H + SpaceMath.HalfTurn), nth, Scene.RadiusMm * RimOfFieldPercent / 100);
         if (AttackFlights.Hounds(s.Class, t.Class)) return SternOf(s, t);
-        return s.Class.SideOn ? _attacks.Stern(s.Class, nth, of) with { FarMm = _attacks.PassMm(s.Class) } : null;
+        return s.Class.SideOn ? _attacks.Stern(s.Class, t.Class, nth, of) with { FarMm = Math.Max(_attacks.PassMm(s.Class), Clear(s, t) + LongSpareMm) } : null;
     }
 
     /// <summary>So many degrees off straight astern of the target.</summary>

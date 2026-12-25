@@ -41,7 +41,7 @@ public sealed partial class SpaceBattle
     private GameRng? _blur;
 
     private static bool Burns(SpaceShip s) => !s.Gone && s.Thrust != Thrust.None;
-    private static bool IsQuiet(SpaceShip s) => s.Behaviour == SpaceBehaviour.Passive && !Burns(s);
+    private static bool IsQuiet(SpaceShip s) => s.Squadron == null && s.Behaviour == SpaceBehaviour.Passive && !Burns(s); // a squadron is never still
 
     /// <summary>How well somebody with these eyes would see this ship. rule: m7-space-battle §21.3, §24.5</summary>
     private Eye ToSee(SpaceShip x, in Eye eye)
@@ -95,7 +95,7 @@ public sealed partial class SpaceBattle
         return false;
     }
 
-    private static ContactSize SizeOf(SpaceClass c) => c.LengthMm >= LargeMm ? ContactSize.Large : c.LengthMm >= MediumMm ? ContactSize.Medium : ContactSize.Small;
+    internal static ContactSize SizeOf(SpaceClass c) => c.LengthMm >= LargeMm ? ContactSize.Large : c.LengthMm >= MediumMm ? ContactSize.Medium : ContactSize.Small;
 
     private ImmutableArray<Contact> ContactsOf(int side) => _traces[side].Select((t, i) => (t, i)).Where(x => x.t.On).OrderBy(x => x.t.Number)
         .Select(x => new Contact(x.t.Number, x.t.M.Xmm + x.t.OffX, x.t.M.Ymm + x.t.OffY, SizeOf(_ships[x.i].Class), x.t.Since) { VX = x.t.M.VX, VY = x.t.M.VY, Heard = x.t.Heard }).ToImmutableArray();
@@ -115,8 +115,9 @@ public sealed partial class SpaceBattle
     /// <summary>The order with the place where the contact is now; as it is when nobody knows of it any more.</summary>
     private SpaceOrder ToContact(SpaceOrder o)
     {
-        var s = _ships[o.Ship];
-        if (o.Contact <= 0 || IndexOf(s.Side, o.Contact) is not (>= 0 and var i) || !_traces[s.Side][i].On) return o;
+        if (o.Contact <= 0 || o.Ship < 0 || o.Ship >= _units.Length) return o;
+        var s = _units[o.Ship];
+        if (IndexOf(s.Side, o.Contact) is not (>= 0 and var i) || !_traces[s.Side][i].On) return o;
         var t = _traces[s.Side][i];
         return o with { Points = ImmutableArray.Create((t.M.Xmm + t.OffX, t.M.Ymm + t.OffY)) };
     }
