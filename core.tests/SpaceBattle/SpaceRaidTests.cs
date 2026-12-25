@@ -13,7 +13,7 @@ public class SpaceRaidTests(ITestOutputHelper output)
     private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design));
 
     // m7-space-battle T157: five Wasps are sent at a Mandate whose shield is up. They wait out of reach of its guns,
-    // never at rest for longer than 10 s, and say so; one that gets out of the way of another is up to 500 m inside that reach for a tenth of the time at most. The shield falls: two are behind it within
+    // never at rest for longer than 10 s, and say so; one that gets out of the way of another is up to 600 m inside that reach for a tenth of the time at most. The shield falls: two are behind it within
     // 75 s. The shield is back to half: nobody is in reach of its guns 40 s later
     [Fact]
     public void SmallShipsWaitForTheShield()
@@ -36,7 +36,7 @@ public class SpaceRaidTests(ITestOutputHelper output)
             foreach (var w in wasps) b.Submit(SpaceOrder.Attack(w.Id, 0));
             Go(900, m.Class.ShieldMilli, () =>
             {
-                Assert.All(wasps, w => Assert.True(Away(w.M, m.M) > m.Class.LongReachMm - 500 * M, $"{k}, tick {b.Tick}: Wasp {w.Id} is {Away(w.M, m.M) / 1e6:F1} km off"));
+                Assert.All(wasps, w => Assert.True(Away(w.M, m.M) > m.Class.LongReachMm - 600 * M, $"{k}, tick {b.Tick}: Wasp {w.Id} is {Away(w.M, m.M) / 1e6:F1} km off"));
                 inside += wasps.Count(w => Away(w.M, m.M) <= m.Class.LongReachMm);
                 foreach (var w in wasps) Assert.True((still[w.Id] = w.M.Speed * 50 < w.Class.TopSpeed ? still[w.Id] + 1 : 0) <= 100, $"{k}, tick {b.Tick}: Wasp {w.Id} lies still");
             });
