@@ -102,7 +102,7 @@ public partial class SpaceBefore : Control
     /// <summary>The picture of the big chart is so much wider than the field: there the ground dissolves.</summary>
     const float Spread = 1.5f;
     /// <summary>Where words stand near the big chart: there it stays dark.</summary>
-    IEnumerable<(Rect2 At, float Fade)> Still() => [(new Rect2(Mid - 230, -40, 460, 142), 34), (new Rect2(-40, 0, 40 + 344, Size.Y), 70), (new Rect2(Size.X - Edge - RightWide - 8, 0, 500, Size.Y), 70), (new Rect2(Mid - 3 * TinyStep, TinyTop - 26, 6 * TinyStep, 400), 26)];
+    IEnumerable<(Rect2 At, float Fade)> Still() => [(new Rect2(Mid - 230, -40, 460, 142), 34), (new Rect2(-40, 0, 40 + 372, Size.Y), 70), (new Rect2(Size.X - Edge - RightWide - 8, 0, 500, Size.Y), 70), (new Rect2(Mid - 3 * TinyStep, TinyTop - 26, 6 * TinyStep, 400), 26)];
     /// <summary>For the checks: every small chart hangs, and the big one of this place.</summary>
     public bool Drawn => _charts.ContainsKey((_now.Place, true)) && _places.All(p => _charts.ContainsKey((p.Id, false)));
     /// <summary>The places the arrows lead to next.</summary>
