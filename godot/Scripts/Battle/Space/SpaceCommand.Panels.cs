@@ -54,6 +54,8 @@ public partial class SpaceCommand
     public Rect2 HelpBox => _tag.Box; public Rect2 ListBox => _fleet.Box; public Rect2 PanelBox => _ship.Box; public int HelpLines => 1; public float ShieldRoom => FleetWide - 76 - SpacePane.Wide(ShieldSays); public string ShieldSays => _chosen.Count > 0 && _view.Ship(_chosen[0]) is { } s ? ShieldWords(s) : ""; public float Shaded => _shade.Covers();
     /// <summary>The middle of a button of the bar, or of what else can be pressed under that name.</summary>
     public Vector2 ButtonAt(string name) => (_orderBar?.Named(name) ?? _ship?.Named(name) ?? _balance?.Named(name))?.Box.GetCenter() ?? new Vector2(-1, -1);
+    /// <summary>The number key of a ship of the player.</summary>
+    public Key KeyOf(int ship) => Key.Key1 + Array.IndexOf(_numbered, ship);
     public Vector2 RowAt(int ship) => _fleet.Named("ship", ship)?.Box.GetCenter() ?? new Vector2(-1, -1); public Vector2 SideAt(Rules.GunArc arc) => _ship.Spots.First(s => s.Name == "side" && s.Of == (int)arc).Box.GetCenter(); public Vector2 IconAt(int ship) => _balance.Named("ship", ship)?.Box.GetCenter() ?? new Vector2(-1, -1);
     /// <summary>What the player has clicked on lies on the field or on one of the places that take clicks.</summary>
     public bool Covered(Vector2 p) => _panes.Any(q => q.Holds && q.On && q.Box.Grow(4).HasPoint(p)) || _balance.Box.HasPoint(p) || _wire.On && _wire.Box.HasPoint(p) || _foe.Box.HasPoint(p);

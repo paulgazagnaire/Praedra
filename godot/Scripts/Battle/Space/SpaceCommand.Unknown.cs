@@ -18,7 +18,7 @@ public partial class SpaceCommand
         var on = _overPanel || _left || _right || _mouse.X < 0 || _under >= 0 ? null : Unknown(_mouse); foreach (var c in _view.Contacts)
         {
             var at = At(c); float r = Math.Max(Blur, 14 * Pixel()), turn = _real * 0.25f, old = (_view.Tick - c.Heard) / (float)_view.Data.Params.ContactStaysTicks, strong = (c == on ? 1.3f : 0.8f) * (1 - 0.6f * Math.Clamp(old, 0, 1)); for (int i = 0; i < 6; i++) _over.Circle(at, r, Foe * strong, 1.6f, turn + i * Mathf.Tau / 6, turn + (i + 0.55f) * Mathf.Tau / 6); // it pales while its engines rest
-            Say(Screen(at) + new Vector2(0, 6), c == on ? "? " + Big(c.Size) : "?", Orange);
+            var there = Screen(at) + new Vector2(0, 6); if (c == on || !_lost.Any(l => l.Box.Grow(12).HasPoint(there))) Say(there, c == on ? "? " + Big(c.Size) : "?", Orange); // where it says already who was there it needs no question mark
         }
     }
     void TellUnknown(Rules.ContactChanged q)
