@@ -83,7 +83,7 @@ public sealed class Moon : SpaceMap
     {
         float k = seen.Wide ? SpaceMap.WidePlaces : 1; var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/moon_canyon") }; seen.Dress(m); m.SetShaderParameter("half_size", new Vector2(1500, 3400) * k / SpaceLook.Unit);
         var dust = new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(7600, 11000) * k }, Position = new Vector3(0, -95, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; dust.MaterialOverride = SpaceDots.Lay(dust, seen, m, -55); root.AddChild(dust);
-        var bow = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/moon_bow"), RenderPriority = -80 }); root.AddChild(new MeshInstance3D { Mesh = Ribbon(), MaterialOverride = bow, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
+        var bow = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/moon_bow"), RenderPriority = -69 }); root.AddChild(new MeshInstance3D { Mesh = Ribbon(), MaterialOverride = bow, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
         // embers: sparks of the core, thrown out of the canyon, slowly on their way
         var spark = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/moon_ember") }; seen.Dress(spark); var r = SpaceLook.Rng(88); const int Many = 520; var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = SpaceForms.Rock(33, 1.4f).Mesh, InstanceCount = Many };
         for (int i = 0; i < Many; i++)
