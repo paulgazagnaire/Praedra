@@ -11,6 +11,7 @@ uniform float wide = 1.0;        // pixels
 uniform float strength = 0.32;  // a quarter of white for the eye: the light behind is added up in light, not in the picture's colours
 uniform vec4 calls[8];           // x, z of a place on the circle that calls (metres), and how loudly
 uniform int call_n = 0;
+uniform vec4 closed = vec4(0.0);  // x, z of a place on the closing edge and the direction in which it moves: behind it this one counts no more
 varying float v_seen;
 void vertex() {
 	float n = first + float(INSTANCE_ID), a = n / count * TAU;
@@ -18,7 +19,7 @@ void vertex() {
 	v_seen = mod(n, 2.0) < 0.5 ? 1.0 : between;
 	float loud = 0.0;
 	for (int i = 0; i < call_n; i++) loud = max(loud, calls[i].z * smoothstep(850.0, 650.0, distance(at.xz, calls[i].xy)));
-	v_seen *= 1.0 + 1.6 * loud;
+	v_seen *= (1.0 + 1.6 * loud) * step(0.0, dot(at.xz - closed.xy, closed.zw));
 	vec4 p = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(at, 1.0));
 	vec2 px = floor((p.xy / p.w * 0.5 + 0.5) * VIEWPORT_SIZE - 0.5 * wide + 0.5) + (VERTEX.xz + 0.5) * wide; // on whole pixels, or it would be a blur
 	POSITION = vec4((px / VIEWPORT_SIZE * 2.0 - 1.0) * p.w, p.z, p.w);
