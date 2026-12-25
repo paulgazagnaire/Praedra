@@ -319,6 +319,27 @@ public sealed partial class SpaceBattle
     /// <summary>The nearest place to this one where a ship of this class can be. rule: m7-space-battle §8 (Move)</summary>
     internal (long X, long Y) Free(SpaceClass c, Motion from, (long X, long Y) p) => _planner.Reachable(c, p, from);
 
+    /// <summary>
+    /// The seen enemy whose guns would hurt this ship where it is to come together with the others, as things stand: of several the one that has it the deepest in its reach; -1 for none, and for
+    /// ships that are together already. rule: m7-space-battle §25.7
+    /// </summary>
+    private int FormsUnder(SpaceShip s, SpaceOrder o)
+    {
+        if (o is not { Kind: SpaceOrderKind.Move, Leader: >= 0, JoinPace: > 0 }) return -1;
+        var (x, y) = o.Points[0];
+        int nose = FacingAt(o, 0) ?? s.M.H;
+        var there = new Motion { X = x * 1000, Y = y * 1000, H = nose };
+        int by = -1;
+        long deepest = 0;
+        foreach (var e in _ships) // by id
+        {
+            if (e.Side == s.Side || !Seen(s.Side, e)) continue;
+            long deep = HurtsFrom(e, s) - Gap(e.Class, e.M, s.Class, there);
+            if (deep > deepest && Routes.Clear(e.M.Xmm, e.M.Ymm, x, y, Scene.RockCircles)) (by, deepest) = (e.Id, deep);
+        }
+        return by;
+    }
+
     /// <summary>No faster than its order allows on this stretch. rule: m7-space-battle §25.3</summary>
     private static SpaceClass? AtPace(SpaceShip s, SpaceOrder o, int leg)
     {
