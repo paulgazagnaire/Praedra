@@ -20,7 +20,7 @@ public sealed partial class SpaceSounds : Node
     readonly record struct Due(Row Row, float At, int Who, Vector3 Place, float Length);
     sealed class Voice { public AudioStreamPlayer Player; public Row Row; public float Began = -9, Ends = -9, Loud, Fades = -1; }
 
-    const string File = "space-sounds.csv", Folder = "res://audio/space/", Bus = "Space battle";
+    const string File = "space-sounds.csv", Folder = "res://audio/space/";
     const int Voices = 24; // order 131, 5
     public const float SmallShip = 600, BigShip = 1600; // metres: a Warrant 1.15 and a Barricade 0.8, which leaves 1.0 to the Mandate with its 900 (order 131, 3)
     const float Wavers = 0.04f, Louder = 1.5f; // every shot a little higher or lower, and so many decibels louder or softer (order 131, 3)
@@ -72,6 +72,8 @@ public sealed partial class SpaceSounds : Node
 
     /// <summary>For the check: what was heard, when, and where to; null: nobody keeps it. Lifts: it made the blow of its ship louder and has no voice of its own; Dropped: too late, or every voice was needed more.</summary>
     public List<(string Event, int Who, float At, float Now, string How, float Loud, float Pitch, float Pan)> Heard;
+    /// <summary>For the check, while <see cref="Heard"/> is kept: the loudest that has come out of the battle's channel, in decibels, measured by the engine. A sound that plays and gives nothing shows itself here.</summary>
+    public float Loudest { get; private set; } = -200;
     /// <summary>For the check: files the table names and nobody has put there.</summary>
     public IReadOnlyList<string> Missing { get; private init; }
     /// <summary>For the check: voices that sound now.</summary>
@@ -88,6 +90,7 @@ public sealed partial class SpaceSounds : Node
             if (v == null || v.Ends <= _now) continue; if ((silent || Choice == 0) && v.Fades < 0) v.Fades = 0; if (v.Fades < 0) continue;
             v.Fades += dt; if (v.Fades >= Quiet) { v.Player.Stop(); v.Ends = _now; } else v.Player.VolumeDb = v.Loud + Mathf.LinearToDb(1 - v.Fades / Quiet);
         }
+        if (Heard != null) Loudest = Math.Max(Loudest, AudioServer.GetBusPeakVolumeLeftDb(AudioServer.GetBusIndex(Bus), 0));
         if (silent || _due.Count == 0) return; // what the battle has already said is heard when it goes on, together with its flash
         int left = 0; for (int i = 0; i < _due.Count; i++)
         {
@@ -97,10 +100,10 @@ public sealed partial class SpaceSounds : Node
         _due.RemoveRange(left, _due.Count - left);
     }
 
-    /// <summary>While it loads: everything a first shot needs is done once, too softly to be heard, so that the first shot of the battle does not hold up its picture.</summary>
+    /// <summary>While it loads: everything a first shot needs is done once, too softly to be heard, so that the first shot of the battle does not hold up its picture. What the battle has told until now was before the first picture (it goes on after quitting, or a film begins in the middle): nobody hears that.</summary>
     public void Warm(Func<Vector3, (float Loss, float Pan)> where)
     {
-        if (_fires.Concat(_ofShips).Concat(_hits.Values).FirstOrDefault(r => r?.File != null) is not { } row) return; Add(row with { Level = -100 }, 0, 0, Vector3.Zero, BigShip); Add(row with { Level = -100 }, 0, 0, Vector3.Zero, BigShip); Hear(0, 0, 1, false, where); Hear(0, 0, 1, true, where); foreach (var v in _voices) if (v.Ends > _now) { v.Player.Stop(); v.Ends = _now; } _blows.Clear();
+        _due.Clear(); if (_fires.Concat(_ofShips).Concat(_hits.Values).FirstOrDefault(r => r?.File != null) is not { } row) return; Add(row with { Level = -100 }, 0, 0, Vector3.Zero, BigShip); Add(row with { Level = -100 }, 0, 0, Vector3.Zero, BigShip); Hear(0, 0, 1, false, where); Hear(0, 0, 1, true, where); foreach (var v in _voices) if (v.Ends > _now) { v.Player.Stop(); v.Ends = _now; } _blows.Clear();
     }
 
     void Play(in Due d, float clock, Func<Vector3, (float Loss, float Pan)> where)
@@ -112,7 +115,7 @@ public sealed partial class SpaceSounds : Node
         // two rows of numbers that never repeat and never stay near the last one, instead of dice: 1/golden ratio, 1/plastic number
         _count++; float Turn(double step) => (float)(_count * step % 1 * 2 - 1); var (loss, pan) = where(d.Place); float loud = d.Row.Level - loss + Louder * Turn(0.7548776662466927) - (Choice == 1 ? Low : 0), pitch = Pitch(d.Row, d.Length) * (1 + Wavers * Turn(0.6180339887498949));
         if (Free(d.Row, loud) is not { } v) { Heard?.Add((d.Row.Event, d.Who, d.At, clock, "dropped", loud, pitch, pan)); return; }
-        int side = Mathf.RoundToInt(Math.Clamp(pan, -1, 1) * Sides); var p = v.Player; p.Stream = d.Row.File; p.VolumeDb = v.Loud = loud; p.PitchScale = pitch; p.Bus = SideName(side); p.Play(); (v.Row, v.Began, v.Ends, v.Fades) = (d.Row, _now, _now + (float)d.Row.File.GetLength() / pitch, -1);
+        int side = Mathf.RoundToInt(Math.Clamp(pan, -1, 1) * Sides); var p = v.Player; p.Stream = d.Row.File; p.VolumeDb = v.Loud = loud; p.PitchScale = pitch; p.Bus = Channels[side + Sides]; p.Play(); (v.Row, v.Began, v.Ends, v.Fades) = (d.Row, _now, _now + (float)d.Row.File.GetLength() / pitch, -1);
         if (d.Who >= 0) _blows[(d.Row, d.Who)] = (v, clock, 1); Heard?.Add((d.Row.Event, d.Who, d.At, clock, "plays", loud, pitch, side * Aside / Sides));
     }
     static float Blow(int many) => Math.Min(MostBlow, 10 * MathF.Log10(many));
@@ -132,13 +135,14 @@ public sealed partial class SpaceSounds : Node
 
     // ---------------------------------------------------------------- the way to the loudspeakers
 
-    static string SideName(int side) => $"{Bus} {side:+0;-0;0}";
+    // names of the engine are made once and kept: one thrown away for every shot is what the sudden deaths came from (tools/mend-godotsharp)
+    static readonly StringName Bus = new("Space battle"); static readonly StringName[] Channels = Enumerable.Range(-Sides, 2 * Sides + 1).Select(s => new StringName($"Space battle {s:+0;-0;0}")).ToArray();
     /// <summary>One channel for the whole battle with a limiter at its end, and before it one for each place from left to right. They are made once and stay: nothing else in the game uses them.</summary>
     static void Wires()
     {
         if (AudioServer.GetBusIndex(Bus) >= 0) return; Make(Bus, "Master", new AudioEffectHardLimiter { CeilingDb = Ceiling });
-        for (int s = -Sides; s <= Sides; s++) Make(SideName(s), Bus, new AudioEffectPanner { Pan = s * Aside / Sides });
-        static void Make(string name, string to, AudioEffect does) { int i = AudioServer.BusCount; AudioServer.AddBus(); AudioServer.SetBusName(i, name); AudioServer.SetBusSend(i, to); AudioServer.AddBusEffect(i, does); }
+        for (int s = -Sides; s <= Sides; s++) Make(Channels[s + Sides], Bus, new AudioEffectPanner { Pan = s * Aside / Sides });
+        static void Make(StringName name, StringName to, AudioEffect does) { int i = AudioServer.BusCount; AudioServer.AddBus(); AudioServer.SetBusName(i, name); AudioServer.SetBusSend(i, to); AudioServer.AddBusEffect(i, does); }
     }
 
     public override void _Ready() { Wires(); for (int i = 0; i < Voices; i++) { var p = new AudioStreamPlayer(); AddChild(p); _voices[i] = new Voice { Player = p }; } }
