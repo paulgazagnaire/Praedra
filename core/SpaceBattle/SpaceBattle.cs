@@ -718,7 +718,8 @@ public sealed partial class SpaceBattle
     /// rule: m7-space-battle §7.1, §10.3, §10.12
     /// </summary>
     private bool? SternFirst(SpaceShip s, SpaceOrder o) => o.Kind == SpaceOrderKind.Back ? true
-        : o.Kind == SpaceOrderKind.Attack && !s.Waiting && !(s.Class.Small && (s.NoWaySince >= 0 || s.WaitsFor != null)) ? false : null;
+        : o.Kind == SpaceOrderKind.Attack && !s.Waiting && !(s.Class.Small && (s.NoWaySince >= 0 || s.WaitsFor != null) && s.M.Speed * ShutInOf < s.Class.TopSpeed) ? false : null;
+    private const int ShutInOf = 10; // slower than a tenth of its top speed: it is shut in
 
     /// <summary>
     /// A friend that is not in the way: for a ship on its way to a place every smaller one, which clears it (§10.8); and as long as it is not near, its own escort,
