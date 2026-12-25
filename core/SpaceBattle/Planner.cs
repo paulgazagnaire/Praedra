@@ -106,7 +106,7 @@ internal sealed partial class Planner
     /// <summary>The ship has flown on since the last trials: the next ones start where it is now.</summary>
     public void Renew(Search s, PlanRequest q)
     {
-        s.Q = q; s.Fresh = false;
+        s.Q = s.AsMove ? AsMove(q) : q; s.Fresh = false;
         if (s.Target is { } t) s.Target = q.Movers.First(m => m.Id == t.Id);
         LayRooms(s);
         if (q.Threat != null || s.Attack.Threat != null) s.Attack.Threat = q.Threat;
@@ -1321,7 +1321,9 @@ internal sealed partial class Planner
         var far = new Motion { X = from.X + SpaceMath.Scale(FarAwayMm, SpaceMath.Sin(from.H)) * 1000, Y = from.Y + SpaceMath.Scale(FarAwayMm, SpaceMath.Cos(from.H)) * 1000 };
         var w = new Search { Q = s.Q, Rooms = s.Rooms, Target = s.Target, RoundGas = _p.Fog && _scene.Gas.Length > 0 }; // nor does it drift into the gas. rule: m7-space-battle §10.9
         LayRooms(w);
-        foreach (var _ in Slowly(w, null, far, 0, SlowMode.Ahead)) { }
+        // one that attacks and has its enemy near shows it its strong side meanwhile. rule: m7-space-battle §10.12
+        if (s.Q.Attacks && s.Target is { } foe && foe.At(0) is var f && SpaceMath.Length(f.Xmm - from.Xmm, f.Ymm - from.Ymm) * 100 <= s.Q.Class.LongReachMm * (long)_p.ThreatPercent) { w.Q = s.Q with { Begun = null }; foreach (var _ in Press(w)) { } }
+        else foreach (var _ in Slowly(w, null, far, 0, SlowMode.Ahead)) { }
         return w.Best?.Plan;
     }
 
@@ -1398,7 +1400,7 @@ internal sealed partial class Planner
     }
 
     /// <summary>The target that a bow-on ship does not get away from. rule: m7-space-battle §10.3</summary>
-    private static Mover? Holds(Search s) => s.Q.Attacks && !s.Q.Class.SideOn && !s.Q.Class.Small ? s.Target : null;
+    private static Mover? Holds(Search s) => s.Q.Attacks && !s.AsMove && !s.Q.Class.SideOn && !s.Q.Class.Small ? s.Target : null;
     /// <summary>So long it takes to brake: a ship that gets away when the flight begins has that time on top.</summary>
     private static int Brakes(in PlanRequest q) => (int)(q.From.Speed / q.Class.Push);
 

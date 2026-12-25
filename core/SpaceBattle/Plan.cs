@@ -320,6 +320,8 @@ internal sealed class Search
     public bool Fresh { get; set; }
     /// <summary>There was another way, but not one that is worth turning about for. rule: m7-space-battle §10.12</summary>
     public bool Kept { get; set; }
+    /// <summary>An attack with no place in reach: it looks for its way as a move does. rule: m7-space-battle §10.12</summary>
+    public bool AsMove { get; set; }
     public int Trials { get; set; }
     /// <summary>The ticks in which it was worked on.</summary>
     public int Turns { get; set; }

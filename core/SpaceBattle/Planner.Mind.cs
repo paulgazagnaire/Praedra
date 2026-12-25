@@ -41,6 +41,17 @@ internal sealed partial class Planner
         return astern != on.Plan.Astern || TurnsAbout(on.Plan, on.From, now.H) || toPlace && Off((_frames.Count > 0 ? _frames[^1] : before![^1]).M.H, on.Plan.Frames[^1].M.H) > EndsAboutDegrees * SpaceMath.Degree;
     }
 
+    /// <summary>About how long the way round the rocks to this place takes, with the turn into it; null: there is none. rule: m7-space-battle §10.12</summary>
+    public long? FliesFor(Search s, (long X, long Y) place)
+    {
+        var (c, m) = (s.Q.Class, s.Q.From);
+        if (PlainRoutes(s, m, new List<(long X, long Y)> { place }) is not { Count: > 0 } ways) return null;
+        return ways.Min(r => Routes.Length(m.Xmm, m.Ymm, r) * 1000 / Flight.TopSpeed(c, s.Q.EngineHits) + SwingTicks(c, m, SpaceMath.Direction(r.X[0] - m.Xmm, r.Y[0] - m.Ymm)));
+    }
+
+    /// <summary>As a move looks for its way: it may turn on the spot, and the plain way wins. rule: m7-space-battle §10.12</summary>
+    public static PlanRequest AsMove(PlanRequest q) => q with { MaySpin = true, KeepsWay = false, Plain = true };
+
     private static bool TurnsAbout(Plan was, int from, int now) => Off(was.Frames[Math.Clamp(from + MindTicks, 0, was.Frames.Length - 1)].M.H, now) > AboutDegrees * SpaceMath.Degree;
     /// <summary>The same for two plans, the second one new.</summary>
     public static bool TurnsAbout(Plan was, int from, Plan now) => was.Astern != now.Astern || TurnsAbout(was, from, now.Frames[Math.Min(MindTicks, now.Frames.Length - 1)].M.H);
@@ -60,6 +71,7 @@ internal sealed partial class Planner
         }
         if (first >= 0) return (first, fire);
         var (m, t) = (at(ticks - 1), target.At(ticks));
+        if (!Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles)) return (LongestFlight, 0);
         long far = Math.Max(0, SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) - c.LongReachMm);
         return (ticks + c.QuarterTicks + far * 1000 / Flight.TopSpeed(c, s.Q.EngineHits), 0);
     }

@@ -159,6 +159,7 @@ internal sealed class AttackFlights
     private IEnumerable<bool> HoldOrPress(Search s)
     {
         foreach (var w in HoldOrBackOff(s)) yield return w;
+        if (!s.OnlyClear && !s.Attack.BackingOff) foreach (var w in AsMove(s)) yield return w;
         if (s.Best != null || s.OnlyClear || _p.PressPercent == 0) yield break;
         s.Attack.Pressing = true;
         foreach (var w in _planner.Press(s)) yield return w;
@@ -195,6 +196,34 @@ internal sealed class AttackFlights
         foreach (var w in Hold(s, PassMm(s.Q.Class), s.Q.Class.GoodRangeMm, FarSpotMm(s.Q.Class))) yield return w;
     }
 
+    /// <summary>
+    /// No place in reach within half a minute: it looks for its way as a move there would, which may turn on the spot first and goes round the rocks by the way a player would have drawn.
+    /// rule: m7-space-battle §10.12
+    /// </summary>
+    private IEnumerable<bool> AsMove(Search s)
+    {
+        if (s.Best is { } b && b.Plan.Frames.Length <= FarOffTicks) yield break;
+        s.AsMove = true; s.Q = Planner.AsMove(s.Q);
+        var ways = new List<(long Ticks, int K, long X, long Y)>();
+        foreach (var (_, k, x, y) in Spots(s, FarSpotMm(s.Q.Class)))
+        {
+            if (_planner.FliesFor(s, (x, y)) is { } ticks) ways.Add((ticks, k, x, y));
+            yield return false;
+        }
+        ways.Sort();
+        // the soonest, and the soonest on the other side of its target: what looks short may have bends in it that it cannot fly
+        var t = s.Target!.At(0);
+        bool Left((long Ticks, int K, long X, long Y) w) => SpaceMath.Delta(SpaceMath.Direction(t.Xmm - s.Q.From.Xmm, t.Ymm - s.Q.From.Ymm), SpaceMath.Direction(w.X - s.Q.From.Xmm, w.Y - s.Q.From.Ymm)) < 0;
+        foreach (var way in ways.Take(1).Concat(ways.Where(w => Left(w) != Left(ways[0])).Take(1)).Concat(ways.Skip(1).Take(1)).ToList())
+        {
+            foreach (var w in _planner.To(s, new[] { new[] { (way.X, way.Y) } })) yield return w;
+            if (s.Best is { Plan.Kind: not PlanKind.LastWay }) yield break;
+        }
+        if (s.Best != null) yield break;
+        s.AsMove = false;
+    }
+
+    private const int FarOffTicks = 300; // a place in reach later than this is far. rule: m7-space-battle §10.12
     private const int FarSpotPercent = 90; // of its longest reach: so far off a place may lie from which a ship behind a rock means to fire. rule: m7-space-battle §10.11
 
     /// <summary>
@@ -202,6 +231,13 @@ internal sealed class AttackFlights
     /// several ranges: the place from which it fires first counts, not the best one. rule: m7-space-battle §10.3, §10.11
     /// </summary>
     private IEnumerable<bool> Hold(Search s, params long[] ranges)
+    {
+        var spots = Spots(s, ranges);
+        return spots.Count == 0 ? Array.Empty<bool>() : _planner.To(s, spots.Take(PointsFlown).Select(p => new[] { (p.X, p.Y) }).ToArray());
+    }
+
+    /// <summary>The places at these ranges with a clear line to the target, the nearest first.</summary>
+    private List<(long D, int K, long X, long Y)> Spots(Search s, params long[] ranges)
     {
         var q = s.Q;
         var spots = new List<(long D, int K, long X, long Y)>();
@@ -222,7 +258,7 @@ internal sealed class AttackFlights
             }
         }
         spots.Sort();
-        return spots.Count == 0 ? Array.Empty<bool>() : _planner.To(s, spots.Take(PointsFlown).Select(p => new[] { (p.X, p.Y) }).ToArray());
+        return spots;
     }
 
     /// <summary>Straight away from the target to the holding range, stern first; when there is no room behind, to any place at that range.</summary>
