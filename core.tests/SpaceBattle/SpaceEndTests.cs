@@ -106,7 +106,7 @@ public class SpaceEndTests
         Assert.Equal(Whole[0].B.Result, again.Result);
         Assert.Equal(BattleHash, again.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong BattleHash = 10278270288048056038;
+    private const ulong BattleHash = 3210510262451304877;
 
     // m7-space-battle T63: with an enemy in sight a Wasp keeps to its place beside a Rake that flies and turns, without falling below its least speed for it. Eight flights with other starts together:
     // in one of them the Rake may turn right across its escort's way
@@ -177,7 +177,7 @@ public class SpaceEndTests
         for (Run(b, 100); b.Ships[0].CurrentPlan != null; b.Step())
         {
             Assert.True(Away(b.Ships[1].Motion, b.Ships[0].Motion) >= Room(b.Ships[0], b.Ships[1]));
-            Assert.InRange(b.Ships[1].Motion.Ymm - b.Ships[0].Motion.Ymm, 1, 2500 * M);
+            Assert.InRange(b.Ships[1].Motion.Ymm - b.Ships[0].Motion.Ymm, 600 * M, 2500 * M);
         }
         Assert.InRange(b.Tick, 500, 800);
         // over fourteen it lets the Mandate pass at its side, clear of it, and the Mandate loses no time
