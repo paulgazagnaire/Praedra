@@ -87,6 +87,7 @@ ContactPercent,150,Admiral,"m7-space-battle §24.1 (77-ground-and-specials D: up
 ContactBlurM,250,Admiral,"m7-space-battle §24.2 (77-ground-and-specials D: right within 250 m)"
 ContactStaysTicks,100,DEFAULT,"m7-space-battle §24.3 (engines burn for two seconds and rest for ten: without it every contact would blink)"
 QuietPercent,75,Admiral,"m7-space-battle §24.5 (77-ground-and-specials D: seen 25% later)"
+FormationPacePercent,95,DEFAULT,"m7-space-battle §25.3 (77-ground-and-specials E: the speed of the slowest; what is left takes out small differences)"
 BeamSizePercent,200,Admiral,"m7-space-battle §22.1 (77-ground-and-specials C: never a ship twice its own size)"
 FightsOn,on,Admiral,"m7-space-battle §9 (63-attack-orders 4; off: a ship whose target is gone holds its place)"
 EscortM,1500,DEFAULT,"m7-space-battle §8 (Escort; 1200 hemmed the big ship in between its escort and the rocks)"
