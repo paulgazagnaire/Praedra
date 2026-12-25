@@ -26,7 +26,7 @@ internal static partial class SpaceCmd
 
     private static int Fights(string[] a)
     {
-        var o = Options(a, "--scene", "--hand", "--late", "--battles", "--seed", "--set", "--threads", "--list", "--starts", "--without", "--ground", "--fleets", "--attacker", "--orders");
+        var o = Options(a, "--scene", "--hand", "--late", "--battles", "--seed", "--set", "--threads", "--list", "--starts", "--without", "--ground", "--fleets", "--attacker", "--orders", "--place");
         int battles = Whole(o, "--battles", 100), threads = Whole(o, "--threads", Environment.ProcessorCount);
         ulong first = Seed(o);
         string who = o.GetValueOrDefault("--hand", "nearest");
@@ -36,7 +36,7 @@ internal static partial class SpaceCmd
         {
             var scene = whole.Without(o.GetValueOrDefault("--without", ""));
             var all = new Outcome_[battles];
-            Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k => all[k] = Measure(Start(o, "moved", scene, data, first + (ulong)k), data, first + (ulong)k, Hand(who, Late(o)), o.GetValueOrDefault("--orders", "")));
+            Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k => all[k] = Measure(Start(o, "moved", scene, data, first + (ulong)k, k == 0), data, first + (ulong)k, Hand(who, Late(o)), o.GetValueOrDefault("--orders", "")));
             Report(scene.Name, who, all, o.ContainsKey("--list"));
         }
         return 0;
@@ -49,6 +49,15 @@ internal static partial class SpaceCmd
         var data = Data(o.GetValueOrDefault("--set", ""));
         int first = (int)Seed(o), last = first + Whole(o, "--battles", 100) - 1, only = Whole(o, "--row", 0);
         for (int row = 0; row < Raids.Rows.Length; row++) if (only == 0 || only == row + 1) Console.WriteLine(Raids.Count(DesignDir, data, row, first, last));
+        return 0;
+    }
+
+    /// <summary>What becomes of those who got away when the winner goes after them. rule: m7-pursuit §C4</summary>
+    private static int Chase(string[] a)
+    {
+        var o = Options(a, "--battles", "--seed", "--set");
+        int first = (int)Seed(o);
+        Console.WriteLine(Chases.Count(DesignDir, Data(o.GetValueOrDefault("--set", "")), first, first + Whole(o, "--battles", 30) - 1));
         return 0;
     }
 

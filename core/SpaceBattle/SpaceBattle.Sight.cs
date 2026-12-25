@@ -157,6 +157,7 @@ public sealed partial class SpaceBattle
         }
         for (int side = 0; side < 2 && Data.Params.HelplessTicks > 0; side++)
         {
+            if (side == Scene.HotSide) continue; // the hunted have not got away before they have jumped. rule: m7-pursuit §C4
             // whoever is kept here has not got away. rule: m7-space-battle §21.5
             _helplessHeld[side] = _couldHurt[side] == Tick ? 0 : _helplessHeld[side] + (IsKept(side) ? 1 : 0);
             if (Tick - _couldHurt[side] - _helplessHeld[side] < Data.Params.HelplessTicks || _couldHurt[1 - side] != Tick) continue;

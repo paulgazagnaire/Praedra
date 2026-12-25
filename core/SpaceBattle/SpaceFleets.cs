@@ -16,7 +16,7 @@ public sealed record FleetShip(string Class)
 }
 
 /// <summary>The ships of one side. rule: m7-space-battle §20.3</summary>
-public sealed record SpaceFleet(ImmutableArray<FleetShip> Ships)
+public sealed partial record SpaceFleet(ImmutableArray<FleetShip> Ships)
 {
     public const int MostShips = 8;
     public static SpaceFleet Of(params string[] classes) => new(classes.Select(c => new FleetShip(c)).ToImmutableArray());
@@ -50,6 +50,10 @@ public sealed partial record SpaceScene
     /// <summary>Which side stands at the place's start 0, and has the first ids.</summary>
     public int FirstSide { get; init; }
     public bool IsWide => Ground?.IsWide == true;
+    /// <summary>The side that was hunted down here: its jump drives are still hot, no ship of it can jump before <see cref="HotUntil"/>. -1 = nobody. rule: m7-pursuit §C4</summary>
+    public int HotSide { get; init; } = -1;
+    /// <summary>The first tick in which the jump drives of this side can count down; 0 = from the start. Both sides know it. rule: m7-pursuit §C4</summary>
+    public int HotUntil(int side, SpaceParams p) => side == HotSide ? p.HotDriveTicks : 0;
 
     /// <summary>The fleet of this side as it goes into the battle. rule: m7-space-battle §20.5</summary>
     public SpaceFleet Fleet(int side, SpaceData data) => new(Ships.Where(s => data[s.Class].Side == side)
@@ -131,14 +135,17 @@ public sealed partial record SpaceScene
     }
 
     /// <summary>A ship may stand here at the start: on the field, clear of every rock, in no gas, and with room to turn beside everybody else. rule: m7-space-battle §20.3</summary>
-    private bool Free(SpaceClass c, long x, long y, List<(SpaceClass C, long X, long Y)> others, long clear)
+    private bool Free(SpaceClass c, long x, long y, List<(SpaceClass C, long X, long Y)> others, long clear) =>
+        Why(c, x, y, others, clear) == NoPlace.None && !Gas.Any(g => g.Circles.Any(q => SpaceMath.Length(x - q.X, y - q.Y) < q.R + c.LengthMm / 2));
+
+    /// <summary>The same without the gas: the defender may put a ship into a cloud. rule: m7-space-battle §26.2</summary>
+    private NoPlace Why(SpaceClass c, long x, long y, List<(SpaceClass C, long X, long Y)> others, long clear)
     {
         long room = c.RockRoomMm + OffRockM * 1000;
-        if (SpaceMath.Length(x, y) > RadiusMm - room) return false;
-        foreach (var r in RockCircles) if (SpaceMath.Length(x - r.X, y - r.Y) < r.R + room) return false;
-        foreach (var g in Gas) foreach (var q in g.Circles) if (SpaceMath.Length(x - q.X, y - q.Y) < q.R + c.LengthMm / 2) return false;
-        foreach (var o in others) if (SpaceMath.Length(x - o.X, y - o.Y) < Math.Max(Beside(c, o.C), clear)) return false;
-        return true;
+        if (SpaceMath.Length(x, y) > RadiusMm - room) return NoPlace.OffTheField;
+        foreach (var r in RockCircles) if (SpaceMath.Length(x - r.X, y - r.Y) < r.R + room) return NoPlace.InTheRock;
+        foreach (var o in others) if (SpaceMath.Length(x - o.X, y - o.Y) < Math.Max(Beside(c, o.C), clear)) return NoPlace.TooNear;
+        return NoPlace.None;
     }
 
     private static long Beside(SpaceClass a, SpaceClass b) => (a.LengthMm + b.LengthMm) / 2 + RoomToTurnM * 1000;
