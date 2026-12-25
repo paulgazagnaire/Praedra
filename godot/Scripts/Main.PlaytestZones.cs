@@ -19,7 +19,7 @@ public partial class Main
             "a new game from the start screen has influence zones on, the core default");
         GameBoot.InfluenceZonesOn = true;
         ShowMenu();
-        Expect(UiTest.Click(_screen, "Hand") && UiTest.Click(_screen, "New Game"), "a new Hand game with influence zones");
+        Expect(ClickNewGame(Side.Hand), "a new Hand game with influence zones");
         var gs = Gs;
         if (gs == null) return;
         var s = gs.S; var me = s.Player; var foe = me == Side.Hand ? Side.Collective : Side.Hand;

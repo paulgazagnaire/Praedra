@@ -52,7 +52,7 @@ public partial class SpaceCommand
     /// <summary>The orders a right click there gives. look: the button is held and has been dragged to there: the ship will look that way.</summary>
     Rules.SpaceOrder[] OrdersAt(Vector2 p, bool add, Vector2? look)
     {
-        if (_chosen.Count == 0) return []; int mark = _rightMark > -2 ? _rightMark : EdgeAt(p), on = mark >= 0 ? mark : add || _backing || _turns || look != null ? -1 : Under(p); if (_turns) return _chosen.Select(i => Turned(i, Ground(look ?? p))).ToArray(); if (mark >= 0 && (_chosen.Count == 1 && _chosen[0] == mark || _view.Ship(mark) == null)) return []; // a mark at the edge is the ship, not the place behind it (59-played-again, point 4)
+        if (_chosen.Count == 0) return []; int mark = _rightMark > -2 ? _rightMark : EdgeAt(p), on = mark >= 0 ? mark : add || _backing || _turns || look != null ? -1 : Aims(p); if (_turns) return _chosen.Select(i => Turned(i, Ground(look ?? p))).ToArray(); if (mark >= 0 && (_chosen.Count == 1 && _chosen[0] == mark || _view.Ship(mark) == null)) return []; // a mark at the edge is the ship, not the place behind it (59-played-again, point 4)
         if (on >= 0 && _chosen.Count == 1 && _chosen[0] == on) on = -1;
         if (_holds) return on >= 0 && !Mine(on) ? HoldOrders(on) : []; if (on >= 0) return Mine(on) ? _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray() : _chosen.Select(i => Rules.SpaceOrder.Attack(i, on, MannerOf(i))).ToArray();
         if (!add && !_backing && look == null && Unknown(p) is { } heard) return _chosen.Select(i => Rules.SpaceOrder.Towards(i, heard.Number, MannerOf(i))).ToArray();

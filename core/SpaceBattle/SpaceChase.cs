@@ -125,6 +125,23 @@ public sealed class SpaceChase
     /// <summary>The second battle, ready for its first tick.</summary>
     public SpaceBattle Battle(bool log = false, bool events = false) => SpaceBattle.Create(Scene, First.Data, Dice, log, events);
 
+    /// <summary>
+    /// The whole chase, fought by two heads, when everybody who ran is dead before the player could do anything with it: over within `QuickChaseTicks`. Then nobody is taken to another place for it, the
+    /// card says at once what came of it. Null: it takes longer or somebody may get away, so it is a battle. rule: m7-pursuit §C11
+    /// </summary>
+    /// <param name="head">Who leads a side.</param>
+    public SpaceBattle? Quick(Func<int, ISpaceCommander> head)
+    {
+        var b = Battle(false, true);
+        var led = new[] { 0, 1 }.Select(side => side == Hunter ? head(side) : new HuntedEnemy(side, head(side))).ToArray();
+        while (b.Result == null && b.Tick < First.Data.Params.QuickChaseTicks)
+        {
+            b.Step();
+            for (int side = 0; side < 2; side++) foreach (var o in led[side].Think(b.View(side))) b.Submit(o);
+        }
+        return b.Result != null && b.Ships.All(s => s.Side == Hunter || s.Fate == ShipFate.Destroyed) ? b : null;
+    }
+
     /// <summary>What the hunt came to, once the second battle is over; <paramref name="second"/> null: there was none. rule: m7-pursuit §C5</summary>
     public static ChaseEnd End(SpaceBattle first, SpaceBattle? second, int hunter)
     {

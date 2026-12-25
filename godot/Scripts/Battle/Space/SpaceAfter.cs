@@ -78,7 +78,7 @@ public sealed partial class SpaceAfter : Control
     void Decider(SpacePane p, float x, float y)
     {
         var d = Account.Best; bool own = d.Side == Side; p.Words(x, y, "It decided the battle", Look.Muted); var of = SpaceIcons.Class(d.Class, own ? "you" : "enemy"); p.Picture(x, y + 26, of, 3, 1, !own); float under = y + 34 + of.GetHeight() * 3; p.Words(x, under, d.Class, own ? Ui.You : Ui.Enemy, 32); under += 38;
-        string line = ""; foreach (string word in Account.Line.Split(' ')) { string more = line == "" ? char.ToUpperInvariant(word[0]) + word[1..] : line + " " + word; if (line != "" && SpacePane.Wide(more) > Deciding - 10) { p.Words(x, under, line, Look.Text); under += 20; line = word; } else line = more; } p.Words(x, under, line, Look.Text);
+        string line = ""; foreach (string word in (Sides.Item1 == "You" ? Account.Line : Account.Line.Replace("your ", "their ")) /* nobody's battle has no "your" */ .Split(' ')) { string more = line == "" ? char.ToUpperInvariant(word[0]) + word[1..] : line + " " + word; if (line != "" && SpacePane.Wide(more) > Deciding - 10) { p.Words(x, under, line, Look.Text); under += 20; line = word; } else line = more; } p.Words(x, under, line, Look.Text);
     }
 
     /// <summary>One side in a row: who is there with a bar of what is left of it, dim when it is destroyed, with an arrow when it got away.</summary>
