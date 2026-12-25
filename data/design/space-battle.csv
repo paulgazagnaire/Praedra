@@ -93,6 +93,8 @@ ContactPercent,150,Admiral,"m7-space-battle §24.1 (77-ground-and-specials D: up
 ContactBlurM,250,Admiral,"m7-space-battle §24.2 (77-ground-and-specials D: right within 250 m)"
 ContactStaysTicks,100,DEFAULT,"m7-space-battle §24.3 (engines burn for two seconds and rest for ten: without it every contact would blink)"
 QuietPercent,75,Admiral,"m7-space-battle §24.5 (77-ground-and-specials D: seen 25% later)"
+QuietEnds,on,Admiral,"m7-space-battle §24.7 (order 93: a hit or an attack order ends Passive; off: only another order about its fire does)"
+QuietMeantTicks,300,DEFAULT,"m7-space-battle §24.7 (told to be Passive so soon after a hit: it holds its fire whatever hits it)"
 HidingTicks,900,Admiral,"m7-space-battle §27.1 (77-ground-and-specials G: 90 seconds; 0 = the edge never moves)"
 FrontMps,50,Admiral,"m7-space-battle §27.2 (77-ground-and-specials G: 500 m every 10 seconds)"
 FrontOutsideM,1500,Admiral,"m7-space-battle §27.2 (2026-12-25: it begins so far outside the field, 30 seconds before it takes anybody)"

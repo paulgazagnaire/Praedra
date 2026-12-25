@@ -25,7 +25,7 @@ public partial class SpaceCommand : Control
     public bool Led; /// <summary>The player's side holds its fire and does nothing: a battle that is lost.</summary>
     public bool Idle; /// <summary>Who leads the enemy; null: whoever the rules engine sends in this set-up. For checks and films.</summary>
     public Rules.ISpaceCommander Against; /// <summary>Who leads the player's side in a check; null: the simple enemy.</summary>
-    public Rules.ISpaceCommander Leader; void Script() { if (Idle) { if (_view.Tick == 0) foreach (var s in Own()) _host.Give(Rules.SpaceOrder.Behave(s.Id, Rules.SpaceBehaviour.Passive)); return; } if (_view.Tick > 0) foreach (var o in (Leader ??= new Rules.SimpleEnemy(Side)).Think(_view)) _host.Give(o); /* from the first step on, as in the runner: the same battle as sim space run --starts fixed */ }
+    public Rules.ISpaceCommander Leader; void Script() { if (Idle) { foreach (var s in Own().Where(s => s.Behaviour != Rules.SpaceBehaviour.Passive)) _host.Give(Rules.SpaceOrder.Behave(s.Id, Rules.SpaceBehaviour.Passive)); return; } if (_view.Tick > 0) foreach (var o in (Leader ??= new Rules.SimpleEnemy(Side)).Think(_view)) _host.Give(o); /* from the first step on, as in the runner: the same battle as sim space run --starts fixed */ }
     /// <summary>What the player chose on the card at the end or behind the question mark.</summary>
     public event Action Leave, Again, Another;
 
@@ -57,7 +57,7 @@ public partial class SpaceCommand : Control
     IEnumerable<string> Begin()
     {
         (var baked, _host, _log) = _making.Result; _view = _host.First; AddChild(_s = new SpaceScene { Visible = false }); MoveChild(_s, 0); foreach (string p in _s.Raise(baked, new SpaceParts(6))) yield return p; yield return "what is on"; _s.AddChild(_ink = new SpaceInk(false)); _s.AddChild(_over = new SpaceInk(true));
-        AddChild(_words = new Overlay { MouseFilter = MouseFilterEnum.Ignore, Paint = Write }); _words.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        AddChild(_words = new Overlay { MouseFilter = MouseFilterEnum.Ignore, Paint = Write }); _words.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MarkPlace();
         for (int i = 0; i < _log.Ships.Length; i++) _s.Ships[i].Flight.Guess(_log.Ahead(i, _view));
         if (ByHand > 0 && Fought > 0) { _host.Paused = false; while (_view.Tick * SpaceLog.Tenth < Fought && _view.Result == null) { Script(); _host.Work(true); Take(); } _host.Paused = true; _clock = _s.Now = Fought; _begun = true; }
         // it opens on ten kilometres with the player's own ships in the lower third (check C2)
@@ -136,7 +136,7 @@ public partial class SpaceCommand : Control
         _chosen.RemoveAll(i => _view.Ship(i) == null);
         foreach (var e in events) switch (e)
             {
-                case Rules.OrderRefused r when r.Order.Ship >= 0: _held.Remove(r.Order.Ship); Refuse(Why(r.Why), Vector2.Inf); break;
+                case Rules.OrderRefused r when r.Order.Ship >= 0: _held.Remove(r.Order.Ship); if (!Watching) Refuse(Why(r.Why), Vector2.Inf); /* what an Admiral was refused is not the watcher's business */ break;
                 // the ship flies its old way until the new one is laid out: until then the way in the battle's view is not the way of its order, and an old way is never shown
                 case Rules.OrderTaken t when !SpaceHost.Aside(t.Order): if (t.Order.Kind == Rules.SpaceOrderKind.Stop) _awaits.Remove(t.Order.Ship); else _awaits.Add(t.Order.Ship); break;
                 case Rules.TurnFired f: _shotBy[f.N] = (f.Ship, f.Gun); if (f.Ship >= 0 && f.Mount != null) _firedAt[(f.Ship, f.Mount)] = _clock; break;

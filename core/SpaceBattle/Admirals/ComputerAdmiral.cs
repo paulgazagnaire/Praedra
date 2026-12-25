@@ -92,6 +92,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         Slip();
         Stand();
         Fields();
+        HoldBack();
         Listen();
     }
 

@@ -30,6 +30,7 @@ public partial class SpaceCommand
             case Rules.SightChanged s when s.Side == Side && !Yours(s.Ship): Sighted(s.Ship, s.Seen); break;
             case Rules.ShipDestroyed d: if (_ready && !InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, Yours(d.Ship) ? "lost" : "destroyed", true); if (Own().Count == 0) _news.RemoveAll(n => n.Text == _helpless); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Attack } o } when Mine(o.Ship): GoesOn(o.Ship, o.Target); break;
+            case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Behaviour } o } when Mine(o.Ship): Put(o.Ship, $"Your {_log.Ships[o.Ship].Class} is found. It fires back.", false); break; // rule: m7-space-battle §24.7
             case Rules.SideHelpless h: // rule: m7-space-battle §15.3
                 _news.RemoveAll(n => n.Text == _helpless); if (h.Side != Side) { if (h.On) Decided(); else { _decides = (-1, 0); Restores(true); } } if (h.On && Own().Count > 0) Put(-1, _helpless = h.Side == Side ? "You have nothing left that can hurt them." : $"Nothing they have left can hurt you. {Runs()}", false); break;
             case Rules.ShipGotAway gone: _away.Add(gone.Ship); break;
@@ -67,6 +68,8 @@ public partial class SpaceCommand
     {
         _news.Add((ship, text, _clock, lost)); if (_news.Count <= NewsMost) return; int from = Reads + 1, k = _news.FindIndex(from, n => !n.Lost && n.Text != _helpless); if (k < 0) k = from; if (from == 0 || k < _news.Count - 1) _news.RemoveAt(k); // the oldest goes; a lost ship last, and the word that one side can hurt nobody any more; but none from there up to where the pointer is
     }
+    /// <summary>For the checks: what stands in the corner now.</summary>
+    public IEnumerable<string> Corner => _news.Select(n => n.Text);
     /// <summary>The line of news under the pointer, or -1. While there is one the lines stand still: none goes, none moves up (64-played-a-third-time, point 3).</summary>
     int Reads => _overPanel ? -1 : _newsRows.FindIndex(r => r.Box.HasPoint(_mouse)); readonly List<(Rect2 Box, float At)> _wentAway = new();
     /// <summary>A line that stood here has gone within the last second, or another one took its place a moment ago: a click was meant for that one.</summary>
@@ -75,7 +78,7 @@ public partial class SpaceCommand
     /// <summary>In every picture, before anything is put beside the lines: which of them stand, and where.</summary>
     void LayNews()
     {
-        TellDoor(); if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, Duty != null ? TaskAim() : Chase != null ? ChaseAim() : Watching ? "Two Admirals fight. You watch." : _view.Scene.Attacker == Side ? "You attack. Find them." : _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships and destroy them.", _clock, false)); } if (Reads >= 0) for (int i = 0; i < _news.Count; i++) _news[i] = _news[i] with { At = Math.Max(_news[i].At, _clock - Stays(_news[i]) + 1) }; _news.RemoveAll(n => _clock - n.At > Stays(n)); var before = _newsRows.ToArray(); _newsRows.Clear(); float y = 12, most = 0;
+        TellDoor(); TellPlace(); if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, Duty != null ? TaskAim() : Chase != null ? ChaseAim() : Watching ? "Two Admirals fight. You watch." : _view.Scene.Attacker == Side ? "You attack. Find them." : _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships and destroy them.", _clock, false)); } if (Reads >= 0) for (int i = 0; i < _news.Count; i++) _news[i] = _news[i] with { At = Math.Max(_news[i].At, _clock - Stays(_news[i]) + 1) }; _news.RemoveAll(n => _clock - n.At > Stays(n)); var before = _newsRows.ToArray(); _newsRows.Clear(); float y = 12, most = 0;
         foreach (var n in _news) { var lines = Broken(Neutral(n.Text), NewsWide).ToArray(); float wide = lines.Max(l => SpacePane.Wide(l)) + 48, high = 4 + lines.Length * 20; _newsRows.Add((n.Ship, new Rect2(12, y, wide, high))); y += high; most = Math.Max(most, wide); }
         _wentAway.RemoveAll(g => _real - g.At > 1); _wentAway.AddRange(before.Where(r => !_newsRows.Any(n => n.Ship == r.Ship && n.Box.Position == r.Box.Position)).Select(r => (r.Box, _real))); _newsBox = _news.Count == 0 ? default : new Rect2(12, 12, most, y - 12);
     }

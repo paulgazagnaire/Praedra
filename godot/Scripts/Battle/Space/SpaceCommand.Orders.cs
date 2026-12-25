@@ -104,7 +104,7 @@ public partial class SpaceCommand
     /// <summary>The battle's thread has worked out the way of an order that was given.</summary>
     void Took(SpaceHost.Way w)
     {
-        int ship = w.Order.Ship; if (w.Why != null) { Refuse(Why(w.Why), Vector2.Inf); if (w.Order.Kind == Rules.SpaceOrderKind.Behaviour) _behaves.Remove(ship); if (w.Order.Kind == Rules.SpaceOrderKind.Field) _switched.Remove(ship); } if (!_newest.TryGetValue(ship, out var o) || !ReferenceEquals(o, w.Order)) return; if (w.Why != null) { _newest.Remove(ship); _given.Remove(ship); _held.Remove(ship); } else if (w.Plan != null) _held[ship] = w; // refused at once, also in the pause: the old order stands
+        int ship = w.Order.Ship; if (w.Why != null) { if (!Watching) Refuse(Why(w.Why), Vector2.Inf); if (w.Order.Kind == Rules.SpaceOrderKind.Behaviour) _behaves.Remove(ship); if (w.Order.Kind == Rules.SpaceOrderKind.Field) _switched.Remove(ship); } if (!_newest.TryGetValue(ship, out var o) || !ReferenceEquals(o, w.Order)) return; if (w.Why != null) { _newest.Remove(ship); _given.Remove(ship); _held.Remove(ship); } else if (w.Plan != null) _held[ship] = w; // refused at once, also in the pause: the old order stands
     }
 
     static string Why(string why) => why switch { "engines" => "Its engines are shot out", "jump" => "Its jump drive is broken", "burnt" => "Its jump drive is burnt out", "unseen" => "Nobody sees that ship now", "guns" => "It has no guns left", "noway" => "There is no way through to there", "gone" => "That ship is gone", "nofield" => "It has no field", "nobeam" => "It has no Hold beam", "broken" => "That is shot out", "size" => "Too big for this Hold beam", "friend" => "That is one of yours", "none" => "It carries no squadrons", "aboard" => "They are aboard already", "out" => "They are out already", "nocarrier" => "There is no ship left to land on", "squadron" => "Squadrons guard ships only", "nocontact" => "Nothing is heard there any more", _ => "It cannot do that" };
@@ -199,7 +199,7 @@ public partial class SpaceCommand
         {
             if (!Here(s)) continue; if (_chosen.Contains(s.Index)) Edge(s, White * (still ? 1 : 0.6f), still ? 1.8f : 1.3f); if (s.Index == _under) Edge(s, s.You ? Way : Foe, 1.3f + 2.2f * Math.Clamp(1.3f - _underFor, 0, 1));
         }
-        PlaceShips(); if (!Opening) { DrawLeaving(); LastSeen(); DrawUnknown(); } if (all) Everything();
+        PlaceShips(); if (!Opening) { DrawLeaving(); LastSeen(); DrawUnknown(); DrawPlace(); } if (all) Everything();
         _rings.RemoveAll(r => _real - r.Born > 0.6f); foreach (var (at, born, foe, ship) in _rings) { float x = (_real - born) / 0.6f; var p = ship >= 0 ? _s.Ships[ship].Flight.Place(_clock) : at; float r = ship >= 0 ? _s.Ships[ship].Kind.Length * 0.6f + 20 * pixel : 9 * pixel; _over.Circle(p, r + (1 - x) * (1 - x) * 46 * pixel, (foe ? Foe : Way * 1.4f) * (1.6f * (1 - x)), 2.6f); }
         CloseIn(); DrawFighterRing(); DrawSide(); _ink.End(); _over.End(); var parts = _tag is { On: true } tag ? Taken().Append(tag.Box).ToArray() : Taken().ToArray(); _texts.RemoveAll(t => parts.Any(p => p.Intersects(Covers(t.At, t.Text, t.Middle)))); // under the lists and the buttons no word can be read
     }

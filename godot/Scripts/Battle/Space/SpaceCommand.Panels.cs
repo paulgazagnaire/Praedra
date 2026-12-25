@@ -18,7 +18,7 @@ public partial class SpaceCommand
 
     void Panels()
     {
-        ShowsAsKept(); _numbered = Own().Select(s => s.Id).ToArray(); _panes = [_fleet = Pane(true), _balance = Pane(false), _wire = Pane(false), _orderBar = Pane(true), _ship = Pane(true), _foe = Pane(false)];
+        ShowsAsKept(); _numbered = Own().Select(s => s.Id).ToArray(); _panes = [_fleet = Pane(true), _balance = Pane(false), _wire = Pane(false), _orderBar = Pane(true), _ship = Pane(true), _foe = Pane(false)]; _ship.Lets = _fleet.Lets = p => Beneath(p) >= 0;
         AddChild(_shade = new SpaceShade(_panes)); MoveChild(_shade, _words.GetIndex()); foreach (var p in _panes) AddChild(p); AddChild(_tag = Pane(false)); AddChild(_ringPane = Pane(false)); Resized += Fit; Fit(); Lists();
         SpacePane Pane(bool holds) => new() { Holds = holds, Pressed = Press, Drawn = Drag, Else = Through };
     }
@@ -31,7 +31,7 @@ public partial class SpaceCommand
         float points = GetWindow().Size.X / Math.Max(1, Wide.X), dt = _step; bool there = !Over && _page == null && !Opening; _side = null; if (there && _overPanel && _ship.At(Pointer) is { Name: "side" } side) _side = (Rules.GunArc)side.Of;
         _rowOver = there && _overPanel && _fleet.At(Pointer) is { Name: "ship" } row ? row.Of : -1; _onTop = there && _balance.At(Pointer) is { Name: "clock" or "help" };
         _fleet.Tell(there, dt, points, WriteFleet); _balance.Tell(_page == null && !Opening && _card is not { Visible: true }, dt, points, WriteBalance); _ship.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteShip); _orderBar.Tell(there && (Watching || _chosen.Any(i => _view.Ship(i) != null)), dt, points, WriteBar);
-        LayNews(); _wire.Tell(_news.Count > 0 && _page == null && !Opening, dt, points, WriteNews); var foe = there ? FoeShown() : -1; if (foe >= 0) _foeShown = foe; _foe.Tell(foe >= 0, dt, points, WriteFoe); var tag = there ? AtPointer() : null; _tagSays = tag is var (verb, rest, _) ? $"{verb} {rest}".Trim() : ""; _tag.Tell(tag != null, 1, points, p => WriteTag(p, tag.Value)); _ringPane.Tell(MenuUp, 1, points, WriteMenu); _shade.Lay(points);
+        LayNews(); _wire.Tell(_news.Count > 0 && _page == null && !Opening, dt, points, WriteNews); var foe = there ? FoeShown() : -1; if (foe >= 0) _foeShown = foe; _foe.Tell(foe >= 0, dt, points, WriteFoe); var tag = there ? AtPointer() : null; _tagSays = tag is var (verb, rest, _) ? $"{verb} {rest}".Trim() : ""; _tag.Tell(tag != null && Speaks(tag.Value), _tag.On ? dt : 1, points, p => WriteTag(p, tag.Value)); _ringPane.Tell(MenuUp, 1, points, WriteMenu); ShineThrough(); _shade.Lay(points);
     }
 
     /// <summary>A button of the mouse on one of them.</summary>
@@ -55,6 +55,15 @@ public partial class SpaceCommand
     public Vector2 RowAt(int ship) => _fleet.Named("ship", ship)?.Box.GetCenter() ?? new Vector2(-1, -1); public Vector2 SideAt(Rules.GunArc arc) => _ship.Spots.First(s => s.Name == "side" && s.Of == (int)arc).Box.GetCenter(); public Vector2 IconAt(int ship) => _balance.Named("ship", ship)?.Box.GetCenter() ?? new Vector2(-1, -1);
     /// <summary>What the player has clicked on lies on the field or on one of the places that take clicks.</summary>
     public bool Covered(Vector2 p) => _panes.Any(q => q.Holds && q.On && q.Box.Grow(4).HasPoint(p)) || _balance.Box.HasPoint(p) || _wire.On && _wire.Box.HasPoint(p) || _foe.Box.HasPoint(p);
+    /// <summary>The ship whose hull or name lies under the ship's panel there: it is meant, not the panel (order 85c). The buttons and the lines of the list keep their clicks: a big ship behind the list would take all of them.</summary>
+    int Beneath(Vector2 p) => (_ship.On && _ship.Box.HasPoint(p) || _fleet.On && _fleet.Box.HasPoint(p) && _fleet.At(p) == null) && !Over && _page == null && !Opening && Under(p) is >= 0 and int s && !_chosen.Contains(s) ? s : -1;
+    /// <summary>The panels are thin over the ships that lie behind them, and thinner still while the pointer is on one of those.</summary>
+    void ShineThrough()
+    {
+        var behind = new List<(Vector2, Vector2)>(); var over = new[] { _ship, _fleet, _foe }.Where(q => q.On && q.Box.HasArea()).ToArray(); float flat = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), pixel = Pixel();
+        if (!Over && over.Length > 0) foreach (var s in _s.Ships) { if (!Here(s) || _chosen.Contains(s.Index)) continue; var at = Screen(s.Flight.Place(_clock)); float r = SpaceScene.SideRing(s.Kind) / pixel; var half = new Vector2(r, r * flat); if (over.Any(q => q.Box.Intersects(new Rect2(at - half, half * 2)))) behind.Add((at, half + Vector2.One * 22)); }
+        _shade.Open(behind); int on = Beneath(Pointer); foreach (var q in new[] { _ship, _fleet }) q.Stands = Mathf.MoveToward(q.Stands, on >= 0 && q.Box.HasPoint(Pointer) ? 0.3f : 1, _step / 0.2f);
+    }
     bool OnPane(Vector2 p) => _panes.Any(q => q.Holds && q.On && q.Box.HasPoint(p));
 
     /// <summary>The circle a ship stands in, in the picture: its middle and how far it reaches.</summary>
@@ -65,7 +74,7 @@ public partial class SpaceCommand
     static void Did(string what) => _done[what] = _done.GetValueOrDefault(what) + 1;
     static string How(string what, string line) => _done.GetValueOrDefault(what) < Knows ? line : "";
     /// <summary>Whoever is chosen will not go in, or does not, while the shield of this one is up. The rules engine says so. rule: m7-space-battle §19.6</summary>
-    bool StaysOut(int foe) => _shown?.Ways.Any(w => w.Waits && w.Order.Target == foe) == true || _chosen.Any(c => _view.Ship(c) is { Waits: true } && OrderOf(c)?.Target == foe);
+    int[] StayOut(int foe) => _chosen.Where(c => _shown?.Ways.Any(w => w.Waits && w.Order.Target == foe && w.Order.Ship == c) == true || _view.Ship(c) is { Waits: true } && OrderOf(c)?.Target == foe).ToArray();
     string Named() => _chosen.Count == 1 ? _log.Ships[_chosen[0]].Class : "ships";
 
     /// <summary>The shield in the panel: how much there is, who holds it down, or in how many seconds it comes back if nothing hits the ship until then. That is what a rock is good for (review 56).</summary>
@@ -92,11 +101,15 @@ public partial class SpaceCommand
         if (o is { Kind: Rules.SpaceOrderKind.Move, Contact: > 0 }) return "Going to look what it is" + left;
         return o?.Kind switch
         {
-            Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back when plan == null && !_newest.ContainsKey(s.Id) && !_awaits.Contains(s.Id) && !o.Points.IsEmpty && Rules.SpaceMath.Length(o.Points[^1].X - s.Motion.Xmm, o.Points[^1].Y - s.Motion.Ymm) < 200_000 => "Holding its place", // it is there and minds the enemy; the order only ends with the next one
+            Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back when plan == null && !_newest.ContainsKey(s.Id) && !_awaits.Contains(s.Id) && !o.Points.IsEmpty && Rules.SpaceMath.Length(o.Points[^1].X - s.Motion.Xmm, o.Points[^1].Y - s.Motion.Ymm) < (s.Motion.Speed == 0 ? 600_000 : 200_000) => Stays(s), // it is there and minds the enemy; the order only ends with the next one
             Rules.SpaceOrderKind.Move when plan != null && Place(plan.Rest).DistanceTo(Place(s.Motion)) < 30 => "Turning" + left, Rules.SpaceOrderKind.Move => "Moving" + left, Rules.SpaceOrderKind.Back => "Backing up" + left, Rules.SpaceOrderKind.Attack when s.Waits && !_newest.ContainsKey(s.Id) => "Waiting: its shield is up", Rules.SpaceOrderKind.Attack when o.Manner == Rules.AttackManner.Hold => (s.Beam?.Holds == true ? "Holds the " : "Goes to hold the ") + _log.Ships[o.Target].Class, Rules.SpaceOrderKind.Attack when _view.Ship(o.Target) is { } runs && TooFar(s, runs) => "Cannot catch the " + runs.Class.Name, Rules.SpaceOrderKind.Attack when s.GoesRound && !_newest.ContainsKey(s.Id) => "Going round behind the " + _log.Ships[o.Target].Class, Rules.SpaceOrderKind.Attack => "Attacking the " + _log.Ships[o.Target].Class + (_view.Ship(o.Target) is { } foe && foe.Hull < foe.Class.HullMilli ? $", {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}% left" : ""), Rules.SpaceOrderKind.Escort => "Escorting the " + _log.Ships[o.Target].Class,
-            _ => s.Motion.Speed == 0 ? "Holding its place" : "Stopping",
+            _ => s.Motion.Speed == 0 ? Stays(s) : "Stopping",
         };
     }
+    /// <summary>A ship that stands: one told to be quiet does not shoot back, and says so (QA-198).</summary>
+    string Stays(Rules.ShipView s) => BehaviourOf(s) == Rules.SpaceBehaviour.Passive ? "Quiet, holds its fire" : "Holding its place";
+    /// <summary>Somebody has shot at a quiet ship within the last seconds, and it lets that happen, because it was told to be quiet once more under fire (any other one shoots back by itself): not the one it attacks itself.</summary>
+    bool Suffers(Rules.ShipView s) => s.StaysQuiet && BehaviourOf(s) == Rules.SpaceBehaviour.Passive && OrderOf(s.Id) is var o && _hits.GetValueOrDefault(s.Id)?.Any(h => _view.Tick - h.Tick < 50 && !(o is { Kind: Rules.SpaceOrderKind.Attack } && o.Target == h.By)) == true;
 
     // ---------------------------------------------------------------- words over the field
 

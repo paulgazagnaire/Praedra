@@ -26,7 +26,8 @@ public sealed class Belt : SpaceMap
             return new Vector3(0.0010f, 0.0010f, 0.0013f) + new Vector3(0.0055f, 0.0048f, 0.0075f) * MathF.Pow(SpaceNoise.Cloud(q * 0.9f + Vector3.One * 11, 5), 2) * 2 + lit * band * MathF.Pow(cloud, 3.0f) * 1.6f * (1 - 0.8f * dark);
         };
         sky.Stars = new StarsLook { Bright = 1.1f };
-        sky.Add(new SpaceMoon { At = new Vector3(30000, -60000, -34000), Radius = 5200, Seed = 8, Colours = [Ink.Of("#2b2b31"), Ink.Of("#63605f"), Ink.Of("#a8a196")] });
+        if (sky.Over != null) sky.Add(new SpacePlanet { Home = true, At = new Vector3(43000, -86000, -48000), Radius = 11500, HomeBright = 0.55f, NightLost = 0.6f }); // small and far, where the lone moon hangs otherwise
+        sky.Add(sky.Over != null ? new SpaceMoon { At = new Vector3(20500, -64000, -14000), Radius = 1900, Seed = 8 } : new SpaceMoon { At = new Vector3(30000, -60000, -34000), Radius = 5200, Seed = 8, Colours = [Ink.Of("#2b2b31"), Ink.Of("#63605f"), Ink.Of("#a8a196")] });
     }
 
     static readonly BodyLook Stone = BodyLook.Of(BodyStuff.Stone) with { Dark = new(0.034f, 0.033f, 0.035f), Pale = new(0.150f, 0.143f, 0.138f), Dust = new(0.115f, 0.108f, 0.100f) }, Metal = BodyLook.Of(BodyStuff.Metal) with { Dark = new(0.014f, 0.0145f, 0.017f), Pale = new(0.092f, 0.089f, 0.088f), Dust = new(0.050f, 0.047f, 0.044f), Shine = 0.42f, Edge = 1.1f }, Rubble = BodyLook.Of(BodyStuff.Rubble) with { Dark = new(0.068f, 0.064f, 0.062f), Pale = new(0.225f, 0.210f, 0.192f), Dust = new(0.175f, 0.160f, 0.142f) };
