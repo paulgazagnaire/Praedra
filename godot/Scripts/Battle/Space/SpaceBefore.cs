@@ -90,7 +90,7 @@ public partial class SpaceBefore : Control
     void Charts()
     {
         int want = Mathf.RoundToInt(ChartSize * Per); if (want != _chartsFor) { _chartsFor = want; _charts.Clear(); } if (_drawing || _grounds.Count == 0) return;
-        var todo = _places.OrderBy(p => p.Id == _now.Place ? 0 : 1).Select(p => (p.Id, Big: true)).Take(1).Concat(_places.Select(p => (p.Id, Big: false))).Concat(Near().Select(p => (Id: p, Big: true))).Where(q => !_charts.ContainsKey((q.Id, q.Big))).Distinct().ToArray(); if (todo.Length == 0) { foreach (var ship in _now.Fleets.SelectMany(f => f.Ships)) Sketch(ship.Class); return; }
+        var todo = _places.OrderBy(p => p.Id == _now.Place ? 0 : 1).Select(p => (p.Id, Big: true)).Take(1).Concat(_places.Select(p => (p.Id, Big: false))).Concat(Near().Select(p => (Id: p, Big: true))).Where(q => !_charts.ContainsKey((q.Id, q.Big))).Distinct().ToArray(); if (todo.Length == 0) { foreach (string cls in _now.Fleets.SelectMany(f => f.Ships.Select(s => s.Class)).Concat(_data.Classes.Where(c => c.Size != Praedra.Core.Battle.SizeClass.Fighter).Select(c => c.Name))) Sketch(cls); return; }
         _drawing = true; float fine = Fine, radius = ChartSize / 2 * fine; int side = Mathf.CeilToInt(ChartSize * Spread * fine), small = Mathf.CeilToInt(Tiny * fine), dot = Math.Max(1, Mathf.RoundToInt(2 * fine)); var corner = ChartMid - Vector2.One * (ChartSize * Spread / 2);
         SpaceChart.Quiet[] quiet = Still().Select(q => new SpaceChart.Quiet(new Rect2((q.At.Position - corner) * fine, q.At.Size * fine), q.Fade * fine)).ToArray();
         Task.Run(() =>

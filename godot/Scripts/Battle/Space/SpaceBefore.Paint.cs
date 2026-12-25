@@ -82,7 +82,7 @@ public partial class SpaceBefore
             while (true)
             {
                 string next; lock (_wanted) { if (_wanted.Count == 0 || _gone) { _sketching = false; return; } next = _wanted[0]; _wanted.RemoveAt(0); _planned.Add(next); }
-                ulong t0 = Time.GetTicksMsec(); try { _plans[next] = SpaceIcons.From(SpaceShips.Get(next), PlanLong, PlanWide); GD.Print($"TIMING {next} {Time.GetTicksMsec() - t0}"); } catch (Exception e) { GD.PushWarning($"no picture of the {next}: {e.Message}"); }
+                try { _plans[next] = SpaceIcons.From(SpaceShips.Get(next), PlanLong, PlanWide); } catch (Exception e) { GD.PushWarning($"no picture of the {next}: {e.Message}"); }
                 Callable.From(() => { if (!_gone) QueueRedraw(); }).CallDeferred();
             }
         });
