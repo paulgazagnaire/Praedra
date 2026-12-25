@@ -9,10 +9,10 @@ namespace Praedra.Core.Tests.SpaceBattle;
 /// <summary>How a fight looks: nobody runs from its own target, small ships fly fast, an escort knows where it belongs. rule: m7-space-battle §8 (Escort), §10.3, §10.6</summary>
 public class SpaceWayTests
 {
-    /// <summary>96 battles of the scene for pictures, each start up to 300 m and 9 degrees off, as in the 100 battles of `sim space fights`.</summary>
+    /// <summary>48 battles of the scene for pictures, each start up to 300 m and 9 degrees off, as in the 100 battles of `sim space fights`.</summary>
     private static readonly Lazy<(SB B, List<(Motion[] Where, int[] Threat, Duty[] Duties)> At)[]> _fights = new(() =>
     {
-        var all = new (SB, List<(Motion[], int[], Duty[])>)[96]; // of 48 the ships that neither hunt nor go for a stern have too few ticks: 1,500 to 2,900, one long spell moves them by a tenth
+        var all = new (SB, List<(Motion[], int[], Duty[])>)[48];
         Parallel.For(0, all.Length, k =>
         {
             var scene = Scene("first");
@@ -25,6 +25,28 @@ public class SpaceWayTests
                 b.Step(); b.DrainEvents();
                 at.Add((b.Ships.Select(s => s.M).ToArray(), b.Ships.Select(s => s.Threat).ToArray(), b.Ships.Select(s => DutyOf(b, s)).ToArray()));
                 foreach (var c in led) foreach (var o in c.Think(b.View(c == led[0] ? 0 : 1))) b.Submit(o);
+            }
+            all[k] = (b, at);
+        });
+        return all;
+    });
+
+    /// <summary>
+    /// 48 duels of a Wasp and a Writ among the rocks of the scene, in plain sight, each sent at the other, three minutes. In whole battles a small ship seldom goes for another small one: 1,500 to 7,000
+    /// ticks in 48 to 96 battles, and one long spell moves their share by a tenth (over 288 battles it was 17, 21 and 26% for the same rules).
+    /// </summary>
+    private static readonly Lazy<(SB B, List<(Motion[] Where, int[] Threat, Duty[] Duties)> At)[]> _duels = new(() =>
+    {
+        var all = new (SB, List<(Motion[], int[], Duty[])>)[48];
+        Parallel.For(0, all.Length, k =>
+        {
+            var b = SB.Create(Scene("first") with { Ships = ImmutableArray.Create(At("Writ", k % 7 * 400 - 1200, -6000, k * 53), At("Wasp", k % 5 * 500 - 1000, 6000, 180 + k * 37)) }, With(p => p with { Fog = false, NoFightTicks = 100_000 }), (ulong)k + 1);
+            b.Submit(SpaceOrder.Attack(0, 1)); b.Submit(SpaceOrder.Attack(1, 0));
+            var at = new List<(Motion[], int[], Duty[])>();
+            while (b.Result == null && b.Tick < 1800)
+            {
+                b.Step();
+                at.Add((b.Ships.Select(s => s.M).ToArray(), b.Ships.Select(s => s.Threat).ToArray(), b.Ships.Select(s => DutyOf(b, s)).ToArray()));
             }
             all[k] = (b, at);
         });
@@ -86,7 +108,7 @@ public class SpaceWayTests
         Assert.Equal(-1, b.Ships[1].Threat);
     }
 
-    // m7-space-battle T82: from the first enemy seen on the ships without a gun that hurts a shield are on the move: at rest for longer than 10 s in one battle of 96, for
+    // m7-space-battle T82: from the first enemy seen on the ships without a gun that hurts a shield are on the move: at rest for longer than 10 s in one battle of 48, for
     // 25 s at most. How often they are below half of their speed has a mark for each thing they do, near a stern itself (they keep that one's pace there) none
     [Fact]
     public void SmallShipsDart()
@@ -94,7 +116,7 @@ public class SpaceWayTests
         int longest = 0, stands = 0, atStern = 0, slowThere = 0;
         int[] all = new int[3], slow = new int[3];
         string who = "";
-        foreach (var (b, at) in _fights.Value)
+        foreach (var (b, at) in _fights.Value.Concat(_duels.Value))
             foreach (var s in b.Ships.Where(s => s.Class.Small))
             {
                 int end = Math.Min(at.Count, new[] { s.Tally.GoneAt, s.EngineHits > 0 ? 0 : int.MaxValue }.Where(t => t >= 0).DefaultIfEmpty(int.MaxValue).Min());
@@ -111,7 +133,7 @@ public class SpaceWayTests
             }
         string says = $"below half speed: {string.Join(", ", Enum.GetValues<Duty>().Select(d => $"{d} {slow[(int)d]} of {all[(int)d]}"))}, at a stern {slowThere} of {atStern}; {stands} at rest for more than 10 s, the longest {longest}: {who}";
         Assert.True(all.All(n => n > 1_000) && stands <= 1 && longest <= 250, says);
-        Assert.True(slow[(int)Duty.Plain] * 100 <= 25 * all[(int)Duty.Plain] && slow[(int)Duty.Hunts] * 100 <= 60 * all[(int)Duty.Hunts] && slow[(int)Duty.Stern] * 100 <= 60 * all[(int)Duty.Stern], says);
+        Assert.True(slow[(int)Duty.Plain] * 100 <= 10 * all[(int)Duty.Plain] && slow[(int)Duty.Hunts] * 100 <= 60 * all[(int)Duty.Hunts] && slow[(int)Duty.Stern] * 100 <= 60 * all[(int)Duty.Stern], says);
     }
 
     // m7-space-battle T83: a small friend in the way of a big ship that attacks clears its way: from 100 m short of the clear space it takes two quarter turns and a
