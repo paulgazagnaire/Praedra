@@ -21,6 +21,8 @@ public sealed partial record SpaceFleet(ImmutableArray<FleetShip> Ships)
     public const int MostShips = 8;
     /// <summary>The leadership of its Admiral; 0 = one who adds nothing, -1 = it has none. rule: m7-space-battle §28.1</summary>
     public int Leadership { get; init; }
+    /// <summary>A side without a ship, whose squadrons come from the planet: only then may a fleet be empty. rule: m7-campaign-battles §What is a battle</summary>
+    internal bool SquadronsOnly { get; init; }
     public static SpaceFleet Of(params string[] classes) => new(classes.Select(c => new FleetShip(c)).ToImmutableArray());
 
     /// <summary>What a fleet is after a battle, to fight on somewhere else: the ships that are still there, by id, as hurt as they are. rule: m7-space-battle §20.4</summary>
@@ -84,7 +86,7 @@ public sealed partial record SpaceScene
         SpaceFleet[] fleets = { first, second };
         foreach (var f in fleets)
         {
-            if (f.Ships.Length > SpaceFleet.MostShips || fleets.All(e => e.Ships.IsEmpty)) throw new ArgumentException($"A fleet has 1 to {SpaceFleet.MostShips} ships, not {f.Ships.Length}.");
+            if (f.Ships.Length > SpaceFleet.MostShips || f.Ships.IsEmpty && !f.SquadronsOnly || fleets.All(e => e.Ships.IsEmpty)) throw new ArgumentException($"A fleet has 1 to {SpaceFleet.MostShips} ships, not {f.Ships.Length}.");
             if (f.Ships.Any(s => data[s.Class].Side != data[f.Ships[0].Class].Side)) throw new ArgumentException("A fleet has ships of one side only.");
         }
         // a fleet without a ship is a place for squadrons only. rule: m7-campaign-battles §Who stands where

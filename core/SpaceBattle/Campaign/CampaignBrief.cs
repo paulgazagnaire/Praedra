@@ -94,7 +94,7 @@ public sealed class CampaignBrief
     }
 
     /// <summary>Is the player asked, with this setting? rule: m7-campaign-battles §When the player is asked</summary>
-    public bool Asked(AskBefore setting) => !Fight.SquadronsOnly && (setting == AskBefore.Always || setting == AskBefore.WhenItMatters && Matters != null);
+    public bool Asked(AskBefore setting) => !Fight.SquadronsOnly && !Fight.Harmless && (setting == AskBefore.Always || setting == AskBefore.WhenItMatters && Matters != null);
 
     public static CampaignBrief Of(CampaignFight fight, CampaignPlaces places, Side of, CampaignKnows knows, Func<string, ShipClass?> classes)
     {

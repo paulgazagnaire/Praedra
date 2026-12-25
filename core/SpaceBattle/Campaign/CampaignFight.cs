@@ -28,6 +28,8 @@ public sealed partial class CampaignFight
     }
 
     public SpaceData Data { get; }
+    /// <summary>Neither side has anything to hurt the other with: they look at each other, and nobody is asked about it. rule: m7-campaign-battles §When the player is asked</summary>
+    public bool Harmless { get; private init; }
     /// <summary>The ships at their places. Its number and its dice come from the seed of the force, so the same force gives the same battle.</summary>
     public SpaceScene Scene { get; }
     private ulong Dice => Force.Seed + 1;
@@ -45,7 +47,7 @@ public sealed partial class CampaignFight
         if (ships.All(s => s.Count == 0)) throw new ArgumentException($"{force.System}: a battle needs a ship.");
         var aboard = all.SelectMany(s => s).ToDictionary(s => s.ObjectId, s => Aboard(force, s, data)); // lookup only
         var based = new[] { Based(force, 0, ships[0], aboard, data), Based(force, 1, ships[1], aboard, data) };
-        SpaceFleet Fleet(int side) => new(ships[side].Select(Whole).ToImmutableArray()) { Leadership = force.Leadership[side] };
+        SpaceFleet Fleet(int side) => new(ships[side].Select(Whole).ToImmutableArray()) { Leadership = force.Leadership[side], SquadronsOnly = ships[side].Count == 0 };
         FleetShip Whole(BattleUnit u) => new(u.Class.Name)
         {
             HullMilli = (long)(u.Hull * data[u.Class.Name].HullMilli / u.HullMax),
@@ -57,7 +59,10 @@ public sealed partial class CampaignFight
         bool alone = ships.Any(s => s.Count == 0); // squadrons without a ship: they know where the ship came out, and are fast enough from anywhere
         int attacker = alone ? -1 : force.Hunted >= 0 ? first : force.Defender >= 0 ? 1 - force.Defender : -1;
         var scene = Placed(places, force, (ground, number) => SpaceScene.Of(ground, Fleet(first), Fleet(1 - first), attacker, number, data));
-        int runs = force.Hunted >= 0 ? -1 : alone ? ships[0].Count > 0 ? 0 : 1 : Unarmed(scene, data, force.Seed);
+        var there = SpaceBattle.Create(scene, data, force.Seed); // only to ask who can hurt whom
+        bool[] helpless = { there.IsHelpless(0), there.IsHelpless(1) };
+        // the side that has nothing to hurt an enemy with while the other one has
+        int runs = force.Hunted >= 0 ? -1 : alone ? ships[0].Count > 0 ? 0 : 1 : helpless[0] == helpless[1] ? -1 : helpless[0] ? 0 : 1;
         if (alone) scene = scene with { HotSide = force.Hunted, Runs = runs };
         else if (force.Hunted >= 0) scene = Placed(places, force, (ground, number) => SpaceChase.InContact(scene, ground, Fleet(first), Fleet(1 - first), attacker, number, data)) with { HotSide = force.Hunted };
         else if (runs >= 0)
@@ -76,7 +81,8 @@ public sealed partial class CampaignFight
             order.AddRange(waits);
         }
         for (int side = 0; side < 2; side++) scene = scene.WithBased(side, based[side].Select(q => q.Class.Name).ToList(), data, !alone && (force.Hunted >= 0 || runs >= 0));
-        return new CampaignFight(force, data, scene, order.ToImmutableArray(), order.SelectMany(u => aboard[u.ObjectId]).Concat(based[0]).Concat(based[1]).ToImmutableArray());
+        return new CampaignFight(force, data, scene, order.ToImmutableArray(), order.SelectMany(u => aboard[u.ObjectId]).Concat(based[0]).Concat(based[1]).ToImmutableArray())
+            { Harmless = !alone && helpless[0] && helpless[1] && based.All(q => q.Count == 0) };
     }
 
     // ---- who starts. rule: m7-campaign-battles §More than eight
@@ -127,13 +133,6 @@ public sealed partial class CampaignFight
     // ---- alone among enemies. rule: m7-campaign-battles §Alone among enemies
 
     private const long BesideThemM = 5_000; // from a ship that can hurt nobody to the nearest enemy that can. Admiral, 2026-12-25
-
-    /// <summary>The side that has nothing to hurt an enemy with while the other one has; -1 = neither, or both.</summary>
-    private static int Unarmed(SpaceScene scene, SpaceData data, ulong dice)
-    {
-        var there = SpaceBattle.Create(scene, data, dice); // only to ask who can hurt whom
-        return there.IsHelpless(0) == there.IsHelpless(1) ? -1 : there.IsHelpless(0) ? 0 : 1;
-    }
 
     /// <summary>
     /// The unarmed fleet close to the armed one, so far off that <see cref="BesideThemM"/> lie between the nearest two that count. The place is that of a chase, but the ships that have to run look at the
@@ -272,8 +271,8 @@ public sealed partial class CampaignFight
     {
         if (s.Fate == ShipFate.Destroyed) return Lost(u, UnitLossReason.Combat, s.GoneAt);
         bool trapped = Force.Trapped[(int)u.Side], jumps = s.Hits[(int)SpaceSystem.Jump] < SpaceDamage.Broken;
-        // its side has lost and it could do nothing any more: it got away, but only with a jump drive that works and somewhere to go
-        if (s.Fate == ShipFate.GotAway && !jumps) return Lost(u, trapped ? UnitLossReason.Combat : UnitLossReason.NoHyperdrive, end);
+        // its side has lost and it could do nothing any more: it got away, but only with a jump drive that works and somewhere to go. The table calls that leaving too
+        if (s.Fate is ShipFate.GotAway or ShipFate.Left && !jumps) return Lost(u, trapped ? UnitLossReason.Combat : UnitLossReason.NoHyperdrive, end);
         var hits = Enumerable.Range(0, u.Hits.Length).Select(i => i >= KnownHits || trapped && i == (int)SpaceSystem.Jump ? u.Hits[i] : s.Hits[i]).ToList();
         // half a point rounds up, and whoever lives has one
         int hull = (int)Math.Clamp((s.Hull * (long)u.HullMax * 2 + s.Class.HullMilli) / (2 * s.Class.HullMilli), 1, (long)u.HullMax);

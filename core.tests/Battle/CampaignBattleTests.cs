@@ -250,6 +250,19 @@ public class CampaignBattleTests
         Assert.Equal(new int[6], fight.Outcome(fight.Fight(AdmiralGrade.Normal)).Units.Items.Single(u => u.Unit == held.ObjectId).Hits.Items);
     }
 
+    // m7-campaign-battles CB44: a Mule with nowhere to flee to among warships is lost, whoever works it out, also when its close-in guns could do something to the engines of one whose shield generator is dead:
+    // that is no weapon to win with. Without this the same battle came back for 39 days (seed 4, Longquay)
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    public void CB44_NoBattleComesBackEveryDay(int generatorHits)
+    {
+        var mule = Unit("Mule"); var f = Force(mule, Unit("Mandate", 0, 0.7, generatorHits), Unit("Decree"), Unit("Tender"), Unit("Bond II")) with { Trapped = ImmutableArray.Create(false, true), Defender = 0 };
+        var fight = CampaignFight.Of(f, Places);
+        Assert.Equal(1, fight.Scene.Runs);
+        Assert.All(new[] { fight.AtOnce(), fight.Outcome(fight.Fight(AdmiralGrade.Normal)) }, o => Assert.NotNull(o.Units.Items.Single(u => u.Unit == mule.ObjectId).Loss));
+    }
+
     // m7-campaign-battles CB8: a squadron whose ship is lost goes aboard another one with room, else down to the planet if it is theirs, else it is lost
     [Theory]
     [InlineData(true, -1, 1)]  // a second carrier with room
@@ -563,6 +576,8 @@ public class CampaignBattleTests
         var lone = Home("Bond", "Rake", "Rake"); var run = Brief(lone, Side.Hand);
         Assert.Equal((BattleMatters.CanSaveSomething, 0), (run.Matters, run.Runs));
         Assert.Null(Brief(lone with { Trapped = ImmutableArray.Create(true, false) }, Side.Hand).Matters);
+        // two troop ships that meet can do nothing to each other
+        var look = Brief(Home("Bond", "Bond", "Mule", "Mule"), Side.Hand); Assert.True(look.Fight.Harmless); Assert.False(look.Asked(AskBefore.Always) || look.Asked(AskBefore.WhenItMatters));
         var planet = Brief(Force(Unit("Thresher"), Unit("Bond")) with { Defender = 1 }, Side.Hand); // squadrons alone never ask: nobody to lead
         Assert.False(planet.Asked(AskBefore.Always));
     }
