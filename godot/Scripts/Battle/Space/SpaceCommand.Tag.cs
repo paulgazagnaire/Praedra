@@ -20,7 +20,7 @@ public partial class SpaceCommand
         if (_under >= 0 && Mine(_under)) return _chosen.Count == 0 ? ("Choose", "", false) : _chosen.Count == 1 && _chosen[0] == _under ? null : ("Escort", $"the {_log.Ships[_under].Class}", false);
         if (_chosen.Count == 0) return _done.GetValueOrDefault("choose") < Knows ? ("Click one of your ships", "", false) : null; bool far = Ground(_mouse).Length() > Scene.Radius;
         if (!_left && Unknown(_mouse) is { } heard) return ("Go and look", _want.Length > 0 ? Seconds() : Big(heard.Size), false);
-        if (_want.Length > 0 && _want[0].Kind is Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Retreat) return _right && _drawn ? ("Move, look there", Seconds(), false) : (CoverWords() ?? (Input.IsKeyPressed(Key.Shift) ? "Then move" : "Move"), far ? "as far as the edge" : Seconds(), far);
+        if (_want.Length > 0 && _want[0].Kind is Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Retreat) return _right && _drawn ? ("Move, look there", Seconds(), false) : UnderGuns() is { } guns ? ("Forms up", $"under the guns of the {guns}", true) : (CoverWords() ?? (Input.IsKeyPressed(Key.Shift) ? "Then move" : "Move"), far ? "as far as the edge" : Seconds(), far);
         if (_host.Paused) switch (Hold(_mouse).Grip) { case Grip.End: return ("Drag", "where it stops", false); case Grip.Look: return ("Drag", "where it looks", false); case Grip.Point: return ("Drag", "or two fingers: take it away", false); }
         return !_ordered && _done.GetValueOrDefault("move") + _done.GetValueOrDefault("attack") < Knows ? ("Two-finger tap", "it goes there", false) : null; // until he has done it, over all battles; the right button is the same
         string Seconds() { int last = _shown == null ? -1 : _shown.Ways.Where(w => w.Plan != null && w.Ahead == 0).Select(w => w.Plan.Arrive - _view.Tick).DefaultIfEmpty(-1).Max(); return last < 0 ? "" : $"{Math.Max(0, last / 10)} s{(CoverWords() == null && RoundRock() ? ", round the rock" : "")}"; }
@@ -28,6 +28,8 @@ public partial class SpaceCommand
         bool RoundRock() => _chosen.Count == 1 && _view.Ship(_chosen[0]) is { } s && _shown?.Ways.FirstOrDefault(w => w.Plan != null) is { } way && Place(s.Motion) is var a && Place(way.Plan.Rest) is var b && a.DistanceTo(b) > 500 && _view.Scene.RockCircles.Any(r => Between(new(a.X, a.Z), new(b.X, b.Z), new(SpaceLog.Place(r.X, r.Y).X, SpaceLog.Place(r.X, r.Y).Z)) < r.R / 1000f);
     }
 
+    /// <summary>The enemy under whose guns the ships would come together before they fly on in their formation, the one that most of them name; null: nobody's. Forming up there loses battles (25 of 100 won, 70 without). The rules engine says so. rule: m7-space-battle §25.7</summary>
+    string UnderGuns() => _shown?.Ways.Where(w => w.FormsUnder >= 0).GroupBy(w => w.FormsUnder).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => _log.Ships[g.Key].Class).FirstOrDefault();
     string _tagVerb = ""; float _tagSince = -99; const float TagRests = 2; // seconds without a movement after which the words go; they come back with the next one, and when they say something else (order 84)
     bool Speaks((string Verb, string Word, bool Bad) t) { if (t.Verb != _tagVerb) (_tagVerb, _tagSince) = (t.Verb, _real); return _left || _right || _real - Math.Max(_movedAt, _tagSince) < TagRests || _no.Text != null && _real < _no.Until; }
 
