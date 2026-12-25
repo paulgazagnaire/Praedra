@@ -18,6 +18,9 @@ public sealed record SpaceParams
     /// <summary>Top speed = base + per sublight point, metres a second. Ship specs. rule: m7-space-battle §3</summary>
     public int SpeedBaseMps { get; init; } = 28;
     public int SpeedPerPointMps { get; init; } = 14;
+    /// <summary>All ships, not the squadrons: top speed and with it the push, so the time to full speed stays; and how fast they turn. Paul, 2026-12-25. rule: m7-space-battle §3</summary>
+    public int ShipSpeedPercent { get; init; } = 115;
+    public int ShipTurnPercent { get; init; } = 120;
     /// <summary>Sight = base + per detection point, metres. Brief. rule: m7-space-battle §3</summary>
     public int SightBaseM { get; init; } = 2000;
     public int SightPerPointM { get; init; } = 100;
@@ -50,6 +53,10 @@ public sealed record SpaceParams
     /// the two lie. rule: m7-space-battle §6.1
     /// </summary>
     internal long ClearMm(SpaceClass a, SpaceClass b) => Math.Max(ClearSpaceM * 1000L, (a.LengthMm + b.LengthMm) / 2);
+    /// <summary>Friends pass over and under one another: under way they keep only this far apart. Where a ship comes to rest the clear space counts as ever. -1 = under way too. rule: m7-space-battle §6.1</summary>
+    public int PassM { get; init; } = 300;
+    /// <summary>How far apart the middles of two ships stay while one of them is under way. rule: m7-space-battle §6.1</summary>
+    internal long PassMm(SpaceClass a, SpaceClass b) => PassM >= 0 && a.Side == b.Side ? Math.Min(PassM * 1000L, ClearMm(a, b)) : ClearMm(a, b);
     /// <summary>Room to a rock beyond half the ship's length. DEFAULT. rule: m7-space-battle §6.2</summary>
     public int RockMarginM { get; init; } = 50;
 
@@ -116,6 +123,7 @@ public sealed record SpaceParams
     public int RaidBackPercent { get; init; } = 33;
     /// <summary>The raid is given up when a big ship of it is below this percent of its hull and fewer than three engines are dead. rule: m7-space-battle §19.7</summary>
     public int RaidGiveUpPercent { get; init; } = 30;
+    public int RaidEscortPercent { get; init; } = 15;
     /// <summary>A small ship without a shield goes home alone below this percent of its hull. rule: m7-space-battle §19.7</summary>
     public int RaidLoneHullPercent { get; init; } = 60;
     /// <summary>A ship that has found no way under way for so long may turn on the spot, or lie still and let another pass. rule: m7-space-battle §10.6</summary>

@@ -24,6 +24,10 @@ internal static class SpaceRuns
     public static long Away(in Motion a, long x, long y) => SpaceMath.Length(a.Xmm - x, a.Ymm - y);
     public static long Away(in Motion a, in Motion b) => Away(a, b.Xmm, b.Ymm);
     public static int Off(int a, int b) => Math.Abs(SpaceMath.Delta(a, b));
+    /// <summary>How far apart two ships stay at least: friends under way pass over and under one another. rule: m7-space-battle §6.1</summary>
+    public static long Room(SpaceShip a, SpaceShip b) => Sheet.Params.PassMm(a.Class, b.Class);
+    /// <summary>It lies where it wanted to be.</summary>
+    public static bool Lies(SpaceShip s) => s.CurrentPlan == null && s.Search == null && s.Motion.Speed == 0;
     /// <summary>The way a ship flies.</summary>
     public static int Way(in Motion m) => SpaceMath.Direction(m.VX, m.VY);
     public static bool AtRest(SB b) => b.Ships.All(s => s.CurrentPlan == null && s.Search == null && s.Motion.Speed == 0 && s.Motion.W == 0);
@@ -122,7 +126,7 @@ internal static class SpaceRuns
                 }
                 foreach (var c in scene.RockCircles) if (Away(m, c.X, c.Y) < c.R + s.Class.RockRoomMm) o.InRock++;
                 if (SpaceMath.Length(m.Xmm, m.Ymm) > scene.RadiusMm) o.OffField++;
-                for (int j = 0; j < i; j++) if (Away(m, b.Ships[j].Motion) < Sheet.Params.ClearSpaceM * M) o.Touches++;
+                for (int j = 0; j < i; j++) if (Away(m, b.Ships[j].Motion) < Room(b.Ships[j], s)) o.Touches++;
                 // rule: m7-space-battle §4.9
                 if (s.Thrust.Main != 0)
                 {
