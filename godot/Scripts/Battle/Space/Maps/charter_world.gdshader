@@ -7,6 +7,9 @@ uniform sampler2D world_map : repeat_disable, filter_linear_mipmap;  // CharterC
 uniform sampler2D frost_map : repeat_enable, filter_linear_mipmap;   // CharterCity.Frost: r streets, g lanes, b single lamps, alpha roofs
 uniform float reach = 130.0;
 uniform float tile = 24.0;    // kilometres
+uniform vec3 ring_axis = vec3(0.0, 1.0, 0.0);
+uniform float ring_high = 155.0;
+uniform float ring_half = 1.2;
 uniform vec3 gold = vec3(1.0, 0.83, 0.57);
 uniform vec3 white_light = vec3(0.93, 0.96, 1.0);
 void vertex() { v_dir = world_ray(VERTEX.xy, PROJECTION_MATRIX, INV_VIEW_MATRIX); POSITION = world_place(VERTEX.xy); }
@@ -22,12 +25,17 @@ void fragment() {
 	else {
 		float t = along - sqrt(max(radius * radius - near2, 0.0)); vec3 n = (eye + d * t - middle) / radius; vec2 p = on_map(n); float slant = max(-dot(n, d), 0.04), nl = dot(n, day_from);
 		float day = smoothstep(-0.02, 0.50, nl), night = 1.0 - 0.93 * smoothstep(-0.06, 0.20, nl);
+		{ // the ring's shadow, a dark line through the morning
+			float h = dot(n, ring_axis) * radius, sh = dot(day_from, ring_axis); vec3 q = n * radius - ring_axis * h, s = day_from - ring_axis * sh; float a = dot(s, s), b = dot(q, s), way = (-b + sqrt(max(b * b - a * (dot(q, q) - ring_high * ring_high), 0.0))) / a;
+			float off = abs(h + way * sh), soft = 0.15 + way * 0.006 + px; day *= 1.0 - 0.88 * smoothstep(ring_half + soft, ring_half - soft, off);
+		}
 		vec4 w = texture(world_map, p / reach * 0.5 + 0.5), a = texture(grain, p * 0.045), k = texture(frost_map, p / tile, -0.8), k2 = texture(frost_map, vec2(p.y, -p.x) / tile * 2.7 + 0.31, -0.6), g = texture(gas_map, p * 0.013);
 		float basin = smoothstep(0.42, 0.58, w.b), shore = clamp(1.0 - abs(w.b - 0.5) * 5.0, 0.0, 1.0), burn = w.g * (0.55 + 0.9 * a.r);
 		// by day: pale roofs, avenues in shadow, basins like dark glass
-		vec3 roofs = mix(vec3(0.20, 0.19, 0.17), vec3(0.42, 0.40, 0.36), k.a * 0.7 + 0.3 * a.r) * (1.0 - 0.45 * k.r) * (1.0 - 0.4 * w.r), water = vec3(0.012, 0.020, 0.030);
+		float quarter = texture(gas_map, p * 0.021 + 0.4).x, green = smoothstep(0.52, 0.70, texture(gas_map, p * 0.037 + 0.13).y);
+		vec3 roofs = mix(vec3(0.15, 0.135, 0.12), vec3(0.50, 0.47, 0.41), clamp(k.a * 0.55 + 0.25 * a.r + 1.1 * (quarter - 0.45) + 0.25 * w.g, 0.0, 1.0)); roofs = mix(roofs, vec3(0.085, 0.105, 0.085), green * 0.6 * (1.0 - w.g)); roofs *= (1.0 - 0.55 * k.r) * (1.0 - 0.35 * k2.r) * (1.0 - 0.5 * w.r); vec3 water = vec3(0.012, 0.022, 0.036);
 		vec3 c = mix(roofs, water, basin) * (vec3(1.0, 0.93, 0.82) * 1.5 * day + vec3(0.012, 0.018, 0.031));
-		vec3 half_way = normalize(day_from - d); c += basin * vec3(0.9, 0.78, 0.58) * pow(max(dot(n, half_way), 0.0), 60.0) * smoothstep(-0.10, 0.15, nl);
+		vec3 half_way = normalize(day_from - d); c += basin * vec3(0.62, 0.66, 0.70) * 0.20 * pow(max(dot(n, half_way), 0.0), 120.0) * smoothstep(-0.10, 0.15, nl);
 		// its light: frost that grows inwards from the avenues
 		vec3 ink = mix(gold, white_light, clamp(w.a + 0.25 * (k.b - 0.3), 0.0, 1.0));
 		float fine_ = 0.80 * k.r + 0.55 * k.g + 1.5 * k.b + 0.45 * k2.r + 0.5 * k2.b, light = 1.10 * w.r * (0.22 + w.r) + burn * burn * (0.03 + 1.75 * fine_ * fine_) + 0.05 * k.b;
@@ -36,10 +44,10 @@ void fragment() {
 		// thin cloud, lit from below by the lamps and at the edge by the day
 		vec2 blow = vec2(drift * 0.0030, drift * 0.0010); vec4 m = texture(gas_map, p * 0.017 + blow * 0.017 + 0.21), m2 = texture(gas_map, p * 0.047 + blow * 0.05 + m.yx * 0.10), f = texture(grain, p * 0.085 + m.xy * 0.13);
 		float thick = 0.55 * m.x + 0.29 * m2.x + 0.16 * f.r, cover = smoothstep(0.575, 0.74, thick), wide = textureLod(world_map, p / reach * 0.5 + 0.5, 4.5).g, dark = textureLod(world_map, p / reach * 0.5 + 0.5, 4.5).b;
-		vec3 cloud = vec3(0.010, 0.014, 0.022) + vec3(0.72, 0.70, 0.68) * day * (0.35 + 0.8 * f.r) + mix(gold, white_light, 0.35) * 0.085 * wide * (1.0 - dark) * night * (0.4 + 1.0 * m2.x);
-		c = mix(c, cloud, cover * 0.80);
+		vec3 cloud = vec3(0.010, 0.014, 0.022) + vec3(0.95, 0.92, 0.88) * day * (0.45 + 0.9 * f.r) + mix(gold, white_light, 0.35) * 0.085 * wide * (1.0 - dark) * night * (0.4 + 1.0 * m2.x);
+		c *= 1.0 - 0.45 * day * smoothstep(0.53, 0.70, 0.55 * texture(gas_map, (p + day_from.xz * 1.6) * 0.017 + blow * 0.017 + 0.21).x + 0.29 * m2.x + 0.16 * f.r); c = mix(c, cloud, cover * 0.85);
 		c = mix(c, c * vec3(1.18, 0.90, 0.72) + vec3(0.020, 0.012, 0.008), exp(-pow((nl - 0.02) / 0.09, 2.0)) * 0.6); // the last light
-		float air = 1.0 - exp(-0.085 / slant); c = mix(c, vec3(0.010, 0.015, 0.024) + vec3(0.012, 0.013, 0.014) * night + vec3(0.46, 0.50, 0.56) * smoothstep(-0.20, 0.45, nl) * 1.1, air);
+		float air = 1.0 - exp(-0.060 / slant); c = mix(c, vec3(0.010, 0.015, 0.024) + vec3(0.012, 0.013, 0.014) * night + vec3(0.46, 0.50, 0.56) * smoothstep(-0.20, 0.45, nl) * 1.1, air);
 		ALBEDO = world_out(mix(halo, c, disc), FRAGCOORD.xy); ALPHA = 1.0;
 	}
 }

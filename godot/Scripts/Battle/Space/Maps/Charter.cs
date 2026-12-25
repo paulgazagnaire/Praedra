@@ -5,7 +5,7 @@ using Godot;
 
 namespace PraedraViewer.Battle.Space;
 
-/// <summary>Over the capital of the Hand (order 96): a city without a dark side sixty kilometres below, its orbital ring passing under the field, four lift stations with their cables going down into the lights, and the Tabularium, the hollow
+/// <summary>Over the capital of the Hand (order 96): a city without a dark side sixty kilometres below, its orbital ring standing over the roofs as an arc, four lift stations with their cables going down into the lights, and the Tabularium, the hollow
 /// moon with the books of everybody's debt.</summary>
 public sealed class Charter : SpaceMap
 {
@@ -28,25 +28,58 @@ public sealed class Charter : SpaceMap
     }
 
     static readonly BuiltLook Steel = new() { Mix = 0.9f, RustB = new(0.12f, 0.085f, 0.055f), Dust = new(0.30f, 0.28f, 0.24f), Dusty = 0.12f, Fill = 0.12f, Sun = 5.0f }; static readonly Func<ShaderMaterial> Skin = Steel.Material;
-    static readonly Lazy<SpaceForm[]> Shapes = new(() => SpaceBuilt.Forms(() => SpaceBuilt.Form(3, k => CharterParts.Tabularium(k)), () => SpaceBuilt.Form(5, k => CharterParts.Station(k, 1)), () => SpaceBuilt.Form(8, CharterParts.Platform), () => SpaceBuilt.Form(11, CharterParts.RingPiece), () => SpaceBuilt.Form(12, CharterParts.RingPiece), () => SpaceBuilt.Form(13, CharterParts.RingPiece)));
+    static readonly Lazy<SpaceForm[]> Shapes = new(() => SpaceBuilt.Forms(() => SpaceBuilt.Form(3, k => CharterParts.Tabularium(k)), () => SpaceBuilt.Form(5, k => CharterParts.Station(k, 1)), () => SpaceBuilt.Form(8, CharterParts.Platform), () => SpaceBuilt.Form(11, CharterParts.RingPiece), () => SpaceBuilt.Form(12, CharterParts.RingPiece), () => SpaceBuilt.Form(13, CharterParts.RingPiece), () => SpaceBuilt.Form(21, CharterParts.Mast), () => SpaceBuilt.Form(31, k => CharterParts.Freighter(k, 1)), () => SpaceBuilt.Form(32, k => CharterParts.Freighter(k, 2)), () => SpaceBuilt.Form(41, CharterParts.RingHead)));
 
-    static readonly Vector2 Moon = new(700, -2500); static readonly (float East, float North, float Turn)[] Lifts = [(-3650, -2900, 12), (-3000, 250, 30), (-3700, 3300, 3), (2350, 2950, 20)];
-    static readonly (float Way, float Far)[] Guards = [(300, 1900), (18, 1850), (78, 1950), (150, 1900), (228, 1950)];
-    public override IEnumerable<SpaceBody> Bodies()
+    // The ground. South, in the defender's part: the moon with its forts, open to the north. West: the four stations, two and two, a street between them 2.2 km wide. The middle is empty. East: the other moons, small rocks with the
+    // beacons on them, a wall with holes; who goes round behind them is seen late.
+    static readonly Vector2 Moon = new(400, -5150); static readonly (float East, float North, float Turn)[] Lifts = [(-4950, 2450, 8), (-1850, 1750, 30), (-5050, -1150, 20), (-1950, -1750, 3)];
+    static readonly (float Way, float Far)[] Guards = [(268, 1700), (314, 1800), (46, 1800), (92, 1700), (180, 1650)];
+    static readonly (int Seed, float East, float North, float Lift, float Size, Vector3 Turn, Vector3 Long, string Kind, float Mast)[] Beacons =
+    [
+        (23, 3350, 2650, -110, 1000, new(0.10f, 0.60f, 0.12f), new(0.80f, 0.70f, 1.20f), "medium", 1), (95, 3050, 120, -60, 640, new(-0.20f, 1.90f, 0.25f), new(0.85f, 0.75f, 1.15f), "medium", 1), (23, 3500, -2150, -90, 820, new(0.22f, 3.90f, -0.15f), new(0.90f, 0.75f, 1.10f), "medium", 1),
+        (183, 2750, 4350, -50, 330, new(0.50f, 5.2f, 0.20f), Vector3.One, "small", 0), (52, 3950, 1200, -40, 260, new(0.10f, 2.2f, 0.40f), Vector3.One, "small", 0), (183, 2850, -1000, -50, 240, new(1.10f, 0.4f, 0.30f), Vector3.One, "small", 0), (52, 4100, -3550, -60, 380, new(0.30f, 4.4f, 0.10f), Vector3.One, "small", 0),
+    ];
+    static readonly BodyLook Grey = new() { Dark = new(0.040f, 0.041f, 0.045f), Pale = new(0.165f, 0.160f, 0.150f), Dust = new(0.14f, 0.135f, 0.125f), Dusty = 0.30f, Edge = 1.0f, Bump = 1.1f };
+    static readonly Lazy<Dictionary<int, SpaceForm>> Stones = new(() => new() { [23] = SpaceForms.Rock(23, 70, new(1.1f, 0.8f, 1f)), [95] = SpaceForms.Rock(95, 56), [183] = SpaceForms.Rock(183, 36), [52] = SpaceForms.Rock(52, 36) });
+    SpaceBody[] _solid; public override IEnumerable<SpaceBody> Bodies() => _solid ??= [.. Built(), .. Beacons.Select(b => new SpaceBody(Stones.Value[b.Seed], BodyStuff.Stone, new Vector3(b.East, b.Lift, -b.North), b.Size, b.Turn) { Stretch = b.Long, Kind = b.Kind, Look = Grey })];
+    static IEnumerable<SpaceBody> Built()
     {
         var f = Shapes.Value; yield return SpaceBuilt.Body(f[0], Skin, Moon.X, Moon.Y, 0, 0, 0, -13, false, "large"); foreach (var (e, n, t) in Lifts) yield return SpaceBuilt.Body(f[1], Skin, e, n, t, 0, 0, 0, false, "large");
-        foreach (var (w, far) in Guards) { float a = Mathf.DegToRad(w); yield return SpaceBuilt.Body(f[2], Skin, Moon.X + far * MathF.Sin(a), Moon.Y + far * MathF.Cos(a), w, 0, 0, 0, false); }
+        foreach (var (w, far) in Guards) { float a = Mathf.DegToRad(w); yield return SpaceBuilt.Body(f[2], Skin, Moon.X + far * MathF.Sin(a), Moon.Y + far * MathF.Cos(a), w, 0, 0, 0, false, "medium"); }
     }
 
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var day = SpaceWorld.Way(Sun.From, -31); var city = SpaceWorld.Under(root, seen, "Maps/charter_world", World, Radius, day); city.Put("world_map", _world); city.Put("frost_map", _frost); city.Put("reach", Reach);
+        var day = SpaceWorld.Way(Sun.From, -28); var city = SpaceWorld.Under(root, seen, "Maps/charter_world", World, Radius, day); city.Put("world_map", _world); city.Put("frost_map", _frost); city.Put("reach", Reach);
         SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.3f); float P = seen.Wide ? WidePlaces : 1;
-        var ring = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/charter_ring"), RenderPriority = -84 }); ring.Put("middle", World / 1000); ring.Put("radius", Radius / 1000); ring.Put("day_from", day); ring.Put("grain", SpaceLook.Noise);
-        root.AddChild(new MeshInstance3D { Mesh = Ring(RingUnder, RingWay), MaterialOverride = ring, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f) });
-        for (int w = 0; w < 3; w++) { var at = Pieces(RingUnder, RingWay, 1640, 34).Where((_, q) => q % 3 == w).ToArray(); var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = Shapes.Value[3 + w].Mesh, InstanceCount = at.Length }; for (int q = 0; q < at.Length; q++) mm.SetInstanceTransform(q, at[q]); root.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/charter_hull"), RenderPriority = -83 }), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f) }); }
-        var ropes = new List<ShaderMaterial>(); int i = 0; foreach (var (e, n, _) in Lifts) { var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/charter_cable"), RenderPriority = -80 }); m.Put("seed", 0.31f * i++); ropes.Add(m); var top = new Vector3(e * P, -700, -n * P); root.AddChild(new MeshInstance3D { Mesh = Cable(top, World + (top - World).Normalized() * Radius), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f) }); }
-        seen.Each += s => { foreach (var m in ropes) m.Put("now", s.Now); };
+        city.Put("ring_axis", Hoop.Across); city.Put("ring_high", RingHigh / 1000); city.Put("ring_half", 1.5f * RingThin);
+        void Far(Node3D n) { root.AddChild(n); if (n is GeometryInstance3D g) { g.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; g.IgnoreOcclusionCulling = true; g.CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f); } }
+        ShaderMaterial Hull(string shader, int order) { var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader(shader), RenderPriority = order }); m.Put("middle", World / 1000); m.Put("radius", Radius / 1000); return m; }
+        var ring = Hull("Maps/charter_ring", -84); ring.Put("day_from", day); ring.Put("grain", SpaceLook.Noise); Far(new MeshInstance3D { Mesh = Ring(), MaterialOverride = ring });
+        void Row(SpaceForm form, Transform3D[] at) { var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = form.Mesh, InstanceCount = at.Length }; for (int q = 0; q < at.Length; q++) mm.SetInstanceTransform(q, at[q]); Far(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = Hull("Maps/charter_hull", -83) }); }
+        // houses and docks where it is near enough to see them, all along it the heads of the lifts that hold it
+        const float Piece = 1640 * RingThin / RingHigh, Head = 0.105f; for (int w = 0; w < 3; w++) Row(Shapes.Value[3 + w], [.. Enumerable.Range(-24, 48).Where(q => (q + 24) % 3 == w).Select(q => OnRing((q + 0.5f) * Piece, RingThin))]); var heads = Enumerable.Range(-12, 25).Select(q => OnRing(q * Head, RingThin)).ToArray(); Row(Shapes.Value[9], heads);
+        var ropes = new List<ShaderMaterial>(); int i = 0; foreach (var (e, n, _) in Lifts) { var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/charter_cable"), RenderPriority = -80 }); m.Put("seed", 0.31f * i++); ropes.Add(m); var top = new Vector3(e * P, -700, -n * P); Far(new MeshInstance3D { Mesh = Cable(top, World + (top - World).Normalized() * Radius), MaterialOverride = m }); }
+        foreach (var h in heads) { var m = Hull("Maps/charter_cable", -85); m.Put("seed", 0.31f * i++); m.Put("hidden", 1f); ropes.Add(m); Far(new MeshInstance3D { Mesh = Cable(h.Origin, World + (h.Origin - World).Normalized() * Radius), MaterialOverride = m }); }
+        // the masts on the beacon rocks
+        float S = seen.Wide ? WideSizes : 1; var skin = seen.Dress(Steel.Material()); MeshInstance3D Add(SpaceForm form, Transform3D at, bool shadow) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = skin, CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off }; root.AddChild(n); SpaceGlow.Lamps(n, seen, SpaceGlow.In(form), 1.5f); return n; }
+        foreach (var b in Solid().Where(b => b.Stuff == BodyStuff.Stone && b.Kind == "medium")) Add(Shapes.Value[6], new Transform3D(Basis.FromScale(Vector3.One * S), Top(b) * new Vector3(P, S, P)), true);
+        // whoever is not a warship makes for the ground: in the first seconds from the docks and from the moon, later one here and there
+        var run = new List<(MeshInstance3D Node, Vector3 From, Vector3 Way, Vector3 Aside, float Start, float Pace)>(); var r = SpaceLook.Rng(212); float R(float a, float b) => a + (b - a) * (float)r();
+        for (int q = 0; q < 26; q++)
+        {
+            bool early = q < 18; var (e, n) = q % 5 == 4 ? (Moon.X, Moon.Y) : (Lifts[q % 4].East, Lifts[q % 4].North); float a = R(0, Mathf.Tau), off = q % 5 == 4 ? 1050 : 620; var from = new Vector3((e + off * MathF.Sin(a)) * P, R(-190, -120), -(n + off * MathF.Cos(a)) * P); var down = (World - from).Normalized(); var aside = new Vector3(MathF.Sin(a), 0, -MathF.Cos(a));
+            run.Add((Add(Shapes.Value[7 + q % 2], Transform3D.Identity, false), from, (down + aside * R(0.35f, 0.9f) + new Vector3(R(-0.3f, 0.3f), 0, R(-0.3f, 0.3f))).Normalized(), aside, early ? R(0, 9) : R(14, 150), R(0.85f, 1.25f)));
+        }
+        const float Away = 170; seen.Each += s =>
+        {
+            foreach (var m in ropes) m.Put("now", s.Now);
+            foreach (var (node, from, way, aside, start, pace) in run)
+            {
+                float t = Mathf.PosMod(s.Now - start, Away) * pace, far = 26 * t + 3.4f * t * t; node.Visible = far < 26000 && s.Now >= start - 3; if (!node.Visible) continue; var bend = aside.Lerp(way, Math.Min(1, t / 9)).Normalized(); var at = from + way * far + aside * (90 * (1 - MathF.Exp(-t / 4))); node.Transform = new Transform3D(Basis.LookingAt(bend, MathF.Abs(bend.Y) > 0.97f ? Vector3.Forward : Vector3.Up).Scaled(Vector3.One * S), at);
+            }
+        };
+        IEnumerable<SpaceBody> Solid() => _solid ?? Bodies(); static Vector3 Top(SpaceBody b) { var at = b.Place; var best = Vector3.Down * 1e6f; foreach (var v in b.Form.V) { var p = at * v; if (p.Y - 0.25f * new Vector2(p.X - b.At.X, p.Z - b.At.Z).Length() > best.Y - 0.25f * new Vector2(best.X - b.At.X, best.Z - b.At.Z).Length()) best = p; } return best; }
     }
 
     /// <summary>The line of a cable, cut into pieces that get longer with the depth; the shader gives it its width.</summary>
@@ -55,24 +88,20 @@ public sealed class Charter : SpaceMap
         const int N = 40; var way = (foot - top).Normalized(); float far = top.DistanceTo(foot); var v = new Vector3[(N + 1) * 2]; var n = new Vector3[v.Length]; var uv = new Vector2[v.Length]; var ix = new List<int>(); for (int i = 0; i <= N; i++) { float f = MathF.Pow(i / (float)N, 2) * far; for (int s = 0; s < 2; s++) { v[i * 2 + s] = top + way * f; n[i * 2 + s] = way; uv[i * 2 + s] = new(s * 2 - 1, f); } if (i < N) ix.AddRange([i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3]); } return Mesh(v, n, uv, null, ix);
     }
 
-    static readonly Vector3 RingUnder = new(5200, -13000, 0); const float RingWay = 334;
-    /// <summary>Where the pieces of the ring stand that are near enough to be more than a stripe: many to either side of the nearest one.</summary>
-    static IEnumerable<Transform3D> Pieces(Vector3 under, float heading, float length, int many)
-    {
-        var up = (under - World).Normalized(); float r = under.DistanceTo(World), h = Mathf.DegToRad(heading); var along = new Vector3(MathF.Sin(h), 0, -MathF.Cos(h)); along = (along - up * along.Dot(up)).Normalized(); var across = along.Cross(up);
-        for (int i = -many / 2; i < many * 2; i++) { float w = (i + 0.5f) * length / r; var u = up * MathF.Cos(w) + along * MathF.Sin(w); yield return new Transform3D(new Basis(across, u, across.Cross(u)), World + u * r); }
-    }
+    // The orbital ring, fifteen kilometres over the roofs. The field does not lie in its plane: seen from the south it comes up behind the edge of the world on the left, stands over the city and goes down on the right.
+    const float RingHigh = 155000, RingThin = 0.78f, RingFar = 1.36f; static readonly (Vector3 Up, Vector3 Along, Vector3 Across) Hoop = Lay(12, 42);
+    /// <summary>beside: degrees from over the field to the nearest point of the ring; way: where that point lies, as on a compass.</summary>
+    static (Vector3, Vector3, Vector3) Lay(float beside, float way) { var up = -World.Normalized(); float h = Mathf.DegToRad(way), t = Mathf.DegToRad(beside); var there = new Vector3(MathF.Sin(h), 0, -MathF.Cos(h)); there = (there - up * there.Dot(up)).Normalized(); var near = up * MathF.Cos(t) + there * MathF.Sin(t); var across = up * MathF.Sin(t) - there * MathF.Cos(t); return (near, near.Cross(across), across); }
+    static Transform3D OnRing(float w, float size) { var u = Hoop.Up * MathF.Cos(w) + Hoop.Along * MathF.Sin(w); return new Transform3D(new Basis(Hoop.Across, u, Hoop.Across.Cross(u)).Scaled(Vector3.One * size), World + u * RingHigh); }
 
-    /// <summary>The ring round the world. under: where it passes closest to the field; heading: which way it runs there, degrees as on a compass.</summary>
-    static ArrayMesh Ring(Vector3 under, float heading)
+    static ArrayMesh Ring()
     {
-        var up = (under - World).Normalized(); float r = under.DistanceTo(World), h = Mathf.DegToRad(heading); var along = new Vector3(MathF.Sin(h), 0, -MathF.Cos(h)); along = (along - up * along.Dot(up)).Normalized(); var across = along.Cross(up);
         (float X, float Y)[] cut = [(-1500, -120), (-1500, 60), (-1440, 60), (-1440, -30), (-1010, -30), (-1010, 90), (-640, 90), (-640, 190), (-300, 190), (-270, -160), (270, -160), (300, 190), (640, 190), (640, 90), (1010, 90), (1010, -30), (1440, -30), (1440, 60), (1500, 60), (1500, -120), (980, -560), (-980, -560)];
-        const int N = 520; const float Far = Mathf.Pi; var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var uv2 = new List<Vector2>(); var ix = new List<int>();
+        const int N = 200; var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var uv2 = new List<Vector2>(); var ix = new List<int>();
         for (int c = 0; c < cut.Length; c++)
         {
             var a = cut[c]; var b = cut[(c + 1) % cut.Length]; var side = new Vector2(b.X - a.X, b.Y - a.Y).Normalized(); var o = new Vector2(-side.Y, side.X); bool top = c < cut.Length - 3 && MathF.Abs(o.Y) > 0.5f; int k = v.Count;
-            for (int i = 0; i <= N; i++) { float t = i / (float)N * 2 - 1, w = Far * MathF.Sign(t) * MathF.Pow(MathF.Abs(t), 1.8f); var u = up * MathF.Cos(w) + along * MathF.Sin(w); foreach (var q in new[] { a, b }) { v.Add(World + u * (r + q.Y) + across * q.X); n.Add((u * o.Y + across * o.X).Normalized()); uv.Add(new Vector2(top ? q.X : q.Y + q.X * 0.4f, w * r)); uv2.Add(new Vector2(top ? 0 : 1, 0)); } if (i < N) { int p = k + i * 2; ix.AddRange([p, p + 2, p + 1, p + 1, p + 2, p + 3]); } }
+            for (int i = 0; i <= N; i++) { float w = RingFar * (i / (float)N * 2 - 1); var u = Hoop.Up * MathF.Cos(w) + Hoop.Along * MathF.Sin(w); foreach (var q in new[] { a, b }) { v.Add(World + u * (RingHigh + q.Y * RingThin) + Hoop.Across * q.X * RingThin); n.Add((u * o.Y + Hoop.Across * o.X).Normalized()); uv.Add(new Vector2(top ? q.X : q.Y + q.X * 0.4f, w * RingHigh / RingThin)); uv2.Add(new Vector2(top ? 0 : 1, 0)); } if (i < N) { int p = k + i * 2; ix.AddRange([p, p + 2, p + 1, p + 1, p + 2, p + 3]); } }
         }
         return Mesh(v.ToArray(), n.ToArray(), uv.ToArray(), uv2.ToArray(), ix);
     }

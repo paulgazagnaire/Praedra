@@ -88,22 +88,38 @@ static class CharterParts
         k.Shine(new Vector3(0, 170, 0), -Y, White, 7, 380);
     }
 
-    /// <summary>A piece of the orbital ring, 1,640 m of it: an arch over its canyon, houses on its terraces, ships at its docks. Seen from more than ten kilometres: nothing on it is smaller than 14 m.</summary>
+    /// <summary>A piece of the orbital ring's back, 1,640 m of it: terraces of houses and the piers of the docks. Never nearer than forty kilometres, so nothing in it is smaller than a dot; its lamps are the ring's own (charter_ring).</summary>
     public static void RingPiece(SpaceKit k)
     {
         const float Long = 1640; Paint P(float white) => k.R() < white ? Pale with { Colour = Pale.Colour * k.R(0.8f, 1.1f) } : k.Chance(0.5f) ? Ivory with { Colour = Ivory.Colour * k.R(0.6f, 1f) } : Slate;
-        k.Block(new Vector3(0, 205, 0), new Vector3(760, 46, 150), Pale); k.Block(new Vector3(0, 240, 0), new Vector3(300, 40, 90), Ivory); foreach (int e in new[] { -1, 1 }) k.Block(new Vector3(0, 196, e * 76.5f), new Vector3(560, 14, 3), Lit(Gold, 0.30f));
+        k.Block(new Vector3(0, 215, 0), new Vector3(760, 60, 150), Pale); k.Block(new Vector3(0, 260, 0), new Vector3(300, 40, 90), Ivory);
         foreach (int s in new[] { -1, 1 })
         {
-            void House(float x, float foot, float z, float w, float h, float l, Paint p)
-            {
-                k.Block(new Vector3(s * x, foot + h / 2, z), new Vector3(w, h, l), p, 8); if (k.Chance(0.6f)) k.Block(new Vector3(s * x + k.R(-0.15f, 0.15f) * w, foot + h + 14, z + k.R(-0.2f, 0.2f) * l), new Vector3(w * 0.45f, 28, l * 0.4f), P(0.6f), 8); if (k.Chance(0.7f)) foreach (int e in new[] { -1, 1 }) for (int q = 0; q < (int)(h / 34); q++) if (k.Chance(0.7f)) k.Block(new Vector3(s * x + e * (w / 2 + 1), foot + 20 + q * 34, z + k.R(-0.1f, 0.1f) * l), new Vector3(2, 14, l * k.R(0.35f, 0.8f)), Lit(k.Chance(0.2f) ? White : Gold, k.R(0.12f, 0.34f)));
-            }
-            for (float z = -Long / 2 + 60; z < Long / 2 - 60;) { float l = k.R(110, 300); if (k.Chance(0.85f)) House(k.R(420, 520), 190, z + l / 2, k.R(110, 200), k.R(50, 190), l * 0.86f, P(0.5f)); z += l + k.R(10, 50); }
-            for (float z = -Long / 2 + 40; z < Long / 2 - 80;) { float l = k.R(90, 260); if (k.Chance(s > 0 ? 0f : 0.75f)) House(k.R(760, 880), 90, z + l / 2, k.R(100, 220), k.R(30, 110), l * 0.84f, P(0.25f)); z += l + k.R(20, 90); }
-            // the docks on the low terrace: walls between the berths, here and there a freighter
-            for (int q = 0; q < 4; q++) { float z = (q - 1.5f) * 410; k.Block(new Vector3(s * 1215, 16, z), new Vector3(400, 92, 44), P(0.4f), 8); k.Block(new Vector3(s * 1215, 64, z), new Vector3(330, 4, 14), Lit(White, 0.16f)); if (k.Chance(0.55f)) { float w = k.R(60, 96), l = k.R(180, 300), x = s * k.R(1140, 1280), m = z + 205; k.Block(new Vector3(x, 20, m), new Vector3(l, 60, w), k.Chance(0.3f) ? Brass : Slate); k.Block(new Vector3(x + s * l * 0.42f, 58, m), new Vector3(50, 36, w * 0.7f), Pale); k.Block(new Vector3(x - s * l * 0.51f, 20, m), new Vector3(6, 26, w * 0.7f), Lit(White, 0.35f)); } }
-            k.Beam(new Vector3(s * 1470, 60, -Long / 2), new Vector3(s * 1470, 60, Long / 2), 44, 60, Y, Pale, false); for (int q = 0; q < 2; q++) k.Wedge(new Vector3(s * 1470, 60, (q - 0.5f) * 820), new Vector3(90, 130, 90), new(0.5f, 0.5f), Ivory);
+            for (float z = -Long / 2 + 60; z < Long / 2 - 60;) { float l = k.R(110, 300), w = k.R(110, 200), h = k.R(60, 230), x = s * k.R(420, 520); if (k.Chance(0.85f)) { k.Block(new Vector3(x, 190 + h / 2, z + l / 2), new Vector3(w, h, l * 0.86f), P(0.5f)); if (h > 130) k.Block(new Vector3(x, 190 + h + 25, z + l / 2), new Vector3(w * 0.5f, 50, l * 0.4f), P(0.7f)); } z += l + k.R(20, 60); }
+            for (float z = -Long / 2 + 40; z < Long / 2 - 80;) { float l = k.R(110, 280), h = k.R(50, 130); if (k.Chance(s > 0 ? 0f : 0.7f)) k.Block(new Vector3(s * k.R(760, 880), 90 + h / 2, z + l / 2), new Vector3(k.R(120, 220), h, l * 0.84f), P(0.25f)); z += l + k.R(40, 110); }
+            for (int q = 0; q < 4; q++) { float z = (q - 1.5f) * 410; k.Block(new Vector3(s * 1215, 26, z), new Vector3(400, 112, 60), P(0.4f)); if (k.Chance(0.5f)) k.Block(new Vector3(s * k.R(1140, 1280), 30, z + 205), new Vector3(k.R(200, 320), 80, k.R(70, 110)), k.Chance(0.3f) ? Brass : Slate); }
+            if (k.Chance(0.6f)) { float z = k.R(-500, 500); k.Block(new Vector3(s * 1760, -20, z), new Vector3(560, 90, 130), P(0.6f)); k.Block(new Vector3(s * 2040, -20, z), new Vector3(120, 150, 420), Ivory); } // a pier that stands out over the edge
         }
+    }
+
+    /// <summary>The head of a lift on the ring: a drum round it, 2 km wide, four arms, a red band; under it the cable goes down into the city.</summary>
+    public static void RingHead(SpaceKit k)
+    {
+        foreach (int s in new[] { -1, 1 }) { k.Block(new Vector3(s * 1720, -190, 0), new Vector3(360, 900, 1500), Pale); k.Block(new Vector3(s * 1915, -190, 0), new Vector3(40, 130, 1420), Red); k.Wedge(new Vector3(s * 1720, 340, 0), new Vector3(360, 170, 1500), new(0.5f, 0.8f), Ivory); k.Block(new Vector3(s * 2120, -190, 0), new Vector3(420, 150, 260), Slate); k.Block(new Vector3(s * 2420, -190, 0), new Vector3(220, 330, 900), Ivory); foreach (int e in new[] { -1, 1 }) k.Block(new Vector3(s * 1720, -120, e * 752), new Vector3(240, 90, 8), Lit(Gold, 0.5f)); }
+        k.Block(new Vector3(0, -700, 0), new Vector3(3600, 230, 1300), Pale); k.Pipe(new Vector3(0, -800, 0), new Vector3(0, -1250, 0), 620, Slate, 14, 380); k.Pipe(new Vector3(0, -1250, 0), new Vector3(0, -1300, 0), 400, Lit(Gold, 0.8f), 14); k.Block(new Vector3(0, 420, 0), new Vector3(3600, 150, 520), Pale); k.Block(new Vector3(0, 520, 0), new Vector3(900, 260, 420), Ivory); k.Block(new Vector3(0, 700, 0), new Vector3(300, 160, 200), Red);
+    }
+
+    /// <summary>The mast on a beacon rock, 300 m high: three legs, a cage of light, a red lamp.</summary>
+    public static void Mast(SpaceKit k)
+    {
+        for (int i = 0; i < 3; i++) { float a = i * Mathf.Tau / 3; Vector3 o = new(MathF.Sin(a), 0, MathF.Cos(a)); k.Beam(o * 62 - Y * 60, o * 9 + Y * 190, 9, 9, Y, Pale); k.Beam(o * 34 + Y * 70, new Vector3(MathF.Sin(a + 2.0944f), 0, MathF.Cos(a + 2.0944f)) * 34 + Y * 70, 5, 5, Y, Slate); }
+        k.Pipe(new Vector3(0, 186, 0), new Vector3(0, 196, 0), 26, Red, 12); k.Pipe(new Vector3(0, 196, 0), new Vector3(0, 232, 0), 17, Lit(White, 0.8f), 10); k.Pipe(new Vector3(0, 232, 0), new Vector3(0, 242, 0), 24, Ivory, 12, 12); k.Pipe(new Vector3(0, 242, 0), new Vector3(0, 300, 0), 3, Pale, 6, 1, false); k.Lamp(new Vector3(0, 214, 0), Y, 34, White, 1); k.Lamp(new Vector3(0, 304, 0), Y, 14, Signal, 1);
+    }
+
+    /// <summary>A freighter that runs for the ground: 190 m, bow to -Z, boxes on its back, three engines burning.</summary>
+    public static void Freighter(SpaceKit k, int seed)
+    {
+        k.Block(new Vector3(0, 0, 6), new Vector3(34, 26, 150), Slate); k.Wedge(new Vector3(0, 10, -68), new Vector3(30, 22, 34), new(0.7f, 0.6f), Pale); k.Block(new Vector3(0, 21, -84), new Vector3(20, 4, 3), Lit(Gold, 0.6f)); for (int i = 0; i < 4; i++) foreach (int s in new[] { -1, 1 }) k.Container(new Vector3(s * 17, 19, -28 + i * 30), Vector3.Back, Y, new Vector3(28, 26, 27), (seed + i + s) % 3 == 0 ? Red : (seed + i) % 2 == 0 ? Ivory : Brass, true);
+        k.Block(new Vector3(0, 4, 88), new Vector3(58, 34, 28), Ivory); foreach (int s in new[] { -1, 0, 1 }) { k.Pipe(new Vector3(s * 18, 4, 100), new Vector3(s * 18, 4, 110), 8, Lit(new Color(0.75f, 0.88f, 1f), 0.9f), 8); k.Lamp(new Vector3(s * 18, 4, 116), Vector3.Back, 17, new Color(0.75f, 0.88f, 1f), 0.8f); } k.Lamp(new Vector3(0, 36, -60), Y, 7, Signal, 0.8f);
     }
 }

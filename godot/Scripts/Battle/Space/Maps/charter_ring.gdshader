@@ -8,7 +8,7 @@ uniform vec3 middle = vec3(0.0, -60.0, 0.0); // kilometres
 uniform float radius = 45.0;
 uniform vec3 day_from = vec3(-0.6, 0.2, -0.7);
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
-uniform vec3 hull = vec3(0.40, 0.385, 0.355);
+uniform vec3 hull = vec3(0.31, 0.30, 0.28);
 uniform vec3 red = vec3(0.36, 0.030, 0.022);
 uniform vec3 lamp = vec3(1.0, 0.84, 0.58);
 varying vec3 v_at;
@@ -42,13 +42,21 @@ void fragment() {
 		shine += vec3(0.95, 0.97, 1.0) * kerb * line_at(u.y, 410.0, 40.0, s.y) * 2.6 + lamp * low * line_at(ax - 1040.0, 340.0, 20.0, s.x) * line_at(u.y, 103.0, 34.0, s.y) * 1.3;
 		shine += lamp * (high + mid_) * step(0.86, tone2) * 0.7 * near + lamp * line_at(ax, 640.0, 16.0, s.x) * (1.0 - canyon) * step(ax, 700.0) * line_at(u.y, 68.0, 34.0, s.y) * 1.1;
 		float go = fract((u.y - sign(x) * drift * 260.0) / 5200.0 + h1(vec2(sign(x), 3.0))); shine += vec3(1.0, 0.95, 0.85) * canyon * exp(-pow((ax - 170.0) / (22.0 + s.x), 2.0)) * smoothstep(0.05, 0.0, go) * 2.4; // trains
-	} else { // walls and belly: floors of windows
-		c = hull * (0.8 + 0.5 * (tone1 - 0.5)); float lit = step(0.45, h1(floor(vec2(u.x / 52.0, u.y / 64.0)))); shine += lamp * line_at(u.x, 52.0, 14.0, s.x) * mix(0.45, line_at(u.y, 64.0, 40.0, s.y) * 1.3 * lit, near) * 0.8;
+	} else { // walls and belly: white plates between dark ribs, a trough with a line of light, floors of windows
+		float rib = line_at(u.y, 820.0, 90.0, s.y), trough = clamp((150.0 + s.x * 0.5 - abs(x + 560.0)) / s.x, 0.0, 1.0); c = hull * (0.95 + 0.5 * (tone1 - 0.5) + 0.25 * (tone2 - 0.5) * near) * (1.0 - 0.55 * rib); c = mix(c, vec3(0.045, 0.052, 0.064), trough);
+		float lit = step(0.45, h1(floor(vec2(u.x / 52.0, u.y / 64.0)))); shine += lamp * line_at(u.x, 52.0, 14.0, s.x) * mix(0.20, line_at(u.y, 64.0, 40.0, s.y) * 1.3 * lit, near) * 0.6 * (1.0 - trough);
+		shine += lamp * trough * exp(-pow((x + 560.0) / (40.0 + s.x), 2.0)) * 0.55 * (1.0 - rib);
+		c = mix(c, red, clamp((55.0 + s.x * 0.5 - abs(x - 150.0)) / s.x, 0.0, 1.0));
+	}
+	{ // lamps like pearls along both edges and the belly, one every mile; between them small ones that travel
+		float line = side < 0.5 ? abs(ax - 1470.0) : min(abs(x - 420.0), min(abs(x + 180.0), min(abs(x + 700.0), abs(x + 950.0)))), across = exp(-pow(line / (34.0 + s.x * 0.7), 2.0)) * min(1.0, 90.0 / (34.0 + s.x * 0.7));
+		float y = (fract(u.y / 1640.0) - 0.5) * 1640.0, on = exp(-pow(y / (44.0 + s.y * 0.7), 2.0)) * min(1.0, 110.0 / (44.0 + s.y * 0.7)), way = sign(x + 60.0), z = u.y - way * drift * 340.0, id = floor(z / 2300.0), y2 = (fract(z / 2300.0) - 0.5) * 2300.0, run = step(0.35, h1(vec2(id, way))) * exp(-pow(y2 / (40.0 + s.y * 0.7), 2.0)) * min(1.0, 90.0 / (40.0 + s.y * 0.7));
+		shine += across * (vec3(1.0, 0.93, 0.80) * on * 2.6 + vec3(0.85, 0.93, 1.0) * run * 1.7);
 	}
 	// sun, the shadow of the world, the glow of the city from below
 	float shadow; { vec3 m = v_at - middle; float a = dot(m, day_from); vec3 q = m - day_from * a; shadow = a > 0.0 ? 1.0 : smoothstep(radius - 6.0, radius + 6.0, length(q)); }
-	vec3 light = sun_colour * 1.9 * max(dot(n, sun_dir), 0.0) * shadow + mix(vec3(0.085, 0.072, 0.052), sky_light * 0.9 * open, 0.5 + 0.5 * dot(n, normalize(v_at - middle)));
-	c = c * light + shine * 1.5; float air = 1.0 - exp(-max(far - 14.0, 0.0) / 95.0) * 0.9; c = mix(c, vec3(0.016, 0.021, 0.030), air);
+	vec3 out_ = normalize(v_at - middle); vec3 light = sun_colour * 1.9 * max(dot(n, sun_dir), 0.0) * shadow + vec3(0.62, 0.58, 0.50) * max(-dot(n, out_), 0.0) * smoothstep(-0.15, 0.35, dot(out_, day_from)) + mix(vec3(0.085, 0.072, 0.052), sky_light * 0.9 * open, 0.5 + 0.5 * dot(n, out_));
+	c = c * light + shine * 1.5; float air = 1.0 - exp(-max(far - 14.0, 0.0) / 150.0) * 0.8; c = mix(c, vec3(0.016, 0.021, 0.030), air);
 #ifndef NO_DOTS
 	ALBEDO = dots_stored(c, FRAGCOORD.xy, dot_size, 15.0);
 #else
