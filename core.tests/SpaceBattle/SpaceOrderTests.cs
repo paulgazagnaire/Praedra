@@ -103,13 +103,17 @@ public class SpaceOrderTests
         Assert.InRange(Away(m, b.Ships[0].CurrentOrder!.Points[0].X, b.Ships[0].CurrentOrder!.Points[0].Y), 0, 25 * M);
     }
 
-    // m7-space-battle T73: a zigzag of 16 points is planned stretch by stretch, every point is passed, and no speed is lost where one plan takes over from the other
-    [Fact]
-    public void ALongListIsFlownInStretchesWithoutAStop()
+    // m7-space-battle T73: a zigzag of 16 points, and 16 points twice round a ring, are planned stretch by stretch, every point is passed, and no speed is lost where one plan takes over from
+    // the other. In the zigzag nearly every seam lies in a hairpin, where a ship has no speed anyway: there the ring does the asking
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALongListIsFlownInStretchesWithoutAStop(bool ring)
     {
         foreach (string name in Four)
         {
             var via = Enumerable.Range(0, 16).Select(k => (X: (k % 2 == 0 ? -4 : 4) * Km, Y: (-6 + k * 4 / 5) * Km / 1)).Select((p, k) => (p.X, -6 * Km + k * 800 * M)).ToArray();
+            if (ring) via = Enumerable.Range(1, 16).Select(k => (SpaceMath.Scale(6 * Km, SpaceMath.Sin(k * 45 * Deg)), SpaceMath.Scale(-6 * Km, SpaceMath.Cos(k * 45 * Deg)))).ToArray();
             var b = In(Open, new SpaceStart(name, -6 * Km, -4 * Km, 90 * Deg));
             b.Submit(SpaceOrder.Move(0, via));
             var s = b.Ships[0];
@@ -117,6 +121,7 @@ public class SpaceOrderTests
             int stretches = 0, planned = -1; // one more of the list planned; a better way for the same points is the same stretch
             Plan? plan = null;
             long longest = 0;
+            int looked = 0; // so often a plan took over away from a hairpin
             for (int k = 0; k < 30_000; k++)
             {
                 b.Step();
@@ -130,10 +135,12 @@ public class SpaceOrderTests
                 // what the screen draws: the plan, then the points it does not reach yet; the last of the plan's points and the rest are the end of the list
                 if (own.WayAhead.Length > 0) Assert.Equal(via[^own.WayAhead.Length..], own.WayAhead.ToArray());
                 // a hairpin is turned in at the point itself, seam or no seam: there it has no speed
-                if (b.Tick > 300 && near[14] > 150 * M && !via.Any(p => Away(s.Motion, p.Item1, p.Item2) < 600 * M)) Assert.True(s.Motion.Speed * 100 >= s.Class.TopSpeed * 10, $"{name}: {s.Motion.Speed * 100 / s.Class.TopSpeed}% of top speed at the seam, tick {b.Tick}");
+                if (b.Tick <= 300 || plan.Arrive - b.Tick < 300 || !ring && via.Any(p => Away(s.Motion, p.Item1, p.Item2) < 600 * M)) continue;
+                looked++;
+                Assert.True(s.Motion.Speed * 100 >= s.Class.TopSpeed * 10, $"{name}: {s.Motion.Speed * 100 / s.Class.TopSpeed}% of top speed at the seam, tick {b.Tick}");
             }
             Assert.All(near, n => Assert.InRange(n, 0, 150 * M));
-            Assert.True(stretches is >= 2 and <= 20, $"{name}: {stretches} stretches");
+            Assert.True(stretches is >= 2 and <= 20 && (!ring || looked > 0), $"{name}: {stretches} stretches, {looked} seams looked at");
             Assert.InRange(longest, 1, Sheet.Params.StretchTicks + 3500); // three minutes and one leg
             Assert.Equal(0, s.Motion.Speed);
         }
