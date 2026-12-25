@@ -209,6 +209,12 @@ public sealed record GameSettings
     /// <summary>Switches and numbers of the Classic battle and the retreat (SubsystemRolls, task forces, tactic, RetreatMode, HarvesterStalemate, AI sides). Null = the module's defaults.</summary>
     public Praedra.Core.Battle.BattleParams? Battle { get; init; }
 
+    // ---- pursuit. rule: m7-pursuit §Switch, §Numbers
+    /// <summary>The enemy fled, the side it attacked may go after it. DEFAULT on (Paul 2026-12-24); never in Classic, whatever this says. rule: m7-pursuit §Switch.</summary>
+    public bool Pursuit { get; init; } = true;
+    /// <summary>Numbers of the pursuit (longest hold, hot drives in the second battle). Null = the sheet's DEFAULTs. Refused values throw at attach.</summary>
+    public Praedra.Core.Battle.PursuitParams? PursuitNumbers { get; init; }
+
     // ---- research. rule: m5-research §Defaults for undecided items
     /// <summary>Research switches (facility and mission income, cost and mission scaling, one class per rung, Sensor Station tier 2). Null = the module's defaults.</summary>
     public Praedra.Core.Research.ResearchParams? Research { get; init; }

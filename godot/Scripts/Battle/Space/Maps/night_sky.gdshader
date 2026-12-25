@@ -1,0 +1,62 @@
+// Night Side: a round world under the field, all of it night. Streets and lamps at every size, clouds lit from below, dark seas, lightning; over its edge the air glows and the dawn waits.
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+#include "res://Scripts/Battle/Space/Maps/sky_common.gdshaderinc"
+uniform sampler2D world_map : repeat_disable, filter_linear_mipmap;  // r how densely people live, g roads, b land over sea
+uniform sampler2D city_map : repeat_enable, filter_linear_mipmap;    // a piece of city: r streets, g lamps, b busy blocks
+uniform sampler2D weather_map : repeat_disable, filter_linear_mipmap;
+uniform sampler2D gas_map : repeat_enable, filter_linear_mipmap;
+uniform vec3 middle = vec3(0.0, -184.0, 60.0); // kilometres
+uniform float radius = 168.0;
+uniform float reach = 118.0;
+uniform vec3 dawn_at = vec3(-0.4, 0.0, -0.9);
+uniform vec3 flashes[3];
+const float KM = 22.2222;
+void vertex() { v_dir = sky_ray(VERTEX.xy, PROJECTION_MATRIX, INV_VIEW_MATRIX); POSITION = sky_place(VERTEX.xy); }
+
+vec2 on_map(vec3 n, vec3 pole, vec3 ax, vec3 ay) { float c = dot(n, pole); vec2 s = vec2(dot(n, ax), dot(n, ay)); float l = max(length(s), 1e-5); return s / l * atan(l, c) * radius; }
+
+void fragment() {
+	vec3 eye = CAMERA_POSITION_WORLD / UNIT / KM, d = normalize(v_dir), to = middle - eye; float along = dot(to, d), near2 = dot(to, to) - along * along, near = sqrt(near2);
+	vec3 pole = -normalize(middle), ax = vec3(1.0, 0.0, 0.0), ay = cross(ax, pole); float px = 0.7071 * length(fwidth(d.xz / -d.y));
+	// the dawn: strongest where the sun waits behind the edge
+	vec3 out_way = d * along - to; out_way = normalize(out_way - pole * dot(out_way, pole)); float side = dot(out_way, normalize(dawn_at - pole * dot(dawn_at, pole))), rising = 0.55 + 0.45 * smoothstep(0.0, 420.0, now), sun_side = exp(-max(0.0, 1.0 - side) * 7.0);
+	vec3 c = vec3(0.0);
+	float over = (near - radius); // how far over the ground this line passes
+	vec2 q = d.xz / -d.y; vec3 s = stars(q * 26.0, px * 26.0, 0.55, 0.8, 1.0) + stars(q * 61.0 + 7.3, px * 61.0, 0.5, 0.3, 0.8) + stars(q * 9.0 + 3.1, px * 9.0, 0.35, 4.5, 1.5);
+	vec4 far_gas = texture(gas_map, q * 0.45 + 0.3); s += vec3(0.010, 0.009, 0.016) * far_gas.x * far_gas.x + vec3(0.030, 0.022, 0.040) * pow(far_gas.y, 3.0) * smoothstep(0.35, 0.75, far_gas.x);
+	if (over >= 0.0) c = s * smoothstep(0.5, 9.0, over);
+	else {
+		float t = along - sqrt(radius * radius - near2); vec3 g = eye + d * t, n = (g - middle) / radius; vec2 p = on_map(n, pole, ax, ay); float slant = max(-dot(n, d), 0.03);
+		float t2 = along - sqrt((radius + 1.6) * (radius + 1.6) - near2); vec3 n2 = (eye + d * t2 - middle) / (radius + 1.6); vec2 p2 = on_map(n2, pole, ax, ay) + vec2(now * 0.012, now * 0.003);
+		vec2 uv = p / reach * 0.5 + 0.5; vec4 w = texture(world_map, uv); float live = w.r, land = smoothstep(0.49, 0.515, w.b);
+		// ground and sea without light: slate, a breath of moonlight, the sea a little brighter towards the moon
+		vec4 soil = texture(gas_map, p * 0.031); c = mix(vec3(0.0022, 0.0042, 0.0062), vec3(0.0060, 0.0062, 0.0075) * (0.4 + 1.3 * soil.x), land);
+		vec3 half_way = normalize(sun_dir - d); c += (1.0 - land) * vec3(0.030, 0.042, 0.046) * pow(max(dot(n + (vec3(soil.x, 0.5, soil.y) - 0.5) * 0.10, half_way), 0.0), 60.0);
+		// light: lamps in points. How many burn says the map of the world: a lamp is lit where its own brightness reaches over what is missing there
+		float wide = 157.0 * sqrt(length(dFdx(p)) * length(dFdy(p))); // lamps finer than a point of the screen become one glow
+		vec2 a = p / 13.0, b = mat2(vec2(0.78, 0.625), vec2(-0.625, 0.78)) * p / 31.0 + 0.37; vec4 ca = texture(city_map, a, -0.4), cb = texture(city_map, b, -0.4);
+		float D = clamp(live + 0.42 * w.g, 0.0, 1.0), far_a = smoothstep(3.0, 9.0, wide), heart = smoothstep(0.35, 0.95, live);
+		float lack = max(1.0 - 1.22 * sqrt(D), 0.04), near_a = smoothstep(lack, lack + 0.22, ca.r) * (0.25 + 1.5 * ca.r), all_a = pow(D, 1.4) * 1.3 * (0.3 + 2.4 * ca.r); float dots_a = mix(near_a, all_a, far_a) * smoothstep(0.02, 0.10, D);
+		float dots_b = smoothstep(lack + 0.05, lack + 0.30, cb.r) * (0.4 + 1.6 * cb.r) * smoothstep(0.03, 0.12, D) * mix(0.45, 1.0, far_a);
+		vec3 gold = vec3(1.0, 0.70, 0.40), cream = vec3(1.0, 0.92, 0.78), hue = mix(gold, cream, clamp(0.25 * cb.b + 0.75 * heart, 0.0, 1.0));
+		vec3 light = hue * (dots_a * (1.3 + 3.0 * heart) * (0.5 + 0.9 * ca.b) + dots_b * (0.9 + 1.4 * heart)) + cream * (cb.g * 2.2 * smoothstep(0.18, 0.60, live) + ca.g * 2.6 * heart * (1.0 - 0.7 * far_a));
+		light += gold * 0.075 * pow(textureLod(world_map, uv, 2.5).r, 1.5); // what the ground throws back
+		c += light * 1.25;
+		c += vec3(0.85, 0.80, 0.70) * 0.35 * step(0.82, cb.g) * step(0.80, cb.b) * (1.0 - land); // lonely ships
+		// clouds: they hide the lights and glow over them
+		vec4 sky = texture(weather_map, p2 / reach * 0.5 + 0.5); vec4 fine = texture(gas_map, p2 * 0.075); float cover = clamp(sky.r * 1.15 + (fine.x - 0.5) * 0.7 * smoothstep(0.0, 0.3, sky.r), 0.0, 1.0); cover = max(cover, 0.35 * sky.g * fine.z * 2.0);
+		vec2 uv2 = p2 / reach * 0.5 + 0.5 - vec2(now * 0.012, now * 0.003) / reach * 0.5; float below = textureLod(world_map, uv2, 4.5).r, glow = below * below * 0.55 + 0.6 * textureLod(world_map, uv2, 6.0).r * below;
+		vec4 near_moon = texture(weather_map, (p2 + vec2(0.9, -1.1)) / reach * 0.5 + 0.5); float relief = clamp(0.5 + 1.6 * (sky.r - near_moon.r) + 0.6 * (fine.y - 0.5), 0.0, 1.0);
+		vec3 cloud = vec3(0.0085, 0.0130, 0.0165) * (0.15 + 1.9 * relief) + vec3(0.85, 0.58, 0.44) * glow * (0.45 + 0.9 * fine.x) * (0.6 + 0.4 * (1.0 - relief));
+		for (int i = 0; i < 3; i++) if (flashes[i].z > 0.0) { vec2 o = p2 - flashes[i].xy; float r2 = dot(o, o); cloud += vec3(0.72, 0.70, 1.0) * flashes[i].z * (3.2 * exp(-r2 * 0.30) + 0.5 * exp(-r2 * 0.035)) * (0.3 + 1.1 * fine.x); }
+		c = mix(c, cloud, cover * 0.93); c += vec3(0.95, 0.60, 0.46) * 0.055 * pow(textureLod(world_map, uv, 5.0).r, 1.5); // the air over the cities
+		float air = 1.0 - exp(-0.10 / slant); c = mix(c, vec3(0.012, 0.018, 0.024) + vec3(0.36, 0.13, 0.16) * sun_side * rising * 0.55 * smoothstep(0.35, 0.05, slant), air);
+	}
+	// the glow of the air along the edge
+	float up = max(over, 0.0), down = max(-over, 0.0);
+	vec3 rim = (vec3(3.6, 2.7, 2.0) * exp(-up * 1.5) + vec3(1.15, 0.42, 0.40) * exp(-up * 0.55) + vec3(0.16, 0.13, 0.30) * exp(-up * 0.20)) * sun_side * rising * exp(-down * 1.1);
+	rim += (vec3(0.030, 0.085, 0.085) * exp(-up * 0.45) * exp(-down * 0.5) + vec3(0.020, 0.075, 0.055) * exp(-pow((over - 5.5) / 0.7, 2.0))); // the thin green line of the night air
+	c += rim;
+	ALBEDO = sky_out(c, FRAGCOORD.xy);
+}

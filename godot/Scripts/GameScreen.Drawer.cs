@@ -687,7 +687,9 @@ public partial class GameScreen
     /// <summary>One short line for the fleet list: where it is, where it is going and when it gets there.</summary>
     string StatusOf(Fleet f)
     {
+        if (S.PursuitOf(f) is { } chase && f.At == null) return $"pursuing the enemy to {chase.To}, arrives day {chase.ArrivalDay}";
         if (f.Transit is { } t && f.At == null) return $"moving to {t.Path[^1]}, arrives day {GameSession.ArrivalDay(t)}";
+        if (S.HuntOf(f.Id) is { } hunt) return $"at {f.At}; stuck there until day {hunt.ArrivalDay}, the enemy is after it";
         if (S.PlannedMoveOf(f.Id) is { } pm) return $"at {f.At}; leaving for {pm.To}, arrives day {pm.ArrivalDay}";
         if (S.PendingOf(f.Id).Any()) return $"at {f.At}; order given";
         return $"at {f.At}";
@@ -789,7 +791,7 @@ public partial class GameScreen
         if (hull.Low > 0) Part(top, $", {hull.Low} damaged", hull.Critical > 0 ? Ui.Danger : Ui.Warn);
         // no bare strength number: it had no scale (Paul 2026-11-22, F7 answer B); it stays in the row's hover
         // line 2: where it is or goes, then Elusive and troops aboard out of room (when it has transports)
-        var low = Line(RowStatus(f), RowTrip(f), status: true);
+        var low = Line(RowStatus(f), S.PursuitOf(f) != null ? null : RowTrip(f), status: true);
         if (elusive) Part(low, "Elusive", Look.Muted);
         if (elusive && room > 0) Part(low, " · ", Look.Muted);
         if (room > 0) Part(low, $"Troops {regs}/{room}", Look.Muted);
@@ -814,7 +816,8 @@ public partial class GameScreen
 
     /// <summary>A Fleets list row's second line: short, since the group above it already says Moving or where (the hover has it all).</summary>
     string RowStatus(Fleet f) =>
-        RowTrip(f) is { } tr ? $"to {tr.To}, day {tr.Day}" : S.PendingOf(f.Id).Any() ? $"at {f.At}; order given" : $"at {f.At}";
+        S.PursuitOf(f) is { } chase && f.At == null ? S.PursuingWords(chase) : S.HuntOf(f.Id) is { } hunt ? $"at {f.At}, stuck until day {hunt.ArrivalDay}"
+        : RowTrip(f) is { } tr ? $"to {tr.To}, day {tr.Day}" : S.PendingOf(f.Id).Any() ? $"at {f.At}; order given" : $"at {f.At}";
 
     internal IEnumerable<string> FleetListTexts() =>
         S.Game.State.Fleets.Values.Where(f => f.Side == Me).Select(f => $"{S.NameOf(f)}\n{RowStatus(f)}");

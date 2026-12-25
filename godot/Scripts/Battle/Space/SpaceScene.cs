@@ -62,7 +62,7 @@ public partial class SpaceScene : Node3D
     /// <summary>Seconds of the scene's own clock.</summary>
     public float Now = 30;
 
-    DirectionalLight3D _sun; Godot.Environment _env; MeshInstance3D _gas; SpaceBackdrop _back; SpaceBodies _bodies; Node3D _rockRoot, _speckRoot, _firstShips, _moreShips, _cloudRoot; SpaceLines _lines, _linesAll; readonly List<SpaceCloud> _clouds = new(); SpaceRim _rim; SpaceSeen _seen; Node3D _more;
+    DirectionalLight3D _sun; Godot.Environment _env; MeshInstance3D _gas; SpaceBackdrop _back; SpaceBodies _bodies; Node3D _rockRoot, _speckRoot, _firstShips, _moreShips, _cloudRoot; SpaceLines _lines, _linesAll; SpaceClouds _clouds; SpaceRim _rim; SpaceSeen _seen; Node3D _more;
     readonly List<OmniLight3D> _lamps = new(); readonly List<ShaderMaterial> _rockMats = new(); SpaceBake.Shade _shade; ShaderMaterial _gasMat, _speckMat; SpacePlace _place; SpaceLog _log; float _far = 1;
     readonly List<SpaceShip> _all = new();
 
@@ -85,8 +85,26 @@ public partial class SpaceScene : Node3D
     /// <summary>The battle of a log; the scene's clock is the log's.</summary>
     public void Build(SpaceLog log) => Build(Bake(SpacePlace.Of(log), log), null);
 
+    /// <summary>For the review sheet: these classes over open gas without rocks, all in one place and as the Mandate lies in the target picture; one is shown at a time (<see cref="Only"/>). No names, no lines.</summary>
+    public void Build(IReadOnlyList<string> classes)
+    {
+        _sheet = true; foreach (string c in classes) SpaceShips.Get(c);
+        Build(Bake(SpacePlace.Field() with { Rocks = [], Clouds = [], Crowd = false }, null), classes.Select(c => (c, SpaceShips.Get(c).Hand, -46f, 17f, 24f, 2f)).ToArray()); _lines.Visible = _linesAll.Visible = false;
+    }
+    bool _sheet;
+    public void Only(SpaceShip one) { foreach (var s in _all) s.Node.Visible = s == one; }
+    /// <summary>For the review sheet: every turret of every class turned so far from where it rests (degrees), to see that each moves as one piece and about its own middle.</summary>
+    public void Swing(float degrees)
+    {
+        foreach (var s in _all)
+        {
+            var guns = s.Kind.Turrets; int n = Math.Min(guns.Length, SpaceGuns.Most); for (int g = 0; g < n; g++) { float a = Mathf.DegToRad(Math.Min(degrees, guns[g].Widest)); _gunAt[g] = new Vector4(guns[g].Pivot.X, guns[g].Pivot.Z, MathF.Cos(a), MathF.Sin(a)); _gunKick[g] = default; }
+            s.Hull.Shader = SpaceLook.Shader("space_hull", "WAR"); s.Lit.Shader = SpaceLook.Shader("space_lit", "WAR"); s.Lit.SetShaderParameter("lamps", Enumerable.Repeat(1f, 8).ToArray()); foreach (var m in new[] { s.Hull, s.Lit }) { m.SetShaderParameter("gun_at", _gunAt); m.SetShaderParameter("gun_kick", _gunKick); m.SetShaderParameter("gun_n", n); }
+        }
+    }
+
     /// <summary>All of a battle's scene that takes long to work out: shadows, stone, clouds, gas, ship models.</summary>
-    public sealed record Baked(SpacePlace Place, SpaceLog Log, SpaceBake.Shade Shade, SpaceBake.Skin[] Skins, SpaceBodies.Prepared Bodies, SpaceCloud.Block[] Clouds, SpaceBackdrop.Prepared Back, Vector4 Banks, Vector2 Open, SpaceFlight[] Flights, SpaceWar War);
+    public sealed record Baked(SpacePlace Place, SpaceLog Log, SpaceBake.Shade Shade, SpaceBake.Skin[] Skins, SpaceBodies.Prepared Bodies, SpaceClouds.Prepared Clouds, SpaceBackdrop.Prepared Back, Vector4 Banks, Vector2 Open, SpaceFlight[] Flights, SpaceWar War);
     static readonly object OneBake = new();
     /// <summary>The place of the last battle: "Again" is the same one, and it takes ten of its twelve seconds.</summary>
     static Baked _last;
@@ -107,7 +125,8 @@ public partial class SpaceScene : Node3D
                 var sky = new SpaceSky { Sun = place.Sun, Gas = place.Gas }; place.Map.Sky(sky); var back = SpaceBackdrop.Prepare(sky); Say("sky"); SpaceRocks.Prepare(place.Rocks); SpaceBake.Shade shade; SpaceBake.Skin[] skins = []; SpaceBodies.Prepared bodies = null;
                 if (place.Rocks.Count > 0) (shade, skins) = SpaceBake.Rocks(place.Rocks); else { bodies = SpaceBodies.Prepare(place.Bodies, place.Strewn); shade = bodies.Shade; } Say("rocks");
                 var gas = place.Gas ?? new GasLook { Open = 1 }; float size = 0.0014f / Math.Max(0.1f, gas.Banks); var piece = new Vector2(gas.Seed * 0.377f % 1, gas.Seed * 0.713f % 1);
-                kept = new Baked(place, null, shade, skins, bodies, place.Clouds.Select(SpaceCloud.Make).ToArray(), back, new Vector4(size, piece.X, piece.Y, 0), new Vector2(SpaceLook.Shoreline(gas.Open, size, piece, place.Radius), Math.Max(0.01f, gas.Shore)), null, null); Say("clouds"); _last = kept;
+                var clouds = SpaceClouds.Prepare(place.Clouds, place.Sun.Way, place.Gas); shade = SpaceClouds.Shadows(clouds, place.Sun.Way, shade);
+                kept = new Baked(place, null, shade, skins, bodies, clouds, back, new Vector4(size, piece.X, piece.Y, 0), new Vector2(SpaceLook.Shoreline(gas.Open, size, piece, place.Radius), Math.Max(0.01f, gas.Shore)), null, null); Say("clouds"); _last = kept;
             }
             foreach (string c in log != null ? log.Ships.Select(s => s.Class) : First.Concat(More).Select(s => s.cls)) SpaceShips.Get(c); Say("ships");
             var flights = log?.Ships.Select((_, i) => new SpaceFlight(log, i)).ToArray(); var war = log == null ? null : new SpaceWar(log, flights, log.Ships.Select(s => SpaceShips.Get(s.Class)).ToArray()); Say("fight"); GD.Print(said + " ms");
@@ -120,7 +139,7 @@ public partial class SpaceScene : Node3D
     /// <summary>The same piece by piece, for a screen that must not stand still meanwhile: between two pieces it can draw a picture of its own.</summary>
     public IEnumerable<string> Raise(Baked baked, SpaceParts parts) => Raise(baked, baked.Log == null ? First : null, parts);
     /// <summary>Every shader a battle draws with: each takes the graphics driver a tenth of a second or more the first time, so a loading screen asks for them one by one.</summary>
-    public static readonly (string Name, string[] Without)[] Shaders = [("space_hull", []), ("space_lit", []), ("space_hull", ["WAR"]), ("space_lit", ["WAR"]), ("space_hull", ["WAR", "WRECK"]), ("space_lit", ["WRECK"]), ("space_sky", []), ("space_star", []), ("space_planet", ["CLOUDS", "AIR"]), ("space_planet", []), ("space_gas", []), ("space_rock", []), ("space_speck", []), ("space_rim", []), ("space_cloud", []), ("space_field", []), ("space_wake", []), ("space_burst", []), ("space_fx", []), ("space_line", []), ("space_word", []), ("space_ink", [])];
+    public static readonly (string Name, string[] Without)[] Shaders = [("space_hull", []), ("space_lit", []), ("space_hull", ["WAR"]), ("space_lit", ["WAR"]), ("space_hull", ["WAR", "WRECK"]), ("space_lit", ["WRECK"]), ("space_sky", []), ("space_star", []), ("space_planet", ["CLOUDS", "AIR"]), ("space_planet", []), ("space_gas", []), ("space_rock", []), ("space_speck", []), ("space_rim", []), ("space_clouds", []), ("space_field", []), ("space_wake", []), ("space_burst", []), ("space_fx", []), ("space_line", []), ("space_word", []), ("space_ink", [])];
     IEnumerable<string> Raise(Baked baked, (string cls, bool you, float x, float z, float yaw, float bank)[] first, SpaceParts parts = null)
     {
         var place = _place = baked.Place; var log = _log = baked.Log; if (log != null) Now = 0;
@@ -162,10 +181,10 @@ public partial class SpaceScene : Node3D
         _speckMat = new ShaderMaterial(); AddChild(_speckRoot = new Node3D());
         float deck = log == null ? 0 : _all.Max(s => s.Kind.Size.Y) / 2 + 40; // ships fly through here: a pebble lies over or under their way, never on it
         bool Taken(Vector3 p) => log != null ? Math.Abs(p.Y) < deck || rocks.Any(q => new Vector2(p.X - q.At.X * SpaceLook.Unit, p.Z - q.At.Z * SpaceLook.Unit).Length() < q.R * SpaceLook.Unit * 0.8f) : _all.Any(s => { var e = p - s.Home; float a = Math.Clamp(e.Dot(s.Forward), -s.Kind.Length * 0.55f, s.Kind.Length * 0.55f); return (e - s.Forward * a).Length() < s.Kind.Length * 0.16f + 160; });
-        var few = place.Specks; if (place.Strewn.Count == 0) foreach (var m in SpaceRocks.Specks(_speckMat, Taken, GasY, few.near, few.reach, few.dense, few.upTo, few.scale)) _speckRoot.AddChild(m);
+        var few = place.Specks; if (place.Strewn.Count == 0 && place.Map.Pebbles) foreach (var m in SpaceRocks.Specks(_speckMat, Taken, GasY, few.near, few.reach, few.dense, few.upTo, few.scale)) _speckRoot.AddChild(m);
         yield return "specks";
 
-        AddChild(_cloudRoot = new Node3D()); foreach (var b in baked.Clouds) { var c = new SpaceCloud(b); _clouds.Add(c); _cloudRoot.AddChild(c); _cloudAt[_clouds.Count - 1] = c.Over; yield return "cloud"; }
+        AddChild(_cloudRoot = _clouds = new SpaceClouds(baked.Clouds)); _clouds.Over.ToArray().CopyTo(_cloudAt, 0); yield return "clouds";
         AddChild(_rim = new SpaceRim(place.Radius)); AddChild(Bursts = new SpaceBurst(place.Sun)); AddChild(Fx = new SpaceFx()); yield return "fire";
         for (int i = 0; i < 8; i++) { var l = new OmniLight3D { Visible = false, ShadowEnabled = false, OmniAttenuation = 0, LightCullMask = 1 }; _lamps.Add(l); AddChild(l); } // without a fall-off of their own (lamp_falls makes it); they do not reach the gas (layer 2): it hears of fire through SpaceField, and asking every spot of it about eight lamps costs time
         _seen = new SpaceSeen { Cam = Cam, Sun = place.Sun, Gas = place.Gas, Radius = place.Radius, Wide = place.Wide }; AddChild(_more = new Node3D()); place.Map.More(_more, _seen); if (log == null) Fight = new SpaceFight(this, _moreShips);
@@ -178,7 +197,7 @@ public partial class SpaceScene : Node3D
     /// <summary>The place this battle is fought in.</summary>
     public SpaceMap Map => _place.Map;
     /// <summary>Every material that asks the shared includes for the gas, the shadows or the light of fire.</summary>
-    IEnumerable<ShaderMaterial> Grounded => _rockMats.Concat(_bodies?.Mats ?? []).Append(_gasMat).Append(_speckMat).Concat(_clouds.Select(c => c.Mat)).Concat(_seen.Dressed);
+    IEnumerable<ShaderMaterial> Grounded => _rockMats.Concat(_bodies?.Mats ?? []).Append(_gasMat).Append(_speckMat).Concat(_clouds.Told).Concat(_seen.Dressed);
 
     /// <summary>Draws everything the battle will ever draw once, one piece a picture and very small, so that no picture of the battle has to wait until the graphics chip is ready for something new. The caller hides it behind its own picture.</summary>
     public IEnumerable<string> Warm()
@@ -231,7 +250,7 @@ public partial class SpaceScene : Node3D
         _gasMat.Shader = SpaceLook.Shader("space_gas", Off((!gas, "NO_GAS"), (!dots, "NO_DOTS"), (!fire, "NO_FIRE_LIGHT"), (!shade, "NO_SHADE")));
         foreach (var m in _rockMats) { m.Shader = SpaceLook.Shader("space_rock", Off((!gas, "NO_GAS"), (!dots, "NO_DOTS"), (!fire, "NO_FIRE_LIGHT"), (!shade, "NO_SHADE"))); }
         _speckMat.Shader = SpaceLook.Shader("space_speck", Off((!fire, "NO_FIRE_LIGHT"), (!shade, "NO_SHADE")));
-        foreach (var c in _clouds) c.Mat.Shader = SpaceLook.Shader("space_cloud", Off((!dots, "NO_DOTS"), (!fire, "NO_FIRE_LIGHT")));
+        foreach (var m in _clouds.Mats) m.Shader = SpaceLook.Shader("space_clouds", Off((!dots, "NO_DOTS"), (!fire, "NO_FIRE_LIGHT")));
         foreach (var q in _all) { bool war = q.Flight != null; q.Hull.Shader = SpaceLook.Shader("space_hull", Off((!shade, "NO_SHADE"), (war, "WAR"))); if (war) q.Lit.Shader = SpaceLook.Shader("space_lit", "WAR"); }
         foreach (var w in _wreckage) for (int h = 0; h < 2; h++) { w.Hull[h].Shader = SpaceLook.Shader("space_hull", Off((!shade, "NO_SHADE"), (true, "WAR"), (true, "WRECK"))); w.Lit[h].Shader = SpaceLook.Shader("space_lit", "WRECK"); }
         foreach (var ship in _all) Suit(ship.Hull, ship.Kind.Hand); foreach (var w in _wreckage) foreach (var h in w.Hull) Suit(h, w.S.Kind.Hand); foreach (var m in Grounded) Dress(m); _seen.Dresser = Dress;
@@ -239,12 +258,12 @@ public partial class SpaceScene : Node3D
         var veils = _place.Gas is { } g ? g.VeilColour ?? g.Middle : Vector3.Zero; _gasMat.SetShaderParameter("veil", new Vector4(veils.X, veils.Y, veils.Z, _place.Gas?.Veils ?? 0)); foreach (var m in _back.Mats) { m.SetShaderParameter("sun_dir", _place.Sun.Way); m.SetShaderParameter("sun_colour", _place.Sun.Colour * _place.Sun.Strength); }
         bool told = n >= 4 && (fire || gas); if (!told) { Field.Begin(); Field.End(); } // no ships, no fire: the gas is told once that nothing happens over it
         Field.RenderTargetUpdateMode = told ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Once;
-        _speckRoot.Visible = n >= 2 && p.Specks; _rockRoot.Visible = n >= 3; _rim.Visible = n >= 4 && (_place.Crowd || _log != null); _firstShips.Visible = _lines.Visible = n >= 4; _moreShips.Visible = _linesAll.Visible = n >= 7; _cloudRoot.Visible = n >= 6; _gas.Visible = _place.Gas != null && gas; _back.Visible = n >= 1; if (_bodies != null) _bodies.Visible = n >= 3; _more.Visible = n >= 3; Fx.Visible = n >= 4;
+        _speckRoot.Visible = n >= 2 && p.Specks; _rockRoot.Visible = n >= 3; _rim.Visible = n >= 4 && (_place.Crowd || _log != null) && !_sheet; _firstShips.Visible = n >= 4; _lines.Visible = n >= 4 && !_sheet; _moreShips.Visible = _linesAll.Visible = n >= 7; _cloudRoot.Visible = n >= 6; _gas.Visible = _place.Gas != null && gas; _back.Visible = n >= 1; if (_bodies != null) _bodies.Visible = n >= 3; _more.Visible = n >= 3; Fx.Visible = n >= 4;
         _sun.ShadowEnabled = n >= 3 && p.Shadows;
         bool glow = n >= 5 && p.Glow; _env.GlowEnabled = glow;
         vp.Msaa3D = n >= 5 && p.Edges ? Viewport.Msaa.Msaa4X : Viewport.Msaa.Disabled;
         vp.Scaling3DScale = p.Sharp;
-        Ships.Clear(); if (n >= 4) Ships.AddRange(n >= 7 || _log != null ? _all : _all.Take(4));
+        Ships.Clear(); if (n >= 4) Ships.AddRange(n >= 7 || _log != null || _sheet ? _all : _all.Take(4));
         foreach (var l in _lamps) l.Visible = false;
         bool compat = RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility";
         // the glow: a tight one round every light and a wide weak one (scene.js: three widths, 0.10, 0.13, 0.16)
@@ -256,7 +275,7 @@ public partial class SpaceScene : Node3D
     void Dress(ShaderMaterial m)
     {
         const float U = SpaceLook.Unit; SpaceLook.Common(m, _place.Sun, _place.Gas); Shaded(m); m.SetShaderParameter("field_map", Field.GetTexture()); m.SetShaderParameter("field_span", Field.Span / U); m.SetShaderParameter("field_edge", (_place.Crowd || _log != null || !_place.Target ? Radius : 60000) / U);
-        m.SetShaderParameter("cloud_at", _cloudAt); m.SetShaderParameter("cloud_n", Parts.Step >= 6 ? _clouds.Count : 0); m.SetShaderParameter("gas_banks", _banks); m.SetShaderParameter("gas_open", _open);
+        m.SetShaderParameter("cloud_at", _cloudAt); m.SetShaderParameter("cloud_n", Parts.Step >= 6 ? _clouds.Mats.Count : 0); m.SetShaderParameter("gas_banks", _banks); m.SetShaderParameter("gas_open", _open);
     }
     void Shaded(ShaderMaterial m) { m.SetShaderParameter("shade_map", _shade.Light); m.SetShaderParameter("shade_top", _shade.Top); m.SetShaderParameter("shade_span", Field.Span / SpaceLook.Unit); m.SetShaderParameter("shade_high", SpaceBake.TopHigh); }
     /// <summary>A hull takes the sun of the place, and the weak light from sky and gas as much as its side does in the target pictures.</summary>
@@ -274,7 +293,7 @@ public partial class SpaceScene : Node3D
     }
 
     /// <summary>For the checks: only the thick cloud, white where it hides everything, on black.</summary>
-    public void PaintCloud() { Paint(); _firstShips.Visible = _moreShips.Visible = false; _cloudRoot.Visible = true; foreach (var c in _clouds) c.Mat.Shader = SpaceLook.Shader("space_cloud", "NO_DOTS", "NO_FIRE_LIGHT", "WHITE"); }
+    public void PaintCloud() { Paint(); _firstShips.Visible = _moreShips.Visible = false; _cloudRoot.Visible = true; foreach (var m in _clouds.Mats) m.Shader = SpaceLook.Shader("space_clouds", "NO_DOTS", "NO_FIRE_LIGHT", "WHITE"); }
 
     /// <summary>When the scene leaves, the screen's own settings go back to what the game had.</summary>
     public override void _ExitTree() { var vp = GetViewport(); vp.Msaa3D = Viewport.Msaa.Disabled; vp.Scaling3DScale = 1; }
@@ -289,11 +308,11 @@ public partial class SpaceScene : Node3D
         float point = Math.Max(1, MathF.Round(Size().Y * Parts.Sharp / 950)); foreach (var m in _back.Mats) { m.SetShaderParameter("dot_size", dot); m.SetShaderParameter("point", point); } _seen.Now = t; _seen.Across = Across; _seen.Turn = Turn; _seen.Look = Look; _seen.Tell(); _bodies?.Move(t); _rim.Follow(Across > 0 ? Look : Vector3.Zero, 2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)) * _far / (Size().Y * Parts.Sharp) * point, point, Ships); // a point is one pixel of a picture 1,080 high, two on a double-density screen
         if (Parts.Step < 4) return; if (_bare) { Field.Begin(); Field.End(); return; }
         Fx.Begin(t); Bursts.Begin(); Field.Begin(); _wanted.Clear();
-        foreach (var s in Ships) s.Pose(t, frozen ? 0 : 1);
+        foreach (var s in Ships) { s.Pose(t, frozen ? 0 : 1); SpaceShips.TurnRing(s.Kind, s.Node, RingTurn(s, t)); }
         if (_war != null) War(t);
-        if (Parts.Step >= 7) Fight?.Draw(t); else if (frozen && _place.Target) TargetFire();
+        if (Parts.Step >= 7) Fight?.Draw(t); else if (frozen && _place.Target && !_sheet) TargetFire();
         foreach (var s in Ships) if (s.Node.Visible && s.Stands == null) { if (s.Flight != null) Fly(s, t); else Engines(s); }
-        Wing.Draw(this, t); Hang();
+        if (Parts.Step >= 6) { _clouds.Uncover(Ships.Where(s => s.Node.Visible).Select(s => (s.Node.Position, s.Kind.Length * 0.6f + 70))); _clouds.Show(t, (at, colour, reach) => { Field.Light(at, colour, reach); Lamp(at, colour, 1, reach); }); } Wing.Draw(this, t); Hang();
         Fx.End(); Bursts.End(); Field.End();
         float scale = Wide / 1920f * Parts.Sharp; float metre = Size().Y * Parts.Sharp / (2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)) * _far);
         _lines.Follow(Mathf.DegToRad(Turn), scale, metre, eye, Ships); if (Parts.Step >= 7) _linesAll.Follow(Mathf.DegToRad(Turn), scale, metre, eye, Ships, _lines);
@@ -410,18 +429,15 @@ public partial class SpaceScene : Node3D
         for (int i = 0; i < _lamps.Count; i++) { var l = _lamps[i]; l.Visible = i < _wanted.Count; if (!l.Visible) continue; var w = _wanted[i]; l.Position = w.At; l.LightColor = new Color(w.Colour.X, w.Colour.Y, w.Colour.Z); l.LightEnergy = (1 - Calm) * w.Power; l.OmniRange = w.Range; }
     }
 
-    // flame length, half width, brightness of the four ships as in the target pictures (units); a class that is not in here gets them from its size
-    static readonly Dictionary<string, (float len, float half, float k)> Burn = new(StringComparer.Ordinal) { ["Mandate"] = (4.6f, 0.62f, 1.5f), ["Wasp"] = (3.4f, 0.36f, 1.7f), ["Writ"] = (1.7f, 0.24f, 1.3f), ["Rake"] = (2.6f, 0.46f, 1.4f) };
-
     /// <summary>Engines (check L15): a thin wavering flame each, blue-white for both sides, their light on the gas, and the wake the ship leaves in it (L20).</summary>
     void Engines(SpaceShip s)
     {
         const float U = SpaceLook.Unit; var k = s.Kind; var f = s.Forward;
-        var (len, half, b) = Burn.TryGetValue(k.Name, out var own) ? own : (Math.Clamp(k.Length * 0.17f, 60, 420) / U, Math.Clamp(k.Size.X * 0.055f, 9, 46) / U, 1.4f);
+        var (len, _, b) = SpaceShips.Burn(k);
         for (int i = 0; i < k.Engines.Length; i++)
         {
-            var p = s.World(k.Engines[i]);
-            Fx.Flame(p + f * 0.12f * U, p - f * len * U, half * U, SpaceLook.Engine * b * 0.7f, 0.13f * i + 0.31f + s.Phase); Fx.Glow(p - f * 0.15f * U, half * 3.0f * U, SpaceLook.Engine * b * 0.36f, 0.9f, 27);
+            var p = s.World(k.Engines[i]); float half = k.Wide[i];
+            Fx.Flame(p + f * Math.Min(0.12f * U, k.Length * 0.02f), p - f * len * k.Reach[i] * U, half * U, SpaceLook.Engine * b * 0.7f, 0.13f * i + 0.31f + s.Phase); Fx.Glow(p - f * 0.15f * U, half * 3.0f * U, SpaceLook.Engine * b * 0.36f, 0.9f, 27);
         }
         var stern = s.World(new Vector3(0, 0, k.Length * 0.5f)); float w = k.Wake;
         if (Parts.FireLight) Field.Light(stern - f * len * 0.3f * U, new Vector3(0.12f, 0.46f, 1.0f) * (k.Length > 600 ? 6.0f : k.Length > 350 ? 3.2f : 4.0f), Math.Max(4.5f, w * 2.1f) * U);
@@ -471,10 +487,10 @@ public partial class SpaceScene : Node3D
     /// <summary>A CIWS slug in flight (check K1): p is its tip.</summary>
     public void Slug(Vector3 p, Vector3 d, float length = SpaceWar.SlugLong, float light = 1) => Fx.Streak(p - d * length, p, 1.4f, 2.8f, new Vector3(3.6f, 3.7f, 3.4f) * light);
 
-    /// <summary>A heavy gun has just fired (check G3): a blue-white flash of 0.15 seconds that lights gun, hull and gas, then torn grey smoke along the shot that is gone after half a second. flash 1 to 0, puff 1 to 0.</summary>
-    public void Muzzle(Vector3 at, Vector3 d, float flash, float puff)
+    /// <summary>A heavy gun has just fired (check G3): a blue-white flash of 0.15 seconds that lights gun, hull and gas, then torn grey smoke along the shot that is gone after half a second. flash 1 to 0, puff 1 to 0; size: 1 for the guns of the first four ships.</summary>
+    public void Muzzle(Vector3 at, Vector3 d, float flash, float puff, float size = 1)
     {
-        const float U = SpaceLook.Unit; var p = at + d * 0.35f * U;
+        float U = SpaceLook.Unit * size; var p = at + d * 0.35f * U;
         if (flash > 0)
         {
             Fx.Glow(p, 2.3f * U, new Vector3(1.6f, 2.3f, 3.2f) * flash, 2.2f, 36); Fx.Streak(p, p + d * 3 * U * (0.4f + 0.6f * flash), 0.55f * U, 0.10f * U, new Vector3(5, 6, 7.5f) * flash);

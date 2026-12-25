@@ -292,7 +292,7 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
                 s.C.Add(new Circle(x, y, t.GetInt(r, "radius_m") * 1000L));
             }
         }
-        if (like != null) radius = like.RadiusMm;
+        if (like != null && radius == 0) radius = like.RadiusMm; // its own `field` row, else that of the other scene
         foreach (int id in looks.Keys) if (!rocks.ContainsKey(id)) throw new DataLoadException($"{File}: scene '{scene}' has a look for rock {id}, but no such rock.");
         if (radius <= 0) throw new DataLoadException($"{File}: scene '{scene}' has no field.");
         foreach (var (ship, friend) in escorts)

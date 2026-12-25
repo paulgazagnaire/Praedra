@@ -21,42 +21,44 @@ public partial class SpaceScene
     void Fly(SpaceShip s, float t)
     {
         const float U = SpaceLook.Unit; var k = s.Kind; var fl = s.Flight; float power = fl.Main(t) * s.Power * s.Shown, on = power > 0 ? fl.Burning(t) : -1, part = SpaceFlight.Flame(on) * (0.5f + 0.5f * power), flare = on < 0.4f ? 1 : Math.Clamp((SpaceFlight.Flame(on) - 0.125f) / 0.475f, 0, 1), spark = Mathf.SmoothStep(0.08f, 0.18f, on); // first a blue glow, then a white spark at every engine, then the flame (check L15)
-        var (_, half, b) = Burn.TryGetValue(k.Name, out var own) ? own : (0, Math.Clamp(k.Size.X * 0.055f, 9, 46) / U, 1.4f); var f = s.Forward;
+        float b = k.Glare; var f = s.Forward;
         float left = 0; int many = Math.Min(8, k.Engines.Length); for (int i = 0; i < many; i++) { _mouths[i] = new Vector4(k.Engines[i].X / U, k.Engines[i].Y / U, k.Engines[i].Z / U, Nozzle(s, i, t)); left += _mouths[i].W / many; }
         s.Lit.SetShaderParameter("mouths", _mouths); s.Lit.SetShaderParameter("mouth_n", left < 1 ? many : 0); float light = on < 0 ? 0 : power * (0.8f + 0.7f * flare) * left; s.Hull.SetShaderParameter("engines_on", light); float idles = s.Power > 0 ? Idles * s.Shown : 0; s.Lit.SetShaderParameter("engines_on", on < 0 ? idles : 0.35f + 0.65f * power);
-        if (on < 0 && idles > 0 && !Painted) for (int i = 0; i < k.Engines.Length; i++) { float lit = i < many ? _mouths[i].W : 1; if (lit > 0) Fx.Glow(s.World(k.Engines[i]) - f * 0.1f * U, half * 1.7f * U, SpaceLook.Engine * b * lit * idles, 0.9f, 27); } // a ship that glides: whoever looks can still count the engines that work, and a dead one is black
+        if (on < 0 && idles > 0 && !Painted) for (int i = 0; i < k.Engines.Length; i++) { float lit = i < many ? _mouths[i].W : 1; if (lit > 0) Fx.Glow(s.World(k.Engines[i]) - f * 0.1f * U, k.Wide[i] * 1.7f * U, SpaceLook.Engine * b * lit * idles, 0.9f, 27); } // a ship that glides: whoever looks can still count the engines that work, and a dead one is black
         if (on >= 0)
         {
-            float len = part * k.Length / Seen, wide = half * U * (1 + 0.6f * flare);
+            float len = Math.Min(part * k.Length, Longest) / Seen;
             for (int i = 0; i < k.Engines.Length; i++)
             {
-                float lit = i < many ? _mouths[i].W : 1; if (lit <= 0) continue; var p = s.World(k.Engines[i]);
-                Fx.Flame(p + f * 0.12f * U, p - f * (len * (0.4f + 0.6f * lit) + Math.Max(0, k.Length * 0.5f - k.Engines[i].Z)), wide, SpaceLook.Engine * b * lit * (0.7f + 0.5f * flare), 0.13f * i + 0.31f + s.Phase); if (!Painted) Fx.Glow(p - f * 0.15f * U, half * (3 + 2 * flare) * U, SpaceLook.Engine * b * lit * (0.36f + 0.3f * flare) * (0.4f + 0.6f * power), 0.9f * spark, 27);
+                float lit = i < many ? _mouths[i].W : 1; if (lit <= 0) continue; var p = s.World(k.Engines[i]); float half = k.Wide[i], wide = half * U * (1 + 0.6f * flare);
+                Fx.Flame(p + f * 0.12f * U, p - f * (len * k.Reach[i] * (0.4f + 0.6f * lit) + Math.Max(0, k.Length * 0.5f - k.Engines[i].Z)), wide, SpaceLook.Engine * b * lit * (0.7f + 0.5f * flare), 0.13f * i + 0.31f + s.Phase); if (!Painted) Fx.Glow(p - f * 0.15f * U, half * (3 + 2 * flare) * U, SpaceLook.Engine * b * lit * (0.36f + 0.3f * flare) * (0.4f + 0.6f * power), 0.9f * spark, 27);
             }
             float w = k.Wake;
             if (Parts.FireLight) Field.Light(s.World(new Vector3(0, 0, k.Length * 0.5f)) - f * len * 0.3f, new Vector3(0.12f, 0.46f, 1.0f) * (k.Length > 600 ? 6.0f : k.Length > 350 ? 3.2f : 4.0f) * light, Math.Max(4.5f, w * 2.1f) * U * (1 + 0.5f * flare));
         }
         if (Painted) return;
-        Trail(s, t, half * U, b); Jets(s, t); Wake(s, t);
+        Trail(s, t, b); Jets(s, t); Wake(s, t);
     }
 
     /// <summary>How much of a flame's drawn length the eye sees (measured on a black ground, check M7).</summary>
     const float Seen = 0.93f;
+    /// <summary>No flame is longer than this (metres): the Edict's flare would reach over a kilometre (check M7).</summary>
+    const float Longest = 500;
 
     /// <summary>What the engines leave behind: a thin line of glowing gas from each, which hangs where it was blown out, widens and fades. When they stop, nothing new is added and the ship flies away from it
     /// (check M7, last sentence).</summary>
-    void Trail(SpaceShip s, float t, float half, float bright)
+    void Trail(SpaceShip s, float t, float bright)
     {
         float sight = InSight(s, t); bright *= sight;
-        const float Lasts = 7; var fl = s.Flight; var engines = s.Kind.Engines; float wide = half * 1.5f, apart = Math.Clamp(wide * 0.8f / Math.Max(1, fl.Ship.TopSpeed), 0.1f, 0.6f); // seconds between two spots of it: they run into one another
+        const float Lasts = 7; var fl = s.Flight; var engines = s.Kind.Engines; float wide = s.Kind.Wide.DefaultIfEmpty(0).Max() * SpaceLook.Unit * 1.5f, apart = Math.Clamp(wide * 0.8f / Math.Max(1, fl.Ship.TopSpeed), 0.1f, 0.6f); // seconds between two spots of it: they run into one another
         foreach (var (from, to, full) in fl.Burns)
         {
             if (from > t || full < t - Lasts) continue;
             for (int n = (int)MathF.Ceiling(Math.Max(from, t - Lasts) / apart); n * apart <= Math.Min(full, t); n++)
             {
                 float then = n * apart, old = t - then, left = 1 - old / Lasts, power = fl.Main(then + 0.01f) * InSight(s, then); var was = Stood(fl, then); var back = was.Basis.Z * (s.Kind.Length * 0.12f * (1 - MathF.Exp(-old * 1.4f)));
-                float r = wide * (1 + old * 0.40f); var c = SpaceLook.Engine.Lerp(new Vector3(0.75f, 0.85f, 1), 0.35f) * bright * (0.30f * power * left * left / (1 + old * 0.40f) * Math.Min(1, old / 0.3f));
-                for (int e = 0; e < engines.Length; e++) if (Nozzle(s, e, then) is > 0 and var lit) Fx.Glow(was * engines[e] + back, r, c * lit, 0, 0);
+                float r = 1 + old * 0.40f; var c = SpaceLook.Engine.Lerp(new Vector3(0.75f, 0.85f, 1), 0.35f) * bright * (0.30f * power * left * left / (1 + old * 0.40f) * Math.Min(1, old / 0.3f));
+                for (int e = 0; e < engines.Length; e++) if (Nozzle(s, e, then) is > 0 and var lit) Fx.Glow(was * engines[e] + back, s.Kind.Wide[e] * SpaceLook.Unit * 1.5f * r, c * lit, 0, 0);
             }
         }
     }
@@ -69,6 +71,7 @@ public partial class SpaceScene
         {
             float then = n * Tenth, old = (t - then) / Lasts; var (power, push) = fl.Jet(then); power *= sight; if (power < 0.04f) continue;
             float a = Mathf.DegToRad(push + 180); var way = new Vector3(Mathf.Sin(a), 0, -Mathf.Cos(a)); var was = Stood(fl, then); var local = was.Basis.Transposed() * way;
+            if (k.Jets.Length > 0) { Nozzles(s, was, local, way, power, n, t - then, far); continue; }
             // the two of the four corners that look that way: both on one side when it is pushed sideways, both at the bow when it brakes
             Span<float> score = stackalloc float[4]; for (int i = 0; i < 4; i++) score[i] = (i % 2 == 0 ? 1 : -1) * local.X + (i < 2 ? 1 : -1) * local.Z;
             for (int two = 0; two < 2; two++)
@@ -81,6 +84,24 @@ public partial class SpaceScene
             }
         }
     }
+    /// <summary>The same for a model whose builder has marked its nozzles: the two or three that lie farthest out on the side the gas leaves to. Bigger ones blow a bigger cloud.</summary>
+    void Nozzles(SpaceShip s, Transform3D was, Vector3 local, Vector3 way, float power, int n, float since, float far)
+    {
+        const float Lasts = 0.95f; var k = s.Kind; float old = since / Lasts; bool ahead = Math.Abs(local.Z) > Math.Abs(local.X); Span<int> taken = stackalloc int[3] { -1, -1, -1 };
+        for (int two = 0; two < (k.Length > 900 ? 3 : 2); two++)
+        {
+            int best = -1; float most = -1e9f; for (int i = 0; i < k.Jets.Length; i++) // the farthest out; after the first one, one that lies well away from it
+            {
+                var at = k.Jets[i].At; float score = at.X / k.Size.X * local.X * 2 + at.Z / k.Length * local.Z * 2 + at.Y / k.Size.Y * 0.2f; foreach (int o in taken) if (o == i) score -= 99; else if (o >= 0) score += Math.Min(0.5f, (ahead ? Math.Abs(k.Jets[o].At.X - at.X) / k.Size.X : Math.Abs(k.Jets[o].At.Z - at.Z) / k.Length));
+                if (score > most) { most = score; best = i; }
+            }
+            if (best < 0 || most < -50) return; taken[two] = best; var (from, wide) = k.Jets[best]; float size = 5 + wide * 0.45f + k.Length * 0.008f;
+            var p = was * from + way * (far * (1 - MathF.Exp(-old * 2.6f))) + s.Flight.Speed(n * Tenth) * (0.6f * since);
+            Fx.Puff(p, size * (0.32f + 1.55f * old), new(0.24f, 0.255f, 0.26f), 0.46f * (0.35f + 0.65f * power) * (1 - old) * (1 - old), Frac(n * 0.37f + two * 0.5f + s.Phase), 0, n * 0.7f, 18);
+            if (since < Tenth) { var mouth = s.Node.Transform * from; Fx.Streak(mouth, mouth + way * far * 0.34f, size * 0.16f, size * 0.42f, new Vector3(0.34f, 0.38f, 0.41f) * (0.35f + 0.65f * power), 0.5f); }
+        }
+    }
+
     /// <summary>How much of a ship the Hand sees (0 to 1). What a ship leaves behind goes out with it when it gets lost in the gas, and nothing is added while nobody sees it.</summary>
     float InSight(SpaceShip s, float t) => _war?.Shown(s.Index, Math.Min(t, s.Flight.Dead - 0.01f)) ?? 1;
     static float Frac(float x) => x - MathF.Floor(x);

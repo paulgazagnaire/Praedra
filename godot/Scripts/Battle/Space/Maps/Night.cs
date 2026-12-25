@@ -1,0 +1,88 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>Night Side: low over a world of cities, at night. Webs of light, dark seas, a storm that flickers, an aurora, and along the edge of the world the line of dawn that comes up slowly.</summary>
+public sealed class Night : SkyPlace
+{
+    public override string Id => "night";
+    public override string Title => "Night Side";
+    public override string Words => "Nearly nothing to hide behind. One great rock with its children in the middle, and whoever holds it holds the field.";
+    /// <summary>The light of a moon, and of the cities below.</summary>
+    public override SunLook Sun => new() { From = 52, Up = 25, Colour = new(0.68f, 0.76f, 0.80f), Above = new(0.030f, 0.044f, 0.056f), Below = new(0.095f, 0.080f, 0.070f) };
+    public override GasLook Gas => new() { Deep = new(0.0022f, 0.0040f, 0.0050f), Middle = new(0.0080f, 0.0140f, 0.0160f), Bright = new(0.040f, 0.066f, 0.070f), Open = 0.80f, Amount = 0.5f, Shore = 0.16f, Veils = 0, Seed = 5 };
+    public override bool Pebbles => false;
+
+    SpaceBody[] _solid; public override IEnumerable<SpaceBody> Bodies() => _solid ??= [.. Rocks(), .. Satellites()];
+    /// <summary>One big rock and the children that came off it, all in one group; whoever goes round it does not see who waits on the other side.</summary>
+    static IEnumerable<SpaceBody> Rocks()
+    {
+        var look = new BodyLook { Dark = new(0.045f, 0.047f, 0.050f), Pale = new(0.165f, 0.165f, 0.160f), Dust = new(0.125f, 0.125f, 0.120f), Dusty = 0.3f, Edge = 1.0f, Bump = 1.1f };
+        yield return new SpaceBody(SpaceForms.Rock(23, 70, new(1.25f, 0.70f, 0.80f)), BodyStuff.Stone, new Vector3(-420, -120, -60), 900, new Vector3(0.12f, 0.55f, 0.16f)) { Kind = "medium", Look = look };
+        yield return new SpaceBody(SpaceForms.Rock(95, 44, new Vector3(0.75f, 0.7f, 1.35f)), BodyStuff.Stone, new Vector3(1230, -60, 520), 460, new Vector3(-0.2f, 1.1f, 0.3f)) { Look = look };
+        yield return new SpaceBody(SpaceForms.Metal(17, 44), BodyStuff.Metal, new Vector3(900, -50, -1050), 350, new Vector3(0.3f, 2.3f, -0.2f));
+        yield return new SpaceBody(SpaceForms.Rubble(41, 40), BodyStuff.Rubble, new Vector3(-350, -30, 1330), 300, new Vector3(0.1f, 3.6f, 0.1f));
+        yield return new SpaceBody(SpaceForms.Rock(183, 36), BodyStuff.Stone, new Vector3(-1850, -40, -1180), 230, new Vector3(0.5f, 5.2f, 0.2f)) { Kind = "small", Look = look };
+    }
+    static readonly (float X, float Z, float Size, int Form, Vector3 Turn)[] Dead =
+    [
+        (-4350, 2250, 200, 0, new(0.25f, 0.5f, 0.35f)), (4500, -2150, 185, 1, new(-0.5f, 2.2f, 0.2f)), (-2850, -3950, 230, 2, new(0.15f, 1.1f, 0.25f)), (2950, 3850, 210, 0, new(-0.35f, 2.6f, -0.2f)),
+        (5700, 1150, 165, 2, new(0.4f, 2.9f, 0.1f)), (-5650, -950, 175, 1, new(-0.7f, 5.6f, 0.1f)), (1650, -4500, 160, 0, new(0.6f, 4.2f, 0.4f)), (-1500, 4650, 190, 2, new(-0.2f, 0.3f, 0.5f)),
+    ];
+    static IEnumerable<SpaceBody> Satellites()
+    {
+        var forms = new SpaceForm[3]; Parallel.For(0, 3, i => forms[i] = NightForms.Satellite(i)); var hull = new BodyLook { Dark = new(0.10f, 0.105f, 0.11f), Pale = new(0.36f, 0.36f, 0.34f), Dust = new(0.30f, 0.30f, 0.28f), Dusty = 0.1f, Edge = 0.8f, Shine = 0.8f, Bump = 0.45f, Tile = 130 };
+        foreach (var s in Dead) yield return new SpaceBody(forms[s.Form], BodyStuff.Metal, new Vector3(s.X, 0, s.Z), s.Size, s.Turn) { Kind = "small", Look = hull };
+    }
+    /// <summary>Chips round the rocks: none so big that it would stop a ship.</summary>
+    public override IEnumerable<StrewnLook> Strewn()
+    {
+        yield return new StrewnLook(SpaceForms.Rock(52, 5, sharp: 0.9f), BodyStuff.Stone, StrewnLook.Strew(700, 91, r => { float a = (float)(r() * 6.283), far = 350 + 2300 * (float)Math.Pow(r(), 1.6), up = -(float)(r() * r()) * 700 + 12; return (new Vector3(-150 + far * MathF.Cos(a) * 1.25f, up, 50 + far * MathF.Sin(a) * 0.8f), up > -45 ? 3 + 11 * (float)Math.Pow(r(), 4) : 4 + 24 * (float)Math.Pow(r(), 5)); })) { Drift = new(1.5f, 0, 0.7f) };
+    }
+
+    // ---------------------------------------------------------------- the world: kilometres. It is a small world and near, so that it slides under the field
+    const float R = 168, High = 26, Lean = 18, Reach = NightLights.Reach; // its middle lies towards a camera at 0 degrees: there one sees over its edge
+    static readonly Vector3 Middle = new Vector3(0, -Mathf.Cos(Mathf.DegToRad(Lean)), Mathf.Sin(Mathf.DegToRad(Lean))) * (R + High);
+
+    protected override ImageTexture[] Paint() => [NightLights.World(2560), NightLights.Lamps(2048), NightLights.Weather(1280)];
+    public override void More(Node3D root, SpaceSeen seen)
+    {
+        var sky = Whole(root, seen, "Maps/night_sky"); sky.SetShaderParameter("world_map", Pictures[0]); sky.SetShaderParameter("city_map", Pictures[1]); sky.SetShaderParameter("weather_map", Pictures[2]); sky.SetShaderParameter("middle", Middle); sky.SetShaderParameter("radius", R); sky.SetShaderParameter("reach", Reach); sky.SetShaderParameter("dawn_at", Towards(-24, 0)); seen.Each += q => sky.SetShaderParameter("flashes", new[] { Flash(0, q.Now), Flash(1, q.Now), Flash(2, q.Now) });
+        // the one lamp of every satellite: two short flashes, then dark
+        for (int i = 0; i < Dead.Length; i++)
+        {
+            var s = Dead[i]; float p = seen.Wide ? WidePlaces : 1, z = seen.Wide ? WideSizes : 1; var body = new SpaceBody(null, BodyStuff.Metal, new Vector3(s.X * p, 0, s.Z * p), s.Size * z, s.Turn); var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_star"), RenderPriority = 2 }; float wide = 230 * z;
+            root.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = Vector2.One * wide * 2 }, Position = body.Place * NightForms.LampAt[s.Form], MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2, ExtraCullMargin = wide }); float shift = 0.83f * i, every = 2.7f + 0.13f * i;
+            seen.Each += q => { float t = Mathf.PosMod(q.Now + shift, every), b = MathF.Exp(-t * 9) + (t > 0.28f ? MathF.Exp(-(t - 0.28f) * 9) : 0); m.SetShaderParameter("colour", new Vector3(1.0f, 0.93f, 0.80f) * (0.05f + 1.6f * b)); };
+        }
+        // the aurora: long folded curtains of light, standing between the world and the field
+        (Vector2[] Path, float Low, float Tall, float Bright, Vector3 Foot, Vector3 Top)[] all =
+        [
+            ([new(-26, -7), new(-15, -11), new(-6, -7.5f), new(3, -11.5f), new(12, -8.5f), new(26, -14)], -10.5f, 5.2f, 1.0f, new(0.10f, 0.80f, 0.62f), new(0.34f, 0.16f, 0.62f)),
+            ([new(-24, -13), new(-12, -16), new(-1, -14.5f), new(9, -18.5f), new(22, -18)], -12f, 5.5f, 0.6f, new(0.08f, 0.62f, 0.60f), new(0.42f, 0.14f, 0.46f)),
+            ([new(9, 22), new(12, 12), new(8.5f, 4), new(13, -3), new(19, -9)], -11f, 4.6f, 0.7f, new(0.10f, 0.74f, 0.64f), new(0.30f, 0.16f, 0.60f)),
+        ];
+        int seed = 0; foreach (var a in all) { var m = Told(seen, new ShaderMaterial { Shader = SpaceLook.Shader("Maps/night_aurora"), RenderPriority = -90 }); m.SetShaderParameter("gas_map", SpaceLook.GasMap); m.SetShaderParameter("bright", a.Bright); m.SetShaderParameter("foot", a.Foot); m.SetShaderParameter("top", a.Top); m.SetShaderParameter("seed", 3.7f * seed++); root.AddChild(new MeshInstance3D { Mesh = Curtain(a.Path, a.Low, a.Tall), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2, ExtraCullMargin = 4000 }); }
+    }
+
+    /// <summary>A curtain along a path (kilometres, x right, z towards the camera): a strip of quads; how it folds and moves is the shader's work.</summary>
+    static ArrayMesh Curtain(Vector2[] path, float low, float tall)
+    {
+        const int Along = 420, Up = 5; var v = new Vector3[(Along + 1) * (Up + 1)]; var nn = new Vector3[v.Length]; var uv = new Vector2[v.Length]; var ix = new int[Along * Up * 6]; float walked = 0; Vector2 last = default;
+        Vector2 On(float t) { float s = t * (path.Length - 1); int i = Math.Clamp((int)s, 0, path.Length - 2); s -= i; Vector2 a = path[Math.Max(i - 1, 0)], b = path[i], c = path[i + 1], d = path[Math.Min(i + 2, path.Length - 1)]; return 0.5f * (2 * b + (c - a) * s + (2 * a - 5 * b + 4 * c - d) * s * s + (3 * b - a - 3 * c + d) * s * s * s); }
+        for (int i = 0; i <= Along; i++) { var p = On((float)i / Along); if (i > 0) walked += (p - last).Length(); last = p; var side = (On(Math.Min(1, (i + 0.5f) / Along)) - On(Math.Max(0, (i - 0.5f) / Along))).Normalized(); for (int k = 0; k <= Up; k++) { int o = i * (Up + 1) + k; v[o] = new Vector3(p.X, low + tall * k / Up, p.Y) * 1000; nn[o] = new Vector3(-side.Y, 0, side.X); uv[o] = new Vector2(walked, (float)k / Up); } }
+        for (int i = 0, o = 0; i < Along; i++) for (int k = 0; k < Up; k++) { int a = i * (Up + 1) + k, b = a + Up + 1; ix[o++] = a; ix[o++] = b; ix[o++] = a + 1; ix[o++] = a + 1; ix[o++] = b; ix[o++] = b + 1; }
+        var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = v; arr[(int)Mesh.ArrayType.Normal] = nn; arr[(int)Mesh.ArrayType.TexUV] = uv; arr[(int)Mesh.ArrayType.TexUV2] = uv.Select(q => new Vector2(q.X / walked, 0)).ToArray(); arr[(int)Mesh.ArrayType.Index] = ix; var mesh = new ArrayMesh(); mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); return mesh;
+    }
+
+    /// <summary>Lightning over the world: places on its map (kilometres) and how bright.</summary>
+    static Vector3 Flash(int k, float t)
+    {
+        float every = 2.3f + 1.7f * k; int n = (int)MathF.Floor(t / every); float F(int i) => SpaceLook.Hash(n, i, 760 + k); float age = t - (n + 0.7f * F(1)) * every; if (age < 0 || age > 0.9f) return default; float b = Strokes(age, F);
+        float w = F(20) * Mathf.Tau, r = 11 * MathF.Sqrt(F(21)); return new(-34 + r * MathF.Cos(w), 22 + r * MathF.Sin(w), b);
+    }
+}

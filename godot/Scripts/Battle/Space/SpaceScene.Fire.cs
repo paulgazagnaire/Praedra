@@ -25,6 +25,8 @@ public partial class SpaceScene
     }
 
     /// <summary>How wide the burst of a heavy shell gets on a ship of this length: a quarter of it (check H1), on small ships a little more.</summary>
+    /// <summary>How much bigger the burst of a big gun's shell is.</summary>
+    public static float BurstOf(float size) => Math.Clamp(MathF.Sqrt(size), 0.85f, 1.35f);
     public static float BurstWide(float length) => Math.Clamp(length * 0.40f, 88, 320);
 
     /// <summary>A heavy shell on a hull (checks H1, L16, L17). A flash of a tenth of a second; a burst, white at its heart and torn at its edge, that is full after half a second; cream and yellow fire in the folds
