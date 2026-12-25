@@ -9,7 +9,7 @@ uniform float apart = 64.0;       // metres between two dots: a power of two, so
 uniform float first = -512.0;     // the number of the first one drawn; the one in the middle is 0
 uniform float between = 1.0;      // how much is seen of every second dot: they come and go softly while the picture zooms
 uniform float wide = 1.0;         // pixels
-uniform float strength = 0.75;
+uniform float strength = 0.8;
 varying float v_seen;
 void vertex() {
 	float n = first + float(INSTANCE_ID), s = n * apart;

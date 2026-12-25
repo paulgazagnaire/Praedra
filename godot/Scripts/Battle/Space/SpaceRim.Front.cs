@@ -25,6 +25,6 @@ public partial class SpaceRim
         float half = MathF.Sqrt(MathF.Max(0, Radius * Radius - off * off)), first = MathF.Floor(-half / apart), count = 2 * MathF.Ceiling(half / apart) + 1;
         if (count > FrontMost) { first = MathF.Round((look - middle).Dot(along) / apart) - FrontMost / 2; count = FrontMost; } // close up only the piece in front of the camera
         _front.Visible = true; _front.Multimesh.VisibleInstanceCount = (int)count; _frontMat.SetShaderParameter("line", new Vector4(middle.X, middle.Z, along.X, along.Z)); _frontMat.SetShaderParameter("half_long", half);
-        _frontMat.SetShaderParameter("apart", apart); _frontMat.SetShaderParameter("first", first); _frontMat.SetShaderParameter("between", 1 - Mathf.SmoothStep(0.3f, 0.7f, level - whole)); _frontMat.SetShaderParameter("wide", pixels);
+        _frontMat.SetShaderParameter("apart", apart); _frontMat.SetShaderParameter("first", first); _frontMat.SetShaderParameter("between", 1 - Mathf.SmoothStep(0.3f, 0.7f, level - whole)); _frontMat.SetShaderParameter("wide", 2 * pixels); // twice the dot of the quiet edge: this one takes ships away
     }
 }
