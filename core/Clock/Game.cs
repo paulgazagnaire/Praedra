@@ -59,6 +59,9 @@ public sealed class GameState
     public Praedra.Core.Harvester.HarvesterState Harvester { get; init; } = new();
     /// <summary>Per-system loss tallies of the loyalty triggers (B2c). rule: m5-characters-and-talent §Loyalty and betrayal.</summary>
     public Praedra.Core.Characters.LoyaltyState Loyalty { get; init; } = new();
+    /// <summary>Chances to pursue and running pursuits; null while there are none (not written, so such a game saves and hashes as before). rule: m7-pursuit §State.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Praedra.Core.Battle.PursuitState? Pursuits { get; set; }
 
     /// <summary>Copy another state's content into this one (used by Load, which needs ordinal-comparer dictionaries).</summary>
     internal void CopyFrom(GameState other)
@@ -79,6 +82,7 @@ public sealed class GameState
         Missions.CopyFrom(other.Missions);
         Harvester.CopyFrom(other.Harvester);
         if (other.Loyalty != null) Loyalty.CopyFrom(other.Loyalty);
+        Pursuits = other.Pursuits;
     }
 }
 

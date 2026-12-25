@@ -33,14 +33,17 @@ void fragment() {
 		// ground and sea without light: slate, a breath of moonlight, the sea a little brighter towards the moon
 		vec4 soil = texture(gas_map, p * 0.031); c = mix(vec3(0.0022, 0.0042, 0.0062), vec3(0.0060, 0.0062, 0.0075) * (0.4 + 1.3 * soil.x), land);
 		vec3 half_way = normalize(sun_dir - d); c += (1.0 - land) * vec3(0.030, 0.042, 0.046) * pow(max(dot(n + (vec3(soil.x, 0.5, soil.y) - 0.5) * 0.10, half_way), 0.0), 60.0);
-		// light: streets at two sizes, turned against each other, chosen by how many live there
-		vec2 a = p * 0.155, b = mat2(vec2(0.78, 0.625), vec2(-0.625, 0.78)) * p * 0.093 + 0.37; vec4 ca = texture(city_map, a), cb = texture(city_map, b); float pick = smoothstep(0.40, 0.60, texture(gas_map, p * 0.012 + 0.7).x); vec4 city = mix(ca, cb, pick);
-		float dense = live * live, web = city.r * (0.35 + 0.9 * city.b), core = smoothstep(0.35, 0.95, live);
-		vec3 warm = vec3(1.0, 0.76, 0.56), pale = vec3(1.0, 0.93, 0.82), rose = vec3(0.95, 0.52, 0.46);
-		vec3 light = mix(rose, warm, smoothstep(0.05, 0.35, live)) * (dense * (0.015 + 1.2 * web + 3.2 * web * web) + live * 1.6 * city.g) + pale * core * (2.4 * web * web + 2.6 * city.g * city.b);
-		light += mix(warm, pale, w.g) * (w.g * w.g * 3.2 + 0.08 * w.g) * (0.35 + 0.9 * city.b); light += warm * 0.35 * cb.g * smoothstep(0.02, 0.10, live) * land;
-		c += light * 1.2;
-		c += vec3(0.85, 0.80, 0.70) * 0.35 * texture(city_map, p * 0.031).g * step(0.86, texture(city_map, p * 0.031).b) * (1.0 - land); // lonely ships
+		// light: lamps in points. How many burn says the map of the world: a lamp is lit where its own brightness reaches over what is missing there
+		float wide = 157.0 * sqrt(length(dFdx(p)) * length(dFdy(p))); // lamps finer than a point of the screen become one glow
+		vec2 a = p / 13.0, b = mat2(vec2(0.78, 0.625), vec2(-0.625, 0.78)) * p / 31.0 + 0.37; vec4 ca = texture(city_map, a, -0.4), cb = texture(city_map, b, -0.4);
+		float D = clamp(live + 0.42 * w.g, 0.0, 1.0), far_a = smoothstep(3.0, 9.0, wide), heart = smoothstep(0.35, 0.95, live);
+		float lack = max(1.0 - 1.22 * sqrt(D), 0.04), near_a = smoothstep(lack, lack + 0.22, ca.r) * (0.25 + 1.5 * ca.r), all_a = pow(D, 1.4) * 1.3 * (0.3 + 2.4 * ca.r); float dots_a = mix(near_a, all_a, far_a) * smoothstep(0.02, 0.10, D);
+		float dots_b = smoothstep(lack + 0.05, lack + 0.30, cb.r) * (0.4 + 1.6 * cb.r) * smoothstep(0.03, 0.12, D) * mix(0.45, 1.0, far_a);
+		vec3 gold = vec3(1.0, 0.70, 0.40), cream = vec3(1.0, 0.92, 0.78), hue = mix(gold, cream, clamp(0.25 * cb.b + 0.75 * heart, 0.0, 1.0));
+		vec3 light = hue * (dots_a * (1.3 + 3.0 * heart) * (0.5 + 0.9 * ca.b) + dots_b * (0.9 + 1.4 * heart)) + cream * (cb.g * 2.2 * smoothstep(0.18, 0.60, live) + ca.g * 2.6 * heart * (1.0 - 0.7 * far_a));
+		light += gold * 0.075 * pow(textureLod(world_map, uv, 2.5).r, 1.5); // what the ground throws back
+		c += light * 1.25;
+		c += vec3(0.85, 0.80, 0.70) * 0.35 * step(0.82, cb.g) * step(0.80, cb.b) * (1.0 - land); // lonely ships
 		// clouds: they hide the lights and glow over them
 		vec4 sky = texture(weather_map, p2 / reach * 0.5 + 0.5); vec4 fine = texture(gas_map, p2 * 0.075); float cover = clamp(sky.r * 1.15 + (fine.x - 0.5) * 0.7 * smoothstep(0.0, 0.3, sky.r), 0.0, 1.0); cover = max(cover, 0.35 * sky.g * fine.z * 2.0);
 		vec2 uv2 = p2 / reach * 0.5 + 0.5 - vec2(now * 0.012, now * 0.003) / reach * 0.5; float below = textureLod(world_map, uv2, 4.5).r, glow = below * below * 0.55 + 0.6 * textureLod(world_map, uv2, 6.0).r * below;

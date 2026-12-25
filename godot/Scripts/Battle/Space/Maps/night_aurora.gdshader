@@ -19,5 +19,5 @@ void fragment() {
 	float strong = 0.12 + 1.25 * smoothstep(0.36, 0.74, broad.x), ray = 0.25 + 1.1 * rays.x * rays.x * 1.6 + 0.5 * fine.z, reach = 0.35 + 0.65 * rays.y;
 	float v = UV.y, prof = smoothstep(0.0, 0.055, v) * exp(-v * 3.6 / reach) + 0.22 * exp(-pow((v - 0.05) / 0.035, 2.0));
 	vec3 c = mix(foot, top, smoothstep(0.10, 0.62, v / reach)) * prof * ray * strong * smoothstep(1.0, 0.7, v) * smoothstep(0.0, 0.12, UV2.x) * smoothstep(1.0, 0.88, UV2.x) * bright * 0.42;
-	ALBEDO = dots(c, FRAGCOORD.xy, dot_size, dot_levels);
+	ALBEDO = given_on(dots(c * 0.85, FRAGCOORD.xy, dot_size, dot_levels), 1.0);
 }

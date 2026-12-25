@@ -48,6 +48,7 @@ public partial class GameScreen
         S.Say($"Order cancelled: {what ?? "an order"}.", MsgKind.Info);
         AddLogItem(S.Messages[^1], false);
         Toast($"Cancelled: {what ?? "the order"}.");
+        ChaseCancelled(seq);
         OrdersChanged();
         _fleetListDirty = true;
         RefreshMgmt();

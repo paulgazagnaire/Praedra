@@ -107,6 +107,7 @@ public sealed class SpaceLog
         SideTrapped e => $"\"trapped\",\"side\":\"{Side(e.Side)}\",\"on\":{(e.On ? 1 : 0)},\"from\":{e.Eighth}}}",
         JumpStopped e => $"\"jumpheld\",\"id\":{e.Ship},\"by\":\"{Low(e.Why)}\"}}",
         BeamChanged e => $"\"beam\",\"id\":{e.Ship},\"target\":{e.Target},\"what\":\"{Low(e.What)}\"{(e.Why == BeamBlock.None ? "" : $",\"why\":\"{Low(e.Why)}\"")}}}",
+        ContactChanged e => $"\"contact\",\"side\":\"{Side(e.Side)}\",\"n\":{e.Number},\"on\":{(e.On ? 1 : 0)}{(e.Ship < 0 ? "" : $",\"id\":{e.Ship}")}}}",
         ShipLeft e => $"\"left\",\"id\":{e.Ship}}}",
         ShipGotAway e => $"\"away\",\"id\":{e.Ship}}}",
         BattleEnded e => $"\"end\",\"winner\":\"{Side(e.Winner)}\",\"reason\":\"{Low(e.Reason)}\"}}",
@@ -115,7 +116,7 @@ public sealed class SpaceLog
 
     private static string Details(SpaceOrder o)
     {
-        string more = o.Points.IsDefaultOrEmpty ? "" : ",\"to\":" + Places(o.Points);
+        string more = (o.Points.IsDefaultOrEmpty ? "" : ",\"to\":" + Places(o.Points)) + (o.Contact > 0 ? $",\"contact\":{o.Contact}" : "");
         if (o.Target >= 0) more += $",\"target\":{o.Target}";
         if (o.Facing is int f) more += $",\"face\":{Angle(f)}";
         if (o.Kind == SpaceOrderKind.Behaviour) more += $",\"behaviour\":\"{Low(o.Behaviour)}\"";
