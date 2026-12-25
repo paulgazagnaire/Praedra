@@ -220,6 +220,25 @@ public class SpacePlainTests
         Assert.True(told > 3, $"{told}");
     }
 
+    // m7-space-battle T163: whoever attacks a place knows nothing of where its defender is and has to find it; the defender sees where the attackers came out. In a chase both know it
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void AttackersHaveToFindTheDefender(int attacker)
+    {
+        var scene = SpaceScene.Of(SpaceGround.Load(Path.Combine(TestData.RepoRoot, "data", "design"), "shallows"), SpaceFleet.Of("Mandate", "Writ"), SpaceFleet.Of("Rake", "Wasp"), attacker, 1, Real);
+        var b = SB.Create(scene, Real, 1);
+        Assert.Empty(b.View(attacker).Marks);
+        Assert.Empty(b.View(attacker).Ships.Where(s => s.Side != attacker));
+        Assert.Equal(b.Ships.Where(s => s.Side == attacker).Select(s => (s.Id, s.Motion, 0)), b.View(1 - attacker).Marks.Select(m => (m.Id, m.Motion, m.Tick)));
+        // it finds it all the same
+        var led = new[] { new SimpleEnemy(0), new SimpleEnemy(1) };
+        while (b.Result == null && b.Tick < 3000 && b.View(attacker).Ships.All(s => s.Side == attacker)) { b.Step(); for (int side = 0; side < 2; side++) foreach (var o in led[side].Think(b.View(side))) b.Submit(o); }
+        Assert.Contains(b.View(attacker).Ships, s => s.Side != attacker);
+        var chase = SB.Create(scene with { HotSide = 1 - attacker }, Real, 1);
+        for (int side = 0; side < 2; side++) Assert.Equal(2, chase.View(side).Marks.Length);
+    }
+
     // m7-space-battle T95: both sides know from the first tick where the others came out of the Deep, until somebody looks there and finds nobody
     [Fact]
     public void BothSidesKnowWhereTheOthersCameOut()

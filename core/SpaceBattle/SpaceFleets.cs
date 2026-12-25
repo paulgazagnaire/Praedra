@@ -19,6 +19,8 @@ public sealed record FleetShip(string Class)
 public sealed partial record SpaceFleet(ImmutableArray<FleetShip> Ships)
 {
     public const int MostShips = 8;
+    /// <summary>The leadership of its Admiral; 0 = one who adds nothing, -1 = it has none. rule: m7-space-battle §28.1</summary>
+    public int Leadership { get; init; }
     public static SpaceFleet Of(params string[] classes) => new(classes.Select(c => new FleetShip(c)).ToImmutableArray());
 
     /// <summary>What a fleet is after a battle, to fight on somewhere else: the ships that are still there, by id, as hurt as they are. rule: m7-space-battle §20.4</summary>
@@ -57,7 +59,7 @@ public sealed partial record SpaceScene
 
     /// <summary>The fleet of this side as it goes into the battle. rule: m7-space-battle §20.5</summary>
     public SpaceFleet Fleet(int side, SpaceData data) => new(Ships.Where(s => data[s.Class].Side == side)
-        .Select(s => new FleetShip(s.Class) { Squadrons = s.Squadrons, HullMilli = s.HullMilli, Hits = s.Hits }).ToImmutableArray());
+        .Select(s => new FleetShip(s.Class) { Squadrons = s.Squadrons, HullMilli = s.HullMilli, Hits = s.Hits }).ToImmutableArray()) { Leadership = Admirals[side] };
 
     /// <summary>
     /// A battle from a place and two fleets. The first fleet stands at start 0 of the place, the other at start 1; either may be the Hand. Number 0 is the plain line-up, any other number moves every
@@ -75,7 +77,7 @@ public sealed partial record SpaceScene
         if (firstSide == data[second.Ships[0].Class].Side) throw new ArgumentException("The two fleets are of the same side.");
         if (attacker is < -1 or > 1) throw new ArgumentException($"The attacker is 0 (the Hand), 1 (the Collective) or -1 (nobody), not {attacker}.");
         var g = fleets.Any(f => f.Ships.Any(s => data[s.Class].Size == SizeClass.Huge)) ? ground.Wide : ground; // rule: m7-space-battle §20.2
-        var scene = In(g, attacker, firstSide) with { Number = number };
+        var scene = In(g, attacker, firstSide) with { Number = number, Admirals = default(Admirals).With(firstSide, first.Leadership).With(1 - firstSide, second.Leadership) };
         var rng = new GameRng(number);
         var ships = new List<SpaceStart>();
         for (int k = 0; k < fleets.Length; k++)

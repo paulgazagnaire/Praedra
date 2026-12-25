@@ -154,6 +154,7 @@ public sealed partial class SpaceBattle
             else if (f.Order is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } o && o.Target == s.Id && (f.Side == s.Side || Seen(f.Side, s))) OrderOver(f, "left", s);
         }
         DropOrder(s);
+        s.GoneFor = s.SeenBy;
         s.Left = s.Gone = true; s.Leaving = false; s.SeenBy = 0; s.Thrust = Thrust.None; s.M.VX = s.M.VY = 0; s.M.W = 0;
     }
 }

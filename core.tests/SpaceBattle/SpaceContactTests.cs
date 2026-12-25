@@ -141,6 +141,27 @@ public class SpaceContactTests
         Assert.Null(b.View(b.Ships[1].Side).Ship(0)!.Showing);
     }
 
+    // m7-space-battle T240: towards a contact to take hold of it: refused without a beam, and the preview shows a way like any other (QA-192)
+    [Fact]
+    public void TowardsAContactToHoldIt()
+    {
+        int sight = Foggy["Edict"].SightMm / 1000;
+        var b = Fight(Foggy, 1, Empty, At("Edict", 0, 0, 0), At("Rake", sight * 13 / 10, -2000, 0), At("Writ", -3000, -3000, 0));
+        b.Submit(SpaceOrder.Move(1, (sight * 7 / 10 * M, 0)));
+        while (b.Tick < 600 && b.View(0).Contacts.IsEmpty) b.Step();
+        int number = b.View(0).Contacts[0].Number;
+        Assert.Equal("nobeam", b.WhyNot(SpaceOrder.Towards(2, number, AttackManner.Hold)));
+        var order = SpaceOrder.Towards(0, number, AttackManner.Hold);
+        Assert.Null(b.WhyNot(order));
+        var shown = b.Preview(order);
+        for (int k = 0; k < 50 && shown!.Searching; k++) shown = b.Preview(order, shown);
+        Assert.NotNull(shown!.Plan);
+        Assert.Null(shown.Holds);
+        b.Submit(order with { Shown = shown });
+        while (b.Tick < 3000 && b.Ships[0].Order is not { Kind: SpaceOrderKind.Attack }) b.Step();
+        Assert.Equal((AttackManner.Hold, 1), (b.Ships[0].Order!.Manner, b.Ships[0].Order!.Target));
+    }
+
     // m7-space-battle T242: contacts change nothing in a battle in which nobody follows one; one in which a ship does is fought again from its record to the same state
     [Fact]
     public void TheRecordKnowsThem()

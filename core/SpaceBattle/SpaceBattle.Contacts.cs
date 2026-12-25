@@ -103,6 +103,7 @@ public sealed partial class SpaceBattle
     /// <summary>rule: m7-space-battle §24.5</summary>
     private Showing ShowingOf(SpaceShip s, bool quiet, bool burns)
     {
+        if (_allSeen) return new Showing((int)(2 * Scene.RadiusMm / 1000), 0, quiet); // wherever it is. rule: m7-space-battle §27.4
         long eyes = _ships.Where(x => x.Side != s.Side).Select(x => (long)x.Class.SightMm).DefaultIfEmpty(0).Max(); // everybody saw at the start who came. rule: m7-space-battle §13.6
         if (s.FieldTicks > 0) eyes = eyes * Data.Params.FieldSightPercent / 100;
         return new Showing((int)(eyes * (quiet ? Data.Params.QuietPercent : 100) / 100 / 1000), burns ? (int)(eyes * Data.Params.ContactPercent / 100 / 1000) : 0, quiet);

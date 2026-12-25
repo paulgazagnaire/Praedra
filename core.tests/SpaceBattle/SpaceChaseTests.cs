@@ -21,7 +21,7 @@ public class SpaceChaseTests
     }
 
     /// <summary>A raid that was beaten off: the Mandate holds the field, some of the raiders are gone and some have left.</summary>
-    private static SB First(ulong seed = 1) => Fought(SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Mandate", "Writ", "Writ"), SpaceFleet.Of("Rake", "Wasp", "Wasp", "Wasp"), 1, seed, Real), Real, seed), new SimpleEnemy(0), new RaidEnemy(1));
+    private static SB First(ulong seed = 1, Admirals led = default) => Fought(SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Mandate", "Writ", "Writ"), SpaceFleet.Of("Rake", "Wasp", "Wasp", "Wasp"), -1, seed, Real) with { Admirals = led }, Real, seed), new SimpleEnemy(0), new RaidEnemy(1));
 
     // m7-pursuit C1: who may go after whom: the side that holds the field, while somebody got away and it has a ship that can jump
     [Fact]
@@ -45,6 +45,28 @@ public class SpaceChaseTests
         Assert.False(SpaceChase.Can(stuck, 0));
     }
 
+    // m7-pursuit C1: the card says it before the click when none of the hunters gets across the field while the drives are hot and no squadron goes along
+    [Fact]
+    public void WhoIsTooSlow()
+    {
+        SB Alone(int engines, params string[] squadrons)
+        {
+            var hits = Enum.GetValues<SpaceSystem>().Select(s => s == SpaceSystem.Engines ? engines : 0).ToImmutableArray();
+            var fleet = new SpaceFleet(ImmutableArray.Create(new FleetShip("Mandate") { Hits = hits, Squadrons = squadrons.ToImmutableArray() }));
+            var b = Fought(SB.Create(SpaceScene.Of(Shallows, fleet, SpaceFleet.Of("Wasp"), 1, 0, Real), Real, 1), new SimpleEnemy(0), new SimpleEnemy(1));
+            Assert.Equal(engines, b.Ships[0].Hits(SpaceSystem.Engines));
+            return b;
+        }
+        var whole = Alone(0);
+        Assert.True(SpaceChase.Can(whole, 0));
+        Assert.Null(SpaceChase.TooSlow(whole, 0));
+        var lame = Alone(2);
+        Assert.True(SpaceChase.Can(lame, 0));
+        Assert.Equal("Mandate", Assert.Single(SpaceChase.TooSlow(lame, 0)!).Class.Name);
+        var wings = Alone(2, "Sickle", "Sickle");
+        Assert.True(!SpaceChase.Can(wings, 0) || SpaceChase.TooSlow(wings, 0) == null, "squadrons get everywhere in time");
+    }
+
     // m7-pursuit C2: the second battle: another place, both fleets as they are, shields full, the hunted with hot drives; the same battle and number give the same chase
     [Fact]
     public void ShipsAsTheyAre()
@@ -64,6 +86,20 @@ public class SpaceChaseTests
         var same = SpaceChase.Start(b, 0, Shallows, 5).Battle();
         Assert.Equal(s.StateHash(), same.StateHash());
         Assert.NotEqual(s.Scene.Ships.Select(x => (x.X, x.Y)), SpaceChase.Start(b, 0, Shallows, 6).Scene.Ships.Select(x => (x.X, x.Y)));
+    }
+
+    // m7-space-battle T262: each Admiral goes along into the chase, aboard the most powerful ship that is in it
+    [Fact]
+    public void TheAdmiralsGoAlong()
+    {
+        var b = First(1, new Admirals(80, 41));
+        var s = SpaceChase.Start(b, 0, Shallows, 5).Battle();
+        Assert.Equal(new Admirals(80, 41), s.Scene.Admirals);
+        for (int side = 0; side < 2; side++)
+        {
+            Assert.Equal(s.Ships.Where(x => x.Side == side).Max(x => x.Class.Cost), s.Ships[s.Flagship(side)].Class.Cost);
+            Assert.Equal((side, side == 0 ? 20 : 10), (s.Ships[s.Flagship(side)].Side, s.AdmiralPercent(side)));
+        }
     }
 
     // m7-pursuit C2: a chase takes the squadrons along that are left, with their own carrier; whose carrier does not go moves in where a place is free, or stays behind

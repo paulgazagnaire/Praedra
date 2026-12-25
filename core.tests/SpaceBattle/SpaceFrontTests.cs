@@ -1,0 +1,220 @@
+using System.Collections.Immutable;
+using Praedra.Core.SpaceBattle;
+using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
+
+namespace Praedra.Core.Tests.SpaceBattle;
+
+/// <summary>Nobody hides for ever: the attackers' edge moves in. rule: m7-space-battle §27 (77-ground-and-specials part G)</summary>
+public class SpaceFrontTests
+{
+    private const long M = 1000;
+    private const int Wait = 900, KmTicks = 200, Outside = 1500; // 90 s, 1 km at 50 m/s, and so many metres outside the field it begins
+    private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
+    private static readonly SpaceData Data = SpaceSpecials.With();
+    private static readonly SpaceFleet Hand = SpaceFleet.Of("Mandate", "Writ"), Collective = SpaceFleet.Of("Rake", "Wasp");
+
+    /// <summary>The Collective comes, the Hand is there. Nobody has an order: they lie where they arrived, out of sight of each other.</summary>
+    private static SpaceScene Scene(int attacker = 1) => SpaceScene.Of(SpaceGround.Load(Design, "shallows"), Hand, Collective, attacker, 0, Data);
+    private static SB Quiet(int attacker = 1, SpaceData? data = null) => SB.Create(Scene(attacker), data ?? Data, 5, true, true);
+    private static SpaceShip[] Of(SB b, int side) => b.Ships.Where(s => s.Side == side).ToArray();
+    /// <summary>How far a ship lies from the attackers' edge, straight ahead of it, metres.</summary>
+    private static long In(SB b, SpaceShip s)
+    {
+        int way = b.Scene.Third!.Value.Heading; // to the attackers
+        return (b.Scene.RadiusMm - SpaceMath.Scale(s.Motion.Xmm, SpaceMath.Sin(way)) - SpaceMath.Scale(s.Motion.Ymm, SpaceMath.Cos(way))) / M;
+    }
+    private static void Until(SB b, int tick, List<SpaceEvent>? told = null, int? side = null)
+    {
+        while (b.Tick < tick && b.Result == null) { b.Step(); told?.AddRange(b.DrainEvents(side)); }
+    }
+
+    // m7-space-battle T255: after 90 s in which nobody fires, sees or hears anybody the attackers' edge begins to move in, 1,500 m outside the field, 50 m/s, across the way between the two sides; both sides are told the same. A ship that is
+    // heard, or an enemy in sight, keeps it where it is; without an attacker it never moves
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void TheEdgeMovesIn(int attacker)
+    {
+        var b = Quiet(attacker);
+        List<SpaceEvent> mine = new(), theirs = new();
+        while (b.Tick < Wait + 3 * KmTicks / 2)
+        {
+            b.Step();
+            mine.AddRange(b.DrainEvents(attacker)); theirs.AddRange(b.DrainEvents(1 - attacker));
+            var front = b.View(attacker).Front;
+            Assert.Equal(front, b.View(1 - attacker).Front);
+            if (b.Tick < Wait) { Assert.Null(front); continue; }
+            Assert.NotNull(front);
+            Assert.Equal((attacker, Wait, false), (front!.Side, front.StartsAt, front.Stopped));
+            Assert.Equal(SpaceMath.Wrap(b.Scene.Third!.Value.Heading + 180 * Deg), front.Heading);
+            Assert.InRange(SpaceMath.Length(front.X, front.Y), b.Scene.RadiusMm + Outside * M - (b.Tick - Wait) * 5 * M - 2, b.Scene.RadiusMm + Outside * M - (b.Tick - Wait) * 5 * M + 2);
+            foreach (var s in b.Ships) Assert.InRange(front.Ahead(s.Motion.Xmm, s.Motion.Ymm) / M, In(b, s) + Outside - (b.Tick - Wait) * 5 - 2, In(b, s) + Outside - (b.Tick - Wait) * 5 + 2);
+        }
+        var moves = mine.OfType<FrontMoves>().ToArray();
+        Assert.Equal(new[] { (Wait, 0), (Wait + 100, 500), (Wait + 200, 1000), (Wait + 300, 1500) }, moves.Select(e => (e.Tick, e.Metres)));
+        Assert.Equal(moves, theirs.OfType<FrontMoves>());
+        Assert.All(moves, e => Assert.Equal(attacker, e.Side));
+
+        var none = Quiet(-1);
+        Until(none, Wait + 50);
+        Assert.Null(none.View(null).Front);
+        var off = Quiet(attacker, SpaceSpecials.With(p => p with { HidingTicks = 0 }));
+        Until(off, Wait + 50);
+        Assert.Null(off.View(null).Front);
+    }
+
+    // m7-space-battle T255
+    [Fact]
+    public void AShipThatIsHeardKeepsItBack()
+    {
+        var b = Quiet();
+        var (wasp, hand) = (Of(b, 1).Single(s => s.Class.Name == "Wasp"), Of(b, 0));
+        // it goes to where the Hand can hear it, and lies still there
+        var near = hand.MinBy(s => Away(s.Motion, wasp.Motion))!;
+        long far = Away(near.Motion, wasp.Motion), stay = near.Class.SightMm * 13L / 10;
+        b.Submit(SpaceOrder.Move(wasp.Id, (near.Motion.Xmm + (wasp.Motion.Xmm - near.Motion.Xmm) * stay / far, near.Motion.Ymm + (wasp.Motion.Ymm - near.Motion.Ymm) * stay / far)));
+        int known = -1;
+        while (b.Tick < 4000 && b.Front == null) { b.Step(); if (!b.View(0).Contacts.IsEmpty || b.View(0).Ships.Any(s => s.Side == 1) || b.View(1).Ships.Any(s => s.Side == 0)) known = b.Tick; }
+        Assert.InRange(known, 50, 2000);
+        Assert.InRange(b.Front!.StartsAt, known + Wait, known + Wait + 5); // its last metres forward count as well (T263)
+    }
+
+    // m7-space-battle T263: attackers who fly towards the enemy are never caught, however slow they are and however wide the field: the 90 s begin anew with every 500 m that one of them comes further than before.
+    // When they lie still the edge comes for them, also there
+    [Theory]
+    [InlineData("shallows", 3)]
+    [InlineData("drain", 5)] // further in: the way finder for crowded fields brings it to a third of its way within 115 s, and the trip has to be longer than the wait
+    public void WhoGoesForwardIsNotCaught(string ground, int part)
+    {
+        var scene = SpaceScene.Of(SpaceGround.Load(Design, ground), SpaceFleet.Of("Edict", "Writ"), SpaceFleet.Of("Rake", "Wasp"), 0, 0, Data);
+        Assert.True(scene.IsWide);
+        var b = SB.Create(scene, Data, 5, true, true);
+        var edict = Of(b, 0)[0];
+        foreach (var s in Of(b, 1)) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
+        long from = In(b, edict), furthest = from;
+        b.Submit(SpaceOrder.Move(edict.Id, (edict.Motion.Xmm / part, edict.Motion.Ymm / part)));
+        int last = 0;
+        while (b.Front == null && b.Tick < 9000 && b.Result == null)
+        {
+            b.Step();
+            if (Of(b, 0).Max(s => In(b, s)) is var now && now > furthest) { furthest = now; last = b.Tick; }
+        }
+        Assert.True(last > Wait + 300, $"it was on its way for {last / 10} s only");
+        Assert.True(furthest > from + 5000, $"{furthest - from} m");
+        Assert.True(b.Front != null, $"no edge at {b.Tick}; seen by {string.Join(" ", b.Ships.Select(s => s.SeenBy))}, contacts {b.View(0).Contacts.Length} {b.View(1).Contacts.Length}, shots {string.Join(" ", b.FirstShot)}");
+        Assert.InRange(b.Front!.StartsAt, last + Wait - 300, last + Wait); // the last piece may be shorter than 500 m
+        Assert.All(Of(b, 0), s => Assert.False(s.Gone));
+    }
+
+    // m7-space-battle T258: while a field of the defender keeps the attackers here nobody can leave: the front does not begin to move, and one that moves waits, takes nobody, and goes on from there afterwards
+    [Fact]
+    public void AFieldHoldsTheFront()
+    {
+        var hand = SpaceFleet.Of("Mandate", "Subpoena");
+        var b = SB.Create(SpaceScene.Of(SpaceGround.Load(Design, "shallows"), hand, Collective, 1, 0, Data), Data, 5, true, true);
+        int subpoena = b.Ships.Single(s => s.Class.HasField).Id;
+        Until(b, 300);
+        b.Submit(SpaceOrder.Field(subpoena, FieldSwitch.On));
+        Until(b, 1500);
+        Assert.Null(b.Front);
+        b.Submit(SpaceOrder.Field(subpoena, FieldSwitch.Off));
+        while (b.Tick < 4000 && b.Front == null) b.Step();
+        int began = b.Tick;
+        Assert.InRange(began, 1500 + Wait, 1500 + Wait + Data.Params.FieldStaysTicks + 10);
+        Until(b, began + 40);
+        b.Submit(SpaceOrder.Field(subpoena, FieldSwitch.On));
+        while (b.Tick < began + 400 && !b.Front!.Held) b.Step();
+        var held = b.Front!;
+        Assert.True(held.Held);
+        foreach (var s in b.View(1).Ships.Where(s => s.Side == 1)) Assert.Equal(-1, s.FrontAt);
+        Until(b, b.Tick + 1500);
+        Assert.Equal(held, b.Front);
+        Assert.All(b.Ships, s => Assert.Equal(ShipFate.OnField, s.Fate));
+        b.Submit(SpaceOrder.Field(subpoena, FieldSwitch.Off));
+        while (b.Tick < 9000 && b.Front!.Held) b.Step();
+        int free = b.Tick;
+        long stood = SpaceMath.Length(held.X, held.Y);
+        Until(b, free + 20);
+        Assert.InRange(stood - SpaceMath.Length(b.Front!.X, b.Front.Y), 20 * 5 * M - 2, 21 * 5 * M + 2);
+        Assert.Equal(b.StateHash(), SpaceRecord.Of(b.Record.Lines()).Again(Design, Data).StateHash());
+    }
+
+    // m7-space-battle T256: a ship of the attackers that the front reaches has left the battle, in the tick that was foretold, lying still or on its way; a defender behind the front stays. With the last one gone the
+    // defender has won
+    [Fact]
+    public void WhoIsReachedLeaves()
+    {
+        var b = Quiet();
+        var rake = Of(b, 1).Single(s => s.Class.Name == "Rake");
+        var wasp = Of(b, 1).Single(s => s.Class.Name == "Wasp");
+        var told = new List<SpaceEvent>();
+        Until(b, Wait - 1, told);
+        Assert.All(b.View(1).Ships, s => Assert.Equal(-1, s.FrontAt));
+        Until(b, Wait, told);
+        Assert.All(b.View(0).Ships, s => Assert.Equal(-1, s.FrontAt));
+        int at = b.View(1).Ship(rake.Id)!.FrontAt;
+        Assert.InRange(at, Wait + (Outside + In(b, rake)) / 5, Wait + (Outside + In(b, rake)) / 5 + 2);
+        Assert.True(at > Wait + 450, $"{at}: from the first word on it has 45 s");
+        Assert.InRange(b.View(1).Ship(wasp.Id)!.FrontAt, at + 1, int.MaxValue);
+
+        // the way back to the front takes it sooner, and the preview says when
+        int back = b.Scene.Third!.Value.Heading;
+        var order = SpaceOrder.Move(wasp.Id, (wasp.Motion.Xmm + SpaceMath.Scale(1500 * M, SpaceMath.Sin(back)), wasp.Motion.Ymm + SpaceMath.Scale(1500 * M, SpaceMath.Cos(back))));
+        var shown = b.Preview(order);
+        for (int k = 0; k < 50 && shown!.Searching; k++) shown = b.Preview(order, shown);
+        int gone = shown!.FrontAt;
+        Assert.InRange(gone, Wait + 10, b.View(1).Ship(wasp.Id)!.FrontAt - 50);
+        b.Submit(order with { Shown = shown });
+        Until(b, Math.Min(gone, at) - 1, told);
+        Assert.Equal(gone, b.View(1).Ship(wasp.Id)!.FrontAt);
+        Until(b, 9000, told);
+        Assert.Equal(new[] { (gone, wasp.Id), (at, rake.Id) }.OrderBy(x => x.Item1), told.OfType<ShipLeft>().Select(e => (e.Tick, e.Ship)));
+        Assert.All(new[] { rake, wasp }, s => Assert.Equal(ShipFate.Left, s.Fate));
+        Assert.Equal((0, SpaceEndReason.Left, Math.Max(at, gone)), (b.Result!.Winner, b.Result.Reason, b.Result.Tick));
+        Assert.Equal(b.StateHash(), SpaceRecord.Of(b.Record.Lines()).Again(Design, Data).StateHash());
+    }
+
+    /// <summary>The attackers stand a little beyond the middle, apart from the defenders, with no order.</summary>
+    private static SB BeyondTheMiddle(SpaceData? data = null, params (long Right, long On)[] at)
+    {
+        var s = Scene();
+        int way = SpaceMath.Wrap(s.Third!.Value.Heading + 180 * Deg), k = 0;
+        (long, long) Place((long Right, long On) p) => (SpaceMath.Scale(p.On * M, SpaceMath.Sin(way)) + SpaceMath.Scale(p.Right * M, SpaceMath.Cos(way)), SpaceMath.Scale(p.On * M, SpaceMath.Cos(way)) - SpaceMath.Scale(p.Right * M, SpaceMath.Sin(way)));
+        var ships = s.Ships.Select(x => { var (px, py) = Place(at[k++]); return x with { X = px, Y = py, Heading = way, Escorts = -1 }; }).ToImmutableArray();
+        return SB.Create(s with { Ships = ships }, data ?? Data, 5, true, true);
+    }
+
+    // m7-space-battle T257: at the middle of the field the front stops and everybody is seen, for the rest of the battle; the first shot takes the front away, whenever it falls, and it never comes back
+    [Fact]
+    public void EverybodyIsSeen()
+    {
+        var order = Scene().Ships.Select(x => x.Class).ToArray();
+        // the Hand's two on the left, the Collective's two on the right, 9 km apart, all on the defender's half
+        var b = BeyondTheMiddle(null, order.Select((c, i) => Data[c].Side == 0 ? (-4500L, 1500L + 1300 * (i % 2)) : (4500L, 1500L + 1300 * (i % 2))).ToArray());
+        int middle = Wait + (int)((b.Scene.RadiusMm + Outside * M) / (5 * M));
+        List<SpaceEvent> told = new();
+        Until(b, middle - 1, told);
+        Assert.DoesNotContain(told, e => e is HidingEnded or SightChanged);
+        Until(b, middle + 1, told);
+        Assert.Equal(middle, told.OfType<HidingEnded>().Single().Tick);
+        Assert.Equal((true, 0L, 0L), (b.Front!.Stopped, b.Front.X, b.Front.Y));
+        for (int side = 0; side < 2; side++) { Assert.Equal(4, b.View(side).Ships.Length); Assert.Empty(b.View(side).Contacts); }
+        Assert.All(b.View(1).Ships.Where(s => s.Side == 1), s => { Assert.Equal(-1, s.FrontAt); Assert.Equal(2 * b.Scene.RadiusMm / M, s.Showing!.SeenM); });
+        Until(b, middle + 300, told);
+        Assert.All(b.Ships, s => Assert.Equal(3, s.SeenBy & 3));
+        // now somebody goes and shoots
+        var (wasp, rake, mandate) = (Of(b, 1).Single(s => s.Class.Name == "Wasp"), Of(b, 1).Single(s => s.Class.Name == "Rake"), Of(b, 0).Single(s => s.Class.Name == "Mandate"));
+        b.Submit(SpaceOrder.Attack(rake.Id, mandate.Id));
+        while (b.FirstShot.All(t => t < 0) && b.Tick < 9000) { b.Step(); told.AddRange(b.DrainEvents()); }
+        int shot = b.FirstShot.Max();
+        Assert.InRange(shot, middle, 8999);
+        Assert.Null(b.Front);
+        Assert.Equal(shot, told.OfType<FrontGone>().Single().Tick);
+        Until(b, shot + 200, told);
+        Assert.Single(told.OfType<FrontGone>());
+        Assert.All(b.Ships.Where(s => s.Fate == ShipFate.OnField), s => Assert.Equal(3, s.SeenBy & 3));
+        Assert.Equal(b.StateHash(), SpaceRecord.Of(b.Record.Lines()).Again(Design, Data).StateHash());
+        Assert.False(wasp.Gone && wasp.Fate == ShipFate.Left);
+    }
+}
