@@ -155,7 +155,7 @@ public partial class SpaceDoorCheck : Node
         foreach (bool b in Hover("start")) yield return b; string design = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data", "design"); foreach (var f in Praedra.Core.SpaceBattle.SpaceFight.All(design).Where(f => f.Task != "" && (only == "" || f.Id == only)))
         {
             foreach (bool b in All(On("fight " + f.Id), On("start"))) yield return b; _until = 0.5; yield return true; foreach (bool b in There()) yield return b; if (Battle?.Raised != true) yield break; _until = 6; yield return true; foreach (bool b in Shot($"{f.Id}: {string.Join(" | ", Battle.Corner)}")) yield return b;
-            Battle.Host.Mine = Battle.View.Scene.Task is { Place: { } goal } want && want.Side != Battle.Side ? new Goer(Battle.Side, goal) : new Praedra.Core.SpaceBattle.ComputerAdmiral(Battle.Side, Praedra.Core.SpaceBattle.AdmiralGrade.Normal, 7); var said = new HashSet<string>(); if (Battle.Paused) Key(Godot.Key.Space); double until = Time.GetTicksMsec() + 420000; GetViewport().Disable3D = true; Battle.Host.Speed = 20;
+            var leads = new Praedra.Core.SpaceBattle.ComputerAdmiral(Battle.Side, Praedra.Core.SpaceBattle.AdmiralGrade.Normal, 7); var duty = Battle.View.Scene.Task; Battle.Host.Mine = duty.Side == Battle.Side ? leads : duty.Kind switch { Praedra.Core.SpaceBattle.SpaceTaskKind.Hold => new Goer(Battle.Side, duty.Place.Value), Praedra.Core.SpaceBattle.SpaceTaskKind.Raid => new Raider(Battle.Side, duty, leads), _ => leads }; var said = new HashSet<string>(); if (Battle.Paused) Key(Godot.Key.Space); double until = Time.GetTicksMsec() + 420000; GetViewport().Disable3D = true; Battle.Host.Speed = 20;
             while (!Battle.Ended && Time.GetTicksMsec() < until)
             {
                 _until = 0.1; yield return true; if (Battle.Paused && !Battle.Ended) Key(Godot.Key.Space); string bare = System.Text.RegularExpressions.Regex.Replace(Battle.TaskSays, "[0-9]+", "0"); if (bare == "" || Battle.Ended || !said.Add(bare)) continue;
@@ -168,6 +168,16 @@ public partial class SpaceDoorCheck : Node
     sealed class Goer(int side, Praedra.Core.SpaceBattle.GroundMark goal) : Praedra.Core.SpaceBattle.ISpaceCommander
     {
         bool _sent; public IReadOnlyList<Praedra.Core.SpaceBattle.SpaceOrder> Think(Praedra.Core.SpaceBattle.SpaceView v) { if (_sent) return []; _sent = true; return v.Ships.Where(s => s.Side == side).Select((s, i) => Praedra.Core.SpaceBattle.SpaceOrder.Move(s.Id, (goal.X + (i % 3 - 1) * 1_200_000L, goal.Y + goal.ReachMm * 3 / 5 + i / 3 * 700_000L))).ToList(); }
+    }
+    /// <summary>A computer leads the raid until it has found the raid's prey; then everybody fires at that and nothing else, and when it is burnt everybody goes home at once.</summary>
+    sealed class Raider(int side, Praedra.Core.SpaceBattle.SpaceTask task, Praedra.Core.SpaceBattle.ISpaceCommander leads) : Praedra.Core.SpaceBattle.ISpaceCommander
+    {
+        bool _found, _home;
+        public IReadOnlyList<Praedra.Core.SpaceBattle.SpaceOrder> Think(Praedra.Core.SpaceBattle.SpaceView v)
+        {
+            var own = v.Ships.Where(s => s.Side == side); if (v.TaskLeft == 0) { if (_home) return []; _home = true; return own.Select(s => Praedra.Core.SpaceBattle.SpaceOrder.Retreat(s.Id)).ToList(); }
+            var prey = task.Ships.Where(i => v.Ship(i) != null).ToArray(); if (prey.Length == 0) return _found ? [] : leads.Think(v); if (_found) return []; _found = true; return own.Select(s => Praedra.Core.SpaceBattle.SpaceOrder.Attack(s.Id, prey[0])).ToList();
+        }
     }
     /// <summary>The warships stay where they are and fire, the convoy is sent off when its drives are ready.</summary>
     sealed class Sender(Praedra.Core.SpaceBattle.SpaceTask task) : Praedra.Core.SpaceBattle.ISpaceCommander

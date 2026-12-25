@@ -66,7 +66,7 @@ public sealed partial class SpaceCommand
     (string Text, Color Ink) RaidSays()
     {
         int left = Raiders; bool enough = left >= Duty.Home; string count = $"{left}% of {(OnGuard || Watching ? "them" : "your fleet")} left, {Duty.Home}% must get home";
-        if (!enough) return OnGuard || Watching ? ("They have lost too many: the raid has failed", OnGuard ? Ui.You : Bright) : ("Too few of you are left: the raid has failed", Orange);
+        if (!enough) return OnGuard || Watching ? ("They have lost too many: the raid has failed", OnGuard ? Ui.You : Bright) : ("Too few of you are left to go home: now only beating them all wins", Orange);
         if (!Burnt) return OnGuard || Watching ? ("", Bright) : (left < 100 ? $"Burn {Them}: {count}" : $"Burn {Them}", Bright); return OnGuard || Watching ? ($"{Listed(Duty.Ships)} {(One ? "is" : "are")} lost: {count}", Orange) : ($"{(One ? "It burns" : "They burn")}. Get out: {count}", Amber);
     }
 
@@ -131,7 +131,7 @@ public sealed partial class SpaceCommand
     /// <summary>The enemy was beaten before it came to that: this is what the player was here for.</summary>
     string TaskTitle(Rules.SpaceResult r, string title)
     {
-        if (Duty == null || Watching || r.Winner != Side) return title; if (DutyIs == Rules.SpaceTaskKind.Hold) return OnGuard ? $"{Capital(Place1)} is safe" : $"{Capital(Place1)} is yours"; if (!OnGuard) return DutyIs == Rules.SpaceTaskKind.Raid && Burnt ? "The raid is a success" : title;
+        if (Duty == null || Watching || r.Winner != Side) return title; if (DutyIs == Rules.SpaceTaskKind.Hold) return OnGuard ? $"{Capital(Place1)} is safe" : $"{Capital(Place1)} is yours"; if (!OnGuard) return DutyIs == Rules.SpaceTaskKind.Raid && Burnt && Raiders >= Duty.Home ? "The raid is a success" : title;
         bool all = !Duty.Ships.Any(Lost); return !IsConvoy || DutyIs == Rules.SpaceTaskKind.Raid ? all ? $"{Listed(Duty.Ships)} {(One ? "is" : "are")} safe" : title : all ? "The convoy is safe" : "Part of the convoy is safe";
     }
     /// <summary>The second in which the first shot was fired: from then on somebody held them.</summary>
