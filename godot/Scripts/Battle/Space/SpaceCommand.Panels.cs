@@ -15,14 +15,10 @@ public partial class SpaceCommand
     static readonly Color Red = new("e98181"), Amber = new("e0b34f"), Bright = new("e6eaf6"), Pulse1 = new("a9cfe5"), Line1 = new("2a3a66");
     SpacePane _fleet, _balance, _wire, _orderBar, _ship, _foe, _tag; SpaceShade _shade; SpacePane[] _panes = []; bool _onTop; /* the pointer is on the clock or the question mark: nothing on the field is meant */ float _step; int[] _numbered = []; // the player's ships in the order of their number keys: a lost one keeps its number
 
-    /// <summary>What the field shows (check O7): three switches.</summary>
-    bool _sights = true, _circles = true, _ways = true;
-    /// <summary>For the check: the field without a single line.</summary>
-    public void Bare() => _sights = _circles = _ways = false;
 
     void Panels()
     {
-        _numbered = Own().Select(s => s.Id).ToArray(); _panes = [_fleet = Pane(true), _balance = Pane(false), _wire = Pane(false), _orderBar = Pane(true), _ship = Pane(true), _foe = Pane(false)];
+        ShowsAsKept(); _numbered = Own().Select(s => s.Id).ToArray(); _panes = [_fleet = Pane(true), _balance = Pane(false), _wire = Pane(false), _orderBar = Pane(true), _ship = Pane(true), _foe = Pane(false)];
         AddChild(_shade = new SpaceShade(_panes)); MoveChild(_shade, _words.GetIndex()); foreach (var p in _panes) AddChild(p); AddChild(_tag = Pane(false)); AddChild(_ringPane = Pane(false)); Resized += Fit; Fit(); Lists();
         SpacePane Pane(bool holds) => new() { Holds = holds, Pressed = Press, Drawn = Drag, Else = Through };
     }

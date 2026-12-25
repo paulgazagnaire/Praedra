@@ -187,12 +187,12 @@ public partial class SpaceCommand
         foreach (var (ship, at, nose) in _ghosts)
         {
             var way = _shown?.Ways.FirstOrDefault(w => w.Order.Ship == ship); var plan = way?.Plan; bool leaves = way?.Order.Kind == Rules.SpaceOrderKind.Retreat; Lies(ship, at, nose, plan == null || way.Ahead > 0 ? null : leaves ? LeavesIn(way.LeavesAt) : null, places, places ? 1 : Back); if (places && !leaves && _ghosts.Count == 1) DrawCover(ship, at, nose);
-            if (places && !leaves && _circles && _ghosts.Count == 1) Guns(_view.Ship(ship).Class, at, nose, Way * Back, Fires(plan == null ? null : _shown.Ways[0].Lines)); if (_late) _turning.Add(Beside(ship, at));
+            if (places && !leaves && (_circles || Shows1) && _ghosts.Count == 1) Guns(_view.Ship(ship).Class, at, nose, Way * Back, Fires(plan == null ? null : _shown.Ways[0].Lines)); if (_late) _turning.Add(Beside(ship, at));
         }
         if (aim >= 0)
         {
             var foe = _s.Ships[aim]; Guns(_view.Ship(aim).Class, foe.Flight.Place(_clock), foe.Flight.Nose(_clock), Foe * 0.75f, null);
-            foreach (int i in _chosen) { var lines = _shown?.Now.FirstOrDefault(n => n.Ship == i).Lines; var me = _s.Ships[i]; if (_circles && _chosen.Count == 1) Guns(_view.Ship(i).Class, me.Flight.Place(_clock), me.Flight.Nose(_clock), Way * Back, Fires(lines)); if (lines != null) foreach (var l in lines) if (l.Enemy == aim) Fire(l, me.Flight.Place(_clock), me.Flight.Nose(_clock), i, 1); }
+            foreach (int i in _chosen) { var lines = _shown?.Now.FirstOrDefault(n => n.Ship == i).Lines; var me = _s.Ships[i]; if ((_circles || Shows1) && _chosen.Count == 1) Guns(_view.Ship(i).Class, me.Flight.Place(_clock), me.Flight.Nose(_clock), Way * Back, Fires(lines)); if (lines != null) foreach (var l in lines) if (l.Enemy == aim) Fire(l, me.Flight.Place(_clock), me.Flight.Nose(_clock), i, 1); }
         }
         foreach (var s in _s.Ships)
         {
@@ -269,7 +269,7 @@ public partial class SpaceCommand
     /// <summary>What a ship is doing: the way it is on, its waypoints, its target. While the player looks for a new one, the old one steps back.</summary>
     void Told(int ship, bool chosen, bool asked, float strong)
     {
-        var order = OrderOf(ship); if (order == null || !_ways) return; var plan = PlanOf(ship); var here = _s.Ships[ship].Flight.Place(_clock);
+        var order = OrderOf(ship); if (order == null || !_ways && !Shows1) return; var plan = PlanOf(ship); var here = _s.Ships[ship].Flight.Place(_clock);
         if (plan != null) Fading(plan, ship, order, false, strong); if (plan != null && Without(ship) == 0) { if (order.Kind != Rules.SpaceOrderKind.Attack && order.Kind != Rules.SpaceOrderKind.Escort) Rest(plan, ship, chosen && !asked, strong); }
         else if ((plan != null || _newest.ContainsKey(ship) || _awaits.Contains(ship)) && End(ship) is { } end) { Lies(ship, end.At, end.Nose, null, chosen && !asked, strong); if (plan == null && _real - _sent.GetValueOrDefault(ship, _real) > Late) _turning.Add(Beside(ship, end.At)); } // the outline is there with the click, its way as soon as it is found
         if (Retreats(ship)) Points(order, plan, Without(ship), chosen && !asked && strong > Back); else if (order.Leader < 0) Points(Left(ship), ship, chosen && !asked && strong > Back, Without(ship));
@@ -347,7 +347,7 @@ public partial class SpaceCommand
 
     void Aids(SpaceHost.Way w, float lit)
     {
-        var at = Place(w.Plan.Rest); var me = _view.Ship(w.Order.Ship); if (me == null) return; if (_sights && w.Sight.Count > 2) _ink.Line(w.Sight.Select(p => SpaceLog.Place(p.X, p.Y)).ToArray(), Pale * (0.6f * lit), 1.2f, true); foreach (var l in w.Lines) Fire(l, at, Deg(w.Plan.Rest.H), w.Order.Ship, lit);
+        var at = Place(w.Plan.Rest); var me = _view.Ship(w.Order.Ship); if (me == null) return; if ((_sights || Shows1) && w.Sight.Count > 2) _ink.Line(w.Sight.Select(p => SpaceLog.Place(p.X, p.Y)).ToArray(), Pale * (0.6f * lit), 1.2f, true); foreach (var l in w.Lines) Fire(l, at, Deg(w.Plan.Rest.H), w.Order.Ship, lit);
     }
 
     /// <summary>One line for an enemy in sight, a paler one to where a lost enemy was seen last: blue when the ship could shoot it from there, orange when it could be shot there. Whole when the shots hurt, dotted when they reach and do nothing; when a rock stops them the line ends there with a short bar.</summary>

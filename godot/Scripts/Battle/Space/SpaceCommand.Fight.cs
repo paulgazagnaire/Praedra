@@ -15,7 +15,7 @@ public partial class SpaceCommand
     float _touchedAt = -99, _movedAt = -99, _gaveAt = -99; // when a hand was last on the camera, the pointer last moved, the last order was given
     float _slides, _slidesAt = -99, _backUntil = -99; const float OneGesture = 0.5f; // how far the fingers have slid or pinched in this gesture, and when last; until when the picture of before is on its way back; seconds without fingers after which a new gesture begins
     /// <summary>For the checks: the game keeps the fight in the picture, and the wreck it shows (-1: none).</summary>
-    public bool Keeps => _ours; public int Wreck => _wreck;
+    public bool Keeps => _ours; public int Wreck => _wreck; /* for the checks: what the pointer lies on */ public string PointerOn => $"pane {Array.FindIndex(_panes, p => p.On && p.Box.HasPoint(Pointer))}, mark {_edgeOver}, ship {_under}, wreck {_wreck}, menu {MenuUp}, over {Over}";
 
     /// <summary>Fingers, wheel or keys want to move the picture; share: by how much of its width. Whether they may. A tap with two fingers often slides a little: while the game has the camera that is no hand on it, and the picture stays. A hand on the picture of a wreck brings back the one from before.</summary>
     bool Touches(float share = 1)

@@ -114,6 +114,6 @@ public partial class SpaceCommand
     {
         if (Over) return; if (_page != null) { _page.QueueFree(); _page = null; GrabFocus(); _host.Paused = !_ranOn; Where(); return; } // it goes on if it was running when he opened the page
         _ranOn = !_host.Paused; _host.Paused = true; var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); foreach (var (text, does) in new (string, Action)[] { ("Back to the battle", ToggleControls), ("Again", () => Again?.Invoke()), ("Leave the battle", () => New?.Invoke()) }) { var b = SpaceHelp.Square(text, does); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; keys.AddChild(b); }
-        AddChild(_page = SpaceHelp.Middle(SpaceHelp.Controls(keys), () => Tall));
+        var under = new VBoxContainer(); under.AddThemeConstantOverride("separation", 0); under.AddChild(Switches()); under.AddChild(keys); AddChild(_page = SpaceHelp.Middle(SpaceHelp.Controls(under), () => Tall));
     }
 }

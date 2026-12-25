@@ -1,0 +1,40 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+
+namespace PraedraViewer.Battle.Space;
+
+// Groups of ships under one number (the board of the big night): Shift with a number key keeps the chosen ships under it, the number alone brings them back, once more goes to them. The number stands small at their icons in the list.
+// Until something else is kept there a number is the ship that has it in the list. Keeping that ship alone under its own number gives it back.
+public partial class SpaceCommand
+{
+    const float KeptSays = 1.6f; // seconds the pointer says what was kept
+    readonly int[][] _groups = new int[9][]; (int Number, float Until) _kept = (-1, 0);
+    int[] Group(int n) => _groups[n]?.Where(Mine).ToArray() ?? [];
+
+    /// <summary>The living ships that a number key brings.</summary>
+    public int[] Crew(int n) => n is < 0 or > 8 ? [] : Group(n) is { Length: > 0 } kept ? kept : n < _numbered.Length && Mine(_numbered[n]) ? [_numbered[n]] : [];
+    /// <summary>The numbers a ship is kept under, besides its own.</summary>
+    public IEnumerable<int> KeptAs(int ship) => Enumerable.Range(0, 9).Where(n => _groups[n] is { } g && g.Contains(ship) && Mine(ship));
+    /// <summary>Whether a ship's own number still brings that ship.</summary>
+    bool Answers(int n) => n < 9 && Group(n).Length == 0;
+
+    bool Numbered(int n, bool keep)
+    {
+        if (keep)
+        {
+            var those = _chosen.Where(Mine).ToArray(); if (those.Length == 0) { Refuse("Choose ships first", Pointer); return true; }
+            _groups[n] = n < _numbered.Length && those.Length == 1 && those[0] == _numbered[n] ? null : those; _kept = (n, _real + KeptSays); return true;
+        }
+        var crew = Crew(n); if (crew.Length == 0) return false; Restores(true); if (_chosen.Count == crew.Length && crew.All(_chosen.Contains)) Follow(); else Choose(crew); return true;
+    }
+
+    (string, string, bool)? KeptWords() => _kept.Number < 0 || _real > _kept.Until ? null : ($"Number {_kept.Number + 1}", Crew(_kept.Number).Length is var many && many == 1 ? "is this ship" : $"brings these {many} ships", false);
+
+    static readonly string[] Digits = ["010110010010111", "111001111100111", "111001111001111", "101101111001001", "111100111001111", "111100111101111", "111001001010010", "111101111101111", "111101111001111"]; // 3 by 5, in the size of an icon's own points
+    void KeptMarks(SpacePane p, int ship, float x, float y)
+    {
+        foreach (int n in KeptAs(ship).Take(2)) { for (int i = 0; i < 15; i++) if (Digits[n][i] == '1') p.Fill(x + i % 3 * 2, y + i / 3 * 2, 2, 2, n == _kept.Number && _real < _kept.Until || _chosen.Contains(ship) ? Bright : Ui.You); y += 13; }
+    }
+}
