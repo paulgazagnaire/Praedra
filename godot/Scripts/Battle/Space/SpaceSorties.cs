@@ -38,6 +38,9 @@ public sealed class SpaceSorties
         for (; _downs < _log.Downs.Count; _downs++) { var (at, unit) = _log.Downs[_downs]; if (_out[unit - _ships] is { } now) { now.Q.Dead = at; _out[unit - _ships] = null; } }
     }
 
+    /// <summary>The squadron as it is drawn now, null while it is aboard: where it is in the picture (Way) is not where the rules have it while it leaves a door or comes home.</summary>
+    public SpaceSquadron Of(int unit) => _out[unit - _ships]?.Q;
+
     void Leaves(int unit, float at, bool door)
     {
         var u = _log.Units[unit]; var f = _f[unit]; var o = new Sortie { Unit = unit, Carrier = u.Carrier }; if (door && u.Carrier >= 0 && _k[u.Carrier].Doors is { Length: > 0 } doors) o.Door = doors[_nth[unit - _ships] % doors.Length];

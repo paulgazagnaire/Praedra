@@ -53,6 +53,8 @@ public partial class SpaceScene
     IEnumerable<ShaderMaterial> Hulls => _all.Select(q => q.Hull).Concat(_wreckage.SelectMany(w => w.Hull));
 
     /// <summary>A battle that is being fought: the log has one tick more.</summary>
+    /// <summary>A squadron as it is drawn now (unit: its number behind the ships); null while it is aboard.</summary>
+    public SpaceSquadron Squadron(int unit) => _sorties?.Of(unit);
     public void Grow() { for (int i = _log.Ships.Length; i < _log.Units.Length; i++) _flights[i].Grow(_log.Rows[i][^1], _log.Ahead(i)); _war.Grow(_log); _sorties?.Grow(); }
 
     void War(float t)
