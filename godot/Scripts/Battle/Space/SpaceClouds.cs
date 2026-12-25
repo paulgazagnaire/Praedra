@@ -23,9 +23,33 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
     public Shape Form { get; init; } = Shape.Billow;
     /// <summary>The heads it is drawn from, where the circles of the rules are too few and too big to look like a cloud: smaller rounds that fill these circles and reach nowhere out of them. Empty: the circles themselves.</summary>
     public (float X, float Z, float R)[] Heads { get; init; } = [];
+    /// <summary>Heads for a chain of the rules' circles, which would stand there as balls on a string: in each circle its body and three smaller ones to the sides, and between two circles that touch one that fills the notch.
+    /// None reaches more than 95 m out of the circles.</summary>
+    public static (float X, float Z, float R)[] Filled((float X, float Z, float R)[] rounds)
+    {
+        var all = new List<(float X, float Z, float R)>();
+        for (int i = 0; i < rounds.Length; i++)
+        {
+            var (x, z, r) = rounds[i]; float from = SpaceLook.Hash(i, 1, 660) * Mathf.Tau; all.Add((x, z, r * 0.68f));
+            for (int k = 0; k < 3; k++) { float a = from + (k + 0.5f * SpaceLook.Hash(i, 2 + k, 660)) * Mathf.Tau / 3, small = 0.42f + 0.20f * SpaceLook.Hash(i, 5 + k, 660), rim = (1.04f - small) * r; all.Add((x + rim * MathF.Cos(a), z + rim * MathF.Sin(a), r * small)); }
+            for (int j = 0; j < i; j++)
+            {
+                var (X, Z, R) = rounds[j]; float far = new Vector2(X - x, Z - z).Length(); if (far >= r + R || far < Math.Abs(R - r) + 1) continue;
+                float at = (far * far + r * r - R * R) / (2 * far), half = MathF.Sqrt(Math.Max(0, r * r - at * at)); all.Add((x + (X - x) * at / far, z + (Z - z) * at / far, Math.Min(half + 95, Math.Min(r, R) * 0.9f)));
+            }
+        }
+        return all.ToArray();
+    }
     internal (float X, float Z, float R)[] Drawn => Heads.Length > 0 ? Heads : Rounds;
     /// <summary>How far it stands up over the ships' plane, how far down it reaches (metres), and how much its heads differ in height (0 to 1).</summary>
     public float High { get; init; } = 337.5f; public float Down { get; init; } = 290; public float Uneven { get; init; } = 0.3f;
+    /// <summary>A bank that is a tower here and a low, ragged rest there: how high it stands over each of its rounds, as a share of High. Empty: everywhere the same, but for Uneven.</summary>
+    public float[] Tops { get; init; } = [];
+    internal float Top(float x, float z) => Tops.Length == 0 ? 1 : Tops[Enumerable.Range(0, Rounds.Length).MinBy(i => new Vector2(Rounds[i].X - x, Rounds[i].Z - z).Length() / Rounds[i].R)];
+    /// <summary>How far down its foot dissolves into the haze under the field: 0 not at all, 1 up to the ships' plane.</summary>
+    public float Loose { get; init; }
+    /// <summary>How much its shaded side shows its heads: 0 the old way, 1 each spot is as light as the piece of sky it sees, so that the clefts lie dark. Only for a cloud without stars of its own.</summary>
+    public float Sky { get; init; }
     /// <summary>In full sun where it is thick, and where it is thin; the body in its own shade; what is left in the deepest folds.</summary>
     public Vector3? Lit { get; init; } public Vector3? Edge { get; init; } public Vector3? Body { get; init; } public Vector3? Deep { get; init; }
     public Star[] Stars { get; init; } = [];
@@ -42,7 +66,7 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
     /// <summary>Another number, other bulges.</summary>
     public int Seed { get; init; }
 
-    public bool Same(CloudLook o) => Rounds.SequenceEqual(o.Rounds) && Heads.SequenceEqual(o.Heads) && Stars.SequenceEqual(o.Stars) && this with { Rounds = o.Rounds, Heads = o.Heads, Stars = o.Stars } == o;
+    public bool Same(CloudLook o) => Rounds.SequenceEqual(o.Rounds) && Heads.SequenceEqual(o.Heads) && Tops.SequenceEqual(o.Tops) && Stars.SequenceEqual(o.Stars) && this with { Rounds = o.Rounds, Heads = o.Heads, Tops = o.Tops, Stars = o.Stars } == o;
     public CloudLook Wide() { const float P = SpaceMap.WidePlaces, S = SpaceMap.WideSizes; (float, float, float)[] Out((float X, float Z, float R)[] all) => all.Select(r => (r.X * P, r.Z * P, r.R * S)).ToArray(); return this with { Rounds = Out(Rounds), Heads = Out(Heads), Stars = Stars.Select(s => s with { X = s.X * P, Z = s.Z * P, Reach = s.Reach * S }).ToArray() }; }
     /// <summary>With the colours it does not name taken from the gas it stands in.</summary>
     internal CloudLook In(GasLook gas) { gas ??= new(); var c = gas.Middle.Lerp(gas.Bright, 0.72f); return this with { Lit = Lit ?? c * 4.2f + Vector3.One * 0.015f, Edge = Edge ?? c * 2.6f, Body = Body ?? c * 0.62f, Deep = Deep ?? c * 0.16f }; }
@@ -72,13 +96,13 @@ public partial class SpaceClouds : Node3D
         const int N = 768; float span = SpaceBake.Span * U; var glow = new Vector4[N * N]; float Far(CloudLook l, float x, float z) { float s = 0; foreach (var r in l.Rounds) s += MathF.Exp(-(new Vector2(x - r.X, z - r.Z).Length() - r.R) / 160); return -160 * MathF.Log(s + 1e-9f); }
         var haze = SkyNoise.Paint(N, N, false, (u, v) =>
         {
-            float x = (u - 0.5f) * span, z = (v - 0.5f) * span, a = x / 900, b = z / 900, wx = SkyNoise.Layers(a, b, 1.3f, 4) - 0.5f, wz = SkyNoise.Layers(a, b, 8.3f, 4) - 0.5f; x += 1100 * wx; z += 1100 * wz; float thread = SkyNoise.Threads(x / 620, z / 620, 4.1f, 5), all = 0; Vector3 colour = Vector3.Zero, light = Vector3.Zero; float weight = 1e-5f;
+            float x = (u - 0.5f) * span, z = (v - 0.5f) * span, a = x / 900, b = z / 900, wx = SkyNoise.Layers(a, b, 1.3f, 4) - 0.5f, wz = SkyNoise.Layers(a, b, 8.3f, 4) - 0.5f; x += 1100 * wx; z += 1100 * wz; float thread = SkyNoise.Threads(x / 620, z / 620, 4.1f, 5), all = 0, mist = 0; Vector3 colour = Vector3.Zero, light = Vector3.Zero; float weight = 1e-5f;
             foreach (var l in looks)
             {
-                float far = Far(l, x, z), much = MathF.Exp(-Math.Max(far + 60, 0) / 330) * Math.Min(1, l.Thick); if (l.Wind != Vector2.Zero) { var d = l.Wind * 420; float along = (x * l.Wind.X + z * l.Wind.Y) / 2600, across = (x * l.Wind.Y - z * l.Wind.X) / 420; for (int k = 1; k <= 7; k++) much = Math.Max(much, MathF.Exp(-Math.Max(Far(l, x - d.X * k, z - d.Y * k) + 200, 0) / 200) * (1 - k / 8f) * Math.Min(1, 1.6f * SkyNoise.Threads(along, across, 7.7f, 4))); } if (much > 0.004f) { all = Math.Max(all, much); colour += (l.Edge!.Value * 0.7f + l.Lit!.Value * 0.3f) * much; weight += much; }
+                float far = Far(l, x, z), much = MathF.Exp(-Math.Max(far + 60, 0) / (330 - 130 * l.Loose)) * Math.Min(1, l.Thick) * (1 + 0.7f * l.Loose); if (l.Wind != Vector2.Zero) { var d = l.Wind * 420; float along = (x * l.Wind.X + z * l.Wind.Y) / 2600, across = (x * l.Wind.Y - z * l.Wind.X) / 420; for (int k = 1; k <= 7; k++) much = Math.Max(much, MathF.Exp(-Math.Max(Far(l, x - d.X * k, z - d.Y * k) + 200, 0) / 200) * (1 - k / 8f) * Math.Min(1, 1.6f * SkyNoise.Threads(along, across, 7.7f, 4))); } if (much > 0.004f) { all = Math.Max(all, much); mist = Math.Max(mist, l.Loose * much); colour += (l.Edge!.Value * 0.7f + l.Lit!.Value * (0.3f - 0.20f * l.Loose)) * much; weight += much; }
                 foreach (var s in l.Stars) { float r = new Vector2(x - s.X, z - s.Z).Length() / s.Reach; light += s.Colour * (Math.Clamp(1.9f - r, 0, 1) / (1 + 5 * r * r)); }
             }
-            int i = (int)(v * N) * N + (int)(u * N); glow[i] = new(light.X, light.Y, light.Z, 0); colour /= weight; return new(MathF.Sqrt(colour.X), MathF.Sqrt(colour.Y), MathF.Sqrt(colour.Z), Math.Clamp(all * (0.25f + 1.5f * thread) * (0.55f + 0.9f * SkyNoise.Layers(a * 1.7f, b * 1.7f, 6.6f, 4)), 0, 1));
+            int i = (int)(v * N) * N + (int)(u * N); glow[i] = new(light.X, light.Y, light.Z, 0); colour /= weight; return new(MathF.Sqrt(colour.X), MathF.Sqrt(colour.Y), MathF.Sqrt(colour.Z), Math.Clamp(all * Mathf.Lerp(0.25f + 1.5f * thread, 0.62f + 0.5f * thread, Math.Min(1, mist)) * (0.55f + 0.9f * SkyNoise.Layers(a * 1.7f, b * 1.7f, 6.6f, 4)), 0, 1));
         });
         return (haze, SkyNoise.Paint(N, N, false, (u, v) => glow[(int)(v * N) * N + (int)(u * N)] * 0.5f));
     }
@@ -87,13 +111,18 @@ public partial class SpaceClouds : Node3D
 
     static Block Make(CloudLook look, Vector3 sun)
     {
-        var balls = look.Drawn.Select((c, i) => (At: new Vector2(c.X / U, c.Z / U), R: c.R / U, Tall: 1 + look.Uneven * (2 * SpaceLook.Hash(i, 5, 620 + look.Seed) - 1.1f))).ToArray(); float up = look.High / U, down = Math.Min(look.Down / U, -Gas + 3), room = Rim + 2.5f;
-        var low = new Vector3(balls.Min(b => b.At.X - b.R) - room, -down, balls.Min(b => b.At.Y - b.R) - room); var high = new Vector3(balls.Max(b => b.At.X + b.R) + room, up * 1.45f + 1, balls.Max(b => b.At.Y + b.R) + room);
+        var balls = look.Drawn.Select((c, i) => (At: new Vector2(c.X / U, c.Z / U), R: c.R / U, Tall: look.Top(c.X, c.Z) * (1 + look.Uneven * (2 * SpaceLook.Hash(i, 5, 620 + look.Seed) - 1.1f)))).ToArray(); float up = look.High / U, down = Math.Min(look.Down / U, -Gas + 3), room = Rim + 2.5f;
+        var low = new Vector3(balls.Min(b => b.At.X - b.R) - room, -down, balls.Min(b => b.At.Y - b.R) - room); var high = new Vector3(balls.Max(b => b.At.X + b.R) + room, up * Math.Max(1.45f, balls.Max(b => b.Tall) * 1.3f) + 1, balls.Max(b => b.At.Y + b.R) + room);
         { var w = look.Wind * Veils; foreach (var b in balls) { var e = b.At + w * b.R; low.X = Math.Min(low.X, e.X - b.R * 0.8f); low.Z = Math.Min(low.Z, e.Y - b.R * 0.8f); high.X = Math.Max(high.X, e.X + b.R * 0.8f); high.Z = Math.Max(high.Z, e.Y + b.R * 0.8f); } }
         Vector3 at = (low + high) / 2, half = (high - low) / 2; float cell = Math.Max(0.45f, MathF.Pow(half.X * half.Y * half.Z * 8 / (look.Form == CloudLook.Shape.Heap ? 2 * Voxels : Voxels), 1 / 3f)); int nx = (int)MathF.Ceiling(half.X * 2 / cell), ny = (int)MathF.Ceiling(half.Y * 2 / cell), nz = (int)MathF.Ceiling(half.Z * 2 / cell);
         var d = new float[nx * ny * nz]; Vector3 Spot(int x, int y, int z) => low + new Vector3((x + 0.5f) / nx, (y + 0.5f) / ny, (z + 0.5f) / nz) * (high - low); var turned = Turned(look.Seed); var stars = look.Stars.Select(s => (At: Place(s.X, s.Z, s.Up), s.Colour, Reach: s.Reach / U)).ToArray();
-        Parallel.For(0, nz, z => { for (int y = 0; y < ny; y++) for (int x = 0; x < nx; x++) d[(z * ny + y) * nx + x] = Thick(Spot(x, y, z), balls, look, up, down, turned); });
+        Parallel.For(0, nz, z => { for (int x = 0; x < nx; x++) { var over = Above(Spot(x, 0, z), balls, look); for (int y = 0; y < ny; y++) d[(z * ny + y) * nx + x] = Thick(Spot(x, y, z), over, look, up, down, turned); } });
         float Read(Vector3 p) { int x = (int)((p.X - low.X) / (high.X - low.X) * nx), y = (int)((p.Y - low.Y) / (high.Y - low.Y) * ny), z = (int)((p.Z - low.Z) / (high.Z - low.Z) * nz); return p.X < low.X || p.Y < low.Y || p.Z < low.Z || x >= nx || y >= ny || z >= nz ? 0 : Math.Clamp(d[(z * ny + y) * nx + x] * look.Hard, 0, 1); }
+        float Between(Vector3 p) // the same between the spots: a ray that grazes a slope would find stairs in it, and their shadows look like the grain of wood
+        {
+            float fx = Math.Clamp((p.X - low.X) / (high.X - low.X) * nx - 0.5f, 0, nx - 1.01f), fy = Math.Clamp((p.Y - low.Y) / (high.Y - low.Y) * ny - 0.5f, 0, ny - 1.01f), fz = Math.Clamp((p.Z - low.Z) / (high.Z - low.Z) * nz - 0.5f, 0, nz - 1.01f); int x = (int)fx, y = (int)fy, z = (int)fz, i = (z * ny + y) * nx + x, up1 = nx, far1 = nx * ny; fx -= x; fy -= y; fz -= z;
+            float a = d[i] + (d[i + 1] - d[i]) * fx, b = d[i + up1] + (d[i + up1 + 1] - d[i + up1]) * fx, c = d[i + far1] + (d[i + far1 + 1] - d[i + far1]) * fx, e = d[i + far1 + up1] + (d[i + far1 + up1 + 1] - d[i + far1 + up1]) * fx; a += (b - a) * fy; c += (e - c) * fy; return Math.Clamp((a + (c - a) * fz) * look.Hard, 0, 1);
+        }
         var skip = Skip(d, nx, ny, nz, cell); var slices = new byte[nz][];
         Parallel.For(0, nz, z =>
         {
@@ -101,8 +130,9 @@ public partial class SpaceClouds : Node3D
             for (int y = 0; y < ny; y++) for (int x = 0; x < nx; x++)
             {
                 int i = (z * ny + y) * nx + x, o = (y * nx + x) * 4; b[o] = (byte)Math.Clamp((d[i] * 0.4f + 0.5f) * 255 + 0.5f, 0, 255); b[o + 3] = (byte)Math.Clamp(skip[i] / SkipMost * 255, 0, 255); if (d[i] < -0.5f) continue;
-                var p = Spot(x, y, z); float od = 0; for (int k = 0; k < 10; k++) od += Read(p + sun * (0.4f + 0.95f * k)) * 0.95f;
+                var p = Spot(x, y, z); float od = 0; for (int k = 0; k < 10; k++) { var q = p + sun * (0.4f + 0.95f * k); od += (k < 5 && d[i] < 0.8f ? Between(q) : Read(q)) * 0.95f; }
                 b[o + 1] = (byte)Math.Clamp((MathF.Exp(-od * 0.95f) * 0.78f + MathF.Exp(-od * 0.24f) * 0.22f) * 255, 0, 255);
+                if (look.Sky > 0 && stars.Length == 0) { if (d[i] > 0.75f) continue; float open = 0; foreach (var way in Ways) { float o2 = 0; for (int k = 0; k < 5; k++) o2 += Read(p + way * (1.9f + 2.1f * k)) * 2.1f; open += MathF.Exp(-o2 * 0.30f); } b[o + 2] = (byte)Math.Clamp(open / Ways.Length * 255 + 0.5f, 0, 255); continue; }
                 float glow = 0; foreach (var s in stars)
                 {
                     var e = s.At - p; float far = e.Length(); if (far > s.Reach * 2.2f) continue; float thick = 0; for (int k = 0; k < 7; k++) thick += Read(p + e * ((k + 0.5f) / 7)); thick *= far / 7; float r = far / s.Reach;
@@ -111,9 +141,27 @@ public partial class SpaceClouds : Node3D
                 b[o + 2] = (byte)Math.Clamp(MathF.Sqrt(Math.Min(1, glow)) * 255 + 0.5f, 0, 255);
             }
         });
-        var a = new Godot.Collections.Array<Image>(); foreach (var s in slices) a.Add(Image.CreateFromData(nx, ny, false, Image.Format.Rgba8, s)); var fog = new ImageTexture3D(); fog.Create(Image.Format.Rgba8, nx, ny, nz, false, a); return new Block(look, fog, at, half, d, new(nx, ny, nz));
+        Smooth(slices, d, nx, ny, nz); var a = new Godot.Collections.Array<Image>(); foreach (var s in slices) a.Add(Image.CreateFromData(nx, ny, false, Image.Format.Rgba8, s)); var fog = new ImageTexture3D(); fog.Create(Image.Format.Rgba8, nx, ny, nz, false, a); return new Block(look, fog, at, half, d, new(nx, ny, nz));
     }
 
+    /// <summary>The finished light, evened out with its neighbours, or a slope shows the grid it was worked out on.</summary>
+    static void Smooth(byte[][] slices, float[] d, int nx, int ny, int nz)
+    {
+        for (int way = 0; way < 3; way++)
+        {
+            var from = slices.Select(s => (byte[])s.Clone()).ToArray(); int w = way;
+            Parallel.For(0, nz, z =>
+            {
+                for (int y = 0; y < ny; y++) for (int x = 0; x < nx; x++)
+                {
+                    int i = (z * ny + y) * nx + x, o = (y * nx + x) * 4; if (d[i] < -0.5f) continue; int g = 2 * from[z][o + 1], b = 2 * from[z][o + 2], n = 2;
+                    for (int by = -1; by <= 1; by += 2) { int X = x + (w == 0 ? by : 0), Y = y + (w == 1 ? by : 0), Z = z + (w == 2 ? by : 0); if (X < 0 || Y < 0 || Z < 0 || X >= nx || Y >= ny || Z >= nz || d[(Z * ny + Y) * nx + X] < -0.5f) continue; int q = (Y * nx + X) * 4; g += from[Z][q + 1]; b += from[Z][q + 2]; n++; }
+                    slices[z][o + 1] = (byte)((g + n / 2) / n); slices[z][o + 2] = (byte)((b + n / 2) / n);
+                }
+            });
+        }
+    }
+    static readonly Vector3[] Ways = [Vector3.Up, new Vector3(0.80f, 0.55f, 0.24f).Normalized(), new Vector3(-0.24f, 0.55f, 0.80f).Normalized(), new Vector3(-0.80f, 0.55f, -0.24f).Normalized(), new Vector3(0.24f, 0.55f, -0.80f).Normalized()];
     /// <summary>For every spot how far it is to the nearest one with cloud in it (units, a little less): the picture may jump that far.</summary>
     static float[] Skip(float[] d, int nx, int ny, int nz, float cell)
     {
@@ -142,17 +190,19 @@ public partial class SpaceClouds : Node3D
     /// <summary>How thick the cloud is at a place, before it is cut off at 0: a body as wide as its circles, flat below and domed above, with a structure of its kind on it. The structure moves its edge by no
     /// more than about 100 m.</summary>
     const float Veils = 2.6f; // so many times its radius a round's veil blows off
-    static float Thick(Vector3 p, (Vector2 At, float R, float Tall)[] balls, CloudLook look, float up, float down, Basis[] turned)
+    /// <summary>What all spots over one place of the ground share: how deep it lies in the rounds (Sum), the nearest middle (in shares of its radius), how tall they are, how far it lies in the lee of one.</summary>
+    static (float Sum, float Mid, float Tall, float Lee) Above(Vector3 p, (Vector2 At, float R, float Tall)[] balls, CloudLook look)
     {
-        float sum = 0, mid = 9, tall = 0; foreach (var (at, r0, t0) in balls) { float u = new Vector2(p.X - at.X, p.Z - at.Y).Length() / r0, w0 = MathF.Exp(Math.Min((1 - u) * r0, 40)); mid = Math.Min(mid, u); sum += w0; tall += w0 * t0; }
-        float torn = look.Wind.Length(), veil = -1.2f; var way = torn > 0 ? look.Wind / torn : Vector2.Zero;
-        if (torn > 0 && Math.Abs(p.Y) < 9)
-        {
-            float lee = 0; foreach (var (at, r0, _) in balls) { var e = (new Vector2(p.X, p.Z) - at) / r0; float along = e.Dot(way), across = e.Cross(way); if (along <= 0 || along > Veils) continue; float wide = 0.92f - 0.26f * along; lee = Math.Max(lee, MathF.Exp(-across * across / (wide * wide) * 1.6f) * (1 - along / Veils)); }
-            if (lee > 0.02f) { float a = p.X * way.X + p.Z * way.Y, c = p.X * way.Y - p.Z * way.X; var s = new Vector3(a * 0.020f, p.Y * 0.11f, c * 0.115f + 0.5f * SkyNoise.N3(new Vector3(a * 0.05f, 3, c * 0.05f))) + Vector3.One * look.Seed * 3.7f; float t = 0.55f * Thread(s) + 0.45f * Thread(s * 2.3f + Vector3.One * 5); veil = -0.30f + torn * lee * (0.10f + 0.62f * t) - p.Y * p.Y * 0.006f; }
-        }
+        float sum = 0, mid = 9, tall = 0, lee = 0, torn = look.Wind.Length(); foreach (var (at, r0, t0) in balls) { float u = new Vector2(p.X - at.X, p.Z - at.Y).Length() / r0, w0 = MathF.Exp(Math.Min((1 - u) * r0, 40)); mid = Math.Min(mid, u); sum += w0; tall += w0 * t0; }
+        if (torn > 0) { var way = look.Wind / torn; foreach (var (at, r0, _) in balls) { var e = (new Vector2(p.X, p.Z) - at) / r0; float along = e.Dot(way), across = e.Cross(way); if (along <= 0 || along > Veils) continue; float wide = 0.92f - 0.26f * along; lee = Math.Max(lee, MathF.Exp(-across * across / (wide * wide) * 1.6f) * (1 - along / Veils)); } }
+        return (sum, mid, tall, lee);
+    }
+    static float Thick(Vector3 p, (float Sum, float Mid, float Tall, float Lee) over, CloudLook look, float up, float down, Basis[] turned)
+    {
+        var (sum, mid, tall, lee) = over; float torn = look.Wind.Length(), veil = -1.2f; var way = torn > 0 ? look.Wind / torn : Vector2.Zero;
+        if (lee > 0.02f && Math.Abs(p.Y) < 9) { float a = p.X * way.X + p.Z * way.Y, c = p.X * way.Y - p.Z * way.X; var s = new Vector3(a * 0.020f, p.Y * 0.11f, c * 0.115f + 0.5f * SkyNoise.N3(new Vector3(a * 0.05f, 3, c * 0.05f))) + Vector3.One * look.Seed * 3.7f; float t = 0.55f * Thread(s) + 0.45f * Thread(s * 2.3f + Vector3.One * 5); veil = -0.30f + torn * lee * (0.10f + 0.62f * t) - p.Y * p.Y * 0.006f; }
         up *= sum > 1e-12f ? tall / sum : 1;
-        float outside = -MathF.Log(sum + 1e-30f), edge = Math.Max(0, 1 + outside / Rim), y = p.Y > 0 ? p.Y / up : p.Y / down * 0.7f; bool tower = look.Form == CloudLook.Shape.Tower;
+        float outside = -MathF.Log(sum + 1e-30f), edge = Math.Max(0, 1 + outside / Rim - (p.Y < 0 ? look.Loose * 0.45f * SkyNoise.Step(0, 0.7f, -p.Y / down) : 0)), y = p.Y > 0 ? p.Y / up : p.Y / down * 0.7f; bool tower = look.Form == CloudLook.Shape.Tower;
         float dome = tower ? 0.05f : 0.12f, r = MathF.Sqrt(edge * edge + dome * mid * mid + y * y); if (r > 1.9f) return Math.Max(veil, -1.2f);
         p = (p + new Vector3(look.Seed * 7.3f, 0, look.Seed * 3.1f)) * (look.Coarse * 0.15f); if (torn > 0) { var w3 = new Vector3(way.X, 0, way.Y); p -= w3 * (p.Dot(w3) * 0.62f * torn); } if (look.Form == CloudLook.Shape.Wisp) p.Y *= 0.8f; Vector3 T(int i) => turned[i] * p; var one = Vector3.One;
         var w = 0.5f * new Vector3(SkyNoise.N3(T(0) * 1.4f), SkyNoise.N3(T(1) * 1.4f + one * 3), SkyNoise.N3(T(2) * 1.4f + one * 7)); p += look.Form == CloudLook.Shape.Wisp ? w * 1.5f : look.Form == CloudLook.Shape.Heap ? w * 1.6f : w; float rough = look.Form == CloudLook.Shape.Heap ? 0.4f + 1.4f * SkyNoise.Step(0.32f, 0.68f, SkyNoise.N3(T(7) * 0.9f + one * 21)) : 1; // many small heads here, few there: the same size of them everywhere looks like coral
@@ -163,7 +213,7 @@ public partial class SpaceClouds : Node3D
             CloudLook.Shape.Heap => SkyNoise.N3(T(0) * 0.6f + one * 11) * W(0.36f, 0.22f) + Puffs(T(3) * 1.15f) * W(0.32f, 0.28f) + rough * (Puffs(T(4) * 2.7f + one * 4) * W(0.15f, 0.26f) + Puffs(T(5) * 6 + one * 9) * W(0.08f, 0.14f) + Puffs(T(6) * 12.3f + one * 2) * W(0.03f, 0.05f)) + (1 - rough) * W(0.12f, 0.20f) + W(0.05f, 0),
             _ => SkyNoise.N3(T(0) * 0.8f + one * 11) * W(0.34f, 0.18f) + Puffs(T(3) * 1.5f) * W(0.30f, 0.24f) + Puffs(T(4) * 3.4f + one * 4) * W(0.13f, 0.34f) + Puffs(T(5) * 7 + one * 9) * W(0.06f, 0.18f) + Puffs(T(6) * 12.3f + one * 2) * W(0.03f, 0.05f) + W(0.06f, 0),
         };
-        float bulge = (n - 0.50f) * 1.75f, v = 1.14f - r + W(bulge, Math.Clamp(bulge * (1 + 0.5f * torn), -0.34f - 0.22f * torn, 0.42f));
+        float low = look.Tops.Length > 0 && sum > 1e-12f ? Math.Clamp(1 - tall / sum, 0, 0.6f) : 0; /* a head is as big on a tower as elsewhere: measured by the tower's height it would come off its top in crumbs */ float bulge = (n - 0.50f) * (1.75f + 1.2f * low) * (1 + (Math.Min(1, 12.5f / up) - 1) * y * y / Math.Max(r * r, 0.01f)), v = 1.14f - r + W(bulge, Math.Clamp(bulge * (1 + 0.5f * torn), -0.34f - 0.22f * torn, 0.42f));
         return Math.Max(v, veil);
     }
 
@@ -229,7 +279,7 @@ public partial class SpaceClouds : Node3D
     {
         var l = b.Look; m.Put("block", b.Fog); m.Put("fine_map", SkyNoise.Fine); m.Put("at", b.At); m.Put("half_size", b.Half); m.Put("hard", l.Hard); m.Put("grain", l.Grain); m.Put("wind", l.Wind); m.Put("thick", l.Thick);
         m.Put("lit", l.Lit!.Value); m.Put("edge", l.Edge!.Value); m.Put("body", l.Body!.Value); m.Put("deep", l.Deep!.Value); m.Put("bolt", l.Bolt); m.Put("threads", l.Form == CloudLook.Shape.Wisp ? 1f : 0f);
-        var glow = l.Stars.Length == 0 ? Vector3.Zero : l.Stars.Aggregate(Vector3.Zero, (a, s) => a + s.Colour) / l.Stars.Length; m.Put("glow", glow); m.Put("up", l.High / U);
+        var glow = l.Stars.Length == 0 ? Vector3.Zero : l.Stars.Aggregate(Vector3.Zero, (a, s) => a + s.Colour) / l.Stars.Length; m.Put("glow", glow); m.Put("up", l.High / U); m.Put("loose", l.Loose); m.Put("sky", l.Stars.Length == 0 ? l.Sky : 0f); m.Put("down", Math.Min(l.Down / U, -Gas + 3));
     }
 
     /// <summary>Which parts are on (<see cref="SpaceLook.Shader"/>).</summary>
@@ -259,7 +309,7 @@ public partial class SpaceClouds : Node3D
     {
         var l = b.Look; if (l.Lightning <= 0) return default; float every = 60 / l.Lightning; int n = (int)MathF.Floor(t / every); float from = (n + 0.75f * Roll(n, 1, 900 + cloud)) * every, age = t - from; if (age < 0 || age > 0.7f) return default;
         float bright = 0; int strokes = 2 + (int)(2.99f * Roll(n, 2, 900 + cloud)); for (int i = 0; i < strokes; i++) { float a = age - i * (0.07f + 0.09f * Roll(n, 3 + i, 900 + cloud)); if (a >= 0) bright = Math.Max(bright, MathF.Exp(-a * 11) * (0.55f + 0.45f * Roll(n, 9 + i, 900 + cloud))); }
-        var c = l.Rounds[(int)(Roll(n, 20, 900 + cloud) * 0.999f * l.Rounds.Length)]; float w = Roll(n, 21, 900 + cloud) * Mathf.Tau, r = 0.6f * MathF.Sqrt(Roll(n, 22, 900 + cloud)) * c.R; return (Place(c.X + r * MathF.Cos(w), c.Z + r * MathF.Sin(w), (0.62f + 0.33f * Roll(n, 23, 900 + cloud)) * l.High), bright);
+        var c = l.Rounds[(int)(Roll(n, 20, 900 + cloud) * 0.999f * l.Rounds.Length)]; float w = Roll(n, 21, 900 + cloud) * Mathf.Tau, r = 0.6f * MathF.Sqrt(Roll(n, 22, 900 + cloud)) * c.R; return (Place(c.X + r * MathF.Cos(w), c.Z + r * MathF.Sin(w), (0.62f + 0.33f * Roll(n, 23, 900 + cloud)) * l.High * l.Top(c.X, c.Z)), bright);
     }
 
     readonly Vector4[] _ships = new Vector4[24];

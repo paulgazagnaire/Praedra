@@ -169,7 +169,7 @@ jobs:
           timeout 1200 "$GODOT" --headless --path . -- --playtest 2>&1 | tee "$RUNNER_TEMP/playtest.log" | grep -E "PLAYTEST|^===" || true
           grep -q "PLAYTEST PASSED" "$RUNNER_TEMP/playtest.log" || { grep -E "FAIL" "$RUNNER_TEMP/playtest.log"; exit 1; }
 
-  # The new space battle, drawn and clicked: main menu, Battle test mode, The new battle, two fights to their end card (SpaceDoorCheck). The playtest
+  # The home screen and the new space battle, drawn and clicked: every page of the home screen (HomeCheck), then Space battle, The new battle, two fights to their end card (SpaceDoorCheck). The playtest
   # above draws nothing, so it cannot see a shader that does not compile or a battle that never starts. Without a graphics card: Mesa draws. The
   # pictures of every page are the run's "battle-screen" artifact.
   battle-screen:
@@ -193,7 +193,15 @@ jobs:
       - name: import assets
         working-directory: godot
         run: timeout 600 "$GODOT" --headless --path . --import
-      - name: the battle, from the main menu to the end card
+      - name: the home screen, all its pages
+        working-directory: godot
+        run: |
+          log="$RUNNER_TEMP/pages/home.txt"; code=0; mkdir -p "$RUNNER_TEMP/pages"
+          timeout 300 xvfb-run -a -s "-screen 0 1440x900x24" "$GODOT" --path . --rendering-method mobile --resolution 1440x900 -- --home-check "$RUNNER_TEMP/pages/home" > "$log" 2>&1 || code=$?
+          grep -E '^ +(ok|FAIL) |HOME CHECK' "$log" || tail -40 "$log"
+          if grep -m10 -A8 'Exception:\|SHADER ERROR\|SCRIPT ERROR' "$log"; then code=1; fi
+          exit $code
+      - name: the battle, from the home screen to the end card
         working-directory: godot
         run: |
           mkdir -p "$RUNNER_TEMP/pages"; log="$RUNNER_TEMP/pages/log.txt"; code=0

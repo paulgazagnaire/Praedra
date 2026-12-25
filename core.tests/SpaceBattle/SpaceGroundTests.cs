@@ -289,4 +289,18 @@ public class SpaceGroundTests
         Assert.All(left.Zip(next.Ships), p => Assert.Equal(p.First.Systems, Enum.GetValues<SpaceSystem>().Select(k => p.Second.Hits(k))));
         Assert.True(left.Any(s => s.Hull < s.Class.HullMilli), "a battle that hurts nobody shows nothing");
     }
+
+    // m7-space-battle §31.9, T374: a mark lies round something that stands there and goes with it, in the wide field too: the ring of the Tabularium is 2 km from the wall of the moon, 1.8 where a dock sticks out of it
+    [Fact]
+    public void AMarkLiesRoundItsBody()
+    {
+        var charter = SpaceGround.Load(Design, "charter");
+        foreach (var g in new[] { charter, charter.Wide })
+        {
+            var mark = Assert.Single(g.Marks);
+            Assert.Equal("Tabularium", mark.Name);
+            var moon = g.Rocks.MinBy(r => r.Circles.Min(c => SpaceMath.Length(c.X - mark.X, c.Y - mark.Y)))!;
+            Assert.InRange(mark.ReachMm - moon.Circles.Max(c => SpaceMath.Length(c.X - mark.X, c.Y - mark.Y) + c.R), 1_800_000, 2_000_000);
+        }
+    }
 }

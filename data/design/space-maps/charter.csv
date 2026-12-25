@@ -2,6 +2,7 @@ scene,kind,id,name,x_m,y_m,radius_m,heading_deg,source
 charter,field,0,,0,0,7500,,"72-space-itself.md B"
 charter,side,0,,400,-3350,,0,"order 96: before the moon, behind the defender's front"
 charter,side,1,,0,6200,,180,"order 96"
+charter,mark,0,Tabularium,391,-5158,2800,,"order 96: 2 km from the wall of the moon"
 charter,rock,0,large,391,-5158,811,,"drawn: Charter.cs, cut at the height of the ships, circles fitted within 80 m"
 charter,rock,1,large,-5242,2687,165,,"drawn: Charter.cs, cut at the height of the ships, circles fitted within 66 m"
 charter,rock,1,large,-4946,2646,331,,"drawn: Charter.cs, cut at the height of the ships, circles fitted within 66 m"
