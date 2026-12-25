@@ -188,6 +188,32 @@ public class SpaceOrderTests
         Assert.True(gaveWay > 0, "nobody let the other one pass");
     }
 
+    // m7-space-battle T274: the words are true. One click sends a fleet to the side, and every bow has to come round first: a ship says whom it waits for only while that one is near, and never
+    // while it turns itself. Before, a Mandate was "held up by the Edict" for 20 s, all of which it turned
+    [Fact]
+    public void WhoTurnsWaitsForNobody()
+    {
+        int turned = 0;
+        for (int k = 0; k < 6; k++)
+        {
+            long apart = (2000 + 100 * k) * M;
+            var b = Fight(Sheet, 1, Open, new SpaceStart("Edict", 0, 0, 0), new SpaceStart("Mandate", -apart, 0, 0), new SpaceStart("Decree", apart, 0, 0), new SpaceStart("Decree", 2 * apart, 0, 0), new SpaceStart("Warrant", -2 * apart, 0, 0), new SpaceStart("Writ", -3 * apart, 0, 0));
+            foreach (var o in Formation.InTurn(b.View(0), b.Ships.Select(s => SpaceOrder.Move(s.Id, (s.Motion.Xmm + (k % 2 == 0 ? 3 : -3) * Km, s.Motion.Ymm - Km))).ToArray())) b.Submit(o);
+            for (int t = 0; t < 600; t++)
+            {
+                b.Step();
+                foreach (var v in b.View(0).Ships)
+                {
+                    var s = b.Ships[v.Id];
+                    if (v.Turning && s.WaitsFor >= 0) turned++; // it lets a friend go first, and turns meanwhile
+                    Assert.False(v.Turning && v.WaitsFor != null, $"{v.Class.Name} {v.Id} turns and says that it waits, tick {t}");
+                    if (v.WaitsFor is int who and >= 0 && s.ShutBy != who) Assert.True(Away(v.Motion, b.Ships[who].Motion) < Sheet.Params.ClearMm(v.Class, b.Ships[who].Class) + Km, $"{v.Class.Name} {v.Id} waits for one far away, tick {t}");
+                }
+            }
+        }
+        Assert.True(turned > 0, "nobody turned while it let another one go first");
+    }
+
     // m7-space-battle T169: one click for three ships: the preview says when each has the target in range, to a few seconds, so the first and the last are known; one that will wait out of reach
     // for the shield says no time, and one that has it in range already says now
     [Fact]

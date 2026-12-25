@@ -18,8 +18,10 @@ public sealed record ShipView(int Id, SpaceClass Class, Motion Motion, Thrust Th
     public int Leg { get; init; }
     /// <summary>The waypoints of its order that the plan does not reach yet: the ship lays out its way there later. rule: m7-space-battle §7.7, §17.2</summary>
     public ImmutableArray<(long X, long Y)> WayAhead { get; init; } = ImmutableArray<(long X, long Y)>.Empty;
-    /// <summary>It cannot move at all because of this ship; -1 = a rock or the edge. rule: m7-space-battle §7.9</summary>
+    /// <summary>It hardly moves because of this ship, which is near and in its way; -1 = a rock or the edge. rule: m7-space-battle §7.9</summary>
     public int? WaitsFor { get; init; }
+    /// <summary>It turns on the spot, or nearly, as its way asks for. rule: m7-space-battle §7.9</summary>
+    public bool Turning { get; init; }
     /// <summary>It is after an armoured ship whose shield is up, can do nothing to it with its guns, and waits out of its reach until the shield has fallen. rule: m7-space-battle §19.6</summary>
     public bool Waits { get; init; }
     /// <summary>It leaves its order or its place for a while to clear the way of this friend. rule: m7-space-battle §7.10, §10.8</summary>
@@ -135,7 +137,7 @@ public sealed partial class SpaceBattle
             var v = new ShipView(s.Id, s.Class, s.M, s.Thrust, s.Hull, s.Shield, s.SeenBy, s.State, s.Systems.ToImmutableArray()) 
                 { Flagship = _flag[s.Side] == s.Id, Leaving = s.Leaving, LeavesAt = s.JumpHeld == JumpHold.None ? s.JumpAt : -1, JumpHeld = s.JumpHeld, JumpLeft = s.JumpAt >= 0 ? s.JumpAt - Tick : s.JumpHeld != JumpHold.None ? Data.Params.JumpTicks : -1, Field = FieldOf(s, side == null || s.Side == side), Beam = BeamOf(s, side == null || s.Side == side), HeldBy = s.Caught ? s.CaughtBy : null };
             return side == null || s.Side == side
-                ? v with { Order = s.Order, Plan = s.Plan, Leg = s.Leg, InStep = InStep(s), FrontAt = FrontAt(s), WayAhead = Ahead(s), WaitsFor = HeldUp(s), Waits = s.Waiting, GoesRound = s.Order?.Manner == AttackManner.FromBehind && !s.Waiting && s.Attack.Post.Kind == PostKind.Waiting, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, TooSlow = TooSlow(s, s.Order), ShieldBackAt = ShieldBackAt(s), LeavesAt = LeavesAt(s), CannotLeave = CannotLeave(s), Behaviour = s.Behaviour, StaysQuiet = s.StaysQuiet, Showing = ShowingOf(s, IsQuiet(s), Burns(s)), Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray() } : v;
+                ? v with { Order = s.Order, Plan = s.Plan, Leg = s.Leg, InStep = InStep(s), FrontAt = FrontAt(s), WayAhead = Ahead(s), WaitsFor = HeldUp(s), Turning = TurnsOnTheSpot(s), Waits = s.Waiting, GoesRound = s.Order?.Manner == AttackManner.FromBehind && !s.Waiting && s.Attack.Post.Kind == PostKind.Waiting, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, TooSlow = TooSlow(s, s.Order), ShieldBackAt = ShieldBackAt(s), LeavesAt = LeavesAt(s), CannotLeave = CannotLeave(s), Behaviour = s.Behaviour, StaysQuiet = s.StaysQuiet, Showing = ShowingOf(s, IsQuiet(s), Burns(s)), Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray() } : v;
         });
         var marks = side is int own ? _marks[own].Select((m, i) => (m, i)).Where(x => x.m.Shown).Select(x => new MarkView(x.i, _ships[x.i].Class, x.m.M, x.m.Tick)) : Array.Empty<MarkView>();
         return new SpaceView(Tick, side, Data, Scene, ships.ToImmutableArray(), marks.ToImmutableArray(), Result)
@@ -146,8 +148,14 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>Who holds this ship up: only as long as it hardly moves and still wants to go somewhere. One that let another ship pass and is under way again, or is there, is not held up. rule: m7-space-battle §7.9</summary>
-    private static int? HeldUp(SpaceShip s) => s.WaitsFor is int who && s.M.Speed * HeldParts < s.Class.TopSpeed && (s.Plan != null || s.Search != null || s.RetryAt >= 0 || s.ShutBy >= 0) ? who : null;
-    private const int HeldParts = 4; // slower than this part of its top speed
+    private int? HeldUp(SpaceShip s) => s.WaitsFor is int who && s.M.Speed * HeldParts < s.Class.TopSpeed && (s.Plan != null || s.Search != null || s.RetryAt >= 0 || s.ShutBy >= 0) && !TurnsOnTheSpot(s)
+        && (who < 0 || s.ShutBy == who || Apart(s.M, _ships[who].M) < Clear(s, _ships[who]) + HeldNearMm) ? who : null;
+    private const int HeldParts = 4;             // slower than this part of its top speed
+    private const long HeldNearMm = 1_000_000;   // and the other one is still so near: "Held up by the Warrant" stood there while that one was 6 km away and flying off (QA-201). rule: m7-space-battle §7.9
+
+    /// <summary>It turns on the spot, or nearly, as its way asks for: that is no waiting. rule: m7-space-battle §7.9</summary>
+    private static bool TurnsOnTheSpot(SpaceShip s) => HasWay(s) && s.M.Speed * CrawlPart < s.Class.TopSpeed && Math.Abs((long)s.M.W) * s.Class.QuarterTicks * TurnsParts > SpaceMath.QuarterTurn;
+    private const int TurnsParts = 4;            // faster than this part of the pace at which it can turn
 
     internal static ImmutableArray<(long X, long Y)> Ahead(SpaceShip s) => s.Order is { Goes: true } o && s.Plan != null && s.PlannedTo < o.Points.Length - 1
         ? o.Points[(s.PlannedTo + 1)..] : ImmutableArray<(long X, long Y)>.Empty;

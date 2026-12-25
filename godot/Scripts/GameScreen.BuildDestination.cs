@@ -95,7 +95,7 @@ public partial class GameScreen
 
     /// <summary>The yards' destinations as the save keeps them (GameHost.ScreenNotes): one "yard, family, destination" per line, by yard.</summary>
     internal string ScreenSaveText() => string.Join("\n", _buildDest.OrderBy(kv => kv.Key.Yard, StringComparer.Ordinal).ThenBy(kv => kv.Key.Family)
-        .Select(kv => $"dest\t{kv.Key.Yard}\t{kv.Key.Family}\t{kv.Value}"));
+        .Select(kv => $"dest\t{kv.Key.Yard}\t{kv.Key.Family}\t{kv.Value}")) + S.PlannedMark;
 
     /// <summary>The yards' destinations from a save (<see cref="ScreenSaveText"/>); a line it can't read, or a place no longer yours, is dropped.</summary>
     internal void RestoreScreen(string text)
