@@ -178,7 +178,7 @@ public partial class SpaceCommand : Control
     /// <summary>The picture for the time until then: the place, both fleets, and what can be done. In a chase the enemy is who fled.</summary>
     SpaceLoading Loading()
     {
-        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"), design = System.IO.Path.Combine(data, "design"); if (Chase == null) return SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default);
-        var rules = Rules.SpaceData.Load(data); return SpaceLoading.Of(design, PlaceOf(design), Side, [Chase.Scene.Fleet(0, rules), Chase.Scene.Fleet(1, rules)], HuntsMe ? "They came after you, and your jump drives are still hot." : "They fled here. You come out right behind them.");
+        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"), design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data);
+        if (Chase == null) return SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, rules); return SpaceLoading.Of(design, PlaceOf(design), Side, [Chase.Scene.Fleet(0, rules), Chase.Scene.Fleet(1, rules)], rules, HuntsMe ? "They came after you, and your jump drives are still hot." : "They fled here. You come out right behind them.");
     }
 }

@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Praedra.Core.Battle;
 using Praedra.Core.Data;
 
 namespace Praedra.Core.SpaceBattle;
@@ -23,7 +24,7 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
 
     /// <summary>
     /// The same place for a fight with an Edict. A rock or a cloud goes further out as one body round its <see cref="SpaceShape.Middle"/> and grows as one body, so what is drawn round that middle
-    /// stays what is there. rule: m7-space-battle §20.2
+    /// stays what is there. A row `wide` of the file puts one rock elsewhere in this field only (<see cref="SpaceShape.InWide"/>). rule: m7-space-battle §20.2
     /// </summary>
     public SpaceGround Wide => IsWide ? this : this with
     {
@@ -31,19 +32,23 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
         Sides = Sides.Select(s => s with { X = Out(s.X), Y = Out(s.Y) }).ToImmutableArray(),
     };
 
+    /// <summary>The place as two fleets find it: the wide field as soon as a ship of the size huge fights. rule: m7-space-battle §20.2</summary>
+    public SpaceGround For(IEnumerable<SpaceFleet> fleets, SpaceData data) => fleets.Any(f => f.Ships.Any(s => data[s.Class].Size == SizeClass.Huge)) ? Wide : this;
+
     private static long Out(long v) => v * WideTo / WideFrom;
     private static long Grown(long v) => v * WideBodyPercent / 100;
     private static SpaceShape Out(SpaceShape s)
     {
         var (mx, my) = s.Middle;
-        return s with { Circles = s.Circles.Select(c => new Circle(Out(mx) + Grown(c.X - mx), Out(my) + Grown(c.Y - my), Grown(c.R))).ToImmutableArray(), Look = Out(s.Look) };
+        var (x, y) = s.InWide ?? (Out(mx), Out(my));
+        return s with { Circles = s.Circles.Select(c => new Circle(x + Grown(c.X - mx), y + Grown(c.Y - my), Grown(c.R))).ToImmutableArray(), Look = Out(s.Look, x, y), InWide = null };
     }
 
-    /// <summary>The drawn rock goes with it: `at` in metres, the third number is its height, `r` its size.</summary>
-    private static string? Out(string? look)
+    /// <summary>The drawn rock goes with it: `at` in metres, the third number is its height, `r` its size. x and y: where it goes, in millimetres.</summary>
+    private static string? Out(string? look, long x, long y)
     {
         if (look == null || JsonNode.Parse(look) is not JsonObject o) return look;
-        if (o["at"] is JsonArray { Count: 3 } at) o["at"] = new JsonArray(Out(Whole(at[0])), Out(Whole(at[1])), Grown(Whole(at[2])));
+        if (o["at"] is JsonArray { Count: 3 } at) o["at"] = new JsonArray(x / 1000, y / 1000, Grown(Whole(at[2])));
         if (o["r"] is { } r) o["r"] = Grown(Whole(r));
         return o.ToJsonString();
     }
@@ -72,6 +77,7 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
         long radius = 0;
         SortedDictionary<int, (string Size, List<Circle> C)> rocks = new(), gas = new();
         var looks = new SortedDictionary<int, string>();
+        var inWide = new SortedDictionary<int, (long X, long Y)>();
         var sides = new SideStart?[2];
         for (int r = 0; r < t.RowCount; r++)
         {
@@ -85,6 +91,7 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
                 case "field": radius = Size(); break;
                 case "rock": Add(rocks); break;
                 case "gas": Add(gas); break;
+                case "wide": if (!inWide.TryAdd(n, (x, y))) throw new DataLoadException($"{t.Where(r)}: rock {n} has two places in the wide field."); break; // rule: m7-space-battle §20.2
                 case "side":
                     if (n is < 0 or > 1 || sides[n] != null) throw new DataLoadException($"{t.Where(r)}: a place has one side 0 and one side 1.");
                     sides[n] = new SideStart(x, y, SpaceMath.Wrap(t.GetInt(r, "heading_deg") * (long)SpaceMath.Degree));
@@ -102,7 +109,12 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
         if (sides[0] is not { } one || sides[1] is not { } two) throw new DataLoadException($"{t.Source}: '{id}' needs a side 0 and a side 1.");
         foreach (var s in new[] { one, two }) if (SpaceMath.Length(s.X, s.Y) >= radius) throw new DataLoadException($"{t.Source}: a side of '{id}' starts off the field.");
         foreach (int n in looks.Keys) if (!rocks.ContainsKey(n)) throw new DataLoadException($"{t.Source}: '{id}' has a look for rock {n}, but no such rock.");
+        foreach (var (n, at) in inWide)
+        {
+            if (!rocks.ContainsKey(n)) throw new DataLoadException($"{t.Source}: '{id}' has a place in the wide field for rock {n}, but no such rock.");
+            if (SpaceMath.Length(at.X, at.Y) >= Out(radius)) throw new DataLoadException($"{t.Source}: rock {n} of '{id}' stands off the wide field.");
+        }
         ImmutableArray<SpaceShape> Shapes(SortedDictionary<int, (string Size, List<Circle> C)> d) => d.Select(k => new SpaceShape(k.Key, k.Value.Size, k.Value.C.ToImmutableArray())).ToImmutableArray();
-        return new SpaceGround(id, radius, Shapes(rocks).Select(s => s with { Look = looks.GetValueOrDefault(s.Id) }).ToImmutableArray(), Shapes(gas), ImmutableArray.Create(one, two));
+        return new SpaceGround(id, radius, Shapes(rocks).Select(s => s with { Look = looks.GetValueOrDefault(s.Id), InWide = inWide.TryGetValue(s.Id, out var at) ? at : null }).ToImmutableArray(), Shapes(gas), ImmutableArray.Create(one, two));
     }
 }
