@@ -37,7 +37,11 @@ public sealed class SpaceHost : IDisposable
     /// <summary>The file this battle is written down in: once a minute, at its end and when somebody leaves it. Null: it is not. A battle nobody has started leaves none.</summary>
     public string Keeps { get; init; }
     const int Minute = 600; // ticks
-    void Keep() { if (Keeps != null && _b.Tick > 0) SpaceRecords.Write(_b.Record, Keeps); }
+    /// <summary>The battle is a chase: the record holds the one before it as well. rule: m7-pursuit §C6</summary>
+    public SpaceChase Chase { get; init; }
+    void Keep() { if (Keeps != null && _b.Tick > 0) SpaceRecords.Write(_b, Chase, Keeps); }
+    /// <summary>The battle itself, once it is over: nobody steps it any more, so the account of it may be read here. Null before.</summary>
+    public SpaceBattle Ended => _b.Result != null ? _b : null;
 
     /// <summary>byHand: no thread; whoever films calls <see cref="Work"/> himself, so that a film is the same every time.</summary>
     public SpaceHost(SpaceBattle battle, int side, ISpaceCommander foe, bool byHand = false)

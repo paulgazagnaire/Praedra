@@ -1,0 +1,52 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>
+/// For our own check (`-- --space-after PICTURE.png`): a battle from which somebody runs, seen from its last seconds, the card after it, a real click on Pursue, the chase with its clock, and the card that tells both. The battles are looked for first by the rules alone
+/// and then shown from shortly before their end, the player's side led by the rules' own script. place=ID: the place of the first battle; side=1: the player leads the Collective. Leaves with 1 when something is not as it should be.
+/// </summary>
+public partial class SpaceAfterCheck : Node
+{
+    public Action<SpaceChoice, ulong, ulong> Show; public Control Main; public string Path; IEnumerator<bool> _steps; int _good, _bad, _shot; double _until; const float Dt = 0.1f;
+    public override void _Process(double delta)
+    {
+        _steps ??= Steps().GetEnumerator(); _until -= delta; if (_until > 0) return; if (_steps.MoveNext()) return; GD.Print($"{(_bad == 0 ? "ok  " : "no  ")} after the battle: {_good} of {_good + _bad}"); SetProcess(false); GetTree().Quit(_bad == 0 && _good > 0 ? 0 : 1);
+    }
+    void Check(string what, bool good) { if (good) _good++; else _bad++; GD.Print($"{(good ? "ok  " : "no  ")} {what}"); }
+    SpaceCommand Battle { get { var all = new List<Node> { Main }; for (int i = 0; i < all.Count; i++) all.AddRange(all[i].GetChildren()); return all.OfType<SpaceCommand>().LastOrDefault(b => !b.IsQueuedForDeletion()); } }
+    void Press(string name) { if (Battle.Card.At(name) is not { } p) { Check($"\"{name}\" is on the card", false); return; } var at = Main.GetViewport().GetScreenTransform() * p; Input.ParseInputEvent(new InputEventMouseMotion { Position = at, GlobalPosition = at }); foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = down, Position = at, GlobalPosition = at }); }
+    IEnumerable<bool> Shot(string what) { _until = 0.3; yield return true; GetViewport().GetTexture().GetImage().SavePng(Path.Replace(".png", "") + $"-{++_shot}.png"); GD.Print($"     picture {_shot}: {what}"); yield return true; }
+    IEnumerable<bool> Until(Func<bool> there, double most) { double from = Time.GetTicksMsec(); while (!there() && Time.GetTicksMsec() - from < most * 1000) yield return true; }
+    static string Arg(string name, string none) => OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith(name + "="))?[(name.Length + 1)..] ?? none;
+
+    static Rules.SpaceBattle Fought(Rules.SpaceBattle b, Rules.ISpaceCommander first, Rules.ISpaceCommander second)
+    {
+        while (b.Result == null) { b.Step(); foreach (int side in new[] { 0, 1 }) foreach (var o in (side == 0 ? first : second).Think(b.View(side))) b.Submit(o); } return b;
+    }
+
+    IEnumerable<bool> Steps()
+    {
+        _until = 0.5; yield return true; string root = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"), design = System.IO.Path.Combine(root, "design"); var data = Rules.SpaceData.Load(root); int side = int.Parse(Arg("side", "0"));
+        Rules.SpaceFleet hand = Rules.SpaceFleet.Parse(Arg("hand", "Mandate+Writ+Writ")), other = Rules.SpaceFleet.Parse(Arg("collective", "Rake+Wasp+Wasp+Wasp+Wasp")); var choice = new SpaceChoice { Place = Arg("place", "shallows"), Side = side, Fleets = [hand, other], Comes = SpaceChoice.Role.Defend };
+        Rules.SpaceBattle Play(ulong seed) { var scene = choice.Scene(design, data, seed); var me = new Rules.SimpleEnemy(side); var foe = choice.Enemy(scene, seed); return Fought(Rules.SpaceBattle.Create(scene, data, seed, false, true), side == 0 ? me : foe, side == 0 ? foe : me); }
+        var look = Task.Run(() => { for (ulong from = 1; from < 60; from += 3) { var all = Enumerable.Range(0, 3).AsParallel().AsOrdered().Select(i => Play(from + (ulong)i)).ToArray(); var one = all.FirstOrDefault(b => Rules.SpaceChase.Can(b, side)); if (one != null) return one; } return null; }); while (!look.IsCompleted) yield return true;
+        if (look.Result is not { } first) { Check("somebody runs in one of sixty battles", false); yield break; } GD.Print($"     battle {first.Seed}: {first.Result.Reason} after {first.Tick / 10} s, {Rules.SpaceChase.Hunted(first, side).Count()} ran");
+        float ends = first.Tick * Dt; SpaceCommand.Before = c => { c.ByHand = Dt; c.Led = true; c.Opens = false; c.StopsAtContact = false; c.Fought = ends - 2; }; Show(choice, first.Seed, first.Seed);
+        foreach (bool b in Until(() => Battle?.Raised == true, 240)) yield return b; Key(Godot.Key.Space); foreach (bool b in Until(() => Battle.Ended, 200)) yield return b; Check("the card comes", Battle.Ended); if (!Battle.Ended) yield break; _until = 1.2; yield return true;
+        var card = Battle.Card; GD.Print($"     {card.Says}"); Check("it is the battle that was foretold", Battle.View.Result?.Tick == first.Tick); Check("Pursue stands first", card.Buttons[0] == "Pursue"); foreach (bool b in Shot("the card")) yield return b; Check("the buttons lie inside the picture", new[] { "pursue", "again", "another", "new", "leave" }.All(n => card.At(n) is { } p && Main.GetViewportRect().HasPoint(p)));
+        // the chase
+        SpaceCommand.Before = c => { c.ByHand = Dt; c.Led = true; c.Opens = false; c.StopsAtContact = false; }; var before = Battle; Press("pursue"); foreach (bool b in Until(() => Battle != before && Battle?.Raised == true, 240)) yield return b; Check("a click on Pursue leads into the chase", Battle?.Chase != null && Battle.Raised); if (Battle?.Chase is not { } chase) yield break;
+        Check($"it is fought somewhere else: {chase.Scene.Name}", chase.Scene.Name != first.Scene.Name); Key(Godot.Key.Space); foreach (bool b in Until(() => Battle.Clock > 3, 60)) yield return b; Check($"the clock says how long they are hot: {Battle.HotSays}", Battle.HotSays.StartsWith("Their drives are still hot: 3:")); foreach (bool b in Shot("the chase")) yield return b;
+        // its end: again with the same dice, from shortly before
+        var hunt = Task.Run(() => { var b = chase.Battle(false, true); var me = new Rules.SimpleEnemy(side); var foe = new Rules.HuntedEnemy(1 - side, choice.Enemy(chase.Scene, chase.Dice)); return Fought(b, side == 0 ? me : foe, side == 0 ? foe : me); }); while (!hunt.IsCompleted) yield return true; var second = hunt.Result; float over = second.Tick * Dt; GD.Print($"     the chase: {second.Result.Reason} after {second.Tick / 10} s, {chase.End(second).Words()}");
+        while (Battle.View.Result == null && Battle.Clock < over + 1) { Battle.Hurry(over - 2); yield return true; } foreach (bool b in Until(() => Battle.Ended, 200)) yield return b; Check("the card comes after the chase", Battle.Ended); if (!Battle.Ended) yield break; _until = 1.2; yield return true; GD.Print($"     {Battle.Card.Says}"); Check("nobody can be pursued twice", !Battle.Card.Buttons.Contains("Pursue")); Check("it tells both battles", second.Result.Winner != side || Battle.Card.Says.Contains("Two battles, ")); foreach (bool b in Shot("the card after the chase")) yield return b;
+        SpaceCommand.Before = null; Press("new"); foreach (bool b in Until(() => Battle == null, 5)) yield return b; Check("New battle leads to the page", Battle == null);
+    }
+    static void Key(Key key) { foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Keycode = key, Pressed = down }); }
+}

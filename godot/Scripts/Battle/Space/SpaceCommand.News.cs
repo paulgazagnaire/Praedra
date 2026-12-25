@@ -10,7 +10,7 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceCommand
 {
     const float NewsStays = 6, LostStays = 12, NewsAgain = 20, EndWaits = 4; const int NewsMost = 3; // seconds, seconds for a ship that is gone, seconds until the same line about the same ship may come again, seconds, lines
-    readonly List<(int Ship, string Text, float At, bool Lost)> _news = new(); readonly Dictionary<(int, string), float> _said = new(); Rect2 _newsBox; readonly List<(int Ship, Rect2 Box)> _newsRows = new(); Control _card; bool _told, _aim;
+    readonly List<(int Ship, string Text, float At, bool Lost)> _news = new(); readonly Dictionary<(int, string), float> _said = new(); Rect2 _newsBox; readonly List<(int Ship, Rect2 Box)> _newsRows = new(); bool _told, _aim;
     /// <summary>One side has nothing left (or the rules engine has ended the battle otherwise): the picture goes on, orders are over.</summary>
     bool Over => _view.Result != null;
     /// <summary>For the checks: the lines that stand at the top now, and whether the card is there.</summary>
@@ -48,12 +48,15 @@ public partial class SpaceCommand
         int at = _news.FindLastIndex(n => n.Lost && !Yours(n.Ship) && _clock - n.At < 3); if (at < 0) return; if (_kill.Ship != _news[at].Ship || _kill.At != _news[at].At) { _kill = (_news[at].Ship, _news[at].Text, _news[at].At); _goOn.Clear(); } _goOn.RemoveAll(g => g.Ship == ship); _goOn.Add((ship, target));
         _news[at] = _news[at] with { Text = $"{_kill.Text}. {string.Join(" ", _goOn.GroupBy(g => g.Target).Select(g => $"{Listed(g.Select(q => q.Ship))} {(g.Count() == 1 ? "goes" : "go")} on to the {_log.Ships[g.Key].Class}."))}" };
     }
-    /// <summary>"The Mandate and the Writ", "The Rake and 2 Wasps".</summary>
-    string Listed(IEnumerable<int> ships) { var all = ships.Select(s => _log.Ships[s]).OrderByDescending(s => s.Length).GroupBy(s => s.Class).Select((g, i) => g.Count() > 1 ? $"{g.Count()} {g.Key}s" : $"{(i == 0 ? "The" : "the")} {g.Key}").ToArray(); return all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " and " + all[^1]; }
-    /// <summary>What the card says of a side that had nothing left to fight with: the costliest ship it lost, then who got away (65-first-fight-without-fighters, C9). rule: m7-space-battle §15.3</summary>
+    /// <summary>"The Mandate and the Writ", "The Rake and 2 Wasps", and one of several: "A Wasp".</summary>
+    string Listed(IEnumerable<int> ships)
+    {
+        var all = ships.Select(s => _log.Ships[s]).OrderByDescending(s => s.Length).GroupBy(s => s.Class).Select((g, i) => { string word = _log.Ships.Count(s => s.Class == g.Key && s.Hand == g.First().Hand) > 1 ? "a" : "the"; return g.Count() > 1 ? $"{g.Count()} {g.Key}s" : $"{(i == 0 ? Capital(word) : word)} {g.Key}"; }).ToArray(); return all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " and " + all[^1];
+    }
+    /// <summary>What the card says of a side that had nothing left to fight with: what it lost, then who got away (65-first-fight-without-fighters, C9). rule: m7-space-battle §15.3</summary>
     string GotAway(bool hand)
     {
-        var dead = _log.Deaths.Where(d => Yours(d.Ship) == hand).Select(d => d.Ship).OrderByDescending(d => _view.Data[_log.Ships[d].Class].Cost).ThenBy(d => d).Take(1).ToArray(); var away = _away.Where(s => Yours(s) == hand).Order().ToArray(); return (dead.Length == 0 ? "" : $"{Listed(dead)} is {(hand ? "lost" : "destroyed")}. ") + $"{Listed(away)} got away.";
+        var dead = _log.Deaths.Where(d => Yours(d.Ship) == hand).Select(d => d.Ship).ToArray(); var away = _away.Where(s => Yours(s) == hand).Order().ToArray(); return (dead.Length == 0 ? "" : $"{Listed(dead)} {(dead.Length == 1 ? "is" : "are")} {(hand ? "lost" : "destroyed")}. ") + $"{Listed(away)} got away.";
     }
     void Put(int ship, string text, bool lost)
     {
@@ -90,41 +93,6 @@ public partial class SpaceCommand
     /// <summary>When a side has nothing left the camera goes to its last ship; four seconds after that one has broken up the card comes, at the lower edge.</summary>
     void End() { if (!Over) return; if (_host.Paused) _host.Paused = false; /* stopped in the very picture in which it ended: nobody could start it any more */ if (_card == null) Finale(); else if (!_card.Visible && _clock >= _cardAt) _card.Visible = true; }
 
-    PanelContainer _cardFrame; /// <summary>The upper edge of the card, also before it can be seen.</summary>
-    float CardFrom => GetViewportRect().Size.Y - 16 - _cardFrame.GetCombinedMinimumSize().Y * Tall;
-    /// <summary>The card, laid out but not shown: who won, how long it took, what it cost. The field stays behind it and goes on.</summary>
-    void Lay()
-    {
-        var r = _view.Result; bool won = r.Winner == Side; _page?.QueueFree(); _page = null;
-        var box = new VBoxContainer { CustomMinimumSize = new Vector2(CardWide, 0) }; box.AddThemeConstantOverride("separation", 0);
-        var (title, ink1, left) = Ends(r); box.AddChild(Room(Look.Words(title, 48, ink1), 12, 0));
-        string why = left ?? r.Reason switch { Rules.SpaceEndReason.Cap => "The time is up.", Rules.SpaceEndReason.Losses => r.Winner < 0 ? "Nobody could hurt the other any more." : won ? "Nobody could hurt the other any more. You lost less." : "Nobody could hurt the other any more. You lost more.", Rules.SpaceEndReason.Helpless => GotAway(!won), Rules.SpaceEndReason.Left => "Everybody has left the field.", _ => won ? "No enemy ship is left." : r.Winner < 0 ? "No ship is left." : "None of your ships is left." };
-        box.AddChild(Room(Look.Words($"{why} It took {Long(r.Tick * SpaceLog.Tenth)}.", Letters, Look.Muted), 0, WhyLost(r) == null ? 12 : 0));
-        if (WhyLost(r) is { } lost) { var l = Look.Words(lost, Letters, Look.Text); l.AutowrapMode = TextServer.AutowrapMode.WordSmart; l.HorizontalAlignment = HorizontalAlignment.Center; l.CustomMinimumSize = new Vector2(CardWide - 40, 0); box.AddChild(Room(l, 6, 12)); }
-        box.AddChild(Line(null, "", Look.Muted, "", Look.Muted, "Damage done", Look.Muted));
-        foreach (var s in _log.Ships.OrderByDescending(s => s.Hand).ThenByDescending(s => s.Length))
-        {
-            var now = _view.Ship(s.Id); var dead = _log.Deaths.Where(d => d.Ship == s.Id).Select(d => (float?)d.At).FirstOrDefault(); string hull = now == null && !_log.Rows[s.Id].Any(q => q.There) ? null : $"hull {Math.Max(1, (int)(LastHull(s.Id) * 100))}%", how = dead is float at ? $"{(s.Hand ? "Lost" : "Destroyed")} after {Long(at)}" : _away.Contains(s.Id) ? "Got away" + (hull == null ? "" : ", " + hull) : now == null ? "Out of sight" : (now.State & 4) != 0 ? "Engines dead, " + hull : Capital(hull);
-            var row = Line(s.Hand ? Ui.You : Orange, s.Class, Look.Text, how, dead != null ? s.Hand ? Orange : Look.Muted : Look.Text, Done(s.Id), Look.Text);
-            box.AddChild(new ColorRect { Color = Look.Line, CustomMinimumSize = new Vector2(0, 1) }); box.AddChild(row);
-        }
-        var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); box.AddChild(keys); foreach (var (text, does) in new (string, Action)[] { ("Again", () => Again?.Invoke()), ("Another start", () => Another?.Invoke()), ("Leave", () => Leave?.Invoke()) }) { var b = SpaceHelp.Square(text, does); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; keys.AddChild(b); }
-        _card = SpaceHelp.Middle(box, () => Tall, true); _cardFrame = _card.GetChild<PanelContainer>(0); _card.Visible = false; AddChild(_card);
-        static HBoxContainer Line(Color? side, string name, Color ink, string how, Color howInk, string done, Color doneInk)
-        {
-            var row = new HBoxContainer { CustomMinimumSize = new Vector2(0, 38) }; row.AddThemeConstantOverride("separation", 12); row.AddChild(new ColorRect { Color = side ?? Colors.Transparent, CustomMinimumSize = new Vector2(4, 0) });
-            void Put(string text, Color c, float wide) { var l = Look.Words(text, Letters, c); if (wide > 0) { l.CustomMinimumSize = new Vector2(wide, 0); l.HorizontalAlignment = HorizontalAlignment.Right; } else l.SizeFlagsHorizontal = SizeFlags.ExpandFill; row.AddChild(l); }
-            Put(name, ink, 0); Put(how, howInk, 300); Put(done, doneInk, 240); row.AddChild(new Control { CustomMinimumSize = new Vector2(4, 0) }); return row;
-        }
-        static MarginContainer Room(Control c, int above, int below) { var m = new MarginContainer(); m.AddThemeConstantOverride("margin_left", 16); m.AddThemeConstantOverride("margin_right", 16); m.AddThemeConstantOverride("margin_top", above); m.AddThemeConstantOverride("margin_bottom", below); m.AddChild(c); return m; }
-    }
-    const int CardWide = 740; // of the card at the end, in the letters' own pixels
-    /// <summary>What a ship has done, for the card. Small ships that shoot the engines out of a big one do no damage to its hull, and are anything but harmless (68-camera-and-last-points, C1).</summary>
-    string Done(int ship)
-    {
-        long damage = _dealt.GetValueOrDefault(ship) / 1000; int engines = _lamed.GetValueOrDefault(ship); string hits = engines == 0 ? "" : $"{engines} engine {(engines == 1 ? "hit" : "hits")}", much = damage.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture);
-        return engines == 0 ? much : damage == 0 ? hits : $"{much}, {hits}";
-    }
     /// <summary>The one thing that cost the battle, when the rules engine has counted one that lasted (68-camera-and-last-points, C2): a big enemy stood where the player's ship has few guns. Only on the card of a lost battle. rule: m7-space-battle §15.6</summary>
     string WhyLost(Rules.SpaceResult r)
     {
@@ -140,7 +108,7 @@ public partial class SpaceCommand
     public void ToggleControls()
     {
         if (Over) return; if (_page != null) { _page.QueueFree(); _page = null; GrabFocus(); _host.Paused = !_ranOn; Where(); return; } // it goes on if it was running when he opened the page
-        _ranOn = !_host.Paused; _host.Paused = true; var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); foreach (var (text, does) in new (string, Action)[] { ("Back to the battle", ToggleControls), ("Again", () => Again?.Invoke()), ("Leave the battle", () => Leave?.Invoke()) }) { var b = SpaceHelp.Square(text, does); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; keys.AddChild(b); }
+        _ranOn = !_host.Paused; _host.Paused = true; var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); foreach (var (text, does) in new (string, Action)[] { ("Back to the battle", ToggleControls), ("Again", () => Again?.Invoke()), ("Leave the battle", () => New?.Invoke()) }) { var b = SpaceHelp.Square(text, does); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; keys.AddChild(b); }
         AddChild(_page = SpaceHelp.Middle(SpaceHelp.Controls(keys), () => Tall));
     }
 }

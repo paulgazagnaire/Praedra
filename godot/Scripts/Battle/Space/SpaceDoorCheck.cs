@@ -54,11 +54,13 @@ public partial class SpaceDoorCheck : Node
         var kept = Page.Now; Key(Godot.Key.Escape); _until = 0.5; yield return true; Check("Escape leads to the main menu", Page == null); foreach (bool b in Click("Battle test mode")) yield return b; Check("the page is as it was", Page.Now.Place == kept.Place && Page.Now.Mine.Line == kept.Mine.Line && Page.Now.Theirs.Line == kept.Theirs.Line && Page.Now.Side == 1 && Page.Now.Grade == kept.Grade);
         foreach (bool b in Clicks("lead 0", "comes 0", "enemy 1")) yield return b;
     }
+    /// <summary>A click on a button of the card after the battle, by its name there.</summary>
+    IEnumerable<bool> Card(string name) { var at = Battle?.Card?.At(name); Check($"\"{name}\" is on the card", at != null); if (at != null) Press(at.Value); _until = 0.4; yield return true; }
     /// <summary>The first fight of the list, started with the big button.</summary>
     IEnumerable<bool> First() { foreach (bool b in On(Page.Names.First(n => n.StartsWith("fight ")))) yield return b; foreach (bool b in On("start")) yield return b; }
     SpaceCommand Battle => Find<SpaceCommand>(_ => true);
     /// <summary>A click on the question mark of the battle: it is a word of the picture there, not a button of the engine.</summary>
-    IEnumerable<bool> Ask() { var at = Battle?.ButtonAt("help") ?? -Vector2.One; Check("the question mark is there", at.X > 0); if (at.X > 0) Press(at); foreach (bool b in Until(() => Find<Button>(q => q.Text == "Back to the battle") != null, 10)) yield return b; _until = 0.4; yield return true; }
+    IEnumerable<bool> Ask() { _until = 0.6; yield return true; /* a hand takes that long after Escape */ var at = Battle?.ButtonAt("help") ?? -Vector2.One; Check("the question mark is there", at.X > 0); if (at.X > 0) Press(at); foreach (bool b in Until(() => Find<Button>(q => q.Text == "Back to the battle") != null, 10)) yield return b; _until = 0.4; yield return true; }
     static void Key(Key key) { foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Keycode = key, Pressed = down }); }
     /// <summary>The battle is there, and Escape has ended the way in.</summary>
     IEnumerable<bool> There()
@@ -79,7 +81,7 @@ public partial class SpaceDoorCheck : Node
         bool Fought() => log.WingShots.Count > 0 && log.Downs.Count > 0; GetViewport().Disable3D = true; Engine.MaxFps = 10; Key(Godot.Key.Space); Battle.Host.Speed = 40; double from = Time.GetTicksMsec(), until = from + 180000; int stood = 0; long tick = -1;
         while (!Battle.Ended && !Fought() && stood < 40 && Time.GetTicksMsec() < until) { _until = 0.5; yield return true; if (Battle.Paused && !Battle.Ended) Key(Godot.Key.Space); stood = Battle.View.Tick == tick ? stood + 1 : 0; tick = Battle.View.Tick; }
         GetViewport().Disable3D = false; Engine.MaxFps = 0; Battle.Host.Speed = 1; Check($"squadrons have fought after {Battle.View.Tick} ticks and {(Time.GetTicksMsec() - from) / 1000:0} s: {log.Berths.Count} times out of a hangar or into one, {log.WingShots.Count} shots, {log.Downs.Count} down", Fought()); Check("the battle did not stand still", stood < 40); foreach (bool b in Shot("squadrons in the fight")) yield return b;
-        if (Battle.Ended) { foreach (bool b in Click("Leave")) yield return b; } else { foreach (bool b in Ask()) yield return b; foreach (bool b in Click("Leave the battle")) yield return b; } Check("back on the page", Page != null);
+        if (Battle.Ended) { foreach (bool b in Card("new")) yield return b; } else { foreach (bool b in Ask()) yield return b; foreach (bool b in Click("Leave the battle")) yield return b; } Check("back on the page", Page != null);
     }
 
     IEnumerable<bool> Steps()
@@ -91,8 +93,8 @@ public partial class SpaceDoorCheck : Node
         foreach (bool b in First()) yield return b; _until = 2; yield return true; foreach (bool b in Shot("the loading picture")) yield return b;
         var drawn = new List<(ulong Start, ulong Dice)>(); void Draws() { if (Battle != null) drawn.Add((Battle.Start, Battle.Seed)); } foreach (bool b in There()) yield return b; Draws(); foreach (bool b in All(Ask(), Shot("the question mark in the battle"), Click("Back to the battle"), Ask(), Click("Leave the battle"))) yield return b; Check("Leave the battle leads to the page", Battle == null && Page != null);
         foreach (bool b in First()) yield return b; _until = 0.5; yield return true; foreach (bool b in ToTheEnd()) yield return b; Draws(); foreach (bool b in Shot("the end")) yield return b; ulong seed = Battle?.Seed ?? 0, start = Battle?.Start ?? 0; string setup = Battle?.Setup;
-        foreach (bool b in Click("Again")) yield return b; Check("Again starts the same fight with other dice", Battle is { } again && again.Setup == setup && again.Seed == seed + 1 && again.Start == start); foreach (bool b in ToTheEnd()) yield return b;
-        foreach (bool b in Click("Another start")) yield return b; Check("Another start puts the ships elsewhere", Battle is { } other && other.Setup == setup && other.Start == start + 1); foreach (bool b in ToTheEnd()) yield return b; foreach (bool b in Click("Leave")) yield return b; Check("Leave leads to the page", Battle == null && Page != null);
+        foreach (bool b in Card("again")) yield return b; Check("Again starts the same fight with other dice", Battle is { } again && again.Setup == setup && again.Seed == seed + 1 && again.Start == start); foreach (bool b in ToTheEnd()) yield return b;
+        foreach (bool b in Card("another")) yield return b; Check("Another start puts the ships elsewhere", Battle is { } other && other.Setup == setup && other.Start == start + 1); foreach (bool b in ToTheEnd()) yield return b; foreach (bool b in Card("new")) yield return b; Check("New battle leads to the page", Battle == null && Page != null);
         foreach (bool b in First()) yield return b; _until = 0.5; yield return true; foreach (bool b in There()) yield return b; Draws(); Check($"three fights from the door have three starts and three dice: {string.Join(", ", drawn)}", drawn.Count == 3 && drawn.Select(d => d.Start).Distinct().Count() == 3 && drawn.Select(d => d.Dice).Distinct().Count() == 3 && drawn.All(d => d.Start > 0)); foreach (bool b in All(Ask(), Click("Leave the battle"))) yield return b;
         var files = System.IO.Directory.Exists(SpaceRecords.Folder) ? System.IO.Directory.GetFiles(SpaceRecords.Folder).OrderDescending(StringComparer.Ordinal).ToArray() : []; Check($"three battles are written down, {files.Length} files", files.Length is >= 3 and <= 20); foreach (string file in files.Take(3)) { var (same, what) = SpaceFilm.Again(file); Check($"fought again: {what}", same); yield return true; }
     }
