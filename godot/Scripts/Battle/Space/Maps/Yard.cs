@@ -1,0 +1,136 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using static PraedraViewer.Battle.Space.SpaceYardParts;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>A shipyard of the Hand in orbit: a spine three kilometres long with two openings, four docks with one open side, stacks of containers between them; under it a world of smog. The upper half is the lower one turned round.</summary>
+public sealed class Yard : SpaceMap
+{
+    public override string Id => "yard";
+    public override string Title => "The Yard";
+    public override string Words => "A dock covers a big ship on three sides, and is its grave when somebody stands in the door.";
+
+    /// <summary>A small white sun, low behind the yard; what one sees by are the lamps.</summary>
+    public override SunLook Sun { get; } = new() { From = 318, Up = 17, Colour = new(0.92f, 0.96f, 1.0f), Strength = 1.35f, Above = new(0.040f, 0.056f, 0.088f), Below = new(0.060f, 0.052f, 0.048f) };
+    public override GasLook Gas { get; } = new() { Deep = new(0.0030f, 0.0048f, 0.0095f), Middle = new(0.0085f, 0.0135f, 0.0240f), Bright = new(0.050f, 0.070f, 0.105f), Amount = 0.40f, Open = 0.84f, Banks = 0.7f, Shore = 0.18f, Seed = 33, Low = 150, Fade = 0.0022f, Veils = 0 };
+
+    static readonly Vector3 World = new(6000, -64000, 4000); const float Radius = 47000, Reach = 42;
+    ImageTexture _world, _works;
+    public override void Sky(SpaceSky sky)
+    {
+        var (far, seen) = SpaceSky.Plain(new Vector3(0.010f, 0.017f, 0.034f), new Vector3(0.016f, 0.011f, 0.020f), 29); sky.Far = far; sky.StarsSeen = seen;
+        _works ??= SpaceWorld.Works(1024, 5); _world ??= Built(1024);
+    }
+    /// <summary>The world below: r how densely it is built, g land over sea, b smoke, alpha its great roads. Kilometres, x to the east, y to the south.</summary>
+    static ImageTexture Built(int n)
+    {
+        var r = SpaceLook.Rng(77); float R() => (float)r(); static float Noise(Vector2 p, float z, int l) => SpaceNoise.Cloud(new Vector3(p.X, p.Y, z), l);
+        float Land(Vector2 p) { var w = new Vector2(Noise(p * 0.05f, 3, 4), Noise(p * 0.05f, 9, 4)) - Vector2.One * 0.5f; return 0.5f + 5 * (Noise(p * 0.034f + w * 1.1f, 21, 6) - 0.445f); }
+        var works = new List<(Vector2 At, float Wide, float Much)>(); for (int i = 0; i < 4000 && works.Count < 150; i++) { var p = new Vector2(R() * 2 - 1, R() * 2 - 1) * Reach; if (Land(p) < 0.55f) continue; float wide = works.Count < 16 ? 5 + 5 * R() : 1.4f + 3.2f * R(); bool free = true; foreach (var q in works) if (q.At.DistanceTo(p) < 0.8f * (q.Wide + wide)) { free = false; break; } if (free) works.Add((p, wide, 0.55f + 0.45f * R())); }
+        var stacks = new List<(Vector2 At, float Long)>(); foreach (var w in works) for (int i = 0; i < (w.Wide > 4 ? 6 : 1); i++) stacks.Add((w.At + new Vector2(R() - 0.5f, R() - 0.5f) * w.Wide * 1.3f, 4 + 9 * R())); var wind = new Vector2(0.95f, 0.31f).Normalized(); var side = new Vector2(-wind.Y, wind.X);
+        return SpaceWorld.Paint(n, (u, v) =>
+        {
+            var p = new Vector2(u * 2 - 1, v * 2 - 1) * Reach; float land = Math.Clamp(Land(p), 0, 1), much = 0, warp = Noise(p * 0.22f, 5, 5) - 0.5f, smoke = 0; foreach (var (at, wide, m) in works) { float d = p.DistanceTo(at) / wide; if (d > 2.4f) continue; d += 1.5f * warp; much = Math.Max(much, m * SpaceNoise.Step(1.35f, 0.25f, d)); }
+            much = Math.Max(much, 0.50f * SpaceNoise.Step(0.46f, 0.58f, Noise(p * 0.09f, 31, 5))); foreach (var (at, far) in stacks) { var o = p - at; float x = o.Dot(wind); if (x < 0 || x > far) continue; float y = o.Dot(side) + 0.5f * (Noise(new Vector2(x * 0.5f, at.X), at.Y, 3) - 0.5f) * x * 0.5f, w = 0.10f + 0.11f * x; if (Math.Abs(y) > w * 2) continue; smoke = Math.Max(smoke, MathF.Exp(-y * y / (w * w)) * (1 - x / far) * Math.Min(1, x * 5)); }
+            float road = SpaceNoise.Step(0.955f, 0.985f, SpaceNoise.Ridge(new Vector3(p.X * 0.075f, p.Y * 0.075f, 50), 2)); return new Color(much, land, smoke, road);
+        });
+    }
+
+    static readonly BuiltLook Steel = new() { Mix = 0.95f, Dust = new(0.11f, 0.10f, 0.09f), Dusty = 0.25f, Fill = 0.12f, Sun = 5.2f }; static readonly System.Func<ShaderMaterial> Skin = Steel.Material;
+
+    static SpaceHulk OnTheSlip(int seed, float length, float wide) => new()
+    {
+        Seed = seed, Building = true, Shape = [new(0, wide * 0.3f, 30), new(length * 0.2f, wide * 0.8f, 72), new(length * 0.55f, wide, 86), new(length * 0.56f, wide * 0.86f, 80), new(length * 0.86f, wide * 0.95f, 92), new(length, wide * 0.9f, 84)],
+        Sound = 0.45f, Bare = [(-200, length * 0.36f, 0.05f), (length * 0.70f, length + 200, 1f)], Guns = 2, Skin = Light with { Rust = 0.05f, Colour = Light.Colour * 0.8f }, Second = SpaceYardParts.Steel, Bone = Red with { Rust = 0.1f },
+    };
+
+    static readonly System.Lazy<SpaceForm[]> Shapes = new(() => SpaceBuilt.Forms(
+        () => SpaceBuilt.Form(1, k => Dock(k)),
+        () => SpaceBuilt.Form(2, k => { Dock(k, 700, 1600, -190, 130, false); }),
+        () => SpaceBuilt.Form(3, k => OnTheSlip(4, 1180, 118).Build(k)),
+        () => SpaceBuilt.Form(4, k => Spine(k, -475, 475)),
+        () => SpaceBuilt.Form(5, k => { Spine(k, -170, 170, 270); k.Wedge(new Vector3(0, 110, 0), new Vector3(150, 90, 130), new(0.8f, 0.8f), Light); k.Wedge(new Vector3(0, 200, 0), new Vector3(210, 34, 170), new(0.95f, 0.95f), Dark); for (int i = 0; i < 24; i++) { float a = i * Mathf.Tau / 24; k.Block(new Vector3(105.5f * Mathf.Cos(a) * 1.0f, 216, 85.5f * Mathf.Sin(a)), new Vector3(9, 8, 9), new SpaceKit.Paint(new Color(1f, 0.9f, 0.68f), 0, 0, 0.35f, 0)); } Mast(k, 234, 420); k.Lamp(new Vector3(0, 432, 0), Vector3.Up, 10, new Color(1, 0.1f, 0.05f), 1); }),
+        () => SpaceBuilt.Form(6, k => Terminal(k)),
+        () => SpaceBuilt.Form(7, k => Stack(k, 6, 5, 7, 0.7f)),
+        () => SpaceBuilt.Form(8, k => Tanks(k, 5, 2, 52)),
+        () => SpaceBuilt.Form(9, k => Gantry(k)),
+        () => SpaceBuilt.Form(10, k => Gantry(k, 700, 130, -0.25f, false)),
+        () => SpaceBuilt.Form(11, k => Arm(k, 360)),
+        () => SpaceBuilt.Form(12, k => Mast(k, -120, 210))));
+
+    /// <summary>The docks: which shape, east, north, heading of the mouth.</summary>
+    static readonly (int Which, float East, float North, float Heading)[] Docks = [(0, -1040, 1005, 0), (0, 1040, -1005, 180), (1, 4300, 950, 196), (1, -4300, -950, 16)];
+
+    public override IEnumerable<SpaceBody> Bodies()
+    {
+        var f = Shapes.Value; SpaceBody Put(int which, float east, float north, float heading, float lift = 0, string kind = "medium") => SpaceBuilt.Body(f[which], Skin, east, north, heading, lift, 0, 0, true, kind);
+        foreach (var (w, e, n, h) in Docks) yield return Put(w, e, n, h, 0, "large");
+        yield return Put(3, -1025, 0, 0, 0, "large"); yield return Put(3, 1025, 0, 180, 0, "large"); yield return Put(4, 0, 0, 0);
+        foreach (int s in new[] { 1, -1 })
+        {
+            float turn = s > 0 ? 0 : 180; Vector2 At(float x, float y, float a, float dx, float dy) { float r = Mathf.DegToRad(a); return new(x + dx * Mathf.Cos(r) + dy * Mathf.Sin(r), y - dx * Mathf.Sin(r) + dy * Mathf.Cos(r)); }
+            var slip = At(4300, 950, 196, 0, -130); yield return SpaceBuilt.Body(f[2], Skin, s * slip.X, s * slip.Y, 196 + turn, -20, 0, 0, true, "large");
+            yield return Put(5, s * -4050, s * 3550, 124 + turn, -20, "large"); yield return Put(6, s * -5750, s * 900, 100 + turn, 6); yield return Put(6, s * 1500, s * 3050, 70 + turn); yield return Put(7, s * 1950, s * 3330, 70 + turn, -14); yield return Put(6, s * 5650, s * 2700, 130 + turn, 10);
+        }
+    }
+
+    public override void More(Node3D root, SpaceSeen seen)
+    {
+        var world = SpaceWorld.Under(root, seen, "Maps/yard_world", World, Radius, SpaceWorld.Way(Sun.From, -21)); world.SetShaderParameter("world_map", _world); world.SetShaderParameter("works_map", _works); world.SetShaderParameter("reach", Reach);
+        SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.6f); SpaceGlow.Cones(root, seen, Floods(seen));
+        var f = Shapes.Value; var skin = seen.Dress(Steel.Material()); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; var runs = new List<(Node3D Node, Transform3D At, float From, float To, float Pace)>(); var arms = new List<(Node3D Node, float Pace, float From)>();
+        MeshInstance3D Add(SpaceForm form, Transform3D at) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.On }; root.AddChild(n); SpaceGlow.Lamps(n, seen, SpaceGlow.In(form)); return n; }
+        int i = 0; foreach (var (w, e, n, h) in Docks)
+        {
+            var at = new Transform3D(new Basis(Vector3.Up, -Mathf.DegToRad(h)).Scaled(Vector3.One * S), new Vector3(e * P, 0, -n * P));
+            for (int g = 0; g < 2; g++) runs.Add((Add(f[8 + g], at), at, g == 0 ? -560 : 120, g == 0 ? 0 : 600, 0.021f + 0.006f * ((i * 3 + g) % 4)));
+            foreach (int s in new[] { -1, 1 }) { var foot = at * new Transform3D(Basis.Identity, new Vector3(s * 520, 0, s * 300)); Add(f[11], foot); arms.Add((Add(f[10], foot * new Transform3D(Basis.Identity, new Vector3(0, 214, 0))), 0.035f + 0.012f * i, i * 1.7f + s)); } i++;
+        }
+        // the lower levels of the yard, and the cable down to the ground
+        var haze = new Vector3(0.0050f, 0.0085f, 0.0165f); foreach (var (w, e, n, deep, size, h) in Lower) SpaceBuilt.Below(root, seen, f[w], Steel.Material(), haze, 0.80f, 1500, 9000, SpaceBuilt.Under(e * P, n * P, deep, size, h, 0));
+        SpaceBuilt.Below(root, seen, Rope.Value, Steel.Material(), haze, 0.1f, 300, 14000, SpaceBuilt.Under(0, 0, 0, 1, 0, 0));
+        SpaceBuilt.Motes(root, seen, 1500, 7, new Vector3(0.34f, 0.28f, 0.18f), new Vector3(5, 3, -3), (-600, 200), (1.5f, 5));
+        // tugs on their rounds, under the ships
+        var tugs = new List<(Node3D Node, Vector2 A, Vector2 B, float Deep, float Pace, float From)>(); var r = SpaceLook.Rng(88); Vector2 Any() { float a = (float)(r() * 6.2832), far = 900 + 5200 * Mathf.Sqrt((float)r()); return new Vector2(far * Mathf.Cos(a), far * Mathf.Sin(a)) * P; }
+        for (int t = 0; t < 36; t++) tugs.Add((Add(Tug.Value, Transform3D.Identity), Any(), Any(), 125 + 420 * (float)r(), 26 + 30 * (float)r(), (float)r()));
+        var still = arms.ConvertAll(a => a.Node.Transform);
+        seen.Each += s =>
+        {
+            foreach (var (node, a, b, deep, pace, from) in tugs) { float long2 = a.DistanceTo(b), t = Mathf.PosMod(s.Now * pace / long2 + from * 2, 2); bool back = t > 1; if (back) t = 2 - t; var p = a.Lerp(b, t); var way = (b - a) / long2 * (back ? -1 : 1); node.Transform = new Transform3D(new Basis(Vector3.Up, Mathf.Atan2(-way.X, -way.Y)), new Vector3(p.X, -deep, p.Y)); }
+            foreach (var (node, at, from, to, pace) in runs) { float t = 0.5f - 0.5f * Mathf.Cos(s.Now * pace + from); node.Transform = at * new Transform3D(Basis.Identity, new Vector3(0, 0, Mathf.Lerp(from, to, t))); }
+            for (int q = 0; q < arms.Count; q++) arms[q].Node.Transform = still[q] * new Transform3D(new Basis(Vector3.Up, arms[q].From + 0.9f * Mathf.Sin(s.Now * arms[q].Pace)), Vector3.Zero);
+        };
+    }
+
+    /// <summary>The cones of light over the docks: from the towers beside the mouth and from the closed end.</summary>
+    static IEnumerable<SpaceCone> Floods(SpaceSeen seen)
+    {
+        float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; var white = new Vector3(0.42f, 0.46f, 0.50f); foreach (var (w, e, n, h) in Docks)
+        {
+            var at = new Transform3D(new Basis(Vector3.Up, -Mathf.DegToRad(h)).Scaled(Vector3.One * S), new Vector3(e * P, 0, -n * P)); foreach (int s in new[] { -1, 1 }) { yield return new(at * new Vector3(s * 370, 300, -860), at.Basis * new Vector3(-s * 0.62f, -0.75f, 0.62f), 760 * S, 150 * S, white); yield return new(at * new Vector3(s * 290, 122, 750), at.Basis * new Vector3(-s * 0.35f, -0.62f, -1), 700 * S, 130 * S, white * 0.8f); for (int i = 0; i < 3; i++) yield return new(at * new Vector3(s * 344, 120, -480 + i * 420), at.Basis * new Vector3(-s * 0.55f, -1, 0.12f * (i - 1)), 400 * S, 105 * S, white * 0.8f); }
+        }
+    }
+
+    /// <summary>Which shape, east, north, how deep, how large, heading.</summary>
+    static readonly (int, float, float, float, float, float)[] Lower =
+    [
+        (0, -4700, 4100, 2850, 1.1f, 62), (1, 5600, -2600, 3450, 1.2f, 330), (3, 2500, 5200, 2550, 1.5f, 40), (3, 3300, 5900, 2550, 1.5f, 40), (5, 700, -4900, 2700, 1.1f, 15), (6, 1300, -5200, 2250, 1.4f, 15), (5, -6800, -3600, 3150, 1.6f, 75), (0, -2300, -6100, 4950, 1.3f, 200), (1, 1900, 6900, 5550, 1.3f, 110),
+        (7, -3900, -3400, 2550, 1.8f, 130), (3, -7600, 1400, 4350, 1.8f, 95), (4, -7600, 300, 4350, 1.8f, 95), (6, 7300, 1200, 3750, 2f, 20), (5, 7900, 700, 3750, 2f, 20), (0, 7600, 5200, 6450, 1.5f, 250),
+    ];
+    /// <summary>The cable from the middle of the yard down to the planet, with its cars.</summary>
+    static readonly System.Lazy<SpaceForm> Rope = new(() => SpaceBuilt.Form(21, k =>
+    {
+        var way = new Vector3(0.10f, -1, -0.22f).Normalized(); foreach (int s in new[] { -1, 1 }) foreach (int e in new[] { -1, 1 }) for (int i = 0; i < 24; i++) k.Pipe(new Vector3(s * 34, -100, e * 34) + way * (i * 620), new Vector3(s * 34, -100, e * 34) + way * ((i + 1) * 620), 5, Light, 6, -1, false);
+        for (int i = 1; i < 70; i++) { var at = new Vector3(0, -100, 0) + way * (i * 210); if (i % 3 == 0) k.Block(at, new Vector3(96, 9, 96), Dark); if (i % 7 == 2) { k.Block(at, new Vector3(58, 110, 58), i % 2 == 0 ? Yellow : Bone); k.Lamp(at + new Vector3(0, 60, 34), Vector3.Up, 16, new Color(1, 0.93f, 0.8f), 1); } k.Lamp(at + new Vector3(38, 6, 38), Vector3.Up, 10, i % 3 == 0 ? new Color(1, 0.1f, 0.05f) : new Color(1, 0.93f, 0.8f), 1); }
+    }));
+    static readonly System.Lazy<SpaceForm> Tug = new(() => SpaceBuilt.Form(22, k => { k.Block(new Vector3(0, 0, 4), new Vector3(16, 12, 26), Yellow); k.Wedge(new Vector3(0, 6, -4), new Vector3(12, 8, 12), new(0.8f, 0.7f), Light); k.Container(new Vector3(0, -20, 6), Vector3.Back, Vector3.Up, new Vector3(27, 27, 82), Bone); k.Lamp(new Vector3(0, 16, -6), Vector3.Up, 9, new Color(1, 0.95f, 0.85f), 1); k.Lamp(new Vector3(0, 4, 20), Vector3.Back, 8, new Color(1, 0.2f, 0.1f), 1); }));
+
+    static readonly BodyLook Bits = new() { Dark = new(0.040f, 0.038f, 0.036f), Pale = new(0.24f, 0.21f, 0.17f), Dust = new(0.14f, 0.12f, 0.10f), Dusty = 0.2f, Edge = 0.9f, Bump = 0.5f, Shine = 0.5f };
+    public override IEnumerable<StrewnLook> Strewn()
+    {
+        for (int i = 0; i < 4; i++) yield return new StrewnLook(SpaceBuilt.Scrap(i, 40 + i), BodyStuff.Metal, StrewnLook.Strew(i == 2 ? 150 : 90, 900 + i, r => { float a = (float)(r() * 6.2832), far = 8500 * Mathf.Sqrt((float)r()); return (new Vector3(far * Mathf.Cos(a), -130 - 700 * (float)(r() * r()), far * Mathf.Sin(a)), (8 + 30 * (float)(r() * r() * r())) / 100); })) { Look = Bits, Drift = new Vector3(-0.4f, 0, 0.5f) };
+    }
+}
