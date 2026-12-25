@@ -13,6 +13,8 @@ public sealed partial record SpaceFleet
     private const int Draws = 4000;               // so many fleets it draws at the most; the best one counts when none is near enough
     private const int EscortFromM = 550;          // a ship of this length wants an escort
     private const int SecondEscortFromM = 800;    // and one of this length two
+    private const int MoreEscorts = 2;            // now and then more of them
+    private const int EnoughPercent = 15;         // and now and then no more big ones
     private const int MostOfOneClass = 3;
     private const int HugePercent = 140;          // a huge ship comes only into a fleet that is worth so much more than it
 
@@ -68,12 +70,12 @@ public sealed partial record SpaceFleet
             {
                 var fits = line.Where(c => Full(c, data) <= left + worth * WithinPercent / 100 && ships.Count(x => x == c) < MostOfOneClass && !(c.HasField && ships.Exists(x => x.HasField))
                     && !(c.Size == SizeClass.Huge && Full(c, data) * HugePercent > worth * 100)).ToArray();
-                if (fits.Length == 0 || ships.Count > 0 && rng.NextInt(0, 99) < 25) break;
+                if (fits.Length == 0 || ships.Count > 0 && rng.NextInt(0, 99) < EnoughPercent) break;
                 var pick = fits[rng.NextInt(0, fits.Length - 1)];
                 ships.Add(pick); left -= Full(pick, data);
             }
             // an escort for each big ship, two for the biggest; at least one pair of eyes
-            int escorts = Math.Min(MostShips - ships.Count, Math.Max(1, ships.Sum(c => c.LengthMm >= SecondEscortFromM * 1000 ? 2 : c.LengthMm >= EscortFromM * 1000 ? 1 : 0)));
+            int escorts = Math.Min(MostShips - ships.Count, Math.Max(1, ships.Sum(c => c.LengthMm >= SecondEscortFromM * 1000 ? 2 : c.LengthMm >= EscortFromM * 1000 ? 1 : 0)) + rng.NextInt(0, MoreEscorts));
             for (int i = 0; i < escorts && (left >= Full(least, data) || i == 0 && worth >= 2 * Full(least, data)); i++)
             {
                 var pick = small[rng.NextInt(0, small.Length - 1)];
