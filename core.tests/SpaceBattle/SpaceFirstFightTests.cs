@@ -63,8 +63,8 @@ public class SpaceFirstFightTests(ITestOutputHelper output)
         Assert.InRange(small, Math.Max(1, wait), wait + 20);
     }
 
-    // m7-space-battle T143: nobody lies still in the first fight. 100 battles from varied starts for every way to play: a ship with an order, big or small, and one without that has fought
-    // and sees an enemy, stays on one spot for longer than 10 s at most 15 times, and never for longer than 25 s. On one spot is below 5% of its top speed: a ship that turns there counts,
+    // m7-space-battle T143: nobody lies still in the first fight. 300 battles from varied starts for every way to play (100 were too few: one battle in which four Wasps turn round gave 4 of 15): a ship with an order, big or small, and one without that has fought
+    // and sees an enemy, stays on one spot for longer than 10 s at most 15 times in 100 battles, and never for longer than 25 s. On one spot is below 5% of its top speed: a ship that turns there counts,
     // for the player sees one that does not move. One whose engines are hit does not count, nor one whose jump drive is counting down
     [Theory, Trait("Category", "Play")]
     [InlineData("script")]
@@ -75,10 +75,11 @@ public class SpaceFirstFightTests(ITestOutputHelper output)
     [InlineData("nobody")]
     public void NobodyLiesStill(string hand)
     {
+        const int Battles = 300;
         var scene = Scene(FirstFight.Scene);
         if (hand == "alone") scene = scene.Without("Writ");
         int stands = 0, longest = 0;
-        Parallel.For(1, 101, k =>
+        Parallel.For(1, Battles + 1, k =>
         {
             var still = new int[scene.Ships.Length];
             ISpaceCommander? led = hand switch { "script" => new SimpleEnemy(0), "nearest" => new NearestPlayer(), "once" => new OncePlayer(), "nobody" => null, _ => new BigPlayer() };
@@ -94,7 +95,7 @@ public class SpaceFirstFightTests(ITestOutputHelper output)
             });
         });
         output.WriteLine($"{hand}: {stands} at rest for more than 10 s, the longest {longest / 10.0} s");
-        Assert.True(stands <= 15 && longest <= 250, $"{hand}: {stands} at rest for more than 10 s, the longest {longest / 10.0} s");
+        Assert.True(stands * 100 <= 15 * Battles && longest <= 250, $"{hand}: {stands} at rest for more than 10 s, the longest {longest / 10.0} s");
     }
 
     // m7-space-battle T138: start 0 is the one in the data; every other number gives another start, always the same for the same number, each ship within 300 m and 10 degrees
