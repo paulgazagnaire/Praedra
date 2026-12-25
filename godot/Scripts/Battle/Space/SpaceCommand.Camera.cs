@@ -19,9 +19,9 @@ public partial class SpaceCommand
         /// <summary>The place on the field that shows there, less the one the camera looks at.</summary>
         public Vector3 On(Vector2 p) { var n = p / (Size / 2) - Vector2.One; var way = Right * (n.X * Half * Aspect) - Up * (n.Y * Half) - Back; var from = Back * Away; return from + way * (from.Y / Math.Max(1e-3f, -way.Y)); }
     }
-    Lens From(float across, float turn)
+    Lens From(float across, float turn, float slant = SpaceLook.Slant)
     {
-        var size = GetViewportRect().Size; float aspect = size.X / Math.Max(1, size.Y), half = Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)), s = Mathf.DegToRad(SpaceLook.Slant), a = Mathf.DegToRad(turn); var back = new Vector3(Mathf.Sin(a) * Mathf.Cos(s), Mathf.Sin(s), Mathf.Cos(a) * Mathf.Cos(s)); var right = new Vector3(Mathf.Cos(a), 0, -Mathf.Sin(a));
+        var size = GetViewportRect().Size; float aspect = size.X / Math.Max(1, size.Y), half = Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)), s = Mathf.DegToRad(slant), a = Mathf.DegToRad(turn); var back = new Vector3(Mathf.Sin(a) * Mathf.Cos(s), Mathf.Sin(s), Mathf.Cos(a) * Mathf.Cos(s)); var right = new Vector3(Mathf.Cos(a), 0, -Mathf.Sin(a));
         return new Lens(right, back.Cross(right), back, across / (2 * half * aspect), half, aspect, size);
     }
 

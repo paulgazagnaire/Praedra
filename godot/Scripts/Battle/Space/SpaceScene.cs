@@ -146,7 +146,7 @@ public partial class SpaceScene : Node3D
     public static readonly (string Name, string[] Without)[] Shaders = [("space_hull", []), ("space_lit", []), ("space_hull", ["WAR"]), ("space_lit", ["WAR"]), ("space_hull", ["WAR", "WRECK"]), ("space_lit", ["WRECK"]), ("space_sky", []), ("space_star", []), ("space_planet", ["CLOUDS", "AIR"]), ("space_planet", []), ("space_gas", []), ("space_rock", []), ("space_speck", []), ("space_rim", []), ("space_front", []), ("space_clouds", []), ("space_clouds_half", []), ("space_cloud_show", []), ("space_half_sky", []), ("space_field", []), ("space_wake", []), ("space_burst", []), ("space_fx", []), ("space_line", []), ("space_word", []), ("space_ink", [])];
     IEnumerable<string> Raise(Baked baked, (string cls, bool you, float x, float z, float yaw, float bank)[] first, SpaceParts parts = null)
     {
-        var place = _place = baked.Place; var log = _log = baked.Log; if (log != null) Now = 0;
+        var place = _place = baked.Place; Planets = [.. baked.Back.Globes.Select(g => (g.Planet.At, g.Planet.Radius))]; var log = _log = baked.Log; if (log != null) Now = 0;
         Cam = new Camera3D { Fov = SpaceLook.Fov, Current = true, CullMask = ~SpaceBehind.Layer & 0xFFFFF }; AddChild(Cam);
         bool compat = RenderingServer.GetCurrentRenderingMethod() == "gl_compatibility"; // the other modes get the tone curve from the shaders (space_common.gdshaderinc, STORE)
         _env = new Godot.Environment
@@ -200,7 +200,8 @@ public partial class SpaceScene : Node3D
     /// <summary>The field's radius in metres.</summary>
     public float Radius => _place.Radius;
     /// <summary>The place this battle is fought in.</summary>
-    public SpaceMap Map => _place.Map;
+    public SpaceMap Map => _place.Map; /// <summary>The planets far below, as real balls: where, and how big.</summary>
+    public (Vector3 At, float Radius)[] Planets { get; private set; } = [];
     /// <summary>Every material that asks the shared includes for the gas, the shadows or the light of fire.</summary>
     IEnumerable<ShaderMaterial> Grounded => _rockMats.Concat(_bodies?.Mats ?? []).Append(_gasMat).Append(_view.Mat).Append(_speckMat).Append(_dustMat).Concat(_clouds.Told).Concat(_seen.Dressed);
 

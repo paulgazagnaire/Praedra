@@ -48,7 +48,14 @@ public static class SpaceGroundFile
         {
             var at = b.Place; var (rounds, wide, within) = Fit(b.Form.V.Select(v => at * v).ToArray(), b.Form.Ix, b.Hollow);
             if (wide < 40) { said.Add($"a {b.Kind} at {b.At.X:0}, {-b.At.Z:0} is {wide:0} m wide at the height of the ships: not in the rules"); continue; }
-            foreach (var (x, z, r) in rounds) { rows.Add(string.Create(C, $"{id},rock,{n},{b.Kind},{x:0},{-z:0},{r:0},,{from}{within:0} m\"")); all++; } n++;
+            foreach (var (x, z, r) in rounds) { rows.Add(string.Create(C, $"{id},rock,{n},{b.Kind},{x:0},{-z:0},{r:0},,{from}{within:0} m\"")); all++; }
+            if (b.InWide is { } far) rows.Add(Far(b, rounds, far)); n++;
+        }
+        // where the middle of its circles stands in the wide field, as the rules move them: a row `wide`
+        string Far(SpaceBody b, List<(float X, float Z, float R)> rounds, Vector3 to)
+        {
+            float x = (rounds.Min(c => c.X - c.R) + rounds.Max(c => c.X + c.R)) / 2, z = (rounds.Min(c => c.Z - c.R) + rounds.Max(c => c.Z + c.R)) / 2;
+            return string.Create(C, $"{id},wide,{n},,{to.X + (x - b.At.X) * SpaceMap.WideSizes:0},{-(to.Z + (z - b.At.Z) * SpaceMap.WideSizes):0},,,\"drawn: {map.GetType().Name}.cs: in the wide field it stands elsewhere\"");
         }
         int g = 0; foreach (var c in place.Clouds) { foreach (var (x, z, r) in c.Rounds) rows.Add(string.Create(C, $"{id},gas,{g},,{x:0},{-z:0},{r:0},,\"drawn: {map.GetType().Name}.cs\"")); g++; }
         Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.WriteAllText(to, string.Join("\n", rows) + "\n"); said.Add($"{map.Title}: {n} bodies in {all} circles{(all > 150 ? " (TOO MANY: 150 at most)" : "")}, {g} clouds, written to {to}"); return string.Join("\n", said);

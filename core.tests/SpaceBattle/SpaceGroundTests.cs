@@ -106,6 +106,19 @@ public class SpaceGroundTests
         Assert.InRange(Away(b.Ships[0].Motion, x, y) / M, 0, 8_000);
     }
 
+    // m7-space-battle T207, order 103: right of the middle an Edict crosses the river of The Rings in less than 150 s, both ways (it was 293 to 442 s, by the left gate); the small field has no stone elsewhere
+    [Theory]
+    [InlineData(2_000, 1)] [InlineData(3_000, 1)] [InlineData(2_000, -1)] [InlineData(3_000, -1)]
+    public void AnEdictTakesTheRightGateOfTheRings(int east, int way)
+    {
+        var wide = SpaceGround.Load(Design, "rings").Wide;
+        long x = east * M, y = 3_200 * M * way;
+        var b = SB.Create(new SpaceScene("wide", wide.RadiusMm, wide.Rocks, wide.Gas, [new SpaceStart("Edict", x, -y, way > 0 ? 0 : 180_000_000)]), Sheet, 1, true);
+        b.Submit(SpaceOrder.Move(0, (x, y)));
+        while (b.Tick < 1500 && Away(b.Ships[0].Motion, x, y) > 500 * M) b.Step();
+        Assert.InRange(b.Tick, 1, 1499);
+    }
+
     // m7-space-battle T202: two fleets of eight in every place, either side at either start, forty numbers: nobody in a rock, in gas or too near to somebody, bows to the enemy; the same number, the same places
     [Fact]
     public void WhereTheShipsStand()
