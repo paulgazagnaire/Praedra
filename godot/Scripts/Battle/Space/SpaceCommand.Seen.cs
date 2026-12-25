@@ -150,7 +150,7 @@ public partial class SpaceCommand
         foreach (int ship in _closing.Keys.ToArray())
         {
             var s = _s.Ships[ship]; if (_view.Ship(ship) == null) { if (_closing[ship] >= 0) _closing.Remove(ship); continue; } if (_closing[ship] < 0) { if (_meets >= 0 || _real < _arrives || s.Shown < 0.3f || !InPicture(ship)) continue; _closing[ship] = _real; }
-            float x = (_real - _closing[ship]) / Closes; if (x > 1 + Dims / Closes) { _closing.Remove(ship); continue; } float y = Math.Min(1, x); y = 1 - (1 - y) * (1 - y); _over.Circle(s.Flight.Place(_clock) with { Y = 0 }, s.Kind.Length * RingWide * Mathf.Lerp(ClosesFrom, 1, y), Foe * (2 * Math.Min(1, x * 5) * (x < 1 ? 1 : 1 - (x - 1) * Closes / Dims)), 3);
+            float x = (_real - _closing[ship]) / Closes; if (x > 1 + Dims / Closes) { _closing.Remove(ship); continue; } float y = Math.Min(1, x); y = 1 - (1 - y) * (1 - y); _over.Circle(s.Flight.Place(_clock), s.Kind.Length * RingWide * Mathf.Lerp(ClosesFrom, 1, y), Foe * (2 * Math.Min(1, x * 5) * (x < 1 ? 1 : 1 - (x - 1) * Closes / Dims)), 3);
         }
     }
 
