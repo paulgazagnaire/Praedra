@@ -151,7 +151,7 @@ public sealed class SpaceHost : IDisposable
         if (p.Plan is not { } plan) return new Way(o, null, [], [], _b.Tick) { Searching = p.Searching, Waits = p.Waits, Ahead = o.Points.Length + (o.Kind == SpaceOrderKind.Retreat ? 1 : 0) }; if (before != null && ReferenceEquals(before.Plan, plan) && before.Tick == _b.Tick) return before with { Searching = p.Searching, Waits = p.Waits };
         var rest = plan.Rest; return new Way(o, plan, _b.FireLines(o.Ship, rest.Xmm, rest.Ymm, rest.H), _b.OutlineAt(o.Ship, rest.Xmm, rest.Ymm), _b.Tick) { Searching = p.Searching, TooSlow = p.TooSlow, Waits = p.Waits, Ahead = p.WayAhead.Length, LeavesAt = p.LeavesAt };
     }
-    public static bool Same(SpaceOrder a, SpaceOrder b) => a.Ship == b.Ship && a.Kind == b.Kind && a.Target == b.Target && a.Facing == b.Facing && a.Bearing == b.Bearing && a.Manner == b.Manner && a.Switch == b.Switch && a.Behaviour == b.Behaviour && a.Contact == b.Contact && a.Pace == b.Pace && a.JoinPace == b.JoinPace && a.Leader == b.Leader && a.Points.SequenceEqual(b.Points);
+    public static bool Same(SpaceOrder a, SpaceOrder b) => a.Ship == b.Ship && a.Kind == b.Kind && a.Target == b.Target && a.Facing == b.Facing && a.Bearing == b.Bearing && a.Manner == b.Manner && a.Switch == b.Switch && a.Behaviour == b.Behaviour && a.Contact == b.Contact && a.Pace == b.Pace && a.JoinPace == b.JoinPace && a.Leader == b.Leader && a.Turn == b.Turn && a.Points.SequenceEqual(b.Points);
 
     /// <summary>The thread ends after the piece of work it is on. If that takes longer than two seconds it goes on alone for a moment; it touches nothing but its own battle.</summary>
     public void Dispose() { lock (_wake) { _stop = true; Monitor.Pulse(_wake); } _thread?.Join(2000); }
