@@ -33,7 +33,7 @@ public partial class SpaceRim : MultiMeshInstance3D
         _n = 0; foreach (var s in ships) if (s.Node.Visible) { var p = s.Node.Position; float far = Radius - new Vector2(p.X, p.Z).Length(); Call(p, Mathf.SmoothStep(Near, Near * 0.6f, far) * Math.Min(1, s.Shown)); }
         foreach (var p in _leaving) Call(p, 1); _leaving.Clear();
         Multimesh.VisibleInstanceCount = shown; _mat.SetShaderParameter("radius", Radius); _mat.SetShaderParameter("count", (float)count); _mat.SetShaderParameter("first", (float)first); _mat.SetShaderParameter("between", Mathf.SmoothStep(0.3f, 0.7f, part)); _mat.SetShaderParameter("wide", pixels);
-        _mat.SetShaderParameter("calls", _calls); _mat.SetShaderParameter("call_n", _n);
+        _mat.SetShaderParameter("calls", _calls); _mat.SetShaderParameter("call_n", _n); ShowFront(look, metres, pixels);
     }
 
     void Call(Vector3 at, float loud) { var q = new Vector2(at.X, at.Z); if (loud <= 0.01f || _n >= _calls.Length || q.Length() < 1) return; q = q.Normalized() * Radius; _calls[_n++] = new Vector4(q.X, q.Y, loud, 0); }

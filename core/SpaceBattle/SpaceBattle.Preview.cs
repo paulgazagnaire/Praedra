@@ -43,6 +43,8 @@ public sealed class SpacePreview
     public bool Waits { get; internal set; }
     /// <summary>Retreat: the tick in which the ship will be gone, its 15 s at the edge counted; -1 while the way there is not laid out yet. rule: m7-space-battle §19.4</summary>
     public int LeavesAt { get; internal set; } = -1;
+    /// <summary>The tick in which the front would take the ship out of the battle on this way; -1 = never, as things stand. rule: m7-space-battle §27.3</summary>
+    public int FrontAt { get; internal set; } = -1;
     /// <summary>Retreat: what would hold its count at the edge as things stand. rule: m7-space-battle §21.1</summary>
     public JumpHold JumpHeld { get; internal set; }
     /// <summary>A beam holds the ship: it takes the way shown when it is free again. rule: m7-space-battle §22.3</summary>
@@ -92,7 +94,7 @@ public sealed partial class SpaceBattle
         {
             foreach (int i in Enumerable.Range(0, shown.Length).OrderByDescending(i => orders[i].Ship >= 0 && orders[i].Ship < _ships.Length ? _ships[orders[i].Ship].Class.LengthMm : 0))
             {
-                shown[i] = Shown(orders[i], before != null && i < before.Count ? before[i] : null, known, Data.Params.PlanStepsPerTick / shown.Length, hints?[i], hints != null);
+                shown[i] = Shown(orders[i], before != null && i < before.Count ? before[i] : null, known, StepsPerTick / shown.Length, hints?[i], hints != null);
                 began[i] = shown[i]?.Ship.Hint;
                 if (shown[i] is { } p) _instead[p.Ship.Id] = p.Ship;
                 known = known.Add(shown[i] is { } q && HasWay(q.Ship) ? q.Ship.Plan : null);
@@ -149,9 +151,10 @@ public sealed partial class SpaceBattle
         p.TooSlow = TooSlow(s, o);
         p.Waits = o.Kind == SpaceOrderKind.Attack && WouldWait(s.Id, o.Target);
         p.LeavesAt = LeavesAt(s);
+        p.FrontAt = FrontAt(s);
         p.JumpHeld = o.Kind == SpaceOrderKind.Retreat ? Holder(s) : JumpHold.None;
         p.Caught = real.Caught;
-        p.Holds = o.Manner == AttackManner.Hold ? HoldShown(s, _ships[o.Target], p.Plan) : null;
+        p.Holds = o is { Kind: SpaceOrderKind.Attack, Manner: AttackManner.Hold } ? HoldShown(s, _ships[o.Target], p.Plan) : null;
         return p;
     }
 
