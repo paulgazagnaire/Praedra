@@ -148,7 +148,12 @@ internal sealed class AttackFlights
     public bool CanPress(SpaceClass c, in Motion m, in Motion t) => (c.Small && _p.DartPercent > _p.WayPercent || SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) < Math.Max(c.LongReachMm, c.GoodRangeMm + Flight.Slide(c, m.Speed)))
         && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
 
-    private IEnumerable<bool> HoldOrBackOff(Search s) => s.Attack.BackingOff ? BackOff(s) : Hold(s, HoldMm(s.Q.Class));
+    private IEnumerable<bool> HoldOrBackOff(Search s) => s.Attack.BackingOff ? BackOff(s) : Covered(s) ? Hold(s, HoldMm(s.Q.Class), FarSpotMm(s.Q.Class)) : Hold(s, HoldMm(s.Q.Class));
+
+    /// <summary>The target is near enough for its guns, and a rock lies between. rule: m7-space-battle §10.11</summary>
+    private bool Covered(Search s) => s.Target!.At(0) is var t && SpaceMath.Length(t.Xmm - s.Q.From.Xmm, t.Ymm - s.Q.From.Ymm) <= s.Q.Class.LongReachMm && !Routes.Clear(s.Q.From.Xmm, s.Q.From.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
+
+    private static long FarSpotMm(SpaceClass c) => c.LongReachMm * FarSpotPercent / 100L;
 
     /// <summary>With no way to a place at good range, close by a rock for example, it goes slowly along its nose or turns aside, as it does near its target: it does not lie there. rule: m7-space-battle §10.6</summary>
     private IEnumerable<bool> HoldOrPress(Search s)
@@ -187,13 +192,13 @@ internal sealed class AttackFlights
             s.Attack.Pressing = false;
         }
         if (s.OnlyClear) yield break;
-        foreach (var w in Hold(s, PassMm(s.Q.Class), s.Q.Class.GoodRangeMm, s.Q.Class.LongReachMm * FarSpotPercent / 100L)) yield return w;
+        foreach (var w in Hold(s, PassMm(s.Q.Class), s.Q.Class.GoodRangeMm, FarSpotMm(s.Q.Class))) yield return w;
     }
 
-    private const int FarSpotPercent = 90; // of its longest reach: so far off a place may lie from which a side-on ship means to fire. rule: m7-space-battle §10.11
+    private const int FarSpotPercent = 90; // of its longest reach: so far off a place may lie from which a ship behind a rock means to fire. rule: m7-space-battle §10.11
 
     /// <summary>
-    /// To a place at one of these ranges from the target with a clear line to it; the soonest of the nearest few. Nothing is found when there is none. A side-on ship behind a rock looks at
+    /// To a place at one of these ranges from the target with a clear line to it; the soonest of the nearest few. Nothing is found when there is none. A ship behind a rock looks at
     /// several ranges: the place from which it fires first counts, not the best one. rule: m7-space-battle §10.3, §10.11
     /// </summary>
     private IEnumerable<bool> Hold(Search s, params long[] ranges)
