@@ -12,10 +12,11 @@ public partial class SpaceFx : MultiMeshInstance3D
 
     public SpaceFx(SunLook sun)
     {
-        _mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_fx"), RenderPriority = 10 }; _mat.SetShaderParameter("noise", SpaceLook.Noise); _mat.SetShaderParameter("sun_dir", sun.Way); _mat.SetShaderParameter("sun_colour", sun.Colour * sun.Strength);
+        _mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_fx"), RenderPriority = 10 }; _mat.SetShaderParameter("noise", SpaceLook.Noise);
         var quad = new QuadMesh { Size = new Vector2(2, 2), Material = _mat };
         Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, UseCustomData = true, Mesh = quad, InstanceCount = Most, VisibleInstanceCount = 0 };
         CustomAabb = new Aabb(new Vector3(-60000, -5000, -60000), new Vector3(120000, 10000, 120000)); CastShadow = ShadowCastingSetting.Off;
+        _mat.SetShaderParameter("sun_dir", sun.Way); _mat.SetShaderParameter("sun_colour", sun.Colour * sun.Strength); // the plates lie in it
     }
 
     /// <summary>Everything drawn from now on is only so much there (1: all of it).</summary>
