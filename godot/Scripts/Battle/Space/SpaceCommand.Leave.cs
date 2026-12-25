@@ -65,7 +65,7 @@ public partial class SpaceCommand
     {
         float top = Rules.Flight.TopSpeed(s.Class, s.Systems[(int)Rules.SpaceSystem.Engines]) / 1e5f, bow = Mathf.DegToRad(Deg(s.Motion.H)), edge = (_view.Scene.RadiusMm - _view.Data.Params.EdgeM * 1000L) / 1000f; if (top <= 0) return float.NaN;
         var at = new Vector2(s.Motion.Xmm, s.Motion.Ymm) / 1000; var goes = new Vector2(s.Motion.VX, s.Motion.VY) / 1e5f; float quarter = s.Class.QuarterTicks * SpaceLog.Tenth, burn = s.Class.BurnTicks * SpaceLog.Tenth;
-        float gone = Math.Max(_clock, _view.Scene.HotUntil(s.Side, _view.Data.Params) * SpaceLog.Tenth) + CountsFor + (at.Length() >= edge ? 0 : Enumerable.Range(0, Ways).Min(Takes)); if (_measured.TryGetValue(s.Id, out var before)) gone = Mathf.Lerp(before.At, gone, 1 - MathF.Exp((before.When - _clock) / Settles)); _measured[s.Id] = (gone, _clock); return Math.Max(CountsFor, gone - _clock);
+        float gone = _clock + CountsFor + (at.Length() >= edge ? 0 : Enumerable.Range(0, Ways).Min(Takes)); if (_measured.TryGetValue(s.Id, out var before)) gone = Mathf.Lerp(before.At, gone, 1 - MathF.Exp((before.When - _clock) / Settles)); _measured[s.Id] = (gone, _clock); return Math.Max(CountsFor + Math.Max(0, _view.Scene.HotUntil(s.Side, _view.Data.Params) * SpaceLog.Tenth - _clock), gone - _clock); // no jump drive counts while it is hot. rule: m7-pursuit §C4
         float Takes(int i) // to the edge that way at top speed, and what it loses until it has turned there and is as fast
         {
             float turn = i * Mathf.Tau / Ways; var way = new Vector2(MathF.Sin(bow + turn), MathF.Cos(bow + turn)); float along = at.Dot(way);
