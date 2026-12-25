@@ -76,6 +76,14 @@ internal sealed class AttackFlights
 
     private IEnumerable<bool> Beside(Search s)
     {
+        if (s.Attack.Post.Kind == PostKind.Waiting && FarRound(s) is { } shun)
+        {
+            var rooms = s.Rooms;
+            s.Rooms = new List<Circle>(rooms) { shun }; s.StaysOutMm = shun.R - ShunSpareMm;
+            foreach (var w in _planner.To(s, new[] { new[] { WhenItGetsThere(s) } })) yield return w;
+            s.Rooms = rooms; s.StaysOutMm = 0;
+            if (s.Best != null) yield break;
+        }
         foreach (var w in _planner.Escort(s)) yield return w;
         if (s.Best == null && s.Kept) yield break; // there is one, but not worth a turn-about: no worse one instead. rule: m7-space-battle §10.12
         if (s.Best is { } b && (s.Attack.Fights || b.Plan.Frames.Length >= Planner.EscortTicks(s.Attack))) yield break;
@@ -84,12 +92,29 @@ internal sealed class AttackFlights
         foreach (var w in _planner.To(s, new[] { new[] { WhenItGetsThere(s) } })) yield return w;
     }
 
+    /// <summary>
+    /// One that waits for a shield is far from its place on the other side: it lays out its whole way there, round the reach of its target, and does not feel its way from rock to rock.
+    /// The circle that it goes round; null when it is near enough. rule: m7-space-battle §10.12, §19.6
+    /// </summary>
+    private Circle? FarRound(Search s)
+    {
+        var (m, t, place) = (s.Q.From, s.Target!.At(0), s.Attack.Post.At(s.Target, s.Attack.Threat, 0));
+        if (SpaceMath.Length(m.Xmm - place.X, m.Ymm - place.Y) <= FarOffMm || SpaceMath.Length(m.Xmm - t.Xmm, m.Ymm - t.Ymm) <= s.Target.Class.LongReachMm) return null; // inside that reach it gets out first
+        var goal = WhenItGetsThere(s, out int k);
+        t = s.Target.At(k / 2);
+        long off = Math.Min(SpaceMath.Length(m.Xmm - t.Xmm, m.Ymm - t.Ymm), SpaceMath.Length(goal.X - t.Xmm, goal.Y - t.Ymm)) - ShunSpareMm;
+        return new Circle(t.Xmm, t.Ymm, Math.Clamp(s.Target.Class.LongReachMm + _p.WaitSpareM * 1000L, 0, Math.Max(0, off)));
+    }
+
+    private const long FarOffMm = 2_000_000, ShunSpareMm = 100_000;
+
     /// <summary>Where its place will be when the escort gets there: the first time that it can be there and the friend does not run over that spot afterwards.</summary>
-    private (long X, long Y) WhenItGetsThere(Search s)
+    private (long X, long Y) WhenItGetsThere(Search s) => WhenItGetsThere(s, out _);
+    private (long X, long Y) WhenItGetsThere(Search s, out int k)
     {
         var (m, friend, top) = (s.Q.From, s.Target!, Flight.TopSpeed(s.Q.Class, s.Q.EngineHits));
         (long X, long Y) place;
-        int k = 0;
+        k = 0;
         do place = s.Attack.Post.At(friend, s.Attack.Threat, k += AheadStep);
         while (k < EscortAhead && (SpaceMath.Length(place.X - m.Xmm, place.Y - m.Ymm) * 1000 > top * k || RunsOver(s.Q.Class, friend, place, k)));
         return place;

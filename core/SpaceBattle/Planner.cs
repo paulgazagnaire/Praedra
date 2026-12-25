@@ -1093,7 +1093,7 @@ internal sealed partial class Planner
             if (!NoseIsAlong(m.H, style.Astern, route, start)) { _trouble = route.Last - 1; return true; }
         }
         int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c) / StandPart);
-        if (!Better(s, cost, burns, slowest, way) || ForLittle(s, before?.F, style.Astern, true)) return true;
+        if (!Better(s, cost, burns, slowest, way) || GoesInside(s, before?.F) || ForLittle(s, before?.F, style.Astern, true)) return true;
         var frames = new Frame[lead + _frames.Count];
         var lights = new Burners[frames.Length];
         if (before is { } bf) { bf.F.CopyTo(frames, 0); bf.B.CopyTo(lights, 0); }

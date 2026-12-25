@@ -4,7 +4,7 @@ namespace Praedra.Core.SpaceBattle;
 /// The flight an attacking ship is on, from its frame <paramref name="From"/> on, laid out for a place of this kind. <paramref name="Turned"/>: it has turned about a short while ago.
 /// rule: m7-space-battle §10.12
 /// </summary>
-internal sealed record Begun(Plan Plan, int From, PostKind Kind, bool Turned);
+internal sealed record Begun(Plan Plan, int From, PostKind Kind, bool Turned, bool OnItsWay);
 
 /// <summary>A ship that attacks does not change its mind: a flight that has begun is flown. rule: m7-space-battle §10.12</summary>
 internal sealed partial class Planner
@@ -13,6 +13,7 @@ internal sealed partial class Planner
     private const int AboutDegrees = 45;       // the nose is so far elsewhere by then: the ship turns about
     private const int EndsAboutDegrees = 100;  // or so far at the end of a way to a place: it goes to another side of its target
     private const int SoonerShellTicks = 50;   // clearly better: the first shell so much sooner
+    private const int SoonerPercent = 10;      // and by a tenth, while it has not fired yet: more fire later on is no reason then
     private const int MoreShellsPercent = 125; // or a quarter more fire
     private const int NextTicks = 200;         // in the next 20 s
     private const int DeepPercent = 82;        // of the longest reach of its target: who waits and is nearer than that goes out by the way it has begun
@@ -38,6 +39,7 @@ internal sealed partial class Planner
         if (s.Target == null) return lead + _frames.Count + SoonerShellTicks > on.Plan.Frames.Length - on.From; // to where it saw its target last: the sooner way counts
         var (was, fire) = Shoots(s, k => on.Plan.Frames[Math.Min(on.From + k, on.Plan.Frames.Length - 1)].M, on.Plan.Frames.Length - on.From);
         var (now, more) = Shoots(s, Now, lead + _frames.Count);
+        if (on.OnItsWay) return now + Math.Max(SoonerShellTicks, was * SoonerPercent / 100) > was;
         return now + SoonerShellTicks > was && more * 100 <= fire * MoreShellsPercent;
     }
 
@@ -57,6 +59,16 @@ internal sealed partial class Planner
         long Off(in Motion m, int k) => target.At(k) is var t ? SpaceMath.Length(m.Xmm - t.Xmm, m.Ymm - t.Ymm) : 0;
         int OutAfter(Func<int, Motion> at, int all) { for (int k = 0; k < all; k += 5) if (Off(at(k), k) > reach) return k; return -1; }
         long Nearest(Func<int, Motion> at, int all) { long near = long.MaxValue; for (int k = 0; k < all; k += 5) near = Math.Min(near, Off(at(k), k)); return near; }
+    }
+
+    /// <summary>It leads into the reach round which it is laid out: the ways round are drawn for a target that stays where it is. rule: m7-space-battle §10.12, §19.6</summary>
+    private bool GoesInside(Search s, Frame[]? before)
+    {
+        if (s.StaysOutMm == 0) return false;
+        int lead = before?.Length ?? 0;
+        for (int k = 0; k < lead + _frames.Count; k += 5)
+            if ((k < lead ? before![k].M : _frames[k - lead].M) is var m && s.Target!.At(k) is var t && SpaceMath.Length(m.Xmm - t.Xmm, m.Ymm - t.Ymm) < s.StaysOutMm) return true;
+        return false;
     }
 
     /// <summary>

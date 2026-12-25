@@ -318,6 +318,8 @@ internal sealed class Search
     public Found? Best { get; set; }
     /// <summary>The best was found in this tick and still starts where the ship is.</summary>
     public bool Fresh { get; set; }
+    /// <summary>One that waits goes round its target: no trial counts that comes nearer to it than this. 0 = it may. rule: m7-space-battle §10.12, §19.6</summary>
+    public long StaysOutMm { get; set; }
     /// <summary>There was another way, but not one that is worth turning about for. rule: m7-space-battle §10.12</summary>
     public bool Kept { get; set; }
     /// <summary>An attack with no place in reach: it looks for its way as a move does. rule: m7-space-battle §10.12</summary>

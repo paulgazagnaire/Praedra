@@ -117,6 +117,69 @@ public class SpaceMindTests(ITestOutputHelper output)
         Assert.True(fights.Length >= 12 && abouts * 6000L <= 16 * ticks && plans * 600L <= 21 * ticks, says);
     }
 
+    // m7-space-battle T460: a ship has come to its place, a second one lies still behind it. With an enemy 10 km off it turns its strong side there by itself, once, and then lies still, also when
+    // that enemy drifts by 30 degrees. Not when it was told which way to look, not when it keeps quiet, and not for one that is 13 km off
+    [Theory]
+    [InlineData("Mandate", 10_000, null, false, true)]
+    [InlineData("Rake", 10_000, null, false, true)]
+    [InlineData("Warrant", 10_000, null, false, true)]
+    [InlineData("Mandate", 10_000, 180, false, false)]
+    [InlineData("Mandate", 10_000, null, true, false)]
+    [InlineData("Mandate", 13_000, null, false, false)]
+    public void AShipAtRestLooksAtTheEnemy(string name, int off, int? told, bool quiet, bool turns)
+    {
+        var b = Fight(Quiet, 1, Open with { RadiusMm = 20 * Km }, At(name, 0, -1000, 180), At(name == "Rake" ? "Edict" : "Barricade", 0, off - 2000, 0));
+        b.Submit(SpaceOrder.Behave(1, SpaceBehaviour.Passive));
+        if (quiet) b.Submit(SpaceOrder.Behave(0, SpaceBehaviour.Passive));
+        b.Submit(SpaceOrder.Move(0, (0, -2 * Km)) with { Facing = told * Deg });
+        var s = b.Ships[0];
+        for (int t = 0; t < 1200 && !b.DrainEvents().OfType<PlanDone>().Any(e => e.Ship == 0); t++) b.Step();
+        for (int t = 0; t < 50 + 3 * s.Class.QuarterTicks; t++) b.Step();
+        int Side() => Math.Abs(SpaceMath.Delta(s.M.H, SpaceMath.Direction(b.Ships[1].M.Xmm - s.M.Xmm, b.Ships[1].M.Ymm - s.M.Ymm)));
+        int off0 = s.Class.SideOn ? Math.Abs(Side() - SpaceMath.QuarterTurn) : Side();
+        output.WriteLine($"{name}: {off0 / Deg} degrees off");
+        Assert.Equal((turns, 0L, 0), (off0 < 3 * Deg, s.M.Speed, s.M.W));
+        var (h, m) = (s.M.H, b.Ships[1].M);
+        b.Ships[1].M = m with { X = off * M * 1000 / 2 };
+        for (int t = 0; t < 400; t++) b.Step();
+        Assert.Equal(h, s.M.H);
+    }
+
+    // m7-space-battle T461: a Wasp that waits for a shield, anywhere round its target: it lays out one whole way round to its place at the stern, is there within 70 s and never comes into the
+    // reach of the target's guns. The twelve of them turn by 1,500 degrees on the way (1,800 when they felt their way from place to place)
+    [Fact]
+    public void WhoWaitsFliesOneWayRound()
+    {
+        var says = new string[12];
+        long all = 0;
+        Parallel.For(0, says.Length, k =>
+        {
+            int nose = k * 30 + 20;
+            long x = SpaceMath.Scale(4600, SpaceMath.Sin(nose * Deg)), y = SpaceMath.Scale(4600, SpaceMath.Cos(nose * Deg));
+            var b = Fight(Clear, (ulong)k + 1, Open with { RadiusMm = 12 * Km }, At("Mandate", 0, 0, 0), At("Wasp", x, y, nose + 90), At("Rake", x * 17 / 10, y * 17 / 10, 0));
+            b.Submit(SpaceOrder.Move(0, (0, 0)) with { Facing = 0 }); // it does not turn: the place lies at its stern
+            b.Submit(SpaceOrder.Attack(1, 0));
+            var (s, m) = (b.Ships[1], b.Ships[0]);
+            long turned = 0, least = long.MaxValue;
+            int there = -1;
+            for (int t = 0; t < 700 && there < 0; t++)
+            {
+                int h = s.M.H;
+                foreach (var e in b.Ships) { e.Shield = e.Class.ShieldMilli; e.Hull = e.Class.HullMilli; }
+                b.Step();
+                turned += Math.Abs(SpaceMath.Delta(h, s.M.H));
+                least = Math.Min(least, Away(s.M, m.M));
+                var post = s.Attack.Post;
+                if (s.Waiting && Away(s.M, m.M.Xmm + SpaceMath.Scale(post.FarMm, SpaceMath.Sin(post.Bearing)), m.M.Ymm + SpaceMath.Scale(post.FarMm, SpaceMath.Cos(post.Bearing))) < 1500 * M) there = t;
+            }
+            Interlocked.Add(ref all, turned / Deg);
+            says[k] = $"{(there >= 0 && least > m.Class.LongReachMm ? "" : "BAD ")}{nose}: there after {there / 10} s, turns {turned / Deg}, nearest {least / 1e6:F1} km of {m.Class.LongReachMm / 1e6:F1}";
+        });
+        output.WriteLine(string.Join("\n", says));
+        Assert.All(says, w => Assert.False(w.StartsWith("BAD"), w));
+        Assert.True(all <= 1650, $"{all} degrees");
+    }
+
     /// <summary>Counts the turn-abouts of a ship for so many ticks: a new flight within 5 s of the last one that ends with the nose more than 100 degrees elsewhere, or goes the other end first.</summary>
     private static int Abouts(SB b, int ship, int ticks, Action each, out List<int> shots)
     {

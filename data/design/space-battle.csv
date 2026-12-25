@@ -39,6 +39,7 @@ PassFarPercent,95,Review 2,"m7-space-battle §10.3 (Admiral 2026-12-23, 33-revie
 RoundLeanDegrees,30,DEFAULT,"m7-space-battle §10.3 (tuned on the standing target)"
 RoundBendPercent,60,DEFAULT,"m7-space-battle §10.3 (Admiral 2026-12-23: 30 or more; tuned)"
 ThreatPercent,125,DEFAULT,"m7-space-battle §10.4"
+WatchM,12000,Admiral 129,"m7-space-battle §10.4 (0: a ship at rest looks only at who is nearly in its reach)"
 Fog,on,Paul,"m7-space-battle §13 (off: everybody sees everybody, for tests of flight alone)"
 GasSightPercent,25,Paul,"m7-space-battle §13.1 (brief audit 10)"
 RevealTicks,100,Brief,"m7-space-battle §13.5, §6.5 (brief audit 10)"
