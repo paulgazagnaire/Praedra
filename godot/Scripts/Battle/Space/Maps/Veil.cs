@@ -11,7 +11,7 @@ public sealed class Veil : SkyPlace
     public override string Title => "The Veil";
     public override string Words => "Six thick clouds and hardly a rock. Who hides sees nothing; who fires first is seen.";
     public override SunLook Sun => new() { From = 322, Up = 24, Colour = new(1.0f, 0.93f, 0.92f), Above = new(0.085f, 0.070f, 0.115f), Below = new(0.120f, 0.045f, 0.080f) };
-    public override GasLook Gas => new() { Deep = new(0.0060f, 0.0022f, 0.0060f), Middle = new(0.022f, 0.0070f, 0.0190f), Bright = new(0.120f, 0.036f, 0.070f), Open = 0.90f, Amount = 0.32f, Shore = 0.10f, Veils = 0, Seed = 4 };
+    public override GasLook Gas => null; // the sky under it says it all; the sheet cost a third of the picture
     public override bool Pebbles => false;
 
     static readonly Vector3 Rose = new(1.0f, 0.30f, 0.46f), Teal = new(0.22f, 0.95f, 0.88f), Violet = new(0.62f, 0.34f, 1.0f), White = new(1.0f, 0.86f, 0.84f);
