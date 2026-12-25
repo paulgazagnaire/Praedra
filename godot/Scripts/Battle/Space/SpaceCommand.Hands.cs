@@ -52,8 +52,8 @@ public partial class SpaceCommand
         int best = -1; float least = Near + 0.01f, size = 1e9f;
         foreach (var s in _s.Ships)
         {
-            if (!Here(s)) continue; var pose = s.Node.Transform; if (Screen(pose.Origin).DistanceTo(p) > Near + s.Kind.Length / Pixel()) continue;
-            float off = SpaceOutline.Off(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin)).Select(Screen).ToArray(), p); if (off < least - 0.5f || off <= least + 0.5f && s.Kind.Length < size && off <= Near) { least = off; size = s.Kind.Length; best = s.Index; }
+            if (!Here(s)) continue; var pose = s.Node.Transform; if (Screen(pose.Origin).DistanceTo(p) > Near + s.Long / Pixel()) continue;
+            float off = SpaceOutline.Off(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin)).Select(Screen).ToArray(), p); if (off < least - 0.5f || off <= least + 0.5f && s.Long < size && off <= Near) { least = off; size = s.Long; best = s.Index; }
         }
         if (best >= 0) return best; foreach (var (ship, spots, half, _) in _s.Names()) if (Here(_s.Ships[ship]) && spots.Any(q => Screen(new Vector3(q.X, 0, q.Y)).DistanceTo(p) < half / Pixel() + 6)) return ship; return -1;
     }
@@ -67,7 +67,7 @@ public partial class SpaceCommand
     int Aims(Vector2 p)
     {
         int on = Under(p); if (on >= 0 || _chosen.Count == 0 || Watching || _backing || _turns || _puts >= 0 || Input.IsKeyPressed(Key.Shift) || Unknown(p) != null || Hold(p).Grip != Grip.Box) return on;
-        int best = -1; float most = MeantWithin, least = most; foreach (var s in _s.Ships) { if (!Here(s)) continue; var pose = s.Node.Transform; if (Screen(pose.Origin).DistanceTo(p) > most + s.Kind.Length / Pixel()) continue; float off = SpaceOutline.Off(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin)).Select(Screen).ToArray(), p); if (off < least) (least, best) = (off, s.Index); }
+        int best = -1; float most = MeantWithin, least = most; foreach (var s in _s.Ships) { if (!Here(s)) continue; var pose = s.Node.Transform; if (Screen(pose.Origin).DistanceTo(p) > most + s.Long / Pixel()) continue; float off = SpaceOutline.Off(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin)).Select(Screen).ToArray(), p); if (off < least) (least, best) = (off, s.Index); }
         if (best < 0 || Mine(best)) return -1; var at = Ground(p); foreach (var r in _view.Scene.RockCircles) { var mid = SpaceLog.Place(r.X, r.Y) with { Y = 0 }; float far = mid.DistanceTo(at), wide = r.R / 1000f; if (far <= wide || (far - wide) / Pixel() < 2 * most && Screen(mid + (at - mid) * (wide / far)).DistanceTo(p) < least) return -1; }
         return best;
     }
@@ -79,7 +79,7 @@ public partial class SpaceCommand
     public TacticalLook.Cursor Hand { get; private set; }
     void Pointing(float dt)
     {
-        Menus(); _overPanel = !_left && !_right && OnPane(Pointer) && Beneath(Pointer) < 0;
+        if (_up is { } up) { _up = null; if (up.ButtonIndex == MouseButton.Left ? _left : _right) Button(up); } Menus(); _overPanel = !_left && !_right && OnPane(Pointer) && Beneath(Pointer) < 0;
         _edgeOver = _overPanel || _left || _right ? -1 : EdgeAt(_mouse); int now = _grip != Grip.None && _drawn || _overPanel || _edgeOver >= 0 ? -1 : _onTop || FighterAt(_mouse) != null ? Under(_mouse) : Aims(_mouse); if (now != _under) { if (_under >= 0) _s.Ships[_under].Hull.Put("picked", 0f); _under = now; _underFor = 0; } else _underFor += dt; _fighter = now >= 0 || _edgeOver >= 0 || _overPanel || _grip != Grip.None && _drawn ? null : FighterAt(_mouse); // a ship under the pointer goes first
         int on1 = _edgeOver >= 0 ? _view.Ship(_edgeOver) == null ? -1 : _edgeOver : _backing || _turns ? -1 : _under; Hand = on1 < 0 || Watching || _chosen.Count == 0 || _chosen.Count == 1 && _chosen[0] == on1 ? TacticalLook.Cursor.Arrow : Mine(on1) ? TacticalLook.Cursor.Defend : TacticalLook.Cursor.Attack; TacticalLook.SetCursor(Hand);
         if (_under >= 0) _s.Ships[_under].Hull.Put("picked", Mathf.SmoothStep(0, 0.15f, _underFor) * (1 - Mathf.SmoothStep(0.8f, 1.2f, _underFor))); // the hull tints for a second, then the thin outline stays (check O5)
@@ -106,13 +106,14 @@ public partial class SpaceCommand
     bool _overPanel;
     /// <summary>Where the pointer is, also while it is over a panel and the field hears nothing of it.</summary>
     public Vector2 Pointer { get; private set; } = new(-1, -1);
-    public override void _Input(InputEvent e) { if (e is not InputEventMouseMotion { Relative: var by } || by.LengthSquared() > 1) _handAt = _real; if (e is InputEventMouse && MakeInputLocal(e) is InputEventMouse m) { if (m.Position != Pointer) _movedAt = _real; Pointer = m.Position; } }
+    InputEventMouseButton _up; // a button came up: the field hears of it before the next picture, or, when something else has taken it (a panel that has come under the pointer), it is told here. Without that a box stayed at the pointer for the rest of the battle
+    public override void _Input(InputEvent e) { if (e is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left or MouseButton.Right }) _up = MakeInputLocal(e) as InputEventMouseButton; if (e is not InputEventMouseMotion { Relative: var by } || by.LengthSquared() > 1) _handAt = _real; if (e is InputEventMouse && MakeInputLocal(e) is InputEventMouse m) { if (m.Position != Pointer) _movedAt = _real; Pointer = m.Position; } }
     void Slide(Vector2 metres) => _eye.Slide(metres.X, -metres.Y / Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)));
 
     void Button(InputEventMouseButton b)
     {
         if (b is { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } && JustGone(b.Position) && _wire.At(b.Position) is not { Name: "fire" }) return; // it was meant for a line of news that is no longer there; the button is there
-        if (Over && b.ButtonIndex is (MouseButton.Left or MouseButton.Right)) return; // the battle is decided: only the camera is left to move
+        if (!b.Pressed && _up?.ButtonIndex == b.ButtonIndex) _up = null; if (Over && b.ButtonIndex is (MouseButton.Left or MouseButton.Right)) { _left = _right = _drawn = false; _grip = Grip.None; return; } // the battle is decided: only the camera is left to move
         switch (b.ButtonIndex)
         {
             case MouseButton.WheelUp or MouseButton.WheelDown when b.Pressed && _puts >= 0: TurnPut(b.ButtonIndex == MouseButton.WheelUp ? 1 : -1); return;

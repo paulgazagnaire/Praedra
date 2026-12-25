@@ -77,7 +77,7 @@ public partial class SpaceCommand
     /// <summary>Of all sides and three heights the best: nothing in the way, both in the picture, over the one that counts at the other one, near, the planet in the picture, and no long way round from where the camera is.</summary>
     (Vector3 Look, float Across, float Turn, float Slant, float Share)? Pose(Scene1 what)
     {
-        var a = Unit1(what.Ship); bool two = what.With >= 0 && Lives(what.With) && Unit1(what.With).DistanceTo(a) < 6000; var b = two ? Unit1(what.With) : a; float la = _s.Ships[what.Ship].Kind.Length, lb = !two ? 0 : what.With < _log.Ships.Length ? _s.Ships[what.With].Kind.Length : 150, share = two ? 0.45f : 0; var look = a.Lerp(b, share); var way = b - a;
+        var a = Unit1(what.Ship); bool two = what.With >= 0 && Lives(what.With) && Unit1(what.With).DistanceTo(a) < 6000; var b = two ? Unit1(what.With) : a; float la = _s.Ships[what.Ship].Long, lb = !two ? 0 : what.With < _log.Ships.Length ? _s.Ships[what.With].Long : 150, share = two ? 0.45f : 0; var look = a.Lerp(b, share); var way = b - a;
         var rocks = _view.Scene.RockCircles.Select(r => (At: SpaceLog.Place(r.X, r.Y) with { Y = 0 }, R: r.R / 1000f)).ToArray(); var size = GetViewportRect().Size; (float Cost, (Vector3, float, float, float, float) Pose)? best = null;
         foreach (float slant in Slants) for (int i = 0; i < 24; i++)
         {

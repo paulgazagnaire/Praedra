@@ -20,6 +20,8 @@ public sealed class SpaceLevels
     readonly SpaceFlight[] _f; readonly SpaceLog.Ship[] _u; readonly Vector3[] _size; readonly int[] _order; readonly int _ships; readonly float _dt; readonly float[] _none;
     readonly List<float[]> _known = new(), _guess = new(); // by tick: what has happened; behind it what the guess of the ways says, until the next tick
 
+    float _share = 1; Vector3 Size(int unit) => unit < _ships ? _size[unit] * _share : _size[unit];
+
     /// <summary>sizes: beam, height and length of every unit of the log, in its order.</summary>
     public SpaceLevels(SpaceLog log, SpaceFlight[] flights, Vector3[] sizes)
     {
@@ -33,6 +35,7 @@ public sealed class SpaceLevels
     /// <summary>Metres over its usual height at a tick.</summary>
     public float Of(int unit, int tick)
     {
+        if (_share != SpaceShipSize.Share) { _share = SpaceShipSize.Share; Changed(true); }
         if (tick < 0) tick = 0; if (tick < _known.Count) return _known[tick][unit];
         int sure = _f.Min(f => f.Known); while (_known.Count <= tick && _known.Count < sure) { _known.Add(Next(_known.Count, _known.Count > 0 ? _known[^1] : null)); _guess.Clear(); }
         if (tick < _known.Count) return _known[tick][unit];
@@ -47,13 +50,13 @@ public sealed class SpaceLevels
         {
             int i = _order[a]; float goal = 0, was = before?[i] ?? 0;
             if (h[i].Dead) goal = was; // it breaks up where it is
-            else if (h[i].There) for (int b = 0; b < a; b++) { int j = _order[b]; if (_u[j].Hand != _u[i].Hand || !h[j].There) continue; float over = Over(h[i], _size[i], h[j], _size[j]); if (over > 0) goal = Math.Max(goal, over * ((now?[j] ?? 0) + (_size[i].Y + _size[j].Y) / 2 + Room)); }
+            else if (h[i].There) for (int b = 0; b < a; b++) { int j = _order[b]; if (_u[j].Hand != _u[i].Hand || !h[j].There) continue; float over = Over(h[i], Size(i), h[j], Size(j)); if (over > 0) goal = Math.Max(goal, over * ((now?[j] ?? 0) + (Size(i).Y + Size(j).Y) / 2 + Room)); }
             Set(i, goal, was);
         }
         // a squadron flies over the decks: over the deck of a ship that has risen it rises as well
         if (now != null || before != null && before != _none) for (int i = _ships; i < _f.Length; i++)
         {
-            float goal = 0, was = before?[i] ?? 0; var me = Lies(_f[i], tick); if (me.There && now != null) for (int j = 0; j < _ships; j++) if (now[j] > 0 && h[j].There) goal = Math.Max(goal, now[j] * Over(me, _size[i], h[j], _size[j])); Set(i, goal, was);
+            float goal = 0, was = before?[i] ?? 0; var me = Lies(_f[i], tick); if (me.There && now != null) for (int j = 0; j < _ships; j++) if (now[j] > 0 && h[j].There) goal = Math.Max(goal, now[j] * Over(me, Size(i), h[j], Size(j))); Set(i, goal, was);
         }
         return now ?? _none;
         void Set(int i, float goal, float was) { if (before != null) goal = Math.Clamp(goal, was - most, was + most); if (goal > 0.01f) (now ??= new float[_f.Length])[i] = goal; }

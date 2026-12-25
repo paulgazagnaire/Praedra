@@ -65,11 +65,11 @@ static class CharterParts
     {
         const float Deck = 430; for (int s = 0; s < 8; s++)
         {
-            float a = s * Mathf.Tau / 8; Vector3 o = new(MathF.Sin(a), 0, MathF.Cos(a)), x = new(o.Z, 0, -o.X); bool arm = (s & 1) == 0; float far = arm ? Deck : Deck * 0.70f, half = arm ? 86 : 118;
-            k.Block(o * (far / 2 + 60), x, Y, o, new Vector3(half, 17, far / 2 - 60), arm ? Ivory : Slate); k.Block(o * (far / 2 + 60) - Y * 34, x, Y, o, new Vector3(half * 0.7f, 18, far / 2 - 80), Dark); k.Block(o * far, x, Y, o, new Vector3(half + 4, 9, 5), Red);
+            float a = s * Mathf.Tau / 8; Vector3 o = new(MathF.Sin(a), 0, MathF.Cos(a)), x = new(o.Z, 0, -o.X); bool arm = (s & 1) == 0; float far = arm ? Deck : Deck * 0.70f, half = arm ? 86 : 118; var lift = Y * (arm ? 1.6f : 0); // the decks run into each other beside the drum: no two of them at the same height, or they flicker
+            k.Block(o * (far / 2 + 60) + lift, x, Y, o, new Vector3(half, 17, far / 2 - 60), arm ? Ivory : Slate); k.Block(o * (far / 2 + 60) - Y * 34 + lift, x, Y, o, new Vector3(half * 0.7f, 18, far / 2 - 80), Dark); k.Block(o * far, x, Y, o, new Vector3(half + 4, 9, 5), Red);
             k.Beam(o * (far * 0.92f) - Y * 40, o * 96 - Y * 330, 20, 26, Y, Pale); k.Beam(o * (far * 0.55f) - Y * 46, o * 92 - Y * 230, 12, 16, Y, Slate);
             if (arm) { foreach (int e in new[] { -1, 1 }) { k.Block(o * (far - 60) + x * (e * (half + 26)), x, Y, o, new Vector3(24, 26, 74), Pale); k.Beam(o * (far - 150) + x * (e * (half + 22)) + Y * 40, o * (far + 60) + x * (e * (half + 22)) + Y * 40, 10, 14, Y, Slate); for (int q = 0; q < 5; q++) k.Lamp(o * (far - 120 + q * 40) + x * (e * (half - 6)) + Y * 24, Y - x * (e * 0.4f), 8, White, 0.8f); } k.Lamp(o * (far + 66) + Y * 46, o, 13, Signal, 0.9f); }
-            for (int q = 0; q < 26; q++) { float f = k.R(170, far - 50), t = k.R(-half + 16, half - 16); var p = k.Chance(0.12f) ? Red : k.Chance(0.4f) ? Slate : k.Chance(0.5f) ? Ivory : Brass; k.Container(o * f + x * t + Y * (17 + 11), k.Chance(0.5f) ? o : x, Y, new Vector3(20, 20, k.R(36, 62)), p with { Colour = p.Colour * 0.9f }, true); }
+            for (int q = 0; q < 26; q++) { float f = k.R(170, far - 50), t = k.R(-half + 16, half - 16); var p = k.Chance(0.12f) ? Red : k.Chance(0.4f) ? Slate : k.Chance(0.5f) ? Ivory : Brass; k.Container(o * f + x * t + Y * (17 + 11 + q * 0.12f), k.Chance(0.5f) ? o : x, Y, new Vector3(20, 20, k.R(36, 62)), p with { Colour = p.Colour * 0.9f }, true); }
             for (int q = 0; q < 14; q++) k.Block(o * (far * 0.5f + 60 + (q - 7) * (far - 150) / 15) + x * (half + 0.8f), o, Y, x, new Vector3(6, 4, 1), Lit(Gold, 0.35f)); k.Shine(o * 150 + Y * 170, o - Y * 0.9f, Gold, 9, 520);
         }
         // the drum, floor over floor of windows
