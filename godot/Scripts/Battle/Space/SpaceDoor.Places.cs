@@ -51,7 +51,9 @@ public partial class SpaceDoor
             var look = DoorStandIns.Look(_show.Place); var ground = _grounds.FirstOrDefault(g => g.Id == _show.Place); if (ground != null)
             {
                 if (wide) ground = ground.Wide; float s = px / unit; var im = new Vector2I(Mathf.CeilToInt(pixels.X / (float)unit), Mathf.CeilToInt(pixels.Y / (float)unit)); var mid = Field * s; float radius = Radius * s; Rect2 On(float x, float y, float w, float h) => new(x * s, y * s, w * s, h * s);
-                SpaceChart.Quiet[] quiet = [new(On(-60, -60, Edge + 3 * CellWide + 40, Wide.Y + 120), 90 * s), new(On(ListX - 4, -60, Wide.X - ListX + 60, Wide.Y + 120), 90 * s), new(On(Mid - RowWide / 2 + 40, 0, RowWide - 80, OverField - 24), 46 * s), new(On(Mid - RowWide / 2 + 40, Wide.Y - UnderField + 22, RowWide - 80, UnderField), 46 * s)]; int dot = Math.Max(1, (int)MathF.Round(2 * px / unit));
+                SpaceChart.Quiet[] quiet = [new(On(-60, -60, Edge + 3 * CellWide + 40, Wide.Y + 120), 90 * s), new(On(ListX - 4, -60, Wide.X - ListX + 60, Wide.Y + 120), 90 * s), new(On(Mid - RowWide / 2 + 40, 0, RowWide - 80, OverField - 24), 46 * s), new(On(Mid - RowWide / 2 + 40, Wide.Y - UnderField + 22, RowWide - 80, UnderField), 46 * s),
+                    new(On(Mid - RowWide / 2, OverField + 4, 112, 38), 30 * s), new(On(Mid + RowWide / 2 - 62, OverField + 4, 62, 38), 30 * s), new(On(Mid - RowWide / 2, Wide.Y - UnderField - 38, 112, 38), 30 * s), new(On(Mid + RowWide / 2 - 62, Wide.Y - UnderField - 38, 62, 38), 30 * s)]; // and under the words in the corners
+                int dot = Math.Max(1, (int)MathF.Round(2 * px / unit));
                 _painting = (key, Task.Run(() => SpaceChart.Paint(look, ground, im, mid, radius, dot, 1.5f, quiet)));
             }
         }
