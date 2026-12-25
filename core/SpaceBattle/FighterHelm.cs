@@ -142,22 +142,31 @@ internal sealed class FighterHelm
             Step(c, ref next, other, slow);
             if (Safe(c, next, ref side)) return next;
         }
-        // a ship has turned into the circle that was free: the way that stays farthest from the ships for the next while, as long as it leaves a circle between the rocks
+        // a ship has turned into the circle that was free: the way that stays farthest from the ships for the next while, and does not end before a rock; when there is none, one that leaves a circle
+        // between the rocks now
         var best = m; long most = long.MinValue;
-        foreach (int other in turns)
-            for (int fast = 0; fast < 2; fast++)
-            {
-                long pace = fast * c.TopSpeed;
-                next = m;
-                Step(c, ref next, other, Toward(c, m.Speed, pace));
-                if (!Circles(c, next, side, ships: false) && !Circles(c, next, -side, ships: false)) continue;
-                long far = Clear(c, next, other, pace);
-                if (far > most) { most = far; best = next; }
-            }
+        for (int ahead = LookTicks; ahead >= 0 && most == long.MinValue; ahead -= LookTicks)
+            foreach (int other in turns)
+                for (int fast = 0; fast < 2; fast++)
+                {
+                    long pace = fast * c.TopSpeed;
+                    next = m;
+                    Step(c, ref next, other, Toward(c, m.Speed, pace));
+                    if (!Leaves(c, next, other, pace, ahead)) continue;
+                    long far = Clear(c, next, other, pace);
+                    if (far > most) { most = far; best = next; }
+                }
         if (most > long.MinValue) return best;
         next = m;
         Step(c, ref next, side * c.SwingRate, slow);
         return next;
+    }
+
+    /// <summary>It can turn on like this for so long and has a circle between the rocks then. rule: m7-space-battle §14.2</summary>
+    private bool Leaves(SpaceClass c, Motion m, int turn, long speed, int ticks)
+    {
+        for (int k = 1; k <= ticks; k++) { Step(c, ref m, turn, Toward(c, m.Speed, speed)); if (!Free(m, k, ships: false)) return false; }
+        return Circles(c, m, 1, ships: false) || Circles(c, m, -1, ships: false);
     }
 
     /// <summary>How near it comes to a ship when it turns on like this, up to the time it would look ahead.</summary>
