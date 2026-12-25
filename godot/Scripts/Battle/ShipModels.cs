@@ -206,7 +206,7 @@ public static class ShipModels
                 var w = (int[])ix.Clone(); for (int i = 0; i < w.Length; i += 3) (w[i + 1], w[i + 2]) = (w[i + 2], w[i + 1]);
                 var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
                 arrays[(int)Mesh.ArrayType.Vertex] = v; arrays[(int)Mesh.ArrayType.Color] = c; arrays[(int)Mesh.ArrayType.Index] = w;
-                target.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+                target.Fill(Mesh.PrimitiveType.Triangles, arrays);
                 target.SurfaceSetMaterial(target.GetSurfaceCount() - 1, isGlow ? GlowMaterial : HullMaterial);
             }
             Add(isRing ? (ring ??= new ArrayMesh()) : hull, idx);

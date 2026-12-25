@@ -173,14 +173,14 @@ public sealed class SpaceKit
     {
         var lamps = new byte[_v.Count * 4]; var open = shaded && _v.Count > 0 ? Openness(lamps) : null; var c = _c.ToArray(); if (open != null) for (int i = 0; i < c.Length; i++) c[i].A = MathF.Pow(Math.Clamp(open[i] * 1.12f, 0, 1), 1.15f);
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max); arrays[(int)Mesh.ArrayType.Vertex] = _v.ToArray(); arrays[(int)Mesh.ArrayType.Normal] = _n.ToArray(); arrays[(int)Mesh.ArrayType.Color] = c; arrays[(int)Mesh.ArrayType.TexUV] = _uv.ToArray(); arrays[(int)Mesh.ArrayType.TexUV2] = _uv2.ToArray(); arrays[(int)Mesh.ArrayType.Custom0] = _x.ToArray(); arrays[(int)Mesh.ArrayType.Custom1] = lamps; arrays[(int)Mesh.ArrayType.Index] = _i.ToArray();
-        var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays, null, null, (Mesh.ArrayFormat)(((long)Mesh.ArrayCustomFormat.Rgba8Unorm << (int)Mesh.ArrayFormat.FormatCustom0Shift) | ((long)Mesh.ArrayCustomFormat.Rgba8Unorm << (int)Mesh.ArrayFormat.FormatCustom1Shift))); return m;
+        var m = new ArrayMesh(); m.Fill(Mesh.PrimitiveType.Triangles, arrays, (Mesh.ArrayFormat)(((long)Mesh.ArrayCustomFormat.Rgba8Unorm << (int)Mesh.ArrayFormat.FormatCustom0Shift) | ((long)Mesh.ArrayCustomFormat.Rgba8Unorm << (int)Mesh.ArrayFormat.FormatCustom1Shift))); return m;
     }
 
     /// <summary>The same for many small ones (<see cref="StrewnLook"/>): every corner says how open it lies and that it is an edge, in the way space_body.gdshader reads it.</summary>
     public SpaceForm Bits()
     {
         var open = Openness(new byte[_v.Count * 4]); var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max); arrays[(int)Mesh.ArrayType.Vertex] = _v.ToArray(); arrays[(int)Mesh.ArrayType.Normal] = _n.ToArray(); var c = new Color[_v.Count]; for (int i = 0; i < c.Length; i++) c[i] = new Color(Math.Clamp(open[i] * 1.1f, 0, 1), 0.12f, 0, 0);
-        arrays[(int)Mesh.ArrayType.Color] = c; arrays[(int)Mesh.ArrayType.Index] = _i.ToArray(); var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays); return SpaceForm.Of(m, _v.ToArray(), _i.ToArray());
+        arrays[(int)Mesh.ArrayType.Color] = c; arrays[(int)Mesh.ArrayType.Index] = _i.ToArray(); var m = new ArrayMesh(); m.Fill(Mesh.PrimitiveType.Triangles, arrays); return SpaceForm.Of(m, _v.ToArray(), _i.ToArray());
     }
 
     /// <summary>The finished thing as a shape a place can put down (<see cref="SpaceBody"/>).</summary>
