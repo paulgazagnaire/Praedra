@@ -25,6 +25,8 @@ internal static partial class SpaceCmd
         --set changes numbers of data/design/space-battle.csv for this run, for example PressPercent=0,VolleyFire=true.
         --ground is a place of data/design/space-maps instead of a scene (turned and mirrored: rings@90, rings@180m), --fleets who meets there: the first fleet stands at start 0. A ship may start hurt,
         Mandate:40 has 40% of its hull left. --attacker is hand, collective or none.
+        --wrecks puts big ships of an earlier battle there as cover: class, where in thousandths of the field's radius to the east and to the north, heading, and where it broke in metres
+        ahead of its middle, as in Mandate:300:-200:45:80,Ark:0:100:200:100. Every battle of space run ends with the list of those it leaves behind, ready for the next one at that place.
         --orders gives some ships their orders by hand, from a second of the battle on: 0:0:keepaway:2,30:1:field:on lets ship 0 attack ship 2 from far off and ship 1 switch its field on after
         30 s. What: attack, keepaway, frombehind, hold, escort (each with a ship), field (on, off, self), contact (the number of one), retreat, stop, passive;
         or for several ships at once line, column or wedge and a place in metres: 0:0+1+2:line:0;3000.
@@ -146,7 +148,8 @@ internal static partial class SpaceCmd
         var fleets = o.GetValueOrDefault("--fleets", "Mandate,Writ/Rake,Wasp").Split('/').Select(f => new SpaceFleet(f.Split(',').Select(s => Ship(s, data)).ToImmutableArray())).ToArray();
         if (fleets.Length != 2) throw new ArgumentException("--fleets needs two fleets with a / between them.");
         int attacker = o.GetValueOrDefault("--attacker", "none") switch { "hand" => 0, "collective" => 1, "none" => -1, var no => throw new ArgumentException($"--attacker is hand, collective or none, not '{no}'.") };
-        return grounds.Split(',').Select(id => SpaceScene.Of(Ground(DesignDir, id), fleets[0], fleets[1], attacker, 0, data));
+        var wrecks = o.TryGetValue("--wrecks", out var old) ? old.Split(',').Select(OldWreck.Parse).ToImmutableArray() : ImmutableArray<OldWreck>.Empty; // rule: m7-space-battle §33.7
+        return grounds.Split(',').Select(id => SpaceScene.Of(Ground(DesignDir, id) with { Wrecks = wrecks }, fleets[0], fleets[1], attacker, 0, data));
     }
 
     /// <summary>A place by its id, turned with `@90`, mirrored with `@0m`: rings@270m. rule: 78-the-campaign-fights §The rules 10</summary>
@@ -191,7 +194,7 @@ internal static partial class SpaceCmd
 
     private static int RunOne(string[] a)
     {
-        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--collective", "--late", "--set", "--log", "--record", "--ground", "--fleets", "--attacker", "--orders", "--place", "--admirals");
+        var o = Options(a, "--scene", "--seed", "--starts", "--hand", "--collective", "--late", "--set", "--log", "--record", "--ground", "--fleets", "--wrecks", "--attacker", "--orders", "--place", "--admirals");
         var data = Data(o.GetValueOrDefault("--set", ""));
         var scene = Scenes(o, data).Single();
         scene = Start(o, "fixed", scene, data, Seed(o));
@@ -207,9 +210,21 @@ internal static partial class SpaceCmd
     private static int Replay(string file, string[] a)
     {
         var o = Options(a, "--log", "--out");
-        var record = SpaceRecord.Read(file);
-        var b = record.Again(DesignDir, SpaceData.Default, true);
-        if (o.TryGetValue("--log", out var log)) File.WriteAllLines(log, b.Log!.Lines);
+        var (first, chase) = SpaceChase.Read(File.ReadAllLines(file), file); // two battles in one file when somebody was pursued
+        var fought = new List<(string Name, SpaceBattle Battle)>(); bool same = true;
+        foreach (var record in chase == null ? new[] { first } : new[] { first, chase })
+        {
+            var b = record.Again(DesignDir, SpaceData.Default, true);
+            if (record == chase) Console.WriteLine("The chase:");
+            Say(record, b); fought.Add((record == chase ? "The chase" : "Replay", b)); same &= record.PartsAt == null && record.Whole;
+        }
+        if (o.TryGetValue("--log", out var log)) File.WriteAllLines(log, fought.SelectMany(f => f.Battle.Log!.Lines));
+        if (o.TryGetValue("--out", out var film)) Page("space-battle-film.html", film, fought.Select(f => FilmRow(f.Name, f.Battle)).ToList());
+        return same ? 0 : 1;
+    }
+
+    private static void Say(SpaceRecord record, SpaceBattle b)
+    {
         Console.WriteLine($"{record.Scene}, start {record.Start}, dice {record.Dice}{(record.Version == "" ? "" : $", written by {record.Version}")}");
         Tell(b);
         Console.WriteLine(record.PartsAt switch
@@ -219,8 +234,6 @@ internal static partial class SpaceCmd
             0 => $"NOT the same battle: the numbers of {SpaceParams.File} have changed since.",
             int tick => $"NOT the same battle: it parts from the record between {Math.Max(0, tick - 100) / 10} and {tick / 10} s. The rules or the ships have changed since.",
         });
-        if (o.TryGetValue("--out", out var film)) Page("space-battle-film.html", film, new List<string> { FilmRow("Replay", b) });
-        return record.PartsAt == null && record.Whole ? 0 : 1;
     }
 
     private static void Tell(SpaceBattle b)
@@ -230,6 +243,7 @@ internal static partial class SpaceCmd
         foreach (var s in b.Ships)
             Console.WriteLine($"  {s.Class.Name}: {(s.Gone ? $"{(s.Fate == ShipFate.Left ? "left" : "destroyed")} at {s.Tally.GoneAt / 10.0:F1} s" : $"hull {s.Hull / 1000} of {s.Class.HullMilli / 1000}, shield {s.Shield / 1000}")}; fired {s.Tally.Fired} shells, "
                 + $"{s.Tally.Hit} on their way to hit, {s.Tally.TakenByRock} taken by a rock, {s.Tally.Bounced} bounced off; damage {s.Tally.ShieldDone / 1000} to shields, {s.Tally.HullDone / 1000} to hulls");
+        if (!b.Wrecks.IsEmpty) Console.WriteLine($"  leaves behind: {string.Join(',', b.Wrecks)}"); // rule: m7-space-battle §33.5
     }
 
     private static string Outcome(SpaceBattle b) => b.Result!.Winner switch { 0 => "The Hand wins", 1 => "The Collective wins", _ => "Nobody wins" };
@@ -239,7 +253,7 @@ internal static partial class SpaceCmd
     /// <summary>One web page with whole battles seen from above: battle n of `fights` for every seed n that is asked for.</summary>
     private static int Battles(string[] a)
     {
-        var o = Options(a, "--out", "--scene", "--seeds", "--hand", "--set", "--ground", "--fleets", "--attacker", "--orders", "--place", "--admirals");
+        var o = Options(a, "--out", "--scene", "--seeds", "--hand", "--set", "--ground", "--fleets", "--wrecks", "--attacker", "--orders", "--place", "--admirals");
         var data = Data(o.GetValueOrDefault("--set", ""));
         var scene = Scenes(o, data).Single();
         var js = o.GetValueOrDefault("--seeds", "1").Split(',').Select(n =>

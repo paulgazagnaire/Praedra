@@ -26,7 +26,7 @@ public sealed class SpaceRecord
     private int _at;
     private List<string>? _read; // the lines of a record from a file
 
-    private SpaceRecord(SpaceScene scene, ulong dice, ulong numbers) { Scene = scene.Name; Start = scene.Number; Dice = dice; Numbers = numbers; Ships = scene.Ships; Squadrons = scene.Squadrons; Set = scene.Ground == null ? null : (scene.IsWide, scene.Attacker, scene.FirstSide); if (scene.Ground is { } place) (Turn, Mirrored) = (place.Turn, place.Mirrored); Admirals = scene.Admirals; Hot = scene.HotSide; MostSquadrons = scene.MostSquadrons; Task = scene.Task; }
+    private SpaceRecord(SpaceScene scene, ulong dice, ulong numbers) { Scene = scene.Name; Start = scene.Number; Dice = dice; Numbers = numbers; Ships = scene.Ships; Squadrons = scene.Squadrons; Set = scene.Ground == null ? null : (scene.IsWide, scene.Attacker, scene.FirstSide); if (scene.Ground is { } place) (Turn, Mirrored, Wrecks) = (place.Turn, place.Mirrored, place.Wrecks); Admirals = scene.Admirals; Hot = scene.HotSide; MostSquadrons = scene.MostSquadrons; Task = scene.Task; }
 
     public string Scene { get; private init; }
     /// <summary>Which start of the scene, see <see cref="SpaceScene.Start"/>; only for whoever reads it: the places themselves are written down.</summary>
@@ -41,6 +41,8 @@ public sealed class SpaceRecord
     /// <summary>How the place was turned, see <see cref="SpaceGround.Turned"/>. rule: 78-the-campaign-fights §The rules 10</summary>
     public int Turn { get; private init; }
     public bool Mirrored { get; private init; }
+    /// <summary>The old wrecks that lay there. rule: m7-space-battle §33.6</summary>
+    public ImmutableArray<OldWreck> Wrecks { get; private init; } = ImmutableArray<OldWreck>.Empty;
     /// <summary>rule: m7-space-battle §28.1</summary>
     public Admirals Admirals { get; private init; }
     /// <summary>The side whose jump drives were hot, see <see cref="SpaceScene.HotSide"/>. rule: m7-pursuit §C6</summary>
@@ -91,6 +93,7 @@ public sealed class SpaceRecord
         if (_read != null) return _read;
         var lines = new List<string> { Head, $"version {Version.ReplaceLineEndings(" ")}", $"scene {Scene} {Start}", $"dice {Dice}", $"numbers {Numbers}" };
         if (Set is { } set) lines.Add($"ground {(set.Wide ? 1 : 0)} {set.Attacker} {set.FirstSide}" + (Turn != 0 || Mirrored ? $" {Turn} {(Mirrored ? 1 : 0)}" : "")); // as it always was, for a place that is not turned
+        if (!Wrecks.IsEmpty) lines.Add($"wrecks {string.Join(' ', Wrecks)}");
         if (Admirals != default) lines.Add($"admirals {Admirals.Hand} {Admirals.Collective}");
         if (Hot >= 0) lines.Add($"hot {Hot}");
         if (MostSquadrons > 0) lines.Add($"squadrons {MostSquadrons}");
@@ -147,6 +150,7 @@ public sealed class SpaceRecord
         int hot = -1, turn = 0, most = 0;
         bool mirrored = false;
         SpaceTask? task = null;
+        var wrecks = ImmutableArray.CreateBuilder<OldWreck>();
         var ships = ImmutableArray.CreateBuilder<SpaceStart>();
         var squadrons = ImmutableArray.CreateBuilder<SquadronStart>();
         for (int i = 1; i < lines.Count; i++)
@@ -162,6 +166,7 @@ public sealed class SpaceRecord
                 case "squadrons": most = w.Int(); break;
                 case "task": var kind = Enum.Parse<SpaceTaskKind>(w.Next()); int guard = w.Int(), ready = w.Int(); task = new SpaceTask(kind, guard, w.Many(w.Int(), (ref Words x) => x.Int()), ready, w.More ? w.Int() : 0); if (w.More) task = task with { Place = new GroundMark(X: w.Long(), Y: w.Long(), ReachMm: w.Long(), Name: w.Next().Replace('_', ' ')) }; break;
                 case "ground": set = (w.Int() == 1, w.Int(), w.Int()); if (w.More) (turn, mirrored) = (w.Int(), w.Int() == 1); break;
+                case "wrecks": while (w.More) wrecks.Add(OldWreck.Parse(w.Next())); break;
                 case "admirals": admirals = new Admirals(w.Int(), w.Int()); break;
                 case "ship":
                     var ship = new SpaceStart(Apart(w.Next()), w.Long(), w.Long(), w.Int(), w.Int() == 1) { Escorts = w.Int() };
@@ -176,7 +181,7 @@ public sealed class SpaceRecord
             }
         }
         return new SpaceRecord(new SpaceScene(scene, 1, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceShape>.Empty, ships.ToImmutable()) { Number = start, Squadrons = squadrons.ToImmutable() }, dice, numbers)
-            { Version = version, Ticks = end, Whole = whole, Set = set, Turn = turn, Mirrored = mirrored, Admirals = admirals, Hot = hot, MostSquadrons = most, Task = task, _read = lines.ToList() };
+            { Version = version, Ticks = end, Whole = whole, Set = set, Turn = turn, Mirrored = mirrored, Wrecks = wrecks.ToImmutable(), Admirals = admirals, Hot = hot, MostSquadrons = most, Task = task, _read = lines.ToList() };
     }
 
     // ---- fought again
@@ -190,7 +195,7 @@ public sealed class SpaceRecord
     /// </summary>
     public SpaceBattle Again(string designDir, SpaceData data, bool log = false, bool events = false, Action<SpaceBattle>? stepped = null)
     {
-        var b = SpaceBattle.Create(Field(designDir) with { Ships = Ships, Squadrons = Squadrons, Number = Start, Admirals = Admirals, HotSide = Hot, MostSquadrons = MostSquadrons, Task = Task }, data, Dice, log, events);
+        var b = SpaceBattle.Create(Field(designDir, data) with { Ships = Ships, Squadrons = Squadrons, Number = Start, Admirals = Admirals, HotSide = Hot, MostSquadrons = MostSquadrons, Task = Task }, data, Dice, log, events);
         var shown = new Dictionary<int, SpacePreview?>(); // by number; only ever asked for one
         PartsAt = data.Params.Mark == Numbers ? null : 0;
         var lines = Lines();
@@ -219,11 +224,11 @@ public sealed class SpaceRecord
         return b;
     }
 
-    private SpaceScene Field(string designDir)
+    private SpaceScene Field(string designDir, SpaceData data)
     {
         if (Set is not { } set) return SpaceScene.Load(designDir, Scene);
-        var g = SpaceGround.Load(designDir, Scene).Turned(Turn, Mirrored);
-        return SpaceScene.In(set.Wide ? g.Wide : g, set.Attacker, set.FirstSide);
+        var g = SpaceGround.Load(designDir, Scene).Turned(Turn, Mirrored) with { Wrecks = Wrecks };
+        return SpaceScene.In(set.Wide ? g.Wide : g, set.Attacker, set.FirstSide, data);
     }
 
     private static SpaceOrder Order(ref Words w)

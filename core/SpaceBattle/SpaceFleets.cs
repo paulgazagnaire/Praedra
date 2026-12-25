@@ -88,8 +88,8 @@ public sealed partial record SpaceScene
         int firstSide = data[first.Ships[0].Class].Side;
         if (firstSide == data[second.Ships[0].Class].Side) throw new ArgumentException("The two fleets are of the same side.");
         if (attacker is < -1 or > 1) throw new ArgumentException($"The attacker is 0 (the Hand), 1 (the Collective) or -1 (nobody), not {attacker}.");
-        var g = ground.For(fleets, data); // rule: m7-space-battle §20.2
-        var scene = In(g, attacker, firstSide) with { Number = number, Admirals = default(Admirals).With(firstSide, first.Leadership).With(1 - firstSide, second.Leadership) };
+        var g = Cleared(ground.For(fleets, data), fleets, data); // rule: m7-space-battle §20.2, §32
+        var scene = In(g, attacker, firstSide, data) with { Number = number, Admirals = default(Admirals).With(firstSide, first.Leadership).With(1 - firstSide, second.Leadership) };
         var rng = new GameRng(number);
         var sides = contact is { } apart ? scene.InContact(apart, HasRear(first), HasRear(second), rng) : g.Sides;
         if (contact != null) scene = scene with { Ground = g with { Sides = sides } }; // whoever draws the place shows them where they are
@@ -160,10 +160,10 @@ public sealed partial record SpaceScene
     }
 
     /// <summary>The place, with nobody in it yet.</summary>
-    internal static SpaceScene In(SpaceGround g, int attacker, int firstSide) =>
-        new(g.Id, g.RadiusMm, g.Rocks, g.Gas, ImmutableArray<SpaceStart>.Empty) { Ground = g, Attacker = attacker, FirstSide = firstSide };
+    internal static SpaceScene In(SpaceGround g, int attacker, int firstSide, SpaceData data) =>
+        new(g.Id, g.RadiusMm, WithWrecks(g, data), g.Gas, ImmutableArray<SpaceStart>.Empty) { Ground = g, Attacker = attacker, FirstSide = firstSide };
 
-    private static (long X, long Y) Off(long x, long y, int heading, long right, long ahead)
+    internal static (long X, long Y) Off(long x, long y, int heading, long right, long ahead)
     {
         long sin = SpaceMath.Sin(heading), cos = SpaceMath.Cos(heading);
         return (x + SpaceMath.Scale(right, cos) + SpaceMath.Scale(ahead, sin), y - SpaceMath.Scale(right, sin) + SpaceMath.Scale(ahead, cos));

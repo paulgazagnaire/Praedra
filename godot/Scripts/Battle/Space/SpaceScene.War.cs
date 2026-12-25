@@ -94,7 +94,7 @@ public partial class SpaceScene
             if (!r.Strikes) { if (hang < 0.2f) Say("pass", turn, p, shell); continue; }
             if (s.End == SpaceLog.End.Rock) { if (hang < 0.2f) Say("impact", turn, r.To, shell); RockHit(r.To, -d, hang, r.Seed); continue; }
             float sight = InSight(foe, t); if (sight <= 0) continue; Fade(sight); var now = Spot(foe, r.Local, r.Lands); if (hang < 0.2f) Say("impact", turn, now(hang), shell);
-            if (s.End == SpaceLog.End.Hull) HullHit(now, -d, BurstWide(foe.Kind.Length) * BurstOf(big), hang, r.Seed, sight / MathF.Sqrt(s.Shells.Count(q => q.Hit)), foe.Kind.Name);
+            if (s.End == SpaceLog.End.Hull) HullHit(now, -d, BurstWide(foe.Kind.Length) * foe.Flight.Scale * BurstOf(big), hang, r.Seed, sight / MathF.Sqrt(s.Shells.Count(q => q.Hit)), foe.Kind.Name);
             else if (s.End == SpaceLog.End.Shield) ShieldHit(now(hang), -d, hang, r.Seed, sight);
             else Bounce(now(hang), d, (now(0) - foe.Flight.Place(r.Lands)).Normalized(), hang, r.Seed);
             Fade(1);
@@ -120,7 +120,7 @@ public partial class SpaceScene
             float k = 1 - 0.5f * age / 0.1f; Fx.Glow(p, 85 * big, new Vector3(2.4f, 3.1f, 4.4f) * k, 2.4f, 16); Fx.Glow(p, 240 * big, new Vector3(0.30f, 0.44f, 0.66f) * k, 0, 60);
             if (turn.Muzzle.Y < 0) // a gun under the belly: from above the hull hides its flash, so its light shows where it comes out from under the hull, on the side the gun fires to
             {
-                p += turn.Way * (ship.Kind.Clear(turn.Muzzle, ship.Node.Basis.Transposed() * turn.Way) + 26); p.Y = ship.Node.Position.Y + ship.Kind.Size.Y * 0.36f; Fx.Glow(p, 85 * big, new Vector3(2.4f, 3.1f, 4.4f) * k, 2.4f, 0); Fx.Glow(p, 240 * big, new Vector3(0.30f, 0.44f, 0.66f) * k, 0, 60);
+                p += turn.Way * (ship.Kind.Clear(turn.Muzzle, ship.Node.Basis.Inverse() * turn.Way) + 26); p.Y = ship.Node.Position.Y + ship.Kind.Size.Y * 0.36f; Fx.Glow(p, 85 * big, new Vector3(2.4f, 3.1f, 4.4f) * k, 2.4f, 0); Fx.Glow(p, 240 * big, new Vector3(0.30f, 0.44f, 0.66f) * k, 0, 60);
             }
             Say("flash", turn, p); if (Parts.FireLight) Field.Light(p, PulseLight * 9 * k * big, 330 * big); Lamp(p + turn.Way * 20 - Vector3.Up * 12, PulseLight, 10 * k, 380);
         }
@@ -228,6 +228,12 @@ public partial class SpaceScene
         var wreck = _wreckage.Find(w => w.S == s); foreach (var m in wreck == null ? [s.Hull, s.Lit] : new[] { s.Hull, s.Lit, wreck.Hull[0], wreck.Hull[1], wreck.Lit[0], wreck.Lit[1] }) { m.Put("gun_at", _gunAt); m.Put("gun_kick", _gunKick); m.Put("gun_n", n); }
     }
 
+    /// <summary>For the clouds: where a ship that the player saw burns and breaks. While it burns the cloud over it goes thin, its blast tears it open, and it closes over the wreck half a minute later.</summary>
+    IEnumerable<(Vector3 At, float Round, float Gone)> Blasts(float t)
+    {
+        foreach (var s in Ships) if (s.Index >= 0 && _war.Dies[s.Index] is { } die && t >= die.At && Math.Max(s.Least, _war.Shown(s.Index, Math.Min(t, s.Flight.Dead - 0.01f))) > 0) { float since = t - die.Bursts, len = s.Long; yield return (s.Node.Position, len * (0.75f + 0.35f * Soft(0, 0.6f, since)) + 120, (0.55f * Soft(0, 1.5f, t - die.At) + 0.45f * Soft(0, 0.3f, since)) * (1 - Soft(22, 34, since))); }
+    }
+
     /// <summary>What the fight has done to a ship: scars, dark sections, smoke, fires, engines that stutter (checks H3, L14), the ripple over its shield and the flicker when that fails (H2), how much of it is in sight.</summary>
     void State(SpaceShip s, float t)
     {
@@ -294,7 +300,7 @@ public partial class SpaceScene
     /// <summary>Below a quarter of its hull a ship leaks: pale gas shoots out of its widest holes, far enough to be seen with the whole field in the picture, more and longer the less is left of it; below a sixth some of it catches fire. Whoever leaks is about to die, and the player sees it without reading a bar.</summary>
     void Leaking(SpaceShip s, float t, float hull, float shown)
     {
-        var leaks = _war.Leaks(s.Index); float worse = Soft(1 / 4f, 0.06f, hull), far = Math.Clamp(s.Kind.Length * 0.58f, 230, 820) * (0.70f + 0.30f * worse) * Math.Clamp(Across / 3600, 1, 2.1f), since = t - _war.Leaking[s.Index]; var lag = s.Flight.Speed(Math.Min(t, s.Flight.Dead - 0.1f)) * -1.1f; int many = Math.Min(leaks.Length, worse < 0.35f ? 2 : worse < 0.7f ? 3 : 4);
+        var leaks = _war.Leaks(s.Index); float worse = Soft(1 / 4f, 0.06f, hull), far = Math.Clamp(s.Kind.Length * 0.58f, 230, 820) * s.Flight.Scale * (0.70f + 0.30f * worse) * Math.Clamp(Across / 3600, 1, 2.1f), since = t - _war.Leaking[s.Index]; var lag = s.Flight.Speed(Math.Min(t, s.Flight.Dead - 0.1f)) * -1.1f; int many = Math.Min(leaks.Length, worse < 0.35f ? 2 : worse < 0.7f ? 3 : 4);
         for (int k = 0; k < many; k++)
         {
             int seed = s.Index * 17 + k * 5; float gust = 0.80f + 0.20f * MathF.Sin(t * (2.1f + k * 0.7f) + seed), beat = t / (1.9f + 0.5f * k) + H(seed, 3), x = Frac(beat), burns = t >= _war.Lost[s.Index] && H(seed, (int)beat) < 0.55f ? Soft(0, 0.08f, x) * Soft(0.55f, 0.15f, x) : 0;
@@ -306,7 +312,7 @@ public partial class SpaceScene
     /// <summary>Smoke that keeps coming out of a wound and stays behind as the ship flies on.</summary>
     void Smoke(SpaceShip s, Vector3 local, float from, float t, float strong, float wide = 1)
     {
-        const float Every = 0.36f; float lasts = 4.6f + 1.8f * wide; float r = Math.Clamp(s.Kind.Length * 0.062f, 15, 46) * wide;
+        const float Every = 0.36f; float lasts = 4.6f + 1.8f * wide; float r = Math.Clamp(s.Kind.Length * 0.062f, 15, 46) * wide * s.Flight.Scale;
         for (int n = (int)MathF.Ceiling(Math.Max(from, t - lasts) / Every); n * Every <= t; n++)
         {
             float then = n * Every, old = t - then, x = old / lasts; var p = s.Flight.Pose(then) * local + s.Flight.Speed(Math.Min(then, s.Flight.Dead - 0.1f)) * (0.35f * (1 - MathF.Exp(-old))) + new Vector3(H(n, 1) - 0.5f, 0.7f, H(n, 2) - 0.5f) * r * 1.4f * MathF.Sqrt(old);
@@ -319,7 +325,7 @@ public partial class SpaceScene
     /// <summary>First part of a death (check L18): fires light up one by one along the hull, its lamps go out, the pods leave.</summary>
     void Dying(SpaceShip s, SpaceWar.Death die, float age)
     {
-        int seed = s.Index * 31 + 7, many = 4 + (int)(die.Burn * 1.6f); float len = s.Kind.Length, r = FireWide(len) * 1.15f;
+        int seed = s.Index * 31 + 7, many = 4 + (int)(die.Burn * 1.6f); float len = s.Kind.Length, r = FireWide(len) * 1.15f * s.Flight.Scale;
         for (int k = 0; k < many; k++)
         {
             float lit = age - die.Burn * 0.85f * MathF.Pow(k / (float)many, 0.8f); if (lit < 0) continue; float z = (((k * 0.618f + H(seed, 3)) % 1) - 0.5f) * 0.86f * len; var local = s.Kind.Strike(z, new Vector3(H(seed, k) - 0.5f, 0.6f, 0.1f), true); var p = s.World(local);
@@ -352,13 +358,13 @@ public partial class SpaceScene
     /// <summary>The burst that breaks a ship in two, and its halves (checks L16, L18 to L20).</summary>
     void Wreck(Wreckage w, float t)
     {
-        var s = w.S; var die = _war.Dies[s.Index]; bool dead = die != null && t >= die.At; if (dead != w.Dead) { w.Dead = dead; foreach (var m in new[] { s.Hull, s.Lit, w.Hull[0], w.Hull[1], w.Lit[0], w.Lit[1] }) m.Put("grey_as", dead ? NoSide : GreyAs(s.You)); } /* in the order view a wreck is nobody's any more */ float age = die == null ? -1 : t - die.Bursts; w.Half[0].Visible = w.Half[1].Visible = age >= 0; if (age < 0) return; if (w.Cut != die.Cut) { w.Cut = die.Cut; foreach (var m in w.Hull.Concat(w.Lit)) { m.Put("cut", die.Cut / SpaceLook.Unit); m.Put("cut_aside", die.Aside ? 1f : 0f); } } float len = s.Kind.Length, wide = die.Wide; int seed = s.Index * 71 + 29;
+        var s = w.S; var die = _war.Dies[s.Index]; bool dead = die != null && t >= die.At; if (dead != w.Dead) { w.Dead = dead; foreach (var m in new[] { s.Hull, s.Lit, w.Hull[0], w.Hull[1], w.Lit[0], w.Lit[1] }) m.Put("grey_as", dead ? NoSide : GreyAs(s.You)); } /* in the order view a wreck is nobody's any more */ float age = die == null ? -1 : t - die.Bursts; w.Half[0].Visible = w.Half[1].Visible = age >= 0; if (age < 0) return; if (w.Cut != die.Cut) { w.Cut = die.Cut; foreach (var m in w.Hull.Concat(w.Lit)) { m.Put("cut", die.Cut / SpaceLook.Unit); m.Put("cut_aside", die.Aside ? 1f : 0f); } } float len = s.Kind.Length, wide = die.Wide * s.Flight.Scale; int seed = s.Index * 71 + 29;
         for (int h = 0; h < 2; h++)
         {
             var at = HalfAt(s, die, h, t); w.Half[h].Transform = at; var m = w.Hull[h]; m.Put("glow_edge", 0.7f * MathF.Exp(-age / 3.5f)); m.Put("burnt", 0.6f + 0.25f * Soft(0, 4, age)); m.Put("scars", _scars); m.Put("scar_n", 0);
-            for (int k = 0; k < 3; k++) { float strong = Math.Clamp(1 - (age - 4 - 5 * H(seed + h, k)) / 5, 0, 1); if (strong > 0) Burning(at * (die.Aside ? new Vector3(die.Cut + (h == 0 ? -1 : 1) * (12 + 10 * k), (H(seed + h, k + 9) - 0.3f) * s.Kind.Size.Y * 0.4f, (H(seed + h, k + 5) - 0.5f) * len * 0.6f) : new Vector3((H(seed + h, k + 5) - 0.5f) * s.Kind.Size.X * 0.7f, (H(seed + h, k + 9) - 0.3f) * s.Kind.Size.Y * 0.4f, die.Cut + (h == 0 ? -1 : 1) * len * (0.03f + 0.05f * k))), FireWide(len) * 1.2f, age + 1, seed + h * 7 + k, strong); }
+            for (int k = 0; k < 3; k++) { float strong = Math.Clamp(1 - (age - 4 - 5 * H(seed + h, k)) / 5, 0, 1); if (strong > 0) Burning(at * (die.Aside ? new Vector3(die.Cut + (h == 0 ? -1 : 1) * (12 + 10 * k), (H(seed + h, k + 9) - 0.3f) * s.Kind.Size.Y * 0.4f, (H(seed + h, k + 5) - 0.5f) * len * 0.6f) : new Vector3((H(seed + h, k + 5) - 0.5f) * s.Kind.Size.X * 0.7f, (H(seed + h, k + 9) - 0.3f) * s.Kind.Size.Y * 0.4f, die.Cut + (h == 0 ? -1 : 1) * len * (0.03f + 0.05f * k))), FireWide(len) * 1.2f * s.Flight.Scale, age + 1, seed + h * 7 + k, strong); }
         }
-        Pods(s, die, die.Burn + age); var mid = s.Flight.Pose(die.Bursts) * (die.Aside ? new Vector3(die.Cut, 0, 0) : new Vector3(0, 0, die.Cut)) + s.Flight.Speed(die.At - 0.1f) * (1.2f * (1 - MathF.Exp(-age / 1.2f))); Blast(mid, s.Flight.Pose(die.Bursts).Basis.Z, wide, age, die.Closes, seed);
+        Pods(s, die, die.Burn + age); var mid = s.Flight.Pose(die.Bursts) * (die.Aside ? new Vector3(die.Cut, 0, 0) : new Vector3(0, 0, die.Cut)) + s.Flight.Speed(die.At - 0.1f) * (1.2f * (1 - MathF.Exp(-age / 1.2f))); Blast(mid, s.Flight.Pose(die.Bursts).Basis.Z.Normalized(), wide, age, die.Closes, seed);
     }
 
     /// <summary>One great burst: white, then cream and yellow in its folds, then black smoke that thins out. along: the ship's length runs that way, and so does the fire at first.</summary>

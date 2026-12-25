@@ -7,6 +7,12 @@ namespace Praedra.Core.SpaceBattle;
 public readonly record struct SystemPlace(string Place, int Turned, bool Mirrored)
 {
     public SpaceGround Ground(string designDir) => SpaceGround.Load(designDir, Place).Turned(Turned, Mirrored);
+
+    /// <summary>
+    /// The same place for whoever attacks here. The list says how the defender sees it, and a player always stands at the near edge, start 0: when he attacks, the place is turned another half round.
+    /// rule: 78-the-campaign-fights §The rules 11
+    /// </summary>
+    public SystemPlace FromTheOtherSide() => this with { Turned = (Turned + 180) % 360 };
 }
 
 /// <summary>

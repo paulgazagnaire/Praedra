@@ -45,7 +45,8 @@ public sealed partial class SpaceLog
     /// <summary>By unit (the ships, then the squadrons), then by tick.</summary>
     public List<Row>[] Rows { get; private set; }
     /// <summary>Every shot of the battle, in the order they were fired; the shields that failed or came back; the ships that died. Moments in seconds.</summary>
-    public readonly List<Shot> Shots = new(); public readonly List<(float At, int Ship, bool Up)> Shields = new(); public readonly List<(float At, int Ship)> Deaths = new(); /// <summary>The ships that left the field by their jump drive, and by ship the moment in which a drive that counts will be done.</summary>
+    public readonly List<Shot> Shots = new(); public readonly List<(float At, int Ship, bool Up)> Shields = new(); public readonly List<(float At, int Ship, int Break)> Deaths = new(); /// <summary>What an earlier battle left here (order 108).</summary>
+    public readonly List<WreckLook> Wrecks = new(); /// <summary>The ships that left the field by their jump drive, and by ship the moment in which a drive that counts will be done.</summary>
     public readonly List<(float At, int Ship)> Lefts = new(); public readonly Dictionary<int, float> Jumps = new(); /// <summary>The ships that came out of the Deep in the middle of the battle: when, where, and which way the bow was. rule: m7-space-battle §32</summary>
     public readonly List<(float At, int Ship, Vector3 Place, float Nose)> Arrivals = new();
     /// <summary>By ship: when its engines were hit and how many hits they have then; with four they are out.</summary>
@@ -63,11 +64,12 @@ public sealed partial class SpaceLog
     {
         var log = new SpaceLog(); using var file = new StreamReader(path); using var head = JsonDocument.Parse(file.ReadLine() ?? throw new InvalidDataException("empty battle log: " + path)); var h = head.RootElement;
         if (h.GetProperty("log").GetString() != "praedra-space") throw new InvalidDataException("not a log of the space battle: " + path);
-        static float M(JsonElement e) => (float)(e.GetDouble() / 1000); static Circle Round(JsonElement c) => new(new Vector2(M(c[0]), -M(c[1])), M(c[2]));
+        static float M(JsonElement e) => (float)(e.GetDouble() / 1000); static Circle Round(JsonElement c) => Back(M(c[0]), M(c[1])) is var p ? new(new Vector2(p.X, p.Z), M(c[2])) : default;
+        Lies = h.TryGetProperty("ground", out var ground) && ground.TryGetProperty("turn", out var turned) ? turned.GetInt32() : 0;
         log.Tick = h.GetProperty("tickMs").GetInt32() / 1000f; log.Radius = M(h.GetProperty("field").GetProperty("radius")); if (h.TryGetProperty("map", out var map)) log.Map = map.GetString(); if (h.TryGetProperty("over", out var over)) log.Home = over.GetString(); log.Wide = h.TryGetProperty("wide", out var wide) && wide.GetBoolean();
         foreach (var r in h.GetProperty("rocks").EnumerateArray())
         {
-            string size = r.GetProperty("size").GetString(); if (r.TryGetProperty("look", out var look)) { log.Rocks.Add((size, null, Look(look, size))); continue; }
+            string size = r.GetProperty("size").GetString(); if (r.TryGetProperty("look", out var look)) { if (WreckLook.Of(look) is { } old) log.Wrecks.Add(old); else log.Rocks.Add((size, null, Look(look, size))); continue; }
             foreach (var c in r.GetProperty("circles").EnumerateArray()) log.Rocks.Add((size, Round(c), null));
         }
         foreach (var g in h.GetProperty("gas").EnumerateArray()) log.Gas.Add(g.GetProperty("circles").EnumerateArray().Select(Round).ToArray());
@@ -88,9 +90,9 @@ public sealed partial class SpaceLog
             foreach (var l in rows) l.Add(default);
             foreach (var u in all.EnumerateArray())
             {
-                if (!place.TryGetValue(u[id].GetInt32(), out int i)) continue; var l = rows[i]; float n = M(u[nose]);
+                if (!place.TryGetValue(u[id].GetInt32(), out int i)) continue; var l = rows[i]; float n = M(u[nose]) - Lies;
                 if (l.Count > 1 && l[^2].There) n = l[^2].Nose + Mathf.PosMod(n - l[^2].Nose + 180, 360) - 180;
-                l[^1] = new Row(true, new Vector3(M(u[x]), 0, -M(u[y])), new Vector3(M(u[vx]), 0, -M(u[vy])), n, M(u[turn]), M(u[main]), M(u[jet]), M(u[jetDir]), hull < 0 ? 1 : M(u[hull]), shield < 0 ? 0 : M(u[shield]), seen < 0 ? 3 : u[seen].GetInt32());
+                l[^1] = new Row(true, Back(M(u[x]), M(u[y])), Back(M(u[vx]), M(u[vy])), n, M(u[turn]), M(u[main]), M(u[jet]), M(u[jetDir]) - Lies, hull < 0 ? 1 : M(u[hull]), shield < 0 ? 0 : M(u[shield]), seen < 0 ? 3 : u[seen].GetInt32());
             }
         }
         log.Rows = rows; log.Last = log.Rows.Length == 0 ? 0 : log.Rows[0].Count - 1; if (log.Last < 1) throw new InvalidDataException("the battle log has no ticks: " + path);
@@ -100,8 +102,8 @@ public sealed partial class SpaceLog
     /// <summary>How a rock is drawn, as the scene file and the log say it.</summary>
     static SpaceRocks.Rock Look(JsonElement l, string size)
     {
-        static Vector3 V(JsonElement e) => new((float)e[0].GetDouble(), (float)e[1].GetDouble(), (float)e[2].GetDouble()); var at = V(l.GetProperty("at")) / SpaceLook.Unit;
-        return new(l.GetProperty("shape").GetInt32(), new Vector3(at.X, at.Z, -at.Y), (float)l.GetProperty("r").GetDouble() / SpaceLook.Unit, V(l.GetProperty("stretch")), V(l.GetProperty("turn")), Enum.Parse<SpaceRocks.Size>(size, true));
+        static Vector3 V(JsonElement e) => new((float)e[0].GetDouble(), (float)e[1].GetDouble(), (float)e[2].GetDouble()); var at = V(l.GetProperty("at")) / SpaceLook.Unit; var flat = Back(at.X, at.Y);
+        return new(l.GetProperty("shape").GetInt32(), flat with { Y = at.Z }, (float)l.GetProperty("r").GetDouble() / SpaceLook.Unit, V(l.GetProperty("stretch")), V(l.GetProperty("turn")), Enum.Parse<SpaceRocks.Size>(size, true));
     }
 
     void Happened(string what, JsonElement e, Dictionary<int, int> place, Dictionary<int, Shot> shots, Dictionary<(int, string, int), float> aims)
@@ -112,15 +114,15 @@ public sealed partial class SpaceLog
             case "aim": if (Who("id") is >= 0 and int aimer) aims[(aimer, e.GetProperty("mount").GetString(), Who("target"))] = t; break;
             case "fire":
                 if (Who("id") is not (>= 0 and int from) || Who("target") is not (>= 0 and int at)) break;
-                var to = e.GetProperty("to"); var s = new Shot { N = e.GetProperty("n").GetInt32(), From = from, At = at, Fired = t, Lands = e.GetProperty("land").GetInt32() * Tick, Gun = Enum.Parse<Gun>(e.GetProperty("gun").GetString(), true), Mount = e.GetProperty("mount").GetString(), Arc = e.GetProperty("arc").GetString(), To = new Vector3(M(to[0]), 0, -M(to[1])) };
+                var to = e.GetProperty("to"); var s = new Shot { N = e.GetProperty("n").GetInt32(), From = from, At = at, Fired = t, Lands = e.GetProperty("land").GetInt32() * Tick, Gun = Enum.Parse<Gun>(e.GetProperty("gun").GetString(), true), Mount = e.GetProperty("mount").GetString(), Arc = e.GetProperty("arc").GetString(), To = Back(M(to[0]), M(to[1])) };
                 s.Shells = e.GetProperty("shots").EnumerateArray().Select(q => new Shell(q[0].GetInt32() == 1, q[1].GetInt32() / 1000f, q[2].GetInt32())).ToArray(); if (aims.Remove((from, s.Mount, at), out float turned)) s.Turned = turned;
                 shots[s.N] = s; (IsCraft(from) || IsCraft(at) ? WingShots : Shots).Add(s); break;
             case "land":
                 if (!shots.TryGetValue(e.GetProperty("n").GetInt32(), out var l)) break; l.Lands = t; l.End = Ended(e.GetProperty("end").GetString()); l.HullLost = M(e.GetProperty("hull")); l.ShieldLost = M(e.GetProperty("shield"));
-                if (l.End == End.Rock) { l.Rock = e.GetProperty("rock").GetInt32(); var p = e.GetProperty("at"); l.RockAt = new Vector3(M(p[0]), 0, -M(p[1])); } break;
+                if (l.End == End.Rock) { l.Rock = e.GetProperty("rock").GetInt32(); var p = e.GetProperty("at"); l.RockAt = Back(M(p[0]), M(p[1])); } break;
             case "shield": if (Who("id") is >= 0 and int up && !IsCraft(up)) Shields.Add((t, up, e.GetProperty("up").GetInt32() == 1)); break;
             case "system": if (Who("id") is >= 0 and int lame && !IsCraft(lame) && e.GetProperty("what").GetString() == "engines") Engines.Add((t, lame, e.GetProperty("hits").GetInt32())); break;
-            case "destroyed": if (Who("id") is >= 0 and int dead) { if (IsCraft(dead)) Downs.Add((t, dead)); else Deaths.Add((t, dead)); } break;
+            case "destroyed": if (Who("id") is >= 0 and int dead) { if (IsCraft(dead)) Downs.Add((t, dead)); else Deaths.Add((t, dead, e.TryGetProperty("break", out var broke) ? broke.GetInt32() : 0)); } break;
             case "wing": if (Who("id") is >= 0 and int craft) Berths.Add((t, craft, Enum.Parse<Berth>(e.GetProperty("state").GetString(), true))); break;
             case "field": if (Who("id") is >= 0 and int snare) Fields.Add((t, snare, e.GetProperty("on").GetInt32() == 1)); break;
             case "beam": if (Who("id") is >= 0 and int holder) Beams.Add((t, holder, Who("target"), Enum.Parse<Grip>(e.GetProperty("what").GetString(), true))); break;
@@ -140,13 +142,15 @@ public sealed class SpaceFlight
 {
     readonly List<SpaceLog.Row> _r = new(); int _known; readonly float _dt; public readonly SpaceLog.Ship Ship; // _known: so many rows have happened; behind them stands a guess of where it goes on (a live battle only)
     readonly List<(float From, float To, float Full)> _burns = new(); // seconds; Full: the last moment it still burned hard
+    /// <summary>How big it is drawn, of its model: the player may choose that for the ships (SpaceShipSize).</summary>
+    public float Scale => _ship ? SpaceShipSize.Share : 1; readonly bool _ship;
     readonly float _leanMost, _leanSlow, _swingFull; int _there = -1, _full; bool _burning;
     /// <summary>When it was destroyed (seconds); from then on it glides, turns and rolls on by itself.</summary>
     public float Dead { get; private set; } = float.PositiveInfinity; readonly float _roll; float _ends = float.NegativeInfinity; // Dead: the last tick with a row of it; _ends: the tick of its end, one later, when the first fire of its death is drawn
 
     public SpaceFlight(SpaceLog log, int ship)
     {
-        Ship = log.Units[ship]; _dt = log.Tick; _roll = ship % 2 == 0 ? 1 : -1;
+        Ship = log.Units[ship]; _ship = !log.IsCraft(ship); _dt = log.Tick; _roll = ship % 2 == 0 ? 1 : -1;
         // the lean is for the eye only: up to 20 degrees for a Wasp (215 m), 5 for a Mandate (900 m), soft at both ends, slower on a big ship
         _leanMost = Math.Clamp(4300 / Ship.Length, 2, 20); _leanSlow = 0.22f + Ship.Length / 1000 * 0.55f; _swingFull = 2280 / Ship.Length;
         foreach (var r in log.Rows[ship]) Add(r); _known = _r.Count; foreach (var d in log.Deaths) if (d.Ship == ship) Die(d.At); foreach (var d in log.Downs) if (d.Unit == ship) Die(d.At);
@@ -171,11 +175,12 @@ public sealed class SpaceFlight
 
     public void Die(float at) { if (Dead < float.PositiveInfinity) return; Dead = Math.Max(0, _there) * _dt; _ends = at; }
 
+    const float Slows = Praedra.Core.SpaceBattle.SpaceBattle.WreckGlideTicks * SpaceLog.Tenth, Swings = Praedra.Core.SpaceBattle.SpaceBattle.WreckSwingTicks * SpaceLog.Tenth; // seconds: how a dead ship's way and swing die down. The rules hand on where a wreck comes to rest: the same numbers
     /// <summary>How it lies at this moment, lean and all. A dead ship keeps its way and slows over half a minute, its swing dies down, and it rolls over a little.</summary>
     public Transform3D Pose(float t)
     {
-        float then = Math.Min(t, Dead), past = Math.Max(0, t - Dead), slow = Slows, nose = Nose(then) + (past > 0 ? Swing(Dead - _dt) * 2.5f * (1 - MathF.Exp(-past / 2.5f)) : 0), roll = Lean(then) + (past > 0 ? _roll * 24 * (1 - MathF.Exp(-past * past / 90)) : 0);
-        return new(new Basis(Vector3.Up, -Mathf.DegToRad(nose)) * new Basis(Vector3.Back, -Mathf.DegToRad(roll)), Place(then) + (past > 0 ? Speed(Dead - _dt) * slow * (1 - MathF.Exp(-past / slow)) : default));
+        float then = Math.Min(t, Dead), past = Math.Max(0, t - Dead), slow = Slows, nose = Nose(then) + (past > 0 ? Swing(Dead - _dt) * Swings * (1 - MathF.Exp(-past / Swings)) : 0), roll = Lean(then) + (past > 0 ? _roll * 24 * (1 - MathF.Exp(-past * past / 90)) : 0);
+        var lies = new Basis(Vector3.Up, -Mathf.DegToRad(nose)) * new Basis(Vector3.Back, -Mathf.DegToRad(roll)); float big = Scale; return new(big == 1 ? lies : lies * Basis.FromScale(Vector3.One * big), Place(then) + (past > 0 ? Speed(Dead - _dt) * slow * (1 - MathF.Exp(-past / slow)) : default));
     }
     /// <summary>The state of the hull, 1 whole to 0, at this moment, and of the shield. Whether the Hand sees it.</summary>
     public float Hull(float t) => At(Tick(t)).Hull / Math.Max(1, Ship.Hull);
@@ -202,9 +207,8 @@ public sealed class SpaceFlight
     internal (bool There, Vector3 At, Vector3 Speed, float Nose, float Swing) Lies(int k, float after)
     {
         float past = k * _dt - Dead; if (past <= 0) return (At(k).There, At(k).At, Speed(k), Nose(k * _dt), Swing(k)); if (past > after) return default;
-        int end = (int)MathF.Round(Dead / _dt); var v = Speed(Dead - _dt); float left = MathF.Exp(-past / Slows); return (true, At(end).At + v * (Slows * (1 - left)), v * left, Nose(Dead) + Swing(Dead - _dt) * 2.5f * (1 - MathF.Exp(-past / 2.5f)), 0);
+        int end = (int)MathF.Round(Dead / _dt); var v = Speed(Dead - _dt); float left = MathF.Exp(-past / Slows); return (true, At(end).At + v * (Slows * (1 - left)), v * left, Nose(Dead) + Swing(Dead - _dt) * Swings * (1 - MathF.Exp(-past / Swings)), 0);
     }
-    const float Slows = 14; // seconds: how a dead ship's way dies down
     /// <summary>The way it points, in the plane.</summary>
     public Vector3 Heading(float t) { float a = Mathf.DegToRad(Nose(t)); return new Vector3(MathF.Sin(a), 0, -MathF.Cos(a)); }
     public Vector3 Place(float t)

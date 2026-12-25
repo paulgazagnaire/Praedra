@@ -424,7 +424,7 @@ public sealed partial class SpaceBattle
                 for (long one = Data.Params.EngineBitePoints * 1000L; t.EngineBite >= one; t.EngineBite -= one) Break(t, SpaceSystem.Engines, by);
                 continue;
             }
-            hull += hu;
+            hull += hu; t.LastWound = q.Along;
             if (t.LastBy < 0 && t.Hull - t.HullLost > 0 && t.Hull - t.HullLost - hu <= 0) t.LastBy = by.Id; // the shell that finished it
             t.HullLost += hu;
         }
@@ -463,6 +463,7 @@ public sealed partial class SpaceBattle
         {
             if (s.Gone || s.ShieldLost == 0 && s.HullLost == 0) continue;
             s.Hull -= s.HullLost;
+            if (!s.Torn && s.HullLost > 0 && 3 * s.Hull < 2 * s.Class.HullMilli) (s.Torn, s.Wound) = (true, s.LastWound); // rule: m7-space-battle §33.5
             if (s.Squadron != null) { s.ShieldLost = s.HullLost = 0; continue; } // nothing breaks in a squadron. rule: m7-space-battle §14.1
             if (s.ShieldLost > 0)
             {
@@ -510,9 +511,11 @@ public sealed partial class SpaceBattle
         if (s.LastBy >= 0) _units[s.LastBy].Tally.Kills++;
         // both sides hear of it when they see it, or when their own shell did it; an unseen killer stays unknown
         var by = s.LastBy < 0 ? null : _units[s.LastBy];
+        int broke = s.Squadron == null ? OldWreck.Breaks(s.Class, s.Wound) : 0;
+        s.Rest = Resting(s.M);
         for (int side = 0; side < 2; side++)
-            if (Seen(side, s) || by?.Side == side) { s.GoneFor |= Bit(side); Tell(new ShipDestroyed(Tick, s.Id, by != null && Seen(side, by) ? by.Id : -1), Bit(side)); _marks[side][s.Id] = default; }
-        Tell(new ShipDestroyed(Tick, s.Id, s.LastBy), TruthOnly);
+            if (Seen(side, s) || by?.Side == side) { s.GoneFor |= Bit(side); Tell(new ShipDestroyed(Tick, s.Id, by != null && Seen(side, by) ? by.Id : -1) { BreakM = broke }, Bit(side)); _marks[side][s.Id] = default; }
+        Tell(new ShipDestroyed(Tick, s.Id, s.LastBy) { BreakM = broke }, TruthOnly);
         foreach (var x in _ships)
         {
             if (x == s || x.Gone || x.Order is not { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } o || o.Target != s.Id) continue;
