@@ -70,8 +70,8 @@ public sealed partial class GameSession
     /// <summary>The pursuit that keeps this fleet where it is, or null; for one of the enemy's as well, since the player's ships saw it flee.</summary>
     public Pursuit HuntOf(int fleet) => Game.State.Fleets.TryGetValue(fleet, out var f) ? Host.Pursuits.HuntOf(f) : null;
 
-    /// <summary>"Pursuing to Kessik, 4 days". rule: m7-pursuit §2.</summary>
-    public string PursuingWords(Pursuit p) => $"Pursuing to {p.To}, {Days(Math.Max(1, p.ArrivalDay - Game.Day))}";
+    /// <summary>"Chasing them to Kessik, 4 days". rule: m7-pursuit §2.</summary>
+    public string PursuingWords(Pursuit p) => $"Chasing them to {p.To}, {Days(Math.Max(1, p.ArrivalDay - Game.Day))}";
 
     /// <summary>Calls the pursuit off: they turn round and fly back, and the enemy is free to leave. rule: m7-pursuit §4.</summary>
     public long TurnBack(Fleet f)
