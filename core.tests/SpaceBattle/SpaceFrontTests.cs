@@ -9,7 +9,7 @@ namespace Praedra.Core.Tests.SpaceBattle;
 public class SpaceFrontTests
 {
     private const long M = 1000;
-    private const int Wait = 900, KmTicks = 200; // 90 s, and 1 km at 50 m/s
+    private const int Wait = 900, KmTicks = 200, Outside = 1500; // 90 s, 1 km at 50 m/s, and so many metres outside the field it begins
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
     private static readonly SpaceData Data = SpaceSpecials.With();
     private static readonly SpaceFleet Hand = SpaceFleet.Of("Mandate", "Writ"), Collective = SpaceFleet.Of("Rake", "Wasp");
@@ -29,7 +29,7 @@ public class SpaceFrontTests
         while (b.Tick < tick && b.Result == null) { b.Step(); told?.AddRange(b.DrainEvents(side)); }
     }
 
-    // m7-space-battle T255: after 90 s in which nobody fires, sees or hears anybody the attackers' edge begins to move in, 50 m/s, across the way between the two sides; both sides are told the same. A ship that is
+    // m7-space-battle T255: after 90 s in which nobody fires, sees or hears anybody the attackers' edge begins to move in, 1,500 m outside the field, 50 m/s, across the way between the two sides; both sides are told the same. A ship that is
     // heard, or an enemy in sight, keeps it where it is; without an attacker it never moves
     [Theory]
     [InlineData(0)]
@@ -48,8 +48,8 @@ public class SpaceFrontTests
             Assert.NotNull(front);
             Assert.Equal((attacker, Wait, false), (front!.Side, front.StartsAt, front.Stopped));
             Assert.Equal(SpaceMath.Wrap(b.Scene.Third!.Value.Heading + 180 * Deg), front.Heading);
-            Assert.InRange(SpaceMath.Length(front.X, front.Y), b.Scene.RadiusMm - (b.Tick - Wait) * 5 * M - 2, b.Scene.RadiusMm - (b.Tick - Wait) * 5 * M + 2);
-            foreach (var s in b.Ships) Assert.InRange(front.Ahead(s.Motion.Xmm, s.Motion.Ymm) / M, In(b, s) - (b.Tick - Wait) * 5 - 2, In(b, s) - (b.Tick - Wait) * 5 + 2);
+            Assert.InRange(SpaceMath.Length(front.X, front.Y), b.Scene.RadiusMm + Outside * M - (b.Tick - Wait) * 5 * M - 2, b.Scene.RadiusMm + Outside * M - (b.Tick - Wait) * 5 * M + 2);
+            foreach (var s in b.Ships) Assert.InRange(front.Ahead(s.Motion.Xmm, s.Motion.Ymm) / M, In(b, s) + Outside - (b.Tick - Wait) * 5 - 2, In(b, s) + Outside - (b.Tick - Wait) * 5 + 2);
         }
         var moves = mine.OfType<FrontMoves>().ToArray();
         Assert.Equal(new[] { (Wait, 0), (Wait + 100, 500), (Wait + 200, 1000), (Wait + 300, 1500) }, moves.Select(e => (e.Tick, e.Metres)));
@@ -83,9 +83,9 @@ public class SpaceFrontTests
     // m7-space-battle T263: attackers who fly towards the enemy are never caught, however slow they are and however wide the field: the 90 s begin anew with every 500 m that one of them comes further than before.
     // When they lie still the edge comes for them, also there
     [Theory]
-    [InlineData("shallows")]
-    [InlineData("drain")]
-    public void WhoGoesForwardIsNotCaught(string ground)
+    [InlineData("shallows", 3)]
+    [InlineData("drain", 5)] // further in: the way finder for crowded fields brings it to a third of its way within 115 s, and the trip has to be longer than the wait
+    public void WhoGoesForwardIsNotCaught(string ground, int part)
     {
         var scene = SpaceScene.Of(SpaceGround.Load(Design, ground), SpaceFleet.Of("Edict", "Writ"), SpaceFleet.Of("Rake", "Wasp"), 0, 0, Data);
         Assert.True(scene.IsWide);
@@ -93,7 +93,7 @@ public class SpaceFrontTests
         var edict = Of(b, 0)[0];
         foreach (var s in Of(b, 1)) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
         long from = In(b, edict), furthest = from;
-        b.Submit(SpaceOrder.Move(edict.Id, (edict.Motion.Xmm / 6, edict.Motion.Ymm / 6))); // far enough for a trip of two minutes: in the Drain it was at a third of the way after 115 s
+        b.Submit(SpaceOrder.Move(edict.Id, (edict.Motion.Xmm / part, edict.Motion.Ymm / part)));
         int last = 0;
         while (b.Front == null && b.Tick < 9000 && b.Result == null)
         {
@@ -154,7 +154,8 @@ public class SpaceFrontTests
         Until(b, Wait, told);
         Assert.All(b.View(0).Ships, s => Assert.Equal(-1, s.FrontAt));
         int at = b.View(1).Ship(rake.Id)!.FrontAt;
-        Assert.InRange(at, Wait + In(b, rake) / 5, Wait + In(b, rake) / 5 + 2);
+        Assert.InRange(at, Wait + (Outside + In(b, rake)) / 5, Wait + (Outside + In(b, rake)) / 5 + 2);
+        Assert.True(at > Wait + 450, $"{at}: from the first word on it has 45 s");
         Assert.InRange(b.View(1).Ship(wasp.Id)!.FrontAt, at + 1, int.MaxValue);
 
         // the way back to the front takes it sooner, and the preview says when
@@ -191,7 +192,7 @@ public class SpaceFrontTests
         var order = Scene().Ships.Select(x => x.Class).ToArray();
         // the Hand's two on the left, the Collective's two on the right, 9 km apart, all on the defender's half
         var b = BeyondTheMiddle(null, order.Select((c, i) => Data[c].Side == 0 ? (-4500L, 1500L + 1300 * (i % 2)) : (4500L, 1500L + 1300 * (i % 2))).ToArray());
-        int middle = Wait + (int)(b.Scene.RadiusMm / (5 * M));
+        int middle = Wait + (int)((b.Scene.RadiusMm + Outside * M) / (5 * M));
         List<SpaceEvent> told = new();
         Until(b, middle - 1, told);
         Assert.DoesNotContain(told, e => e is HidingEnded or SightChanged);

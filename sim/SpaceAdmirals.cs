@@ -147,6 +147,7 @@ internal static partial class SpaceCmd
                 var near = foes.OrderBy(e => SpaceMath.Length(e.Motion.Xmm - s.Motion.Xmm, e.Motion.Ymm - s.Motion.Ymm)).ThenBy(e => e.Id).FirstOrDefault();
                 if (near != null) { if (s.Order is not { Kind: SpaceOrderKind.Attack } o || foes.All(e => e.Id != o.Target)) orders.Add(SpaceOrder.Attack(s.Id, near.Id)); }
                 else if (s.Order == null && v.Marks.FirstOrDefault() is { } m) orders.Add(SpaceOrder.Move(s.Id, (m.Motion.Xmm, m.Motion.Ymm)));
+                else if (s.Order == null) orders.Add(SpaceOrder.Move(s.Id, (-s.Motion.Xmm / 2, -s.Motion.Ymm / 2))); // told nothing: over the middle, to the other side
             }
             _wings.Think(v, orders);
             return orders;
@@ -195,7 +196,7 @@ internal static partial class SpaceCmd
             OfferedFights(data, dir, which, led[0].Split(','), led[1], battles, first, threads, o.GetValueOrDefault("--trace"));
             return 0;
         }
-        var pairs = o.ContainsKey("--hand") ? new[] { (Hand: o["--hand"], Coll: o["--coll"]) } : o.TryGetValue("--pairs", out var some) ? some.Split(',').Select(n => Pairs[int.Parse(n)]).ToArray() : Pairs;
+        var pairs = o.ContainsKey("--hand") ? new[] { (Hand: o["--hand"], Coll: o["--coll"]) } : o.TryGetValue("--pairs", out var some) ? some == "drawn" ? Drawn(data, first, 60) : some.Split(',').Select(n => Pairs[int.Parse(n)]).ToArray() : Pairs;
         if (o.TryGetValue("--versus", out var versus))
         {
             Versus(data, dir, o.GetValueOrDefault("--ground", "shallows").Split(','), pairs, versus.Split(',').Select(v => (v.Split(':')[0], v.Split(':')[1])).ToArray(), battles, first, threads, o.ContainsKey("--list"));
@@ -227,9 +228,20 @@ internal static partial class SpaceCmd
         return 0;
     }
 
+    /// <summary>Pairs of fleets as the page before the battle draws them: any size, and an enemy that the data takes for a fair one, with its squadrons.</summary>
+    private static (string Hand, string Coll)[] Drawn(SpaceData data, ulong seed, int many) => Enumerable.Range(0, many).Select(i =>
+    {
+        ulong n = seed + (ulong)i; int side = i % 2;
+        var like = SpaceFleet.Of(Enumerable.Repeat("Decree II", 1 + new GameRng(n * 7919).NextInt(0, 3)).Prepend("Mandate").ToArray());
+        var one = SpaceFleet.Against(like, side, n * 2, data); var other = SpaceFleet.Against(one, 1 - side, n * 2 + 1, data);
+        return side == 0 ? (one.Line, other.Line) : (other.Line, one.Line);
+    }).ToArray();
+
     private static SpaceScene Meet(SpaceGround g, SpaceData data, string hand, string coll, ulong n, bool turned)
     {
-        SpaceFleet h = SpaceFleet.Parse(hand), c = SpaceFleet.Parse(coll);
+        SpaceFleet h = Aboard(SpaceFleet.Parse(hand)), c = Aboard(SpaceFleet.Parse(coll));
+        // as on the page before the battle: no hangar stays empty
+        SpaceFleet Aboard(SpaceFleet f) => new(f.Ships.Select(s => s.Squadrons.IsEmpty ? s with { Squadrons = SpaceFleet.Wing(data[s.Class]) } : s).ToImmutableArray());
         return turned ? SpaceScene.Of(g, c, h, -1, n, data) : SpaceScene.Of(g, h, c, -1, n, data);
     }
 
