@@ -366,6 +366,7 @@ public sealed partial class SpaceBattle
         _fired = true;
         if (FirstShot[s.Side] < 0) FirstShot[s.Side] = Tick;
         s.FiredUntil = Tick + p.RevealTicks; // rule: m7-space-battle §13.5
+        NoteShot(s, t);
         var e = new TurnFired(Tick, salvo.N, s.Id, b.Gun, b.Arc, s.Class.Turrets[mount].Id, t.Id, Tick, x, y, salvo.Land, toX, toY, salvo.Shots);
         int seers = Seers(s), other = Bit(1 - s.Side);
         Tell(e, seers);
@@ -414,7 +415,7 @@ public sealed partial class SpaceBattle
             var (sh, hu, off) = t.Squadron != null ? SpaceDamage.StrikeFighter(w, v.Damage, Data.Params.DamagePercent, by.Class.Maneuver, t.Class, t.Shield)
                 : SpaceDamage.Strike(w, v.Damage, Data.Params.DamagePercent, t.Class, t.Shield);
             if (off) { bounced++; by.Tally.Bounced++; continue; }
-            if (sh > 0) { t.Shield -= sh; shield += sh; if (t.Shield == 0) { by.Tally.ShieldsBroken++; Tell(new ShieldChanged(Tick, t.Id, false), Seers(t)); } }
+            if (sh > 0) { t.Shield -= sh; shield += sh; if (t.Shield == 0) { by.Tally.ShieldsBroken++; _shieldBy[t.Id] = by.Id; Tell(new ShieldChanged(Tick, t.Id, false), Seers(t)); } }
             if (w.Light && t.Class.Armoured)
             {
                 // nothing for the hull; from behind its engines feel it. rule: m7-space-battle §12.10
@@ -428,7 +429,9 @@ public sealed partial class SpaceBattle
             t.HullLost += hu;
         }
         if (hits > 0) t.LastHit = Tick;
+        if (hits > 0 && Data.Params.QuietEnds && t.Squadron == null && t.Behaviour == SpaceBehaviour.Passive && !t.StaysQuiet && t.Hull > t.HullLost) Take(t, SpaceOrder.Behave(t.Id, SpaceBehaviour.Defensive), true); // it is found, and fires back. rule: m7-space-battle §24.7
         if (shield + hull > 0) t.HurtBy = by.Id;
+        if (hull > 0) NoteBlow(by, t, hull);
         t.ShieldLost += shield;
         by.Tally.ShieldDone += shield; by.Tally.HullDone += hull; t.Tally.ShieldTaken += shield; t.Tally.HullTaken += hull;
         var end = hull > 0 ? ShellEnd.Hull : engines > 0 ? ShellEnd.Engines : shield > 0 ? ShellEnd.Shield : bounced > 0 ? ShellEnd.Bounced : hits > 0 ? t.Class.Armoured ? ShellEnd.Armour : ShellEnd.Hull : rock >= 0 ? ShellEnd.Rock : ShellEnd.Missed; // a hit too weak to count is still a hit
@@ -496,7 +499,7 @@ public sealed partial class SpaceBattle
         if (now >= SpaceDamage.Broken) return;
         now++;
         if (what == SpaceSystem.Engines) s.Struck = now; else s.Systems[(int)what] = now;
-        if (what == SpaceSystem.Engines) by.Tally.EngineHits++;
+        if (what == SpaceSystem.Engines) { by.Tally.EngineHits++; _engineHits.Add((Tick, by.Id, s.Id)); }
         for (int side = 0; side < 2; side++) if (Seen(side, s)) Tell(new SystemHit(Tick, s.Id, what, now, Seen(side, by) ? by.Id : -1), Bit(side));
         Tell(new SystemHit(Tick, s.Id, what, now, by.Id), TruthOnly);
     }
@@ -539,6 +542,7 @@ public sealed partial class SpaceBattle
             long cap = SpaceDamage.ShieldCap(s.Class, s.Hull), was = s.Shield;
             if (was >= cap) continue;
             s.Shield = Math.Min(cap, was + SpaceDamage.Regain(s.Class, s.Hull, s.Hits(SpaceSystem.ShieldGen)));
+            if (_shieldBy.ContainsKey(s.Id)) NoteMended(s, s.Shield - was, was == 0);
             if (was == 0 && s.Shield > 0) Tell(new ShieldChanged(Tick, s.Id, true), Seers(s));
         }
     }
@@ -547,7 +551,7 @@ public sealed partial class SpaceBattle
     private void AddFight(ref StateMark h, SpaceShip s)
     {
         h.Add(s.Hull); h.Add(s.Shield); h.Add(s.SeenBy); h.Add(s.Left ? 2 : s.Gone ? 1 : 0); h.Add(s.JumpAt); h.Add(s.ShownUntil); h.Add(s.FiredUntil); h.Add(s.LastHit); h.Add(s.HullSinceRoll); h.Add(s.Struck);
-        h.Add((int)s.Behaviour); h.Add(s.EngineBite); h.Add((s.OwnWill ? 1 : 0) + (s.Told ? 2 : 0) + (s.Attack.Lost ? 4 : 0) + (s.FightsOn ? 8 : 0) + (s.Returned ? 16 : 0) + (s.Waiting ? 32 : 0)); h.Add(s.Guarded ?? -1); h.Add(s.Attack.LastX); h.Add(s.Attack.LastY); h.Add(s.Attack.GiveUpAt);
+        h.Add((int)s.Behaviour); h.Add(s.EngineBite); h.Add((s.OwnWill ? 1 : 0) + (s.Told ? 2 : 0) + (s.Attack.Lost ? 4 : 0) + (s.FightsOn ? 8 : 0) + (s.Returned ? 16 : 0) + (s.Waiting ? 32 : 0) + (s.StaysQuiet ? 64 : 0)); h.Add(s.Guarded ?? -1); h.Add(s.Attack.LastX); h.Add(s.Attack.LastY); h.Add(s.Attack.GiveUpAt);
         s.Attack.Threat?.AddTo(ref h); 
         foreach (int n in s.Systems) h.Add(n);
         foreach (var g in s.Guns)

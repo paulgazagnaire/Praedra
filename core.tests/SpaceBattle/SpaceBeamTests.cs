@@ -127,6 +127,34 @@ public class SpaceBeamTests
         Assert.Equal(0, b.Ships[1].CaughtBy);
     }
 
+    // m7-space-battle T284: the computer's Barricade fights the Decree beside it; the Mandate further off turns away to leave: within a second it goes for that one, holds it and keeps it for as long as the Mandate wants
+    // to go, whatever else is near. Without the special powers it leaves it alone
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheComputerHoldsWhoeverLeaves(bool powers)
+    {
+        var b = Of(Seen, At("Barricade", 0, 0, 0), At("Decree", 2600, 2600, 270), At("Mandate", -1500, 4900, 0));
+        var admiral = new ComputerAdmiral(b.Ships[0].Side, Seen.Admirals[(int)AdmiralGrade.Normal] with { Specials = powers }, 1);
+        void Lead(int n, Action each) { for (int k = 0; k < n; k++) { b.Step(); foreach (var o in admiral.Think(b.View(b.Ships[0].Side))) b.Submit(o); each(); } }
+        Lead(100, () => { });
+        b.Submit(SpaceOrder.Attack(0, 1));
+        Lead(10, () => { });
+        b.Submit(SpaceOrder.Retreat(2));
+        int told = -1, held = 0;
+        Lead(300, () =>
+        {
+            bool on = b.Ships[0].CurrentOrder is { Kind: SpaceOrderKind.Attack, Manner: AttackManner.Hold, Target: 2 };
+            if (on && told < 0) told = b.Tick;
+            if (told >= 0 && powers) Assert.True(on, $"{b.Tick}: {b.Ships[0].CurrentOrder}");
+            if (b.Ships[2].CaughtBy == 0) held++;
+        });
+        if (!powers) { Assert.Equal(0, held); return; }
+        Assert.InRange(told, 111, 125);
+        Assert.True(held > 100, $"held {held}");
+        Assert.Equal(ShipFate.OnField, b.Ships[2].Fate);
+    }
+
     /// <summary>The rock lies between the two places; the first pair is beside it.</summary>
     private static SpaceStart[] Beside(SpaceScene scene)
     {

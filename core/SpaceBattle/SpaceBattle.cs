@@ -118,6 +118,8 @@ public sealed partial class SpaceShip
     internal int Struck = -1;       // engine hits from the next tick on, -1 = no change
     internal int ShownUntil = -1, FiredUntil = -1; // both sides see it until then: held back by an unseen ship; fired. rule: m7-space-battle §6.5, §13.5
     internal int LastHit = int.MinValue / 2;
+    /// <summary>Passive, and told so under fire: no hit ends that. rule: m7-space-battle §24.7</summary>
+    internal bool StaysQuiet;
     internal long EngineBite;       // CIWS damage at its engines since the last engine hit from it. rule: m7-space-battle §12.10
     internal long HullSinceRoll;    // hull lost since the last roll for a system. rule: m7-space-battle §12.8
     internal GunState[] Guns = Array.Empty<GunState>();
@@ -489,12 +491,14 @@ public sealed partial class SpaceBattle
         {
             s.Behaviour = order.Behaviour;
             bool passive = s.Behaviour == SpaceBehaviour.Passive;
-            if (passive) { s.FightsOn = false; s.Guarded = null; }
+            s.StaysQuiet = passive && Tick - s.LastHit < Data.Params.QuietMeantTicks; // told while it is being hit. rule: m7-space-battle §24.7
+            if (passive) { s.FightsOn = false; s.Guarded = null; foreach (var g in s.Guns) Release(s, g, 0); } // no turret that is on its target already fires after all. rule: m7-space-battle §9
             if (s.OwnWill && (passive && s.Returned || s.Order?.Kind == SpaceOrderKind.Attack && s.Behaviour != SpaceBehaviour.Aggressive && !s.FightsOn)) { DropOrder(s); Landfall(s); }
             if (passive) s.Returned = false;
             return;
         }
         if (order.Kind == SpaceOrderKind.Field) { s.FieldSwitch = order.Switch; return; }
+        if (order.Kind == SpaceOrderKind.Attack && Data.Params.QuietEnds && s.Behaviour == SpaceBehaviour.Passive) { s.Behaviour = SpaceBehaviour.Defensive; s.StaysQuiet = false; } // rule: m7-space-battle §24.7
         s.Guarded = null;
         if (!ownWill) { s.FightsOn = s.Returned = false; s.Habit = order.Manner; }
         if (order.Kind == SpaceOrderKind.Stop) { DropOrder(s); s.Told = true; Landfall(s); return; }
