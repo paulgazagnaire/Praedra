@@ -172,9 +172,11 @@ public sealed partial record SpaceScene
         if (fleets.Any(f => f.Count(s => Part(s.C) == FleetPart.Scout && s.C.TopSpeed > f.Where(o => Part(o.C) == FleetPart.Line).Select(o => o.C.TopSpeed).DefaultIfEmpty(0).Max()) >= PackShips)) meet += PackAheadM * 1000;
         // an Edict takes a kilometre and a half to come about: nearer than this it stands right before the stones and loses up to two minutes on its way round them (T271)
         int least = Math.Max(data.Params.StartLeastM, fleets.Any(f => f.Any(s => s.C.Size == SizeClass.Huge)) ? data.Params.StartLeastHugeM : 0);
-        var come = fleets.SelectMany(f => f).Select(s => s.C).Where(c => attacker < 0 || c.Side == attacker).ToList();
-        if (come.Any(c => Part(c) == FleetPart.Line)) come.RemoveAll(c => Part(c) != FleetPart.Line);
-        return Math.Max(meet + come.Min(c => c.TopSpeed) * data.Params.StartFlyTicks / 1000, least * 1000L); // a top speed is in thousandths of a millimetre a tick
+        // as fast as its engines still let it: a fleet that comes hurt from another battle starts nearer. One that cannot move at all is not waited for
+        var come = first.Ships.Concat(second.Ships).Select(s => (C: data[s.Class], Top: Flight.TopSpeed(data[s.Class], s.Hits.IsDefaultOrEmpty ? 0 : s.Hits[(int)SpaceSystem.Engines]))).Where(s => attacker < 0 || s.C.Side == attacker).ToList();
+        if (come.Any(s => s.Top > 0)) come.RemoveAll(s => s.Top <= 0);
+        if (come.Any(s => Part(s.C) == FleetPart.Line)) come.RemoveAll(s => Part(s.C) != FleetPart.Line);
+        return Math.Max(meet + come.Min(s => (long)s.Top) * data.Params.StartFlyTicks / 1000, least * 1000L); // a top speed is in thousandths of a millimetre a tick
     }
 
     /// <summary>The place, with nobody in it yet.</summary>
