@@ -2,10 +2,10 @@ using System.Collections.Immutable;
 
 namespace Praedra.Core.SpaceBattle;
 
-/// <summary>This part: a battle that is about certain ships. The other side came for them and goes for them. rule: m7-space-battle §31.7, §30.8</summary>
+/// <summary>This part: a battle that is about certain ships. The other side came for them and goes for them. rule: m7-space-battle §31.7, §30.9</summary>
 public sealed partial class ComputerAdmiral
 {
-    private const long BehindMm = 2_500_000;      // nobody has seen them yet: they are looked for so far behind the enemy's big ship that is nearest. DEFAULT. rule: m7-space-battle §30.8
+    private const long BehindMm = 2_500_000;      // nobody has seen them yet: they are looked for so far behind the enemy's big ship that is nearest. DEFAULT. rule: m7-space-battle §30.9
     private readonly SortedSet<int> _hunters = new(); // the small ships that go for them now
 
     /// <summary>

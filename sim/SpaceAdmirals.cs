@@ -14,7 +14,7 @@ internal static partial class SpaceCmd
 
     private static ISpaceCommander? Lead(string who, int side, ulong seed, SpaceData data)
     {
-        if (who.StartsWith("away", StringComparison.Ordinal) && who.IndexOf('+') is > 3 and var plus) return new Escorting(side, Lead(who[(plus + 1)..], side, seed, data)!, int.Parse(who[4..plus]));
+        if (who.StartsWith("away", StringComparison.Ordinal) && who.IndexOf('+') is > 3 and var plus) return new Escorting(side, Lead(who[(plus + 1)..], side, seed, data), int.Parse(who[4..plus]));
         if (who.StartsWith("rush+", StringComparison.Ordinal)) return new Rushed(side, Lead(who[5..], side, seed, data)!);
         string head = who.Split(';')[0];
         if (Enum.TryParse<AdmiralGrade>(head, true, out var grade)) return new ComputerAdmiral(side, Dials(who, data.Admirals[(int)grade]), seed);
@@ -134,12 +134,12 @@ internal static partial class SpaceCmd
     }
 
     /// <summary>A head that sends the ships of the task into the Deep after so many seconds: "away210+hard".</summary>
-    private sealed class Escorting(int side, ISpaceCommander ships, int after) : ISpaceCommander
+    private sealed class Escorting(int side, ISpaceCommander? ships, int after) : ISpaceCommander
     {
         public IReadOnlyList<SpaceOrder> Think(SpaceView v)
         {
             var dear = v.Ships.Where(s => s.Side == side && v.Scene.Task is { } t && t.Side == side && t.Ships.Contains(s.Id)).ToList();
-            var orders = ships.Think(v).Where(o => v.Tick < after * 10 || dear.All(s => s.Id != o.Ship)).ToList();
+            var orders = (ships?.Think(v) ?? Array.Empty<SpaceOrder>()).Where(o => v.Tick < after * 10 || dear.All(s => s.Id != o.Ship)).ToList();
             if (v.Tick >= after * 10) foreach (var s in dear) if (s.Order?.Kind != SpaceOrderKind.Retreat) orders.Add(SpaceOrder.Retreat(s.Id));
             return orders;
         }
