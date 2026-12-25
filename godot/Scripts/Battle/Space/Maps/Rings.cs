@@ -64,8 +64,9 @@ public sealed class Rings : SpaceMap
     public override void More(Node3D root, SpaceSeen seen)
     {
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_view") }; const float Turned = 31; float a = Mathf.DegToRad(Turned);
-        m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); m.Put("giant", To * Far); m.Put("giant_wide", Wide); m.Put("along", Along); m.Put("moon", new Vector4(Moon.X, 0, Moon.Z, MoonSize) / 1000);
-        m.Put("fords", new Vector4(West, East, WideFord + 40, Ford + 20) / 1000); m.Put("falls", -To * Mathf.Cos(a) + Along * Mathf.Sin(a)); seen.Dress(m);
+        m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); m.Put("giant", To * Far); m.Put("giant_wide", Wide); m.Put("along", Along); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; m.Put("moon", new Vector4(Moon.X * P, 0, Moon.Z * P, MoonSize * S) / 1000);
+        m.Put("fords", new Vector4(West * P, seen.Wide ? WideEast : East, WideFord * P + 40, seen.Wide ? WideRoom : Ford + 20) / 1000); // the dust is open where the stones leave room
+        m.Put("falls", -To * Mathf.Cos(a) + Along * Mathf.Sin(a)); seen.Dress(m);
         var dots = new SpaceDots(seen, m, 2); root.AddChild(dots); var sheet = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_sheet"), RenderPriority = -69 }); sheet.Put("seen", dots.GetTexture());
         root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(240000, 240000), SubdivideDepth = 24, SubdivideWidth = 24 }, Layers = 2, MaterialOverride = sheet, Position = new Vector3(0, -160, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
     }
@@ -78,6 +79,14 @@ public sealed class Rings : SpaceMap
 
     // two fords, so many metres along the river
     const float West = -3150, East = 1900, WideFord = 1080, Ford = 600; // the west one is wide enough for an Edict (2.1 km)
+    // the east one is narrow; in the wide field its shores stand back until an Edict gets through: so far from its middle (metres of that field) nothing solid stands. rule: order 103
+    const float WideEast = 2700, WideRoom = 1720;
+    static Vector3? Back(Vector3 at, float size)
+    {
+        const float P = WidePlaces; float s = at.Dot(Along) * P, reach = size * WideSizes * 1.05f, off = s - WideEast, need = WideRoom + reach; if (MathF.Abs(off) >= need) return null;
+        // the nearer it stood to the middle, the farther back into the bank: they do not pile up in one line
+        float to = need + 0.45f * (need - MathF.Abs(off)); return new Vector3(at.X * P, at.Y * WideSizes, at.Z * P) + Along * (MathF.Sign(off) * to - off);
+    }
     static bool Open(float s, float room) => MathF.Abs(s - West) < WideFord + room || MathF.Abs(s - East) < Ford + room;
 
     public override IEnumerable<SpaceBody> Bodies()
@@ -100,18 +109,18 @@ public sealed class Rings : SpaceMap
             {
                 float s = (float)(r() * 2 - 1) * 7100, off = (float)(r() + r() - 1) * 1150, size = Mathf.Lerp(low, high, (float)Math.Pow(r(), 1.5)); if (Open(s, size)) continue; var p = River(s, off); var q = new Vector2(p.X, p.Z);
                 if (q.Length() > 7200 || taken.Any(t => (t.At - q).Length() < t.R + size + room)) continue; taken.Add((q, size)); int f = (k * 3 + i) % 10; bool pale = f is 0 or 5 or 9;
-                yield return new SpaceBody(few[size > 110 ? f : f + 10], pale ? BodyStuff.Rubble : BodyStuff.Stone, new Vector3(p.X, -0.1f * size, p.Z), size, new Vector3(k * 1.1f, k * 2.3f, k * 0.8f)) { Kind = size > 180 ? "medium" : "small", Look = pale ? Stone : Hard }; k++; break;
+                yield return new SpaceBody(few[size > 110 ? f : f + 10], pale ? BodyStuff.Rubble : BodyStuff.Stone, new Vector3(p.X, -0.1f * size, p.Z), size, new Vector3(k * 1.1f, k * 2.3f, k * 0.8f)) { Kind = size > 180 ? "medium" : "small", Look = pale ? Stone : Hard, InWide = Back(new Vector3(p.X, -0.1f * size, p.Z), size) }; k++; break;
             }
     }
 
     public override IEnumerable<StrewnLook> Strewn()
     {
         BodyLook Dim(BodyLook l, float by) => l with { Dark = l.Dark * by, Pale = l.Pale * by, Dust = l.Dust * by }; var drift = -Along * 6; SpaceForm a = SpaceForms.Rubble(61, 3.2f), b = SpaceForms.Rock(62, 3, null, 0.8f), c = SpaceForms.Rock(63, 1.4f), d = SpaceForms.Rock(64, 1.8f);
-        (Vector3, float) In(Func<double> r, float deep, float low, float high, float spread) { float s, off; do { s = (float)(r() * 2 - 1) * 17000 + 1500; off = (float)(r() + r() + r() - 1.5) / 1.5f * spread; } while (Open(s, 0) && r() < 0.88); var p = River(s, off); float size = low + (high - low) * (float)Math.Pow(r(), 3.4); return (new Vector3(p.X, -deep - size * 0.8f - (float)(r() * r()) * 260, p.Z), size); }
-        yield return new StrewnLook(a, BodyStuff.Rubble, StrewnLook.Strew(300, 71, r => In(r, 100, 20, 110, 1500))) { Look = Dim(Stone, 0.6f), Drift = drift, Haze = (900, 9000) };
-        yield return new StrewnLook(b, BodyStuff.Stone, StrewnLook.Strew(420, 72, r => In(r, 100, 16, 95, 1600))) { Look = Dim(Hard, 0.7f), Drift = drift, Haze = (900, 9000) };
-        yield return new StrewnLook(c, BodyStuff.Rubble, StrewnLook.Strew(6500, 73, r => In(r, 60, 4, 22, 1900))) { Look = Dim(Stone, 0.8f), Drift = drift, Haze = (900, 9000) };
-        yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(1400, 74, r => { var (p, size) = In(r, 0, 3, 14, 1800); return (p with { Y = (float)(r() * 2 - 1) * 60 }, size); })) { Look = Stone, Drift = drift, Haze = (900, 9000) };
+        (Vector3, float) In(Func<double> r, float deep, float low, float high, float spread) { float s, off; do { s = (float)(r() * 2 - 1) * 17000 + 1500; off = (float)(r() + r() + r() - 1.5) / 1.5f * spread; } while (Open(s, 0)); var p = River(s, off); float size = low + (high - low) * (float)Math.Pow(r(), 3.4); return (new Vector3(p.X, -deep - size * 0.8f - (float)(r() * r()) * 260, p.Z), size); }
+        yield return new StrewnLook(a, BodyStuff.Rubble, StrewnLook.Strew(300, 71, r => In(r, 100, 20, 110, 1500))) { Look = Dim(Stone, 0.6f), Drift = drift, Haze = (900, 9000), InWide = at => Back(at, 0) };
+        yield return new StrewnLook(b, BodyStuff.Stone, StrewnLook.Strew(420, 72, r => In(r, 100, 16, 95, 1600))) { Look = Dim(Hard, 0.7f), Drift = drift, Haze = (900, 9000), InWide = at => Back(at, 0) };
+        yield return new StrewnLook(c, BodyStuff.Rubble, StrewnLook.Strew(6500, 73, r => In(r, 60, 4, 22, 1900))) { Look = Dim(Stone, 0.8f), Drift = drift, Haze = (900, 9000), InWide = at => Back(at, 0) };
+        yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(1400, 74, r => { var (p, size) = In(r, 0, 3, 14, 1800); return (p with { Y = (float)(r() * 2 - 1) * 60 }, size); })) { Look = Stone, Drift = drift, Haze = (900, 9000), InWide = at => Back(at, 0) };
         // farther out: single stones in the slope of the ring and in the veil south of the river
         yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(1500, 75, r => { float s = (float)(r() * 2 - 1) * 16000, off = -(float)(r() * 13000) - 1500; var p = River(s, off); return (new Vector3(p.X, -170 - 500 * (float)(r() * r()), p.Z), 5 + 45 * (float)Math.Pow(r(), 6)); })) { Look = Dim(Hard, 0.8f), Drift = drift, Haze = (900, 9000) };
     }
