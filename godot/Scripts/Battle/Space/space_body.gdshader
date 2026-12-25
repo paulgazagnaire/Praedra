@@ -30,6 +30,7 @@ uniform float fog_far = 0.0018;
 uniform float fog_from = 160.0;
 uniform float haze_from = 900.0;
 uniform float haze_gone = 9000.0;
+uniform vec3 fill_light = vec3(0.0); // from the side away from the sun (SunLook.Fill)
 uniform vec3 haze_ink = vec3(-1.0); // what the deep fades into where no gas lies over it; below 0: the gas's own dark
 
 varying vec3 v_own;    // its own place, metres
@@ -127,7 +128,7 @@ void fragment() {
 	v_rest.x = sun_at(v_world, wide_n);
 #endif
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
-	float shut = open * mix(0.6, 1.0, crack); vec3 sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y);
+	float shut = open * mix(0.6, 1.0, crack); vec3 sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) + fill_light * pow(max(dot(wn, normalize(vec3(-sun_dir.x, 0.30, -sun_dir.z))), 0.0), 1.4);
 	v_sky = sky * shut * clamp(1.0 + 1.3 * dot(wn - wide_n, sun_dir), 0.4, 2.0); // the haze on the sun's side glows a little: it draws the folds of the dark side
 	v_sky += v_fire.rgb * mix(0.5, 1.0, shut);
 	v_sky *= c;

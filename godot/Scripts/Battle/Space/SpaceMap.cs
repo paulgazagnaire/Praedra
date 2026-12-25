@@ -66,6 +66,8 @@ public sealed record SunLook
     public float Strength { get; init; } = 1;
     /// <summary>The weak light on what the sun does not reach: from the open sky, and from the gas below.</summary>
     public Vector3 Above { get; init; } = new(0.08f, 0.108f, 0.12f); public Vector3 Below { get; init; } = new(0.056f, 0.136f, 0.116f);
+    /// <summary>A second weak light on rocks, from the side that lies away from the sun: the glow of a nebula, of an aurora. None unless a place names it.</summary>
+    public Vector3 Fill { get; init; }
     /// <summary>Towards the sun.</summary>
     public Vector3 Way { get { float a = Mathf.DegToRad(From); return new Vector3(Mathf.Sin(a), Mathf.Tan(Mathf.DegToRad(Up)), -Mathf.Cos(a)).Normalized(); } }
 }
