@@ -108,11 +108,8 @@ public partial class SpaceCommand
     }
     /// <summary>A ship that stands: one told to be quiet does not shoot back, and says so (QA-198).</summary>
     string Stays(Rules.ShipView s) => BehaviourOf(s) == Rules.SpaceBehaviour.Passive ? "Quiet, holds its fire" : "Holding its place";
-    readonly HashSet<int> _quietTold = new();
-    /// <summary>One line of news for a quiet ship that is shot at, once in a battle: its silence is an order of his own that he may have forgotten.</summary>
-    void TellQuiet() { foreach (var s in _view.Ships) if (s.Side == Side && !_quietTold.Contains(s.Id) && Suffers(s)) { _quietTold.Add(s.Id); Put(s.Id, $"Your {s.Class.Name} is shot at and holds its fire. {TacticalLook.KeyLabel(Key.C)}: shoot.", true); } }
-    /// <summary>Somebody has shot at a quiet ship within the last seconds, and it lets that happen: not the one it attacks itself.</summary>
-    bool Suffers(Rules.ShipView s) => BehaviourOf(s) == Rules.SpaceBehaviour.Passive && OrderOf(s.Id) is var o && _hits.GetValueOrDefault(s.Id)?.Any(h => _view.Tick - h.Tick < 50 && !(o is { Kind: Rules.SpaceOrderKind.Attack } && o.Target == h.By)) == true;
+    /// <summary>Somebody has shot at a quiet ship within the last seconds, and it lets that happen, because it was told to be quiet once more under fire (any other one shoots back by itself): not the one it attacks itself.</summary>
+    bool Suffers(Rules.ShipView s) => s.StaysQuiet && BehaviourOf(s) == Rules.SpaceBehaviour.Passive && OrderOf(s.Id) is var o && _hits.GetValueOrDefault(s.Id)?.Any(h => _view.Tick - h.Tick < 50 && !(o is { Kind: Rules.SpaceOrderKind.Attack } && o.Target == h.By)) == true;
 
     // ---------------------------------------------------------------- words over the field
 
