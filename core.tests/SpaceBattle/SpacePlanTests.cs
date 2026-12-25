@@ -383,8 +383,8 @@ public class SpacePlanTests
             }
             if (shown.Plan is not { } plan)
             {
-                // an attack may have no way to its target for now: nothing was shown, and none is flown
-                Assert.Equal(SpaceOrderKind.Attack, o.Kind);
+                // an attack may have no way to its target for now, and so may an escort of a friend that flies to its own place beside this very ship: nothing was shown, and none is flown
+                Assert.True(o.Kind == SpaceOrderKind.Attack || o.Kind == SpaceOrderKind.Escort && b.Ships[o.Target].CurrentOrder is { Kind: SpaceOrderKind.Escort } back && back.Target == o.Ship, $"{n}: {o}");
                 Assert.DoesNotContain(b.DrainEvents().OfType<PlanMade>(), e => e.Ship == o.Ship && e.Why == PlanReason.Order);
                 none.Add($"tick {b.Tick}: {b.Ships[o.Ship].Class.Name} on {b.Ships[o.Target].Class.Name}");
                 continue;
