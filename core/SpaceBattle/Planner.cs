@@ -175,11 +175,7 @@ internal sealed partial class Planner
         {
             var points = new List<(long X, long Y)>(g);
             for (int i = 0; i < points.Count; i++) points[i] = FreePlace(s.Q.Class, points[i], s.Q.Movers, s.Q.From, null, s.Q.Plain);
-            if (points.Count == 1 && goals.Count == 1 && !s.Yields)
-            {
-                s.MostRound = Alone(s, points);
-                if (!s.OnlyClear && ShutOff(s, points) && UpTo(s, points[0]) is { } place) { points[0] = place; s.MostRound = Alone(s, points); }
-            }
+            if (points.Count == 1 && goals.Count == 1 && !s.Yields && !s.OnlyClear && AllRoutes(s, s.Q.From, points, s.Rooms).Count == 0 && UpTo(s, points[0]) is { } place) points[0] = place;
             all.Add(points);
         }
         if (s.Q.Plain && !s.Yields && !s.Q.OnlyLastWay && all.Count == 1)
@@ -269,7 +265,6 @@ internal sealed partial class Planner
 
     private const int PlainTurns = 1;           // after so many ticks without a way it looks for one from corner to corner first
     private static readonly (bool Rolls, int Percent)[] TurnsAtRest = { (true, 50) }, TurnsUnderWay = { (true, 50), (true, 20), (true, 10) }; // how fast it glides, percent of top speed, while it turns first
-    private const int FarTicks = 400;           // a ship that it would meet only after so long is no reason to wait now
     private const int CreepPercent = 25;        // of top speed: so slowly it goes on while it lets a friend pass,
     private static readonly int[] CreepTurns = { 0, 30, -30, 60, -60, 90, -90 }, Creeps = { 100, 200, 300, 450, 600 }; // straight at its place, along its nose, or so many degrees to the side, and for so many ticks
     private const int StandPart = 2;            // half the time that a big ship stands on its way counts on top
@@ -339,7 +334,6 @@ internal sealed partial class Planner
                 var round = new Circle(met.X, met.Y, Math.Min(d, wide));
                 if (here) foreach (var w in Fly(routes, Slow, OneBend, PlanKind.GiveWay)) yield return w;
                 if (here && d > wide / 2) foreach (var w in Try(s, AllRoutes(s, from, goal, new List<Circle>(s.Rooms) { round }), Full, OneBend, _p.LightUpDegrees, NoStop, PlanKind.GiveWay, round)) yield return w;
-                if (d * 1000 > (long)c.TopSpeed * FarTicks) continue;
                 if (here) foreach (var w in Creeping()) yield return w;
                 if (there) foreach (int wait in Waits) foreach (var w in Halted(wait, PlanKind.GiveWay)) yield return w;
             }
@@ -614,27 +608,6 @@ internal sealed partial class Planner
         for (int g = 0; g < goals.Count && (g == 0 ? Poor(s) || s.Yields : Nothing(s)); g++)
             foreach (var w in LastWay(s, goals[g])) yield return w;
     }
-
-    /// <summary>There is no way to the place, or its friends leave it only one that is much longer. rule: m7-space-battle §7.5</summary>
-    private bool ShutOff(Search s, List<(long X, long Y)> goal)
-    {
-        var ways = AllRoutes(s, s.Q.From, goal, s.Rooms);
-        return ways.Count == 0 || s.MostRound < long.MaxValue && Routes.Length(s.Q.From.Xmm, s.Q.From.Ymm, ways[0]) > s.MostRound / 1000;
-    }
-
-    /// <summary>The longest way it flies because of its friends, in micrometres: a quarter more than without them. rule: m7-space-battle §7.5</summary>
-    private long Alone(Search s, List<(long X, long Y)> goal)
-    {
-        if (!s.Q.Movers.Any(o => o.Friend)) return long.MaxValue;
-        var (c, from) = (s.Q.Class, s.Q.From);
-        var rooms = Rooms(c, s.Q.Movers.Where(o => !o.Friend).ToList(), from);
-        var ways = AllRoutes(null, from, goal, rooms);
-        if (ways.Count == 0) return long.MaxValue;
-        long least = Routes.Length(from.Xmm, from.Ymm, ways[0]);
-        if (from.Speed > 0 && Halt(s, 0).F[^1].M is var stop && AllRoutes(null, stop, goal, rooms) is { Count: > 0 } after) least = Math.Max(least, Flight.Slide(c, from.Speed) + Routes.Length(stop.Xmm, stop.Ymm, after[0]));
-        return 1000 * (least * AroundFriendsPercent / 100 + LittleMm);
-    }
-    private const int AroundFriendsPercent = 125; // the Admiral, 2026-12-25: "No flight round the world"
 
     /// <summary>
     /// Ships that lie still shut off the way to the place: up to the first of them, on the shortest way there is among the rocks. Null when it lies right ahead.
@@ -1135,7 +1108,7 @@ internal sealed partial class Planner
             Flight.Swing(c, ref m, noseWish);
             long v = SpaceMath.Length(m.VX, m.VY);
             way += v;
-            if (way > Math.Min(s.MostWay, s.MostRound)) { _trouble = wide < 0 ? route.Last - 1 : wide; return true; }
+            if (way > s.MostWay) { _trouble = wide < 0 ? route.Last - 1 : wide; return true; }
             if (wide < 0 && pilot.IsWide(m)) wide = pilot.Trouble(m);
             if (!pilot.Braking) slowest = Math.Min(slowest, v);
             if (pilot.B.Main && !lit) burns++;

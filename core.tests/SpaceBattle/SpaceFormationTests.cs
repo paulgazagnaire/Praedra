@@ -200,11 +200,12 @@ public class SpaceFormationTests
     }
     /// <summary>How long it takes until the last ship is in its place for good, ticks; and the longest time in one piece for which one was held up: by a ship that sets out before it (it waits for
     /// its turn), by anybody else (a knot), and for which it neither flew nor turned meanwhile.</summary>
-    private static (int There, int Turn, int Knot, int Still) Flown(SB b, ImmutableArray<SpaceOrder> orders)
+    private static (int There, int Turn, int Knot, int Still, string Who) Flown(SB b, ImmutableArray<SpaceOrder> orders)
     {
         foreach (var o in orders) b.Submit(o);
         int[] turn = new int[b.Ships.Count], knot = new int[b.Ships.Count], still = new int[b.Ships.Count];
         int there = 0, longest = 0, worst = 0, dead = 0;
+        var told = new List<string>();
         for (int k = 0; k < 4000 && (k < 5 || orders.Any(o => b.Ships[o.Ship].Motion.Speed > 0 || b.Ships[o.Ship].CurrentPlan != null)); k++)
         {
             b.Step();
@@ -213,12 +214,14 @@ public class SpaceFormationTests
             {
                 bool first = view.Ship(o.Ship)!.WaitsFor is int who && orders.Any(x => x.Ship == who && x.Turn < o.Turn), held = view.Ship(o.Ship)!.WaitsFor != null;
                 longest = Math.Max(longest, turn[o.Ship] = held && first ? turn[o.Ship] + 1 : 0);
+                if (!(held && !first) && knot[o.Ship] > 50) told.Add($"{b.Ships[o.Ship].Class.Name} {o.Ship} (turn {o.Turn}) {knot[o.Ship]} until {b.Tick}");
                 worst = Math.Max(worst, knot[o.Ship] = held && !first ? knot[o.Ship] + 1 : 0);
+                if (knot[o.Ship] == 50) told.Add($"{b.Ships[o.Ship].Class.Name} {o.Ship} waits for {view.Ship(o.Ship)!.WaitsFor} (turn {orders.FirstOrDefault(x => x.Ship == view.Ship(o.Ship)!.WaitsFor)?.Turn})");
                 dead = Math.Max(dead, still[o.Ship] = held && b.Ships[o.Ship].Motion is { Speed: 0, W: 0 } ? still[o.Ship] + 1 : 0);
                 if (Away(b.Ships[o.Ship].Motion, o.Points[^1].X, o.Points[^1].Y) > 60 * M) there = b.Tick;
             }
         }
-        return (there, longest, worst, dead);
+        return (there, longest, worst, dead, string.Join("; ", told));
     }
 
     // m7-space-battle T264: the eight of "What the Hand Left" and the six of "Among the Dead", from their start, one click for a wedge: nobody is held up for longer than 10 s by a ship that sets out
@@ -234,13 +237,13 @@ public class SpaceFormationTests
         var scene = Fleets(id);
         var b = SB.Create(scene, Quiet, 1, false, true);
         var orders = Click(b, FormationKind.Wedge, right, ahead);
-        var (there, turn, knot, still) = Flown(b, orders);
+        var (there, turn, knot, still, who) = Flown(b, orders);
         int alone = orders.Max(o =>
         {
             var one = Fight(Quiet, 1, scene with { Squadrons = ImmutableArray<SquadronStart>.Empty }, scene.Ships[o.Ship] with { Escorts = -1 });
             return Flown(one, ImmutableArray.Create(SpaceOrder.Move(0, o.Points[^1]) with { Facing = o.Facing })).There;
         });
-        Assert.True(knot <= 100 && turn <= 450 && still <= 200, $"a knot {knot}, its turn {turn}, {still} of it neither flying nor turning");
+        Assert.True(knot <= 100 && turn <= 450 && still <= 200, $"a knot {knot}, its turn {turn}, {still} of it neither flying nor turning: {who}");
         Assert.True(there * 10 <= alone * 13, $"{there}, alone {alone}");
         var view = b.View(b.Ships[orders[0].Ship].Side);
         Assert.All(orders, o => Assert.Null(view.Ship(o.Ship)!.WaitsFor));
@@ -268,26 +271,37 @@ public class SpaceFormationTests
         Assert.NotEqual(1, wedge.MaxBy(o => o.Points[^1].Y)!.Ship);
     }
 
-    // m7-space-battle T268: they set out one after the other: whoever comes later makes way for the ones before it, whatever their size. The Mandate waits for the Writ that has the earlier turn,
-    // and with no turns the Writ clears the way for the Mandate
+    // m7-space-battle T268: they set out one after the other, but the bigger one has the right of way, whatever the turns: a Mandate stays on its way, with the later turn as well, and is at most 10 s
+    // behind after a minute, and a Writ that crosses its bow clears the way for it. Before, the Mandate waited for the Writ that had the earlier turn
     [Fact]
-    public void WhoComesLaterMakesWay()
+    public void TheSmallerOneMakesWayWhateverTheTurns()
     {
         var wedge = Click(SB.Create(Fleets("what-the-hand-left"), Quiet, 1, false, true), FormationKind.Wedge, 0, 4000);
         Assert.Equal(Enumerable.Range(1, 8), wedge.Select(o => o.Turn).Order());
-        var alone = Writ(0, true);
-        Assert.Equal(alone, Writ(1, false));
-        Assert.NotEqual(alone, Writ(0, false));
-
-        // where the Writ is every ten ticks, while a Mandate wants to pass where it flies
-        static string Writ(int turn, bool alone)
+        var (writ, mandate) = (Ways(0, 5000, -4000).Writ, Ways(0, 6000, 0).Mandate); // each of them with the other one far away
+        foreach (int turn in new[] { 0, 1 })
         {
-            var b = Fight(Quiet, 1, Empty, At("Writ", -1500, -1200, 90), alone ? At("Mandate", -4000, 5000, 0) : At("Mandate", 0, -3000, 0));
-            b.Submit(SpaceOrder.Move(0, (2500 * M, -1200 * M)) with { Leader = 0, Pace = 1, JoinPace = 1_000_000, Turn = turn });
-            if (!alone) b.Submit(SpaceOrder.Move(1, (0, 4000 * M)) with { Leader = 0, Pace = 1, JoinPace = 1_000_000, Turn = turn * 2 });
-            var way = new List<string>();
-            for (int k = 0; k < 600; k++) { b.Step(); if (k % 10 == 0) way.Add($"{b.Ships[0].Motion.Xmm} {b.Ships[0].Motion.Ymm}"); }
-            return string.Join(' ', way);
+            var both = Ways(turn, -1200, 0);
+            Assert.All(both.Mandate, m => Assert.InRange(m.X, -M, M)); // it never leaves its way, it may brake on it
+            Assert.True(both.Mandate[^1].Y >= mandate[^11].Y, $"turn {turn}: the Mandate is at {both.Mandate[^1].Y / M} after a minute, alone at {mandate[^1].Y / M}, 10 s earlier at {mandate[^11].Y / M}");
+            Assert.NotEqual(writ, both.Writ);
+        }
+
+        // where the two are every ten ticks for a minute, relative to where the Writ's way lies and to the Mandate's: its way leads across the Mandate's bow
+        static (List<(long X, long Y)> Writ, List<(long X, long Y)> Mandate) Ways(int turn, long writAt, long mandateAt)
+        {
+            var b = Fight(Quiet, 1, Empty, At("Writ", -1500, writAt, 90), At("Mandate", mandateAt, -3000, 0));
+            b.Submit(SpaceOrder.Move(0, (2500 * M, writAt * M)) with { Leader = 0, Pace = 1, JoinPace = 1_000_000, Turn = turn });
+            b.Submit(SpaceOrder.Move(1, (mandateAt * M, 4000 * M)) with { Leader = 0, Pace = 1, JoinPace = 1_000_000, Turn = turn * 2 });
+            var ways = (Writ: new List<(long X, long Y)>(), Mandate: new List<(long X, long Y)>());
+            for (int k = 0; k < 600; k++)
+            {
+                b.Step();
+                if (k % 10 > 0) continue;
+                var (w, m) = (b.Ships[0].Motion, b.Ships[1].Motion);
+                ways.Writ.Add((w.Xmm, w.Ymm - writAt * M)); ways.Mandate.Add((m.Xmm - mandateAt * M, m.Ymm));
+            }
+            return ways;
         }
     }
 

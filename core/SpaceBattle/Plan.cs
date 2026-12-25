@@ -350,8 +350,6 @@ internal sealed class Search
 
     /// <summary>For a plain way: the longest flight that still is one, in thousandths of a millimetre; and the nose has to come to rest along the last stretch. rule: m7-space-battle §7.10</summary>
     public long MostWay { get; set; } = long.MaxValue;
-    /// <summary>And because of its friends no longer than this. rule: m7-space-battle §7.5</summary>
-    public long MostRound { get; set; } = long.MaxValue;
     public bool NoseAlong { get; set; }
     /// <summary>Which end goes first in the trials that are flown now, when the request leaves it open; null: whichever arrives sooner. rule: m7-space-battle §7.10</summary>
     public bool? End { get; set; }
