@@ -104,7 +104,7 @@ public partial class SpaceCommand
         if (Watching || r.Winner < 0 || (r.Winner == Side ? _host.GoodMove : _host.Mistake) is not { } s) return null; string own = Name(s.Own), foe = Name(s.Enemy), friend = Name(s.Friend), a = "AEIOU".Contains(own[0]) ? "An" : "A"; string Guns(string only) => s.Guns * 2 == s.Of ? only + "half its guns" : s.Guns == 0 ? "none of its guns" : $"{only}{s.Guns} of its {s.Of} guns"; string where = s.Behind ? "behind" : s.Ahead ? "in front of" : "beside";
         return s.Kind switch
         {
-            Rules.StoryKind.Ignored => $"Nobody fired at the {foe} from {At(s.From)} to {At(s.To)}. {(s.Share >= 50 ? $"It did most of the damage to your {own}." : $"It hit your {own} hardest.")}",
+            Rules.StoryKind.Ignored => $"Nobody fired at the {foe} from {At(s.From)} to {At(s.To)}. {(s.Share >= 50 ? $"It did {(s.Share >= 98 ? "all" : "most of")} the damage to your {own}." : $"It hit your {own} hardest.")}",
             Rules.StoryKind.Alone => $"Your {own} died alone, {s.ApartMm / 1e6:0.#} km from your {(friend == own ? "other " : "")}{friend}: nobody could help it.",
             Rules.StoryKind.FewGuns => $"The {foe} stood {where} your {own} for {Long(s.Ticks * SpaceLog.Tenth)}. {a} {own} has {Guns("only ")} {(s.Behind ? "astern" : s.Ahead ? "ahead" : "to the side")}: {(s.Behind && !_view.Data[own].SideOn ? "let nobody get behind it" : $"keep its {(_view.Data[own].SideOn ? "side to" : "bow on")} the enemy")}.",
             Rules.StoryKind.IntoGuns => $"{(s.Count == 1 ? "A squadron of yours was" : $"{Capital(Few(s.Count))} of your squadrons were")} shot down at the {foe} while its shield was up. Send them in when it is down.",
