@@ -30,6 +30,8 @@ public sealed partial class SpaceLog
     public readonly record struct Row(bool There, Vector3 At, Vector3 Speed, float Nose, float Swing, float Main, float Jet, float Push, float Hull, float Shield, int Seen);
 
     public float Radius { get; private set; }
+    /// <summary>The place it is fought in (<see cref="SpaceMap.Id"/>), and whether that is laid out for a wide field.</summary>
+    public string Map { get; set; } = SpaceMap.First; public bool Wide { get; set; }
     public const float Tenth = 0.1f; public float Tick { get; private set; } = Tenth;
     /// <summary>Look: how the rock is drawn, when the log says so; null: it is drawn to fill its circle.</summary>
     public readonly List<(string Size, Circle Round, SpaceRocks.Rock Look)> Rocks = new();
@@ -43,6 +45,10 @@ public sealed partial class SpaceLog
     public readonly List<(float At, int Ship)> Lefts = new(); public readonly Dictionary<int, float> Jumps = new();
     /// <summary>By ship: when its engines were hit and how many hits they have then; with four they are out.</summary>
     public readonly List<(float At, int Ship, int Hits)> Engines = new();
+    /// <summary>A Hold beam on its way to a ship, or holding it, or gone.</summary>
+    public enum Grip { Reaches, Holds, Lost }
+    /// <summary>When a ship switched the field on that lets nobody leave, or off; when a Hold beam reached for a ship, held it and lost it (77-ground-and-specials).</summary>
+    public readonly List<(float At, int Ship, bool On)> Fields = new(); public readonly List<(float At, int Ship, int Target, Grip State)> Beams = new();
     public int Last { get; private set; }
     public float Seconds => Last * Tick;
     /// <summary>Slugs a second from each close-in gun: a number of the picture, from space-battle.csv.</summary>
@@ -53,7 +59,7 @@ public sealed partial class SpaceLog
         var log = new SpaceLog(); using var file = new StreamReader(path); using var head = JsonDocument.Parse(file.ReadLine() ?? throw new InvalidDataException("empty battle log: " + path)); var h = head.RootElement;
         if (h.GetProperty("log").GetString() != "praedra-space") throw new InvalidDataException("not a log of the space battle: " + path);
         static float M(JsonElement e) => (float)(e.GetDouble() / 1000); static Circle Round(JsonElement c) => new(new Vector2(M(c[0]), -M(c[1])), M(c[2]));
-        log.Tick = h.GetProperty("tickMs").GetInt32() / 1000f; log.Radius = M(h.GetProperty("field").GetProperty("radius"));
+        log.Tick = h.GetProperty("tickMs").GetInt32() / 1000f; log.Radius = M(h.GetProperty("field").GetProperty("radius")); if (h.TryGetProperty("map", out var map)) log.Map = map.GetString(); log.Wide = h.TryGetProperty("wide", out var wide) && wide.GetBoolean();
         foreach (var r in h.GetProperty("rocks").EnumerateArray())
         {
             string size = r.GetProperty("size").GetString(); if (r.TryGetProperty("look", out var look)) { log.Rocks.Add((size, null, Look(look, size))); continue; }

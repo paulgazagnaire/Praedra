@@ -3,6 +3,7 @@ shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_gas_colour.gdshaderinc"
+#include "res://Scripts/Battle/Space/space_gas_seen.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_shade.gdshaderinc"
 uniform sampler2D stone_map : repeat_disable, filter_linear_mipmap;   // SpaceBake.Skin.Stone: fine slopes (world), colour
 uniform sampler2D stone_light : repeat_disable, filter_linear_mipmap; // SpaceBake.Skin.Light: how much of the sun each spot sees past this rock and the others
@@ -10,8 +11,6 @@ uniform float stone_px = 1024.0;                                      // pixels 
 uniform vec3 middle;                                                  // of the rock, units
 uniform vec3 stone = vec3(0.115, 0.125, 0.118);
 uniform float sun_strength = 4.8;
-uniform vec3 sky_light = vec3(0.08, 0.108, 0.12);
-uniform vec3 gas_light = vec3(0.056, 0.136, 0.116);
 uniform float dot_size = 2.0;
 uniform float dot_levels = 15.0;
 uniform float fog_far = 0.0018;
@@ -54,15 +53,11 @@ void fragment() {
 	v_albedo = stone * st.a * 2.5;
 	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * clamp(1.0 + 1.6 * dot(wn - n, sun_dir), 0.4, 2.2); // the haze on the sun's side glows a little: it draws the folds of the dark side
 #ifndef NO_FIRE_LIGHT
-	v_sky += fire_on_stone(field_light(v_world.xz + wn.xz * 4.0).rgb) * 0.32 * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0);
+	v_sky += fire_on_wall(field_light(v_world.xz + wn.xz * 5.0).rgb) * 0.95 * clamp(0.80 - 0.45 * wn.y, 0.0, 1.0);
 #endif
-	float sunk = 1.0 - exp(-max(GAS_Y + 1.7 - v_world.y, 0.0) * 0.20);
-	v_sunk = max(sunk, clamp(0.05 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42));
-	vec3 eye = CAMERA_POSITION_WORLD / UNIT;
-	vec3 dark, lit;
-	vec3 d = normalize(v_world - eye);
-	gas_colour(eye, d, dark, lit);
-	v_gas_dark = dark; v_gas_lit = mix(dark, lit, shade_on_gas((eye + d * ((GAS_Y - eye.y) / d.y)).xz)); // the very gas that lies in front of this spot
+	float sunk = 1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * 0.20);
+	vec3 dark, lit; float cover; gas_behind(FRAGCOORD.xy, dot_size, dark, lit, cover); v_gas_dark = dark; v_gas_lit = lit; // the very gas that lies in front of this spot
+	v_sunk = max(sunk, clamp(0.05 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42)) * cover; // where the sheet is open one sees its foot
 	ALBEDO = vec3(1.0);
 }
 

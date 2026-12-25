@@ -43,12 +43,22 @@ public sealed class SpacePreview
     public bool Waits { get; internal set; }
     /// <summary>Retreat: the tick in which the ship will be gone, its 15 s at the edge counted; -1 while the way there is not laid out yet. rule: m7-space-battle §19.4</summary>
     public int LeavesAt { get; internal set; } = -1;
+    /// <summary>Retreat: what would hold its count at the edge as things stand. rule: m7-space-battle §21.1</summary>
+    public JumpHold JumpHeld { get; internal set; }
+    /// <summary>A beam holds the ship: it takes the way shown when it is free again. rule: m7-space-battle §22.3</summary>
+    public bool Caught { get; internal set; }
+    /// <summary>Hold: from when on it would hold its target. rule: m7-space-battle §22.7</summary>
+    public HoldPreview? Holds { get; internal set; }
+    /// <summary>Field: what it would do. rule: m7-space-battle §21.4</summary>
+    public FieldPreview? Field { get; internal set; }
+    /// <summary>Behaviour: from how far off the ship would be seen while its engines are dark, and from how far off they show it when they burn. rule: m7-space-battle §24.5</summary>
+    public Showing? Showing { get; internal set; }
     /// <summary>The waypoints the plan does not reach yet.</summary>
     public ImmutableArray<(long X, long Y)> WayAhead => SpaceBattle.Ahead(Ship);
     /// <summary>It is still looking for a way, a better way or the way on: ask again.</summary>
     public bool Searching => Ship.Search != null;
 
-    internal bool Shows(SpaceOrder o) => !Given && o.Ship == Told.Ship && o.Kind == Told.Kind && o.Facing == Told.Facing && o.Target == Told.Target && o.Bearing == Told.Bearing
+    internal bool Shows(SpaceOrder o) => !Given && o.Ship == Told.Ship && o.Kind == Told.Kind && o.Facing == Told.Facing && o.Target == Told.Target && o.Bearing == Told.Bearing && o.Switch == Told.Switch && o.Manner == Told.Manner && o.Contact == Told.Contact && o.Pace == Told.Pace && o.JoinPace == Told.JoinPace && o.Leader == Told.Leader
         && o.Points.AsSpan().SequenceEqual(Told.Points.AsSpan());
 }
 
@@ -96,7 +106,9 @@ public sealed partial class SpaceBattle
     private SpacePreview? Shown(SpaceOrder order, SpacePreview? before, ImmutableArray<Plan?> known, long steps, Hint? hint, bool again)
     {
         var o = OnField(order, before);
-        if (Refusal(o) != null || o.Kind is SpaceOrderKind.Stop or SpaceOrderKind.Behaviour || _ships[o.Ship].EnginesOut) return null;
+        if (o.Kind == SpaceOrderKind.Field) return Refusal(o) != null ? null : new SpacePreview(order, _ships[o.Ship].Copy()) { Tick = _done, Field = FieldShown(_ships[o.Ship], o.Switch) };
+        if (o.Kind == SpaceOrderKind.Behaviour) return Refusal(o) != null ? null : new SpacePreview(order, _ships[o.Ship].Copy()) { Tick = _done, Showing = ShowingOf(_ships[o.Ship], o.Behaviour == SpaceBehaviour.Passive, true) };
+        if (Refusal(o) != null || o.Kind is SpaceOrderKind.Stop || _ships[o.Ship].EnginesOut) return null;
         var real = _ships[o.Ship];
         var p = before != null && before.Shows(order) ? before : new SpacePreview(order, real.Copy());
         var s = p.Ship;
@@ -108,7 +120,7 @@ public sealed partial class SpaceBattle
         {
             s.M = real.M; s.B = real.B;
             // the clock runs, or a ship before it has another way now: the same way from here; when something new stands in it, or there was none, another one
-            if (p != before || !(HasWay(s) ? o.Goes && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))
+            if (p != before || !(HasWay(s) ? o.Goes && SameGoal(s.Order, o) && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))
             {
                 p.Last = HasWay(s) && p == before ? s.Plan : p.Last;
                 s.Plan = null; p.SoonerThan = -1;
@@ -129,6 +141,9 @@ public sealed partial class SpaceBattle
         p.TooSlow = TooSlow(s, o);
         p.Waits = o.Kind == SpaceOrderKind.Attack && WaitsForShield(s, _ships[o.Target], _ships[s.Id].Waiting && o.Target == _ships[s.Id].Order?.Target);
         p.LeavesAt = LeavesAt(s);
+        p.JumpHeld = o.Kind == SpaceOrderKind.Retreat ? Holder(s) : JumpHold.None;
+        p.Caught = real.Caught;
+        p.Holds = o.Manner == AttackManner.Hold ? HoldShown(s, _ships[o.Target], p.Plan) : null;
         return p;
     }
 
@@ -137,12 +152,12 @@ public sealed partial class SpaceBattle
     /// rule: m7-space-battle §10.7, §10.10
     /// </summary>
     private bool TooSlow(SpaceShip s, SpaceOrder? o) => o is { Kind: SpaceOrderKind.Attack } && _ships[o.Target] is var t && Faster(s, t)
-        && (AttackFlights.Hounds(s.Class, t.Class) || Seen(s.Side, t) && AttackFlights.Meets(s.M, Flight.TopSpeed(s.Class, s.EngineHits), AsSeenBy(s, t), s.Class.LongReachMm) == null);
+        && (o.Manner == AttackManner.FromBehind || AttackFlights.Hounds(s.Class, t.Class) || Seen(s.Side, t) && AttackFlights.Meets(s.M, Flight.TopSpeed(s.Class, s.EngineHits), AsSeenBy(s, t), s.Class.LongReachMm) == null);
 
     /// <summary>The target flies faster, as far as this side can see.</summary>
     private bool Faster(SpaceShip s, SpaceShip t) => Flight.TopSpeed(t.Class, Seen(s.Side, t) ? t.EngineHits : 0) > Flight.TopSpeed(s.Class, s.EngineHits);
 
-    /// <summary>Why this order would be refused now, or null: "gone", "engines", "nowhere", "noway", "enemy", "self", "guns", "friend", "unseen" or "jump". Changes nothing; to be called like <see cref="Preview(SpaceOrder, SpacePreview)"/>. rule: m7-space-battle §8, §17.3</summary>
+    /// <summary>Why this order would be refused now, or null: "gone", "engines", "nowhere", "noway", "enemy", "self", "guns", "friend", "unseen", "jump", "nofield", "nobeam", "size" or "broken". Changes nothing; to be called like <see cref="Preview(SpaceOrder, SpacePreview)"/>. rule: m7-space-battle §8, §17.3</summary>
     public string? WhyNot(SpaceOrder order) => Refusal(OnField(order));
 
     /// <summary>

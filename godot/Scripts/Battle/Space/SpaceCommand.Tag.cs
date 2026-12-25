@@ -17,7 +17,7 @@ public partial class SpaceCommand
         if (_left && _drawn && _grip == Grip.Box) return null; if (_grip is Grip.End or Grip.Point && _drawn) return ("Move", Seconds(), false); if (_grip == Grip.Look && _drawn) return ("Look there", Seconds(), false);
         if (_backing) return ("Back up", Seconds(), false); if (_turns) return ("Look there", Seconds(), false); if (_under >= 0 && !Mine(_under) && _view.Ship(_under) is { } foe) return OnFoe(foe);
         if (_under >= 0 && Mine(_under)) return _chosen.Count == 0 ? ("Choose", "", false) : _chosen.Count == 1 && _chosen[0] == _under ? null : ("Escort", $"the {_log.Ships[_under].Class}", false);
-        if (_chosen.Count == 0) return _done.GetValueOrDefault("choose") < Knows ? ("Click one of your ships", "", false) : null; bool far = Ground(_mouse).Length() > SpaceLook.FieldRadius;
+        if (_chosen.Count == 0) return _done.GetValueOrDefault("choose") < Knows ? ("Click one of your ships", "", false) : null; bool far = Ground(_mouse).Length() > Scene.Radius;
         if (_want.Length > 0 && _want[0].Kind is Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Retreat) return _right && _drawn ? ("Move, look there", Seconds(), false) : (Input.IsKeyPressed(Key.Shift) ? "Then move" : "Move", far ? "as far as the edge" : Seconds(), far);
         if (_host.Paused) switch (Hold(_mouse).Grip) { case Grip.End: return ("Drag", "where it stops", false); case Grip.Look: return ("Drag", "where it looks", false); case Grip.Point: return ("Drag", "or two fingers: take it away", false); }
         return !_ordered && _done.GetValueOrDefault("move") + _done.GetValueOrDefault("attack") < Knows ? ("Two-finger tap", "it goes there", false) : null; // until he has done it, over all battles; the right button is the same

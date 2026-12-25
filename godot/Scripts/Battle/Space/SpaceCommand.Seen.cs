@@ -42,7 +42,7 @@ public partial class SpaceCommand
     bool Shown(Vector2 p) => new Rect2(Vector2.Zero, GetViewportRect().Size).HasPoint(p) && !Hides(p);
     /// <summary>The list or the panel lies over this place.</summary>
     bool Hides(Vector2 p) => OnPane(p);
-    string MarkWords(int ship) => _log.Ships[ship].Class + (_view.Ship(ship) != null ? Goes(ship) is { } going ? $", {char.ToLowerInvariant(going.Words[0])}{going.Words[1..]}" : "" : _log.Ships[ship].Hand ? " lost" : " destroyed");
+    string MarkWords(int ship) => _log.Ships[ship].Class + (_view.Ship(ship) != null ? Goes(ship) is { } going ? $", {char.ToLowerInvariant(going.Words[0])}{going.Words[1..]}" : "" : Yours(ship) ? " lost" : " destroyed");
 
     /// <summary>Every ship in sight that lies outside the picture, or under the list or the panel, and for a while every one that died there, has an arrowhead with its name at the nearest free place of the edge.</summary>
     void EdgeOf()
@@ -82,7 +82,7 @@ public partial class SpaceCommand
     {
         float k = Tall; int letters = Mathf.RoundToInt(Letters * k); foreach (var (ship, at, way, box) in _edge)
         {
-            bool you = _log.Ships[ship].Hand, over = ship == _edgeOver; var ink = you ? Ui.You : Orange; float h = Head * k; var side = new Vector2(-way.Y, way.X); on.DrawRect(box, new Color(Look.Bg, over ? 0.95f : 0.72f)); if (over) on.DrawRect(box, ink, false, 1);
+            bool you = Yours(ship), over = ship == _edgeOver; var ink = you ? Ui.You : Orange; float h = Head * k; var side = new Vector2(-way.Y, way.X); on.DrawRect(box, new Color(Look.Bg, over ? 0.95f : 0.72f)); if (over) on.DrawRect(box, ink, false, 1);
             var tip = at + way * h * 1.05f; on.DrawColoredPolygon([tip, at - way * h * 0.95f + side * h * 0.5f, at - way * h * 0.45f], ink); on.DrawColoredPolygon([tip, at - way * h * 0.45f, at - way * h * 0.95f - side * h * 0.5f], ink); // twice as long as wide, with a notch in its back: it cannot be read as pointing sideways
             bool left = Math.Abs(box.Position.X - at.X + h) < 1; on.DrawString(Ui.WinFace, new Vector2(left ? at.X + 1.5f * h : box.Position.X + 0.5f * h, at.Y + 8 * k).Round(), MarkWords(ship), HorizontalAlignment.Left, -1, letters, over ? Colors.White : you ? Blue : ink);
         }
@@ -133,7 +133,7 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- how badly it is hurt
 
     readonly Dictionary<int, Rect2> _hurt = new();
-    bool Hurt(int ship) => !_log.Ships[ship].Hand && _view.Ship(ship) is { } s && (s.Hull < s.Class.HullMilli || s.Shield < s.Class.ShieldMilli);
+    bool Hurt(int ship) => !Yours(ship) && _view.Ship(ship) is { } s && (s.Hull < s.Class.HullMilli || s.Shield < s.Class.ShieldMilli);
     /// <summary>How full the shield of a ship is: its ring closes and breaks up with it (70-the-battle-screen, C2).</summary>
     float FullShield(int ship) => _view?.Ship(ship) is { } s ? s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli : 1;
     const float Far1 = 30, Far0 = 24; // points a hull is long on the screen: from here on its icon fades in over the ring, there it is whole (70, C1)

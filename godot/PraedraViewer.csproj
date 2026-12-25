@@ -6,6 +6,8 @@
     <Nullable>disable</Nullable>
     <RootNamespace>PraedraViewer</RootNamespace>
     <AssemblyName>PraedraViewer</AssemblyName>
+    <!-- The new battle works out its skies, planets and shadows while it loads: also a build for trying things out must not take four times as long for that. -->
+    <Optimize>true</Optimize>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,10 +22,12 @@
     <ItemGroup>
       <DesignCsv Include="$(MSBuildThisFileDirectory)..\data\design\*.csv" />
       <DayOneCsv Include="$(MSBuildThisFileDirectory)..\data\design\day-one\*.csv" />
+      <SpaceMapCsv Include="$(MSBuildThisFileDirectory)..\data\design\space-maps\*.csv" />
       <ClassicCsv Include="$(MSBuildThisFileDirectory)..\data\classic\*.csv" />
     </ItemGroup>
     <Copy SourceFiles="@(DesignCsv)" DestinationFiles="@(DesignCsv->'$(MSBuildThisFileDirectory)data\design\%(Filename).txt')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(DayOneCsv)" DestinationFiles="@(DayOneCsv->'$(MSBuildThisFileDirectory)data\design\day-one\%(Filename).txt')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(SpaceMapCsv)" DestinationFiles="@(SpaceMapCsv->'$(MSBuildThisFileDirectory)data\design\space-maps\%(Filename).txt')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(ClassicCsv)" DestinationFiles="@(ClassicCsv->'$(MSBuildThisFileDirectory)data\classic\%(Filename).txt')" SkipUnchangedFiles="true" />
   </Target>
 </Project>

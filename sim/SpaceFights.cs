@@ -26,18 +26,18 @@ internal static partial class SpaceCmd
 
     private static int Fights(string[] a)
     {
-        var o = Options(a, "--scene", "--hand", "--late", "--battles", "--seed", "--set", "--threads", "--list", "--starts", "--without");
+        var o = Options(a, "--scene", "--hand", "--late", "--battles", "--seed", "--set", "--threads", "--list", "--starts", "--without", "--ground", "--fleets", "--attacker", "--orders");
         int battles = Whole(o, "--battles", 100), threads = Whole(o, "--threads", Environment.ProcessorCount);
         ulong first = Seed(o);
         string who = o.GetValueOrDefault("--hand", "nearest");
         Hand(who, Late(o)); // an unknown name says so here
         var data = Data(o.GetValueOrDefault("--set", ""));
-        foreach (string name in o.GetValueOrDefault("--scene", "first").Split(','))
+        foreach (var whole in Scenes(o, data))
         {
-            var scene = SpaceScene.Load(DesignDir, name).Without(o.GetValueOrDefault("--without", ""));
+            var scene = whole.Without(o.GetValueOrDefault("--without", ""));
             var all = new Outcome_[battles];
-            Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k => all[k] = Measure(Start(o, "moved", scene, data, first + (ulong)k), data, first + (ulong)k, Hand(who, Late(o))));
-            Report(name, who, all, o.ContainsKey("--list"));
+            Parallel.For(0, battles, new ParallelOptions { MaxDegreeOfParallelism = threads }, k => all[k] = Measure(Start(o, "moved", scene, data, first + (ulong)k), data, first + (ulong)k, Hand(who, Late(o)), o.GetValueOrDefault("--orders", "")));
+            Report(scene.Name, who, all, o.ContainsKey("--list"));
         }
         return 0;
     }
@@ -119,7 +119,7 @@ internal static partial class SpaceCmd
         Console.WriteLine($"  slowest tick {all.Max(x => x.SlowestMs):F1} ms");
     }
 
-    private static Outcome_ Measure(SpaceScene scene, SpaceData data, ulong seed, ISpaceCommander? hand)
+    private static Outcome_ Measure(SpaceScene scene, SpaceData data, ulong seed, ISpaceCommander? hand, string orders = "")
     {
         long[] damage = { 0, 0 };
         int attacks = 0, slowed = 0, shot = -1;
@@ -155,7 +155,7 @@ internal static partial class SpaceCmd
                     bow[who] = (ticks + 1, on + (off <= BowDegrees * SpaceMath.Degree ? 1 : 0));
                 }
             }
-        }, () => start = Stopwatch.GetTimestamp());
+        }, () => start = Stopwatch.GetTimestamp(), orders);
         if (shot < 0 || b.Tick < shot + DamageTicks) damage = Done(b);
         int seen = Earliest(b.FirstSight);
         foreach (var l in laps) { l.Close(); attacks += l.Attacks; slowed += l.Slowed; near += l.Near; nearSlow += l.NearSlow; }

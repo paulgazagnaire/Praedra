@@ -26,8 +26,8 @@ public partial class SpaceCommand
             case Rules.ShieldChanged { Up: false } s: Say(s.Ship, "shield down"); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Engines } s: Lame(s.Ship, s.Hits); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s: Say(s.Ship, _view.Ship(s.Ship) is { Guns.IsDefaultOrEmpty: false } g && g.Guns.All(q => q.ShellsLeft == 0) ? "all guns out" : "guns hit"); break;
-            case Rules.SightChanged s when s.Side == Side && !_log.Ships[s.Ship].Hand: Sighted(s.Ship, s.Seen); break;
-            case Rules.ShipDestroyed d: if (_ready && !InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, _log.Ships[d.Ship].Hand ? "lost" : "destroyed", true); if (Own().Count == 0) _news.RemoveAll(n => n.Text == _helpless); break;
+            case Rules.SightChanged s when s.Side == Side && !Yours(s.Ship): Sighted(s.Ship, s.Seen); break;
+            case Rules.ShipDestroyed d: if (_ready && !InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, Yours(d.Ship) ? "lost" : "destroyed", true); if (Own().Count == 0) _news.RemoveAll(n => n.Text == _helpless); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Attack } o } when Mine(o.Ship): GoesOn(o.Ship, o.Target); break;
             case Rules.SideHelpless h: // rule: m7-space-battle §15.3
                 _news.RemoveAll(n => n.Text == _helpless); if (h.Side != Side) { if (h.On) Decided(); else { _decides = (-1, 0); Restores(true); } } if (h.On && Own().Count > 0) Put(-1, _helpless = h.Side == Side ? "You have nothing left that can hurt them." : $"Nothing they have left can hurt you. {Runs()}", false); break;
@@ -37,7 +37,7 @@ public partial class SpaceCommand
         void Say(int ship, string what, bool lost = false)
         {
             if (_said.TryGetValue((ship, what), out float before) && _clock - before < NewsAgain) return; _said[(ship, what)] = _clock; if (lost && Reads < 0) _news.RemoveAll(n => n.Ship == ship);
-            Put(ship, $"{(_log.Ships[ship].Hand ? "Your" : "Enemy")} {_log.Ships[ship].Class}: {what}", lost);
+            Put(ship, $"{(Yours(ship) ? "Your" : "Enemy")} {_log.Ships[ship].Class}: {what}", lost);
         }
     }
     string _helpless; string Runs() { var left = _log.Ships.Where(s => !s.Hand && !_away.Contains(s.Id) && !_log.Deaths.Any(d => d.Ship == s.Id)).OrderByDescending(s => s.Length).ToArray(); return left.Length == 0 ? "" : $"The {string.Join(" and the ", left.GroupBy(s => s.Class).Select(g => g.Key + (g.Count() > 1 ? "s" : "")))} {(left.Length == 1 ? "runs" : "run")}."; }
@@ -45,7 +45,7 @@ public partial class SpaceCommand
     /// <summary>A ship of the player's whose enemy is gone takes the next one by itself: the line about the kill says so (64-played-a-third-time, point 9). rule: m7-space-battle §9</summary>
     void GoesOn(int ship, int target)
     {
-        int at = _news.FindLastIndex(n => n.Lost && !_log.Ships[n.Ship].Hand && _clock - n.At < 3); if (at < 0) return; if (_kill.Ship != _news[at].Ship || _kill.At != _news[at].At) { _kill = (_news[at].Ship, _news[at].Text, _news[at].At); _goOn.Clear(); } _goOn.RemoveAll(g => g.Ship == ship); _goOn.Add((ship, target));
+        int at = _news.FindLastIndex(n => n.Lost && !Yours(n.Ship) && _clock - n.At < 3); if (at < 0) return; if (_kill.Ship != _news[at].Ship || _kill.At != _news[at].At) { _kill = (_news[at].Ship, _news[at].Text, _news[at].At); _goOn.Clear(); } _goOn.RemoveAll(g => g.Ship == ship); _goOn.Add((ship, target));
         _news[at] = _news[at] with { Text = $"{_kill.Text}. {string.Join(" ", _goOn.GroupBy(g => g.Target).Select(g => $"{Listed(g.Select(q => q.Ship))} {(g.Count() == 1 ? "goes" : "go")} on to the {_log.Ships[g.Key].Class}."))}" };
     }
     /// <summary>"The Mandate and the Writ", "The Rake and 2 Wasps".</summary>
@@ -53,7 +53,7 @@ public partial class SpaceCommand
     /// <summary>What the card says of a side that had nothing left to fight with: the costliest ship it lost, then who got away (65-first-fight-without-fighters, C9). rule: m7-space-battle §15.3</summary>
     string GotAway(bool hand)
     {
-        var dead = _log.Deaths.Where(d => _log.Ships[d.Ship].Hand == hand).Select(d => d.Ship).OrderByDescending(d => _view.Data[_log.Ships[d].Class].Cost).ThenBy(d => d).Take(1).ToArray(); var away = _away.Where(s => _log.Ships[s].Hand == hand).Order().ToArray(); return (dead.Length == 0 ? "" : $"{Listed(dead)} is {(hand ? "lost" : "destroyed")}. ") + $"{Listed(away)} got away.";
+        var dead = _log.Deaths.Where(d => Yours(d.Ship) == hand).Select(d => d.Ship).OrderByDescending(d => _view.Data[_log.Ships[d].Class].Cost).ThenBy(d => d).Take(1).ToArray(); var away = _away.Where(s => Yours(s) == hand).Order().ToArray(); return (dead.Length == 0 ? "" : $"{Listed(dead)} is {(hand ? "lost" : "destroyed")}. ") + $"{Listed(away)} got away.";
     }
     void Put(int ship, string text, bool lost)
     {
@@ -79,7 +79,7 @@ public partial class SpaceCommand
     {
         foreach (var (n, (_, row)) in _news.Zip(_newsRows))
         {
-            float left = Math.Clamp((Stays(n) - (_clock - n.At)) / 0.4f, 0, 1); bool over = n.Ship >= 0 && n.Ship == _edgeOver, own = n.Ship >= 0 && _log.Ships[n.Ship].Hand; var ink = over || _clock - n.At < 2.5f || n.Lost ? Bright : Look.Muted; if (n.Ship >= 0) Icon(p, 16, row.Position.Y + 4, _log.Ships[n.Ship].Class, own ? "you" : "enemy", left);
+            float left = Math.Clamp((Stays(n) - (_clock - n.At)) / 0.4f, 0, 1); bool over = n.Ship >= 0 && n.Ship == _edgeOver, own = n.Ship >= 0 && Yours(n.Ship); var ink = over || _clock - n.At < 2.5f || n.Lost ? Bright : Look.Muted; if (n.Ship >= 0) Icon(p, 16, row.Position.Y + 4, _log.Ships[n.Ship].Class, own ? "you" : "enemy", left);
             float y = row.Position.Y + 2; foreach (string line in Broken(n.Text, NewsWide)) { p.Words(n.Ship >= 0 ? 56 : 16, y, line, new Color(ink, left)); y += 20; } if (over) p.Fill(row.Position.X, row.Position.Y, 2, row.Size.Y, own ? Ui.You : Ui.Enemy);
         }
         p.Box = _newsBox; p.Dark = new Rect2(-10, -10, Math.Max(280, _newsBox.End.X + 4), _newsBox.End.Y + 8); p.Fades = new Vector4(0, 0, 130, 46);

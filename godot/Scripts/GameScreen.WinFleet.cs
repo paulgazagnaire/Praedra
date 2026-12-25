@@ -287,6 +287,14 @@ public partial class GameScreen
         bar.SetMeta(UiTest.FullName, $"Fleet status bar {f.Id}");
         bar.SetMeta("shown", st.Share != null);
         v.AddChild(bar);
+        // a pursuit is the one trip that can be called off on the way. rule: m7-pursuit §4
+        if (S.PursuitOf(f) is { } chase && f.At == null && !S.TurningBack(f))
+        {
+            var back = Ui.Button("Turn back", () => TurnBack(f), TurnBackTip(chase), "Chip");
+            back.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
+            v.AddChild(Ui.Space(4));
+            v.AddChild(back);
+        }
         var orders = S.PendingOrdersOf(f.Id, incoming: true).ToList();
         if (orders.Count > 0)
         {
@@ -318,7 +326,7 @@ public partial class GameScreen
         {
             string to = t.Path[^1];
             int total = Math.Max(1, t.HopTicks.Sum()), left = DaysLeft(t);
-            string go = f.JoinFleet is int j && j > 0 && S.Game.State.Fleets.TryGetValue(j, out var jf) && jf.Side == Me ? $"Moving to join {S.NameOf(jf)}" : $"Moving to {to}";
+            string go = f.JoinFleet is int j && j > 0 && S.Game.State.Fleets.TryGetValue(j, out var jf) && jf.Side == Me ? $"Moving to join {S.NameOf(jf)}" : S.PursuitOf(f) is { } chase ? $"Chasing them to {chase.To}" : $"Moving to {to}";
             // rule: m4-retreat-damage-repair §5: no repair while moving
             string hurtWords = hurt > 0 ? $" Its {Ui.Count(hurt, "damaged ship", "damaged ships")} repair only once it stops." : "";
             return new(new List<string> { go, left <= 1 ? "ETA: tomorrow" : $"ETA: {left} days" }, 1f - left / (float)total, Ui.You, false,
@@ -341,7 +349,12 @@ public partial class GameScreen
         // at a system: the first words, then the countdown (the repair, else the harvest wait)
         string first, tip;
         bool note = false;
-        if (TodayNote(f) is { } tn) { first = tn.Words; tip = tn.Tip; note = true; }
+        if (S.HuntOf(f.Id) is { } hunt)
+        {
+            first = $"Stuck until day {hunt.ArrivalDay}"; note = true;
+            tip = $"The jump drives of {S.NameOf(f)} are hot from its flight and the enemy is after it: they reach {f.At} on day {hunt.ArrivalDay}, and it cannot leave before then. It repairs, and you can bring help.";
+        }
+        else if (TodayNote(f) is { } tn) { first = tn.Words; tip = tn.Tip; note = true; }
         else if (Blockading(f)) { first = $"Blockading {f.At}"; tip = $"{S.NameOf(f)} blockades {f.At}: the enemy's mines, refineries and yards there are stopped while it stays."; }
         else if (rep != null) { first = $"Repairing at {f.At}"; tip = ""; }
         else { first = $"In orbit at {f.At}"; tip = $"{S.NameOf(f)} is in orbit at {f.At}."; }
@@ -716,8 +729,9 @@ public partial class GameScreen
             hitWhy ?? (regs > 0 ? $"Lands the {Ui.Count(regs, "regiment", "regiments")} aboard to take the planet: land more than the defenders have." : "No regiments aboard: load some at one of your planets first (Troops tab)."),
             !canHit || regs == 0));
         int fid = f.Id;
+        string stuck = S.HuntOf(f.Id) is { } hunt ? $"Its jump drives are still hot and the enemy is after it: it cannot leave before day {hunt.ArrivalDay}." : null;   // rule: m7-pursuit §4
         hit.AddChild(FleetAction("Move", "Fleet Move", () => { if (S.Game.State.Fleets.TryGetValue(fid, out var ff)) { CloseSectorView(); StartMove(ff); } },
-            gone ?? (still ? "Pick a destination on the map. To send several fleets at once, Shift+click them on the map and right-click a system." : travelling), !still || gone != null));
+            gone ?? stuck ?? (still ? "Pick a destination on the map. To send several fleets at once, Shift+click them on the map and right-click a system." : travelling), !still || gone != null || stuck != null));
         // Merge, as Bombardment: a short list, the fleets here first (they join at once), then the others closest first (they fly here)
         var merge = still && gone == null ? MergeLines(f) : new List<(string Text, Action Do)>();
         go.AddChild(MenuAction("Merge", "Fleet Merge", merge.Select(l => (l.Text, (Action)(() => { l.Do(); MgRefreshSoon(); }))).ToArray(),

@@ -91,6 +91,8 @@ public partial class GalaxyView : Control
     /// <summary>A route to draw on top of the lanes (system indices), e.g. the preview of a move order.
     /// Each leg is a straight segment: solid where it rides a route link, dashed where it is a free jump through open space.</summary>
     public IReadOnlyList<int> PathPreview { get; set; }
+    /// <summary>A system whose name always shows (where an enemy fled to, while the pursuit card is open), or -1. rule: m7-pursuit §1.</summary>
+    public int NamedSystem { get; set; } = -1;
     public Color PathColor { get; set; } = Colors.White;
     /// <summary>Per leg of <see cref="PathPreview"/>: true when it rides a route link (solid), false for a free jump (dashed). Null: worked out from the links.</summary>
     public IReadOnlyList<bool> PathRouteHop { get; set; }
@@ -710,7 +712,7 @@ public partial class GalaxyView : Control
     /// the sector map, its sector), or it is selected; everything while Alt is held (Paul 2026-11-18, picks 1 and 9).</summary>
     public bool NameWanted(int i)
     {
-        if (i == Selected || i == Hovered || _showAllNames) return true;
+        if (i == Selected || i == Hovered || i == NamedSystem || _showAllNames) return true;
         int ps = PointedSector;
         if (ps >= 0 && _sectorOf[i] == ps) return true;
         return _zoom >= NameZoom && IsUnknown?.Invoke(i) != true && Player != null && OwnerOf?.Invoke(i) == Player;
@@ -774,7 +776,7 @@ public partial class GalaxyView : Control
 
         foreach (var (i, _) in order)
         {
-            bool key = i == focus || i == Hovered;
+            bool key = i == focus || i == Hovered || i == NamedSystem;
             // Pixel Operator 16, the windows' pixel face (Paul 2026-12-14: "replace the systems' name font to the Pixel one"): one font pixel
             // to a layout pixel, so one size for every name; the pointed or selected name stands out by full white only
             var font = NameFace;
@@ -807,7 +809,7 @@ public partial class GalaxyView : Control
 
     int LabelRank(int i, int focus, bool unknown)
     {
-        if (i == focus || i == Hovered) return 100;
+        if (i == focus || i == Hovered || i == NamedSystem) return 100;
         if (unknown) return 0;
         var owner = OwnerOf?.Invoke(i);
         if (owner != null && owner == Player) return 30;

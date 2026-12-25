@@ -19,7 +19,7 @@ public static class SpaceRecords
     /// <summary>The file for a battle that begins now. Their names begin with the moment, so that the oldest one is the first by name.</summary>
     public static string New(string setup)
     {
-        string name = $"{DateTime.Now:yyyy-MM-dd HH-mm-ss} {setup}", path = Path.Combine(Folder, name + ".txt"); for (int n = 2; File.Exists(path); n++) path = Path.Combine(Folder, $"{name} {n}.txt"); return path;
+        string name = $"{DateTime.Now:yyyy-MM-dd HH-mm-ss} {setup.Replace(':', ' ')}", path = Path.Combine(Folder, name + ".txt"); for (int n = 2; File.Exists(path); n++) path = Path.Combine(Folder, $"{name} {n}.txt"); return path;
     }
 
     /// <summary>Writes the battle down as far as it has come. Called on the thread that fights it. A full disk must not end a battle: then there is no file.</summary>

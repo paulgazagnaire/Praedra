@@ -489,6 +489,7 @@ public partial class GameScreen
             body.AddChild(Ui.HoverTick(cb));
         }
         Check("a battle is fought (and show its report)", UiSettings.PauseBattle, on => UiSettings.PauseBattle = on);
+        if (S.Host.Pursuits.On) Check("an enemy fleet runs from you (to pursue it, or let it go)", UiSettings.PausePursuit, on => UiSettings.PausePursuit = on);
         Check("a system changes hands", UiSettings.PauseCapture, on => UiSettings.PauseCapture = on);
         Check("an invasion takes place", UiSettings.PauseInvasion, on => UiSettings.PauseInvasion = on);
         Check("a harvester destroys a system", UiSettings.PauseHarvest, on => UiSettings.PauseHarvest = on);

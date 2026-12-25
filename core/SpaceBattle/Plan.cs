@@ -151,6 +151,9 @@ internal sealed class Mover
     }
     private Mover? _braked;
 
+    /// <summary>The same friend for a ship of its own formation: until it is there, the others may fly over the place where it will come to lie. rule: m7-space-battle §25.4</summary>
+    public Mover Underway() => new(Id, Class, _now, _plan, _tick, Settled && _now.Speed == 0, _guess.Length > 0 ? _guess : null) { Friend = Friend, Drifts = Drifts, _ahead = _ahead };
+
     /// <summary>The same ship for a flight that starts so many ticks from now.</summary>
     public Mover Later(int ticks) { if (ticks == 0) return this; var m = (Mover)MemberwiseClone(); m._ahead += ticks; m._braked = null; return m; }
 
@@ -211,6 +214,8 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     public Mover? Threat { get; init; }
     /// <summary>A small ship that attacks an armoured one: its place behind it. rule: m7-space-battle §10.10</summary>
     public Post Stern { get; init; }
+    /// <summary>It flies to that place whatever the two ships are. rule: m7-space-battle §23.3</summary>
+    public bool ToPost { get; init; }
     /// <summary>The plain way wins, not the soonest: straight, else the short way round, bow first. rule: m7-space-battle §7.10</summary>
     public bool Plain { get; init; }
     /// <summary>The way that was shown last, for another place: the rocks are passed on the same sides. rule: m7-space-battle §7.10</summary>

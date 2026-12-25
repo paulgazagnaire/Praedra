@@ -26,7 +26,7 @@ public sealed class SpaceRecord
     private int _at;
     private List<string>? _read; // the lines of a record from a file
 
-    private SpaceRecord(SpaceScene scene, ulong dice, ulong numbers) { Scene = scene.Name; Start = scene.Number; Dice = dice; Numbers = numbers; Ships = scene.Ships; }
+    private SpaceRecord(SpaceScene scene, ulong dice, ulong numbers) { Scene = scene.Name; Start = scene.Number; Dice = dice; Numbers = numbers; Ships = scene.Ships; Set = scene.Ground == null ? null : (scene.IsWide, scene.Attacker, scene.FirstSide); }
 
     public string Scene { get; private init; }
     /// <summary>Which start of the scene, see <see cref="SpaceScene.Start"/>; only for whoever reads it: the places themselves are written down.</summary>
@@ -35,6 +35,8 @@ public sealed class SpaceRecord
     /// <summary>One number for all of <see cref="SpaceParams"/>: with other rules it is another battle.</summary>
     public ulong Numbers { get; private init; }
     public ImmutableArray<SpaceStart> Ships { get; private init; }
+    /// <summary>For a battle put together from a place and two fleets: Scene is the place, and this is what else <see cref="SpaceScene.Of(SpaceGround, SpaceFleet, SpaceFleet, int, ulong, SpaceData)"/> was told. rule: m7-space-battle §20.5</summary>
+    public (bool Wide, int Attacker, int FirstSide)? Set { get; private init; }
     /// <summary>Which game wrote it, in the words of the caller, on one line.</summary>
     public string Version { get; set; } = "";
     /// <summary>The last tick written down.</summary>
@@ -76,7 +78,11 @@ public sealed class SpaceRecord
     {
         if (_read != null) return _read;
         var lines = new List<string> { Head, $"version {Version.ReplaceLineEndings(" ")}", $"scene {Scene} {Start}", $"dice {Dice}", $"numbers {Numbers}" };
-        foreach (var s in Ships) lines.Add($"ship {s.Class} {s.X} {s.Y} {s.Heading} {(s.FullSpeed ? 1 : 0)} {s.Escorts}");
+        if (Set is { } set) lines.Add($"ground {(set.Wide ? 1 : 0)} {set.Attacker} {set.FirstSide}");
+        foreach (var s in Ships)
+            lines.Add($"ship {Joined(s.Class)} {s.X} {s.Y} {s.Heading} {(s.FullSpeed ? 1 : 0)} {s.Escorts}"
+                + (Set == null && s.Bearing == 0 && s.HullMilli < 0 && s.Hits.IsEmpty && s.Squadrons.IsEmpty ? "" // as a record always was
+                    : $" {s.Bearing} {s.HullMilli} {s.Hits.Length}{string.Concat(s.Hits.Select(h => $" {h}"))} {s.Squadrons.Length}{string.Concat(s.Squadrons.Select(q => $" {Joined(q)}"))}"));
         var numbers = new Dictionary<SpacePreview, int>(ReferenceEqualityComparer.Instance); // only ever asked for the number of one
         int Number(SpacePreview? p) => p == null ? -1 : numbers.TryGetValue(p, out int n) ? n : numbers[p] = numbers.Count;
         // in the order they came: a preview gets its number in the first line that names it
@@ -90,11 +96,21 @@ public sealed class SpaceRecord
         string AskLine(Asked a) => $"ask {a.Tick}" + string.Concat(a.Orders.Select((o, i) => $" | {Number(a.Gave[i])} {Text(a.Hints[i])} {Text(o)}"));
     }
 
+    /// <summary>A name as one word of a line: `Mandate II`.</summary>
+    private static string Joined(string name) => name.Replace(' ', '_');
+    private static string Apart(string word) => word.Replace('_', ' ');
+
     private static string Text(SpaceOrder o)
     {
         var s = new StringBuilder().Append(o.Kind).Append(' ').Append(o.Ship).Append(' ').Append(o.Target).Append(' ').Append(o.Bearing).Append(' ')
             .Append(o.Facing is int f ? f.ToString(CultureInfo.InvariantCulture) : "-").Append(' ').Append(o.Behaviour).Append(' ').Append(o.Points.IsDefault ? 0 : o.Points.Length);
         if (!o.Points.IsDefault) foreach (var (x, y) in o.Points) s.Append(' ').Append(x).Append(' ').Append(y);
+        if (o.Switch != default) s.Append(" +").Append(o.Switch); // only what is not as it always was
+        if (o.Manner != default) s.Append(" +").Append(o.Manner);
+        if (o.Contact > 0) s.Append(" +contact").Append(o.Contact);
+        if (o.Pace > 0) s.Append(" +pace").Append(o.Pace);
+        if (o.JoinPace > 0) s.Append(" +join").Append(o.JoinPace);
+        if (o.Leader >= 0) s.Append(" +leader").Append(o.Leader);
         return s.ToString();
     }
     private static string Text(Hint? h) => h == null ? "-" : $"{h.Route.X.Length} {h.X} {h.Y} {h.Corners}{string.Concat(h.Route.X.Select((x, i) => $" {x} {h.Route.Y[i]} {(h.Route.Hard[i] ? 1 : 0)}"))}";
@@ -108,6 +124,7 @@ public sealed class SpaceRecord
         ulong start = 0, dice = 0, numbers = 0;
         int end = 0;
         bool whole = false;
+        (bool, int, int)? set = null;
         var ships = ImmutableArray.CreateBuilder<SpaceStart>();
         for (int i = 1; i < lines.Count; i++)
         {
@@ -118,14 +135,19 @@ public sealed class SpaceRecord
                 case "scene": scene = w.Next(); start = w.Mark(); break;
                 case "dice": dice = w.Mark(); break;
                 case "numbers": numbers = w.Mark(); break;
-                case "ship": ships.Add(new SpaceStart(w.Next(), w.Long(), w.Long(), w.Int(), w.Int() == 1) { Escorts = w.Int() }); break;
+                case "ground": set = (w.Int() == 1, w.Int(), w.Int()); break;
+                case "ship":
+                    var ship = new SpaceStart(Apart(w.Next()), w.Long(), w.Long(), w.Int(), w.Int() == 1) { Escorts = w.Int() };
+                    if (w.More) ship = ship with { Bearing = w.Int(), HullMilli = w.Long(), Hits = w.Many(w.Int(), (ref Words x) => x.Int()), Squadrons = w.Many(w.Int(), (ref Words x) => Apart(x.Next())) };
+                    ships.Add(ship);
+                    break;
                 case "end": end = w.Int(); whole = true; break;
                 case "ask" or "order" or "mark": end = Math.Max(end, w.Int()); break; // the rest is read when it is fought
                 case var other: throw w.Wrong($"'{other}'");
             }
         }
         return new SpaceRecord(new SpaceScene(scene, 1, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceShape>.Empty, ships.ToImmutable()) { Number = start }, dice, numbers)
-            { Version = version, Ticks = end, Whole = whole, _read = lines.ToList() };
+            { Version = version, Ticks = end, Whole = whole, Set = set, _read = lines.ToList() };
     }
 
     // ---- fought again
@@ -139,7 +161,7 @@ public sealed class SpaceRecord
     /// </summary>
     public SpaceBattle Again(string designDir, SpaceData data, bool log = false, bool events = false, Action<SpaceBattle>? stepped = null)
     {
-        var b = SpaceBattle.Create(SpaceScene.Load(designDir, Scene) with { Ships = Ships, Number = Start }, data, Dice, log, events);
+        var b = SpaceBattle.Create(Field(designDir) with { Ships = Ships, Number = Start }, data, Dice, log, events);
         var shown = new Dictionary<int, SpacePreview?>(); // by number; only ever asked for one
         PartsAt = data.Params.Mark == Numbers ? null : 0;
         var lines = Lines();
@@ -168,6 +190,13 @@ public sealed class SpaceRecord
         return b;
     }
 
+    private SpaceScene Field(string designDir)
+    {
+        if (Set is not { } set) return SpaceScene.Load(designDir, Scene);
+        var g = SpaceGround.Load(designDir, Scene);
+        return SpaceScene.In(set.Wide ? g.Wide : g, set.Attacker, set.FirstSide);
+    }
+
     private static SpaceOrder Order(ref Words w)
     {
         var kind = w.Name<SpaceOrderKind>();
@@ -176,7 +205,13 @@ public sealed class SpaceRecord
         var how = w.Name<SpaceBehaviour>();
         var points = new (long, long)[w.Int()];
         for (int i = 0; i < points.Length; i++) points[i] = (w.Long(), w.Long());
-        return new SpaceOrder(ship, kind) { Target = target, Bearing = bearing, Facing = facing, Behaviour = how, Points = points.ToImmutableArray() };
+        var o = new SpaceOrder(ship, kind) { Target = target, Bearing = bearing, Facing = facing, Behaviour = how, Points = points.ToImmutableArray() };
+        while (w.Plus() is { } more)
+            o = Number(ref w, more, "contact") is { } contact ? o with { Contact = contact } : Number(ref w, more, "pace") is { } pace ? o with { Pace = pace } : Number(ref w, more, "join") is { } join ? o with { JoinPace = join }
+                : Number(ref w, more, "leader") is { } leader ? o with { Leader = leader } : Enum.TryParse(more, out FieldSwitch to) ? o with { Switch = to } : Enum.TryParse(more, out AttackManner manner) ? o with { Manner = manner } : throw w.Wrong($"'+{more}'");
+        return o;
+
+        static int? Number(ref Words w, string word, string name) => word.StartsWith(name, StringComparison.Ordinal) ? w.Whole(word[name.Length..]) : null;
     }
 
     private static Hint? ReadHint(ref Words w)
@@ -198,12 +233,21 @@ public sealed class SpaceRecord
         private readonly string[] _words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         private int _at;
         public readonly bool More => _at < _words.Length;
+        /// <summary>The next word when it begins with a plus, without it.</summary>
+        public string? Plus() => More && _words[_at][0] == '+' ? _words[_at++][1..] : null;
         public string Next() => More ? _words[_at++] : throw Wrong("the end of the line");
         public readonly FormatException Wrong(string what) => new($"{where}: {what} is not what a record of a space battle has there.");
         public readonly int Whole(string word) => int.TryParse(word, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : throw Wrong($"'{word}'");
         public int Int() => Whole(Next());
         public long Long() => Next() is var word && long.TryParse(word, NumberStyles.Integer, CultureInfo.InvariantCulture, out long n) ? n : throw Wrong($"'{word}'");
         public ulong Mark() => Next() is var word && ulong.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out ulong n) ? n : throw Wrong($"'{word}'");
+        public delegate T Read<T>(ref Words w);
+        public ImmutableArray<T> Many<T>(int n, Read<T> one)
+        {
+            var all = ImmutableArray.CreateBuilder<T>();
+            for (int i = 0; i < n; i++) all.Add(one(ref this));
+            return all.ToImmutable();
+        }
         public T Name<T>() where T : struct, Enum => Next() is var word && Enum.TryParse(word, out T value) && Enum.IsDefined(value) ? value : throw Wrong($"'{word}'");
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Godot;
 
@@ -14,14 +15,20 @@ namespace PraedraViewer.Battle.Space;
 public static class SpaceLook
 {
     public const float Unit = 45f;              // metres in one unit of the target pictures
-    public const float GasY = -150f;            // the gas sheet lies 150 m below the ships (check L3)
-    public const float SunUp = 20f;             // degrees above the field (check L4)
     public const float White = 4.266f;          // white point of the picture's tone curve; its square is WHITE2 in space_common.gdshaderinc
     public const float Slant = 52f, Fov = 30f;  // the camera (check C1; the lens of the target pictures)
-    public const float FieldRadius = 7500f;     // a normal field: 15 km across
+    public const float FieldRadius = 7500f;     // a normal field: 15 km across. A battle's own is SpaceScene.Radius
 
-    /// <summary>Towards the sun: behind the scene, upper left in the target pictures.</summary>
-    public static readonly Vector3 Sun = new Vector3(-0.60f, Mathf.Tan(Mathf.DegToRad(SunUp)), -0.80f).Normalized();
+    // What follows belongs to the place of the battle that is worked out or drawn now. It is set before anything is worked out: read it there, never keep it in a static field.
+    /// <summary>Towards the sun.</summary>
+    public static Vector3 Sun { get; private set; } = new SunLook().Way;
+    /// <summary>The height of the gas sheet: 150 m below the ships (check L3).</summary>
+    public static float GasY { get; private set; } = -150f;
+    /// <summary>Metres across the pictures of the field from above (shadows, fire light, wakes): 20 km for a field of 15.</summary>
+    public static float Span { get; private set; } = 20000;
+    public static float SpanOf(float radius) => Math.Max(20000, radius * 8 / 3);
+    /// <summary>From here on this place's sun, gas and size count.</summary>
+    public static void Under(SunLook sun, GasLook gas, float radius) { Sun = sun.Way; GasY = -(gas?.Low ?? 150); Span = SpanOf(radius); SpaceBake.From(Sun); }
 
     // the side colours of the whole game (Ui.You, Ui.Enemy), as light; fire is white, cream and yellow, never orange (check L17)
     public static readonly Vector3 You = new(0.10f, 0.40f, 0.87f), Foe = new(0.87f, 0.22f, 0.062f), Engine = new(0.16f, 0.62f, 1.35f);
@@ -53,9 +60,39 @@ public static class SpaceLook
 
     // ---------------------------------------------------------------- noise pictures
 
-    static readonly Lazy<ImageTexture> _gas = new(() => Picture(2048, MakeGas())), _noise = new(() => Picture(512, MakeNoise()));
+    static readonly Lazy<byte[]> _gasBytes = new(MakeGas); static readonly Lazy<ImageTexture> _gas = new(() => Picture(2048, _gasBytes.Value)), _noise = new(() => Picture(512, MakeNoise()));
     public static ImageTexture GasMap => _gas.Value;
     public static ImageTexture Noise => _noise.Value;
+
+    /// <summary>Where the gas of a place lies high and where it is open: a map of the field and 6.5 km around it, the height that leaves the wanted share of the field open, and how many units the map is across. Finer than a picture's
+    /// 255 steps, or a shore would run in stairs.</summary>
+    public static (ImageTexture Map, float Open, float Span) Banks(GasLook gas, float banks, Vector2 piece, float radius)
+    {
+        const int N = 1024; float span = 2 * (radius + 6500) / Unit, r = radius / Unit; var high = new float[N * N]; var d = new byte[N * N * 2];
+        Parallel.For(0, N, y =>
+        {
+            for (int x = 0; x < N; x++)
+            {
+                // broad banks drawn out the way the gas flows, bent so that their shores curl
+                var p = new Vector2((x + 0.5f) / N - 0.5f, (y + 0.5f) / N - 0.5f) * span; var q = new Vector3((0.86f * p.X + 0.5f * p.Y) * 0.72f, (-0.5f * p.X + 0.86f * p.Y) * 1.3f, 0) * (banks * 10) + new Vector3(piece.X * 31 + 7, piece.Y * 31 + 3, 5.5f);
+                var bent = new Vector3(SpaceNoise.Cloud(q * 1.6f + Vector3.One * 13, 4) - 0.5f, SpaceNoise.Cloud(q * 1.6f + Vector3.One * 29, 4) - 0.5f, 0); float b = SpaceNoise.Cloud(q + bent * 1.5f, 6, 0.52f);
+                high[y * N + x] = b;
+            }
+        });
+        // every place's banks are equally high, whatever piece of the pattern it has; then comes the shape it asked for
+        float mean = high.Average(), spread = MathF.Sqrt(high.Average(v => (v - mean) * (v - mean)));
+        Parallel.For(0, N, y =>
+        {
+            var row = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(d.AsSpan(y * N * 2, N * 2));
+            for (int x = 0; x < N; x++)
+            {
+                var p = new Vector2((x + 0.5f) / N - 0.5f, (y + 0.5f) / N - 0.5f) * span * Unit; float b = 0.5f + 0.085f * (high[y * N + x] - mean) / spread;
+                foreach (var s in gas.Shape) { float k = 1 - Math.Clamp(p.DistanceTo(new Vector2(s.X, s.Z)) / s.R, 0, 1); b += s.More * k * k * (3 - 2 * k); } high[y * N + x] = b; row[x] = (Half)b;
+            }
+        });
+        var all = new List<float>(); for (int y = 0; y < N; y += 8) for (int x = 0; x < N; x += 8) if (new Vector2(x - N / 2, y - N / 2).Length() * span / N < r) all.Add(high[y * N + x]); all.Sort();
+        return (ImageTexture.CreateFromImage(Image.CreateFromData(N, N, false, Image.Format.Rh, d)), gas.Open <= 0 ? -9 : all[(int)Math.Clamp(gas.Open * all.Count, 0, all.Count - 1)], span);
+    }
 
     static ImageTexture Picture(int n, byte[] rgba)
     {
@@ -161,9 +198,10 @@ public static class SpaceLook
     }
 
     /// <summary>What every material of the scene that knows the gas needs.</summary>
-    public static void Common(ShaderMaterial m)
+    public static void Common(ShaderMaterial m, SunLook sun, GasLook gas)
     {
-        m.SetShaderParameter("sun_dir", Sun);
-        m.SetShaderParameter("gas_map", GasMap);
+        m.SetShaderParameter("sun_dir", sun.Way); m.SetShaderParameter("sun_colour", sun.Colour * sun.Strength); m.SetShaderParameter("sky_light", sun.Above); m.SetShaderParameter("gas_light", sun.Below); m.SetShaderParameter("gas_map", GasMap);
+        gas ??= new GasLook { Amount = 0, Open = 1 }; m.SetShaderParameter("gas_deep", gas.Deep); m.SetShaderParameter("gas_mid", gas.Middle); m.SetShaderParameter("gas_hi", gas.Bright); m.SetShaderParameter("gas_y", -gas.Low / Unit); m.SetShaderParameter("gas_amount", gas.Amount);
+        m.SetShaderParameter("sunlight", gas.Sunlight); m.SetShaderParameter("haze", gas.Haze); m.SetShaderParameter("sun_fade", gas.Fade);
     }
 }

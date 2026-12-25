@@ -12,7 +12,7 @@ public partial class SpaceCommand
     int _foeShown = -1;
     int FoeShown()
     {
-        int on = _under >= 0 ? _under : _edgeOver; if (on >= 0 && !_log.Ships[on].Hand && _view.Ship(on) != null) return on; if (_overPanel && _fleet.At(Pointer) is { Name: "ship" } row && Target(row.Of) is >= 0 and int his) return his; return _chosen.Count > 0 ? Target(_chosen[0]) : -1;
+        int on = _under >= 0 ? _under : _edgeOver; if (on >= 0 && !Yours(on) && _view.Ship(on) != null) return on; if (_overPanel && _fleet.At(Pointer) is { Name: "ship" } row && Target(row.Of) is >= 0 and int his) return his; return _chosen.Count > 0 ? Target(_chosen[0]) : -1;
         int Target(int ship) => OrderOf(ship) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null ? o.Target : -1;
     }
     public Rect2 FoeBox => _foe.Box; /// <summary>What stands in the pane of the enemy: his class, his line, what is happening to him.</summary>

@@ -5,40 +5,59 @@ using Godot;
 
 namespace PraedraViewer.Battle.Space;
 
-/// <summary>What the place of a battle is made of: its rocks, its cloud, the planet far below, how its low sun falls. There are three: the field of the wide target picture (also the light test's),
-/// the place of the zoomed-in one (stills only), and the place a battle log tells of.</summary>
+/// <summary>The place of one battle as it is drawn: the look of a <see cref="SpaceMap"/> with the rocks and clouds this battle has. There are three kinds: a place as its class describes it (the light test's and the maps' stills),
+/// the place of the zoomed-in target picture (stills only), and the place a battle log tells of.</summary>
 public sealed record SpacePlace
 {
-    public List<SpaceRocks.Rock> Rocks { get; init; }
-    /// <summary>The cloud as balls that run into one another: middle and three radii each (units); the middle stands in the gas.</summary>
-    public (Vector3 at, Vector3 radii)[] Cloud { get; init; }
-    public float Coarse { get; init; } = 0.62f; public float Hard { get; init; } = 1.7f;
-    /// <summary>The planet: x, z, radius, height (units).</summary>
-    public Vector4 Planet { get; init; } = new(176, 150, 150, -34);
-    public float SunFade { get; init; } = 0.0038f; public float Sunlight { get; init; } = 1.76f; public float Haze { get; init; } = 0.85f;
+    public SpaceMap Map { get; init; }
+    /// <summary>The field's radius in metres; a wide one has everything farther apart (order 77 A).</summary>
+    public float Radius { get; init; } = SpaceLook.FieldRadius; public bool Wide { get; init; }
+    /// <summary>The worn stones of the target pictures; and the bodies of all other places.</summary>
+    public IReadOnlyList<SpaceRocks.Rock> Rocks { get; init; } = []; public IReadOnlyList<SpaceBody> Bodies { get; init; } = []; public IReadOnlyList<StrewnLook> Strewn { get; init; } = [];
+    public IReadOnlyList<CloudLook> Clouds { get; init; } = [];
+    public SunLook Sun { get; init; } = new();
+    /// <summary>Null: no gas sheet.</summary>
+    public GasLook Gas { get; init; } = new();
     /// <summary>The other twelve ships of the heaviest battle have room here (the light test).</summary>
     public bool Crowd { get; init; } = true;
     /// <summary>Its pictures stand still at the moment of a target picture, with that picture's fire.</summary>
     public bool Target { get; init; } = true;
     public (float near, float reach, float dense, float upTo, float scale) Specks { get; init; } = (120, 190, 0.0566f, 18, 1);
 
-    const float Foot = SpaceLook.GasY / SpaceLook.Unit + 0.6f; // where a cloud's middle stands
+    /// <summary>Two battles in the same place: everything that was worked out for one is right for the other.</summary>
+    static bool Alike(GasLook a, GasLook b) => a == null || b == null ? a == b : a with { Shape = [] } == b with { Shape = [] } && a.Shape.SequenceEqual(b.Shape);
+    public bool Same(SpacePlace o) => o != null && Map.Id == o.Map.Id && Radius == o.Radius && Wide == o.Wide && Alike(Gas, o.Gas) && Sun == o.Sun && Rocks.SequenceEqual(o.Rocks) && Clouds.Count == o.Clouds.Count && Clouds.Zip(o.Clouds).All(p => p.First.Same(p.Second));
 
-    /// <summary>A round piece of a cloud: its circle in metres, x to the right, y away from a camera at 0 degrees.</summary>
-    static (Vector3 at, Vector3 radii) Puff(float x, float y, float r) => (new Vector3(x, 0, -y) / SpaceLook.Unit + Vector3.Up * Foot, new Vector3(r / SpaceLook.Unit, 7.5f, r / SpaceLook.Unit));
+    /// <summary>A place as its class describes it.</summary>
+    public static SpacePlace Field(string map = null, bool wide = false)
+    {
+        var m = SpaceMap.Of(map); return new SpacePlace { Map = m, Rocks = m.Rocks, Sun = m.Sun, Gas = m.Gas, Crowd = m.Id == SpaceMap.First, Target = m.Id == SpaceMap.First }.Drawn(wide);
+    }
 
-    public static SpacePlace Field() => new() { Rocks = SpaceRocks.Field(), Cloud = [Puff(-4030, -1960, 1100), Puff(-3030, -1560, 900), Puff(-4630, -1160, 800)] };
+    /// <summary>With the things of its class, all of them farther apart in a wide field.</summary>
+    SpacePlace Drawn(bool wide)
+    {
+        const float P = SpaceMap.WidePlaces, S = SpaceMap.WideSizes; var bodies = Map.Bodies().ToArray(); var strewn = Map.Strewn().ToArray(); var clouds = Map.Clouds().ToArray(); if (clouds.Length > 8) throw new ArgumentException($"{Map.Id} has {clouds.Length} thick clouds, the picture draws 8 at most");
+        if (!wide) return this with { Bodies = bodies, Strewn = strewn, Clouds = clouds }; Vector3 Out(Vector3 v) => new(v.X * P, v.Y * S, v.Z * P);
+        return this with
+        {
+            Wide = true, Radius = MathF.Round(SpaceLook.FieldRadius * P / 100) * 100, Clouds = clouds.Select(c => c.Wide()).ToArray(), Bodies = bodies.Select(b => b with { At = Out(b.At), Size = b.Size * S }).ToArray(),
+            Gas = Gas == null ? null : Gas with { Shape = Gas.Shape.Select(s => (s.X * P, s.Z * P, s.R * P, s.More)).ToArray() },
+            Strewn = strewn.Select(s => s with { At = s.At.Select(t => new Transform3D(t.Basis, Out(t.Origin))).ToArray() }).ToArray(), Rocks = Rocks.Select(r => r with { At = Out(r.At), R = r.R * S }).ToArray(),
+        };
+    }
 
     public static SpacePlace CloseUp() => new()
     {
-        Rocks = SpaceRocks.CloseUp(), Cloud = [(new Vector3(-43, Foot, 26.5f), new Vector3(14.5f, 6.2f, 12))], Coarse = 1, Hard = 3, Planet = new(84, 64, 74, -34), SunFade = 0.0056f, Sunlight = 1.26f, Haze = 0.60f, Crowd = false, Specks = (95, 95, 0.095f, 15, 0.55f),
+        Map = SpaceMap.Of(SpaceMap.First), Rocks = SpaceRocks.CloseUp(), Clouds = [new CloudLook((-43 * 45, 26.5f * 45, 13.2f * 45)) { High = 6.2f * 45, Coarse = 1, Hard = 3 }], Gas = new GasLook { Fade = 0.0056f, Sunlight = 1.26f, Haze = 0.60f, Open = 0.15f }, Radius = 7500, Crowd = false, Specks = (95, 95, 0.095f, 15, 0.55f),
     };
 
-    /// <summary>The place of a battle log: every rock fills its circle as well as a rock can and never reaches out of it, every cloud covers its circles.</summary>
+    /// <summary>The place of a battle log: every rock fills its circle as well as a rock can and never reaches out of it, every cloud covers its circles. A place with bodies of its own is drawn by its class.</summary>
     public static SpacePlace Of(SpaceLog log)
     {
-        const float U = SpaceLook.Unit; var rocks = new List<SpaceRocks.Rock>(); int n = 0;
-        if (log.Gas.Count > 1) throw new System.IO.InvalidDataException($"this battle has {log.Gas.Count} thick clouds and the picture can only draw one: a cloud nobody sees would hide ships without a sign");
+        const float U = SpaceLook.Unit; var rocks = new List<SpaceRocks.Rock>(); int n = 0; var map = SpaceMap.Of(log.Map); var place = new SpacePlace { Map = map, Sun = map.Sun, Gas = map.Gas, Target = false }.Drawn(log.Wide) with { Radius = log.Radius };
+        if (log.Gas.Count > 8) throw new System.IO.InvalidDataException($"this battle has {log.Gas.Count} thick clouds and the picture can only draw 8: a cloud nobody sees would hide ships without a sign");
+        if (map.Id != SpaceMap.First) return place;
         foreach (var (size, round, look) in log.Rocks)
         {
             if (look != null) { rocks.Add(look); continue; }
@@ -51,6 +70,6 @@ public sealed record SpacePlace
             turn.Y += n++ * 1.9f; var rock = new SpaceRocks.Rock(shape, Vector3.Zero, 1, stretch, turn, s); float r = round.R / U / SpaceRocks.Wide(rock);
             rocks.Add(rock with { R = r, At = new Vector3(round.At.X / U, -sunk * r, round.At.Y / U) });
         }
-        return new() { Rocks = rocks, Cloud = log.Gas.SelectMany(g => g).Select(c => Puff(c.At.X, -c.At.Y, c.R)).ToArray(), Planet = log.Rocks.All(r => r.Look != null) ? new SpacePlace().Planet : new(125, 255, 150, -34), Target = false }; // a log that says how its rocks look has the field of the target picture
+        return place with { Rocks = rocks, Clouds = log.Gas.Select(g => new CloudLook(g.Select(c => (c.At.X, c.At.Y, c.R)).ToArray())).ToArray() };
     }
 }

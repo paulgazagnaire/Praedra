@@ -110,21 +110,21 @@ public partial class SpaceCommand
     /// <summary>"The Rake is leaving.", "The Rake and 2 Wasps are leaving.": enemies in sight that have begun to. A side that can hurt nobody any more has its own line already.</summary>
     void BeginsTo(int ship, bool on)
     {
-        if (!on) _measured.Remove(ship); if (_log.Ships[ship].Hand || _view.Helpless == 1 - Side) return; bool goesOn = _leaveLine != null && _clock - _leaveSaid < Together; if (!goesOn && on) _leavers.Clear(); if (on) { if (!_leavers.Contains(ship)) _leavers.Add(ship); _leaveSaid = _clock; } else if (!_leavers.Remove(ship)) return;
+        if (!on) _measured.Remove(ship); if (Yours(ship) || _view.Helpless == 1 - Side) return; bool goesOn = _leaveLine != null && _clock - _leaveSaid < Together; if (!goesOn && on) _leavers.Clear(); if (on) { if (!_leavers.Contains(ship)) _leavers.Add(ship); _leaveSaid = _clock; } else if (!_leavers.Remove(ship)) return;
         _news.RemoveAll(n => n.Text == _leaveLine); if (_leavers.Count == 0) { _leaveLine = null; return; } var all = _leavers.OrderByDescending(i => _log.Ships[i].Length).ToArray(); Put(all[0], _leaveLine = $"{Listed(all)} {(all.Length == 1 ? "is" : "are")} leaving.", true);
     }
     /// <summary>It has jumped. The scene draws how; whoever saw it reads it.</summary>
     List<int> _gone = []; string _goneLine; float _goneSaid = -9;
     void HasLeft(int ship)
     {
-        _away.Add(ship); _news.RemoveAll(n => n.Ship == ship && n.Text == _leaveLine); if (!_ready) return; if (_log.Ships[ship].Hand) { Put(ship, $"Your {_log.Ships[ship].Class} has left the field.", true); return; }
+        _away.Add(ship); _news.RemoveAll(n => n.Ship == ship && n.Text == _leaveLine); if (!_ready) return; if (Yours(ship)) { Put(ship, $"Your {_log.Ships[ship].Class} has left the field.", true); return; }
         if (_clock - _goneSaid > Together) (_gone, _goneLine) = ([], null); _gone.Add(ship); _goneSaid = _clock; _news.RemoveAll(n => n.Text == _goneLine); Put(ship, _goneLine = $"{Listed(_gone)} got away.", true); // several within three seconds are one line
     }
 
     /// <summary>"Your Mandate lost an engine, 2 of 4 left": how lame it is now, and when it is dead in the water. rule: m7-space-battle §4.8</summary>
     void Lame(int ship, int hits)
     {
-        bool own = _log.Ships[ship].Hand, big = _log.Ships[ship].Armoured; string who = $"{(own ? "Your" : "The")} {_log.Ships[ship].Class}"; _news.RemoveAll(n => n.Ship == ship && n.Text.StartsWith(who + " lost an engine", StringComparison.Ordinal));
+        bool own = Yours(ship), big = _log.Ships[ship].Armoured; string who = $"{(own ? "Your" : "The")} {_log.Ships[ship].Class}"; _news.RemoveAll(n => n.Ship == ship && n.Text.StartsWith(who + " lost an engine", StringComparison.Ordinal));
         if (hits >= 4) Put(ship, $"{who}{(who.EndsWith('s') ? "'" : "'s")} engines are dead.", own && big); else Put(ship, $"{who} lost an engine, {4 - hits} of 4 left.", false);
     }
 

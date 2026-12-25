@@ -13,7 +13,7 @@ public partial class SpaceCommand
     const float Step1 = 38, From1 = 32; Rect2 _clockBox; string _stopFor = ""; /* why the battle has stopped by itself */ // points: from icon to icon, from the middle to the first one
 
     /// <summary>The player knows that this ship is here.</summary>
-    bool Met(int ship) => _log.Ships[ship].Hand || _view.Ship(ship) != null || _view.Marks.Any(m => m.Id == ship) || _lastSeen.ContainsKey(ship) || _away.Contains(ship) || _log.Deaths.Any(d => d.Ship == ship);
+    bool Met(int ship) => Yours(ship) || _view.Ship(ship) != null || _view.Marks.Any(m => m.Id == ship) || _lastSeen.ContainsKey(ship) || _away.Contains(ship) || _log.Deaths.Any(d => d.Ship == ship);
 
     void WriteBalance(SpacePane p)
     {

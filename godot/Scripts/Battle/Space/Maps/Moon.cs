@@ -1,0 +1,65 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using PraedraViewer.Battle.Space.Maps;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>A moon that burst in two: the halves face each other across a canyon, its core still glows in the cracks, slabs of its crust fly out in two arms. Below lies the planet it went round, with the scars of what fell.</summary>
+public sealed class Moon : SpaceMap
+{
+    public override string Id => "moon";
+    public override string Title => "The Broken Moon";
+    public override string Words => "Through the canyon is the short way, and a trap. Round the outside costs a big ship a minute and a half.";
+    public override SunLook Sun => new() { From = 312, Up = 24, Colour = new(1.0f, 0.955f, 0.90f), Strength = 1.6f, Above = new(0.050f, 0.050f, 0.066f), Below = new(0.060f, 0.044f, 0.054f) };
+    public override GasLook Gas => new() { Deep = new(0.0030f, 0.0030f, 0.0044f), Middle = new(0.022f, 0.022f, 0.029f), Bright = new(0.120f, 0.112f, 0.128f), Open = 0.93f, Banks = 0.70f, Shore = 0.20f, Fade = 0.0052f, Low = 420, Amount = 0.26f, Seed = 5, Veils = 0.12f, VeilColour = new(0.032f, 0.026f, 0.040f) };
+
+    static readonly BodyLook Crust = BodyLook.Of(BodyStuff.Crust) with { Glow = new Vector3(2.4f, 0.17f, 0.070f), Dark = new(0.058f, 0.052f, 0.056f), Pale = new(0.20f, 0.18f, 0.172f), Dust = new(0.17f, 0.155f, 0.15f) };
+    static readonly BodyLook Burst = Crust with { Ember = (new Vector3(0.20f, -0.10f, -0.75f), new Vector3(0.20f, -0.10f, 0.75f), new Vector3(40, 3.0f, 1.5f), 0.36f) };
+
+    public override void Sky(SpaceSky sky)
+    {
+        sky.Add(new SpacePlanet
+        {
+            At = new Vector3(-14000, -66000, -30000), Radius = 33000, Kind = PlanetKind.Dry, Seed = 23, Scale = 1.8f, Mountains = 0.9f, Clouds = 0.12f, Craters = 0.9f, Lean = 30,
+            Colours = [Ink.Of("#1f1b26"), Ink.Of("#4a4352"), Ink.Of("#766d7c"), Ink.Of("#a89ea6"), Ink.Of("#f0e6e0")], CloudColour = Ink.Of("#cfc4c8"), Air = Ink.Of("#b59bb4"), AirWide = 0.7f,
+        });
+        sky.Far = SpaceSky.Plain(new Vector3(0.0016f, 0.0012f, 0.0024f), new Vector3(0.0060f, 0.0032f, 0.0040f), 9).Far;
+    }
+
+    public override IEnumerable<SpaceBody> Bodies()
+    {
+        SpaceForm west = null, east = null; var slabs = new SpaceForm[4]; System.Threading.Tasks.Parallel.Invoke(() => west = MoonForms.Half(1, false, 72), () => east = MoonForms.Half(2, true, 64), () => { for (int i = 0; i < slabs.Length; i++) slabs[i] = MoonForms.Slab(i + 1, 44); });
+        SpaceBody B(SpaceForm f, float x, float z, float size, float rx, float ry, float rz, string kind, float y = -40) => new(f, BodyStuff.Crust, new Vector3(x, y, z), size, new Vector3(rx, ry, rz)) { Look = Crust, Kind = kind };
+        yield return B(west, -1050, 0, 1750, 0, 0.05f, 0.50f, "large", -380) with { Look = Burst }; yield return B(east, 1000, 60, 1400, 0, Mathf.Pi - 0.12f, 0.55f, "large", -330) with { Look = Burst };
+        // two arms, the same way round: each begins at a half and swings out past the front of the other
+        (float x, float z, float size, int f)[] arm = [(-3500, -1500, 820, 0), (-4000, -3300, 640, 1), (-3150, -4900, 500, 2), (-1750, -3650, 330, 3)]; int k = 0;
+        foreach (var (x, z, size, f) in arm) { yield return B(slabs[f], x, z, size, 0.38f + 0.22f * MathF.Sin(k * 2.1f + 1), k * 1.9f, 0.30f * MathF.Cos(k * 1.7f), "medium"); k++; }
+        foreach (var (x, z, size, f) in arm) { yield return B(slabs[(f + 2) % 4], -x * 0.97f, -z * 1.03f, size * (f % 2 == 0 ? 0.92f : 1.08f), 0.35f * MathF.Sin(k * 2.1f + 1), k * 1.9f, 0.40f * MathF.Cos(k * 1.7f), "medium"); k++; }
+        (float x, float z, float size, int f)[] far = [(-6100, 900, 420, 1), (6000, -1000, 460, 0), (-4700, 3900, 270, 3), (4600, -4000, 260, 2), (2900, -5700, 140, 1), (-3000, 5800, 150, 2), (-6300, -3000, 200, 0), (6200, 3200, 190, 3)];
+        foreach (var (x, z, size, f) in far) { yield return B(slabs[f], x, z, size, 0.5f * MathF.Sin(k * 1.3f), k * 2.3f, 0.5f * MathF.Cos(k * 1.1f), size > 250 ? "medium" : "small", -10); k++; }
+    }
+
+    public override IEnumerable<StrewnLook> Strewn()
+    {
+        var chip = MoonForms.Slab(9, 5); var stone = SpaceForms.Rock(31, 1.8f); var look = Crust with { Glow = Vector3.Zero, Layers = 0, Dark = Crust.Dark * 0.6f, Pale = Crust.Pale * 0.6f, Dust = Crust.Dust * 0.6f };
+        yield return new StrewnLook(chip, BodyStuff.Crust, StrewnLook.Strew(260, 41, r => { float a = (float)(r() * Math.Tau), d = 1500 + 11000 * (float)r(); return (new Vector3(MathF.Cos(a) * d, -190 - 900 * (float)(r() * r()), MathF.Sin(a) * d), 40 + 110 * (float)Math.Pow(r(), 3)); })) { Look = look };
+        yield return new StrewnLook(stone, BodyStuff.Crust, StrewnLook.Strew(900, 42, r => { float a = (float)(r() * Math.Tau), d = 900 + 13000 * (float)r(); return (new Vector3(MathF.Cos(a) * d, -130 - 700 * (float)(r() * r()), MathF.Sin(a) * d), 8 + 30 * (float)Math.Pow(r(), 3)); })) { Look = look };
+    }
+
+    public override void More(Node3D root, SpaceSeen seen)
+    {
+        float k = seen.Wide ? SpaceMap.WidePlaces : 1; var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/moon_canyon"), RenderPriority = -55 }; seen.Dress(m); m.SetShaderParameter("half_size", new Vector2(1500, 3400) * k / SpaceLook.Unit);
+        root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(7600, 11000) * k }, Position = new Vector3(0, -95, 0), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        // embers: sparks of the core, thrown out of the canyon, slowly on their way
+        var spark = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/moon_ember") }; seen.Dress(spark); var r = SpaceLook.Rng(88); const int Many = 520; var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = SpaceForms.Rock(33, 1.4f).Mesh, InstanceCount = Many };
+        for (int i = 0; i < Many; i++)
+        {
+            float a = (float)(r() * Math.Tau), far = (float)Math.Pow(r(), 1.7), z = (r() < 0.5 ? -1 : 1) * (200 + 3600 * far), x = ((float)(r() + r() + r()) - 1.5f) * (300 + 1500 * far), size = 3.5f + 11 * (float)Math.Pow(r(), 4);
+            mm.SetInstanceTransform(i, new Transform3D(Basis.FromEuler(new Vector3(a, a * 2, a * 3)) * Basis.FromScale(Vector3.One * size), new Vector3(x * k, -110 - 520 * (float)(r() * r()), z * k))); mm.SetInstanceCustomData(i, new Color((float)r(), far, 0, 0));
+        }
+        root.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = spark, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        root.AddChild(new SpaceShafts(seen, new Vector3(0.080f, 0.072f, 0.088f), 0.09f, 140, 1, 2600));
+    }
+}

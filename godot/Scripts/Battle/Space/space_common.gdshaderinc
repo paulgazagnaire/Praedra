@@ -1,11 +1,13 @@
 // The new space battle (screens only): what every material of the scene shares. Numbers come from the target pictures' own drawing code
 // (specs/space-combat/tactical/first-scene-source/scene.js); lengths there are in units of 45 m, so the shaders count in those units too.
 const float UNIT = 45.0;      // metres
-const float GAS_Y = -3.3333;  // the gas sheet: 150 m below the ships (check L3)
 const float WHITE2 = 18.2;    // white point squared of the picture's tone curve (SpaceLook.White, the environment's)
 
 uniform vec3 sun_dir = vec3(-0.576, 0.342, -0.742);          // towards the sun, world space (SpaceLook.Sun)
 uniform vec3 sun_colour = vec3(1.0, 0.965, 0.90);
+uniform float gas_y = -3.3333;                               // the height of the gas sheet, units: 150 m below the ships (check L3)
+uniform vec3 sky_light = vec3(0.08, 0.108, 0.12);            // the weak light on what the sun does not reach: from the open sky above
+uniform vec3 gas_light = vec3(0.056, 0.136, 0.116);          // and from the gas below
 uniform vec3 gas_deep = vec3(0.0050, 0.0148, 0.0140);        // the colour of this star system, linear: deep, middle, bright (check L2)
 uniform vec3 gas_mid = vec3(0.0170, 0.0440, 0.0375);
 uniform vec3 gas_hi = vec3(0.080, 0.142, 0.108);
@@ -101,3 +103,5 @@ float lamp_falls(float given_attenuation) {
 }
 // The light of fire on stone and steel has the colour it has on the gas, a pale yellow. Orange is the enemy's colour. Blue light (engines, guns) stays as it is.
 vec3 fire_on_stone(vec3 l) { return vec3(l.r, max(l.gb, l.r * vec2(0.91, 0.53))); }
+// The gas lies flat and far fire only grazes it; a wall that stands up takes the same light full in the face.
+vec3 fire_on_wall(vec3 l) { l = fire_on_stone(l); return l * mix(5.0, 1.0, smoothstep(0.0, 0.7, l.r)); }

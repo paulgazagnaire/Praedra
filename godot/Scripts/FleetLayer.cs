@@ -30,6 +30,12 @@ public partial class FleetLayer : Control
     public Func<int, bool> Elusive { get; set; }
     /// <summary>The enemy fleets the player's side sees now (system, class counts). Null = no fog (every fleet drawn from the core).</summary>
     public Func<IReadOnlyList<(string System, FleetPicture Fleet)>> EnemyFleets { get; set; }
+    /// <summary>Until which day a fleet of the player's is stuck where it is, the enemy after it; and the same for the enemy's fleets at a system
+    /// the player's own ships are after. Null: free to leave. rule: m7-pursuit §3.</summary>
+    public Func<Fleet, int?> Stuck { get; set; }
+    public Func<string, int?> StuckThere { get; set; }
+    /// <summary>"Chasing them to Kessik, 4 days" for a fleet of the player's that is after the enemy, else null.</summary>
+    public Func<Fleet, string> Chasing { get; set; }
     /// <summary>The player's own HQ while it moves (path, the hop it is on, arrival day), or null.</summary>
     public Func<(IReadOnlyList<string> Path, int HopIndex, int ArrivalDay)?> HqRoute { get; set; }
     /// <summary>The player's own characters travelling alone (path, the hop they are on), and trips ordered that start next day (Planned).</summary>
@@ -307,6 +313,23 @@ public partial class FleetLayer : Control
         return list;
     }
 
+    /// <summary>The system of each marker of <see cref="DrawnEnemy"/>, in its order.</summary>
+    static List<string> EnemyAt(List<(string System, FleetPicture Fleet, Vector2 pos)> enemy) => enemy.Select(e => e.System).Distinct(StringComparer.Ordinal).ToList();
+
+    // a closed padlock at the marker's lower right: this fleet cannot leave, somebody is after it. rule: m7-pursuit §3
+    static readonly string[] StuckMark = { ".###.", "#...#", "#...#", "#####", "##.##", "#####" };
+
+    /// <summary>The small padlock of a fleet that is stuck, in the fleet's own colour made light, with the markers' dark line round it.</summary>
+    void DrawStuck(Vector2 p, Color col)
+    {
+        var at = (p + new Vector2(6, 3)).Round();
+        bool On(int x, int y) => y >= 0 && y < StuckMark.Length && x >= 0 && x < StuckMark[0].Length && StuckMark[y][x] == '#';
+        var ink = col.Lerp(Colors.White, 0.75f);
+        for (int y = -1; y <= StuckMark.Length; y++)
+            for (int x = -1; x <= StuckMark[0].Length; x++)
+                DrawRect(new Rect2(at.X + x, at.Y + y, 1, 1), On(x, y) ? ink : new Color(0, 0, 0, 0.85f));
+    }
+
     static Rect2 Around(Vector2 p, float r) => new(p - new Vector2(r, r), new Vector2(2 * r, 2 * r));
 
     /// <summary>The markers' own boxes (fleets, enemy fleets, movers and their count badges).</summary>
@@ -363,6 +386,7 @@ public partial class FleetLayer : Control
         var view = new Rect2(Vector2.Zero, map.Size);
         var own = DrawnOwn(layout.Own);
         var enemy = DrawnEnemy(layout.Enemy);
+        var enemyAt = EnemyAt(layout.Enemy);
         var pointed = Pointed(own, enemy, movers);
         bool all = WordsOn;
         var outp = new List<MapWord>();
@@ -420,6 +444,8 @@ public partial class FleetLayer : Control
         {
             string name = NameOf?.Invoke(f) ?? f.Name;
             if (!full) return name;
+            if (Stuck?.Invoke(f) is int until) return $"{name} · stuck until day {until}";
+            if (Chasing?.Invoke(f) is string chase) return $"{name} · {chase}";
             if (planned.TryGetValue(f.Id, out int day)) return $"{name} · day {day}";
             if (f.Transit is { } t && f.At == null) { int a = t.DueDay; for (int h = t.HopIndex + 1; h < t.HopTicks.Count; h++) a += t.HopTicks[h]; return $"{name} · day {a}"; }
             return name;
@@ -439,12 +465,13 @@ public partial class FleetLayer : Control
             return string.Join(", ", names.Take(3)) + (names.Count > 3 ? $" +{names.Count - 3}" : "");
         }
         // an enemy group: how many, and the ships and squadrons seen in all of them together
-        string EnemyWords((FleetPicture pic, Vector2 p, int count) e) => e.count > 1 ? $"{e.count} fleets · {EnemyText(e.pic)}" : EnemyText(e.pic);
+        string EnemyWords((FleetPicture pic, Vector2 p, int count) e, string at) =>
+            (e.count > 1 ? $"{e.count} fleets · {EnemyText(e.pic)}" : EnemyText(e.pic)) + (at != null && StuckThere?.Invoke(at) is int until ? $" · stuck until day {until}" : "");
 
         // the selected fleet and the pointed glyph first: they always show, with the day
         foreach (var (f, p, _, count) in own)
             if (Sel(f) || Pt(f)) Put(OwnWords(f, count, true), p, MarkerR, ColorOf(f.Side), 13, true, f.At != null, 0f);
-        if (pointed.Kind == 1) { var e = enemy[pointed.Id]; Put(EnemyWords(e), e.p, MarkerR, ColorOf(e.pic.Side), 13, true, true, 0f); }
+        if (pointed.Kind == 1) { var e = enemy[pointed.Id]; Put(EnemyWords(e, enemyAt[pointed.Id]), e.p, MarkerR, ColorOf(e.pic.Side), 13, true, true, 0f); }
         if (pointed.Kind == 2) { var (m, p, _) = movers[pointed.Id]; Put(m.Point ?? m.Label, p, MoverRoom(m.Kind), MoverColour(m), 12, true, false, m.Count > 1 ? 12f : 0f); }
         if (!all) return outp;
 
@@ -452,7 +479,7 @@ public partial class FleetLayer : Control
         foreach (var (f, p, _, count) in own)
             if (!Sel(f) && !Pt(f)) Put(OwnWords(f, count, false), p, MarkerR, ColorOf(f.Side), 13, false, f.At != null, 0f);
         for (int i = 0; i < enemy.Count; i++)
-            if (pointed != (1, i)) Put(EnemyWords(enemy[i]), enemy[i].p, MarkerR, ColorOf(enemy[i].pic.Side), 13, false, true, 0f);
+            if (pointed != (1, i)) Put(EnemyWords(enemy[i], null), enemy[i].p, MarkerR, ColorOf(enemy[i].pic.Side), 13, false, true, 0f);
         for (int i = 0; i < movers.Count; i++)
             if (pointed != (2, i)) { var (m, p, _) = movers[i]; Put(m.Name ?? m.Label, p, MoverRoom(m.Kind), MoverColour(m), 12, false, false, m.Count > 1 ? 12f : 0f); }
         return outp;
@@ -558,16 +585,19 @@ public partial class FleetLayer : Control
             int light = RimLight(f.Id, Octant(h));
             var (key, fx, fy, rot) = Look(count, own, elusive, h);
             DrawMarker(key, p, fx, fy, rot, IsNumbered(key) ? TopLeft : light, col, selected);
+            if (own && Sharing(f).Any(id => _game.State.Fleets.TryGetValue(id, out var x) && Stuck?.Invoke(x) != null)) DrawStuck(p, col);
         }
         // a fleet out of sight (lost, merged, in a stack) starts afresh when it shows again: no turn from where it was last seen
         foreach (int gone in _facing.Keys.Where(k => !drawn.Contains(k)).ToList()) { _facing.Remove(gone); _turns.Remove(gone); }
 
         // enemy fleets the player's side sees now: the bare arrow (their orders are hidden), no name: what was seen is in its words
-        foreach (var (pic, p, count) in DrawnEnemy(layout.Enemy))
+        var at = EnemyAt(layout.Enemy);
+        foreach (var ((pic, p, count), i) in DrawnEnemy(layout.Enemy).Select((e, i) => (e, i)))
         {
             var col = ColorOf(pic.Side);
             var (key, fx, fy, rot) = Look(count, false, 0, ParkedHeading);            // parked up-right, as yours
             DrawMarker(key, p, fx, fy, rot, TopLeft, col, false);
+            if (StuckThere?.Invoke(at[i]) != null) DrawStuck(p, col);
         }
 
         // the words last, so no line or marker paints over them

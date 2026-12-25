@@ -224,7 +224,7 @@ public class SpaceSightTests
                         TurretAims x => Seen(x.Ship, e.Tick), ShieldChanged x => Seen(x.Ship, e.Tick), SystemHit x => Seen(x.Ship, e.Tick) && (x.By < 0 || Seen(x.By, e.Tick)), GasChanged x => Seen(x.Ship, e.Tick),
                         TurnFired x => x.Ship >= 0 ? Seen(x.Ship, e.Tick) : x.Mount == "" && own[x.Target],
                         TurnLanded x => own[x.Target] || shots.Contains(x.N),
-                        SightChanged x => x.Side == side, BattleEnded or ShipGotAway => true,
+                        SightChanged x => x.Side == side, ContactChanged x => x.Side == side && (x.Ship < 0 || Seen(x.Ship, e.Tick)), BattleEnded or ShipGotAway => true,
                         ShipDestroyed x => (Seen(x.Ship, e.Tick) || x.By >= 0 && own[x.By]) && (x.By < 0 || Seen(x.By, e.Tick)),
                         _ => false,
                     };
