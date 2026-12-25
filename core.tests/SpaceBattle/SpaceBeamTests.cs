@@ -74,7 +74,7 @@ public class SpaceBeamTests
         Assert.Contains(fired, e => e.Ship == 0 && e.Tick > 200);
     }
 
-    // m7-space-battle T222: it lets go when a rock comes between, when the target gets out of reach, when either ship dies and when its projector breaks; and it says why
+    // m7-space-battle T222: it lets go when a rock comes between, when the target gets out of reach, when either ship dies and when its projector breaks; and it says why (its own shield: T282)
     [Theory]
     [InlineData(BeamBlock.Rock)]
     [InlineData(BeamBlock.Reach)]
@@ -96,6 +96,35 @@ public class SpaceBeamTests
         Assert.Equal((BeamStep.Lost, why), b.DrainEvents().OfType<BeamChanged>().Select(e => (e.What, e.Why)).First());
         Assert.Equal(-1, b.Ships[1].CaughtBy);
         Assert.Equal(why is BeamBlock.Reach or BeamBlock.Rock ? why : BeamBlock.None, why == BeamBlock.Broken ? BeamBlock.None : b.View(0).Ship(0)!.Beam!.Why is var now && why == BeamBlock.Gone ? BeamBlock.None : now);
+    }
+
+    // m7-space-battle T282: the beam draws on the shield of its ship: when that is down it lets go and says why, the held ship flies on, and the beam takes hold again when the shield is back to a
+    // tenth. Before that the preview says what is in the way. With the number at 0 it does without
+    [Theory]
+    [InlineData(10)]
+    [InlineData(0)]
+    public void ItDrawsOnTheShield(int percent)
+    {
+        var data = SpaceSpecials.With(p => p with { Guns = false, Fog = false, BeamShieldPercent = percent });
+        var b = Of(data, At("Barricade", 0, 0, 0), At("Mandate", 0, 5000, 0));
+        var holder = b.Ships[0];
+        b.Submit(SpaceOrder.Hold(0, 1));
+        b.Submit(SpaceOrder.Move(1, (0, 7000 * M)));
+        Steps(b, Hold + 20);
+        Assert.Equal(0, b.Ships[1].CaughtBy);
+        b.DrainEvents();
+        holder.Shield = 0;
+        b.Step();
+        if (percent == 0) { Assert.Equal(0, b.Ships[1].CaughtBy); return; }
+        Assert.Equal((BeamStep.Lost, BeamBlock.Shield), b.DrainEvents().OfType<BeamChanged>().Select(e => (e.What, e.Why)).Single());
+        Assert.Equal((-1, BeamBlock.Shield), (b.Ships[1].CaughtBy, b.View(holder.Side).Ship(0)!.Beam!.Why));
+        Assert.Equal((-1, BeamBlock.Shield), (b.Preview(SpaceOrder.Hold(0, 1))!.Holds!.HeldAt, b.Preview(SpaceOrder.Hold(0, 1))!.Holds!.Why));
+        holder.Shield = holder.Class.ShieldMilli * 9 / 100;
+        Steps(b, 50);
+        Assert.True(holder.BeamTarget < 0 && b.Ships[1].Motion.Speed > 0);
+        holder.Shield = holder.Class.ShieldMilli / 10;
+        Steps(b, Hold);
+        Assert.Equal(0, b.Ships[1].CaughtBy);
     }
 
     /// <summary>The rock lies between the two places; the first pair is beside it.</summary>
