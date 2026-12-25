@@ -20,6 +20,7 @@ uniform vec4 moon = vec4(5.6, 0.0, -0.3, 1.3);  // place and size
 uniform vec3 pale = vec3(0.80, 0.625, 0.435);
 uniform vec3 dim = vec3(0.150, 0.108, 0.122);
 uniform vec3 shine = vec3(0.040, 0.0085, 0.0080); // the giant's own light on the ring's dark part
+uniform vec3 edge_shine = vec3(0.55, 0.10, 0.06); // and what comes through its air along the shadow's edge
 uniform float gap = 90.2;                      // the moon's gap: its middle and half its width
 uniform float gap_half = 0.55;
 uniform vec4 fords = vec4(-3.15, 1.9, 1.12, 0.62); // where the river is open: two places along it, and half the width of each
@@ -74,7 +75,7 @@ void fragment() {
 	float past = dot(q, falls), beside = length(q - falls * past) - giant_wide, sun = past > 0.0 ? smoothstep(-0.10, 0.22, beside) : 1.0;
 	float glow = exp(-pow((beside - 0.15) / 0.35, 2.0)) * step(0.0, past); // light that went through the giant's air: a thin rose seam
 	vec3 light = sun_colour * 0.62;
-	vec3 v_dark = col * (shine * 2.2 + light * 0.16 * sun), v_lit = col * (shine * 2.2 + light * sun) + col * vec3(0.55, 0.10, 0.06) * glow;
+	vec3 v_dark = col * (shine * 2.2 + light * 0.16 * sun), v_lit = col * (shine * 2.2 + light * sun) + col * edge_shine * glow;
 	vec2 g = p.xz / KM; float near = smoothstep(1.2, 0.3, abs(p.y));
 	vec3 fire = field_light(g).rgb * near; v_dark += col * fire * 0.8; v_lit += col * fire * 0.8;
 	float shade = mix(1.0, shade_on_gas(g + sun_dir.xz / sun_dir.y * (gas_y - p.y / KM)), smoothstep(3.0, 0.2, abs(p.y)));

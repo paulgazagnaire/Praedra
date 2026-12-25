@@ -45,6 +45,10 @@ public sealed record SpacePlanet
     public bool Home { get; init; } internal bool IsMoon { get; init; } internal PlanetLook Look { get; init; }
     /// <summary>How bright a system's planet is here if it is neither light nor dark by itself (a dark one comes out darker, a white one lighter, but not by much); 0: as <see cref="Bright"/>.</summary>
     public float HomeBright { get; init; }
+    /// <summary>Where its day comes from if not from the place's sun: a world close below may have its night under the field while the ships are still in the sun.</summary>
+    public Vector3? Day { get; init; }
+    /// <summary>How much of the place's own sky drifts in front of it, 0 to 1: a planet inside a nebula.</summary>
+    public float Drowned { get; init; }
     /// <summary>The place has a ring of its own under the ships: the planet comes without its rings.</summary>
     public bool NoRing { get; init; }
 

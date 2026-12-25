@@ -8,7 +8,7 @@ namespace PraedraViewer.Battle.Space;
 /// <summary>A world the Hand has eaten. Five slices of its crust stand side by side like ribs, with what was built on them; a ship sees along its own lane only, and changes it through a gap under fire. Under them the planet, cut open across half its face.</summary>
 public sealed class Harvested : SpaceMap
 {
-    public override string Id => "harvested";
+    public override string Id => "harvested"; public override bool KeepsWorld => true;
     public override string Title => "The Harvested World";
     public override string Words => "Long lanes between dead ribs. Every gap lies under fire.";
     public override Color ChartGas => new("#8c8040"); public override Color ChartSolid => new("#b5a880");
