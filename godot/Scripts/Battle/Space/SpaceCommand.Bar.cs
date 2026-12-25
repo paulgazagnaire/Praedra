@@ -45,7 +45,7 @@ public partial class SpaceCommand
             case "Back up": return "Back up. Then tap where to: stern first, the bow stays on the enemy.";
             case "Turn": return "Turn. Then tap which way to look. It takes " + (_chosen.Count == 1 ? $"{s.Class.QuarterTicks * SpaceLog.Tenth:0} s for a quarter." : "a while.");
             case "Defensive": return BehaviourOf(s) switch { Rules.SpaceBehaviour.Aggressive => "Aggressive. Attacks the nearest enemy it sees.", Rules.SpaceBehaviour.Passive => "Passive. Holds its fire.", _ => "Defensive. Keeps its place and fires at all in reach." };
-            case "Formation": return _form switch { Rules.FormationKind.Wedge => "Formation: wedge, the biggest ahead. The next move flies in it. Click: line.", Rules.FormationKind.Line => "Formation: line, side by side, bows ahead. Click: column.", Rules.FormationKind.Column => "Formation: column, one behind the other. Click: none.", _ => "Formation: none, each keeps its place to the others. Click: wedge." };
+            case "Formation": return _form switch { Rules.FormationKind.Wedge => "Formation: wedge, one ahead, the others behind it. The next move flies in it. Click: line.", Rules.FormationKind.Line => "Formation: line, side by side, bows ahead. Click: column.", Rules.FormationKind.Column => "Formation: column, one behind the other. Click: none.", _ => "Formation: none, each keeps its place to the others. Click: wedge." };
             case "Retreat": return OnLeave(); case "Attack": case "Quiet": case "Field": case "Hold beam": return PowerWords(name, s); case "Launch": case "Come home": case "Strike": return WingWords(name);
         }
         return name + ".";
