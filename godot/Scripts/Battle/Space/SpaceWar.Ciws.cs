@@ -41,7 +41,7 @@ public sealed partial class SpaceWar
     /// <summary>Where the gun aims at a target: a spot on the side it sees, wandering slowly along the hull (near by over fewer metres: the gun would have to whip round); over: so high above it that nothing touches; bare: it has armour and no shield, so whoever comes round behind it aims more and more at the stern, where the engines are.</summary>
     Vector3 Aimed(int target, int id, Vector3 from, float t, float over, float bare)
     {
-        var size = _k[target].Size; float nose = -Mathf.DegToRad(_f[target].Nose(t)), sway = 0.20f * MathF.Sin(MathF.Tau * (t / 6 + H(id, 1))) + 0.04f * MathF.Sin(MathF.Tau * (t / 2.3f + H(id, 2))), length = _k[target].Length; var place = Drifts(target, t); sway *= Math.Clamp(from.DistanceTo(place) / 2500, 0.3f, 1); var side = (from - place).Rotated(Vector3.Up, -nose).Normalized(); float stern = bare * (1 - Mathf.SmoothStep(Mathf.Pi / 4, Mathf.Pi * 0.62f, side.AngleTo(Vector3.Back)));
+        var size = Body(target); float nose = -Mathf.DegToRad(_f[target].Nose(t)), sway = 0.20f * MathF.Sin(MathF.Tau * (t / 6 + H(id, 1))) + 0.04f * MathF.Sin(MathF.Tau * (t / 2.3f + H(id, 2))), length = size.Z; var place = Drifts(target, t); sway *= Math.Clamp(from.DistanceTo(place) / 2500, 0.3f, 1); var side = (from - place).Rotated(Vector3.Up, -nose).Normalized(); float stern = bare * (1 - Mathf.SmoothStep(Mathf.Pi / 4, Mathf.Pi * 0.62f, side.AngleTo(Vector3.Back)));
         return place + new Vector3(Mathf.Lerp(side.X * 0.3f, sway, stern) * size.X, size.Y * 0.2f * (1 - stern) + over * (size.Y * 0.4f + 14), Mathf.Lerp(sway, 0.49f, stern) * length).Rotated(Vector3.Up, nose);
     }
     Vector3 Drifts(int ship, float t) => t > _f[ship].Dead ? _f[ship].Pose(t).Origin : _f[ship].Place(t);
@@ -61,7 +61,7 @@ public sealed partial class SpaceWar
     Round[] Slugs(SpaceLog.Shot s, SpaceGuns.Gun gun, Burst b, Round[] before, float now)
     {
         if (b.Aim == null || b.Ends > now) { b.Aim = new (Vector3, Vector3)[(int)MathF.Ceiling((b.Ends - b.At) / Every) + 1]; for (int i = 0; i < b.Aim.Length; i++) b.Aim[i] = Points(s, gun, b, b.At + i * Every); }
-        var all = new List<Round>(33); var hull = _k[s.At]; float wide = hull.Size.X * 0.45f, half = hull.Length * 0.48f;
+        var all = new List<Round>(33); var hull = _k[s.At]; float wide = Body(s.At).X * 0.45f, half = Body(s.At).Z * 0.48f;
         for (int j = (int)MathF.Ceiling(b.At * _rate) - 1; ; j++)
         {
             float leaves = (j + 0.85f * H(b.Id * 31 + 7, j)) / _rate; if (leaves < b.At) continue; if (leaves >= b.Ends) break; // at a loose moment inside its thirtieth of a second: even gaps would stand still at 30 or 60 pictures a second
@@ -73,7 +73,7 @@ public sealed partial class SpaceWar
             float nose = -Mathf.DegToRad(_f[s.At].Nose(lands)); var o = (from - Drifts(s.At, lands)).Rotated(Vector3.Up, -nose); var w = d.Rotated(Vector3.Up, -nose); var (inX, outX) = Slab(o.X, w.X, wide); var (inZ, outZ) = Slab(o.Z, w.Z, half); float meets = Math.Max(inX, inZ);
             if (b.End == Ending.Past || meets <= 0 || meets > Math.Min(outX, outZ)) { all.Add(new Round(from, from + d * far, default, leaves, lands, leaves + Math.Max(far * 1.2f, far + 250) / speed, false, seed)); continue; }
             lands = leaves + meets / speed; if (!Known(s.At, lands)) { all.Add(new Round(from, from + d * meets, default, leaves, lands, lands, false, seed)); continue; }
-            var spot = o + w * meets; Vector3 local, off = default; if (b.End == Ending.Engines && hull.Engines.Length > 0) local = hull.Engines.MinBy(e => Math.Abs(e.X - spot.X)) + new Vector3(H(seed, 31) - 0.5f, H(seed, 32) - 0.5f, 0) * hull.Size.X * 0.12f; else local = hull.Strike(spot.Z, -w + Vector3.Up * 0.7f, true);
+            var spot = o + w * meets; Vector3 local, off = default; if (b.End == Ending.Engines && hull.Engines.Length > 0) local = hull.Engines.MinBy(e => Math.Abs(e.X - spot.X)) + new Vector3(H(seed, 31) - 0.5f, H(seed, 32) - 0.5f, 0) * hull.Size.X * 0.12f; else if (Craft(s.At)) local = spot; else local = hull.Strike(spot.Z, -w + Vector3.Up * 0.7f, true);
             if (b.End == Ending.Glance) // it leaves at a flat angle, along the plates, and on the side it came from
             {
                 bool flank = inX > inZ; float slides = flank ? w.Z : w.X, way = Math.Abs(slides) > 0.35f * H(seed, 33) ? MathF.Sign(slides) : H(seed, 34) < 0.5f ? -1 : 1, outwards = 0.25f + 0.75f * H(seed, 35), up = 0.08f + 0.35f * H(seed, 36);

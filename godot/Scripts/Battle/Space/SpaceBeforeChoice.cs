@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Godot;
+using Praedra.Core.Data;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>What the page before the battle says about a place or a class: data/design/space-page.csv. rule: 78-before-and-after-the-battle B</summary>
+public sealed class SpacePage
+{
+    public sealed record Place(string Id, string Words, Color Gas, Color Solid, string Look);
+    readonly Dictionary<string, Place> _places = new(StringComparer.Ordinal); readonly Dictionary<string, string> _classes = new(StringComparer.Ordinal);
+    public static SpacePage Load(string design)
+    {
+        var page = new SpacePage(); var t = CsvTable.Load(System.IO.Path.Combine(design, "space-page.csv")); t.Require("kind", "id", "words", "gas", "solid", "look", "source");
+        for (int r = 0; r < t.RowCount; r++)
+        {
+            string id = t.Get(r, "id").Trim(), words = t.Get(r, "words").Trim();
+            if (t.Get(r, "kind").Trim() == "class") page._classes[id] = words; else page._places[id] = new Place(id, words, new Color(t.Get(r, "gas").Trim()), new Color(t.Get(r, "solid").Trim()), t.Get(r, "look").Trim());
+        }
+        return page;
+    }
+    /// <summary>A place nobody has written down here yet has its own words and quiet colours.</summary>
+    public Place Of(string id) => _places.GetValueOrDefault(id) ?? new Place(id, "", Look.Accent, Look.Text, "rock");
+    public string Class(string name) => _classes.GetValueOrDefault(name) ?? "";
+}
+
+/// <summary>
+/// A battle as the player has put it together on the page before it: the place, both fleets, which side he leads, who attacks and how good the enemy is. It stays as it is, also when the game was closed. rule: 78-before-and-after-the-battle B
+/// </summary>
+public sealed record SpaceChoice
+{
+    /// <summary>The battle he put together himself; any other name is a fight of space-fights.csv as it stands there.</summary>
+    public const string Own = "own";
+    public string Fight { get; init; } = Own; public string Place { get; init; } = SpaceMap.First;
+    /// <summary>The side the player leads: 0 the Hand, 1 the Collective.</summary>
+    public int Side { get; init; }
+    public Role Comes { get; init; } = Role.Defend; public Rules.AdmiralGrade Grade { get; init; } = Rules.AdmiralGrade.Normal;
+    /// <summary>The Hand's fleet and the Collective's.</summary>
+    public ImmutableArray<Rules.SpaceFleet> Fleets { get; init; } = [Rules.SpaceFleet.Of(), Rules.SpaceFleet.Of()];
+    /// <summary>The player defends the place, or he attacks, or both fleets arrive.</summary>
+    public enum Role { Defend, Attack, Both }
+    public Rules.SpaceFleet Mine => Fleets[Side]; public Rules.SpaceFleet Theirs => Fleets[1 - Side];
+    public int Attacker => Comes switch { Role.Defend => 1 - Side, Role.Attack => Side, _ => -1 };
+    public bool Ready => Fleets.All(f => f.Ships.Length > 0);
+
+    /// <summary>The ships at their places; the player's fleet always stands at the near end.</summary>
+    public Rules.SpaceScene Scene(string design, Rules.SpaceData data, ulong start) => Fight != Own && Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == Fight) is { } fight ? fight.Scene(design, data, start)
+        : Rules.SpaceScene.Of(Rules.SpaceGround.Load(design, Place), Mine, Theirs, Attacker, start, data);
+    public Rules.ISpaceCommander Enemy(Rules.SpaceScene scene, ulong seed) => Rules.SpaceFight.Enemy(scene, 1 - Side, Grade, seed);
+    /// <summary>What the battle's record is called.</summary>
+    public string Name => Fight == Own ? Place : Fight;
+
+    // ---------------------------------------------------------------- the squadrons a carrier takes
+
+    /// <summary>The kinds of squadrons of a side, the hunters first.</summary>
+    public static readonly string[][] Craft = [["Sickle", "Winnower", "Gleaner", "Thresher"], ["Fang", "Swift", "Breaker", "Ox"]];
+    static readonly (string Hunter, string Bomber)[] Usual = [("Sickle", "Thresher"), ("Fang", "Ox")];
+    /// <summary>A ship as it comes when nobody has said more: every hangar full, half of it hunters and half bombers, and the drone carrier with its drones.</summary>
+    public static Rules.FleetShip Ship(string name, Rules.SpaceData data)
+    {
+        var c = data[name]; var (hunter, bomber) = Usual[c.Side]; return new Rules.FleetShip(name) { Squadrons = Enumerable.Range(0, c.Hangar).Select(i => name == "Tender" ? "Gleaner" : i < (c.Hangar + 1) / 2 ? hunter : bomber).ToImmutableArray() };
+    }
+    public static Rules.SpaceFleet Full(Rules.SpaceFleet fleet, Rules.SpaceData data) => new(fleet.Ships.Select(s => s.Squadrons.IsEmpty ? Ship(s.Class, data) : s).ToImmutableArray());
+
+    /// <summary>A fair enemy for the player's fleet; another one for another number. It is never one ship against many when there is a choice.</summary>
+    public static Rules.SpaceFleet Fair(Rules.SpaceFleet mine, int side, ulong number, Rules.SpaceData data, int least = 1)
+    {
+        Rules.SpaceFleet best = null; for (ulong k = 0; k < 12; k++) { var f = Rules.SpaceFleet.Against(mine, side, number * 16 + k, data); if (best == null || f.Ships.Length > best.Ships.Length) best = f; if (f.Ships.Length >= least) return Full(f, data); } return Full(best, data);
+    }
+
+    /// <summary>Three to eight ships as somebody might send them: one to three big ones, no more than one of the biggest, and small ones round them.</summary>
+    public static Rules.SpaceFleet Drawn(int side, Random dice, Rules.SpaceData data)
+    {
+        var fights = data.Classes.Where(c => c.Side == side && c.Size != Praedra.Core.Battle.SizeClass.Fighter && c.Worth > 0 && !c.Batteries.IsEmpty && !(c.Small && (c.Troops > 0 || c.Hangar > 0))).ToArray(); var small = fights.Where(c => c.Small).ToArray(); var big = fights.Where(c => !c.Small).ToArray();
+        int all = dice.Next(3, 9), heavy = Math.Min(all - 1, dice.Next(1, 4) + (all > 5 ? 1 : 0)); var had = new List<Rules.SpaceClass>();
+        while (had.Count < heavy) { var c = big[dice.Next(big.Length)]; if (had.Contains(c) || c.Size == Praedra.Core.Battle.SizeClass.Huge && (all < 6 || had.Exists(h => h.Size == c.Size))) continue; had.Add(c); }
+        while (had.Count < all) had.Add(small[dice.Next(small.Length)]);
+        return new Rules.SpaceFleet(had.OrderBy(c => c.Small).ThenByDescending(c => c.Worth).ThenBy(c => c.Name, StringComparer.Ordinal).Select(c => Ship(c.Name, data)).ToImmutableArray());
+    }
+
+    // ---------------------------------------------------------------- how it is kept
+
+    const string File = "user://space-page.cfg"; public const int Remembered = 6;
+    /// <summary>What was on the page the last time, his own battle beside it, and the places of the last battles, the newest first. A file that says something impossible counts as none.</summary>
+    public static (SpaceChoice Shown, SpaceChoice Mine, string[] Places) Read(Rules.SpaceData data, ISet<string> places, ISet<string> fights)
+    {
+        var c = new ConfigFile(); var first = First(data); if (c.Load(File) != Error.Ok) return (first, first, []);
+        SpaceChoice One(string part)
+        {
+            try
+            {
+                string S(string key, string none) => c.GetValue(part, key, none).AsString(); Rules.SpaceFleet Fleet(int side)
+                {
+                    string line = S(side == 0 ? "hand" : "collective", ""); if (line == "") return new Rules.SpaceFleet([]); var f = Rules.SpaceFleet.Parse(line);
+                    if (f.Ships.Length > Rules.SpaceFleet.MostShips || f.Ships.Any(s => !data.Names.Contains(s.Class) || data[s.Class].Side != side || s.Squadrons.Length > data[s.Class].Hangar || s.Squadrons.Any(q => !Craft[side].Contains(q)))) throw new DataLoadException("not a fleet"); return f;
+                }
+                var read = new SpaceChoice { Fight = S("fight", Own), Place = S("place", SpaceMap.First), Side = S("side", "hand") == "hand" ? 0 : 1, Comes = Enum.Parse<Role>(S("comes", nameof(Role.Defend))), Grade = Enum.Parse<Rules.AdmiralGrade>(S("enemy", nameof(Rules.AdmiralGrade.Normal))), Fleets = [Fleet(0), Fleet(1)] };
+                return places.Contains(read.Place) && (read.Fight == Own || fights.Contains(read.Fight)) ? read : first;
+            }
+            catch (Exception e) when (e is DataLoadException or ArgumentException or FormatException or OverflowException) { return first; }
+        }
+        return (One("shown"), One("own"), c.GetValue("places", "last", "").AsString().Split(',', StringSplitOptions.RemoveEmptyEntries));
+    }
+    public static void Write(SpaceChoice shown, SpaceChoice own, IEnumerable<string> places)
+    {
+        var c = new ConfigFile(); foreach (var (part, q) in new[] { ("shown", shown), ("own", own) }) { c.SetValue(part, "fight", q.Fight); c.SetValue(part, "place", q.Place); c.SetValue(part, "side", q.Side == 0 ? "hand" : "collective"); c.SetValue(part, "comes", q.Comes.ToString()); c.SetValue(part, "enemy", q.Grade.ToString()); c.SetValue(part, "hand", q.Fleets[0].Line); c.SetValue(part, "collective", q.Fleets[1].Line); }
+        c.SetValue("places", "last", string.Join(",", places.Take(Remembered))); if (c.Save(File) is var err and not Error.Ok) GD.PushWarning($"The battle page could not be kept: {err}");
+    }
+    /// <summary>What a player finds who has never been here: the first place, a Mandate with an escort against a fair fleet.</summary>
+    public static SpaceChoice First(Rules.SpaceData data) { var mine = Full(Rules.SpaceFleet.Of("Mandate", "Injunction", "Writ", "Writ"), data); return new SpaceChoice { Fleets = [mine, Fair(mine, 1, 1, data, 4)] }; }
+}

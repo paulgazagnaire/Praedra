@@ -16,7 +16,7 @@ public sealed record FleetShip(string Class)
 }
 
 /// <summary>The ships of one side. rule: m7-space-battle §20.3</summary>
-public sealed record SpaceFleet(ImmutableArray<FleetShip> Ships)
+public sealed partial record SpaceFleet(ImmutableArray<FleetShip> Ships)
 {
     public const int MostShips = 8;
     /// <summary>The leadership of its Admiral; 0 = one who adds nothing, -1 = it has none. rule: m7-space-battle §28.1</summary>
@@ -52,6 +52,10 @@ public sealed partial record SpaceScene
     /// <summary>Which side stands at the place's start 0, and has the first ids.</summary>
     public int FirstSide { get; init; }
     public bool IsWide => Ground?.IsWide == true;
+    /// <summary>The side that was hunted down here: its jump drives are still hot, no ship of it can jump before <see cref="HotUntil"/>. -1 = nobody. rule: m7-pursuit §C4</summary>
+    public int HotSide { get; init; } = -1;
+    /// <summary>The first tick in which the jump drives of this side can count down; 0 = from the start. Both sides know it. rule: m7-pursuit §C4</summary>
+    public int HotUntil(int side, SpaceParams p) => side == HotSide ? p.HotDriveTicks : 0;
 
     /// <summary>The fleet of this side as it goes into the battle. rule: m7-space-battle §20.5</summary>
     public SpaceFleet Fleet(int side, SpaceData data) => new(Ships.Where(s => data[s.Class].Side == side)
