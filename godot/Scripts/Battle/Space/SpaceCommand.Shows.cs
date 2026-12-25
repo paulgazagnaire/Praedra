@@ -26,10 +26,12 @@ public partial class SpaceCommand
     Control Switches()
     {
         var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 28); row.AddChild(Look.Words("On the field", Letters, Look.Muted));
+        ImageTexture Box(bool on) { var t = ImageTexture.CreateFromImage(Ui.TickIcon(on, false).GetImage()); t.SetSizeOverride(new Vector2I(Letters, Letters)); return t; } ImageTexture ticked = Box(true), empty = Box(false); // as high as the letters and drawn smaller with them, so that its thin edges fall on whole points
         void Switch(string text, bool on, Action<bool> does)
         {
             var b = new CheckBox { Text = text, ButtonPressed = on, FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand }; b.AddThemeFontOverride("font", Ui.WinFace); b.AddThemeFontSizeOverride("font_size", Letters); b.AddThemeConstantOverride("h_separation", 8);
-            foreach (string kind in new[] { "", "radio_" }) { b.AddThemeIconOverride(kind + "checked", Ui.TickIcon(true, false)); b.AddThemeIconOverride(kind + "unchecked", Ui.TickIcon(false, false)); } foreach (string state in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" }) b.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
+            b.CustomMinimumSize = new Vector2(Letters + 8 + MathF.Ceiling(Ui.WinFace.GetStringSize(text, HorizontalAlignment.Left, -1, Letters).X) + 4, 0); // a little room: where the page is drawn smaller, a word can be a hair wider than Godot measured it, and then its last letter is gone ("80" was "8")
+            foreach (string kind in new[] { "", "radio_" }) { b.AddThemeIconOverride(kind + "checked", ticked); b.AddThemeIconOverride(kind + "unchecked", empty); } foreach (string state in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" }) b.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
             foreach (string state in new[] { "font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color" }) b.AddThemeColorOverride(state, state == "font_color" ? Look.Muted : Look.Text); b.Toggled += now => { does(now); KeepShows(); }; row.AddChild(b);
         }
         Switch("What a move will see", _sights, on => _sights = on); Switch("Reach of the guns", _circles, on => _circles = on); Switch("The ways of your ships", _ways, on => _ways = on); Switch("Faces in battle", _faces, on => _faces = on);
