@@ -7,6 +7,7 @@ uniform float field_span = 444.4;
 uniform vec3 at;        // middle of the block, units
 uniform vec3 half_size;
 uniform float hard = 1.7;
+uniform float grain = 1.0; // how much of its nearest detail it shows
 uniform float up = 7.5; // how high it stands over the ships
 uniform vec3 lit = vec3(0.24, 0.38, 0.30);
 uniform vec3 body = vec3(0.030, 0.066, 0.056);
@@ -51,6 +52,7 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 		vec2 f2 = textureLod(fine_map, p * 0.083, 0.0).rg;
 		float fine = mix(f2.r, f2.g, threads * 0.45);
 		if (threads > 0.0) fine = mix(fine, textureLod(fine_map, p * vec3(0.031, 0.037, 0.029) + fine * 0.05, 0.0).g * 1.15, 0.55); // long wisps, bent by the small ones
+		fine = mix(0.42, fine, grain);
 		q = clamp((q + (fine - 0.42) * mix(0.30, 0.62, threads)) * hard, 0.0, 1.0);
 		t += ds;
 		if (q <= 0.004) continue;

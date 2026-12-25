@@ -29,6 +29,8 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
     public float Lightning { get; init; } public Vector3 Bolt { get; init; } = new(0.85f, 0.80f, 1.0f);
     /// <summary>The size of its bulges (smaller number, bigger bulges) and how hard its edge is.</summary>
     public float Coarse { get; init; } = 0.62f; public float Hard { get; init; } = 1.7f;
+    /// <summary>How much of the nearest detail it shows: 1 crisp small heads, less: softer.</summary>
+    public float Grain { get; init; } = 1;
     /// <summary>How much of what lies behind it 45 m of it hide; how much of the sun it takes from what lies behind it (0 to 1).</summary>
     public float Thick { get; init; } = 1.35f; public float Shade { get; init; } = 0.75f;
     /// <summary>Another number, other bulges.</summary>
@@ -210,7 +212,7 @@ public partial class SpaceClouds : Node3D
 
     static void Dye(ShaderMaterial m, Block b)
     {
-        var l = b.Look; m.SetShaderParameter("block", b.Fog); m.SetShaderParameter("fine_map", SkyNoise.Fine); m.SetShaderParameter("at", b.At); m.SetShaderParameter("half_size", b.Half); m.SetShaderParameter("hard", l.Hard); m.SetShaderParameter("thick", l.Thick);
+        var l = b.Look; m.SetShaderParameter("block", b.Fog); m.SetShaderParameter("fine_map", SkyNoise.Fine); m.SetShaderParameter("at", b.At); m.SetShaderParameter("half_size", b.Half); m.SetShaderParameter("hard", l.Hard); m.SetShaderParameter("grain", l.Grain); m.SetShaderParameter("thick", l.Thick);
         m.SetShaderParameter("lit", l.Lit!.Value); m.SetShaderParameter("edge", l.Edge!.Value); m.SetShaderParameter("body", l.Body!.Value); m.SetShaderParameter("deep", l.Deep!.Value); m.SetShaderParameter("bolt", l.Bolt); m.SetShaderParameter("threads", l.Form == CloudLook.Shape.Wisp ? 1f : 0f);
         var glow = l.Stars.Length == 0 ? Vector3.Zero : l.Stars.Aggregate(Vector3.Zero, (a, s) => a + s.Colour) / l.Stars.Length; m.SetShaderParameter("glow", glow); m.SetShaderParameter("up", l.High / U);
     }
