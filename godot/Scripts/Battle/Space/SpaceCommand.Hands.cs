@@ -89,7 +89,7 @@ public partial class SpaceCommand
 
     public override void _GuiInput(InputEvent e)
     {
-        if (!_ready) return; if (e is InputEventMouse m) _mouse = m.Position; if ((Opening || TooLate) && e is InputEventKey early) { if (early is { Pressed: true, Echo: false }) Early(early); AcceptEvent(); return; } if (Opening) { if (e is InputEventMouseButton { Pressed: true } or InputEventPanGesture or InputEventMagnifyGesture) Skip(); AcceptEvent(); return; } bool fingers = e is InputEventPanGesture or InputEventMagnifyGesture; if (fingers && _real - _slid < 0.15f || TooLate && (fingers || e is InputEventMouseButton)) { if (fingers) _slid = _real; AcceptEvent(); return; } // the keys come here first: this control holds the keyboard
+        if (Replays != null) { FilmHears(e); AcceptEvent(); return; } if (!_ready) return; if (e is InputEventMouse m) _mouse = m.Position; if ((Opening || TooLate) && e is InputEventKey early) { if (early is { Pressed: true, Echo: false }) Early(early); AcceptEvent(); return; } if (Opening) { if (e is InputEventMouseButton { Pressed: true } or InputEventPanGesture or InputEventMagnifyGesture) Skip(); AcceptEvent(); return; } bool fingers = e is InputEventPanGesture or InputEventMagnifyGesture; if (fingers && _real - _slid < 0.15f || TooLate && (fingers || e is InputEventMouseButton)) { if (fingers) _slid = _real; AcceptEvent(); return; } // the keys come here first: this control holds the keyboard
         switch (e)
         {
             case InputEventMagnifyGesture g when g.Factor > 0.01f: if (Touches(MathF.Abs(MathF.Log(g.Factor)))) _eye.Zoom(1 / g.Factor, Ground(g.Position)); break;
@@ -107,7 +107,7 @@ public partial class SpaceCommand
     /// <summary>Where the pointer is, also while it is over a panel and the field hears nothing of it.</summary>
     public Vector2 Pointer { get; private set; } = new(-1, -1);
     InputEventMouseButton _up; // a button came up: the field hears of it before the next picture, or, when something else has taken it (a panel that has come under the pointer), it is told here. Without that a box stayed at the pointer for the rest of the battle
-    public override void _Input(InputEvent e) { if (e is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left or MouseButton.Right }) _up = MakeInputLocal(e) as InputEventMouseButton; if (e is not InputEventMouseMotion { Relative: var by } || by.LengthSquared() > 1) _handAt = _real; if (e is InputEventMouse && MakeInputLocal(e) is InputEventMouse m) { if (m.Position != Pointer) _movedAt = _real; Pointer = m.Position; } }
+    public override void _Input(InputEvent e) { if (Replays != null) return; if (e is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left or MouseButton.Right }) _up = MakeInputLocal(e) as InputEventMouseButton; if (e is not InputEventMouseMotion { Relative: var by } || by.LengthSquared() > 1) _handAt = _real; if (e is InputEventMouse && MakeInputLocal(e) is InputEventMouse m) { if (m.Position != Pointer) _movedAt = _real; Pointer = m.Position; } }
     void Slide(Vector2 metres) => _eye.Slide(metres.X, -metres.Y / Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)));
 
     void Button(InputEventMouseButton b)
@@ -168,14 +168,14 @@ public partial class SpaceCommand
     /// <summary>Every frame: the keys that are held down slide the view.</summary>
     void Fingers(float dt)
     {
-        if (Opening) return;
+        if (Opening || Replays != null) return;
         if (Input.IsKeyPressed(Key.Ctrl) || Input.IsKeyPressed(Key.Meta)) return; var go = Vector2.Zero; bool P(Key k) => Input.IsPhysicalKeyPressed(k); if (P(Key.W) || P(Key.Up)) go.Y += 1; if (P(Key.S) || P(Key.Down)) go.Y -= 1; if (P(Key.D) || P(Key.Right)) go.X += 1; if (P(Key.A) || P(Key.Left)) go.X -= 1;
         if (go != Vector2.Zero && Touches()) { go = go.Normalized() * (_eye.Across * 0.75f * dt); _eye.Slide(go.X, go.Y); }
     }
 
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (!_ready || e is not InputEventKey { Pressed: true, Echo: false } k) return; if (Opening || TooLate) Early(k); else if (!Does(k)) return; GetViewport().SetInputAsHandled();
+        if (Replays != null) { FilmHears(e); GetViewport().SetInputAsHandled(); return; } if (!_ready || e is not InputEventKey { Pressed: true, Echo: false } k) return; if (Opening || TooLate) Early(k); else if (!Does(k)) return; GetViewport().SetInputAsHandled();
     }
     bool Does(InputEventKey k) => (_page == null || k.Keycode is Key.Escape or Key.Space) && (Sign(k.Keycode) || Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed, k.CtrlPressed || k.MetaPressed));
 

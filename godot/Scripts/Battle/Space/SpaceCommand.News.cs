@@ -116,7 +116,7 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- the end
 
     /// <summary>When a side has nothing left the camera goes to its last ship; four seconds after that one has broken up the card comes, at the lower edge.</summary>
-    void End() { if (!Over) return; if (_host.Paused) _host.Paused = false; /* stopped in the very picture in which it ended: nobody could start it any more */ if (_card == null) Finale(); else if (!_card.Visible && _clock >= _cardAt) { _card.Visible = true; _s.NoNames(); } }
+    void End() { SayKeys(_step); if (!Over) return; if (_host.Paused) _host.Paused = false; /* stopped in the very picture in which it ended: nobody could start it any more */ if (Replays != null) CloseFilm(); else if (_card == null) Finale(); else if (!_card.Visible && _clock >= _cardAt) { _card.Visible = true; _s.NoNames(); } }
 
     /// <summary>What decided the battle, in one or two sentences on the card: of a lost one the mistake that cost the most, of a won one the move that brought the most, by damage (order 85b). Null when nothing stands out. rule: m7-space-battle §15.7</summary>
     string WhatDecided(Rules.SpaceResult r)
