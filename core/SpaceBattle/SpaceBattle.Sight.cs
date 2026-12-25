@@ -210,13 +210,16 @@ public sealed partial class SpaceBattle
 
     private static int GunsOn(SpaceClass c, GunArc arc) => c.Batteries.Where(b => b.Arc == arc && b.Gun != GunKind.Ciws).Sum(b => b.Shells);
 
-    /// <summary>What went on for the longest time against a ship of this side; null when nothing did. For the card at the end. rule: m7-space-battle §15.6</summary>
-    public WeakSide? WeakSideOf(int side)
+    /// <summary>All that went on against ships of this side, by id. For the card at the end. rule: m7-space-battle §15.6</summary>
+    public IEnumerable<WeakSide> WeakSidesOf(int side)
     {
-        var (at, ticks) = _weak.Where(w => _ships[w.Key.Ship].Side == side).OrderByDescending(w => w.Value).FirstOrDefault(); // the first of the longest, by id
-        if (ticks == 0) return null;
-        var c = _ships[at.Ship].Class;
-        return new WeakSide(at.Ship, at.Enemy, at.Behind, ticks, at.Behind ? GunsOn(c, GunArc.Stern) : Math.Max(GunsOn(c, GunArc.Port), GunsOn(c, GunArc.Starboard)), Enum.GetValues<GunArc>().Max(a => GunsOn(c, a)));
+        foreach (var (at, ticks) in _weak.Where(w => _ships[w.Key.Ship].Side == side))
+        {
+            var c = _ships[at.Ship].Class;
+            int most = Enum.GetValues<GunArc>().Max(a => GunsOn(c, a)), beside = Math.Max(GunsOn(c, GunArc.Port), GunsOn(c, GunArc.Starboard));
+            bool ahead = !at.Behind && beside == most; // a ship that fights side on is weak at the bow
+            yield return new WeakSide(at.Ship, at.Enemy, at.Behind, ticks, GunsOn(c, at.Behind ? GunArc.Stern : ahead ? GunArc.Bow : GunArc.Port), most) { Ahead = ahead };
+        }
     }
 
     /// <summary>It has a ship, or a squadron that can still hurt one. rule: m7-space-battle §14.11, §15.1</summary>
@@ -240,10 +243,13 @@ public sealed record SpaceResult(int Winner, SpaceEndReason Reason, int Tick)
 }
 
 /// <summary>
-/// A big enemy stood on a side of a ship on which that one has fewer guns than on its best side, in reach of its own guns and while the shield of the ship was down: beside it, or
-/// behind it. For so many ticks in the whole battle; so many of its guns that hurt a shield bear there, and so many on its best side. rule: m7-space-battle §15.6
+/// A big enemy stood on a side of a ship on which that one has fewer guns than on its best side, in reach of its own guns and while the shield of the ship was down: beside it, behind
+/// it, or in front of it when that one fights side on. For so many ticks in the whole battle; so many of its guns that hurt a shield bear there, and so many on its best side. rule: m7-space-battle §15.6
 /// </summary>
-public sealed record WeakSide(int Ship, int Enemy, bool Behind, int Ticks, int Guns, int Of);
+public sealed record WeakSide(int Ship, int Enemy, bool Behind, int Ticks, int Guns, int Of)
+{
+    public bool Ahead { get; init; }
+}
 
 /// <summary>What one ship did and took. Shells are counted, damage is in thousandths of a point. rule: m7-space-battle §15.3</summary>
 public sealed class SpaceTally
