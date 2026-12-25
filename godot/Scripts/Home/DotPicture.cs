@@ -61,7 +61,7 @@ public abstract partial class DotPicture : Control
     {
         if (!_built)
         {
-            if (_waited++ < 2) return; if (_making == null) { Shaders(); _last = _making = Task.WhenAll(_last, Task.Run(Prepare)); } // the words are there before the heavy work begins
+            if (_waited++ < 2) return; if (_making == null) { Shaders(); _last = _making = _last.ContinueWith(_ => Prepare(), TaskScheduler.Default); } // the words are there before the heavy work begins; one picture after the other, they share their maps
             if (!_making.IsCompleted) return; if (_making.IsFaulted) { GD.PushError("The home screen has no picture: " + _making.Exception.InnerException); SetProcess(false); return; } // the menu works without one
             Build(); _built = true; Fit();
         }
