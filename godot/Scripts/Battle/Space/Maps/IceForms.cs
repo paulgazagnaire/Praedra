@@ -19,25 +19,29 @@ public static class IceForms
     }
 
     /// <summary>
-    /// A floe: a piece of the plate, its middle, half its size, its top and its foot, all in kilometres. It is built of smaller plates that froze together: each stands a little higher or lower, ridges where they push, open cracks where they part,
-    /// clear old ice where the wind has swept the snow away.
+    /// A floe: a piece of the plate, its middle, half its size, its top and its foot, all in kilometres. One great crack goes through all of it, a few smaller ones leave that, and hair cracks lie in patches. Snow has drifted over a part of it (snow: 1 over all of it, -1 none)
+    /// and buried them; elsewhere the wind has swept the old clear ice bare.
     /// </summary>
-    public static SpaceForm Floe(int seed, Outline piece, Vector2 middle, Vector2 half, float top, float foot, float fine, float peaks = 0)
+    public static SpaceForm Floe(int seed, Outline piece, Vector2 middle, Vector2 half, float top, float foot, float fine, float peaks = 0, float snow = 0)
     {
-        int s = seed * 23; var off = new Vector3(seed * 1.31f, 0, seed * 0.77f);
-        (float D, float Crack, float Up, float In) At(Vector3 p)
+        int s = seed * 23; var off = new Vector3(seed * 1.31f, 0, seed * 0.77f); float lies = (half.X > half.Y ? 0 : MathF.PI / 2) + (Hash(seed, 3, 0, 9) - 0.5f) * 0.9f; var way = new Vector2(MathF.Cos(lies), MathF.Sin(lies)); // the great crack runs along the floe
+        (float D, float Crack, float Up, float In, float Snow) At(Vector3 p)
         {
-            var bent = new Vector2(p.X + 0.09f * Wave(new Vector3(p.X, 0, p.Z) * 1.7f + off, s), p.Z + 0.09f * Wave(new Vector3(p.X, 0, p.Z) * 1.7f + off, s + 1)); var flat = new Vector3(bent.X, 0.5f, bent.Y);
-            var (a, b, who) = Cells(new Vector3(flat.X * 0.95f, 0.5f, flat.Z * 1.25f) + off, s + 2); var (a2, b2, who2) = Cells(new Vector3(flat.X * 5.2f, 0.5f, flat.Z * 5.2f) + off, s + 3); float gap = (b - a) / 1.1f, gap2 = (b2 - a2) / 5.2f; uint pair = who >> 3 & 7;
+            var here = new Vector3(p.X, 0, p.Z); var bent = new Vector2(p.X + 0.09f * Wave(here * 1.7f + off, s), p.Z + 0.09f * Wave(here * 1.7f + off, s + 1)); var flat = new Vector3(bent.X, 0.5f, bent.Y);
+            var (a, b, who) = Cells(new Vector3(flat.X * 0.58f, 0.5f, flat.Z * 0.80f) + off, s + 2); var (a2, b2, who2) = Cells(new Vector3(flat.X * 5.2f, 0.5f, flat.Z * 5.2f) + off, s + 3); float gap = (b - a) / 0.69f, gap2 = (b2 - a2) / 5.2f;
             float edge = piece(new Vector2(p.X + middle.X, -p.Z + middle.Y)) + 0.05f * ((who2 & 255) / 255f - 0.4f); // small plates have come off the rim
             float under = Math.Max(0, top - p.Y), wall = edge + 0.02f + under * 0.10f - 0.045f * Soft(0.10f, 0.22f, under) + 0.030f * Crests(new Vector3(flat.X * 6, p.Y * 2.2f, flat.Z * 6), 3, s + 6) + 0.035f * Soft(0.0f, 0.05f, gap2) * ((who2 >> 9 & 255) / 255f - 0.5f); // a foot that stands out under the top edge, and flutes
-            float wide = 0.5f + 0.5f * Wave(new Vector3(p.X, 0, p.Z) * 1.3f + off, s + 5), open = Soft(0.012f + 0.070f * wide * wide, 0.004f + 0.02f * wide, gap) * Soft(0.30f, 0.50f, wide), ridge = Soft(0.13f, 0.0f, gap) * Soft(0.42f, 0.25f, wide);
-            float up = top + 0.045f * ((who >> 9 & 255) / 255f - 0.5f) + 0.012f * ((who2 >> 17 & 255) / 255f - 0.5f) * Soft(0, 0.02f, gap2) * ((who2 >> 5 & 3) == 0 ? 2.5f : 0.4f) + 0.075f * ridge * (0.4f + Crests(new Vector3(p.X * 8, 0, p.Z * 8), 2, s + 8)) + 0.016f * Waves(new Vector3(p.X * 1.7f, 0, p.Z * 3.6f), 4, s + 9) + peaks * Soft(0.10f, 0.45f, Waves(new Vector3(p.X * 0.8f + 0.5f * p.Z, 0, p.Z * 0.8f) + off, 3, s + 18)) * (0.25f + Crests(new Vector3(p.X * 3.1f, 0, p.Z * 3.1f), 3, s + 19) + 0.6f * ((who2 >> 21 & 255) / 255f - 0.5f)) * Soft(0.0f, -0.25f, edge) - 0.26f * open - 0.016f * Soft(0.010f, 0, gap2) * ((who2 & 3) == 0 ? 1 : 0.15f) - 0.05f * Soft(-0.07f, 0.02f, edge);
-            return (Most(Most(wall, p.Y - up, 0.008f), foot + 0.10f * Wave(p * 2 + off, s + 12) - p.Y, 0.03f) * 0.7f, open, up, -edge);
+            float drift = Math.Clamp(Soft(0.05f, 0.42f, Waves(new Vector3(p.X * 0.62f, 3, p.Z * 0.80f) + off, 3, s + 14) + 0.55f * snow), 0, 1); // where snow lies thick
+            float along = p.X * way.X + p.Z * way.Y, beside = MathF.Abs(p.Z * way.X - p.X * way.Y + 0.24f * Wave(new Vector3(along * 0.9f, seed, 5), s + 11) + 0.07f * Wave(new Vector3(along * 3.1f, seed, 9), s + 12) + 0.018f * Wave(new Vector3(along * 11, seed, 2), s + 13));
+            float great = Soft(0.075f + 0.045f * Wave(new Vector3(along * 1.4f, seed, 1), s + 16), 0.018f, beside), some = 0.5f + 0.5f * Wave(here * 0.9f + off, s + 5), middling = Soft(0.010f + 0.030f * some, 0.004f, gap) * Soft(0.38f, 0.62f, some) * (1 - 0.92f * drift), hair = Soft(0.011f, 0, gap2) * Soft(0.10f, 0.35f, Wave(here * 1.15f + off, s + 17)) * (1 - drift);
+            float open = Math.Max(great * (1 - 0.35f * drift), 0.62f * middling), ridge = Soft(0.10f, 0.0f, gap) * Soft(0.36f, 0.18f, some), wave = p.X * 0.83f + p.Z * 0.56f + 0.16f * Wave(here * 1.3f + off, s + 20), dune = Wave(new Vector3(wave * 4.4f, 7, (p.Z * 0.83f - p.X * 0.56f) * 1.1f), s + 21); // dunes lie across the wind, one side long, the other steep
+            float up = top + 0.050f * ((who >> 9 & 255) / 255f - 0.5f) + 0.012f * ((who2 >> 17 & 255) / 255f - 0.5f) * Soft(0, 0.02f, gap2) * ((who2 >> 5 & 3) == 0 ? 2.5f : 0.2f) * (1 - drift) + 0.075f * ridge * (0.4f + Crests(new Vector3(p.X * 8, 0, p.Z * 8), 2, s + 8)) * (1 - 0.6f * drift) + 0.016f * Waves(new Vector3(p.X * 1.7f, 0, p.Z * 3.6f), 4, s + 9) + drift * (0.022f + 0.034f * (dune + 0.35f * MathF.Abs(dune)));
+            up += peaks * Soft(0.10f, 0.45f, Waves(new Vector3(p.X * 0.8f + 0.5f * p.Z, 0, p.Z * 0.8f) + off, 3, s + 18)) * (0.25f + Crests(new Vector3(p.X * 3.1f, 0, p.Z * 3.1f), 3, s + 19) + 0.6f * ((who2 >> 21 & 255) / 255f - 0.5f)) * Soft(0.0f, -0.25f, edge) - 0.30f * open - 0.014f * hair - 0.05f * Soft(-0.07f, 0.02f, edge);
+            return (Most(Most(wall, p.Y - up, 0.008f), foot + 0.10f * Wave(p * 2 + off, s + 12) - p.Y, 0.03f) * 0.7f, open, up, -edge, drift);
         }
-        return Make(p => At(p).D, new Vector3(half.X + 0.1f, Math.Max(top + peaks * 1.6f, -foot) + 0.12f, half.Y + 0.1f), 1 / fine, 0.12f, 0.09f, (p, n) =>
+        return Make(p => At(p).D, new Vector3(half.X + 0.1f, Math.Max(top + peaks * 1.6f, -foot) + 0.14f, half.Y + 0.1f), 1 / fine, 0.12f, 0.09f, (p, n) =>
         {
-            var a = At(p); float deep = Soft(0.02f, 0.16f, a.Up + 0.24f * a.Crack - p.Y), swept = Soft(0.0f, 0.20f, Waves(new Vector3(p.X * 0.9f, 0, p.Z * 2.1f) + off, 4, s + 15)) * Soft(0.75f, 0.95f, n.Y);
+            var a = At(p); float deep = Soft(0.02f, 0.16f, a.Up + 0.24f * a.Crack - p.Y), swept = Soft(0.0f - 0.22f * Math.Max(0, -snow), 0.20f, Waves(new Vector3(p.X * 0.9f, 0, p.Z * 2.1f) + off, 4, s + 15) - 0.6f * a.Snow) * Soft(0.75f, 0.95f, n.Y);
             return (swept, Math.Max(a.Crack * deep, deep * 0.45f * Soft(0.4f, 0.0f, MathF.Abs(n.Y))));
         });
     }

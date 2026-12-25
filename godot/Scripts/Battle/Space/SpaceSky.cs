@@ -32,6 +32,8 @@ public sealed record SpacePlanet
     public Vector3 Air { get; init; } = Ink.Of("#a9c4c0"); public float AirWide { get; init; } = 1;
     /// <summary>The colour of its dusk; how bright it is in the sun (1 is a fair amount for a planet behind ships).</summary>
     public Vector3 Dusk { get; init; } = Ink.Of("#a4443c"); public float Bright { get; init; } = 1;
+    /// <summary>How far its dusk reaches into the day: 0.32 soft, 0.1 a clean edge.</summary>
+    public float DuskWide { get; init; } = 0.32f;
     /// <summary>Degrees its axis leans, as one sees it.</summary>
     public float Lean { get; init; } = 18;
     /// <summary>Lights of towns on its night side, 0 to 1.</summary>
