@@ -30,4 +30,20 @@
     <Copy SourceFiles="@(SpaceMapCsv)" DestinationFiles="@(SpaceMapCsv->'$(MSBuildThisFileDirectory)data\design\space-maps\%(Filename).txt')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(ClassicCsv)" DestinationFiles="@(ClassicCsv->'$(MSBuildThisFileDirectory)data\classic\%(Filename).txt')" SkipUnchangedFiles="true" />
   </Target>
+
+  <!-- Godot's own C# library lets the engine write into memory it no longer owns, and the game dies now and then in the middle of a battle: tools/mend-godotsharp/Program.cs.
+       Mended here so that nobody can forget it: the editor's library (GODOT, or where a cloud session keeps it) after a build, the packed game's after a publish. -->
+  <PropertyGroup>
+    <Godot Condition="'$(GODOT)' == ''">/tmp/godot/ed/Godot_v4.7.1-stable_mono_linux_x86_64/Godot_v4.7.1-stable_mono_linux.x86_64</Godot>
+    <GodotApi>$([System.IO.Path]::GetDirectoryName('$(GODOT)'))/GodotSharp/Api</GodotApi>
+    <Mend>dotnet run --project "$(MSBuildThisFileDirectory)../tools/mend-godotsharp" --</Mend>
+  </PropertyGroup>
+  <ItemGroup><EditorLibrary Include="$(GodotApi)/*/GodotSharp.dll" /></ItemGroup>
+  <Target Name="MendEditor" AfterTargets="Build" Inputs="@(EditorLibrary)" Outputs="@(EditorLibrary->'%(FullPath).mended')">
+    <Exec Command="$(Mend) @(EditorLibrary->'&quot;%(FullPath)&quot;', ' ')" EnvironmentVariables="MSBuildSDKsPath=;MSBuildExtensionsPath=;MSBUILD_EXE_PATH=" />
+    <Touch Files="@(EditorLibrary->'%(FullPath).mended')" AlwaysCreate="true" />
+  </Target>
+  <Target Name="MendPacked" AfterTargets="Publish">
+    <Exec Command="$(Mend) &quot;$(PublishDir)GodotSharp.dll&quot;" EnvironmentVariables="MSBuildSDKsPath=;MSBuildExtensionsPath=;MSBUILD_EXE_PATH=" />
+  </Target>
 </Project>
