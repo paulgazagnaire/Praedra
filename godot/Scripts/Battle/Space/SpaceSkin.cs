@@ -23,7 +23,7 @@ sealed partial class SpaceSkin : SubViewport
         void Swap(string was, string now) { int at = c.IndexOf(was, StringComparison.Ordinal); if (at < 0 || c.IndexOf(was, at + 1, StringComparison.Ordinal) >= 0) throw new InvalidOperationException("PlanetLive.gdshader has changed, SpaceSkin does not find this any more: " + was); c = c[..at] + now + c[(at + was.Length)..]; }
         Swap(Shade, Shade.Replace("float gFlat)", "float gFlat, out vec3 skin, out vec3 slope, out vec3 shines, out vec4 sky)")); Swap(Known, "  skin = albedo; slope = n; shines = emis; sky = vec4(cloudD, cloudS, cirD, shine);\n" + Known);
         Swap(Step, "  float e = finer;\n"); Swap(Plans, "  float gg = 0.0;\n"); /* no street plans: from here a planned city is a chessboard */ Swap(Layers, "int OCT(int n) { return n + 2; }"); Swap(Ridges, Ridges.Replace("i < 6", "i < 8")); int end = c.IndexOf(Main, StringComparison.Ordinal); if (end < 0) throw new InvalidOperationException("PlanetLive.gdshader has changed: no " + Main);
-        c = c[..end] + GD.Load<Shader>("res://Scripts/Battle/Space/space_skin.gdshader").Code.Split("// ---- from here\n")[1]; const string mark = "uniform vec2 uRes;\n"; return _code = c.Replace(mark, mark + "uniform float finer;\n");
+        c = c[..end] + GD.Load<ShaderInclude>("res://Scripts/Battle/Space/space_skin.gdshaderinc").Code.Split("// ---- from here\n")[1]; const string mark = "uniform vec2 uRes;\n"; return _code = c.Replace(mark, mark + "uniform float finer;\n");
     }
 
     readonly ShaderMaterial _mat; readonly ColorRect _canvas;

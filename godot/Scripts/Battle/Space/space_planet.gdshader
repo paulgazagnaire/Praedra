@@ -23,7 +23,7 @@ uniform sampler2D ring_map : filter_linear_mipmap, repeat_enable; uniform vec3 t
 // Its towns lamp by lamp: a lamp to a cell, a point of the screen in size, and the cells always so wide that lamps stand apart, near and far. How many burn says the picture of the lights. x: light, y: how white it is
 vec2 lamp_grid(vec2 u, float cells, float px) {
 	vec2 g = u * cells, c = floor(g), all = vec2(0.0); uvec3 v = uvec3(uint(c.x + 4096.0), uint(c.y + 4096.0), uint(cells)) * uvec3(1664525u) + uvec3(1013904223u); v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> uvec3(16u); v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; vec3 h = vec3(v & uvec3(0xffffu)) / 65535.0;
-	vec2 at = 0.14 + 0.72 * h.xy; vec4 t = textureLod(cover, (c + at) / cells, 1.0); float much = t.b * t.b * 2.0;
+	vec2 at = 0.14 + 0.72 * h.xy; vec4 t = textureLod(cover, (c + at) / cells, 0.5); float much = t.b * t.b * 2.0; much *= 0.35 + 0.65 * smoothstep(0.1, 0.7, much);
 	float on = smoothstep(h.z - 0.10, h.z + 0.10, min(much * 0.95, 0.95) - 0.04), near = length(g - c - at) / (cells * px);
 	float big = fract(h.z * 7.13 + h.x); return vec2(on * smoothstep(1.25, 0.30, near) * (0.35 + 2.3 * big * big * big) * (0.45 + 0.75 * min(much, 1.3)), t.a);
 }
@@ -109,7 +109,7 @@ void fragment() {
 	if (towns > 0.0) { float t = textureLod(ground, u * 7.3 + 0.17, 0.0).a; c += vec3(1.0, 0.86, 0.60) * towns * smoothstep(0.56, 0.66, t) * smoothstep(0.02, -0.12, nl) * 0.30 * g.r; }
 #ifdef HOME
 	vec2 lit = lamps_at(u); float glow = cl.b * cl.b * 2.0; vec3 pale = vec3(1.0, 0.95, 0.88);
-	vec3 shines = (mix(lamp, pale, smoothstep(0.25, 0.75, max(cl.a, 0.25 * lit.x))) * lit.x * 1.25 + lamp * glow * 0.035) * lamps * smoothstep(0.10, -0.08, nl);
+	vec3 shines = (mix(lamp, pale, smoothstep(0.25, 0.75, max(cl.a, 0.25 * lit.x))) * lit.x + lamp * glow * 0.035 + mix(lamp, pale, 0.5) * smoothstep(0.55, 1.7, glow) * 0.22) * lamps * smoothstep(0.10, -0.08, nl);
 	shines = mix(shines, mix(vec3(0.20, 0.016, 0.010), vec3(0.95, 0.80, 0.52), smoothstep(0.45, 1.25, glow)) * glow * 0.45, lava); c += shines; // lava: dark red where it cools, pale yellow in the middle
 #endif
 	float a = disc * (1.0 - lost * smoothstep(0.12, -0.30, nl) * smoothstep(0.25, 1.0, off));
