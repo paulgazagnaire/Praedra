@@ -1094,13 +1094,12 @@ internal sealed class Planner
 
         // the first time the better side; after that it stays on its side as long as that way is free, and turns back only when it is not. From a crawl both
         // sides cost the same: then the way counts to which its nose already points
-        bool crawls = side == 0 || Crawls(s.Q);
+        bool keeps = side != 0 && s.Q.KeepsSide, crawls = side == 0 || !keeps && Crawls(s.Q);
         int least = stands ? WorthLeaving : ShortestRound;
-        if (s.Attack.Flow != 0) side = s.Attack.Flow; else if (side == 0) side = 1;
-        if (s.Attack.Flow != 0) crawls = false;
+        if (s.Attack.Flow != 0 && !keeps) { side = s.Attack.Flow; crawls = false; } else if (side == 0) side = 1;
         foreach (var (to, back, only) in crawls ? new[] { (side, 0, false), (-side, 0, false), (side, 1, true), (side, 2, true) } : new[] { (side, 0, false), (side, 1, true), (side, 2, true), (-side, 0, true) })
         {
-            if (only && free) break;
+            if (only && free || keeps && to != side && s.Best != null) break;
             foreach (int share in near) { free |= RoundTrial(s, new Rounder(s.Q.Class, _p, s.Q.EngineHits, WayOf(s.Q), to, share, back, s.Q.Burners), least); yield return true; }
         }
         // boxed in: any wide way round is better than a stop
@@ -1140,9 +1139,9 @@ internal sealed class Planner
             if (k % 5 != 0) continue;
             int fire = Fire(c, m, target.Class, target.At(k + 1));
             if (fire == 0) continue;
-            if (m.Speed >= c.TopSpeed / 2) fire += thrust.Main == 0 && thrust.Jet == 0 ? DarkWorth : FastWorth;
             shot = k; fires = true;
-            if (k < SoonTicks) soon += fire * (SoonTicks - k);
+            if (k < SoonTicks) soon += SoonTicks - k;
+            if (m.Speed >= c.TopSpeed / 2) fire += thrust.Main == 0 && thrust.Jet == 0 ? DarkWorth : FastWorth;
             score += fire * (RoundTicks - k);
         }
         if (s.Stays > 0 && k - shot > SilentTicks) { k = shot; _frames.RemoveRange(k, _frames.Count - k); _burners.RemoveRange(k, _burners.Count - k); } // no further than to where its guns fall silent for long
@@ -1162,7 +1161,7 @@ internal sealed class Planner
     // ---- a ship that can fire stays and turns. rule: m7-space-battle §10.11
 
     private const int SoonTicks = 600;         // what counts is the fire of the next minute, the sooner the more
-    private const int LeavesPercent = 75;      // of the fire it would give from where it is: a way round that gives less in that minute is not flown
+    private const int LeavesPercent = 85;      // of the fire it would give from where it is: a way round that gives less in that minute is not flown
     private const int SilentTicks = 400;       // nor one on which its guns are silent for longer than this in one go
 
     private const int FarWorth = 3, GoodWorth = 4, FastWorth = 1, DarkWorth = 2; // what half a second counts with the flank on the target: from afar and in good range; more at speed, most with dark engines
@@ -1197,9 +1196,24 @@ internal sealed class Planner
             Flight.Move(ref m, thrust, top);
             Flight.Swing(q.Class, ref m, nose);
             if (!look.Safe(m, k + 1)) break;
-            if (k % 5 == 0) soon += Fire(q.Class, m, target.Class, target.At(k + 1)) * (SoonTicks - k);
+            if (k % 5 == 0 && Fire(q.Class, m, target.Class, target.At(k + 1)) > 0) soon += SoonTicks - k;
         }
         return soon;
+    }
+
+    /// <summary>What a side-on ship fires in the next two minutes on this plan from its frame <paramref name="from"/> on, the sooner the more; when the plan is over it lies there and turns.</summary>
+    public long Shells(SpaceClass c, Plan plan, int from, Mover target)
+    {
+        long sum = 0;
+        for (int k = 0; k < RoundTicks; k += 5)
+        {
+            int at = from + k;
+            var m = plan.Frames[Math.Clamp(at, 0, plan.Frames.Length - 1)].M;
+            var t = target.At(k);
+            if (at >= plan.Frames.Length + c.QuarterTicks) m.H = SpaceMath.Wrap((long)SpaceMath.Direction(t.Xmm - m.Xmm, t.Ymm - m.Ymm) + SpaceMath.QuarterTurn);
+            sum += Fire(c, m, target.Class, t) * (RoundTicks - k);
+        }
+        return sum;
     }
 
     /// <summary>The nearer flank: how far its nose is held off the target.</summary>
