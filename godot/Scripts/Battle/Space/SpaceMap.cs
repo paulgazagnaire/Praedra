@@ -103,6 +103,8 @@ public sealed class SpaceSeen
     /// <summary>Metres across the picture in its middle, degrees round the field, the place it looks at.</summary>
     public float Across { get; internal set; } public float Turn { get; internal set; } public Vector3 Look { get; internal set; }
     public SunLook Sun { get; init; } public GasLook Gas { get; init; }
+    /// <summary>The picture's size in pixels, and pixels in one of its dots (<see cref="SpaceDots"/>).</summary>
+    public Vector2 Pixels { get; internal set; } = new(1920, 1080); public float Dot { get; internal set; } = 2;
     /// <summary>The field's radius in metres, and whether this is the wide field (<see cref="SpaceMap.WidePlaces"/>).</summary>
     public float Radius { get; init; } public bool Wide { get; init; }
     /// <summary>Everything solid of the place, where it stands now.</summary>

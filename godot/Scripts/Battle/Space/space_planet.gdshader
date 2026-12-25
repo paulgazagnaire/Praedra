@@ -14,6 +14,7 @@ uniform vec3 air = vec3(0.4, 0.55, 0.52);
 uniform float air_wide = 1.0;
 uniform vec3 dusk = vec3(0.37, 0.06, 0.045);
 uniform float bright = 1.0;
+uniform float dusk_wide = 0.32;
 uniform float towns = 0.0;
 uniform float dot_size = 2.0;
 #ifdef RING
@@ -58,7 +59,7 @@ void fragment() {
 	vec3 n = normalize(near - d * h);
 	vec2 u = on_map(n);
 	vec4 g = texture(ground, u);
-	float nl = dot(n, sun_dir), day = smoothstep(-0.05, 0.32, nl) * (0.30 + 0.70 * clamp(nl * 1.15, 0.0, 1.0));
+	float nl = dot(n, sun_dir), day = smoothstep(-0.05, dusk_wide, nl) * (0.30 + 0.70 * clamp(nl * 1.15, 0.0, 1.0));
 	vec3 light = sun_colour * 2.3 * bright;
 	vec3 c = g.rgb * g.rgb; float slope = mix(1.0, g.a * 2.0, 0.9);
 #ifdef LAVA
