@@ -42,6 +42,48 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
         Marks = Marks.Select(m => m with { X = Out(m.X), Y = Out(m.Y) }).ToImmutableArray(), // it goes out with its body; guns reach no further there
     };
 
+    /// <summary>How far the place is turned to the right, seen from above, in degrees: 0, 90, 180 or 270. <see cref="Mirrored"/>: left and right had changed sides before. rule: 78-the-campaign-fights §The rules 10</summary>
+    public int Turn { get; private init; }
+    public bool Mirrored { get; private init; }
+
+    /// <summary>
+    /// The same place as another system has it. The rocks and the gas turn, the fleets stay: start 0 is always the one whose bows point to 0 degrees, start 1 the one opposite. Turned halfway round, each
+    /// fleet stands where the other one stood; turned a quarter, there is no start in the place's own data, and both stand on the middle line, as far out as ever. rule: 78-the-campaign-fights §The rules 10
+    /// </summary>
+    public SpaceGround Turned(int degrees, bool mirrored)
+    {
+        if (degrees is not (0 or 90 or 180 or 270)) throw new ArgumentException($"A place turns by 0, 90, 180 or 270 degrees, not by {degrees}.");
+        if (Turn != 0 || Mirrored) throw new InvalidOperationException($"'{Id}' is turned or mirrored already.");
+        if (degrees == 0 && !mirrored) return this;
+        (long X, long Y) To(long x, long y)
+        {
+            if (mirrored) x = -x;
+            return degrees switch { 90 => (y, -x), 180 => (-x, -y), 270 => (-y, x), _ => (x, y) };
+        }
+        SpaceShape Round(SpaceShape s) => s with { Circles = s.Circles.Select(c => To(c.X, c.Y) is var (x, y) ? new Circle(x, y, c.R) : c).ToImmutableArray(), Look = Moved(s.Look, To), InWide = s.InWide is { } far ? To(far.X, far.Y) : null };
+        SideStart Start(int k)
+        {
+            var own = Sides[degrees == 180 ? 1 - k : k];
+            var (x, y) = degrees is 0 or 180 ? To(own.X, own.Y) : (0, own.Y);
+            return new SideStart(x, y, Sides[k].Heading);
+        }
+        return this with
+        {
+            Turn = degrees, Mirrored = mirrored, Rocks = Rocks.Select(Round).ToImmutableArray(), Gas = Gas.Select(Round).ToImmutableArray(), Sides = ImmutableArray.Create(Start(0), Start(1)),
+            // it goes round with its body. Halfway round it lies before the other fleet: a fight about a place is not to be turned like that. rule: m7-space-battle §31.9
+            Marks = Marks.Select(m => To(m.X, m.Y) is var (x, y) ? m with { X = x, Y = y } : m).ToImmutableArray(),
+        };
+    }
+
+    /// <summary>The point a rock is drawn at goes with it. What the rock itself looks like from the other side is the screen's business: it reads <see cref="Turn"/> and <see cref="Mirrored"/>.</summary>
+    private static string? Moved(string? look, Func<long, long, (long X, long Y)> to)
+    {
+        if (look == null || JsonNode.Parse(look) is not JsonObject o || o["at"] is not JsonArray { Count: 3 } at) return look;
+        var (x, y) = to(Whole(at[0]), Whole(at[1]));
+        o["at"] = new JsonArray(x, y, at[2]!.DeepClone());
+        return o.ToJsonString();
+    }
+
     /// <summary>The place as two fleets find it: the wide field as soon as a ship of the size huge fights. rule: m7-space-battle §20.2</summary>
     public SpaceGround For(IEnumerable<SpaceFleet> fleets, SpaceData data) => fleets.Any(f => f.Ships.Any(s => data[s.Class].Size == SizeClass.Huge)) ? Wide : this;
 
