@@ -272,8 +272,8 @@ public class SpaceGroundTests
     {
         long Apart(SpaceGround g) => SpaceMath.Length(g.Sides[0].X - g.Sides[1].X, g.Sides[0].Y - g.Sides[1].Y) / M;
         long At(string one, string two, int attacker) => Apart(Shallows.For(SpaceFleet.Parse(one), SpaceFleet.Parse(two), attacker, Real));
-        // the Mender's 4.0 km reach the Writ, 2 km ahead of the Decree; the Decree flies 70 m/s for 60 s
-        Assert.InRange(At("Decree+Writ", "Mender+Dodger*2", 0), 10_150, 10_250);
+        // the Mender's 4.0 km reach the Writ, 2 km ahead of the Decree; the Decree flies 80.5 m/s for 60 s (70 and 15 of 100 on top, Paul 2026-12-25)
+        Assert.InRange(At("Decree+Writ", "Mender+Dodger*2", 0), 10_780, 10_880);
         Assert.InRange(At("Decree+Writ", "Mender+Dodger*2", 1), At("Decree+Writ", "Mender+Dodger*2", 0) + 100, 12_600); // the Mender is the faster one of the two
         Assert.InRange(At("Decree*2+Statute", "Shiv+Grudge+Wasp*3", 0) - At("Decree*2+Statute", "Shiv+Grudge+Wasp*2", 0), 1_499, 1_501);
         Assert.InRange(At("Bond", "Barge", -1), 7_499, 7_501);
