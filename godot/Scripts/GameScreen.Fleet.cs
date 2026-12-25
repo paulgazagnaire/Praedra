@@ -21,7 +21,7 @@ public partial class GameScreen
     string WhereIs(Fleet f)
     {
         if (S.PursuitOf(f) is { } chase && f.At == null)
-            return $"Pursuing the enemy to {chase.To}, arriving day {chase.ArrivalDay}. They cannot leave before then.";
+            return $"Chasing the enemy to {chase.To}, arriving day {chase.ArrivalDay}. They cannot leave before then.";
         if (S.HuntOf(f.Id) is { } hunt)
             return $"At {f.At}. Its jump drives are hot and the enemy is after it: it cannot leave before day {hunt.ArrivalDay}.";
         if (f.Transit is { } t && f.At == null)

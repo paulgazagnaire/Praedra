@@ -25,7 +25,8 @@ internal static partial class SpaceCmd
         --ground is a place of data/design/space-maps instead of a scene, --fleets who meets there: the first fleet stands at start 0. A ship may start hurt,
         Mandate:40 has 40% of its hull left. --attacker is hand, collective or none.
         --orders gives some ships their orders by hand, from a second of the battle on: 0:0:keepaway:2,30:1:field:on lets ship 0 attack ship 2 from far off and ship 1 switch its field on after
-        30 s. What: attack, keepaway, frombehind, hold, escort (each with a ship), field (on, off, self), retreat, stop.
+        30 s. What: attack, keepaway, frombehind, hold, escort (each with a ship), field (on, off, self), contact (the number of one), retreat, stop, passive;
+        or for several ships at once line, column or wedge and a place in metres: 0:0+1+2:line:0;3000.
         space fights fights many battles from slightly different starts and prints who won, how long they took, laps, slowed attacks and the slowest tick
         (true only with --threads 1).
         space pick looks for a new exact start of the first fight a player gets (five-wasps) among so many other starts, the first with the number --seed,

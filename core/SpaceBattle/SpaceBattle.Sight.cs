@@ -98,6 +98,7 @@ public sealed partial class SpaceBattle
             // a mark goes when its place is seen and nobody is there. rule: m7-space-battle §13.6
             for (int i = 0; i < _ships.Length; i++)
                 if (_marks[side][i].Shown && _ships.Any(s => !s.Gone && s.Side == side && Sight.Sees(eyes[s.Id], _marks[side][i].M.Xmm, _marks[side][i].M.Ymm))) _marks[side][i].Shown = false;
+            if (fog) Listen(side, eyes);
         }
     }
 
