@@ -28,11 +28,11 @@ public partial class SpaceCommand
     /// <summary>In every picture: what stands on each of them now.</summary>
     void Lists()
     {
-        float points = GetWindow().Size.X / Math.Max(1, Wide.X), dt = _step; bool there = !Over && _page == null && !Opening; _side = null; if (there && _overPanel && _ship.At(Pointer) is { Name: "side" } side) _side = (Rules.GunArc)side.Of;
+        float points = GetWindow().Size.X / Math.Max(1, Wide.X), dt = _step; bool there = !Over && _page == null && !Opening && !_films; _side = null; if (there && _overPanel && _ship.At(Pointer) is { Name: "side" } side) _side = (Rules.GunArc)side.Of;
         _rowOver = there && _overPanel && _fleet.At(Pointer) is { Name: "ship" } row ? row.Of : -1; _onTop = there && _balance.At(Pointer) is { Name: "clock" or "help" };
         ShowFace(dt, points); Stars();
-        _fleet.Tell(there, dt, points, WriteFleet); _balance.Tell(_page == null && !Opening && _card is not { Visible: true }, dt, points, WriteBalance); _ship.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteShip); _orderBar.Tell(there && (Watching || _chosen.Any(i => _view.Ship(i) != null)), dt, points, WriteBar);
-        LayNews(); _wire.Tell(_news.Count > 0 && _page == null && !Opening, dt, points, WriteNews); var foe = there ? FoeShown() : -1; if (foe >= 0) _foeShown = foe; _foe.Tell(foe >= 0, dt, points, WriteFoe); var tag = there ? AtPointer() : null; _tagSays = tag is var (verb, rest, _) ? $"{verb} {rest}".Trim() : ""; _tag.Tell(tag != null && Speaks(tag.Value), _tag.On ? dt : 1, points, p => WriteTag(p, tag.Value)); _ringPane.Tell(MenuUp, 1, points, WriteMenu); ShineThrough(); _shade.Lay(points);
+        _fleet.Tell(there, dt, points, WriteFleet); _balance.Tell(_page == null && !Opening && !_films && _card is not { Visible: true }, dt, points, WriteBalance); _ship.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteShip); _orderBar.Tell(there && (Watching || _chosen.Any(i => _view.Ship(i) != null)), dt, points, WriteBar);
+        LayNews(); _wire.Tell(_news.Count > 0 && _page == null && !Opening && (!_films || _clock < NewsStays), dt, points, WriteNews); var foe = there ? FoeShown() : -1; if (foe >= 0) _foeShown = foe; _foe.Tell(foe >= 0, dt, points, WriteFoe); var tag = there ? AtPointer() : null; _tagSays = tag is var (verb, rest, _) ? $"{verb} {rest}".Trim() : ""; _tag.Tell(tag != null && Speaks(tag.Value), _tag.On ? dt : 1, points, p => WriteTag(p, tag.Value)); _ringPane.Tell(MenuUp, 1, points, WriteMenu); ShineThrough(); _shade.Lay(points);
     }
 
     /// <summary>A button of the mouse on one of them.</summary>

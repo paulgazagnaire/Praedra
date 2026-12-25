@@ -10,7 +10,7 @@ namespace PraedraViewer.Battle.Space;
 // It changes nothing, it takes no click, and whoever misses it has missed nothing: what counts stands in the news. Who they are and what they say: Rules.SpaceLeaders. rule: m7-space-battle §28.5
 public partial class SpaceCommand
 {
-    const float FaceStays = 4, FaceBeside = 3, FaceEvery = 20, FaceWaits = 4, GraveWaits = 15, FaceRests = 0.35f, FaceSettles = 0.3f; // seconds of the player: a line; the player's own Admiral, once the camera has come to rest over his ships; from one line to the next; how long a line waits for its turn, and one that must not be missed; how long the pointer lies on the enemy's flagship; until the ride has begun, if there is one
+    const float FaceStays = 4, FaceBeside = 3, FaceEvery = 20, FaceWaits = 4, GraveWaits = 15, FaceRests = 0.35f, FaceSettles = 0.3f, FaceMoves = 0.8f; // seconds of the player: a line; the player's own Admiral, once the camera has come to rest over his ships; from one line to the next; how long a line waits for its turn, and one that must not be missed; how long the pointer lies on the enemy's flagship; until the ride has begun, if there is one; so long a window that has just come up may still go somewhere else
     const float FaceHigh = LeaderArt.H, FaceGap = 12, FaceWide = 216, FaceStep = 36; // points: the window, from the face to the words, the words, from one place that is tried to the next
     static readonly string[] Star5 = ["...#...", "...#...", "#######", ".#####.", "..###..", ".##.##.", ".#...#."];
 
@@ -22,7 +22,7 @@ public partial class SpaceCommand
 
     /// <summary>A window that stands now. Beside: the ship it stands at, -1 = in the place of its side; Round: on which side of that ship. Points: for as long as the pointer lies on the flagship.</summary>
     sealed record Window1(int Side, string Line, float Until, Rect2 At, int Beside = -1, int Round = -1, bool Points = false, bool Grave = false);
-    readonly record struct Wish(int Side, Rules.AdmiralMoment? Moment, string Line, float At) { public bool Grave => Moment is Rules.AdmiralMoment.Over or Rules.AdmiralMoment.Retreat; }
+    readonly record struct Wish(int Side, Rules.AdmiralMoment? Moment, string Line, float At, bool First = false) { public bool Grave => Moment is Rules.AdmiralMoment.Over or Rules.AdmiralMoment.Retreat; }
     Window1 _window; readonly List<Wish> _wishes = new(); readonly HashSet<(int, Rules.AdmiralMoment)> _spoken = new(); readonly bool[] _introduced = new bool[2]; int _spoke = -1; float _spokeAt = -99, _pointsAt; bool _began;
 
     /// <summary>Both sides' names, before the first picture.</summary>
@@ -53,17 +53,24 @@ public partial class SpaceCommand
     /// <summary>In every picture: whether one stands, and whether the next one comes. One at a time, one every twenty seconds, and nobody twice in a row, but for whoever loses the ship or orders the retreat: that waits its turn and is said.</summary>
     void ShowFace(float dt, float points)
     {
-        bool free = _faces && !Over && _page == null; if (!_began && !Opening && _fleet.On && _real > FaceSettles) { _began = true; if (free && Opens && Fought <= 0 && _view.Tick == 0 && Flag(Side) is { } own && _admirals[Side] != "") _window = new(Side, Aboard(own), _real + FaceBeside, default, own.Id); }
-        int on = _under >= 0 ? _under : _edgeOver; bool points1 = free && !Opening && on >= 0 && !Yours(on) && _view.Ship(on) is { Flagship: true } && _admirals[1 - Side] != ""; _pointsAt = points1 ? _pointsAt + dt : 0; if (_window is { Points: true } && !points1) _window = null;
-        if (_window is { } w && (!free || _real > w.Until || w.Beside >= 0 && _begun || w.Beside < 0 && !Clear(w.At, 0, false))) _window = null;
+        bool free = _faces && !Over && _page == null; if (!_began && !Opening && (_fleet.On || _films) && _real > FaceSettles) { _began = true; if (free && Opens && Fought <= 0 && (_view.Tick == 0 || Watching)) Begins(); }
+        int on = _under >= 0 ? _under : _edgeOver; bool points1 = free && !Opening && !_films && on >= 0 && !Yours(on) && _view.Ship(on) is { Flagship: true } && _admirals[1 - Side] != ""; _pointsAt = points1 ? _pointsAt + dt : 0; if (_window is { Points: true } && !points1) _window = null;
+        if (_window is { } w && (!free || _real > w.Until || w.Beside >= 0 && _begun)) _window = null;
+        if (_window is { Beside: < 0 } stands && !Clear(stands.At, 0, false)) _window = stands.Until - _real > FaceStays - FaceMoves && PlaceOf(stands.Side, stands.Line) is { } other ? stands with { At = other } : null; // hardly there, and something comes: it looks for another place
         _wishes.RemoveAll(q => !_faces || Over || _real - q.At > (q.Grave ? GraveWaits : FaceWaits)); if (free && !Opening && _window == null)
         {
-            if (_real - _spokeAt >= FaceEvery) foreach (var q in _wishes.Where(q => q.Grave || q.Moment == null || q.Side != _spoke).OrderByDescending(q => q.Grave).ThenByDescending(q => q.Moment).ThenBy(q => q.Side != Side).ToArray())
+            if (_began) foreach (var q in _wishes.Where(q => (q.First || _real - _spokeAt >= FaceEvery) && (q.Grave || q.Moment == null || q.Side != _spoke)).OrderByDescending(q => q.Grave).ThenByDescending(q => q.Moment).ThenBy(q => q.Side != Side).ToArray())
                 { if (PlaceOf(q.Side, q.Line) is not { } at) continue; _window = new(q.Side, q.Line, _real + FaceStays, at, Grave: q.Grave); _wishes.RemoveAll(o => o.Side == q.Side); _spokeAt = _real; if (q.Moment != null) _spoke = q.Side; break; }
             if (_window == null && _pointsAt > FaceRests && Flag(1 - Side) is { } theirs && PlaceOf(1 - Side, Aboard(theirs)) is { } there) _window = new(1 - Side, Aboard(theirs), float.MaxValue, there, Points: true);
         }
         if (_window is { Beside: >= 0 } b) _window = BesideOf(b) is var (at, round) ? b with { At = at, Round = round } : b.At.HasArea() ? null : b; // the camera may move under it
         _face.Tell(_window is { } shown && shown.At.HasArea(), dt / 2, points, WriteFace); _faceShade.Lay(points);
+    }
+    /// <summary>The first window: his own Admiral beside the flagship. Whoever watches a battle that nobody leads sees both, one after the other, each in the place where they speak later.</summary>
+    void Begins()
+    {
+        if (!Watching) { if (_admirals[Side] != "" && Flag(Side) is { } own) _window = new(Side, Aboard(own), _real + FaceBeside, default, own.Id); return; }
+        _wishes.Clear(); foreach (int side in new[] { Side, 1 - Side }) if (_admirals[side] != "" && Flag(side) is { } s) _wishes.Add(new(side, null, Aboard(s), _real + (side == Side ? 0 : FaceStays), true));
     }
     static Vector2 SizeOf(string name, string line) => new(LeaderArt.W + FaceGap + Broken(line, FaceWide).Append(name).Max(l => SpacePane.Wide(l)), FaceHigh);
 
@@ -84,7 +91,7 @@ public partial class SpaceCommand
     bool Clear(Rect2 at, float more, bool beside)
     {
         var frame = new Rect2(Vector2.Zero, Wide); if (!frame.Encloses(at) || at.Grow(more + 6).HasPoint(Pointer) || !beside && at.Intersects(new Rect2(Wide * 0.3f, Wide * 0.4f)) || Lies(at.Grow(more), true)) return false;
-        return !_panes.Any(p => p.On && p != _tag && p.Box.Intersects(at)) && !_edge.Any(e => e.Box.Intersects(at)) && !(_underClock.HasArea() && _underClock.Intersects(at));
+        return !Taken().Any(p => p.Intersects(at)) && !_panes.Any(p => p.On && p != _tag && p.Box.Intersects(at)) && !_edge.Any(e => e.Box.Intersects(at)) && !(_underClock.HasArea() && _underClock.Intersects(at));
     }
     /// <summary>A ship lies there, with the ring it stands in: one of the player's, or one of the enemy's.</summary>
     bool Lies(Rect2 at, bool own)
