@@ -1,3 +1,5 @@
+using Praedra.Core.Battle;
+
 namespace Praedra.Core.SpaceBattle;
 
 /// <summary>An enemy as this side knows it: as it is when it is in sight, else as it was when it was seen last. Millimetres and thousandths. rule: m7-space-battle §30.1</summary>
@@ -55,6 +57,8 @@ internal sealed class Picture
             if (!Armed(s) || s.Class.Small && s.Class.Hangar > 0) { Spent.Add(s); continue; }
             Own.Add(s); (s.Class.Small ? Small : Big).Add(s);
         }
+        // a carrier stays behind the others as long as there are others. rule: m7-space-battle §30.5
+        if (Big.Exists(s => !Carrier(s.Class))) foreach (var s in Big.FindAll(s => Carrier(s.Class))) { Big.Remove(s); Own.Remove(s); Spent.Add(s); }
         foreach (var k in _known.Values) k.Seen = false;
         foreach (var e in v.Ships)
         {
@@ -109,6 +113,10 @@ internal sealed class Picture
         }
         k.After = best;
     }
+
+    /// <summary>There to carry squadrons, not to stand in the line. rule: m7-space-battle §20.3, §30.5</summary>
+    public static bool Carrier(SpaceClass c) => c.Size is SizeClass.Small or SizeClass.Medium && c.Hangar >= CarrierFrom;
+    private const int CarrierFrom = 4;
 
     public Known? Foe(int id) => _known.GetValueOrDefault(id);
     public ShipView? Mine(int id) { foreach (var s in Own) if (s.Id == id) return s; return null; }

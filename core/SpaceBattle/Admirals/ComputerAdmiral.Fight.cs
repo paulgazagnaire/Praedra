@@ -70,7 +70,7 @@ public sealed partial class ComputerAdmiral
     private (List<ShipView> Own, List<Known> Foes, Job[] Jobs) Lay()
     {
         var own = _p.Own.ToList(); var foes = _p.Foes.ToList();
-        _table!.Set(own, foes);
+        _table!.Set(own, foes); _table.Bombers(_p.View);
         return (own, foes, own.Select(s => JobOf(s, own, foes)).ToArray());
     }
 

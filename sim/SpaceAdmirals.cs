@@ -21,6 +21,7 @@ internal static partial class SpaceCmd
             "idle" => null,
             "simple" => new SimpleEnemy(side),
             "raid" => new RaidEnemy(side),
+            "nearest" => new NearestHead(side),
             _ => throw new ArgumentException($"Unknown leader '{who}'."),
         };
     }
@@ -128,13 +129,69 @@ internal static partial class SpaceCmd
         return 0;
     }
 
+    /// <summary>Somebody who plays the game for the first time: everybody forward, everybody at the nearest enemy, the squadrons where a shield is down.</summary>
+    private sealed class NearestHead(int side) : ISpaceCommander
+    {
+        private readonly WingHead _wings = new(side);
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = new List<SpaceOrder>();
+            if (v.Tick % 10 != 0) return orders;
+            var foes = v.Ships.Where(s => s.Side != side).ToList();
+            foreach (var s in v.Ships.Where(s => s.Side == side))
+            {
+                if (s.Order?.Kind == SpaceOrderKind.Retreat) continue;
+                if (v.Helpless == side) { orders.Add(SpaceOrder.Retreat(s.Id)); continue; }
+                var near = foes.OrderBy(e => SpaceMath.Length(e.Motion.Xmm - s.Motion.Xmm, e.Motion.Ymm - s.Motion.Ymm)).ThenBy(e => e.Id).FirstOrDefault();
+                if (near != null) { if (s.Order is not { Kind: SpaceOrderKind.Attack } o || foes.All(e => e.Id != o.Target)) orders.Add(SpaceOrder.Attack(s.Id, near.Id)); }
+                else if (s.Order == null && v.Marks.FirstOrDefault() is { } m) orders.Add(SpaceOrder.Move(s.Id, (m.Motion.Xmm, m.Motion.Ymm)));
+            }
+            _wings.Think(v, orders);
+            return orders;
+        }
+    }
+
+    /// <summary>
+    /// `sim space admirals --fights all`: the fights of the game, each from many starts, with the player's side led by several players: nobody, the nearest enemy, a sensible one. Their marks:
+    /// at most 25, 30 to 55 and 60 to 85 won of 100; half of the battles over in 2 to 4 minutes, none longer than 10. rule: m7-space-battle §31.2
+    /// </summary>
+    private static void OfferedFights(SpaceData data, string dir, string which, string[] players, string enemy, int battles, ulong seed, int threads)
+    {
+        string design = Path.Combine(dir, "design");
+        var fights = SpaceFight.All(design).Where(f => !f.Fleets.IsEmpty && (which == "all" || which.Split(',').Contains(f.Id))).ToArray();
+        var all = new Bout[fights.Length * players.Length][];
+        for (int i = 0; i < all.Length; i++) all[i] = new Bout[battles];
+        Parallel.ForEach(Partitioner.Create(0, all.Length * battles, 1), new ParallelOptions { MaxDegreeOfParallelism = threads }, range =>
+        {
+            int i = range.Item1 / battles, k = range.Item1 % battles;
+            var f = fights[i / players.Length]; ulong n = seed + (ulong)k;
+            ISpaceCommander? player = Lead(players[i % players.Length], f.Side, n, data), foe = Lead(enemy, 1 - f.Side, n + 1_000_003, data);
+            all[i][k] = BoutOf(f.Scene(design, data, n), data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player);
+            if (k == battles - 1) Console.Error.WriteLine($"{f.Id} {players[i % players.Length]}");
+        });
+        for (int i = 0; i < all.Length; i++)
+        {
+            var f = fights[i / players.Length]; var b = all[i]; var t = b.Select(x => x.Ticks).Order().ToList();
+            if (i % players.Length == 0) Console.WriteLine($"{f.Id} ({f.Ground}, {(f.Side == 0 ? "Hand" : "Collective")}, worth {f.Fleets[f.Side].Worth(data)} v {f.Fleets[1 - f.Side].Worth(data)})");
+            Console.WriteLine($"   {players[i % players.Length],-8} wins {b.Count(x => x.Winner == f.Side) * 100 / battles,3}%, lost {b.Average(x => x.CostLost[f.Side]):F0} v {b.Average(x => x.CostLost[1 - f.Side]):F0}, {t[0] / 10}/{t[t.Count / 2] / 10}/{t[^1] / 10} s, "
+                + $"{string.Join(" ", b.GroupBy(x => x.Why).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}; stands over 25 s {b.Count(x => x.LongestStand > StandTicks)}; enemy {string.Join(" ", b.SelectMany(x => x.Plans[1 - f.Side].Split('>')).Where(p => p != "").GroupBy(p => p).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}; refused {b.Sum(x => x.Refused[f.Side])}/{b.Sum(x => x.Refused[1 - f.Side])}");
+        }
+    }
+
     private static int Admirals(string[] a)
     {
-        var o = Options(a, "--ground", "--pairs", "--hand", "--coll", "--leads", "--battles", "--seed", "--threads", "--data", "--list", "--ships", "--trace", "--versus", "--turned");
+        var o = Options(a, "--ground", "--pairs", "--hand", "--coll", "--leads", "--battles", "--seed", "--threads", "--data", "--list", "--ships", "--trace", "--versus", "--turned", "--fights");
         string dir = o.GetValueOrDefault("--data", Path.GetDirectoryName(DesignDir)!);
         var data = SpaceData.Load(dir);
         int battles = Whole(o, "--battles", 40), threads = Whole(o, "--threads", Environment.ProcessorCount);
         ulong first = Seed(o);
+        if (o.TryGetValue("--fights", out var which))
+        {
+            var led = o.GetValueOrDefault("--leads", "idle,nearest,hard:normal").Split(':');
+            OfferedFights(data, dir, which, led[0].Split(','), led[1], battles, first, threads);
+            return 0;
+        }
         var pairs = o.ContainsKey("--hand") ? new[] { (Hand: o["--hand"], Coll: o["--coll"]) } : o.TryGetValue("--pairs", out var some) ? some.Split(',').Select(n => Pairs[int.Parse(n)]).ToArray() : Pairs;
         if (o.TryGetValue("--versus", out var versus))
         {
@@ -197,7 +254,7 @@ internal static partial class SpaceCmd
         while (b.Result == null)
         {
             b.Step();
-            foreach (var e in b.DrainEvents()) if (e is OrderRefused r) refused[b.Ships[r.Order.Ship].Side]++;
+            foreach (var e in b.DrainEvents()) if (e is OrderRefused r) refused[(r.Order.Ship < b.Ships.Count ? b.Ships[r.Order.Ship] : b.Fighters[r.Order.Ship - b.Ships.Count]).Side]++;
             for (int side = 0; side < 2; side++)
             {
                 if (led[side] is not { } leader) continue;
