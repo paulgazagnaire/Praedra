@@ -9,7 +9,7 @@ namespace PraedraViewer.Battle.Space;
 /// <summary>The Drain: over the disc of a black hole that eats a star. Three curved arms of torn rock run from the edge into the middle of the field, and every stone is drawn out towards the hole.</summary>
 public sealed class Drain : SkyPlace
 {
-    public override string Id => "drain";
+    public override string Id => "drain"; public override bool KeepsWorld => true;
     public override string Title => "The Drain";
     public override bool Pebbles => false;
     public override string Words => "A black hole eats a star. Its fire lights everything.";

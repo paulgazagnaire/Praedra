@@ -71,9 +71,14 @@ public sealed class PlanetLook
     static void Load()
     {
         if (_all != null) return;
-        _all = new Dictionary<string, PlanetLook>(StringComparer.Ordinal);
+        lock (Reading) _all ??= ReadAll();
+    }
+    static readonly object Reading = new(); // a battle is worked out beside the window and asks for its system's planet there: nobody may see a list that is half read
+    static Dictionary<string, PlanetLook> ReadAll()
+    {
+        var all = new Dictionary<string, PlanetLook>(StringComparer.Ordinal);
         using var f = FileAccess.Open(Path, FileAccess.ModeFlags.Read);
-        if (f == null) { GD.PushWarning($"{Path}: {FileAccess.GetOpenError()}; the sector window shows no planets"); return; }
+        if (f == null) { GD.PushWarning($"{Path}: {FileAccess.GetOpenError()}; the sector window shows no planets"); return all; }
         try
         {
             var root = JsonNode.Parse(f.GetAsText())!.AsObject();
@@ -83,14 +88,15 @@ public sealed class PlanetLook
             {
                 var o = (JsonObject)b.DeepClone();
                 foreach (var (k, v) in own!.AsObject()) o[k] = v?.DeepClone();
-                _all[name] = Read(o);
+                all[name] = Read(o);
             }
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or NullReferenceException or FormatException)
         {
             GD.PushWarning($"{Path}: {e.Message}; the sector window shows no planets");
-            _all.Clear();
+            all.Clear();
         }
+        return all;
     }
 
     // JavaScript truthiness of a number or a boolean (the page keeps oOn and eOn as 0/1, a harvested copy as false)
