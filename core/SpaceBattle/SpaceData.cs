@@ -89,6 +89,8 @@ public sealed class SpaceData
 
     /// <summary>The computer admiral's numbers, by grade. rule: m7-space-battle §30.7</summary>
     public ImmutableArray<AdmiralDials> Admirals { get; private init; } = ImmutableArray<AdmiralDials>.Empty;
+    /// <summary>The numbers of a whole battle on the sand table. rule: m7-space-battle §34.3</summary>
+    public TableDials Table { get; private init; } = new();
 
     public SpaceWeapon Weapon(GunKind gun) => _weapons[(int)gun];
 
@@ -147,7 +149,7 @@ public sealed class SpaceData
             });
         }
         Fighters(CsvTable.Load(Path.Combine(design, FightersFile)), stats, statRow, guns, p, byName, Worth);
-        return new SpaceData(byName, SpaceGuns.Weapons(CsvTable.Load(Path.Combine(design, NewBattleData.TablesFile)), p), p) { Admirals = AdmiralDials.Load(design) };
+        return new SpaceData(byName, SpaceGuns.Weapons(CsvTable.Load(Path.Combine(design, NewBattleData.TablesFile)), p), p) { Admirals = AdmiralDials.Load(design), Table = TableDials.Load(design) };
     }
 
     /// <summary>

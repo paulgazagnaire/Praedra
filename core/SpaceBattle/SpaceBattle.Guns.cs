@@ -474,9 +474,7 @@ public sealed partial class SpaceBattle
             long step = Math.Max(1, s.Class.HullMilli * Data.Params.SystemRollHullPercent / 100);
             for (; s.Hull > 0 && s.HullSinceRoll >= step; s.HullSinceRoll -= step)
             {
-                long score = _rng.NextInt(0, b.HullSides - 1) + Data.Params.SystemRollHullPercent;
-                if (score > b.Above)
-                    Break(s, score <= b.ShieldGen ? SpaceSystem.ShieldGen : score <= b.Weapons ? SpaceSystem.Weapons : score <= b.HoldBeam ? SpaceSystem.HoldBeam : score <= b.Engines ? SpaceSystem.Engines : SpaceSystem.Jump, _units[s.HurtBy]);
+                if (Breaks(_rng.NextInt(0, b.HullSides - 1) + Data.Params.SystemRollHullPercent) is { } what) Break(s, what, _units[s.HurtBy]);
             }
             s.ShieldLost = s.HullLost = 0;
         }
@@ -485,6 +483,10 @@ public sealed partial class SpaceBattle
 
     /// <summary>Today's roll, from the older battle's own numbers.</summary>
     private static readonly (int ShieldSides, int HullSides, int Above, int ShieldGen, int Weapons, int HoldBeam, int Engines) Rolls = TodaysRolls();
+
+    internal static int HullSides => Rolls.HullSides;
+    /// <summary>What breaks with this score; null = nothing.</summary>
+    internal static SpaceSystem? Breaks(long score) => score <= Rolls.Above ? null : score <= Rolls.ShieldGen ? SpaceSystem.ShieldGen : score <= Rolls.Weapons ? SpaceSystem.Weapons : score <= Rolls.HoldBeam ? SpaceSystem.HoldBeam : score <= Rolls.Engines ? SpaceSystem.Engines : SpaceSystem.Jump;
 
     private static (int, int, int, int, int, int, int) TodaysRolls()
     {

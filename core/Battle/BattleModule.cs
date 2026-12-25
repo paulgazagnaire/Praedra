@@ -460,7 +460,7 @@ public sealed class BattleModule
         };
         if (CampaignFight.Unguarded(units, Places.Data) is { } lost) return lost.Write(units);
         var fight = CampaignFight.Of(units, Places);
-        return fight.Outcome(SpaceFighter(fight)).Write(units);
+        return (fight.IsForTable(Params.SpaceTable) ? fight.AtOnce() : fight.Outcome(SpaceFighter(fight))).Write(units);
     }
 
     private IEnumerable<string> ShipsAt(string system, Side side) => State.Fleets.Values.Where(f => f.At == system && f.Side == side).SelectMany(f => f.Ships).Select(id => E.Objects[id].Class);
