@@ -99,6 +99,7 @@ HidingTicks,900,Admiral,"m7-space-battle §27.1 (77-ground-and-specials G: 90 se
 FrontMps,50,Admiral,"m7-space-battle §27.2 (77-ground-and-specials G: 500 m every 10 seconds)"
 FrontOutsideM,1500,Admiral,"m7-space-battle §27.2 (2026-12-25: it begins so far outside the field, 30 seconds before it takes anybody)"
 AdmiralStep,4,Today,"m7-space-battle §28.2 (AdmiralFighterStep of the campaign battle; 77-ground-and-specials I: for all guns of the side)"
+FightAdmirals,off,Admiral,"m7-space-battle §28.5 (79-the-admiral-has-a-face: step one is faces and words; on: both Admirals of a fight bring their leadership from the campaign)"
 FormationPacePercent,95,DEFAULT,"m7-space-battle §25.3 (77-ground-and-specials E: the speed of the slowest; what is left takes out small differences)"
 BeamSizePercent,200,Admiral,"m7-space-battle §22.1 (77-ground-and-specials C: never a ship twice its own size)"
 FightsOn,on,Admiral,"m7-space-battle §9 (63-attack-orders 4; off: a ship whose target is gone holds its place)"
