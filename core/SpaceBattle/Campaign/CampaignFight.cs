@@ -154,7 +154,9 @@ public sealed partial class CampaignFight
             var scene = SpaceScene.InChase(ground, armed, runs, attacker, apart, number, data);
             scene = scene with { Ships = scene.Ships.Select((s, i) => i < armed.Ships.Length ? s : s with { Heading = SpaceMath.Wrap(s.Heading + SpaceMath.HalfTurn) }).ToImmutableArray() };
             var there = SpaceBattle.Create(scene, data, number);
-            long least = there.Ships.Take(armed.Ships.Length).SelectMany(f => there.Ships.Skip(armed.Ships.Length).Where(o => there.CanHurt(f, o, false)).Select(o => SpaceMath.Length(f.Motion.Xmm - o.Motion.Xmm, f.Motion.Ymm - o.Motion.Ymm))).Min();
+            var pairs = there.Ships.Take(armed.Ships.Length).SelectMany(f => there.Ships.Skip(armed.Ships.Length).Select(o => (From: f, To: o))).ToList();
+            if (pairs.Any(p => there.CanHurt(p.From, p.To, false))) pairs.RemoveAll(p => !there.CanHurt(p.From, p.To, false)); // else it is their squadrons that can: they come from any of their ships
+            long least = pairs.Min(p => SpaceMath.Length(p.From.Motion.Xmm - p.To.Motion.Xmm, p.From.Motion.Ymm - p.To.Motion.Ymm));
             if (Math.Abs(least - wanted) < off) (off, best) = (Math.Abs(least - wanted), scene);
             apart = Math.Max(0, apart + (wanted - least) * (tries < Nearer / 2 ? 2 : 1) / 2); // another distance may lead to another place: smaller steps after a while
         }

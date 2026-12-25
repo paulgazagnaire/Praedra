@@ -476,6 +476,23 @@ public class CampaignBattleTests
         static Praedra.Core.SpaceBattle.SpaceBattle Ticked(Praedra.Core.SpaceBattle.SpaceBattle b) { b.Step(); return b; }
     }
 
+    // m7-campaign-battles CB45: any two ships make a battle, whole, without a generator or without a gun, with squadrons and without, also where nothing but the squadrons of one can hurt the other
+    [Fact]
+    public void CB45_AnyTwoShipsMakeABattle()
+    {
+        var classes = Places.Data.Classes.Where(c => c.Fighter == null).ToList(); int runs = 0;
+        foreach (var hand in classes.Where(c => c.Side == 0))
+            foreach (var collective in classes.Where(c => c.Side == 1))
+                for (int k = 0; k < 9; k++)
+                {
+                    BattleUnit Hurt(SpaceClass c, int how) => how switch { 0 => Unit(c.Name), 1 => Unit(c.Name, 0, 1, 4), _ => Unit(c.Name, 0, 1, 0, 4) };
+                    var a = Hurt(hand, k / 3); var b = Hurt(collective, k % 3); var there = new List<BattleUnit> { a, b };
+                    if (hand.Hangar > 0) there.Add(Unit("Thresher", a.ObjectId)); if (collective.Hangar > 0) there.Add(Unit("Ox", b.ObjectId));
+                    if (CampaignFight.Of(Force(there.ToArray()) with { Defender = k % 2 }, Places).Scene.Runs >= 0) runs++;
+                }
+        Assert.True(runs > 100, $"{runs}");
+    }
+
     // m7-campaign-battles CB34: whoever had no weapon to begin with does not get away by lying there; and with nobody armed, or both, the battle starts as it did
     [Fact]
     public void CB34_LyingThereIsNoWayOut()

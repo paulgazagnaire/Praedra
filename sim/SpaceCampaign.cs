@@ -72,8 +72,13 @@ internal static class SpaceCampaign
                 default: throw new ArgumentException($"space campaign: '{key}'?\n{Usage}");
             }
         }
-        var done = new ConcurrentBag<Game>();
-        Parallel.ForEach(seeds.SelectMany(s => rules.Select(r => (s, r))), new ParallelOptions { MaxDegreeOfParallelism = jobs }, k => { var g = Play(k.s, k.r, days, level, table, beside, handIn); done.Add(g); Console.Error.WriteLine($"{Row(g)}"); });
+        var done = new ConcurrentBag<Game>(); int broken = 0;
+        Parallel.ForEach(seeds.SelectMany(s => rules.Select(r => (s, r))), new ParallelOptions { MaxDegreeOfParallelism = jobs }, k =>
+        {
+            // a game that breaks is told, and the others go on: the hunt for such games is half of what this is for
+            try { var g = Play(k.s, k.r, days, level, table, beside, handIn); done.Add(g); Console.Error.WriteLine($"{Row(g)}"); }
+            catch (Exception e) { Interlocked.Increment(ref broken); Console.Error.WriteLine($"{k.s} {k.r}: BROKEN, {e}"); }
+        });
         Console.WriteLine($"level {level}, {days} days at most; ships and squadrons lost: Hand/Collective\n{"game",-10} {"ends",-18} {"worlds H/C",-11} {"battles",7} {"ships lost",-10} {"squadrons",-10} {"won H/C",-8} {"left H/C",-8} {"undecided",9} {"hunts",-7} {"s",6} {"of it battles",8}");
         foreach (var g in done.OrderBy(g => g.Seed).ThenBy(g => g.Rules)) Console.WriteLine(Row(g));
         foreach (var r in rules)
@@ -109,7 +114,8 @@ internal static class SpaceCampaign
             if (csv != null) { File.WriteAllLines(csv, two.Select(p => p.Text).Prepend("place,hand,collective,reason,winner,lost,gone,squadrons,hull,seconds,table winner,lost,gone,squadrons,hull,seconds")); return 0; }
         }
         if (csv != null) File.WriteAllLines(csv, done.OrderBy(g => g.Seed).SelectMany(g => g.Real.Select(b => string.Create(CultureInfo.InvariantCulture, $"{g.Seed},{b.Text},{b.Ticks / 10},{b.Ms:F0}"))).Prepend("seed,day,system,hand,collective,attacker,runs,winner,reason,left,seconds,ms"));
-        return 0;
+        if (broken > 0) Console.WriteLine($"{broken} games broken, see above");
+        return broken > 0 ? 1 : 0;
 
         static string Row(Game g) => $"{g.Seed + " " + g.Rules,-10} {(g.Winner is { } w ? $"{w} on day {g.Day}" : $"open on day {g.Day}"),-18} {g.Hand + "/" + g.Collective,-11} {g.Battles,7} {string.Join("/", g.ShipsLost),-10} {string.Join("/", g.SquadronsLost),-10} "
             + $"{string.Join("/", g.Won),-8} {string.Join("/", g.Ran),-8} {g.Even,9} {g.Caught + "/" + g.Pursuits,-7} {g.Seconds,6:F0} {g.Real.Sum(b => b.Ms) / 1000,8:F0}  {g.Hash}{(g.Waited > 0 ? $", waited on {g.Waited} days, {g.Unforeseen} of them not foreseen in the morning" : "")}";
