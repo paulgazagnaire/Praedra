@@ -220,7 +220,7 @@ public class CampaignBattleTests
         Assert.Empty(odd);
     }
 
-    // m7-campaign-battles CB12: a game saved in the middle goes on the same, with the ruleset it was begun with; the harvester's battles stay with New until it can fly
+    // m7-campaign-battles CB12: a game saved in the middle goes on the same, with the ruleset it was begun with
     [Fact]
     public void CB12_SavedInTheMiddle()
     {
@@ -232,6 +232,42 @@ public class CampaignBattleTests
         for (int i = 0; i < 3; i++) { host.Game.Step(); twin.Game.Step(); }
         Assert.NotEmpty(host.Game.Events.OfType<Praedra.Core.Battle.BattleEnded>());
         Assert.Equal(GameSave.StateHash(host.Game), GameSave.StateHash(twin.Game));
-        Assert.False(Places.Knows(EconomyModule.HarvesterClass));
+    }
+
+    // m7-campaign-battles CB17: the harvester never comes on the field: its guard fights, and it stands or falls with them; its own squadrons fly with the guard
+    [Fact]
+    public void CB17_TheHarvesterAndItsGuard()
+    {
+        BattleUnit Harvester() => new() { ObjectId = Interlocked.Increment(ref _next), Side = Side.Hand, Class = Fleets.World.Ships.Value[EconomyModule.HarvesterClass], IsCapital = true, HullMax = 25_000, Hull = 25_000 };
+        (CampaignForce Force, CampaignFight Fight, CampaignOutcome Outcome, BattleUnit Harvester, BattleUnit Aboard) Fought(string guard, params string[] foes)
+        {
+            var h = Harvester(); var aboard = Unit("Sickle", h.ObjectId);
+            var f = Force(new[] { h, Unit(guard), aboard }.Concat(foes.Select(c => Unit(c))).ToArray()); var fight = CampaignFight.Of(f, Places);
+            return (f, fight, fight.Outcome(fight.Fight(AdmiralGrade.Normal)), h, aboard);
+        }
+        var won = Fought("Mandate", "Mule");
+        Assert.Equal(new[] { "Mandate", "Mule" }, won.Fight.Scene.Ships.Select(s => s.Class));
+        Assert.Equal(-1, Assert.Single(won.Fight.Scene.Squadrons).Carrier);
+        UnitAfter Of(CampaignOutcome o, BattleUnit u) => o.Units.Items.Single(a => a.Unit == u.ObjectId);
+        Assert.Equal((25_000, false, null), (Of(won.Outcome, won.Harvester).Hull, Of(won.Outcome, won.Harvester).Left, Of(won.Outcome, won.Harvester).Loss));
+        Assert.Equal(won.Harvester.ObjectId, Of(won.Outcome, won.Aboard).Carrier);
+        var lost = Fought("Bond", "Rake", "Rake"); // the Bond runs or dies: either way nobody is left with the harvester
+        Assert.Equal(UnitLossReason.Combat, Of(lost.Outcome, lost.Harvester).Loss);
+        Assert.Equal(BattleOutcome.Victorious, lost.Outcome.Write(lost.Force).CollectiveOutcome);
+    }
+
+    // m7-campaign-battles CB18: without a guard there is no battle: an enemy warship destroys it, a troop ship does nothing to it
+    [Theory]
+    [InlineData("Wasp", true)]
+    [InlineData("Mule", false)]
+    public void CB18_TheHarvesterAlone(string foe, bool lost)
+    {
+        var w = World();
+        w.Fleets.SetOwner("B", Side.Hand);
+        w.Fleets.AddFleet(Side.Hand, "harvester", new[] { EconomyModule.HarvesterClass }, "B"); w.Fleets.AddFleet(Side.Collective, "foe", new[] { foe }, "B");
+        w.Run();
+        Assert.Equal(lost ? 1 : 0, w.Events<UnitDestroyed>().Count);
+        Assert.Equal(lost ? 1 : 0, w.Events<Praedra.Core.Battle.BattleEnded>().Count(e => e.Result is { Hand: BattleOutcome.Annihilated, Collective: BattleOutcome.Victorious, Seconds: 0 }));
+        Assert.Equal(lost ? 1 : 0, w.Game.Rng.Draws);
     }
 }

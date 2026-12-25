@@ -187,7 +187,7 @@ public sealed class BattleModule
 
     // ================================================================== presence
 
-    private bool Present(string system, Side side) => Space ? State.Fleets.Values.Any(f => f.At == system && f.Side == side && f.Ships.Count > 0) : // rule: m7-campaign-battles §What is a battle
+    private bool Present(string system, Side side) => Space ? ShipsAt(system, side).Any() : // rule: m7-campaign-battles §What is a battle
         State.Fleets.Values.Any(f => f.At == system && f.Side == side) || _fleets.BasedSquadrons(system, side).Any();
 
     private sealed class ArmedForce
@@ -209,7 +209,7 @@ public sealed class BattleModule
         var names = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var f in State.Fleets.Values) if (f.At != null) names.Add(f.At);
         foreach (var o in E.Objects.Values) if (o.Category == ObjectCategory.Fighter && o.Completed && o.System != null && o.AboardShip == 0) names.Add(o.System);
-        var systems = names.Where(s => Present(s, Side.Collective) && Present(s, Side.Hand)).ToList();
+        var systems = names.Where(s => Present(s, Side.Collective) && Present(s, Side.Hand) && (!Space || MeetInSpace(s))).ToList();
         if (systems.Count == 0) return;
 
         // rule: m4-battle-classic §1.4: Classic with ClassicBattleRng = Classic (DEFAULT) makes no game draw (each battle restarts its own fixed
@@ -361,15 +361,14 @@ public sealed class BattleModule
 
         // rule: m4-battle-new §Rule (New): the second ruleset runs where Classic runs; both give the same result and steps
         ClassicBattleResult result;
-        bool inSpace = Space && force.Units.All(u => Places.Knows(u.Class.Name)); // the harvester does not fly yet: its battles are worked out as in New. rule: m7-campaign-battles §What is a battle
-        if (Params.Ruleset == BattleRuleset.New || Space && !inSpace)
+        if (Params.Ruleset == BattleRuleset.New)
         {
             var battle = new NewBattle(Params, _newData ?? NewBattleData.Default, force.Units, new GameRng(force.Seed), has, alert);
             foreach (var s in new[] { Side.Collective, Side.Hand })
                 battle.SetHotDrives(s, force.Units.Where(u => u.Side == s && u.IsCapital).Select(u => HotSeconds(u.ObjectId, force.System)).DefaultIfEmpty(0).Max());
             result = battle.Run();
         }
-        else if (inSpace) result = FightInSpace(force, stood, has, alert);
+        else if (Space) result = FightInSpace(force, stood, has, alert);
         else
         {
             var ai = new bool[2];
@@ -459,9 +458,18 @@ public sealed class BattleModule
             Leaves = ImmutableArray.Create(alert[0] == OnContactMode.Retreat, alert[1] == OnContactMode.Retreat),
             Leadership = Sides.OrderBy(s => (int)s).Select(s => force.Fleets.Where(State.Fleets.ContainsKey).Select(f => State.Fleets[f]).Where(f => f.Side == s).Select(AdmiralLeadership).DefaultIfEmpty(0).Max() is > 0 and var l ? l : -1).ToImmutableArray(),
         };
+        if (CampaignFight.Unguarded(units, Places.Data) is { } lost) return lost.Write(units);
         var fight = CampaignFight.Of(units, Places);
         return fight.Outcome(SpaceFighter(fight)).Write(units);
     }
+
+    private IEnumerable<string> ShipsAt(string system, Side side) => State.Fleets.Values.Where(f => f.At == system && f.Side == side).SelectMany(f => f.Ships).Select(id => E.Objects[id].Class);
+
+    /// <summary>
+    /// Ships of both sides are there; is it something for a battle day? A harvester alone cannot do anything, and a troop ship cannot do anything to it: then nothing happens.
+    /// rule: m7-campaign-battles §The harvester
+    /// </summary>
+    private bool MeetInSpace(string system) => Sides.All(s => ShipsAt(system, s).Any(Places.Knows)) || Sides.Any(s => ShipsAt(system, s).Any(c => Places.Knows(c) && CampaignFight.CanDestroyIt(Places.Data[c])));
 
     private CampaignPlaces Places => (_space ?? throw new InvalidOperationException("The game was made without the data of the battle in free flight.")).Value;
     private static readonly Side[] Sides = { Side.Collective, Side.Hand };
