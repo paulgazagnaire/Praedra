@@ -91,19 +91,21 @@ public partial class SpaceCommand
     void LayNews()
     {
         TellDoor(); if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, Duty != null ? TaskAim() : Chase != null ? ChaseAim() : Watching ? "Two Admirals fight. You watch." : _view.Scene.Attacker == Side ? "You attack. Find them." : _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships and destroy them.", _clock, false)); if (_view.Tick == 0 && Watching) _news.Add((-1, "Move the mouse to look where you like.", _clock, false)); } if (Reads >= 0) for (int i = 0; i < _news.Count; i++) _news[i] = _news[i] with { At = Math.Max(_news[i].At, _clock - Stays(_news[i]) + 1) }; _news.RemoveAll(n => _clock - n.At > Stays(n)); var before = _newsRows.ToArray(); _newsRows.Clear(); float y = 12, most = 0;
-        LayStill(); _fireBox = default; foreach (var n in _news) { var lines = Broken(Neutral(n.Text), NewsWide).ToArray(); float wide = lines.Max(l => SpacePane.Wide(l)) + 48, high = 4 + lines.Length * 20; if (n.Text == _still) { _fireBox = new Rect2(16, y + high + 2, FireWide, FireHigh); high += FireHigh + 8; } _newsRows.Add((n.Ship, new Rect2(12, y, wide, high))); y += high; most = Math.Max(most, wide); }
+        LayStill(); _fireBox = default; foreach (var n in _news) { var lines = LinesOf(n.Text).ToArray(); float wide = lines.Max(l => SpacePane.Wide(l)) + 48, high = 4 + lines.Length * 20; if (n.Text == _still) { _fireBox = new Rect2(16, y + high + 2, FireWide, FireHigh); high += FireHigh + 8; } _newsRows.Add((n.Ship, new Rect2(12, y, wide, high))); y += high; most = Math.Max(most, wide); }
         _wentAway.RemoveAll(g => _real - g.At > 1); _wentAway.AddRange(before.Where(r => !_newsRows.Any(n => n.Ship == r.Ship && n.Box.Position == r.Box.Position)).Select(r => (r.Box, _real))); _newsBox = _news.Count == 0 ? default : new Rect2(12, 12, most, y - 12);
     }
     float Stays((int, string Text, float, bool Lost) n) => n.Lost || n.Text == _still ? LostStays : NewsStays;
 
+    /// <summary>The names on one line and what they do on the next, when it is too long for one.</summary>
+    IEnumerable<string> LinesOf(string text) => text == _still && SpacePane.Wide(text) > NewsWide && text.LastIndexOf(" still ", StringComparison.Ordinal) is var cut and > 0 ? Broken(text[..cut], NewsWide).Append(text[(cut + 1)..]) : Broken(Neutral(text), NewsWide);
     const float NewsWide = 296; // points a line of news may be wide before it breaks: the icons of the fleets begin beside it
     /// <summary>The icon of the ship it is about, and what happened to it: the newest and the gravest bright, the others quiet.</summary>
     void WriteNews(SpacePane p)
     {
         foreach (var (n, (_, row)) in _news.Zip(_newsRows))
         {
-            float left = Math.Clamp((Stays(n) - (_clock - n.At)) / 0.4f, 0, 1); bool over = n.Ship >= 0 && n.Ship == _edgeOver, own = n.Ship >= 0 && Yours(n.Ship); var ink = over || _clock - n.At < 2.5f || n.Lost ? Bright : Look.Muted; if (n.Ship >= 0) Icon(p, 16, row.Position.Y + 4, _log.Ships[n.Ship].Class, own ? "you" : "enemy", left);
-            float y = row.Position.Y + 2; foreach (string line in Broken(Neutral(n.Text), NewsWide)) { p.Words(n.Ship >= 0 ? 56 : 16, y, line, new Color(ink, left)); y += 20; } if (over) p.Fill(row.Position.X, row.Position.Y, 2, row.Size.Y, own ? Ui.You : Ui.Enemy);
+            float left = Math.Clamp((Stays(n) - (_clock - n.At)) / 0.4f, 0, 1); bool over = n.Ship >= 0 && n.Ship == _edgeOver, own = n.Ship >= 0 && Yours(n.Ship); var ink = over || _clock - n.At < 2.5f || n.Lost || n.Text == _still ? Bright : Look.Muted; if (n.Ship >= 0) Icon(p, 16, row.Position.Y + 4, _log.Ships[n.Ship].Class, own ? "you" : "enemy", left);
+            float y = row.Position.Y + 2; foreach (string line in LinesOf(n.Text)) { p.Words(n.Ship >= 0 ? 56 : 16, y, line, new Color(ink, left)); y += 20; } if (over) p.Fill(row.Position.X, row.Position.Y, 2, row.Size.Y, own ? Ui.You : Ui.Enemy);
         }
         if (_fireBox.HasArea()) { bool on = _fireBox.HasPoint(Pointer); if (on) p.Fill(_fireBox.Position.X, _fireBox.Position.Y, FireWide, FireHigh, new Color(Ui.You, 0.25f)); p.Frame(_fireBox, on ? Ui.You : Look.Line); p.Words(_fireBox.GetCenter().X, _fireBox.Position.Y + 2, "Fire", on ? Bright : Look.Text, middle: true); p.Spots.Add(new(_fireBox, "fire", 0)); }
         p.Box = _newsBox; p.Dark = new Rect2(-10, -10, Math.Max(280, _newsBox.End.X + 4), _newsBox.End.Y + 8); p.Fades = new Vector4(0, 0, 130, 46);
