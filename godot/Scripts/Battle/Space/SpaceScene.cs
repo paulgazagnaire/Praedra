@@ -14,7 +14,8 @@ public sealed class SpaceShip
     /// <summary>In a battle: its place in the log; how much of its lines and its name is shown; how much of what the log says its engines still give, for the eye.</summary>
     public int Index = -1; public bool InSight = true; public float Shown = 1, Power = 1, Least; /* it is shown at least so much: for an enemy that came into sight just before the battle stopped */
     /// <summary>At the beginning of a battle: it is shown standing here, not where its flight has it; so many seconds since its ring began to open; how much of it is left when it goes again.</summary>
-    public Transform3D? Stands; public float Comes, Goes = 1;
+    public Transform3D? Stands; public float Comes, Goes = 1; /// <summary>It has left the battle and is on its way through the ring of light.</summary>
+    public bool Leaves;
     public Vector3 Forward => -Node.Basis.Z.Normalized();
     public Vector3 World(Vector3 local) => Node.Transform * local;
     /// <summary>Pose at a moment: it slides forward and back again at no more than its speed, so that everything in the scene moves and nothing leaves it.</summary>
@@ -235,10 +236,13 @@ public partial class SpaceScene : Node3D
         var ship = new SpaceShip { Kind = k, You = s.Hand, Hull = hull, Lit = lit, Node = SpaceShips.Spawn(k, hull, lit), Flight = flight, Index = i, Phase = i * 1.7f }; Join(ship, _firstShips, _lines); MakeWreckage(ship);
     }
 
+    /// <summary>Metres from a ship's middle to the broken ring round it.</summary>
+    public static float SideRing(SpaceShips.Kind k) => k.Length * 0.57f + 70;
+
     void Join(SpaceShip ship, Node3D root, SpaceLines lines)
     {
         var k = ship.Kind; ship.Hull ??= k.Hull; ship.Lit ??= k.Lit; root.AddChild(ship.Node); ship.Pose(0, 0); _all.Add(ship);
-        lines.Ship(ship.Node, k.Name, ship.You, k.Length * 0.57f + 70, k.Length > 600 ? 1 : 0.8f, k.Length > 600);
+        lines.Ship(ship.Node, k.Name, ship.You, SideRing(k), k.Length > 600 ? 1 : 0.8f, k.Length > 600);
     }
 
     // ---------------------------------------------------------------- what is on
@@ -312,7 +316,7 @@ public partial class SpaceScene : Node3D
         foreach (var s in Ships) { s.Pose(t, frozen ? 0 : 1); SpaceShips.TurnRing(s.Kind, s.Node, RingTurn(s, t)); }
         if (_war != null) War(t);
         if (Parts.Step >= 7) Fight?.Draw(t); else if (frozen && _place.Target && !_sheet) TargetFire();
-        foreach (var s in Ships) if (s.Node.Visible && s.Stands == null) { if (s.Flight != null) Fly(s, t); else Engines(s); }
+        foreach (var s in Ships) if (s.Node.Visible && s.Stands == null && !s.Leaves) { if (s.Flight != null) Fly(s, t); else Engines(s); }
         if (Parts.Step >= 6) { _clouds.Uncover(Ships.Where(s => s.Node.Visible).Select(s => (s.Node.Position, s.Kind.Length * 0.6f + 70))); _clouds.Show(t, (at, colour, reach) => { Field.Light(at, colour, reach); Lamp(at, colour, 1, reach); }); } Wing.Draw(this, t); Hang();
         Fx.End(); Bursts.End(Cam.GlobalPosition, 1080 / (2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)))); Field.End();
         float scale = Wide / 1920f * Parts.Sharp; float metre = Size().Y * Parts.Sharp / (2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)) * _far);
@@ -414,6 +418,8 @@ public partial class SpaceScene : Node3D
 
     /// <summary>For the player's screen: how high a name is at least (see SpaceLines.Least), and which places on the field he can see.</summary>
     public void Readable(float least, Func<Vector3, bool> open, Func<int, float> under) { _lines.Least = _linesAll.Least = least; _lines.Open = _linesAll.Open = open; _lines.Under = _linesAll.Under = under; }
+    /// <summary>The ring of a ship is its shield (70-the-battle-screen, C2): how full it is, 0 to 1, of the ship with this number. Nothing: whole.</summary>
+    public void Rings(Func<int, float> full) => _lines.Full = _linesAll.Full = full;
     /// <summary>The names in this picture: whose, where they lie on the field (x, z), with half their height, and how far they have faded in (0 to 1).</summary>
     public IEnumerable<(int Ship, Vector2[] Spots, float Half, float Lit)> Names() { foreach (var (node, spots, half, lit) in _lines.Laid()) yield return (_all.First(s => s.Node == node).Index, spots, half, lit); }
 

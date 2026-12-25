@@ -42,6 +42,7 @@ uniform vec2 ripple_how[4];             // how strong; 1 = it crackles (a pulse 
 uniform float flicker = 0.0;            // the shield fails: the whole ship lights up pale for a blink
 uniform float there = 1.0;              // 0 to 1: it fades into sight
 uniform float through = 1e6;            // out of the Deep: what lies behind this place along the ship (units) is not through the ring yet
+uniform float past = -1e6;             // into the Deep: what lies ahead of this place along the ship is through the ring already
 uniform float pale = 0.0;               // and how pale it still is
 uniform float burnt = 0.0;              // a wreck is black
 uniform vec4 coil = vec4(0.0);          // the ring of coils that makes a field nobody leaves: its middle and how wide it is (units); it lies round the ship's long axis, or flat (coil_flat)
@@ -100,7 +101,7 @@ void vertex() {
 void fragment() {
 	vec3 p = v_p, n = normalize(v_n);
 #ifdef WAR
-	if (there < 1.0 && bayer4(FRAGCOORD.xy) >= there || p.z > through) discard;
+	if (there < 1.0 && bayer4(FRAGCOORD.xy) >= there || p.z > through || p.z < past) discard;
 #endif
 #ifdef WRECK
 	vec2 torn = mix(p.xy, p.zy, cut_aside); float edge = (mix(p.z, p.x, cut_aside) - cut - ((texture(steel, torn * 0.13).r - 0.5) * 2.4 + (texture(steel, torn * 0.6).g - 0.5) * 0.5) * (1.0 - 0.6 * cut_aside)) * half_side;
@@ -168,7 +169,7 @@ void fragment() {
 		shine += coil_glow * smoothstep(1.7, 0.8, off) * (0.10 + 0.9 * copper + 0.35 * pow(0.5 + 0.5 * sin(atan(round.y, round.x) * 24.0), 6.0)) * (0.7 + 0.6 * B.r);
 	}
 	shine += grey_as * picked * (0.10 + 0.16 * max(n.y, 0.0));
-	c = mix(c, vec3(0.62, 0.72, 0.80), 0.85 * pale); shine += vec3(0.62, 0.86, 1.10) * (0.55 * pale + 3.0 * exp((p.z - through) * 1.6)) * (0.7 + 0.5 * B.r);
+	c = mix(c, vec3(0.62, 0.72, 0.80), 0.85 * pale); shine += vec3(0.62, 0.86, 1.10) * (0.55 * pale + 3.0 * (exp((p.z - through) * 1.6) + exp((past - p.z) * 1.6))) * (0.7 + 0.5 * B.r);
 #endif
 #if defined(WAR) || defined(WRECK)
 	EMISSION = given(shine);

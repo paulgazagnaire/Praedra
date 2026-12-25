@@ -44,6 +44,7 @@ public partial class Main : Control
         if (Arg("--space-map") is string place) { ShowSpaceBattle("map:" + place, (ulong)(NewGameSeed() ?? 1)); return; } // one of the places (Scripts/Battle/Space/Maps) with the first battle's ships
         if (Arg("--space-film") is string film) { Swap(new Battle.Space.SpaceFilm { Path = film }); return; }
         if (_args.Contains("--space-before")) { ShowSpaceDoor(); return; } // the page before the new battle
+        if (Arg("--space-after") is string after) { AddChild(new Battle.Space.SpaceAfterCheck { Main = this, Path = after, Show = (choice, seed, start) => ShowSpaceBattle(choice.Name, seed, start, choice) }); return; }
         if (Arg("--space-door") is string door) { ShowMenu(); AddChild(new Battle.Space.SpaceDoorCheck { Main = this, Path = door }); return; }
         if (Arg("--space-trial") is string trial) { Swap(new Battle.Space.SpaceFilm { Trial = trial }); return; }
         if (Arg("--space-still") is string still) { Swap(new Battle.Space.SpaceStill { Path = still }); return; }
@@ -148,9 +149,12 @@ public partial class Main : Control
         static ulong Drawn() => GD.Randi() % 999_999 + 1; // start 0 is the one in the data, for checks and films
     }
 
-    void ShowSpaceBattle(string name, ulong seed, ulong start = 0, Battle.Space.SpaceChoice choice = null)
+    /// <summary>chase: the player went after those who ran from the last battle (m7-pursuit §C); "Again" is the same chase with other dice, "Another start" puts the ships elsewhere at the same place.</summary>
+    void ShowSpaceBattle(string name, ulong seed, ulong start = 0, Battle.Space.SpaceChoice choice = null, Praedra.Core.SpaceBattle.SpaceChase chase = null)
     {
-        var battle = new Battle.Space.SpaceCommand { Setup = name, Seed = seed, Start = start, Choice = choice }; battle.Leave += ShowBattleSetup; battle.Another += () => ShowSpaceBattle(name, seed + 1, start + 1, choice); battle.Again += () => ShowSpaceBattle(name, seed + 1, start, choice); Swap(battle);
+        var battle = new Battle.Space.SpaceCommand { Setup = name, Seed = seed, Start = start, Choice = choice, Chase = chase }; battle.Leave += () => ShowMenu(); battle.New += ShowSpaceDoor; battle.Pursues += next => ShowSpaceBattle(name + " chase", next.Dice, start, choice, next);
+        if (chase != null) { battle.Again += () => ShowSpaceBattle(name, seed + 1, start, choice, chase); battle.Another += () => { ulong n = chase.Scene.Number + 1; ShowSpaceBattle(name, seed + 1, start, choice, Praedra.Core.SpaceBattle.SpaceChase.Start(chase.First, chase.Hunter, chase.Scene.Ground, n)); }; Swap(battle); return; }
+        battle.Another += () => ShowSpaceBattle(name, seed + 1, start + 1, choice); battle.Again += () => ShowSpaceBattle(name, seed + 1, start, choice); Swap(battle);
     }
 
     void ShowBattle(Battle.BattleTestSetup s, Battle.TacticalScript script = null)

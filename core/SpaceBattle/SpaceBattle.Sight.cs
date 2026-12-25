@@ -242,6 +242,8 @@ public sealed class SpaceTally
     public long ShieldTaken { get; internal set; }
     public long HullTaken { get; internal set; }
     public int Kills { get; internal set; }
+    /// <summary>Shields of others that its shells brought down to nothing.</summary>
+    public int ShieldsBroken { get; internal set; }
     /// <summary>Hits on the engines of others.</summary>
     public int EngineHits { get; internal set; }
     public int GoneAt { get; internal set; } = -1;

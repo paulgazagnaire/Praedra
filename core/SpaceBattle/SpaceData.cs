@@ -167,7 +167,7 @@ public sealed class SpaceData
             int reach = batteries.Select(b => b.ReachMm).DefaultIfEmpty(0).Max(), rate = SpaceMath.QuarterTurn / quarter;
             byName.Add(name, new SpaceClass
             {
-                Name = name, Side = stats.Get(s, "side").Trim() == "Collective" ? 1 : 0, Size = SizeClass.Fighter, Cost = stats.GetInt(s, "cost"), Armoured = false,
+                Name = name, Side = stats.Get(s, "side").Trim() == "Collective" ? 1 : 0, Size = SizeClass.Fighter, Cost = stats.GetInt(s, "cost"), Worth = stats.GetInt(s, "cost"), Armoured = false,
                 TopSpeed = top, Push = top * (100 - p.FighterLeastPercent) / 100 / p.FighterBurnTicks, BurnTicks = p.FighterBurnTicks, QuarterTicks = quarter, SwingRate = rate, SwingGain = rate,
                 LengthMm = length, WidthMm = length, SightMm = t.GetInt(r, "sight_m") * 1000, RockRoomMm = p.FighterRoomM * 1000, SideOn = false, GoodRangeMm = reach, LongReachMm = reach,
                 HullMilli = Milli.Parse(stats.Get(s, "hull"), stats.Where(s)), ShieldMilli = Milli.Parse(stats.Get(s, "shield_pool"), stats.Where(s)),

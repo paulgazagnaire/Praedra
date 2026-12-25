@@ -1,0 +1,159 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+// Leaving the field (67-the-raid, part D). What the player has to feel: I see that they are leaving, I see how long I still have, and I can do something about it. So the seconds stand at the ship itself, and on its mark at the edge when it is outside the picture.
+// When a ship is gone the rules say (LeavesAt). Of an enemy they only say it once its jump drive counts; until then the screen measures what the player sees himself: how far it is from the edge on its course, and how fast it flies. rule: m7-space-battle §19
+public partial class SpaceCommand
+{
+    // ---------------------------------------------------------------- the order
+
+    /// <summary>The waypoints the player has set and the ship has not passed; the place at the edge where a retreat ends is not one of them, the rules choose it.</summary>
+    ImmutableArray<(long X, long Y)> Set(int ship) { var left = Left(ship); return OrderOf(ship)?.Kind == Rules.SpaceOrderKind.Retreat && !_newest.ContainsKey(ship) && !left.IsEmpty ? left[..^1] : left; }
+
+    /// <summary>What the button orders: the chosen ships that can leave go the soonest way to the edge; after: along the waypoints they already have, and from the last one to the edge.</summary>
+    Rules.SpaceOrder[] LeaveOrders(bool after) => _chosen.Where(i => _view.Ship(i) is { CannotLeave: null }).Select(i => Rules.SpaceOrder.Retreat(i, after ? [.. Set(i)] : [])).ToArray();
+    void Retreat(bool after)
+    {
+        if (_chosen.Count == 0 || Over) { Give([]); return; } var orders = LeaveOrders(after); if (orders.Length == 0) { Refuse(Why(_view.Ship(_chosen[0])?.CannotLeave ?? ""), Pointer); return; }
+        _backing = false; Give(orders);
+    }
+    bool Retreats(int ship) => OrderOf(ship)?.Kind == Rules.SpaceOrderKind.Retreat;
+    /// <summary>The waypoints of a retreat, and as the last one the place at its edge as soon as the rules have found the way there.</summary>
+    void Points(Rules.SpaceOrder o, Rules.Plan plan, int without, bool full)
+    {
+        var points = o.Points; bool taken = !_want.Contains(o) && !_newest.ContainsKey(o.Ship); if (taken) points = Left(o.Ship); else if (plan != null && without == 0) points = points.Add(SpaceLog.Mm(Place(plan.Rest))); else without--;
+        if (points.Length > (taken || plan != null && without == 0 ? 1 : 0)) Points(points, o.Ship, full, without, 1); // the edge alone needs no number
+    }
+    string LeavesIn(int at) => at < 0 ? null : $"Leaves in {Math.Max(0, Mathf.CeilToInt(at * SpaceLog.Tenth - _clock))} s";
+    /// <summary>The line about the button: what it does, and how long that takes, before the click.</summary>
+    string OnLeave()
+    {
+        var can = _chosen.Where(i => _view.Ship(i) is { CannotLeave: null }).ToArray(); if (can.Length == 0) return $"Retreat. {Why(_view.Ship(_chosen[0])?.CannotLeave ?? "")}: it cannot leave."; if (can.All(Retreats)) return $"Retreat. The {Named()} {(_chosen.Count == 1 ? "is" : "are")} leaving; any other order keeps {(_chosen.Count == 1 ? "it" : "them")} here.";
+        int last = _shown == null || _shown.Ways.Length < can.Length ? -1 : _shown.Ways.Any(w => w.LeavesAt < 0) ? -1 : _shown.Ways.Max(w => w.LeavesAt); string gone = last < 0 ? "" : $" {(can.Length == 1 ? "Gone" : "The last one is gone")} in {Mathf.CeilToInt(last * SpaceLog.Tenth - _clock)} s.";
+        return $"Retreat. To the edge of the field, and out of the battle.{gone}{(can.Any(i => !Set(i).IsEmpty) ? " Shift: after its waypoints." : "")}";
+    }
+    /// <summary>The pointer is on the button: what it would order is shown before the click, as everything else is.</summary>
+    bool OnRetreat => _ready && !Over && _overPanel && _orderBar.At(Pointer) is { Name: "Retreat" };
+
+    // ---------------------------------------------------------------- who is leaving
+
+    /// <summary>A ship that leaves. Seconds: until it is gone; NaN: nobody can say. Counts: its jump drive counts them; else they are the rules' own forecast (Sure) or what the player could measure himself.</summary>
+    readonly record struct Going(float Seconds, bool Counts, bool Sure)
+    {
+        /// <summary>How the count stands, 0 to 1.</summary>
+        public float Share(float whole) => Math.Clamp(1 - Seconds / whole, 0, 1);
+        public string Words => Counts ? $"Jumps in {Math.Max(0, Mathf.CeilToInt(Seconds))} s" : float.IsNaN(Seconds) ? "Leaving" : Sure ? $"Leaves in {Mathf.CeilToInt(Seconds)} s" : $"Leaves in about {Math.Max(1, Mathf.RoundToInt(Seconds / 5)) * 5} s";
+    }
+    float CountsFor => _view.Data.Params.JumpTicks * SpaceLog.Tenth;
+
+    Going? Goes(int ship)
+    {
+        if (_view.Ship(ship) is not { } s) return null; if (s.Side == Side) { if (!Retreats(ship)) return null; } else if (!s.Leaving) return null;
+        int at = !_newest.ContainsKey(ship) ? s.LeavesAt : _held.TryGetValue(ship, out var w) ? w.LeavesAt : -1; if (at >= 0) { float left = Math.Max(0, at * SpaceLog.Tenth - _clock); return new Going(left, left <= CountsFor, true); }
+        return new Going(s.Side == Side ? float.NaN : Measured(s), false, false);
+    }
+
+    readonly Dictionary<int, (float At, float When)> _measured = new(); const int Ways = 36; const float Settles = 4, TurnCosts = 0.3f; // directions that are tried; seconds in which the measured moment follows what is seen; how much of the time of a turn is lost: most of it the ship gathers speed as well. Measured over 23 ships that left, 2026-12-24: 95 in 100 right to a fifth
+    /// <summary>In how many seconds an enemy that leaves will have come to the edge and jumped, as a player with a ruler and a watch would find it: by the soonest way out from where it is, how it lies and how fast it flies.</summary>
+    float Measured(Rules.ShipView s)
+    {
+        float top = Rules.Flight.TopSpeed(s.Class, s.Systems[(int)Rules.SpaceSystem.Engines]) / 1e5f, bow = Mathf.DegToRad(Deg(s.Motion.H)), edge = (_view.Scene.RadiusMm - _view.Data.Params.EdgeM * 1000L) / 1000f; if (top <= 0) return float.NaN;
+        var at = new Vector2(s.Motion.Xmm, s.Motion.Ymm) / 1000; var goes = new Vector2(s.Motion.VX, s.Motion.VY) / 1e5f; float quarter = s.Class.QuarterTicks * SpaceLog.Tenth, burn = s.Class.BurnTicks * SpaceLog.Tenth;
+        float gone = _clock + CountsFor + (at.Length() >= edge ? 0 : Enumerable.Range(0, Ways).Min(Takes)); if (_measured.TryGetValue(s.Id, out var before)) gone = Mathf.Lerp(before.At, gone, 1 - MathF.Exp((before.When - _clock) / Settles)); _measured[s.Id] = (gone, _clock); return Math.Max(CountsFor, gone - _clock);
+        float Takes(int i) // to the edge that way at top speed, and what it loses until it has turned there and is as fast
+        {
+            float turn = i * Mathf.Tau / Ways; var way = new Vector2(MathF.Sin(bow + turn), MathF.Cos(bow + turn)); float along = at.Dot(way);
+            return (MathF.Sqrt(Math.Max(0, along * along + edge * edge - at.LengthSquared())) - along) / top + Math.Max(0, 1 - goes.Dot(way) / top) * burn / 2 + TurnCosts * quarter * Math.Abs(Mathf.AngleDifference(0, turn)) / (Mathf.Pi / 2);
+        }
+    }
+
+    /// <summary>For the checks: what stands at a ship that leaves, or null.</summary>
+    public string LeaveWords(int ship) => Goes(ship)?.Words; public float LeaveSeconds(int ship) => Goes(ship)?.Seconds ?? float.NaN;
+    readonly Dictionary<int, Rect2> _leaveAt = new(); /// <summary>For the checks: where it stands on the field in this picture.</summary>
+    public IReadOnlyDictionary<int, Rect2> LeaveBoxes => _leaveAt; readonly Dictionary<int, float> _closed = new(); /// <summary>For the checks: how far the ring round a ship has closed whose jump drive counts, and what the list says of a ship.</summary>
+    public IReadOnlyDictionary<int, float> Closed => _closed;
+
+    /// <summary>The seconds at every ship that leaves, and once its jump drive counts a thin ring that closes with the count.</summary>
+    void DrawLeaving()
+    {
+        _leaveAt.Clear(); _closed.Clear(); if (Over) return; foreach (var v in _view.Ships)
+        {
+            var s = _s.Ships[v.Id]; if (!Here(s) || Goes(v.Id) is not { } going) continue; var at = s.Flight.Place(_clock) with { Y = 0 }; float edge = SpaceScene.SideRing(s.Kind), r = edge - 9 * Pixel(), rim; if (r < s.Kind.Length * RingWide) r = edge * (s.Kind.Length > 600 ? 1.07f : 1) + 8 * Pixel(); rim = Math.Max(r, edge); var ink = s.You ? Way * 1.4f : Foe * 1.6f;
+            if (going.Counts) { _closed[v.Id] = going.Share(CountsFor); float from = Mathf.DegToRad(_eye.Turn), to = Mathf.Tau * going.Share(CountsFor); _over.Circle(at, r, ink * 0.22f, 1.4f); if (to > 0.03f) _over.Circle(at, r, ink, s.You ? 2.6f : 3.4f, from, from + to); }
+            if (s.You && !going.Counts && !NearlyOut(v.Id) || !InPicture(v.Id)) continue; // his own: the seconds stand at the end of its way, as long as that is not in its ring
+            // above the ring; below it, and then beside it, where a name or a panel lies there
+            string text = going.Words; float k = Tall, wide = Ui.WinFace.GetStringSize(text, HorizontalAlignment.Left, -1, Mathf.RoundToInt(Letters * k)).X, tall = rim * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)) / Pixel(), broad = rim / Pixel(); var mid = Screen(at); var blocks = Taken().Concat(_edge.Select(e => e.Box)).ToArray();
+            var places = new[] { mid + new Vector2(0, -tall - 12 * k), mid + new Vector2(0, tall + 26 * k), mid + new Vector2(broad + 14 * k + wide / 2, 8 * k), mid + new Vector2(-broad - 14 * k - wide / 2, 8 * k), mid + new Vector2(0, tall + 58 * k), mid + new Vector2(0, -tall - 40 * k), mid + new Vector2(broad + 14 * k + wide / 2, -22 * k), mid + new Vector2(-broad - 14 * k - wide / 2, -22 * k), mid + new Vector2(broad + 14 * k + wide / 2, 38 * k), mid + new Vector2(-broad - 14 * k - wide / 2, 38 * k), mid + new Vector2(0, tall + 90 * k), mid + new Vector2(0, -tall - 70 * k) }; bool Fits(Vector2 p) { var b = Covers(p, text, true); return new Rect2(Vector2.Zero, GetViewportRect().Size).Encloses(b) && !blocks.Any(o => o.Intersects(b)) && !_leaveAt.Values.Any(o => o.Intersects(b)); } bool Free(Vector2 p) => Fits(p) && !_nameBoxes.Any(o => o.Intersects(Covers(p, text, true)));
+            int n = _leavePlace.TryGetValue(v.Id, out int stood) && stood >= 0 && Free(places[stood]) ? stood : Array.FindIndex(places, Free); _leavePlace[v.Id] = n;
+            // it looks out from behind a panel, or others crowd it: the nearest room there is, on a name before nowhere
+            Vector2? Near(Func<Vector2, bool> good) => Enumerable.Range(16, 20 * 16).Select(i => mid + Vector2.FromAngle(i % 16 * Mathf.Pi / 8) * (i / 16 * 20 * k)).Where(good).Select(p => (Vector2?)p).FirstOrDefault();
+            if ((n >= 0 ? places[n] : Near(Free) ?? Near(Fits)) is not { } there) continue;
+            Say(there, text, s.You ? Blue : Orange); _leaveAt[v.Id] = Covers(there, text, true);
+        }
+    }
+    /// <summary>The end of its way out is so near in this picture that words there would lie on the ship.</summary>
+    bool NearlyOut(int ship) => Retreats(ship) && PlanOf(ship) is { } plan && (Screen(Place(plan.Rest)) - Screen(_s.Ships[ship].Flight.Place(_clock))).Length() < SpaceScene.SideRing(_s.Ships[ship].Kind) / Pixel() + 60 * Tall;
+    readonly Dictionary<int, int> _leavePlace = new(); // where the words stood in the last picture: they do not jump to and fro
+
+    // ---------------------------------------------------------------- the news
+
+    readonly HashSet<int> _wantsOut = new();
+    /// <summary>Which of the enemies in sight have begun to leave, or have thought better of it. By what is seen, not by the event: one can have begun while nobody saw it.</summary>
+    void Leavers() { foreach (var s in _view.Ships) if (s.Side != Side && s.Leaving != _wantsOut.Contains(s.Id)) { if (s.Leaving) _wantsOut.Add(s.Id); else _wantsOut.Remove(s.Id); BeginsTo(s.Id, s.Leaving); } }
+    readonly List<int> _leavers = new(); string _leaveLine; float _leaveSaid = -9; const float Together = 3; // seconds: ships that begin to leave so soon after one another are one line
+    /// <summary>"The Rake is leaving.", "The Rake and 2 Wasps are leaving.": enemies in sight that have begun to. A side that can hurt nobody any more has its own line already.</summary>
+    void BeginsTo(int ship, bool on)
+    {
+        if (!on) _measured.Remove(ship); if (Yours(ship) || _view.Helpless == 1 - Side) return; bool goesOn = _leaveLine != null && _clock - _leaveSaid < Together; if (!goesOn && on) _leavers.Clear(); if (on) { if (!_leavers.Contains(ship)) _leavers.Add(ship); _leaveSaid = _clock; } else if (!_leavers.Remove(ship)) return;
+        _news.RemoveAll(n => n.Text == _leaveLine); if (_leavers.Count == 0) { _leaveLine = null; return; } var all = _leavers.OrderByDescending(i => _log.Ships[i].Length).ToArray(); Put(all[0], _leaveLine = $"{Listed(all)} {(all.Length == 1 ? "is" : "are")} leaving.", true);
+    }
+    /// <summary>It has jumped. The scene draws how; whoever saw it reads it.</summary>
+    List<int> _gone = []; string _goneLine; float _goneSaid = -9;
+    void HasLeft(int ship)
+    {
+        _away.Add(ship); _news.RemoveAll(n => n.Ship == ship && n.Text == _leaveLine); if (!_ready) return; if (Yours(ship)) { Put(ship, $"Your {_log.Ships[ship].Class} has left the field.", true); return; }
+        if (_clock - _goneSaid > Together) (_gone, _goneLine) = ([], null); _gone.Add(ship); _goneSaid = _clock; _news.RemoveAll(n => n.Text == _goneLine); Put(ship, _goneLine = $"{Listed(_gone)} got away.", true); // several within three seconds are one line
+    }
+
+    /// <summary>"Your Mandate lost an engine, 2 of 4 left": how lame it is now, and when it is dead in the water. rule: m7-space-battle §4.8</summary>
+    void Lame(int ship, int hits)
+    {
+        bool own = Yours(ship), big = _log.Ships[ship].Armoured; string who = $"{(own ? "Your" : "The")} {_log.Ships[ship].Class}"; _news.RemoveAll(n => n.Ship == ship && n.Text.StartsWith(who + " lost an engine", StringComparison.Ordinal));
+        if (hits >= 4) Put(ship, $"{who}{(who.EndsWith('s') ? "'" : "'s")} engines are dead.", own && big); else Put(ship, $"{who} lost an engine, {4 - hits} of 4 left.", false);
+    }
+
+    // two small ones sit within 45 degrees of straight astern and nearer than 2.5 km: from there they shoot the engines out. The line stays until none is left within 60 degrees and 3 km. rule: m7-space-battle §19.7, 67-the-raid D3
+    const float BehindDegrees = 45, BehindFar = 2500, LooseDegrees = 60, LooseFar = 3000; readonly Dictionary<int, string> _behind = new();
+    /// <summary>"3 Wasps behind your Mandate": it stands in the news until they are gone or dealt with. It is their line: a click goes to the nearest of them, two fingers attack it.</summary>
+    void Behind()
+    {
+        if (!Over) foreach (var s in _view.Ships.Where(s => s.Side == Side && s.Class.Armoured).ToArray())
+        {
+            var foes = _view.Ships.Where(f => f.Side != Side && f.Class.Small && !f.Leaving).Select(f => (f.Id, Far: Place(f.Motion).DistanceTo(Place(s.Motion)), Off: Math.Abs(180 - Math.Abs(Deg(Rules.SpaceMath.Delta(s.Motion.H, Facing(Place(s.Motion), Place(f.Motion)))))))).ToArray(); bool stands = _behind.TryGetValue(s.Id, out string line);
+            var near = foes.Where(f => stands ? f.Off < LooseDegrees && f.Far < LooseFar : f.Off < BehindDegrees && f.Far < BehindFar).OrderBy(f => f.Far).ThenBy(f => f.Id).ToArray(); if ((s.State & 4) != 0 || near.Length < (stands ? 1 : 2)) { if (stands) { _behind.Remove(s.Id); _news.RemoveAll(n => n.Text == line); } continue; }
+            string text = $"{Capital(Counted(near.Select(f => _log.Ships[f.Id].Class), true))} behind your {s.Class.Name}."; int at = stands ? _news.FindIndex(n => n.Text == line) : -1; _behind[s.Id] = text; if (at < 0) Put(near[0].Id, text, true); else _news[at] = (near.Any(f => f.Id == _news[at].Ship) ? _news[at].Ship : near[0].Id, text, _clock, true);
+        }
+        foreach (int gone in _behind.Keys.Where(i => Over || _view.Ship(i) == null).ToArray()) { _news.RemoveAll(n => n.Text == _behind[gone]); _behind.Remove(gone); }
+    }
+
+    // ---------------------------------------------------------------- the card at the end
+
+    /// <summary>What the player has left behind on the field when the last enemy is gone, and what he has not: the title and one sentence. Driving them off is written like a victory (67-the-raid D4).</summary>
+    (string Title, Color Ink, string Why) Ends(Rules.SpaceResult r)
+    {
+        bool won = r.Winner == Side; int[] Of(bool hand, bool dead) => _log.Ships.Where(s => s.Hand == hand && _log.Deaths.Any(d => d.Ship == s.Id) == dead).Select(s => s.Id).ToArray(); var fled = Of(!won, false);
+        string dead = won && _view.Ships.Where(s => s.Side == Side && s.Class.Armoured && (s.State & 4) != 0).Select(s => s.Id).ToArray() is { Length: > 0 } lame ? $" Your {_log.Ships[lame[0]].Class}'s engines are dead." : "";
+        if (r.Reason is not (Rules.SpaceEndReason.Left or Rules.SpaceEndReason.Destroyed) || r.Winner < 0 || fled.Length == 0) return (won ? "You won" : r.Winner < 0 ? "Nobody won" : "You lost", won ? Ui.You : r.Winner < 0 ? Look.Text : Orange, null); foreach (int i in fled) _away.Add(i); // nobody of that side is on the field any more: whoever is not destroyed has left, seen or not
+        if (!won) { var lost = Of(true, true); return (r.Reason == Rules.SpaceEndReason.Left ? "You left the field" : "You lost", r.Reason == Rules.SpaceEndReason.Left ? Look.Text : Orange, $"{Listed(fled)} got away.{(lost.Length == 0 ? "" : $" {Listed(lost)} {(lost.Length == 1 ? "is" : "are")} lost.")}"); }
+        if (dead != "") return ("Crippled", Orange, $"{Listed(fled)} got away.{dead}"); var fell = Of(false, true); float hull = LastHull(fled.MaxBy(i => _log.Ships[i].Length)); var rest = fled.OrderByDescending(i => _log.Ships[i].Length).Skip(1).ToArray(); string badly = hull < 0.4f ? rest.Length == 0 ? $"{Listed(fled)} got away, badly hit." : $"{Listed([fled.MaxBy(i => _log.Ships[i].Length)])} got away, badly hit, and {Small(Listed(rest))} with it." : $"{Listed(fled)} got away.";
+        return ("You drove them off", Ui.You, badly + (fell.Length == 0 ? "" : $" You destroyed {Small(Listed(fell))}.")); static string Small(string s) => char.ToLowerInvariant(s[0]) + s[1..];
+    }
+    /// <summary>The state of its hull when the player saw it last, 1 to 0; 1 when he never did.</summary>
+    float LastHull(int ship) { var rows = _log.Rows[ship]; for (int i = rows.Count - 1; i >= 0; i--) if (rows[i].There) return rows[i].Hull / Math.Max(1, _log.Ships[ship].Hull); return 1; }
+}
