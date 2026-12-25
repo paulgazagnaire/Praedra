@@ -69,17 +69,19 @@ public partial class SpaceCommand
     string TorpedoWord(int on) => !Wings().Any(f => f.Torpedoes > 0) || _view.Ship(on) is not { } foe ? "" : foe.Shield > 0 ? "; torpedoes once its shield is down" : "; its shield is down: torpedoes now";
 
     /// <summary>At the pointer, while the squadrons wait for a word.</summary>
+    /// <summary>How many enemies in sight can fire their CIWS at squadrons that fly at this one: itself and whoever stands beside it.</summary>
+    int Guards(int on) => _view.Ship(on) is not { } goal ? 0 : _view.Ships.Count(s => s.Side != Side && s.Class.CiwsReachMm > 0 && (s.Id == on || Gap(s, goal) < s.Class.CiwsReachMm));
     (string, string, bool)? OnStrike()
     {
         int on = _edgeOver >= 0 ? _edgeOver : _under; if (on < 0) return ("Circle here", "or click an enemy", false); if (Mine(on)) return ("Guard", $"the {_log.Ships[on].Class}", false); if (_shown?.Strikes is not { } s || s.On != on || s.List.Count == 0) return ("Strike", $"the {_log.Ships[on].Class}", false);
-        if (s.List.Any(q => q.Now)) return ("Strike", "torpedoes now", false); if (s.List.All(q => q.Glances && (q.Empty || !Wings().Any(f => f.Class.Name == q.Class && f.Torpedoes > 0)))) return ("Strike", "no torpedoes: no harm to it", true); int lives = s.List.Where(q => q.LivesTicks >= 0).Select(q => q.LivesTicks).DefaultIfEmpty(-1).Min();
+        if (s.List.Any(q => q.Now)) return ("Strike", "torpedoes now", false); if (s.List.All(q => q.Glances && (q.Empty || !Wings().Any(f => f.Class.Name == q.Class && f.Torpedoes > 0)))) return ("Strike", "no torpedoes: no harm to it", true); if (Guards(on) is > 1 and int guns) return ("Strike", $"{guns} ships guard it with CIWS", true); int lives = s.List.Where(q => q.LivesTicks >= 0).Select(q => q.LivesTicks).DefaultIfEmpty(-1).Min();
         if (Wings().Any(f => f.Torpedoes > 0) && s.List.Any(q => q.ShieldUp)) return ("Strike", "torpedoes wait for its shield", false); return lives is >= 0 and < 80 ? ("Strike", $"its CIWS kills in {(lives + 9) / 10} s", true) : ("Strike", "with guns", false);
     }
 
     /// <summary>What the squadrons of a ship do, for its line in the list; null: they are all aboard and ready.</summary>
     string WingDoes(int ship)
     {
-        var all = Wing(ship).ToArray(); if (all.Length == 0) return null; int outside = all.Count(IsOut), arms = all.Count(f => f.State == Rules.FighterState.Rearming); int on = StruckBy(all); if (outside == 0) return arms > 0 ? $"{arms} rearm" : null; return $"{outside} out" + (on >= 0 ? $" at the {_log.Ships[on].Class}" : "") + (arms > 0 ? $", {arms} rearm" : "");
+        var all = Wing(ship).ToArray(); if (all.Length == 0) return null; int outside = all.Count(IsOut), arms = all.Count(f => f.State == Rules.FighterState.Rearming); int on = StruckBy(all); if (outside == 0) return arms > 0 ? $"{arms} rearm" : null; int back = all.Count(f => IsOut(f) && f.Order?.Kind == Rules.SpaceOrderKind.Recall); if (back == outside) return $"{back} coming home" + (arms > 0 ? $", {arms} rearm" : ""); return $"{outside} out" + (on >= 0 ? $" at the {_log.Ships[on].Class}" : "") + (arms > 0 ? $", {arms} rearm" : "");
     }
 
     /// <summary>One mark for every squadron a ship came with: bright while it is out, amber while it takes new torpedoes aboard, a dot when it is lost. A bomber that has its torpedoes is a point taller.</summary>

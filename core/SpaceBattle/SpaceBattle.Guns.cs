@@ -108,8 +108,8 @@ public sealed partial class SpaceBattle
         return ClearPoints(x, y, tc, t) != 0;
     }
 
-    /// <summary>One of its shells now; a squadron fires with everything it has to the end (§14.1), a ship's is weaker with the hull it has lost, down to a shell that only bounces off a shield. rule: m7-space-battle §12.3, §12.6</summary>
-    private long Shot(SpaceShip s, SpaceBattery b) => s.Squadron != null ? b.ShotMilli : b.ShotMilli * (1000 - (1000 - SpaceDamage.HullRatio(s.Hull, s.Class)) * Data.Params.HullWeakensFirePercent / 100) / 1000;
+    /// <summary>One of its shells now; a squadron fires with everything it has to the end (§14.1), a ship's is weaker with the hull it has lost, down to a shell that only bounces off a shield; stronger with an Admiral. rule: m7-space-battle §12.3, §12.6, §28.2</summary>
+    private long Shot(SpaceShip s, SpaceBattery b) => Led(s.Side, s.Squadron != null ? b.ShotMilli : b.ShotMilli * (1000 - (1000 - SpaceDamage.HullRatio(s.Hull, s.Class)) * Data.Params.HullWeakensFirePercent / 100) / 1000);
 
     /// <summary>Within 45 degrees of straight astern of this ship. rule: m7-space-battle §12.10</summary>
     public static bool Behind(in Motion ship, in Motion from) =>
@@ -508,7 +508,7 @@ public sealed partial class SpaceBattle
         // both sides hear of it when they see it, or when their own shell did it; an unseen killer stays unknown
         var by = s.LastBy < 0 ? null : _units[s.LastBy];
         for (int side = 0; side < 2; side++)
-            if (Seen(side, s) || by?.Side == side) { Tell(new ShipDestroyed(Tick, s.Id, by != null && Seen(side, by) ? by.Id : -1), Bit(side)); _marks[side][s.Id] = default; }
+            if (Seen(side, s) || by?.Side == side) { s.GoneFor |= Bit(side); Tell(new ShipDestroyed(Tick, s.Id, by != null && Seen(side, by) ? by.Id : -1), Bit(side)); _marks[side][s.Id] = default; }
         Tell(new ShipDestroyed(Tick, s.Id, s.LastBy), TruthOnly);
         foreach (var x in _ships)
         {

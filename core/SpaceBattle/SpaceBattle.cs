@@ -138,6 +138,8 @@ public sealed partial class SpaceShip
     /// <summary>It is no longer in the battle.</summary>
     /// <summary>It is not on the field any more: destroyed, or left.</summary>
     public bool Gone { get; internal set; }
+    /// <summary>The sides that saw it go, as bits. rule: m7-space-battle §28.4</summary>
+    internal int GoneFor;
     public bool Left { get; internal set; }
     internal bool GotAway;          // its side had lost, and it was still there
     /// <summary>rule: m7-space-battle §19.5</summary>
@@ -178,7 +180,9 @@ public sealed partial class SpaceShip
 
     /// <summary>The ship of a preview: it is not in the battle, and nobody hears of it. rule: m7-space-battle §17.3</summary>
     internal bool OnlyShown { get; private set; }
-    internal SpaceShip Copy() { var s = (SpaceShip)MemberwiseClone(); s.OnlyShown = true; s.CaughtBy = -1; return s; } // a held ship shows the way it takes when it is free
+    /// <summary>The ways it has found lately among many rocks. rule: m7-space-battle §7.4 (The work is shared out)</summary>
+    internal WaysLately? Lately;
+    internal SpaceShip Copy() { var s = (SpaceShip)MemberwiseClone(); s.OnlyShown = true; s.CaughtBy = -1; s.Lately = Lately?.Copy(); return s; } // a held ship shows the way it takes when it is free
 }
 
 /// <summary>
@@ -212,6 +216,8 @@ public sealed partial class SpaceBattle
     private const int OffStep = 15 * SpaceMath.Degree, MostOff = 5; // it looks for a place beside a friend's flight in so many directions, and tries the soonest
     private const int LiesTicks = 20;        // a ship that turns on the spot looks again this often
     private const int LingerTicks = 50, SoonerTicks = 50; // how often a ship that waits or stops at every corner looks for a way that is so much sooner. rule: m7-space-battle §7.5
+    private const int AllAtOnce = 8;         // up to so many ships on the field all searches go on in every tick. rule: m7-space-battle §7.4
+    private const int BigShare = 2;          // with more of them a side has so much less than its share. rule: m7-space-battle §7.4
     private const int FriendTicks = 5;       // an escort waits so long at most for the new way of its friend
     private const int AnswerTicks = 1; // an order that has found no way after this many ticks more brakes the ship: the first answer comes within 0.2 s. rule: m7-space-battle §7.9
 
@@ -292,6 +298,7 @@ public sealed partial class SpaceBattle
     public static SpaceBattle Create(SpaceScene scene, SpaceData data, ulong seed, bool log = false, bool events = false)
     {
         var b = new SpaceBattle(scene, data, seed) { Log = log ? new SpaceLog() : null, _keepEvents = events };
+        b.Embark();
         b.Log?.Header(b);
         b.Look();
         b.CloseTick();
@@ -378,6 +385,8 @@ public sealed partial class SpaceBattle
         Beams();
         Fields();
         Jumps();
+        CloseIn();
+        MoveFlags();
         CheckEnd();
         _done = Tick;
         CloseTick();
@@ -560,6 +569,7 @@ public sealed partial class SpaceBattle
         if (o.Kind == SpaceOrderKind.Field) return !s.Class.HasField ? "nofield" : !FieldWorks(s) ? "broken" : null; // rule: m7-space-battle §21.2
         if (o.Kind == SpaceOrderKind.Retreat && CannotLeave(s) is { } why) return why;
         if (s.EnginesOut && o.Kind != SpaceOrderKind.Attack) return "engines";
+        if (o is { Contact: > 0, Manner: AttackManner.Hold } && !BeamWorks(s)) return s.Class.HasBeam ? "broken" : "nobeam"; // rule: m7-space-battle §24.4
         if (o.Goes) return o.Points.IsDefaultOrEmpty ? o.Contact > 0 ? "nocontact" : "nowhere" : !_planner.HasWay(s.Class, s.M, o.Points) ? "noway" : null;
         if (o.Target >= _ships.Length && o.Target < _units.Length) return "squadron"; // CIWS takes squadrons by itself; no ship can hunt or guard one. rule: m7-space-battle §14.5
         if (o.Target < 0 || o.Target >= _ships.Length) return "gone";
@@ -675,7 +685,7 @@ public sealed partial class SpaceBattle
         bool chases = o.Kind == SpaceOrderKind.Attack && behind == null && Closes(s, _ships[o.Target]);
         return new PlanRequest(o == s.Order ? s.Flies : HelmOf(s, o) ?? s.Class, s.EngineHits, s.M, s.B, _done, points)
         {
-            PlansTo = to, Plain = o.Goes, Hint = s.Hint,
+            PlansTo = to, Plain = o.Goes, Hint = s.Hint, Lately = Scene.RockCircles.Length > Routes.Crowd ? s.Lately ??= new WaysLately() : null,
             Facing = FacingAt(o, to), Astern = SternFirst(s, o), Movers = movers,
             MaySpin = waited || chases && s.M.Speed * 50 < s.Class.TopSpeed || o.Goes, Attacks = o.Kind == SpaceOrderKind.Attack, KeepsWay = o.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort, WayPercent = WayOf(s, o),
             Threat = o.Kind == SpaceOrderKind.Escort ? ThreatTo(s) : null,
@@ -1281,26 +1291,36 @@ public sealed partial class SpaceBattle
     /// <summary>
     /// The trial flights of this tick, as many for each side, so that nobody's plans come later because of what an enemy out of sight works out: orders given
     /// just now come first, then all other searches in equal shares, each at least one trial. Counted in ticks flown ahead, never timed, so that the battle is
-    /// the same on every machine. rule: m7-space-battle §7.4 (The work is shared out)
+    /// the same on every machine. In a big battle a side's share is smaller, and when it is used up the others wait for the next tick: whoever has waited longest
+    /// comes first. rule: m7-space-battle §7.4 (The work is shared out)
     /// </summary>
     private void PlanAhead()
     {
+        bool turns = _planner.Haste = Many;
         for (int side = 0; side < 2; side++)
         {
-            long left = Data.Params.PlanStepsPerTick;
+            long left = StepsPerTick;
+            bool any = false;
             foreach (bool fresh in new[] { true, false })
             {
                 var mine = _ships.Where(s => s.Side == side && s.Search is { } w && (w.Best == null && w.On == null && !w.OnlyClear) == fresh && !WaitsForFriend(s, w)).ToList();
                 int open = mine.Count;
-                foreach (var s in mine)
+                foreach (var s in turns ? mine.OrderBy(s => s.Search!.LastTurn).ToList() : mine)
                 {
+                    if (turns && any && left == 0) break;
                     long before = _planner.Steps;
+                    any = true; s.Search!.LastTurn = Tick;
                     Work(s, s.Search!, left / open--);
                     left = Math.Max(0, left - (_planner.Steps - before));
                 }
             }
         }
     }
+
+    private bool Many => _ships.Count(s => !s.Gone) > AllAtOnce;
+
+    /// <summary>The ticks one side may fly ahead in a tick of the battle. rule: m7-space-battle §7.4 (The work is shared out)</summary>
+    private long StepsPerTick => _ships.Count(s => !s.Gone) is var n && n > AllAtOnce ? (long)Data.Params.PlanStepsPerTick * AllAtOnce / (n * BigShare) : Data.Params.PlanStepsPerTick;
 
     /// <summary>An escort lays its way out beside its friend's: when both get their orders together, the friend's way is worked out first. rule: m7-space-battle §8 (Escort)</summary>
     private bool WaitsForFriend(SpaceShip s, Search w) => _done - w.Since < FriendTicks && s.Order is { Kind: SpaceOrderKind.Escort } o && _ships[o.Target].Search is { Why: PlanReason.Order };
