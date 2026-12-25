@@ -20,15 +20,19 @@ public partial class SpaceCommand
     /// <summary>In every picture: whether it leads, and what it does then. dt: seconds of the watcher, however fast the battle runs.</summary>
     void Direct(float dt)
     {
+        if (Watching && !_begun && !Opening && !Over && _page == null && _host.Paused) TogglePause(); // nobody has ships to place: it begins by itself
         bool may = Watching && !Over && !Opening && _page == null && !_host.Paused && _card == null && _real - _handAt >= _screen.WatcherRestsMs / 1000f; if (Over && _films) { _films = false; Shown(); return; } /* the last ship is shown by the end of the battle itself */ if (!may) { if (_films) Hands(); return; }
-        float age = _real - _sceneAt; bool begins = !_films; if (begins || age >= _screen.ShotLeastMs / 1000f)
+        if (_films && _now1.What != "breaks" && Broke(_now1.Ship)) { _now1 = _now1 with { What = "breaks" }; _sceneAt = _real; } // the one it shows breaks: it stays for that
+        float age = _real - _sceneAt; bool begins = !_films, big = _films && age >= LeavesAll && _now1.What != "breaks" && _log.Deaths.Any(d => d.At <= _clock && d.At > _clock - 2 && Great(d.Ship)); if (begins || big || age >= _screen.ShotLeastMs / 1000f)
         {
             var all = Scenes().Select(s => s with { Worth = s.Worth * (s.What != "breaks" && s.Ship != _now1.Ship && _filmed.TryGetValue(s.Ship, out float ago) && _real - ago < 25 ? 0.6f : 1) }).OrderByDescending(s => s.Worth).ThenBy(s => s.Ship).ToArray(); if (all.Length == 0) return;
             float still = all.Where(s => s.Ship == _now1.Ship).Select(s => s.Worth).DefaultIfEmpty(0).Max(); var other = all.FirstOrDefault(s => s.Ship != _now1.Ship, all[0]);
-            if (begins) To(all[0]); else if (other.Ship != _now1.Ship && (other.Worth > still * 1.4f || age >= _screen.ShotMostMs / 1000f)) To(other); else if (age >= _screen.ShotMostMs / 1000f) To(all[0]);
+            if (begins || big) To(all[0]); else if (other.Ship != _now1.Ship && (other.Worth > still * 1.4f || age >= _screen.ShotMostMs / 1000f)) To(other); else if (age >= _screen.ShotMostMs / 1000f) To(all[0]);
         }
         if (!_films) return; _filmed[_now1.Ship] = _real; _aim1 = _aim1.Lerp(Aim1(), 1 - MathF.Exp(-dt * 1.6f)); if (!_eye.Rides) _eye.Spin(_circles1 * dt); // it goes slowly round what it shows
     }
+    const float LeavesAll = 2.5f; // seconds after which it leaves everything for a great ship that breaks somewhere else
+    bool Great(int ship) => ship < _log.Ships.Length && _log.Ships[ship].Length > 600; bool Broke(int ship) => _log.Deaths.Any(d => d.Ship == ship && d.At <= _clock);
     /// <summary>The watcher's hand takes the camera: the picture stands where it is and comes up again to where he always looks from.</summary>
     void Hands() { _films = _ours = false; _now1 = new("", -1, -1, 0); _eye.Free(); Shown(); }
     static void Shown() { if (Input.MouseMode == Input.MouseModeEnum.Hidden) Input.MouseMode = Input.MouseModeEnum.Visible; }
@@ -51,7 +55,7 @@ public partial class SpaceCommand
     {
         float Size(int ship) => Math.Clamp(_log.Ships[ship].Length / 900, 0.25f, 1.6f); var fire = _log.Shots.Where(s => s.Gun != SpaceLog.Gun.Ciws && s.Fired <= _clock && s.Fired > _clock - 5 && s.From >= 0 && s.At >= 0 && s.From < _log.Ships.Length && s.At < _log.Ships.Length).ToArray(); // the last shots, small guns not counted
         int By(int ship) => fire.Where(s => s.At == ship && _view.Ship(s.From) != null).GroupBy(s => s.From).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).FirstOrDefault(-1);
-        foreach (var d in _log.Deaths) if (d.At <= _clock && d.At > _clock - SpaceWar.Burns(_log.Ships[d.Ship].Length) * 0.6f && d.Ship < _log.Ships.Length) yield return new("breaks", d.Ship, -1, 100 * Size(d.Ship));
+        foreach (var d in _log.Deaths) if (d.At <= _clock && d.Ship < _log.Ships.Length && d.At > _clock - SpaceWar.Burns(_log.Ships[d.Ship].Length) - 2) yield return new("breaks", d.Ship, -1, (Great(d.Ship) ? 200 : 100) * Size(d.Ship));
         if (_log.Shots.Count > 0 && _log.Shots[0] is { From: >= 0, At: >= 0 } first && first.Fired > _clock - 6 && first.From < _log.Ships.Length && first.At < _log.Ships.Length) yield return new("first shells", first.From, first.At, 90);
         foreach (var s in _view.Ships)
         {
