@@ -100,7 +100,7 @@ public sealed partial record SpaceScene
             ships[i] = ships[i] with { X = x, Y = y };
             placed.Add(i);
         }
-        return scene with { Ships = ships.ToImmutableArray() };
+        return scene with { Ships = ships.ToImmutableArray(), Squadrons = ships.SelectMany((s, i) => s.Squadrons.Select(q => new SquadronStart(q, i))).ToImmutableArray() };
     }
 
     /// <summary>The place, with nobody in it yet.</summary>

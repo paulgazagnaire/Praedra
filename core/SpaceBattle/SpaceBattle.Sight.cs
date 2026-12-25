@@ -62,10 +62,10 @@ public sealed partial class SpaceBattle
     private void Look()
     {
         bool fog = Data.Params.Fog;
-        var eyes = new Eye[_ships.Length];
-        foreach (var s in _ships)
+        var eyes = new Eye[_units.Length];
+        foreach (var s in _units)
         {
-            if (s.Gone) continue;
+            if (!s.Out) { s.InGas = false; continue; }
             eyes[s.Id] = Sight.From(s.Class, s.M.Xmm, s.M.Ymm);
             bool gas = eyes[s.Id].OwnClouds != 0;
             if (gas != s.InGas && (Tick > 0 || gas)) Tell(new GasChanged(Tick, s.Id, gas), Seers(s));
@@ -74,16 +74,16 @@ public sealed partial class SpaceBattle
         for (int side = 0; side < 2; side++)
         {
             // everybody has seen where the others came out of the Deep. rule: m7-space-battle §13.6
-            if (_marks[side].Length == 0) _marks[side] = _ships.Select(x => x.Side == side ? default : new LastSeen { M = x.M, Tick = Tick, Shown = true }).ToArray();
-            foreach (var x in _ships)
+            if (_marks[side].Length == 0) _marks[side] = _units.Select(x => x.Side == side || x.Squadron != null ? default : new LastSeen { M = x.M, Tick = Tick, Shown = true }).ToArray();
+            foreach (var x in _units)
             {
                 if (x.Gone) continue;
                 if (x.Side == side) { x.SeenBy |= Bit(side); continue; }
-                bool plain = !fog || InBeam(x), fire = false; // rule: m7-space-battle §22.4
-                foreach (var s in _ships)
+                bool plain = x.Out && (!fog || InBeam(x)), fire = false; // rule: m7-space-battle §22.4
+                foreach (var s in _units)
                 {
-                    if (plain) break;
-                    if (s.Gone || s.Side != side) continue;
+                    if (plain || !x.Out) break;
+                    if (!s.Out || s.Side != side) continue;
                     plain = Sight.Sees(ToSee(x, eyes[s.Id]), x.Class, x.M);
                     fire |= !plain && (Tick <= x.FiredUntil || x.JumpAt >= 0) && Sight.SeesFire(eyes[s.Id], x.Class, x.M); // a jump drive that counts down shines as guns do. rule: m7-space-battle §13.5, §19.4
                 }
@@ -91,13 +91,13 @@ public sealed partial class SpaceBattle
                 x.ShownByFire = !plain && fire; x.ShownByStop = stop && !fire;
                 x.SeenBy = now ? x.SeenBy | Bit(side) : x.SeenBy & ~Bit(side);
                 if (now) { _marks[side][x.Id] = new LastSeen { M = x.M, Tick = Tick, Known = true }; if (FirstSight[side] < 0) FirstSight[side] = Tick; }
-                else if (before) _marks[side][x.Id].Shown = true;
+                else if (before) _marks[side][x.Id].Shown = x.Squadron == null; // a squadron is long somewhere else: it leaves no mark. rule: m7-space-battle §14.12
                 if (now != before) Tell(new SightChanged(Tick, side, x.Id, now), Bit(side) | TruthOnly);
                 if (now && !before && x.JumpAt >= 0) Tell(new ShipJumps(Tick, x.Id, x.JumpAt), Bit(side));
             }
             // a mark goes when its place is seen and nobody is there. rule: m7-space-battle §13.6
             for (int i = 0; i < _ships.Length; i++)
-                if (_marks[side][i].Shown && _ships.Any(s => !s.Gone && s.Side == side && Sight.Sees(eyes[s.Id], _marks[side][i].M.Xmm, _marks[side][i].M.Ymm))) _marks[side][i].Shown = false;
+                if (_marks[side][i].Shown && _units.Any(s => s.Out && s.Side == side && Sight.Sees(eyes[s.Id], _marks[side][i].M.Xmm, _marks[side][i].M.Ymm))) _marks[side][i].Shown = false;
             if (fog) Listen(side, eyes);
         }
     }
@@ -132,10 +132,12 @@ public sealed partial class SpaceBattle
     private void CheckEnd()
     {
         if (!Data.Params.Guns) return; // flights alone have no end
-        bool hand = _ships.Any(s => !s.Gone && s.Side == 0), collective = _ships.Any(s => !s.Gone && s.Side == 1);
-        if (_ships.All(s => s.Side == 0) || _ships.All(s => s.Side == 1)) return; // one side alone from the start: a scene for tests
+        bool hand = Fights(0), collective = Fights(1);
+        if (_units.All(s => s.Side == 0) || _units.All(s => s.Side == 1)) return; // one side alone from the start: a scene for tests
         if (!hand || !collective)
         {
+            // squadrons that can do nothing to a ship any more leave the field. rule: m7-space-battle §14.11
+            foreach (var f in _fighters) if (!f.Gone && !(f.Side == 0 ? hand : collective)) { f.GotAway = true; Tell(new ShipGotAway(Tick, f.Id), AllSides); }
             // the last one of the side that has lost has left: it has given up the field. rule: m7-space-battle §19.5
             bool left = _ships.Any(s => s.Left && s.Tally.GoneAt == Tick && !(s.Side == 0 ? hand : collective));
             Finish(hand ? 0 : collective ? 1 : -1, left ? SpaceEndReason.Left : SpaceEndReason.Destroyed);
@@ -145,6 +147,7 @@ public sealed partial class SpaceBattle
         foreach (var s in _ships)
             foreach (var t in _ships)
                 if (!s.Gone && !t.Gone && s.Side != t.Side && (_couldHurt[s.Side] < Tick || _couldMeet < Tick) && CanHurt(s, t, false)) { _couldHurt[s.Side] = Tick; if (Meets(s, t)) _couldMeet = Tick; }
+        for (int side = 0; side < 2; side++) if (Strikes(side)) _couldHurt[side] = _couldMeet = Tick; // squadrons get to anybody. rule: m7-space-battle §14.11
         int? helpless = Data.Params.HelplessTicks == 0 ? null : _couldHurt[0] < Tick && _couldHurt[1] == Tick ? 0 : _couldHurt[1] < Tick && _couldHurt[0] == Tick ? 1 : null;
         if (helpless != Helpless)
         {
@@ -157,14 +160,14 @@ public sealed partial class SpaceBattle
             // whoever is kept here has not got away. rule: m7-space-battle §21.5
             _helplessHeld[side] = _couldHurt[side] == Tick ? 0 : _helplessHeld[side] + (IsKept(side) ? 1 : 0);
             if (Tick - _couldHurt[side] - _helplessHeld[side] < Data.Params.HelplessTicks || _couldHurt[1 - side] != Tick) continue;
-            foreach (var s in _ships) if (!s.Gone && s.Side == side) { s.GotAway = true; Tell(new ShipGotAway(Tick, s.Id), AllSides); }
+            foreach (var s in _units) if (!s.Gone && s.Side == side) { s.GotAway = true; Tell(new ShipGotAway(Tick, s.Id), AllSides); }
             Finish(1 - side, SpaceEndReason.Helpless);
             return;
         }
         if (Tick - _couldMeet >= Data.Params.NoFightTicks)
         {
             // who lost less has won. rule: m7-space-battle §15.2
-            int Lost(int side) => _ships.Where(s => s.Fate == ShipFate.Destroyed && s.Side == side).Sum(s => s.Class.Cost);
+            int Lost(int side) => _units.Where(s => s.Fate == ShipFate.Destroyed && s.Side == side).Sum(s => s.Class.Cost);
             Finish(Math.Sign(Lost(0) - Lost(1)) switch { < 0 => 0, > 0 => 1, _ => -1 }, SpaceEndReason.Losses);
         }
         else if (Tick >= Data.Params.TickCap) Finish(-1, SpaceEndReason.Cap);
@@ -198,6 +201,12 @@ public sealed partial class SpaceBattle
         var c = _ships[at.Ship].Class;
         return new WeakSide(at.Ship, at.Enemy, at.Behind, ticks, at.Behind ? GunsOn(c, GunArc.Stern) : Math.Max(GunsOn(c, GunArc.Port), GunsOn(c, GunArc.Starboard)), Enum.GetValues<GunArc>().Max(a => GunsOn(c, a)));
     }
+
+    /// <summary>It has a ship, or a squadron that can still hurt one. rule: m7-space-battle §14.11, §15.1</summary>
+    private bool Fights(int side) => _ships.Any(s => !s.Gone && s.Side == side) || Strikes(side);
+
+    /// <summary>It has a bomber with torpedoes, or one that can take on new ones, and there is a ship without a shield for them: no squadron ever takes a shield down. rule: m7-space-battle §14.11</summary>
+    private bool Strikes(int side) => _fighters.Any(f => !f.Gone && f.Side == side && f.Class.Fighter!.Bomber && (f.Squadron!.Torpedoes > 0 || Data.Params.DockRearms && Haven(f) != null)) && _ships.Any(s => !s.Gone && s.Side != side && s.Shield == 0);
 
     private void Finish(int winner, SpaceEndReason reason)
     {
