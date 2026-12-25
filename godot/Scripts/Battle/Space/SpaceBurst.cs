@@ -21,7 +21,21 @@ public partial class SpaceBurst : MultiMeshInstance3D
     /// <summary>Everything drawn from now on is only so much there (1: all of it).</summary>
     public float Fade = 1;
     public void Begin() { _n = 0; Fade = 1; }
-    public void End() { Multimesh.Buffer = _buf; Multimesh.VisibleInstanceCount = _n; }
+    /// <summary>How finely each one is looked through: a large, fresh one in 15 steps, a small one or one that is only smoke in fewer; and when fire fills the picture, all in fewer (the budget: steps times points of the picture, at 1080 lines).
+    /// camera: where it stands; tall: how many of its lengths away a thing of 1 m is one point high.</summary>
+    public void End(Vector3 camera, float tall)
+    {
+        const float Budget = 9e6f, Full = 15, Least = 6; float all = 0; Span<float> steps = stackalloc float[_n];
+        for (int i = 0; i < _n; i++)
+        {
+            int k = i * Stride; float points = _buf[k] * tall / Math.Max(1, camera.DistanceTo(new Vector3(_buf[k + 3], _buf[k + 7], _buf[k + 11]))), gone = _buf[k + 18], reach = Math.Clamp(1.5f - 1.35f * gone, 0.05f, 1.45f) * points;
+            steps[i] = Mathf.Lerp(Least, Full, Mathf.SmoothStep(8, 90, points)) * (_buf[k + 16] > 0.05f ? 1 : 0.8f); all += steps[i] * Math.Min(MathF.PI * reach * reach, 1080 * 1920);
+        }
+        float less = Math.Min(1, Budget / Math.Max(1, all)); for (int i = 0; i < _n; i++) _buf[i * Stride + 17] = MathF.Floor(Math.Max(Least, steps[i] * Math.Max(0.55f, less))) + Math.Clamp(_buf[i * Stride + 17], 0, 0.999f);
+        Cost = all; Multimesh.Buffer = _buf; Multimesh.VisibleInstanceCount = _n;
+    }
+    /// <summary>Steps times points of the last picture, before the budget.</summary>
+    public float Cost { get; private set; }
 
     /// <summary>r: its radius. smoke: the colour of what does not burn, in the light of the sun. thick: 1 as dense as fire, 0 nothing. heat: 1.6 white all through, 1 a white heart, 0.5 yellow in the folds, 0 smoke only.
     /// shape: 0 to 1, no two look alike. gone: 0 whole, 1 all in tatters.</summary>
