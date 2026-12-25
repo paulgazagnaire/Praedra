@@ -137,19 +137,36 @@ public class SpaceOrderTests
         }
     }
 
-    // m7-space-battle T74: a ring of rocks has no way in
+    // m7-space-battle T74: a ring of rocks has no way in. Who is outside flies to the nearest place outside it, on its own side; who is inside flies up to the rocks. No order is refused for that
     [Fact]
-    public void WhereNoWayLeadsTheOrderIsRefused()
+    public void WhereNoWayLeadsItGoesAsNearAsItCan()
     {
         var ring = Enumerable.Range(0, 12).Select(k => new Circle(SpaceMath.Scale(2 * Km, SpaceMath.Sin(k * 30 * Deg)), SpaceMath.Scale(2 * Km, SpaceMath.Cos(k * 30 * Deg)), 500 * M)).ToImmutableArray();
-        var b = Fight(Sheet, 1, Open with { Rocks = ImmutableArray.Create(new SpaceShape(0, "large", ring)) }, new SpaceStart("Wasp", 0, -5 * Km, 0));
+        var closed = Open with { Rocks = ImmutableArray.Create(new SpaceShape(0, "large", ring)) };
+        var b = Fight(Sheet, 1, closed, new SpaceStart("Wasp", 0, -5 * Km, 0));
+        var before = Fight(Sheet, 1, closed, new SpaceStart("Wasp", 0, -5 * Km, 0));
+        var shown = before.Preview(SpaceOrder.Move(0, (0, 0)))!; // the ghost shows that place before the click
         b.Submit(SpaceOrder.Move(0, (0, 0)));
         b.Step();
-        Assert.Equal("noway", Assert.Single(b.DrainEvents().OfType<OrderRefused>()).Why);
-        Assert.Null(b.Ships[0].CurrentOrder);
+        Assert.Empty(b.DrainEvents().OfType<OrderRefused>());
+        var to = b.Ships[0].CurrentOrder!.Points[^1];
+        Assert.InRange(SpaceMath.Length(to.X, to.Y), 2200 * M, 2900 * M); // the rocks end 2.3 to 2.5 km out, then half a Wasp and its room
+        Assert.True(to.Y < 0 && Math.Abs(to.X) < 1000 * M, $"{to}");
+        for (int k = 0; k < 50 && shown.Searching; k++) shown = before.Preview(SpaceOrder.Move(0, (0, 0)), shown)!;
+        Assert.InRange(SpaceMath.Length(shown.Plan!.GoalX - to.X, shown.Plan.GoalY - to.Y), 0, 1000);
+        ToRest(b, 1500);
+        Assert.InRange(Away(b.Ships[0].Motion, to.X, to.Y), 0, 25 * M);
         b.Submit(SpaceOrder.Move(0, (0, 5 * Km)));
         ToRest(b, 1500);
         Assert.InRange(Away(b.Ships[0].Motion, 0, 5 * Km), 0, 25 * M);
+
+        b = Fight(Sheet, 1, closed, new SpaceStart("Wasp", 0, 0, 0));
+        b.Submit(SpaceOrder.Move(0, (0, 5 * Km)));
+        b.Step();
+        Assert.Empty(b.DrainEvents().OfType<OrderRefused>());
+        to = b.Ships[0].CurrentOrder!.Points[^1];
+        Assert.InRange(SpaceMath.Length(to.X, to.Y), 1000 * M, 1700 * M);
+        Assert.True(to.Y > 0, $"{to}");
     }
 
     // m7-space-battle T168 (QA-196): a ship that let another one pass says so on its way, and no longer when it has come to its place
