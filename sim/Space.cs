@@ -56,6 +56,7 @@ internal static partial class SpaceCmd
         if (a.Length > 0 && a[0] == "admirals") return Admirals(a.Skip(1).ToArray());
         if (a.Length > 0 && a[0] == "worth") return Worths(a.Skip(1).ToArray());
         if (a.Length > 0 && a[0] == "raid") return Raid(a.Skip(1).ToArray());
+        if (a.Length > 0 && a[0] == "campaign") return SpaceCampaign.Run(a.Skip(1).ToArray());
         if (a.Length > 0 && a[0] == "chase") return Chase(a.Skip(1).ToArray());
         if (a.Length > 1 && a[0] == "replay") return Replay(a[1], a.Skip(2).ToArray());
         if (a.Length > 0 && a[0] == "battle") return Battles(a.Skip(1).ToArray());

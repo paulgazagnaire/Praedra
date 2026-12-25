@@ -51,6 +51,8 @@ public sealed record BattleParams
     // ---- ruleset. rule: m4-battle-new §Rule (New) (second ruleset, selected by a setting)
     /// <summary>Which engine resolves a battle. New = the per-gun engine (<see cref="NewBattle"/>). DEFAULT New (Paul, 2026-10-18 decision card; under his 07:43 rule Classic rules are opt-in when they collide with our changes). Classic = the Classic battle.</summary>
     public BattleRuleset Ruleset { get; init; } = BattleRuleset.New;
+    /// <summary>Who leads both sides of a battle in free flight that no player fights. DEFAULT Normal. rule: m7-campaign-battles §Who computes</summary>
+    public SpaceBattle.AdmiralGrade SpaceGrade { get; init; } = SpaceBattle.AdmiralGrade.Normal;
     /// <summary>Switches and numbers of the New engine (used only when <see cref="Ruleset"/> is New).</summary>
     public NewBattleParams New { get; init; } = new();
 
