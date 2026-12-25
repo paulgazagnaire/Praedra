@@ -908,9 +908,10 @@ internal sealed class Planner
     /// <summary>Where the ship would lie if it braked now. Asked for each time: a search goes on over several ticks, and the ship may have come to rest since.</summary>
     private Motion Rest(Search s) => Halt(s, 0).F is { Length: > 0 } f ? f[^1].M : s.Q.From;
 
-    private (Frame[] F, Burners[] B) Halt(Search s, int wait)
+    /// <summary>It brakes and turns no more; then it waits so long, and may turn its nose there meanwhile.</summary>
+    private (Frame[] F, Burners[] B) Halt(Search s, int wait, int? nose = null)
     {
-        if (s.HaltOf == (s.Q.Tick, wait)) return s.Halt;
+        if (s.HaltOf == (s.Q.Tick, wait, nose)) return s.Halt;
         var q = s.Q;
         var f = new List<Frame>();
         var b = new List<Burners>();
@@ -929,9 +930,9 @@ internal sealed class Planner
             f.Add(new Frame(m, t)); b.Add(burn);
         }
         burn.Jets = false; burn.JetTicks = 0;
-        for (int k = 0; k < wait; k++) { burn.MainTicks++; burn.JetTicks++; f.Add(new Frame(m, Thrust.None)); b.Add(burn); }
+        for (int k = 0; k < wait; k++) { burn.MainTicks++; burn.JetTicks++; if (nose is int to) Flight.Swing(q.Class, ref m, to); f.Add(new Frame(m, Thrust.None)); b.Add(burn); }
         Steps += f.Count;
-        s.HaltOf = (s.Q.Tick, wait);
+        s.HaltOf = (s.Q.Tick, wait, nose);
         return s.Halt = (f.ToArray(), b.ToArray());
     }
 
@@ -1002,12 +1003,15 @@ internal sealed class Planner
         return way;
     }
 
+    /// <summary>Where the nose points when it sets out on this way.</summary>
+    private static int Along(Route route, Style style, in Motion from) => SpaceMath.Wrap((long)SpaceMath.Direction(route.X[0] - from.Xmm, route.Y[0] - from.Ymm) + (style.Astern ? SpaceMath.HalfTurn : 0));
+
     /// <summary>Flies one way ahead and keeps it when it is the best so far. False when it was not worth flying at all.</summary>
     private bool Trial(Search s, Route route, Style style, int wait, PlanKind kind, Circle? round = null)
     {
         var q = s.Q;
         var c = q.Class;
-        (Frame[] F, Burners[] B)? before = style.TurnsTo != null ? Turn(s, style) : wait == NoStop || style.CornerByCorner && q.From.Speed == 0 && q.From.W == 0 ? null : Halt(s, wait);
+        (Frame[] F, Burners[] B)? before = style.TurnsTo != null ? Turn(s, style) : wait == NoStop || style.CornerByCorner && q.From.Speed == 0 && q.From.W == 0 ? null : Halt(s, wait, wait > 0 && q.TurnsMeanwhile ? Along(route, style, Rest(s)) : null);
         int lead = before?.F.Length ?? 0;
         var m = lead > 0 ? before!.Value.F[^1].M : q.From;
         long top = Flight.TopSpeed(c, q.EngineHits), topAstern = top * _p.BackSpeedPercent / 100; // rule: m7-space-battle §4.5
