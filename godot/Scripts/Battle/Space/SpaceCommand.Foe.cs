@@ -20,7 +20,7 @@ public partial class SpaceCommand
 
     void WriteFoe(SpacePane p)
     {
-        var s = _view.Ship(_foeShown); var c = s.Class; float right = Wide.X - 40, wide = Math.Max(156, SpacePane.Wide(c.Name, 32)), x = right - wide; var icon = SpaceIcons.Class(c.Name, "enemy"); p.Picture(x - 14 - icon.GetWidth() * 2, 20, icon, 2, 1, true); p.Words(x, 12, c.Name, Bright, 32);
+        var s = _view.Ship(_foeShown); var c = s.Class; float right = Wide.X - 40, wide = Math.Max(156, SpacePane.Wide(c.Name, 32)), x = right - wide; var icon = SpaceIcons.Class(c.Name, "enemy"); p.Picture(x - 14 - icon.GetWidth() * 2, 20, icon, 2, 1, true); p.Words(x, 12, c.Name, Bright, 32); if (HasStar(s.Id)) Star(p, x - 26 - icon.GetWidth() * 2, 26, Ui.Enemy);
         p.Bar(x, 52, wide, 4, s.Hull / (float)c.HullMilli, s.Hull < c.HullMilli * Weak1 ? Red : Look.Text); if (c.ShieldMilli > 0) p.Bar(x, 58, wide, 3, s.Shield / (float)c.ShieldMilli, Ui.Enemy); string good = _screen.ClassWords.GetValueOrDefault(c.Name, ""), now = Now(s); float y = 72;
         float widest = wide; foreach (string line in Broken(good, 396)) { widest = Math.Max(widest, SpacePane.Wide(line)); p.Words(right, y, line, Look.Muted, right: true); y += High1; } if (now != null) { p.Words(right, y, now, Amber, right: true); y += High1; } FoeSays = $"{c.Name}. {good} {now}".Trim();
         p.Box = new Rect2(right - 400, 8, 408, 112); p.Dark = new Rect2(right - widest - 16, -10, widest + 76, y + 14); p.Fades = new Vector4(130, 0, 0, 50); // dark to the foot of the last line: a blast behind it is as white as the letters
@@ -33,7 +33,7 @@ public partial class SpaceCommand
         int last = _hits.GetValueOrDefault(s.Id)?.Select(h => h.Tick).DefaultIfEmpty(-999).Max() ?? -999, left = Pause - (_view.Tick - last); return left > Pause - 10 ? "Its shield is down" : left > 0 ? $"No shield for {(left + 9) / 10} s" : "Its shield comes back";
     }
     /// <summary>Words in lines no wider than that.</summary>
-    static IEnumerable<string> Broken(string text, float wide)
+    internal static IEnumerable<string> Broken(string text, float wide)
     {
         string line = ""; foreach (string word in text.Split(' ')) { string more = line == "" ? word : line + " " + word; if (line != "" && SpacePane.Wide(more) > wide) { yield return line; line = word; } else line = more; } if (line != "") yield return line;
     }

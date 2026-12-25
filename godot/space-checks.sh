@@ -33,6 +33,7 @@ for r in $(seq $runs); do
   beside "director-$r" director setup=$(echo what-the-hand-left the-convoy night-shift | cut -d' ' -f$r) from=40 "dice=$r"
   beside "beside-$r-a" beside part=click setup=the-convoy "dice=$r"; beside "beside-$r-b" beside part=strike setup=the-convoy from=80 "dice=$r"; beside "beside-$r-c" beside part=still setup=what-the-hand-left from=$((r * 20 + 130)) "dice=$r"
   beside "quick-$r" quick "seed=$r" "dice=$r"
+  beside "faces-$r" faces setup=what-the-hand-left "seeds=$r,$r"
   beside "wing-$r" wing from=94 "dice=$r"
   beside "close-$r-a" close "setup=$fight" part=battle "seeds=$((r * 2 - 1)),$((r * 2))"; beside "close-$r-b" close "setup=$fight" part=hand "dice=$r"; beside "close-$r-c" close "setup=$fight" part=kill "seed=$((r * 20 - 19))"; beside "close-$r-d" close "setup=$fight" part=apart "seed=$r"
 done

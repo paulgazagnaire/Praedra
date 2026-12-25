@@ -16,17 +16,19 @@ public sealed partial class SpaceLoading : Control
 {
     /// <summary>How far it is, 0 to 1, and for how many seconds it has been going on.</summary>
     public float Done, Now;
+    /// <summary>The picture of the place is there. For our own check.</summary>
+    public bool Drawn => _chart != null;
     /// <summary>The chart the page has painted, so that it need not be done twice.</summary>
     public static (string Place, float Points, Texture2D Of) Painted;
 
     const float Edge = 16, Each = 2.6f; const int Long = 480; static readonly Color White = new("e6eaf6");
-    string _title, _line; int _side; Rules.SpaceGround _ground; SpacePage.Place _place; ImmutableArray<Rules.SpaceFleet> _fleets; Task<Sheet> _painting; Texture2D _chart; float _points; ShaderMaterial _shade; (string What, string How)[] _tips = [];
+    string _title, _line; bool _chase, _hunts; int _side; Rules.SpaceGround _ground; SpacePage.Place _place; ImmutableArray<Rules.SpaceFleet> _fleets; Task<Sheet> _painting; Texture2D _chart; float _points; ShaderMaterial _shade; (string What, string How)[] _tips = [];
 
     /// <summary>What the battle will be, as far as it is known before it is laid out.</summary>
-    public static SpaceLoading Of(string design, string place, int side, ImmutableArray<Rules.SpaceFleet> fleets, Rules.SpaceData rules, string line = null, string over = null)
+    public static SpaceLoading Of(string design, string place, int side, ImmutableArray<Rules.SpaceFleet> fleets, Rules.SpaceData rules, string line = null, string over = null, Rules.SpaceGround chase = null, bool hunts = false)
     {
-        var all = Rules.SpaceGround.All(design); var ground = all.FirstOrDefault(g => g.Id == place) ?? all.First(g => g.Id == SpaceMap.First); if (!fleets.IsDefaultOrEmpty) ground = ground.For(fleets, rules); var map = SpaceMap.Of(ground.Id); var look = SpacePage.Load(design).Of(ground.Id);
-        return new SpaceLoading { _title = map.Title, _line = line ?? (string.IsNullOrEmpty(over) || map.KeepsWorld ? "" : $"Over {over}. ") + (look.Words == "" ? map.Words : look.Words), _side = side, _ground = ground, _place = look, _fleets = fleets, _tips = SpaceHelp.Tips() };
+        var all = Rules.SpaceGround.All(design); var ground = all.FirstOrDefault(g => g.Id == place) ?? all.First(g => g.Id == SpaceMap.First); if (chase != null) ground = chase; else if (!fleets.IsDefaultOrEmpty) ground = ground.For(fleets, rules); var map = SpaceMap.Of(ground.Id); var look = SpacePage.Load(design).Of(ground.Id);
+        return new SpaceLoading { _title = map.Title, _line = line ?? (string.IsNullOrEmpty(over) || map.KeepsWorld ? "" : $"Over {over}. ") + (look.Words == "" ? map.Words : look.Words), _chase = chase != null, _hunts = hunts, _side = side, _ground = ground, _place = look, _fleets = fleets, _tips = SpaceHelp.Tips() };
     }
 
     public override void _Ready()
@@ -42,7 +44,12 @@ public sealed partial class SpaceLoading : Control
         float per = Math.Max(0.5f, GetViewport().GetScreenTransform().Scale.X), mid = Size.X / 2; _shade.Put("page", Size); _shade.Put("dot", MathF.Max(1, MathF.Round(2 * per))); _shade.Put("per", per);
         _shade.Put("gas", new Vector3(_place.Ground.R, _place.Ground.G, _place.Ground.B)); _shade.Put("solid", new Vector3(_place.Solid.R, _place.Solid.G, _place.Solid.B));
         if (_painting is { IsCompleted: true } done) { _painting = null; if (done.IsFaulted) GD.PushWarning($"no chart: {done.Exception.InnerException?.Message}"); else _chart = done.Result.Texture(); }
-        var at = SpaceBefore.ChartMidOf(Size); if (_chart != null) { var wide = _chart.GetSize() * Math.Max(1, Mathf.RoundToInt(per)) / per; DrawTextureRect(_chart, new Rect2(((at - wide / 2) * per).Round() / per, wide), false); SpaceChart.Marks(this, _ground, at, _points); }
+        var at = SpaceBefore.ChartMidOf(Size); if (_chart != null)
+        {
+            var wide = _chart.GetSize() * Math.Max(1, Mathf.RoundToInt(per)) / per; int quarters = _hunts ? SpaceChart.Quarters(_ground.Sides[0].Heading) : 0;
+            DrawSetTransform((at * per).Round() / per, -quarters * Mathf.Pi / 2); DrawTextureRect(_chart, new Rect2(((-wide / 2) * per).Round() / per, wide), false); DrawSetTransform(Vector2.Zero); // a hunter sees the place as in the battle: they run upwards. By quarters, so that its points stay points
+            if (_chase) SpaceChart.Hunt(this, _ground, at, _points, quarters); else SpaceChart.Marks(this, _ground, at, _points);
+        }
         Middle(_title, mid, 8, White, 48); Middle(_line, mid, 62, Look.Text); for (int k = 0; k < 2; k++) Fleet(k == 0 ? _side : 1 - _side, k == 0);
         if (_tips.Length > 0) { float turn = Now / Each; var (what, how) = _tips[(int)turn % _tips.Length]; float rest = turn - MathF.Floor(turn), alpha = Math.Clamp(Math.Min(rest, 1 - rest) * 8, 0, 1), wide = Wide(what) + 14 + Wide(how), x = mid - wide / 2; Put(what, x, Size.Y - 112, Look.Muted with { A = alpha }); Put(how, x + Wide(what) + 14, Size.Y - 112, White with { A = alpha }); }
         float left = MathF.Round(mid - Long / 2), low = Size.Y - 70; DrawRect(new Rect2(left, low, Long, 2), Look.Line); DrawRect(new Rect2(left, low, MathF.Round(Long * Math.Clamp(Done, 0, 1)), 2), Ui.You); Put("Making the battle ready", left, low + 10, Look.Muted);

@@ -21,14 +21,34 @@ public sealed class HuntedEnemy(int side, ISpaceCommander fights) : ISpaceComman
         if (v.Helpless != side && v.Tick % ThinkTicks == 0)
         {
             var own = v.Ships.Where(s => s.Side == side && s.CannotLeave == null && !_runs.Contains(s.Id)).ToList();
-            if (!_chosen && v.Ships.Any(s => s.Side != side)) { _chosen = true; foreach (var s in Runners(v, own)) Run(s); Stands = own.Where(s => !_runs.Contains(s.Id)).Select(s => s.Id).ToArray(); }
+            if (!_chosen && v.Ships.Any(s => s.Side != side)) { _chosen = true; Part(Runners(v, own).ToList()); Stands = own.Where(s => !_runs.Contains(s.Id)).Select(s => s.Id).ToArray(); }
             var stand = own.Where(s => !_runs.Contains(s.Id)).ToList();
-            if (v.Tick >= v.Scene.HotUntil(side, v.Data.Params) && !Stronger(stand, v)) foreach (var s in stand) Run(s);
+            if (v.Tick >= v.Scene.HotUntil(side, v.Data.Params) && !Stronger(stand, v)) Part(stand);
         }
         orders.AddRange(fights.Think(v).Where(o => !_runs.Contains(o.Ship)));
         return orders;
 
-        void Run(ShipView s) { _runs.Add(s.Id); orders.Add(SimpleEnemy.Away(v, s)); }
+        void Part(IReadOnlyList<ShipView> who) { foreach (var o in Parties(v, who)) { _runs.Add(o.Ship); orders.Add(o); } }
+    }
+
+    /// <summary>
+    /// The orders to leave, in two parties when the field has two places at its edge that lie far enough apart: the two dearest ships take the pair of ways that is shortest together, and every
+    /// other one goes with the party whose place is nearer to it. rule: m7-pursuit §C4b
+    /// </summary>
+    private static IEnumerable<SpaceOrder> Parties(SpaceView v, IReadOnlyList<ShipView> who)
+    {
+        long apart = v.Data.Params.DoorsApartM * 1000L;
+        var all = who.OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).ToList();
+        var pairs = apart == 0 || all.Count < 2 ? [] : (from a in SimpleEnemy.Ways(v, all[0]) from b in SimpleEnemy.Ways(v, all[1]) where Between(a.End, b.End) >= apart select (A: a, B: b)).ToList();
+        if (pairs.Count == 0) return all.Select(s => SimpleEnemy.Away(v, s));
+        var (one, two) = pairs.MinBy(p => p.A.Far + p.B.Far);
+        return all.Skip(2).Select(s =>
+        {
+            var here = (s.Motion.Xmm, s.Motion.Ymm); var to = Between(here, one.End) <= Between(here, two.End) ? one.End : two.End;
+            return SimpleEnemy.Ways(v, s).MinBy(w => Between(w.End, to)).Order;
+        }).Prepend(two.Order).Prepend(one.Order);
+
+        static long Between((long X, long Y) a, (long X, long Y) b) => SpaceMath.Length(a.X - b.X, a.Y - b.Y);
     }
 
     /// <summary>Those who run at once, by id.</summary>

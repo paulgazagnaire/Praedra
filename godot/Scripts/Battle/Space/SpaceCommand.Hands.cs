@@ -60,13 +60,15 @@ public partial class SpaceCommand
 
     /// <summary>For the checks: whom a click there is for, how far beside a hull it is, and whether a contact lies there.</summary>
     public int MeantAt(Vector2 p) => Aims(p); public float OffHull(int ship, Vector2 p) { var s = _s.Ships[ship]; var pose = s.Node.Transform; return SpaceOutline.Off(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin)).Select(Screen).ToArray(), p); } public bool ContactAt(Vector2 p) => Unknown(p) != null || _fighter != null;
-    const float MeansIt = 60; // points beside an enemy at which it is still meant (order 100)
+    const float MeansIt = 60, NoFarther = 600; // points beside an enemy at which it is still meant (order 100), and metres: from far out 60 points are kilometres, and a ship must still be sent past it (the Development lead)
+    /// <summary>So far beside an enemy a click is still for it, in pixels.</summary>
+    public float MeantWithin => Math.Min(MeansIt, NoFarther / Pixel());
     /// <summary>What a click there is for: what lies under it, else the enemy close beside it, when no rock, no friend and no other enemy lies nearer (order 100). A fast ship has flown on by the time the finger comes down.</summary>
     int Aims(Vector2 p)
     {
         int on = Under(p); if (on >= 0 || _chosen.Count == 0 || Watching || _backing || _turns || _puts >= 0 || Input.IsKeyPressed(Key.Shift) || Unknown(p) != null || Hold(p).Grip != Grip.Box) return on;
-        int best = -1; float least = MeansIt; foreach (var s in _s.Ships) { if (!Here(s)) continue; var pose = s.Node.Transform; if (Screen(pose.Origin).DistanceTo(p) > MeansIt + s.Kind.Length / Pixel()) continue; float off = SpaceOutline.Off(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin)).Select(Screen).ToArray(), p); if (off < least) (least, best) = (off, s.Index); }
-        if (best < 0 || Mine(best)) return -1; var at = Ground(p); foreach (var r in _view.Scene.RockCircles) { var mid = SpaceLog.Place(r.X, r.Y) with { Y = 0 }; float far = mid.DistanceTo(at), wide = r.R / 1000f; if (far <= wide || (far - wide) / Pixel() < 2 * MeansIt && Screen(mid + (at - mid) * (wide / far)).DistanceTo(p) < least) return -1; }
+        int best = -1; float most = MeantWithin, least = most; foreach (var s in _s.Ships) { if (!Here(s)) continue; var pose = s.Node.Transform; if (Screen(pose.Origin).DistanceTo(p) > most + s.Kind.Length / Pixel()) continue; float off = SpaceOutline.Off(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin)).Select(Screen).ToArray(), p); if (off < least) (least, best) = (off, s.Index); }
+        if (best < 0 || Mine(best)) return -1; var at = Ground(p); foreach (var r in _view.Scene.RockCircles) { var mid = SpaceLog.Place(r.X, r.Y) with { Y = 0 }; float far = mid.DistanceTo(at), wide = r.R / 1000f; if (far <= wide || (far - wide) / Pixel() < 2 * most && Screen(mid + (at - mid) * (wide / far)).DistanceTo(p) < least) return -1; }
         return best;
     }
 

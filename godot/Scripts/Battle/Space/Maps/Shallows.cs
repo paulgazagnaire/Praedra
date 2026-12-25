@@ -18,13 +18,15 @@ public sealed class Shallows : SpaceMap
         yield return new CloudLook((-4030, 1960, 1100), (-3030, 1560, 900), (-4630, 1160, 800))
         {
             Heads = [(-4139, 2099, 600), (-2902, 1379, 600), (-4667, 970, 600), (-3617, 2212, 600), (-3906, 1385, 480), (-4644, 2052, 480), (-2779, 1894, 480), (-4163, 2567, 480), (-4868, 1356, 480), (-3218, 1135, 430), (-2626, 1686, 480), (-4510, 2499, 380), (-3686, 2592, 380), (-4220, 924, 330), (-5097, 1124, 330), (-2537, 1385, 380), (-3000, 1038, 380), (-2711, 1088, 330), (-4998, 879, 330), (-4005, 2735, 330)],
-            Form = CloudLook.Shape.Heap, Seed = 4, Wind = new(0.73f, 0.35f), Coarse = 0.95f, Grain = 0.45f, High = 430, Uneven = 0.6f, Hard = 2.6f,
+            Form = CloudLook.Shape.Heap, Sky = 0.85f, Seed = 4, Wind = new(0.73f, 0.35f), Coarse = 0.95f, Grain = 0.45f, High = 430, Uneven = 0.6f, Hard = 2.6f,
             Lit = new(0.333f, 0.432f, 0.31f), Edge = new(0.075f, 0.205f, 0.175f), Body = new(0.0153f, 0.0486f, 0.0441f), Deep = new(0.0018f, 0.0063f, 0.0072f),
         };
     }
 
+    /// <summary>A hard sun: what it meets stands out, and the gas under a fight gets no brighter (its own Sunlight takes back what the sun has more).</summary>
+    public override SunLook Sun => new() { Strength = 1.15f };
     /// <summary>Gas on the side of the sun, where the big rock lies and the cloud; open water to the south-east, where the planet stands.</summary>
-    public override GasLook Gas => new() { Deep = new(0.0036f, 0.0112f, 0.0106f), Bright = new(0.094f, 0.168f, 0.127f), VeilColour = new(0.0118f, 0.0310f, 0.0268f), Open = 0.38f, Shape = [(2500, 500, 4300, -0.34f), (1900, 3900, 3000, -0.30f), (-1500, 5000, 2600, -0.20f), (-3400, -3000, 4200, 0.12f), (-3800, 1500, 2600, 0.10f), (5200, -3600, 2200, 0.14f)] };
+    public override GasLook Gas => new() { Deep = new(0.0036f, 0.0112f, 0.0106f), Bright = new(0.094f, 0.168f, 0.127f), VeilColour = new(0.0118f, 0.0310f, 0.0268f), Sunlight = 1.76f / 1.15f, Open = 0.38f, Shape = [(2500, 500, 4300, -0.34f), (1900, 3900, 3000, -0.30f), (-1500, 5000, 2600, -0.20f), (-3400, -3000, 4200, 0.12f), (-3800, 1500, 2600, 0.10f), (5200, -3600, 2200, 0.14f)] };
 
     /// <summary>Big pebbles under the ships, half sunk in the gas, a little darker and greener than the rocks one can hide behind. None reaches higher than 60 m below the ships, none lies within 300 m of a rock (order 66 point 1).</summary>
     public override IEnumerable<StrewnLook> Strewn()
@@ -46,18 +48,24 @@ public sealed class Shallows : SpaceMap
         sky.Add(new SpacePlanet
         {
             Home = true, At = new Vector3(19000, -60000, -41000), Radius = 22500, Kind = PlanetKind.Dry, Seed = 11, Scale = 1.5f, Mountains = 0.8f, Clouds = 0.42f, Craters = 0.2f,
-            Colours = [Ink.Of("#33272b"), Ink.Of("#694a42"), Ink.Of("#957364"), Ink.Of("#bca796"), Ink.Of("#ddd4cb")], CloudColour = Ink.Of("#d2c8c0"), Air = Ink.Of("#e2b8b0", 1.5f), Dusk = Ink.Of("#76434e"), Bright = 0.66f, NightLost = 1, // ground under a fight: calm and dark, only its edge is bright
+            Colours = [Ink.Of("#33272b"), Ink.Of("#694a42"), Ink.Of("#957364"), Ink.Of("#bca796"), Ink.Of("#ddd4cb")], CloudColour = Ink.Of("#d2c8c0"), Air = Ink.Of("#e2b8b0", 1.5f), Dusk = Ink.Of("#76434e"), Bright = 0.62f, NightLost = 1, // ground under a fight: calm and dark, only its edge is bright
         });
         sky.Add(new SpaceMoon { At = new Vector3(-52000, -78000, 40000), Radius = 5200, Seed = 5, Colours = [Ink.Of("#3b3a40"), Ink.Of("#75706c"), Ink.Of("#a8a094")] });
         sky.Add(new SpaceMoon { At = new Vector3(118000, -128000, 34000), Radius = 5000, Seed = 9, Colours = [Ink.Of("#54404a"), Ink.Of("#8f7476"), Ink.Of("#c7b2a4")] });
-        // across from the planet, to the south-east: a warm cloud far away with dark lanes in it, so that the other sides have a second colour too
-        var (plain, seen) = SpaceSky.Plain(Gas.Middle * 0.55f, new Vector3(0.020f, 0.012f, 0.017f), 3, 0.5f); var heart = new Vector3(0.40f, -0.80f, 0.45f).Normalized(); Vector3 deep = Ink.Of("#5a2c46"), pale = Ink.Of("#dcb8b4");
-        float Dark(Vector3 d) => SpaceNoise.Step(0.50f, 0.66f, SpaceNoise.Cloud(d * 5.2f + Vector3.One * 71, 5)); // the lanes
+        // across from the planet, to the south-east: a warm cloud far away with dark lanes in it, and two smaller ones under the open water to the west and to the east, so that every side has a second colour
+        var (plain, seen) = SpaceSky.Plain(Gas.Middle * 0.55f, new Vector3(0.020f, 0.012f, 0.017f), 3, 0.5f); Vector3 deep = Ink.Of("#5a2c46"), pale = Ink.Of("#dcb8b4");
+        (Vector3 At, float Wide, float Bright, float Seed, float Lanes)[] warm = [(new Vector3(0.40f, -0.80f, 0.45f).Normalized(), 0.17f, 1, 51, 71), (new Vector3(-0.60f, -0.79f, 0.10f).Normalized(), 0.10f, 0.55f, 83, 71), (new Vector3(0.64f, -0.76f, 0.06f).Normalized(), 0.13f, 0.6f, 97, 131)];
+        float Dark(Vector3 d, float lanes) => SpaceNoise.Step(0.50f, 0.66f, SpaceNoise.Cloud(d * 5.2f + Vector3.One * lanes, 5)); // the lanes
         sky.Far = d =>
         {
-            var c = plain(d); float off = 1 - d.Dot(heart); if (off > 0.30f) return c; float bent = SpaceNoise.Cloud(d * 2.6f + Vector3.One * 51, 4) - 0.5f, body = SpaceNoise.Step(0.17f, 0.0f, off + 0.32f * bent); if (body <= 0) return c;
-            float folds = SpaceNoise.Cloud(d * 7.5f + Vector3.One * (61 + 2 * bent), 6), bright = body * (0.20f + 1.5f * SpaceNoise.Step(0.40f, 0.72f, folds)); return c * (1 - 0.6f * body) + deep.Lerp(pale, SpaceNoise.Step(0.25f, 1.1f, bright)) * (0.16f * bright * (1 - 0.88f * Dark(d)));
+            var c = plain(d);
+            foreach (var w in warm)
+            {
+                float off = 1 - d.Dot(w.At); if (off > w.Wide + 0.13f) continue; float bent = SpaceNoise.Cloud(d * 2.6f + Vector3.One * w.Seed, 4) - 0.5f, body = SpaceNoise.Step(w.Wide, 0.0f, off + 0.32f * bent); if (body <= 0) continue;
+                float folds = SpaceNoise.Cloud(d * 7.5f + Vector3.One * (w.Seed + 10 + 2 * bent), 6), bright = w.Bright * body * (0.20f + 1.5f * SpaceNoise.Step(0.40f, 0.72f, folds)); c = c * (1 - 0.6f * body) + deep.Lerp(pale, SpaceNoise.Step(0.25f, 1.1f, bright)) * (0.16f * bright * (1 - 0.88f * Dark(d, w.Lanes)));
+            }
+            return c;
         };
-        sky.StarsSeen = d => seen(d) * (1 - 0.8f * (1 - d.Dot(heart) < 0.16f ? Dark(d) : 0));
+        sky.StarsSeen = d => { foreach (var w in warm) if (1 - d.Dot(w.At) < w.Wide - 0.01f) return seen(d) * (1 - 0.8f * Dark(d, w.Lanes)); return seen(d); };
     }
 }

@@ -30,6 +30,7 @@ public partial class SpaceCommand
     {
         float points = GetWindow().Size.X / Math.Max(1, Wide.X), dt = _step; bool there = !Over && _page == null && !Opening && !_films; _side = null; if (there && _overPanel && _ship.At(Pointer) is { Name: "side" } side) _side = (Rules.GunArc)side.Of;
         _rowOver = there && _overPanel && _fleet.At(Pointer) is { Name: "ship" } row ? row.Of : -1; _onTop = there && (_balance.At(Pointer) is { Name: "clock" or "help" } || _wire.At(Pointer) is { Name: "fire" });
+        ShowFace(dt, points); Stars();
         _fleet.Tell(there, dt, points, WriteFleet); _balance.Tell(_page == null && !Opening && !_films && _card is not { Visible: true }, dt, points, WriteBalance); _ship.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteShip); _orderBar.Tell(there && (Watching || _chosen.Any(i => _view.Ship(i) != null)), dt, points, WriteBar);
         LayNews(); _wire.Tell(_news.Count > 0 && _page == null && !Opening && (!_films || _clock < NewsStays), dt, points, WriteNews); var foe = there ? FoeShown() : -1; if (foe >= 0) _foeShown = foe; _foe.Tell(foe >= 0, dt, points, WriteFoe); var tag = there ? AtPointer() : null; _tagSays = tag is var (verb, rest, _) ? $"{verb} {rest}".Trim() : ""; _tag.Tell(tag != null && Speaks(tag.Value), _tag.On ? dt : 1, points, p => WriteTag(p, tag.Value)); _ringPane.Tell(MenuUp, 1, points, WriteMenu); ShineThrough(); _shade.Lay(points);
     }
@@ -102,7 +103,7 @@ public partial class SpaceCommand
         return o?.Kind switch
         {
             Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back when plan == null && !_newest.ContainsKey(s.Id) && !_awaits.Contains(s.Id) && !o.Points.IsEmpty && Rules.SpaceMath.Length(o.Points[^1].X - s.Motion.Xmm, o.Points[^1].Y - s.Motion.Ymm) < (s.Motion.Speed == 0 ? 600_000 : 200_000) => Stays(s), // it is there and minds the enemy; the order only ends with the next one
-            Rules.SpaceOrderKind.Move when plan != null && Place(plan.Rest).DistanceTo(Place(s.Motion)) < 30 => "Turning" + left, Rules.SpaceOrderKind.Move => "Moving" + left, Rules.SpaceOrderKind.Back => "Backing up" + left, Rules.SpaceOrderKind.Attack when s.Waits && !_newest.ContainsKey(s.Id) => "Waiting: its shield is up", Rules.SpaceOrderKind.Attack when o.Manner == Rules.AttackManner.Hold => (s.Beam?.Holds == true ? "Holds the " : "Goes to hold the ") + _log.Ships[o.Target].Class, Rules.SpaceOrderKind.Attack when _view.Ship(o.Target) is { } runs && TooFar(s, runs) => "Cannot catch the " + runs.Class.Name, Rules.SpaceOrderKind.Attack when s.GoesRound && !_newest.ContainsKey(s.Id) => "Going round behind the " + _log.Ships[o.Target].Class, Rules.SpaceOrderKind.Attack => "Attacking the " + _log.Ships[o.Target].Class + (_view.Ship(o.Target) is { } foe && foe.Hull < foe.Class.HullMilli ? $", {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}% left" : ""), Rules.SpaceOrderKind.Escort => "Escorting the " + _log.Ships[o.Target].Class,
+            Rules.SpaceOrderKind.Move when plan != null && Place(plan.Rest).DistanceTo(Place(s.Motion)) < 30 => "Turning" + left, Rules.SpaceOrderKind.Move => "Moving" + left, Rules.SpaceOrderKind.Back => "Backing up" + left, Rules.SpaceOrderKind.Attack when s.Waits && !_newest.ContainsKey(s.Id) => "Waiting: its shield is up", Rules.SpaceOrderKind.Attack when o.Manner == Rules.AttackManner.Hold => (s.Beam?.Holds == true ? "Holds the " : "Goes to hold the ") + _log.Ships[o.Target].Class, Rules.SpaceOrderKind.Attack when _view.Ship(o.Target) is { } runs && InReach(s, runs) is { } sooner and not 0 => float.IsNaN(sooner) ? "Cannot catch the " + runs.Class.Name : $"In reach of the {runs.Class.Name} in {Mathf.CeilToInt(sooner)} s", Rules.SpaceOrderKind.Attack when s.GoesRound && !_newest.ContainsKey(s.Id) => "Going round behind the " + _log.Ships[o.Target].Class, Rules.SpaceOrderKind.Attack => "Attacking the " + _log.Ships[o.Target].Class + (_view.Ship(o.Target) is { } foe && foe.Hull < foe.Class.HullMilli ? $", {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}% left" : ""), Rules.SpaceOrderKind.Escort => "Escorting the " + _log.Ships[o.Target].Class,
             _ => s.Motion.Speed == 0 ? Stays(s) : "Stopping",
         };
     }
@@ -118,7 +119,7 @@ public partial class SpaceCommand
         if (!_ready) return; if (!Over && _page == null) { DrawCrafts(on); DrawFar(on); DrawHurt(on); DrawFighterWords(on); }
         foreach (var (at, text, ink, middle) in _texts) Words(at, text, ink, middle); foreach (var at in _turning) on.DrawArc(at, 8, _real * 7, _real * 7 + 4.4f, 20, Colors.White, 2, true); _turning.Clear();
         if (_left && _drawn && _grip == Grip.Box) { var r = new Rect2(_pressed, _mouse - _pressed).Abs(); on.DrawRect(r, new Color(Ui.You, 0.10f)); on.DrawRect(r, new Color(Ui.You, 0.9f), false, 1); }
-       
+        DrawStars(on);
         DrawEdge(on);
         void Words(Vector2 at, string text, Color ink, bool middle)
         {

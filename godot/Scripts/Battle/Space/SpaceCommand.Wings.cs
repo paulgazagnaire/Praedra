@@ -45,12 +45,12 @@ public partial class SpaceCommand
     bool JustStruck => _real - _struckAt < StrikeAsks && Wings().Length > 0;
     /// <summary>The enemy whose shield these squadrons wait for, beside a friend; -1: none does. rule: m7-space-battle §14.7</summary>
     int WaitAt(IEnumerable<Rules.FighterView> wing) => StruckBy(wing.Where(f => f.Waits && _view.Ship(f.Order?.Target ?? -1) != null));
-    /// <summary>The same for the chosen ships, unless one has another target since its squadrons were sent: then the key means that one.</summary>
-    int GoInAt(Rules.FighterView[] all) => WaitAt(all) is >= 0 and int on && !_chosen.Any(i => ShipsAim(i) is >= 0 and int to && to != on && to != _aimed.GetValueOrDefault(i, -1)) ? on : -1;
+    /// <summary>The same for the chosen ships, unless one was sent at another target after its squadrons: then the key means that one.</summary>
+    int GoInAt(Rules.FighterView[] all) => WaitAt(all) is >= 0 and int on && !_chosen.Any(i => ShipsAim(i) is >= 0 and int to && to != on && _sent.GetValueOrDefault(i, -1) > _struck.GetValueOrDefault(i, 0)) ? on : -1;
     /// <summary>What this ship attacks, as far as anybody sees it; -1: nothing.</summary>
     int ShipsAim(int ship) => OrderOf(ship) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null ? o.Target : -1;
-    readonly Dictionary<int, int> _aimed = new(); // what each carrier attacked when its squadrons were last sent
-    void StrikeAt(int on) { foreach (int i in _chosen) _aimed[i] = ShipsAim(i); foreach (var f in Wings()) Send(Rules.SpaceOrder.Attack(f.Id, on)); _rings.Add((default, _real, true, on)); foreach (int i in _chosen.Where(i => Wing(i).Any())) _winged[i] = (true, _view.Tick); Sent(); }
+    readonly Dictionary<int, float> _struck = new(); // when the squadrons of each carrier were last sent at somebody
+    void StrikeAt(int on) { foreach (int i in _chosen) _struck[i] = _real; foreach (var f in Wings()) Send(Rules.SpaceOrder.Attack(f.Id, on)); _rings.Add((default, _real, true, on)); foreach (int i in _chosen.Where(i => Wing(i).Any())) _winged[i] = (true, _view.Tick); Sent(); }
     /// <summary>A click while the squadrons wait for a word.</summary>
     void TakeStrike(int on, Vector2 at)
     {

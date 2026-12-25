@@ -19,16 +19,18 @@ public sealed partial class SpaceAfter : Control
     public string Go = "Pursue";
     /// <summary>Somebody ran, and why nobody goes after him: "Two ran. Your Mandate could go after them, but it cannot jump any more." Empty: there is nothing to explain.</summary>
     public string Stays = "";
+    /// <summary>The Admiral of the side that has won, and what they say; null: nobody anybody has heard of. rule: 79-the-admiral-has-a-face 5</summary>
+    public (string Name, string Line)? Victor;
     /// <summary>What was pressed: "pursue", "again", "another", "new", "leave".</summary>
     public event Action<string> Does;
 
     static readonly Color Amber = new("e0b34f"), Bright = new("e6eaf6"), Line1 = new("2a3a66");
-    public const float High = 380; const float Deciding = 300, Slot = 96, Key = 40; SpacePane _all, _tag; SpaceShade _shade; float _real, _pop; Vector2 _mouse = new(-1, -1); string _over = ""; int _overOf;
+    public const float High = 380; const float Deciding = 300, Winning = 188, Slot = 96, Key = 40; SpacePane _all, _tag; SpaceShade _shade; float _real, _pop; Vector2 _mouse = new(-1, -1); string _over = ""; int _overOf;
     readonly List<(string Name, string Text, string Hint)> _keys = new();
     /// <summary>The upper edge of the card, also before it can be seen.</summary>
     public float Top => GetViewportRect().Size.Y - High;
     /// <summary>For the checks: everything that is written on it, and where its buttons are.</summary>
-    public string Says => string.Join(" | ", new[] { Title, Why, More }.Concat(Account.Ships.Select(d => $"{d.Class}: {d.State}, {d.Says()}")).Append(Runs).Append(Stays).Where(t => t != "")); public string[] Buttons => _keys.Select(k => k.Text).ToArray();
+    public string Says => string.Join(" | ", new[] { Title, Why, More, Victor is var (name, line) ? $"{name}: {line}" : "" }.Concat(Account.Ships.Select(d => $"{d.Class}: {d.State}, {d.Says()}")).Append(Runs).Append(Stays).Where(t => t != "")); public string[] Buttons => _keys.Select(k => k.Text).ToArray();
     public Vector2? At(string name) => _all.Named(name)?.Box.GetCenter() is { } p ? GetGlobalTransform() * p : null;
 
     public override void _Ready()
@@ -55,7 +57,7 @@ public sealed partial class SpaceAfter : Control
         var size = GetViewportRect().Size; float mid = MathF.Round(size.X / 2), y = MathF.Round(size.Y - High + 24 * MathF.Pow(1 - _pop, 3)); p.Box = new Rect2(0, y, size.X, High); p.Dark = new Rect2(-10, y + 26, size.X + 20, High + 40); p.Fades = new Vector4(0, 110, 0, 0);
         p.Words(mid, y, Title, Ink, 32, middle: true); p.Words(mid, y + 40, Why, Lesson ? Look.Muted : Look.Text, middle: true); if (More != "") p.Words(mid, y + 60, More, Lesson ? Look.Text : Look.Muted, middle: true);
         // the ship that decided it, first and larger; then both fleets, the enemy above and the player below, as on the page before the battle
-        int most = Math.Max(3, Account.Ships.GroupBy(d => d.Side).Max(g => g.Count())); bool told = Account.Best != null; float slot = Math.Min(Slot, (size.X - 80 - (told ? Deciding + 40 : 0) - 110) / most), wide = (told ? Deciding + 40 : 0) + 110 + slot * most, x = MathF.Round(mid - wide / 2); if (told) { Decider(p, x, y + 96); x += Deciding; p.Fill(x, y + 100, 1, 150, Line1); x += 40; }
+        int most = Math.Max(3, Account.Ships.GroupBy(d => d.Side).Max(g => g.Count())); bool told = Account.Best != null; float who = Victor == null ? 0 : Winning, slot = Math.Min(Slot, (size.X - 80 - who - (told ? Deciding + 40 : 0) - 110) / most), wide = who + (told ? Deciding + 40 : 0) + 110 + slot * most, x = MathF.Round(mid - wide / 2); if (Victor is var (name, line)) { Winner(p, x, y + 96, name, line); x += who; } if (told) { Decider(p, x, y + 96); x += Deciding; p.Fill(x, y + 100, 1, 150, Line1); x += 40; }
         Row(p, 1 - Side, x, y + 92, slot); Row(p, Side, x, y + 172, slot);
         // what to do now
         float at = 0, all = _keys.Sum(k => WideOf(k)) + 12 * (_keys.Count - 1), left = MathF.Round(mid - all / 2), top = size.Y - 24 - Key; p.Words(mid, top - 28, Runs != "" ? Runs : Stays, Runs != "" ? Amber : Bright, middle: true);
@@ -68,6 +70,11 @@ public sealed partial class SpaceAfter : Control
         p.Spots.Add(new(r, k.Name, 0));
     }
 
+    /// <summary>Who has won, beside the ship that decided it.</summary>
+    static void Winner(SpacePane p, float x, float y, string name, string line)
+    {
+        p.Picture(x, y, LeaderArt.For(name, LeaderArt.Setting.ShipWindow) as ImageTexture); y += LeaderArt.H + 6; p.Words(x, y, name, Bright); foreach (string part in SpaceCommand.Broken(line, Winning - 24)) p.Words(x, y += 20, part, Look.Muted);
+    }
     void Decider(SpacePane p, float x, float y)
     {
         var d = Account.Best; bool own = d.Side == Side; p.Words(x, y, "It decided the battle", Look.Muted); var of = SpaceIcons.Class(d.Class, own ? "you" : "enemy"); p.Picture(x, y + 26, of, 3, 1, !own); float under = y + 34 + of.GetHeight() * 3; p.Words(x, under, d.Class, own ? Ui.You : Ui.Enemy, 32); under += 38;
