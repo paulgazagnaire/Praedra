@@ -57,7 +57,7 @@ public partial class SpaceScene
             for (int n = (int)MathF.Ceiling(Math.Max(from, t - Lasts) / apart); n * apart <= Math.Min(full, t); n++)
             {
                 float then = n * apart, old = t - then, left = 1 - old / Lasts, power = fl.Main(then + 0.01f) * InSight(s, then); var was = Stood(fl, then); var back = was.Basis.Z * (s.Kind.Length * 0.12f * (1 - MathF.Exp(-old * 1.4f)));
-                float r = 1 + old * 0.40f; var c = SpaceLook.Engine.Lerp(new Vector3(0.75f, 0.85f, 1), 0.35f) * bright * (0.30f * power * left * left / (1 + old * 0.40f) * Math.Min(1, old / 0.3f));
+                float r = 1 + old * 0.40f; var c = SpaceLook.Engine.Lerp(new Vector3(0.75f, 0.85f, 1), 0.35f) * bright * (0.30f * power * left * left / (1 + old * 0.40f) * Math.Min(1, old / 0.3f)) * Math.Clamp(fl.Speed(then).Length() / Math.Max(1, fl.Ship.TopSpeed), 0.12f, 1); // a slow ship lays its spots on top of one another: together they may not be brighter than a fast one's
                 for (int e = 0; e < engines.Length; e++) if (Nozzle(s, e, then) is > 0 and var lit) Fx.Glow(was * engines[e] + back, s.Kind.Wide[e] * SpaceLook.Unit * 1.5f * r, c * lit, 0, 0);
             }
         }
