@@ -42,6 +42,8 @@ public partial class SpaceBefore
     {
         bool over = Over(name); var line = on ? Ui.You : over ? Look.Muted : new Color("2a3a66"); DrawRect(box, on ? new Color(0.106f, 0.192f, 0.286f, over ? 1 : 0.85f) : new Color(0.035f, 0.043f, 0.067f, over ? 0.95f : 0.62f)); Frame(box, line); Centred(text, box.GetCenter().X, box.GetCenter().Y - Face.GetHeight(size) / 2, on || over ? White : Look.Text, size); Take(name, box, press);
     }
+    /// <summary>A cross of ten points: a click takes this away.</summary>
+    void Cross(float x, float y, Color c) { for (int i = 0; i < 5; i++) { DrawRect(new Rect2(x + i * 2, y + i * 2, 2, 2), c); DrawRect(new Rect2(x + 8 - i * 2, y + i * 2, 2, 2), c); } }
     void Frame(Rect2 b, Color c) { DrawRect(new Rect2(b.Position, b.Size.X, 1), c); DrawRect(new Rect2(b.Position.X, b.End.Y - 1, b.Size.X, 1), c); DrawRect(new Rect2(b.Position, 1, b.Size.Y), c); DrawRect(new Rect2(b.End.X - 1, b.Position.Y, 1, b.Size.Y), c); }
     void Icon(string name, bool craft, bool hand, float x, float y, Color ink, float alpha = 1, bool flip = false)
     {
@@ -56,6 +58,7 @@ public partial class SpaceBefore
 
     // ---------------------------------------------------------------- left: the fights
 
+    const float LinesWide = 372; // points: up to the big chart
     void Fights()
     {
         Put("The new battle", Edge, 10, White, 32); var rows = new List<(string Name, string Title, string Words, bool On, Action Press, Action Twice)>();
@@ -64,7 +67,7 @@ public partial class SpaceBefore
         float y = 70, high = Math.Min(56, MathF.Floor((Size.Y - 176 - y - 12) / rows.Count)); bool two = high >= 42;
         for (int i = 0; i < rows.Count; i++)
         {
-            var r = rows[i]; if (_plan != null && y + high > PlanTop - 6) break; bool over = Over(r.Name); var box = new Rect2(0, y, 340, high); if (r.On) DrawRect(new Rect2(0, y, 3, two ? 42 : 22), Ui.You); Put(r.Title, Edge, y + 2, r.On || over ? White : Look.Text); if (two) Put(Short(r.Words, 330), Edge, y + 20, over ? Look.Text : Look.Muted); Take(r.Name, box, r.Press, r.Twice); y += high; if (i == _fights.Length - 1) { DrawRect(new Rect2(Edge, y - 2, 300, 1), Look.Line); y += 10; }
+            var r = rows[i]; if (_plan != null && y + high > PlanTop - 6) break; bool over = Over(r.Name); var box = new Rect2(0, y, LinesWide + Edge, high); if (r.On) DrawRect(new Rect2(0, y, 3, two ? 42 : 22), Ui.You); Put(r.Title, Edge, y + 2, r.On || over ? White : Look.Text); if (two && over && Wide(r.Words) > LinesWide) { Cloud(new Rect2(Edge, y + 20, Wide(r.Words) + 4, 20)); Put(r.Words, Edge, y + 20, White); } else if (two) Put(Short(r.Words, LinesWide), Edge, y + 20, over ? Look.Text : Look.Muted); Take(r.Name, box, r.Press, r.Twice); y += high; if (i == _fights.Length - 1) { DrawRect(new Rect2(Edge, y - 2, 300, 1), Look.Line); y += 10; }
         }
     }
     // ---------------------------------------------------------------- left, below: the ship under the pointer
@@ -129,7 +132,7 @@ public partial class SpaceBefore
         {
             var s = fleet.Ships[i]; int which = i; string name = $"ship {side} {i}"; bool over = Over(name); Take(name, new Rect2(left - 4, y - 2, RightWide + 4, RowHigh), () => Drop(side, which)); Icon(s.Class, false, hand, left, y + 4, ink, flip: !hand); Put(s.Class, left + 42, y, over ? White : Look.Text);
             float x = left + 148, step = Math.Min(17, 184f / Math.Max(1, s.Squadrons.Length)); for (int k = 0; k < s.Squadrons.Length; k++) { int place = k; string wing = $"wing {side} {i} {k}"; if (Over(wing)) DrawRect(new Rect2(x - 1, y + 18, Math.Min(step, 16), 1), White); Icon(s.Squadrons[k], true, hand, x, y + 4, ink, flip: !hand); Take(wing, new Rect2(x - 1, y - 2, step, RowHigh), () => Turn(side, which, place)); if (Over(wing)) Say($"{s.Squadrons[k]}. {_page.Class(s.Squadrons[k])} Click for the next kind.", y); x += step; }
-            if (over) { ToRight("take away", right, y, Ui.Warn); } else ToRight(N(_data[s.Class].Worth), right, y, Dim);
+            if (over) Cross(right - 12, y + 5, Ui.Warn); else ToRight(N(_data[s.Class].Worth), right, y, Dim);
         }
         for (int i = fleet.Ships.Length; i < Rules.SpaceFleet.MostShips; i++, y += RowHigh) DrawRect(new Rect2(left + 12, y + 9, 8, 2), Look.Line);
         bool full = _full.At > 0 && _full.Side == side; y += 8; if (fleet.Ships.Length == 0) Put("Click ships below to add them.", left + 42, top + 44, Look.Muted); if (full) ToRight("Eight is the most.", right, top + 24, Ui.Warn);
