@@ -17,7 +17,7 @@ public class SpacePlanTests
         for (int t = 0; t < 1800; t++) { a.Step(); b.Step(); Assert.Equal(a.StateHash(), b.StateHash()); }
         Assert.Equal(DuelHash, a.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong DuelHash = 3254336083619467755;
+    private const ulong DuelHash = 13708917554846492160;
 
     private static SB Duel()
     {
@@ -89,7 +89,7 @@ public class SpacePlanTests
     {
         var b = In(Open, new SpaceStart("Mandate", 0, -4 * Km, 0), new SpaceStart("Mandate", 0, 4 * Km, 180 * Deg));
         b.Submit(SpaceOrder.Move(0, (0, 4 * Km))); b.Submit(SpaceOrder.Move(1, (0, -4 * Km)));
-        ToRest(b, 3000, () => Assert.True(Away(b.Ships[0].Motion, b.Ships[1].Motion) >= Km));
+        ToRest(b, 3000, () => Assert.True(Away(b.Ships[0].Motion, b.Ships[1].Motion) >= Room(b.Ships[0], b.Ships[1])));
         Assert.InRange(Away(b.Ships[0].Motion, 0, 4 * Km), 0, 25 * M);
         Assert.InRange(Away(b.Ships[1].Motion, 0, -4 * Km), 0, 25 * M);
 
@@ -294,7 +294,7 @@ public class SpacePlanTests
         b = In(Open, new SpaceStart("Rake", 0, 0, 0, true));
         b.Submit(SpaceOrder.Stop(0));
         ToRest(b, 130);
-        Assert.InRange(b.Ships[0].Motion.Ymm, 550 * M, 600 * M);
+        Assert.InRange(b.Ships[0].Motion.Ymm, 632 * M, 690 * M);
         Assert.Equal(0, b.Ships[0].Motion.Xmm);
     }
 

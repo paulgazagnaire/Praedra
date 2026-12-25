@@ -103,35 +103,44 @@ public class SpaceOrderTests
         Assert.InRange(Away(m, b.Ships[0].CurrentOrder!.Points[0].X, b.Ships[0].CurrentOrder!.Points[0].Y), 0, 25 * M);
     }
 
-    // m7-space-battle T73: a zigzag of 16 points is planned stretch by stretch, every point is passed, and no speed is lost where one plan takes over from the other
-    [Fact]
-    public void ALongListIsFlownInStretchesWithoutAStop()
+    // m7-space-battle T73: a zigzag of 16 points, and 16 points twice round a ring, are planned stretch by stretch, every point is passed, and no speed is lost where one plan takes over from
+    // the other. In the zigzag nearly every seam lies in a hairpin, where a ship has no speed anyway: there the ring does the asking
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALongListIsFlownInStretchesWithoutAStop(bool ring)
     {
         foreach (string name in Four)
         {
             var via = Enumerable.Range(0, 16).Select(k => (X: (k % 2 == 0 ? -4 : 4) * Km, Y: (-6 + k * 4 / 5) * Km / 1)).Select((p, k) => (p.X, -6 * Km + k * 800 * M)).ToArray();
+            if (ring) via = Enumerable.Range(1, 16).Select(k => (SpaceMath.Scale(6 * Km, SpaceMath.Sin(k * 45 * Deg)), SpaceMath.Scale(-6 * Km, SpaceMath.Cos(k * 45 * Deg)))).ToArray();
             var b = In(Open, new SpaceStart(name, -6 * Km, -4 * Km, 90 * Deg));
             b.Submit(SpaceOrder.Move(0, via));
             var s = b.Ships[0];
             var near = new long[16]; Array.Fill(near, long.MaxValue);
-            int stretches = 0;
+            int stretches = 0, planned = -1; // one more of the list planned; a better way for the same points is the same stretch
             Plan? plan = null;
             long longest = 0;
+            int looked = 0; // so often a plan took over away from a hairpin
             for (int k = 0; k < 30_000; k++)
             {
                 b.Step();
                 for (int i = 0; i < 16; i++) near[i] = Math.Min(near[i], Away(s.Motion, via[i].Item1, via[i].Item2));
                 if (s.CurrentPlan == null) break;
                 if (s.CurrentPlan == plan) continue;
-                plan = s.CurrentPlan; stretches++;
+                plan = s.CurrentPlan;
+                if (s.PlannedTo != planned) { planned = s.PlannedTo; stretches++; }
                 longest = Math.Max(longest, plan.Frames.Length);
                 var own = b.View(0).Ship(0)!;
                 // what the screen draws: the plan, then the points it does not reach yet; the last of the plan's points and the rest are the end of the list
                 if (own.WayAhead.Length > 0) Assert.Equal(via[^own.WayAhead.Length..], own.WayAhead.ToArray());
-                if (b.Tick > 300 && near[14] > 150 * M) Assert.True(s.Motion.Speed * 100 >= s.Class.TopSpeed * 10, $"{name}: {s.Motion.Speed * 100 / s.Class.TopSpeed}% of top speed at the seam, tick {b.Tick}");
+                // a hairpin is turned in at the point itself, seam or no seam: there it has no speed
+                if (b.Tick <= 300 || plan.Arrive - b.Tick < 300 || !ring && via.Any(p => Away(s.Motion, p.Item1, p.Item2) < 600 * M)) continue;
+                looked++;
+                Assert.True(s.Motion.Speed * 100 >= s.Class.TopSpeed * 10, $"{name}: {s.Motion.Speed * 100 / s.Class.TopSpeed}% of top speed at the seam, tick {b.Tick}");
             }
             Assert.All(near, n => Assert.InRange(n, 0, 150 * M));
-            Assert.True(stretches is >= 2 and <= 20, $"{name}: {stretches} stretches");
+            Assert.True(stretches is >= 2 and <= 20 && (!ring || looked > 0), $"{name}: {stretches} stretches, {looked} seams looked at");
             Assert.InRange(longest, 1, Sheet.Params.StretchTicks + 3500); // three minutes and one leg
             Assert.Equal(0, s.Motion.Speed);
         }
@@ -193,7 +202,7 @@ public class SpaceOrderTests
     [Fact]
     public void ThePreviewSaysWhenATargetIsInRange()
     {
-        var b = Fight(Sheet, 1, Open, new SpaceStart("Mandate", -2 * Km, -5 * Km, 0), new SpaceStart("Decree", 0, -6 * Km, 0), new SpaceStart("Edict", 2500 * M, -3 * Km, 0), new SpaceStart("Barricade", 0, 3 * Km, 90 * Deg));
+        var b = Fight(Sheet, 1, Open, new SpaceStart("Mandate", -2 * Km, -5 * Km, 0), new SpaceStart("Decree", 0, -6 * Km, 0), new SpaceStart("Edict", 4000 * M, -4 * Km, 0), new SpaceStart("Barricade", 0, 3 * Km, 180 * Deg)); // its bow points at them already: one that turns it to them is in range 9 s sooner, and nobody can know that before
         var orders = Enumerable.Range(0, 3).Select(i => SpaceOrder.Attack(i, 3)).ToArray();
         var shown = b.Preview(orders);
         for (int k = 0; k < 200 && shown.Any(p => p!.Searching); k++) shown = b.Preview(orders, shown);
@@ -206,7 +215,7 @@ public class SpaceOrderTests
             for (int i = 0; i < 3; i++) if (there[i] == 0 && SB.Gap(b.Ships[i].Class, b.Ships[i].Motion, b.Ships[3].Class, b.Ships[3].Motion) <= Reach(i)) there[i] = b.Tick;
         }
         string told = string.Join(", ", there.Select((at, i) => $"{b.Ships[i].Class.Name}: told {shown[i]!.InRangeAt}, came at {at}"));
-        Assert.True(there.Select((at, i) => at > 0 && Math.Abs(shown[i]!.InRangeAt - at) * 10 <= at).All(x => x), told); // to a tenth of the time
+        Assert.True(there.Select((at, i) => at > 0 && Math.Abs(shown[i]!.InRangeAt - at) * 20 <= at).All(x => x), told); // to a twentieth of the time
         Assert.True(there.Max() - there.Min() > 100, string.Join(" ", there));
         Assert.Equal(b.Tick, b.Preview(orders[0])!.InRangeAt);
 
@@ -233,13 +242,13 @@ public class SpaceOrderTests
         Assert.Null(b.View(0).Ship(0)!.WaitsFor);
     }
 
-    // m7-space-battle T156 (68 B1): the way shown is the way flown. From the start of the first fight the Mandate is sent to 60 random places, each time as a player does it: the order is
-    // looked at until the search is over, then given. Nobody is in the way; at most one is flown more than 300 m beside the way that was shown
+    // m7-space-battle T156 (68 B1): the way shown is the way flown. From the start of the first fight the Mandate is sent to 180 random places, each time as a player does it: the order is
+    // looked at until the search is over, then given. Nobody is in the way; at most one in sixty is flown more than 300 m beside the way that was shown: there it found one on its way that is seconds sooner
     [Fact]
     public void TheWayShownIsTheWayFlown()
     {
         var off = new System.Collections.Concurrent.ConcurrentBag<string>();
-        Parallel.For(1, 61, n =>
+        Parallel.For(1, 181, n =>
         {
             var rng = new GameRng((ulong)n);
             var b = SB.Create(Scene("five-wasps") with { Ships = Scene("five-wasps").About }, SpaceData.Default, 1, false, true);
@@ -254,7 +263,7 @@ public class SpaceOrderTests
             for (int t = 0; t < 3000 && b.Ships[0].CurrentPlan != null; t++) { b.Step(); if (t % 5 == 0) most = Math.Max(most, shown.Min(m => Away(m, b.Ships[0].Motion))); }
             if (most > 300 * M) off.Add($"{n}: {most / M} m, {plan.Kind}");
         });
-        Assert.True(off.Count <= 1, string.Join("; ", off));
+        Assert.True(off.Count <= 3, string.Join("; ", off));
     }
 
     // m7-space-battle T156: with a second point the way on is not kept waiting by that: all of it is there after 40 looks, but for one list in ten whose way on is hard to find

@@ -610,7 +610,7 @@ internal sealed class Planner
             {
                 var at = (X: x + dx * k / Math.Max(1, d), Y: y + dy * k / Math.Max(1, d));
                 foreach (var o in s.Q.Movers)
-                    if (o.Settled && SpaceMath.Length(at.X - o.Rest.Xmm, at.Y - o.Rest.Ymm) < _p.ClearMm(c, o.Class) + spare) { if (last != null) s.ShutBy = o.Id; return last; }
+                    if (o.Settled && SpaceMath.Length(at.X - o.Rest.Xmm, at.Y - o.Rest.Ymm) < _p.PassMm(c, o.Class) + spare) { if (last != null) s.ShutBy = o.Id; return last; }
                 last = at;
             }
             (x, y) = (ways[0].X[i], ways[0].Y[i]);
@@ -691,7 +691,7 @@ internal sealed class Planner
         {
             if (!o.Settled) continue;
             var m = o.Rest;
-            long least = _p.ClearMm(c, o.Class);
+            long least = _p.PassMm(c, o.Class);
             if (Routes.Near(x, y, ex, ey, m.Xmm, m.Ymm) >= least) Add(m.Xmm, m.Ymm, least, spare ? KeepOffMm : 0); // else that ship comes here once this one is gone
         }
         return rooms;
@@ -1471,7 +1471,8 @@ internal sealed class Planner
                 // where that ship will be when this one gets there
                 var o = moving[j].At(k);
                 o = moving[j].At(k + (int)Math.Min(AsideTicks, SpaceMath.Length(o.Xmm - m.Xmm, o.Ymm - m.Ymm) * 1000 / top));
-                near[s.Rooms.Count + j] = new Circle(o.Xmm, o.Ymm, _p.ClearMm(q.Class, moving[j].Class) + (moving[j] == friend ? Hounder.GuardSpareMm : 0));
+                near[s.Rooms.Count + j] = new Circle(o.Xmm, o.Ymm, moving[j] == friend && post.Kind == PostKind.Guard ? _p.ClearMm(q.Class, friend.Class) + Hounder.GuardSpareMm
+                    : _p.PassMm(q.Class, moving[j].Class) + (moving[j] == friend ? Hounder.GuardSpareMm : 0));
             }
             if (hounds) hound.Steer(m, friend, threat, near, k, out thrust, out nose); else helm.Steer(m, friend, threat, near, k, out thrust, out nose);
             Flight.Move(ref m, thrust, top);
