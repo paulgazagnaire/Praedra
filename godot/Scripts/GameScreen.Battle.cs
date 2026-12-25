@@ -112,9 +112,10 @@ public partial class GameScreen
     {
         int us = ours / step, them = theirs / step;
         if (ours < 0 && theirs < 0) return ("", false);
-        if (ours < 0) return (them > 0 ? $"An Admiral leads them: their guns hit {them}% harder. You have none." : "An Admiral leads them. You have none.", true);
-        if (theirs < 0) return (us > 0 ? $"You have an Admiral: your guns hit {us}% harder. They have none." : "You have an Admiral. They have none.", false);
-        return us > 0 || them > 0 ? ($"Both have an Admiral: your guns hit {us}% harder, theirs {them}%.", false) : ("Both have an Admiral.", false);
+        // "aboard": the button beside it says "Your Admiral", whoever that is
+        if (ours < 0) return ($"They have an Admiral aboard{(them > 0 ? $": their guns hit {them}% harder" : "")}. You have none aboard.", true);
+        if (theirs < 0) return ($"You have an Admiral aboard{(us > 0 ? $": your guns hit {us}% harder" : "")}. They have none.", false);
+        return ($"Both sides have an Admiral aboard{(us > 0 || them > 0 ? $": your guns hit {us}% harder, theirs {them}%" : "")}.", false);
     }
 
     /// <summary>What came of the battle before this one, in one line on the next card: its report opens when the day is over.</summary>

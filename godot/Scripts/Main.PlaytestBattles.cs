@@ -67,18 +67,21 @@ public partial class Main
         while (Gs.ReportVisible && Gs.Click("Close")) { }
 
         // which battles he is asked about
+        string led = "";
         void Asked(BattleAsk ask, string ours, string theirs, bool card, string what)
         {
             UiSettings.AskBattles = ask; UiSettings.Save(); UiSettings.AskBattles = BattleAsk.WhenItMatters; UiSettings.Load();
             Expect(UiSettings.AskBattles == ask, $"the setting {ask} is kept");
             Meet(free[2 + (int)ask], ours, theirs); int today = Gs.S.Game.Day; Gs.PlayDay();
             Expect(Gs.BattleOpen == card && Gs.S.Game.Day == (card ? today : today + 1), $"{what} (day {today}, now {Gs.S.Game.Day}): {Card().Replace("\n", " / ")}");
-            if (Gs.BattleOpen && Gs.Click("Your Admiral")) Gs.PlayAdmiral();
+            led = Card().Replace("\n", " / "); if (Gs.BattleOpen && Gs.Click("Your Admiral")) Gs.PlayAdmiral();
             if (Gs.ChaseOpen) Gs.Click("Let them go"); while (Gs.ReportVisible && Gs.Click("Close")) { }
         }
         Asked(BattleAsk.Never, "Mandate,Warrant", "Rake,Wasp", false, "Never: his Admiral fights a fair fight without asking");
         Asked(BattleAsk.WhenItMatters, "Mandate,Mandate,Mandate,Mandate", "Wasp,Wasp", false, "When it matters: four Mandates against two Wasps are not asked about");
+        Gs.S.Host.Battles.AdmiralLeadership = f => f.Side == Side.Collective ? 60 : 0;
         Asked(BattleAsk.Always, "Mandate,Mandate,Mandate,Mandate", "Wasp,Wasp", true, "Always: they are");
+        Expect(led.Contains("They have an Admiral aboard: their guns hit ") && led.Contains("You have none aboard."), "the card says who has an Admiral: " + led);
         UiSettings.AskBattles = BattleAsk.WhenItMatters;
     }
 }
