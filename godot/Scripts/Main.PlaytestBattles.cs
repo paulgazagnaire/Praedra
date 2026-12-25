@@ -75,7 +75,11 @@ public partial class Main
             Meet(free[2 + (int)ask], ours, theirs); int today = Gs.S.Game.Day; Gs.PlayDay();
             Expect(Gs.BattleOpen == card && Gs.S.Game.Day == (card ? today : today + 1), $"{what} (day {today}, now {Gs.S.Game.Day}): {Card().Replace("\n", " / ")}");
             led = Card().Replace("\n", " / "); if (Gs.BattleOpen && Gs.Click("Your Admiral")) Gs.PlayAdmiral();
-            if (Gs.ChaseOpen) Gs.Click("Let them go"); while (Gs.ReportVisible && Gs.Click("Close")) { }
+            // he can look at it again: the button is in the report, and the file behind it ends as the report says
+            if (Gs.ChaseOpen) Gs.Click("Battle report"); Expect(Gs.ReportVisible && Gs.Has("Watch"), $"{ask}: the report has the button Watch");
+            string kept = Gs.S.Messages.LastOrDefault(m => m.Watch != null)?.Watch; var seen = SpaceRecords.Left(kept, Gs.S.Host.Battles.SpaceRules);
+            Expect(seen is { Ours: true } && seen.Value.Of.Again(SpaceRecords.Design, Gs.S.Host.Battles.SpaceRules) is { Result: not null } && seen.Value.Of.PartsAt == null, $"{ask}: and its battle can be fought again to its end");
+            while (Gs.ReportVisible && Gs.Click("Close")) { } if (Gs.ChaseOpen) Gs.Click("Let them go"); while (Gs.ReportVisible && Gs.Click("Close")) { }
         }
         Asked(BattleAsk.Never, "Mandate,Warrant", "Rake,Wasp", false, "Never: his Admiral fights a fair fight without asking");
         Asked(BattleAsk.WhenItMatters, "Mandate,Mandate,Mandate,Mandate", "Wasp,Wasp", false, "When it matters: four Mandates against two Wasps are not asked about");
