@@ -26,8 +26,9 @@ public sealed record SpaceStory(StoryKind Kind, int Own, int Enemy, long Worth, 
     /// <summary>Alone: the nearest big friend, or the nearest of all, and how far away it was. Kept: the big friend. Struck and Bombed: who broke the shield, -1 = nobody of theirs.</summary>
     public int Friend { get; init; } = -1;
     public long ApartMm { get; init; }
-    /// <summary>FewGuns and WhereFewGuns: behind, not beside; for so many ticks; so many guns there, and so many on the best side.</summary>
+    /// <summary>FewGuns and WhereFewGuns: behind, or in front, else beside; for so many ticks; so many guns there, and so many on the best side.</summary>
     public bool Behind { get; init; }
+    public bool Ahead { get; init; }
     public int Ticks { get; init; }
     public int Guns { get; init; }
     public int Of { get; init; }
@@ -147,7 +148,7 @@ public sealed partial class SpaceBattle
     /// makes one mistake: all of it counts, and the dearest enemy is named. Of the good moves each ship has its own.
     /// </summary>
     private IEnumerable<SpaceStory> Outgunned(int side, bool good) => WeakSidesOf(side).Select(w => new SpaceStory(good ? StoryKind.WhereFewGuns : StoryKind.FewGuns, good ? w.Enemy : w.Ship, good ? w.Ship : w.Enemy,
-            _blows.Where(b => b.At == w.Ship && b.By == w.Enemy && b.Arc == GunArc.Stern == w.Behind).Sum(b => Worth(b) * Math.Max(0, w.Of - GunsOn(_ships[w.Ship].Class, b.Arc)) / w.Of), 0) { Behind = w.Behind, Ticks = w.Ticks, Guns = w.Guns, Of = w.Of })
+            _blows.Where(b => b.At == w.Ship && b.By == w.Enemy && b.Arc == GunArc.Stern == w.Behind).Sum(b => Worth(b) * Math.Max(0, w.Of - GunsOn(_ships[w.Ship].Class, b.Arc)) / w.Of), 0) { Behind = w.Behind, Ahead = w.Ahead, Ticks = w.Ticks, Guns = w.Guns, Of = w.Of })
         .Where(s => s.Worth > 0).GroupBy(s => s.Own).Select(g => g.MaxBy(s => s.Worth)! with { Worth = g.Sum(s => s.Worth) });
 
     private IEnumerable<SpaceStory> Wasted(int side) => _blows.Where(b => b.Shield && _units[b.At].Side == side && _units[b.At].Fate == ShipFate.Destroyed).GroupBy(b => b.Target).OrderBy(g => g.Key)

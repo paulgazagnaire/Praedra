@@ -211,7 +211,9 @@ public sealed partial class SpaceBattle
         foreach (var (at, ticks) in _weak.Where(w => _ships[w.Key.Ship].Side == side))
         {
             var c = _ships[at.Ship].Class;
-            yield return new WeakSide(at.Ship, at.Enemy, at.Behind, ticks, at.Behind ? GunsOn(c, GunArc.Stern) : Math.Max(GunsOn(c, GunArc.Port), GunsOn(c, GunArc.Starboard)), Enum.GetValues<GunArc>().Max(a => GunsOn(c, a)));
+            int most = Enum.GetValues<GunArc>().Max(a => GunsOn(c, a)), beside = Math.Max(GunsOn(c, GunArc.Port), GunsOn(c, GunArc.Starboard));
+            bool ahead = !at.Behind && beside == most; // a ship that fights side on is weak at the bow
+            yield return new WeakSide(at.Ship, at.Enemy, at.Behind, ticks, GunsOn(c, at.Behind ? GunArc.Stern : ahead ? GunArc.Bow : GunArc.Port), most) { Ahead = ahead };
         }
     }
 
@@ -236,10 +238,13 @@ public sealed record SpaceResult(int Winner, SpaceEndReason Reason, int Tick)
 }
 
 /// <summary>
-/// A big enemy stood on a side of a ship on which that one has fewer guns than on its best side, in reach of its own guns and while the shield of the ship was down: beside it, or
-/// behind it. For so many ticks in the whole battle; so many of its guns that hurt a shield bear there, and so many on its best side. rule: m7-space-battle §15.6
+/// A big enemy stood on a side of a ship on which that one has fewer guns than on its best side, in reach of its own guns and while the shield of the ship was down: beside it, behind
+/// it, or in front of it when that one fights side on. For so many ticks in the whole battle; so many of its guns that hurt a shield bear there, and so many on its best side. rule: m7-space-battle §15.6
 /// </summary>
-public sealed record WeakSide(int Ship, int Enemy, bool Behind, int Ticks, int Guns, int Of);
+public sealed record WeakSide(int Ship, int Enemy, bool Behind, int Ticks, int Guns, int Of)
+{
+    public bool Ahead { get; init; }
+}
 
 /// <summary>What one ship did and took. Shells are counted, damage is in thousandths of a point. rule: m7-space-battle §15.3</summary>
 public sealed class SpaceTally

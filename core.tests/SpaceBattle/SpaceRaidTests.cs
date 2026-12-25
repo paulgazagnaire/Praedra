@@ -116,7 +116,23 @@ public class SpaceRaidTests(ITestOutputHelper output)
         output.WriteLine($"{side}");
         if (counted == 0) { Assert.Null(side); return; }
         Assert.Equal((0, 1, behind, counted), (side!.Ship, side.Enemy, side.Behind, side.Ticks));
-        Assert.True(side.Guns < side.Of, $"{side}");
+        Assert.True(side.Guns < side.Of && !side.Ahead, $"{side}");
+    }
+
+    // m7-space-battle T160: a ship that fights side on is weak at the bow, not beside
+    [Theory]
+    [InlineData(0, 2500, true)]
+    [InlineData(2500, 0, false)]
+    public void AheadOfAShipThatFightsSideOn(int x, int y, bool counted)
+    {
+        var b = Fight(Harmless, 1, Open, At("Homeward", 0, 0, 0), At("Mandate", x, y, 180));
+        void Set() { b.Ships[0].Shield = 0; b.Ships[0].LastHit = b.Tick; }
+        Set();
+        Nailed(b, 100, Set);
+        var side = b.WeakSidesOf(1).SingleOrDefault();
+        output.WriteLine($"{side}");
+        Assert.Equal(counted, side != null);
+        if (counted) Assert.True(side!.Ahead && !side.Behind && side.Guns < side.Of, $"{side}");
     }
 
     // m7-space-battle T161: the head of the raid, 12 battles from varied starts, half of them against nobody. Its big ship runs out only while two small ones are behind the Mandate and the
