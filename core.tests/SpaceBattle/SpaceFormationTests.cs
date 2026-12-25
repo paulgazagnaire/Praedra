@@ -291,6 +291,30 @@ public class SpaceFormationTests
         }
     }
 
+    // m7-space-battle T270: an Edict lies as near to a rock as it may, the rock just off its bow, and waits for a Mandate that crosses its way. It turns meanwhile, past the rock, and no point of its
+    // hull ever comes into the rock or into the Mandate: every ship keeps the room to turn on the spot (6.1, 6.2)
+    [Fact]
+    public void ItTurnsBesideARock()
+    {
+        var rock = new Circle(345 * M, -40 * M, 400 * M);
+        var b = Fight(Quiet, 1, Empty with { Rocks = ImmutableArray.Create(new SpaceShape(1, "medium", ImmutableArray.Create(rock))) }, At("Edict", 0, -2000, 340), At("Mandate", 3500, -6000, 0));
+        b.Submit(SpaceOrder.Move(1, (3500 * M, 3500 * M)) with { Leader = 1, Pace = 1, JoinPace = 4500, Turn = 1 });
+        b.Submit(SpaceOrder.Move(0, (6000 * M, -2000 * M)) with { Leader = 1, Pace = 1, JoinPace = 1_000_000, Turn = 2 });
+        long rockOff = long.MaxValue, friendOff = long.MaxValue;
+        int turned = 0;
+        for (int k = 0; k < 2500 && (k < 5 || !AtRest(b)); k++)
+        {
+            b.Step();
+            var (e, m) = (b.Ships[0], b.Ships[1]);
+            if (b.View(e.Side).Ship(0)!.WaitsFor == 1 && e.Motion is { Speed: 0, W: not 0 }) turned++;
+            for (int part = -500; part <= 500; part += 25) { var (x, y) = Sight.OnHull(e.Class, e.Motion, part); rockOff = Math.Min(rockOff, SpaceMath.Length(x - rock.X, y - rock.Y) - rock.R); }
+            friendOff = Math.Min(friendOff, SB.Gap(e.Class, e.Motion, m.Class, m.Motion));
+        }
+        Assert.True(turned > 100, $"it turned for {turned} ticks while it waited");
+        Assert.True(rockOff > 0 && rockOff < 200 * M && friendOff > 0, $"{rockOff / M} m from the rock, {friendOff / M} m from the Mandate");
+        Assert.True(Away(b.Ships[0].Motion, 6000 * M, -2000 * M) < 60 * M);
+    }
+
     // m7-space-battle T265: the places lie best to where the ships are: who stands in a formation keeps its place when the same click comes again, whichever ships they are
     [Theory]
     [InlineData(FormationKind.Line)]
