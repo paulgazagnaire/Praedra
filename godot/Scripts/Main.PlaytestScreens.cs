@@ -18,7 +18,7 @@ public partial class Main
     {
         GD.Print("=== PLAYTEST screens (Hand) ===");
         ShowMenu();
-        Expect(UiTest.Click(_screen, "Hand") && UiTest.Click(_screen, "New Game"), "a new Hand game");
+        Expect(ClickNewGame(Side.Hand), "a new Hand game");
         var gs = Gs;
         if (gs == null) return;
         var s = gs.S; var me = s.Player;
