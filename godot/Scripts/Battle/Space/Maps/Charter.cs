@@ -32,12 +32,12 @@ public sealed class Charter : SpaceMap
 
     // The ground. South, in the defender's part: the moon with its forts, open to the north. West: the four stations, two and two, a street between them 2.2 km wide. The middle is empty. East: the other moons, small rocks with the
     // beacons on them, a wall with holes; who goes round behind them is seen late.
-    static readonly Vector2 Moon = new(400, -5150); static readonly (float East, float North, float Turn)[] Lifts = [(-4950, 2450, 8), (-1850, 1750, 30), (-5050, -1150, 20), (-1950, -1750, 3)];
-    static readonly (float Way, float Far)[] Guards = [(268, 1700), (314, 1800), (46, 1800), (92, 1700), (180, 1650)];
+    static readonly Vector2 Moon = new(400, -5150); static readonly (float East, float North, float Turn)[] Lifts = [(-4950, 2650, 8), (-1850, 2150, 30), (-5050, -850, 20), (-1950, -1050, 3)];
+    static readonly (float Way, float Far)[] Guards = [(255, 1750), (302, 1800), (58, 1800), (105, 1750), (180, 1650)];
     static readonly (int Seed, float East, float North, float Lift, float Size, Vector3 Turn, Vector3 Long, string Kind, float Mast)[] Beacons =
     [
-        (1, 3350, 2650, -40, 1000, new(0, -0.42f, 0), Vector3.One, "medium", 1), (95, 3050, 120, -60, 640, new(-0.20f, 1.90f, 0.25f), new(0.85f, 0.75f, 1.15f), "medium", 1), (2, 3500, -2150, -120, 850, new(0, 0.12f, 0), Vector3.One, "medium", 1),
-        (183, 2750, 4350, -50, 330, new(0.50f, 5.2f, 0.20f), Vector3.One, "small", 0), (52, 3950, 1200, -40, 260, new(0.10f, 2.2f, 0.40f), Vector3.One, "small", 0), (183, 2850, -1000, -50, 240, new(1.10f, 0.4f, 0.30f), Vector3.One, "small", 0), (52, 4100, -3550, -60, 380, new(0.30f, 4.4f, 0.10f), Vector3.One, "small", 0),
+        (1, 3350, 3650, -40, 1000, new(0, -0.42f, 0), Vector3.One, "medium", 1), (95, 3150, 1350, -60, 640, new(-0.20f, 1.90f, 0.25f), new(0.85f, 0.75f, 1.15f), "medium", 1), (2, 4050, -1650, -120, 850, new(0, 0.12f, 0), Vector3.One, "medium", 1),
+        (183, 2350, 5150, -50, 330, new(0.50f, 5.2f, 0.20f), Vector3.One, "small", 0), (52, 4700, 1050, -40, 260, new(0.10f, 2.2f, 0.40f), Vector3.One, "small", 0), (183, 2350, 2050, -50, 240, new(1.10f, 0.4f, 0.30f), Vector3.One, "small", 0), (52, 5600, -3300, -60, 380, new(0.30f, 4.4f, 0.10f), Vector3.One, "small", 0),
     ];
     static readonly BodyLook Grey = new() { Dark = new(0.040f, 0.041f, 0.045f), Pale = new(0.165f, 0.160f, 0.150f), Dust = new(0.14f, 0.135f, 0.125f), Dusty = 0.30f, Edge = 1.0f, Bump = 1.1f };
     static readonly BodyLook Lamplit = Grey with { Ember = (new Vector3(0, 0.02f, -0.2f), new Vector3(0, 0.02f, 0.45f), new Vector3(9f, 6.6f, 3.6f), 0.34f) }; // the light of the hall on its walls
