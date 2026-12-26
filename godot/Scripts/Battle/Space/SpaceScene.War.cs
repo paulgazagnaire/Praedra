@@ -281,7 +281,7 @@ public partial class SpaceScene
         s.Node.Visible = shown > 0 && (fl.There(t) || dying >= 0 && t < die.Bursts); s.Shown = dying >= 0 ? 0 : shown; s.InSight = _war.InSight(i, t); s.Power = 1; if (!s.Node.Visible) return; float hull = dying >= 0 ? 0 : fl.Hull(t), len = s.Kind.Length;
         int n = Scars(s, t);
         // ripples and pulses: what hit its shield or its lamps in the last moments
-        int r = 0; float flick = 0; Array.Clear(_rippleHow); Span<float> pulse = stackalloc float[8]; pulse.Clear(); float newest = float.PositiveInfinity, before = float.PositiveInfinity, struck = 0;
+        int r = 0; float flick = 0; Array.Clear(_rippleHow); Span<float> pulse = stackalloc float[8]; pulse.Clear(); float newest = float.PositiveInfinity, earlier = float.PositiveInfinity, struck = 0;
         foreach (var turn in _war.Now(t))
         {
             var shot = turn.Shot; if (shot.At != i || t < shot.Lands || shot.Gun == SpaceLog.Gun.Ciws) continue; float age = t - shot.Lands; bool pulsed = shot.Gun == SpaceLog.Gun.Pulse;
@@ -289,12 +289,12 @@ public partial class SpaceScene
             {
                 if (!round.Strikes) continue; float lasts = pulsed ? 0.55f : 0.4f;
                 if (age < lasts && r < 4 && (pulsed || shot.End == SpaceLog.End.Shield)) { float x = age / lasts; _ripples[r] = new Vector4(round.Local.X / U, round.Local.Y / U, round.Local.Z / U, (0.05f + (pulsed ? 0.85f : 0.36f) * x) * len / U); _rippleHow[r++] = new Vector2((pulsed ? 1.1f : len > 600 ? 2.4f : 1.8f) * (1 - x) * Math.Min(1, age / 0.03f + 0.4f), pulsed ? 1 : 0); }
-                if (pulsed && age < 2.4f) { if (age < newest) { if (newest > age + 0.2f) before = newest; newest = age; struck = round.Local.Z / len; } else if (age > newest + 0.2f) before = Math.Min(before, age); }
+                if (pulsed && age < 2.4f) { if (age < newest) { if (newest > age + 0.2f) earlier = newest; newest = age; struck = round.Local.Z / len; } else if (age > newest + 0.2f) earlier = Math.Min(earlier, age); }
                 if (pulsed) break; // the second beam of the same turn does the same to the lamps
             }
         }
         // a single pulse puts out its lamps from where it struck to both ends, for a second. While more of them come, only the lamps next to the newest go out: under the pulse guns of an Edict a whole ship lay dark until it died, like a wreck
-        for (int k = 0; k < 8 && newest < 2.4f; k++) { float far = Math.Abs((k + 0.5f) / 8 - 0.5f - struck), off = 0.05f + far * 1.05f; bool alone = float.IsInfinity(before); pulse[k] = (alone ? 1 : 1 - Soft(0.06f, 0.22f, far)) * Soft(off, off + 0.08f, newest) * Soft(off + (alone ? 1.25f : 0.6f), off + (alone ? 1.15f : 0.5f), newest); }
+        for (int k = 0; k < 8 && newest < 2.4f; k++) { float far = Math.Abs((k + 0.5f) / 8 - 0.5f - struck), off = 0.05f + far * 1.05f; bool alone = float.IsInfinity(earlier); pulse[k] = (alone ? 1 : 1 - Soft(0.06f, 0.22f, far)) * Soft(off, off + 0.08f, newest) * Soft(off + (alone ? 1.25f : 0.6f), off + (alone ? 1.15f : 0.5f), newest); }
         foreach (var (at, ship, up) in _log.Shields) if (ship == i && !up && t >= at && t < at + 0.5f) { float age = t - at; flick = Math.Max(flick, (age < 0.09f ? 1 : age < 0.17f ? 0.1f : age < 0.27f ? 0.75f : age < 0.34f ? 0.05f : 0.3f) * (1 - age / 0.5f) * (len > 600 ? 1.1f : 0.65f)); }
         // lamps: every section has a place in the queue, the ones next to the wound go first
         var wound = _war.Fires[i][0]; float lost = (0.86f - hull) / 0.86f * 8; Span<int> rank = stackalloc int[8]; for (int k = 0; k < 8; k++) { int before = 0; float d = Math.Abs((k + 0.5f) / 8 - 0.5f - wound.Z / len); for (int o = 0; o < 8; o++) { float e = Math.Abs((o + 0.5f) / 8 - 0.5f - wound.Z / len); if (e < d || e == d && o < k) before++; } rank[k] = before; }
