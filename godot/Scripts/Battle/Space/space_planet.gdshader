@@ -102,7 +102,12 @@ void fragment() {
 	vec2 u = on_map(n);
 	vec4 g = texture(ground, u);
 #ifdef HOME
-	vec4 cl = texture(cover, u); if (torn > 0.0) { vec2 fine = texture(wisps, u * 5.0).xy; float thread = texture(wisps, u * 17.0 + fine * 0.1).y; cl.r = smoothstep(0.75 * torn, 1.1, cl.r + 0.9 * (fine.x - 0.5) + 0.4 * (thread - 0.5)) * 0.9; cl.g *= 0.45 + 0.7 * fine.x + 0.4 * thread; }
+	vec4 cl;
+	if (torn > 0.0) { // pulled apart by a fine wind first, or the small round heaps lie there like eggs; then the thin sheets go and the thick ones keep their threads
+		vec2 fine = texture(wisps, u * 5.0).xy, thread = texture(wisps, u * 17.0 + fine * 0.1).xy;
+		cl = texture(cover, u + ((fine - 0.5) * 0.06 + (thread - 0.5) * 0.11) * torn);
+		cl.r = smoothstep(0.75 * torn, 1.1, cl.r + 0.9 * (fine.x - 0.5) + 0.7 * (thread.y - 0.5)) * 0.9; cl.g *= 0.45 + 0.7 * fine.x + 0.4 * thread.y;
+	} else cl = texture(cover, u);
 #endif
 	float nl = dot(n, sun_dir), day = smoothstep(-0.05, dusk_wide, nl) * (0.30 + 0.70 * clamp(nl * 1.15, 0.0, 1.0));
 	vec3 light = sun_colour * 2.3 * bright;
