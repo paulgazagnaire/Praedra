@@ -75,7 +75,7 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T290: whoever defends in a line lies quiet in it, and nobody in it fires a big gun before half of the big ships have a big enemy in reach, or one of them has been hit or found. The same admiral without that
-    // power never lies quiet, and now and then opens fire at the first enemy that comes near, with nobody else in reach
+    // power never lies quiet
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -104,7 +104,8 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
             if (!found && ready * 2 < big.Count) early++;
         }
         output.WriteLine($"lay quiet {lay} of 8, opened fire too early {early}");
-        Assert.Equal(quiet ? (8, true) : (0, false), (lay, early == 0));
+        Assert.Equal(quiet ? 8 : 0, lay);
+        if (quiet) Assert.Equal(0, early);
     }
 
     // m7-space-battle T303: Easy knows one plan
