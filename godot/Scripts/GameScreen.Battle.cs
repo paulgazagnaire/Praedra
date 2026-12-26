@@ -31,7 +31,7 @@ public partial class GameScreen
 
     void NextBattle()
     {
-        _battle = _battlesLeft.FirstOrDefault(); _admiral = null; _admiralDoes = ""; Foretell(null);
+        _battle = _battlesLeft.FirstOrDefault(); _admiral = null; _admiralDoes = ""; Foretell(null); Battle.Space.SpaceCommand.Ahead(this, _battle, (int)Me);
         ShowHover(null); HideLaneHover();
         if (_battle != null) { _left = Battle.Space.SpaceRecords.Left(S.RecordOf(_battle), _battle.Data); _wrecks = S.WrecksOf(_battle); _brief = S.BriefOf(_battle); _order.Clear(); _order.AddRange(_brief.Waiting.Select(u => u.ObjectId)); if (_left == null) Foretell(_brief); FrameBattle(); BuildBattle(); return; }
         if (_battleCard != null) _battleCard.Visible = false;

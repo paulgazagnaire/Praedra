@@ -175,7 +175,7 @@ public partial class SpaceCommand : Control
         if (_failed) return; if (_loading == null) { AddChild(_loading = _bar = Loading()); return; }
         _bar.Now += dt; _bar.QueueRedraw(); if (_waited++ < 2) return; /* the picture is there before the heavy work begins */ if (_shader < SpaceScene.Shaders.Length) { var (name, without) = SpaceScene.Shaders[_shader++]; SpaceLook.Shader(name, without); _piece = $"shader {name} {string.Join(' ', without)}"; if (_shader == 2) _making = _make(); return; } // the first two are what the other thread needs of the graphics chip
         if (_making.IsFaulted) { if (_failed) return; _loading.QueueFree(); Fail("The battle could not be made ready", _making.Exception.InnerException); return; }
-        if (!_making.IsCompleted) { _bar.Done = Mathf.MoveToward(_bar.Done, 0.75f * SpaceScene.Baking, dt * 0.5f); return; }
+        if (!_making.IsCompleted) { _bar.Done = Mathf.MoveToward(_bar.Done, Math.Max(_bar.Done, 0.75f * SpaceScene.Baking), dt * 0.5f); return; }
         _raising ??= Begin().GetEnumerator(); _bar.Done = Math.Min(1, Math.Max(_bar.Done, 0.75f) + 0.005f); if (_raising.MoveNext()) _piece = _raising.Current; else { _raising = null; _piece = "the last"; }
     }
     /// <summary>Says it once in the middle of the picture, with the way back; the whole error goes into the game's log.</summary>

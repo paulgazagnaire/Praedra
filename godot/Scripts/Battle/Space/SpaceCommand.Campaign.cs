@@ -40,6 +40,22 @@ public partial class SpaceCommand
         var scene = of.Begin(SpaceRecords.Design, data).Scene; return new SpaceCommand { Setup = "watch " + system, Filmed = of, FoughtWith = data, _arena = scene, Choice = Page(scene, system, data, side, Rules.AdmiralGrade.Normal, true), Opens = false, StopsAtContact = false };
     }
 
+    static int _ahead; static readonly object OneAhead = new();
+    /// <summary>
+    /// The place of this battle begins to build itself while the card on the map is still open: whoever presses "Fight" waits only for what is left of it, for the work is kept as that of the last battle is (SpaceScene).
+    /// The next card, or none (null), calls off what has not begun. rule: 78-the-campaign-fights 6
+    /// </summary>
+    public static async void Ahead(Node map, Rules.CampaignFight fight, int side)
+    {
+        int mine = ++_ahead; if (fight == null || DisplayServer.GetName() == "headless") return; string design = SpaceRecords.Design;
+        foreach (var (name, without) in SpaceScene.Shaders.Take(2)) { await map.ToSignal(map.GetTree(), SceneTree.SignalName.ProcessFrame); if (mine != _ahead) return; SpaceLook.Shader(name, without); } // what the other thread needs of the graphics chip, one a picture
+        _ = Task.Run(() =>
+        {
+            try { lock (OneAhead) { if (mine != System.Threading.Volatile.Read(ref _ahead)) return; var log = SpaceLog.Start(fight.Scene, fight.Data, fight.Battle().View(side), SpaceScreen.Load(design), side); log.Home = fight.Force.System; SpaceScene.BakeAway(log).Wait(); } }
+            catch (Exception e) { GD.PushError($"The place of the battle, ahead of it: {e}"); } // the battle builds it itself, and says it when that fails
+        });
+    }
+
     Task<Rules.CampaignOutcome> _settles; bool _led;
     /// <summary>Back to the map. A battle that is not over is fought to its end by his Admiral, from this moment on; that takes a few seconds, and the picture stands still meanwhile.</summary>
     void Settle()
