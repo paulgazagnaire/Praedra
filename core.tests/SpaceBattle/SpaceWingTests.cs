@@ -11,6 +11,8 @@ namespace Praedra.Core.Tests.SpaceBattle;
 public class SpaceWingTests
 {
     private static readonly SpaceData Quiet = With(p => p with { Fog = false, Guns = false });
+    /// <summary>Nobody waits on the deck: the whole wing comes out, bombers too. The rule with the deck is in <see cref="SpaceDeckTests"/>. rule: m7-space-battle §14.17 (the switch at 100)</summary>
+    private static readonly SpaceData AllOut = With(p => p with { Fog = false, Guns = false, BombersStartPercent = 100 });
     private static readonly string[] Six = { "Thresher", "Sickle", "Thresher", "Sickle", "Thresher", "Sickle" };
 
     private static SpaceScene Aboard(SpaceScene scene, int carrier, params string[] squadrons) =>
@@ -49,7 +51,7 @@ public class SpaceWingTests
     [Fact]
     public void AWingComesOutOneByOneThroughTheBow()
     {
-        var b = Carrier();
+        var b = Carrier(AllOut);
         var start = b.View(0);
         Assert.Equal(Enumerable.Range(1, 6), start.Fighters.Select(f => f.Id));
         Assert.All(start.Fighters, f => Assert.Equal((0, 1, (FighterState?)FighterState.Aboard, (Motion?)null), (f.Carrier, f.Group, f.State, f.Motion)));
@@ -65,7 +67,7 @@ public class SpaceWingTests
             Assert.InRange(Away(m, bow.X, bow.Y), 0, 1);
             Assert.Equal((30 * Deg, b.Fighters[id - 1].Class.TopSpeed / 2 / 100_000), (m.H, m.Speed / 100_000 + (m.Speed % 100_000 > 50_000 ? 1 : 0)));
         }
-        Assert.Equal(("out", null, "aboard", "none"), (b.WhyNot(SpaceOrder.Launch(0)), b.WhyNot(SpaceOrder.Recall(0)), Carrier().WhyNot(SpaceOrder.Recall(0)), In(Open, At("Writ", 0, 0, 0)).WhyNot(SpaceOrder.Launch(0))));
+        Assert.Equal(("out", null, "aboard", "none"), (b.WhyNot(SpaceOrder.Launch(0)), b.WhyNot(SpaceOrder.Recall(0)), Carrier(AllOut).WhyNot(SpaceOrder.Recall(0)), In(Open, At("Writ", 0, 0, 0)).WhyNot(SpaceOrder.Launch(0))));
     }
 
     // m7-space-battle T121: by itself in the tick in which its side first sees an enemy; not when the carrier is passive
@@ -74,7 +76,7 @@ public class SpaceWingTests
     [InlineData(true)]
     public void AWingComesOutByItselfWhenAnEnemyIsSeen(bool passive)
     {
-        var b = Carrier(With(p => p with { Guns = false }), null, At("Rake", 0, 4500, 180));
+        var b = Carrier(With(p => p with { Guns = false, BombersStartPercent = 100 }), null, At("Rake", 0, 4500, 180));
         if (passive) b.Submit(SpaceOrder.Behave(0, SpaceBehaviour.Passive));
         b.Submit(SpaceOrder.Move(1, (0, 1500 * M)));
         var all = Steps(b, 300);
@@ -87,7 +89,7 @@ public class SpaceWingTests
     [Fact]
     public void AWingComesHomeAndRearms()
     {
-        var b = Carrier();
+        var b = Carrier(AllOut);
         b.Submit(SpaceOrder.Launch(0));
         Steps(b, 200);
         Assert.All(b.Fighters, f => Assert.Equal(FighterState.Flying, f.Squadron!.State));
@@ -109,7 +111,8 @@ public class SpaceWingTests
         Assert.All(b.Fighters, f => Assert.InRange(f.Hull, 50_000 + 30_000, 50_000 + 60_000));
     }
 
-    // m7-space-battle T299: its target is destroyed while a bomber flies home, lands or takes torpedoes aboard: it comes out again for the next one within 4 km, else it defends its carrier, and never flies to a ship that is gone
+    // m7-space-battle T299: its target is destroyed while a bomber flies home, lands or takes torpedoes aboard: it comes out again for the next one within 4 km, else it defends its carrier, and never flies to a ship that is gone.
+    // The switch at 100, so that it is seen to come out; on its deck: T539
     [Theory]
     [InlineData(FighterState.Flying, true)]
     [InlineData(FighterState.Docking, true)]
@@ -120,7 +123,7 @@ public class SpaceWingTests
     public void ABomberForgetsATargetThatIsGone(FighterState where, bool another)
     {
         const int Gone = 1, Next = 2, Mine = 3;
-        var b = SB.Create(Aboard(Open with { Ships = ImmutableArray.Create(At("Mandate", 0, 0, 0), At("Homeward", 0, 3000, 0), At("Homeward", another ? 1500 : 0, another ? 3000 : -6000, 0)) }, 0, "Thresher"), Clear, 1, true, true);
+        var b = SB.Create(Aboard(Open with { Ships = ImmutableArray.Create(At("Mandate", 0, 0, 0), At("Homeward", 0, 3000, 0), At("Homeward", another ? 1500 : 0, another ? 3000 : -6000, 0)) }, 0, "Thresher"), With(p => p with { Fog = false, BombersStartPercent = 100 }), 1, true, true);
         foreach (var s in b.Ships) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive)); // nobody fires but the squadron
         b.Submit(SpaceOrder.Attack(Mine, Gone));
         var f = b.Fighters.Single();

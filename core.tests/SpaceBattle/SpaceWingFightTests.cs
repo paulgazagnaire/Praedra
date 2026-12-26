@@ -11,8 +11,9 @@ public class SpaceWingFightTests
 {
     private static SquadronStart Out(string cls, long xM, long yM, int heading) => new(cls, -1, xM * M, yM * M, SpaceMath.Wrap(heading * (long)Deg));
 
-    private static SB Fight(ulong seed, SpaceStart[] ships, params SquadronStart[] squadrons) =>
-        SB.Create(Open with { Ships = ships.ToImmutableArray(), Squadrons = squadrons.ToImmutableArray() }, Clear, seed, false, true);
+    private static SB Fight(ulong seed, SpaceStart[] ships, params SquadronStart[] squadrons) => Fight(Clear, seed, ships, squadrons);
+    private static SB Fight(SpaceData data, ulong seed, SpaceStart[] ships, params SquadronStart[] squadrons) =>
+        SB.Create(Open with { Ships = ships.ToImmutableArray(), Squadrons = squadrons.ToImmutableArray() }, data, seed, false, true);
 
     private static List<SpaceEvent> Steps(SB b, int ticks, Action? each = null)
     {
@@ -173,10 +174,13 @@ public class SpaceWingFightTests
         Assert.DoesNotContain(b.DrainEvents(), e => e is OrderRefused);
     }
 
+    /// <summary>Bombers wait for a shield in flight, beside their ship. On the deck: <see cref="SpaceDeckTests"/>. rule: m7-space-battle §14.7, §14.17 (the switch at 100)</summary>
+    private static readonly SpaceData AllOut = With(p => p with { Fog = false, BombersStartPercent = 100 });
+
     /// <summary>A Mandate with this wing 6 km from a Barricade whose shield holds; its ships keep still.</summary>
     private static SB Siege(int seed, params string[] wing)
     {
-        var b = Fight((ulong)seed, new[] { At("Mandate", 0, -4000, 0), At("Barricade", 0, 4000, seed * 47 % 360) }, wing.Select(c => new SquadronStart(c, 0)).ToArray());
+        var b = Fight(AllOut, (ulong)seed, new[] { At("Mandate", 0, -4000, 0), At("Barricade", 0, 4000, seed * 47 % 360) }, wing.Select(c => new SquadronStart(c, 0)).ToArray());
         foreach (var s in b.Ships) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
         return b;
     }

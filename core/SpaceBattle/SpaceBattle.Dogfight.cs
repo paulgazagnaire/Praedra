@@ -46,13 +46,13 @@ public sealed partial class SpaceBattle
 
     /// <summary>
     /// On its run at a ship whose shield is down: all of them in pairs, the first so far off that the last leaves where it is still seen on its way for long enough.
-    /// rule: m7-space-battle §14.7
+    /// A shield that is as good as down does not stop them, the first pair takes what is left of it, and they aim from further out. rule: m7-space-battle §14.7, §14.17
     /// </summary>
     private void DropTorpedoes(SpaceShip f)
     {
         var w = f.Squadron!;
-        if (w.Torpedoes == 0 || w.Run != Run.In || f.Order is not { Kind: SpaceOrderKind.Attack } o || _units[o.Target] is not { Squadron: null } t || ShieldAgainst(f, t) > 0 || Tick - w.DroppedAt < Data.Params.TorpedoPairTicks) return;
-        long last = Data.Params.TorpedoLastM * 1000L, first = last + f.Class.TopSpeed / 1000 * (Data.Params.TorpedoPairTicks * ((w.Torpedoes + 1) / SpaceGuns.TorpedoPair - 1) + 1); // a tick's flight more: it is never exactly there
+        if (w.Torpedoes == 0 || w.Run != Run.In || f.Order is not { Kind: SpaceOrderKind.Attack } o || _units[o.Target] is not { Squadron: null } t || ShieldAgainst(f, t) * 100 > (DecksWait ? t.Class.ShieldMilli * (long)Data.Params.WingGoInPercent : 0) || Tick - w.DroppedAt < Data.Params.TorpedoPairTicks) return;
+        long last = Data.Params.TorpedoLastM * 1000L, first = last + f.Class.TopSpeed / 1000 * (Data.Params.TorpedoPairTicks * ((w.Torpedoes + 1) / SpaceGuns.TorpedoPair - 1) + 1 + (DecksWait ? Data.Params.TorpedoAimTicks : 0)); // a tick's flight more: it is never exactly there
         if (Gap(f.Class, f.M, t.Class, t.M) < last || !InSights(f, f.Class.Fighter!.Tube!, t, first)) return;
         int pair = Math.Min(SpaceGuns.TorpedoPair, w.Torpedoes);
         w.Torpedoes -= pair; w.DroppedAt = Tick;
@@ -121,16 +121,19 @@ public sealed partial class SpaceBattle
     private static bool Means(SpaceShip f, SpaceShip t) => (f.Squadron!.Then ?? f.Order) is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } o && o.Target == t.Id;
 
     /// <summary>
-    /// Its order is over: "gone" or "lost". After an attack it goes for the next one of the same kind near it, else it defends its carrier. One that is on its way home for new torpedoes, or takes them aboard, does the same when it comes out again. rule: m7-space-battle §14.5
+    /// Its order is over: "gone" or "lost". After an attack it goes for the next one of the same kind near it, else it defends its carrier. One that is on its way home for new torpedoes, or takes them aboard, does the same when it comes out again; a bomber with a deck stays there, ready, when there is no next one. rule: m7-space-battle §14.5, §14.17
     /// </summary>
     private void OrderOver(SpaceShip f, string why, SpaceShip t)
     {
         var w = f.Squadron!;
-        bool later = w.Then != null; // it goes home first
+        bool later = w.Then != null, comes = f.Out || w.Leaves; // it goes home first; it is out or comes out
         var o = w.Then ?? f.Order!;
-        if (later) w.Then = SpaceOrder.Launch(f.Id); else { f.Order = null; w.Run = Run.To; }
+        bool stays = DecksWait && f.Class.Fighter!.Bomber && (later || !f.Out); // it was told to strike: from its deck it does, wherever a shield falls
+        if (stays) { w.Then = null; w.Free = true; if (!f.Out) w.Leaves = false; }
+        else if (later) w.Then = SpaceOrder.Launch(f.Id);
+        if (!later) { f.Order = null; w.Run = Run.To; }
         Tell(new OrderEnded(Tick, o, why), Own(f));
-        if (o.Kind != SpaceOrderKind.Attack || !f.Out && !w.Leaves || f.Behaviour == SpaceBehaviour.Passive) return;
+        if (o.Kind != SpaceOrderKind.Attack || !comes || f.Behaviour == SpaceBehaviour.Passive) return;
         var next = _units.Where(x => x != t && x.Out && x.Side != f.Side && x.Hull > 0 && Seen(f.Side, x) && x.Squadron == null == (t.Squadron == null) && Apart(f.M, x.M) <= NextPreyMm).MinBy(x => Apart(f.M, x.M));
         if (next == null) return;
         var on = SpaceOrder.Attack(f.Id, next.Id);
