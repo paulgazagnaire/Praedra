@@ -51,7 +51,7 @@ void struck(vec3 n, vec3 sun, inout vec3 ground_ink, inout float cloud, inout fl
 	vec4 lie = texture(ripples, p * 0.36), fine = texture(ripples, p * 1.9 + 0.3), ray = texture(ripples, way * 0.13 + 0.2), dash = texture(ripples, way * 0.55 + p * 0.03); // where it lies; and what runs outward
 	float a = far * (1.0 + 0.30 * (ray.x - 0.5)) + 0.16 * (lie.x - 0.5) + 0.022 * (fine.x - 0.5) + 0.018 * (dash.x - 0.5), high = 0.0, steep = 0.0;
 	for (int i = 0; i < 3; i++) { // each ring: a long thin rise, a steep front; here thick, there torn, no two alike
-		float n0 = float(i), at = 0.38 + 0.24 * n0 + 0.045 * n0 * n0, x = a - at, there = texture(ripples, way * 0.09 + 0.37 * n0).y, wide = 0.012 + 0.040 * there; float strong = smoothstep(0.22, 0.58, there + 0.30 * (fine.y - 0.5) + 0.12) * (1.0 - 0.18 * n0), h = x > 0.0 ? exp(-x * x / 0.00012) : 0.86 * exp(x / wide) + 0.14 * exp(x / 0.09);
+		float n0 = float(i), at = 0.38 + 0.24 * n0 + 0.045 * n0 * n0, x = a - at, there = texture(ripples, way * 0.09 + 0.37 * n0).y, wide = 0.012 + 0.040 * there; float strong = smoothstep(0.22, 0.58, there + 0.30 * (fine.y - 0.5) + 0.12) * (1.0 - 0.18 * n0), h = x > 0.0 ? exp(-x * x / 0.00045) : 0.86 * exp(x / wide) + 0.14 * exp(x / 0.09);
 		high = max(high, h * strong); steep += (x > 0.0 ? -h * 1.8 : h * 0.35) * strong;
 	}
 	float swept = smoothstep(1.10, 1.02, a), core = smoothstep(0.62, 0.12, a + 0.34 * (fine.x - 0.5)), streak = smoothstep(0.50, 0.70, dash.x + 0.20 * (fine.y - 0.5)) * smoothstep(1.7, 0.6, far) * smoothstep(0.10, 0.35, far), under = smoothstep(1.7, 0.9, a);
