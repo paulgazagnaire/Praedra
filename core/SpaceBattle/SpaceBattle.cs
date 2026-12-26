@@ -119,6 +119,9 @@ public sealed partial class SpaceShip
     internal int SideAt = -1_000;   // since when it has had its target on this side. rule: m7-space-battle §10.11
     internal AttackState Attack;
     internal Search? Search;        // the work on its next flight, when it is not done yet
+    internal int ToldAt = -1;       // the tick after which it got its order, and
+    internal SpaceBattle.Mate? Errand; // what several big ships that got it together have in common; null: nothing of the kind. rule: m7-space-battle §7.11
+    internal List<(long X, long Y)>? Track; // where it has flown since: from where it set out, a place every five seconds. rule: m7-space-battle §7.11
     internal int LastTurn = -1;     // the tick in which it was last its turn with that. rule: m7-space-battle §7.4 (The work is shared out)
 
     internal Plan? Cleared;         // the way it has last asked its smaller friends to clear. rule: m7-space-battle §7.10
@@ -404,7 +407,7 @@ public sealed partial class SpaceBattle
         FlyFighters();
         foreach (var s in _ships)
         {
-            PassWaypoints(s);
+            PassWaypoints(s); NoteTheWay(s);
             bool crawls = !s.Gone && !s.Adrift && (s.Plan != null || s.Search != null || s.RetryAt >= 0 || s.ShutBy >= 0) && s.M.Speed * CrawlPart < s.Class.TopSpeed;
             s.StuckSince = !crawls ? -1 : s.StuckSince < 0 ? Tick : s.StuckSince;
         }
@@ -545,6 +548,7 @@ public sealed partial class SpaceBattle
 
     private void Begins(SpaceShip s, SpaceOrder order)
     {
+        s.ToldAt = _done; s.Errand = ErrandOf(s, order); s.Track = s.Errand == null ? null : new() { (s.M.Xmm, s.M.Ymm) };
         s.Beside = null; s.Together = false; s.Catches = s.Leg = 0; s.Helm = HelmOf(s, order); s.RoundSince = _done; s.RoundOff = 180; s.Order = order with { Shown = null }; s.Leg = 0; s.PlannedTo = -1; s.WaitsFor = null; s.Waits = null; s.Waiting = s.Told = s.FoeMet = false; s.Attack = default; s.OnwardAt = s.BoxedUntil = s.LieAt = s.ShownTill = s.MeetsAt = 0; s.LiesAs = null; s.JumpAt = s.RetryAt = s.NoWaySince = s.Threat = s.YieldsTo = s.ShutBy = -1;
     }
 
@@ -744,7 +748,7 @@ public sealed partial class SpaceBattle
         bool chases = o.Kind == SpaceOrderKind.Attack && !o.Hunts && behind == null && Closes(s, _ships[o.Target]);
         return new PlanRequest(o == s.Order ? s.Flies : HelmOf(s, o) ?? s.Class, s.EngineHits, s.M, s.B, _done, points)
         {
-            PlansTo = to, Plain = o.Goes, Hint = s.Hint, Lately = Scene.RockCircles.Length > Routes.Crowd ? s.Lately ??= new WaysLately() : null,
+            PlansTo = to, Plain = o.Goes, Hint = s.Hint, Side = o == s.Order ? SideFor(s) : null, Lately = Scene.RockCircles.Length > Routes.Crowd ? s.Lately ??= new WaysLately() : null,
             Facing = FacingAt(o, to) ?? (o == s.Order && to == o.Points.Length - 1 ? s.LiesAs : null), Astern = SternFirst(s, o), Movers = movers, TurnsMeanwhile = o.Turn > 0, KeepsSide = o == s.Order && _done - s.SideAt < KeepsSideTicks,
             Fights = HasJustFired(s),
             MaySpin = waited || chases && s.M.Speed * 50 < s.Class.TopSpeed || o.Goes || o.Hunts, Attacks = o.Kind == SpaceOrderKind.Attack, Follows = !o.Hunts && Follows(s, o), KeepsWay = o.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort && !o.Hunts, WayPercent = WayOf(s, o),
@@ -1504,7 +1508,8 @@ public sealed partial class SpaceBattle
 
     /// <summary>An escort lays its way out beside its friend's: when both get their orders together, the friend's way is worked out first. rule: m7-space-battle §8 (Escort)</summary>
     private bool WaitsForFriend(SpaceShip s, Search w) => _done - w.Since < FriendTicks && (s.Order is { Kind: SpaceOrderKind.Escort } o && _ships[o.Target].Search is { Why: PlanReason.Order }
-        || s.Order is { Turn: > 0 } && _ships.Any(f => !f.Gone && Turns(f.Order, s.Order) < 0 && f.Search is { Why: PlanReason.Order, Best: null }));
+        || s.Order is { Turn: > 0 } && _ships.Any(f => !f.Gone && Turns(f.Order, s.Order) < 0 && f.Search is { Why: PlanReason.Order, Best: null })
+        || w.Why == PlanReason.Order && FirstOf(s) is { Straight: false, Ship.Search: { Why: PlanReason.Order, Best: null } });
 
     private void Work(SpaceShip s, Search w, long steps)
     {

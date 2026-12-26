@@ -164,6 +164,19 @@ internal static class Routes
         return found;
     }
 
+    /// <summary>The shortest route that crosses none of these walls, or null. <paramref name="at"/> are the middles of the circles at which the walls stand: the way may go round them. rule: m7-space-battle §7.11</summary>
+    public static Route? Beside(long sx, long sy, long gx, long gy, IReadOnlyList<Circle> circles, long fieldMm, int ringPercent, (long X1, long Y1, long X2, long Y2)[] walls, HashSet<(long X, long Y)> at, ref long lines, bool haste)
+    {
+        var inWay = new List<int>();
+        lines += circles.Count;
+        for (int i = 0; i < circles.Count; i++)
+        {
+            if (SpaceMath.Length(gx - circles[i].X, gy - circles[i].Y) < circles[i].R) return null;
+            if (at.Contains((circles[i].X, circles[i].Y)) || Near(sx, sy, gx, gy, circles[i].X, circles[i].Y) < circles[i].R) inWay.Add(i);
+        }
+        return new Corners(sx, sy, gx, gy, circles, fieldMm, ringPercent, inWay, haste).Shortest(walls, ref lines);
+    }
+
     /// <summary>
     /// The circles shut one place off from the other, or a gap is so narrow that they nearly do: some of them that run into each other, with the edge of the field or without, make a ring round one of the
     /// two. Such a ring goes from middle to middle and crosses the line between the two places an odd number of times, so the middles are sorted into groups, each with the

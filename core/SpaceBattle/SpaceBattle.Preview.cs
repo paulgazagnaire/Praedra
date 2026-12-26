@@ -24,6 +24,8 @@ public sealed class SpacePreview
     internal List<SpaceRecord.Asked> Asked { get; } = new();
     /// <summary>When the ship would arrive on the makeshift way that a sooner one was looked for last; -1 before that. rule: m7-space-battle §17.3</summary>
     internal int SoonerThan { get; set; } = -1;
+    /// <summary>The way of the first of the ships that get this order together, when this one was laid out; 0 = it had none. rule: m7-space-battle §7.11</summary>
+    internal long First { get; set; }
     /// <summary>The last call did some work.</summary>
     internal bool Worked { get; set; }
 
@@ -74,6 +76,7 @@ public sealed class SpacePreview
 public sealed partial class SpaceBattle
 {
     private readonly HashSet<int> _told = new();  // ships that get their orders together with the one that is being worked out; only ever asked "is it in there"
+    private IReadOnlyList<SpaceOrder> _asked = Array.Empty<SpaceOrder>(); // in a preview: all orders that are given together
     private readonly SpaceShip?[] _instead;       // in a preview of several orders: the ships that have their new way already
 
     /// <summary>
@@ -97,6 +100,7 @@ public sealed partial class SpaceBattle
         var shown = new SpacePreview?[orders.Count];
         var known = ImmutableArray<Plan?>.Empty;
         foreach (var o in orders) _told.Add(o.Ship);
+        _asked = orders;
         try
         {
             foreach (int i in Enumerable.Range(0, shown.Length).OrderBy(i => orders[i].Turn).ThenByDescending(i => orders[i].Ship >= 0 && orders[i].Ship < _ships.Length ? _ships[orders[i].Ship].Class.LengthMm : 0))
@@ -107,7 +111,7 @@ public sealed partial class SpaceBattle
                 known = known.Add(shown[i] is { } q && HasWay(q.Ship) ? q.Ship.Plan : null);
             }
         }
-        finally { _told.Clear(); Array.Clear(_instead); } // the battle itself must never plan with them
+        finally { _told.Clear(); _asked = Array.Empty<SpaceOrder>(); Array.Clear(_instead); } // the battle itself must never plan with them
         if (shown.Any(p => p is { Worked: true })) Record.Ask(_done, orders, shown, began);
         return shown;
     }
@@ -138,12 +142,13 @@ public sealed partial class SpaceBattle
             s.M = real.M; s.B = real.B;
             if (Again(real, o)) { Begins(s, o); (s.Plan, s.Attack, s.Search, s.PlannedTo) = (real.Plan, real.Attack, null, real.PlannedTo); p.Tick = _done; p.Known = known; } // the same order again changes nothing. rule: m7-space-battle §10.12
             // the clock runs, or a ship before it has another way now: the same way from here; when something new stands in it, or there was none, another one
-            else if (p != before || !(HasWay(s) ? o.Goes && SameGoal(s.Order, o) && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))
+            else if (p != before || !(HasWay(s) ? o.Goes && SameGoal(s.Order, o) && !Strays(p) && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))
             {
                 p.Last = HasWay(s) && p == before ? s.Plan : p.Last;
                 s.Plan = null; p.SoonerThan = -1;
                 Begins(s, o);
                 MakePlan(s, PlanReason.Order);
+                p.First = FirstOf(s)?.Ship.Plan?.Mark ?? 0;
             }
             p.Tick = _done; p.Known = known;
         }

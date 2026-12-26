@@ -170,6 +170,15 @@ internal sealed partial class Planner
     /// </summary>
     public IEnumerable<bool> To(Search s, IReadOnlyList<IReadOnlyList<(long X, long Y)>> goals)
     {
+        foreach (var w in ToThem(s, goals)) yield return w;
+        if (s.Q.Side == null || s.OwnSide || s.Best is { Plan.Kind: not PlanKind.LastWay } && !Poor(s)) yield break;
+        s.OwnSide = true; // with the first of those that got this order together it finds no good way: then its own. rule: m7-space-battle §7.11
+        foreach (var w in ToThem(s, goals)) yield return w;
+        s.OwnSide = false;
+    }
+
+    private IEnumerable<bool> ToThem(Search s, IReadOnlyList<IReadOnlyList<(long X, long Y)>> goals)
+    {
         var all = new List<List<(long X, long Y)>>();
         foreach (var g in goals)
         {
@@ -908,13 +917,41 @@ internal sealed partial class Planner
     }
 
     /// <summary>Whole ways through all points: every choice at the first blocked leg, the shortest way for the others.</summary>
-    private List<Route> AllRoutes(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms, int kind = 0)
+    private List<Route> AllRoutes(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms, int kind = 0) => OnOneSide(s, from, points, rooms, EveryRoute(s, from, points, rooms, kind));
+
+    private List<Route> EveryRoute(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms, int kind)
     {
         if (s?.Q.Lately is not { } lately || rooms.Count <= Routes.Crowd) return LookForRoutes(s, from, points, rooms);
         if (lately.Again(kind, s.Q.Tick, from.Xmm, from.Ymm, points, rooms) is { } same) { Steps += (same.Count + 1) * rooms.Count / LinesPerStep; return same; }
         var found = LookForRoutes(s, from, points, rooms);
         lately.Keep(kind, s.Q.Tick, from.Xmm, from.Ymm, points, found);
         return found;
+    }
+
+    private const int SamePercent = 133; // ships of one order pass the rocks on the same side as the first of them, unless that is so much longer for them. rule: m7-space-battle §7.11
+
+    /// <summary>
+    /// Only the ways that pass the rocks with the first of the ships that got this order together, when one of them is not much longer than the shortest; when there is none among them, it is looked for.
+    /// A ship whose straight way is free flies straight. rule: m7-space-battle §7.11
+    /// </summary>
+    private List<Route> OnOneSide(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms, List<Route> routes)
+    {
+        if (s?.Q.Side is not { } side || s.OwnSide || s.Yields || points.Count != 1 || routes.Count == 0 || routes.Exists(r => r.Last == 0)) return routes;
+        long x = from.Xmm, y = from.Ymm;
+        var shortest = routes.MinBy(r => Routes.Length(x, y, r))!;
+        long most = Routes.Length(x, y, shortest) * SamePercent / 100;
+        if (routes.Where(r => Routes.Length(x, y, r) <= most && side.Along(x, y, r, _scene)).ToList() is { Count: > 0 } with) { s.SideFound = true; return with; }
+        var key = (x, y, points[0].X, points[0].Y, rooms.Sum(c => c.R));
+        if (!s.WithFirst.TryGetValue(key, out var found))
+        {
+            long lines = 0;
+            found = side.With(x, y, points[0].X, points[0].Y, shortest, most, rooms, _scene, RingPercent, Haste, ref lines);
+            Steps += lines / LinesPerStep;
+            s.WithFirst.Add(key, found);
+        }
+        if (found == null) return s.SideFound ? new List<Route>() : routes; // with a friend to be flown round there is no room on that side: another flight then, not the other side
+        s.SideFound = true;
+        return new List<Route> { found };
     }
 
     private List<Route> LookForRoutes(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms)
