@@ -121,7 +121,23 @@ public partial class Main : Control
 
     /// <summary>The last thing the game does: what .NET has given up already is cleaned away before the engine goes. Otherwise that clean-up still runs beside a closing engine and the game dies while it closes
     /// (once in 20 playtests; 8 of 8 times in the packed game with <c>--close-check</c>).</summary>
-    public override void _ExitTree() { GC.Collect(); GC.WaitForPendingFinalizers(); }
+    public override void _ExitTree()
+    {
+        if (_args.Contains("--close-check")) GD.PrintErr($"closing at {DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}"); // check-packed.sh counts from here; an error is written at once, a plain line of the packed game goes down with a process that is killed
+        Guard(); Drain(); GC.Collect(); GC.WaitForPendingFinalizers(); if (_args.Contains("stuck")) System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
+    }
+
+    /// <summary>Why Godot 4.7.1 stays open (caught with a debugger, 4 of 4 times after a battle in the campaign): its workers are told to stop while shaders of the last battle still wait in the queue of its low tasks. A worker that finds something in the queue goes back to sleep
+    /// without having said that it is done, somebody else takes the task, and nobody wakes the first one again. So the queue is emptied while the engine is still whole: low tasks are taken in their order, and when this one is done, all before it have been taken.</summary>
+    static void Drain() => WorkerThreadPool.WaitForTaskCompletion(WorkerThreadPool.AddTask(Callable.From(() => { })));
+
+    const int ClosesWithin = 5; // seconds
+    /// <summary>Godot 4.7.1 sometimes never comes to an end: its main thread waits for its own workers while they all sleep (a race in WorkerThreadPool, "pre exit languages", seen three times in one night). A player would have a dead window that only a forced quit takes away.
+    /// The tree is gone when this starts: nothing can call the quit off any more, and whatever saves has saved. So a process that is still there after five seconds ends itself, and says so in its log. It leaves with 137, that a check can count it.</summary>
+    static void Guard() => new System.Threading.Thread(() =>
+    {
+        System.Threading.Thread.Sleep(ClosesWithin * 1000); GD.PrintErr($"The engine did not close within {ClosesWithin} s, the process ends itself."); System.Diagnostics.Process.GetCurrentProcess().Kill();
+    }) { IsBackground = true, Name = "closes" }.Start();
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     static void ThrowAway() { for (int i = 0; i < 60_000; i++) _ = new StyleBoxFlat(); }
@@ -172,11 +188,19 @@ public partial class Main : Control
         battle.Another += () => ShowSpaceBattle(name, seed + 1, start + 1, choice); battle.Again += () => ShowSpaceBattle(name, seed + 1, start, choice); Swap(battle);
     }
 
+    /// <summary>A battle that is over, once more: the map stands still behind it. rule: 78-the-campaign-fights 2</summary>
+    void ShowBattleAgain(GameScreen map, Praedra.Core.SpaceBattle.SpaceRecord record, string system)
+    {
+        var battle = Battle.Space.SpaceCommand.Watch(record, system, map.S.Host.Battles.SpaceRules, (int)map.S.Player);
+        battle.Leave += () => { RemoveChild(battle); battle.QueueFree(); map.ProcessMode = ProcessModeEnum.Inherit; map.Visible = true; };
+        map.Visible = false; map.ProcessMode = ProcessModeEnum.Disabled; AddChild(battle);
+    }
+
     /// <summary>A battle of the campaign that the player fights himself: the map stays as it is behind it, and is there again when it is over. rule: 78-the-campaign-fights, part F</summary>
     void ShowCampaignBattle(GameScreen map, Praedra.Core.SpaceBattle.CampaignFight fight, Praedra.Core.SpaceBattle.SpaceRecord left, Action<Praedra.Core.SpaceBattle.CampaignOutcome, bool> done)
     {
         fight = fight.SeenBy((int)map.S.Player); // the player stands at the near edge
-        var battle = new Battle.Space.SpaceCommand { Setup = "campaign " + fight.Force.System, Campaign = fight, Written = map.S.RecordOf(fight), Resumes = left, Choice = Battle.Space.SpaceCommand.Page(fight, (int)map.S.Player, map.S.Host.Battles.Params.SpaceGrade) };
+        var battle = new Battle.Space.SpaceCommand { Setup = "campaign " + fight.Force.System, Campaign = fight, OldBattles = map.S.WrecksOf(fight).Battles, Written = map.S.RecordOf(fight), Resumes = left, Choice = Battle.Space.SpaceCommand.Page(fight, (int)map.S.Player, map.S.Host.Battles.Params.SpaceGrade) };
         void Back(Praedra.Core.SpaceBattle.CampaignOutcome outcome, bool seen) { RemoveChild(battle); battle.QueueFree(); map.ProcessMode = ProcessModeEnum.Inherit; map.Visible = true; if (outcome != null) done(outcome, seen); }
         battle.Settled += Back; battle.Menu += () => { RemoveChild(battle); battle.QueueFree(); ShowMenu(); }; battle.Leave += () => Back(null, false); // null: the picture could not be made, and the card is still there
         map.Visible = false; map.ProcessMode = ProcessModeEnum.Disabled; AddChild(battle);
@@ -223,6 +247,7 @@ public partial class Main : Control
         gs.Init(session, newGame);
         gs.BackToMenu += () => ShowMenu();
         gs.LoadRequested += LoadSave;
+        gs.WatchRequested += (record, system) => ShowBattleAgain(gs, record, system);
         gs.FightRequested += (fight, left, done) => ShowCampaignBattle(gs, fight, left, done);
         Swap(gs);
         if (applyArgs) ApplyArgs(gs);

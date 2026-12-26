@@ -34,12 +34,21 @@ public partial class SpaceInk : MeshInstance3D
     /// <summary>A line through these points. wide: pixels of a picture 1,920 wide. In a corner it is cut, on a bend it runs through.</summary>
     public void Line(ReadOnlySpan<Vector3> p, Vector3 colour, float wide, bool closed = false)
     {
-        int n = p.Length; if (n < 2) return; var c = Ink(colour); int start = -1; int many = closed ? n + 1 : n;
+        if (p.Length > 4) p = Needed(p); int n = p.Length; if (n < 2) return; var c = Ink(colour); int start = -1; int many = closed ? n + 1 : n;
         for (int i = 0; i < many; i++)
         {
             Vector3 at = p[i % n], before = i > 0 ? p[i - 1] : closed ? p[n - 1] : at, after = i + 1 < n ? p[i + 1] : closed ? p[(i + 1) % n] : at; var a = Flat(at - before); var b = Flat(after - at); if (a == Vector3.Zero) a = b; if (b == Vector3.Zero) b = a; if (a == Vector3.Zero) continue;
             bool corner = a.Dot(b) < 0.8f; int k = Put(at, Side(corner ? a : (a + b).Normalized()), c, wide); if (start >= 0) Join(start, k); start = k; if (corner && i + 1 < many) start = Put(at, Side(b), c, wide);
         }
+    }
+
+    readonly List<Vector3> _needed = new();
+    /// <summary>The points a line needs to look the same: one is left out as long as the next one lies within half a pixel of the way the line set out. A way of ten kilometres comes with a point for every step of the battle, and every point costs time in every picture.</summary>
+    ReadOnlySpan<Vector3> Needed(ReadOnlySpan<Vector3> p)
+    {
+        _needed.Clear(); _needed.Add(p[0]); var from = p[0]; var way = Flat(p[1] - from); float near = 0.5f * Pixel;
+        for (int i = 1; i + 1 < p.Length; i++) { var on = p[i + 1] - from; if (way != Vector3.Zero && Math.Abs(on.Y) < near && on.X * way.X + on.Z * way.Z > 0 && Math.Abs(on.X * way.Z - on.Z * way.X) < near && Flat(p[i + 1] - p[i]).Dot(way) > 0.8f) continue; _needed.Add(p[i]); from = p[i]; way = Flat(p[i + 1] - from); }
+        _needed.Add(p[^1]); return System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_needed);
     }
 
     public void Line(Vector3 a, Vector3 b, Vector3 colour, float wide) { Span<Vector3> two = [a, b]; Line(two, colour, wide); }

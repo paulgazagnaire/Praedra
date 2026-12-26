@@ -64,7 +64,7 @@ public partial class SpaceCommand
             if (_window == null && _pointsAt > FaceRests && Flag(1 - Side) is { } theirs && PlaceOf(1 - Side, Aboard(theirs)) is { } there) _window = new(1 - Side, Aboard(theirs), float.MaxValue, there, Points: true);
         }
         if (_window is { Beside: >= 0 } b) _window = BesideOf(b) is var (at, round) ? b with { At = at, Round = round } : b.At.HasArea() ? null : b; // the camera may move under it
-        _face.Tell(_window is { } shown && shown.At.HasArea(), dt / 2, points, WriteFace); _faceShade.Lay(points);
+        _face.Tell(!_nameless && _window is { } shown && shown.At.HasArea(), dt / 2, points, WriteFace); _faceShade.Lay(points);
     }
     /// <summary>The first window: his own Admiral beside the flagship. Whoever watches a battle that nobody leads sees both, one after the other, each in the place where they speak later.</summary>
     void Begins()
@@ -121,5 +121,5 @@ public partial class SpaceCommand
     void Stars() { _starAt.Clear(); if (Over || Opening) return; foreach (var n in _s.Names()) if (n.Lit > 0.5f && HasStar(n.Ship) && n.Spots.All(q => InFront(new Vector3(q.X, 0, q.Y)))) { var p = n.Spots.Select(q => Screen(new Vector3(q.X, 0, q.Y))).ToArray(); var box = new Rect2(p[0], Vector2.Zero); foreach (var q in p) box = box.Expand(q); _starAt.Add((n.Ship, box.Grow(n.Half / Pixel()))); } }
 
     /// <summary>On the card at the end: the Admiral of the side that has won, with a line.</summary>
-    (string Name, string Line)? VictorOf(Rules.SpaceResult r) => _faces && r.Winner >= 0 && _leaders[_admirals[r.Winner]] is { } who ? (who.Name, who.Says(Rules.AdmiralMoment.Won)) : null;
+    (string Name, string Line)? VictorOf(Rules.SpaceBattle ended) => _faces && Rules.SpaceLeaders.AtTheEnd(ended) is { } moment && _leaders[_admirals[ended.Result.Winner]] is { } who ? (who.Name, who.Says(moment)) : null;
 }
