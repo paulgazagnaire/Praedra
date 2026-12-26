@@ -2,7 +2,7 @@ namespace Praedra.Core.SpaceBattle;
 
 /// <summary>
 /// The raid: a second head for the enemy, beside <see cref="SimpleEnemy"/>. It is not after the battle but after the engines of the biggest armoured ship: its big ships shoot the shield
-/// down, the small ones wait for that and go for the engines, the big ones get out of the fire meanwhile, and when the engines are dead, or it goes badly, everybody leaves. It knows
+/// down, the small ones wait for that and go for the engines, the big ones get out of the fire meanwhile, and when the engines are dead, or it goes badly, everybody leaves, the big ones last. It knows
 /// only what its side sees and gives no order that a player could not give. Until it sees such a ship it does what the simple enemy does. rule: m7-space-battle §19.7
 /// </summary>
 public sealed class RaidEnemy(int side = 1) : ISpaceCommander
@@ -22,7 +22,7 @@ public sealed class RaidEnemy(int side = 1) : ISpaceCommander
     private readonly WingHead _wings = new(side);
     private readonly HashSet<int> _alone = new();  // small ships that go home by themselves
     private int _target = -1;
-    private bool _seen, _hadBig, _out, _over;
+    private bool _seen, _hadBig, _out, _over, _works;
 
     public IReadOnlyList<SpaceOrder> Think(SpaceView v)
     {
@@ -32,9 +32,16 @@ public sealed class RaidEnemy(int side = 1) : ISpaceCommander
         var own = v.Ships.Where(s => s.Side == side).ToList();
         if (!_over) _over = Over(v, own);
         if (!_over && _target < 0) return _first.Think(v);
+        // given up: the big one leaves last, it holds the target until its small ones are away. When the engines are dead nobody has to be held. rule: m7-space-battle §19.7 (e)
+        bool holds = _over && !_works && v.Ship(_target) is { } it && it.Systems[(int)SpaceSystem.Engines] < CrippledHits && own.Any(s => s.Class.Small && !SimpleEnemy.Drifts(s));
         foreach (var s in own)
         {
             var p = v.Data.Params;
+            if (holds && !s.Class.Small && s.Hull * 100 >= s.Class.HullMilli * p.RaidHoldPercent)
+            {
+                if (!SimpleEnemy.Drifts(s) && s.Order is not { Kind: SpaceOrderKind.Attack }) orders.Add(SpaceOrder.Attack(s.Id, _target));
+                continue;
+            }
             if (s.Class.Small && s.Shield == 0 && s.Hull * 100 < s.Class.HullMilli * p.RaidLoneHullPercent) _alone.Add(s.Id);
             if (_over || _alone.Contains(s.Id)) { if (!SimpleEnemy.Drifts(s) && s.Order?.Kind != SpaceOrderKind.Retreat && (s.CannotLeave == null || s.Order?.Kind != SpaceOrderKind.Move)) orders.Add(SimpleEnemy.Away(v, s)); }
             else if (v.Ship(_target) is { } t) Raid(p, own, s, t, orders);
@@ -50,7 +57,7 @@ public sealed class RaidEnemy(int side = 1) : ISpaceCommander
         var biggest = v.Ships.Where(e => e.Side != side && e.Class.Armoured).Select(e => (e.Id, e.Class.LengthMm)).Concat(v.Marks.Where(m => m.Class.Armoured).Select(m => (m.Id, m.Class.LengthMm)))
             .OrderByDescending(e => e.LengthMm).ThenBy(e => e.Id).Select(e => (int?)e.Id).FirstOrDefault();
         bool gone = _seen && v.Ship(_target) == null && v.Marks.All(m => m.Id != _target); // it was in sight and is not any more, and nobody knows where it is: it is destroyed or has left
-        if (gone) return true;
+        if (gone) return _works = true;
         if (_target < 0 || biggest is int b && v.Data[v.Scene.Ships[b].Class].LengthMm > v.Data[v.Scene.Ships[_target].Class].LengthMm) _target = biggest ?? -1;
         var t = v.Ship(_target);
         _seen = t != null;
@@ -59,7 +66,7 @@ public sealed class RaidEnemy(int side = 1) : ISpaceCommander
         int escorts = v.Ships.Where(e => e.Side != side && e.Class.Small).Select(e => e.Id).Union(v.Marks.Where(m => m.Class.Small).Select(m => m.Id)).Count();
         var big = own.Where(s => !s.Class.Small).ToList();
         bool hadBig = _hadBig |= big.Count > 0;
-        return hits >= CrippledHits || hadBig && big.Count == 0 || own.Count(s => s.Class.Small && !_alone.Contains(s.Id)) <= 1
+        return (_works = hits >= CrippledHits) || hadBig && big.Count == 0 || own.Count(s => s.Class.Small && !_alone.Contains(s.Id)) <= 1
             || t != null && hits < NearlyHits && big.Any(s => s.Hull * 100 < s.Class.HullMilli * GiveUpPercent(v.Data.Params, escorts));
     }
 
