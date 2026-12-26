@@ -216,32 +216,33 @@ public class SpaceRaidTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T524: a rock or a cloud hides the Mandate for a moment while the big raider holds it: it stays in the fight. Before, it was told to leave, ahead of its small ships, and three
-    // to eleven seconds later to attack again. Two starts in which that happened
-    [Theory]
-    [InlineData(4)]
-    [InlineData(20)]
-    public void OutOfSightForAMomentItHoldsOn(ulong start)
+    // to eleven seconds later to attack again. The raid is given up, then its side has only a mark of the Mandate for ten seconds; below 30 of 100 of its hull it leaves, and then it gets no order to attack any more
+    [Fact]
+    public void OutOfSightForAMomentItHoldsOn()
     {
-        var scene = Scene(RaidEnemy.Scene).Start(start, Real);
-        var b = SB.Create(scene, Real, start, false, true);
-        ISpaceCommander hand = new SimpleEnemy(0), raid = RaidEnemy.Leads(scene);
-        var rake = b.Ships.Single(s => s is { Side: 1, Class.Small: false });
-        int left = -1, hidden = 0;
-        while (b.Result == null)
+        var b = Fight(Harmless, 1, Open, At("Mandate", 0, 0, 0), At("Rake", 0, 3500, 180), At("Wasp", -1500, -5000, 0), At("Wasp", 1500, -5000, 0));
+        var raid = new RaidEnemy();
+        var rake = b.Ships[1];
+        SpaceOrder[] Led(int ticks, bool hidden)
         {
-            b.Step(); b.DrainEvents();
-            foreach (var o in hand.Think(b.View(0))) b.Submit(o);
-            var v = b.View(1);
-            foreach (var o in raid.Think(v))
+            var given = new List<SpaceOrder>();
+            for (int t = 0; t < ticks; t++)
             {
-                if (o.Ship == rake.Id && o.Kind == SpaceOrderKind.Retreat && left < 0) left = b.Tick;
-                Assert.False(o.Ship == rake.Id && o.Kind == SpaceOrderKind.Attack && left >= 0, $"tick {b.Tick}: told to leave at {left}, and now {o}");
-                b.Submit(o);
+                b.Step(); b.DrainEvents();
+                var v = b.View(1);
+                if (hidden && v.Ship(0) is { } m) v = v with { Ships = v.Ships.Remove(m), Marks = v.Marks.Add(new MarkView(0, m.Class, m.Motion, v.Tick)) };
+                foreach (var o in raid.Think(v)) { b.Submit(o); given.Add(o); }
             }
-            if (left < 0 && v.Ship(0) == null && b.Ships.Any(s => s is { Side: 1, Class.Small: true, Order.Kind: SpaceOrderKind.Retreat })) hidden++;
+            return given.ToArray();
         }
-        output.WriteLine($"{hidden / 10} s out of sight while it held, told to leave at {left / 10} s, {rake.Fate}");
-        Assert.True(hidden > 0);
+        Assert.All(Led(50, false), o => Assert.Equal(SpaceOrderKind.Attack, o.Kind));
+        rake.Hull = rake.Class.HullMilli * 36 / 100; // below the 37 at which it gives up, above the 30 to which it holds
+        Assert.Equal(new[] { 2, 3 }, Led(10, false).Where(o => o.Kind == SpaceOrderKind.Retreat).Select(o => o.Ship).Order());
+        Assert.DoesNotContain(Led(100, true), o => o.Ship == 1 && o.Kind == SpaceOrderKind.Retreat);
+        Assert.DoesNotContain(Led(50, false), o => o.Ship == 1);
+        rake.Hull = rake.Class.HullMilli * 29 / 100;
+        Assert.Contains(Led(20, false), o => o is { Ship: 1, Kind: SpaceOrderKind.Retreat });
+        Assert.DoesNotContain(Led(100, false), o => o is { Ship: 1, Kind: SpaceOrderKind.Attack });
     }
 
     // m7-space-battle T162: what becomes of the raid, 100 battles from varied starts for each way to play the Hand: a big ship alone is prey, with escorts it is not, and doing
