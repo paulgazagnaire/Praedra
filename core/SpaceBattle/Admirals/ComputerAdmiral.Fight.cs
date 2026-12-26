@@ -40,7 +40,12 @@ public sealed partial class ComputerAdmiral
     {
         int tick = _p.Tick;
         if (_p.Foes.Count == 0) return null;
-        if (Strong())
+        if (Quarry is { } quarry)
+        {
+            _strong = true; _at = quarry.Id; // nobody turns aside for another one
+            if (tick - _togetherAt >= TogetherTicks) { _togetherAt = tick; Join(); }
+        }
+        else if (Strong())
         {
             if (_p.Foe(_at) is not { } at || !at.Seen && tick - at.SeenAt > LostTicks || at.Class.Small && _p.Foes.Exists(f => f.Seen && !f.Class.Small)) _at = -1; // a small one is only for as long as no big one is there
             if (_at < 0 && _p.Foes.Exists(f => f.Seen)) return Choose();
