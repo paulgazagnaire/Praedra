@@ -32,6 +32,7 @@ internal sealed class SquadronState
     public bool Own;            // nobody told it: it strikes, or covers those that do, by its own will. rule: §14.17
     public bool Told;           // a bomber that was sent out by itself: it circles, torpedoes or not. rule: §14.17
     public bool Stays;          // it was called home or told to stay: it does not start by itself. rule: §14.17
+    public bool Free;           // its carrier was told to launch: it strikes wherever a shield falls, whatever its ship does. rule: §14.17
     public int End;             // attack: past which end of the target's hull line it flies, +1 = the bow
     public bool Home => State is FighterState.Aboard or FighterState.Rearming;
 }
@@ -103,7 +104,7 @@ public sealed partial class SpaceBattle
         bool stays = o.Kind is SpaceOrderKind.Recall or SpaceOrderKind.Stop;
         if (f != null) { TakeFighter(f, o); if (o.Kind != SpaceOrderKind.Behaviour) f.Squadron!.Stays = stays; return true; }
         var all = Of(_ships[o.Ship]).ToList();
-        foreach (var x in all) x.Squadron!.Stays = stays;
+        foreach (var x in all) { x.Squadron!.Stays = stays; x.Squadron.Free = o.Kind == SpaceOrderKind.Launch; }
         // those that are ready; when none is, all of them as soon as they are. rule: m7-space-battle §14.3
         bool ready = all.Any(x => x.Squadron!.State == FighterState.Aboard);
         foreach (var x in all.Where(x => o.Kind != SpaceOrderKind.Launch || !DecksWait || !x.Class.Fighter!.Bomber)) // the bombers are ready, and start by themselves. rule: m7-space-battle §14.17
@@ -625,7 +626,7 @@ public sealed partial class SpaceBattle
         foreach (var f in _fighters)
         {
             var w = f.Squadron!;
-            h.Add(f.M); h.Add(f.Order); h.Add(w.Then); h.Add(w.Carrier); h.Add((int)w.State); h.Add(w.Torpedoes); h.Add(w.ReadyAt); h.Add((w.Leaves ? 1 : 0) + (w.Lined ? 2 : 0) + (w.Own ? 4 : 0) + (w.Told ? 8 : 0) + (w.Stays ? 16 : 0)); h.Add(w.Side); h.Add(w.Round); if (w.Holds || w.Now) h.Add(w.Now ? 2 : 1); h.Add(w.Leg); h.Add((int)w.Run); h.Add(w.From); h.Add(w.End); h.Add(w.DroppedAt); h.Add(w.Prey); h.Add(w.Turned); h.Add(w.ApartUntil); h.Add(w.LostSince);
+            h.Add(f.M); h.Add(f.Order); h.Add(w.Then); h.Add(w.Carrier); h.Add((int)w.State); h.Add(w.Torpedoes); h.Add(w.ReadyAt); h.Add((w.Leaves ? 1 : 0) + (w.Lined ? 2 : 0) + (w.Own ? 4 : 0) + (w.Told ? 8 : 0) + (w.Stays ? 16 : 0) + (w.Free ? 32 : 0)); h.Add(w.Side); h.Add(w.Round); if (w.Holds || w.Now) h.Add(w.Now ? 2 : 1); h.Add(w.Leg); h.Add((int)w.Run); h.Add(w.From); h.Add(w.End); h.Add(w.DroppedAt); h.Add(w.Prey); h.Add(w.Turned); h.Add(w.ApartUntil); h.Add(w.LostSince);
             AddFight(ref h, f);
         }
         if (_fighters.Length > 0) foreach (var s in _ships) h.Add(s.BayFreeAt);

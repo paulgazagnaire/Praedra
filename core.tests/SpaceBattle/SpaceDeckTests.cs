@@ -11,11 +11,12 @@ public class SpaceDeckTests
 {
     private static readonly string[] Wing = { "Thresher", "Thresher", "Thresher", "Sickle", "Sickle" };
 
-    /// <summary>A Mandate with this wing, and a Barricade so far north of it. The Barricade keeps still and holds its fire.</summary>
+    /// <summary>A Mandate with this wing, told to launch, and a Barricade so far north of it. The Barricade keeps still and holds its fire.</summary>
     private static SB Siege(int seed, long northM = 5000, SpaceData? data = null, params string[] wing)
     {
         var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Mandate", 0, -northM / 2, 0), At("Barricade", 0, northM - northM / 2, seed * 47 % 360)), Squadrons = wing.Select(c => new SquadronStart(c, 0)).ToImmutableArray() }, data ?? Clear, (ulong)seed, false, true);
         b.Submit(SpaceOrder.Behave(1, SpaceBehaviour.Passive));
+        b.Submit(SpaceOrder.Launch(0));
         return b;
     }
 
@@ -41,9 +42,7 @@ public class SpaceDeckTests
     public void BombersWaitOnTheirDeck(int seed)
     {
         var b = Siege(seed, wing: Wing);
-        b.Submit(SpaceOrder.Behave(0, SpaceBehaviour.Defensive));
-        Steps(b, 5, 100);
-        b.Submit(SpaceOrder.Launch(0));
+        Steps(b, 1, 100);
         Steps(b, 300, 100, () => Assert.All(Bombers(b), f => Assert.True(!f.Out && Says(b, f))));
         Assert.All(Hunters(b), f => Assert.True(f.Out));
         Assert.Equal("ready", b.WhyNot(SpaceOrder.Launch(0)));
@@ -123,6 +122,19 @@ public class SpaceDeckTests
         bool any = false;
         Steps(b, 60, 0, () => any |= Bombers(b).Any(f => f.Out));
         Assert.Equal(come, any);
+    }
+
+    // m7-space-battle T536: they are part of what their ship does. A ship that nobody leads keeps them aboard, also with an enemy without a shield before it, and does not call them ready; told to attack, by the
+    // same order that sends the ship, they strike (board order 153: nobody wins asleep)
+    [Fact]
+    public void AShipThatNobodyLeadsKeepsThem()
+    {
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Mandate", 0, -2500, 0), At("Barricade", 0, 2500, 90)), Squadrons = Wing.Select(c => new SquadronStart(c, 0)).ToImmutableArray() }, Clear, 1, false, true);
+        b.Submit(SpaceOrder.Behave(1, SpaceBehaviour.Passive));
+        Steps(b, 300, 0, () => Assert.All(Bombers(b), f => Assert.True(!f.Out && !Says(b, f))));
+        b.Submit(SpaceOrder.Attack(0, 1));
+        Steps(b, 40, 0);
+        Assert.All(Bombers(b), f => Assert.True(f.Out && f.Order is { Kind: SpaceOrderKind.Attack, Target: 1 }));
     }
 
     // m7-space-battle T535: the deck of a ship that dies takes them with it

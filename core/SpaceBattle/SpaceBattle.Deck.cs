@@ -21,9 +21,9 @@ public sealed partial class SpaceBattle
     private bool WaitsAboard(SpaceShip f) =>
         DecksWait && f.Class.Fighter!.Bomber && !f.Squadron!.Now && StrikesAt(f) is { } t && !(Seen(f.Side, t) && NearlyOpen(t, f.Side));
 
-    /// <summary>It is aboard with its torpedoes and starts by itself when the shield of an enemy falls: "Bombers ready, waiting for its shield to fall". rule: m7-space-battle §14.17</summary>
+    /// <summary>It is aboard with its torpedoes and starts by itself when a shield falls: "Bombers ready, waiting for its shield to fall". rule: m7-space-battle §14.17</summary>
     private bool Ready(SpaceShip f) =>
-        DecksWait && f.Class.Fighter!.Bomber && f.Squadron is { State: FighterState.Aboard, Stays: false, Torpedoes: > 0 } && (f.Order == null && !f.Squadron.Leaves || WaitsAboard(f)) && MayStrike(_ships[f.Squadron.Carrier]);
+        DecksWait && f.Class.Fighter!.Bomber && f.Squadron is { State: FighterState.Aboard, Stays: false, Torpedoes: > 0 } w && (WaitsAboard(f) || f.Order == null && !w.Leaves && MayStrike(f));
 
     /// <summary>The ship at which it was sent, or null.</summary>
     private SpaceShip? StrikesAt(SpaceShip f) => f.Order is { Kind: SpaceOrderKind.Attack } o && o.Target < _ships.Length ? _ships[o.Target] : null;
@@ -41,10 +41,10 @@ public sealed partial class SpaceBattle
     private bool FliesOnHurt(SpaceShip f) => DecksWait && f.Class.Fighter!.Bomber && f.Squadron is { Torpedoes: > 0, Holds: false } && StrikesAt(f) != null;
 
     /// <summary>
-    /// Its bombers strike by themselves only while it attacks somebody or covers a friend that does: they are part of its attack. A fleet that nobody leads keeps them aboard: else a player who gives no order at all
-    /// won 62 of 96 instead of 38 (board order 153). rule: m7-space-battle §14.17
+    /// It strikes by its own will: its ship attacks somebody or covers a friend, and the bombers are part of that, or its ship was told to launch. A fleet that nobody leads keeps them aboard: when every deck struck
+    /// by itself a player who gave no order at all won 62 of 96 battles, 38 before (board order 153). rule: m7-space-battle §14.17
     /// </summary>
-    private static bool MayStrike(SpaceShip s) => !s.Gone && s.Behaviour != SpaceBehaviour.Passive && s.Order?.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort;
+    private bool MayStrike(SpaceShip f) => _ships[f.Squadron!.Carrier] is { Gone: false } s && s.Behaviour != SpaceBehaviour.Passive && (s.Order?.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort || f.Squadron.Free && s.Order?.Kind != SpaceOrderKind.Retreat);
 
     /// <summary>Once a second: the bombers on each deck look whether there is a target for them, and those that fly beside them, whether there is still somebody to cover. rule: m7-space-battle §14.17</summary>
     private void WatchTheShields()
@@ -60,8 +60,8 @@ public sealed partial class SpaceBattle
             }
         foreach (var s in _ships)
         {
-            if (!MayStrike(s)) continue;
-            var ready = Of(s).Where(f => f.Class.Fighter!.Bomber && f.Squadron is { State: FighterState.Aboard, Stays: false, Torpedoes: > 0 } && (f.Order == null || f.Squadron.Own) && f.Hull * 100 >= f.Class.HullMilli * (long)StrikeFitPercent).ToList();
+            if (s.Gone) continue;
+            var ready = Of(s).Where(f => f.Class.Fighter!.Bomber && f.Squadron is { State: FighterState.Aboard, Stays: false, Torpedoes: > 0 } && (f.Order == null || f.Squadron.Own) && MayStrike(f) && f.Hull * 100 >= f.Class.HullMilli * (long)StrikeFitPercent).ToList();
             if (ready.Count == 0) continue;
             if (StrikeOf(s) is not { } t)
             {
