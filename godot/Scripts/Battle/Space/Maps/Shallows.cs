@@ -12,6 +12,8 @@ public sealed class Shallows : SpaceMap
     public override string Title => "The Shallows";
     public override string Words => "Open space, two great rocks, one cloud to hide in.";
     public override IReadOnlyList<SpaceRocks.Rock> Rocks { get; } = SpaceRocks.Field();
+    /// <summary>One stone stands elsewhere in the first fight, which has its own list: no pebble may lie under it there either (order 104).</summary>
+    static readonly SpaceRocks.Rock InTheFirstFight = new(23, new Vector3(6, -2.4f, -66), 9.5f, Vector3.One, Vector3.Zero, SpaceRocks.Size.Medium);
     /// <summary>One cloud. The rules know its three big circles; it is drawn from twenty smaller heads that fill them (nowhere out of them, at most 95 m short of their rim), warm where the sun meets it, dark at its feet, torn by a wind that blows from the sun.</summary>
     public override IEnumerable<CloudLook> Clouds()
     {
@@ -35,7 +37,7 @@ public sealed class Shallows : SpaceMap
         for (int i = 0; i < 160; i++)
         {
             float a = (float)(r() * Math.Tau), far = 9200 * MathF.Sqrt((float)r()), size = 11 + 77 * MathF.Pow((float)r(), 4), deep = 100 + 70 * (float)r(); var p = new Vector3(far * MathF.Cos(a), -Math.Max(deep, 62 + size * 1.25f), far * MathF.Sin(a)); var turn = new Vector3((float)r(), (float)r(), (float)r()) * 6.28f;
-            if (Rocks.Any(q => new Vector2(p.X - q.At.X * U, p.Z - q.At.Z * U).Length() < q.R * U + size + 300)) continue; all[i % 4].Add(new Transform3D(Basis.FromEuler(turn) * Basis.FromScale(Vector3.One * size), p));
+            if (Rocks.Append(InTheFirstFight).Any(q => new Vector2(p.X - q.At.X * U, p.Z - q.At.Z * U).Length() < q.R * U + size + 300)) continue; all[i % 4].Add(new Transform3D(Basis.FromEuler(turn) * Basis.FromScale(Vector3.One * size), p));
         }
         for (int i = 0; i < 4; i++) yield return new StrewnLook(SpaceForms.Rock(61 + i, 7), BodyStuff.Stone, all[i].ToArray()) { Look = Pebble };
     }

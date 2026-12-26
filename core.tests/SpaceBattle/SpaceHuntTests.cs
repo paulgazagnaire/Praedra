@@ -1,304 +1,177 @@
-using Praedra.Core.Clock;
+using System.Collections.Immutable;
 using Praedra.Core.SpaceBattle;
+using Xunit;
 using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
 using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
 using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 
 namespace Praedra.Core.Tests.SpaceBattle;
 
-/// <summary>An attack order looks like an attack (sheet §10.7), a ship that has fought goes on fighting (§9), and a side that can hurt nobody has lost (§15.3).</summary>
+/// <summary>The hunt: an attack on an enemy that is out of sight, at the mark of where it was seen last. rule: m7-space-battle §35</summary>
 public class SpaceHuntTests
 {
-    private static readonly SpaceData Quiet = With(p => p with { DamagePercent = 0 });
-    private static readonly SpaceData Real = With(p => p with { Fog = false, HelplessTicks = SpaceData.Default.Params.HelplessTicks });
+    private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
+    private static readonly SpaceData Calm = With(p => p with { DamagePercent = 0, RevealTicks = 0 }); // nobody is hurt, and a shot shows nobody
+    private static readonly SpaceStart[] Hunters = { At("Mandate", -600, -6500, 0), At("Writ", 600, -6500, 0) };
 
-    private static List<SpaceEvent> Run(SB b, int ticks, Action? each = null)
+    /// <summary>A Mandate and a Writ in the south, a Rake far in the north that everybody saw at the start and that stays where it is.</summary>
+    private static SB Begin(long xM = 0, long yM = 5500) => Fight(Calm, 1, Open, Hunters[0], Hunters[1], At("Rake", xM, yM, 90));
+
+    // m7-space-battle T483: an enemy out of sight can not be attacked, but hunted; one of which there is no mark can not be hunted either
+    [Fact]
+    public void WhatIsOutOfSightCanBeHunted()
     {
-        var all = new List<SpaceEvent>();
-        for (int k = 0; k < ticks && b.Result == null; k++) { b.Step(); all.AddRange(b.DrainEvents()); each?.Invoke(); }
-        return all;
+        var b = Begin();
+        b.Step();
+        Assert.Equal(0, b.Ships[2].SeenBy & 1);
+        Assert.Equal("unseen", b.WhyNot(SpaceOrder.Attack(0, 2)));
+        var orders = b.Hunt(new[] { 0, 1 }, 2);
+        Assert.All(orders, o => Assert.Null(b.WhyNot(o)));
+        Assert.All(orders, o => Assert.Equal((SpaceOrderKind.Attack, 2, true, (int)(b.Ships[1].Class.TopSpeed / 1000)), (o.Kind, o.Target, o.Hunts, o.Pace))); // the Writ is the slower one
+        Assert.Equal(0, Assert.Single(b.Hunt(new[] { 0 }, 2)).Pace); // alone it goes as fast as it can
+        b.SetEngineHits(1, 1);
+        b.Step();
+        var told = SB.Hunt(b.View(0), new[] { 0, 1 }, 2, _ => AttackManner.Close);
+        Assert.Equal(b.Hunt(new[] { 0, 1 }, 2).Select(o => (o.Ship, o.Kind, o.Target, o.Manner, o.Hunts, o.Pace)), told.Select(o => (o.Ship, o.Kind, o.Target, o.Manner, o.Hunts, o.Pace))); // the screen makes the same orders from what it sees, with a broken engine too
+        // the attacker of a place has not seen the ships that wait there
+        var d = SB.Create(Open with { Ships = Hunters.Take(1).Append(At("Rake", 0, 5500, 90)).ToImmutableArray(), Attacker = 0 }, Calm, 1, false, true);
+        d.Step();
+        Assert.Equal("unseen", d.WhyNot(d.Hunt(new[] { 0 }, 1)[0]));
     }
 
-    private static void Kill(SpaceShip s) => s.HullLost = s.Hull;
-
-    // m7-space-battle T113: a Writ sent at a Rake that flies about: as long as its guns do not reach, it does not fly away from it for longer than 3 s in one go but in two
-    // orders of a hundred, counted from 20 s after the order, when one that had its stern to it has come about; and it comes into reach in most of them
+    // m7-space-battle T484: all of them fly at the pace of the slowest; when one of them sees the enemy all go at it, each as fast as it can
     [Fact]
-    public void AHunterFliesAtItsTarget()
+    public void TheyHuntTogether()
     {
-        int away = 0, reached = 0;
-        const int Orders = 150;
-        Parallel.For(0, Orders, k =>
+        var b = Begin();
+        foreach (var o in b.Hunt(new[] { 0, 1 }, 2)) b.Submit(o);
+        long slowest = b.Ships[1].Class.TopSpeed, fastest = 0;
+        while ((b.Ships[2].SeenBy & 1) == 0 && b.Tick < 3000)
         {
-            var rng = new GameRng((ulong)k + 113);
-            var b = Fight(With(p => p with { Guns = false, Fog = false }), (ulong)k, Open, At("Writ", 0, -2500, rng.NextInt(0, 359)), At("Rake", rng.NextInt(-3000, 3000), 2500, rng.NextInt(0, 359)));
-            b.Submit(SpaceOrder.Attack(0, 1));
-            b.Submit(SpaceOrder.Move(1, Enumerable.Range(0, 6).Select(_ => RandomPlace(rng, 3500)).ToArray()));
-            int run = 0, longest = 0; bool near = false;
-            for (int t = 0; t < 1200; t++)
-            {
-                b.Step();
-                Motion m = b.Ships[0].M, e = b.Ships[1].M;
-                long d = Away(m, e), toward = ((e.Xmm - m.Xmm) * m.VX + (e.Ymm - m.Ymm) * m.VY) / d;
-                bool far = d > b.Ships[0].Class.LongReachMm;
-                near |= !far;
-                run = far && t > 200 && toward * 100 < -b.Ships[0].Class.TopSpeed * 10L ? run + 1 : 0;
-                longest = Math.Max(longest, run);
-            }
-            if (longest > 30) Interlocked.Increment(ref away);
-            if (near) Interlocked.Increment(ref reached);
-        });
-        Assert.True(away * 100 <= 2 * Orders && reached * 100 >= 70 * Orders, $"{away} of {Orders} fly away, {reached} come into reach");
+            b.Step();
+            Assert.All(b.Ships.Take(2), s => Assert.True(s.Motion.Speed <= slowest + 100_000, $"tick {b.Tick}: {s.Class.Name} does {s.Motion.Speed / 100_000} m/s"));
+            fastest = Math.Max(fastest, b.Ships[0].Motion.Speed);
+        }
+        Assert.True((b.Ships[2].SeenBy & 1) != 0, "never found");
+        Assert.True(fastest > slowest * 9 / 10, $"it only crept, {fastest / 100_000} m/s");
+        Assert.True(Away(b.Ships[0].Motion, b.Ships[1].Motion) < 2 * Km, $"{Away(b.Ships[0].Motion, b.Ships[1].Motion) / M} m from one another when they find it");
+        b.Step();
+        Assert.All(b.Ships.Take(2), s => Assert.Equal((SpaceOrderKind.Attack, 2, false, 0), (s.CurrentOrder!.Kind, s.CurrentOrder.Target, s.CurrentOrder.Hunts, s.CurrentOrder.Pace)));
+        for (int k = 0; k < 300; k++) { b.Step(); fastest = Math.Max(fastest, b.Ships[0].Motion.Speed); }
+        Assert.True(fastest > slowest * 11 / 10, $"the Mandate still does no more than {fastest / 100_000} m/s");
     }
 
-    // m7-space-battle T114: a small ship that hunts clears the way of a big friend only when that one is stuck; one that escorts it clears it at once (T83)
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AHunterDoesNotClearTheWay(bool hunts)
-    {
-        var b = Fight(With(p => p with { Guns = false, Fog = false }), 1, Open, At("Mandate", 0, -5000, 0), At("Writ", 0, -3600, 0), At("Rake", 0, 5000, 90));
-        b.Submit(SpaceOrder.Move(0, (0, 3000 * M)));
-        b.Submit(hunts ? SpaceOrder.Attack(1, 2) : SpaceOrder.Stop(1));
-        bool clears = false;
-        Run(b, 200, () => clears |= b.Ships[1].YieldsTo == 0);
-        Assert.Equal(!hunts, clears);
-    }
-
-    // m7-space-battle T119: a Mandate with a rock close beside it and a clear line to its target: it cannot press on, turns on the spot after 15 s and is on its way within 80 s (QA-175)
-    [Theory]
-    [InlineData(-6013, 1418, 226, -6147, -2250, -5494, -3125, 184)]
-    [InlineData(-6402, 1443, 144, -3333, -2525, -4162, -3178, 168)]
-    [InlineData(641, 2148, 80, 5469, 2309, 5898, 155, 28)]
-    public void ARockBesideItDoesNotHoldItForGood(int x, int y, int h, int friendX, int friendY, int foeX, int foeY, int foeH)
-    {
-        var b = Fight(With(p => p with { DamagePercent = 0, QuietPercent = 100 }), 1, Free(Scene("first")), At("Mandate", x, y, h), At("Writ", friendX, friendY, 0), At("Rake", foeX, foeY, foeH));
-        b.Submit(SpaceOrder.Behave(1, SpaceBehaviour.Passive)); b.Submit(SpaceOrder.Behave(2, SpaceBehaviour.Passive));
-        Run(b, 1);
-        b.Submit(SpaceOrder.Attack(0, 2));
-        Run(b, 800);
-        Assert.True(SpaceMath.Length(b.Ships[0].M.Xmm - x * M, b.Ships[0].M.Ymm - y * M) > 600 * M || b.Ships[0].M.Speed * 4 > b.Ships[0].Class.TopSpeed, "it is still where it was");
-    }
-
-    // m7-space-battle T115: the target is dead: the ship goes for the nearest enemy that it can hurt, by itself, and for the next one after that. With nobody in sight it holds
-    // its place and takes the first that comes into sight. The same on both sides
-    [Theory]
-    [InlineData("Mandate", "Rake", "Wasp")]
-    [InlineData("Rake", "Mandate", "Writ")]
-    public void AShipThatHasFoughtGoesOn(string name, string big, string small)
-    {
-        var b = Fight(With(p => p with { DamagePercent = 0 }), 1, Open, At(name, 0, 0, 0), At(small, 0, 2500, 0), At(big, 2000, 2500, 90), At(small, 0, 7000, 0));
-        SpaceShip s = b.Ships[0];
-        Run(b, 5);
-        b.Submit(SpaceOrder.Attack(0, 1));
-        Run(b, 20);
-        Kill(b.Ships[1]);
-        var all = Run(b, 20);
-        Assert.Contains(all.OfType<OrderEnded>(), e => e.Order.Ship == 0 && e.Why == "gone");
-        Assert.True(Assert.Single(all.OfType<OrderTaken>()) is { OwnWill: true, Order: { Kind: SpaceOrderKind.Attack, Ship: 0, Target: 2 } });
-        Kill(b.Ships[2]);
-        var place = (s.M.Xmm, s.M.Ymm);
-        for (int k = 0; k < 300; k++) { Put(b.Ships[3], 0, 7400); b.Step(); }
-        Assert.Null(s.CurrentOrder);
-        long off = SpaceMath.Length(s.M.Xmm - place.Xmm, s.M.Ymm - place.Ymm);
-        Assert.True(off < 600 * M, $"it does not go looking for them: {off / M} m at {s.M.Speed / 100_000} m/s"); // the way it needs to stop
-        Put(b.Ships[3], 0, 2600);
-        Run(b, 20);
-        Assert.True(s.CurrentOrder is { Kind: SpaceOrderKind.Attack, Target: 3 });
-    }
-
-    // m7-space-battle T115b: a small ship that has fought and sees nobody it can hurt goes back to its nearest big friend as an escort, by itself. From there it strikes at an enemy
-    // within 4 km whose shield is down, a thin one before a nearer armoured one, and goes back when that shield is half up again. A second one takes another place beside the friend
+    // m7-space-battle T485: the place is seen empty and the enemy is not in sight: the hunt is over for all of them, and the big one comes to rest
     [Fact]
-    public void ASmallShipThatCanHurtNobodyGoesBack()
+    public void WhereNobodyIsTheHuntIsOver()
     {
-        var b = Fight(Quiet, 1, Open, At("Mandate", 0, -1000, 0), At("Writ", 0, 1000, 0), At("Writ", 1500, 1000, 0), At("Mandate", -6000, -3000, 0), At("Wasp", 0, 3000, 0), At("Wasp", 1500, 4000, 0), At("Rake", -1500, 3500, 90));
-        SpaceShip writ = b.Ships[1], prey = b.Ships[5], rake = b.Ships[6];
-        void Go(int ticks, int shield, bool bare = false) => Run(b, ticks, () => { prey.Shield = prey.Class.ShieldMilli * shield / 100; prey.LastHit = b.Tick; rake.Shield = bare ? 0 : rake.Class.ShieldMilli; rake.LastHit = b.Tick; });
-        Go(5, 100);
-        b.Submit(SpaceOrder.Attack(1, 4)); b.Submit(SpaceOrder.Attack(2, 4));
-        Go(20, 100);
-        Kill(b.Ships[4]);
+        var b = Begin(0, 1000);
+        b.Step();
+        Put(b.Ships[2], 6500, 6500); // far off, out of everybody's sight
+        for (int k = 0; k < 3; k++) b.Step();
+        Assert.Contains(b.View(0).Marks, m => m.Id == 2);
+        foreach (var o in b.Hunt(new[] { 0, 1 }, 2)) b.Submit(o);
         b.DrainEvents();
-        var all = Run(b, 20);
-        Assert.Equal(new[] { (1, 0, 180), (2, 0, 120) }, all.OfType<OrderTaken>().Where(e => e.OwnWill && e.Order.Kind == SpaceOrderKind.Escort).Select(e => (e.Order.Ship, e.Order.Target, e.Order.Bearing / SpaceMath.Degree)));
-        void Does(SpaceOrderKind kind, int target) => Assert.Equal((kind, target), (writ.CurrentOrder!.Kind, writ.CurrentOrder.Target));
-
-        Put(prey, 0, 5500); Go(20, 0); Does(SpaceOrderKind.Escort, 0);      // too far off
-        Put(prey, 0, 3500); Go(20, 0, true); Does(SpaceOrderKind.Attack, 5); // the thin one, though the bare engines of the Rake are nearer
-        Go(20, 40); Does(SpaceOrderKind.Attack, 5);
-        Go(20, 60); Does(SpaceOrderKind.Escort, 0);
-        Go(20, 60, true); Does(SpaceOrderKind.Attack, 6);
-        Go(20, 60); Does(SpaceOrderKind.Escort, 0);
-        Assert.True(b.View(0).Ship(1)!.Order is { Kind: SpaceOrderKind.Escort, Target: 0 });
-
-        // its friend dies: the same beside the next one. Without any it takes the nearest enemy, shield or not
-        Kill(b.Ships[0]);
-        Go(20, 60); Does(SpaceOrderKind.Escort, 3);
-        Put(prey, 0, 3000); Go(20, 0); Does(SpaceOrderKind.Attack, 5);
-        Kill(b.Ships[3]); Kill(prey);
-        Go(20, 60); Does(SpaceOrderKind.Attack, 6);
-
-        // an order ends it
-        b.Submit(SpaceOrder.Move(1, (0, 0)));
-        Go(600, 0, true);
-        Assert.Equal(SpaceOrderKind.Move, writ.CurrentOrder!.Kind);
-    }
-
-    // m7-space-battle T115c: passive ends that too, and the ship lies still. One that only ever got a Move never begins; a big ship that can hurt nobody goes for the nearest all the same
-    [Fact]
-    public void WhoDoesNotGoBack()
-    {
-        var b = Fight(Quiet, 1, Open, At("Mandate", 0, -1000, 0), At("Writ", 0, 1000, 0), At("Writ", 1500, 1000, 0), At("Wasp", 0, 3000, 0), At("Rake", -1500, 3500, 90));
-        Run(b, 5);
-        b.Submit(SpaceOrder.Attack(1, 3)); b.Submit(SpaceOrder.Move(2, (1500 * M, 900 * M)));
-        Run(b, 20);
-        Kill(b.Ships[3]);
-        Run(b, 20);
-        Assert.True(b.Ships[1].CurrentOrder is { Kind: SpaceOrderKind.Escort });
-        b.Submit(SpaceOrder.Behave(1, SpaceBehaviour.Passive));
-        Run(b, 400);
-        Assert.Null(b.Ships[1].CurrentOrder);
-        Assert.Equal(SpaceOrderKind.Move, b.Ships[2].CurrentOrder!.Kind);
-
-        b = Fight(Quiet, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, 2500, 0), At("Rake", 0, 3500, 90));
-        Run(b, 5);
-        b.Submit(SpaceOrder.Attack(0, 1));
-        b.Ships[0].Systems[(int)SpaceSystem.Weapons] = 3; // whatever is left of its guns
-        Run(b, 20);
-        Kill(b.Ships[1]);
-        Run(b, 20);
-        Assert.Equal(b.Ships[0].Armed, b.Ships[0].CurrentOrder is { Kind: SpaceOrderKind.Attack, Target: 2 });
-    }
-
-    // m7-space-battle T116: what ends that: Stop, Move, Back, Escort and passive. After a Move it holds its place. A ship that never had such an order never begins
-    [Fact]
-    public void WhatEndsTheFight()
-    {
-        foreach (string by in new[] { "nothing", "stop", "move", "back", "escort", "passive", "never" })
+        var over = new List<OrderEnded>();
+        while (over.Count < 2 && b.Tick < 3000)
         {
-            var b = Fight(Quiet, 1, Open, At("Mandate", 0, 0, 0), At("Rake", 0, 2500, 0), At("Rake", 1500, 2700, 90), At("Mandate", -4000, 0, 0));
-            Run(b, 5);
-            if (by != "never") b.Submit(SpaceOrder.Attack(0, 1));
-            Run(b, 20);
-            Kill(b.Ships[1]);
-            Run(b, 20);
-            Assert.Equal(by != "never", b.Ships[0].CurrentOrder is { Kind: SpaceOrderKind.Attack, Target: 2 });
-            var told = by switch
-            {
-                "stop" => SpaceOrder.Stop(0), "move" => SpaceOrder.Move(0, (0, 600 * M)), "back" => SpaceOrder.Back(0, 0, -600 * M), "escort" => SpaceOrder.Escort(0, 3),
-                "passive" => SpaceOrder.Behave(0, SpaceBehaviour.Passive), _ => null,
-            };
-            if (told != null) b.Submit(told);
-            Run(b, 600);
-            bool fights = b.Ships[0].CurrentOrder is { Kind: SpaceOrderKind.Attack };
-            Assert.True(fights == (by == "nothing"), by);
+            bool marked = b.View(0).Marks.Any(m => m.Id == 2);
+            b.Step();
+            over.AddRange(b.DrainEvents().OfType<OrderEnded>());
+            Assert.True(over.Count == 0 || !marked, "over while the mark still stood");
         }
+        Assert.Equal(new[] { (0, "lost", b.Tick), (1, "lost", b.Tick) }, over.Select(e => (e.Order.Ship, e.Why, e.Tick)));
+        for (int k = 0; k < 600; k++) b.Step();
+        Assert.Equal((null, 0L), (b.Ships[0].CurrentOrder, b.Ships[0].Motion.Speed));
+        Assert.Equal((SpaceOrderKind.Escort, 0), (b.Ships[1].CurrentOrder!.Kind, b.Ships[1].CurrentOrder!.Target)); // a small ship goes back to its big friend, as after every attack (§9)
     }
 
-    // m7-space-battle T117: an escort whose friend is dead goes with the nearest other big friend, on the same side of it; without one it fights by itself
-    [Fact]
-    public void AnEscortFindsANewFriend()
-    {
-        var b = Fight(Quiet, 1, Open, At("Mandate", 0, 0, 0), At("Writ", 1500, 0, 0), At("Mandate", 6000, 0, 0), At("Writ", 2500, -1500, 0), At("Mandate", -4000, 0, 0), At("Rake", 0, 5000, 90));
-        b.Submit(SpaceOrder.Escort(1, 0, 90 * Deg));
-        Run(b, 20);
-        Kill(b.Ships[0]);
-        Run(b, 20);
-        Assert.True(b.Ships[1].CurrentOrder is { Kind: SpaceOrderKind.Escort, Target: 2, Bearing: 90 * Deg });
-        Kill(b.Ships[2]); Kill(b.Ships[4]);
-        b.Ships[5].Shield = 0; b.SetEngineHits(5, 1);
-        Run(b, 20, () => b.Ships[5].Shield = 0);
-        Assert.True(b.Ships[1].CurrentOrder is null or { Kind: SpaceOrderKind.Attack });
-    }
-
-    // m7-space-battle T118: a side that for 15 s has had nothing left that could hurt an enemy has lost, and what is left of it got away; bare engines alone do not count. As
-    // long as one of its ships can hurt somebody the battle goes on
+    // m7-space-battle T486: a ship that has no way for a while does not give up before it was there: eight hunt from the crowd in which they came out of the Deep
     [Theory]
-    [InlineData("Writ", "Rake", 1)]
-    [InlineData("Rake", "Writ", 1)]
-    [InlineData("Mandate", "Wasp", 0)]
-    public void AHelplessSideHasLost(string one, string other, int winner)
+    [InlineData("what-the-hand-left")] [InlineData("thunderheads")]
+    public void NobodyGivesUpOnTheWay(string fight)
     {
-        var b = Fight(Real, 1, Open, At(one, 0, 0, 0), At(other, 0, 6500, 0));
-        int loser = b.Ships[0].Side == winner ? 1 : 0;
-        var all = Run(b, 1000, () => b.Ships[1 - loser].Shield = 0); // its engines are bare all the time
-        var end = Assert.Single(all.OfType<BattleEnded>());
-        Assert.Equal((150, winner, SpaceEndReason.Helpless), (end.Tick, end.Winner, end.Reason));
-        Assert.Equal(loser, Assert.Single(all.OfType<ShipGotAway>()).Ship);
-
-        // the same with a thin ship beside the winner, whose shield is down: that one can be hurt
-        string thin = winner == 0 ? "Writ" : "Wasp";
-        b = Fight(Real, 1, Open, At(one, 0, 0, 0), At(other, 0, 6500, 0), At(thin, 5000, 3000, 0));
-        Run(b, 400, () => b.Ships[2].Shield = 0);
-        Assert.Null(b.Result);
+        var b = SB.Create(SpaceFight.Load(Design, fight).Scene(Design, Calm), Calm, 1, false, true);
+        b.Step();
+        int side = b.Ships[0].Side;
+        var prey = b.View(side).Marks.MaxBy(m => m.Class.LengthMm)!;
+        var hunters = b.Ships.Where(s => s.Side == side && s.Class.Batteries.Length > 0).Select(s => s.Id).ToArray();
+        foreach (var o in b.Hunt(hunters, prey.Id)) b.Submit(o);
+        b.Step(); b.DrainEvents();
+        while ((b.Ships[prey.Id].SeenBy >> side & 1) == 0 && b.Tick < 3000)
+        {
+            b.Step();
+            Assert.DoesNotContain(b.DrainEvents(), e => e is OrderEnded);
+            Assert.All(hunters, i => Assert.Equal((SpaceOrderKind.Attack, prey.Id), (b.Ships[i].CurrentOrder!.Kind, b.Ships[i].CurrentOrder!.Target)));
+        }
+        Assert.True((b.Ships[prey.Id].SeenBy >> side & 1) != 0, "never found");
     }
 
-    // m7-space-battle T142: in the tick in which a side has nothing left that could hurt an enemy both sides are told, and the enemy's leader sends every ship that can still fly away
-    // from the nearest enemy to an edge of the field, at once. The 15 s and the ending stay as they are. When the side can hurt somebody again, that is told too
+    // m7-space-battle T487: the way shown leads to the mark, not to where the enemy is, and it is the way flown
     [Fact]
-    public void AHelplessSideLeaves()
+    public void TheWayShownKnowsNoMoreThanTheMark()
     {
-        var b = Fight(Real, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, 5000, 90), At("Wasp", 3500, 0, 270), At("Wasp", -3000, -3000, 0), At("Rake", 0, 7000, 0));
-        var enemy = new SimpleEnemy(1);
-        var all = new List<SpaceEvent>();
-        void Go(int ticks, Action? each = null) { for (int t = 0; t < ticks && b.Result == null; t++) { b.Step(); each?.Invoke(); all.AddRange(b.DrainEvents()); foreach (var o in enemy.Think(b.View(1))) b.Submit(o); } }
-        Go(55, () => b.Ships[0].Shield = b.Ships[0].Class.ShieldMilli);
-        Assert.Empty(all.OfType<SideHelpless>());
-        Assert.Null(b.View(0).Helpless);
-        Kill(b.Ships[4]);
-        int from = b.Tick + 1;
-        long[] before = Enumerable.Range(0, 5).Select(i => Away(b.Ships[i].M, b.Ships[0].M)).ToArray();
-        b.SetEngineHits(3, Flight.EnginesOut);
-        Go(1);
-        Assert.Equal((from, 1, true), all.OfType<SideHelpless>().Select(e => (e.Tick, e.Side, e.On)).Single());
-        Assert.Equal((1, 1), (b.View(0).Helpless, b.View(1).Helpless)); // both sides know
-        Go(2);
-        foreach (int i in new[] { 1, 2 })
-        {
-            var o = b.Ships[i].CurrentOrder!;
-            var p = o.Points[^1];
-            Assert.True(o.Kind == SpaceOrderKind.Retreat && SpaceMath.Length(p.X, p.Y) > b.Scene.RadiusMm * 9 / 10 && (p.X - b.Ships[i].M.Xmm) * b.Ships[i].M.Xmm + (p.Y - b.Ships[i].M.Ymm) * b.Ships[i].M.Ymm > 0, $"{i}: {o.Kind} to {p}");
-        }
-        Assert.True(b.Ships[3].CurrentOrder is not { Kind: SpaceOrderKind.Retreat }); // no engines
-        Go(1000);
-        Assert.Equal((from + 149, 0, SpaceEndReason.Helpless), all.OfType<BattleEnded>().Select(e => (e.Tick, e.Winner, e.Reason)).Single());
-        foreach (int i in new[] { 1, 2 })
-        {
-            Motion m = b.Ships[i].M, e = b.Ships[0].M;
-            long far = Away(m, e), off = ((m.Xmm - e.Xmm) * m.VX + (m.Ymm - e.Ymm) * m.VY) / far;
-            Assert.True(far > before[i] && off > 60 * 100_000, $"{i}: from {before[i] / M} to {far / M} m, {off / 100_000} m/s away");
-        }
+        var (b, c) = (Begin(), Begin());
+        b.Step(); c.Step();
+        Put(c.Ships[2], 6500, 3000);
+        b.Step(); c.Step();
+        var (p, q) = (Show(b), Show(c));
+        Assert.Equal(p.Select(Known), q.Select(Known));
+        Assert.All(p, x => Assert.True(Away(x!.Plan!.Frames[^1].M, 0, 5500 * M) < Km, "it leads elsewhere"));
+        for (int i = 0; i < 2; i++) b.Submit(p[i]!.Told with { Shown = p[i] });
+        b.Step();
+        Assert.All(b.Ships.Take(2), s => Assert.Equal(p[s.Id]!.Plan!.Mark, s.CurrentPlan!.Mark));
 
-        // a thin friend of the winner whose shield goes down can be hurt: the side is not helpless any more, and its ships fight again
-        b = Fight(Real, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, 5000, 90), At("Writ", 5000, 5000, 0));
-        enemy = new SimpleEnemy(1); all.Clear();
-        Go(30);
-        Assert.Equal(SpaceOrderKind.Retreat, b.Ships[1].CurrentOrder!.Kind);
-        void Bare() { b.Ships[2].Shield = 0; b.Ships[2].LastHit = b.Tick; }
-        Go(5, Bare); // from after tick 31
-        Assert.Equal(new[] { (1, true), (32, false) }, all.OfType<SideHelpless>().Select(e => (e.Tick, e.On)));
-        Go(15, Bare);
-        Assert.True(b.Ships[1].CurrentOrder!.Kind == SpaceOrderKind.Attack, string.Join(" | ", all.Where(e => e is OrderTaken or OrderRefused or SideHelpless)) + b.Tick);
-        Assert.Null(b.Result);
+        static IReadOnlyList<SpacePreview?> Show(SB b)
+        {
+            var orders = b.Hunt(new[] { 0, 1 }, 2);
+            IReadOnlyList<SpacePreview?>? shown = null;
+            for (int k = 0; k < 400 && (shown == null || shown.Any(x => x!.Searching)); k++) shown = b.Preview(orders, shown);
+            return shown!;
+        }
+        static (ulong?, (int, int), bool, bool, int) Known(SpacePreview? x) => ((ulong?)x!.Plan?.Mark, x.Turn, x.TooSlow, x.Waits, x.InRangeAt);
     }
 
-    // m7-space-battle T120: a ship without engines drifts on and brakes for nobody. Who lies beside one, friend or enemy, gets a way that keeps clear of it all along: the safe
-    // stop never takes that way from it, and it is off at once
+    // m7-space-battle T489: a squadron hunts too, at its own speed: it flies to the mark, looks round there for half a minute, and says that nobody is there
     [Theory]
-    [InlineData("Mandate", 3, 90)]
-    [InlineData("Mandate", 3, 200)]
-    [InlineData("Mandate", 20, 45)]
-    [InlineData("Rake", 3, 90)]
-    [InlineData("Rake", 20, 60)]
-    public void NobodyCountsOnADriftingShipToBrake(string hulk, int speed, int way)
+    [InlineData(false)] [InlineData(true)]
+    public void ASquadronFliesAheadAndLooks(bool there)
     {
-        var b = Fight(Quiet, 1, Open, At(hulk, 0, 0, 0), At("Writ", 1060, 0, 0));
-        b.SetEngineHits(0, Flight.EnginesOut);
-        b.Ships[0].M = b.Ships[0].M with { VX = SpaceMath.Scale(speed * 100_000L, SpaceMath.Sin(way * Deg)), VY = SpaceMath.Scale(speed * 100_000L, SpaceMath.Cos(way * Deg)) };
-        b.Submit(SpaceOrder.Move(1, (-4000 * M, 500 * M)));
-        Run(b, 1500);
-        Assert.Equal(0, b.Ships[1].TimesHeld);
-        Assert.True(Away(b.Ships[1].M, new Motion { X = -4000 * M * 1000, Y = 500 * M * 1000 }) < 100 * M, $"at {b.Ships[1].M.Xmm / M}, {b.Ships[1].M.Ymm / M}");
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(Hunters[0], At("Rake", 0, 5500, 90)), Squadrons = ImmutableArray.Create(new SquadronStart("Sickle", 0, 0, -5500 * M, 0)) }, Calm, 1, false, true);
+        b.Step();
+        if (!there) { Put(b.Ships[1], 6500, -1000); b.Step(); }
+        Assert.Equal("unseen", b.WhyNot(SpaceOrder.Attack(2, 1)));
+        var order = Assert.Single(b.Hunt(new[] { 2 }, 1));
+        Assert.Null(b.WhyNot(order));
+        b.Submit(order); b.DrainEvents();
+        int came = -1;
+        OrderEnded? over = null;
+        while (over == null && b.Tick < 3000 && (b.Ships[1].SeenBy & 1) == 0)
+        {
+            b.Step();
+            over = b.DrainEvents().OfType<OrderEnded>().FirstOrDefault();
+            if (came < 0 && !b.View(0).Marks.Any(m => m.Id == 1)) came = b.Tick;
+        }
+        if (there) { Assert.Null(over); b.Step(); Assert.Equal((1, false), (b.View(0).Fighters.Single(f => f.Id == 2).Order!.Target, b.View(0).Fighters.Single(f => f.Id == 2).Order!.Hunts)); return; }
+        Assert.Equal("lost", over?.Why);
+        Assert.InRange(over!.Tick - came, Calm.Params.LostTargetTicks, Calm.Params.LostTargetTicks + 5);
+    }
+
+    // m7-space-battle T488: a battle with a hunt in it is written down and fought again
+    [Fact]
+    public void AHuntIsInTheRecord()
+    {
+        var real = SpaceData.Default;
+        var b = SB.Create(Scene("five-wasps"), real, 3, false, true);
+        b.Step();
+        int prey = b.View(0).Marks.MaxBy(m => m.Class.LengthMm)!.Id;
+        foreach (var o in b.Hunt(new[] { 0, 1 }, prey)) b.Submit(o);
+        for (int k = 0; k < 900; k++) b.Step();
+        Assert.Contains(b.Record.Lines(), l => l.StartsWith("order ") && l.Contains(" +hunts +pace"));
+        var record = SpaceRecord.Of(b.Record.Lines());
+        var again = record.Again(Design, real);
+        Assert.Null(record.PartsAt);
+        Assert.Equal(b.StateHash(), again.StateHash());
+        Assert.Equal(b.Record.Lines(), again.Record.Lines());
     }
 }

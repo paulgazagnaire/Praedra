@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Praedra.Core.Clock;
 using Praedra.Core.SpaceBattle;
+using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
 using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
 using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 
@@ -63,7 +64,7 @@ public class SpaceAttackTests
         var b = SB.Create(First with { Ships = First.Ships.Select((s, i) => s with { X = s.X + (i < 2 ? shift : -shift) }).ToImmutableArray() }, Sheet, 1);
         foreach (var (s, t) in new[] { (0, 2), (1, 3), (2, 0), (3, 1) }) b.Submit(SpaceOrder.Attack(s, t));
         SpaceShip hand = b.Ships[0], enemy = b.Ships[2];
-        while (Away(hand.Motion, enemy.Motion) >= hand.Class.GoodRangeMm) { b.Step(); Assert.True(b.Tick < 1500); }
+        while (Away(hand.Motion, enemy.Motion) >= hand.Class.GoodRangeMm) { b.Step(); Assert.True(b.Tick < 2000); } // the Rake keeps off as far as its long guns reach (§10.11): 91 to 158 s, before 69 to 102
         int still = 0, beside = 0, after = 0;
         long flown = 0;
         for (int t = 0; t < 1800; t++)
@@ -117,6 +118,63 @@ public class SpaceAttackTests
         Assert.True(glides >= 3, $"{glides} glides");
     }
 
+    // m7-space-battle T171: a side-on ship under way among rocks, its target within reach and in plain sight: it does not look for a better place first, it turns and fires
+    [Theory]
+    [InlineData("Statute", "Rake")]
+    [InlineData("Rake", "Mandate")]
+    public void WhoCanFireTurnsAndFires(string name, string target)
+    {
+        var scene = SpaceRuns.Free(Scene("three-rocks"));
+        var late = new List<string>();
+        int most = 0, all = 0;
+        for (int n = 1; n <= 40; n++)
+        {
+            var rng = new GameRng((ulong)n);
+            var c = Harmless[name];
+            var (tx, ty) = RandomPlace(rng, 4000);
+            long away = rng.NextInt(1500, (int)(c.LongReachMm * 85 / 100 / M));
+            int to = rng.NextInt(0, 359) * Deg, nose = rng.NextInt(0, 359);
+            long x = tx + SpaceMath.Scale(away * M, SpaceMath.Sin(to)), y = ty + SpaceMath.Scale(away * M, SpaceMath.Cos(to));
+            if (!Routes.Clear(x, y, tx, ty, scene.RockCircles) || scene.RockCircles.Any(r => Math.Min(SpaceMath.Length(x - r.X, y - r.Y), SpaceMath.Length(tx - r.X, ty - r.Y)) < r.R + 600 * M)) continue;
+            var b = Fight(Harmless, (ulong)n, scene, At(name, x / M, y / M, nose), At(target, tx / M, ty / M, rng.NextInt(0, 359)));
+            int way = rng.NextInt(0, 359) * Deg;
+            (b.Ships[0].M.VX, b.Ships[0].M.VY) = (SpaceMath.Scale(c.TopSpeed / 2, SpaceMath.Sin(way)), SpaceMath.Scale(c.TopSpeed / 2, SpaceMath.Cos(way)));
+            b.Submit(SpaceOrder.Attack(0, 1));
+            int first = -1;
+            while (first < 0 && b.Tick < 1200) { b.Step(); if (b.DrainEvents().OfType<TurnFired>().Any(e => e.Ship == 0 && e.Gun == GunKind.Heavy)) first = b.Tick; }
+            all++; most = Math.Max(most, first < 0 ? 1200 : first);
+            // the nearer flank is a quarter turn away at most
+            if (first < 0 || first > c.QuarterTicks + 100) late.Add($"{n}: {(first < 0 ? "never" : $"{first / 10} s")}, {away} m, nose {nose}");
+        }
+        Assert.True(all >= 15 && late.Count == 0, $"{late.Count} of {all} later than {Harmless[name].QuarterTicks / 10 + 10} s, the last after {most / 10} s: {string.Join("; ", late.Take(8))}");
+    }
+
+    // m7-space-battle T172: a side-on ship that goes for a target which flies to and fro among the rocks does not jump to its other side and back within a minute, but in half of the attacks once
+    [Theory]
+    [InlineData("Statute", "Rake")]
+    [InlineData("Rake", "Mandate")]
+    public void ItKeepsItsTargetOnOneSide(string name, string target)
+    {
+        int jumps = 0, turns = 0;
+        const int Attacks = 48;
+        Parallel.For(0, Attacks, k =>
+        {
+            int v = k % 12, r = k / 12;
+            var b = Fight(Harmless, (ulong)k, SpaceRuns.Free(Scene("three-rocks")), At(name, -1500 + v * 250 + r * 40, -5000 - r * 55, v * 30 + r * 7), At(target, 1500 - v * 250, 4500, 180));
+            b.Submit(SpaceOrder.Attack(0, 1));
+            b.Submit(SpaceOrder.Move(1, (2000 * M, 1000 * M), (-2000 * M, -1000 * M), (1000 * M, -3000 * M), (0, 4000 * M), (2000 * M, 1000 * M)));
+            for (int t = 0, side = 0, since = -600; t < 3600; t++)
+            {
+                b.Step();
+                int now = b.Ships[0].Attack.PassSide;
+                if (now == 0 || now == side) continue;
+                if (side != 0) { Interlocked.Increment(ref turns); if (t - since < 600) Interlocked.Increment(ref jumps); }
+                (side, since) = (now, t);
+            }
+        });
+        Assert.True(jumps * 2 <= Attacks, $"{jumps} jumps within a minute, of {turns} in {Attacks} attacks of 6 minutes");
+    }
+
     // m7-space-battle T64: the duel of the first scene. A Wasp that has run out too far turns straight round and is slow for a second or two, but does not lie there
     [Fact]
     public void InTheDuelNoSideOnShipComesToAStop()
@@ -134,6 +192,34 @@ public class SpaceAttackTests
             }
         }
         Assert.True(met[2] && met[3]);
+    }
+
+    // m7-space-battle T472: the same duel from 120 starts. From its first pass on a side-on ship is slower than 10% of its top speed for 1.4 s a duel at most, the Rake and the Wasp together: a small
+    // ship does not fly into the big enemy beside its target, where it would have to stop (2.5 s before, 1.1 now)
+    [Fact]
+    public void InManyDuelsASideOnShipSeldomComesToAStop()
+    {
+        const int Duels = 120;
+        int slow = 0, worst = 0;
+        Parallel.For(1, Duels + 1, k =>
+        {
+            var b = SB.Create(First.Start((ulong)k, Sheet), Sheet, (ulong)k);
+            foreach (var (s, t) in new[] { (0, 2), (1, 3), (2, 0), (3, 1) }) b.Submit(SpaceOrder.Attack(s, t));
+            var met = new bool[4];
+            int ticks = 0;
+            while (b.Tick < 1800)
+            {
+                b.Step();
+                foreach (var s in b.Ships.Where(s => s.Class.SideOn))
+                {
+                    met[s.Id] |= Away(s.Motion, b.Ships[s.CurrentOrder!.Target].Motion) < s.Class.GoodRangeMm;
+                    if (met[s.Id] && s.Motion.Speed * 100 < s.Class.TopSpeed * 10L) ticks++;
+                }
+            }
+            Interlocked.Add(ref slow, ticks);
+            for (int w = worst; ticks > w && Interlocked.CompareExchange(ref worst, ticks, w) != w; w = worst) { }
+        });
+        Assert.True(slow <= 14 * Duels, $"{slow / 10.0 / Duels:F1} s a duel, {worst / 10.0} s in the worst");
     }
 
     // m7-space-battle T49: told apart by the way they move, among the rocks of the first scene. A small ship flies at its target, breaks off and comes in again

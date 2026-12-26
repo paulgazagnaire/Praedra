@@ -44,7 +44,7 @@ internal static class SpaceFights
     public static void Put(SpaceShip s, long xM, long yM) { s.M.X = xM * M * 1000; s.M.Y = yM * M * 1000; }
 
     /// <summary>What a tick of a battle left behind.</summary>
-    public sealed record Moment(Motion[] Where, long[] Hull, long[] Shield, int[] SeenBy, long[] SinceRoll, bool[] Gone);
+    public sealed record Moment(Motion[] Where, long[] Hull, long[] Shield, int[] SeenBy, long[] SinceRoll, bool[] Gone, bool[] Ordered);
 
     /// <summary>A whole battle; Moments[t] is the state after tick t. Lines: what <see cref="SB.FireLines"/> said in the tick in which a turn was fired.</summary>
     public sealed class Record
@@ -58,13 +58,14 @@ internal static class SpaceFights
     }
 
     public static Moment Now(SB b) => new(b.Ships.Select(s => s.Motion).ToArray(), b.Ships.Select(s => s.Hull).ToArray(), b.Ships.Select(s => s.Shield).ToArray(),
-        b.Ships.Select(s => s.SeenBy).ToArray(), b.Ships.Select(s => s.HullSinceRoll).ToArray(), b.Ships.Select(s => s.Gone).ToArray());
+        b.Ships.Select(s => s.SeenBy).ToArray(), b.Ships.Select(s => s.HullSinceRoll).ToArray(), b.Ships.Select(s => s.Gone).ToArray(), b.Ships.Select(s => s.CurrentOrder != null).ToArray());
 
     /// <summary>Both sides led by the script.</summary>
     public static Record Battle(string scene, ulong seed, SpaceData data)
     {
-        // from the places that the other starts are drawn round, where the scene has them: its own start is picked again from time to time, and these tests are about something else
-        var at = Scene(scene);
+        // from the places that the other starts are drawn round, where the scene has them: its own start is picked again from time to time, and these tests are about something else. The same
+        // for how long its small ships wait (§18.7), a dial of the first fight that has its own test, T319
+        var at = Scene(scene) with { SmallWaitTicks = 0 };
         var o = new Record { B = SB.Create(at.About.IsDefaultOrEmpty ? at : at with { Ships = at.About }, data, seed, false, true) };
         var b = o.B;
         var led = new ISpaceCommander[] { new SimpleEnemy(0), new SimpleEnemy(1) };

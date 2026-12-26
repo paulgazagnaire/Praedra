@@ -1,0 +1,112 @@
+using Praedra.Core.SpaceBattle;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
+
+namespace Praedra.Core.Tests.SpaceBattle;
+
+/// <summary>The computer admiral with more than the enemy, and with nobody in sight. Rule sheet: m7-space-battle §30.4, §30.8 (board order 130).</summary>
+public class SpaceStrongerTests
+{
+    private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
+    private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"));
+    private static SpaceScene Meet(string ground, string hand, string collective, ulong n) => SpaceScene.Of(SpaceGround.Load(Design, ground), SpaceFleet.Parse(hand), SpaceFleet.Parse(collective), -1, n, Real);
+
+    // m7-space-battle T452: who is clearly stronger flies nowhere else: from the first enemy big ship in sight on all its big ships are told to attack, all the same one, and they are told another one only when that one is gone or out of sight
+    [Theory, InlineData(AdmiralGrade.Normal), InlineData(AdmiralGrade.Hard)]
+    public void TheStrongerSideGoesStraightInTogether(AdmiralGrade grade)
+    {
+        for (ulong n = 1; n <= 6; n++)
+        {
+            var b = SB.Create(Meet("shallows", "Mandate+Warrant*2+Writ", "Rake+Wasp", n), Real, n, false, false);
+            var hand = new ComputerAdmiral(0, grade, n); var collective = new ComputerAdmiral(1, grade, n + 100);
+            int since = -1, at = -1;
+            while (b.Result == null && b.Tick < 3000)
+            {
+                b.Step();
+                foreach (var o in hand.Think(b.View(0))) b.Submit(o);
+                foreach (var o in collective.Think(b.View(1))) b.Submit(o);
+                var rake = b.Ships.Single(s => s.Class.Name == "Rake"); var big = b.Ships.Where(s => s is { Side: 0, Gone: false, Class.Small: false }).ToList();
+                bool seen = (b.View(0).Ships.FirstOrDefault(s => s.Id == rake.Id)?.SeenBy ?? 0) != 0;
+                if (!seen || rake.Gone || big.Count < 3 || big.Any(s => s.Hull < s.Class.HullMilli)) { since = -1; if (rake.Gone || big.Count < 3) break; continue; }
+                if (since < 0) since = b.Tick;
+                if (b.Tick - since < 50) continue; // the time to say it
+                Assert.All(big, s => Assert.True(s.CurrentOrder is { Kind: SpaceOrderKind.Attack } o && o.Target == rake.Id, $"start {n}, {b.Tick / 10} s: {s.Class.Name} {s.CurrentOrder?.Kind}"));
+                at = b.Tick;
+            }
+            Assert.True(at > 0, $"start {n}: they never met");
+        }
+    }
+
+    // m7-space-battle T453: two that have lost each other among the clouds go on looking: from 200 s on, when no plan waits any more, no computer's big ship stands still for a minute while nobody is in sight, in twelve starts of a Warrant against a Rake
+    [Fact]
+    public void NobodyStopsLooking()
+    {
+        Parallel.For(1, 13, k =>
+        {
+            ulong n = (ulong)k;
+            var b = SB.Create(Meet("veil", "Warrant", "Rake", n), Real, n, false, false);
+            var heads = new[] { new ComputerAdmiral(0, AdmiralGrade.Normal, n), new ComputerAdmiral(1, AdmiralGrade.Normal, n + 100) };
+            var still = new int[b.Ships.Count];
+            while (b.Result == null && b.Tick < 6000)
+            {
+                b.Step();
+                for (int side = 0; side < 2; side++) foreach (var o in heads[side].Think(b.View(side))) b.Submit(o);
+                bool quiet = b.Tick > 2000 && !b.Ships.Any(s => !s.Gone && b.View(1 - s.Side).Ships.Any(x => x.Id == s.Id));
+                foreach (var s in b.Ships)
+                {
+                    still[s.Id] = quiet && !s.Gone && !s.EnginesOut && s.Motion.Speed * 20 < s.Class.TopSpeed ? still[s.Id] + 1 : 0;
+                    Assert.True(still[s.Id] < 600, $"start {n}: the {s.Class.Name} has stood for a minute at {b.Tick / 10} s");
+                }
+            }
+        });
+    }
+
+    // m7-space-battle T459: when one part goes round, most of them hold the enemy: 35 s into six starts of each side the big ships that are sent straight to their place in the line are worth at least 60 of 100 of all big ones, and one at least is on its way round, by a place beside it
+    [Theory, InlineData(0), InlineData(1)]
+    public void MostOfThemHoldWhenOneGoesRound(int side)
+    {
+        var dials = Real.Admirals[(int)AdmiralGrade.Normal] with { OnlyPlan = (int)AdmiralPlan.Flank + 1 };
+        for (ulong n = 1; n <= 6; n++)
+        {
+            var b = SB.Create(Meet("shallows", "Decree+Decree II+Statute+Warrant*2+Writ", "Rake*2+Grudge+Hauler+Wasp*3", n), Real, n, false, false);
+            var head = new ComputerAdmiral(side, dials, n);
+            while (b.Tick < 350)
+            {
+                b.Step();
+                foreach (var o in head.Think(b.View(side))) b.Submit(o);
+            }
+            Assert.Contains("Flank", head.Story);
+            var big = b.Ships.Where(s => s.Side == side && !s.Class.Small).ToList();
+            long all = big.Sum(s => (long)s.Class.Cost), hold = big.Where(s => s.CurrentOrder is { Kind: SpaceOrderKind.Move, Points.Length: 1 }).Sum(s => (long)s.Class.Cost);
+            Assert.True(hold * 100 >= all * 60 && hold < all, $"start {n}: {hold} of {all} hold");
+        }
+    }
+
+    // m7-space-battle T458: when they have fought for four minutes nobody dances any more: in eight even battles from 270 s after the first order to attack on, no big ship is sent to a place while a big enemy is in sight
+    [Fact]
+    public void AfterFourMinutesEverybodyAttacks()
+    {
+        int late = 0;
+        Parallel.For(0, 8, k =>
+        {
+            ulong n = 1 + (ulong)(k / 2); int side = k % 2, since = -1, seen = 0;
+            var b = SB.Create(Meet("shallows", "Decree+Decree II+Statute+Warrant*2+Writ", "Rake*2+Grudge+Hauler+Wasp*3", n), Real, n, false, false);
+            var heads = new ISpaceCommander[] { side == 0 ? new ComputerAdmiral(0, AdmiralGrade.Normal, n) : new SimpleEnemy(0), side == 1 ? new ComputerAdmiral(1, AdmiralGrade.Normal, n) : new SimpleEnemy(1) };
+            while (b.Result == null && b.Tick < 6000)
+            {
+                b.Step();
+                foreach (var o in heads[1 - side].Think(b.View(1 - side))) b.Submit(o);
+                seen = b.View(side).Ships.Any(s => s.Side != side && !s.Class.Small) ? seen + 1 : 0;
+                foreach (var o in heads[side].Think(b.View(side)))
+                {
+                    b.Submit(o);
+                    if (o.Ship >= b.Ships.Count || b.Ships[o.Ship].Class.Small) continue;
+                    if (since < 0 && o.Kind == SpaceOrderKind.Attack) since = b.Tick;
+                    if (since < 0 || b.Tick - since < 2700 || seen < 200) continue;
+                    Interlocked.Increment(ref late);
+                    Assert.True(o.Kind != SpaceOrderKind.Move, $"start {n}, side {side}, {b.Tick / 10} s: the {b.Ships[o.Ship].Class.Name} is sent to a place");
+                }
+            }
+        });
+        Assert.True(late > 0, "no battle was that long");
+    }
+}

@@ -31,7 +31,7 @@ internal sealed class Picture
     // whom an enemy goes for. rule: m7-space-battle §30.1
     private const int SignFull = 180, SignPerDegree = 4, SignLeast = 60; // points for a nose that is right on a ship, what each degree beside it costs, and what it takes to believe it
     private const int SignKeep = 3, SignOf = 4;                          // what was seen before counts three quarters
-    private const int FlankPercent = 135;                                // of good range: nearer than this a side-on ship has its flank on its target
+    private const long FlankSpareMm = 300_000;                           // the hulls reach out from their middles: so much further than its longest gun a side-on ship has its flank on its target
     private const long SignNearMm = 4_000_000, SignHalfMm = 2_000_000;
     private const int StillPercent = 5, StillTicks = 150;                // slower than this for so long: it lies there and waits
     private const int DriftTicks = 100;                                  // out of sight it is taken to fly on as it did for so long
@@ -109,7 +109,7 @@ internal sealed class Picture
         {
             long d = Far(k.M, s.Motion);
             int off = Math.Abs(SpaceMath.Delta(k.M.H, Way(k.M, s.Motion))) / SpaceMath.Degree;
-            if (k.Class.SideOn && d * 100 < (long)k.Class.GoodRangeMm * FlankPercent) off = Math.Abs(off - 90);
+            if (k.Class.SideOn && d < k.Class.LongReachMm + FlankSpareMm) off = Math.Abs(off - 90);
             int now = (int)(Math.Max(0, SignFull - SignPerDegree * off) * SignNearMm / (d + SignHalfMm));
             int points = k.Signs.TryGetValue(s.Id, out int had) ? (had * SignKeep + now) / SignOf : now;
             k.Signs[s.Id] = points;
