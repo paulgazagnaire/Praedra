@@ -282,6 +282,8 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     public Hint? Hint { get; init; }
     /// <summary>The way of the first of several ships that got this order together: the others pass the rocks on its side. rule: m7-space-battle §7.11</summary>
     public OneSide? Side { get; init; }
+    /// <summary>For so long it has found no way under way, in ticks. rule: m7-space-battle §7.11, §10.6</summary>
+    public int NoWayFor { get; init; }
     /// <summary>The ways round the rocks this ship has found lately; null when there are few rocks. rule: m7-space-battle §7.4 (The work is shared out)</summary>
     public WaysLately? Lately { get; init; }
     /// <summary>Only the last way, for the test of its own (T60).</summary>
@@ -354,6 +356,8 @@ internal sealed class Search
     public Dictionary<(long, long, long, long, long), List<Route>> WithFirst { get; } = new();
     /// <summary>With the first of them it found no good way: it looks for its own. rule: m7-space-battle §7.11</summary>
     public bool OwnSide { get; set; }
+    /// <summary>Its own way counts only when it takes no longer than this. rule: m7-space-battle §7.11</summary>
+    public long CostsAtMost { get; set; } = long.MaxValue;
     /// <summary>There is a way with the first of them.</summary>
     public bool SideFound { get; set; }
     // The search's own and not the planner's: a search goes on over several ticks, and what another one leaves behind, one for a preview even, must not change what this one has to
