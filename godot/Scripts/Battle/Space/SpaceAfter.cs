@@ -23,9 +23,11 @@ public sealed partial class SpaceAfter : Control
     public string Stays = "";
     /// <summary>The Admiral of the side that has won, and what they say; null: nobody anybody has heard of. rule: 79-the-admiral-has-a-face 5</summary>
     public (string Name, string Line)? Victor;
-    /// <summary>What was pressed: "pursue", "again", "another", "new", "leave".</summary>
+    /// <summary>What was pressed: "pursue", "again", "another", "new", "watch", "leave".</summary>
     public event Action<string> Does; /// <summary>A battle of the campaign: the only way on is back to the map.</summary>
     public bool Map;
+    /// <summary>The battle can be shown once more from its record; Seen: it has been on the screen, a chase that was over at once has not. rule: 69-the-big-night board, order 133</summary>
+    public bool Film; public bool Seen = true;
 
     static readonly Color Amber = new("e0b34f"), Bright = new("e6eaf6"), Line1 = new("2a3a66");
     const string Cannot = "cannot"; // nobody can go after them: the button is grey
@@ -40,12 +42,12 @@ public sealed partial class SpaceAfter : Control
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; _all = new SpacePane { Holds = true, Pressed = (_, s, b) => { if (b is { Pressed: true, ButtonIndex: MouseButton.Left } && s is { Name: not "ship" and not "best" } on) Does?.Invoke(on.Name); } }; _tag = new SpacePane(); AddChild(_shade = new SpaceShade(_all)); AddChild(_all); AddChild(_tag);
-        if (Runs != "") _keys.Add(("pursue", Go, "Enter")); else if (Stays != "") _keys.Add((Cannot, Go, "")); if (Map) _keys.Add(("leave", "Back to the map", "Enter")); else { _keys.Add(("again", "Again", "")); _keys.Add(("another", "Another start", "")); _keys.Add(("new", "New battle", "")); _keys.Add(("leave", "Main menu", "")); } Write();
+        if (Runs != "") _keys.Add(("pursue", Go, "Enter")); else if (Stays != "") _keys.Add((Cannot, Go, "")); var film = ("watch", Seen ? "Watch it again" : "Watch it", "R"); if (Map) { _keys.Add(("leave", "Back to the map", "Enter")); if (Film) _keys.Add(film); } else { _keys.Add(("again", "Again", "")); _keys.Add(("another", "Another start", "")); _keys.Add(("new", "New battle", "")); if (Film) _keys.Add(film); _keys.Add(("leave", "Main menu", "")); } Write();
     }
     public override void _Input(InputEvent e) { if (e is InputEventMouse && MakeInputLocal(e) is InputEventMouse m) _mouse = m.Position; }
     public override void _UnhandledKeyInput(InputEvent e)
     {
-        if (!Visible || e is not InputEventKey { Pressed: true, Echo: false } k) return; string what = k.PhysicalKeycode is Godot.Key.Enter or Godot.Key.KpEnter ? _keys.First(q => q.Name != Cannot).Name : k.Keycode == Godot.Key.P && Runs != "" ? "pursue" : ""; if (what == "") return; GetViewport().SetInputAsHandled(); Does?.Invoke(what);
+        if (!Visible || e is not InputEventKey { Pressed: true, Echo: false } k) return; string what = k.PhysicalKeycode is Godot.Key.Enter or Godot.Key.KpEnter ? _keys.First(q => q.Name != Cannot).Name : k.Keycode == Godot.Key.P && Runs != "" ? "pursue" : k.Keycode == Godot.Key.R && Film ? "watch" : ""; if (what == "") return; GetViewport().SetInputAsHandled(); Does?.Invoke(what);
     }
     public override void _Process(double delta)
     {

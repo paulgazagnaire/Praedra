@@ -18,6 +18,7 @@ public partial class GameScreen
     public event Action<CampaignFight, SpaceRecord, Action<CampaignOutcome, bool>> FightRequested;
 
     PanelContainer _battleCard; CampaignFight _battle; CampaignBrief _brief; readonly List<int> _order = new(); /* his ships that wait, the next one first, as he has put them */ List<CampaignFight> _battlesLeft = new(); bool _ranBefore;
+    (int Count, int Battles) _wrecks; Texture2D _wreckSign; // the old ones that lie where this battle is fought
     (SpaceRecord Of, bool Ours)? _left; Task<CampaignOutcome> _admiral; string _admiralDoes = "", _before = "";
     /// <summary>The day waits for an answer.</summary>
     internal bool BattleOpen => _battle != null;
@@ -32,7 +33,7 @@ public partial class GameScreen
     {
         _battle = _battlesLeft.FirstOrDefault(); _admiral = null; _admiralDoes = ""; Foretell(null);
         ShowHover(null); HideLaneHover();
-        if (_battle != null) { _left = Battle.Space.SpaceRecords.Left(S.RecordOf(_battle), _battle.Data); _brief = S.BriefOf(_battle); _order.Clear(); _order.AddRange(_brief.Waiting.Select(u => u.ObjectId)); if (_left == null) Foretell(_brief); FrameBattle(); BuildBattle(); return; }
+        if (_battle != null) { _left = Battle.Space.SpaceRecords.Left(S.RecordOf(_battle), _battle.Data); _brief = S.BriefOf(_battle); _order.Clear(); _order.AddRange(_brief.Waiting.Select(u => u.ObjectId)); if (_left == null) Foretell(_brief); _wrecks = S.WrecksOf(_battle); FrameBattle(); BuildBattle(); return; }
         if (_battleCard != null) _battleCard.Visible = false;
         _playing = _ranBefore; RunDay(); Autosave(); /* whoever stops now does not get these battles a second time */ RefreshTop(); // the same day goes on, and may stop for what came of it
     }
@@ -65,6 +66,11 @@ public partial class GameScreen
             if (AtStake(force) is { } most) v.AddChild(ChaseText(most, Ui.Warn));
             Side1(false, brief.Theirs); Side1(true, brief.Own); if (brief.Waiting.Count > 0) v.AddChild(Waiting());
             v.AddChild(ChaseText(Odds(brief), Look.Text)); _likely = null; if (ByHunt(brief)) v.AddChild(_likely = ChaseText("", Look.Text));
+            if (_wrecks.Count > 0)
+            {
+                var row = Ui.HBox(10); row.AddChild(new TextureRect { Texture = _wreckSign ??= Battle.Space.SpaceChart.Sign().Texture(), StretchMode = TextureRect.StretchModeEnum.KeepCentered, MouseFilter = MouseFilterEnum.Ignore });
+                row.AddChild(Look.Words(Battle.Space.SpaceChart.Lying(_wrecks.Count, _wrecks.Battles), 16, Look.Text)); v.AddChild(row);
+            }
             var (words, warns) = Led(force.Leadership[(int)Me], brief.EnemyHasAdmiral is null ? null : force.Leadership[(int)S.Enemy], _battle.Data.Params.AdmiralStep); if (words != "") v.AddChild(ChaseText(words, warns ? Ui.Warn : Look.Muted));
         }
         void Side1(bool mine, IReadOnlyList<BattleUnit> ships)

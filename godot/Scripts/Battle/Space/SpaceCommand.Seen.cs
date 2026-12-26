@@ -65,7 +65,7 @@ public partial class SpaceCommand
         foreach (int id in _view.Ships.OrderByDescending(s => s.Side != Side && s.Leaving).Select(s => s.Id).Concat(_fell.Where(g => _clock - g.Value < FellStays && _view.Ship(g.Key) == null).Select(g => g.Key)))
         {
             var place = _s.Ships[id].Flight.Place(_clock); var on = OnScreen(place); if (InPicture(id) || _goWith.ContainsKey(id)) continue; var (ideal, way) = Ideal(id);
-            Vector2 best = ideal; float least = 1e9f; Rect2 box = default; var name = MarkWords(id); float text = f.GetStringSize(name, HorizontalAlignment.Left, -1, letters).X;
+            Vector2 best = ideal; float least = 1e9f; Rect2 box = default; var name = MarkWords(id); float text = SpacePane.Wide(name, letters);
             foreach (var p in Round(ideal)) { float off = p.DistanceTo(ideal); if (off >= least) continue; var b = Box(p, text); if (_nameBoxes.Any(o => o.Intersects(b))) off += 4000; if (off >= least) continue; if (taken.Any(r => r.HasPoint(p)) || blocks.Any(r => r.Intersects(b)) || _edge.Any(e => e.Box.Grow(4 * k).Intersects(b))) continue; (best, least, box) = (p, off, b); }
             if (least < 1e9f) _edge.Add((id, best, (on - best).LengthSquared() > 4 ? (on - best).Normalized() : way, box));
         }

@@ -28,11 +28,11 @@ public partial class SpaceCommand
     /// <summary>In every picture: what stands on each of them now.</summary>
     void Lists()
     {
-        float points = GetWindow().Size.X / Math.Max(1, Wide.X), dt = _step; bool there = !Over && _page == null && !Opening && !_films; _side = null; if (there && _overPanel && _ship.At(Pointer) is { Name: "side" } side) _side = (Rules.GunArc)side.Of;
+        float points = GetWindow().Size.X / Math.Max(1, Wide.X), dt = _step; bool there = !Over && _page == null && !Opening && !_films && Filmed == null; _side = null; if (there && _overPanel && _ship.At(Pointer) is { Name: "side" } side) _side = (Rules.GunArc)side.Of;
         _rowOver = there && _overPanel && _fleet.At(Pointer) is { Name: "ship" } row ? row.Of : -1; _onTop = there && (_balance.At(Pointer) is { Name: "clock" or "help" or "follow" } || _wire.At(Pointer) is { Name: "fire" });
         ShowFace(dt, points); Stars();
-        _fleet.Tell(there, dt, points, WriteFleet); _balance.Tell(_page == null && !Opening && !_films && _card is not { Visible: true }, dt, points, WriteBalance); _ship.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteShip); _orderBar.Tell(there && (Watching || _chosen.Any(i => _view.Ship(i) != null)), dt, points, WriteBar);
-        LayNews(); _wire.Tell(_news.Count > 0 && _page == null && !Opening && (!_films || _clock < NewsStays), dt, points, WriteNews); var foe = there ? FoeShown() : -1; if (foe >= 0) _foeShown = foe; _foe.Tell(foe >= 0, dt, points, WriteFoe); var tag = there ? AtPointer() : null; _tagSays = tag is var (verb, rest, _) ? $"{verb} {rest}".Trim() : ""; _tag.Tell(tag != null && Speaks(tag.Value), _tag.On ? dt : 1, points, p => WriteTag(p, tag.Value)); _ringPane.Tell(MenuUp, 1, points, WriteMenu); ShineThrough(); _shade.Lay(points);
+        _fleet.Tell(there, dt, points, WriteFleet); _balance.Tell(_page == null && !Opening && !_films && Filmed == null && _card is not { Visible: true }, dt, points, WriteBalance); _ship.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteShip); _orderBar.Tell(there && (Watching || _chosen.Any(i => _view.Ship(i) != null)), dt, points, WriteBar);
+        LayNews(); _wire.Tell(Filmed == null && _news.Count > 0 && _page == null && !Opening && (!_films || _clock < NewsStays), dt, points, WriteNews); var foe = there ? FoeShown() : -1; if (foe >= 0) _foeShown = foe; _foe.Tell(foe >= 0, dt, points, WriteFoe); var tag = there ? AtPointer() : null; _tagSays = tag is var (verb, rest, _) ? $"{verb} {rest}".Trim() : ""; _tag.Tell(tag != null && Speaks(tag.Value), _tag.On ? dt : 1, points, p => WriteTag(p, tag.Value)); _ringPane.Tell(MenuUp, 1, points, WriteMenu); ShineThrough(); _shade.Lay(points);
     }
 
     /// <summary>A button of the mouse on one of them.</summary>
@@ -123,7 +123,7 @@ public partial class SpaceCommand
         DrawEdge(on);
         void Words(Vector2 at, string text, Color ink, bool middle)
         {
-            var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float wide = f.GetStringSize(text, HorizontalAlignment.Left, -1, size).X; if (middle) at.X -= wide / 2; at = at.Round(); on.DrawRect(new Rect2(at.X - 5, at.Y - 14, wide + 10, 19), new Color(Look.Bg, 0.74f * ink.A)); /* every word on the picture lies on a dark plate */ on.DrawStringOutline(f, at, text, HorizontalAlignment.Left, -1, size, Mathf.RoundToInt(8 * Tall), new Color(0, 0.01f, 0.02f, 0.9f)); on.DrawString(f, at, text, HorizontalAlignment.Left, -1, size, ink);
+            var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float wide = SpacePane.Wide(text, size); if (middle) at.X -= wide / 2; at = at.Round(); on.DrawRect(new Rect2(at.X - 5, at.Y - 14, wide + 10, 19), new Color(Look.Bg, 0.74f * ink.A)); /* every word on the picture lies on a dark plate */ on.DrawStringOutline(f, at, text, HorizontalAlignment.Left, -1, size, Mathf.RoundToInt(8 * Tall), new Color(0, 0.01f, 0.02f, 0.9f)); on.DrawString(f, at, text, HorizontalAlignment.Left, -1, size, ink);
         }
     }
 }
