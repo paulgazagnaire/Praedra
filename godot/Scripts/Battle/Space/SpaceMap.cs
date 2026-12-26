@@ -85,6 +85,8 @@ public sealed record SunLook
     public Vector3 Above { get; init; } = new(0.08f, 0.108f, 0.12f); public Vector3 Below { get; init; } = new(0.056f, 0.136f, 0.116f);
     /// <summary>A second weak light on rocks, from the side that lies away from the sun: the glow of a nebula, of an aurora. None unless a place names it.</summary>
     public Vector3 Fill { get; init; }
+    /// <summary>From how high that light comes: 0.30 a little from above; less than 0 from below, where a lit world lies: then it draws the lower edge of a dark side and leaves the rest dark.</summary>
+    public float FillUp { get; init; } = 0.30f;
     /// <summary>The same sun over a place that lies turned by so many degrees to the right (<see cref="SpacePlace.Lies"/>): it stands where the player sees it, whichever side he comes from.</summary>
     public SunLook Over(int lies) => lies == 0 ? this : this with { From = From - lies };
     /// <summary>Towards the sun.</summary>

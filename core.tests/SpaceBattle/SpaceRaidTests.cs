@@ -216,10 +216,11 @@ public class SpaceRaidTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T524: a rock or a cloud hides the Mandate for a moment while the big raider holds it: it stays in the fight. Before, it was told to leave, ahead of its small ships, and three
-    // to eleven seconds later to attack again. Two starts in which it is hidden for 13 s (with real shells; without the rule the big one leaves in both as soon as that begins)
+    // to eleven seconds later to attack again. The first two starts, counted from 1, in which it is hidden while the big raider holds (`hidden` below is not 0), whatever comes out there. When ships
+    // fly in another way they are found anew like that, and never picked for their result (the Admiral, 2026-12-26). With real shells and the slant: 3 s and 17 s
     [Theory]
-    [InlineData(12)]
-    [InlineData(14)]
+    [InlineData(4)]
+    [InlineData(34)]
     public void OutOfSightForAMomentItHoldsOn(ulong start)
     {
         var scene = Scene(RaidEnemy.Scene).Start(start, Real);
@@ -242,6 +243,35 @@ public class SpaceRaidTests(ITestOutputHelper output)
         }
         output.WriteLine($"{hidden / 10} s out of sight while it held, told to leave at {left / 10} s, {rake.Fate}");
         Assert.True(hidden > 0);
+    }
+
+    // m7-space-battle T605: the moment of T524, built and not looked for: the raid is given up, then its side has only a mark of the Mandate for ten seconds; below 30 of 100 of its hull it leaves, and then it gets no order to attack any more
+    [Fact]
+    public void OutOfSightForTenSecondsItHoldsOn()
+    {
+        var b = Fight(Harmless, 1, Open, At("Mandate", 0, 0, 0), At("Rake", 0, 3500, 180), At("Wasp", -1500, -5000, 0), At("Wasp", 1500, -5000, 0));
+        var raid = new RaidEnemy();
+        var rake = b.Ships[1];
+        SpaceOrder[] Led(int ticks, bool hidden)
+        {
+            var given = new List<SpaceOrder>();
+            for (int t = 0; t < ticks; t++)
+            {
+                b.Step(); b.DrainEvents();
+                var v = b.View(1);
+                if (hidden && v.Ship(0) is { } m) v = v with { Ships = v.Ships.Remove(m), Marks = v.Marks.Add(new MarkView(0, m.Class, m.Motion, v.Tick)) };
+                foreach (var o in raid.Think(v)) { b.Submit(o); given.Add(o); }
+            }
+            return given.ToArray();
+        }
+        Assert.All(Led(50, false), o => Assert.Equal(SpaceOrderKind.Attack, o.Kind));
+        rake.Hull = rake.Class.HullMilli * 36 / 100; // below the 37 at which it gives up, above the 30 to which it holds
+        Assert.Equal(new[] { 2, 3 }, Led(10, false).Where(o => o.Kind == SpaceOrderKind.Retreat).Select(o => o.Ship).Order());
+        Assert.DoesNotContain(Led(100, true), o => o.Ship == 1 && o.Kind == SpaceOrderKind.Retreat);
+        Assert.DoesNotContain(Led(50, false), o => o.Ship == 1);
+        rake.Hull = rake.Class.HullMilli * 29 / 100;
+        Assert.Contains(Led(20, false), o => o is { Ship: 1, Kind: SpaceOrderKind.Retreat });
+        Assert.DoesNotContain(Led(100, false), o => o is { Ship: 1, Kind: SpaceOrderKind.Attack });
     }
 
     // m7-space-battle T601: while more than half of the shield stands the small raiders wait; below that they set out for places within 45 degrees of straight astern; when it has fallen they attack
