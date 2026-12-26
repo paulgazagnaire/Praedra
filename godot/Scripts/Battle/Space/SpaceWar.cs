@@ -124,7 +124,7 @@ public sealed partial class SpaceWar
         const float Before = 80, Behind = 600; float past = rock ? far - Before : far, most = rock ? Before + Behind : speed * FliesOn; if (_stones.Meets(r.From + way * past, way, most) is not var (off, stone, face)) return r;
         // the camera looks down on the field: a shell that flies a little higher strikes the shoulder of the rock and not its flank, and one sees what it did
         var at = r.From + way * (past + off); foreach (float lift in Lifts) { var over = at + Vector3.Up * lift - r.From; float reach = over.Length(); over /= reach; if (_stones.Meets(r.From + over * past, over, reach - past + 250) is not var (on, same, looks) || same != stone || past + on > past + most) continue; way = over; at = r.From + way * (past + on); face = looks; break; }
-        float ends = rock ? r.Lands : r.Leaves + (at - r.From).Length() / speed; r = r with { To = rock ? at : r.From + way * far, Ends = ends, Stone = stone }; SpaceScars.Add(Scars, ends, stone, at, face, way, ScarWide * MathF.Sqrt(size) * (0.75f + 0.5f * H(r.Seed, 7))); return r;
+        float ends = rock ? r.Lands : r.Leaves + (at - r.From).Length() / speed; r = r with { To = rock ? at : r.From + way * far, Ends = ends, Stone = stone }; SpaceScars.Add(Scars, ends, stone, at, face, way, ScarWide * _stones.Wider(stone) * MathF.Sqrt(size) * (0.75f + 0.5f * H(r.Seed, 7))); return r;
     }
     static readonly float[] Lifts = [150, 110, 70, 35];
     const float ScarWide = 68; public const float RockLasts = 9.5f;

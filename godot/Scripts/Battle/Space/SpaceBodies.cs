@@ -69,7 +69,7 @@ public partial class SpaceBodies : Node3D
         var how = also.ToList(); if (stuff == BodyStuff.Ice) how.Add("ICE"); if (l.Shine > 0) how.Add("SHINE"); if (l.Glow != Vector3.Zero) how.Add("GLOW"); if (l.Layers > 0) how.Add("LAYERS");
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_body", how.ToArray()) }; _mats.Add(m);
         m.Put("grain", SpaceGrain.Of(stuff)); m.Put("tone_dark", l.Dark); m.Put("tone_pale", l.Pale); m.Put("tone_dust", l.Dust); m.Put("dusty", l.Dusty); m.Put("edge_light", l.Edge); m.Put("bump", l.Bump);
-        m.Put("shine", l.Shine); m.Put("tile", l.Tile); m.Put("glow", l.Glow); m.Put("inside", l.Inside); m.Put("layers", l.Layers);
+        m.Put("shine", l.Shine); m.Put("tile", l.Tile); m.Put("glow", l.Glow); m.Put("inside", l.Inside); m.Put("layers", l.Layers); m.Put("sooty", l.Sooty);
         if (l.Ember is var (a, b, ink, reach)) { m.Put("ember_a", a); m.Put("ember_b", b); m.Put("ember_ink", ink); m.Put("ember_reach", reach); } return m;
     }
 

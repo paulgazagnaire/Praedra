@@ -61,6 +61,8 @@ uniform float cut_aside = 0.0;
 uniform float half_side = 1.0;          // +1 keeps the stern (starboard), -1 the bow (port)
 uniform float glow_edge = 1.0;          // the torn edge still glows
 uniform float cut_deep = 0.0;           // how deep the break is torn (units, SpaceStump.Deep): big hulls break in teeth, not in a wave; 0: a small ship
+uniform vec3 moon_ink = vec3(0.0);     // a weak light on the side the sun does not reach, most of it along the edges, and where it comes from (as on built things, space_built)
+uniform vec3 moon_way = vec3(0.0, -1.0, 0.0);
 uniform float bare = 0.0;               // 1: the break is cold; where plates tore, their bare metal shows pale against the black inside
 uniform float frost = 0.0;              // 1: it has lain here for months; its own air froze on it, most of it round the break
 #endif
@@ -213,6 +215,9 @@ void fragment() {
 		if (coil.w > 0.0) { vec3 o = p - coil.xyz; room *= smoothstep(0.20, 0.32, length(vec2(length(mix(o.xy, o.xz, coil_flat)) - coil.w, mix(o.z, o.y, coil_flat))) / coil.w); } // nobody lives in the coils
 		if (room > 0.0) shine += windows_on(q, px, floor(n.x * 2.0 + 0.5) + 5.0 * floor(n.z * 2.0 + 0.5) + 11.0 * floor(n.y * 2.0 + 0.5), mix(windows < 1.5 ? 0.62 : 0.50, 0.18, roof) * mix(1.0, outer.y, step(outer.x, abs(p.x))) * smoothstep(0.32, 0.60, A.g) * mix(1.0, 1.6, clamp(px * 8.0 - 0.3, 0.0, 1.0))) * mix(3.2, 6.0, clamp(px * 8.0 - 0.3, 0.0, 1.0)) * on * room * mix(0.15, 1.0, dark);
 	}
+#endif
+#ifdef WRECK
+	shine += moon_ink * open.y * clamp(dot(wn, moon_way) * 1.6, 0.0, 1.0) * (0.35 + 0.65 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0)) * (0.14 * (1.0 - 0.7 * inside) * (1.0 - 0.85 * v_shade * smoothstep(0.0, 0.3, dot(wn, sun_dir)))); // as on bare metal: soot would swallow it
 #endif
 #if defined(WAR) || defined(WRECK)
 	EMISSION = given(shine);

@@ -22,6 +22,7 @@ uniform vec3 ember_ink = vec3(0.0);
 uniform float ember_reach = 0.3;
 uniform vec3 inside = vec3(0.10, 0.42, 0.44);
 uniform float layers = 0.0;       // metres
+uniform float sooty = 0.0;        // SCAR: 1: a mark is soot with a pale rim
 uniform float sun_strength = 4.8;
 uniform float fire_strength = 1.0;
 uniform float dot_size = 2.0;
@@ -133,7 +134,7 @@ void fragment() {
 #ifdef SCAR
 	float off = length(v_scar); vec3 out_of = v_scar / max(off, 0.05); // a pit with torn sides, bare stone round it, and splashes of dust that run out, some far
 	vec2 torn = texture(grain, v_scar.xz * 0.41 + v_scar.y * 0.29 + v_own.zx * 0.0013).ba, ray = texture(grain, out_of.xz * 0.23 + out_of.y * 0.31).ab;
-	float r = off * (0.60 + 0.85 * torn.x) + 0.30 * (0.5 - torn.y), bare = 1.0 - smoothstep(0.42, 0.52 + 0.85 * smoothstep(0.42, 0.70, ray.x), r + smoothstep(1.0, 1.4, length(v_scar)) * 2.0), pit = 1.0 - smoothstep(0.17, 0.27, r);
+	float r = off * (0.60 + 0.85 * torn.x) + 0.30 * (0.5 - torn.y), bare = 1.0 - smoothstep(0.42 + 0.10 * sooty, 0.52 + 0.45 * sooty + (0.85 - 0.35 * sooty) * smoothstep(0.42, 0.70, ray.x), r + smoothstep(1.0, 1.4, length(v_scar)) * 2.0), pit = 1.0 - smoothstep(0.17, 0.27, r);
 #ifdef ICE
 	c = mix(c, inside * (0.07 + 0.12 * tone), bare * 0.9) * (1.0 - 0.55 * pit); // the snow is gone: clear dark ice
 #else
@@ -141,7 +142,7 @@ void fragment() {
 #ifdef LAYERS
 		* mix(0.40, 1.0, smoothstep(10.5, 18.8, bed)) // deep down it is dark right through
 #endif
-		, bare * 0.92) * (1.0 - 0.62 * pit);
+		* mix(vec3(1.0), vec3(0.10, 0.095, 0.092) + 1.05 * smoothstep(0.66, 0.40, r) * smoothstep(0.24, 0.31, r) * smoothstep(0.50, 0.62, ray.x), sooty), bare * 0.92) * (1.0 - 0.62 * pit);
 #endif
 	wn = normalize(wn + out_of * (0.7 * smoothstep(0.70, 0.50, r) * smoothstep(0.28, 0.42, r) - 1.3 * smoothstep(0.34, 0.24, r) * smoothstep(0.03, 0.12, off)));
 #endif

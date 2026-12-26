@@ -81,6 +81,9 @@ public sealed class SpaceScars
         if (on < 0) return null; face = face.Normalized(); return (best, on, face.Dot(way) > 0 ? -face : face);
     }
 
+    /// <summary>Soot lies wider than bare stone.</summary>
+    public float Wider(int stone) => 1 + 0.35f * (_bodies[stone].Look?.Sooty ?? 0);
+
     /// <summary>Puts a new mark to the others, if there is still room and nothing beside it.</summary>
     public static void Add(List<Scar> all, float at, int stone, Vector3 middle, Vector3 face, Vector3 way, float wide)
     {
