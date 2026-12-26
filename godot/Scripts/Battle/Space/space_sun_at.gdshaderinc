@@ -9,6 +9,6 @@ float sun_at(vec3 p, vec3 n) {
 	float nl = max(dot(n, sun_dir), 0.04), free = 0.10 + 1.6 * shade_span / size.x * length(n.xz) * sun_dir.y / nl; free = min(free, 1.2);
 	float lit = 0.0; vec3 wx = vec3(1.0 - f.x, 1.0, f.x), wy = vec3(1.0 - f.y, 1.0, f.y);
 	for (int y = 0; y < 3; y++) for (int x = 0; x < 3; x++) lit += wx[x] * wy[y] * step(texelFetch(shade_top, at + ivec2(x, y), 0).r * shade_high, up + free);
-	return lit * 0.25;
+	return lit * 0.25 * under_clouds((u + 0.5) / size, up);
 #endif
 }

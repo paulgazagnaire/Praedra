@@ -127,14 +127,19 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
     public void CB19_TheRestComesOutOfTheDeep()
     {
         var dodgers = Enumerable.Range(0, 8).Select(_ => Unit("Dodger")).ToArray(); var ark = Unit("Ark", 0, 0.5); var ox = Unit("Ox", ark.ObjectId); var last = Unit("Mule");
-        var force = Force(dodgers.Append(ark).Append(ox).Append(last).Append(Unit("Mandate")).Append(Unit("Decree")).Append(Unit("Writ")).ToArray()); // about even: nobody runs before one is lost
+        var force = Force(dodgers.Append(ark).Append(ox).Append(last).Append(Unit("Mandate")).Append(Unit("Decree")).Append(Unit("Writ")).ToArray());
         var fight = CampaignFight.Of(force, Places);
         // the Ark is worth more than a Dodger even with half its hull, so it starts and one of them waits
         Assert.Contains(ark.ObjectId, Start(fight, Side.Collective));
         int waits = fight.Scene.Ships.Select((s, i) => (s, i)).First(x => x.s.Waits).i;
         Assert.Equal((dodgers[7].ObjectId, true), (fight.Ships[waits].ObjectId, fight.Scene.Ships[^1].Waits));
-        var b = fight.Fight(AdmiralGrade.Hard);
-        Assert.NotEqual(ShipFate.Waiting, b.Ships[waits].Fate);
+        // the first is lost by our own hand: a computer that loses three at once runs, and then nobody comes any more (CB49)
+        var b = fight.Battle(); int relief = b.Data.Params.ReliefTicks;
+        b.Step(); b.Ships.First(s => s.Class.Name == "Dodger" && !s.Gone).Gone = true;
+        for (int i = 0; i < relief; i++) { b.Step(); Assert.Equal(ShipFate.Waiting, b.Ships[waits].Fate); }
+        for (int i = 0; i < 20; i++) b.Step();
+        Assert.Equal(ShipFate.OnField, b.Ships[waits].Fate);
+        b = fight.Fight(AdmiralGrade.Hard);
         var outcome = fight.Outcome(b);
         Assert.True(outcome.Fits(force));
         for (int i = 0; i < fight.Ships.Count; i++)
