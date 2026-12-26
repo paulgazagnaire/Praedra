@@ -16,7 +16,7 @@ public partial class SpaceFilm
     /// </summary>
     IEnumerable<int> ShutsIn()
     {
-        while (!_c.Raised || _c.Opening) { if (_c.Raised) Hit(Key.Escape); foreach (int i in Wait(0.3f)) yield return i; } if (!_c.Paused) Hit(Key.Space); yield return 0;
+        while (!_c.Raised || _c.Opening) { if (_c.Raised) Hit(Key.Escape); foreach (int i in Wait(0.3f)) yield return i; } if (F("free", 0) == 0) foreach (int i in Boxed()) yield return i; if (!_c.Paused) Hit(Key.Space); yield return 0;
         _ctrl = true; Hit(Key.A); _ctrl = false; yield return 0; Check("all are chosen", _c.Chosen.Count == Mine().Count(), $"{_c.Chosen.Count}"); Hit(Key.L); yield return 0; yield return 0; Hit(Key.Space);
         var last = new Dictionary<int, (int In, float At)>(); var carriers = Mine().Where(c => In(c) > 0).ToArray(); var said = new HashSet<int>(); foreach (int c in carriers) last[c] = (In(c), _c.Clock);
         for (float until = _c.Clock + 14; _c.Clock < until;)
@@ -40,6 +40,17 @@ public partial class SpaceFilm
         }
         int In(int c) => View.Fighters.Count(f => f.Carrier == c && f.State == Rules.FighterState.Aboard);
         float Room(Vector3 at, Vector3 d, int own) => View.Scene.Rocks.SelectMany(r => r.Circles).Select(c => (P: SpaceLog.Place(c.X, c.Y) with { Y = 0 }, R: c.R / 1000f)).Concat(View.Ships.Where(s => s.Id != own).Select(s => (P: SpaceLog.Place(s.Motion.Xmm, s.Motion.Ymm) with { Y = 0 }, R: s.Class.LengthMm / 2000f))).Min(o => { float along = Mathf.Clamp((o.P - at).Dot(d), 0, 6000); return (at + d * along).DistanceTo(o.P) - o.R; });
+    }
+
+    /// <summary>No fleet stands like that by itself any more (order 129): a player's click behind a rock and one with T turn a carrier until the rock lies right before its bow.</summary>
+    IEnumerable<int> Boxed()
+    {
+        foreach (int i in Again(new Nobody(), false)) yield return i; int own = Mine().Where(c => View.Fighters.Any(f => f.Carrier == c)).DefaultIfEmpty(-1).First(); if (own < 0) { Check("there is a carrier", false, _c.Setup); yield break; } var me = View.Ship(own).Class; if (!_c.Paused) Hit(Key.Space); yield return 0;
+        var rock = View.Scene.Rocks.SelectMany(r => r.Circles).Where(c => c.R > me.LengthMm / 3).OrderBy(c => (SpaceLog.Place(c.X, c.Y) with { Y = 0 }).DistanceTo(_c.Scene.Ships[own].Flight.Place(_c.Clock))).FirstOrDefault(); if (rock.R == 0) { Check("there is a rock", false, _c.Setup); yield break; } var at = SpaceLog.Place(rock.X, rock.Y) with { Y = 0 };
+        foreach (int i in Choose(own)) yield return i; Over(at, 9000, 0); yield return 0; yield return 0; foreach (int i in Go(() => _c.Scene.Cam.UnprojectPosition(at + (_c.Scene.Ships[own].Flight.Place(_c.Clock) - at).Normalized() * (rock.R / 1000f + 60)), 0.2f)) yield return i; foreach (int i in Wait(0.5f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; foreach (int i in Lies1()) yield return i;
+        Hit(Key.Space); yield return 0; Over(at, 9000, 0); yield return 0; yield return 0; foreach (int i in Go(() => _c.Scene.Cam.UnprojectPosition(at), 0.2f)) yield return i; Hit(Key.T); yield return 0; yield return 0; GD.Print($"     DBG {_c.TagSays} {_c.Paused} chosen {_c.Chosen.Count} at {_at}, ship at {Spot(own)}, order {_c.NewestOf(own)}"); foreach (int i in Click(MouseButton.Left)) yield return i; yield return 0; GD.Print($"     DBG {_c.NewestOf(own)} {_c.Refused}"); foreach (int i in Lies1()) yield return i;
+        var m = View.Ship(own).Motion; var to = at - SpaceLog.Place(m.Xmm, m.Ymm) with { Y = 0 }; GD.Print($"     {me.Name}: {to.Length() - rock.R / 1000f:0} m from a rock, its bow {Mathf.Abs(Mathf.Wrap(SpaceLog.Nose(m.H) - Mathf.RadToDeg(Mathf.Atan2(to.X, -to.Z)), -180, 180)):0} degrees off it, after {_c.Clock:0} s");
+        IEnumerable<int> Lies1() { Hit(Key.Space); yield return 0; for (float t1 = _c.Clock; _c.Clock - t1 < 12 && View.Ship(own).Plan == null;) { if (_c.Paused) Hit(Key.Space); yield return 0; } GD.Print($"     {_c.Clock:0} s: {View.Ship(own).Order?.Kind}, plan {View.Ship(own).Plan != null}, \"{_c.RowSays(own)}\", {_c.Refused}"); for (float t0 = _c.Clock; _c.Clock - t0 < 200 && (View.Ship(own).Plan != null || View.Ship(own).Motion.Speed > 0);) { if (_c.Paused) Hit(Key.Space); yield return 0; } foreach (int i in Wait(1)) yield return i; }
     }
 
     // --space-trial kept
