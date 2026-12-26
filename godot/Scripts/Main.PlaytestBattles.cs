@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using Godot;
 using Praedra.Core.Battle;
+using Praedra.Core.Characters;
 using Praedra.Core.Setup;
 using Praedra.Core.SpaceBattle;
 using PraedraViewer.Battle.Space;
@@ -17,18 +18,25 @@ namespace PraedraViewer;
 public partial class Main
 {
     /// <summary>The enemy stands at a system, and a fleet of the player's comes there from the world next to it.</summary>
-    static void SendTo(GameSession s, string ours, string theirs, string at)
+    static (int Ours, int Theirs) SendTo(GameSession s, string ours, string theirs, string at)
     {
-        s.Host.Fleets.AddFleet(s.Enemy, "Raid", theirs.Split(','), at); s.Data.Galaxy.TryFindSystem(at, out int to); var goal = s.Data.Galaxy.Systems[to];
+        int raid = s.Host.Fleets.AddFleet(s.Enemy, "Raid", theirs.Split(','), at); s.Data.Galaxy.TryFindSystem(at, out int to); var goal = s.Data.Galaxy.Systems[to];
         string from = s.Data.Galaxy.Systems.Where(x => x.Name != at && !s.Game.State.Fleets.Values.Any(f => f.At == x.Name)).OrderBy(x => (x.MapX - goal.MapX) * (long)(x.MapX - goal.MapX) + (x.MapY - goal.MapY) * (long)(x.MapY - goal.MapY)).ThenBy(x => x.Name, StringComparer.Ordinal).First().Name;
-        var fleet = s.Host.Fleets.AddFleet(s.Player, "Watch", ours.Split(','), from); s.Game.Submit(n => new Praedra.Core.Clock.MoveFleetOrder(n, s.Player, fleet, at));
+        var fleet = s.Host.Fleets.AddFleet(s.Player, "Watch", ours.Split(','), from); s.Game.Submit(n => new Praedra.Core.Clock.MoveFleetOrder(n, s.Player, fleet, at)); return (fleet, raid);
+    }
+
+    /// <summary>Puts the best leader of this side who is free and can be an Admiral aboard that fleet, and says who; null: there is none.</summary>
+    static string LedBy(GameSession s, int fleet)
+    {
+        var side = s.Game.State.Fleets[fleet].Side; var who = s.Game.State.Characters.Characters.Values.Where(c => c.Side == side && c.Placed && c.Status == CharacterStatus.Free && c.AttachedFleet == 0 && c.Post == CharacterPost.None && s.Host.Characters.Data.All.Any(k => k.Id == c.Id && k.CanAdmiral)).OrderByDescending(s.Host.Characters.EffectiveLeadership).ThenBy(c => c.Id).FirstOrDefault();
+        if (who == null) return null; who.AttachedFleet = fleet; who.Post = CharacterPost.Admiral; return s.CharName(who.Id);
     }
 
     void PlaytestBattles()
     {
         GD.Print("=== PLAYTEST battles of the campaign (Hand) ===");
         StartGame(GameSession.New(GameBoot.LoadData(), Side.Hand, Preset.Medium, BattleRuleset.Space, 7));
-        void Meet(string at, string ours, string theirs) { var f = Gs.S.Host.Fleets; f.AddFleet(Side.Hand, "Watch", ours.Split(','), at); f.AddFleet(Side.Collective, "Raid", theirs.Split(','), at); }
+        (int Ours, int Theirs) Meet(string at, string ours, string theirs) { var f = Gs.S.Host.Fleets; return (f.AddFleet(Side.Hand, "Watch", ours.Split(','), at), f.AddFleet(Side.Collective, "Raid", theirs.Split(','), at)); }
         string Card() => Gs.PlayBattleText() ?? "";
         void Continue() { LoadSave(GameBoot.AutoSaveSlot); Gs.S.OpponentIdle = true; Gs.PlayDay(); } // the card of that morning comes by itself, one frame later
         string[] free = Gs.G.Systems.Select(x => x.Name).Where(n => Gs.S.OwnerOf(n) == Side.Hand && n != Gs.S.MyHqSystem && n != GameBoot.HandCapital && Gs.S.LeadersAt(n).Count == 0 && !Gs.S.Game.State.Fleets.Values.Any(f => f.At == n)).Order(StringComparer.Ordinal).Take(8).ToArray();
@@ -99,21 +107,25 @@ public partial class Main
         Asked(BattleAsk.Always, "Mandate,Mandate,Mandate,Mandate,Writ,Writ,Writ,Writ,Writ,Writ", "Wasp,Wasp", true, "Always: they are");
         Expect(led.Contains("You: 10 ships") && led.Contains("Two more wait: Writ, Writ. The first one comes when a ship is gone"), "more than eight: the card says that the others come later: " + led);
         Expect(led.Contains("They have an Admiral aboard: their guns hit ") && led.Contains("You have none aboard."), "the card says who has an Admiral: " + led);
-        Gs.S.Host.Battles.AdmiralLeadership = _ => 0;
+        Gs.S.Host.Battles.AdmiralLeadership = Gs.S.Host.Characters.AdmiralLeadership;
 
         // what the card says, and only what he can know: whoever comes to others knows what he has seen there before. rule: m7-campaign-battles §What the card says
         void Leave() { if (Gs.BattleOpen && Gs.Click("Your Admiral")) Gs.PlayAdmiral(); if (Gs.ChaseOpen) Gs.Click("Let them go"); while (Gs.ReportVisible && Gs.Click("Close")) { } }
-        void Come(string at, string ours, string theirs) { SendTo(Gs.S, ours, theirs, at); for (int k = 0; k < 60 && !Gs.BattleOpen; k++) { Gs.PlayDay(); if (!Gs.BattleOpen) Leave(); } led = Card().Replace("\n", " / "); GD.Print("  card: " + led); }
+        // with an Admiral aboard on both sides. The page while the battle is made ready tells no more than the card
+        string mine = "", foe = ""; void Lead(int ours, int theirs) => (mine, foe) = (LedBy(Gs.S, ours), LedBy(Gs.S, theirs));
+        (string Theirs, string Mine, string Foe) Ready() { var b = CampaignBattle(Gs.S, Gs.S.Battles[0], null); var page = b.Loading(); var got = (string.Join(" ", page.Shows(1)), page.Heads.Hand.Name ?? "", page.Heads.Collective.Name ?? ""); page.Free(); b.Free(); GD.Print($"  page: {got}"); return got; }
+        void Come(string at, string ours, string theirs) { var (a, b) = SendTo(Gs.S, ours, theirs, at); Lead(a, b); for (int k = 0; k < 60 && !Gs.BattleOpen; k++) { Gs.PlayDay(); if (!Gs.BattleOpen) Leave(); } led = Card().Replace("\n", " / "); GD.Print("  card: " + led); }
         var held = Gs.G.Systems.Where(x => Gs.S.OwnerOf(x.Name) == Side.Hand).ToArray(); long Far(Praedra.Core.Map.StarSystem x) => held.Min(h => (h.MapX - x.MapX) * (long)(h.MapX - x.MapX) + (h.MapY - x.MapY) * (long)(h.MapY - x.MapY));
         string dark = Gs.G.Systems.Where(x => Gs.S.OwnerOf(x.Name) == null && Gs.S.Picture(x.Name)?.Fleets == null && !Gs.S.Game.State.Fleets.Values.Any(f => f.At == x.Name) && !Gs.S.IsDestroyed(x.Name)).OrderByDescending(Far).ThenBy(x => x.Name, StringComparer.Ordinal).FirstOrDefault()?.Name;
         Expect(dark != null, "a world nobody of yours has looked at"); if (dark == null) return;
-        Come(dark, "Mandate,Warrant", "Rake,Wasp"); Expect(Gs.BattleOpen && led.Contains("Enemy: unknown") && led.Contains("You have not seen who is here.") && !led.Contains("Rake") && Gs.PlayForecast() == null, "who comes where he has never looked is told nothing of them: " + led); Leave();
-        Come(free[5], "Mandate,Warrant", "Rake,Wasp"); Expect(Gs.BattleOpen && led.Contains("Enemy: 2 ships, seen day "), "over your own world you have seen them, and it says when: " + led);
+        Come(dark, "Mandate,Warrant", "Rake,Wasp"); Expect(Gs.BattleOpen && led.Contains("Enemy: unknown") && led.Contains("You have not seen who is here.") && !led.Contains("Rake") && Gs.PlayForecast() == null, "who comes where he has never looked is told nothing of them: " + led);
+        Expect(Gs.BattleOpen && mine != null && foe != null && Gs.S.AdmiralsOf(Gs.S.Battles[0]) == (mine, foe) && Ready() == ("", mine, ""), $"{mine} and {foe} lead them, and the page before the battle shows neither their ships nor {foe}"); Leave();
+        Come(free[5], "Mandate,Warrant", "Rake,Wasp"); Expect(Gs.BattleOpen && led.Contains("Enemy: 2 ships, seen day "), "over your own world you have seen them, and it says when: " + led); Expect(Gs.BattleOpen && Ready() == ("Rake Wasp", mine, ""), $"the page shows the ships that he has seen there, not {foe}");
         string told = Gs.PlayForecast(); GD.Print("  Your Admiral: " + told); Expect(told != null && told.StartsWith("wins ", StringComparison.Ordinal) && told.EndsWith(" of 10", StringComparison.Ordinal), "Your Admiral says how often it wins: " + told); Leave();
 
         // ten ships: two wait, and he says who comes first
-        Meet(free[6], "Mandate,Mandate,Warrant,Warrant,Warrant,Warrant,Warrant,Warrant,Writ,Bond", "Rake,Rake,Wasp,Wasp"); Gs.PlayDay(); led = Card().Replace("\n", " / "); GD.Print("  card: " + led);
-        Expect(Gs.BattleOpen && led.Contains("You: 10 ships") && led.Contains("Two more wait: Writ, Bond."), "two of ten wait, by name: " + led); if (!Gs.BattleOpen) return;
+        var (ten, four) = Meet(free[6], "Mandate,Mandate,Warrant,Warrant,Warrant,Warrant,Warrant,Warrant,Writ,Bond", "Rake,Rake,Wasp,Wasp"); Lead(ten, four); Gs.PlayDay(); led = Card().Replace("\n", " / "); GD.Print("  card: " + led);
+        Expect(Gs.BattleOpen && led.Contains("You: 10 ships") && led.Contains("Two more wait: Writ, Bond."), "two of ten wait, by name: " + led); if (!Gs.BattleOpen) return; Expect(Ready() == ("Rake Rake Wasp Wasp", mine, foe), $"they come to him: he sees them all, and {foe} at their head");
         var first = Gs.PlayOrder.ToArray(); Gs.PlayDrag(1, 0); Expect(Gs.PlayOrder.SequenceEqual(first.Reverse()) && Card().Contains("Two more wait: Bond, Writ."), "dragged past the other one it comes first: " + Card().Replace("\n", " / "));
         Leave();
 

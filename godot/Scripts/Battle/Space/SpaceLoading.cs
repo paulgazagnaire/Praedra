@@ -26,6 +26,8 @@ public sealed partial class SpaceLoading : Control
     readonly Head[] _heads = new Head[2];
     /// <summary>For the check: the Hand's head and the Collective's.</summary>
     public (Head Hand, Head Collective) Heads => (_heads[0], _heads[1]); public bool HasChart => _chart != null;
+    /// <summary>For the check: the ships it shows on this side.</summary>
+    public IEnumerable<string> Shows(int side) => (side == _side || Known == null ? _fleets[side] : Known).Ships.Select(s => s.Class);
     /// <summary>Who leads a fleet, where from, and what they say before the first shot; Name "": nobody.</summary>
     public readonly record struct Head(string Name, string Aboard, string Says);
 
@@ -36,8 +38,8 @@ public sealed partial class SpaceLoading : Control
         var bar = new SpaceLoading { _title = map.Title, _line = line ?? (string.IsNullOrEmpty(over) || map.KeepsWorld ? "" : $"Over {over}. ") + (look.Words == "" ? map.Words : look.Words), _chase = chase != null, _hunts = hunts, _side = side, _ground = ground, _place = look, _fleets = fleets, _tips = SpaceHelp.Tips() }; if (!fleets.IsDefaultOrEmpty) for (int k = 0; k < 2; k++) bar._heads[k] = Leader(k); return bar;
         Head Leader(int of)
         {
-            if (leaders[of == 0 ? led.Hand : led.Collective] is not { } who || fleets[of].Ships.IsEmpty) return default; string ship = SpaceBefore.Flag(fleets[of], rules);
-            return chase == null ? new(who.Name, $"Aboard the {ship}.", who.Says(Rules.AdmiralMoment.Before)) : hunts == (of == side) ? new(who.Name, $"After {(of == side ? "them" : "you")} in the {ship}.", who.Says(Rules.AdmiralMoment.Hunts)) : new(who.Name, $"On the run in the {ship}.", who.Says(Rules.AdmiralMoment.Retreat));
+            string name = of == 0 ? led.Hand : led.Collective; if (string.IsNullOrEmpty(name) || fleets[of].Ships.IsEmpty) return default; string ship = SpaceBefore.Flag(fleets[of], rules); string Says(Rules.AdmiralMoment now) => leaders[name]?.Says(now) ?? ""; // in the campaign somebody can lead ships who has no lines
+            return chase == null ? new(name, $"Aboard the {ship}.", Says(Rules.AdmiralMoment.Before)) : hunts == (of == side) ? new(name, $"After {(of == side ? "them" : "you")} in the {ship}.", Says(Rules.AdmiralMoment.Hunts)) : new(name, $"On the run in the {ship}.", Says(Rules.AdmiralMoment.Retreat));
         }
     }
 

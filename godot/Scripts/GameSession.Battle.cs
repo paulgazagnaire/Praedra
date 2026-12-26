@@ -41,6 +41,17 @@ public sealed partial class GameSession
 
     /// <summary>His leaders at this place, the Admiral of his ships first.</summary>
     public IReadOnlyList<CharacterRecord> LeadersAt(string system) => MyCharacters.Where(c => c.Status is not (CharacterStatus.Dead or CharacterStatus.Captured) && Host.Characters.LocationOf(c) == system).OrderByDescending(Host.Characters.EffectiveLeadership).ThenBy(c => c.Id).ToList();
+    /// <summary>Who leads the two fleets that meet, by the name the player reads; empty: nobody. It is the Admiral whose skill the battle counts, also when more than one is there. rule: m7-space-battle §28.1, 79-the-admiral-has-a-face 1</summary>
+    public (string Hand, string Collective) AdmiralsOf(CampaignFight fight)
+    {
+        string Of(Side side)
+        {
+            if (fight.Force.Leadership[(int)side] < 0) return ""; var here = fight.Force.Units.Where(u => u.IsCapital && u.Side == side).Select(u => u.ObjectId).ToHashSet(); // membership test only
+            var fleet = Game.State.Fleets.Values.Where(f => f.Side == side && f.Ships.Any(here.Contains)).OrderByDescending(Host.Characters.AdmiralLeadership).ThenBy(f => f.Id).FirstOrDefault();
+            return fleet != null && Host.Characters.AdmiralLeadership(fleet) > 0 && Host.Characters.HolderOf(fleet.Id, CharacterPost.Admiral) is { } who ? CharName(who.Id) : "";
+        }
+        return (Of(Side.Hand), Of(Side.Collective));
+    }
     /// <summary>His capital or his headquarters.</summary>
     public bool Home(string system) => system == MyHqSystem || Player == Side.Hand && system == GameBoot.HandCapital;
 

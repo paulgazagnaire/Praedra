@@ -26,7 +26,7 @@ public partial class SpaceCommand
     public event Action<Rules.CampaignOutcome, bool> Settled;
 
     /// <summary>The page before it, as if he had put this battle together himself: the place, both fleets, who came to whom.</summary>
-    public static SpaceChoice Page(Rules.CampaignFight fight, int side, Rules.AdmiralGrade grade) => Page(fight.Scene, fight.Force.System, fight.Data, side, grade, false);
+    public static SpaceChoice Page(Rules.CampaignFight fight, int side, Rules.AdmiralGrade grade, (string Hand, string Collective) led) => Page(fight.Scene, fight.Force.System, fight.Data, side, grade, false) with { Admirals = led };
     static SpaceChoice Page(Rules.SpaceScene scene, string system, Rules.SpaceData data, int side, Rules.AdmiralGrade grade, bool watch) => new()
     {
         Place = scene.Name, Over = system, Side = side, Grade = grade, Watch = watch, Fleets = [scene.Fleet(0, data), scene.Fleet(1, data)],
