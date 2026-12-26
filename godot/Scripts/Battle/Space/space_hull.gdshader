@@ -181,6 +181,11 @@ void fragment() {
 	float heat = smoothstep(hot.x, hot.y, p.z + 0.16 / grown * (B.r - 0.5));
 	c *= mix(vec3(1.0), mix(vec3(1.2, 1.05, 0.84), vec3(0.84, 0.93, 1.16), smoothstep(0.5, 0.95, heat)), smoothstep(0.05, 0.45, heat));
 	c *= mix(1.0, paint.x, ca) * mix(1.0, paint.y, pt);
+#ifdef WRECK
+	const float lives = 0.0;
+#else
+	const float lives = 1.0;
+#endif
 	vec3 shine = vec3(0.0); float soot = 0.0, rimlit = 0.0, gone = 0.0; // gone: the plate is torn away here; rimlit: the bright torn edge around that
 #ifdef WRECK
 	c *= 0.35 + 0.65 * smoothstep(0.0, 3.5, edge); // burnt black towards the break
@@ -205,7 +210,8 @@ void fragment() {
 		shine += (vec3(3.4, 2.6, 1.35) * rim * smoothstep(0.35, 0.75, B.g) + vec3(1.5, 1.05, 0.48) * hole * smoothstep(0.50, 0.70, B.r)) * scar_heat[i].x * scar_heat[i].x;
 	}
 	if (soot > 0.0) { // where shells struck again and again a whole patch of plates is gone (order 141): one looks between a few ribs into the dark, and only the edge on the side of the light is bright
-		c *= mix(1.0, 0.22, soot); torn_near = min(torn_near, 1.0); float afar = clamp(px * 9.0 - 0.3, 0.0, 1.0); vec3 tx, ty; if (abs(n.z) > 0.75) { tx = vec3(1.0, 0.0, 0.0); ty = vec3(0.0, 1.0, 0.0); } else { tx = vec3(0.0, 0.0, 1.0); ty = normalize(cross(n, tx) + 1e-5); }
+		float afar = clamp(px * 9.0 - 0.3, 0.0, 1.0); c *= mix(1.0, mix(0.22, 0.22 + 0.36 * lives, afar), soot); torn_near = min(torn_near, 1.0); // from afar less soot on a ship that lives: as black as a wreck nobody would find it
+		vec3 tx, ty; if (abs(n.z) > 0.75) { tx = vec3(1.0, 0.0, 0.0); ty = vec3(0.0, 1.0, 0.0); } else { tx = vec3(0.0, 0.0, 1.0); ty = normalize(cross(n, tx) + 1e-5); }
 		vec2 q0 = q / grown; vec3 base = p - tx * q0.x - ty * q0.y; float whole = float(int(COLOR.a * 255.0 + 0.5) < gun_n * 2); // a turret stays whole
 		float field = opened(p); gone = mix(torn_out(base, tx, ty, q0), smoothstep(OPEN - 0.06, OPEN + 0.06, field), afar) * (1.0 - inside) * (1.0 - whole);
 		if (gone > 0.0) {
@@ -232,7 +238,7 @@ void fragment() {
 #endif
 	v_albedo = c;
 	v_rough = clamp(0.55 + 0.2 * (A.r - 0.5) + 0.2 * (id - 0.5) * plain + 0.25 * seam - 0.1 * scratch, 0.3, 0.95);
-	v_metal = mix(mix(0.42, 0.04, pt), 0.06, ca) * (1.0 - soot); v_rough = mix(v_rough, 0.95, soot) + gone * (1.0 - rimlit); /* more than 1: a hole */ float burnt_here = soot * (1.0 - rimlit); // soot does not shine, and what is burnt has no bright edges left
+	v_metal = mix(mix(0.42, 0.04, pt), 0.06, ca) * (1.0 - soot); v_rough = mix(v_rough, 0.95, soot) + gone * (1.0 - rimlit); /* more than 1: a hole */ float burnt_here = soot * (1.0 - rimlit) * (1.0 - 0.6 * lives * clamp(px * 9.0 - 0.3, 0.0, 1.0)); // soot does not shine, and what is burnt has no bright edges left
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_shade = shade_at((MODEL_MATRIX * vec4(v_p * UNIT, 1.0)).xyz / UNIT); // a ship in the shadow of a rock goes dark
 	vec2 open = relief(p * UNIT, n); open.x = shaded(open.x, max(dot(wn, sun_dir), 0.0)); v_shade *= open.x; // on a slope the relief is a stair: where the sun runs along it, every step would throw its own shadow

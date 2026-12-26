@@ -121,7 +121,7 @@ public partial class SpaceWing : Node3D
         for (int i = 0; i < b.Dots; i++)
         {
             float left = b.At + i * DotEvery, age = t - left, far = age * DotSpeed; if (age < 0 || left >= q.Dead) break; var nose = q.Nose(left); var from = q.Way(left) + nose * q.Drawn * 0.46f; if (age < 0.04f) s.Fx.Glow(from, q.Drawn * 0.10f, new Vector3(2.4f, 2.3f, 1.9f), 1.3f, 0);
-            if (far < b.Far) s.Fx.Streak(from + nose * Math.Max(0, far - 17), from + nose * far, 1.5f, 2.9f, new Vector3(4.0f, 3.9f, 3.3f) * (b.Hits ? 1 : Math.Clamp((b.Far - far) / 120, 0, 1)));
+            if (far < b.Far) s.Fx.Streak(from + nose * Math.Max(0, far - 17), from + nose * far, 1.5f, 2.9f, new Vector3(4.0f, 3.9f, 3.3f) * ((b.Hits ? 1 : Math.Clamp((b.Far - far) / 120, 0, 1)) * s.Tracer(i + q.Id)));
             else if (b.Hits && far < b.Far + 0.4f * DotSpeed && i % 2 == 0) s.Sparks(from + nose * b.Far, nose, age - b.Far / DotSpeed, q.Id * 31 + (int)(left * 30), new Vector3(3.6f, 3.2f, 2.3f), 4, 0);
         }
     }
