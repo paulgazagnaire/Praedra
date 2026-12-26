@@ -42,6 +42,8 @@ public sealed record SpaceClass
     public required SizeClass Size { get; init; }
     /// <summary>CIWS does nothing to its hull; its engines are bare from behind. rule: m7-space-battle §12.10</summary>
     public required bool Armoured { get; init; }
+    /// <summary>So many of 100 heavy and pulse shells glance off its bare hull, but for those from behind: the Edict's plates. rule: m7-space-battle §12.11</summary>
+    public int GlancePercent { get; init; }
     public required int Cost { get; init; }
     /// <summary>What it is worth in a battle, in points of cost, as it was measured: <c>data/design/space-worth.csv</c>. rule: m7-space-battle §31.3</summary>
     public required int Worth { get; init; }
@@ -108,7 +110,7 @@ public sealed class SpaceData
         var ships = CsvTable.Load(Path.Combine(design, ShipsFile));
         stats.Require("name", "side", "cost", "hull", "shield_pool", "shield_regen_per_s", "shield_deflection", "size_class", "sublight", "maneuver", "fighter_squadrons", "troop_capacity", "gravity_well", "Hold beam");
         caps.Require("name", "detection");
-        ships.Require("name", "burn_ticks", "quarter_turn_ticks", "length_m", "width_m", "armoured", "source");
+        ships.Require("name", "burn_ticks", "quarter_turn_ticks", "length_m", "width_m", "armoured", "glance_percent", "source");
         var guns = CsvTable.Load(Path.Combine(design, NewBattleData.WeaponsFile));
         guns.Require("name", "arc", "weapon", "guns", "shot_damage", "reload_s", "dps_battery", "range_dat");
         var turrets = CsvTable.Load(Path.Combine(design, SpaceGuns.TurretsFile));
@@ -143,6 +145,7 @@ public sealed class SpaceData
                 HullMilli = Milli.Parse(stats.Get(s, "hull"), stats.Where(s)), ShieldMilli = Milli.Parse(stats.Get(s, "shield_pool"), stats.Where(s)),
                 RegenMilli = Milli.Parse(stats.Get(s, "shield_regen_per_s"), stats.Where(s)), DeflectionMilli = Milli.Parse(stats.Get(s, "shield_deflection"), stats.Where(s)),
                 Armoured = ships.Get(r, "armoured").Trim() switch { "on" => true, "off" => false, _ => throw new DataLoadException($"{ships.Where(r)}: 'armoured' must be on or off.") },
+                GlancePercent = ships.GetInt(r, "glance_percent") is >= 0 and < 100 and var glance ? glance : throw new DataLoadException($"{ships.Where(r)}: 'glance_percent' must be 0 to 99."),
                 Size = Enum.Parse<SizeClass>(stats.Get(s, "size_class").Trim(), true), Cost = stats.GetInt(s, "cost"), Worth = Worth(name), Turrets = mounts, Batteries = batteries,
                 Maneuver = stats.GetInt(s, "maneuver"), Hangar = stats.GetInt(s, "fighter_squadrons"), Troops = stats.GetInt(s, "troop_capacity"), HasField = stats.GetInt(s, "gravity_well") > 0, HasBeam = stats.GetInt(s, "Hold beam") >= p.BeamMinPower,
             });
