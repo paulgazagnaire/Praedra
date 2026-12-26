@@ -164,7 +164,7 @@ public sealed partial class SpaceBattle
         foreach (var s in _ships)
             foreach (var t in _ships)
                 if (!s.Gone && !t.Gone && s.Side != t.Side && (_couldHurt[s.Side] < Tick || _couldMeet < Tick) && CanHurt(s, t, false)) { _couldHurt[s.Side] = Tick; if (Meets(s, t)) _couldMeet = Tick; }
-        for (int side = 0; side < 2; side++) if (!GaveUp(side) && Reserve(side).Any(s => _ships.Any(t => t.Side != side && (!t.Gone || t.InDeep) && CanHurt(s, t, false)))) _couldHurt[side] = _couldMeet = Tick; // it comes. rule: m7-space-battle §32.4
+        for (int side = 0; side < 2; side++) if (!GaveUp(side) && Reserve(side).Any(s => _ships.Any(t => t.Side != side && (!t.Gone || t.InDeep) && CanHurt(s, t, false)))) { _couldHurt[side] = Tick; if (!Shut) _couldMeet = Tick; } // it comes, unless a field keeps it out for good. rule: m7-space-battle §21.6, §32.4
         for (int side = 0; side < 2; side++) if (Strikes(side)) _couldHurt[side] = _couldMeet = Tick; // squadrons get to anybody. rule: m7-space-battle §14.11
         if (!HasShip(0) || !HasShip(1)) _couldHurt[0] = _couldHurt[1] = Tick; // squadrons alone make no enemy helpless: they win only when his last ship is gone. rule: m7-space-battle §14.11
         int? helpless = Data.Params.HelplessTicks == 0 ? null : _couldHurt[0] < Tick && _couldHurt[1] == Tick ? 0 : _couldHurt[1] < Tick && _couldHurt[0] == Tick ? 1 : null;
@@ -227,8 +227,9 @@ public sealed partial class SpaceBattle
         }
     }
 
-    /// <summary>It has a ship, or a squadron that can still hurt one, and does: after its last ship its squadrons have <see cref="SpaceParams.NoFightTicks"/> from one torpedo to the next, and the last ones still strike. rule: m7-space-battle §14.11, §15.1</summary>
-    private bool Fights(int side) => HasShip(side) || Reserve(side).Any() && !GaveUp(side) || Strikes(side) && Tick - LastBlow(side) < Data.Params.NoFightTicks || HasShip(1 - side) && _inAir.Any(v => _units[v.Shooter] is { Class.Fighter: not null } f && f.Side == side && v.Gun == GunKind.Torpedo);
+    /// <summary>It has a ship, or a squadron that can still hurt one, and does: after its last ship its squadrons have <see cref="SpaceParams.NoFightTicks"/> from one torpedo to the next, and the last ones still strike. Whoever waits in the Deep
+    /// behind an enemy field cannot save it. rule: m7-space-battle §14.11, §15.1, §21.6</summary>
+    private bool Fights(int side) => HasShip(side) || Reserve(side).Any() && !GaveUp(side) && !Shut || Strikes(side) && Tick - LastBlow(side) < Data.Params.NoFightTicks || HasShip(1 - side) && _inAir.Any(v => _units[v.Shooter] is { Class.Fighter: not null } f && f.Side == side && v.Gun == GunKind.Torpedo);
 
     /// <summary>Its own ships were gone before the enemy's last one, or it never had any, and a squadron of it is still there: it was the squadrons that sank that one. rule: m7-space-battle §14.11</summary>
     private bool SankTheLast(int side) => _fighters.Any(f => !f.Gone && f.Side == side) && LastShip(side) < LastShip(1 - side);

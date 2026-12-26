@@ -43,7 +43,7 @@ internal static partial class SpaceCmd
                 for (int i = 0; i < many; i++, n++)
                 {
                     var rng = new GameRng(n * 7919);
-                    var (h, c) = Drawn(data, n, 1, 100)[0];
+                    var (h, c) = Drawn(data, n, 1, 100, null)[0];
                     if (!k.StartsWith("even", StringComparison.Ordinal))
                     {
                         // one of the two has lost ships, any of them, until it is worth so many percent of the other

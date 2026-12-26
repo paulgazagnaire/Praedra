@@ -87,13 +87,15 @@ public partial class SpaceCommand
             case "Field":
                 var f = _chosen.Select(i => _view.Ship(i)).First(q => q.Class.HasField); if (ShotOut(f)) return "Field. Its generator is shot out."; bool runs = f.Field is { Power: > 0 }; var way = _shown?.Ways.FirstOrDefault(w => w.Field != null)?.Field; return SwitchOf(f) switch
                 {
-                    Rules.FieldSwitch.On => $"Field on. No enemy can jump out; the ship is seen from {Times(way?.SeenPercent ?? _view.Data.Params.FieldSightPercent)} as far. Click: off.", Rules.FieldSwitch.Off => "Field off. They can leave. Click: by itself.",
-                    _ => runs ? "Field on, by itself. No enemy can jump out. Click: keep it on." : $"Field, by itself when an enemy wants to leave. Click: on now{(way is { HoldsAt: >= 0 } ? $", it holds in {Math.Max(1, (way.HoldsAt - _view.Tick + 9) / 10)} s" : "")}.",
+                    Rules.FieldSwitch.On => $"Field on. No enemy can jump out;{NobodyIn(false)} the ship is seen from {Times(way?.SeenPercent ?? _view.Data.Params.FieldSightPercent)} as far. Click: off.", Rules.FieldSwitch.Off => "Field off. They can leave. Click: by itself.",
+                    _ => runs ? $"Field on, by itself. No enemy can jump out.{NobodyIn(true)} Click: keep it on." : $"Field, by itself when an enemy wants to leave. Click: on now{(way is { HoldsAt: >= 0 } ? $", it holds in {Math.Max(1, (way.HoldsAt - _view.Tick + 9) / 10)} s" : "")}.{(_view.Reserve.IsDefaultOrEmpty ? "" : NobodyIn(true))}",
                 };
             case "Hold beam": return "Hold. " + HoldWords(_chosen.Select(i => _view.Ship(i)).First(q => q.Class.HasBeam));
         }
         return name + ".";
     }
+    /// <summary>Only the campaign has ships that wait in the Deep; anywhere else the words would be about nothing. rule: m7-space-battle §21.6, §32</summary>
+    string NobodyIn(bool alone) => _view.Scene.MostSquadrons == 0 ? "" : alone ? " Nobody comes in while the field is on." : " nobody comes in, friend or enemy;";
     static string Times(int percent) => percent == 150 ? "half again" : percent == 200 ? "twice" : (percent / 100f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " times";
 
     string HoldWords(Rules.ShipView s)
@@ -128,7 +130,7 @@ public partial class SpaceCommand
     {
         float a = eighth * Mathf.Pi / 4; var way = Screen(_eye.Look + SpaceLog.Back(MathF.Sin(a), MathF.Cos(a)) * 1000) - Screen(_eye.Look); int k = Mathf.PosMod(Mathf.RoundToInt(MathF.Atan2(way.X, -way.Y) / (Mathf.Pi / 4)), 8); return "from " + new[] { "above", "the upper right", "the right", "the lower right", "below", "the lower left", "the left", "the upper left" }[k];
     }
-    void Trapped(Rules.SideTrapped q) { if (q.On || Own().Count > 0) Put(-1, q.On ? $"An enemy field {From(q.Eighth)}: none of your ships can jump out until its ship is gone." : "The field is gone. Your ships can leave.", false); /* with nobody left there is nobody to leave (QA-218) */ }
+    void Trapped(Rules.SideTrapped q) { if (q.On || Own().Count > 0) Put(-1, q.On ? $"An enemy field {From(q.Eighth)}: none of your ships can jump out{(_view.Reserve.IsDefaultOrEmpty ? "" : ", and none can come in,")} until its ship is gone." : $"The field is gone. Your ships can leave{(_view.Reserve.IsDefaultOrEmpty ? "" : ", and the others can come")}.", false); /* with nobody left there is nobody to leave (QA-218) */ }
     void Beamed(Rules.BeamChanged q)
     {
         string holder = _log.Ships[q.Ship].Class, held = _log.Ships[q.Target].Class; bool ours = Yours(q.Ship); switch (q.What)

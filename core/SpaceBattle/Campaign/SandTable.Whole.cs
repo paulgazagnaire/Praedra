@@ -101,6 +101,7 @@ internal sealed partial class SandTable
                 if (!_start[i].Deep) { x += _start[i].X; y += _start[i].Y; began++; }
             }
             while (there + due[side].Count < SpaceFleet.MostShips && due[side].Count < waiting) due[side].Add(t + _data.Params.ReliefTicks / 10);
+            if (ShutOut(side)) for (int i = 0; i < due[side].Count; i++) due[side][i]++;
             if (due[side].Count == 0 || due[side][0] > t || !Comes(side)) continue;
             due[side].RemoveAt(0);
             ref var p = ref _now[next];
@@ -120,7 +121,21 @@ internal sealed partial class SandTable
             if (!p.Gone) { any = true; stays |= !p.Leaves; }
             else if (last < 0 || p.GoneAt >= _now[last].GoneAt) last = i;
         }
-        return waits && (any ? stays : last < 0 || !_now[last].Away);
+        return waits && (any ? stays : (last < 0 || !_now[last].Away) && !ShutOut(side));
+    }
+
+    /// <summary>An enemy field keeps those of this side in the Deep that still wait. Nobody switches his on while his own ships wait. rule: m7-space-battle §21.6, §34.2</summary>
+    private bool ShutOut(int side)
+    {
+        bool field = false;
+        for (int i = 0; i < _n; i++)
+        {
+            ref var p = ref _now[i];
+            if (p.Side == side) continue;
+            if (p.Deep) return false;
+            field |= !p.Gone && _kinds[p.Kind].Class.HasField && p.BeamHits < SpaceDamage.Broken;
+        }
+        return field;
     }
 
     /// <summary>It is there: not lost, and not aboard a ship that waits in the Deep.</summary>

@@ -35,6 +35,9 @@ public sealed partial class SpaceBattle
         return any || _lastGone[side] >= 0 && _ships[_lastGone[side]].Left;
     }
 
+    /// <summary>A field shuts the way out of the Deep as well as the way in: while one is there nobody comes, on either side. rule: m7-space-battle §21.6</summary>
+    private bool Shut => _ships.Any(FieldHolds);
+
     /// <summary>A ship is not on the field any more, however it went.</summary>
     private void MakesRoom(SpaceShip s)
     {
@@ -56,12 +59,14 @@ public sealed partial class SpaceBattle
     {
         if (_allThere) return;
         _allThere = !_units.Any(s => s.InDeep);
+        bool shut = Shut;
         for (int side = 0; side < 2; side++)
         {
             int waiting = Reserve(side).Count();
             if (waiting == 0) continue;
             var due = _due[side];
             for (int there = _ships.Count(s => !s.Gone && s.Side == side); there + due.Count < SpaceFleet.MostShips && due.Count < waiting;) due.Add(Tick + Data.Params.ReliefTicks);
+            if (shut) for (int i = 0; i < due.Count; i++) due[i]++; // the seconds stand still, as those of a ship at the edge do. rule: m7-space-battle §21.6
             if (due.Count == 0 || due[0] > Tick || GaveUp(side)) continue;
             var next = Reserve(side).First();
             if (RoomFor(next) is not { } at) { due[0] = Tick + NoRoomTicks; continue; }

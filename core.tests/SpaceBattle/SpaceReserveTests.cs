@@ -140,4 +140,63 @@ public class SpaceReserveTests
         Assert.Equal(b.StateHash(), again.Again(Path.Combine(TestData.RepoRoot, "data", "design"), Real).StateHash());
         Assert.Null(again.PartsAt);
     }
+
+    // m7-space-battle T293: while a field is there nobody comes out of the Deep, neither the enemies of the ship that makes it nor its friends: the seconds stand still, both sides know it, and go on when it is off
+    [Fact]
+    public void AFieldKeepsThemOut()
+    {
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Rake", 0, -6500, 0), At("Subpoena", 0, 6500, 180), Waits("Wasp"), Waits("Writ")) }, Real, 1, true, true);
+        b.Submit(SpaceOrder.Stop(0)); b.Submit(SpaceOrder.Stop(1));
+        for (int i = 0; i < 60; i++) b.Step();
+        int left = b.View(1).NextAt - b.Tick;
+        Assert.InRange(left, 130, 145); // both have room for one more: they have been on their way for six seconds
+        Assert.False(b.View(0).Shut || b.View(1).Shut);
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.On));
+        for (int i = 0; i < 400; i++) b.Step();
+        Assert.True(b.View(0).Shut && b.View(1).Shut);
+        Assert.Equal((ShipFate.Waiting, ShipFate.Waiting), (b.Ships[2].Fate, b.Ships[3].Fate));
+        int stands = b.View(1).NextAt - b.Tick;
+        Assert.InRange(left - stands, Real.Params.FieldBuildTicks - 2, Real.Params.FieldBuildTicks + 2);
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.Off));
+        for (int i = 0; i < stands - 3; i++) b.Step();
+        Assert.Equal((ShipFate.Waiting, ShipFate.Waiting), (b.Ships[2].Fate, b.Ships[3].Fate));
+        for (int i = 0; i < 6; i++) b.Step();
+        Assert.Equal((ShipFate.OnField, ShipFate.OnField), (b.Ships[2].Fate, b.Ships[3].Fate));
+    }
+
+    // m7-space-battle T294: the last ship on the field is destroyed under an enemy field: nobody can come to its help, the battle is over, and those that waited were never in it
+    [Fact]
+    public void ShutOutIsLost()
+    {
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Wasp", 0, 5000, 0), At("Mandate", 0, 6500, 180), At("Subpoena", 2500, 6500, 180), Waits("Rake")) }, Real, 1, true, true);
+        b.Submit(SpaceOrder.Field(2, FieldSwitch.On));
+        for (int i = 0; i < Real.Params.FieldBuildTicks + 2; i++) { Put(b.Ships[0], 0, -7000); b.Step(); }
+        Kill(b, 0, 1); b.Step();
+        Assert.Equal((0, SpaceEndReason.Destroyed), (b.Result?.Winner, b.Result?.Reason));
+        Assert.Equal(ShipFate.Waiting, b.Ships[3].Fate);
+    }
+
+    // m7-space-battle T295: the computer's Subpoena shuts the door as soon as the first of eight enemies is lost, in the campaign, where more of them may wait; where nobody has more than eight, or while a ship of
+    // its own waits, it does not
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    public void TheComputerShutsTheDoor(bool campaign, bool ownWaits, bool shuts)
+    {
+        var data = With(p => p with { Fog = false });
+        var ships = Enumerable.Range(0, 8).Select(i => At("Wasp", -4900 + i * 1400, -4500, 180)).Append(At("Mandate", 0, 6500, 180)).Append(At("Subpoena", 2500, 6500, 180));
+        if (ownWaits) ships = ships.Concat(Enumerable.Range(0, 6).Select(i => At("Writ", -3500 + i * 1400, 4500, 180))).Append(Waits("Writ"));
+        var b = SB.Create(Open with { MostSquadrons = campaign ? 24 : 0, Ships = ships.ToImmutableArray() }, data, 1, true, true);
+        var admiral = new ComputerAdmiral(0, data.Admirals[(int)AdmiralGrade.Normal], 1);
+        void Lead(int n) { for (int k = 0; k < n; k++) { b.Step(); foreach (var o in admiral.Think(b.View(0))) if (o.Kind == SpaceOrderKind.Field) b.Submit(o); } }
+        Lead(30);
+        Assert.NotEqual(FieldSwitch.On, b.View(0).Ship(9)!.Field!.Switch);
+        b.Ships[3].Hull = 1; b.Ships[3].Shield = 0; Put(b.Ships[3], 0, 5000);
+        for (int k = 0; k < 600 && !b.Ships[3].Gone; k++) Lead(1);
+        Assert.True(b.Ships[3].Gone);
+        Lead(70);
+        Assert.Equal(shuts, b.View(0).Shut);
+        if (ownWaits) Assert.Equal(FieldSwitch.Off, b.View(0).Ship(9)!.Field!.Switch);
+    }
 }

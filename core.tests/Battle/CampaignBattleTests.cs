@@ -102,12 +102,32 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Contains(bond.ObjectId, Start(CampaignFight.Of(Force(big[0], bond, Unit("Mule")), Places), Side.Hand));
     }
 
+    // m7-campaign-battles CB56: a field kept the ninth in the Deep while the eight were destroyed: it flees, and is not in the same battle again the next day; without a jump drive it stays where it is
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(4, false)]
+    public void CB56_WhoWasShutOutFlees(int jumpHits, bool flees)
+    {
+        var dodgers = Enumerable.Range(0, 8).Select(_ => Unit("Dodger")).ToArray(); var ninth = Unit("Dodger", 0, 0.5);
+        ninth.Hits[(int)SpaceSystem.Jump] = jumpHits;
+        var fight = CampaignFight.Of(Force(dodgers.Append(ninth).Append(Unit("Mandate")).Append(Unit("Subpoena")).ToArray()), Places);
+        var b = fight.Battle(); int ninthAt = fight.Ships.ToList().FindIndex(u => u.ObjectId == ninth.ObjectId);
+        Assert.Equal(ShipFate.Waiting, b.Ships[ninthAt].Fate);
+        b.Submit(SpaceOrder.Field(b.Ships.Single(x => x.Class.HasField).Id, FieldSwitch.On));
+        for (int i = 0; i < 60; i++) b.Step();
+        foreach (var x in b.Ships) if (x.Side == 1) x.Gone = true;
+        b.Step();
+        Assert.Equal((0, ShipFate.Waiting), (b.Result!.Winner, b.Ships[ninthAt].Fate));
+        var after = fight.Outcome(b).Units.Items.Single(u => u.Unit == ninth.ObjectId);
+        Assert.Equal((flees, null), (after.Left, after.Loss));
+    }
+
     // m7-campaign-battles CB19: when one of the eight is lost the next one comes in its place, with its damage and its squadrons, and what becomes of it comes back; of those that never came nobody is hurt
     [Fact]
     public void CB19_TheRestComesOutOfTheDeep()
     {
         var dodgers = Enumerable.Range(0, 8).Select(_ => Unit("Dodger")).ToArray(); var ark = Unit("Ark", 0, 0.5); var ox = Unit("Ox", ark.ObjectId); var last = Unit("Mule");
-        var force = Force(dodgers.Append(ark).Append(ox).Append(last).Append(Unit("Mandate")).Append(Unit("Decree")).ToArray()); // about even: nobody runs before one is lost
+        var force = Force(dodgers.Append(ark).Append(ox).Append(last).Append(Unit("Mandate")).Append(Unit("Decree")).Append(Unit("Writ")).ToArray()); // about even: nobody runs before one is lost
         var fight = CampaignFight.Of(force, Places);
         // the Ark is worth more than a Dodger even with half its hull, so it starts and one of them waits
         Assert.Contains(ark.ObjectId, Start(fight, Side.Collective));
@@ -371,7 +391,7 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(3, before.Orders.Count(o => o.Tick == 1 && o.Order.Kind == SpaceOrderKind.Retreat)); Assert.Contains(before.Orders, o => o.Tick == 1 && o.Order.Kind == SpaceOrderKind.Move && o.Order.Ship == before.Head.Guard);
         Assert.All(before.Ended.Ships.Where(s => s.Side == 1 && s.Fate == ShipFate.Left), s => Assert.True(s.Tally.GoneAt >= charged));
         // the same with a Subpoena: its field holds them, so they turn and go for it, with everything that has guns; when it is gone they run again
-        var held = Meet(strong.Append(Unit("Subpoena", 0, 0.2)).ToArray()); int warder = Enumerable.Range(0, held.Ships.Count).Single(i => held.Ships[i].Class.Name == "Subpoena"); var kept = Play(held, 1);
+        var held = Meet(strong.Take(5).Concat(strong.Skip(7)).Append(Unit("Subpoena", 0, 0.1)).ToArray()); int warder = Enumerable.Range(0, held.Ships.Count).Single(i => held.Ships[i].Class.Name == "Subpoena"); var kept = Play(held, 1);
         Assert.Equal(4, kept.Orders.Where(o => o.Order.Kind == SpaceOrderKind.Attack && o.Order.Target == warder).Select(o => o.Order.Ship).Distinct().Count());
         int freed = kept.Ended.Ships[warder].Tally.GoneAt; Assert.True(freed > 0); Assert.Contains(kept.Orders, o => o.Tick >= freed && o.Order.Kind == SpaceOrderKind.Retreat);
         // with squadrons those do it, and the ship they belong to gets most of them home

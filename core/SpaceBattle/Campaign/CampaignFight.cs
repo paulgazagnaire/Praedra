@@ -245,7 +245,7 @@ public sealed partial class CampaignFight
     public CampaignOutcome Outcome(SpaceBattle ended)
     {
         int end = (ended.Result ?? throw new InvalidOperationException("The battle is not over.")).Tick / TicksPerSecond;
-        return Outcome(end, ended.Result.Winner < 0, i => new Ended(ended.Ships[i]), i => ended.Fighters[i].Fate == ShipFate.Destroyed ? ended.Fighters[i].Tally.GoneAt / TicksPerSecond : -1,
+        return Outcome(end, ended.Result.Winner, i => new Ended(ended.Ships[i]), i => ended.Fighters[i].Fate == ShipFate.Destroyed ? ended.Fighters[i].Tally.GoneAt / TicksPerSecond : -1,
             Home ? ended.Wrecks.Select(w => w.ToString()) : Enumerable.Empty<string>()); // what lies in The Shallows because there was no room at home is nothing that this system remembers
     }
 
@@ -256,16 +256,18 @@ public sealed partial class CampaignFight
     }
 
     /// <summary>The same for whoever played it: how long it took, what became of each ship, and in which second each squadron was lost, -1 = it lives.</summary>
-    private CampaignOutcome Outcome(int end, bool drawn, Func<int, Ended> ship, Func<int, int> squadron, IEnumerable<string> wrecks)
+    private CampaignOutcome Outcome(int end, int winner, Func<int, Ended> ship, Func<int, int> squadron, IEnumerable<string> wrecks)
     {
         var after = new SortedDictionary<int, UnitAfter>();
-        for (int i = 0; i < _ships.Length; i++) if (ship(i) is { Fate: not ShipFate.Waiting } then) after[_ships[i].ObjectId] = Ship(_ships[i], then, end, drawn);
-        // the ships that did not come out of the Deep do as the others: where all of those are gone, they are gone too, unless nobody got away; and whoever is to leave leaves
+        for (int i = 0; i < _ships.Length; i++) if (ship(i) is { Fate: not ShipFate.Waiting } then) after[_ships[i].ObjectId] = Ship(_ships[i], then, end, winner < 0);
+        // the ships that did not come out of the Deep do as the others: where all of those are gone, they are gone too, unless nobody got away; and whoever is to leave leaves. Those that a field kept out while
+        // the enemy destroyed all the others flee, if they can: else it would be the same battle again the next day. rule: m7-campaign-battles §More than eight; m7-space-battle §21.6
         var came = _ships.Where(s => after.ContainsKey(s.ObjectId)).Select(s => (s.Side, After: after[s.ObjectId])).ToList();
         foreach (var u in Force.Units.Where(u => u.IsCapital && Data.Has(u.Class.Name) && !after.ContainsKey(u.ObjectId)))
         {
             var own = came.Where(s => s.Side == u.Side).Select(s => s.After).ToList();
-            after[u.ObjectId] = Whole(u, u.Elusive && u.Hits[(int)SpaceSystem.Jump] < SpaceDamage.Broken || own.All(a => a.Loss != null || a.Left) && own.Any(a => a.Left), u.Carrier, end);
+            bool jumps = u.Hits[(int)SpaceSystem.Jump] < SpaceDamage.Broken, beaten = winner == 1 - (int)u.Side && !Force.Trapped[(int)u.Side];
+            after[u.ObjectId] = Whole(u, u.Elusive && jumps || own.All(a => a.Loss != null || a.Left) && (own.Any(a => a.Left) || beaten && jumps), u.Carrier, end);
         }
         var lost = Enumerable.Range(0, _squadrons.Length).Where(i => squadron(i) >= 0).ToDictionary(i => _squadrons[i].ObjectId, squadron); // lookup only
         return Settled(Force, Data, after, lost, end) with { Wrecks = new ValueList<string>(wrecks.ToList()) };
