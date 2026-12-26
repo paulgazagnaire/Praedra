@@ -30,8 +30,8 @@ internal sealed partial class SandTable
             int Hit(SpaceSystem q) => s.Hits.IsDefaultOrEmpty ? 0 : s.Hits[(int)q];
             var m = new Motion { X = s.X * 1000, Y = s.Y * 1000, H = s.Heading };
             _now[i] = Of(i, c.Side, c, m, s.HullMilli < 0 ? c.HullMilli : s.HullMilli, c.ShieldMilli, Hit(SpaceSystem.Engines), Hit(SpaceSystem.Weapons), Hit(SpaceSystem.ShieldGen));
-            _now[i].Luck = Math.Max(10, 100 + (rng.NextInt(-dials.Luck, dials.Luck) + rng.NextInt(-dials.Luck, dials.Luck)) / 2 + (c.Side == 0 ? day : -day) / 2) * (scene.Runs >= 0 ? 100 : dials.FireOf(c)) / 100; // nobody turns away from one that cannot shoot back: there every gun bears. rule: m7-space-battle §34.3
-            _now[i].Waits = scene.Attacker >= 0 && c.Side != scene.Attacker; _now[i].Deep = _now[i].Gone = s.Waits;
+            _now[i].Luck = Math.Max(10, 100 + (rng.NextInt(-dials.Luck, dials.Luck) + rng.NextInt(-dials.Luck, dials.Luck)) / 2 + (c.Side == 0 ? day : -day) / 2) * dials.FireOf(c) / 100;
+            _now[i].Waits = scene.Attacker >= 0 && scene.Runs < 0 && c.Side != scene.Attacker; /* nobody waits for one that only runs */ _now[i].Deep = _now[i].Gone = s.Waits;
             (_now[i].BeamHits, _now[i].JumpHits) = (Hit(SpaceSystem.HoldBeam), Hit(SpaceSystem.Jump));
         }
         _wings = scene.AllSquadrons.Select(q => WingOf(_data[q.Class], q.Carrier)).ToArray();
