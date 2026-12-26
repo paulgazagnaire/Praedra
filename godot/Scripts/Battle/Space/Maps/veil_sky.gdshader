@@ -19,7 +19,7 @@ void fragment() {
 	vec4 g0 = texture(gas_map, q0 * 0.9), g1 = texture(gas_map, q1 * 1.7 + 0.31);
 	vec2 bend = (g0.xy - 0.5) * 0.030;
 	vec4 a = texture(paint_map, uv(q0 + bend)), w = texture(wall_map, uv(q1 + bend * 0.35 + (g1.xy - 0.5) * 0.010));
-	vec3 s = stars(qs * 26.0, px * 26.0, 0.55, 0.9, 1.0, far.z) + stars(qs * 61.0 + 7.3, px * 61.0, 0.5, 0.35, 0.8, far.z) + stars(qs * 9.0 + 3.1, px * 9.0, 0.35, 5.0, 1.5, far.z);
+	float many = far.z * crowd(qs); vec3 s = stars(qs * 26.0, px * 26.0, 0.55, 0.9, 1.0, many) + stars(qs * 61.0 + 7.3, px * 61.0, 0.5, 0.35, 0.8, many) + stars(qs * 9.0 + 3.1, px * 9.0, 0.35, 5.0, 1.5, many);
 	// the hollow: black, with stars, a breath of violet and thin dark threads that all run away from the star
 	vec3 c = vec3(0.0012, 0.0008, 0.0026) + vec3(0.012, 0.005, 0.028) * a.a * a.a * a.a + vec3(0.048, 0.008, 0.024) * a.r * a.r * a.r + s;
 	c += vec3(0.060, 0.42, 0.40) * a.g * a.g * (0.35 + 1.3 * g0.y);

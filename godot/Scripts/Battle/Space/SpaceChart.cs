@@ -56,9 +56,16 @@ public static partial class SpaceChart
         static Color Star(int x, int y, Color c) { uint n = Hash(x * 3 + 1, y * 5 + 2); if (n % 1000 > 2) return c; float how = 0.25f + (n >> 12) % 100 / 160f; return new Color(0.62f * how, 0.70f * how, 0.92f * how); }
     }
 
-    /// <summary>On a big chart: from where the two sides come. Yours always comes from the near end.</summary>
-    public static void Marks(CanvasItem on, Rules.SpaceGround ground, Vector2 mid, float size)
+    /// <summary>On a big chart: from where the two sides come. Yours always comes from the near end. prize: the place that the fight is about, with its dotted ring and its name, as on the field. rule: m7-space-battle §31.9</summary>
+    public static void Marks(CanvasItem on, Rules.SpaceGround ground, Vector2 mid, float size, Rules.GroundMark? prize = null)
     {
+        if (prize is { } at)
+        {
+            float per = size / 2 / ground.RadiusMm, ring = at.ReachMm * per; var p = mid + new Vector2(at.X, -at.Y) * per; int dots = (int)(Mathf.Tau * ring / 8);
+            for (int i = 0; i < dots; i++) { var d = (p + Vector2.FromAngle(i * Mathf.Tau / dots) * ring).Round(); on.DrawRect(new Rect2(d - Vector2.One, new Vector2(2, 2)), Look.Text with { A = 0.8f }); }
+            float wide = Ui.WinFace.GetStringSize(at.Name, HorizontalAlignment.Left, -1, 16).X; var to = new Vector2(p.X - wide / 2, p.Y - ring + 12).Round(); on.DrawRect(new Rect2(to - new Vector2(6, 1), new Vector2(wide + 12, 20)), new Color(0.02f, 0.03f, 0.05f, 0.75f)); // on a dark plate: there may be a rock under it
+            on.DrawString(Ui.WinFace, to + new Vector2(0, Ui.WinFace.GetAscent(16)), at.Name, HorizontalAlignment.Left, -1, 16, new Color(0.93f, 0.95f, 1f));
+        }
         for (int side = 0; side < 2; side++)
         {
             var ink = side == 0 ? Ui.You : Ui.Enemy; var s = ground.Sides[side]; var p = mid + new Vector2(s.X, -s.Y) * (size / 2 / ground.RadiusMm); float up = side == 0 ? -1 : 1; if (p.Y < mid.Y != (side == 1)) up = -up; for (int row = 0; row < 7; row++) on.DrawRect(new Rect2(MathF.Round(p.X) - row * 2 - 1, MathF.Round(p.Y) - up * row * 2, 4 * row + 2, 2), ink);

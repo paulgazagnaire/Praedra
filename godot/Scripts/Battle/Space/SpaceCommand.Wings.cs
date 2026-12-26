@@ -36,7 +36,7 @@ public partial class SpaceCommand
     public float WingsWork => WingButtons().Select(c => c.Works).DefaultIfEmpty(-1).First();
     bool ShutIn(int ship) => _shut.TryGetValue(ship, out int since) && _view.Tick - since >= ShutTicks;
     /// <summary>The enemy these squadrons have been sent at, or -1.</summary>
-    static int StruckBy(IEnumerable<Rules.FighterView> wing) => wing.Where(f => f.Order is { Kind: Rules.SpaceOrderKind.Attack }).Select(f => f.Order.Target).GroupBy(t => t).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).DefaultIfEmpty(-1).First();
+    static int StruckBy(IEnumerable<Rules.FighterView> wing) => wing.Where(f => f.Order is { Kind: Rules.SpaceOrderKind.Attack }).GroupBy(f => f.Order.Target).OrderByDescending(g => g.Count(IsOut)).ThenByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).DefaultIfEmpty(-1).First(); /* most of those that are out: not the ones that take torpedoes aboard */
 
     void LaunchOrHome()
     {
@@ -130,7 +130,7 @@ public partial class SpaceCommand
         TellOpen();
         foreach (int c in _view.Fighters.Where(f => f.Side == Side && f.Carrier >= 0).Select(f => f.Carrier).Distinct().ToArray())
         {
-            var wing = Wing(c).ToArray(); int on = WaitAt(wing); if (_shutBy.TryGetValue(c, out int was) && on < 0 && _view.Ship(was) != null && wing.Where(f => !f.Waits && !f.GoesIn && f.Order is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == was).ToArray() is { Length: > 0 } go) Put(was, $"The {_log.Ships[was].Class}'s shield is down: {Counts1(go)} go{(go.Length == 1 ? "es" : "")} in.", false);
+            var wing = Wing(c).ToArray(); int on = WaitAt(wing); if (_shutBy.TryGetValue(c, out int was) && on < 0 && _view.Ship(was) != null && wing.Where(f => IsOut(f) /* one that takes torpedoes aboard comes later */ && !f.Waits && !f.GoesIn && f.Order is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == was).ToArray() is { Length: > 0 } go) Put(was, $"The {_log.Ships[was].Class}'s shield is down: {Counts1(go)} go{(go.Length == 1 ? "es" : "")} in.", false);
             if (on >= 0) _shutBy[c] = on; else _shutBy.Remove(c);
         }
     }
