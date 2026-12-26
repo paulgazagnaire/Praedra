@@ -21,10 +21,13 @@ public sealed partial class SpaceLog
     public enum End { Flying, Hull, Shield, Bounced, Missed, Rock, Gone, Armour, Engines }
     /// <summary>How a turn ended, by the word the rules use for it. A word this screen does not know yet is drawn as a hit: a new rule never stops the picture.</summary>
     static End Ended(string word) => Enum.TryParse<End>(word, true, out var end) ? end : End.Hull;
-    /// <summary>One shell. Hit: it strikes the hull Along of the length ahead (+) or astern (-) of the middle. If not, it passes Miss metres off its bow (+) or its stern (-).</summary>
-    public readonly record struct Shell(bool Hit, float Along, float Miss);
+    /// <summary>One shell. Hit: it strikes the hull Along of the length ahead (+) or astern (-) of the middle. If not, it passes Miss metres off its bow (+) or its stern (-).
+    /// Marked: on the bare plates of an Edict this one would glance off (order 112).</summary>
+    public readonly record struct Shell(bool Hit, float Along, float Miss, bool Marked = false);
     /// <summary>One turn of one turret and how it ended. Moments in seconds. From, At: which ships (places in Ships). Turned: when the turret began to swing to this target, or less than 0. From is Nobody (-1) when the Hand does not see who fired: then the shell comes into sight at Out.</summary>
-    public sealed class Shot { public int N, From, At, Rock = -1; public float Fired, Lands, Turned = -1, HullLost, ShieldLost; public Gun Gun; public string Mount, Arc; public Vector3 To, RockAt, Out; public Shell[] Shells; public End End; }
+    public sealed class Shot { public int N, From, At, Rock = -1; public float Fired, Lands, Turned = -1, HullLost, ShieldLost; public Gun Gun; public string Mount, Arc; public Vector3 To, RockAt, Out; public Shell[] Shells; public End End; public int Glanced;
+        /// <summary>Whether this shell glanced off the plates: of the marked ones that hit, the last Glanced (a shell that still went into the shield did not).</summary>
+        public bool Glances(int shell) { if (Glanced == 0 || !Shells[shell].Hit || !Shells[shell].Marked) return false; int later = 0; for (int k = shell + 1; k < Shells.Length; k++) if (Shells[k].Hit && Shells[k].Marked) later++; return later < Glanced; } }
     /// <summary>One ship at one tick. Speed is what it moved with during the tick that ends here. Nose and Swing: degrees and degrees a second, to the right positive, 0 = north, never jumping from 360 to 0.
     /// Main and Jet: 0 to 1. Push: where the jets push the ship, in the same degrees as Nose. Seen: who sees it, 1 the Hand, 2 the Collective, 3 both.</summary>
     public readonly record struct Row(bool There, Vector3 At, Vector3 Speed, float Nose, float Swing, float Main, float Jet, float Push, float Hull, float Shield, int Seen);
@@ -47,7 +50,8 @@ public sealed partial class SpaceLog
     /// <summary>Every shot of the battle, in the order they were fired; the shields that failed or came back; the ships that died. Moments in seconds.</summary>
     public readonly List<Shot> Shots = new(); public readonly List<(float At, int Ship, bool Up)> Shields = new(); public readonly List<(float At, int Ship, int Break)> Deaths = new(); /// <summary>What an earlier battle left here (order 108).</summary>
     public readonly List<WreckLook> Wrecks = new(); /// <summary>The ships that left the field by their jump drive, and by ship the moment in which a drive that counts will be done.</summary>
-    public readonly List<(float At, int Ship)> Lefts = new(); public readonly Dictionary<int, float> Jumps = new();
+    public readonly List<(float At, int Ship)> Lefts = new(); public readonly Dictionary<int, float> Jumps = new(); /// <summary>The ships that came out of the Deep in the middle of the battle: when, where, and which way the bow was. rule: m7-space-battle §32</summary>
+    public readonly List<(float At, int Ship, Vector3 Place, float Nose)> Arrivals = new();
     /// <summary>By ship: when its engines were hit and how many hits they have then; with four they are out.</summary>
     public readonly List<(float At, int Ship, int Hits)> Engines = new();
     /// <summary>A Hold beam on its way to a ship, or holding it, or gone.</summary>
@@ -59,7 +63,7 @@ public sealed partial class SpaceLog
     /// <summary>Slugs a second from each close-in gun: a number of the picture, from space-battle.csv.</summary>
     public float SlugRate { get; init; } = 30;
 
-    public static SpaceLog Read(string path)
+    public static SpaceLog Read(string path, float until = float.PositiveInfinity)
     {
         var log = new SpaceLog(); using var file = new StreamReader(path); using var head = JsonDocument.Parse(file.ReadLine() ?? throw new InvalidDataException("empty battle log: " + path)); var h = head.RootElement;
         if (h.GetProperty("log").GetString() != "praedra-space") throw new InvalidDataException("not a log of the space battle: " + path);
@@ -84,7 +88,7 @@ public sealed partial class SpaceLog
         for (string line; (line = file.ReadLine()) != null;)
         {
             if (!line.StartsWith("{\"t\":", StringComparison.Ordinal)) continue;
-            using var doc = JsonDocument.Parse(line); if (doc.RootElement.TryGetProperty("e", out var what)) { log.Happened(what.GetString(), doc.RootElement, place, shots, aims); continue; }
+            using var doc = JsonDocument.Parse(line); if (doc.RootElement.GetProperty("t").GetInt32() * log.Tick > until + 1e-3f) break; if (doc.RootElement.TryGetProperty("e", out var what)) { log.Happened(what.GetString(), doc.RootElement, place, shots, aims); continue; }
             if (!doc.RootElement.TryGetProperty("s", out var all)) continue;
             foreach (var l in rows) l.Add(default);
             foreach (var u in all.EnumerateArray())
@@ -114,10 +118,10 @@ public sealed partial class SpaceLog
             case "fire":
                 if (Who("id") is not (>= 0 and int from) || Who("target") is not (>= 0 and int at)) break;
                 var to = e.GetProperty("to"); var s = new Shot { N = e.GetProperty("n").GetInt32(), From = from, At = at, Fired = t, Lands = e.GetProperty("land").GetInt32() * Tick, Gun = Enum.Parse<Gun>(e.GetProperty("gun").GetString(), true), Mount = e.GetProperty("mount").GetString(), Arc = e.GetProperty("arc").GetString(), To = Back(M(to[0]), M(to[1])) };
-                s.Shells = e.GetProperty("shots").EnumerateArray().Select(q => new Shell(q[0].GetInt32() == 1, q[1].GetInt32() / 1000f, q[2].GetInt32())).ToArray(); if (aims.Remove((from, s.Mount, at), out float turned)) s.Turned = turned;
+                s.Shells = e.GetProperty("shots").EnumerateArray().Select(q => new Shell(q[0].GetInt32() == 1, q[1].GetInt32() / 1000f, q[2].GetInt32(), q.GetArrayLength() > 3 && q[3].GetInt32() == 1)).ToArray(); if (aims.Remove((from, s.Mount, at), out float turned)) s.Turned = turned;
                 shots[s.N] = s; (IsCraft(from) || IsCraft(at) ? WingShots : Shots).Add(s); break;
             case "land":
-                if (!shots.TryGetValue(e.GetProperty("n").GetInt32(), out var l)) break; l.Lands = t; l.End = Ended(e.GetProperty("end").GetString()); l.HullLost = M(e.GetProperty("hull")); l.ShieldLost = M(e.GetProperty("shield"));
+                if (!shots.TryGetValue(e.GetProperty("n").GetInt32(), out var l)) break; l.Lands = t; l.End = Ended(e.GetProperty("end").GetString()); l.HullLost = M(e.GetProperty("hull")); l.ShieldLost = M(e.GetProperty("shield")); l.Glanced = e.TryGetProperty("glanced", out var off) ? off.GetInt32() : 0;
                 if (l.End == End.Rock) { l.Rock = e.GetProperty("rock").GetInt32(); var p = e.GetProperty("at"); l.RockAt = Back(M(p[0]), M(p[1])); } break;
             case "shield": if (Who("id") is >= 0 and int up && !IsCraft(up)) Shields.Add((t, up, e.GetProperty("up").GetInt32() == 1)); break;
             case "system": if (Who("id") is >= 0 and int lame && !IsCraft(lame) && e.GetProperty("what").GetString() == "engines") Engines.Add((t, lame, e.GetProperty("hits").GetInt32())); break;
@@ -128,6 +132,7 @@ public sealed partial class SpaceLog
             case "leaving": if (Who("id") is >= 0 and int stays && e.GetProperty("on").GetInt32() == 0) Jumps.Remove(stays); break;
             case "jump": if (Who("id") is >= 0 and int counts) Jumps[counts] = e.GetProperty("at").GetInt32() * Tick; break;
             case "left": if (Who("id") is >= 0 and int left) Lefts.Add((t, left)); break;
+            case "arrived": if (Who("id") is >= 0 and int comes) { var here = e.GetProperty("at"); Arrivals.Add((t, comes, new Vector3(M(here[0]), 0, -M(here[1])), M(e.GetProperty("h")))); } break;
         }
     }
 }

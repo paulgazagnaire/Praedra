@@ -65,7 +65,7 @@ uniform float cut_deep = 0.0;           // how deep the break is torn (units, Sp
 uniform vec3 moon_ink = vec3(0.0);     // a weak light on the side the sun does not reach, most of it along the edges, and where it comes from (as on built things, space_built)
 uniform vec3 moon_way = vec3(0.0, -1.0, 0.0);
 uniform float bare = 0.0;               // 1: the break is cold; where plates tore, their bare metal shows pale against the black inside
-uniform float cold = 0.0;               // 1: nobody lives here any more: soot has dulled its paint and no edge of it is worn bright, so that no wreck is taken for a ship
+uniform float cold = 0.0;               // 1: nobody lives here any more: ash has greyed its paint and no edge of it is worn bright, so that no wreck is taken for a ship
 uniform float frost = 0.0;              // 1: it has lain here for months; its own air froze on it, most of it round the break
 #endif
 
@@ -185,18 +185,28 @@ void fragment() {
 #ifdef WRECK
 	c *= 0.35 + 0.65 * smoothstep(0.0, 3.5, edge); // burnt black towards the break
 	vec3 embers = texture(steel, p.xy * 0.21 + p.z * 0.17).rgb; // the torn edge: black and burnt, glowing only here and there
-	shine = vec3(6.0, 4.1, 1.9) * glow_edge * (1.0 - smoothstep(0.0, 0.10 + 0.22 * embers.g, edge)) * smoothstep(0.42, 0.66, embers.r); c *= mix(0.12, 1.0, smoothstep(0.1, 1.5 + embers.b, edge));
+	float few = 1.0 - smoothstep(0.30, 0.55, glow_edge), out_of = 1.0 - clamp(glow_edge / 0.34, 0.0, 1.0); // as it cools they go out one by one, and what still glows is bright: all of them pale would be scraps of paper
+	shine = vec3(6.0, 4.1, 1.9) * max(glow_edge, 0.34) * smoothstep(0.0, 0.02, glow_edge) * (1.0 - smoothstep(0.0, 0.10 + 0.22 * embers.g, edge)) * smoothstep(0.42 + 0.17 * few + 0.24 * out_of, 0.66 + 0.06 * few + 0.24 * out_of, embers.r); c *= mix(0.12, 1.0, smoothstep(0.1, 1.5 + embers.b, edge));
 #endif
 #ifdef WAR
+#ifdef WRECK
+	c *= 1.0 - 0.72 * burnt * mix(1.0, 0.12 + 0.75 * smoothstep(0.44, 0.68, 0.62 * A.r + 0.38 * B.g), cold); // once the smoke is gone the soot lies in patches: all of it black, a wreck was a hole in the picture and not a dead ship
+#else
 	c *= 1.0 - 0.72 * burnt;
+#endif
 #ifdef WRECK
 	if (frost > 0.0) { float lies = smoothstep(0.42, 0.72, 0.55 * A.r + 0.35 * B.g + 0.34 * exp(-edge * 0.16) + 0.16 * max(n.y, 0.0) - 0.05); c = mix(c, vec3(0.108, 0.132, 0.156) * (0.6 + 0.8 * B.r), frost * lies * 0.55 * (1.0 - inside)); }
 #endif
 #ifdef WRECK
-	c = mix(c, vec3(0.75, 0.74, 0.72) * dot(c, vec3(0.3, 0.6, 0.1)), 0.85 * cold);
+	c = mix(c, vec3(0.80, 0.75, 0.68) * dot(c, vec3(0.3, 0.6, 0.1)), 0.85 * cold); // grey-brown, whatever colour it had
 	float ends = mix(1.0 - smoothstep(0.10, mix(0.42, 0.12, cut_aside) + 0.35 * A.r * B.g, edge), smoothstep(0.50, 0.80, UV.x), stump) * (1.0 - 0.8 * inside); c = mix(c, vec3(0.33, 0.32, 0.30) * (0.45 + 1.0 * B.r), bare * ends * 0.9); float dull = cold * (1.0 - 0.9 * ends); // soot takes the light, only the torn metal keeps it
 #endif
-	float torn_near = 9.0; soot = smoothstep(0.03, 0.42, opened(p + (A.r - 0.5) * 0.5));
+#ifdef WRECK
+	float ash = cold; // in a cold wreck ash lies over the black of its wounds, and light falls in: ribs and decks show
+#else
+	const float ash = 0.0;
+#endif
+	float torn_near = 9.0; soot = smoothstep(0.03, 0.42, opened(p + (A.r - 0.5) * 0.5)) * (1.0 - 0.45 * ash);
 	for (int i = 0; i < scar_n; i++) { // a torn spot, black, with an edge that glows until it is cold, and soot around it
 		if (scars[i].w <= 0.0 || scar_heat[i].y > 0.0) continue; float d = length(p - scars[i].xyz) / scars[i].w; torn_near = min(torn_near, d); if (d > 1.6) continue;
 		d += (A.r - 0.5) * 0.55 + (B.g - 0.5) * 0.35;
@@ -213,7 +223,7 @@ void fragment() {
 			vec2 deep = q0 - eye2 * 0.30 / max(dot(e3, n), 0.40); // the ribs lie some metres down: they slide under the edge as one flies past
 			float lit = up > 0.05 ? torn_out(base, tx, ty, deep + sun2 * 0.30 / max(up, 0.35)) : 0.0, rib = max(smoothstep(0.085, 0.065, abs(fract(deep.x / 1.15) - 0.5) * 1.15) * step(0.22, h1(vec2(floor(deep.x / 1.15), 4.0))), 0.6 * smoothstep(0.035, 0.025, abs(fract(deep.y / 1.9) - 0.5) * 1.9)) * (1.0 - 0.7 * afar); // few and thick, never a net
 			rimlit = (1.0 - torn_out(base, tx, ty, q0 + sun2 / max(length(sun2), 0.05) * max(0.045, px * 0.8))) * (1.0 - afar) + afar * smoothstep(OPEN + 0.30, OPEN + 0.05, field) * smoothstep(0.02, 0.22, field - opened(p + (tx * sun2.x + ty * sun2.y) / max(length(sun2), 0.05) * 0.5)); rimlit *= gone;
-			c = mix(c, mix(vec3(0.0025), vec3(0.055) * (0.25 + 0.75 * lit), rib), gone); c = mix(c, vec3(0.30, 0.31, 0.32) * (0.6 + 0.8 * B.r), rimlit * 0.85);
+			c = mix(c, mix(vec3(0.0025) + ash * vec3(0.040, 0.037, 0.033) * (0.4 + 1.2 * B.g), vec3(0.055) * (0.25 + 0.75 * lit) * (1.0 + 1.6 * ash), rib), gone); c = mix(c, vec3(0.30, 0.31, 0.32) * (0.6 + 0.8 * B.r), rimlit * 0.85);
 			vec3 low = p - (tx * eye2.x + ty * eye2.y) * 0.45 / max(dot(e3, n), 0.40); shine += vec3(1.7, 1.32, 0.78) * inner * gone * (1.0 - rimlit) * burns_in(low) * smoothstep(0.25, 0.85, 0.65 * texture(steel, deep / 5.0 + 0.41).r + 0.35 * B.g) * (1.0 - 0.9 * rib); // a fire far down in the middle of each: it goes out softly towards the edge, or it looks painted on
 		}
 	}
@@ -238,7 +248,7 @@ void fragment() {
 	vec2 open = relief(p * UNIT, n); open.x = shaded(open.x, max(dot(wn, sun_dir), 0.0)); v_shade *= open.x; // on a slope the relief is a stair: where the sun runs along it, every step would throw its own shadow
 	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * (1.0 - 0.85 * inside) * open.y * open.y * mix(1.0, 0.5 + 0.5 * open.x, smoothstep(0.3, 0.8, n.y)); // on a deck in shadow the ship itself hides a good part of the bright gas
 #if defined(WAR) && defined(WRECK)
-	v_shade *= 1.0 - 0.55 * dull; v_sky *= 1.0 - 0.45 * dull;
+	v_shade *= 1.0 - 0.18 * dull; // the sun still falls on it: about half as bright as a ship that lives
 #endif
 	vec3 to = engine_at - p; float far = length(to);
 	v_sky += engine_light * (engines_on * pow(clamp(1.0 - far / engine_reach, 0.0, 1.0), 1.7) * max(dot(n, to / far), 0.0) * (1.0 - 0.7 * inside) * (1.0 - smoothstep(0.1, 0.8, n.y))); // the roof hardly sees it

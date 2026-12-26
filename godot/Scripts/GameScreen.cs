@@ -105,7 +105,7 @@ public partial class GameScreen : Control
         _fleets.Planned = () => S.PlannedMoves;
         _fleets.NameOf = S.NameOf;   // a fleet renamed today shows its new name at once
         _fleets.Elusive = id => S.Game.State.Fleets.TryGetValue(id, out var ef) && ef.Side == Me && IsElusive(ef);
-        _fleets.EnemyFleets = () => S.Fog.VisibleFleets(S.Player);
+        _fleets.EnemyFleets = () => S.VisibleFleets();
         // pursuits: who is stuck and who is after whom. rule: m7-pursuit §2, §3
         _fleets.Stuck = f => f.Side == Me ? S.HuntOf(f.Id)?.ArrivalDay : null;
         _fleets.StuckThere = at => S.Host.Pursuits.Running.FirstOrDefault(p => p.Side == Me && p.To == at)?.ArrivalDay;

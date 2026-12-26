@@ -21,6 +21,8 @@ public sealed partial record SpaceFleet(ImmutableArray<FleetShip> Ships)
     public const int MostShips = 8;
     /// <summary>The leadership of its Admiral; 0 = one who adds nothing, -1 = it has none. rule: m7-space-battle §28.1</summary>
     public int Leadership { get; init; }
+    /// <summary>A side without a ship, whose squadrons come from the planet: only then may a fleet be empty. rule: m7-campaign-battles §What is a battle</summary>
+    internal bool SquadronsOnly { get; init; }
     public static SpaceFleet Of(params string[] classes) => new(classes.Select(c => new FleetShip(c)).ToImmutableArray());
 
     /// <summary>What a fleet is after a battle, to fight on somewhere else: the ships that are still there, by id, as hurt as they are. rule: m7-space-battle §20.4</summary>
@@ -64,8 +66,14 @@ public sealed partial record SpaceScene
     public bool IsWide => Ground?.IsWide == true;
     /// <summary>The side that was hunted down here: its jump drives are still hot, no ship of it can jump before <see cref="HotUntil"/>. -1 = nobody. rule: m7-pursuit §C4</summary>
     public int HotSide { get; init; } = -1;
-    /// <summary>The first tick in which the jump drives of this side can count down; 0 = from the start. Both sides know it. rule: m7-pursuit §C4</summary>
-    public int HotUntil(int side, SpaceParams p) => side == HotSide ? p.HotDriveTicks : 0;
+    /// <summary>So many squadrons of a side are in the battle at once, the others wait aboard their ships; 0 = all of them are in it. rule: m7-space-battle §32.6</summary>
+    public int MostSquadrons { get; init; }
+    /// <summary>The side that had nothing to hurt an enemy with from the first second: it does not get away by lying there, it must fly to the edge. -1 = nobody. rule: m7-campaign-battles §Alone among enemies</summary>
+    public int Runs { get; init; } = -1;
+    /// <summary>A battle of the campaign: every jump drive has to charge first, whoever leads the ships, and the drive of a ship that leaves can be seen from everywhere. Not in a chase, and not where one side can only run from the first second. rule: m7-campaign-battles §Who runs</summary>
+    public bool Charges { get; init; }
+    /// <summary>The first tick in which the jump drives of this side can count down; 0 = from the start. Both sides know it. rule: m7-pursuit §C4, m7-campaign-battles §Who runs</summary>
+    public int HotUntil(int side, SpaceParams p) => side == HotSide ? p.HotDriveTicks : Charges ? p.ChargeTicks : 0;
     /// <summary>The same for one ship: those of a <see cref="Task"/> wait for their drives as well. rule: m7-space-battle §31.7</summary>
     public int HotUntil(ShipView s, SpaceParams p) => HotUntil(s.Id, s.Side, p);
     internal int HotUntil(int ship, int side, SpaceParams p) => Math.Max(HotUntil(side, p), Task?.Ships.Contains(ship) == true ? Task.Ready : 0);
@@ -88,11 +96,12 @@ public sealed partial record SpaceScene
         SpaceFleet[] fleets = { first, second };
         foreach (var f in fleets)
         {
-            if (f.Ships.Length is 0 or > SpaceFleet.MostShips) throw new ArgumentException($"A fleet has 1 to {SpaceFleet.MostShips} ships, not {f.Ships.Length}.");
+            if (f.Ships.Length > SpaceFleet.MostShips || f.Ships.IsEmpty && !f.SquadronsOnly || fleets.All(e => e.Ships.IsEmpty)) throw new ArgumentException($"A fleet has 1 to {SpaceFleet.MostShips} ships, not {f.Ships.Length}.");
             if (f.Ships.Any(s => data[s.Class].Side != data[f.Ships[0].Class].Side)) throw new ArgumentException("A fleet has ships of one side only.");
         }
-        int firstSide = data[first.Ships[0].Class].Side;
-        if (firstSide == data[second.Ships[0].Class].Side) throw new ArgumentException("The two fleets are of the same side.");
+        // a fleet without a ship is a place for squadrons only. rule: m7-campaign-battles §Who stands where
+        int firstSide = first.Ships.IsEmpty ? 1 - data[second.Ships[0].Class].Side : data[first.Ships[0].Class].Side;
+        if (!second.Ships.IsEmpty && firstSide == data[second.Ships[0].Class].Side) throw new ArgumentException("The two fleets are of the same side.");
         if (attacker is < -1 or > 1) throw new ArgumentException($"The attacker is 0 (the Hand), 1 (the Collective) or -1 (nobody), not {attacker}.");
         var g = Cleared(contact != null ? ground.For(fleets, data) : ground.For(first, second, attacker, data), fleets, data); // rule: m7-space-battle §20.2, §20.3, §32
         var scene = In(g, attacker, firstSide, data) with { Number = number, Contact = contact, Admirals = default(Admirals).With(firstSide, first.Leadership).With(1 - firstSide, second.Leadership) };
@@ -165,6 +174,13 @@ public sealed partial record SpaceScene
         }
     }
 
+    /// <summary>These ships of a side wait in the Deep, the first one comes first. Their numbers come after those of all that start. rule: m7-space-battle §32.1</summary>
+    public SpaceScene WithReserve(int side, IEnumerable<FleetShip> ships, SpaceData data)
+    {
+        int heading = Ships.First(s => data[s.Class].Side == side).Heading;
+        return this with { Ships = Ships.AddRange(ships.Select(s => new SpaceStart(s.Class, 0, 0, heading) { HullMilli = s.HullMilli, Hits = s.Hits, Squadrons = s.Squadrons, Waits = true })) };
+    }
+
     /// <summary>
     /// How far apart the middles of two fleets start, millimetres: so near that the first gun reaches a ship its side sees, as both stand in their line-up, and what the slowest big ship of those who
     /// come flies in <see cref="SpaceParams.StartFlyTicks"/> on top; never less than <see cref="SpaceParams.StartLeastM"/>, with an Edict <see cref="SpaceParams.StartLeastHugeM"/>. rule: m7-space-battle §20.3
@@ -179,6 +195,7 @@ public sealed partial record SpaceScene
     /// <summary>The same without the least distances: what the guns, the eyes and the engines of the two ask for.</summary>
     private static long Meet(SpaceFleet first, SpaceFleet second, int attacker, SpaceData data)
     {
+        if (first.Ships.IsEmpty || second.Ships.IsEmpty) return 0; // squadrons without a ship: there are no guns to meet, and they are fast enough from anywhere. rule: m7-campaign-battles §What is a battle
         var fleets = new[] { first, second }.Select(f => { var c = f.Ships.Select(s => data[s.Class]).ToArray(); return c.Zip(LineUp(c, ScoutAheadM * 1000, false), (k, w) => (C: k, w.Ahead)).ToArray(); }).ToArray();
         // so far ahead of the middle of its own fleet a side hits something: as far as its guns reach and as far as somebody of it sees
         long Hits((SpaceClass C, long Ahead)[] f) => Math.Min(f.Max(s => s.C.LongReachMm + s.Ahead), f.Max(s => s.C.SightMm + s.Ahead));
@@ -279,22 +296,23 @@ public sealed partial record SpaceScene
     private const int BasedInRow = 8;
 
     /// <summary>
-    /// The same battle with squadrons that belong to no ship, those of the planet: in rows behind the middle of their fleet, on the wing; in a chase beside it, for behind it are the others. A
+    /// The same battle with squadrons that belong to no ship, those of the planet: in rows behind the middle of their fleet, on the wing; in a chase beside it, for behind it are the others (<paramref name="near"/>). A
     /// place in a rock is left out. rule: m7-campaign-battles §Who stands where
     /// </summary>
-    internal SpaceScene WithBased(int side, IReadOnlyList<string> squadrons, SpaceData data)
+    internal SpaceScene WithBased(int side, IReadOnlyList<string> squadrons, SpaceData data, bool near)
     {
         if (squadrons.Count == 0) return this;
         var own = Ships.Where(s => data[s.Class].Side == side).ToList();
-        long mx = own.Sum(s => s.X) / own.Count, my = own.Sum(s => s.Y) / own.Count;
-        int heading = own[0].Heading;
+        var start = Ground!.Sides[side == FirstSide ? 0 : 1]; // without a ship of theirs they come from where it would stand
+        long mx = own.Count == 0 ? start.X : own.Sum(s => s.X) / own.Count, my = own.Count == 0 ? start.Y : own.Sum(s => s.Y) / own.Count;
+        int heading = own.Count == 0 ? start.Heading : own[0].Heading;
         var all = Squadrons.ToBuilder();
         int k = 0;
         foreach (string q in squadrons)
             for (int tries = 0; ; tries++, k++)
             {
                 long right = (2 * (k % BasedInRow) - BasedInRow + 1) * BasedAsideM * 500, behind = (BasedBehindM + k / BasedInRow * BasedAsideM) * 1000;
-                var (x, y) = HotSide < 0 ? Off(mx, my, heading, right, -behind) : Off(mx, my, heading, behind, right);
+                var (x, y) = near ? Off(mx, my, heading, behind, right) : Off(mx, my, heading, right, own.Count == 0 ? behind : -behind); // without ships in front of the place: behind it is the edge
                 if (tries < BasedInRow * BasedInRow && Why(data[q], x, y, new(), 0) != NoPlace.None) continue;
                 all.Add(new SquadronStart(q, -1, x, y, heading)); k++;
                 break;

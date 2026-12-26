@@ -1,0 +1,49 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+// More ships than the field takes: the others wait in the Deep and come one by one (rule sheet m7-space-battle §32). One quiet line under the player's list says who waits and who is on the way;
+// the one that comes takes the line and the number of the one that went. An enemy's light is seen by everybody, but nobody says how many more of them there are.
+public partial class SpaceCommand
+{
+    const float WaitHigh = 24; // points: the line under the list
+
+    /// <summary>It is in this battle but has not come out of the Deep yet.</summary>
+    bool StillWaits(int ship) => _view.Scene.Ships[ship].Waits && _log.Arrivals.All(a => a.Ship != ship);
+    /// <summary>The player has seen it come out here, and not since.</summary>
+    bool CameOutHere(Rules.MarkView m) => m.Tick == 0 || _log.Arrivals.Any(a => a.Ship == m.Id && Mathf.IsEqualApprox(a.At, m.Tick * SpaceLog.Tenth));
+
+    readonly List<(float At, int Ship)> _came = new(); // who came out last, for the news: those of one moment share a line
+    /// <summary>A ship has come: its number and its line, and the news.</summary>
+    void Arrived(Rules.ShipArrived a)
+    {
+        bool own = Yours(a.Ship) && !Watching; if (own)
+        {
+            int n = Array.IndexOf(_numbered, a.For); if (n < 0) _numbered = [.. _numbered, a.Ship]; else _numbered[n] = a.Ship;
+            for (int g = 0; g < _groups.Length; g++) if (_groups[g] is { } kept && a.For >= 0 && kept.Contains(a.For)) _groups[g] = kept.Select(i => i == a.For ? a.Ship : i).ToArray(); // whoever led three ships with one key leads three again
+        }
+        _came.RemoveAll(c => _clock - c.At > 1); var with = _came.Where(c => Yours(c.Ship) == Yours(a.Ship)).Select(c => c.Ship).ToArray(); _came.Add((_clock, a.Ship)); if (with.Length > 0) _news.RemoveAll(q => with.Contains(q.Ship) && q.Text == CameOut(with, own)); Put(a.Ship, CameOut([.. with, a.Ship], own), false);
+    }
+    /// <summary>"Your Rake has come out of the Deep. Its number is 3.", "A Rake and a Dodger have come out of the Deep."</summary>
+    string CameOut(int[] ships, bool own)
+    {
+        string who = Counted(ships.Select(i => _log.Ships[i].Class), !own), text = $"{(own ? "Your " + who : Capital(who))} {(ships.Length == 1 ? "has" : "have")} come out of the Deep."; if (!own) return text;
+        var keys = ships.Select(i => Array.IndexOf(_numbered, i)).Where(Answers).Select(n => $"{n + 1}").ToArray(); return keys.Length < ships.Length ? text : keys.Length == 1 ? $"{text} Its number is {keys[0]}." : $"{text} Their numbers are {string.Join(", ", keys[..^1])} and {keys[^1]}.";
+    }
+
+    /// <summary>"2 more wait: Rake, Dodger", when one is on its way "The Rake comes in 14 s, 1 more waits", and while a field shuts the Deep "An enemy field keeps the Rake out"; empty when nobody waits.</summary>
+    public string WhoWaits()
+    {
+        var all = _view.Reserve; if (all.IsDefaultOrEmpty || Over) return ""; string Name(int i) => _log.Ships[i].Class; bool comes = _view.NextAt >= 0; int more = comes ? all.Length - 1 : all.Length; string rest = more == 0 ? "" : $"{more} more {(more == 1 ? "waits" : "wait")}";
+        if (comes && _view.Shut) // the seconds stand still as long as any field is on, one's own too
+        {
+            string kept = $"{(_view.Trapped != null ? "An enemy field" : "Your field")} keeps the {Name(all[0])} out", both = rest == "" ? kept : $"{kept}, {rest}"; return SpacePane.Wide(both) <= FleetWide - 40 ? both : kept;
+        }
+        if (comes) return $"The {Name(all[0])} comes in {Math.Max(1, (_view.NextAt - _view.Tick + 9) / 10)} s{(rest == "" ? "" : ", " + rest)}";
+        string named = $"{rest}: {string.Join(", ", all.Select(Name).GroupBy(c => c).Select(g => g.Count() == 1 ? g.Key : $"{g.Count()} {g.Key}{(g.Key.EndsWith(" II", StringComparison.Ordinal) ? "" : "s")}"))}"; return SpacePane.Wide(named) <= FleetWide - 40 ? named : rest;
+    }
+}
