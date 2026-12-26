@@ -6,16 +6,17 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The checks of order 152, time to decide: --space-trial dying setup=what-the-hand-left seeds=1,2 [part=stops|off|twice|watched] [shots=DIR]
+// The checks of order 152, time to decide: --space-trial dying setup=what-the-hand-left seeds=1,2 [part=stops|off|twice|watched|told] [shots=DIR]
 public partial class SpaceFilm
 {
-    int _asked1;
+    int _asked1, _late1, _quiet1;
     IEnumerable<int> Dyings()
     {
         string part = Opt("part", ""), setup = _c.Setup; var seeds = Opt("seeds", "1").Split(',').Select(ulong.Parse).ToArray(); foreach (ulong seed in seeds)
         {
-            if (part is "" or "stops") foreach (int i in StopsFor(setup, seed)) yield return i; if (part is "off") foreach (int i in NeverStops(setup, seed, true)) yield return i; if (part is "watched") foreach (int i in NeverStops(setup, seed, false)) yield return i; if (part is "" or "twice") foreach (int i in Twice(setup, seed)) yield return i;
+            if (part is "" or "stops") foreach (int i in StopsFor(setup, seed)) yield return i; if (part is "off") foreach (int i in NeverStops(setup, seed, true)) yield return i; if (part is "watched") foreach (int i in NeverStops(setup, seed, false)) yield return i; if (part is "" or "twice") foreach (int i in Twice(setup, seed)) yield return i; if (part is "told" && (_late1 == 0 || _quiet1 == 0)) foreach (int i in Told1(setup, seed)) yield return i; // as many battles as it takes
         }
+        if (part is "told") Check("both were tried", _late1 > 0 && _quiet1 > 0, $"{setup}: {_late1}, {_quiet1}");
         if (part is "" or "stops") Check("a big ship was dying and the battle stopped for it", _asked1 > 0, $"{setup}: {_asked1}"); // a trial in which nothing happens has tried nothing
     }
     readonly Dictionary<int, List<(int Tick, long Hull)>> _left1 = new();
@@ -58,9 +59,27 @@ public partial class SpaceFilm
     /// <summary>Switched off on the "?" page, or in a battle that one only watches: it never stops, and the news says it all the same.</summary>
     IEnumerable<int> NeverStops(string setup, ulong seed, bool off)
     {
-        foreach (int i in Fresh(setup, seed, true, false)) yield return i; _left1.Clear(); _c.StopsForDying = true; if (off) { _c.ToggleControls(); for (int i = 0; i < 3; i++) yield return 0; var box = _c.FindChildren("*", "CheckBox", true, false).OfType<CheckBox>().FirstOrDefault(b => b.Text == "A big ship of yours is dying"); Check("the switch is on the page, and on", box is { ButtonPressed: true }, "it is not"); if (box == null) yield break; foreach (int i in Go(() => box.GetGlobalRect().GetCenter(), 0.2f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; Check("a click turns it off", !box.ButtonPressed, "still on"); foreach (int i in Keep("dying-page")) yield return i; _c.ToggleControls(); yield return 0; } else _c.Watching = true;
-        if (_c.Paused) Hit(Key.Space); var told = new HashSet<int>(); while (View.Result == null && _c.Clock < 480) { yield return 0; if (_c.Paused) { Check("it never stops", false, $"seed {seed}, {_c.Clock:0} s: {_c.WaitsSays}"); Hit(Key.Space); } foreach (int s in Mine().Where(i => Low(i) && !told.Contains(i)).ToArray()) { told.Add(s); if (!off) continue; for (int i = 0; i < 4; i++) yield return 0; if (View.Ship(s) != null) Check("the news says it all the same", _c.News.Any(n => n.StartsWith($"Your {_c.Log.Ships[s].Class} has ")), $"seed {seed}: {string.Join(" / ", _c.News)}"); } }
+        foreach (int i in Fresh(setup, seed, true, false)) yield return i; _left1.Clear(); _c.StopsForDying = true; if (off) { _c.ToggleControls(); for (int i = 0; i < 3; i++) yield return 0; var box = _c.FindChildren("*", "CheckBox", true, false).OfType<CheckBox>().FirstOrDefault(b => b.Text == "A big ship of yours is dying"); Check("the switch is on the page, and on", box is { ButtonPressed: true }, "it is not"); if (box == null) yield break; foreach (int i in Go(() => box.GetGlobalRect().GetCenter(), 0.2f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; Check("a click turns it off", !box.ButtonPressed, "still on"); foreach (int i in Keep("dying-page")) yield return i; _c.ToggleControls(); yield return 0; } else { RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, Watching = true, StopsAtContact = false, StopsForDying = true, ByHand = Dt, Led = true, Seed = seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; }
+        for (int k = 0; k < 3 && _c.Paused; k++) { Hit(Key.Space); yield return 0; yield return 0; yield return 0; } var told = new HashSet<int>(); while (View.Result == null && _c.Clock < 480) { yield return 0; if (_c.Paused) { Check("it never stops", false, $"seed {seed}, {_c.Clock:0} s: {_c.WaitsSays}"); Hit(Key.Space); } foreach (int s in Mine().Where(i => Low(i) && !told.Contains(i)).ToArray()) { told.Add(s); if (!off) continue; for (int i = 0; i < 4; i++) yield return 0; if (View.Ship(s) != null) Check("the news says it all the same", _c.News.Any(n => n.StartsWith($"Your {_c.Log.Ships[s].Class} has ")), $"seed {seed}: {string.Join(" / ", _c.News)}"); } }
         Check("a big ship was dying in it", told.Count > 0, $"seed {seed}"); Check("no stop", _c.DyingStops == 0, $"seed {seed}: {_c.DyingStops}");
+    }
+
+    /// <summary>A ship that was ordered a moment before it falls below a third (found while playing Among the Dead: that Rake was lost without a word): the stop comes five seconds after that order. Ordered again when it is dying already: the player has decided, no stop.</summary>
+    IEnumerable<int> Told1(string setup, ulong seed)
+    {
+        foreach (int i in Fresh(setup, seed, true, false)) yield return i; _left1.Clear(); _c.StopsForDying = true; if (_c.Paused) Hit(Key.Space); var done = new HashSet<int>(); float last = -99; while (View.Result == null && _c.Clock < 330 && done.Count < 4)
+        {
+            yield return 0; if (_c.Paused) { last = _c.Clock; done.UnionWith(_c.DyingOnes); Hit(Key.Space); } int me = Mine().Where(i => !done.Contains(i) && View.Ship(i) is { Class.Small: false } s && s.Hull * 2 < s.Class.HullMilli && _c.OnIt1(i).Length > 0).DefaultIfEmpty(-1).First(); if (me < 0) { foreach (int m in Mine()) Low(m); continue; }
+            string how = $"seed {seed}, {_c.Log.Ships[me].Class}"; bool again = _late1 > _quiet1; float told = -99, low = -1, stop = -1; int stops = _c.DyingStops; done.Add(me); while (View.Ship(me) != null && View.Result == null && _c.Clock < 330) // a stop order every three seconds until it is dying
+            {
+                foreach (int m in Mine()) { bool l = Low(m); if (m == me && l && low < 0) { low = _c.Clock; if (again) foreach (int i in Order()) yield return i; } } if (low < 0 && _c.Clock - told >= 3) foreach (int i in Order()) yield return i; yield return 0;
+                if (_c.DyingStops > stops) { if (_c.DyingOnes.Contains(me)) { stop = _c.Clock; break; } stops = _c.DyingStops; last = _c.Clock; Hit(Key.Space); } if (low >= 0 && _c.Clock - low > 9) break;
+                IEnumerable<int> Order() { told = _c.Clock; if (_c.Chosen.Count != 1 || _c.Chosen[0] != me) foreach (int i in Choose(me)) yield return i; int g = _c.Given; Hit(Key.X); yield return 0; if (_c.Given == g) Check("the order is given", false, how); }
+            }
+            if (low < 0 || stops >= 3) { GD.Print($"     {how}: nothing to see, low at {low:0.0}, stops {stops}"); continue; } if (again) { _quiet1++; Check("ordered when it was dying: no stop", stop < 0, $"{how}: low at {low:0.0}, told {told:0.0}, stop {stop:0.0}"); } else if (View.Ship(me) != null || stop >= 0) { bool hit = _c.OnIt1(me).Length > 0; if (stop < 0 && !hit) continue; _late1++; Check("ordered just before: it stops five seconds after the order", stop >= 0 && stop - told is > 4.9f and < 7 || stop >= 0 && last > told, $"{how}: low at {low:0.0}, told {told:0.0}, stop {stop:0.0}"); }
+            if (stop >= 0) { last = _c.Clock; Hit(Key.Space); yield return 0; }
+        }
+        GD.Print($"     seed {seed}: so far {_late1} stopped a little later, {_quiet1} not at all");
     }
 
     /// <summary>Back up in the middle of a battle: the pointer asks where to, Escape takes it back, pressed twice it goes straight away from the enemy. With the key and with the button.</summary>

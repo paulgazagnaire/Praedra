@@ -43,10 +43,12 @@ public partial class SpaceCommand : Control
 
     /// <summary>For the checks: what is set on every battle before it begins.</summary>
     public static Action<SpaceCommand> Before;
+    /// <summary>A fight that is started by its name alone (--space-battle NAME, and a check with own=1) is led from the side the list gives the player: three of the fourteen are the Collective's, and from the other side one sees them from behind the enemy.</summary>
+    public static bool AsListed;
 
     public override void _Ready()
     {
-        _ahead++; /* no other place is built any more */ if (Filmed == null) Before?.Invoke(this); SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.All;
+        _ahead++; /* no other place is built any more */ if (AsListed && Choice == null && Campaign == null && Chase == null && Filmed == null && Rules.SpaceFight.All(System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data", "design")).FirstOrDefault(f => f.Id == Setup) is { } listed) Side = listed.Side; if (Filmed == null) Before?.Invoke(this); SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.All;
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0; string file = byHand || Filmed != null ? null : Written ?? SpaceRecords.New(Setup);
         _make = () => Task.Run(() =>
         {

@@ -73,6 +73,7 @@ public partial class SpaceLines : Node3D
     }
 
     /// <summary>A word in the game's own letters as a picture with smaller copies of itself, so that it stays clean when it is small on the screen.</summary>
+    const int Dot = 4; /* a dot of the letters in that picture. The slant of the font's own N is three dots high: small and bent it is an H, and the Snare was called Share (the Admiral, 26 December, 13:15) */ static readonly string[] Slanted = ["##...##", "###..##", "###..##", "####.##", "##.#.##", "##.####", "##..###", "##..###", "##...##"];
     static ImageTexture Letters(string text)
     {
         const int Px = 64, High = 80; var size = new Vector2I(Px, 0); var im = Image.CreateEmpty(Px * text.Length + 16, High, false, Image.Format.Rgba8); float at = 4;
@@ -81,6 +82,7 @@ public partial class SpaceLines : Node3D
             float up = f.GetAscent(Px), down = f.GetDescent(Px), line = High / 2f + (up - down) / 2;
             foreach (char ch in text)
             {
+                if (ch == 'N') { for (int y = 0; y < Slanted.Length; y++) for (int x = 0; x < Slanted[y].Length; x++) if (Slanted[y][x] == '#') im.FillRect(new Rect2I((int)at + (x + 1) * Dot, (int)line + (y - Slanted.Length) * Dot, Dot, Dot), Colors.White); at += (Slanted[0].Length + 2) * Dot; continue; }
                 int g = f.GetGlyphIndex(Px, ch, 0); f.RenderGlyph(0, size, g); int page = f.GetGlyphTextureIdx(0, size, g);
                 if (page >= 0) { var sheet = f.GetTextureImage(0, size, page); var rect = f.GetGlyphUVRect(0, size, g); var o = f.GetGlyphOffset(0, size, g); sheet.Convert(Image.Format.Rgba8); im.BlendRect(sheet, new Rect2I((Vector2I)rect.Position, (Vector2I)rect.Size), new Vector2I((int)(at + o.X), (int)(line + o.Y))); }
                 at += f.GetCharSize(ch, Px).X;
