@@ -123,7 +123,7 @@ public partial class Main : Control
     /// (once in 20 playtests; 8 of 8 times in the packed game with <c>--close-check</c>).</summary>
     public override void _ExitTree()
     {
-        if (_args.Contains("--close-check")) GD.Print($"closing at {DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}"); // check-packed.sh counts from here
+        if (_args.Contains("--close-check")) GD.PrintErr($"closing at {DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}"); // check-packed.sh counts from here; an error is written at once, a plain line of the packed game goes down with a process that is killed
         Guard(); GC.Collect(); GC.WaitForPendingFinalizers(); if (_args.Contains("stuck")) System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
     }
 
