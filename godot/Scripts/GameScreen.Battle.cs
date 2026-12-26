@@ -19,7 +19,7 @@ public partial class GameScreen
 
     PanelContainer _battleCard; CampaignFight _battle; CampaignBrief _brief; readonly List<int> _order = new(); /* his ships that wait, the next one first, as he has put them */ List<CampaignFight> _battlesLeft = new(); bool _ranBefore;
     (int Count, int Battles) _wrecks; Texture2D _wreckSign; // the old ones that lie where this battle is fought
-    (SpaceRecord Of, bool Ours)? _left; Task<CampaignOutcome> _admiral; string _admiralDoes = "", _before = "";
+    (SpaceRecord Of, bool Ours)? _left; Task<CampaignOutcome> _admiral; string _admiralDoes = "", _before = "", _kept = "";
     /// <summary>The day waits for an answer.</summary>
     internal bool BattleOpen => _battle != null;
 
@@ -66,6 +66,7 @@ public partial class GameScreen
             if (AtStake(force) is { } most) v.AddChild(ChaseText(most, Ui.Warn));
             Side1(false, brief.Theirs); Side1(true, brief.Own); if (brief.Waiting.Count > 0) v.AddChild(Waiting());
             v.AddChild(ChaseText(Odds(brief), Look.Text)); _likely = null; if (ByHunt(brief)) v.AddChild(_likely = ChaseText("", Look.Text));
+            if (Snare(brief) is { } snare) v.AddChild(ChaseText($"Their {snare} lets no ship jump away until it is destroyed.", Ui.Warn));
             if (_wrecks.Count > 0)
             {
                 var row = Ui.HBox(10); row.AddChild(new TextureRect { Texture = _wreckSign ??= Battle.Space.SpaceChart.Sign().Texture(), StretchMode = TextureRect.StretchModeEnum.KeepCentered, MouseFilter = MouseFilterEnum.Ignore });
@@ -88,7 +89,7 @@ public partial class GameScreen
         }
         if (_left == null) Key("Fight", FightBattle, "You lead your ships yourself (Enter).", true); else if (_left.Value.Ours) Key("Go on", FightBattle, "You lead your ships on from where you left them (Enter).", true);
         Key("Your Admiral", () => LetAdmiral(false), "Your Admiral fights it, and you read what came of it.", says: _foretold != null && !ByHunt(brief) && !busy);
-        if (_left == null && !force.Trapped[(int)Me]) Key("Leave", () => LetAdmiral(true), "Your ships jump away as soon as they can. The enemy shoots until then.");
+        if (_left == null && !force.Trapped[(int)Me]) Key("Leave", () => LetAdmiral(true), Snare(brief) is { } keeper ? $"Your ships run, but none can jump away until their {keeper} is destroyed. The enemy shoots until then." : "Your ships jump away as soon as they can. The enemy shoots until then.");
         v.AddChild(buttons);
         if (busy) v.AddChild(ChaseText(_admiralDoes, Look.Muted)); else if (_battlesLeft.Count > 1) v.AddChild(ChaseText($"{_battlesLeft.Count - 1} more today.", Look.Muted));
         _battleCard.Visible = true; Foretold1(); _battleCard.ResetSize(); PlaceBattle();
@@ -113,6 +114,9 @@ public partial class GameScreen
         long Worth(IEnumerable<BattleUnit> ships) => ships.Sum(u => CampaignFight.Worth(u, _battle.Data)); double r = Worth(b.Own.Concat(b.Waiting)) / (double)Math.Max(1, Worth(b.Theirs));
         return r >= 2.5 ? "You are far stronger." : r >= 1.25 ? "You are stronger." : r > 0.8 ? "An even fight." : r > 0.4 ? "They are stronger." : "They are far stronger.";
     }
+
+    /// <summary>The enemy ship whose field lets nobody jump away, if he knows of one. rule: m7-space-battle §21</summary>
+    string Snare(CampaignBrief b) => b.Theirs.FirstOrDefault(u => _battle.Data[u.Class.Name].HasField)?.Class.Name;
 
     /// <summary>Who has an Admiral, and what that does to the guns; -1 = none, null = nobody has seen. Nobody has one: nothing to say. rule: m7-space-battle §28.1</summary>
     static (string Words, bool Warns) Led(int ours, int? known, int step)
@@ -144,10 +148,12 @@ public partial class GameScreen
     void LetAdmiral(bool leaves)
     {
         if (_battle is not { } fight || _admiral != null) return;
-        var grade = S.Host.Battles.Params.SpaceGrade; int side = (int)Me; _admiralDoes = leaves ? "Your ships are leaving." : "Your Admiral fights.";
+        var grade = S.Host.Battles.Params.SpaceGrade; int side = (int)Me; _admiralDoes = leaves ? "Your ships are leaving." : "Your Admiral fights."; _kept = "";
         Foretell(null); var left = _left is { Ours: true } l ? l.Of : null; var order = _order.ToList(); string file = S.RecordOf(fight); _admiral = Task.Run(() =>
         {
             var his = left == null ? fight.SeenBy(side, order) : fight.AsBegun(side, left); /* as he begins it himself: his ships are the first, and those that wait come as he has said */ var b = left == null ? his.Fight(grade, leaves ? side : -1) : his.Finish(left.Again(Battle.Space.SpaceRecords.Design, his.Data), grade);
+            // he told them to leave, and they are lost: the report says why
+            if (leaves && b.Ships.Any(s => s.Side == side && s.Fate == ShipFate.Destroyed) && b.Ships.FirstOrDefault(s => s.Side != side && s.Class.HasField) is { } snare) _kept = $"Your ships tried to leave. Their {snare.Class.Name} let none of them jump away while it lived.";
             Battle.Space.SpaceRecords.Write(b, null, file); return his.Outcome(b);
         });
         BuildBattle();
@@ -155,7 +161,7 @@ public partial class GameScreen
 
     void Answered(CampaignFight fight, CampaignOutcome outcome, bool seen)
     {
-        _before = Came(fight, outcome); _battlesLeft.Remove(fight); S.Decided(fight, outcome, seen, _battlesLeft.Count > 0); if (_battlesLeft.Count > 0) Autosave(); _view.NamedSystem = -1; NextBattle();
+        _before = Came(fight, outcome); _battlesLeft.Remove(fight); S.Decided(fight, outcome, seen, _battlesLeft.Count > 0, _kept); _kept = ""; if (_battlesLeft.Count > 0) Autosave(); _view.NamedSystem = -1; NextBattle();
     }
 
     /// <summary>He wants to look at a battle that is over: the file of it, and where it was.</summary>

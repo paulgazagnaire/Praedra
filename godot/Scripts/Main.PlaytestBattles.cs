@@ -137,8 +137,11 @@ public partial class Main
         Leave();
 
         // nothing to hurt them with: it is about who gets away
-        Meet(free[7], "Bond,Writ", "Rake,Wasp"); Gs.PlayDay(); led = Card().Replace("\n", " / "); told = Gs.PlayForecast(); GD.Print("  card: " + led + " / " + told);
-        Expect(Gs.BattleOpen && led.Contains("can only run.") && told != null && (told.StartsWith("You are likely to lose ", StringComparison.Ordinal) || told == "They are likely to get away."), "ships without a gun: how many get away: " + told); Leave();
+        Meet(free[7], "Bond,Writ", "Rake,Snare"); Gs.PlayDay(); led = Card().Replace("\n", " / "); told = Gs.PlayForecast(); GD.Print("  card: " + led + " / " + told);
+        Expect(Gs.BattleOpen && led.Contains("can only run.") && told != null && (told.StartsWith("You are likely to lose ", StringComparison.Ordinal) || told == "They are likely to get away."), "ships without a gun: how many get away: " + told);
+        // and with an enemy there whose field lets nobody go, the card and the report say so. rule: m7-space-battle §21
+        Expect(led.Contains("Their Snare lets no ship jump away until it is destroyed."), "the card says who keeps them there: " + led); int then = Gs.S.Messages.Count; if (Gs.Click("Leave")) Gs.PlayAdmiral();
+        string report = Gs.S.Messages.Skip(then).LastOrDefault(m => m.Title == $"Battle at {free[7]}")?.Detail ?? ""; Expect(report.Contains("Your ships tried to leave. Their Snare let none of them jump away while it lived."), "and the report why they are lost: " + report.Replace("\n", " / ")); Leave();
         UiSettings.AskBattles = BattleAsk.WhenItMatters;
     }
 }
