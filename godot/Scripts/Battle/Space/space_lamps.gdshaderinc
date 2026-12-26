@@ -4,6 +4,8 @@
 uniform float lamps[8];                 // how bright the lamps of each eighth of the ship are, from bow to stern (the same as in space_lit)
 uniform float lamps_half = 1.0;         // half its length (units)
 uniform float windows = 0.0;            // 0 none (small ships, fighters), 1 the Hand's, 2 the Collective's
+uniform vec3 asleep = vec3(1.0, 1.0, 0.0); // whole pieces of a hull without a window: how long and how high one is (units) and how many of 1 are dark
+uniform vec2 outer = vec2(1000.0, 1.0);  // from how far off the middle (units) a hull has fewer windows, and how many of 1 it keeps there
 uniform float hull_left = 1.0;          // the share of the decks that still have light
 uniform vec4 flood_at[4];               // where a floodlight hangs over the plates (units, in the ship) and how far it reaches
 uniform int flood_n = 0;
@@ -26,6 +28,7 @@ vec3 panes(vec2 q, float s, float px, float face, float much) {
 }
 // From far away a window would be smaller than a pixel and flicker: there are fewer and larger ones then, two sizes at a time that fade into one another.
 vec3 windows_on(vec2 q, float px, float face, float much) {
+	if (asleep.z > 0.0 && lh(floor(q / asleep.xy + 0.37) + face) < asleep.z) return vec3(0.0);
 	float l = log2(max(px / 0.045, 1.0)), a = floor(l), b = smoothstep(0.35, 0.65, l - a); vec3 c = b < 1.0 ? panes(q, exp2(a), px, face, much) * (1.0 - b) : vec3(0.0); return b > 0.0 ? c + panes(q, exp2(a + 1.0), px, face, much) * b : c;
 }
 // What its own floodlights throw onto a plate, and what falls out of its hangars. inside: how deep in a hangar this place lies.

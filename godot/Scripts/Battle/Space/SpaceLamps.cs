@@ -17,18 +17,28 @@ public static class SpaceLamps
     /// <summary>For the stills: off, to compare the look and the price.</summary>
     public static bool On = true;
 
+    /// <summary>The four models Paul approved as they are. They keep to the lamps of their model until he has said yes to more (the Admiral, 2026-12-26 05:19 Paris).</summary>
+    static readonly string[] Approved = ["Mandate", "Writ", "Rake", "Wasp"];
+    /// <summary>For the stills that he judges by: lights on those four too.</summary>
+    public static bool Four;
+    public static bool Has(SpaceShips.Kind k) => On && !k.Fighter && (Four || !Approved.Contains(k.Name));
+
     /// <summary>The Hand's lamps are cold, the Collective's warm; neither is ever near the orange or the blue of the sides.</summary>
     public static Vector3 White(bool hand) => hand ? new(0.80f, 0.94f, 1.08f) : new(1.12f, 0.90f, 0.60f);
 
     /// <summary>What the hull's shader has to know of them. Set on the ship's own material: Godot copies only what the shader without a battle knows.</summary>
     public static void Fit(SpaceShips.Kind k, ShaderMaterial hull)
     {
-        if (k.Fighter || !On) return; const float U = SpaceLook.Unit; bool big = k.Length >= Small; hull.Put("lamps_half", k.Length / U / 2); hull.Put("windows", !big ? 0f : k.Hand ? 1f : 2f); hull.Put("hull_left", 1f);
+        if (!Has(k)) return; const float U = SpaceLook.Unit; bool big = k.Length >= Small; hull.Put("lamps_half", k.Length / U / 2); hull.Put("windows", !big ? 0f : k.Hand ? 1f : 2f); hull.Put("hull_left", 1f);
+        if (Asleep(k) is var dark and > 0) hull.Put("asleep", new Vector3(k.Length / 7.5f / U, 34 / U, dark)); if (k.Name == "Edict") hull.Put("outer", new Vector2(k.Size.X * 0.38f / U, 0.62f)); // its long smooth sides would be sewn with them, one row into the next
         var floods = new Vector4[4]; int n = 0; if (big) foreach (var (at, reach) in Floods(k)) floods[n++] = new Vector4(at.X, at.Y, at.Z, reach) / U;
         hull.Put("flood_at", floods); hull.Put("flood_n", n); var doors = new Vector4[6]; n = 0; float far = Math.Clamp(k.Length * 0.11f, 45, 170);
         foreach (var (at, way) in k.Doors.Take(6)) doors[n++] = new Vector4(at.X - way.X * 12, at.Y - way.Y * 12 + 6, at.Z - way.Z * 12, far) / U;
         hull.Put("door_at", doors); hull.Put("door_n", n); hull.Put("lamp_white", White(k.Hand) * (4.5f * k.SunStrength));
     }
+
+    /// <summary>How much of a hull lies dark in whole pieces: the long smooth ones, where the windows would stand in full rows from end to end. A Decree breaks its rows by itself.</summary>
+    static float Asleep(SpaceShips.Kind k) => k.Name switch { "Subpoena" => 0.5f, "Statute" or "Warrant" or "Injunction" or "Mandate II" => 0.4f, _ => 0 };
 
     /// <summary>On masts over the plates: one near the bow, where the name stands, one amidships and one before the stern, on alternate sides. The Collective's stand where somebody found room for them.</summary>
     static (Vector3 At, float Reach)[] Floods(SpaceShips.Kind k) { lock (_floods) return _floods.TryGetValue(k.Name, out var known) ? known : _floods[k.Name] = Masts(k).ToArray(); }
@@ -54,7 +64,7 @@ public partial class SpaceScene
     /// <summary>Its own lamps go with the sections of the model's lamps (_lampsOn, already worked out), its windows deck by deck with its hull. The Hand's lamp at the stern goes on and off once in two seconds, the same on all its ships; the Collective's each as it likes.</summary>
     void Lamps(SpaceShip s, float t, float shown, float hull, float dying)
     {
-        s.Hull.Put("lamps", _lampsOn); s.Hull.Put("hull_left", dying >= 0 ? 0.4f : 0.12f + 0.88f * Math.Clamp(hull / 0.9f, 0, 1)); if (s.Kind.Fighter || !SpaceLamps.On) return;
+        s.Hull.Put("lamps", _lampsOn); s.Hull.Put("hull_left", dying >= 0 ? 0.4f : 0.12f + 0.88f * Math.Clamp(hull / 0.9f, 0, 1)); if (!SpaceLamps.Has(s.Kind)) return;
         var ends = SpaceLamps.Ends(s.Kind); var white = SpaceLamps.White(s.Kind.Hand); float big = Math.Max(1, Metre * 0.75f) * Math.Clamp(s.Long / 900, 0.8f, 1.6f);
         for (int i = 0; i < 2; i++)
         {
