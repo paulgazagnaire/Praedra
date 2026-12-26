@@ -415,7 +415,7 @@ public sealed partial class SpaceBattle
             if (RockBetween(v.FromX, v.FromY, spot.X, spot.Y) is { } r) { rock = r.Rock; atX = r.X; atY = r.Y; by.Tally.TakenByRock++; continue; }
             hits++;
             var (sh, hu, off) = t.Squadron != null ? SpaceDamage.StrikeFighter(w, v.Damage, Data.Params.DamagePercent * Data.Params.SquadronHarmPercent / 100, by.Class.Maneuver, t.Class, t.Shield)
-                : SpaceDamage.Strike(w, v.Damage, Data.Params.DamagePercent, t.Class, open ? 0 : t.Shield);
+                : SpaceDamage.Strike(w, v.Damage, SpaceDamage.Percent(Data.Params, v.Gun), t.Class, open ? 0 : t.Shield);
             if (off) { bounced++; by.Tally.Bounced++; continue; }
             if (sh > 0) { t.Shield -= sh; shield += sh; if (t.Shield == 0) { by.Tally.ShieldsBroken++; _shieldBy[t.Id] = by.Id; Tell(new ShieldChanged(Tick, t.Id, false), Seers(t)); } }
             if (w.Light && t.Class.Armoured)

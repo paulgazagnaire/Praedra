@@ -616,7 +616,7 @@ public sealed partial class SpaceBattle
                     sum += b.Shells * SpaceDamage.AtFighter(Data.Weapon(b.Gun), b.ShotMilli, ship.Maneuver, f) * Data.Weapon(b.Gun).HitMilli[(int)f.Size] / 1000 * SecondTicks / b.ReloadTicks;
             most = Math.Max(most, sum);
         }
-        return most == 0 ? -1 : (int)((f.HullMilli + f.ShieldMilli) * SecondTicks / most);
+        return most == 0 ? -1 : (int)((f.HullMilli + f.ShieldMilli) * SecondTicks / Math.Max(1, SpaceDamage.Dialled(Data, most)));
     }
 
     /// <summary>The part of the state number that squadrons add. rule: m7-space-battle §17.1</summary>
