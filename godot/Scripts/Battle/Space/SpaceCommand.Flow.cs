@@ -10,14 +10,14 @@ namespace PraedraViewer.Battle.Space;
 // its way follows it and gets exact a moment later. Whatever an answer changes, bow, way, wedges, lines of fire, glides there. What needs a quiet hand to be read, the reach of the guns and what the ship sees, steps back while the pointer runs.
 public partial class SpaceCommand
 {
-    const int Samples = 128; const float Waits1 = 0.3f, Keeps0 = 0.4f, Eases = 15, MostTurn = 400, MostHop = 5, Returns = 30, Fast = 700, Slow1 = 250, Tenth1 = 0.1f; // points of a way that is drawn; seconds a ghost waits for its first answer; so long one that was gone is still the same; how fast things glide (a fifth of a second); degrees a second; ship's lengths a second; how fast it comes back from beside a ship to the pointer; pixels a second at which the pointer runs, and below which it is quiet; over so many seconds
+    const int Samples = 128; const float Waits1 = 0.3f, Waits2 = 1, Keeps0 = 0.4f, Eases = 15, MostTurn = 400, MostHop = 5, Returns = 30, Fast = 700, Slow1 = 250, Tenth1 = 0.1f, Quiet1 = 0.12f; // points of a way that is drawn; seconds a ghost stays with the pointer when the answer has no place for it, and when there is no answer yet; so long one that was gone is still the same; how fast things glide (a fifth of a second); degrees a second; ship's lengths a second; how fast it comes back from beside a ship to the pointer; pixels a second at which the pointer runs, and below which it is quiet; over so many seconds
     sealed class Flow
     {
         public long Picture = -9; public Vector3 Off, Push, At, Hand; public float Nose, Sees, Waits; public bool Nosed, Laid, Bound, Left, Comes; public float Seen = -9; public IReadOnlyList<(long X, long Y)> Sight; public Vector3 SightFrom;
         public readonly Vector3[] Bows = new Vector3[Samples], Drawn = new Vector3[Samples], Want = new Vector3[Samples]; public readonly float[] Burns = new float[Samples], Burnt = new float[Samples]; public Rules.Plan Of; public int From; // how far the way swings out from the straight line, at so many places; where its engines burn
         public readonly float[] Arcs = new float[4]; public readonly Dictionary<int, (Rules.FireLine Line, float Lit)> Lines = new();
     }
-    readonly Dictionary<int, Flow> _flows = new(); float _calm = 1, _calmTo = 1; readonly Queue<(float Far, float Dt)> _trail = new(); Vector2 _wasAt = new(-1, -1); Vector3 _snugBy;
+    readonly Dictionary<int, Flow> _flows = new(); float _calm = 1, _calmTo = 1, _slowFor; readonly Queue<(float Far, float Dt)> _trail = new(); Vector2 _wasAt = new(-1, -1); Vector3 _snugBy;
     static float Along(Vector3 way) => Mathf.RadToDeg(MathF.Atan2(way.X, -way.Z));
     float Glide(float by = Eases) => 1 - MathF.Exp(-_step * by);
 
@@ -32,7 +32,7 @@ public partial class SpaceCommand
     void Calms(float dt)
     {
         if (dt <= 0) return; _trail.Enqueue((_wasAt.X < 0 ? 0 : _mouse.DistanceTo(_wasAt) / Tall, dt)); _wasAt = _mouse; while (_trail.Count > 1 && _trail.Sum(s => s.Dt) - _trail.Peek().Dt > Tenth1 - dt / 2) _trail.Dequeue(); // a trackpad does not move the pointer in every picture: the way of a tenth of a second counts, and a little faster or slower changes nothing, else the rings flicker (the critic, 26 December)
-        float to = 1 - Mathf.SmoothStep(Slow1, Fast, _trail.Sum(s => s.Far) / _trail.Sum(s => s.Dt)); if (to <= 0 || to >= 1 || Math.Abs(to - _calmTo) > 0.15f) _calmTo = to; _calm = Mathf.MoveToward(_calm, _calmTo, dt * (_calmTo < _calm ? 10 : 5));
+        float to = 1 - Mathf.SmoothStep(Slow1, Fast, _trail.Sum(s => s.Far) / _trail.Sum(s => s.Dt)); if (to < _calmTo && (to <= 0 || _calmTo - to > 0.15f)) (_calmTo, _slowFor) = (to, 0); else if (to > _calmTo && (to >= 1 || to - _calmTo > 0.15f)) { if ((_slowFor += dt) > Quiet1) _calmTo = to; } else _slowFor = 0; /* they step back at once and come up when the hand has been slower for a moment: one stroke of an uneven hand is one stepping back, not three */ _calm = Mathf.MoveToward(_calm, _calmTo, dt * (_calmTo < _calm ? 10 : 5));
     }
 
     /// <summary>
@@ -41,7 +41,7 @@ public partial class SpaceCommand
     (int, Vector3, float)? Ghost(Rules.SpaceOrder o)
     {
         var way = _shown?.Ways.FirstOrDefault(w => w.Order.Ship == o.Ship && w.Plan != null); if (o.Kind == Rules.SpaceOrderKind.Retreat && way is not { Ahead: 0 }) return null; bool bound = !o.Points.IsEmpty && o.Kind != Rules.SpaceOrderKind.Retreat;
-        if (!_flows.TryGetValue(o.Ship, out var f)) _flows[o.Ship] = f = new Flow(); bool fresh = _real - f.Seen > Keeps0; if (!bound && way == null && (fresh || (f.Waits += _calm < 0.5f ? 0 : _step) > Waits1)) return null; /* while the pointer runs it only crosses that ship */ f.Picture = Engine.GetFramesDrawn(); f.Seen = _real; var pointer = Ground(_mouse); float most = _s.Ships[o.Ship].Long * MostHop * _step;
+        if (!_flows.TryGetValue(o.Ship, out var f)) _flows[o.Ship] = f = new Flow(); bool fresh = _real - f.Seen > Keeps0; if (!bound && way == null && (fresh || (f.Waits += _calm < 0.5f ? 0 : _step) > (_shown == null ? Waits2 : Waits1))) return null; /* while the pointer runs it only crosses that ship */ f.Picture = Engine.GetFramesDrawn(); f.Seen = _real; var pointer = Ground(_mouse); float most = _s.Ships[o.Ship].Long * MostHop * _step;
         if (bound)
         {
             var goal = SpaceLog.Place(o.Points[^1].X, o.Points[^1].Y); var snug = _want.Length == 1 ? _snugBy : Vector3.Zero; var hand = goal - snug; if (!fresh && !f.Bound) { f.Off = f.At - hand; f.Comes = f.Left; } f.Left = false; f.Waits = 0;

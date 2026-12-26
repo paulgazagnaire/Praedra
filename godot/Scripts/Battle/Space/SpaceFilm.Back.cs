@@ -41,8 +41,41 @@ public partial class SpaceFilm
         {
             foreach (int i in Choose(own)) yield return i; if (!_c.Paused) Hit(Key.Space); var p = FreeSpot(); foreach (int i in Go(() => p, 0.3f)) yield return i; foreach (int i in Wait(1.2f)) yield return i; string says = _c.TagSays; GD.Print($"     after {k} orders: \"{says}\""); if (k < 3) { Check("at a stop it says how to send a ship", says.StartsWith("Two-finger tap it goes there") || says.Contains("form"), $"after {k} orders: \"{says}\""); foreach (int i in Wait(3)) yield return i; Check("and it stays while the pointer rests", _c.TagShows, $"after {k} orders"); } else Check("after three orders it is short", !says.StartsWith("Two-finger"), says); if (k == 0) foreach (int i in Keep("first-how")) yield return i;
             foreach (int i in Click(MouseButton.Left)) yield return i; yield return 0; if (k < 3) { Check("one finger keeps the ship and says how", _c.Chosen.Contains(own) && _c.TagSays.StartsWith("Two fingers:"), $"after {k}: {_c.Chosen.Count} chosen, \"{_c.TagSays}\""); if (k == 0) foreach (int i in Keep("first-one-finger")) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; yield return 0; }
-            Check("and is let go with the next one", _c.Chosen.Count == 0, $"after {k}: {_c.Chosen.Count}"); foreach (int i in Choose(own)) yield return i; foreach (int i in Wait(2.6f)) yield return i; int before = _c.Given; foreach (int i in Click(MouseButton.Right)) yield return i; yield return 0; Check("two fingers send it", _c.Given == before + 1, $"after {k}: {_c.Given - before}"); Hit(Key.Space); foreach (int i in Wait(2)) yield return i; Hit(Key.Space); yield return 0; yield return 0;
+            Check("and is let go with the next one", _c.Chosen.Count == 0, $"after {k}: {_c.Chosen.Count}"); foreach (int i in Choose(own)) yield return i; foreach (int i in Wait(2.6f)) yield return i; int before = _c.Given; foreach (int i in Click(MouseButton.Right)) yield return i; yield return 0; Check("two fingers send it", _c.Given == before + 1, $"after {k}: {_c.Given - before}"); foreach (int i in Wait(1)) yield return i; if (k < 2) Check("and then it says how time goes on", _c.TagSays.StartsWith("Space bar"), $"after {k + 1} orders: \"{_c.TagSays}\""); Hit(Key.Space); foreach (int i in Wait(2)) yield return i; Hit(Key.Space); yield return 0; yield return 0;
         }
+    }
+    /// <summary>--space-trial first part=tag (the critic): the words at the pointer stay on their side of it while the hand goes about its ships as a hand does, they do not hop round it; and one order for all his ships is one order learnt, not five.</summary>
+    IEnumerable<int> Tagged()
+    {
+        while (_c.Opening) { Hit(Key.Space); yield return 0; } if (!_c.Paused) Hit(Key.Space); foreach (int i in Wait(0.5f)) yield return i; int own = Mine().First(); foreach (int i in Choose(own)) yield return i;
+        int hops = 0, sides = 0, pictures = 0, unseen = 0; bool glides = false; float most = 0, whole = 0; Vector2 was = new(9999, 0); string where = ""; for (int n = 0; n < 24; n++)
+        {
+            int ship = Mine().ElementAt(n % Mine().Count()); Vector2 p = default; for (int k = 0; k < 50; k++) { p = Spot(ship) + new Vector2(Any(-190, 190), Any(-140, 130)); if (Clear(p)) break; } if (!Clear(p)) continue;
+            var hand = Go(() => p, Any(0.4f, 1.1f)).Concat(Wait(0.35f)); foreach (int i in hand)
+            {
+                yield return i; pictures++; if (!_c.TagShows) { unseen++; was = new(9999, 0); continue; } var off = _c.TagOff; if (was.X < 9000 && off.DistanceTo(was) is > 12 and var hop) { if (!glides) sides++; glides = true; hops++; whole += hop; most = Math.Max(most, hop); if (where.Length < 700) where += $" {n}:{was:0}->{off:0} calm {_c.Calm:0.00};"; } else glides = false; was = off;
+            }
+        }
+        GD.Print($"TAG {pictures} pictures, {pictures * Dt:0} s of a hand among his ships: the words change sides {sides} times, in {hops} pictures, {whole / Math.Max(1, hops):0} pixels in one picture, {most:0} at most, not shown in {unseen};{where}"); Check("the words glide round the pointer, they do not hop", most < 90 * Dt * 60, $"{most:0} pixels in one picture of {Dt * 1000:0} ms");
+        foreach (float often in new[] { 1, 0.6f }) foreach (int i in Restless(own, often)) yield return i;
+        GD.Print($"TAG orders learnt before: {SpaceCommand.SentSoFar}, ships {Mine().Count()}"); _ctrl = true; Hit(Key.A); _ctrl = false; foreach (int i in Wait(0.3f)) yield return i; var q = FreeSpot(); foreach (int i in Go(() => q, 0.3f)) yield return i; foreach (int i in Wait(1)) yield return i; string says = _c.TagSays; foreach (int i in Click(MouseButton.Right)) yield return i; yield return 0; yield return 0;
+        q = FreeSpot(); foreach (int i in Go(() => q, 0.3f)) yield return i; foreach (int i in Wait(1)) yield return i; GD.Print($"TAG {_c.Chosen.Count} ships, one tap: orders learnt {SpaceCommand.SentSoFar}; the words before \"{says}\", after \"{_c.TagSays}\""); Check("one tap is one order learnt", SpaceCommand.SentSoFar == 1, $"{SpaceCommand.SentSoFar}");
+    }
+    /// <summary>The critic's hand: quick and slow strokes among his ships and stops between them, with events that come when they like. Where is the ghost, does its way go out, do the rings flicker?</summary>
+    IEnumerable<int> Restless(int own, float events)
+    {
+        int pictures = 0, off60 = 0, dark = 0, gone = 0, flips = 0, moves = 0; float worst = 0, bow = 0, hop = 0, calm = 1, dir = 0; string where = ""; var sent = new Queue<Vector2>(); (Vector3 At, float Nose) was = default; Vector3 hand = default; float length = View.Ship(own).Class.LengthMm / 1000f;
+        for (int n = 0; n < 24; n++)
+        {
+            int ship = Mine().ElementAt(n % Mine().Count()); Vector2 p = default; for (int k = 0; k < 50; k++) { p = Spot(ship) + new Vector2(Any(-190, 190), Any(-140, 130)); if (Clear(p)) break; } if (!Clear(p)) continue; var a = _at; int steps = (int)(Any(0.25f, 1.1f) / Dt);
+            for (int k = 1; k < steps + 15; k++)
+            {
+                var at = a.Lerp(p, Mathf.SmoothStep(0, 1, Math.Min(1, k / (float)steps))); if (Any(0, 1) < events || k == steps) { Send(new InputEventMouseMotion { Position = Window(at), GlobalPosition = Window(at), Relative = Window(at - _at) }); _at = at; } sent.Enqueue(_at); yield return 0; if (sent.Count < 2) continue; var now = _c.FieldAt(sent.Dequeue()); pictures++;
+                float c = _c.Calm, d = c - calm; if (Math.Abs(d) > 0.02f) { if (dir != 0 && Math.Sign(d) != Math.Sign(dir)) flips++; dir = d; } calm = c; var g = _c.GhostNow; if (!_c.Placing.StartsWith("Move") && !_c.Placing.StartsWith("Escort")) { was = default; continue; } if (g == default) { gone++; was = default; continue; } if (_c.WayLit < 0.1f) dark++;
+                if (_c.Placing.StartsWith("Move")) { moves++; float o = g.At.DistanceTo(now); if (o > 60) off60++; if (o > worst) { worst = o; where = $"stroke {n}, picture {k} of {steps}, calm {c:0.00}"; } } if (was != default) { bow = Math.Max(bow, Math.Abs(Mathf.RadToDeg(Mathf.AngleDifference(Mathf.DegToRad(was.Nose), Mathf.DegToRad(g.Nose)))) / Dt); hop = Math.Max(hop, g.At.DistanceTo(was.At) - now.DistanceTo(hand)); } (was, hand) = (g, now);
+            }
+        }
+        GD.Print($"TAG restless hand, an event in {events * 100:0} of 100 pictures, {pictures} pictures, {moves} of them a move, a ship of {length:0} m: the ghost over 60 m off in {off60}, {worst:0} m at most ({where}); {hop:0} m in one picture, bow {bow:0} degrees a second, gone in {gone}, its way dark in {dark}, the rings turn round between brighter and darker {flips} times ({flips / (pictures * Dt):0.0} a second)");
     }
     Rect2 HullBox(int ship) { var s = _c.Scene.Ships[ship]; var (at, bow) = (Spot(ship), s.Long / 2 / (_c.Eye.Across / Size.X)); return new Rect2(at - new Vector2(bow, bow * 0.6f), new Vector2(bow, bow * 0.6f) * 2); }
 }
