@@ -51,11 +51,12 @@ public sealed class SpaceLeaders
         return r.Reason is SpaceEndReason.Left or SpaceEndReason.Helpless ? AdmiralMoment.Spared : null;
     }
 
+    /// <summary>The lines of everybody who may hold the Admiral's post in the campaign; the Commanders of old may too. rule: m7-space-battle §28.5, m5-characters-and-talent §Posts (Commander merged into Admiral)</summary>
     /// <param name="dataDir">The folder that holds <c>classic</c> and <c>design</c>.</param>
     public static SpaceLeaders Load(string dataDir)
     {
         string design = Path.Combine(dataDir, "design");
-        var people = CharacterData.Load(Path.Combine(dataDir, "classic"), design).All.Where(c => c.CanAdmiral).ToDictionary(c => c.ShownName, StringComparer.Ordinal);
+        var people = CharacterData.Load(Path.Combine(dataDir, "classic"), design).All.Where(c => c.CanAdmiral || c.CanCommander).ToDictionary(c => c.ShownName, StringComparer.Ordinal);
         var t = CsvTable.Load(Path.Combine(design, LinesFile));
         t.Require("leader", "moment", "line");
         var names = new List<string>(); var lines = new Dictionary<string, string?[]>(StringComparer.Ordinal);

@@ -1,5 +1,5 @@
 // Something solid (SpaceBodies): stone, metal, rubble, ice, crust. Its light is worked out live; its shape, its grain and the picture of the field as the sun sees it come finished.
-// STREWN: far below, the deep swallows it. PLAIN: many small ones: one look at the grain, the sun once per corner. ICE: light goes in and comes out again. SHINE: it mirrors the sun. GLOW: it shines by itself where the shape says so. LAYERS: beds of stone show where it is broken.
+// STREWN: far below, the deep swallows it. PLAIN: many small ones: one look at the grain, the sun once per corner. ICE: light goes in and comes out again. SHINE: it mirrors the sun. GLOW: it shines by itself where the shape says so. LAYERS: beds of stone show where it is broken. SCAR: a piece of it that a shell has struck (SpaceScars).
 shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
@@ -22,6 +22,7 @@ uniform vec3 ember_ink = vec3(0.0);
 uniform float ember_reach = 0.3;
 uniform vec3 inside = vec3(0.10, 0.42, 0.44);
 uniform float layers = 0.0;       // metres
+uniform float sooty = 0.0;        // SCAR: 1: a mark is soot with a pale rim
 uniform float sun_strength = 4.8;
 uniform float fire_strength = 1.0;
 uniform float dot_size = 2.0;
@@ -38,6 +39,9 @@ varying vec3 v_world;  // units
 varying vec4 v_kind;   // open, edge, thin, bed
 #ifdef GLOW
 varying vec4 v_form;   // its place in the shape's own measure, and how much it glows
+#endif
+#ifdef SCAR
+varying vec3 v_scar;   // from the middle of the scar, in its radius
 #endif
 varying flat mat3 v_turn;
 varying vec3 v_albedo;
@@ -69,6 +73,9 @@ void vertex() {
 #ifdef GLOW
 	v_form = vec4(VERTEX, UV.x);
 #endif
+#ifdef SCAR
+	v_scar = vec3(UV.y, UV2); VERTEX += NORMAL * 1.5 / s; // a hand's breadth over the stone it is cut from
+#endif
 }
 
 // the grain from the two sides it faces most (the third counts for nothing there): how steep it is along the thing's own axes, and depth and tone
@@ -97,6 +104,9 @@ float sun_at(vec3 p, vec3 n) {
 }
 
 void fragment() {
+#ifdef SCAR
+	if (dot(v_scar, v_scar) > 2.1) discard; // the stone round it is drawn already
+#endif
 	vec3 wide_n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz), n = wide_n * v_turn, w = abs(n); w *= w; w *= w; w /= w.x + w.y + w.z;
 #ifdef PLAIN
 	vec4 g = texture(grain, (v_own.xz + v_own.y * vec2(0.71, -0.53)) / tile); vec3 slope = vec3((g.r - 0.502) * 2.0, 0.0, (g.g - 0.502) * 2.0); float low = g.b, tone = g.a; // from aslant: nobody sees it on a pebble
@@ -121,6 +131,21 @@ void fragment() {
 	c = mix(c, tone_dust * (0.8 + 0.4 * tone), (1.0 - 0.85 * swept) * dusty * smoothstep(0.45, 0.95, wn.y) * smoothstep(0.35, 0.75, v_kind.r) * smoothstep(0.75, 0.40, low)); // dust lies on what is flat and open
 	c *= mix(0.42, 1.0, crack) * mix(0.55, 1.0, open);
 	c += tone_pale * edge_light * v_kind.g * smoothstep(0.45, 0.75, low) * 0.6;
+#ifdef SCAR
+	float off = length(v_scar); vec3 out_of = v_scar / max(off, 0.05); // a pit with torn sides, bare stone round it, and splashes of dust that run out, some far
+	vec2 torn = texture(grain, v_scar.xz * 0.41 + v_scar.y * 0.29 + v_own.zx * 0.0013).ba, ray = texture(grain, out_of.xz * 0.23 + out_of.y * 0.31).ab;
+	float r = off * (0.60 + 0.85 * torn.x) + 0.30 * (0.5 - torn.y), bare = 1.0 - smoothstep(0.42 + 0.10 * sooty, 0.52 + 0.45 * sooty + (0.85 - 0.35 * sooty) * smoothstep(0.42, 0.70, ray.x), r + smoothstep(1.0, 1.4, length(v_scar)) * 2.0), pit = 1.0 - smoothstep(0.17, 0.27, r);
+#ifdef ICE
+	c = mix(c, inside * (0.07 + 0.12 * tone), bare * 0.9) * (1.0 - 0.55 * pit); // the snow is gone: clear dark ice
+#else
+	c = mix(c, max(dot(tone_pale, vec3(0.3, 0.6, 0.1)) * 2.25, 0.36) * vec3(1.04, 1.0, 0.94) * (0.65 + 0.7 * tone)
+#ifdef LAYERS
+		* mix(0.40, 1.0, smoothstep(10.5, 18.8, bed)) // deep down it is dark right through
+#endif
+		* mix(vec3(1.0), vec3(0.10, 0.095, 0.092) + 1.05 * smoothstep(0.66, 0.40, r) * smoothstep(0.24, 0.31, r) * smoothstep(0.50, 0.62, ray.x), sooty), bare * 0.92) * (1.0 - 0.62 * pit);
+#endif
+	wn = normalize(wn + out_of * (0.7 * smoothstep(0.70, 0.50, r) * smoothstep(0.28, 0.42, r) - 1.3 * smoothstep(0.34, 0.24, r) * smoothstep(0.03, 0.12, off)));
+#endif
 	v_albedo = c; v_rest.z = v_kind.b;
 #ifdef PLAIN
 	v_rest.x = v_fire.w;

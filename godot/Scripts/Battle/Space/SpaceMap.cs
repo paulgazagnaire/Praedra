@@ -41,6 +41,8 @@ public abstract class SpaceMap
     public virtual Func<Vector3, float> Night(Basis sky) => null;
     /// <summary>Fine dust between the ships and a few flecks over them: 1 as in the first place, 0 none. Over a dark planet close below it reads as stars, so a place has to ask for it.</summary>
     public virtual float Dust => 0;
+    /// <summary>A weak light on what is dead and lies in the shadow, and where it comes from in the sky as the player sees it: without it a wreck is black on black there.</summary>
+    public virtual (Vector3 Ink, Vector3 From) Faint => default;
     /// <summary>The small stones that hang high above the ships, before the thick clouds (order 107): their colour, and how many on a square kilometre. Nothing: there are none.</summary>
     public virtual (Vector3 Colour, float Dense)? High => null;
     /// <summary>The small stones are a third fewer and of all sizes, many very small and a few big ones. false: nearly all of one size, which reads as confetti from a camera near the ships.</summary>
