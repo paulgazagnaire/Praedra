@@ -28,8 +28,8 @@ public partial class SpaceCommand
     {
         if (by >= 0) _shotAt1[by] = l.Tick; if (l.Target < 0 || l.Target >= _log.Ships.Length || !Yours(l.Target)) return; /* a squadron has a number beyond those of the ships */ if (l.Shield + l.Hull <= 0) return; if (!_blows1.TryGetValue(l.Target, out var all)) _blows1[l.Target] = all = new(); all.RemoveAll(b => l.Tick - b.Tick > StaysOn * 2); all.Add((l.Tick, by, l.Shield + l.Hull));
     }
-    /// <summary>Who hurts it, the worst first; only those the player's side sees now.</summary>
-    int[] Tormentors(int ship) => _blows1.GetValueOrDefault(ship)?.Where(b => _view.Tick - b.Tick <= StaysOn && b.By >= 0 && _view.Ship(b.By) != null).GroupBy(b => b.By).OrderByDescending(g => g.Sum(b => b.Harm)).ThenBy(g => g.Key).Select(g => g.Key).ToArray() ?? [];
+    /// <summary>Who hurts it, the worst first; only enemies the player's side sees now: a shell of a friend that went astray does not make that friend one of those who are on it.</summary>
+    int[] Tormentors(int ship) => _blows1.GetValueOrDefault(ship)?.Where(b => _view.Tick - b.Tick <= StaysOn && b.By >= 0 && _view.Ship(b.By) is { } who && who.Side != Side).GroupBy(b => b.By).OrderByDescending(g => g.Sum(b => b.Harm)).ThenBy(g => g.Key).Select(g => g.Key).ToArray() ?? [];
     /// <summary>Whom it has to get away from: who hurts it most, else the nearest enemy in sight that can shoot; -1: nobody.</summary>
     public int Worst(int ship) => Tormentors(ship) is { Length: > 0 } on ? on[0] : _view.Ships.Where(s => s.Side != Side && !s.Class.Batteries.IsDefaultOrEmpty).OrderBy(s => Apart(s.Id, ship)).ThenBy(s => s.Id).Select(s => s.Id).FirstOrDefault(-1);
 
