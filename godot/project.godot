@@ -6,8 +6,11 @@ config_version=5
 config/name="Praedra"
 run/main_scene="res://Main.tscn"
 config/features=PackedStringArray("4.7", "C#", "Mobile")
-boot_splash/show_image=false
 boot_splash/bg_color=Color(0, 0, 0, 1)
+; the first moment of the home screen, made out of art/first-moment.json by every build (PraedraViewer.csproj): the window is never just black
+boot_splash/image="res://first-moment.png"
+boot_splash/stretch_mode=4
+boot_splash/use_filter=false
 
 [display]
 

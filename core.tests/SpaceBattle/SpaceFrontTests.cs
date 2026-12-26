@@ -1,12 +1,13 @@
 using System.Collections.Immutable;
 using Praedra.Core.SpaceBattle;
+using Xunit.Abstractions;
 using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
 using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 
 namespace Praedra.Core.Tests.SpaceBattle;
 
 /// <summary>Nobody hides for ever: the attackers' edge moves in. rule: m7-space-battle §27 (77-ground-and-specials part G)</summary>
-public class SpaceFrontTests
+public class SpaceFrontTests(ITestOutputHelper output)
 {
     private const long M = 1000;
     private const int Wait = 900, KmTicks = 200, Outside = 1500; // 90 s, 1 km at 50 m/s, and so many metres outside the field it begins
@@ -79,6 +80,41 @@ public class SpaceFrontTests
         while (b.Tick < 4000 && b.Front == null) { b.Step(); if (!b.View(0).Contacts.IsEmpty || b.View(0).Ships.Any(s => s.Side == 1) || b.View(1).Ships.Any(s => s.Side == 0)) known = b.Tick; }
         Assert.InRange(known, 50, 2000);
         Assert.InRange(b.Front!.StartsAt, known + Wait, known + Wait + 5); // its last metres forward count as well (T263)
+    }
+
+    // m7-space-battle T275: a ship is found once. Nobody has an order, but the Writ circles its Decree and the Wasp its Grudges, each is heard, lost and heard again, and the edge comes all the same: 90 s after the last FIRST contact
+    // has gone. Without that two fleets that both lie still sat there for ten minutes
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    [InlineData(7)]
+    public void ALostShipHeardAgainFindsNobodyNew(ulong seed)
+    {
+        var data = SpaceSpecials.With(p => p with { StartFlyTicks = 300 });
+        var scene = SpaceScene.Of(SpaceGround.Load(Design, "shallows"), SpaceFleet.Of("Decree", "Writ"), SpaceFleet.Of("Grudge", "Grudge", "Wasp"), 0, seed, data);
+        var b = SB.Create(scene, data, seed, true, true);
+        int found = 0, again = 0;
+        var heard = new HashSet<(int, SpaceShip)>();
+        var now = new Dictionary<(int, int), bool>(); // by side and contact: is it the first one of its ship
+        while (b.Tick < 6000 && b.Front == null)
+        {
+            b.Step();
+            foreach (var e in b.DrainEvents().OfType<ContactChanged>().Where(e => e.On))
+            {
+                var c = b.View(e.Side).Contacts.Single(c => c.Number == e.Number);
+                var ship = Of(b, 1 - e.Side).MinBy(s => SpaceMath.Length(s.Motion.Xmm - c.X, s.Motion.Ymm - c.Y))!;
+                now[(e.Side, e.Number)] = heard.Add((e.Side, ship));
+            }
+            for (int side = 0; side < 2; side++)
+            {
+                if (b.View(side).Ships.Any(s => s.Side != side)) found = b.Tick; // an enemy in sight always counts
+                foreach (var c in b.View(side).Contacts)
+                    if (now[(side, c.Number)]) found = b.Tick; else again = b.Tick;
+            }
+        }
+        output.WriteLine($"{b.Tick}: the last first contact or sight until {found}, others until {again}");
+        Assert.True(again > found + 100, "nobody was heard again: this start says nothing");
+        Assert.Equal(found + Wait, b.Front!.StartsAt);
     }
 
     // m7-space-battle T263: attackers who fly towards the enemy are never caught, however slow they are and however wide the field: the 90 s begin anew with every 500 m that one of them comes further than before.
