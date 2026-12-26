@@ -296,7 +296,7 @@ public partial class SpaceScene : Node3D
     void Dress(ShaderMaterial m)
     {
         const float U = SpaceLook.Unit; SpaceLook.Common(m, _place.Sun, _place.Gas); Shaded(m); _view.Tell([m]); m.Put("field_map", Field.GetTexture()); m.Put("field_span", Field.Span / U); m.Put("field_edge", (_place.Crowd || _log != null || !_place.Target ? Radius : 60000) / U);
-        m.Put("cloud_at", _cloudAt); m.Put("cloud_n", Parts.Step >= 6 ? _clouds.Mats.Count : 0); m.Put("gas_banks", _banks); m.Put("gas_open", _open); m.Put("bank_map", _bankMap); m.Put("bank_span", _bankSpan);
+        m.Put("cloud_at", _cloudAt); m.Put("cloud_n", Parts.Step >= 6 ? _clouds.Mats.Count : 0); m.Put("gas_banks", _banks); m.Put("gas_open", _open); m.Put("gas_shoals", _place.Gas?.Shoals ?? 0); m.Put("gas_surf", _place.Gas?.Surf ?? 0); m.Put("gas_sunk", _place.Gas?.Sunk ?? Vector3.One); m.Put("bank_map", _bankMap); m.Put("bank_span", _bankSpan);
     }
     void Shaded(ShaderMaterial m) { m.Put("shade_map", _shade.Light); m.Put("shade_top", _shade.Top); if (_shade.Clouds != null) m.Put("shade_clouds", _shade.Clouds); m.Put("shade_span", Field.Span / SpaceLook.Unit); m.Put("shade_high", SpaceBake.TopHigh); }
     /// <summary>A hull takes the sun of the place, and the weak light from sky and gas as much as its side does in the target pictures.</summary>
