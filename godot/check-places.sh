@@ -10,6 +10,12 @@ set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; pictures="$(mkdir -p "${1:?where do the pictures go}" && cd "$1" && pwd)"; shift; code=0
 [ $# -gt 0 ] || set -- $(cd "$here/../data/design/space-maps" && ls *.csv | sed 's/\.csv$//')
 if [ -n "${GAME:-}" ]; then game=("$GAME"); else game=("${GODOT:?set GODOT to the Godot 4.7.1 mono binary}" --path "$here"); fi
+# Which game is this? A copy with an old build in it says "ok" to anything (it happened, 2026-12-26): the first line names the commit, and a game that is older than what it was made of is not looked at.
+if [ -z "${GAME:-}" ]; then
+  dll=$(ls -t "$here"/.godot/mono/temp/bin/*/PraedraViewer.dll 2> /dev/null | head -1); [ -n "$dll" ] || { echo "no: the project is not built (dotnet build godot)"; exit 1; }
+  echo "the game of $(git -C "$here" log -1 --format='%h %s' 2> /dev/null || echo 'a copy without git')$([ -z "$(git -C "$here" status --porcelain 2> /dev/null | head -1)" ] || echo ', with changes of its own'), built $(date -r "$dll" '+%Y-%m-%d %H:%M')"
+  newer=$(find "$here/Scripts" "$here/../core" -name '*.cs' -newer "$dll" -not -path '*/obj/*' -not -path '*/bin/*' | head -3); [ -z "$newer" ] || { echo "no: built before these were changed, build it again: $newer"; exit 1; }
+fi
 play() { timeout 600 xvfb-run -a -s "-screen 0 1440x900x24" "${game[@]}" --rendering-method mobile --resolution 1440x900 -- "$@"; }
 for id in "$@"; do
   log="$pictures/$id.txt"; left=0; home=$(awk -F, -v id="$id" '$2 == id { print $1; exit }' "$here/../data/design/system-battle-place.csv")
