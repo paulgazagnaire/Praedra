@@ -68,12 +68,15 @@ public partial class SpaceCommand
     string _helpless; string Runs() { var left = StillHere(); return left.Length == 0 ? "" : $"The {string.Join(" and the ", left.GroupBy(s => s.Class).Select(g => g.Key + (g.Count() > 1 ? "s" : "")))} {(left.Length == 1 ? "runs" : "run")}."; }
     readonly HashSet<int> _away = new(); readonly List<(int Ship, int Target, string Why)> _goOn = new(); (int Ship, string Text, float At) _kill = (-1, "", -99);
     /// <summary>A ship of the player's whose enemy is gone takes the next one by itself: the line about the kill says so (64-played-a-third-time, point 9). rule: m7-space-battle §9</summary>
-    const string _worst = ": it hurts the most", _cause = ": that is what you came for";
+    const int GoOnMost = 90; /* letters, about three lines of the corner: more than that is counted instead of named */ const string _worst = ": it hurts the most", _cause = ": that is what you came for";
     void GoesOn(int ship, int target, string why) // _worst: it goes past a nearer one, _cause: the battle is about that one. rule: m7-space-battle §9 (orders 121 and 158)
     {
         int at = _news.FindLastIndex(n => n.Lost && n.Ship >= 0 && !Yours(n.Ship) && Lost(n.Ship) && _clock - n.At < 3); if (at < 0) return; // the ship of that line is gone: the word that a place is nearly lost names one that lives
         if (_kill.Ship != _news[at].Ship || _kill.At != _news[at].At) { _kill = (_news[at].Ship, _news[at].Text, _news[at].At); _goOn.Clear(); } _goOn.RemoveAll(g => g.Ship == ship); _goOn.Add((ship, target, why));
-        _news[at] = _news[at] with { Text = $"{_kill.Text}. {string.Join(" ", _goOn.GroupBy(g => _log.Ships[g.Target].Class).Select(g => { bool one = g.All(q => q.Target == g.First().Target); return $"{Listed(g.Select(q => q.Ship))} {(g.Count() == 1 ? "goes" : "go")} on to the {g.Key}{(one ? g.Select(q => q.Why).FirstOrDefault(w => w != "") : "s")}."; }))}" }; // two of a class are "the Wasps": the same sentence twice read like a mistake
+        var to = _goOn.GroupBy(g => _log.Ships[g.Target].Class).Select(g => (Name: g.Key, All: g.ToArray(), One: g.All(q => q.Target == g.First().Target))).ToArray(); string Why(IEnumerable<string> all) => all.FirstOrDefault(w => w != "" && (w != _worst || to.Length == 1)); // two enemies cannot both hurt the most
+        string words = string.Join(" ", to.Select(g => $"{Listed(g.All.Select(q => q.Ship))} {(g.All.Length == 1 ? "goes" : "go")} on to the {g.Name}{(g.One ? Why(g.All.Select(q => q.Why)) : "s")}.")); // two of a class are "the Wasps": the same sentence twice read like a mistake
+        if (to.Length > 1 && words.Length > GoOnMost) words = $"{_goOn.Count} ships go on: {string.Join(", ", to.OrderByDescending(g => g.All.Length).Select(g => $"{g.All.Length} to the {g.Name}{(g.One ? "" : "s")}"))}."; // the list says who; eight ships at four enemies were eight lines
+        _news[at] = _news[at] with { Text = $"{_kill.Text}. {words}" };
     }
     readonly List<(int Ship, int From, int To, float At)> _turned = new();
     /// <summary>
