@@ -23,6 +23,7 @@ for r in $(seq $runs); do
   beside "unseen-$r" unseen from=60 "seed=$r"
   beside "seen-$r" seen "seed=$r" "dice=$r"; beside "seen-$r-b" seen "setup=$fight" "seed=$r" "dice=$r"
   beside "contact-$r" contact "seeds=$((r * 2)),$((r * 2 + 1))"; beside "contact-$r-b" contact "setup=$fight" "seeds=$((r * 3)),$((r * 3 + 2))"; beside "contact-$r-c" contact setup=$(echo the-convoy among-the-dead no-cover | cut -d' ' -f$r) "seeds=$((r * 2 - 1)),$((r * 2))"
+  beside "contact-$r-d" contact own=1 setup=$(echo rose-weather among-the-dead night-shift | cut -d' ' -f$r) "seeds=$((r * 2 - 1)),$((r * 2 + 1))"; beside "close-$r-e" close own=1 setup=$(echo among-the-dead what-the-hand-left rose-weather | cut -d' ' -f$r) part=battle "seeds=$r,$r" # own=1: led from the side that the list gives, the Collective's too
   beside "open-$r" open "dice=$r" "seed=$r"; beside "open-$r-b" open "setup=$fight" "dice=$r" "seed=$r"
   beside "words-$r" words setup=the-convoy from=80 rounds=12 "seed=$r" "dice=$r"
   beside "fell-$r" fell "seed=$((r * 10 - 9))"
@@ -40,7 +41,7 @@ for r in $(seq $runs); do
   beside "hunt-$r" hunt setup=no-cover part=lost "seeds=$r"; beside "hunt-$r-b" hunt setup=no-cover part=back "seeds=$r"; beside "hunt-$r-c" hunt setup=the-convoy part=start "seeds=$r"
   beside "late-$r" leave part=late led=1 setup=$(echo among-the-dead rose-weather among-the-dead | cut -d' ' -f$r) from=$((r == 2 ? 170 : 110)) times=30 "dice=$r"; beside "title-$r" leave part=title setup=$(echo what-the-hand-left two-lamps thunderheads | cut -d' ' -f$r)
   beside "sound-$r" sound setup=what-the-hand-left led=1 from=$((r * 30 + 90)) for=20 fps=60 "seed=$r"
-  beside "speed-$r" speed "seed=$r"; beside "dying-$r" dying setup=$(echo what-the-hand-left among-the-dead the-canyon | cut -d" " -f$r) part=stops "seeds=$r"; beside "dying-$r-b" dying setup=what-the-hand-left part=$(echo twice off watched | cut -d" " -f$r) "seeds=$r"
+  beside "speed-$r" speed "seed=$r"; beside "dying-$r" dying setup=$(echo what-the-hand-left among-the-dead the-canyon | cut -d" " -f$r) part=stops own=1 "seeds=$r"; beside "dying-$r-c" dying setup=$(echo what-the-hand-left among-the-dead the-canyon | cut -d" " -f$r) part=told own=1 "seeds=$r,$((r + 3)),$((r + 6))"; beside "dying-$r-b" dying setup=what-the-hand-left part=$(echo twice off watched | cut -d" " -f$r) "seeds=$r"
   beside "quick-$r" quick "seed=$r" "dice=$r"
   beside "faces-$r" faces setup=what-the-hand-left "seeds=$r,$r"
   beside "wing-$r" wing from=60 "dice=$r"
