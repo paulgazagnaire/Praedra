@@ -136,7 +136,7 @@ public class SpaceRaidTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T161: the head of the raid, 12 battles from varied starts, half of them against nobody. Its big ship runs out only while two small ones are behind the Mandate and the
-    // shield is down. They leave when the engines are dead, when the big ship is badly hit or gone, or when one small ship is left; a small one alone only without a shield. Who leaves
+    // shield is down. They leave when the engines are dead, when the big ship is badly hit or gone, or when one small ship is left and the big one is not in good shape any more; a small one alone only without a shield. Who leaves
     // does not come back (without a jump drive it flies to the edge), and nobody gets more than one order a second
     [Fact]
     public void TheRaidComesAndGoes()
@@ -159,7 +159,7 @@ public class SpaceRaidTests(ITestOutputHelper output)
                 var m = b.Ships[0];
                 var big = b.Ships[rake];
                 bool helpless = v.Helpless == 1, dead = m.EnginesOut || m.Gone;
-                bool bad = big.Gone || big.Hull * 100 < big.Class.HullMilli * RaidEnemy.GiveUpPercent(Real.Params, 2) || b.Ships.Count(s => s is { Side: 1, Class.Small: true, Gone: false } && !leaving.Contains(s.Id)) <= 1;
+                bool bad = big.Gone || big.Hull * 100 < big.Class.HullMilli * RaidEnemy.GiveUpPercent(Real.Params, 2) || b.Ships.Count(s => s is { Side: 1, Class.Small: true, Gone: false } && !leaving.Contains(s.Id)) <= 1 && big.Hull * 100 < big.Class.HullMilli * Real.Params.RaidStayPercent;
                 foreach (var o in orders)
                 {
                     var s = b.Ships[o.Ship];
@@ -216,10 +216,10 @@ public class SpaceRaidTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T524: a rock or a cloud hides the Mandate for a moment while the big raider holds it: it stays in the fight. Before, it was told to leave, ahead of its small ships, and three
-    // to eleven seconds later to attack again. Two starts in which that happened
+    // to eleven seconds later to attack again. Two starts in which it is hidden for 13 s (with real shells; without the rule the big one leaves in both as soon as that begins)
     [Theory]
-    [InlineData(4)]
-    [InlineData(20)]
+    [InlineData(12)]
+    [InlineData(14)]
     public void OutOfSightForAMomentItHoldsOn(ulong start)
     {
         var scene = Scene(RaidEnemy.Scene).Start(start, Real);
@@ -242,6 +242,56 @@ public class SpaceRaidTests(ITestOutputHelper output)
         }
         output.WriteLine($"{hidden / 10} s out of sight while it held, told to leave at {left / 10} s, {rake.Fate}");
         Assert.True(hidden > 0);
+    }
+
+    // m7-space-battle T601: while more than half of the shield stands the small raiders wait; below that they set out for places within 45 degrees of straight astern; when it has fallen they attack
+    [Fact]
+    public void TheyAreOnTheirWayBeforeTheShieldFalls()
+    {
+        var b = SB.Create(Open with { Ships = [At("Mandate", 0, 0, 0), At("Rake", 0, 5500, 180), At("Wasp", -1500, -5000, 0), At("Wasp", 0, -5000, 0), At("Wasp", 1500, -5000, 0)] }, With(p => p with { Fog = false }), 1, false, true);
+        var raid = new RaidEnemy();
+        var m = b.Ships[0];
+        SpaceOrder[] Led(long shield, int ticks)
+        {
+            var given = new List<SpaceOrder>();
+            for (int t = 0; t < ticks; t++)
+            {
+                m.Shield = shield; m.Hull = m.Class.HullMilli; m.LastHit = b.Tick;
+                b.Step(); b.DrainEvents();
+                foreach (var o in raid.Think(b.View(1))) { b.Submit(o); if (o.Ship > 1) given.Add(o); }
+            }
+            return given.ToArray();
+        }
+        long full = m.Class.ShieldMilli;
+        Assert.All(Led(full * 60 / 100, 100), o => Assert.Equal(SpaceOrderKind.Attack, o.Kind));
+        Assert.All(b.Ships.Skip(2), w => Assert.True(b.View(1).Ship(w.Id)!.Waits));
+        var go = Led(full * 40 / 100, 10);
+        Assert.Equal(new[] { 2, 3, 4 }, go.Select(o => o.Ship).Order());
+        Assert.All(go, o =>
+        {
+            Assert.Equal(SpaceOrderKind.Move, o.Kind);
+            Assert.True(Math.Abs(SpaceMath.Delta(SpaceMath.Wrap((long)m.M.H + SpaceMath.HalfTurn), SpaceMath.Direction(o.Points[^1].X - m.M.Xmm, o.Points[^1].Y - m.M.Ymm))) < 45 * Deg, $"{o}");
+        });
+        Assert.Equal(new[] { 2, 3, 4 }, Led(0, 10).Where(o => o.Kind == SpaceOrderKind.Attack).Select(o => o.Ship).Order());
+    }
+
+    // m7-space-battle T602: with one small ship left the big raider goes on as long as it has 70 of 100 of its hull. Below that everybody leaves, the big one last
+    [Theory]
+    [InlineData(75, false)]
+    [InlineData(65, true)]
+    public void InGoodShapeItGoesOnWithoutThem(int hull, bool leaves)
+    {
+        var b = Fight(Clear, 1, Open, At("Mandate", 0, 0, 0), At("Rake", 0, 3500, 180), At("Wasp", 0, -5000, 0));
+        var raid = new RaidEnemy();
+        var given = new List<SpaceOrder>();
+        for (int t = 0; t < 100; t++)
+        {
+            b.Ships[1].Hull = b.Ships[1].Class.HullMilli * hull / 100;
+            b.Step(); b.DrainEvents();
+            foreach (var o in raid.Think(b.View(1))) { b.Submit(o); given.Add(o); }
+        }
+        Assert.Equal(leaves, given.Any(o => o.Kind == SpaceOrderKind.Retreat));
+        Assert.Contains(given, o => o is { Ship: 1, Kind: SpaceOrderKind.Attack });
     }
 
     // m7-space-battle T162: what becomes of the raid, 100 battles from varied starts for each way to play the Hand: a big ship alone is prey, with escorts it is not, and doing
