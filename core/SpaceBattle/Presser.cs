@@ -21,7 +21,7 @@ internal struct Presser
     private const int RunNearPercent = 50, RunFarPercent = 90; // of good range: a small ship breaks off its run at the target here, and turns in again there
     public const int CreepPercent = 12;         // of top speed: before a rock it goes no slower than this while its nose comes round
     private const int LeastPercent = 10;        // of top speed: for less than this the engines stay dark
-    private const int RunsPercent = 60, StraightPercent = 85; // of the hunter's top speed, and of the target's own speed: that much of it leads away from the hunter when the target runs
+    private const int RunsPercent = 60, StraightPercent = 85; // of the hunter's top speed, and of the target's own speed: so much of it leads away from the hunter when the target runs
     private const int JetsOnPercent = 8, JetsOffPercent = 1; // of top speed
 
     private readonly SpaceClass _c;
@@ -30,13 +30,14 @@ internal struct Presser
     private readonly int _off;
     private readonly SlowMode _mode;
     private readonly int _lit;
+    private readonly bool _follows;
     private bool _back, _begun;
     public Burners B;
 
-    /// <summary>Off: how far the nose is held from the direction of the target.</summary>
-    public Presser(SpaceClass c, SpaceParams p, int engineHits, int wayPercent, int off, SlowMode mode, Burners b)
+    /// <summary>Off: how far the nose is held from the direction of the target. Follows: it may go after a target that runs away.</summary>
+    public Presser(SpaceClass c, SpaceParams p, int engineHits, int wayPercent, int off, SlowMode mode, Burners b, bool follows = false)
     {
-        _c = c; _p = p; B = b; _off = off; _mode = mode; _back = _begun = false;
+        _c = c; _p = p; B = b; _off = off; _mode = mode; _follows = follows; _back = _begun = false;
         _lit = wayPercent > p.WayPercent ? DartLitBelowPercent : LitBelowPercent;
         _top = Flight.TopSpeed(c, engineHits); _push = Flight.MainPush(c, engineHits);
         _press = _top * p.PressPercent / 100; _way = _top * wayPercent / 100;
@@ -73,7 +74,7 @@ internal struct Presser
             // it stops backing away in time to come to rest at the near end of the press
             if (d * 100 < _c.BackOff100(_p)) _back = true; else if (d + (_back && !_c.Small ? Flight.Slide(_c, v) : 0) > near) _back = false;
             // one that runs away is followed: the speed of the press comes on top of its own
-            if (aimed || _way == 0) wish = _back ? -_top * _p.BackSpeedPercent / 100 : Math.Max(_way, Math.Min(_top, Runs(_c, m, t) + Math.Min(_press, SpaceMath.Root(2 * _c.Push * BrakePercent / 100 * Math.Max(0, d - near) * 1000))));
+            if (aimed || _way == 0) wish = _back ? -_top * _p.BackSpeedPercent / 100 : Math.Max(_way, Math.Min(_top, (_follows ? Runs(_c, m, t) : 0) + Math.Min(_press, SpaceMath.Root(2 * _c.Push * BrakePercent / 100 * Math.Max(0, d - near) * 1000))));
         }
         if (_mode == SlowMode.Run && aimed) wish = _top;
         if (_mode == SlowMode.TurnFirst && !aimed) wish = 0;
