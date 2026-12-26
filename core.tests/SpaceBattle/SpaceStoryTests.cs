@@ -63,6 +63,25 @@ public class SpaceStoryTests(ITestOutputHelper output)
         Assert.Contains(bad.Enemy, new[] { 0, 1 });
     }
 
+    // m7-space-battle T366: one ship between two that shoot it down together. Its attack went at one of them: its other guns and its CIWS fired at the second as well, and that is no second target.
+    // Without an order its main guns took both: then the card may say so
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public void WhatItAimedAt(bool ordered, int aimed)
+    {
+        var b = Fight(Clear, 1, Open, At("Mandate", 0, 0, 0), At("Mandate", 2000, 0, 0), At("Rake", 1000, 2300, 180));
+        if (ordered) b.Submit(SpaceOrder.Attack(2, 0));
+        var fired = new List<TurnFired>();
+        for (int k = 0; k < 3000 && !b.Ships[2].Gone; k++) { b.Step(); fired.AddRange(b.DrainEvents().OfType<TurnFired>()); }
+        Assert.True(b.Ships[2].Gone);
+        var s = b.MistakeOf(1);
+        var at = fired.Where(f => f.Ship == 2 && f.Tick >= s!.From && f.Tick <= s.To).GroupBy(f => (f.Target, f.Gun)).Select(g => $"{g.Key} {g.Count()}");
+        output.WriteLine($"{b.Tick}: {s}\n{string.Join("\n", at)}");
+        Assert.Equal((StoryKind.Swarmed, 2, aimed), (s!.Kind, s.Own, s.Share));
+        Assert.Equal(2, fired.Where(f => f.Ship == 2 && f.Tick >= s.From && f.Tick <= s.To).Select(f => f.Target).Distinct().Count());
+    }
+
     // m7-space-battle T363: whoever comes out of the Deep and waits loses its ships to the edge, unhurt, and that is what the card tells
     [Fact]
     public void TheyWaited()

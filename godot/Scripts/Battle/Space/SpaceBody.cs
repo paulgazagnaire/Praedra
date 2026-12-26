@@ -44,6 +44,8 @@ public sealed record BodyLook
     public (Vector3 A, Vector3 B, Vector3 Colour, float Reach)? Ember { get; init; }
     /// <summary>Ice: the colour light has once it has gone through it.</summary>
     public Vector3 Inside { get; init; } = new(0.10f, 0.42f, 0.44f);
+    /// <summary>What a shell leaves on it: 0 bare pale stone, 1 soot with a thin pale rim round the pit. For a stone that is pale already.</summary>
+    public float Sooty { get; init; }
     /// <summary>Layers (crust): how many metres apart; 0: none.</summary>
     public float Layers { get; init; }
 
