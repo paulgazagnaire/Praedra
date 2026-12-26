@@ -143,25 +143,28 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         Assert.True(won >= Least, $"{won} of {Battles}");
     }
 
-    // m7-space-battle T308: when a big enemy's shield is down its bombers go there, and nobody has to tell it. Over eight starts: in one of 24 (start 1) the Mandate never breaks the shield, so there is nothing to go for
+    // m7-space-battle T308: whenever a big enemy's shield is down its bombers are sent and go in, and nobody has to tell it: in every one of eight starts in which the shield goes down. And it goes down in at
+    // least seven of them: that part is about the battle, not about the bombers (the Rules lead, 2026-12-26)
     [Fact]
     public void TheBombersGoWhereAShieldIsDown()
     {
-        const int Starts = 8, Least = 7;
-        var went = new bool[Starts];
-        Parallel.For(0, Starts, k => went[k] = Strikes(1 + (ulong)k));
-        output.WriteLine(string.Join(" ", went));
-        Assert.True(went.Count(w => w) >= Least, string.Join(" ", went));
+        var starts = new (bool Down, bool Went)[8];
+        Parallel.For(0, starts.Length, k => starts[k] = Strikes(1 + (ulong)k));
+        string found = string.Join("; ", starts.Select((s, k) => $"start {k + 1}: down {s.Down}, went {s.Went}"));
+        output.WriteLine(found);
+        Assert.True(starts.All(s => !s.Down || s.Went), found);
+        Assert.True(starts.Count(s => s.Down) >= 7, found);
     }
 
-    private static bool Strikes(ulong n)
+    private static (bool Down, bool Went) Strikes(ulong n)
     {
         var b = SB.Create(Meet("night", "Mandate(Sickle*2 Thresher*4)+Writ", "Rake+Wasp", n), Real, n, false, true);
         ISpaceCommander hand = new ComputerAdmiral(0, AdmiralGrade.Normal, n), collective = new SimpleEnemy(1);
-        bool sent = false, struck = false;
+        bool down = false, sent = false, struck = false;
         while (b.Result == null && !struck)
         {
             b.Step();
+            down |= b.Ships.Any(s => s is { Side: 1, Gone: false, Class.Small: false } && s.Shield * 10 <= s.Class.ShieldMilli);
             foreach (var o in hand.Think(b.View(0)))
             {
                 b.Submit(o);
@@ -172,7 +175,7 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
             foreach (var o in collective.Think(b.View(1))) b.Submit(o);
             b.DrainEvents();
         }
-        return sent && struck;
+        return (down, sent && struck);
     }
 
     // m7-space-battle T318: a badly hurt Rake near the edge leaves while the others stay and the nearest of them turns to the Mandate that is after it; when it would not live to jump it stays and fires.

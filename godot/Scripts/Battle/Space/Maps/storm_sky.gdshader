@@ -58,20 +58,19 @@ void fragment() {
 	// down through the height of the deck until the line of sight is under the cloud
 	// long steps while it is far over the cloud, short ones close to it: with even steps thin ridges are jumped over and leave dark slits
 	float s = 0.0, h = 0.0, last_gap = 1.0, last_s = 0.0;
-	float near = 0.0, near_s = 0.0, near_h = 0.0, least = 1.0, veil = 0.0, veil_s = 0.0, veil_h = 0.0; bool under = false, away = false; // the ridge it only just misses: how much of its thin edge the line goes through, and where
-	for (int i = 0; i < 34; i++) {
+	vec4 edge = vec4(0.0), late = vec4(0.0); // the thin edges of cloud the line goes through on its way: how much, the same as far as one still sees through what lies before it, where, how high; and what of all this lies right before the place where it is now
+	for (int i = 0; i < 28; i++) {
 		vec2 q = p0 + step_p * s; vec2 at = mix(textureLod(deck_map, (q - wa) / span + 0.5, lod).rg, textureLod(deck_map, (q - wb) / span + 0.5, lod).rg, k); h = at.x;
-		float gap = 1.0 - s - h; if (gap <= 0.0) { under = true; s = mix(last_s, s, last_gap / max(last_gap - gap, 1e-4)); break; }
-		if (s >= 1.0) break; float thin = max(0.0, 1.0 - gap / (0.030 + 0.085 * at.y)), step_ = min(clamp(gap * 0.36, 0.018, 0.14), 1.0 - s);
-		if (gap < last_gap) away = false;
-		if (near > 0.0 && (thin == 0.0 || gap > least + 0.008)) { if (veil > 0.0 && near_s / near - veil_s < 0.10) { near += veil; near_s += veil * veil_s; near_h += veil * veil_h; } if (near > veil) { veil = near; veil_s = near_s / near; veil_h = near_h / near; } near = 0.0; near_s = 0.0; near_h = 0.0; least = 1.0; away = true; } // past the ridge again
-		if (thin > 0.0 && !away) { float w = thin * step_; near += w; near_s += w * s; near_h += w * h; if (gap < least) least = gap; }
+		float gap = 1.0 - s - h; if (gap <= 0.0) { s = mix(last_s, s, last_gap / max(last_gap - gap, 1e-4)); break; }
+		if (s >= 1.0) break; float thin = max(0.0, 1.0 - gap / (0.030 + 0.085 * at.y)), step_ = min(clamp(gap * 0.45, 0.022, 0.14), 1.0 - s);
+		float w = thin * step_, seen = w * exp(-58.0 * edge.x); vec4 here = vec4(w, seen * vec3(1.0, s, h)); edge += here; late = late * exp(-step_ / 0.06) + here;
 		last_gap = gap; last_s = s; s += step_;
 	}
-	float slid = under && last_gap <= least + 0.0004 ? smoothstep(0.025, 0.070, near_h / max(near, 1e-5) - h) : 1.0; // 1: it went over a ridge and down behind it, and did not only come down on the cloud
-	if (near * slid > max(veil, 1e-4)) { veil = near * slid; veil_s = near_s / near; veil_h = near_h / near; }
-	vec3 to_sun = sky_from * sun_dir; float field = 1.0 - smoothstep(6.0, 10.5, length(eye.xz + slant * eye.y)), deep; vec3 c = cloud(p0 + step_p * s, h, wa, wb, k, lod, fine, px, to_sun, field, deep);
-	float over = 1.0 - exp(-58.0 * veil); if (over > 0.02) { float d_; c = mix(c, cloud(p0 + step_p * veil_s, veil_h, wa, wb, k, lod, fine, px, to_sun, field, d_), over); } // a cloud is no cut-out: its thin edge hangs over what lies behind it
+	edge = max(edge - late, vec4(0.0)); float veil = edge.x, veil_s = edge.z / max(edge.y, 1e-6), veil_h = edge.w / max(edge.y, 1e-6); // the last bit is the cloud itself it comes down on
+	vec3 to_sun = sky_from * sun_dir; float field = 1.0 - smoothstep(6.0, 10.5, length(eye.xz + slant * eye.y)), deep = 0.0; vec3 c = vec3(0.0);
+	float over = (1.0 - exp(-58.0 * veil)) * smoothstep(0.050, 0.095, s - veil_s); // a cloud is no cut-out: its thin edge hangs over what lies behind it. Each of the two is only worked out where one sees it
+	if (over < 0.97) c = cloud(p0 + step_p * s, h, wa, wb, k, lod, fine, px, to_sun, field, deep);
+	if (over > 0.03) { float d_; c = mix(c, cloud(p0 + step_p * veil_s, veil_h, wa, wb, k, lod, fine, px, to_sun, field, d_), over < 0.97 ? over : 1.0); }
 	c = mix(c, vec3(0.0035, 0.0045, 0.0120), 0.10); // the air in between
 	// streaks at 4 km and mist at 1 km, blown along
 	vec2 q1 = eye.xz + slant * (eye.y + 4.2), q2 = eye.xz + slant * (eye.y + 1.1);
