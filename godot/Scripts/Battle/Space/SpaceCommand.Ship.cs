@@ -82,8 +82,7 @@ public partial class SpaceCommand
     }
     void TurnSide(Rules.GunArc arc)
     {
-        int foe = TurnsTo(); if (foe < 0) { Refuse("No enemy in sight", Pointer); return; } int me = _chosen[0]; var at = Stands(me); int to = Facing(SpaceLog.Place(at.X, at.Y), Place(_view.Ship(foe).Motion)), off = arc switch { Rules.GunArc.Bow => 0, Rules.GunArc.Starboard => 90, Rules.GunArc.Stern => 180, _ => 270 };
-        Give([Rules.SpaceOrder.Move(me, at) with { Facing = (int)Mathf.PosMod(to - off * 1_000_000L, 360_000_000L) }]);
+        int foe = TurnsTo(); if (foe < 0) { Refuse("No enemy in sight", Pointer); return; } Give([SideTo(_chosen[0], foe, arc)]);
     }
     /// <summary>On the field, while the pointer is on a side: how far each of its guns reaches there.</summary>
     void DrawSide()

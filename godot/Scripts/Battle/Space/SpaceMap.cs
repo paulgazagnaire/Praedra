@@ -33,6 +33,9 @@ public abstract class SpaceMap
     public virtual IEnumerable<SpaceBody> Bodies() { yield break; }
     /// <summary>The thick clouds that hide ships, up to 8.</summary>
     public virtual IEnumerable<CloudLook> Clouds() { yield break; }
+    /// <summary>The torn veils that tie them to one another and to the edge of the field, and their colours; they hide nothing.</summary>
+    public virtual IEnumerable<VeilLook> Veils() { yield break; }
+    public virtual VeilInk Veiled => null;
     /// <summary>Stones, ice, dust, glints: below, at and above the ships.</summary>
     public virtual IEnumerable<StrewnLook> Strewn() { yield break; }
     /// <summary>The same in a place that is turned for its system, where some of it goes by what hangs in the sky (<see cref="SpaceSeen.Sky"/>).</summary>

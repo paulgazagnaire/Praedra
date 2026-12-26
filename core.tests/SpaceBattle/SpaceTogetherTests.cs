@@ -14,9 +14,9 @@ public class SpaceTogetherTests
     private static readonly SpaceData Quiet = With(p => p with { Guns = false });
     private static readonly SpaceData Clear = With(p => p with { Guns = false, Fog = false });
 
-    /// <summary>One rock of 1,200 m half in the middle, and these ships south of it.</summary>
+    /// <summary>One rock of 1,200 m half in the middle, and these ships south of it. A person leads the first side.</summary>
     private static SB Rock(SpaceData data, params SpaceStart[] ships)
-        => Fight(data, 1, Open with { RadiusMm = 100_000 * M, Rocks = ImmutableArray.Create(new SpaceShape(1, "large", ImmutableArray.Create(new Circle(0, 0, 1200 * M)))) }, ships);
+        => Fight(data, 1, Open with { Person = 0, RadiusMm = 100_000 * M, Rocks = ImmutableArray.Create(new SpaceShape(1, "large", ImmutableArray.Create(new Circle(0, 0, 1200 * M)))) }, ships);
 
     private static IReadOnlyList<SpacePreview?> Shown(SB b, IReadOnlyList<SpaceOrder> orders)
     {
@@ -52,9 +52,9 @@ public class SpaceTogetherTests
         Parallel.ForEach(SpaceFight.All(Design).SelectMany(f => new[] { 0ul, 1ul }.Select(n => (Fight: f, Start: n))), new ParallelOptions { MaxDegreeOfParallelism = 4 }, at =>
         {
             var scene = at.Fight.Scene(Design, Quiet).Start(at.Start, Quiet);
-            var b = SB.Create(scene, Quiet, 1, false, true);
             for (int side = 0; side < 2; side++)
             {
+                var b = SB.Create(scene with { Person = side }, Quiet, 1, false, true);
                 var big = b.Ships.Where(s => s.Side == side && !s.Class.Small).ToList();
                 foreach (var mark in b.View(side).Marks.Where(m => !m.Class.Small))
                 {
@@ -114,5 +114,35 @@ public class SpaceTogetherTests
             for (int i = 0; i < 2; i++) if (passed[i] == 0 && b.Ships[i].Motion.Ymm > 0) passed[i] = Math.Sign(b.Ships[i].Motion.Xmm);
         }
         Assert.Equal(new[] { 1, -1 }, passed);
+    }
+
+    // m7-space-battle T560: with the first only when that is hardly longer: a Mandate passes the rock on the right, a Decree left of it comes with it when it stands near the middle; from further left, where
+    // that would be more than a tenth longer, it takes its own side. Before (up to a third longer) it went with the Mandate from all three places
+    [Theory]
+    [InlineData(-600, 1)]
+    [InlineData(-1300, -1)]
+    [InlineData(-1500, -1)]
+    public void ItStaysWithTheFirstWhenThatIsHardlyLonger(int x, int side)
+    {
+        var b = Rock(Clear, At("Mandate", 500, -5000, 0), At("Decree", x, -5000, 0), At("Rake", 0, 60_000, 180));
+        b.Submit(SpaceOrder.Move(0, (500 * M, 5000 * M))); b.Submit(SpaceOrder.Move(1, (x * M, 5000 * M)));
+        int passed = 0;
+        for (int k = 0; k < 2500 && passed == 0; k++) { b.Step(); if (b.Ships[1].Motion.Ymm > 0) passed = Math.Sign(b.Ships[1].Motion.Xmm); }
+        Assert.Equal(side, passed);
+    }
+
+    // m7-space-battle T561: whose ships the rule binds: a person's; the computer's look for their own way each, for the same orders
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, -1)]
+    [InlineData(-1, -1)]
+    public void OnlyAPersonsShipsStayTogether(int person, int side)
+    {
+        var b = Fight(Clear, 1, Open with { Person = person, RadiusMm = 100_000 * M, Rocks = ImmutableArray.Create(new SpaceShape(1, "large", ImmutableArray.Create(new Circle(0, 0, 1200 * M)))) },
+            At("Mandate", 500, -5000, 0), At("Decree", -600, -5000, 0), At("Rake", 0, 60_000, 180));
+        b.Submit(SpaceOrder.Move(0, (500 * M, 5000 * M))); b.Submit(SpaceOrder.Move(1, (-600 * M, 5000 * M)));
+        int passed = 0;
+        for (int k = 0; k < 2500 && passed == 0; k++) { b.Step(); if (b.Ships[1].Motion.Ymm > 0) passed = Math.Sign(b.Ships[1].Motion.Xmm); }
+        Assert.Equal(side, passed);
     }
 }

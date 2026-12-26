@@ -977,7 +977,7 @@ internal sealed partial class Planner
         return found;
     }
 
-    private const int SamePercent = 133; // ships of one order pass the rocks on the same side as the first of them, unless that is so much longer for them. rule: m7-space-battle §7.11
+    private const int SamePercent = 110; // ships of one order pass the rocks on the same side as the first of them, unless that is so much longer for them. rule: m7-space-battle §7.11
 
     /// <summary>
     /// Only the ways that pass the rocks with the first of the ships that got this order together, when one of them is not much longer than the shortest; when there is none among them, it is looked for.

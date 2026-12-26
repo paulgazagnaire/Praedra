@@ -9,29 +9,24 @@ namespace PraedraViewer.Battle.Space;
 // A turret does not fire while a friend stands before its aim (order 162, sheet m7-space-battle §11.9). A gun that waits looks like a gun that sleeps, so the screen says why.
 public sealed partial class SpaceCommand
 {
-    readonly Dictionary<(int Ship, int Battery), (float Since, float Last, string Mount, int Friend, int Target)> _hindered = new(); const float HeldFor = 0.5f, HeldAfter = 0.4f; // seconds: a friend who only flies past is no news, and a line does not blink with the ticks
+    readonly Dictionary<int, (float Since, float Last, int Friend)> _hindered = new(); const float HinderedFor = 0.5f, HinderedAfter = 0.4f; // seconds: a friend who only flies past is no news, and a line does not blink with the ticks
 
-    /// <summary>For each side of a chosen ship that waits for a friend: a broken line from the gun to the friend, a short bar where it stops, and the words beside it.</summary>
+    /// <summary>For each chosen ship with guns that wait for a friend: a broken line from a gun to the friend, a short bar where the friend stops it, and the words beside it.</summary>
     void FriendLines()
     {
-        foreach (int ship in _chosen)
+        foreach (int i in _chosen)
+            if (_view.Ship(i) is { FriendInTheWay: >= 0 } s) { bool goes = _hindered.TryGetValue(i, out var old) && old.Friend == s.FriendInTheWay && _clock - old.Last < HinderedAfter; _hindered[i] = (goes ? old.Since : _clock, _clock, s.FriendInTheWay); }
+        foreach (var (i, h) in _hindered.OrderBy(q => q.Key).ToArray())
         {
-            if (_view.Ship(ship) is not { Waiting.IsDefaultOrEmpty: false, FriendInTheWay: >= 0 } s) continue; var c = s.Class;
-            for (int b = 0; b < c.Batteries.Length; b++)
-            {
-                string mount = c.Batteries[b].Mounts.Select(m => c.Turrets[m].Id).FirstOrDefault(s.Waiting.Contains); if (mount == null || b >= s.Guns.Length || s.Guns[b].Target is not (>= 0 and var target)) continue;
-                var old = _hindered.GetValueOrDefault((ship, b)); bool goes = old.Mount != null && _clock - old.Last < HeldAfter && old.Friend == s.FriendInTheWay; _hindered[(ship, b)] = (goes ? old.Since : _clock, _clock, goes ? old.Mount : mount, s.FriendInTheWay, target);
-            }
-        }
-        var said = new HashSet<(int, int)>();
-        foreach (var ((ship, battery), h) in _hindered.OrderBy(q => q.Key.Ship).ThenBy(q => q.Key.Battery).ToArray())
-        {
-            if (h.Last > _clock || _clock - h.Last > HeldAfter || !_chosen.Contains(ship) || _view.Ship(ship) is not { } s || _view.Ship(h.Friend) == null || !_log.IsCraft(h.Target) && _view.Ship(h.Target) == null) { _hindered.Remove((ship, battery)); continue; }
-            if (h.Last - h.Since < HeldFor) continue; float lit = Math.Clamp((h.Last - h.Since - HeldFor) / 0.25f, 0, 1) * (1 - Math.Clamp((_clock - h.Last - 0.15f) / (HeldAfter - 0.15f), 0, 1));
-            var t = s.Class.Turrets.First(q => q.Id == h.Mount); var pose = _s.Ships[ship].Flight.Pose(_clock); var from = Lifted(ship) + pose.Basis * new Vector3(t.AcrossMm / 1000f, 0, -t.AlongMm / 1000f); var to = _log.IsCraft(h.Target) ? LastAt(h.Target) : _s.Ships[h.Target].Flight.Place(_clock); var way = to - from; way.Y = 0; float far = way.Length(); if (far < 1) continue; way /= far;
-            var friend = _s.Ships[h.Friend].Flight.Pose(_clock); var f = _log.Ships[h.Friend]; float stops = far; for (float x = 0; x < far; x += 25) { var q = friend.Basis.Orthonormalized().Transposed() * (from + way * x - friend.Origin); if (Math.Abs(q.X) < f.Width / 2 + 40 && Math.Abs(q.Z) < f.Length / 2 + 40) { stops = x; break; } }
-            if (stops >= far) continue; var end = from + way * stops; var bar = new Vector3(-way.Z, 0, way.X) * (8 * Pixel()); _over.Dashes(from, end, YourWay * (0.8f * lit), 1.8f, 7, 6); _over.Line(end - bar, end + bar, YourWay * (1.3f * lit), 2.4f);
-            if (said.Add((ship, h.Friend))) Say(Screen(end) + new Vector2(0, -12), "Friend in the way", Blue with { A = lit });
+            if (h.Last > _clock || _clock - h.Last > HinderedAfter || !_chosen.Contains(i) || _view.Ship(i) is not { } s || h.Friend >= _s.Ships.Count || !Here(_s.Ships[h.Friend])) { _hindered.Remove(i); continue; }
+            float lit = Math.Clamp((_clock - h.Since - HinderedFor) / 0.25f, 0, 1) * (1 - Math.Clamp((_clock - h.Last) / HinderedAfter, 0, 1)); if (lit <= 0) continue;
+            // the gun that waits with its aim where it is, if there is one: then the line is its line of fire. Otherwise its guns look for others whom no friend hides, and the line only goes to the friend
+            var c = s.Class; var me = _s.Ships[i].Flight.Pose(_clock); var friend = _s.Ships[h.Friend].Flight.Pose(_clock); Vector3 from = Lifted(i), to = friend.Origin; int gun = Enumerable.Range(0, Math.Min(s.Guns.Length, c.Batteries.Length)).FirstOrDefault(b => s.Guns[b].Target >= 0 && c.Batteries[b].Mounts.Any(m => s.Waiting.Contains(c.Turrets[m].Id)), -1);
+            if (gun >= 0 && s.Guns[gun].Target is var target && (_log.IsCraft(target) || _view.Ship(target) != null)) { var t = c.Turrets[c.Batteries[gun].Mounts.First(m => s.Waiting.Contains(c.Turrets[m].Id))]; from += me.Basis * new Vector3(t.AcrossMm / 1000f, 0, -t.AlongMm / 1000f); to = _log.IsCraft(target) ? LastAt(target) : _s.Ships[target].Flight.Place(_clock); }
+            else { var d = (to - from).Normalized(); from += d * SpaceOutline.Reach(SpaceOutline.Of(_s.Ships[i].Kind, me, Towards(me.Origin)), me.Origin, d); }
+            var way = to - from; way.Y = 0; float far = way.Length(); if (far < 1) continue; way /= far; float stops = far; var f = _log.Ships[h.Friend];
+            for (float x = 0; x < far; x += 25) { var q = friend.Basis.Orthonormalized().Transposed() * (from + way * x - friend.Origin); if (Math.Abs(q.X) < f.Width / 2 + 40 && Math.Abs(q.Z) < f.Length / 2 + 40) { stops = x; break; } } // 40 m: the room a gun wants beside a friend
+            var end = from + way * stops; var bar = new Vector3(-way.Z, 0, way.X) * (9 * Pixel()); if (stops > 6 * Pixel()) _over.Dashes(from, end, YourWay * (1.2f * lit), 2, 7, 6); _over.Line(end - bar, end + bar, YourWay * (1.6f * lit), 2.6f); Say(Screen(end) + new Vector2(0, -14), "Friend in the way", Blue with { A = lit });
         }
     }
 }

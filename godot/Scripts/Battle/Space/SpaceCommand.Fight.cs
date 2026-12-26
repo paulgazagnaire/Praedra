@@ -31,37 +31,59 @@ public partial class SpaceCommand
     (Vector3 Look, float Across)? _goal; float _soughtAt = -99, _width; int[] _fighters = []; bool _fits;
     const float Step = 1.06f, Nearer = 0.75f, Worth = 1.2f, StaysNear = 1.15f; // one width after the other; share of the last width at which the search begins; so much nearer it must come before a picture that still holds all is given up; an enemy counts as near until it is so much farther away
 
-    /// <summary>In every picture of the running battle. A search tries one width a picture, so it costs nothing that could be seen. The camera rests while a button is held and while the pointer moves: nothing slides away under a hand that is about to give an order.</summary>
+    /// <summary>In every picture of the running battle. A search tries one width a picture, so it costs nothing that could be seen; on a computer that draws slowly it tries as many as a quick one would have in the same time, else the view follows late just where the fight is heaviest. The camera rests while a button is held and while the pointer moves: nothing slides away under a hand that is about to give an order.</summary>
     void KeepClose(float dt)
     {
-        if (Chased) { GoAlong(dt); return; } if (!_ours || _wreck >= 0 || Over || Opening || _host.Paused || dt <= 0) return; Seek(); _eye.Drift(_left || _right || _real - _movedAt < _screen.CameraRestsMs / 1000f ? null : _goal, TwoThirds * 1000 / _screen.CameraDriftMs, _screen.CameraFastestPercent / 100f, dt);
+        if (Chased) { GoAlong(dt); return; } if (!_ours || _wreck >= 0 || Over || Opening || _host.Paused || dt <= 0) return; for (int n = ByHand > 0 ? 1 : Math.Clamp((int)(GetProcessDeltaTime() * Smooth), 1, MostTries); n > 0; n--) { Seek(); if (_width <= 0) break; } _eye.Drift(_left || _right || _real - _movedAt < _screen.CameraRestsMs / 1000f ? null : _goal, TwoThirds * 1000 / _screen.CameraDriftMs, _screen.CameraFastestPercent / 100f, dt);
     }
+    const float Smooth = 60; const int MostTries = 15; // pictures a second of a quick computer; the most tries in one picture
     const float TwoThirds = 2.29f; // a move that is soft at both ends has come two thirds of the way when time times quickness is this
 
     void Seek()
     {
         if (_width <= 0)
         {
-            if (_clock - _soughtAt < _screen.CameraLooksMs / 1000f) return; _soughtAt = _clock; _fighters = Fighters(); if (_fighters.Length == 0) return; _fits = false; bool alone = _fighters.All(i => Yours(i)); _found = null; _width = Math.Clamp(alone ? _eye.Across : (_goal?.Across ?? 0) * Nearer, _screen.CameraNearest, _reaches); // nobody near: no nearer than it is
+            if (_clock - _soughtAt < _screen.CameraLooksMs / 1000f) return; _soughtAt = _clock; _fighters = Fighters(); if (_fighters.Length == 0) return; _fits = false; (_least, _spares) = (null, 0); bool alone = _fighters.All(i => Yours(i)); _found = null; _width = Math.Clamp(alone ? _eye.Across : (_goal?.Across ?? 0) * Nearer, _screen.CameraNearest, _reaches); // nobody near: no nearer than it is
         }
-        _fighters = _fighters.Where(i => _view.Ship(i) != null).ToArray(); if (_fighters.Length == 0) { _width = 0; return; } var all = Circles(_fighters); all = [.. all, .. all.Select((c, k) => (c.At + _s.Ships[_fighters[k]].Flight.Speed(_clock) * Leading, c.Reach))]; /* where they are and where they are going */ var blocks = Blocks(); float room = LeastRoom * Tall;
+        _fighters = _fighters.Where(i => _view.Ship(i) != null).ToArray(); if (_fighters.Length == 0) { _width = 0; return; } var all = Circles(_fighters); all = [.. all, .. all.Select((c, k) => (c.At + _s.Ships[_fighters[k]].Flight.Speed(_clock) * Leading, c.Reach))]; /* where they are and where they are going */ var blocks = Blocks(); float room = (_spares > 2 ? 10 : LeastRoom) * Tall; _shoots = Circles([.. _view.Ships.Where(s => Fires(s.Id) && !_fighters.Contains(s.Id)).Select(s => s.Id)]);
         if (!_fits) { _fits = _fighters.All(Mine) || Best(all, blocks, _reaches, room) != null; if (!_fits) Fewer(); return; }
-        if (Best(all, blocks, _width, room) is { } look)
+        if (Best(all, blocks, _width, room, _shoots) is { } look)
         {
             if (_found is not { } f) _found = (look, _width, _width); else if (Price(look, _width, f.First) < Price(f.Look, f.Across, f.First)) _found = (look, _width, f.First);
-            if (Aside(_found.Value.Look, _found.Value.Across) > Middling && _width * Step <= Math.Min(_reaches, _found.Value.First * Widened)) { _width *= Step; return; } // all of them are in it, but in a corner: is a somewhat wider picture better?
+            if ((Hides() || Aside(_found.Value.Look, _found.Value.Across) > Middling) && Most() is var most && _width < most) { _width = Math.Min(most, _width * Step); return; } // all of them are in it, but in a corner, or somebody else fires from under a panel: is a somewhat wider picture better?
             Closes();
         }
-        else if (_width >= _reaches || _found is { } had && _width * Step > had.First * Widened) Closes(); else _width = Math.Min(_reaches, _width * Step);
+        else if (_width >= (_found == null ? _reaches : Most()) || _found != null && !Hides() && _width * Step > Most()) Closes(); else _width = Math.Min(_found == null ? _reaches : Most(), _width * Step);
+        bool Hides() => Covers(_found.Value.Look, _found.Value.Across) > 0; float Most() => Hides() ? _screen.CameraWidestBig : Math.Min(_reaches, _found.Value.First * Widened); // as wide as it takes when somebody who fires is under a panel: what that costs is weighed against it
         void Closes()
         {
-            _width = 0; if (_found is not { } f) return; _found = null;
-            if (_goal is not { } g || g.Across > f.Across * Worth || Spare(all, blocks, From(g.Across, _eye.Turn), g.Look, g.Across, room) < room || Aside(g.Look, g.Across) - Aside(f.Look, f.Across) > Cornered) _goal = (f.Look, f.Across);
+            if (_found is { } now) { int under = Covers(now.Look, now.Across); if (_least is not { } had || under < had.Under) _least = (now.Look, now.Across, under); if (under > 0 && Smaller()) { _found = null; _width = Math.Clamp(now.First, _screen.CameraNearest, _reaches); return; } }
+            _width = 0; _found = null; if (_least is not { } f) return; _least = null; NoneFree = f.Under > 0;
+            if (_goal is not { } g || g.Across > f.Across * (_shoots.Length > 0 ? Widened : Worth) || Spare(all, blocks, From(g.Across, _eye.Turn), g.Look, g.Across, room) < room || Aside(g.Look, g.Across) - Aside(f.Look, f.Across) > Cornered || Covers(g.Look, g.Across) > Covers(f.Look, f.Across)) _goal = (f.Look, f.Across);
         }
         float Aside(Vector3 look, float across) => From(across, _eye.Turn).See(look, all.Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / all.Length).DistanceTo(GetViewportRect().Size / 2) / GetViewportRect().Size.X; // how far the middle of the fight is off the middle of the picture, as a share of its width
-        float Price(Vector3 look, float across, float first) => Aside(look, across) + 0.5f * MathF.Log(across / first);
+        int Covers(Vector3 look, float across) => _shoots.Length == 0 ? 0 : Covered(_shoots, blocks, From(across, _eye.Turn), look, across);
+        float Price(Vector3 look, float across, float first) => Aside(look, across) + 0.5f * MathF.Log(across / first) + 0.25f * Covers(look, across); // one that is free is worth a picture wider by more than a third
     }
+    /// <summary>Somebody fires from under a panel in every picture that holds them all. Small enemies whom nobody attacks need not be in it, first the last one, then all of them: they may stand outside, there is a mark for them at the edge. The last thing it tries is to go nearer to the rim with the others.</summary>
+    bool Smaller()
+    {
+        while (_spares++ < 2)
+        {
+            var small = _fighters.Where(i => !Mine(i) && _view.Ship(i)?.Class.Small == true && !_attacked.Contains(i)).ToArray(); if (small.Length == 0) continue; if (_spares == 1) small = [small[^1]]; _fighters = [.. _fighters.Except(small)]; return true;
+        }
+        return _spares == 3;
+    }
+    (Vector3 Look, float Across, int Under)? _least; int _spares; // of the pictures of this search: the one with the fewest under a panel; how much was given up for it: 1 and 2 small enemies, 3 room at the rim
     (Vector3 Look, float Across, float First)? _found; const float Middling = 0.13f, Widened = 1.35f; // the best picture of this search so far, and the first width that held them all; nearer to the middle than this is good enough; so much wider than needed a picture may be when that brings the fight nearer to the middle
+    /// <summary>For the check: the last search found no picture in which nobody who fires lies under a panel.</summary>
+    public bool NoneFree { get; private set; }
+    /// <summary>For the check, when something is wrong with the view: whom it holds together, where it is going, how many of those who fire would lie under a panel there and do now, and what this search has given up.</summary>
+    public string Seeks { get { var at = Circles([.. _view.Ships.Where(s => Fires(s.Id)).Select(s => s.Id)]); var blocks = Blocks(); int Under1(Vector3 look, float across) => Covered(at, blocks, From(across, _eye.Turn), look, across); return $"for {string.Join(", ", _fighters.Where(i => _view.Ship(i) != null).Select(i => _log.Ships[i].Class))}: {(_goal is { } g ? $"to {g.Look.X:0},{g.Look.Z:0} {g.Across:0} m across, {Under1(g.Look, g.Across)} of {at.Length} under a panel there" : "nowhere")}, now {_eye.Look.X:0},{_eye.Look.Z:0} {_eye.Across:0} with {Under1(_eye.Look, _eye.Across)}; tries {_width:0} of {_reaches:0}, gave up {_spares}"; } }
+    (Vector3 At, float Reach)[] _shoots = []; // whoever fires, his or theirs, and does not go into the picture with the others: it may stand outside of it (there is its mark at the edge), but not under a panel (order 152, b)
+    /// <summary>How many of those would lie under something that is written.</summary>
+    const float Rim = 24; // points at 810 high: so far outside the picture it still counts as in it, or the next second brings it back under the panel
+    int Covered((Vector3 At, float Reach)[] those, Rect2[] blocks, Lens lens, Vector3 look, float across) { int n = 0; foreach (var (at, reach) in those) { var p = lens.See(look, at); if (new Rect2(Vector2.Zero, lens.Size).Grow(Rim * Tall).HasPoint(p)) foreach (var b in blocks) if (b.Grow(reach * lens.Size.X / across).HasPoint(p)) { n++; break; } } return n; }
     const float Leading = 2; // seconds: the camera needs about so long to get there
     const float Cornered = 0.14f; // a picture that still holds everybody is given up when another one has the fight so much of its width nearer to the middle: it stood in a corner, and half of the picture was empty
     /// <summary>For the check: whom the camera wants to have in the picture, and whose fight it is, -1: nobody's.</summary>
@@ -74,14 +96,15 @@ public partial class SpaceCommand
     {
         var own = Own().Select(s => s.Id).ToArray(); if (own.Length == 0) return []; float stays(int foe) => _fighters.Contains(foe) ? StaysNear : 1; bool With(int mine, int foe) => Apart(mine, foe) < Math.Max(_screen.CameraReach, Math.Max(Reach(mine), Reach(foe))) * stays(foe);
         bool Big(int ship) => _view.Ship(ship)?.Class.Small == false; bool Counts(int foe) => Big(foe) && (InPicture(foe) || own.Any(i => Big(i) && Apart(i, foe) < _screen.CameraReachBig * stays(foe))); /* a big one that is in the picture stays in it as long as it fits: the view does not leave it */
-        var foes = _view.Ships.Where(s => s.Side != Side && (own.Any(i => With(i, s.Id)) || Counts(s.Id))).Select(s => s.Id).ToArray(); var attacked = own.Select(OrderOf).Where(o => o?.Kind == Rules.SpaceOrderKind.Attack && _view.Ship(o.Target) != null).Select(o => o.Target).Distinct().ToArray(); _attacked = attacked; if (attacked.Length == 0 && !foes.Any(f => own.Any(i => With(i, f)))) foes = [.. foes.Union(_view.Ships.Where(s => s.Side != Side && InPicture(s.Id)).Select(s => s.Id))]; // nobody is near: whoever is in the picture stays in it while they close in (order 140)
+        var foes = _view.Ships.Where(s => s.Side != Side && (own.Any(i => With(i, s.Id)) || Counts(s.Id))).Select(s => s.Id).ToArray(); var attacked = own.Select(OrderOf).Where(o => o?.Kind == Rules.SpaceOrderKind.Attack && _view.Ship(o.Target) != null).Select(o => o.Target).Distinct().ToArray(); if (_burns >= 0 && _view.Ship(_burns) != null && !attacked.Contains(_burns)) attacked = [.. attacked, _burns]; _attacked = attacked; if (attacked.Length == 0 && !foes.Any(f => own.Any(i => With(i, f)))) foes = [.. foes.Union(_view.Ships.Where(s => s.Side != Side && InPicture(s.Id)).Select(s => s.Id))]; // nobody is near: whoever is in the picture stays in it while they close in (order 140)
         if (foes.Length == 0 && attacked.Length == 0 && own.All(Whole) && !Astray()) return []; var picked = own.Where(_chosen.Contains).ToArray(); int first = (picked.Length > 0 ? picked : own).OrderByDescending(i => foes.Any(f => With(i, f))).ThenByDescending(i => _log.Ships[i].Length).ThenBy(i => i).First();
         // the nearest enemy it has to do with is too far off for any picture that holds both (an Edict reaches almost nine kilometres): then it is about the enemy who is nearest to any ship of the player, a big one first, and about that ship
         var those = foes.Concat(attacked).Distinct().ToArray(); if (those.Length > 0 && !Fits([first, those.OrderBy(f => Apart(first, f)).ThenBy(f => f).First()], _screen.CameraWidestBig)) { int comes = those.OrderBy(f => !Big(f)).ThenBy(f => own.Min(i => Apart(i, f))).ThenBy(f => f).First(); first = own.MinBy(i => Apart(i, comes)); }
+        if (_burns >= 0 && attacked.Contains(_burns) && !Fits([first, _burns], _screen.CameraWidestBig)) { first = own.MinBy(i => Apart(i, _burns)); if (!Fits([first, _burns], _screen.CameraWidestBig)) { _first = first; _reaches = _screen.CameraWidest; _fitted = [_burns]; _idle = []; return [_burns]; } } // the last one burns out so far away that no picture holds it with any of his: then it alone
         int target = OrderOf(first) is { Kind: Rules.SpaceOrderKind.Attack } o1 ? o1.Target : -1;
         _first = first; var all = own.Concat(foes).Concat(attacked).Distinct().OrderBy(Rank).ThenBy(i => Apart(i, first)).ThenBy(i => i).ToArray(); _reaches = _screen.CameraWidest; if (!Holds(all)) { _reaches = _screen.CameraWidestOwn; if (!Holds(all) && all.Any(i => !Mine(i) && Big(i))) _reaches = _screen.CameraWidestBig; if (!Holds(all)) { var some = new List<int>(); foreach (int i in all) if (some.Count == 0 || Holds([.. some, i])) some.Add(i); all = [.. some]; } if (Fits(all, _screen.CameraWidest)) _reaches = _screen.CameraWidest; } if (_reaches > _screen.CameraWidestOwn && Fits(all, _screen.CameraWidestOwn)) _reaches = _screen.CameraWidestOwn; // wider only when that brings one more into the picture
         _fitted = all; _idle = [.. all.Where(i => Rank(i) >= 5)]; return all;
-        int Rank(int i) => i == first ? 0 : i == target || i == _view.Ship(first)?.HeldBy ? 1 : (Mine(i) ? foes.Any(f => With(i, f)) : attacked.Contains(i) || With(first, i)) ? _view.Ship(i)?.Class.Small == true ? 3 : 2 : Mine(i) ? 5 : Big(i) || own.Any(o => With(o, i)) ? 4 : 6;
+        int Rank(int i) => i == first || i == _burns ? 0 : i == target || i == _view.Ship(first)?.HeldBy ? 1 : (Mine(i) ? foes.Any(f => With(i, f)) : attacked.Contains(i) || With(first, i) || Fires(i)) ? _view.Ship(i)?.Class.Small == true ? 3 : 2 : Mine(i) ? 5 : Big(i) || own.Any(o => With(o, i)) ? 4 : 6;
         float Reach(int ship) => (_view.Ship(ship)?.Class.LongReachMm ?? 0) / 1000f;
         bool Astray() { var size = GetViewportRect().Size; return From(_eye.Across, _eye.Turn).See(_eye.Look, Circles(own).Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / own.Length).DistanceTo(size / 2) > 0.2f * size.X; } // alone, and all of them in a corner
         bool Holds(int[] all) => Fits(all, _reaches * (all.All(_fitted.Contains) ? 1 : Roomy)); bool Fits(int[] all, float across) => Best(Circles(all), Blocks(), across, LeastRoom * Tall) != null;
@@ -93,7 +116,40 @@ public partial class SpaceCommand
         int spare = _fighters.LastOrDefault(_idle.Contains, -1), out1 = spare >= 0 ? spare : Farthest(); _fighters = [.. _fighters.Where(i => i != out1)]; if (_fighters.All(Mine)) _fighters = [.. _fitted.Where(i => Mine(i) && _view.Ship(i) != null)];
     }
     /// <summary>Which enemy is left out when not all of them can be in one picture: the farthest one, and one that is being attacked last.</summary>
-    int Farthest() { var own = _fighters.Where(Mine).ToArray(); return _fighters.Where(i => !Mine(i)).OrderBy(i => _attacked.Contains(i)).ThenByDescending(i => own.Select(o => Apart(o, i)).DefaultIfEmpty(0).Min()).First(); }
+    int Farthest() { var own = _fighters.Where(Mine).ToArray(); return _fighters.Where(i => !Mine(i)).OrderBy(i => i == _burns).ThenBy(i => _attacked.Contains(i)).ThenByDescending(i => own.Select(o => Apart(o, i)).DefaultIfEmpty(0).Min()).First(); }
+
+    // ---------------------------------------------------------------- the last one burns: the view leans to it before it breaks
+
+    int _burns = -1; float _burnsAt = -99, _leansAt = -99, _leansReal = -99; (Vector3 Look, float Across, bool Follows, bool Ours)? _leftAt; // the enemy the view leans to; the moment of the battle it was last seen losing hull and the view last went after it, and that on the clock on the wall; the player's own picture before that
+    /// <summary>For the check: the enemy that is dying in the picture because it is the last one, -1: none.</summary>
+    public int LeansTo => _burns;
+    const float StillBurns = 10; // seconds: a pause between two hits is not the end of it
+
+    /// <summary>In every picture of the running battle (the Admiral, 26 December, 14:14). When the last enemy that can still hurt anybody is dying, or the ship the fight is about, it is in the picture until it breaks: the game's own camera counts it among those who fight, first of all; the player's picture is moved, no farther than it takes,
+    /// but never while a hand is on it or was a few seconds ago. For no other kill.</summary>
+    void GoesToLast()
+    {
+        if (_host.Paused || !_begun) return; int was = _burns; _burns = Watching || Chased || Over || Opening || _wreck >= 0 || _decides.Ship >= 0 ? -1 : BurnsOut(); if (_burns != was) { _width = 0; _found = null; _soughtAt = -99; } // the search begins anew at once
+        if (_leftAt != null && _touchedAt > _leansReal) _leftAt = null; if (_burns < 0) { if (_leftAt is { } old && _wreck < 0 && _decides.Ship < 0 && _clock - _leansAt > 5) { _leftAt = null; if (old.Follows && !_ours && Middle() != null) _eye.Go(across: old.Across, follow: Followed); } return; } // it lives on or got away: the view goes back to the ship it was following
+        if (_ours || _left || _right || MenuUp || _eye.Rides || _real - _touchedAt < _screen.LastRestsMs / 1000f || _real - _gaveAt < _screen.HandRestsMs / 1000f || _real - _movedAt < _screen.CameraRestsMs / 1000f || _clock - _leansAt < 1 || Free(_burns)) return;
+        if (Nearest(Circles([_burns])[0]) is not { } to) return; _leftAt ??= (_eye.Look, _eye.Wanted, _eye.Follows, false); _leansAt = _clock; _leansReal = _real; _eye.Go(look: to.Look, across: to.Across, takes: Glides);
+    }
+    /// <summary>Which enemy that is, -1: none. Only what the player's side sees or remembers counts.</summary>
+    int BurnsOut()
+    {
+        static bool Harms(Rules.SpaceClass c) => !c.Batteries.IsDefaultOrEmpty; Rules.ShipView one = null; int armed = 0; foreach (var s in _view.Ships) if (s.Side != Side && Harms(s.Class)) { armed++; one = s; } if (armed != 1 || _view.Marks.Any(m => m.Class.Side != Side && Harms(m.Class) && !_view.KnownGone.Contains(m.Id))) one = null;
+        if (Duty != null && !OnGuard) { var left = Duty.Ships.Where(i => !Lost(i)).ToArray(); if (left.Length == 1 && _view.Ship(left[0]) is { } aim) { Keeps1(aim); if (Dies(aim)) one = aim; } } if (one == null) return -1; Keeps1(one); if (Dies(one)) { _burnsAt = _clock; return one.Id; } return one.Id == _burns && _clock - _burnsAt < StillBurns ? _burns : -1;
+        bool Dies(Rules.ShipView s) => StillFor(s.Id) is < float.PositiveInfinity and var secs && (s.Hull * 100 < s.Class.HullMilli * _screen.DyingPercent || s.Hull * 100 < s.Class.HullMilli * _screen.DyingBelowPercent && secs <= _screen.DyingSeconds);
+    }
+    /// <summary>The picture nearest to this one, no wider than it must be, that has this circle in its free part.</summary>
+    (Vector3 Look, float Across)? Nearest((Vector3 At, float Reach) one)
+    {
+        var blocks = Blocks(); var size = GetViewportRect().Size; for (float across = _eye.Across; ; across *= 1.1f)
+        {
+            var lens = From(across, _eye.Turn); (float Way, Vector3 Look)? best = null; for (int x = 1; x < 24; x++) for (int y = 1; y < 16; y++) { var look = _eye.Within(one.At - lens.On(size * new Vector2(x / 24f, y / 16f)), across); float way = look.DistanceTo(_eye.Look); if (best is { } b && b.Way <= way || Spare([one], blocks, lens, look, across, LeastRoom * Tall) < LeastRoom * Tall) continue; best = (way, look); }
+            if (best is { } got) return (got.Look, across); if (across > _screen.CameraWidestBig) return null;
+        }
+    }
 
     // ---------------------------------------------------------------- the kill that decides the battle
 
@@ -106,7 +162,7 @@ public partial class SpaceCommand
     void ShowKill()
     {
         if (_wreck >= 0 && !Over && _clock - _wreckSince > WreckStays) Restores(true); if (_decides.Ship < 0) return; if (Over || _clock - _decides.Since > _screen.KillWaitsMs / 1000f) { _decides = (-1, 0); return; } if (_left || _right || _real - Math.Max(_touchedAt, _gaveAt) < _screen.HandRestsMs / 1000f) return;
-        _before = (_eye.Look, _eye.Wanted, _eye.Follows, _ours); _wreck = _decides.Ship; _wreckSince = _clock; _decides = (-1, 0); ToWreck(_wreck);
+        _before = _leftAt ?? (_eye.Look, _eye.Wanted, _eye.Follows, _ours); _leftAt = null; _wreck = _decides.Ship; _wreckSince = _clock; _decides = (-1, 0); ToWreck(_wreck);
     }
     /// <summary>So long the camera stays with it while the battle goes on, in seconds: until the end, which comes by itself soon after (then the card finds the wreck in the picture). While a field of the player keeps the last enemies there it does not come: then until it has burst, and back to the fight (QA-221).</summary>
     float WreckStays => KeptBy != null ? 7 : _view.Data.Params.HelplessTicks * SpaceLog.Tenth + 10; float _wreckSince; // the time in which a field or a beam held them does not count for the end

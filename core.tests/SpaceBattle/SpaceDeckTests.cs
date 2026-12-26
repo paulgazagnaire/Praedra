@@ -35,6 +35,7 @@ public class SpaceDeckTests
     private static List<SpaceShip> Bombers(SB b) => b.Fighters.Where(f => f.Class.Fighter!.Bomber).ToList();
     private static List<SpaceShip> Hunters(SB b) => b.Fighters.Where(f => !f.Class.Fighter!.Bomber).ToList();
     private static bool Says(SB b, SpaceShip f) => b.View(0).Fighters.First(v => v.Id == f.Id).Ready;
+    private static bool OnCall(SB b, SpaceShip f) => b.View(0).Fighters.First(v => v.Id == f.Id).OnCall;
 
     // m7-space-battle T530: while the shield of the enemy holds only the dogfighters are out, also after "Launch"; the bombers stay on their deck and the view says that they are ready. When it is nearly
     // down all of them come out one after the other, the dogfighters fly with them, every torpedo leaves, and they are home again to load
@@ -59,6 +60,7 @@ public class SpaceDeckTests
         Assert.InRange(last - first, 0, 12);
         Assert.True(beside, "nobody flies beside them");
         Assert.Equal(24, all.OfType<TurnFired>().Where(e => e.Gun == GunKind.Torpedo).Sum(e => e.Shots.Length));
+        Assert.All(Bombers(b).Where(f => !f.Gone), f => Assert.True(OnCall(b, f) && !Says(b, f), "it flies home for torpedoes or loads them, and starts again by itself")); // what the button of the player goes by
         Steps(b, 250, 100);
         Assert.All(Bombers(b), f => Assert.False(f.Out));
         Assert.All(Hunters(b), f => Assert.Null(f.Order)); // nobody left to cover: they guard their ship again
@@ -85,7 +87,7 @@ public class SpaceDeckTests
         b = Siege(1, wing: Wing);
         b.Submit(SpaceOrder.Recall(0));
         Steps(b, 200, 0);
-        Assert.All(Bombers(b), f => Assert.True(!f.Out && !Says(b, f)));
+        Assert.All(Bombers(b), f => Assert.True(!f.Out && !Says(b, f) && !OnCall(b, f)));
         b.Submit(SpaceOrder.Launch(0));
         Steps(b, 40, 0);
         Assert.All(Bombers(b), f => Assert.True(f.Out));

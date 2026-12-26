@@ -232,12 +232,8 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         return (down, sent && struck);
     }
 
-    // m7-space-battle T318: a badly hurt Rake near the edge leaves while the others stay and the nearest of them turns to the Mandate that is after it; when it would not live to jump it stays and fires.
-    // The player who asks about his own ship is told the same.
-    [Theory]
-    [InlineData(25, 2_800_000, true)]
-    [InlineData(6, 2_400_000, false)]
-    public void OneHurtShipLeavesWhileTheOthersFight(int hullPercent, long mandateMm, bool leaves)
+    // The fight of T318: the Rake at the edge with so much of its hull, the Mandate so far behind it
+    private static (SpaceScene Scene, int Hurt, int Friend, int Mandate) OneHurt(int hullPercent, long mandateMm)
     {
         // the Grudge starts where the file of the place has it: from the nearer start it would be in this fight too
         var far = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { StartLeastM = 100_000 });
@@ -251,6 +247,17 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
             Ships = scene.Ships.SetItem(hurt, Put(hurt, 0, y, 0) with { HullMilli = Real["Rake"].HullMilli * hullPercent / 100 }).SetItem(friend, Put(friend, 1_900_000, y - 700_000, 180))
                 .SetItem(mandate, Put(mandate, 0, y - mandateMm, 0)).SetItem(writ, Put(writ, -1_600_000, y - mandateMm, 90)),
         };
+        return (scene, hurt, friend, mandate);
+    }
+
+    // m7-space-battle T318: a badly hurt Rake near the edge leaves while the others stay and the nearest of them turns to the Mandate that is after it; when it would not live to jump it stays and fires.
+    // The player who asks about his own ship is told the same.
+    [Theory]
+    [InlineData(25, 2_800_000, true)]
+    [InlineData(6, 2_400_000, false)]
+    public void OneHurtShipLeavesWhileTheOthersFight(int hullPercent, long mandateMm, bool leaves)
+    {
+        var (scene, hurt, friend, mandate) = OneHurt(hullPercent, mandateMm);
         var b = SB.Create(scene, Real, 1, false, true);
         var collective = new ComputerAdmiral(1, AdmiralGrade.Normal, 1); var hand = new SimpleEnemy(0);
         bool late = false, covered = false; int left = -1, others = 0;
@@ -271,6 +278,30 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         Assert.Equal(leaves, covered);
         Assert.Equal(!leaves, late);
         Assert.Equal(!leaves, b.Ships[hurt].Fate == ShipFate.Destroyed);
+    }
+
+    // m7-space-battle T566: the fight of T318 with twelve other dice: the badly hurt Rake is told to leave in all of them, and most of the time it gets away. With a look that went only as far as its way out it stayed in 43 of 48, because the
+    // table did not see it die in so short a time, and later it was too late (the Space lead, 2026-12-26)
+    [Fact]
+    public void AHurtShipLeavesWhateverTheDice()
+    {
+        const int Starts = 12;
+        var (scene, hurt, _, _) = OneHurt(25, 2_800_000);
+        var told = new bool[Starts]; var fate = new ShipFate[Starts];
+        Parallel.For(0, Starts, k => // every battle has its own numbers: the order in which they are fought changes nothing
+        {
+            ulong n = 2 + (ulong)k; var b = SB.Create(scene, Real, n, false, true);
+            var collective = new ComputerAdmiral(1, AdmiralGrade.Normal, n); var hand = new SimpleEnemy(0);
+            while (b.Result == null && b.Tick < 900 && !b.Ships[hurt].Gone)
+            {
+                b.Step();
+                foreach (var o in hand.Think(b.View(0)).Concat(collective.Think(b.View(1)))) { b.Submit(o); told[k] |= o.Kind == SpaceOrderKind.Retreat && o.Ship == hurt; }
+            }
+            fate[k] = b.Ships[hurt].Fate;
+        });
+        output.WriteLine($"told to leave {told.Count(x => x)} of {Starts}: {string.Join(" ", fate)}");
+        Assert.All(told, Assert.True);
+        Assert.True(fate.Count(f => f is ShipFate.Left or ShipFate.GotAway) * 2 > Starts);
     }
 
     // m7-space-battle T353: a Mender lies in the wall of The Storm and nobody leads it: the Mandate that came for it looks into the clouds and finds it; from outside a cloud nothing in it has been looked at

@@ -31,7 +31,7 @@ public partial class SpaceFilm
                 if (f.State == Rules.FighterState.Rearming && struck.Any(Dead) && caught.Add(f.Id)) home++;
             }
             string row = _c.RowSays(ship); if (Regex.Match(row, @" at the ([A-Z][A-Za-z ]*?)(,|\.|$)") is { Success: true } at) { said++; if (!_c.Log.Ships.Any(s => !own.Contains(s.Id) && s.Class == at.Groups[1].Value && !Dead(s.Id))) Check("the list does not send them to a destroyed ship", false, $"{_c.Clock:0.0} s: \"{row}\""); }
-            foreach (string news in _c.Corner.Where(n => Regex.IsMatch(n, @"shield is down: .* goe?s? in\.")).ToArray()) if (heard.Add(news + (int)(_c.Clock / 20))) { int n = Regex.Matches(news[news.IndexOf(':')..], @"\d+").Sum(m => int.Parse(m.Value)), outside = wing.Count(f => f.Motion != null); wentIn++; Check("only those that are out go in", n <= outside, $"{_c.Clock:0.0} s: \"{news}\", {outside} are out"); if (Opt("shots", "") != "") foreach (int i in Keep($"go-in-{wentIn}")) yield return i; }
+            foreach (string news in _c.Corner.Where(n => Regex.IsMatch(n, @"shield is down: .* goe?s? in\.")).ToArray()) if (heard.Add(news + (int)(_c.Clock / 20))) { int n = Regex.Matches(news[news.IndexOf(':')..], @"\d+").Sum(m => int.Parse(m.Value)), outside = wing.Count(f => f.Motion != null || f.Leaves && f.State == Rules.FighterState.Aboard); wentIn++; Check("only those that are out go in", n <= outside, $"{_c.Clock:0.0} s: \"{news}\", {outside} are out"); if (Opt("shots", "") != "") foreach (int i in Keep($"go-in-{wentIn}")) yield return i; }
         }
         bool Dead(int id) => _c.Log.Deaths.Any(d => d.Ship == id && _c.Clock - d.At > 0.25f);
         Check("somebody was home after a target had fallen", home > 0, $"{home}: choose another battle"); Check("some went in", wentIn > 0, $"{wentIn}"); GD.Print($"     {_c.Clock:0} s: struck {string.Join(", ", struck.Select(i => _c.Log.Ships[i].Class + (Dead(i) ? " (destroyed)" : "")))}; {home} home when one had fallen, {wentIn} times gone in, the list spoke of their target in {said} pictures, winner {View.Result?.Winner}");
@@ -63,6 +63,30 @@ public partial class SpaceFilm
         IEnumerable<int> Until(int on) { for (float t = _c.Clock; _c.Clock - t < 90 && !(Waits(on) && InSight()) && View.Result == null;) { if (_c.Paused) Hit(Key.Space); yield return 0; } if (!_c.Paused) Hit(Key.Space); yield return 0; }
         IEnumerable<int> Ticks() { Hit(Key.Space); foreach (int i in Wait(0.4f)) yield return i; Hit(Key.Space); yield return 0; }
         IEnumerable<int> At(int on) { Over(_c.Scene.Ships[on].Flight.Place(_c.Clock), 9000, 0); yield return 0; yield return 0; foreach (int i in Go(() => Spot(on), 0.2f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; yield return 0; }
+        IEnumerable<int> Shot(string name) { if (Opt("shots", "") != "") foreach (int i in Keep(name)) yield return i; }
+    }
+
+    /// <summary>
+    /// Bombers that wait on their deck, in words: --space-trial taken part=decks. "Launch" sends the Sickles out and makes the Threshers ready; the button then calls home and its bar is empty; nobody says that the way out is shut; when their Mandate
+    /// has shot a shield down the news says that they start; called home, no bomber starts. rule: m7-space-battle §14.17 (board order 148)
+    /// </summary>
+    IEnumerable<int> DecksTold()
+    {
+        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "decks", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse(Opt("own", "Mandate(Sickle*3 Thresher*3)+Mandate*2")), Rules.SpaceFleet.Parse(Opt("foe", "Homeward+Jubilee"))] } }); MoveChild(_c, 0);
+        while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (!_c.Paused) Hit(Key.Space); yield return 0; int ship = _c.Log.Ships.First(s => s.Class == "Mandate").Id; foreach (int i in Choose(ship)) yield return i;
+        foreach (int s in Mine().ToArray()) _c.Host.Give(Rules.SpaceOrder.Move(s, (0, 0))); Hit(Key.L); yield return 0; yield return 0; Check("the list says at once who comes out and who is ready", _c.LineOf(ship).Contains("3 come out, 3 bombers ready"), _c.LineOf(ship)); foreach (int i in Shot("launch")) yield return i;
+        Hit(Key.Space); foreach (int i in Wait(25)) yield return i; Hit(Key.Space); yield return 0; Check("the Sickles are out, the Threshers aboard", Wing().All(f => f.Motion != null == !f.Class.Fighter.Bomber), Said()); Check("the list says it", _c.LineOf(ship).Contains("3 out, 3 bombers ready"), _c.LineOf(ship)); Check("nobody says that the way out is shut", !_c.LineOf(ship).Contains("shut") && !_c.News.Any(n => n.Contains("shut")), _c.LineOf(ship)); Check("the button's bar is empty", _c.WingsWork < 0, $"{_c.WingsWork:0.00}"); foreach (int i in Shot("ready")) yield return i;
+        // to the enemy; their ship breaks a shield, and they start by themselves
+        Hit(Key.Space); string news = null; float next = 0; for (float t = _c.Clock; _c.Clock - t < 300 && news == null && View.Result == null && View.Ship(ship) != null;)
+        {
+            yield return 0; if (_c.Paused) Hit(Key.Space); if (_c.Clock > next && View.Ships.Where(s => s.Side != View.Side).ToArray() is { Length: > 0 } foes) { next = _c.Clock + 5; foreach (int s in Mine().ToArray()) if (View.Ship(s).Order is not { Kind: Rules.SpaceOrderKind.Attack }) _c.Host.Give(Rules.SpaceOrder.Attack(s, foes[0].Id)); }
+            news = _c.News.FirstOrDefault(n => Regex.IsMatch(n, @"(shield falls|Nobody covers).*Thresher starts?\."));
+        }
+        Hit(Key.Space); yield return 0; Check("the news says that they start", news != null, $"{_c.Clock:0} s, {Said()}, {string.Join(" / ", _c.News)}"); GD.Print($"     {_c.Clock:0} s: {news}; {_c.LineOf(ship)}"); foreach (int i in Shot("start")) yield return i; if (news == null) yield break; Check("and they do", Wing().Any(f => f.Class.Fighter.Bomber && f.Leaves && f.Order?.Kind == Rules.SpaceOrderKind.Attack), Said());
+        // home, and no bomber starts any more
+        Hit(Key.Space); for (float t = _c.Clock; _c.Clock - t < 60 && !Wing().Any(f => f.OnCall);) yield return 0; Hit(Key.Space); yield return 0; if (Wing().Any(f => f.OnCall) && View.Ship(ship) != null) { Hit(Key.L); yield return 0; yield return 0; Check("called home: it says that no bomber starts", _c.Helps.StartsWith("Come home. They land") && _c.Helps.Contains("no bomber starts"), _c.Helps); Hit(Key.Space); foreach (int i in Wait(0.4f)) yield return i; Check("and none is on call", Wing().All(f => !f.OnCall), Said()); } else GD.Print("     none was home in time to be called");
+
+        Rules.FighterView[] Wing() => View.Fighters.Where(f => f.Side == View.Side && f.Carrier == ship).ToArray(); string Said() => string.Join(" ", Wing().Select(f => $"{f.Class.Name}/{f.State}/{f.Order?.Kind}{(f.Leaves ? "/leaves" : "")}{(f.Ready ? "/ready" : "")}"));
         IEnumerable<int> Shot(string name) { if (Opt("shots", "") != "") foreach (int i in Keep(name)) yield return i; }
     }
 }
