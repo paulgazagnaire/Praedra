@@ -216,9 +216,37 @@ public class SpaceRaidTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T524: a rock or a cloud hides the Mandate for a moment while the big raider holds it: it stays in the fight. Before, it was told to leave, ahead of its small ships, and three
-    // to eleven seconds later to attack again. The raid is given up, then its side has only a mark of the Mandate for ten seconds; below 30 of 100 of its hull it leaves, and then it gets no order to attack any more
+    // to eleven seconds later to attack again. Two starts in which that happened
+    [Theory]
+    [InlineData(4)]
+    [InlineData(20)]
+    public void OutOfSightForAMomentItHoldsOn(ulong start)
+    {
+        var scene = Scene(RaidEnemy.Scene).Start(start, Real);
+        var b = SB.Create(scene, Real, start, false, true);
+        ISpaceCommander hand = new SimpleEnemy(0), raid = RaidEnemy.Leads(scene);
+        var rake = b.Ships.Single(s => s is { Side: 1, Class.Small: false });
+        int left = -1, hidden = 0;
+        while (b.Result == null)
+        {
+            b.Step(); b.DrainEvents();
+            foreach (var o in hand.Think(b.View(0))) b.Submit(o);
+            var v = b.View(1);
+            foreach (var o in raid.Think(v))
+            {
+                if (o.Ship == rake.Id && o.Kind == SpaceOrderKind.Retreat && left < 0) left = b.Tick;
+                Assert.False(o.Ship == rake.Id && o.Kind == SpaceOrderKind.Attack && left >= 0, $"tick {b.Tick}: told to leave at {left}, and now {o}");
+                b.Submit(o);
+            }
+            if (left < 0 && v.Ship(0) == null && b.Ships.Any(s => s is { Side: 1, Class.Small: true, Order.Kind: SpaceOrderKind.Retreat })) hidden++;
+        }
+        output.WriteLine($"{hidden / 10} s out of sight while it held, told to leave at {left / 10} s, {rake.Fate}");
+        Assert.True(hidden > 0);
+    }
+
+    // m7-space-battle T605: the moment of T524, built and not looked for: the raid is given up, then its side has only a mark of the Mandate for ten seconds; below 30 of 100 of its hull it leaves, and then it gets no order to attack any more
     [Fact]
-    public void OutOfSightForAMomentItHoldsOn()
+    public void OutOfSightForTenSecondsItHoldsOn()
     {
         var b = Fight(Harmless, 1, Open, At("Mandate", 0, 0, 0), At("Rake", 0, 3500, 180), At("Wasp", -1500, -5000, 0), At("Wasp", 1500, -5000, 0));
         var raid = new RaidEnemy();
