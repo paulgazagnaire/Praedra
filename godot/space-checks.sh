@@ -22,6 +22,7 @@ for r in $(seq $runs); do
   beside "grab-$r-a" grab from=60 first=0 last=34 "dice=${r}1"; beside "grab-$r-b" grab from=60 first=34 last=67 "dice=${r}2"; beside "grab-$r-c" grab from=60 first=67 last=100 "dice=${r}3"
   beside "blink-$r" blink from=86 "dice=$r"
   beside "way-$r" way "dice=$r"
+  beside "flow-$r" flow fps=60 seconds=6 place=$(echo graveyard yard graveyard | cut -d' ' -f$r) from=$(echo 0 20 30 | cut -d' ' -f$r) "dice=$r"
   beside "unseen-$r" unseen from=60 "seed=$r"
   beside "seen-$r" seen "seed=$r" "dice=$r"; beside "seen-$r-b" seen "setup=$fight" "seed=$r" "dice=$r"
   beside "contact-$r" contact "seeds=$((r * 2)),$((r * 2 + 1))"; beside "contact-$r-b" contact "setup=$fight" "seeds=$((r * 3)),$((r * 3 + 2))"; beside "contact-$r-c" contact setup=$(echo the-convoy among-the-dead no-cover | cut -d' ' -f$r) "seeds=$((r * 2 - 1)),$((r * 2))"
@@ -31,7 +32,7 @@ for r in $(seq $runs); do
   beside "fell-$r" fell "seed=$((r * 10 - 9))"
   beside "last-$r-a" last "seeds=$((r * 2 + 10)),$((r * 2 + 11))" "dice=$r"; beside "last-$r-b" last idle=1 "seeds=$((r * 2 + 20)),$((r * 2 + 21))" "dice=$r"; beside "last-$r-c" last "setup=$fight" "seeds=$((r * 4 + 3)),$((r * 4 + 6))" "dice=$r"
   beside "ciws-$r" ciws "seed=$r" from=$((r * 40 + 80)) for=60
-  beside "ring-$r" ring setup=the-long-fall from=60 "dice=$r"; beside "groups-$r" groups setup=what-the-hand-left "dice=$r"; beside "groups-$r-b" groups part=lost setup=what-the-hand-left led=1 "dice=$r"; beside "cover-$r" cover setup=the-convoy "dice=$r"; beside "cover-$r-b" cover setup=$(echo first what-the-hand-left first | cut -d' ' -f$r) from=$((r == 2 ? 130 : 70)) led=1 heavy=1 "dice=$r"; beside "place-$r" place setup=the-convoy "dice=$r"; beside "leave-$r" leave part=own setup=two-lamps "dice=$r"
+  beside "ring-$r" ring setup=no-way-out from=60 "dice=$r"; beside "groups-$r" groups setup=what-the-hand-left "dice=$r"; beside "groups-$r-b" groups part=lost setup=what-the-hand-left led=1 "dice=$r"; beside "cover-$r" cover setup=the-convoy "dice=$r"; beside "cover-$r-c" cover setup=what-the-hand-left part=friend from=110 "dice=$r"; beside "cover-$r-b" cover setup=$(echo first what-the-hand-left first | cut -d' ' -f$r) from=$((r == 2 ? 130 : 70)) led=1 heavy=1 "dice=$r"; beside "place-$r" place setup=the-convoy "dice=$r"; beside "leave-$r" leave part=own setup=two-lamps "dice=$r"
   beside "behind-$r-a" behind part=panel setup=what-the-hand-left "dice=$r"; beside "behind-$r-b" behind part=ride setup=two-lamps from=100 "dice=$r"; beside "behind-$r-c" behind part=rest setup=what-the-hand-left "dice=$r"
   beside "along-$r-a" along first=$((r * 4 - 4)) last=$((r * 4 - 2)); beside "along-$r-b" along first=$((r * 4 - 2)) last=$((r * 4)) hand=1
   beside "director-$r" director setup=$(echo what-the-hand-left no-cover night-shift | cut -d' ' -f$r) from=40 "dice=$r"

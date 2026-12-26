@@ -25,6 +25,9 @@
       <SpaceMapCsv Include="$(MSBuildThisFileDirectory)..\data\design\space-maps\*.csv" />
       <ClassicCsv Include="$(MSBuildThisFileDirectory)..\data\classic\*.csv" />
     </ItemGroup>
+    <!-- a place that was taken out of the game must not be packed from an older build -->
+    <ItemGroup><OldSpaceMap Include="$(MSBuildThisFileDirectory)data\design\space-maps\*.txt" Exclude="@(SpaceMapCsv->'$(MSBuildThisFileDirectory)data\design\space-maps\%(Filename).txt')" /></ItemGroup>
+    <Delete Files="@(OldSpaceMap)" />
     <Copy SourceFiles="@(DesignCsv)" DestinationFiles="@(DesignCsv->'$(MSBuildThisFileDirectory)data\design\%(Filename).txt')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(DayOneCsv)" DestinationFiles="@(DayOneCsv->'$(MSBuildThisFileDirectory)data\design\day-one\%(Filename).txt')" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(SpaceMapCsv)" DestinationFiles="@(SpaceMapCsv->'$(MSBuildThisFileDirectory)data\design\space-maps\%(Filename).txt')" SkipUnchangedFiles="true" />

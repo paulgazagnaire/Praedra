@@ -38,7 +38,7 @@ public sealed partial class SpaceLog
     public static SpaceLog Start(Rules.SpaceScene scene, Rules.SpaceData data, Rules.SpaceView first, SpaceScreen screen, int own = 0 /* the blue side, where the view belongs to nobody */)
     {
         Lies = scene.Ground?.Turn ?? 0; if (scene.Ground is { Mirrored: true }) throw new NotSupportedException($"'{scene.Name}' is mirrored, and no picture can show that: its ships' left side would be their right one.");
-        var log = new SpaceLog { Radius = scene.RadiusMm / 1000f, Live = true, SlugRate = screen.CiwsSlugsPerSecond, OverStone = data.Params.OverStonePercent / 100f, Map = SpaceMap.All.Any(m => m.Id == scene.Name) ? scene.Name : SpaceMap.First, Wide = scene.RadiusMm > 9000000 }; static Circle Round(Rules.Circle c) => Place(c.X, c.Y) is var p ? new(new Vector2(p.X, p.Z), c.R / 1000f) : default;
+        var log = new SpaceLog { Radius = scene.RadiusMm / 1000f, Live = true, SlugRate = screen.CiwsSlugsPerSecond, OverStone = data.Params.OverStonePercent / 100f, FriendsStop = data.Params.FriendsStopShells, Map = SpaceMap.All.Any(m => m.Id == scene.Name) ? scene.Name : SpaceMap.First, Wide = scene.RadiusMm > 9000000 }; static Circle Round(Rules.Circle c) => Place(c.X, c.Y) is var p ? new(new Vector2(p.X, p.Z), c.R / 1000f) : default;
         foreach (var r in scene.Rocks)
         {
             log.Stones.Add(r.Circles.Select(Round).ToArray()); if (r.Look != null) { using var look = JsonDocument.Parse(r.Look); if (WreckLook.Of(look.RootElement) is { } old) log.Wrecks.Add(old); else log.Rocks.Add((r.Size, null, Look(look.RootElement, r.Size))); continue; }
@@ -78,7 +78,7 @@ public sealed partial class SpaceLog
             bool was = l.Count > 0 && l[^1].There; if (was && !Units[i].Hand && AtHome(i)) Berths.Add((view.Tick * Tick, i, Berth.Aboard)); else if (was && !Units[i].Hand && ++_gone[i] <= Fades / Tick && !Downs.Any(d => d.Unit == i)) { l.Add(On(l[^1]) with { Seen = 0 }); continue; }
             l.Add(default);
         }
-        Last = Rows[0].Count - 1; foreach (var e in events) Happened(e);
+        Last = Rows[0].Count - 1; foreach (var e in events) Happened(e); Passed();
         for (int i = 0; i < Units.Length; i++) if (_gone[i] == 1 && (Deaths.Any(d => d.Ship == i) || Lefts.Any(l => l.Ship == i) || Downs.Any(d => d.Unit == i))) Rows[i][^1] = default;
     }
     /// <summary>Nobody tells the player what an enemy squadron does. But one that appears or vanishes right before the bow of its own ship, in sight, has just left it or come home, and that is what the picture shows.</summary>
@@ -92,11 +92,14 @@ public sealed partial class SpaceLog
     /// <summary>How a squadron will probably fly on: on along its bend, that opens.</summary>
     public IEnumerable<Row> Ahead(int craft) { var r = Rows[craft][^1]; if (!r.There) yield break; for (int n = 0; n < Guess; n++) { r = On(r) with { Speed = r.Speed.Rotated(Vector3.Up, -Mathf.DegToRad(r.Swing * Tick)), Swing = r.Swing * 0.93f }; yield return r; } }
 
-    /// <summary>How a ship will probably fly on: its own plan if the Hand knows it, or straight ahead.</summary>
+    /// <summary>
+    /// How a ship will probably fly on: an own one as the battle itself says, the bow too; an enemy straight ahead, on along its swing. The picture shows the first moments of it before they have happened, so what is wrong here is a jump ten times
+    /// a second: the bow once came from the plan while the ship turned it to an enemy (order 170, Paul: "ships are derping around").
+    /// </summary>
     public IEnumerable<Row> Ahead(int ship, Rules.SpaceView view)
     {
-        var l = Rows[ship]; if (!l[^1].There) yield break; var s = view.Ship(ship); var r = l[^1]; var plan = s?.Plan; int k = plan == null ? 0 : view.Tick - plan.Start;
-        for (int n = 0; n < (view.Result == null ? Guess : After); n++) { r = plan != null && k + n >= 0 && k + n < plan.Frames.Length ? Of(s, plan.Frames[k + n].M, plan.Frames[k + n].T, r.Nose, r.Seen) : plan != null ? r with { Speed = default, Swing = 0, Main = 0, Jet = 0 } : On(r); if (view.Result != null && plan == null) r = r with { Speed = r.Speed * 0.985f, Swing = 0 }; yield return r; }
+        var r = Rows[ship][^1]; if (!r.There) return []; var s = view.Ship(ship); bool over = view.Result != null; int many = over ? After : Guess;
+        return s != null && (view.Side == null || s.Side == view.Side) ? s.FliesOn(view.Tick).Take(many).Select(f => r = Of(s, f.M, f.T, r.Nose, r.Seen)) : Enumerable.Range(0, many).Select(_ => r = over ? On(r) with { Speed = r.Speed * 0.985f, Swing = 0 } : On(r));
     }
 
     void Happened(Rules.SpaceEvent what)
@@ -105,6 +108,11 @@ public sealed partial class SpaceLog
         switch (what)
         {
             case Rules.TurretAims e when e.Ship >= 0: Aims.Add((t, e.Ship, e.Mount, e.Target)); break;
+            case Rules.TurnFired { Ways.IsEmpty: false } e:
+                var turn = new Shot { N = e.N, From = e.Ship, At = e.Target, Fired = e.FromTick * Tick, Lands = e.Land * Tick, Gun = Enum.Parse<Gun>(e.Gun.ToString(), true), Mount = e.Mount, Arc = e.Arc.ToString().ToLowerInvariant(), To = Place(e.ToX, e.ToY) };
+                for (int i = Aims.Count - 1; i >= 0 && Aims[i].At > t - 20; i--) if (Aims[i].Ship == turn.From && Aims[i].Mount == turn.Mount && Aims[i].Target == turn.At) { turn.Turned = Aims[i].At; Aims.RemoveAt(i); break; }
+                Leave(turn, e.FromTick, e.Ways.AsSpan()); break;
+            case Rules.TurnLanded { Strikes.IsEmpty: false } e: Struck(e.N, t, e.Target, Ended(e.End.ToString()), e.Hull / 1000f, e.Shield / 1000f, e.Glanced, e.Rock, e.Strikes.AsSpan()); break;
             case Rules.TurnFired e:
                 var s = new Shot
                 {

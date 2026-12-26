@@ -29,7 +29,7 @@ public sealed class SpaceDirector
         foreach (var s in log.Shots)
         {
             float heavy = s.Gun == SpaceLog.Gun.Heavy ? 1 : s.Gun == SpaceLog.Gun.Pulse ? 0.3f : 0.05f;
-            things.Add(new(s.Fired - start, flights[s.From].Place(s.Fired), heavy * 0.7f)); if (s.End != SpaceLog.End.Gone) things.Add(new(s.Lands - start, flights[s.At].Place(s.Lands), heavy));
+            things.Add(new(s.Fired - start, flights[s.From].Place(s.Fired), heavy * 0.7f)); if (s.End is not (SpaceLog.End.Gone or SpaceLog.End.Own)) things.Add(new(s.Lands - start, flights[s.At].Place(s.Lands), heavy));
         }
         foreach (var d in log.Deaths) for (float t = -1; t <= 6; t += 1) things.Add(new(d.At - start + t, flights[d.Ship].Place(d.At), 60));
         for (float t = 0; t < length; t += 1) foreach (var f in flights) if (f.There(t + start)) { float at = t + start; if (f.Ship.Hand || f.Seen(at)) things.Add(new(t, f.Place(at), 1.2f)); // no ship of the fight is cut off by the edge

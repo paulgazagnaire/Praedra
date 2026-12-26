@@ -90,10 +90,10 @@ public partial class SpaceCommand
         _turned.RemoveAll(t => _clock - t.At >= 3 || t.From != from || t.To != to); int at = _turned.Count == 0 ? -1 : _news.FindIndex(n => n.Text == Line());
         _turned.Add((ship, from, to, _clock)); if (at >= 0) _news[at] = _news[at] with { Text = Line() }; else Put(ship, Line(), false);
     }
-    /// <summary>"The Mandate and the Writ", "The Rake and 2 Wasps", and one of several: "A Wasp".</summary>
+    /// <summary>"The Mandate and the Writ", "The Rake and 2 Wasps", and one of several: "A Wasp", "An Ark".</summary>
     string Listed(IEnumerable<int> ships)
     {
-        var all = ships.Select(s => _log.Ships[s]).OrderByDescending(s => s.Length).GroupBy(s => s.Class).Select((g, i) => { string word = _log.Ships.Count(s => s.Class == g.Key && s.Hand == g.First().Hand) > 1 ? "a" : "the"; return g.Count() > 1 ? $"{g.Count()} {g.Key}s" : $"{(i == 0 ? Capital(word) : word)} {g.Key}"; }).ToArray(); return all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " and " + all[^1];
+        var all = ships.Select(s => _log.Ships[s]).OrderByDescending(s => s.Length).GroupBy(s => s.Class).Select((g, i) => { string word = _log.Ships.Count(s => s.Class == g.Key && s.Hand == g.First().Hand) > 1 ? ("AEIOU".Contains(g.Key[0]) ? "an" : "a") : "the"; return g.Count() > 1 ? $"{g.Count()} {g.Key}s" : $"{(i == 0 ? Capital(word) : word)} {g.Key}"; }).ToArray(); return all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " and " + all[^1];
     }
     /// <summary>What the card says of a side that had nothing left to fight with: what it lost, then who got away (65-first-fight-without-fighters, C9). rule: m7-space-battle §15.3</summary>
     string GotAway(bool hand)
@@ -104,6 +104,8 @@ public partial class SpaceCommand
     {
         _news.Add((ship, text, _clock, lost)); if (_news.Count <= NewsMost) return; int from = Reads + 1, k = _news.FindIndex(from, n => !n.Lost && n.Text != _helpless && n.Text != _still); if (k < 0) k = from; if (from == 0 || k < _news.Count - 1) _news.RemoveAt(k); // the oldest goes; a lost ship last, and the word that one side can hurt nobody any more; but none from there up to where the pointer is
     }
+    /// <summary>For the checks: how the news calls these ships.</summary>
+    public string Called(params int[] ships) => Listed(ships);
     /// <summary>For the checks: what stands in the corner now.</summary>
     public IEnumerable<string> Corner => _news.Select(n => n.Text);
     /// <summary>The line of news under the pointer, or -1. While there is one the lines stand still: none goes, none moves up (64-played-a-third-time, point 3).</summary>
@@ -157,7 +159,7 @@ public partial class SpaceCommand
             Rules.StoryKind.CameBack => $"The shield of the {foe} was down and came back {(s.Count == 1 ? "" : $"{(s.Count == 2 ? "twice" : $"{Few(s.Count)} times")} ")}because your ships let go of it. Stay on one ship until it is gone.",
             Rules.StoryKind.Swarmed => $"{(s.Count > 2 || foe == friend ? $"{Capital(Few(s.Count))} of them" : $"The {foe} and the {friend}")} fired at your {own} together: it was gone in {Long(Math.Max(1, (s.To - s.From) * SpaceLog.Tenth))}. {(s.Share > 1 ? $"Your big guns went at {Few(s.Share)} different ones meanwhile: do the same to them." : "Turn a ship away as soon as its shield is down.")}",
             Rules.StoryKind.Bombed => $"Their squadrons shot {s.Share}% of the hull off your {own} once its shield was down. Let a small ship escort it: its CIWS shoots them down.",
-            Rules.StoryKind.Swept => $"The edge of the field closed over {(s.Count == 1 ? $"your {own}" : $"{Few(s.Count)} of your ships")} at {At(s.From)}, without a shot. Whoever comes out of the Deep has to go and look for them.",
+            Rules.StoryKind.Swept => $"The edge of the field closed over {(s.Count == 1 ? $"your {own}" : $"{Few(s.Count)} of your ships")} at {At(s.From)}{(s.Share == 0 ? ", without a shot. Whoever comes out of the Deep has to go and look for them." : ": for 3 minutes you came no nearer and hit nothing big.")}",
             Rules.StoryKind.Together => s.Count > 2 || own == friend ? $"{Capital(Few(s.Count))} of your ships fired at the {foe} together: it was gone in {Long(Math.Max(1, (s.To - s.From) * SpaceLog.Tenth))}." : $"Your {own} and your {friend} fired at the {foe} together: it was gone in {Long(Math.Max(1, (s.To - s.From) * SpaceLog.Tenth))}.",
             Rules.StoryKind.Kept => $"Your {own} kept {(s.Count == 1 || foe == "" ? "their squadrons" : $"the {foe}")} off your {friend}.",
             Rules.StoryKind.Struck => $"Your squadrons shot {s.Share}% of the hull off the {foe}{(friend == "" ? "" : $" once your {friend} had broken its shield")}.",

@@ -2,7 +2,7 @@ namespace Praedra.Core.SpaceBattle;
 
 /// <summary>
 /// The raid: a second head for the enemy, beside <see cref="SimpleEnemy"/>. It is not after the battle but after the engines of the biggest armoured ship: its big ships shoot the shield
-/// down, the small ones wait for that and go for the engines, the big ones get out of the fire meanwhile, and when the engines are dead, or it goes badly, everybody leaves, the big ones last. It knows
+/// down, the small ones are on their way to the engines before it falls, the big ones get out of the fire meanwhile, and when the engines are dead, or it goes badly, everybody leaves, the big ones last. It knows
 /// only what its side sees and gives no order that a player could not give. Until it sees such a ship it does what the simple enemy does. rule: m7-space-battle §19.7
 /// </summary>
 public sealed class RaidEnemy(int side = 1) : ISpaceCommander
@@ -17,6 +17,8 @@ public sealed class RaidEnemy(int side = 1) : ISpaceCommander
     private const long BehindMm = 2_500_000;      // so near: a small ship is behind it
     private const int BehindShips = 2;            // so many of them keep the shield down without the big ones
     private const long PlaceOffMm = 500_000;      // the target has moved so far: another place to run out to
+    private const long SternMm = 2_300_000;       // so far behind the target the small ships fly to while its shield still falls,
+    private const int SternDegrees = 18;          // and so far apart
 
     private readonly SimpleEnemy _first = new(side);
     private readonly WingHead _wings = new(side);
@@ -71,7 +73,7 @@ public sealed class RaidEnemy(int side = 1) : ISpaceCommander
         int escorts = v.Ships.Where(e => e.Side != side && e.Class.Small).Select(e => e.Id).Union(v.Marks.Where(m => m.Class.Small).Select(m => m.Id)).Count();
         var big = own.Where(s => !s.Class.Small).ToList();
         bool hadBig = _hadBig |= big.Count > 0;
-        return (_works = hits >= CrippledHits) || hadBig && big.Count == 0 || own.Count(s => s.Class.Small && !_alone.Contains(s.Id)) <= 1
+        return (_works = hits >= CrippledHits) || hadBig && big.Count == 0 || own.Count(s => s.Class.Small && !_alone.Contains(s.Id)) <= 1 && big.All(s => s.Hull * 100 < s.Class.HullMilli * v.Data.Params.RaidStayPercent)
             || t != null && hits < NearlyHits && big.Any(s => s.Hull * 100 < s.Class.HullMilli * GiveUpPercent(v.Data.Params, escorts));
     }
 
@@ -98,7 +100,20 @@ public sealed class RaidEnemy(int side = 1) : ISpaceCommander
                 return;
             }
         }
+        else if (t.Shield > 0 && t.Shield * 100 < t.Class.ShieldMilli * p.RaidGoPercent && !SimpleEnemy.Drifts(s) && (s.Waits || s.Order?.Kind == SpaceOrderKind.Move))
+        {
+            var place = Stern(own, s, t);
+            if (s.Order is not { Kind: SpaceOrderKind.Move } o || SpaceMath.Length(o.Points[^1].X - place.X, o.Points[^1].Y - place.Y) >= PlaceOffMm) orders.Add(SpaceOrder.Move(s.Id, place));
+            return;
+        }
         if (s.Order is not { Kind: SpaceOrderKind.Attack } a || a.Target != t.Id) orders.Add(SpaceOrder.Attack(s.Id, t.Id));
+    }
+
+    /// <summary>Behind the target, each small ship at a place of its own: the first straight astern, the others to both sides of it. rule: m7-space-battle §19.7 (a)</summary>
+    private static (long X, long Y) Stern(List<ShipView> own, ShipView s, ShipView t)
+    {
+        int nth = own.Count(x => x.Class.Small && x.Id < s.Id), off = (nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * SternDegrees * SpaceMath.Degree, way = SpaceMath.Wrap((long)t.Motion.H + SpaceMath.HalfTurn + off);
+        return (t.Motion.Xmm + SpaceMath.Scale(SternMm, SpaceMath.Sin(way)), t.Motion.Ymm + SpaceMath.Scale(SternMm, SpaceMath.Cos(way)));
     }
 
     private static long Far(ShipView a, ShipView b) => SpaceMath.Length(a.Motion.Xmm - b.Motion.Xmm, a.Motion.Ymm - b.Motion.Ymm);

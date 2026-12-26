@@ -26,13 +26,13 @@ public class SystemPlaceTests
         Assert.Equal(SpaceGround.All(Design).Select(g => g.Id), Places.Values.Select(p => p.Place).Distinct().Order(StringComparer.Ordinal));
     }
 
-    // order 98: every place at 20 systems or more, but for the two that the lore gives and a place with a system's own name; the harvested worlds of the start are The Harvested World and nobody else is
+    // order 98: every place at 20 systems or more, but for the one that the lore gives and a place with a system's own name; the harvested worlds of the start are The Harvested World and nobody else is
     [Fact]
     public void EnoughSystemsForEveryPlace()
     {
         var harvested = CsvTable.Load(Path.Combine(Design, "harvested-before-game.csv"));
         Assert.Equal(Enumerable.Range(0, harvested.RowCount).Select(r => harvested.Get(r, "system")).Order(StringComparer.Ordinal), Places.Where(p => p.Value.Place == "harvested").Select(p => p.Key));
-        Assert.All(Places.Values.GroupBy(p => p.Place).Where(g => g.Key is not ("harvested" or "drain") && !Places.Keys.Any(n => n.Equals(g.Key, StringComparison.OrdinalIgnoreCase))), g => Assert.InRange(g.Count(), 20, 80));
+        Assert.All(Places.Values.GroupBy(p => p.Place).Where(g => g.Key != "harvested" && !Places.Keys.Any(n => n.Equals(g.Key, StringComparison.OrdinalIgnoreCase))), g => Assert.InRange(g.Count(), 20, 80));
     }
 
     // orders 98 and 113: a place is turned and never mirrored (the picture cannot draw that, SpaceLive says no to it), a quarter round only where no rock comes to lie in a start, and one that only one system has stands as it was drawn

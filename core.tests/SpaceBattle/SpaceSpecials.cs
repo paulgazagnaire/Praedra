@@ -20,7 +20,7 @@ internal static class SpaceSpecials
     public static SpaceData With(Func<SpaceParams, SpaceParams>? change = null)
     {
         var p = SpaceParams.Load(Path.Combine(Repo, "design")) with { HelplessTicks = 0 };
-        return SpaceData.Load(Folder.Value, change?.Invoke(p) ?? p);
+        return SpaceData.Load(Folder.Value, SpaceFights.Dialled(change?.Invoke(p) ?? p));
     }
 
     private static string Make()
