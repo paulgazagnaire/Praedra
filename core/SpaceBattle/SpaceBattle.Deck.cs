@@ -6,7 +6,9 @@ namespace Praedra.Core.SpaceBattle;
 /// </summary>
 public sealed partial class SpaceBattle
 {
-    private const long StrikeMm = 6_000_000;       // a target lies so near to their carrier at most. rule: m7-space-battle §14.10, §14.17
+    // a target lies so near to their carrier at most; one that lies still, slower than this share of its top speed, may be further off. rule: m7-space-battle §14.10, §14.17
+    private const long StrikeMm = 6_000_000, FarStrikeMm = 10_000_000;
+    private const int StillPercent = 5;
     private const int StrikeFitPercent = 60;       // of its hull: a bomber with less stays aboard and mends. DEFAULT. rule: m7-space-battle §14.17
 
     /// <summary>The switch: with 100 bombers come out as soon as an enemy is seen, as before.</summary>
@@ -79,7 +81,7 @@ public sealed partial class SpaceBattle
     /// </summary>
     private SpaceShip? StrikeOf(SpaceShip s)
     {
-        bool Good(SpaceShip t) => !t.Gone && t.Side != s.Side && Seen(s.Side, t) && NearlyOpen(t) && Apart(s.M, t.M) <= StrikeMm;
+        bool Good(SpaceShip t) => !t.Gone && t.Side != s.Side && Seen(s.Side, t) && NearlyOpen(t) && Apart(s.M, t.M) <= (t.M.Speed * 100 <= t.Class.TopSpeed * StillPercent ? FarStrikeMm : StrikeMm);
         if (s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target < _ships.Length && _ships[o.Target] is var at && !at.Class.Small && Good(at)) return at;
         bool any = _ships.Any(t => !t.Gone && t.Side != s.Side && !t.Class.Small && Seen(s.Side, t));
         return _ships.Where(t => Good(t) && (!t.Class.Small || !any)).OrderByDescending(t => t.Class.Cost).ThenBy(t => t.Id).FirstOrDefault();
