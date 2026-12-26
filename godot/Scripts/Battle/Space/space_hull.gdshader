@@ -206,6 +206,7 @@ void fragment() {
 	v_sky += floods_on(p, n, inside) * mix(0.12, 1.0, dark);
 	if (windows > 0.0 && on > 0.0 && inside < 0.5 && int(COLOR.a * 255.0 + 0.5) >= gun_n * 2) {
 		float roof = smoothstep(0.5, 0.8, abs(n.y)), room = (v_edged < 0.5 ? 1.0 : smoothstep(1.4, 2.6, rim - 0.6 * fine)) * smoothstep(1.5, 2.4, torn_near) * (1.0 - pt) * (1.0 - smoothstep(0.0, 0.4, heat));
+		if (coil.w > 0.0) { vec3 o = p - coil.xyz; room *= smoothstep(0.20, 0.32, length(vec2(length(mix(o.xy, o.xz, coil_flat)) - coil.w, mix(o.z, o.y, coil_flat))) / coil.w); } // nobody lives in the coils
 		if (room > 0.0) shine += windows_on(q, px, floor(n.x * 2.0 + 0.5) + 5.0 * floor(n.z * 2.0 + 0.5) + 11.0 * floor(n.y * 2.0 + 0.5), mix(windows < 1.5 ? 0.62 : 0.50, 0.18, roof) * smoothstep(0.32, 0.60, A.g) * mix(1.0, 1.6, clamp(px * 8.0 - 0.3, 0.0, 1.0))) * mix(3.2, 6.0, clamp(px * 8.0 - 0.3, 0.0, 1.0)) * on * room * mix(0.15, 1.0, dark);
 	}
 #endif
