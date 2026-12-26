@@ -51,9 +51,9 @@ public partial class SpaceCommand
     void GoDark() { if (_dark != null) return; _drew = GetViewport().Disable3D; GetViewport().Disable3D = true; AddChild(_dark = new ColorRect { Color = Colors.Black, MouseFilter = MouseFilterEnum.Ignore }); _dark.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); }
     ColorRect _dark; bool _drew, _nameless; int _darkFor;
     /// <summary>For the check: it is dark, and nothing of names, rings and bars is on the picture.</summary>
-    public bool Dark => _dark != null; public bool Nameless => _nameless && !_words.Visible && !_face.On;
-    /// <summary>Names, rings, bars and all that is written over the field, in or out: for whoever records his battle.</summary>
-    void Namely() { _s.Named(!_nameless); _words.Visible = !_nameless; }
+    public bool Dark => _dark != null; public bool Nameless => _nameless && !_words.Visible && !_s.Rim.Visible && !_face.On;
+    /// <summary>Names, rings, bars, the edge of the field and all that is written over it, in or out: for whoever records his battle.</summary>
+    void Namely() { _s.Named(!_nameless); _s.Rim.Visible = _words.Visible = !_nameless; }
 
     /// <summary>Once this picture is done: nothing of it is left to be drawn then.</summary>
     void GoBack() { if (!_backAlready) Callable.From(() => Leave?.Invoke()).CallDeferred(); _backAlready = true; }
