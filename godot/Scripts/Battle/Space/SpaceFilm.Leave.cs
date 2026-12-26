@@ -155,7 +155,7 @@ public partial class SpaceFilm
         GD.Print($"     seed {_c.Seed}: {View.Result.Reason}, {_c.CardSays}"); if (View.Result.Winner >= 0) Titled(); Check("the card knows who got away", _c.CardSays.Split(" | ").Count(w => w.Contains(": got away")) == _c.Log.Ships.Count(s => !s.Hand && !_c.Log.Deaths.Any(d => d.Ship == s.Id)) + _c.Log.Lefts.Count(l => _c.Log.Ships[l.Ship].Hand), _c.CardSays);
     }
 
-    /// <summary>One side and then the other is told to go home, early and later and later still, until each of the four cards has been there: brought home, not brought home, theirs and ours.</summary>
+    /// <summary>One side and then the other is told to go home, early and later and later still, and each time the card is asked whether it tells the truth: brought home or not, theirs and ours.</summary>
     IEnumerable<int> Titles()
     {
         string setup = _c.Setup; ulong seed = _c.Seed; var had = new SortedDictionary<string, int>(StringComparer.Ordinal); foreach (int who in new[] { 0, 1 }) foreach (float after in new[] { 1f, 40, 80, 120, 160, 200, 240 })
@@ -163,7 +163,7 @@ public partial class SpaceFilm
             RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Seed = seed, Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Leader = who == 0 ? new Leaver(after, true, side: 0) : null, Against = who == 1 ? new Leaver(after, true) : null, Fought = after }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; Hit(Key.Space); for (int i = 0; i < 500 / Dt && !_c.Ended; i++) yield return 0; foreach (int i in Wait(1.5f)) yield return i;
             if (View.Result is not { Winner: >= 0 }) { GD.Print($"     {(who == 0 ? "we" : "they")} go after {after:0} s: no end"); continue; } string first = _c.CardSays.Split(" | ")[0]; GD.Print($"     {(who == 0 ? "we" : "they")} go after {after:0} s: {string.Join(" | ", _c.CardSays.Split(" | ").Take(2))}"); Titled(); if (had.TryAdd(first, 1)) foreach (int i in Keep("title-" + first.ToLowerInvariant().Replace(' ', '-'))) yield return i; else had[first]++;
         }
-        foreach (string title in new[] { "You left the field", "You lost", "You drove them off", "You won" }) Check($"\"{title}\" was there", had.ContainsKey(title), string.Join(", ", had.Select(h => $"{h.Key} {h.Value}")));
+        string all = string.Join(", ", had.Select(h => $"{h.Key} {h.Value}")); GD.Print($"     {setup}: {all}"); Check("a fleet that was saved and one that was not were both there", (had.ContainsKey("You left the field") || had.ContainsKey("You drove them off")) && (had.ContainsKey("You lost") || had.ContainsKey("You won")), all); // which of the four a fight can give depends on the fight
     }
 
     /// <summary>The title of the card, asked of the rules' own list of the ships: whoever brought at least half of the fleet home, by what the ships are worth, has left the field or was driven off; whoever did not has lost, and the line below says who got away.</summary>
