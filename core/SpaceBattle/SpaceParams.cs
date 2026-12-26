@@ -69,7 +69,7 @@ public sealed record SpaceParams
     /// <summary>A big ship passes over a stone that is shorter than so many hundredths of its own length, as it passes a friend; it does not lie down over it. 0 = round every rock. rule: m7-space-battle §6.2</summary>
     public int OverStonePercent { get; init; } = 20;
     /// <summary>1 = big ships that get one order together pass every rock on the same side; 2 = only those that a person leads (<see cref="SpaceScene.Person"/>); 0 = each looks for its own way. rule: m7-space-battle §7.11 (order 146)</summary>
-    public int OneSideOfRocks { get; init; } = 1;
+    public int OneSideOfRocks { get; init; } = 2;
 
     /// <summary>The work on plans in one tick, in ticks flown ahead, the ships of one side together; the rest of a search goes on in the next tick. Admiral (33). rule: m7-space-battle §7.4</summary>
     public int PlanStepsPerTick { get; init; } = 6000;

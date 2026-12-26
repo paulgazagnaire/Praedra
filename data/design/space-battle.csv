@@ -21,7 +21,7 @@ HullGapM,40,Paul,"m7-space-battle §6.1 (order 127, Paul 2026-12-25: the box of 
 PassM,300,Admiral,"m7-space-battle §6.1 (order 123: friends pass over and under one another; -1 = like enemies)"
 RockMarginM,50,DEFAULT,"m7-space-battle §6.2"
 OverStonePercent,20,Admiral,"m7-space-battle §6.2 (order 150: a big ship passes over a stone shorter than so many hundredths of itself, as it passes a friend; 0 = round every rock)"
-OneSideOfRocks,1,Admiral,"m7-space-battle §7.11 (order 146: big ships that get one order together pass every rock on the same side; 2 = only those that a person leads; 0 = each looks for its own way)"
+OneSideOfRocks,2,Admiral,"m7-space-battle §7.11 (order 146: big ships that get one order together pass every rock on the same side; 2 = only those that a person leads; 0 = each looks for its own way)"
 PlanStepsPerTick,6000,Review 2,"m7-space-battle §7.4 (Admiral 2026-12-23: counted, not timed; no tick over 20 ms)"
 TieTicksPercent,3,DEFAULT,"m7-space-battle §7.4"
 BackwardMarginPercent,10,DEFAULT,"m7-space-battle §7.4"
