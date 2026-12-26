@@ -2,7 +2,7 @@
 // next cloudy spot (a). Used twice: by the picture of all clouds that is drawn on its own (space_clouds_half), and by the clouds in the scene for the points where something solid stands in one (space_clouds).
 uniform sampler3D block : repeat_disable, filter_linear;
 uniform sampler3D fine_map : repeat_enable, filter_linear;            // SkyNoise.Fine: billows, threads
-uniform sampler2D field_map : repeat_disable, filter_linear;          // SpaceField: left half light of fire
+uniform sampler2D field_map : repeat_disable, filter_linear;          // SpaceField: left half light of fire, right half the furrows of ships
 uniform float field_span = 444.4;
 uniform vec3 at;        // middle of the block, units
 uniform vec3 half_size;
@@ -27,6 +27,7 @@ uniform int ship_count = 0;
 uniform vec4 holes[6];          // what a dying ship tears open: where, how far round (units)
 uniform float torn[6];          // and how much of the cloud is gone there, 0 to 1
 uniform int hole_count = 0;
+uniform vec4 furrows = vec4(1e5, 1e5, -1e5, -1e5); // the piece of this cloud (from x, z to x, z) in which a ship the player sees is under way, or was a moment ago; nowhere: from above to below
 const int STEPS = 46;
 const float SKIP = 16.0; // SpaceClouds.SkipMost
 uniform vec3 all_at[8];    // every cloud of the place: the middle of its block and half its size, units
@@ -42,6 +43,9 @@ vec3 fire_light(vec2 p) {
 	return textureLod(field_map, vec2(clamp(u.x, 0.001, 0.999) * 0.5, clamp(u.y, 0.001, 0.999)), 0.0).rgb;
 }
 
+// The furrow a ship leaves on its way through (SpaceField.Band: only for a ship the player sees, along the way it really came): how open it still is.
+float furrow(vec2 p) { vec2 u = p / field_span + 0.5; return textureLod(field_map, vec2(clamp(u.x, 0.001, 0.999) * 0.5 + 0.5, clamp(u.y, 0.001, 0.999)), 0.0).g; }
+
 // Its light and how much it hides of what lies behind it, from t0 to t1 along the line of sight.
 vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 	float jitter = fract(52.9829189 * fract(dot(floor(point), vec2(0.06711056, 0.00583715))));
@@ -52,6 +56,7 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 	vec3 c = vec3(0.0), sun_c = sun_colour * 3.0 * (1.0 + 0.8 * toward);
 	vec3 per = 0.5 / half_size;
 	vec2 across = normalize(sun_dir.xz) / max(half_size.x, half_size.z);
+	float lean = 0.75 / min(d.y, -0.35);
 	for (int i = 0; i < STEPS && t < t1; i++) {
 		vec3 p = eye + d * t;
 		vec4 v = textureLod(block, (p - at) * per + 0.5, 0.0);
@@ -62,8 +67,14 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 		if (threads > 0.0) fine = mix(fine, textureLod(fine_map, o * vec3(0.031, 0.037, 0.029) + fine * 0.05, 0.0).g * 1.15, 0.55); // long wisps, bent by the small ones
 		float raw = fine; fine = mix(0.42, fine, grain);
 		float foot = loose > 0.0 ? 1.0 - smoothstep(-down, down * (loose - 1.0) + 0.01, p.y + (fine - 0.42) * 3.0) : 0.0; // threads that hang out of it, thinner the deeper they are
-		float now = q + (fine - 0.42) * (mix(0.30, 0.62, threads) + 0.9 * foot) - 0.35 * foot; q = clamp(now * hard * (1.0 - 0.75 * foot), 0.0, 1.0);
-		if (q <= 0.004) { if (edge_at == 1) { t += 0.3 * ds; edge_at = 2; } else { t += ds; came = ds; was = now; if (hard > 2.0) edge_at = 0; } continue; }
+		float now = q + (fine - 0.42) * (mix(0.30, 0.62, threads) + 0.9 * foot) - 0.35 * foot; float cut = 0.0, rim = 0.0, bared = 0.0;
+		vec2 on = p.xz - d.xz * lean * max(p.y, 0.0);
+		if (now > 0.0 && on.x > furrows.x && on.y > furrows.y && on.x < furrows.z && on.y < furrows.w) { // a gully: torn along the wind, wider the higher up and leaning towards whoever looks (or a high wall would hide it), with a floor of gas under the ship and a rim it has pushed up
+			cut = furrow(on + wind * (fine - 0.42) * 14.0 + (raw - 0.42) * 0.9); float rise = smoothstep(-0.8 * down, 0.9 * up, p.y + (raw - 0.42) * 6.0), from = mix(0.34, 0.05, rise);
+			rim = smoothstep(0.3 * from, 0.8 * from, cut) * smoothstep(2.4 * from, from, cut); bared = smoothstep(0.0, 0.75, now) * smoothstep(0.01, 0.07, cut); now += 0.14 * rim - mix(0.35, 2.6, smoothstep(0.06, 0.42, cut)) * smoothstep(from, from + mix(0.6, 0.30, rise), cut) * smoothstep(0.0, 0.30, rise);
+		}
+		q = clamp(now * hard * (1.0 - 0.75 * foot), 0.0, 1.0);
+		if (q <= 0.004) { if (edge_at == 1) { t += 0.3 * ds; edge_at = 2; } else { came = ds * (1.0 + 1.4 * min(cut, 0.8)); t += came; was = now; if (hard > 2.0) edge_at = 0; } continue; }
 		if (edge_at == 0) { t -= min(came, 1.5 * ds) * clamp(now / (now - min(was, 0.0) + 0.001), 0.0, 1.0); edge_at = 1; continue; }
 		t += ds; edge_at = 2;
 		float s = v.g * sqrt(v.g) * (0.45 + 1.0 * fine) * mix(0.10, 1.45, smoothstep(-0.75, 0.75, dot(p.xz - at.xz, across))); // the side towards the sun is the bright one
@@ -83,6 +94,7 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 			li += (body * 6.0 + lit) * f * (sky > 0.0 ? 0.40 * v.b * v.b * (1.0 - min(flash.w * 5.0, 1.0)) : 0.55 - 0.50 * min(flash.w, 1.0));
 		}
 #endif
+		li = mix(li * (1.0 + 0.22 * rim), li * 0.10 + body * 0.30, 0.86 * bared); // what the hull has laid bare never saw the sun: the deeper it lay, the darker
 		float al = 1.0 - exp(-q * ds * thick);
 		c += through * al * li;
 		through *= 1.0 - al;
