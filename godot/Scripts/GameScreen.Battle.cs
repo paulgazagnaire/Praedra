@@ -111,7 +111,8 @@ public partial class GameScreen
         if (b.Runs == (int)Me) return mine == 1 ? "Your ship has nothing to hurt them with. It comes out right beside them and can only run." : "Your ships have nothing to hurt them with. They come out right beside them and can only run.";
         if (b.Runs >= 0) return b.Theirs.Count == 1 ? "It has nothing to hurt you with, comes out right beside you and can only run." : "They have nothing to hurt you with, come out right beside you and can only run.";
         long Worth(IEnumerable<BattleUnit> ships) => ships.Sum(u => CampaignFight.Worth(u, _battle.Data)); double r = Worth(b.Own.Concat(b.Waiting)) / (double)Math.Max(1, Worth(b.Theirs));
-        if (b.TheyRun) return b.Theirs.Count == 1 ? $"It is {(r >= 2.5 ? "far " : "")}weaker. It will probably run." : $"They are {(r >= 2.5 ? "far " : "")}weaker. They will probably run."; // a guess: no number, no promise. rule: m7-campaign-battles §Who runs
+        string holds = b.Holder is not { } h ? "" : _battle.Data[h.Class.Name].HasField || b.Theirs.Count == 1 ? $" Your {h.Class.Name} can hold {(b.Theirs.Count == 1 ? "it" : "them")}." : $" Your {h.Class.Name} can hold one of them.";
+        if (b.TheyRun) return (b.Theirs.Count == 1 ? $"It is {(r >= 2.5 ? "far " : "")}weaker. It will probably run." : $"They are {(r >= 2.5 ? "far " : "")}weaker. They will probably run.") + holds; // a guess: no number, no promise. rule: m7-campaign-battles §Who runs
         return r >= 2.5 ? "You are far stronger." : r >= 1.25 ? "You are stronger." : r > 0.8 ? "An even fight." : r > 0.4 ? "They are stronger." : "They are far stronger.";
     }
 
@@ -148,7 +149,7 @@ public partial class GameScreen
         var grade = S.Host.Battles.Params.SpaceGrade; int side = (int)Me; _admiralDoes = leaves ? "Your ships are leaving." : "Your Admiral fights.";
         Foretell(null); var left = _left is { Ours: true } l ? l.Of : null; var order = _order.ToList(); string file = S.RecordOf(fight); _admiral = Task.Run(() =>
         {
-            var his = left == null ? fight.SeenBy(side, order) : fight.AsBegun(side, left); /* as he begins it himself: his ships are the first, and those that wait come as he has said */ var b = left == null ? his.Fight(grade, leaves ? side : -1) : his.Finish(left.Again(Battle.Space.SpaceRecords.Design, his.Data), grade);
+            var his = left == null ? fight.SeenBy(side, order, leads: false) : fight.AsBegun(side, left); /* as he begins it himself: his ships are the first, and those that wait come as he has said */ var b = left == null ? his.Fight(grade, leaves ? side : -1) : his.Finish(left.Again(Battle.Space.SpaceRecords.Design, his.Data), grade);
             Battle.Space.SpaceRecords.Write(b, null, file); return his.Outcome(b);
         });
         BuildBattle();

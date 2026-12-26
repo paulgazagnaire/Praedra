@@ -337,7 +337,7 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void CB48_WhoRunsLeavesARearGuard()
     {
-        CampaignFight Meet(params BattleUnit[] all) => CampaignFight.Of(Force(all) with { Defender = 0 }, Places);
+        CampaignFight Meet(params BattleUnit[] all) => CampaignFight.Of(Force(all) with { Defender = 0 }, Places).SeenBy(0); // as a player fights it
         static long Worth(CampaignFight f, Side s) => f.Ships.Where(u => u.Side == s).Sum(u => (long)f.Data[u.Class.Name].Worth);
         (Withdrawal Head, Praedra.Core.SpaceBattle.SpaceBattle Ended, List<(int Tick, SpaceOrder Order)> Orders) Play(CampaignFight fight, int side)
         {
@@ -361,6 +361,18 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
         // over 60 it stays; and whoever guards a harvester stays whatever comes
         Assert.DoesNotContain(Play(Meet(Unit("Rake"), Unit("Mandate")), 1).Orders, o => o.Tick == 1 && o.Order.Kind == SpaceOrderKind.Retreat);
         var guards = Meet(Unit("Rake"), Unit("Rake"), Unit("Rake"), Unit("Warrant"), Unit("Warrant"), Harvester()); Assert.IsNotType<Withdrawal>(guards.Admiral(0, AdmiralGrade.Normal));
+        // between two Admirals nobody's drives have to charge, and a fleet that knows of nobody leaves together, guard and all; where a player leads one of the sides they charge, and the guard comes at him
+        BattleUnit[] strong = Enumerable.Repeat("Mandate", 4).Append("Decree").Append("Decree").Append("Warrant").Append("Rake").Append("Rake").Append("Rake").Append("Dodger").Select(c => Unit(c)).ToArray();
+        var alone = Play(CampaignFight.Of(Force(strong) with { Defender = 0 }, Places), 1); int charged = alone.Ended.Data.Params.ChargeTicks + alone.Ended.Data.Params.JumpTicks;
+        Assert.Equal(4, alone.Orders.Count(o => o.Tick == 1 && o.Order.Kind == SpaceOrderKind.Retreat));
+        Assert.All(alone.Ended.Ships.Where(s => s.Side == 1), s => Assert.True(s.Fate == ShipFate.Left && s.Tally.GoneAt < charged));
+        var before = Play(Meet(strong), 1); Assert.Equal("Dodger", before.Ended.Ships[before.Head.Guard].Class.Name);
+        Assert.Equal(3, before.Orders.Count(o => o.Tick == 1 && o.Order.Kind == SpaceOrderKind.Retreat)); Assert.Contains(before.Orders, o => o.Tick == 1 && o.Order.Kind == SpaceOrderKind.Move && o.Order.Ship == before.Head.Guard);
+        Assert.All(before.Ended.Ships.Where(s => s.Side == 1 && s.Fate == ShipFate.Left), s => Assert.True(s.Tally.GoneAt >= charged));
+        // the same with a Subpoena: its field holds them, so they turn and go for it, with everything that has guns; when it is gone they run again
+        var held = Meet(strong.Append(Unit("Subpoena", 0, 0.2)).ToArray()); int warder = Enumerable.Range(0, held.Ships.Count).Single(i => held.Ships[i].Class.Name == "Subpoena"); var kept = Play(held, 1);
+        Assert.Equal(4, kept.Orders.Where(o => o.Order.Kind == SpaceOrderKind.Attack && o.Order.Target == warder).Select(o => o.Order.Ship).Distinct().Count());
+        int freed = kept.Ended.Ships[warder].Tally.GoneAt; Assert.True(freed > 0); Assert.Contains(kept.Orders, o => o.Tick >= freed && o.Order.Kind == SpaceOrderKind.Retreat);
         // with squadrons those do it, and the ship they belong to gets most of them home
         var tender = Unit("Tender"); var wings = new[] { Unit("Sickle"), Unit("Sickle"), Unit("Thresher") }; foreach (var w in wings) w.Carrier = tender.ObjectId;
         var (carrier, flown, sent) = Play(Meet(wings.Append(tender).Append(Unit("Mandate")).Append(Unit("Rake")).Append(Unit("Rake")).Append(Unit("Rake")).ToArray()), 0);

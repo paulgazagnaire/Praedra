@@ -81,6 +81,8 @@ public sealed class CampaignBrief
     public bool TheyRun { get; private init; }
     /// <summary>Its own Admiral would run at once: it is far too weak. rule: m7-campaign-battles §Who runs</summary>
     public bool AdmiralRuns { get; private init; }
+    /// <summary>The own ship that can keep others from jumping away, by its field before one with a beam, dearest first; null when none can. rule: m7-campaign-battles §When the player is asked</summary>
+    public BattleUnit? Holder { get; private init; }
     /// <summary>The side that is hunted down here; -1 = nobody.</summary>
     public int Hunted => Fight.Force.Hunted;
     public bool HasAdmiral => Fight.Force.Leadership[_side] >= 0;
@@ -122,18 +124,19 @@ public sealed class CampaignBrief
         else believed = force with { Units = force.Units.Where(u => u.Side == of || !starts[true].Contains(u) && !starts[true].Any(w => w.ObjectId == u.Carrier)).ToList() };
         bool TooWeak(int s) => ships.Count > 0 && own.Count > 0 && !force.Trapped[s] && CampaignFight.TooWeak(believed, s, data); bool theyRun = TooWeak(1 - side);
         int runs = !blind || fight.Scene.Runs == side ? fight.Scene.Runs : ships.Count > 0 && own.Count > 0 ? CampaignFight.Of(believed, places).Scene.Runs : -1;
+        var holder = own.Concat(waits).Where(u => data[u.Class.Name] is { HasField: true } or { HasBeam: true } && u.Hits[(int)SpaceSystem.HoldBeam] < SpaceDamage.Broken).OrderByDescending(u => data[u.Class.Name].HasField).FirstOrDefault();
         return new CampaignBrief(fight, places, believed, side)
         {
             Own = own, Waiting = waits, Theirs = ships, Blind = blind, SeenDay = blind && ships.Count > 0 ? knows.Day : null, Runs = runs, TheyRun = runs < 0 && theyRun, AdmiralRuns = runs < 0 && TooWeak(side),
-            Matters = Why(force, side, own, waits, ships, knows, theyRun || runs == 1 - side, data),
+            Holder = holder, Matters = Why(force, side, own, waits, ships, knows, holder == null && (theyRun || runs == 1 - side), data),
         };
     }
 
-    private static BattleMatters? Why(CampaignForce force, int side, List<BattleUnit> own, List<BattleUnit> waits, List<BattleUnit> theirs, CampaignKnows knows, bool theyRun, SpaceData data)
+    private static BattleMatters? Why(CampaignForce force, int side, List<BattleUnit> own, List<BattleUnit> waits, List<BattleUnit> theirs, CampaignKnows knows, bool gone, SpaceData data)
     {
         if (force.Hunted >= 0) return BattleMatters.Chase; // ordered and waited for
         // they will be gone before anybody has fought: only for whoever can hold them. The report asks him whether he goes after them
-        if (theyRun && !own.Concat(waits).Any(u => data[u.Class.Name] is { HasField: true } or { HasBeam: true })) return null;
+        if (gone) return null;
         if (knows.Leader) return BattleMatters.Leader;
         if (knows.Seat) return BattleMatters.Seat;
         if (force.Units.Any(u => (int)u.Side == side && u.IsCapital && !data.Has(u.Class.Name))) return BattleMatters.Harvester;
