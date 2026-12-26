@@ -99,7 +99,7 @@ public partial class SpaceScene
             if (s.End == SpaceLog.End.Rock) { if (hang < 0.2f) Say("impact", turn, r.To, shell); RockHit(r.To, -d, hang, r.Seed, r.Stone); continue; }
             float sight = InSight(foe, t); if (sight <= 0) continue; Fade(sight); var now = Spot(foe, r.Local, r.Lands); if (hang < 0.2f) Say("impact", turn, now(hang), shell);
             if (s.Glances(shell)) Glance(now(hang), now(0), r.Off, big * MathF.Sqrt(foe.Flight.Scale), hang, r.Seed);
-            else if (s.End is SpaceLog.End.Hull or SpaceLog.End.Armour) HullHit(now, -d, BurstWide(foe.Kind.Length) * foe.Flight.Scale * BurstOf(big), hang, r.Seed, sight / (s.Way != null ? MathF.Pow(s.With.All, 0.75f) /* they strike side by side, and their light adds up */ : MathF.Sqrt(Math.Max(1, s.Shells.Count(q => q.Hit) - s.Glanced))), foe.Kind.Name);
+            else if (s.End is SpaceLog.End.Hull or SpaceLog.End.Armour || s.End == SpaceLog.End.Gone && s.Way != null /* a hulk that burns in one piece */) HullHit(now, -d, BurstWide(foe.Kind.Length) * foe.Flight.Scale * BurstOf(big), hang, r.Seed, sight / (s.Way != null ? MathF.Pow(s.With.All, 0.75f) /* they strike side by side, and their light adds up */ : MathF.Sqrt(Math.Max(1, s.Shells.Count(q => q.Hit) - s.Glanced))), foe.Kind.Name);
             else if (s.End == SpaceLog.End.Shield) ShieldHit(now(hang), -d, hang, r.Seed, sight);
             else Bounce(now(hang), d, (now(0) - foe.Flight.Place(r.Lands)).Normalized(), hang, r.Seed);
             Fade(1);
@@ -115,7 +115,7 @@ public partial class SpaceScene
     /// <summary>Where a spot of a hull is so many seconds after a moment; on a wreck it stays with its half.</summary>
     Func<float, Vector3> Spot(SpaceShip s, Vector3 local, float from) => age => { float t = from + age; var die = _war.Dies[s.Index]; return die != null && t > die.Bursts ? HalfAt(s, die, (die.Aside ? local.X : local.Z) < die.Cut ? 0 : 1, t) * local : s.Flight.Pose(t) * local; };
 
-    /// <summary>A pulse gun (check P1): no bolt. A hard blue-white flash at the gun, the bigger the gun; the lamps of the target go out section by section (State) and its shield crackles.</summary>
+    /// <summary>A pulse gun (check P1): a hard blue-white flash at the gun, the bigger the gun; the lamps of the target go out section by section (State) and its shield crackles.</summary>
     void Pulse(SpaceWar.Turn turn, float t)
     {
         var s = turn.Shot; float big = turn.Size, age = t - s.Fired; var ship = s.From < 0 || !_war.Known(s.From, s.Fired) ? null : Ships[s.From]; var p = ship?.World(turn.Muzzle) ?? s.Out;
@@ -132,7 +132,7 @@ public partial class SpaceScene
         else if (age < 0.35f) Fx.Glow(p, 40 * big, new Vector3(0.5f, 0.75f, 1.2f) * (1 - (age - 0.1f) / 0.25f), 1, 16);
         for (int shell = 0; shell < turn.Rounds.Length; shell++)
         {
-            var r = turn.Rounds[shell];
+            var r = turn.Rounds[shell]; if (ship != null) Bolt(r, turn.Way, age, big);
             if (!r.Strikes) { if (age < 0.2f) Say("pass", turn, r.To, shell); continue; } if (age > 0.6f) continue; if (s.End == SpaceLog.End.Rock) { if (age < 0.2f) Say("impact", turn, r.To, shell); Sparks(r.To, -turn.Way, age, r.Seed, new Vector3(1.6f, 2.4f, 3.0f), 8, 0); continue; } if (_log.IsCraft(s.At)) { Struck(turn, r, turn.Way, age, 8); continue; } var foe = Ships[s.At]; float sight = InSight(foe, t); if (sight <= 0) continue; Fade(sight); var hit = Spot(foe, r.Local, r.Lands); if (age < 0.2f) Say("impact", turn, hit(age), shell);
             // sparks jump over the hull around the spot
             for (int i = 0; i < 5; i++)
@@ -144,6 +144,15 @@ public partial class SpaceScene
             Fade(1);
         }
     }
+
+    /// <summary>A pulse bolt between flash and sparks (the Admiral on order 162): one short broken streak, cream white, on the straight line from barrel to hull, there for two or three pictures. Never one unbroken line: it is no laser.</summary>
+    void Bolt(in SpaceWar.Round r, Vector3 way, float age, float big)
+    {
+        const float Lasts = 0.09f, Most = 850; if (age < 0 || age >= Lasts) return; var to = r.Strikes ? r.To : r.To + way * 700; var d = to - r.From; float far = d.Length(); if (far < 1) return; d /= far;
+        float x = age / Lasts, head = far * Math.Min(1, 0.30f + 0.12f * H(r.Seed, 1) + 0.75f * x), whole = Math.Min(Most, far * 0.36f), light = 1 - 0.55f * x; if (!r.Strikes) light *= 1 - 0.6f * x;
+        foreach (var (from, until) in Broken) { float a = head - whole * (until + 0.05f * H(r.Seed, 2)), b = head - whole * from; a = Math.Max(0, a); if (b - a > 4) Fx.Streak(r.From + d * a, r.From + d * b, 0.9f * big, 2.0f * big, BoltLight * (light * (1 - 0.6f * from))); }
+    }
+    static readonly (float From, float Until)[] Broken = [(0, 0.38f), (0.50f, 0.72f), (0.84f, 0.95f)]; static readonly Vector3 BoltLight = new(4.2f, 4.0f, 3.4f);
 
     /// <summary>One turn of a CIWS gun (check K1, order 60): a tight stream of white slugs, each on its straight line (SpaceWar.Ciws.cs); some of those that meet the hull make small sparks on it.</summary>
     void Ciws(SpaceWar.Turn turn, float t)

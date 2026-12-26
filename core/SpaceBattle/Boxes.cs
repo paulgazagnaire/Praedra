@@ -25,23 +25,29 @@ internal sealed class Boxes(int most)
     private readonly Box[] _all = new Box[most];
     private int _count;
 
-    public void Fill(IReadOnlyList<SpaceShip> units)
+    private const int Hulk = -1; // a hulk is nobody's friend: no gun waits for it
+
+    /// <summary>All that is out, and the hulks that burn in one piece. rule: m7-space-battle §12.15</summary>
+    public void Fill(IReadOnlyList<SpaceShip> units, int tick = int.MaxValue)
     {
         _count = 0;
         foreach (var u in units)
         {
-            if (!u.Out) continue;
+            bool burns = u.Burns(tick);
+            if (!u.Out && !burns) continue;
+            var m = burns ? u.Hulk : u.M;
             long l = u.Class.LengthMm / 2, w = u.Class.WidthMm / 2;
             _all[_count++] = new Box
             {
-                Unit = u.Id, Side = u.Side, Craft = u.Squadron != null, X = u.M.Xmm, Y = u.M.Ymm, MoveX = u.M.VX / 1000, MoveY = u.M.VY / 1000, Sin = SpaceMath.Sin(u.M.H), Cos = SpaceMath.Cos(u.M.H), HalfLong = l, HalfWide = w, Round = l + w,
+                Unit = u.Id, Side = burns ? Hulk : u.Side, Craft = u.Squadron != null, X = m.Xmm, Y = m.Ymm, MoveX = m.VX / 1000, MoveY = m.VY / 1000, Sin = SpaceMath.Sin(m.H), Cos = SpaceMath.Cos(m.H), HalfLong = l, HalfWide = w, Round = l + w,
             };
         }
     }
 
     /// <summary>The first hull on the way that a shell flies in this tick, while the hulls came the way they came. Whoever is in <paramref name="passes"/> is not struck; of two at the same place the lower number.</summary>
     /// <param name="still">The hulls lie where they are now for the whole line: for a gun whose shot is there at once.</param>
-    public Met First(long ax, long ay, long bx, long by, ReadOnlySpan<int> passes, bool still = false)
+    /// <param name="side">Who fires: its own squadrons fly over and under its shells.</param>
+    public Met First(long ax, long ay, long bx, long by, ReadOnlySpan<int> passes, bool still = false, int side = -1)
     {
         var first = Met.Nobody; int near = Whole + 1;
         for (int i = 0; i < _count; i++)
@@ -50,7 +56,7 @@ internal sealed class Boxes(int most)
             long fromX = ax - b.X + (still ? 0 : b.MoveX), fromY = ay - b.Y + (still ? 0 : b.MoveY), toX = bx - b.X, toY = by - b.Y;
             if (Beside(fromX, toX, b.Round) || Beside(fromY, toY, b.Round)) continue;
             int part = Enters(b, fromX, fromY, toX, toY, 0);
-            if (part < 0 || part >= near || passes.Contains(b.Unit)) continue;
+            if (part < 0 || part >= near || b.Craft && b.Side == side || passes.Contains(b.Unit)) continue;
             near = part;
             long x = fromX + (toX - fromX) * part / Whole, y = fromY + (toY - fromY) * part / Whole;
             long along = SpaceMath.Scale(x, b.Sin) + SpaceMath.Scale(y, b.Cos), across = SpaceMath.Scale(x, b.Cos) - SpaceMath.Scale(y, b.Sin);
@@ -59,33 +65,34 @@ internal sealed class Boxes(int most)
         return first;
     }
 
-    /// <summary>The first own hull that lies between a gun and its aim, or will when the shell gets there after so many ticks: the ship flies on as it does. Whoever lies over or under the shooter is in nobody's way. -1 = free.</summary>
+    /// <summary>The first own hull that lies between a gun and its aim, or will when the shell gets there after so many ticks: the ship flies on as it does. Whoever lies over or under the shooter is in nobody's way, and neither is a squadron. -1 = free.</summary>
     /// <param name="passes">What <see cref="Over"/> gives for the shooter.</param>
-    /// <param name="craftAirMm">The same for a squadron, which never flies straight for long.</param>
-    public int FriendInTheWay(int side, long x, long y, long aimX, long aimY, int ticks, ReadOnlySpan<int> passes, long airMm = FriendAirMm, long craftAirMm = FriendAirMm)
+    public int FriendInTheWay(int side, long x, long y, long aimX, long aimY, int ticks, ReadOnlySpan<int> passes, long airMm = FriendAirMm)
     {
         int friend = -1, near = Whole + 1;
         for (int i = 0; i < _count; i++)
         {
             ref readonly var b = ref _all[i];
-            if (b.Side != side) continue;
-            long fromX = x - b.X, fromY = y - b.Y, toX = aimX - b.X - b.MoveX * ticks, toY = aimY - b.Y - b.MoveY * ticks, air = b.Craft ? craftAirMm : airMm, round = b.Round + 2 * air;
+            if (b.Side != side || b.Craft) continue;
+            long fromX = x - b.X, fromY = y - b.Y, toX = aimX - b.X - b.MoveX * ticks, toY = aimY - b.Y - b.MoveY * ticks, round = b.Round + 2 * airMm;
             if (Beside(fromX, toX, round) || Beside(fromY, toY, round) || passes.Contains(b.Unit)) continue;
-            int part = Enters(b, fromX, fromY, toX, toY, air);
+            int part = Enters(b, fromX, fromY, toX, toY, airMm);
             if (part >= 0 && part < near) (friend, near) = (b.Unit, part);
         }
         return friend;
     }
 
     /// <summary>The shooter, and whoever lies over or under it: a shell that it fires now strikes none of them.</summary>
-    public static int[] Over(SpaceShip shooter, IReadOnlyList<SpaceShip> units, int but = -1)
+    public static int[] Over(SpaceShip shooter, IReadOnlyList<SpaceShip> units, int but = -1, int tick = int.MaxValue)
     {
         var over = new List<int> { shooter.Id };
         foreach (var u in units)
         {
-            if (!u.Out || u.Id == shooter.Id || u.Id == but) continue;
-            long dx = u.M.Xmm - shooter.M.Xmm, dy = u.M.Ymm - shooter.M.Ymm, reach = (shooter.Class.LengthMm + shooter.Class.WidthMm + u.Class.LengthMm + u.Class.WidthMm) / 2;
-            if (Math.Abs(dx) < reach && Math.Abs(dy) < reach && new Hulls(shooter.Class, shooter.M.H, u.Class, u.M.H).Air(dx, dy) < 0) over.Add(u.Id);
+            bool burns = u.Burns(tick);
+            if (!u.Out && !burns || u.Id == shooter.Id || u.Id == but) continue;
+            var m = burns ? u.Hulk : u.M;
+            long dx = m.Xmm - shooter.M.Xmm, dy = m.Ymm - shooter.M.Ymm, reach = (shooter.Class.LengthMm + shooter.Class.WidthMm + u.Class.LengthMm + u.Class.WidthMm) / 2;
+            if (Math.Abs(dx) < reach && Math.Abs(dy) < reach && new Hulls(shooter.Class, shooter.M.H, u.Class, m.H).Air(dx, dy) < 0) over.Add(u.Id);
         }
         return over.ToArray();
     }

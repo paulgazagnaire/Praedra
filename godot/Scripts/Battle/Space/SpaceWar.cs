@@ -233,7 +233,7 @@ public sealed partial class SpaceWar
     public float Quiet(int i, float t) { float last = float.NegativeInfinity; var w = Wounds[i]; for (int k = w.Count - 1; k >= 0 && k >= w.Count - 40; k--) if (w[k].At <= t) last = Math.Max(last, w[k].At); return t - last; }
 
     /// <summary>Seconds a dying ship burns before it breaks: Mandate and Jubilee are large, Rake and Warrant medium, Writ and Wasp small.</summary>
-    public static float Burns(float length) => length > 1500 ? 20 : length > 600 ? 6 : length > 350 ? 3 : 1.5f;
+    public static float Burns(float length) => Praedra.Core.SpaceBattle.SpaceBattle.BurnTicks((long)(length * 1000)) * SpaceLog.Tenth;
 
     void Judge(SpaceLog log, int i)
     {

@@ -150,6 +150,9 @@ public sealed partial class SpaceShip
     internal int LastWound, Wound;  // where a shell went into its hull, in thousandths of its length ahead of the middle: the last one, and the one that took it below two thirds. rule: m7-space-battle §33.5
     internal bool Torn;             // that one has come
     internal Motion Rest;           // where it comes to rest when it is destroyed. rule: m7-space-battle §33.5
+    internal Motion Hulk;           // where its hulk glides now, and the tick in which it breaks in two: until then it stops shells. rule: m7-space-battle §12.15
+    internal int HulkTill = -1;
+    internal bool Burns(int tick) => tick < HulkTill;
     internal long EngineBite;       // CIWS damage at its engines since the last engine hit from it. rule: m7-space-battle §12.10
     internal long HullSinceRoll;    // hull lost since the last roll for a system. rule: m7-space-battle §12.8
     internal GunState[] Guns = Array.Empty<GunState>();
@@ -160,7 +163,7 @@ public sealed partial class SpaceShip
     internal int HurtBy = -1;       // who did the last damage to it
     internal int LastBy = -1;
     internal int[] OverIt = Array.Empty<int>(); internal int OverAt = -1; // who lies over or under it, and when that was asked. rule: m7-space-battle §12.15
-    internal int FriendAhead = -1, HeldAt = -1_000; // the friend that stood in the line of one of its turrets last, and when. rule: m7-space-battle §11.9
+    internal int FriendAhead = -1, HeldAt = -1_000, SilentSince = -1; // the friend that stands before half of its turrets, the last tick in which one of them had to wait, and since when half of them do. rule: m7-space-battle §11.9
     internal SquadronState? Squadron; // only a squadron has it. rule: m7-space-battle §14
     /// <summary>A squadron: the ship it belongs to, or -1; a ship: -1. rule: m7-space-battle §14.3</summary>
     public int Carrier => Squadron?.Carrier ?? -1;

@@ -199,8 +199,6 @@ public sealed record SpaceParams
     public int ShellFliesPercent { get; init; } = 150;
     /// <summary>A turret holds its fire while a hull of its own side and so much more lies between it and its aim. rule: m7-space-battle §11.9</summary>
     public int FriendRoomM { get; init; } = 40;
-    /// <summary>The same for a squadron of its own side: it never flies straight for long. rule: m7-space-battle §11.9</summary>
-    public int FriendCraftRoomM { get; init; } = 120;
     /// <summary>So long it waits with its aim where it is, then it looks for another target. rule: m7-space-battle §11.9</summary>
     public int FriendWaitTicks { get; init; } = 20;
     /// <summary>All damage of guns, after deflection. Admiral, order 149: time to think. 0 = nothing hurts anybody (tests). rule: m7-space-battle §12.6</summary>
