@@ -13,6 +13,7 @@ public partial class SpaceCommand
     const int Foresees = 50; // ticks before a ship breaks or the first gun fires in which it goes there: the longest way of the camera takes 4.5 s
     const float SameSide = 45, HardlyMoves = 30; // degrees: nearer than this it is the same view of a ship again; a next scene that is turned less than this looks like the last one
     const float MarchTurns = 5, MarchTakes = 80; // as fast as this at the most while nobody fires, and slower the nearer the next shell is: with so many ticks to go once as fast as in the battle
+    const int LastTicks = 100; // whoever breaks in the last ten seconds is the end of the film: no way to somebody who only flies on, and back again
     const float BlastSoon = 5, BlastShows = 3; // a great ship burns for up to twenty seconds before it bursts (SpaceWar.Burns): it is there again so long before that, and stays so long after it
     readonly Dictionary<int, float> _side1 = new(); readonly HashSet<int> _told1 = new(); // from where it last looked at a ship; the wrecks it has shown
 
@@ -22,7 +23,7 @@ public partial class SpaceCommand
     /// <summary>What it has to be there for in the next seconds, or null: the end of a ship that counts, and the moment in which it bursts; the first shells.</summary>
     Scene1? Comes()
     {
-        if (Filmed == null) return null; int now = _view.Tick; foreach (var d in _log.Deaths.OrderByDescending(d => _log.Ships[d.Ship].Length)) if (Counts(d.Ship) && d.At + SpaceWar.Burns(_log.Ships[d.Ship].Length) is var bursts && _clock > Math.Max(d.At, bursts - BlastSoon) && _clock < bursts + BlastShows) return new("breaks", d.Ship, -1, 1000);
+        if (Filmed == null) return null; int now = _view.Tick; if (_films && _now1.What == "breaks" && _host.Rerun.All && _host.Rerun.Ticks - now < LastTicks) return _now1; foreach (var d in _log.Deaths.OrderByDescending(d => _log.Ships[d.Ship].Length)) if (Counts(d.Ship) && d.At + SpaceWar.Burns(_log.Ships[d.Ship].Length) is var bursts && _clock > Math.Max(d.At, bursts - BlastSoon) && _clock < bursts + BlastShows) return new("breaks", d.Ship, -1, 1000);
         SpaceRerun.Moment? next = null; foreach (var m in _host.Rerun.Between(now, now + Foresees)) if (m.What == "first shells" || m.What == "breaks" && Counts(m.Ship) && Lives(m.Ship)) { next = m; break; }
         return next is not { } n ? null : n.What == "breaks" ? new("dying", n.Ship, -1, 1000) : new(n.What, n.Ship, n.With, 1000); // a ship that dies has the picture for itself
     }
