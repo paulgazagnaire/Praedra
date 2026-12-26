@@ -9,7 +9,7 @@ namespace PraedraViewer.Battle.Space;
 /// <summary>The head of each fleet on the page before the battle: the window with its Admiral, and the list of those who could be it instead. rule: 79-the-admiral-has-a-face 1</summary>
 public partial class SpaceBefore
 {
-    const float HeadHigh = 80, FaceGap = 12, ListGap = 12, ListName = 24; const int ListAcross = 3; const string Nobody1 = "No Admiral"; // one of the Collective's leaders is called Nobody
+    const float HeadHigh = 80, FaceGap = 12, ListGap = 12, ListName = 24; const int ListAcross = 3, WideAcross = 5, MostNarrow = 12; const string Nobody1 = "No Admiral"; // one of the Collective's leaders is called Nobody
     Rules.SpaceLeaders _leaders; int _list = -1; // whose list is open
     /// <summary>Who leads the two fleets that are shown.</summary>
     public (string Hand, string Collective) Admirals => _now.Pair(_leaders); string AdmiralOf(int side) => side == 0 ? Admirals.Hand : Admirals.Collective;
@@ -45,11 +45,11 @@ public partial class SpaceBefore
     /// <summary>Everybody who can lead this side, over the chart and under the name of the place; a click anywhere else closes it.</summary>
     void List(float top)
     {
-        if (_list < 0) return; int side = _list; _spots.RemoveAll(s => !s.Name.StartsWith("admiral ", StringComparison.Ordinal)); var all = Who(side).Select(l => l.Name).Append("").ToArray(); int rows = (all.Length + ListAcross - 1) / ListAcross; float wide = ListAcross * (LeaderArt.W + ListGap) - ListGap, step = LeaderArt.H + ListName + ListGap, high = rows * step - ListGap;
+        if (_list < 0) return; int side = _list; _spots.RemoveAll(s => !s.Name.StartsWith("admiral ", StringComparison.Ordinal)); var all = Who(side).Select(l => l.Name).Append("").ToArray(); int across = all.Length > MostNarrow ? WideAcross : ListAcross, rows = (all.Length + across - 1) / across; float wide = across * (LeaderArt.W + ListGap) - ListGap, step = LeaderArt.H + ListName + ListGap, high = rows * step - ListGap;
         float x0 = Size.X - Edge - RightWide - 44 - wide, y0 = Math.Clamp(top, 124, Size.Y - high - 24); var sheet = new Rect2(x0 - 16, y0 - 16, wide + 32, high + 28); _spots.Insert(0, new Spot("admirals close", new Rect2(Vector2.Zero, Size), () => { _list = -1; QueueRedraw(); })); Cloud(sheet); string now = AdmiralOf(side);
         for (int i = 0; i < all.Length; i++)
         {
-            string name = all[i], spot = $"admiral {side} {(name == "" ? Nobody1 : name)}"; var box = new Rect2(x0 + i % ListAcross * (LeaderArt.W + ListGap), y0 + i / ListAcross * step, LeaderArt.W, LeaderArt.H); bool over = Over(spot), on = name == now; Portrait(name, box, over); if (name != "") Put(name, box.Position.X, box.End.Y + 4, on ? side == _now.Side ? Ui.You : Ui.Enemy : over ? White : Look.Text);
+            string name = all[i], spot = $"admiral {side} {(name == "" ? Nobody1 : name)}"; var box = new Rect2(x0 + i % across * (LeaderArt.W + ListGap), y0 + i / across * step, LeaderArt.W, LeaderArt.H); bool over = Over(spot), on = name == now; Portrait(name, box, over); if (name != "") Put(name, box.Position.X, box.End.Y + 4, on ? side == _now.Side ? Ui.You : Ui.Enemy : over ? White : Look.Text);
             if (name != "" && _data.Params.FightAdmirals) ToRight($"{_leaders[name].Leadership / _data.Params.AdmiralStep}%", box.End.X, box.End.Y + 4, Dim); Take(spot, new Rect2(box.Position, new Vector2(LeaderArt.W, LeaderArt.H + ListName)), () => Appoint(side, name));
         }
     }

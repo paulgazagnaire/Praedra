@@ -72,7 +72,9 @@ public partial class SpaceCommand
         if (!Watching) { if (_admirals[Side] != "" && Flag(Side) is { } own) _window = new(Side, Aboard(own), _real + FaceBeside, default, own.Id); return; }
         _wishes.Clear(); foreach (int side in new[] { Side, 1 - Side }) if (_admirals[side] != "" && Flag(side) is { } s) _wishes.Add(new(side, null, Aboard(s), _real + (side == Side ? 0 : FaceStays), true));
     }
-    static Vector2 SizeOf(string name, string line) => new(LeaderArt.W + FaceGap + Broken(line, FaceWide).Append(name).Max(l => SpacePane.Wide(l)), FaceHigh);
+    /// <summary>So far from the edge of the window do the words begin: beside the face, or at the edge when nobody has painted this Admiral yet.</summary>
+    static float WordsAt(string name) => LeaderArt.Has(name) ? LeaderArt.W + FaceGap : 0;
+    static Vector2 SizeOf(string name, string line) => new(WordsAt(name) + Broken(line, FaceWide).Append(name).Max(l => SpacePane.Wide(l)), FaceHigh);
 
     /// <summary>The place of a side: the player's left, over his list; the enemy's right, under the panel that says who he is. Further from there when something lies in the way; null: nowhere now.</summary>
     Rect2? PlaceOf(int side, string line)
@@ -102,9 +104,9 @@ public partial class SpaceCommand
     /// <summary>The face, and beside it the name and the line; the enemy's the other way round, at the right edge.</summary>
     void WriteFace(SpacePane p)
     {
-        var w = _window; string name = _admirals[w.Side]; bool left = w.Beside >= 0 ? w.At.GetCenter().X >= Ring(_s.Ships[w.Beside]).Mid.X - 1 : w.Side == Side; var at = w.At; float x = left ? at.Position.X : at.End.X - LeaderArt.W, words = left ? x + LeaderArt.W + FaceGap : x - FaceGap; p.Picture(x, at.Position.Y, LeaderArt.For(name, LeaderArt.Setting.ShipWindow) as ImageTexture);
+        var w = _window; string name = _admirals[w.Side]; bool left = w.Beside >= 0 ? w.At.GetCenter().X >= Ring(_s.Ships[w.Beside]).Mid.X - 1 : w.Side == Side; var at = w.At; float x = left ? at.Position.X : at.End.X - LeaderArt.W, words = left ? at.Position.X + WordsAt(name) : at.End.X - WordsAt(name); p.Picture(x, at.Position.Y, LeaderArt.For(name, LeaderArt.Setting.ShipWindow) as ImageTexture);
         var lines = Broken(w.Line, FaceWide).ToArray(); float y = at.Position.Y + MathF.Round((FaceHigh - 22 - 20 * lines.Length) / 2) - 1; p.Words(words, y, name, Bright, right: !left); y += 22; foreach (string line in lines) { p.Words(words, y, line, Look.Muted, right: !left); y += 20; }
-        p.Box = at; float dark = at.Size.X - LeaderArt.W; p.Dark = new Rect2(left ? words - 8 : at.Position.X + 12, at.Position.Y + 14, Math.Max(20, dark - 16), FaceHigh - 28); p.Fades = new Vector4(left ? 20 : 60, 34, left ? 60 : 20, 34);
+        p.Box = at; float dark = at.Size.X - WordsAt(name) + FaceGap; p.Dark = new Rect2(left ? words - 8 : at.Position.X + 12, at.Position.Y + 14, Math.Max(20, dark - 16), FaceHigh - 28); p.Fades = new Vector4(left ? 20 : 60, 34, left ? 60 : 20, 34);
     }
 
     // ---------------------------------------------------------------- the star of the ship they are aboard
