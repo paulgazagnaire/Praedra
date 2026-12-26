@@ -12,10 +12,10 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public sealed partial class SpaceWar
 {
-    /// <summary>One shell or one slug on its way. Strikes: it ends at To; if not, To is where it passes and it flies on until Ends. Local: the spot on the hull it strikes, in the ship's own axes. Deep: it hits a ship in the gas that the Hand does not see. Off: the way it glances off. Stone: the great rock it ends at after it has missed (at the moment Ends), or that the rules let it strike; -1: none.</summary>
-    public readonly record struct Round(Vector3 From, Vector3 To, Vector3 Local, float Leaves, float Lands, float Ends, bool Strikes, int Seed, bool Deep = false, Vector3 Off = default, int Stone = -1);
-    /// <summary>One turn of a turret with its shells. Muzzle: the end of its barrels in the ship's own axes. Until: when nothing of it is left to see. Size: how big its gun is (SpaceGuns.Gun).</summary>
-    public sealed record Turn(SpaceLog.Shot Shot, Vector3 Muzzle, Vector3 Way, Round[] Rounds, float Until) { internal Burst Stream { get; init; } public float Size { get; init; } = 1; }
+    /// <summary>One shell or one slug on its way. Strikes: it ends at To; if not, To is where it passes and it flies on until Ends. Local: the spot on the hull it strikes, in the ship's own axes. Deep: it hits a ship in the gas that the Hand does not see. Off: the way it glances off. Stone: the great rock it ends at after it has missed (at the moment Ends), or that the rules let it strike; -1: none. Fades: nothing stands in its way, it flies past everybody and fades after Lands.</summary>
+    public readonly record struct Round(Vector3 From, Vector3 To, Vector3 Local, float Leaves, float Lands, float Ends, bool Strikes, int Seed, bool Deep = false, Vector3 Off = default, int Stone = -1, bool Fades = false);
+    /// <summary>One turn of a turret with its shells. Muzzle: the end of its barrels in the ship's own axes. Until: when nothing of it is left to see. Size: how big its gun is (SpaceGuns.Gun). Line: of a shell that belongs to nobody (SpaceWar.Shells.cs).</summary>
+    public sealed record Turn(SpaceLog.Shot Shot, Vector3 Muzzle, Vector3 Way, Round[] Rounds, float Until) { internal Burst Stream { get; init; } public float Size { get; init; } = 1; internal Line? Line { get; init; } }
     /// <summary>A spot where a heavy shell tore a hull open.</summary>
     public readonly record struct Wound(float At, Vector3 Local, float Wide);
 
@@ -47,14 +47,14 @@ public sealed partial class SpaceWar
         float l = k.Length; if (aside) return Enumerable.Range(0, 3).Select(j => (1.7f - 0.6f * j + 0.2f * H(seed, j + 60), new Vector3(cut, k.Size.Y * (0.05f + 0.2f * H(seed, j + 70)), l * (-0.27f + 0.26f * j)))).ToArray(); if (l < 600) return []; int many = l > 2000 ? 5 : l > 1500 ? 4 : l > 800 ? 3 : 2; if (Math.Abs(last - cut) < l * 0.22f) last = cut + (last >= cut ? 1 : -1) * l * 0.36f; last = Math.Clamp(last, -l * 0.42f, l * 0.42f);
         return Enumerable.Range(0, many).Select(j => (2.1f - 1.9f * (j + 0.35f * H(seed, j + 60)) / many, new Vector3((H(seed, j + 70) - 0.5f) * k.Size.X * 0.42f, k.Size.Y * 0.16f, Mathf.Lerp(last, cut, j / (float)many)))).ToArray();
     }
-    readonly SpaceFlight[] _f; readonly SpaceShips.Kind[] _k; readonly IReadOnlyList<SpaceLog.Ship> _ships; readonly SpaceLog.Circle[] _gas;
+    readonly SpaceFlight[] _f; readonly SpaceShips.Kind[] _k; readonly IReadOnlyList<SpaceLog.Ship> _ships; readonly SpaceLog.Circle[] _gas, _rocks; readonly float _tick;
 
     /// <summary>The marks that shells have left on the great rocks, in the order they were found; each counts from its own moment on.</summary>
     public readonly List<SpaceScars.Scar> Scars = new(); readonly SpaceScars _stones;
 
     public SpaceWar(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds, SpaceScars stones = null)
     {
-        _stones = stones; _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Units; _many = log.Ships.Length; _gas = log.Gas.SelectMany(g => g).ToArray(); int n = kinds.Length; _holes = new (int, float, List<(Vector3, float)>)[n]; _burntAt = new (int, float, List<(Vector3, float)>)[n]; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Leaking = new float[n]; Worse = new float[n]; _worse = new bool[n]; _leaks = new List<Leak>[n]; _leaked = new int[n]; Lost = new float[n]; Fires = new Vector3[n][]; Great = new (int, Vector3)[n]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
+        _stones = stones; _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Units; _many = log.Ships.Length; _gas = log.Gas.SelectMany(g => g).ToArray(); _rocks = log.Stones.SelectMany(g => g).ToArray(); _tick = log.Tick; int n = kinds.Length; _holes = new (int, float, List<(Vector3, float)>)[n]; _burntAt = new (int, float, List<(Vector3, float)>)[n]; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Leaking = new float[n]; Worse = new float[n]; _worse = new bool[n]; _leaks = new List<Leak>[n]; _leaked = new int[n]; Lost = new float[n]; Fires = new Vector3[n][]; Great = new (int, Vector3)[n]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
         _guns = Enumerable.Range(0, n).Select(i => Guns(log.Units[i], kinds[i])).ToArray(); _swings = kinds.Select(k => k.Turrets.Select(_ => new List<Swing>()).ToArray()).ToArray();
         foreach (var s in log.Shots.Concat(log.WingShots.Where(s => !Craft(s.From))).OrderBy(s => s.Fired)) { Turns.Add(Make(s)); Tear(Turns[^1]); } Wings(log);
         foreach (var turn in Turns) Swings(turn);
@@ -97,7 +97,7 @@ public sealed partial class SpaceWar
     /// <summary>before: the same turn as it was laid out a tick ago. The spot on the hull stays: to find it costs far more than all the rest.</summary>
     Turn Make(SpaceLog.Shot s, Turn old = null, float now = -1)
     {
-        if (s.Way is { } flies) return Straight(s, flies.From, flies.Speed, flies.Gone, old);
+        if (s.Way != null) return Straight(s, old, now);
         var before = old?.Rounds;
         bool seen = s.From >= 0; var gun = Gun(s); var mount = gun.Pivot; var at = seen ? _f[s.From].Pose(s.Fired) : new Transform3D(Basis.Identity, s.Out); var foe = _f[s.At].Pose(s.Lands); int seed = s.N * 17 + 3;
         var aim = (s.Gun == SpaceLog.Gun.Heavy ? s.To : foe.Origin) - at * mount; aim.Y = 0; aim = aim.Normalized(); var muzzle = seen ? gun.Muzzle(gun.Turn(at.Basis.Transposed() * aim)) : Vector3.Zero;
@@ -121,30 +121,6 @@ public sealed partial class SpaceWar
         _longest = Math.Max(_longest, until - s.Fired); return new Turn(s, muzzle, aim, rounds, until) { Stream = stream, Size = seen ? gun.Size : 1 };
     }
 
-    /// <summary>One shell that belongs to nobody (order 162): on the field it is always at the place where the rules have it, wherever its target flies meanwhile. The rules stop it at the box of a hull; it flies the last metres on, the same way, to the hull that is drawn.</summary>
-    Turn Straight(SpaceLog.Shot s, Vector3 from, Vector3 speed, float gone, Turn old)
-    {
-        bool seen = s.From >= 0, pulse = s.Gun == SpaceLog.Gun.Pulse; var gun = Gun(s); var at = seen ? _f[s.From].Pose(s.Fired) : new Transform3D(Basis.Identity, s.Out); var aim = speed.Normalized(); float fast = pulse ? 1e6f : speed.Length(); int seed = s.N * 17 + 3;
-        var muzzle = seen ? gun.Muzzle(gun.Turn(at.Basis.Transposed() * aim)) : Vector3.Zero; from.Y = seen ? (at * muzzle).Y : 0; Round round;
-        if (old?.Rounds[0] is { Strikes: true } done) round = done;
-        else if (s.Met is not { } met)
-        {
-            // it goes down to the height of the ships until it is where the gunner aimed, and fades in its last second
-            float passes = Math.Max(s.Fired + 0.1f, gone - 0.7f), far = fast * (passes - s.Fired), aimed = Math.Max(1, from.DistanceTo(s.To)); if (pulse) far = aimed;
-            round = new Round(from, from + aim * far + Vector3.Up * (-from.Y * far / aimed), default, s.Fired, pulse ? s.Fired : passes, pulse ? s.Fired : gone, false, seed);
-        }
-        else if (s.End == SpaceLog.End.Rock) { round = Ends(new Round(from, met, default, s.Fired, s.Lands, s.Lands, true, seed), s, seen ? gun.Size : 1); }
-        else if (Craft(s.At)) round = new Round(from, met with { Y = _f[s.At].Pose(s.Lands).Origin.Y }, default, s.Fired, s.Lands, s.Lands, Known(s.At, s.Lands), seed);
-        else
-        {
-            var k = _k[s.At]; var foe = _f[s.At].Pose(s.Lands); var way = foe.Basis.Inverse() * aim; var into = foe.Basis.Inverse() * (met - foe.Origin); float z = Math.Clamp(Math.Abs(way.X) > 0.12f ? into.Z - way.Z * into.X / way.X : into.Z + way.Z * k.Length * 0.12f, -k.Length * 0.47f, k.Length * 0.47f);
-            var local = k.Strike(z, -way); float on = Math.Max(0, (foe * local - met).Dot(aim)), lands = pulse ? s.Lands : s.Lands + on / fast; var to = met + aim * on; to.Y = (foe * local).Y; bool strikes = Known(s.At, s.Lands);
-            round = new Round(from, to, local, s.Fired, lands, lands, strikes, seed, !strikes && !pulse && _gas.Any(g => g.At.DistanceTo(new Vector2(to.X, to.Z)) < g.R));
-            if (strikes && s.Glances(0)) round = round with { Off = Thrown(foe.Basis, round) };
-        }
-        float until = Math.Max(round.Lands + (pulse ? 3 : 6.5f), s.End == SpaceLog.End.Rock || round.Stone >= 0 ? round.Ends + RockLasts : 0); _longest = Math.Max(_longest, until - s.Fired);
-        return new Turn(s, muzzle, aim, [round], until) { Size = seen ? gun.Size : 1 };
-    }
 
     /// <summary>The way a heavy shell flies on that the plates of an Edict throw off (order 112): away from the side it struck, flatter than it came, and upwards, so that one sees it leave the hull from above too.</summary>
     static Vector3 Thrown(Basis hull, Round r)

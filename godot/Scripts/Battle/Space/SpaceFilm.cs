@@ -20,7 +20,7 @@ public partial class SpaceFilm : Control
     static string Opt(string k, string d) => OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith(k + "="))?[(k.Length + 1)..] ?? d;
     static float F(string k, float d) => float.Parse(Opt(k, d.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
     static Praedra.Core.SpaceBattle.SpaceFleet Several(string k) => Opt(k, "") is { Length: > 0 } ships ? Praedra.Core.SpaceBattle.SpaceFleet.Parse(ships.Replace('_', ' ')) : null; // wait-hand=Writ*2+Bond_II
-    static readonly float Dt = 1 / F("fps", 30); bool Real => Trial is "yours" or "live" or "real" or "steady" or "load" or "quick" || Opt("real", "0") == "1"; // the battle runs on its own thread and by the clock, as in the game
+    static readonly float Dt = 1 / F("fps", 30); bool Real => Trial is "yours" or "live" or "real" or "steady" or "shells" or "load" or "quick" || Opt("real", "0") == "1"; // the battle runs on its own thread and by the clock, as in the game
 
     public override void _Ready()
     {
