@@ -35,10 +35,14 @@ public partial class SpaceCommand
         var keys = ships.Select(i => Array.IndexOf(_numbered, i)).Where(Answers).Select(n => $"{n + 1}").ToArray(); return keys.Length < ships.Length ? text : keys.Length == 1 ? $"{text} Its number is {keys[0]}." : $"{text} Their numbers are {string.Join(", ", keys[..^1])} and {keys[^1]}.";
     }
 
-    /// <summary>"2 more wait: Rake, Dodger", and when one is on its way "The Rake comes in 14 s, 1 more waits"; empty when nobody waits.</summary>
+    /// <summary>"2 more wait: Rake, Dodger", when one is on its way "The Rake comes in 14 s, 1 more waits", and while a field shuts the Deep "An enemy field keeps the Rake out"; empty when nobody waits.</summary>
     public string WhoWaits()
     {
         var all = _view.Reserve; if (all.IsDefaultOrEmpty || Over) return ""; string Name(int i) => _log.Ships[i].Class; bool comes = _view.NextAt >= 0; int more = comes ? all.Length - 1 : all.Length; string rest = more == 0 ? "" : $"{more} more {(more == 1 ? "waits" : "wait")}";
+        if (comes && _view.Shut) // the seconds stand still as long as any field is on, one's own too
+        {
+            string kept = $"{(_view.Trapped != null ? "An enemy field" : "Your field")} keeps the {Name(all[0])} out", both = rest == "" ? kept : $"{kept}, {rest}"; return SpacePane.Wide(both) <= FleetWide - 40 ? both : kept;
+        }
         if (comes) return $"The {Name(all[0])} comes in {Math.Max(1, (_view.NextAt - _view.Tick + 9) / 10)} s{(rest == "" ? "" : ", " + rest)}";
         string named = $"{rest}: {string.Join(", ", all.Select(Name).GroupBy(c => c).Select(g => g.Count() == 1 ? g.Key : $"{g.Count()} {g.Key}{(g.Key.EndsWith(" II", StringComparison.Ordinal) ? "" : "s")}"))}"; return SpacePane.Wide(named) <= FleetWide - 40 ? named : rest;
     }

@@ -131,6 +131,8 @@ public sealed record SpaceView(int Tick, int? Side, SpaceData Data, SpaceScene S
     public int NextAt { get; init; } = -1;
     /// <summary>A field that this side knows of, its own or one that holds it, keeps everybody in the Deep: nobody comes in, and the seconds up to <see cref="NextAt"/> stand still. rule: m7-space-battle §21.6</summary>
     public bool Shut { get; init; }
+    /// <summary>The enemy ships that this side knows to be gone, destroyed or away. rule: m7-space-battle §17.2</summary>
+    public ImmutableArray<int> KnownGone { get; init; } = ImmutableArray<int>.Empty;
     public ShipView? Ship(int id) => Ships.FirstOrDefault(s => s.Id == id);
 }
 
@@ -150,6 +152,7 @@ public sealed partial class SpaceBattle
         return new SpaceView(Tick, side, Data, Scene, ships.ToImmutableArray(), marks.ToImmutableArray(), Result)
         {
             Reserve = side is int mine ? Reserve(mine).Select(s => s.Id).ToImmutableArray() : ImmutableArray<int>.Empty, NextAt = side is int me && _due[me].Count > 0 && !GaveUp(me) ? _due[me][0] : -1, Shut = Shut,
+            KnownGone = side is int told ? _ships.Where(s => s.Side != told && (s.GoneFor & Bit(told)) != 0).Select(s => s.Id).ToImmutableArray() : ImmutableArray<int>.Empty,
             Helpless = Helpless, TaskLeft = Scene.Task is { Kind: not SpaceTaskKind.Hold } about ? about.Count(_ships).There : -1, TaskHeld = LongestThere, TaskStops = GuardStops, AdmiralPercent = side is int led ? AdmiralPercent(led) : 0, Front = Front, Trapped = side is int kept ? TrapOf(kept) : null, Contacts = side is int far ? ContactsOf(far) : ImmutableArray<Contact>.Empty,
             Fighters = _fighters.Where(f => side is int k ? Seen(k, f) : !f.Gone).Select(f => FighterOf(f, side == null || f.Side == side)).ToImmutableArray(),
         };
