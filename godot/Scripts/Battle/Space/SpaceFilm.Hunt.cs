@@ -15,7 +15,9 @@ public partial class SpaceFilm
         {
             if (part is "" or "start") foreach (int i in FromTheStart(setup, seed)) yield return i; if (part is "" or "lost") foreach (int i in HuntsLost(setup, seed)) yield return i; if (part is "" or "back") foreach (int i in ComesAgain(setup, seed)) yield return i;
         }
+        if (part is "" or "start" or "lost") Check("somebody was hunted", _hunts1 > 0, $"{setup}: {_hunts1}"); if (part is "" or "back") Check("a big one came back and the battle stopped for it", _stops1 > 0, $"{setup}: {_stops1}"); // a trial in which nothing happens has tried nothing
     }
+    int _hunts1, _stops1;
     IEnumerable<int> Fresh(string setup, ulong seed, bool led, bool stops) { RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = stops, ByHand = Dt, Led = led, Seed = seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; }
     IEnumerable<int> All1() { if (_c.Chosen.Count > 0) Hit(Key.Escape); yield return 0; _ctrl = true; Hit(Key.A); _ctrl = false; yield return 0; yield return 0; }
     Vector2 MarkOn(int ship) => _c.Scene.Cam.UnprojectPosition(View.Marks.First(m => m.Id == ship) is var m ? SpaceLog.Place(m.Motion.Xmm, m.Motion.Ymm) : default);
@@ -26,7 +28,7 @@ public partial class SpaceFilm
     {
         string name = _c.Log.Ships[lost].Class; foreach (int i in All1()) yield return i; var at = View.Marks.First(m => m.Id == lost); Over(SpaceLog.Place(at.Motion.Xmm, at.Motion.Ymm) with { Y = 0 }, 9000, 0); foreach (int i in Wait(0.3f)) yield return i; foreach (int i in Go(() => MarkOn(lost), 0.3f)) yield return i;
         foreach (int i in Wait(2.5f)) yield return i; foreach (int i in Go(() => MarkOn(lost) + new Vector2(2, 2), 0.1f)) yield return i; yield return 0; Check("the hand says what the click does", _c.TagSays.StartsWith($"Hunt the {name}"), $"{how}: \"{_c.TagSays}\""); Check("with the time it takes", System.Text.RegularExpressions.Regex.IsMatch(_c.TagSays, @"\d s\b"), $"{how}: \"{_c.TagSays}\", {_c.Asked}"); foreach (int i in Keep($"hunt-{how}-1")) yield return i;
-        int before = _c.Given; var those = Shooters(); foreach (int i in Click(MouseButton.Right)) yield return i; yield return 0; Check("one order for each ship that can shoot", _c.Given == before + those.Length, $"{how}: {_c.Given - before} for {those.Length}"); if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(0.5f)) yield return i;
+        _hunts1++; int before = _c.Given; var those = Shooters(); foreach (int i in Click(MouseButton.Right)) yield return i; yield return 0; Check("one order for each ship that can shoot", _c.Given == before + those.Length, $"{how}: {_c.Given - before} for {those.Length}"); if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(0.5f)) yield return i;
         foreach (int s in those) Check("it is an attack on that ship", View.Ship(s)?.Order is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == lost, $"{how}, {View.Ship(s)?.Class.Name}: {View.Ship(s)?.Order?.Kind} {View.Ship(s)?.Order?.Target}, refused \"{_c.Refused}\""); if (View.Ship(lost) == null && View.Marks.Any(m => m.Id == lost)) foreach (int s in those) Check("the list says it", _c.RowSays(s).StartsWith($"Hunting the {name}") || _c.RowSays(s).StartsWith("Held up") || _c.RowSays(s).StartsWith("Making way"), $"{how}: {_c.RowSays(s)}");
     }
     /// <summary>Until it is seen or its place turns out to be empty: then they attack it, or a line says so and they lie still.</summary>
@@ -58,7 +60,7 @@ public partial class SpaceFilm
         foreach (int i in Fresh(setup, seed, true, true)) yield return i; if (_c.Paused) Hit(Key.Space); var gone = new Dictionary<int, float>(); var here = new HashSet<int>(); float stop = -999, due = float.MaxValue; string who = ""; int dueShip = -1, backs = 0, stops = 0, early = 0; bool Big(int i) => !View.Data[_c.Log.Ships[i].Class].Small;
         while (View.Result == null && _c.Clock < 480)
         {
-            yield return 0; float now = View.Tick * 0.1f; if (_c.Paused) { if (stop > 0 && now - stop < 60 && _c.WaitsSays.Contains(" is back")) early++; if (dueShip >= 0) { stops++; Check("it says who is back", _c.WaitsSays.StartsWith($"The {who} is back"), $"seed {seed}, {now:0} s: {_c.WaitsSays}"); if (stops <= 2) { foreach (int i in Wait(1.2f)) yield return i; foreach (int i in Keep($"back-{seed}-{stops}")) yield return i; } } stop = now; dueShip = -1; due = float.MaxValue; Hit(Key.Space); yield return 0; continue; }
+            yield return 0; float now = View.Tick * 0.1f; if (_c.Paused) { if (stop > 0 && now - stop < 60 && _c.WaitsSays.Contains(" is back")) early++; if (dueShip >= 0) { stops++; _stops1++; Check("it says who is back", _c.WaitsSays.StartsWith($"The {who} is back"), $"seed {seed}, {now:0} s: {_c.WaitsSays}"); if (stops <= 2) { foreach (int i in Wait(1.2f)) yield return i; foreach (int i in Keep($"back-{seed}-{stops}")) yield return i; } } stop = now; dueShip = -1; due = float.MaxValue; Hit(Key.Space); yield return 0; continue; }
             foreach (int f in _c.Log.Ships.Where(s => !s.Hand && Big(s.Id)).Select(s => s.Id))
             {
                 bool sees = View.Ship(f) != null; if (!sees) { if (here.Remove(f)) gone[f] = now; if (dueShip == f) { dueShip = -1; due = float.MaxValue; } continue; } if (!here.Add(f)) continue; if (!gone.TryGetValue(f, out float since) || now - since < 20.3f) continue;
