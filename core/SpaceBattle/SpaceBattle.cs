@@ -1684,7 +1684,7 @@ public sealed partial class SpaceBattle
     private const int OnTicks = 50;
     private bool HasJustFired(SpaceShip s) => s.Guns.Any(g => g.LastFired >= 0 && _done - g.LastFired < OnItsWayTicks);
     private const int OnItsWayTicks = 300; // it has not fired for so long: it is on its way to its target
-    // in the thick of a fight a ship takes no way to its target that keeps it turning for longer in all; twice that when it has lain still (slower than a twentieth of its top speed) for ten seconds. rule: m7-space-battle §10.12
+    // in the thick of a fight a ship takes no way to its target, or out of a friend's way, that keeps it turning for longer in all; twice that when it has lain still (slower than a twentieth of its top speed) for ten seconds. rule: m7-space-battle §10.12
     private const int LongTurnTicks = 600, CrawlOf = 20, RestsTicks = 100;
     private const int AgainTicks = 5;
     private const int BoldTicks = 100;

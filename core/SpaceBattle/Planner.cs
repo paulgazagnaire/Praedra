@@ -1209,7 +1209,7 @@ internal sealed partial class Planner
         }
         int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c) / StandPart);
         if (!Better(s, cost, burns, slowest, way) || GoesInside(s, before?.F) || ForLittle(s, before?.F, style.Astern, true)) return true;
-        if (q.TurnsAtMost > 0 && s.Target != null && TurnTicks(c, q.From, (before?.F ?? Enumerable.Empty<Frame>()).Concat(_frames)) > q.TurnsAtMost) return true;
+        if (q.TurnsAtMost > 0 && (s.Target != null || s.Yields) && TurnTicks(c, q.From, (before?.F ?? Enumerable.Empty<Frame>()).Concat(_frames)) > q.TurnsAtMost) return true;
         if (q.TurnsAtMost > 0 && s.Target != null && Stands(c) > LongStandTicks) return true;
         var frames = new Frame[lead + _frames.Count];
         var lights = new Burners[frames.Length];
