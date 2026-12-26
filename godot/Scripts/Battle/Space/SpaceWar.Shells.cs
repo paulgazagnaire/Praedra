@@ -117,6 +117,6 @@ public sealed partial class SpaceWar
         var spot = foe * local; return (local, spot, pulse != null ? lands : Math.Clamp(lands + (spot - at).Dot(line.Speed) / (fast * fast), line.Leaves + 0.02f, lands + 2 * Runs), gap);
     }
 
-    /// <summary>Whether this unit stops this shell when it comes in its way: not one that lay over or under the gun, no squadron of its own side (they fly over and under it), but also a hulk that burns in one piece. rule: m7-space-battle §12.15</summary>
-    bool Stops(Line line, int i, float t) => !line.Over.Contains(i) && !(Craft(i) && line.Of >= 0 && _ships[i].Hand == _ships[line.Of].Hand) && (Dies[i] is { } die && t >= die.At ? t < die.Bursts : _f[i].There(t) && t < _f[i].Dead);
+    /// <summary>Whether this unit stops this shell when it comes in its way: not one that lay over or under the gun, no squadron of its own side (they fly over and under it), and no ship of its own side either as long as that is whole (order 169: it flies through), but also a hulk that burns in one piece. Whoever fired unseen is no friend of the Hand. rule: m7-space-battle §12.15, §12.17</summary>
+    bool Stops(Line line, int i, float t) => !line.Over.Contains(i) && !(_ships[i].Hand == (line.Of >= 0 && _ships[line.Of].Hand) && (Craft(i) || !_friendsStop && !(Dies[i] is { } dead && t >= dead.At))) && (Dies[i] is { } die && t >= die.At ? t < die.Bursts : _f[i].There(t) && t < _f[i].Dead);
 }
