@@ -14,12 +14,10 @@ public partial class SpaceCommand
     public Rules.CampaignFight Campaign;
     /// <summary>The file it is written into as it goes, null: one with the others; and the record of the same battle when he left it in the middle: it goes on from there. rule: 78-the-campaign-fights 4</summary>
     public string Written; public Rules.SpaceRecord Resumes;
-    /// <summary>A battle of the campaign that is over, fought again from its record for whoever looks on. rule: 78-the-campaign-fights 2</summary>
-    public (Rules.SpaceRecord Of, Rules.SpaceBattle Battle)? Replays;
     /// <summary>Who met in the campaign, and where; null: a battle of the test mode.</summary>
-    Rules.SpaceScene Arena => Campaign?.Scene ?? Replays?.Battle.Scene ?? _from?.Arena;
+    Rules.SpaceScene Arena => Campaign?.Scene ?? _arena ?? _from?.Arena; Rules.SpaceScene _arena; // the last one: a battle that is watched from its report
     /// <summary>Which way he looks at first: from behind his own ships. They stand at the near edge, but not where nobody asked him and his Admiral fought from the far one.</summary>
-    float Faces => SpaceLog.Lies + (Replays is { } s && s.Battle.Scene.FirstSide != Side && !Chased ? 180 : 0);
+    float Faces => SpaceLog.Lies + (_arena is { } s && s.FirstSide != Side && !Chased ? 180 : 0);
     /// <summary>To the main menu, in the middle of it: the battle waits there where it is.</summary>
     public event Action Menu;
     /// <summary>It is over, and he goes back to the map: what the day takes from it, and whether he led it to its end.</summary>
@@ -32,10 +30,10 @@ public partial class SpaceCommand
         Place = scene.Name, Over = system, Side = side, Grade = grade, Watch = watch, Fleets = [scene.Fleet(0, data), scene.Fleet(1, data)],
         Comes = scene.Attacker < 0 ? SpaceChoice.Role.Both : scene.Attacker == side ? SpaceChoice.Role.Attack : SpaceChoice.Role.Defend, Admirals = ("", ""),
     };
-    /// <summary>That battle again, for somebody who looks on: with the camera of the director (order 95). rule: 78-the-campaign-fights 2</summary>
+    /// <summary>A battle that is over, from its report: the same film as "Watch it again" on a card (SpaceCommand.Again.cs), only that nothing stands behind it, so it ends on a card of its own. rule: 78-the-campaign-fights 2</summary>
     public static SpaceCommand Watch(Rules.SpaceRecord of, string system, Rules.SpaceData data, int side)
     {
-        var b = of.Begin(SpaceRecords.Design, data, false, true); return new SpaceCommand { Setup = "watch " + system, Replays = (of, b), Choice = Page(b.Scene, system, data, side, Rules.AdmiralGrade.Normal, true) };
+        var scene = of.Begin(SpaceRecords.Design, data).Scene; return new SpaceCommand { Setup = "watch " + system, Filmed = of, FoughtWith = data, _arena = scene, Choice = Page(scene, system, data, side, Rules.AdmiralGrade.Normal, true), Opens = false, StopsAtContact = false };
     }
 
     Task<Rules.CampaignOutcome> _settles; bool _led;

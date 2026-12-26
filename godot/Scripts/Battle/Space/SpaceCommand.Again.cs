@@ -6,13 +6,16 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// "Watch it again" (69-the-big-night board, order 133): from the card at the end the same battle runs once more out of its record, led by the camera of order 95, both fleets in sight. It is a second screen on top of the first: that one leaves the tree and comes back
-// as it was, with its card. So nothing the battle has decided can be decided twice: whoever watches has no campaign, no file and no orders.
+// A battle that is over runs once more out of its record, led by the camera of order 95, both fleets in sight. There are two doors to it: "Watch it again" on the card at the end (69-the-big-night board, order 133) and "Watch" on the report of a battle of the campaign
+// (78-the-campaign-fights 2, SpaceCommand.Watch). From the card it is a second screen on top of the first: that one leaves the tree and comes back as it was, with its card. From the report nothing stands behind it, and it ends on a card of its own.
+// Nothing the battle has decided can be decided twice: whoever watches has no campaign, no file and no orders.
 public partial class SpaceCommand
 {
     /// <summary>This screen only shows a battle that is over; the rules it was fought with.</summary>
     public Rules.SpaceRecord Filmed; public Rules.SpaceData FoughtWith;
-    SpaceCommand _from; // the battle this one shows, while it is out of the tree
+    SpaceCommand _from; // the battle this one shows, while it is out of the tree; null: he came from a report
+    /// <summary>It runs, or its last ship is still looked after: no hand can do more than stop it. Its own card, if it has one, is a card like every other.</summary>
+    bool FilmRuns => Filmed != null && _card is not { Visible: true };
 
     /// <summary>For the check: the film it is, or null.</summary>
     public SpaceRerun Film => _host?.Rerun;
@@ -55,7 +58,7 @@ public partial class SpaceCommand
         if (Filmed == null) return; if (_goesBack) { GoBack(); return; }
         int now = _view.Tick; if (!Over) { float speed = _host.Rerun.Fires(now - ShellAgo, now + ShellSoon) || _log.Deaths.Any(d => d.At > _clock - 12) ? 1 : FilmTurns; if (_host.Speed != speed) _host.Speed = speed; }
         if (!_partsSaid && _host.Rerun.All) { _partsSaid = true; if (_host.Rerun.PartsAt is int p) GD.PushWarning($"This battle shows itself differently from tick {p} on: it is not the one that was fought."); }
-        if (!_wantsNext) return; if (Over) { _wantsNext = false; _goesBack = true; return; }
+        if (!_wantsNext) return; if (Over) { _wantsNext = false; if (_from != null) _goesBack = true; else _cardAt = Math.Min(_cardAt, _clock); return; }
         if (_host.Rerun.Next(now + Before1 + NotAgain) is { } m) Jump(m.Tick - (m.What == "first shells" ? BeforeFirst : Before1), m); else if (_host.Rerun.All) { if (now < _host.Rerun.Ticks - Before1) Jump(_host.Rerun.Ticks - Before1, null); } else { _host.Rerun.Hurries = true; return; } // the last moments of the battle, or it does not know yet
         _wantsNext = _host.Rerun.Hurries = false;
     }
