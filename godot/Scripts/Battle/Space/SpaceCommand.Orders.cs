@@ -129,7 +129,7 @@ public partial class SpaceCommand
     /// <summary>What the player could order with the pointer where it is: in the order view it follows the pointer, in the running battle it shows as long as the right button is down.</summary>
     Rules.SpaceOrder[] Wanted()
     {
-        if (Watching) return [];        if (OnRetreat) return LeaveOrders(Input.IsKeyPressed(Key.Shift)); if (OnPower() is { } would) return would; if (_strikes) return []; if (_overPanel || _onTop || _drop != null || _mouse.X < 0) return []; if (_left) return _drawn && _grip is Grip.End or Grip.Look or Grip.Point ? Dragged(_mouse) : []; bool add = Input.IsKeyPressed(Key.Shift);
+        if (Watching || Rests) return []; if (OnRetreat) return LeaveOrders(Input.IsKeyPressed(Key.Shift)); if (OnPower() is { } would) return would; if (_strikes) return []; if (_overPanel || _onTop || _drop != null || _mouse.X < 0) return []; if (_left) return _drawn && _grip is Grip.End or Grip.Look or Grip.Point ? Dragged(_mouse) : []; bool add = Input.IsKeyPressed(Key.Shift);
         if (_right) return MenuUp && _menuOver >= 0 ? _menu[_menuOver].Orders : OrdersAt(_pressed, add, _drawn ? _mouse : null); return !_backing && !_turns && !_holds && !_strikes && (!_host.Paused || Kept(_mouse)) ? [] : OrdersAt(_mouse, add, null);
     }
 
@@ -139,7 +139,7 @@ public partial class SpaceCommand
     bool OnEnd(int ship, (Vector3 At, float Nose) end, Vector2 p) => SpaceOutline.Off(SpaceOutline.Of(_s.Ships[ship].Kind, Pose(end.At, end.Nose), Towards(end.At)).Select(Screen).ToArray(), p) < Room;
     static float Between(Vector2 a, Vector2 b, Vector2 p) { var d = b - a; return p.DistanceTo(a + d * Math.Clamp((p - a).Dot(d) / Math.Max(1e-3f, d.LengthSquared()), 0, 1)); }
     /// <summary>The enemy the pointer rests on; the lines between it and the chosen ships are asked for where they are now.</summary>
-    int Aim => _under >= 0 && !Mine(_under) && !_left && !Watching ? _under : -1;
+    int Aim => _under >= 0 && !Mine(_under) && !_left && !Watching && !Rests ? _under : -1;
 
     void Ask()
     {

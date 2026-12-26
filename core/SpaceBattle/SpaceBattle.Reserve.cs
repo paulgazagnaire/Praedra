@@ -99,7 +99,7 @@ public sealed partial class SpaceBattle
                     X = (mx + SpaceMath.Scale(right, SpaceMath.Cos(heading)) - SpaceMath.Scale(back, SpaceMath.Sin(heading))) * 1000,
                     Y = (my - SpaceMath.Scale(right, SpaceMath.Sin(heading)) - SpaceMath.Scale(back, SpaceMath.Cos(heading))) * 1000, H = heading,
                 };
-                if (!Clear(Scene, s.Class, m) || _ships.Any(x => !x.Gone && Apart(x.M, m) < Clear(x, s)) || front is { } f && f.Ahead(m.Xmm, m.Ymm) < AheadOfFrontMm) continue;
+                if (!Clear(Scene, s.Class, m) || _ships.Any(x => !x.Gone && Apart(x.M, m) < Data.Params.ClearMm(x.Class, s.Class)) || front is { } f && f.Ahead(m.Xmm, m.Ymm) < AheadOfFrontMm) continue;
                 long near = _ships.Where(x => !x.Gone && x.Side != s.Side).Select(x => Apart(x.M, m)).DefaultIfEmpty(long.MaxValue).Min();
                 if (near >= Data.Params.ReliefFarM * 1000L) return m;
                 if (near > far) (best, far) = (m, near);

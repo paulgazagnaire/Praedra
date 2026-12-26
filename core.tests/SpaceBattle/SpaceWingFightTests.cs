@@ -248,6 +248,36 @@ public class SpaceWingFightTests
         Assert.All(hurt.Fighters, f => Assert.True(f.Squadron!.Home && !f.Squadron.Leaves));
     }
 
+    // m7-space-battle T443, QA-213: the last ship of a side is gone and its bombers fly on. That side does not win because the enemy has no ship to
+    // hurt any more: it wins only when the last enemy ship is gone, else it has lost, NoFightTicks after its last torpedo at the latest. Its last
+    // torpedoes still strike: three bombers sink a lone Barge though all three are empty by then
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(3, true)]
+    public void SquadronsAloneMakeNobodyHelpless(int enemies, bool attack)
+    {
+        var data = With(p => p with { Fog = false, HelplessTicks = SpaceData.Default.Params.HelplessTicks });
+        int won = 0, lost = 0;
+        for (ulong n = 1; n <= 12; n++)
+        {
+            var ships = Enumerable.Range(0, enemies).Select(i => At("Barge", -1500 + 1500 * i, 3500, (int)n * 30)).Prepend(At("Writ", 0, -3500, 0)).ToImmutableArray();
+            var b = SB.Create(Open with { Ships = ships, Squadrons = [Out("Thresher", -300, -2500, 0), Out("Thresher", 0, -2500, 0), Out("Thresher", 300, -2500, 0)] }, data, n, false, true);
+            if (attack) b.Submit(b.Fighters.Select(f => f.Id).ToArray(), SpaceOrder.Attack(-1, 1));
+            void Bare() { for (int i = 1; i <= enemies; i++) if (!b.Ships[i].Gone) Shield(b, i, false)(); }
+            Bare(); Steps(b, 20, Bare);
+            b.Ships[0].HullLost = b.Ships[0].Hull;
+            int last = b.Tick;
+            var all = Steps(b, 6000, () => { Bare(); last = Math.Max(last, b.Fighters.Max(f => f.Squadron!.DroppedAt)); });
+            var end = Assert.Single(all.OfType<BattleEnded>());
+            Assert.DoesNotContain(all, e => e is SideHelpless { On: true });
+            Assert.Equal((b.Ships.Skip(1).All(s => s.Gone) ? 0 : 1, SpaceEndReason.Destroyed), (end.Winner, end.Reason));
+            Assert.InRange(end.Tick, last, last + data.Params.NoFightTicks + 1);
+            if (end.Winner == 0) won++; else lost++;
+        }
+        Assert.True(attack && enemies == 1 ? won > 0 : lost > 0, $"{won} won, {lost} lost");
+    }
+
     // m7-space-battle T133, T145: a battle of two wings with the simple heads on both sides, over the rocks and in the fog: nobody orders what is refused, strikes happen, and it comes out
     // the same when it is fought again from its record
     [Fact]

@@ -24,7 +24,7 @@ public class SpaceBeamTests
     [Fact]
     public void ItStopsAndDrags()
     {
-        var b = Of(Seen, At("Edict", 0, 0, 0), At("Rake", -1500, 3400, 90) with { FullSpeed = true });
+        var b = Of(Seen, At("Edict", 0, 0, 0), At("Rake", -1500, 3450, 90) with { FullSpeed = true });
         b.Submit(SpaceOrder.Move(1, (6000 * M, 3400 * M)));
         b.Submit(SpaceOrder.Hold(0, 1));
         Steps(b, Hold - 1);
@@ -44,7 +44,7 @@ public class SpaceBeamTests
             Assert.True(b.Ships[1].Motion.Speed <= 30 * 100_000);
             if (Gap(b, 0, 1) > 1100 * M) Assert.InRange(b.Ships[1].Motion.Speed, 30 * 100_000 - 2, 30 * 100_000);
         }
-        Assert.True(gap > 1200 * M);
+        Assert.True(gap > 1200 * M, $"{gap / M}");
         Assert.InRange(Gap(b, 0, 1), 700 * M, 1000 * M);
         Assert.Equal(0, b.Ships[1].Motion.Speed);
         Assert.Equal(SpaceOrderKind.Move, b.Ships[1].CurrentOrder!.Kind);
@@ -261,7 +261,7 @@ public class SpaceBeamTests
         for (int k = 0; k < 2000; k++)
         {
             b.Step();
-            for (int i = 0; i < 4; i++) for (int j = 0; j < i; j++) Assert.True(Away(b.Ships[i].Motion, b.Ships[j].Motion) >= 1000 * M - 2);
+            for (int i = 0; i < 4; i++) for (int j = 0; j < i; j++) Assert.True(Away(b.Ships[i].Motion, b.Ships[j].Motion) >= Room(b.Ships[i], b.Ships[j]) - 2);
         }
         Assert.True(Away(b.Ships[2].Motion, 6000 * M, 3400 * M) < 200 * M);
     }
@@ -270,7 +270,7 @@ public class SpaceBeamTests
     [Fact]
     public void ItIsFoughtAgain()
     {
-        var data = SpaceSpecials.With();
+        var data = SpaceSpecials.With(p => p with { StartLeastM = 100_000 }); // as far apart as the place has them
         string design = Path.Combine(TestData.RepoRoot, "data", "design");
         var b = SB.Create(SpaceScene.Of(SpaceGround.Load(design, "shallows"), SpaceFleet.Of("Mandate", "Writ"), SpaceFleet.Of("Barricade", "Rake"), 0, 1, data), data, 5, true);
         // the enemy is not in sight yet

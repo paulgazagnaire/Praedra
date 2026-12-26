@@ -686,6 +686,17 @@ public sealed partial record SimpleAiParams
     public int ScoutAvoidFleetDays { get; init; } = 30;
     /// <summary>A scout tries at most this many of its best targets for a trip that stops nowhere near armed enemy ships or a recent own retreat. DEFAULT.</summary>
     public int ScoutPathChecks { get; init; } = 8;
+    /// <summary>
+    /// Scouts strike off for this many days a system where ScoutRefusedTimes unarmed trips of the side (a scout, a lone troop ship) were
+    /// turned away or destroyed: no target, no stop on the way. Since squadrons on a planet fight alone (QA-206, #824) a lone Bond flew into
+    /// the same Fangs again and again (Dev lead, seed 7: 23 times at Vorsa). By side: Hand DEFAULT 360 (8 Hard games: Hand scout bounces
+    /// 117 -> 71, none left at the same world inside the window but lone-ship standoffs), Collective DEFAULT 0. 0 = off (the AI of before).
+    /// </summary>
+    public int ScoutRefusedDays(Side side) => side == Side.Hand ? HandScoutRefusedDays : CollectiveScoutRefusedDays;
+    public int HandScoutRefusedDays { get; init; } = 360;
+    public int CollectiveScoutRefusedDays { get; init; } = 0;
+    /// <summary>Turn-aways within ScoutRefusedDays that strike a system off. DEFAULT.</summary>
+    public int ScoutRefusedTimes { get; init; } = 1;
     /// <summary>Hand: HQ belief adds up to this much scouting value (at the highest belief). DEFAULT.</summary>
     public int ScoutBeliefValue { get; init; } = 150;
     /// <summary>
