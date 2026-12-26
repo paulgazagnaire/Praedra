@@ -46,7 +46,7 @@ public partial class SpaceCommand
         }
         if (on >= 0 && !Mine(on))
         {
-            void Attack(string name, string[] icon, Rules.AttackManner how) => all.Add(new(name, icon, _chosen.Select(i => Rules.SpaceOrder.Attack(i, on, how)).ToArray(), () => { foreach (int i in _chosen) _manner[i] = how; Give(_chosen.Select(i => Rules.SpaceOrder.Attack(i, on, how)).ToArray()); }));
+            void Attack(string name, string[] icon, Rules.AttackManner how) => all.Add(new(name, icon, Attacks(on, _ => how), () => { foreach (int i in _chosen) _manner[i] = how; Give(Attacks(on, _ => how)); }));
             if (guns) { Attack("Attack", SpaceIcons.Close, Rules.AttackManner.Close); Attack("From behind", SpaceIcons.Behind, Rules.AttackManner.FromBehind); Attack("Keep away", SpaceIcons.Afar, Rules.AttackManner.KeepAway); }
             if (_chosen.Any(i => _view.Ship(i) is { Class.HasBeam: true } s && !ShotOut(s))) all.Add(_chosen.All(i => HoldsBy(i) == on || _view.Ship(i) is not { Class.HasBeam: true }) ? new("Let it go", SpaceIcons.HoldBeam, _chosen.Where(i => HoldsBy(i) == on).Select(i => Rules.SpaceOrder.Attack(i, on, MannerOf(i))).ToArray()) : new("Hold", SpaceIcons.HoldBeam, HoldOrders(on))); if (wing.Length > 0) all.Add(new(wing.Any(f => f.Waits && f.Order?.Target == on) ? "Fighters go in now" : "Fighters strike", SpaceIcons.Strike, [], () => StrikeAt(on)));
             return [.. all];

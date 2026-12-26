@@ -30,11 +30,11 @@ public partial class SpaceCommand
         if (_view.Ship(lost) is { } seen) return OnFoe(seen); string name = _log.Ships[lost].Class; if (HuntOrders(lost) == null) return ("Move", takes, false); return (_chosen.All(c => Hunts(c) == lost) ? $"Hunting the {name}" : $"Hunt the {name}", takes, false);
     }
     /// <summary>The enemy out of sight that this ship is after, -1: none.</summary>
-    int Hunts(int ship) => OrderOf(ship) is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target >= 0 && _view.Ship(o.Target) == null ? o.Target : -1;
+    int Hunts(int ship) => OrderOf(ship) is { } o && o.Target >= 0 && (o.Kind == Rules.SpaceOrderKind.Attack || o.HuntsOn) && _view.Ship(o.Target) == null ? o.Target : -1;
     /// <summary>In the list: "Hunting the Ark, seen 50 s ago"; once its place has been seen empty that it looks for it, and when it has come there that nobody is there.</summary>
     string HuntWords(Rules.ShipView s, int lost)
     {
-        string name = _log.Ships[lost].Class; if (LostAt(lost) is not { } mark) return PlanOf(s.Id) != null || s.Motion.Speed > 5 ? $"Looking for the {name}" : $"The {name} is not here"; return $"Hunting the {name}" + (mark.Tick > 0 ? $", seen {Long(Math.Max(1, (_view.Tick - mark.Tick) / 10))} ago" : "");
+        string name = _log.Ships[lost].Class; if (OrderOf(s.Id) is { HuntsOn: true }) return $"Hunting the {name}, something is there"; if (LostAt(lost) is not { } mark) return PlanOf(s.Id) != null || s.Motion.Speed > 5 ? $"Looking for the {name}" : $"The {name} is not here"; return $"Hunting the {name}" + (mark.Tick > 0 ? $", seen {Long(Math.Max(1, (_view.Tick - mark.Tick) / 10))} ago" : "");
     }
 
     readonly HashSet<int> _huntedNow = new(); /// <summary>For the check: the enemies out of sight that somebody hunts now.</summary>
@@ -42,7 +42,7 @@ public partial class SpaceCommand
     /// <summary>In every picture: the place where a hunted ship was seen last has been seen, and nobody is there. It says so once.</summary>
     void MindHunts()
     {
-        if (Watching || Over) { _huntedNow.Clear(); return; } foreach (int lost in _huntedNow.ToArray()) if (LostAt(lost) == null) { _huntedNow.Remove(lost); if (_view.Ship(lost) == null && !_away.Contains(lost) && !_log.Deaths.Any(d => d.Ship == lost)) Put(-1, $"The {_log.Ships[lost].Class} is not here.", false); }
+        if (Watching || Over) { _huntedNow.Clear(); return; } foreach (int lost in _huntedNow.ToArray()) if (LostAt(lost) == null && (_view.Ship(lost) != null || !Own().Any(s => OrderOf(s.Id) is { } o && o.Target == lost && (o.Hunts || o.HuntsOn)))) /* the hunt is over in the tick after the place was seen empty, or goes on to a "?" */ { _huntedNow.Remove(lost); if (_view.Ship(lost) == null && !_away.Contains(lost) && !_log.Deaths.Any(d => d.Ship == lost)) Put(-1, $"The {_log.Ships[lost].Class} is not here.", false); }
         foreach (var s in Own()) if (Hunts(s.Id) is >= 0 and int now && LostAt(now) != null) _huntedNow.Add(now);
     }
 

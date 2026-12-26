@@ -67,7 +67,7 @@ public sealed class Moon : SpaceMap
             return (new Vector3(-20 + (1760 + off) * MathF.Sin(on), -low, mouth * (1760 + off) * MathF.Cos(on)), size);
         }
         var shell = Crust with { Glow = Vector3.Zero, Layers = 0, Pale = Crust.Pale * 0.8f, Dust = Crust.Dust * 0.7f };
-        yield return new StrewnLook(SpaceForms.Rock(36, 0.9f), BodyStuff.Crust, StrewnLook.Strew(320, 47, r => Between(r, 6, 34, 3, 260, 700))) { Look = shell };
+        yield return new StrewnLook(stone, BodyStuff.Crust, StrewnLook.Strew(320, 47, r => Between(r, 6, 34, 3, 260, 700))) { Look = shell };
         yield return new StrewnLook(MoonForms.Slab(8, 4.5f), BodyStuff.Crust, StrewnLook.Strew(30, 48, r => Between(r, 45, 150, 2, 200, 650))) { Look = shell };
         // ahead of the moon it is thick and new, behind it, where it comes up over the planet's rim, already thin
         var grain = SpaceForms.Rock(35, 1.1f); var pale = Crust with { Glow = Vector3.Zero, Layers = 0, Pale = Crust.Pale * 2.2f, Dust = Crust.Dust * 2.4f };
@@ -104,7 +104,7 @@ public sealed class Moon : SpaceMap
             float a = (float)(r() * Math.Tau), far = (float)Math.Pow(r(), 1.7), z = (r() < 0.5 ? -1 : 1) * (200 + 3600 * far), x = ((float)(r() + r() + r()) - 1.5f) * (300 + 1500 * far), size = 3.5f + 11 * (float)Math.Pow(r(), 4);
             mm.SetInstanceTransform(i, new Transform3D(Basis.FromEuler(new Vector3(a, a * 2, a * 3)) * Basis.FromScale(Vector3.One * size), new Vector3(x * k, -110 - 520 * (float)(r() * r()), z * k))); mm.SetInstanceCustomData(i, new Color((float)r(), far, 0, 0));
         }
-        root.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = spark, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        root.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = spark, LodBias = 8 * 14.5f, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         root.AddChild(new SpaceShafts(seen, new Vector3(0.080f, 0.072f, 0.088f), 0.09f, 140, 1, 2600));
     }
 }

@@ -270,7 +270,7 @@ public class SpaceGroundTests
         {
             var b = SB.Create(q.Scene, Real, 1, false, true);
             var own = b.Ships.Where(s => b.Fighters.Any(f => f.Carrier == s.Id)).ToList();
-            foreach (var s in own) b.Submit(SpaceOrder.Launch(s.Id));
+            foreach (var f in b.Fighters.Where(f => f.Carrier >= 0).ToList()) b.Submit(SpaceOrder.Launch(f.Id)); // each by itself: told to a carrier, its bombers wait for a shield to fall (§14.17)
             for (int t = 0; t < 150; t++) b.Step();
             foreach (var s in own) Assert.True(s.Gone || !b.Fighters.Any(f => f.Carrier == s.Id && !f.Out), $"{q.Name}: a squadron of the {s.Class.Name} is still aboard");
             Interlocked.Add(ref carriers, own.Count);
