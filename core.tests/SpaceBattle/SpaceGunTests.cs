@@ -348,7 +348,7 @@ public class SpaceGunTests
         Assert.InRange(p.CiwsShieldPercent, 1, 50);
     }
 
-    // m7-space-battle T173: two small ships that shoot at each other: the shield of the Dodger falls after 60 to 80 s, and the fight is decided
+    // m7-space-battle T491: two small ships that shoot at each other: the shield of the Dodger falls after 60 to 85 s, and the fight is decided within three minutes
     [Fact]
     public void SmallAgainstSmallIsAFight()
     {
