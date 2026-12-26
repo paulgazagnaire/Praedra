@@ -55,7 +55,7 @@ internal static partial class SpaceCmd
     /// <summary>What becomes of those who got away when the winner goes after them. rule: m7-pursuit §C4</summary>
     private static int Chase(string[] a)
     {
-        var o = Options(a, "--battles", "--seed", "--set", "--hunter", "--hunted", "--hot", "--each", "--drawn", "--hand", "--collective", "--runs");
+        var o = Options(a, "--battles", "--seed", "--set", "--hunter", "--hunted", "--hot", "--each", "--drawn", "--hand", "--collective", "--runs", "--fights");
         int first = (int)Seed(o); var data = Data(o.GetValueOrDefault("--set", ""));
         var trials = (from who in o.GetValueOrDefault("--hunter", "click,nearest").Split(',') from hot in o.GetValueOrDefault("--hot", $"{data.Params.HotDriveTicks / 10}").Split(',')
             select new Chases.Trial($"{who,-8} {hot} s hot", (side, dice) => Lead(who, side, dice, data), Data($"{o.GetValueOrDefault("--set", "")},HotDriveTicks={int.Parse(hot) * 10}".TrimStart(',')))).ToArray();
