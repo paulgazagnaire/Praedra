@@ -70,7 +70,7 @@ public partial class SpaceBodies : Node3D
 
     /// <summary>
     /// For the far versions of many stones drawn at once (SpaceForm): Godot picks one for all of them as if none were bigger than its shape, so their size has to go into LodBias, else they turn into dice.
-    /// And eight times finer than a single rock: a crumb of two points must not lose one of them (seen at The Drain); it costs next to nothing.
+    /// And eight times finer than a single rock: a crumb of two points must not lose one of them; it costs next to nothing.
     /// </summary>
     public static float Bias(Transform3D[] all) => 8 * MathF.Sqrt(all.Max(t => Math.Max(t.Basis.X.LengthSquared(), Math.Max(t.Basis.Y.LengthSquared(), t.Basis.Z.LengthSquared()))));
 
