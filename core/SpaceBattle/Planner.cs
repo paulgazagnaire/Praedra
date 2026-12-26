@@ -55,8 +55,18 @@ internal sealed partial class Planner
     public Search Look(PlanRequest q, PlanReason why)
     {
         var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why };
-        s.Work = RoundTheGas(s, () => To(s, new[] { q.Points })).GetEnumerator();
+        s.Work = RoundTheGas(s, () => ToTheMark(s)).GetEnumerator();
         return s;
+    }
+
+    /// <summary>To where an enemy was seen last. When everything there is shut, by a friend in front for example, it looks for its way as a move does. rule: m7-space-battle §10.12, §35</summary>
+    private IEnumerable<bool> ToTheMark(Search s)
+    {
+        foreach (var w in To(s, new[] { s.Q.Points })) yield return w;
+        if (s.Best != null || s.OnlyClear || s.AsMove) yield break;
+        s.AsMove = true; s.Q = AsMove(s.Q);
+        foreach (var w in To(s, new[] { s.Q.Points })) yield return w;
+        if (s.Best == null) s.AsMove = false;
     }
 
     /// <summary>An attack goes through the gas only when there is no way round it. rule: m7-space-battle §10.9</summary>
