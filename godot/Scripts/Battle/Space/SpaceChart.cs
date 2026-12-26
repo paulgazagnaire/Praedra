@@ -18,10 +18,10 @@ public static partial class SpaceChart
     /// <summary>Where words stand: there the ground stays dark, and that dissolves over Fade.</summary>
     public readonly record struct Quiet(Rect2 At, float Fade);
 
-    /// <summary>The chart. mid and radius: where the field lies in the picture; dot: how wide a dot of the ground is; beyond: how far the ground goes on past the field, in radii, until only dots and then nothing is left of it (0: it ends there).</summary>
-    public static Sheet Paint(SpacePage.Place look, Rules.SpaceGround ground, Vector2I size, Vector2 mid, float radius, int dot, float beyond, params Quiet[] quiet)
+    /// <summary>The chart. mid and radius: where the field lies in the picture; dot: how wide a dot of the ground is; beyond: how far the ground goes on past the field, in radii, until only dots and then nothing is left of it (0: it ends there); hulks: the old wrecks that lie there.</summary>
+    public static Sheet Paint(SpacePage.Place look, Rules.SpaceGround ground, Vector2I size, Vector2 mid, float radius, int dot, float beyond, Hulk[] hulks = null, params Quiet[] quiet)
     {
-        int w = size.X, h = size.Y; var sheet = new Sheet(w, h); var px = sheet.Rgba; float k = radius / (ground.RadiusMm / 1000f); var high = new float[w * h]; float most = 0; const float Rise = 0.62f, Slope = 0.62f;
+        int w = size.X, h = size.Y; var sheet = new Sheet(w, h); var px = sheet.Rgba; float k = radius / (ground.RadiusMm / 1000f); var high = new float[w * h]; float most = 0;
         // the stones: every circle a dome, the highest counts, then grain on it
         foreach (var rock in ground.Rocks) foreach (var c in rock.Circles)
         {
@@ -31,10 +31,11 @@ public static partial class SpaceChart
             }
         }
         Fill(high, w, h, Math.Max(1, (int)MathF.Round(radius / 62))); var smooth = Smooth(high, w, h, Math.Max(1, (int)MathF.Round(radius / 110))); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int i = y * w + x; if (high[i] <= 0) continue; float g = Fbm(x * 0.13f + 7, y * 0.13f + 3, 4) - 0.5f; high[i] = Math.Max(0.4f, smooth[i] * (1 + 0.55f * g) + g * 2.2f); most = Math.Max(most, high[i]); }
+        var built = Lay(high, w, h, mid, k, hulks ?? []); if (hulks is { Length: > 0 }) most = Math.Max(most, high.Max());
         int across = (w + dot - 1) / dot; var clouds = Clouds(ground.Gas, across, (h + dot - 1) / dot, mid / dot, k / dot);
         var back = new Color("07080d"); var none = beyond > 0 ? Colors.Transparent : back; var groundInk = Ramp(look.Ground, [0.10f, 0.24f, 0.46f, 0.78f, 1.05f]); var against = Ramp(look.Against, [0.12f, 0.28f, 0.52f, 0.85f, 1.15f]); var gasInk = Ramp(look.Gas, [0.16f, 0.32f, 0.56f, 0.84f, 1.12f]); var stone = Ramp(look.Solid, [0.07f, 0.15f, 0.29f, 0.48f, 0.72f, 0.95f, 1.2f]);
         for (int i = 0; i < 3; i++) gasInk[i] = gasInk[i].Lerp(new Color(look.Ground.R * 0.62f, look.Ground.G * 0.62f, look.Ground.B * 0.62f + 0.10f) * (0.42f + 0.30f * i), 0.75f - 0.25f * i); // the dark side of a cloud has the colour of the place
-        bool Dark(int x, int y, float from) { for (float s = 1.5f; s * Slope + from < most; s += 1.5f) { int qx = (int)(x + SunX * s), qy = (int)(y + SunY * s); if (qx < 0 || qy < 0 || qx >= w || qy >= h) return false; if (high[qy * w + qx] > from + s * Slope) return true; } return false; }
+        bool Dark(int x, int y, float from) => SpaceChart.Dark(high, w, h, most, x, y, from);
         // the ground and the clouds, a dot at a time
         for (int cy = 0; cy * dot < h; cy++) for (int cx = 0; cx * dot < w; cx++)
         {
@@ -44,12 +45,7 @@ public static partial class SpaceChart
             if (clouds.Body[cy * across + cx] > sieve) ink = Tone(gasInk, Math.Clamp(clouds.Tone[cy * across + cx] * (shadow ? 0.45f : 1), 0.21f, 0.99f), Turned(sieve), back);
             Put(cx, cy, ink);
         }
-        // the stones, as fine as the picture is
-        for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++)
-        {
-            int i = y * w + x; float here = high[i]; if (here <= 0) continue; float gx = Slant(high[i - 1], high[i + 1], here), gy = Slant(high[i - w], high[i + w], here); var n = new Vector3(-gx, -gy, 1.15f).Normalized(); float lit = Math.Max(0, n.Dot(new Vector3(SunX * 0.84f, SunY * 0.84f, 0.54f).Normalized()));
-            if (Dark(x, y, here)) lit *= 0.22f; float tone = 0.08f + lit * 0.92f; if (high[i - 1] <= 0 || high[i - w] <= 0) tone = Math.Max(tone, 0.66f); else if (high[i + 1] <= 0 || high[i + w] <= 0) tone *= 0.55f; Set(x, y, Tone(stone, tone, (SpaceIcons.Sieve(x, y) + 0.5f) / 64, back));
-        }
+        Light(sheet, high, built, most, stone, back); // the stones and the wrecks, as fine as the picture is
         // where the field ends: dots, as on the field itself
         int marks = beyond > 0 ? 180 : 48; for (int i = 0; i < marks; i++) { float a = i * Mathf.Tau / marks; int x = (int)(mid.X + MathF.Cos(a) * radius), y = (int)(mid.Y + MathF.Sin(a) * radius), big = beyond > 0 && i % 15 == 0 ? 2 : 1; for (int dy = 0; dy < big; dy++) for (int dx = 0; dx < big; dx++) if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h) Set(x + dx, y + dy, big > 1 ? Look.Muted : new Color("45557f")); }
         return sheet;
@@ -57,7 +53,6 @@ public static partial class SpaceChart
         void Set(int x, int y, Color c) { int i = (y * w + x) * 4; px[i] = (byte)(Math.Clamp(c.R, 0, 1) * 255); px[i + 1] = (byte)(Math.Clamp(c.G, 0, 1) * 255); px[i + 2] = (byte)(Math.Clamp(c.B, 0, 1) * 255); px[i + 3] = (byte)(c.A * 255); }
         void Put(int cx, int cy, Color c) { if (beyond <= 0) { float u = ((cx + 0.5f) * dot - mid.X) / radius, v = ((cy + 0.5f) * dot - mid.Y) / radius; if (u * u + v * v > 1.0f) c = Colors.Transparent; } for (int y = cy * dot; y < Math.Min(h, (cy + 1) * dot); y++) for (int x = cx * dot; x < Math.Min(w, (cx + 1) * dot); x++) Set(x, y, c); }
         static float Turned(float sieve) => (sieve * 64 + 21) % 64 / 64; // the dots of the light do not fall on those of the edge
-        static float Slant(float a, float b, float here) => (Math.Max(b, here * 0.4f) - Math.Max(a, here * 0.4f)) / 2;
         static Color Star(int x, int y, Color c) { uint n = Hash(x * 3 + 1, y * 5 + 2); if (n % 1000 > 2) return c; float how = 0.25f + (n >> 12) % 100 / 160f; return new Color(0.62f * how, 0.70f * how, 0.92f * how); }
     }
 
@@ -92,6 +87,20 @@ public static partial class SpaceChart
             for (int y = 0; y < im.High; y++) for (int x = 0; x < im.Wide; x++) { var p = new Vector2(x + 0.5f, y + 0.5f) - at; float along = p.Dot(to), across = Math.Abs(p.Dot(to.Orthogonal())); if (along is > -4 and < 5 && across < (5 - along) * 0.62f) im.Set(x, y, ink); else if (along is > -5.5f and < 7.5f && across < (7.5f - along) * 0.62f) im.Set(x, y, new Color("07080d")); }
         }
         return im;
+    }
+
+    const float Rise = 0.62f, Slope = 0.62f; // how high a dome stands for its radius, and how far down the light comes
+    /// <summary>Something higher stands between this point and the sun.</summary>
+    static bool Dark(float[] high, int w, int h, float most, int x, int y, float from) { for (float s = 1.5f; s * Slope + from < most; s += 1.5f) { int qx = (int)(x + SunX * s), qy = (int)(y + SunY * s); if (qx < 0 || qy < 0 || qx >= w || qy >= h) return false; if (high[qy * w + qx] > from + s * Slope) return true; } return false; }
+    /// <summary>What stands up, in the sun: stones in the ink of the place, wrecks in their own.</summary>
+    static void Light(Sheet sheet, float[] high, byte[] built, float most, Color[] stone, Color back)
+    {
+        int w = sheet.Wide, h = sheet.High; for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++)
+        {
+            int i = y * w + x; float here = high[i]; if (here <= 0) continue; float gx = Slant(high[i - 1], high[i + 1], here), gy = Slant(high[i - w], high[i + w], here); var n = new Vector3(-gx, -gy, 1.15f).Normalized(); float lit = Math.Max(0, n.Dot(new Vector3(SunX * 0.84f, SunY * 0.84f, 0.54f).Normalized()));
+            if (Dark(high, w, h, most, x, y, here)) lit *= 0.22f; float tone = 0.08f + lit * 0.92f; if (high[i - 1] <= 0 || high[i - w] <= 0) tone = Math.Max(tone, 0.66f); else if (high[i + 1] <= 0 || high[i + w] <= 0) tone *= 0.55f; else if (built[i] == Rib) tone *= 0.55f; sheet.Set(x, y, Tone(built[i] == 0 ? stone : Burnt, tone, (SpaceIcons.Sieve(x, y) + 0.5f) / 64, back));
+        }
+        static float Slant(float a, float b, float here) => (Math.Max(b, here * 0.4f) - Math.Max(a, here * 0.4f)) / 2;
     }
 
     static Color[] Ramp(Color c, float[] steps) => steps.Select((s, i) => { var d = s <= 1 ? new Color(c.R * s, c.G * s, c.B * s) : c.Lerp(Colors.White, (s - 1) * 1.6f); return i == 0 ? d.Lerp(new Color("0a0d18"), 0.4f) : d; }).ToArray();
