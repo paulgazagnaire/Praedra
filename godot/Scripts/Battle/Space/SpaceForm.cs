@@ -103,6 +103,7 @@ public sealed class SpaceForm
             }
         });
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Godot.Mesh.ArrayType.Max); arrays[(int)Godot.Mesh.ArrayType.Vertex] = v; arrays[(int)Godot.Mesh.ArrayType.Normal] = nor; arrays[(int)Godot.Mesh.ArrayType.Color] = col; if (hot != null) arrays[(int)Godot.Mesh.ArrayType.TexUV] = hot; arrays[(int)Godot.Mesh.ArrayType.Index] = ix;
+        if (ix.Length == 0) { GD.Print($"no  a shape has no surface, its cells of {cell:0.00} are too coarse for it"); return new SpaceForm { Mesh = new ArrayMesh(), V = v, Ix = ix, N = nor, C = col, Hot = hot }; } // it falls through its own grid; nothing breaks, but nobody sees it: check-places.sh looks for this line
         var mesh = new ArrayMesh(); mesh.FillWithFar(arrays); return new SpaceForm { Mesh = mesh, V = v, Ix = ix, N = nor, C = col, Hot = hot };
     }
 
