@@ -7,7 +7,7 @@ using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 
 namespace Praedra.Core.Tests.SpaceBattle;
 
-/// <summary>A big ship that attacks does not come to rest just outside its own reach. rule: m7-space-battle §7.5, §10.3 (order 168)</summary>
+/// <summary>A big ship that attacks does not come to rest just outside its own reach, and a ship that turns round brakes meanwhile. rule: m7-space-battle §7.3, §7.5, §10.3 (orders 168, 175)</summary>
 public class SpaceReachTests(ITestOutputHelper output)
 {
     // m7-space-battle T620: two big ships attack each other in the open, from 7 to 13 km, head on and 30 degrees off. The one with the shorter reach is slower than a third of its top speed just outside that reach
@@ -53,5 +53,39 @@ public class SpaceReachTests(ITestOutputHelper output)
         }
         output.WriteLine($"in reach after {there.Average():0.0} s; {string.Join(' ', there)}");
         Assert.True(there.Max() <= 80, $"in reach only after {there.Max()} s");
+    }
+
+    // m7-space-battle T622: a Writ at full speed turns to attack one Rake and is told in the middle of the turn, after 2 to 4 s, to attack another one almost straight behind it: its nose goes on turning to one side,
+    // its way would be shorter round the other. It brakes at once and does not glide on until its nose is round: at most 200 m further that way than its brakes need (876 before), 120 on average (268)
+    [Fact]
+    public void ItBrakesWhileItTurns()
+    {
+        var goesIn = With(p => p with { Fog = false, DamagePercent = 0, GoInShieldPercent = 100 }); // nobody waits outside for a shield to fall
+        var further = new List<long>();
+        foreach (int first in new[] { 90, 135 })
+            foreach (int second in new[] { 150, 160, 170 })
+                foreach (int wait in new[] { 20, 30, 40 })
+                    foreach (int side in new[] { 1, -1 })
+                    {
+                        var b = Fight(goesIn, 1, Open, At("Writ", 0, -2000, 0), Round(-first * side), Round(second * side), At("Edict", -6000, -3500, 0));
+                        b.Submit(SpaceOrder.Move(0, (0, 9000 * M)));
+                        while (b.Tick < 150) b.Step();
+                        b.Submit(SpaceOrder.Attack(0, 1));
+                        while (b.Tick < 150 + wait) b.Step();
+                        var s = b.Ships[0]; var from = s.M;
+                        b.Submit(SpaceOrder.Attack(0, 2));
+                        long far = 0, on = 0;
+                        while (on >= 0 && b.Tick < 800)
+                        {
+                            b.Step();
+                            on = ((s.M.Xmm - from.Xmm) * (from.VX / 1000) + (s.M.Ymm - from.Ymm) * (from.VY / 1000)) / (from.Speed / 1000); // so far on the way it flew when the order came
+                            far = Math.Max(far, on);
+                        }
+                        further.Add((far - from.Speed * from.Speed / (2L * s.Class.Push) / 1000) / 1000);
+                    }
+        output.WriteLine($"{further.Average():0} m further than the brakes need; {string.Join(' ', further)}");
+        Assert.True(further.Max() <= 200 && further.Average() <= 120, $"{further.Average():0} m further than the brakes need on average, {further.Max()} m at worst");
+
+        static SpaceStart Round(int degrees) => At("Rake", SpaceMath.Scale(5000, SpaceMath.Sin(SpaceMath.Wrap(degrees * (long)Deg))), SpaceMath.Scale(5000, SpaceMath.Cos(SpaceMath.Wrap(degrees * (long)Deg))) - 1000, 0);
     }
 }

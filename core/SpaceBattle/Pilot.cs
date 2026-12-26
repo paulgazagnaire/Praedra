@@ -46,6 +46,8 @@ internal readonly record struct Style(bool Astern, int BendPercent, int SpeedPer
     public int TurnPercent { get; init; }
     /// <summary>It lets a friend pass before it, but goes on slowly that way meanwhile, at the pace of the first turn: so many ticks from the start. rule: m7-space-battle §7.5</summary>
     public int CreepTicks { get; init; }
+    /// <summary>Turned well away from its way it brakes on while its nose comes round, and does not glide on at its bend speed. rule: m7-space-battle §7.3</summary>
+    public bool BrakesOn { get; init; }
 }
 
 /// <summary>
@@ -62,6 +64,7 @@ internal struct Pilot
     private const int LowPushPercent = 10;                              // the least push of a lit engine
     private const int BrakePercent = 93;                                // brakes are laid out for this share of their strength
     private const int FreeLeanCos1000 = 990;                            // within 8 degrees of the way to go the jets correct freely
+    private const int WellAwayCos1000 = -500;                           // more than 120 degrees off the way to go it flies well away from it
     private const long BendRoomMm = 150_000;                            // it has its bend speed this far before the corner
     private const int HopTicks = 22;                                    // a short hop burns this long at least
     private const int RollToPercent = 125;                              // of the way it keeps in a turn: a faster ship needs no engines for it,
@@ -243,7 +246,13 @@ internal struct Pilot
             if (across > 0) lead = -lead; // plus = the nose is on the side the way must go
             long most = lead <= 0 ? 0 : SpaceMath.Scale(v, SpaceMath.Sin(Math.Min(lead, SpaceMath.QuarterTurn)));
             sideV = Math.Clamp(sideV, -most, most);
-            if (bend && v <= _top * Math.Min(_s.BendPercent, _next > 0 ? BendSteps[_s.Step(_next - 1)] : 100) / 100) { backV = 0; if (!near && v <= _top * _p.SlideFloorPercent / 100) sideV = 0; }
+            if (bend && v <= _top * Math.Min(_s.BendPercent, _next > 0 ? BendSteps[_s.Step(_next - 1)] : 100) / 100)
+            {
+                // turned right round the jets do not lean, so nothing would slow it down any more: it would glide the wrong way until the nose is round
+                bool floor = v <= _top * _p.SlideFloorPercent / 100;
+                if (floor || !_s.BrakesOn || along * 1000 >= v * WellAwayCos1000) backV = 0;
+                if (!near && floor) sideV = 0;
+            }
         }
         long jetNeed = Math.Max(backV, Math.Abs(sideV));
         if (B.Jets) { if (B.JetTicks >= _p.MinBurnTicks && jetNeed * 1000 < _top * JetsOffPercent10) Dark(ref B.Jets, ref B.JetTicks); }
