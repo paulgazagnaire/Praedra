@@ -154,12 +154,14 @@ public static partial class SpaceChart
                 if (d < 0.20f) { float shade = Math.Min(MathF.Abs(u + 0.34f) - 0.10f * (1 - Step(0.0f, 0.24f, d)), MathF.Abs(u - 0.26f) - 0.06f * (1 - Step(0.0f, 0.20f, d))); return shade < 0 ? (0, false) : (0.12f + 0.34f * band, true); }
                 float bright = Math.Max(Math.Max(Line(d, 0.42f, 0.030f), Line(d, 0.62f, 0.022f)), Math.Max(Line(d, 0.70f, 0.012f), Line(d, 0.95f, 0.040f))); return (0.06f + 0.16f * band + 0.55f * bright, false);
             }
-            case "ice": // the small world the floes broke out of, with their hole in it and one jet out of the hole; streams of vapour elsewhere
+            case "ice": // the small world the floes broke out of: a shell of ice with a ragged wound, one wall in the shade and the other in the sun, and three cracks that run out of it; streams of vapour elsewhere
             {
                 float along = u * 0.64f + v * 0.77f, across = v * 0.64f - u * 0.77f, stream = Fbm(along * 0.9f + 3, across * 5.2f, 4); if (Some(cx * 7, cy * 3) > 0.9965f) return (0.95f, true);
-                float hu = u - 0.03f, hv = v + 0.57f, hole = MathF.Sqrt(hu * hu + hv * hv) / 0.17f + 0.5f * (Fbm(u * 6 + 2, v * 6, 3) - 0.5f), up = hu * 0.75f - hv * 0.66f, off = MathF.Abs(hu * 0.66f + hv * 0.75f) / (0.012f + 0.10f * Math.Max(0, up)); if (up > -0.03f && up < 0.75f && off < 1) return ((0.95f - 0.75f * up) * (1 - 0.5f * off), true);
-                float wu = (u - 0.27f) / 0.62f, wv = (v + 0.32f) / 0.62f, far = MathF.Sqrt(wu * wu + wv * wv); if (hole < 1) return (0.03f, false); if (far < 1) return (hole < 1.22f ? 0.80f : 0.09f + 0.55f * Math.Clamp(0.32f - wu * 0.66f - wv * 0.72f, 0, 1) * (0.65f + 0.7f * Fbm(u * 5, v * 5 + 4, 3)) + (far > 0.965f ? 0.18f : 0), false);
-                return (0.10f + 0.95f * MathF.Pow(Step(0.36f, 0.86f, stream), 1.4f), stream > 0.735f + mix);
+                float wu = (u - 0.27f) / 0.62f, wv = (v + 0.32f) / 0.62f, far = MathF.Sqrt(wu * wu + wv * wv); if (far >= 1) return (0.10f + 0.95f * MathF.Pow(Step(0.36f, 0.86f, stream), 1.4f), stream > 0.735f + mix);
+                float hu = u - 0.05f, hv = v + 0.55f, off = MathF.Max(0.001f, MathF.Sqrt(hu * hu + hv * hv)), wound = off / 0.15f + 1.1f * (Fbm(hu / off * 1.7f + 5, hv / off * 1.7f + 2, 3) - 0.5f), away = (hu * 0.66f + hv * 0.72f) / off, ice = Fbm(u * 5, v * 5 + 4, 3);
+                if (wound < 1) return (away < 0.2f && wound > 0.62f + 0.3f * away ? 0.04f : away > 0 && wound > 0.70f ? 0.40f + 0.30f * away : 0.24f + 0.16f * ice, false);
+                foreach (var (x, y, ends) in new[] { (0.92f, 0.40f, 0.62f), (0.28f, 0.96f, 0.55f), (-0.80f, 0.60f, 0.34f) }) { float out_ = hu * x + hv * y; if (out_ > 0 && out_ < ends && MathF.Abs(hv * x - hu * y + 0.10f * (Noise(out_ * 11 + x * 9, y * 7) - 0.5f)) < 0.012f * (1 - 0.6f * out_ / ends)) return (0.04f, false); }
+                return (0.15f + 0.60f * Math.Clamp(0.34f - wu * 0.66f - wv * 0.72f, 0, 1) * (0.65f + 0.7f * ice) + (far > 0.965f ? 0.16f : 0) + (wound < 1.12f && away < -0.1f ? 0.16f : 0), false);
             }
             case "belt": // a stream of gold dust on one side, and far below on the other the small world it came from, broken to its core
             {
