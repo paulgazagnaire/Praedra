@@ -272,8 +272,10 @@ public partial class SpaceFilm
     /// a burst is 5 to 7 dots, and torpedoes go in pairs, one right after the other.</summary>
     IEnumerable<int> Winged()
     {
-        int foe = Array.FindIndex(_c.Scene.Ships.ToArray(), s => s.Kind.Name == "Rake"); if (_c.Paused) Hit(Key.Space); while (View.Result == null && _c.Clock < 250 && !(View.Ship(foe) is { Shield: <= 0 } && _c.Scene.Ships[foe].Flight.Place(_c.Clock).DistanceTo(_c.Scene.Ships[Own(0)].Flight.Place(_c.Clock)) < 6000)) { if (_c.Paused) Hit(Key.Space); yield return 0; } GD.Print($"     the Rake's shield is down after {_c.Clock:0} s"); /* torpedoes wait for that */ Hit(Key.Escape); if (!_c.Paused) Hit(Key.Space); yield return 0; float began = _c.Clock; var made = new SpaceMadeUpWing(_c.Scene, Own(0), foe, -1, began + 0.5f, "Sickle", "Gleaner", "Thresher", "Thresher", "Winnower", "Winnower"); var all = made.Squadrons; int first = 0, ships = 0;
-        for (int n = 0; n < 130 || n < 260 && !all.Any(q => q.Torpedoes.Count > 0); n++)
+        Hit(Key.Escape); Hit(Key.Space); yield return 0; int foe = Array.FindIndex(_c.Scene.Ships.ToArray(), s => s.Kind.Name == "Rake");
+        for (int n = 0; n < 240 && _c.Scene.Ships[foe].Flight.Shield(_c.Clock) > 0; n++) { if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(0.5f)) yield return i; } // torpedoes go only for a ship whose shield is down, and when that is so changes with every rule
+        float began = _c.Clock; var made = new SpaceMadeUpWing(_c.Scene, Own(0), foe, -1, began + 0.5f, "Sickle", "Gleaner", "Thresher", "Thresher", "Winnower", "Winnower"); var all = made.Squadrons; int first = 0, ships = 0;
+        for (int n = 0; n < 130; n++)
         {
             if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(n < 12 ? 0.3f : 0.2f)) { yield return i; Bow(); } if (n < 12) continue; Hit(Key.Space); yield return 0; yield return 0; yield return 0; var here = all.Where(q => q.Flies(_c.Clock)).ToArray(); if (here.Length == 0) break;
             var q = here[n % here.Length]; bool onto = n % 5 == 4; if (onto && here.MinBy(o => On(o).DistanceTo(Spot(foe))) is { } near) q = near; Over(q.Way(_c.Clock) with { Y = 0 } + new Vector3(Any(-0.25f, 0.25f), 0, Any(-0.12f, 0.12f)) * 8000, new[] { 3000, 5500, 8000, 15000 }[n / 3 % 4], Any(-180, 180)); foreach (int i in Wait(0.1f)) yield return i;

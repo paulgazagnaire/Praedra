@@ -62,8 +62,8 @@ jobs:
           if [ $all = true ] || grep -qE "$battle" <<< "$files"; then rules=true; fi
           if [ $rules = true ] || grep -q '^godot/' <<< "$files"; then look=true; else look=false; fi
           if [ $all = true ]; then parts='["marks","battle","rocks","starts","harvesters","long","rest"]'; elif grep -vE "$places" <<< "$files" | grep -qE "$battle"; then parts='["marks","battle","rocks"]'; else parts='[]'; fi
-          # the places to open and draw: on a pull request those with a file in it that begins with their name (RingForms.cs and rings.csv: rings), every one when the check itself changes; on main every one
-          visit=""; for f in data/design/space-maps/*.csv; do id=$(basename "$f" .csv); if [ "$GITHUB_EVENT_NAME" != pull_request ] || grep -qiE "/Maps/${id%s}[^/]*\.cs$|/space-maps/$id\.csv$|^godot/check-places\.sh$" <<< "$files"; then visit="$visit $id"; fi; done; [ $look = true ] || visit=""
+          # the places to open and draw: on a pull request those with a file in it that begins with their name (RingForms.cs, rings_view.gdshader and rings.csv: rings), every one when the check itself changes, The Shallows when a shader that all places share changes (a broken name in one was seen on main only, #910); on main every one
+          visit=""; for f in data/design/space-maps/*.csv; do id=$(basename "$f" .csv); if [ "$GITHUB_EVENT_NAME" != pull_request ] || grep -qiE "/Maps/${id%s}[^/]*\.(cs|gdshader|gdshaderinc)$|/space-maps/$id\.csv$|^godot/check-places\.sh$" <<< "$files" || { [ $id = shallows ] && grep -qE "^godot/Scripts/Battle/Space/[^/]*\.gdshader(inc)?$" <<< "$files"; }; then visit="$visit $id"; fi; done; [ $look = true ] || visit=""
           visit=$(xargs -n3 <<< "$visit" | jq -Rnc '[inputs | select(. != "")]')
           { echo "visit=$visit"; echo "all=$all"; echo "battle=$rules"; echo "screen=$look"; echo "parts=$parts"; } | tee -a "$GITHUB_OUTPUT"
       - name: the AI games do not fight the space battle

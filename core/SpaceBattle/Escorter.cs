@@ -109,6 +109,24 @@ internal struct Escorter
         _circle = _darts ? Math.Max(CircleMm, _way * DartOverPercent / 100 * c.QuarterTicks * 2 / 3 / 1000 * DartTurnPercent / 100) : CircleMm;
     }
 
+    private static bool Rests(long way, Mover friend, int k) => friend.At(k).Speed * 2 < way && friend.At(k + SoonTicks).Speed * 2 < way;
+
+    /// <summary>A big escort whose friend hardly moves, with no enemy in sight: it does not fly circles, it lies at its place. rule: m7-space-battle §10.6</summary>
+    public static bool Lies(SpaceClass c, SpaceParams p, Mover? threat, Mover friend) => !c.Small && threat == null && Rests(c.TopSpeed * p.WayPercent / 100, friend, 0);
+    public static bool IsThere(in Motion m, (long X, long Y) place) => SpaceMath.Length(place.X - m.Xmm, place.Y - m.Ymm) < CircleMm;
+
+    /// <summary>Near enough to its place: it comes to rest where it is and turns its bow the way the friend looks. rule: m7-space-battle §10.6</summary>
+    private void Lie(in Motion m, in Motion friend, out Thrust thrust, out int nose)
+    {
+        nose = friend.H; thrust = Thrust.None;
+        long v = m.Speed;
+        if (B.Main && B.MainTicks >= _p.MinBurnTicks) Pilot.Dark(ref B.Main, ref B.MainTicks);
+        if (B.Main) { thrust = new Thrust(_push / 10, 0, 0); return; }
+        if (B.Jets) { if (v == 0 && B.JetTicks >= _p.MinBurnTicks) Pilot.Dark(ref B.Jets, ref B.JetTicks); }
+        else if (v > 0 && B.JetTicks >= _p.MinDarkTicks) Pilot.Light(ref B.Jets, ref B.JetTicks);
+        if (B.Jets && v > 0) thrust = v <= _c.Push ? new Thrust(0, -m.VX, -m.VY) : Pilot.Lean(_c, _p, m, v, _c.Push, 0);
+    }
+
     public void Steer(in Motion m, Mover escorted, Mover? threat, IReadOnlyList<Circle> near, int k, out Thrust thrust, out int nose)
     {
         if (B.MainTicks < 10_000) B.MainTicks++;
@@ -120,15 +138,18 @@ internal struct Escorter
         if (Math.Abs(round) > RoundStep * SpaceMath.Degree) { side = SpaceMath.Wrap((long)here + Math.Sign(round) * RoundStep * SpaceMath.Degree); far = far * WidePercent / 100; }
         long dx = friend.Xmm + SpaceMath.Scale(far, SpaceMath.Sin(side)) - m.Xmm, dy = friend.Ymm + SpaceMath.Scale(far, SpaceMath.Cos(side)) - m.Ymm, d = SpaceMath.Length(dx, dy);
         long wx, wy;
+        // a big escort lies beside a friend at rest as long as nobody is in sight, its bow the way the friend looks. rule: m7-space-battle §8 (Escort), §10.6
+        bool rests = Rests(_way, escorted, k), lies = rests && !_c.Small && threat == null;
+        if (lies && far == _post.FarMm && d < CircleMm) { Lie(m, friend, out thrust, out nose); return; }
         if (_aside != 0 && LetsPass(m, escorted, k, out wx, out wy)) { }
         else if (_darts && threat != null) Dart(m, _post.At(escorted, threat, k), _post.At(escorted, threat, k + PaceTicks), far == _post.FarMm, dx, dy, d, out wx, out wy);
-        else if (friend.Speed * 2 < _way && far == _post.FarMm && d < 2 * CircleMm && escorted.At(k + SoonTicks).Speed * 2 < _way)
+        else if (rests && !lies && far == _post.FarMm && d < 2 * CircleMm)
         {
             // clockwise round its place, and out or in to the circle
             long off0 = Math.Max(1, d), tight = Math.Clamp(CircleMm - d, -CircleMm, CircleMm) * _way / CircleMm;
             wx = friend.VX + (-dy * _way - dx * tight) / off0; wy = friend.VY + (dx * _way - dy * tight) / off0;
         }
-        else if (threat == null && _top < escorted.Class.TopSpeed)
+        else if (threat == null && !lies && _top < escorted.Class.TopSpeed)
         {
             // slower than its friend: to where its place will be in a minute, else the friend overtakes it
             var (lx, ly) = _post.At(escorted, null, k + LeadTicks);

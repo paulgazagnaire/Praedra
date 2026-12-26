@@ -80,7 +80,7 @@ public partial class SpaceCommand
     /// <summary>The shield in the panel: how much there is, who holds it down, or in how many seconds it comes back if nothing hits the ship until then. That is what a rock is good for (review 56).</summary>
     string ShieldWords(Rules.ShipView s)
     {
-        if (s.Shield > 0 || s.Class.ShieldMilli == 0) return $"Shield {s.Shield / 1000}/{s.Class.ShieldMilli / 1000}"; if (s.ShieldBackAt < 0) return "Shield gone"; var hits = _hits.GetValueOrDefault(s.Id)?.Where(h => _view.Tick - h.Tick < Pause).ToArray() ?? [];
+        if (s.Shield > 0 || s.Class.ShieldMilli == 0) return $"Shield {s.Shield / 1000}/{s.Class.ShieldMilli / 1000}" + (s.Uncovered && (_metCraft || s.Side != Side) ? ", uncovered" : ""); if (s.ShieldBackAt < 0) return "Shield gone"; var hits = _hits.GetValueOrDefault(s.Id)?.Where(h => _view.Tick - h.Tick < Pause).ToArray() ?? [];
         if (hits.Length > 0 && hits.All(h => h.Gun == Rules.GunKind.Ciws) && hits.Select(h => h.By).Where(b => b >= 0).Distinct().ToArray() is { Length: > 0 } by) return "Shield down, held by " + (by.Select(b => _log.Units[b].Class).Distinct().Count() == 1 ? $"{(by.Length == 1 ? "the" : by.Length)} {_log.Units[by[0]].Class}{(by.Length == 1 ? "" : "s")}" : $"{by.Length} ships");
         return hits.Any(h => _view.Tick - h.Tick <= 10) ? "Shield down" : $"Shield back in {Math.Max(1, (s.ShieldBackAt - _view.Tick + 9) / 10)} s"; // while hits keep coming nobody can say when
     }

@@ -446,6 +446,7 @@ public sealed class FogModule
         }
         if (e)
         {
+            if (k.StampE != stamp) _seenBefore[(side, sys)] = k.StampE is { } old ? (k.Fleets, old) : null;
             k.Fleets = truth.FleetsAt(sys).Where(f => f.Side != side).Select(truth.Picture).ToList();
             k.StampE = stamp;
             if (kind != RevealKind.NearbyFleets) k.LastLookDay = stamp;
@@ -469,7 +470,7 @@ public sealed class FogModule
     {
         _stepEventStart = _game.Events.Count;
         // the fleets on a lane after the fleet departures: whoever of them is placed in step 3 was "placed this Step" for slot 3.1
-        _inLane.Clear();
+        _inLane.Clear(); _seenBefore.Clear();
         foreach (var f in State.Fleets.Values) if (f.At == null) _inLane.Add(f.Id);
 
         // rule: §F6 Acceptance 3: HqDeparted at step 2 (Day K), after the fleet departures
@@ -806,6 +807,14 @@ public sealed class FogModule
     /// <summary>The side's picture of a system with ages (null when unexplored: an unexplored picture shows nothing). rule: §N2, §N8 Systems.</summary>
     public SystemPicture? Picture(Side side, string system) =>
         F.Of(side).Systems.TryGetValue(system, out var k) && k.Explored ? new SystemPicture(system, k, _game.Day, Params.Ruleset == FogRuleset.New) : null;
+
+    private readonly Dictionary<(Side, string), (IReadOnlyList<FleetPicture>, int)?> _seenBefore = new(); // lookup only; the pictures of this day's battles, no part of the game's state
+    /// <summary>
+    /// The other side's fleets at the system as this side knew them this morning, and the day of that picture; null: it had none. A fleet that arrives sees who is there before the battle of that day, but whoever sent
+    /// it did not. rule: m7-campaign-battles §What the card says
+    /// </summary>
+    public (IReadOnlyList<FleetPicture> Fleets, int Day)? KnownThisMorning(Side side, string system) =>
+        _seenBefore.TryGetValue((side, system), out var old) ? old : Picture(side, system)?.Fleets is { } now ? (now.Value, now.Stamp) : null;
 
     /// <summary>
     /// Every character in the group D of the side's explored pictures, with the D stamp: systems in ordinal order, then id order. Stale entries
