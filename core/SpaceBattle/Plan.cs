@@ -146,11 +146,11 @@ internal sealed class Mover
         return g.ToArray();
     }
 
-    /// <summary>The same friend as if it braked now, as the safe stop would make it do.</summary>
+    /// <summary>The same ship as if it braked now, as the safe stop would make it do: a friend, whatever its plan is, and an enemy that was taken to fly on. rule: m7-space-battle §7.5</summary>
     public Mover Braked()
     {
-        if (_plan == null) return this;
-        if (_braked == null) { _braked = Known(Id, Class, _now, null, _tick); _braked._ahead = _ahead; }
+        if (_plan == null && (Friend || Drifts || _now.Speed == 0)) return this;
+        if (_braked == null) { _braked = Friend ? Known(Id, Class, _now, null, _tick) : new(Id, Class, _now, null, _tick, false, Braking(Class, _now)); _braked._ahead = _ahead; }
         return _braked;
     }
     private Mover? _braked;
@@ -276,6 +276,10 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     public Mover? Threat { get; init; }
     /// <summary>A small ship that attacks an armoured one: its place behind it. rule: m7-space-battle §10.10</summary>
     public Post Stern { get; init; }
+    /// <summary>The ship it attacks is seen to slow down: it is taken to brake to rest from here. rule: m7-space-battle §7.5</summary>
+    public bool TargetBrakes { get; init; }
+    /// <summary>The ship this flight goes to.</summary>
+    public Mover To(int target) => Movers.First(m => m.Id == target) is var t && TargetBrakes ? t.Braked() : t;
     /// <summary>It flies to that place whatever the two ships are. rule: m7-space-battle §23.3</summary>
     public bool ToPost { get; init; }
     /// <summary>The plain way wins, not the soonest: straight, else the short way round, bow first. rule: m7-space-battle §7.10</summary>

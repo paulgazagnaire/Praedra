@@ -57,7 +57,7 @@ internal sealed class AttackFlights
     /// <summary>The attack's next flight. rule: m7-space-battle §10.3</summary>
     public Search Begin(PlanRequest q, int target, int side, int flow, PlanReason why, bool onlyClear = false)
     {
-        var t = q.Movers.First(m => m.Id == target);
+        var t = q.To(target);
         var s = new Search { Q = q, Rooms = _planner.Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Target = t, OnlyClear = onlyClear };
         s.Attack.PassSide = side; s.Attack.Flow = flow;
         s.Work = _planner.RoundTheGas(s, () => Ways(s)).GetEnumerator();
@@ -151,8 +151,8 @@ internal sealed class AttackFlights
     public Post Stern(SpaceClass c, SpaceClass target, int nth, int of) => new((nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * Math.Max(SternSpread, Hounder.Apart(c, _p)) * SpaceMath.Degree, Math.Max(_p.ClearMm(c, target) + SternSpareMm, c.LongReachMm * SternPercent / 100L), PostKind.Astern) { Alone = of == 1 };
 
     /// <summary>
-    /// To the first spot where it meets the target. One that will not be met is followed to where it will be in forty seconds.
-    /// rule: m7-space-battle §10.7
+    /// To the first spot where it meets the target. One that will not be met is followed to where it will be in forty seconds. With no way there, to a place beside it from which it fires,
+    /// and with none of those either, to where it is now. rule: m7-space-battle §10.7
     /// </summary>
     private IEnumerable<bool> Chase(Search s)
     {
@@ -168,6 +168,10 @@ internal sealed class AttackFlights
             foreach (var w in _planner.To(s, new[] { new[] { (t.Xmm, t.Ymm) } })) yield return w;
         }
         if (s.Best == null) foreach (var w in Hold(s, HoldMm(s.Q.Class))) yield return w;
+        if (s.Best != null || s.Kept || s.OnlyClear) yield break;
+        var others = Spots(s, HoldMm(s.Q.Class)).Skip(PointsFlown).Select(p => new[] { (p.X, p.Y) }).ToArray();
+        if (others.Length > 0) foreach (var w in _planner.To(s, others)) yield return w;
+        if (s.Best == null && s.Target!.At(0) is var now) foreach (var w in _planner.To(s, new[] { new[] { (now.Xmm, now.Ymm) } })) yield return w;
     }
 
     private IEnumerable<bool> Ways(Search s)
@@ -191,7 +195,7 @@ internal sealed class AttackFlights
             return _p.PressPercent > 0 && CanPress(c, s.Q.From, s.Target!.Class, t) ? PressOn(s) : HoldOrPress(s);
         }
         s.Attack.Approaching = !Near(c, d);
-        return s.Attack.Approaching ? Hold(s, c.LongReachMm) : RoundOrHold(s);
+        return s.Attack.Approaching ? Approach(s) : RoundOrHold(s);
     }
 
     /// <summary>Near enough to press on, with a clear line to the target: from here it can still slow down before good range. A small ship does not slow down: it flies at its target from afar.</summary>
@@ -215,6 +219,18 @@ internal sealed class AttackFlights
     }
 
     private const int ComesOutTicks = 100;
+
+    /// <summary>
+    /// From afar a big side-on ship comes to a place well within its reach, and to the edge of it only when there is no way to any of those: whoever comes to rest at the edge is short of its
+    /// reach when the target stops a little sooner than it was taken to. A small one stays at the edge, and with <see cref="SpaceParams.RealShells"/> off everybody. rule: m7-space-battle §10.3
+    /// </summary>
+    private IEnumerable<bool> Approach(Search s)
+    {
+        if (_p.RealShells && !s.Q.Class.Small) foreach (var w in Hold(s, s.Q.Class.LongReachMm * ComesToPercent / 100L)) yield return w;
+        if (s.Best == null && !s.OnlyClear && !s.Kept) foreach (var w in Hold(s, s.Q.Class.LongReachMm)) yield return w;
+    }
+
+    private const int ComesToPercent = 85; // of its longest reach. Counted: at 90 it is short of it more often, at 80 it comes to a stop more often between the rocks
 
     private static long FarSpotMm(SpaceClass c) => c.LongReachMm * FarSpotPercent / 100L;
 
