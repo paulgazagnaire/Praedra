@@ -145,14 +145,18 @@ internal sealed class AttackFlights
     public Post Stern(SpaceClass c, SpaceClass target, int nth, int of) => new((nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * Math.Max(SternSpread, Hounder.Apart(c, _p)) * SpaceMath.Degree, Math.Max(_p.ClearMm(c, target) + SternSpareMm, c.LongReachMm * SternPercent / 100L), PostKind.Astern) { Alone = of == 1 };
 
     /// <summary>
-    /// To the first spot where it meets the target. One that will not be met is followed to where it will be in forty seconds.
-    /// rule: m7-space-battle §10.7
+    /// To the first spot where it meets the target. One that will not be met is followed to where it will be in forty seconds. With no way there, to a place beside it from which it fires,
+    /// and with none of those either, to where it is now. rule: m7-space-battle §10.7
     /// </summary>
     private IEnumerable<bool> Chase(Search s)
     {
         var t = UpToRock(s.Target!, Meets(s.Q.From, Flight.TopSpeed(s.Q.Class, s.Q.EngineHits), s.Target!, _p.ClearMm(s.Q.Class, s.Target!.Class)) ?? ChaseTicks);
         foreach (var w in _planner.To(s, new[] { new[] { (t.Xmm, t.Ymm) } })) yield return w;
         if (s.Best == null) foreach (var w in Hold(s, HoldMm(s.Q.Class))) yield return w;
+        if (s.Best != null || s.Kept || s.OnlyClear) yield break;
+        var others = Spots(s, HoldMm(s.Q.Class)).Skip(PointsFlown).Select(p => new[] { (p.X, p.Y) }).ToArray();
+        if (others.Length > 0) foreach (var w in _planner.To(s, others)) yield return w;
+        if (s.Best == null && s.Target!.At(0) is var now) foreach (var w in _planner.To(s, new[] { new[] { (now.Xmm, now.Ymm) } })) yield return w;
     }
 
     private IEnumerable<bool> Ways(Search s)
@@ -207,9 +211,11 @@ internal sealed class AttackFlights
     /// </summary>
     private IEnumerable<bool> Approach(Search s)
     {
-        if (_p.RealShells && !s.Q.Class.Small) foreach (var w in Hold(s, FarSpotMm(s.Q.Class))) yield return w;
+        if (_p.RealShells && !s.Q.Class.Small) foreach (var w in Hold(s, s.Q.Class.LongReachMm * ComesToPercent / 100L)) yield return w;
         if (s.Best == null && !s.OnlyClear && !s.Kept) foreach (var w in Hold(s, s.Q.Class.LongReachMm)) yield return w;
     }
+
+    private const int ComesToPercent = 85; // of its longest reach. Counted: at 90 it is short of it more often, at 80 it comes to a stop more often between the rocks
 
     private static long FarSpotMm(SpaceClass c) => c.LongReachMm * FarSpotPercent / 100L;
 
@@ -286,7 +292,7 @@ internal sealed class AttackFlights
 
     private const int WithPercent = 133; // a place behind the rock that is reached with the first of several ships counts, unless another is reached so much sooner. rule: m7-space-battle §7.11
     private const int FarOffTicks = 300; // a place in reach later than this is far. rule: m7-space-battle §10.12
-    private const int FarSpotPercent = 90; // of its longest reach: so far off a place may lie from which a ship behind a rock means to fire, and the one a big side-on ship comes to from afar. rule: m7-space-battle §10.3, §10.11
+    private const int FarSpotPercent = 90; // of its longest reach: so far off a place may lie from which a ship behind a rock means to fire. rule: m7-space-battle §10.11
 
     /// <summary>
     /// To a place at one of these ranges from the target with a clear line to it; the soonest of the nearest few. Nothing is found when there is none. A ship behind a rock looks at

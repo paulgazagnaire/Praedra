@@ -913,12 +913,12 @@ public sealed partial class SpaceBattle
         && x.Order is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } && told.Goes;
 
     /// <summary>
-    /// A big enemy that loses speed as when it brakes with half its strength or more: a big ship that attacks it takes it to brake to rest from here, not to fly straight on for half a minute.
+    /// A big enemy that loses speed as when it brakes with a quarter of its strength or more: a big ship that attacks it takes it to brake to rest from here, not to fly straight on for half a minute.
     /// Else its way would end where that one would have been by then, and it would lie there short of its own reach. With <see cref="SpaceParams.RealShells"/> off the battle stays the one of before to the last draw. rule: m7-space-battle §7.5
     /// </summary>
     private bool SeesItBrake(SpaceShip s, SpaceShip t) => Data.Params.RealShells && !s.Class.Small && !t.Class.Small && !t.Caught && !t.EnginesOut && t.Plan != null
         && (SpaceMath.Length(t.WasVX, t.WasVY) - t.M.Speed) * 100 >= t.Class.Push * SeenBrakePercent;
-    private const int SeenBrakePercent = 50; // rule: m7-space-battle §Numbers (in the code)
+    private const int SeenBrakePercent = 25; // rule: m7-space-battle §Numbers (in the code)
 
     private Mover AsSeenBy(SpaceShip s, SpaceShip x) => x.Caught ? Mover.Drifting(x.Id, x.Class, x.M with { VX = 0, VY = 0 }) : x.EnginesOut ? Mover.Drifting(x.Id, x.Class, x.M)
         : x.Side == s.Side ? Mover.Known(x.Id, x.Class, x.M, s.YieldsTo == x.Id && s.OtherStops ? null : x.Plan, _done)

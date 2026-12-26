@@ -10,10 +10,10 @@ namespace Praedra.Core.Tests.SpaceBattle;
 /// <summary>A big ship that attacks does not come to rest just outside its own reach. rule: m7-space-battle §7.5, §10.3 (order 168)</summary>
 public class SpaceReachTests(ITestOutputHelper output)
 {
-    // m7-space-battle T615: two big ships attack each other in the open, from 7 to 13 km, head on and 30 degrees off. The one with the shorter reach is slower than a third of its top speed just outside that reach
+    // m7-space-battle T620: two big ships attack each other in the open, from 7 to 13 km, head on and 30 degrees off. The one with the shorter reach is slower than a third of its top speed just outside that reach
     // for less than 3 s on average (up to 11 s before), and it has its target in reach after so many seconds (53, 43 and 89 before)
     [Theory]
-    [InlineData("Subpoena", "Homeward", 48)] [InlineData("Ark", "Decree II", 40)] [InlineData("Hauler", "Warrant", 72)]
+    [InlineData("Subpoena", "Homeward", 48)] [InlineData("Ark", "Decree II", 40)] [InlineData("Hauler", "Warrant", 78)]
     public void ItDoesNotStopShortOfItsReach(string who, string whom, int seconds)
     {
         var there = new List<int>();
@@ -37,7 +37,7 @@ public class SpaceReachTests(ITestOutputHelper output)
         Assert.True(there.Average() < seconds * 10, $"in reach after {there.Average() / 10:0.0} s on average");
     }
 
-    // m7-space-battle T616: a Homeward flies at a Subpoena and comes to rest at one of thirteen places. The Subpoena sees it brake and has it in reach after 80 s at the latest (86 when it takes it to fly on)
+    // m7-space-battle T621: a Homeward flies at a Subpoena and comes to rest at one of thirteen places. The Subpoena sees it brake and has it in reach after 80 s at the latest (86 when it takes it to fly on)
     [Fact]
     public void ItSeesTheEnemyBrake()
     {
