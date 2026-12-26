@@ -27,7 +27,7 @@ internal struct Lookout
     public Lookout(SpaceClass c, List<Circle> rooms, IReadOnlyList<Mover> movers, in Motion from, long field, SpaceParams p, long spare = Planner.KeepOffMm)
     {
         _c = c; _rooms = rooms; _field = field; _p = p;
-        foreach (var o in movers) if (!(o.Standing && o.Settled)) _movers.Add(o);
+        foreach (var o in movers) if (!(o.Standing && o.Settled) || p.ByHull(c, o.Class)) _movers.Add(o);
         _next = new int[rooms.Count + _movers.Count + 1];
         var end = from;
         while (end.VX != 0 || end.VY != 0) Flight.Move(ref end, Flight.Brake(c, end), c.TopSpeed);

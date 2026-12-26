@@ -23,13 +23,13 @@ public sealed record SpaceClass
     public required int SwingGain { get; init; }
     public required int LengthMm { get; init; }
     public required int WidthMm { get; init; }
-    /// <summary>The hull in a row of circles, one for every <see cref="PieceMm"/> of its length: where an enemy may not come. A ship turns on the spot in its one circle; only a very long one has more. rule: m7-space-battle §6.1</summary>
+    /// <summary>The hull in a row of circles, one for every <see cref="PieceMm"/> of its length: where a big enemy may not fly. rule: m7-space-battle §6.1</summary>
     internal int Pieces => Math.Max(1, LengthMm / PieceMm);
     /// <summary>Half the length of one piece: the middles of the circles lie an odd number of these from the ship's middle.</summary>
     internal long HalfPieceMm => LengthMm / (2 * Pieces);
     /// <summary>From the middle of a circle to its rim, round the corners of its piece of hull.</summary>
     internal long RoundMm { get; private init; }
-    private const int PieceMm = 700_000;
+    private const int PieceMm = 200_000;
     internal SpaceClass Rounded() => this with { RoundMm = SpaceMath.Length(HalfPieceMm, WidthMm / 2) };
     public required int SightMm { get; init; }
     /// <summary>The ship's middle stays this far from every rock. rule: m7-space-battle §6.2</summary>

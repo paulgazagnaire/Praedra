@@ -1670,7 +1670,19 @@ public sealed partial class SpaceBattle
     /// <summary>The nose of a ship that has no plan: its arrival facing, else its strong side to the threat, else it stays. rule: m7-space-battle §5.3</summary>
     private void Nose(SpaceShip s, ref Motion m)
     {
-        if ((s.Order?.Facing ?? ThreatNose(s)) is int f) Flight.Swing(s.Class, ref m, f); else Flight.StopSwing(s.Class, ref m);
+        var was = m;
+        if ((s.Order?.Facing ?? ThreatNose(s)) is not int f) { Flight.StopSwing(s.Class, ref m); return; }
+        Flight.Swing(s.Class, ref m, f);
+        if (s.Order?.Facing != null) return;
+        // nor does it swing its hull into that of an enemy beside it. rule: m7-space-battle §6.1
+        foreach (var o in _ships)
+        {
+            if (o.Gone || o == s || !Data.Params.ByHull(s.Class, o.Class) || Apart(m, o.M) > Data.Params.PassMm(s.Class, o.Class)) continue;
+            long air = Berth.Air(s.Class, m.H, o.Class, o.M.H, m.Xmm - o.M.Xmm, m.Ymm - o.M.Ymm);
+            if (air >= Data.Params.HullGapM * 1000L || air >= Berth.Air(s.Class, was.H, o.Class, o.M.H, m.Xmm - o.M.Xmm, m.Ymm - o.M.Ymm)) continue;
+            (m.H, m.W) = (was.H, was.W); Flight.StopSwing(s.Class, ref m);
+            return;
+        }
     }
 
     /// <summary>
@@ -1680,12 +1692,31 @@ public sealed partial class SpaceBattle
     private void FreeNose(SpaceShip s, Plan p, int k, ref Motion step)
     {
         if (k <= p.LastBurn || s.Order?.Facing != null || Unfinished(s)) return;
-        int? threat = ThreatNose(s);
+        int? threat = ThreatNose(s) is { } t && HasRoomToTurn(s, p, k) ? t : null;
         bool asPlanned = k == 0 || s.M.H == p.Frames[k - 1].M.H && s.M.W == p.Frames[k - 1].M.W;
         if (threat == null && asPlanned) return;
         int want = threat ?? step.H;
         step.H = s.M.H; step.W = s.M.W;
         Flight.Swing(s.Class, ref step, want);
+    }
+
+    /// <summary>
+    /// Its way leads close past no big enemy for as long as a quarter turn takes: the way was worked out with the nose ahead, and a hull that lies across it would not get through.
+    /// rule: m7-space-battle §5.3, §6.1
+    /// </summary>
+    private bool HasRoomToTurn(SpaceShip s, Plan p, int k)
+    {
+        foreach (var o in _ships)
+        {
+            if (o.Gone || o == s || !Data.Params.ByHull(s.Class, o.Class) || !Seen(s.Side, o)) continue;
+            long near = Data.Params.PassMm(s.Class, o.Class);
+            for (int t = 0; t <= s.Class.QuarterTicks; t += 10)
+            {
+                var m = p.Frames[Math.Min(k + t, p.Frames.Length - 1)].M;
+                if (SpaceMath.Length(m.Xmm - o.M.Xmm - o.M.VX * t / 1000, m.Ymm - o.M.Ymm - o.M.VY * t / 1000) < near) return false;
+            }
+        }
+        return true;
     }
 
     /// <summary>The ship that makes this step unsafe; the ship itself for a rock or the edge; -1 when the step is safe.</summary>
@@ -1726,8 +1757,11 @@ public sealed partial class SpaceBattle
     /// </summary>
     private Berth BerthOf(SpaceShip s, in Motion m, SpaceShip o, in Motion n)
     {
-        long less = !Data.Params.ByHull(s.Class, o.Class) ? 0 : Math.Min(0, Berth.Air(s.Class, m.H, o.Class, n.H, s.M.Xmm - o.M.Xmm, s.M.Ymm - o.M.Ymm) - Data.Params.HullGapM * 1000L);
-        return new Berth(Data.Params, s.Class, o.Class, less);
+        if (!Data.Params.ByHull(s.Class, o.Class)) return new Berth(Data.Params, s.Class, o.Class);
+        long x = s.M.Xmm - o.M.Xmm, y = s.M.Ymm - o.M.Ymm;
+        if (SpaceMath.Length(x, y) > Data.Params.PassMm(s.Class, o.Class)) return new Berth(Data.Params, s.Class, o.Class);
+        long air = Math.Min(Berth.Air(s.Class, s.M.H, o.Class, o.M.H, x, y), Berth.Air(s.Class, m.H, o.Class, n.H, x, y)); // before and after this step's turn: whoever turns away may use what that gains
+        return new Berth(Data.Params, s.Class, o.Class, Math.Min(0, air - Data.Params.HullGapM * 1000L));
     }
 
     /// <summary>A ship without engines flies on as it flies now, so nobody has to guess: whoever lies in its way may fly out of it, when its plan keeps clear of it to the end. rule: m7-space-battle §6.3</summary>

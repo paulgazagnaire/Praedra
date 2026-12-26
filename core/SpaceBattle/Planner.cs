@@ -694,7 +694,7 @@ internal sealed partial class Planner
         foreach (var o in movers)
         {
             if (!o.Settled) continue;
-            foreach (var r in RoomsOf(c, o))
+            foreach (var r in RoomsOf(c, o, true))
             {
                 long near = Routes.Near(x, y, ex, ey, r.X, r.Y);
                 if (near >= r.R) Add(r.X, r.Y, r.R, spare ? KeepOffMm : 0);
@@ -706,13 +706,13 @@ internal sealed partial class Planner
     }
 
     /// <summary>The room that a ship which lies still, or will, shuts for another one under way: a circle; for an enemy as many as its hull has pieces, to fly close past a long one. rule: m7-space-battle §6.1</summary>
-    private List<Circle> RoomsOf(SpaceClass c, Mover o)
+    private List<Circle> RoomsOf(SpaceClass c, Mover o, bool passes = false)
     {
         var (m, n) = (o.Rest, o.Class);
         if (!_p.ByHull(c, n)) return new List<Circle> { new(m.Xmm, m.Ymm, _p.PassMm(c, n)) };
         var rooms = new List<Circle>();
         if (o.Target) rooms.Add(new Circle(m.Xmm, m.Ymm, _p.ClearMm(c, n)));
-        long mine = (c.Pieces - 1) * c.HalfPieceMm + c.RoundMm + _p.HullGapM * 1000L;
+        long mine = (passes ? 0 : (c.Pieces - 1) * c.HalfPieceMm) + c.RoundMm + _p.HullGapM * 1000L;
         for (int k = 1 - n.Pieces; k < n.Pieces; k += 2)
             rooms.Add(new Circle(m.Xmm + SpaceMath.Scale(k * n.HalfPieceMm, SpaceMath.Sin(m.H)), m.Ymm + SpaceMath.Scale(k * n.HalfPieceMm, SpaceMath.Cos(m.H)), n.RoundMm + mine));
         return rooms;
