@@ -1614,7 +1614,8 @@ internal sealed partial class Planner
     private const int LoopTicks = 180;         // a flight behind a stern that is free for so long is flown: it is laid out on in good time
     private const int AsideTicks = 150;        // a helm flies round the place where another ship is so much later at most
     private const int OvertakePercent = 115;   // of the clear space: that near is too near
-    private const int RestPercent = 5, RestTicks = 50; // of top speed: slower than this it lies still, and five seconds of that are too long behind an armoured ship
+    private const int RestPercent = 5, SternRestPercent = 25, RestTicks = 50; // of top speed: slower than this a ship lies still, and behind an armoured enemy it is easy prey (order 165); five seconds of that are too long
+    private const int GuardedPercent = 170; // of the distance of its place: a small enemy so near to its target guards it
     private const int MostOffM = 9_999;        // metres off its place count up to here
     private static readonly int[][] Places = { new[] { 0 }, new[] { 30, -30 }, new[] { 60, -60 }, new[] { 90, -90 }, new[] { 135, -135 }, new[] { 180 } }; // degrees round the friend from its place
 
@@ -1710,9 +1711,17 @@ internal sealed partial class Planner
         }
         var place = s.Attack.Post.At(friend, threat, k);
         long off = Math.Min(MostOffM, SpaceMath.Length(m.Xmm - place.X, m.Ymm - place.Y) / 1000);
-        // a small ship behind an armoured one never lies still: the time that it rests is no flight
-        int rests = hounds ? _frames.Count(f => f.M.Speed * 100 < top * RestPercent) : 0;
+        // a small ship behind an armoured one never lies still, and is not slow either unless somebody guards that stern, where it waits for its chance: the time that it rests is no flight
+        long slow = top * (_p.RealShells && post.Kind == PostKind.Astern && !Guarded(q, friend, post) ? SternRestPercent : RestPercent) / 100;
+        int rests = hounds ? _frames.Count(f => f.M.Speed < slow) : 0;
         return Keep(s, k - rests, all, all, _frames.FindLastIndex(f => f.T.Main != 0), MostOffM - (int)off, rests) || k == all && rests <= RestTicks;
+    }
+
+    /// <summary>A small enemy flies near this ship, nearly as close as the place behind its stern. rule: m7-space-battle §10.10</summary>
+    private static bool Guarded(PlanRequest q, Mover target, in Post post)
+    {
+        var t = target.At(0); long near = post.FarMm * GuardedPercent / 100;
+        return q.Movers.Any(o => o is { Friend: false, Drifts: false, Class.Small: true } && o != target && o.At(0) is var g && SpaceMath.Length(g.Xmm - t.Xmm, g.Ymm - t.Ymm) < near);
     }
 
     public static int SwingTicks(SpaceClass c, Motion m, int to)

@@ -706,7 +706,7 @@ public sealed partial class SpaceBattle
         if (o.Target < 0 || o.Target >= _ships.Length) return "gone";
         var t = _ships[o.Target];
         if (o.Until >= _ships.Length || o.Until >= 0 && _ships[o.Until].Side == s.Side) return "friend"; // rule: m7-space-battle §19.6
-        if (o.Kind == SpaceOrderKind.Escort) return t.Gone ? "gone" : t.Side != s.Side ? "enemy" : t.Id == s.Id ? "self" : o.Until >= 0 && !Seen(s.Side, _ships[o.Until]) ? "unseen" : null;
+        if (o.Kind == SpaceOrderKind.Escort) return t.Gone ? "gone" : t.Side != s.Side ? "enemy" : t.Id == s.Id ? "self" : o.Until >= 0 && !Seen(s.Side, _ships[o.Until]) && !Marked(s.Side, o.Until) ? "unseen" : null;
         if (o is { Kind: SpaceOrderKind.Attack, Manner: AttackManner.Hold }) { if (CannotHold(s, t) is { } no) return no; } // rule: m7-space-battle §22.1
         else if (o.Kind == SpaceOrderKind.Attack && !s.Armed) return "guns"; // rule: m7-space-battle §8
         // a ship that is gone without this side having seen it end is just not seen
