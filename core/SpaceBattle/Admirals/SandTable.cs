@@ -208,7 +208,8 @@ internal sealed partial class SandTable
     /// <summary>The ships the battle is about, by id, and what each of them counts here. rule: m7-space-battle §30.9</summary>
     public (ImmutableArray<int> Ships, int Worth)? About { get; set; }
 
-    private int WorthOf(int id, SpaceClass c) => About is { } a && a.Ships.Contains(id) ? Math.Max(a.Worth, c.Cost) : c.Cost;
+    /// <summary>A ship counts what it does in a fight (`Worth`), not its price: a troop ship is dear and hurts nobody, a Rake is cheap for what it does. rule: m7-space-battle §30.2, §31.3</summary>
+    private int WorthOf(int id, SpaceClass c) => About is { } a && a.Ships.Contains(id) ? Math.Max(a.Worth, c.Worth) : c.Worth;
 
     private Piece Of(int id, int side, SpaceClass c, in Motion m, long hull, long shield, int engines, int weapons, int generator)
     {
@@ -221,7 +222,7 @@ internal sealed partial class SandTable
     }
 
     /// <summary>
-    /// Plays so many seconds with these errands for the own ships and returns what they are worth against each other then: what the enemy has lost less what its own side has lost, in cost.
+    /// Plays so many seconds with these errands for the own ships and returns what they are worth against each other then: what the enemy has lost less what its own side has lost, in points of worth.
     /// The enemy does what is plain: its big ships go for the best target near them, its small ones for a ship without a shield.
     /// </summary>
     public long Play(ReadOnlySpan<Job> own, int seconds)
