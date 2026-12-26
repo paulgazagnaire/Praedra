@@ -88,6 +88,6 @@ public partial class SpaceCommand
     void SayKeys(float dt)
     {
         if (Replays == null) return; if (_filmPane == null) { _filmPane = new SpacePane(); AddChild(_filmShade = new SpaceShade(_filmPane)); AddChild(_filmPane); _askedAt = _real; }
-        float points = GetWindow().Size.X / Math.Max(1, Wide.X); const string Line = "Space stops it.  Right arrow: the next big moment.  Esc: back."; _filmPane.Tell(_real - _askedAt < LineStays && !Over, dt, points, p => { var size = Wide; float mid = MathF.Round(size.X / 2), y = size.Y - 44, half = SpacePane.Wide(Line) / 2; p.Words(mid, y, Line, Look.Muted, middle: true); p.Box = new Rect2(mid - half, y, half * 2, 20); p.Dark = new Rect2(mid - half, y - 2, half * 2, 24); p.Fades = new Vector4(60, 24, 60, 24); }); _filmShade.Lay(points);
+        float points = GetWindow().Size.X / Math.Max(1, Wide.X); bool looks = _wantsNext && _host.Rerun.Hurries; string line = looks ? "Looking for the next big moment." : "Space stops it.  Right arrow: the next big moment.  Esc: back."; _filmPane.Tell((looks || _real - _askedAt < LineStays) && !Over, dt, points, p => { var size = Wide; float mid = MathF.Round(size.X / 2), y = size.Y - 44, half = SpacePane.Wide(line) / 2; p.Words(mid, y, line, Look.Muted, middle: true); p.Box = new Rect2(mid - half, y, half * 2, 20); p.Dark = new Rect2(mid - half, y - 2, half * 2, 24); p.Fades = new Vector4(60, 24, 60, 24); }); _filmShade.Lay(points);
     }
 }
