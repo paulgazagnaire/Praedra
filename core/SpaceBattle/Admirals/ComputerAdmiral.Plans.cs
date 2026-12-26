@@ -294,8 +294,9 @@ public sealed partial class ComputerAdmiral
     /// <summary>No friend is sent to a place so near to this one that the second of the two could not get there. rule: m7-space-battle §30.5, §6.1</summary>
     private bool Alone(ShipView s, (long X, long Y) p) => _placed.TrueForAll(t => t.Ship.Id == s.Id || SpaceMath.Length(t.At.X - p.X, t.At.Y - p.Y) >= _p.View.Data.Params.ClearMm(s.Class, t.Ship.Class) + ApartSpareMm);
 
-    // sixteenths of a turn from its way in: beside it before behind it before in front of it, as the line-up at the start does, so that nobody is pushed out of the line towards the enemy
-    private static readonly int[] Round = { 4, 12, 5, 11, 6, 10, 7, 9, 8, 3, 13, 2, 14, 1, 15, 0 };
+    // sixteenths of a turn from its way in: behind it first, in front of it last. A line that has no room for all of them becomes two rows close together, instead of one that is pushed out towards the enemy
+    // ship by ship: 193 of 288 battles against the simple enemy, 169 with the places beside it first (2026-12-26). rule: m7-space-battle §30.3
+    private static readonly int[] Round = { 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15, 0 };
 
     /// <summary>The nearest place to this one where the ship has room. It looks from its own way in, never from the north of the map: both sides alike. rule: m7-space-battle §30.3</summary>
     private (long X, long Y) Spot(ShipView s, (long X, long Y) p)
