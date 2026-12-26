@@ -93,6 +93,7 @@ public class SpaceHoldTests
     public void TheFilesSayIt()
     {
         string dir = Directory.CreateTempSubdirectory("praedra-hold").FullName;
+        var plain = SpaceData.Load(Path.GetDirectoryName(Design)!, Real.Params with { FightAdmirals = false }); // this folder holds a place and no Admirals
         try
         {
             Directory.CreateDirectory(Path.Combine(dir, SpaceGround.Folder));
@@ -103,11 +104,11 @@ public class SpaceHoldTests
             Assert.Equal(new[] { new GroundMark("Tabularium", 300_000, -4_500_000, 2_800_000) }, ground.Marks);
             Assert.Equal(new[] { new GroundMark("Tabularium", 440_000, -6_600_000, 2_800_000) }, ground.Wide.Marks);
             var fight = SpaceFight.All(Design).First(f => f.Ground == "shallows" && !f.Fleets.IsEmpty) with { Attacker = 1 };
-            var scene = (fight with { Task = "hold: Tabularium for 60 s" }).Scene(dir, Real);
+            var scene = (fight with { Task = "hold: Tabularium for 60 s" }).Scene(dir, plain);
             Assert.Equal((SpaceTaskKind.Hold, 0, 600, ground.Marks[0]), (scene.Task!.Kind, scene.Task.Side, scene.Task.Ready, scene.Task.Place!.Value));
             Assert.Empty(scene.Task.Ships);
-            foreach (string wrong in new[] { "hold: Archive for 60 s", "hold: Tabularium", "hold: Tabularium for 0 s" }) Assert.Throws<DataLoadException>(() => (fight with { Task = wrong }).Scene(dir, Real));
-            Assert.Throws<DataLoadException>(() => (fight with { Attacker = -1, Task = "hold: Tabularium for 60 s" }).Scene(dir, Real));
+            foreach (string wrong in new[] { "hold: Archive for 60 s", "hold: Tabularium", "hold: Tabularium for 0 s" }) Assert.Throws<DataLoadException>(() => (fight with { Task = wrong }).Scene(dir, plain));
+            Assert.Throws<DataLoadException>(() => (fight with { Attacker = -1, Task = "hold: Tabularium for 60 s" }).Scene(dir, plain));
             Write("shallows,mark,0,,300,-4500,2800,,\"test\"");
             Assert.Throws<DataLoadException>(() => SpaceGround.Load(dir, "shallows"));
         }

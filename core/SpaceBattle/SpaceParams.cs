@@ -233,6 +233,10 @@ public sealed record SpaceParams
     /// <summary>It drags its target so fast, metres a second, until it is so near, metres from hull line to hull line. Admiral (77). rule: m7-space-battle §22.3</summary>
     public int BeamDragMps { get; init; } = 30;
     public int BeamDragToM { get; init; } = 1000;
+    /// <summary>
+    /// A ship whose guns reach less far than the beam is held at arm's length: so many metres beyond its own reach, pulled or pushed there. 0 = everybody is dragged in. DEFAULT. rule: m7-space-battle §22.3
+    /// </summary>
+    public int BeamArmM { get; init; } = 250;
     /// <summary>A ship that attacks from behind and gets no nearer to the stern of its target for so long goes in from where it is. DEFAULT. rule: m7-space-battle §23.4</summary>
     public int BehindTicks { get; init; } = 300;
     /// <summary>Burning engines show a ship from so much further off than it could be seen, per cent. Admiral. rule: m7-space-battle §24.1</summary>
@@ -255,8 +259,8 @@ public sealed record SpaceParams
     public int FrontOutsideM { get; init; } = 1500;
     /// <summary>All guns of a side hit harder by the leadership of its Admiral divided by this, per cent. Today: AdmiralFighterStep. rule: m7-space-battle §28.2</summary>
     public int AdmiralStep { get; init; } = 4;
-    /// <summary>The Admirals of a fight that a player is offered bring the leadership of their record in the campaign. Off until the fair fights are weighed with it: they have a face and a name only. Admiral (79). rule: m7-space-battle §28.5</summary>
-    public bool FightAdmirals { get; init; }
+    /// <summary>The Admirals of a fight that a player is offered bring the leadership of their record in the campaign, so their guns hit harder; off: they have a face and a name only. Admiral (79, 2026-12-25). rule: m7-space-battle §28.5</summary>
+    public bool FightAdmirals { get; init; } = true;
     /// <summary>A formation flies at this share of the top speed of its slowest ship: what is left takes out small differences. DEFAULT. rule: m7-space-battle §25.3</summary>
     public int FormationPacePercent { get; init; } = 95;
     /// <summary>A target this many times as long as the ship itself, in hundredths, or longer, is too big. Admiral (77). rule: m7-space-battle §22.1</summary>

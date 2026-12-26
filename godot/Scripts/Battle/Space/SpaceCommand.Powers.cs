@@ -98,10 +98,13 @@ public partial class SpaceCommand
 
     string HoldWords(Rules.ShipView s)
     {
-        if (ShotOut(s)) return "Its beam is shot out."; int on = HoldsBy(s.Id); if (on >= 0 && _view.Ship(on) is { } his) return _holds ? $"Click another ship. Once more here: it lets the {his.Class.Name} go." : Grips(s, on) ? $"The {his.Class.Name} cannot fly or jump. Click: another ship, or let it go." : Reaches(s, on) ? $"The beam takes hold of the {his.Class.Name}." : Blocked(s, his, Shuts(s, his)) ?? $"It goes for the {his.Class.Name}.";
+        if (ShotOut(s)) return "Its beam is shot out."; int on = HoldsBy(s.Id); if (on >= 0 && _view.Ship(on) is { } his) return _holds ? $"Click another ship. Once more here: it lets the {his.Class.Name} go." : Grips(s, on) ? $"The {his.Class.Name} cannot fly or jump.{OutOfReach(s, his)} Click: another ship, or let it go." : Reaches(s, on) ? $"The beam takes hold of the {his.Class.Name}." : Blocked(s, his, Shuts(s, his)) ?? $"It goes for the {his.Class.Name}.";
         on = HoldTarget(); if (on < 0 || _holds || _view.Ship(on) is not { } foe) return $"Then click the ship that is to stay. It reaches {Km(_view.Data.Params.BeamReachM)} km."; var way = HoldWay(on); if (way?.Why != null) return $"The {foe.Class.Name}: {char.ToLowerInvariant(Why(way.Why)[0])}{Why(way.Why)[1..]}.";
-        return way?.Holds is not { } h ? $"The {foe.Class.Name} cannot fly or jump any more." : h.HeldAt >= 0 ? $"The {foe.Class.Name} cannot fly or jump any more, in {Math.Max(1, (h.HeldAt - _view.Tick + 9) / 10)} s." : Blocked(s, foe, h.Why) ?? $"It goes for the {foe.Class.Name}.";
+        return way?.Holds is not { } h ? $"The {foe.Class.Name} cannot fly or jump any more." : h.HeldAt >= 0 ? $"The {foe.Class.Name} cannot fly or jump any more, in {Math.Max(1, (h.HeldAt - _view.Tick + 9) / 10)} s.{OutOfReach(s, foe)}" : Blocked(s, foe, h.Why) ?? $"It goes for the {foe.Class.Name}.";
     }
+    /// <summary>The beam keeps it where its own guns do not reach the ship that holds it. rule: m7-space-battle §22.3</summary>
+    string OutOfReach(Rules.ShipView s, Rules.ShipView foe) => !foe.Leaving && Rules.SpaceBattle.Arm(s.Class, foe.Class, _view.Data.Params) > 0 ? $" Its guns do not reach the {s.Class.Name} there." : "";
+    bool FarOff(Rules.BeamChanged q) => _view.Ship(q.Ship) is { } by && _view.Ship(q.Target) is { } held && OutOfReach(by, held) != "";
     /// <summary>The beam has hold of that one, or is on its way to it. While the battle stands a new order is not in its view yet: a beam that pulls at somebody else does not count.</summary>
     static bool Grips(Rules.ShipView s, int on) => s.Beam is { Holds: true } b && b.Target == on; static bool Reaches(Rules.ShipView s, int on) => s.Beam is { Power: > 0 } b && b.Target == on;
     /// <summary>What keeps the beam from working right now. The battle says it with its next tick; an order it has not taken yet is measured here, so that the ship never says it is on its way when it cannot do it. rule: m7-space-battle §22.2</summary>
@@ -143,7 +146,7 @@ public partial class SpaceCommand
         string holder = _log.Ships[q.Ship].Class, held = _log.Ships[q.Target].Class; bool ours = Yours(q.Ship), had = q.What == Rules.BeamStep.Lost && _held1.Remove((q.Ship, q.Target)); switch (q.What)
         {
             case Rules.BeamStep.Lost when had && q.Why == Rules.BeamBlock.Order && _view.Ship(q.Target) != null: Put(q.Target, ours ? $"Your {holder} lets the {held} go." : $"Your {held} is free again.", false); break; // told to do something else, by its player
-            case Rules.BeamStep.Holds: _held1.Add((q.Ship, q.Target)); Put(q.Target, ours ? $"Your {holder} holds the {held}: it cannot fly or jump." : $"The {holder}'s beam holds your {held}. Break its shield and it lets go.", false); break;
+            case Rules.BeamStep.Holds: _held1.Add((q.Ship, q.Target)); Put(q.Target, ours ? $"Your {holder} holds the {held}: it cannot fly or jump." : $"The {holder}'s beam holds your {held}{(FarOff(q) ? $" too far off to hit back. {(Own().Count > 1 ? "Let another ship break its shield." : "It lets go when its shield breaks.")}" : ". Break its shield and it lets go.")}", false); break;
             case Rules.BeamStep.Lost when had && q.Why is Rules.BeamBlock.Reach or Rules.BeamBlock.Rock or Rules.BeamBlock.Broken or Rules.BeamBlock.Shield or Rules.BeamBlock.Gone && _view.Ship(q.Target) != null: Put(q.Target, ours ? $"Your {holder} has lost its hold on the {held}{(q.Why == Rules.BeamBlock.Rock ? ": a rock came between" : q.Why == Rules.BeamBlock.Broken ? ": its beam is shot out" : q.Why == Rules.BeamBlock.Shield ? ": its shield is down" : "")}." : $"Your {held} is free again.", false); break;
         }
     }

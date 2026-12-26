@@ -79,7 +79,7 @@ internal static partial class SpaceCmd
             int k = range.Item1 / heads.Length, h = range.Item1 % heads.Length, seat = Seat(k); // the first head has the Hand, then the Collective
             var (hand, coll) = pairs[PairOf(k)];
             ulong n = seed + (ulong)Start(k);
-            done[h][k] = BoutOf(Meet(places[PlaceOf(k)], data, hand, coll, n, Start(k) / 2 % 2 == 1, attacker), data, n, Lead(seat == 0 ? heads[h].First : heads[h].Second, 0, n, data), Lead(seat == 0 ? heads[h].Second : heads[h].First, 1, n + 1_000_003, data));
+            done[h][k] = BoutOf(Meet(places[PlaceOf(k)], data, hand, coll, n, Start(k) / 2 % 2 == 1, attacker == 2 ? 1 - seat : attacker), data, n, Lead(seat == 0 ? heads[h].First : heads[h].Second, 0, n, data), Lead(seat == 0 ? heads[h].Second : heads[h].First, 1, n + 1_000_003, data));
             var b = done[h][k]!;
             Console.Error.WriteLine($"{h} {k} {(b.Winner == seat ? "won" : "lost")} {b.Why} {b.Ticks / 10} s, lost {b.CostLost[seat]} v {b.CostLost[1 - seat]}; {b.Plans[seat]}");
         });
@@ -296,7 +296,7 @@ internal static partial class SpaceCmd
 
     private static int Admirals(string[] a)
     {
-        var o = Options(a, "--ground", "--pairs", "--hand", "--coll", "--leads", "--battles", "--seed", "--threads", "--data", "--list", "--ships", "--trace", "--versus", "--turned", "--fights", "--attacker", "--percent", "--seats", "--watch");
+        var o = Options(a, "--ground", "--pairs", "--hand", "--coll", "--leads", "--battles", "--seed", "--threads", "--data", "--list", "--ships", "--trace", "--versus", "--turned", "--fights", "--attacker", "--percent", "--seats", "--watch", "--has");
         if (o.TryGetValue("--watch", out var file)) _watch = new StreamWriter(file);
         string dir = o.GetValueOrDefault("--data", Path.GetDirectoryName(DesignDir)!);
         var data = SpaceData.Load(dir);
@@ -308,7 +308,7 @@ internal static partial class SpaceCmd
             OfferedFights(data, dir, which, led[0].Split(','), led[1], battles, first, threads, o.GetValueOrDefault("--trace"));
             return 0;
         }
-        var pairs = o.ContainsKey("--hand") ? new[] { (Hand: o["--hand"], Coll: o["--coll"]) } : o.TryGetValue("--pairs", out var some) ? some == "drawn" ? Drawn(data, first, 60, Whole(o, "--percent", 100)) : some.Split(',').Select(n => Pairs[int.Parse(n)]).ToArray() : Pairs;
+        var pairs = o.ContainsKey("--hand") ? new[] { (Hand: o["--hand"], Coll: o["--coll"]) } : o.TryGetValue("--pairs", out var some) ? some == "drawn" ? Drawn(data, first, 60, Whole(o, "--percent", 100), o.GetValueOrDefault("--has")) : some.Split(',').Select(n => Pairs[int.Parse(n)]).ToArray() : Pairs;
         if (o.TryGetValue("--versus", out var versus))
         {
             Versus(data, dir, o.GetValueOrDefault("--ground", "shallows").Split(','), pairs, versus.Split(',').Select(v => (v.Split(':')[0], v.Split(':')[1])).ToArray(), battles, first, threads, o.ContainsKey("--list"), !o.ContainsKey("--seats"), Whole(o, "--attacker", 0) - 1);
@@ -341,10 +341,19 @@ internal static partial class SpaceCmd
     }
 
     /// <summary>Pairs of fleets as the page before the battle draws them: any size, and an enemy that the data takes for a fair one, with its squadrons. Or the Hand's worth so many percent of the Collective's.</summary>
-    private static (string Hand, string Coll)[] Drawn(SpaceData data, ulong seed, int many, int percent) => Enumerable.Range(0, many).Select(i =>
+    /// <param name="has">Only fleets that both have a ship with this power: beam, field, wings; one-beam: just one of the two has it; no-wings: neither. null = any.</param>
+    private static (string Hand, string Coll)[] Drawn(SpaceData data, ulong seed, int many, int percent, string? has)
+    {
+        bool With(string line) => SpaceFleet.Parse(line).Ships.Select(s => data[s.Class]).Any(c => has switch { "beam" => c.HasBeam, "field" => c.HasField, "wings" => c.Hangar > 0, _ => throw new ArgumentException($"No power '{has}'.") });
+        bool one = has?.StartsWith("one-", StringComparison.Ordinal) ?? false, none = has?.StartsWith("no-", StringComparison.Ordinal) ?? false; if (one || none) has = has![(has!.IndexOf('-') + 1)..];
+        if (has == null) return DrawnBy(data, "Mandate", seed, many, percent);
+        return Enumerable.Range(0, 400).SelectMany(k => DrawnBy(data, has == "beam" ? "Edict" : "Mandate", seed + (ulong)(k * many), many, percent)).Where(p => none ? !With(p.Hand) && !With(p.Coll) : one ? With(p.Hand) != With(p.Coll) : With(p.Hand) && With(p.Coll)).Take(many).ToArray();
+    }
+
+    private static (string Hand, string Coll)[] DrawnBy(SpaceData data, string big, ulong seed, int many, int percent) => Enumerable.Range(0, many).Select(i =>
     {
         ulong n = seed + (ulong)i; int side = i % 2;
-        var like = SpaceFleet.Of(Enumerable.Repeat("Decree II", 1 + new GameRng(n * 7919).NextInt(0, 3)).Prepend("Mandate").ToArray());
+        var like = SpaceFleet.Of(Enumerable.Repeat("Decree II", 1 + new GameRng(n * 7919).NextInt(0, 3)).Prepend(big).ToArray());
         var one = SpaceFleet.Against(like, side, n * 2, data); var other = SpaceFleet.Against(one, 1 - side, n * 2 + 1, data);
         // the Hand's is the smaller one by so much
         for (ulong more = 1; percent != 100 && Math.Abs((side == 0 ? one : other).Worth(data) * 100 / (side == 0 ? other : one).Worth(data) - percent) > 3 && more < 5000; more++)
@@ -394,6 +403,7 @@ internal static partial class SpaceCmd
             foreach (var e in b.DrainEvents())
             {
                 if (watch != null && e is TurnFired fired) watch.Fired(fired);
+                if (watch != null && e is BeamChanged beam) watch.Beam(beam);
                 if (e is ShipLeaving { On: true } g && g.Ship < b.Ships.Count && !b.Ships[g.Ship].Class.Small) goes.TryAdd(g.Ship, default);
                 if (e is TurnFired t && t.Ship < shot.Length && shot[t.Ship] < 0 && t.Gun != GunKind.Ciws) shot[t.Ship] = b.Tick;
                 else if (e is OrderRefused r) refused[(r.Order.Ship < b.Ships.Count ? b.Ships[r.Order.Ship] : b.Fighters[r.Order.Ship - b.Ships.Count]).Side]++;

@@ -7,6 +7,7 @@ public sealed partial class ComputerAdmiral
     private const int Broken = 4;                  // hits: that system is dead
     private const long HuntedMm = 3_500_000;       // a ship with a field that has an enemy so near and no friend at hand is hunted
 
+    private const long SpringSpareMm = 200_000;    // whoever lies quiet lets them come so much nearer than its guns reach, and fires so long before it would be seen
     private const long GripSpareMm = 1_000_000;    // somebody who leaves so far beyond the reach of a beam is still worth flying after
 
     /// <summary>
@@ -15,7 +16,7 @@ public sealed partial class ComputerAdmiral
     /// </summary>
     private void Fields()
     {
-        if (!_d.Specials) return;
+        if (!_d.Specials || !_d.Field) return;
         foreach (var s in _p.Own.Concat(_p.Spent))
         {
             if (s.Field is not { } field) continue;
@@ -28,18 +29,48 @@ public sealed partial class ComputerAdmiral
         }
     }
 
+    /// <summary>Whoever waits for them in a line lies quiet in it, as long as nobody is in sight. rule: m7-space-battle §24.5, §30.11</summary>
+    private void LieQuiet()
+    {
+        if (!_d.Quiet || _p.Seen.Count > 0) return;
+        foreach (var s in _p.Big) if (s.Order == null && s.Behaviour != SpaceBehaviour.Passive) _orders.Add(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
+    }
+
+    /// <summary>
+    /// Those that lie quiet open fire together, and nobody before: as soon as half of them have a big enemy well in the reach of their guns, or one of them is about to be seen. Whoever is hit is quiet no more, and
+    /// does not count. null = nobody lies quiet. rule: m7-space-battle §30.11
+    /// </summary>
+    private bool? Springs()
+    {
+        var quiet = _p.Big.Where(s => s.Behaviour == SpaceBehaviour.Passive).ToList();
+        if (!_d.Quiet || quiet.Count == 0) return null;
+        bool Near(ShipView s, bool big, long mm) => _p.Seen.Exists(f => (!big || !f.Class.Small) && Picture.Far(s.Motion, f.M) < mm);
+        return quiet.Count(s => Near(s, true, s.Class.LongReachMm - SpringSpareMm)) * 2 >= quiet.Count || quiet.Exists(s => s.Showing is { } from && Near(s, false, from.SeenM * 1000L + SpringSpareMm));
+    }
+
     private bool Beams(ShipView s) => _d.Specials && s.Class.HasBeam && s.Systems[(int)SpaceSystem.HoldBeam] < Broken;
     private bool Fits(ShipView s, Known f) => f.Class.LengthMm * 100L < (long)s.Class.LengthMm * _p.View.Data.Params.BeamSizePercent;
 
-    /// <summary>A ship with a hold beam takes hold of what it attacks, if that is a big one and not too big. rule: m7-space-battle §22, §30.6</summary>
+    /// <summary>
+    /// A ship with a hold beam takes hold of what it attacks when that is a big one that it can hold just out of the reach of its guns. Whoever reaches as far as it does is not held in a fight: that only brings both nearer, and
+    /// the one that holds loses more often than without its beam. rule: m7-space-battle §22.3, §30.11
+    /// </summary>
     private SpaceOrder WithBeam(ShipView s, SpaceOrder o) =>
-        o.Kind == SpaceOrderKind.Attack && o.Manner == AttackManner.Close && Beams(s) && _p.Foe(o.Target) is { } f && !f.Class.Small && Fits(s, f) ? o with { Manner = AttackManner.Hold } : o;
+        o.Kind == SpaceOrderKind.Attack && o.Manner == AttackManner.Close && _d.Beam && Beams(s) && _p.Foe(o.Target) is { } f && !f.Class.Small && Fits(s, f) && SpaceBattle.Arm(s.Class, f.Class, _p.View.Data.Params) > 0
+            ? o with { Manner = AttackManner.Hold } : o;
+
+    /// <summary>
+    /// From afar and from behind are for a big ship that fights alone. Beside big friends whoever keeps away leaves them alone with the enemy, and whoever goes round comes too late: counted, the side that does so loses more often.
+    /// rule: m7-space-battle §23, §30.11
+    /// </summary>
+    private bool Lonely(ShipView s, List<ShipView> own) => !_d.MannersAlone || !own.Exists(x => x.Id != s.Id && !x.Class.Small);
 
     /// <summary>
     /// Whoever turns away to leave the battle is held: a ship whose beam nearly reaches one drops what it does and takes hold of it, the dearest first, and each of them only once. rule: m7-space-battle §30.6
     /// </summary>
     private void HoldBack()
     {
+        if (!_d.Grip) return;
         var kept = _p.Own.Concat(_p.Spent).Where(Grips).Select(s => s.Order!.Target).ToHashSet();
         foreach (var s in _p.Own.Concat(_p.Spent))
         {
@@ -77,7 +108,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>Engines far off that nobody goes after yet: the nearest small ship looks who it is, else the nearest big one; never one that is guarded or has its own errand in a task. rule: m7-space-battle §24, §30.8</summary>
     private void Listen()
     {
-        if (_p.Seen.Count > 0) return;
+        if (_p.Seen.Count > 0 || !_d.Listens) return;
         var sent = new HashSet<int>(); // one ship looks at one thing
         foreach (var c in _p.View.Contacts)
         {
