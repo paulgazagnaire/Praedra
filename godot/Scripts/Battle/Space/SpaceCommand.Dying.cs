@@ -22,11 +22,11 @@ public partial class SpaceCommand
     /// <summary>Whether it stands in the picture, whole, with nothing written over it.</summary>
     public bool Free(int ship) => Spare(Circles([ship]), Blocks(), From(_eye.Across, _eye.Turn), _eye.Look, _eye.Across, 0) >= 0;
 
-    readonly Dictionary<int, int> _shotAt1 = new(); /// <summary>An enemy whose shots came in at a ship of the player within the last ten seconds, hit or miss, and who is seen: the view does not leave it under a panel.</summary>
-    public bool Fires(int foe) => _view.Ship(foe) != null && _shotAt1.TryGetValue(foe, out int at) && _view.Tick - at <= StaysOn;
+    readonly Dictionary<int, int> _shotAt1 = new(); /// <summary>A ship, his or theirs, whose shots came in within the last ten seconds, hit or miss, and who is seen: the view does not leave it under a panel.</summary>
+    public bool Fires(int ship) => _view.Ship(ship) != null && _shotAt1.TryGetValue(ship, out int at) && _view.Tick - at <= StaysOn;
     void Blow(Rules.TurnLanded l, int by)
     {
-        if (l.Target < 0 || l.Target >= _log.Ships.Length || !Yours(l.Target)) return; /* a squadron has a number beyond those of the ships */ if (by >= 0) _shotAt1[by] = l.Tick; if (l.Shield + l.Hull <= 0) return; if (!_blows1.TryGetValue(l.Target, out var all)) _blows1[l.Target] = all = new(); all.RemoveAll(b => l.Tick - b.Tick > StaysOn * 2); all.Add((l.Tick, by, l.Shield + l.Hull));
+        if (by >= 0) _shotAt1[by] = l.Tick; if (l.Target < 0 || l.Target >= _log.Ships.Length || !Yours(l.Target)) return; /* a squadron has a number beyond those of the ships */ if (l.Shield + l.Hull <= 0) return; if (!_blows1.TryGetValue(l.Target, out var all)) _blows1[l.Target] = all = new(); all.RemoveAll(b => l.Tick - b.Tick > StaysOn * 2); all.Add((l.Tick, by, l.Shield + l.Hull));
     }
     /// <summary>Who hurts it, the worst first; only those the player's side sees now.</summary>
     int[] Tormentors(int ship) => _blows1.GetValueOrDefault(ship)?.Where(b => _view.Tick - b.Tick <= StaysOn && b.By >= 0 && _view.Ship(b.By) != null).GroupBy(b => b.By).OrderByDescending(g => g.Sum(b => b.Harm)).ThenBy(g => g.Key).Select(g => g.Key).ToArray() ?? [];
@@ -44,8 +44,8 @@ public partial class SpaceCommand
         if (_dying.Length > 0 && (!_host.Paused || Over)) _dying = []; if (Watching || Over || Opening || !_begun || !_ready || _host.Paused) return; foreach (var s in Own()) if (!s.Class.Small) Keeps1(s);
         var low = Own().Where(s => !s.Class.Small && !_third.Contains(s.Id) && (s.Hull * 100 < s.Class.HullMilli * _screen.DyingPercent || s.Hull * 3 < s.Class.HullMilli * 2 && StillFor(s.Id) <= _screen.DyingSeconds) && _blows1.GetValueOrDefault(s.Id)?.Any(b => _view.Tick - b.Tick <= Lately1) == true).OrderByDescending(s => _log.Ships[s.Id].Length).ThenBy(s => s.Id).ToArray(); if (low.Length == 0) return;
         foreach (var s in low) _lowAt.TryAdd(s.Id, _clock); float told(Rules.ShipView s) => _toldAt.GetValueOrDefault(s.Id, -99); bool decided(Rules.ShipView s) => Retreats(s.Id) || told(s) >= _lowAt[s.Id]; // whoever is told to leave, or was told something when it was dying already: the player has decided
-        low = low.Where(s => decided(s) || _clock - told(s) >= Minds).ToArray(); if (low.Length == 0) return; /* an order from before that, a moment ago: the player is looking at this ship, and is asked a little later */ var asks = low.Where(s => !decided(s)).ToArray();
-        bool stops = _stopsDying && (StopsForDying ?? ByHand <= 0) && _dyingStops < _screen.DyingStops && _clock - _dyingAt >= _screen.DyingTogetherMs / 1000f && asks.Length > 0; if (stops && (_left || _right || MenuUp)) return; // a hand in the middle of an order: as soon as the button is up
+        low = low.Where(s => decided(s) || _clock - told(s) >= Minds).ToArray(); if (low.Length == 0) return; /* an order from before that, a moment ago: the player is looking at this ship, and is asked a little later */ var asks = low.Where(s => !decided(s) && StillFor(s.Id) * 1000 >= _screen.DyingLostMs).ToArray(); // the others get their line of news and no stop: there is nothing left to decide
+        bool stops = _stopsDying && (StopsForDying ?? ByHand <= 0) && _dyingStops < _screen.DyingStops && _clock - _dyingAt >= _screen.DyingApartMs / 1000f && asks.Length > 0; if (stops && (_left || _right || MenuUp)) return; // a hand in the middle of an order: as soon as the button is up
         foreach (var s in low.Reverse()) { _third.Add(s.Id); Put(s.Id, DyingWords(s), true); } if (!stops) return;
         _dying = [.. asks.Select(s => s.Id)]; _dyingStops++; _dyingAt = _clock; _dyingSince = _real; _host.Paused = true; _stopFor = asks.Length > 1 ? $"{Few1(asks.Length)} of your ships are dying. " : $"Your {asks[0].Class.Name} is dying{(StillFor(asks[0].Id) is <= Tells1 and var secs ? $", {Math.Max(1, Mathf.RoundToInt(secs))} s left" : "")}. "; Choose(_dying); ShowDying();
     }
@@ -62,7 +62,8 @@ public partial class SpaceCommand
     void ShowDying()
     {
         var from = (_eye.Look, _eye.Across); float most = Math.Min(Math.Max(_screen.CameraWidest, from.Across), _eye.Whole.Across); var on = _dying.SelectMany(i => Tormentors(i)).Distinct().ToArray(); int one = _dying[0], worst = Worst(one); _panels = true;
-        var to = Meeting([.. _dying.Union(on)], from, most) ?? (worst >= 0 ? Meeting([one, worst], from, most) : null) ?? Meeting([one], from, most) ?? (_s.Ships[one].Flight.Place(_clock) with { Y = 0 }, Math.Min(from.Across, _screen.CameraWidest));
+        (Vector3 Look, float Across)? Shown(params int[] ships) => Meeting(ships, from, most, [.. _view.Ships.Where(s => Fires(s.Id) && !ships.Contains(s.Id)).Select(s => s.Id)]); // whoever else fires may stand outside, not under a panel
+        var to = Shown([.. _dying.Union(on)]) ?? (worst >= 0 ? Shown(one, worst) : null) ?? Shown(one) ?? (_s.Ships[one].Flight.Place(_clock) with { Y = 0 }, Math.Min(from.Across, _screen.CameraWidest));
         _panels = false; _restsAt = _mouse; _goal = null; _width = 0; if (to.Look != _eye.Look || to.Across != _eye.Across) _eye.Go(look: to.Look, across: to.Across);
     }
 
