@@ -187,7 +187,7 @@ void fragment() {
 #ifdef GLOW
 	float hot = v_form.w * mix(1.0, 0.45, smoothstep(0.28, 0.60, low)); hot *= hot * hot; v_sky += glow * hot + vec3(1.6, 0.95, 0.42) * glow.r * 0.60 * hot * hot; // dark red, and nearly white where a crack is deepest
 	vec3 on_line = ember_b - ember_a; on_line = ember_a + on_line * clamp(dot(v_form.xyz - ember_a, on_line) / max(dot(on_line, on_line), 1e-4), 0.0, 1.0); vec3 to = on_line - v_form.xyz; float away = length(to);
-	float near = ember_reach * ember_reach / (ember_reach * ember_reach + away * away); v_sky += c * ember_ink * near * near * (0.12 + max(dot(worn, to / max(away, 1e-3)), 0.0)) * mix(0.4, 1.0, crack);
+	float near = ember_reach * ember_reach / (ember_reach * ember_reach + away * away); float faces = dot(worn, to / max(away, 1e-3)); v_sky += c * ember_ink * near * near * (0.12 * smoothstep(-0.45, 0.10, faces) + max(faces, 0.0)) * mix(0.4, 1.0, crack); // the far side of the rock lies in the rock's own shade
 #endif
 	v_gas_dark = v_gas_lit = vec3(0.0); v_rest.y = 0.0; float under = gas_y + 1.7 - v_world.y;
 #ifdef STREWN
