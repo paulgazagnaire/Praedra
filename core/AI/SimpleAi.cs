@@ -311,7 +311,7 @@ public sealed partial class SimpleAi
         _mem = _h.AiMemoryFor(_side, _p.UseFog);
         // QA-144: every look-back below (NotesSince) must fit inside its kind's keep, or a loaded game reads fewer notes (AiKeepTests K1)
         _mem.KeepAtLeast(
-            battle: Math.Max(Math.Max(_p.LossMemoryDays, _p.RunnerMemoryDays), _p.CapitalAlarmDays), systemLost: _p.RetakeDays,
+            battle: new[] { _p.LossMemoryDays, _p.RunnerMemoryDays, _p.CapitalAlarmDays, _p.UseFog ? _p.ScoutRefusedDays(_side) : 0 /* SimpleAiFog.cs */ }.Max(), systemLost: _p.RetakeDays,
             bombardment: new[]
             {
                 _p.UseFog ? Math.Max(RecentBombardmentDays, _p.FogKillMemoryDays) : RecentBombardmentDays, // and with fog back to the last ground look (AiMemory.ForSave)
