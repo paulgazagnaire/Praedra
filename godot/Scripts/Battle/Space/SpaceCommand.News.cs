@@ -72,7 +72,7 @@ public partial class SpaceCommand
         int at = _news.FindLastIndex(n => n.Lost && !Yours(n.Ship) && _clock - n.At < 3); if (at < 0) return; if (_kill.Ship != _news[at].Ship || _kill.At != _news[at].At) { _kill = (_news[at].Ship, _news[at].Text, _news[at].At); _goOn.Clear(); } _goOn.RemoveAll(g => g.Ship == ship); _goOn.Add((ship, target, most));
         _news[at] = _news[at] with { Text = $"{_kill.Text}. {string.Join(" ", _goOn.GroupBy(g => g.Target).Select(g => $"{Listed(g.Select(q => q.Ship))} {(g.Count() == 1 ? "goes" : "go")} on to the {_log.Ships[g.Key].Class}{(g.Any(q => q.Most) ? _worst : "")}."))}" };
     }
-    readonly List<(int Ship, int From, int To, float At)> _turns = new();
+    readonly List<(int Ship, int From, int To, float At)> _turned = new();
     /// <summary>
     /// A ship leaves the enemy it took by itself for another one: it does not see it any more, or it is small and a big one has come. Said once for all that do it within three seconds; right after a kill
     /// the line that says who goes on where is put right instead. rule: m7-space-battle §9 (order 147)
@@ -80,9 +80,9 @@ public partial class SpaceCommand
     void TurnsTo(int ship, int from, int to)
     {
         if (_clock - _kill.At < 3 && _goOn.Exists(g => g.Ship == ship)) { GoesOn(ship, to, false); return; }
-        string Line() => $"{Listed(_turns.Select(t => t.Ship))} {(_turns.Count == 1 ? "has" : "have")} {(_view.Ship(from) == null ? $"lost sight of the {_log.Ships[from].Class}: on to" : $"left the {_log.Ships[from].Class} for")} the {_log.Ships[to].Class}.";
-        _turns.RemoveAll(t => _clock - t.At >= 3 || t.From != from || t.To != to); int at = _turns.Count == 0 ? -1 : _news.FindIndex(n => n.Text == Line());
-        _turns.Add((ship, from, to, _clock)); if (at >= 0) _news[at] = _news[at] with { Text = Line() }; else Put(ship, Line(), false);
+        string Line() => $"{Listed(_turned.Select(t => t.Ship))} {(_turned.Count == 1 ? "has" : "have")} {(_view.Ship(from) == null ? $"lost sight of the {_log.Ships[from].Class}: on to" : $"left the {_log.Ships[from].Class} for")} the {_log.Ships[to].Class}.";
+        _turned.RemoveAll(t => _clock - t.At >= 3 || t.From != from || t.To != to); int at = _turned.Count == 0 ? -1 : _news.FindIndex(n => n.Text == Line());
+        _turned.Add((ship, from, to, _clock)); if (at >= 0) _news[at] = _news[at] with { Text = Line() }; else Put(ship, Line(), false);
     }
     /// <summary>"The Mandate and the Writ", "The Rake and 2 Wasps", and one of several: "A Wasp".</summary>
     string Listed(IEnumerable<int> ships)
