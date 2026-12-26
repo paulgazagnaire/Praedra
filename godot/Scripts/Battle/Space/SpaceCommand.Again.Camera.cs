@@ -24,16 +24,19 @@ public partial class SpaceCommand
     {
         if (Filmed == null) return null; int now = _view.Tick; foreach (var d in _log.Deaths.OrderByDescending(d => _log.Ships[d.Ship].Length)) if (Counts(d.Ship) && d.At + SpaceWar.Burns(_log.Ships[d.Ship].Length) is var bursts && _clock > Math.Max(d.At, bursts - BlastSoon) && _clock < bursts + BlastShows) return new("breaks", d.Ship, -1, 1000);
         SpaceRerun.Moment? next = null; foreach (var m in _host.Rerun.Between(now, now + Foresees)) if (m.What == "first shells" || m.What == "breaks" && Counts(m.Ship) && Lives(m.Ship)) { next = m; break; }
-        if (next is not { } n) return null; bool near = n.With >= 0 && Lives(n.With) && Unit1(n.With).DistanceTo(Unit1(n.Ship)) < 4000; return new(n.What == "breaks" ? "dying" : n.What, n.Ship, near || n.What == "first shells" ? n.With : -1, 1000);
+        return next is not { } n ? null : n.What == "breaks" ? new("dying", n.Ship, -1, 1000) : new(n.What, n.Ship, n.With, 1000); // a ship that dies has the picture for itself
     }
+    /// <summary>It has to go there: it looks at something else, or at this ship from so far off that its end would be a spark.</summary>
+    bool Goes(Scene1 to) => _now1.Ship != to.Ship || to.With < 0 && _now1.With >= 0 && _eye.Wanted > Math.Max(900, _log.Ships[to.Ship].Length * 2.4f) * 1.6f;
     /// <summary>A wreck it has stayed with is told: whatever still burns there, it goes on.</summary>
     bool Told(Scene1 s) => Filmed != null && s.What == "breaks" && s.Ship != _now1.Ship && _told1.Contains(s.Ship);
-    void Tells(Scene1 was, float turn, int ship) { if (Filmed == null) return; if (was.What == "breaks") _told1.Add(was.Ship); _side1[ship] = turn; }
+    void Tells(Scene1 was, float turn, int ship) { if (Filmed == null) return; if (was.What == "breaks") _told1.Add(was.Ship); _side1[ship] = turn; _looked1 = ship; }
+    int _looked1 = -1; // the ship it has looked at last
 
     /// <summary>What speaks against looking from there, beside what every camera of a battle weighs: the same view again, and a great ship that the edge of the picture cuts in two.</summary>
     float Again1(Scene1 what, float turn, Lens lens, Vector3 look, float across, Vector2 size)
     {
-        if (Filmed == null) return 0; float cost = 0; if (_side1.TryGetValue(what.Ship, out float side) && Math.Abs(Mathf.Wrap(turn - side, -180, 180)) < SameSide) cost += 0.8f; else if (_films && Math.Abs(Mathf.Wrap(turn - _eye.Turn, -180, 180)) < HardlyMoves && look.DistanceTo(_eye.Look) < across * 0.5f) cost += 0.5f;
+        if (Filmed == null) return 0; float cost = 0; bool nearer = what.With < 0 && _looked1 == what.Ship; /* it only goes nearer to the ship it shows already */ if (nearer) { } else if (_side1.TryGetValue(what.Ship, out float side) && Math.Abs(Mathf.Wrap(turn - side, -180, 180)) < SameSide) cost += 0.8f; else if (_films && Math.Abs(Mathf.Wrap(turn - _eye.Turn, -180, 180)) < HardlyMoves && look.DistanceTo(_eye.Look) < across * 0.5f) cost += 0.5f;
         foreach (var s in _view.Ships)
         {
             if (s.Id == what.Ship || s.Id == what.With || !Great(s.Id)) continue; float r = _s.Ships[s.Id].Long * 0.5f / across * size.X; var p = lens.See(look, Unit1(s.Id)); bool some = p.X > -r && p.X < size.X + r && p.Y > -r && p.Y < size.Y + r, all = p.X > r && p.X < size.X - r && p.Y > r * 0.6f && p.Y < size.Y - r * 0.6f;
@@ -45,7 +48,7 @@ public partial class SpaceCommand
     /// <summary>How fast a film runs: as it was while somebody fires or a ship breaks, faster in the pauses, and much faster on a long march. It never changes at once.</summary>
     float FilmPace(float dt)
     {
-        int now = _view.Tick; var r = _host.Rerun; int quiet = r.Quiet(now); bool fights = quiet <= ShellSoon || r.Fires(now - ShellAgo, now) || _log.Deaths.Any(d => _clock < d.At + Math.Max(12, SpaceWar.Burns(_log.Ships[d.Ship].Length) + BlastShows)); float to = fights ? 1 : Math.Clamp(quiet / MarchTakes, FilmTurns, MarchTurns);
+        int now = _view.Tick; var r = _host.Rerun; int quiet = r.Quiet(now); bool fights = quiet <= ShellSoon || r.Fires(now - ShellAgo, now) || _log.Deaths.Any(d => _clock < d.At + SpaceWar.Burns(_log.Ships[d.Ship].Length) + BlastShows); float to = fights ? 1 : Math.Clamp(quiet / MarchTakes, FilmTurns, MarchTurns);
         return Mathf.MoveToward(_host.Speed, to, dt * (to < _host.Speed ? 3 : 1));
     }
 }
