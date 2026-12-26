@@ -29,6 +29,8 @@ public sealed class SpaceKit
     public Transform3D At = Transform3D.Identity;
     /// <summary>For a thing that is only ever seen from far away: a face narrower than this many metres is left out, unless it shines.</summary>
     public float Least;
+    /// <summary>How long a piece of a long face may be, in metres. A huge thing far away needs no pieces of 75 m: the 25 heads of the lifts on Charter's ring had 350,000 triangles of them.</summary>
+    public float Pieces = 75;
     public SpaceKit(int seed) => _rng = SpaceLook.Rng(seed);
     public float R() => (float)_rng();
     public float R(float a, float b) => a + (b - a) * (float)_rng();
@@ -42,12 +44,11 @@ public sealed class SpaceKit
     {
         a = At * a; b = At * b; c = At * c; d = At * d; to = At.Basis * to; var n = (b - a).Cross(c - a); if (n.LengthSquared() < 1e-6f) n = (c - a).Cross(d - a); float len = n.Length(); if (len < 1e-4f) return; n /= len; if (n.Dot(to) < 0) n = -n; else (b, d) = (d, b); // Godot's front faces run clockwise
         float wide = (a.DistanceTo(b) + d.DistanceTo(c)) / 2, high = (a.DistanceTo(d) + b.DistanceTo(c)) / 2; var size = worn ? new Vector2(wide, high) : new Vector2(1e4f, 1e4f); var off = worn ? Vector2.Zero : new Vector2(5e3f, 5e3f);
-        if (Math.Min(wide, high) < Least && p.Glow <= 0) return; float most = Least > 0 ? Most * 2 : Most;
+        if (Math.Min(wide, high) < Least && p.Glow <= 0) return; float most = Least > 0 ? Pieces * 2 : Pieces;
         int nx = (int)(wide / most) + 1, ny = (int)(high / most) + 1, k = _v.Count; // a long face is cut into pieces: light and dark are known at its corners only
         for (int y = 0; y <= ny; y++) for (int x = 0; x <= nx; x++) { float fx = x / (float)nx, fy = y / (float)ny; _v.Add(a.Lerp(b, fx).Lerp(d.Lerp(c, fx), fy)); _uv.Add(off + new Vector2(wide * fx, high * fy)); _n.Add(n); _c.Add(p.Colour); _uv2.Add(size); Mark(p); }
         for (int y = 0; y < ny; y++) for (int x = 0; x < nx; x++) { int q = k + y * (nx + 1) + x, r = q + nx + 1; _i.Add(q); _i.Add(q + 1); _i.Add(r + 1); _i.Add(q); _i.Add(r + 1); _i.Add(r); }
     }
-    const float Most = 75;
     /// <summary>A corner with a direction of its own (round things).</summary>
     int Corner(Vector3 a, Vector3 n, Vector2 uv, Vector2 size, Paint p) { _v.Add(At * a); _n.Add((At.Basis * n).Normalized()); _uv.Add(uv); _uv2.Add(size); _c.Add(p.Colour); Mark(p); return _v.Count - 1; }
     void Mark(Paint p) { byte B(float v) => (byte)Math.Clamp((int)(v * 255 + 0.5f), 0, 255); _x.Add(B(p.Rust)); _x.Add(B(p.Burnt)); _x.Add(B(p.Glow)); _x.Add((byte)((_part * 97 & 127) + (p.Plate > 0.5f ? 128 : 0))); }
@@ -184,6 +185,12 @@ public sealed class SpaceKit
     {
         var open = Openness(new byte[_v.Count * 4]); var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max); arrays[(int)Mesh.ArrayType.Vertex] = _v.ToArray(); arrays[(int)Mesh.ArrayType.Normal] = _n.ToArray(); var c = new Color[_v.Count]; for (int i = 0; i < c.Length; i++) c[i] = new Color(Math.Clamp(open[i] * 1.1f, 0, 1), 0.12f, 0, 0);
         arrays[(int)Mesh.ArrayType.Color] = c; arrays[(int)Mesh.ArrayType.Index] = _i.ToArray(); var m = new ArrayMesh(); m.Fill(Mesh.PrimitiveType.Triangles, arrays); return SpaceForm.Of(m, _v.ToArray(), _i.ToArray());
+    }
+
+    /// <summary>For a thing far away, which the eye always sees from the same side: leaves out the faces that look away from there.</summary>
+    public void Only(Vector3 toEye)
+    {
+        var all = _i.ToArray(); _i.Clear(); for (int q = 0; q < all.Length; q += 3) if (_n[all[q]].Dot(toEye) > -0.3f) { _i.Add(all[q]); _i.Add(all[q + 1]); _i.Add(all[q + 2]); }
     }
 
     /// <summary>The finished thing as a shape a place can put down (<see cref="SpaceBody"/>).</summary>

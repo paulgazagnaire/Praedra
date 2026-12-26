@@ -17,8 +17,9 @@ public partial class SpaceScene
 
     internal static float H(int a, int b = 0) { uint h = unchecked((uint)(a * 374761393 + b * 668265263)); h = unchecked((h ^ (h >> 13)) * 1274126177u); h ^= h >> 16; return (h & 0xffffff) / 16777216f; }
     internal static Vector3 HV(int a, int b) => new(H(a, b) - 0.5f, H(a, b + 101) - 0.5f, H(a, b + 202) - 0.5f);
-    /// <summary>0 before a, 1 after b, soft in between.</summary>
-    static float Soft(float a, float b, float x) => Mathf.SmoothStep(a, b, x);
+    /// <summary>0 before a, 1 after b, soft in between. A moment that has not come yet is infinite in a battle that is still being fought (a replay knows it already): then 0.
+    /// SmoothStep would give back that infinity, and a trail of smoke came out black and without an end.</summary>
+    static float Soft(float a, float b, float x) => Mathf.IsEqualApprox(a, b) ? x < a ? 0 : 1 : Mathf.SmoothStep(a, b, x);
     /// <summary>A curve through points (moment, value).</summary>
     internal static float Curve(float x, ReadOnlySpan<float> at, ReadOnlySpan<float> v)
     {

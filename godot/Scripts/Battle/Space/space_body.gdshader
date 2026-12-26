@@ -1,5 +1,5 @@
 // Something solid (SpaceBodies): stone, metal, rubble, ice, crust. Its light is worked out live; its shape, its grain and the picture of the field as the sun sees it come finished.
-// STREWN: far below, the deep swallows it. PLAIN: many small ones: one look at the grain, the sun once per corner. ICE: light goes in and comes out again. SHINE: it mirrors the sun. GLOW: it shines by itself where the shape says so. LAYERS: beds of stone show where it is broken.
+// STREWN: far below, the deep swallows it. PLAIN: many small ones: one look at the grain, the sun once per corner. ICE: light goes in and comes out again. SHINE: it mirrors the sun. GLOW: it shines by itself where the shape says so. LAYERS: beds of stone show where it is broken. SCAR: a piece of it that a shell has struck (SpaceScars).
 shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
@@ -22,6 +22,7 @@ uniform vec3 ember_ink = vec3(0.0);
 uniform float ember_reach = 0.3;
 uniform vec3 inside = vec3(0.10, 0.42, 0.44);
 uniform float layers = 0.0;       // metres
+uniform float sooty = 0.0;        // SCAR: 1: a mark is soot with a pale rim
 uniform float sun_strength = 4.8;
 uniform float fire_strength = 1.0;
 uniform float dot_size = 2.0;
@@ -30,6 +31,10 @@ uniform float fog_far = 0.0018;
 uniform float fog_from = 160.0;
 uniform float haze_from = 900.0;
 uniform float haze_gone = 9000.0;
+uniform vec4 flames[12]; // the engines of big ships that burn close by (SpaceBodies.Flames): where (units) and how far their light reaches
+uniform float burns[12];
+uniform int flame_n = 0;
+uniform float furrow = 0.0; // STREWN: 1: hulls push the stones aside (SpaceMap.Furrow)
 uniform vec3 fill_light = vec3(0.0); // from the side away from the sun (SunLook.Fill)
 uniform vec3 haze_ink = vec3(-1.0); // what the deep fades into where no gas lies over it; below 0: the gas's own dark
 
@@ -38,6 +43,9 @@ varying vec3 v_world;  // units
 varying vec4 v_kind;   // open, edge, thin, bed
 #ifdef GLOW
 varying vec4 v_form;   // its place in the shape's own measure, and how much it glows
+#endif
+#ifdef SCAR
+varying vec3 v_scar;   // from the middle of the scar, in its radius
 #endif
 varying flat mat3 v_turn;
 varying vec3 v_albedo;
@@ -51,16 +59,36 @@ vec3 fire_at(vec3 p, vec3 n) { // a burning ship lights the stone that faces it
 #ifdef NO_FIRE_LIGHT
 	return vec3(0.0);
 #else
-	return fire_on_wall(field_light(p.xz + n.xz * 5.0).rgb) * (fire_strength * (0.25 + 0.75 * clamp(0.75 - 0.5 * n.y, 0.0, 1.0)) * smoothstep(16.0, 2.0, p.y));
+	vec3 light = field_light(p.xz + n.xz * 5.0).rgb; float full = 0.25 + 0.75 * clamp(0.75 - 0.5 * n.y, 0.0, 1.0);
+	if (light.r > 0.004) { // the fire is where the light grows: what looks away from it stays dark, else the whole rock glows like a lamp
+		float here = field_light(p.xz).r; vec2 way = vec2(field_light(p.xz + vec2(5.0, 0.0)).r, field_light(p.xz + vec2(0.0, 5.0)).r) - here; float steep = length(way);
+		full = mix(full, 1.25 * clamp(dot(n, normalize(vec3(way.x, 0.35 * steep + 1e-5, way.y))) * 0.8 + 0.2, 0.0, 1.0), smoothstep(0.03, 0.15, steep / max(here, light.r)));
+	}
+	light = fire_on_wall(light) * (fire_strength * full * smoothstep(16.0, 2.0, p.y));
+	for (int i = 0; i < flame_n; i++) { // order 144: soft cold blue on the side that looks at the flame
+		vec3 to = flames[i].xyz - p; float on = clamp(1.0 - length(to) / flames[i].w, 0.0, 1.0); if (on > 0.0) light += vec3(0.08, 0.40, 1.0) * burns[i] * on * on * clamp(dot(n, normalize(to + vec3(0.0, flames[i].w * 0.3, 0.0))) * 0.8 + 0.2, 0.0, 1.0); // as from a little above: else the glow lies where nobody looks
+	}
+	return light;
 #endif
 }
 
 void vertex() {
 	vec3 s = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	v_turn = mat3(MODEL_MATRIX[0].xyz / s.x, MODEL_MATRIX[1].xyz / s.y, MODEL_MATRIX[2].xyz / s.z);
-	v_own = VERTEX * s + fract(MODEL_MATRIX[3].xyz * 0.00137) * 700.0;
+	v_own = VERTEX * s + fract(MODEL_MATRIX[3].xyz * 0.00137) * 700.0; mat3 had = v_turn;
+#ifdef STREWN
+	if (furrow > 0.0) { // a hull flew here: its road pushes the stone out to its side, rolling, and lets it drift back
+		vec2 at = MODEL_MATRIX[3].xz / UNIT; float far = field_dent(at).b * smoothstep(-10.0, -5.0, MODEL_MATRIX[3].y / UNIT);
+		if (far > 0.02) {
+			vec2 off = vec2(field_span / 1024.0 * 1.5, 0.0), up = vec2(field_dent(at + off.xy).b - field_dent(at - off.xy).b, field_dent(at + off.yx).b - field_dent(at - off.yx).b); vec3 way = -vec3(up.x, 0.0, up.y) / max(length(up), 1e-3);
+			float turn = min(far * UNIT / (length(s) * 0.6), 7.0), c = cos(turn), o = 1.0 - c, e = sin(turn); vec3 a = vec3(way.z, 0.0, -way.x); // it rolls about the level axis across its way
+			mat3 roll = mat3(vec3(o * a.x * a.x + c, -e * a.z, o * a.x * a.z), vec3(e * a.z, c, -e * a.x), vec3(o * a.x * a.z, e * a.x, o * a.z * a.z + c)); v_turn = roll * had;
+			vec3 lies = transpose(had) * v_turn * (VERTEX * s) + transpose(had) * (way * far * UNIT); NORMAL = normalize(transpose(had) * v_turn * (NORMAL / s) * s); VERTEX = lies / s;
+		}
+	}
+#endif
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / UNIT;
-	v_kind = COLOR; v_fire.rgb = fire_at(v_world, normalize(v_turn * (NORMAL / s)));
+	v_kind = COLOR; v_fire.rgb = fire_at(v_world, normalize(had * (NORMAL / s)));
 #ifdef PLAIN
 	v_fire.w = shade_at(v_world);
 #else
@@ -68,6 +96,9 @@ void vertex() {
 #endif
 #ifdef GLOW
 	v_form = vec4(VERTEX, UV.x);
+#endif
+#ifdef SCAR
+	v_scar = vec3(UV.y, UV2); VERTEX += NORMAL * 1.5 / s; // a hand's breadth over the stone it is cut from
 #endif
 }
 
@@ -92,11 +123,14 @@ float sun_at(vec3 p, vec3 n) {
 	if (min(at.x, at.y) < 1.0 || max(at.x, at.y) > size.x - 3.0) return 1.0;
 	float free = min(0.10 + 1.6 * shade_span / size.x * length(n.xz) * sun_dir.y / max(facing, 0.04), 3.0);
 	vec4 sees = step(textureGather(shade_top, (at + 1.0) / size) * shade_high, vec4(up + free));
-	return mix(mix(sees.w, sees.z, f.x), mix(sees.x, sees.y, f.x), f.y);
+	return mix(mix(sees.w, sees.z, f.x), mix(sees.x, sees.y, f.x), f.y) * under_clouds((u + 0.5) / size, up);
 #endif
 }
 
 void fragment() {
+#ifdef SCAR
+	if (dot(v_scar, v_scar) > 2.1) discard; // the stone round it is drawn already
+#endif
 	vec3 wide_n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz), n = wide_n * v_turn, w = abs(n); w *= w; w *= w; w /= w.x + w.y + w.z;
 #ifdef PLAIN
 	vec4 g = texture(grain, (v_own.xz + v_own.y * vec2(0.71, -0.53)) / tile); vec3 slope = vec3((g.r - 0.502) * 2.0, 0.0, (g.g - 0.502) * 2.0); float low = g.b, tone = g.a; // from aslant: nobody sees it on a pebble
@@ -121,6 +155,21 @@ void fragment() {
 	c = mix(c, tone_dust * (0.8 + 0.4 * tone), (1.0 - 0.85 * swept) * dusty * smoothstep(0.45, 0.95, wn.y) * smoothstep(0.35, 0.75, v_kind.r) * smoothstep(0.75, 0.40, low)); // dust lies on what is flat and open
 	c *= mix(0.42, 1.0, crack) * mix(0.55, 1.0, open);
 	c += tone_pale * edge_light * v_kind.g * smoothstep(0.45, 0.75, low) * 0.6;
+#ifdef SCAR
+	float off = length(v_scar); vec3 out_of = v_scar / max(off, 0.05); // a pit with torn sides, bare stone round it, and splashes of dust that run out, some far
+	vec2 torn = texture(grain, v_scar.xz * 0.41 + v_scar.y * 0.29 + v_own.zx * 0.0013).ba, ray = texture(grain, out_of.xz * 0.23 + out_of.y * 0.31).ab;
+	float r = off * (0.60 + 0.85 * torn.x) + 0.30 * (0.5 - torn.y), bare = 1.0 - smoothstep(0.42 + 0.10 * sooty, 0.52 + 0.45 * sooty + (0.85 - 0.35 * sooty) * smoothstep(0.42, 0.70, ray.x), r + smoothstep(1.0, 1.4, length(v_scar)) * 2.0), pit = 1.0 - smoothstep(0.17, 0.27, r);
+#ifdef ICE
+	c = mix(c, inside * (0.07 + 0.12 * tone), bare * 0.9) * (1.0 - 0.55 * pit); // the snow is gone: clear dark ice
+#else
+	c = mix(c, max(dot(tone_pale, vec3(0.3, 0.6, 0.1)) * 2.25, 0.36) * vec3(1.04, 1.0, 0.94) * (0.65 + 0.7 * tone)
+#ifdef LAYERS
+		* mix(0.40, 1.0, smoothstep(10.5, 18.8, bed)) // deep down it is dark right through
+#endif
+		* mix(vec3(1.0), vec3(0.10, 0.095, 0.092) + 0.30 * smoothstep(0.66, 0.40, r) * smoothstep(0.24, 0.31, r) * smoothstep(0.60, 0.74, ray.x) * smoothstep(0.40, 0.65, torn.x), sooty), bare * 0.92) * (1.0 - 0.62 * pit);
+#endif
+	wn = normalize(wn + out_of * (0.7 * smoothstep(0.70, 0.50, r) * smoothstep(0.28, 0.42, r) - 1.3 * smoothstep(0.34, 0.24, r) * smoothstep(0.03, 0.12, off)));
+#endif
 	v_albedo = c; v_rest.z = v_kind.b;
 #ifdef PLAIN
 	v_rest.x = v_fire.w;
@@ -130,7 +179,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	float shut = open * mix(0.6, 1.0, crack); vec3 sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) + fill_light * pow(max(dot(wn, normalize(vec3(-sun_dir.x, 0.30, -sun_dir.z))), 0.0), 1.4);
 	v_sky = sky * shut * clamp(1.0 + 1.3 * dot(wn - wide_n, sun_dir), 0.4, 2.0); // the haze on the sun's side glows a little: it draws the folds of the dark side
-	v_sky += v_fire.rgb * mix(0.5, 1.0, shut);
+	v_sky += burnt_out(v_albedo * v_fire.rgb * mix(0.5, 1.0, shut)) / max(v_albedo, vec3(0.001));
 	v_sky *= c;
 #ifdef ICE
 	v_sky += inside * (sky * 0.55 * (0.35 + 0.65 * v_rest.z) + sun_colour * sun_strength * 0.050 * v_rest.z * (0.35 + 0.65 * v_rest.x)) * mix(0.35, 1.0, crack) * (1.0 - 0.5 * swept); // light that wanders about in it
@@ -138,7 +187,7 @@ void fragment() {
 #ifdef GLOW
 	float hot = v_form.w * mix(1.0, 0.45, smoothstep(0.28, 0.60, low)); hot *= hot * hot; v_sky += glow * hot + vec3(1.6, 0.95, 0.42) * glow.r * 0.60 * hot * hot; // dark red, and nearly white where a crack is deepest
 	vec3 on_line = ember_b - ember_a; on_line = ember_a + on_line * clamp(dot(v_form.xyz - ember_a, on_line) / max(dot(on_line, on_line), 1e-4), 0.0, 1.0); vec3 to = on_line - v_form.xyz; float away = length(to);
-	float near = ember_reach * ember_reach / (ember_reach * ember_reach + away * away); v_sky += c * ember_ink * near * near * (0.12 + max(dot(worn, to / max(away, 1e-3)), 0.0)) * mix(0.4, 1.0, crack);
+	float near = ember_reach * ember_reach / (ember_reach * ember_reach + away * away); float faces = dot(worn, to / max(away, 1e-3)); v_sky += c * ember_ink * near * near * (0.12 * smoothstep(-0.45, 0.10, faces) + max(faces, 0.0)) * mix(0.4, 1.0, crack); // the far side of the rock lies in the rock's own shade
 #endif
 	v_gas_dark = v_gas_lit = vec3(0.0); v_rest.y = 0.0; float under = gas_y + 1.7 - v_world.y;
 #ifdef STREWN
@@ -177,6 +226,6 @@ void light() {
 #endif
 		DIFFUSE_LIGHT += stored(mix(c, g, v_rest.y));
 	} else {
-		DIFFUSE_LIGHT += stored_on(v_albedo * LIGHT_COLOR * (1.5 * lamp_falls(ATTENUATION) * clamp(dot(NORMAL, LIGHT) * 0.85 + 0.15, 0.0, 1.0) / PI), vec3(0.022));
+		DIFFUSE_LIGHT += stored_on(burnt_out(v_albedo * lamp_on_stone(LIGHT_COLOR) * (1.5 * lamp_falls(ATTENUATION) * clamp(dot(NORMAL, LIGHT) * 0.85 + 0.15, 0.0, 1.0) / PI)), vec3(0.022));
 	}
 }

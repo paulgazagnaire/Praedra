@@ -23,7 +23,7 @@ public partial class SpaceCommand
     IEnumerable<Can> WingButtons()
     {
         var all = Wings(); if (all.Length == 0) yield break; bool ready = all.Any(f => !GoesOut(f)), any = all.Any(GoesOut); int coming = all.Count(f => IsOut(f) && f.Order?.Kind == Rules.SpaceOrderKind.Recall), leaving = all.Count(f => !IsOut(f) && GoesOut(f));
-        yield return new(any && !ready ? "Come home" : "Launch", Key.L, any && !ready ? SpaceIcons.Home : SpaceIcons.Launch, On: any, Works: coming > 0 ? 1 - coming / (float)all.Length : leaving > 0 ? Math.Max(0.12f, 1 - leaving / (float)all.Length) : -1, Own: true); // until the last one is out, or in
+        yield return new(any && !ready ? "Come home" : "Launch", Key.L, any && !ready ? SpaceIcons.Home : SpaceIcons.Launch, On: any && !ready, Works: coming > 0 ? 1 - coming / (float)all.Length : leaving > 0 ? Math.Max(0.12f, 1 - leaving / (float)all.Length) : -1, Own: true); // until the last one is out, or in
         yield return new("Strike", Key.K, SpaceIcons.Strike, On: _strikes, Works: StruckBy(all) >= 0 ? 1 : -1, Own: true);
     }
     readonly Dictionary<int, int> _shut = new(); const int ShutTicks = 30; // by carrier: since when squadrons that were told to come out are aboard and none does
@@ -40,7 +40,7 @@ public partial class SpaceCommand
 
     void LaunchOrHome()
     {
-        var all = Wings(); if (all.Length == 0) { Refuse(_chosen.Count == 0 ? "Choose a ship first" : "It carries no squadrons", Pointer); return; } bool launch = all.Any(f => !GoesOut(f));
+        var all = Wings(); if (all.Length == 0) { Refuse(_chosen.Count == 0 ? "Choose a ship first" : "It carries no squadrons", Pointer); return; } bool launch = all.Any(f => !GoesOut(f)); Told(launch ? "come out" : "coming home");
         foreach (int i in _chosen.Where(i => Wing(i).Any())) { _winged[i] = (launch, _view.Tick); Send(launch ? Rules.SpaceOrder.Launch(i) : Rules.SpaceOrder.Recall(i)); } Sent();
     }
     /// <summary>At the ship that their carrier attacks; without one the next click says where.</summary>
@@ -59,15 +59,20 @@ public partial class SpaceCommand
     /// <summary>What this ship attacks, as far as anybody sees it; -1: nothing.</summary>
     int ShipsAim(int ship) => OrderOf(ship) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null ? o.Target : -1;
     readonly Dictionary<int, float> _struck = new(); // when the squadrons of each carrier were last sent at somebody
-    void StrikeAt(int on) { foreach (int i in _chosen) _struck[i] = _real; foreach (var f in Wings()) Send(Rules.SpaceOrder.Attack(f.Id, on)); _rings.Add((default, _real, true, on)); foreach (int i in _chosen.Where(i => Wing(i).Any())) _winged[i] = (true, _view.Tick); Sent(); }
+    readonly Dictionary<int, float> _toldWing = new(); /* the same for any order they got */ readonly Dictionary<int, (string Words, int Tick)> _wingNews = new(); const float WingTells = 4; // seconds; by carrier: what its squadrons have been told in this tick, not in the battle's view yet
+    /// <summary>The line in the list answers in the moment of the click, also while the battle stands.</summary>
+    void Told(string words) { foreach (int i in _chosen) if (Wing(i).Count() is > 0 and int n) { _toldWing[i] = _real; _wingNews[i] = (Do1(n, words), _view.Tick); } }
+    /// <summary>"6 go for the Rake", "1 goes for the Rake".</summary>
+    static string Do1(int n, string words) { int verb = words.IndexOf(' '); return $"{n} {(n != 1 || verb < 0 ? words : (words[..verb] is "go" ? "goes" : words[..verb] is "come" or "wait" ? words[..verb] + "s" : words[..verb]) + words[verb..])}"; }
+    void StrikeAt(int on) { Told($"go for the {_log.Units[on].Class}"); foreach (int i in _chosen) _struck[i] = _real; foreach (var f in Wings()) Send(Rules.SpaceOrder.Attack(f.Id, on)); _rings.Add((default, _real, true, on)); foreach (int i in _chosen.Where(i => Wing(i).Any())) _winged[i] = (true, _view.Tick); Sent(); }
     /// <summary>A click while the squadrons wait for a word.</summary>
     void TakeStrike(int on, Vector2 at)
     {
-        if (on >= 0 && !Mine(on)) { StrikeAt(on); return; } var all = Wings(); if (on >= 0) { foreach (var f in all) Send(Rules.SpaceOrder.Escort(f.Id, on)); _rings.Add((default, _real, false, on)); }
-        else { var to = Ground(at); var mm = SpaceLog.Mm(to); foreach (var f in all) Send(Rules.SpaceOrder.Move(f.Id, mm)); _rings.Add((to, _real, false, -1)); } foreach (int i in _chosen.Where(i => Wing(i).Any())) _winged[i] = (true, _view.Tick); Sent();
+        if (on >= 0 && !Mine(on)) { StrikeAt(on); return; } var all = Wings(); if (on >= 0) { Told($"go to guard the {_log.Ships[on].Class}"); foreach (var f in all) Send(Rules.SpaceOrder.Escort(f.Id, on)); _rings.Add((default, _real, false, on)); }
+        else { Told("go there"); var to = Ground(at); var mm = SpaceLog.Mm(to); foreach (var f in all) Send(Rules.SpaceOrder.Move(f.Id, mm)); _rings.Add((to, _real, false, -1)); } foreach (int i in _chosen.Where(i => Wing(i).Any())) _winged[i] = (true, _view.Tick); Sent();
     }
     void Send(Rules.SpaceOrder o) { if (Watching) return; _host.Give(o); Given++; }
-    void Sent() { _ordered = true; _backing = _turns = _holds = _strikes = false; _gaveAt = _real; Restores(true); }
+    void Sent() { _ordered = true; _backing = _turns = _holds = _strikes = false; _barUntil = -99; _gaveAt = _real; Restores(true); }
 
     // ---------------------------------------------------------------- in words
 
@@ -86,7 +91,7 @@ public partial class SpaceCommand
         }
         return name + ".";
     }
-    string TorpedoWord(int on) => Wings() is var all1 && !all1.Any(f => f.Torpedoes > 0) || _view.Ship(on) is not { } foe ? "" : foe.Shield > 0 ? all1.Any(f => f.GoesIn && f.Order?.Target == on) ? ", shield or not" : "; they wait until its shield is down" : "; its shield is down: torpedoes now";
+    string TorpedoWord(int on) => Wings() is var all1 && !all1.Any(f => f.Torpedoes > 0) || _view.Ship(on) is not { } foe ? "" : foe.Uncovered ? "; nobody covers it: torpedoes now" : foe.Shield > 0 ? all1.Any(f => f.GoesIn && f.Order?.Target == on) ? ", shield or not" : "; they wait until its shield is down" : "; its shield is down: torpedoes now";
 
     /// <summary>At the pointer, while the squadrons wait for a word.</summary>
     /// <summary>How many enemies in sight can fire their CIWS at squadrons that fly at this one: itself and whoever stands beside it.</summary>
@@ -94,15 +99,18 @@ public partial class SpaceCommand
     (string, string, bool)? OnStrike()
     {
         int on = _edgeOver >= 0 ? _edgeOver : _under; if (on < 0) return ("Circle here", "or click an enemy", false); if (Mine(on)) return ("Guard", $"the {_log.Ships[on].Class}", false); if (_shown?.Strikes is not { } s || s.On != on || s.List.Count == 0) return ("Strike", $"the {_log.Ships[on].Class}", false);
-        if (Wings().Any(f => f.Waits && f.Order?.Target == on)) return ("Go in now", "shield or not", false); if (s.List.Any(q => q.Now)) return ("Strike", "torpedoes now", false); if (s.List.All(q => q.Glances && (q.Empty || !Wings().Any(f => f.Class.Name == q.Class && f.Torpedoes > 0)))) return ("Strike", "no torpedoes: no harm to it", true); if (Guards(on) is > 1 and int guns) return ("Strike", $"{guns} ships guard it with CIWS", true); int lives = s.List.Where(q => q.LivesTicks >= 0).Select(q => q.LivesTicks).DefaultIfEmpty(-1).Min();
+        if (Wings().Any(f => f.Waits && f.Order?.Target == on)) return ("Go in now", "shield or not", false); if (s.List.Any(q => q.Now)) return ("Strike", _view.Ship(on)?.Uncovered == true ? "nobody covers it: torpedoes now" : "torpedoes now", false); if (s.List.All(q => q.Glances && (q.Empty || !Wings().Any(f => f.Class.Name == q.Class && f.Torpedoes > 0)))) return ("Strike", "no torpedoes: no harm to it", true); if (Guards(on) is > 1 and int guns) return ("Strike", $"{guns} ships guard it with CIWS", true); int lives = s.List.Where(q => q.LivesTicks >= 0).Select(q => q.LivesTicks).DefaultIfEmpty(-1).Min();
         if (s.List.Any(q => q.ShieldUp)) return ("Strike", "they wait for its shield", false); return lives is >= 0 and < 80 ? ("Strike", $"its CIWS kills in {(lives + 9) / 10} s", true) : ("Strike", "with guns", false);
     }
 
     /// <summary>What the squadrons of a ship do, for its line in the list; null: they are all aboard and ready.</summary>
     string WingDoes(int ship)
     {
-        var all = Wing(ship).ToArray(); if (all.Length == 0) return null; int outside = all.Count(IsOut), arms = all.Count(f => f.State == Rules.FighterState.Rearming); int on = StruckBy(all); if (outside == 0) return arms > 0 ? $"{arms} rearm" : null; int back = all.Count(f => IsOut(f) && f.Order?.Kind == Rules.SpaceOrderKind.Recall); if (back == outside) return $"{back} coming home" + (arms > 0 ? $", {arms} rearm" : ""); return $"{outside} out" + (WaitAt(all) is >= 0 and int shut ? $", wait for the {_log.Ships[shut].Class}'s shield" : on < 0 ? "" : on < _log.Ships.Length ? $" at the {_log.Ships[on].Class}" : " at squadrons") + (arms > 0 ? $", {arms} rearm" : "");
+        var all = Wing(ship).ToArray(); if (all.Length == 0) return null; if (_wingNews.TryGetValue(ship, out var said) && said.Tick >= _view.Tick) return said.Words; int outside = all.Count(IsOut), arms = all.Count(f => f.State == Rules.FighterState.Rearming); int on = StruckBy(all), leaving = all.Count(f => f.Leaves && f.State == Rules.FighterState.Aboard); if (outside + leaving == 0) return arms > 0 ? $"{arms} rearm" : null; int back = all.Count(f => IsOut(f) && f.Order?.Kind == Rules.SpaceOrderKind.Recall); if (back == outside && leaving == 0) return $"{back} coming home" + (arms > 0 ? $", {arms} rearm" : ""); int n = outside + leaving; return (WaitAt(all) is >= 0 and int shut ? Do1(n, $"wait for the {_log.Ships[shut].Class}'s shield") : on < 0 ? leaving == 0 ? $"{n} out" : outside == 0 ? Do1(n, "come out") : $"{outside} of {n} out" : on < _log.Ships.Length ? $"{n} at the {_log.Ships[on].Class}" : $"{n} at squadrons") + (arms > 0 ? $", {arms} rearm" : "");
     }
+
+    /// <summary>The same in as few words as there are, for a ship that has something to tell itself.</summary>
+    string WingBrief(int ship) { var all = Wing(ship).ToArray(); int n = all.Count(IsOut), on = StruckBy(all); return n == 0 || on < 0 ? null : on >= _log.Ships.Length ? $"{n} out" : WaitAt(all) >= 0 ? Do1(n, $"wait at the {_log.Ships[on].Class}") : $"{n} at the {_log.Ships[on].Class}"; }
 
     /// <summary>One mark for every squadron a ship came with: bright while it is out, amber while it takes new torpedoes aboard, a dot when it is lost. A bomber that has its torpedoes is a point taller.</summary>
     void WingMarks(SpacePane p, int ship, float x, float y, float room)
@@ -119,12 +127,21 @@ public partial class SpaceCommand
     /// <summary>Every tick: the shield they waited for is down, and they go in.</summary>
     void TellWaits()
     {
+        TellOpen();
         foreach (int c in _view.Fighters.Where(f => f.Side == Side && f.Carrier >= 0).Select(f => f.Carrier).Distinct().ToArray())
         {
             var wing = Wing(c).ToArray(); int on = WaitAt(wing); if (_shutBy.TryGetValue(c, out int was) && on < 0 && _view.Ship(was) != null && wing.Where(f => !f.Waits && !f.GoesIn && f.Order is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == was).ToArray() is { Length: > 0 } go) Put(was, $"The {_log.Ships[was].Class}'s shield is down: {Counts1(go)} go{(go.Length == 1 ? "es" : "")} in.", false);
             if (on >= 0) _shutBy[c] = on; else _shutBy.Remove(c);
         }
     }
+
+    readonly Dictionary<int, float> _openAt = new(); // by own ship: when the player was told last that nobody covers it
+    /// <summary>Enemy squadrons fly, and one of the player's troop ships has just left the last ring: they fly in under its shield. rule: m7-space-battle §14.16</summary>
+    void TellOpen()
+    {
+        if (!_metCraft) return; foreach (var s in _view.Ships) if (s.Side == Side && s.Uncovered) { if (!_openAt.ContainsKey(s.Id)) Put(s.Id, $"Nobody covers your {s.Class.Name}: squadrons fly in under its shield. A ship with CIWS must stay beside it.", false); _openAt[s.Id] = _clock; } else if (_openAt.TryGetValue(s.Id, out float at) && _clock - at > OpenAgain) _openAt.Remove(s.Id);
+    }
+    const float OpenAgain = 20; // it must have been covered for so long before the player is told again
 
     bool _metCraft; readonly Dictionary<int, float> _lostCraft = new(); // the player has been told that the enemy has squadrons; by carrier, when a lost squadron was told last
     void TellCraft(Rules.SpaceEvent e)

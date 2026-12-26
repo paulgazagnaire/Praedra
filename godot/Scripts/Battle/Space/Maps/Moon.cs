@@ -12,11 +12,13 @@ public sealed class Moon : SpaceMap
     public override string Id => "moon";
     public override string Title => "The Broken Moon";
     public override string Words => "Through the canyon is short, and a trap.";
-    public override SunLook Sun => new() { From = 312, Up = 24, Colour = new(1.0f, 0.955f, 0.90f), Strength = 1.6f, Above = new(0.050f, 0.050f, 0.066f), Below = new(0.060f, 0.044f, 0.054f) };
+    public override SunLook Sun => new() { From = 312, Up = 24, Colour = new(1.0f, 0.955f, 0.90f), Strength = 1.6f, Above = new(0.050f, 0.050f, 0.066f), Below = new(0.034f, 0.030f, 0.042f), Fill = new(0.105f, 0.108f, 0.150f) }; // Fill: the planet's lit land
     public override GasLook Gas => new() { Deep = new(0.0030f, 0.0030f, 0.0044f), Middle = new(0.022f, 0.022f, 0.029f), Bright = new(0.120f, 0.112f, 0.128f), Open = 0.93f, Banks = 0.70f, Shore = 0.20f, Fade = 0.0052f, Low = 420, Amount = 0.26f, Seed = 5, Veils = 0.12f, VeilColour = new(0.032f, 0.026f, 0.040f) };
 
     static readonly BodyLook Crust = BodyLook.Of(BodyStuff.Crust) with { Glow = new Vector3(2.4f, 0.17f, 0.070f), Dark = new(0.058f, 0.052f, 0.056f), Pale = new(0.20f, 0.18f, 0.172f), Dust = new(0.17f, 0.155f, 0.15f) };
     static readonly BodyLook Burst = Crust with { Ember = (new Vector3(0.20f, -0.10f, -0.75f), new Vector3(0.20f, -0.10f, 0.75f), new Vector3(28, 2.1f, 1.05f), 0.36f) };
+
+    public override (Vector3 Ink, Vector3 From) Faint => (new(0.20f, 0.25f, 0.30f), new(-0.3f, -0.5f, 0.8f)); // from the planet's lit land under the field, towards the player
 
     public override void Sky(SpaceSky sky)
     {

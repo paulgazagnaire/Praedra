@@ -168,7 +168,7 @@ public partial class SpaceBefore
 
     void Enemy(float y)
     {
-        float left = Size.X - Edge - RightWide; int mine = _now.Mine.Worth(_data), theirs = _now.Theirs.Worth(_data); Push("fair", "Another fair enemy", new Rect2(left, y, 156, 30), false, Fair); if (mine == 0 || theirs == 0) return; var (words, warn) = Odds(mine, theirs); if (_now.Watch) (words, warn) = (!words.Contains("stronger") && !words.Contains("strong") ? words : $"The {((theirs > mine) == (_now.Side == 0) ? "Collective" : "Hand")} is stronger.", false); if (Bites(_now) is { } none) (words, warn) = none; Put(words, Math.Min(left + 170, left + RightWide - Wide(words)), y + 5, warn ? Ui.Warn : Look.Muted);
+        float left = Size.X - Edge - RightWide; int mine = Strength(_now.Side), theirs = Strength(1 - _now.Side); Push("fair", "Another fair enemy", new Rect2(left, y, 156, 30), false, Fair); if (mine == 0 || theirs == 0) return; var (words, warn) = Odds(mine, theirs); if (_now.Watch) (words, warn) = (!words.Contains("stronger") && !words.Contains("strong") ? words : $"The {((theirs > mine) == (_now.Side == 0) ? "Collective" : "Hand")} is stronger.", false); if (Bites(_now) is { } none) (words, warn) = none; Put(words, Math.Min(left + 170, left + RightWide - Wide(words)), y + 5, warn ? Ui.Warn : Look.Muted);
     }
     (SpaceChoice Of, (string, bool)? Says) _bites;
     /// <summary>Somebody here has nothing that breaks a shield: then it is no question of who is stronger (QA-215). Null: everybody can hurt somebody. Worked out once for each choice.</summary>
@@ -180,7 +180,7 @@ public partial class SpaceBefore
     /// <summary>What the difference means, in words: within a tenth it is even.</summary>
     public static (string Words, bool Warn) Odds(int mine, int theirs)
     {
-        bool they = theirs > mine; float more = they ? (float)theirs / mine : (float)mine / theirs; string who = they ? "They are" : "You are"; return more <= 1.1f ? ("An even fight.", false) : ((more < 1.2f ? $"{who} a little stronger." : more < 1.38f ? $"{who} a quarter stronger." : more < 1.75f ? $"{who} half as strong again." : more < 2.5f ? $"{who} twice as strong." : $"{who} far stronger."), they);
+        bool they = theirs > mine; float more = they ? (float)theirs / mine : (float)mine / theirs; string who = they ? "They are" : "You are"; return more <= 1.1f ? ("An even fight.", false) : ((more < 1.2f ? $"{who} a little stronger." : more < 1.38f ? $"{who} a quarter stronger." : more < 1.75f ? $"{who} much stronger." : more < 2.5f ? $"{who} twice as strong." : $"{who} far stronger."), they);
     }
 
     // ---------------------------------------------------------------- below: who, how, how hard

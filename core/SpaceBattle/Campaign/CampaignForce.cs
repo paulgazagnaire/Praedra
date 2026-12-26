@@ -105,7 +105,8 @@ public sealed record CampaignOutcome(int Seconds, ValueList<UnitAfter> Units)
             if (a.Left && !force.Trapped[(int)u.Side]) { u.Alive = false; u.Left = true; }
         }
         steps = steps.Cast<UnitDestroyedStep>().OrderBy(s => s.Second).ThenBy(s => s.Unit.Index).Cast<BattleStep>().ToList();
-        bool Stays(Side s) => force.Units.Any(u => u.IsCapital && u.Side == s && u.Alive);
+        // squadrons that came without a ship hold it themselves. rule: m7-campaign-battles §What is a battle
+        bool Stays(Side s) { bool ships = force.Units.Any(u => u.IsCapital && u.Side == s); return force.Units.Any(u => u.IsCapital == ships && u.Side == s && u.Alive); }
         bool Went(Side s) => force.Units.Any(u => u.IsCapital && u.Side == s && u.Left);
         foreach (var s in new[] { Side.Collective, Side.Hand })
             if (Went(s)) steps.Add(Stays(s) ? new ElusiveLeftStep(s, Seconds) : new SideRetreatedStep(s, Seconds));

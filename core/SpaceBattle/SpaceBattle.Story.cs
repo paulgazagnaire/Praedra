@@ -21,7 +21,7 @@ public sealed record SpaceStory(StoryKind Kind, int Own, int Enemy, long Worth, 
     /// <summary>Ignored: the first and the last hit in the time in which nobody fired at it. Together and Swarmed: from the first hit to the end. Swept: when the first one was gone.</summary>
     public int From { get; init; }
     public int To { get; init; }
-    /// <summary>Ignored: how much of the damage to <see cref="Own"/> was the work of this enemy, in the whole battle. Swarmed: at how many enemies this side fired meanwhile.</summary>
+    /// <summary>Ignored: how much of the damage to <see cref="Own"/> was the work of this enemy, in the whole battle. Swarmed: at how many enemies the big ships of this side aimed meanwhile.</summary>
     public int Share { get; init; }
     /// <summary>Alone: the nearest big friend, or the nearest of all, and how far away it was. Kept: the big friend. Struck and Bombed: who broke the shield, -1 = nobody of theirs.</summary>
     public int Friend { get; init; } = -1;
@@ -55,15 +55,29 @@ public sealed partial class SpaceBattle
     private readonly List<(int Tick, int By, int At)> _engineHits = new();
     private readonly List<(int Tick, int At, long Hull)> _swept = new();
     private readonly SortedDictionary<int, List<int>> _shotAt = new();          // by ship: the ticks in which somebody fired at it
+    private readonly SortedDictionary<int, List<int>> _aimedAt = new();         // the same, only what a big ship meant to hit
     private readonly SortedDictionary<int, int> _prey = new(), _shieldBy = new(); // by unit: at whom it fired last; by ship: who broke its shield last
 
-    private void NoteShot(SpaceShip by, SpaceShip t)
+    private void NoteShot(SpaceShip by, SpaceShip t, GunKind gun)
     {
         _prey[by.Id] = t.Id;
         if (t.Squadron != null) return;
-        if (!_shotAt.TryGetValue(t.Id, out var at)) _shotAt[t.Id] = at = new();
-        if (at.Count == 0 || at[^1] != Tick) at.Add(Tick);
+        Note(_shotAt);
+        if (Aims(by, t, gun)) Note(_aimedAt);
+
+        void Note(SortedDictionary<int, List<int>> shots)
+        {
+            if (!shots.TryGetValue(t.Id, out var at)) shots[t.Id] = at = new();
+            if (at.Count == 0 || at[^1] != Tick) at.Add(Tick);
+        }
     }
+
+    /// <summary>
+    /// A big ship means to hit this one: the target of its attack, or without an attack whoever its main guns fire at. What the other guns and the CIWS take on the way is no choice of anybody's,
+    /// and small ships break no shield. rule: m7-space-battle §15.7 (Swarmed)
+    /// </summary>
+    private static bool Aims(SpaceShip by, SpaceShip t, GunKind gun) =>
+        by.Squadron == null && !by.Class.Small && (by.Order is { Kind: SpaceOrderKind.Attack } o ? o.Target == t.Id : gun != GunKind.Ciws);
 
     private void NoteBlow(SpaceShip by, SpaceShip t, long hull)
     {
@@ -162,7 +176,7 @@ public sealed partial class SpaceBattle
 
     /// <summary>Work for nothing, measured by what it would have done to a ship that has only a hull and a shield.</summary>
     private IEnumerable<SpaceStory> CameBack(int side) => _mended.Where(m => _units[m.Key] is { Squadron: null } e && e.Side != side)
-        .Select(m => new SpaceStory(StoryKind.CameBack, _shieldBy[m.Key], m.Key, m.Value.Milli * 1000 * _units[m.Key].Class.Cost / (_units[m.Key].Class.HullMilli + _units[m.Key].Class.ShieldMilli), 0) { Count = m.Value.Times });
+        .Select(m => new SpaceStory(StoryKind.CameBack, Ship(_shieldBy[m.Key]), m.Key, m.Value.Milli * 1000 * _units[m.Key].Class.Cost / (_units[m.Key].Class.HullMilli + _units[m.Key].Class.ShieldMilli), 0) { Count = m.Value.Times });
 
     private IEnumerable<SpaceStory> Together(int side)
     {
@@ -178,10 +192,10 @@ public sealed partial class SpaceBattle
     private IEnumerable<SpaceStory> Swept(int side) => _swept.Where(s => _units[s.At].Side == side).GroupBy(_ => side)
         .Select(g => new SpaceStory(StoryKind.Swept, g.MaxBy(s => _units[s.At].Class.Cost).At, -1, g.Sum(s => Worth(s.At, s.Hull)), 0) { From = g.Min(s => s.Tick), Count = g.Count() });
 
-    /// <summary>The same against this side, with the number of enemies it fired at in that time.</summary>
+    /// <summary>The same against this side, with the number of enemies its big ships aimed at in that time.</summary>
     private IEnumerable<SpaceStory> Swarmed(int side) => Together(1 - side).Select(s => s with
     {
-        Kind = StoryKind.Swarmed, Own = s.Enemy, Enemy = s.Own, Worth = s.Worth * TheirsPercent / 100, Share = _shotAt.Count(a => _ships[a.Key].Side != side && a.Value.Any(t => t >= s.From && t <= s.To)),
+        Kind = StoryKind.Swarmed, Own = s.Enemy, Enemy = s.Own, Worth = s.Worth * TheirsPercent / 100, Share = _aimedAt.Count(a => _ships[a.Key].Side != side && a.Value.Any(t => t >= s.From && t <= s.To)),
     });
 
     private IEnumerable<SpaceStory> Kept(int side) => _blows.Where(b => _units[b.By] is { Squadron: null } s && s.Side == side && s.Class.Small && _units[b.At] is var e && (e.Squadron != null || e.Class.Small) && b.Prey >= 0 && b.Prey < _ships.Length && !_ships[b.Prey].Class.Small)

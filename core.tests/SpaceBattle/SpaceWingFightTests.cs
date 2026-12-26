@@ -222,6 +222,27 @@ public class SpaceWingFightTests
         }
     }
 
+    // m7-space-battle T492: bombers wait beside a Mandate for the shield of a Rake to fall, and a Wasp comes at the Mandate, which has lost its own: they leave for the other side in time, so far
+    // out that its CIWS does not reach them, and nearly all their craft are left when the shield falls
+    [Fact]
+    public void WhoWaitsIsNotShotDown()
+    {
+        var left = new List<long>();
+        foreach (int from in new[] { 0, 60, 120, 180, 240, 300 })
+        {
+            long x = SpaceMath.Scale(7000, SpaceMath.Sin(SpaceMath.Wrap(from * (long)Deg))), y = SpaceMath.Scale(7000, SpaceMath.Cos(SpaceMath.Wrap(from * (long)Deg)));
+            var b = Fight((ulong)from + 1, new[] { At("Mandate", 0, 0, 0), At("Rake", 0, 6500, 180), At("Wasp", x == 0 && y > 0 ? 1500 : x, y, from + 180) }, Out("Thresher", 800, 0, 0), Out("Thresher", -800, 0, 0));
+            b.Submit(b.Fighters.Select(f => f.Id).ToArray(), SpaceOrder.Attack(-1, 1));
+            b.Submit(SpaceOrder.Stop(0)); b.Submit(SpaceOrder.Stop(1)); b.Submit(SpaceOrder.Behave(1, SpaceBehaviour.Passive)); b.Submit(SpaceOrder.Attack(2, 0));
+            long full = b.Fighters.Sum(f => f.Hull); int came = 0;
+            Steps(b, 700, () => { Shield(b, 0, false)(); Shield(b, 1, true)(); b.Ships[0].Hull = b.Ships[0].Class.HullMilli; b.Ships[2].Hull = b.Ships[2].Class.HullMilli; if (Apart(b.Ships[0], b.Ships[2]) < 2000 * M) came++; });
+            Assert.True(came > 100, $"from {from}: the Wasp does not come near");
+            left.Add(b.Fighters.Sum(f => f.Hull) * 100 / full);
+        }
+        Assert.True(left.All(l => l >= 90), $"left of 100: {string.Join(", ", left)}");
+        static long Apart(SpaceShip a, SpaceShip c) => SpaceMath.Length(a.Motion.Xmm - c.Motion.Xmm, a.Motion.Ymm - c.Motion.Ymm);
+    }
+
     // m7-space-battle T167: a bomber without torpedoes flies home for new ones and comes again to the same target by itself; one below half of its hull goes home and stays
     [Fact]
     public void ABomberComesAgainAndAHurtOneGoesHome()
