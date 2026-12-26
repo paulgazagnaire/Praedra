@@ -1084,6 +1084,17 @@ internal sealed partial class Planner
     /// <summary>Where the nose points when it sets out on this way.</summary>
     private static int Along(Route route, Style style, in Motion from) => SpaceMath.Wrap((long)SpaceMath.Direction(route.X[0] - from.Xmm, route.Y[0] - from.Ymm) + (style.Astern ? SpaceMath.HalfTurn : 0));
 
+    private const int LongTurnTicks = 600; // in the thick of a fight a ship takes no way to its target that keeps it turning for longer in all. rule: m7-space-battle §10.12
+
+    /// <summary>How long a ship of this class turns on this flight, in ticks: a quarter turn is <see cref="SpaceClass.QuarterTicks"/>.</summary>
+    internal static long TurnTicks(SpaceClass c, in Motion from, IEnumerable<Frame> flight)
+    {
+        long turned = 0;
+        int h = from.H;
+        foreach (var f in flight) { turned += Math.Abs(SpaceMath.Delta(h, f.M.H)); h = f.M.H; }
+        return turned * c.QuarterTicks / (90L * SpaceMath.Degree);
+    }
+
     /// <summary>Flies one way ahead and keeps it when it is the best so far. False when it was not worth flying at all.</summary>
     private bool Trial(Search s, Route route, Style style, int wait, PlanKind kind, Circle? round = null)
     {
@@ -1145,6 +1156,7 @@ internal sealed partial class Planner
         }
         int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c) / StandPart);
         if (!Better(s, cost, burns, slowest, way) || GoesInside(s, before?.F) || ForLittle(s, before?.F, style.Astern, true)) return true;
+        if (q.Fights && s.Target != null && TurnTicks(c, q.From, (before?.F ?? Enumerable.Empty<Frame>()).Concat(_frames)) > LongTurnTicks) return true;
         var frames = new Frame[lead + _frames.Count];
         var lights = new Burners[frames.Length];
         if (before is { } bf) { bf.F.CopyTo(frames, 0); bf.B.CopyTo(lights, 0); }
@@ -1593,7 +1605,7 @@ internal sealed partial class Planner
                 var o = moving[j].At(k);
                 o = moving[j].At(k + (int)Math.Min(AsideTicks, SpaceMath.Length(o.Xmm - m.Xmm, o.Ymm - m.Ymm) * 1000 / top));
                 near[s.Rooms.Count + j] = new Circle(o.Xmm, o.Ymm, moving[j] == friend && post.Kind == PostKind.Guard ? _p.ClearMm(q.Class, friend.Class) + Hounder.GuardSpareMm
-                    : _p.PassMm(q.Class, moving[j].Class) + (moving[j] == friend ? Hounder.GuardSpareMm : 0));
+                    : (moving[j].Hunts > 0 ? _p.ClearMm(q.Class, moving[j].Class) * moving[j].Hunts / 100 : _p.PassMm(q.Class, moving[j].Class)) + (moving[j] == friend ? Hounder.GuardSpareMm : 0));
             }
             if (hounds) hound.Steer(m, friend, threat, near, k, out thrust, out nose); else helm.Steer(m, friend, threat, near, k, out thrust, out nose);
             Flight.Move(ref m, thrust, top);

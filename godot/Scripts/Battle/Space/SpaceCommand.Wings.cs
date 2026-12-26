@@ -22,10 +22,19 @@ public partial class SpaceCommand
 
     IEnumerable<Can> WingButtons()
     {
-        var all = Wings(); if (all.Length == 0) yield break; bool ready = all.Any(f => !GoesOut(f)), any = all.Any(GoesOut); int coming = all.Count(f => IsOut(f) && f.Order?.Kind == Rules.SpaceOrderKind.Recall);
-        yield return new(any && !ready ? "Come home" : "Launch", Key.L, any && !ready ? SpaceIcons.Home : SpaceIcons.Launch, On: any, Works: coming > 0 ? 1 - coming / (float)all.Length : -1, Own: true);
+        var all = Wings(); if (all.Length == 0) yield break; bool ready = all.Any(f => !GoesOut(f)), any = all.Any(GoesOut); int coming = all.Count(f => IsOut(f) && f.Order?.Kind == Rules.SpaceOrderKind.Recall), leaving = all.Count(f => !IsOut(f) && GoesOut(f));
+        yield return new(any && !ready ? "Come home" : "Launch", Key.L, any && !ready ? SpaceIcons.Home : SpaceIcons.Launch, On: any, Works: coming > 0 ? 1 - coming / (float)all.Length : leaving > 0 ? Math.Max(0.12f, 1 - leaving / (float)all.Length) : -1, Own: true); // until the last one is out, or in
         yield return new("Strike", Key.K, SpaceIcons.Strike, On: _strikes, Works: StruckBy(all) >= 0 ? 1 : -1, Own: true);
     }
+    readonly Dictionary<int, int> _shut = new(); const int ShutTicks = 30; // by carrier: since when squadrons that were told to come out are aboard and none does
+    /// <summary>After every tick: with a rock or a ship right before its bow no squadron comes out, and nothing on the field shows it. rule: m7-space-battle §14.2 (order 132)</summary>
+    void ShutIns()
+    {
+        foreach (var s in Own()) { bool waits = false, comes = false; foreach (var f in Wing(s.Id)) { waits |= f.Leaves && f.State == Rules.FighterState.Aboard; comes |= f.State == Rules.FighterState.Launching; } if (!waits) _shut.Remove(s.Id); else if (comes || !_shut.ContainsKey(s.Id)) _shut[s.Id] = _view.Tick; }
+    }
+    /// <summary>For the check: how far the button says the squadrons have come, below 0: nothing is going on.</summary>
+    public float WingsWork => WingButtons().Select(c => c.Works).DefaultIfEmpty(-1).First();
+    bool ShutIn(int ship) => _shut.TryGetValue(ship, out int since) && _view.Tick - since >= ShutTicks;
     /// <summary>The enemy these squadrons have been sent at, or -1.</summary>
     static int StruckBy(IEnumerable<Rules.FighterView> wing) => wing.Where(f => f.Order is { Kind: Rules.SpaceOrderKind.Attack }).Select(f => f.Order.Target).GroupBy(t => t).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).DefaultIfEmpty(-1).First();
 
@@ -69,6 +78,7 @@ public partial class SpaceCommand
         var all = Wings(); if (all.Length == 0) return name + "."; int arms = all.Count(f => f.State == Rules.FighterState.Rearming); switch (name)
         {
             case "Launch": { var inside = all.Where(f => !GoesOut(f)).ToArray(); int wait = inside.Length > 0 && inside.All(f => f.State == Rules.FighterState.Rearming) ? inside.Min(f => f.ReadyAt) - _view.Tick : 0; return $"Launch. {Counts1(inside)}{(wait > 0 ? $" come out in {(wait + 9) / 10} s, rearmed" : inside.Length == 1 ? " guards its ship until you send it" : " guard their ship until you send them")}."; }
+            case "Come home" when !all.Any(IsOut): return $"Launch. {(_chosen.Any(ShutIn) ? "The way out is shut: turn the ship." : "They are coming out.")} Click: {(all.Length == 1 ? "it stays" : "they stay")} aboard.";
             case "Come home": return $"Come home. {(all.Length == 1 ? "It lands and takes" : "They land and take")} new torpedoes aboard.{(arms > 0 ? $" {arms} rearm now." : "")}";
             case "Strike":
                 int on = StruckBy(all); if (_strikes) return "Strike. Click an enemy; one of yours: guard it; free space: circle there."; int next = _chosen.Select(ShipsAim).FirstOrDefault(t => t >= 0, -1); if (GoInAt(all) is >= 0 and int shut) return $"Strike. They wait until the {_log.Ships[shut].Class}'s shield is down. Click: they go in now."; if (on >= 0 && (next < 0 || next == on)) return $"Strike. They go for {(on < _log.Ships.Length ? $"the {_log.Ships[on].Class}{TorpedoWord(on)}" : "their squadrons")}. Click: another target.";

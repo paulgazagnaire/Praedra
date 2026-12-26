@@ -35,13 +35,13 @@ public sealed partial class SpaceWar
     public sealed record Death(float At, float Burn, int Pods, float Wide, float Closes, float Cut, bool Aside = false)
     {
         public float Bursts => At + Burn;
-        /// <summary>A ship of more than a kilometre does not go in one blast (order 91): in its last two seconds smaller ones run along the hull, from where it was hit last to where it breaks. How long before the great one, and where on the ship.</summary>
+        /// <summary>A ship of more than half a kilometre, and a Rake, does not go in one blast (order 91): in its last two seconds smaller ones run along the hull, from where it was hit last to where it breaks. How long before the great one, and where on the ship.</summary>
         public (float Before, Vector3 Local)[] Runs { get; init; } = [];
     }
-    /// <summary>The smaller blasts of a big ship's death: five for an Edict, four for a Barricade, three for an Ark.</summary>
-    static (float, Vector3)[] Running(SpaceShips.Kind k, float last, float cut, int seed)
+    /// <summary>The smaller blasts of a big ship's death: five for an Edict, four for a Barricade, three for an Ark or a Mandate, two for a Homeward. A Rake: three, from the bow aft, at the joints between its two hulls.</summary>
+    static (float, Vector3)[] Running(SpaceShips.Kind k, float last, float cut, int seed, bool aside)
     {
-        float l = k.Length; if (l <= 1000) return []; int many = l > 2000 ? 5 : l > 1500 ? 4 : 3; if (Math.Abs(last - cut) < l * 0.22f) last = cut + (last >= cut ? 1 : -1) * l * 0.36f; last = Math.Clamp(last, -l * 0.42f, l * 0.42f);
+        float l = k.Length; if (aside) return Enumerable.Range(0, 3).Select(j => (1.7f - 0.6f * j + 0.2f * H(seed, j + 60), new Vector3(cut, k.Size.Y * (0.05f + 0.2f * H(seed, j + 70)), l * (-0.27f + 0.26f * j)))).ToArray(); if (l < 600) return []; int many = l > 2000 ? 5 : l > 1500 ? 4 : l > 800 ? 3 : 2; if (Math.Abs(last - cut) < l * 0.22f) last = cut + (last >= cut ? 1 : -1) * l * 0.36f; last = Math.Clamp(last, -l * 0.42f, l * 0.42f);
         return Enumerable.Range(0, many).Select(j => (2.1f - 1.9f * (j + 0.35f * H(seed, j + 60)) / many, new Vector3((H(seed, j + 70) - 0.5f) * k.Size.X * 0.42f, k.Size.Y * 0.16f, Mathf.Lerp(last, cut, j / (float)many)))).ToArray();
     }
     readonly SpaceFlight[] _f; readonly SpaceShips.Kind[] _k; readonly IReadOnlyList<SpaceLog.Ship> _ships; readonly SpaceLog.Circle[] _gas;
@@ -190,7 +190,7 @@ public sealed partial class SpaceWar
         {
             float l = k.Length; var (pods, wide, closes) = l > 2000 ? (12, 2400f, 18f) : l > 1500 ? (12, 2000f, 17f) : l > 1000 ? (8, 1400f, 13f) : l > 600 ? (6, 700f, 10f) : l > 350 ? (4, l, 7f) : (2, l, 5f);
             bool aside = Praedra.Core.SpaceBattle.OldWreck.Lengthwise(k.Name); float cut = aside ? d.Break : -d.Break; var hits = Wounds[i].Where(w => w.At <= d.At + 0.05f).ToList(); // the rules say where: at the weak line next to the wound that did it (74-every-ship §C)
-            Dies[i] = new Death(d.At, Burns(l), pods, wide, closes, cut, aside) { Runs = aside ? [] : Running(k, hits.Count > 0 ? hits.MaxBy(w => w.At).Local.Z : first.Z, cut, i * 41 + 5) };
+            Dies[i] = new Death(d.At, Burns(l), pods, wide, closes, cut, aside) { Runs = Running(k, hits.Count > 0 ? hits.MaxBy(w => w.At).Local.Z : first.Z, cut, i * 41 + 5, aside) };
         }
         Look(log, i, Sight[i] == null ? 0 : then + 1);
     }
