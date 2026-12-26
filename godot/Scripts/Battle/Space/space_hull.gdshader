@@ -50,6 +50,10 @@ uniform float coil_flat = 0.0;
 uniform vec3 coil_glow = vec3(0.0);
 uniform float picked = 0.0;             // the pointer rests on it: it tints in its side's colour (check O5)
 #include "res://Scripts/Battle/Space/space_guns.gdshaderinc"
+#ifndef WRECK
+#define LAMPS
+#include "res://Scripts/Battle/Space/space_lamps.gdshaderinc"
+#endif
 #endif
 #ifdef WRECK
 uniform float cut = 0.0;                // the hull is broken here (units along the ship; cut_aside = 1: across it)
@@ -164,8 +168,9 @@ void fragment() {
 #ifdef WRECK
 	if (frost > 0.0) { float lies = smoothstep(0.42, 0.72, 0.55 * A.r + 0.35 * B.g + 0.34 * exp(-edge * 0.16) + 0.16 * max(n.y, 0.0) - 0.05); c = mix(c, vec3(0.108, 0.132, 0.156) * (0.6 + 0.8 * B.r), frost * lies * 0.55 * (1.0 - inside)); }
 #endif
+	float torn_near = 9.0;
 	for (int i = 0; i < scar_n; i++) { // a torn hole, black, with an edge that glows until it is cold, and soot around it
-		float d = length(p - scars[i].xyz) / scars[i].w; if (d > 1.6) continue; d += (A.r - 0.5) * 0.55 + (B.g - 0.5) * 0.35;
+		float d = length(p - scars[i].xyz) / scars[i].w; torn_near = min(torn_near, d); if (d > 1.6) continue; d += (A.r - 0.5) * 0.55 + (B.g - 0.5) * 0.35;
 		c *= mix(0.05, 1.0, smoothstep(0.30, 1.05, d)); float hole = smoothstep(0.50, 0.30, d);
 		float cracks = smoothstep(0.10, 0.02, abs(B.r - 0.5)) * smoothstep(0.75, 0.35, d), rim = smoothstep(0.14, 0.0, abs(d - 0.44)); // hot edges and cracks, a dark hole
 		shine += (vec3(3.4, 2.6, 1.35) * rim * smoothstep(0.35, 0.75, B.g) + vec3(3.2, 2.3, 1.1) * cracks + vec3(0.30, 0.19, 0.08) * hole) * scar_heat[i] * scar_heat[i];
@@ -183,9 +188,6 @@ void fragment() {
 	shine += grey_as * picked * (0.10 + 0.16 * max(n.y, 0.0));
 	c = mix(c, vec3(0.62, 0.72, 0.80), 0.85 * pale); shine += vec3(0.62, 0.86, 1.10) * (0.55 * pale + 3.0 * (exp((p.z - through) * 1.6) + exp((past - p.z) * 1.6))) * (0.7 + 0.5 * B.r);
 #endif
-#if defined(WAR) || defined(WRECK)
-	EMISSION = given(shine);
-#endif
 	v_albedo = c;
 	v_rough = clamp(0.55 + 0.2 * (A.r - 0.5) + 0.2 * (id - 0.5) * plain + 0.25 * seam - 0.1 * scratch, 0.3, 0.95);
 	v_metal = mix(mix(0.42, 0.04, pt), 0.06, ca);
@@ -199,6 +201,17 @@ void fragment() {
 	float rim = min(v_edge.x, min(v_edge.y, v_edge.z)), fine = max(px * UNIT, 0.01), wide = max(0.28, fine), line = v_edged * (1.0 - smoothstep(wide - fine * 0.5, wide + fine * 0.5, rim)) * clamp(0.45 / fine, 0.0, 1.0) * mix(0.62, 1.0, smoothstep(0.12, 0.5, fine)); // close up a line is wide enough to need less light
 	line *= 0.35 + 1.3 * smoothstep(0.38, 0.66, A.g + 0.4 * (B.r - 0.5)); // worn bright here, dull there
 	v_sky += edge_shine * line * (vec3(dot(sky_light, vec3(0.36))) * vec3(1.04, 1.0, 0.95) + engine_light * engines_on * pow(clamp(1.0 - far / (engine_reach * 1.6), 0.0, 1.0), 2.0) * 0.35) * (1.0 - 0.7 * inside) * open.y;
+#ifdef LAMPS
+	float on = lamps_at(p.z) * (1.0 - pale), dark = 1.0 - smoothstep(0.03, 0.30, dot(v_albedo * (1.0 - v_metal) * (sun_colour * sun_strength * grazed(max(dot(wn, sun_dir), 0.0)) * v_shade + v_sky), vec3(0.3, 0.6, 0.1)));
+	v_sky += floods_on(p, n, inside) * mix(0.12, 1.0, dark);
+	if (windows > 0.0 && on > 0.0 && inside < 0.5 && int(COLOR.a * 255.0 + 0.5) >= gun_n * 2) {
+		float roof = smoothstep(0.5, 0.8, abs(n.y)), room = (v_edged < 0.5 ? 1.0 : smoothstep(1.4, 2.6, rim - 0.6 * fine)) * smoothstep(1.5, 2.4, torn_near) * (1.0 - pt) * (1.0 - smoothstep(0.0, 0.4, heat));
+		if (room > 0.0) shine += windows_on(q, px, floor(n.x * 2.0 + 0.5) + 5.0 * floor(n.z * 2.0 + 0.5) + 11.0 * floor(n.y * 2.0 + 0.5), mix(windows < 1.5 ? 0.62 : 0.50, 0.18, roof) * smoothstep(0.32, 0.60, A.g) * mix(1.0, 1.6, clamp(px * 8.0 - 0.3, 0.0, 1.0))) * mix(3.2, 6.0, clamp(px * 8.0 - 0.3, 0.0, 1.0)) * on * room * mix(0.15, 1.0, dark);
+	}
+#endif
+#if defined(WAR) || defined(WRECK)
+	EMISSION = given(shine);
+#endif
 	v_there = v_albedo * (1.0 - v_metal) * (sun_colour * sun_strength * grazed(max(dot(wn, sun_dir), 0.0)) * v_shade + v_sky) + 0.004; v_toned = tone(v_there);
 	v_fog = clamp((length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42);
 	ALBEDO = vec3(1.0);
