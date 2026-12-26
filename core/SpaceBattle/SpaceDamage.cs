@@ -24,14 +24,14 @@ public static class SpaceDamage
     public static long HullRatio(long hull, SpaceClass c) => c.HullMilli <= 0 ? 0 : Math.Max(0, hull) * Milli.One / c.HullMilli;
 
     /// <summary>
-    /// What one shell does to the layer it meets first, before the hull ratio; 0 when it cannot hurt: CIWS on a shield or on armour, or no more than the deflection.
-    /// At the bare engines of an armoured ship CIWS does its damage to them. rule: m7-space-battle §12.6, §12.10
+    /// What one shell does to the layer it meets first, before the hull ratio; 0 when it cannot hurt: CIWS on the shield or the armour of a ship that has armour, or no more than the deflection.
+    /// The shield of a ship without armour CIWS wears down; at the bare engines of an armoured ship it does its damage to them. rule: m7-space-battle §12.6, §12.10, §12.13
     /// </summary>
     public static long Worth(SpaceWeapon w, long shotMilli, SpaceClass target, bool shieldUp, bool atEngines = false)
     {
         if (target.Fighter != null) return shotMilli * w.VsFighter / Milli.One;
         if (!shieldUp) return w.Light && target.Armoured && !atEngines ? 0 : shotMilli * w.Vs(target) / Milli.One;
-        if (w.Light) return 0;
+        if (w.Light) return shotMilli * w.VsShieldOf(target) / Milli.One;
         long x = shotMilli * w.VsShield / Milli.One;
         return x <= target.DeflectionMilli ? 0 : x;
     }
@@ -52,8 +52,8 @@ public static class SpaceDamage
     {
         long hull = damage * w.Vs(target) / Milli.One * percent / 100;
         if (shield <= 0) return (0, hull, false);
-        long x = damage * w.VsShield / Milli.One;
-        if (w.Light || x <= target.DeflectionMilli) return (0, 0, true);
+        long x = damage * w.VsShieldOf(target) / Milli.One;
+        if (x <= (w.Light ? 0 : target.DeflectionMilli)) return (0, 0, true);
         x = x * percent / 100;
         // the share of the shell that the shield no longer holds goes on into the hull
         return x <= shield ? (x, 0, false) : (shield, hull * (x - shield) / x, false);

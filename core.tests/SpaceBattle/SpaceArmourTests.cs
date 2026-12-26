@@ -108,15 +108,15 @@ public class SpaceArmourTests
         }
     }
 
-    // m7-space-battle T106: whom CIWS fires at: a thin hull without a shield, then engines that are bare to it, then whatever is in reach; an order counts, unless the ordered ship is out of its power and another one is not
+    // m7-space-battle T106: whom CIWS fires at: a thin hull without a shield, then engines that are bare to it, then a thin ship's shield, then whatever is in reach; an order counts, unless the ordered ship is out of its power and another one is not
     [Theory]
     [InlineData(0, 0, false, "Writ")]
     [InlineData(0, 1, false, "Writ")]
     [InlineData(1, 0, false, "Mandate")]
-    [InlineData(1, 1, false, "either")]
+    [InlineData(1, 1, false, "Writ")]
     [InlineData(0, 0, true, "Mandate")]
     [InlineData(0, 1, true, "Writ")]
-    [InlineData(1, 1, true, "Mandate")]
+    [InlineData(1, 1, true, "Writ")]
     public void WhomItFiresAt(int writShield, int mandateShield, bool ordered, string at)
     {
         // the Wasp lies astern of the Mandate, and the Writ on the same side of it

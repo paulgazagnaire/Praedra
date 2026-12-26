@@ -147,9 +147,9 @@ public class SpaceGunTests
         Assert.Equal(One(GunArc.Bow) >= One(GunArc.Port) ? GunArc.Bow : GunArc.Port, With(-45));
     }
 
-    // m7-space-battle T34: CIWS does not fire at a shield; an ordered target comes first
+    // m7-space-battle T34: CIWS fires where it does something: at a bare thin hull, else at the shield of a ship without armour, not at a ship with armour; an ordered target comes first
     [Fact]
-    public void CiwsLeavesShieldsAlone()
+    public void CiwsFiresWhereItDoesSomething()
     {
         var b = Fight(Harmless, 1, Open, At("Writ", 0, 0, 0), At("Rake", -300, 1400, 90), At("Wasp", 900, 1200, 90));
         b.Submit(SpaceOrder.Attack(0, 1));
@@ -160,7 +160,15 @@ public class SpaceGunTests
         Assert.All(all, f => Assert.Equal(2, f.Target));
         all = Nailed(b, 60, () => { b.Ships[1].Shield = 0; b.Ships[2].Shield = b.Ships[2].Class.ShieldMilli; }).OfType<TurnFired>().Where(f => f.Ship == 0 && f.Tick > 50).ToList();
         Assert.NotEmpty(all);
-        Assert.All(all, f => Assert.Equal(1, f.Target));
+        Assert.All(all, f => Assert.Equal(2, f.Target)); // the Rake has armour, the shield of the Wasp has none behind it
+        foreach (int ordered in new[] { 1, 2 }) // of two shields it can wear down the ordered one; a turret that does not turn so far takes the other, and stays with it
+        {
+            b = Fight(Harmless, 1, Open, At("Writ", 0, 0, 0), At("Wasp", -500, 1000, 90), At("Wasp", 700, 1200, 90));
+            b.Submit(SpaceOrder.Attack(0, ordered));
+            all = Nailed(b, 60).OfType<TurnFired>().Where(f => f.Ship == 0).ToList();
+            Assert.True(all.Count > 20 && all.Count(f => f.Target == ordered) * 2 > all.Count, $"{all.Count(f => f.Target == ordered)} of {all.Count} at {ordered}");
+            Assert.All(all.GroupBy(f => f.Mount), t => Assert.Single(t.Select(f => f.Target).Distinct()));
+        }
     }
 
     // m7-space-battle T35: rocks block a shot, gas and ships do not
@@ -311,7 +319,7 @@ public class SpaceGunTests
                 rec.GetField("A")!.SetValue(r, units.First(x => x != v)); rec.GetField("W")!.SetValue(r, was); rec.GetField("Dmg")!.SetValue(r, damage); rec.GetField("Pct")!.SetValue(r, (long)percent);
                 list.Add(r);
                 var weapon = SpaceData.Default.Weapon(gun);
-                var (sh, hu, bounce) = SpaceDamage.Strike(weapon with { VsThin = weapon.VsHull }, damage, percent, c, mine); // it knew no armour
+                var (sh, hu, bounce) = SpaceDamage.Strike(weapon with { VsThin = weapon.VsHull, VsThinShield = 0 }, damage, percent, c, mine); // it knew no armour
                 if (sh > 0 && hu > 0) broke++;
                 mine -= sh; lost += hu; if (bounce) off++;
             }
@@ -326,10 +334,40 @@ public class SpaceGunTests
         Assert.True(broke > 100 && bounced > 100, $"{broke} {bounced}");
     }
 
-    // m7-space-battle T41
+    // m7-space-battle T41: CIWS bounces off the shield of a ship with armour. That of a ship without it wears down, a share of what the same hit does to its hull; the guns of a squadron do not
     [Fact]
-    public void CiwsDoesNothingToAShield() =>
-        Assert.Equal((0L, 0L, true), SpaceDamage.Strike(SpaceData.Default.Weapon(GunKind.Ciws), 1_000_000, 100, SpaceData.Default["Wasp"], 1));
+    public void CiwsWearsDownAThinShieldOnly()
+    {
+        var p = SpaceData.Default.Params;
+        SpaceWeapon ciws = SpaceData.Default.Weapon(GunKind.Ciws), cannon = SpaceData.Default.Weapon(GunKind.Cannon);
+        SpaceClass wasp = SpaceData.Default["Wasp"], mandate = SpaceData.Default["Mandate"];
+        Assert.Equal((0L, 0L, true), SpaceDamage.Strike(ciws, 1_000_000, 100, mandate, 1));
+        Assert.Equal((0L, 0L, true), SpaceDamage.Strike(cannon, 1_000_000, 100, wasp, 1));
+        long hull = SpaceDamage.Strike(ciws, 1_000_000, 100, wasp, 0).Hull;
+        Assert.Equal((hull * p.CiwsShieldPercent / 100, 0L, false), SpaceDamage.Strike(ciws, 1_000_000, 100, wasp, 1_000_000_000));
+        Assert.InRange(p.CiwsShieldPercent, 1, 50);
+    }
+
+    // m7-space-battle T173: two small ships that shoot at each other: the shield of the Dodger falls after 60 to 80 s, and the fight is decided
+    [Fact]
+    public void SmallAgainstSmallIsAFight()
+    {
+        for (ulong seed = 1; seed <= 6; seed++)
+        {
+            var b = SB.Create(SpaceScene.Of(SpaceGround.Load(Path.Combine(TestData.RepoRoot, "data", "design"), "shallows"), SpaceFleet.Of("Writ"), SpaceFleet.Of("Dodger"), 1, seed, SpaceData.Default), SpaceData.Default, seed, events: true);
+            var led = new[] { new SimpleEnemy(0), new SimpleEnemy(1) };
+            int first = -1, down = -1;
+            while (b.Result == null && b.Tick < 6000)
+            {
+                b.Step();
+                if (first < 0 && b.DrainEvents().OfType<TurnFired>().Any()) first = b.Tick;
+                if (down < 0 && b.Ships[1].Shield == 0) down = b.Tick;
+                for (int side = 0; side < 2; side++) foreach (var o in led[side].Think(b.View(side))) b.Submit(o);
+            }
+            Assert.InRange(down - first, 600, 850);
+            Assert.True(b.Ships[1].Gone && b.Tick - first < 1800, $"seed {seed}: over after {(b.Tick - first) / 10} s");
+        }
+    }
 
     // m7-space-battle T42, T43: nothing comes back within the pause; one roll for every 16% of the hull, whatever the rhythm
     [Fact]
