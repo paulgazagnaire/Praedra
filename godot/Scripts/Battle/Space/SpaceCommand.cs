@@ -94,8 +94,8 @@ public partial class SpaceCommand : Control
         if (Still) return; float dt = ByHand > 0 ? ByHand : Math.Min(0.1f, (float)delta); _real += dt; RunFilm(dt);
         if (_host.Broken != null) { Sound(dt, true); if (!_failed) Fail("The battle broke off", _host.Broken); return; }
         if (_settles != null) { Sound(dt, true); SettleUp(); return; }
-        double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); float was = _clock; OpenOn(dt); Run(dt); Leaves(dt); Lean(_clock - was); if (!_films) ShowKill(); Direct(dt); KeepClose(_clock - was); Meet(); MindHunts(); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; _s.Slant = _eye.Slant; Appear(dt); ShowFront(); if (ByHand == 0) _s.KeepPace(); _s.Advance(_clock - _s.Now, false, dt); Cost(2);
-        Sound(dt); Pointing(dt); Cost(3); if (!Over && _page == null && !Opening) Ask(); AskTooLate(); Cost(4); DrawOrders(); Cost(5); _step = dt; Lists(); EdgeOf(); End(); _words.QueueRedraw(); Cost(6); LastPicture = (_host.Seconds - began) * 1000; if (LastPicture > 5) { Slowest.Add((LastPicture, _real, string.Join(" ", _now.Select(n => n.ToString("0"))) + $", memory {(GC.GetTotalPauseDuration() - _swept).TotalMilliseconds:0}{Swept()}")); if (Slowest.Count > 40) Slowest.Remove(Slowest.Min()); }
+        double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); float was = _clock; OpenOn(dt); Run(dt); Leaves(dt); Lean(_clock - was); if (!_films) ShowKill(); Direct(dt); KeepClose(_clock - was); Meet(); MindDying(); MindHunts(); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; _s.Slant = _eye.Slant; Appear(dt); ShowFront(); if (ByHand == 0) _s.KeepPace(); _s.Advance(_clock - _s.Now, false, dt); Cost(2);
+        Sound(dt); Pointing(dt); Cost(3); if (!Over && _page == null && !Opening) Ask(); AskTooLate(); Cost(4); DrawOrders(); Cost(5); _step = dt; Lists(); EdgeOf(); End(); _words.QueueRedraw(); Cost(6); LastPicture = (_host.Seconds - began) * 1000; Weigh(); if (LastPicture > 5) { Slowest.Add((LastPicture, _real, string.Join(" ", _now.Select(n => n.ToString("0"))) + $", memory {(GC.GetTotalPauseDuration() - _swept).TotalMilliseconds:0}{Swept()}")); if (Slowest.Count > 40) Slowest.Remove(Slowest.Min()); }
     }
 
     /// <summary>An enemy fades in with the battle's clock. When the battle stops in that second, it goes on appearing all the same: it is in sight, so it can be seen and pointed at.</summary>
@@ -147,7 +147,7 @@ public partial class SpaceCommand : Control
                 // the ship flies its old way until the new one is laid out: until then the way in the battle's view is not the way of its order, and an old way is never shown
                 case Rules.OrderTaken t when !SpaceHost.Aside(t.Order): if (t.Order.Kind == Rules.SpaceOrderKind.Stop) _awaits.Remove(t.Order.Ship); else _awaits.Add(t.Order.Ship); break;
                 case Rules.TurnFired f: Listen(f); _shotBy[f.N] = (f.Ship, f.Gun); if (f.Ship >= 0 && f.Mount != null) _firedAt[(f.Ship, f.Mount)] = _clock; break;
-                case Rules.TurnLanded l: var by = _shotBy.Remove(l.N, out var shot) ? shot : (Ship: -1, Gun: Rules.GunKind.Heavy); Listen(l, by.Gun); Took(l, by.Ship, by.Gun); if (l is { Hits: > 0, Target: >= 0 }) { if (!_hits.TryGetValue(l.Target, out var hits)) _hits[l.Target] = hits = new(); hits.RemoveAll(h => l.Tick - h.Tick >= Pause); hits.Add((l.Tick, by.Ship, by.Gun)); } break;
+                case Rules.TurnLanded l: var by = _shotBy.Remove(l.N, out var shot) ? shot : (Ship: -1, Gun: Rules.GunKind.Heavy); Listen(l, by.Gun); Took(l, by.Ship, by.Gun); Blow(l, by.Ship); if (l is { Hits: > 0, Target: >= 0 }) { if (!_hits.TryGetValue(l.Target, out var hits)) _hits[l.Target] = hits = new(); hits.RemoveAll(h => l.Tick - h.Tick >= Pause); hits.Add((l.Tick, by.Ship, by.Gun)); } break;
                 case Rules.ShieldChanged or Rules.ShipDestroyed or Rules.ShipLeft: Listen(e); break;
                 case Rules.PlanMade p: _awaits.Remove(p.Ship); if (!_newest.ContainsKey(p.Ship)) _held.Remove(p.Ship); break;
             }
@@ -165,7 +165,7 @@ public partial class SpaceCommand : Control
     bool _begun; // the first line of help goes with the first start
 
     System.Runtime.GCLatencyMode? _latency;
-    public override void _ExitTree() { if (_latency is { } mode) System.Runtime.GCSettings.LatencyMode = mode; _host?.Dispose(); FreeBehind(); if (_dark != null) GetViewport().Disable3D = _drew; RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey"), 0f); TacticalLook.ResetCursor(); }
+    public override void _ExitTree() { WriteSpeed(); if (_latency is { } mode) System.Runtime.GCSettings.LatencyMode = mode; _host?.Dispose(); FreeBehind(); if (_dark != null) GetViewport().Disable3D = _drew; RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey"), 0f); TacticalLook.ResetCursor(); }
 
     // ---------------------------------------------------------------- until it is there
 

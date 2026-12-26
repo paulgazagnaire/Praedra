@@ -27,7 +27,7 @@ public partial class SpaceCommand
 
     /// <summary>The camera that has all these ships in the free part of the picture, circle and name, no nearer than now and no farther than most, with a good margin if there can be one; nothing when there is none.</summary>
     (Vector3 Look, float Across)? Frame(IReadOnlyCollection<int> ships, (Vector3 Look, float Across) from, float most) => Frame(Circles(ships), from, most, Blocks());
-    (Vector3 At, float Reach)[] Circles(IReadOnlyCollection<int> ships) => ships.Select(i => (_s.Ships[i].Flight.Place(_clock) with { Y = 0 }, _s.Ships[i].Long * RingWide)).ToArray(); Rect2[] Blocks() { var taken = Taken().ToArray(); return taken.Length == 0 ? taken : [.. taken, new Rect2(0, 0, GetViewportRect().Size.X, TopRow * GetViewportRect().Size.Y / 810)]; } /* all that is written over the field, and nobody stands beside the clock either */ const float LeastRoom = 32; // pixels at 810 high
+    (Vector3 At, float Reach)[] Circles(IReadOnlyCollection<int> ships) => ships.Select(i => (_s.Ships[i].Flight.Place(_clock) with { Y = 0 }, _s.Ships[i].Long * RingWide)).ToArray(); bool _panels; /* a ship is about to be chosen: the panels that come with it count already */ Rect2[] Blocks() { var taken = Places(_panels).ToArray(); return taken.Length == 0 ? taken : [.. taken, new Rect2(0, 0, GetViewportRect().Size.X, TopRow * GetViewportRect().Size.Y / 810)]; } /* all that is written over the field, and nobody stands beside the clock either */ const float LeastRoom = 32; // pixels at 810 high
     (Vector3 Look, float Across)? Frame((Vector3 At, float Reach)[] all, (Vector3 Look, float Across) from, float most, Rect2[] blocks) => Frame(all, from, most, blocks, LeastRoom) ?? Frame(all, from, most, blocks, 10);
     (Vector3 Look, float Across)? Frame((Vector3 At, float Reach)[] all, (Vector3 Look, float Across) from, float most, Rect2[] blocks, float enough) // enough: pixels at 810 high between a circle with its name and the picture's edge or whatever is written
     {
@@ -35,13 +35,13 @@ public partial class SpaceCommand
         for (float across = Math.Min(from.Across, most); ; across = Math.Min(most, across * 1.06f)) { if (Best(all, blocks, across, enough * Tall) is { } look) return (look, across); if (across >= most) return null; }
     }
     /// <summary>The best place to look at from so wide, with all of them in the free part; nothing when there is none.</summary>
-    Vector3? Best((Vector3 At, float Reach)[] all, Rect2[] blocks, float across, float enough)
+    Vector3? Best((Vector3 At, float Reach)[] all, Rect2[] blocks, float across, float enough, (Vector3 At, float Reach)[] free = null) // free: they need not be in the picture, but not under a panel either
     {
         var size = GetViewportRect().Size; var mid = all.Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / all.Length; const float Good = 60; var lens = From(across, _eye.Turn); (float Worth, Vector3 Look) best = (float.NegativeInfinity, default); var away = new Vector3(-lens.Right.Z, 0, lens.Right.X) * -1;
         for (int x = -12; x <= 12; x++) for (int z = -12; z <= 12; z++)
         {
             var look = _eye.Within(mid + lens.Right * (across * 0.035f * x) + away * (across * 0.03f * z), across); float room = Spare(all, blocks, lens, look, across, enough); if (room < enough) continue;
-            float worth = Math.Min(room, Good * Tall) - 0.2f * lens.See(look, mid).DistanceTo(size / 2); if (worth > best.Worth) best = (worth, look);
+            float worth = Math.Min(room, Good * Tall) - 0.2f * lens.See(look, mid).DistanceTo(size / 2) - (free is { Length: > 0 } ? size.X * Covered(blocks, lens, look, across) : 0); if (worth > best.Worth) best = (worth, look);
         }
         return best.Worth > float.NegativeInfinity ? best.Look : null;
     }

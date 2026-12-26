@@ -133,7 +133,7 @@ public partial class SpaceCommand
 
     const float Appears = 0.9f; int _meets = -1; float _meetsAt; bool _breaker, _again; // seconds: the enemy has faded in when the battle stops; whether an enemy has been met that can break a shield
     /// <summary>The first enemy, and once more the first one that can break a shield, if those before it could not (65-first-fight-without-fighters, C8): it decides the fight, and it comes while everybody looks at the others.</summary>
-    void Contact(int ship) { _contact = true; if (StopsAtContact && _screen.StopAtFirstContact && _ready) (_meets, _meetsAt) = (ship, _clock + Appears); }
+    void Contact(int ship) { _contact = true; if (StopsAtContact && _stopsSight && _screen.StopAtFirstContact && _ready) (_meets, _meetsAt) = (ship, _clock + Appears); }
 
     Vector2? _restsAt; /// <summary>The battle has stopped by itself and the picture has moved under a pointer that rests: it points at a place nobody meant. Until the player moves it, or presses something, nothing shows what the next click would do (order 140).</summary>
     public bool Rests => _restsAt != null && _host.Paused;
@@ -145,7 +145,7 @@ public partial class SpaceCommand
     {
         if (_meets < 0 || _clock < _meetsAt) return; int ship = _meets; _meets = -1; bool back = _back.Ship == ship; float saw = _back.Last; _back = (-1, 0); if (back && _view.Ship(ship) == null) { _lastSeen[ship] = saw; return; } /* gone again: the next time counts as its return */ if (_view.Ship(ship) == null) { _contact = _again; _breaker = false; _lastSeen.Remove(ship); return; } // it is gone again: the next time counts as the first
         if (!_host.Paused) { _host.Paused = true; _stopFor = $"The {_log.Ships[ship].Class} is {(back ? "back" : "in sight")}. "; }
-        _sightStop = _clock; double began = _host.Seconds; ShowAll(ship); MeetMs = (float)(_host.Seconds - began) * 1000; _restsAt = _mouse; _arrives = _real + SpaceEye.Takes * 0.8f; if (!Chased) _ours = !_eye.Follows; _goal = null; _width = 0; // from here on it is the game's, unless it goes with a ship already
+        _closing.TryAdd(ship, -1); /* whom the clock names has a ring close onto it, also when it was seen for a moment before */ _sightStop = _clock; double began = _host.Seconds; ShowAll(ship); MeetMs = (float)(_host.Seconds - began) * 1000; _restsAt = _mouse; _arrives = _real + SpaceEye.Takes * 0.8f; if (!Chased) _ours = !_eye.Follows; _goal = null; _width = 0; // from here on it is the game's, unless it goes with a ship already
     }
 
     readonly Dictionary<int, float> _closing = new(); float _arrives = -9; const float Closes = 0.7f, Dims = 0.25f, ClosesFrom = 4; // enemies seen for the first time, and since when a ring closes onto them (-1: not yet); when the camera is there; seconds, seconds, times the size of the ship's own ring

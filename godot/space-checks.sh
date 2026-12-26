@@ -40,6 +40,7 @@ for r in $(seq $runs); do
   beside "hunt-$r" hunt setup=no-cover part=lost "seeds=$r"; beside "hunt-$r-b" hunt setup=no-cover part=back "seeds=$r"; beside "hunt-$r-c" hunt setup=the-convoy part=start "seeds=$r"
   beside "late-$r" leave part=late led=1 setup=$(echo among-the-dead rose-weather among-the-dead | cut -d' ' -f$r) from=$((r == 2 ? 170 : 110)) times=30 "dice=$r"; beside "title-$r" leave part=title setup=$(echo what-the-hand-left two-lamps thunderheads | cut -d' ' -f$r)
   beside "sound-$r" sound setup=what-the-hand-left led=1 from=$((r * 30 + 90)) for=20 fps=60 "seed=$r"
+  beside "speed-$r" speed "seed=$r"; beside "dying-$r" dying setup=$(echo what-the-hand-left among-the-dead the-canyon | cut -d" " -f$r) part=stops "seeds=$r"; beside "dying-$r-b" dying setup=what-the-hand-left part=$(echo twice off watched | cut -d" " -f$r) "seeds=$r"
   beside "quick-$r" quick "seed=$r" "dice=$r"
   beside "faces-$r" faces setup=what-the-hand-left "seeds=$r,$r"
   beside "wing-$r" wing from=60 "dice=$r"
