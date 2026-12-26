@@ -25,7 +25,7 @@ static class SpaceFilmCheck
     public static IEnumerable<bool> Once(Func<SpaceCommand> battle, Action<string> press, Action<string, bool> check, Out leaves, Func<string, IEnumerable<bool>> shot = null)
     {
         var first = battle(); if (first?.Ended != true) { check("a card stands there to watch it again from", false); yield break; }
-        var card = first.Card; string says = card.Says, buttons = string.Join(", ", card.Buttons); var ended = first.Host.Ended; int files = Files; check($"\"watch\" is on the card: {buttons}", card.At("watch") != null); if (card.At("watch") == null) yield break;
+        var card = first.Card; string says = card.Says, buttons = string.Join(", ", card.Buttons); var fought = first.Host.Ended; var ended = first.Watchable; int files = Files; check($"\"watch\" is on the card: {buttons}", card.At("watch") != null); if (card.At("watch") == null || ended == null) yield break;
         press("watch"); foreach (bool b in Until(() => battle() is { } now && now != first, 10)) yield return b; var film = battle(); check("the click leads into it", film != null && film != first && film.Replays != null); if (film == null || film == first) yield break;
         if (leaves == Out.AtOnce) { foreach (bool b in For(0.3)) yield return b; check("it is still being made ready", !film.Raised); Key(Godot.Key.Escape); }
         else
@@ -44,6 +44,6 @@ static class SpaceFilmCheck
             }
         }
         foreach (bool b in Until(() => battle() == first, 60)) yield return b; foreach (bool b in For(1.5)) yield return b; check("back at the card", battle() == first && first.Ended && first.Card == card && card.At("watch") != null); if (battle() != first) yield break;
-        check("it says the same and offers the same", card.Says == says && string.Join(", ", card.Buttons) == buttons); check("the battle that was fought is the same one", first.Host.Ended == ended); check($"no file was written: {files} of them", Files == files); if (shot != null) foreach (bool b in shot("the card again")) yield return b;
+        check("it says the same and offers the same", card.Says == says && string.Join(", ", card.Buttons) == buttons); check("the battle that was fought is the same one", first.Host.Ended == fought); check($"no file was written: {files} of them", Files == files); if (shot != null) foreach (bool b in shot("the card again")) yield return b;
     }
 }

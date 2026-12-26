@@ -16,6 +16,8 @@ public partial class SpaceCommand
 
     /// <summary>For the check: the film it is, or null.</summary>
     public SpaceRerun Film => _host?.Rerun;
+    /// <summary>For the check: the battle the button on the card would show, or null.</summary>
+    public Rules.SpaceBattle Watchable => _film?.Ended;
 
     // ---------------------------------------------------------------- from the card and back
 
