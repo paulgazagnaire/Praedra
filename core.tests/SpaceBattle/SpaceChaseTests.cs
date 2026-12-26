@@ -189,21 +189,22 @@ public class SpaceChaseTests(Xunit.Abstractions.ITestOutputHelper output)
     [InlineData("Barricade")]
     public void NobodyLiesStillAtTheEdge(string runner)
     {
-        var data = With(p => p with { DamagePercent = 0, ShellDamagePercent = 0, TorpedoPercent = 0 });
+        const int Hot = 1500; // long enough for the slowest one to get there
+        var data = With(p => p with { HotDriveTicks = Hot, DamagePercent = 0, ShellDamagePercent = 0, TorpedoPercent = 0 });
         foreach (var place in SpaceGround.All(Design))
         {
             var b = SB.Create(SpaceScene.InChase(place, SpaceFleet.Parse("Mandate"), SpaceFleet.Parse(runner), 0, 2_600_000, 1, data) with { HotSide = 1 }, data, 1, false, true);
             var s = b.Ships.Single(x => x.Side == 1); b.Submit(SpaceOrder.Retreat(s.Id));
             int came = -1, still = 0, most = 0;
-            while (b.Result == null && !s.Gone && b.Tick < HotTicks + data.Params.JumpTicks + 100)
+            while (b.Result == null && !s.Gone && b.Tick < Hot + data.Params.JumpTicks + 100)
             {
                 b.Step();
                 bool there = SpaceMath.Length(s.M.Xmm, s.M.Ymm) >= b.Scene.RadiusMm - data.Params.EdgeM * 1000L;
                 if (came < 0 && there) came = b.Tick;
                 if (came >= 0 && !s.Gone) most = Math.Max(most, still = s.M.Speed * 100 < s.Class.TopSpeed * 15 ? still + 1 : 0);
             }
-            Assert.True(came >= 0 && came < HotTicks, $"{place.Id}: at the edge after {came}");
-            Assert.Equal((place.Id, HotTicks + data.Params.JumpTicks), (place.Id, s.Tally.GoneAt));
+            Assert.True(came >= 0 && came < Hot, $"{place.Id}: at the edge after {came}");
+            Assert.Equal((place.Id, Hot + data.Params.JumpTicks), (place.Id, s.Tally.GoneAt));
             output.WriteLine($"{place.Id}: at the edge after {came}, at most {most} ticks still in a row"); Assert.True(most <= 40, $"{place.Id}: it lay still for {most} ticks in a row");
         }
     }
