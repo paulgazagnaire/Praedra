@@ -231,6 +231,12 @@ public sealed record SpaceParams
     /// <summary>It drags its target so fast, metres a second, until it is so near, metres from hull line to hull line. Admiral (77). rule: m7-space-battle §22.3</summary>
     public int BeamDragMps { get; init; } = 30;
     public int BeamDragToM { get; init; } = 1000;
+    /// <summary>A held ship is hit as easily as a huge one, by everybody: it cannot weave any more. rule: m7-space-battle §22.3</summary>
+    public bool BeamSteady { get; init; }
+    /// <summary>
+    /// A ship whose guns do not reach as far as the beam is held at arm's length: so many metres beyond its own reach, pulled or pushed there. 0 = everybody is dragged in. rule: m7-space-battle §22.3
+    /// </summary>
+    public int BeamArmM { get; init; }
     /// <summary>A ship that attacks from behind and gets no nearer to the stern of its target for so long goes in from where it is. DEFAULT. rule: m7-space-battle §23.4</summary>
     public int BehindTicks { get; init; } = 300;
     /// <summary>Burning engines show a ship from so much further off than it could be seen, per cent. Admiral. rule: m7-space-battle §24.1</summary>

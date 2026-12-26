@@ -402,6 +402,7 @@ internal static partial class SpaceCmd
             foreach (var e in b.DrainEvents())
             {
                 if (watch != null && e is TurnFired fired) watch.Fired(fired);
+                if (watch != null && e is BeamChanged beam) watch.Beam(beam);
                 if (e is ShipLeaving { On: true } g && g.Ship < b.Ships.Count && !b.Ships[g.Ship].Class.Small) goes.TryAdd(g.Ship, default);
                 if (e is TurnFired t && t.Ship < shot.Length && shot[t.Ship] < 0 && t.Gun != GunKind.Ciws) shot[t.Ship] = b.Tick;
                 else if (e is OrderRefused r) refused[(r.Order.Ship < b.Ships.Count ? b.Ships[r.Order.Ship] : b.Fighters[r.Order.Ship - b.Ships.Count]).Side]++;

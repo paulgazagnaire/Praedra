@@ -33,7 +33,7 @@ public sealed partial class ComputerAdmiral
 
     /// <summary>A ship with a hold beam takes hold of what it attacks, if that is a big one and not too big. rule: m7-space-battle §22, §30.6</summary>
     private SpaceOrder WithBeam(ShipView s, SpaceOrder o) =>
-        o.Kind == SpaceOrderKind.Attack && o.Manner == AttackManner.Close && _d.Beam && Beams(s) && _p.Foe(o.Target) is { } f && !f.Class.Small && Fits(s, f) ? o with { Manner = AttackManner.Hold } : o;
+        o.Kind == SpaceOrderKind.Attack && o.Manner == AttackManner.Close && _d.Beam && Beams(s) && _p.Foe(o.Target) is { } f && (_d.BeamSmall || !f.Class.Small) && Fits(s, f) && (!_d.BeamArm || Outreaches(s, f)) ? o with { Manner = AttackManner.Hold } : o;
 
     /// <summary>
     /// Whoever turns away to leave the battle is held: a ship whose beam nearly reaches one drops what it does and takes hold of it, the dearest first, and each of them only once. rule: m7-space-battle §30.6
@@ -53,7 +53,9 @@ public sealed partial class ComputerAdmiral
     }
 
     /// <summary>It holds, or flies to hold, somebody who wants to leave: nothing else counts for it until that one is gone, stays after all or is too far off.</summary>
-    private bool Grips(ShipView s) => s.Order is { Kind: SpaceOrderKind.Attack, Manner: AttackManner.Hold } o && Beams(s) && _p.Foe(o.Target) is { Seen: true, Leaving: true } f && Reaches(s, f, 2 * GripSpareMm);
+    private bool Outreaches(ShipView s, Known f) => SpaceBattle.Arm(s.Class, f.Class, _p.View.Data.Params) > 0;
+
+    private bool Grips(ShipView s) => _d.BeamKeep && s.Beam is { Holds: true } b && _p.Foe(b.Target) is { } held && Outreaches(s, held) || s.Order is { Kind: SpaceOrderKind.Attack, Manner: AttackManner.Hold } o && Beams(s) && _p.Foe(o.Target) is { Seen: true, Leaving: true } f && Reaches(s, f, 2 * GripSpareMm);
 
     private bool Reaches(ShipView s, Known f, long spareMm) => Picture.Far(s.Motion, f.M) < _p.View.Data.Params.BeamReachM * 1000L + (s.Class.LengthMm + f.Class.LengthMm) / 2 + spareMm;
 

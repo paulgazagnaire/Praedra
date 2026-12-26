@@ -330,7 +330,7 @@ public sealed partial class SpaceBattle
         var p = Data.Params;
         var (x, y) = Mount(s.Class.Turrets[mount], s.M);
         int clear = ClearPoints(x, y, t.Class, t.M), points = System.Numerics.BitOperations.PopCount((uint)clear);
-        uint hits = points == 0 ? 0 : Data.Weapon(b.Gun).Threshold(t.Class.Size); // no place on its hull in the clear: every shell goes wide
+        uint hits = points == 0 ? 0 : Data.Weapon(b.Gun).Threshold(p.BeamSteady && t.Caught ? Battle.SizeClass.Huge : t.Class.Size); // no place on its hull in the clear: every shell goes wide
         var shots = ImmutableArray.CreateBuilder<SpaceShot>(shells);
         for (int k = 0; k < shells; k++)
         {
