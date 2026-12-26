@@ -29,6 +29,14 @@ public partial class SpaceScene
         Field.Light(ring, DeepLight * (9 * left * open), r * 3.4f); Field.Hole(ring + ahead * len * 0.5f * slides, r * 2.2f, 0.5f * Soft(0.1f, 0.5f, age) * left, 0.8f * left);
     }
 
+    const float LightStays = 2.2f, LightGoes = 0.6f; // seconds: an enemy that comes out of sight is seen in its own light for so long, and fades
+    /// <summary>A ship that comes out of the Deep in the middle of the battle. The enemy sees the light of it across the whole field, and the ship in it, as at the start. rule: m7-space-battle §32.2</summary>
+    bool ComesOut(SpaceShip s, float t)
+    {
+        int n = _log.Arrivals.FindIndex(a => a.Ship == s.Index); if (n < 0) return false; var (at, _, place, nose) = _log.Arrivals[n]; float age = t - at; bool there = s.Flight.There(t); if (age < 0 || age >= (there ? RingLasts : LightStays + LightGoes)) return false;
+        s.Stands = there ? s.Flight.Pose(t) : new Transform3D(new Basis(Vector3.Up, -Mathf.DegToRad(nose)), place); s.Comes = age; s.Goes = there ? 1 : 1 - Soft(LightStays, LightStays + LightGoes, age); s.InSight = there; Arrives(s); s.Stands = null; return true;
+    }
+
     /// <summary>The ring itself: a thin bright line with a soft one round it, and the light in it when it flashes. left: how much of its light there is.</summary>
     void Hoop(Vector3 ring, Vector3 x, Vector3 y, float r, float left, float flash)
     {

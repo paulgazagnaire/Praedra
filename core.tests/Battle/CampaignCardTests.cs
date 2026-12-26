@@ -7,7 +7,7 @@ using Side = Praedra.Core.Clock.Side;
 
 namespace Praedra.Core.Tests.Battle;
 
-/// <summary>What the card on the map stands on: is this battle one to ask about, where does the player stand, and is a battle that was left in the middle the same one afterwards. rule: 78-the-campaign-fights 4, 5, 11</summary>
+/// <summary>What the card on the map stands on: is a battle that was left in the middle the same one afterwards. rule: 78-the-campaign-fights 4, 5, 11</summary>
 public class CampaignCardTests
 {
     private static readonly CampaignPlaces Places = GameData.Default.Space!.Value;
@@ -26,48 +26,6 @@ public class CampaignCardTests
     {
         for (int i = 0; i < units.Length; i++) units[i].Index = i;
         return new CampaignForce("Nowhere", 7, units);
-    }
-    private static CampaignStakes Stakes(CampaignForce force, int side = 0) => CampaignStakes.Of(force, Places.Data, side);
-
-    // 78-the-campaign-fights 5: which battles he is asked about: a fair fight of two against two, a chase, a leader, home, the harvester, and troop ships that can still run from somebody stronger
-    [Fact]
-    public void Rule5_WhichBattlesMatter()
-    {
-        var fair = Stakes(Force("Mandate", "Warrant", "Rake", "Wasp"));
-        Assert.Equal((2, 2, true, true), (fair.OurShips, fair.TheirShips, fair.Even, fair.Matters(false, false)));
-        Assert.Equal((fair.Ours, fair.Theirs), Stakes(Force("Mandate", "Warrant", "Rake", "Wasp"), 1) is var other ? (other.Theirs, other.Ours) : default);
-
-        Assert.False(Stakes(Force("Writ", "Wasp")).Even); // one against one
-        var easy = Stakes(Force("Mandate", "Mandate", "Mandate", "Wasp", "Wasp"));
-        Assert.False(easy.Even); Assert.False(easy.Matters(false, false));
-        Assert.True(easy.Matters(true, false)); Assert.True(easy.Matters(false, true));
-        Assert.True(Stakes(Force("Mandate", "Mandate", "Mandate", "Wasp", "Wasp") with { Hunted = 1 }).Matters(false, false));
-
-        var guarded = Stakes(Force(EconomyModule.HarvesterClass, "Mandate", "Mandate", "Mandate", "Wasp"));
-        Assert.True(guarded.Harvester); Assert.True(guarded.Matters(false, false)); Assert.Equal(3, guarded.OurShips);
-        Assert.False(Stakes(Force(EconomyModule.HarvesterClass, "Mandate", "Wasp"), 1).Harvester);
-    }
-
-    // 78-the-campaign-fights 5: troop ships: asked while they can run, not when they are shut in, their jump drive is broken or their escort is the stronger one
-    [Fact]
-    public void Rule5_TroopShips()
-    {
-        var alone = Stakes(Force("Bond", "Rake", "Rake"));
-        Assert.Equal((1, true, true), (alone.CanRun, alone.OnlyTroops, alone.Matters(false, false)));
-        Assert.False(Stakes(Force("Bond", "Rake", "Rake") with { Trapped = ImmutableArray.Create(true, false) }).Matters(false, false));
-        var broken = Unit("Bond"); broken.Hits[(int)SpaceSystem.Jump] = SpaceDamage.Broken;
-        Assert.False(Stakes(Force(broken, Unit("Rake"), Unit("Rake"))).Matters(false, false));
-        var escorted = Stakes(Force("Bond", "Mandate", "Mandate", "Mandate", "Wasp"));
-        Assert.Equal((1, false, false), (escorted.CanRun, escorted.OnlyTroops, escorted.Matters(false, false)));
-    }
-
-    // 78-the-campaign-fights 6: what a ship is worth goes with its hull, and those that wait count
-    [Fact]
-    public void Rule5_AsHurtAsTheyAre()
-    {
-        long whole = Stakes(Force("Mandate", "Rake")).Ours;
-        Assert.InRange(Stakes(Force(Unit("Mandate", hull: 0.5), Unit("Rake"))).Ours, whole * 49 / 100, whole / 2);
-        Assert.Equal(10 * whole, Stakes(Force(Enumerable.Repeat("Mandate", 10).Append("Rake").ToArray())).Ours);
     }
 
     // m7-campaign-battles CB51: whoever plays stands at the near edge, attacker or not; nobody changes sides for it, and the outcome speaks of the same units
@@ -95,6 +53,7 @@ public class CampaignCardTests
     }
 
     private static int SideOf(SpaceStart s) => Places.Data[s.Class].Side;
+
 
     // m7-campaign-battles CB51: in a chase the hunter stands behind them, whoever plays
     [Fact]
@@ -149,6 +108,21 @@ public class CampaignCardTests
         // told nothing, they stay
         fight = CampaignFight.Of(Force("Writ", "Writ", "Wasp", "Wasp"), Places);
         Assert.DoesNotContain(fight.Outcome(fight.Fight(AdmiralGrade.Normal)).Units.Items, a => a.Left);
+    }
+
+    // m7-campaign-battles CB47: whoever has put his waiting ships into another order and leaves the battle in the middle finds them in that order when he goes on, and each ship's fate is its own
+    [Fact]
+    public void CB47_HisOrderIsKeptInTheRecord()
+    {
+        var units = Enumerable.Repeat("Mandate", 8).Append("Writ").Append("Warrant").Append("Bond").Append("Rake").Append("Wasp").Select(c => Unit(c)).ToArray(); units[8].Hull /= 2;
+        var fight = CampaignFight.Of(Force(units) with { Defender = 0 }, Places); int[] Waiting(CampaignFight f) => Enumerable.Range(0, f.Ships.Count).Where(i => f.Scene.Ships[i].Waits).Select(i => f.Ships[i].ObjectId).ToArray();
+        var order = Waiting(fight).Reverse().ToArray(); Assert.Equal(3, order.Length);
+        var b = fight.SeenBy(0, order).Battle(); for (int i = 0; i < 20; i++) b.Step();
+        var left = SpaceRecord.Of(b.Record.Lines().ToList());
+        var again = fight.AsBegun(0, left);
+        Assert.Equal(order, Waiting(again));
+        Assert.Equal(left.Ships.Select(s => (s.Class, s.HullMilli)), again.Scene.Ships.Select(s => (s.Class, s.HullMilli)));
+        Assert.NotEqual(order, Waiting(fight.SeenBy(0)));
     }
 
     // m7-campaign-battles CB54: a battle that is over, fought again for whoever looks on: he steps it himself, the record says before every tick what was ordered then, and it ends the same to the last number

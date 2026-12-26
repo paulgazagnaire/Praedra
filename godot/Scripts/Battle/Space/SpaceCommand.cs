@@ -19,6 +19,8 @@ public partial class SpaceCommand : Control
     public SpaceChoice Choice;
     /// <summary>The system one fights at when nobody has chosen one on the page (films and checks); null: just the place.</summary>
     public string FoughtAt;
+    /// <summary>For films and checks: these ships of the Hand and of the Collective wait in the Deep. rule: m7-space-battle §32</summary>
+    public (Rules.SpaceFleet Hand, Rules.SpaceFleet Collective) More;
     /// <summary>A film or a check: the battle takes its steps between the pictures, each of them so many seconds after the last, so that it is the same every time.</summary>
     public float ByHand;
     /// <summary>With ByHand: so many seconds of the battle have been fought before the first picture, the player's side led by the rules engine's script.</summary>
@@ -48,7 +50,7 @@ public partial class SpaceCommand : Control
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0; string file = byHand || Filmed != null ? null : Written ?? SpaceRecords.New(Setup);
         _make = () => Task.Run(() =>
         {
-            string design = System.IO.Path.Combine(data, "design"); Leaders(data); var rules = FoughtWith ?? Campaign?.Data ?? Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var film = Filmed == null ? null : new SpaceRerun(Filmed, design, rules); var begun = film?.Begin() ?? Resumes?.Begin(design, rules, false, true); var scene = begun?.Scene ?? Campaign?.Scene ?? Chase?.Scene ?? Choice?.Scene(design, rules, Start) ?? SpaceGroundFile.Scene(design, Setup, rules).Start(Start, rules); var host = new SpaceHost(begun ?? Campaign?.Battle(events: true) ?? Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, film == null ? Leads(scene) : null, byHand || film != null, Watching, Resumes == null ? null : after => Resumes.Again(design, rules, false, true, after)) { Keeps = file, Chase = Chase, Mine = Watching && film == null ? Other(scene) : null, Rerun = film }; film?.Start();
+            string design = System.IO.Path.Combine(data, "design"); Leaders(data); var rules = FoughtWith ?? Campaign?.Data ?? Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var film = Filmed == null ? null : new SpaceRerun(Filmed, design, rules); var begun = film?.Begin() ?? Resumes?.Begin(design, rules, false, true); var scene = begun?.Scene ?? Campaign?.Scene ?? Chase?.Scene ?? Choice?.Scene(design, rules, Start) ?? SpaceGroundFile.Scene(design, Setup, rules).Start(Start, rules); if (begun == null && Campaign == null) for (int side = 0; side < 2; side++) if ((side == 0 ? More.Hand : More.Collective) is { } more) scene = scene.WithReserve(side, more.Ships, rules); var host = new SpaceHost(begun ?? Campaign?.Battle(events: true) ?? Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, film == null ? Leads(scene) : null, byHand || film != null, Watching, Resumes == null ? null : after => Resumes.Again(design, rules, false, true, after)) { Keeps = file, Chase = Chase, Mine = Watching && film == null ? Other(scene) : null, Rerun = film }; film?.Start();
             Rules.SpaceMath.Direction(1, 2); // its tables take a third of a second: not in the first picture
             var log = SpaceLog.Start(scene, rules, host.First, screen, Side); log.Home = Chase == null ? Choice?.Over ?? FoughtAt : null; foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); Plans(log.Ships.Where(s => s.Hand).Select(s => s.Class)); return (baked, host, log);
         });
@@ -170,7 +172,7 @@ public partial class SpaceCommand : Control
     /// <summary>The loading picture: the place the battle will be fought at, and a line that fills. The heavy work is done on another thread; what has to be done here comes in small pieces, one between two pictures.</summary>
     void Load(float dt)
     {
-        if (_failed) return; if (_loading == null) { AddChild(_loading = _bar = Loading()); return; }
+        if (_failed) return; if (_loading == null) { _loading = _bar = Loading(); _bar.Known = Scouted; AddChild(_bar); return; }
         _bar.Now += dt; _bar.QueueRedraw(); if (_waited++ < 2) return; /* the picture is there before the heavy work begins */ if (_shader < SpaceScene.Shaders.Length) { var (name, without) = SpaceScene.Shaders[_shader++]; SpaceLook.Shader(name, without); _piece = $"shader {name} {string.Join(' ', without)}"; if (_shader == 2) _making = _make(); return; } // the first two are what the other thread needs of the graphics chip
         if (_making.IsFaulted) { if (_failed) return; _loading.QueueFree(); Fail("The battle could not be made ready", _making.Exception.InnerException); return; }
         if (!_making.IsCompleted) { _bar.Done = Mathf.MoveToward(_bar.Done, 0.75f * SpaceScene.Baking, dt * 0.5f); return; }

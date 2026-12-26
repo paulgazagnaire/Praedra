@@ -53,6 +53,8 @@ public sealed record BattleParams
     public BattleRuleset Ruleset { get; init; } = BattleRuleset.New;
     /// <summary>Who leads both sides of a battle in free flight that no player fights. DEFAULT Normal. rule: m7-campaign-battles §Who computes</summary>
     public SpaceBattle.AdmiralGrade SpaceGrade { get; init; } = SpaceBattle.AdmiralGrade.Normal;
+    /// <summary>Which battles in free flight that no player fights are worked out at once, on the sand table. DEFAULT the hopeless ones. rule: m7-space-battle §34.5</summary>
+    public SpaceBattle.SpaceTableUse SpaceTable { get; init; } = SpaceBattle.SpaceTableUse.Hopeless;
     /// <summary>For so many days the big wrecks of a battle in free flight lie at its system, as cover for the next one there; 0 = never. DEFAULT 200. rule: m7-campaign-battles §The field remembers</summary>
     public int WreckDays { get; init; } = 200;
     /// <summary>Switches and numbers of the New engine (used only when <see cref="Ruleset"/> is New).</summary>

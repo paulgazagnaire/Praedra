@@ -124,6 +124,7 @@ public sealed partial class SpaceLog
             case Rules.ShipLeaving { On: false } e: Jumps.Remove(e.Ship); break;
             case Rules.ShipJumps e: Jumps[e.Ship] = e.At * Tick; break;
             case Rules.ShipLeft e: Lefts.Add((t, e.Ship)); break;
+            case Rules.ShipArrived e: Arrivals.Add((t, e.Ship, Place(e.X, e.Y), e.Heading / 1e6f)); break;
         }
     }
 }

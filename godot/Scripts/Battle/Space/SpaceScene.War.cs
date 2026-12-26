@@ -249,7 +249,7 @@ public partial class SpaceScene
     void State(SpaceShip s, float t)
     {
         if (s.Stands != null) { Arrives(s); return; }
-        if (s.Leaves = Departs(s, t)) return;
+        if (s.Leaves = ComesOut(s, t) || Departs(s, t)) return;
         const float U = SpaceLook.Unit; int i = s.Index; var fl = s.Flight; var die = _war.Dies[i]; float shown = Math.Max(s.Least, _war.Shown(i, Math.Min(t, fl.Dead - 0.01f))), dying = die == null ? -1 : t - die.At;
         s.Node.Visible = shown > 0 && (fl.There(t) || dying >= 0 && t < die.Bursts); s.Shown = dying >= 0 ? 0 : shown; s.InSight = _war.InSight(i, t); s.Power = 1; if (!s.Node.Visible) return; float hull = dying >= 0 ? 0 : fl.Hull(t), len = s.Kind.Length;
         int n = Scars(s, t);
