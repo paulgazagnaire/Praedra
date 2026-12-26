@@ -23,12 +23,13 @@ public partial class SpaceCommand
         switch (e)
         {
             case Rules.ShieldChanged { Up: false } s when _view.Ship(s.Ship) is { } hurt && hurt.Systems[(int)Rules.SpaceSystem.ShieldGen] >= Rules.SpaceDamage.Broken: Say(s.Ship, "shield gone for good"); break;
-            case Rules.ShieldChanged { Up: false } s when !_told: _told = true; Put(s.Ship, $"The {_log.Ships[s.Ship].Class}'s shield is down. {(Pause == 50 ? "Five" : Pause / 10)} seconds without a hit bring it back.", false); _said[(s.Ship, "shield down")] = _clock; break; // the first one of a battle says in full what it means (review 56)
-            case Rules.ShieldChanged { Up: false } s: Say(s.Ship, "shield down"); break;
+            case Rules.ShieldChanged { Up: false } s when !_told: _told = true; Put(s.Ship, $"The {_log.Ships[s.Ship].Class}'s shield is down. {(Pause == 50 ? "Five" : Pause / 10)} seconds without a hit bring it back.{(AndBombers(s.Ship) is { Length: > 0 } near ? $" {near[2..]}." : "")}", false); _said[(s.Ship, "shield down")] = _clock; break; // the first one of a battle says in full what it means (review 56)
+            case Rules.ShieldChanged { Up: false } s: Say(s.Ship, "shield down", also: AndBombers(s.Ship)); break;
+            case Rules.TurnFired { Gun: Rules.GunKind.Torpedo } t when !Watching && t.Target >= 0 && !_log.IsCraft(t.Target) && Yours(t.Target): Say(t.Target, OnIt); break; // the first torpedoes are on their way
             case Rules.SystemHit { What: Rules.SpaceSystem.Engines } s: Lame(s.Ship, s.Hits); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s: Say(s.Ship, _view.Ship(s.Ship) is { Guns.IsDefaultOrEmpty: false } g && g.Guns.All(q => q.ShellsLeft == 0) ? "all guns out" : "guns hit"); break;
             case Rules.SightChanged s when s.Side == Side && !Yours(s.Ship): Sighted(s.Ship, s.Seen); break;
-            case Rules.ShipDestroyed d: if (_ready && !InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, Yours(d.Ship) ? "lost" : "destroyed", true); if (Own().Count == 0) _news.RemoveAll(n => n.Text == _helpless); break;
+            case Rules.ShipDestroyed d: if (_ready && !InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, Yours(d.Ship) ? "lost" : "destroyed", true, Yours(d.Ship) && TakenBy(d.Ship) is { Length: > 0 } who ? $" to {who}" : ""); if (Own().Count == 0) _news.RemoveAll(n => n.Text == _helpless); break;
             case Rules.OrderTaken { OwnWill: true, Leaves: >= 0, Order: var o } turn when Mine(o.Ship): TurnsTo(o.Ship, turn.Leaves, o.Target); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Attack } o } go when Mine(o.Ship): GoesOn(o.Ship, o.Target, go.HurtsMost); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Behaviour } o } when Mine(o.Ship): Put(o.Ship, $"Your {_log.Ships[o.Ship].Class} is found. It fires back.", false); TellStill(o.Ship); break; // rule: m7-space-battle §24.7
@@ -37,15 +38,15 @@ public partial class SpaceCommand
             case Rules.ShipArrived a: Arrived(a); break;
             case Rules.ShipGotAway gone: _away.Add(gone.Ship); break;
             case Rules.ShipLeft l: HasLeft(l.Ship); break;
-            case Rules.SideTrapped q when q.Side == Side: Trapped(q); break;
+            case Rules.SideTrapped q when q.Side == Side: Trapped(q); break; case Rules.SideTrapped { Outrun: true }: Put(-1, $"Your field lets them go: nobody has hit them for {_view.Data.Params.FieldOutrunTicks / 10} seconds.", false); break;
             case Rules.ContactChanged q when q.Side == Side: TellUnknown(q); break;
             case Rules.BeamChanged q: Beamed(q); break;
             case Rules.FrontMoves or Rules.HidingEnded or Rules.FrontGone: TellFront(e); break;
         }
-        void Say(int ship, string what, bool lost = false)
+        void Say(int ship, string what, bool lost = false, string also = "")
         {
             if (_said.TryGetValue((ship, what), out float before) && _clock - before < NewsAgain) return; _said[(ship, what)] = _clock; if (lost && Reads < 0) _news.RemoveAll(n => n.Ship == ship);
-            Put(ship, $"{(Yours(ship) ? "Your" : "Enemy")} {_log.Ships[ship].Class}: {what}", lost);
+            Put(ship, $"{(Yours(ship) ? "Your" : "Enemy")} {_log.Ships[ship].Class}: {what}{also}", lost);
         }
     }
     // ---- the ones that still hold their fire while another one is shot at (order 102)
@@ -104,7 +105,10 @@ public partial class SpaceCommand
     /// <summary>The line of news under the pointer, or -1. While there is one the lines stand still: none goes, none moves up (64-played-a-third-time, point 3).</summary>
     int Reads => _overPanel ? -1 : _newsRows.FindIndex(r => r.Box.HasPoint(_mouse)); readonly List<(Rect2 Box, float At)> _wentAway = new();
     /// <summary>A line that stood here has gone within the last second, or another one took its place a moment ago: a click was meant for that one.</summary>
-    bool JustGone(Vector2 p) { float ago = _wentAway.Where(g => g.Box.HasPoint(p)).Select(g => _real - g.At).DefaultIfEmpty(9).Min(); return ago < (_newsRows.Any(r => r.Box.HasPoint(p)) ? 0.35f : 1); }
+    bool JustGone(Vector2 p) { float ago = _wentAway.Where(g => g.Box.HasPoint(p)).Select(g => _real - g.At).DefaultIfEmpty(9).Min(); return ago < (_newsRows.Any(r => r.Box.HasPoint(p)) || EdgeAt(p) >= 0 ? 0.35f : 1); /* the mark of a ship can take its place: then that is meant, and soon */ }
+
+    /// <summary>For the checks: a click here would be dropped, it could still be meant for the line of news that has just gone.</summary>
+    internal bool TooSoon(Vector2 p) => JustGone(p);
 
     /// <summary>In every picture, before anything is put beside the lines: which of them stand, and where.</summary>
     void LayNews()
