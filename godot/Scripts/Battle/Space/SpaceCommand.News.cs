@@ -149,7 +149,7 @@ public partial class SpaceCommand
     string WhatDecided(Rules.SpaceResult r)
     {
         if (Watching || r.Winner < 0 || (r.Winner == Side ? _host.GoodMove : _host.Mistake) is not { } s) return null; string own = Name(s.Own), foe = Name(s.Enemy), friend = Name(s.Friend), a = own != "" && "AEIOU".Contains(own[0]) ? "An" : "A"; string Guns(string only) => s.Guns * 2 == s.Of ? only + "half its guns" : s.Guns == 0 ? "none of its guns" : $"{only}{s.Guns} of its {s.Of} guns"; string where = s.Behind ? "behind" : s.Ahead ? "in front of" : "beside";
-        return s.Kind switch
+        if (r.Winner != Side && NoEscort(s.Own, s.Enemy) is { } alone) return alone; return s.Kind switch
         {
             Rules.StoryKind.Ignored => $"Nobody fired at the {foe} from {At(s.From)} to {At(s.To)}. {(s.Share >= 50 ? $"It did {(s.Share >= 98 ? "all" : "most of")} the damage to your {own}." : $"It hit your {own} hardest.")}",
             Rules.StoryKind.Alone => $"Your {own} died alone, {s.ApartMm / 1e6:0.#} km from your {(friend == own ? "other " : "")}{friend}: nobody could help it.",
@@ -166,6 +166,13 @@ public partial class SpaceCommand
             _ => $"Your {own} stood {where} the {foe} for {Long(s.Ticks * SpaceLog.Tenth)}, where that one has {Guns("only ")}.",
         };
         string Name(int ship) => ship < 0 ? "" : _log.Ships[ship].Class; static string At(int tick) => $"{tick / 600}:{tick / 10 % 60:00}"; static string Few(int n) => n is > 0 and <= 8 ? new[] { "one", "two", "three", "four", "five", "six", "seven", "eight" }[n - 1] : n.ToString();
+    }
+    /// <summary>A big ship whose engines small enemies have shot up, in a fleet that had no small ship to keep them off: that is the lesson, whatever cost most (the Admiral, 26 December, 19:01). Counted in 60 raids of five Wasps and a Rake with real shells: the engines of a lone Mandate are out in 48, with one Writ beside it in 19.</summary>
+    string NoEscort(int ship, int foe)
+    {
+        if (ship < 0 || !Yours(ship) || Guards(ship) || _log.Engines.Where(e => e.Ship == ship).Select(e => e.Hits).DefaultIfEmpty(0).Max() < 2 || _log.Ships.Any(s => Yours(s.Id) && Guards(s.Id))) return null;
+        var small = _log.Ships.Where(s => !Yours(s.Id) && Guards(s.Id)).GroupBy(s => s.Class).OrderByDescending(g => foe >= 0 && g.Key == _log.Ships[foe].Class).ThenByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).FirstOrDefault(); if (small == null) return null; string own = _log.Ships[ship].Class, them = small.Count() > 1 ? $"the {small.Key}s" : $"the {small.Key}";
+        return $"Your {own} had no escort: {them} shot up its engines{(foe >= 0 && !Guards(foe) ? $" and the {_log.Ships[foe].Class} did the rest" : "")}. {(own == "Mandate" ? "One Writ beside it halves the danger." : "Keep a small ship at its stern.")}"; bool Guards(int i) => _view.Data[_log.Ships[i].Class] is { Small: true, Troops: 0 };
     }
     static string Long(float seconds) { int s = (int)seconds; return s < 60 ? $"{s} s" : $"{s / 60} min {s % 60} s"; }
 
