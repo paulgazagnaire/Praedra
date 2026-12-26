@@ -23,7 +23,7 @@ public sealed class Moon : SpaceMap
         sky.Add(new SpacePlanet
         {
             Home = true, HomeBright = 0.44f, At = Planet, Radius = 33000, Kind = PlanetKind.Dry, Seed = 23, Scale = 1.8f, Mountains = 0.9f, Clouds = 0.12f, Craters = 0.9f, Lean = 30,
-            Colours = [Ink.Of("#1f1b26"), Ink.Of("#4a4352"), Ink.Of("#766d7c"), Ink.Of("#a89ea6"), Ink.Of("#f0e6e0")], CloudColour = Ink.Of("#cfc4c8"), Air = Ink.Of("#b59bb4"), AirWide = 0.7f,
+            Colours = [Ink.Of("#1f1b26"), Ink.Of("#4a4352"), Ink.Of("#766d7c"), Ink.Of("#a89ea6"), Ink.Of("#f0e6e0")], CloudColour = Ink.Of("#cfc4c8"), Air = Ink.Of("#b59bb4"), AirWide = 0.7f, Struck = (new Vector3(0.28f, 0.955f, 0.09f).Normalized(), 0.62f), // what the moon lacks fell there, right under it
         });
         sky.Far = SpaceSky.Plain(new Vector3(0.0016f, 0.0012f, 0.0024f), new Vector3(0.0060f, 0.0032f, 0.0040f), 9).Far;
     }
