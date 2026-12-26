@@ -95,7 +95,7 @@ public class SpaceArmourTests
         return (fired, landed, b);
     }
 
-    // m7-space-battle T419: heavy shells at an Edict without a shield. As many of 100 as `glance_percent` says are marked when they are fired, and the marked ones do nothing when they land. From behind every one bites. With `RealShells` off; on: T576
+    // m7-space-battle T419: heavy shells at an Edict without a shield. As many of 100 as `glance_percent` says are marked when they are fired, and the marked ones do nothing when they land. From behind every one bites. With `RealShells` off; on: T586
     [Theory]
     [InlineData(0, true)]
     [InlineData(90, true)]

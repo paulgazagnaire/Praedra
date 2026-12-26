@@ -71,9 +71,10 @@ public static class SpaceDamage
     /// <summary>What the dial for all damage leaves of it: whoever reckons how long a ship lasts reckons with this. With shells that hurt nobody (0, tests) everybody reckons as if they did. rule: m7-space-battle §12.6</summary>
     public static long Dialled(SpaceData data, long milli, GunKind gun = GunKind.Heavy) => Percent(data.Params, gun) is > 0 and var percent ? milli * percent / 100 : milli;
 
-    /// <summary>The dial for what this kind of gun does: a squadron strikes once and flies home, so its torpedoes have one of their own, and so have its guns at another squadron, for a dogfight is over in half a minute. Where nobody hurts anybody (0, tests) they do not either. rule: m7-space-battle §12.6</summary>
+    /// <summary>The dial for what this kind of gun does: a squadron strikes once and flies home, so its torpedoes have one of their own, and so have its guns at another squadron, for a dogfight is over in half a minute. Shells that fly straight strike more often than the dice did, and do so much less each. Where nobody hurts anybody (0, tests) they do not either. rule: m7-space-battle §12.6</summary>
     public static int Percent(SpaceParams p, GunKind gun, bool atSquadron = false) =>
-        p.DamagePercent == 0 ? 0 : gun == GunKind.Torpedo ? p.TorpedoPercent : gun == GunKind.Cannon && atSquadron ? p.DogfightPercent : p.DamagePercent;
+        p.DamagePercent == 0 ? 0 : gun == GunKind.Torpedo ? p.TorpedoPercent : gun == GunKind.Cannon && atSquadron ? p.DogfightPercent
+        : p.RealShells && gun is GunKind.Heavy or GunKind.Pulse ? p.ShellDamagePercent : p.DamagePercent;
 
     /// <summary>How many of a thousand of its shells strike this target: heavy and pulse shells of a ship fly straight on, so by how it lies; else what the dice say for its size. rule: m7-space-battle §12.3, §12.16</summary>
     private static int Chance(SpaceData data, SpaceWeapon w, SpaceClass by, SpaceClass target, ShotLine? line) =>
@@ -82,16 +83,17 @@ public static class SpaceDamage
     /// <summary>Damage a second of one side against a target, hit chance and the dial counted; only guns that reach at least <paramref name="reachMm"/>. Line: how the target lies, when that is known.</summary>
     public static long PerSecond(SpaceData data, in Fighting by, GunArc arc, in Fighting target, long reachMm = 0, bool atEngines = false, ShotLine? line = null)
     {
-        long sum = 0;
+        long sum = 0, shells = 0;
         foreach (var b in by.Class.Batteries)
         {
             if (b.Arc != arc || b.ReachMm < reachMm) continue;
             var w = data.Weapon(b.Gun);
             long v = Worth(w, b.ShotMilli, target.Class, target.ShieldUp, atEngines);
             if (v <= 0) continue;
-            sum += ShellsLeft(b.Shells, by.WeaponHits) * Math.Max(1, v * Chance(data, w, by.Class, target.Class, line) / Milli.One * 10 / b.ReloadTicks);
+            long second = ShellsLeft(b.Shells, by.WeaponHits) * Math.Max(1, v * Chance(data, w, by.Class, target.Class, line) / Milli.One * 10 / b.ReloadTicks);
+            if (data.Params.RealShells && b.Gun is GunKind.Heavy or GunKind.Pulse) shells += second; else sum += second;
         }
-        return Dialled(data, sum);
+        return Dialled(data, sum, GunKind.Ciws) + Dialled(data, shells);
     }
 
     /// <summary>How dangerous a ship is to these: the mean, by cost, of what its best side does to each, its engines counted. rule: m7-space-battle §11.7 (Today)</summary>
