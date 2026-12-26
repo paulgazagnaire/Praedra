@@ -104,6 +104,7 @@ public partial class SpaceCommand
     }
     /// <summary>The beam keeps it where its own guns do not reach the ship that holds it. rule: m7-space-battle §22.3</summary>
     string OutOfReach(Rules.ShipView s, Rules.ShipView foe) => !foe.Leaving && Rules.SpaceBattle.Arm(s.Class, foe.Class, _view.Data.Params) > 0 ? $" Its guns do not reach the {s.Class.Name} there." : "";
+    bool FarOff(Rules.BeamChanged q) => _view.Ship(q.Ship) is { } by && _view.Ship(q.Target) is { } held && OutOfReach(by, held) != "";
     string Blocked(Rules.ShipView s, Rules.ShipView foe, Rules.BeamBlock why) => why switch { Rules.BeamBlock.Reach => $"The {foe.Class.Name} is {Math.Max(50, MathF.Round((Gap(s, foe) / 1000 - _view.Data.Params.BeamReachM) / 50) * 50):0} m too far.", Rules.BeamBlock.Rock => $"A rock lies between it and the {foe.Class.Name}.", Rules.BeamBlock.Unseen => $"Nobody sees the {foe.Class.Name} now.", Rules.BeamBlock.Shield => "No beam while its own shield is down.", _ => null };
 
     /// <summary>At the pointer, while it says whom the beam is to take.</summary>
@@ -132,7 +133,7 @@ public partial class SpaceCommand
     {
         string holder = _log.Ships[q.Ship].Class, held = _log.Ships[q.Target].Class; bool ours = Yours(q.Ship); switch (q.What)
         {
-            case Rules.BeamStep.Holds: Put(q.Target, ours ? $"Your {holder} holds the {held}: it cannot fly or jump." : $"The {holder}'s beam holds your {held}. Break its shield and it lets go.", false); break;
+            case Rules.BeamStep.Holds: Put(q.Target, ours ? $"Your {holder} holds the {held}: it cannot fly or jump." : $"The {holder}'s beam holds your {held}{(FarOff(q) ? $" too far off to hit back. {(Own().Count > 1 ? "Let another ship break its shield." : "It lets go when its shield breaks.")}" : ". Break its shield and it lets go.")}", false); break;
             case Rules.BeamStep.Lost when q.Why is Rules.BeamBlock.Reach or Rules.BeamBlock.Rock or Rules.BeamBlock.Broken or Rules.BeamBlock.Shield or Rules.BeamBlock.Gone && _view.Ship(q.Target) != null: Put(q.Target, ours ? $"Your {holder} has lost its hold on the {held}{(q.Why == Rules.BeamBlock.Rock ? ": a rock came between" : q.Why == Rules.BeamBlock.Broken ? ": its beam is shot out" : q.Why == Rules.BeamBlock.Shield ? ": its shield is down" : "")}." : $"Your {held} is free again.", false); break;
         }
     }
