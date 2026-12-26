@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The checks of order 152, time to decide: --space-trial dying setup=what-the-hand-left seeds=1,2 [part=stops|off|twice|watched|told] [shots=DIR]
+// The checks of order 152, time to decide: --space-trial dying setup=what-the-hand-left seeds=1,2 [part=stops|off|twice|watched|told|both|space] [shots=DIR]
 public partial class SpaceFilm
 {
     int _asked1, _late1, _quiet1, _spared; // stops; stops that came later because of an order; none because of one; ships that nothing could be done for
@@ -14,9 +14,10 @@ public partial class SpaceFilm
     {
         string part = Opt("part", ""), setup = _c.Setup; var seeds = Opt("seeds", "1").Split(',').Select(ulong.Parse).ToArray(); foreach (ulong seed in seeds)
         {
-            if (part is "" or "stops") foreach (int i in StopsFor(setup, seed)) yield return i; if (part is "off") foreach (int i in NeverStops(setup, seed, true)) yield return i; if (part is "both") foreach (int i in OneForBoth(setup, seed)) yield return i; if (part is "watched") foreach (int i in NeverStops(setup, seed, false)) yield return i; if (part is "" or "twice") foreach (int i in Twice(setup, seed)) yield return i; if (part is "told" && (_late1 == 0 || _quiet1 == 0)) foreach (int i in Told1(setup, seed)) yield return i; // as many battles as it takes
+            if (part is "" or "stops") foreach (int i in StopsFor(setup, seed)) yield return i; if (part is "off") foreach (int i in NeverStops(setup, seed, true)) yield return i; if (part is "both") foreach (int i in OneForBoth(setup, seed)) yield return i; if (part is "space") foreach (int i in SpaceStops(setup, seed)) yield return i; if (part is "watched") foreach (int i in NeverStops(setup, seed, false)) yield return i; if (part is "" or "twice") foreach (int i in Twice(setup, seed)) yield return i; if (part is "told" && (_late1 == 0 || _quiet1 == 0)) foreach (int i in Told1(setup, seed)) yield return i; // as many battles as it takes
         }
         if (part is "both") Check("it stopped for both, an enemy in sight and a dying ship", _asked1 > 0 && _spared > 0, $"{setup}: {_asked1}, {_spared}");
+        if (part is "space") { foreach (string kind in Opt("kinds", "in sight,dying").Split(',')) Check("each kind of stop was tried", _kinds1.Contains(kind), $"{setup}: {string.Join(", ", _kinds1)}"); foreach (string way in Afters1) Check("each way to go on after a dying ship was tried", _kinds1.Contains(way), $"{setup}: {string.Join(", ", _kinds1)}"); }
         if (part is "told") Check("both were tried", _late1 > 0 && _quiet1 > 0, $"{setup}: {_late1}, {_quiet1}");
         if (part is "" or "stops") Check("a big ship was dying and the battle stopped for it", _asked1 > 0, $"{setup}: {_asked1}"); // a trial in which nothing happens has tried nothing
     }
@@ -38,6 +39,25 @@ public partial class SpaceFilm
             yield return 0; if (!_c.Paused) continue; foreach (int i in Wait(0.4f)) yield return i; bool dies = _c.WaitsSays.Contains(" dying"); if (dies) _asked1++; else _spared++; Check("no second stop in the same moment", _c.Clock - last > (died && !dies ? 2.9f : 0.5f), $"seed {seed}: \"{was}\" at {last:0.0} s, \"{_c.WaitsSays}\" at {_c.Clock:0.0} s"); (last, died, was) = (_c.Clock, dies, _c.WaitsSays); Hit(Key.Space); yield return 0;
         }
         GD.Print($"     seed {seed}: so far {_asked1} stops for a dying ship, {_spared} for an enemy in sight");
+    }
+
+    static readonly string[] Afters1 = ["nothing", "back up", "somebody else"]; readonly HashSet<string> _kinds1 = new();
+    /// <summary>Order 166. The space bar in the same moment as a stop that comes by itself means "stop": for 0.7 s it starts nothing, however often it is pressed; then it is the space bar as always, and after a stop by hand it is at once. And after the stop for a dying ship whoever was chosen before is chosen again: all of them when nothing was ordered, without the dying one when that was sent back, and nobody else when the player has chosen another ship.</summary>
+    IEnumerable<int> SpaceStops(string setup, ulong seed)
+    {
+        foreach (int i in Fresh(setup, seed, true, true)) yield return i; _c.StopsForDying = _c.HoldsStop = true; if (_c.Paused) Hit(Key.Space); yield return 0; Check("before the battle the space bar starts it at once", !_c.Paused, $"seed {seed}"); foreach (int i in All1()) yield return i; int stops = 0, asked = 0; bool hand = false; while (View.Result == null && _c.Clock < 330 && Mine().Count() > 1)
+        {
+            var before = _c.Chosen.ToArray(); yield return 0; if (!_c.Paused)
+            {
+                if (hand || _c.Clock < 8) continue; hand = true; Hit(Key.Space); yield return 0; yield return 0; Check("the player stops it at once", _c.Paused, $"seed {seed}, {_c.Clock:0} s"); Hit(Key.Space); yield return 0; Check("after a stop by hand the space bar goes on at once", !_c.Paused, $"seed {seed}, {_c.Clock:0} s"); continue;
+            }
+            string says = _c.WaitsSays, kind = says.Contains(" dying") ? "dying" : says.Contains(" is back") ? "back" : says.Contains(" in sight") ? "in sight" : "?", how = $"seed {seed}, {_c.Clock:0} s, \"{says}\""; yield return 0; Check("the words are there in the first picture", _c.WaitsSays.EndsWith("Space goes on"), $"{how}: {_c.WaitsSays}"); _kinds1.Add(kind); float at = _c.Clock; int given = _c.Given, times = 1 + stops++ % 4; var asks = _c.DyingOnes.ToArray();
+            for (int k = 0; k < times; k++) { Hit(Key.Space); foreach (int i in Wait(0.55f / times)) yield return i; Check("the space bar in the same moment does not start it again", _c.Paused && _c.Clock == at, $"{how}, press {k + 1} of {times}"); if (!_c.Paused) break; }
+            foreach (int i in Wait(0.3f)) yield return i; if (kind != "dying" || asks.Length == 0) { Hit(Key.Space); yield return 0; Check("after that it is the space bar as always", !_c.Paused, how); continue; }
+            string way = Afters1[asked++ % 3]; Check("the dying ship is chosen while it stands", _c.Chosen.ToHashSet().SetEquals(asks), $"{how}: {string.Join(" ", _c.Chosen)}"); int other = Mine().Where(i => !asks.Contains(i)).DefaultIfEmpty(-1).First(); if (way == "somebody else" && other >= 0) foreach (int i in Choose(other)) yield return i; if (way == "back up") { Hit(Key.B); yield return 0; if (_c.Given == given) { Hit(Key.Escape); way = "?"; } }
+            _kinds1.Add(way); Hit(Key.Space); yield return 0; yield return 0; yield return 0; Check("after that it is the space bar as always", !_c.Paused, how); var now = _c.Chosen.OrderBy(i => i).ToArray(); var here = before.Where(i => View.Ship(i) != null).OrderBy(i => i); var should = way switch { "somebody else" => [other], "back up" => here.Except(asks).ToArray(), _ => here.ToArray() }; if (way != "?") Check($"then, {way}: whoever was chosen before is chosen again", now.SequenceEqual(should.Where(i => View.Ship(i) != null)), $"{how}: {string.Join(" ", now)} and not {string.Join(" ", should)}, dying {string.Join(" ", asks)}"); GD.Print($"     {how}: {kind}, {way}: chosen before {string.Join(" ", before)}, dying {string.Join(" ", asks)}, now {string.Join(" ", now)}"); foreach (int i in Keep($"space-{seed}-{stops}")) yield return i; foreach (int i in All1()) yield return i;
+        }
+        GD.Print($"     seed {seed}: {stops} stops, {asked} for a dying ship, over at {_c.Clock:0} s");
     }
 
     /// <summary>A battle that the simple leader fights for the player, until somebody is dying: then a hand helps with one of the three buttons, and it goes on.</summary>

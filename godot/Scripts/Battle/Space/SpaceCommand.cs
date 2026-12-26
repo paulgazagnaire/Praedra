@@ -173,7 +173,7 @@ public partial class SpaceCommand : Control
     }
     const float FirstGrey = 0.34f; float _placeGrey = FirstGrey;
 
-    public void TogglePause() { if (Over) return; _host.Paused = !_host.Paused; if (!_begun) Did("start"); _begun = true; }
+    public void TogglePause() { if (Over || JustStopped) return; _host.Paused = !_host.Paused; if (!_begun) Did("start"); _begun = true; }
     bool _begun; // the first line of help goes with the first start
 
     System.Runtime.GCLatencyMode? _latency;
