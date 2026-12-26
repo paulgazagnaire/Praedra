@@ -31,7 +31,7 @@ public sealed class SpaceLog
             if (x.Id > 0) s.Append(',');
             s.Append("{\"id\":").Append(x.Id).Append(",\"cls\":\"").Append(c.Name).Append("\",\"side\":\"").Append(c.Side == 0 ? "Hand" : "Collective")
                 .Append(x.Squadron is { } w ? $"\",\"kind\":\"squadron\",\"carrier\":{w.Carrier},\"torpedoes\":{w.Torpedoes},\"length\":" : "\",\"kind\":\"ship\",\"length\":").Append(c.LengthMm).Append(",\"width\":").Append(c.WidthMm).Append(",\"topSpeed\":").Append(Speed(c.TopSpeed))
-                .Append(",\"burnTicks\":").Append(c.BurnTicks).Append(",\"sight\":").Append(c.SightMm).Append(",\"hull\":").Append(c.HullMilli)
+                .Append(x.InDeep ? ",\"waits\":1" : "").Append(",\"burnTicks\":").Append(c.BurnTicks).Append(",\"sight\":").Append(c.SightMm).Append(",\"hull\":").Append(c.HullMilli)
                 .Append(",\"shield\":").Append(c.ShieldMilli).Append(",\"turrets\":[").AppendJoin(',', c.Turrets.Select(t => $"{{\"id\":\"{t.Id}\",\"at\":[{t.AlongMm},{t.AcrossMm}],\"on\":\"{t.On}\"}}"))
                 .Append("],\"batteries\":[").AppendJoin(',', c.Batteries.Select(g => $"{{\"gun\":\"{Low(g.Gun)}\",\"arc\":\"{Low(g.Arc)}\",\"reach\":{g.ReachMm},\"reload\":{g.ReloadTicks},"
                     + $"\"turns\":[{string.Join(',', g.Turns)}],\"mounts\":[{string.Join(',', g.Mounts.Select(m => $"\"{c.Turrets[m].Id}\""))}]}}")).Append("]}");
@@ -115,6 +115,7 @@ public sealed class SpaceLog
         HidingEnded => "\"hiding\"}",
         FrontGone => "\"frontgone\"}",
         FlagshipMoved e => $"\"flagship\",\"side\":\"{Side(e.Side)}\",\"from\":{e.From},\"to\":{e.To}}}",
+        ShipArrived e => $"\"arrived\",\"id\":{e.Ship},\"for\":{e.For},\"at\":[{e.X},{e.Y}],\"h\":{Angle(e.Heading)}}}",
         ShipLeft e => $"\"left\",\"id\":{e.Ship}}}",
         ShipGotAway e => $"\"away\",\"id\":{e.Ship}}}",
         BattleEnded e => $"\"end\",\"winner\":\"{Side(e.Winner)}\",\"reason\":\"{Low(e.Reason)}\"}}",

@@ -50,7 +50,8 @@ public sealed partial class SpaceLog
     /// <summary>Every shot of the battle, in the order they were fired; the shields that failed or came back; the ships that died. Moments in seconds.</summary>
     public readonly List<Shot> Shots = new(); public readonly List<(float At, int Ship, bool Up)> Shields = new(); public readonly List<(float At, int Ship, int Break)> Deaths = new(); /// <summary>What an earlier battle left here (order 108).</summary>
     public readonly List<WreckLook> Wrecks = new(); /// <summary>The ships that left the field by their jump drive, and by ship the moment in which a drive that counts will be done.</summary>
-    public readonly List<(float At, int Ship)> Lefts = new(); public readonly Dictionary<int, float> Jumps = new();
+    public readonly List<(float At, int Ship)> Lefts = new(); public readonly Dictionary<int, float> Jumps = new(); /// <summary>The ships that came out of the Deep in the middle of the battle: when, where, and which way the bow was. rule: m7-space-battle §32</summary>
+    public readonly List<(float At, int Ship, Vector3 Place, float Nose)> Arrivals = new();
     /// <summary>By ship: when its engines were hit and how many hits they have then; with four they are out.</summary>
     public readonly List<(float At, int Ship, int Hits)> Engines = new();
     /// <summary>A Hold beam on its way to a ship, or holding it, or gone.</summary>
@@ -131,6 +132,7 @@ public sealed partial class SpaceLog
             case "leaving": if (Who("id") is >= 0 and int stays && e.GetProperty("on").GetInt32() == 0) Jumps.Remove(stays); break;
             case "jump": if (Who("id") is >= 0 and int counts) Jumps[counts] = e.GetProperty("at").GetInt32() * Tick; break;
             case "left": if (Who("id") is >= 0 and int left) Lefts.Add((t, left)); break;
+            case "arrived": if (Who("id") is >= 0 and int comes) { var here = e.GetProperty("at"); Arrivals.Add((t, comes, new Vector3(M(here[0]), 0, -M(here[1])), M(e.GetProperty("h")))); } break;
         }
     }
 }

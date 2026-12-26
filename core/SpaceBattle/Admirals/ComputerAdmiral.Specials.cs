@@ -12,7 +12,8 @@ public sealed partial class ComputerAdmiral
 
     /// <summary>
     /// The field: it is on while anybody is on the way out, also when the ship is alone and an enemy near it: that is the moment it is there for. Else it is left to itself; the admiral switches it on as soon as it
-    /// is winning and has lost sight of them, and off when the ship is alone and hunted. rule: m7-space-battle §21, §30.6
+    /// is winning and has lost sight of them, and off when the ship is alone and hunted. It also shuts the way out of the Deep: on from the first enemy lost on when more than eight have come, and not on while ships of
+    /// its own wait there, unless all enemies run. rule: m7-space-battle §21, §21.6, §30.6
     /// </summary>
     private void Fields()
     {
@@ -23,8 +24,9 @@ public sealed partial class ComputerAdmiral
             long own = _p.Own.Sum(x => Left(x.Class, x.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
             bool hunted = _p.Seen.Exists(f => Picture.Far(s.Motion, f.M) < HuntedMm) && !_p.Big.Exists(x => x.Id != s.Id && Picture.Far(s.Motion, x.Motion) < HuntedMm);
             bool stops = Cause is { Kind: SpaceTaskKind.Escort } task && !Guards(task); // the task is that nobody leaves
-            bool runs = _p.Foes.Exists(f => f.Leaving);
-            var want = stops || runs ? FieldSwitch.On : hunted ? FieldSwitch.Off : _stage != Stage.Approach && _p.Seen.Count == 0 && foes > 0 && own * 100 > foes * WinningPercent ? FieldSwitch.On : FieldSwitch.Self;
+            bool waits = !_p.View.Reserve.IsEmpty, runs = waits ? _p.Foes.Count > 0 && _p.Foes.TrueForAll(f => f.Leaving) : _p.Foes.Exists(f => f.Leaving);
+            bool shuts = _d.Shuts && !waits && _p.MoreCome;
+            var want = stops || runs || shuts ? FieldSwitch.On : hunted || waits ? FieldSwitch.Off : _stage != Stage.Approach && _p.Seen.Count == 0 && foes > 0 && own * 100 > foes * WinningPercent ? FieldSwitch.On : FieldSwitch.Self;
             if (field.Switch != want) _orders.Add(SpaceOrder.Field(s.Id, want));
         }
     }
@@ -92,7 +94,7 @@ public sealed partial class ComputerAdmiral
     /// </summary>
     private void Rear()
     {
-        var guard = _p.Big.Where(s => !Rears(s.Class)).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault();
+        var guard = _p.Big.Where(s => !Rears(s.Class) && s.Id != _cover).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault();
         foreach (var s in _p.Spent)
         {
             if (Picture.Drifts(s) || s.Order?.Kind == SpaceOrderKind.Retreat || Grips(s) || Cause is { Kind: SpaceTaskKind.Raid } dock && dock.Ships.Contains(s.Id)) continue; // that one lies in its dock

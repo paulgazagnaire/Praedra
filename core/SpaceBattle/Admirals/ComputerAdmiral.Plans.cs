@@ -83,7 +83,8 @@ public sealed partial class ComputerAdmiral
         {
             (AdmiralPlan.Press, 45 + stronger / 4 + (Hand ? 12 : 0) + (attacks ? 10 : defends ? -20 : 0) - cover * 2),
             (AdmiralPlan.Flank, _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 35 + (Hand ? -5 : 12) + cover * 2 + (attacks ? 5 : defends ? -15 : 0)),
-            (AdmiralPlan.Ambush, takes || cover < Math.Min(2, _p.Big.Count) ? -1000 : 20 + cover * 3 + (defends ? 20 : attacks ? -20 : 0) - stronger / 4 + (Hand ? -8 : 8)),
+            // worth nothing in its hands, so it leaves that to the player; a trial can still ask for it. It keeps its place in the list, or every draw after it would be another one. rule: m7-space-battle §30.3, §30.11
+            (AdmiralPlan.Ambush, -1000),
             (AdmiralPlan.StandOff, attacks ? -1000 : 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? AtHome : 0)),
         };
         int bombers = _p.View.Fighters.Count(f => f.Side == _side && f.Class.Fighter!.Bomber);
