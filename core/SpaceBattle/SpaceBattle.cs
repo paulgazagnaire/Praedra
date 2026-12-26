@@ -37,8 +37,6 @@ public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
     public int Turn { get; init; }
     /// <summary>It leads to places: Move, Back and Retreat.</summary>
     internal bool Goes => Kind is SpaceOrderKind.Move or SpaceOrderKind.Back or SpaceOrderKind.Retreat;
-    /// <summary>Attack: also when nobody of its side sees the target: to where it was seen last. rule: m7-space-battle §10.5</summary>
-    public bool Hunts { get; init; }
     /// <summary>The preview of this order that was on the screen: the ship flies what it shows. rule: m7-space-battle §17.3</summary>
     public SpacePreview? Shown { get; init; }
 
@@ -597,7 +595,7 @@ public sealed partial class SpaceBattle
         if (o is { Kind: SpaceOrderKind.Attack, Manner: AttackManner.Hold }) { if (CannotHold(s, t) is { } no) return no; } // rule: m7-space-battle §22.1
         else if (o.Kind == SpaceOrderKind.Attack && !s.Armed) return "guns"; // rule: m7-space-battle §8
         // a ship that is gone without this side having seen it end is just not seen
-        return t.Side == s.Side ? "friend" : !Seen(s.Side, t) && !(o.Hunts && _marks[s.Side][t.Id].Shown) ? "unseen" : null;
+        return t.Side == s.Side ? "friend" : !Seen(s.Side, t) ? "unseen" : null;
     }
 
     // ---- orders with several points. rule: m7-space-battle §7.7
