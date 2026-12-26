@@ -44,10 +44,10 @@ public partial class SpaceFilm
         IEnumerable<int> Shot(string name) { if (Opt("shots", "") != "") foreach (int i in Keep(name)) yield return i; }
     }
 
-    /// <summary>The Subpoena in The Long Fall: with every F the list, the line under the clock and the button say the same, also while the battle stands; left to itself its field is dark until the Homeward could jump, and then it is up in time.</summary>
+    /// <summary>The Subpoena in No Way Out: with every F the list, the line under the clock and the button say the same, also while the battle stands; left to itself its field is dark until the Homeward could jump, and then it is up in time.</summary>
     IEnumerable<int> FieldTold()
     {
-        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "the-long-fall", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1) }); MoveChild(_c, 0);
+        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "no-way-out", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1) }); MoveChild(_c, 0);
         while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (!_c.Paused) Hit(Key.Space); yield return 0; int ship = _c.Log.Ships.First(s => s.Class == "Subpoena").Id; foreach (int i in Choose(ship)) yield return i;
         Says("on", "Field on", "holds the Homeward here"); for (int k = 0; k < 2; k++) // once while it stands, once while it runs
         {
