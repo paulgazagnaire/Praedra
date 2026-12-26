@@ -67,7 +67,7 @@ void fragment() {
 			c += fight * night * (1.0 - 0.8 * cover) * smoothstep(0.10, 0.30, slant) * lamps * ink * LAMPS;
 		}
 		if (near2 < radius * radius) { // the two lowest layers of dust, behind the ring; the day at the edge of the world lights them
-			float morning = 1.0 + 0.8 * smoothstep(-0.20, 0.35, nl); vec4 low = lay(vec4(c, 1.0), sheet_a, on_ball(eye, d, along, near2, radius + 4.0), 1.0, 0.95, 0.0, vec3(0.260, 0.205, 0.155) * morning); c = lay(low, sheet_b, on_ball(eye, d, along, near2, radius + 9.5), 1.0, 1.0, 0.0, vec3(0.400, 0.300, 0.195) * morning).rgb;
+			float morning = 1.0 + 0.8 * smoothstep(-0.20, 0.35, nl); vec4 low = lay(vec4(c, 1.0), sheet_a, on_ball(eye, d, along, near2, radius + 4.0), 1.0, 0.12, 0.85, 0.0, vec3(0.046, 0.040, 0.038) * morning, vec3(0.135, 0.116, 0.100) * morning, 0.0); c = lay(low, sheet_b, on_ball(eye, d, along, near2, radius + 9.5), 1.0, -0.07, 0.90, 0.0, vec3(0.088, 0.060, 0.038) * morning, vec3(0.260, 0.182, 0.108) * morning, 0.35).rgb;
 		}
 		float air = 1.0 - exp(-0.060 / slant); c = mix(c, vec3(0.010, 0.015, 0.024) + vec3(0.012, 0.013, 0.014) * night + vec3(0.46, 0.50, 0.56) * smoothstep(-0.20, 0.45, nl) * 1.1, air);
 		ALBEDO = world_out(mix(halo, c, disc), FRAGCOORD.xy); ALPHA = 1.0;
