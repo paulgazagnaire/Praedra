@@ -108,13 +108,22 @@ public class SpaceFieldTests
         int lets = Foggy.Params.FieldOutrunTicks, jumps = Foggy.Params.JumpTicks; Assert.Equal(900, lets);
         var ships = new List<SpaceStart> { At("Wasp", 0, -5850, 180), At("Subpoena", 0, 5850, 180) }; if (friend) ships.Add(At("Rake", 5000, 0, 90));
         var b = Of(Foggy, ships.ToArray());
+        bool hand = b.Ships[1].Side == 0; // whose field it is
         b.Submit(SpaceOrder.Field(1, FieldSwitch.On)); b.Submit(SpaceOrder.Retreat(0));
         while (b.Ships[0].JumpHeld != JumpHold.Field) { b.Step(); Assert.True(b.Tick < 600); }
         int from = b.Tick;
         if (hit) { Steps(b, 500); from = b.Tick; b.Ships[0].LastHit = from; }
         b.DrainEvents();
-        while (!b.Ships[0].Gone && b.Tick < from + 3 * lets) b.Step();
-        if (friend) { Assert.False(b.Ships[0].Gone); return; }
+        int told = -1;
+        while (!b.Ships[0].Gone && b.Tick < from + 3 * lets)
+        {
+            b.Step(); var (runs, hunts, all) = (b.View(0), b.View(1), b.View(null)); if (hand) (runs, hunts) = (hunts, runs);
+            Assert.Equal((runs.FreeAt, -1, -1, -1), (hunts.LetsGoAt, runs.LetsGoAt, hunts.FreeAt, all.FreeAt)); // each is told his half of it, and both the same tick
+            if (runs.FreeAt >= 0 && told < 0) told = b.Tick;
+            if (told >= 0 && b.Tick < told + 300) Assert.Equal(told + 300, runs.FreeAt);
+        }
+        if (friend) { Assert.Equal((false, -1), (b.Ships[0].Gone, told)); return; }
+        Assert.InRange(told, from + lets - 300, from + lets - 298);
         Assert.InRange(b.Tick, from + lets + jumps, from + lets + jumps + 3);
         Assert.Equal(ShipFate.Left, b.Ships[0].Fate);
         Assert.Equal(new[] { new { On = false, Outrun = true } }, b.DrainEvents().OfType<SideTrapped>().Select(e => new { e.On, e.Outrun }));
@@ -141,6 +150,23 @@ public class SpaceFieldTests
         Assert.Equal(on, b.View(1).Ship(1)!.Field!.Holds);
         Steps(b, 10);
         Assert.False(b.View(1).Ship(1)!.Field!.Holds);
+    }
+
+    // m7-space-battle T296: by itself it also holds from the tick in which a ship that the enemy must bring home could jump, seen or not, and goes on holding; before that it is dark. Switched off it stays off
+    [Theory]
+    [InlineData(FieldSwitch.Self, true)]
+    [InlineData(FieldSwitch.Off, false)]
+    public void ByItselfItKeepsWhoMustGetHome(FieldSwitch to, bool on)
+    {
+        const int Ready = 400;
+        var b = SB.Create(Empty with { Ships = ImmutableArray.Create(At("Subpoena", 0, -6000, 0), At("Homeward", 0, 6000, 0), At("Wasp", 1500, 6000, 0)), Task = new SpaceTask(SpaceTaskKind.Escort, 1, ImmutableArray.Create(1), Ready) }, Foggy, 1, true, true);
+        b.Submit(SpaceOrder.Field(0, to));
+        Steps(b, Ready - Foggy.Params.FieldBuildTicks - 1);
+        Assert.Equal((false, 0), (b.View(0).Ships.Any(s => s.Side == 1), b.View(0).Ship(0)!.Field!.Power));
+        Steps(b, Foggy.Params.FieldBuildTicks + 1);
+        Assert.Equal((on, on), (b.View(0).Ship(0)!.Field!.Holds, b.View(1).Trapped != null));
+        Steps(b, 2 * Foggy.Params.FieldStaysTicks);
+        Assert.Equal(on, b.View(0).Ship(0)!.Field!.Holds);
     }
 
     // m7-space-battle T286: a Decree is near the computer's Snare, and the Homeward too far off to help it: the Snare keeps its field off. When a Mandate turns away to leave it goes on all the same, and the Mandate is still
