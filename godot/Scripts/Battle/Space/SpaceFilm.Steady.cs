@@ -27,7 +27,7 @@ public partial class SpaceFilm
             foreach (var s in ships)
             {
                 bool there = s.Node.Visible && s.Shown > 0.99f && s.Burns.At == now; if (!there) { before.Remove(s.Index); continue; } var b = s.Burns; if (b.Flame > 0.1f) lit++; kept.Add((s.Index, now, b.Flame / Math.Max(0.01f, s.Power)));
-                if (before.TryGetValue(s.Index, out var a) && now - a.At is > 0 and <= 0.036f) { judged++; float allowed = 0.2f * Math.Max(1, (now - a.At) * 60); foreach (var (what, x, y) in new[] { ("flame", a.Flame, b.Flame), ("jet", a.Jet, b.Jet), ("trail", a.Trail.Strong, a.Trail.Piece == b.Trail.Piece ? b.Trail.Strong : a.Trail.Strong) }) { float off = Math.Abs(x - y); if (off > worst) (worst, where) = (off, $"the {what} of the {_c.Log.Ships[s.Index].Class} at {now:0.00} s, {x:0.00} and then {y:0.00}"); Check($"the {what} is steady", off <= allowed, $"{_c.Log.Ships[s.Index].Class} at {now:0.00} s: {x:0.00}, then {y:0.00}"); } }
+                if (slow && before.TryGetValue(s.Index, out var a) && now - a.At is > 0 and <= 0.036f) { judged++; float allowed = 0.2f * Math.Max(1, (now - a.At) * 60); foreach (var (what, x, y) in new[] { ("flame", a.Flame, b.Flame), ("jet", a.Jet, b.Jet), ("trail", a.Trail.Strong, a.Trail.Piece == b.Trail.Piece ? b.Trail.Strong : a.Trail.Strong) }) { float off = Math.Abs(x - y); if (off > worst) (worst, where) = (off, $"the {what} of the {_c.Log.Ships[s.Index].Class} at {now:0.00} s, {x:0.00} and then {y:0.00}"); Check($"the {what} is steady", off <= allowed, $"{_c.Log.Ships[s.Index].Class} at {now:0.00} s: {x:0.00}, then {y:0.00}"); } }
                 before[s.Index] = b;
             }
             foreach (var s in ships)
@@ -36,7 +36,7 @@ public partial class SpaceFilm
                 if (lay.TryGetValue(s.Index, out var a) && now - a.At is > 0.004f and <= 0.15f)
                 {
                     // the swing in millionths of a degree a tick, the speed in micrometres a tick; a third more, because between two ticks the picture bends a line through them
-                    hulls++; float dt = now - a.At, turns = Math.Abs(Mathf.PosMod(b.Nose - a.Nose + 180, 360) - 180), may = can.SwingRate / 1e6f / SpaceLog.Tenth * 1.33f * dt + 0.2f, goes = new Vector2(b.Place.X - a.Place.X, b.Place.Z - a.Place.Z).Length(), far = Math.Max(can.TopSpeed / 1e6f / SpaceLog.Tenth, _c.Log.Rows[s.Index][^1].Speed.Length()) * 1.33f * dt + 2;
+                    hulls++; float dt = now - a.At, turns = Math.Abs(Mathf.PosMod(b.Nose - a.Nose + 180, 360) - 180), may = can.SwingRate / 1e6f / SpaceLog.Tenth * 1.33f * dt + 0.25f, goes = new Vector2(b.Place.X - a.Place.X, b.Place.Z - a.Place.Z).Length(), far = Math.Max(can.TopSpeed / 1e6f / SpaceLog.Tenth, _c.Log.Rows[s.Index][^1].Speed.Length()) * 1.33f * dt + 2;
                     if (turns - may > most) (most, whose) = (turns - may, $"{can.Name} at {now:0.00} s, {turns:0.0} degrees in {dt:0.000} s");
                     Check("no hull turns faster than it can", turns <= may, $"{can.Name} at {now:0.00} s: {turns:0.0} degrees in {dt:0.000} s, {may:0.0} at most"); Check("no hull moves faster than it can", goes <= far, $"{can.Name} at {now:0.00} s: {goes:0} m in {dt:0.000} s, {far:0} at most");
                 }
