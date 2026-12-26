@@ -49,17 +49,18 @@ public partial class SpaceCommand
         if (Best(all, blocks, _width, room, _shoots) is { } look)
         {
             if (_found is not { } f) _found = (look, _width, _width); else if (Price(look, _width, f.First) < Price(f.Look, f.Across, f.First)) _found = (look, _width, f.First);
-            if (Aside(_found.Value.Look, _found.Value.Across) > Middling && _width * Step <= Math.Min(_reaches, _found.Value.First * Widened)) { _width *= Step; return; } // all of them are in it, but in a corner: is a somewhat wider picture better?
+            bool covers = Covers(_found.Value.Look, _found.Value.Across) > 0; if ((covers || Aside(_found.Value.Look, _found.Value.Across) > Middling) && _width * Step <= Math.Min(covers ? _screen.CameraWidestBig : _reaches, _found.Value.First * Widened)) { _width *= Step; return; } // all of them are in it, but in a corner, or somebody else fires from under a panel: is a somewhat wider picture better?
             Closes();
         }
         else if (_width >= _reaches || _found is { } had && _width * Step > had.First * Widened) Closes(); else _width = Math.Min(_reaches, _width * Step);
         void Closes()
         {
             _width = 0; if (_found is not { } f) return; _found = null;
-            if (_goal is not { } g || g.Across > f.Across * Worth || Spare(all, blocks, From(g.Across, _eye.Turn), g.Look, g.Across, room) < room || Aside(g.Look, g.Across) - Aside(f.Look, f.Across) > Cornered || Covered(blocks, From(g.Across, _eye.Turn), g.Look, g.Across) > Covered(blocks, From(f.Across, _eye.Turn), f.Look, f.Across)) _goal = (f.Look, f.Across);
+            if (_goal is not { } g || g.Across > f.Across * Worth || Spare(all, blocks, From(g.Across, _eye.Turn), g.Look, g.Across, room) < room || Aside(g.Look, g.Across) - Aside(f.Look, f.Across) > Cornered || Covers(g.Look, g.Across) > Covers(f.Look, f.Across)) _goal = (f.Look, f.Across);
         }
         float Aside(Vector3 look, float across) => From(across, _eye.Turn).See(look, all.Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / all.Length).DistanceTo(GetViewportRect().Size / 2) / GetViewportRect().Size.X; // how far the middle of the fight is off the middle of the picture, as a share of its width
-        float Price(Vector3 look, float across, float first) => Aside(look, across) + 0.5f * MathF.Log(across / first);
+        int Covers(Vector3 look, float across) => _shoots.Length == 0 ? 0 : Covered(blocks, From(across, _eye.Turn), look, across);
+        float Price(Vector3 look, float across, float first) => Aside(look, across) + 0.5f * MathF.Log(across / first) + 0.25f * Covers(look, across); // one that is free is worth a picture wider by more than a third
     }
     (Vector3 Look, float Across, float First)? _found; const float Middling = 0.13f, Widened = 1.35f; // the best picture of this search so far, and the first width that held them all; nearer to the middle than this is good enough; so much wider than needed a picture may be when that brings the fight nearer to the middle
     (Vector3 At, float Reach)[] _shoots = []; // whoever fires at the player's ships and does not go into the picture with the others: it may stand outside of it (there is its mark at the edge), but not under a panel (order 152, b)

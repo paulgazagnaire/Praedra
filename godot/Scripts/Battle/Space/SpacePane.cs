@@ -102,6 +102,7 @@ public sealed partial class SpaceShade : Control
     SpaceShade() : this([]) { }
     public override void _Ready() => SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
     /// <summary>Places where the shade is thin: middle and half width and height, in points. A ship under a panel shines through there.</summary>
+    public IEnumerable<float> Opened { get { for (int i = 0; i < _open; i++) yield return _holes[i].Z; } }
     public void Open(IEnumerable<(Vector2 At, Vector2 Half)> those) { _open = 0; foreach (var (at, half) in those) if (_open < Holes) _holes[_open++] = new Vector4(at.X, at.Y, half.X, half.Y); }
     public void Lay(float points)
     {

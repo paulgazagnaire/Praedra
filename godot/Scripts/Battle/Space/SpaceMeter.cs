@@ -33,7 +33,7 @@ public sealed class SpaceMeter
     float Middle(Func<Second, float> of) { var row = _all.Select(of).Order().ToArray(); return row[row.Length / 2]; }
 
     /// <summary>For the "?" page; empty while there is too little to say.</summary>
-    public string Words => _all.Count < Least ? "" : string.Create(CultureInfo.InvariantCulture, $"This battle: {Middle(s => s.Pictures):0} pictures a second, slowest second {_all.Min(s => s.Pictures):0}.");
+    public string Words => _all.Count < Least ? "" : string.Create(CultureInfo.InvariantCulture, $"This battle: {Middle(s => s.Pictures):0} {(MathF.Round(Middle(s => s.Pictures)) == 1 ? "picture" : "pictures")} a second, slowest second {_all.Min(s => s.Pictures):0}.");
 
     public static string Path => ProjectSettings.GlobalizePath("user://battle-speed.csv");
     const string Head = "when,game,battle,place,ships,seconds,pictures a second,slowest second,drawing chip ms,its slowest second,our own part ms,its slowest second,window,share of it drawn,screen hertz,drawing chip";
@@ -42,7 +42,7 @@ public sealed class SpaceMeter
     public string Line(string when, string game, string battle, string place, int ships, Vector2I window, float sharp, float hertz, string card)
     {
         static string Plain(string s) => (s ?? "").Replace(',', ' ').Replace('\n', ' ').Trim(); string N(float v, string f) => v.ToString(f, CultureInfo.InvariantCulture);
-        return string.Join(",", when, Plain(game), Plain(battle), Plain(place), ships, _all.Count, N(Middle(s => s.Pictures), "0"), N(_all.Min(s => s.Pictures), "0"), N(Middle(s => s.Chip), "0.0"), N(_all.Max(s => s.Chip), "0.0"), N(Middle(s => s.Own), "0.0"), N(_all.Max(s => s.Own), "0.0"), $"{window.X}x{window.Y}", N(sharp, "0.00"), N(hertz, "0"), Plain(card));
+        return string.Join(",", when, Plain(game), Plain(battle), Plain(place), ships, _all.Count, N(Middle(s => s.Pictures), "0"), N(_all.Min(s => s.Pictures), "0"), N(Middle(s => s.Chip), "0.0"), N(_all.Max(s => s.Chip), "0.0"), N(Middle(s => s.Own), "0.0"), N(_all.Max(s => s.Own), "0.0"), $"{window.X}x{window.Y}", N(sharp, "0.00"), hertz > 0 ? N(hertz, "0") : "unknown", Plain(card));
     }
 
     /// <summary>Puts the line under the others; only the newest two hundred stay. A full disk must not spoil the end of a battle: then there is no line.</summary>

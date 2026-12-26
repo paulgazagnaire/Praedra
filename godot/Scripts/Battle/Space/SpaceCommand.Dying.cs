@@ -65,8 +65,8 @@ public partial class SpaceCommand
         _panels = false; _restsAt = _mouse; _goal = null; _width = 0; if (to.Look != _eye.Look || to.Across != _eye.Across) _eye.Go(look: to.Look, across: to.Across);
     }
 
-    /// <summary>The buttons that can help are lit while the battle stands for a dying ship and until it has been told something.</summary>
-    bool Lights(string button) => (button is "Back up" or "Retreat" or "Turn") && Pleads; bool Pleads => _dying.Length > 0 && _host.Paused && _chosen.Any(i => _dying.Contains(i) && _sent.GetValueOrDefault(i, -99) < _dyingSince);
+    /// <summary>The buttons that can help are lit while the battle stands for a dying ship and until it has been told something. Turning is not one of them: counted over 28 such ships (69-the-big-night/records/time-to-decide.txt), a minute later 60 of 100 that retreat are alive, 40 to 46 that back up, and with a fresh side to the enemy as few as with no order at all.</summary>
+    bool Lights(string button) => (button is "Back up" or "Retreat") && Pleads; bool Pleads => _dying.Length > 0 && _host.Paused && _chosen.Any(i => _dying.Contains(i) && _sent.GetValueOrDefault(i, -99) < _dyingSince);
 
     // ---------------------------------------------------------------- straight away from whoever hurts it
 
