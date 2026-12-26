@@ -310,7 +310,13 @@ public partial class SpaceScene
         Drags(s, t, t, shown); if (t >= _war.Hurt[i]) Smoke(s, wound, _war.Hurt[i], t, 0.85f * shown, t < _war.Broken[i] ? 0.75f : 0.95f); if (t >= _war.Broken[i]) Smoke(s, _war.Fires[i][1], _war.Broken[i], t, 0.85f * shown, 0.85f);
         for (int k = 2; k < 4; k++) if (t >= _war.Lost[i]) Smoke(s, _war.Fires[i][k], _war.Lost[i], t, 0.9f * shown, 0.95f);
         float calms = dying < 0 && t >= _war.Broken[i] ? Soft(45, 70, _war.Quiet(i, t)) : 0; // nobody has hit it for a minute: it only smoulders
-        for (int k = 0; k < 4; k++) { float since = t - (k < 2 ? _war.Broken[i] : _war.Lost[i]); if (since >= 0) Burning(s.World(_war.Fires[i][k]), FireWide(len) * (1 + 0.35f * Soft(1 / 3f, 0.08f, hull)) * (1 + 0.45f * Soft(2500, 8000, Across)) * (1 - 0.5f * calms), since, i * 10 + k, shown, FireWide(len) * 3.6f * fl.Scale); } // its light reaches only the plates round it: four that lit the whole ship turned it to gold
+        // on a giant one great fire where most of its hull was shot away, and small ones elsewhere: four of the same size, half of them behind a wall of the hull, were a brown smear from far (Admiral 2026-12-26, 14:14)
+        float giant = Giant(len), wide = FireWide(len) * (1 + 0.35f * Soft(1 / 3f, 0.08f, hull)) * (1 + 0.45f * Soft(2500, 8000, Across)) * (1 - 0.5f * calms); var great = _war.Great[i];
+        for (int k = 0; k < 4; k++)
+        {
+            float since = t - (k < 2 ? _war.Broken[i] : _war.Lost[i]), own = k == great.Of ? 1 - giant : Mathf.Lerp(1, 0.6f, giant); if (since < 0) continue;
+            if (own > 0.05f) Burning(s.World(_war.Fires[i][k]), wide * own, since, i * 10 + k, shown, FireWide(len) * 3.6f * fl.Scale); /* its light reaches only the plates round it: four that lit the whole ship turned it to gold */ if (own < 0.95f && k == great.Of) Blaze(s, great.Deck, wide * (1.3f + 0.9f * Soft(1200, 3000, len)) * giant * (dying < 0 ? 1 : 1 + 0.35f * Soft(0, die.Burn * 0.7f, dying)), since, i * 10 + 5, shown, FireWide(len) * 5 * fl.Scale);
+        }
         if (t >= _war.Leaking[i]) Leaking(s, t, hull, shown, dying);
         if (hull < 1 / 3f) s.Power = H((int)(t * 8) + i * 97) < 0.30f ? 0.25f : 1; // engines that stutter
         if (dying >= 0) { s.Power = 0; Dying(s, die, dying); return; }
@@ -325,6 +331,8 @@ public partial class SpaceScene
         return Lit(t - at < 0.9f && H((int)(t * 16), s.Index * 7 + engine) > (t - at) / 0.9f ? before : hits);
     }
 
+    /// <summary>0 for a ship up to 350 m, 1 from 700 m on.</summary>
+    static float Giant(float length) => Soft(350, 700, length);
     static float FireWide(float length) => Math.Clamp(length * 0.055f, 13, 46);
 
     /// <summary>A fire that keeps burning on a hull.</summary>
@@ -332,7 +340,7 @@ public partial class SpaceScene
     {
         float grow = Soft(0, 0.5f, age) * strong; if (grow <= 0.02f) return; if (light <= 0) light = r * 9; float f = 0.85f + 0.15f * MathF.Sin(age * 13 + seed) + 0.10f * MathF.Sin(age * 29 + seed * 3);
         for (int k = 0; k < 3; k++) { float turn = age * 1.1f + k / 3f + H(seed, 1), cycle = Frac(turn), born = MathF.Floor(turn) * 7 + k; var lean = new Vector3(H(seed, (int)born) - 0.5f, 0, H(seed, (int)born + 50) - 0.5f) * r * (0.5f + 0.9f * cycle); Bursts.Ball(p + lean + Vector3.Up * r * (0.2f + 1.6f * cycle), r * (0.62f + 0.75f * cycle) * grow, Soot, 0.95f * (1 - cycle * cycle), (1.45f - 1.25f * cycle) * f, H(seed + 3, (int)born), 0.15f + 0.6f * cycle, age * 0.3f + k); } // tongues of fire that rise, tear and go out, never a smooth ball
-        Fx.Glow(p + Vector3.Up * r * 0.5f, r * 2.6f, new Vector3(0.34f, 0.24f, 0.11f) * f * grow, 0.5f, 14); if (Parts.FireLight) Field.Light(p, FireLight * 3.4f * f * grow, light); Lamp(p + Vector3.Up * r * 0.9f, FireLit, 7 * f * grow, light * FieldReach);
+        Fx.Glow(p + Vector3.Up * r * 0.5f, r * 2.2f, new Vector3(0.32f, 0.27f, 0.20f) * f * grow, 0.5f, 14); /* pale: a yellow one over dark plates and smoke is a brown smear */ if (Parts.FireLight) Field.Light(p, FireLight * 3.4f * f * grow, light); Lamp(p + Vector3.Up * r * 0.9f, FireLit, 7 * f * grow, light * FieldReach);
     }
 
     static readonly Vector3 Gas = new(1.00f, 1.12f, 1.18f); static readonly float[] Own = [1.2f, 0.72f, 1, 0.5f];
@@ -347,7 +355,7 @@ public partial class SpaceScene
             int seed = s.Index * 17 + k * 5; float sputter = Frac(t * (0.23f + 0.11f * (k % 3)) + H(seed, 11)), own = Mathf.Lerp(Own[k % 4], 1.15f, dying >= 0 ? 0.75f * Soft(0, 0.8f, dying) : 0) * (0.8f + 0.4f * H(seed, 12)) /* a ship that dies blows out of all of them; one blows hard, the others weaker, and each its own way: three alike side by side looked like the lamps of a car */, gust = (0.80f + 0.20f * MathF.Sin(t * (2.1f + k % 4 * 0.7f) + seed)) * (k % 4 == 0 ? 1 : 1 - 0.55f * Soft(0.62f, 0.68f, sputter) * Soft(0.98f, 0.90f, sputter)), beat = t / (1.9f + 0.5f * (k % 4)) + H(seed, 3), x = Frac(beat), burns = t >= _war.Lost[s.Index] && left > 0.4f && H(seed, (int)beat) < 0.55f ? Soft(0, 0.08f, x) * Soft(0.55f, 0.15f, x) : 0;
             var way = (leaks[k].Way + new Vector3(0, 0.12f * MathF.Sin(t * 0.37f + seed), 0.20f * MathF.Sin(t * 0.23f + seed * 2))).Normalized(); way = (s.Node.Basis * way.Rotated(Vector3.Up, (H(seed, 13) - 0.5f) * 1.3f)).Normalized(); var hole = s.World(leaks[k].Local); float length = far * own * gust * MathF.Pow(left, 0.75f) * Soft(0, 0.5f, old); if (length < 5) continue;
             Fx.Leak(hole, hole + way * length + lag * left, length * (0.18f - 0.07f * (1 - left)), Gas * Math.Clamp(Across / 6000, 1, 1.4f), 0.95f * shown * (0.35f + 0.65f * left) * (0.4f + 0.6f * first), H(seed, 9), burns);
-            if (burns > 0.05f) Fx.Glow(hole + way * length * 0.2f, length * 0.35f, new Vector3(0.50f, 0.36f, 0.17f) * burns, 0.4f, 20);
+            if (burns > 0.05f) Fx.Glow(hole + way * length * 0.2f, length * 0.30f, new Vector3(0.44f, 0.38f, 0.28f) * burns, 0.4f, 20);
         }
     }
 
@@ -399,6 +407,18 @@ public partial class SpaceScene
         }
     }
 
+    /// <summary>The great fire of a giant: it comes out through the deck, a little way along the hull, highest in its middle. Its tongues are white where they come out, and go with the wind; a pale glow, because a yellow one over dark plates is brown.</summary>
+    void Blaze(SpaceShip s, Vector3 deck, float r, float age, int seed, float strong, float light)
+    {
+        const int Tongues = 7; float grow = Soft(0, 2.5f, age) * strong; if (grow <= 0.02f) return; float f = 0.88f + 0.12f * MathF.Sin(age * 11 + seed) + 0.08f * MathF.Sin(age * 27 + seed * 3);
+        for (int k = 0; k < Tongues; k++)
+        {
+            float turn = age * (0.75f + 0.3f * H(seed, k + 3)) + k / (float)Tongues, cycle = Frac(turn), along = (k * 0.618f + 0.5f) % 1 - 0.5f, size = r * (1 - 1.1f * Math.Abs(along)); int born = (int)MathF.Floor(turn) * 11 + k;
+            var p = s.World(deck + new Vector3((H(seed, born) - 0.5f) * r * 0.7f, 0, along * r * 3.4f)) + Vector3.Up * size * (0.1f + 1.7f * cycle) + Lee * r * 0.5f * cycle * cycle;
+            Bursts.Ball(p, size * (0.62f + 0.75f * cycle) * grow, Soot, 0.95f * (1 - cycle * cycle * cycle), (1.75f - 1.0f * cycle) * f, H(seed + 3, born), 0.02f + 0.50f * cycle, age * 0.3f + k);
+        }
+        var mid = s.World(deck) + Vector3.Up * r * 0.6f; Fx.Glow(mid, r * 2.2f, new Vector3(0.42f, 0.37f, 0.29f) * f * grow, 0.6f, 14); if (Parts.FireLight) Field.Light(mid, FireLight * 5 * f * grow, light); Lamp(mid + Vector3.Up * r * 0.6f, FireLit, 14 * f * grow, light * FieldReach);
+    }
     // ---------------------------------------------------------------- how a ship dies, and what stays
 
     /// <summary>First part of a death (check L18): fires light up one by one along the hull, its lamps go out, the pods leave.</summary>
@@ -408,7 +428,7 @@ public partial class SpaceScene
         for (int k = 0; k < many; k++)
         {
             float lit = age - die.Burn * 0.85f * MathF.Pow(k / (float)many, 0.8f); if (lit < 0) continue; float z = (((k * 0.618f + H(seed, 3)) % 1) - 0.5f) * 0.86f * len; var local = s.Kind.Strike(z, new Vector3(H(seed, k) - 0.5f, 0.6f, 0.1f), true); var p = s.World(local);
-            Burning(p, r * (0.7f + 0.6f * H(seed, k + 20)), lit + 0.2f, seed + k, 1); if (lit < 0.5f) { float w = r * 3.2f; float heat = Curve(lit, [0, 0.12f, 0.5f], [1.9f, 1.3f, 0.3f]); Bursts.Ball(p + Vector3.Up * r * 0.5f, w * Curve(lit, [0, 0.15f, 0.5f], [0.3f, 0.7f, 0.9f]), Ash, 1 - lit / 0.5f, heat, H(seed, k + 40), lit, lit); if (Parts.FireLight) Field.Light(p, FireLight * 12 * (1 - lit / 0.5f), w * 4); Sparks(p, Vector3.Up, w, lit, seed + k * 9, 14, 0.9f); }
+            float own = H(seed, k + 20); Burning(p, r * Mathf.Lerp(0.7f + 0.6f * own, 0.35f + 0.6f * own * own, Giant(len)), lit + 0.2f, seed + k, 1); /* on a giant most of them are small */ if (lit < 0.5f) { float w = r * 3.2f; float heat = Curve(lit, [0, 0.12f, 0.5f], [1.9f, 1.3f, 0.3f]); Bursts.Ball(p + Vector3.Up * r * 0.5f, w * Curve(lit, [0, 0.15f, 0.5f], [0.3f, 0.7f, 0.9f]), Ash, 1 - lit / 0.5f, heat, H(seed, k + 40), lit, lit); if (Parts.FireLight) Field.Light(p, FireLight * 12 * (1 - lit / 0.5f), w * 4); Sparks(p, Vector3.Up, w, lit, seed + k * 9, 14, 0.9f); }
         }
         Pods(s, die, age); Running(s, die, die.At + age);
     }
