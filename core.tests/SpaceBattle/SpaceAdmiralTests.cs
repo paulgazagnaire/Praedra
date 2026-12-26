@@ -197,26 +197,31 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
             Ships = scene.Ships.SetItem(hurt, Put(hurt, 0, y, 0) with { HullMilli = Real["Rake"].HullMilli * hullPercent / 100 }).SetItem(friend, Put(friend, 1_900_000, y - 700_000, 180))
                 .SetItem(mandate, Put(mandate, 0, y - mandateMm, 0)).SetItem(writ, Put(writ, -1_600_000, y - mandateMm, 90)),
         };
-        var b = SB.Create(scene, Real, 1, false, true);
-        var collective = new ComputerAdmiral(1, AdmiralGrade.Normal, 1); var hand = new SimpleEnemy(0);
-        bool late = false, covered = false; int left = -1, others = 0;
-        while (b.Result == null && b.Tick < 300 && !b.Ships[hurt].Gone)
+        // it leaves when it is expected to live: with fifteen dice it does so more often than not (one die alone says nothing: 4 of 24 died, 8 since a big ship goes after whoever runs)
+        int died = Enumerable.Range(1, 15).AsParallel().Count(seed =>
         {
-            b.Step();
-            if (b.Tick == 50) late = WayOut.TooLate(b.View(1), hurt);
-            foreach (var o in hand.Think(b.View(0)).Concat(collective.Think(b.View(1))))
+            var b = SB.Create(scene, Real, (ulong)seed, false, true);
+            var collective = new ComputerAdmiral(1, AdmiralGrade.Normal, 1); var hand = new SimpleEnemy(0);
+            bool late = false, covered = false; int left = -1, others = 0;
+            while (b.Result == null && b.Tick < 300 && !b.Ships[hurt].Gone)
             {
-                b.Submit(o);
-                if (o.Kind == SpaceOrderKind.Retreat) { if (o.Ship == hurt) left = b.Tick; else others++; }
+                b.Step();
+                if (b.Tick == 50 || b.Ships[hurt].Gone && b.Tick < 50) late = b.Ships[hurt].Gone || WayOut.TooLate(b.View(1), hurt);
+                foreach (var o in hand.Think(b.View(0)).Concat(collective.Think(b.View(1))))
+                {
+                    b.Submit(o);
+                    if (o.Kind == SpaceOrderKind.Retreat) { if (o.Ship == hurt) left = b.Tick; else others++; }
+                }
+                covered |= left >= 0 && b.Ships[friend].Order is { Kind: SpaceOrderKind.Attack } at && at.Target == mandate;
             }
-            covered |= left >= 0 && b.Ships[friend].Order is { Kind: SpaceOrderKind.Attack } at && at.Target == mandate;
-        }
-        output.WriteLine($"told to leave at {left}, {b.Ships[hurt].Fate} at {b.Tick}; asked at 50: too late {late}; covered {covered}");
-        Assert.Equal(0, others);
-        Assert.Equal(leaves, left >= 0);
-        Assert.Equal(leaves, covered);
-        Assert.Equal(!leaves, late);
-        Assert.Equal(!leaves, b.Ships[hurt].Fate == ShipFate.Destroyed);
+            Assert.Equal(0, others);
+            Assert.Equal(leaves, left >= 0);
+            Assert.Equal(leaves, covered);
+            Assert.Equal(!leaves, late);
+            return b.Ships[hurt].Fate == ShipFate.Destroyed;
+        });
+        output.WriteLine($"died {died} of 15");
+        Assert.Equal(!leaves, died > 7);
     }
 
     // m7-space-battle T353: a Mender lies in the wall of The Storm and nobody leads it: the Mandate that came for it looks into the clouds and finds it; from outside a cloud nothing in it has been looked at

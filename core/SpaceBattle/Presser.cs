@@ -21,6 +21,7 @@ internal struct Presser
     private const int RunNearPercent = 50, RunFarPercent = 90; // of good range: a small ship breaks off its run at the target here, and turns in again there
     public const int CreepPercent = 12;         // of top speed: before a rock it goes no slower than this while its nose comes round
     private const int LeastPercent = 10;        // of top speed: for less than this the engines stay dark
+    private const int RunsPercent = 60, StraightPercent = 85; // of the hunter's top speed, and of the target's own speed: that much of it leads away from the hunter when the target runs
     private const int JetsOnPercent = 8, JetsOffPercent = 1; // of top speed
 
     private readonly SpaceClass _c;
@@ -41,11 +42,14 @@ internal struct Presser
         _press = _top * p.PressPercent / 100; _way = _top * wayPercent / 100;
     }
 
-    /// <summary>How fast a target flies away from here, whatever the ship itself does.</summary>
-    public static long DrawsAway(in Motion m, in Motion t)
+    /// <summary>
+    /// How fast a target runs away from here: it flies nearly straight away, too fast for a ship that only presses on. 0 for one that circles or passes by: whoever
+    /// rushes after that one loses it from its bow. rule: m7-space-battle §10.3
+    /// </summary>
+    public static long Runs(SpaceClass c, in Motion m, in Motion t)
     {
-        long dx = t.Xmm - m.Xmm, dy = t.Ymm - m.Ymm, d = SpaceMath.Length(dx, dy);
-        return d == 0 ? 0 : Math.Max(0, (dx * t.VX + dy * t.VY) / d);
+        long dx = t.Xmm - m.Xmm, dy = t.Ymm - m.Ymm, d = SpaceMath.Length(dx, dy), away = d == 0 ? 0 : (dx * t.VX + dy * t.VY) / d;
+        return away * 100 >= c.TopSpeed * RunsPercent && away * 100 >= t.Speed * StraightPercent ? away : 0;
     }
 
     public void Steer(in Motion m, in Motion t, out Thrust thrust, out int nose)
@@ -68,9 +72,8 @@ internal struct Presser
         {
             // it stops backing away in time to come to rest at the near end of the press
             if (d * 100 < _c.BackOff100(_p)) _back = true; else if (d + (_back && !_c.Small ? Flight.Slide(_c, v) : 0) > near) _back = false;
-            // one that runs away is followed: the speed of the press comes on top of the speed at which it draws away
-            long runs = DrawsAway(m, t);
-            if (aimed || _way == 0) wish = _back ? -_top * _p.BackSpeedPercent / 100 : Math.Max(_way, Math.Min(_top, runs + Math.Min(_press, SpaceMath.Root(2 * _c.Push * BrakePercent / 100 * Math.Max(0, d - near) * 1000))));
+            // one that runs away is followed: the speed of the press comes on top of its own
+            if (aimed || _way == 0) wish = _back ? -_top * _p.BackSpeedPercent / 100 : Math.Max(_way, Math.Min(_top, Runs(_c, m, t) + Math.Min(_press, SpaceMath.Root(2 * _c.Push * BrakePercent / 100 * Math.Max(0, d - near) * 1000))));
         }
         if (_mode == SlowMode.Run && aimed) wish = _top;
         if (_mode == SlowMode.TurnFirst && !aimed) wish = 0;

@@ -1379,9 +1379,6 @@ internal sealed partial class Planner
         return w.Best?.Plan;
     }
 
-    /// <summary>The target draws away faster than a ship flies that only keeps some way: slowly it would lose it. rule: m7-space-battle §10.3</summary>
-    private static bool Runs(in Motion m, in Motion t, long slow) => Presser.DrawsAway(m, t) > slow;
-
     private static long AlongKeel(in Motion m) => SpaceMath.Scale(m.VX, SpaceMath.Sin(m.H)) + SpaceMath.Scale(m.VY, SpaceMath.Cos(m.H));
 
     private IEnumerable<bool> Slowly(Search s, Mover? target, Motion place, int lead, SlowMode first)
@@ -1402,7 +1399,7 @@ internal sealed partial class Planner
         if (_p.WayPercent > 0)
         {
             bool darts = Darts(s.Q); // a small ship goes astern only when nothing else is free
-            if (first == SlowMode.Press && Runs(m, target!.At(0), s.Q.Class.TopSpeed * way / 100)) foreach (int a in Asides) if (Math.Abs(a) <= AfterDegrees) ways.Add((a, SlowMode.Press, way)); // after one that runs away it turns aside at speed
+            if (first == SlowMode.Press && Presser.Runs(s.Q.Class, m, target!.At(0)) > 0) foreach (int a in Asides) if (Math.Abs(a) <= AfterDegrees) ways.Add((a, SlowMode.Press, way)); // after one that runs away it turns aside at speed
             if (!darts) ways.Add((0, SlowMode.Astern, way));
             foreach (int a in Asides) ways.Add((a, SlowMode.Ahead, way));
             if (darts) ways.Add((0, SlowMode.Astern, way));
