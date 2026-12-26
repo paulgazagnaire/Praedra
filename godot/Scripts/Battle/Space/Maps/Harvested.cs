@@ -55,9 +55,10 @@ public sealed class Harvested : SpaceMap
         var f = Shapes.Value; foreach (var (w, e, n, h, lift, roll, tip) in All) { yield return SpaceBuilt.Body(f[w * 2], Ground, e, n, h, lift, roll, tip, false, w < 4 ? "large" : "medium"); yield return SpaceBuilt.Body(f[w * 2 + 1], Walls, e, n, h, lift, roll, tip, true, "small"); }
     }
 
+    ImageTexture _land;
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var world = SpaceWorld.Under(root, seen, "Maps/harvested_world", World, Radius, SpaceWorld.Way(Sun.From, 24)); world.Put("across", Across); world.Put("cuts", Cuts); world.Put("cut_n", Cuts.Length);
+        var world = SpaceWorld.Under(root, seen, "Maps/harvested_world", World, Radius, SpaceWorld.Way(Sun.From, 24)); world.Put("across", Across); world.Put("cuts", Cuts); world.Put("cut_n", Cuts.Length); world.Put("land", _land ??= SpaceWorld.Drained(1536, 5, 0.42f, new Vector2(MathF.Sin(Mathf.DegToRad(Sun.From)), -MathF.Cos(Mathf.DegToRad(Sun.From)))));
         // the machine, still at work at the end of its cut, far below
         var way = new Vector2(-Across.Y, Across.X); var at = Across * Works.X + way * Works.Y; world.Put("machine", Works); float heading = Mathf.RadToDeg(MathF.Atan2(-way.X, way.Y)); var stands = new Transform3D(seen.Sky, Vector3.Zero) * SpaceWorld.On(World, Radius, at, 350, heading); stands.Basis = stands.Basis.Scaled(Vector3.One * 4.6f);
         SpaceBuilt.Below(root, seen, Machine.Value, Ruin.Material(), new Vector3(0.090f, 0.070f, 0.022f), 0.62f, 40000, 90000, stands); SpaceGlow.Lamps(root, seen, SpaceGlow.In(Machine.Value, stands), 0.8f);

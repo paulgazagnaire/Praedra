@@ -35,6 +35,33 @@ public static class SpaceWorld
         static byte B(float v) => (byte)Math.Clamp((int)(v * 255 + 0.5f), 0, 255);
     }
 
+    /// <summary>
+    /// Land that water has shaped, once all the water is gone. Rain falls on a made-up relief and runs downhill until it meets the sea: so its beds branch as real ones do, grow on their way and end in salt. n: the picture's side; sea: how high it stood (0.3 to 0.6);
+    /// sun: where it comes from on the map (x east, y south). r the beds, g what lay under water (its lakes and the sea, 1 is deep), b the light on the slopes (0.5 is flat), alpha how high the land is.
+    /// </summary>
+    public static ImageTexture Drained(int n, int seed, float sea, Vector2 sun)
+    {
+        const int M = 512, Bed = 12; int all = M * M; var high = new float[all]; var off = new Vector3(seed * 3.7f, seed * 1.3f, 0.5f); sun = sun.Normalized();
+        Parallel.For(0, M, y => { for (int x = 0; x < M; x++) { var q = new Vector3(x, y, 0) / M; high[y * M + x] = 0.80f * SpaceNoise.Cloud(q * 5.5f + off, 7) + 0.20f * SpaceNoise.Ridge(q * 9 + off, 5); } });
+        // from the sea and the rim upwards, always the lowest place next: whoever is reached from a place drains into it, and hollows fill up on the way (they were lakes)
+        var level = new float[all]; var to = new int[all]; var seen = new bool[all]; var order = new List<int>(all); var next = new PriorityQueue<int, (float, int)>(); void Reach(int k, float at, int from) { seen[k] = true; level[k] = at; to[k] = from; next.Enqueue(k, (at, k)); }
+        for (int k = 0; k < all; k++) { int x = k % M, y = k / M; if (high[k] < sea || x == 0 || y == 0 || x == M - 1 || y == M - 1) Reach(k, Math.Max(high[k], sea), -1); }
+        while (next.TryDequeue(out int k, out _)) { order.Add(k); int x = k % M, y = k / M; for (int j = Math.Max(y - 1, 0); j <= Math.Min(y + 1, M - 1); j++) for (int i = Math.Max(x - 1, 0); i <= Math.Min(x + 1, M - 1); i++) { int o = j * M + i; if (!seen[o]) Reach(o, Math.Max(high[o], level[k] + 1e-6f), k); } }
+        var rain = new float[all]; Array.Fill(rain, 1); for (int i = all - 1; i >= 0; i--) { int k = order[i]; if (to[k] >= 0) rain[to[k]] += rain[k]; }
+        // what so much water leaves behind: steep where little of it runs, flat along the great beds, a ridge wherever two of them back on to each other
+        var land = new float[all]; foreach (int k in order) if (to[k] >= 0) { int o = to[k]; float far = k % M != o % M && k / M != o / M ? 1.414f : 1; land[k] = land[o] + (level[k] > high[k] + 0.004f ? 0 : far * MathF.Pow(rain[k], -0.45f) * (0.6f + 0.8f * SpaceLook.Hash(k % M, k / M, seed + 2))); } var soft = new float[all]; Parallel.For(1, M - 1, y => { for (int x = 1; x < M - 1; x++) { int k = y * M + x; soft[k] = (4 * land[k] + 2 * (land[k - 1] + land[k + 1] + land[k - M] + land[k + M]) + land[k - M - 1] + land[k - M + 1] + land[k + M - 1] + land[k + M + 1]) / 16; } });
+        // no bed runs in steps: every place a little off its square, then twice half way to where it drains
+        var at = new Vector2[all]; for (int k = 0; k < all; k++) at[k] = new Vector2(k % M + 0.15f + 0.7f * SpaceLook.Hash(k % M, k / M, seed), k / M + 0.15f + 0.7f * SpaceLook.Hash(k % M, k / M, seed + 1)); for (int pass = 0; pass < 2; pass++) { var was = (Vector2[])at.Clone(); for (int k = 0; k < all; k++) if (to[k] >= 0) at[k] = (was[k] + was[to[k]]) / 2; }
+        var bed = new float[n * n]; float big = (float)n / M; foreach (int k in order)
+        {
+            if (rain[k] < Bed || to[k] < 0 || high[k] < sea) continue; Vector2 a = at[k] * big, b = at[to[k]] * big, w = b - a; float wide = 0.40f + 0.034f * MathF.Sqrt(rain[k]), bright = Math.Clamp(0.05f + 0.16f * MathF.Log(rain[k] / Bed), 0, 1), edge = wide + 1.2f, len = Math.Max(w.LengthSquared(), 1e-6f);
+            for (int y = Math.Max((int)(Math.Min(a.Y, b.Y) - edge), 0); y <= Math.Min((int)(Math.Max(a.Y, b.Y) + edge), n - 1); y++) for (int x = Math.Max((int)(Math.Min(a.X, b.X) - edge), 0); x <= Math.Min((int)(Math.Max(a.X, b.X) + edge), n - 1); x++)
+            { var c = new Vector2(x + 0.5f, y + 0.5f); float d = c.DistanceTo(a + w * Math.Clamp((c - a).Dot(w) / len, 0, 1)); bed[y * n + x] = Math.Max(bed[y * n + x], bright * Math.Clamp(wide + 0.6f - d, 0, 1)); }
+        }
+        float On(float[] f, float x, float y) { x = Math.Clamp(x * M - 0.5f, 0, M - 1.001f); y = Math.Clamp(y * M - 0.5f, 0, M - 1.001f); int i = (int)x, j = (int)y, k = j * M + i; x -= i; y -= j; return (f[k] * (1 - x) + f[k + 1] * x) * (1 - y) + (f[k + M] * (1 - x) + f[k + M + 1] * x) * y; }
+        return Paint(n, (u, v) => { float h = On(high, u, v), wet = Math.Max(On(level, u, v), h) - h, lit = On(soft, u - sun.X * 0.7f / M, v - sun.Y * 0.7f / M) - On(soft, u + sun.X * 0.7f / M, v + sun.Y * 0.7f / M); return new Color(bed[(int)(v * n) * n + (int)(u * n)], wet * 9, 0.5f + 0.30f * lit, On(soft, u, v) / 40); });
+    }
+
     /// <summary>A piece of works and halls that repeats: straight streets, each block cut in two again and again. r streets, g single lamps, b how busy a block is, alpha roofs in rows.</summary>
     public static ImageTexture Works(int n, int seed)
     {
