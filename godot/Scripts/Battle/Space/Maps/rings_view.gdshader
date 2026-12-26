@@ -74,7 +74,8 @@ void fragment() {
 	}
 	// the giant's shadow
 	vec2 tongue = vec2(dot(q, beside), dot(q, falls)) / shadow.xy; float far = max(length(tongue), 1e-3), outside = tongue.y > 0.0 ? (far - 1.0) * far / length(tongue / shadow.xy) : 99.0; // kilometres past its edge
-	vec3 sun = mix(vec3(0.016, 0.020, 0.030), vec3(1.0), smoothstep(-shadow.z, shadow.z, outside)); // it lies on the stripes: one still sees them, and it runs out over several of them
+	float end = smoothstep(0.80, 1.0, tongue.y / far), soft = shadow.z * (1.0 + 1.4 * end); // at its far end it runs out over a longer way, and the brightest stripes come through first: else that end is the rim of a second, black planet
+	vec3 sun = mix(vec3(0.016, 0.020, 0.030) * (1.0 + 6.0 * end * smoothstep(-9.0, -2.0, outside) * smoothstep(0.30, 0.60, dot(col, vec3(0.3, 0.6, 0.1)))), vec3(1.0), smoothstep(-soft * 1.2, soft * 0.8, outside));
 	float glow = exp(-pow((outside - 0.5) / 0.9, 2.0)); // light that went through the giant's air: a pale seam
 	vec3 light = sun_colour * 0.62;
 	vec3 v_dark = col * (shine * 2.2 + light * 0.16 * sun), v_lit = col * (shine * 2.2 + light * sun) + col * edge_shine * glow;

@@ -16,11 +16,11 @@ void vertex() {
 }
 
 void fragment() {
-	float t = UV.x, along = UV2.x, x = UV.y, all = 0.0, young = 1.0 - smoothstep(0.02, 0.20, t); vec4 slow = textureLod(gas_map, vec2(along * 0.021 - drift * 0.0012, x * 0.05), 1.0); // it wanders and curls, more and more
+	float t = UV.x, along = UV2.x, x = UV.y, all = 0.0, young = 1.0 - smoothstep(0.015, 0.11, t), loose = smoothstep(0.035, 0.15, t); vec4 slow = textureLod(gas_map, vec2(along * 0.021 - drift * 0.0012, x * 0.05), 1.0); // it wanders and curls, more and more
 	for (int i = 0; i < 3; i++) {
-		float n = float(i), y = (x + (slow.x - 0.5) * (0.20 + 1.1 * t) + 0.10 * (n - 1.0)) * (1.10 + 0.40 * n); vec2 q = vec2(along * 0.034 - drift * (0.0026 + 0.0006 * n), y * (0.070 + 0.03 * n) + 0.31 * n);
-		vec4 m = texture(gas_map, q), f = texture(gas_map, vec2(q.x * 2.7, q.y * 3.9) + (m.xy - 0.5) * 0.10), g = texture(gas_map, vec2(q.x * 7.1, q.y * 9.3) + (f.xy - 0.5) * 0.06); y += (m.x - 0.5) * 0.9 + (f.x - 0.5) * 0.45; // its edge is lumps, no line
-		float edge = exp(-y * y * 5.0) * smoothstep(1.0, 0.70, abs(x)), lump = smoothstep(0.30, 0.66, 0.50 * m.x + 0.30 * slow.y + 0.20 * f.x);
+		float n = float(i), y = (x + (slow.x - 0.5) * (0.12 + 0.55 * loose + 0.7 * t) + 0.10 * (n - 1.0)) * (1.10 + 0.40 * n); vec2 q = vec2(along * 0.034 - drift * (0.0026 + 0.0006 * n), y * (0.070 + 0.03 * n) + 0.31 * n);
+		vec4 m = texture(gas_map, q), f = texture(gas_map, vec2(q.x * 2.7, q.y * 3.9) + (m.xy - 0.5) * 0.10), g = texture(gas_map, vec2(q.x * 7.1, q.y * 9.3) + (f.xy - 0.5) * 0.06); y += (m.x - 0.5) * (0.5 + 1.1 * loose) + (f.x - 0.5) * (0.25 + 0.55 * loose); // its edge is lumps, no line
+		float edge = exp(-y * y * mix(5.0, 2.9, loose)) * smoothstep(1.0, mix(0.70, 0.35, loose), abs(x)), lump = smoothstep(0.30, 0.66, 0.50 * m.x + 0.30 * slow.y + 0.20 * f.x);
 		all += edge * mix(0.12 + 1.1 * lump, 1.6, young) * (0.25 + 1.2 * f.x * f.x + 0.9 * g.x * g.x) * (1.0 + 0.8 * v_sun * y);
 	}
 	all *= (1.0 + 1.6 * exp(-t * 16.0)) * smoothstep(0.0, 0.010, t) * smoothstep(1.0, 0.55, t) * mix(1.0, 0.50, smoothstep(0.10, 0.60, t)); all = 1.0 - exp(-max(all, 0.0) * strong);
