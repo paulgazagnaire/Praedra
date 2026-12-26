@@ -45,7 +45,7 @@ void fragment() {
 	vec3 out_way = d * along - to; out_way = normalize(out_way - pole * dot(out_way, pole)); float side = dot(out_way, normalize(dawn_at - pole * dot(dawn_at, pole))), rising = 0.55 + 0.45 * smoothstep(0.0, 420.0, now), sun_side = exp(-max(0.0, 1.0 - side) * 7.0);
 	vec3 c = vec3(0.0);
 	float over = (near - radius); // how far over the ground this line passes
-	vec2 q = far.xy; vec3 s = stars(q * 26.0, px * 26.0, 0.55, 0.8, 1.0, far.z) + stars(q * 61.0 + 7.3, px * 61.0, 0.5, 0.3, 0.8, far.z) + stars(q * 9.0 + 3.1, px * 9.0, 0.35, 4.5, 1.5, far.z);
+	vec2 q = far.xy; float many = far.z * crowd(q); vec3 s = stars(q * 26.0, px * 26.0, 0.55, 0.8, 1.0, many) + stars(q * 61.0 + 7.3, px * 61.0, 0.5, 0.3, 0.8, many) + stars(q * 9.0 + 3.1, px * 9.0, 0.35, 4.5, 1.5, many);
 	vec4 far_gas = texture(gas_map, q * 0.45 + 0.3); s += vec3(0.010, 0.009, 0.016) * far_gas.x * far_gas.x + vec3(0.030, 0.022, 0.040) * pow(far_gas.y, 3.0) * smoothstep(0.35, 0.75, far_gas.x);
 	if (over >= 0.0) c = s * smoothstep(0.5, 9.0, over);
 	else {
