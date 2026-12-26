@@ -92,7 +92,7 @@ public partial class SpaceScene
             var d = r.To - r.From; float far = d.Length(), run = Math.Max(0.05f, r.Lands - r.Leaves), speed = far / run; d /= far; float gone = Math.Min(t, r.Ends) - r.Leaves, at = speed * gone; var p = r.From + d * at;
             float hang = t - r.Lands, dim = t <= r.Ends ? 1 : 0, left = hang < 0 ? 1 : MathF.Pow(Math.Max(0, 1 - hang / 3.4f), 1.4f), fade = r.Strikes || r.Stone >= 0 || hang < 0 ? 1 : Math.Clamp((r.Ends - t) / 0.7f, 0, 1);
             if (left > 0) { float w = 1 + Math.Max(0, hang) * 0.7f; Fx.Trail(s.Way == null ? r.From : r.From + d * Math.Max(0, at - speed * Hangs), p, 15 * w * big, 6 * w * big, tint, 0.85f * left, H(r.Seed, 3), 0.35f + 0.25f * gone + 0.35f * Math.Max(0, hang)); }
-            if (dim > 0 && fade > 0) { Fx.Streak(p - d * Math.Min(SpaceWar.ShellLong * (0.6f + 0.4f * big), at), p, 2.3f * big, 5.2f * big, Hot * fade); Fx.Glow(p - d * 11 * big, 38 * big, new Vector3(0.55f, 0.55f, 0.50f) * fade, 0.5f, 0); }
+            if (dim > 0 && fade > 0) { Say("shell", turn, p, shell); Fx.Streak(p - d * Math.Min(SpaceWar.ShellLong * (0.6f + 0.4f * big), at), p, 2.3f * big, 5.2f * big, Hot * fade); Fx.Glow(p - d * 11 * big, 38 * big, new Vector3(0.55f, 0.55f, 0.50f) * fade, 0.5f, 0); }
             if (hang < 0) continue; if (r.Strikes && s.End != SpaceLog.End.Rock && _log.IsCraft(s.At)) { Struck(turn, r, d, hang, 9); continue; } var foe = _log.IsCraft(s.At) ? null : Ships[s.At];
             if (r.Deep) { Dull(r.To, hang, r.Seed); continue; }
             if (!r.Strikes) { if (hang < 0.2f) Say("pass", turn, p, shell); if (r.Stone >= 0 && t >= r.Ends) RockHit(p, -d, t - r.Ends, r.Seed, r.Stone); continue; }

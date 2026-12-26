@@ -132,10 +132,12 @@ public partial class SpaceCommand : Control
     {
         while (_host.Next(out var tock)) Came(tock); while (_host.Taken(out var way)) Took(way);
     }
+    /// <summary>For the check: what the battle tells the player's side, before the screen makes anything of it.</summary>
+    internal Action<IReadOnlyList<Rules.SpaceEvent>> Hears;
     void Came(SpaceHost.Tock tock)
     {
             if (tock.Anew) { _log.Begin(tock.View); _view = tock.View; for (int i = 0; i < _log.Ships.Length; i++) { _s.Ships[i].Flight.Stands(_log.Rows[i][0]); _s.Ships[i].Flight.Guess(_log.Ahead(i, _view)); } return; }
-            _log.Add(tock.View, tock.Events); _view = tock.View; _beat = tock.At; for (int i = 0; i < _log.Ships.Length; i++) _s.Ships[i].Flight.Grow(_log.Rows[i][^1], _log.Ahead(i, _view)); _s.Grow(); Happened(tock.Events);
+            Hears?.Invoke(tock.Events); _log.Add(tock.View, tock.Events); _view = tock.View; _beat = tock.At; for (int i = 0; i < _log.Ships.Length; i++) _s.Ships[i].Flight.Grow(_log.Rows[i][^1], _log.Ahead(i, _view)); _s.Grow(); Happened(tock.Events);
     }
 
     readonly Dictionary<int, (int Ship, Rules.GunKind Gun)> _shotBy = new(); // whose shells are on their way, as far as the player's side saw who fired
