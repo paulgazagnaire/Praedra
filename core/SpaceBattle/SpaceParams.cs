@@ -106,6 +106,8 @@ public sealed record SpaceParams
     public int RoundBendPercent { get; init; } = 60;
     /// <summary>A free nose turns for an enemy within this share of the longest reach. DEFAULT. rule: m7-space-battle §10.4</summary>
     public int ThreatPercent { get; init; } = 125;
+    /// <summary>A ship at rest turns once for an enemy ship within this distance that is well off its strong side; 0 = never. Admiral (129). rule: m7-space-battle §10.4</summary>
+    public int WatchM { get; init; } = 12_000;
     /// <summary>A ship on an attack that neither closes in nor backs away, or whose nose is not on its target yet, keeps this share of its top speed along its nose. Admiral (42). rule: m7-space-battle §10.6</summary>
     public int WayPercent { get; init; } = 20;
     /// <summary>The same for a ship without a gun that hurts a shield, once its side has seen an enemy: heavy ships glide, small ships dart. Admiral (47). rule: m7-space-battle §10.7</summary>
