@@ -477,7 +477,8 @@ public sealed partial class SpaceBattle
     private static bool Free(SpaceShip s) => s.Order == null || GoesHome(s);
 
     /// <summary>
-    /// A ship that has fought gives itself the next order: the nearest enemy that it can hurt. When there is none, a small ship goes back to the nearest big friend as an escort and
+    /// A ship that has fought gives itself the next order. A big one takes the enemy that hurts its side the most, of those its guns reach or soon will; else, and a small ship always, it is the
+    /// nearest enemy that it can hurt. When there is none, a small ship goes back to the nearest big friend as an escort and
     /// stays with it, but for attacks on enemies near by whose shield is down; every other ship takes the nearest enemy all the same. rule: m7-space-battle §9
     /// </summary>
     private void FightOn(SpaceShip s)
@@ -490,8 +491,8 @@ public sealed partial class SpaceBattle
         if (friend == null || !s.Returned || s.Behaviour == SpaceBehaviour.Aggressive)
         {
             if (now >= 0 && (CanHurt(s, _ships[now]) || SmallShips.Stays(_ships[now].Class, _ships[now].Shield))) return;
-            var prey = Prey(s) ?? (friend == null && now < 0 && s.Armed ? Nearest(s, _ => true) : null);
-            if (prey != null) { Take(s, AsBefore(s, prey.Id), true); return; }
+            var prey = Worst(s) ?? Prey(s) ?? (friend == null && now < 0 && s.Armed ? Nearest(s, _ => true) : null);
+            if (prey != null) { Take(s, AsBefore(s, prey.Id), true, passesBy: !s.Class.Small && Prey(s) is { } near && near != prey); return; }
             if (friend == null) return;
             s.Returned = true;
         }
@@ -511,9 +512,9 @@ public sealed partial class SpaceBattle
     /// <summary>The nearest big ship of its side, for an escort whose friend is gone.</summary>
     private SpaceShip? NextFriend(SpaceShip s) => _ships.Where(f => f.Id != s.Id && f.Side == s.Side && !f.Gone && !f.Class.Small).MinBy(f => Apart(s.M, f.M));
 
-    private void Take(SpaceShip s, SpaceOrder order, bool ownWill, SpacePreview? shown = null)
+    private void Take(SpaceShip s, SpaceOrder order, bool ownWill, SpacePreview? shown = null, bool passesBy = false)
     {
-        Tell(new OrderTaken(Tick, order, order.Kind == SpaceOrderKind.Attack && !CanHurt(s, _ships[order.Target])) { OwnWill = ownWill }, Own(s));
+        Tell(new OrderTaken(Tick, order, order.Kind == SpaceOrderKind.Attack && !CanHurt(s, _ships[order.Target])) { OwnWill = ownWill, HurtsMost = passesBy }, Own(s));
         if (order.Kind == SpaceOrderKind.Behaviour)
         {
             s.Behaviour = order.Behaviour;
@@ -577,6 +578,29 @@ public sealed partial class SpaceBattle
 
     /// <summary>The nearest seen enemy it can hurt now.</summary>
     private SpaceShip? Prey(SpaceShip s) => Nearest(s, x => CanHurt(s, x));
+
+    private const int SoonTicks = 200; // rule: m7-space-battle §9 (order 121)
+
+    /// <summary>
+    /// For a big ship that has fought: of the seen enemies that it can hurt, and has in reach or could have there in twenty seconds, the one whose guns do the most to its side; of two that do the
+    /// same the nearer one. rule: m7-space-battle §9 (order 121), §11.7
+    /// </summary>
+    private SpaceShip? Worst(SpaceShip s)
+    {
+        if (s.Class.Small) return null;
+        var own = _ships.Where(x => x.Side == s.Side && !x.Gone).Select(x => x.Fighting).ToList();
+        long soon = Flight.TopSpeed(s.Class, s.EngineHits) / 1000 * SoonTicks, most = 0, least = 0;
+        SpaceShip? worst = null;
+        foreach (var x in _ships) // by id
+        {
+            if (x.Side == s.Side || !Seen(s.Side, x) || HurtsFrom(s, x) is var reach && reach == 0) continue;
+            long d = Gap(s.Class, s.M, x.Class, x.M);
+            if (d > reach + soon) continue;
+            long threat = SpaceDamage.Threat(Data, x.Fighting, own);
+            if (worst == null || threat > most || threat == most && d < least) (worst, most, least) = (x, threat, d);
+        }
+        return worst;
+    }
 
     private SpaceShip? Nearest(SpaceShip s, Func<SpaceShip, bool> fits)
     {
