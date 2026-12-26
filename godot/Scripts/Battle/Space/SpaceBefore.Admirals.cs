@@ -38,7 +38,7 @@ public partial class SpaceBefore
     /// <summary>So many per cent harder do all guns of this Admiral's side hit. rule: m7-space-battle §28.5</summary>
     int Harder(string name) => name != "" && _data.Params.FightAdmirals ? _leaders[name].Leadership / _data.Params.AdmiralStep : 0;
     /// <summary>What a fleet is worth with its Admiral aboard, only for the words that weigh the two: twice as many ships shoot twice as much AND last twice as long, an Admiral does only the first, so it counts half.</summary>
-    int Strength(int side) => _now.Fleets[side].Worth(_data) * (200 + Harder(AdmiralOf(side))) / 200;
+    internal int Strength(int side) => _now.Fleets[side].Worth(_data) * (200 + Harder(AdmiralOf(side))) / 200;
     /// <summary>The class of the flagship; of two equal ones the first, as in the rules. rule: m7-space-battle §28.1</summary>
     public static string Flag(Rules.SpaceFleet fleet, Rules.SpaceData data) => fleet.Ships.MaxBy(s => data[s.Class].Cost).Class;
     /// <summary>Whole points, so that all its dots are alike; a line under it while the pointer is there.</summary>
