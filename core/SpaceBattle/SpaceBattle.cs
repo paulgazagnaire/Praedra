@@ -712,13 +712,20 @@ public sealed partial class SpaceBattle
         else s.OnwardAt = Tick + Data.Params.RetryTicks;
     }
 
+    /// <summary>
+    /// Two small ships of one side after the same enemy. Friends pass each other hull beside hull; these two would lie side by side behind one stern then, so they plan their flights the clear
+    /// space apart. No wall: nobody stands for it. rule: m7-space-battle §6.1
+    /// </summary>
+    private static bool Hunt(SpaceShip s, SpaceOrder o, SpaceShip x) => s.Class.Small && x.Class.Small && x.Side == s.Side
+        && o.Kind == SpaceOrderKind.Attack && x.Order is { Kind: SpaceOrderKind.Attack } a && a.Target == o.Target;
+
     private PlanRequest Request(SpaceShip s, SpaceOrder o)
     {
         var movers = new List<Mover>();
         foreach (var other in _ships)
         {
             var x = _instead[other.Id] ?? other;
-            if (x.Id != s.Id && Seen(s.Side, x) && !(x.Id != o.Target && (MakesWay(x, s, o) || Slips(x, s, o)))) movers.Add(InFormation(x, o) ? AsSeenBy(s, x).Underway() : AsSeenBy(s, x)); // no plan knows of a ship its side does not see. rule: m7-space-battle §7.5
+            if (x.Id != s.Id && Seen(s.Side, x) && !(x.Id != o.Target && (MakesWay(x, s, o) || Slips(x, s, o)))) movers.Add(InFormation(x, o) ? AsSeenBy(s, x).Underway() : Hunt(s, o, x) ? AsSeenBy(s, x).Hunting(s.Waiting ? Hounder.WaitApartPercent : Hounder.ApartPercent) : AsSeenBy(s, x)); // no plan knows of a ship its side does not see. rule: m7-space-battle §7.5
         }
         bool waited = Data.Params.WayPercent == 0 || s.NoWaySince >= 0 && _done - s.NoWaySince >= (s.Attack.Pressing ? PressedTicks : Data.Params.LieStillTicks);
         int to = o == s.Order ? s.Leg : 0;
