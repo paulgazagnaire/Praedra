@@ -127,7 +127,7 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
     public void CB19_TheRestComesOutOfTheDeep()
     {
         var dodgers = Enumerable.Range(0, 8).Select(_ => Unit("Dodger")).ToArray(); var ark = Unit("Ark", 0, 0.5); var ox = Unit("Ox", ark.ObjectId); var last = Unit("Mule");
-        var force = Force(dodgers.Append(ark).Append(ox).Append(last).Append(Unit("Mandate")).Append(Unit("Decree")).Append(Unit("Writ")).ToArray()); // about even: nobody runs before one is lost
+        var force = Force(dodgers.Append(ark).Append(ox).Append(last).Append(Unit("Mandate")).Append(Unit("Writ")).Append(Unit("Writ")).ToArray()); // about even: nobody runs before one is lost and the next one is there
         var fight = CampaignFight.Of(force, Places);
         // the Ark is worth more than a Dodger even with half its hull, so it starts and one of them waits
         Assert.Contains(ark.ObjectId, Start(fight, Side.Collective));
