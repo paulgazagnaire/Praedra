@@ -9,7 +9,7 @@ namespace PraedraViewer.Battle.Space;
 // A turret does not fire while a friend stands before its aim (order 162, sheet m7-space-battle §11.9). A gun that waits looks like a gun that sleeps, so the screen says why.
 public sealed partial class SpaceCommand
 {
-    readonly Dictionary<int, (float Since, float Last, int Friend)> _hindered = new(); const float HinderedFor = 0.5f, HinderedAfter = 0.4f; // seconds: a friend who only flies past is no news, and a line does not blink with the ticks
+    readonly Dictionary<int, (float Since, float Last, int Friend)> _hindered = new(); const float HinderedFor = 2, HinderedAfter = 0.4f; // seconds: a friend who only flies past is no news (the Admiral, 26 December 17:28), and a line does not blink with the ticks
 
     /// <summary>For each chosen ship with guns that wait for a friend: a broken line from a gun to the friend, a short bar where the friend stops it, and the words beside it.</summary>
     void FriendLines()
