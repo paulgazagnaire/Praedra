@@ -27,8 +27,9 @@ public sealed class Shallows : SpaceMap
 
     /// <summary>A hard sun: what it meets stands out, and the gas under a fight gets no brighter (its own Sunlight takes back what the sun has more).</summary>
     public override SunLook Sun => new() { Strength = 1.15f };
-    /// <summary>One great bank on the side of the sun, where the big rock lies and the cloud; from there a wide dark channel runs through the middle of the field, and to the south-east, where the planet stands, there is only open water.</summary>
-    public override GasLook Gas => new() { Deep = new(0.0016f, 0.0072f, 0.0080f), Middle = new(0.0085f, 0.0300f, 0.0285f), Bright = new(0.128f, 0.236f, 0.176f), VeilColour = new(0.0075f, 0.0200f, 0.0180f), Veils = 0.45f, Sunlight = 1.76f / 1.15f, Open = 0.64f, Shape = [(-300, 700, 3300, -0.40f), (3600, 2600, 5200, -0.36f), (-1500, 5600, 2600, -0.20f), (-3600, -4400, 4200, 0.26f), (-6000, 1300, 2700, 0.22f), (4600, -4600, 2600, 0.20f)] };
+    /// <summary>A lagoon (the Admiral, 2026-12-26: from far a place has to say at once what it is): a reef of bright gas lies like a horseshoe round the field, the big rock and the cloud stand on it, its ground goes down in two blue shelves,
+    /// and in the middle, where one fights, and towards the planet the water is deep, dark and open.</summary>
+    public override GasLook Gas => new() { Deep = new(0.0016f, 0.0072f, 0.0080f), Middle = new(0.0085f, 0.0300f, 0.0285f), Bright = new(0.128f, 0.236f, 0.176f), VeilColour = new(0.0075f, 0.0200f, 0.0180f), Veils = 0.45f, Sunlight = 1.90f, Open = 0.62f, Fade = 0.0029f, Shore = 0.018f, Surf = 1.1f, Shoals = 0.062f, Sunk = new(0.15f, 0.40f, 0.56f), Shape = [(700, 900, 5600, -0.42f), (7600, 3600, 6400, -0.55f), (-4600, 5200, 2700, 0.26f), (-6400, 2200, 2700, 0.26f), (-6500, -1300, 2700, 0.26f), (-4900, -4400, 2700, 0.26f), (-2000, -6300, 2700, 0.26f), (1500, -6600, 2700, 0.26f), (4700, -5100, 2700, 0.26f), (6600, -2700, 2500, 0.26f)] };
 
     /// <summary>Big pebbles under the ships, half sunk in the gas, a little darker and greener than the rocks one can hide behind. None reaches higher than 60 m below the ships, none lies within 300 m of a rock (order 66 point 1).</summary>
     public override IEnumerable<StrewnLook> Strewn()
