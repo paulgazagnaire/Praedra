@@ -26,7 +26,7 @@ public partial class SpaceCommand
     /// <summary>Everything that is written on the card at the end.</summary>
     public string CardSays => _card?.Says ?? "";
     public int Pointed => _under; public Vector3 FieldAt(Vector2 p) => Ground(p); public Vector2 ShipAt(int ship) => Screen(_s.Ships[ship].Flight.Place(_clock)); public Vector2 EndAt(int ship) => Screen(End(ship).Value.At); public Vector2 ChevronAt(int ship) => Screen(Chevron(ship, End(ship).Value)); public Vector2[] PointsAt(int ship) => Left(ship).Select(p => Screen(SpaceLog.Place(p.X, p.Y))).ToArray(); public Rules.Plan WayOf(int ship) => PlanOf(ship); public int Ghosts => _ghosts.Count; public float GhostNose => _ghosts.Count > 0 ? _ghosts[0].Nose : 0; public bool WayShown => _shown != null && _shown.Ways.Any(w => w.Plan != null); public Vector2[] OutlineOf(int ship) { var e = End(ship).Value; return SpaceOutline.Of(_s.Ships[ship].Kind, Pose(e.At, e.Nose), Towards(e.At)).Select(Screen).ToArray(); } public float Metres => Pixel(); public string Refused => _no.Text != null && _real < _no.Until ? _no.Text : null; public int Nearest(Vector2 p) => Under(p);
-    void Choose(IEnumerable<int> ids, bool add = false) { if (Over) return; if (!add) _chosen.Clear(); foreach (int i in ids) if (!_chosen.Contains(i) && Choosable(i)) _chosen.Add(i); _backing = _turns = _holds = _strikes = false; }
+    void Choose(IEnumerable<int> ids, bool add = false) { if (Over) return; if (!add) _chosen.Clear(); foreach (int i in ids) if (!_chosen.Contains(i) && Choosable(i)) _chosen.Add(i); _backing = _turns = _holds = _strikes = false; _no = default; _barUntil = -99; /* what was said was said to the ship chosen before */ }
     /// <summary>Of the side the player leads, also when it is gone.</summary>
     bool Yours(int ship) => _log.Ships[ship].Hand;
     bool Mine(int ship) => Yours(ship) && _view.Ship(ship) != null;
@@ -224,9 +224,10 @@ public partial class SpaceCommand
         var own = _numbered.Where(Mine).ToArray(); if (own.Length == 0) return; int at = _chosen.Count == 0 ? -1 : Array.IndexOf(own, _chosen[0]); var next = Enumerable.Range(1, own.Length).Select(i => own[(at + i + own.Length) % own.Length]).ToArray(); int idle = next.FirstOrDefault(i => OrderOf(i) == null && (_view.Ship(i).State & 4) == 0, next[0]); Restores(true); Choose([idle]);
     }
 
+    Rules.SpaceBehaviour NextBehaviour() => BehaviourOf(_view.Ship(_chosen[0])) switch { Rules.SpaceBehaviour.Defensive => Rules.SpaceBehaviour.Aggressive, Rules.SpaceBehaviour.Aggressive => Rules.SpaceBehaviour.Passive, _ => Rules.SpaceBehaviour.Defensive };
     void Behave()
     {
-        if (_chosen.Count == 0) return; var next = BehaviourOf(_view.Ship(_chosen[0])) switch { Rules.SpaceBehaviour.Defensive => Rules.SpaceBehaviour.Aggressive, Rules.SpaceBehaviour.Aggressive => Rules.SpaceBehaviour.Passive, _ => Rules.SpaceBehaviour.Defensive };
+        if (_chosen.Count == 0) return; var next = NextBehaviour();
         Give(_chosen.Select(i => Rules.SpaceOrder.Behave(i, next)).ToArray());
     }
 }

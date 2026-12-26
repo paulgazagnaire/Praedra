@@ -21,6 +21,9 @@ uniform float fog_from = 160.0;
 uniform float sink = 0.20;         // how fast it fades into the gas below its surface
 uniform float rooms = 0.0;         // walls without plates have rows of empty windows, so dark (0: none)
 
+uniform vec3 moon_ink = vec3(0.0);  // a moon's weak light on the side the sun does not reach, and where it stands
+uniform vec3 moon_way = vec3(0.0, -1.0, 0.0);
+
 uniform float deep_from = 1e6;     // DEEP: far below the ships it fades into the haze: from this many units under them, all gone at the second
 uniform float deep_gone = 2e6;
 uniform vec3 deep_ink = vec3(0.02);
@@ -99,7 +102,7 @@ void fragment() {
 	float shade = sun_at(v_world, wn) * smoothstep(0.0, 0.10, COLOR.a);
 	vec3 sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * open * clamp(1.0 + 0.5 * dot(wn, sun_dir), 0.4, 1.6);
 	float slow = drift * 0.9 + v_world.x * 0.7, fire = mix(1.0, 0.62 + 0.30 * sin(slow) * sin(slow * 2.3 + 1.0) + 0.16 * sin(slow * 5.1), v_lamps.a); vec3 lamp = v_lamps.rgb * fire;
-	sky += lamp;
+	sky += lamp + moon_ink * open * clamp(dot(wn, moon_way) * 1.6, 0.0, 1.0) * (0.35 + 0.65 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0)); // most of it along the edge
 #ifndef NO_FIRE_LIGHT
 	sky += fire_on_stone(field_light(v_world.xz + wn.xz * 4.0).rgb) * (0.34 * open * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0));
 #endif
