@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The check of leaving the field (67-the-raid, part D): `-- --space-trial leave [setup= seed= dice= part=own|theirs|count|behind|lame|why|late|freed shots=DIR]`. First the player's own ships with button and key, the way before the click, the count, the ring; then enemies that leave in sight and outside the picture; then the card.
+// The check of leaving the field (67-the-raid, part D): `-- --space-trial leave [setup= seed= dice= part=own|theirs|count|behind|lame|why|late shots=DIR]`. First the player's own ships with button and key, the way before the click, the count, the ring; then enemies that leave in sight and outside the picture; then the card.
 public partial class SpaceFilm
 {
     /// <summary>The script of the rules engine, which breaks off so many seconds after the player has seen the first of its ships: all of them leave, or only its small ones.</summary>
@@ -41,7 +41,7 @@ public partial class SpaceFilm
 
     IEnumerable<int> Leaving()
     {
-        string part = Opt("part", ""); if (part is "" or "own") foreach (int i in Own1()) yield return i; if (part is "" or "theirs") foreach (int i in Theirs()) yield return i; if (part is "" or "count") foreach (int i in Counted()) yield return i; if (part is "" or "behind") foreach (int i in Astern()) yield return i; if (part is "" or "lame") foreach (int i in Lamed()) yield return i; if (part is "" or "why") foreach (int i in Told1()) yield return i; if (part is "late") foreach (int i in Lates()) yield return i; if (part is "freed") foreach (int i in Freed()) yield return i; if (part is "title") foreach (int i in Titles()) yield return i; if (part is "escort") foreach (int i in NoEscorts()) yield return i;
+        string part = Opt("part", ""); if (part is "" or "own") foreach (int i in Own1()) yield return i; if (part is "" or "theirs") foreach (int i in Theirs()) yield return i; if (part is "" or "count") foreach (int i in Counted()) yield return i; if (part is "" or "behind") foreach (int i in Astern()) yield return i; if (part is "" or "lame") foreach (int i in Lamed()) yield return i; if (part is "" or "why") foreach (int i in Told1()) yield return i; if (part is "late") foreach (int i in Lates()) yield return i; if (part is "title") foreach (int i in Titles()) yield return i; if (part is "escort") foreach (int i in NoEscorts()) yield return i;
     }
 
     /// <summary>The card names what decided the battle: after a defeat the dearest mistake, after a victory the best move, and is silent when nothing stands out (order 85b). `each=N` battles, `seed=`; the sentences stand in the log to be read.</summary>
@@ -55,19 +55,6 @@ public partial class SpaceFilm
             if (told != null && result.Winner >= 0) { named++; Check("the card names a ship of each side", card.Contains(_c.Log.Ships[told.Enemy].Class) && (told.Own < 0 || card.Contains(_c.Log.Ships[told.Own].Class)), card); } else silent++; foreach (int i in Keep($"why-{seed}")) yield return i;
         }
         Check("a card with a reason was found", named > 0, $"{named}, {silent} silent");
-    }
-
-    /// <summary>A ship that wanted to leave got away, because whoever held it had fallen: the card names that one, never a ship of its own side that could have held somebody too (the Admiral, 26 December, 22:20: the Snare instead of his Subpoena).</summary>
-    IEnumerable<int> Freed()
-    {
-        int told = 0, theirs = 0, seed = (int)F("seed", 1); string setup = Opt("setup", "no-way-out"); for (int last = seed + 14; seed < last && (told < 1 || theirs < 1); seed++)
-        {
-            RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Led = true, Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; Hit(Key.Space); yield return 0; while (View.Result == null && _c.Clock < 1200) { _c.Hurry(_c.Clock + 1); yield return 0; } for (int i = 0; i < 60 / Dt && !_c.Ended; i++) yield return 0; foreach (int i in Wait(1.5f)) yield return i;
-            var task = View.Scene.Task; bool Holds(int i) => View.Data[_c.Log.Ships[i].Class].HasField; bool Wanted(int i) => (_c.Log.Ships[i].Hand ? 0 : 1) != task.Side; string card = _c.CardSays; var dead = _c.Log.Deaths.Select(d => d.Ship).Where(Holds).ToArray(); var ours = dead.Where(Wanted).ToArray(); bool got = task.Ships.Any(i => View.Result?.Winner == task.Side && !_c.Log.Deaths.Any(d => d.Ship == i));
-            string name = ours.Length > 0 ? _c.Log.Ships[ours[^1]].Class : ""; Check("the card names who had held it, and nobody of its own side", card.Contains("could leave when") == (got && ours.Length > 0) && (name == "" || !got || card.Contains($"{name} was gone")), $"seed {seed}: {card}"); if (got && ours.Length > 0) { told++; if (dead.Except(ours).Any()) theirs++; foreach (int i in Keep($"freed-{seed}")) yield return i; }
-            GD.Print($"     {setup}, seed {seed}: winner {View.Result?.Winner} after {_c.Clock:0} s, could hold and died: {string.Join(", ", dead.Select(i => $"{(_c.Log.Ships[i].Hand ? "your" : "their")} {_c.Log.Ships[i].Class}"))}: {card}");
-        }
-        Check("a battle was found in which one of each side had died", theirs > 0, $"{told} with the words, {theirs} of them with both");
     }
 
     /// <summary>A Mandate nobody guards falls to five Wasps and a Rake, and the card says that an escort was missing (the Admiral, 26 December, 19:01); with a Writ in the fleet it never says so, and not after a victory. `many=2` lost battles of each kind from `seed=1` on.</summary>

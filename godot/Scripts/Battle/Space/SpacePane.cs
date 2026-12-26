@@ -70,7 +70,9 @@ public sealed partial class SpacePane : Control
     /// <summary>An icon in the four tones of its side.</summary>
     public void Picture(float x, float y, ImageTexture of, int scale = 1, float strong = 1, bool mirrored = false) { if (of != null) _now.Add(new(What.Picture, new Rect2(MathF.Round(x), MathF.Round(y), of.GetWidth() * scale, of.GetHeight() * scale), new Color(1, 1, 1, strong), null, of, mirrored ? 1 : 0, 0, 0)); }
     /// <summary>A bar: how full, in what colour.</summary>
-    public void Bar(float x, float y, float w, float h, float full, Color ink) { Fill(x, y, w, h, Look.Line); if (full > 0) Fill(x, y, MathF.Max(1, MathF.Round(w * full)), h, ink); }
+    public void Bar(float x, float y, float w, float h, float full, Color ink) { float thin = Half(h), at = y + Half(h - thin); Fill(x, at, w, thin, Look.Line); if (full > 0) Fill(x, at, MathF.Max(1, MathF.Round(w * full)), thin, ink); }
+    /// <summary>Half as thick, on whole pixels of the screen and never thinner than one (Paul, 26 December, 21:15).</summary>
+    public float Half(float thick) => MathF.Max(1, MathF.Round(thick / 2 * _points)) / _points;
     /// <summary>A piece of an ellipse; from and to in degrees, clockwise from the right. dotted: as round dots so far apart.</summary>
     public void Arc(Vector2 mid, Vector2 r, float from, float to, float wide, Color ink, bool dotted = false) { if (Math.Abs(to - from) > 0.3f) _now.Add(new(dotted ? What.Dots : What.Arc, new Rect2(mid, r), ink, null, null, from, to, wide)); }
     public void Line(Vector2 a, Vector2 b, float wide, Color ink) => _now.Add(new(What.Line, new Rect2(a, b - a), ink, null, null, 0, 0, wide));

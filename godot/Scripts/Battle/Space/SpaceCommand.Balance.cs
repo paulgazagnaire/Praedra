@@ -33,7 +33,7 @@ public partial class SpaceCommand
                 var box = new Rect2(own ? mid - From1 - (i + 1) * step : mid + From1 + i * step, 6, step, 38); var of = SpaceIcons.Class(k.Class, own ? "you" : "enemy"); bool hot = k.Id == _edgeOver || k.Id == _under; float dark = gone ? 0.28f : now == null ? 0.6f : now.Hull < c.HullMilli * Dying && _real % 0.8f > 0.5f ? 0.25f : 1;
                 if (hot) p.Fill(box.Position.X + 2, 9, step - 4, 26, Look.Line); p.Picture(box.GetCenter().X - of.GetWidth() / 2f, 14, of, 1, dark, !own); p.Spots.Add(new(box, "ship", k.Id));
             }
-            float full = MathF.Round(wide * left / Math.Max(1, whole)); p.Fill(own ? mid - From1 - wide : mid + From1, 38, wide, 3, Look.Line); if (full > 0) p.Fill(own ? mid - From1 - full : mid + From1, 38, full, 3, own ? Ui.You : Ui.Enemy);
+            float full = MathF.Round(wide * left / Math.Max(1, whole)); p.Fill(own ? mid - From1 - wide : mid + From1, 38, wide, p.Half(3), Look.Line); if (full > 0) p.Fill(own ? mid - From1 - full : mid + From1, 38, full, p.Half(3), own ? Ui.You : Ui.Enemy);
         }
         p.Box = new Rect2(mid - From1 - most, 6, 2 * (From1 + most), 38); p.Dark = new Rect2(mid - From1 - most + 40, -10, 2 * (From1 + most) - 80, under > 46 ? under + 2 : 20); p.Fades = new Vector4(130, 0, 130, under > 46 ? 40 : 64); // dark to the foot of the last line (QA-203)
     }
