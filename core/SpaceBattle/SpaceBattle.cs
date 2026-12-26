@@ -30,6 +30,8 @@ public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
     public int Contact { get; init; }
     /// <summary>Attack: also on an enemy that is out of sight, as long as its side has a mark of where it was seen last. <see cref="SpaceBattle.Hunt"/> makes these orders. rule: m7-space-battle §35</summary>
     public bool Hunts { get; init; }
+    /// <summary>A hunt that has found nobody at the mark and goes on to a "?" near it, which may be the hunted one, its <see cref="Target"/>. The core makes these orders by itself. rule: m7-space-battle §35.5</summary>
+    public bool HuntsOn => Kind == SpaceOrderKind.Move && Contact > 0 && Target >= 0;
     /// <summary>Move, and an attack that hunts: no faster than this, millimetres a tick (100 = 1 m/s); 0 = as fast as it can. JoinPace: the same on the way to the first of its places. rule: m7-space-battle §25.3</summary>
     public int Pace { get; init; }
     public int JoinPace { get; init; }
@@ -609,7 +611,7 @@ public sealed partial class SpaceBattle
     {
         var order = s.Order!;
         DropOrder(s);
-        if (Data.Params.FightsOn && order.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort && s.Behaviour != SpaceBehaviour.Passive)
+        if (Data.Params.FightsOn && (order.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort || order.HuntsOn) && s.Behaviour != SpaceBehaviour.Passive)
         {
             s.FightsOn = true;
             s.Guarded = order.Kind == SpaceOrderKind.Escort ? order.Bearing : null;
@@ -957,7 +959,7 @@ public sealed partial class SpaceBattle
             s.Attack = new AttackState { PassSide = s.Attack.PassSide };
             MakePlan(s, PlanReason.Target);
         }
-        else if (o.Hunts && !Marked(s.Side, o.Target)) EndOrder(s, "lost"); // rule: m7-space-battle §35
+        else if (o.Hunts && !Marked(s.Side, o.Target)) { if (!GoOn(s, o)) EndOrder(s, "lost"); } // rule: m7-space-battle §35.5
         else if (!s.Attack.Lost)
         {
             // behind a rock for a moment: the flight that was laid out goes on as long as it lasts
