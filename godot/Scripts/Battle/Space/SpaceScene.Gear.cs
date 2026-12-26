@@ -14,7 +14,7 @@ public partial class SpaceScene
     /// <summary>A field needs so long to build up and to fall, a beam so long to take hold (77-ground-and-specials §B, §C).</summary>
     const float FieldBuilds = 5, BeamGrips = 3;
     /// <summary>Dull red for the Hand's coils, copper white for the Collective's.</summary>
-    static Vector3 Coils(SpaceShips.Kind k) => k.Hand ? new(1.75f, 0.20f, 0.10f) : new(1.65f, 1.18f, 0.80f);
+    static Vector3 Coils(SpaceShips.Kind k) => k.Hand ? new(1.75f, 0.13f, 0.09f) : new(1.65f, 1.18f, 0.80f);
 
     static float Ramp(float since, float takes) => Math.Clamp(since / takes, 0, 1);
     /// <summary>The way under a ramp that rises for so many seconds and stays up: how far something has turned that speeds up like that.</summary>
@@ -31,7 +31,7 @@ public partial class SpaceScene
     {
         var k = s.Kind; if (k.Wells.Length > 0)
         {
-            float p = FieldOf(s.Index, t), hum = 0.86f + 0.14f * MathF.Sin(t * 7.3f + s.Index); s.Hull.Put("coil_glow", Coils(k) * (2.2f * p * p * hum));
+            float p = FieldOf(s.Index, t), hum = 0.86f + 0.14f * MathF.Sin(t * 7.3f + s.Index); s.Hull.Put("coil_glow", Coils(k) * (0.6f * p * p * hum)); // more than this and the Hand's red burns out to orange, the enemy's colour
             if (p > 0) Snaring(s, t, p, hum);
         }
         foreach (var b in _log.Beams) if (b.Ship == s.Index && t >= b.At && b.State != SpaceLog.Grip.Lost)

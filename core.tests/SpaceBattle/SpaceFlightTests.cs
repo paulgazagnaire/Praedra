@@ -55,12 +55,12 @@ public class SpaceFlightTests
     }
     private const ulong SineSum = 17985102485597472917;
 
-    // m7-space-battle T4
+    // m7-space-battle T4: the ship specs, 15% faster and turning 20% faster (Paul, 2026-12-25)
     [Theory]
-    [InlineData("Mandate", 98, 150, 735, 400, 3000, 3333, 2333, false)]
-    [InlineData("Writ", 70, 80, 280, 150, 5000, 1700, 1700, false)]
-    [InlineData("Rake", 98, 120, 588, 250, 3500, 4000, 2333, true)]
-    [InlineData("Wasp", 168, 60, 504, 100, 5000, 2500, 2500, true)]
+    [InlineData("Mandate", 113, 150, 845, 333, 3000, 3333, 2333, false)]
+    [InlineData("Writ", 81, 80, 322, 125, 5000, 1700, 1700, false)]
+    [InlineData("Rake", 113, 120, 676, 208, 3500, 4000, 2333, true)]
+    [InlineData("Wasp", 194, 60, 580, 83, 5000, 2500, 2500, true)]
     public void TheFourFlyLikeTheShipSpecs(string name, int top, int burn, int slide, int quarter, int sight, int reach, int good, bool sideOn)
     {
         var c = Sheet[name];
@@ -92,10 +92,10 @@ public class SpaceFlightTests
 
     // m7-space-battle T5
     [Theory]
-    [InlineData("Mandate", 740)]
-    [InlineData("Writ", 280)]
-    [InlineData("Rake", 470)]
-    [InlineData("Wasp", 190)]
+    [InlineData("Mandate", 617)]
+    [InlineData("Writ", 233)]
+    [InlineData("Rake", 390)]
+    [InlineData("Wasp", 158)]
     public void RightAbout(string name, int ticks) => Assert.InRange(TicksToTurn(Sheet[name], 180), ticks - 10, ticks + 10);
 
     // m7-space-battle T13

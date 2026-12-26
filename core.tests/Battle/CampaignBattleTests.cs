@@ -38,11 +38,12 @@ public class CampaignBattleTests
     [Fact]
     public void CB2_ADayWithABattle()
     {
+        int raiders = 0, guard = 0;
         BattleWorld Day()
         {
             var w = World();
             w.Fleets.SetOwner("A", Side.Collective); w.Fleets.SetOwner("B", Side.Hand);
-            w.Fleets.AddFleet(Side.Collective, "raiders", new[] { "Rake", "Wasp", "Wasp" }, "B"); w.Fleets.AddFleet(Side.Hand, "guard", new[] { "Mandate", "Writ" }, "B");
+            raiders = w.Fleets.AddFleet(Side.Collective, "raiders", new[] { "Rake", "Wasp", "Wasp" }, "B"); guard = w.Fleets.AddFleet(Side.Hand, "guard", new[] { "Mandate", "Writ" }, "B");
             w.Run();
             return w;
         }
@@ -50,7 +51,9 @@ public class CampaignBattleTests
         Assert.Equal(1, one.Game.Rng.Draws);
         var end = one.Events<Praedra.Core.Battle.BattleEnded>().Single().Result;
         Assert.Equal(one.Events<UnitDestroyed>().Count, end.HandLosses + end.CollectiveLosses);
-        Assert.Equal(end.Collective == BattleOutcome.Retreated, one.Events<FleetRetreated>().Any(r => r.From == "B"));
+        // each side by itself: whoever it is that goes, his fleet goes and nobody else's
+        bool Goes(int fleet) => one.Events<FleetRetreated>().Any(r => r.From == "B" && r.Fleet == fleet);
+        Assert.Equal((end.Collective == BattleOutcome.Retreated, end.Hand == BattleOutcome.Retreated), (Goes(raiders), Goes(guard)));
         Assert.True(end.Seconds > 10);
         Assert.Equal(one.Game.Events.Select(e => e.ToString()), two.Game.Events.Select(e => e.ToString()));
         Assert.Equal(GameSave.StateHash(one.Game), GameSave.StateHash(two.Game));

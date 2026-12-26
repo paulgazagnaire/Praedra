@@ -270,9 +270,7 @@ public sealed partial class SpaceBattle
         if (Tick < s.BayFreeAt) return;
         var f = Of(s).Where(x => x.Squadron is { State: FighterState.Aboard, Leaves: true }).OrderBy(x => x.Class.Fighter!.Bomber).ThenBy(x => x.Id).FirstOrDefault();
         if (f == null) return;
-        var (x, y) = Sight.OnHull(s.Class, s.M, 500);
-        long v = _helm.Least(f.Class);
-        var m = new Motion { X = x * 1000, Y = y * 1000, H = s.M.H, VX = SpaceMath.Scale(v, SpaceMath.Sin(s.M.H)), VY = SpaceMath.Scale(v, SpaceMath.Cos(s.M.H)) };
+        var m = _helm.OverTheBow(f.Class, s.Class, s.M);
         if (!_helm.Safe(f.Class, m, hulls, s.Id, ref f.Squadron!.Side)) return; // the way out is shut: it waits. rule: m7-space-battle §14.2
         f.M = m; f.Squadron.Leaves = false; f.Squadron.Round = 0;
         s.BayFreeAt = Tick + Data.Params.LaunchGapTicks;
