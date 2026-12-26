@@ -174,14 +174,18 @@ public partial class SpaceCommand
     }
     (string Title, Color Ink, string Why) Beaten(Rules.SpaceResult r)
     {
-        bool won = r.Winner == Side; int[] Of(bool hand, bool dead) => _log.Ships.Where(s => s.Hand == hand && !StillWaits(s.Id) && _log.Deaths.Any(d => d.Ship == s.Id) == dead).Select(s => s.Id).ToArray(); var fled = Of(!won, false);
+        bool won = r.Winner == Side; int[] Of(bool hand, bool dead) => _log.Ships.Where(s => s.Hand == hand && !StillWaits(s.Id) && _log.Deaths.Any(d => d.Ship == s.Id) == dead).Select(s => s.Id).ToArray(); var fled = Of(!won, false); bool saved = Saved(won ? 1 - Side : Side);
         string dead = won && _view.Ships.Where(s => s.Side == Side && s.Class.Armoured && (s.State & 4) != 0).Select(s => s.Id).ToArray() is { Length: > 0 } lame ? $" Your {_log.Ships[lame[0]].Class}'s engines are dead." : "";
-        if (!won && r.Winner >= 0 && r.Reason == Rules.SpaceEndReason.Helpless && _away.Any(Yours) && _view.Ships.Where(s => s.Side == Side).All(s => Retreats(s.Id))) return ("You left the field", Look.Text, null); // the rules end it when only small ones are still on their way out: he has not lost, he has gone
+        if (!won && r.Winner >= 0 && r.Reason == Rules.SpaceEndReason.Helpless && _away.Any(Yours) && _view.Ships.Where(s => s.Side == Side).All(s => Retreats(s.Id))) return saved ? ("You left the field", Look.Text, null) : ("You lost", Orange, null); // the rules end it when only small ones are still on their way out
+        if (won && r.Reason == Rules.SpaceEndReason.Helpless && saved && fled.Length > 0) return ("You drove them off", Ui.You, null); // the same for them
         if (r.Reason is not (Rules.SpaceEndReason.Left or Rules.SpaceEndReason.Destroyed) || r.Winner < 0 || fled.Length == 0) return (won ? "You won" : r.Winner < 0 ? "Nobody won" : "You lost", won ? Ui.You : r.Winner < 0 ? Look.Text : Orange, null); foreach (int i in fled) _away.Add(i); // nobody of that side is on the field any more: whoever is not destroyed has left, seen or not
-        if (!won) { var lost = Of(true, true); return (r.Reason == Rules.SpaceEndReason.Left ? "You left the field" : "You lost", r.Reason == Rules.SpaceEndReason.Left ? Look.Text : Orange, $"{Listed(fled)} got away.{(lost.Length == 0 ? "" : $" {Listed(lost)} {(lost.Length == 1 ? "is" : "are")} lost.")}"); }
+        if (!won) { var lost = Of(true, true); string gone = lost.Length == 0 ? "" : $"{Listed(lost)} {(lost.Length == 1 ? "is" : "are")} lost."; return saved ? ("You left the field", Look.Text, $"{Listed(fled)} got away. {gone}".TrimEnd()) : ("You lost", Orange, $"{gone} {Listed(fled)} got away."); }
+        if (!saved) return ("You won", Ui.You, GotAway(false) + dead);
         if (dead != "") return ("Crippled", Orange, $"{Listed(fled)} got away.{dead}"); var fell = Of(false, true); float hull = LastHull(fled.MaxBy(i => _log.Ships[i].Length)); var rest = fled.OrderByDescending(i => _log.Ships[i].Length).Skip(1).ToArray(); string badly = hull < 0.4f ? rest.Length == 0 ? $"{Listed(fled)} got away, badly hit." : $"{Listed([fled.MaxBy(i => _log.Ships[i].Length)])} got away, badly hit, and {Small(Listed(rest))} with it." : $"{Listed(fled)} got away.";
         return ("You drove them off", Ui.You, badly + (fell.Length == 0 ? "" : $" You destroyed {Small(Listed(fell))}.")); static string Small(string s) => char.ToLowerInvariant(s[0]) + s[1..];
     }
+    /// <summary>At least half of that fleet, by what its ships are worth in a battle, was not destroyed: then it has left the field, and else it has lost, whoever of it got away. Ruling of the Admiral, 2026-12-26.</summary>
+    public bool Saved(int side) { var all = _host.Ended.Ships.Where(s => s.Side == side).ToArray(); return 2 * all.Where(s => s.Fate != Rules.ShipFate.Destroyed).Sum(s => s.Class.Worth) >= all.Sum(s => s.Class.Worth); }
     /// <summary>The state of its hull when the player saw it last, 1 to 0; 1 when he never did.</summary>
     float LastHull(int ship) { var rows = _log.Rows[ship]; for (int i = rows.Count - 1; i >= 0; i--) if (rows[i].There) return rows[i].Hull / Math.Max(1, _log.Ships[ship].Hull); return 1; }
 }

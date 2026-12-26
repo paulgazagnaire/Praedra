@@ -141,13 +141,19 @@ public static partial class SpaceChart
     {
         float mix = ((SpaceIcons.Sieve(cx, cy) + 0.5f) / 64 - 0.5f) * 0.12f; switch (place)
         {
-            case "rings": // the pale bands of a giant to the north, the dark gap with the river of stones in it and two shadows across it, thin bright bands to the south
+            case "rings": // the pale bands of a giant to the north, the dark gap with the river of stones in it and two shadows across it, thin bright bands to the south; the giant's own shadow lies on the bands
             {
-                float d = MathF.Sqrt((u - 0.5f) * (u - 0.5f) + (v + 5) * (v + 5)) - 5, band = Noise(d * 9, 3) * 0.4f + Noise(d * 31, 9) * 0.35f + Noise(d * 83, 5) * 0.25f; if (d < -0.33f) return (0.30f + 0.62f * MathF.Pow(band, 1.2f), false); if (d < -0.25f) return (0, false);
+                float d = MathF.Sqrt((u - 0.5f) * (u - 0.5f) + (v + 5) * (v + 5)) - 5, band = Noise(d * 9, 3) * 0.4f + Noise(d * 31, 9) * 0.35f + Noise(d * 83, 5) * 0.25f; if (d < -0.33f) { float night = 1 - Step(0.72f, 1.08f, MathF.Sqrt((u - 0.2f) * (u - 0.2f) / 0.62f + (v + 1.2f) * (v + 1.2f) / 0.58f)); return ((0.30f + 0.62f * MathF.Pow(band, 1.2f)) * (1 - 0.72f * night), false); } if (d < -0.25f) return (0, false);
                 if (d < 0.20f) { float shade = Math.Min(MathF.Abs(u + 0.34f) - 0.10f * (1 - Step(0.0f, 0.24f, d)), MathF.Abs(u - 0.26f) - 0.06f * (1 - Step(0.0f, 0.20f, d))); return shade < 0 ? (0, false) : (0.12f + 0.34f * band, true); }
                 float bright = Math.Max(Math.Max(Line(d, 0.42f, 0.030f), Line(d, 0.62f, 0.022f)), Math.Max(Line(d, 0.70f, 0.012f), Line(d, 0.95f, 0.040f))); return (0.06f + 0.16f * band + 0.55f * bright, false);
             }
-            case "ice": { float along = u * 0.64f + v * 0.77f, across = v * 0.64f - u * 0.77f; float stream = Fbm(along * 0.9f + 3, across * 5.2f, 4); bool glint = Some(cx * 7, cy * 3) > 0.9965f; return glint ? (0.95f, true) : (0.10f + 0.95f * MathF.Pow(Step(0.36f, 0.86f, stream), 1.4f), stream > 0.735f + mix); }
+            case "ice": // the small world the floes broke out of, with their hole in it and one jet out of the hole; streams of vapour elsewhere
+            {
+                float along = u * 0.64f + v * 0.77f, across = v * 0.64f - u * 0.77f, stream = Fbm(along * 0.9f + 3, across * 5.2f, 4); if (Some(cx * 7, cy * 3) > 0.9965f) return (0.95f, true);
+                float hu = u - 0.03f, hv = v + 0.57f, hole = MathF.Sqrt(hu * hu + hv * hv) / 0.17f + 0.5f * (Fbm(u * 6 + 2, v * 6, 3) - 0.5f), up = hu * 0.75f - hv * 0.66f, off = MathF.Abs(hu * 0.66f + hv * 0.75f) / (0.012f + 0.10f * Math.Max(0, up)); if (up > -0.03f && up < 0.75f && off < 1) return ((0.95f - 0.75f * up) * (1 - 0.5f * off), true);
+                float wu = (u - 0.27f) / 0.62f, wv = (v + 0.32f) / 0.62f, far = MathF.Sqrt(wu * wu + wv * wv); if (hole < 1) return (0.03f, false); if (far < 1) return (hole < 1.22f ? 0.80f : 0.09f + 0.55f * Math.Clamp(0.32f - wu * 0.66f - wv * 0.72f, 0, 1) * (0.65f + 0.7f * Fbm(u * 5, v * 5 + 4, 3)) + (far > 0.965f ? 0.18f : 0), false);
+                return (0.10f + 0.95f * MathF.Pow(Step(0.36f, 0.86f, stream), 1.4f), stream > 0.735f + mix);
+            }
             case "belt": // a stream of gold dust on one side, and far below on the other the small world it came from, broken to its core
             {
                 float along = u * 0.83f + v * 0.56f, across = u * 0.56f - v * 0.83f, stream = Step(0.05f, -0.62f, across + 0.16f * (Fbm(along * 1.6f + 3, 7, 3) - 0.5f)), lane = 0.6f * Noise(along * 0.5f + 2, across * 9 + 4) + 0.4f * Noise(along * 0.9f + 6, across * 26);
@@ -155,10 +161,11 @@ public static partial class SpaceChart
                 if (wr < 1 && !(core >= 1 && du > 0.12f && dv < -0.02f && wound < 1.5f)) return (core < 1 ? 0.16f + 0.46f * Math.Clamp(0.5f - (bu * 0.8f + bv * 0.6f) * 3.4f, 0, 1) : wound < 1 ? 0.05f + 0.20f * Step(0.72f, 1, wound) : 0.07f + 0.48f * Math.Clamp(day, 0, 1) * (0.75f + 0.5f * Fbm(u * 6, v * 6 + 2, 3)), false);
                 float dust = stream * (0.08f + 0.95f * MathF.Pow(Step(0.36f, 0.78f, lane), 1.5f)); if (dust > 0.15f + mix) return (dust * 0.66f + (Some(cx, cy) > 0.985f ? 0.3f : 0), true); return (0.10f + 0.24f * Step(0.44f, 0.8f, Fbm(u * 1.3f + 5, v * 1.9f + 2, 4)) + (Some(cx, cy) > 0.992f ? 0.4f : 0), false);
             }
-            case "moon": // only between its halves it is hot; dust to the north-west, and the planet it fell to pieces over
+            case "moon": // only between its halves it is hot; dust to the north-west, and the planet it fell to pieces over, with a dark bruise and rings of cloud where the missing piece came down
             {
                 float heat = MathF.Exp(-(u + 0.02f) * (u + 0.02f) * 62) * MathF.Exp(-(v + 0.02f) * (v + 0.02f) * 15) * (0.20f + 1.5f * Fbm(u * 11, v * 6 + 3, 4)); if (heat > 0.17f + mix) return (0.05f + 0.85f * heat, true); float ball = Ball(u, v, -0.98f, 0.34f, 0.80f), dust = Fbm((u * 0.6f + v * 0.8f) * 1.1f + 9, (v * 0.6f - u * 0.8f) * 3.6f, 5);
-                return ball >= 0 ? (0.07f + 0.60f * ball, false) : (0.05f + 0.60f * Step(0.42f, 0.82f, dust) * Step(-1.1f, 0.8f, -u - v), false);
+                if (ball >= 0) { float bu = u + 0.80f, bv = (v + 0.06f) * 1.25f, a = MathF.Sqrt(bu * bu + bv * bv) / 0.46f + 0.10f * (Fbm(u * 7, v * 7, 3) - 0.5f), ring = Math.Max(Line(a, 0.36f, 0.05f), Math.Max(Line(a, 0.66f, 0.045f), Line(a, 1.0f, 0.04f))); ball = ball * (1 - 0.35f * (1 - Step(0.95f, 1.12f, a))) + 0.34f * ring * (0.4f + ball); }
+                return ball >= 0 ? (0.07f + 0.60f * Math.Min(ball, 1), false) : (0.05f + 0.60f * Step(0.42f, 0.82f, dust) * Step(-1.1f, 0.8f, -u - v), false);
             }
             case "veil": { float a = Fbm(u * 1.15f + 2.3f + Fbm(u * 2, v * 2, 3) * 0.9f, v * 1.15f + 7.1f, 5), hole = (u + 0.42f) * (u + 0.42f) + (v + 0.50f) * (v + 0.50f) * 1.6f + 0.9f * (a - 0.5f); if (hole < 0.20f + mix) return (0.10f + 1.1f * Math.Max(0, a - 0.30f), true); float cross = MathF.Exp(-6 * (v + 0.10f + 0.25f * u) * (v + 0.10f + 0.25f * u)) + 0.7f * MathF.Exp(-5 * (u - 0.05f + 0.4f * v) * (u - 0.05f + 0.4f * v)); return (0.05f + 1.7f * Math.Max(0, a - 0.30f) * (0.25f + 0.75f * cross), false); }
             case "storm": // one stands in its eye: dark water with rings in it, and round it the wall of cloud

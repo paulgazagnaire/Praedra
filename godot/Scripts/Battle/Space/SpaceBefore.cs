@@ -27,7 +27,7 @@ public partial class SpaceBefore : Control
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); _design = System.IO.Path.Combine(data, "design"); _data = Rules.SpaceData.Load(data); _page = SpacePage.Load(_design); _fights = Rules.SpaceFight.All(_design); _leaders = Rules.SpaceLeaders.Load(data);
         foreach (var g in Rules.SpaceGround.All(_design)) if (SpaceMap.All.Any(m => m.Id == g.Id)) _grounds[g.Id] = g;
         _places = Order.Where(_grounds.ContainsKey).Concat(_grounds.Keys.Except(Order).Order(StringComparer.Ordinal)).Select(id => (id, SpaceMap.Of(id).Title)).ToArray();
-        (_now, _own, _last) = SpaceChoice.Read(_data, _grounds.Keys.ToHashSet(), _fights.Select(f => f.Id).ToHashSet()); if (_now == null) { _now = _own; _now = Of(_fights[0]); } /* the first time: the small fight one learns with */ else if (_now.Fight != SpaceChoice.Own) _now = Of(_fights.First(f => f.Id == _now.Fight)) with { Grade = _now.Grade, Over = _now.Over, Admirals = _now.Known(_leaders) }; _own = _own with { Admirals = _own.Known(_leaders) };
+        (_now, _own, _last) = SpaceChoice.Read(_data, _grounds.Keys.ToHashSet(), _fights.Select(f => f.Id).ToHashSet()); if (_now == null) { _now = _own; _now = Of(_fights[0]); } /* the first time: the small fight one learns with */ else if (_now.Fight != SpaceChoice.Own) _now = Of(_fights.First(f => f.Id == _now.Fight)) with { Grade = _now.Grade, Over = _now.Over, Admirals = _now.Known(_leaders) }; _own = _own with { Kept = 0, Admirals = _own.Known(_leaders) }; Kept1();
         SpaceShipSize.AsKept(); Systems(); AddChild(_planets); Backdrop(); AddChild(_ball); Resized += () => { Charts(); QueueRedraw(); }; Charts(); GrabFocus();
     }
     /// <summary>The order in which the places are offered: from the simplest to the strangest (73-twelve-maps).</summary>
@@ -36,7 +36,7 @@ public partial class SpaceBefore : Control
     // ---------------------------------------------------------------- what a click changes
 
     /// <summary>Everything the player changes himself makes the battle his own.</summary>
-    void Change(SpaceChoice to) { _now = _own = to with { Fight = SpaceChoice.Own, Admirals = to.Pair(_leaders) }; Keep(); }
+    void Change(SpaceChoice to) { if (_now.Kept != 0 && to == _now) return; _now = _own = to with { Fight = SpaceChoice.Own, Kept = 0, Start = null, Admirals = to.Pair(_leaders) }; Keep(); }
     void Show(SpaceChoice to) { _now = to; _surprise = false; _list = -1; Keep(); }
     void Keep() { SpaceChoice.Write(_now, _own, _last); Charts(); QueueRedraw(); }
 
@@ -70,10 +70,10 @@ public partial class SpaceBefore : Control
     string Any(string place) => _systems[place] is { Length: > 0 } all ? all[_dice.Next(all.Length)] : "";
     /// <summary>The next system of this place by name; before the first one stands the place's own world. A fight of the list stays that fight, for it this is only the picture; the player's own battle finds the place as it is turned at that system.</summary>
     void Next(int step) { var all = Homes; int n = all.Length + 1, i = Array.IndexOf(all, _now.Over) + 1; Home((i + step + n) % n is > 0 and var k ? all[k - 1] : ""); }
-    void Home(string system) { _now = _now with { Over = system }; if (_now.Fight == SpaceChoice.Own) _own = _now; Keep(); }
-    void Lead(int side) { if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) Change(_now with { Side = side, Watch = false }); else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
+    void Home(string system) { if (_now.Kept != 0) { Change(_now with { Over = system }); return; } _now = _now with { Over = system }; if (_now.Fight == SpaceChoice.Own) _own = _now; Keep(); }
+    void Lead(int side) { if (_now.Kept != 0) { Change(side > 1 ? _now with { Watch = true } : _now with { Side = side, Watch = false }); return; } if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) Change(_now with { Side = side, Watch = false }); else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
     void Comes(SpaceChoice.Role role) { if (role != _now.Comes) Change(_now with { Comes = role }); }
-    void Grade(Rules.AdmiralGrade grade) { _now = _now with { Grade = grade }; _own = _own with { Grade = grade }; Keep(); }
+    void Grade(Rules.AdmiralGrade grade) { if (_now.Kept != 0) { Change(_now with { Grade = grade }); return; } _now = _now with { Grade = grade }; _own = _own with { Grade = grade }; Keep(); }
 
     void Fleet(int side, IEnumerable<Rules.FleetShip> ships) => Change(_now with { Fleets = _now.Fleets.SetItem(side, new Rules.SpaceFleet(ships.ToImmutableArray())) });
     void Add(int side, string name) { var ships = _now.Fleets[side].Ships; if (ships.Length >= Rules.SpaceFleet.MostShips) { _full = (side, Time.GetTicksMsec()); QueueRedraw(); return; } Fleet(side, ships.Append(SpaceChoice.Ship(name, _data)).OrderBy(s => _data[s.Class].Small).ThenByDescending(s => _data[s.Class].Worth).ThenBy(s => s.Class, StringComparer.Ordinal)); }
@@ -105,8 +105,10 @@ public partial class SpaceBefore : Control
     int Dots => Math.Max(1, Mathf.RoundToInt(2 * Per));
     /// <summary>One point of a chart is so many whole pixels of the screen, so that all its dots are alike; and so many points of a chart make a point of the page.</summary>
     int Unit => Math.Max(1, Mathf.RoundToInt(Per)); float Fine => Per / Unit;
+    /// <summary>The place as the battle will find it; the first scenes have ships at places of their own.</summary>
+    Rules.SpaceGround Here { get { var ground = _grounds[_now.Place].Turned(Lies, false); return Raid ? ground : _now.On(ground, _data); } }
     /// <summary>An Edict is in one of the fleets: the battle has the wide field, and so has the big chart. rule: m7-space-battle §20.2</summary>
-    bool Vast => _grounds.TryGetValue(_now.Place, out var g) && g.For(_now.Fleets, _data).IsWide;
+    bool Vast => _grounds.ContainsKey(_now.Place) && Here.IsWide;
     /// <summary>Whatever chart is missing for this size of the window: the big one of the place first, then the small ones, then the other big ones.</summary>
     void Charts()
     {
@@ -132,7 +134,7 @@ public partial class SpaceBefore : Control
     float _asked; public override void _Process(double delta)
     {
         while (_drawn.TryDequeue(out var one)) if (one.For == _chartsFor) { _charts[(one.Id, one.Big, one.Wide, one.Turn)] = one.Sheet.Texture(); QueueRedraw(); }
-        if ((_asked += (float)delta) > 0.1f) { _asked = 0; Charts(); } if (_full.At > 0 && Time.GetTicksMsec() - _full.At > 1600) { _full = default; QueueRedraw(); }
+        Fades(); if ((_asked += (float)delta) > 0.1f) { _asked = 0; Charts(); } if (_full.At > 0 && Time.GetTicksMsec() - _full.At > 1600) { _full = default; QueueRedraw(); }
     }
 
     // ---------------------------------------------------------------- mouse and keys
@@ -147,6 +149,7 @@ public partial class SpaceBefore : Control
 
     public override void _GuiInput(InputEvent e)
     {
+        if (Scrolls(e)) { AcceptEvent(); return; }
         if (e is InputEventMouseMotion m) { string over = At(m.Position)?.Name ?? ""; if (over != _over) { _over = over; MouseDefaultCursorShape = over == "" ? CursorShape.Arrow : CursorShape.PointingHand; QueueRedraw(); } }
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } b && At(b.Position) is { } s) { AcceptEvent(); if (b.DoubleClick && s.Twice != null) s.Twice(); else s.Press?.Invoke(); }
     }
