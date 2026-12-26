@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Praedra.Core.SpaceBattle;
 using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 
@@ -108,5 +109,41 @@ public class SpaceStrongerTests
             }
         });
         Assert.True(late > 0, "no battle was that long");
+    }
+
+    // m7-space-battle T454: both sides are led alike: the same start turned by half a turn, ships, rocks and clouds: for the first two seconds every order is the same one, turned (later a small ship rounds a millimetre here and there)
+    [Fact]
+    public void BothSidesAreLedAlike()
+    {
+        foreach (string ground in new[] { "moon", "shallows", "belt" })
+            for (ulong n = 1; n <= 2; n++)
+            {
+                var one = Meet(ground, "Mandate+Decree*2+Warrant*2+Writ*2", "Homeward+Rake*2+Grudge*2+Wasp*2", n); var two = Turned(one);
+                var (a, b) = (SB.Create(one, Real, n, false, false), SB.Create(two, Real, n, false, false));
+                ISpaceCommander[] first = Heads(n), second = Heads(n);
+                while (a.Tick < 20)
+                {
+                    a.Step(); b.Step();
+                    for (int side = 0; side < 2; side++) Assert.Equal(Told(a, first[side], side, 1), Told(b, second[side], side, -1));
+                }
+            }
+
+        static ISpaceCommander[] Heads(ulong n) => new ISpaceCommander[] { new ComputerAdmiral(0, AdmiralGrade.Normal, n), new ComputerAdmiral(1, AdmiralGrade.Normal, n + 77) };
+        static string[] Told(SB b, ISpaceCommander head, int side, int sign)
+        {
+            var told = head.Think(b.View(side)).ToList();
+            foreach (var o in told) b.Submit(o);
+            return told.Select(o => $"{b.Tick} {o.Kind} {o.Ship} {o.Target} {(o.Points.IsDefaultOrEmpty ? "" : string.Join(" ", o.Points.Select(p => $"{sign * p.X},{sign * p.Y}")))}").ToArray();
+        }
+    }
+
+    private static SpaceScene Turned(SpaceScene s)
+    {
+        static SpaceShape Round(SpaceShape r) => r with { Circles = r.Circles.Select(c => new Circle(-c.X, -c.Y, c.R)).ToImmutableArray() };
+        return s with
+        {
+            Rocks = s.Rocks.Select(Round).ToImmutableArray(), Gas = s.Gas.Select(Round).ToImmutableArray(),
+            Ships = s.Ships.Select(x => x with { X = -x.X, Y = -x.Y, Heading = SpaceMath.Wrap(x.Heading + (long)SpaceMath.HalfTurn) }).ToImmutableArray(),
+        };
     }
 }

@@ -294,16 +294,19 @@ public sealed partial class ComputerAdmiral
     /// <summary>No friend is sent to a place so near to this one that the second of the two could not get there. rule: m7-space-battle §30.5, §6.1</summary>
     private bool Alone(ShipView s, (long X, long Y) p) => _placed.TrueForAll(t => t.Ship.Id == s.Id || SpaceMath.Length(t.At.X - p.X, t.At.Y - p.Y) >= _p.View.Data.Params.ClearMm(s.Class, t.Ship.Class) + ApartSpareMm);
 
-    /// <summary>The nearest place to this one where the ship has room.</summary>
+    // sixteenths of a turn from its way in: beside it before behind it before in front of it, as the line-up at the start does, so that nobody is pushed out of the line towards the enemy
+    private static readonly int[] Round = { 4, 12, 5, 11, 6, 10, 7, 9, 8, 3, 13, 2, 14, 1, 15, 0 };
+
+    /// <summary>The nearest place to this one where the ship has room. It looks from its own way in, never from the north of the map: both sides alike. rule: m7-space-battle §30.3</summary>
     private (long X, long Y) Spot(ShipView s, (long X, long Y) p)
     {
         long most = _p.View.Scene.RadiusMm - 2 * EdgeSpareMm, far = SpaceMath.Length(p.X, p.Y);
         if (far > most) p = (p.X * most / far, p.Y * most / far);
         if (Free(s.Class, p) && Alone(s, p)) return p;
         for (long r = SpotStepMm; r <= SpotToMm; r += SpotStepMm)
-            for (int k = 0; k < 16; k++)
+            foreach (int k in Round)
             {
-                int h = SpaceMath.Turn / 16 * k;
+                int h = SpaceMath.Wrap(_axis + (long)SpaceMath.Turn / 16 * k);
                 (long X, long Y) q = (p.X + SpaceMath.Scale(r, SpaceMath.Sin(h)), p.Y + SpaceMath.Scale(r, SpaceMath.Cos(h)));
                 if (Free(s.Class, q) && Alone(s, q)) return q;
             }
