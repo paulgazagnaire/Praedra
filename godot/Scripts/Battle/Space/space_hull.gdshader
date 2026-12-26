@@ -107,8 +107,8 @@ float opened(vec3 p) {
 	return all;
 }
 /** How near a place is to the middle of a great wound, where it burns in the end. */
-float embers(vec3 p) {
-	float all = 0.0; for (int i = 0; i < scar_n; i++) { if (scar_heat[i].y <= 0.0) continue; vec3 o = (p - scars[i].xyz) / scars[i].w; o.y *= 0.45; all += exp(-dot(o, o) * 26.0); }
+float burns_in(vec3 p) {
+	float all = 0.0; for (int i = 0; i < scar_n; i++) { if (scar_heat[i].y <= 0.0) continue; vec3 o = (p - scars[i].xyz) / scars[i].w; o.y *= 0.45; all += exp(-dot(o, o) * 48.0); }
 	return min(all, 1.0);
 }
 /** Whether the whole plate that lies at q is gone: the edge of a wound runs along the seams. */
@@ -177,7 +177,7 @@ void fragment() {
 	float heat = smoothstep(hot.x, hot.y, p.z + 0.16 / grown * (B.r - 0.5));
 	c *= mix(vec3(1.0), mix(vec3(1.2, 1.05, 0.84), vec3(0.84, 0.93, 1.16), smoothstep(0.5, 0.95, heat)), smoothstep(0.05, 0.45, heat));
 	c *= mix(1.0, paint.x, ca) * mix(1.0, paint.y, pt);
-	vec3 shine = vec3(0.0); float soot = 0.0, bare = 0.0, gone = 0.0; // gone: the plate is torn away here; bare: the bright torn edge around that
+	vec3 shine = vec3(0.0); float soot = 0.0, rimlit = 0.0, gone = 0.0; // gone: the plate is torn away here; rimlit: the bright torn edge around that
 #ifdef WRECK
 	c *= 0.35 + 0.65 * smoothstep(0.0, 3.5, edge); // burnt black towards the break
 	vec3 embers = texture(steel, p.xy * 0.21 + p.z * 0.17).rgb; // the torn edge: black and burnt, glowing only here and there
@@ -204,15 +204,15 @@ void fragment() {
 			vec3 s3 = normalize(v_sun), e3 = normalize(transpose(mat3(MODEL_MATRIX)) * (mat3(INV_VIEW_MATRIX) * VIEW)); vec2 sun2 = vec2(dot(s3, tx), dot(s3, ty)), eye2 = vec2(dot(e3, tx), dot(e3, ty)); float up = max(dot(s3, n), 0.0);
 			vec2 deep = q0 - eye2 * 0.30 / max(dot(e3, n), 0.40); // the ribs lie some metres down: they slide under the edge as one flies past
 			float lit = up > 0.05 ? torn_out(base, tx, ty, deep + sun2 * 0.30 / max(up, 0.35)) : 0.0, rib = max(smoothstep(0.085, 0.065, abs(fract(deep.x / 1.15) - 0.5) * 1.15) * step(0.22, h1(vec2(floor(deep.x / 1.15), 4.0))), 0.6 * smoothstep(0.035, 0.025, abs(fract(deep.y / 1.9) - 0.5) * 1.9)) * (1.0 - 0.7 * afar); // few and thick, never a net
-			bare = (1.0 - torn_out(base, tx, ty, q0 + sun2 / max(length(sun2), 0.05) * max(0.045, px * 0.8))) * (1.0 - afar) + afar * smoothstep(OPEN + 0.30, OPEN + 0.05, field) * smoothstep(0.02, 0.22, field - opened(p + (tx * sun2.x + ty * sun2.y) / max(length(sun2), 0.05) * 0.5)); bare *= gone;
-			c = mix(c, mix(vec3(0.0025), vec3(0.055) * (0.25 + 0.75 * lit), rib), gone); c = mix(c, vec3(0.30, 0.31, 0.32) * (0.6 + 0.8 * B.r), bare * 0.85);
-			vec3 low = p - (tx * eye2.x + ty * eye2.y) * 0.45 / max(dot(e3, n), 0.40); shine += vec3(1.9, 1.5, 0.92) * inner * gone * (1.0 - bare) * embers(low) * (0.35 + 1.3 * texture(steel, deep / 3.1 + 0.41).g) * (1.0 - 0.9 * rib); // a fire far down in the middle of each: it goes out softly towards the edge, or it looks painted on
+			rimlit = (1.0 - torn_out(base, tx, ty, q0 + sun2 / max(length(sun2), 0.05) * max(0.045, px * 0.8))) * (1.0 - afar) + afar * smoothstep(OPEN + 0.30, OPEN + 0.05, field) * smoothstep(0.02, 0.22, field - opened(p + (tx * sun2.x + ty * sun2.y) / max(length(sun2), 0.05) * 0.5)); rimlit *= gone;
+			c = mix(c, mix(vec3(0.0025), vec3(0.055) * (0.25 + 0.75 * lit), rib), gone); c = mix(c, vec3(0.30, 0.31, 0.32) * (0.6 + 0.8 * B.r), rimlit * 0.85);
+			vec3 low = p - (tx * eye2.x + ty * eye2.y) * 0.45 / max(dot(e3, n), 0.40); shine += vec3(1.7, 1.32, 0.78) * inner * gone * (1.0 - rimlit) * burns_in(low) * smoothstep(0.25, 0.85, 0.65 * texture(steel, deep / 5.0 + 0.41).r + 0.35 * B.g) * (1.0 - 0.9 * rib); // a fire far down in the middle of each: it goes out softly towards the edge, or it looks painted on
 		}
 	}
 	for (int i = 0; i < 4; i++) { // the shield: a pale ring that runs over the hull from where the shell broke
 		if (ripple_how[i].x <= 0.0) continue; float off = length(p - ripples[i].xyz), d = off - ripples[i].w, near = mix(1.0 - 0.35 * min(off / ripple_far, 1.0) - 0.65 * smoothstep(ripple_far * 0.8, ripple_far * 1.7, off), 1.0, ripple_how[i].y), w = 0.35 + ripples[i].w * 0.16, ring = exp(-d * d / (w * w)), veil = smoothstep(w, -w, d) * 0.06;
-		vec4 V = texture(steel, q / 5.3 + ripples[i].w * 0.021); float arc = 1.0 - smoothstep(0.0, 0.035, abs(V.r - 0.5)); // for a pulse gun: thin arcs that jump about
-		shine += vec3(0.62, 0.90, 1.12) * near * ripple_how[i].x * mix(ring * (0.6 + 0.8 * B.r) + veil, ring * 0.10 + arc * 2.2 * smoothstep(w, -w, d - w), ripple_how[i].y);
+		vec4 V = texture(steel, q / 5.3 + ripples[i].w * 0.021); float arc = 1.0 - smoothstep(0.0, 0.035, abs(V.r - 0.5)); // for a pulse gun: thin arcs that jump about in the ring as it runs over the hull, and only there: all over the ship they are a net of cracks
+		shine += vec3(0.62, 0.90, 1.12) * near * ripple_how[i].x * mix(ring * (0.6 + 0.8 * B.r) + veil, ring * (0.22 + 1.6 * arc), ripple_how[i].y);
 	}
 	shine += vec3(0.60, 0.86, 1.08) * flicker * (0.55 + 0.9 * B.r);
 	if (coil_glow.r + coil_glow.g > 0.0) { // the copper between its segments glows first and most, then the segments themselves, in bands that run round it
@@ -224,7 +224,7 @@ void fragment() {
 #endif
 	v_albedo = c;
 	v_rough = clamp(0.55 + 0.2 * (A.r - 0.5) + 0.2 * (id - 0.5) * plain + 0.25 * seam - 0.1 * scratch, 0.3, 0.95);
-	v_metal = mix(mix(0.42, 0.04, pt), 0.06, ca) * (1.0 - soot); v_rough = mix(v_rough, 0.95, soot) + gone * (1.0 - bare); /* more than 1: a hole */ float burnt_here = soot * (1.0 - bare); // soot does not shine, and what is burnt has no bright edges left
+	v_metal = mix(mix(0.42, 0.04, pt), 0.06, ca) * (1.0 - soot); v_rough = mix(v_rough, 0.95, soot) + gone * (1.0 - rimlit); /* more than 1: a hole */ float burnt_here = soot * (1.0 - rimlit); // soot does not shine, and what is burnt has no bright edges left
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_shade = shade_at((MODEL_MATRIX * vec4(v_p * UNIT, 1.0)).xyz / UNIT); // a ship in the shadow of a rock goes dark
 	vec2 open = relief(p * UNIT, n); open.x = shaded(open.x, max(dot(wn, sun_dir), 0.0)); v_shade *= open.x; // on a slope the relief is a stair: where the sun runs along it, every step would throw its own shadow

@@ -338,14 +338,19 @@ public partial class SpaceScene
             var blown = (lee * (1 - goes) - speed / Math.Max(fast, 1) * goes) * 26; return pose * new Vector3(wound.X * 0.5f, -0.10f * k.Size.Y, Mathf.Lerp(wound.Z * 0.6f, k.Length * 0.40f * ahead, goes)) + (blown + lee * (4 * goes) + Vector3.Down * 1.6f) * old;
         }
         float Bad(float then) => Soft(_war.Broken[i] - 1, _war.Broken[i] + 2, then); float Half(float then) { float old = t - then; return len * (0.068f + 0.075f * Bad(then)) * far * (0.6f + 1.2f * MathF.Sqrt(old / Lasts)); }
-        const int Most = 24; Span<Vector3> p = stackalloc Vector3[Most]; Span<float> when = stackalloc float[Most], thick = stackalloc float[Most], way = stackalloc float[Most]; int many = 0; float gone = 0, reach = len * (2.6f + 0.8f * Bad(now)); 
+        const int Most = 24; Span<Vector3> p = stackalloc Vector3[Most]; Span<float> when = stackalloc float[Most], thick = stackalloc float[Most], way = stackalloc float[Most], wide = stackalloc float[Most]; int many = 0; float gone = 0, reach = len * (2.6f + 0.8f * Bad(now)); 
         for (int n = (int)MathF.Ceiling(now / Every); many < Most; n--) // where it has been, a point every second and a half, from the ship backwards
         {
             float then = many == 0 ? now : Math.Max(n * Every, from); p[many] = At(then); when[many] = then; if (many > 0) gone += p[many].DistanceTo(p[many - 1]);
             float a = then <= from ? 0 : left * (0.85f + 0.15f * Bad(then)) * Math.Max(0, 1 - gone / reach) * Math.Max(0, 1 - (t - then) / Lasts) * Math.Min(1, _war.Shown(i, Math.Min(then, end)) + s.Least); thick[many++] = a; if (a <= 0.01f && many > 1) break;
         }
-        for (int n = 0; n < many; n++) { var d = p[Math.Min(n + 1, many - 1)] - p[Math.Max(n - 1, 0)]; way[n] = MathF.Atan2(d.Z, d.X); }
-        for (int n = 1; n < many; n++) if (Math.Max(thick[n - 1], thick[n]) > 0.01f) Fx.Smoke(p[n - 1], p[n], Half(when[n - 1]), Half(when[n]), new Vector3(0.255f, 0.243f, 0.225f), thick[n - 1], thick[n], H(i, 40), 0.20f / (len * 0.12f * far), way[n - 1], way[n]);
+        for (int n = 0; n < many; n++) { var d = p[Math.Min(n + 3, many - 1)] - p[Math.Max(n - 3, 0)]; way[n] = MathF.Atan2(d.Z, d.X); wide[n] = Half(when[n]); } // which way it runs, over some points: a slow ship lays them closer than the trail is wide
+        for (int n = 1; n < many; n++) // in a tight bend it is narrow, and where it doubles back it is gone, or its pieces would lie over one another
+        {
+            float turn = Math.Abs(Mathf.AngleDifference(way[n - 1], way[n])), most = 0.7f * p[n].DistanceTo(p[n - 1]) / Math.Max(turn, 0.01f), stays = Soft(1.3f, 0.6f, turn); if (n == 1) continue; wide[n] = Math.Min(wide[n], most); wide[n - 1] = Math.Min(wide[n - 1], most); thick[n] *= stays; thick[n - 1] *= stays;
+        }
+        for (int n = 1; n < many; n++) wide[n] = Math.Min(wide[n], wide[n - 1] + 0.6f * p[n].DistanceTo(p[n - 1]) + 4); for (int n = many - 2; n >= 0; n--) wide[n] = Math.Min(wide[n], wide[n + 1] + 0.6f * p[n].DistanceTo(p[n + 1]) + 4);
+        for (int n = 1; n < many; n++) if (Math.Max(thick[n - 1], thick[n]) > 0.01f) Fx.Smoke(p[n - 1], p[n], wide[n - 1], wide[n], new Vector3(0.255f, 0.243f, 0.225f), thick[n - 1], thick[n], H(i, 40), 0.20f / (len * 0.12f * far), way[n - 1], way[n]);
         for (int n = (int)MathF.Floor(now / 0.4f); n * 0.4f > Math.Max(t - 5, _war.Worse[i]); n--) // a few sparks
         {
             float then = n * 0.4f, old = t - then, lasts = 2 + 3 * H(n, i + 3); if (old > lasts || H(n, i + 4) < 0.25f) continue; var d = (HV(n * 13 + i, 5) * 1.4f + Vector3.Up * 0.3f) * (10 + 26 * H(n, i + 6)); var q = At(then) + d * old; var w = d.Normalized() * (7 + 9 * H(n, i + 7)) * far; Fx.Streak(q - w, q + w, 2.4f * far, 4.4f * far, new Vector3(6.4f, 5.1f, 2.9f) * strong * (1 - old / lasts) * (0.55f + 0.45f * MathF.Sin(old * 19 + n)));
