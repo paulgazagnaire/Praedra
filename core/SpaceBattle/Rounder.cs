@@ -68,6 +68,9 @@ internal struct Rounder
         int want = SpaceMath.Wrap((long)bearing - Side * (long)off), flank = SpaceMath.Wrap((long)bearing - Side * (long)SpaceMath.QuarterTurn);
         int way = v == 0 ? m.H : SpaceMath.Direction(m.VX, m.VY), turn = SpaceMath.Delta(way, want);
         bool back = Math.Abs(turn) > TurnBackDegrees * SpaceMath.Degree;
+        // out of reach of its longest gun it does not fly further off while it comes about: it creeps until its nose is round. rule: m7-space-battle §10.12
+        bool far = d > _c.LongReachMm;
+        long keep = far && Math.Abs(SpaceMath.Delta(m.H, bearing)) > SpaceMath.QuarterTurn ? Math.Min(_way, _top * Presser.CreepPercent / 100) : _way;
         int lead = turn < 0 ? -SpaceMath.Delta(way, m.H) : SpaceMath.Delta(way, m.H); // plus = the nose is on the side the way must go
         nose = back ? SpaceMath.Wrap((long)way + Math.Clamp(turn, -MostLead * SpaceMath.Degree, MostLead * SpaceMath.Degree))
             : d * 100 > good * FlankPercent ? want
@@ -81,7 +84,7 @@ internal struct Rounder
 
         // ---- jets: they lean as far as the nose leads the way; in the bend back they only brake to its speed, for leaning they brake as well
         long sideV = 0, backV = 0;
-        if (back) backV = Math.Max(0, v - _top * _p.RoundBendPercent / 100);
+        if (back) backV = Math.Max(0, v - (far && dx * m.VX + dy * m.VY < 0 ? Math.Min(keep, _top * _p.RoundBendPercent / 100) : _top * _p.RoundBendPercent / 100));
         else if (lead > 0) sideV = SpaceMath.Scale(v, SpaceMath.Sin(Math.Min(Math.Min(Math.Abs(turn), lead), SpaceMath.QuarterTurn)));
         long need = Math.Max(backV, sideV);
         if (B.Jets) { if (B.JetTicks >= _p.MinBurnTicks && need * 1000 < _top * 3) Pilot.Dark(ref B.Jets, ref B.JetTicks); }
@@ -92,10 +95,10 @@ internal struct Rounder
         bool near = back ? lead >= (B.Main ? 0 : LightLead * SpaceMath.Degree)
             : Math.Abs(SpaceMath.Delta(m.H, want)) <= LightDegrees * SpaceMath.Degree;
         // slow and with the nose not there yet: some way along the nose while it turns. rule: m7-space-battle §10.6
-        if (!near && v < _way)
+        if (!near && v < keep)
         {
-            if (!B.Main && v * 100 < _way * RollBelowPercent && B.MainTicks >= _p.MinDarkTicks) Pilot.Light(ref B.Main, ref B.MainTicks);
-            if (B.Main) thrust = thrust with { Main = Math.Clamp((_way - v) / 5, _push / 10, _push) };
+            if (!B.Main && v * 100 < keep * RollBelowPercent && B.MainTicks >= _p.MinDarkTicks) Pilot.Light(ref B.Main, ref B.MainTicks);
+            if (B.Main) thrust = thrust with { Main = Math.Clamp((keep - v) / 5, _push / 10, _push) };
             return;
         }
         if (B.Main) { if (!near && B.MainTicks >= _p.MinBurnTicks) Pilot.Dark(ref B.Main, ref B.MainTicks); }

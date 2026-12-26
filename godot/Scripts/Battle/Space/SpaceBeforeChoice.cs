@@ -71,6 +71,8 @@ public sealed record SpaceChoice
         : Rules.SpaceScene.Of(Ground(design), Led(design, data, Side), Led(design, data, 1 - Side), Attacker, start, data);
     /// <summary>A fleet with its Admiral aboard. rule: m7-space-battle §28.5</summary>
     Rules.SpaceFleet Led(string design, Rules.SpaceData data, int side) { if (!data.Params.FightAdmirals) return Fleets[side]; var all = Rules.SpaceLeaders.Load(System.IO.Path.GetDirectoryName(design)); var (hand, collective) = Pair(all); return all.Lead(Fleets[side], side == 0 ? hand : collective, data.Params); }
+    /// <summary>The place as this battle finds it: the wide field with an Edict, and the starts as far apart as both fleets ask for. rule: m7-space-battle §20.2, §20.3</summary>
+    public Rules.SpaceGround On(Rules.SpaceGround place, Rules.SpaceData data) => place.For(Mine, Theirs, Attacker, data);
     /// <summary>Who has nothing that could hurt an enemy as they stand there, whatever it is worth: alone it has lost within seconds, without a shot. rule: m7-space-battle §15.3</summary>
     public (bool Mine, bool Theirs) Helpless(string design, Rules.SpaceData data) { if (Fight != Own || !Ready) return default; var b = Rules.SpaceBattle.Create(Scene(design, data, 0), data, 1); return (b.IsHelpless(Side), b.IsHelpless(1 - Side)); }
     public Rules.ISpaceCommander Enemy(Rules.SpaceScene scene, ulong seed) => Rules.SpaceFight.Enemy(scene, 1 - Side, Grade, seed);
