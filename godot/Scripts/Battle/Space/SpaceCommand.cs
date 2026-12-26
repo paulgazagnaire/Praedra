@@ -99,7 +99,7 @@ public partial class SpaceCommand : Control
     public override void _Process(double delta)
     {
         if (!_ready) { if (LeftEarly()) return; Load((float)delta); if (!_ready) return; }
-        if (Still) return; float dt = ByHand > 0 ? ByHand : Passed(delta); _real += dt; RunFilm(dt);
+        if (_loadsFrom != 0 && _firsts++ > 0) Stood(); /* with the first picture of the battle itself */ if (Still) return; float dt = ByHand > 0 ? ByHand : Passed(delta); _real += dt; RunFilm(dt);
         if (_host.Broken != null) { Sound(dt, true); if (!_failed) Fail("The battle broke off", _host.Broken); return; }
         if (_settles != null) { Sound(dt, true); SettleUp(); return; }
         double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); float was = _clock; OpenOn(dt); Run(dt); Leaves(dt); Lean(_clock - was); if (!_films) ShowKill(); Direct(dt); GoesToLast(); LeavesEmpty(_clock - was); Parts(_clock - was); KeepClose(_clock - was); Meet(); MindDying(); MindHunts(); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; _s.Slant = _eye.Slant; Appear(dt); ShowFront(); if (ByHand == 0) _s.KeepPace(!Reading); _s.Advance(_clock - _s.Now, false, dt); Cost(2);
@@ -182,7 +182,7 @@ public partial class SpaceCommand : Control
     /// <summary>The loading picture: the place the battle will be fought at, and a line that fills. The heavy work is done on another thread; what has to be done here comes in small pieces, one between two pictures.</summary>
     void Load(float dt)
     {
-        if (_failed) return; if (_loading == null) { AddChild(_loading = _bar = Loading()); return; }
+        if (_failed) return; if (_loading == null) { AddChild(_loading = _bar = Loading()); return; } Stood();
         _bar.Now += dt; _bar.QueueRedraw(); if (_waited++ < 2) return; /* the picture is there before the heavy work begins */ if (_shader < SpaceScene.Shaders.Length) { var (name, without) = SpaceScene.Shaders[_shader++]; SpaceLook.Shader(name, without); _piece = $"shader {name} {string.Join(' ', without)}"; if (_shader == 2) _making = _make(); return; } // the first two are what the other thread needs of the graphics chip
         if (_making.IsFaulted) { if (_failed) return; _loading.QueueFree(); Fail("The battle could not be made ready", _making.Exception.InnerException); return; }
         if (!_making.IsCompleted) { _bar.Done = Mathf.MoveToward(_bar.Done, Math.Max(_bar.Done, 0.75f * SpaceScene.Baking), dt * 0.5f); return; }
@@ -191,6 +191,13 @@ public partial class SpaceCommand : Control
     /// <summary>Says it once in the middle of the picture, with the way back; the whole error goes into the game's log.</summary>
     void Fail(string what, Exception e) { _failed = true; GD.PushError($"{what}: {e}"); var way = SpaceHelp.Square($"{what}: {e.Message}\nClick to go back.", () => Leave?.Invoke()); way.AutowrapMode = TextServer.AutowrapMode.WordSmart; way.CustomMinimumSize = new Vector2(900, 110); AddChild(SpaceHelp.Middle(way, () => Tall)); }
     SpaceLoading _bar; bool _failed; int _waited; string _piece = "";
+    ulong _loadsFrom, _loadsAt, _longest; int _firsts; string _longestAt = "";
+    /// <summary>For the log, once a battle: how long the player waited for it on this computer, and the longest time the loading picture stood still. By the clock on the wall: the engine never says more than 0.13 seconds for one picture.</summary>
+    void Stood()
+    {
+        ulong now = Time.GetTicksMsec(); if (_loadsFrom == 0) _loadsFrom = now; else if (now - _loadsAt > _longest) { _longest = now - _loadsAt; _longestAt = Stage; } _loadsAt = now; if (!_ready) return;
+        GD.Print($"The battle: ready after {(now - _loadsFrom) / 1000.0:0.0} s, the longest standstill {_longest / 1000.0:0.0} s, at: {_longestAt}."); _loadsFrom = 0;
+    }
     /// <summary>For the check: what the loading screen has just done.</summary>
     public string Stage => _making?.IsCompleted != false || _shader < SpaceScene.Shaders.Length ? _piece : $"the other thread at {SpaceScene.Baking:0.00}";
     /// <summary>The picture for the time until then: the place, both fleets, and what can be done. In a chase the enemy is who fled.</summary>
