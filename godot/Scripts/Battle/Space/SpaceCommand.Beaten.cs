@@ -32,6 +32,6 @@ public partial class SpaceCommand
     void BeatAt(Overlay on, Vector2 at, Vector2 way, float h, Color ink)
     {
         float x = Beat, far = 1 + 1.3f * (1 - (1 - x) * (1 - x)); var side = new Vector2(-way.Y, way.X) * h * 0.5f * far; var mid = at + way * h * 0.05f; Vector2 tip = mid + way * h * far, back = mid - way * h * far, notch = mid - way * h * 0.5f * far;
-        on.DrawPolyline([tip, back + side, notch, back - side, tip], new Color(ink, (1 - x) * Math.Min(1, x * 8)), 2);
+        on.DrawPolyline([tip, back + side, notch, back - side, tip], new Color(ink, (1 - x) * Math.Min(1, x * 8)), 1, true);
     }
 }

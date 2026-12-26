@@ -43,7 +43,7 @@ public class SpaceLastSeenTests
     [Theory]
     [InlineData("the-convoy", 50)]
     [InlineData("the-convoy", 350)]
-    [InlineData("the-long-fall", 50)]
+    [InlineData("no-way-out", 50)]
     public void AHuntFindsItsWayLikeAMove(string place, int ticks)
     {
         var data = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design));

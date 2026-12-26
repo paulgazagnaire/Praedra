@@ -481,7 +481,6 @@ public sealed partial class SpaceBattle
         if (toll.Shield + toll.Hull > 0) t.HurtBy = by.Id;
         t.ShieldLost += toll.Shield;
         t.Tally.ShieldTaken += toll.Shield; t.Tally.HullTaken += toll.Hull;
-        if (by.Side == t.Side) return; // no good work of anybody's
         if (toll.Hull > 0) NoteBlow(by, t, toll.Hull);
         by.Tally.ShieldDone += toll.Shield; by.Tally.HullDone += toll.Hull;
     }

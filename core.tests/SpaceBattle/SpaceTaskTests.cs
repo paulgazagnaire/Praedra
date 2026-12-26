@@ -142,7 +142,7 @@ public class SpaceTaskTests
     public void WhoeverHasToStopThemGoesForThem(int seed)
     {
         const int Homeward = 4;
-        var b = SB.Create(SpaceFight.Load(Design, "the-long-fall").Scene(Design, Real, (ulong)seed), Real, (ulong)seed, false, true);
+        var b = SB.Create(SpaceFight.Load(Design, "no-way-out").Scene(Design, Real, (ulong)seed), Real, (ulong)seed, false, true);
         var heads = new ISpaceCommander[] { new ComputerAdmiral(0, AdmiralGrade.Normal, (ulong)seed), new SimpleEnemy(1) };
         Assert.Equal((SpaceTaskKind.Escort, 1, "Homeward"), (b.Scene.Task!.Kind, b.Scene.Task.Side, b.Ships[Homeward].Class.Name));
         var big = b.Ships.Where(s => s.Side == 0 && !s.Class.Small).ToList();
@@ -161,7 +161,7 @@ public class SpaceTaskTests
     }
 
     // m7-space-battle T604: whatever plan it draws, whoever has to stop them never draws the one that lets the enemy come, and all its big ships are sent to where the enemy is, more than 8 km on; without the
-    // task it does stand off in some of these 48 starts of The Long Fall
+    // task it does stand off in some of these 48 starts of No Way Out
     [Fact]
     public void WhoeverHasToStopThemNeverStandsOff()
     {
@@ -169,7 +169,7 @@ public class SpaceTaskTests
         for (ulong n = 1; n <= 48; n++)
             foreach (bool told in new[] { true, false })
             {
-                var scene = SpaceFight.Load(Design, "the-long-fall").Scene(Design, Real, n);
+                var scene = SpaceFight.Load(Design, "no-way-out").Scene(Design, Real, n);
                 var b = SB.Create(told ? scene : scene with { Task = null }, Real, n, false, true);
                 var hand = new ComputerAdmiral(0, AdmiralGrade.Normal, n);
                 while (b.Tick < 3) { b.Step(); foreach (var o in hand.Think(b.View(0))) b.Submit(o); }

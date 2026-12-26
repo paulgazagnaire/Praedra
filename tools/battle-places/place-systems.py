@@ -4,13 +4,13 @@
     python3 tools/battle-places/place-systems.py          writes the file and says how it came out
     python3 tools/battle-places/place-systems.py --look   says it only
 
-Run it again when the lore, the planets or the places change. The same input gives the same file; there is no chance in it.
+Run it again when the lore, the planets or the places change. It starts from the file as it stands, so that a change moves as few systems as possible; there is no chance in it.
 
 THE RULES (order 98 on the board of the big night, and 78-the-campaign-fights.md, rule 10)
 
  1. A place that has the name of a system belongs to that system and to no other (Charter).
  2. A world harvested before the game is The Harvested World, and no other world is. A world harvested during a game becomes one then; that is the game's business, not this file's.
- 3. The Drain only where the lore has a dead star: The Lantern and nowhere else (the Lore Master, 2026-12-25).
+ 3. (No black holes: there are none in Praedra. Paul, 2026-12-26.)
  4. Everything else goes by signs, the table SIGNS: each sign gives a place points at a system. A sign is a word of the lore (data/design/system-lore.csv) or something the planet's picture has
     (godot/art/planets/planets-live.json). 10 points: the lore says that this very thing is there. 6 to 8: it says so in other words. 1 to 5: it goes with that kind of world, or (1 and 2) it can be anywhere. Of the signs for one place
     the strongest counts, and it stands in the column `why`. A place without any sign at a system is never given to it.
@@ -19,7 +19,7 @@ THE RULES (order 98 on the board of the big night, and 78-the-campaign-fights.md
     moon went with the yard: The Broken Moon (the Lore Master, 2026-12-25).
  6. Neighbours have different places. Neighbours are two systems with a lane between them, and each system and the three nearest to it. Two neighbours with the same place cost 12 points,
     more than any sign gives: it happens only where nothing else fits. But two worlds with rings side by side both have The Rings (the Lore Master, 2026-12-25): the ring hangs in the sky of both.
- 7. A place has 20 systems at least and 72 at most (The Harvested World, The Drain and a place with a system's name: as many as rules 1 to 3 give).
+ 7. A place has 20 systems at least and 72 at most (The Harvested World and a place with a system's name: as many as rules 1 and 2 give).
  8. The best sum of points under rules 6 and 7 wins. It is looked for by moving one system at a time, one together with the neighbours in its way, or two in exchange, in the order of their names, until no such move makes the sum better.
  9. TURNS says how each place may be turned (to the right, seen from above). The fleets keep their edges, the place turns under them. Half round everywhere. A quarter
     round only in Night Side, The Storm and The Veil: everywhere else rock lies where a fleet would start, eight ships stand scattered over up to 6 km instead of 4, an Edict gets no nearer to the enemy's
@@ -41,7 +41,6 @@ TURNS = {"night": QUARTERS, "storm": QUARTERS, "veil": QUARTERS}
 
 # place, points, where to look (w world, f from_space, m moons, s story, h history, r resources), words
 WORDS = [
-    ("drain", 10, "h", r"\bdead star\b"),
     ("graveyard", 10, "wfm", r"ring of (wrecked ships|fresh wreckage|dumped|wreckage)|wreck fields|wrecks of the last war|ring of (?!satellite)[a-z ]*wreckage|hulls? lie broken|breakers' yards|dead hulls"),
     ("graveyard", 9, "f", r"orbit of dark hulls"),
     ("graveyard", 8, "wfm", r"\bwrecks?\b|wreckage|\bhulks?\b|breakers?\b"),
@@ -149,8 +148,8 @@ def neighbours(names):
     return at, near, lanes
 
 
-def share_out(free, signs, near, given):
-    """Rules 6 to 8: a place for every system of `free`."""
+def share_out(free, signs, near, given, stands):
+    """Rules 6 to 8: a place for every system of `free`. stands: the place each has now."""
     places = sorted({p for n in free for p in signs[n]})
     has = dict(given); count = {p: 0 for p in places}
     def crowd(p, more): return -1000 * max(0, LEAST - count[p] - more) - 1000 * max(0, count[p] + more - MOST)
@@ -158,7 +157,7 @@ def share_out(free, signs, near, given):
     def alone(n, p, but=None): return signs[n][p][0] - SAME_NEIGHBOUR * sum(1 for o in near[n] if o != but and has.get(o) == p and not (p == "rings" and ringed(n) and ringed(o)))
     def gain(n, p): return alone(n, p) - alone(n, has[n]) + crowd(p, 1) - crowd(p, 0) + crowd(has[n], -1) - crowd(has[n], 0)
     def move(n, p): count[has[n]] -= 1; count[p] += 1; has[n] = p
-    for n in free: has[n] = max(sorted(signs[n]), key=lambda p: signs[n][p][0]); count[has[n]] += 1
+    for n in free: has[n] = stands[n] if stands.get(n) in signs[n] else max(sorted(signs[n]), key=lambda p: signs[n][p][0]); count[has[n]] += 1
     better = True
     while better:
         better = False
@@ -214,9 +213,8 @@ def main():
     for r in read("harvested-before-game.csv"): given[r["system"]], why[r["system"]] = "harvested", f"harvested {r['harvested']}"
     for n in names:
         if n.lower() in grounds: given[n], why[n] = n.lower(), "its own place"
-        elif "drain" in signs[n]: given[n], why[n] = "drain", signs[n]["drain"][1]
     free = [n for n in names if n not in given]
-    has = share_out(free, signs, near, given)
+    has = share_out(free, signs, near, given, {r["system"]: r["place"] for r in read("system-battle-place.csv")} if os.path.exists(OUT) else {})
     for n in free: why[n] = signs[n][has[n]][1]
     view = turn(names, has, at)
     if missing := sorted(set(has.values()) - grounds): sys.exit(f"no such place in space-maps: {missing}")

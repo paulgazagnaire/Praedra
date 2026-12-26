@@ -195,7 +195,7 @@ public class SpaceStrongerTests
     }
 
     // m7-space-battle T457: nobody pulls at a ship from two sides: who goes home is not called back into the line, who is guarded does not go to look at things, and no big ship is told to attack, to escort and to attack again within 10 s
-    [Theory, InlineData("the-convoy"), InlineData("the-long-fall")]
+    [Theory, InlineData("the-convoy"), InlineData("no-way-out")]
     public void NobodyPullsFromTwoSides(string id)
     {
         var fight = SpaceFight.All(Design).Single(f => f.Id == id);

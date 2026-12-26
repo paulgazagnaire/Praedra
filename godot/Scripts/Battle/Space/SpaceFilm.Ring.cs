@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The check of the ring that comes up under two fingers held still (70-the-battle-screen, C4): --space-trial ring setup=the-long-fall from=60
+// The check of the ring that comes up under two fingers held still (70-the-battle-screen, C4): --space-trial ring setup=no-way-out from=60
 public partial class SpaceFilm
 {
     /// <summary>Every choice of the ring, on free space, on a friend and on an enemy, anywhere in the picture: all of it is in the picture, no two words touch, and letting go on it gives that order; in the middle it is the plain click, and a quick click never brings it up.</summary>

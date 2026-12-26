@@ -12,7 +12,7 @@ public partial class SpaceCommand
     const float NewsStays = 6, LostStays = 12, NewsAgain = 20, EndWaits = 4; const int NewsMost = 3; // seconds, seconds for a ship that is gone, seconds until the same line about the same ship may come again, seconds, lines
     readonly List<(int Ship, string Text, float At, bool Lost)> _news = new(); readonly Dictionary<(int, string), float> _said = new(); Rect2 _newsBox; readonly List<(int Ship, Rect2 Box)> _newsRows = new(); bool _told, _aim;
     /// <summary>One side has nothing left (or the rules engine has ended the battle otherwise): the picture goes on, orders are over.</summary>
-    bool Over => _view.Result != null; const string OwnHit = "own hit";
+    bool Over => _view.Result != null;
     /// <summary>For the checks: the lines that stand at the top now, and whether the card is there.</summary>
     public string[] News => _news.Select(n => n.Text).ToArray(); public bool Ended => _card is { Visible: true };
 
@@ -26,8 +26,6 @@ public partial class SpaceCommand
             case Rules.ShieldChanged { Up: false } s when !_told: _told = true; Put(s.Ship, $"The {_log.Ships[s.Ship].Class}'s shield is down. {(Pause == 50 ? "Five" : Pause / 10)} seconds without a hit bring it back.{(AndBombers(s.Ship) is { Length: > 0 } near ? $" {near[2..]}." : "")}", false); _said[(s.Ship, "shield down")] = _clock; break; // the first one of a battle says in full what it means (review 56)
             case Rules.ShieldChanged { Up: false } s: Say(s.Ship, "shield down", also: AndBombers(s.Ship)); break;
             case Rules.TurnFired { Gun: Rules.GunKind.Torpedo } t when !Watching && t.Target >= 0 && !_log.IsCraft(t.Target) && Yours(t.Target): Say(t.Target, OnIt); break; // the first torpedoes are on their way
-            case Rules.TurnLanded { Hits: > 0, Target: >= 0 } own when !Watching && _log.Units[own.Target].Hand && _shotBy.TryGetValue(own.N, out var mine) && mine.Ship >= 0 && _log.Units[mine.Ship].Hand: // rule: m7-space-battle §12.15
-                if (_said.TryGetValue((mine.Ship, OwnHit), out float told) && _clock - told < NewsAgain) break; _said[(mine.Ship, OwnHit)] = _clock; Put(own.Target < _log.Ships.Length ? own.Target : mine.Ship, $"Your {_log.Units[own.Target].Class} flew into the shells of your {_log.Units[mine.Ship].Class}", false); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Engines } s: Lame(s.Ship, s.Hits); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s: Say(s.Ship, _view.Ship(s.Ship) is { Guns.IsDefaultOrEmpty: false } g && g.Guns.All(q => q.ShellsLeft == 0) ? "all guns out" : "guns hit"); break;
             case Rules.SightChanged s when s.Side == Side && !Yours(s.Ship): Sighted(s.Ship, s.Seen); break;
@@ -92,10 +90,10 @@ public partial class SpaceCommand
         _turned.RemoveAll(t => _clock - t.At >= 3 || t.From != from || t.To != to); int at = _turned.Count == 0 ? -1 : _news.FindIndex(n => n.Text == Line());
         _turned.Add((ship, from, to, _clock)); if (at >= 0) _news[at] = _news[at] with { Text = Line() }; else Put(ship, Line(), false);
     }
-    /// <summary>"The Mandate and the Writ", "The Rake and 2 Wasps", and one of several: "A Wasp".</summary>
+    /// <summary>"The Mandate and the Writ", "The Rake and 2 Wasps", and one of several: "A Wasp", "An Ark".</summary>
     string Listed(IEnumerable<int> ships)
     {
-        var all = ships.Select(s => _log.Ships[s]).OrderByDescending(s => s.Length).GroupBy(s => s.Class).Select((g, i) => { string word = _log.Ships.Count(s => s.Class == g.Key && s.Hand == g.First().Hand) > 1 ? "a" : "the"; return g.Count() > 1 ? $"{g.Count()} {g.Key}s" : $"{(i == 0 ? Capital(word) : word)} {g.Key}"; }).ToArray(); return all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " and " + all[^1];
+        var all = ships.Select(s => _log.Ships[s]).OrderByDescending(s => s.Length).GroupBy(s => s.Class).Select((g, i) => { string word = _log.Ships.Count(s => s.Class == g.Key && s.Hand == g.First().Hand) > 1 ? ("AEIOU".Contains(g.Key[0]) ? "an" : "a") : "the"; return g.Count() > 1 ? $"{g.Count()} {g.Key}s" : $"{(i == 0 ? Capital(word) : word)} {g.Key}"; }).ToArray(); return all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " and " + all[^1];
     }
     /// <summary>What the card says of a side that had nothing left to fight with: what it lost, then who got away (65-first-fight-without-fighters, C9). rule: m7-space-battle §15.3</summary>
     string GotAway(bool hand)
@@ -106,6 +104,8 @@ public partial class SpaceCommand
     {
         _news.Add((ship, text, _clock, lost)); if (_news.Count <= NewsMost) return; int from = Reads + 1, k = _news.FindIndex(from, n => !n.Lost && n.Text != _helpless && n.Text != _still); if (k < 0) k = from; if (from == 0 || k < _news.Count - 1) _news.RemoveAt(k); // the oldest goes; a lost ship last, and the word that one side can hurt nobody any more; but none from there up to where the pointer is
     }
+    /// <summary>For the checks: how the news calls these ships.</summary>
+    public string Called(params int[] ships) => Listed(ships);
     /// <summary>For the checks: what stands in the corner now.</summary>
     public IEnumerable<string> Corner => _news.Select(n => n.Text);
     /// <summary>The line of news under the pointer, or -1. While there is one the lines stand still: none goes, none moves up (64-played-a-third-time, point 3).</summary>
@@ -149,7 +149,7 @@ public partial class SpaceCommand
     string WhatDecided(Rules.SpaceResult r)
     {
         if (Watching || r.Winner < 0 || (r.Winner == Side ? _host.GoodMove : _host.Mistake) is not { } s) return null; string own = Name(s.Own), foe = Name(s.Enemy), friend = Name(s.Friend), a = own != "" && "AEIOU".Contains(own[0]) ? "An" : "A"; string Guns(string only) => s.Guns * 2 == s.Of ? only + "half its guns" : s.Guns == 0 ? "none of its guns" : $"{only}{s.Guns} of its {s.Of} guns"; string where = s.Behind ? "behind" : s.Ahead ? "in front of" : "beside";
-        return s.Kind switch
+        if (r.Winner != Side && NoEscort(s.Own, s.Enemy) is { } alone) return alone; return s.Kind switch
         {
             Rules.StoryKind.Ignored => $"Nobody fired at the {foe} from {At(s.From)} to {At(s.To)}. {(s.Share >= 50 ? $"It did {(s.Share >= 98 ? "all" : "most of")} the damage to your {own}." : $"It hit your {own} hardest.")}",
             Rules.StoryKind.Alone => $"Your {own} died alone, {s.ApartMm / 1e6:0.#} km from your {(friend == own ? "other " : "")}{friend}: nobody could help it.",
@@ -166,6 +166,13 @@ public partial class SpaceCommand
             _ => $"Your {own} stood {where} the {foe} for {Long(s.Ticks * SpaceLog.Tenth)}, where that one has {Guns("only ")}.",
         };
         string Name(int ship) => ship < 0 ? "" : _log.Ships[ship].Class; static string At(int tick) => $"{tick / 600}:{tick / 10 % 60:00}"; static string Few(int n) => n is > 0 and <= 8 ? new[] { "one", "two", "three", "four", "five", "six", "seven", "eight" }[n - 1] : n.ToString();
+    }
+    /// <summary>A big ship whose engines small enemies have shot up, in a fleet that had no small ship to keep them off: that is the lesson, whatever cost most (the Admiral, 26 December, 19:01). Counted in 60 raids of five Wasps and a Rake with real shells: the engines of a lone Mandate are out in 48, with one Writ beside it in 19.</summary>
+    string NoEscort(int ship, int foe)
+    {
+        if (ship < 0 || !Yours(ship) || Guards(ship) || _log.Engines.Where(e => e.Ship == ship).Select(e => e.Hits).DefaultIfEmpty(0).Max() < 2 || _log.Ships.Any(s => Yours(s.Id) && Guards(s.Id))) return null;
+        var small = _log.Ships.Where(s => !Yours(s.Id) && Guards(s.Id)).GroupBy(s => s.Class).OrderByDescending(g => foe >= 0 && g.Key == _log.Ships[foe].Class).ThenByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).FirstOrDefault(); if (small == null) return null; string own = _log.Ships[ship].Class, them = small.Count() > 1 ? $"the {small.Key}s" : $"the {small.Key}";
+        return $"Your {own} had no escort: {them} shot up its engines{(foe >= 0 && !Guards(foe) ? $" and the {_log.Ships[foe].Class} did the rest" : "")}. {(own == "Mandate" ? "One Writ beside it halves the danger." : "Keep a small ship at its stern.")}"; bool Guards(int i) => _view.Data[_log.Ships[i].Class] is { Small: true, Troops: 0 };
     }
     static string Long(float seconds) { int s = (int)seconds; return s < 60 ? $"{s} s" : $"{s / 60} min {s % 60} s"; }
 

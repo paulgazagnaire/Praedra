@@ -176,6 +176,24 @@ public class SpaceArmourTests
         Assert.Equal(Reckoned(weak, 50), Reckoned(least, 50));
     }
 
+    // m7-space-battle T606: on the sand table a ship counts what it does in a fight, not its price: the last of a Bond (10 to build, 8 in a fight) shot away is 8 lost and not 10
+    [Fact]
+    public void ThePriceOfAShipIsNotWhatItCountsInAFight()
+    {
+        var data = With(p => p with { Fog = false });
+        var bond = data["Bond"];
+        Assert.NotEqual(bond.Cost, bond.Worth);
+        var b = Fight(data, 1, Open, At("Bond", 0, 2000, 180), At("Rake", 0, 0, 0)); // the Bond has no gun: the Rake loses nothing
+        b.Ships[Hand].Hull = bond.HullMilli / 10; b.Ships[Hand].Shield = 0;
+        b.Step();
+        var seen = new Picture(Foe); seen.Look(b.View(Foe));
+        var table = new SandTable(data, b.Scene);
+        table.Set(seen.Own, seen.Foes, _ => true);
+        long lost = table.Play([new Job(Errand.Hold)], 10);
+        Assert.True(table.After[1].Gone);
+        Assert.Equal(bond.Worth * (300L + 550 / 10), lost); // of 1,000 are 300 for being there and 550 for the hull, of which a tenth was left
+    }
+
     // m7-space-battle T104: on a thin hull CIWS does all its damage: one flank of a Writ, 1.2 km from a Wasp without a shield
     [Fact]
     public void CiwsShredsThinHulls()
