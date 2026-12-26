@@ -132,7 +132,7 @@ internal sealed class AttackFlights
     {
         place = WhenItGetsThere(s, out int k);
         long flies = k; // on a rock there is no way to it: then as the crow flies
-        for (int n = 0; n < MeetsAgain && _planner.FliesFor(s, place) is { } ticks && (flies = ticks) > k; n++) place = WhenItGetsThere(s, out k, (int)Math.Min(EscortAhead - AheadStep, ticks));
+        for (int n = 0; n < MeetsAgain && _planner.FliesFor(s, place, out _) is { } ticks && (flies = ticks) > k; n++) place = WhenItGetsThere(s, out k, (int)Math.Min(EscortAhead - AheadStep, ticks));
         return flies > FarOffTicks;
     }
 
