@@ -215,6 +215,35 @@ public class SpaceRaidTests(ITestOutputHelper output)
         Assert.True(held >= 6 && left > 0, $"{held} held, {left} left");
     }
 
+    // m7-space-battle T524: a rock or a cloud hides the Mandate for a moment while the big raider holds it: it stays in the fight. Before, it was told to leave, ahead of its small ships, and three
+    // to eleven seconds later to attack again. Two starts in which that happened
+    [Theory]
+    [InlineData(4)]
+    [InlineData(20)]
+    public void OutOfSightForAMomentItHoldsOn(ulong start)
+    {
+        var scene = Scene(RaidEnemy.Scene).Start(start, Real);
+        var b = SB.Create(scene, Real, start, false, true);
+        ISpaceCommander hand = new SimpleEnemy(0), raid = RaidEnemy.Leads(scene);
+        var rake = b.Ships.Single(s => s is { Side: 1, Class.Small: false });
+        int left = -1, hidden = 0;
+        while (b.Result == null)
+        {
+            b.Step(); b.DrainEvents();
+            foreach (var o in hand.Think(b.View(0))) b.Submit(o);
+            var v = b.View(1);
+            foreach (var o in raid.Think(v))
+            {
+                if (o.Ship == rake.Id && o.Kind == SpaceOrderKind.Retreat && left < 0) left = b.Tick;
+                Assert.False(o.Ship == rake.Id && o.Kind == SpaceOrderKind.Attack && left >= 0, $"tick {b.Tick}: told to leave at {left}, and now {o}");
+                b.Submit(o);
+            }
+            if (left < 0 && v.Ship(0) == null && b.Ships.Any(s => s is { Side: 1, Class.Small: true, Order.Kind: SpaceOrderKind.Retreat })) hidden++;
+        }
+        output.WriteLine($"{hidden / 10} s out of sight while it held, told to leave at {left / 10} s, {rake.Fate}");
+        Assert.True(hidden > 0);
+    }
+
     // m7-space-battle T162: what becomes of the raid, 100 battles from varied starts for each way to play the Hand: a big ship alone is prey, with escorts it is not, and doing
     // nothing is worse than the simple plan. The same numbers come from `sim space raid`
     [Fact, Trait("Category", "Play")]
