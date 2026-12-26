@@ -65,7 +65,7 @@ public class SpacePlanTests
 
     private static string Notes(Seen s) => string.Join("; ", s.Notes.Take(10));
 
-    private static void NobodyIsTouched(Seen s) { Assert.Equal((0, 0, 0), (s.Touches, s.InRock, s.OffField)); Assert.True(s.NearAtRest == 0, $"{s.NearAtRest}: {string.Join("; ", s.Notes.Where(n => n.Contains(" lie ")).Take(8))}"); }
+    private static void NobodyIsTouched(Seen s) { Assert.True((s.Touches, s.InRock, s.OffField) == (0, 0, 0), $"{s.Touches} {s.InRock} {s.OffField}: {string.Join("; ", s.Notes.Where(n => n.Contains(" touch")).Take(8))}"); Assert.True(s.NearAtRest == 0, $"{s.NearAtRest}: {string.Join("; ", s.Notes.Where(n => n.Contains(" lie ")).Take(8))}"); }
 
     private static void EverybodyArrives(Seen s, int latePercent = 5)
     {
@@ -89,7 +89,7 @@ public class SpacePlanTests
     {
         var b = In(Open, new SpaceStart("Mandate", 0, -4 * Km, 0), new SpaceStart("Mandate", 0, 4 * Km, 180 * Deg));
         b.Submit(SpaceOrder.Move(0, (0, 4 * Km))); b.Submit(SpaceOrder.Move(1, (0, -4 * Km)));
-        ToRest(b, 3000, () => Assert.True(Away(b.Ships[0].Motion, b.Ships[1].Motion) >= Room(b.Ships[0], b.Ships[1])));
+        ToRest(b, 3000, () => Assert.False(TooNear(b.Ships[0], b.Ships[1])));
         Assert.InRange(Away(b.Ships[0].Motion, 0, 4 * Km), 0, 25 * M);
         Assert.InRange(Away(b.Ships[1].Motion, 0, -4 * Km), 0, 25 * M);
 

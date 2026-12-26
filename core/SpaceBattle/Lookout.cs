@@ -16,26 +16,33 @@ internal struct Lookout
     private readonly int[] _next; // the tick of the next look at each room, each ship and the edge
     private int _due;             // and at the first of the rooms
     private readonly long _field;
-    private readonly long[] _apart; // from the middle of each ship, at least
-    private readonly long[] _keep; // the spare room there is now, ship by ship
+    private readonly SpaceParams _p;
+    private readonly long[] _apart; // from the middle of each ship: nearer than this it looks closely
+    private readonly long[] _keep; // the spare room there is now, ship by ship; less than 0: so much less than the rules ask for, because one of the two turned
+    private readonly long[] _least, _off; // the one it attacks: never nearer than this, and the spare room there is now
 
     /// <summary>The place of the ship it met.</summary>
     public (long X, long Y)? Met { get; private set; }
 
     public Lookout(SpaceClass c, List<Circle> rooms, IReadOnlyList<Mover> movers, in Motion from, long field, SpaceParams p, long spare = Planner.KeepOffMm)
     {
-        _c = c; _rooms = rooms; _field = field;
+        _c = c; _rooms = rooms; _field = field; _p = p;
         foreach (var o in movers) if (!(o.Standing && o.Settled)) _movers.Add(o);
         _next = new int[rooms.Count + _movers.Count + 1];
         var end = from;
         while (end.VX != 0 || end.VY != 0) Flight.Move(ref end, Flight.Brake(c, end), c.TopSpeed);
-        _keep = new long[_movers.Count]; _apart = new long[_movers.Count];
+        _keep = new long[_movers.Count]; _apart = new long[_movers.Count]; _least = new long[_movers.Count]; _off = new long[_movers.Count];
         for (int j = 0; j < _keep.Length; j++)
         {
             var now = _movers[j].At(0); var rest = _movers[j].Rest;
             long d = Math.Min(SpaceMath.Length(now.Xmm - from.Xmm, now.Ymm - from.Ymm), SpaceMath.Length(rest.Xmm - end.Xmm, rest.Ymm - end.Ymm));
             _apart[j] = p.PassMm(c, _movers[j].Class);
-            _keep[j] = Math.Clamp(d - _apart[j], 0, _movers[j].Hunts > 0 ? Math.Max(spare, p.ClearMm(c, _movers[j].Class) * _movers[j].Hunts / 100 - _apart[j]) : spare);
+            _keep[j] = !p.ByHull(c, _movers[j].Class) ? Math.Clamp(d - _apart[j], 0, _movers[j].Hunts > 0 ? Math.Max(spare, p.ClearMm(c, _movers[j].Class) * _movers[j].Hunts / 100 - _apart[j]) : spare) : Math.Min(spare, Math.Min(Berth.Air(c, from.H, _movers[j].Class, now.H, from.Xmm - now.Xmm, from.Ymm - now.Ymm),
+                Berth.Air(c, end.H, _movers[j].Class, rest.H, end.Xmm - rest.Xmm, end.Ymm - rest.Ymm)) - p.HullGapM * 1000L);
+            if (!_movers[j].Target || !p.ByHull(c, _movers[j].Class)) continue;
+            _least[j] = Math.Min(p.ClearMm(c, _movers[j].Class), d);
+            _off[j] = Math.Min(d - _least[j], spare);
+            _apart[j] = Math.Max(_apart[j], _least[j]);
         }
     }
 
@@ -74,36 +81,36 @@ internal struct Lookout
             if (tick < _next[n]) continue;
             var o = _movers[j].At(tick);
             long d = SpaceMath.Length(x - o.Xmm, y - o.Ymm);
-            if (d < _apart[j] + _keep[j]) { Met = (o.Xmm, o.Ymm); return false; }
+            if (d < _apart[j] + 2 * Math.Abs(_keep[j]) + _off[j] && new Berth(_p, _c, _movers[j].Class, _keep[j], _least[j] + _off[j]).TooNear(m, o)) { Met = (o.Xmm, o.Ymm); return false; }
             long clear = d - _apart[j] - slide - Flight.Slide(_movers[j].Class, o.Speed);
             if (clear > Planner.KeepOffMm) { _next[n] = tick + (int)(clear / (4 * (_c.TopSpeed + _movers[j].Class.TopSpeed) / 1000 + 1)); continue; } // both at their top speed
-            if (!StayApart(m, _c.Push, o, _movers[j].Class.Push, _apart[j] + Math.Min(_keep[j], LookSpareMm))) { Met = (o.Xmm, o.Ymm); return false; }
+            if (!StayApart(_c, m, _movers[j].Class, o, new Berth(_p, _c, _movers[j].Class, Math.Min(_keep[j], LookSpareMm), _least[j] + Math.Min(_off[j], LookSpareMm)))) { Met = (o.Xmm, o.Ymm); return false; }
             _next[n] = tick + JointEvery;
         }
         return true;
     }
 
     /// <summary>The same question as <see cref="Together"/> for a trial flight: places worked out in one go, every third tick.</summary>
-    private static bool StayApart(in Motion a, long pushA, in Motion b, long pushB, long apart)
+    private static bool StayApart(SpaceClass ca, in Motion a, SpaceClass cb, in Motion b, in Berth berth)
     {
-        long va = a.Speed, vb = b.Speed, stopA = va / pushA, stopB = vb / pushB, last = Math.Max(stopA, stopB);
+        long pushA = ca.Push, pushB = cb.Push, va = a.Speed, vb = b.Speed, stopA = va / pushA, stopB = vb / pushB, last = Math.Max(stopA, stopB);
         long ax = va == 0 ? 0 : a.VX * pushA / va, ay = va == 0 ? 0 : a.VY * pushA / va, bx = vb == 0 ? 0 : b.VX * pushB / vb, by = vb == 0 ? 0 : b.VY * pushB / vb;
-        long x = a.X - b.X, y = a.Y - b.Y, least = apart * apart;
+        long x = a.X - b.X, y = a.Y - b.Y;
         for (long k = 0; ; k = Math.Min(k + JointEvery, last))
         {
             long ka = Math.Min(k, stopA), kb = Math.Min(k, stopB), sa = ka * (ka + 1) / 2, sb = kb * (kb + 1) / 2;
             long dx = (x + ka * a.VX - sa * ax - kb * b.VX + sb * bx) / 1000, dy = (y + ka * a.VY - sa * ay - kb * b.VY + sb * by) / 1000;
-            if (dx * dx + dy * dy < least) return false;
+            if (berth.TooNear(dx, dy, a.H, b.H)) return false;
             if (k == last) return true;
         }
     }
 
     /// <summary>If both brake straight back from now on, do they stay apart? rule: m7-space-battle §6.3</summary>
-    public static bool Together(SpaceClass ca, Motion a, SpaceClass cb, Motion b, long apart)
+    public static bool Together(SpaceClass ca, Motion a, SpaceClass cb, Motion b, in Berth berth)
     {
         while (true)
         {
-            if (SpaceMath.Length(a.Xmm - b.Xmm, a.Ymm - b.Ymm) < apart) return false;
+            if (berth.TooNear(a, b)) return false;
             bool ma = a.VX != 0 || a.VY != 0, mb = b.VX != 0 || b.VY != 0;
             if (!ma && !mb) return true;
             if (ma) Flight.Move(ref a, Flight.Brake(ca, a), ca.TopSpeed);

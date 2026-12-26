@@ -111,6 +111,8 @@ internal sealed class Mover
     public bool Drifts { get; private init; }
     /// <summary>A small friend after the same enemy: whoever plans a flight keeps this share of the clear space to it, as far as there is that much now; 0 = nobody of that kind. rule: m7-space-battle §6.1</summary>
     public int Hunts { get; private set; }
+    /// <summary>The one it attacks: it keeps the clear space from that one by choice, for a ship that fights hull at hull neither passes nor aims. rule: m7-space-battle §6.1, §10.3</summary>
+    public bool Target { get; private set; }
 
     private Mover(int id, SpaceClass c, in Motion now, Plan? plan, int tick, bool settled, Motion[]? guess)
     {
@@ -148,13 +150,16 @@ internal sealed class Mover
     public Mover Braked()
     {
         if (_plan == null) return this;
-        if (_braked == null) { _braked = Known(Id, Class, _now, null, _tick); _braked._ahead = _ahead; }
+        if (_braked == null) { _braked = Known(Id, Class, _now, null, _tick); (_braked._ahead, _braked.Target) = (_ahead, Target); }
         return _braked;
     }
     private Mover? _braked;
 
     /// <summary>The same friend for a ship of its own formation: until it is there, the others may fly over the place where it will come to lie. rule: m7-space-battle §25.4</summary>
-    public Mover Underway() => new(Id, Class, _now, _plan, _tick, Settled && _now.Speed == 0, _guess.Length > 0 ? _guess : null) { Friend = Friend, Drifts = Drifts, _ahead = _ahead };
+    public Mover Underway() => new(Id, Class, _now, _plan, _tick, Settled && _now.Speed == 0, _guess.Length > 0 ? _guess : null) { Friend = Friend, Drifts = Drifts, Target = Target, _ahead = _ahead };
+
+    /// <summary>The same enemy for the ship that attacks it.</summary>
+    public Mover Attacked() { var m = (Mover)MemberwiseClone(); m.Target = true; m._braked = null; return m; }
 
     /// <summary>The same friend for a small ship after the same enemy. rule: m7-space-battle §6.1</summary>
     public Mover Hunting(int percent) { var m = (Mover)MemberwiseClone(); m.Hunts = percent; m._braked = null; return m; }
@@ -165,7 +170,7 @@ internal sealed class Mover
     /// <summary>Everything <see cref="At"/> depends on. rule: m7-space-battle §17.1</summary>
     public void AddTo(ref StateMark h)
     {
-        h.Add(Id); h.Add(_now); h.Add(Drifts ? 1 : 0); h.Add(_tick); h.Add(_plan?.Mark ?? 0); h.Add(_guess.Length);
+        h.Add(Id); h.Add(_now); h.Add((Drifts ? 1 : 0) + (Target ? 2 : 0)); h.Add(_tick); h.Add(_plan?.Mark ?? 0); h.Add(_guess.Length);
         if (_guess.Length > 0) { h.Add(_guess[0]); h.Add(_guess[^1]); }
     }
 

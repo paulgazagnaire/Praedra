@@ -269,12 +269,12 @@ public class SpaceFlightTests
         b.SetEngineHits(0, 4);
         for (int k = 0; k < 600; k++) { b.Step(); Assert.True(Away(b.Ships[0].Motion, r.X, r.Y) >= r.R + Sheet["Wasp"].RockRoomMm); }
         Assert.Equal(0, b.Ships[0].Motion.Speed);
-        // at another ship's clear space, and it turns to the enemy all the way
+        // at an enemy: half of both lengths and 40 m of air, room for both to turn on the spot; and it turns to the enemy all the way
         b = In(Open, new SpaceStart("Mandate", 0, -4 * Km, 0, true), new SpaceStart("Wasp", 0, 0, 90 * Deg));
         b.SetEngineHits(0, 4);
-        for (int k = 0; k < 600; k++) { b.Step(); Assert.True(Away(b.Ships[0].Motion, b.Ships[1].Motion) >= Km); }
+        for (int k = 0; k < 600; k++) { b.Step(); Assert.True(Air(b.Ships[0], b.Ships[1]) > 0); }
         Assert.Equal(0, b.Ships[0].Motion.Speed);
-        Assert.InRange(Away(b.Ships[0].Motion, b.Ships[1].Motion), Km, Km + 20 * M);
+        Assert.InRange(Away(b.Ships[0].Motion, b.Ships[1].Motion), 610 * M, 650 * M);
     }
 
     // m7-space-battle §Numbers: the code's defaults are the data file's numbers

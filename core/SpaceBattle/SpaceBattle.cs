@@ -725,7 +725,7 @@ public sealed partial class SpaceBattle
         foreach (var other in _ships)
         {
             var x = _instead[other.Id] ?? other;
-            if (x.Id != s.Id && Seen(s.Side, x) && !(x.Id != o.Target && (MakesWay(x, s, o) || Slips(x, s, o)))) movers.Add(InFormation(x, o) ? AsSeenBy(s, x).Underway() : Hunt(s, o, x) ? AsSeenBy(s, x).Hunting(s.Waiting ? Hounder.WaitApartPercent : Hounder.ApartPercent) : AsSeenBy(s, x)); // no plan knows of a ship its side does not see. rule: m7-space-battle §7.5
+            if (x.Id != s.Id && Seen(s.Side, x) && !(x.Id != o.Target && (MakesWay(x, s, o) || Slips(x, s, o)))) movers.Add(InFormation(x, o) ? AsSeenBy(s, x).Underway() : o.Kind == SpaceOrderKind.Attack && x.Id == o.Target ? AsSeenBy(s, x).Attacked() : Hunt(s, o, x) ? AsSeenBy(s, x).Hunting(s.Waiting ? Hounder.WaitApartPercent : Hounder.ApartPercent) : AsSeenBy(s, x)); // no plan knows of a ship its side does not see. rule: m7-space-battle §7.5
         }
         bool waited = Data.Params.WayPercent == 0 || s.NoWaySince >= 0 && _done - s.NoWaySince >= (s.Attack.Pressing ? PressedTicks : Data.Params.LieStillTicks);
         int to = o == s.Order ? s.Leg : 0;
@@ -798,13 +798,14 @@ public sealed partial class SpaceBattle
             if (x.Side == s.Side && !(s.Order is { Kind: SpaceOrderKind.Escort } e && e.Target == x.Id) || !Seen(s.Side, x) || x.M.Speed == 0 || Apart(s.M, x.M) < Clear(s, x) + NearMm || Slips(x, s, s.Order!)) continue;
             var o = AsSeenBy(s, x);
             for (int n = 0; n < Data.Params.PredictTicks && k + n < p.Frames.Length; n += 5)
-                if (Apart(n == 0 ? s.M : p.Frames[k + n - 1].M, o.At(n)) < Clear(s, x)) 
-                {
-                    // somebody stands in the way for a moment: half a second later it looks again before it throws its way away; a small ship is there too soon for that. rule: m7-space-battle §10.12
-                    if (!s.Class.Small && s.Order!.Kind == SpaceOrderKind.Attack && n > OnTicks && _done - s.WarnedAt > 2 * AgainTicks) { s.WarnedAt = _done; s.DodgeAt = Tick + AgainTicks; return false; }
-                    s.MeetsAt = _done + n;
-                    return true;
-                }
+            {
+                Motion m = n == 0 ? s.M : p.Frames[k + n - 1].M, to = o.At(n);
+                if (Apart(m, to) >= Clear(s, x) || !BerthOf(s, m, x, to).TooNear(m, to)) continue;
+                // somebody stands in the way for a moment: half a second later it looks again before it throws its way away; a small ship is there too soon for that. rule: m7-space-battle §10.12
+                if (!s.Class.Small && s.Order!.Kind == SpaceOrderKind.Attack && n > OnTicks && _done - s.WarnedAt > 2 * AgainTicks) { s.WarnedAt = _done; s.DodgeAt = Tick + AgainTicks; return false; }
+                s.MeetsAt = _done + n;
+                return true;
+            }
         }
         return false;
     }
@@ -1696,23 +1697,34 @@ public sealed partial class SpaceBattle
             var o = _ships[j];
             long other = Drifts(o) ? next[j].Speed * DriftLookTicks / 1000 : Flight.Slide(o.Class, next[j].Speed);
             if (Apart(step, next[j]) - slide - other > Data.Params.PassMm(c, o.Class)) continue; // too far apart to meet
-            if (!Together(c, step, o, next[j]) && !(Drifts(o) && FliesClear(_ships[i], o, next[j]))) return j;
+            if (!Together(_ships[i], step, o, next[j]) && !(Drifts(o) && FliesClear(_ships[i], o, next[j]))) return j;
         }
         return -1;
     }
 
-    private bool Together(SpaceClass c, in Motion m, SpaceShip o, in Motion n)
+    private bool Together(SpaceShip s, in Motion m, SpaceShip o, in Motion n)
     {
-        if (!Drifts(o)) return Lookout.Together(c, m, o.Class, n, Data.Params.PassMm(c, o.Class));
+        var c = s.Class;
+        var berth = BerthOf(s, m, o, n);
+        if (!Drifts(o)) return Lookout.Together(c, m, o.Class, n, berth);
         Motion a = m, b = n;
-        long clear = Data.Params.PassMm(c, o.Class);
         for (int k = 0; k < DriftLookTicks; k++)
         {
-            if (Apart(a, b) < clear) return false;
+            if (berth.TooNear(a, b)) return false;
             Flight.Move(ref a, Flight.Brake(c, a), c.TopSpeed);
             b.X += b.VX; b.Y += b.VY;
         }
         return true;
+    }
+
+    /// <summary>
+    /// How near these two may come in this step. Turning is always free: where a very long ship has swung its bow or its stern nearer than the rules ask for, they only come no nearer still.
+    /// rule: m7-space-battle §6.1, §6.3
+    /// </summary>
+    private Berth BerthOf(SpaceShip s, in Motion m, SpaceShip o, in Motion n)
+    {
+        long less = !Data.Params.ByHull(s.Class, o.Class) ? 0 : Math.Min(0, Berth.Air(s.Class, m.H, o.Class, n.H, s.M.Xmm - o.M.Xmm, s.M.Ymm - o.M.Ymm) - Data.Params.HullGapM * 1000L);
+        return new Berth(Data.Params, s.Class, o.Class, less);
     }
 
     /// <summary>A ship without engines flies on as it flies now, so nobody has to guess: whoever lies in its way may fly out of it, when its plan keeps clear of it to the end. rule: m7-space-battle §6.3</summary>
@@ -1721,7 +1733,7 @@ public sealed partial class SpaceBattle
         if (s.Plan is not { } p) return false;
         for (int k = Tick - p.Start - 1; k < p.Frames.Length; k++)
         {
-            if (Apart(p.Frames[k].M, drifts) < Clear(s, o)) return false;
+            if (new Berth(Data.Params, s.Class, o.Class).TooNear(p.Frames[k].M, drifts)) return false;
             drifts.X += drifts.VX; drifts.Y += drifts.VY;
         }
         return true;
@@ -1741,7 +1753,8 @@ public sealed partial class SpaceBattle
             again = false;
             for (int i = 0; i < next.Length; i++)
                 for (int j = i + 1; j < next.Length; j++)
-                    if (!_ships[i].Gone && !_ships[j].Gone && Apart(next[i], next[j]) < Clear(_ships[i], _ships[j]) && (next[i].Speed > 0 || next[j].Speed > 0)) { Dead(i); Dead(j); again = true; }
+                    if (!_ships[i].Gone && !_ships[j].Gone && (next[i].Speed > 0 || next[j].Speed > 0) && Apart(next[i], next[j]) < Clear(_ships[i], _ships[j])
+                        && BerthOf(_ships[i], next[i], _ships[j], next[j]).TooNear(next[i], next[j])) { Dead(i); Dead(j); again = true; }
         }
     }
 

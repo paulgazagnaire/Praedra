@@ -261,7 +261,7 @@ public class SpaceBeamTests
         for (int k = 0; k < 2000; k++)
         {
             b.Step();
-            for (int i = 0; i < 4; i++) for (int j = 0; j < i; j++) Assert.True(Away(b.Ships[i].Motion, b.Ships[j].Motion) >= Room(b.Ships[i], b.Ships[j]) - 2);
+            for (int i = 0; i < 4; i++) for (int j = 0; j < i; j++) Assert.False(TooNear(b.Ships[i], b.Ships[j]), $"{b.Tick}: {i} and {j}, {Air(b.Ships[i], b.Ships[j]) / M} m of air, {Away(b.Ships[i].Motion, b.Ships[j].Motion) / M} m apart");
         }
         Assert.True(Away(b.Ships[2].Motion, 6000 * M, 3400 * M) < 200 * M);
     }

@@ -603,6 +603,7 @@ internal sealed partial class Planner
         var ways = AllRoutes(null, from, new List<(long X, long Y)> { goal }, Rooms(c, Array.Empty<Mover>(), from));
         if (ways.Count == 0) return null;
         long spare = 2 * KeepOffMm + _p.ArriveM * 1000L, x = from.Xmm, y = from.Ymm;
+        var lie = s.Q.Movers.Where(o => o.Settled).SelectMany(o => RoomsOf(c, o).Select(r => (o.Id, Room: r))).ToList();
         (long X, long Y)? last = null;
         for (int i = 0; i <= ways[0].Last; i++)
         {
@@ -610,8 +611,8 @@ internal sealed partial class Planner
             for (long k = 0; k <= d; k += UpToStepMm)
             {
                 var at = (X: x + dx * k / Math.Max(1, d), Y: y + dy * k / Math.Max(1, d));
-                foreach (var o in s.Q.Movers)
-                    if (o.Settled && SpaceMath.Length(at.X - o.Rest.Xmm, at.Y - o.Rest.Ymm) < _p.PassMm(c, o.Class) + spare) { if (last != null) s.ShutBy = o.Id; return last; }
+                foreach (var (id, room) in lie)
+                    if (SpaceMath.Length(at.X - room.X, at.Y - room.Y) < room.R + spare) { if (last != null) s.ShutBy = id; return last; }
                 last = at;
             }
             (x, y) = (ways[0].X[i], ways[0].Y[i]);
@@ -679,6 +680,8 @@ internal sealed partial class Planner
     private const long GasSpareMm = 50_000, GasStepMm = 100_000; // a ship that looks for its target stops so far outside a cloud; it looks for that place in rings so far apart
     private const int GasTurn = 10 * SpaceMath.Degree;           // and in so many directions
 
+    private const long RimMm = 1000; // a ship that lies nearer to an enemy than it may starts so far outside the room that is left. rule: m7-space-battle §Numbers (in the code)
+
     /// <summary>The rooms the ship's middle must stay out of: rocks, and places where other ships lie or will come to lie. rule: m7-space-battle §6.1, §6.2</summary>
     public List<Circle> Rooms(SpaceClass c, IReadOnlyList<Mover> movers, in Motion from, bool spare = true)
     {
@@ -691,10 +694,27 @@ internal sealed partial class Planner
         foreach (var o in movers)
         {
             if (!o.Settled) continue;
-            var m = o.Rest;
-            long least = _p.PassMm(c, o.Class);
-            if (Routes.Near(x, y, ex, ey, m.Xmm, m.Ymm) >= least) Add(m.Xmm, m.Ymm, least, spare ? KeepOffMm : 0); // else that ship comes here once this one is gone
+            foreach (var r in RoomsOf(c, o))
+            {
+                long near = Routes.Near(x, y, ex, ey, r.X, r.Y);
+                if (near >= r.R) Add(r.X, r.Y, r.R, spare ? KeepOffMm : 0);
+                else if (o.Standing && _p.ByHull(c, o.Class)) rooms.Add(r with { R = Math.Max(0, near - RimMm) }); // too near already, bow to bow: away from it is a way, through it is none
+                // else that ship comes here once this one is gone
+            }
         }
+        return rooms;
+    }
+
+    /// <summary>The room that a ship which lies still, or will, shuts for another one under way: a circle; for an enemy as many as its hull has pieces, to fly close past a long one. rule: m7-space-battle §6.1</summary>
+    private List<Circle> RoomsOf(SpaceClass c, Mover o)
+    {
+        var (m, n) = (o.Rest, o.Class);
+        if (!_p.ByHull(c, n)) return new List<Circle> { new(m.Xmm, m.Ymm, _p.PassMm(c, n)) };
+        var rooms = new List<Circle>();
+        if (o.Target) rooms.Add(new Circle(m.Xmm, m.Ymm, _p.ClearMm(c, n)));
+        long mine = (c.Pieces - 1) * c.HalfPieceMm + c.RoundMm + _p.HullGapM * 1000L;
+        for (int k = 1 - n.Pieces; k < n.Pieces; k += 2)
+            rooms.Add(new Circle(m.Xmm + SpaceMath.Scale(k * n.HalfPieceMm, SpaceMath.Sin(m.H)), m.Ymm + SpaceMath.Scale(k * n.HalfPieceMm, SpaceMath.Cos(m.H)), n.RoundMm + mine));
         return rooms;
     }
 
@@ -836,7 +856,8 @@ internal sealed partial class Planner
         {
             if (!o.Settled) continue;
             var m = o.Rest;
-            if (_p.HullGapM < 0 || o.Class.Side != c.Side) rooms.Add(new Circle(m.Xmm, m.Ymm, _p.ClearMm(c, o.Class) + spare));
+            if (_p.HullGapM < 0) rooms.Add(new Circle(m.Xmm, m.Ymm, _p.ClearMm(c, o.Class) + spare));
+            else if (_p.ByHull(c, o.Class)) foreach (var r in RoomsOf(c, o)) rooms.Add(r with { R = r.R + spare });
             else hulls.Add((m.Xmm, m.Ymm, new Hulls(o.Class, m.H, c, nose), (o.Class.LengthMm + o.Class.WidthMm + c.LengthMm + c.WidthMm) / 2 + 2 * air));
         }
         bool Allowed(long x, long y)

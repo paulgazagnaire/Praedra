@@ -69,7 +69,7 @@ public class SpaceFriendTests
         b.Submit(SpaceOrder.Move(0, (0, 4 * Km)));
         for (int t = 0; t < 1500; t++) b.Step();
         Assert.Equal((0L, 1), (b.Ships[0].Motion.Speed, b.View(0).Ship(0)!.WaitsFor));
-        Assert.InRange(b.Ships[0].Motion.Ymm, -1400 * M, -1000 * M); // it has come as near as it may
+        Assert.InRange(b.Ships[0].Motion.Ymm, -950 * M, -750 * M); // it has come as near as it may
         b.Submit(SpaceOrder.Move(1, (0, 6 * Km)));
         var (at, _, log) = Fly(b, 3000);
         Assert.True(at[0] > 0 && b.View(0).Ship(0)!.WaitsFor == null, log);

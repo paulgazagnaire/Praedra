@@ -23,6 +23,14 @@ public sealed record SpaceClass
     public required int SwingGain { get; init; }
     public required int LengthMm { get; init; }
     public required int WidthMm { get; init; }
+    /// <summary>The hull in a row of circles, one for every <see cref="PieceMm"/> of its length: where an enemy may not come. A ship turns on the spot in its one circle; only a very long one has more. rule: m7-space-battle §6.1</summary>
+    internal int Pieces => Math.Max(1, LengthMm / PieceMm);
+    /// <summary>Half the length of one piece: the middles of the circles lie an odd number of these from the ship's middle.</summary>
+    internal long HalfPieceMm => LengthMm / (2 * Pieces);
+    /// <summary>From the middle of a circle to its rim, round the corners of its piece of hull.</summary>
+    internal long RoundMm { get; private init; }
+    private const int PieceMm = 700_000;
+    internal SpaceClass Rounded() => this with { RoundMm = SpaceMath.Length(HalfPieceMm, WidthMm / 2) };
     public required int SightMm { get; init; }
     /// <summary>The ship's middle stays this far from every rock. rule: m7-space-battle §6.2</summary>
     public required int RockRoomMm { get; init; }
@@ -133,7 +141,7 @@ public sealed class SpaceData
             int rate = SpaceMath.QuarterTurn / (quarter - ramp);
             var (sideOn, good, longest) = Strength(guns, name, p);
             var (mounts, batteries) = SpaceGuns.Of(name, turrets, guns, p);
-            byName.Add(name, new SpaceClass
+            byName.Add(name, (new SpaceClass
             {
                 SideOn = sideOn, GoodRangeMm = good, LongReachMm = longest, CiwsReachMm = batteries.Where(b => b.Gun == GunKind.Ciws).Select(b => b.ReachMm).DefaultIfEmpty(0).Max(),
                 Name = name, Side = stats.Get(s, "side").Trim() == "Collective" ? 1 : 0,
@@ -145,7 +153,7 @@ public sealed class SpaceData
                 Armoured = ships.Get(r, "armoured").Trim() switch { "on" => true, "off" => false, _ => throw new DataLoadException($"{ships.Where(r)}: 'armoured' must be on or off.") },
                 Size = Enum.Parse<SizeClass>(stats.Get(s, "size_class").Trim(), true), Cost = stats.GetInt(s, "cost"), Worth = Worth(name), Turrets = mounts, Batteries = batteries,
                 Maneuver = stats.GetInt(s, "maneuver"), Hangar = stats.GetInt(s, "fighter_squadrons"), Troops = stats.GetInt(s, "troop_capacity"), HasField = stats.GetInt(s, "gravity_well") > 0, HasBeam = stats.GetInt(s, "Hold beam") >= p.BeamMinPower,
-            });
+            }).Rounded());
         }
         Fighters(CsvTable.Load(Path.Combine(design, FightersFile)), stats, statRow, guns, p, byName, Worth);
         return new SpaceData(byName, SpaceGuns.Weapons(CsvTable.Load(Path.Combine(design, NewBattleData.TablesFile)), p), p) { Admirals = AdmiralDials.Load(design) };
@@ -167,7 +175,7 @@ public sealed class SpaceData
             if (quarter < 1 || length < 1 || top < 1) throw new DataLoadException($"{t.Where(r)}: numbers must be above 0.");
             var (batteries, torpedoes, tube) = SpaceGuns.OfFighter(name, guns, p);
             int reach = batteries.Select(b => b.ReachMm).DefaultIfEmpty(0).Max(), rate = SpaceMath.QuarterTurn / quarter;
-            byName.Add(name, new SpaceClass
+            byName.Add(name, (new SpaceClass
             {
                 Name = name, Side = stats.Get(s, "side").Trim() == "Collective" ? 1 : 0, Size = SizeClass.Fighter, Cost = stats.GetInt(s, "cost"), Worth = worth(name), Armoured = false,
                 TopSpeed = top, Push = top * (100 - p.FighterLeastPercent) / 100 / p.FighterBurnTicks, BurnTicks = p.FighterBurnTicks, QuarterTicks = quarter, SwingRate = rate, SwingGain = rate,
@@ -176,7 +184,7 @@ public sealed class SpaceData
                 RegenMilli = Milli.Parse(stats.Get(s, "shield_regen_per_s"), stats.Where(s)), DeflectionMilli = Milli.Parse(stats.Get(s, "shield_deflection"), stats.Where(s)),
                 Turrets = ImmutableArray.Create(new SpaceTurret("nose", length / 2, 0, "hull")), Batteries = batteries,
                 Maneuver = stats.GetInt(s, "maneuver"), Fighter = new FighterKind(torpedoes, tube),
-            });
+            }).Rounded());
         }
     }
 

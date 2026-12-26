@@ -38,3 +38,44 @@ internal readonly struct Hulls
         Add(_sinA, _cosA, _alongA); Add(_cosA, -_sinA, _acrossA); Add(_sinB, _cosB, _alongB); Add(_cosB, -_sinB, _acrossB);
     }
 }
+
+/// <summary>
+/// How near two ships may come to one another under way. Friends: to a circle, for they pass over and under one another. Anybody else: nobody passes over an enemy, and each has the room to turn
+/// on the spot, so that two that met can always leave one another; the hull of a very long ship is a row of circles for that, and the others fly close along its flank. rule: m7-space-battle §6.1
+/// </summary>
+internal readonly struct Berth
+{
+    private readonly SpaceClass _a, _b;
+    private readonly long _far, _air, _least;
+    private readonly bool _hulls;
+
+    /// <summary>
+    /// More = air on top of what the rules ask for; less than 0 for two that have less already. Least = never nearer than this, whatever the hulls say: the one it attacks.
+    /// </summary>
+    public Berth(SpaceParams p, SpaceClass a, SpaceClass b, long more = 0, long least = 0)
+    {
+        (_a, _b, _least, _hulls) = (a, b, least, p.ByHull(a, b));
+        _far = p.PassMm(a, b) + more;
+        _air = p.HullGapM * 1000L + more;
+    }
+
+    /// <summary>The middles so far apart, and the noses of the two.</summary>
+    public bool TooNear(long dx, long dy, int noseA, int noseB) => dx * dx + dy * dy is var d && (d < _least * _least || d < _far * _far && (!_hulls || Air(_a, noseA, _b, noseB, dx, dy) < _air));
+    public bool TooNear(in Motion a, in Motion b) => TooNear(a.Xmm - b.Xmm, a.Ymm - b.Ymm, a.H, b.H);
+
+    /// <summary>The air between two hulls in their circles when the middles lie this far apart; less than 0 = the circles lie over one another by so much.</summary>
+    public static long Air(SpaceClass a, int noseA, SpaceClass b, int noseB, long dx, long dy)
+    {
+        long both = a.RoundMm + b.RoundMm;
+        if (a.Pieces == 1 && b.Pieces == 1) return SpaceMath.Length(dx, dy) - both;
+        long sa = a.Pieces == 1 ? 0 : SpaceMath.Scale(a.HalfPieceMm, SpaceMath.Sin(noseA)), ca = a.Pieces == 1 ? 0 : SpaceMath.Scale(a.HalfPieceMm, SpaceMath.Cos(noseA));
+        long sb = b.Pieces == 1 ? 0 : SpaceMath.Scale(b.HalfPieceMm, SpaceMath.Sin(noseB)), cb = b.Pieces == 1 ? 0 : SpaceMath.Scale(b.HalfPieceMm, SpaceMath.Cos(noseB)), least = long.MaxValue;
+        for (int i = 1 - a.Pieces; i < a.Pieces; i += 2)
+            for (int j = 1 - b.Pieces; j < b.Pieces; j += 2)
+            {
+                long x = dx + i * sa - j * sb, y = dy + i * ca - j * cb;
+                least = Math.Min(least, x * x + y * y);
+            }
+        return SpaceMath.Root(least) - both;
+    }
+}

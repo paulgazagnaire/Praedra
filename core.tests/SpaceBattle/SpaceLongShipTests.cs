@@ -11,13 +11,11 @@ public class SpaceLongShipTests
 {
     private static readonly SpaceData Data = SpaceSpecials.With();
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
-    /// <summary>Friends pass over and under one another, and where both lie their hulls lie side by side; enemies always keep the clear space.</summary>
-    private static bool Apart(SpaceShip a, SpaceShip b) => Away(a.Motion, b.Motion) >= Room(a, b) - 1 && !(a.Side == b.Side && a.CurrentOrder is { Points.IsDefaultOrEmpty: false } && Lies(a) && Lies(b) && Air(a, b) < 0);
     /// <summary>Nobody nearer to anybody than the space the two keep.</summary>
     private static void NobodyInside(SB b)
     {
         for (int i = 0; i < b.Ships.Count; i++) for (int j = 0; j < i; j++)
-            if (!b.Ships[i].Gone && !b.Ships[j].Gone) Assert.True(Apart(b.Ships[i], b.Ships[j]), $"{b.Tick}: {i} and {j} are {Away(b.Ships[i].Motion, b.Ships[j].Motion) / M} m apart, their hulls {Air(b.Ships[i], b.Ships[j]) / M} m");
+            if (!b.Ships[i].Gone && !b.Ships[j].Gone) Assert.False(TooNear(b.Ships[i], b.Ships[j]), $"{b.Tick}: {i} and {j} are {Away(b.Ships[i].Motion, b.Ships[j].Motion) / M} m apart, their hulls {Air(b.Ships[i], b.Ships[j]) / M} m");
     }
 
     // m7-space-battle T253: whole battles with an Edict, a Barricade and an Ark, led by the simple enemy on both sides: at no moment is a ship nearer to an enemy than half of both lengths, nor does the hull of a ship at its place lie over a friend's, and the battle ends

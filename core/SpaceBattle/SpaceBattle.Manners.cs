@@ -31,7 +31,7 @@ public sealed partial class SpaceBattle
     /// </summary>
     private SpaceClass? AtLong(SpaceShip s, SpaceShip t)
     {
-        long clear = Clear(s, t);
+        long clear = Data.Params.ClearMm(s.Class, t.Class);
         if (clear <= _apart || AttackFlights.Hounds(s.Class, t.Class)) return null;
         var c = s.Class;
         if (c.SideOn) return _attacks.PassMm(c) >= clear + LongSpareMm ? null : c with { GoodRangeMm = (int)((clear + LongSpareMm) * 100 / Data.Params.PassPercent) };
@@ -70,7 +70,7 @@ public sealed partial class SpaceBattle
         if (OffStern(s, t) > (goesRound ? BehindDegrees : NotBehindDegrees))
             return mine && _done - s.RoundSince >= Data.Params.BehindTicks ? null : Hounder.Round(s.Class, Data.Params, t.Class, SpaceMath.Wrap((long)t.M.H + SpaceMath.HalfTurn), nth, Scene.RadiusMm * RimOfFieldPercent / 100);
         if (AttackFlights.Hounds(s.Class, t.Class)) return SternOf(s, t);
-        return s.Class.SideOn ? _attacks.Stern(s.Class, t.Class, nth, of) with { FarMm = Math.Max(_attacks.PassMm(s.Class), Clear(s, t) + LongSpareMm) } : null;
+        return s.Class.SideOn ? _attacks.Stern(s.Class, t.Class, nth, of) with { FarMm = Math.Max(_attacks.PassMm(s.Class), Data.Params.ClearMm(s.Class, t.Class) + LongSpareMm) } : null;
     }
 
     /// <summary>So many degrees off straight astern of the target.</summary>
