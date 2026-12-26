@@ -70,9 +70,11 @@ public sealed partial class SpaceLoading : Control
     void Fleet(int side, bool you)
     {
         if (_fleets.IsDefaultOrEmpty) return; var ink = you ? Ui.You : Ui.Enemy; string who = side == 0 ? "The Hand" : "The Collective"; float y = Top; if (_heads[side].Name is { Length: > 0 }) y = Leads(_heads[side], who, you, ink); else { Put(who, you ? Edge : Size.X - Edge - Wide(who, 32), y, ink, 32); y += 48; }
+        int nth = 0;
         foreach (var ship in _fleets[side].Ships)
         {
-            var icon = SpaceIcons.Class(ship.Class, you ? "you" : "enemy"); float x = you ? Edge : Size.X - Edge - icon.GetWidth(); DrawTextureRect(icon, new Rect2(x, y + 4, you ? icon.GetWidth() : -icon.GetWidth(), icon.GetHeight()), false); Put(ship.Class, you ? Edge + 42 : Size.X - Edge - 42 - Wide(ship.Class), y, Look.Text);
+            bool waits = nth++ >= Rules.SpaceFleet.MostShips; if (waits && !you) break; // that more of them wait in the Deep nobody tells him; his own are there, in a quieter ink. rule: m7-space-battle §32.2
+            var icon = SpaceIcons.Class(ship.Class, you ? "you" : "enemy"); float x = you ? Edge : Size.X - Edge - icon.GetWidth(); DrawTextureRect(icon, new Rect2(x, y + 4, you ? icon.GetWidth() : -icon.GetWidth(), icon.GetHeight()), false); Put(ship.Class, you ? Edge + 42 : Size.X - Edge - 42 - Wide(ship.Class), y, waits ? Look.Muted : Look.Text);
             if (ship.Squadrons.Length > 0) { string aboard = ship.Squadrons.Length == 1 ? "1 squadron" : $"{ship.Squadrons.Length} squadrons"; Put(aboard, you ? Edge + 150 : Size.X - Edge - 150 - Wide(aboard), y, Look.Muted); } y += 24;
         }
     }

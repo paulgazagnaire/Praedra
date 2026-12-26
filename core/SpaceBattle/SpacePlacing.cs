@@ -27,8 +27,8 @@ public sealed partial record SpaceScene
     private const int PlaceTurnDegrees = 10;
     private const long WithFriendMm = 2_500_000;           // a small ship that is put down further off than this from every big friend is on its own
 
-    /// <summary>The side that puts its ships down before the clock starts: the one that was here already. -1 = nobody, also in a chase: they were surprised on the run. rule: m7-space-battle §26.1, m7-pursuit §C3</summary>
-    public int Places => Ground == null || Attacker < 0 || HotSide >= 0 ? -1 : 1 - Attacker;
+    /// <summary>The side that puts its ships down before the clock starts: the one that was here already. -1 = nobody, also in a chase or when one side can only run: they were surprised. rule: m7-space-battle §26.1, m7-pursuit §C3, m7-campaign-battles §Alone among enemies</summary>
+    public int Places => Ground == null || Attacker < 0 || HotSide >= 0 || Runs >= 0 ? -1 : 1 - Attacker;
 
     /// <summary>The part of the field that belongs to the defender. rule: m7-space-battle §26.1</summary>
     public OwnThird? Third

@@ -51,7 +51,7 @@ public sealed partial class SpaceBattle
     private void DropTorpedoes(SpaceShip f)
     {
         var w = f.Squadron!;
-        if (w.Torpedoes == 0 || w.Run != Run.In || f.Order is not { Kind: SpaceOrderKind.Attack } o || _units[o.Target] is not { Squadron: null, Shield: 0 } t || Tick - w.DroppedAt < Data.Params.TorpedoPairTicks) return;
+        if (w.Torpedoes == 0 || w.Run != Run.In || f.Order is not { Kind: SpaceOrderKind.Attack } o || _units[o.Target] is not { Squadron: null } t || ShieldAgainst(f, t) > 0 || Tick - w.DroppedAt < Data.Params.TorpedoPairTicks) return;
         long last = Data.Params.TorpedoLastM * 1000L, first = last + f.Class.TopSpeed / 1000 * (Data.Params.TorpedoPairTicks * ((w.Torpedoes + 1) / SpaceGuns.TorpedoPair - 1) + 1); // a tick's flight more: it is never exactly there
         if (Gap(f.Class, f.M, t.Class, t.M) < last || !InSights(f, f.Class.Fighter!.Tube!, t, first)) return;
         int pair = Math.Min(SpaceGuns.TorpedoPair, w.Torpedoes);

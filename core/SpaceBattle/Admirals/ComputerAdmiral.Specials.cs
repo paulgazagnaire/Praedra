@@ -61,7 +61,7 @@ public sealed partial class ComputerAdmiral
     /// </summary>
     private void Rear()
     {
-        var guard = _p.Big.Where(s => !Rears(s.Class)).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault();
+        var guard = _p.Big.Where(s => !Rears(s.Class) && s.Id != _cover).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault();
         foreach (var s in _p.Spent)
         {
             if (Picture.Drifts(s) || s.Order?.Kind == SpaceOrderKind.Retreat || Grips(s) || Cause is { Kind: SpaceTaskKind.Raid } dock && dock.Ships.Contains(s.Id)) continue; // that one lies in its dock
