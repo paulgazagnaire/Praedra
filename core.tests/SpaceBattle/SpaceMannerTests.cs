@@ -129,6 +129,26 @@ public class SpaceMannerTests
         Assert.Equal(AttackManner.Close, b.Ships[0].CurrentOrder!.Manner);
     }
 
+    // m7-space-battle T235, second half: whom an Edict that was told to hold somebody takes into its beam by itself afterwards: only a ship that it can keep at arm's length, and only while it has the shield for it
+    [Theory]
+    [InlineData("Rake", true, AttackManner.Hold)]
+    [InlineData("Ark", true, AttackManner.Hold)]
+    [InlineData("Barricade", true, AttackManner.Close)] // it would be dragged in, bow on, and its bow is the stronger one
+    [InlineData("Homeward", true, AttackManner.Close)]
+    [InlineData("Rake", false, AttackManner.Close)]
+    public void ByItselfItHoldsOnlyAtArmsLength(string next, bool shield, AttackManner manner)
+    {
+        var b = Of(Seen, At("Edict", 0, 0, 0), At(next, 0, 4000, 0), At("Wasp", 1500, 5500, 0));
+        void Go(int n) { for (int k = 0; k < n; k++) { if (!shield) b.Ships[0].Shield = 0; b.Step(); } }
+        b.Submit(SpaceOrder.Attack(0, 2)); Go(5);
+        b.Ships[0].Habit = AttackManner.Hold; // as if it had been told to hold the one that goes: nobody gets away from a beam
+        b.Submit(SpaceOrder.Retreat(2));
+        while (!b.Ships[2].Gone && b.Tick < 2000) Go(1);
+        Go(20);
+        Assert.Equal((1, manner, true), (b.Ships[0].CurrentOrder!.Target, b.Ships[0].CurrentOrder!.Manner, b.Ships[0].FightsOn));
+        Assert.Null(b.WhyNot(SpaceOrder.Hold(0, 1))); // its player may still hold it
+    }
+
     // m7-space-battle T236: the preview shows a way of its own for each manner, the ship flies it, and the record of the battle replays all three
     [Fact]
     public void EachHasItsWay()

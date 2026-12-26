@@ -59,18 +59,20 @@ public class SpaceMindTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T175: two Warrants behind their Mandate, all three told to attack the same Dodger: the two go round the big one instead of waiting behind it. Both have fired within 45 s when
-    // their noses are at most 60 degrees off, and within 70 s from any heading: half a turn alone takes a Warrant 43 s
+    // their noses are at most 60 degrees off, and within 70 s from any heading: half a turn alone takes a Warrant 43 s. Counted by the first shot, so with `RealShells` off: with it on a gun also waits
+    // until the big one is out of its line (§11.9), and when the Dodger flies round the far side of the Mandate that is no fault of the way
     [Theory]
     [InlineData(60, 450)]
     [InlineData(180, 700)]
     public void TwoBehindABigFriendGoRoundIt(int off, int until)
     {
+        var quiet = With(p => p with { Fog = false, DamagePercent = 0, NoFightTicks = 100_000, HelplessTicks = 0, RealShells = false });
         var first = new int[16][];
         Parallel.For(0, first.Length, k =>
         {
             var rng = new GameRng((ulong)k + 1);
             int R(int a, int b) => rng.NextInt(a, b);
-            var b = Fight(Quiet, (ulong)k + 1, Open, At("Mandate", 0, 0, R(-20, 20)), At("Warrant", -700 + R(-200, 200), -1900 + R(-200, 100), R(-off, off)), At("Warrant", 700 + R(-200, 200), -1900 + R(-200, 100), R(-off, off)),
+            var b = Fight(quiet, (ulong)k + 1, Open, At("Mandate", 0, 0, R(-20, 20)), At("Warrant", -700 + R(-200, 200), -1900 + R(-200, 100), R(-off, off)), At("Warrant", 700 + R(-200, 200), -1900 + R(-200, 100), R(-off, off)),
                 At("Dodger", R(-1200, 600), 2500 + R(-300, 300), R(0, 359)));
             for (int i = 0; i < 3; i++) b.Submit(SpaceOrder.Attack(i, 3));
             if (k % 2 == 1) b.Submit(SpaceOrder.Attack(3, 0));

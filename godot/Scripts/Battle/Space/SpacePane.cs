@@ -64,6 +64,8 @@ public sealed partial class SpacePane : Control
     public void Fill(float x, float y, float w, float h, Color ink) => _now.Add(new(What.Fill, new Rect2(x, y, w, h), ink, null, null, 0, 0, 0));
     public void Frame(Rect2 r, Color ink) => _now.Add(new(What.Frame, r, ink, null, null, 0, 0, 0));
     /// <summary>A line of words; x, y: its upper left corner, or its upper right one with right, or its middle.</summary>
+    /// <summary>How wide the widest line is that has been written since Begin at this height or lower.</summary>
+    public float Broad(float from) { float most = 0; foreach (var w in _now) if (w.Is == What.Words && w.At.Position.Y >= from) most = Math.Max(most, w.At.Size.X); return most; }
     public float Words(float x, float y, string text, Color ink, int size = Letters, bool right = false, bool middle = false) { float wide = Wide(text, size); _now.Add(new(What.Words, new Rect2(MathF.Round(right ? x - wide : middle ? x - wide / 2 : x), y, wide, size), ink, text, null, 0, 0, size)); return wide; }
     /// <summary>An icon in the four tones of its side.</summary>
     public void Picture(float x, float y, ImageTexture of, int scale = 1, float strong = 1, bool mirrored = false) { if (of != null) _now.Add(new(What.Picture, new Rect2(MathF.Round(x), MathF.Round(y), of.GetWidth() * scale, of.GetHeight() * scale), new Color(1, 1, 1, strong), null, of, mirrored ? 1 : 0, 0, 0)); }

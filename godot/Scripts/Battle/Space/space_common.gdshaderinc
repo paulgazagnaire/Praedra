@@ -125,3 +125,7 @@ vec3 lamp_on_steel(vec3 l, float falls) {
 vec3 burnt_out(vec3 c) { float m = max(c.r, max(c.g, c.b)); return mix(c, vec3(m), 0.45 * smoothstep(0.05, 0.6, m)) / (1.0 + 1.6 * m); }
 // The gas lies flat and far fire only grazes it; a wall that stands up takes the same light full in the face.
 vec3 fire_on_wall(vec3 l) { l = fire_on_stone(l); return l * mix(3.6, 1.0, smoothstep(0.0, 0.7, l.r)); }
+// The glow of something that a shell has struck, from 1 (just now) to 0 (cold): white, a little yellow, deep red, and out. Hardly any orange: that is the enemy's.
+vec3 heat_ink(float hot) { float h = hot * hot; return vec3(0.95, 0.050, 0.014) * smoothstep(0.02, 0.45, hot) * (0.35 + hot) + vec3(3.4, 2.5, 1.15) * h * h + vec3(3.0, 3.1, 2.7) * h * h * h * h; }
+// Where a spot of a mark lies as seen from in front of it: along the wall, not from above, else the pattern is pulled into strings on a steep one.
+vec2 along_wall(vec3 d, vec3 face) { vec3 x = normalize(cross(face, abs(face.y) < 0.8 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))); return vec2(dot(d, x), dot(d, cross(face, x))); }

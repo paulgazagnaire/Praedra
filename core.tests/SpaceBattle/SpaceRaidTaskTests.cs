@@ -111,7 +111,7 @@ public class SpaceRaidTaskTests
         var again = record.Again(Design, Real);
         Assert.Equal((b.StateHash(), b.Result.Tick, b.Result.Winner), (again.StateHash(), again.Result!.Tick, again.Result.Winner));
 
-        var fall = SpaceFight.Load(Design, "the-long-fall").Scene(Design, Real, 4).Task!;
+        var fall = SpaceFight.Load(Design, "no-way-out").Scene(Design, Real, 4).Task!;
         Assert.Equal((SpaceTaskKind.Escort, 1, 1200), (fall.Kind, fall.Side, fall.Ready));
         foreach (string wrong in new[] { "raid: Tender", "raid: Edict home 50", "raid: Tender home all" }) Assert.Throws<Praedra.Core.Data.DataLoadException>(() => (SpaceFight.Load(Design, "night-shift") with { Task = wrong }).Scene(Design, Real));
     }

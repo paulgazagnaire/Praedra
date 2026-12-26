@@ -31,7 +31,7 @@ public partial class SpaceBefore : Control
         SpaceShipSize.AsKept(); Systems(); AddChild(_planets); Backdrop(); AddChild(_ball); Resized += () => { Charts(); QueueRedraw(); }; Charts(); GrabFocus();
     }
     /// <summary>The order in which the places are offered: from the simplest to the strangest (73-twelve-maps).</summary>
-    static readonly string[] Order = ["shallows", "rings", "ice", "belt", "moon", "veil", "storm", "drain", "night", "graveyard", "yard", "harvested", "charter"];
+    static readonly string[] Order = ["shallows", "rings", "ice", "belt", "moon", "veil", "storm", "night", "graveyard", "yard", "harvested", "charter"];
 
     // ---------------------------------------------------------------- what a click changes
 
@@ -142,7 +142,7 @@ public partial class SpaceBefore : Control
     /// <summary>Something that can be clicked. Name: for the checks and for what lies under the pointer.</summary>
     sealed record Spot(string Name, Rect2 Box, Action Press, Action Twice = null);
     readonly List<Spot> _spots = new(); string _over = ""; Vector2 _hand; Control _help;
-    /// <summary>Where the thing with this name stands, for the checks: "place drain", "lead 1", "add 0 Writ", "start".</summary>
+    /// <summary>Where the thing with this name stands, for the checks: "place moon", "lead 1", "add 0 Writ", "start".</summary>
     public Rect2? Where(string name) => _spots.LastOrDefault(s => s.Name == name)?.Box; public IEnumerable<string> Names => _spots.Select(s => s.Name);
     Spot At(Vector2 p) => _spots.LastOrDefault(s => s.Box.HasPoint(p));
     bool Over(string name) => _over == name;

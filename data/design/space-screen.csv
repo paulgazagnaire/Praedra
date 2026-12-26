@@ -17,6 +17,7 @@ HandRestsMs,1000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A2: th
 KillWaitsMs,3000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A2: and not at all when it did not rest within this time)"
 KillLastsMs,16000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A7: whatever ends the battle, it ends on the biggest ship that fell within this time)"
 LastRestsMs,5000,Admiral,"m7-space-battle §17 (69-the-big-night board, 26 December 14:14: while the last enemy that can hurt anybody, or the ship the fight is about, is dying, the view leans until it is in the picture; never when a hand was on the view within this time)"
+EmptyMs,3000,DEFAULT,"m7-space-battle §17 (69-the-big-night board, 26 December 15:21: a view that the player placed goes back to the ship he chose last when nobody has stood in its middle for so long, a ship of his is out of it and his hand has rested for LastRestsMs), in thousandths of a second"
 WatcherRestsMs,5000,Admiral,"m7-space-battle §17 (order 95: nobody leads, and the watcher has touched nothing for so long: the camera goes where the battle is, in thousandths of a second)"
 ShotLeastMs,6000,Admiral,"m7-space-battle §17 (order 95: so long it stays with one thing at least)"
 ShotMostMs,12000,Admiral,"m7-space-battle §17 (order 95: and so long at most)"

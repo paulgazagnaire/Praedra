@@ -105,5 +105,11 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>What a ship takes on by itself it attacks as it was told to attack last. rule: m7-space-battle §23.5</summary>
-    private SpaceOrder AsBefore(SpaceShip s, int target) => SpaceOrder.Attack(s.Id, target, s.Habit == AttackManner.Hold && CannotHold(s, _ships[target]) != null ? AttackManner.Close : s.Habit);
+    private SpaceOrder AsBefore(SpaceShip s, int target) => SpaceOrder.Attack(s.Id, target, s.Habit == AttackManner.Hold && !HoldsUnasked(s, _ships[target]) ? AttackManner.Close : s.Habit);
+
+    /// <summary>
+    /// By itself it takes only a ship into its beam that it can keep at arm's length, or one that is leaving, and only with the shield for it. Dragging a strong one in is worse than no beam: an Edict that was told to
+    /// hold a Rake went on to the Barricade, whose bow has more guns than its own. Without arm's length (`BeamArmM` 0) as before. rule: m7-space-battle §22.3, §23.5
+    /// </summary>
+    private bool HoldsUnasked(SpaceShip s, SpaceShip t) => CannotHold(s, t) == null && (Data.Params.BeamArmM == 0 || HasPower(s) && (t.Leaving || Arm(s.Class, t.Class, Data.Params) > 0));
 }

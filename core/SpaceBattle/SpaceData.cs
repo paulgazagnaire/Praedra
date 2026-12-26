@@ -37,6 +37,8 @@ public sealed record SpaceClass
     /// <summary>So far its close-in guns reach; 0 = a ship without any, and every squadron.</summary>
     public int CiwsReachMm { get; init; }
     public required long HullMilli { get; init; }
+    /// <summary>Its hull is one of this battle's own (column `hull` of <c>space-ships.csv</c>), not the one of the ship data. rule: m7-space-battle §3</summary>
+    public bool OwnHull { get; init; }
     public required long ShieldMilli { get; init; }
     /// <summary>What the shield gains in a second, and the damage that bounces off it. Today. rule: m7-space-battle §12.6, §12.7</summary>
     public required long RegenMilli { get; init; }
@@ -96,6 +98,16 @@ public sealed class SpaceData
     /// <summary>The numbers of a whole battle on the sand table. rule: m7-space-battle §34.3</summary>
     public TableDials Table { get; private init; } = new();
 
+    /// <summary>One number for the rules of a battle between ships of these classes: all the values of <see cref="Params"/>, and the hulls that this battle has of its own. rule: m7-space-battle §16.12</summary>
+    internal ulong Mark(IEnumerable<string> classes)
+    {
+        var own = classes.Distinct().Select(n => this[n]).Where(c => c.OwnHull).OrderBy(c => c.Name, StringComparer.Ordinal).ToList();
+        if (own.Count == 0) return Params.Mark; // as before there were any
+        var m = new StateMark(); m.Add(unchecked((long)Params.Mark));
+        foreach (var c in own) { foreach (char q in c.Name) m.Add(q); m.Add(c.HullMilli); }
+        return m.Value;
+    }
+
     public SpaceWeapon Weapon(GunKind gun) => _weapons[(int)gun];
 
     /// <summary>All of them, by name.</summary>
@@ -114,7 +126,7 @@ public sealed class SpaceData
         var ships = CsvTable.Load(Path.Combine(design, ShipsFile));
         stats.Require("name", "side", "cost", "hull", "shield_pool", "shield_regen_per_s", "shield_deflection", "size_class", "sublight", "maneuver", "fighter_squadrons", "troop_capacity", "gravity_well", "Hold beam");
         caps.Require("name", "detection");
-        ships.Require("name", "burn_ticks", "quarter_turn_ticks", "length_m", "width_m", "armoured", "glance_percent", "source");
+        ships.Require("name", "burn_ticks", "quarter_turn_ticks", "length_m", "width_m", "armoured", "glance_percent", "hull", "source");
         var guns = CsvTable.Load(Path.Combine(design, NewBattleData.WeaponsFile));
         guns.Require("name", "arc", "weapon", "guns", "shot_damage", "reload_s", "dps_battery", "range_dat");
         var turrets = CsvTable.Load(Path.Combine(design, SpaceGuns.TurretsFile));
@@ -139,6 +151,7 @@ public sealed class SpaceData
             int rate = SpaceMath.QuarterTurn / (quarter - ramp);
             var (sideOn, good, longest) = Strength(guns, name, p);
             var (mounts, batteries) = SpaceGuns.Of(name, turrets, guns, p);
+            bool own = ships.Get(r, "hull").Trim() != ""; // rule: m7-space-battle §3: a hull of its own in this battle
             byName.Add(name, new SpaceClass
             {
                 SideOn = sideOn, GoodRangeMm = good, LongReachMm = longest, CiwsReachMm = batteries.Where(b => b.Gun == GunKind.Ciws).Select(b => b.ReachMm).DefaultIfEmpty(0).Max(),
@@ -146,7 +159,7 @@ public sealed class SpaceData
                 TopSpeed = top, Push = top / burn, BurnTicks = burn, QuarterTicks = quarter, SwingRate = rate, SwingGain = rate / ramp,
                 LengthMm = length * 1000, WidthMm = ships.GetInt(r, "width_m") * 1000, SightMm = (p.SightBaseM + p.SightPerPointM * caps.GetInt(c, "detection")) * 1000,
                 RockRoomMm = length * 500 + p.RockMarginM * 1000, OverStoneMm = batteries.All(b => b.Gun == GunKind.Ciws) ? 0 : length * 10 * p.OverStonePercent,
-                HullMilli = Milli.Parse(stats.Get(s, "hull"), stats.Where(s)), ShieldMilli = Milli.Parse(stats.Get(s, "shield_pool"), stats.Where(s)),
+                HullMilli = own ? Milli.Parse(ships.Get(r, "hull"), ships.Where(r)) : Milli.Parse(stats.Get(s, "hull"), stats.Where(s)), OwnHull = own, ShieldMilli = Milli.Parse(stats.Get(s, "shield_pool"), stats.Where(s)),
                 RegenMilli = Milli.Parse(stats.Get(s, "shield_regen_per_s"), stats.Where(s)), DeflectionMilli = Milli.Parse(stats.Get(s, "shield_deflection"), stats.Where(s)),
                 Armoured = ships.Get(r, "armoured").Trim() switch { "on" => true, "off" => false, _ => throw new DataLoadException($"{ships.Where(r)}: 'armoured' must be on or off.") },
                 GlancePercent = ships.GetInt(r, "glance_percent") is >= 0 and < 100 and var glance ? glance : throw new DataLoadException($"{ships.Where(r)}: 'glance_percent' must be 0 to 99."),

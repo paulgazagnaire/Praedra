@@ -19,12 +19,15 @@ public sealed class Yard : SpaceMap
     public override GasLook Gas { get; } = new() { Deep = new(0.0030f, 0.0048f, 0.0095f), Middle = new(0.0085f, 0.0135f, 0.0240f), Bright = new(0.050f, 0.070f, 0.105f), Amount = 0.40f, Open = 0.84f, Banks = 0.7f, Shore = 0.18f, Seed = 33, Low = 150, Fade = 0.0022f, Veils = 0 };
 
     static readonly Vector3 World = new(6000, -64000, 4000); const float Radius = 47000, Reach = 42;
-    ImageTexture _world, _works, _land;
+    ImageTexture _world, _works, _land, _high, _middle, _low;
+    /// <summary>Three sheets of thin night cloud between the yard and its world, all along one wind that runs aslant for whoever looks from any of the four sides. One or two streams of each are in the picture, and wide gaps between them.</summary>
+    static readonly Vector2 Wind = new(0.80f, -0.60f), From = new(-0.67f, -0.74f);
+    static readonly StreamLook High = new(4200, (-15, 1.0f, 0.9f), (-3.2f, 0.7f, 0.8f), (11, 0.9f, 0.9f)) { Seed = 3, Pace = 14, Shadow = 1.1f }, Middle = new(8200, (-31, 2.0f, 1), (-11, 1.7f, 0.9f), (6, 1.3f, 0.9f), (27, 2.0f, 1)) { Seed = 5, Pace = 9 }, Low = new(12500, (-44, 3, 1), (-21, 2.4f, 0.9f), (-3, 1.7f, 0.9f), (18, 2.3f, 0.9f), (42, 3, 1)) { Seed = 8, Pace = 5, Shadow = 2.4f };
     public override void Sky(SpaceSky sky)
     {
         var (far, seen) = SpaceSky.Plain(new Vector3(0.010f, 0.017f, 0.034f), new Vector3(0.016f, 0.011f, 0.020f), 29); sky.Far = far; sky.StarsSeen = seen;
         if (sky.Over != null) sky.Add(new SpacePlanet { Home = true, HomeBright = 0.46f, At = World, Radius = Radius, Day = SpaceWorld.Way(Sun.From, -21), NightLost = 0.6f });
-        _works ??= SpaceWorld.Works(1024, 5); _world ??= Built(1024);
+        _works ??= SpaceWorld.Works(1024, 5); _world ??= Built(1024); _high ??= SpaceStreams.Paint(High, Wind, From); _middle ??= SpaceStreams.Paint(Middle, Wind, From); _low ??= SpaceStreams.Paint(Low, Wind, From);
     }
     /// <summary>The world below: r how densely it is built, g land over sea, b smoke. Kilometres, x to the east, y to the south.</summary>
     static ImageTexture Built(int n)
@@ -87,6 +90,7 @@ public sealed class Yard : SpaceMap
     public override void More(Node3D root, SpaceSeen seen)
     {
         if (seen.Over == null) { var world = SpaceWorld.Under(root, seen, "Maps/yard_world", World, Radius, SpaceWorld.Way(Sun.From, -21)); world.Put("world_map", _world); world.Put("works_map", _works); world.Put("reach", Reach); world.Put("land_map", _land ??= SpaceWorld.Drained(1536, 9, 0.44f, new Vector2(MathF.Sin(Mathf.DegToRad(Sun.From)), -MathF.Cos(Mathf.DegToRad(Sun.From))))); }
+        SpaceStreams.Under(root, seen, Wind, From, (High, _high), (Middle, _middle), (Low, _low));
         SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.6f); SpaceGlow.Cones(root, seen, Floods(seen));
         var f = Shapes.Value; var skin = seen.Dress(Steel.Material()); float P = seen.Wide ? WidePlaces : 1; var runs = new List<(Node3D Node, Transform3D At, float From, float To, float Pace)>(); var arms = new List<(Node3D Node, float Pace, float From)>();
         MeshInstance3D Add(SpaceForm form, Transform3D at, bool shades = true) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = skin, CastShadow = shades ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off }; root.AddChild(n); SpaceGlow.Lamps(n, seen, SpaceGlow.In(form)); return n; }
@@ -97,7 +101,7 @@ public sealed class Yard : SpaceMap
         }
         // the lower levels of the yard, and the cable down to the ground
         var haze = new Vector3(0.0050f, 0.0085f, 0.0165f); foreach (var (w, e, n, deep, size, h) in Lower) SpaceBuilt.Deeper(root, seen, Distant.Value[w], Steel.Material(), haze, 0.80f, 1500, 9000, SpaceBuilt.Under(e * P, n * P, deep, size, h, 0));
-        SpaceBuilt.Below(root, seen, Rope.Value, Steel.Material(), haze, 0.1f, 300, 14000, new Transform3D(seen.Sky, Vector3.Zero)); // it goes where the planet is
+        var down = new Transform3D(seen.Sky, Vector3.Zero); SpaceBuilt.Below(root, seen, Rope.Value[0], Steel.Material(), haze, 0.1f, 300, 14000, down); SpaceBuilt.Deeper(root, seen, Rope.Value[1], Steel.Material(), haze, 0.1f, 300, 14000, down); // it goes where the planet is; from two and a half kilometres on it is ground, and the clouds lie before it
         for (int half = 0; half < 2; half++) { var at = new Transform3D((seen.Sky * new Basis(Vector3.Up, half * Mathf.Pi)).Scaled(Vector3.One * Tiny), Vector3.Zero); SpaceBuilt.Ground(root, seen, Streets.Value[half], Steel.Material(), new Vector3(0.0050f, 0.0085f, 0.0165f), half == 0 ? 0.30f : 0.74f, 8000, 70000, default, Tiny, at); SpaceGlow.Lamps(root, seen, SpaceGlow.In(Streets.Value[half], at), 0.7f); }
         SpaceBuilt.Motes(root, seen, 1500, 7, new Vector3(0.34f, 0.28f, 0.18f), new Vector3(5, 3, -3), (-600, 200), (1.5f, 5));
         // tugs on their rounds, under the ships
@@ -169,11 +173,12 @@ public sealed class Yard : SpaceMap
         }
     });
     /// <summary>The cable from the middle of the yard down to the planet, with its cars.</summary>
-    static readonly System.Lazy<SpaceForm> Rope = new(() => SpaceBuilt.Form(21, k =>
+    static readonly System.Lazy<SpaceForm[]> Rope = new(() => SpaceBuilt.Forms(() => Cable(0, 4), () => Cable(4, 24)));
+    static SpaceForm Cable(int from, int to) => SpaceBuilt.Form(21, k =>
     {
-        var way = new Vector3(0.10f, -1, -0.22f).Normalized(); foreach (int s in new[] { -1, 1 }) foreach (int e in new[] { -1, 1 }) for (int i = 0; i < 24; i++) k.Pipe(new Vector3(s * 34, -100, e * 34) + way * (i * 620), new Vector3(s * 34, -100, e * 34) + way * ((i + 1) * 620), 5, Light, 6, -1, false);
-        for (int i = 1; i < 70; i++) { var at = new Vector3(0, -100, 0) + way * (i * 210); if (i % 3 == 0) k.Block(at, new Vector3(96, 9, 96), Dark); if (i % 7 == 2) { k.Block(at, new Vector3(58, 110, 58), i % 2 == 0 ? Yellow : Bone); k.Lamp(at + new Vector3(0, 60, 34), Vector3.Up, 16, new Color(1, 0.93f, 0.8f), 1); } k.Lamp(at + new Vector3(38, 6, 38), Vector3.Up, 10, i % 3 == 0 ? new Color(1, 0.1f, 0.05f) : new Color(1, 0.93f, 0.8f), 1); }
-    }));
+        var way = new Vector3(0.10f, -1, -0.22f).Normalized(); foreach (int s in new[] { -1, 1 }) foreach (int e in new[] { -1, 1 }) for (int i = from; i < to; i++) k.Pipe(new Vector3(s * 34, -100, e * 34) + way * (i * 620), new Vector3(s * 34, -100, e * 34) + way * ((i + 1) * 620), 5, Light, 6, -1, false);
+        for (int i = 1; i < 70; i++) { if (i * 210 < from * 620 || i * 210 >= to * 620) continue; var at = new Vector3(0, -100, 0) + way * (i * 210); if (i % 3 == 0) k.Block(at, new Vector3(96, 9, 96), Dark); if (i % 7 == 2) { k.Block(at, new Vector3(58, 110, 58), i % 2 == 0 ? Yellow : Bone); k.Lamp(at + new Vector3(0, 60, 34), Vector3.Up, 16, new Color(1, 0.93f, 0.8f), 1); } k.Lamp(at + new Vector3(38, 6, 38), Vector3.Up, 10, i % 3 == 0 ? new Color(1, 0.1f, 0.05f) : new Color(1, 0.93f, 0.8f), 1); }
+    });
     static readonly System.Lazy<SpaceForm> Tug = new(() => SpaceBuilt.Form(22, k => { k.Block(new Vector3(0, 0, 4), new Vector3(16, 12, 26), Yellow); k.Wedge(new Vector3(0, 6, -4), new Vector3(12, 8, 12), new(0.8f, 0.7f), Light); k.Container(new Vector3(0, -20, 6), Vector3.Back, Vector3.Up, new Vector3(27, 27, 82), Bone); k.Lamp(new Vector3(0, 16, -6), Vector3.Up, 9, new Color(1, 0.95f, 0.85f), 1); k.Lamp(new Vector3(0, 4, 20), Vector3.Back, 8, new Color(1, 0.2f, 0.1f), 1); }));
 
     static readonly BodyLook Bits = new() { Dark = new(0.040f, 0.038f, 0.036f), Pale = new(0.24f, 0.21f, 0.17f), Dust = new(0.14f, 0.12f, 0.10f), Dusty = 0.2f, Edge = 0.9f, Bump = 0.5f, Shine = 0.5f };

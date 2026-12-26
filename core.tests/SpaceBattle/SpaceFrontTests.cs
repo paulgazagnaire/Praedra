@@ -85,7 +85,7 @@ public class SpaceFrontTests
     // When they lie still the edge comes for them, also there
     [Theory]
     [InlineData("shallows")]
-    [InlineData("drain")] // between rocks: it goes round them and slows down for them
+    [InlineData("belt")] // between rocks: it goes round them and slows down for them
     public void WhoGoesForwardIsNotCaught(string ground)
     {
         var far = SpaceSpecials.With(p => p with { StartLeastM = 100_000 }); // as far apart as the place has them: a long way without an enemy

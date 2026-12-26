@@ -32,10 +32,10 @@ public sealed class SpaceRecord
     /// <summary>Which start of the scene, see <see cref="SpaceScene.Start"/>; only for whoever reads it: the places themselves are written down.</summary>
     public ulong Start { get; private init; }
     public ulong Dice { get; private init; }
-    /// <summary>One number for all of <see cref="SpaceParams"/>: with other rules it is another battle.</summary>
+    /// <summary>One number for all of <see cref="SpaceParams"/> and for the hulls of its ships: with other rules it is another battle.</summary>
     public ulong Numbers { get; private init; }
     /// <summary>These are the rules it was fought with.</summary>
-    public bool Fits(SpaceData data) => data.Params.Mark == Numbers;
+    public bool Fits(SpaceData data) => data.Mark(Ships.Select(q => q.Class)) == Numbers;
     public ImmutableArray<SpaceStart> Ships { get; private init; }
     public ImmutableArray<SquadronStart> Squadrons { get; private init; }
     /// <summary>For a battle put together from a place and two fleets: Scene is the place, and this is what else <see cref="SpaceScene.Of(SpaceGround, SpaceFleet, SpaceFleet, int, ulong, SpaceData)"/> was told. rule: m7-space-battle §20.5</summary>
@@ -68,7 +68,7 @@ public sealed class SpaceRecord
 
     // ---- the battle writes
 
-    internal static SpaceRecord Of(SpaceBattle b) => new(b.Scene, b.Seed, b.Data.Params.Mark);
+    internal static SpaceRecord Of(SpaceBattle b) => new(b.Scene, b.Seed, b.Data.Mark(b.Scene.Ships.Select(q => q.Class)));
     internal void Ask(int tick, IReadOnlyList<SpaceOrder> orders, IReadOnlyList<SpacePreview?> gave, IReadOnlyList<Hint?> hints)
     {
         var a = new Asked(_at++, tick, orders.Select(o => o with { Shown = null }).ToImmutableArray(), gave.ToImmutableArray(), hints.ToImmutableArray());

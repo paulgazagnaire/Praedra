@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.RegularExpressions;
 using Praedra.Core.Data;
 using Praedra.Core.SpaceBattle;
@@ -367,12 +368,34 @@ public class SpaceFightTests(ITestOutputHelper output)
         }
     }
 
+    // m7-space-battle T523 (order 159): somebody has counted how hard each fight is, and has counted the fight that stands there today; one word says it, and an Easy or a Hard enemy moves the word one step
+    [Fact]
+    public void HowHardAFightIsWasCounted()
+    {
+        var all = SpaceFight.All(Design);
+        foreach (var f in all)
+        {
+            Assert.True(f.CountedFor == f.Print, $"{f.Id} has changed since somebody counted how hard it is. Count it again and write the three numbers it prints into data/design/space-fights.csv: "
+                + $"dotnet run -c Release --project sim -- space admirals --fights {f.Id} --leads simple:normal --battles 96. (Its print today is {f.Print}; when nothing but a name has changed, that is all there is to write.)");
+            Assert.True(DateOnly.TryParseExact(f.CountedOn, "yyyy-MM-dd", out _), $"{f.Id}: counted on '{f.CountedOn}'");
+        }
+        var two = all.First(f => !f.Fleets.IsEmpty);
+        foreach (var (wins, word) in new[] { (100, HowHard.Easy), (71, HowHard.Easy), (70, HowHard.Even), (50, HowHard.Even), (49, HowHard.Hard), (0, HowHard.Hard) })
+        {
+            Assert.Equal((word - 1, word, word + 1), ((two with { Counted = wins }).Against(AdmiralGrade.Easy), (two with { Counted = wins }).Against(AdmiralGrade.Normal), (two with { Counted = wins }).Against(AdmiralGrade.Hard)));
+            Assert.All(new[] { AdmiralGrade.Easy, AdmiralGrade.Normal, AdmiralGrade.Hard }, g => Assert.Equal(word, (all[0] with { Counted = wins }).Against(g))); // five-wasps has one enemy only
+        }
+        // whatever makes it another fight makes it another print; its name, its line and the number of its start do not
+        Assert.All(new[] { two with { Ground = "ice" }, two with { Side = 1 - two.Side }, two with { Attacker = -1 }, two with { Fleets = two.Fleets.Reverse().ToImmutableArray() }, two with { Task = "hold: Moon for 60 s" } }, f => Assert.NotEqual(two.Print, f.Print));
+        Assert.Equal(two.Print, (two with { Name = "Three Lamps", Line = "", Number = 9 }).Print);
+    }
+
     // m7-space-battle T314: a fight for every place, nine for the Hand and three for the Collective, every class and every squadron in one of them at least; no ship has more aboard than it can hold
     [Fact]
     public void TheTwelveFightsShowEverything()
     {
         var all = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).ToArray();
-        Assert.Equal(SpaceGround.All(Design).Select(g => g.Id).Order(StringComparer.Ordinal), all.Select(f => f.Ground).Order(StringComparer.Ordinal));
+        Assert.Equal(SpaceGround.All(Design).Select(g => g.Id).Order(StringComparer.Ordinal), all.Select(f => f.Ground).Distinct().Order(StringComparer.Ordinal)); // the ice has two
         Assert.Equal(3, all.Count(f => f.Side == 1));
         var ships = all.SelectMany(f => f.Fleets).SelectMany(f => f.Ships).ToArray();
         Assert.All(ships, s => Assert.InRange(s.Squadrons.Length, 0, Real[s.Class].Hangar));

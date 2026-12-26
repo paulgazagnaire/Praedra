@@ -289,7 +289,7 @@ public class SpaceGroundTests
     }
 
     // m7-space-battle T208: how far apart two fleets start follows from where the first gun can hit and from the slowest big ship of those who come; never nearer than 7.5 km, with an
-    // Edict 16 km, in the Drain 9.5 km, never further off than the file of the place says, both sides further in by the same; a fleet with a pack of fast scouts starts 1.5 km further off
+    // Edict 16 km, in a place whose file says so (`near`) 9.5 km, never further off than the file of the place says, both sides further in by the same; a fleet with a pack of fast scouts starts 1.5 km further off
     [Fact]
     public void HowFarApartTheyStart()
     {
@@ -304,7 +304,8 @@ public class SpaceGroundTests
         long Hurt(int hits) => Apart(Shallows.For(new SpaceFleet(ImmutableArray.Create(new FleetShip("Decree") { Hits = ImmutableArray.Create(0, 0, 0, hits, 0) }, new FleetShip("Writ"))), SpaceFleet.Parse("Mender+Dodger*2"), 0, Real));
         Assert.InRange(Hurt(0) - Hurt(2) - (Flight.TopSpeed(Real["Decree"], 0) - Flight.TopSpeed(Real["Decree"], 2)) * 700 / 1_000_000, -1, 1);
         Assert.InRange(Hurt(0) - Hurt(4) - (Real["Decree"].TopSpeed - Real["Writ"].TopSpeed) * 700L / 1_000_000, -1, 1);
-        Assert.InRange(Apart(SpaceGround.Load(Design, "drain").For(SpaceFleet.Of("Bond"), SpaceFleet.Of("Barge"), -1, Real)), 9_499, 9_501);
+        var kept = SpaceGround.Load(CsvTable.Parse(File.ReadAllText(Path.Combine(Design, SpaceGround.Folder, "shallows.csv")).TrimEnd() + "\nshallows,near,0,,0,0,9500,,test\n", "test"), "shallows"); // no place has such a row today
+        Assert.InRange(Apart(kept.For(SpaceFleet.Of("Bond"), SpaceFleet.Of("Barge"), -1, Real)), 9_499, 9_501);
         Assert.InRange(At("Edict", "Wasp", -1), 15_999, 16_001);
         foreach (var ground in SpaceGround.All(Design))
             foreach (var g in new[] { ground, ground.Wide })

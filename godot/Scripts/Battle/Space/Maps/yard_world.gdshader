@@ -6,7 +6,7 @@ uniform sampler2D world_map : repeat_disable, filter_linear_mipmap; // r how den
 uniform sampler2D works_map : repeat_enable, filter_linear_mipmap;  // SpaceWorld.Works
 uniform sampler2D land_map : repeat_disable, filter_linear_mipmap; // SpaceWorld.Drained over the same ground: rivers, lakes, light on the slopes
 uniform float reach = 42.0;
-uniform vec3 sodium = vec3(1.0, 0.70, 0.27);
+uniform vec3 sodium = vec3(1.0, 0.76, 0.42);
 uniform vec3 white_light = vec3(0.90, 0.95, 1.0);
 void vertex() { v_dir = world_ray(VERTEX.xy, PROJECTION_MATRIX, INV_VIEW_MATRIX); POSITION = world_place(VERTEX.xy); }
 
@@ -40,12 +40,12 @@ void fragment() {
 		float busy = smoothstep(0.08, 0.85, live), core = smoothstep(0.50, 0.95, live), street = k.r * k.r;
 		vec3 ink = mix(sodium, white_light, smoothstep(0.55, 0.95, k.b * (0.4 + 0.8 * wide.b)) * 0.8);
 		vec3 light = ink * (busy * busy * (0.010 + 0.95 * street + 2.6 * k.g * k.g) + busy * 0.55 * k.g) + white_light * core * (1.9 * k.g * k.g * k.b + 0.05 * k.a * k.b);
-		light += sodium * (0.30 * wide.r * wide.r + 0.8 * wide.g * wide.g) * smoothstep(0.05, 0.4, live);
-		c += light * night * 8.0;
+		light += sodium * (0.10 * wide.r * wide.r + 0.8 * wide.g * wide.g) * smoothstep(0.05, 0.4, live);
+		c += light * night * 4.2; // about half of what a town gives: one sees that somebody lives there, not which street it is
 		// smoke, and clouds with sharp shores: dark blue over the dark, lit from below over the works
 		vec2 blow = vec2(drift * 0.0040, drift * 0.0012); vec4 m = texture(gas_map, p * 0.034 + blow * 0.034 + 0.21), f = texture(grain, p * 0.110 + blow * 0.11 + m.xy * 0.13); float glow = textureLod(world_map, uv, 4.0).r, glow_near = textureLod(world_map, uv, 2.0).r * land;
 		vec4 m2 = texture(gas_map, p * 0.083 + blow * 0.083 + m.yx * 0.10); float thickness = 0.52 * m.x + 0.30 * m2.x + 0.18 * f.r + 0.06 * (m2.z - 0.5);
-		float cover = smoothstep(0.555, 0.640, thickness), thin = 0.35 * smoothstep(0.50, 0.60, thickness), smoke = clamp(w.b * (0.35 + 1.3 * f.r), 0.0, 1.0);
+		float cover = smoothstep(0.580, 0.665, thickness), thin = 0.20 * smoothstep(0.50, 0.60, thickness), smoke = clamp(w.b * (0.35 + 1.3 * f.r), 0.0, 1.0);
 		vec2 to_sun = vec2(day_from.x, day_from.z) * 0.35; float sunward = 0.52 * texture(gas_map, (p + to_sun + blow) * 0.034 + 0.21).x + 0.30 * texture(gas_map, (p + to_sun + blow) * 0.083 + m.yx * 0.10).x + 0.18 * f.r, lift = clamp(0.45 + 5.0 * (thickness - sunward) + 0.5 * (f.r - 0.5), 0.0, 1.0);
 		float noon = smoothstep(0.0, 0.25, nl); c *= 1.0 - 0.62 * noon * smoothstep(0.545, 0.625, sunward); thin *= 1.0 - 0.75 * noon; // by day they throw their shadow on the ground, and the veil between them opens
 		vec3 cloud = mix(vec3(0.0050, 0.0085, 0.0160), vec3(0.020, 0.032, 0.055), lift) + vec3(0.62, 0.66, 0.72) * day * (0.30 + 1.0 * lift) + sodium * glow * glow * (0.13 - 0.09 * lift) * night;
@@ -53,6 +53,7 @@ void fragment() {
 		c = mix(c, fume, smoke * mix(0.80, 0.62, noon)); c = mix(c, cloud, max(cover * 0.95, thin));
 		c += sodium * 0.015 * glow * glow * night; // the air over the works
 		c = mix(c, c * vec3(1.25, 0.86, 0.66) + vec3(0.012, 0.006, 0.006), exp(-pow((nl - 0.03) / 0.07, 2.0)) * 0.7); // the last light
+		c *= 1.0 - 0.46 * noon; // and its day stays under the ships' own light
 		float air = 1.0 - exp(-mix(0.075, 0.046, noon) / slant); c = mix(c, vec3(0.006, 0.011, 0.022) + vec3(0.22, 0.36, 0.60) * smoothstep(-0.16, 0.40, nl) * 1.1 + smog * 0.55 * smoothstep(0.30, 0.04, slant), air);
 		ALBEDO = world_out(mix(halo, c, disc), FRAGCOORD.xy); ALPHA = 1.0;
 	}

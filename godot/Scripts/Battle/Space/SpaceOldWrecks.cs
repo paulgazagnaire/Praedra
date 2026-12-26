@@ -62,6 +62,27 @@ public static class SpaceOldWrecks
         })]) { Look = Bits }).ToArray(); return new Prepared(ends, bits);
     }
 
+    /// <summary>How a part lies in the scene (0 the bow or starboard, 1 the other), the ship's own axes, and where it is cut: on which axis, at how many metres, and which side of that is left.</summary>
+    public static (Transform3D At, bool Aside, float Cut, float Side) Lies(WreckLook w, int h, Vector3 sun)
+    {
+        var k = SpaceShips.Get(w.Class); float cut = w.Aside ? w.Break : -w.Break; // the scene counts metres astern
+        var (at, nose) = h == 0 ? w.One : w.Other; float side = w.Aside ? h == 0 ? 1 : -1 : h == 0 ? -1 : 1, size = w.Aside ? k.Size.X : k.Length, mid = (cut + side * size * 0.5f) * 0.5f; int seed = w.Seed + h;
+        // it rolled as it drifted apart, further than it pitched: seen from above it still has its whole length. One part leans its roof into the sun and the other a little out of it, so that a wreck is never two black shapes
+        var lies = new Basis(Vector3.Up, -Mathf.DegToRad(nose)); float into = lies.X.Dot(sun) > 0 ? -1 : 1, pitch = (SpaceScene.H(seed, 2) - 0.5f) * 0.30f, roll = into * (h == w.Seed % 2 ? 0.10f + 0.24f * SpaceScene.H(seed, 3) : -0.08f - 0.24f * SpaceScene.H(seed, 3)); var turn = lies * Basis.FromEuler(new Vector3(pitch, 0, roll));
+        return (new Transform3D(turn, at - turn * (w.Aside ? new Vector3(mid, 0, 0) : new Vector3(0, 0, mid))), w.Aside, cut, side);
+    }
+
+    /// <summary>The plates of the old wrecks as a shell meets them (<see cref="SpaceScars"/>).</summary>
+    public static IEnumerable<SpaceScars.Thing> Plates(IReadOnlyList<WreckLook> wrecks, Vector3 sun)
+    {
+        foreach (var w in wrecks) for (int h = 0; h < 2; h++)
+            {
+                var (at, aside, cut, side) = Lies(w, h, sun); var skin = SpaceShips.Get(w.Class).Skin; var left = new List<Vector3>();
+                for (int t = 0; t + 2 < skin.Length; t += 3) { var mid = (skin[t] + skin[t + 1] + skin[t + 2]) / 3; if (((aside ? mid.X : mid.Z) - cut) * side < 0) continue; left.Add(at * skin[t]); left.Add(at * skin[t + 1]); left.Add(at * skin[t + 2]); }
+                yield return new(SolidKind.Steel, [.. left]);
+            }
+    }
+
     /// <summary>Where the torn end of a part is, in the scene.</summary>
     static Vector3 Torn(WreckLook w, (Vector3 At, float Nose) part, int h)
     {
@@ -129,16 +150,14 @@ public sealed partial class SpaceScene
 
     void Lay(WreckLook w, (SpaceForm Form, Transform3D At)?[] ends, ShaderMaterial metal)
     {
-        var k = SpaceShips.Get(w.Class); float cut = w.Aside ? w.Break : -w.Break; // the scene counts metres astern
+        var k = SpaceShips.Get(w.Class);
         for (int h = 0; h < 2; h++)
         {
-            var (at, nose) = h == 0 ? w.One : w.Other; float side = w.Aside ? h == 0 ? 1 : -1 : h == 0 ? -1 : 1, size = w.Aside ? k.Size.X : k.Length, mid = (cut + side * size * 0.5f) * 0.5f; int seed = w.Seed + h;
+            var (at, _, cut, side) = SpaceOldWrecks.Lies(w, h, _place.Sun.Way); int seed = w.Seed + h;
             var hull = (ShaderMaterial)k.Hull.Duplicate(); var lit = (ShaderMaterial)k.Lit.Duplicate(); var node = SpaceShips.Spawn(k, hull, lit);
             foreach (var m in new[] { hull, lit }) { m.Put("half_side", side); m.Put("cut", cut / SpaceLook.Unit); m.Put("cut_aside", w.Aside ? 1f : 0f); m.Put("engines_on", 0f); m.Put("grey_as", NoSide); } lit.Put("power", 0f);
             hull.Put("glow_edge", 0f); hull.Put("burnt", 0.72f + 0.20f * H(seed, 1)); hull.Put("frost", 1f); hull.Put("scars", _scars); hull.Put("scar_n", 0);
-            // it rolled as it drifted apart, further than it pitched: seen from above it still has its whole length. One part leans its roof into the sun and the other a little out of it, so that a wreck is never two black shapes
-            var lies = new Basis(Vector3.Up, -Mathf.DegToRad(nose)); float into = lies.X.Dot(_place.Sun.Way) > 0 ? -1 : 1, pitch = (H(seed, 2) - 0.5f) * 0.30f, roll = into * (h == w.Seed % 2 ? 0.10f + 0.24f * H(seed, 3) : -0.08f - 0.24f * H(seed, 3)); var turn = lies * Basis.FromEuler(new Vector3(pitch, 0, roll));
-            node.Transform = new Transform3D(turn, at - turn * (w.Aside ? new Vector3(mid, 0, 0) : new Vector3(0, 0, mid)));
+            node.Transform = at;
             if (ends[h] is var (form, place)) node.AddChild(new MeshInstance3D { Mesh = form.Mesh, Transform = place, MaterialOverride = metal, VisibilityRangeEnd = 26000 }); // from further off it is a dark end
             _oldRoot.AddChild(node); _old.Add(new OldPart(node, hull, lit, k.Hand));
         }

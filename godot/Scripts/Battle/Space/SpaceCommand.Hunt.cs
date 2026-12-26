@@ -21,13 +21,13 @@ public partial class SpaceCommand
     }
     void KeepMarks() { foreach (var m in _view.Marks) _marked[m.Id] = (Place(m.Motion), m.Class.LengthMm / 2000f, _real); }
 
-    /// <summary>The chosen ships that can shoot go after it, together, at the pace of the slowest; null: none of them can, so they only go there.</summary>
-    Rules.SpaceOrder[] HuntOrders(int lost, Rules.AttackManner? how = null) { var those = _chosen.Where(i => _view.Ship(i)?.Class.LongReachMm > 0).ToArray(); return those.Length == 0 ? null : [.. Rules.SpaceBattle.Hunt(_view, those, lost, i => how ?? MannerOf(i))]; }
+    /// <summary>The chosen ships that can shoot go after it, together, at the pace of the slowest, and small ones cover the biggest of them (order 165); null: none of them can, so they only go there.</summary>
+    Rules.SpaceOrder[] HuntOrders(int lost, Rules.AttackManner? how = null) { var those = _chosen.Where(i => _view.Ship(i)?.Class.LongReachMm > 0).ToArray(); return those.Length == 0 ? null : [.. Rules.SpaceBattle.HuntTogether(_view, those, lost, i => how ?? MannerOf(i))]; }
 
     /// <summary>At the pointer: "Hunt the Ark", and how long the way is.</summary>
     (string, string, bool)? OnMark(int lost, string takes)
     {
-        if (_view.Ship(lost) is { } seen) return OnFoe(seen); string name = _log.Ships[lost].Class; if (HuntOrders(lost) == null) return ("Move", takes, false); return (_chosen.All(c => Hunts(c) == lost) ? $"Hunting the {name}" : $"Hunt the {name}", takes, false);
+        if (_view.Ship(lost) is { } seen) return OnFoe(seen); string name = _log.Ships[lost].Class; if (HuntOrders(lost) == null) return ("Move", takes, false); return (_chosen.All(c => Hunts(c) == lost || OrderOf(c)?.Until == lost) ? $"Hunting the {name}" : $"Hunt the {name}", takes, false);
     }
     /// <summary>The enemy out of sight that this ship is after, -1: none.</summary>
     int Hunts(int ship) => OrderOf(ship) is { } o && o.Target >= 0 && (o.Kind == Rules.SpaceOrderKind.Attack || o.HuntsOn) && _view.Ship(o.Target) == null ? o.Target : -1;
