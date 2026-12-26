@@ -84,9 +84,10 @@ public sealed partial class SpacePane : Control
                 case What.Words: DrawString(Ui.WinFace, ((p.At.Position + new Vector2(0, p.Wide == Letters ? 15 : 27)) * _points).Round() / _points, /* on whole pixels of the screen, or the last row of the letters is cut off */ p.Text, HorizontalAlignment.Left, -1, (int)p.Wide, p.Ink); break;
                 case What.Picture: DrawTextureRect((Texture2D)p.Of, p.From > 0 ? new Rect2(p.At.Position, new Vector2(-p.At.Size.X, p.At.Size.Y)) : p.At, false, p.Ink); break;
                 case What.Line: DrawLine(p.At.Position, p.At.End, p.Ink, p.Wide); break;
-                case What.Arc: { int n = Math.Max(4, (int)(Math.Abs(p.To - p.From) / 4)); var line = new Vector2[n + 1]; for (int i = 0; i <= n; i++) line[i] = On1(p, i / (float)n); DrawPolyline(line, p.Ink, p.Wide, true); break; }
-                case What.Dots: { float far = 0; var at = On1(p, 0); DrawRect(new Rect2((at - Vector2.One).Round(), Vector2.One * 2), p.Ink); for (int i = 1; i <= 200; i++) { var next = On1(p, i / 200f); far += next.DistanceTo(at); at = next; if (far < p.Wide) continue; far = 0; DrawRect(new Rect2((at - Vector2.One).Round(), Vector2.One * 2), p.Ink); } break; }
+                case What.Arc: { int n = Math.Max(4, (int)(Math.Abs(p.To - p.From) / 4)); var line = new Vector2[n + 1]; for (int i = 0; i <= n; i++) line[i] = On1(p, i / (float)n); DrawPolyline(line, p.Ink, Math.Max(p.Wide, 1 / _points), true); break; } // never thinner than a pixel of the screen
+                case What.Dots: { float far = 0; var at = On1(p, 0); DrawRect(Dot(at), p.Ink); for (int i = 1; i <= 200; i++) { var next = On1(p, i / 200f); far += next.DistanceTo(at); at = next; if (far < p.Wide) continue; far = 0; DrawRect(Dot(at), p.Ink); } break; }
             }
+        Rect2 Dot(Vector2 at) => new(((at - Vector2.One * 0.5f) * _points).Round() / _points, Vector2.One);
         static Vector2 On1(in Piece p, float share) { float a = Mathf.DegToRad(Mathf.Lerp(p.From, p.To, share)); return p.At.Position + new Vector2(MathF.Cos(a), MathF.Sin(a)) * p.At.Size; }
     }
 

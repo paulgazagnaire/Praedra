@@ -5,7 +5,7 @@ using Godot;
 namespace PraedraViewer.Battle.Space;
 
 /// <summary>
-/// A place whose whole sky is a picture of its own: a nebula, a storm, a black hole, a world at night. Its pictures are painted beside the window while the battle loads (<see cref="Paint"/>) and laid behind everything as one
+/// A place whose whole sky is a picture of its own: a nebula, a storm, a world at night. Its pictures are painted beside the window while the battle loads (<see cref="Paint"/>) and laid behind everything as one
 /// full-screen shader (<see cref="Whole"/>), which looks them up in layers at depths of their own, so that they slide under the field (Maps/sky_common.gdshaderinc).
 /// </summary>
 public abstract class SkyPlace : SpaceMap
