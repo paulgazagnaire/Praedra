@@ -31,7 +31,7 @@ public static class CharterDust
         return SpaceWorld.Paint(n, (x, y) =>
         {
             float u = (x * 2 - 1) * Reach, v = (y * 2 - 1) * Reach, rim = SpaceNoise.Step(Reach, Reach * 0.86f, Math.Max(Math.Abs(u), Math.Abs(v)));
-            float way = v + 30 * Wave(u / 74, v / 120, 0) + 9 * Wave(u / 27, v / 24, 5); // they swing together, so none crosses its neighbour
+            float way = v + 30 * Wave(u / 74, v / 120, 0) + 5 * Wave(u / 34, v / 60, 5); // they swing together, so none crosses its neighbour
             float off = -Ahead, left = -Ahead, thick = 0, deep = -999, next = -999; for (int i = 0; i < streams.Length; i++)
             {
                 var (at, broad) = streams[i]; float here = way - at, rest = broad * (1 + 0.9f * Wave(u / 31, i * 7.3f, 9)) - here, inside = Math.Min(here, rest); if (inside <= deep) { next = Math.Max(next, inside); continue; }
