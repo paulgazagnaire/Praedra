@@ -107,6 +107,9 @@ public partial class SpaceCommand
     /// <summary>A line that stood here has gone within the last second, or another one took its place a moment ago: a click was meant for that one.</summary>
     bool JustGone(Vector2 p) { float ago = _wentAway.Where(g => g.Box.HasPoint(p)).Select(g => _real - g.At).DefaultIfEmpty(9).Min(); return ago < (_newsRows.Any(r => r.Box.HasPoint(p)) || EdgeAt(p) >= 0 ? 0.35f : 1); /* the mark of a ship can take its place: then that is meant, and soon */ }
 
+    /// <summary>For the checks: a click here would be dropped, it could still be meant for the line of news that has just gone.</summary>
+    internal bool TooSoon(Vector2 p) => JustGone(p);
+
     /// <summary>In every picture, before anything is put beside the lines: which of them stand, and where.</summary>
     void LayNews()
     {
