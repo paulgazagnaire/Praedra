@@ -111,7 +111,7 @@ internal sealed partial class SandTable
             foreach (var b in _kinds[a].Class.Batteries)
             {
                 if ((int)b.Arc != arc || b.ReachMm < reach) continue;
-                var w = _data.Weapon(b.Gun); long v = SpaceDamage.Dialled(_data, b.Shells * SpaceDamage.Worth(w, b.ShotMilli, target.Class, target.ShieldUp) * 10 / b.ReloadTicks);
+                var w = _data.Weapon(b.Gun); long v = SpaceDamage.Dialled(_data, b.Shells * SpaceDamage.Worth(w, b.ShotMilli, target.Class, target.ShieldUp) * 10 / b.ReloadTicks, b.Gun is GunKind.Heavy or GunKind.Pulse ? b.Gun : GunKind.Ciws);
                 if (b.Gun == GunKind.Heavy) _heavy[at] += (int)v; else if (b.Gun == GunKind.Pulse) _pulse[at] += (int)v; else _fire[at] += (int)(v * w.HitMilli[(int)target.Class.Size] / 1000);
             }
         }
@@ -605,6 +605,6 @@ internal sealed partial class SandTable
     {
         long sum = 0;
         foreach (var b in _kinds[kind].Class.Batteries) if (b.Gun == GunKind.Ciws && (int)b.Arc == arc) sum += b.Shells * b.ShotMilli * 10 / b.ReloadTicks / 3; // about a third of them hit engines
-        return (int)SpaceDamage.Dialled(_data, sum);
+        return (int)SpaceDamage.Dialled(_data, sum, GunKind.Ciws);
     }
 }

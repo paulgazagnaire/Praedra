@@ -15,9 +15,11 @@ internal static class SpaceFights
     /// <summary>The numbers of the data file, some of them changed. A side that can hurt nobody has not lost here (§15.3), so that one ship can be looked at for as long as it takes. Where no shield can fall no small ship waits for that (§19.6).</summary>
     public static SpaceData With(Func<SpaceParams, SpaceParams> change)
     {
-        var p = change(Numbers with { HelplessTicks = 0 });
+        var p = Dialled(change(Numbers with { HelplessTicks = 0 }));
         return SpaceData.Load(Data, p.Guns && p.DamagePercent > 0 ? p : p with { GoInShieldPercent = 100 });
     }
+    /// <summary>A test that turns all guns up or down means the shells as well, unless it says otherwise.</summary>
+    public static SpaceParams Dialled(SpaceParams p) => p.DamagePercent == Numbers.DamagePercent || p.ShellDamagePercent != Numbers.ShellDamagePercent ? p : p with { ShellDamagePercent = p.DamagePercent };
     /// <summary>Everybody sees everybody.</summary>
     public static readonly SpaceData Clear = With(p => p with { Fog = false });
     /// <summary>And every gun does all of its damage: for tests that weigh a single hit, or time a weapon by what it takes away. How much of it counts in a battle is `DamagePercent` (T520). rule: m7-space-battle §12.6</summary>

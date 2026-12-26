@@ -22,6 +22,9 @@ internal struct TurretState
     public int FiredAt;
     public int Aim;             // where on the hull of its target it aims, thousandths of the length ahead of the middle, as long as it stays on that target. rule: m7-space-battle §12.15
     public int WaitsSince;      // it is ready, and a friend stands in its line, since this tick; -1 = no. rule: m7-space-battle §11.9
+    public bool Laid;           // the two draws for its next turn are made: how far it misjudges the target's speed, hundredths, and how far beside its aim it points, units of angle. It keeps them until it has fired. rule: m7-space-battle §12.15
+    public int Judged;
+    public long Beside;
     public static readonly TurretState Idle = new() { Target = -1, For = -1, FiredAt = -1, WaitsSince = -1 };
 }
 
