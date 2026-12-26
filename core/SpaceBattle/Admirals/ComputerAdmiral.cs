@@ -69,7 +69,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (Plan == AdmiralPlan.Raid) return _orders.Concat((_raid ??= new RaidEnemy(_side)).Think(v)).ToArray(); // rule: m7-space-battle §19.7
         if (_stage == Stage.Fight) Ponder();
         _orders.RemoveAll(o => TooLate(v, o));
-        _wings.Think(v, _orders);
+        if (_d.Wings) _wings.Think(v, _orders);
         return _orders.ToArray();
     }
 
@@ -96,6 +96,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         Hunt();
         Shelter();
         Slip();
+        Cover();
         Stand();
         Fields();
         HoldBack();
@@ -130,6 +131,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     {
         if (Prey && _p.Seen.Count > 0) return true;
         if (Goal == null && Strong() && _p.Seen.Exists(f => !f.Class.Small)) return true; // the stronger side waits for nothing: straight in, together. rule: m7-space-battle §30.4 (board order 130)
+        if (_stage == Stage.Approach && Springs() is { } now) return now;
         bool onlySmall = _p.Seen.All(f => f.Class.Small);
         foreach (var f in _p.Seen)
         {
@@ -162,7 +164,12 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
 
     private void Give(SpaceOrder o)
     {
-        if (_p.Mine(o.Ship) is { } s) o = WithBeam(s, o);
+        if (_p.Mine(o.Ship) is { } s)
+        {
+            if (s.Order?.Kind == SpaceOrderKind.Retreat && o.Kind is (SpaceOrderKind.Move or SpaceOrderKind.Attack or SpaceOrderKind.Escort)) return; // whoever goes home goes home: only Stop calls it back
+            o = WithBeam(s, o);
+        }
+        _orders.RemoveAll(x => x.Ship == o.Ship && x.Kind is (SpaceOrderKind.Move or SpaceOrderKind.Attack or SpaceOrderKind.Escort or SpaceOrderKind.Stop)); // one errand at a time: the last one counts
         _orders.Add(o); _toldAt[o.Ship] = _p.Tick;
     }
 

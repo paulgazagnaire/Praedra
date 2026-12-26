@@ -50,8 +50,10 @@ public sealed class WingHead
             // squadrons that wait for the shield by themselves are told as soon as our guns have begun on it, and are never called back from it. rule: m7-space-battle §14.7, §14.10
             bool wait = v.Data.Params.WingGoInPercent < 100;
             int open = wait ? BegunPercent : OpenPercent, shut = wait ? 100 : ShutPercent;
-            var prey = armed.Count == 0 ? null : enemies.Where(e => (!e.Class.Small || !any) && (e.Shield * 100 <= (long)(e.Id == now ? shut : open) * e.Class.ShieldMilli) && (e.Id == now || Far(at, e.Motion) <= (Lies(e) ? FarStrikeMm : StrikeMm)))
-                .OrderByDescending(e => e.Id == now).ThenByDescending(e => e.Class.Cost).ThenBy(e => e.Id).FirstOrDefault();
+            // whoever nobody covers comes first, wherever it is: their shield does not count and nobody shoots at them there. rule: m7-space-battle §14.10, §14.16
+            var bare = enemies.Where(e => e.Uncovered).OrderByDescending(e => e.Id == now).ThenByDescending(e => e.Class.Cost).ThenBy(e => e.Id).FirstOrDefault();
+            var prey = bare ?? (armed.Count == 0 ? null : enemies.Where(e => (!e.Class.Small || !any) && (e.Shield * 100 <= (long)(e.Id == now ? shut : open) * e.Class.ShieldMilli) && (e.Id == now || Far(at, e.Motion) <= (Lies(e) ? FarStrikeMm : StrikeMm)))
+                .OrderByDescending(e => e.Id == now).ThenByDescending(e => e.Class.Cost).ThenBy(e => e.Id).FirstOrDefault());
             foreach (var f in bombers)
             {
                 if (f.Torpedoes == 0 && f.Motion != null) { if (v.Data.Params.DockRearms && f.Order?.Kind != SpaceOrderKind.Recall && Haven(f, ships, own)) orders.Add(SpaceOrder.Recall(f.Id)); continue; }
@@ -71,6 +73,10 @@ public sealed class WingHead
                 else if (alarm) { if (f.Order is not { Kind: SpaceOrderKind.Escort } g || g.Target != big!.Id) orders.Add(SpaceOrder.Escort(f.Id, big!.Id)); }
                 else if (f.Motion != null && f.Order is { Kind: SpaceOrderKind.Attack } and { } on && enemies.Any(e => e.Id == on.Target)) Home(f);
             }
+
+            // squadrons of a planet without a ship of theirs see nobody: they fly to where the nearest enemy was seen last. rule: m7-campaign-battles §Who stands where
+            if (ships.Count == 0 && wing[0].Carrier < 0 && enemies.Count == 0 && v.Marks.MinBy(m => (Far(at, m.Motion), m.Id)) is { } last)
+                foreach (var f in wing.Where(f => f.Motion != null && (f.Order is not { Kind: SpaceOrderKind.Move, Points: [var to] } || to != (last.Motion.Xmm, last.Motion.Ymm)))) orders.Add(SpaceOrder.Move(f.Id, (last.Motion.Xmm, last.Motion.Ymm)));
 
             // back to the ship it belongs to, or to the biggest one
             void Home(FighterView f)

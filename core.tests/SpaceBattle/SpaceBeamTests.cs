@@ -10,8 +10,9 @@ namespace Praedra.Core.Tests.SpaceBattle;
 /// <summary>The hold beam of the Edict and the Barricade. rule: m7-space-battle §22 (77-ground-and-specials part C)</summary>
 public class SpaceBeamTests
 {
-    private static readonly SpaceData Foggy = SpaceSpecials.With(p => p with { Guns = false });
-    private static readonly SpaceData Seen = SpaceSpecials.With(p => p with { Guns = false, Fog = false });
+    // whoever is held is dragged in, however far its guns reach; at arm's length: T288, T289
+    private static readonly SpaceData Foggy = SpaceSpecials.With(p => p with { Guns = false, BeamArmM = 0 });
+    private static readonly SpaceData Seen = SpaceSpecials.With(p => p with { Guns = false, Fog = false, BeamArmM = 0 });
     private static readonly int Hold = Seen.Params.BeamHoldTicks;
 
     private static SB Of(SpaceData data, params SpaceStart[] ships) => Fight(data, 1, Empty, ships);
@@ -153,6 +154,57 @@ public class SpaceBeamTests
         Assert.InRange(told, 111, 125);
         Assert.True(held > 100, $"held {held}");
         Assert.Equal(ShipFate.OnField, b.Ships[2].Fate);
+    }
+
+    // m7-space-battle T288: a Mandate's guns reach 3.3 km and a Barricade's 4.7: its beam holds the Mandate 250 m beyond that reach, pulled there from further off and pushed there from nearer, and from then on the Mandate
+    // fires no big gun at it, and it does. A Shiv reaches further than any beam, and whoever wants to leave is not held at arm's length: those are dragged in to 1 km as before
+    [Theory]
+    [InlineData("Barricade", "Mandate", 4300, false)]
+    [InlineData("Barricade", "Mandate", 2600, false)]
+    [InlineData("Barricade", "Mandate", 3000, true)]
+    [InlineData("Edict", "Shiv", 3800, false)]
+    public void ItHoldsAtArmsLength(string who, string whom, int metres, bool leaves)
+    {
+        var data = SpaceSpecials.With(p => p with { Fog = false, DamagePercent = 1 });
+        var b = Of(data, At(who, 0, -1000, 0), At(whom, 0, -1000 + metres + (data[who].LengthMm + data[whom].LengthMm) / 2 / (int)M, 180));
+        long arm = SB.Arm(data[who], data[whom], data.Params);
+        Assert.Equal(whom == "Shiv" ? 0 : data[whom].LongReachMm + 250 * M, arm);
+        b.Submit(SpaceOrder.Hold(0, 1));
+        b.Submit(leaves ? SpaceOrder.Retreat(1) : SpaceOrder.Attack(1, 0));
+        Steps(b, 1300);
+        Assert.Equal(0, b.Ships[1].CaughtBy);
+        b.DrainEvents();
+        for (int k = 0; k < 600; k++)
+        {
+            b.Step();
+            Assert.InRange(Gap(b, 0, 1), arm > 0 && !leaves ? arm - 249 * M : 300 * M, arm > 0 && !leaves ? arm + 210 * M : 1100 * M);
+        }
+        var big = b.DrainEvents().OfType<TurnFired>().Where(e => e.Gun == GunKind.Heavy).ToList();
+        Assert.Contains(big, e => e.Ship == 0);
+        Assert.Equal(arm > 0 && !leaves, !big.Exists(e => e.Ship == 1));
+    }
+
+    // m7-space-battle T289: in a fight the computer takes hold of whom it outreaches (a Barricade of a Mandate, an Edict of a Rake), and never of a Homeward, whose guns reach nearly as far as its beam: that one it only shoots at
+    [Theory]
+    [InlineData("Barricade", "Mandate", true)]
+    [InlineData("Edict", "Rake", true)]
+    [InlineData("Edict", "Homeward", false)]
+    public void TheComputerHoldsWhomItOutreaches(string who, string whom, bool holds)
+    {
+        var data = SpaceSpecials.With(p => p with { Fog = false, DamagePercent = 1 });
+        var b = Of(data, At(who, 0, -1000, 0), At(whom, 0, 3800, 180));
+        var admiral = new ComputerAdmiral(b.Ships[0].Side, AdmiralGrade.Normal, 1);
+        b.Submit(SpaceOrder.Stop(1));
+        int caught = 0, attacks = 0;
+        for (int k = 0; k < 600; k++)
+        {
+            b.Step();
+            foreach (var o in admiral.Think(b.View(b.Ships[0].Side))) b.Submit(o);
+            if (b.Ships[1].CaughtBy == 0) caught++;
+            if (b.Ships[0].CurrentOrder is { Kind: SpaceOrderKind.Attack } a) { attacks++; Assert.Equal(holds ? AttackManner.Hold : AttackManner.Close, a.Manner); }
+        }
+        Assert.True(attacks > 200, $"{attacks}");
+        Assert.True(holds ? caught > 100 : caught == 0, $"{caught}");
     }
 
     /// <summary>The rock lies between the two places; the first pair is beside it.</summary>

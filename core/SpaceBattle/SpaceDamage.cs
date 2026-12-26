@@ -20,17 +20,20 @@ public static class SpaceDamage
     /// <summary>Shells that are left after weapon hits. rule: m7-space-battle §11.6</summary>
     public static int ShellsLeft(int shells, int weaponHits) => weaponHits >= Broken ? 0 : shells * (Broken - weaponHits) / Broken;
 
+    /// <summary>The plates of the biggest ship turn some of these shells away: heavy and pulse, never a torpedo. rule: m7-space-battle §12.11</summary>
+    public static bool CanGlance(SpaceWeapon w, SpaceClass target) => target.GlancePercent > 0 && w.Gun is (GunKind.Heavy or GunKind.Pulse);
+
     /// <summary>Hull in thousandths of the full hull.</summary>
     public static long HullRatio(long hull, SpaceClass c) => c.HullMilli <= 0 ? 0 : Math.Max(0, hull) * Milli.One / c.HullMilli;
 
     /// <summary>
     /// What one shell does to the layer it meets first, before the hull ratio; 0 when it cannot hurt: CIWS on a shield or on armour, or no more than the deflection.
-    /// At the bare engines of an armoured ship CIWS does its damage to them. rule: m7-space-battle §12.6, §12.10
+    /// At the bare engines of an armoured ship CIWS does its damage to them. What glances off an Edict is counted in, unless it comes from behind. rule: m7-space-battle §12.6, §12.10, §12.11
     /// </summary>
     public static long Worth(SpaceWeapon w, long shotMilli, SpaceClass target, bool shieldUp, bool atEngines = false)
     {
         if (target.Fighter != null) return shotMilli * w.VsFighter / Milli.One;
-        if (!shieldUp) return w.Light && target.Armoured && !atEngines ? 0 : shotMilli * w.Vs(target) / Milli.One;
+        if (!shieldUp) return w.Light && target.Armoured && !atEngines ? 0 : shotMilli * w.Vs(target) / Milli.One * (CanGlance(w, target) && !atEngines ? 100 - target.GlancePercent : 100) / 100;
         if (w.Light) return 0;
         long x = shotMilli * w.VsShield / Milli.One;
         return x <= target.DeflectionMilli ? 0 : x;

@@ -81,6 +81,7 @@ public sealed partial class SpaceBattle
             if (!aboard) { m.VX = SpaceMath.Scale(v, SpaceMath.Sin(m.H)); m.VY = SpaceMath.Scale(v, SpaceMath.Cos(m.H)); }
             all[i] = Whole(scene.Ships.Length + i, c, m);
             all[i].Squadron = new SquadronState { Carrier = q.Carrier, State = aboard ? FighterState.Aboard : FighterState.Flying, Torpedoes = kind.Torpedoes };
+            all[i].InDeep = all[i].Gone = aboard && (scene.Ships[q.Carrier].Waits || scene.MostSquadrons > 0 && all.Take(i).Count(f => !f.Gone && f.Side == c.Side) >= scene.MostSquadrons);
         }
         return all;
     }
@@ -218,6 +219,7 @@ public sealed partial class SpaceBattle
             _longFriends[side] = _danger[side].Count;
             foreach (var s in _ships) if (!s.Gone && s.Side != side && s.Class.CiwsReachMm > 0 && Seen(side, s)) _danger[side].Add(new Circle(s.M.Xmm, s.M.Ymm, s.Class.CiwsReachMm + s.Class.LengthMm / 2 + DangerSpareMm));
         }
+        _safe.Clear();
         // all from the same picture
         var next = new Motion[_fighters.Length];
         for (int i = 0; i < next.Length; i++) if (_fighters[i].Out) next[i] = Steer(_fighters[i], hulls);
@@ -374,25 +376,44 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>
-    /// The place beside a friend that lies furthest from the enemies whose CIWS reaches the ring round it; null when none does. Who only guards a ship does not fly through
-    /// the fire of those that hunt it. rule: m7-space-battle §14.6
+    /// Where squadrons that guard a friend, or wait beside it, circle while CIWS comes near the ring round it: the place that is out of the reach of all of it, near to them and near to their
+    /// friend; null when there is no such enemy. They do not fly through the fire of those that hunt their friend. rule: m7-space-battle §14.6
     /// </summary>
-    private (long X, long Y)? SafeSide(SpaceShip f, SpaceShip friend)
+    private (long X, long Y)? SafeSide(SpaceShip f, SpaceShip friend) => _safe.TryGetValue(friend.Id, out var known) ? known : _safe[friend.Id] = FindSafeSide(f, friend); // the same for all of them in one tick
+    private readonly Dictionary<int, (long X, long Y)?> _safe = new();
+
+    private (long X, long Y)? FindSafeSide(SpaceShip f, SpaceShip friend)
     {
-        long ring = Data.Params.DefendRingM * 1000L, dx = 0, dy = 0;
-        bool any = false;
-        foreach (var e in _ships)
+        long ring = friend.Class.LengthMm > BigHullMm ? BigRingMm : Data.Params.DefendRingM * 1000L, circle = Data.Params.FighterRingM * 1000L;
+        var near = _ships.Where(e => e.Side != f.Side && !e.Gone && e.Class.CiwsReachMm > 0 && Seen(f.Side, e) && Apart(e.M, friend.M) <= ring + e.Class.CiwsReachMm + friend.Class.LengthMm / 2 + EarlyMm).ToList();
+        if (near.Count == 0) return null;
+        var first = _fighters.FirstOrDefault(q => q.Out && q.Side == f.Side && q.Squadron!.Prey < 0 && Guards(q) == friend) ?? f; // all of them go to the same place
+        // where it is now, and where it will be when they have flown once round
+        bool Reaches(SpaceShip e, int soon, long x, long y) => SpaceMath.Length(e.M.Xmm + e.M.VX * soon / 1000 - x, e.M.Ymm + e.M.VY * soon / 1000 - y) < e.Class.CiwsReachMm + e.Class.LengthMm / 2 + circle + OutSpareMm;
+        (long X, long Y)? best = null;
+        long least = long.MaxValue;
+        for (int at = 0; at < SpaceMath.Turn; at += OutDegrees * SpaceMath.Degree)
         {
-            if (e.Side == f.Side || e.Gone || e.Class.CiwsReachMm == 0 || !Seen(f.Side, e) || Apart(e.M, friend.M) > ring + e.Class.CiwsReachMm + friend.Class.LengthMm / 2) continue;
-            int at = SpaceMath.Direction(e.M.Xmm - friend.M.Xmm, e.M.Ymm - friend.M.Ymm);
-            dx -= SpaceMath.Scale(ring, SpaceMath.Sin(at)); dy -= SpaceMath.Scale(ring, SpaceMath.Cos(at));
-            any = true;
+            var (sin, cos) = (SpaceMath.Sin(at), SpaceMath.Cos(at));
+            for (long far = DefendOutMm(circle); far <= MostOutMm; far += OutStepMm)
+            {
+                long x = friend.M.Xmm + SpaceMath.Scale(far, sin), y = friend.M.Ymm + SpaceMath.Scale(far, cos);
+                if (SpaceMath.Length(x, y) > Scene.RadiusMm - circle) break; // the field ends there
+                if (near.Any(e => Reaches(e, 0, x, y) || Reaches(e, OnceRoundTicks, x, y))) continue;
+                long costs = SpaceMath.Length(first.M.Xmm - x, first.M.Ymm - y) + far / 4;
+                if (costs < least) { least = costs; best = (x, y); }
+            }
         }
-        if (!any) return null;
-        int away = dx == 0 && dy == 0 ? friend.M.H : SpaceMath.Direction(dx, dy);
-        long far = ring + Data.Params.FighterRingM * 1000L;
-        return (friend.M.Xmm + SpaceMath.Scale(far, SpaceMath.Sin(away)), friend.M.Ymm + SpaceMath.Scale(far, SpaceMath.Cos(away)));
+        if (best != null) return best;
+        // no place is out of reach: the side that lies furthest from the nearest of them
+        var worst = near.MinBy(e => Apart(e.M, friend.M))!;
+        int away = SpaceMath.Direction(friend.M.Xmm - worst.M.Xmm, friend.M.Ymm - worst.M.Ymm);
+        return (friend.M.Xmm + SpaceMath.Scale(DefendOutMm(circle), SpaceMath.Sin(away)), friend.M.Ymm + SpaceMath.Scale(DefendOutMm(circle), SpaceMath.Cos(away)));
     }
+    private long DefendOutMm(long circle) => Data.Params.DefendRingM * 1000L + circle;
+    private const int OutDegrees = 15, OnceRoundTicks = 100;
+    // they leave in time: a Wasp flies so far while a squadron gets to another side. rule: m7-space-battle §14.6
+    private const long OutStepMm = 200_000, MostOutMm = 5_000_000, OutSpareMm = 500_000, EarlyMm = 2_000_000;
 
     private List<SpaceShip> Fellows(SpaceShip f, Func<SpaceShip, bool> with) => _fighters.Where(q => q.Out && q.Side == f.Side && with(q)).ToList();
 
@@ -442,7 +463,7 @@ public sealed partial class SpaceBattle
         var w = f.Squadron!;
         if (w.Run == Run.In || w.Now) return w.Holds = false;
         long full = t.Class.ShieldMilli;
-        bool holds = full > 0 && t.Shield * 100 > full * (w.Holds || w.Run == Run.To ? Data.Params.WingGoInPercent : Data.Params.WingTurnBackPercent);
+        bool holds = full > 0 && ShieldAgainst(f, t, f.Side) * 100 > full * (w.Holds || w.Run == Run.To ? Data.Params.WingGoInPercent : Data.Params.WingTurnBackPercent);
         if (holds) { w.Run = Run.To; w.From = -1; }
         else if (w.Holds || f.Class.Fighter!.Bomber) w.Prey = -1;
         return w.Holds = holds;
@@ -526,6 +547,7 @@ public sealed partial class SpaceBattle
     /// <summary>The carrier is gone: those aboard are lost with it. rule: m7-space-battle §14.3</summary>
     private void LoseHangar(SpaceShip s)
     {
+        WithItsHangar(s);
         foreach (var f in _fighters)
             if (!f.Gone && f.Squadron!.Carrier == s.Id && f.Squadron.Home) { f.LastBy = s.LastBy; Die(f); }
     }
@@ -562,10 +584,11 @@ public sealed partial class SpaceBattle
         var list = new List<StrikeView>();
         if (target < 0 || target >= _units.Length || _units[target].Gone) return list;
         var t = _units[target];
+        long shield = all.Any() ? ShieldAgainst(all.First().First(), t, all.First().First().Side) : 0;
         foreach (var g in all)
         {
             var c = g.First().Class;
-            bool shoots = c.Batteries.Any(b => SpaceDamage.Worth(Data.Weapon(b.Gun), b.ShotMilli, t.Class, t.Shield > 0) > 0), torpedoes = t.Squadron == null && g.Any(f => f.Squadron!.Torpedoes > 0), up = t.Shield > 0;
+            bool shoots = c.Batteries.Any(b => SpaceDamage.Worth(Data.Weapon(b.Gun), b.ShotMilli, t.Class, shield > 0) > 0), torpedoes = t.Squadron == null && g.Any(f => f.Squadron!.Torpedoes > 0), up = shield > 0;
             list.Add(new StrikeView(c.Name, g.Count(), shoots, t.Squadron == null && up, torpedoes && !up, t.Squadron == null && c.Fighter!.Bomber && !torpedoes, !shoots, Lives(c, t.Class)));
         }
         return list;
