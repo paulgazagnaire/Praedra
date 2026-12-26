@@ -110,6 +110,7 @@ public partial class SpaceScene
     /// in the target pictures, because its length is what shows how fast the ship goes.</summary>
     void Wake(SpaceShip s, float t)
     {
+        if (_place.Map.Furrow > 0) { Furrow(s, t); return; }
         const float U = SpaceLook.Unit; const int N = 40; const float Slow = 0.6f; var k = s.Kind; var fl = s.Flight; float sight = InSight(s, t), w = k.Wake * U, top = Math.Max(20, fl.Ship.TopSpeed), most = 22 * w / top / Slow;
         Span<(Vector3 at, Vector3 way, float x, float strong)> band = stackalloc (Vector3, Vector3, float, float)[N]; var way = s.Forward;
         for (int i = 0; i < N; i++)
@@ -119,4 +120,19 @@ public partial class SpaceScene
         }
         Field.Band(band, w * 9);
     }
+
+    /// <summary>The road a hull leaves in the dust and the pebbles of a place (order 144): open under the hull, and behind it along the way its stern really came; it closes from its sides, a wide one more slowly. x: 0 open, 1 closed.</summary>
+    void Furrow(SpaceShip s, float t)
+    {
+        const int Hull = 4, N = Hull + 18; var k = s.Kind; var fl = s.Flight; float half = k.Size.X * 0.5f * fl.Scale, sight = InSight(s, t), closes = _place.Map.Furrow * (0.7f + half / 330); if (sight <= 0) return;
+        Span<(Vector3 at, Vector3 way, float x, float strong)> band = stackalloc (Vector3, Vector3, float, float)[N]; var way = s.Forward; var here = fl.Place(t);
+        for (int i = 0; i < Hull; i++) { float along = i / (float)Hull; band[i] = (here + way * (k.Length * fl.Scale * (0.5f - along)), way, 0, sight * Mathf.SmoothStep(0, 0.55f, along)); }
+        for (int i = Hull; i < N; i++)
+        {
+            float old = closes * (i - Hull) / (N - 1 - Hull), then = Math.Max(0, t - old); var pose = fl.Pose(then); var stern = pose * new Vector3(0, 0, k.Length * 0.5f); var step = band[i - 1].at - stern; step.Y = 0; if (step.Length() > 1) way = step.Normalized();
+            band[i] = (stern, way, old / closes, then > 0 ? sight * InSight(s, then) : 0);
+        }
+        Field.Band(band, half * Roads, (int)MathF.Round(half / SpaceLook.Unit * 10));
+    }
+    const float Roads = 2.2f; // the band is so many times as wide as the hull: the rim lies beside the road (space_wake.gdshader)
 }

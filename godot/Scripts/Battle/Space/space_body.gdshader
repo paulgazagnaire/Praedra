@@ -31,6 +31,7 @@ uniform float fog_far = 0.0018;
 uniform float fog_from = 160.0;
 uniform float haze_from = 900.0;
 uniform float haze_gone = 9000.0;
+uniform float furrow = 0.0; // STREWN: 1: hulls push the stones aside (SpaceMap.Furrow)
 uniform vec3 fill_light = vec3(0.0); // from the side away from the sun (SunLook.Fill)
 uniform vec3 haze_ink = vec3(-1.0); // what the deep fades into where no gas lies over it; below 0: the gas's own dark
 
@@ -62,9 +63,20 @@ vec3 fire_at(vec3 p, vec3 n) { // a burning ship lights the stone that faces it
 void vertex() {
 	vec3 s = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	v_turn = mat3(MODEL_MATRIX[0].xyz / s.x, MODEL_MATRIX[1].xyz / s.y, MODEL_MATRIX[2].xyz / s.z);
-	v_own = VERTEX * s + fract(MODEL_MATRIX[3].xyz * 0.00137) * 700.0;
+	v_own = VERTEX * s + fract(MODEL_MATRIX[3].xyz * 0.00137) * 700.0; mat3 had = v_turn;
+#ifdef STREWN
+	if (furrow > 0.0) { // a hull flew here: its road pushes the stone out to its side, rolling, and lets it drift back
+		vec2 at = MODEL_MATRIX[3].xz / UNIT; float far = field_dent(at).b * smoothstep(-10.0, -5.0, MODEL_MATRIX[3].y / UNIT);
+		if (far > 0.02) {
+			vec2 off = vec2(field_span / 1024.0 * 1.5, 0.0), up = vec2(field_dent(at + off.xy).b - field_dent(at - off.xy).b, field_dent(at + off.yx).b - field_dent(at - off.yx).b); vec3 way = -vec3(up.x, 0.0, up.y) / max(length(up), 1e-3);
+			float turn = min(far * UNIT / (length(s) * 0.6), 7.0), c = cos(turn), o = 1.0 - c, e = sin(turn); vec3 a = vec3(way.z, 0.0, -way.x); // it rolls about the level axis across its way
+			mat3 roll = mat3(vec3(o * a.x * a.x + c, -e * a.z, o * a.x * a.z), vec3(e * a.z, c, -e * a.x), vec3(o * a.x * a.z, e * a.x, o * a.z * a.z + c)); v_turn = roll * had;
+			vec3 lies = transpose(had) * v_turn * (VERTEX * s) + transpose(had) * (way * far * UNIT); NORMAL = normalize(transpose(had) * v_turn * (NORMAL / s) * s); VERTEX = lies / s;
+		}
+	}
+#endif
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / UNIT;
-	v_kind = COLOR; v_fire.rgb = fire_at(v_world, normalize(v_turn * (NORMAL / s)));
+	v_kind = COLOR; v_fire.rgb = fire_at(v_world, normalize(had * (NORMAL / s)));
 #ifdef PLAIN
 	v_fire.w = shade_at(v_world);
 #else
