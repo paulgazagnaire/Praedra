@@ -28,7 +28,8 @@ internal struct Hounder
     private const int LoopLead = 15, LoopIn = 45; // with its nose so many degrees inside the circle, and so many more when it is outside
     private const int LoopReachPercent = 110;   // of its longest reach: a circle whose far end is further off is no use
     private const int NarrowPercent = 50;       // of that circle and speed: where the whole circle has no room
-    private const int ApartPercent = 106;       // of the clear space: so far apart are the circles of several of them
+    public const int ApartPercent = 106;        // of the clear space: so far apart are the circles of several of them, and they themselves on their way in,
+    public const int WaitApartPercent = 60;     // and those that still wait for the shield: with more they push one another into the reach of the target
     private const long KeepOffMm = 150_000;     // it flies toward the target only so fast that it could stop so far outside the clear space
     private const long RimSpareMm = 100_000;    // so far outside the reach of the guns it flies round to where it waits
     private const int EaseTicks = 90;           // the last of an error is taken out over nine seconds
