@@ -795,12 +795,14 @@ public sealed partial class SpaceBattle
         int k = _done - p.Start;
         foreach (var x in _ships)
         {
-            if (x.Side == s.Side && !(s.Order is { Kind: SpaceOrderKind.Escort } e && e.Target == x.Id) || !Seen(s.Side, x) || x.M.Speed == 0 || Apart(s.M, x.M) < Clear(s, x) + NearMm || Slips(x, s, s.Order!)) continue;
+            bool target = s.Order is { Kind: SpaceOrderKind.Attack } a && a.Target == x.Id; // the one it attacks it never means to pass hull by hull. rule: m7-space-battle §6.1, §10.3
+            long keep = target ? Data.Params.ClearMm(s.Class, x.Class) : Clear(s, x);
+            if (x.Side == s.Side && !(s.Order is { Kind: SpaceOrderKind.Escort } e && e.Target == x.Id) || !Seen(s.Side, x) || x.M.Speed == 0 || Apart(s.M, x.M) < keep + NearMm || Slips(x, s, s.Order!)) continue;
             var o = AsSeenBy(s, x);
             for (int n = 0; n < Data.Params.PredictTicks && k + n < p.Frames.Length; n += 5)
             {
                 Motion m = n == 0 ? s.M : p.Frames[k + n - 1].M, to = o.At(n);
-                if (Apart(m, to) >= Clear(s, x) || !BerthOf(s, x, false).TooNear(m, to)) continue;
+                if (Apart(m, to) >= keep || !target && !BerthOf(s, x, false).TooNear(m, to)) continue;
                 // somebody stands in the way for a moment: half a second later it looks again before it throws its way away; a small ship is there too soon for that. rule: m7-space-battle §10.12
                 if (!s.Class.Small && s.Order!.Kind == SpaceOrderKind.Attack && n > OnTicks && _done - s.WarnedAt > 2 * AgainTicks) { s.WarnedAt = _done; s.DodgeAt = Tick + AgainTicks; return false; }
                 s.MeetsAt = _done + n;
