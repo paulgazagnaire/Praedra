@@ -53,6 +53,8 @@ public partial class SpaceFilm
             if (s.Burns is { } fire) { burns.Add(fire.Off); along.Add(fire.Along); (end - s.Fired < 0.95f ? near : distant).Add(Fire(s)); fires.Add((Fire(s) < 60, $"{s}: {Fire(s):0} m")); Check("the fire is on the ship that the battle says", fire.Off < 60, $"{s}: {fire.Off:0} m off it"); }
         }
         var pulse = all.Values.Where(s => !s.Heavy && s.Burns != null).ToArray(); foreach (var s in pulse) Check("a pulse shell's sparks are on the ship that the battle says", s.Burns.Value.Off < 60, $"{s}: {s.Burns.Value.Off:0} m off it");
+        var spared = all.Values.Where(s => s.By >= 0 && s.Met is { Ship: >= 0 } m && !_c.Log.IsCraft(m.Ship) && _c.Log.Units[m.Ship].Hand == _c.Log.Units[s.By].Hand).ToArray(); GD.Print($"{spared.Length} shells ended at a ship of their own side, {spared.Count(s => !s.Heavy)} of them from pulse guns."); // order 169
+        foreach (var s in spared) Check("a shell that a friend stops does nothing and shows nothing", s.Met.Value.End is Rules.ShellEnd.Own or Rules.ShellEnd.Gone && s.Burns == null, $"{s}: {s.Met.Value.End}, {(s.Burns == null ? "nothing drawn" : "a hit drawn")}");
         // how far the fire lies from the line on which the shell was drawn; flat: as seen from straight above
         static float Fire(Laying s, bool flat = false) { if (s.Burns is not { } b) return -1; var w = s.Seen[^2].Head - s.Seen[0].Head; var d = b.At - s.Seen[0].Head; if (flat) w.Y = d.Y = 0; return (d - w.Normalized() * d.Dot(w.Normalized())).Length(); }
         if (Opt("csv", "") is { Length: > 0 } csv)
