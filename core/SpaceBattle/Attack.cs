@@ -57,7 +57,7 @@ internal sealed class AttackFlights
     /// <summary>The attack's next flight. rule: m7-space-battle §10.3</summary>
     public Search Begin(PlanRequest q, int target, int side, int flow, PlanReason why, bool onlyClear = false)
     {
-        var t = q.Movers.First(m => m.Id == target);
+        var t = q.To(target);
         var s = new Search { Q = q, Rooms = _planner.Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Target = t, OnlyClear = onlyClear };
         s.Attack.PassSide = side; s.Attack.Flow = flow;
         s.Work = _planner.RoundTheGas(s, () => Ways(s)).GetEnumerator();
@@ -176,7 +176,7 @@ internal sealed class AttackFlights
             return _p.PressPercent > 0 && CanPress(c, s.Q.From, s.Target!.Class, t) ? PressOn(s) : HoldOrPress(s);
         }
         s.Attack.Approaching = !Near(c, d);
-        return s.Attack.Approaching ? Hold(s, c.LongReachMm) : RoundOrHold(s);
+        return s.Attack.Approaching ? Approach(s) : RoundOrHold(s);
     }
 
     /// <summary>Near enough to press on, with a clear line to the target: from here it can still slow down before good range. A small ship does not slow down: it flies at its target from afar.</summary>
@@ -200,6 +200,16 @@ internal sealed class AttackFlights
     }
 
     private const int ComesOutTicks = 100;
+
+    /// <summary>
+    /// From afar a big side-on ship comes to a place well within its reach, and to the edge of it only when there is no way to any of those: whoever comes to rest at the edge is short of its
+    /// reach when the target stops a little sooner than it was taken to. A small one stays at the edge, and with <see cref="SpaceParams.RealShells"/> off everybody. rule: m7-space-battle §10.3
+    /// </summary>
+    private IEnumerable<bool> Approach(Search s)
+    {
+        if (_p.RealShells && !s.Q.Class.Small) foreach (var w in Hold(s, FarSpotMm(s.Q.Class))) yield return w;
+        if (s.Best == null && !s.OnlyClear && !s.Kept) foreach (var w in Hold(s, s.Q.Class.LongReachMm)) yield return w;
+    }
 
     private static long FarSpotMm(SpaceClass c) => c.LongReachMm * FarSpotPercent / 100L;
 
@@ -276,7 +286,7 @@ internal sealed class AttackFlights
 
     private const int WithPercent = 133; // a place behind the rock that is reached with the first of several ships counts, unless another is reached so much sooner. rule: m7-space-battle §7.11
     private const int FarOffTicks = 300; // a place in reach later than this is far. rule: m7-space-battle §10.12
-    private const int FarSpotPercent = 90; // of its longest reach: so far off a place may lie from which a ship behind a rock means to fire. rule: m7-space-battle §10.11
+    private const int FarSpotPercent = 90; // of its longest reach: so far off a place may lie from which a ship behind a rock means to fire, and the one a big side-on ship comes to from afar. rule: m7-space-battle §10.3, §10.11
 
     /// <summary>
     /// To a place at one of these ranges from the target with a clear line to it; the soonest of the nearest few. Nothing is found when there is none. A ship behind a rock looks at
