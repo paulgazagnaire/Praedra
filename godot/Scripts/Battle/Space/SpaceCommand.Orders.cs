@@ -149,7 +149,7 @@ public partial class SpaceCommand
 
     void Ask()
     {
-        _snugBy = Vector3.Zero; _want = Wanted(); _ghosts.Clear(); _late = false; int aim = Aim; if (_want.Length == 0) _noses.Clear(); if (_want.Length == 0 && aim < 0) { _shown = null; _last = default; _wantKind = 0; _lit = 0; return; }
+        _snugBy = Vector3.Zero; _want = Wanted(); _ghosts.Clear(); _late = false; int aim = Aim; if (_want.Length == 0) _noses.Clear(); if (_want.Length == 0 && aim < 0) { _shown = null; _last = default; _wantKind = 0; _lit = Math.Max(0, _lit - _step * 2); /* the pointer only passes over the end of a way that he has given: what comes back within half a second has its way at once */ return; }
         int kind = HashCode.Combine(_want.Length, aim, _want.Length == 0 ? -1 : HashCode.Combine(_want[0].Ship, _want[0].Kind, _want[0].Target, _want[0].Points.Length, _want[0].Manner, _want[0].Switch), _chosen.Count, _right && _drawn, _left ? _grip : Grip.None); var on = Ground(_mouse); var now = (new Vector2(MathF.Round(on.X), MathF.Round(on.Z)), kind, _view.Tick); if (kind != _wantKind) { _wantKind = kind; _wantSince = _real; }
         if (now != _last) { _last = now; _asks[++_asked] = (Ground(_mouse), kind, _real); _host.Ask(_asked, _want, aim >= 0 ? _chosen.ToArray() : [], aim >= 0 && _strikes ? Wings().Select(f => f.Id).ToArray() : null, aim); foreach (int old in _asks.Keys.Where(k => k < _asked - 200).ToArray()) _asks.Remove(old); }
         // the newest answer to this kind of question whose ways are worth showing; the ghost and the end of its way are led to the pointer meanwhile (Ghost, Flows). One that is flown only until a better one is found turns the ship round for a moment and is not shown,
