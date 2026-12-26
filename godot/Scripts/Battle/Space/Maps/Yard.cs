@@ -164,7 +164,7 @@ public sealed class Yard : SpaceMap
                 if (done > 0.25f) { Part(start + 80, start + 680, 0, 420, 240, 170, coat); Part(start + 140, start + 340, 0, 240, 390, 150, coat); }
                 for (float o = skin + 70; o < end; o += near ? 170 : 340) { Part(o - 16, o + 16, 0, 860, -140, 40, rib); foreach (int e in new[] { -1, 1 }) Part(o - 16, o + 16, e * 430, 40, 0, 300, rib); }
                 if (leaves) for (int q = -1; q < 2; q++) Part(start - 260, start, q * 250, 110, -40, 110, jet); // the one that is done leaves
-                else if (busy && done < 0.95f && k.Chance(0.55f)) k.Weld(mid + (x * (skin + k.R(-60, 160)) + way * k.R(-420, 420) + up * 190) / Tiny, 230 / Tiny); // where they weld
+                else if (busy && done < 0.95f && k.Chance(0.55f)) k.Weld(mid + (x * (skin + k.R(-60, 160)) + way * k.R(-420, 420) + up * 190) / Tiny, 140 / Tiny); // where they weld
             }
         }
     });
