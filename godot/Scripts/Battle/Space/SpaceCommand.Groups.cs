@@ -5,7 +5,7 @@ using Godot;
 
 namespace PraedraViewer.Battle.Space;
 
-// Groups of ships under one number (the board of the big night): Cmd (Ctrl elsewhere) with a number key keeps the chosen ships under it, the number alone brings them back, once more goes to them; Shift with it adds them to the chosen ones, as Shift does with a click (order 89: on a French keyboard a digit is typed with Shift). The number stands small at their icons in the list.
+// Groups of ships under one number (the board of the big night): Cmd (Ctrl elsewhere) with a number key keeps the chosen ships under it, the number alone brings them back, once more goes to them; Shift with it adds them to the chosen ones, as Shift does with a click (order 89: on a French keyboard a digit is typed with Shift). The number of a ship that is lost chooses nobody and says so. The number stands small at their icons in the list.
 // Until something else is kept there a number is the ship that has it in the list. Keeping that ship alone under its own number gives it back.
 public partial class SpaceCommand
 {
@@ -27,7 +27,12 @@ public partial class SpaceCommand
             var those = _chosen.Where(Mine).ToArray(); if (those.Length == 0) { Refuse("Choose ships first", Pointer); return true; }
             _groups[n] = n < _numbered.Length && those.Length == 1 && those[0] == _numbered[n] ? null : those; _kept = (n, _real + KeptSays); return true;
         }
-        var crew = Crew(n); if (crew.Length == 0) return false; Restores(true); if (add) Choose(crew, true); else if (_chosen.Count == crew.Length && crew.All(_chosen.Contains)) Follow(); else Choose(crew); return true;
+        var crew = Crew(n); if (crew.Length == 0)
+        {
+            // whoever presses the number of a ship that has just gone means that ship and nobody else: the next order must not go to those who were chosen before
+            var gone = _groups[n] ?? (n < _numbered.Length ? [_numbered[n]] : []); if (gone.Length == 0) return false; if (!add) Choose([]); bool lost = gone.Any(i => _log.Deaths.Any(d => d.Ship == i)); Refuse(gone.Length == 1 ? $"The {_log.Ships[gone[0]].Class} {(lost ? "is lost" : "has left")}" : $"Nobody of number {n + 1} is left", Pointer); return true;
+        }
+        Restores(true); if (add) Choose(crew, true); else if (_chosen.Count == crew.Length && crew.All(_chosen.Contains)) Follow(); else Choose(crew); return true;
     }
 
     (string, string, bool)? KeptWords() => _kept.Number < 0 || _real > _kept.Until || _mouse.X < 0 ? null : ($"Number {_kept.Number + 1}", Crew(_kept.Number).Length is var many && many == 1 ? "is this ship" : $"brings these {many} ships", false);

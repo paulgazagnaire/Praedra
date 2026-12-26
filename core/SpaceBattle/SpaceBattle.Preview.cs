@@ -136,8 +136,9 @@ public sealed partial class SpaceBattle
         if (p.Tick != _done || !p.Known.SequenceEqual(known))
         {
             s.M = real.M; s.B = real.B;
+            if (Again(real, o)) { Begins(s, o); (s.Plan, s.Attack, s.Search, s.PlannedTo) = (real.Plan, real.Attack, null, real.PlannedTo); p.Tick = _done; p.Known = known; } // the same order again changes nothing. rule: m7-space-battle §10.12
             // the clock runs, or a ship before it has another way now: the same way from here; when something new stands in it, or there was none, another one
-            if (p != before || !(HasWay(s) ? o.Goes && SameGoal(s.Order, o) && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))
+            else if (p != before || !(HasWay(s) ? o.Goes && SameGoal(s.Order, o) && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))
             {
                 p.Last = HasWay(s) && p == before ? s.Plan : p.Last;
                 s.Plan = null; p.SoonerThan = -1;
@@ -173,11 +174,12 @@ public sealed partial class SpaceBattle
         var guns = s.Class.Batteries.Where(b => Good(s, b, t) > 1).DefaultIfEmpty(s.Class.Batteries.MaxBy(b => b.ReachMm)).ToList();
         if (guns[0] == null) return -1;
         long reach = guns.Max(b => b!.ReachMm);
-        if (Gap(s.Class, s.M, t.Class, t.M) <= reach) return _done;
+        bool Fires(in Motion m, in Motion at) => Gap(s.Class, m, t.Class, at) <= reach && Routes.Clear(m.Xmm, m.Ymm, at.Xmm, at.Ymm, Scene.RockCircles); // no shell through a rock. rule: m7-space-battle §10.12
+        if (Fires(s.M, t.M)) return _done;
         if (way == null) return -1;
         var goes = AsSeenBy(s, t);
         for (int k = Math.Max(0, _done - way.Start); k < way.Frames.Length; k += HoldLookStep)
-            if (Gap(s.Class, way.Frames[k].M, t.Class, goes.At(way.Start + k + 1 - _done)) <= reach) return way.Start + k + 1;
+            if (Fires(way.Frames[k].M, goes.At(way.Start + k + 1 - _done))) return way.Start + k + 1;
         // the way in ends before that and brakes; in flight the way round is laid on before it does: as if it flew on as fast as it does then
         long most = way.Frames.Max(f => f.M.Speed);
         int last = Array.FindLastIndex(way.Frames, f => f.M.Speed * 10 >= most * 9);
@@ -214,7 +216,10 @@ public sealed partial class SpaceBattle
             s.Plan = p.Plan; s.PlannedTo = p.PlannedTo; s.Attack = p.Attack; s.Threat = p.Threat; s.ThreatSince = p.ThreatSince; s.LookAt = Math.Max(p.LookAt, Tick + ThinkTicks);
         }
         else if (!FliesAgain(s, p.Plan.Pieces)) { s.Plan = old; s.Search = null; return false; }
+        shown.Given = true; s.PlanFor = s.Order;
+        if (s.Plan!.Bold && s.Order!.Kind == SpaceOrderKind.Attack) s.DodgeAt = Tick + BoldTicks; // as for one that it finds by itself. rule: m7-space-battle §10.12
         shown.Given = true;
+        s.ShownTill = Tick + LookTicks; // for a second at least: a way that is given up in the tick of its order was not shown
         Tell(new PlanMade(Tick, s.Id, PlanReason.Order, s.Plan!), Own(s));
         return true;
     }

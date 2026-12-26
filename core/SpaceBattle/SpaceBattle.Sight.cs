@@ -152,13 +152,12 @@ public sealed partial class SpaceBattle
         }
         if (!hand || !collective)
         {
-            // squadrons alone have taken the last ship: the field is theirs. rule: m7-space-battle §14.16
-            if (!hand && !collective) { hand = _fighters.Any(f => !f.Gone && f.Side == 0); collective = _fighters.Any(f => !f.Gone && f.Side == 1); if (hand && collective) hand = collective = false; }
+            int winner = hand ? 0 : collective ? 1 : SankTheLast(0) ? 0 : SankTheLast(1) ? 1 : -1;
             // squadrons that can do nothing to a ship any more leave the field. rule: m7-space-battle §14.11
-            foreach (var f in _fighters) if (!f.Gone && !(f.Side == 0 ? hand : collective)) { f.GotAway = true; Tell(new ShipGotAway(Tick, f.Id), AllSides); }
+            foreach (var f in _fighters) if (!f.Gone && f.Side != winner) { f.GotAway = true; Tell(new ShipGotAway(Tick, f.Id), AllSides); }
             // the last one of the side that has lost has left: it has given up the field. rule: m7-space-battle §19.5
             bool left = _ships.Any(s => s.Left && s.Tally.GoneAt == Tick && !(s.Side == 0 ? hand : collective));
-            Finish(hand ? 0 : collective ? 1 : -1, left ? SpaceEndReason.Left : SpaceEndReason.Destroyed);
+            Finish(winner, left ? SpaceEndReason.Left : SpaceEndReason.Destroyed);
             return;
         }
         // bare engines alone never win a battle. rule: m7-space-battle §15.2, §15.3
@@ -167,6 +166,7 @@ public sealed partial class SpaceBattle
                 if (!s.Gone && !t.Gone && s.Side != t.Side && (_couldHurt[s.Side] < Tick || _couldMeet < Tick) && CanHurt(s, t, false)) { _couldHurt[s.Side] = Tick; if (Meets(s, t)) _couldMeet = Tick; }
         for (int side = 0; side < 2; side++) if (!GaveUp(side) && Reserve(side).Any(s => _ships.Any(t => t.Side != side && (!t.Gone || t.InDeep) && CanHurt(s, t, false)))) _couldHurt[side] = _couldMeet = Tick; // it comes. rule: m7-space-battle §32.4
         for (int side = 0; side < 2; side++) if (Strikes(side)) _couldHurt[side] = _couldMeet = Tick; // squadrons get to anybody. rule: m7-space-battle §14.11
+        if (!HasShip(0) || !HasShip(1)) _couldHurt[0] = _couldHurt[1] = Tick; // squadrons alone make no enemy helpless: they win only when his last ship is gone. rule: m7-space-battle §14.11
         int? helpless = Data.Params.HelplessTicks == 0 ? null : _couldHurt[0] < Tick && _couldHurt[1] == Tick ? 0 : _couldHurt[1] < Tick && _couldHurt[0] == Tick ? 1 : null;
         if (helpless != Helpless)
         {
@@ -227,11 +227,22 @@ public sealed partial class SpaceBattle
         }
     }
 
+    /// <summary>It has a ship, or a squadron that can still hurt one, and does: after its last ship its squadrons have <see cref="SpaceParams.NoFightTicks"/> from one torpedo to the next, and the last ones still strike. rule: m7-space-battle §14.11, §15.1</summary>
+    private bool Fights(int side) => HasShip(side) || Reserve(side).Any() && !GaveUp(side) || Strikes(side) && Tick - LastBlow(side) < Data.Params.NoFightTicks || HasShip(1 - side) && _inAir.Any(v => _units[v.Shooter] is { Class.Fighter: not null } f && f.Side == side && v.Gun == GunKind.Torpedo);
+
+    /// <summary>Its own ships were gone before the enemy's last one, or it never had any, and a squadron of it is still there: it was the squadrons that sank that one. rule: m7-space-battle §14.11</summary>
+    private bool SankTheLast(int side) => _fighters.Any(f => !f.Gone && f.Side == side) && LastShip(side) < LastShip(1 - side);
+
+    private int LastShip(int side) => _ships.Where(s => s.Side == side).Select(s => s.Tally.GoneAt).DefaultIfEmpty(-1).Max();
+
+    private bool HasShip(int side) => _ships.Any(s => !s.Gone && s.Side == side);
+
+    /// <summary>The tick in which it lost its last ship, or in which a squadron of it dropped torpedoes after that. Now, when it never had a ship.</summary>
+    private int LastBlow(int side) => _ships.Any(s => s.Side == side)
+        ? Math.Max(LastShip(side), _fighters.Where(f => f.Side == side).Max(f => f.Squadron!.DroppedAt)) : Tick;
+
     /// <summary>Nothing this side has can do anything to any enemy as they are now; bare engines alone never win a battle. rule: m7-space-battle §15.3, m7-campaign-battles §Alone among enemies</summary>
     public bool IsHelpless(int side) => !Strikes(side) && !_ships.Any(s => !s.Gone && s.Side == side && _ships.Any(t => !t.Gone && t.Side != side && CanHurt(s, t, false)));
-
-    /// <summary>It has a ship, or a squadron that can still hurt one. rule: m7-space-battle §14.11, §15.1</summary>
-    private bool Fights(int side) => _ships.Any(s => !s.Gone && s.Side == side) || Strikes(side) || Reserve(side).Any() && !GaveUp(side);
 
     /// <summary>
     /// It has a bomber with torpedoes, or one that can take on new ones, and there is a ship without a shield for them: no squadron ever takes a shield down. Or a squadron whose guns hurt a ship that nobody

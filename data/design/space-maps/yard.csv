@@ -1,7 +1,7 @@
 scene,kind,id,name,x_m,y_m,radius_m,heading_deg,source
 yard,field,0,,0,0,7500,,"72-space-itself.md B"
-yard,side,0,,0,-5500,,0,"73-twelve-maps.md A"
-yard,side,1,,0,5500,,180,"73-twelve-maps.md A"
+yard,side,0,,0,-6300,,0,"73-twelve-maps.md A"
+yard,side,1,,0,6300,,180,"73-twelve-maps.md A"
 yard,rock,0,large,-1437,261,106,,"drawn: Yard.cs, cut at the height of the ships, circles fitted within 105 m"
 yard,rock,0,large,-1225,165,96,,"drawn: Yard.cs, cut at the height of the ships, circles fitted within 105 m"
 yard,rock,0,large,-955,165,96,,"drawn: Yard.cs, cut at the height of the ships, circles fitted within 105 m"

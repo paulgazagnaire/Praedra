@@ -143,16 +143,28 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         Assert.True(won >= Least, $"{won} of {Battles}");
     }
 
-    // m7-space-battle T308: when a big enemy's shield is down its bombers go there, and nobody has to tell it
+    // m7-space-battle T308: whenever a big enemy's shield is down its bombers are sent and go in, and nobody has to tell it: in every one of eight starts in which the shield goes down. And it goes down in at
+    // least seven of them: that part is about the battle, not about the bombers (the Rules lead, 2026-12-26)
     [Fact]
     public void TheBombersGoWhereAShieldIsDown()
     {
-        var b = SB.Create(Meet("night", "Mandate(Sickle*2 Thresher*4)+Writ", "Rake+Wasp", 1), Real, 1, false, true);
-        ISpaceCommander hand = new ComputerAdmiral(0, AdmiralGrade.Normal, 1), collective = new SimpleEnemy(1);
-        bool sent = false, struck = false;
+        var starts = new (bool Down, bool Went)[8];
+        Parallel.For(0, starts.Length, k => starts[k] = Strikes(1 + (ulong)k));
+        string found = string.Join("; ", starts.Select((s, k) => $"start {k + 1}: down {s.Down}, went {s.Went}"));
+        output.WriteLine(found);
+        Assert.True(starts.All(s => !s.Down || s.Went), found);
+        Assert.True(starts.Count(s => s.Down) >= 7, found);
+    }
+
+    private static (bool Down, bool Went) Strikes(ulong n)
+    {
+        var b = SB.Create(Meet("night", "Mandate(Sickle*2 Thresher*4)+Writ", "Rake+Wasp", n), Real, n, false, true);
+        ISpaceCommander hand = new ComputerAdmiral(0, AdmiralGrade.Normal, n), collective = new SimpleEnemy(1);
+        bool down = false, sent = false, struck = false;
         while (b.Result == null && !struck)
         {
             b.Step();
+            down |= b.Ships.Any(s => s is { Side: 1, Gone: false, Class.Small: false } && s.Shield * 10 <= s.Class.ShieldMilli);
             foreach (var o in hand.Think(b.View(0)))
             {
                 b.Submit(o);
@@ -163,7 +175,7 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
             foreach (var o in collective.Think(b.View(1))) b.Submit(o);
             b.DrainEvents();
         }
-        Assert.True(sent && struck);
+        return (down, sent && struck);
     }
 
     // m7-space-battle T318: a badly hurt Rake near the edge leaves while the others stay and the nearest of them turns to the Mandate that is after it; when it would not live to jump it stays and fires.
@@ -173,7 +185,9 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
     [InlineData(6, 2_400_000, false)]
     public void OneHurtShipLeavesWhileTheOthersFight(int hullPercent, long mandateMm, bool leaves)
     {
-        var scene = Meet("night", "Mandate+Writ", "Rake+Homeward+Grudge", 1);
+        // the Grudge starts where the file of the place has it: from the nearer start it would be in this fight too
+        var far = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { StartLeastM = 100_000 });
+        var scene = SpaceScene.Of(SpaceGround.Load(Design, "night"), SpaceFleet.Parse("Mandate+Writ"), SpaceFleet.Parse("Rake+Homeward+Grudge"), -1, 1, far);
         int At(string c) => scene.Ships.Select((s, i) => (s, i)).Single(x => x.s.Class == c).i;
         int hurt = At("Rake"), friend = At("Homeward"), mandate = At("Mandate"), writ = At("Writ");
         long y = scene.RadiusMm - 1_600_000;

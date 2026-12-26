@@ -45,7 +45,7 @@ public class SimpleAiAgentsTests
         var (m, h) = Match(1, new SimpleAiParams { UseFog = true, UseCharactersAndMissions = false,
             RunnerRetreats = 0, RetreatCountsAsLoss = false, AvoidBlockedPaths = false, WinRushDefenders = -1, ShelledLandingNeed = false,
             FogAvoidEnemyStops = false, SplitHomeSurplus = false, DetourToHeldStop = false, InvasionBatchesOnly = false, ExplorerScouts = 0, FogGroundForgetDays = 0, LeaderMarks = false, ClassicGarrisonFloor = false,
-            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false, CutOffTrainingYards = 0, HandFerryShips = 0, Pursue = false });
+            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false, CutOffTrainingYards = 0, HandFerryShips = 0, HandScoutRefusedDays = 0, Pursue = false });
         m.RunTo(1000);
         Assert.DoesNotContain(m.Sent.Keys, k => k.Contains("Mission", StringComparison.Ordinal) || k.Contains("Character", StringComparison.Ordinal) || k.Contains("General", StringComparison.Ordinal));
         // The pin moved when the harvester added saved state (m5-harvester: GameState.Harvester, SystemKnowledge.Destroyed). The game plays identically:
@@ -185,7 +185,7 @@ public class SimpleAiAgentsTests
         var (m, h) = Match(1, new SimpleAiParams { UseFog = true, UseCharactersAndMissions = false,
             RunnerRetreats = 0, RetreatCountsAsLoss = false, AvoidBlockedPaths = false, WinRushDefenders = -1, ShelledLandingNeed = false,
             FogAvoidEnemyStops = false, SplitHomeSurplus = false, DetourToHeldStop = false, InvasionBatchesOnly = false, ExplorerScouts = 0, FogGroundForgetDays = 0, LeaderMarks = false, ClassicGarrisonFloor = false,
-            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false, CutOffTrainingYards = 0, HandFerryShips = 0, Pursue = false }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { LaneTolls = false, PriceChanges = false, CharacterChanges = false, SupplyNetwork = false, TroopShipChanges = false }, startRefined: StartRefinedBefore20261220);
+            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false, CutOffTrainingYards = 0, HandFerryShips = 0, HandScoutRefusedDays = 0, Pursue = false }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { LaneTolls = false, PriceChanges = false, CharacterChanges = false, SupplyNetwork = false, TroopShipChanges = false }, startRefined: StartRefinedBefore20261220);
         m.RunTo(1000);
         Assert.Null(h.Game.State.Economy.Tolls);
         // harvested worlds re-pin 2026-12-21 (see above; without them exactly the previous pin c1824555...6bca)
@@ -205,7 +205,7 @@ public class SimpleAiAgentsTests
         var (m, h) = Match(1, new SimpleAiParams { UseFog = true, UseCharactersAndMissions = false,
             RunnerRetreats = 0, RetreatCountsAsLoss = false, AvoidBlockedPaths = false, WinRushDefenders = -1, ShelledLandingNeed = false,
             FogAvoidEnemyStops = false, SplitHomeSurplus = false, DetourToHeldStop = false, InvasionBatchesOnly = false, ExplorerScouts = 0, FogGroundForgetDays = 0, LeaderMarks = false, ClassicGarrisonFloor = false,
-            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false, CutOffTrainingYards = 0, HandFerryShips = 0, Pursue = false }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { RaidCutRamp = false, TroopShipChanges = false }, startRefined: StartRefinedBefore20261220);
+            FinishWhenAheadRatio = 0, KeyHunt = false, TaskForces = false, CutOffTrainingYards = 0, HandFerryShips = 0, HandScoutRefusedDays = 0, Pursue = false }, settings: Praedra.Core.Tests.Setup.DealSettings.FileOldVictory with { RaidCutRamp = false, TroopShipChanges = false }, startRefined: StartRefinedBefore20261220);
         m.RunTo(1000);
         Assert.False(h.Tolls.RaidCutRamp);
         // with the Bond changes on (2026-12-18) ramp on and off no longer give the same game, so this keeps them off: with the network on that is

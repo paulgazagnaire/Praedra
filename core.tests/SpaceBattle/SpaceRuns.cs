@@ -24,6 +24,25 @@ internal static class SpaceRuns
     public static long Away(in Motion a, long x, long y) => SpaceMath.Length(a.Xmm - x, a.Ymm - y);
     public static long Away(in Motion a, in Motion b) => Away(a, b.Xmm, b.Ymm);
     public static int Off(int a, int b) => Math.Abs(SpaceMath.Delta(a, b));
+    /// <summary>How far apart two ships stay at least: friends under way pass over and under one another. rule: m7-space-battle §6.1</summary>
+    public static long Room(SpaceShip a, SpaceShip b) => Sheet.Params.PassMm(a.Class, b.Class);
+    /// <summary>The air between two hulls as they lie, length by width; less than 0 = they lie over one another by so much. Worked out here on its own, corner by corner.</summary>
+    public static long Air(SpaceShip a, SpaceShip b)
+    {
+        (double X, double Y)[] Corners(SpaceShip s)
+        {
+            double h = s.Motion.H * Math.PI / SpaceMath.HalfTurn, l = s.Class.LengthMm / 2.0, w = s.Class.WidthMm / 2.0;
+            return new[] { (l, w), (l, -w), (-l, w), (-l, -w) }.Select(c => (s.Motion.Xmm + c.Item1 * Math.Sin(h) + c.Item2 * Math.Cos(h), s.Motion.Ymm + c.Item1 * Math.Cos(h) - c.Item2 * Math.Sin(h))).ToArray();
+        }
+        var (p, q) = (Corners(a), Corners(b));
+        return (long)new[] { a, a, b, b }.Select((s, i) => s.Motion.H * Math.PI / SpaceMath.HalfTurn + i % 2 * Math.PI / 2).Max(u =>
+        {
+            double Along((double X, double Y) c) => c.X * Math.Sin(u) + c.Y * Math.Cos(u);
+            return Math.Max(q.Min(Along) - p.Max(Along), p.Min(Along) - q.Max(Along));
+        });
+    }
+    /// <summary>It lies where it wanted to be.</summary>
+    public static bool Lies(SpaceShip s) => s.CurrentPlan == null && s.Search == null && s.Motion.Speed == 0;
     /// <summary>The way a ship flies.</summary>
     public static int Way(in Motion m) => SpaceMath.Direction(m.VX, m.VY);
     public static bool AtRest(SB b) => b.Ships.All(s => s.CurrentPlan == null && s.Search == null && s.Motion.Speed == 0 && s.Motion.W == 0);
@@ -46,7 +65,7 @@ internal static class SpaceRuns
     public sealed class Seen
     {
         /// <summary>WrongPlace: a plan ended beside the ordered place though nobody lay there. LeftOff: when the run is over a ship lies neither on its place nor where its plan came to rest.</summary>
-        public int Runs, Touches, OffField, InRock, Burns, ShortBurns, CutBySafeStop, ShortDark, NotAtRest, WrongPlace, LeftOff, Corners, NotAlongNose, RestLate;
+        public int Runs, Touches, OffField, InRock, Burns, ShortBurns, CutBySafeStop, ShortDark, NotAtRest, WrongPlace, LeftOff, Corners, NotAlongNose, RestLate, NearAtRest;
         public long Held, Plans;
         /// <summary>Two friends near each other that both want to go somewhere and both hardly move: the longest it lasted, in ticks, and how often longer than 15 seconds.</summary>
         public int Jammed, Jams, Stuck, Blocks; // two friends near each other that both hardly move: the longest, how often over 15 seconds; and with neither of them turning, the longest and how often over 3 seconds
@@ -78,7 +97,7 @@ internal static class SpaceRuns
 
     /// <summary>Rocks, or other ships there or on their way there: the place next to it will do. rule: m7-space-battle §7.5</summary>
     private static bool Taken(SB b, SpaceShip s, long x, long y) => b.Scene.RockCircles.Any(c => SpaceMath.Length(c.X - x, c.Y - y) < c.R + s.Class.RockRoomMm + 10 * M)
-        || b.Ships.Any(p => p != s && (Away(p.Motion, x, y) < 1100 * M || p.Side == s.Side && p.CurrentPlan != null && Away(p.CurrentPlan.Rest, x, y) < 1100 * M));
+        || b.Ships.Any(p => p != s && (p.Side == s.Side ? (s.Class.LengthMm + p.Class.LengthMm) / 2 + 150 * M : 1100 * M) is var near && (Away(p.Motion, x, y) < near || p.Side == s.Side && p.CurrentPlan != null && Away(p.CurrentPlan.Rest, x, y) < near));
 
     /// <summary>It is not where it was sent to, and hardly moves.</summary>
     private static bool Crawls(SpaceShip s) => (s.Plan != null || s.Search != null || s.RetryAt >= 0) && s.Motion.Speed * 20 < s.Class.TopSpeed;
@@ -122,7 +141,13 @@ internal static class SpaceRuns
                 }
                 foreach (var c in scene.RockCircles) if (Away(m, c.X, c.Y) < c.R + s.Class.RockRoomMm) o.InRock++;
                 if (SpaceMath.Length(m.Xmm, m.Ymm) > scene.RadiusMm) o.OffField++;
-                for (int j = 0; j < i; j++) if (Away(m, b.Ships[j].Motion) < Sheet.Params.ClearSpaceM * M) o.Touches++;
+                for (int j = 0; j < i; j++)
+                {
+                    long apart = Away(m, b.Ships[j].Motion);
+                    if (apart > 3000 * M) continue;
+                    if (apart < Room(b.Ships[j], s)) o.Touches++;
+                    if (Lies(s) && Lies(b.Ships[j]) && Air(s, b.Ships[j]) < 0) { o.NearAtRest++; o.Notes.Add($"run {seed}: {j} and {i} lie {Air(s, b.Ships[j]) / M} m over one another at {t}"); }
+                }
                 // rule: m7-space-battle §4.9
                 if (s.Thrust.Main != 0)
                 {
