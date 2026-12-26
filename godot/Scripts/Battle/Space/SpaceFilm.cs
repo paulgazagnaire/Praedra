@@ -24,7 +24,7 @@ public partial class SpaceFilm : Control
 
     public override void _Ready()
     {
-        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; AddChild(_c = new SpaceCommand { More = (Several("wait-hand"), Several("wait-collective")), FoughtAt = Opt("over", null), Watching = Opt("watch", "") != "" || Trial == "director", StopsAtContact = Trial == null && Opt("play", "") is "lines" or "game" || Trial == "contact", Led = Opt("led", "0") == "1", Side = (int)F("side", 0), Opens = Opt("opens", "0") == "1", ByHand = Real ? 0 : Dt, Fought = F("from", 0), Choice = Hides, Against = Hides == null ? null : new Nobody(), Idle = Hides != null, Setup = Opt("setup", "first"), Start = (ulong)F("start", 0), Seed = (ulong)F("seed", 1) });
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; AddChild(_c = new SpaceCommand { More = (Several("wait-hand"), Several("wait-collective")), FoughtAt = Opt("over", null), Watching = Opt("watch", "") != "" || Trial == "director", StopsAtContact = Trial == null && Opt("play", "") is "lines" or "game" || Trial == "contact", Led = Opt("led", "0") == "1", Side = (int)F("side", 0), Opens = Opt("opens", "0") == "1", ByHand = Real ? 0 : Dt, Fought = F("from", 0), Choice = Hides, Against = Hides == null ? null : new Nobody(), Idle = Hides != null, Setup = Opt("setup", "first"), Start = (ulong)F("start", 0), Seed = (ulong)F("seed", 1) }); if (Opt("again", "") is { Length: > 0 } again) { RemoveChild(_c); _c.QueueFree(); _c = SpaceCommand.Watch(Praedra.Core.SpaceBattle.SpaceRecord.Read(again), "again", Praedra.Core.SpaceBattle.SpaceData.Load(System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data")), 0); _c.ByHand = Dt; AddChild(_c); }
         _pointer = new Pointer { MouseFilter = MouseFilterEnum.Ignore, Film = this }; AddChild(_pointer); _pointer.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); _stills = Opt("stills", "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToHashSet(); if (Opt("cut", "") is { Length: > 0 } cut) { var c = cut.Split(','); _cut = (int.Parse(c[0]), int.Parse(c[1])); } if (Opt("fast", "") is { Length: > 0 } fast) _fast = fast.Split(',').Select(int.Parse).ToArray(); if (Path != null && !Path.EndsWith(".png")) _out = new System.IO.FileStream(Path, System.IO.FileMode.OpenOrCreate, System.IO.FileAccess.Write);
     }
 
@@ -37,11 +37,12 @@ public partial class SpaceFilm : Control
 
     public override void _Process(double delta)
     {
-        if (Trial == "load") { Loads(); return; } if (!_c.Raised) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "watch" => Watch(), "help" => Asks(), "view" => Looks(), "arrow" => Arrow(), "lines" => Lines(), "duel" => Duel(), "follow" => Follows(), "open" => Open(), "game" => Game(), "wing" => Wing(), "dogfight" => Dogfight(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
+        if (_live && GetChildren().OfType<SpaceCommand>().LastOrDefault() is { } now) _c = now; /* "Watch it again" puts another one in its place */ if (Trial == "load") { Loads(); return; } if (!_c.Raised) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "watch" => Watch(), "help" => Asks(), "view" => Looks(), "arrow" => Arrow(), "lines" => Lines(), "duel" => Duel(), "follow" => Follows(), "open" => Open(), "again" => AgainWhole(), "game" => Game(), "wing" => Wing(), "dogfight" => Dogfight(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
         if (_picture >= 0 && _picture != _taken) { _taken = _picture; var im = Kept(_picture) ? GetViewport().GetTexture().GetImage() : null; if (im != null && _live && _shoot) { _shoot = false; Shoot(im); } if (_stills.Contains(_picture)) { im.SavePng(Path.Replace(".png", "").Replace(".fifo", "") + $"-{_picture}.png"); GD.Print("saved picture ", _picture, ": ", _c.Asked); } if (_out != null && im != null) { im.Convert(Image.Format.Rgb8); _out.Write(im.GetData()); } }
         bool more = _play.MoveNext(); if (_c.Still = more && _play.Current == Waits) { GetViewport().Disable3D = true; System.Threading.Thread.Sleep(40); return; } // nobody has said what to do next
         if (!more || _picture + 1 >= (_out == null ? _live ? int.MaxValue : _stills.Max() + 1 : _cut.To)) { _out?.Dispose(); GD.Print($"{_picture + 1} pictures. {_c.Costs}"); GetTree().Quit(); SetProcess(false); return; }
         _seen = _c.Pointer.X < 0 ? _at : _c.Pointer; _picture++; _now += Dt; GetViewport().Disable3D = !Kept(_picture); // only the pictures that are kept are drawn
+        if (Opt("play", "") == "again") RenderingServer.RenderLoopEnabled = Kept(_picture); // nor the small pictures of gas and clouds in between
         _pointer.QueueRedraw();
     }
 
@@ -105,6 +106,12 @@ public partial class SpaceFilm : Control
 
     /// <summary>Nobody gives an order: the battle is only started.</summary>
     IEnumerable<int> Watch() { foreach (int i in Wait(F("still", 0.2f))) yield return i; Hit(Key.Space); foreach (int i in Wait(900)) yield return i; }
+    /// <summary>again=RECORD play=again: the film of a battle that is over ("Watch it again"), from its first picture to its card, without a hand; says in the log what the camera shows, from when to when.</summary>
+    IEnumerable<int> AgainWhole()
+    {
+        _at = new Vector2(-50, -50); SpaceCommand.Scene1 was = default; float since = 0; int card = 0; string Name(int unit) => unit < 0 ? "nobody" : unit < _c.Log.Ships.Length ? $"{_c.Log.Ships[unit].Class} {unit}" : $"squadron {unit}";
+        for (; card < 3 / Dt; card += _c.Clock > _c.CardAt || _c.Dark ? 1 : 0) { var now = _c.Films ? _c.Filming : new("by itself", -1, -1, 0); if (now.What != was.What || now.Ship != was.Ship || now.With != was.With) { GD.Print($"SHOWS picture {_picture} film {_now:0.0} battle {_c.Clock:0.0}: {now.What} {Name(now.Ship)} with {Name(now.With)}, after {_now - since:0.0} s, across {_c.Eye.Across:0} turn {_c.Eye.Turn:0} slant {_c.Eye.Slant:0}"); was = now; since = _now; } yield return 0; }
+    }
     /// <summary>The way in, with opens=1; nobody touches anything.</summary>
     IEnumerable<int> Open() { _at = new Vector2(-50, -50); for (; ; ) yield return 0; }
     /// <summary>The camera with one of the player's ships (F) and nobody's hand in the picture: ship=0; with led=1 the script fights the battle.</summary>

@@ -16,8 +16,14 @@ cd "$here"; dotnet build -v q --nologo PraedraViewer.csproj -p:RestoreAdditional
 # started from another folder and with an empty home, as on a machine that has never seen the project
 cd "$work"; code=0; XDG_DATA_HOME="$work/home" timeout 300 xvfb-run -a -s "-screen 0 1440x900x24" "$work/game/Praedra.x86_64" --rendering-method mobile --resolution 1440x900 -- --home-check "$pictures/home" > "$pictures/home.txt" 2>&1 || code=$?
 grep -E 'FAIL|HOME CHECK' "$pictures/home.txt" || true
-# closing must not kill it: three times over a heap of thrown-away things (Main._ExitTree)
-for n in 1 2 3; do XDG_DATA_HOME="$work/home" timeout 60 "$work/game/Praedra.x86_64" --headless -- --close-check > "$pictures/close.txt" 2>&1 || { echo "the game died while it closed: exit $?"; code=1; }; done
+# closing must not kill it: three times over a heap of thrown-away things (Main._ExitTree). And where the engine never ends (the fourth time it is made to), the game ends itself after five seconds and says so in its log
+for n in 1 2 3 stuck; do
+  left=0; XDG_DATA_HOME="$work/home" timeout 60 "$work/game/Praedra.x86_64" --headless -- --close-check $n > "$pictures/close-$n.txt" 2>&1 || left=$?
+  took=$(( $(date +%s%3N) - $(sed -n 's/^closing at //p' "$pictures/close-$n.txt" | grep . || echo 0) )); guard=no; if grep -q "did not close within" "$pictures/close-$n.txt"; then guard=yes; fi
+  echo "closing ($n): $took ms, exit $left, ended by the guard: $guard"
+  if [ "$n" = stuck ]; then [ "$left $guard" = "137 yes" ] && [ "$took" -lt 8000 ] || { echo "a game that is stuck while it closes does not end itself"; code=1; }
+  elif [ "$left" != 0 ]; then echo "the game died while it closed: exit $left"; code=1; fi
+done
 XDG_DATA_HOME="$work/home" timeout 900 xvfb-run -a -s "-screen 0 1440x900x24" "$work/game/Praedra.x86_64" --rendering-method mobile --resolution 1440x900 -- --space-door "$pictures/page.png" > "$pictures/log.txt" 2>&1 || code=$?
 grep -E '^(ok|no) ' "$pictures/log.txt" || true; XDG_DATA_HOME="$work/home" GAME="$work/game/Praedra.x86_64" "$here/check-places.sh" "$pictures/places" || code=1; if grep -hm5 "Exception:\|SHADER ERROR\|SCRIPT ERROR" "$pictures/home.txt" "$pictures/log.txt"; then code=1; fi
 # what the engine itself complains about (a machine without sound is no fault)

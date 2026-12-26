@@ -3,7 +3,7 @@ shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 uniform sampler2D far_map : repeat_disable, filter_linear_mipmap;
-uniform float reach = 2.2;
+uniform float reach = 0.84;
 uniform float most = 0.5;
 uniform float dot_size = 2.0;
 varying vec3 v_way;
@@ -17,7 +17,7 @@ void vertex() {
 #endif
 }
 void fragment() {
-	vec3 d = v_way / max(-v_way.y, 1e-4), c = texture(far_map, d.xz / reach * 0.5 + 0.5).rgb;
+	vec3 d = normalize(v_way), c = texture(far_map, d.xz / max(1.0 - d.y, 1e-4) / reach * 0.5 + 0.5).rgb;
 	c = c * c * most;
 #ifndef NO_DOTS
 	ALBEDO = dots_stored(c, FRAGCOORD.xy, dot_size, 15.0);

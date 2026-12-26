@@ -49,7 +49,12 @@ public sealed partial class SpacePane : Control
     // ---------------------------------------------------------------- what can stand on it
 
     public const int Letters = 16, High = 20; // of the letters, of a line
-    public static float Wide(string text, int size = Letters) => Ui.WinFace.GetStringSize(text, HorizontalAlignment.Left, -1, size).X;
+    /// <summary>How wide these words are. The same ones are asked for in every picture: what was measured once is kept.</summary>
+    public static float Wide(string text, int size = Letters)
+    {
+        if (_wide.TryGetValue((text, size), out float w)) return w; if (_wide.Count > 2000) _wide.Clear(); return _wide[(text, size)] = Ui.WinFace.GetStringSize(text, HorizontalAlignment.Left, -1, size).X;
+    }
+    static readonly Dictionary<(string, int), float> _wide = new();
     public void Fill(float x, float y, float w, float h, Color ink) => _now.Add(new(What.Fill, new Rect2(x, y, w, h), ink, null, null, 0, 0, 0));
     public void Frame(Rect2 r, Color ink) => _now.Add(new(What.Frame, r, ink, null, null, 0, 0, 0));
     /// <summary>A line of words; x, y: its upper left corner, or its upper right one with right, or its middle.</summary>
