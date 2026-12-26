@@ -2,6 +2,7 @@
 // What each piece is stands in INSTANCE_CUSTOM: kind, number for its own pattern, heat or waver, softness against solid things (metres).
 //   0 engine flame   1 soft light   2 hard streak (or, with 1 in its third number, a piece of a longer line)   3 thin trail   4 fire and smoke
 //   5 gas out of a hole; its third number: how much of it burns   6 a torn plate that tumbles: the only piece that does not turn towards the camera; how hot its edge still is
+//   7 a cloud of a trail of smoke, longer along its way than wide; its fourth number: how fine its clouds are
 //   8 a strand of a cloud that a ship drags along
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
@@ -12,6 +13,8 @@ uniform sampler2D depth_map : hint_depth_texture, repeat_disable, filter_nearest
 varying vec2 v_q;
 varying flat vec4 v_c;
 varying flat vec4 v_d;
+varying float v_run; // of a trail of smoke: how much this side of it looks to the sun
+varying vec2 v_smoke; // and where in its cloud, in metres: not where on the field, or a flat view would comb the smoke into upright stripes
 
 void vertex() {
 	v_q = VERTEX.xy; // -1 to 1
@@ -25,6 +28,8 @@ void vertex() {
 		vec3 n = normalize(cross(along, w)), to_eye = normalize(eye - a); n *= dot(n, to_eye) < 0.0 ? -1.0 : 1.0;
 		at = a + along * v_q.x + w * v_q.y;
 		v_c.rgb *= sun_colour * (max(dot(n, sun_dir), 0.0) * 3.2 + 5.0 * pow(max(dot(n, normalize(sun_dir + to_eye)), 0.0), 40.0)) + 0.35; // it flashes when it turns into the sun
+	} else if (v_d.x > 6.5 && v_d.x < 7.5) {
+		vec3 s = normalize(cross(along, eye - a)); at = a + along * v_q.x + s * v_q.y * w.x; v_run = dot(s, sun_dir) * v_q.y; v_smoke = v_q * vec2(length(along), w.x) * v_d.w;
 	} else {
 		vec3 mid = a + along * 0.5, s = normalize(cross(along, eye - mid));
 		float t = v_q.x * 0.5 + 0.5, half_w = mix(w.x, w.y, t);
@@ -60,6 +65,10 @@ void fragment() {
 		float s = smoothstep(0.0, 0.50, t) * smoothstep(1.0, 0.72, t) * (1.0 - smoothstep(0.10, 0.85, abs(y))), rag = 0.6 * n + 0.75 * n2;
 		a = clamp(smoothstep(0.98, 1.48, s + rag) * smoothstep(0.0, 0.12, s) * smoothstep(1.0, 0.8, abs(q.y)) * v_c.a, 0.0, 1.0); // threads where it ends, one body in the middle
 		o = v_c.rgb * clamp(0.62 + 0.75 * y * v_d.z + 1.3 * (n2 - 0.45), 0.12, 1.6) * a;
+	} else if (k > 6.5) {
+		float n = cloudy(v_smoke * 0.9 + v_d.y * vec2(5.0, 3.7)), n2 = cloudy(v_smoke * 2.3 + v_d.y * vec2(2.0, 8.3)), r = length(q);
+		float body = smoothstep(0.95, 0.10, r + (n - 0.5) * 0.9 + (n2 - 0.5) * 0.4) * smoothstep(1.0, 0.75, r);
+		a = clamp(body * v_c.a * (0.7 + 1.2 * n2), 0.0, 1.0); o = v_c.rgb * mix(0.30, 1.45, smoothstep(-0.75, 0.75, v_run + (n2 - 0.5) * 1.3 + (n - 0.5) * 0.8)) * a; // dark on the side away from the sun and pale on the other: so it has a body
 	} else if (k > 5.5) {
 		float d = max(abs(q.x), abs(q.y)) + 0.95 * cloudy(q * 0.13 + v_d.y * 5.0) - 0.30, thin = max(fwidth(d), 0.02);
 		a = (1.0 - smoothstep(0.62 - thin, 0.62 + thin, d)) * v_c.a; float line = smoothstep(0.03, 0.06, abs(q.y - 0.18)) * 0.5 + 0.5;
@@ -79,15 +88,15 @@ void fragment() {
 		a = clamp(s * 1.5 * v_c.a * (0.5 + n2), 0.0, 1.0);
 		o = mix(v_c.rgb * (0.55 + 0.9 * n2), fire, smoothstep(0.03, 0.16, h)) * a;
 	}
-	float soft = 1.0;
-	if (v_d.w > 0.0) {
+	float soft = 1.0, near = k > 6.5 && k < 7.5 ? 24.0 : v_d.w;
+	if (near > 0.0) {
 		float z = textureLod(depth_map, SCREEN_UV, 0.0).x;
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 		vec4 p = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
 #else
 		vec4 p = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, z, 1.0);
 #endif
-		soft = clamp((VERTEX.z - p.z / p.w) / v_d.w, 0.0, 1.0);
+		soft = clamp((VERTEX.z - p.z / p.w) / near, 0.0, 1.0);
 	}
 	float calm = k > 5.5 && k < 6.5 ? 1.0 : mix(1.0, k > 4.5 ? 0.5 : 0.12, space_grey); a *= k > 4.5 ? soft * calm : soft;
 	ALBEDO = given_on(o * soft * calm, 1.0 - a); // a flash that stands still in the order view would only cover the ship

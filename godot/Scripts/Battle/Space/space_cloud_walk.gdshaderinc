@@ -74,7 +74,7 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 			rim = smoothstep(0.3 * from, 0.8 * from, cut) * smoothstep(2.4 * from, from, cut); bared = smoothstep(0.0, 0.75, now) * smoothstep(0.01, 0.07, cut); now += 0.14 * rim - mix(0.35, 2.6, smoothstep(0.06, 0.42, cut)) * smoothstep(from, from + mix(0.6, 0.30, rise), cut) * smoothstep(0.0, 0.30, rise);
 		}
 		q = clamp(now * hard * (1.0 - 0.75 * foot), 0.0, 1.0);
-		if (q <= 0.004) { if (edge_at == 1) { t += 0.3 * ds; edge_at = 2; } else { t += ds * (1.0 + min(cut, 0.6)); came = ds; was = now; if (hard > 2.0) edge_at = 0; } continue; }
+		if (q <= 0.004) { if (edge_at == 1) { t += 0.3 * ds; edge_at = 2; } else { came = ds * (1.0 + 1.4 * min(cut, 0.8)); t += came; was = now; if (hard > 2.0) edge_at = 0; } continue; }
 		if (edge_at == 0) { t -= min(came, 1.5 * ds) * clamp(now / (now - min(was, 0.0) + 0.001), 0.0, 1.0); edge_at = 1; continue; }
 		t += ds; edge_at = 2;
 		float s = v.g * sqrt(v.g) * (0.45 + 1.0 * fine) * mix(0.10, 1.45, smoothstep(-0.75, 0.75, dot(p.xz - at.xz, across))); // the side towards the sun is the bright one
