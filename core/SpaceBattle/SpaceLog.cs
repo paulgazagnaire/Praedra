@@ -95,8 +95,8 @@ public sealed class SpaceLog
         PlanDone e => $"\"plan\",\"id\":{e.Ship},\"why\":\"done\",\"back\":false,\"rest\":[{e.At.Xmm},{e.At.Ymm},{Angle(e.At.H)}],\"arrive\":{e.Tick},\"way\":[]}}",
         TurretAims e => $"\"aim\",\"id\":{e.Ship},\"mount\":\"{e.Mount}\",\"target\":{e.Target}}}",
         TurnFired e => $"\"fire\",\"n\":{e.N},\"id\":{e.Ship},\"gun\":\"{Low(e.Gun)}\",\"arc\":\"{Low(e.Arc)}\",\"mount\":\"{e.Mount}\",\"target\":{e.Target},\"land\":{e.Land},\"to\":[{e.ToX},{e.ToY}],"
-            + $"\"shots\":[{string.Join(',', e.Shots.Select(q => $"[{(q.Hit ? 1 : 0)},{q.Along},{q.MissM}]"))}]}}",
-        TurnLanded e => $"\"land\",\"n\":{e.N},\"target\":{e.Target},\"end\":\"{Low(e.End)}\",\"hits\":{e.Hits},\"shield\":{e.Shield},\"hull\":{e.Hull},\"bounced\":{e.Bounced}{(e.Rock >= 0 ? $",\"at\":[{e.AtX},{e.AtY}],\"rock\":{e.Rock}" : "")}}}",
+            + $"\"shots\":[{string.Join(',', e.Shots.Select(q => $"[{(q.Hit ? 1 : 0)},{q.Along},{q.MissM}{(q.Glances ? ",1" : "")}]"))}]}}",
+        TurnLanded e => $"\"land\",\"n\":{e.N},\"target\":{e.Target},\"end\":\"{Low(e.End)}\",\"hits\":{e.Hits},\"shield\":{e.Shield},\"hull\":{e.Hull},\"bounced\":{e.Bounced}{(e.Glanced > 0 ? $",\"glanced\":{e.Glanced}" : "")}{(e.Rock >= 0 ? $",\"at\":[{e.AtX},{e.AtY}],\"rock\":{e.Rock}" : "")}}}",
         ShieldChanged e => $"\"shield\",\"id\":{e.Ship},\"up\":{(e.Up ? 1 : 0)}}}",
         SystemHit e => $"\"system\",\"id\":{e.Ship},\"what\":\"{Low(e.What)}\",\"hits\":{e.Hits},\"by\":{e.By}}}",
         SightChanged e => $"\"{(e.Seen ? "seen" : "lost")}\",\"side\":\"{Side(e.Side)}\",\"id\":{e.Ship}}}",
