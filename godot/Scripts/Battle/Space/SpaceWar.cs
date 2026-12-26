@@ -284,6 +284,12 @@ public sealed partial class SpaceWar
     /// <summary>The Hand sees it now; one that has just gone out of sight still fades away.</summary>
     public bool InSight(int ship, float t) => Sight[ship].Any(s => s.From <= t && t < s.To);
 
+    /// <summary>Where the last thing struck a ship before a moment, in its own axes; its middle when nothing that is still drawn did.</summary>
+    public Vector3 Struck(int ship, float at, float now)
+    {
+        var spot = Vector3.Zero; float last = float.NegativeInfinity; foreach (var turn in Now(now)) if (turn.Shot.At == ship && turn.Shot.End != SpaceLog.End.Rock) foreach (var r in turn.Rounds) if (r.Strikes && r.Lands <= at + 0.15f && r.Lands > last) (spot, last) = (r.Local, r.Lands); return spot;
+    }
+
     /// <summary>Every turn of a turret of which something can still be seen at this moment.</summary>
     public IEnumerable<Turn> Now(float t)
     {
