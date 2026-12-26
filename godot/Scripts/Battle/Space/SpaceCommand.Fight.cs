@@ -45,18 +45,18 @@ public partial class SpaceCommand
         {
             if (_clock - _soughtAt < _screen.CameraLooksMs / 1000f) return; _soughtAt = _clock; _fighters = Fighters(); if (_fighters.Length == 0) return; _fits = false; (_least, _spares) = (null, 0); bool alone = _fighters.All(i => Yours(i)); _found = null; _width = Math.Clamp(alone ? _eye.Across : (_goal?.Across ?? 0) * Nearer, _screen.CameraNearest, _reaches); // nobody near: no nearer than it is
         }
-        _fighters = _fighters.Where(i => _view.Ship(i) != null).ToArray(); if (_fighters.Length == 0) { _width = 0; return; } var all = Circles(_fighters); all = [.. all, .. all.Select((c, k) => (c.At + _s.Ships[_fighters[k]].Flight.Speed(_clock) * Leading, c.Reach))]; /* where they are and where they are going */ var blocks = Blocks(); float room = LeastRoom * Tall; _shoots = Circles([.. _view.Ships.Where(s => Fires(s.Id) && !_fighters.Contains(s.Id)).Select(s => s.Id)]);
+        _fighters = _fighters.Where(i => _view.Ship(i) != null).ToArray(); if (_fighters.Length == 0) { _width = 0; return; } var all = Circles(_fighters); all = [.. all, .. all.Select((c, k) => (c.At + _s.Ships[_fighters[k]].Flight.Speed(_clock) * Leading, c.Reach))]; /* where they are and where they are going */ var blocks = Blocks(); float room = (_spares > 2 ? 10 : LeastRoom) * Tall; _shoots = Circles([.. _view.Ships.Where(s => Fires(s.Id) && !_fighters.Contains(s.Id)).Select(s => s.Id)]);
         if (!_fits) { _fits = _fighters.All(Mine) || Best(all, blocks, _reaches, room) != null; if (!_fits) Fewer(); return; }
         if (Best(all, blocks, _width, room, _shoots) is { } look)
         {
             if (_found is not { } f) _found = (look, _width, _width); else if (Price(look, _width, f.First) < Price(f.Look, f.Across, f.First)) _found = (look, _width, f.First);
-            bool covers = Covers(_found.Value.Look, _found.Value.Across) > 0; if ((covers || Aside(_found.Value.Look, _found.Value.Across) > Middling) && _width * Step <= Math.Min(covers ? _screen.CameraWidestBig : _reaches, _found.Value.First * Widened)) { _width *= Step; return; } // all of them are in it, but in a corner, or somebody else fires from under a panel: is a somewhat wider picture better?
+            bool covers = Covers(_found.Value.Look, _found.Value.Across) > 0; if ((covers || Aside(_found.Value.Look, _found.Value.Across) > Middling) && Math.Min(covers ? _screen.CameraWidestBig : _reaches, _found.Value.First * Widened) is var most && _width < most) { _width = Math.Min(most, _width * Step); return; } // all of them are in it, but in a corner, or somebody else fires from under a panel: is a somewhat wider picture better?
             Closes();
         }
         else if (_width >= _reaches || _found is { } had && _width * Step > had.First * Widened) Closes(); else _width = Math.Min(_reaches, _width * Step);
         void Closes()
         {
-            if (_found is { } now) { int under = Covers(now.Look, now.Across); if (_least is not { } had || under < had.Under) _least = (now.Look, now.Across, under); if (under > 0 && _spares < 2 && Smaller()) { _found = null; _width = Math.Clamp(now.First, _screen.CameraNearest, _reaches); return; } }
+            if (_found is { } now) { int under = Covers(now.Look, now.Across); if (_least is not { } had || under < had.Under) _least = (now.Look, now.Across, under); if (under > 0 && Smaller()) { _found = null; _width = Math.Clamp(now.First, _screen.CameraNearest, _reaches); return; } }
             _width = 0; _found = null; if (_least is not { } f) return; _least = null;
             if (_goal is not { } g || g.Across > f.Across * Worth || Spare(all, blocks, From(g.Across, _eye.Turn), g.Look, g.Across, room) < room || Aside(g.Look, g.Across) - Aside(f.Look, f.Across) > Cornered || Covers(g.Look, g.Across) > Covers(f.Look, f.Across)) _goal = (f.Look, f.Across);
         }
@@ -64,12 +64,16 @@ public partial class SpaceCommand
         int Covers(Vector3 look, float across) => _shoots.Length == 0 ? 0 : Covered(_shoots, blocks, From(across, _eye.Turn), look, across);
         float Price(Vector3 look, float across, float first) => Aside(look, across) + 0.5f * MathF.Log(across / first) + 0.25f * Covers(look, across); // one that is free is worth a picture wider by more than a third
     }
-    /// <summary>Somebody fires from under a panel in every picture that holds them all: small enemies whom nobody attacks need not be in it, first the last one, then all of them. They may stand outside, there is a mark for them at the edge.</summary>
+    /// <summary>Somebody fires from under a panel in every picture that holds them all. Small enemies whom nobody attacks need not be in it, first the last one, then all of them: they may stand outside, there is a mark for them at the edge. The last thing it tries is to go nearer to the rim with the others.</summary>
     bool Smaller()
     {
-        var small = _fighters.Where(i => !Mine(i) && _view.Ship(i)?.Class.Small == true && !_attacked.Contains(i)).ToArray(); if (small.Length == 0) return false; if (_spares++ == 0) small = [small[^1]]; _fighters = [.. _fighters.Except(small)]; return true;
+        while (_spares++ < 2)
+        {
+            var small = _fighters.Where(i => !Mine(i) && _view.Ship(i)?.Class.Small == true && !_attacked.Contains(i)).ToArray(); if (small.Length == 0) continue; if (_spares == 1) small = [small[^1]]; _fighters = [.. _fighters.Except(small)]; return true;
+        }
+        return _spares == 3;
     }
-    (Vector3 Look, float Across, int Under)? _least; int _spares; // of the pictures of this search: the one with the fewest under a panel; how often small ones were left out for it
+    (Vector3 Look, float Across, int Under)? _least; int _spares; // of the pictures of this search: the one with the fewest under a panel; how much was given up for it: 1 and 2 small enemies, 3 room at the rim
     (Vector3 Look, float Across, float First)? _found; const float Middling = 0.13f, Widened = 1.35f; // the best picture of this search so far, and the first width that held them all; nearer to the middle than this is good enough; so much wider than needed a picture may be when that brings the fight nearer to the middle
     (Vector3 At, float Reach)[] _shoots = []; // whoever fires, his or theirs, and does not go into the picture with the others: it may stand outside of it (there is its mark at the edge), but not under a panel (order 152, b)
     /// <summary>How many of those would lie under something that is written.</summary>
