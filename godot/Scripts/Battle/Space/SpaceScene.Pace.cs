@@ -1,27 +1,33 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace PraedraViewer.Battle.Space;
 
 /// <summary>
-/// Keeps a big battle smooth. When the pictures come too slowly for two seconds, the space picture (not the words, not the panels) is drawn at 85% of its size, then at 75%; when there has been room for a while it goes back up. Each time it has to come
-/// down again soon after, it waits twice as long before it tries once more, so it never swings to and fro.
+/// Keeps a big battle smooth (order 151). When the pictures come too slowly (<see cref="SpacePace"/>), first the thick clouds are drawn smaller and in fewer steps, then the sky, the haze and the dust, then there are fewer puffs of smoke, and only at
+/// the very end the whole space picture gets smaller (not the words, not the panels), because that makes ships softer too. Each goes over in half a second.
 /// </summary>
 public partial class SpaceScene
 {
-    const double TooSlow = 14, Watch = 2, Rest = 12; static readonly float[] Sizes = [1, 0.85f, 0.75f];
-    int _size, _pictures; double _since = -1, _calm, _wait = Rest, _wentUp = -1e9; static readonly bool Asked = Array.IndexOf(OS.GetCmdlineUserArgs(), "--space-pace") >= 0; float _full = 1; bool? _keeps;
+    enum Less { Clouds, Haze, Smoke, Size85, Size75 }
+    /// <summary>"Keep it smooth" on the "?" page.</summary>
+    public static bool Smoothly = true;
+    static readonly bool Asked = Array.IndexOf(OS.GetCmdlineUserArgs(), "--space-pace") >= 0; bool? _keeps; SpacePace _pace; List<Less> _ladder; readonly float[] _less = new float[3]; double _paced; float _full;
 
     /// <summary>Once for every picture of the running game (films, stills and checks draw as well as they can, however long it takes).</summary>
     public void KeepPace()
     {
         _keeps ??= RenderingServer.GetVideoAdapterType() != RenderingDevice.DeviceType.Cpu || Asked; if (_keeps == false) return; // a cloud machine without a graphics chip is always slow; --space-pace: there too, to look at it
-        double now = Time.GetTicksUsec() / 1e6; if (_since < 0 || now - _since > Watch * 2 || !Asked && !GetWindow().HasFocus()) { _since = now; _pictures = 0; _calm = 0; return; } // just begun, or the window was away
-        _pictures++; if (now - _since < Watch) return;
-        float hertz = DisplayServer.ScreenGetRefreshRate(); double beat = hertz > 20 ? 1000 / hertz : 1000 / 60.0, each = (now - _since) * 1000 / _pictures; _since = now; _pictures = 0;
-        if (each > Math.Max(TooSlow, beat * 1.10)) { _calm = 0; if (_size < Sizes.Length - 1) { if (now - _wentUp < 10) _wait = Math.Min(_wait * 2, 240); To(_size + 1); } }
-        else if (_size > 0 && (_calm += Watch) >= _wait) { _calm = 0; _wentUp = now; To(_size - 1); }
-
-        void To(int to) { if (_size == 0) _full = Parts.Sharp; _size = to; Parts = Parts with { Sharp = _full * Sizes[to] }; GetViewport().Scaling3DScale = Parts.Sharp; GD.Print($"battle picture at {Sizes[to]:0%} of its size, {each:0.0} ms a picture before"); }
+        if (_pace == null) { _ladder = new(); if (_clouds.Mats.Count > 0) _ladder.Add(Less.Clouds); if (_clouds.Mats.Count > 0 || _seen.Skies.Count > 0) _ladder.Add(Less.Haze); _ladder.AddRange([Less.Smoke, Less.Size85, Less.Size75]); _pace = new SpacePace { Steps = _ladder.Count }; _full = Parts.Sharp; }
+        double now = Time.GetTicksUsec() / 1e6; float hertz = DisplayServer.ScreenGetRefreshRate(), dt = (float)Math.Clamp(now - _paced, 0, 0.1); _paced = now;
+        if (!Smoothly || !Asked && !GetWindow().HasFocus()) _pace.Away(); else if (_pace.Picture(now, hertz > 20 ? 1000 / hertz : 1000 / 60.0)) GD.Print($"battle drawn at step {_pace.Step} of {_pace.Steps} ({(_pace.Step == 0 ? "everything" : _ladder[_pace.Step - 1])}), {_pace.Took:0.0} ms a picture before");
+        bool On(Less what) => Smoothly && _ladder.IndexOf(what) is >= 0 and var at && at < _pace.Step;
+        for (int i = 0; i < _less.Length; i++) { float to = On((Less)i) ? 1 : 0; if (_less[i] == to) continue; _less[i] = Mathf.MoveToward(_less[i], to, dt / (float)SpacePace.Eases); Simpler((Less)i, _less[i]); }
+        float sharp = _full * (On(Less.Size75) ? 0.75f : On(Less.Size85) ? 0.85f : 1); if (Parts.Sharp != sharp) { Parts = Parts with { Sharp = sharp }; GetViewport().Scaling3DScale = sharp; }
     }
+
+    /// <summary>For stills: the first so many steps down, at once.</summary>
+    public void Simpler(int steps) { for (int i = 0; i < Math.Min(steps, _less.Length); i++) Simpler((Less)i, _less[i] = 1); }
+    void Simpler(Less what, float much) { much = Mathf.SmoothStep(0, 1, much); if (what == Less.Clouds) _clouds.Simpler(much); else if (what == Less.Smoke) Bursts.Fewer = much; else { _clouds.Thinner(much); _dustMat.Put("fewer", much); foreach (var s in _seen.Skies) s.Share = 1 - much / 3; } }
 }
