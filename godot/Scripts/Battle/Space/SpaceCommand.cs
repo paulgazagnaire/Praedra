@@ -90,13 +90,19 @@ public partial class SpaceCommand : Control
     /// <summary>For whoever plays from a file: nothing moves while he thinks, not even the pictures of a stopped battle.</summary>
     public bool Still;
 
+    float _usual = 0.1f; ulong _drawnAt; // seconds that a picture takes here as a rule, and when the last one began
+    /// <summary>Seconds since the last picture. One that takes far longer than the others counts for a tenth of a second at the most, so that no glide jumps. But on a computer that draws one picture a second a second is a second, else the view follows ten times too late and every wait lasts ten times as long; the engine never says more than 0.13 there, so the clock on the wall is asked.</summary>
+    float Passed(double delta)
+    {
+        ulong now = Time.GetTicksMsec(); float wall = _drawnAt == 0 ? 0.1f : (now - _drawnAt) / 1000f; _drawnAt = now; if (delta < 0.1) { _usual += ((float)delta - _usual) * 0.1f; return (float)delta; } _usual += (Math.Min(1, wall) - _usual) * 0.1f; return Math.Min(Math.Max(0.1f, _usual), wall);
+    }
     public override void _Process(double delta)
     {
         if (!_ready) { if (LeftEarly()) return; Load((float)delta); if (!_ready) return; }
-        if (Still) return; float dt = ByHand > 0 ? ByHand : Math.Min(0.1f, (float)delta); _real += dt; RunFilm(dt);
+        if (Still) return; float dt = ByHand > 0 ? ByHand : Passed(delta); _real += dt; RunFilm(dt);
         if (_host.Broken != null) { Sound(dt, true); if (!_failed) Fail("The battle broke off", _host.Broken); return; }
         if (_settles != null) { Sound(dt, true); SettleUp(); return; }
-        double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); float was = _clock; OpenOn(dt); Run(dt); Leaves(dt); Lean(_clock - was); if (!_films) ShowKill(); Direct(dt); GoesToLast(); KeepClose(_clock - was); Meet(); MindDying(); MindHunts(); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; _s.Slant = _eye.Slant; Appear(dt); ShowFront(); if (ByHand == 0) _s.KeepPace(!Reading); _s.Advance(_clock - _s.Now, false, dt); Cost(2);
+        double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); float was = _clock; OpenOn(dt); Run(dt); Leaves(dt); Lean(_clock - was); if (!_films) ShowKill(); Direct(dt); GoesToLast(); LeavesEmpty(_clock - was); Parts(_clock - was); KeepClose(_clock - was); Meet(); MindDying(); MindHunts(); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; _s.Slant = _eye.Slant; Appear(dt); ShowFront(); if (ByHand == 0) _s.KeepPace(!Reading); _s.Advance(_clock - _s.Now, false, dt); Cost(2);
         Sound(dt); Pointing(dt); Cost(3); if (!Over && _page == null && !Opening) Ask(); AskTooLate(); Cost(4); DrawOrders(); Cost(5); _step = dt; Lists(); EdgeOf(); End(); _words.QueueRedraw(); Cost(6); LastPicture = (_host.Seconds - began) * 1000; Weigh(); if (LastPicture > 5) { Slowest.Add((LastPicture, _real, string.Join(" ", _now.Select(n => n.ToString("0"))) + $", memory {(GC.GetTotalPauseDuration() - _swept).TotalMilliseconds:0}{Swept()}")); if (Slowest.Count > 40) Slowest.Remove(Slowest.Min()); }
     }
 

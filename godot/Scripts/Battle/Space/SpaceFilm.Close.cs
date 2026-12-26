@@ -20,7 +20,7 @@ public partial class SpaceFilm
 
     IEnumerable<int> Closely()
     {
-        string part = Opt("part", ""); if (part is "" or "battle") foreach (int i in Battles()) yield return i; if (part is "" or "hand") foreach (int i in Handled()) yield return i; if (part is "" or "kill") foreach (int i in Kills()) yield return i; if (part is "" or "apart") foreach (int i in Parted()) yield return i; if (part is "last") foreach (int i in LastOnes()) yield return i;
+        string part = Opt("part", ""); if (part is "" or "battle") foreach (int i in Battles()) yield return i; if (part is "" or "hand") foreach (int i in Handled()) yield return i; if (part is "" or "kill") foreach (int i in Kills()) yield return i; if (part is "" or "apart") foreach (int i in Parted()) yield return i; if (part is "last") foreach (int i in LastOnes()) yield return i; if (part is "middle") foreach (int i in Middles()) yield return i;
     }
 
     /// <summary>
@@ -118,7 +118,7 @@ public partial class SpaceFilm
     {
         string setup = _c.Setup; int found = 0, first = (int)F("seed", 1), many = (int)F("many", 2); for (int seed = first, had = 0; had < many && seed < first + 12; seed++)
         {
-            var (_, _, end) = Foretold(setup, (ulong)seed); if (end.Winner != 0 || end.Reason is Rules.SpaceEndReason.Left or Rules.SpaceEndReason.Cap) continue; had++; float over = end.Tick * SpaceLog.Tenth; for (int way = 0; way < 3; way++)
+            var (_, _, end) = Foretold(setup, (ulong)seed); if (end.Winner != 0 || end.Reason is Rules.SpaceEndReason.Left or Rules.SpaceEndReason.Cap) continue; float over = end.Tick * SpaceLog.Tenth; for (int way = 0; way < 3; way++)
             {
                 string what = $"seed {seed}, {new[] { "the game's camera", "the player's", "a hand that does not rest" }[way]}"; RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Led = true, Fought = Math.Max(1, over - 60), Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
                 Over(Vector3.Zero, 9000, 0); if (way == 0) Lend(true); _at = Size * new Vector2(0.7f, 0.96f); Hit(Key.Space); yield return 0; int who = -1; float since = 0, free = 0, all = 0, moved = 0, hand = 0; bool before = false, ending = false, right = true; string wrong = ""; var was = _c.Eye.Look; float wide = _c.Eye.Across;
@@ -130,10 +130,28 @@ public partial class SpaceFilm
                     if (way == 1 && now < 0 && who < 0 || way == 2) { float far = _c.Eye.Look.DistanceTo(was) + Math.Abs(_c.Eye.Across - wide); if (far > moved) (moved, wrong) = (far, $"at {_c.Clock:0} s"); }
                 }
                 bool died = who >= 0 && _c.Log.Deaths.Any(d => d.Ship == who); GD.Print($"     {what}: {(who < 0 ? "nobody burns out last" : $"the {_c.Log.Ships[who].Class} for {since:0} s, {(before ? "in the picture already" : "out of the picture or under a panel")} when it began, free for {free:0.0} of {all:0.0} s{(died ? "" : ", and it did not die")}")}, over after {_c.Clock:0} s ({View.Result?.Reason})"); foreach (int i in Keep($"{seed:00}-{way}-ends")) yield return i;
-                if (way > 0) Check(way == 1 ? "for no other kill the player's picture moves" : "nothing leans under a hand that does not rest", moved < 30, $"{what}: {moved:0} m {wrong}"); if (who < 0) continue; Check("it is the last one, or the one the fight is about", right, what); if (way == 2) continue; if (died) found++; Check("it is in the free part while it burns", all < 1 || free >= all * 0.9f, $"{what}: {free:0.0} of {all:0.0} s"); if (died && since > 2) Check("and when it breaks", ending, $"{what}: after {since:0.0} s");
+                if (way == 0 && who >= 0) had++; if (way > 0) Check(way == 1 ? "for no other kill the player's picture moves" : "nothing leans under a hand that does not rest", moved < 30, $"{what}: {moved:0} m {wrong}"); if (who < 0) { if (way == 0 && seed > first) break; /* the last one ran with broken guns: the next battle. Once that is watched in all three ways, nothing may move then either */ continue; } Check("it is the last one, or the one the fight is about", right, what); if (way == 2) continue; if (died) found++; Check("it is in the free part while it burns", all < 1 || free >= all * 0.9f, $"{what}: {free:0.0} of {all:0.0} s"); if (died && since > 2) Check("and when it breaks", ending, $"{what}: after {since:0.0} s");
             }
         }
         Check("somebody burnt out last", found > 0, $"{found}");
+    }
+
+    /// <summary>
+    /// Never the empty place between (the Admiral, 26 December, 15:21): whole battles from `from=` on, led by the script, `seeds=1,2`, `ways=0,2`, nothing drawn. The camera is the game's, goes with all of his ships, or stands where the player left it at the start; every half minute he chooses the next of his ships. How long nobody stands in the middle of the picture.
+    /// </summary>
+    IEnumerable<int> Middles()
+    {
+        string setup = _c.Setup; var seeds = Opt("seeds", "1,2").Split(',').Select(int.Parse).ToArray(); var some = Opt("ways", "0,2").Split(',').Select(int.Parse).ToArray(); for (int seed = seeds[0]; seed <= seeds[1]; seed++) for (int way = some[0]; way <= some[1]; way++)
+        {
+            string what = $"{setup}, seed {seed}, {new[] { "the game's camera", "it goes with all of them", "where the player left it" }[way]}"; RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Led = true, Fought = F("from", 60), Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
+            Draws(false); if (way == 0) Lend(true); else { var all = Mine().Select(i => _c.Scene.Ships[i].Flight.Place(_c.Clock)).ToArray(); Over(all.Aggregate(Vector3.Zero, (a, b) => a + b) / all.Length, 10000, 0); } if (way == 1) { _ctrl = true; Hit(Key.A); Hit(Key.Key9); _ctrl = false; yield return 0; Hit(Key.Key9); yield return 0; Hit(Key.Key9); yield return 0; Check("it goes with them", _c.Eye.Follows, what); } _at = Size * new Vector2(0.7f, 0.96f); Hit(Key.Space); yield return 0;
+            float empty = 0, longest = 0, sum = 0, all1 = 0, next = _c.Clock + 30; int n = 0; string where = ""; while (View.Result == null && _c.Clock < 900)
+            {
+                if (_c.Clock > next && Mine().Any()) { next = _c.Clock + 30; int pick = Mine().ElementAt(n++ % Mine().Count()); if (_c.Chosen.Count != 1 || !_c.Chosen.Contains(pick)) Hit(_c.KeyOf(pick)); /* twice would mean: go with it */ }
+                float then = _c.Clock; yield return 0; float dt = _c.Clock - then; if (dt <= 0 || _c.Wreck >= 0 || !Mine().Any() || !Foes().Any()) { empty = 0; continue; } all1 += dt; if (!_c.Empty) { empty = 0; continue; } sum += dt; if ((empty += dt) > longest) (longest, where) = (empty, $"{_c.Clock:0} s, {_c.Eye.Across:0} m across, chosen {string.Join(" ", _c.Chosen.Select(i => _c.Log.Ships[i].Class))}: {string.Join(", ", View.Ships.Select(s => $"{(s.Side == 0 ? "" : "enemy ")}{s.Class.Name} {Spot(s.Id).X:0},{Spot(s.Id).Y:0}"))}; {_c.Seeks}");
+            }
+            Draws(true); GD.Print($"     {what}: nobody in the middle for {sum:0} of {all1:0} s, {longest:0.0} s at the most, at {where}"); Check("the view does not keep an empty place", longest <= F("most", 6), $"{what}: {longest:0.0} s");
+        }
     }
 
     /// <summary>The kill that decides, and what brings back the picture from before: one battle for each way, half of them with the camera in the player's hands. Battles are fought without a screen first and looked at from 4 s before the end of the last ship that could hurt anybody. `seed=` the first one that is tried, `ways=0,5` only some ways</summary>
@@ -143,7 +161,7 @@ public partial class SpaceFilm
         {
             bool Said() => _c.News.Any(n => n.StartsWith("Nothing they have left")); bool restless = way == 5; for (int tries = 0; tries < 20; tries++)
             {
-                var (_, ends, whose) = Fate(setup, (ulong)++seed); if (whose != 1) continue; RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Fought = ends - 19, Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
+                var (_, ends, whose) = Fate(setup, (ulong)++seed); if (whose != 1 || ends - _lastFall * SpaceLog.Tenth > View.Data.Params.HelplessTicks * SpaceLog.Tenth + 1) { GD.Print($"     {setup}, seed {seed}: over after {ends:0} s, the last ship fell after {_lastFall * SpaceLog.Tenth:0} s, {(whose == 1 ? "they have nothing left that hurts" : "it ends another way")}: the next battle"); continue; } /* they can hurt nobody any more since their last armed ship fell, not because its guns are broken: then there is no kill to be shown */ RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Fought = ends - 19, Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
                 Over(new Vector3(Any(-3000, 3000), 0, Any(-3000, 3000)), Any(6000, 14000), 0); if (way is 1 or 3 && _c.Chosen.Count > 0) Hit(Key.Escape); /* the number and the line of a ship that is chosen go to it */ if (way % 2 == 1 && !restless) Lend(true); _at = Size * new Vector2(0.7f, 0.96f); Hit(Key.Space);
                 for (float from = _c.Clock; View.Result == null && _c.Clock < from + 9 && _c.Wreck < 0;) if (restless) foreach (int i in Pan(new Vector2(6, 0), Dt * 1.5f)) yield return i; else yield return 0;
                 if (_c.Wreck >= 0 || restless && _c.Log.Deaths.Any(d => !_c.Log.Ships[d.Ship].Hand && _c.Log.Ships[d.Ship].Length > 100 && _c.Clock - d.At < 9)) break;
