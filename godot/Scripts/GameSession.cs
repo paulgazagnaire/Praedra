@@ -345,7 +345,7 @@ public sealed partial class GameSession
             var m = new Message(day, $"Sibyl: no upkeep room to send regiments to {rising} (uprising). Free some upkeep, or order them yourself.", rising, MsgKind.Warn) { Cat = MsgCat.Orders, Tag = "Sibyl" };
             Messages.Add(m); outcome.New.Add(m);
         }
-        ReadEvents(outcome); _seen.Clear(); _records.Clear();
+        ReadEvents(outcome); _seen.Clear(); _records.Clear(); _keptBy.Clear();
         // Every order given before this day was judged in this Step: nothing is "waiting" any more.
         _pending.Clear(); _pendingFleet.Clear(); _pendingInto.Clear(); _plannedMoves.Clear(); PendingHqMove = null; _hqSeq = -1;
         _pendingChar.Clear(); _charOrders.Clear(); _plannedCharMoves.Clear();

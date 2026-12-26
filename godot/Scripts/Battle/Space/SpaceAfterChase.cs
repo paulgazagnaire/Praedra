@@ -56,17 +56,30 @@ public partial class SpaceCommand
             // the chase and the battle before it are one story. rule: m7-pursuit §C5
             (title, ink, more) = Hunted(Chase, ended);
         }
+        else if (Chase == null && Chased && !Watching && r.Winner == Hunter)
+        {
+            // a chase of the campaign: the same words, and how close it was. The battle before it was another day's. rule: 78-the-campaign-fights 5
+            (title, ink) = Caught(Hunter, ended); more = ""; /* "it died alone, nobody could help it" is no lesson for who is hunted */ if (left == null && r.Reason is not (Rules.SpaceEndReason.Cap or Rules.SpaceEndReason.Losses or Rules.SpaceEndReason.Helpless or Rules.SpaceEndReason.Left) && HotLeft is > 0 and <= Close) why = $"{(HuntsMe ? "None of your ships" : "No enemy ship")} is left, {Mathf.CeilToInt(HotLeft)} s before {(HuntsMe ? "your" : "their")} drives were cold.";
+        }
         bool can = !Watching && Campaign == null && Rules.SpaceChase.Can(ended, Side), comes = !Watching && Campaign == null && Rules.SpaceChase.Comes(ended, 1 - Side, Choice?.Grade ?? Rules.AdmiralGrade.Normal); int fled = Rules.SpaceChase.Hunted(ended, Side).Count(), ran = can ? fled : 0; string hot = Long(ended.Data.Params.HotDriveTicks * SpaceLog.Tenth).Replace(" 0 s", "");
         Put(new SpaceAfter { Title = title, Ink = ink, Why = $"{why} {took}", More = more, Lesson = Chase == null && more != "", Film = Filmed == null && Filmable(ended, Chase), Kept = KeptName(), Side = Side, Sides = !Watching ? ("You", "Enemy") : Side == 0 ? ("The Hand", "The Collective") : ("The Collective", "The Hand"), Visible = false, Victor = VictorOf(ended), Account = Chase == null ? new SpaceAccount(ended, Side, began: FirstShot) : new SpaceAccount(Chase.First, Side, Chase, ended), Go = comes ? "Fight on" : "Pursue", Runs = comes ? $"They come after you: they will be right behind you, and for {hot} your ships cannot jump." : !can ? "" : $"{Capital(Said(ran))} ran. You come out right behind {(ran == 1 ? "it" : "them")}, and for {hot} {(ran == 1 ? "it" : "they")} cannot jump.", Map = Arena != null, Follow = can ? WhoFollows(ended) : "", Stays = can || Watching || Arena != null ? "" : WhyNot(ended, Capital(Said(fled)), fled == 1 ? "it" : "them") });
         if (can || comes) Foresee(ended, ended.Result.Winner);
     }
 
+    const float Close = 30; // seconds: a chase that ended so shortly before the drives were cold says so
+    /// <summary>The title of a chase's card, by how many were caught. rule: m7-pursuit §C5</summary>
+    (string Title, Color Ink) Caught(int hunter, Rules.SpaceBattle ended)
+    {
+        int hunted = ended.Ships.Count(s => s.Side != hunter), caught = ended.Ships.Count(s => s.Side != hunter && s.Fate == Rules.ShipFate.Destroyed);
+        if (hunter != Side) return (caught == hunted ? "They hunted you down" : caught > 0 ? $"{Capital(Said(hunted - caught))} of {Said(hunted)} got away" : "You got away", caught == hunted ? Orange : Look.Text);
+        return (caught == hunted ? $"You hunted {(hunted == 1 ? "it" : "them")} down" : caught > 0 ? $"You caught {Said(caught)} of {Said(hunted)}" : hunted == 1 ? "It got away" : "They got away", caught > 0 ? Ui.You : Look.Text);
+    }
+
     /// <summary>What a chase came to: the title of its card and the line about both battles. rule: m7-pursuit §C5</summary>
     (string Title, Color Ink, string More) Hunted(Rules.SpaceChase chase, Rules.SpaceBattle ended)
     {
-        int hunted = ended.Ships.Count(s => s.Side != chase.Hunter), caught = ended.Ships.Count(s => s.Side != chase.Hunter && s.Fate == Rules.ShipFate.Destroyed); var end = chase.End(ended); string it = hunted == 1 ? "it" : "them";
-        if (chase.Hunter != Side) return (caught == hunted ? "They hunted you down" : caught > 0 ? $"{Capital(Said(hunted - caught))} of {Said(hunted)} got away" : "You got away", caught == hunted ? Orange : Look.Text, $"Two battles, {(end.Hunted == 1 ? end.Destroyed == 1 ? "your only ship lost" : "your ship got away" : $"{end.Destroyed} of your {end.Hunted} ships lost")}, {(end.OwnLost == 0 ? "none" : end.OwnLost)} of theirs.");
-        return (caught == hunted ? $"You hunted {it} down" : caught > 0 ? $"You caught {Said(caught)} of {Said(hunted)}" : hunted == 1 ? "It got away" : "They got away", caught > 0 ? Ui.You : Look.Text, $"{end.Words()}.");
+        var (title, ink) = Caught(chase.Hunter, ended); var end = chase.End(ended);
+        return (title, ink, chase.Hunter == Side ? $"{end.Words()}." : $"Two battles, {(end.Hunted == 1 ? end.Destroyed == 1 ? "your only ship lost" : "your ship got away" : $"{end.Destroyed} of your {end.Hunted} ships lost")}, {(end.OwnLost == 0 ? "none" : end.OwnLost)} of theirs.");
     }
     static string Said(int n) => n is > 0 and <= 8 ? new[] { "one", "two", "three", "four", "five", "six", "seven", "eight" }[n - 1] : n.ToString();
 
