@@ -243,10 +243,11 @@ public sealed partial class SpaceWar
         {
             var second = later.Count > 0 ? later[^1].Local : k.Strike(first.Z > 0 ? first.Z - k.Length * 0.35f : first.Z + k.Length * 0.35f, first.X > 0 ? Vector3.Left : Vector3.Right);
             // where most of the hull was shot away so far it burns worst: a field of soot tells where that is, the shell next to its middle a spot that lies on the hull
+            Vector3 deck(Vector3 p) => k.Above(p.X * 0.55f, Math.Clamp(p.Z, -k.Length * 0.40f, k.Length * 0.40f)); if (breaks) Great[i] = (0, deck(first));
             if (breaks && Burnt(i, Broken[i] + 0.05f) is { Count: > 0 } fields)
             {
                 var worst = fields.MaxBy(b => b.Lost).At; var until = Wounds[i].Where(w => w.At <= Broken[i] + 0.05f).ToList(); var at = until.MinBy(w => w.Local.DistanceTo(worst)).Local; bool apart = Math.Abs(at.Z - first.Z) > k.Length * 0.18f; if (apart) second = at; else at = first;
-                Great[i] = (apart ? 1 : 0, k.Above(at.X * 0.55f, Math.Clamp(at.Z, -k.Length * 0.40f, k.Length * 0.40f)));
+                Great[i] = (apart ? 1 : 0, deck(at));
             }
             // two more places at the very end: the middles of the two longest stretches that do not burn yet
             float[] ends = [-k.Length * 0.46f, Math.Min(first.Z, second.Z), Math.Max(first.Z, second.Z), k.Length * 0.46f]; var free = Enumerable.Range(0, 3).OrderByDescending(q => ends[q + 1] - ends[q]).Take(2).Select(q => (ends[q] + ends[q + 1]) / 2).ToArray();

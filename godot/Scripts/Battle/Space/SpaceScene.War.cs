@@ -419,6 +419,7 @@ public partial class SpaceScene
         }
         var mid = s.World(deck) + Vector3.Up * r * 0.6f; Fx.Glow(mid, r * 2.2f, new Vector3(0.42f, 0.37f, 0.29f) * f * grow, 0.6f, 14); if (Parts.FireLight) Field.Light(mid, FireLight * 5 * f * grow, light); Lamp(mid + Vector3.Up * r * 0.6f, FireLit, 14 * f * grow, light * FieldReach);
     }
+
     // ---------------------------------------------------------------- how a ship dies, and what stays
 
     /// <summary>First part of a death (check L18): fires light up one by one along the hull, its lamps go out, the pods leave.</summary>
