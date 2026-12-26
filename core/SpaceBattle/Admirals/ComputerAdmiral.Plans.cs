@@ -39,8 +39,8 @@ public sealed partial class ComputerAdmiral
     private RaidEnemy? _raid;
     private long _gotTo; private int _gotAt;       // how far along the last ship of the line has come, and when it had
 
-    /// <summary>They came to it: whoever defends can wait for them, for the clock is on its side. rule: m7-space-battle §27, §30.3</summary>
-    private bool Defends => _p.View.Scene.Attacker == 1 - _side;
+    /// <summary>They came to it: whoever defends can wait for them, for the clock is on its side. Not when it is to stop certain ships: those do not come to it. rule: m7-space-battle §27, §30.3, §30.9</summary>
+    private bool Defends => _p.View.Scene.Attacker == 1 - _side && !Hunts;
 
     /// <summary>Where they come from and where the enemy is thought to be: the way that every plan is laid along.</summary>
     private void Aim((long X, long Y) from, (long X, long Y) to)
@@ -138,7 +138,7 @@ public sealed partial class ComputerAdmiral
     {
         var line = _p.Big.Count > 0 ? _p.Big : _p.Small;
         long back = line.Where(s => !Picture.Drifts(s)).Select(Along).DefaultIfEmpty(_way).Min();
-        long to = Goal == null && !_strong && !Prey && _p.Tick < GatherS * 10 ? _way * GatherPercent / 100 : _way;
+        long to = Goal == null && !_strong && !Prey && !Hunts && _p.Tick < GatherS * 10 ? _way * GatherPercent / 100 : _way;
         if (back > _gotTo + GotOnMm || _gotAt == 0) (_gotTo, _gotAt) = (back, _p.Tick);
         Line(line, to, 0, _p.Tick - _gotAt > StuckTicks);
         if (_p.Big.Count > 0) Screen(back);

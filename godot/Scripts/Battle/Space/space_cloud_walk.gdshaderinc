@@ -86,9 +86,9 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 			}
 			bared *= smoothstep(0.0, 0.75, full);
 		}
-		q = clamp(now * hard * (1.0 - 0.75 * foot), 0.0, 1.0);
+		q = clamp(now * hard * (1.0 - 0.75 * foot) * smoothstep(4.0, 38.0, t), 0.0, 1.0); // right before the lens (nearer than 1.7 km, only the end of a battle and a duel look from there) it is soft and thin: one looks through it, not at the corners of its block
 		if (q <= 0.004) { if (edge_at == 1) { t += 0.3 * ds; edge_at = 2; } else { came = ds * (now < -0.03 ? 1.4 : 1.0 + 1.4 * min(cut, 0.8)); t += came; was = now; if (hard > 2.0) edge_at = 0; } continue; }
-		if (edge_at == 0) { t -= min(came, 1.7 * ds) * clamp(now / (now - min(was, 0.0) + 0.001), 0.0, 1.0); edge_at = 1; continue; }
+		if (edge_at == 0 && t > 26.0) { t -= min(came, 1.7 * ds) * clamp(now / (now - min(was, 0.0) + 0.001), 0.0, 1.0); edge_at = 1; continue; }
 		t += ds; edge_at = 2;
 		float s = v.g * sqrt(v.g) * max(0.45 + 1.0 * fine + 0.9 * tiny + 0.6 * by_us * (raw - 0.42), 0.12) * mix(0.10, 1.45, smoothstep(-0.75, 0.75, dot(p.xz - at.xz, across))); // the side towards the sun is the bright one
 		float high = clamp(p.y / up * 0.5 + 0.5, 0.0, 1.0);

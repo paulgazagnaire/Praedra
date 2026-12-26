@@ -57,13 +57,17 @@ public partial class SpaceCommand
     public bool Covered(Vector2 p) => _panes.Any(q => q.Holds && q.On && q.Box.Grow(4).HasPoint(p)) || _balance.Box.HasPoint(p) || _wire.On && _wire.Box.HasPoint(p) || _foe.Box.HasPoint(p);
     /// <summary>The ship whose hull or name lies under the ship's panel there: it is meant, not the panel (order 85c). The buttons and the lines of the list keep their clicks: a big ship behind the list would take all of them.</summary>
     int Beneath(Vector2 p) => (_ship.On && _ship.Box.HasPoint(p) || _fleet.On && _fleet.Box.HasPoint(p) && _fleet.At(p) == null) && !Over && _page == null && !Opening && Under(p) is >= 0 and int s && !_chosen.Contains(s) ? s : -1;
-    /// <summary>The panels are thin over the ships that lie behind them, and thinner still while the pointer is on one of those.</summary>
+    /// <summary>The panels are a little thin over the ships that lie behind them, and wide open while the pointer is on one of those. An Edict's ring is as big as the whole panel: only so much round its middle is open, or no word there could be read (played on 26 December).</summary>
+    const float MostOpen = 72; /// <summary>For the check: half the width of each place that is open.</summary>
+    public IEnumerable<float> Holes => _shade.Opened;
     void ShineThrough()
     {
-        var behind = new List<(Vector2, Vector2)>(); var over = new[] { _ship, _fleet, _foe }.Where(q => q.On && q.Box.HasArea()).ToArray(); float flat = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), pixel = Pixel();
-        if (!Over && over.Length > 0) foreach (var s in _s.Ships) { if (!Here(s) || _chosen.Contains(s.Index)) continue; var at = Screen(Lifted(s.Index)); float r = SpaceScene.SideRing(s) / pixel; var half = new Vector2(r, r * flat); if (over.Any(q => q.Box.Intersects(new Rect2(at - half, half * 2)))) behind.Add((at, half + Vector2.One * 22)); }
-        _shade.Open(behind); int on = Beneath(Pointer); foreach (var q in new[] { _ship, _fleet }) q.Stands = Mathf.MoveToward(q.Stands, on >= 0 && q.Box.HasPoint(Pointer) ? 0.3f : 1, _step / 0.2f);
+        int on = Beneath(Pointer); if (on >= 0) _beneath = on; foreach (var q in new[] { _ship, _fleet }) q.Stands = Mathf.MoveToward(q.Stands, on >= 0 && q.Box.HasPoint(Pointer) ? 0.3f : 1, _step / 0.2f); float wide = (1 - Math.Min(_ship.Stands, _fleet.Stands)) / 0.7f;
+        var behind = new List<(Vector2, Vector2, float)>(); var over = new[] { _ship, _fleet, _foe }.Where(q => q.On && q.Box.HasArea()).ToArray(); float flat = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), pixel = Pixel();
+        if (!Over && over.Length > 0) foreach (var s in _s.Ships) { if (!Here(s) || _chosen.Contains(s.Index)) continue; var at = Screen(Lifted(s.Index)); float r = Math.Min(MostOpen, SpaceScene.SideRing(s) / pixel); var half = new Vector2(r, r * flat); if (over.Any(q => q.Box.Intersects(new Rect2(at - half, half * 2)))) behind.Add((at, half + Vector2.One * 22, s.Index == _beneath ? wide : 0)); }
+        _shade.Open(behind);
     }
+    int _beneath = -1; // the ship under a panel that the pointer was on last
     bool OnPane(Vector2 p) => _panes.Any(q => q.Holds && q.On && q.Box.HasPoint(p));
 
     /// <summary>The circle a ship stands in, in the picture: its middle and how far it reaches.</summary>

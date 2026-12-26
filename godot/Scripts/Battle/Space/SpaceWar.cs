@@ -54,7 +54,7 @@ public sealed partial class SpaceWar
 
     public SpaceWar(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds, SpaceScars stones = null)
     {
-        _stones = stones; _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Units; _many = log.Ships.Length; _gas = log.Gas.SelectMany(g => g).ToArray(); _rocks = log.Stones.SelectMany(g => g).ToArray(); _tick = log.Tick; int n = kinds.Length; _holes = new (int, float, List<(Vector3, float)>)[n]; _burntAt = new (int, float, List<(Vector3, float)>)[n]; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Leaking = new float[n]; Worse = new float[n]; _worse = new bool[n]; _leaks = new List<Leak>[n]; _leaked = new int[n]; Lost = new float[n]; Fires = new Vector3[n][]; Great = new (int, Vector3)[n]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
+        _stones = stones; _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Units; _many = log.Ships.Length; _gas = log.Gas.SelectMany(g => g).ToArray(); _rocks = log.Stones.SelectMany(g => g).ToArray(); _tick = log.Tick; int n = kinds.Length; _holes = new (int, float, List<(Vector3, float)>)[n]; _burntAt = new (int, float, List<(Vector3, float, float)>)[n]; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Leaking = new float[n]; Worse = new float[n]; _worse = new bool[n]; _leaks = new List<Leak>[n]; _leaked = new int[n]; Lost = new float[n]; Fires = new Vector3[n][]; Great = new (int, Vector3)[n]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
         _guns = Enumerable.Range(0, n).Select(i => Guns(log.Units[i], kinds[i])).ToArray(); _swings = kinds.Select(k => k.Turrets.Select(_ => new List<Swing>()).ToArray()).ToArray();
         foreach (var s in log.Shots.Concat(log.WingShots.Where(s => !Craft(s.From))).OrderBy(s => s.Fired)) { Turns.Add(Make(s)); Tear(Turns[^1]); } Wings(log);
         foreach (var turn in Turns) Swings(turn);
@@ -209,9 +209,9 @@ public sealed partial class SpaceWar
         _holes[i] = (had, open, holes); return holes;
     }
 
-    readonly (int Had, float Left, List<(Vector3 At, float Lost)> Fields)[] _burntAt;
-    /// <summary>Where a ship is burnt until now (Admiral 2026-12-26: between hurt and dying): at most five fields of soot, each with the part of the hull that was shot away there. Every shell that tears into the hull blackens the field nearest to it, or begins a new one a good way from the others. So a ship shows from its first wound on where it is hit and how badly, long before the plates go, and nothing it has suffered ever heals.</summary>
-    public List<(Vector3 At, float Lost)> Burnt(int i, float t)
+    readonly (int Had, float Left, List<(Vector3 At, float Lost, float Wide)> Fields)[] _burntAt;
+    /// <summary>Where a ship is burnt until now (Admiral 2026-12-26: between hurt and dying): at most five fields of soot, each with the part of the hull that was shot away there. Every shell that tears into the hull blackens the field nearest to it, or begins a new one a good way from the others. So a ship shows from its first wound on where it is hit and how badly, long before the plates go, and nothing it has suffered ever heals. Wide: how far its soot reaches, as a part of the ship's length. The first places take the room, and all of them together never cover the ship while it lives: an Ark that was hit all along its side was black from bow to stern with two thirds of its hull left, like a wreck.</summary>
+    public List<(Vector3 At, float Lost, float Wide)> Burnt(int i, float t)
     {
         var all = Wounds[i]; var (had, left, fields) = _burntAt[i]; if (fields == null || had > 0 && all[had - 1].At > t) { had = 0; left = 1; fields = new(); }
         var k = _k[i]; float near = k.Length * 0.17f, dead = _f[i].Dead - 0.01f;
@@ -222,7 +222,8 @@ public sealed partial class SpaceWar
             for (; had < to; had++)
             {
                 if (each <= 0) continue; var q = all[had].Local; int at = -1; for (int n = 0; n < fields.Count; n++) if (at < 0 || fields[n].At.DistanceTo(q) < fields[at].At.DistanceTo(q)) at = n;
-                if (at < 0 || fields.Count < 5 && fields[at].At.DistanceTo(q) > near) fields.Add((q, each)); else { var (mid, lost) = fields[at]; fields[at] = (mid.Lerp(q, Math.Min(0.5f, each / (lost + each)) * (fields[at].At.DistanceTo(q) > near ? 0 : 1)), lost + each); }
+                if (at < 0 || fields.Count < 5 && fields[at].At.DistanceTo(q) > near) { at = fields.Count; fields.Add((q, each, 0)); } else { var (mid, lost, wide) = fields[at]; fields[at] = (mid.Lerp(q, Math.Min(0.5f, each / (lost + each)) * (fields[at].At.DistanceTo(q) > near ? 0 : 1)), lost + each, wide); }
+                var f = fields[at]; float room = 0.15f + 0.225f * (1 - left) - fields.Sum(o => o.Wide), wish = Math.Min(0.17f, 0.36f * MathF.Sqrt(f.Lost)); fields[at] = (f.At, f.Lost, Math.Max(f.Wide, Math.Min(wish, Math.Max(f.Wide + Math.Max(0, room), 0.035f)))); // a thirtieth of the hull shot away here: black, and as wide as a twentieth of the ship each way
             }
         }
         _burntAt[i] = (had, left, fields); return fields;
