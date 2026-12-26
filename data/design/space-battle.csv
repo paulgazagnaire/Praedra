@@ -67,7 +67,7 @@ TargetHorizonS,10,Today,"m7-space-battle §11.7 (old sheet 10.5: ExpectedHorizon
 ShellSpeedMps,1100,Brief,"m7-space-battle §12.4 (G4)"
 MissMinM,50,Brief,"m7-space-battle §12.3 (G8)"
 MissMaxM,150,Brief,"m7-space-battle §12.3 (G8)"
-DamagePercent,60,Admiral,"m7-space-battle §12.6 (time to think, order 149: a fight of six minutes, 2026-12-26; 100 = as the guns say)"
+DamagePercent,60,Admiral,"m7-space-battle §12.6 (order 149, 2026-12-26: a battle lasts about six minutes again; counted over 32 starts of the 14 named fights)"
 HullWeakensFirePercent,100,Today,"m7-space-battle §12.3 (100 as today, 50 and 0 measured in step 3)"
 ShieldPauseTicks,50,Today,"m7-space-battle §12.7 (old sheet 10.9)"
 ShieldPauseVolleyTicks,200,Review,"m7-space-battle §12.7"
