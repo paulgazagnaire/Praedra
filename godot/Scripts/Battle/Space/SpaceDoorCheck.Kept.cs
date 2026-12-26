@@ -13,6 +13,21 @@ public partial class SpaceDoorCheck
     void Wheel(Vector2 where, bool down) { var at = Main.GetViewport().GetScreenTransform() * where; foreach (bool on in new[] { true, false }) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = down ? MouseButton.WheelDown : MouseButton.WheelUp, Pressed = on, Position = at, GlobalPosition = at }); }
     IEnumerable<bool> Rest(double seconds) { _until = seconds; yield return true; }
 
+    /// <summary>Every fight of the list says in one word how hard it is, and beside "Another fair enemy" stands the same; an Easy and a Hard enemy move it a step, only Five Wasps has one enemy for all; a changed fight compares the ships again, and where nobody is led there is no word. 69-the-big-night board, order 159</summary>
+    IEnumerable<bool> HowHard()
+    {
+        string[] scale = ["very easy", "easy", "even", "hard", "very hard"]; string first = Page.Now.Fight; int grade = (int)Page.Now.Grade, side; var normal = new Dictionary<string, int>(); foreach (int g in new[] { 1, 0, 2 })
+        {
+            foreach (bool b in On("fight no-cover")) yield return b; foreach (bool b in On($"enemy {g}")) yield return b; foreach (string f in Page.Names.Where(n => n.StartsWith("fight ")).ToArray())
+            {
+                string id = f[6..]; foreach (bool b in On(f)) yield return b; int is1 = Array.IndexOf(scale, Page.HardOf(id)); if (g == 1) normal[id] = is1; int due = normal[id] + (id == "five-wasps" ? 0 : g - 1); if (is1 < 0 || is1 != due) Check($"{f} against enemy {g}: '{Page.HardOf(id)}'", false); if (Page.Bites(Page.Now) == null && Page.OddsSay.ToLowerInvariant() is var says && says != $"a {Page.HardOf(id)} fight." && says != $"an {Page.HardOf(id)} fight.") Check($"the page of {f} says the same: '{Page.OddsSay}'", false);
+            }
+            Check($"{normal.Count} fights have their word against enemy {g}", normal.Count >= 14); foreach (bool b in Shot($"how hard they are against enemy {g}")) yield return b;
+        }
+        foreach (bool b in All(On("fight no-cover"), On("enemy 1"))) yield return b; side = Page.Now.Side; string known = Page.OddsSay; foreach (bool b in On("lead 2")) yield return b; Check("nobody is led: no word", Page.HardOf("no-cover") == null && Page.Now.Fight == "no-cover"); foreach (bool b in On($"lead {side}")) yield return b; Check("and it is back", Page.OddsSay == known && Page.HardOf("no-cover") != null);
+        foreach (bool b in On("comes 2")) yield return b; Check($"a changed fight is his own and compares the ships: {Page.OddsSay}", Page.Now.Fight == SpaceChoice.Own && Page.OddsSay == SpaceBefore.Odds(Page.Strength(Page.Now.Side), Page.Strength(1 - Page.Now.Side)).Words); foreach (bool b in All(On($"enemy {grade}"), On("fight " + first))) yield return b;
+    }
+
     /// <summary>One click keeps the battle that is on the page, one click shows it again, and three clicks lead from the main menu into it, to the same start; another name with real keys, away and back, the wheel, and the card at its end.</summary>
     IEnumerable<bool> Keeping()
     {

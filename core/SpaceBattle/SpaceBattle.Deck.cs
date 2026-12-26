@@ -22,8 +22,12 @@ public sealed partial class SpaceBattle
         DecksWait && f.Class.Fighter!.Bomber && !f.Squadron!.Now && StrikesAt(f) is { } t && !(Seen(f.Side, t) && NearlyOpen(t, f.Side));
 
     /// <summary>It is aboard with its torpedoes and starts by itself when a shield falls: "Bombers ready, waiting for its shield to fall". rule: m7-space-battle §14.17</summary>
-    private bool Ready(SpaceShip f) =>
-        DecksWait && f.Class.Fighter!.Bomber && f.Squadron is { State: FighterState.Aboard, Stays: false, Torpedoes: > 0 } w && (WaitsAboard(f) || f.Order == null && !w.Leaves && MayStrike(f));
+    private bool Ready(SpaceShip f) => f.Squadron is { State: FighterState.Aboard, Torpedoes: > 0 } && OnCall(f);
+
+    /// <summary>The same, and for one that flies home for new torpedoes or takes them aboard: nobody has called it home, and it will start by itself. rule: m7-space-battle §14.13, §14.17</summary>
+    private bool OnCall(SpaceShip f) =>
+        DecksWait && f.Class.Fighter!.Bomber && f.Squadron is { Stays: false, Carrier: >= 0 } w
+            && (w.Home ? WaitsAboard(f) || f.Order == null && !w.Leaves && MayStrike(f) : f.Order?.Kind == SpaceOrderKind.Recall && MayStrike(f));
 
     /// <summary>The ship at which it was sent, or null.</summary>
     private SpaceShip? StrikesAt(SpaceShip f) => f.Order is { Kind: SpaceOrderKind.Attack } o && o.Target < _ships.Length ? _ships[o.Target] : null;

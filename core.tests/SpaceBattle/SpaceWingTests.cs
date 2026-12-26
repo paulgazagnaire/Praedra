@@ -125,14 +125,14 @@ public class SpaceWingTests
         const int Gone = 1, Next = 2, Mine = 3;
         var b = SB.Create(Aboard(Open with { Ships = ImmutableArray.Create(At("Mandate", 0, 0, 0), At("Homeward", 0, 3000, 0), At("Homeward", another ? 1500 : 0, another ? 3000 : -6000, 0)) }, 0, "Thresher"), With(p => p with { Fog = false, BombersStartPercent = 100 }), 1, true, true);
         foreach (var s in b.Ships) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive)); // nobody fires but the squadron
-        b.Submit(SpaceOrder.Attack(Mine, Gone)); b.Submit(SpaceOrder.Attack(Mine, Gone)); // twice: at once, shield or not
+        b.Submit(SpaceOrder.Attack(Mine, Gone));
         var f = b.Fighters.Single();
         var w = f.Squadron!;
         Steps(b, 100);
         w.Torpedoes = 0;
         for (int k = 0; k < 600 && !(w.State == where && (where == FighterState.Rearming || f.Order?.Kind == SpaceOrderKind.Recall)); k++) Steps(b, 1);
         Assert.Equal((where, Gone), (w.State, b.View(0).Fighters.Single().Order!.Target)); // it means to come again
-        b.Ships[Gone].Hull = 0; b.Ships[Next].Shield = 0; // so that it does not wait on its deck for that (T530)
+        b.Ships[Gone].Hull = 0;
         var after = Steps(b, 2);
         Assert.True(b.Ships[Gone].Gone);
         Assert.Equal((Gone, "gone"), after.OfType<OrderEnded>().Where(e => e.Order.Ship == Mine).Select(e => (e.Order.Target, e.Why)).Single());
@@ -140,7 +140,6 @@ public class SpaceWingTests
         Steps(b, 900, () =>
         {
             var o = b.View(0).Fighters.Single().Order;
-            b.Ships[Next].Shield = 0;
             Assert.False(o is { Kind: SpaceOrderKind.Attack, Target: Gone });
             if (w.State == FighterState.Flying && w.Torpedoes == f.Class.Fighter!.Torpedoes) { strikes |= o is { Kind: SpaceOrderKind.Attack, Target: Next }; guards |= o == null; }
         });

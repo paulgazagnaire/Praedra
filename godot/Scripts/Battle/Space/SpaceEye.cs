@@ -9,7 +9,7 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public sealed class SpaceEye
 {
-    public const float Nearest = 2000, Closest = 600, Fighting = 10000, Takes = 1.1f; // metres across, seconds
+    public const float Nearest = 2000, Closest = 600, Fighting = 10000, Takes = 0.9f; // metres across, seconds: over one second is too long (the Admiral, 26 December, 14:25)
     const float Soft = 0.2f; // seconds until the picture has caught up with the fingers
     /// <summary>What the picture shows now: the place in its middle, metres across it there, degrees round the field.</summary>
     public Vector3 Look { get; private set; } public float Across { get; private set; } = Fighting; public float Turn { get; private set; }

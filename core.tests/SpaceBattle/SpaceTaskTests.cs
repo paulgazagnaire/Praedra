@@ -135,4 +135,28 @@ public class SpaceTaskTests
         Assert.Null(record.PartsAt);
         Assert.Equal((b.StateHash(), b.Result!.Tick, b.Result.Winner), (again.StateHash(), again.Result!.Tick, again.Result.Winner));
     }
+
+    // m7-space-battle T540: the Hand has to stop the Homeward and the Collective attacks. It does not wait for them as a defender does: after 60 s both its big ships are 4.5 km further on
+    // (3 km before), the Subpoena beside the Mandate II and not behind it, and from four seconds after the Homeward came into sight the guns of both are for it, for as long as it is seen
+    [Theory, InlineData(1), InlineData(2), InlineData(3)]
+    public void WhoeverHasToStopThemGoesForThem(int seed)
+    {
+        const int Homeward = 4;
+        var b = SB.Create(SpaceFight.Load(Design, "the-long-fall").Scene(Design, Real, (ulong)seed), Real, (ulong)seed, false, true);
+        var heads = new ISpaceCommander[] { new ComputerAdmiral(0, AdmiralGrade.Normal, (ulong)seed), new SimpleEnemy(1) };
+        Assert.Equal((SpaceTaskKind.Escort, 1, "Homeward"), (b.Scene.Task!.Kind, b.Scene.Task.Side, b.Ships[Homeward].Class.Name));
+        var big = b.Ships.Where(s => s.Side == 0 && !s.Class.Small).ToList();
+        Assert.Equal(2, big.Count);
+        var from = big.Select(s => s.M.Ymm).ToList();
+        int seen = 0;
+        while (b.Result == null && b.Tick < 900)
+        {
+            b.Step();
+            for (int side = 0; side < 2; side++) foreach (var o in heads[side].Think(b.View(side))) b.Submit(o);
+            if (b.Tick == 600) Assert.All(big.Select((s, i) => s.M.Ymm - from[i]), way => Assert.True(way > 4_500_000, $"after 60 s only {way / 1_000_000.0:0.0} km"));
+            seen = b.View(0).Ship(Homeward) != null ? seen + 1 : 0;
+            if (seen > 40) Assert.All(big.Where(s => !s.Gone), s => Assert.True(s.CurrentOrder is { Kind: SpaceOrderKind.Attack, Target: Homeward }, $"{b.Tick / 10} s: the {s.Class.Name} has {s.CurrentOrder}"));
+        }
+        Assert.True(b.Tick > 600);
+    }
 }
