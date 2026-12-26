@@ -38,7 +38,7 @@ public partial class SpaceCommand
             case Rules.ShipArrived a: Arrived(a); break;
             case Rules.ShipGotAway gone: _away.Add(gone.Ship); break;
             case Rules.ShipLeft l: HasLeft(l.Ship); break;
-            case Rules.SideTrapped q when q.Side == Side: Trapped(q); break;
+            case Rules.SideTrapped q when q.Side == Side: Trapped(q); break; case Rules.SideTrapped { Outrun: true }: Put(-1, $"Your field lets them go: nobody has hit them for {_view.Data.Params.FieldOutrunTicks / 10} seconds.", false); break;
             case Rules.ContactChanged q when q.Side == Side: TellUnknown(q); break;
             case Rules.BeamChanged q: Beamed(q); break;
             case Rules.FrontMoves or Rules.HidingEnded or Rules.FrontGone: TellFront(e); break;
