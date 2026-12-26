@@ -212,6 +212,8 @@ public sealed record SpaceParams
     public int FriendRoomM { get; init; } = 40;
     /// <summary>So long it waits with its aim where it is, then it looks for another target. rule: m7-space-battle §11.9</summary>
     public int FriendWaitTicks { get; init; } = 20;
+    /// <summary>A turret whose shell a rock would stop before it is where the turret aims does not fire: it takes the next target it can reach. Admiral. rule: m7-space-battle §11.10 (order 168)</summary>
+    public bool HoldsBeforeRocks { get; init; } = true;
     /// <summary>All damage of guns, after deflection. Admiral, order 149: time to think. 0 = nothing hurts anybody (tests). rule: m7-space-battle §12.6</summary>
     public int DamagePercent { get; init; } = 60;
     /// <summary>The same for the heavy and pulse shells of ships that fly straight on: they strike 75 of 100 times where the dice struck 67, and a battle shall last as long as before. rule: m7-space-battle §12.6, §12.15</summary>

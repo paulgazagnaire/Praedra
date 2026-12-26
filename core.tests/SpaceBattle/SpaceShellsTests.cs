@@ -188,6 +188,24 @@ public class SpaceShellsTests
         Assert.True(Through(true, true).OnWreck > 0);
     }
 
+    // m7-space-battle T618 (§16.2, §12.17): shells of the Mandate strike the burning wreck of its own Writ. Its side hears of it, the other side does not: a stray of theirs on a wreck of theirs tells it nothing, whether it saw the Writ die or not
+    [Fact]
+    public void OnlyItsOwnSideHearsWhatStrikesAWreck()
+    {
+        var b = Fight(Exact, 1, Open, At("Mandate", 0, 0, 0), At("Barricade", 0, 3600, 90), At("Writ", 0, 1800, 90)); b.Submit(SpaceOrder.Attack(First, Second));
+        var at = b.Ships.Select(s => s.M).ToArray(); var heard = new int[2];
+        for (int k = 0; k < 100; k++)
+        {
+            b.Step();
+            if (!b.Ships[Third].Gone && b.Ships[First].Turrets.Any(t => t.FiredAt >= 0)) b.Ships[Third].HullLost = b.Ships[Third].Hull;
+            foreach (var s in b.Ships) if (!s.Gone && s.HullLost == 0) { s.M = at[s.Id]; s.Hull = s.Class.HullMilli; }
+            b.Ships[Second].Systems[(int)SpaceSystem.Weapons] = 4;
+            for (int side = 0; side < 2; side++) heard[side] += b.DrainEvents(side).Count(e => e is TurnLanded { Target: Third });
+        }
+        Assert.True(b.Ships[First].Tally.OnWreck > 0 && heard[0] > 0, $"{b.Ships[First].Tally.OnWreck} on the wreck, {heard[0]} heard");
+        Assert.Equal(0, heard[1]);
+    }
+
     // m7-space-battle T593: a ship that lies over the shooter when it fires is not struck by it: ships pass over and under one another (§6.1)
     [Fact]
     public void WhoeverLiesOverTheShooterIsPassed()
@@ -226,6 +244,59 @@ public class SpaceShellsTests
         Assert.Equal(0, b.Ships[First].Tally.OwnHits);
         Nailed(b, 20);
         Assert.Equal(-1, b.View(0).Ships.Single(s => s.Id == First).FriendInTheWay);
+    }
+
+    // m7-space-battle T615: a turret does not fire at a wall. A Dodger flies behind a rock: while it is still in the open, but will be behind the rock when a shell gets there, the Mandate holds its fire at it, and no turn ends in the
+    // rock. With the switch off some do. A Rake that lies beside the rock is fired at meanwhile
+    [Theory]
+    [InlineData(false, false)] [InlineData(true, false)] [InlineData(true, true)]
+    public void NoTurretFiresAtAWall(bool holds, bool second)
+    {
+        var data = With(p => p with { Fog = false, LeadErrorPercent = 0, AimErrorMilliDegrees = 0, PulseAimErrorMilliDegrees = 0, BarrelErrorMilliDegrees = 0, HoldsBeforeRocks = holds });
+        var scene = Open with { Rocks = ImmutableArray.Create(new SpaceShape(0, "great", ImmutableArray.Create(new Circle(0, 1700 * M, 300 * M)))) };
+        var ships = new List<SpaceStart> { At("Mandate", 0, 0, 0), At("Dodger", -2400, 2700, 90) with { FullSpeed = true } };
+        if (second) ships.Add(At("Rake", 1500, 2400, 90));
+        var b = Fight(data, 1, scene, ships.ToArray());
+        b.Submit(SpaceOrder.Move(Second, (6000 * M, 2700 * M)));
+        var at = b.Ships.Select(s => s.M).ToArray();
+        var turns = new Dictionary<int, TurnFired>(); int rock = 0, late = 0, there = 0;
+        for (int k = 0; k < 300 && b.Ships[Second].M.X < 2400 * M; k++)
+        {
+            b.Step();
+            foreach (var s in b.Ships) { if (s.Id != Second) s.M = at[s.Id]; s.Hull = s.Class.HullMilli; s.Shield = s.Class.ShieldMilli; Array.Clear(s.Systems); }
+            AtItsMiddle(b);
+            foreach (var e in b.DrainEvents())
+                if (e is TurnFired { Ship: First, Gun: GunKind.Heavy } f) { turns[f.N] = f; if (f.Target == Second) late++; else there++; }
+                else if (e is TurnLanded { End: ShellEnd.Rock } l && turns.ContainsKey(l.N)) rock++;
+        }
+        Assert.True(second ? there > 0 : late > 0, $"{late} turns at the Dodger, {there} at the Rake");
+        Assert.True(holds ? rock == 0 : rock > 0, $"{rock} turns in the rock");
+    }
+
+    // m7-space-battle T615b: a gunner who aims a little wrong does not fire at the rock beside his aim either: he aims again. A Rake lies still just past the edge of a rock, and the turrets aim as badly as they usually do
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void NoTurretFiresAtTheWallBesideItsAim(bool holds)
+    {
+        var data = With(p => p with { Fog = false, BarrelErrorMilliDegrees = 0, BarrelGapM = 0, HoldsBeforeRocks = holds });
+        var scene = Open with { Rocks = ImmutableArray.Create(new SpaceShape(0, "great", ImmutableArray.Create(new Circle(0, 1700 * M, 300 * M)))) };
+        int fired = 0, rock = 0;
+        for (ulong start = 1; start <= 4; start++)
+        {
+            var b = Fight(data, start, scene, At("Mandate", 0, 0, 0), At("Rake", 620, 2700, 0));
+            var at = b.Ships.Select(s => s.M).ToArray();
+            var turns = new HashSet<int>();
+            for (int k = 0; k < 600; k++)
+            {
+                b.Step();
+                foreach (var s in b.Ships) { s.M = at[s.Id]; s.Hull = s.Class.HullMilli; s.Shield = s.Class.ShieldMilli; Array.Clear(s.Systems); }
+                foreach (var e in b.DrainEvents())
+                    if (e is TurnFired { Ship: First, Gun: GunKind.Heavy } f) { turns.Add(f.N); fired++; }
+                    else if (e is TurnLanded { End: ShellEnd.Rock } l && turns.Contains(l.N) && l.AtY < 2000 * M) rock++;
+            }
+        }
+        Assert.True(fired >= 40, $"{fired} turns"); // it does not fall silent over it
+        Assert.True(holds ? rock == 0 : rock > 0, $"{rock} of {fired} turns in the rock");
     }
 
     // m7-space-battle T595: a small ship that crosses the line of fire at full speed at 3 km is struck at most two thirds as often as one that lies still. Not a Writ or a

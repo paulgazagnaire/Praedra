@@ -82,9 +82,28 @@ public sealed partial class SpaceBattle
     private bool CanFire(SpaceShip s, SpaceBattery b, int mount, SpaceShip t)
     {
         if (!CanShoot(s, b, mount, t)) return false;
-        if (!FliesFree(s, b) || FriendBefore(s, b, mount, t) < 0) return true;
+        if (!FliesFree(s, b)) return true;
+        if (WallBefore(s, b, mount, t)) return false;
+        if (FriendBefore(s, b, mount, t) < 0) return true;
         s.HeldAt = Tick;
         return false;
+    }
+
+    /// <summary>A rock ends the way of the shell before it is where this turret aims: at the spot, as far ahead of it as the target will have flown by then. Along the barrel: the same for a turret that is laid, whose gunner aims a little wrong. rule: m7-space-battle §11.10 (order 168)</summary>
+    private bool WallBefore(SpaceShip s, SpaceBattery b, int mount, SpaceShip t, bool alongTheBarrel = false)
+    {
+        if (!Data.Params.HoldsBeforeRocks) return false;
+        var (x, y) = Mount(s.Class.Turrets[mount], s.M);
+        var (px, py) = Sight.OnHull(t.Class, t.M, Spot(s, mount, t, x, y));
+        var (_, toX, toY) = Lead(x, y, px, py, t.M, SpeedOf(b.Gun));
+        if (alongTheBarrel)
+        {
+            ref var turret = ref s.Turrets[mount];
+            int nose = SpaceMath.Wrap(Nose(b.Gun, t, x, y, px, py, toX, toY, turret.Judged, turret.Beside));
+            long far = SpaceMath.Length(toX - x, toY - y);
+            (toX, toY) = (x + SpaceMath.Scale(far, SpaceMath.Sin(nose)), y + SpaceMath.Scale(far, SpaceMath.Cos(nose)));
+        }
+        return FirstRock(x, y, toX, toY, s.Class.OverStoneMm, toX, toY, t.Class.OverStoneMm) != null;
     }
 
     /// <summary>The turret whose turn has come waits for a friend who stands in its line; one that has waited for long enough gives up its target, and the battery looks for others.</summary>
@@ -93,7 +112,10 @@ public sealed partial class SpaceBattle
         if (!FliesFree(s, b)) return false;
         var (mount, target) = g.Booked[0];
         ref var t = ref s.Turrets[mount];
+        // rule: m7-space-battle §11.10 (order 168): it does not fire at a wall, and looks for somebody else at once. One whose barrel points at the rock beside its aim aims again
+        if (WallBefore(s, b, mount, _units[target])) { t.WaitsSince = -1; t.Laid = false; Release(s, g, 0); return true; }
         Lay(ref t, b.Gun);
+        if (WallBefore(s, b, mount, _units[target], alongTheBarrel: true)) { t.Laid = false; return true; }
         if (FriendBefore(s, b, mount, _units[target]) < 0) { t.WaitsSince = -1; return false; }
         s.HeldAt = Tick; s.Tally.Held++;
         if (t.WaitsSince < 0) t.WaitsSince = Tick;
@@ -226,9 +248,9 @@ public sealed partial class SpaceBattle
         var t = _units[unit];
         if (t.Gone)
         {
-            // a hulk that burns in one piece: it stops them, and nobody is hurt any more
+            // a hulk that burns in one piece: it stops them, and nobody is hurt any more. Told to the side whose hulk it is, and to the shooter's when it knows that this one is gone; a stray of theirs on a hulk of theirs is no business of ours. rule: m7-space-battle §16.2
             by.Tally.OnWreck += strikes.Length;
-            Tell(new TurnLanded(Tick, v.N, unit, ShellEnd.Gone, 0, 0, 0, 0, -1, 0, 0) { Strikes = strikes }, t.GoneFor | Bit(t.Side) | TruthOnly);
+            Tell(new TurnLanded(Tick, v.N, unit, ShellEnd.Gone, 0, 0, 0, 0, -1, 0, 0) { Strikes = strikes }, t.GoneFor & Bit(by.Side) | Bit(t.Side) | TruthOnly);
             return;
         }
         if (t.Side == by.Side)
