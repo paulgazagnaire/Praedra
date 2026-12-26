@@ -55,7 +55,7 @@ public partial class SpaceDoorCheck : Node
     {
         foreach (bool b in Hover("start")) yield return b; // away from a ship: its picture lies over the last lines of the list
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"), design = System.IO.Path.Combine(data, "design"); var all = Praedra.Core.SpaceBattle.SpaceLeaders.Load(data); int good = 0; var ground = Praedra.Core.SpaceBattle.SpaceGround.All(design)[0]; var fights = Page.Names.Where(n => n.StartsWith("fight ") && n != "fight " + SpaceChoice.Own).ToArray(); SpaceLoading bar = null;
-        SpaceLoading Of(int side, (string, string) led, int hunter = -1) => SpaceLoading.Of(design, Page.Now.Place, side, Page.Now.Fleets, Page.Data, all, led, hunter < 0 ? null : hunter == side ? "They fled here. You come out right behind them." : "They came after you, and your jump drives are still hot.", chase: hunter < 0 ? null : ground, hunts: hunter == side);
+        SpaceLoading Of(int side, (string, string) led, int hunter = -1) => SpaceLoading.Of(design, Page.Now.Place, side, Page.Now.Fleets, Page.Data, all, led, hunter < 0 ? null : hunter == side ? "They fled here. You come out right behind them." : "They came after you, and your jump drives are still hot.", chase: hunter < 0 ? null : ground, hunts: hunter == side, cold: SpaceCold.Page(Page.Data.Params, side, Page.Now.Attacker, hunter >= 0, false));
         IEnumerable<bool> Look(SpaceLoading page, string what) { bar?.Free(); Page.GetParent().AddChild(bar = page); bar.Now = 0.8f; foreach (bool b in Until(() => bar.HasChart, 20)) yield return b; bar.QueueRedraw(); foreach (bool b in Shot(what)) yield return b; }
         foreach (string f in fights)
         {

@@ -422,7 +422,8 @@ public class SpaceFightTests(ITestOutputHelper output)
                 b.Step(); Assert.Equal(helpless == they ? null : helpless ? c.Side : 1 - c.Side, b.Helpless); // the battle itself sees it the same way
             }
         Assert.Equal(new[] { "Barge", "Bond", "Bond II", "Dodger", "Indenture", "Mule", "Nest", "Tender", "Wasp", "Writ" }, none);
-        static Praedra.Core.SpaceBattle.SpaceBattle SpaceBattleOf(SpaceScene scene) => Praedra.Core.SpaceBattle.SpaceBattle.Create(scene, Real, 1);
+        // warm shields: whoever comes out of the Deep can be hurt by anybody in the first minute (12.12), and this is about what holds after it
+        static Praedra.Core.SpaceBattle.SpaceBattle SpaceBattleOf(SpaceScene scene) => Praedra.Core.SpaceBattle.SpaceBattle.Create(scene, SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), Real.Params with { ColdShieldPercent = 100 }), 1);
     }
 
     // m7-space-battle T313: a hurt fleet is worth less

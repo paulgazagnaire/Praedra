@@ -75,6 +75,8 @@ DogfightPercent,100,DEFAULT,"m7-space-battle §12.6 (order 149: the guns of a sq
 HullWeakensFirePercent,100,Today,"m7-space-battle §12.3 (100 as today, 50 and 0 measured in step 3)"
 ShieldPauseTicks,50,Today,"m7-space-battle §12.7 (old sheet 10.9)"
 ShieldPauseVolleyTicks,200,Review,"m7-space-battle §12.7"
+ColdShieldPercent,0,Admiral,"m7-space-battle §12.12 (order 136: whoever comes out of the Deep; 100 = off)"
+ColdShieldTicks,600,Admiral,"m7-space-battle §12.12 (order 136: from the ship's own first fight on)"
 SystemRollHullPercent,16,Review,"m7-space-battle §12.8"
 CiwsThinPercent,100,Paul,"m7-space-battle §12.10 (Paul's card 2026-12-24; 61-work-order-armour 4)"
 EngineBitePoints,100,Paul,"m7-space-battle §12.10 (Paul's card 2026-12-24; 61-work-order-armour 3)"

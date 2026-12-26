@@ -447,7 +447,8 @@ public partial class SpaceScene : Node3D
     /// <summary>For the player's screen: how high a name is at least (see SpaceLines.Least), and which places on the field he can see.</summary>
     public void Readable(float least, Func<Vector3, bool> open, Func<int, float> under) { _lines.Least = _linesAll.Least = least; _lines.Open = _linesAll.Open = open; _lines.Under = _linesAll.Under = under; }
     /// <summary>The ring of a ship is its shield (70-the-battle-screen, C2): how full it is, 0 to 1, of the ship with this number. Nothing: whole.</summary>
-    public void Rings(Func<int, float> full) => _lines.Full = _linesAll.Full = full;
+    public void Rings(Func<int, float> full, Func<int, float> cold = null) { _lines.Full = _linesAll.Full = full; _lines.Cold = _linesAll.Cold = cold; }
+    public (float Full, float Cold)? RingOf(int ship) => Ships.FirstOrDefault(s => s.Index == ship)?.Node is { } node ? _lines.RingOf(node) : null;
     /// <summary>The names in this picture: whose, where they lie on the field (x, z), with half their height, and how far they have faded in (0 to 1).</summary>
     public IEnumerable<(int Ship, Vector2[] Spots, float Half, float Lit)> Names() { foreach (var (node, spots, half, lit) in _lines.Laid()) yield return (_all.First(s => s.Node == node).Index, spots, half, lit); }
 

@@ -78,8 +78,8 @@ public sealed partial class CampaignFight
         bool alone = ships.Any(s => s.Count == 0); // squadrons without a ship: they know where the ship came out, and are fast enough from anywhere
         int attacker = alone ? -1 : force.Hunted >= 0 ? first : force.Defender >= 0 ? 1 - force.Defender : -1;
         var scene = Placed(places, force, first, (ground, number) => SpaceScene.Of(ground, Fleet(first), Fleet(1 - first), attacker, number, data));
-        var there = SpaceBattle.Create(scene, data, force.Seed); // only to ask who can hurt whom
-        bool[] helpless = { there.IsHelpless(0), there.IsHelpless(1) };
+        var there = SpaceBattle.Create(scene, data, force.Seed); // only to ask who can hurt whom, with warm shields (m7-space-battle §12.12): two Mules do not win against two Mandates because their shields are cold for a minute
+        bool[] helpless = { there.IsHelpless(0, true), there.IsHelpless(1, true) };
         // the side that has nothing to hurt an enemy with while the other one has
         int runs = force.Hunted >= 0 ? -1 : alone ? ships[0].Count > 0 ? 0 : 1 : helpless[0] == helpless[1] ? -1 : helpless[0] ? 0 : 1;
         if (alone) scene = scene with { HotSide = force.Hunted, Runs = runs };
@@ -163,16 +163,17 @@ public sealed partial class CampaignFight
     private static SpaceScene Beside(SpaceGround ground, SpaceFleet armed, SpaceFleet runs, int attacker, ulong number, SpaceData data)
     {
         long wanted = BesideThemM * 1000, apart = wanted, off = long.MaxValue; SpaceScene? best = null;
-        for (int tries = 0; tries < Nearer && off > NearEnoughMm; tries++)
+        for (int tries = 0; tries < Nearer * (1 + OtherNumbers) && off > (tries < Nearer ? NearEnoughMm : MostOffMm); tries++)
         {
-            var scene = SpaceScene.InChase(ground, armed, runs, attacker, apart, number, data);
+            if (tries % Nearer == 0) apart = wanted;
+            var scene = SpaceScene.InChase(ground, armed, runs, attacker, apart, number + (ulong)(tries / Nearer), data);
             scene = scene with { Ships = scene.Ships.Select((s, i) => i < armed.Ships.Length ? s : s with { Heading = SpaceMath.Wrap(s.Heading + SpaceMath.HalfTurn) }).ToImmutableArray() };
             var there = SpaceBattle.Create(scene, data, number);
             var pairs = there.Ships.Take(armed.Ships.Length).SelectMany(f => there.Ships.Skip(armed.Ships.Length).Select(o => (From: f, To: o))).ToList();
             if (pairs.Any(p => there.CanHurt(p.From, p.To, false))) pairs.RemoveAll(p => !there.CanHurt(p.From, p.To, false)); // else it is their squadrons that can: they come from any of their ships
             long least = pairs.Min(p => SpaceMath.Length(p.From.Motion.Xmm - p.To.Motion.Xmm, p.From.Motion.Ymm - p.To.Motion.Ymm));
             if (Math.Abs(least - wanted) < off) (off, best) = (Math.Abs(least - wanted), scene);
-            apart = Math.Max(0, apart + (wanted - least) * (tries < Nearer / 2 ? 2 : 1) / 2); // another distance may lead to another place: smaller steps after a while
+            apart = Math.Max(0, apart + (wanted - least) * (tries % Nearer < Nearer / 2 ? 2 : 1) / 2); // another distance may lead to another place: smaller steps after a while
         }
         return best!;
     }
@@ -180,6 +181,9 @@ public sealed partial class CampaignFight
     // the ships of a fleet do not stand in its middle, and rocks push them aside: so often the distance is put right at most, until it is right to within so much. DEFAULT
     private const int Nearer = 8;
     private const long NearEnoughMm = 200_000;
+    // a rock that pushes a ship to one side of it or to the other leaves no distance in between: further off than this, and the dice are thrown again, so often at most
+    private const long MostOffMm = 500_000;
+    private const int OtherNumbers = 2;
 
     // ---- who leads
 

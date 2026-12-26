@@ -126,14 +126,17 @@ public sealed partial class SpaceBattle
         return reach;
     }
 
-    /// <summary>It can still fly to this enemy, or has it in reach; or both drift, and it will have. One that flies comes to it only to hurt it, and then that one counts. rule: m7-space-battle §15.2</summary>
+    private const int DriftsForTicks = 1800;
+
+    /// <summary>It can still fly to this enemy, or has it in reach; or both drift, and it will have within three minutes. One that flies comes to it only to hurt it, and then that one counts. rule: m7-space-battle §15.2</summary>
     private static bool Meets(SpaceShip s, SpaceShip t)
     {
         long x = t.M.Xmm - s.M.Xmm, y = t.M.Ymm - s.M.Ymm, reach = s.Class.LongReachMm;
         if (!s.EnginesOut || SpaceMath.Length(x, y) <= reach) return true;
         if (!t.EnginesOut) return false;
         long vx = t.M.VX - s.M.VX, vy = t.M.VY - s.M.VY, v = SpaceMath.Length(vx, vy);
-        return v > 0 && x * vx + y * vy < 0 && Math.Abs(x * vy - y * vx) / v <= reach;
+        long ahead = v == 0 ? 0 : -(x * vx + y * vy) / v, aside = v == 0 ? 0 : Math.Abs(x * vy - y * vx) / v; // so far to go until they are nearest, and how near that is
+        return ahead > 0 && aside <= reach && (ahead - SpaceMath.Root(reach * reach - aside * aside)) * 1000 / v <= DriftsForTicks;
     }
 
     /// <summary>The side that has nothing left that could hurt an enemy, wherever they stand, while the other side has. Null = none. rule: m7-space-battle §15.3</summary>
@@ -243,13 +246,16 @@ public sealed partial class SpaceBattle
         ? Math.Max(LastShip(side), _fighters.Where(f => f.Side == side).Max(f => f.Squadron!.DroppedAt)) : Tick;
 
     /// <summary>Nothing this side has can do anything to any enemy as they are now; bare engines alone never win a battle. rule: m7-space-battle §15.3, m7-campaign-battles §Alone among enemies</summary>
-    public bool IsHelpless(int side) => !Strikes(side) && !_ships.Any(s => !s.Gone && s.Side == side && _ships.Any(t => !t.Gone && t.Side != side && CanHurt(s, t, false)));
+    /// <param name="rested">Asked before the battle: with cold shields as they will be once they are warm. rule: m7-space-battle §12.12</param>
+    public bool IsHelpless(int side, bool rested = false) => !Strikes(side, rested) && !_ships.Any(s => !s.Gone && s.Side == side && _ships.Any(t => !t.Gone && t.Side != side && HurtsFrom(s, t, false, Shielded(t, rested)) > 0));
+
+    private static bool Shielded(SpaceShip t, bool rested) => rested && Cold(t) ? t.Hits(SpaceSystem.ShieldGen) < SpaceDamage.Broken && SpaceDamage.ShieldCap(t.Class, t.Hull) > 0 : t.Shield > 0;
 
     /// <summary>
     /// It has a bomber with torpedoes, or one that can take on new ones, and there is a ship without a shield for them: no squadron ever takes a shield down. Or a squadron whose guns hurt a ship that nobody
     /// covers. rule: m7-space-battle §14.11, §14.16
     /// </summary>
-    private bool Strikes(int side) => _fighters.Any(f => !f.Gone && f.Side == side && f.Class.Fighter!.Bomber && (f.Squadron!.Torpedoes > 0 || Data.Params.DockRearms && Haven(f) != null)) && _ships.Any(s => !s.Gone && s.Side != side && s.Shield == 0)
+    private bool Strikes(int side, bool rested = false) => _fighters.Any(f => !f.Gone && f.Side == side && f.Class.Fighter!.Bomber && (f.Squadron!.Torpedoes > 0 || Data.Params.DockRearms && Haven(f) != null)) && _ships.Any(s => !s.Gone && s.Side != side && !Shielded(s, rested))
         || _fighters.Length > 0 && _ships.Any(s => !s.Gone && s.Side != side && Uncovered(s, null) && _fighters.Any(f => !f.Gone && f.Side == side && HurtsFrom(f, s, false, false) > 0));
 
     private void Finish(int winner, SpaceEndReason reason)

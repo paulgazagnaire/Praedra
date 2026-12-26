@@ -167,6 +167,12 @@ public partial class SpaceCommand
     bool Hurt(int ship) => !Yours(ship) && _view.Ship(ship) is { } s && (s.Hull < s.Class.HullMilli || s.Shield < s.Class.ShieldMilli);
     /// <summary>How full the shield of a ship is: its ring closes and breaks up with it (70-the-battle-screen, C2).</summary>
     float FullShield(int ship) => _view?.Ship(ship) is { } s ? s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli : 1;
+    readonly Dictionary<int, (float Cold, float At)> _coldRings = new(); const float Warms = 0.6f; // seconds: when a shield is warm its ring grows to its full width
+    /// <summary>1: the shield is cold or getting warm (order 136): its ring is thin and dull. rule: m7-space-battle §12.12</summary>
+    float ColdShield(int ship)
+    {
+        float to = _view?.Ship(ship) is { WarmAt: not 0, Class.ShieldMilli: > 0 } ? 1 : 0; if (!_coldRings.TryGetValue(ship, out var was)) { _coldRings[ship] = (to, _clock); return to; } float now = to > was.Cold ? to : Mathf.MoveToward(was.Cold, to, Math.Max(0, _clock - was.At) / Warms); _coldRings[ship] = (now, _clock); return now;
+    }
     const float Far1 = 30, Far0 = 24; // points a hull is long on the screen: from here on its icon fades in over the ring, there it is whole (70, C1)
     /// <summary>Far out the class icon stands over each ring: the whole battle can still be read when the hulls are a few points long.</summary>
     void DrawFar(Overlay on)
@@ -191,14 +197,14 @@ public partial class SpaceCommand
         {
             if (!Hurt(ship) || _edge.Any(e => e.Ship == ship)) continue; var s = _view.Ship(ship); var mid = Screen(Mid(spots)); var ring = Screen(_s.Ships[ship].Flight.Place(_clock)); float to = half / Pixel() * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)) + 6 * k; bool below = mid.Y > ring.Y; float lowest = spots.Max(p => Screen(new Vector3(p.X, 0, p.Y)).Y), highest = spots.Min(p => Screen(new Vector3(p.X, 0, p.Y)).Y); var at = new Vector2(mid.X - wide / 2, below ? lowest + to : highest - to - 10 * k).Round();
             if (_panes.Any(q => q.Holds && q.On && q.Box.Intersects(new Rect2(at, new Vector2(wide, 10 * k))))) { BarsUnder.Add(ship); continue; } // under a part of the screen nothing of it can be read
-            _hurt[ship] = new Rect2(at, new Vector2(wide, 10 * k)); Bars(on, at, wide, s.Hull / (float)s.Class.HullMilli, s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli, lit, false); // they come and go with the name
+            _hurt[ship] = new Rect2(at, new Vector2(wide, 10 * k)); Bars(on, at, wide, s.Hull / (float)s.Class.HullMilli, s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli, lit, false, s.WarmAt != 0); // they come and go with the name
         }
         static Vector3 Mid(Vector2[] spots) { var p = spots[spots.Length / 2]; return new Vector3(p.X, 0, p.Y); }
     }
     /// <summary>The two bars: hull or health, and below it, thinner, the shield in the colour of the side.</summary>
-    void Bars(Overlay on, Vector2 at, float wide, float hull, float shield, float lit, bool you)
+    void Bars(Overlay on, Vector2 at, float wide, float hull, float shield, float lit, bool you, bool cold = false)
     {
         float k = Tall; on.DrawRect(new Rect2(at - Vector2.One * 2, new Vector2(wide + 4, 10 * k + 4)), new Color(0, 0.01f, 0.02f, 0.75f * lit)); on.DrawRect(new Rect2(at, new Vector2(wide, 5 * k)), new Color(Look.Line, lit)); on.DrawRect(new Rect2(at, new Vector2(wide * hull, 5 * k)), new Color(hull < Weak1 ? Red : Look.Text, lit));
-        on.DrawRect(new Rect2(at + new Vector2(0, 7 * k), new Vector2(wide, 3 * k)), new Color(Look.Line, lit)); on.DrawRect(new Rect2(at + new Vector2(0, 7 * k), new Vector2(wide * shield, 3 * k)), new Color(you ? Ui.You : Ui.Enemy, lit));
+        on.DrawRect(new Rect2(at + new Vector2(0, 7 * k), new Vector2(wide, 3 * k)), new Color(Look.Line, lit)); on.DrawRect(new Rect2(at + new Vector2(0, 7 * k), new Vector2(wide * shield, 3 * k)), new Color((you ? Ui.You : Ui.Enemy).Lerp(Look.Dim, cold ? 0.55f : 0), lit)); // a cold one is dull here too (order 136)
     }
 }
