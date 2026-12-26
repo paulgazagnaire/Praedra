@@ -66,13 +66,16 @@ public partial class SpaceCommand
         if (Filmed == null) return; if (_goesBack) { GoDark(); if (_darkFor++ > 0) GoBack(); return; } // the dark picture is on the screen before anything is taken away
         int now = _view.Tick; if (!Over) { float speed = FilmPace(dt); if (_host.Speed != speed) _host.Speed = speed; }
         if (!_partsSaid && _host.Rerun.All) { _partsSaid = true; if (_host.Rerun.PartsAt is int p) GD.PushWarning($"This battle shows itself differently from tick {p} on: it is not the one that was fought."); }
+        if (!Over && RunsOut) { _goesBack = true; return; } // it parted from what is written down and is not decided where that one was: there is nothing more to show
         if (!_wantsNext) return; if (Over) { _wantsNext = false; if (_from != null) _goesBack = true; else _cardAt = Math.Min(_cardAt, _clock); return; }
         if (_host.Rerun.Next(now + Before1 + NotAgain) is { } m) Jump(m.Tick - (m.What == "first shells" ? BeforeFirst : Before1), m); else if (_host.Rerun.All) { if (now < _host.Rerun.Ticks - Before1) Jump(_host.Rerun.Ticks - Before1, null); } else { _host.Rerun.Hurries = true; return; } // the last moments of the battle, or it does not know yet
         _wantsNext = _host.Rerun.Hurries = false;
     }
 
+    /// <summary>The last tick that is written down is on the picture, and nobody has won.</summary>
+    bool RunsOut => _host.Rerun.All && _view.Tick >= _host.Rerun.Ticks && _view.Result == null;
     /// <summary>For films and checks: a tick is waited for, so that every picture has its own.</summary>
-    void FilmByHand(float dt) { if (_host.Paused) return; _clock += dt * _host.Speed; while (_view.Tick * SpaceLog.Tenth <= _clock - SpaceLog.Tenth + 1e-4f && _view.Result == null && _host.Broken == null) { int was = _view.Tick; _host.Rerun.Skip(was + 1); Take(); if (_view.Tick == was) System.Threading.Thread.Sleep(1); } }
+    void FilmByHand(float dt) { if (_host.Paused) return; _clock += dt * _host.Speed; while (_view.Tick * SpaceLog.Tenth <= _clock - SpaceLog.Tenth + 1e-4f && _view.Result == null && _host.Broken == null && !RunsOut) { int was = _view.Tick; _host.Rerun.Skip(was + 1); Take(); if (_view.Tick == was) System.Threading.Thread.Sleep(1); } }
 
     /// <summary>To this tick in one picture, and the camera stands there already.</summary>
     void Jump(int to, SpaceRerun.Moment? m)

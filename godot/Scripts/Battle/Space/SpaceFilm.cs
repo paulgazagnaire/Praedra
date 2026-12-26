@@ -109,7 +109,7 @@ public partial class SpaceFilm : Control
     IEnumerable<int> AgainWhole()
     {
         _at = new Vector2(-50, -50); SpaceCommand.Scene1 was = default; float since = 0; int card = 0; string Name(int unit) => unit < 0 ? "nobody" : unit < _c.Log.Ships.Length ? $"{_c.Log.Ships[unit].Class} {unit}" : $"squadron {unit}";
-        for (; card < 5 / Dt; card += _c.Card != null ? 1 : 0) { var now = _c.Films ? _c.Filming : new("by itself", -1, -1, 0); if (now.What != was.What || now.Ship != was.Ship || now.With != was.With) { GD.Print($"SHOWS picture {_picture} film {_now:0.0} battle {_c.Clock:0.0}: {now.What} {Name(now.Ship)} with {Name(now.With)}, after {_now - since:0.0} s, across {_c.Eye.Across:0} turn {_c.Eye.Turn:0} slant {_c.Eye.Slant:0}"); was = now; since = _now; } yield return 0; }
+        for (; card < 5 / Dt; card += _c.Card != null || _c.Dark ? 1 : 0) { var now = _c.Films ? _c.Filming : new("by itself", -1, -1, 0); if (now.What != was.What || now.Ship != was.Ship || now.With != was.With) { GD.Print($"SHOWS picture {_picture} film {_now:0.0} battle {_c.Clock:0.0}: {now.What} {Name(now.Ship)} with {Name(now.With)}, after {_now - since:0.0} s, across {_c.Eye.Across:0} turn {_c.Eye.Turn:0} slant {_c.Eye.Slant:0}"); was = now; since = _now; } yield return 0; }
     }
     /// <summary>The way in, with opens=1; nobody touches anything.</summary>
     IEnumerable<int> Open() { _at = new Vector2(-50, -50); for (; ; ) yield return 0; }
