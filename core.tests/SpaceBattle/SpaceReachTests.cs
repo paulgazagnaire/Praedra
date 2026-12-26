@@ -11,7 +11,8 @@ namespace Praedra.Core.Tests.SpaceBattle;
 public class SpaceReachTests(ITestOutputHelper output)
 {
     // m7-space-battle T620: two big ships attack each other in the open, from 7 to 13 km, head on and 30 degrees off. The one with the shorter reach is slower than a third of its top speed just outside that reach
-    // for less than 3 s on average (up to 11 s before), and it has its target in reach after so many seconds (53, 43 and 89 before)
+    // for less than 3 s on average (up to 11 s before), and it has its target in reach after so many seconds on average (53, 43 and 89 before). No limit for a single duel: the Warrant is faster than the Hauler
+    // and has the longer guns, so it decides when the Hauler gets there (139 s at worst, 116 before)
     [Theory]
     [InlineData("Subpoena", "Homeward", 48)] [InlineData("Ark", "Decree II", 40)] [InlineData("Hauler", "Warrant", 78)]
     public void ItDoesNotStopShortOfItsReach(string who, string whom, int seconds)
