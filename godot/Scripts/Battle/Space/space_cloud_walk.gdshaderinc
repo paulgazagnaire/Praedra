@@ -67,7 +67,7 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 		float raw = fine; fine = mix(0.42, fine, grain);
 		float foot = loose > 0.0 ? 1.0 - smoothstep(-down, down * (loose - 1.0) + 0.01, p.y + (fine - 0.42) * 3.0) : 0.0; // threads that hang out of it, thinner the deeper they are
 		float now = q + (fine - 0.42) * (mix(0.30, 0.62, threads) + 0.9 * foot) - 0.35 * foot; float cut = 0.0, rim = 0.0, bared = 0.0;
-		if (furrows > 0.0) { // a gully: torn along the wind, wider the higher up and leaning towards whoever looks (or a high wall would hide it), with a floor of gas under the ship and a rim it has pushed up
+		if (furrows > 0.0 && now > 0.0) { // a gully: torn along the wind, wider the higher up and leaning towards whoever looks (or a high wall would hide it), with a floor of gas under the ship and a rim it has pushed up
 			cut = furrow(p.xz - d.xz * (0.75 * max(p.y, 0.0) / min(d.y, -0.35)) + wind * (fine - 0.42) * 14.0 + (raw - 0.42) * 0.9); float rise = smoothstep(-0.8 * down, 0.9 * up, p.y + (raw - 0.42) * 6.0), from = mix(0.34, 0.05, rise);
 			rim = smoothstep(0.3 * from, 0.8 * from, cut) * smoothstep(2.4 * from, from, cut); bared = smoothstep(0.0, 0.75, now) * smoothstep(0.01, 0.07, cut); now += 0.14 * rim - mix(0.35, 2.6, smoothstep(0.06, 0.42, cut)) * smoothstep(from, from + mix(0.6, 0.30, rise), cut) * smoothstep(0.0, 0.30, rise);
 		}
