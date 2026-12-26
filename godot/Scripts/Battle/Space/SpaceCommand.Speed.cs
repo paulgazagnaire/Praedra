@@ -11,14 +11,14 @@ public partial class SpaceCommand
 
     void Weigh()
     {
-        if (ByHand > 0 || Filmed != null || Over) return; if (_weighed == null) { _weighed = GetViewport().GetViewportRid(); RenderingServer.ViewportSetMeasureRenderTime(_weighed.Value, true); }
+        if (ByHand > 0 || Filmed != null) return; if (Over) { WriteSpeed(); return; } /* it is over: the line is kept now, whatever becomes of the game behind the end card */ if (_weighed == null) { _weighed = GetViewport().GetViewportRid(); RenderingServer.ViewportSetMeasureRenderTime(_weighed.Value, true); }
         Meter.Picture(Time.GetTicksUsec() / 1e6, Engine.GetFramesDrawn(), RenderingServer.ViewportGetMeasuredRenderTimeGpu(_weighed.Value), LastPicture + RenderingServer.ViewportGetMeasuredRenderTimeCpu(_weighed.Value) + RenderingServer.GetFrameSetupTimeCpu(), _page == null && (GetWindow().HasFocus() || Unseen));
     }
     static readonly bool Unseen = RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.Cpu; // a machine without a graphics chip has no desktop either: its window never has the keyboard
 
     void WriteSpeed()
     {
-        if (_weighed is not { } view) return; RenderingServer.ViewportSetMeasureRenderTime(view, false); if (!Meter.Enough) return;
+        if (_weighed is not { } view) return; _weighed = null; RenderingServer.ViewportSetMeasureRenderTime(view, false); if (!Meter.Enough) return;
         SpaceMeter.Keep(Meter.Line($"{DateTime.Now:yyyy-MM-dd HH-mm-ss}", SpaceRecords.Version, Setup + (Watching ? " watched" : ""), _s.Map.Title, _log.Ships.Length, GetWindow().Size, _s.Parts.Sharp, DisplayServer.ScreenGetRefreshRate(), _s.Paces, RenderingServer.GetVideoAdapterName()), SpaceMeter.Path);
     }
 }

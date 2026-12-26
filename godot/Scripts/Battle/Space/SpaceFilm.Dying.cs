@@ -21,10 +21,10 @@ public partial class SpaceFilm
         if (part is "" or "stops") Check("a big ship was dying and the battle stopped for it", _asked1 > 0, $"{setup}: {_asked1}"); // a trial in which nothing happens has tried nothing
     }
     readonly Dictionary<int, List<(int Tick, long Hull)>> _left1 = new();
-    /// <summary>Less than a third of its hull, or it loses the rest within a quarter of a minute: worked out here once more, out of nothing but what the player's side sees. To be asked in every step.</summary>
+    /// <summary>Less than a third of its hull, or it loses the rest within half a minute: worked out here once more, out of nothing but what the player's side sees. To be asked in every step.</summary>
     bool Low(int ship)
     {
-        if (View.Ship(ship) is not { Class.Small: false } s) return false; if (!_left1.TryGetValue(ship, out var l)) _left1[ship] = l = new(); l.Add((View.Tick, s.Hull)); while (l.Count > 1 && l[1].Tick <= View.Tick - 60) l.RemoveAt(0); long lost = l[0].Hull - s.Hull; return lost > 0 && (s.Hull * 100 < s.Class.HullMilli * 33 || s.Hull * 3 < s.Class.HullMilli * 2 && s.Hull * 6 <= lost * 15);
+        if (View.Ship(ship) is not { Class.Small: false } s) return false; if (!_left1.TryGetValue(ship, out var l)) _left1[ship] = l = new(); l.Add((View.Tick, s.Hull)); while (l.Count > 1 && l[1].Tick <= View.Tick - 60) l.RemoveAt(0); long lost = l[0].Hull - s.Hull; return lost > 0 && (s.Hull * 100 < s.Class.HullMilli * 33 || s.Hull * 100 < s.Class.HullMilli * 80 && s.Hull * 6 <= lost * 30);
     }
 
     /// <summary>So many seconds it lasts, as fast as it lost its hull in the last six; asked after <see cref="Low"/>.</summary>

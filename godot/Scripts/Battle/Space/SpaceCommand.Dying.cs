@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// Time to decide (the Admiral's order 152): when a big ship of the player falls below a third of its hull while somebody fires at it, or loses the rest so fast that it is gone in a quarter of a minute, the battle stops, once for each ship and at most three times. The ship is chosen, the view goes there, the news says who is on it, and the buttons that can help light up.
+// Time to decide (the Admiral's order 152): when a big ship of the player falls below a third of its hull while somebody fires at it, or loses the rest so fast that it is gone in half a minute, the battle stops, once for each ship and at most three times. The ship is chosen, the view goes there, the news says who is on it, and the buttons that can help light up.
 public partial class SpaceCommand
 {
     /// <summary>The switches on the "?" page: what the battle stops for by itself.</summary>
@@ -42,7 +42,7 @@ public partial class SpaceCommand
     void MindDying()
     {
         if (_dying.Length > 0 && (!_host.Paused || Over)) _dying = []; bool met = _host.Paused && _dying.Length == 0 && _metAt >= 0 && _real - _metAt < 0.3f && _newest.Count == 0; /* it has just stopped by itself because an enemy came into sight: one stop for both, or the next one would come right after the space bar (played on 26 December: twice within a second) */ if (Watching || Over || Opening || !_begun || !_ready || _host.Paused && !met) return; foreach (var s in Own()) if (!s.Class.Small) Keeps1(s); float soon = met ? 1.3f : 1;
-        var low = Own().Where(s => !s.Class.Small && !_third.Contains(s.Id) && (s.Hull * 100 < s.Class.HullMilli * _screen.DyingPercent * soon || s.Hull * 3 < s.Class.HullMilli * 2 * soon && StillFor(s.Id) <= _screen.DyingSeconds * soon) && _blows1.GetValueOrDefault(s.Id)?.Any(b => _view.Tick - b.Tick <= Lately1) == true).OrderByDescending(s => _log.Ships[s.Id].Length).ThenBy(s => s.Id).ToArray(); if (low.Length == 0) return;
+        var low = Own().Where(s => !s.Class.Small && !_third.Contains(s.Id) && (s.Hull * 100 < s.Class.HullMilli * _screen.DyingPercent * soon || s.Hull * 100 < s.Class.HullMilli * _screen.DyingBelowPercent && StillFor(s.Id) <= _screen.DyingSeconds * soon) && _blows1.GetValueOrDefault(s.Id)?.Any(b => _view.Tick - b.Tick <= Lately1) == true).OrderByDescending(s => _log.Ships[s.Id].Length).ThenBy(s => s.Id).ToArray(); if (low.Length == 0) return;
         foreach (var s in low) _lowAt.TryAdd(s.Id, _clock); float told(Rules.ShipView s) => _toldAt.GetValueOrDefault(s.Id, -99); bool decided(Rules.ShipView s) => Retreats(s.Id) || told(s) >= _lowAt[s.Id]; // whoever is told to leave, or was told something when it was dying already: the player has decided
         low = low.Where(s => decided(s) || _clock - told(s) >= Minds).ToArray(); if (low.Length == 0) return; /* an order from before that, a moment ago: the player is looking at this ship, and is asked a little later */ var asks = low.Where(s => !decided(s) && StillFor(s.Id) * 1000 >= _screen.DyingLostMs).ToArray(); // the others get their line of news and no stop: there is nothing left to decide
         bool stops = _stopsDying && (StopsForDying ?? ByHand <= 0) && _dyingStops < _screen.DyingStops && _clock - _dyingAt >= _screen.DyingApartMs / 1000f && asks.Length > 0; if (stops && (_left || _right || MenuUp)) return; // a hand in the middle of an order: as soon as the button is up
@@ -54,7 +54,7 @@ public partial class SpaceCommand
     /// <summary>"Your Mandate has a third of its hull left. The Ark and a Rake are on it."</summary>
     string DyingWords(Rules.ShipView s)
     {
-        int left = (int)(s.Hull * 100 / s.Class.HullMilli); var on = Tormentors(s.Id); string share = left >= 60 ? "two thirds" : left >= 45 ? "half" : left >= 38 ? "40%" : left >= 29 ? "a third" : left >= 22 ? "a quarter" : left >= 17 ? "a fifth" : left >= 5 ? $"{left}%" : "next to nothing"; bool one = on.Length == 1;
+        int left = (int)(s.Hull * 100 / s.Class.HullMilli); var on = Tormentors(s.Id); string share = left >= 72 ? "three quarters" : left >= 60 ? "two thirds" : left >= 45 ? "half" : left >= 38 ? "40%" : left >= 29 ? "a third" : left >= 22 ? "a quarter" : left >= 17 ? "a fifth" : left >= 5 ? $"{left}%" : "next to nothing"; bool one = on.Length == 1;
         return $"Your {s.Class.Name} has {share} of its hull left. " + (on.Length == 0 ? "Nobody sees who fires at it." : on.Length <= 3 ? $"{Listed(on)} {(one ? "is" : "are")} on it." : $"{on.Length} are on it, the {_log.Ships[on[0]].Class} most of all.");
     }
 

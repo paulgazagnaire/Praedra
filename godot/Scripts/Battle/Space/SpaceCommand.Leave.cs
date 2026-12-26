@@ -48,13 +48,13 @@ public partial class SpaceCommand
         _lateAt = _real; var view = _view; int[] ships = _chosen.Where(i => view.Ship(i) is { CannotLeave: null } s && Hurt(s) && !Retreats(i)).ToArray(); (int, bool)[] Asks() => [.. ships.Select(i => (i, Rules.WayOut.TooLate(view, i)))]; if (ByHand > 0) Take(Asks()); else _lateAsk = System.Threading.Tasks.Task.Run(Asks);
         void Take((int Ship, bool Late)[] all) { _tooLate.Clear(); foreach (var (ship, late) in all) if (late) _tooLate.Add(ship); }
     }
-    /// <summary>Only of a ship that has lost a quarter of its hull: 155 retreats played out to the end, "too late" was right 15 times of 18 about those and 3 times of 10 about the others (order 87).</summary>
+    /// <summary>Only of a ship that has lost a quarter of its hull: 155 retreats played out to the end, "too late" was right 15 times of 18 about those and 3 times of 10 about the others (order 87). Since shells are weaker (order 149) half of the big ships about which it says so live on, so it says "may": 30 of them, 69-the-big-night/records/time-to-decide.txt.</summary>
     public static bool Hurt(Rules.ShipView s) => s.Hull * 4L <= s.Class.HullMilli * 3L;
     readonly HashSet<int> _tooLate = new(); float _lateAt = -9; System.Threading.Tasks.Task<(int, bool)[]> _lateAsk;
-    /// <summary>"It will not live that long.", in amber after the line about the button.</summary>
+    /// <summary>"It may not live that long.", in amber after the line about the button.</summary>
     string Doomed()
     {
-        var late = _chosen.Where(i => _tooLate.Contains(i) && !Retreats(i)).ToArray(); if (late.Length == 0) return ""; return _chosen.Count == 1 ? "It will not live that long." : late.Length == _chosen.Count ? "None of them will live that long." : late.Length == 1 ? $"The {_log.Ships[late[0]].Class} will not live that long." : $"{late.Length} of them will not live that long.";
+        var late = _chosen.Where(i => _tooLate.Contains(i) && !Retreats(i)).ToArray(); if (late.Length == 0) return ""; return _chosen.Count == 1 ? "It may not live that long." : late.Length == _chosen.Count ? "They may not live that long." : late.Length == 1 ? $"The {_log.Ships[late[0]].Class} may not live that long." : $"{late.Length} of them may not live that long.";
     }
 
     // ---------------------------------------------------------------- who is leaving
