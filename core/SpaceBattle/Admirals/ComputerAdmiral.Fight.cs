@@ -15,7 +15,7 @@ public sealed partial class ComputerAdmiral
 
     private SandTable? _table;
     private IEnumerator<bool>? _thought;
-    private long _allowed;
+    private long _allowed, _before; // the work it may have done by the end of this tick, and what it had done before this thought
     private int _togetherAt;
     private readonly SortedDictionary<int, int> _weighedAt = new(); // by ship: when it was thought about last
 
@@ -31,6 +31,9 @@ public sealed partial class ComputerAdmiral
         while (_table.Work < _allowed)
         {
             if (_thought != null && _thought.MoveNext()) continue;
+            // a thought that has cost nothing would be thought again and again, without end: that is enough for this tick
+            if (_thought != null && _table.Work == _before) { _thought = null; _allowed = _table.Work; return; }
+            _before = _table.Work;
             _thought = Next()?.GetEnumerator();
             if (_thought == null) { _allowed = _table.Work; return; }
         }
@@ -83,9 +86,8 @@ public sealed partial class ComputerAdmiral
         long best = long.MinValue; int on = -1;
         var free = own.Select(s => !s.Class.Small).ToArray();
         bool any = foes.Exists(f => f.Seen && !f.Class.Small);
-        foreach (var f in Near(_p.Big[0], foes))
+        foreach (var f in Near(_p.Big[0], any ? foes.FindAll(f => !f.Class.Small) : foes)) // the small ones are left out first: else on Easy the three nearest were all small, and nobody was chosen
         {
-            if (any && f.Class.Small) continue;
             var trial = (Job[])jobs.Clone();
             for (int i = 0; i < own.Count; i++) if (free[i]) trial[i] = new Job(Errand.Attack, own.Count + foes.IndexOf(f));
             long v = _table!.Play(trial, _d.AheadS);
