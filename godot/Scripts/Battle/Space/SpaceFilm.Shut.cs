@@ -41,4 +41,18 @@ public partial class SpaceFilm
         int In(int c) => View.Fighters.Count(f => f.Carrier == c && f.State == Rules.FighterState.Aboard);
         float Room(Vector3 at, Vector3 d, int own) => View.Scene.Rocks.SelectMany(r => r.Circles).Select(c => (P: SpaceLog.Place(c.X, c.Y) with { Y = 0 }, R: c.R / 1000f)).Concat(View.Ships.Where(s => s.Id != own).Select(s => (P: SpaceLog.Place(s.Motion.Xmm, s.Motion.Ymm) with { Y = 0 }, R: s.Class.LengthMm / 2000f))).Min(o => { float along = Mathf.Clamp((o.P - at).Dot(d), 0, 6000); return (at + d * along).DistanceTo(o.P) - o.R; });
     }
+
+    // --space-trial kept
+    /// <summary>All that is left of the enemy can hurt nobody, and the player's own field lets none of it go: the line under the clock says so, as long as both are true and never else (QA-216).</summary>
+    IEnumerable<int> Kepts()
+    {
+        foreach (var (theirs, armed) in new[] { ("Mule,Mule", false), ("Barge", false), ("Mule,Rake", true) })
+        {
+            RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "kept", Opens = false, StopsAtContact = false, ByHand = Dt, Against = new Nobody(), Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = "storm", Fleets = [Rules.SpaceFleet.Of("Subpoena", "Warrant"), Rules.SpaceFleet.Of(theirs.Split(','))] } }); MoveChild(_c, 0);
+            while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(5)) yield return i; Check("no field, no line", _c.KeepsWho == "", _c.KeepsWho);
+            int own = _c.Log.Ships.First(s => s.Class == "Subpoena").Id, n = theirs.Split(',').Length; foreach (int i in Choose(own)) yield return i; Hit(Key.F); int wrong = 0, said = 0; float t0 = _c.Clock; while (_c.Clock - t0 < 60 && said < 20) { yield return 0; bool holds = View.Ship(own).Field is { Holds: true }; if (_c.KeepsWho != "") said++; if (_c.KeepsWho != "" && !holds) wrong++; }
+            string must = armed ? "" : $"Your Subpoena's field keeps the last {(n == 1 ? "one here\nFind it" : "two here\nFind them")}, or switch the field off"; Check("never before it holds", wrong == 0, $"{wrong} pictures"); Check(armed ? "one that can still shoot is no such rest" : "their harmless rest is kept: it says so", _c.KeepsWho == must, $"{theirs}, {_c.Clock - t0:0} s: \"{_c.KeepsWho}\""); if (Opt("shots", "") != "") foreach (int i in Keep($"kept-{theirs}")) yield return i;
+            Hit(Key.F); foreach (int i in Wait(1)) yield return i; Check("switched off it is gone", _c.KeepsWho == "", _c.KeepsWho); GD.Print($"     {theirs}: said {_c.Clock - t0:0} s after the key, \"{must}\"");
+        }
+    }
 }
