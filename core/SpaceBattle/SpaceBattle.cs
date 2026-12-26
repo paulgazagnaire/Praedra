@@ -810,7 +810,7 @@ public sealed partial class SpaceBattle
         {
             PlansTo = to, Plain = o.Goes, Hint = s.Hint, Side = o == s.Order ? SideFor(s) : null, Lately = Scene.RockCircles.Length > Routes.Crowd ? s.Lately ??= new WaysLately() : null,
             Facing = FacingAt(o, to) ?? (o == s.Order && to == o.Points.Length - 1 ? s.LiesAs : null), Astern = SternFirst(s, o), Movers = movers, TurnsMeanwhile = o.Turn > 0, KeepsSide = o == s.Order && _done - s.SideAt < KeepsSideTicks,
-            Fights = HasJustFired(s), TurnsAtMost = !HasJustFired(s) ? 0 : _done - s.MovedAt >= RestsTicks ? 2 * LongTurnTicks : LongTurnTicks,
+            Fights = HasJustFired(s), TurnsAtMost = !HasJustFired(s) ? 0 : _done - s.MovedAt >= RestsTicks && s.M.Speed * CrawlOf * 2 < s.Class.TopSpeed ? 2 * LongTurnTicks : LongTurnTicks,
             MaySpin = waited || chases && s.M.Speed * 50 < s.Class.TopSpeed || o.Goes || o.Hunts, Attacks = o.Kind == SpaceOrderKind.Attack, Follows = !o.Hunts && Follows(s, o), KeepsWay = o.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort && !o.Hunts, WayPercent = WayOf(s, o),
             Threat = o.Kind == SpaceOrderKind.Escort ? ThreatTo(s) : null,
             ToPost = behind != null,
@@ -1684,7 +1684,7 @@ public sealed partial class SpaceBattle
     private const int OnTicks = 50;
     private bool HasJustFired(SpaceShip s) => s.Guns.Any(g => g.LastFired >= 0 && _done - g.LastFired < OnItsWayTicks);
     private const int OnItsWayTicks = 300; // it has not fired for so long: it is on its way to its target
-    // in the thick of a fight a ship takes no way to its target that keeps it turning for longer in all; twice that when it has lain still (slower than a twentieth of its top speed) for ten seconds. rule: m7-space-battle §10.12
+    // in the thick of a fight a ship takes no way to its target that keeps it turning for longer in all; twice that when it has lain still (slower than a twentieth of its top speed) for ten seconds and does not get under way just now. rule: m7-space-battle §10.12
     private const int LongTurnTicks = 600, CrawlOf = 20, RestsTicks = 100;
     private const int AgainTicks = 5;
     private const int BoldTicks = 100;

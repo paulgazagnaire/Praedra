@@ -63,7 +63,7 @@ internal sealed partial class Planner
     private IEnumerable<bool> ToTheMark(Search s)
     {
         foreach (var w in To(s, new[] { s.Q.Points })) yield return w;
-        if (s.Best != null || s.OnlyClear || s.AsMove) yield break;
+        if (s.Best != null || s.OnlyClear || s.AsMove || s.Q.Fights) yield break; // in the thick of the fight it does not turn its back for that
         s.AsMove = true; s.Q = AsMove(s.Q);
         foreach (var w in To(s, new[] { s.Q.Points })) yield return w;
         if (s.Best == null) s.AsMove = false;
