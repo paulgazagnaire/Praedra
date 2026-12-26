@@ -136,6 +136,7 @@ public sealed class Rings : SpaceMap
     }
 
     public override bool Mixed => true;
+    public override float Furrow => 20;
     public override (Vector3 Colour, float Dense)? High => (new(0.072f, 0.060f, 0.050f), 26);
     public override IEnumerable<StrewnLook> Strewn()
     {

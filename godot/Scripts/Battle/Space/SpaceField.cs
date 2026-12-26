@@ -16,14 +16,15 @@ public partial class SpaceField : SubViewport
     readonly ArrayMesh _bands = new(); readonly List<Vector3> _bv = new(); readonly List<Vector2> _bu = new(); readonly List<Color> _bc = new(); readonly List<int> _bi = new();
     readonly MultiMesh _mm; readonly float[] _buf = new float[Most * 12]; int _n;
 
-    public SpaceField(float span)
+    /// <summary>furrow: the bands are the roads that hulls leave in dust and pebbles, not wakes in the gas (<see cref="SpaceMap.Furrow"/>).</summary>
+    public SpaceField(float span, bool furrow = false)
     {
         Span = span;
         Size = new Vector2I(Px * 2, Px); UseHdr2D = true; Disable3D = true; TransparentBg = false; RenderTargetClearMode = ClearMode.Always; RenderTargetUpdateMode = UpdateMode.Always;
         var back = new ColorRect { Color = Colors.Black, Size = new Vector2(Px * 2, Px) }; AddChild(back);
         _mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform2D, UseCustomData = true, Mesh = new QuadMesh { Size = new Vector2(2, 2) }, InstanceCount = Most, VisibleInstanceCount = 0 };
         AddChild(new MultiMeshInstance2D { Multimesh = _mm, Material = new ShaderMaterial { Shader = SpaceLook.Shader("space_field") } });
-        AddChild(new MeshInstance2D { Mesh = _bands, Material = new ShaderMaterial { Shader = SpaceLook.Shader("space_wake") } });
+        AddChild(new MeshInstance2D { Mesh = _bands, Material = new ShaderMaterial { Shader = furrow ? SpaceLook.Shader("space_wake", "FURROW") : SpaceLook.Shader("space_wake") } });
     }
 
     readonly Godot.Collections.Array _lists = HeldLists.New(); // filled anew in every picture
@@ -64,15 +65,15 @@ public partial class SpaceField : SubViewport
         Put(from + back * len / 2, back * len / 2, new Vector2(-back.Y, back.X) * half, strength, 0, 0, 3.5f);
     }
 
-    /// <summary>A wake along the way a ship came, newest place first: where, which way it moved there, how old that is (in widths of the wake), how strong. half: metres to each side. open: how open its furrow through a thick cloud still is at each place.</summary>
+    /// <summary>A wake along the way a ship came, newest place first: where, which way it moved there, how old that is (in widths of the wake), how strong. half: metres to each side. push: for a furrow, half the width of the hull (tenths of a unit). open: how open its furrow through a thick cloud still is at each place.</summary>
     const int Across = 12; // in so many strips, or a tight bend would show ribs
-    public void Band(ReadOnlySpan<(Vector3 at, Vector3 way, float x, float strong)> band, float half, ReadOnlySpan<float> open = default)
+    public void Band(ReadOnlySpan<(Vector3 at, Vector3 way, float x, float strong)> band, float half, int push = 0, ReadOnlySpan<float> open = default)
     {
         int from = _bv.Count;
         for (int i = 0; i < band.Length; i++)
         {
             var (at, way, x, strong) = band[i]; var mid = At(at, true); var side = new Vector2(-way.Z, way.X) * (half / Span * Px); var c = new Color(strong, open.IsEmpty ? 0 : open[i], 0);
-            for (int s = 0; s <= Across; s++) { float y = s * 2f / Across - 1; var p = mid + side * y; _bv.Add(new Vector3(p.X, p.Y, 0)); _bu.Add(new Vector2(x, y)); _bc.Add(c); }
+            for (int s = 0; s <= Across; s++) { float y = s * 2f / Across - 1; var p = mid + side * y; _bv.Add(new Vector3(p.X, p.Y, 0)); _bu.Add(new Vector2(x + 2 * push, y)); _bc.Add(c); }
             if (i > 0) for (int s = 0; s < Across; s++) { int k = from + i * (Across + 1) + s, o = k - Across - 1; _bi.AddRange([o, o + 1, k + 1, o, k + 1, k]); }
         }
     }

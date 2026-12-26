@@ -18,6 +18,7 @@ public partial class SpaceScene
 
     const float Idles = 0.24f; // how brightly an engine that works glows while the ship glides
     readonly Vector4[] _mouths = new Vector4[8]; // where the engines of the ship in hand are (units), and how brightly each still burns
+    readonly List<(Vector3 At, float Reach, float Light)> _burning = new(); // the engines of big ships that light the stone beside them
     void Fly(SpaceShip s, float t)
     {
         const float Own = SpaceLook.Unit; var k = s.Kind; var fl = s.Flight; float U = Own * fl.Scale /* a ship that is drawn smaller has smaller flames */; float power = fl.Main(t) * s.Power * s.Shown, on = power > 0 ? fl.Burning(t) : -1, part = SpaceFlight.Flame(on) * (0.5f + 0.5f * power), flare = on < 0.4f ? 1 : Math.Clamp((SpaceFlight.Flame(on) - 0.125f) / 0.475f, 0, 1), spark = Mathf.SmoothStep(0.08f, 0.18f, on); // first a blue glow, then a white spark at every engine, then the flame (check L15)
@@ -33,7 +34,7 @@ public partial class SpaceScene
                 float lit = i < many ? _mouths[i].W : 1; if (lit <= 0) continue; var p = s.World(k.Engines[i]); float half = k.Wide[i], wide = half * U * (1 + 0.6f * flare);
                 Fx.Flame(p + f * 0.12f * U, p - f * (len * k.Reach[i] * (0.4f + 0.6f * lit) + Math.Max(0, k.Length * 0.5f - k.Engines[i].Z) * fl.Scale), wide, SpaceLook.Engine * b * lit * (0.7f + 0.5f * flare), 0.13f * i + 0.31f + s.Phase); if (!Painted) Fx.Glow(p - f * 0.15f * U, half * (3 + 2 * flare) * U, SpaceLook.Engine * b * lit * (0.36f + 0.3f * flare) * (0.4f + 0.6f * power), 0.9f * spark, 27);
             }
-            float w = k.Wake;
+            float w = k.Wake; if (Parts.FireLight && k.Length > 500 && light > 0.05f) _burning.Add((s.World(new Vector3(0, 0, k.Length * 0.5f)) - f * len * 0.3f, Math.Clamp(s.Long, 700, 1700), 9 * Math.Min(light, 1.4f)));
             if (Parts.FireLight) Field.Light(s.World(new Vector3(0, 0, k.Length * 0.5f)) - f * len * 0.3f, new Vector3(0.12f, 0.46f, 1.0f) * (k.Length > 600 ? 6.0f : k.Length > 350 ? 3.2f : 4.0f) * light, Math.Max(4.5f, w * 2.1f) * U * (1 + 0.5f * flare));
         }
         if (Painted) return;
@@ -110,6 +111,7 @@ public partial class SpaceScene
     /// in the target pictures, because its length is what shows how fast the ship goes.</summary>
     void Wake(SpaceShip s, float t)
     {
+        if (_place.Map.Furrow > 0) { Furrow(s, t); return; }
         const float U = SpaceLook.Unit; const int N = 40; const float Slow = 0.6f; var k = s.Kind; var fl = s.Flight; float sight = InSight(s, t), w = k.Wake * U, top = Math.Max(20, fl.Ship.TopSpeed), most = 22 * w / top / Slow, shut = 14 + k.Length / top, deep = 0.55f + 0.45f * Math.Min(1, w / 330); // a Writ scratches a thread into a cloud, a Mandate opens it. shut: seconds until the cloud has closed again, 16 behind a Writ, 23 behind a Mandate, a minute behind an Edict, or the furrow of a ship so long and slow would be shorter than its hull
         Span<(Vector3 at, Vector3 way, float x, float strong)> band = stackalloc (Vector3, Vector3, float, float)[N]; Span<float> open = stackalloc float[N]; var way = s.Forward;
         for (int i = 0; i < N; i++)
@@ -143,4 +145,19 @@ public partial class SpaceScene
             }
         }
     }
+
+    /// <summary>The road a hull leaves in the dust and the pebbles of a place (order 144): open under the hull, and behind it along the way its stern really came; it closes from its sides, a wide one more slowly. x: 0 open, 1 closed.</summary>
+    void Furrow(SpaceShip s, float t)
+    {
+        const int Hull = 4, N = Hull + 18; var k = s.Kind; var fl = s.Flight; float half = k.Size.X * 0.5f * fl.Scale, sight = InSight(s, t), closes = _place.Map.Furrow * (0.7f + half / 330); if (sight <= 0) return;
+        Span<(Vector3 at, Vector3 way, float x, float strong)> band = stackalloc (Vector3, Vector3, float, float)[N]; var way = s.Forward; var here = fl.Place(t);
+        for (int i = 0; i < Hull; i++) { float along = i / (float)Hull; band[i] = (here + way * (k.Length * fl.Scale * (0.5f - along)), way, 0, sight * Mathf.SmoothStep(0, 0.55f, along)); }
+        for (int i = Hull; i < N; i++)
+        {
+            float old = closes * (i - Hull) / (N - 1 - Hull), then = Math.Max(0, t - old); var pose = fl.Pose(then); var stern = pose * new Vector3(0, 0, k.Length * 0.5f); var step = band[i - 1].at - stern; step.Y = 0; if (step.Length() > 1) way = step.Normalized();
+            band[i] = (stern, way, old / closes, then > 0 ? sight * InSight(s, then) : 0);
+        }
+        Field.Band(band, half * Roads, (int)MathF.Round(half / SpaceLook.Unit * 10));
+    }
+    const float Roads = 2.2f; // the band is so many times as wide as the hull: the rim lies beside the road (space_wake.gdshader)
 }
