@@ -32,11 +32,33 @@ vec2 lamps_at(vec2 u) {
 	return vec2(a.x * (1.0 + 0.35 * part) + b.x * mix(0.42, 1.0, part) + k.x * 0.42 * part, max(a.y, max(b.y, k.y))); // the finer ones come up as one gets nearer
 }
 #endif
-#ifdef HOME
+#if defined(HOME) || defined(OWN_DAY)
 uniform vec3 day_from = vec3(-0.6, 0.3, -0.7); // its own day (SpacePlanet.Day), or the place's sun
 #define sun_dir day_from
+#endif
+#ifdef SHONE
+uniform vec3 shone; uniform vec3 shone_from; // light a wide bright thing beside it throws onto its night side (SpacePlanet.Shone), and from where
+#endif
+#ifdef HOME
 uniform float torn = 0.0; // how far its clouds are opened: the thin ones go, the thick ones stay
 uniform float drowned = 0.0; uniform sampler2D wisps : repeat_enable, filter_linear_mipmap; // how much of the place's own cloud drifts in front of it: there one sees that cloud and not the planet
+#endif
+#ifdef STRUCK // something huge has fallen on it (SpacePlanet.Struck): a dark bruise, its clouds swept out into rings that stand still
+uniform vec3 struck_at = vec3(0.0, 1.0, 0.0); uniform float struck_wide = 0.6; // straight up from the middle of the bruise; radians to its outermost ring
+uniform sampler2D ripples : repeat_enable, filter_linear_mipmap;
+void struck(vec3 n, vec3 sun, inout vec3 ground_ink, inout float cloud, inout float slope) {
+	float far = acos(clamp(dot(n, struck_at), -1.0, 1.0)) / struck_wide; if (far > 1.8) return;
+	vec3 e1 = normalize(cross(struck_at, abs(struck_at.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), e2 = cross(struck_at, e1); vec2 p = vec2(dot(n, e1), dot(n, e2)) / struck_wide, way = p / max(length(p), 1e-4);
+	vec4 lie = texture(ripples, p * 0.36), fine = texture(ripples, p * 1.9 + 0.3), ray = texture(ripples, way * 0.13 + 0.2), dash = texture(ripples, way * 0.55 + p * 0.03); // where it lies; and what runs outward
+	float a = far * (1.0 + 0.30 * (ray.x - 0.5)) + 0.16 * (lie.x - 0.5) + 0.022 * (fine.x - 0.5) + 0.018 * (dash.x - 0.5), high = 0.0, steep = 0.0;
+	for (int i = 0; i < 3; i++) { // each ring: a long thin rise, a steep front; here thick, there torn, no two alike
+		float n0 = float(i), at = 0.38 + 0.24 * n0 + 0.045 * n0 * n0, x = a - at, there = texture(ripples, way * 0.09 + 0.37 * n0).y, wide = 0.012 + 0.040 * there; float strong = smoothstep(0.22, 0.58, there + 0.30 * (fine.y - 0.5) + 0.12) * (1.0 - 0.18 * n0), h = x > 0.0 ? exp(-x * x / 0.00045) : 0.86 * exp(x / wide) + 0.14 * exp(x / 0.09);
+		high = max(high, h * strong); steep += (x > 0.0 ? -h * 1.8 : h * 0.35) * strong;
+	}
+	float swept = smoothstep(1.10, 1.02, a), core = smoothstep(0.62, 0.12, a + 0.34 * (fine.x - 0.5)), streak = smoothstep(0.50, 0.70, dash.x + 0.20 * (fine.y - 0.5)) * smoothstep(1.7, 0.6, far) * smoothstep(0.10, 0.35, far), under = smoothstep(1.7, 0.9, a);
+	ground_ink = mix(ground_ink, dot(ground_ink, vec3(0.3, 0.5, 0.2)) * vec3(0.66, 0.68, 0.86), 0.7 * swept) * (1.0 - 0.78 * swept) * (1.0 - 0.80 * core) * (1.0 - 0.40 * streak);
+	cloud = mix(cloud, max(cloud * 0.06, 0.60 * high * (0.25 + 0.65 * smoothstep(0.25, 0.65, fine.y)) * (1.0 - core)), swept); vec3 out_ = normalize(e1 * way.x + e2 * way.y); slope *= clamp(1.0 - 1.0 * steep * swept * dot(out_, sun), 0.30, 1.7) * (1.0 - 0.35 * under);
+}
 #endif
 #if defined(RING) || defined(BAND)
 uniform vec3 axis = vec3(0.0, 1.0, 0.0);
@@ -119,15 +141,23 @@ void fragment() {
 		cl = texture(cover, u + ((fine - 0.5) * 0.06 + (thread - 0.5) * 0.11) * torn);
 		cl.r = smoothstep(0.75 * torn, 1.1, cl.r + 0.9 * (fine.x - 0.5) + 0.7 * (thread.y - 0.5)) * 0.9; cl.g *= 0.45 + 0.7 * fine.x + 0.4 * thread.y;
 	} else cl = texture(cover, u);
+#elif defined(CLOUDS)
+	vec2 cl = texture(cover, u).rg;
 #endif
 	float nl = dot(n, sun_dir), day = smoothstep(-0.05, dusk_wide, nl) * (0.30 + 0.70 * clamp(nl * 1.15, 0.0, 1.0));
 	vec3 light = sun_colour * 2.3 * bright;
 	vec3 c = g.rgb * g.rgb; float slope = mix(1.0, g.a * 2.0, 0.9);
+#ifdef STRUCK
+#if defined(CLOUDS) || defined(HOME)
+	struck(n, sun_dir, c, cl.r, slope);
+#else
+	float over_it = 0.0; struck(n, sun_dir, c, over_it, slope);
+#endif
+#endif
 #ifdef LAVA
 	float hot = smoothstep(0.55, 0.9, c.r) * smoothstep(0.2, 0.35, c.g); vec3 shines = c * hot * 0.55;
 #endif
 #if defined(CLOUDS) && !defined(HOME)
-	vec2 cl = texture(cover, u).rg;
 	vec3 flat_sun = sun_dir - n * nl;
 	float shadow = texture(cover, on_map(normalize(n + flat_sun * 0.014))).r; // the clouds stand a little way over the ground
 	c *= 1.0 - 0.72 * shadow * (1.0 - cl.r);
@@ -148,6 +178,11 @@ void fragment() {
 	c += air * light * seen * (0.05 * rim + 0.50 * pow(rim, 5.0)) ;
 #endif
 	c += vec3(0.0016, 0.0019, 0.0022) * (0.5 + g.g); // its night is dark, but it is there
+#ifdef SHONE
+	float night = smoothstep(0.12, -0.10, nl), towards = 0.5 + 0.5 * dot(n, shone_from);
+	c += shone * night * (0.35 + 1.3 * g.rgb * g.rgb) * towards * towards * towards; // round: brightest where it faces that light
+	c += shone * night * (0.35 * pow(rim, 3.0) + 2.6 * pow(rim, 14.0)) * (0.35 + 0.65 * towards); // its air: a thin line all along the edge
+#endif
 #ifdef LAVA
 	c += shines;
 #endif
@@ -164,8 +199,14 @@ void fragment() {
 #ifdef AIR
 	{ // the thin line of air, on the day side only
 		float up = max(off - 1.0, 0.0) / (0.011 * air_wide); vec3 e = near / max(off, 1e-4);
-		float there = smoothstep(-0.25, 0.45, dot(e, sun_dir)), glow = exp(-up * 1.5) * there * (1.0 - disc) * step(up, 6.0);
-		c = mix(c, air * light * 0.85 * there, 1.0 - disc); a = max(a, glow * 0.85);
+		float there = smoothstep(-0.25, 0.45, dot(e, sun_dir)), lit = there;
+#ifdef SHONE
+		vec3 cold = shone * 2.2 * (0.35 + 0.65 * (0.5 + 0.5 * dot(e, shone_from))) * (1.0 - there); lit = max(there, 0.6);
+#else
+		const vec3 cold = vec3(0.0);
+#endif
+		float glow = exp(-up * 1.5) * lit * (1.0 - disc) * step(up, 6.0);
+		c = mix(c, air * light * 0.85 * there + cold, 1.0 - disc); a = max(a, glow * 0.85);
 	}
 #endif
 #ifdef RING
