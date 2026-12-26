@@ -78,7 +78,10 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 			li = mix(li, (body * 0.45 + li * 0.10) * sky, min(dim * flash.w * (1.0 + sky), 0.94)) + bolt * flash.w * near * cleft;
 		}
 #ifndef NO_FIRE_LIGHT
-		if (through > 0.4) li += (body * 6.0 + lit) * fire_light(p.xz) * (sky > 0.0 ? 0.40 * v.b * v.b * (1.0 - min(flash.w * 5.0, 1.0)) : 0.55 - 0.50 * min(flash.w, 1.0)); // the light its own flash throws on the ships must not paint it flat
+		if (through > 0.4) { // the light its own flash throws on the ships must not paint it flat, nor the flash of a ship that breaks: strong light is held back, and it falls on the heads and hardly between them
+			vec3 f = fire_light(p.xz); float strong = max(f.r, max(f.g, f.b)); f *= mix(1.0, 0.35 + 1.5 * smoothstep(0.30, 0.62, raw), smoothstep(1.0, 8.0, strong)) / (1.0 + strong * 0.16);
+			li += (body * 6.0 + lit) * f * (sky > 0.0 ? 0.40 * v.b * v.b * (1.0 - min(flash.w * 5.0, 1.0)) : 0.55 - 0.50 * min(flash.w, 1.0));
+		}
 #endif
 		float al = 1.0 - exp(-q * ds * thick);
 		c += through * al * li;
