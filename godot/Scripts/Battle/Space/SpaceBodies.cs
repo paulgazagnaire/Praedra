@@ -35,13 +35,21 @@ public partial class SpaceBodies : Node3D
 
     readonly SpaceBody[] _all; readonly Dictionary<(BodyStuff, BodyLook), ShaderMaterial> _struck = new(); static BodyLook LookOf(SpaceBody b) => b.Look ?? BodyLook.Of(b.Stuff);
 
+    readonly List<MeshInstance3D> _great = new(); float _dot;
+
+    /// <summary>
+    /// A great rock may be off by one dot of the picture (SpaceForm's far versions): nobody sees less than a dot, and it is the small triangles that make its skin dear. space_body.gdshader forgives its shadow as much (`coarse`).
+    /// Things with a skin of their own stay finer: their shaders do not forgive it.
+    /// </summary>
+    public void Dots(float dot) { if (dot == _dot) return; _dot = dot; foreach (var g in _great) g.LodBias = 1 / dot; }
+
     public SpaceBodies(Prepared p)
     {
         _all = p.Bodies;
         foreach (var kind in p.Bodies.GroupBy(b => (b.Stuff, Look: b.Skin != null ? null : b.Look ?? BodyLook.Of(b.Stuff), b.Skin)))
         {
             var mat = kind.Key.Skin?.Invoke() ?? Mat(kind.Key.Stuff, kind.Key.Look); if (kind.Key.Skin != null) _mats.Add(mat);
-            foreach (var b in kind) AddChild(new MeshInstance3D { Mesh = b.Form.Mesh, Transform = b.Place, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            foreach (var b in kind) { var node = new MeshInstance3D { Mesh = b.Form.Mesh, Transform = b.Place, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(node); if (kind.Key.Skin == null) _great.Add(node); }
         }
         foreach (var kind in p.Bodies.Where(SpaceScars.Marks).GroupBy(b => (b.Stuff, LookOf(b)))) // its own skin for the marks, and one mark deep inside a rock, so that it is ready before the first shell
         {

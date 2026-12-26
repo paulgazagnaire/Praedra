@@ -24,6 +24,17 @@ public sealed class Storm : SkyPlace
         Head(12, 480, (900, -2900, 380), (1500, -2350, 560), (2150, -1700, 640), (2600, -850, 700), (2800, 100, 640), (2700, 1000, 720), (2350, 1850, 560), (1950, 2600, 430)) with { Tops = [1.4f, 1.9f, 1.0f, 0.75f, 1.35f, 1.05f, 0.65f, 0.45f], Uneven = 0.35f, Lightning = 3 },
     ];
 
+    /// <summary>The two walls are the thick spots of the storm round them: two arms of its inner ring wind inwards side by side, with the clock as the storm turns, through one wall and on to the other, and out into the ring again.</summary>
+    public override IEnumerable<VeilLook> Veils() =>
+    [
+        Arm(1, 0, 0.2f, (-10500, 900, 1900), (-7300, -2300, 1500), (-3700, -3500, 1150), (-900, -4000, 950), (1000, -2900, 900)) with { From = 0.7f, To = 1.8f }, // from the west past the head of the west wall into the east one
+        Arm(2, 0.3f, 0, (2300, 2000, 900), (1300, 3600, 900), (-900, 4500, 950), (-3500, 4500, 1200), (-6900, 2900, 1600), (-10500, -1500, 1900)) with { From = 1.8f, To = 0.7f }, // out of its foot and back to the west
+        Arm(3, 1, 0.1f, (10500, 1200, 1900), (7300, 5000, 1600), (2600, 6200, 1250), (-700, 5200, 1000), (-1900, 2900, 900)) with { From = 0.7f, To = 1.8f }, // from the east into the foot of the west wall
+        Arm(4, 0, 1, (-3300, -2700, 900), (-3000, -4600, 950), (-400, -5900, 1100), (3400, -6100, 1400), (7400, -4600, 1700), (10500, -900, 1900)) with { From = 1.8f, To = 0.7f }, // off its head and back to the east
+    ];
+    static VeilLook Arm(int seed, float hue, float hueTo, params (float X, float Z, float Wide)[] way) => new(way) { Seed = seed, HueFrom = hue, HueTo = hueTo, Folds = 0.22f, Torn = 0.45f };
+    public override VeilInk Veiled => new(new(0.54f, 0.51f, 0.64f), new(0.42f, 0.27f, 0.50f), new(0.014f, 0.018f, 0.058f), 0.54f, 0.05f, 1);
+
     // ---------------------------------------------------------------- the deck of cloud: kilometres, x right, z towards a camera at 0 degrees
     static readonly Vector2 Under = new(0, -4.5f); /* the deck lies so far below that one sees it shifted: moved away from the camera so much that the dark of the eye stands behind the fight */
     const float Dusk = 17; /* so many kilometres beyond the middle the sun touches the horizon */

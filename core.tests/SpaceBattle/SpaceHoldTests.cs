@@ -46,9 +46,9 @@ public class SpaceHoldTests
         Go(b, 100);
         Assert.Equal((1, 100), b.View(0).TaskHeld);
         Put(b.Ships[2], 1200, -4500); Go(b, 150);
-        Assert.Equal((250, 150), (b.Ships[1].Holds, b.Ships[2].Holds));
+        Assert.Equal((250, 150, 2, 2), (b.Ships[1].Holds, b.Ships[2].Holds, b.View(0).TaskThere, b.View(1).TaskThere)); // and both sides are told that there are two
         b.Ships[1].Hull = 0; Go(b, 40);
-        Assert.Equal((null, (2, 190)), (b.Result, b.View(1).TaskHeld));
+        Assert.Equal((null, (2, 190), 1), (b.Result, b.View(1).TaskHeld, b.View(1).TaskThere));
         Put(b.Ships[2], 1200, -2000); Go(b, 1);
         Assert.Equal((-1, 0), b.View(1).TaskHeld);
         Put(b.Ships[2], 1200, -4500); Go(b, Needs - 1);

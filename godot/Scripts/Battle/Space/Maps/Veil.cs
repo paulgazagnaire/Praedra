@@ -17,7 +17,7 @@ public sealed class Veil : SkyPlace
 
     static readonly Vector3 Rose = new(1.0f, 0.30f, 0.46f), Teal = new(0.22f, 0.95f, 0.88f), Violet = new(0.62f, 0.34f, 1.0f), White = new(1.0f, 0.86f, 0.84f);
     // All six are pieces of the wall round the hollow, so they have its colours: in the star's light pale rose near it and mauve far from it, dark plum behind. Only the tower, which stands in the star's own green gas, has green shade.
-    static CloudLook Rosy(params (float X, float Z, float R)[] rounds) => new(rounds) { Heads = Blowing(rounds), Haze = 0.75f, Form = CloudLook.Shape.Heap, Wind = Away(rounds), Sky = 0.85f, Facing = 0.9f, Lit = new(1.02f, 0.235f, 0.500f), Edge = new(0.140f, 0.030f, 0.125f), Body = new(0.0120f, 0.0034f, 0.0185f), Deep = new(0.0016f, 0.0006f, 0.0030f), Coarse = 0.95f, Grain = 0.45f, Hard = 2.6f, Thick = 1.2f };
+    static CloudLook Rosy(params (float X, float Z, float R)[] rounds) => new(rounds) { Heads = Blowing(rounds), Haze = 0.5f, Form = CloudLook.Shape.Heap, Wind = Away(rounds), Sky = 0.85f, Facing = 0.9f, Lit = new(1.02f, 0.235f, 0.500f), Edge = new(0.140f, 0.030f, 0.125f), Body = new(0.0120f, 0.0034f, 0.0185f), Deep = new(0.0016f, 0.0006f, 0.0030f), Coarse = 0.95f, Grain = 0.45f, Hard = 2.6f, Thick = 1.2f };
     static CloudLook Mauve(params (float X, float Z, float R)[] rounds) => Rosy(rounds) with { Lit = new(0.70f, 0.235f, 0.640f), Edge = new(0.075f, 0.030f, 0.105f), Body = new(0.0090f, 0.0036f, 0.0160f), Deep = new(0.0013f, 0.0007f, 0.0034f) };
     static readonly Vector2 Wind = new Vector2(0.84f, 0.45f); // the wind that blew the hollow open and drew them out
     /// <summary>Which way a cloud is torn: half with that wind, half straight away from the star, as it hangs over the field for whoever looks from far.</summary>
@@ -46,6 +46,17 @@ public sealed class Veil : SkyPlace
         Rosy((-720, 4120, 500), (-1180, 4340, 310), (-260, 4020, 350), (180, 4300, 210)) with { Seed = 5, High = 380, Hard = 3, Thick = 1.5f, Coarse = 0.9f },
         Mauve((1000, 4700, 420), (1500, 4860, 390), (2020, 5060, 330), (2520, 5300, 260), (3020, 5560, 190), (3500, 5820, 130)) with { Seed = 6, High = 260 },
     ];
+
+    /// <summary>One nebula with six knots: four broad veils of gas, each thick at the cloud it comes from and thinning out down the star's wind. They cross at the horseshoe, at the bank and at the torn one; none goes right across the field.</summary>
+    public override IEnumerable<VeilLook> Veils() =>
+    [
+        Mist(1, 0, 1, (-4100, -2900, 1000), (-1900, -2600, 1100), (600, -1800, 1400), (3600, -1300, 1700), (6200, -900, 1900)), // the tower to the horseshoe, and behind it
+        Mist(2, 0, 1, (-3900, -2700, 1000), (-3500, -300, 1300), (-2500, 1700, 1400), (-700, 3900, 1300), (2000, 5200, 1400), (4600, 6600, 1700)) with { From = 0.85f }, // the tower to the bank, the small one and its sister
+        Mist(3, 0, 1, (-2700, 1200, 1100), (-300, 1700, 1100), (2300, 2300, 1200), (4800, 2400, 1500), (7600, 3300, 1900)), // the bank to the torn one, and behind it
+        Mist(4, 1, 1, (900, -1700, 1000), (2400, -200, 1100), (4300, 1700, 1300), (6200, 4000, 1700)), // the horseshoe to the torn one
+    ];
+    static VeilLook Mist(int seed, float hue, float hueTo, params (float X, float Z, float Wide)[] way) => new(way) { Seed = seed, HueFrom = hue, HueTo = hueTo, Gas = 1, Folds = 0.3f, Torn = 0.50f, From = 1.15f, To = 0.12f };
+    public override VeilInk Veiled => new(new(0.82f, 0.150f, 0.370f), new(0.52f, 0.145f, 0.510f), new(0.0040f, 0.0014f, 0.0075f), 0.66f, 0.06f, 1.5f, Wind.Normalized());
 
     SpaceBody[] _rocks; public override IEnumerable<SpaceBody> Bodies() => _rocks ??= [.. Four()];
     static IEnumerable<SpaceBody> Four()

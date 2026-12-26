@@ -137,4 +137,17 @@ public class CampaignCardTests
         while (again.Result == null && steps++ < b.Tick + 10) { tell(again); again.Step(); }
         Assert.Equal((b.Tick, b.Result, b.StateHash()), (again.Tick, again.Result, again.StateHash()));
     }
+
+    // m7-campaign-battles CB58: a battle that a person leads from the screen knows his side, also when it was left in the middle; one that his Admiral fights has no person in it
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void CB58_WhoLeadsIt(int side)
+    {
+        var fight = CampaignFight.Of(Force("Mandate", "Warrant", "Writ", "Rake", "Wasp", "Wasp") with { Defender = 1 }, Places).SeenBy(side);
+        var b = fight.Battle(person: side); b.Step();
+        Assert.Equal(side, b.Scene.Person);
+        Assert.Equal(side, SpaceRecord.Of(b.Record.Lines().ToList()).Begin(Design, fight.Data).Scene.Person);
+        Assert.Equal(-1, fight.Battle().Scene.Person);
+    }
 }
