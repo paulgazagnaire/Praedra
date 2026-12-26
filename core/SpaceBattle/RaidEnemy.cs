@@ -21,7 +21,8 @@ public sealed class RaidEnemy(int side = 1) : ISpaceCommander
     private readonly SimpleEnemy _first = new(side);
     private readonly WingHead _wings = new(side);
     private readonly HashSet<int> _alone = new();  // small ships that go home by themselves
-    private int _target = -1;
+    private readonly HashSet<int> _leaves = new(); // big ones that have been told to leave: they do not turn round again. rule: m7-space-battle §19.7 (e)
+    private int _target = -1, _engines; // and the hits its engines had when it was seen last
     private bool _seen, _hadBig, _out, _over, _works;
 
     public IReadOnlyList<SpaceOrder> Think(SpaceView v)
@@ -32,17 +33,21 @@ public sealed class RaidEnemy(int side = 1) : ISpaceCommander
         var own = v.Ships.Where(s => s.Side == side).ToList();
         if (!_over) _over = Over(v, own);
         if (!_over && _target < 0) return _first.Think(v);
-        // given up: the big one leaves last, it holds the target until its small ones are away. When the engines are dead nobody has to be held. rule: m7-space-battle §19.7 (e)
-        bool holds = _over && !_works && v.Ship(_target) is { } it && it.Systems[(int)SpaceSystem.Engines] < CrippledHits && own.Any(s => s.Class.Small && !SimpleEnemy.Drifts(s));
+        // given up: the big one leaves last, it holds the target until its small ones are away, also while a cloud or a rock hides that one for a moment. When the engines are dead nobody
+        // has to be held. rule: m7-space-battle §19.7 (e)
+        var held = v.Ship(_target);
+        if (held != null) _engines = held.Systems[(int)SpaceSystem.Engines];
+        bool holds = _over && !_works && _engines < CrippledHits && (held != null || v.Marks.Any(m => m.Id == _target)) && own.Any(s => s.Class.Small && !SimpleEnemy.Drifts(s));
         foreach (var s in own)
         {
             var p = v.Data.Params;
-            if (holds && !s.Class.Small && s.Hull * 100 >= s.Class.HullMilli * p.RaidHoldPercent)
+            if (holds && !s.Class.Small && !_leaves.Contains(s.Id) && s.Hull * 100 >= s.Class.HullMilli * p.RaidHoldPercent)
             {
-                if (!SimpleEnemy.Drifts(s) && s.Order is not { Kind: SpaceOrderKind.Attack }) orders.Add(SpaceOrder.Attack(s.Id, _target));
+                if (!SimpleEnemy.Drifts(s) && s.Order is not { Kind: SpaceOrderKind.Attack }) orders.Add(SpaceOrder.Attack(s.Id, _target) with { Hunts = held == null });
                 continue;
             }
             if (s.Class.Small && s.Shield == 0 && s.Hull * 100 < s.Class.HullMilli * p.RaidLoneHullPercent) _alone.Add(s.Id);
+            if (_over && !s.Class.Small) _leaves.Add(s.Id);
             if (_over || _alone.Contains(s.Id)) { if (!SimpleEnemy.Drifts(s) && s.Order?.Kind != SpaceOrderKind.Retreat && (s.CannotLeave == null || s.Order?.Kind != SpaceOrderKind.Move)) orders.Add(SimpleEnemy.Away(v, s)); }
             else if (v.Ship(_target) is { } t) Raid(p, own, s, t, orders);
             else if (s.Order?.Kind != SpaceOrderKind.Attack && s.Order?.Kind != SpaceOrderKind.Move && v.Marks.FirstOrDefault(m => m.Id == _target) is { } mark && !SimpleEnemy.Drifts(s)) orders.Add(SpaceOrder.Move(s.Id, (mark.Motion.Xmm, mark.Motion.Ymm)));

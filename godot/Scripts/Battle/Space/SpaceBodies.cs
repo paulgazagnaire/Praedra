@@ -55,10 +55,16 @@ public partial class SpaceBodies : Node3D
             {
                 var at = part.ToArray(); var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = s.Form.Mesh, InstanceCount = at.Length }; var buf = new float[at.Length * 12];
                 for (int i = 0; i < at.Length; i++) { var t = at[i]; for (int row = 0; row < 3; row++) { buf[i * 12 + row * 4] = t.Basis.X[row]; buf[i * 12 + row * 4 + 1] = t.Basis.Y[row]; buf[i * 12 + row * 4 + 2] = t.Basis.Z[row]; buf[i * 12 + row * 4 + 3] = t.Origin[row]; } }
-                mm.Buffer = buf; var node = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(node); if (s.Drift != Vector3.Zero) _drifting.Add((node, s.Drift));
+                mm.Buffer = buf; var node = new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, LodBias = Bias(at) }; AddChild(node); if (s.Drift != Vector3.Zero) _drifting.Add((node, s.Drift));
             }
         }
     }
+
+    /// <summary>
+    /// For the far versions of many stones drawn at once (SpaceForm): Godot picks one for all of them as if none were bigger than its shape, so their size has to go into LodBias, else they turn into dice.
+    /// And eight times finer than a single rock: a crumb of two points must not lose one of them (seen at The Drain); it costs next to nothing.
+    /// </summary>
+    public static float Bias(Transform3D[] all) => 8 * MathF.Sqrt(all.Max(t => Math.Max(t.Basis.X.LengthSquared(), Math.Max(t.Basis.Y.LengthSquared(), t.Basis.Z.LengthSquared()))));
 
     /// <summary>The colour of the dust a shell beats out of a rock.</summary>
     public Vector3 Dust(int stone) { var b = _all[stone]; return b.Stuff == BodyStuff.Ice ? new Vector3(0.46f, 0.52f, 0.54f) : LookOf(b).Pale * 1.7f; }
