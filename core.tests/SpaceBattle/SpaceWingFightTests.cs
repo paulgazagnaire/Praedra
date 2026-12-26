@@ -247,6 +247,35 @@ public class SpaceWingFightTests
         static long Apart(SpaceShip a, SpaceShip c) => SpaceMath.Length(a.Motion.Xmm - c.Motion.Xmm, a.Motion.Ymm - c.Motion.Ymm);
     }
 
+    // m7-space-battle T279: two bombers come at a Mandate 5 km beside the Tender whose dogfighters nobody has told anything: they go for the bombers, and are back round the Tender when those are gone. Told to
+    // guard the Tender they stay with it; so they do when the Mandate is 9 km away, and when the switch is off
+    [Theory]
+    [InlineData(5000, false, 6000, true)]
+    [InlineData(5000, true, 6000, false)]
+    [InlineData(9000, false, 6000, false)]
+    [InlineData(5000, false, 0, false)]
+    public void DogfightersHelpTheShipBeside(int away, bool told, int reach, bool help)
+    {
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 4 })
+        {
+            var b = Fight(With(p => p with { Fog = false, HelpReachM = reach }), seed, new[] { At("Tender", -4500, -2000, 0), At("Mandate", away - 4500, -2000, 0), At("Hauler", 0, 6000, 0) },
+                new("Gleaner", 0), new("Gleaner", 0), Out("Ox", away - 4000, 1500, 180), Out("Ox", away - 5000, 1500, 180));
+            for (int s = 0; s < 3; s++) { b.Submit(SpaceOrder.Behave(s, SpaceBehaviour.Passive)); b.Submit(SpaceOrder.Stop(s)); }
+            int[] mine = b.Fighters.Where(f => f.Side == 0).Select(f => f.Id).ToArray(), theirs = b.Fighters.Where(f => f.Side == 1).Select(f => f.Id).ToArray();
+            b.Submit(SpaceOrder.Launch(0)); if (told) b.Submit(mine, SpaceOrder.Escort(-1, 0, 0)); b.Submit(theirs, SpaceOrder.Attack(-1, 1));
+            bool went = false; int near = 0;
+            Steps(b, 600, () =>
+            {
+                Shield(b, 1, false)(); b.Ships[1].Hull = b.Ships[1].Class.HullMilli; went |= b.Fighters.Any(f => f.Side == 0 && f.Squadron!.Prey >= 0);
+                if (b.Fighters.Any(f => f.Side == 0 && !f.Gone && b.Fighters.Any(x => x.Side == 1 && !x.Gone && SpaceMath.Length(f.Motion.Xmm - x.Motion.Xmm, f.Motion.Ymm - x.Motion.Ymm) < 1000 * M))) near++;
+            });
+            Assert.True(went == help, $"start {seed}: they {(went ? "go" : "do not go")} for the bombers"); Assert.True(!help || near > 50, $"start {seed}: only {near} ticks near them");
+            if (!help) continue;
+            foreach (int x in theirs) b.Submit(SpaceOrder.Recall(x)); for (int k = 0; k < 900 && b.Fighters.Any(f => f.Side == 0 && !f.Gone && f.Squadron!.Prey >= 0); k++) b.Step();
+            Steps(b, 200); Assert.All(b.Fighters.Where(f => f.Side == 0 && !f.Gone && f.Squadron!.Prey < 0), f => Assert.True(SpaceMath.Length(f.Motion.Xmm - b.Ships[0].Motion.Xmm, f.Motion.Ymm - b.Ships[0].Motion.Ymm) < 2500 * M, $"start {seed}: not back at the Tender"));
+        }
+    }
+
     // m7-space-battle T167: a bomber without torpedoes flies home for new ones and comes again to the same target by itself; one below half of its hull goes home and stays
     [Fact]
     public void ABomberComesAgainAndAHurtOneGoesHome()
