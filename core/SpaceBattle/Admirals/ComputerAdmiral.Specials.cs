@@ -28,12 +28,37 @@ public sealed partial class ComputerAdmiral
         }
     }
 
+    private const long SpringSpareMm = 200_000;
+
+    /// <summary>Who waits for them lies still and quiet in its place.</summary>
+    private void LieQuiet()
+    {
+        if (!_d.Spring || !_d.Quiet) return;
+        foreach (var s in _p.Big) if (s.Order == null && s.Behaviour != SpaceBehaviour.Passive && _p.Seen.Count == 0) _orders.Add(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
+    }
+
+    /// <summary>Those that lie quiet open fire together: when half of them have a big enemy well in reach, or one is about to be seen. null = nobody lies quiet.</summary>
+    private bool? Springs()
+    {
+        var quiet = _d.Spring ? _p.Big.Where(s => s.Behaviour == SpaceBehaviour.Passive).ToList() : new();
+        if (quiet.Count == 0) return null;
+        var big = _p.Seen.Where(f => !f.Class.Small).ToList();
+        return quiet.Count(s => big.Exists(f => Picture.Far(s.Motion, f.M) < s.Class.LongReachMm - SpringSpareMm)) * 2 >= quiet.Count || quiet.Exists(s => s.Showing is { } from && _p.Seen.Exists(f => Picture.Far(s.Motion, f.M) < from.SeenM * 1000L + SpringSpareMm));
+    }
+
     private bool Beams(ShipView s) => _d.Specials && s.Class.HasBeam && s.Systems[(int)SpaceSystem.HoldBeam] < Broken;
     private bool Fits(ShipView s, Known f) => f.Class.LengthMm * 100L < (long)s.Class.LengthMm * _p.View.Data.Params.BeamSizePercent;
 
     /// <summary>A ship with a hold beam takes hold of what it attacks, if that is a big one and not too big. rule: m7-space-battle §22, §30.6</summary>
     private SpaceOrder WithBeam(ShipView s, SpaceOrder o) =>
-        o.Kind == SpaceOrderKind.Attack && o.Manner == AttackManner.Close && _d.Beam && Beams(s) && _p.Foe(o.Target) is { } f && (_d.BeamSmall || !f.Class.Small) && Fits(s, f) && (!_d.BeamArm || Outreaches(s, f)) ? o with { Manner = AttackManner.Hold } : o;
+        o.Kind == SpaceOrderKind.Attack && o.Manner == AttackManner.Close && _d.Beam && !_p.View.Data.Params.BeamSecond && Beams(s) && _p.Foe(o.Target) is { } f && (_d.BeamSmall || !f.Class.Small) && Fits(s, f) && (!_d.BeamArm || Outreaches(s, f)) ? o with { Manner = AttackManner.Hold } : o;
+
+    /// <summary>Trial: 1 = only a big ship that fights alone, 2 = only against a lone big enemy, 3 = either.</summary>
+    private bool Suits(ShipView s, Known f, List<ShipView> own, List<Known> foes)
+    {
+        bool alone = !own.Exists(x => x.Id != s.Id && !x.Class.Small), lone = !foes.Exists(x => x.Id != f.Id && !x.Class.Small);
+        return _d.MannersWhen switch { 1 => alone, 2 => lone, 3 => alone || lone, _ => true };
+    }
 
     /// <summary>
     /// Whoever turns away to leave the battle is held: a ship whose beam nearly reaches one drops what it does and takes hold of it, the dearest first, and each of them only once. rule: m7-space-battle §30.6

@@ -108,7 +108,7 @@ public sealed partial class ComputerAdmiral
                 if (since > AmbushWaitS && !Defends) Change(AdmiralPlan.Press);
                 break;
             case AdmiralPlan.StandOff:
-                Line(_p.Big, _way * StandPercent / 100, 0); Screen(_way * StandPercent / 100);
+                Line(_p.Big, _way * StandPercent / 100, 0); Screen(_way * StandPercent / 100); LieQuiet();
                 if (since > StandWaitS && !Defends) Change(AdmiralPlan.Press);
                 break;
             default: Press(); break;

@@ -48,6 +48,8 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     public AdmiralPlan Plan { get; private set; }
     public string Story => string.Join(", ", _story);
 
+    public bool UsesBeam => _d?.Beam ?? true;
+
     private bool Hand => _side == 0;
     private int KeepTicks => Hand ? _d.HandKeepTicks : _d.CollectiveKeepTicks;
 
@@ -118,6 +120,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     /// <summary>An enemy that counts is nearly in reach, or one of its own is under fire.</summary>
     private bool Contact()
     {
+        if (_stage == Stage.Approach && Springs() is { } now) return now;
         bool onlySmall = _p.Seen.All(f => f.Class.Small);
         foreach (var f in _p.Seen)
         {

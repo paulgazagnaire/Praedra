@@ -20,6 +20,8 @@ internal static partial class SpaceCmd
         return $"{l.Count} turned away, {l.Count(x => x.Away)} got away, {l.Count(x => x.Dead)} died; {kept.Count} of them held (beam {l.Sum(x => x.HeldTicks) / 10} s, field {l.Sum(x => x.StoppedTicks) / 10} s): {kept.Count(x => x.Away)} got away, {kept.Count(x => x.Dead)} died";
     }
 
+    private static int _surprises;
+
     private static ISpaceCommander? Lead(string who, int side, ulong seed, SpaceData data)
     {
         if (who.StartsWith("away", StringComparison.Ordinal) && who.IndexOf('+') is > 3 and var plus) return new Escorting(side, Lead(who[(plus + 1)..], side, seed, data), int.Parse(who[4..plus]));
@@ -79,10 +81,11 @@ internal static partial class SpaceCmd
             int k = range.Item1 / heads.Length, h = range.Item1 % heads.Length, seat = Seat(k); // the first head has the Hand, then the Collective
             var (hand, coll) = pairs[PairOf(k)];
             ulong n = seed + (ulong)Start(k);
-            done[h][k] = BoutOf(Meet(places[PlaceOf(k)], data, hand, coll, n, Start(k) / 2 % 2 == 1, attacker), data, n, Lead(seat == 0 ? heads[h].First : heads[h].Second, 0, n, data), Lead(seat == 0 ? heads[h].Second : heads[h].First, 1, n + 1_000_003, data));
+            done[h][k] = BoutOf(Meet(places[PlaceOf(k)], data, hand, coll, n, Start(k) / 2 % 2 == 1, attacker == 2 ? 1 - seat : attacker), data, n, Lead(seat == 0 ? heads[h].First : heads[h].Second, 0, n, data), Lead(seat == 0 ? heads[h].Second : heads[h].First, 1, n + 1_000_003, data));
             var b = done[h][k]!;
             Console.Error.WriteLine($"{h} {k} {(b.Winner == seat ? "won" : "lost")} {b.Why} {b.Ticks / 10} s, lost {b.CostLost[seat]} v {b.CostLost[1 - seat]}; {b.Plans[seat]}");
         });
+        Console.WriteLine($"volleys out of hiding: {_surprises}");
         for (int h = 0; h < heads.Length; h++)
         {
             var all = done[h].Select(b => b!).ToArray();
@@ -345,8 +348,9 @@ internal static partial class SpaceCmd
     private static (string Hand, string Coll)[] Drawn(SpaceData data, ulong seed, int many, int percent, string? has)
     {
         bool With(string line) => SpaceFleet.Parse(line).Ships.Select(s => data[s.Class]).Any(c => has switch { "beam" => c.HasBeam, "field" => c.HasField, "wings" => c.Hangar > 0, _ => throw new ArgumentException($"No power '{has}'.") });
+        bool one = has?.StartsWith("one-", StringComparison.Ordinal) ?? false; if (one) has = has![4..];
         if (has == null) return DrawnBy(data, "Mandate", seed, many, percent);
-        return Enumerable.Range(0, 400).SelectMany(k => DrawnBy(data, has == "beam" ? "Edict" : "Mandate", seed + (ulong)(k * many), many, percent)).Where(p => With(p.Hand) && With(p.Coll)).Take(many).ToArray();
+        return Enumerable.Range(0, 400).SelectMany(k => DrawnBy(data, has == "beam" ? "Edict" : "Mandate", seed + (ulong)(k * many), many, percent)).Where(p => one ? With(p.Hand) != With(p.Coll) : With(p.Hand) && With(p.Coll)).Take(many).ToArray();
     }
 
     private static (string Hand, string Coll)[] DrawnBy(SpaceData data, string big, ulong seed, int many, int percent) => Enumerable.Range(0, many).Select(i =>
@@ -392,6 +396,7 @@ internal static partial class SpaceCmd
         var watch = _watch == null ? null : new Watcher(b);
         var goes = new SortedDictionary<int, (int Held, int Stopped)>(); // big ships that turned away to leave
         var led = new[] { hand, coll };
+        for (int side = 0; side < 2; side++) if (led[side] is ComputerAdmiral { UsesBeam: false }) b.TrialNoBeam[side] = true;
         var think = new double[2]; double slowest = 0;
         var still = new int[b.Ships.Count]; int longest = 0; string who = "";
         var refused = new int[2]; var shot = new int[b.Ships.Count]; Array.Fill(shot, -1); // the first of its big guns, by ship
@@ -430,6 +435,7 @@ internal static partial class SpaceCmd
                 if (still[s.Id] > longest) (longest, who) = (still[s.Id], $"{s.Class.Name} {s.CurrentOrder?.Kind} until {b.Tick / 10} s");
             }
         }
+        if (b.Surprises > 0) Interlocked.Add(ref _surprises, b.Surprises);
         watch?.Tell($"{of},{seed}");
         int[] Both(Func<int, int> each) => new[] { each(0), each(1) };
         long Of(int side, bool lost) => b.Ships.Where(s => s.Side == side && lost == (s.Fate == ShipFate.Destroyed)).Sum(s => (long)s.Class.Cost);

@@ -166,7 +166,7 @@ public sealed partial class ComputerAdmiral
         if (_d.Manners && !s.Class.Small)
         {
             var at = s.Order is { Kind: SpaceOrderKind.Attack } o && foes.Find(f => f.Id == o.Target && f.Seen) is { } had ? had : Near(s, foes).FirstOrDefault();
-            if (at != null)
+            if (at != null && Suits(s, at, own, foes))
             {
                 var job = new Job(Errand.Attack, own.Count + foes.IndexOf(at));
                 yield return (job with { Manner = AttackManner.KeepAway }, SpaceOrder.Attack(s.Id, at.Id, AttackManner.KeepAway));

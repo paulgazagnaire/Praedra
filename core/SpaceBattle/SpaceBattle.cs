@@ -405,6 +405,7 @@ public sealed partial class SpaceBattle
                 else if (s.ShutBy < 0) s.WaitsFor = null; // it let somebody pass on the way and is there now: nobody holds it up any more. rule: m7-space-battle §7.9 (QA-196)
             }
         Look();
+        Lurks();
         if (Data.Params.Guns) { FireAll(); LandAll(); CountDamage(); RaiseShields(); CountWeakSides(); }
         Beams();
         Fields();
