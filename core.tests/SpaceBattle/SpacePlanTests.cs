@@ -59,6 +59,17 @@ public class SpacePlanTests
         FlySmoothly(s);
     }
 
+    // m7-space-battle T482: turning counts in the safe stop, and two that lie side by side still get away from one another. In these runs of T14 and T78 a big ship turned its hull over the one
+    // beside it, up to 150 m deep (168, 60, 352, 438), or the two then shut each other in for good (381, 226, 119)
+    [Theory]
+    [InlineData(168, false)] [InlineData(352, false)] [InlineData(381, false)] [InlineData(60, true)] [InlineData(119, true)] [InlineData(226, true)] [InlineData(438, true)]
+    public void NobodyTurnsItsHullOverAnother(int run, bool rocks)
+    {
+        var s = SpaceRuns.Random(run, 1, on: rocks ? SpaceRuns.Free(SpaceFights.Scene("first")) : null);
+        NobodyIsTouched(s);
+        Assert.True(s.NotAtRest == 0, Notes(s));
+    }
+
     private readonly Xunit.Abstractions.ITestOutputHelper _out;
     public SpacePlanTests(Xunit.Abstractions.ITestOutputHelper o) => _out = o;
     private static string Table(Seen s) => $"{s.Runs} runs: burns {s.Burns}, cut by the safe stop {s.CutBySafeStop}, times held {s.Held}, later than 5 minutes {s.RestLate}, plans {string.Join(' ', Enum.GetValues<PlanKind>().Select(k => $"{k} {s.ByKind[(int)k]}"))}";

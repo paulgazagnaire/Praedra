@@ -46,23 +46,29 @@ internal readonly struct Hulls
 internal readonly struct Berth
 {
     private readonly SpaceClass _a, _b;
-    private readonly long _far, _air, _least;
-    private readonly bool _hulls, _inside;
-    private const int LastMm = 5000; // a flight is looked at every third tick: so much air is left between the hulls at the least. rule: m7-space-battle §Numbers (in the code)
+    private readonly long _far, _air, _least, _last, _here;
+    private readonly bool _hulls;
+    /// <summary>The last metres of air between two hulls: a way is laid out with the first, for it is looked at every third tick only; the safe stop holds a ship at the second. rule: m7-space-battle §Numbers (in the code)</summary>
+    public const int LastMm = 5000, TouchMm = 2000;
+    private const long No = long.MaxValue;
 
     /// <summary>
-    /// More = air on top of what the rules ask for; less than 0 for two that have less already: they come no nearer still, but may use the last metres to get away from one another, as long as the
-    /// hulls do not touch. Least = never nearer than this, whatever the hulls say: the one it attacks.
+    /// More = air on top of what the rules ask for; less than 0 for two that have less already: they come no nearer still. Least = never nearer than this, whatever the hulls say: the one it attacks.
+    /// Last = nearer than that is allowed too, as long as so much air is left between the two hulls themselves; not said = it is not.
+    /// Here = and only while the two middles stay so far apart: it may turn there and fly off, but not go past through the last metres.
     /// </summary>
-    public Berth(SpaceParams p, SpaceClass a, SpaceClass b, long more = 0, long least = 0)
+    public Berth(SpaceParams p, SpaceClass a, SpaceClass b, long more = 0, long least = 0, long last = No, long here = 0)
     {
-        (_a, _b, _least, _hulls, _inside) = (a, b, least, p.ByHull(a, b), more < 0);
+        (_a, _b, _least, _hulls, _last, _here) = (a, b, least, p.ByHull(a, b), last, here);
         _far = p.PassMm(a, b) + more;
         _air = p.HullGapM * 1000L + more;
     }
 
+    /// <summary>It is the hulls that count, so it matters how the two noses point.</summary>
+    public bool ByHull => _hulls;
+
     /// <summary>The middles so far apart, and the noses of the two.</summary>
-    public bool TooNear(long dx, long dy, int noseA, int noseB) => dx * dx + dy * dy is var d && (d < _least * _least || d < _far * _far && (!_hulls || Air(_a, noseA, _b, noseB, dx, dy) < _air && !(_inside && new Hulls(_a, noseA, _b, noseB).Air(dx, dy) > LastMm)));
+    public bool TooNear(long dx, long dy, int noseA, int noseB) => dx * dx + dy * dy is var d && (d < _least * _least || d < _far * _far && (!_hulls || Air(_a, noseA, _b, noseB, dx, dy) < _air && (_last == No || d < _here * _here || new Hulls(_a, noseA, _b, noseB).Air(dx, dy) < _last)));
     public bool TooNear(in Motion a, in Motion b) => TooNear(a.Xmm - b.Xmm, a.Ymm - b.Ymm, a.H, b.H);
 
     /// <summary>The air between two hulls in their circles when the middles lie this far apart; less than 0 = the circles lie over one another by so much.</summary>

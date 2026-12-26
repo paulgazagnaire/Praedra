@@ -800,7 +800,7 @@ public sealed partial class SpaceBattle
             for (int n = 0; n < Data.Params.PredictTicks && k + n < p.Frames.Length; n += 5)
             {
                 Motion m = n == 0 ? s.M : p.Frames[k + n - 1].M, to = o.At(n);
-                if (Apart(m, to) >= Clear(s, x) || !BerthOf(s, m, x, to).TooNear(m, to)) continue;
+                if (Apart(m, to) >= Clear(s, x) || !BerthOf(s, x, false).TooNear(m, to)) continue;
                 // somebody stands in the way for a moment: half a second later it looks again before it throws its way away; a small ship is there too soon for that. rule: m7-space-battle §10.12
                 if (!s.Class.Small && s.Order!.Kind == SpaceOrderKind.Attack && n > OnTicks && _done - s.WarnedAt > 2 * AgainTicks) { s.WarnedAt = _done; s.DodgeAt = Tick + AgainTicks; return false; }
                 s.MeetsAt = _done + n;
@@ -1629,19 +1629,28 @@ public sealed partial class SpaceBattle
             burn[i] = Braked(s);
             thrust[i] = Drifts(s) ? Thrust.None : Flight.Brake(s.Class, s.M);
             Flight.Move(ref next[i], thrust[i], s.Class.TopSpeed);
-            Nose(s, ref next[i]);
+            if (NearHull(s)) Flight.StopSwing(s.Class, ref next[i]); else Nose(s, ref next[i]);
         }
         // one by one, the brake is swapped for the plan's own step when the picture stays safe
         for (int i = 0; i < n; i++)
         {
             var s = _ships[i];
             if (s.Caught) { thrust[i] = Thrust.None; if (Dragged(s) is var held && Blocker(i, held, next) == -1) next[i] = held; continue; } // rule: m7-space-battle §22.3
-            if (s.Plan is not { } p) continue;
+            if (s.Plan is not { } p)
+            {
+                if (s.Gone || !NearHull(s)) continue;
+                // its nose turns only while it could still stop clear of the hull beside it. rule: m7-space-battle §5.3, §6.1
+                var turned = next[i]; (turned.H, turned.W) = (s.M.H, s.M.W); Nose(s, ref turned);
+                if (Blocker(i, turned, next, false) == -1 && Blocker(i, turned, next) == -1) next[i] = turned;
+                continue;
+            }
             int k = Tick - p.Start - 1;
             var step = p.Frames[k].M;
             if (k == p.TurnBack) { s.Attack.PassSide = -s.Attack.PassSide; s.SideAt = _done; } // rule: m7-space-battle §10.3
+            bool free = FreeNose(s, p, k, ref step);
             int by = Blocker(i, step, next);
-            if (by == -1) { FreeNose(s, p, k, ref step); next[i] = step; thrust[i] = p.Frames[k].T; burn[i] = p.Burners[k]; continue; }
+            if (by != -1 && free) { (step.H, step.W) = (s.M.H, s.M.W); Flight.StopSwing(s.Class, ref step); by = Blocker(i, step, next); } // the way is clear, only its nose would not get past
+            if (by == -1) { next[i] = step; thrust[i] = p.Frames[k].T; burn[i] = p.Burners[k]; continue; }
             s.HeldBy = by == i ? -1 : by; s.TimesHeld++;
             // no brake without a reason: a ship it does not see is shown, and so is this one. rule: m7-space-battle §6.5
             if (s.HeldBy >= 0 && !Seen(s.Side, _ships[by])) s.ShownUntil = _ships[by].ShownUntil = Tick + Data.Params.RevealTicks;
@@ -1670,34 +1679,35 @@ public sealed partial class SpaceBattle
     /// <summary>The nose of a ship that has no plan: its arrival facing, else its strong side to the threat, else it stays. rule: m7-space-battle §5.3</summary>
     private void Nose(SpaceShip s, ref Motion m)
     {
-        var was = m;
-        if ((s.Order?.Facing ?? ThreatNose(s)) is not int f) { Flight.StopSwing(s.Class, ref m); return; }
-        Flight.Swing(s.Class, ref m, f);
-        if (s.Order?.Facing != null) return;
-        // nor does it swing its hull into that of an enemy beside it. rule: m7-space-battle §6.1
-        foreach (var o in _ships)
-        {
-            if (o.Gone || o == s || !Data.Params.ByHull(s.Class, o.Class) || Apart(m, o.M) > Data.Params.PassMm(s.Class, o.Class)) continue;
-            long air = Berth.Air(s.Class, m.H, o.Class, o.M.H, m.Xmm - o.M.Xmm, m.Ymm - o.M.Ymm);
-            if (air >= Data.Params.HullGapM * 1000L || air >= Berth.Air(s.Class, was.H, o.Class, o.M.H, m.Xmm - o.M.Xmm, m.Ymm - o.M.Ymm)) continue;
-            (m.H, m.W) = (was.H, was.W); Flight.StopSwing(s.Class, ref m);
-            return;
-        }
+        if ((s.Order?.Facing ?? ThreatNose(s)) is int f) Flight.Swing(s.Class, ref m, f);
+        else Flight.StopSwing(s.Class, ref m);
     }
+
+    /// <summary>A big enemy so near that the two hulls could meet before both have come to rest: from here on the turning counts too. rule: m7-space-battle §6.1, §6.3</summary>
+    private bool NearHull(SpaceShip s)
+    {
+        foreach (var o in _ships)
+            if (!o.Gone && o != s && Data.Params.ByHull(s.Class, o.Class) && Apart(s.M, o.M) - Reach(s, s.M) - Reach(o, o.M) <= Data.Params.PassMm(s.Class, o.Class)) return true;
+        return false;
+    }
+
+    /// <summary>How far it still comes when it brakes from now on; without engines, as far as anybody looks ahead.</summary>
+    private static long Reach(SpaceShip s, in Motion m) => Drifts(s) ? m.Speed * DriftLookTicks / 1000 : Flight.Slide(s.Class, m.Speed);
 
     /// <summary>
     /// After the last burn of a plan without an arrival facing the threat owns the nose. The way stays as planned, turning never changes it.
     /// rule: m7-space-battle §5.3, §10.4
     /// </summary>
-    private void FreeNose(SpaceShip s, Plan p, int k, ref Motion step)
+    private bool FreeNose(SpaceShip s, Plan p, int k, ref Motion step)
     {
-        if (k <= p.LastBurn || s.Order?.Facing != null || Unfinished(s)) return;
+        if (k <= p.LastBurn || s.Order?.Facing != null || Unfinished(s)) return false;
         int? threat = ThreatNose(s) is { } t && HasRoomToTurn(s, p, k) ? t : null;
         bool asPlanned = k == 0 || s.M.H == p.Frames[k - 1].M.H && s.M.W == p.Frames[k - 1].M.W;
-        if (threat == null && asPlanned) return;
+        if (threat == null && asPlanned) return false;
         int want = threat ?? step.H;
         step.H = s.M.H; step.W = s.M.W;
         Flight.Swing(s.Class, ref step, want);
+        return true;
     }
 
     /// <summary>
@@ -1720,7 +1730,7 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>The ship that makes this step unsafe; the ship itself for a rock or the edge; -1 when the step is safe.</summary>
-    private int Blocker(int i, in Motion step, Motion[] next)
+    private int Blocker(int i, in Motion step, Motion[] next, bool last = true)
     {
         var c = _ships[i].Class;
         if (!Clear(Scene, c, step)) return i;
@@ -1729,17 +1739,16 @@ public sealed partial class SpaceBattle
         {
             if (j == i || _ships[j].Gone) continue;
             var o = _ships[j];
-            long other = Drifts(o) ? next[j].Speed * DriftLookTicks / 1000 : Flight.Slide(o.Class, next[j].Speed);
-            if (Apart(step, next[j]) - slide - other > Data.Params.PassMm(c, o.Class)) continue; // too far apart to meet
-            if (!Together(_ships[i], step, o, next[j]) && !(Drifts(o) && FliesClear(_ships[i], o, next[j]))) return j;
+            if (Apart(step, next[j]) - slide - Reach(o, next[j]) > Data.Params.PassMm(c, o.Class)) continue; // too far apart to meet
+            if (!Together(_ships[i], step, o, next[j], last) && !(Drifts(o) && FliesClear(_ships[i], o, next[j]))) return j;
         }
         return -1;
     }
 
-    private bool Together(SpaceShip s, in Motion m, SpaceShip o, in Motion n)
+    private bool Together(SpaceShip s, in Motion m, SpaceShip o, in Motion n, bool last)
     {
         var c = s.Class;
-        var berth = BerthOf(s, m, o, n);
+        var berth = BerthOf(s, o, last);
         if (!Drifts(o)) return Lookout.Together(c, m, o.Class, n, berth);
         Motion a = m, b = n;
         for (int k = 0; k < DriftLookTicks; k++)
@@ -1752,16 +1761,17 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>
-    /// How near these two may come in this step. Turning is always free: where a very long ship has swung its bow or its stern nearer than the rules ask for, they only come no nearer still.
+    /// How near these two may come from now on. Two big enemies lay out their ways with the air that the rules ask for, but when it gets tight the safe stop lets them come to the last metres:
+    /// else one that lies right beside the other could never turn away from it. Who lies nearer than that already comes no nearer still.
     /// rule: m7-space-battle §6.1, §6.3
     /// </summary>
-    private Berth BerthOf(SpaceShip s, in Motion m, SpaceShip o, in Motion n)
+    private Berth BerthOf(SpaceShip s, SpaceShip o, bool last)
     {
         if (!Data.Params.ByHull(s.Class, o.Class)) return new Berth(Data.Params, s.Class, o.Class);
         long x = s.M.Xmm - o.M.Xmm, y = s.M.Ymm - o.M.Ymm;
-        if (SpaceMath.Length(x, y) > Data.Params.PassMm(s.Class, o.Class)) return new Berth(Data.Params, s.Class, o.Class);
-        long air = Math.Min(Berth.Air(s.Class, s.M.H, o.Class, o.M.H, x, y), Berth.Air(s.Class, m.H, o.Class, n.H, x, y)); // before and after this step's turn: whoever turns away may use what that gains
-        return new Berth(Data.Params, s.Class, o.Class, Math.Min(0, air - Data.Params.HullGapM * 1000L));
+        if (SpaceMath.Length(x, y) > Data.Params.PassMm(s.Class, o.Class)) return last ? new Berth(Data.Params, s.Class, o.Class, last: Berth.TouchMm) : new Berth(Data.Params, s.Class, o.Class);
+        if (last) return new Berth(Data.Params, s.Class, o.Class, last: Math.Min(Berth.TouchMm, new Hulls(s.Class, s.M.H, o.Class, o.M.H).Air(x, y)));
+        return new Berth(Data.Params, s.Class, o.Class, Math.Min(0, Berth.Air(s.Class, s.M.H, o.Class, o.M.H, x, y) - Data.Params.HullGapM * 1000L));
     }
 
     /// <summary>A ship without engines flies on as it flies now, so nobody has to guess: whoever lies in its way may fly out of it, when its plan keeps clear of it to the end. rule: m7-space-battle §6.3</summary>
@@ -1770,7 +1780,7 @@ public sealed partial class SpaceBattle
         if (s.Plan is not { } p) return false;
         for (int k = Tick - p.Start - 1; k < p.Frames.Length; k++)
         {
-            if (new Berth(Data.Params, s.Class, o.Class).TooNear(p.Frames[k].M, drifts)) return false;
+            if (new Berth(Data.Params, s.Class, o.Class, last: Berth.TouchMm).TooNear(p.Frames[k].M, drifts)) return false;
             drifts.X += drifts.VX; drifts.Y += drifts.VY;
         }
         return true;
@@ -1791,7 +1801,7 @@ public sealed partial class SpaceBattle
             for (int i = 0; i < next.Length; i++)
                 for (int j = i + 1; j < next.Length; j++)
                     if (!_ships[i].Gone && !_ships[j].Gone && (next[i].Speed > 0 || next[j].Speed > 0) && Apart(next[i], next[j]) < Clear(_ships[i], _ships[j])
-                        && BerthOf(_ships[i], next[i], _ships[j], next[j]).TooNear(next[i], next[j])) { Dead(i); Dead(j); again = true; }
+                        && BerthOf(_ships[i], _ships[j], true).TooNear(next[i], next[j])) { Dead(i); Dead(j); again = true; }
         }
     }
 
