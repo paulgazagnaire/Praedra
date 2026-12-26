@@ -17,8 +17,8 @@ public static class BeltWorld
     /// <summary>A direction as the player sees it at 0 degrees: to the right, up the picture, towards him.</summary>
     static Vector3 Seen(float right, float up, float near) { float a = Mathf.DegToRad(SpaceLook.Slant), c = MathF.Cos(a), s = MathF.Sin(a); return new Vector3(right, up * c + near * s, near * c - up * s).Normalized(); }
     static readonly Vector3 Wound = Seen(0.12f, 0.22f, 0.95f), Bay = Seen(0.72f, 0.52f, 0.48f), Out = (Wound + Bay).Normalized(), Heart = Wound * 0.24f + Bay * 0.06f; // towards where it was hit; where its rim gave way; where the pieces went; the core, which has slid towards the wound
-    /// <summary>Its day comes from a little higher than the sun of the place, so that one sees into the wound.</summary>
-    static readonly Vector3 Day = Seen(-0.78f, 0.50f, 0.36f);
+    /// <summary>Its day comes from the side the planet beside it has its day from. The shadows it throws on itself are cast from a little nearer to the player: else the core would lie in the dark behind the rim.</summary>
+    static readonly Vector3 Day = Seen(-0.80f, 0.58f, 0.04f), Cast = Seen(-0.80f, 0.54f, 0.24f);
 
     /// <summary>A plate of the crust: where it sat, how wide it is (radians), how far it has come away, how it has turned since.</summary>
     sealed record Plate(Vector3 At, float Wide, Vector3 Away, Basis Back, (Vector3 N, float D)[] Edges, Vector3 Middle);
@@ -78,7 +78,7 @@ public static class BeltWorld
         (float, float) Own(Vector3 p, Vector3 n)
         {
             float bed = (p - Heart).Length() < Core * 1.20f ? 0 : Math.Clamp((p.Length() - Core) / (1 - Core), 0.14f, 1); foreach (var k in plates) if (Piece(k, p) < 0.02f) { bed = Math.Clamp(((k.Back * (p - k.Middle) + k.At * 0.85f).Length() - Core) / (1 - Core), 0, 1); break; }
-            float lit = n.Dot(Day) < -0.1f ? 0 : 1, t = 0.04f; for (int i = 0; i < 18 && t < 2.4f && lit > 0.02f; i++) { float d = Bulk(p + n * 0.015f + Day * t); lit = Math.Min(lit, 0.5f + 0.5f * d / (0.06f * t + 0.004f)); t += Math.Clamp(d, 0.035f, 0.5f); }
+            float lit = n.Dot(Cast) < -0.1f ? 0 : 1, t = 0.04f; for (int i = 0; i < 18 && t < 2.4f && lit > 0.02f; i++) { float d = Bulk(p + n * 0.015f + Cast * t); lit = Math.Min(lit, 0.5f + 0.5f * d / (0.06f * t + 0.004f)); t += Math.Clamp(d, 0.035f, 0.5f); }
             return (bed * 0.95f, Math.Clamp(lit, 0, 1));
         }
         return Make(F, new Vector3(1.75f, 2.0f, 1.5f), 1 / fine, 0.22f, 0.03f, Own);
