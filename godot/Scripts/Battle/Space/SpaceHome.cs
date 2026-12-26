@@ -18,7 +18,7 @@ public sealed partial class SpaceHome : Node
         for (int i = 0; i < sky.Planets.Count; i++)
         {
             var p = sky.Planets[i]; if (!p.Home) continue; if (!p.IsMoon) { sky.Planets[i] = Like(p, look); continue; }
-            if (nth >= moons.Count) { sky.Planets.RemoveAt(i--); continue; } var m = moons[nth++]; Vector3 a = Calm(Ink.Of(m.C2)), b = Calm(Ink.Of(m.C1)), c = Calm(Ink.Of(m.C3));
+            if (nth >= moons.Count) { sky.Planets.RemoveAt(i--); continue; } var m = moons[nth++]; Vector3 a = Stone(Ink.Of(m.C2)), b = Stone(Ink.Of(m.C1)), c = Stone(Ink.Of(m.C3)); Vector3 Stone(Vector3 ink) { ink = Calm(ink); return p.Relief ? ink.Lerp(Vector3.One * ink.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f)), 0.65f) : ink; } // one with craters is grey stone with a breath of its colour
             sky.Planets[i] = p with { Seed = (int)(m.Seed % 100000), Colours = [a * 0.7f, a, a.Lerp(b, 0.5f), b, b.Lerp(c, 0.4f)], Radius = p.Radius * (float)Math.Clamp(0.7 + m.Size * 2, 0.75, 1.3) };
         }
     }

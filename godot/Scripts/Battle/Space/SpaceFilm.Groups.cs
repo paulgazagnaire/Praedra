@@ -4,7 +4,7 @@ using Godot;
 
 namespace PraedraViewer.Battle.Space;
 
-// The check of the groups: --space-trial groups setup=what-the-hand-left
+// The check of the groups: --space-trial groups setup=what-the-hand-left [part=lost led=1]
 public partial class SpaceFilm
 {
     /// <summary>One more ship to the chosen ones: Shift and a click on its line.</summary>
@@ -13,6 +13,7 @@ public partial class SpaceFilm
     /// <summary>Cmd or Ctrl with a number keeps any choice of ships, the number brings exactly them back, once more goes to them, Shift with it adds them to the chosen ones and keeps nothing; keeping others under it lets go of the first; a ship kept alone under its own number has it again; nothing chosen keeps nothing.</summary>
     IEnumerable<int> Groups()
     {
+        if (Opt("part", "") == "lost") { foreach (int i in LostOne()) yield return i; yield break; }
         while (!_c.Raised || _c.Opening) { if (_c.Raised) Hit(Key.Escape); foreach (int i in Wait(0.3f)) yield return i; } if (!_c.Paused) Hit(Key.Space); foreach (int i in Wait(0.5f)) yield return i; var kept = new Dictionary<int, int[]>(); var own = Mine().ToArray();
         static bool Same(IEnumerable<int> a, IEnumerable<int> b) => a.OrderBy(i => i).SequenceEqual(b.OrderBy(i => i));
         int[] Brings(int n) => kept.TryGetValue(n, out var g) ? g : n < own.Length ? [own[n]] : [];
@@ -35,5 +36,17 @@ public partial class SpaceFilm
             foreach (int s in own) Check("its small numbers", Same(_c.KeptAs(s), kept.Where(g => g.Value.Contains(s)).Select(g => g.Key)), $"ship {s}: {string.Join(" ", _c.KeptAs(s).Select(x => x + 1))}");
             foreach (int i in Wait(0.4f)) yield return i;
         }
+    }
+
+    /// <summary>The number of a ship that has just been destroyed lets go of whoever was chosen and says why: the next order was meant for that ship and must not go to the others (the Admiral lost a battle that way).</summary>
+    IEnumerable<int> LostOne()
+    {
+        while (!_c.Raised || _c.Opening) { if (_c.Raised) Hit(Key.Escape); foreach (int i in Wait(0.3f)) yield return i; } var own = Mine().ToArray(); if (_c.Paused) Hit(Key.Space); for (int i = 0; i < 500 / Dt && View.Result == null && own.All(o => View.Ship(o) != null); i++) { if (_c.Paused) Hit(Key.Space); yield return 0; }
+        int dead = own.FirstOrDefault(o => View.Ship(o) == null, -1), at = System.Array.IndexOf(own, dead); var rest = Mine().ToArray(); Check("a ship is lost and others live", dead >= 0 && rest.Length > 0 && View.Result == null, $"{dead}, {rest.Length} left at {_c.Clock:0} s"); if (dead < 0 || rest.Length == 0) yield break; if (!_c.Paused) Hit(Key.Space); yield return 0; string name = _c.Log.Ships[dead].Class;
+        void Number(int n, bool add) { if (add) Shift(true); Hit(Key.Key1 + n); if (add) Shift(false); }
+        foreach (int i in Choose(rest[0])) yield return i; Check("a living one is chosen", _c.Chosen.SequenceEqual([rest[0]]), string.Join(" ", _c.Chosen)); Number(at, true); yield return 0; yield return 0; Check("with Shift the others stay chosen", _c.Chosen.SequenceEqual([rest[0]]) && _c.Refused == $"The {name} is lost", $"{string.Join(" ", _c.Chosen)}, \"{_c.Refused}\"");
+        Number(at, false); yield return 0; yield return 0; Check("its number chooses nobody and says why", _c.Chosen.Count == 0 && _c.Refused == $"The {name} is lost" && _c.TagSays == $"The {name} is lost", $"{string.Join(" ", _c.Chosen)}, \"{_c.Refused}\", \"{_c.TagSays}\""); foreach (int i in Keep("lost-number")) yield return i;
+        var orders = rest.Select(r => View.Ship(r).Order).ToArray(); Hit(Key.R); foreach (int i in Wait(0.5f)) yield return i; Check("and the next order goes to nobody", rest.All(r => View.Ship(r)?.Leaving != true), string.Join(" ", rest.Where(r => View.Ship(r)?.Leaving == true)));
+        Number(System.Array.IndexOf(own, rest[0]), false); yield return 0; yield return 0; Check("a living one's number still brings it", _c.Chosen.SequenceEqual([rest[0]]), string.Join(" ", _c.Chosen));
     }
 }
