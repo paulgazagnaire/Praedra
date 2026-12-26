@@ -46,13 +46,13 @@ public sealed partial class SpaceBattle
 
     /// <summary>
     /// On its run at a ship whose shield is down: all of them in pairs, the first so far off that the last leaves where it is still seen on its way for long enough.
-    /// rule: m7-space-battle §14.7
+    /// A shield that is as good as down does not stop them, the first pair takes what is left of it, and they aim from further out. rule: m7-space-battle §14.7, §14.17
     /// </summary>
     private void DropTorpedoes(SpaceShip f)
     {
         var w = f.Squadron!;
-        if (w.Torpedoes == 0 || w.Run != Run.In || f.Order is not { Kind: SpaceOrderKind.Attack } o || _units[o.Target] is not { Squadron: null } t || ShieldAgainst(f, t) > 0 || Tick - w.DroppedAt < Data.Params.TorpedoPairTicks) return;
-        long last = Data.Params.TorpedoLastM * 1000L, first = last + f.Class.TopSpeed / 1000 * (Data.Params.TorpedoPairTicks * ((w.Torpedoes + 1) / SpaceGuns.TorpedoPair - 1) + 1); // a tick's flight more: it is never exactly there
+        if (w.Torpedoes == 0 || w.Run != Run.In || f.Order is not { Kind: SpaceOrderKind.Attack } o || _units[o.Target] is not { Squadron: null } t || ShieldAgainst(f, t) * 100 > (DecksWait ? t.Class.ShieldMilli * (long)Data.Params.WingGoInPercent : 0) || Tick - w.DroppedAt < Data.Params.TorpedoPairTicks) return;
+        long last = Data.Params.TorpedoLastM * 1000L, first = last + f.Class.TopSpeed / 1000 * (Data.Params.TorpedoPairTicks * ((w.Torpedoes + 1) / SpaceGuns.TorpedoPair - 1) + 1 + (DecksWait ? Data.Params.TorpedoAimTicks : 0)); // a tick's flight more: it is never exactly there
         if (Gap(f.Class, f.M, t.Class, t.M) < last || !InSights(f, f.Class.Fighter!.Tube!, t, first)) return;
         int pair = Math.Min(SpaceGuns.TorpedoPair, w.Torpedoes);
         w.Torpedoes -= pair; w.DroppedAt = Tick;
