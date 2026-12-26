@@ -255,6 +255,32 @@ public class SpaceShellsTests
         Assert.True(holds ? rock == 0 : rock > 0, $"{rock} turns in the rock");
     }
 
+    // m7-space-battle T615b: a gunner who aims a little wrong does not fire at the rock beside his aim either: he aims again. A Rake lies still just past the edge of a rock, and the turrets aim as badly as they usually do
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public void NoTurretFiresAtTheWallBesideItsAim(bool holds)
+    {
+        var data = With(p => p with { Fog = false, BarrelErrorMilliDegrees = 0, BarrelGapM = 0, HoldsBeforeRocks = holds });
+        var scene = Open with { Rocks = ImmutableArray.Create(new SpaceShape(0, "great", ImmutableArray.Create(new Circle(0, 1700 * M, 300 * M)))) };
+        int fired = 0, rock = 0;
+        for (ulong start = 1; start <= 4; start++)
+        {
+            var b = Fight(data, start, scene, At("Mandate", 0, 0, 0), At("Rake", 620, 2700, 0));
+            var at = b.Ships.Select(s => s.M).ToArray();
+            var turns = new HashSet<int>();
+            for (int k = 0; k < 600; k++)
+            {
+                b.Step();
+                foreach (var s in b.Ships) { s.M = at[s.Id]; s.Hull = s.Class.HullMilli; s.Shield = s.Class.ShieldMilli; Array.Clear(s.Systems); }
+                foreach (var e in b.DrainEvents())
+                    if (e is TurnFired { Ship: First, Gun: GunKind.Heavy } f) { turns.Add(f.N); fired++; }
+                    else if (e is TurnLanded { End: ShellEnd.Rock } l && turns.Contains(l.N) && l.AtY < 2000 * M) rock++;
+            }
+        }
+        Assert.True(fired >= 40, $"{fired} turns"); // it does not fall silent over it
+        Assert.True(holds ? rock == 0 : rock > 0, $"{rock} of {fired} turns in the rock");
+    }
+
     // m7-space-battle T595: a small ship that crosses the line of fire at full speed at 3 km is struck at most two thirds as often as one that lies still. Not a Writ or a
     // Mender: while a shell flies they move hardly more than their own length, and no dial helps against that
     [Theory]

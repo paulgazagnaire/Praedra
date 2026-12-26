@@ -89,13 +89,20 @@ public sealed partial class SpaceBattle
         return false;
     }
 
-    /// <summary>A rock ends the way of the shell before it is where this turret aims: at the spot, as far ahead of it as the target will have flown by then. rule: m7-space-battle §11.9 (order 168)</summary>
-    private bool WallBefore(SpaceShip s, SpaceBattery b, int mount, SpaceShip t)
+    /// <summary>A rock ends the way of the shell before it is where this turret aims: at the spot, as far ahead of it as the target will have flown by then. Along the barrel: the same for a turret that is laid, whose gunner aims a little wrong. rule: m7-space-battle §11.10 (order 168)</summary>
+    private bool WallBefore(SpaceShip s, SpaceBattery b, int mount, SpaceShip t, bool alongTheBarrel = false)
     {
         if (!Data.Params.HoldsBeforeRocks) return false;
         var (x, y) = Mount(s.Class.Turrets[mount], s.M);
         var (px, py) = Sight.OnHull(t.Class, t.M, Spot(s, mount, t, x, y));
         var (_, toX, toY) = Lead(x, y, px, py, t.M, SpeedOf(b.Gun));
+        if (alongTheBarrel)
+        {
+            ref var turret = ref s.Turrets[mount];
+            int nose = SpaceMath.Wrap(Nose(b.Gun, t, x, y, px, py, toX, toY, turret.Judged, turret.Beside));
+            long far = SpaceMath.Length(toX - x, toY - y);
+            (toX, toY) = (x + SpaceMath.Scale(far, SpaceMath.Sin(nose)), y + SpaceMath.Scale(far, SpaceMath.Cos(nose)));
+        }
         return FirstRock(x, y, toX, toY, s.Class.OverStoneMm, toX, toY, t.Class.OverStoneMm) != null;
     }
 
@@ -105,8 +112,10 @@ public sealed partial class SpaceBattle
         if (!FliesFree(s, b)) return false;
         var (mount, target) = g.Booked[0];
         ref var t = ref s.Turrets[mount];
-        if (WallBefore(s, b, mount, _units[target])) { t.WaitsSince = -1; t.Laid = false; Release(s, g, 0); return true; } // it does not fire at a wall, and looks for somebody else at once. rule: m7-space-battle §11.9 (order 168)
+        // rule: m7-space-battle §11.10 (order 168): it does not fire at a wall, and looks for somebody else at once. One whose barrel points at the rock beside its aim aims again
+        if (WallBefore(s, b, mount, _units[target])) { t.WaitsSince = -1; t.Laid = false; Release(s, g, 0); return true; }
         Lay(ref t, b.Gun);
+        if (WallBefore(s, b, mount, _units[target], alongTheBarrel: true)) { t.Laid = false; return true; }
         if (FriendBefore(s, b, mount, _units[target]) < 0) { t.WaitsSince = -1; return false; }
         s.HeldAt = Tick; s.Tally.Held++;
         if (t.WaitsSince < 0) t.WaitsSince = Tick;
