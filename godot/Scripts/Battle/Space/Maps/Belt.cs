@@ -86,7 +86,7 @@ public sealed class Belt : SpaceMap
         yield return new StrewnLook(b, BodyStuff.Rubble, StrewnLook.Strew(36, 62, r => Deep(r, 170))) { InSky = true, Look = Dim(Rubble, 0.15f), Haze = haze, HazeInk = ink };
         yield return new StrewnLook(c, BodyStuff.Metal, StrewnLook.Strew(24, 63, r => Deep(r, 150))) { InSky = true, Look = Dim(Metal, 0.26f), Haze = haze, HazeInk = ink };
         // the belt goes on for ever: thousands of them, a band towards the sun, denser and paler there, till they are grains in the light
-        SpaceForm[] far = [SpaceForms.Rock(45, 1.5f), SpaceForms.Rubble(46, 1.5f), SpaceForms.Metal(47, 1.6f)], large = [SpaceForms.Rock(48, 4), SpaceForms.Rubble(49, 4), SpaceForms.Metal(50, 4)];
+        SpaceForm[] far = [SpaceForms.Rock(45, 1.5f, new Vector3(1.35f, 0.70f, 0.85f), 1), SpaceForms.Rubble(46, 1.5f), SpaceForms.Metal(47, 1.6f)], large = [SpaceForms.Rock(48, 5.5f, sharp: 1), SpaceForms.Rubble(49, 5), SpaceForms.Metal(50, 5)];
         for (int part = 0; part < 5; part++)
         {
             float t = part / 4f; int many = 520 + 400 * part; var dust = new Vector3(0.0022f, 0.0020f, 0.0024f).Lerp(new Vector3(0.060f, 0.042f, 0.014f), t * t);
@@ -95,7 +95,7 @@ public sealed class Belt : SpaceMap
                 {
                     float down = great ? 9000 + 26000 * (float)r() : 5000 + 34000 * (float)Math.Pow(r(), 0.8), along = -1.5f + 0.62f * (part + (float)r()), across = (0.24f + 0.05f * part) * (float)(r() + r() + r() - 1.5) * 1.5f - 0.10f * MathF.Sin(along * 1.7f) - Stones; var p = on * along + side * across;
                     return (new Vector3(p.X * down, -down, p.Y * down), (great ? 90 + 260 * (float)Math.Pow(r(), 3) : 16 + 70 * (float)Math.Pow(r(), 2)) * (0.35f + down / 15000));
-                }, 0.8f)) { InSky = true, Look = Dim(part % 3 == 2 ? Metal : Stone, 0.16f + 0.24f * t), Haze = (-22000, 62000), HazeInk = dust };
+                }, 0.8f)) { InSky = true, Look = Dim(part % 3 == 2 ? Metal : Stone, 0.24f + 0.10f * t), Haze = great ? (0, 100000) : (0, 66000), HazeInk = dust };
         }
         yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(900, 64, r => (new Vector3((float)(r() * 2 - 1) * 12000, -110 - 600 * (float)(r() * r()), (float)(r() * 2 - 1) * 12000), 4 + 24 * (float)Math.Pow(r(), 3)))) { Look = Dim(Stone, 0.42f), Haze = haze, HazeInk = ink };
     }

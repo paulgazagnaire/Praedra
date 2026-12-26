@@ -49,6 +49,17 @@ public class SpaceStoryTests(ITestOutputHelper output)
         if (alone) { Assert.Equal((1, 0), (s!.Own, s.Friend)); Assert.InRange(s.ApartMm, 7_000_000, 8_000_000); }
     }
 
+    // m7-space-battle T361, QA-228: the only friend it has left is a small one 8 km away. It could not have saved it, so the card does not send the player to it
+    [Fact]
+    public void AWritIsNoHelp()
+    {
+        var b = Fight(Clear, 1, Open, At("Writ", 0, -6500, 180), At("Statute", 0, 1500, 0), At("Mender", 0, 4000, 180), At("Rake", 1500, 4000, 180));
+        b.Submit(SpaceOrder.Behave(0, SpaceBehaviour.Passive));
+        for (int k = 0; k < 60 && !b.Ships[1].Gone; k++) Nailed(b, 100);
+        Assert.True(b.Ships[1].Gone);
+        Assert.NotEqual(StoryKind.Alone, b.MistakeOf(0)?.Kind);
+    }
+
     // m7-space-battle T362: two big ships at one enemy, and it was gone: the best move of those two, and what the other side paid for when it has done nothing worse
     [Fact]
     public void TheyFiredTogether()
