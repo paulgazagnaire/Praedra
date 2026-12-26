@@ -24,7 +24,7 @@ public sealed partial class SpaceWar
     public readonly List<Turn> Turns = new();
     /// <summary>By ship: its wounds in the order they came; the moment its hull fell below two thirds, below one third, below a quarter and below a sixth; how it dies.</summary>
     readonly (int Had, List<(Vector3 At, float Share)> Places)[] _burnt8;
-    public readonly List<Wound>[] Wounds; public readonly float[] Hurt, Broken, Leaking, Lost; public readonly Vector3[][] Fires; public readonly Death[] Dies;
+    public readonly List<Wound>[] Wounds; public readonly float[] Hurt, Broken, Leaking, Worse, Lost; public readonly Vector3[][] Fires; public readonly Death[] Dies;
     /// <summary>By ship: when the Hand began to see it and when it lost it.</summary>
     public readonly List<(float From, float To)>[] Sight;
     /// <summary>One swing of a turret: when it begins, how long it takes, the way it points then (on the field; zero = back to where it rests) and when it fires (check G1).</summary>
@@ -49,7 +49,7 @@ public sealed partial class SpaceWar
 
     public SpaceWar(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds)
     {
-        _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Units; _many = log.Ships.Length; _gas = log.Gas.SelectMany(g => g).ToArray(); int n = kinds.Length; _burnt8 = new (int, List<(Vector3, float)>)[n]; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Leaking = new float[n]; _leaks = new List<Leak>[n]; _leaked = new int[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
+        _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Units; _many = log.Ships.Length; _gas = log.Gas.SelectMany(g => g).ToArray(); int n = kinds.Length; _burnt8 = new (int, List<(Vector3, float)>)[n]; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Leaking = new float[n]; Worse = new float[n]; _worse = new bool[n]; _leaks = new List<Leak>[n]; _leaked = new int[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
         _guns = Enumerable.Range(0, n).Select(i => Guns(log.Units[i], kinds[i])).ToArray(); _swings = kinds.Select(k => k.Turrets.Select(_ => new List<Swing>()).ToArray()).ToArray();
         foreach (var s in log.Shots.Concat(log.WingShots.Where(s => !Craft(s.From))).OrderBy(s => s.Fired)) { Turns.Add(Make(s)); Tear(Turns[^1]); } Wings(log);
         foreach (var turn in Turns) Swings(turn);
@@ -145,17 +145,19 @@ public sealed partial class SpaceWar
 
     /// <summary>A hole that gas shoots out of: where it is on the hull, and which way it blows (both in the ship).</summary>
     public readonly record struct Leak(Vector3 Local, Vector3 Way, float From);
-    readonly List<Leak>[] _leaks; readonly int[] _leaked;
-    /// <summary>Where a ship leaks, and since when. From the moment its hull is below a half: the two widest holes that shells have torn into it until then, a good way from one another; without two of them, the places that burn.
+    readonly List<Leak>[] _leaks; readonly int[] _leaked; readonly bool[] _worse;
+    /// <summary>Where a ship leaks, and since when. From the moment its hull is below a half: the two widest holes that shells have torn into it until then, a good way from one another; without two of them, the places that burn. Below a quarter the four widest blow, all at once.
     /// After that every heavy hit opens another one where it struck, but no two within Opens seconds, so that never more than four blow at full strength.</summary>
     public List<Leak> Leaks(int i)
     {
         const float Opens = 6; var k = _k[i]; Leak At(Vector3 q, int n, float from) => new(q, new Vector3(Math.Abs(q.X) < k.Size.X * 0.08f ? n % 2 == 0 ? 1 : -1 : Math.Sign(q.X), 0.42f, 1.7f * (H(i * 13 + n, 77) - 0.5f)).Normalized(), from);
+        List<Vector3> Widest(float till, int most) { var at = new List<Vector3>(); foreach (var w in Wounds[i].Where(w => w.At <= till + 0.05f).OrderByDescending(w => w.Wide).ThenByDescending(w => w.At)) if (at.Count < most && at.All(q => Math.Abs(q.Z - w.Local.Z) > k.Length * 0.15f)) at.Add(w.Local); return at; }
         if (_leaks[i] is not { } l)
         {
-            float apart = k.Length * 0.15f; var at = new List<Vector3>(); foreach (var w in Wounds[i].Where(w => w.At <= Leaking[i] + 0.05f).OrderByDescending(w => w.Wide).ThenByDescending(w => w.At)) if (at.Count < 2 && at.All(q => Math.Abs(q.Z - w.Local.Z) > apart)) at.Add(w.Local);
+            var at = Widest(Leaking[i], 2);
             foreach (var f in Fires[i] ?? []) if (at.Count < 2) at.Add(f); l = _leaks[i] = at.Select((q, n) => At(q, n, Leaking[i] + n * 0.2f)).ToList();
         }
+        if (!_worse[i] && float.IsFinite(Worse[i])) { _worse[i] = true; foreach (var (q, n) in Widest(Worse[i], 4).Select((q, n) => (q, n))) { float from = Worse[i] + n * 0.2f; int at = l.Count; while (at > 0 && l[at - 1].From > from) at--; l.Insert(at, At(q, 7 + n, from)); } }
         for (; _leaked[i] < Wounds[i].Count; _leaked[i]++) { var w = Wounds[i][_leaked[i]]; if (w.At > Leaking[i] + 0.05f && (l.Count <= 4 && l[^1].From < Leaking[i] + 1 ? w.At > Leaking[i] + 2 : w.At > l[^1].From + Opens)) l.Add(At(w.Local, l.Count, w.At)); }
         return l;
     }
@@ -181,7 +183,7 @@ public sealed partial class SpaceWar
     void Judge(SpaceLog log, int i)
     {
         var f = _f[i]; var k = _k[i]; float below(float part, float found) { if (found is > 0 and < float.PositiveInfinity) return found; for (int t = _judged[i]; t <= log.Last; t++) if (f.There(t * log.Tick) && f.Hull(t * log.Tick) < part) return t * log.Tick; return float.PositiveInfinity; }
-        Hurt[i] = below(2 / 3f, Hurt[i]); Broken[i] = below(1 / 3f, Broken[i]); Leaking[i] = below(1 / 2f, Leaking[i]); Lost[i] = below(1 / 6f, Lost[i]); int then = _judged[i]; _judged[i] = log.Last; int Till(float at) => Wounds[i].Count(w => w.At <= Math.Min(at, 1e6f) + 0.05f); bool breaks = float.IsFinite(Broken[i]); var key = (Till(Hurt[i]), breaks ? Till(Broken[i]) : 0, Hurt[i], Broken[i], Dies[i] == null && log.Deaths.Any(d => d.Ship == i)); if (Fires[i] != null && _burnt[i] == key) { Look(log, i, then + 1); return; } _burnt[i] = key;
+        Hurt[i] = below(2 / 3f, Hurt[i]); Broken[i] = below(1 / 3f, Broken[i]); Leaking[i] = below(1 / 2f, Leaking[i]); Worse[i] = below(1 / 4f, Worse[i]); Lost[i] = below(1 / 6f, Lost[i]); int then = _judged[i]; _judged[i] = log.Last; int Till(float at) => Wounds[i].Count(w => w.At <= Math.Min(at, 1e6f) + 0.05f); bool breaks = float.IsFinite(Broken[i]); var key = (Till(Hurt[i]), breaks ? Till(Broken[i]) : 0, Hurt[i], Broken[i], Dies[i] == null && log.Deaths.Any(d => d.Ship == i)); if (Fires[i] != null && _burnt[i] == key) { Look(log, i, then + 1); return; } _burnt[i] = key;
         // it burns where it was hit: the smoke comes from the wound that took it below two thirds, the fires from that one and from another a good way off
         var by = Wounds[i].Where(w => w.At <= Math.Min(Hurt[i], 1e6f) + 0.05f).ToList(); var first = by.Count > 0 ? by[^1].Local : k.Strike(k.Length * 0.12f, Vector3.Right); var later = Wounds[i].Where(w => w.At <= Broken[i] + 0.05f && Math.Abs(w.Local.Z - first.Z) > k.Length * 0.18f).ToList();
         if (Fires[i] is { } old && !breaks) Fires[i] = [first, old[1], old[2], old[3]]; // the others only burn once it is below a third, and to find places on the hull costs a picture several milliseconds

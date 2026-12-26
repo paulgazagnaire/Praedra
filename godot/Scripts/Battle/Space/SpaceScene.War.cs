@@ -283,7 +283,7 @@ public partial class SpaceScene
         if (flick > 0.05f && Parts.FireLight) Field.Light(s.Node.Position, PaleShield * 5 * flick, len * 0.8f);
         // smoke that stays, from the moment it is hurt; two fires that keep burning, from the moment it is broken
         // and at the very end four, with more smoke than ship
-        if (t >= _war.Hurt[i]) Smoke(s, wound, _war.Hurt[i], t, (t < _war.Broken[i] ? 0.62f : 1) * shown, t < _war.Broken[i] ? 1 : 1.35f); if (t >= _war.Broken[i]) Smoke(s, _war.Fires[i][1], _war.Broken[i], t, 0.85f * shown, 1.1f);
+        if (t >= _war.Hurt[i]) Smoke(s, wound, _war.Hurt[i], t, (t < _war.Broken[i] ? 0.85f : 1) * shown, t < _war.Broken[i] ? len > 600 ? 1.45f : 1.15f : 1.35f); if (t >= _war.Broken[i]) Smoke(s, _war.Fires[i][1], _war.Broken[i], t, 0.85f * shown, 1.1f);
         for (int k = 2; k < 4; k++) if (t >= _war.Lost[i]) Smoke(s, _war.Fires[i][k], _war.Lost[i], t, shown, 1.5f);
         float calms = dying < 0 && t >= _war.Broken[i] ? Soft(45, 70, _war.Quiet(i, t)) : 0; // nobody has hit it for a minute: it only smoulders
         for (int k = 0; k < 4; k++) { float since = t - (k < 2 ? _war.Broken[i] : _war.Lost[i]); if (since >= 0) Burning(s.World(_war.Fires[i][k]), FireWide(len) * (1 + 0.35f * Soft(1 / 3f, 0.08f, hull)) * (1 - 0.5f * calms), since, i * 10 + k, shown); }
@@ -330,7 +330,7 @@ public partial class SpaceScene
     /// <summary>Smoke that keeps coming out of a wound and stays behind as the ship flies on.</summary>
     void Smoke(SpaceShip s, Vector3 local, float from, float t, float strong, float wide = 1)
     {
-        const float Every = 0.36f; float far = Math.Clamp(Across / 4500, 1, 1.8f), lasts = (4.6f + 1.8f * wide) * (0.6f + 0.4f * far), r = Math.Clamp(s.Kind.Length * 0.062f, 15, 46) * wide * s.Flight.Scale * far; // wider when the whole field is in the picture: there it has to tell who is hurt (order 141)
+        const float Every = 0.36f; float far = Math.Clamp(Across / 4500, 1, 1.35f), lasts = (4.6f + 1.8f * wide) * (0.6f + 0.4f * far), r = Math.Clamp(s.Kind.Length * 0.062f, 15, 46) * wide * s.Flight.Scale * far; // wider when the whole field is in the picture: there it has to tell who is hurt (order 141)
         for (int n = (int)MathF.Ceiling(Math.Max(from, t - lasts) / Every); n * Every <= t; n++)
         {
             float then = n * Every, old = t - then, x = old / lasts; var p = s.Flight.Pose(then) * local + s.Flight.Speed(Math.Min(then, s.Flight.Dead - 0.1f)) * (0.35f * (1 - MathF.Exp(-old))) + new Vector3(H(n, 1) - 0.5f, 0.7f, H(n, 2) - 0.5f) * r * 1.4f * MathF.Sqrt(old);
