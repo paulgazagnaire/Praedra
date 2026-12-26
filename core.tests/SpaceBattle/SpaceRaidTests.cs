@@ -216,10 +216,11 @@ public class SpaceRaidTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T524: a rock or a cloud hides the Mandate for a moment while the big raider holds it: it stays in the fight. Before, it was told to leave, ahead of its small ships, and three
-    // to eleven seconds later to attack again. Two starts in which it is hidden for 13 s (with real shells; without the rule the big one leaves in both as soon as that begins)
+    // to eleven seconds later to attack again. The first two starts, counted from 1, in which it is hidden while the big raider holds (`hidden` below is not 0), whatever comes out there. When ships
+    // fly in another way they are found anew like that, and never picked for their result (the Admiral, 2026-12-26). With real shells and the slant: 3 s and 17 s
     [Theory]
-    [InlineData(12)]
-    [InlineData(14)]
+    [InlineData(4)]
+    [InlineData(34)]
     public void OutOfSightForAMomentItHoldsOn(ulong start)
     {
         var scene = Scene(RaidEnemy.Scene).Start(start, Real);
