@@ -132,8 +132,9 @@ public sealed partial class SpaceBattle
             if (leaves != s.Leaving) { s.Leaving = leaves; Tell(new ShipLeaving(Tick, s.Id, leaves), Seers(s)); }
             HoldCount(s);
             if (!leaves) continue;
-            if (s.JumpAt < 0 && AtItsEnd(s)) { if (CountsDown(s)) { s.JumpAt = Tick + Data.Params.JumpTicks; Tell(new ShipJumps(Tick, s.Id, s.JumpAt), Seers(s)); } }
+            if (s.JumpAt < 0 && s.JumpHeld != JumpHold.Field && AtItsEnd(s)) { if (CountsDown(s)) { s.JumpAt = Tick + Data.Params.JumpTicks; Tell(new ShipJumps(Tick, s.Id, s.JumpAt), Seers(s)); } }
             else if (s.JumpAt >= 0 && Tick >= s.JumpAt) Leave(s);
+            else if (s.JumpHeld == JumpHold.Field || s.JumpAt < 0 && s.Plan != null && s.Leg == s.Order!.Points.Length - 1 && Holder(s) == JumpHold.Field) RunsOn(s); // rule: m7-space-battle §21.7
             // a friend lay where it was going, and its way ended short of the edge: to the place that costs least now. rule: m7-space-battle §19.1
             else if (s.JumpAt < 0 && s.JumpHeld == JumpHold.None && Tick % ThinkTicks == 0 && s.Plan == null && s.Search == null && s.RetryAt < 0 && !s.Caught) { Begins(s, ToEdge(SpaceOrder.Retreat(s.Id), null)); MakePlan(s, PlanReason.Blocked); }
         }

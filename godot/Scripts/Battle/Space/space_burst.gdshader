@@ -38,7 +38,7 @@ float rough(vec3 p, vec3 off, float gone) {
 }
 
 vec3 burning(float h) {
-	vec3 c = mix(vec3(0.0), vec3(0.115, 0.074, 0.034), smoothstep(0.02, 0.16, h));
+	vec3 c = mix(vec3(0.0), vec3(0.108, 0.070, 0.050), smoothstep(0.02, 0.16, h));
 	c = mix(c, vec3(1.15, 0.86, 0.42), smoothstep(0.14, 0.40, h));
 	c = mix(c, vec3(3.6, 2.9, 1.65), smoothstep(0.38, 0.74, h));
 	return mix(c, vec3(11.0, 10.0, 7.8), smoothstep(0.70, 1.12, h));
