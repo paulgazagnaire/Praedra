@@ -42,6 +42,7 @@ public partial class SpaceStill : Control
         string stem = Path.EndsWith(".png") ? Path[..^4] : Path; bool many = views.Length * turns.Length > 1;
         foreach (string v in views) foreach (float t in turns) if (sweep > 0) for (int i = 0; i < sweep; i++) _shots.Add((v, t + i * SlowTurn, $"{stem}-{i:000}.png")); else _shots.Add((v, t, many ? $"{stem}-{v}-{t:0}.png" : stem + ".png"));
         if (Opt("outlines", "") is { Length: > 0 } id && !id.EndsWith(".csv")) { GD.Print(SpaceGroundFile.Write(SpaceMap.Of(id), Opt("to", null))); GetTree().Quit(); SetProcess(false); return; }
+        if (KnowsTooMuch()) { GD.PrintErr("live=1 draws one moment a run: one stop, one of times=, or time=SECONDS. No film, no sweep."); GetTree().Quit(2); SetProcess(false); return; }
         if (Opt("turns", "") is { Length: > 0 } turned) { GetTree().Quit(SpaceTurnCheck.All(turned) ? 0 : 1); SetProcess(false); return; }
         if (Opt("over", "") is { Length: > 0 } over && over.Contains(';')) { _overs = over.Split(';', StringSplitOptions.RemoveEmptyEntries); _views = (views, turns, stem); Next(); return; }
         SpaceShipSize.Set((int)F("size", 100), false); SpaceLamps.On = !off.Contains("lamps"); SpaceLamps.All = Opt("lamps", "") == "all"; AddChild(_s = new SpaceScene()); var clock = Time.GetTicksMsec(); if (Opt("log", "") is { Length: > 0 } log) { var read = SpaceLog.Read(log, Knows()); foreach (var f in Opt("field", "").Split(';', StringSplitOptions.RemoveEmptyEntries)) { var h = f.Split(','); int who = Array.FindIndex(read.Ships, q => q.Class == h[0]); for (int k = 1; k < h.Length; k++) read.Fields.Add((float.Parse(h[k], CultureInfo.InvariantCulture), who, k % 2 == 1)); } foreach (var b in Opt("beam", "").Split(';', StringSplitOptions.RemoveEmptyEntries)) { var h = b.Split(','); int Who(string c) => Array.FindIndex(read.Ships, q => q.Class == c); float at = float.Parse(h[2], CultureInfo.InvariantCulture); read.Beams.Add((at, Who(h[0]), Who(h[1]), SpaceLog.Grip.Reaches)); read.Beams.Add((at + 3, Who(h[0]), Who(h[1]), SpaceLog.Grip.Holds)); } foreach (var hit in Opt("lame", "").Split(';', StringSplitOptions.RemoveEmptyEntries)) { var h = hit.Split(','); read.Engines.Add((float.Parse(h[1], CultureInfo.InvariantCulture), Array.FindIndex(read.Ships, q => q.Class == h[0]), int.Parse(h[2]))); } _s.Build(read); _lies = SpaceLog.Lies; } else if (Opt("sheet", "") is { Length: > 0 } sheet) Sheet(stem, sheet == "all" ? [.. SpaceShips.All] : sheet.Split(',')); else if (Opt("map", "") is { Length: > 0 } map) _s.Build(map, Opt("wide", "0") == "1", Opt("over", null), _lies = (int)F("lies", 0), Opt("wrecks", null)); else _s.Build(views[0] == "close"); GD.Print("built in " + (Time.GetTicksMsec() - clock) + " ms");
@@ -62,12 +63,9 @@ public partial class SpaceStill : Control
     }
 
     /// <summary>live=1: up to where the log may be read, the moment of the picture. A battle that is being fought does not know yet who will be hurt, broken or gone; a whole log does, and hides mistakes with that.</summary>
-    float Knows()
-    {
-        if (Opt("live", "0") != "1") return float.PositiveInfinity; var stops = Opt("stops", "").Split(';', StringSplitOptions.RemoveEmptyEntries); var times = Opt("times", "").Split(',', StringSplitOptions.RemoveEmptyEntries);
-        if (stops.Length > 1 || times.Length > 1 || F("film", 0) > 0 || _sweeping) throw new ArgumentException("live=1 draws one moment: one stop, or time=SECONDS. A later moment would tell the first one what is going to happen.");
-        return float.Parse(stops.Length == 1 ? stops[0].Split(',')[2] : times.Length == 1 ? times[0] : Opt("time", "30.9"), CultureInfo.InvariantCulture);
-    }
+    static float Knows() => Opt("live", "0") != "1" ? float.PositiveInfinity : Opt("stops", "") is { Length: > 0 } stops ? float.Parse(stops.Split(',')[2], CultureInfo.InvariantCulture) : Opt("times", "") is { Length: > 0 } times ? float.Parse(times, CultureInfo.InvariantCulture) : F("time", 30.9f);
+    /// <summary>With live=1 one moment a run: a later one would tell the first what is going to happen.</summary>
+    static bool KnowsTooMuch() => Opt("live", "0") == "1" && (Opt("stops", "").Contains(';') || Opt("times", "").Contains(',') || F("film", 0) > 0 || F("sweep", 0) > 0);
 
     int _lies; string[] _overs; int _overAt; (string[] Views, float[] Turns, string Stem) _views;
     /// <summary>The next one of over=...;...</summary>
