@@ -99,6 +99,9 @@ public partial class SpaceCommand
     }
     string TorpedoWord(int on) => Wings() is var all1 && !all1.Any(f => f.Torpedoes > 0) || _view.Ship(on) is not { } foe ? "" : foe.Uncovered ? "; nobody covers it: torpedoes now" : foe.Shield > 0 ? all1.Any(f => f.GoesIn && f.Order?.Target == on) ? ", shield or not" : "; they wait until its shield is down" : "; its shield is down: torpedoes now";
 
+    /// <summary>What the key says when it has just called them home, and not what it would do once more.</summary>
+    string HomeWords() { var all = Wings(); int back = all.Count(IsOut); return $"Come home. {(back == 0 ? all.Length == 1 ? "It stays aboard" : "They stay aboard" : back == 1 ? "It lands and takes new torpedoes aboard" : "They land and take new torpedoes aboard")}."; }
+
     /// <summary>At the pointer, while the squadrons wait for a word.</summary>
     /// <summary>How many enemies in sight can fire their CIWS at squadrons that fly at this one: itself and whoever stands beside it.</summary>
     int Guards(int on) => _view.Ship(on) is not { } goal ? 0 : _view.Ships.Count(s => s.Side != Side && s.Class.CiwsReachMm > 0 && (s.Id == on || Gap(s, goal) < s.Class.CiwsReachMm));
