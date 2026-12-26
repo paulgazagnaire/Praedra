@@ -189,6 +189,7 @@ public sealed partial record SpaceScene
     /// <summary>The same without the least distances: what the guns, the eyes and the engines of the two ask for.</summary>
     private static long Meet(SpaceFleet first, SpaceFleet second, int attacker, SpaceData data)
     {
+        if (first.Ships.IsEmpty || second.Ships.IsEmpty) return 0; // squadrons without a ship: there are no guns to meet, and they are fast enough from anywhere. rule: m7-campaign-battles §What is a battle
         var fleets = new[] { first, second }.Select(f => { var c = f.Ships.Select(s => data[s.Class]).ToArray(); return c.Zip(LineUp(c, ScoutAheadM * 1000, false), (k, w) => (C: k, w.Ahead)).ToArray(); }).ToArray();
         // so far ahead of the middle of its own fleet a side hits something: as far as its guns reach and as far as somebody of it sees
         long Hits((SpaceClass C, long Ahead)[] f) => Math.Min(f.Max(s => s.C.LongReachMm + s.Ahead), f.Max(s => s.C.SightMm + s.Ahead));
