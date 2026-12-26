@@ -75,7 +75,7 @@ public partial class SpaceCommand
     {
         int at = _news.FindLastIndex(n => n.Lost && n.Ship >= 0 && !Yours(n.Ship) && Lost(n.Ship) && _clock - n.At < 3); if (at < 0) return; // the ship of that line is gone: the word that a place is nearly lost names one that lives
         if (_kill.Ship != _news[at].Ship || _kill.At != _news[at].At) { _kill = (_news[at].Ship, _news[at].Text, _news[at].At); _goOn.Clear(); } _goOn.RemoveAll(g => g.Ship == ship); _goOn.Add((ship, target, why));
-        _news[at] = _news[at] with { Text = $"{_kill.Text}. {string.Join(" ", _goOn.GroupBy(g => g.Target).Select(g => $"{Listed(g.Select(q => q.Ship))} {(g.Count() == 1 ? "goes" : "go")} on to the {_log.Ships[g.Key].Class}{g.Select(q => q.Why).FirstOrDefault(w => w != "")}."))}" };
+        _news[at] = _news[at] with { Text = $"{_kill.Text}. {string.Join(" ", _goOn.GroupBy(g => _log.Ships[g.Target].Class).Select(g => { bool one = g.All(q => q.Target == g.First().Target); return $"{Listed(g.Select(q => q.Ship))} {(g.Count() == 1 ? "goes" : "go")} on to the {g.Key}{(one ? g.Select(q => q.Why).FirstOrDefault(w => w != "") : "s")}."; }))}" }; // two of a class are "the Wasps": the same sentence twice read like a mistake
     }
     readonly List<(int Ship, int From, int To, float At)> _turned = new();
     /// <summary>
