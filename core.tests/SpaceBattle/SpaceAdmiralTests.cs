@@ -173,7 +173,9 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
     [InlineData(6, 2_400_000, false)]
     public void OneHurtShipLeavesWhileTheOthersFight(int hullPercent, long mandateMm, bool leaves)
     {
-        var scene = Meet("night", "Mandate+Writ", "Rake+Homeward+Grudge", 1);
+        // the Grudge starts where the file of the place has it: from the nearer start it would be in this fight too
+        var far = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { StartLeastM = 100_000 });
+        var scene = SpaceScene.Of(SpaceGround.Load(Design, "night"), SpaceFleet.Parse("Mandate+Writ"), SpaceFleet.Parse("Rake+Homeward+Grudge"), -1, 1, far);
         int At(string c) => scene.Ships.Select((s, i) => (s, i)).Single(x => x.s.Class == c).i;
         int hurt = At("Rake"), friend = At("Homeward"), mandate = At("Mandate"), writ = At("Writ");
         long y = scene.RadiusMm - 1_600_000;

@@ -132,7 +132,10 @@ internal struct Escorter
         {
             // slower than its friend: to where its place will be in a minute, else the friend overtakes it
             var (lx, ly) = _post.At(escorted, null, k + LeadTicks);
-            wx = (lx - m.Xmm) * 1000 / LeadTicks; wy = (ly - m.Ymm) * 1000 / LeadTicks;
+            long tx = lx - m.Xmm, ty = ly - m.Ymm, t = Math.Max(1, SpaceMath.Length(tx, ty)), pace = t * 1000 / LeadTicks;
+            // near the end of its friend's way that minute is no reason to dawdle: it would be caught up with. As fast as it can still stop there
+            if (friend.Speed > _top) pace = Math.Max(pace, Math.Min(_top, SpaceMath.Root(2 * _c.Push * BrakePercent / 100 * t * 1000)));
+            wx = tx * pace / t; wy = ty * pace / t;
         }
         else
         {

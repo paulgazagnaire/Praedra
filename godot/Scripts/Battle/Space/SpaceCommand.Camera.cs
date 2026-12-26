@@ -27,7 +27,7 @@ public partial class SpaceCommand
 
     /// <summary>The camera that has all these ships in the free part of the picture, circle and name, no nearer than now and no farther than most, with a good margin if there can be one; nothing when there is none.</summary>
     (Vector3 Look, float Across)? Frame(IReadOnlyCollection<int> ships, (Vector3 Look, float Across) from, float most) => Frame(Circles(ships), from, most, Blocks());
-    (Vector3 At, float Reach)[] Circles(IReadOnlyCollection<int> ships) => ships.Select(i => (_s.Ships[i].Flight.Place(_clock) with { Y = 0 }, _s.Ships[i].Long * RingWide)).ToArray(); Rect2[] Blocks() => Taken().ToArray(); const float LeastRoom = 32; // pixels at 810 high
+    (Vector3 At, float Reach)[] Circles(IReadOnlyCollection<int> ships) => ships.Select(i => (_s.Ships[i].Flight.Place(_clock) with { Y = 0 }, _s.Ships[i].Long * RingWide)).ToArray(); Rect2[] Blocks() { var taken = Taken().ToArray(); return taken.Length == 0 ? taken : [.. taken, new Rect2(0, 0, GetViewportRect().Size.X, TopRow * Tall)]; } /* all that is written over the field, and nobody stands beside the clock either */ const float LeastRoom = 32; // pixels at 810 high
     (Vector3 Look, float Across)? Frame((Vector3 At, float Reach)[] all, (Vector3 Look, float Across) from, float most, Rect2[] blocks) => Frame(all, from, most, blocks, LeastRoom) ?? Frame(all, from, most, blocks, 10);
     (Vector3 Look, float Across)? Frame((Vector3 At, float Reach)[] all, (Vector3 Look, float Across) from, float most, Rect2[] blocks, float enough) // enough: pixels at 810 high between a circle with its name and the picture's edge or whatever is written
     {
@@ -96,12 +96,59 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- the first contact
 
-    /// <summary>All ships of the player and the enemies in sight, in the part of the picture that is free; if that takes more than thirteen kilometres, the chosen ship and the enemy (point 3). A ship that was followed is followed on from there. As wide as the battle opened it is no choice of the player's: from there the camera goes nearer.</summary>
+    /// <summary>All ships of the player and the enemies in sight, in the part of the picture that is free; if that takes more than fifteen kilometres, the new enemy and as many of those round it as there is room for, the nearest first (point 3 and order 140). A ship that was followed is followed on from there. As wide as the battle opened it is no choice of the player's: from there the camera goes nearer.</summary>
     void ShowAll(int foe)
     {
-        const float Most = 13000; var foes = _view.Ships.Where(s => s.Side != Side).Select(s => s.Id).ToArray(); var own = Own().Select(s => s.Id).ToArray(); if (own.Length == 0) return; /* the last one went down between the sight and this picture */ int one = _chosen.FirstOrDefault(i => _view.Ship(i) != null, own[0]); var from = (_eye.Look, _eye.Across); if (_home?.Across == _eye.Wanted) from.Across = Math.Min(from.Across, SpaceEye.Fighting); float most = Math.Max(Most, from.Across);
-        var to = Frame([.. own, .. foes], from, most) ?? Frame([.. own, foe], from, most) ?? Frame([one, foe], from, most) ?? Frame([one, foe], from, _eye.Whole.Across) ?? _eye.Whole; if (to.Look == _eye.Look && to.Across == _eye.Across) return;
+        const float Most = 15500; var foes = _view.Ships.Where(s => s.Side != Side).Select(s => s.Id).ToArray(); var own = Own().Select(s => s.Id).ToArray(); if (own.Length == 0) return; /* the last one went down between the sight and this picture */ int one = _chosen.FirstOrDefault(i => _view.Ship(i) != null, own[0]); var from = (_eye.Look, _eye.Across); if (_home?.Across == _eye.Wanted) from.Across = Math.Min(from.Across, SpaceEye.Fighting); float most = Math.Min(Math.Max(Most, from.Across), _eye.Whole.Across);
+        var to = Meeting([.. own, .. foes], from, most) ?? Meeting(Party(foe, own, foes, most), from, most) ?? Frame([one, foe], from, most) ?? Frame([one, foe], from, _eye.Whole.Across) ?? _eye.Whole; if (to.Look == _eye.Look && to.Across == _eye.Across) return;
         if (_eye.Follows && Middle() is Vector3 mid) { _lean = _leanHome = to.Look - mid; _leanSpeed = Vector3.Zero; _eye.Go(across: to.Across, follow: Followed); } else _eye.Go(look: to.Look, across: to.Across);
+    }
+
+    /// <summary>From here down the picture is free: above it stand both fleets, the clock and what it says. Points at 810 high.</summary>
+    public const float TopRow = 96; public const float OffMiddle = 0.2f; const float Settled1 = 0.13f; // so much of the picture's width the middle of the fight may lie off its middle; nearer than this nothing has to move
+    /// <summary>
+    /// A picture in which a stranger sees who stands against whom (order 140): everybody whole and free, nobody beside the clock, and the fight in the middle. The closest view that just holds everybody has its best place in a gap between the panels, with half of the picture
+    /// empty; so it goes a few steps wider when that brings the fight nearer to the middle, and it does not take a place where the fight is more than a fifth of the width off. Nothing: there is no such picture.
+    /// </summary>
+    (Vector3 Look, float Across)? Meeting(int[] ships, (Vector3 Look, float Across) from, float most)
+    {
+        var all = Gather(ships); foreach (float room in new[] { LeastRoom, 10 })
+        {
+            float enough = room * Tall; if (Stand(all, From(from.Across, _eye.Turn), from.Look, from.Across, enough) <= Settled1) return from; (float Price, Vector3 Look, float Across) best = (float.PositiveInfinity, default, 0); float first = 0;
+            for (float across = Math.Min(from.Across, most); ; across = Math.Min(most, across * 1.06f))
+            {
+                if (Stands(all, across, enough) is var (look, off)) { if (first == 0) first = across; float price = off + 0.5f * MathF.Log(across / first); if (price < best.Price) best = (price, look, across); } if (across >= most || first > 0 && (across > first * Widened || best.Price < Settled1 / 2)) break;
+            }
+            if (first > 0) return (best.Look, best.Across);
+        }
+        return null;
+    }
+    /// <summary>The new enemy, the nearest ship of the player, and then whoever is nearest to that enemy, as long as all of them go into one such picture.</summary>
+    int[] Party(int foe, int[] own, int[] foes, float most)
+    {
+        var party = new List<int> { foe, own.MinBy(i => Apart(i, foe)) }; foreach (int i in own.Concat(foes).Except(party).OrderBy(i => Apart(i, foe)).ThenBy(i => i).ToArray()) if (Stands(Gather([.. party, i]), most, LeastRoom * Tall, true) != null) party.Add(i); return [.. party];
+    }
+
+    /// <summary>Ships that are to be in one picture: their circles, what is written over the field, the middle of them all, and half way between those who are farthest apart.</summary>
+    readonly record struct Gathered((Vector3 At, float Reach)[] All, Rect2[] Blocks, Vector3 Middle, Vector3 Halfway, Vector3 Right, Vector3 Away);
+    Gathered Gather(int[] ships)
+    {
+        var all = Circles(ships); var right = From(1, _eye.Turn).Right; var away = new Vector3(right.Z, 0, -right.X); float Half(Vector3 along) => (all.Min(c => c.At.Dot(along)) + all.Max(c => c.At.Dot(along))) / 2;
+        return new(all, Blocks(), all.Aggregate(Vector3.Zero, (sum, c) => sum + c.At) / all.Length, right * Half(right) + away * Half(away), right, away);
+    }
+    /// <summary>The place to look at from so wide that has the fight nearest to the picture's middle, and how far off that still is; any: the first one that will do. Nothing: there is none.</summary>
+    (Vector3 Look, float Off)? Stands(Gathered all, float across, float enough, bool any = false)
+    {
+        var lens = From(across, _eye.Turn); (Vector3 Look, float Off)? best = null; for (int x = -12; x <= 12; x++) for (int z = -12; z <= 12; z++)
+        {
+            var look = _eye.Within(all.Halfway + all.Right * (across * 0.03f * x) + all.Away * (across * 0.03f * z), across); float off = Stand(all, lens, look, across, enough, best?.Off ?? float.PositiveInfinity); if (off < (best?.Off ?? float.PositiveInfinity)) { best = (look, off); if (any) return best; }
+        }
+        return best;
+    }
+    /// <summary>How far the fight is off the picture's middle, as a share of its width; endless when somebody is not free or stands beside the clock, when most of them are in a corner, and when it is no better than that.</summary>
+    float Stand(Gathered all, Lens lens, Vector3 look, float across, float enough, float than = float.PositiveInfinity)
+    {
+        float Off(Vector3 of) => lens.See(look, of).DistanceTo(lens.Size / 2) / lens.Size.X; float off = Off(all.Halfway); return off >= than || Off(all.Middle) > OffMiddle || Spare(all.All, all.Blocks, lens, look, across, enough) < enough ? float.PositiveInfinity : off;
     }
 
     // ---------------------------------------------------------------- the last ship

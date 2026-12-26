@@ -128,8 +128,9 @@ public sealed class SpaceData
             if (!statRow.TryGetValue(name, out int s) || !capRow.TryGetValue(name, out int c)) throw new DataLoadException($"{ships.Where(r)}: '{name}' is not a ship class.");
             int burn = ships.GetInt(r, "burn_ticks"), quarter = ships.GetInt(r, "quarter_turn_ticks"), length = ships.GetInt(r, "length_m");
             if (burn < 1 || quarter < 10 || length < 1) throw new DataLoadException($"{ships.Where(r)}: numbers must be above 0.");
-            // rule: m7-space-battle §3: metres a second = micrometres a tick / 100,000
-            long top = (p.SpeedBaseMps + (long)p.SpeedPerPointMps * stats.GetInt(s, "sublight")) * 100_000;
+            // rule: m7-space-battle §3: metres a second = micrometres a tick / 100,000, and the share of it that Paul gave them
+            long top = (p.SpeedBaseMps + (long)p.SpeedPerPointMps * stats.GetInt(s, "sublight")) * 1_000 * p.ShipSpeedPercent;
+            quarter = quarter * 100 / p.ShipTurnPercent;
             int ramp = Math.Max(1, quarter * p.SwingRampPercent / 100);
             int rate = SpaceMath.QuarterTurn / (quarter - ramp);
             var (sideOn, good, longest) = Strength(guns, name, p);
@@ -269,7 +270,7 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
     /// </summary>
     public SpaceScene Start(ulong n, SpaceData data)
     {
-        if (Ground != null) return Of(Ground, Fleet(FirstSide, data), Fleet(1 - FirstSide, data), Attacker, n, data) with { Task = Task }; // the same ships in the same order, so the same task. rule: m7-space-battle §31
+        if (Ground != null) return Of(Ground, Fleet(FirstSide, data), Fleet(1 - FirstSide, data), Attacker, n, data, Contact) with { HotSide = HotSide, Task = Task }; // a chase stays a chase, and the same ships in the same order have the same task. rule: m7-pursuit §C3, m7-space-battle §31
         if (n == 0) return this;
         var rng = new GameRng(n);
         for (int draw = 0; draw < StartDraws; draw++)
@@ -313,6 +314,9 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
     /// </summary>
     public ImmutableArray<SpaceStart> About { get; init; }
 
+    /// <summary>So many ticks the script leaves the small ships of the enemy without an order at the start, so that a player sees the big one first. Only a scene of its own has it. rule: m7-space-battle §2.3, §18.7</summary>
+    public int SmallWaitTicks { get; init; }
+
     private readonly ImmutableArray<SquadronStart> _squadrons = ImmutableArray<SquadronStart>.Empty;
 
     /// <summary>In the order of their numbers: by carrier, those without one last. rule: m7-space-battle §14.1</summary>
@@ -348,6 +352,7 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
         var escorts = new List<(int Ship, int Friend)>();
         var squadrons = new List<SquadronStart>();
         SpaceScene? like = null;
+        int wait = 0;
         for (int r = 0; r < t.RowCount; r++)
         {
             if (t.Get(r, "scene").Trim() != scene) continue;
@@ -356,6 +361,7 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
             if (kind == "like") { like = Load(t, name); continue; } // the field, the rocks and the gas of that scene
             if (kind == "escort") { escorts.Add((id, t.GetInt(r, "name"))); continue; }
             if (kind == "look") { looks[id] = name; continue; }
+            if (kind == "wait") { wait = t.GetInt(r, "name"); continue; } // ticks: the script's small ships get no order before
             if (kind == "squadron" && id >= 0) { squadrons.Add(new SquadronStart(name, id)); continue; }
             long x = t.GetInt(r, "x_m") * 1000L, y = t.GetInt(r, "y_m") * 1000L;
             switch (kind)
@@ -385,6 +391,6 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
         foreach (int id in about.Keys.ToList()) about[id] = about[id] with { Escorts = ships[id].Escorts };
         foreach (var q in squadrons) if (q.Carrier >= 0 && !ships.ContainsKey(q.Carrier)) throw new DataLoadException($"{File}: scene '{scene}' has no ship {q.Carrier}, the carrier of a {q.Class}.");
         static ImmutableArray<SpaceShape> Shapes(SortedDictionary<int, (string Size, List<Circle> C)> d) => d.Select(k => new SpaceShape(k.Key, k.Value.Size, k.Value.C.ToImmutableArray())).ToImmutableArray();
-        return new SpaceScene(scene, radius, like?.Rocks ?? Shapes(rocks).Select(r => r with { Look = looks.GetValueOrDefault(r.Id) }).ToImmutableArray(), like?.Gas ?? Shapes(gas), ships.Values.ToImmutableArray()) { About = about.Values.ToImmutableArray(), Squadrons = squadrons.ToImmutableArray() };
+        return new SpaceScene(scene, radius, like?.Rocks ?? Shapes(rocks).Select(r => r with { Look = looks.GetValueOrDefault(r.Id) }).ToImmutableArray(), like?.Gas ?? Shapes(gas), ships.Values.ToImmutableArray()) { SmallWaitTicks = wait, About = about.Values.ToImmutableArray(), Squadrons = squadrons.ToImmutableArray() };
     }
 }

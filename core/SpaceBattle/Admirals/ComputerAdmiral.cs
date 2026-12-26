@@ -17,6 +17,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     private const long ContactSpareMm = 600_000;  // the fight begins when an enemy is this near to the reach of either
     private const int LostTicks = 150;            // nobody in sight for so long: the fight is over for now, it searches
     private const int DryTicks = 600;             // it has hurt nobody for so long: no more flying about, everybody attacks. rule: m7-space-battle §30.6
+    private const int NeverHurtTicks = 1200;      // when it has never hurt anybody the time counts from so long after the fight began. DEFAULT
     private const int EnoughTicks = 1200, WeakPercent = 80; // nor for so long, and it has less left than this against them: it goes home
 
     private enum Stage { Approach, Fight, Search }
@@ -66,10 +67,13 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (v.Tick % LookTicks == 1 || _p.View == null) See(v);
         if (Plan == AdmiralPlan.Raid) return _orders.Concat((_raid ??= new RaidEnemy(_side)).Think(v)).ToArray(); // rule: m7-space-battle §19.7
         if (_stage == Stage.Fight) Ponder();
-        _orders.RemoveAll(o => o is { Kind: SpaceOrderKind.Attack, Contact: 0 } && v.Ship(o.Target) == null); // it looks twice a second: whoever it saw then may be out of sight now, and the order would be refused
+        _orders.RemoveAll(o => TooLate(v, o));
         _wings.Think(v, _orders);
         return _orders.ToArray();
     }
+
+    /// <summary>It thinks for a second over what it saw: by now the ship may be gone, or its target out of sight. Such an order would only be refused, so it is not given. rule: m7-space-battle §8</summary>
+    private static bool TooLate(SpaceView now, SpaceOrder o) => now.Ship(o.Ship) == null || o.Target >= 0 && now.Ship(o.Target) == null;
 
     /// <summary>What there is to see, and what it changes: the way in, the fight, the search.</summary>
     private void See(SpaceView v)
@@ -81,6 +85,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         Hurts();
         if (!_planned) { _planned = true; ChoosePlan(); }
         if (_stage != Stage.Fight && Contact()) { _stage = Stage.Fight; Loud(); }
+        else if (_stage == Stage.Approach && Plan != AdmiralPlan.Press && (Prey || Goal == null && Strong() && _p.Seen.Exists(f => !f.Class.Small))) Change(AdmiralPlan.Press); // one scout in sight makes nobody the stronger one
         else if (_stage == Stage.Fight && v.Tick - _seenAt > LostTicks) { _stage = Stage.Search; _quietSince = v.Tick; }
         if (Plan == AdmiralPlan.Raid) return;
         Seek();
@@ -107,15 +112,21 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
             if (_hulls.TryGetValue(f.Id, out long was) && f.Hull < was) _hurtAt = _p.Tick;
             _hulls[f.Id] = f.Hull;
         }
+        // it counts from a while after the first contact, else a fleet that never gets a shot through dances for the rest of the battle
+        if (_hurtAt < 0 && _stage == Stage.Fight) _hurtAt = _p.Tick + NeverHurtTicks;
         if (_hurtAt < 0 || _p.Tick - _hurtAt <= EnoughTicks) return;
         long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
         if (own * 100 < foes * WeakPercent) _enough = true;
         else _hurtAt = _p.Tick - DryTicks;
     }
 
-    /// <summary>An enemy that counts is nearly in reach, or one of its own is under fire.</summary>
+    /// <summary>They can hurt nobody: there is nothing to wait for, and whoever waits lets them go. rule: m7-space-battle §30.3</summary>
+    private bool Prey => _p.View.Helpless == 1 - _side;
+
+    /// <summary>An enemy that counts is nearly in reach, or one that can hurt nobody is in sight, or one of its own is under fire.</summary>
     private bool Contact()
     {
+        if (Prey && _p.Seen.Count > 0) return true;
         bool onlySmall = _p.Seen.All(f => f.Class.Small);
         foreach (var f in _p.Seen)
         {
