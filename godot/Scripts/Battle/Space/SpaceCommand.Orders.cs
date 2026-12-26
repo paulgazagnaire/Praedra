@@ -54,7 +54,7 @@ public partial class SpaceCommand
     {
         if (_chosen.Count == 0) return []; int mark = _rightMark > -2 ? _rightMark : EdgeAt(p), on = mark >= 0 ? mark : add || _backing || _turns || look != null ? -1 : Under(p) is >= 0 and int hull ? hull : MarkAt(p) is >= 0 and int left ? left : Aims(p); if (_turns) return _chosen.Select(i => Turned(i, Ground(look ?? p))).ToArray(); if (mark >= 0 && (_chosen.Count == 1 && _chosen[0] == mark || _view.Ship(mark) == null && LostAt(mark) == null)) return []; // a mark at the edge is the ship, not the place behind it (59-played-again, point 4)
         if (on >= 0 && _chosen.Count == 1 && _chosen[0] == on) on = -1;
-        bool lost = on >= 0 && _view.Ship(on) == null; if (_holds) return on >= 0 && !Mine(on) && !lost ? HoldOrders(on) : []; if (on >= 0 && !lost) return Mine(on) ? _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray() : _chosen.Select(i => HoldsBy(i) == on ? Rules.SpaceOrder.Hold(i, on) : Rules.SpaceOrder.Attack(i, on, MannerOf(i))).ToArray(); // whoever holds it goes on holding it: only H lets go
+        bool lost = on >= 0 && _view.Ship(on) == null; if (_holds) return on >= 0 && !Mine(on) && !lost ? HoldOrders(on) : []; if (on >= 0 && !lost) return Mine(on) ? _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray() : Attacks(on, MannerOf); // whoever holds it goes on holding it: only H lets go
         if (lost && !add && !_backing && look == null && HuntOrders(on) is { } hunt) return hunt; // it is after the ship, not the place (order 143)
         if (!lost && !add && !_backing && look == null && Unknown(p) is { } heard) return _chosen.Select(i => Rules.SpaceOrder.Towards(i, heard.Number, MannerOf(i))).ToArray();
         int? hides = null; var goal = lost ? Known(on) with { Y = 0 } /* an enemy nobody sees: to where it was seen last. rule: 69-the-big-night board, order 128 */ : _chosen.Count == 1 ? Snug(_chosen[0], Ground(p), out hides) : Ground(p); var mid = _chosen.Select(From).Aggregate(Vector3.Zero, (a, b) => a + b) / _chosen.Count; int? facing = look is Vector2 l ? Facing(goal, Ground(l)) : hides;
@@ -68,6 +68,10 @@ public partial class SpaceCommand
         // several ships keep the places they have to one another; added waypoints count from the ends of their ways
         Vector3 From(int i) => add && Set(i) is { IsEmpty: false } left ? SpaceLog.Place(left[^1].X, left[^1].Y) : _s.Ships[i].Flight.Place(_clock);
     }
+
+    /// <summary>All the chosen ones go at one enemy: the small ones cover the biggest of them until its shield is down. rule: m7-space-battle §19.6 (order 121)</summary>
+    Rules.SpaceOrder[] Attacks(int on, Func<int, Rules.AttackManner> how) => [.. Rules.SpaceBattle.AttackTogether(_view, _chosen, on, how).Select(o => HoldsBy(o.Ship) == on ? Rules.SpaceOrder.Hold(o.Ship, on) : o)]; // whoever holds it goes on holding it: only H lets go
+    bool GoesAt(int ship, int foe) => OrderOf(ship) is { } o && (o.Kind == Rules.SpaceOrderKind.Attack && o.Target == foe || o.Until == foe);
 
     /// <summary>An escort keeps the side of the friend it is on now, counted as the rules count it: from the friend's nearest seen enemy, or from its bow.</summary>
     int Bearing(int ship, int friend)
