@@ -269,8 +269,7 @@ public partial class SpaceScene : Node3D
         _clouds.Set(Off((!dots, "NO_DOTS"), (!fire, "NO_FIRE_LIGHT")));
         foreach (var q in _all) { bool war = q.Flight != null; q.Hull.Shader = SpaceLook.Shader("space_hull", Off((!shade, "NO_SHADE"), (war, "WAR"))); if (war) q.Lit.Shader = SpaceLook.Shader("space_lit", "WAR"); }
         foreach (var w in _wreckage) for (int h = 0; h < 2; h++) { w.Hull[h].Shader = SpaceLook.Shader("space_hull", Off((!shade, "NO_SHADE"), (true, "WAR"), (true, "WRECK"))); w.Lit[h].Shader = SpaceLook.Shader("space_lit", "WRECK"); }
-        DressOld(shade); foreach (var ship in _all) Suit(ship.Hull, ship.Kind.Hand); foreach (var w in _wreckage) foreach (var h in w.Hull) { Suit(h, w.S.Kind.Hand); h.Put("wreck_sky", w.S.Kind.Hand ? 1.35f : 4.6f); /* a living ship of the Collective is dark on purpose (Suit); its wreck, turned out of the sun, was a hole in the picture. Cold, both sides are the same grey */ var (ink, from) = _place.Map.Faint; if (ink != Vector3.Zero) { h.Put("moon_ink", ink); h.Put("moon_way", (_place.Sky * from).Normalized()); }
-            else { var sun = _place.Sun; var air = (sun.Above + sun.Below) / 2; h.Put("moon_ink", air * (0.34f / (0.3f * air.X + 0.6f * air.Y + 0.1f * air.Z))); h.Put("moon_way", new Vector3(-sun.Way.X, 0.55f, -sun.Way.Z).Normalized()); } /* everywhere else: the glow of the place itself, from the side the sun does not reach */ } foreach (var m in Grounded) Dress(m); _seen.Dresser = Dress;
+        DressOld(shade); foreach (var ship in _all) { Suit(ship.Hull, ship.Kind.Hand); if (ship.Flight != null && !ship.Kind.Hand && ship.Kind.Name is not ("Rake" or "Wasp")) Faint(ship.Hull, 0.6f); /* the two Paul approved stay as they are */ } foreach (var w in _wreckage) foreach (var h in w.Hull) { Suit(h, w.S.Kind.Hand); Faint(h, 1); h.Put("wreck_sky", w.S.Kind.Hand ? 1.35f : 4.6f); /* a living ship of the Collective is dark on purpose (Suit); its wreck, turned out of the sun, was a hole in the picture. Cold, both sides are the same grey */ } foreach (var m in Grounded) Dress(m); _seen.Dresser = Dress;
         // the veils lie far below: there are some even where there is no gas sheet
         var veils = _place.Gas is { } g ? g.VeilColour ?? g.Middle : Vector3.Zero; _view.Tell(_back.Mats); _view.Mat.Put("veil", new Vector4(veils.X, veils.Y, veils.Z, _place.Gas?.Veils ?? 0)); foreach (var m in _back.Mats) { m.Put("sun_dir", _place.Sun.Way); m.Put("sun_colour", _place.Sun.Colour * _place.Sun.Strength); }
         bool told = n >= 4 && (fire || gas); if (!told) { Field.Begin(); Field.End(); } // no ships, no fire: the gas is told once that nothing happens over it
@@ -300,6 +299,13 @@ public partial class SpaceScene : Node3D
         m.Put("cloud_at", _cloudAt); m.Put("cloud_n", Parts.Step >= 6 ? _clouds.Mats.Count : 0); m.Put("gas_banks", _banks); m.Put("gas_open", _open); m.Put("gas_shoals", _place.Gas?.Shoals ?? 0); m.Put("gas_surf", _place.Gas?.Surf ?? 0); m.Put("gas_sunk", _place.Gas?.Sunk ?? Vector3.One); m.Put("bank_map", _bankMap); m.Put("bank_span", _bankSpan);
     }
     void Shaded(ShaderMaterial m) { m.Put("shade_map", _shade.Light); m.Put("shade_top", _shade.Top); if (_shade.Clouds != null) m.Put("shade_clouds", _shade.Clouds); m.Put("shade_span", Field.Span / SpaceLook.Unit); m.Put("shade_high", SpaceBake.TopHigh); }
+    /// <summary>A weak light on the side of a hull that the sun does not reach, most of it along its edges: the place's moon, everywhere else the glow of the place itself. Without it a living ship of the Collective that turned its side to the player was as black as a wreck.</summary>
+    void Faint(ShaderMaterial m, float part)
+    {
+        var (ink, from) = _place.Map.Faint; var sun = _place.Sun; var air = (sun.Above + sun.Below) / 2; bool moon = ink != Vector3.Zero;
+        m.Put("moon_ink", part * (moon ? ink : air * (0.34f / (0.3f * air.X + 0.6f * air.Y + 0.1f * air.Z)))); m.Put("moon_way", (moon ? _place.Sky * from : new Vector3(-sun.Way.X, 0.55f, -sun.Way.Z)).Normalized());
+    }
+
     /// <summary>A hull takes the sun of the place, and the weak light from sky and gas as much as its side does in the target pictures.</summary>
     void Suit(ShaderMaterial m, bool hand)
     {
