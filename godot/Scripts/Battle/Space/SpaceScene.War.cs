@@ -96,7 +96,7 @@ public partial class SpaceScene
             var (which, many) = s.Way != null ? s.Barrel : (shell, turn.Rounds.Length); float back = Math.Min(Behind * (which * 0.62f % 1), 0.3f * Math.Min(at, Math.Max(0, far - at))); var q = p - d * back;
             // the trail is as straight as the shell flew: one that sways looks like a shell that bends (order 162)
             if (left > 0) { float w = 1 + Math.Max(0, hang) * 0.7f; Fx.Trail(s.Way == null ? r.From : r.From + d * Math.Max(0, at - speed * Hangs), q, 15 * w * big, 6 * w * big, tint, 0.85f * left, H(r.Seed, 3), 0.08f + 0.06f * Math.Max(0, hang)); }
-            if (dim > 0 && fade > 0) { Fx.Shell(q - d * Math.Min(SpaceWar.ShellLong * (0.6f + 0.4f * big), at - back), q, 1.2f * big, 3.8f * big, Hot * fade); Fx.Glow(q - d * 9 * big, 34 * big, new Vector3(0.55f, 0.55f, 0.50f) * (1.8f * fade / (0.8f + many)), 0.5f, 0); }
+            if (dim > 0 && fade > 0) { Say("shell", turn, p, shell); /* its place by the rules; it is drawn up to 70 m behind that, on the same line */ Fx.Shell(q - d * Math.Min(SpaceWar.ShellLong * (0.6f + 0.4f * big), at - back), q, 1.2f * big, 3.8f * big, Hot * fade); Fx.Glow(q - d * 9 * big, 34 * big, new Vector3(0.55f, 0.55f, 0.50f) * (1.8f * fade / (0.8f + many)), 0.5f, 0); }
             if (hang < 0) continue; if (r.Strikes && s.End != SpaceLog.End.Rock && _log.IsCraft(s.At)) { Struck(turn, r, d, hang, 9); continue; } var foe = _log.IsCraft(s.At) ? null : Ships[s.At];
             if (r.Deep) { Dull(r.To, hang, r.Seed); continue; }
             if (!r.Strikes) { if (hang < 0.2f) Say("pass", turn, p, shell); if (r.Stone >= 0 && t >= r.Ends) RockHit(p, -d, t - r.Ends, r.Seed, r.Stone); continue; }
