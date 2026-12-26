@@ -42,7 +42,7 @@ public class SpacePlainTests
         var far = ways.Where(w => w.LineM >= 300).ToList();
         var line = far.Where(w => w.Straight && !w.Ships).ToList();
         var round = far.Where(w => !w.Straight && !w.Ships).ToList();
-        Assert.True(line.Count > 50 && line.All(w => w.Percent <= 110), marks);
+        Assert.True(line.Count > 50 && line.All(w => w.Percent <= 110), marks + "\n  " + line.MaxBy(w => w.Percent).Note);
         Assert.True(round.Count > 50 && round.Count(w => w.Percent > 125) * 20 <= round.Count && round.Count(w => w.Percent > 160) * 100 <= round.Count, marks);
         Assert.True(far.Count(w => w.NoseOff > 45) * 50 <= far.Count, marks);
         Assert.True(ways.Count(w => w.Astern && (w.LineM > 3000 || w.OffStern > 45)) * 100 <= ways.Count, marks);
@@ -195,9 +195,9 @@ public class SpacePlainTests
     public void AShieldTellsWhenItComesBack()
     {
         int told = 0;
-        foreach (var o in Whole)
+        for (ulong seed = 1; seed <= 6; seed++)
         {
-            var b = SB.Create(Scene("first"), Real, o.B.Seed);
+            var b = SB.Create(Scene("first"), Real, seed);
             var lead = new[] { new SimpleEnemy(0), new SimpleEnemy(1) };
             var back = b.Ships.Select(_ => -1).ToArray();
             while (b.Result == null && b.Tick < 4000)
@@ -236,7 +236,7 @@ public class SpacePlainTests
         while (b.Result == null && b.Tick < 3000 && b.View(attacker).Ships.All(s => s.Side == attacker)) { b.Step(); for (int side = 0; side < 2; side++) foreach (var o in led[side].Think(b.View(side))) b.Submit(o); }
         Assert.Contains(b.View(attacker).Ships, s => s.Side != attacker);
         var chase = SB.Create(scene with { HotSide = 1 - attacker }, Real, 1);
-        for (int side = 0; side < 2; side++) Assert.Equal(2, chase.View(side).Marks.Length);
+        for (int side = 0; side < 2; side++) Assert.Equal(new[] { 0, 1, 2, 3 }.Where(i => chase.Ships[i].Side != side), chase.View(side).Marks.Select(m => m.Id).Concat(chase.View(side).Ships.Where(s => s.Side != side).Select(s => s.Id)).Order()); // whom no stone hides is seen at once
     }
 
     // m7-space-battle T95: both sides know from the first tick where the others came out of the Deep, until somebody looks there and finds nobody

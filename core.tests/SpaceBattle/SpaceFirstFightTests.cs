@@ -42,6 +42,27 @@ public class SpaceFirstFightTests(ITestOutputHelper output)
         Assert.True(idle <= 40 && nearest is >= 70 and <= 110 && big >= 75 && alone <= big - 20, $"of 200: nobody {idle}, nearest {nearest}; of 100: the big one {big}, without the Writ {alone}");
     }
 
+    // m7-space-battle T319: the enemy of the first fight starts with the Rake; its Wasps get their first order 6 s after the start, so the player sees the big one first. In a scene that does not say so they
+    // get it at once, and a player's own small ships never wait
+    [Theory]
+    [InlineData(FirstFight.Scene, 60)]
+    [InlineData("first", 0)]
+    public void ItsSmallShipsStartLater(string name, int wait)
+    {
+        var scene = Scene(name);
+        Assert.Equal((wait, wait), (scene.SmallWaitTicks, scene.Start(7, Real).Without("Writ").SmallWaitTicks));
+        var b = SB.Create(scene, Real, 1);
+        var foe = new SimpleEnemy(1); int big = -1, small = -1;
+        while (b.Tick < 200)
+        {
+            b.Step();
+            foreach (var o in foe.Think(b.View(1))) { if (Real[scene.Ships[o.Ship].Class].Small) { if (small < 0) small = b.Tick; } else if (big < 0) big = b.Tick; b.Submit(o); }
+        }
+        output.WriteLine($"{name}: the first order to a big one in tick {big}, to a small one in tick {small}");
+        Assert.InRange(big, 1, 20);
+        Assert.InRange(small, Math.Max(1, wait), wait + 20);
+    }
+
     // m7-space-battle T143: nobody lies still in the first fight. 100 battles from varied starts for every way to play: a ship with an order, big or small, and one without that has fought
     // and sees an enemy, stays on one spot for longer than 10 s at most 15 times, and never for longer than 25 s. On one spot is below 5% of its top speed: a ship that turns there counts,
     // for the player sees one that does not move. One whose engines are hit does not count, nor one whose jump drive is counting down
