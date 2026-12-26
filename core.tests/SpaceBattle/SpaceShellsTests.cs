@@ -188,6 +188,24 @@ public class SpaceShellsTests
         Assert.True(Through(true, true).OnWreck > 0);
     }
 
+    // m7-space-battle T618 (§16.2, §12.17): shells of the Mandate strike the burning wreck of its own Writ. Its side hears of it, the other side does not: a stray of theirs on a wreck of theirs tells it nothing, whether it saw the Writ die or not
+    [Fact]
+    public void OnlyItsOwnSideHearsWhatStrikesAWreck()
+    {
+        var b = Fight(Exact, 1, Open, At("Mandate", 0, 0, 0), At("Barricade", 0, 3600, 90), At("Writ", 0, 1800, 90)); b.Submit(SpaceOrder.Attack(First, Second));
+        var at = b.Ships.Select(s => s.M).ToArray(); var heard = new int[2];
+        for (int k = 0; k < 100; k++)
+        {
+            b.Step();
+            if (!b.Ships[Third].Gone && b.Ships[First].Turrets.Any(t => t.FiredAt >= 0)) b.Ships[Third].HullLost = b.Ships[Third].Hull;
+            foreach (var s in b.Ships) if (!s.Gone && s.HullLost == 0) { s.M = at[s.Id]; s.Hull = s.Class.HullMilli; }
+            b.Ships[Second].Systems[(int)SpaceSystem.Weapons] = 4;
+            for (int side = 0; side < 2; side++) heard[side] += b.DrainEvents(side).Count(e => e is TurnLanded { Target: Third });
+        }
+        Assert.True(b.Ships[First].Tally.OnWreck > 0 && heard[0] > 0, $"{b.Ships[First].Tally.OnWreck} on the wreck, {heard[0]} heard");
+        Assert.Equal(0, heard[1]);
+    }
+
     // m7-space-battle T593: a ship that lies over the shooter when it fires is not struck by it: ships pass over and under one another (§6.1)
     [Fact]
     public void WhoeverLiesOverTheShooterIsPassed()

@@ -248,9 +248,9 @@ public sealed partial class SpaceBattle
         var t = _units[unit];
         if (t.Gone)
         {
-            // a hulk that burns in one piece: it stops them, and nobody is hurt any more
+            // a hulk that burns in one piece: it stops them, and nobody is hurt any more. Told to the side whose hulk it is, and to the shooter's when it knows that this one is gone; a stray of theirs on a hulk of theirs is no business of ours. rule: m7-space-battle §16.2
             by.Tally.OnWreck += strikes.Length;
-            Tell(new TurnLanded(Tick, v.N, unit, ShellEnd.Gone, 0, 0, 0, 0, -1, 0, 0) { Strikes = strikes }, t.GoneFor | Bit(t.Side) | TruthOnly);
+            Tell(new TurnLanded(Tick, v.N, unit, ShellEnd.Gone, 0, 0, 0, 0, -1, 0, 0) { Strikes = strikes }, t.GoneFor & Bit(by.Side) | Bit(t.Side) | TruthOnly);
             return;
         }
         if (t.Side == by.Side)
