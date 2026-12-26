@@ -28,18 +28,24 @@ public static class CharterDust
     public static ImageTexture Sheet(int which, int n, Vector2 sun)
     {
         float to = Math.Sign(sun.Dot(Across)); var streams = Streams[which]; int seed = 11 + 23 * which; float Wave(float x, float y, float z) => SpaceNoise.Cloud(new Vector3(x, y, z + seed), 3) - 0.5f;
+        var row = new (float Broad, float Thick)[n, streams.Length]; for (int k = 0; k < n; k++) for (int i = 0; i < streams.Length; i++) // how broad and how thick each stream is on its way: the same all across the wind, so worked out once
+        {
+            float u = ((k + 0.5f) / n * 2 - 1) * Reach; row[k, i] = (streams[i].Broad * (1 + 0.9f * Wave(u / 31, i * 7.3f, 9)), 0.35f + 0.65f * SpaceNoise.Step(0.25f, 0.55f, 0.5f + Wave(u / 40, i * 5.1f, 3)));
+        }
         return SpaceWorld.Paint(n, (x, y) =>
         {
             float u = (x * 2 - 1) * Reach, v = (y * 2 - 1) * Reach, rim = SpaceNoise.Step(Reach, Reach * 0.86f, Math.Max(Math.Abs(u), Math.Abs(v)));
             float way = v + 30 * Wave(u / 74, v / 120, 0) + 5 * Wave(u / 34, v / 60, 5); // they swing together, so none crosses its neighbour
-            float off = -Ahead, left = -Ahead, thick = 0, deep = -999, next = -999; for (int i = 0; i < streams.Length; i++)
+            int k = (int)(x * n); float off = -Ahead, left = -Ahead, thick = 0, deep = -999, next = -999; for (int i = 0; i < streams.Length; i++)
             {
-                var (at, broad) = streams[i]; float here = way - at, rest = broad * (1 + 0.9f * Wave(u / 31, i * 7.3f, 9)) - here, inside = Math.Min(here, rest); if (inside <= deep) { next = Math.Max(next, inside); continue; }
-                next = deep; deep = inside; off = here; left = rest; thick = 0.35f + 0.65f * SpaceNoise.Step(0.25f, 0.55f, 0.5f + Wave(u / 40, i * 5.1f, 3)); // the nearest one; half way to the next it is gone, or the change would show as a seam
+                float here = way - streams[i].V, rest = row[k, i].Broad - here, inside = Math.Min(here, rest); if (inside <= deep) { next = Math.Max(next, inside); continue; }
+                next = deep; deep = inside; off = here; left = rest; thick = row[k, i].Thick; // the nearest one; half way to the next it is gone, or the change would show as a seam
             }
-            float Thread(float o) => 0.62f * SpaceNoise.Cloud(new Vector3((u + 5 * Wave(u / 9, v / 9, 21)) / 15, (o + 2.2f * Wave(u / 12, v / 7, 17)) / 2.6f, seed + 40), 4, 0.58f) // threads run along with the stream and bend with it ...
-                + 0.38f * SpaceNoise.Cloud(new Vector3((u + 7 * Wave(u / 8, v / 5, 27)) / 9, o / 4.2f, seed + 60), 4, 0.62f); // ... and heaps across them, or it looks like wood
-            float thread = Thread(off), lit = Thread(off + 0.35f * to) - Thread(off - 0.35f * to); thick *= SpaceNoise.Step(-3.6f, -2.6f, deep) * SpaceNoise.Step(0, 1.5f, deep - next);
+            thick *= SpaceNoise.Step(-3.6f, -2.6f, deep) * SpaceNoise.Step(0, 1.5f, deep - next); if (thick <= 0) return new Color((off + Ahead) / (Ahead + Behind), 0, 0.5f, (left + Ahead) / (Ahead + Behind));
+            float a = (u + 5 * Wave(u / 9, v / 9, 21)) / 15, b = 2.2f * Wave(u / 12, v / 7, 17), c = (u + 7 * Wave(u / 8, v / 5, 27)) / 9;
+            float Thread(float o) => 0.62f * SpaceNoise.Cloud(new Vector3(a, (o + b) / 2.6f, seed + 40), 4, 0.58f) // threads run along with the stream and bend with it ...
+                + 0.38f * SpaceNoise.Cloud(new Vector3(c, o / 4.2f, seed + 60), 4, 0.62f); // ... and heaps across them, or it looks like wood
+            float thread = Thread(off), lit = Thread(off + 0.35f * to) - Thread(off - 0.35f * to);
             return new Color((off + Ahead) / (Ahead + Behind), rim * thick * (0.30f + 0.70f * SpaceNoise.Step(0.36f, 0.62f, thread)), 0.5f - 1.6f * lit, (left + Ahead) / (Ahead + Behind));
         });
     }
