@@ -123,7 +123,7 @@ public sealed partial class SpaceScene
 
     IEnumerable<string> Remember(IReadOnlyList<WreckLook> wrecks, SpaceOldWrecks.Prepared made)
     {
-        if (made == null) yield break; AddChild(_oldRoot = new Node3D()); var metal = SpaceOldWrecks.Skin(); _oldMats.Add(metal); var bits = new SpaceBodies(new SpaceBodies.Prepared([], made.Bits, null)); _oldRoot.AddChild(bits); _oldMats.AddRange(bits.Mats);
+        if (made == null) yield break; AddChild(_oldRoot = new Node3D()); var metal = SpaceOldWrecks.Skin(); _oldMats.Add(metal); var bits = new SpaceBodies(new SpaceBodies.Prepared([], made.Bits, null, null)); _oldRoot.AddChild(bits); _oldMats.AddRange(bits.Mats);
         for (int i = 0; i < wrecks.Count; i++) { Lay(wrecks[i], made.Ends[i], metal); yield return "an old wreck"; }
     }
 
