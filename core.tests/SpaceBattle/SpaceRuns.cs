@@ -24,6 +24,8 @@ internal static class SpaceRuns
     public static long Away(in Motion a, long x, long y) => SpaceMath.Length(a.Xmm - x, a.Ymm - y);
     public static long Away(in Motion a, in Motion b) => Away(a, b.Xmm, b.Ymm);
     public static int Off(int a, int b) => Math.Abs(SpaceMath.Delta(a, b));
+    /// <summary>How far apart two ships stay at least: friends under way pass over and under one another. rule: m7-space-battle §6.1</summary>
+    public static long Room(SpaceShip a, SpaceShip b) => Sheet.Params.PassMm(a.Class, b.Class);
     /// <summary>These two are nearer to one another than they may be: friends pass over and under one another, but never fly as one; two big enemies stay clear of each other's hull, a small one of everybody's clear space. rule: m7-space-battle §6.1</summary>
     public static bool TooNear(SpaceShip a, SpaceShip b) => Sheet.Params.ByHull(a.Class, b.Class) ? Air(a, b) < 0 : Away(a.Motion, b.Motion) < Sheet.Params.PassMm(a.Class, b.Class) - 2;
     /// <summary>The air between two hulls as they lie, length by width; less than 0 = they lie over one another by so much. Worked out here on its own, corner by corner.</summary>

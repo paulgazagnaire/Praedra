@@ -58,7 +58,7 @@ public sealed record SpaceParams
     /// Paul, 2026-12-25. rule: m7-space-battle §6.1
     /// </summary>
     public int HullGapM { get; init; } = 40;
-    /// <summary>Friends pass over and under one another: under way they keep only this far apart, or as far as two hulls side by side when that is less. -1 = like enemies. rule: m7-space-battle §6.1</summary>
+    /// <summary>Friends pass over and under one another: under way they keep only this far apart, or as far as two hulls side by side when that is less. -1 = the clear space, for everybody. rule: m7-space-battle §6.1</summary>
     public int PassM { get; init; } = 300;
     /// <summary>
     /// How far apart the middles of two ships stay while one of them is under way, however they lie. Friends: nearer than that they would fly as one. Anybody else: half of both lengths, so that
@@ -68,10 +68,10 @@ public sealed record SpaceParams
     {
         long gap = HullGapM * 1000L;
         if (PassM >= 0 && a.Side == b.Side) return Math.Min(PassM * 1000L, HullGapM < 0 ? ClearMm(a, b) : (a.WidthMm + b.WidthMm) / 2 + gap);
-        return HullGapM < 0 || a.Small || b.Small ? ClearMm(a, b) : (a.Pieces - 1) * a.HalfPieceMm + a.RoundMm + (b.Pieces - 1) * b.HalfPieceMm + b.RoundMm + gap;
+        return !ByHull(a, b) ? ClearMm(a, b) : (a.Pieces - 1) * a.HalfPieceMm + a.RoundMm + (b.Pieces - 1) * b.HalfPieceMm + b.RoundMm + gap;
     }
     /// <summary>These two keep off by their hulls. rule: m7-space-battle §6.1</summary>
-    internal bool ByHull(SpaceClass a, SpaceClass b) => HullGapM >= 0 && !(PassM >= 0 && a.Side == b.Side) && !(a.Small || b.Small);
+    internal bool ByHull(SpaceClass a, SpaceClass b) => HullGapM >= 0 && PassM >= 0 && a.Side != b.Side && !a.Small && !b.Small;
     /// <summary>Room to a rock beyond half the ship's length. DEFAULT. rule: m7-space-battle §6.2</summary>
     public int RockMarginM { get; init; } = 50;
 
