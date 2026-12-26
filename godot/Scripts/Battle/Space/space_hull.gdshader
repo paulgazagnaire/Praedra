@@ -61,6 +61,7 @@ uniform float cut_aside = 0.0;
 uniform float half_side = 1.0;          // +1 keeps the stern (starboard), -1 the bow (port)
 uniform float glow_edge = 1.0;          // the torn edge still glows
 uniform float cut_deep = 0.0;           // how deep the break is torn (units, SpaceStump.Deep): big hulls break in teeth, not in a wave; 0: a small ship
+uniform float bare = 0.0;               // 1: the break is cold; where plates tore, their bare metal shows pale against the black inside
 uniform float frost = 0.0;              // 1: it has lain here for months; its own air froze on it, most of it round the break
 #endif
 
@@ -167,6 +168,9 @@ void fragment() {
 	c *= 1.0 - 0.72 * burnt;
 #ifdef WRECK
 	if (frost > 0.0) { float lies = smoothstep(0.42, 0.72, 0.55 * A.r + 0.35 * B.g + 0.34 * exp(-edge * 0.16) + 0.16 * max(n.y, 0.0) - 0.05); c = mix(c, vec3(0.108, 0.132, 0.156) * (0.6 + 0.8 * B.r), frost * lies * 0.55 * (1.0 - inside)); }
+#endif
+#ifdef WRECK
+	float ends = mix(1.0 - smoothstep(0.10, mix(0.42, 0.12, cut_aside) + 0.35 * A.r * B.g, edge), smoothstep(0.50, 0.80, UV.x), stump) * (1.0 - 0.8 * inside); c = mix(c, vec3(0.33, 0.32, 0.30) * (0.45 + 1.0 * B.r), bare * ends * 0.9);
 #endif
 	float torn_near = 9.0;
 	for (int i = 0; i < scar_n; i++) { // a torn hole, black, with an edge that glows until it is cold, and soot around it
