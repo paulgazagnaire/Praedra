@@ -114,7 +114,7 @@ public sealed class Graveyard : SpaceMap
 
     public override void More(Node3D root, SpaceSeen seen)
     {
-        root.AddChild(new SpaceShafts(seen, new Vector3(0.125f, 0.172f, 0.205f), 0.30f, 130, 1f, 1500, 0.07f, 1)); SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.4f);
+        root.AddChild(new SpaceShafts(seen, new Vector3(0.125f, 0.172f, 0.205f), 0.21f, 130, 1f, 420, 0.17f, 1)); SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.4f);
         SpaceBuilt.Motes(root, seen, 2600, 5, new Vector3(0.26f, 0.31f, 0.35f), new Vector3(4, 5, 2), (-700, 240), (1.5f, 7));
         // the rest of both fleets, farther and farther down, until the dark takes them
         var f = Few.Value; var haze = new Vector3(0.0040f, 0.0066f, 0.0095f); float P = seen.Wide ? WidePlaces : 1;
