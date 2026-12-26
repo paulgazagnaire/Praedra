@@ -141,7 +141,7 @@ public partial class SpaceCommand
     {
         float a = eighth * Mathf.Pi / 4; var way = Screen(_eye.Look + SpaceLog.Back(MathF.Sin(a), MathF.Cos(a)) * 1000) - Screen(_eye.Look); int k = Mathf.PosMod(Mathf.RoundToInt(MathF.Atan2(way.X, -way.Y) / (Mathf.Pi / 4)), 8); return "from " + new[] { "above", "the upper right", "the right", "the lower right", "below", "the lower left", "the left", "the upper left" }[k];
     }
-    void Trapped(Rules.SideTrapped q) { if (q.On || Own().Count > 0) Put(-1, q.On ? $"An enemy field {From(q.Eighth)}: none of your ships can jump out{(_view.Reserve.IsDefaultOrEmpty ? "" : ", and none can come in,")} until its ship is gone." : $"The field is gone. Your ships can leave{(_view.Reserve.IsDefaultOrEmpty ? "" : ", and the others can come")}.", false); /* with nobody left there is nobody to leave (QA-218) */ }
+    void Trapped(Rules.SideTrapped q) { if (q.On || Own().Count > 0) Put(-1, q.On ? $"An enemy field {From(q.Eighth)}: none of your ships can jump out{(_view.Reserve.IsDefaultOrEmpty ? "" : ", and none can come in,")} until its ship is gone." : $"{(q.Outrun ? "Nobody has caught them" : "The field is gone")}. Your ships can leave{(_view.Reserve.IsDefaultOrEmpty ? "" : ", and the others can come")}.", false); /* with nobody left there is nobody to leave (QA-218) */ }
     bool _heldTold;
     /// <summary>The first ship of ours that has come to the edge and finds the Deep shut: once in a battle, what it does until the field is gone. rule: m7-space-battle §21.7</summary>
     void TellHeld()
