@@ -26,7 +26,7 @@ public partial class SpaceBefore
     /// <summary>Their lines, from y on down to the switches; what does not fit is reached with the wheel or two fingers. all: every line of the list has its words under it.</summary>
     void KeptRows(float y, float high, bool all)
     {
-        _keptBox = default; var list = _kept.All; if (list.Count == 0) return; const float Two = 40; float x = Edge + KeptIn, bottom = _plan != null ? PlanTop - 6 : Size.Y - 176; int fits = Math.Max(0, (int)((bottom - y - (all ? 0 : Two - high)) / high)); if (_plan == null) { _keptFits = fits; _keptFrom = Math.Clamp(_keptFrom, 0, Math.Max(0, list.Count - fits)); _keptBox = new Rect2(0, y, LinesWide + Edge + 12, bottom - y); }
+        _keptBox = default; var list = _kept.All; if (list.Count == 0) return; const float Two = 40; float x = Edge + KeptIn, bottom = _plan != null ? PlanTop - 6 : Size.Y - 176; int fits = Math.Max(0, (int)((bottom - y - (all || _now.Kept == 0 ? 0 : Two - high)) / high)); if (_plan == null) { _keptFits = fits; _keptFrom = Math.Clamp(_keptFrom, 0, Math.Max(0, list.Count - fits)); _keptBox = new Rect2(0, y, LinesWide + Edge + 12, bottom - y); }
         float top = y; foreach (var k in list.Skip(_keptFrom).Take(fits).ToArray())
         {
             if (k.Gone > 0)
