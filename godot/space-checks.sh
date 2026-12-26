@@ -36,6 +36,7 @@ for r in $(seq $runs); do
   beside "shut-$r" shut setup=burn-the-books "seed=$r"; beside "shut-$r-b" shut setup=thunderheads free=1 "seed=$r"
   beside "kept-$r" kept "seed=$r"
   beside "speaks-$r" speaks "place=$(echo belt rings ice | cut -d' ' -f$r)" "seed=$r"
+  beside "cold-$r" cold setup=$(echo the-convoy no-cover thunderheads | cut -d' ' -f$r) "seed=$r"
   beside "late-$r" leave part=late led=1 setup=$(echo among-the-dead rose-weather among-the-dead | cut -d' ' -f$r) from=$((r == 2 ? 170 : 110)) times=30 "dice=$r"; beside "title-$r" leave part=title setup=$(echo what-the-hand-left two-lamps thunderheads | cut -d' ' -f$r)
   beside "sound-$r" sound setup=what-the-hand-left led=1 from=$((r * 30 + 90)) for=20 fps=60 "seed=$r"
   beside "quick-$r" quick "seed=$r" "dice=$r"

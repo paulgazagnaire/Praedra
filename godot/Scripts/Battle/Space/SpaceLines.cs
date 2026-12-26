@@ -26,6 +26,9 @@ public partial class SpaceLines : Node3D
         float line = (2.0f + radius / SpaceLook.Unit * 0.07f) * SpaceLook.Unit; Word(ship, name.ToUpperInvariant(), radius * 1.1f + 47 + line * 0.45f, 0.12f, pale, line, true); _words[^1].Round = radius;
     }
 
+    /// <summary>For the checks: what the ring of this ship shows, how full and how cold. Null: it has none.</summary>
+    public (float Full, float Cold)? RingOf(Node3D ship) { int i = _rings.FindIndex(r => r.ship == ship); return i < 0 ? null : ((float)_mats[i].GetShaderParameter("full"), _mats[i].GetShaderParameter("cold") is { VariantType: Variant.Type.Float } c ? (float)c : 0); }
+
     /// <summary>A labelled circle: how far a kind of gun reaches (check K2).</summary>
     public void Reach(Node3D ship, string word, bool you, float radius)
     {
@@ -99,6 +102,7 @@ public partial class SpaceLines : Node3D
         _below.Clear(); foreach (var s in all) if (s.Index >= 0) { _shown[s.Node] = s.Shown; if (Under != null) _below[s.Node] = s.InSight ? Under(s.Index) * scale / (metre * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant))) : -1; }
         for (int i = 0; i < _rings.Count; i++) if (_shown.TryGetValue(_rings[i].ship, out float shown)) { _rings[i].ring.Visible &= shown > 0; _mats[i].Put("fade", shown); }
         if (Full != null) { _full.Clear(); foreach (var s in all) if (s.Index >= 0) _full[s.Node] = Full(s.Index); for (int i = 0; i < _rings.Count; i++) if (_full.TryGetValue(_rings[i].ship, out float full)) _mats[i].Put("full", full); }
+        if (Cold != null) { _full.Clear(); foreach (var s in all) if (s.Index >= 0) _full[s.Node] = Cold(s.Index); for (int i = 0; i < _rings.Count; i++) if (_full.TryGetValue(_rings[i].ship, out float cold)) _mats[i].Put("cold", cold); }
         foreach (var m in _mats) m.Put("screen_scale", scale);
         _bodies.Clear(); var from = _toCamera = new Vector2(Mathf.Sin(cameraYaw), Mathf.Cos(cameraYaw));
         foreach (var s in all)
@@ -125,7 +129,7 @@ public partial class SpaceLines : Node3D
     }
 
     /// <summary>How full the shield of this ship is, 0 to 1: its ring closes and breaks up with it. Nothing: every ring is whole.</summary>
-    public Func<int, float> Full; readonly Dictionary<Node3D, float> _full = new();
+    public Func<int, float> Full; /* how cold it is, 1 to 0: such a ring is thin and dull (order 136) */ public Func<int, float> Cold; readonly Dictionary<Node3D, float> _full = new();
     const float Playing = 0.192f; // screen pixels in a metre at the playing distance, 10 km across a picture 1,920 wide
     const float Nowhere = 99; readonly List<Body> _bodies = new(); readonly List<Title> _laid = new();
     static readonly float[] Slides = { 0, 0.14f, -0.14f, 0.28f, -0.28f, 0.42f, -0.42f, 0.56f, -0.56f, 0.72f, -0.72f, 0.9f, -0.9f, 1.08f, -1.08f };
