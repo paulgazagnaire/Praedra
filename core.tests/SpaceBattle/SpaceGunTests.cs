@@ -331,7 +331,7 @@ public class SpaceGunTests
     public void CiwsDoesNothingToAShield() =>
         Assert.Equal((0L, 0L, true), SpaceDamage.Strike(SpaceData.Default.Weapon(GunKind.Ciws), 1_000_000, 100, SpaceData.Default["Wasp"], 1));
 
-    // m7-space-battle T507: what guns do is turned down (order 149), what a torpedo does is not; whoever reckons with it knows both; and where nothing hurts anybody no torpedo does either
+    // m7-space-battle T520: what guns do is turned down (order 149), what a torpedo does is not; whoever reckons with it knows both; and where nothing hurts anybody no torpedo does either
     [Fact]
     public void ATorpedoKeepsItsPunch()
     {
