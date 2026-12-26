@@ -259,7 +259,7 @@ public sealed partial class ComputerAdmiral
 
     private void Beside(ShipView s, ShipView friend)
     {
-        if (Picture.Drifts(s) || s.Id == friend.Id || s.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == friend.Id) return;
+        if (Picture.Drifts(s) || Looks(s) || s.Id == friend.Id || s.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == friend.Id) return;
         Give(SpaceOrder.Escort(s.Id, friend.Id, Place(s, friend)));
     }
 
