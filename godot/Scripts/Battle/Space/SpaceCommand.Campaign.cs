@@ -43,7 +43,7 @@ public partial class SpaceCommand
     static int _ahead; static readonly object OneAhead = new();
     /// <summary>
     /// The place of this battle begins to build itself while the card on the map is still open: whoever presses "Fight" waits only for what is left of it, for the work is kept as that of the last battle is (SpaceScene).
-    /// The next card, or none (null), calls off what has not begun. rule: 78-the-campaign-fights 6
+    /// The next card, none (null) or a battle that begins calls off what has not begun. rule: 78-the-campaign-fights 6
     /// </summary>
     public static async void Ahead(Node map, Rules.CampaignFight fight, int side)
     {

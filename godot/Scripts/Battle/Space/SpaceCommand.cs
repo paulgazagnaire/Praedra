@@ -46,7 +46,7 @@ public partial class SpaceCommand : Control
 
     public override void _Ready()
     {
-        if (Filmed == null) Before?.Invoke(this); SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.All;
+        _ahead++; /* no other place is built any more */ if (Filmed == null) Before?.Invoke(this); SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.All;
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0; string file = byHand || Filmed != null ? null : Written ?? SpaceRecords.New(Setup);
         _make = () => Task.Run(() =>
         {
