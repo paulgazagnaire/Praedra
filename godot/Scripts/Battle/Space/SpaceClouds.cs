@@ -285,9 +285,9 @@ public partial class SpaceClouds : Node3D
             AddChild(_sheet = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = _show, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2 });
             _haze = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_haze"), RenderPriority = -60 }; _haze.Put("haze_map", all.Haze); _haze.Put("glow_map", all.Glow);
             AddChild(new MeshInstance3D { Mesh = all.Sheet, Position = Vector3.Down * 75, MaterialOverride = _haze, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2, IgnoreOcclusionCulling = true });
-            if (all.Veils is var (ink, map, sheet))
+            if (all.Veils is var (ink, map, sheet, deep))
             {
-                _veils = new ShaderMaterial { Shader = SpaceLook.Shader("space_veils"), RenderPriority = 100 /* last of all that lies behind the battle */ }; _veils.Put("veil_map", map); _veils.Put("veils", _most = ink.Most); _veils.Put("lit", ink.Lit); _veils.Put("other", ink.Other); _veils.Put("shade", ink.Shade);
+                _veils = new ShaderMaterial { Shader = SpaceLook.Shader("space_veils"), RenderPriority = 100 /* last of all that lies behind the battle */ }; _veils.Put("veil_map", map); _veils.Put("deeper", deep); _veils.Put("wind", ink.Wind); _veils.Put("veils", _most = ink.Most); _veils.Put("lit", ink.Lit); _veils.Put("other", ink.Other); _veils.Put("shade", ink.Shade);
                 _drapes = new MeshInstance3D { Mesh = sheet, Position = Vector3.Down * 75, MaterialOverride = _veils, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true }; AddChild(_drapes); behind.Take(_drapes);
             }
         }
