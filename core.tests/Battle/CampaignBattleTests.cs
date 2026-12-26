@@ -695,6 +695,9 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
         var strong = Brief(Home("Mandate", "Mandate", "Rake", "Mule"), Side.Hand); Assert.Equal((null, true, false), (strong.Matters, strong.TheyRun, strong.AdmiralRuns));
         Assert.Null(Brief(Home("Mandate", "Mandate", "Rake", "Mule"), Side.Hand, CampaignKnows.Nothing with { Leader = true, Seat = true }).Matters);
         Assert.Equal(BattleMatters.Leader, Brief(Home("Mandate", "Mandate", "Subpoena", "Rake", "Mule"), Side.Hand, CampaignKnows.Nothing with { Leader = true }).Matters); // but it can hold them
+        // a Subpoena that waits in the Deep comes only when a ship is lost: it holds nobody, and the card does not promise it
+        var late = Brief(Home(Enumerable.Repeat("Mandate", 8).Append("Subpoena").Append("Rake").Append("Rake").ToArray()), Side.Hand, CampaignKnows.Nothing with { Leader = true });
+        Assert.Equal("Subpoena", late.Waiting.Single().Class.Name); Assert.Null(late.Holder); Assert.True(late.TheyRun); Assert.Null(late.Matters);
         Assert.Null(Brief(Home("Mandate", "Mandate", "Mule"), Side.Hand, CampaignKnows.Nothing with { Leader = true }).Matters); // unarmed, and nothing else to decide than whether to shoot
         var small = Brief(Home("Mandate", "Mandate", "Rake", "Mule"), Side.Collective, SeenThere(("Mandate", 2))); Assert.Equal((false, true), (small.TheyRun, small.AdmiralRuns));
         var shut = Brief(Home("Mandate", "Mandate", "Rake", "Mule") with { Trapped = ImmutableArray.Create(false, true) }, Side.Hand); Assert.False(shut.TheyRun);

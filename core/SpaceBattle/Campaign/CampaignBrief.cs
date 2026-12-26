@@ -81,7 +81,7 @@ public sealed class CampaignBrief
     public bool TheyRun { get; private init; }
     /// <summary>Its own Admiral would run at once: it is far too weak. rule: m7-campaign-battles §Who runs</summary>
     public bool AdmiralRuns { get; private init; }
-    /// <summary>The own ship that can keep others from jumping away, by its field before one with a beam, dearest first; null when none can. rule: m7-campaign-battles §When the player is asked</summary>
+    /// <summary>The own ship that starts and can keep others from jumping away, by its field before one with a beam, dearest first; null when none can. One that waits in the Deep comes only when a ship is lost: too late for them. rule: m7-campaign-battles §When the player is asked</summary>
     public BattleUnit? Holder { get; private init; }
     /// <summary>The side that is hunted down here; -1 = nobody.</summary>
     public int Hunted => Fight.Force.Hunted;
@@ -124,7 +124,7 @@ public sealed class CampaignBrief
         else believed = force with { Units = force.Units.Where(u => u.Side == of || !starts[true].Contains(u) && !starts[true].Any(w => w.ObjectId == u.Carrier)).ToList() };
         bool TooWeak(int s) => ships.Count > 0 && own.Count > 0 && !force.Trapped[s] && CampaignFight.TooWeak(believed, s, data); bool theyRun = TooWeak(1 - side);
         int runs = !blind || fight.Scene.Runs == side ? fight.Scene.Runs : ships.Count > 0 && own.Count > 0 ? CampaignFight.Of(believed, places).Scene.Runs : -1;
-        var holder = own.Concat(waits).Where(u => data[u.Class.Name] is { HasField: true } or { HasBeam: true } && u.Hits[(int)SpaceSystem.HoldBeam] < SpaceDamage.Broken).OrderByDescending(u => data[u.Class.Name].HasField).FirstOrDefault();
+        var holder = own.Where(u => data[u.Class.Name] is { HasField: true } or { HasBeam: true } && u.Hits[(int)SpaceSystem.HoldBeam] < SpaceDamage.Broken).OrderByDescending(u => data[u.Class.Name].HasField).FirstOrDefault();
         return new CampaignBrief(fight, places, believed, side)
         {
             Own = own, Waiting = waits, Theirs = ships, Blind = blind, SeenDay = blind && ships.Count > 0 ? knows.Day : null, Runs = runs, TheyRun = runs < 0 && theyRun, AdmiralRuns = runs < 0 && TooWeak(side),
