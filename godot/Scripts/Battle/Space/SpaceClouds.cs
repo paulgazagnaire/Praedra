@@ -349,6 +349,12 @@ public partial class SpaceClouds : Node3D
         for (int i = 0; i < _clouds.Count; i++) { var b = _clouds[i].Block; if (MathF.Abs(p.X / U - b.At.X) < b.Half.X && MathF.Abs(p.Z / U - b.At.Z) < b.Half.Z) foreach (var (x, z, r) in b.Look.Rounds) if ((p.X - x) * (p.X - x) + (p.Z - z) * (p.Z - z) < r * r) return i; }
         return -1;
     }
+    /// <summary>How deep in a cloud a spot of the ships' plane lies (metres): 0 in the open and at the edge, 1 from 160 m inside.</summary>
+    public float Deep(Vector3 p)
+    {
+        float deep = 0; for (int i = 0; i < _clouds.Count; i++) { var b = _clouds[i].Block; if (MathF.Abs(p.X / U - b.At.X) < b.Half.X && MathF.Abs(p.Z / U - b.At.Z) < b.Half.Z) foreach (var (x, z, r) in b.Look.Rounds) deep = Math.Max(deep, r - new Vector2(p.X - x, p.Z - z).Length()); }
+        return Math.Min(1, deep / 160);
+    }
     public CloudLook Look(int cloud) => _clouds[cloud].Block.Look;
 
     /// <summary>One picture: its moment. light: told where a flash lights the gas and the hulls (metres, colour, reach).</summary>

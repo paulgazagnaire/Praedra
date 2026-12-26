@@ -13,7 +13,7 @@ public partial class SpaceScene
     static readonly Vector3 FireLit = new(1.0f, 0.91f, 0.53f); const float FieldReach = 1.789f;
     /// <summary>The great blast of the biggest ships is white, hardly cream: over dark gas the colour of fire turns brown as it fades, and brown reads as the enemy's orange. Admiral, order 91.</summary>
     static readonly Vector3 FlashLight = new(1.0f, 0.97f, 0.90f);
-    internal static readonly Vector3 Soot = new(0.022f, 0.021f, 0.018f), Ash = new(0.050f, 0.051f, 0.047f);
+    internal static readonly Vector3 Soot = new(0.022f, 0.021f, 0.021f), Ash = new(0.051f, 0.049f, 0.050f); // neither green nor brown: over the violet of The Storm a grey with a touch of yellow in it is olive
 
     internal static float H(int a, int b = 0) { uint h = unchecked((uint)(a * 374761393 + b * 668265263)); h = unchecked((h ^ (h >> 13)) * 1274126177u); h ^= h >> 16; return (h & 0xffffff) / 16777216f; }
     internal static Vector3 HV(int a, int b) => new(H(a, b) - 0.5f, H(a, b + 101) - 0.5f, H(a, b + 202) - 0.5f);
@@ -58,7 +58,7 @@ public partial class SpaceScene
             float white = Curve(age, [0, 0.1f, 0.5f, 1.1f], [1, 0.9f, 0.42f, 0]); if (white > 0) Fx.Glow(at + back * r * 0.45f + up * r * 0.1f, r * 1.3f * grow, new Vector3(0.75f, 0.62f, 0.40f) * white, 0.5f, r * 0.5f);
         }
         float light = age < 0.05f ? 1 : MathF.Pow(Math.Max(0, 1 - age / 1.25f), 1.7f), flick = age > 0.4f ? 0.05f * (0.7f + 0.3f * MathF.Sin(age * 31 + seed)) * Soft(2.4f, 1.6f, age) : 0; light = Math.Max(light, flick) * share;
-        if (age < 0.10f) { float k = 1 - age / 0.10f; Fx.Glow(at + back * r * 0.3f, wide * 1.5f, new Vector3(3.2f, 2.7f, 1.9f) * k, 1.6f, wide * 0.4f); }
+        if (age < 0.10f) { float k = 1 - age / 0.10f; Fx.Glow(at + back * r * 0.3f, wide * 0.85f, new Vector3(3.2f, 2.7f, 1.9f) * (k * share), 1.6f, wide * 0.4f); /* the shells of a salvo share it, or eight of them are a white disc wider than the ship */ }
         if (light > 0.002f)
         {
             Fx.Glow(at + back * r * 0.3f, wide * 1.35f, new Vector3(0.85f, 0.62f, 0.32f) * light, 0.25f, wide * 0.5f); // it hugs the burst: a glow as wide as the ship is a pale disc that hides it
