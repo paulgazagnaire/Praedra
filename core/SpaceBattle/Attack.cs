@@ -130,6 +130,9 @@ internal sealed class AttackFlights
     /// </summary>
     private bool IsFar(Search s, out (long X, long Y) place)
     {
+        var (m, now) = (s.Q.From, s.Attack.Post.At(s.Target!, s.Attack.Threat, 0));
+        place = now; // one that is at its place, or nearly, stays an escort, however long a friend as fast as itself keeps ahead of it
+        if ((_planner.FliesFor(s, now, out _) ?? SpaceMath.Length(now.X - m.Xmm, now.Y - m.Ymm) * 1000 / Flight.TopSpeed(s.Q.Class, s.Q.EngineHits)) <= FarOffTicks) return false;
         place = WhenItGetsThere(s, out int k);
         long flies = k; // on a rock there is no way to it: then as the crow flies
         for (int n = 0; n < MeetsAgain && _planner.FliesFor(s, place, out _) is { } ticks && (flies = ticks) > k; n++) place = WhenItGetsThere(s, out k, (int)Math.Min(EscortAhead - AheadStep, ticks));
