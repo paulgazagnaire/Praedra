@@ -1,0 +1,207 @@
+using System.Collections.Immutable;
+
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>
+/// One turn of a heavy gun whose shells are on their way. A shell has a place, a direction and a speed; the rest is only for the account of the battle: whose it was and whom it was meant for. Passes: whoever lay over or
+/// under the shooter when it fired, and the shooter itself. Rocks: which one ends the way of each shell in its last tick, -1 = none. Flying: one bit for each shell that nothing has stopped yet. rule: m7-space-battle §12.15
+/// </summary>
+internal sealed record Volley(int N, int Shooter, int Target, GunKind Gun, int From, long Damage, ImmutableArray<ShellWay> Ways, ImmutableArray<(int Rock, long X, long Y)> Rocks, int[] Passes)
+{
+    public int Flying { get; set; } = (1 << Ways.Length) - 1;
+}
+
+/// <summary>This part: heavy and pulse shells of ships that have left the barrel belong to nobody. rule: m7-space-battle §12.15, §11.9</summary>
+public sealed partial class SpaceBattle
+{
+    private const int AimsWithin = 300; // a turret picks a spot within so many thousandths of the length of the middle: on the middle six tenths of the hull. rule: m7-space-battle §12.15
+    private const int LooksAgainTicks = 5; // friends stand before all its targets: so often it looks again. rule: m7-space-battle §11.9
+    private const int HeldShownTicks = 10; // so long the ship says that a friend stands in the way after the last turn that had to wait. rule: m7-space-battle §11.9
+
+    private readonly Boxes _boxes = new();
+    private readonly List<Volley> _flying = new(); // in the order of their numbers
+    private readonly List<(int Unit, ShellStrike Strike)> _struck = new(); // of the turn that is being flown
+
+    /// <summary>Its shells fly straight on: heavy and pulse guns of ships. CIWS steers its stream, a torpedo steers itself, and a squadron fires from close by with its whole craft on the target.</summary>
+    private bool FliesFree(SpaceShip s, SpaceBattery b) => Data.Params.RealShells && s.Squadron == null && b.Gun is GunKind.Heavy or GunKind.Pulse;
+
+    // ---- a friend in the way. rule: m7-space-battle §11.9
+
+    /// <summary>Where a turret aims at this ship: the spot it has picked on it, or its middle as long as it has not turned to it; and when a rock hides that, the nearest place of the hull that none hides.</summary>
+    private int Spot(SpaceShip s, int mount, SpaceShip t, long x, long y)
+    {
+        int spot = s.Turrets[mount].Target == t.Id ? s.Turrets[mount].Aim : 0, best = spot, off = int.MaxValue;
+        var (px, py) = Sight.OnHull(t.Class, t.M, spot);
+        if (Scene.Open(x, y, s.Class.OverStoneMm, px, py, t.Class.OverStoneMm)) return spot;
+        int clear = ClearPoints(s.Class, x, y, t.Class, t.M);
+        for (int i = 0; i < Sight.HullPoints.Length; i++)
+            if ((clear >> i & 1) != 0 && Math.Abs(Sight.HullPoints[i] - spot) < off) { best = Sight.HullPoints[i]; off = Math.Abs(best - spot); }
+        return best;
+    }
+
+    /// <summary>The friend that will stand between this turret and its aim when the shell gets there; -1 = nobody.</summary>
+    private int FriendBefore(SpaceShip s, SpaceBattery b, int mount, SpaceShip t)
+    {
+        var (x, y) = Mount(s.Class.Turrets[mount], s.M);
+        var (px, py) = Sight.OnHull(t.Class, t.M, Spot(s, mount, t, x, y));
+        var (ticks, toX, toY) = Lead(x, y, px, py, t.M, SpeedOf(b.Gun));
+        return _boxes.FriendInTheWay(s, x, y, toX, toY, ticks);
+    }
+
+    /// <summary>It can shoot at it, and no friend stands in the way.</summary>
+    private bool CanFire(SpaceShip s, SpaceBattery b, int mount, SpaceShip t)
+    {
+        if (!CanShoot(s, b, mount, t)) return false;
+        if (!FliesFree(s, b) || FriendBefore(s, b, mount, t) is not (>= 0 and var friend)) return true;
+        (s.FriendAhead, s.HeldAt) = (friend, Tick);
+        return false;
+    }
+
+    /// <summary>The turret whose turn has come waits for a friend who stands in its line; one that has waited for long enough gives up its target, and the battery looks for others.</summary>
+    private bool HoldsFire(SpaceShip s, SpaceBattery b, GunState g)
+    {
+        if (!FliesFree(s, b)) return false;
+        var (mount, target) = g.Booked[0];
+        ref var t = ref s.Turrets[mount];
+        if (FriendBefore(s, b, mount, _units[target]) is not (>= 0 and var friend)) { t.WaitsSince = -1; return false; }
+        (s.FriendAhead, s.HeldAt) = (friend, Tick); s.Tally.Held++;
+        if (t.WaitsSince < 0) t.WaitsSince = Tick;
+        else if (Tick - t.WaitsSince >= Data.Params.FriendWaitTicks) { t.WaitsSince = -1; Release(s, g, 0); }
+        return true;
+    }
+
+    // ---- the flight. rule: m7-space-battle §12.15
+
+    private void FireFree(SpaceShip s, SpaceBattery b, int mount, SpaceShip t, int shells)
+    {
+        var p = Data.Params;
+        var (x, y) = Mount(s.Class.Turrets[mount], s.M);
+        var (px, py) = Sight.OnHull(t.Class, t.M, Spot(s, mount, t, x, y));
+        long speed = SpeedOf(b.Gun), far = b.ReachMm * (long)p.ShellFliesPercent / 100;
+        var (ticks, toX, toY) = Lead(x, y, px, py, t.M, speed);
+        // rule: m7-space-battle §Random draws: one for the turn, then one for each shell
+        long nose = SpaceMath.Direction(toX - x, toY - y) + Off(p.AimErrorMilliDegrees);
+        long sin = SpaceMath.Sin(SpaceMath.Wrap(nose)), cos = SpaceMath.Cos(SpaceMath.Wrap(nose));
+        int last = speed == 0 ? 0 : (int)(far / (speed * 100)); // it flies so many ticks
+        var ways = ImmutableArray.CreateBuilder<ShellWay>(shells);
+        var rocks = ImmutableArray.CreateBuilder<(int, long, long)>(shells);
+        for (int k = 0; k < shells; k++)
+        {
+            int head = SpaceMath.Wrap(nose + Off(p.BarrelErrorMilliDegrees));
+            long beside = (2 * k - (shells - 1)) * p.BarrelGapM * 500L, fromX = x + SpaceMath.Scale(beside, cos), fromY = y - SpaceMath.Scale(beside, sin);
+            long step = (speed == 0 ? far : speed * 100) * 1000, vx = SpaceMath.Scale(step, SpaceMath.Sin(head)), vy = SpaceMath.Scale(step, SpaceMath.Cos(head));
+            int n = Math.Max(1, last);
+            var rock = FirstRock(fromX, fromY, fromX + vx * n / 1000, fromY + vy * n / 1000, s.Class.OverStoneMm, toX, toY, t.Class.OverStoneMm);
+            if (rock is { } r && speed > 0) n = (int)Math.Clamp((SpaceMath.Length(r.X - fromX, r.Y - fromY) + speed * 100 - 1) / (speed * 100), 1, n);
+            ways.Add(new ShellWay(fromX, fromY, vx, vy, speed == 0 ? Tick : Tick + n));
+            rocks.Add(rock ?? (-1, 0, 0));
+        }
+        s.Tally.Fired += shells;
+        var v = new Volley(++_salvos, s.Id, t.Id, b.Gun, Tick, Shot(s, b), ways.MoveToImmutable(), rocks.MoveToImmutable(), _boxes.Over(s)); // the damage is fixed now, from the shooter's hull. rule: m7-space-battle §12.3
+        _flying.Add(v);
+        TellFired(s, t, new TurnFired(Tick, v.N, s.Id, b.Gun, b.Arc, s.Class.Turrets[mount].Id, t.Id, Tick, x, y, Tick + ticks, toX, toY, ImmutableArray.CreateRange(new SpaceShot[shells])) { Ways = v.Ways });
+
+        long Off(int milliDegrees) => _rng.NextInt(-milliDegrees, milliDegrees) * (SpaceMath.Degree / 1000L);
+    }
+
+    /// <summary>Every shell flies on by one tick, and strikes the first thing that lies on this piece of its way. A pulse shell does all of its way in the tick in which it is fired. rule: m7-space-battle §12.15, §Tick order 6</summary>
+    private void FlyShells()
+    {
+        if (_flying.Count == 0) return;
+        foreach (var v in _flying)
+        {
+            bool atOnce = v.Gun == GunKind.Pulse;
+            if (v.From == Tick && !atOnce) continue;
+            _struck.Clear();
+            for (int k = 0; k < v.Ways.Length; k++)
+            {
+                if ((v.Flying >> k & 1) == 0) continue;
+                var w = v.Ways[k];
+                int n = atOnce ? 1 : Tick - v.From;
+                bool ends = Tick >= w.Last;
+                var rock = v.Rocks[k];
+                long ax = w.X + w.VX * (n - 1) / 1000, ay = w.Y + w.VY * (n - 1) / 1000, bx = w.X + w.VX * n / 1000, by = w.Y + w.VY * n / 1000;
+                bool stopped = ends && rock.Rock >= 0;
+                long toX = stopped ? rock.X : bx, toY = stopped ? rock.Y : by;
+                // a rock cuts this piece short: the ships have not flown the whole tick when the shell gets there, but a hull does not lie so near to a rock that it matters
+                if (_boxes.First(ax, ay, toX, toY, v.Passes, atOnce) is { Unit: >= 0 } hit)
+                    _struck.Add((hit.Unit, new ShellStrike(k, ax + (long)((Int128)(toX - ax) * hit.Millionths / 1_000_000), ay + (long)((Int128)(toY - ay) * hit.Millionths / 1_000_000), (int)(hit.Millionths / 1000), hit.Along, hit.Across)));
+                else if (stopped) _struck.Add((~rock.Rock, new ShellStrike(k, toX, toY, PartOf(ax, ay, toX, toY, bx, by), 0, 0)));
+                else if (!ends) continue;
+                v.Flying &= ~(1 << k);
+            }
+            for (int i = 0; i < _struck.Count; i++)
+            {
+                int unit = _struck[i].Unit;
+                if (_struck.FindIndex(q => q.Unit == unit) < i) continue; // told together with the first one
+                Strike(v, unit, _struck.Where(q => q.Unit == unit).Select(q => q.Strike).ToImmutableArray());
+            }
+        }
+        _flying.RemoveAll(v => v.Flying == 0);
+
+        static int PartOf(long ax, long ay, long x, long y, long bx, long by) => (int)Math.Min(1000, SpaceMath.Length(x - ax, y - ay) * 1000 / Math.Max(1, SpaceMath.Length(bx - ax, by - ay)));
+    }
+
+    /// <summary>Shells of one turn on one hull, or on one rock (~unit). rule: m7-space-battle §12.15</summary>
+    private void Strike(Volley v, int unit, ImmutableArray<ShellStrike> strikes)
+    {
+        var by = _units[v.Shooter];
+        if (unit < 0)
+        {
+            by.Tally.TakenByRock += strikes.Length;
+            Tell(new TurnLanded(Tick, v.N, v.Target, ShellEnd.Rock, 0, 0, 0, 0, ~unit, strikes[0].X, strikes[0].Y) { Strikes = strikes }, Bit(by.Side) | Bit(_units[v.Target].Side) | TruthOnly);
+            return;
+        }
+        var t = _units[unit];
+        var w = Data.Weapon(v.Gun);
+        var toll = new Toll();
+        foreach (var q in strikes)
+        {
+            var way = v.Ways[q.Shell];
+            bool fromBehind = Math.Abs(SpaceMath.Delta(t.M.H, SpaceMath.Direction(way.VX, way.VY))) <= SpaceMath.QuarterTurn / 2; // it flies the way the ship points, within 45 degrees. rule: m7-space-battle §12.10
+            bool glances = SpaceDamage.CanGlance(w, t.Class) && _rng.NextInt(0, 99) < t.Class.GlancePercent; // rule: m7-space-battle §12.11, §Random draws
+            Meets(by, t, v.Gun, v.Damage, q.Along, glances, fromBehind, ref toll);
+        }
+        bool meant = unit == v.Target;
+        if (t.Side == by.Side) by.Tally.OwnHits += toll.Hits; else { by.Tally.Hit += toll.Hits; if (!meant) by.Tally.Strays += toll.Hits; }
+        Reckon(by, t, toll, meant);
+        // whoever fired does not learn from a stray that a ship is hidden there. rule: m7-space-battle §24.7
+        int who = Bit(t.Side) | Seers(t) | TruthOnly | (meant ? Bit(by.Side) : 0);
+        Tell(new TurnLanded(Tick, v.N, unit, EndOf(toll, t), toll.Hits, toll.Shield, toll.Hull, toll.Bounced, -1, 0, 0, toll.Glanced) { Strikes = strikes }, who);
+    }
+
+    /// <summary>What a side sees of a turn whose shooter it does not see: the shells from the tick on in which one of its ships sees the first of them; when none ever does, ways that are over. rule: m7-space-battle §16.7</summary>
+    private TurnFired UnseenWays(TurnFired e, int side)
+    {
+        const int parts = 40; // of the way of a pulse shell
+        bool atOnce = e.Gun == GunKind.Pulse;
+        var first = e.Ways[0];
+        int most = atOnce ? parts : e.Ways.Max(w => w.Last) - e.Tick, n = 1;
+        for (; n < most; n++)
+        {
+            long x = first.X + first.VX * n / (atOnce ? parts : 1) / 1000, y = first.Y + first.VY * n / (atOnce ? parts : 1) / 1000;
+            if (_units.Any(s => s.Out && s.Side == side && Sight.Sees(Sight.From(s.Class, s.M.Xmm, s.M.Ymm), x, y))) break;
+        }
+        int gone = n, of = atOnce ? parts : 1;
+        // of a pulse shell only the rest of its way
+        var ways = e.Ways.Select(w => atOnce ? new ShellWay(w.X + w.VX * gone / of / 1000, w.Y + w.VY * gone / of / 1000, w.VX * (of - gone) / of, w.VY * (of - gone) / of, w.Last)
+            : w with { X = w.X + w.VX * gone / 1000, Y = w.Y + w.VY * gone / 1000 }).ToImmutableArray();
+        return e with { Ship = -1, Mount = "", FromTick = atOnce ? e.Tick : e.Tick + gone, FromX = ways[0].X, FromY = ways[0].Y, Ways = ways };
+    }
+
+    private void AddShells(ref StateMark h)
+    {
+        h.Add(_flying.Count);
+        foreach (var v in _flying)
+        {
+            h.Add(v.N); h.Add(v.Shooter); h.Add(v.Target); h.Add(v.From); h.Add(v.Damage); h.Add(v.Flying);
+            foreach (var w in v.Ways) { h.Add(w.X); h.Add(w.Y); h.Add(w.VX); h.Add(w.VY); h.Add(w.Last); }
+            foreach (int i in v.Passes) h.Add(i);
+        }
+        foreach (var s in _ships)
+        {
+            foreach (var t in s.Turrets) { h.Add(t.Aim); h.Add(t.WaitsSince); }
+            foreach (var g in s.Guns) h.Add(g.LookAt);
+        }
+    }
+}

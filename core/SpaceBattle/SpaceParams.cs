@@ -180,6 +180,21 @@ public sealed record SpaceParams
     /// <summary>A miss passes this far off the bow or the stern. Brief (G8). rule: m7-space-battle §12.3</summary>
     public int MissMinM { get; init; } = 50;
     public int MissMaxM { get; init; } = 150;
+    /// <summary>A heavy or pulse shell of a ship that has left the barrel belongs to nobody: it flies straight on and strikes the first thing on its way, whoever that is. Off: hit or miss is drawn when it is fired, and
+    /// what hits belongs to its target, as until 26 December. Paul, order 162. rule: m7-space-battle §12.15</summary>
+    public bool RealShells { get; init; } = true;
+    /// <summary>One draw for a whole turn puts its aim so far to the left or right at most, in thousandths of a degree. rule: m7-space-battle §12.15</summary>
+    public int AimErrorMilliDegrees { get; init; } = 4000;
+    /// <summary>And one for each of its shells. rule: m7-space-battle §12.15</summary>
+    public int BarrelErrorMilliDegrees { get; init; } = 80;
+    /// <summary>The barrels of a turret lie so far apart. rule: m7-space-battle §12.15</summary>
+    public int BarrelGapM { get; init; } = 4;
+    /// <summary>A shell flies so far, in hundredths of the reach of its gun. rule: m7-space-battle §12.15</summary>
+    public int ShellFliesPercent { get; init; } = 150;
+    /// <summary>A turret holds its fire while a hull of its own side and so much more lies between it and its aim. rule: m7-space-battle §11.9</summary>
+    public int FriendRoomM { get; init; } = 40;
+    /// <summary>So long it waits with its aim where it is, then it looks for another target. rule: m7-space-battle §11.9</summary>
+    public int FriendWaitTicks { get; init; } = 20;
     /// <summary>All damage of guns, after deflection. Admiral, order 149: time to think. 0 = nothing hurts anybody (tests). rule: m7-space-battle §12.6</summary>
     public int DamagePercent { get; init; } = 60;
     /// <summary>The same for torpedoes: guns make a battle short, not a squadron that strikes once. rule: m7-space-battle §12.6</summary>
