@@ -64,8 +64,8 @@ public sealed class SpaceChase
 
     /// <summary>The enemy ships that got away, by id. rule: m7-pursuit §C2</summary>
     public static IEnumerable<SpaceShip> Hunted(SpaceBattle ended, int hunter) => ended.Ships.Where(s => s.Side != hunter && s.Fate is (ShipFate.Left or ShipFate.GotAway));
-    // who is so much faster than the fastest hunter and has so much of its hull left gets away: of 76 such ships 6 were caught, of the 118 others 82 (106 chases after the named fights,
-    // 2026-12-26). In percent. DEFAULT. rule: m7-pursuit §C13
+    // who is so much faster than the fastest hunter and has so much of its hull left gets away: of 119 such ships 7 were caught, of the 219 others 160 (197 chases after the named
+    // fights, 2026-12-26). In percent. DEFAULT. rule: m7-pursuit §C13
     private const int TooFastPercent = 130, CrippledPercent = 30;
     /// <summary>Those of the hunted that can be caught. None: the chase is a wild goose chase, and the end card says so before anybody presses the button. rule: m7-pursuit §C13</summary>
     public static IEnumerable<SpaceShip> Prey(SpaceBattle ended, int hunter)
