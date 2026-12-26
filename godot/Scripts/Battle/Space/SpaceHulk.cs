@@ -31,6 +31,10 @@ public sealed class SpaceHulk
     public Blast[] Fires = [];
     /// <summary>A slip's work in progress: what is not there yet was never burnt or bent.</summary>
     public bool Building;
+    /// <summary>What befell it: the paint of a part by its place (the hull's own axes) and by how whole it is there.</summary>
+    public Func<Vector3, float, SpaceKit.Paint, SpaceKit.Paint> Tale;
+    /// <summary>Where somebody has taken the plates off one by one, down to the frames.</summary>
+    public Func<Vector3, bool> Taken;
     public float Length => Shape[^1].Z;
 
     // what a hull looks like from the front, as points of a ring (1 = its half width and half height): the Hand's slab with a rib along its roof and a trench along each side; a round freighter; a keel ship
@@ -76,7 +80,7 @@ public sealed class SpaceHulk
         var pts = new Vector3[bays + 1, m]; var whole = new float[bays + 1, m]; for (int i = 0; i <= bays; i++) for (int j = 0; j < m; j++) { pts[i, j] = On(st[i], _ring[j]); whole[i, j] = Whole(pts[i, j]); }
         Vector3 P(int i, int j) => pts[i, ((j % m) + m) % m]; float W(int i, int j) => whole[i, ((j % m) + m) % m];
         // which bays one can look into
-        var open = new bool[bays]; for (int i = 0; i < bays; i++) for (int j = 0; j < m; j++) if (Math.Min(Math.Min(W(i, j), W(i + 1, j)), Math.Min(W(i, j + 1), W(i + 1, j + 1))) < 0.12f) { open[i] = true; break; }
+        var open = new bool[bays]; for (int i = 0; i < bays; i++) for (int j = 0; j < m; j++) if (Math.Min(Math.Min(W(i, j), W(i + 1, j)), Math.Min(W(i, j + 1), W(i + 1, j + 1))) < 0.12f || Gone(P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1))) { open[i] = true; break; }
         bool Open(int i) { for (int d = -2; d <= 2; d++) if (i + d >= 0 && i + d < bays && open[i + d]) return true; return false; }
 
         for (int i = 0; i < bays; i++) for (int j = 0; j < m; j++) Plate(k, i, j, P, W, Open(i), m, bays);
@@ -89,6 +93,7 @@ public sealed class SpaceHulk
 
     SpaceKit.Paint Worn(SpaceKit.Paint p, float whole) => p with { Burnt = Building ? 0 : Math.Clamp(Burnt * (1 - Mathf.SmoothStep(0, 0.55f, whole)), 0, 1) };
 
+    bool Gone(Vector3 a, Vector3 b, Vector3 c, Vector3 d) => Taken != null && Taken((a + b + c + d) / 4);
     static Vector3 Out(Vector3 a, Vector3 b, Vector3 d, Vector3 middle) { var n = (b - a).Cross(d - a).Normalized(); return n.Dot((a + b + d) / 3 - middle) < 0 ? -n : n; }
 
     /// <summary>One bay of the skin between two frames. Where all of it is there it is one plate, raised a little or not; at the edge of a hole it is cut into sixteen scraps that bend outwards.</summary>
@@ -96,7 +101,7 @@ public sealed class SpaceHulk
     {
         Vector3 a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1); if ((c - a).LengthSquared() < 4 || (d - a).LengthSquared() < 1 && (c - b).LengthSquared() < 1) return;
         var mid = new Vector3(0, (a.Y + b.Y + c.Y + d.Y) / 4 * 0.2f, a.Z); var n = Out(a, b, d.DistanceSquaredTo(a) < 1 ? c : d, mid); float low = Math.Min(Math.Min(W(i, j), W(i + 1, j)), Math.Min(W(i, j + 1), W(i + 1, j + 1))); int id = (int)(Hash(i, j, Seed) * 1000); k.Part();
-        var p = id % 11 == 0 ? Second : id % 37 == 5 ? Mark : Skin; p = p with { Colour = p.Colour * (0.90f + 0.20f * Hash(j, i, Seed + 1)) };
+        var p = id % 11 == 0 ? Second : id % 37 == 5 ? Mark : Skin; p = p with { Colour = p.Colour * (0.90f + 0.20f * Hash(j, i, Seed + 1)) }; if (Gone(a, b, c, d)) return; if (Tale != null) p = Tale((a + b + c + d) / 4, low, p);
         if (low > 0.16f)
         {
             float up = (id % 7) switch { 0 => 3.4f, 1 => 1.6f, 2 => -1.4f, _ => 0 }; var o = n * up; float gap = 0.7f; Vector3 Q(Vector3 v) => v + (((a + b + c + d) / 4) - v).Normalized() * gap + o; Vector3 a1 = Q(a), b1 = Q(b), c1 = Q(c), d1 = Q(d), t = n * -Thick; p = Worn(p, low);
@@ -178,8 +183,8 @@ public sealed class SpaceHulk
     {
         for (int i = 1; i < bays - 1; i++) for (int j = 0; j < m; j++)
         {
-            float w = Math.Min(Math.Min(W(i, j), W(i + 1, j)), Math.Min(W(i, j + 1), W(i + 1, j + 1))); if (w < 0.22f) continue; Vector3 a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1), mid = (a + b + c + d) / 4; var n = Out(a, b, d, new Vector3(0, mid.Y * 0.2f, a.Z)); if (n.Y < -0.4f) continue;
-            float id = Hash(i * 3, j * 5, Seed + 21); if (id > 0.42f) continue; var z = (b - a).Normalized(); var x = n.Cross(z).Normalized(); float wide = (d - a).Length(), len = (b - a).Length(); var p = Worn(id < 0.2f ? Second : Skin with { Colour = Skin.Colour * 0.86f }, w);
+            float w = Math.Min(Math.Min(W(i, j), W(i + 1, j)), Math.Min(W(i, j + 1), W(i + 1, j + 1))); if (w < 0.22f) continue; Vector3 a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1), mid = (a + b + c + d) / 4; if (Gone(a, b, c, d)) continue; var n = Out(a, b, d, new Vector3(0, mid.Y * 0.2f, a.Z)); if (n.Y < -0.4f) continue;
+            float id = Hash(i * 3, j * 5, Seed + 21); if (id > 0.42f) continue; var z = (b - a).Normalized(); var x = n.Cross(z).Normalized(); float wide = (d - a).Length(), len = (b - a).Length(); var p = Worn(id < 0.2f ? Second : Skin with { Colour = Skin.Colour * 0.86f }, w); if (Tale != null) p = Tale(mid, w, p);
             if (id < 0.10f) { k.Block(mid + n * 3, x, n, z, new Vector3(wide * 0.30f, 6, len * 0.36f), p, 8); k.Block(mid + n * 10, x, n, z, new Vector3(wide * 0.16f, 5, len * 0.22f), p, 8); }
             else if (id < 0.20f) for (int q = 0; q < 5; q++) k.Block(mid + z * (len * (q - 2) * 0.17f) + n * 1.5f, x, n, z, new Vector3(wide * 0.34f, 3.2f, len * 0.045f), p, 8);
             else if (id < 0.27f) { k.Pipe(mid - z * len * 0.48f + n * 3.5f + x * wide * 0.2f, mid + z * len * 0.48f + n * 3.5f + x * wide * 0.2f, 2.6f, Bone, 6); k.Pipe(mid - z * len * 0.48f + n * 3.5f + x * wide * 0.06f, mid + z * len * 0.48f + n * 3.5f + x * wide * 0.06f, 2.6f, Bone, 6); }
