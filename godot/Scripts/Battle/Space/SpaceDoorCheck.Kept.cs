@@ -70,8 +70,8 @@ public partial class SpaceDoorCheck
     {
         foreach (var (place, hand, collective) in new[] { ("veil", "Subpoena Writ Writ", "Rake Wasp Wasp"), ("storm", "Mandate Injunction Writ", "Homeward Grudge Wasp"), ("graveyard", "Decree Warrant Warrant", "Hauler Wasp Wasp Wasp"), ("ice", "Mandate Mandate Writ Writ", "Barricade Rake"), ("rings", "Edict Injunction Writ Writ", "Barricade Homeward Rake Wasp") })
         {
-            foreach (bool b in All(On("own"), On("place " + place))) yield return b; foreach (var (side, ships) in new[] { (0, hand), (1, collective) }) { while (Page.Now.Fleets[side].Ships.Length > 0) foreach (bool b in On($"ship {side} 0")) yield return b; foreach (string s in ships.Split(' ')) foreach (bool b in On($"add {side} {s}")) yield return b; }
-            foreach (bool b in On("keep")) yield return b;
+            foreach (bool b in All(Hover("start"), On("own"), On("place " + place))) yield return b; foreach (var (side, ships) in new[] { (0, hand), (1, collective) }) { while (Page.Now.Fleets[side].Ships.Length > 0) foreach (bool b in On($"ship {side} 0")) yield return b; foreach (string s in ships.Split(' ')) foreach (bool b in On($"add {side} {s}")) yield return b; }
+            foreach (bool b in All(Hover("start"), Rest(0.4), On("keep"))) yield return b; // away from the ship first: its plan lies over the list
         }
         Check($"five: {string.Join(" / ", Page.Keeps.All.Select(k => k.Name))}", Page.Keeps.All.Count >= 5); foreach (bool b in Drawn()) yield return b; foreach (bool b in Hover("start")) yield return b; foreach (bool b in Shot("five kept battles")) yield return b;
     }
