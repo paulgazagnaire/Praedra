@@ -61,8 +61,8 @@ public partial class SpaceScene
         if (age < 0.10f) { float k = 1 - age / 0.10f; Fx.Glow(at + back * r * 0.3f, wide * 1.5f, new Vector3(3.2f, 2.7f, 1.9f) * k, 1.6f, wide * 0.4f); }
         if (light > 0.002f)
         {
-            Fx.Glow(at + back * r * 0.3f, wide * 2.4f, new Vector3(1.0f, 0.72f, 0.36f) * light, 0.25f, wide * 0.8f);
-            if (Parts.FireLight) Field.Light(at, FireLight * 21 * light, Math.Max(wide * 3.2f, 300)); Lamp(at + back * r * 0.7f + up * r * 0.6f, FireLit, 42 * light, Math.Max(wide * 3.2f, 300) * FieldReach);
+            Fx.Glow(at + back * r * 0.3f, wide * 1.35f, new Vector3(0.85f, 0.62f, 0.32f) * light, 0.25f, wide * 0.5f); // it hugs the burst: a glow as wide as the ship is a pale disc that hides it
+            if (Parts.FireLight) Field.Light(at, FireLight * 15 * light * (0.4f + 0.6f * light), Math.Max(wide * 2.6f, 300)); Lamp(at + back * r * 0.7f + up * r * 0.6f, FireLit, 42 * light, Math.Max(wide * 3.2f, 300) * FieldReach);
         }
         Field.Hole(at, wide * 1.9f * Curve(age, [0, 0.4f], [0.3f, 1]), Curve(age, [0, 0.1f, 1.5f, 4], [0, 0.9f, 0.6f, 0]), Curve(age, [0, 0.1f, 1.2f, 3], [0, 0.9f, 0.4f, 0]));
         Sparks(at, back, wide, age, seed, 46, 1); Plates(was, back, wide, age, seed, share); if (on == "Hauler") Ore(was, back, wide, age, seed, share);
