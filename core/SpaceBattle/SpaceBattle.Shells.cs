@@ -47,7 +47,7 @@ public sealed partial class SpaceBattle
         var (px, py) = Sight.OnHull(t.Class, t.M, Spot(s, mount, t, x, y));
         var (ticks, toX, toY) = Lead(x, y, px, py, t.M, SpeedOf(b.Gun));
         if (s.OverAt != Tick) (s.OverIt, s.OverAt) = (Boxes.Over(s, _units), Tick);
-        return Hulled.FriendInTheWay(s.Side, x, y, toX, toY, ticks, s.OverIt, Data.Params.FriendRoomM * 1000L);
+        return Hulled.FriendInTheWay(s.Side, x, y, toX, toY, ticks, s.OverIt, Data.Params.FriendRoomM * 1000L, Data.Params.FriendCraftRoomM * 1000L);
     }
 
     /// <summary>It can shoot at it, and no friend stands in the way.</summary>
@@ -72,6 +72,9 @@ public sealed partial class SpaceBattle
         return true;
     }
 
+    private ImmutableArray<string> WaitingTurrets(SpaceShip s) =>
+        Tick - s.HeldAt > HeldShownTicks ? ImmutableArray<string>.Empty : s.Turrets.Select((t, i) => (t, i)).Where(x => x.t.WaitsSince >= 0).Select(x => s.Class.Turrets[x.i].Id).ToImmutableArray();
+
     // ---- the flight. rule: m7-space-battle §12.15
 
     private void FireFree(SpaceShip s, SpaceBattery b, int mount, SpaceShip t, int shells)
@@ -81,8 +84,9 @@ public sealed partial class SpaceBattle
         var (px, py) = Sight.OnHull(t.Class, t.M, Spot(s, mount, t, x, y));
         long speed = SpeedOf(b.Gun), far = b.ReachMm * (long)p.ShellFliesPercent / 100;
         var (ticks, toX, toY) = Lead(x, y, px, py, t.M, speed);
-        // rule: m7-space-battle §Random draws: one for the turn, then one for each shell
-        long nose = SpaceMath.Direction(toX - x, toY - y) + Off(p.AimErrorMilliDegrees);
+        // rule: m7-space-battle §Random draws: how the gunner judges its speed, where the turret points, then one for each shell
+        int judged = _rng.NextInt(-p.LeadErrorPercent, p.LeadErrorPercent);
+        long nose = SpaceMath.Direction(toX - x + (toX - px) * judged / 100, toY - y + (toY - py) * judged / 100) + Off(p.AimErrorMilliDegrees);
         long sin = SpaceMath.Sin(SpaceMath.Wrap(nose)), cos = SpaceMath.Cos(SpaceMath.Wrap(nose));
         int last = speed == 0 ? 0 : (int)(far / (speed * 100)); // it flies so many ticks
         var ways = ImmutableArray.CreateBuilder<ShellWay>(shells);
