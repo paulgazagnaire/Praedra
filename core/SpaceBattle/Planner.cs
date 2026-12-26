@@ -181,10 +181,15 @@ internal sealed partial class Planner
     public IEnumerable<bool> To(Search s, IReadOnlyList<IReadOnlyList<(long X, long Y)>> goals)
     {
         foreach (var w in ToThem(s, goals)) yield return w;
-        if (s.Q.Side == null || s.OwnSide || s.Best is { Plan.Kind: not PlanKind.LastWay } && !Poor(s)) yield break;
-        s.OwnSide = true; // with the first of those that got this order together it finds no good way: then its own. rule: m7-space-battle §7.11
+        if (s.Q.Side == null || s.OwnSide || Good(s)) yield break;
+        // not one way with the first of those that got this order together: its place was shut meanwhile, by one of them who comes to rest there. It looks once more
+        if (!s.SideFound) foreach (var w in ToThem(s, goals)) yield return w;
+        if (!s.SideFound || Good(s)) yield break;
+        s.OwnSide = true; // there are ways with them, but no good flight along one: then its own. rule: m7-space-battle §7.11
         foreach (var w in ToThem(s, goals)) yield return w;
         s.OwnSide = false;
+
+        static bool Good(Search s) => s.Best is { Plan.Kind: not PlanKind.LastWay } && !Poor(s);
     }
 
     private IEnumerable<bool> ToThem(Search s, IReadOnlyList<IReadOnlyList<(long X, long Y)>> goals)
@@ -942,12 +947,13 @@ internal sealed partial class Planner
 
     /// <summary>
     /// Only the ways that pass the rocks with the first of the ships that got this order together, when one of them is not much longer than the shortest; when there is none among them, it is looked for.
-    /// A ship whose straight way is free flies straight. rule: m7-space-battle §7.11
+    /// A ship whose straight way is free flies straight, unless a great rock lies between them then. rule: m7-space-battle §7.11
     /// </summary>
     private List<Route> OnOneSide(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms, List<Route> routes)
     {
-        if (s?.Q.Side is not { } side || s.OwnSide || s.Yields || points.Count != 1 || routes.Count == 0 || routes.Exists(r => r.Last == 0)) return routes;
+        if (s?.Q.Side is not { } side || s.OwnSide || s.Yields || points.Count != 1 || routes.Count == 0) return routes;
         long x = from.Xmm, y = from.Ymm;
+        if (routes.Find(r => r.Last == 0) is { } straight && side.Together(x, y, straight, _scene)) return routes;
         var shortest = routes.MinBy(r => Routes.Length(x, y, r))!;
         long most = Routes.Length(x, y, shortest) * SamePercent / 100;
         if (routes.Where(r => Routes.Length(x, y, r) <= most && side.Along(x, y, r, _scene)).ToList() is { Count: > 0 } with) { s.SideFound = true; return with; }

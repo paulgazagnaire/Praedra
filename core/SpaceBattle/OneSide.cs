@@ -7,8 +7,9 @@ namespace Praedra.Core.SpaceBattle;
 internal sealed class OneSide
 {
     // the numbers of this file that are not in data/design/space-battle.csv. rule: m7-space-battle §Numbers (in the code)
-    private const long SpareMm = 1_000_000; // two ways are one road as long as they are nowhere so much further apart than at their ends,
-    private const long StepMm = 500_000;    // looked at so far apart; else no rock may lie between them
+    private const long GreatMm = 500_000;   // no rock of this half size or more may lie between the two ways,
+    private const long SpareMm = 1_000_000; // and no smaller one, when they are somewhere so much further apart than at their ends:
+    private const long StepMm = 500_000;    // looked at so far apart
     private const int Tries = 3;            // a way with the first ship is looked for so often: round one rock it may come to the wrong side of the next
 
     private readonly List<(long X, long Y)> _first, _flown;
@@ -17,6 +18,9 @@ internal sealed class OneSide
 
     /// <summary>This way passes the rocks with the first ship: no rock lies between the two, or they are one road all the same.</summary>
     public bool Along(long x, long y, Route r, SpaceScene scene) => Along(Whole(x, y, r), _flown.Count, scene);
+
+    /// <summary>No great rock lies between this way and that of the first ship: enough for one whose straight way is free.</summary>
+    public bool Together(long x, long y, Route r, SpaceScene scene) => Whole(x, y, r) is var way && !scene.Rocks.Any(rock => Great(rock) && Winds(way, rock.Circles[0]));
 
     private List<(long X, long Y)> Whole(long x, long y, Route r)
     {
@@ -36,8 +40,9 @@ internal sealed class OneSide
         for (int n = 0; n < Tries; n++)
         {
             var way = Whole(x, y, shortest);
+            bool apart = Apart(way, _flown.Count);
             foreach (var rock in scene.Rocks)
-                if (rock.Circles[0] is var c && Winds(way, c))
+                if (rock.Circles[0] is var c && (apart || Great(rock)) && Winds(way, c))
                 {
                     if (at.Contains((c.X, c.Y))) continue;
                     foreach (var o in rock.Circles) at.Add((o.X, o.Y));
@@ -86,16 +91,28 @@ internal sealed class OneSide
 
     private bool Along(List<(long X, long Y)> way, int from, SpaceScene scene)
     {
-        long most = SpareMm + Math.Max(Off(way[from], _first), Off(way[^1], _first)), far = 0;
-        for (int i = from + 1; i < way.Count && far <= most; i++)
+        bool? apart = null;
+        foreach (var rock in scene.Rocks) if (Winds(way, rock.Circles[0]) && (Great(rock) || (apart ??= Apart(way, from)))) return false;
+        return true;
+    }
+
+    /// <summary>The two ways are somewhere much further apart than at their ends.</summary>
+    private bool Apart(List<(long X, long Y)> way, int from)
+    {
+        long most = SpareMm + Math.Max(Off(way[from], _first), Off(way[^1], _first));
+        for (int i = from + 1; i < way.Count; i++)
         {
             var (a, b) = (way[i - 1], way[i]);
             long d = SpaceMath.Length(b.X - a.X, b.Y - a.Y);
-            for (long at = 0; at < d && far <= most; at += StepMm) far = Math.Max(far, Off((a.X + (b.X - a.X) * at / d, a.Y + (b.Y - a.Y) * at / d), _first));
+            for (long at = 0; at < d; at += StepMm) if (Off((a.X + (b.X - a.X) * at / d, a.Y + (b.Y - a.Y) * at / d), _first) > most) return true;
         }
-        if (far <= most) return true;
-        foreach (var rock in scene.Rocks) if (Winds(way, rock.Circles[0])) return false;
-        return true;
+        return false;
+    }
+
+    internal static bool Great(SpaceShape rock)
+    {
+        long x = (rock.Circles.Min(c => c.X - c.R) + rock.Circles.Max(c => c.X + c.R)) / 2, y = (rock.Circles.Min(c => c.Y - c.R) + rock.Circles.Max(c => c.Y + c.R)) / 2;
+        return rock.Circles.Any(c => SpaceMath.Length(c.X - x, c.Y - y) + c.R >= GreatMm);
     }
 
     /// <summary>How far a place lies from a way.</summary>
@@ -148,7 +165,7 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>In a preview: a ship that gets its order together with this one, whether its way is laid out already or not.</summary>
-    private Mate? ErrandOf(SpaceOrder o) => o.Ship < 0 || o.Ship >= _ships.Length || _ships[o.Ship].Gone || _ships[o.Ship].EnginesOut ? null : _instead[o.Ship] is { } p ? p.Errand : ErrandOf(_ships[o.Ship], o);
+    private Mate? ErrandOf(SpaceOrder o) => o.Ship < 0 || o.Ship >= _ships.Length || _ships[o.Ship].Gone || _ships[o.Ship].EnginesOut ? null : (_instead[o.Ship] ?? _shownLast.GetValueOrDefault(o.Ship)) is { } p ? p.Errand : ErrandOf(_ships[o.Ship], o);
 
     private Mate? ErrandOf(SpaceShip s, SpaceOrder o)
     {
