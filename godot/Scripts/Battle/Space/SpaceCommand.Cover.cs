@@ -10,7 +10,7 @@ namespace PraedraViewer.Battle.Space;
 // the rules' business (FireLines); this only looks where a rock lies between the two, also when the enemy is still far away.
 public partial class SpaceCommand
 {
-    const float CoverFrom = 400, CoverMost = 2500, CoverWide = 0.5f, CoverOff = 100; // metres: so near to a rock the place snaps; further than this it does not move; as in the rules' own placing it lies 100 m further off than it must; a rock hides a ship that is at most twice as long as the rock is wide
+    const float CoverFrom = 400, CoverMost = 2500, CoverWide = 0.5f, CoverOff = 100, FacesHim = -0.3f; // metres: so near to a rock the place snaps; further than this it does not move; as in the rules' own placing it lies 100 m further off than it must; a rock hides a ship that is at most twice as long as the rock is wide; (no metres) which part of the hull looks at the enemy: with the bow to him both sides do, just not
     static Vector2 Flat(Vector3 p) => new(p.X, p.Z);
     static (Vector2 At, float R) Flat(Rules.Circle c) => (Flat(SpaceLog.Place(c.X, c.Y)), c.R / 1000f);
 
@@ -71,7 +71,7 @@ public partial class SpaceCommand
             {
                 Vector3 a = hull[i], b = hull[(i + 1) % hull.Length]; float length = a.DistanceTo(b); for (; left < length; left += step)
                 {
-                    var p = a.Lerp(b, left / Math.Max(1e-3f, length)); var spine = at + bow * Math.Clamp((p - at).Dot(bow), -half, half); var inward = spine - p; inward.Y = 0; float deep = inward.Length(); if (deep < 1e-2f || !foes.Any(f => (f - p).Dot(-inward) > 0 && Hidden(f, p))) continue;
+                    var p = a.Lerp(b, left / Math.Max(1e-3f, length)); var spine = at + bow * Math.Clamp((p - at).Dot(bow), -half, half); var inward = spine - p; inward.Y = 0; float deep = inward.Length(); if (deep < 1e-2f || !foes.Any(f => (f - p).Normalized().Dot(-inward / deep) > FacesHim && Hidden(f, p))) continue;
                     inward /= deep; float cut = Math.Min(deep * 0.8f, 13 * pixel); _hatch.Add((p, p + (inward + bow * 0.7f) * cut));
                 }
                 left -= length;

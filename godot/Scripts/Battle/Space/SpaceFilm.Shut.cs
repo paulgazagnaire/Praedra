@@ -16,7 +16,7 @@ public partial class SpaceFilm
     /// </summary>
     IEnumerable<int> ShutsIn()
     {
-        while (!_c.Raised || _c.Opening) { if (_c.Raised) Hit(Key.Escape); foreach (int i in Wait(0.3f)) yield return i; } if (!_c.Paused) Hit(Key.Space); yield return 0;
+        while (!_c.Raised || _c.Opening) { if (_c.Raised) Hit(Key.Escape); foreach (int i in Wait(0.3f)) yield return i; } if (F("free", 0) == 0) foreach (int i in Boxed()) yield return i; if (!_c.Paused) Hit(Key.Space); yield return 0;
         _ctrl = true; Hit(Key.A); _ctrl = false; yield return 0; Check("all are chosen", _c.Chosen.Count == Mine().Count(), $"{_c.Chosen.Count}"); Hit(Key.L); yield return 0; yield return 0; Hit(Key.Space);
         var last = new Dictionary<int, (int In, float At)>(); var carriers = Mine().Where(c => In(c) > 0).ToArray(); var said = new HashSet<int>(); foreach (int c in carriers) last[c] = (In(c), _c.Clock);
         for (float until = _c.Clock + 14; _c.Clock < until;)
@@ -35,11 +35,29 @@ public partial class SpaceFilm
             // to the freest side there is, as far as its squadrons need
             var m = View.Ship(own).Motion; var at = SpaceLog.Place(m.Xmm, m.Ymm); var way = Enumerable.Range(0, 24).Select(k => new Vector3(Mathf.Sin(k * Mathf.Tau / 24), 0, Mathf.Cos(k * Mathf.Tau / 24))).MaxBy(d => Room(at, d, own)); Over(at, 9000, 0); yield return 0; yield return 0; var goal = _c.Scene.Cam.UnprojectPosition(at + way * 1800);
             foreach (int i in Go(() => goal, 0.2f)) yield return i; Hit(Key.T); yield return 0; foreach (int i in Click(MouseButton.Left)) yield return i; yield return 0; yield return 0; Check("told to turn it says so no more", _c.RowSays(own) != ShutSays(own), _c.RowSays(own)); Hit(Key.Space); bool nags = false; float t0 = _c.Clock;
-            while (_c.Clock - t0 < 90 && In(own) > 0) { yield return 0; nags |= View.Ship(own)?.Plan != null && _c.RowSays(own) == ShutSays(own); } Check("nor while it turns", !nags, ""); Check("then all of them come out", In(own) == 0, $"{In(own)} aboard after {_c.Clock - t0:0} s, \"{_c.RowSays(own)}\""); foreach (int i in Wait(0.5f)) yield return i;
+            while (_c.Clock - t0 < 90 && In(own) > 0) { yield return 0; nags |= View.Ship(own) is { } now && (now.Plan != null || now.Motion.W != 0 && _c.Clock - t0 > 0.5f) && _c.RowSays(own) == ShutSays(own); } Check("nor while it turns", !nags, ""); Check("then all of them come out", In(own) == 0, $"{In(own)} aboard after {_c.Clock - t0:0} s, \"{_c.RowSays(own)}\""); foreach (int i in Wait(0.5f)) yield return i;
             Check("the mark is gone", _c.WingsWork < 0 && _c.RowSays(own) != ShutSays(own), $"{_c.WingsWork:0.00}, \"{_c.RowSays(own)}\""); GD.Print($"     {_c.Log.Ships[own].Class}: all out {_c.Clock - t0:0} s after the click"); if (Opt("shots", "") != "") foreach (int i in Keep($"out-{own}")) yield return i;
         }
         int In(int c) => View.Fighters.Count(f => f.Carrier == c && f.State == Rules.FighterState.Aboard);
         float Room(Vector3 at, Vector3 d, int own) => View.Scene.Rocks.SelectMany(r => r.Circles).Select(c => (P: SpaceLog.Place(c.X, c.Y) with { Y = 0 }, R: c.R / 1000f)).Concat(View.Ships.Where(s => s.Id != own).Select(s => (P: SpaceLog.Place(s.Motion.Xmm, s.Motion.Ymm) with { Y = 0 }, R: s.Class.LengthMm / 2000f))).Min(o => { float along = Mathf.Clamp((o.P - at).Dot(d), 0, 6000); return (at + d * along).DistanceTo(o.P) - o.R; });
+    }
+
+    /// <summary>No fleet stands like that by itself any more (order 129): a player's click behind a rock and one with T turn a carrier until the rock lies right before its bow.</summary>
+    IEnumerable<int> Boxed()
+    {
+        foreach (int i in Again(new Nobody(), false)) yield return i; int own = Mine().Where(c => View.Fighters.Any(f => f.Carrier == c)).DefaultIfEmpty(-1).First(); if (own < 0) { Check("there is a carrier", false, _c.Setup); yield break; } var me = View.Ship(own).Class; if (!_c.Paused) Hit(Key.Space); yield return 0;
+        var rock = View.Scene.Rocks.SelectMany(r => r.Circles).Where(c => c.R > me.LengthMm / 3).OrderBy(c => (SpaceLog.Place(c.X, c.Y) with { Y = 0 }).DistanceTo(_c.Scene.Ships[own].Flight.Place(_c.Clock))).FirstOrDefault(); if (rock.R == 0) { Check("there is a rock", false, _c.Setup); yield break; } var at = SpaceLog.Place(rock.X, rock.Y) with { Y = 0 };
+        foreach (int i in Choose(own)) yield return i; Over(at, 9000, 0); yield return 0; yield return 0; foreach (int i in Go(() => _c.Scene.Cam.UnprojectPosition(at + (_c.Scene.Ships[own].Flight.Place(_c.Clock) - at).Normalized() * (rock.R / 1000f + 60)), 0.2f)) yield return i; foreach (int i in Wait(0.5f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; foreach (int i in Lies1()) yield return i;
+        Hit(Key.Space); yield return 0; Over(at, 9000, 0); yield return 0; yield return 0; foreach (int i in Go(() => _c.Scene.Cam.UnprojectPosition(at), 0.2f)) yield return i; Hit(Key.T); yield return 0; foreach (int i in Click(MouseButton.Left)) yield return i; foreach (int i in Lies1()) yield return i;
+        var m = View.Ship(own).Motion; var to = at - SpaceLog.Place(m.Xmm, m.Ymm) with { Y = 0 }; GD.Print($"     {me.Name}: {to.Length() - rock.R / 1000f:0} m from a rock, its bow {Mathf.Abs(Mathf.Wrap(SpaceLog.Nose(m.H) - Mathf.RadToDeg(Mathf.Atan2(to.X, -to.Z)), -180, 180)):0} degrees off it, after {_c.Clock:0} s");
+        IEnumerable<int> Lies1()
+        {
+            Hit(Key.Space); yield return 0; foreach (int i in Wait(1)) yield return i; float since = -1, still = 0; int said = 0, first = 0; for (float t0 = _c.Clock; _c.Clock - t0 < 200 && still < 2;)
+            {
+                if (_c.Paused) Hit(Key.Space); yield return 0; var s = View.Ship(own); bool turns = s.Plan == null && s.Motion.Speed == 0 && s.Motion.W != 0 && s.Order is { Facing: not null }; if (turns) { string row = _c.RowSays(own); bool told = row.StartsWith("Turning, ") && int.TryParse(row[9..].TrimEnd('s', ' '), out said); Check("the list says that it turns, and how long", told, row); if (since < 0 && told) { since = _c.Clock; first = said; } } still = s.Plan == null && s.Motion.Speed == 0 && s.Motion.W == 0 ? still + Dt : 0;
+            }
+            if (since >= 0) Check("it turns as long as the list said", Math.Abs(_c.Clock - since - still - first) < 3 + first * 0.2f, $"{first} s said, {_c.Clock - since - still:0} s taken");
+        }
     }
 
     // --space-trial kept
@@ -85,5 +103,23 @@ public partial class SpaceFilm
                 else if (s.Order == null && mark != null) all.Add(Rules.SpaceOrder.Move(s.Id, (mark.Motion.Xmm, mark.Motion.Ymm)));
             return all;
         }
+    }
+
+    /// <summary>
+    /// A battle from a record (again=FILE side=0|1): a ship that lies still far from its place, with no way there, says after five seconds that it has stopped short of it; every other one with an order to go somewhere never says so (QA-224).
+    /// </summary>
+    IEnumerable<int> StopsShort()
+    {
+        const string words = "Stopped short of its place"; int side = (int)F("side", 0); var since = new Dictionary<int, float>(); var said = new HashSet<int>(); while (!_c.Raised) yield return 0;
+        while (View.Result == null && _c.Clock < F("for", 150))
+        {
+            yield return 0; foreach (var s in View.Ships.Where(s => s.Side == side && s.Order is { Kind: Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back }))
+            {
+                bool lies = s.Motion.Speed == 0 && s.Plan == null && !s.Turning && (s.WaitsFor ?? s.MakesWayFor) == null && Rules.SpaceMath.Length(s.Order.Points[^1].X - s.Motion.Xmm, s.Order.Points[^1].Y - s.Motion.Ymm) > 600_000; if (!lies) since.Remove(s.Id); else since.TryAdd(s.Id, _c.Clock);
+                float stands = lies ? _c.Clock - since[s.Id] : 0; string row = _c.RowSays(s.Id); if (Math.Abs(stands - 5) < 0.3f) continue; if (stands > 5 && said.Add(s.Id)) GD.Print($"     {_c.Clock:0} s, {s.Class.Name} {s.Id}: \"{row}\"");
+                Check(stands > 5 ? "a ship that has stopped short says so" : "nobody else says it", row == words == stands > 5, $"{_c.Clock:0.0} s, {s.Class.Name} {s.Id}, still for {stands:0.0} s: \"{row}\"");
+            }
+        }
+        Check("somebody stopped short in this battle", said.Count > 0, $"until {_c.Clock:0} s");
     }
 }
