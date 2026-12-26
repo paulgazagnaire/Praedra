@@ -34,7 +34,7 @@ public static class SpaceShips
         public Vector3[] Wells = []; public Vector4 Coil; public bool Flat;
         public SpaceGuns.Gun[] Turrets;
         /// <summary>Where fighters leave and land, and the way out of there.</summary>
-        public (Vector3 At, Vector3 Way)[] Doors = [];
+        public (Vector3 At, Vector3 Way)[] Doors = []; public (Vector3 From, Vector3 To)[] Blind = []; // and where nobody lives (SpaceLamps)
         public ShaderMaterial Hull, Lit;
         public float SunStrength; public Color Mean; public int Triangles;
         /// <summary>The hull's faces, three corners each, in metres from its middle, without its smallest parts: to find where a shell strikes it.</summary>
@@ -101,7 +101,7 @@ public static class SpaceShips
             k.RingAt = ring[0].Pivot - mid; k.Ring = new ArrayMesh[Math.Min(far, ring.Min(p => p.Lods.Length)) + 1];
             for (int l = 0; l < k.Ring.Length; l++) { k.Ring[l] = new ArrayMesh(); foreach (var p in ring) Add(k.Ring[l], Cut(p, l == 0 ? p.Idx : p.Lods[l - 1], mid, null, false)); }
         }
-        k.Doors = SpaceHangars.Doors(cls, G);
+        k.Doors = SpaceHangars.Doors(cls, G); k.Blind = SpaceLamps.Blind(cls, G);
         if (cls is "Subpoena" or "Snare") FindWells(k, cls == "Subpoena" ? ring : parts, mid);
         k.Skin = parts.Where(p => p.Kind == 0).SelectMany(p => (p.Lods.Length > 0 ? p.Lods[0] : p.Idx).Select(i => p.V[i] - mid)).ToArray();
         k.Mean = MeanTop(parts.First(p => p.Kind == 0));

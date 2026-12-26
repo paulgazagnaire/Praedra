@@ -6,6 +6,10 @@ uniform float lamps_half = 1.0;         // half its length (units)
 uniform float windows = 0.0;            // 0 none (small ships, fighters), 1 the Hand's, 2 the Collective's
 uniform vec3 asleep = vec3(1.0, 1.0, 0.0); // whole pieces of a hull without a window: how long and how high one is (units) and how many of 1 are dark
 uniform vec2 outer = vec2(1000.0, 1.0);  // from how far off the middle (units) a hull has fewer windows, and how many of 1 it keeps there
+uniform vec3 blind_from[2];             // where nobody lives: rock, armour walls, engines (units, in the ship), from the lowest corner of a box
+uniform vec3 blind_to[2];               // to its highest
+uniform int blind_n = 0;
+uniform bool runs_on = false;           // on a round hull the rows run on from facet to facet, or every facet cuts its windows to scraps
 uniform float hull_left = 1.0;          // the share of the decks that still have light
 uniform vec4 flood_at[4];               // where a floodlight hangs over the plates (units, in the ship) and how far it reaches
 uniform int flood_n = 0;
@@ -26,6 +30,8 @@ vec3 panes(vec2 q, float s, float px, float face, float much) {
 	float hue = fract(who * 97.7); vec3 light = ours ? mix(vec3(0.72, 0.90, 1.12), vec3(0.95, 1.0, 1.05), hue) : hue < 0.6 ? vec3(1.12, 0.84, 0.50) : hue < 0.85 ? vec3(1.05, 0.95, 0.72) : vec3(0.70, 0.92, 0.80); // there one lamp in seven is an old green tube
 	return light * (lit * e.x * e.y * (0.7 + 0.5 * fract(one * 53.1)));
 }
+// 0 where nobody lives.
+float lived_in(vec3 p) { for (int i = 0; i < blind_n; i++) if (all(greaterThan(p, blind_from[i])) && all(lessThan(p, blind_to[i]))) return 0.0; return 1.0; }
 // From far away a window would be smaller than a pixel and flicker: there are fewer and larger ones then, two sizes at a time that fade into one another.
 vec3 windows_on(vec2 q, float px, float face, float much) {
 	if (asleep.z > 0.0 && lh(floor(q / asleep.xy + 0.37) + face) < asleep.z) return vec3(0.0);
