@@ -40,6 +40,7 @@ uniform vec3 day_from = vec3(-0.6, 0.3, -0.7); // its own day (SpacePlanet.Day),
 uniform vec3 shone; uniform vec3 shone_from; // light a wide bright thing beside it throws onto its night side (SpacePlanet.Shone), and from where
 #endif
 #ifdef HOME
+uniform float torn = 0.0; // how far its clouds are opened: the thin ones go, the thick ones stay
 uniform float drowned = 0.0; uniform sampler2D wisps : repeat_enable, filter_linear_mipmap; // how much of the place's own cloud drifts in front of it: there one sees that cloud and not the planet
 #endif
 #ifdef STRUCK // something huge has fallen on it (SpacePlanet.Struck): a dark bruise, its clouds swept out into rings that stand still
@@ -123,7 +124,12 @@ void fragment() {
 	vec2 u = on_map(n);
 	vec4 g = texture(ground, u);
 #ifdef HOME
-	vec4 cl = texture(cover, u);
+	vec4 cl;
+	if (torn > 0.0) { // pulled apart by a fine wind first, or the small round heaps lie there like eggs; then the thin sheets go and the thick ones keep their threads
+		vec2 fine = texture(wisps, u * 5.0).xy, thread = texture(wisps, u * 17.0 + fine * 0.1).xy;
+		cl = texture(cover, u + ((fine - 0.5) * 0.06 + (thread - 0.5) * 0.11) * torn);
+		cl.r = smoothstep(0.75 * torn, 1.1, cl.r + 0.9 * (fine.x - 0.5) + 0.7 * (thread.y - 0.5)) * 0.9; cl.g *= 0.45 + 0.7 * fine.x + 0.4 * thread.y;
+	} else cl = texture(cover, u);
 #elif defined(CLOUDS)
 	vec2 cl = texture(cover, u).rg;
 #endif

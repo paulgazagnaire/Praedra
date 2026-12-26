@@ -132,7 +132,7 @@ public sealed partial class SpaceBackdrop : Node3D
             if (l.Look == null) m.Put("ground", g.Ground); if (g.Cover != null) m.Put("cover", g.Cover); m.Put("cloud_ink", l.CloudColour); m.Put("air", l.Air); m.Put("air_wide", l.AirWide); m.Put("dusk", l.Dusk); m.Put("dusk_wide", l.DuskWide); m.Put("bright", l.Bright); m.Put("towns", l.Towns); m.Put("lost", l.NightLost); m.Put("axis", g.Axis);
             if (l.Ring is { } ring) { m.Put("ring", new Vector4(ring.From, ring.To, ring.Thick, ring.Seed * 0.37f)); m.Put("ring_light", ring.Light); m.Put("ring_dark", ring.Dark); m.Put("noise", SpaceLook.Noise); }
             if (l.Look == null && l.Day is { } own) m.Put("day_from", own); if (l.Shone != Vector3.Zero) { m.Put("shone", l.Shone); m.Put("shone_from", l.ShoneFrom); } if (l.Struck is { } hit) { m.Put("struck_at", hit.At); m.Put("struck_wide", hit.Wide); m.Put("ripples", SpaceLook.GasMap); }
-            if (l.Look != null) { var day = l.Day ?? p.Sun; m.Put("day_from", day); if (l.Drowned > 0) { m.Put("drowned", l.Drowned); m.Put("wisps", SpaceLook.GasMap); } AddChild(new SpaceHome(m, l, g.Seen, day, span)); }
+            if (l.Look != null) { var day = l.Day ?? p.Sun; m.Put("day_from", day); m.Put("torn", l.Torn); m.Put("drowned", l.Drowned); if (l.Torn > 0 || l.Drowned > 0) m.Put("wisps", SpaceLook.GasMap); AddChild(new SpaceHome(m, l, g.Seen, day, span)); }
         }
     }
 }
