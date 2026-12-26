@@ -141,7 +141,7 @@ public partial class SpaceBefore : Control
 
     /// <summary>Something that can be clicked. Name: for the checks and for what lies under the pointer.</summary>
     sealed record Spot(string Name, Rect2 Box, Action Press, Action Twice = null);
-    readonly List<Spot> _spots = new(); string _over = ""; Control _help;
+    readonly List<Spot> _spots = new(); string _over = ""; Vector2 _hand; Control _help;
     /// <summary>Where the thing with this name stands, for the checks: "place drain", "lead 1", "add 0 Writ", "start".</summary>
     public Rect2? Where(string name) => _spots.LastOrDefault(s => s.Name == name)?.Box; public IEnumerable<string> Names => _spots.Select(s => s.Name);
     Spot At(Vector2 p) => _spots.LastOrDefault(s => s.Box.HasPoint(p));
@@ -150,7 +150,7 @@ public partial class SpaceBefore : Control
     public override void _GuiInput(InputEvent e)
     {
         if (Scrolls(e)) { AcceptEvent(); return; }
-        if (e is InputEventMouseMotion m) { string over = At(m.Position)?.Name ?? ""; if (over != _over) { _over = over; MouseDefaultCursorShape = over == "" ? CursorShape.Arrow : CursorShape.PointingHand; QueueRedraw(); } }
+        if (e is InputEventMouseMotion m) { _hand = m.Position; string over = At(m.Position)?.Name ?? ""; if (over != _over) { _over = over; MouseDefaultCursorShape = over == "" ? CursorShape.Arrow : CursorShape.PointingHand; QueueRedraw(); } }
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } b && At(b.Position) is { } s) { AcceptEvent(); if (b.DoubleClick && s.Twice != null) s.Twice(); else s.Press?.Invoke(); }
     }
     public override void _UnhandledKeyInput(InputEvent e)
