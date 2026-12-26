@@ -242,7 +242,7 @@ public sealed partial class SpaceBattle
     private int LastBlow(int side) => _ships.Any(s => s.Side == side)
         ? Math.Max(LastShip(side), _fighters.Where(f => f.Side == side).Max(f => f.Squadron!.DroppedAt)) : Tick;
 
-    /// <summary>Nothing this side has can do anything to any enemy as they are now; bare engines alone never win a battle. rule: m7-space-battle §15.3</summary>
+    /// <summary>Nothing this side has can do anything to any enemy as they are now; bare engines alone never win a battle. rule: m7-space-battle §15.3, m7-campaign-battles §Alone among enemies</summary>
     public bool IsHelpless(int side) => !Strikes(side) && !_ships.Any(s => !s.Gone && s.Side == side && _ships.Any(t => !t.Gone && t.Side != side && CanHurt(s, t, false)));
 
     /// <summary>

@@ -29,7 +29,26 @@ public sealed partial class SimpleAi
 
     private void ClearFogScratch()
     {
-        _belief = null; _beliefMax = 0; _scouts = null; _risk = null; _targetForces.Clear(); _ticks.Clear(); _missionDefenders.Clear();
+        _belief = null; _beliefMax = 0; _scouts = null; _risk = null; _targetForces.Clear(); _ticks.Clear(); _missionDefenders.Clear(); _refused = null;
+    }
+
+    private Dictionary<string, int>? _refused; // lookup only
+    /// <summary>
+    /// The side's unarmed trips (no armed ship at the start: a scout, a lone troop ship) turned away or destroyed at a system within
+    /// ScoutRefusedDays, by system. Under fog squadrons on the ground are not in the picture (group D holds regiments only) and since QA-206
+    /// they fight alone, so the battle is the only word the side gets of them.
+    /// </summary>
+    private bool Refused(string system)
+    {
+        if (_p.ScoutRefusedDays(_side) <= 0) return false; // rule: ai tuning, SimpleAiParams.ScoutRefusedDays
+        if (_refused == null)
+        {
+            _refused = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var b in NotesSince(AiNoteKind.Battle, Today - _p.ScoutRefusedDays(_side)))
+                if (b.System is string sys && b.Armed is { Count: 0 } && b.Own is Battle.BattleOutcome.Retreated or Battle.BattleOutcome.Annihilated)
+                    _refused[sys] = _refused.GetValueOrDefault(sys) + 1;
+        }
+        return _refused.GetValueOrDefault(system) >= _p.ScoutRefusedTimes;
     }
 
     /// <summary>Travel ticks, cached for the day (the pathfinder is pure).</summary>
@@ -349,7 +368,7 @@ public sealed partial class SimpleAi
         for (int k = 1; k < path.Systems.Count; k++)
         {
             string n = g.Systems[path.Systems[k]].Name;
-            if (BouncedOff(n)) return false;
+            if (BouncedOff(n) || Refused(n)) return false;
             var pic = _view!.Picture(n);
             if (pic?.Fleets is { } e && AgeOf(e) <= _p.ScoutAvoidFleetDays && e.Value.Any(fp => fp.Side != _side && Armed(fp))) return false;
         }
@@ -365,6 +384,7 @@ public sealed partial class SimpleAi
     {
         int belief = HqSearchOn ? Belief(s) : 0;
         if (hop > _p.ScoutHops && belief <= 0) return 0;
+        if (Refused(s)) return 0;
         var pic = _view!.Picture(s);
         int stale;
         if (pic == null) stale = 100;

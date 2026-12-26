@@ -1,3 +1,5 @@
+using Praedra.Core.Characters;
+using Praedra.Core.Clock;
 using Praedra.Core.SpaceBattle;
 using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 
@@ -127,6 +129,17 @@ public class SpaceFlagshipTests
         }
         Assert.Equal((0, runs ? ShipFate.Left : ShipFate.Destroyed), (b.Result.Winner, b.Ships[3].Fate));
         Assert.Equal(says, SpaceLeaders.AtTheEnd(b));
+    }
+
+    // m7-space-battle T292: nobody who can be a fleet's Admiral in the campaign is silent in its battles, the Commanders of old neither
+    [Fact]
+    public void WhoeverCanBeAdmiralSpeaks()
+    {
+        string data = Path.Combine(TestData.RepoRoot, "data");
+        var all = SpaceLeaders.Load(data);
+        var can = CharacterData.Load(Path.Combine(data, "classic"), Design).All.Where(c => c.CanAdmiral || c.CanCommander).ToList();
+        Assert.All(can, c => Assert.Equal(c.Side == Side.Hand ? 0 : 1, all[c.ShownName]?.Side));
+        Assert.Equal(can.Count, all.All.Length);
     }
 
     // m7-space-battle T285: whoever has a line may be an Admiral in the campaign, has all eight of them, none longer than 60 letters, and nobody but who goes over names a ship; every fight on offer has a pair, one of each

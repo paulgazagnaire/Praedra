@@ -12,6 +12,7 @@ uniform vec3 ash = vec3(0.150, 0.134, 0.104);
 uniform vec3 soil = vec3(0.026, 0.022, 0.019);
 uniform vec3 clay = vec3(0.250, 0.190, 0.100);
 uniform vec3 stone = vec3(0.078, 0.070, 0.062);
+uniform vec3 rust = vec3(0.120, 0.056, 0.030);
 uniform vec3 pale = vec3(0.430, 0.365, 0.220);   // thin bright seams between the dark ones
 uniform vec3 ember = vec3(1.00, 0.110, 0.030);   // what still glows, dark red
 uniform float glows = 0.8;
@@ -34,6 +35,7 @@ varying vec3 v_gas_dark;
 varying vec3 v_gas_lit;
 varying float v_sunk;
 varying float v_shade;
+varying float v_day; // how much of the sun it takes: torn earth is darker than the ground on its back, or a side in full sun is a pale wall and hides the town
 
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 void vertex() {
@@ -53,33 +55,43 @@ void vertex() {
 void fragment() {
 	float top = step(0.5, COLOR.b); vec3 n0 = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz), flat_n = normalize(cross(dFdx(v_world), dFdy(v_world))); if (dot(flat_n, CAMERA_POSITION_WORLD / UNIT - v_world) < 0.0) flat_n = -flat_n;
 	n0 = normalize(mix(mix(n0, flat_n, 0.85), n0, top)); // broken stone has flat faces, the old ground is soft
-	vec3 p = v_p; float px = max(length(dFdx(p)), length(dFdy(p))), deep = COLOR.r, cut = (1.0 - top) * step(0.75, COLOR.g), ledge = (1.0 - top) * smoothstep(0.55, 0.85, n0.y); vec2 q = top > 0.5 ? UV : vec2(UV.x, p.y);
-	vec4 A = texture(steel, q * vec2(0.055, 0.21)), B = texture(steel, q * vec2(0.21, 0.55) + 0.3), F = texture(steel, p.xz * 0.19), W = texture(steel, vec2(UV.x * 0.012, 0.31));
-	// the layers: thick dark ones, thin bright ones
-	float y = p.y + (W.r - 0.5) * 2.2 + (A.r - 0.5) * 0.5, l = y / 0.46, id = floor(l), f = fract(l), hard = h1(vec2(id, 4.0)), kind = h1(vec2(id, 11.0));
-	vec3 c = kind < 0.46 ? stone : kind < 0.66 ? soil * 1.7 : kind < 0.84 ? clay : pale; c *= (0.70 + 0.55 * hard) * (0.62 + 0.80 * B.r) * mix(1.0, 0.35, (1.0 - smoothstep(0.0, 0.10 + px * 2.0, f)) * clamp(0.10 / px, 0.0, 1.0));
-	c = mix(c, stone * (0.45 + 0.6 * B.r), smoothstep(0.30, 0.62, deep)); c = mix(soil * (0.8 + 0.8 * F.g), c, smoothstep(0.020, 0.050, deep + 0.015 * (B.g - 0.5)));
-	// the machine's teeth: grooves that run down at a slant, and a polished band at each pass
-	float g = UV.x + p.y * 0.35, groove = abs(sin(g / 0.6)), fade = clamp(0.25 / px, 0.0, 1.0); c = mix(c, c * (0.55 + 0.75 * groove), cut * fade); c = mix(c, vec3(0.30, 0.27, 0.21), cut * 0.35 * smoothstep(0.55, 0.8, B.b));
+	vec3 p = v_p; float px = max(length(dFdx(p)), length(dFdy(p))), deep = COLOR.r, cut = (1.0 - top) * step(0.75, COLOR.g), town = (1.0 - top) * (step(0.95, COLOR.g) + step(0.1, COLOR.g) * step(COLOR.g, 0.5)), ledge = (1.0 - top) * smoothstep(0.55, 0.85, n0.y) * (1.0 - smoothstep(0.25, 0.50, deep)); vec2 q = top > 0.5 ? UV : vec2(UV.x, p.y);
+	vec4 B = vec4(0.0), F = texture(steel, p.xz * 0.19); float id = 0.0, f = 0.0, g = 0.0, fade = 0.0, bites = 0.0; vec3 c = vec3(0.0); // a face is ground or side all over: only the one is worked out
+	if (top < 0.5) {
+	vec4 A = texture(steel, q * vec2(0.055, 0.21)), W = texture(steel, vec2(UV.x * 0.012, 0.31)); B = texture(steel, q * vec2(0.21, 0.55) + 0.3);
+	// the layers: thick dark ones, thin bright ones; some grow thicker on their way and others pinch out
+	float y = p.y + (W.r - 0.5) * 2.2 + (A.r - 0.5) * 0.5 + (texture(steel, vec2(UV.x * 0.019, p.y * 0.055) + 0.7).r - 0.5) * 2.0, l = y / 0.46; id = floor(l); f = fract(l); float hard = h1(vec2(id, 4.0)), kind = h1(vec2(id, 11.0));
+	c = kind < 0.42 ? stone : kind < 0.68 ? soil * 1.7 : kind < 0.80 ? clay * 0.8 : kind < 0.90 ? rust : pale * 0.85; c *= (0.70 + 0.55 * hard) * (0.62 + 0.80 * B.r) * mix(1.0, 0.35, (1.0 - smoothstep(0.0, 0.10 + px * 2.0, f)) * clamp(0.10 / px, 0.0, 1.0));
+	c = mix(c, stone * (0.45 + 0.6 * B.r), smoothstep(0.30, 0.62, deep)); c = mix(soil * (0.8 + 0.8 * F.g), c, smoothstep(0.030, 0.070, deep + 0.030 * (B.g - 0.5)));
+	c *= mix(1.0, 0.22, smoothstep(0.50, 0.80, deep)); // charred where it hung over the fire
+	if (town > 0.5) { // what the town had under it: cellars, and here and there a tunnel, cut open. UV.y: how deep under the ground, units
+		float below = UV.y, clear = clamp(0.16 / px, 0.0, 1.0); vec2 r = vec2(UV.x / 0.62, below / 0.30 - 0.25), cell = floor(r), e = abs(fract(r) - 0.5) * vec2(0.62, 0.30); float there = step(0.0, r.y) * step(h1(cell + 3.0), 0.46 - 0.11 * cell.y), in_it = min(0.27 - e.x, 0.115 - e.y);
+		c = mix(c, vec3(0.215, 0.195, 0.150) * (0.6 + 0.6 * B.r), there * clear * 0.85); c = mix(c, vec3(0.004), there * clear * smoothstep(-0.5 * px, 0.5 * px, in_it));
+		float at_t = floor(UV.x / 9.0), off = length(vec2(UV.x - (at_t + 0.3 + 0.4 * h1(vec2(at_t, 5.0))) * 9.0, below - 2.3 - 0.9 * h1(vec2(at_t, 6.0)))), tunnel = step(h1(vec2(at_t, 8.0)), 0.6);
+		c = mix(c, vec3(0.215, 0.195, 0.150), tunnel * clear * smoothstep(0.46 + px, 0.46, off)); c = mix(c, vec3(0.003), tunnel * clear * smoothstep(0.36 + px, 0.36, off));
+	}
+	// the machine's teeth: grooves that run down at a slant, deep in some passes and hardly there in others, and a polished band at each pass
+	bites = smoothstep(0.40, 0.64, texture(steel, vec2(UV.x * 0.021, 0.77)).r); g = UV.x + p.y * 0.35 + 1.8 * (texture(steel, vec2(UV.x * 0.043, p.y * 0.02)).r - 0.5); fade = clamp(0.25 / px, 0.0, 1.0); float groove = abs(sin(g / 0.6)); c = mix(c, c * (0.70 + 0.45 * groove), cut * fade * bites); c = mix(c, vec3(0.30, 0.27, 0.21), cut * 0.35 * smoothstep(0.55, 0.8, B.b));
+	}
 	// the ground: black ash in drifts, pale where the wind has swept it
 	float swept = smoothstep(0.36, 0.70, 0.55 * F.r + 0.45 * texture(steel, UV * 0.043 + 0.2).r); vec3 gr = mix(soil * 1.3, ash, 0.10 + 0.80 * swept) * (0.65 + 0.70 * F.g);
-	if (COLOR.g > 0.5) { // the pattern of old fields: it runs on from one plate to the next
+	if (top > 0.5 && COLOR.g > 0.5) { // the pattern of old fields: it runs on from one plate to the next
 		vec2 r = mat2(vec2(0.978, -0.208), vec2(0.208, 0.978)) * UV, size = vec2(4.6, 3.4); r.x += 1.1 * h1(vec2(floor(r.y / 3.4), 3.0)); vec2 cell = floor(r / size), e = fract(r / size); float cutting = h1(cell + 7.0), at_x = 0.30 + 0.4 * h1(cell + 11.0), at_y = 0.30 + 0.4 * h1(cell + 13.0);
 		if (cutting < 0.75) { float side = step(at_x, e.x); e.x = side > 0.5 ? (e.x - at_x) / (1.0 - at_x) : e.x / at_x; size.x *= side > 0.5 ? 1.0 - at_x : at_x; cell += side * 0.37; } if (cutting > 0.35) { float side = step(at_y, e.y); e.y = side > 0.5 ? (e.y - at_y) / (1.0 - at_y) : e.y / at_y; size.y *= side > 0.5 ? 1.0 - at_y : at_y; cell += side * 0.19; }
 		float tone_of = h1(cell), sown = step(0.52, h1(cell + 31.0));
 		gr = mix(gr, straw * (0.50 + 0.75 * F.g) * (0.65 + 0.55 * tone_of), sown * (0.86 - 0.60 * swept)); float line = min(min(e.x, 1.0 - e.x) * size.x, min(e.y, 1.0 - e.y) * size.y), rows = 0.5 + 0.5 * sin((tone_of > 0.5 ? r.x : r.y) * 42.0); gr *= mix(1.0, (0.55 + 0.75 * tone_of) * mix(0.40, 1.0, smoothstep(0.04, 0.10 + px, line)) * mix(1.0, 0.82 + 0.30 * rows, clamp(0.05 / px, 0.0, 1.0)), 1.0 - 0.35 * swept); }
 	c = mix(c, gr, top); c = mix(c, ash * (0.45 + 0.7 * F.g), 0.75 * ledge * (0.4 + 0.6 * swept)); // ash on the ledges
 	v_albedo = c;
-	vec3 wn = n0; { float a0 = mix(1.1 * B.r + 0.6 * B.g, 1.5 * F.r + 0.7 * F.g, top), k = clamp(0.10 / px, 0.0, 1.0); vec2 s = vec2(dFdx(a0), dFdy(a0)); wn = normalize(n0 - (normalize(dFdx(v_world) + 1e-6) * s.x + normalize(dFdy(v_world) + 1e-6) * s.y) * 1.2 * k); if (cut > 0.5) wn = normalize(wn + normalize(cross(vec3(0.0, 1.0, 0.0), n0) + 1e-5) * cos(g / 0.6) * sign(sin(g / 0.6)) * 0.40 * fade); }
+	vec3 wn = n0; { float a0 = mix(1.1 * B.r + 0.6 * B.g, 1.5 * F.r + 0.7 * F.g, top), k = clamp(0.10 / px, 0.0, 1.0); vec2 s = vec2(dFdx(a0), dFdy(a0)); wn = normalize(n0 - (normalize(dFdx(v_world) + 1e-6) * s.x + normalize(dFdy(v_world) + 1e-6) * s.y) * 1.2 * k); if (cut > 0.5) wn = normalize(wn + normalize(cross(vec3(0.0, 1.0, 0.0), n0) + 1e-5) * cos(g / 0.6) * sign(sin(g / 0.6)) * 0.32 * fade * bites); }
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
-	float open = mix(0.08, 1.0, COLOR.a); v_shade = sun_at(v_world, n0);
+	float open = mix(0.08, 1.0, COLOR.a); v_shade = sun_at(v_world, n0); v_day = mix(0.62, 1.0, top);
 	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * open * clamp(1.0 + 0.6 * dot(wn, sun_dir), 0.4, 1.7);
 #ifndef NO_FIRE_LIGHT
 	v_sky += fire_on_stone(field_light(v_world.xz + wn.xz * 4.0).rgb) * 0.32 * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0);
 #endif
 	// what still glows: thin lines between two layers, deep down, broken here and there
-	float seam = (1.0 - top) * step(0.60, h1(vec2(id, 23.0))) * smoothstep(0.10, 0.42, deep) * smoothstep(0.44, 0.62, texture(steel, vec2(UV.x * 0.05, id * 0.37)).r) * (0.45 + 0.55 * cut), at = abs(f - 0.06) * 0.46, wide = max(0.028, px * 0.7);
-	vec3 hot = ember * (seam * (exp(-at * at / (wide * wide)) * clamp(0.040 / px, 0.25, 1.0) * 2.4 + exp(-at * 9.0) * 0.16) + 0.05 * (1.0 - top) * smoothstep(0.75, 1.0, deep)) * glows;
+	vec3 hot = vec3(0.0); if (top < 0.5) { float seam = step(0.60, h1(vec2(id, 23.0))) * smoothstep(0.10, 0.42, deep) * smoothstep(0.44, 0.62, texture(steel, vec2(UV.x * 0.05, id * 0.37)).r) * (0.45 + 0.55 * cut), at = abs(f - 0.06) * 0.46, wide = max(0.028, px * 0.7);
+	hot = ember * (seam * (exp(-at * at / (wide * wide)) * clamp(0.040 / px, 0.25, 1.0) * 2.4 + exp(-at * 9.0) * 0.16) + 0.05 * smoothstep(0.75, 1.0, deep) * (0.25 + 1.3 * smoothstep(0.35, 0.70, B.r))) * glows; }
 	float far_off = clamp(0.03 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42); v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0;
 	if (v_world.y < gas_y + 9.0 || far_off > 0.031) {
 		vec3 dark, lit; float cover;
@@ -99,7 +111,7 @@ void fragment() {
 void light() {
 	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
 	if (LIGHT_IS_DIRECTIONAL) {
-		vec3 c = v_albedo * (sun_colour * sun_strength * nl * ATTENUATION * v_shade + v_sky), g = mix(v_gas_dark, v_gas_lit, ATTENUATION);
+		vec3 c = v_albedo * (sun_colour * sun_strength * nl * ATTENUATION * v_shade * v_day + v_sky), g = mix(v_gas_dark, v_gas_lit, ATTENUATION);
 #ifndef NO_DOTS
 		if (v_sunk > 0.45) g = dots(g, FRAGCOORD.xy, dot_size, dot_levels);
 #endif
