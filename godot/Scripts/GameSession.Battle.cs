@@ -47,6 +47,13 @@ public sealed partial class GameSession
     /// <summary>All that he can know about it.</summary>
     public CampaignBrief BriefOf(CampaignFight fight) => Host.Battles.Brief(fight, Player);
 
+    /// <summary>How many old wrecks lie where he will fight this battle, and how many battles left them there. rule: m7-campaign-battles §The field remembers</summary>
+    public (int Count, int Battles) WrecksOf(CampaignFight fight)
+    {
+        if (fight.Force.Wrecks.IsEmpty || fight.SeenBy((int)Player).Scene.Ground?.Wrecks is not { IsEmpty: false } there) return (0, 0);
+        var kept = Game.State.Battle.Wrecks?.GetValueOrDefault(fight.Force.System); return (there.Length, Math.Max(1, kept?.Where(l => there.Any(w => w.ToString() == l.Wreck)).Select(l => l.Day).Distinct().Count() ?? 1));
+    }
+
     /// <summary>His leaders at this place, the Admiral of his ships first.</summary>
     public IReadOnlyList<CharacterRecord> LeadersAt(string system) => MyCharacters.Where(c => c.Status is not (CharacterStatus.Dead or CharacterStatus.Captured) && Host.Characters.LocationOf(c) == system).OrderByDescending(Host.Characters.EffectiveLeadership).ThenBy(c => c.Id).ToList();
     /// <summary>Who leads the two fleets that meet, by the name the player reads; empty: nobody. It is the Admiral whose skill the battle counts, also when more than one is there. rule: m7-space-battle §28.1, 79-the-admiral-has-a-face 1</summary>

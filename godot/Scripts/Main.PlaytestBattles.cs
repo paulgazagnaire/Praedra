@@ -45,11 +45,17 @@ public partial class Main
 
         // two battles on one day, the bigger one first
         Meet(free[0], "Mandate,Writ", "Rake,Wasp"); Meet(free[1], "Mandate,Warrant,Writ", "Rake,Wasp");
+        // an earlier battle left its wrecks at the first one. rule: m7-campaign-battles §The field remembers
+        Gs.S.Game.State.Battle.Wrecks = new(StringComparer.Ordinal) { [free[1]] = new[] { "Mandate:80:-190:240:-144", "Ark:-60:220:100:80", "Rake:300:150:30:47", "Warrant:-300:-100:300:-89" }.Select(w => new LeftWreck(day, w)).ToList() };
         Gs.PlayDay();
         GD.Print("  card: " + Card().Replace("\n", " / "));
         Expect(Gs.BattleOpen && Gs.S.Game.Day == day && !Gs.ReportVisible, "the day stops before its battles");
         Expect(Card().Contains($"Battle at {free[1]}") && Card().Contains("Enemy: 2 ships") && Card().Contains("You: 3 ships") && Card().Contains("1 more today."), "the card says where, who, and that there is one more");
         Expect(Gs.Has("Fight") && Gs.Has("Your Admiral") && Gs.Has("Leave"), "Fight, Your Admiral, Leave");
+        var met = Gs.S.Battles[0].SeenBy((int)Side.Hand); int lie = met.Scene.Ground!.Wrecks.Length;
+        Expect(lie > 0 && Card().Contains(SpaceChart.Lying(lie)) && Card().Contains("of an earlier battle"), "the card says that old wrecks lie there: " + SpaceChart.Lying(lie));
+        var pieces = SpaceChart.Hulks(met.Scene, met.Data); bool In(Circle c) => pieces.Any(p => { var d = new Vector2(c.X, c.Y) / 1000 - p.At; float turn = Mathf.DegToRad(p.Nose); var bow = new Vector2(MathF.Sin(turn), MathF.Cos(turn)); return Math.Abs(d.Dot(bow)) <= p.Length / 2 && Math.Abs(d.Cross(bow)) < 2; });
+        Expect(pieces.Length == lie * 2 && met.Scene.Rocks.Where(r => r.Size == "wreck").All(r => r.Circles.All(In)), "and the chart shows them where the rules have them");
         Gs.StepOne();
         Expect(Gs.BattleOpen && Gs.S.Game.Day == day, "one day (N) waits for the answer");
 
@@ -71,7 +77,7 @@ public partial class Main
         Expect(!File.Exists(file), "its file is gone when it is decided");
 
         // the second one
-        GD.Print("  card: " + Card().Replace("\n", " / "));
+        GD.Print("  card: " + Card().Replace("\n", " / ")); Expect(!Card().Contains("earlier battle"), "no word of wrecks where there are none");
         Expect(Gs.BattleOpen && Card().Contains($"Battle at {free[0]}") && (Card().Contains($"{free[1]}: you won.") || Card().Contains($"{free[1]}: they won.") || Card().Contains($"{free[1]}: neither side won.")), "the next card says what came of the one before");
         Continue();
         Expect(Gs.BattleOpen && Gs.S.Battles.Count == 1 && Card().Contains($"Battle at {free[0]}"), "after Continue only the second one is left");

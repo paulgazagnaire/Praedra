@@ -196,7 +196,7 @@ public partial class Main : Control
     /// <summary>That battle as he is going to see it: the page before it tells no more than the card on the map.</summary>
     static Battle.Space.SpaceCommand CampaignBattle(GameSession s, Praedra.Core.SpaceBattle.CampaignFight fight, Praedra.Core.SpaceBattle.SpaceRecord left)
     {
-        var battle = new Battle.Space.SpaceCommand { Setup = "campaign " + fight.Force.System, Campaign = fight, Written = s.RecordOf(fight), Resumes = left, Choice = Battle.Space.SpaceCommand.Page(fight, (int)s.Player, s.Host.Battles.Params.SpaceGrade, s.AdmiralsOf(fight)) };
+        var battle = new Battle.Space.SpaceCommand { Setup = "campaign " + fight.Force.System, Campaign = fight, OldBattles = s.WrecksOf(fight).Battles, Written = s.RecordOf(fight), Resumes = left, Choice = Battle.Space.SpaceCommand.Page(fight, (int)s.Player, s.Host.Battles.Params.SpaceGrade, s.AdmiralsOf(fight)) };
         if (s.BriefOf(fight) is { Blind: true } brief) battle.Scouted = new Praedra.Core.SpaceBattle.SpaceFleet(brief.Theirs.Take(Praedra.Core.SpaceBattle.SpaceFleet.MostShips).Select(u => new Praedra.Core.SpaceBattle.FleetShip(u.Class.Name)).ToImmutableArray()); // the page tells no more than the card
         return battle;
     }
