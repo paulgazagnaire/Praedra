@@ -35,7 +35,7 @@ public sealed partial class SpaceLog
     public static float Nose(int heading) => heading / 1e6f - Lies;
 
     /// <summary>The field and everybody who will be there. The ships' models have to be made ready before anybody is seen; the rows say who is in sight.</summary>
-    public static SpaceLog Start(Rules.SpaceScene scene, Rules.SpaceData data, Rules.SpaceView first, SpaceScreen screen)
+    public static SpaceLog Start(Rules.SpaceScene scene, Rules.SpaceData data, Rules.SpaceView first, SpaceScreen screen, int own = 0 /* the blue side, where the view belongs to nobody */)
     {
         Lies = scene.Ground?.Turn ?? 0; if (scene.Ground is { Mirrored: true }) throw new NotSupportedException($"'{scene.Name}' is mirrored, and no picture can show that: its ships' left side would be their right one.");
         var log = new SpaceLog { Radius = scene.RadiusMm / 1000f, Live = true, SlugRate = screen.CiwsSlugsPerSecond, Map = SpaceMap.All.Any(m => m.Id == scene.Name) ? scene.Name : SpaceMap.First, Wide = scene.RadiusMm > 9000000 }; static Circle Round(Rules.Circle c) => Place(c.X, c.Y) is var p ? new(new Vector2(p.X, p.Z), c.R / 1000f) : default;
@@ -47,10 +47,10 @@ public sealed partial class SpaceLog
         foreach (var g in scene.Gas) log.Gas.Add(g.Circles.Select(Round).ToArray());
         log.Ships = scene.Ships.Select((s, i) =>
         {
-            var c = data[s.Class]; var ship = new Ship(i, c.Name, c.Side == (first.Side ?? 0), c.LengthMm / 1000f, c.WidthMm / 1000f, c.TopSpeed / 1e5f) { Armoured = c.Armoured, Hull = c.HullMilli / 1000f, Shield = c.ShieldMilli / 1000f };
+            var c = data[s.Class]; var ship = new Ship(i, c.Name, c.Side == (first.Side ?? own), c.LengthMm / 1000f, c.WidthMm / 1000f, c.TopSpeed / 1e5f) { Armoured = c.Armoured, Hull = c.HullMilli / 1000f, Shield = c.ShieldMilli / 1000f };
             foreach (var t in c.Turrets) ship.Turrets[t.Id] = (t.AlongMm / 1000f, t.AcrossMm / 1000f, t.On.ToString().Equals("belly", StringComparison.OrdinalIgnoreCase)); return ship;
         }).ToArray();
-        log.Crafts = scene.AllSquadrons.Select((q, i) => { var c = data[q.Class]; return new Ship(log.Ships.Length + i, c.Name, c.Side == (first.Side ?? 0), c.LengthMm / 1000f, c.WidthMm / 1000f, c.TopSpeed / 1e5f) { Hull = c.HullMilli / 1000f, Shield = c.ShieldMilli / 1000f, Carrier = q.Carrier }; }).ToArray();
+        log.Crafts = scene.AllSquadrons.Select((q, i) => { var c = data[q.Class]; return new Ship(log.Ships.Length + i, c.Name, c.Side == (first.Side ?? own), c.LengthMm / 1000f, c.WidthMm / 1000f, c.TopSpeed / 1e5f) { Hull = c.HullMilli / 1000f, Shield = c.ShieldMilli / 1000f, Carrier = q.Carrier }; }).ToArray();
         log.Rows = log.Units.Select(_ => new List<Row>()).ToArray(); log._gone = new int[log.Units.Length]; log.Add(first, []); return log;
     }
 

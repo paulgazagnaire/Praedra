@@ -209,6 +209,11 @@ public class OldWreckTests
         Assert.Null(record.PartsAt);
         Assert.Equal(b.Scene.RockCircles.AsEnumerable(), again.Scene.RockCircles);
         Assert.Equal((b.Tick, b.StateHash()), (again.Tick, again.StateHash()));
+        // m7-campaign-battles CB54: and for the one who only looks on, who takes every step by themselves
+        var watched = record.Begin(Design, Real); var tell = record.Teller();
+        Assert.Equal(b.Scene.Ground.Wrecks.AsEnumerable(), watched.Scene.Ground!.Wrecks);
+        while (watched.Tick < b.Tick && watched.Result == null) { tell(watched); watched.Step(); }
+        Assert.Equal((b.Tick, b.StateHash()), (watched.Tick, watched.StateHash()));
         Assert.DoesNotContain(Fought(Battle(Place("rings")), 9, 10).Record.Lines(), l => l.StartsWith("wrecks", StringComparison.Ordinal));
     }
 }

@@ -149,6 +149,27 @@ public sealed class NewBattle
         return n;
     }
 
+    /// <summary>A squadron of the planet: it never had a carrier in this battle. rule: m4-battle-new §10.</summary>
+    private static bool Based(NU u) => !u.Capital && !u.HadCarrier;
+    /// <summary>Has the side a based squadron that is still there to fight (not one that jumps away)? Always false with BasedSquadronsFight off. rule: m4-battle-new §11.6.</summary>
+    private bool BasedStand(Side s)
+    {
+        if (!_np.BasedSquadronsFight) return false;
+        foreach (var u in _u) if (u.Side == s && Based(u) && OwnStrength(u)) return true;
+        return false;
+    }
+    /// <summary>
+    /// The side is still in the battle: a live ship (jumping ones too), or with BasedSquadronsFight a live based squadron (one that jumps on its own
+    /// too, so it gets away before the battle ends). rule: m4-battle-new §11.5, §11.6.
+    /// </summary>
+    private bool InBattle(Side s)
+    {
+        if (ShipsLive(s) > 0) return true;
+        if (!_np.BasedSquadronsFight) return false;
+        foreach (var u in _u) if (u.Side == s && Based(u) && LiveTarget(u)) return true;
+        return false;
+    }
+
     private int Craft(NU u) => u.Hull <= 0 ? 0 : (int)Math.Ceiling(u.Hull / _np.CraftHull);
 
     private Combatant Cmb(NU u) => new()
@@ -161,11 +182,14 @@ public sealed class NewBattle
         ? u.C.Hyperdrive > 0 && ClassicRates.HyperdriveComponents(u.B.Class) - u.B.Hits[ObjectRegistry.HyperdriveCounter] > 0
         : u.C.Hyperdrive > 0;
 
-    /// <summary>The test CanRetreat: null = can; else the first failing reason (checked in the order gravity well, hyperdrive, destination). rule: m4-battle-new §11.2; m4-retreat-damage-repair §1.</summary>
-    private RetreatRefusal? CanRetreat(Side side, bool elusiveOnly = false)
+    /// <summary>
+    /// The test CanRetreat: null = can; else the first failing reason (checked in the order gravity well, hyperdrive, destination). rule: m4-battle-new §11.2; m4-retreat-damage-repair §1.
+    /// <paramref name="basedStay"/>: the based squadrons stay, so their drives do not count. rule: m4-battle-new §11.6.
+    /// </summary>
+    private RetreatRefusal? CanRetreat(Side side, bool elusiveOnly = false, bool basedStay = false)
     {
         if (_u.Any(u => u.Side == Other(side) && AliveShip(u) && u.B.Class.GravityWellProjector > 0)) return RetreatRefusal.GravityWell;
-        bool able = _u.Any(u => u.Side == side && (!elusiveOnly || u.B.Elusive) && (u.State == St.Active || u.State == St.Hangar) && HyperdriveOk(u)
+        bool able = _u.Any(u => u.Side == side && (!elusiveOnly || u.B.Elusive) && !(basedStay && Based(u)) && (u.State == St.Active || u.State == St.Hangar) && HyperdriveOk(u)
                                 && (u.Capital || u.C.Hyperdrive > 0));
         if (!able) return RetreatRefusal.NoHyperdrive;
         if (!_hasDestination[I(side)]) return RetreatRefusal.NoDestination;
@@ -271,13 +295,13 @@ public sealed class NewBattle
         // rule: m4-battle-classic §1.3 (alert), shared: a side set to Retreat leaves at second 0 if it can; when both are set, only the Collective goes
         foreach (var side in sides)
         {
-            if (_alert[I(side)] != OnContactMode.Retreat || ShipsLive(side) == 0 || ShipsLive(Other(side)) == 0 || _decided[I(Other(side))]) continue;
+            if (_alert[I(side)] != OnContactMode.Retreat || !InBattle(side) || !InBattle(Other(side)) || _decided[I(Other(side))]) continue;
             if (CanRetreat(side) is { } r) Refuse(side, r); else ExecuteRetreat(side);
         }
         // rule: m4-battle-classic §1.3 (per fleet, Paul 2026-11-21): a fighting side's Elusive units leave at second 0 on their own if they can; the rest fights
         foreach (var side in sides)
         {
-            if (_decided[I(side)] || !_u.Any(u => u.Side == side && u.B.Elusive && (u.State == St.Active || u.State == St.Hangar)) || ShipsLive(Other(side)) == 0) continue; // squadrons too, with no Elusive ship (QA round 201 note 2)
+            if (_decided[I(side)] || !_u.Any(u => u.Side == side && u.B.Elusive && (u.State == St.Active || u.State == St.Hangar)) || !InBattle(Other(side))) continue; // squadrons too, with no Elusive ship (QA round 201 note 2)
             if (CanRetreat(side, elusiveOnly: true) is { } r) Refuse(side, r, elusiveOnly: true); else ExecuteRetreat(side, elusiveOnly: true);
         }
     }
@@ -813,17 +837,19 @@ public sealed class NewBattle
         double[] str = new double[2];
         foreach (var s in Sides) str[I(s)] = Strength(s);
 
-        // morale retreat. rule: m4-battle-new §11.2 (ratio only when the enemy has strength; own = 0 against enemy > 0 retreats)
+        // morale retreat. rule: m4-battle-new §11.2 (ratio only when the enemy has strength; own = 0 against enemy > 0 retreats); §11.6: it is the ships that
+        // run. The squadrons of the planet stay and fight on, and with no ship beside them they never run
         foreach (var s in Sides)
         {
             if (_decided[I(s)] || ShipsLive(s) == 0) continue;
             double own = str[I(s)], enemy = str[I(Other(s))];
             if (!(enemy > 0 && own / enemy < _np.RetreatThreshold)) continue;
-            if (CanRetreat(s) is { } r) { Refuse(s, r); continue; }
-            ExecuteRetreat(s);
+            if (CanRetreat(s, basedStay: _np.BasedSquadronsFight) is { } r) { Refuse(s, r); continue; }
+            ExecuteRetreat(s, basedStay: _np.BasedSquadronsFight);
         }
 
-        // stalemate. rule: m4-battle-new §11.4
+        // stalemate. rule: m4-battle-new §11.4; §11.6: at equal strength (neither can hurt the other) the side with based squadrons holds its planet and only
+        // the other one is flagged; based squadrons left behind by their ships are flagged like a side that has not retreated yet
         for (int s = 0; s < 2; s++)
         {
             double rounded = Math.Floor(str[s] / _np.StalemateRounding + 0.5) * _np.StalemateRounding;
@@ -832,13 +858,16 @@ public sealed class NewBattle
         if ((t - lowT[0] >= _np.StalemateSeconds && t - lowT[1] >= _np.StalemateSeconds) || t >= _np.TickCap)
         {
             var flagged = new List<Side>();
-            if (str[I(Side.Collective)] <= str[I(Side.Hand)]) flagged.Add(Side.Collective);
-            if (str[I(Side.Hand)] <= str[I(Side.Collective)]) flagged.Add(Side.Hand);
-            var can = flagged.Select(s => _decided[I(s)] ? (RetreatRefusal?)RetreatRefusal.NoDestination : CanRetreat(s)).ToList();
+            bool basedC = BasedStand(Side.Collective), basedH = BasedStand(Side.Hand);
+            double strC = str[I(Side.Collective)], strH = str[I(Side.Hand)];
+            if (strC < strH || (strC == strH && !(basedC && !basedH))) flagged.Add(Side.Collective);
+            if (strH < strC || (strC == strH && !(basedH && !basedC))) flagged.Add(Side.Hand);
+            bool Done(Side s) => _decided[I(s)] && !(s == Side.Collective ? basedC : basedH);
+            var can = flagged.Select(s => Done(s) ? (RetreatRefusal?)RetreatRefusal.NoDestination : CanRetreat(s)).ToList();
             for (int k = 0; k < flagged.Count; k++)
             {
                 var s = flagged[k];
-                if (_decided[I(s)] || ShipsLive(s) == 0) continue;
+                if (Done(s) || !InBattle(s)) continue;
                 if (can[k] is { } r)
                 {
                     Refuse(s, r);
@@ -849,8 +878,8 @@ public sealed class NewBattle
             }
         }
 
-        // end: a side has no live ships (none on the field, none jumping). Squadrons without ships count for nothing. rule: m4-battle-new §11.5
-        return ShipsLive(Side.Collective) == 0 || ShipsLive(Side.Hand) == 0;
+        // end: a side has no live ships (none on the field, none jumping) and no based squadron. Carried squadrons without ships count for nothing. rule: m4-battle-new §11.5, §11.6
+        return !InBattle(Side.Collective) || !InBattle(Side.Hand);
     }
 
     private void Leave(NU u)
@@ -864,8 +893,9 @@ public sealed class NewBattle
     /// riding a leaving ship go with it, one with a hyperdrive jumps alone, the rest take a free berth on a leaving ship (fighter_capacity minus the
     /// squadrons already aboard) in id order, else are destroyed. rule: m4-battle-new §11.3; m4-retreat-damage-repair §2.
     /// <paramref name="elusiveOnly"/>: the same for the side's Elusive units only; the side is not decided and fights on. rule: m4-battle-classic §1.3.
+    /// <paramref name="basedStay"/>: only the ships and what they carry leave; the squadrons of the planet stay and fight on. rule: m4-battle-new §11.6.
     /// </summary>
-    private void ExecuteRetreat(Side side, bool elusiveOnly = false)
+    private void ExecuteRetreat(Side side, bool elusiveOnly = false, bool basedStay = false)
     {
         if (!elusiveOnly) _decided[I(side)] = true;
         var leaving = new List<NU>();
@@ -881,7 +911,7 @@ public sealed class NewBattle
             free[c.Id] = c.C.FighterSquadrons - _u.Count(q => !q.Capital && q.Side == side && q.Carrier == c && q.State != St.Dead && q.State != St.Left);
         foreach (var q in _u)
         {
-            if (q.Side != side || q.Capital || !(q.State == St.Hangar || q.State == St.Active) || (elusiveOnly && !q.B.Elusive)) continue;
+            if (q.Side != side || q.Capital || !(q.State == St.Hangar || q.State == St.Active) || (elusiveOnly && !q.B.Elusive) || (basedStay && Based(q))) continue;
             if (q.Carrier != null && q.Carrier.State == St.Jumping) { q.State = St.Leaving; continue; } // keeps its own berth
             if (q.Carrier != null && q.Carrier.HeldBy != null) continue; // stays with its held carrier (DEFAULT). rule: m4-retreat-damage-repair §6
             if (q.C.Hyperdrive > 0)
@@ -904,7 +934,8 @@ public sealed class NewBattle
 
     /// <summary>
     /// At the end, squadrons still in the battle: a side with ships keeps each squadron of at least 6 craft (docked on its carrier if alive, else on
-    /// the lowest-id friendly carrier with a free berth, else lost; based squadrons stay based); a side with no ships loses them. rule: m4-battle-new §10.
+    /// the lowest-id friendly carrier with a free berth, else lost; based squadrons stay based); a side with no ships loses those that came with a
+    /// carrier, and with BasedSquadronsFight off the based ones too. rule: m4-battle-new §10, §11.6.
     /// </summary>
     private void FinishSquadrons()
     {
@@ -912,7 +943,8 @@ public sealed class NewBattle
         {
             bool hasShips = ShipsLive(s) > 0;
             var squads = _u.Where(q => q.Side == s && !q.Capital && (q.State == St.Active || q.State == St.Hangar)).ToList();
-            if (!hasShips) { foreach (var q in squads) Kill(q, UnitLossReason.NoBerth); continue; }
+            if (!hasShips) foreach (var q in squads) if (!(_np.BasedSquadronsFight && Based(q))) Kill(q, UnitLossReason.NoBerth);
+            squads.RemoveAll(q => q.State == St.Dead);
             var carriers = _u.Where(c => c.Side == s && AliveShip(c) && c.C.FighterSquadrons > 0).ToList();
             var free = new Dictionary<int, int>(); // lookup only
             foreach (var c in carriers)
@@ -931,7 +963,7 @@ public sealed class NewBattle
     private ClassicBattleResult Finish()
     {
         foreach (var u in _u) { u.B.Hull = u.Hull; u.B.Shield = u.Shield; }
-        bool aliveA = ShipsLive(Side.Collective) > 0, aliveE = ShipsLive(Side.Hand) > 0;
+        bool aliveA = InBattle(Side.Collective), aliveE = InBattle(Side.Hand); // a based squadron that lives holds the field. rule: m4-battle-new §11.6
         bool retA = _u.Any(u => u.Side == Side.Collective && u.B.Left), retE = _u.Any(u => u.Side == Side.Hand && u.B.Left);
         BattleOutcome Outcome(bool alive, bool otherAlive, bool retreated) =>
             alive && !otherAlive ? BattleOutcome.Victorious

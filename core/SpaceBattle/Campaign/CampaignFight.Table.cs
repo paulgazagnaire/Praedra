@@ -15,7 +15,7 @@ public sealed partial class CampaignFight
     {
         var gone = Scene.HotSide >= 0 ? Enumerable.Range(0, _ships.Length).Where(i => (int)_ships[i].Side == Scene.HotSide) : Leaving(0).Union(Leaving(1));
         var leaves = gone.ToImmutableSortedSet(); var t = TableBattle.Fight(Scene, Data, Dice, leaves);
-        return Outcome(t.Seconds, t.Winner < 0, i => new Ended(t.Ships[i].Class, t.Ships[i].Fate, t.Ships[i].Hull, t.Ships[i].Hits, t.Ships[i].GoneAt, leaves.Contains(i)), i => t.SquadronsGone[i]);
+        return Outcome(t.Seconds, t.Winner < 0, i => new Ended(t.Ships[i].Class, t.Ships[i].Fate, t.Ships[i].Hull, t.Ships[i].Hits, t.Ships[i].GoneAt, leaves.Contains(i)), i => t.SquadronsGone[i], Enumerable.Empty<string>()); // the table has no field, so nothing lies there afterwards. rule: m7-campaign-battles §The field remembers
     }
 
     /// <summary>Squadrons against a ship without cover are always fought: the table does not know that rule, and there is little to compute.</summary>

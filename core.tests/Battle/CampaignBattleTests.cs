@@ -652,4 +652,61 @@ public class CampaignBattleTests
         Assert.Equal((true, 2), (seen.Blind, seen.Theirs.Count));
         Assert.Equal(host.Game.Day - 1, seen.SeenDay); // the battle was yesterday's, and its morning's picture was a day's work old
     }
+
+    // m7-campaign-battles CB21: the big ships that die at a system lie there in the next battle at that system and nowhere else, for 200 days; a game without any is saved as it always was
+    [Fact]
+    public void CB21_TheFieldRemembers()
+    {
+        (BattleWorld World, List<CampaignFight> Fights) Fought(int days)
+        {
+            var w = new BattleWorld(new BattleParams { Ruleset = BattleRuleset.Space, WreckDays = days, SpaceTable = SpaceTableUse.Never }, 1); // all of them flown: the sand table has no field to remember
+            var fights = new List<CampaignFight>(); w.Battles.SpaceFighter = f => { fights.Add(f); return f.Fight(AdmiralGrade.Normal); };
+            w.Fleets.SetOwner("B", Side.Hand); w.Fleets.SetOwner("C", Side.Collective);
+            Assert.DoesNotContain("Wrecks", GameSave.Save(w.Game));
+            // until a ship dies in the field; one that is given up there with a dead jump drive leaves no wreck
+            for (int k = 0; k < 8 && !w.Events<UnitDestroyed>().Any(u => u.Reason == UnitLossReason.Combat); k++) { w.Fleet(Side.Hand, "B", "Mandate", 2); w.Fleet(Side.Collective, "B", "Grudge", 3); w.Run(); }
+            return (w, fights);
+        }
+        var (w, fights) = Fought(200); int day = w.Game.Day - 1;
+        Assert.Empty(fights[0].Scene.Ground!.Wrecks);
+        var left = Assert.Single(w.Game.State.Battle.Wrecks!); Assert.Equal("B", left.Key);
+        Assert.All(left.Value, l => Assert.Equal(day, l.Day));
+        Assert.Equal(w.Events<UnitDestroyed>().Count(u => u.Day == w.Game.Day && u.Reason == UnitLossReason.Combat), left.Value.Count);
+
+        // the next battle there has it, another system has not; it is in the save, and the loaded game plays the same
+        var twin = GameSave.Load(GameSave.Save(w.Game));
+        Assert.Equal(left.Value, twin.State.Battle.Wrecks!["B"]); Assert.Equal(GameSave.StateHash(w.Game), GameSave.StateHash(twin));
+        w.Fleet(Side.Collective, "B", "Wasp", 2); w.Fleet(Side.Collective, "C", "Rake", 1); w.Fleet(Side.Hand, "C", "Writ", 1);
+        int before = fights.Count; w.Run();
+        CampaignFight At(string system) => fights.Skip(before).Single(f => f.Ships.Any(u => u.Class.Name == (system == "B" ? "Wasp" : "Rake")));
+        var lying = At("B").Scene.Ground!.Wrecks.Select(o => o.ToString()).ToList();
+        Assert.NotEmpty(lying); Assert.All(lying, o => Assert.Contains(left.Value, l => l.Wreck == o));
+        Assert.Equal(lying.Count, At("B").Scene.Rocks.Count(r => r.Size == "wreck"));
+        Assert.Empty(At("C").Scene.Ground!.Wrecks);
+
+        // switched off nothing is kept
+        Assert.Null(Fought(0).World.Game.State.Battle.Wrecks);
+    }
+
+    // m7-campaign-battles CB22: after so many days it is gone, for the battle and from the save; the newest battle comes first, and twelve are kept
+    [Fact]
+    public void CB22_AndForgets()
+    {
+        var w = new BattleWorld(new BattleParams { Ruleset = BattleRuleset.Space, WreckDays = 5, SpaceTable = SpaceTableUse.Never }, 1);
+        var seen = new List<int>();
+        w.Battles.SpaceFighter = f => { seen.Add(f.Scene.Ground!.Wrecks.Length); return f.Fight(AdmiralGrade.Normal); };
+        w.Fleets.SetOwner("B", Side.Hand); w.Fleet(Side.Hand, "B", "Mandate", 1);
+        string[] old = Enumerable.Range(0, 12).Select(i => new OldWreck("Rake", -550 + 100 * i, 620, 0, 47).ToString()).ToArray();
+        w.Game.State.Battle.Wrecks = new(StringComparer.Ordinal) { ["B"] = old.Select((o, i) => new LeftWreck(i < 2 ? 0 : -3, o)).ToList(), ["D"] = new() { new LeftWreck(-4, old[0]) } };
+        w.Fleet(Side.Collective, "B", "Wasp", 1); w.Run(); // day 0: all of them still count, six lie there at most; D's is a day younger than too old
+        Assert.InRange(Assert.Single(seen), 1, 6);
+        Assert.Equal(12, w.Game.State.Battle.Wrecks!["B"].Count); Assert.True(w.Game.State.Battle.Wrecks.ContainsKey("D"));
+        w.Run(2);
+        w.Fleet(Side.Collective, "B", "Wasp", 1); w.Run(); // day 3: only the two of day 0 are left at B, nothing at D
+        Assert.Equal(old.Take(2), w.Game.State.Battle.Wrecks!["B"].Select(l => l.Wreck)); Assert.False(w.Game.State.Battle.Wrecks.ContainsKey("D"));
+        w.Run(4);
+        w.Fleet(Side.Collective, "B", "Wasp", 1); w.Run();
+        Assert.Equal(0, seen[^1]); Assert.Null(w.Game.State.Battle.Wrecks);
+        Assert.DoesNotContain("Wrecks", GameSave.Save(w.Game));
+    }
 }

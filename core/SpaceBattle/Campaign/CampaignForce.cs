@@ -22,6 +22,8 @@ public sealed record CampaignForce(string System, ulong Seed, IReadOnlyList<Batt
     public ImmutableArray<bool> Leaves { get; init; } = ImmutableArray.Create(false, false);
     /// <summary>Of the best Admiral of this side, -1 = it has none. rule: m7-space-battle §28.1</summary>
     public ImmutableArray<int> Leadership { get; init; } = ImmutableArray.Create(-1, -1);
+    /// <summary>The big ships that earlier battles left at this system, the newest battle first; the battle takes those that fit. rule: m7-campaign-battles §The field remembers</summary>
+    public ImmutableArray<OldWreck> Wrecks { get; init; } = ImmutableArray<OldWreck>.Empty;
 
     /// <summary>
     /// One number for who met and in what state: ids, sides, classes, hull, hits and carriers, in the order of the campaign. The seed is not in it: whoever fought them, they are lost or not.
@@ -56,6 +58,9 @@ public sealed record UnitAfter(int Unit, int Hull, ValueList<int> Hits, bool Lef
 /// <summary>The outcome of one battle: all that the day needs of it, whoever fought it. rule: m7-campaign-battles §What comes out</summary>
 public sealed record CampaignOutcome(int Seconds, ValueList<UnitAfter> Units)
 {
+    /// <summary>The big ships that this battle leaves at the system, each as <see cref="OldWreck.ToString"/> writes it. rule: m7-campaign-battles §The field remembers</summary>
+    public ValueList<string> Wrecks { get; init; } = new(Array.Empty<string>());
+
     /// <summary>
     /// Can this have come of a battle between them? Everybody is in it once; nobody has more hull than before; a squadron is aboard a ship of its side that lives and went the same way, with a berth
     /// for it, or lands where it may. An outcome that somebody else worked out is looked at before it is taken. rule: m7-campaign-battles §How the day waits
@@ -74,6 +79,15 @@ public sealed record CampaignOutcome(int Seconds, ValueList<UnitAfter> Units)
             if (ship == null || ship.Side != u.Side || after[ship.ObjectId] is not { Loss: null } on || on.Left != a.Left) return false;
         }
         return true;
+    }
+
+    /// <summary>Are these wrecks some that such a battle leaves? No more of a class than ships of it were destroyed, big ones, and inside the field. rule: m7-campaign-battles §The field remembers</summary>
+    public bool Leaves(CampaignForce force, SpaceData data)
+    {
+        var left = Wrecks.Items.Select(OldWreck.TryParse).ToList();
+        var lost = Units.Items.Where(a => a.Loss != null).Select(a => a.Unit).ToHashSet(); // membership test only
+        return left.All(w => w is { X: >= -1000 and <= 1000, Y: >= -1000 and <= 1000 } o && data.Has(o.Class) && data[o.Class].Size != SizeClass.Small
+            && left.Count(l => l?.Class == o.Class) <= force.Units.Count(u => u.IsCapital && u.Class.Name == o.Class && lost.Contains(u.ObjectId)));
     }
 
     /// <summary>Writes it into the units and gives the steps that the day goes through, the same as those of the other two rulesets.</summary>

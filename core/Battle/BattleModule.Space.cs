@@ -134,6 +134,9 @@ public sealed partial class BattleModule
             .Concat(fleets.SelectMany(f => f.Squadrons).Select(id => E.Objects[id].Class));
     }
 
+    /// <summary>The numbers the battles in free flight are fought with.</summary>
+    public SpaceData SpaceRules => Places.Data;
+
     /// <summary>
     /// Somebody is there on both sides; is it something for a battle day? Ships on both sides; or a harvester without a guard and a warship; or squadrons without a ship and enemies that nobody covers against them.
     /// A harvester alone cannot do anything, a troop ship cannot do anything to it, and squadrons cannot do anything to a warship: then nothing happens. rule: m7-campaign-battles §What is a battle, §The harvester
@@ -148,13 +151,15 @@ public sealed partial class BattleModule
         var meeting = Meeting(force, stood, hasRefuge, alert);
         if (_fought.TryGetValue(force.System, out var fought))
         {
-            string? why = fought.Mark != meeting.Mark ? BattleRefused.OtherForces : fought.Outcome.Fits(meeting) ? null : BattleRefused.Impossible;
-            if (why == null) { _fought.Remove(force.System); return fought.Outcome.Write(meeting); }
+            string? why = fought.Mark != meeting.Mark ? BattleRefused.OtherForces : fought.Outcome.Fits(meeting) && fought.Outcome.Leaves(meeting, Places.Data) ? null : BattleRefused.Impossible;
+            if (why == null) { _fought.Remove(force.System); Remember(force.System, fought.Outcome.Wrecks.Items); return fought.Outcome.Write(meeting); }
             Refuse(ctx, force.System, why);
         }
         if (CampaignFight.Unguarded(meeting, Places.Data) is { } lost) return lost.Write(meeting);
         var fight = CampaignFight.Of(meeting, Places);
-        return (fight.IsForTable(Params.SpaceTable) ? fight.AtOnce() : fight.Outcome(SpaceFighter(fight))).Write(meeting);
+        var outcome = fight.IsForTable(Params.SpaceTable) ? fight.AtOnce() : fight.Outcome(SpaceFighter(fight));
+        Remember(force.System, outcome.Wrecks.Items);
+        return outcome.Write(meeting);
     }
 
     /// <summary>
@@ -173,6 +178,25 @@ public sealed partial class BattleModule
             Trapped = ImmutableArray.Create(!hasRefuge[0], !hasRefuge[1]),
             Leaves = ImmutableArray.Create(alert[0] == OnContactMode.Retreat, alert[1] == OnContactMode.Retreat),
             Leadership = Sides.OrderBy(s => (int)s).Select(s => force.Fleets.Where(State.Fleets.ContainsKey).Select(f => State.Fleets[f]).Where(f => f.Side == s).Select(AdmiralLeadership).DefaultIfEmpty(0).Max() is > 0 and var l ? l : -1).ToImmutableArray(),
+            Wrecks = LyingAt(sys),
         };
+    }
+
+    // ---- the field remembers. rule: m7-campaign-battles §The field remembers
+
+    private const int WrecksKept = 12; // of one system: twice as many as can lie there. DEFAULT
+    private bool Lies(LeftWreck w) => _game.Day - w.Day < Params.WreckDays;
+
+    private ImmutableArray<OldWreck> LyingAt(string system) =>
+        B.Wrecks != null && B.Wrecks.TryGetValue(system, out var left) ? left.Where(Lies).Select(w => OldWreck.Parse(w.Wreck)).ToImmutableArray() : ImmutableArray<OldWreck>.Empty;
+
+    /// <summary>The wrecks of today's battle come before the older ones of that system; whatever has lain long enough is gone, everywhere.</summary>
+    private void Remember(string system, IReadOnlyList<string> wrecks)
+    {
+        if (B.Wrecks == null && (wrecks.Count == 0 || Params.WreckDays <= 0)) return;
+        var all = new SortedDictionary<string, List<LeftWreck>>(B.Wrecks ?? new(), StringComparer.Ordinal);
+        all[system] = wrecks.Select(w => new LeftWreck(_game.Day, w)).Concat(all.TryGetValue(system, out var older) ? older : new()).Take(WrecksKept).ToList();
+        var lying = all.Select(s => (s.Key, Left: s.Value.Where(Lies).ToList())).Where(s => s.Left.Count > 0).ToList();
+        B.Wrecks = lying.Count == 0 ? null : new(lying.ToDictionary(s => s.Key, s => s.Left), StringComparer.Ordinal);
     }
 }

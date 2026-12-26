@@ -567,7 +567,7 @@ public sealed partial class GameSession
         if (draft.Retreats.Count > 0) detail += "\n\n" + string.Join("\n", draft.Retreats) + ".";
         string line = $"Battle at {r.System}: {(youWon ? "you won" : youLost ? "you lost" : verdict.TrimEnd('.').ToLowerInvariant())}. " +
                       $"Collective losses {r.CollectiveLosses}, Hand losses {r.HandLosses}. (click for the report)";
-        var m = new Message(e.Day, line, r.System, MsgKind.Battle, $"Battle at {r.System}", detail);
+        var m = new Message(e.Day, line, r.System, MsgKind.Battle, $"Battle at {r.System}", detail) { Watch = _records.GetValueOrDefault(r.System) };
         if (o.PauseReason != "destroyed" && !_seen.Contains(r.System)) { o.Popup = m; o.PauseReason = "battle"; } // QA-98: a harvest the same day keeps the popup
         return m;
     }

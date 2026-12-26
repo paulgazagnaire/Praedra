@@ -201,24 +201,11 @@ public sealed class SpaceRecord
     /// </summary>
     public SpaceBattle Again(string designDir, SpaceData data, bool log = false, bool events = false, Action<SpaceBattle>? stepped = null)
     {
-        var b = Begin(designDir, data, log, events);
-        var shown = new Dictionary<int, SpacePreview?>(); // by number; only ever asked for one
+        var b = Begin(designDir, data, log, events); var tell = Teller();
         PartsAt = Fits(data) ? null : 0;
         var lines = Lines();
-        void StepTo(int tick) { while (b.Tick < tick && b.Result == null) { b.Step(); stepped?.Invoke(b); } }
-        for (int i = 0; i < lines.Count; i++)
-        {
-            var w = new Words(lines[i], $"line {i + 1}");
-            string what = w.Next();
-            if (what is not ("ask" or "order")) continue;
-            StepTo(w.Int());
-            if (what == "order") { int n = w.Int(); b.Submit(Order(ref w) with { Shown = n < 0 ? null : shown.GetValueOrDefault(n) }); continue; }
-            var orders = new List<SpaceOrder>(); var numbers = new List<int>(); var hints = new List<Hint?>();
-            while (w.More) { w.Next(); numbers.Add(w.Int()); hints.Add(ReadHint(ref w)); orders.Add(Order(ref w)); }
-            var gave = b.Preview(orders, numbers.Select(n => n < 0 ? null : shown.GetValueOrDefault(n)).ToList(), hints);
-            for (int k = 0; k < gave.Count; k++) if (numbers[k] >= 0) shown[numbers[k]] = gave[k];
-        }
-        StepTo(Ticks);
+        tell(b);
+        while (b.Tick < Ticks && b.Result == null) { b.Step(); stepped?.Invoke(b); tell(b); }
         var now = b.Record._marks.ToDictionary(m => m.Tick, m => m.Hash);
         foreach (string line in lines)
         {
@@ -228,6 +215,31 @@ public sealed class SpaceRecord
             if (PartsAt == null && (!now.TryGetValue(tick, out ulong hash) || hash != w.Mark())) PartsAt = tick;
         }
         return b;
+    }
+
+    /// <summary>
+    /// For whoever steps the battle himself, to look on: called before every tick, it hands over all that was asked and ordered before that tick when the battle was fought. For one battle, from its beginning.
+    /// rule: m7-space-battle §16.12
+    /// </summary>
+    public Action<SpaceBattle> Teller()
+    {
+        var shown = new Dictionary<int, SpacePreview?>(); // by number; only ever asked for one
+        var lines = Lines(); int i = 0;
+        return b =>
+        {
+            for (; i < lines.Count; i++)
+            {
+                var w = new Words(lines[i], $"line {i + 1}");
+                string what = w.Next();
+                if (what is not ("ask" or "order")) continue;
+                if (w.Int() > b.Tick) return;
+                if (what == "order") { int n = w.Int(); b.Submit(Order(ref w) with { Shown = n < 0 ? null : shown.GetValueOrDefault(n) }); continue; }
+                var orders = new List<SpaceOrder>(); var numbers = new List<int>(); var hints = new List<Hint?>();
+                while (w.More) { w.Next(); numbers.Add(w.Int()); hints.Add(ReadHint(ref w)); orders.Add(Order(ref w)); }
+                var gave = b.Preview(orders, numbers.Select(n => n < 0 ? null : shown.GetValueOrDefault(n)).ToList(), hints);
+                for (int k = 0; k < gave.Count; k++) if (numbers[k] >= 0) shown[numbers[k]] = gave[k];
+            }
+        };
     }
 
     /// <summary>The same battle before its first tick.</summary>

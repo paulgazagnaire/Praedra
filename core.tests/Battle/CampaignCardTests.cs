@@ -109,4 +109,32 @@ public class CampaignCardTests
         fight = CampaignFight.Of(Force("Writ", "Writ", "Wasp", "Wasp"), Places);
         Assert.DoesNotContain(fight.Outcome(fight.Fight(AdmiralGrade.Normal)).Units.Items, a => a.Left);
     }
+
+    // m7-campaign-battles CB47: whoever has put his waiting ships into another order and leaves the battle in the middle finds them in that order when he goes on, and each ship's fate is its own
+    [Fact]
+    public void CB47_HisOrderIsKeptInTheRecord()
+    {
+        var units = Enumerable.Repeat("Mandate", 8).Append("Writ").Append("Warrant").Append("Bond").Append("Rake").Append("Wasp").Select(c => Unit(c)).ToArray(); units[8].Hull /= 2;
+        var fight = CampaignFight.Of(Force(units) with { Defender = 0 }, Places); int[] Waiting(CampaignFight f) => Enumerable.Range(0, f.Ships.Count).Where(i => f.Scene.Ships[i].Waits).Select(i => f.Ships[i].ObjectId).ToArray();
+        var order = Waiting(fight).Reverse().ToArray(); Assert.Equal(3, order.Length);
+        var b = fight.SeenBy(0, order).Battle(); for (int i = 0; i < 20; i++) b.Step();
+        var left = SpaceRecord.Of(b.Record.Lines().ToList());
+        var again = fight.AsBegun(0, left);
+        Assert.Equal(order, Waiting(again));
+        Assert.Equal(left.Ships.Select(s => (s.Class, s.HullMilli)), again.Scene.Ships.Select(s => (s.Class, s.HullMilli)));
+        Assert.NotEqual(order, Waiting(fight.SeenBy(0)));
+    }
+
+    // m7-campaign-battles CB54: a battle that is over, fought again for whoever looks on: he steps it himself, the record says before every tick what was ordered then, and it ends the same to the last number
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void CB54_LookedAtOnceMore(int side)
+    {
+        var fight = CampaignFight.Of(Force("Mandate", "Warrant", "Writ", "Rake", "Wasp", "Wasp") with { Defender = 1 }, Places).SeenBy(side);
+        var b = fight.Fight(AdmiralGrade.Normal);
+        var record = SpaceRecord.Of(b.Record.Lines()); var again = record.Begin(Design, fight.Data); var tell = record.Teller(); int steps = 0;
+        while (again.Result == null && steps++ < b.Tick + 10) { tell(again); again.Step(); }
+        Assert.Equal((b.Tick, b.Result, b.StateHash()), (again.Tick, again.Result, again.StateHash()));
+    }
 }

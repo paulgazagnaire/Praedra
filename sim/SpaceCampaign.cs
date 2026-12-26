@@ -12,7 +12,7 @@ using SpaceBattle = Praedra.Core.SpaceBattle.SpaceBattle;
 // Whole games between two computer players, with the battles in free flight and with today's, side by side: who wins, what is lost, and how long a real battle takes. rule: m7-campaign-battles §Marks
 internal static class SpaceCampaign
 {
-    public const string Usage = "space campaign [--seeds 1-8] [--days 1600] [--level hard] [--jobs 4] [--rules space|new|both] [--table never|hopeless|always|beside] [--csv FILE] [--hand-in yes]   whole games of the computer against itself, battles in free flight beside today's; --table: which of them at once on the sand table; beside = each one in earnest and on the table, and what the two make of it";
+    public const string Usage = "space campaign [--seeds 1-8] [--days 1600] [--level hard] [--jobs 4] [--rules space|new|both] [--table never|hopeless|always|beside] [--wreck-days 200] [--csv FILE] [--hand-in yes]   whole games of the computer against itself, battles in free flight beside today's; --table: which of them at once on the sand table; beside = each one in earnest and on the table, and what the two make of it";
 
     private sealed class Game(int seed, BattleRuleset rules)
     {
@@ -23,6 +23,7 @@ internal static class SpaceCampaign
         public int Even; // battles after which both sides are still there
         public double Seconds; public string Hash = ""; public int Waited, Unforeseen;
         public readonly SortedDictionary<string, int>[] Asked = { new(StringComparer.Ordinal), new(StringComparer.Ordinal) }; // battles a player of this side would be asked about, by why. rule: m7-campaign-battles §When the player is asked
+        public readonly List<int> Wrecks = new(); // that lay in each battle in free flight. rule: m7-campaign-battles §The field remembers
         public readonly long[] Parts = new long[3]; // of the battles: the step, the views, the two heads
         public readonly List<(string Text, int Ticks, double Ms, int Ships)> Real = new();
         public readonly List<Pair> Beside = new();
@@ -56,7 +57,7 @@ internal static class SpaceCampaign
 
     public static int Run(string[] a)
     {
-        var seeds = Enumerable.Range(1, 8).ToList(); int days = 1600, jobs = 4; var level = AiLevel.Hard; string? csv = null; bool beside = false, handIn = false; SpaceTableUse? table = null; var rules = new[] { BattleRuleset.New, BattleRuleset.Space };
+        var seeds = Enumerable.Range(1, 8).ToList(); int days = 1600, jobs = 4, wrecks = new BattleParams().WreckDays; var level = AiLevel.Hard; string? csv = null; bool beside = false, handIn = false; SpaceTableUse? table = null; var rules = new[] { BattleRuleset.New, BattleRuleset.Space };
         for (int i = 0; i < a.Length; i++)
         {
             string key = a[i], v = ++i < a.Length ? a[i] : throw new ArgumentException($"{key} needs a value.");
@@ -68,6 +69,7 @@ internal static class SpaceCampaign
                 case "--level": level = AiLevels.Parse(v) ?? throw new ArgumentException("--level must be easy, medium or hard."); break;
                 case "--rules": rules = v switch { "space" => new[] { BattleRuleset.Space }, "new" => new[] { BattleRuleset.New }, "both" => rules, _ => throw new ArgumentException("--rules must be space, new or both.") }; break;
                 case "--table": beside = v == "beside"; table = beside ? SpaceTableUse.Never : Enum.Parse<SpaceTableUse>(v, true); break;
+                case "--wreck-days": wrecks = int.Parse(v, CultureInfo.InvariantCulture); break;
                 case "--csv": csv = v; break;
                 case "--hand-in": handIn = v == "yes"; break; // every battle is fought outside the day and its outcome handed in: the same game to the last number. rule: m7-campaign-battles CB13
                 default: throw new ArgumentException($"space campaign: '{key}'?\n{Usage}");
@@ -77,7 +79,7 @@ internal static class SpaceCampaign
         Parallel.ForEach(seeds.SelectMany(s => rules.Select(r => (s, r))), new ParallelOptions { MaxDegreeOfParallelism = jobs }, k =>
         {
             // a game that breaks is told, and the others go on: the hunt for such games is half of what this is for
-            try { var g = Play(k.s, k.r, days, level, table, beside, handIn); done.Add(g); Console.Error.WriteLine($"{Row(g)}"); }
+            try { var g = Play(k.s, k.r, days, level, table, beside, wrecks, handIn); done.Add(g); Console.Error.WriteLine($"{Row(g)}"); }
             catch (Exception e) { Interlocked.Increment(ref broken); Console.Error.WriteLine($"{k.s} {k.r}: BROKEN, {e}"); }
         });
         Console.WriteLine($"level {level}, {days} days at most; ships and squadrons lost: Hand/Collective\n{"game",-10} {"ends",-18} {"worlds H/C",-11} {"battles",7} {"ships lost",-10} {"squadrons",-10} {"won H/C",-8} {"left H/C",-8} {"undecided",9} {"hunts",-7} {"s",6} {"of it battles",8}");
@@ -100,6 +102,8 @@ internal static class SpaceCampaign
         {
             var ms = real.Select(b => b.Ms).OrderBy(x => x).ToList();
             Console.WriteLine($"{real.Count} battles in free flight: {ms.Average():F0} ms each, half of them under {ms[ms.Count / 2]:F0}, one in ten over {ms[ms.Count * 9 / 10]:F0}, the longest {ms[^1]:F0}; they last {real.Average(b => b.Ticks) / 10:F0} s on the field");
+            var lay = done.SelectMany(g => g.Wrecks).Where(w => w > 0).ToList();
+            if (lay.Count > 0) Console.WriteLine($"  {lay.Count} of them among old wrecks, {lay.Average():F1} on average, six in {lay.Count(w => w == OldWreck.Most)}");
             double all = done.Sum(g => g.Parts.Sum()) / 100.0;
             Console.WriteLine($"  of the time {done.Sum(g => g.Parts[0]) / all:F0} of 100 is the battle itself, {done.Sum(g => g.Parts[1]) / all:F0} what each side sees, {done.Sum(g => g.Parts[2]) / all:F0} the two admirals");
             foreach (var g in real.GroupBy(b => b.Ships switch { <= 2 => "2 ships", <= 5 => "3 to 5", <= 9 => "6 to 9", _ => "10 and more" }).OrderBy(g => g.Min(b => b.Ships)))
@@ -124,17 +128,17 @@ internal static class SpaceCampaign
             + $"{string.Join("/", g.Won),-8} {string.Join("/", g.Ran),-8} {g.Even,9} {g.Caught + "/" + g.Pursuits,-7} {g.Seconds,6:F0} {g.Real.Sum(b => b.Ms) / 1000,8:F0}  {g.Hash}{(g.Waited > 0 ? $", waited on {g.Waited} days, {g.Unforeseen} of them not foreseen in the morning" : "")}";
     }
 
-    private static Game Play(int seed, BattleRuleset rules, int days, AiLevel level, SpaceTableUse? table, bool beside, bool handIn)
+    private static Game Play(int seed, BattleRuleset rules, int days, AiLevel level, SpaceTableUse? table, bool beside, int wrecks, bool handIn)
     {
         var g = new Game(seed, rules);
         var from = Stopwatch.StartNew();
-        var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedA, Settings = new GameSettings { Battle = new BattleParams { Ruleset = rules, SpaceTable = table ?? new BattleParams().SpaceTable } } });
+        var host = NewGame.Create(new NewGameOptions { Seed = seed, Preset = StartPreset.MedA, Settings = new GameSettings { Battle = new BattleParams { Ruleset = rules, SpaceTable = table ?? new BattleParams().SpaceTable, WreckDays = wrecks } } });
         host.Battles.SpaceFighter = fight =>
         {
             var watch = Stopwatch.StartNew();
             // as CampaignFight.Fight does it, with a watch on each part
             var heads = new[] { fight.Admiral(0, host.Battles.Params.SpaceGrade), fight.Admiral(1, host.Battles.Params.SpaceGrade) };
-            var b = fight.Battle();
+            var b = fight.Battle(); g.Wrecks.Add(b.Scene.Ground?.Wrecks.Length ?? 0);
             while (b.Result == null)
             {
                 long t0 = Stopwatch.GetTimestamp(); b.Step(); long t1 = Stopwatch.GetTimestamp(); g.Parts[0] += t1 - t0;

@@ -172,6 +172,14 @@ public partial class Main : Control
         battle.Another += () => ShowSpaceBattle(name, seed + 1, start + 1, choice); battle.Again += () => ShowSpaceBattle(name, seed + 1, start, choice); Swap(battle);
     }
 
+    /// <summary>A battle that is over, once more: the map stands still behind it. rule: 78-the-campaign-fights 2</summary>
+    void ShowBattleAgain(GameScreen map, Praedra.Core.SpaceBattle.SpaceRecord record, string system)
+    {
+        var battle = Battle.Space.SpaceCommand.Watch(record, system, map.S.Host.Battles.SpaceRules, (int)map.S.Player);
+        battle.Leave += () => { RemoveChild(battle); battle.QueueFree(); map.ProcessMode = ProcessModeEnum.Inherit; map.Visible = true; };
+        map.Visible = false; map.ProcessMode = ProcessModeEnum.Disabled; AddChild(battle);
+    }
+
     /// <summary>A battle of the campaign that the player fights himself: the map stays as it is behind it, and is there again when it is over. rule: 78-the-campaign-fights, part F</summary>
     void ShowCampaignBattle(GameScreen map, Praedra.Core.SpaceBattle.CampaignFight fight, Praedra.Core.SpaceBattle.SpaceRecord left, Action<Praedra.Core.SpaceBattle.CampaignOutcome, bool> done)
     {
@@ -222,6 +230,7 @@ public partial class Main : Control
         gs.Init(session, newGame);
         gs.BackToMenu += () => ShowMenu();
         gs.LoadRequested += LoadSave;
+        gs.WatchRequested += (record, system) => ShowBattleAgain(gs, record, system);
         gs.FightRequested += (fight, left, done) => ShowCampaignBattle(gs, fight, left, done);
         Swap(gs);
         if (applyArgs) ApplyArgs(gs);
