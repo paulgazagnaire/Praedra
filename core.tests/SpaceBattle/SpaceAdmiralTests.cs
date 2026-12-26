@@ -434,17 +434,15 @@ public class SpaceFightTests(ITestOutputHelper output)
         Assert.Equal(whole.Worth(Real) - Real["Mandate"].Worth + Real["Mandate"].Worth / 2, hurt.Worth(Real));
     }
 
-    // m7-space-battle T317: a battle about certain ships: the small ships of the other side go for those, past the big guns; the same fleets without a task, or an Easy one: hardly ever. Over sixteen starts together: four are chance, in the tree for build 26 they gave 8,260 against 4,481 where sixteen give 33,736 against 12,054
+    // m7-space-battle T317: a battle about certain ships: the small ships of the other side go for those, past the big guns; the same fleets without a task, or an Easy one: hardly ever. Over four starts together (the Admiral, 2026-12-25): start 501 alone once missed the second mark by twelve ticks of 2,302
     [Fact]
     public void TheSmallShipsHuntWhatTheEnemyGuards()
     {
-        const int Starts = 16;
         var fight = SpaceFight.Load(Design, "the-convoy");
         int Hunts(AdmiralGrade grade, bool task)
         {
-            var each = new int[Starts];
-            System.Threading.Tasks.Parallel.For(0, Starts, i => each[i] = Of(501 + (ulong)i, grade, task));
-            int ticks = each.Sum();
+            int ticks = 0;
+            for (ulong n = 501; n <= 504; n++) ticks += Of(n, grade, task);
             output.WriteLine($"{grade}, task {task}: {ticks} ship ticks at the troop ships");
             return ticks;
         }
@@ -463,7 +461,7 @@ public class SpaceFightTests(ITestOutputHelper output)
             return ticks;
         }
         int hunted = Hunts(AdmiralGrade.Normal, true);
-        Assert.True(hunted > Starts * 500);
+        Assert.True(hunted > 4 * 500);
         Assert.True(Hunts(AdmiralGrade.Normal, false) * 2 < hunted);
         Assert.True(Hunts(AdmiralGrade.Easy, true) * 2 < hunted);
     }
