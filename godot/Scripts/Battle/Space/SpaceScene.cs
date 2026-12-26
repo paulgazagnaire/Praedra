@@ -97,7 +97,8 @@ public partial class SpaceScene : Node3D
         Build(Bake(SpacePlace.Field() with { Rocks = [], Clouds = [], Crowd = false }, null), classes.Select(c => (c, SpaceShips.Get(c).Hand, -46f, 17f, 24f, 2f)).ToArray()); _lines.Visible = _linesAll.Visible = false;
     }
     bool _sheet; /// <summary>The card lies over the field: no ring and no name shines through it, for good.</summary>
-    public void NoNames() => _lines.Visible = _linesAll.Visible = false;
+    public void NoNames() => Named(false); /// <summary>Names, rings and bars of all ships, in or out.</summary>
+    public void Named(bool on) => _lines.Visible = _linesAll.Visible = on;
     public void Only(SpaceShip one) { foreach (var s in _all) s.Node.Visible = s == one; }
     /// <summary>For the review sheet: every turret of every class turned so far from where it rests (degrees), to see that each moves as one piece and about its own middle.</summary>
     public void Swing(float degrees)
@@ -190,8 +191,8 @@ public partial class SpaceScene : Node3D
         _speckMat = new ShaderMaterial(); AddChild(_speckRoot = new Node3D());
         float deck = log == null ? 0 : _all.Max(s => s.Kind.Size.Y) / 2 + 40; // ships fly through here: a pebble lies over or under their way, never on it
         bool Taken(Vector3 p) => log != null ? Math.Abs(p.Y) < deck || rocks.Any(q => new Vector2(p.X - q.At.X * SpaceLook.Unit, p.Z - q.At.Z * SpaceLook.Unit).Length() < q.R * SpaceLook.Unit * 0.8f) : _all.Any(s => { var e = p - s.Home; float a = Math.Clamp(e.Dot(s.Forward), -s.Kind.Length * 0.55f, s.Kind.Length * 0.55f); return (e - s.Forward * a).Length() < s.Kind.Length * 0.16f + 160; });
-        var few = place.Specks; if ((place.Strewn.Count == 0 || place.Map.Rocks.Count > 0) && place.Map.Pebbles) foreach (var m in SpaceRocks.Specks(_speckMat, Taken, GasY, few.near, few.reach, place.Map.High == null ? few.dense : few.dense * 0.85f, few.upTo, few.scale)) { _pebbles.Add(m); _speckRoot.AddChild(m.Node); }
-        _highMat = new ShaderMaterial(); if (place.Map.High is { } high) { foreach (var m in SpaceRocks.High(_highMat, place.Radius, high.Dense)) { _pebbles.Add(m); _speckRoot.AddChild(m.Node); } _highMat.Put("stone", high.Colour); }
+        var few = place.Specks; if ((place.Strewn.Count == 0 || place.Map.Rocks.Count > 0) && place.Map.Pebbles) foreach (var m in SpaceRocks.Specks(_speckMat, Taken, GasY, few.near, few.reach, place.Map.High == null ? few.dense : few.dense * 0.85f, few.upTo, few.scale, place.Map.Mixed)) { _pebbles.Add(m); _speckRoot.AddChild(m.Node); }
+        _highMat = new ShaderMaterial(); if (place.Map.High is { } high) { foreach (var m in SpaceRocks.High(_highMat, place.Radius, high.Dense, place.Map.Mixed)) { _pebbles.Add(m); _speckRoot.AddChild(m.Node); } _highMat.Put("stone", high.Colour); }
         _speckRoot.AddChild(new SpaceDust(_dustMat = new ShaderMaterial { RenderPriority = 2 }, place.Radius, place.Map.Dust));
         yield return "specks";
 

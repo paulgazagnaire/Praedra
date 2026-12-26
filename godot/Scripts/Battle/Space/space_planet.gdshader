@@ -35,6 +35,7 @@ vec2 lamps_at(vec2 u) {
 #ifdef HOME
 uniform vec3 day_from = vec3(-0.6, 0.3, -0.7); // its own day (SpacePlanet.Day), or the place's sun
 #define sun_dir day_from
+uniform float torn = 0.0; // how far its clouds are opened: the thin ones go, the thick ones stay
 uniform float drowned = 0.0; uniform sampler2D wisps : repeat_enable, filter_linear_mipmap; // how much of the place's own cloud drifts in front of it: there one sees that cloud and not the planet
 #endif
 #if defined(RING) || defined(BAND)
@@ -71,6 +72,9 @@ vec3 band_look(vec3 at, vec3 n, float up, float round_, vec3 light, float px) {
 }
 #endif
 varying vec3 v_at;
+#ifdef ROUND // a small moon stays a circle at the edge of the picture too, where a ball is pulled into an egg
+varying vec2 v_disc;
+#endif
 
 void vertex() {
 	vec3 eye = CAMERA_POSITION_WORLD / UNIT, to = eye - ball.xyz; float far = length(to), k = ball.w / far;
@@ -82,7 +86,11 @@ void vertex() {
 #ifdef BAND
 	{ float far_out = max(band.x + band.y, cables.x) * 1.02; wide = max(wide, ball.w * far_out * (1.0 + k * far_out)); }
 #endif
+#ifdef ROUND
+	v_disc = VERTEX.xy * 1.05; v_at = ball.xyz + (INV_VIEW_MATRIX[0].xyz * v_disc.x + INV_VIEW_MATRIX[1].xyz * v_disc.y) * ball.w;
+#else
 	v_at = ball.xyz + (x * VERTEX.x + y * VERTEX.y) * wide;
+#endif
 	POSITION = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(v_at * UNIT, 1.0));
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	POSITION.z = POSITION.w * 0.99999;
@@ -95,13 +103,22 @@ vec2 on_map(vec3 n) { vec3 l = vec3(dot(n, map_x), -dot(n, map_y), dot(n, map_z)
 
 void fragment() {
 	vec3 eye = CAMERA_POSITION_WORLD / UNIT, d = normalize(v_at - eye), oc = (eye - ball.xyz) / ball.w; // counted in its radii
+#ifdef ROUND
+	d = normalize(-oc); vec3 right = normalize(INV_VIEW_MATRIX[0].xyz - d * dot(INV_VIEW_MATRIX[0].xyz, d)); vec3 near = right * v_disc.x + cross(right, d) * v_disc.y; float b = -length(oc), off = length(near), px = max(fwidth(off), 1e-6);
+#else
 	float b = dot(oc, d); vec3 near = oc - d * b; float off = length(near), px = max(fwidth(off), 1e-6);
+#endif
 	float disc = clamp((1.0 - off) / px + 0.5, 0.0, 1.0), h = sqrt(max(1.0 - off * off, 0.0));
 	vec3 n = normalize(near - d * h);
 	vec2 u = on_map(n);
 	vec4 g = texture(ground, u);
 #ifdef HOME
-	vec4 cl = texture(cover, u);
+	vec4 cl;
+	if (torn > 0.0) { // pulled apart by a fine wind first, or the small round heaps lie there like eggs; then the thin sheets go and the thick ones keep their threads
+		vec2 fine = texture(wisps, u * 5.0).xy, thread = texture(wisps, u * 17.0 + fine * 0.1).xy;
+		cl = texture(cover, u + ((fine - 0.5) * 0.06 + (thread - 0.5) * 0.11) * torn);
+		cl.r = smoothstep(0.75 * torn, 1.1, cl.r + 0.9 * (fine.x - 0.5) + 0.7 * (thread.y - 0.5)) * 0.9; cl.g *= 0.45 + 0.7 * fine.x + 0.4 * thread.y;
+	} else cl = texture(cover, u);
 #endif
 	float nl = dot(n, sun_dir), day = smoothstep(-0.05, dusk_wide, nl) * (0.30 + 0.70 * clamp(nl * 1.15, 0.0, 1.0));
 	vec3 light = sun_colour * 2.3 * bright;

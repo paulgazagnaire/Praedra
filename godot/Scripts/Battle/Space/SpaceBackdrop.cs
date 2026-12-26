@@ -16,7 +16,7 @@ public sealed partial class SpaceBackdrop : Node3D
     public sealed record Globe(SpacePlanet Planet, ImageTexture Ground, ImageTexture Cover, Basis Seen, Vector3 Axis);
     public sealed record Prepared(ImageTexture Far, ArrayMesh Stars, Globe[] Globes, SpaceShine[] Shines, Vector3 Sun);
 
-    const float Reach = 2.2f;     // the far sky's picture: x and z of a direction with y = -1, from -this to this. A camera sees 1.9 at most
+    const float Reach = 0.84f;    // the far sky's picture: a direction's x and z through 1 - y, from -this to this: straight down is its middle, 1 would be the horizon. The film's camera, 28 degrees low, sees 0.80 in a corner of its picture, the player's own 0.63
     const float FarMost = 0.5f;   // the brightest light it can hold (stored as a root, so that the dark keeps its steps)
     const float Span = 3.0f;      // a globe's map: 2 x sin(half the angle) from the middle, up to 97 degrees
     /// <summary>A world close below shows less of itself: its map holds what can be seen from anywhere 20 km round the middle of the field, and is finer for it.</summary>
@@ -26,7 +26,7 @@ public sealed partial class SpaceBackdrop : Node3D
     /// <summary>Beside the window, under the bake's lock. had: the same place over another system, its far sky and its stars are the same.</summary>
     public static Prepared Prepare(SpaceSky sky, Prepared had = null)
     {
-        var globes = sky.Planets.Select(p => Ball(p, p.Day ?? sky.Sun.Way)).ToArray(); if (had != null) return had with { Globes = globes };
+        var globes = sky.Planets.Select(p => Ball(p, p.Day ?? Side(p, sky.Sun.Way))).ToArray(); if (had != null) return had with { Globes = globes };
         if (sky.Own) return new Prepared(null, null, globes, [], sky.Sun.Way);
         var (plain, seen) = SpaceSky.Plain((sky.Gas ?? new GasLook()).Middle * 0.55f, new Vector3(0.030f, 0.016f, 0.020f), 3, 0.8f); var far = sky.Far ?? plain; var through = sky.StarsSeen ?? (sky.Far == null ? seen : null);
         return new Prepared(FarSky(far), StarField(sky.Stars, through), globes, sky.Shines.ToArray(), sky.Sun.Way);
@@ -38,21 +38,25 @@ public sealed partial class SpaceBackdrop : Node3D
     static ImageTexture FarSky(Func<Vector3, Vector3> far)
     {
         const int N = 2048; var d = new byte[N * N * 3];
-        Parallel.For(0, N, y => { for (int x = 0; x < N; x++) { float u = ((x + 0.5f) / N * 2 - 1) * Reach, v = ((y + 0.5f) / N * 2 - 1) * Reach, r = u * u + v * v; if (r < 0.1f || r > 4.6f) continue; var c = far(new Vector3(u, -1, v).Normalized()) / FarMost; int i = (y * N + x) * 3; d[i] = Root(c.X); d[i + 1] = Root(c.Y); d[i + 2] = Root(c.Z); } });
+        Parallel.For(0, N, y => { for (int x = 0; x < N; x++) { float u = ((x + 0.5f) / N * 2 - 1) * Reach, v = ((y + 0.5f) / N * 2 - 1) * Reach, r = u * u + v * v; if (r < 0.02f || r > Reach * Reach) continue; var c = far(new Vector3(2 * u, r - 1, 2 * v) / (1 + r)) / FarMost; int i = (y * N + x) * 3; d[i] = Root(c.X); d[i + 1] = Root(c.Y); d[i + 2] = Root(c.Z); } });
         return Finish(N, Image.Format.Rgb8, d);
     }
 
     /// <summary>The stars as one mesh: four corners each, its direction as their place. Most lie in a band; the bright ones are few.</summary>
     static ArrayMesh StarField(StarsLook look, Func<Vector3, float> through)
     {
-        int n = Math.Max(1, look.Many); var r = SpaceLook.Rng(look.Seed * 7919 + 13); var pole = look.Pole.Normalized(); var v = new Vector3[n * 4]; var uv = new Vector2[n * 4]; var c = new Color[n * 4]; var ix = new int[n * 6]; int k = 0;
-        for (int tries = 0; k < n && tries < n * 40; tries++)
+        int most = Math.Max(1, look.Many), n = most + most * 3 / 7; var pole = look.Pole.Normalized(); var v = new Vector3[n * 4]; var uv = new Vector2[n * 4]; var c = new Color[n * 4]; var ix = new int[n * 6]; int k = 0;
+        foreach (var b in new (int Seed, int Many, double From, double High)[] { (13, most, 0.42, 0.56), (14, most * 3 / 7, 0.18, 0.24) }) // as many on each piece of sky; the second lot stands so near the horizon that only the film's low camera sees it
         {
-            float y = -(float)(0.42 + 0.56 * r()), a = (float)(r() * Math.Tau), s = MathF.Sqrt(1 - y * y); var d = new Vector3(s * MathF.Cos(a), y, s * MathF.Sin(a)); float off = d.Dot(pole) + 0.10f * (SpaceNoise.Cloud(d * 3 + Vector3.One * 40, 3) - 0.5f), band = MathF.Exp(-off * off / 0.045f), chance = (1 - look.Band) * 0.35f + look.Band * band; double dice = r(), big = r(), warm = r(), lit = r();
-            if (dice > chance || through != null && lit > through(d)) continue;
-            float light = 0.11f / MathF.Pow((float)big + 0.0009f, 0.68f); int size = light > 2.2f ? 3 : light > 0.8f ? 2 : 1; light = Math.Min(light, 3.2f) * look.Bright; // the light of many small ones and few big ones, as it is
-            var tint = warm < 0.34 ? new Vector3(1.0f, 0.90f, 0.76f) : warm < 0.72 ? new Vector3(1, 0.97f, 0.93f) : new Vector3(0.80f, 0.90f, 1.0f); var ink = new Color(tint.X * light, tint.Y * light, tint.Z * light, size);
-            for (int q = 0; q < 4; q++) { v[k * 4 + q] = d; uv[k * 4 + q] = new Vector2(q & 1, q >> 1); c[k * 4 + q] = ink; } int o = k * 4; ix[k * 6] = o; ix[k * 6 + 1] = o + 1; ix[k * 6 + 2] = o + 2; ix[k * 6 + 3] = o + 1; ix[k * 6 + 4] = o + 3; ix[k * 6 + 5] = o + 2; k++;
+            var r = SpaceLook.Rng(look.Seed * 7919 + b.Seed); int end = k + b.Many;
+            for (int tries = 0; k < end && tries < b.Many * 40; tries++)
+            {
+                float y = -(float)(b.From + b.High * r()), a = (float)(r() * Math.Tau), s = MathF.Sqrt(1 - y * y); var d = new Vector3(s * MathF.Cos(a), y, s * MathF.Sin(a)); float off = d.Dot(pole) + 0.10f * (SpaceNoise.Cloud(d * 3 + Vector3.One * 40, 3) - 0.5f), band = MathF.Exp(-off * off / 0.045f), chance = (1 - look.Band) * 0.35f + look.Band * band; double dice = r(), big = r(), warm = r(), lit = r();
+                if (dice > chance || through != null && lit > through(d)) continue;
+                float light = 0.11f / MathF.Pow((float)big + 0.0009f, 0.68f); int size = light > 2.2f ? 3 : light > 0.8f ? 2 : 1; light = Math.Min(light, 3.2f) * look.Bright; // the light of many small ones and few big ones, as it is
+                var tint = warm < 0.34 ? new Vector3(1.0f, 0.90f, 0.76f) : warm < 0.72 ? new Vector3(1, 0.97f, 0.93f) : new Vector3(0.80f, 0.90f, 1.0f); var ink = new Color(tint.X * light, tint.Y * light, tint.Z * light, size);
+                for (int q = 0; q < 4; q++) { v[k * 4 + q] = d; uv[k * 4 + q] = new Vector2(q & 1, q >> 1); c[k * 4 + q] = ink; } int o = k * 4; ix[k * 6] = o; ix[k * 6 + 1] = o + 1; ix[k * 6 + 2] = o + 2; ix[k * 6 + 3] = o + 1; ix[k * 6 + 4] = o + 3; ix[k * 6 + 5] = o + 2; k++;
+            }
         }
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max); arrays[(int)Mesh.ArrayType.Vertex] = v[..(k * 4)]; arrays[(int)Mesh.ArrayType.TexUV] = uv[..(k * 4)]; arrays[(int)Mesh.ArrayType.Custom0] = c[..(k * 4)].SelectMany(q => new[] { q.R, q.G, q.B, q.A }).ToArray(); arrays[(int)Mesh.ArrayType.Index] = ix[..(k * 6)];
         var m = new ArrayMesh(); m.Fill(Mesh.PrimitiveType.Triangles, arrays, (Mesh.ArrayFormat)((long)Mesh.ArrayCustomFormat.RgbaFloat << (int)Mesh.ArrayFormat.FormatCustom0Shift)); return m;
@@ -65,6 +69,12 @@ public sealed partial class SpaceBackdrop : Node3D
     {
         var z = (-p.At).Normalized(); var up = (Vector3.Up - z * z.Y).Normalized(); if (z.Y > 0.999f) up = Vector3.Forward; var x = up.Cross(z); float lean = Mathf.DegToRad(p.Lean), tip = Mathf.DegToRad(p.Ring?.Tip ?? 24);
         return (new Basis(x, up, z), ((up * Mathf.Cos(lean) + x * Mathf.Sin(lean)) * Mathf.Cos(tip) + z * Mathf.Sin(tip)).Normalized());
+    }
+
+    /// <summary>The way to the sun for a moon that is never to be full (<see cref="SpaceMoon.Fullest"/>): as it stands across the line of sight, but no further behind the camera than that.</summary>
+    static Vector3 Side(SpacePlanet p, Vector3 sun)
+    {
+        var to = -p.At.Normalized(); float full = to.Dot(sun); if (!p.Relief || full <= p.Fullest) return sun; var across = (sun - to * full).Normalized(); return across * MathF.Sqrt(1 - p.Fullest * p.Fullest) + to * p.Fullest;
     }
 
     static Globe Ball(SpacePlanet p, Vector3 sun)
@@ -122,7 +132,7 @@ public sealed partial class SpaceBackdrop : Node3D
         foreach (var s in p.Shines) { var m = Piece(_shines, whole, "space_shine", -92); m.Put("way", s.Way.Normalized()); m.Put("size", Mathf.Tan(Mathf.DegToRad(s.Size / 2))); m.Put("colour", s.Colour); m.Put("glow_wide", s.Reach); m.Put("glow", s.Glow); m.Put("beams", s.Beams); }
         int nth = 0; foreach (var g in p.Globes.OrderByDescending(g => g.Planet.At.Length())) // the far ones first
         {
-            var l = g.Planet; const float U = SpaceLook.Unit; var with = new List<string>(); if (g.Cover != null) with.Add("CLOUDS"); if (l.Ring != null) with.Add("RING"); if (l.Air.LengthSquared() > 1e-8f) with.Add("AIR"); if (l.Look != null) with.Add("HOME"); else if (l.Kind == PlanetKind.Lava) with.Add("LAVA"); else if (l.Relief) with.Add("BARE");
+            var l = g.Planet; const float U = SpaceLook.Unit; var with = new List<string>(); if (g.Cover != null) with.Add("CLOUDS"); if (l.Ring != null) with.Add("RING"); if (l.Air.LengthSquared() > 1e-8f) with.Add("AIR"); if (l.Look != null) with.Add("HOME"); else if (l.Kind == PlanetKind.Lava) with.Add("LAVA"); else if (l.Relief) with.Add("BARE"); if (l.IsMoon && l.Relief && l.Radius < 0.08f * l.At.Length()) with.Add("ROUND");
             if (l.Look is { } at && SpaceHome.Whole(at))
             {
                 var flat = Piece(_globes, whole, "space_whole", -90 + Math.Min(nth++, 8)); flat.Put("ball", new Vector4(l.At.X / U, l.At.Y / U, l.At.Z / U, l.Radius / U)); flat.Put("map_x", g.Seen.X); flat.Put("map_y", g.Seen.Y); AddChild(new SpaceHome(flat, l, g.Seen, l.Day ?? p.Sun, Span)); continue;
@@ -131,7 +141,7 @@ public sealed partial class SpaceBackdrop : Node3D
             var m = Piece(_globes, whole, "space_planet", -90 + Math.Min(nth++, 8), [.. with]); m.Put("ball", new Vector4(l.At.X / U, l.At.Y / U, l.At.Z / U, l.Radius / U)); m.Put("map_x", g.Seen.X); m.Put("map_y", g.Seen.Y); m.Put("map_z", g.Seen.Z); float span = l.Look == null ? Span : SpanOf(l); m.Put("span", span);
             if (l.Look == null) m.Put("ground", g.Ground); if (g.Cover != null) m.Put("cover", g.Cover); m.Put("cloud_ink", l.CloudColour); m.Put("air", l.Air); m.Put("air_wide", l.AirWide); m.Put("dusk", l.Dusk); m.Put("dusk_wide", l.DuskWide); m.Put("bright", l.Bright); m.Put("towns", l.Towns); m.Put("lost", l.NightLost); m.Put("axis", g.Axis);
             if (l.Ring is { } ring) { m.Put("ring", new Vector4(ring.From, ring.To, ring.Thick, ring.Seed * 0.37f)); m.Put("ring_light", ring.Light); m.Put("ring_dark", ring.Dark); m.Put("noise", SpaceLook.Noise); }
-            if (l.Look != null) { var day = l.Day ?? p.Sun; m.Put("day_from", day); if (l.Drowned > 0) { m.Put("drowned", l.Drowned); m.Put("wisps", SpaceLook.GasMap); } AddChild(new SpaceHome(m, l, g.Seen, day, span)); }
+            if (l.Look != null) { var day = l.Day ?? p.Sun; m.Put("day_from", day); m.Put("torn", l.Torn); m.Put("drowned", l.Drowned); if (l.Torn > 0 || l.Drowned > 0) m.Put("wisps", SpaceLook.GasMap); AddChild(new SpaceHome(m, l, g.Seen, day, span)); }
         }
     }
 }

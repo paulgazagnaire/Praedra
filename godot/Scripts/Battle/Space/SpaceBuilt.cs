@@ -38,10 +38,11 @@ public static class SpaceBuilt
         => new(form, BodyStuff.Metal, new Vector3(east, lift, -north), size, (new Basis(Vector3.Up, -Mathf.DegToRad(heading)) * new Basis(Vector3.Right, Mathf.DegToRad(tip)) * new Basis(Vector3.Back, Mathf.DegToRad(roll))).GetEuler(EulerOrder.Xyz)) { Skin = skin, Hollow = hollow, Kind = kind };
 
     /// <summary>The same things as scenery far below the ships, many at once: they fade into the haze of the place with their depth. least: how much of them the haze has taken already where it begins (0 to 1); from, gone: metres under the ships.</summary>
-    public static void Below(Node3D root, SpaceSeen seen, SpaceForm form, ShaderMaterial skin, Vector3 haze, float least, float from, float gone, params Transform3D[] at)
+    public static ShaderMaterial Below(Node3D root, SpaceSeen seen, SpaceForm form, ShaderMaterial skin, Vector3 haze, float least, float from, float gone, params Transform3D[] at)
     {
         var m = Deep(seen, skin, haze, least, from, gone);
         foreach (var t in at) root.AddChild(new MeshInstance3D { Mesh = form.Mesh, Transform = t, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true, ExtraCullMargin = 16000 });
+        return m;
     }
     /// <summary>The same for something so large that it is ground and not a thing: it is worked out in the small picture of what lies behind the battle (<see cref="SpaceBehind"/>), one pixel for every dot, and so it is dotted like a planet. In the
     /// big picture stands only its shape, which hides the stars. veil: streaks of dust over it, as light, and how thick (0 to 1). grain: how many times its own size it lies there.</summary>
