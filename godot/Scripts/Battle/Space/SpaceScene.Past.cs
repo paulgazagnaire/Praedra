@@ -53,9 +53,10 @@ public partial class SpaceScene
     /// <summary>The trail of a heavy shell from one place on its line to another; where it passes a friend, in pieces, each as high as it has to be there.</summary>
     void Trail(Vector3 from, Vector3 d, float starts, float ends, float w0, float w1, Vector3 c, float a, float seed, float waver)
     {
+        if (Past != Passing.Through) waver = 0; // straight, whole or in pieces: else a trail that hangs would move aside when a friend touches its line
         if (_passed.Count == 0) { Fx.Trail(from + d * starts, from + d * ends, w0, w1, c, a, seed, waver); return; }
         _knots.Clear(); _knots.Add(starts); _knots.Add(ends); foreach (var p in _passed) for (int i = 0; i <= 3; i++) { Knot(p.From - Slope * i / 3); Knot(p.Until + Slope * i / 3); } Knot(_leaves); Knot(_passes - Slope / 2); _knots.Sort(); float all = Math.Max(1e-3f, ends - starts);
-        for (int i = 1; i < _knots.Count; i++) { float x = _knots[i - 1], y = _knots[i], u = (x - starts) / all, v = (y - starts) / all; if (y - x > 0.5f) Fx.TrailPiece(Lift(from + d * x, Raised(x)), Lift(from + d * y, Raised(y)), Mathf.Lerp(w0, w1, u), Mathf.Lerp(w0, w1, v), c, a, seed, waver, u, v); }
+        for (int i = 1; i < _knots.Count; i++) { float x = _knots[i - 1], y = _knots[i], u = (x - starts) / all, v = (y - starts) / all; if (y - x > 0.5f) Fx.TrailPiece(Lift(from + d * x, Raised(x)), Lift(from + d * y, Raised(y)), Mathf.Lerp(w0, w1, u), Mathf.Lerp(w0, w1, v), c, a, seed, u, v); }
         void Knot(float x) { if (x > starts && x < ends) _knots.Add(x); }
     }
     readonly List<float> _knots = new();
