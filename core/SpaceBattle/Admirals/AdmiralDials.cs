@@ -54,9 +54,8 @@ public sealed record AdmiralDials
     public bool Listens { get; init; } = true;
     public bool Wings { get; init; } = true;
     public bool MannersAlone { get; init; } = true;
-    public bool Splits { get; init; }
 
-    private static readonly string[] Trials = { nameof(OnlyPlan), nameof(Onward), nameof(Field), nameof(Shuts), nameof(Beam), nameof(Grip), nameof(Quiet), nameof(Listens), nameof(Wings), nameof(MannersAlone), nameof(Splits) };
+    private static readonly string[] Trials = { nameof(OnlyPlan), nameof(Onward), nameof(Field), nameof(Shuts), nameof(Beam), nameof(Grip), nameof(Quiet), nameof(Listens), nameof(Wings), nameof(MannersAlone) };
 
     private static IReadOnlyList<PropertyInfo> Props() => typeof(AdmiralDials).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(x => x.CanWrite && !Trials.Contains(x.Name)).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
 

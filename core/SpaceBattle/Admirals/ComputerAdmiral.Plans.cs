@@ -6,6 +6,7 @@ public sealed partial class ComputerAdmiral
     // the way in. rule: m7-space-battle §30.3
     private const int StepTicks = 10;              // so often it looks at the ships on their way
     private const int GatherS = 45, GatherPercent = 12; // so long into the battle a line stands so far along the way: whoever is fast over there runs into all of it; then it goes on, and nobody waits for the last one. At 30 it was still turning when they came. DEFAULT
+    private const int RollFromS = 10, RollMps = 50; // the Hand's line does not stand there, it rolls on, slow enough that every ship keeps its place in it. DEFAULT
     private const long ThereMm = 1_750_000;        // this near to the place where they stood it has come there
     private const long BesideMm = 800_000;         // big ships in a line, side by side: friends pass over and under one another. rule: m7-space-battle §10.8
     private const int StuckTicks = 600;            // the line has not come on by GotOnMm for so long: a rock is in its way. DEFAULT
@@ -13,12 +14,11 @@ public sealed partial class ComputerAdmiral
     private const long NewPlaceMm = 900_000;       // a place that has moved less than this is the same place
     private const long ScoutAheadMm = 3_000_000, ScoutBesideMm = 2_200_000;
     private const int Scouts = 2;
-    private const int FlankPercent = 25, PackPercent = 35; // of the cost of the big ships goes round; of the Collective's more, and on both sides. rule: m7-space-battle §30.3
-    private const long BesideWayMm = 2_000_000;    // so far beside the straight way the whole fleet stands. DEFAULT. rule: m7-space-battle §30.3 (Flank)
-    private const long FlankOutMm = 5_200_000;     // so far beside the straight way
-    private const int PinPercent = 12;             // of the way: there the others hold them, back enough that whoever goes round is there in time
+    private const long FlankAsideMm = 4_000_000;   // so far beside the straight way the whole fleet stands. DEFAULT. rule: m7-space-battle §30.3 (Flank)
+    private const int FlankLooksPercent = 50;      // its bows point to the straight way there: that is where they come by. DEFAULT
+    private const long CoverMm = 5_200_000;        // rocks and gas so near to the straight way speak for one side of it
     private const int FlankWaitS = 75, AmbushWaitS = 100, StandWaitS = 90; // nobody came: another plan
-    private const int StandPercent = 12, HomePercent = 30; // of the way it goes out before it lets them come; so far when it defends: then the guns speak after 30 to 60 s, and its line stands
+    private const int HomePercent = 30;            // of the way it goes out before it lets them come when it defends: then the guns speak after 30 to 60 s, and its line stands
     private const long HideRockMm = 300_000, HideGasMm = 700_000, HideAsideMm = 4_200_000; // what hides a big ship, and how far from their way it may lie
     private const int HideFromPercent = 5, HideToPercent = 60, TheirWayPercent = 65; // of the way: where it hides, and from where they are taken to come
     private const long SpotStepMm = 350_000, SpotToMm = 3_500_000;
@@ -33,8 +33,7 @@ public sealed partial class ComputerAdmiral
     private (long X, long Y) _home, _theirs;       // the middle of its ships at the start, and of theirs
     private long _way;                             // from one to the other
     private int _axis;                             // and the heading
-    private int _planAt, _round;                   // since when; the flank goes round to starboard (+1) or to port (-1)
-    private readonly SortedSet<int> _flank = new();
+    private int _planAt, _round;                   // since when; Flank stands to starboard (+1) or to port (-1)
     private readonly SortedDictionary<int, (long X, long Y)> _sentTo = new();
     private readonly List<(ShipView Ship, (long X, long Y) At)> _placed = new(); // where its ships are sent in this look
     private RaidEnemy? _raid;
@@ -67,7 +66,6 @@ public sealed partial class ComputerAdmiral
             if (_d.OnlyPlan > 0 ? (int)plan == _d.OnlyPlan - 1 : with > most) (best, most) = (plan, with);
         }
         Take(best);
-        if (best == AdmiralPlan.Flank && _d.Splits) PickFlank();
     }
 
     /// <summary>What speaks for each plan here: the place, both fleets, who came to whom, and the character. rule: m7-space-battle §30.3</summary>
@@ -83,7 +81,7 @@ public sealed partial class ComputerAdmiral
         var all = new List<(AdmiralPlan, int)>
         {
             (AdmiralPlan.Press, 45 + stronger / 4 + (Hand ? 12 : 0) + (attacks ? 10 : defends ? -20 : 0) - cover * 2),
-            (AdmiralPlan.Flank, _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 35 + (Hand ? -5 : 12) + cover * 2 + (attacks ? 5 : defends ? -15 : 0)),
+            (AdmiralPlan.Flank, takes || _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 35 + cover * 2 + (attacks ? 5 : defends ? -15 : 0)),
             // worth nothing in its hands, so it leaves that to the player; a trial can still ask for it. It keeps its place in the list, or every draw after it would be another one. rule: m7-space-battle §30.3, §30.11
             (AdmiralPlan.Ambush, -1000),
             (AdmiralPlan.StandOff, attacks || Hunts ? -1000 : 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? AtHome : 0)),
@@ -115,8 +113,8 @@ public sealed partial class ComputerAdmiral
                 if (since > AmbushWaitS && !Defends) Change(AdmiralPlan.Press);
                 break;
             case AdmiralPlan.StandOff:
-                long stand = _way * (Defends ? HomePercent : StandPercent) / 100;
-                Line(_p.Big, stand, 0); Screen(stand); LieQuiet();
+                long stand = Defends ? _way * HomePercent / 100 : 0; // else they stay where they are, dark, and nobody looks ahead: there is nothing to be seen of them
+                Line(_p.Big, stand, 0); Screen(stand, Defends ? Scouts : 0); LieQuiet();
                 if (since > StandWaitS && !Defends) Change(AdmiralPlan.Press);
                 break;
             default: Press(); break;
@@ -126,7 +124,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>What it did has not worked: another plan, and everybody sees it. rule: m7-space-battle §30.3</summary>
     private void Change(AdmiralPlan plan)
     {
-        _planAt = _p.Tick; _flank.Clear(); _sentTo.Clear(); _gotAt = 0;
+        _planAt = _p.Tick; _sentTo.Clear(); _gotAt = 0;
         Loud();
         Take(plan);
     }
@@ -134,62 +132,35 @@ public sealed partial class ComputerAdmiral
     /// <summary>Whoever lay quiet may fire again.</summary>
     private void Loud() { foreach (var s in _p.Own) if (s.Behaviour == SpaceBehaviour.Passive) _orders.Add(SpaceOrder.Behave(s.Id, SpaceBehaviour.Defensive)); }
 
-    /// <summary>In a line, bow on, straight at them; whoever is not clearly stronger lets the fast ones over there come into it first. rule: m7-space-battle §30.3 (Press)</summary>
+    /// <summary>In a line, bow on, straight at them. Whoever is not clearly stronger lets the fast ones over there come into it first: the line of the Hand rolls on slowly, the Collective's stands and then goes all at once. rule: m7-space-battle §30.3 (Press)</summary>
     private void Press()
     {
         var line = _p.Big.Count > 0 ? _p.Big : _p.Small;
         long back = line.Where(s => !Picture.Drifts(s)).Select(Along).DefaultIfEmpty(_way).Min();
-        long to = Goal == null && !_strong && !Prey && !Hunts && _p.Tick < GatherS * 10 ? _way * GatherPercent / 100 : _way;
+        long to = _way;
+        if (Goal == null && !_strong && !Prey && !Hunts)
+        {
+            long stand = _way * GatherPercent / 100;
+            if (Hand && _p.Tick < StandWaitS * 10) to = Math.Min(_way, stand + Math.Max(0, _p.Tick / 10 - RollFromS) * RollMps * 1000L);
+            else if (!Hand && _p.Tick < GatherS * 10) to = stand;
+        }
         if (back > _gotTo + GotOnMm || _gotAt == 0) (_gotTo, _gotAt) = (back, _p.Tick);
         Line(line, to, 0, _p.Tick - _gotAt > StuckTicks);
-        if (_p.Big.Count > 0) Screen(to < _way ? to : back); // while it stands the scouts are ahead of its place at once, not of its slowest ship
+        if (_p.Big.Count > 0) Screen(to < _way ? to : back); // while it stands or rolls the scouts are ahead of its place at once, not of its slowest ship
         if (Goal == null && back > _way - ThereMm) { _stage = Stage.Search; _quietSince = Math.Max(1, _seenAt); } // it stands where they stood
     }
 
-    /// <summary>All of them stand beside the straight way, so that whoever comes flies past their guns; the scouts stay on it. rule: m7-space-battle §30.3 (Flank)</summary>
+    /// <summary>All of them stand far out beside the straight way, bows on it, so that whoever comes flies past their guns; the scouts stay on it. Nobody goes round alone. rule: m7-space-battle §30.3 (Flank)</summary>
     private void Flank(int since)
     {
-        if (_d.Splits) { Split(since); return; }
-        if (since > FlankWaitS || _p.View.Scene.Attacker == _side && !Hunts && _p.Tick >= GatherS * 10) { Change(AdmiralPlan.Press); return; } // who defends does not come to them
-        long along = Hunts ? _way : _way * GatherPercent / 100; // who has to stop them waits for nobody
-        Line(_p.Big, along, _round * BesideWayMm); Screen(along);
+        if (since > FlankWaitS || _p.View.Scene.Attacker == _side && !Hunts && _p.Tick >= GatherS * 10) { Change(AdmiralPlan.Press); return; } // who defends does not come to them: from there, all together
+        if (Hunts) { Line(_p.Big, _way, _round * FlankAsideMm / 2); Screen(_way); return; } // who has to stop them waits for nobody
+        long along = _way * GatherPercent / 100;
+        var (place, on) = (Off(along, _round * FlankAsideMm), Off(_way * FlankLooksPercent / 100, 0));
+        Line(_p.Big, along, _round * FlankAsideMm, bows: SpaceMath.Direction(on.X - place.X, on.Y - place.Y)); Screen(along);
     }
 
-    /// <summary>For trials, as it was until 2026-12-26: one part holds them, the other goes round. rule: m7-space-battle §30.3 (Flank)</summary>
-    private void Split(int since)
-    {
-        var round = _p.Own.Where(s => _flank.Contains(s.Id) && !Picture.Drifts(s)).ToList();
-        if (round.Count == 0 || since > FlankWaitS) { Change(AdmiralPlan.Press); return; }
-        var pin = _p.Big.Where(s => !_flank.Contains(s.Id)).ToList();
-        long hold = Hunts || _p.View.Scene.Attacker == _side && _p.Tick >= GatherS * 10 ? _way : _way * PinPercent / 100; // who defends does not come to them, so they go on; who has to stop them waits for nobody
-        Line(pin, hold, 0); Screen(hold);
-        int nth = 0;
-        foreach (var s in round.OrderBy(s => s.Class.Small).ThenBy(s => s.Id))
-        {
-            if (s.Class.Small && nth > 0) { Beside(s, round[0]); continue; }
-            // the Hand in one column, the Collective as a pack: one to starboard, the next to port
-            int to = Hand || nth % 2 == 0 ? _round : -_round;
-            long aside = FlankOutMm + (Hand ? nth : nth / 2) * BesideMm; nth++;
-            var turn = Spot(s, Off(_way / 2, to * aside));
-            var end = Spot(s, Off(_way, to * aside / 2));
-            Send(s, end, null, turn);
-        }
-    }
-
-    private void PickFlank()
-    {
-        _flank.Clear();
-        long cost = 0, all = _p.Big.Sum(s => (long)s.Class.Cost);
-        foreach (var s in _p.Big.OrderByDescending(s => s.Class.TopSpeed).ThenBy(s => s.Id))
-        {
-            if (_flank.Count > 0 && (cost + s.Class.Cost) * 100 > all * (Hand ? FlankPercent : PackPercent) || _flank.Count == _p.Big.Count - 1) break;
-            _flank.Add(s.Id); cost += s.Class.Cost;
-        }
-        if (_flank.Count == 0) foreach (var s in _p.Small.Take(Math.Max(2, _p.Small.Count / 2))) _flank.Add(s.Id);                 // one big ship: the small ones go round
-        else foreach (var s in _p.Small.Skip(1).Where((_, i) => i % 2 == 1)) _flank.Add(s.Id);
-    }
-
-    /// <summary>To starboard or to port of the straight way: where rocks and clouds hide the ships that go round. rule: m7-space-battle §30.3 (Flank)</summary>
+    /// <summary>To starboard or to port of the straight way: where more rocks and clouds hide the ships. rule: m7-space-battle §30.3 (Flank)</summary>
     private int BetterSide()
     {
         long right = 0;
@@ -197,7 +168,7 @@ public sealed partial class ComputerAdmiral
         foreach (var c in scene.RockCircles.Concat(scene.Gas.SelectMany(g => g.Circles)))
         {
             var (along, aside) = Where((c.X, c.Y));
-            if (along < 0 || along > _way || Math.Abs(aside) < HideRockMm || Math.Abs(aside) > FlankOutMm) continue;
+            if (along < 0 || along > _way || Math.Abs(aside) < HideRockMm || Math.Abs(aside) > CoverMm) continue;
             right += Math.Sign(aside) * c.R / 1000;
         }
         return right > 0 || right == 0 && _rng.NextInt(0, 1) == 1 ? 1 : -1;
@@ -247,24 +218,25 @@ public sealed partial class ComputerAdmiral
         }
     }
 
-    /// <summary>These ships side by side across the way, so far along it. The order in the line is the one they have now: nobody crosses a friend's bow.</summary>
+    /// <summary>These ships side by side, so far along the way and so far beside it. The order in the line is the one they have now: nobody crosses a friend's bow.</summary>
     /// <param name="past">A place in a rock is put behind it, on the way on, not beside it: else it changes sides with each step, and a ship too long to turn there never gets past.</param>
-    private void Line(List<ShipView> ships, long along, long aside, bool past = false)
+    /// <param name="bows">Where the line looks, and it lies across that: along the way if nothing else is said.</param>
+    private void Line(List<ShipView> ships, long along, long aside, bool past = false, int? bows = null)
     {
-        var line = ships.Where(s => !Picture.Drifts(s)).OrderBy(s => Where((s.Motion.Xmm, s.Motion.Ymm)).Aside).ThenBy(s => s.Id).ToList();
-        long Aside(int i) => aside + (2 * i - line.Count + 1) * BesideMm / 2;
-        if (past) while (along < _way && Enumerable.Range(0, line.Count).Any(i => !Free(line[i].Class, Off(along, Aside(i))))) along += SpotStepMm;
-        for (int i = 0; i < line.Count; i++)
-            Send(line[i], Spot(line[i], Off(along, Aside(i))), line[i].Class.SideOn ? null : _axis);
+        int look = bows ?? _axis, turned = SpaceMath.Wrap(look - _axis); long sin = SpaceMath.Sin(turned), cos = SpaceMath.Cos(turned);
+        long Abreast(ShipView s) { var (a, b) = Where((s.Motion.Xmm, s.Motion.Ymm)); return SpaceMath.Scale(b, cos) - SpaceMath.Scale(a, sin); }
+        var line = ships.Where(s => !Picture.Drifts(s)).OrderBy(Abreast).ThenBy(s => s.Id).ToList();
+        (long X, long Y) Place(int i) { long a = (2 * i - line.Count + 1) * BesideMm / 2; return Off(along - SpaceMath.Scale(a, sin), aside + SpaceMath.Scale(a, cos)); }
+        if (past) while (along < _way && Enumerable.Range(0, line.Count).Any(i => !Free(line[i].Class, Place(i)))) along += SpotStepMm;
+        for (int i = 0; i < line.Count; i++) Send(line[i], Spot(line[i], Place(i)), line[i].Class.SideOn ? null : look);
     }
 
     /// <summary>The small ones: two look round the corners in front, the others stay with the big ones. rule: m7-space-battle §30.5</summary>
-    private void Screen(long along)
+    private void Screen(long along, int most = Scouts)
     {
-        int nth = 0, scouts = _p.Small.Count > 1 ? Math.Min(Scouts, (_p.Small.Count + 1) / 2) : 0;
+        int nth = 0, scouts = _p.Small.Count > 1 ? Math.Min(most, (_p.Small.Count + 1) / 2) : 0;
         foreach (var s in _p.Small)
         {
-            if (_flank.Contains(s.Id)) continue;
             if (nth < scouts) Send(s, Spot(s, Off(Math.Min(_way, along + ScoutAheadMm), (2 * nth - scouts + 1) * ScoutBesideMm)), null);
             else if (_p.Big.Count > 0) Beside(s, _p.Big[nth % _p.Big.Count]);
             nth++;
