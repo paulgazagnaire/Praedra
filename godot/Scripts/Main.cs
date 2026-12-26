@@ -46,6 +46,7 @@ public partial class Main : Control
         if (Arg("--space-film") is string film) { Swap(new Battle.Space.SpaceFilm { Path = film }); return; }
         if (_args.Contains("--space-before")) { ShowSpaceDoor(); return; } // the page before the new battle
         if (Arg("--space-after") is string after) { AddChild(new Battle.Space.SpaceAfterCheck { Main = this, Path = after, Show = (choice, seed, start) => ShowSpaceBattle(choice.Name, seed, start, choice) }); return; }
+        if (Arg("--first-moment") is string first) { Home.FirstLight.TakeFirst(this, first); return; } // the picture the engine shows before the game is there (tools/home-screen/first-moment.py)
         if (Arg("--home-check") is string homes) { ShowMenu(); AddChild(new Home.HomeCheck { Dir = homes }); return; } // the home screen's pages, with a real pointer and real keys
         if (Arg("--space-door") is string door) { ShowMenu(); AddChild(new Battle.Space.SpaceDoorCheck { Main = this, Path = door }); return; }
         if (Arg("--space-trial") is string trial) { Swap(new Battle.Space.SpaceFilm { Trial = trial }); return; }
