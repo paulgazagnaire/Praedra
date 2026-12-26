@@ -22,15 +22,15 @@ public partial class SpaceFilm
         readonly Nobody _rest = new(); public Rules.SpaceView Seen; public Rules.SpaceOrder Next; public int Who = -1;
         public IReadOnlyList<Rules.SpaceOrder> Think(Rules.SpaceView v)
         {
-            Seen = v; if (Who < 0) Who = v.Ships.Where(s => s.Side == 1 && !s.Class.Small).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).First().Id; var all = _rest.Think(v).ToList(); if (Next is { } o) { all.Add(o); Next = null; } return all;
+            Seen = v; if (Who < 0) Who = v.Ships.Where(s => s.Side == 1 && !s.Class.Small).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).First().Id; var all = _rest.Think(v).Where(o => o.Ship != Who).ToList(); /* one that keeps quiet is seen only from near */ if (Next is { } o) { all.Add(o); Next = null; } return all;
         }
     }
-    /// <summary>It comes to within a kilometre and a half of the nearest ship of the player: there a small one is seen in the thickest gas too.</summary>
-    static Rules.SpaceOrder Comes(Sent foe) { var (a, b) = Two(foe); double d = Math.Max(1, a.DistanceTo(b)), k = Math.Max(0, 1 - 1500 / d); return Rules.SpaceOrder.Move(foe.Who, Spot(a + (b - a) * (float)k)); }
+    /// <summary>It comes to within three kilometres of the nearest ship of the player: nobody has shorter eyes but troop ships.</summary>
+    Rules.SpaceOrder Comes(Sent foe) { var (a, b) = Two(foe); double d = Math.Max(1, a.DistanceTo(b)), k = Math.Max(0, 1 - 3000 / d); return Rules.SpaceOrder.Move(foe.Who, Spot(a + (b - a) * (float)k)); }
     /// <summary>It flies straight away from there, almost as far as the edge of the field.</summary>
     Rules.SpaceOrder Goes(Sent foe) { var (a, b) = Two(foe); var far = (a - b).Normalized(); float edge = _c.Scene.Radius - 1500, along = a.Dot(far); return Rules.SpaceOrder.Move(foe.Who, Spot(a + far * Math.Max(0, MathF.Sqrt(Math.Max(0, edge * edge - a.LengthSquared() + along * along)) - along))); }
     static (long, long) Spot(Vector2 p) => ((long)(p.X * 1000), (long)(p.Y * 1000));
-    static (Vector2 It, Vector2 Nearest) Two(Sent foe) { static Vector2 At(Rules.ShipView s) => new(s.Motion.Xmm / 1000f, s.Motion.Ymm / 1000f); var it = At(foe.Seen.Ship(foe.Who)); return (it, foe.Seen.Ships.Where(s => s.Side == 0).Select(At).DefaultIfEmpty(default).MinBy(p => p.DistanceTo(it))); }
+    (Vector2 It, Vector2 Nearest) Two(Sent foe) { static Vector2 At(Rules.ShipView s) => new(s.Motion.Xmm / 1000f, s.Motion.Ymm / 1000f); var it = At(foe.Seen.Ship(foe.Who)); return (it, View.Ships.Where(s => s.Side == 0).Select(At).DefaultIfEmpty(default).MinBy(p => p.DistanceTo(it))); }
 
     int _hunts1, _stops1;
     IEnumerable<int> Fresh(string setup, ulong seed, bool led, bool stops, Sent foe = null) { RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = stops, ByHand = Dt, Led = led, Idle = foe != null, Against = foe, Seed = seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; }

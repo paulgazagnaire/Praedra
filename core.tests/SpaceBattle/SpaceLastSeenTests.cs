@@ -39,6 +39,38 @@ public class SpaceLastSeenTests
         Assert.Equal("unseen", d.WhyNot(d.Hunt(new[] { 0 }, 1)[0]));
     }
 
+    // m7-space-battle T496: where a ship finds a way for a move it finds one for a hunt, at once, also when it lies still with its bow elsewhere: there is nobody to be fast against yet, and it may turn on the spot
+    [Theory]
+    [InlineData("the-convoy", 50)]
+    [InlineData("the-convoy", 350)]
+    [InlineData("the-long-fall", 50)]
+    public void AHuntFindsItsWayLikeAMove(string place, int ticks)
+    {
+        var data = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design));
+        var scene = SpaceFight.All(Design).Single(f => f.Id == place).Scene(Design, data).Start(0, data);
+        var b = SB.Create(scene, data, 1, false, true);
+        var (me, foe) = (new SimpleEnemy(0), SpaceFight.Enemy(scene, 1, AdmiralGrade.Normal, 1));
+        while (b.Tick < ticks)
+        {
+            if (b.Tick > 0) foreach (var o in me.Think(b.View(0))) b.Submit(o);
+            b.Step();
+            foreach (var o in foe.Think(b.View(1))) b.Submit(o);
+        }
+        var mark = b.View(0).Marks.First(m => !m.Class.Small);
+        foreach (var s in b.View(0).Ships.Where(s => s.Side == 0 && s.Class.LongReachMm > 0))
+        {
+            Assert.True(HasWay(b, SpaceOrder.Move(s.Id, (mark.Motion.Xmm, mark.Motion.Ymm))), $"{s.Class.Name} {s.Id}: no way for the move, so this start says nothing");
+            Assert.True(HasWay(b, b.Hunt(new[] { s.Id }, mark.Id)[0]), $"{s.Class.Name} {s.Id} finds no way to the mark of the {mark.Class.Name}");
+        }
+
+        static bool HasWay(SB b, SpaceOrder o)
+        {
+            IReadOnlyList<SpacePreview?>? shown = null;
+            for (int k = 0; k < 60 && shown?[0]?.Plan == null; k++) shown = b.Preview(new[] { o }, shown);
+            return shown![0]?.Plan != null;
+        }
+    }
+
     // m7-space-battle T484: all of them fly at the pace of the slowest; when one of them sees the enemy all go at it, each as fast as it can
     [Fact]
     public void TheyHuntTogether()
