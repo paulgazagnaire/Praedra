@@ -29,26 +29,30 @@ vec4 disc(vec2 p, float r, vec3 o, vec3 e1, vec3 e2, out float bright) {
 	vec4 f = textureGrad(gas_map, vec2(spiral * 3.0, l * 2.9) + m.xy * 0.16, dFdx(p) * 0.8 / r, dFdy(p) * 0.8 / r);
 	float ring = textureLod(gas_map, vec2(0.13, l * 0.42 + 0.05 * m.x), 3.0).x; // broad rings, bright and dark
 	float inner = smoothstep(2.7, 3.6, r), body = clamp(0.28 + 1.5 * (m.x - 0.36) + 0.8 * (f.y - 0.5), 0.0, 1.0), thread = 0.6 * m.z + 0.5 * f.w;
-	float gone = smoothstep(8.5, 20.0, r), calm = smoothstep(6.5, 12.5, r); // farther out it breaks up into arms, and it is cooler and quieter: there the ships fight, and rings and fire have to read on it
-	float arms = 0.5 + 0.5 * cos(3.0 * (th + 2.1 * l) + 4.0 * (m.x - 0.5) + 2.0 * (f.x - 0.5));
+	float gone = smoothstep(5.0, 10.0, r), calm = smoothstep(5.5, 11.0, r); // white only close to the hole; farther out it falls apart into thin arms with black between them, cooler and quieter: there the ships come and fight, and rings and fire have to read on it
+	float arms = 0.5 + 0.5 * cos(3.0 * (th + 2.1 * l) - 1.2 + 3.0 * (m.x - 0.5) + 1.6 * (f.x - 0.5)); // so turned that the middle of the field lies in a gap
 	body = mix(body, 0.30 + 0.45 * body, calm); thread *= 1.0 - 0.55 * calm;
-	float cover = inner * mix(1.0, smoothstep(0.34, 1.0, arms * 0.75 + body * 0.55), gone);
+	float cover = inner * mix(1.0, smoothstep(mix(0.42, 0.66, calm), 1.12, arms * 0.80 + body * 0.45), gone);
 	vec3 way = vec3(-sin(th), cos(th), 0.0); vec3 at = e1 * p.x + e2 * p.y; vec3 v = (e1 * way.x + e2 * way.y) * sqrt(0.5 / max(r - 1.0, 0.6));
 	float dop = 1.0 / (1.0 - dot(v, normalize(o - at))); bright = dop * dop * dop;
-	float h = 1.12 * pow(3.4 / r, 0.80) * (0.45 + 0.75 * body + 0.35 * thread) * (0.55 + 1.0 * smoothstep(0.32, 0.62, ring)) * mix(0.45, 1.15, clamp((dop - 0.72) / 0.75, 0.0, 1.0)) + 0.07 * thread * gone; h *= 1.0 - 0.42 * calm;
+	float h = 1.18 * pow(3.4 / r, 1.38) * (0.45 + 0.75 * body + 0.35 * thread) * (0.55 + 1.0 * smoothstep(0.32, 0.62, ring)) * mix(0.45, 1.15, clamp((dop - 0.72) / 0.75, 0.0, 1.0)) + 0.07 * thread * gone; h *= 1.0 - 0.58 * calm;
 	return vec4(heat(h) * (0.20 + 0.9 * body + 0.8 * thread), cover);
 }
 
-// What it is eating: a small star, drawn out into a stream that runs once round the hole and joins the disc. Pale green, until the disc takes it.
-uniform vec2 star_at = vec2(39.0, -0.10); // distance and place round the hole
-const vec3 STAR = vec3(0.42, 0.95, 0.80);
+// What it is eating: a star, swollen, pulled to a drop and torn open on the side of the hole. Its gas runs once round the hole, thinner and hotter, and falls into the white ring. Pale green, until it glows.
+uniform vec2 star_at = vec2(22.6, 0.47); // distance and place round the hole
+uniform float star_wide = 2.6;           // its radius, in radii of the hole
+const float FALLS = 4.6;                 // where the stream hits the ring
+const vec3 STAR = vec3(0.42, 0.95, 0.80), GLOWS = vec3(1.05, 0.70, 0.58);
+const float WINDS = 1.05, TIGHTER = 0.75; // how the stream winds round the hole, and how much tighter at its end
+float stream_mid(float k) { return star_at.y + WINDS * k * log(star_at.x / FALLS) + TIGHTER * k * k; }
 vec3 stream(vec2 p, float r, inout float open) {
-	float l = log(r), l0 = log(star_at.x), l1 = log(8.0), k = clamp((l0 - l) / (l0 - l1), 0.0, 1.0), th = atan(p.y, p.x), mid = star_at.y + 1.05 * (l0 - l) + 0.75 * k * k;
-	float off = mod(th - mid + PI, TAU) - PI, wide = mix(0.016, 0.085, k), y = off / wide; if (abs(y) > 6.0 || l > l0 + 0.02) return vec3(0.0);
+	float l = log(r), l0 = log(star_at.x), l1 = log(FALLS), k = clamp((l0 - l) / (l0 - l1), 0.0, 1.0), th = atan(p.y, p.x), mid = l > l0 ? star_at.y : stream_mid(k);
+	float off = mod(th - mid + PI, TAU) - PI, wide = mix(0.050, 0.075, k), y = off / wide; if (abs(y) > 6.0 || l > l0 + 0.02) return vec3(0.0);
 	vec4 m = texture(gas_map, vec2(l * 0.8 + now * 0.004, y * 0.07 + 0.4)), f = texture(gas_map, vec2(l * 1.7 + now * 0.007, y * 0.21 + 0.1));
 	float bent = y + (m.x - 0.5) * 2.6, torn = smoothstep(0.30, 0.72, f.x + 0.35 * (m.y - 0.5)), body = exp(-bent * bent * 0.42) * torn, hair = exp(-bent * bent * 0.20) * f.z * f.z, core = exp(-bent * bent * 3.2);
-	float ends = smoothstep(0.0, 0.05, k) * smoothstep(1.0, 0.60, k), fade = smoothstep(6.0, 3.0, abs(y)); vec3 tint = mix(STAR, vec3(0.80, 0.26, 0.26), smoothstep(0.35, 0.85, k));
-	open *= 1.0 - 0.8 * max(body, 0.7 * core) * ends * fade; return (tint * (0.008 * exp(-bent * bent * 0.3) + body * 0.075 + hair * 0.10 + core * (0.05 + 0.32 * torn) * (1.0 - 0.6 * k)) + vec3(0.30, 0.36, 0.30) * core * core * torn * torn * (1.0 - k)) * ends * fade;
+	float ends = smoothstep(0.0, 0.04, k) * smoothstep(1.0, 0.86, k), fade = smoothstep(6.0, 3.0, abs(y)); vec3 tint = mix(STAR, GLOWS, smoothstep(0.45, 0.95, k));
+	open *= 1.0 - 0.85 * max(body, 0.7 * core) * ends * fade; return (tint * (0.012 * exp(-bent * bent * 0.3) + body * 0.115 + hair * 0.15 + core * (0.08 + 0.46 * torn)) + vec3(0.36, 0.42, 0.36) * core * core * torn * torn * (1.0 + 1.5 * k) + vec3(1.5, 1.2, 1.0) * exp(-bent * bent * 1.2) * exp(-pow((l - log(6.6)) / 0.13, 2.0))) * ends * fade; // where it hits the ring it flashes up
 }
 
 void fragment() {
@@ -64,7 +68,7 @@ void fragment() {
 		vec3 out_d = -(e1 * cos(past) + e2 * sin(past)); out_d = e1 * cos(past) + e2 * sin(past); vec2 sq = out_d.xz / max(-out_d.y, 0.05); float flat_look = smoothstep(FLAT, FLAT * 1.4, length(q)); // where the player never looks; not where the light comes from, for next to the hole that is anywhere
 		vec3 far = mix(vec3(sq, 1.0), star_way(sq), flat_look); sq = far.xy; float px = length(fwidth(mix(q, star_way(q).xy, flat_look))) * 0.7071;
 		vec3 s = stars(sq * 24.0, px * 24.0, 0.5, 0.8, 1.0, far.z) + stars(sq * 57.0 + 7.3, px * 57.0, 0.5, 0.35, 0.8, far.z) + stars(sq * 8.0 + 3.1, px * 8.0, 0.35, 4.0, 1.4, far.z);
-		vec4 g = texture(gas_map, sq * 0.35); c = s * step(-out_d.y, 10.0) * step(0.05, -out_d.y) + vec3(0.0030, 0.0042, 0.0100) * g.x + vec3(0.018, 0.050, 0.085) * g.x * g.x * g.y;
+		vec4 g = texture(gas_map, sq * 0.35); c = s * smoothstep(0.02, 0.14, abs(sin(past)) / max(far_side, 1e-4)) * step(0.05, -out_d.y) + vec3(0.0020, 0.0028, 0.0066) * g.x + vec3(0.009, 0.026, 0.044) * g.x * g.x * g.y;
 	}
 	vec3 add = vec3(0.0);
 	for (int k = 0; k < 3; k++) {
@@ -76,13 +80,29 @@ void fragment() {
 		add += open * al * l.rgb * (k == 0 ? 1.0 : 0.8); open *= 1.0 - al; if (open < 0.02) break;
 	}
 	c = c * open + add;
-	{ // the star itself, pulled into a drop
-		vec3 at = (x_axis * cos(star_at.y) + y_axis * sin(star_at.y)) * star_at.x + up_disc * 0.2, to = at - o; float t = dot(to, d); vec3 off = o + d * t - at, pull = normalize(x_axis * cos(star_at.y + 2.25) + y_axis * sin(star_at.y + 2.25)); float along = dot(off, pull);
-		off -= pull * along * (along > 0.0 ? 0.52 : 0.0); float b2 = length(off) / 1.35, rim = sqrt(max(1.0 - b2 * b2, 0.0));
-		if (t > 0.0) { // it boils; its rim is softer and redder than its middle, and it has no edge: it is gas
-			vec4 g = texture(gas_map, off.xz * 0.33 + now * 0.0008), g2 = texture(gas_map, off.xz * 0.95 - now * 0.0013); float boil = 0.55 + 1.1 * (g.x - 0.4) + 0.9 * g2.z * g2.w + 0.5 * (g2.x - 0.5), face = smoothstep(1.05, 0.62, b2 + 0.20 * (g.x - 0.5) + 0.10 * (g2.y - 0.5));
-			c = mix(c, mix(vec3(0.16, 0.24, 0.24), vec3(0.42, 0.95, 0.80), sqrt(rim)) * (0.22 + 0.62 * rim) * boil + vec3(0.62, 0.70, 0.60) * pow(rim, 3.0) * boil * boil * 0.8, face);
-			c += STAR * (0.10 * exp(-max(b2 - 0.9, 0.0) * 3.0) + 0.012 / (0.3 + b2 * b2 * 0.25)) * (1.0 - face) * smoothstep(14.0, 4.0, b2);
+	{ // the star itself
+		vec3 at = (x_axis * cos(star_at.y) + y_axis * sin(star_at.y)) * star_at.x, there = normalize(at - o); float t = dot(at - o, there) / dot(d, there); vec3 off = (o + d * t - at) / star_wide; // on the plane through its middle, square to the way to it
+		if (t > 0.0 && dot(off, off) < 16.0) { // nothing of it reaches farther
+			float leaves = star_at.y + PI - atan(WINDS); // the way the stream leaves the star
+			vec3 pull = x_axis * cos(leaves) + y_axis * sin(leaves); pull = normalize(pull - there * dot(pull, there)); vec3 beside = normalize(cross(there, pull));
+			const float ON = 0.13; float on_r = star_at.x * pow(FALLS / star_at.x, ON), on_th = stream_mid(ON); vec3 next = ((x_axis * cos(on_th) + y_axis * sin(on_th)) * on_r - at) / star_wide; // a place a little way down the stream: the neck bends so that it goes through it
+			float along = dot(next, pull), bend = dot(next, beside) / (along * along), s = dot(off, pull); vec2 at2 = vec2(s, dot(off, beside) - bend * max(s, 0.0) * max(s, 0.0)); float w = abs(at2.y);
+			vec4 g = texture(gas_map, at2 * 0.19 + 0.2 + now * 0.0006), g2 = texture(gas_map, at2 * 0.52 - now * 0.0010), g3 = texture(gas_map, at2 * 1.35 + g2.xy * 0.10);
+			// a ball, and from its shoulder on a neck that thins out into the stream
+			const float NECK = 2.5, SHOULDER = 0.55; float ball = s < SHOULDER ? sqrt(max(1.0 - s * s, 0.0)) : mix(0.8352, 0.16, 1.0 - pow(1.0 - clamp((s - SHOULDER) / (NECK - SHOULDER), 0.0, 1.0), 1.75)); float tears = smoothstep(0.25, 1.5, s);
+			float b = s > NECK || ball < 0.001 ? 9.0 : w / ball + (g.x - 0.5) * mix(0.06, 0.75, tears) + (g3.x - 0.5) * mix(0.03, 0.45, tears), deep = sqrt(max(1.0 - b * b, 0.0)), face = smoothstep(1.0, mix(0.95, 0.35, tears), b) * smoothstep(NECK, 1.5, s);
+			// its skin: a few great slow cells and three dark spots, all drawn out towards the tear; it goes dark and deep green where the ball turns away
+			vec2 on = at2 * (1.0 + 0.45 * b * b * b * b), away = vec2(1.9 - on.x, on.y); vec2 flow = vec2(log(length(away)) * 0.30 + now * 0.0008, atan(away.y, away.x) * 0.52);
+			vec4 n1 = textureLod(gas_map, flow * 0.62 + 0.13 + (g.xy - 0.5) * 0.05, 3.0), n2 = texture(gas_map, flow * 1.5 + (n1.xy - 0.5) * 0.12 + 0.6), n3 = texture(gas_map, flow * 4.0 + (n2.xy - 0.5) * 0.16);
+			float cell = smoothstep(0.34, 0.66, n1.x + 0.22 * (n2.x - 0.5)), lane = pow(1.0 - min(abs(n1.y - 0.5) * 6.0, 1.0), 2.0), dark = 0.0;
+			for (int k = 0; k < 3; k++) { vec3 spot = k == 0 ? vec3(-0.38, 0.40, 0.125) : k == 1 ? vec3(-0.02, 0.50, 0.060) : vec3(-0.30, -0.62, 0.075); vec2 from_it = (on - spot.xy + (n2.xy - 0.5) * 0.16 + (n3.xy - 0.5) * 0.07) / spot.z * vec2(0.45, 1.0); dark = max(dark, 1.0 - smoothstep(0.35, 1.5, length(from_it))); }
+			float near_tear = smoothstep(-0.7, 1.0, s), grain = pow(1.0 - min(abs(n3.y - 0.5) * 4.5, 1.0), 2.0), body = pow(deep, 1.4) * (0.27 + 0.34 * cell + 0.22 * (n2.y - 0.5) + 0.17 * grain - 0.10 * lane) * (0.55 + 0.85 * near_tear) * (1.0 - 0.75 * dark);
+			float thread = texture(gas_map, vec2(at2.x * 0.10 - now * 0.002, at2.y / max(ball, 0.05) * 0.16 + 0.3)).z, heart = exp(-b * b * 2.6) * smoothstep(0.0, 1.15, s + 0.7 * (n2.x - 0.5) + 0.5 * (n1.x - 0.5));
+			vec3 skin = mix(vec3(0.002, 0.012, 0.015), vec3(0.008, 0.070, 0.066), smoothstep(0.0, 0.24, body)); skin = mix(skin, vec3(0.075, 0.36, 0.29), smoothstep(0.20, 0.52, body)); skin = mix(skin, vec3(0.34, 0.86, 0.66), smoothstep(0.46, 0.85, body));
+			vec3 inside = mix(STAR * 0.30, vec3(1.15, 1.30, 1.08), thread * thread) * (0.05 + 1.0 * thread * thread) * (0.25 + 0.9 * deep);
+			skin = mix(skin, inside, tears); skin += vec3(1.10, 1.25, 1.02) * heart * (0.30 + 1.1 * thread * thread) * smoothstep(NECK, 1.3, s); // the tear shows its hot inside, almost white where the gas leaves it
+			c = mix(c, skin, face * mix(1.0, 0.9, tears));
+			float over = max(s < 0.0 ? length(off) - 1.0 : w - ball, 0.0); c += (STAR * (0.12 * exp(-over * 45.0) + 0.034 * exp(-over * 6.0)) * mix(1.0, 0.25, tears) * (1.0 - face) + STAR * 0.008 * (exp(-length(off) * 0.9) - 0.0273)) * smoothstep(NECK, 1.0, s); // a thin glowing skin of air round it
 		}
 	}
 	COLOR = sky_out(c);
