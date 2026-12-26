@@ -12,7 +12,7 @@ public sealed class SpaceShip
     /// <summary>Its own way out of a battle log; null: it lies at Home and sways.</summary>
     public SpaceFlight Flight; public ShaderMaterial Hull, Lit;
     /// <summary>In a battle: its place in the log; how much of its lines and its name is shown; how much of what the log says its engines still give, for the eye.</summary>
-    public int Index = -1; public bool InSight = true; public float Shown = 1, Power = 1, Least; /* it is shown at least so much: for an enemy that came into sight just before the battle stopped */
+    public int Index = -1; public bool InSight = true; public float Shown = 1, Thin = 1 /* it hangs on the pointer where it may not stand */, Power = 1, Least; /* it is shown at least so much: for an enemy that came into sight just before the battle stopped */
     /// <summary>At the beginning of a battle: it is shown standing here, not where its flight has it; so many seconds since its ring began to open; how much of it is left when it goes again.</summary>
     public Transform3D? Stands; public float Comes, Goes = 1; /// <summary>It has left the battle and is on its way through the ring of light.</summary>
     public bool Leaves;

@@ -11,7 +11,7 @@ public class SpaceFrontTests
     private const long M = 1000;
     private const int Wait = 900, KmTicks = 200, Outside = 1500; // 90 s, 1 km at 50 m/s, and so many metres outside the field it begins
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
-    private static readonly SpaceData Data = SpaceSpecials.With();
+    private static readonly SpaceData Data = SpaceSpecials.With(p => p with { StartFlyTicks = 300, StartLeastM = 100_000 }); // as far apart as the place has them, and no narrower than they want it: the Writ and the Wasp stand 2 km ahead, where an escort lies still, and nobody moves by itself
     private static readonly SpaceFleet Hand = SpaceFleet.Of("Mandate", "Writ"), Collective = SpaceFleet.Of("Rake", "Wasp");
 
     /// <summary>The Collective comes, the Hand is there. Nobody has an order: they lie where they arrived, out of sight of each other.</summary>
@@ -88,7 +88,8 @@ public class SpaceFrontTests
     [InlineData("drain")] // between rocks: it goes round them and slows down for them
     public void WhoGoesForwardIsNotCaught(string ground)
     {
-        var scene = SpaceScene.Of(SpaceGround.Load(Design, ground), SpaceFleet.Of("Edict", "Writ"), SpaceFleet.Of("Rake", "Wasp"), 0, 0, Data);
+        var far = SpaceSpecials.With(p => p with { StartLeastM = 100_000 }); // as far apart as the place has them: a long way without an enemy
+        var scene = SpaceScene.Of(SpaceGround.Load(Design, ground), SpaceFleet.Of("Edict", "Writ"), SpaceFleet.Of("Rake", "Wasp"), 0, 0, far);
         Assert.True(scene.IsWide);
         var b = SB.Create(scene, Data, 5, true, true);
         var edict = Of(b, 0)[0];
