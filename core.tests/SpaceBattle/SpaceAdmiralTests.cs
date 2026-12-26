@@ -177,8 +177,8 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         Assert.True(won >= Least, $"{won} of {Battles}");
     }
 
-    // m7-space-battle T291: 48 battles with fair fleets drawn at random, each start with both seats: Normal with its special powers wins at least 26 against itself without them (order 135; the mark is 58 to 70 of 100, it wins 62
-    // of 100, counted over 120 battles with `sim space admirals --pairs drawn`)
+    // m7-space-battle T291: 48 battles with fair fleets drawn at random, each start with both seats: Normal with its special powers wins at least 26 against itself without them (order 135; the mark is 58 to 70 of 100, it wins 57
+    // of 100, counted over 240 battles with `sim space admirals --pairs drawn`)
     [Fact, Trait("Category", "Play")]
     public void ThePowersCount()
     {
@@ -197,13 +197,15 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         Assert.True(won.Count(w => w) >= Least, $"{won.Count(w => w)} of {Battles}");
     }
 
-    // m7-space-battle T308: when a big enemy's shield is down its bombers go there, and nobody has to tell it: in at least seven of eight starts (one exact start is a matter of chance: the Mandate may be dead before a shield is down)
+    // m7-space-battle T308: when a big enemy's shield is down its bombers go there, and nobody has to tell it. Over eight starts: in one of 24 (start 1) the Mandate never breaks the shield, so there is nothing to go for
     [Fact]
     public void TheBombersGoWhereAShieldIsDown()
     {
-        var struck = new bool[8];
-        Parallel.For(0, struck.Length, k => struck[k] = Strikes((ulong)k + 1));
-        Assert.True(struck.Count(x => x) >= 7, string.Join(' ', struck));
+        const int Starts = 8, Least = 7;
+        var went = new bool[Starts];
+        Parallel.For(0, Starts, k => went[k] = Strikes(1 + (ulong)k));
+        output.WriteLine(string.Join(" ", went));
+        Assert.True(went.Count(w => w) >= Least, string.Join(" ", went));
     }
 
     private static bool Strikes(ulong n)
@@ -224,7 +226,7 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
             foreach (var o in collective.Think(b.View(1))) b.Submit(o);
             b.DrainEvents();
         }
-        return struck;
+        return sent && struck;
     }
 
     // m7-space-battle T318: a badly hurt Rake near the edge leaves while the others stay and the nearest of them turns to the Mandate that is after it; when it would not live to jump it stays and fires.

@@ -154,13 +154,13 @@ public static class SpaceRocks
 
     /// <summary>The small stones that hang high above the ships and before the thick clouds (order 107): 8 to 38 m wide, 450 to 1,100 m up, so many on a square kilometre, all over the field and a little beyond. No shell is stopped by anything under 40 m.
     /// They slide faster over the picture than the ground does. space_speck.gdshader (HIGH) lets none stand before a ship, a name or close to the camera.</summary>
-    public static IEnumerable<Pebbles> High(Material mat, float radius, float dense)
+    public static IEnumerable<Pebbles> High(Material mat, float radius, float dense, bool mixed = false)
     {
         const float From = 450, To = 1100, Beyond = 900, Broad = 1.9f, Plain = 17; // Broad: how wide a piece of the size 1 is; Plain: smaller ones (metres) have 20 triangles, the others 80
-        var r = SpaceLook.Rng(107); var all = new List<(int, Transform3D)>(); float reach = radius + Beyond; int count = (int)(dense * Mathf.Pi * reach * reach / 1e6f);
+        var r = SpaceLook.Rng(107); var all = new List<(int, Transform3D)>(); float reach = radius + Beyond; int count = (int)(dense * (mixed ? 0.67f : 1) * Mathf.Pi * reach * reach / 1e6f);
         for (int i = 0; i < count; i++)
         {
-            float a = (float)(r() * Math.Tau), d = reach * MathF.Sqrt((float)r()), up = From + (To - From) * (float)r(), wide = 8 + 30 * MathF.Pow((float)r(), 1.8f);
+            float a = (float)(r() * Math.Tau), d = reach * MathF.Sqrt((float)r()), up = From + (To - From) * (float)r(), wide = mixed ? 5 + 34 * MathF.Pow((float)r(), 4) : 8 + 30 * MathF.Pow((float)r(), 1.8f);
             all.Add((wide < Plain ? 0 : 1, new Transform3D(Basis.FromEuler(new Vector3((float)r(), (float)r(), (float)r()) * 6).Scaled(Vector3.One * wide / Broad), new Vector3(d * MathF.Cos(a), up, d * MathF.Sin(a)))));
         }
         return InSquares(mat, all, reach, Plain);
@@ -192,10 +192,10 @@ public static class SpaceRocks
 
     /// <summary>Specks and pebbles, 8 to 40 m, strewn over the whole field and a little beyond: as dense as in the target pictures up to "near" units from the middle (L7), thinner from there to the edge. Never inside a ship.
     /// The many small ones have 80 triangles, the few big ones 320.</summary>
-    public static IEnumerable<Pebbles> Specks(Material mat, Func<Vector3, bool> taken, float gas, float near = 120f, float reach = 190f, float dense = 0.0566f, float upTo = 18f, float scale = 1f)
+    public static IEnumerable<Pebbles> Specks(Material mat, Func<Vector3, bool> taken, float gas, float near = 120f, float reach = 190f, float dense = 0.0566f, float upTo = 18f, float scale = 1f, bool mixed = false)
     {
         var r = SpaceLook.Rng(5); var all = new List<(int, Transform3D)>();
-        int inner = (int)(dense * Mathf.Pi * near * near), count = inner + (int)(dense * 0.36f * Mathf.Pi * (reach * reach - near * near));
+        if (mixed) dense *= 0.67f; int inner = (int)(dense * Mathf.Pi * near * near), count = inner + (int)(dense * 0.36f * Mathf.Pi * (reach * reach - near * near));
         for (int i = 0; i < count; i++)
         {
             Vector3 p = default;
@@ -205,7 +205,7 @@ public static class SpaceRocks
                 p = new Vector3((float)(d * Math.Cos(a)), gas / SpaceLook.Unit - 1 + (float)Math.Pow(r(), 1.5) * upTo, (float)(d * Math.Sin(a)));
                 if (!taken(p * SpaceLook.Unit)) break;
             }
-            double q = r(); float size = (float)(q < 0.88 ? 0.17 + 0.17 * r() : q < 0.98 ? 0.36 + 0.35 * r() : 0.55 + 0.20 * r()) * scale; // nothing over 40 m: what is larger is a rock of the rules
+            double q = r(); float size = mixed ? (float)(q < 0.88 ? 0.07 + 0.16 * Math.Pow(r(), 2) : q < 0.96 ? 0.26 + 0.24 * r() : 0.58 + 0.24 * r()) * scale : (float)(q < 0.88 ? 0.17 + 0.17 * r() : q < 0.98 ? 0.36 + 0.35 * r() : 0.55 + 0.20 * r()) * scale; // nothing over 40 m: what is larger is a rock of the rules
             var b = Basis.FromEuler(new Vector3((float)(r() * 6), (float)(r() * 6), (float)(r() * 6))).Scaled(Vector3.One * size * SpaceLook.Unit);
             all.Add((q < 0.88 ? 1 : 3, new Transform3D(b, p * SpaceLook.Unit)));
         }
