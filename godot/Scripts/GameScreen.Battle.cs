@@ -111,6 +111,7 @@ public partial class GameScreen
         if (b.Runs == (int)Me) return mine == 1 ? "Your ship has nothing to hurt them with. It comes out right beside them and can only run." : "Your ships have nothing to hurt them with. They come out right beside them and can only run.";
         if (b.Runs >= 0) return b.Theirs.Count == 1 ? "It has nothing to hurt you with, comes out right beside you and can only run." : "They have nothing to hurt you with, come out right beside you and can only run.";
         long Worth(IEnumerable<BattleUnit> ships) => ships.Sum(u => CampaignFight.Worth(u, _battle.Data)); double r = Worth(b.Own.Concat(b.Waiting)) / (double)Math.Max(1, Worth(b.Theirs));
+        if (b.TheyRun) return b.Theirs.Count == 1 ? $"It is {(r >= 2.5 ? "far " : "")}weaker. It will probably run." : $"They are {(r >= 2.5 ? "far " : "")}weaker. They will probably run."; // a guess: no number, no promise. rule: m7-campaign-battles §Who runs
         return r >= 2.5 ? "You are far stronger." : r >= 1.25 ? "You are stronger." : r > 0.8 ? "An even fight." : r > 0.4 ? "They are stronger." : "They are far stronger.";
     }
 

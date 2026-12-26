@@ -8,7 +8,7 @@ using Praedra.Core.SpaceBattle;
 namespace Praedra.Core.Tests.Battle;
 
 /// <summary>The battles of the campaign in free flight: what goes in, what comes out, and that the day does with it what it always did. rule: m7-campaign-battles</summary>
-public class CampaignBattleTests
+public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly CampaignPlaces Places = GameData.Default.Space!.Value;
 
@@ -23,6 +23,8 @@ public class CampaignBattleTests
         hits.CopyTo(u.Hits, 0);
         return u;
     }
+
+    private static BattleUnit Harvester() => new() { ObjectId = Interlocked.Increment(ref _next), Side = Side.Hand, Class = Fleets.World.Ships.Value[EconomyModule.HarvesterClass], IsCapital = true, HullMax = 25_000, Hull = 25_000 };
 
     private static CampaignForce Force(params BattleUnit[] units)
     {
@@ -330,6 +332,63 @@ public class CampaignBattleTests
         Assert.Equal(new HashSet<int> { sly.ObjectId }, Leaving(CampaignFight.Of(Force(sly, Unit("Mandate"), Unit("Rake"), Unit("Rake")), Places), 0));
     }
 
+    // m7-campaign-battles CB48: a side worth less than 60 of 100 runs at once, one worth more does not, and never the guard of a harvester. Its squadrons go at the enemy until the ships are through half their count, or
+    // its fastest armed ship does when it has none; then they leave too
+    [Fact]
+    public void CB48_WhoRunsLeavesARearGuard()
+    {
+        CampaignFight Meet(params BattleUnit[] all) => CampaignFight.Of(Force(all) with { Defender = 0 }, Places);
+        static long Worth(CampaignFight f, Side s) => f.Ships.Where(u => u.Side == s).Sum(u => (long)f.Data[u.Class.Name].Worth);
+        (Withdrawal Head, Praedra.Core.SpaceBattle.SpaceBattle Ended, List<(int Tick, SpaceOrder Order)> Orders) Play(CampaignFight fight, int side)
+        {
+            var b = fight.Battle(); var heads = new[] { fight.Admiral(0, AdmiralGrade.Normal), fight.Admiral(1, AdmiralGrade.Normal) }; var told = new List<(int, SpaceOrder)>();
+            while (b.Result == null)
+            {
+                b.Step();
+                for (int s = 0; s < 2; s++) foreach (var o in heads[s].Think(b.View(s))) { b.Submit(o); if (s == side) told.Add((b.Tick, o)); }
+            }
+            return ((Withdrawal)heads[side], b, told);
+        }
+        // a Mandate, a Warrant and a Writ against three Rakes: 51 of 100. The Warrant covers the two others
+        var weak = Meet(Unit("Rake"), Unit("Rake"), Unit("Rake"), Unit("Mandate"), Unit("Warrant"), Unit("Writ"));
+        Assert.InRange(Worth(weak, Side.Hand) * 100 / Worth(weak, Side.Collective), 33, 59);
+        var (head, ended, orders) = Play(weak, 0); int guard = head.Guard;
+        Assert.True(head.Runs); Assert.False(head.WingsGuard); Assert.Equal("Warrant", weak.Ships[guard].Class.Name);
+        Assert.Equal(2, orders.Count(o => o.Tick == 1 && o.Order.Kind == SpaceOrderKind.Retreat));
+        Assert.Contains(orders, o => o.Order.Ship == guard && o.Order.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Move);
+        if (ended.Ships[guard].Fate != ShipFate.Destroyed) Assert.Contains(orders, o => o.Order.Ship == guard && o.Order.Kind == SpaceOrderKind.Retreat);
+        Assert.All(ended.Ships.Where(s => s.Side == 0 && s.Id != guard), s => Assert.NotEqual(ShipFate.Destroyed, s.Fate));
+        // over 60 it stays; and whoever guards a harvester stays whatever comes
+        Assert.DoesNotContain(Play(Meet(Unit("Rake"), Unit("Mandate")), 1).Orders, o => o.Tick == 1 && o.Order.Kind == SpaceOrderKind.Retreat);
+        var guards = Meet(Unit("Rake"), Unit("Rake"), Unit("Rake"), Unit("Warrant"), Unit("Warrant"), Harvester()); Assert.IsNotType<Withdrawal>(guards.Admiral(0, AdmiralGrade.Normal));
+        // with squadrons those do it, and the ship they belong to gets most of them home
+        var tender = Unit("Tender"); var wings = new[] { Unit("Sickle"), Unit("Sickle"), Unit("Thresher") }; foreach (var w in wings) w.Carrier = tender.ObjectId;
+        var (carrier, flown, sent) = Play(Meet(wings.Append(tender).Append(Unit("Mandate")).Append(Unit("Rake")).Append(Unit("Rake")).Append(Unit("Rake")).ToArray()), 0);
+        Assert.True(carrier.WingsGuard); Assert.Equal(-1, carrier.Guard);
+        Assert.Contains(sent, o => o.Order.Ship >= flown.Ships.Count && o.Order.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Move);
+        Assert.Contains(sent, o => o.Order.Ship >= flown.Ships.Count && o.Order.Kind == SpaceOrderKind.Recall);
+    }
+
+    // m7-campaign-battles CB49: a fair fight is fought until a hull has been hit and one side is worth less than 75 of 100 of the other: then it leaves with everything, and more get away than when it stays
+    [Fact]
+    public void CB49_WhoIsLosingLeaves()
+    {
+        int away = 0, of = 0, ran = 0;
+        for (ulong n = 1; n <= 12; n++)
+        {
+            var fight = CampaignFight.Of(Force(Unit("Mandate"), Unit("Warrant"), Unit("Writ"), Unit("Rake"), Unit("Rake"), Unit("Wasp")) with { Seed = n }, Places);
+            var b = fight.Battle(); var heads = new[] { fight.Admiral(0, AdmiralGrade.Normal), fight.Admiral(1, AdmiralGrade.Normal) }; var went = new[] { -1, -1 }; bool hit = false;
+            while (b.Result == null)
+            {
+                b.Step(); hit |= b.Ships.Any(s => s.Hull < s.Class.HullMilli);
+                for (int s = 0; s < 2; s++) { foreach (var o in heads[s].Think(b.View(s))) b.Submit(o); if (went[s] < 0 && ((Withdrawal)heads[s]).Runs) { went[s] = b.Tick; Assert.True(hit); } }
+            }
+            for (int s = 0; s < 2; s++) if (went[s] >= 0) { ran++; of += b.Ships.Count(x => x.Side == s); away += b.Ships.Count(x => x.Side == s && x.Fate is ShipFate.Left or ShipFate.GotAway); }
+        }
+        output.WriteLine($"{ran} sides ran in 12 battles, {away} of their {of} ships got away");
+        Assert.InRange(ran, 6, 24); Assert.InRange(away * 100 / of, 20, 100);
+    }
+
     // m7-campaign-battles CB11: wherever eight big ships meet eight others, there is room for them, or they meet in The Shallows
     [Fact]
     public void CB11_RoomAtEveryPlace()
@@ -363,7 +422,6 @@ public class CampaignBattleTests
     [Fact]
     public void CB17_TheHarvesterAndItsGuard()
     {
-        BattleUnit Harvester() => new() { ObjectId = Interlocked.Increment(ref _next), Side = Side.Hand, Class = Fleets.World.Ships.Value[EconomyModule.HarvesterClass], IsCapital = true, HullMax = 25_000, Hull = 25_000 };
         (CampaignForce Force, CampaignFight Fight, CampaignOutcome Outcome, BattleUnit Harvester, BattleUnit Aboard) Fought(string guard, params string[] foes)
         {
             var h = Harvester(); var aboard = Unit("Sickle", h.ObjectId);
@@ -601,6 +659,11 @@ public class CampaignBattleTests
         Assert.Equal(BattleMatters.Seat, Brief(sure, Side.Hand, CampaignKnows.Nothing with { Seat = true }).Matters);
         Assert.Equal(BattleMatters.Chase, Brief(sure with { Hunted = 1 }, Side.Hand).Matters);
         Assert.Equal(BattleMatters.Chase, Brief(sure with { Hunted = 1 }, Side.Collective).Matters);
+        // they are worth 41 of 100 and will run: that is no fair fight, and the card may say so (CB50). To the others it is one that their own Admiral would run from. Where nobody can flee to nobody runs
+        var strong = Brief(Home("Mandate", "Mandate", "Rake", "Mule"), Side.Hand); Assert.Equal((null, true, false), (strong.Matters, strong.TheyRun, strong.AdmiralRuns));
+        var small = Brief(Home("Mandate", "Mandate", "Rake", "Mule"), Side.Collective, SeenThere(("Mandate", 2))); Assert.Equal((false, true), (small.TheyRun, small.AdmiralRuns));
+        var shut = Brief(Home("Mandate", "Mandate", "Rake", "Mule") with { Trapped = ImmutableArray.Create(false, true) }, Side.Hand); Assert.False(shut.TheyRun);
+        var fair = Brief(Home("Mandate", "Writ", "Rake", "Wasp"), Side.Hand); Assert.False(fair.TheyRun || fair.AdmiralRuns);
         var lone = Home("Bond", "Rake", "Rake"); var run = Brief(lone, Side.Hand);
         Assert.Equal((BattleMatters.CanSaveSomething, 0), (run.Matters, run.Runs));
         Assert.Null(Brief(lone with { Trapped = ImmutableArray.Create(true, false) }, Side.Hand).Matters);

@@ -12,8 +12,10 @@ public sealed partial class CampaignFight
 {
     /// <summary>So many squadrons of a side are in the battle at once; the others wait aboard, or stay on the ground. DEFAULT. rule: m7-campaign-battles §More than eight</summary>
     public const int MostSquadrons = 24;
-    /// <summary>A side worth less than this share of the other is not going to fight: its ships leave at once, as with <see cref="NewBattleParams.RetreatThreshold"/>. DEFAULT. rule: m7-campaign-battles §Who runs</summary>
-    private const int RunsPercent = 33;
+/// <summary>A side worth less than this share of the other does not begin to fight: it runs at once. 95 battles of whole games: under 60 it wins 2 of 55 and loses 94 of 100 of its worth when it stays, 18 when it runs (New: 33). DEFAULT. rule: m7-campaign-battles §Who runs</summary>
+    private const int RunsPercent = 60;
+    /// <summary>And from the first hit on, a side worth less than this share of the enemies it knows of leaves with everything. Between 75 and 100 it loses 42 of 100 then instead of 82. DEFAULT. rule: m7-campaign-battles §Who runs</summary>
+    private const int LosingPercent = 75;
     private const int TicksPerSecond = 10;
     private const int OtherStarts = 4; // so many more starts are tried where the ships of one find no room
     private const int KnownHits = 5; // of the campaign's six counters those of SpaceSystem, in the same order; the sixth, the second jump drive, stays as it is
@@ -182,24 +184,37 @@ public sealed partial class CampaignFight
     // ---- who leads
 
     /// <summary>
-    /// Who leads this side when no player does: the computer admiral of this grade; hunted ships as <see cref="HuntedEnemy"/> has it. Whoever is to leave, or is far too weak, leaves at once.
-    /// leaves: its player has said so on the card (78-the-campaign-fights, part F). rule: m7-campaign-battles §Who runs
+    /// Who leads this side when no player does: the computer admiral of this grade, who knows when it is lost (<see cref="Withdrawal"/>); hunted ships as <see cref="HuntedEnemy"/> has it. Whoever is
+    /// to leave does so at once. leaves: its player has said so on the card (78-the-campaign-fights, part F). rule: m7-campaign-battles §Who runs
     /// </summary>
     public ISpaceCommander Admiral(int side, AdmiralGrade grade, bool leaves = false)
     {
         var head = SpaceFight.Enemy(Scene, side, grade, Force.Seed);
         if (Scene.HotSide == side) return new HuntedEnemy(side, head);
-        var ids = Leaving(side, leaves);
-        return ids.IsEmpty ? head : new LeavingShips(side, ids, head);
+        bool all = leaves || Force.Leaves[side] || Scene.Runs == side;
+        var ids = Enumerable.Range(0, _ships.Length).Where(i => (int)_ships[i].Side == side && (all || _ships[i].Elusive)).ToImmutableSortedSet();
+        if (!ids.IsEmpty) head = new LeavingShips(side, ids, head);
+        return all || Guards(Force, side, Data) ? head : new Withdrawal(side, TooWeak(Force, side, Data), LosingPercent, head);
     }
 
     /// <summary>The ships of this side, by number, that only leave: all of them when their fleets are set to or they are far too weak, else those of the fleets that are. rule: m7-campaign-battles §Who runs</summary>
-    private ImmutableSortedSet<int> Leaving(int side, bool leaves = false)
+    private ImmutableSortedSet<int> Leaving(int side)
     {
-        long Side(int s) => Flying(Force, s, Data).Sum(u => Worth(u, Data));
-        bool runs = leaves || Force.Leaves[side] || Scene.Runs == side || Side(side) * 100 < Side(1 - side) * RunsPercent;
+        bool runs = Force.Leaves[side] || Scene.Runs == side || TooWeak(Force, side, Data);
         return Enumerable.Range(0, _ships.Length).Where(i => (int)_ships[i].Side == side && (runs || _ships[i].Elusive)).ToImmutableSortedSet();
     }
+
+    /// <summary>This side is far too weak and runs at once, whoever leads it but a player. In a chase the hunted do as <see cref="HuntedEnemy"/> has it. rule: m7-campaign-battles §Who runs</summary>
+    internal static bool TooWeak(CampaignForce force, int side, SpaceData data)
+    {
+        long Side(int s) => Flying(force, s, data).Sum(u => Worth(u, data));
+        return force.Hunted != side && !Guards(force, side, data) && Side(side) * 100 < Side(1 - side) * RunsPercent;
+    }
+    /// <summary>Its harvester is there and falls when nobody of these stays: they never run. Admiral, 2026-12-26. rule: m7-campaign-battles §Who runs, §The harvester</summary>
+    private static bool Guards(CampaignForce force, int side, SpaceData data) => Of(force, side, true).Any(u => !data.Has(u.Class.Name));
+
+    /// <summary>Without a player this side does not fight here at all: it is too weak, unarmed, or set to leave, and runs from the first second. Not said of a chase. rule: m7-campaign-battles §Who runs</summary>
+    public bool RunsAtOnce(int side) => Scene.HotSide != side && _ships.Any(u => (int)u.Side == side) && Leaving(side).Count == _ships.Count(u => (int)u.Side == side);
 
     /// <summary>One side has no ship here, only squadrons that hunt ships that nobody covers. rule: m7-campaign-battles §What is a battle</summary>
     public bool SquadronsOnly => Enumerable.Range(0, 2).Any(side => _ships.All(s => (int)s.Side != side));

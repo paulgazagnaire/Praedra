@@ -77,6 +77,10 @@ public sealed class CampaignBrief
     public int? SeenDay { get; private init; }
     /// <summary>The side that has nothing to hurt the enemy with, comes out right beside them and can only run; -1 = nobody. Of an enemy it has not seen for a while: as it imagines it. rule: m7-campaign-battles §Alone among enemies</summary>
     public int Runs { get; private init; } = -1;
+    /// <summary>What it knows of them is so much weaker that they will probably run at once instead of fighting; never where nowhere is left to run to. A guess of this side, not a promise. rule: m7-campaign-battles §Who runs, §What the card says</summary>
+    public bool TheyRun { get; private init; }
+    /// <summary>Its own Admiral would run at once: it is far too weak. rule: m7-campaign-battles §Who runs</summary>
+    public bool AdmiralRuns { get; private init; }
     /// <summary>The side that is hunted down here; -1 = nobody.</summary>
     public int Hunted => Fight.Force.Hunted;
     public bool HasAdmiral => Fight.Force.Leadership[_side] >= 0;
@@ -116,15 +120,16 @@ public sealed class CampaignBrief
         var believed = force;
         if (blind) believed = force with { Units = force.Units.Where(u => u.Side == of).Concat(theirs).ToList(), Trapped = force.Trapped.SetItem(1 - side, false), Leaves = force.Leaves.SetItem(1 - side, false), Leadership = force.Leadership.SetItem(1 - side, -1) };
         else believed = force with { Units = force.Units.Where(u => u.Side == of || !starts[true].Contains(u) && !starts[true].Any(w => w.ObjectId == u.Carrier)).ToList() };
+        bool TooWeak(int s) => ships.Count > 0 && own.Count > 0 && !force.Trapped[s] && CampaignFight.TooWeak(believed, s, data); bool theyRun = TooWeak(1 - side);
         int runs = !blind || fight.Scene.Runs == side ? fight.Scene.Runs : ships.Count > 0 && own.Count > 0 ? CampaignFight.Of(believed, places).Scene.Runs : -1;
         return new CampaignBrief(fight, places, believed, side)
         {
-            Own = own, Waiting = waits, Theirs = ships, Blind = blind, SeenDay = blind && ships.Count > 0 ? knows.Day : null, Runs = runs,
-            Matters = Why(force, side, own, waits, ships, knows, data),
+            Own = own, Waiting = waits, Theirs = ships, Blind = blind, SeenDay = blind && ships.Count > 0 ? knows.Day : null, Runs = runs, TheyRun = runs < 0 && theyRun, AdmiralRuns = runs < 0 && TooWeak(side),
+            Matters = Why(force, side, own, waits, ships, knows, theyRun, data),
         };
     }
 
-    private static BattleMatters? Why(CampaignForce force, int side, List<BattleUnit> own, List<BattleUnit> waits, List<BattleUnit> theirs, CampaignKnows knows, SpaceData data)
+    private static BattleMatters? Why(CampaignForce force, int side, List<BattleUnit> own, List<BattleUnit> waits, List<BattleUnit> theirs, CampaignKnows knows, bool theyRun, SpaceData data)
     {
         if (force.Hunted >= 0) return BattleMatters.Chase; // ordered and waited for
         if (knows.Leader) return BattleMatters.Leader;
@@ -133,7 +138,7 @@ public sealed class CampaignBrief
         if (theirs.Count == 0) return BattleMatters.Unknown;
         long mine = own.Concat(waits).Sum(u => CampaignFight.Worth(u, data)), other = theirs.Sum(u => CampaignFight.Worth(u, data));
         if (mine < other && own.Concat(waits).Any(u => CampaignFight.IsTransport(data[u.Class.Name]) && !force.Trapped[side] && u.Hits[(int)SpaceSystem.Jump] < SpaceDamage.Broken)) return BattleMatters.CanSaveSomething;
-        return own.Count >= FairShips && theirs.Count >= FairShips && Math.Min(mine, other) * 100 >= Math.Max(mine, other) * FairPercent ? BattleMatters.Fair : null;
+        return !theyRun && own.Count >= FairShips && theirs.Count >= FairShips && Math.Min(mine, other) * 100 >= Math.Max(mine, other) * FairPercent ? BattleMatters.Fair : null;
     }
 
     /// <summary>Units for what was seen: whole, for nobody saw their damage; the squadrons aboard whoever has room for them. Their ids are below zero: they are nobody's.</summary>

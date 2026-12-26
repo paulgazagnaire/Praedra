@@ -55,8 +55,8 @@ public partial class GameScreen
         if (_tells is { } bar && GodotObject.IsInstanceValid(bar) && bar.Share != f.Done / (float)CampaignBrief.Plays) { bar.Share = f.Done / (float)CampaignBrief.Plays; bar.QueueRedraw(); }
         if (says == null) return; _told = says; int mine = _brief.Own.Count + _brief.Waiting.Count, theirs = _brief.Theirs.Count; bool runs = _brief.Hunted == (int)Me || _brief.Runs == (int)Me;
         if (_likely != null) _likely.Text = runs ? says.Lost == 0 ? "They are likely to get away." : mine == 1 ? "It is not likely to get away." : $"You are likely to lose {says.Lost} of {mine}." : theirs == 1 ? says.Killed == 0 ? "It is likely to get away." : "You are likely to catch it." : $"You are likely to catch {(says.Killed == 0 ? "none" : says.Killed.ToString())} of {theirs}.";
-        if (_wins == null) return; _tells.Visible = false; _wins.Text = $"wins {says.WinsOfTen} of 10";
-        _lets.TooltipText = Ui.Wrap($"Your Admiral fights it, and you read what came of it. Tried ten times against the enemies you know of: it wins {says.WinsOfTen}, destroys {says.Killed} of {theirs} and loses {says.Lost} of {mine}.");
+        if (_wins == null) return; _tells.Visible = false; _wins.Text = _brief.AdmiralRuns ? "would run" : $"wins {says.WinsOfTen} of 10";
+        _lets.TooltipText = Ui.Wrap(_brief.AdmiralRuns ? $"Your Admiral sees that it cannot be won and runs at once. Tried ten times against the enemies you know of: it loses {says.Lost} of {mine}." : $"Your Admiral fights it, and you read what came of it. Tried ten times against the enemies you know of: it wins {says.WinsOfTen}, destroys {says.Killed} of {theirs} and loses {says.Lost} of {mine}.");
     }
 
     static GridContainer Tiles() { var tiles = new GridContainer { Columns = RunnersShown, MouseFilter = MouseFilterEnum.Ignore }; tiles.AddThemeConstantOverride("h_separation", 6); tiles.AddThemeConstantOverride("v_separation", 6); return tiles; }

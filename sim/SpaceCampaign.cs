@@ -161,10 +161,7 @@ internal static class SpaceCampaign
                 foreach (var side in new[] { Side.Hand, Side.Collective })
                 {
                     var brief = host.Battles.Brief(f, side); if (!brief.Asked(AskBefore.WhenItMatters)) continue;
-                    // one side worth three times the other: is it a question at all?
-                    long Worth(Side of) => f.Ships.Where(u => u.Side == of).Sum(u => (long)(f.Data[u.Class.Name].Worth * 100L * u.Hull / u.HullMax));
-                    long mine = Worth(side), other = Worth(side == Side.Hand ? Side.Collective : Side.Hand);
-                    string why = brief.Matters + (mine >= 3 * other ? " (far stronger)" : other >= 3 * mine ? " (far weaker)" : ""); g.Asked[(int)side][why] = g.Asked[(int)side].GetValueOrDefault(why) + 1;
+                    string why = $"{brief.Matters} ({(f.Scene.HotSide >= 0 ? f.Scene.HotSide == (int)side ? "is hunted" : "hunts" : f.RunsAtOnce(1 - (int)side) ? "they run" : f.RunsAtOnce((int)side) ? "far too weak" : "a fight")})"; g.Asked[(int)side][why] = g.Asked[(int)side].GetValueOrDefault(why) + 1;
                 }
                 return false;
             };
