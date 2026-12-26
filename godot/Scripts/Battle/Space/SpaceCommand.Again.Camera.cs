@@ -36,13 +36,13 @@ public partial class SpaceCommand
 
     /// <summary>So near two ships have to be to come into one picture. In a film nobody has to keep the overview: two that fire at each other from far off would be two sparks with nothing between them.</summary>
     float InOne(int ship) => Filmed == null ? 6000 : Math.Max(3000, _log.Ships[ship].Length * 2.5f);
-    /// <summary>The way to the next place would lead behind a rock or right over one: a film cuts then, instead of showing two seconds of stone.</summary>
+    /// <summary>The way to the next place would lead behind a rock, or over one that fills the picture: a film cuts then, instead of showing two seconds of stone.</summary>
     bool Cuts(Vector3 look, float across, float turn, float slant)
     {
-        if (Filmed == null) return false; float way = Mathf.Wrap(turn - _eye.Turn, -180, 180); foreach (float t in new[] { 0.25f, 0.5f, 0.75f })
+        if (Filmed == null) return false; float way = Mathf.Wrap(turn - _eye.Turn, -180, 180); foreach (float t in new[] { 0.2f, 0.35f, 0.5f, 0.65f, 0.8f })
         {
-            var lens = From(Mathf.Lerp(_eye.Across, across, t), _eye.Turn + way * t, Mathf.Lerp(_eye.Slant, slant, t)); var at = _eye.Look.Lerp(look, t); var cam = at + lens.Back * lens.Away;
-            foreach (var r in _view.Scene.RockCircles) { var rock = SpaceLog.Place(r.X, r.Y) with { Y = 0 }; float round = r.R / 1000f; var d = at - cam; float near = Math.Clamp((rock - cam).Dot(d) / d.LengthSquared(), 0, 1); if (cam.DistanceTo(rock) < round * 1.2f + 100 || near < 0.9f && (cam + d * near).DistanceTo(rock) < round * 0.8f) return true; }
+            float wide = Mathf.Lerp(_eye.Across, across, t); var lens = From(wide, _eye.Turn + way * t, Mathf.Lerp(_eye.Slant, slant, t)); var at = _eye.Look.Lerp(look, t); var cam = at + lens.Back * lens.Away;
+            foreach (var r in _view.Scene.RockCircles) { var rock = SpaceLog.Place(r.X, r.Y) with { Y = 0 }; float round = r.R / 1000f; var d = at - cam; float near = Math.Clamp((rock - cam).Dot(d) / d.LengthSquared(), 0, 1); if (cam.DistanceTo(rock) < round * 1.2f + 100 || near < 0.9f && (cam + d * near).DistanceTo(rock) < round * 0.8f || at.DistanceTo(rock) < round && round > wide * 0.15f) return true; }
         }
         return false;
     }
