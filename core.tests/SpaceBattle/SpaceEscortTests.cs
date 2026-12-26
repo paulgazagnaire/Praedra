@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+using Praedra.Core.Clock;
 using Praedra.Core.SpaceBattle;
 using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
 using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
@@ -8,6 +10,7 @@ namespace Praedra.Core.Tests.SpaceBattle;
 /// <summary>Big escorts lie still beside a friend at rest as long as nobody is in sight. rule: m7-space-battle §8 (Escort), §10.6 (order 145)</summary>
 public class SpaceEscortTests
 {
+    private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
     private static readonly SpaceData Foggy = With(p => p with { Guns = false });
 
     /// <summary>A Mandate at rest, its escorts to both sides of it and a little behind; an enemy far out of sight.</summary>
@@ -78,5 +81,53 @@ public class SpaceEscortTests
         Assert.True(seen >= 0);
         var (f, e, r) = (b.Ships[0].Motion, b.Ships[1].Motion, b.Ships[2].Motion);
         Assert.True(e.Speed > 0 && Off(SpaceMath.Direction(e.Xmm - f.Xmm, e.Ymm - f.Ymm), SpaceMath.Direction(r.Xmm - f.Xmm, r.Ymm - f.Ymm)) < 60 * Deg, "a minute after the Rake was seen the Decree is between the two");
+    }
+
+    // m7-space-battle T505: an escort that is far off flies to its friend like a move and is an escort only there. A Writ, 40 starts over all built places: how much later than on a straight way at top speed
+    // it is with its Mandate, on average. The Mandate at rest and nobody in sight: at most 25 s (19; laid out a piece at a time from the start 31); the Mandate under way and an enemy in sight: at most 32 s (27; before 37)
+    [Theory]
+    [InlineData(false, false, 25)]
+    [InlineData(true, true, 32)]
+    public void AnEscortFarOffComesStraight(bool foe, bool moves, int most)
+    {
+        long later = Later(foe, moves);
+        Assert.True(later <= most, $"{later} s later on average");
+    }
+
+    private const long WithIt = 2600 * M; // so near it is with its friend
+
+    /// <summary>A Mandate II and a Writ 3.8 to 6 km from it in every built place, the Writ told to escort it: how many seconds later than on a straight way at top speed it is with the Mandate, on average.</summary>
+    private static long Later(bool foe, bool moves)
+    {
+        var data = With(p => p with { Fog = false, Guns = false, HelplessTicks = 0, NoFightTicks = 100_000, FightsOn = false });
+        var places = SpaceFight.All(Design).Select(f => f.Scene(Design, data)).DistinctBy(s => s.Name).Where(s => s.Rocks.Length > 2).ToArray();
+        var later = new long[40];
+        Parallel.For(0, later.Length, i =>
+        {
+            var rng = new GameRng((ulong)(4 * i + (moves ? 2 : 0) + (foe ? 1 : 0) + 1));
+            SpaceStart Round(string name, long x, long y, long far, int at) => new(name, (x + SpaceMath.Scale(far, SpaceMath.Sin(at * Deg))) * M, (y + SpaceMath.Scale(far, SpaceMath.Cos(at * Deg))) * M, rng.NextInt(0, 359) * Deg);
+            SB? b = null;
+            for (int n = 0; b == null; n++)
+            {
+                Assert.True(n < 100, "no room");
+                long x = rng.NextInt(-3000, 3000), y = rng.NextInt(-3000, 3000);
+                var ships = new List<SpaceStart> { Round("Mandate II", x, y, 0, 0), Round("Writ", x, y, rng.NextInt(3800, 6000), rng.NextInt(0, 359)) };
+                if (foe) ships.Add(Round("Homeward", x, y, 5500, rng.NextInt(0, 359)));
+                try { b = Fight(data, (ulong)i, places[i % places.Length] with { Squadrons = ImmutableArray<SquadronStart>.Empty, Task = null }, ships.ToArray()); } catch (ArgumentException) { } // one of them on a rock
+            }
+            var (friend, writ) = (b.Ships[0], b.Ships[1]);
+            var from = writ.Motion;
+            b.Submit(SpaceOrder.Escort(1, 0, 90 * Deg));
+            if (foe) b.Submit(SpaceOrder.Behave(2, SpaceBehaviour.Passive));
+            if (moves) b.Submit(SpaceOrder.Move(0, (-friend.Motion.Xmm, -friend.Motion.Ymm)));
+            int could = -1;
+            while (b.Tick < 3000 && Away(friend.Motion, writ.Motion) > WithIt)
+            {
+                b.Step();
+                if (could < 0 && Away(friend.Motion, from.Xmm, from.Ymm) - WithIt <= (long)writ.Class.TopSpeed * b.Tick / 1000) could = b.Tick;
+            }
+            later[i] = b.Tick - Math.Max(could, 0);
+        });
+        return later.Sum() / later.Length / 10;
     }
 }

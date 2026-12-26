@@ -93,6 +93,13 @@ internal sealed class AttackFlights
             s.Q = asked;
             if (s.Best != null) yield break;
         }
+        if (s.Attack.Post.Kind == PostKind.Beside && IsFar(s, out var meets))
+        {
+            s.AsMove = true; s.Q = Planner.AsMove(s.Q);
+            foreach (var w in _planner.To(s, new[] { new[] { meets } })) yield return w;
+            s.AsMove = false;
+            if (s.Best != null) yield break;
+        }
         foreach (var w in _planner.Escort(s)) yield return w;
         if (s.Best == null && s.Kept) yield break; // there is one, but not worth a turn-about: no worse one instead. rule: m7-space-battle §10.12
         if (s.Best is { } b && (s.Attack.Fights || b.Plan.Frames.Length >= Planner.EscortTicks(s.Attack))) yield break;
@@ -117,13 +124,27 @@ internal sealed class AttackFlights
 
     private const long FarOffMm = 2_000_000, ShunSpareMm = 100_000;
 
+    /// <summary>
+    /// An escort that is half a minute and more from its place, by the way that it has to fly round the rocks, goes to where that place will be then as a move would, and is an escort only when it is
+    /// there: laid out a piece at a time beside a friend far off, it circled on its own side of a rock. rule: m7-space-battle §8 (Escort)
+    /// </summary>
+    private bool IsFar(Search s, out (long X, long Y) place)
+    {
+        place = WhenItGetsThere(s, out int k);
+        long flies = k; // on a rock there is no way to it: then as the crow flies
+        for (int n = 0; n < MeetsAgain && _planner.FliesFor(s, place) is { } ticks && (flies = ticks) > k; n++) place = WhenItGetsThere(s, out k, (int)Math.Min(EscortAhead - AheadStep, ticks));
+        return flies > FarOffTicks;
+    }
+
+    private const int MeetsAgain = 3; // the way round is longer than the straight one, and meanwhile the friend flies on: so often it looks again where that is
+
     /// <summary>Where its place will be when the escort gets there: the first time that it can be there and the friend does not run over that spot afterwards.</summary>
     private (long X, long Y) WhenItGetsThere(Search s) => WhenItGetsThere(s, out _);
-    private (long X, long Y) WhenItGetsThere(Search s, out int k)
+    private (long X, long Y) WhenItGetsThere(Search s, out int k, int atLeast = 0)
     {
         var (m, friend, top) = (s.Q.From, s.Target!, Flight.TopSpeed(s.Q.Class, s.Q.EngineHits));
         (long X, long Y) place;
-        k = 0;
+        k = atLeast;
         do place = s.Attack.Post.At(friend, s.Attack.Threat, k += AheadStep);
         while (k < EscortAhead && (SpaceMath.Length(place.X - m.Xmm, place.Y - m.Ymm) * 1000 > top * k || RunsOver(s.Q.Class, friend, place, k)));
         return place;
