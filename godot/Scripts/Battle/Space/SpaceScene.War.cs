@@ -365,7 +365,7 @@ public partial class SpaceScene
             return pose * (new Vector3(side.X * edge, -0.10f * k.Size.Y, side.Z * edge)) + (way * 30 + lee * (4 * goes) + Vector3.Down * 1.6f) * old;
         }
         float Bad(float then) => 0.5f * worse + 0.5f * Soft(_war.Broken[i] - 1, _war.Broken[i] + 2, then); float Half(float then) { float old = t - then; return len * (0.068f + 0.075f * Bad(then)) * far * (0.6f + 1.2f * MathF.Sqrt(old / 30)); } float Dark(float then) => 1 - 0.62f * dark * (0.5f + 0.5f * Soft(_war.Worse[i] - 9, _war.Worse[i] - 1, then));
-        const int Most = 40; Span<Vector3> p = stackalloc Vector3[Most]; Span<float> when = stackalloc float[Most], thick = stackalloc float[Most]; int many = 0; var tint = new Vector3(0.255f, 0.243f, 0.225f) * (1 + 0.8f * off); var here = f.Pose(Math.Min(now, t)).AffineInverse(); float gone = 0, reach = len * (2.6f + 1.2f * worse) * (1 + last);
+        const int Most = 40; Span<Vector3> p = stackalloc Vector3[Most]; Span<float> when = stackalloc float[Most], thick = stackalloc float[Most]; int many = 0; var tint = new Vector3(0.248f, 0.241f, 0.243f) * (1 + 0.8f * off); var here = f.Pose(Math.Min(now, t)).AffineInverse(); float gone = 0, reach = len * (2.6f + 1.2f * worse) * (1 + last);
         for (int n = (int)MathF.Ceiling(now / Every); many < Most; n--) // where it has been, a point every second and a half, from the ship backwards
         {
             float then = many == 0 ? now : Math.Max(n * Every, from); p[many] = At(then); when[many] = then; if (many > 0) gone += p[many].DistanceTo(p[many - 1]);
