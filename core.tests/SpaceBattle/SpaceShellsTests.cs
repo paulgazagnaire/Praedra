@@ -226,10 +226,10 @@ public class SpaceShellsTests
         if (plates) Assert.InRange(off * 1000 / hits, percent * 10 - 35, percent * 10 + 35); else Assert.Equal(0, off);
     }
 
-    // m7-space-battle T598: nothing that happens after the shot turns a shell. The shooter dies: they strike all the same. The target dies, or is somewhere else: they fly on through the place where it was, and into the rock
-    // behind it. It turns: they strike it where they meet the hull as it lies then
+    // m7-space-battle T598: nothing that happens after the shot turns a shell. The shooter dies: they strike all the same. The target dies: they strike its hulk. It has broken in two, or is somewhere else: they fly on
+    // through the place where it was, and into the rock behind it. It turns: they strike it where they meet the hull as it lies then
     [Theory]
-    [InlineData("nothing", ShellEnd.Shield)] [InlineData("shooter dies", ShellEnd.Shield)] [InlineData("turns", ShellEnd.Shield)] [InlineData("target dies", ShellEnd.Rock)] [InlineData("elsewhere", ShellEnd.Rock)]
+    [InlineData("nothing", ShellEnd.Shield)] [InlineData("shooter dies", ShellEnd.Shield)] [InlineData("turns", ShellEnd.Shield)] [InlineData("target dies", ShellEnd.Gone)] [InlineData("target breaks", ShellEnd.Rock)] [InlineData("elsewhere", ShellEnd.Rock)]
     public void NothingTurnsAShellInTheAir(string what, ShellEnd end)
     {
         var scene = Open with { Rocks = ImmutableArray.Create(new SpaceShape(0, "great", ImmutableArray.Create(new Circle(0, 4200 * M, 700 * M)))) };
@@ -241,14 +241,51 @@ public class SpaceShellsTests
         switch (what)
         {
             case "target dies": t.HullLost = t.Hull; break;
+            case "target breaks": t.HullLost = t.Hull; Nailed(b, 1); t.HulkTill = 0; break;
             case "shooter dies": by.HullLost = by.Hull; break;
             case "elsewhere": Put(t, -4000, 2600); break;
             case "turns": t.M.H = 0; break;
         }
         var down = Assert.Single(Nailed(b, 60).OfType<TurnLanded>(), l => l.N == first.N);
-        Assert.Equal((end, end == ShellEnd.Rock ? 0 : first.Ways.Length, first.Ways.Length), (down.End, down.Hits, down.Strikes.Length));
+        Assert.Equal((end, end == ShellEnd.Shield ? first.Ways.Length : 0, first.Ways.Length), (down.End, down.Hits, down.Strikes.Length));
         if (what == "turns") Assert.All(down.Strikes, q => Assert.Equal(-500, q.Along)); // its stern is towards the shooter now
         if (what == "nothing") Assert.All(down.Strikes, q => Assert.InRange(q.Across, 499, 500));
+    }
+
+    // m7-space-battle T600: a hulk that burns in one piece stops what flies into it, and hurts nobody; when it has broken in two the shells fly through its place to whom they were meant for. It glides as the screen draws it,
+    // its way and its swing dying down (§33.5), within a metre and a tenth of a degree
+    [Fact]
+    public void AHulkStopsShellsUntilItBreaks()
+    {
+        var b = Fight(Exact, 1, Open, At("Mandate", 0, 0, 0), At("Barricade", 0, 3600, 90), At("Rake", 6000, 0, 90));
+        b.Submit(SpaceOrder.Attack(First, Second));
+        SpaceShip by = b.Ships[First], far = b.Ships[Second], hulk = b.Ships[Third];
+        var fired = new List<TurnFired>(); var stopped = new List<TurnLanded>(); var hit = new List<TurnLanded>();
+        for (int k = 0; k < 900 && hit.Count < 3; k++)
+        {
+            var (f, l) = Shells(Nailed(b, 1, () => { AtItsMiddle(b); far.Hull = far.Class.HullMilli; far.Shield = far.Class.ShieldMilli; }));
+            fired.AddRange(f.Where(x => x.Ship == First && x.Gun == GunKind.Heavy && x.Target == Second));
+            if (fired.Count == 0) continue;
+            if (!hulk.Gone) { Put(hulk, 0, 1800); hulk.HullLost = hulk.Hull; continue; } // it comes into the line when the first shells are on their way, and dies there
+            foreach (var x in l.Where(x => fired.Any(y => y.N == x.N))) (hulk.Burns(b.Tick) ? stopped : hit).Add(x);
+        }
+        Assert.NotEmpty(stopped);
+        Assert.All(stopped, l => Assert.Equal((Third, ShellEnd.Gone, 0, 0L, 0L), (l.Target, l.End, l.Hits, l.Shield, l.Hull)));
+        Assert.Equal(3, hit.Count);
+        Assert.All(hit, l => Assert.Equal((Second, true), (l.Target, l.Hits > 0)));
+        Assert.True(by.Tally.OnWreck > 0 && by.Tally.Strays == 0, $"{by.Tally.OnWreck} on the hulk, {by.Tally.Strays} strays");
+
+        var c = Fight(Exact, 1, Open, At("Mandate", -6000, 0, 0), At("Barricade", 0, 0, 0), At("Rake", 6000, 0, 0));
+        var s = c.Ships[Second]; (s.M.VX, s.M.VY, s.M.W) = (3_000_000, 7_000_000, SpaceMath.Degree / 5);
+         s.HullLost = s.Hull; c.Step(); var start = s.M with { X = s.M.X, Y = s.M.Y, H = s.M.H, VX = s.Hulk.VX, VY = s.Hulk.VY, W = s.Hulk.W };
+        int burns = SB.BurnTicks(s.Class.LengthMm);
+        for (int k = 1; k < burns; k++)
+        {
+            c.Step();
+            double way = SB.WreckGlideTicks * (1 - Math.Exp(-k / (double)SB.WreckGlideTicks)), swing = SB.WreckSwingTicks * (1 - Math.Exp(-k / (double)SB.WreckSwingTicks));
+            Assert.True(s.Burns(c.Tick) && Math.Abs(s.Hulk.X - start.X - start.VX * way) < 1e6 && Math.Abs(s.Hulk.Y - start.Y - start.VY * way) < 1e6 && Math.Abs(SpaceMath.Delta(start.H, s.Hulk.H) - start.W * swing) < SpaceMath.Degree / 10, $"after {k} ticks: {s.Hulk.X}, {s.Hulk.Y}, {s.Hulk.H}");
+        }
+        c.Step(); Assert.False(s.Burns(c.Tick));
     }
 
     // m7-space-battle T597 (§11.9): all named fights three times, led by the simple leader: fewer than 2 of 100 hits are on friends, and more than 60 of 100 heavy and pulse shells strike whom they were meant for

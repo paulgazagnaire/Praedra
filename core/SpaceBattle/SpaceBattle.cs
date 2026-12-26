@@ -150,6 +150,9 @@ public sealed partial class SpaceShip
     internal int LastWound, Wound;  // where a shell went into its hull, in thousandths of its length ahead of the middle: the last one, and the one that took it below two thirds. rule: m7-space-battle §33.5
     internal bool Torn;             // that one has come
     internal Motion Rest;           // where it comes to rest when it is destroyed. rule: m7-space-battle §33.5
+    internal Motion Hulk;           // where its hulk glides now, and the tick in which it breaks in two: until then it stops shells. rule: m7-space-battle §12.15
+    internal int HulkTill = -1;
+    internal bool Burns(int tick) => tick < HulkTill;
     internal long EngineBite;       // CIWS damage at its engines since the last engine hit from it. rule: m7-space-battle §12.10
     internal long HullSinceRoll;    // hull lost since the last roll for a system. rule: m7-space-battle §12.8
     internal GunState[] Guns = Array.Empty<GunState>();

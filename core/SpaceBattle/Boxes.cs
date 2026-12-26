@@ -25,16 +25,21 @@ internal sealed class Boxes(int most)
     private readonly Box[] _all = new Box[most];
     private int _count;
 
-    public void Fill(IReadOnlyList<SpaceShip> units)
+    private const int Hulk = -1; // a hulk is nobody's friend: no gun waits for it
+
+    /// <summary>All that is out, and the hulks that burn in one piece. rule: m7-space-battle §12.15</summary>
+    public void Fill(IReadOnlyList<SpaceShip> units, int tick = int.MaxValue)
     {
         _count = 0;
         foreach (var u in units)
         {
-            if (!u.Out) continue;
+            bool burns = u.Burns(tick);
+            if (!u.Out && !burns) continue;
+            var m = burns ? u.Hulk : u.M;
             long l = u.Class.LengthMm / 2, w = u.Class.WidthMm / 2;
             _all[_count++] = new Box
             {
-                Unit = u.Id, Side = u.Side, Craft = u.Squadron != null, X = u.M.Xmm, Y = u.M.Ymm, MoveX = u.M.VX / 1000, MoveY = u.M.VY / 1000, Sin = SpaceMath.Sin(u.M.H), Cos = SpaceMath.Cos(u.M.H), HalfLong = l, HalfWide = w, Round = l + w,
+                Unit = u.Id, Side = burns ? Hulk : u.Side, Craft = u.Squadron != null, X = m.Xmm, Y = m.Ymm, MoveX = m.VX / 1000, MoveY = m.VY / 1000, Sin = SpaceMath.Sin(m.H), Cos = SpaceMath.Cos(m.H), HalfLong = l, HalfWide = w, Round = l + w,
             };
         }
     }
@@ -78,14 +83,16 @@ internal sealed class Boxes(int most)
     }
 
     /// <summary>The shooter, and whoever lies over or under it: a shell that it fires now strikes none of them.</summary>
-    public static int[] Over(SpaceShip shooter, IReadOnlyList<SpaceShip> units, int but = -1)
+    public static int[] Over(SpaceShip shooter, IReadOnlyList<SpaceShip> units, int but = -1, int tick = int.MaxValue)
     {
         var over = new List<int> { shooter.Id };
         foreach (var u in units)
         {
-            if (!u.Out || u.Id == shooter.Id || u.Id == but) continue;
-            long dx = u.M.Xmm - shooter.M.Xmm, dy = u.M.Ymm - shooter.M.Ymm, reach = (shooter.Class.LengthMm + shooter.Class.WidthMm + u.Class.LengthMm + u.Class.WidthMm) / 2;
-            if (Math.Abs(dx) < reach && Math.Abs(dy) < reach && new Hulls(shooter.Class, shooter.M.H, u.Class, u.M.H).Air(dx, dy) < 0) over.Add(u.Id);
+            bool burns = u.Burns(tick);
+            if (!u.Out && !burns || u.Id == shooter.Id || u.Id == but) continue;
+            var m = burns ? u.Hulk : u.M;
+            long dx = m.Xmm - shooter.M.Xmm, dy = m.Ymm - shooter.M.Ymm, reach = (shooter.Class.LengthMm + shooter.Class.WidthMm + u.Class.LengthMm + u.Class.WidthMm) / 2;
+            if (Math.Abs(dx) < reach && Math.Abs(dy) < reach && new Hulls(shooter.Class, shooter.M.H, u.Class, m.H).Air(dx, dy) < 0) over.Add(u.Id);
         }
         return over.ToArray();
     }

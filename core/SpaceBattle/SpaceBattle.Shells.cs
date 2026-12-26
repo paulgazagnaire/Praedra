@@ -48,7 +48,7 @@ public sealed partial class SpaceBattle
         var (x, y) = Mount(s.Class.Turrets[mount], s.M);
         var (px, py) = Sight.OnHull(t.Class, t.M, Spot(s, mount, t, x, y));
         var (ticks, toX, toY) = Lead(x, y, px, py, t.M, SpeedOf(b.Gun));
-        if (s.OverAt != Tick) (s.OverIt, s.OverAt) = (Boxes.Over(s, _units), Tick);
+        if (s.OverAt != Tick) (s.OverIt, s.OverAt) = (Boxes.Over(s, _units, tick: Tick), Tick);
         int friend = Before(toX, toY);
         ref var turret = ref s.Turrets[mount];
         if (friend >= 0 || !turret.Laid || turret.Target != t.Id) return friend;
@@ -133,7 +133,7 @@ public sealed partial class SpaceBattle
             rocks.Add(rock ?? (-1, 0, 0));
         }
         s.Tally.Fired += shells;
-        var v = new Volley(++_salvos, s.Id, t.Id, b.Gun, Tick, Shot(s, b), ways.MoveToImmutable(), rocks.MoveToImmutable(), Boxes.Over(s, _units, t.Id)); // the damage is fixed now, from the shooter's hull. rule: m7-space-battle §12.3
+        var v = new Volley(++_salvos, s.Id, t.Id, b.Gun, Tick, Shot(s, b), ways.MoveToImmutable(), rocks.MoveToImmutable(), Boxes.Over(s, _units, t.Id, Tick)); // the damage is fixed now, from the shooter's hull. rule: m7-space-battle §12.3
         _flying.Add(v);
         TellFired(s, t, new TurnFired(Tick, v.N, s.Id, b.Gun, b.Arc, s.Class.Turrets[mount].Id, t.Id, Tick, x, y, Tick + ticks, toX, toY, ImmutableArray.CreateRange(new SpaceShot[shells])) { Ways = v.Ways });
 
@@ -189,6 +189,13 @@ public sealed partial class SpaceBattle
             return;
         }
         var t = _units[unit];
+        if (t.Gone)
+        {
+            // a hulk that burns in one piece: it stops them, and nobody is hurt any more
+            by.Tally.OnWreck += strikes.Length;
+            Tell(new TurnLanded(Tick, v.N, unit, ShellEnd.Gone, 0, 0, 0, 0, -1, 0, 0) { Strikes = strikes }, t.GoneFor | Bit(t.Side) | TruthOnly);
+            return;
+        }
         var w = Data.Weapon(v.Gun);
         var toll = new Toll();
         foreach (var q in strikes)
@@ -238,6 +245,7 @@ public sealed partial class SpaceBattle
         {
             foreach (var t in s.Turrets) { h.Add(t.Aim); h.Add(t.WaitsSince); h.Add(t.Laid ? 1 : 0); h.Add(t.Judged); h.Add(t.Beside); }
             foreach (var g in s.Guns) h.Add(g.LookAt);
+            if (s.Burns(Tick)) { h.Add(s.HulkTill); h.Add(s.Hulk.X); h.Add(s.Hulk.Y); h.Add(s.Hulk.VX); h.Add(s.Hulk.VY); h.Add(s.Hulk.H); h.Add(s.Hulk.W); }
         }
     }
 }
