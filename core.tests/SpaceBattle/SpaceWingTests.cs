@@ -125,14 +125,14 @@ public class SpaceWingTests
         const int Gone = 1, Next = 2, Mine = 3;
         var b = SB.Create(Aboard(Open with { Ships = ImmutableArray.Create(At("Mandate", 0, 0, 0), At("Homeward", 0, 3000, 0), At("Homeward", another ? 1500 : 0, another ? 3000 : -6000, 0)) }, 0, "Thresher"), With(p => p with { Fog = false, BombersStartPercent = 100 }), 1, true, true);
         foreach (var s in b.Ships) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive)); // nobody fires but the squadron
-        b.Submit(SpaceOrder.Attack(Mine, Gone));
+        b.Submit(SpaceOrder.Attack(Mine, Gone)); b.Submit(SpaceOrder.Attack(Mine, Gone)); // twice: at once, shield or not
         var f = b.Fighters.Single();
         var w = f.Squadron!;
         Steps(b, 100);
         w.Torpedoes = 0;
         for (int k = 0; k < 600 && !(w.State == where && (where == FighterState.Rearming || f.Order?.Kind == SpaceOrderKind.Recall)); k++) Steps(b, 1);
         Assert.Equal((where, Gone), (w.State, b.View(0).Fighters.Single().Order!.Target)); // it means to come again
-        b.Ships[Gone].Hull = 0;
+        b.Ships[Gone].Hull = 0; b.Ships[Next].Shield = 0; // so that it does not wait on its deck for that (T530)
         var after = Steps(b, 2);
         Assert.True(b.Ships[Gone].Gone);
         Assert.Equal((Gone, "gone"), after.OfType<OrderEnded>().Where(e => e.Order.Ship == Mine).Select(e => (e.Order.Target, e.Why)).Single());
@@ -140,10 +140,41 @@ public class SpaceWingTests
         Steps(b, 900, () =>
         {
             var o = b.View(0).Fighters.Single().Order;
+            b.Ships[Next].Shield = 0;
             Assert.False(o is { Kind: SpaceOrderKind.Attack, Target: Gone });
             if (w.State == FighterState.Flying && w.Torpedoes == f.Class.Fighter!.Torpedoes) { strikes |= o is { Kind: SpaceOrderKind.Attack, Target: Next }; guards |= o == null; }
         });
         Assert.Equal((another, !another), (strikes, guards));
+    }
+
+    // m7-space-battle T299, second half: whom a squadron goes for by itself when its target falls. Bombers stay in the fight of their carrier: the big ship it was told to attack, or fires at, else the nearest big one, never
+    // a small one while a big one is in sight, though it is further off than 4 km. Dogfighters take the nearest, whatever it is
+    [Theory]
+    [InlineData("Thresher", "Homeward 0 3400, Grudge 1200 2600", "told", "Homeward")]
+    [InlineData("Thresher", "Homeward 0 3400, Grudge 1200 2600", "fires", "Homeward")]
+    [InlineData("Thresher", "Homeward 0 3400, Grudge 1200 2600", "", "Grudge")]
+    [InlineData("Thresher", "Dodger 1600 900, Grudge 1200 2600", "", "Grudge")]
+    [InlineData("Thresher", "Dodger 1600 900, Grudge 1200 2600", "told", "Grudge")]
+    [InlineData("Thresher", "Dodger 1600 900, Grudge 0 -5200", "", "")]
+    [InlineData("Thresher", "Dodger 1600 900", "", "Dodger")]
+    [InlineData("Sickle", "Dodger 1600 900, Grudge 1200 2600", "", "Dodger")]
+    public void WhoIsNextWhenItsTargetFalls(string squadron, string others, string carrier, string next)
+    {
+        const int Gone = 1, First = 2;
+        var ships = new List<SpaceStart> { At("Mandate", 0, 0, 0), At("Rake", -1800, 1800, 0) };
+        ships.AddRange(others.Split(", ").Select(o => o.Split(' ')).Select(o => At(o[0], int.Parse(o[1]), int.Parse(o[2]), 0)));
+        var b = SB.Create(Aboard(Open with { Ships = [.. ships] }, 0, squadron), Clear, 1, true, true);
+        var f = b.Fighters.Single();
+        foreach (var s in b.Ships) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive)); // nobody fires but the squadron
+        b.Submit(SpaceOrder.Attack(f.Id, Gone)); b.Submit(SpaceOrder.Attack(f.Id, Gone)); // twice: at once
+        for (int k = 0; k < 600 && !(f.Out && f.Motion.Speed > 0); k++) Steps(b, 1);
+        if (carrier == "told") b.Submit(SpaceOrder.Attack(0, First));
+        if (carrier == "fires") foreach (var (g, i) in b.Ships[0].Guns.Select((g, i) => (g, i))) (g.Target, g.LastFired) = (i % 3 == 0 ? First + 1 : First, b.Tick); // two of three batteries
+        b.Ships[Gone].Hull = 0;
+        var after = Steps(b, 2);
+        Assert.Contains(after.OfType<OrderEnded>(), e => e.Order.Ship == f.Id && e.Order.Target == Gone);
+        var on = after.OfType<OrderTaken>().Where(e => e.Order.Ship == f.Id && e.OwnWill && e.Order.Kind == SpaceOrderKind.Attack).Select(e => b.Ships[e.Order.Target].Class.Name).ToList();
+        Assert.Equal(next == "" ? [] : [next], on);
     }
 
     // m7-space-battle T124: an order to some splits the wing, the same order joins it again; one aboard comes out for its order
