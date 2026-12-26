@@ -123,6 +123,24 @@ public class SpaceContactTests
         else Assert.Equal((SpaceOrderKind.Attack, 1, AttackManner.KeepAway), (now.Kind, now.Target, now.Manner));
     }
 
+    // m7-space-battle T497: the enemy that a contact turned out to be was the player's choice: out of sight it is looked for, although another one stands in reach
+    [Fact]
+    public void WhatHeSentItToStaysItsTarget()
+    {
+        int sight = Foggy["Mandate"].SightMm / 1000;
+        var b = Fight(Foggy, 1, Empty, At("Mandate", -2000, -2000, 0), At("Rake", -2000 + sight * 14 / 10, -2000, 0), At("Homeward", -2000, 5000, 90));
+        b.Submit(SpaceOrder.Behave(2, SpaceBehaviour.Passive));
+        b.Submit(SpaceOrder.Move(1, (-2000 * M, 3500 * M)));
+        while (b.Tick < 100 && b.View(0).Contacts.IsEmpty) b.Step();
+        b.Submit(SpaceOrder.Towards(0, b.View(0).Contacts.First(c => c.X > -1500 * M).Number));
+        while (b.Tick < 2000 && b.Ships[0].CurrentOrder is not { Kind: SpaceOrderKind.Attack }) { Put(b.Ships[2], -2000, 7000); b.Step(); }
+        Assert.Equal(1, b.Ships[0].CurrentOrder!.Target);
+        b.SetEngineHits(1, Flight.EnginesOut); // it does not fly back by itself
+        for (int k = 0; k < 60; k++) { Motion m = b.Ships[0].M; Put(b.Ships[1], 5000, -5000); Put(b.Ships[2], m.Xmm / M, m.Ymm / M + 1700); b.Step(); }
+        Assert.Equal((false, true), ((b.Ships[1].SeenBy & 1) != 0, (b.Ships[2].SeenBy & 1) != 0));
+        Assert.Equal((SpaceOrderKind.Attack, 1), (b.Ships[0].CurrentOrder!.Kind, b.Ships[0].CurrentOrder!.Target));
+    }
+
     // m7-space-battle T241: a Passive ship whose engines are dark is seen from three quarters of the distance, any other one from all of it; the view and the preview of the order say so
     [Theory]
     [InlineData(SpaceBehaviour.Defensive, 100)]

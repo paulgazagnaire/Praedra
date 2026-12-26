@@ -14,12 +14,12 @@ public sealed partial class SpaceBattle
     /// <summary>The switch: with 100 bombers come out as soon as an enemy is seen, as before.</summary>
     private bool DecksWait => Data.Params.BombersStartPercent < 100;
 
-    /// <summary>The shield of this ship is so nearly down that bombers start for it.</summary>
-    private bool NearlyOpen(SpaceShip t) => t.Shield * 100 <= t.Class.ShieldMilli * (long)Data.Params.BombersStartPercent;
+    /// <summary>The shield of this ship is so nearly down that bombers start for it, or nobody covers it and its shield does not count for them. rule: m7-space-battle §14.16, §14.17</summary>
+    private bool NearlyOpen(SpaceShip t, int side) => t.Shield * 100 <= t.Class.ShieldMilli * (long)Data.Params.BombersStartPercent || Uncovered(t, side);
 
     /// <summary>A bomber that is told to attack a ship whose shield still holds waits for it aboard; the same order once more sends it at once. rule: m7-space-battle §14.17</summary>
     private bool WaitsAboard(SpaceShip f) =>
-        DecksWait && f.Class.Fighter!.Bomber && !f.Squadron!.Now && StrikesAt(f) is { } t && !(Seen(f.Side, t) && NearlyOpen(t));
+        DecksWait && f.Class.Fighter!.Bomber && !f.Squadron!.Now && StrikesAt(f) is { } t && !(Seen(f.Side, t) && NearlyOpen(t, f.Side));
 
     /// <summary>It is aboard with its torpedoes and starts by itself when the shield of an enemy falls: "Bombers ready, waiting for its shield to fall". rule: m7-space-battle §14.17</summary>
     private bool Ready(SpaceShip f) =>
@@ -34,7 +34,7 @@ public sealed partial class SpaceBattle
         var w = f.Squadron!;
         if (!DecksWait || !f.Class.Fighter!.Bomber || w.Torpedoes == 0 || w.Now || w.Run == Run.In || Haven(f) == null) return false;
         if (f.Order == null) return !w.Told;
-        return StrikesAt(f) is { } t && t.Shield * 100 > t.Class.ShieldMilli * (long)Data.Params.WingTurnBackPercent;
+        return StrikesAt(f) is { } t && ShieldAgainst(f, t, f.Side) * 100 > t.Class.ShieldMilli * (long)Data.Params.WingTurnBackPercent;
     }
 
     /// <summary>A bomber with torpedoes that is on its way in does not turn back when it is hurt: of 88 that did 83 were shot down all the same, their torpedoes aboard. rule: m7-space-battle §14.17</summary>
@@ -81,7 +81,7 @@ public sealed partial class SpaceBattle
     /// </summary>
     private SpaceShip? StrikeOf(SpaceShip s)
     {
-        bool Good(SpaceShip t) => !t.Gone && t.Side != s.Side && Seen(s.Side, t) && NearlyOpen(t) && Apart(s.M, t.M) <= (t.M.Speed * 100 <= t.Class.TopSpeed * StillPercent ? FarStrikeMm : StrikeMm);
+        bool Good(SpaceShip t) => !t.Gone && t.Side != s.Side && Seen(s.Side, t) && NearlyOpen(t, s.Side) && Apart(s.M, t.M) <= (t.M.Speed * 100 <= t.Class.TopSpeed * StillPercent ? FarStrikeMm : StrikeMm);
         if (s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target < _ships.Length && _ships[o.Target] is var at && !at.Class.Small && Good(at)) return at;
         bool any = _ships.Any(t => !t.Gone && t.Side != s.Side && !t.Class.Small && Seen(s.Side, t));
         return _ships.Where(t => Good(t) && (!t.Class.Small || !any)).OrderByDescending(t => t.Class.Cost).ThenBy(t => t.Id).FirstOrDefault();

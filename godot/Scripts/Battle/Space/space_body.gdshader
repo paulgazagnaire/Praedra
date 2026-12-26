@@ -59,7 +59,12 @@ vec3 fire_at(vec3 p, vec3 n) { // a burning ship lights the stone that faces it
 #ifdef NO_FIRE_LIGHT
 	return vec3(0.0);
 #else
-	vec3 light = fire_on_wall(field_light(p.xz + n.xz * 5.0).rgb) * (fire_strength * (0.25 + 0.75 * clamp(0.75 - 0.5 * n.y, 0.0, 1.0)) * smoothstep(16.0, 2.0, p.y));
+	vec3 light = field_light(p.xz + n.xz * 5.0).rgb; float full = 0.25 + 0.75 * clamp(0.75 - 0.5 * n.y, 0.0, 1.0);
+	if (light.r > 0.004) { // the fire is where the light grows: what looks away from it stays dark, else the whole rock glows like a lamp
+		float here = field_light(p.xz).r; vec2 way = vec2(field_light(p.xz + vec2(5.0, 0.0)).r, field_light(p.xz + vec2(0.0, 5.0)).r) - here; float steep = length(way);
+		full = mix(full, 1.25 * clamp(dot(n, normalize(vec3(way.x, 0.35 * steep + 1e-5, way.y))) * 0.8 + 0.2, 0.0, 1.0), smoothstep(0.03, 0.15, steep / max(here, light.r)));
+	}
+	light = fire_on_wall(light) * (fire_strength * full * smoothstep(16.0, 2.0, p.y));
 	for (int i = 0; i < flame_n; i++) { // order 144: soft cold blue on the side that looks at the flame
 		vec3 to = flames[i].xyz - p; float on = clamp(1.0 - length(to) / flames[i].w, 0.0, 1.0); if (on > 0.0) light += vec3(0.08, 0.40, 1.0) * burns[i] * on * on * clamp(dot(n, normalize(to + vec3(0.0, flames[i].w * 0.3, 0.0))) * 0.8 + 0.2, 0.0, 1.0); // as from a little above: else the glow lies where nobody looks
 	}
@@ -118,7 +123,7 @@ float sun_at(vec3 p, vec3 n) {
 	if (min(at.x, at.y) < 1.0 || max(at.x, at.y) > size.x - 3.0) return 1.0;
 	float free = min(0.10 + 1.6 * shade_span / size.x * length(n.xz) * sun_dir.y / max(facing, 0.04), 3.0);
 	vec4 sees = step(textureGather(shade_top, (at + 1.0) / size) * shade_high, vec4(up + free));
-	return mix(mix(sees.w, sees.z, f.x), mix(sees.x, sees.y, f.x), f.y);
+	return mix(mix(sees.w, sees.z, f.x), mix(sees.x, sees.y, f.x), f.y) * under_clouds((u + 0.5) / size, up);
 #endif
 }
 
@@ -174,7 +179,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	float shut = open * mix(0.6, 1.0, crack); vec3 sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) + fill_light * pow(max(dot(wn, normalize(vec3(-sun_dir.x, 0.30, -sun_dir.z))), 0.0), 1.4);
 	v_sky = sky * shut * clamp(1.0 + 1.3 * dot(wn - wide_n, sun_dir), 0.4, 2.0); // the haze on the sun's side glows a little: it draws the folds of the dark side
-	v_sky += v_fire.rgb * mix(0.5, 1.0, shut);
+	v_sky += burnt_out(v_albedo * v_fire.rgb * mix(0.5, 1.0, shut)) / max(v_albedo, vec3(0.001));
 	v_sky *= c;
 #ifdef ICE
 	v_sky += inside * (sky * 0.55 * (0.35 + 0.65 * v_rest.z) + sun_colour * sun_strength * 0.050 * v_rest.z * (0.35 + 0.65 * v_rest.x)) * mix(0.35, 1.0, crack) * (1.0 - 0.5 * swept); // light that wanders about in it
@@ -182,7 +187,7 @@ void fragment() {
 #ifdef GLOW
 	float hot = v_form.w * mix(1.0, 0.45, smoothstep(0.28, 0.60, low)); hot *= hot * hot; v_sky += glow * hot + vec3(1.6, 0.95, 0.42) * glow.r * 0.60 * hot * hot; // dark red, and nearly white where a crack is deepest
 	vec3 on_line = ember_b - ember_a; on_line = ember_a + on_line * clamp(dot(v_form.xyz - ember_a, on_line) / max(dot(on_line, on_line), 1e-4), 0.0, 1.0); vec3 to = on_line - v_form.xyz; float away = length(to);
-	float near = ember_reach * ember_reach / (ember_reach * ember_reach + away * away); v_sky += c * ember_ink * near * near * (0.12 + max(dot(worn, to / max(away, 1e-3)), 0.0)) * mix(0.4, 1.0, crack);
+	float near = ember_reach * ember_reach / (ember_reach * ember_reach + away * away); float faces = dot(worn, to / max(away, 1e-3)); v_sky += c * ember_ink * near * near * (0.12 * smoothstep(-0.45, 0.10, faces) + max(faces, 0.0)) * mix(0.4, 1.0, crack); // the far side of the rock lies in the rock's own shade
 #endif
 	v_gas_dark = v_gas_lit = vec3(0.0); v_rest.y = 0.0; float under = gas_y + 1.7 - v_world.y;
 #ifdef STREWN
@@ -221,6 +226,6 @@ void light() {
 #endif
 		DIFFUSE_LIGHT += stored(mix(c, g, v_rest.y));
 	} else {
-		DIFFUSE_LIGHT += stored_on(v_albedo * LIGHT_COLOR * (1.5 * lamp_falls(ATTENUATION) * clamp(dot(NORMAL, LIGHT) * 0.85 + 0.15, 0.0, 1.0) / PI), vec3(0.022));
+		DIFFUSE_LIGHT += stored_on(burnt_out(v_albedo * lamp_on_stone(LIGHT_COLOR) * (1.5 * lamp_falls(ATTENUATION) * clamp(dot(NORMAL, LIGHT) * 0.85 + 0.15, 0.0, 1.0) / PI)), vec3(0.022));
 	}
 }

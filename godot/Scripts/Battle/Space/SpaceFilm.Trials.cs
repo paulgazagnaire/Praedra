@@ -14,7 +14,7 @@ public partial class SpaceFilm
 
     void Try()
     {
-        if (_over) return; if (_play == null) { Draws(false); _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "place" => Places(), "groups" => Groups(), "behind" => Behinds(), "beside" => Besides(), "shut" => ShutsIn(), "kept" => Kepts(), "speaks" => Speaks(), "along" => Alongs(), "hunt" => Hunting(), "director" => Directs(), "ring" => RingMenu(), "cover" => CoverTrial(), "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "open" => Opened(), "faces" => Faces(), "words" => Worded(), "fell" => Fallen(), "wing" => Winged(), "last" => Lasts(), "broke" => Broke(), "leave" => Leaving(), "close" => Closely(), "ciws" => Streams(), "yours" => Player(), "live" => Live(), "sound" => Sounded(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
+        if (_over) return; if (_play == null) { Draws(false); _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "place" => Places(), "groups" => Groups(), "behind" => Behinds(), "beside" => Besides(), "shut" => ShutsIn(), "kept" => Kepts(), "speaks" => Speaks(), "taken" => Taken(), "along" => Alongs(), "hunt" => Hunting(), "director" => Directs(), "ring" => RingMenu(), "cover" => CoverTrial(), "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "open" => Opened(), "faces" => Faces(), "words" => Worded(), "fell" => Fallen(), "wing" => Winged(), "last" => Lasts(), "broke" => Broke(), "leave" => Leaving(), "close" => Closely(), "ciws" => Streams(), "yours" => Player(), "live" => Live(), "sound" => Sounded(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
         _now += Real ? (float)GetProcessDeltaTime() : Dt; if (_play.MoveNext()) return; _over = true; foreach (var (row, (good, of)) in _rows) GD.Print($"{(good == of ? "ok  " : "no  ")} {row}: {good} of {of}"); GD.Print($"{_good} of {_tried}. {_c.Costs}"); GetTree().Quit(_good == _tried && _tried > 0 ? 0 : 1);
     }
 
@@ -272,7 +272,9 @@ public partial class SpaceFilm
     /// a burst is 5 to 7 dots, and torpedoes go in pairs, one right after the other.</summary>
     IEnumerable<int> Winged()
     {
-        Hit(Key.Escape); Hit(Key.Space); yield return 0; float began = _c.Clock; int foe = Array.FindIndex(_c.Scene.Ships.ToArray(), s => s.Kind.Name == "Rake"); var made = new SpaceMadeUpWing(_c.Scene, Own(0), foe, -1, began + 0.5f, "Sickle", "Gleaner", "Thresher", "Thresher", "Winnower", "Winnower"); var all = made.Squadrons; int first = 0, ships = 0;
+        Hit(Key.Escape); Hit(Key.Space); yield return 0; int foe = Array.FindIndex(_c.Scene.Ships.ToArray(), s => s.Kind.Name == "Rake");
+        for (int n = 0; n < 240 && _c.Scene.Ships[foe].Flight.Shield(_c.Clock) > 0; n++) { if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(0.5f)) yield return i; } // torpedoes go only for a ship whose shield is down, and when that is so changes with every rule
+        float began = _c.Clock; var made = new SpaceMadeUpWing(_c.Scene, Own(0), foe, -1, began + 0.5f, "Sickle", "Gleaner", "Thresher", "Thresher", "Winnower", "Winnower"); var all = made.Squadrons; int first = 0, ships = 0;
         for (int n = 0; n < 130; n++)
         {
             if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(n < 12 ? 0.3f : 0.2f)) { yield return i; Bow(); } if (n < 12) continue; Hit(Key.Space); yield return 0; yield return 0; yield return 0; var here = all.Where(q => q.Flies(_c.Clock)).ToArray(); if (here.Length == 0) break;

@@ -125,7 +125,7 @@ public sealed partial class SpaceBattle
     private int Good(SpaceShip s, SpaceBattery b, SpaceShip t)
     {
         bool bites = b.Gun is GunKind.Ciws or GunKind.Cannon && Bare(t) && Behind(t.M, s.M);
-        return SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0, bites) > 0 ? bites ? 2 : 3 : b.Gun == GunKind.Ciws ? 1 : 0;
+        return SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, ShieldAgainst(s, t) > 0, bites) > 0 ? bites ? 2 : 3 : b.Gun == GunKind.Ciws ? 1 : 0;
     }
 
     private bool CanShoot(SpaceShip s, SpaceBattery b, int mount, SpaceShip t) => Seen(s.Side, t) && t.Side != s.Side && Good(s, b, t) > 0
@@ -341,7 +341,8 @@ public sealed partial class SpaceBattle
                 for (int i = 0; i < Sight.HullPoints.Length; i++) if ((clear >> i & 1) != 0 && nth-- == 0) at = Sight.HullPoints[i];
                 int along = at + draw % (2 * HitSpread + 1) - HitSpread;
                 var spot = Sight.OnHull(t.Class, t.M, along);
-                shots.Add(new SpaceShot(true, Routes.Clear(x, y, spot.X, spot.Y, Scene.RockCircles) ? along : at, 0));
+                bool glances = SpaceDamage.CanGlance(Data.Weapon(b.Gun), t.Class) && _rng.NextInt(0, 99) < t.Class.GlancePercent; // drawn now: it does not matter in which order they land. rule: m7-space-battle §12.11
+                shots.Add(new SpaceShot(true, Routes.Clear(x, y, spot.X, spot.Y, Scene.RockCircles) ? along : at, 0, glances));
                 s.Tally.Hit++;
             }
             else
@@ -404,8 +405,9 @@ public sealed partial class SpaceBattle
         int struck = v.Shots.Count(q => q.Hit);
         if (!t.Out) { by.Tally.OnWreck += struck; Tell(new TurnLanded(Tick, v.N, v.Target, ShellEnd.Gone, 0, 0, 0, 0, -1, 0, 0), who); return; }
         var w = Data.Weapon(v.Gun);
-        int hits = 0, bounced = 0, rock = -1;
+        int hits = 0, bounced = 0, glanced = 0, rock = -1;
         long shield = 0, hull = 0, engines = 0, atX = 0, atY = 0;
+        bool open = by.Squadron != null && Uncovered(t, null); // rule: m7-space-battle §14.16
         foreach (var q in v.Shots)
         {
             if (!q.Hit) continue;
@@ -413,7 +415,7 @@ public sealed partial class SpaceBattle
             if (RockBetween(v.FromX, v.FromY, spot.X, spot.Y) is { } r) { rock = r.Rock; atX = r.X; atY = r.Y; by.Tally.TakenByRock++; continue; }
             hits++;
             var (sh, hu, off) = t.Squadron != null ? SpaceDamage.StrikeFighter(w, v.Damage, Data.Params.DamagePercent * Data.Params.SquadronHarmPercent / 100, by.Class.Maneuver, t.Class, t.Shield)
-                : SpaceDamage.Strike(w, v.Damage, Data.Params.DamagePercent, t.Class, t.Shield);
+                : SpaceDamage.Strike(w, v.Damage, Data.Params.DamagePercent, t.Class, open ? 0 : t.Shield);
             if (off) { bounced++; by.Tally.Bounced++; continue; }
             if (sh > 0) { t.Shield -= sh; shield += sh; if (t.Shield == 0) { by.Tally.ShieldsBroken++; _shieldBy[t.Id] = by.Id; Tell(new ShieldChanged(Tick, t.Id, false), Seers(t)); } }
             if (w.Light && t.Class.Armoured)
@@ -424,6 +426,7 @@ public sealed partial class SpaceBattle
                 for (long one = Data.Params.EngineBitePoints * 1000L; t.EngineBite >= one; t.EngineBite -= one) Break(t, SpaceSystem.Engines, by);
                 continue;
             }
+            if (q.Glances && hu > 0 && !Behind(t.M, v.By)) { glanced++; continue; } // rule: m7-space-battle §12.11
             hull += hu; t.LastWound = q.Along;
             if (t.LastBy < 0 && t.Hull - t.HullLost > 0 && t.Hull - t.HullLost - hu <= 0) t.LastBy = by.Id; // the shell that finished it
             t.HullLost += hu;
@@ -435,7 +438,7 @@ public sealed partial class SpaceBattle
         t.ShieldLost += shield;
         by.Tally.ShieldDone += shield; by.Tally.HullDone += hull; t.Tally.ShieldTaken += shield; t.Tally.HullTaken += hull;
         var end = hull > 0 ? ShellEnd.Hull : engines > 0 ? ShellEnd.Engines : shield > 0 ? ShellEnd.Shield : bounced > 0 ? ShellEnd.Bounced : hits > 0 ? t.Class.Armoured ? ShellEnd.Armour : ShellEnd.Hull : rock >= 0 ? ShellEnd.Rock : ShellEnd.Missed; // a hit too weak to count is still a hit
-        Tell(new TurnLanded(Tick, v.N, v.Target, end, hits, shield, hull, bounced, rock, atX, atY), who);
+        Tell(new TurnLanded(Tick, v.N, v.Target, end, hits, shield, hull, bounced, rock, atX, atY, glanced), who);
     }
 
     /// <summary>The rock that stands on this line, and where the line meets it.</summary>
@@ -475,9 +478,7 @@ public sealed partial class SpaceBattle
             long step = Math.Max(1, s.Class.HullMilli * Data.Params.SystemRollHullPercent / 100);
             for (; s.Hull > 0 && s.HullSinceRoll >= step; s.HullSinceRoll -= step)
             {
-                long score = _rng.NextInt(0, b.HullSides - 1) + Data.Params.SystemRollHullPercent;
-                if (score > b.Above)
-                    Break(s, score <= b.ShieldGen ? SpaceSystem.ShieldGen : score <= b.Weapons ? SpaceSystem.Weapons : score <= b.HoldBeam ? SpaceSystem.HoldBeam : score <= b.Engines ? SpaceSystem.Engines : SpaceSystem.Jump, _units[s.HurtBy]);
+                if (Breaks(_rng.NextInt(0, b.HullSides - 1) + Data.Params.SystemRollHullPercent) is { } what) Break(s, what, _units[s.HurtBy]);
             }
             s.ShieldLost = s.HullLost = 0;
         }
@@ -486,6 +487,10 @@ public sealed partial class SpaceBattle
 
     /// <summary>Today's roll, from the older battle's own numbers.</summary>
     private static readonly (int ShieldSides, int HullSides, int Above, int ShieldGen, int Weapons, int HoldBeam, int Engines) Rolls = TodaysRolls();
+
+    internal static int HullSides => Rolls.HullSides;
+    /// <summary>What breaks with this score; null = nothing.</summary>
+    internal static SpaceSystem? Breaks(long score) => score <= Rolls.Above ? null : score <= Rolls.ShieldGen ? SpaceSystem.ShieldGen : score <= Rolls.Weapons ? SpaceSystem.Weapons : score <= Rolls.HoldBeam ? SpaceSystem.HoldBeam : score <= Rolls.Engines ? SpaceSystem.Engines : SpaceSystem.Jump;
 
     private static (int, int, int, int, int, int, int) TodaysRolls()
     {
@@ -525,7 +530,7 @@ public sealed partial class SpaceBattle
             if (f != s && !f.Gone && f.Order is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } o && o.Target == s.Id && (f.Side == s.Side || Seen(f.Side, s) || by?.Side == f.Side)) OrderOver(f, "gone", s);
         DropOrder(s);
         s.Gone = true; s.SeenBy = 0; s.Thrust = Thrust.None; s.M.VX = s.M.VY = 0; s.M.W = 0;
-        if (s.Squadron == null) LoseHangar(s);
+        if (s.Squadron == null) { LoseHangar(s); MakesRoom(s); }
     }
 
     private int ShieldPause => Data.Params.VolleyFire ? Data.Params.ShieldPauseVolleyTicks : Data.Params.ShieldPauseTicks;
@@ -553,8 +558,8 @@ public sealed partial class SpaceBattle
     /// <summary>The part of the state number that sight and guns add. rule: m7-space-battle §17.1</summary>
     private void AddFight(ref StateMark h, SpaceShip s)
     {
-        h.Add(s.Hull); h.Add(s.Shield); h.Add(s.SeenBy); h.Add(s.Left ? 2 : s.Gone ? 1 : 0); h.Add(s.JumpAt); h.Add(s.ShownUntil); h.Add(s.FiredUntil); h.Add(s.LastHit); h.Add(s.HullSinceRoll); h.Add(s.Struck);
-        h.Add((int)s.Behaviour); h.Add(s.EngineBite); h.Add((s.OwnWill ? 1 : 0) + (s.Told ? 2 : 0) + (s.Attack.Lost ? 4 : 0) + (s.FightsOn ? 8 : 0) + (s.Returned ? 16 : 0) + (s.Waiting ? 32 : 0) + (s.StaysQuiet ? 64 : 0)); h.Add(s.Guarded ?? -1); h.Add(s.Attack.LastX); h.Add(s.Attack.LastY); h.Add(s.Attack.GiveUpAt);
+        h.Add(s.Hull); h.Add(s.Shield); h.Add(s.SeenBy); h.Add(s.InDeep ? 3 : s.Left ? 2 : s.Gone ? 1 : 0); h.Add(s.JumpAt); h.Add(s.ShownUntil); h.Add(s.FiredUntil); h.Add(s.LastHit); h.Add(s.HullSinceRoll); h.Add(s.Struck);
+        h.Add((int)s.Behaviour); h.Add(s.EngineBite); h.Add((s.OwnWill ? 1 : 0) + (s.Told ? 2 : 0) + (s.Attack.Lost ? 4 : 0) + (s.FightsOn ? 8 : 0) + (s.Returned ? 16 : 0) + (s.Waiting ? 32 : 0) + (s.StaysQuiet ? 64 : 0)); h.Add(s.Guarded ?? -1); h.Add(s.GhostAt); h.Add(s.BiggerAt); h.Add(s.Meant); h.Add(s.Attack.LastX); h.Add(s.Attack.LastY); h.Add(s.Attack.GiveUpAt);
         s.Attack.Threat?.AddTo(ref h); 
         foreach (int n in s.Systems) h.Add(n);
         foreach (var g in s.Guns)
@@ -569,7 +574,7 @@ public sealed partial class SpaceBattle
         foreach (var v in _inAir)
         {
             h.Add(v.N); h.Add(v.Shooter); h.Add(v.Target); h.Add(v.FromX); h.Add(v.FromY); h.Add(v.Land); h.Add(v.Damage);
-            foreach (var q in v.Shots) { h.Add(q.Hit ? 1 : 0); h.Add(q.Along); }
+            foreach (var q in v.Shots) { h.Add(q.Hit ? 1 : 0); h.Add(q.Along); if (q.Glances) h.Add(1); }
         }
     }
 }

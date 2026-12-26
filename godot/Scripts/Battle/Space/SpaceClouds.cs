@@ -227,14 +227,16 @@ public partial class SpaceClouds : Node3D
     /// <summary>The finished pictures of the place's shadows with those of its clouds laid over them.</summary>
     public static SpaceBake.Shade Shadows(Prepared all, Vector3 sun, SpaceBake.Shade shade)
     {
-        var clouds = all.Blocks; if (clouds.Length == 0) return shade; var li = shade.Light.GetImage(); li.ClearMipmaps(); var ti = shade.Top.GetImage(); ti.ClearMipmaps(); ti.Convert(Image.Format.Rh); int n = li.GetWidth(), nt = ti.GetWidth(); var light = li.GetData(); var top = ti.GetData();
-        Shadows(clouds, sun, light, n, top, nt, SpaceBake.Span, SpaceBake.TopHigh); li = Image.CreateFromData(n, n, false, Image.Format.R8, light); li.GenerateMipmaps(); return new(ImageTexture.CreateFromImage(li), ImageTexture.CreateFromImage(Image.CreateFromData(nt, nt, false, Image.Format.Rh, top)));
+        var clouds = all.Blocks; if (clouds.Length == 0) return shade; var li = shade.Light.GetImage(); li.ClearMipmaps(); int n = li.GetWidth(); var light = li.GetData();
+        var alone = Shadows(clouds, sun, light, n, SpaceBake.Span, SpaceBake.TopHigh); li = Image.CreateFromData(n, n, false, Image.Format.R8, light); li.GenerateMipmaps(); return new(ImageTexture.CreateFromImage(li), shade.Top) { Clouds = ImageTexture.CreateFromImage(Image.CreateFromData(ShadeCells, ShadeCells, false, Image.Format.Rgh, alone)) };
     }
 
-    /// <summary>The clouds' shadows, laid over the picture of what every spot of the gas sees of the sun, and into the one of how high a shadow reaches (half precision; tall: 1.0 of that picture, units).</summary>
-    static void Shadows(IReadOnlyList<Block> clouds, Vector3 sun, byte[] light, int n, byte[] top, int nt, float span, float tall)
+    const int ShadeCells = 512;
+    /// <summary>The clouds' shadows, laid over the picture of what every spot of the gas sees of the sun, and once more alone (two half numbers a cell: how much of the sun they take, and how high the shadow reaches; tall: 1.0 of that, units).
+    /// Alone, because a solid thing asks for solid shadows with a sharp edge, and the edge of a cloud's shadow is soft: asked for in the same way it lay on a rock as a row of teeth.</summary>
+    static byte[] Shadows(IReadOnlyList<Block> clouds, Vector3 sun, byte[] light, int n, float span, float tall)
     {
-        const int M = 512; if (clouds.Count == 0) return; var rough = new float[M * M]; var high = new float[M * M]; float step = span / M; Array.Fill(rough, 1);
+        const int M = ShadeCells; var alone = new byte[M * M * 4]; var rough = new float[M * M]; var high = new float[M * M]; float step = span / M; Array.Fill(rough, 1);
         foreach (var c in clouds)
         {
             var (nx, ny, nz) = (c.Size.X, c.Size.Y, c.Size.Z); Vector3 lo = c.At - c.Half, hi = c.At + c.Half; float run = (hi.Y - Gas) / sun.Y; int x0 = (int)((Math.Min(lo.X, lo.X - sun.X * run) + span / 2) / step) - 1, x1 = (int)((Math.Max(hi.X, hi.X - sun.X * run) + span / 2) / step) + 1, z0 = (int)((Math.Min(lo.Z, lo.Z - sun.Z * run) + span / 2) / step) - 1, z1 = (int)((Math.Max(hi.Z, hi.Z - sun.Z * run) + span / 2) / step) + 1;
@@ -253,7 +255,7 @@ public partial class SpaceClouds : Node3D
             float v = (y + 0.5f) / n * M - 0.5f; int yi = Math.Clamp((int)v, 0, M - 2); v = Math.Clamp(v - yi, 0, 1);
             for (int x = 0; x < n; x++) { float u = (x + 0.5f) / n * M - 0.5f; int xi = Math.Clamp((int)u, 0, M - 2), i = yi * M + xi; u = Math.Clamp(u - xi, 0, 1); float a = rough[i] + (rough[i + 1] - rough[i]) * u, b = rough[i + M] + (rough[i + M + 1] - rough[i + M]) * u; a += (b - a) * v; if (a < 0.999f) light[y * n + x] = (byte)(light[y * n + x] * a + 0.5f); }
         });
-        Parallel.For(0, nt, y => { var row = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(top.AsSpan(y * nt * 2, nt * 2)); for (int x = 0; x < nt; x++) { float h = high[y * M / nt * M + x * M / nt]; if (h > 0) row[x] = Half.Max(row[x], (Half)(h / tall)); } });
+        var cells = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(alone.AsSpan()); for (int i = 0; i < M * M; i++) { cells[2 * i] = (Half)(1 - rough[i]); cells[2 * i + 1] = (Half)(high[i] / tall); } return alone;
     }
 
     // ---------------------------------------------------------------- in the picture
@@ -323,21 +325,43 @@ public partial class SpaceClouds : Node3D
     /// <summary>The ships the player sees, his own and the enemy's (metres, and how far round each): a cloud thins out over them so that their hulls can be read. Never told about one he does not see: the hole would give it away.</summary>
     public void Uncover(IEnumerable<(Vector3 At, float Round)> ships)
     {
-        var all = ships.ToArray(); foreach (var (b, m, half) in _clouds) // each cloud hears only of the ships in it or close by
+        var all = ships.ToArray(); int i = 0; foreach (var (b, m, half) in _clouds) // each cloud hears only of the ships in it or close by
         {
             int n = 0; foreach (var (at, round) in all) if (n < _ships.Length && MathF.Abs(at.X / U - b.At.X) < b.Half.X + 20 && MathF.Abs(at.Z / U - b.At.Z) < b.Half.Z + 20) _ships[n++] = new Vector4(at.X, at.Y, at.Z, round) / U;
-            foreach (var q in new[] { m, half }) { q.Put("ships", _ships); q.Put("ship_count", n); }
+            foreach (var q in new[] { m, half }) { q.Put("ships", _ships); q.Put("ship_count", n); q.Put("furrows", _cut[i]); } _cut[i++] = Nowhere;
         }
     }
+
+    static readonly Vector4 Nowhere = new(1e5f, 1e5f, -1e5f, -1e5f); readonly Vector4[] _cut = Enumerable.Repeat(Nowhere, 32).ToArray(); // from x, z to x, z, units
+    /// <summary>A ship the player sees was here a moment ago (metres, and how wide its furrow is): only that piece of the clouds it went through looks for furrows in this picture.</summary>
+    public void Cut(Vector3 at, float wide) { for (int i = 0; i < _clouds.Count; i++) { var b = _clouds[i].Block; if (MathF.Abs(at.X - b.At.X * U) < b.Half.X * U + wide && MathF.Abs(at.Z - b.At.Z * U) < b.Half.Z * U + wide) { var c = _cut[i]; float x = at.X / U, z = at.Z / U, w = wide / U + 9; _cut[i] = new(Math.Min(c.X, x - w), Math.Min(c.Y, z - w), Math.Max(c.Z, x + w), Math.Max(c.W, z + w)); } } }
 
     readonly Vector4[] _holes = new Vector4[6]; readonly float[] _torn = new float[6];
     /// <summary>The blast of a ship tears a cloud open, and it closes again slowly (QA-209: the last kill of a battle was hidden in one). metres, how far round, how much is gone. Only for a death the player sees.</summary>
     public void Tear(IEnumerable<(Vector3 At, float Round, float Gone)> blasts)
     {
-        int n = 0; foreach (var (at, round, gone) in blasts.Where(b => b.Gone > 0).OrderByDescending(b => b.Gone * b.Round).Take(_holes.Length)) { _holes[n] = new Vector4(at.X, at.Y, at.Z, round) / U; _torn[n++] = gone; }
-        if (n == 0 && _tears == 0) return; _tears = n; foreach (var (_, m, half) in _clouds) foreach (var q in new[] { m, half }) { q.Put("holes", _holes); q.Put("torn", _torn); q.Put("hole_count", n); }
+        var all = blasts.Where(b => b.Gone > 0).OrderByDescending(b => b.Gone * b.Round).ToArray(); if (all.Length == 0 && !_tears) return; _tears = all.Length > 0;
+        foreach (var (b, m, half) in _clouds) // each cloud hears only of its own holes
+        {
+            int n = 0; foreach (var (at, round, gone) in all) if (n < _holes.Length && MathF.Abs(at.X / U - b.At.X) < b.Half.X + round / U && MathF.Abs(at.Z / U - b.At.Z) < b.Half.Z + round / U) { _holes[n] = new Vector4(at.X, at.Y, at.Z, round) / U; _torn[n++] = gone; }
+            foreach (var q in new[] { m, half }) { q.Put("holes", _holes); q.Put("torn", _torn); q.Put("hole_count", n); }
+        }
     }
-    int _tears;
+    bool _tears;
+
+    /// <summary>Which cloud a spot of the ships' plane lies in (metres; -1: none).</summary>
+    public int At(Vector3 p)
+    {
+        for (int i = 0; i < _clouds.Count; i++) { var b = _clouds[i].Block; if (MathF.Abs(p.X / U - b.At.X) < b.Half.X && MathF.Abs(p.Z / U - b.At.Z) < b.Half.Z) foreach (var (x, z, r) in b.Look.Rounds) if ((p.X - x) * (p.X - x) + (p.Z - z) * (p.Z - z) < r * r) return i; }
+        return -1;
+    }
+    /// <summary>How deep in a cloud a spot of the ships' plane lies (metres): 0 in the open and at the edge, 1 from 160 m inside.</summary>
+    public float Deep(Vector3 p)
+    {
+        float deep = 0; for (int i = 0; i < _clouds.Count; i++) { var b = _clouds[i].Block; if (MathF.Abs(p.X / U - b.At.X) < b.Half.X && MathF.Abs(p.Z / U - b.At.Z) < b.Half.Z) foreach (var (x, z, r) in b.Look.Rounds) deep = Math.Max(deep, r - new Vector2(p.X - x, p.Z - z).Length()); }
+        return Math.Min(1, deep / 160);
+    }
+    public CloudLook Look(int cloud) => _clouds[cloud].Block.Look;
 
     /// <summary>One picture: its moment. light: told where a flash lights the gas and the hulls (metres, colour, reach).</summary>
     public void Show(float t, Action<Vector3, Vector3, float> light = null)
