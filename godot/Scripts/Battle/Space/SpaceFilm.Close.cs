@@ -143,13 +143,13 @@ public partial class SpaceFilm
     }
 
     /// <summary>
-    /// The last enemy that can hurt anybody burns out (the Admiral, 26 December, 14:14): the first `many=2` battles from `seed=1` on that the player wins, each three times from a minute before its end. With the camera in the game's hands, or in the player's who has left it somewhere for more than five seconds, it is in the free part of the picture soon after it begins to die and when it breaks; for a hand that moves the picture every three seconds nothing leans; and for no other kill the player's picture moves.
+    /// The last enemy that can hurt anybody burns out (the Admiral, 26 December, 14:14): the first `many=2` battles from `seed=1` on that the player wins and that end so (`scan=1`: only names them, for the list, whenever the rules have changed), each three times from a minute before its end. With the camera in the game's hands, or in the player's who has left it somewhere for more than five seconds, it is in the free part of the picture soon after it begins to die and when it breaks; for a hand that moves the picture every three seconds nothing leans; and for no other kill the player's picture moves.
     /// </summary>
     IEnumerable<int> LastOnes()
     {
         string setup = _c.Setup; int found = 0, first = (int)F("seed", 1), many = (int)F("many", 2); for (int seed = first, had = 0; had < many && seed < first + 40; seed++)
         {
-            var (_, _, end) = Foretold(setup, (ulong)seed); if (end.Winner != 0 || end.Reason is Rules.SpaceEndReason.Left or Rules.SpaceEndReason.Cap || _lastBurns < 20 /* two seconds: most of them run now, or fall two at a time */) continue; float over = end.Tick * SpaceLog.Tenth; for (int way = 0; way < 3; way++)
+            var (_, _, end) = Foretold(setup, (ulong)seed); if (end.Winner != 0 || end.Reason != Rules.SpaceEndReason.Destroyed || _lastBurns < 20 /* two seconds: most of them run now, or fall two at a time */) continue; if (Opt("scan", "0") == "1") { GD.Print($"     {setup}, seed {seed}: the last one burns for {_lastBurns / 10f:0.0} s, over after {end.Tick / 10} s"); found++; continue; } float over = end.Tick * SpaceLog.Tenth; for (int way = 0; way < 3; way++)
             {
                 string what = $"seed {seed}, {new[] { "the game's camera", "the player's", "a hand that does not rest" }[way]}"; RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Led = true, Fought = Math.Max(1, over - 60), Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
                 Over(Vector3.Zero, 9000, 0); if (way == 0) Lend(true); _at = Size * new Vector2(0.7f, 0.96f); Hit(Key.Space); yield return 0; int who = -1; float since = 0, free = 0, all = 0, moved = 0, hand = 0; bool before = false, ending = false, right = true; string wrong = ""; var was = _c.Eye.Look; float wide = _c.Eye.Across;
