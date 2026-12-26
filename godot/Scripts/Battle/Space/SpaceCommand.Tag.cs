@@ -26,7 +26,7 @@ public partial class SpaceCommand
         return !_ordered && _done.GetValueOrDefault("move") + _done.GetValueOrDefault("attack") < Knows ? ("Two-finger tap", "it goes there", false) : null; // until he has done it, over all battles; the right button is the same
         string Seconds() { int last = _shown == null ? -1 : _shown.Ways.Where(w => w.Plan != null && w.Ahead == 0).Select(w => w.Plan.Arrive - _view.Tick).DefaultIfEmpty(-1).Max(); return last < 0 ? "" : $"{Math.Max(0, last / 10)} s{(CoverWords() == null && RoundRock() ? ", round the rock" : "")}"; }
         // the straight way is shut by a rock: that is why it takes so long
-        bool RoundRock() => _chosen.Count == 1 && _view.Ship(_chosen[0]) is { } s && _shown?.Ways.FirstOrDefault(w => w.Plan != null) is { } way && Place(s.Motion) is var a && Place(way.Plan.Rest) is var b && a.DistanceTo(b) > 500 && _view.Scene.RockCircles.Any(r => Between(new(a.X, a.Z), new(b.X, b.Z), new(SpaceLog.Place(r.X, r.Y).X, SpaceLog.Place(r.X, r.Y).Z)) < r.R / 1000f);
+        bool RoundRock() => _chosen.Count == 1 && _view.Ship(_chosen[0]) is { } s && _shown?.Ways.FirstOrDefault(w => w.Plan != null) is { } way && Place(s.Motion) is var a && Place(way.Plan.Rest) is var b && a.DistanceTo(b) > 500 && _view.Scene.InTheWay(s.Class).Any(r => Between(new(a.X, a.Z), new(b.X, b.Z), new(SpaceLog.Place(r.X, r.Y).X, SpaceLog.Place(r.X, r.Y).Z)) < r.R / 1000f);
     }
 
     /// <summary>One of those who would go there is leaving the battle: with this order it stays (silent powers of the Collective, 2).</summary>

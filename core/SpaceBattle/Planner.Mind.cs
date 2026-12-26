@@ -81,7 +81,7 @@ internal sealed partial class Planner
         var (m, t, then, there) = (At(0), target.At(0), At(MindTicks), target.At(MindTicks));
         long off = SpaceMath.Length(there.Xmm - then.Xmm, there.Ymm - then.Ymm);
         return off > SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) + LeavesMm
-            && !Reaches(c, then, target.Class, there) && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
+            && !Reaches(c, then, target.Class, there) && _scene.Open(m, c, t, target.Class);
     }
 
     private const long LeavesMm = 100_000; // so much further off in ten seconds
@@ -128,7 +128,7 @@ internal sealed partial class Planner
         }
         if (first >= 0) return (first, fire);
         var (m, t) = (at(ticks - 1), target.At(ticks));
-        if (!Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles)) return (LongestFlight, 0);
+        if (!_scene.Open(m, c, t, target.Class)) return (LongestFlight, 0);
         long far = Math.Max(0, SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) - c.LongReachMm);
         return (ticks + c.QuarterTicks + far * 1000 / Flight.TopSpeed(c, s.Q.EngineHits), 0);
     }

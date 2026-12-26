@@ -220,7 +220,7 @@ public sealed partial record SpaceScene
     {
         // a way has to lead from there to the enemy's start or to the middle: among the rocks there are holes that this ship does not get out of. Whatever a carrier has aboard has to get out over its bow
         // (order 132). And out of the lane of the biggest ship. When no place has all three, the way counts most and the lane least
-        var rooms = RockCircles.Select(q => q with { R = q.R + c.RockRoomMm + Planner.RockSpareMm }).ToList();
+        var rooms = InTheWay(c).Select(q => q with { R = q.R + c.RockRoomMm + Planner.RockSpareMm }).ToList();
         bool Way(long x, long y) => !Routes.ShutOff(x, y, enemy.X, enemy.Y, rooms, RadiusMm - 1000) || !Routes.ShutOff(x, y, 0, 0, rooms, RadiusMm - 1000);
         foreach (var good in new Func<long, long, bool>?[] { (x, y) => doors(x, y) && Way(x, y), Way, null })
             foreach (var free in new[] { lane, null })

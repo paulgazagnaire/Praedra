@@ -89,13 +89,13 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>The points of the target's hull line that no rock hides from this place, one bit each. Gas and ships never block a shot. rule: m7-space-battle §12.1</summary>
-    private int ClearPoints(long x, long y, SpaceClass c, in Motion t)
+    private int ClearPoints(SpaceClass from, long x, long y, SpaceClass c, in Motion t)
     {
         int clear = 0;
         for (int i = 0; i < Sight.HullPoints.Length; i++)
         {
             var p = Sight.OnHull(c, t, Sight.HullPoints[i]);
-            if (Routes.Clear(x, y, p.X, p.Y, Scene.RockCircles)) clear |= 1 << i;
+            if (Scene.Open(x, y, from.OverStoneMm, p.X, p.Y, c.OverStoneMm)) clear |= 1 << i;
         }
         return clear;
     }
@@ -105,7 +105,7 @@ public sealed partial class SpaceBattle
     {
         if (b.Arc != arc || gap > b.ReachMm) return false;
         var (x, y) = Mount(c.Turrets[mount], m);
-        return ClearPoints(x, y, tc, t) != 0;
+        return ClearPoints(c, x, y, tc, t) != 0;
     }
 
     /// <summary>One of its shells now; a squadron fires with everything it has to the end (§14.1), a ship's is weaker with the hull it has lost, down to a shell that only bounces off a shield; stronger with an Admiral. rule: m7-space-battle §12.3, §12.6, §28.2</summary>
@@ -164,7 +164,7 @@ public sealed partial class SpaceBattle
             if (stop == null && b.Arc == arc && gap <= b.ReachMm)
             {
                 var (x, y) = Mount(s.Class.Turrets[b.Mounts[0]], m);
-                stop = Routes.Ends(x, y, at.Xmm, at.Ymm, Scene.RockCircles);
+                stop = RockBetween(x, y, s.Class.OverStoneMm, at.Xmm, at.Ymm, t.Class.OverStoneMm) is { } r ? (r.X, r.Y) : null;
             }
             foreach (int mount in b.Mounts)
                 if (Reaches(b, s.Class, m, arc, gap, t.Class, at, mount)) { any = true; hurts |= SpaceDamage.Worth(Data.Weapon(b.Gun), Shot(s, b), t.Class, t.Shield > 0, behind && Bare(t)) > 0; armour &= b.Gun == GunKind.Ciws; break; }
@@ -329,7 +329,7 @@ public sealed partial class SpaceBattle
     {
         var p = Data.Params;
         var (x, y) = Mount(s.Class.Turrets[mount], s.M);
-        int clear = ClearPoints(x, y, t.Class, t.M), points = System.Numerics.BitOperations.PopCount((uint)clear);
+        int clear = ClearPoints(s.Class, x, y, t.Class, t.M), points = System.Numerics.BitOperations.PopCount((uint)clear);
         uint hits = points == 0 ? 0 : Data.Weapon(b.Gun).Threshold(t.Class.Size); // no place on its hull in the clear: every shell goes wide
         var shots = ImmutableArray.CreateBuilder<SpaceShot>(shells);
         for (int k = 0; k < shells; k++)
@@ -342,7 +342,7 @@ public sealed partial class SpaceBattle
                 int along = at + draw % (2 * HitSpread + 1) - HitSpread;
                 var spot = Sight.OnHull(t.Class, t.M, along);
                 bool glances = SpaceDamage.CanGlance(Data.Weapon(b.Gun), t.Class) && _rng.NextInt(0, 99) < t.Class.GlancePercent; // drawn now: it does not matter in which order they land. rule: m7-space-battle §12.11
-                shots.Add(new SpaceShot(true, Routes.Clear(x, y, spot.X, spot.Y, Scene.RockCircles) ? along : at, 0, glances));
+                shots.Add(new SpaceShot(true, Scene.Open(x, y, s.Class.OverStoneMm, spot.X, spot.Y, t.Class.OverStoneMm) ? along : at, 0, glances));
                 s.Tally.Hit++;
             }
             else
@@ -412,7 +412,7 @@ public sealed partial class SpaceBattle
         {
             if (!q.Hit) continue;
             var spot = Sight.OnHull(t.Class, t.M, q.Along);
-            if (RockBetween(v.FromX, v.FromY, spot.X, spot.Y) is { } r) { rock = r.Rock; atX = r.X; atY = r.Y; by.Tally.TakenByRock++; continue; }
+            if (RockBetween(v.FromX, v.FromY, by.Class.OverStoneMm, spot.X, spot.Y, t.Class.OverStoneMm) is { } r) { rock = r.Rock; atX = r.X; atY = r.Y; by.Tally.TakenByRock++; continue; }
             hits++;
             var (sh, hu, off) = t.Squadron != null ? SpaceDamage.StrikeFighter(w, v.Damage, Data.Params.DamagePercent, by.Class.Maneuver, t.Class, t.Shield)
                 : SpaceDamage.Strike(w, v.Damage, Data.Params.DamagePercent, t.Class, open ? 0 : t.Shield);
@@ -442,16 +442,16 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>The rock that stands on this line, and where the line meets it.</summary>
-    private (int Rock, long X, long Y)? RockBetween(long ax, long ay, long bx, long by)
+    private (int Rock, long X, long Y)? RockBetween(long ax, long ay, int overA, long bx, long by, int overB)
     {
-        if (Routes.Clear(ax, ay, bx, by, Scene.RockCircles)) return null;
+        if (Scene.Open(ax, ay, overA, bx, by, overB)) return null;
         long dx = bx - ax, dy = by - ay, d = Math.Max(1, SpaceMath.Length(dx, dy)), near = long.MaxValue;
         int rock = -1;
         foreach (var r in Scene.Rocks)
             foreach (var c in r.Circles)
             {
                 long ex = c.X - ax, ey = c.Y - ay, ahead = (dx * ex + dy * ey) / d, beside = Math.Abs(dx * ey - dy * ex) / d;
-                if (ahead <= 0 || beside >= c.R) continue;
+                if (ahead <= 0 || beside >= c.R || SpaceScene.Above(ax, ay, overA, c, r.LengthMm) || SpaceScene.Above(bx, by, overB, c, r.LengthMm)) continue;
                 long at = Math.Max(0, ahead - SpaceMath.Root(c.R * c.R - beside * beside));
                 if (at < d && at < near) { near = at; rock = r.Id; }
             }

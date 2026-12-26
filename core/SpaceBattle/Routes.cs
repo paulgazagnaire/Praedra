@@ -82,20 +82,6 @@ internal static class Routes
     /// <summary>The same circles without a call for each of them: some of them are looked at a million times in a second of a big battle.</summary>
     public static ReadOnlySpan<Circle> Span(IReadOnlyList<Circle> circles) => circles is List<Circle> l ? System.Runtime.InteropServices.CollectionsMarshal.AsSpan(l) : circles is Circle[] a ? a : circles.ToArray();
 
-    /// <summary>Where a line from a to b first meets one of the circles; null when it passes them all. rule: m7-space-battle §17.5</summary>
-    public static (long X, long Y)? Ends(long ax, long ay, long bx, long by, IReadOnlyList<Circle> circles)
-    {
-        long dx = bx - ax, dy = by - ay, len = Math.Max(1, SpaceMath.Length(dx, dy)), first = long.MaxValue;
-        foreach (var c in circles)
-        {
-            long off = Near(ax, ay, dx, dy, len, c.X, c.Y);
-            if (off >= c.R) continue;
-            long along = (long)(((Int128)(c.X - ax) * dx + (Int128)(c.Y - ay) * dy) / len), aside = (long)(((Int128)(c.X - ax) * dy - (Int128)(c.Y - ay) * dx) / len);
-            first = Math.Min(first, Math.Clamp(along - SpaceMath.Root(Math.Max(0, c.R * c.R - aside * aside)), 0, len));
-        }
-        return first == long.MaxValue ? null : (ax + (long)((Int128)dx * first / len), ay + (long)((Int128)dy * first / len));
-    }
-
     /// <summary>Shortest distance from a point to a line piece, millimetres.</summary>
     public static long Near(long ax, long ay, long bx, long by, long px, long py)
     {

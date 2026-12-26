@@ -1256,7 +1256,7 @@ public sealed partial class SpaceBattle
         if (!HasWay(s) || s.Plan!.Arrive - Tick < RoundOnTicks / 10) return false;
         var seen = AsSeenBy(s, t);
         var then = seen.At(s.Plan.Arrive - Tick);
-        if (SpaceMath.Length(then.Xmm - s.Plan.GoalX, then.Ymm - s.Plan.GoalY) > s.Class.LongReachMm + SpotSlackMm || !Routes.Clear(s.Plan.GoalX, s.Plan.GoalY, then.Xmm, then.Ymm, Scene.RockCircles)) return false;
+        if (SpaceMath.Length(then.Xmm - s.Plan.GoalX, then.Ymm - s.Plan.GoalY) > s.Class.LongReachMm + SpotSlackMm || !Scene.Open(s.Plan.GoalX, s.Plan.GoalY, s.Class.OverStoneMm, then.Xmm, then.Ymm, t.Class.OverStoneMm)) return false;
         s.Attack.Expected = seen; s.Attack.ExpectedFrom = _done;
         return true;
     }
@@ -1282,9 +1282,9 @@ public sealed partial class SpaceBattle
     private void ThinkPress(SpaceShip s, SpaceShip t, long d)
     {
         if (s.Plan == null || s.Plan == s.Waits) s.LookAt = Tick + HoldThinkTicks;
-        else if (!s.Attack.Pressing && !_attacks.CanPress(s.Flies, s.M, t.M) && KeepsSpot(s, t)) return; // it goes round something, for a while also away from its target: where that leads it will be able to fire. rule: m7-space-battle §10.12
+        else if (!s.Attack.Pressing && !_attacks.CanPress(s.Flies, s.M, t.Class, t.M) && KeepsSpot(s, t)) return; // it goes round something, for a while also away from its target: where that leads it will be able to fire. rule: m7-space-battle §10.12
         else if (_planner.GoesAway(s.Flies, s.M, t.M) && Tick - s.Plan.Start > ThinkTicks) { } // the target went another way than expected: no longer away from it
-        else if (s.Attack.Pressing ? !Strayed(s, t, d) && (s.Plan.Rest.Speed == 0 && Data.Params.WayPercent == 0 || !RunsOut(s.Plan, PressOnTicks) && !Lies(s)) : !Strayed(s, t, d) && !_attacks.CanPress(s.Flies, s.M, t.M)) return;
+        else if (s.Attack.Pressing ? !Strayed(s, t, d) && (s.Plan.Rest.Speed == 0 && Data.Params.WayPercent == 0 || !RunsOut(s.Plan, PressOnTicks) && !Lies(s)) : !Strayed(s, t, d) && !_attacks.CanPress(s.Flies, s.M, t.Class, t.M)) return;
         else if (!s.Attack.Pressing)
         {
             // it flies round something: it goes on with that until the straight way is free for a while
@@ -1621,7 +1621,7 @@ public sealed partial class SpaceBattle
         {
             if (!s.OnlyShown) _plansByKind[(int)w.Best.Plan.Kind]++;
             // it presses on, but a rock beside it holds it back: that is no way either. rule: m7-space-battle §10.6
-            if (w.Attack.Pressing && w.Target != null && !_attacks.CanPress(s.Flies, s.M, w.Target.At(0))) { if (s.NoWaySince < 0) s.NoWaySince = Tick; }
+            if (w.Attack.Pressing && w.Target != null && !_attacks.CanPress(s.Flies, s.M, w.Target.Class, w.Target.At(0))) { if (s.NoWaySince < 0) s.NoWaySince = Tick; }
             else s.NoWaySince = -1;
         }
         else if (w.Kept && HasWay(s)) { s.Attack.Expected = w.Target; s.Attack.ExpectedFrom = _done; s.NoWaySince = -1; } // it goes on as it is. rule: m7-space-battle §10.12
@@ -1842,14 +1842,14 @@ public sealed partial class SpaceBattle
         long v = m.Speed, slide = v == 0 ? 0 : Flight.Slide(c, v), x = m.Xmm, y = m.Ymm;
         long ex = v == 0 ? x : x + m.VX * slide / v, ey = v == 0 ? y : y + m.VY * slide / v;
         if (SpaceMath.Length(x, y) > scene.RadiusMm || SpaceMath.Length(ex, ey) > scene.RadiusMm) return false;
-        foreach (var r in scene.RockCircles) if (Routes.Near(x, y, ex, ey, r.X, r.Y) < r.R + c.RockRoomMm) return false;
+        foreach (var r in scene.InTheWay(c)) if (Routes.Near(x, y, ex, ey, r.X, r.Y) < r.R + c.RockRoomMm) return false;
         return true;
     }
 
     private bool Inside(SpaceClass c, in Motion m)
     {
         if (SpaceMath.Length(m.Xmm, m.Ymm) > Scene.RadiusMm) return false;
-        foreach (var r in Scene.RockCircles) if (SpaceMath.Length(m.Xmm - r.X, m.Ymm - r.Y) < r.R + c.RockRoomMm) return false;
+        foreach (var r in Scene.InTheWay(c)) if (SpaceMath.Length(m.Xmm - r.X, m.Ymm - r.Y) < r.R + c.RockRoomMm) return false;
         return true;
     }
 

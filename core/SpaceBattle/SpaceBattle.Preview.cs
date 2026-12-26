@@ -182,7 +182,7 @@ public sealed partial class SpaceBattle
         var guns = s.Class.Batteries.Where(b => Good(s, b, t) > 1).DefaultIfEmpty(s.Class.Batteries.MaxBy(b => b.ReachMm)).ToList();
         if (guns[0] == null) return -1;
         long reach = guns.Max(b => b!.ReachMm);
-        bool Fires(in Motion m, in Motion at) => Gap(s.Class, m, t.Class, at) <= reach && Routes.Clear(m.Xmm, m.Ymm, at.Xmm, at.Ymm, Scene.RockCircles); // no shell through a rock. rule: m7-space-battle §10.12
+        bool Fires(in Motion m, in Motion at) => Gap(s.Class, m, t.Class, at) <= reach && Scene.Open(m, s.Class, at, t.Class); // no shell through a rock. rule: m7-space-battle §10.12
         if (Fires(s.M, t.M)) return _done;
         if (way == null) return -1;
         var goes = AsSeenBy(s, t);

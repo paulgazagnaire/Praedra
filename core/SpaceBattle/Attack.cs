@@ -42,7 +42,7 @@ internal sealed class AttackFlights
     private Motion UpToRock(Mover target, int until)
     {
         for (int k = 0; k < until; k += RockSteps)
-            if (target.At(k + RockSteps) is var m && _scene.RockCircles.Any(r => SpaceMath.Length(m.Xmm - r.X, m.Ymm - r.Y) < r.R)) return target.At(k);
+            if (target.At(k + RockSteps) is var m && _scene.InTheWay(target.Class).Any(r => SpaceMath.Length(m.Xmm - r.X, m.Ymm - r.Y) < r.R)) return target.At(k);
         return target.At(until);
     }
 
@@ -173,29 +173,29 @@ internal sealed class AttackFlights
         if (!c.SideOn)
         {
             s.Attack.BackingOff = d < BackOffMm(c);
-            return _p.PressPercent > 0 && CanPress(c, s.Q.From, t) ? PressOn(s) : HoldOrPress(s);
+            return _p.PressPercent > 0 && CanPress(c, s.Q.From, s.Target!.Class, t) ? PressOn(s) : HoldOrPress(s);
         }
         s.Attack.Approaching = !Near(c, d);
         return s.Attack.Approaching ? Hold(s, c.LongReachMm) : RoundOrHold(s);
     }
 
     /// <summary>Near enough to press on, with a clear line to the target: from here it can still slow down before good range. A small ship does not slow down: it flies at its target from afar.</summary>
-    public bool CanPress(SpaceClass c, in Motion m, in Motion t) => (c.Small && _p.DartPercent > _p.WayPercent || SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) < Math.Max(c.LongReachMm, c.GoodRangeMm + Flight.Slide(c, m.Speed)))
-        && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
+    public bool CanPress(SpaceClass c, in Motion m, SpaceClass tc, in Motion t) => (c.Small && _p.DartPercent > _p.WayPercent || SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) < Math.Max(c.LongReachMm, c.GoodRangeMm + Flight.Slide(c, m.Speed)))
+        && _scene.Open(m, c, t, tc);
 
     private IEnumerable<bool> HoldOrBackOff(Search s) => s.Attack.BackingOff ? BackOff(s) : Covered(s) ? Hold(s, HoldMm(s.Q.Class), FarSpotMm(s.Q.Class)) : Hold(s, HoldMm(s.Q.Class));
 
     /// <summary>The target is near enough for its guns, and a rock lies between. rule: m7-space-battle §10.11</summary>
     private bool Covered(Search s) => s.Target!.At(0) is var t && SpaceMath.Length(t.Xmm - s.Q.From.Xmm, t.Ymm - s.Q.From.Ymm) <= s.Q.Class.LongReachMm && RockBetween(s);
 
-    private bool RockBetween(Search s) => s.Target!.At(0) is var t && !Routes.Clear(s.Q.From.Xmm, s.Q.From.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
+    private bool RockBetween(Search s) => s.Target!.At(0) is var t && !_scene.Open(s.Q.From, s.Q.Class, t, s.Target.Class);
 
     /// <summary>The target is near enough for its guns and flies out from behind the rock within ten seconds: no way round is laid out for that. rule: m7-space-battle §10.12</summary>
     private bool ComesOut(Search s)
     {
         if (!Covered(s)) return false;
         for (int k = RockSteps; k <= ComesOutTicks; k += RockSteps)
-            if (s.Target!.At(k) is var t && Routes.Clear(s.Q.From.Xmm, s.Q.From.Ymm, t.Xmm, t.Ymm, _scene.RockCircles)) return true;
+            if (s.Target!.At(k) is var t && _scene.Open(s.Q.From, s.Q.Class, t, s.Target.Class)) return true;
         return false;
     }
 
@@ -303,7 +303,7 @@ internal sealed class AttackFlights
             {
                 int a = SpaceMath.Wrap(toMe + (long)k * SpaceMath.Turn / PointsRound);
                 long x = tx + SpaceMath.Scale(range, SpaceMath.Sin(a)), y = ty + SpaceMath.Scale(range, SpaceMath.Cos(a));
-                if (SpaceMath.Length(x, y) >= _scene.RadiusMm - 2000 || !Routes.Clear(x, y, tx, ty, _scene.RockCircles)) continue;
+                if (SpaceMath.Length(x, y) >= _scene.RadiusMm - 2000 || !_scene.Open(x, y, q.Class.OverStoneMm, tx, ty, s.Target!.Class.OverStoneMm)) continue;
                 if (_scene.RockCircles.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R + q.Class.RockRoomMm + 2 * Planner.RockSpareMm)) continue;
                 if (s.RoundGas && s.Rooms.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R)) continue;
                 spots.Add((SpaceMath.Length(x - q.From.Xmm, y - q.From.Ymm), n * PointsRound + k, x, y));

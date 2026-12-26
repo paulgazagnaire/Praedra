@@ -711,7 +711,7 @@ internal sealed partial class Planner
         long ex = v == 0 ? x : x + from.VX * slide / v, ey = v == 0 ? y : y + from.VY * slide / v;
         // a little more room than the battle asks for, but never more than there is right now
         void Add(long cx, long cy, long r, long more) => rooms.Add(new Circle(cx, cy, Math.Min(r + more, Math.Max(r, Routes.Near(x, y, ex, ey, cx, cy)))));
-        foreach (var r in _scene.RockCircles) Add(r.X, r.Y, r.R + c.RockRoomMm, spare ? RockSpareMm : 0);
+        foreach (var r in _scene.InTheWay(c)) Add(r.X, r.Y, r.R + c.RockRoomMm, spare ? RockSpareMm : 0);
         foreach (var o in movers)
         {
             if (!o.Settled) continue;
@@ -1350,7 +1350,7 @@ internal sealed partial class Planner
 
     /// <summary>Within the longest reach, hull to hull, and with a clear line: only the nose may still have to come round.</summary>
     public bool Reaches(SpaceClass c, in Motion m, SpaceClass tc, in Motion t) =>
-        SpaceBattle.Gap(c, m, tc, t) <= c.LongReachMm && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
+        SpaceBattle.Gap(c, m, tc, t) <= c.LongReachMm && _scene.Open(m, c, t, tc);
 
     /// <summary>How much a side-on ship fires in the next minute when it stays, goes slowly along its nose and turns its nearer flank to the target. 0 = it cannot fire from here.</summary>
     private long Stays(Search s)
