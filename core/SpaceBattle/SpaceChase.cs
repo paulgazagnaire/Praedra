@@ -55,15 +55,25 @@ public sealed class SpaceChase
 
     // so much of what the hunted are worth its own ships must be worth before the computer goes after them: as in the campaign. rule: m7-pursuit §7, §C7
     private const int HandOddsPercent = 130, CollectiveOddsPercent = 200;
-    /// <summary>The computer that leads this side goes after those who ran: it may, and it is clearly the stronger one. Never on Easy. rule: m7-pursuit §C7</summary>
+    /// <summary>The computer that leads this side goes after those who ran: it may, it is clearly the stronger one, and somebody there can be caught. Never on Easy. rule: m7-pursuit §C7, §C13</summary>
     public static bool Comes(SpaceBattle ended, int hunter, AdmiralGrade grade)
     {
         static long Worth(IEnumerable<SpaceShip> ships) => ships.Sum(s => s.Class.Worth * 100L * s.Hull / Math.Max(1, s.Class.HullMilli));
-        return grade != AdmiralGrade.Easy && Can(ended, hunter) && Worth(Hunters(ended, hunter)) * 100 >= Worth(Hunted(ended, hunter)) * (hunter == 0 ? HandOddsPercent : CollectiveOddsPercent);
+        return grade != AdmiralGrade.Easy && Can(ended, hunter) && Prey(ended, hunter).Any() && Worth(Hunters(ended, hunter)) * 100 >= Worth(Hunted(ended, hunter)) * (hunter == 0 ? HandOddsPercent : CollectiveOddsPercent);
     }
 
     /// <summary>The enemy ships that got away, by id. rule: m7-pursuit §C2</summary>
     public static IEnumerable<SpaceShip> Hunted(SpaceBattle ended, int hunter) => ended.Ships.Where(s => s.Side != hunter && s.Fate is (ShipFate.Left or ShipFate.GotAway));
+    // who is so much faster than the fastest hunter and has so much of its hull left gets away: of 76 such ships 6 were caught, of the 118 others 82 (106 chases after the named fights,
+    // 2026-12-26). In percent. DEFAULT. rule: m7-pursuit §C13
+    private const int TooFastPercent = 130, CrippledPercent = 30;
+    /// <summary>Those of the hunted that can be caught. None: the chase is a wild goose chase, and the end card says so before anybody presses the button. rule: m7-pursuit §C13</summary>
+    public static IEnumerable<SpaceShip> Prey(SpaceBattle ended, int hunter)
+    {
+        long fast = Hunters(ended, hunter).Select(h => Flight.TopSpeed(h.Class, Hits(h, SpaceSystem.Engines, true, ended.Data.Params))).DefaultIfEmpty(0).Max();
+        return Hunted(ended, hunter).Where(t => t.Hull * 100 < t.Class.HullMilli * CrippledPercent || Flight.TopSpeed(t.Class, t.Hits(SpaceSystem.Engines)) * 100 < fast * TooFastPercent);
+    }
+
     /// <summary>The own ships that go along: still there, with engines and a jump drive that work. rule: m7-pursuit §C2</summary>
     public static IEnumerable<SpaceShip> Hunters(SpaceBattle ended, int hunter) =>
         ended.Ships.Where(s => s.Side == hunter && s.Fate == ShipFate.OnField && !s.EnginesOut && s.Hits(SpaceSystem.Jump) < SpaceDamage.Broken);

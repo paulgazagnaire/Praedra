@@ -186,4 +186,27 @@ public class SpaceChaseStartTests(ITestOutputHelper output)
         Left(percent - 2);
         Assert.False(SpaceChase.Comes(b, hunter, AdmiralGrade.Hard));
     }
+
+    // m7-pursuit C13: whoever is much faster than the fastest hunter and has most of its hull cannot be caught; a crippled one can, and one that is hardly faster. The computer does not come after ships it cannot catch
+    [Fact]
+    public void WhoCanBeCaught()
+    {
+        var b = SB.Create(SpaceScene.Of(SpaceGround.Load(Design, "shallows"), SpaceFleet.Parse("Mandate*3"), SpaceFleet.Parse("Rake+Dodger+Wasp"), 0, 1, Real), Real, 1);
+        SpaceShip Of(string name) => b.Ships.Single(s => s.Class.Name == name);
+        foreach (var s in b.Ships.Where(s => s.Side == 1)) b.Submit(SpaceOrder.Retreat(s.Id));
+        while (b.Result == null) b.Step();
+        Assert.Equal(0, b.Result.Winner);
+        Assert.Equal(3, SpaceChase.Hunted(b, 0).Count());
+        string Prey() => string.Join(" ", SpaceChase.Prey(b, 0).Select(s => s.Class.Name).Order(StringComparer.Ordinal));
+        Assert.Equal("Dodger Rake", Prey());
+        Assert.True(SpaceChase.Comes(b, 0, AdmiralGrade.Normal));
+        var wasp = Of("Wasp");
+        wasp.Hull = wasp.Class.HullMilli / 4;
+        Assert.Equal("Dodger Rake Wasp", Prey());
+        wasp.Hull = wasp.Class.HullMilli;
+        Of("Rake").Left = Of("Dodger").Left = false; // now these two are among the dead, and only the Wasp is left
+        Assert.Equal("", Prey());
+        Assert.True(SpaceChase.Can(b, 0));
+        Assert.False(SpaceChase.Comes(b, 0, AdmiralGrade.Hard));
+    }
 }
