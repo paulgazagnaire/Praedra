@@ -69,5 +69,7 @@ public class SpaceClassTests
         }
     }
 
-    private static bool InRock(SB b, SpaceShip s) => b.Scene.RockCircles.Any(r => SpaceMath.Length(s.Motion.Xmm - r.X, s.Motion.Ymm - r.Y) < r.R + s.Class.RockRoomMm);
+    // m7-space-battle §6.2 (order 150): a ship passes over a stone shorter than a fifth of itself. Written out here and not asked of the game: these three ships, and the twelve pebbles of this field (204 to 316 m; the Ark is too short for the longest one). Everybody else flies round every rock.
+    private static long PebbleM(SpaceShip s) => s.Class.Name switch { "Edict" or "Barricade" => 316, "Ark" => 284, _ => 0 };
+    private static bool InRock(SB b, SpaceShip s) => b.Scene.Rocks.Where(r => r.LengthMm / M > PebbleM(s)).SelectMany(r => r.Circles).Any(r => SpaceMath.Length(s.Motion.Xmm - r.X, s.Motion.Ymm - r.Y) < r.R + s.Class.RockRoomMm);
 }
