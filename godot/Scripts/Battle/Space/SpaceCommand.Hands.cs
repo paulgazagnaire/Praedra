@@ -26,7 +26,7 @@ public partial class SpaceCommand
     /// <summary>Everything that is written on the card at the end.</summary>
     public string CardSays => _card?.Says ?? "";
     public int Pointed => _under; public Vector3 FieldAt(Vector2 p) => Ground(p); public Vector2 ShipAt(int ship) => Screen(_s.Ships[ship].Flight.Place(_clock)); public Vector2 EndAt(int ship) => Screen(End(ship).Value.At); public Vector2 ChevronAt(int ship) => Screen(Chevron(ship, End(ship).Value)); public Vector2[] PointsAt(int ship) => Left(ship).Select(p => Screen(SpaceLog.Place(p.X, p.Y))).ToArray(); public Rules.Plan WayOf(int ship) => PlanOf(ship); public int Ghosts => _ghosts.Count; public float GhostNose => _ghosts.Count > 0 ? _ghosts[0].Nose : 0; public bool WayShown => _shown != null && _shown.Ways.Any(w => w.Plan != null); public Vector2[] OutlineOf(int ship) { var e = End(ship).Value; return SpaceOutline.Of(_s.Ships[ship].Kind, Pose(e.At, e.Nose), Towards(e.At)).Select(Screen).ToArray(); } public float Metres => Pixel(); public string Refused => _no.Text != null && _real < _no.Until ? _no.Text : null; public int Nearest(Vector2 p) => Under(p);
-    void Choose(IEnumerable<int> ids, bool add = false) { if (Over) return; if (!add) _chosen.Clear(); foreach (int i in ids) if (!_chosen.Contains(i) && Choosable(i)) _chosen.Add(i); _backing = _turns = _holds = _strikes = false; }
+    void Choose(IEnumerable<int> ids, bool add = false) { if (Over) return; if (!add) _chosen.Clear(); foreach (int i in ids) if (!_chosen.Contains(i) && Choosable(i)) _chosen.Add(i); _backing = _turns = _holds = _strikes = false; _no = default; _barUntil = -99; /* what was said was said to the ship chosen before */ }
     /// <summary>Of the side the player leads, also when it is gone.</summary>
     bool Yours(int ship) => _log.Ships[ship].Hand;
     bool Mine(int ship) => Yours(ship) && _view.Ship(ship) != null;
@@ -81,7 +81,7 @@ public partial class SpaceCommand
     {
         if (_up is { } up) { _up = null; if (up.ButtonIndex == MouseButton.Left ? _left : _right) Button(up); } Menus(); _overPanel = !_left && !_right && OnPane(Pointer) && Beneath(Pointer) < 0;
         _edgeOver = _overPanel || _left || _right ? -1 : EdgeAt(_mouse); int now = _grip != Grip.None && _drawn || _overPanel || _edgeOver >= 0 ? -1 : _onTop || FighterAt(_mouse) != null ? Under(_mouse) : Aims(_mouse); if (now != _under) { if (_under >= 0) _s.Ships[_under].Hull.Put("picked", 0f); _under = now; _underFor = 0; } else _underFor += dt; _fighter = now >= 0 || _edgeOver >= 0 || _overPanel || _grip != Grip.None && _drawn ? null : FighterAt(_mouse); // a ship under the pointer goes first
-        int on1 = _edgeOver >= 0 ? _view.Ship(_edgeOver) == null ? -1 : _edgeOver : _backing || _turns ? -1 : _under; Hand = on1 < 0 || Watching || _chosen.Count == 0 || _chosen.Count == 1 && _chosen[0] == on1 ? TacticalLook.Cursor.Arrow : Mine(on1) ? TacticalLook.Cursor.Defend : TacticalLook.Cursor.Attack; TacticalLook.SetCursor(Hand);
+        int on1 = _edgeOver >= 0 ? _view.Ship(_edgeOver) == null && LostAt(_edgeOver) == null ? -1 : _edgeOver : _backing || _turns ? -1 : _under >= 0 || _overPanel ? _under : MarkAt(_mouse); Hand = on1 < 0 || Watching || _chosen.Count == 0 || _chosen.Count == 1 && _chosen[0] == on1 ? TacticalLook.Cursor.Arrow : Mine(on1) ? TacticalLook.Cursor.Defend : TacticalLook.Cursor.Attack; TacticalLook.SetCursor(Hand);
         if (_under >= 0) _s.Ships[_under].Hull.Put("picked", Mathf.SmoothStep(0, 0.15f, _underFor) * (1 - Mathf.SmoothStep(0.8f, 1.2f, _underFor))); // the hull tints for a second, then the thin outline stays (check O5)
     }
 
@@ -224,9 +224,10 @@ public partial class SpaceCommand
         var own = _numbered.Where(Mine).ToArray(); if (own.Length == 0) return; int at = _chosen.Count == 0 ? -1 : Array.IndexOf(own, _chosen[0]); var next = Enumerable.Range(1, own.Length).Select(i => own[(at + i + own.Length) % own.Length]).ToArray(); int idle = next.FirstOrDefault(i => OrderOf(i) == null && (_view.Ship(i).State & 4) == 0, next[0]); Restores(true); Choose([idle]);
     }
 
+    Rules.SpaceBehaviour NextBehaviour() => BehaviourOf(_view.Ship(_chosen[0])) switch { Rules.SpaceBehaviour.Defensive => Rules.SpaceBehaviour.Aggressive, Rules.SpaceBehaviour.Aggressive => Rules.SpaceBehaviour.Passive, _ => Rules.SpaceBehaviour.Defensive };
     void Behave()
     {
-        if (_chosen.Count == 0) return; var next = BehaviourOf(_view.Ship(_chosen[0])) switch { Rules.SpaceBehaviour.Defensive => Rules.SpaceBehaviour.Aggressive, Rules.SpaceBehaviour.Aggressive => Rules.SpaceBehaviour.Passive, _ => Rules.SpaceBehaviour.Defensive };
+        if (_chosen.Count == 0) return; var next = NextBehaviour();
         Give(_chosen.Select(i => Rules.SpaceOrder.Behave(i, next)).ToArray());
     }
 }

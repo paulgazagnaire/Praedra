@@ -13,24 +13,39 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceBodies : Node3D
 {
     /// <summary>What <see cref="Prepare"/> worked out beside the window.</summary>
-    public sealed record Prepared(SpaceBody[] Bodies, StrewnLook[] Strewn, SpaceBake.Shade Shade);
+    public sealed record Prepared(SpaceBody[] Bodies, StrewnLook[] Strewn, SpaceBake.Shade Shade, SpaceScars Scars);
 
     readonly List<ShaderMaterial> _mats = new(); readonly List<(Node3D Node, Vector3 Drift)> _drifting = new();
     /// <summary>All its materials: the scene tells them about the gas, the fire and the shadows.</summary>
     public IReadOnlyList<ShaderMaterial> Mats => _mats;
+    readonly List<ShaderMaterial> _walls = new(); readonly Vector4[] _flames = new Vector4[12]; readonly float[] _burns = new float[12]; int _lit; // what is big enough to show whose engines burn beside it
+    /// <summary>The engines of big ships that burn at this moment (order 144): where, how far their light reaches (metres), how bright. They light the stone and the ice beside them.</summary>
+    public void Flames(List<(Vector3 At, float Reach, float Light)> all)
+    {
+        if (all.Count == 0 && _lit == 0) return; if (all.Count > _flames.Length) all.Sort((a, b) => (b.Reach * b.Light).CompareTo(a.Reach * a.Light)); int n = _lit = Math.Min(all.Count, _flames.Length);
+        for (int i = 0; i < n; i++) { var p = all[i].At / SpaceLook.Unit; _flames[i] = new(p.X, p.Y, p.Z, all[i].Reach / SpaceLook.Unit); _burns[i] = all[i].Light; }
+        foreach (var m in _walls) { m.Put("flames", _flames); m.Put("burns", _burns); m.Put("flame_n", n); }
+    }
 
     public static Prepared Prepare(IEnumerable<SpaceBody> bodies, IEnumerable<StrewnLook> strewn)
     {
         var all = bodies.ToArray(); var few = strewn.ToArray(); foreach (var s in all.Where(b => b.Skin == null).Select(b => b.Stuff).Concat(few.Select(s => s.Stuff)).Distinct()) SpaceGrain.Of(s);
-        return new Prepared(all, few, Shade(all));
+        var scars = Task.Run(() => new SpaceScars(all)); return new Prepared(all, few, Shade(all), scars.Result);
     }
+
+    readonly SpaceBody[] _all; readonly Dictionary<(BodyStuff, BodyLook), ShaderMaterial> _struck = new(); static BodyLook LookOf(SpaceBody b) => b.Look ?? BodyLook.Of(b.Stuff);
 
     public SpaceBodies(Prepared p)
     {
+        _all = p.Bodies;
         foreach (var kind in p.Bodies.GroupBy(b => (b.Stuff, Look: b.Skin != null ? null : b.Look ?? BodyLook.Of(b.Stuff), b.Skin)))
         {
             var mat = kind.Key.Skin?.Invoke() ?? Mat(kind.Key.Stuff, kind.Key.Look); if (kind.Key.Skin != null) _mats.Add(mat);
             foreach (var b in kind) AddChild(new MeshInstance3D { Mesh = b.Form.Mesh, Transform = b.Place, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        }
+        foreach (var kind in p.Bodies.Where(SpaceScars.Marks).GroupBy(b => (b.Stuff, LookOf(b)))) // its own skin for the marks, and one mark deep inside a rock, so that it is ready before the first shell
+        {
+            _struck[kind.Key] = Mat(kind.Key.Stuff, kind.Key.Item2, "SCAR"); var b = kind.First(); AddChild(new MeshInstance3D { Mesh = SpaceStump.Seed(), Transform = b.Place * Transform3D.Identity.Scaled(Vector3.One * 0.001f), MaterialOverride = _struck[kind.Key], CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         }
         foreach (var s in p.Strewn)
         {
@@ -45,15 +60,24 @@ public partial class SpaceBodies : Node3D
         }
     }
 
+    /// <summary>The colour of the dust a shell beats out of a rock.</summary>
+    public Vector3 Dust(int stone) { var b = _all[stone]; return b.Stuff == BodyStuff.Ice ? new Vector3(0.46f, 0.52f, 0.54f) : LookOf(b).Pale * 1.7f; }
+
+    /// <summary>Hangs a mark on the rock it was cut from (<see cref="SpaceScars.Cut"/>).</summary>
+    public MeshInstance3D Mark(int stone, SpaceScars.Piece piece)
+    {
+        var b = _all[stone]; var mark = new MeshInstance3D { Mesh = piece.Mesh(), Transform = b.Place, MaterialOverride = _struck[(b.Stuff, LookOf(b))], CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(mark); return mark;
+    }
+
     /// <summary>Lets what drifts drift: t seconds since the battle began.</summary>
     public void Move(float t) { foreach (var (node, drift) in _drifting) node.Position = drift * t; }
 
     ShaderMaterial Mat(BodyStuff stuff, BodyLook l, params string[] also)
     {
         var how = also.ToList(); if (stuff == BodyStuff.Ice) how.Add("ICE"); if (l.Shine > 0) how.Add("SHINE"); if (l.Glow != Vector3.Zero) how.Add("GLOW"); if (l.Layers > 0) how.Add("LAYERS");
-        var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_body", how.ToArray()) }; _mats.Add(m);
+        var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_body", how.ToArray()) }; _mats.Add(m); if (!how.Contains("STREWN")) _walls.Add(m);
         m.Put("grain", SpaceGrain.Of(stuff)); m.Put("tone_dark", l.Dark); m.Put("tone_pale", l.Pale); m.Put("tone_dust", l.Dust); m.Put("dusty", l.Dusty); m.Put("edge_light", l.Edge); m.Put("bump", l.Bump);
-        m.Put("shine", l.Shine); m.Put("tile", l.Tile); m.Put("glow", l.Glow); m.Put("inside", l.Inside); m.Put("layers", l.Layers);
+        m.Put("shine", l.Shine); m.Put("tile", l.Tile); m.Put("glow", l.Glow); m.Put("inside", l.Inside); m.Put("layers", l.Layers); m.Put("sooty", l.Sooty);
         if (l.Ember is var (a, b, ink, reach)) { m.Put("ember_a", a); m.Put("ember_b", b); m.Put("ember_ink", ink); m.Put("ember_reach", reach); } return m;
     }
 

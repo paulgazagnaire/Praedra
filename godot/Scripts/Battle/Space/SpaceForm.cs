@@ -15,6 +15,8 @@ public sealed class SpaceForm
     /// <summary>Colour of a corner: red how open it lies (0 deep in a crack, 1 free), green how much of an edge it is, blue how thin the thing is there (light passes), alpha and the first texture place for the shape's own use: which bed of stone it lies in, and how much it glows (0 to 1).</summary>
     public ArrayMesh Mesh { get; private init; }
     public Vector3[] V { get; private init; } public int[] Ix { get; private init; }
+    /// <summary>What else its corners know, for a piece that is cut out of it later (<see cref="SpaceScars"/>): the way they look, their colour, and how much they glow (null: not at all). Null for a mesh that came from elsewhere.</summary>
+    public Vector3[] N { get; private init; } public Color[] C { get; private init; } public Vector2[] Hot { get; private init; }
 
     public static SpaceForm Of(ArrayMesh mesh)
     {
@@ -100,7 +102,7 @@ public sealed class SpaceForm
             }
         });
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Godot.Mesh.ArrayType.Max); arrays[(int)Godot.Mesh.ArrayType.Vertex] = v; arrays[(int)Godot.Mesh.ArrayType.Normal] = nor; arrays[(int)Godot.Mesh.ArrayType.Color] = col; if (hot != null) arrays[(int)Godot.Mesh.ArrayType.TexUV] = hot; arrays[(int)Godot.Mesh.ArrayType.Index] = ix;
-        var mesh = new ArrayMesh(); mesh.Fill(Godot.Mesh.PrimitiveType.Triangles, arrays); return new SpaceForm { Mesh = mesh, V = v, Ix = ix };
+        var mesh = new ArrayMesh(); mesh.Fill(Godot.Mesh.PrimitiveType.Triangles, arrays); return new SpaceForm { Mesh = mesh, V = v, Ix = ix, N = nor, C = col, Hot = hot };
     }
 
     // ---------------------------------------------------------------- noise and pieces to build rules from
