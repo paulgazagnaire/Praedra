@@ -14,11 +14,27 @@ public partial class SpaceFilm
     {
         string part = Opt("part", ""), setup = _c.Setup; var seeds = Opt("seeds", "1").Split(',').Select(ulong.Parse).ToArray(); foreach (ulong seed in seeds)
         {
-            if (part is "" or "stops") foreach (int i in StopsFor(setup, seed)) yield return i; if (part is "off") foreach (int i in NeverStops(setup, seed, true)) yield return i; if (part is "both") foreach (int i in OneForBoth(setup, seed)) yield return i; if (part is "watched") foreach (int i in NeverStops(setup, seed, false)) yield return i; if (part is "" or "twice") foreach (int i in Twice(setup, seed)) yield return i; if (part is "told" && (_late1 == 0 || _quiet1 == 0)) foreach (int i in Told1(setup, seed)) yield return i; // as many battles as it takes
+            if (part is "" or "stops") foreach (int i in StopsFor(setup, seed)) yield return i; if (part is "off") foreach (int i in NeverStops(setup, seed, true)) yield return i; if (part is "both") foreach (int i in OneForBoth(setup, seed)) yield return i; if (part is "watched") foreach (int i in NeverStops(setup, seed, false)) yield return i; if (part is "" or "twice") foreach (int i in Twice(setup, seed)) yield return i; if (part is "first") foreach (int i in WhoGoesFirst(setup, seed)) yield return i; if (part is "told" && (_late1 == 0 || _quiet1 == 0)) foreach (int i in Told1(setup, seed)) yield return i; // as many battles as it takes
         }
+        if (part is "first") { GD.Print($"     {setup}: the enemy was named {_named} times, went first {_right1} times; not named {_asked1 - _named} times, went first all the same {_spared} times"); Check("it stopped for somebody", _asked1 > 0, setup); Check("who is said to go first goes first two times of three at the least", _named < 3 || _right1 * 3 >= _named * 2, $"{setup}: {_right1} of {_named}"); }
         if (part is "both") Check("it stopped for both, an enemy in sight and a dying ship", _asked1 > 0 && _spared > 0, $"{setup}: {_asked1}, {_spared}");
         if (part is "told") Check("both were tried", _late1 > 0 && _quiet1 > 0, $"{setup}: {_late1}, {_quiet1}");
         if (part is "" or "stops") Check("a big ship was dying and the battle stopped for it", _asked1 > 0, $"{setup}: {_asked1}"); // a trial in which nothing happens has tried nothing
+    }
+    int _named, _right1; // stops that named an enemy that goes first; those in which it did
+    /// <summary>"Your Edict is dying, 29 s left, the Barricade 12 s": whether that came true when nobody does anything about it, `part=first`. Never an own ship among those who are on it (the Admiral, 26 December, 17:28).</summary>
+    IEnumerable<int> WhoGoesFirst(string setup, ulong seed)
+    {
+        foreach (int i in Fresh(setup, seed, true, false)) yield return i; _c.StopsForDying = true; if (_c.Paused) Hit(Key.Space); var told = new List<(int Me, int Foe, int On, float At, float Mine, float Its)>(); while (View.Result == null && _c.Clock < 400)
+        {
+            yield return 0; if (!_c.Paused) continue; if (_c.DyingOnes.Count == 0) { Hit(Key.Space); continue; } foreach (int i in Wait(1.4f)) yield return i; int me = _c.DyingOnes[0], foe = _c.DyingOnes.Count == 1 ? _c.GoesFirst(me) : -1; var on = _c.OnIt1(me); string where = $"seed {seed}, {_c.Clock:0} s, {_c.Log.Ships[me].Class}";
+            Check("nobody of one's own is on it", on.All(o => View.Ship(o) is { } s && s.Side != _c.Side), $"{where}: {string.Join(", ", on.Select(o => _c.Log.Ships[o].Class))}"); string its = foe < 0 ? "" : $", the {_c.Log.Ships[foe].Class} {Math.Max(1, Mathf.RoundToInt(_c.StillFor(foe)))} s. ";
+            Check("the words name the enemy that goes first, and nobody else", foe < 0 ? !_c.WaitsSays.Contains(" s left, the ") && !_c.Helps.Contains("goes first") : _c.WaitsSays.Contains(its) && _c.Helps.StartsWith($"The {_c.Log.Ships[foe].Class} goes first if both fight on."), $"{where}: {_c.WaitsSays} / {_c.Helps}"); told.Add((me, foe, on.Length > 0 ? on[0] : -1, _c.Clock, _c.StillFor(me), foe < 0 ? 0 : _c.StillFor(foe))); if (foe >= 0) foreach (int i in Keep($"first-{seed}-{told.Count}")) yield return i; Hit(Key.Space); yield return 0;
+        }
+        float Dead(int ship) => ship < 0 ? 1e9f : _c.Log.Deaths.Where(d => d.Ship == ship).Select(d => d.At).DefaultIfEmpty(1e9f).Min(); foreach (var (me, foe, on, at, mine, its) in told)
+        {
+            _asked1++; float i = Dead(me), it = Dead(foe >= 0 ? foe : on); if (foe >= 0) { if (it < 1e8f || i < 1e8f) _named++; /* neither of them: it says nothing */ if (it < i) _right1++; } else if (it < i) _spared++; GD.Print($"     seed {seed}, {at:0} s: the {_c.Log.Ships[me].Class} had {mine:0} s left, {(foe < 0 ? "nobody was said to go first" : $"the {_c.Log.Ships[foe].Class} {its:0} s")}; it died after {Said(i)}, {(on < 0 && foe < 0 ? "nobody on it" : $"the {_c.Log.Ships[foe >= 0 ? foe : on].Class} after {Said(it)}")}"); string Said(float t) => t >= 1e8f ? "never" : $"{t - at:0} s";
+        }
     }
     readonly Dictionary<int, List<(int Tick, long Hull)>> _left1 = new();
     /// <summary>Less than a third of its hull, or it loses the rest within half a minute: worked out here once more, out of nothing but what the player's side sees. To be asked in every step.</summary>
