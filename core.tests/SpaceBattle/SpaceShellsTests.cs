@@ -167,6 +167,33 @@ public class SpaceShellsTests
         Assert.Equal(-1, b.View(0).Ships.Single(s => s.Id == First).FriendInTheWay);
     }
 
+    // m7-space-battle T615: a turret does not fire at a wall. A Dodger flies behind a rock: while it is still in the open, but will be behind the rock when a shell gets there, the Mandate holds its fire at it, and no turn ends in the
+    // rock. With the switch off some do. A Rake that lies beside the rock is fired at meanwhile
+    [Theory]
+    [InlineData(false, false)] [InlineData(true, false)] [InlineData(true, true)]
+    public void NoTurretFiresAtAWall(bool holds, bool second)
+    {
+        var data = With(p => p with { Fog = false, LeadErrorPercent = 0, AimErrorMilliDegrees = 0, PulseAimErrorMilliDegrees = 0, BarrelErrorMilliDegrees = 0, HoldsBeforeRocks = holds });
+        var scene = Open with { Rocks = ImmutableArray.Create(new SpaceShape(0, "great", ImmutableArray.Create(new Circle(0, 1700 * M, 300 * M)))) };
+        var ships = new List<SpaceStart> { At("Mandate", 0, 0, 0), At("Dodger", -2400, 2700, 90) with { FullSpeed = true } };
+        if (second) ships.Add(At("Rake", 1500, 2400, 90));
+        var b = Fight(data, 1, scene, ships.ToArray());
+        b.Submit(SpaceOrder.Move(Second, (6000 * M, 2700 * M)));
+        var at = b.Ships.Select(s => s.M).ToArray();
+        var turns = new Dictionary<int, TurnFired>(); int rock = 0, late = 0, there = 0;
+        for (int k = 0; k < 300 && b.Ships[Second].M.X < 2400 * M; k++)
+        {
+            b.Step();
+            foreach (var s in b.Ships) { if (s.Id != Second) s.M = at[s.Id]; s.Hull = s.Class.HullMilli; s.Shield = s.Class.ShieldMilli; Array.Clear(s.Systems); }
+            AtItsMiddle(b);
+            foreach (var e in b.DrainEvents())
+                if (e is TurnFired { Ship: First, Gun: GunKind.Heavy } f) { turns[f.N] = f; if (f.Target == Second) late++; else there++; }
+                else if (e is TurnLanded { End: ShellEnd.Rock } l && turns.ContainsKey(l.N)) rock++;
+        }
+        Assert.True(second ? there > 0 : late > 0, $"{late} turns at the Dodger, {there} at the Rake");
+        Assert.True(holds ? rock == 0 : rock > 0, $"{rock} turns in the rock");
+    }
+
     // m7-space-battle T595: a small ship that crosses the line of fire at full speed at 3 km is struck at most two thirds as often as one that lies still. Not a Writ or a
     // Mender: while a shell flies they move hardly more than their own length, and no dial helps against that
     [Theory]

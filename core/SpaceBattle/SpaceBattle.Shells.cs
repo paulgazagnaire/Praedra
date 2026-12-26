@@ -81,9 +81,21 @@ public sealed partial class SpaceBattle
     private bool CanFire(SpaceShip s, SpaceBattery b, int mount, SpaceShip t)
     {
         if (!CanShoot(s, b, mount, t)) return false;
-        if (!FliesFree(s, b) || FriendBefore(s, b, mount, t) < 0) return true;
+        if (!FliesFree(s, b)) return true;
+        if (WallBefore(s, b, mount, t)) return false;
+        if (FriendBefore(s, b, mount, t) < 0) return true;
         s.HeldAt = Tick;
         return false;
+    }
+
+    /// <summary>A rock ends the way of the shell before it is where this turret aims: at the spot, as far ahead of it as the target will have flown by then. rule: m7-space-battle §11.9 (order 168)</summary>
+    private bool WallBefore(SpaceShip s, SpaceBattery b, int mount, SpaceShip t)
+    {
+        if (!Data.Params.HoldsBeforeRocks) return false;
+        var (x, y) = Mount(s.Class.Turrets[mount], s.M);
+        var (px, py) = Sight.OnHull(t.Class, t.M, Spot(s, mount, t, x, y));
+        var (_, toX, toY) = Lead(x, y, px, py, t.M, SpeedOf(b.Gun));
+        return FirstRock(x, y, toX, toY, s.Class.OverStoneMm, toX, toY, t.Class.OverStoneMm) != null;
     }
 
     /// <summary>The turret whose turn has come waits for a friend who stands in its line; one that has waited for long enough gives up its target, and the battery looks for others.</summary>
@@ -92,6 +104,7 @@ public sealed partial class SpaceBattle
         if (!FliesFree(s, b)) return false;
         var (mount, target) = g.Booked[0];
         ref var t = ref s.Turrets[mount];
+        if (WallBefore(s, b, mount, _units[target])) { t.WaitsSince = -1; t.Laid = false; Release(s, g, 0); return true; } // it does not fire at a wall, and looks for somebody else at once. rule: m7-space-battle §11.9 (order 168)
         Lay(ref t, b.Gun);
         if (FriendBefore(s, b, mount, _units[target]) < 0) { t.WaitsSince = -1; return false; }
         s.HeldAt = Tick; s.Tally.Held++;
