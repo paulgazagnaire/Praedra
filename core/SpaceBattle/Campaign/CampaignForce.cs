@@ -22,6 +22,11 @@ public sealed record CampaignForce(string System, ulong Seed, IReadOnlyList<Batt
     public ImmutableArray<bool> Leaves { get; init; } = ImmutableArray.Create(false, false);
     /// <summary>Of the best Admiral of this side, -1 = it has none. rule: m7-space-battle §28.1</summary>
     public ImmutableArray<int> Leadership { get; init; } = ImmutableArray.Create(-1, -1);
+    /// <summary>
+    /// A person plays one of the two sides, whether he leads its ships here himself or leaves them to his Admiral: then nobody jumps before the jump drives are charged, so that who runs from him runs before
+    /// his eyes. Two computers among themselves are not held up. rule: m7-campaign-battles §Who runs
+    /// </summary>
+    public bool Played { get; init; }
     /// <summary>The big ships that earlier battles left at this system, the newest battle first; the battle takes those that fit. rule: m7-campaign-battles §The field remembers</summary>
     public ImmutableArray<OldWreck> Wrecks { get; init; } = ImmutableArray<OldWreck>.Empty;
 

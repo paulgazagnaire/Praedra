@@ -149,7 +149,7 @@ public partial class GameScreen
         var grade = S.Host.Battles.Params.SpaceGrade; int side = (int)Me; _admiralDoes = leaves ? "Your ships are leaving." : "Your Admiral fights.";
         Foretell(null); var left = _left is { Ours: true } l ? l.Of : null; var order = _order.ToList(); string file = S.RecordOf(fight); _admiral = Task.Run(() =>
         {
-            var his = left == null ? fight.SeenBy(side, order, leads: false) : fight.AsBegun(side, left); /* as he begins it himself: his ships are the first, and those that wait come as he has said */ var b = left == null ? his.Fight(grade, leaves ? side : -1) : his.Finish(left.Again(Battle.Space.SpaceRecords.Design, his.Data), grade);
+            var his = left == null ? fight.SeenBy(side, order) : fight.AsBegun(side, left); /* as he begins it himself: his ships are the first, and those that wait come as he has said */ var b = left == null ? his.Fight(grade, leaves ? side : -1) : his.Finish(left.Again(Battle.Space.SpaceRecords.Design, his.Data), grade);
             Battle.Space.SpaceRecords.Write(b, null, file); return his.Outcome(b);
         });
         BuildBattle();

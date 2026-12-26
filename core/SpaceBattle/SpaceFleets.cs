@@ -62,7 +62,7 @@ public sealed partial record SpaceScene
     public int MostSquadrons { get; init; }
     /// <summary>The side that had nothing to hurt an enemy with from the first second: it does not get away by lying there, it must fly to the edge. -1 = nobody. rule: m7-campaign-battles §Alone among enemies</summary>
     public int Runs { get; init; } = -1;
-    /// <summary>A battle of the campaign: every jump drive has to charge first, and the drive of a ship that leaves can be seen from everywhere. Not in a chase, and not where one side can only run from the first second. rule: m7-campaign-battles §Who runs</summary>
+    /// <summary>A battle in the campaign of a person: every jump drive has to charge first, and the drive of a ship that leaves can be seen from everywhere. Not in a chase, and not where one side can only run from the first second. rule: m7-campaign-battles §Who runs</summary>
     public bool Charges { get; init; }
     /// <summary>The first tick in which the jump drives of this side can count down; 0 = from the start. Both sides know it. rule: m7-pursuit §C4, m7-campaign-battles §Who runs</summary>
     public int HotUntil(int side, SpaceParams p) => side == HotSide ? p.HotDriveTicks : Charges ? p.ChargeTicks : 0;

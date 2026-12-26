@@ -337,7 +337,7 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void CB48_WhoRunsLeavesARearGuard()
     {
-        CampaignFight Meet(params BattleUnit[] all) => CampaignFight.Of(Force(all) with { Defender = 0 }, Places).SeenBy(0); // as a player fights it
+        CampaignFight Meet(params BattleUnit[] all) => CampaignFight.Of(Force(all) with { Defender = 0, Played = true }, Places); // in the game of a person
         static long Worth(CampaignFight f, Side s) => f.Ships.Where(u => u.Side == s).Sum(u => (long)f.Data[u.Class.Name].Worth);
         (Withdrawal Head, Praedra.Core.SpaceBattle.SpaceBattle Ended, List<(int Tick, SpaceOrder Order)> Orders) Play(CampaignFight fight, int side)
         {
@@ -361,7 +361,7 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
         // over 60 it stays; and whoever guards a harvester stays whatever comes
         Assert.DoesNotContain(Play(Meet(Unit("Rake"), Unit("Mandate")), 1).Orders, o => o.Tick == 1 && o.Order.Kind == SpaceOrderKind.Retreat);
         var guards = Meet(Unit("Rake"), Unit("Rake"), Unit("Rake"), Unit("Warrant"), Unit("Warrant"), Harvester()); Assert.IsNotType<Withdrawal>(guards.Admiral(0, AdmiralGrade.Normal));
-        // between two Admirals nobody's drives have to charge, and a fleet that knows of nobody leaves together, guard and all; where a player leads one of the sides they charge, and the guard comes at him
+        // between two computers nobody's drives have to charge, and a fleet that knows of nobody leaves together, guard and all; where a person plays one of the sides they charge, and the guard comes at him
         BattleUnit[] strong = Enumerable.Repeat("Mandate", 4).Append("Decree").Append("Decree").Append("Warrant").Append("Rake").Append("Rake").Append("Rake").Append("Dodger").Select(c => Unit(c)).ToArray();
         var alone = Play(CampaignFight.Of(Force(strong) with { Defender = 0 }, Places), 1); int charged = alone.Ended.Data.Params.ChargeTicks + alone.Ended.Data.Params.JumpTicks;
         Assert.Equal(4, alone.Orders.Count(o => o.Tick == 1 && o.Order.Kind == SpaceOrderKind.Retreat));
@@ -379,6 +379,40 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(carrier.WingsGuard); Assert.Equal(-1, carrier.Guard);
         Assert.Contains(sent, o => o.Order.Ship >= flown.Ships.Count && o.Order.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Move);
         Assert.Contains(sent, o => o.Order.Ship >= flown.Ships.Count && o.Order.Kind == SpaceOrderKind.Recall);
+    }
+
+    // m7-campaign-battles CB55: one and the same battle at Charter. Where a person plays one of the sides the jump drives have to charge, whether he leads it, leaves it to his Admiral or is not asked at all, flown or on
+    // the sand table, and his forecast is played like that; between two computers nobody has to wait
+    [Fact]
+    public void CB55_AnAdmiralOfAPersonFightsByTheSameRules()
+    {
+        (CampaignFight Fight, Praedra.Core.SpaceBattle.SpaceBattle Flown, CampaignBrief Brief, int AtOnce) Charter(bool person)
+        {
+            (CampaignFight? Fight, Praedra.Core.SpaceBattle.SpaceBattle? Flown, CampaignBrief? Brief) seen = default; int atOnce = 0;
+            foreach (var use in new[] { SpaceTableUse.Never, SpaceTableUse.Hopeless })
+            {
+                var w = new BattleWorld(new BattleParams { Ruleset = BattleRuleset.Space, SpaceTable = use }, 1, TestData.Synthetic(new[] { ("Charter", 0, 0), ("B", 100, 0) }, new[] { ("Charter", "B") }));
+                w.Battles.SetControllers(handAi: !person, collectiveAi: true);
+                w.Fleets.SetOwner("Charter", Side.Hand); w.Fleets.SetOwner("B", Side.Collective);
+                w.Fleets.AddFleet(Side.Hand, "guard", new[] { "Mandate", "Mandate", "Mandate", "Mandate", "Decree", "Decree", "Warrant" }, "Charter"); w.Fleets.AddFleet(Side.Collective, "raid", new[] { "Rake", "Rake", "Rake", "Dodger" }, "Charter");
+                var fights = w.Battles.SpaceFighter!; bool flown = false;
+                w.Battles.Asks = f => { seen.Fight = f; seen.Brief = w.Battles.Brief(f, Side.Hand); return false; };
+                w.Battles.SpaceFighter = f => { flown = true; return seen.Flown = fights(f); };
+                w.Run(); Assert.Equal(use == SpaceTableUse.Never, flown);
+                atOnce = w.Events<Praedra.Core.Battle.BattleEnded>().Single().Result.Seconds;
+            }
+            return (seen.Fight!, seen.Flown!, seen.Brief!, atOnce);
+        }
+        static int First(Praedra.Core.SpaceBattle.SpaceBattle b) => b.Ships.Where(s => s.Side == 1 && s.Fate == ShipFate.Left).Min(s => s.Tally.GoneAt);
+        var his = Charter(true); var theirs = Charter(false); int charged = Places.Data.Params.ChargeTicks + Places.Data.Params.JumpTicks;
+        Assert.True(his.Fight.RunsAtOnce(1) && theirs.Fight.RunsAtOnce(1)); Assert.Equal(his.Fight.Force.Mark, theirs.Fight.Force.Mark);
+        // left to his Admiral in the day; the same on the screen, seen from his end; and led by himself, who does here what his Admiral would
+        Assert.True(First(his.Flown) >= charged); Assert.True(First(his.Fight.SeenBy(0).Fight(AdmiralGrade.Normal)) >= charged); Assert.True(his.AtOnce * 10 >= charged);
+        Assert.True(First(theirs.Flown) < charged); Assert.True(theirs.AtOnce * 10 < charged);
+        int Kills(CampaignBrief b) => Enumerable.Range(0, CampaignBrief.Plays).Sum(n => b.Play(n, AdmiralGrade.Normal)!.Killed);
+        int hisKills = Kills(his.Brief), theirKills = Kills(theirs.Brief);
+        output.WriteLine($"a person: first away after {First(his.Flown) / 10} s, on the table {his.AtOnce} s, {hisKills} killed in ten; two computers: {First(theirs.Flown) / 10} s, {theirs.AtOnce} s, {theirKills}");
+        Assert.True(hisKills > theirKills);
     }
 
     // m7-campaign-battles CB49: a fair fight is fought until a hull has been hit and one side is worth less than 75 of 100 of the other: then it leaves with everything, and more get away than when it stays

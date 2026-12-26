@@ -43,11 +43,10 @@ public sealed partial class CampaignFight
     public IReadOnlyList<BattleUnit> Squadrons => _squadrons;
 
     /// <param name="waiting">Those of the player's ships that wait come out of the Deep in this order (object ids); whoever is not named comes after them, strongest first. Who starts stays as it is. rule: m7-campaign-battles §More than eight</param>
-    public static CampaignFight Of(CampaignForce force, CampaignPlaces places, IReadOnlyList<int>? waiting = null) => Of(force, places, -1, waiting, false);
+    public static CampaignFight Of(CampaignForce force, CampaignPlaces places, IReadOnlyList<int>? waiting = null) => Of(force, places, -1, waiting);
     /// <summary>The same forces at the same place, but this side stands at the near edge, where a player always stands; in a chase the hunter does, and beside a fleet that can only run the other one.
     /// What comes of it goes into the day like that of the other. rule: 78-the-campaign-fights §The rules 11</summary>
-    /// <param name="leads">A player leads this side himself: then nobody jumps before the jump drives are charged, so that who runs from him runs before his eyes. Admirals among themselves are not held up. rule: m7-campaign-battles §Who runs</param>
-    public CampaignFight SeenBy(int side, IReadOnlyList<int>? waiting = null, bool leads = true) => Of(Force, _places, side, waiting, leads);
+    public CampaignFight SeenBy(int side, IReadOnlyList<int>? waiting = null) => Of(Force, _places, side, waiting);
 
     /// <summary>As this side began the battle of this record: whoever goes on with it, or ends it, has his waiting ships in the order they had then. rule: m7-campaign-battles §More than eight</summary>
     public CampaignFight AsBegun(int side, SpaceRecord record)
@@ -59,7 +58,7 @@ public sealed partial class CampaignFight
         return SeenBy(side, order);
     }
 
-    private static CampaignFight Of(CampaignForce force, CampaignPlaces places, int near, IReadOnlyList<int>? waiting, bool leads)
+    private static CampaignFight Of(CampaignForce force, CampaignPlaces places, int near, IReadOnlyList<int>? waiting)
     {
         var data = places.Data;
         var all = new[] { InOrder(force, 0, data), InOrder(force, 1, data) };
@@ -91,7 +90,7 @@ public sealed partial class CampaignFight
             // the place as whoever was there first sees it, whoever is armed: these starts are counted (CB33)
             scene = Placed(places, force, force.Defender >= 0 ? force.Defender : first, (ground, number) => Beside(ground, Fleet(first), Fleet(runs), attacker, number, data)) with { Runs = runs };
         }
-        scene = scene with { MostSquadrons = MostSquadrons, Charges = leads && force.Hunted < 0 && runs < 0 };
+        scene = scene with { MostSquadrons = MostSquadrons, Charges = force.Played && force.Hunted < 0 && runs < 0 };
         // the numbers of the battle: ships of the first fleet, then of the other, then those that wait, in the same order; squadrons ship by ship, then those of the planet
         var order = ships[first].Concat(ships[1 - first]).ToList();
         var wanted = (waiting ?? Array.Empty<int>()).ToList();
