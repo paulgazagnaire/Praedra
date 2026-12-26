@@ -26,6 +26,8 @@ public sealed record SpaceClass
     public required int SightMm { get; init; }
     /// <summary>The ship's middle stays this far from every rock. rule: m7-space-battle §6.2</summary>
     public required int RockRoomMm { get; init; }
+    /// <summary>Under way it passes over every stone that is shorter than this. 0 for a small ship and for a squadron. rule: m7-space-battle §6.2</summary>
+    public int OverStoneMm { get; init; }
     /// <summary>It fights with its flank, not with its bow. rule: m7-space-battle §10.1</summary>
     public required bool SideOn { get; init; }
     /// <summary>The longest range at which the guns of its strong side that reach that far still do most of its damage. rule: m7-space-battle §10.2</summary>
@@ -42,6 +44,8 @@ public sealed record SpaceClass
     public required SizeClass Size { get; init; }
     /// <summary>CIWS does nothing to its hull; its engines are bare from behind. rule: m7-space-battle §12.10</summary>
     public required bool Armoured { get; init; }
+    /// <summary>So many of 100 heavy and pulse shells glance off its bare hull, but for those from behind: the Edict's plates. rule: m7-space-battle §12.11</summary>
+    public int GlancePercent { get; init; }
     public required int Cost { get; init; }
     /// <summary>What it is worth in a battle, in points of cost, as it was measured: <c>data/design/space-worth.csv</c>. rule: m7-space-battle §31.3</summary>
     public required int Worth { get; init; }
@@ -89,6 +93,8 @@ public sealed class SpaceData
 
     /// <summary>The computer admiral's numbers, by grade. rule: m7-space-battle §30.7</summary>
     public ImmutableArray<AdmiralDials> Admirals { get; private init; } = ImmutableArray<AdmiralDials>.Empty;
+    /// <summary>The numbers of a whole battle on the sand table. rule: m7-space-battle §34.3</summary>
+    public TableDials Table { get; private init; } = new();
 
     public SpaceWeapon Weapon(GunKind gun) => _weapons[(int)gun];
 
@@ -108,7 +114,7 @@ public sealed class SpaceData
         var ships = CsvTable.Load(Path.Combine(design, ShipsFile));
         stats.Require("name", "side", "cost", "hull", "shield_pool", "shield_regen_per_s", "shield_deflection", "size_class", "sublight", "maneuver", "fighter_squadrons", "troop_capacity", "gravity_well", "Hold beam");
         caps.Require("name", "detection");
-        ships.Require("name", "burn_ticks", "quarter_turn_ticks", "length_m", "width_m", "armoured", "source");
+        ships.Require("name", "burn_ticks", "quarter_turn_ticks", "length_m", "width_m", "armoured", "glance_percent", "source");
         var guns = CsvTable.Load(Path.Combine(design, NewBattleData.WeaponsFile));
         guns.Require("name", "arc", "weapon", "guns", "shot_damage", "reload_s", "dps_battery", "range_dat");
         var turrets = CsvTable.Load(Path.Combine(design, SpaceGuns.TurretsFile));
@@ -139,16 +145,17 @@ public sealed class SpaceData
                 Name = name, Side = stats.Get(s, "side").Trim() == "Collective" ? 1 : 0,
                 TopSpeed = top, Push = top / burn, BurnTicks = burn, QuarterTicks = quarter, SwingRate = rate, SwingGain = rate / ramp,
                 LengthMm = length * 1000, WidthMm = ships.GetInt(r, "width_m") * 1000, SightMm = (p.SightBaseM + p.SightPerPointM * caps.GetInt(c, "detection")) * 1000,
-                RockRoomMm = length * 500 + p.RockMarginM * 1000,
+                RockRoomMm = length * 500 + p.RockMarginM * 1000, OverStoneMm = batteries.All(b => b.Gun == GunKind.Ciws) ? 0 : length * 10 * p.OverStonePercent,
                 HullMilli = Milli.Parse(stats.Get(s, "hull"), stats.Where(s)), ShieldMilli = Milli.Parse(stats.Get(s, "shield_pool"), stats.Where(s)),
                 RegenMilli = Milli.Parse(stats.Get(s, "shield_regen_per_s"), stats.Where(s)), DeflectionMilli = Milli.Parse(stats.Get(s, "shield_deflection"), stats.Where(s)),
                 Armoured = ships.Get(r, "armoured").Trim() switch { "on" => true, "off" => false, _ => throw new DataLoadException($"{ships.Where(r)}: 'armoured' must be on or off.") },
+                GlancePercent = ships.GetInt(r, "glance_percent") is >= 0 and < 100 and var glance ? glance : throw new DataLoadException($"{ships.Where(r)}: 'glance_percent' must be 0 to 99."),
                 Size = Enum.Parse<SizeClass>(stats.Get(s, "size_class").Trim(), true), Cost = stats.GetInt(s, "cost"), Worth = Worth(name), Turrets = mounts, Batteries = batteries,
                 Maneuver = stats.GetInt(s, "maneuver"), Hangar = stats.GetInt(s, "fighter_squadrons"), Troops = stats.GetInt(s, "troop_capacity"), HasField = stats.GetInt(s, "gravity_well") > 0, HasBeam = stats.GetInt(s, "Hold beam") >= p.BeamMinPower,
             });
         }
         Fighters(CsvTable.Load(Path.Combine(design, FightersFile)), stats, statRow, guns, p, byName, Worth);
-        return new SpaceData(byName, SpaceGuns.Weapons(CsvTable.Load(Path.Combine(design, NewBattleData.TablesFile)), p), p) { Admirals = AdmiralDials.Load(design) };
+        return new SpaceData(byName, SpaceGuns.Weapons(CsvTable.Load(Path.Combine(design, NewBattleData.TablesFile)), p), p) { Admirals = AdmiralDials.Load(design), Table = TableDials.Load(design) };
     }
 
     /// <summary>
@@ -225,6 +232,9 @@ public sealed record SpaceShape(int Id, string Size, ImmutableArray<Circle> Circ
     /// <summary>How the screen draws this rock, as it stands in the data; no rule reads it. rule: m7-space-battle §16.3</summary>
     public string? Look { get; init; }
 
+    /// <summary>From end to end, the way it is longest. rule: m7-space-battle §6.2</summary>
+    public long LengthMm => Circles.Max(a => Circles.Max(b => SpaceMath.Length(a.X - b.X, a.Y - b.Y) + a.R + b.R));
+
     /// <summary>The point it grows and moves round in a wide field: where it is drawn, else the middle of the box round its circles. Millimetres. rule: m7-space-battle §20.2</summary>
     public (long X, long Y) Middle => Look != null && System.Text.Json.Nodes.JsonNode.Parse(Look)?["at"] is System.Text.Json.Nodes.JsonArray { Count: >= 2 } at
         ? (SpaceGround.Whole(at[0]) * 1000, SpaceGround.Whole(at[1]) * 1000)
@@ -246,6 +256,8 @@ public sealed record SpaceStart(string Class, long X, long Y, int Heading, bool 
     public ImmutableArray<int> Hits { get; init; } = ImmutableArray<int>.Empty;
     /// <summary>The classes of the squadrons aboard. rule: m7-space-battle §20.3</summary>
     public ImmutableArray<string> Squadrons { get; init; } = ImmutableArray<string>.Empty;
+    /// <summary>It is not there at the start: it comes when there is room for it, the first of them first, and its place means nothing. rule: m7-space-battle §32.1</summary>
+    public bool Waits { get; init; }
 }
 
 /// <summary>
@@ -324,12 +336,48 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
 
     private readonly ImmutableArray<SpaceShape> _rocks = Rocks;
 
-    public ImmutableArray<SpaceShape> Rocks { get => _rocks; init { _rocks = value; RockCircles = Circles(value); } }
+    public ImmutableArray<SpaceShape> Rocks { get => _rocks; init { _rocks = value; RockCircles = Circles(value); RockLengths = Lengths(value); _inTheWay = new(); } }
 
     /// <summary>All rock circles in order of rock and row.</summary>
     public ImmutableArray<Circle> RockCircles { get; private init; } = Circles(Rocks);
 
+    /// <summary>By circle: how long the rock is that it belongs to.</summary>
+    internal ImmutableArray<long> RockLengths { get; private init; } = Lengths(Rocks);
+
+    private static ImmutableArray<long> Lengths(ImmutableArray<SpaceShape> rocks) => rocks.SelectMany(r => Enumerable.Repeat(r.LengthMm, r.Circles.Length)).ToImmutableArray();
+
     private static ImmutableArray<Circle> Circles(ImmutableArray<SpaceShape> rocks) => rocks.SelectMany(r => r.Circles).ToImmutableArray();
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, ImmutableArray<Circle>> _inTheWay = new(); // worked out once for each length: asked at every step of every flight
+
+    /// <summary>
+    /// The rocks a ship of this class flies round: all of them, but for the stones that are so much shorter than itself that it passes over them. Where it comes to rest, and for shells and eyes, all
+    /// of <see cref="RockCircles"/> count. rule: m7-space-battle §6.2
+    /// </summary>
+    public ImmutableArray<Circle> InTheWay(SpaceClass c) => c.OverStoneMm == 0 ? RockCircles : _inTheWay.GetOrAdd(c.OverStoneMm, over => Circles(Rocks.Where(r => r.LengthMm >= over).ToImmutableArray()));
+
+    /// <summary>This point of a ship that passes over stones up to a length lies over the stone. rule: m7-space-battle §6.2</summary>
+    internal static bool Above(long x, long y, int over, in Circle c, long length) => length < over && SpaceMath.Length(x - c.X, y - c.Y) < c.R;
+
+    /// <summary>
+    /// A shell or a look gets through from a point of one ship to a point of another: no rock stands between them. A stone that one of the two is above right now does not count; <paramref name="overA"/> and
+    /// <paramref name="overB"/> are the <see cref="SpaceClass.OverStoneMm"/> of the two. rule: m7-space-battle §6.2, §12.1, §13.5
+    /// </summary>
+    public bool Open(long ax, long ay, int overA, long bx, long by, int overB)
+    {
+        long dx = bx - ax, dy = by - ay, len = -1, left = Math.Min(ax, bx), right = Math.Max(ax, bx), low = Math.Min(ay, by), high = Math.Max(ay, by);
+        var all = RockCircles.AsSpan();
+        for (int i = 0; i < all.Length; i++) // asked thousands of times a second: most lie nowhere near the line
+        {
+            ref readonly var c = ref all[i];
+            if (c.X + c.R <= left || c.X - c.R >= right || c.Y + c.R <= low || c.Y - c.R >= high) continue;
+            if (len < 0) len = SpaceMath.Length(dx, dy);
+            if (Routes.Near(ax, ay, dx, dy, len, c.X, c.Y) < c.R && !Above(ax, ay, overA, c, RockLengths[i]) && !Above(bx, by, overB, c, RockLengths[i])) return false;
+        }
+        return true;
+    }
+
+    internal bool Open(in Motion a, SpaceClass ca, in Motion b, SpaceClass cb) => Open(a.Xmm, a.Ymm, ca.OverStoneMm, b.Xmm, b.Ymm, cb.OverStoneMm);
 
     public static SpaceScene Load(string designDir, string scene)
     {

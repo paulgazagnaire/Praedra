@@ -15,6 +15,12 @@ public sealed partial class ComputerAdmiral
     private SpaceTask? Cause => _d!.TaskPercent > 0 ? _p.View.Scene.Task : null;
     private bool Guards(SpaceTask task) => task.Side == _side;
 
+    /// <summary>It came for certain ships, and they must not get away. It waits for nobody then, neither at home nor on the way. rule: m7-space-battle §30.9</summary>
+    private bool Hunts => Cause is { Kind: SpaceTaskKind.Escort or SpaceTaskKind.Raid } task && !Guards(task);
+
+    /// <summary>The one of them on which all big guns are turned as soon as it is in sight: the nearest to the biggest ship. rule: m7-space-battle §30.9</summary>
+    private Known? Quarry => !Hunts || _p.Big.Count == 0 ? null : _p.Foes.Where(f => f.Seen && Cause!.Ships.Contains(f.Id)).OrderBy(f => Picture.Far(_p.Big[0].Motion, f.M)).ThenBy(f => f.Id).FirstOrDefault();
+
     /// <summary>The enemy ships that decide the task: those that it came for; for the guard of an escort the ones whose field keeps his ships here, for the guard of a place whoever stands there.</summary>
     private bool Decides(SpaceTask task, Known f) => !Guards(task) ? task.Ships.Contains(f.Id) : task.Kind == SpaceTaskKind.Escort && f.Class.HasField || AtGoal(f.Class, f.M);
 
@@ -34,11 +40,11 @@ public sealed partial class ComputerAdmiral
     /// <summary>What must not be lost: that one, and the ships that it brings out of here.</summary>
     private bool Kept(SpaceTask task, ShipView s) => Keeps(task, s) || Guards(task) && task.Kind == SpaceTaskKind.Escort && task.Ships.Contains(s.Id);
 
-    /// <summary>That ship keeps behind the biggest friend, on the side away from the enemy, and fires from there; so does a guarded one that cannot leave yet.</summary>
+    /// <summary>That ship, when it is a small one, keeps behind the biggest friend, on the side away from the enemy, and fires from there; so does a guarded one that cannot leave yet.</summary>
     private void Shelter()
     {
-        if (Cause is not { } task || _p.Big.Concat(_p.Small).Where(s => !Kept(task, s) && !Picture.Drifts(s)).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault() is not { } guard) return;
-        foreach (var s in _p.Own.Where(s => Kept(task, s) && !Picture.Drifts(s) && s.Order?.Kind != SpaceOrderKind.Retreat))
+        if (Cause is not { } task || _p.Big.Concat(_p.Small).Where(s => !Kept(task, s) && !Picture.Drifts(s) && s.Id != _cover).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault() is not { } guard) return;
+        foreach (var s in _p.Own.Where(s => Kept(task, s) && (s.Class.Small || !Hunts) && !Picture.Drifts(s) && s.Order?.Kind != SpaceOrderKind.Retreat))
         {
             _hunters.Add(s.Id); _orders.RemoveAll(o => o.Ship == s.Id);
             if (s.Order is not { Kind: SpaceOrderKind.Escort } o || o.Target != guard.Id) Give(SpaceOrder.Escort(s.Id, guard.Id, SpaceMath.HalfTurn));

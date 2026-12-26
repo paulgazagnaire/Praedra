@@ -30,6 +30,7 @@ vec3 stars(vec2 p, float px, float share, float bright, float size, float left) 
 	if (h.x > share) return vec3(0.0);
 	vec2 at = 0.5 + (hash3(c + 71.7).xy - 0.5) * 0.7; float m = h.x / share, r = length(f - at) / px;
 	float b = bright * (0.10 + 0.9 * pow(1.0 - m, 6.0)), w = size * (0.75 + 0.9 * pow(1.0 - m, 9.0));
+	float same = w * look_share, most = max(same, min(w, 0.72)); b *= same * same / (most * most); w = most; // in a smaller picture (SpacePace) they stay as wide on the screen; what would be finer than a point gets fainter instead
 	vec3 tint = mix(vec3(1.0, 0.80, 0.62), vec3(0.72, 0.84, 1.0), h.y); tint = mix(tint, vec3(1.0), 0.45);
 	return tint * b * exp(-r * r / (w * w)) * clamp((left * 1.1 - h.z) * 10.0, 0.0, 1.0);
 }

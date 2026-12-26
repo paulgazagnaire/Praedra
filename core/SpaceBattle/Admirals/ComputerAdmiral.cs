@@ -57,6 +57,12 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     {
         _orders.Clear();
         _d ??= v.Data.Admirals[(int)_grade];
+        if (v.Broken == _side && _p.View != null && !Done()) // rule: m7-space-battle §30.6 (board order 154)
+        {
+            if (v.Tick % LookTicks == 1) LastOnes(v);
+            LeadWings(v);
+            return _orders.ToArray();
+        }
         if (v.Helpless == _side || _enough || _p.View != null && Done())
         {
             // nothing it has left can hurt anybody, or it has not for minutes and is the weaker one: all of them leave together. rule: m7-space-battle §15.3, §30.6
@@ -69,8 +75,15 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (Plan == AdmiralPlan.Raid) return _orders.Concat((_raid ??= new RaidEnemy(_side)).Think(v)).ToArray(); // rule: m7-space-battle §19.7
         if (_stage == Stage.Fight) Ponder();
         _orders.RemoveAll(o => TooLate(v, o));
-        _wings.Think(v, _orders);
+        LeadWings(v);
         return _orders.ToArray();
+    }
+
+    /// <summary>One that does not lead squadrons keeps the bombers aboard: from their deck they would strike without it. rule: m7-space-battle §14.17, §30.7</summary>
+    private void LeadWings(SpaceView v)
+    {
+        if (_d.Wings) _wings.Think(v, _orders);
+        else foreach (var f in v.Fighters) if (f.Side == _side && f.Ready) _orders.Add(SpaceOrder.Recall(f.Id));
     }
 
     /// <summary>It thinks for a second over what it saw: by now the ship may be gone, or its target out of sight. Such an order would only be refused, so it is not given. rule: m7-space-battle §8</summary>
@@ -96,6 +109,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         Hunt();
         Shelter();
         Slip();
+        Cover();
         Stand();
         Fields();
         HoldBack();
@@ -118,7 +132,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (_hurtAt < 0 && _stage == Stage.Fight) _hurtAt = _p.Tick + NeverHurtTicks;
         if (_hurtAt < 0 || _p.Tick - _hurtAt <= EnoughTicks) return;
         long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
-        if (own * 100 < foes * WeakPercent) _enough = true;
+        if (own * 100 < foes * WeakPercent && !Takes) _enough = true;
         else _hurtAt = _p.Tick - DryTicks;
     }
 
@@ -130,6 +144,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     {
         if (Prey && _p.Seen.Count > 0) return true;
         if (Goal == null && Strong() && _p.Seen.Exists(f => !f.Class.Small)) return true; // the stronger side waits for nothing: straight in, together. rule: m7-space-battle §30.4 (board order 130)
+        if (_stage == Stage.Approach && Springs() is { } now) return now;
         bool onlySmall = _p.Seen.All(f => f.Class.Small);
         foreach (var f in _p.Seen)
         {
@@ -162,7 +177,12 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
 
     private void Give(SpaceOrder o)
     {
-        if (_p.Mine(o.Ship) is { } s) o = WithBeam(s, o);
+        if (_p.Mine(o.Ship) is { } s)
+        {
+            if (s.Order?.Kind == SpaceOrderKind.Retreat && o.Kind is (SpaceOrderKind.Move or SpaceOrderKind.Attack or SpaceOrderKind.Escort)) return; // whoever goes home goes home: only Stop calls it back
+            o = WithBeam(s, o);
+        }
+        _orders.RemoveAll(x => x.Ship == o.Ship && x.Kind is (SpaceOrderKind.Move or SpaceOrderKind.Attack or SpaceOrderKind.Escort or SpaceOrderKind.Stop)); // one errand at a time: the last one counts
         _orders.Add(o); _toldAt[o.Ship] = _p.Tick;
     }
 

@@ -78,7 +78,7 @@ public class SpaceRaidTests(ITestOutputHelper output)
     [Fact]
     public void WhoHitTheEngines()
     {
-        var b = Fight(Clear, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, -1900, 90));
+        var b = Fight(Full, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, -1900, 90));
         var hits = Nailed(b, 1200, () => { b.Ships[0].Shield = 0; b.Ships[1].Hull = b.Ships[1].Class.HullMilli; b.Ships[1].Shield = b.Ships[1].Class.ShieldMilli; }).OfType<SystemHit>().Where(e => e.Ship == 0).ToList();
         Assert.Equal(4, hits.Count);
         Assert.All(hits, e => Assert.True(e is { Ship: 0, What: SpaceSystem.Engines, By: 1 }, $"{e}"));
@@ -183,6 +183,65 @@ public class SpaceRaidTests(ITestOutputHelper output)
         });
         output.WriteLine($"runs out {out_}, worked {worked}, given up {gaveUp}, alone {alone}");
         Assert.True(out_ > 0 && worked > 0 && gaveUp > 0 && alone > 0);
+    }
+
+    // m7-space-battle T521: the big raider leaves last. When the raid is given up while the engines of the Mandate still run, its small ships leave and it holds the Mandate until they are away,
+    // unless it has lost more than 70 of 100 of its hull. Then it leaves too. 12 battles from varied starts
+    [Fact]
+    public void TheBigOneLeavesLast()
+    {
+        int held = 0, left = 0;
+        Parallel.For(1, 13, k =>
+        {
+            var scene = Scene(RaidEnemy.Scene).Start((ulong)k, Real);
+            var b = SB.Create(scene, Real, (ulong)k, false, true);
+            ISpaceCommander hand = new BigPlayer(), raid = RaidEnemy.Leads(scene);
+            var rake = b.Ships.Single(s => s is { Side: 1, Class.Small: false });
+            int holds = 0;
+            while (b.Result == null)
+            {
+                b.Step(); b.DrainEvents();
+                foreach (var o in hand.Think(b.View(0))) b.Submit(o);
+                foreach (var o in raid.Think(b.View(1))) b.Submit(o);
+                if (rake.Gone || b.Ships[0].EnginesOut || b.Ships[0].Gone || rake.Class.HullMilli * 30 > rake.Hull * 100) continue;
+                bool leave = b.Ships.Any(s => s is { Side: 1, Class.Small: true, Gone: false, EnginesOut: false, Order.Kind: SpaceOrderKind.Retreat }), stay = b.Ships.Any(s => s is { Side: 1, Class.Small: true, Gone: false, EnginesOut: false });
+                if (rake.Order?.Kind == SpaceOrderKind.Retreat) Assert.False(stay && b.Tick % 10 == 0, $"{k}, tick {b.Tick}: it runs before its small ships");
+                else if (leave && rake.Order?.Kind == SpaceOrderKind.Attack) holds++;
+            }
+            if (holds > 50) Interlocked.Increment(ref held);
+            if (rake.Fate == ShipFate.Left) Interlocked.Increment(ref left);
+        });
+        output.WriteLine($"held the Mandate in {held} of 12, got away in {left}");
+        Assert.True(held >= 6 && left > 0, $"{held} held, {left} left");
+    }
+
+    // m7-space-battle T524: a rock or a cloud hides the Mandate for a moment while the big raider holds it: it stays in the fight. Before, it was told to leave, ahead of its small ships, and three
+    // to eleven seconds later to attack again. Two starts in which that happened
+    [Theory]
+    [InlineData(4)]
+    [InlineData(20)]
+    public void OutOfSightForAMomentItHoldsOn(ulong start)
+    {
+        var scene = Scene(RaidEnemy.Scene).Start(start, Real);
+        var b = SB.Create(scene, Real, start, false, true);
+        ISpaceCommander hand = new SimpleEnemy(0), raid = RaidEnemy.Leads(scene);
+        var rake = b.Ships.Single(s => s is { Side: 1, Class.Small: false });
+        int left = -1, hidden = 0;
+        while (b.Result == null)
+        {
+            b.Step(); b.DrainEvents();
+            foreach (var o in hand.Think(b.View(0))) b.Submit(o);
+            var v = b.View(1);
+            foreach (var o in raid.Think(v))
+            {
+                if (o.Ship == rake.Id && o.Kind == SpaceOrderKind.Retreat && left < 0) left = b.Tick;
+                Assert.False(o.Ship == rake.Id && o.Kind == SpaceOrderKind.Attack && left >= 0, $"tick {b.Tick}: told to leave at {left}, and now {o}");
+                b.Submit(o);
+            }
+            if (left < 0 && v.Ship(0) == null && b.Ships.Any(s => s is { Side: 1, Class.Small: true, Order.Kind: SpaceOrderKind.Retreat })) hidden++;
+        }
+        output.WriteLine($"{hidden / 10} s out of sight while it held, told to leave at {left / 10} s, {rake.Fate}");
+        Assert.True(hidden > 0);
     }
 
     // m7-space-battle T162: what becomes of the raid, 100 battles from varied starts for each way to play the Hand: a big ship alone is prey, with escorts it is not, and doing

@@ -33,8 +33,8 @@ uniform float clear = 0.0;               // how much further its light and its d
 uniform float clear_at = 0.1;
 uniform float edge_shine = 4.4;         // what the edge of a plate sees more of sky and engine light than the plate
 #ifdef WAR
-uniform vec4 scars[16];                 // where shells tore it open (units, in the ship) and how wide
-uniform vec2 scar_heat[16];             // of a shell's mark: 1 fresh, 0 cold and black. Second number 1: no mark but a great wound (order 141), where a whole patch of plates is gone
+uniform vec4 scars[20];                 // where shells tore it open (units, in the ship) and how wide
+uniform vec2 scar_heat[20];             // of a shell's mark: 1 fresh, 0 cold and black. Second number 1: no mark but a great wound (order 141), where a whole patch of plates is gone; below 0: a field of soot (Admiral 2026-12-26: between hurt and dying), and how black
 uniform float inner = 0.0;              // how strongly it burns behind the torn plates, in the last quarter
 uniform int scar_n = 0;
 uniform vec4 ripples[4];                // a shield that is hit: where, and how far the ripple has run (units)
@@ -56,14 +56,17 @@ uniform float picked = 0.0;             // the pointer rests on it: it tints in 
 #include "res://Scripts/Battle/Space/space_lamps.gdshaderinc"
 #endif
 #endif
+#if defined(WAR) || defined(WRECK)
+uniform vec3 moon_ink = vec3(0.0);     // a weak light on the side the sun does not reach, most of it along the edges, and where it comes from (as on built things, space_built)
+uniform vec3 moon_way = vec3(0.0, -1.0, 0.0);
+#endif
 #ifdef WRECK
 uniform float cut = 0.0;                // the hull is broken here (units along the ship; cut_aside = 1: across it)
 uniform float cut_aside = 0.0;
 uniform float half_side = 1.0;          // +1 keeps the stern (starboard), -1 the bow (port)
 uniform float glow_edge = 1.0;          // the torn edge still glows
 uniform float cut_deep = 0.0;           // how deep the break is torn (units, SpaceStump.Deep): big hulls break in teeth, not in a wave; 0: a small ship
-uniform vec3 moon_ink = vec3(0.0);     // a weak light on the side the sun does not reach, most of it along the edges, and where it comes from (as on built things, space_built)
-uniform vec3 moon_way = vec3(0.0, -1.0, 0.0);
+uniform float wreck_sky = 1.0;          // how much more of the light of sky and ground a cold wreck takes than its ship did
 uniform float bare = 0.0;               // 1: the break is cold; where plates tore, their bare metal shows pale against the black inside
 uniform float cold = 0.0;               // 1: nobody lives here any more: ash has greyed its paint and no edge of it is worn bright, so that no wreck is taken for a ship
 uniform float frost = 0.0;              // 1: it has lain here for months; its own air froze on it, most of it round the break
@@ -181,7 +184,7 @@ void fragment() {
 	float heat = smoothstep(hot.x, hot.y, p.z + 0.16 / grown * (B.r - 0.5));
 	c *= mix(vec3(1.0), mix(vec3(1.2, 1.05, 0.84), vec3(0.84, 0.93, 1.16), smoothstep(0.5, 0.95, heat)), smoothstep(0.05, 0.45, heat));
 	c *= mix(1.0, paint.x, ca) * mix(1.0, paint.y, pt);
-	vec3 shine = vec3(0.0); float soot = 0.0, rimlit = 0.0, gone = 0.0; // gone: the plate is torn away here; rimlit: the bright torn edge around that
+	vec3 shine = vec3(0.0); float dull_here = 0.0, soot = 0.0, rimlit = 0.0, gone = 0.0; // gone: the plate is torn away here; rimlit: the bright torn edge around that
 #ifdef WRECK
 	c *= 0.35 + 0.65 * smoothstep(0.0, 3.5, edge); // burnt black towards the break
 	vec3 embers = texture(steel, p.xy * 0.21 + p.z * 0.17).rgb; // the torn edge: black and burnt, glowing only here and there
@@ -206,8 +209,11 @@ void fragment() {
 #else
 	const float ash = 0.0;
 #endif
-	float torn_near = 9.0; soot = smoothstep(0.03, 0.42, opened(p + (A.r - 0.5) * 0.5)) * (1.0 - 0.45 * ash);
+	float torn_near = 9.0, scorched = 0.0; soot = smoothstep(0.03, 0.42, opened(p + (A.r - 0.5) * 0.5)) * (1.0 - 0.45 * ash);
 	for (int i = 0; i < scar_n; i++) { // a torn spot, black, with an edge that glows until it is cold, and soot around it
+		if (scar_heat[i].y < 0.0) { // burnt: ragged, in tongues along the ship, black in the middle
+			vec3 o = (p - scars[i].xyz) / scars[i].w; o.y *= 0.6; float r = dot(o, o); if (r < 2.6) scorched = max(scorched, -scar_heat[i].y * smoothstep(1.03, 0.47, sqrt(r) + (A.r - 0.5) * 0.75 + (C.g - 0.5) * 0.8 + (B.g - 0.5) * 0.45)); continue;
+		}
 		if (scars[i].w <= 0.0 || scar_heat[i].y > 0.0) continue; float d = length(p - scars[i].xyz) / scars[i].w; torn_near = min(torn_near, d); if (d > 1.6) continue;
 		d += (A.r - 0.5) * 0.55 + (B.g - 0.5) * 0.35;
 		c *= mix(0.05, 1.0, smoothstep(0.30, 1.05, d)); float hole = smoothstep(0.50, 0.30, d);
@@ -227,6 +233,13 @@ void fragment() {
 			vec3 low = p - (tx * eye2.x + ty * eye2.y) * 0.45 / max(dot(e3, n), 0.40); shine += vec3(1.7, 1.32, 0.78) * inner * gone * (1.0 - rimlit) * burns_in(low) * smoothstep(0.25, 0.85, 0.65 * texture(steel, deep / 5.0 + 0.41).r + 0.35 * B.g) * (1.0 - 0.9 * rib); // a fire far down in the middle of each: it goes out softly towards the edge, or it looks painted on
 		}
 	}
+#ifdef WRECK
+	scorched *= 1.0 - 0.75 * cold; // a cold wreck has its own ash; black on top of it would make it a hole in the picture again
+#endif
+	if (scorched > 0.0) { // the paint has gone, the steel is black with soot, here and there it has burst down to bare metal; and whoever lived behind it has no light any more
+		float bare_here = smoothstep(0.72, 0.80, 0.6 * B.g + 0.4 * C.r) * smoothstep(0.45, 0.9, scorched) * (1.0 - gone); c *= mix(1.0, 0.10 + 0.14 * B.r, scorched * (1.0 - gone)); c = mix(c, vec3(0.16, 0.15, 0.14) * (0.5 + B.r), 0.55 * bare_here); soot = max(soot, 0.85 * scorched * (1.0 - bare_here)); dull_here = 0.9 * scorched * (1.0 - bare_here); torn_near = min(torn_near, mix(2.6, 1.3, smoothstep(0.1, 0.6, scorched)));
+		c = mix(c, vec3(0.075, 0.056, 0.042) * (0.5 + B.r), 0.5 * smoothstep(0.0, 0.2, scorched) * smoothstep(0.65, 0.3, scorched) * (1.0 - gone) * (1.0 - inside)); // where it was only hot, the edge of a field, the steel is brown: on a dark hull that is what one sees
+	}
 	for (int i = 0; i < 4; i++) { // the shield: a pale ring that runs over the hull from where the shell broke
 		if (ripple_how[i].x <= 0.0) continue; float off = length(p - ripples[i].xyz), d = off - ripples[i].w, near = mix(1.0 - 0.35 * min(off / ripple_far, 1.0) - 0.65 * smoothstep(ripple_far * 0.8, ripple_far * 1.7, off), 1.0, ripple_how[i].y), w = 0.35 + ripples[i].w * 0.16, ring = exp(-d * d / (w * w)), veil = smoothstep(w, -w, d) * 0.06;
 		vec4 V = texture(steel, q / 5.3 + ripples[i].w * 0.021); float arc = 1.0 - smoothstep(0.0, 0.035, abs(V.r - 0.5)); // for a pulse gun: thin arcs that jump about in the ring as it runs over the hull, and only there: all over the ship they are a net of cracks
@@ -242,13 +255,14 @@ void fragment() {
 #endif
 	v_albedo = c;
 	v_rough = clamp(0.55 + 0.2 * (A.r - 0.5) + 0.2 * (id - 0.5) * plain + 0.25 * seam - 0.1 * scratch, 0.3, 0.95);
-	v_metal = mix(mix(0.42, 0.04, pt), 0.06, ca) * (1.0 - soot); v_rough = mix(v_rough, 0.95, soot) + gone * (1.0 - rimlit); /* more than 1: a hole */ float burnt_here = soot * (1.0 - rimlit); // soot does not shine, and what is burnt has no bright edges left
+	v_metal = mix(mix(0.42, 0.04, pt), 0.06, ca) * (1.0 - soot); v_rough = mix(v_rough, 0.95, soot) + max(gone * (1.0 - rimlit), dull_here); /* more than 1: a hole, or soot, which takes the light */ float burnt_here = soot * (1.0 - rimlit); // soot does not shine, and what is burnt has no bright edges left
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	v_shade = shade_at((MODEL_MATRIX * vec4(v_p * UNIT, 1.0)).xyz / UNIT); // a ship in the shadow of a rock goes dark
 	vec2 open = relief(p * UNIT, n); open.x = shaded(open.x, max(dot(wn, sun_dir), 0.0)); v_shade *= open.x; // on a slope the relief is a stair: where the sun runs along it, every step would throw its own shadow
 	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * (1.0 - 0.85 * inside) * open.y * open.y * mix(1.0, 0.5 + 0.5 * open.x, smoothstep(0.3, 0.8, n.y)); // on a deck in shadow the ship itself hides a good part of the bright gas
 #if defined(WAR) && defined(WRECK)
 	v_shade *= 1.0 - 0.18 * dull; // the sun still falls on it: about half as bright as a ship that lives
+	v_sky *= mix(1.0, wreck_sky, cold); // and what the sun does not reach is grey, not black
 #endif
 	vec3 to = engine_at - p; float far = length(to);
 	v_sky += engine_light * (engines_on * pow(clamp(1.0 - far / engine_reach, 0.0, 1.0), 1.7) * max(dot(n, to / far), 0.0) * (1.0 - 0.7 * inside) * (1.0 - smoothstep(0.1, 0.8, n.y))); // the roof hardly sees it
@@ -269,8 +283,8 @@ void fragment() {
 		if (room > 0.0) shine += windows_on(q, px, floor(n.x * 2.0 + 0.5) + 5.0 * floor(n.z * 2.0 + 0.5) + 11.0 * floor(n.y * 2.0 + 0.5), mix(windows < 1.5 ? 0.62 : 0.50, 0.18, roof) * mix(1.0, outer.y, step(outer.x, abs(p.x))) * smoothstep(0.32, 0.60, A.g) * mix(1.0, 1.6, clamp(px * 8.0 - 0.3, 0.0, 1.0))) * mix(3.2, 6.0, clamp(px * 8.0 - 0.3, 0.0, 1.0)) * on * room * mix(0.15, 1.0, dark);
 	}
 #endif
-#ifdef WRECK
-	shine += moon_ink * open.y * clamp(dot(wn, moon_way) * 1.6, 0.0, 1.0) * (0.35 + 0.65 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0)) * (0.14 * (1.0 - 0.7 * inside) * (1.0 - 0.85 * v_shade * smoothstep(0.0, 0.3, dot(wn, sun_dir)))); // as on bare metal: soot would swallow it
+#if defined(WAR) || defined(WRECK)
+	if (moon_ink.g > 0.0) shine += moon_ink * open.y * clamp(dot(wn, moon_way) * 1.6, 0.0, 1.0) * (0.35 + 0.65 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0)) * (0.14 * (1.0 - 0.7 * inside) * (1.0 - 0.85 * v_shade * smoothstep(0.0, 0.3, dot(wn, sun_dir)))); // as on bare metal: soot would swallow it
 #endif
 #if defined(WAR) || defined(WRECK)
 	EMISSION = given(shine);
@@ -293,6 +307,7 @@ void light() {
 		vec3 c = matt * (sun + v_sky) + (min(f0 * ggx * sun * 0.55, vec3(4.0)) + f0 * v_sky * 0.5) * skin;
 		DIFFUSE_LIGHT += stored(mix(c, fog_colour, v_fog));
 	} else {
-		DIFFUSE_LIGHT += stored_on_toned((matt + 0.02 * skin) * mix(vec3(dot(LIGHT_COLOR, vec3(0.3, 0.6, 0.1))), LIGHT_COLOR, 0.8) * (lamp_part * lamp_falls(ATTENUATION) * (nl * 0.95 + 0.05) / PI), v_there, v_toned);
+		float falls = lamp_falls(ATTENUATION);
+		DIFFUSE_LIGHT += stored_on_toned((matt + 0.02 * skin) * lamp_on_steel(LIGHT_COLOR, falls) * (lamp_part * falls * (nl * 0.95 + 0.05) / PI), v_there, v_toned);
 	}
 }

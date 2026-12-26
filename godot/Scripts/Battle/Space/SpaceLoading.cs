@@ -26,18 +26,25 @@ public sealed partial class SpaceLoading : Control
     readonly Head[] _heads = new Head[2];
     /// <summary>For the check: the Hand's head and the Collective's.</summary>
     public (Head Hand, Head Collective) Heads => (_heads[0], _heads[1]); public bool HasChart => _chart != null;
+    /// <summary>For the check: the ships it shows on this side.</summary>
+    public IEnumerable<string> Shows(int side) => (side == _side || Known == null ? _fleets[side] : Known).Ships.Select(s => s.Class);
     /// <summary>Who leads a fleet, where from, and what they say before the first shot; Name "": nobody.</summary>
     public readonly record struct Head(string Name, string Aboard, string Says);
 
+    /// <summary>What he knows of the enemy before he comes there, nobody at all perhaps; null: he sees who comes. rule: m7-campaign-battles §What the card says</summary>
+    public Rules.SpaceFleet Known;
+    /// <summary>What the fight is about, as space-fights.csv says it; "" = who holds the field.</summary>
+    public string About = "";
+
     /// <summary>What the battle will be, as far as it is known before it is laid out. hulks: the old wrecks that lie there, left by so many battles.</summary>
-    public static SpaceLoading Of(string design, string place, int side, ImmutableArray<Rules.SpaceFleet> fleets, Rules.SpaceData rules, Rules.SpaceLeaders leaders, (string Hand, string Collective) led, string line = null, string over = null, Rules.SpaceGround chase = null, bool hunts = false, Func<Rules.SpaceGround, Rules.SpaceGround> found = null, int lies = 0, SpaceChart.Hulk[] hulks = null, int battles = 1)
+    public static SpaceLoading Of(string design, string place, int side, ImmutableArray<Rules.SpaceFleet> fleets, Rules.SpaceData rules, Rules.SpaceLeaders leaders, (string Hand, string Collective) led, string line = null, string over = null, Rules.SpaceGround chase = null, bool hunts = false, Func<Rules.SpaceGround, Rules.SpaceGround> found = null, int lies = 0, SpaceChart.Hulk[] hulks = null, int battles = 1, Rules.SpaceFleet known = null)
     {
         var all = Rules.SpaceGround.All(design); var ground = all.FirstOrDefault(g => g.Id == place) ?? all.First(g => g.Id == SpaceMap.First); if (chase != null) ground = chase; else { ground = ground.Turned(lies, false); if (found != null) ground = found(ground); else if (!fleets.IsDefaultOrEmpty) ground = ground.For(fleets, rules); } var map = SpaceMap.Of(ground.Id); var look = SpacePage.Load(design).Of(ground.Id);
-        var bar = new SpaceLoading { _title = map.Title, _line = line ?? (string.IsNullOrEmpty(over) || map.KeepsWorld ? "" : $"Over {over}. ") + (look.Words == "" ? map.Words : look.Words), _chase = chase != null, _hunts = hunts, _side = side, _ground = ground, _place = look, _fleets = fleets, _hulks = hulks ?? [], _lying = SpaceChart.Lying((hulks?.Length ?? 0) / 2, battles), _tips = SpaceHelp.Tips() }; if (!fleets.IsDefaultOrEmpty) for (int k = 0; k < 2; k++) bar._heads[k] = Leader(k); return bar;
+        var bar = new SpaceLoading { _title = map.Title, _line = line ?? (string.IsNullOrEmpty(over) || map.KeepsWorld ? "" : $"Over {over}. ") + (look.Words == "" ? map.Words : look.Words), _chase = chase != null, _hunts = hunts, _side = side, _ground = ground, _place = look, _fleets = fleets, Known = known, _hulks = hulks ?? [], _lying = SpaceChart.Lying((hulks?.Length ?? 0) / 2, battles), _tips = SpaceHelp.Tips() }; if (!fleets.IsDefaultOrEmpty) for (int k = 0; k < 2; k++) bar._heads[k] = Leader(k); return bar;
         Head Leader(int of)
         {
-            if (leaders[of == 0 ? led.Hand : led.Collective] is not { } who || fleets[of].Ships.IsEmpty) return default; string ship = SpaceBefore.Flag(fleets[of], rules);
-            return chase == null ? new(who.Name, $"Aboard the {ship}.", who.Says(Rules.AdmiralMoment.Before)) : hunts == (of == side) ? new(who.Name, $"After {(of == side ? "them" : "you")} in the {ship}.", who.Says(Rules.AdmiralMoment.Hunts)) : new(who.Name, $"On the run in the {ship}.", who.Says(Rules.AdmiralMoment.Retreat));
+            string name = of == 0 ? led.Hand : led.Collective; if (string.IsNullOrEmpty(name) || fleets[of].Ships.IsEmpty) return default; string ship = SpaceBefore.Flag(fleets[of], rules); string Says(Rules.AdmiralMoment now) => leaders[name]?.Says(now) ?? ""; // in the campaign somebody can lead ships who has no lines
+            return chase == null ? new(name, $"Aboard the {ship}.", Says(Rules.AdmiralMoment.Before)) : hunts == (of == side) ? new(name, $"After {(of == side ? "them" : "you")} in the {ship}.", Says(Rules.AdmiralMoment.Hunts)) : new(name, $"On the run in the {ship}.", Says(Rules.AdmiralMoment.Retreat));
         }
     }
 
@@ -58,7 +65,7 @@ public sealed partial class SpaceLoading : Control
         {
             var wide = _chart.GetSize() * Math.Max(1, Mathf.RoundToInt(per)) / per; int quarters = _hunts ? SpaceChart.Quarters(_ground.Sides[0].Heading) : 0;
             DrawSetTransform((at * per).Round() / per, -quarters * Mathf.Pi / 2); DrawTextureRect(_chart, new Rect2(((-wide / 2) * per).Round() / per, wide), false); DrawSetTransform(Vector2.Zero); // a hunter sees the place as in the battle: they run upwards. By quarters, so that its points stay points
-            if (_chase) SpaceChart.Hunt(this, _ground, at, _points, quarters); else SpaceChart.Marks(this, _ground, at, _points);
+            if (_chase) SpaceChart.Hunt(this, _ground, at, _points, quarters); else SpaceChart.Marks(this, _ground, at, _points, Rules.SpaceTask.Prize(About, _ground));
         }
         Middle(_title, mid, 8, White, 48); Middle(_line, mid, 62, Look.Text); if (_lying != "") { _sign ??= SpaceChart.Sign().Texture(); float all = _sign.GetWidth() + 10 + Wide(_lying), x = MathF.Round(mid - all / 2); DrawTextureRect(_sign, new Rect2(x, 85, _sign.GetSize()), false); Put(_lying, x + _sign.GetWidth() + 10, 82, Look.Text); } for (int k = 0; k < 2; k++) Fleet(k == 0 ? _side : 1 - _side, k == 0);
         if (_tips.Length > 0) { float turn = Now / Each; _nextTip = _tip + (int)turn + 1; var (what, how) = _tips[(_tip + (int)turn) % _tips.Length]; float rest = turn - MathF.Floor(turn), alpha = Math.Clamp(Math.Min(rest, 1 - rest) * 8, 0, 1), wide = Wide(what) + 14 + Wide(how), x = mid - wide / 2; Put(what, x, Size.Y - 112, Look.Muted with { A = alpha }); Put(how, x + Wide(what) + 14, Size.Y - 112, White with { A = alpha }); }
@@ -70,9 +77,11 @@ public sealed partial class SpaceLoading : Control
     void Fleet(int side, bool you)
     {
         if (_fleets.IsDefaultOrEmpty) return; var ink = you ? Ui.You : Ui.Enemy; string who = side == 0 ? "The Hand" : "The Collective"; float y = Top; if (_heads[side].Name is { Length: > 0 }) y = Leads(_heads[side], who, you, ink); else { Put(who, you ? Edge : Size.X - Edge - Wide(who, 32), y, ink, 32); y += 48; }
-        foreach (var ship in _fleets[side].Ships)
+        int nth = 0; var fleet = you || Known == null ? _fleets[side] : Known; if (fleet.Ships.IsEmpty) { Put("Not seen yet.", Size.X - Edge - Wide("Not seen yet."), y, Look.Muted); return; }
+        foreach (var ship in fleet.Ships)
         {
-            var icon = SpaceIcons.Class(ship.Class, you ? "you" : "enemy"); float x = you ? Edge : Size.X - Edge - icon.GetWidth(); DrawTextureRect(icon, new Rect2(x, y + 4, you ? icon.GetWidth() : -icon.GetWidth(), icon.GetHeight()), false); Put(ship.Class, you ? Edge + 42 : Size.X - Edge - 42 - Wide(ship.Class), y, Look.Text);
+            bool waits = nth++ >= Rules.SpaceFleet.MostShips; if (waits && !you) break; // that more of them wait in the Deep nobody tells him; his own are there, in a quieter ink. rule: m7-space-battle §32.2
+            var icon = SpaceIcons.Class(ship.Class, you ? "you" : "enemy"); float x = you ? Edge : Size.X - Edge - icon.GetWidth(); DrawTextureRect(icon, new Rect2(x, y + 4, you ? icon.GetWidth() : -icon.GetWidth(), icon.GetHeight()), false); Put(ship.Class, you ? Edge + 42 : Size.X - Edge - 42 - Wide(ship.Class), y, waits ? Look.Muted : Look.Text);
             if (ship.Squadrons.Length > 0) { string aboard = ship.Squadrons.Length == 1 ? "1 squadron" : $"{ship.Squadrons.Length} squadrons"; Put(aboard, you ? Edge + 150 : Size.X - Edge - 150 - Wide(aboard), y, Look.Muted); } y += 24;
         }
     }

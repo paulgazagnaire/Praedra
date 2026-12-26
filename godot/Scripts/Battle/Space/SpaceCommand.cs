@@ -19,6 +19,8 @@ public partial class SpaceCommand : Control
     public SpaceChoice Choice;
     /// <summary>The system one fights at when nobody has chosen one on the page (films and checks); null: just the place.</summary>
     public string FoughtAt;
+    /// <summary>For films and checks: these ships of the Hand and of the Collective wait in the Deep. rule: m7-space-battle §32</summary>
+    public (Rules.SpaceFleet Hand, Rules.SpaceFleet Collective) More;
     /// <summary>A film or a check: the battle takes its steps between the pictures, each of them so many seconds after the last, so that it is the same every time.</summary>
     public float ByHand;
     /// <summary>With ByHand: so many seconds of the battle have been fought before the first picture, the player's side led by the rules engine's script.</summary>
@@ -41,14 +43,16 @@ public partial class SpaceCommand : Control
 
     /// <summary>For the checks: what is set on every battle before it begins.</summary>
     public static Action<SpaceCommand> Before;
+    /// <summary>A fight that is started by its name alone (--space-battle NAME, and a check with own=1) is led from the side the list gives the player: three of the fourteen are the Collective's, and from the other side one sees them from behind the enemy.</summary>
+    public static bool AsListed;
 
     public override void _Ready()
     {
-        if (Filmed == null) Before?.Invoke(this); SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.All;
+        _ahead++; /* no other place is built any more */ if (AsListed && Choice == null && Campaign == null && Chase == null && Filmed == null && Rules.SpaceFight.All(System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data", "design")).FirstOrDefault(f => f.Id == Setup) is { } listed) Side = listed.Side; if (Filmed == null) Before?.Invoke(this); SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.All;
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); bool byHand = ByHand > 0; string file = byHand || Filmed != null ? null : Written ?? SpaceRecords.New(Setup);
         _make = () => Task.Run(() =>
         {
-            string design = System.IO.Path.Combine(data, "design"); Leaders(data); var rules = FoughtWith ?? Campaign?.Data ?? Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var film = Filmed == null ? null : new SpaceRerun(Filmed, design, rules); var begun = film?.Begin() ?? Resumes?.Begin(design, rules, false, true); var scene = begun?.Scene ?? Campaign?.Scene ?? Chase?.Scene ?? Choice?.Scene(design, rules, Start) ?? SpaceGroundFile.Scene(design, Setup, rules).Start(Start, rules); var host = new SpaceHost(begun ?? Campaign?.Battle(events: true) ?? Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, film == null ? Leads(scene) : null, byHand || film != null, Watching, Resumes == null ? null : after => Resumes.Again(design, rules, false, true, after)) { Keeps = file, Chase = Chase, Mine = Watching && film == null ? Other(scene) : null, Rerun = film }; film?.Start();
+            string design = System.IO.Path.Combine(data, "design"); Leaders(data); var rules = FoughtWith ?? Campaign?.Data ?? Rules.SpaceData.Load(data); var screen = _screen = SpaceScreen.Load(design); var film = Filmed == null ? null : new SpaceRerun(Filmed, design, rules); var begun = film?.Begin() ?? Resumes?.Begin(design, rules, false, true); var scene = begun?.Scene ?? Campaign?.Scene ?? Chase?.Scene ?? Choice?.Scene(design, rules, Start) ?? SpaceGroundFile.Scene(design, Setup, rules).Start(Start, rules); if (begun == null && Campaign == null) for (int side = 0; side < 2; side++) if ((side == 0 ? More.Hand : More.Collective) is { } more) scene = scene.WithReserve(side, more.Ships, rules); if (begun == null && !Watching) scene = scene with { Person = Side }; var host = new SpaceHost(begun ?? Campaign?.Battle(events: true, person: Watching ? -1 : Side) ?? Rules.SpaceBattle.Create(scene, rules, Seed, false, true), Side, film == null ? Leads(scene) : null, byHand || film != null, Watching, Resumes == null ? null : after => Resumes.Again(design, rules, false, true, after)) { Keeps = file, Chase = Chase, Mine = Watching && film == null ? Other(scene) : null, Rerun = film }; film?.Start();
             Rules.SpaceMath.Direction(1, 2); // its tables take a third of a second: not in the first picture
             var log = SpaceLog.Start(scene, rules, host.First, screen, Side); log.Home = Chase == null ? Choice?.Over ?? FoughtAt : null; foreach (var c in rules.Names.Intersect(log.Ships.Select(s => s.Class))) SpaceOutline.Prepare(SpaceShips.Get(c)); var baked = SpaceScene.BakeAway(log).Result; SpaceShips.Prepare(log.Ships.Select(s => SpaceShips.Get(s.Class))); Plans(log.Ships.Where(s => s.Hand).Select(s => s.Class)); return (baked, host, log);
         });
@@ -73,7 +77,7 @@ public partial class SpaceCommand : Control
         foreach (var c in Enum.GetValues<TacticalLook.Cursor>()) TacticalLook.CursorTexture(c); Choose([FirstShip()]); FacePane(); Panels(); GrabFocus(); _loading?.QueueFree(); _loading = null; OpenUp(); _ready = true; _ours = Chased && !Watching; Where(); // whoever clicked in the menu and waits has not moved it since (65-first-fight-without-fighters, C9)
     }
     /// <summary>Where the pointer is after something else had it.</summary>
-    void Where() { if (ByHand == 0 && GetViewportRect().HasPoint(GetViewport().GetMousePosition())) _mouse = GetViewport().GetMousePosition(); }
+    void Where() { if (ByHand == 0 && GetViewportRect().HasPoint(GetViewport().GetMousePosition())) Pointer = _mouse = GetViewport().GetMousePosition(); /* both: whoever has not moved the mouse yet would read the words for the pointer in the upper left corner */ }
     int FirstShip() => _view.Ships.Where(s => s.Side == Side).OrderByDescending(s => s.Class.LengthMm).First().Id;
 
     /// <summary>The scene stands and the battle can be played.</summary>
@@ -92,8 +96,8 @@ public partial class SpaceCommand : Control
         if (Still) return; float dt = ByHand > 0 ? ByHand : Math.Min(0.1f, (float)delta); _real += dt; RunFilm(dt);
         if (_host.Broken != null) { Sound(dt, true); if (!_failed) Fail("The battle broke off", _host.Broken); return; }
         if (_settles != null) { Sound(dt, true); SettleUp(); return; }
-        double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); float was = _clock; OpenOn(dt); Run(dt); Leaves(dt); Lean(_clock - was); if (!_films) ShowKill(); Direct(dt); KeepClose(_clock - was); Meet(); MindHunts(); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; _s.Slant = _eye.Slant; Appear(dt); ShowFront(); if (ByHand == 0) _s.KeepPace(); _s.Advance(_clock - _s.Now, false, dt); Cost(2);
-        Sound(dt); Pointing(dt); Cost(3); if (!Over && _page == null && !Opening) Ask(); AskTooLate(); Cost(4); DrawOrders(); Cost(5); _step = dt; Lists(); EdgeOf(); End(); _words.QueueRedraw(); Cost(6); LastPicture = (_host.Seconds - began) * 1000; if (LastPicture > 5) { Slowest.Add((LastPicture, _real, string.Join(" ", _now.Select(n => n.ToString("0"))) + $", memory {(GC.GetTotalPauseDuration() - _swept).TotalMilliseconds:0}{Swept()}")); if (Slowest.Count > 40) Slowest.Remove(Slowest.Min()); }
+        double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); float was = _clock; OpenOn(dt); Run(dt); Leaves(dt); Lean(_clock - was); if (!_films) ShowKill(); Direct(dt); GoesToLast(); KeepClose(_clock - was); Meet(); MindDying(); MindHunts(); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; _s.Slant = _eye.Slant; Appear(dt); ShowFront(); if (ByHand == 0) _s.KeepPace(!Reading); _s.Advance(_clock - _s.Now, false, dt); Cost(2);
+        Sound(dt); Pointing(dt); Cost(3); if (!Over && _page == null && !Opening) Ask(); AskTooLate(); Cost(4); DrawOrders(); Cost(5); _step = dt; Lists(); EdgeOf(); End(); _words.QueueRedraw(); Cost(6); LastPicture = (_host.Seconds - began) * 1000; Weigh(); if (LastPicture > 5) { Slowest.Add((LastPicture, _real, string.Join(" ", _now.Select(n => n.ToString("0"))) + $", memory {(GC.GetTotalPauseDuration() - _swept).TotalMilliseconds:0}{Swept()}")); if (Slowest.Count > 40) Slowest.Remove(Slowest.Min()); }
     }
 
     /// <summary>An enemy fades in with the battle's clock. When the battle stops in that second, it goes on appearing all the same: it is in sight, so it can be seen and pointed at.</summary>
@@ -145,11 +149,11 @@ public partial class SpaceCommand : Control
                 // the ship flies its old way until the new one is laid out: until then the way in the battle's view is not the way of its order, and an old way is never shown
                 case Rules.OrderTaken t when !SpaceHost.Aside(t.Order): if (t.Order.Kind == Rules.SpaceOrderKind.Stop) _awaits.Remove(t.Order.Ship); else _awaits.Add(t.Order.Ship); break;
                 case Rules.TurnFired f: Listen(f); _shotBy[f.N] = (f.Ship, f.Gun); if (f.Ship >= 0 && f.Mount != null) _firedAt[(f.Ship, f.Mount)] = _clock; break;
-                case Rules.TurnLanded l: var by = _shotBy.Remove(l.N, out var shot) ? shot : (Ship: -1, Gun: Rules.GunKind.Heavy); Listen(l, by.Gun); if (l is { Hits: > 0, Target: >= 0 }) { if (!_hits.TryGetValue(l.Target, out var hits)) _hits[l.Target] = hits = new(); hits.RemoveAll(h => l.Tick - h.Tick >= Pause); hits.Add((l.Tick, by.Ship, by.Gun)); } break;
+                case Rules.TurnLanded l: var by = _shotBy.Remove(l.N, out var shot) ? shot : (Ship: -1, Gun: Rules.GunKind.Heavy); Listen(l, by.Gun); Took(l, by.Ship, by.Gun); Blow(l, by.Ship); if (l is { Hits: > 0, Target: >= 0 }) { if (!_hits.TryGetValue(l.Target, out var hits)) _hits[l.Target] = hits = new(); hits.RemoveAll(h => l.Tick - h.Tick >= Pause); hits.Add((l.Tick, by.Ship, by.Gun)); } break;
                 case Rules.ShieldChanged or Rules.ShipDestroyed or Rules.ShipLeft: Listen(e); break;
                 case Rules.PlanMade p: _awaits.Remove(p.Ship); if (!_newest.ContainsKey(p.Ship)) _held.Remove(p.Ship); break;
             }
-        foreach (var e in events) if (!_log.AboutCraft(e)) Tell(e); else TellCraft(e); Leavers(); Behind(); if (!Watching && !Over) TellWaits(); Moments(events);
+        foreach (var e in events) if (!_log.AboutCraft(e)) Tell(e); else TellCraft(e); Leavers(); Behind(); if (!Watching && !Over) { TellWaits(); TellHeld(); } Moments(events);
         foreach (int i in _awaits.Where(i => _view.Ship(i)?.Order == null).ToArray()) { _awaits.Remove(i); if (!_newest.ContainsKey(i)) _held.Remove(i); }
     }
 
@@ -165,7 +169,7 @@ public partial class SpaceCommand : Control
     bool _begun; // the first line of help goes with the first start
 
     System.Runtime.GCLatencyMode? _latency;
-    public override void _ExitTree() { if (_latency is { } mode) System.Runtime.GCSettings.LatencyMode = mode; _host?.Dispose(); FreeBehind(); if (_dark != null) GetViewport().Disable3D = _drew; RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey"), 0f); RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey_place"), 0f); TacticalLook.ResetCursor(); }
+    public override void _ExitTree() { WriteSpeed(); if (_latency is { } mode) System.Runtime.GCSettings.LatencyMode = mode; _host?.Dispose(); FreeBehind(); if (_dark != null) GetViewport().Disable3D = _drew; RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey"), 0f); RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey_place"), 0f); TacticalLook.ResetCursor(); }
 
     // ---------------------------------------------------------------- until it is there
 
@@ -175,7 +179,7 @@ public partial class SpaceCommand : Control
         if (_failed) return; if (_loading == null) { AddChild(_loading = _bar = Loading()); return; }
         _bar.Now += dt; _bar.QueueRedraw(); if (_waited++ < 2) return; /* the picture is there before the heavy work begins */ if (_shader < SpaceScene.Shaders.Length) { var (name, without) = SpaceScene.Shaders[_shader++]; SpaceLook.Shader(name, without); _piece = $"shader {name} {string.Join(' ', without)}"; if (_shader == 2) _making = _make(); return; } // the first two are what the other thread needs of the graphics chip
         if (_making.IsFaulted) { if (_failed) return; _loading.QueueFree(); Fail("The battle could not be made ready", _making.Exception.InnerException); return; }
-        if (!_making.IsCompleted) { _bar.Done = Mathf.MoveToward(_bar.Done, 0.75f * SpaceScene.Baking, dt * 0.5f); return; }
+        if (!_making.IsCompleted) { _bar.Done = Mathf.MoveToward(_bar.Done, Math.Max(_bar.Done, 0.75f * SpaceScene.Baking), dt * 0.5f); return; }
         _raising ??= Begin().GetEnumerator(); _bar.Done = Math.Min(1, Math.Max(_bar.Done, 0.75f) + 0.005f); if (_raising.MoveNext()) _piece = _raising.Current; else { _raising = null; _piece = "the last"; }
     }
     /// <summary>Says it once in the middle of the picture, with the way back; the whole error goes into the game's log.</summary>
@@ -184,10 +188,10 @@ public partial class SpaceCommand : Control
     /// <summary>For the check: what the loading screen has just done.</summary>
     public string Stage => _making?.IsCompleted != false || _shader < SpaceScene.Shaders.Length ? _piece : $"the other thread at {SpaceScene.Baking:0.00}";
     /// <summary>The picture for the time until then: the place, both fleets, and what can be done. In a chase the enemy is who fled.</summary>
-    SpaceLoading Loading()
+    public SpaceLoading Loading()
     {
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"), design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data);
-        var all = Rules.SpaceLeaders.Load(data); var led = Choice?.Pair(all) ?? all.Pair(Setup); var hulks = SpaceChart.Hulks(Arena ?? (Setup.Contains('+') ? SpaceGroundFile.Scene(design, Setup, rules) : null), rules); if (!Chased) return SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, rules, all, led, over: Choice?.Over, found: Choice == null || Rules.SpaceFight.All(design).Any(f => f.Id == Choice.Fight && f.Fleets.IsEmpty) ? null : g => Choice.On(g, rules), lies: Filmed?.Turn ?? Arena?.Ground?.Turn ?? Choice?.Lies(Rules.SystemPlaces.Load(design)) ?? (Setup.StartsWith("map:", StringComparison.Ordinal) ? SpaceGroundFile.Named(Setup).Lies : 0), hulks: hulks, battles: OldBattles);
+        var all = Rules.SpaceLeaders.Load(data); var led = Choice?.Pair(all) ?? all.Pair(Setup); if (Scouted != null) led = Side == 0 ? (led.Hand, "") : ("", led.Collective); var hulks = SpaceChart.Hulks(Arena ?? (Setup.Contains('+') ? SpaceGroundFile.Scene(design, Setup, rules) : null), rules); if (!Chased) { string fight = Choice?.Fight ?? Setup; var bar = SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, rules, all, led, over: Choice?.Over, found: Choice == null || Rules.SpaceFight.All(design).Any(f => f.Id == Choice.Fight && f.Fleets.IsEmpty) ? null : g => Choice.On(g, rules), lies: Filmed?.Turn ?? Arena?.Ground?.Turn ?? Choice?.Lies(Rules.SystemPlaces.Load(design)) ?? (Setup.StartsWith("map:", StringComparison.Ordinal) ? SpaceGroundFile.Named(Setup).Lies : 0), hulks: hulks, battles: OldBattles, known: Scouted); bar.About = Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == fight)?.Task ?? ""; return bar; }
         var met = Chase?.Scene ?? Arena; return SpaceLoading.Of(design, PlaceOf(design), Side, [met.Fleet(0, rules), met.Fleet(1, rules)], rules, all, led, HuntsMe ? "They came after you, and your jump drives are still hot." : "They fled here. You come out right behind them.",
             chase: met.Ground with { Sides = HuntsMe ? [met.Ground.Sides[1], met.Ground.Sides[0]] : met.Ground.Sides }, hunts: !HuntsMe, hulks: hulks, battles: OldBattles);
     }

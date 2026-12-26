@@ -21,6 +21,10 @@ public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
     /// front of it. rule: m7-space-battle §8 (Escort)
     /// </summary>
     public int Bearing { get; init; }
+    /// <summary>Escort: only until the shield of this enemy is down, then the ship attacks it; -1 = for good. rule: m7-space-battle §19.6 (order 121)</summary>
+    public int Until { get; init; } = -1;
+    /// <summary>Attack: while the target's shield is up a ship that can do nothing to it covers the biggest friend that attacks it too. rule: m7-space-battle §19.6 (order 121)</summary>
+    public bool Covers { get; init; }
     public SpaceBehaviour Behaviour { get; init; }
     /// <summary>Field: how the generator is to be set. rule: m7-space-battle §21.2</summary>
     public FieldSwitch Switch { get; init; }
@@ -30,6 +34,8 @@ public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
     public int Contact { get; init; }
     /// <summary>Attack: also on an enemy that is out of sight, as long as its side has a mark of where it was seen last. <see cref="SpaceBattle.Hunt"/> makes these orders. rule: m7-space-battle §35</summary>
     public bool Hunts { get; init; }
+    /// <summary>A hunt that has found nobody at the mark and goes on to a "?" near it, which may be the hunted one, its <see cref="Target"/>. The core makes these orders by itself. rule: m7-space-battle §35.5</summary>
+    public bool HuntsOn => Kind == SpaceOrderKind.Move && Contact > 0 && Target >= 0;
     /// <summary>Move, and an attack that hunts: no faster than this, millimetres a tick (100 = 1 m/s); 0 = as fast as it can. JoinPace: the same on the way to the first of its places. rule: m7-space-battle §25.3</summary>
     public int Pace { get; init; }
     public int JoinPace { get; init; }
@@ -51,6 +57,8 @@ public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
     public static SpaceOrder Hold(int ship, int target) => Attack(ship, target, AttackManner.Hold);
     public static SpaceOrder Stop(int ship) => new(ship, SpaceOrderKind.Stop);
     public static SpaceOrder Escort(int ship, int friend, int bearing = 0) => new(ship, SpaceOrderKind.Escort) { Target = friend, Bearing = bearing };
+    /// <summary>Beside this friend until that enemy's shield is down, and then at that enemy. rule: m7-space-battle §19.6 (order 121)</summary>
+    public static SpaceOrder Cover(int ship, int friend, int until, int bearing = 0) => Escort(ship, friend, bearing) with { Until = until };
     /// <summary>Through these places, or straight on, to the edge of the field, and off it 15 s later. rule: m7-space-battle §19.1</summary>
     public static SpaceOrder Retreat(int ship, params (long X, long Y)[] points) => new(ship, SpaceOrderKind.Retreat) { Points = points.ToImmutableArray() };
     /// <summary>Sets the field generator; the ship keeps the order it has. rule: m7-space-battle §21.2</summary>
@@ -119,10 +127,15 @@ public sealed partial class SpaceShip
     internal int SideAt = -1_000;   // since when it has had its target on this side. rule: m7-space-battle §10.11
     internal AttackState Attack;
     internal Search? Search;        // the work on its next flight, when it is not done yet
+    internal int ToldAt = -1;       // the tick after which it got its order, and
+    internal SpaceBattle.Mate? Errand; // what several big ships that got it together have in common; null: nothing of the kind. rule: m7-space-battle §7.11
+    internal List<(long X, long Y)>? Track; // where it has flown since: from where it set out, a place every five seconds. rule: m7-space-battle §7.11
     internal int LastTurn = -1;     // the tick in which it was last its turn with that. rule: m7-space-battle §7.4 (The work is shared out)
 
     internal Plan? Cleared;         // the way it has last asked its smaller friends to clear. rule: m7-space-battle §7.10
     internal bool OwnWill;          // the order is the ship's own: an aggressive ship picks its targets. rule: m7-space-battle §9
+    internal int GhostAt, BiggerAt; // not before this tick does it leave a target of its own again, for one it sees, and for a big one. rule: m7-space-battle §9 (order 147)
+    internal int Meant = -1;        // the enemy that the player's contact turned out to be: his order, although the ship took it. rule: m7-space-battle §24.4
     public bool FightsOn { get; internal set; } // it had an attack or escort order that ended by itself: it goes on fighting until it is told something else. rule: m7-space-battle §9
     internal bool Returned;         // it has fought, found nobody it could hurt and went back to a big friend: it escorts that one, and strikes from there. rule: m7-space-battle §9
     internal int? Guarded;          // it escorted a friend that is gone, on this bearing: the next big friend gets the escort. rule: m7-space-battle §9
@@ -161,12 +174,14 @@ public sealed partial class SpaceShip
     /// <summary>It is no longer in the battle.</summary>
     /// <summary>It is not on the field any more: destroyed, or left.</summary>
     public bool Gone { get; internal set; }
+    /// <summary>It is not on the field yet: it waits in the Deep until there is room for it, and so do the squadrons aboard. rule: m7-space-battle §32</summary>
+    public bool InDeep { get; internal set; }
     /// <summary>The sides that saw it go, as bits. rule: m7-space-battle §28.4</summary>
     internal int GoneFor;
     public bool Left { get; internal set; }
     internal bool GotAway;          // its side had lost, and it was still there
     /// <summary>rule: m7-space-battle §19.5</summary>
-    public ShipFate Fate => Left ? ShipFate.Left : Gone ? ShipFate.Destroyed : GotAway ? ShipFate.GotAway : ShipFate.OnField;
+    public ShipFate Fate => InDeep ? ShipFate.Waiting : Left ? ShipFate.Left : Gone ? ShipFate.Destroyed : GotAway ? ShipFate.GotAway : ShipFate.OnField;
     /// <summary>The ship or squadron whose shell destroyed it, or -1. It says so whoever saw it: for the account of a battle that is over.</summary>
     public int DestroyedBy => Fate == ShipFate.Destroyed ? LastBy : -1;
     internal bool Leaving;          // both sides may know that it wants to leave. rule: m7-space-battle §19.4
@@ -289,6 +304,7 @@ public sealed partial class SpaceBattle
         {
             if (scene.Ships[i].FullSpeed) Flight.Start(_ships[i].Class, ref _ships[i].M);
             Hurt(_ships[i], scene.Ships[i]);
+            _ships[i].InDeep = _ships[i].Gone = scene.Ships[i].Waits;
         }
         if (NoStart(scene, data) is { } why) throw new ArgumentException(why);
         _fighters = Muster(scene, data);
@@ -306,8 +322,9 @@ public sealed partial class SpaceBattle
             var c = data[scene.Ships[i].Class];
             at[i] = new Motion { X = scene.Ships[i].X * 1000, Y = scene.Ships[i].Y * 1000, H = scene.Ships[i].Heading };
             if (scene.Ships[i].FullSpeed) Flight.Start(c, ref at[i]);
+            if (scene.Ships[i].Waits) continue;
             if (!Clear(scene, c, at[i])) return $"Ship {i} starts in a rock's room or off the field.";
-            for (int j = 0; j < i; j++) if (Apart(at[i], at[j]) < data.Params.ClearMm(c, data[scene.Ships[j].Class])) return $"Ships {j} and {i} start inside each other's clear space.";
+            for (int j = 0; j < i; j++) if (!scene.Ships[j].Waits && Apart(at[i], at[j]) < data.Params.ClearMm(c, data[scene.Ships[j].Class])) return $"Ships {j} and {i} start inside each other's clear space.";
         }
         return null;
     }
@@ -406,7 +423,7 @@ public sealed partial class SpaceBattle
         FlyFighters();
         foreach (var s in _ships)
         {
-            PassWaypoints(s);
+            PassWaypoints(s); NoteTheWay(s);
             bool crawls = !s.Gone && !s.Adrift && (s.Plan != null || s.Search != null || s.RetryAt >= 0 || s.ShutBy >= 0) && s.M.Speed * CrawlPart < s.Class.TopSpeed;
             s.StuckSince = !crawls ? -1 : s.StuckSince < 0 ? Tick : s.StuckSince;
         }
@@ -417,6 +434,7 @@ public sealed partial class SpaceBattle
                 if (!p.OnlyStops && p != s.Waits && Unfinished(s)) MakePlan(s, PlanReason.Onward); // it rests on a waypoint and has no way on yet
                 else if (s.ShutBy < 0) s.WaitsFor = null; // it let somebody pass on the way and is there now: nobody holds it up any more. rule: m7-space-battle §7.9 (QA-196)
             }
+        Relieve();
         Look();
         if (Data.Params.Guns) { FireAll(); LandAll(); CountDamage(); RaiseShields(); CountWeakSides(); }
         Beams();
@@ -467,12 +485,14 @@ public sealed partial class SpaceBattle
             if (order.Kind == SpaceOrderKind.Retreat) foreach (var f in Of(_ships[order.Ship])) if (f.Out || f.Squadron!.Leaves) TakeFighter(f, SpaceOrder.Recall(f.Id));
         }
         _inbox.Clear(); _told.Clear();
+        foreach (var s in _ships) CoverOrGoIn(s);
         // an aggressive ship without an order goes for the nearest enemy it can hurt, and so does one that has fought. rule: m7-space-battle §9
         if (Tick % ThinkTicks != 0) return;
         foreach (var s in _ships)
         {
             if (s.Gone || s.EnginesOut || s.Told) continue;
             if (s.Order is { Contact: > 0 }) Follow(s);
+            else if (Turns(s)) continue;
             else if (s.FightsOn) FightOn(s);
             else if (Free(s) && s.Behaviour == SpaceBehaviour.Aggressive && Prey(s) is { } t) Take(s, AsBefore(s, t.Id), true);
         }
@@ -481,7 +501,8 @@ public sealed partial class SpaceBattle
     private static bool Free(SpaceShip s) => s.Order == null || GoesHome(s);
 
     /// <summary>
-    /// A ship that has fought gives itself the next order: the nearest enemy that it can hurt. When there is none, a small ship goes back to the nearest big friend as an escort and
+    /// A ship that has fought gives itself the next order. In a battle about certain ships one that a person leads takes those first, when they are in sight (<see cref="Cause"/>). A big one takes the enemy that hurts its side the most, of those its guns reach or soon will; else, and a small ship always, it is the
+    /// nearest enemy that it can hurt. When there is none, a small ship goes back to the nearest big friend as an escort and
     /// stays with it, but for attacks on enemies near by whose shield is down; every other ship takes the nearest enemy all the same. rule: m7-space-battle §9
     /// </summary>
     private void FightOn(SpaceShip s)
@@ -494,8 +515,9 @@ public sealed partial class SpaceBattle
         if (friend == null || !s.Returned || s.Behaviour == SpaceBehaviour.Aggressive)
         {
             if (now >= 0 && (CanHurt(s, _ships[now]) || SmallShips.Stays(_ships[now].Class, _ships[now].Shield))) return;
-            var prey = Prey(s) ?? (friend == null && now < 0 && s.Armed ? Nearest(s, _ => true) : null);
-            if (prey != null) { Take(s, AsBefore(s, prey.Id), true); return; }
+            var cause = Cause(s);
+            var prey = cause ?? Worst(s) ?? Prey(s) ?? (friend == null && now < 0 && s.Armed ? Nearest(s, _ => true) : null);
+            if (prey != null) { Take(s, AsBefore(s, prey.Id), true, passesBy: cause == null && !s.Class.Small && Prey(s) is { } near && near != prey, cause: cause != null); return; }
             if (friend == null) return;
             s.Returned = true;
         }
@@ -504,20 +526,45 @@ public sealed partial class SpaceBattle
         else if (s.Order?.Kind != SpaceOrderKind.Escort) Take(s, SpaceOrder.Escort(s.Id, friend.Id, PlaceBeside(s, friend)), true);
     }
 
+    /// <summary>
+    /// Nobody runs after a ghost: a ship leaves an enemy that it took by itself when that one has been out of sight for a second and another one, which it can hurt, is in reach or soon will be. And a
+    /// big ship leaves a small enemy for a big one in reach whose guns do its side more harm. Each once in ten seconds at most, so that nobody dithers. What the player has ordered stays his order.
+    /// rule: m7-space-battle §9 (order 147)
+    /// </summary>
+    private bool Turns(SpaceShip s)
+    {
+        if (Data.Params.TurnsTicks == 0 || Better(s, out bool ghost) is not { } to || Tick < (ghost ? s.GhostAt : s.BiggerAt)) return false;
+        if (ghost) s.GhostAt = Tick + Data.Params.TurnsTicks; else s.BiggerAt = Tick + Data.Params.TurnsTicks;
+        Take(s, AsBefore(s, to.Id), true, leaves: s.Order!.Target);
+        return true;
+    }
+
+    /// <summary>The enemy that it had better attack than the one it took by itself, or null. Ghost: because it does not see that one. rule: m7-space-battle §9 (order 147)</summary>
+    public SpaceShip? Better(SpaceShip s, out bool ghost)
+    {
+        ghost = false;
+        if (!s.OwnWill || s.Order is not { Kind: SpaceOrderKind.Attack, Target: var at } || at == s.Meant) return null;
+        var now = _ships[at];
+        if (Seen(s.Side, now)) return !s.Class.Small && now.Class.Small && !CameFor(s, now) ? Worst(s, 0, x => !x.Class.Small, now) : null;
+        ghost = true;
+        return Tick - _marks[s.Side][at].Tick < ThinkTicks ? null : s.Class.Small ? Nearest(s, x => InReach(s, x, SoonTicks)) : Worst(s);
+    }
+
     /// <summary>Behind its big friend, or where nobody else escorts that one yet. rule: m7-space-battle §9, §18.3</summary>
     private int PlaceBeside(SpaceShip s, SpaceShip friend)
-    {
-        var taken = _ships.Where(x => x != s && !x.Gone && x.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == friend.Id).Select(x => x.Order!.Bearing).ToList();
-        return SmallShips.Places[^1].Select(p => p * SpaceMath.Degree).Prepend(SpaceMath.HalfTurn)
+        => FreePlace(_ships.Where(x => x != s && !x.Gone && x.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == friend.Id).Select(x => x.Order!.Bearing).ToList());
+
+    private static int FreePlace(List<int> taken)
+        => SmallShips.Places[^1].Select(p => p * SpaceMath.Degree).Prepend(SpaceMath.HalfTurn)
             .FirstOrDefault(p => taken.All(t => Math.Abs(SpaceMath.Delta(p, t)) >= SmallShips.ApartDegrees * SpaceMath.Degree), SpaceMath.HalfTurn);
-    }
 
     /// <summary>The nearest big ship of its side, for an escort whose friend is gone.</summary>
     private SpaceShip? NextFriend(SpaceShip s) => _ships.Where(f => f.Id != s.Id && f.Side == s.Side && !f.Gone && !f.Class.Small).MinBy(f => Apart(s.M, f.M));
 
-    private void Take(SpaceShip s, SpaceOrder order, bool ownWill, SpacePreview? shown = null)
+    private void Take(SpaceShip s, SpaceOrder order, bool ownWill, SpacePreview? shown = null, bool passesBy = false, int leaves = -1, bool cause = false)
     {
-        Tell(new OrderTaken(Tick, order, order.Kind == SpaceOrderKind.Attack && !order.Hunts && !CanHurt(s, _ships[order.Target])) { OwnWill = ownWill }, Own(s));
+        if (!ownWill) s.Meant = -1;
+        Tell(new OrderTaken(Tick, order, order.Kind == SpaceOrderKind.Attack && !order.Hunts && !CanHurt(s, _ships[order.Target])) { OwnWill = ownWill, HurtsMost = passesBy, Leaves = leaves, Cause = cause }, Own(s));
         if (order.Kind == SpaceOrderKind.Behaviour)
         {
             s.Behaviour = order.Behaviour;
@@ -547,6 +594,7 @@ public sealed partial class SpaceBattle
 
     private void Begins(SpaceShip s, SpaceOrder order)
     {
+        s.ToldAt = _done; s.Errand = ErrandOf(s, order); s.Track = s.Errand == null ? null : new() { (s.M.Xmm, s.M.Ymm) };
         s.Beside = null; s.Together = false; s.Catches = s.Leg = 0; s.Helm = HelmOf(s, order); s.RoundSince = _done; s.RoundOff = 180; s.Order = order with { Shown = null }; s.Leg = 0; s.PlannedTo = -1; s.WaitsFor = null; s.Waits = null; s.Waiting = s.Told = s.FoeMet = false; s.Attack = default; s.OnwardAt = s.BoxedUntil = s.LieAt = s.ShownTill = s.MeetsAt = 0; s.LiesAs = null; s.JumpAt = s.RetryAt = s.NoWaySince = s.Threat = s.YieldsTo = s.ShutBy = -1;
     }
 
@@ -569,8 +617,9 @@ public sealed partial class SpaceBattle
     private void EndOrder(SpaceShip s, string why)
     {
         var order = s.Order!;
+        if (order.Until >= 0 && !_ships[order.Until].Gone) { Take(s, GoesIn(order), s.OwnWill); return; } // whom it covered is gone: the attack goes on, or it covers the next one
         DropOrder(s);
-        if (Data.Params.FightsOn && order.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort && s.Behaviour != SpaceBehaviour.Passive)
+        if (Data.Params.FightsOn && (order.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort || order.HuntsOn) && s.Behaviour != SpaceBehaviour.Passive)
         {
             s.FightsOn = true;
             s.Guarded = order.Kind == SpaceOrderKind.Escort ? order.Bearing : null;
@@ -579,8 +628,38 @@ public sealed partial class SpaceBattle
         Landfall(s);
     }
 
+    /// <summary>It is led by a person, and that one is what his side came to destroy. The computer has its own head for that. rule: m7-space-battle §9 (order 158), §31.7, §31.8</summary>
+    private bool CameFor(SpaceShip s, SpaceShip x) => s.Side == Scene.Person && Scene.Task is { } task && task.Side != s.Side && task.Ships.Contains(x.Id);
+
+    /// <summary>What it came for, when that is in sight and it can hurt it now; of several the nearest. rule: m7-space-battle §9 (order 158)</summary>
+    private SpaceShip? Cause(SpaceShip s) => Nearest(s, x => CameFor(s, x) && CanHurt(s, x));
+
     /// <summary>The nearest seen enemy it can hurt now.</summary>
     private SpaceShip? Prey(SpaceShip s) => Nearest(s, x => CanHurt(s, x));
+
+    private const int SoonTicks = 200; // rule: m7-space-battle §9 (order 121)
+
+    /// <summary>
+    /// For a big ship that has fought: of the seen enemies that it can hurt, and has in reach or could have there in twenty seconds, the one whose guns do the most to its side; of two that do the
+    /// same the nearer one. Than: only one that does more than this one. rule: m7-space-battle §9 (order 121), §11.7
+    /// </summary>
+    private SpaceShip? Worst(SpaceShip s, int soon = SoonTicks, Func<SpaceShip, bool>? fits = null, SpaceShip? than = null)
+    {
+        if (s.Class.Small) return null;
+        var own = _ships.Where(x => x.Side == s.Side && !x.Gone).Select(x => x.Fighting).ToList();
+        long most = than == null ? -1 : SpaceDamage.Threat(Data, than.Fighting, own), least = 0;
+        SpaceShip? worst = null;
+        foreach (var x in _ships) // by id
+        {
+            if (x.Side == s.Side || !Seen(s.Side, x) || !InReach(s, x, soon) || fits?.Invoke(x) == false) continue;
+            long threat = SpaceDamage.Threat(Data, x.Fighting, own), d = Gap(s.Class, s.M, x.Class, x.M);
+            if (threat > most || worst != null && threat == most && d < least) (worst, most, least) = (x, threat, d);
+        }
+        return worst;
+    }
+
+    /// <summary>It can hurt that one now, and has it in reach or could have it there in so many ticks at its top speed.</summary>
+    private bool InReach(SpaceShip s, SpaceShip x, int soon) => HurtsFrom(s, x) is > 0 and var reach && Gap(s.Class, s.M, x.Class, x.M) <= reach + Flight.TopSpeed(s.Class, s.EngineHits) / 1000 * soon;
 
     private SpaceShip? Nearest(SpaceShip s, Func<SpaceShip, bool> fits)
     {
@@ -621,7 +700,8 @@ public sealed partial class SpaceBattle
         if (o.Target >= _ships.Length && o.Target < _units.Length) return "squadron"; // CIWS takes squadrons by itself; no ship can hunt or guard one. rule: m7-space-battle §14.5
         if (o.Target < 0 || o.Target >= _ships.Length) return "gone";
         var t = _ships[o.Target];
-        if (o.Kind == SpaceOrderKind.Escort) return t.Gone ? "gone" : t.Side != s.Side ? "enemy" : t.Id == s.Id ? "self" : null;
+        if (o.Until >= _ships.Length || o.Until >= 0 && _ships[o.Until].Side == s.Side) return "friend"; // rule: m7-space-battle §19.6
+        if (o.Kind == SpaceOrderKind.Escort) return t.Gone ? "gone" : t.Side != s.Side ? "enemy" : t.Id == s.Id ? "self" : o.Until >= 0 && !Seen(s.Side, _ships[o.Until]) ? "unseen" : null;
         if (o is { Kind: SpaceOrderKind.Attack, Manner: AttackManner.Hold }) { if (CannotHold(s, t) is { } no) return no; } // rule: m7-space-battle §22.1
         else if (o.Kind == SpaceOrderKind.Attack && !s.Armed) return "guns"; // rule: m7-space-battle §8
         // a ship that is gone without this side having seen it end is just not seen
@@ -662,6 +742,24 @@ public sealed partial class SpaceBattle
         && s.Plan is { } p && (p.Kind != PlanKind.Normal && !p.Bold || p.Anew && s.FoeMet) && p.Arrive - Tick > 2 * SoonerTicks;
 
     /// <summary>
+    /// The same for the last stretch of a list, while the ship is not there yet: when it passes the waypoint before it, it would look for a sooner way than a makeshift one. A preview does that now.
+    /// rule: m7-space-battle §7.5, §17.3
+    /// </summary>
+    private bool WillLinger(SpaceShip s) => s.YieldsTo < 0 && s.Order is { Goes: true } o && s.PlannedTo > s.Leg && s.PlannedTo == o.Points.Length - 1 && HasWay(s)
+        && s.Plan is { } p && p.Kind != PlanKind.Normal && !p.Bold && p.Arrive - LooksAt(s, s.PlannedTo) > 2 * SoonerTicks;
+
+    /// <summary>The tick in which a ship that flies this plan looks for a sooner way to the last waypoint.</summary>
+    private int LooksAt(SpaceShip s, int to)
+    {
+        var p = s.Plan!;
+        int at = Math.Max(_done, p.PassedAt(to - 1));
+        for (int k = Math.Max(0, Math.Max(_done, p.PassedAt(to - 2)) - p.Start); p.Start + k + 1 < at && k < p.Frames.Length; k++) if (Passes(s, to - 1, p.Frames[k].M, p.Start + k + 1)) at = p.Start + k + 1;
+        return (at / LingerTicks + 1) * LingerTicks;
+    }
+
+    private void LookLater(SpaceShip s) => s.Search = _planner.Sooner(Later(s, s.PlannedTo), s.Plan!, s.Plan!.Arrive - SoonerTicks);
+
+    /// <summary>
     /// It clears the way for a friend, but lies there or turns, because a third one was in its own way: that one may have flown on since, and the friend stands behind the two of them.
     /// rule: m7-space-battle §10.8
     /// </summary>
@@ -695,6 +793,20 @@ public sealed partial class SpaceBattle
         };
     }
 
+    /// <summary>To the last waypoint of a list, from where the plan is when the ship looks for a sooner way there.</summary>
+    private PlanRequest Later(SpaceShip s, int to)
+    {
+        var o = s.Order!;
+        var p = s.Plan!;
+        int ahead = Math.Max(LooksAt(s, to), _done) - _done, k = _done + ahead - p.Start - 1;
+        var q = Request(s, o);
+        return q with
+        {
+            From = ahead == 0 ? s.M : p.Frames[k].M, Burners = ahead == 0 ? s.B : p.Burners[k], Tick = _done + ahead, Movers = q.Movers.Select(m => m.Later(ahead)).ToList(),
+            Points = new[] { o.Points[to] }, PlansTo = to, Facing = FacingAt(o, to),
+        };
+    }
+
     /// <summary>At a waypoint where it might have to stop the nose already points to the next one.</summary>
     private static int? FacingAt(SpaceOrder o, int point) => point >= o.Points.Length - 1 ? o.Facing : SpaceMath.Direction(o.Points[point + 1].X - o.Points[point].X, o.Points[point + 1].Y - o.Points[point].Y);
 
@@ -702,7 +814,7 @@ public sealed partial class SpaceBattle
     private void WorkOnward(SpaceShip s, Search w, long steps)
     {
         if (s.Plan != w.On) { s.Search = null; return; }
-        _planner.Renew(w, Onward(s, w.To, w.Rests));
+        _planner.Renew(w, w.Later ? Later(s, w.To) : Onward(s, w.To, w.Rests));
         bool over = _planner.Run(w, steps);
         if (w.Fresh)
         {
@@ -713,6 +825,7 @@ public sealed partial class SpaceBattle
         if (!over) return;
         s.Search = null;
         if (w.Best != null) { if (!s.OnlyShown) _plansByKind[(int)w.Best.Plan.Kind]++; }
+        else if (w.Later) return;
         else if (!w.Rests) LookOnward(s, true);
         else s.OnwardAt = Tick + Data.Params.RetryTicks;
     }
@@ -746,10 +859,10 @@ public sealed partial class SpaceBattle
         bool chases = o.Kind == SpaceOrderKind.Attack && !o.Hunts && behind == null && Closes(s, _ships[o.Target]);
         return new PlanRequest(o == s.Order ? s.Flies : HelmOf(s, o) ?? s.Class, s.EngineHits, s.M, s.B, _done, points)
         {
-            PlansTo = to, Plain = o.Goes, Hint = s.Hint, Lately = Scene.RockCircles.Length > Routes.Crowd ? s.Lately ??= new WaysLately() : null,
+            PlansTo = to, Plain = o.Goes, Hint = s.Hint, Side = o == s.Order ? SideFor(s) : null, Lately = Scene.RockCircles.Length > Routes.Crowd ? s.Lately ??= new WaysLately() : null,
             Facing = FacingAt(o, to) ?? (o == s.Order && to == o.Points.Length - 1 ? s.LiesAs : null), Astern = SternFirst(s, o), Movers = movers, TurnsMeanwhile = o.Turn > 0, KeepsSide = o == s.Order && _done - s.SideAt < KeepsSideTicks,
             Fights = HasJustFired(s), TurnsAtMost = !HasJustFired(s) ? 0 : _done - s.MovedAt >= RestsTicks ? 2 * LongTurnTicks : LongTurnTicks,
-            MaySpin = waited || chases && s.M.Speed * 50 < s.Class.TopSpeed || o.Goes || o.Hunts, Attacks = o.Kind == SpaceOrderKind.Attack, Follows = Follows(s, o), KeepsWay = o.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort && !o.Hunts, WayPercent = WayOf(s, o),
+            MaySpin = waited || chases && s.M.Speed * 50 < s.Class.TopSpeed || o.Goes || o.Hunts, Attacks = o.Kind == SpaceOrderKind.Attack, Follows = !o.Hunts && Follows(s, o), KeepsWay = o.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort && !o.Hunts, WayPercent = WayOf(s, o),
             Threat = o.Kind == SpaceOrderKind.Escort ? ThreatTo(s) : null,
             ToPost = behind != null,
             Stern = o.Kind != SpaceOrderKind.Attack || o.Hunts ? default : WaitsForShield(s, _ships[o.Target], o == s.Order && s.Waiting) ? WaitOf(s, _ships[o.Target]) : behind ?? (chases ? new Post(0, s.Class.LongReachMm, PostKind.Closing) : SternOf(s, _ships[o.Target])),
@@ -888,7 +1001,7 @@ public sealed partial class SpaceBattle
             s.Attack = new AttackState { PassSide = s.Attack.PassSide };
             MakePlan(s, PlanReason.Target);
         }
-        else if (o.Hunts && !Marked(s.Side, o.Target)) EndOrder(s, "lost"); // rule: m7-space-battle §35
+        else if (o.Hunts && !Marked(s.Side, o.Target)) { if (!GoOn(s, o)) EndOrder(s, "lost"); } // rule: m7-space-battle §35.5
         else if (!s.Attack.Lost)
         {
             // behind a rock for a moment: the flight that was laid out goes on as long as it lasts
@@ -1194,7 +1307,7 @@ public sealed partial class SpaceBattle
         if (!HasWay(s) || s.Plan!.Arrive - Tick < RoundOnTicks / 10) return false;
         var seen = AsSeenBy(s, t);
         var then = seen.At(s.Plan.Arrive - Tick);
-        if (SpaceMath.Length(then.Xmm - s.Plan.GoalX, then.Ymm - s.Plan.GoalY) > s.Class.LongReachMm + SpotSlackMm || !Routes.Clear(s.Plan.GoalX, s.Plan.GoalY, then.Xmm, then.Ymm, Scene.RockCircles)) return false;
+        if (SpaceMath.Length(then.Xmm - s.Plan.GoalX, then.Ymm - s.Plan.GoalY) > s.Class.LongReachMm + SpotSlackMm || !Scene.Open(s.Plan.GoalX, s.Plan.GoalY, s.Class.OverStoneMm, then.Xmm, then.Ymm, t.Class.OverStoneMm)) return false;
         s.Attack.Expected = seen; s.Attack.ExpectedFrom = _done;
         return true;
     }
@@ -1220,9 +1333,9 @@ public sealed partial class SpaceBattle
     private void ThinkPress(SpaceShip s, SpaceShip t, long d)
     {
         if (s.Plan == null || s.Plan == s.Waits) s.LookAt = Tick + HoldThinkTicks;
-        else if (!s.Attack.Pressing && !_attacks.CanPress(s.Flies, s.M, t.M) && KeepsSpot(s, t)) return; // it goes round something, for a while also away from its target: where that leads it will be able to fire. rule: m7-space-battle §10.12
+        else if (!s.Attack.Pressing && !_attacks.CanPress(s.Flies, s.M, t.Class, t.M) && KeepsSpot(s, t)) return; // it goes round something, for a while also away from its target: where that leads it will be able to fire. rule: m7-space-battle §10.12
         else if (_planner.GoesAway(s.Flies, s.M, t.M) && Tick - s.Plan.Start > ThinkTicks) { } // the target went another way than expected: no longer away from it
-        else if (s.Attack.Pressing ? !Strayed(s, t, d) && (s.Plan.Rest.Speed == 0 && Data.Params.WayPercent == 0 || !RunsOut(s.Plan, PressOnTicks) && !Lies(s)) : !Strayed(s, t, d) && !_attacks.CanPress(s.Flies, s.M, t.M)) return;
+        else if (s.Attack.Pressing ? !Strayed(s, t, d) && (s.Plan.Rest.Speed == 0 && Data.Params.WayPercent == 0 || !RunsOut(s.Plan, PressOnTicks) && !Lies(s)) : !Strayed(s, t, d) && !_attacks.CanPress(s.Flies, s.M, t.Class, t.M)) return;
         else if (!s.Attack.Pressing)
         {
             // it flies round something: it goes on with that until the straight way is free for a while
@@ -1309,14 +1422,15 @@ public sealed partial class SpaceBattle
 
     /// <summary>
     /// Where an escort flies. With an enemy in sight beside its friend, on the side that was ordered; when that enemy is after the friend's engines, at its stern.
-    /// With none it scouts ahead of the friend's bow. Several spread out to both sides, by id. rule: m7-space-battle §8 (Escort)
+    /// With none it scouts ahead of the friend's bow, but no further than its CIWS covers a friend that has too little of its own. Several spread out to both sides, by id. rule: m7-space-battle §8 (Escort), §14.16
     /// </summary>
     private Post PostOf(SpaceShip s, SpaceOrder order)
     {
         int nth = Nth(s, order);
         if (s.Threat >= 0 && nth == 0 && Hounded(s, _ships[s.Threat], _ships[order.Target])) return Hounder.Guard(s.Class, s.EngineHits, _ships[order.Target].Class, Data.Params);
-        if (s.Threat >= 0) return new Post(order.Bearing, Math.Max(Data.Params.EscortM * 1000L, Data.Params.ClearMm(s.Class, _ships[order.Target].Class) + Hounder.GuardSpareMm));
-        return new Post((nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * Data.Params.EscortSpreadDegrees * SpaceMath.Degree, Data.Params.EscortAheadM * 1000L);
+        bool covers = s.Class.CiwsReachMm > 0 && Lacks(_ships[order.Target]);
+        if (s.Threat >= 0) return new Post(order.Bearing, Math.Max((covers ? Data.Params.EscortCoverM : Data.Params.EscortM) * 1000L, Data.Params.ClearMm(s.Class, _ships[order.Target].Class) + Hounder.GuardSpareMm));
+        return new Post((nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * Data.Params.EscortSpreadDegrees * SpaceMath.Degree, (covers ? Data.Params.EscortCoverM : Data.Params.EscortAheadM) * 1000L);
     }
 
     /// <summary>How many escorts of the same friend come before it, by id: the first one guards the stern.</summary>
@@ -1506,7 +1620,8 @@ public sealed partial class SpaceBattle
 
     /// <summary>An escort lays its way out beside its friend's: when both get their orders together, the friend's way is worked out first. rule: m7-space-battle §8 (Escort)</summary>
     private bool WaitsForFriend(SpaceShip s, Search w) => _done - w.Since < FriendTicks && (s.Order is { Kind: SpaceOrderKind.Escort } o && _ships[o.Target].Search is { Why: PlanReason.Order }
-        || s.Order is { Turn: > 0 } && _ships.Any(f => !f.Gone && Turns(f.Order, s.Order) < 0 && f.Search is { Why: PlanReason.Order, Best: null }));
+        || s.Order is { Turn: > 0 } && _ships.Any(f => !f.Gone && Turns(f.Order, s.Order) < 0 && f.Search is { Why: PlanReason.Order, Best: null })
+        || w.Why == PlanReason.Order && FirstOf(s) is { Ship.Search: { Why: PlanReason.Order, Best: null } });
 
     private void Work(SpaceShip s, Search w, long steps)
     {
@@ -1557,7 +1672,7 @@ public sealed partial class SpaceBattle
         {
             if (!s.OnlyShown) _plansByKind[(int)w.Best.Plan.Kind]++;
             // it presses on, but a rock beside it holds it back: that is no way either. rule: m7-space-battle §10.6
-            if (w.Attack.Pressing && w.Target != null && !_attacks.CanPress(s.Flies, s.M, w.Target.At(0))) { if (s.NoWaySince < 0) s.NoWaySince = Tick; }
+            if (w.Attack.Pressing && w.Target != null && !_attacks.CanPress(s.Flies, s.M, w.Target.Class, w.Target.At(0))) { if (s.NoWaySince < 0) s.NoWaySince = Tick; }
             else s.NoWaySince = -1;
         }
         else if (w.Kept && HasWay(s)) { s.Attack.Expected = w.Target; s.Attack.ExpectedFrom = _done; s.NoWaySince = -1; } // it goes on as it is. rule: m7-space-battle §10.12
@@ -1620,7 +1735,7 @@ public sealed partial class SpaceBattle
     private const int OnTicks = 50;
     private bool HasJustFired(SpaceShip s) => s.Guns.Any(g => g.LastFired >= 0 && _done - g.LastFired < OnItsWayTicks);
     private const int OnItsWayTicks = 300; // it has not fired for so long: it is on its way to its target
-    // in the thick of a fight a ship takes no way to its target that keeps it turning for longer in all; twice that when it has lain still (slower than a twentieth of its top speed) for ten seconds. rule: m7-space-battle §10.12
+    // in the thick of a fight a ship takes no way to its target, or out of a friend's way, that keeps it turning for longer in all; twice that when it has lain still (slower than a twentieth of its top speed) for ten seconds. rule: m7-space-battle §10.12
     private const int LongTurnTicks = 600, CrawlOf = 20, RestsTicks = 100;
     private const int AgainTicks = 5;
     private const int BoldTicks = 100;
@@ -1778,14 +1893,14 @@ public sealed partial class SpaceBattle
         long v = m.Speed, slide = v == 0 ? 0 : Flight.Slide(c, v), x = m.Xmm, y = m.Ymm;
         long ex = v == 0 ? x : x + m.VX * slide / v, ey = v == 0 ? y : y + m.VY * slide / v;
         if (SpaceMath.Length(x, y) > scene.RadiusMm || SpaceMath.Length(ex, ey) > scene.RadiusMm) return false;
-        foreach (var r in scene.RockCircles) if (Routes.Near(x, y, ex, ey, r.X, r.Y) < r.R + c.RockRoomMm) return false;
+        foreach (var r in scene.InTheWay(c)) if (Routes.Near(x, y, ex, ey, r.X, r.Y) < r.R + c.RockRoomMm) return false;
         return true;
     }
 
     private bool Inside(SpaceClass c, in Motion m)
     {
         if (SpaceMath.Length(m.Xmm, m.Ymm) > Scene.RadiusMm) return false;
-        foreach (var r in Scene.RockCircles) if (SpaceMath.Length(m.Xmm - r.X, m.Ymm - r.Y) < r.R + c.RockRoomMm) return false;
+        foreach (var r in Scene.InTheWay(c)) if (SpaceMath.Length(m.Xmm - r.X, m.Ymm - r.Y) < r.R + c.RockRoomMm) return false;
         return true;
     }
 

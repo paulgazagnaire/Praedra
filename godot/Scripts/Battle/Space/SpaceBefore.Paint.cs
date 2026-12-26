@@ -112,7 +112,7 @@ public partial class SpaceBefore
         Centred(map.Title, Mid, 8, White, 48); var stuck = Stuck; if (stuck.Length == 0) Centred(place.Words == "" ? SpaceMap.Of(map.Id).Words : place.Words, Mid, 62, Look.Text); else Centred($"The {string.Join(" and the ", stuck)} {(stuck.Length == 1 ? "is" : "are")} too long for the lanes in here.", Mid, 62, Ui.Warn); Above();
         float aside = Math.Max(184, _places.Max(p => Wide(p.Title, 48)) / 2 + 24); /* the same for all places: the next click hits the arrow again */ foreach (var (name, x, pic, step) in new[] { ("before", MathF.Round(Mid - aside - 16), _left, -1), ("next", MathF.Round(Mid + aside), _right, 1) }) { DrawTextureRect(pic, new Rect2(x, 26, 16, 28), false, Over(name) ? White : Look.Text); Take(name, new Rect2(x - 22, 10, 60, 60), () => Place(step)); }
         
-        SpaceChart.Marks(this, Here, ChartMid, size);
+        SpaceChart.Marks(this, Here, ChartMid, size, _fights.FirstOrDefault(f => f.Id == _now.Fight) is { } fight ? Rules.SpaceTask.Prize(fight.Task, Here) : null);
         int row1 = Math.Max(6, (_places.Length + 1) / 2); for (int i = 0; i < _places.Length; i++)
         {
             int down = i / row1, many = Math.Min(row1, _places.Length - down * row1); var box = new Rect2(MathF.Round(Mid - many * TinyStep / 2) + i % row1 * TinyStep, TinyTop + down * TinyStep, TinyStep, TinyStep); string name = $"place {_places[i].Id}", id = _places[i].Id; bool on = i == which, over = Over(name);
@@ -168,7 +168,7 @@ public partial class SpaceBefore
 
     void Enemy(float y)
     {
-        float left = Size.X - Edge - RightWide; int mine = _now.Mine.Worth(_data), theirs = _now.Theirs.Worth(_data); Push("fair", "Another fair enemy", new Rect2(left, y, 156, 30), false, Fair); if (mine == 0 || theirs == 0) return; var (words, warn) = Odds(mine, theirs); if (_now.Watch) (words, warn) = (!words.Contains("stronger") && !words.Contains("strong") ? words : $"The {((theirs > mine) == (_now.Side == 0) ? "Collective" : "Hand")} is stronger.", false); if (Bites(_now) is { } none) (words, warn) = none; Put(words, Math.Min(left + 170, left + RightWide - Wide(words)), y + 5, warn ? Ui.Warn : Look.Muted);
+        float left = Size.X - Edge - RightWide; int mine = Strength(_now.Side), theirs = Strength(1 - _now.Side); Push("fair", "Another fair enemy", new Rect2(left, y, 156, 30), false, Fair); if (mine == 0 || theirs == 0) return; var (words, warn) = Odds(mine, theirs); if (_now.Watch) (words, warn) = (!words.Contains("stronger") && !words.Contains("strong") ? words : $"The {((theirs > mine) == (_now.Side == 0) ? "Collective" : "Hand")} is stronger.", false); if (Bites(_now) is { } none) (words, warn) = none; Put(words, Math.Min(left + 170, left + RightWide - Wide(words)), y + 5, warn ? Ui.Warn : Look.Muted);
     }
     (SpaceChoice Of, (string, bool)? Says) _bites;
     /// <summary>Somebody here has nothing that breaks a shield: then it is no question of who is stronger (QA-215). Null: everybody can hurt somebody. Worked out once for each choice.</summary>

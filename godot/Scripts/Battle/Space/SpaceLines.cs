@@ -15,7 +15,7 @@ public partial class SpaceLines : Node3D
     /// <summary>A word on its circle. at: where on the circle, in radians from the camera's side, to the right positive. fade 0 to 1.</summary>
     sealed class Title { public MeshInstance3D Node; public Node3D Ship; public ShaderMaterial Mat; public float R, Round, High, Wide, Best, At = float.NaN, Next, Fade = 1, Grow = 1, Aside, Room; public bool Near; public readonly Vector2[] Spots = new Vector2[7]; }
     /// <summary>A hull as the names see it: middle, way, half length and half width on the field, with room for its height as seen from the camera.</summary>
-    readonly record struct Body(Vector2 At, Vector2 Way, float Long, float Wide, float Ring, Node3D Ship);
+    readonly record struct Body(Vector2 At, Vector2 Way, float Long, float Wide, float Ring, Node3D Ship, float Half, float Beam, float Rise); // Half, Beam: without that room; Rise: how far its height reaches along the view
 
     /// <summary>The ring round a ship: four broken quarters, one for each side of the hull; for a big ship a thick piece shows the side that fires.</summary>
     public void Ship(Node3D ship, string name, bool you, float radius, float strength, bool thick)
@@ -73,6 +73,7 @@ public partial class SpaceLines : Node3D
     }
 
     /// <summary>A word in the game's own letters as a picture with smaller copies of itself, so that it stays clean when it is small on the screen.</summary>
+    const int Dot = 4; /* a dot of the letters in that picture. The slant of the font's own N is three dots high: small and bent it is an H, and the Snare was called Share (the Admiral, 26 December, 13:15) */ static readonly string[] Slanted = ["##...##", "###..##", "###..##", "####.##", "##.#.##", "##.####", "##..###", "##..###", "##...##"];
     static ImageTexture Letters(string text)
     {
         const int Px = 64, High = 80; var size = new Vector2I(Px, 0); var im = Image.CreateEmpty(Px * text.Length + 16, High, false, Image.Format.Rgba8); float at = 4;
@@ -81,6 +82,7 @@ public partial class SpaceLines : Node3D
             float up = f.GetAscent(Px), down = f.GetDescent(Px), line = High / 2f + (up - down) / 2;
             foreach (char ch in text)
             {
+                if (ch == 'N') { for (int y = 0; y < Slanted.Length; y++) for (int x = 0; x < Slanted[y].Length; x++) if (Slanted[y][x] == '#') im.FillRect(new Rect2I((int)at + (x + 1) * Dot, (int)line + (y - Slanted.Length) * Dot, Dot, Dot), Colors.White); at += (Slanted[0].Length + 2) * Dot; continue; }
                 int g = f.GetGlyphIndex(Px, ch, 0); f.RenderGlyph(0, size, g); int page = f.GetGlyphTextureIdx(0, size, g);
                 if (page >= 0) { var sheet = f.GetTextureImage(0, size, page); var rect = f.GetGlyphUVRect(0, size, g); var o = f.GetGlyphOffset(0, size, g); sheet.Convert(Image.Format.Rgba8); im.BlendRect(sheet, new Rect2I((Vector2I)rect.Position, (Vector2I)rect.Size), new Vector2I((int)(at + o.X), (int)(line + o.Y))); }
                 at += f.GetCharSize(ch, Px).X;
@@ -104,7 +106,7 @@ public partial class SpaceLines : Node3D
         foreach (var s in all)
         {
             if (!s.Node.Visible) continue; var f = s.Forward; var way = new Vector2(f.X, f.Z).Normalized(); float big = s.Flight?.Scale ?? 1, rise = s.Kind.Size.Y * big * 0.5f / Mathf.Tan(Mathf.DegToRad(SpaceLook.Slant)), along = Math.Abs(way.Dot(from));
-            _bodies.Add(new Body(Flat(s.Node), way, s.Long * 0.5f + rise * along, s.Kind.Size.X * big * 0.5f + rise, SpaceScene.SideRing(s), s.Node));
+            _bodies.Add(new Body(Flat(s.Node), way, s.Long * 0.5f + rise * along, s.Kind.Size.X * big * 0.5f + rise, SpaceScene.SideRing(s), s.Node, s.Long * 0.5f, s.Kind.Size.X * big * 0.5f, rise));
         }
         _laid.Clear(); if (first != null) foreach (var w in first._words) if (w.Node.Visible) _laid.Add(w);
         foreach (var w in _words)
@@ -164,16 +166,28 @@ public partial class SpaceLines : Node3D
     /// <summary>Whether a name could lie there with this much room (metres) to every hull and every name laid out before it. crowded: how much of it would lie inside another ship's ring.</summary>
     const float Deck = 0.6f; // a name over the deck of a friend its ship is just passing over: only when there is no place beside the hulls, but better than none
     static bool Above(Title w, Body b) => w.Ship.Position.Y > b.Ship.Position.Y + 40;
+    /// <summary>From a point of the field to a hull as it looks in the picture: what lies along the view is foreshortened there. In metres across the picture; nothing: over it.</summary>
+    static float Beside(Body b, Vector2 p, float yaw)
+    {
+        var right = new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw)); var near = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw)) * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)); Vector2 Seen(Vector2 v) => new(v.Dot(right), v.Dot(near)); var l = Seen(b.Way * b.Half); var w = Seen(b.Way.Orthogonal() * b.Beam); float least = 1e9f; Span<Vector2> c = [l + w, l - w, -l - w, -l + w];
+        for (int k = -2; k <= 2; k++) // its deck, its keel and what lies between them
+        {
+            var e = p - b.At + new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw)) * (b.Rise * k / 2f); if (Math.Abs(e.Dot(b.Way)) < b.Half && Math.Abs(e.Cross(b.Way)) < b.Beam) return 0; var at = Seen(e); for (int i = 0; i < 4; i++) { var a = c[i]; var side = c[(i + 1) % 4] - a; least = Math.Min(least, (a + side * Math.Clamp((at - a).Dot(side) / Math.Max(1e-3f, side.LengthSquared()), 0, 1)).DistanceTo(at)); }
+        }
+        return least;
+    }
     bool Free(Title w, float at, float yaw, float room, out float crowded)
     {
         crowded = 0; float high = w.High * w.Grow, r = w.R + (w.Grow - 1) * w.High * 0.5f, half = high * 0.36f, wide = w.Wide * w.Grow * 0.5f; var o = Flat(w.Ship);
+        Body? own = null; foreach (var b in _bodies) if (b.Ship == w.Ship) own = b; float gap = own is { } me ? r - me.Ring : 0, mine = own is { } hull && hull.Ring > 0 ? Beside(hull, o + new Vector2(Mathf.Sin(yaw + at), Mathf.Cos(yaw + at)) * r, yaw) : -1;
         for (int i = 0; i < 7; i++)
         {
             float a = yaw + at + (i / 3f - 1) * (wide - half) / r; var p = w.Spots[i] = o + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * r;
             foreach (var b in _bodies)
             {
                 var e = p - b.At; float x = Math.Max(0, Math.Abs(e.Dot(b.Way)) - b.Long), y = Math.Max(0, Math.Abs(e.Cross(b.Way)) - b.Wide), far = half + room; if (x * x + y * y < far * far) { if (!Above(w, b)) return false; crowded += Deck; }
-                if (b.Ship != w.Ship && e.LengthSquared() < b.Ring * b.Ring) crowded += Crowds;
+                if (b.Ship == w.Ship) continue; float off = e.Length() - b.Ring; if (off < 0) crowded += Crowds; else if (off < gap * 2 && mine >= 0) crowded += Crowds * 0.6f; // just outside another ship's ring it reads as the name of that one
+                if (i == 3 && mine >= 0 && off < mine * 2 && Beside(b, p, yaw) < mine * (room > 0 ? 1.15f : 1) && Beside(b, own.Value.At, yaw) > 0) return false; // two hulls over one another have no side of their own. Never nearer to another ship than to its own, rather no name at all (the Admiral, 26 December, 14:08)
             }
             foreach (var n in _laid) { if (n == w) continue; float far = half + n.High * n.Grow * 0.36f + room; foreach (var q in n.Spots) if ((p - q).LengthSquared() < far * far) return false; }
         }

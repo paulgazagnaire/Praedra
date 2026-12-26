@@ -2,6 +2,7 @@ scene,kind,id,name,x_m,y_m,radius_m,heading_deg,source
 graveyard,field,0,,0,0,7500,,"72-space-itself.md B"
 graveyard,side,0,,0,-5500,,0,"73-twelve-maps.md A"
 graveyard,side,1,,0,5500,,180,"73-twelve-maps.md A"
+graveyard,mark,0,Roll Call,1100,300,2200,,"order 153: the big wreck in the middle"
 graveyard,rock,0,large,738,-15,82,,"drawn: Graveyard.cs, cut at the height of the ships, circles fitted within 105 m"
 graveyard,rock,0,large,975,306,208,,"drawn: Graveyard.cs, cut at the height of the ships, circles fitted within 105 m"
 graveyard,rock,0,large,961,208,197,,"drawn: Graveyard.cs, cut at the height of the ships, circles fitted within 105 m"

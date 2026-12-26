@@ -20,17 +20,20 @@ public static class SpaceDamage
     /// <summary>Shells that are left after weapon hits. rule: m7-space-battle §11.6</summary>
     public static int ShellsLeft(int shells, int weaponHits) => weaponHits >= Broken ? 0 : shells * (Broken - weaponHits) / Broken;
 
+    /// <summary>The plates of the biggest ship turn some of these shells away: heavy and pulse, never a torpedo. rule: m7-space-battle §12.11</summary>
+    public static bool CanGlance(SpaceWeapon w, SpaceClass target) => target.GlancePercent > 0 && w.Gun is (GunKind.Heavy or GunKind.Pulse);
+
     /// <summary>Hull in thousandths of the full hull.</summary>
     public static long HullRatio(long hull, SpaceClass c) => c.HullMilli <= 0 ? 0 : Math.Max(0, hull) * Milli.One / c.HullMilli;
 
     /// <summary>
     /// What one shell does to the layer it meets first, before the hull ratio; 0 when it cannot hurt: CIWS on a shield or on armour, or no more than the deflection.
-    /// At the bare engines of an armoured ship CIWS does its damage to them. rule: m7-space-battle §12.6, §12.10
+    /// At the bare engines of an armoured ship CIWS does its damage to them. What glances off an Edict is counted in, unless it comes from behind. rule: m7-space-battle §12.6, §12.10, §12.11
     /// </summary>
     public static long Worth(SpaceWeapon w, long shotMilli, SpaceClass target, bool shieldUp, bool atEngines = false)
     {
         if (target.Fighter != null) return shotMilli * w.VsFighter / Milli.One;
-        if (!shieldUp) return w.Light && target.Armoured && !atEngines ? 0 : shotMilli * w.Vs(target) / Milli.One;
+        if (!shieldUp) return w.Light && target.Armoured && !atEngines ? 0 : shotMilli * w.Vs(target) / Milli.One * (CanGlance(w, target) && !atEngines ? 100 - target.GlancePercent : 100) / 100;
         if (w.Light) return 0;
         long x = shotMilli * w.VsShield / Milli.One;
         return x <= target.DeflectionMilli ? 0 : x;
@@ -65,7 +68,14 @@ public static class SpaceDamage
     /// <summary>What comes back in a second. rule: m7-space-battle §12.7</summary>
     public static long Regain(SpaceClass c, long hull, int generatorHits) => c.RegenMilli * HullRatio(hull, c) / Milli.One * (Broken - Math.Min(generatorHits, Broken)) / Broken;
 
-    /// <summary>Damage a second of one side against a target, hit chance counted; only guns that reach at least <paramref name="reachMm"/>.</summary>
+    /// <summary>What the dial for all damage leaves of it: whoever reckons how long a ship lasts reckons with this. With shells that hurt nobody (0, tests) everybody reckons as if they did. rule: m7-space-battle §12.6</summary>
+    public static long Dialled(SpaceData data, long milli, GunKind gun = GunKind.Heavy) => Percent(data.Params, gun) is > 0 and var percent ? milli * percent / 100 : milli;
+
+    /// <summary>The dial for what this kind of gun does: a squadron strikes once and flies home, so its torpedoes have one of their own, and so have its guns at another squadron, for a dogfight is over in half a minute. Where nobody hurts anybody (0, tests) they do not either. rule: m7-space-battle §12.6</summary>
+    public static int Percent(SpaceParams p, GunKind gun, bool atSquadron = false) =>
+        p.DamagePercent == 0 ? 0 : gun == GunKind.Torpedo ? p.TorpedoPercent : gun == GunKind.Cannon && atSquadron ? p.DogfightPercent : p.DamagePercent;
+
+    /// <summary>Damage a second of one side against a target, hit chance and the dial counted; only guns that reach at least <paramref name="reachMm"/>.</summary>
     public static long PerSecond(SpaceData data, in Fighting by, GunArc arc, in Fighting target, long reachMm = 0, bool atEngines = false)
     {
         long sum = 0;
@@ -77,7 +87,7 @@ public static class SpaceDamage
             if (v <= 0) continue;
             sum += ShellsLeft(b.Shells, by.WeaponHits) * Math.Max(1, v * w.HitMilli[(int)target.Class.Size] / Milli.One * 10 / b.ReloadTicks);
         }
-        return sum;
+        return Dialled(data, sum);
     }
 
     /// <summary>How dangerous a ship is to these: the mean, by cost, of what its best side does to each, its engines counted. rule: m7-space-battle §11.7 (Today)</summary>

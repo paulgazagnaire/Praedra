@@ -42,21 +42,22 @@ public partial class Main
         // The side, traps and screens sections were written for the sector map and check the sector window, strikes and menu.
         // Sectors stay a live mode (every save made before #515 plays on them), so those sections pin zones off;
         // PlaytestZones covers the zones map and the start screen's default (on since #515, QA-145).
-        GameBoot.InfluenceZonesOn = false;
-        foreach (var side in new[] { Side.Collective, Side.Hand })
+        bool all = !_args.Contains("--battles"); // --playtest --battles: only the battles of the campaign
+        GameBoot.InfluenceZonesOn = all ? false : null;
+        if (all) foreach (var side in new[] { Side.Collective, Side.Hand })
         {
             ForgetSaves();
             try { PlaytestSide(side); }
             catch (Exception e) { _fails++; GD.PrintErr($"PLAYTEST CRASH ({side}): {e}"); }
         }
         ForgetSaves();
-        try { PlaytestTrapsAndWaypoints(); }
+        try { if (all) PlaytestTrapsAndWaypoints(); }
         catch (Exception e) { _fails++; GD.PrintErr($"PLAYTEST CRASH (traps): {e}"); }
         ForgetSaves();
-        try { PlaytestScreens(); }
+        try { if (all) PlaytestScreens(); }
         catch (Exception e) { _fails++; GD.PrintErr($"PLAYTEST CRASH (screens): {e}"); }
         ForgetSaves();
-        try { PlaytestZones(); }
+        try { if (all) PlaytestZones(); }
         catch (Exception e) { _fails++; GD.PrintErr($"PLAYTEST CRASH (zones): {e}"); }
         finally { GameBoot.InfluenceZonesOn = null; }
         ForgetSaves();

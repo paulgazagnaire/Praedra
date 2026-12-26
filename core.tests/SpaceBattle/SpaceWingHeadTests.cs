@@ -9,7 +9,8 @@ namespace Praedra.Core.Tests.SpaceBattle;
 public class SpaceWingHeadTests
 {
     private const long Km = 1_000_000;
-    private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"));
+    // the head sends the bombers itself only when they do not wait on their deck; with the deck the battle does it: SpaceDeckTests. rule: m7-space-battle §14.17 (the switch at 100)
+    private static readonly SpaceData Real = SpaceFights.With(p => p with { BombersStartPercent = 100 });
     private static readonly SpaceGround Shallows = SpaceGround.Load(Path.Combine(TestData.RepoRoot, "data", "design"), "shallows");
 
     /// <summary>What the Hand sees with a Mandate and an escort carrier 3 km beside it, and an enemy so far north of the Mandate with so much of its shield.</summary>

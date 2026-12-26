@@ -25,6 +25,8 @@ public sealed partial class SpaceWar
     /// <summary>By ship: its wounds in the order they came; the moment its hull fell below two thirds, below one third, below a quarter and below a sixth; how it dies.</summary>
     readonly (int Had, float Open, List<(Vector3 At, float Open)> Holes)[] _holes;
     public readonly List<Wound>[] Wounds; public readonly float[] Hurt, Broken, Leaking, Worse, Lost; public readonly Vector3[][] Fires; public readonly Death[] Dies;
+    /// <summary>Which of its four fires is the great one, where most of its hull was shot away until it broke, and the place on the deck above it where it comes out.</summary>
+    public readonly (int Of, Vector3 Deck)[] Great;
     /// <summary>By ship: when the Hand began to see it and when it lost it.</summary>
     public readonly List<(float From, float To)>[] Sight;
     /// <summary>One swing of a turret: when it begins, how long it takes, the way it points then (on the field; zero = back to where it rests) and when it fires (check G1).</summary>
@@ -52,7 +54,7 @@ public sealed partial class SpaceWar
 
     public SpaceWar(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds, SpaceScars stones = null)
     {
-        _stones = stones; _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Units; _many = log.Ships.Length; _gas = log.Gas.SelectMany(g => g).ToArray(); int n = kinds.Length; _holes = new (int, float, List<(Vector3, float)>)[n]; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Leaking = new float[n]; Worse = new float[n]; _worse = new bool[n]; _leaks = new List<Leak>[n]; _leaked = new int[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
+        _stones = stones; _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Units; _many = log.Ships.Length; _gas = log.Gas.SelectMany(g => g).ToArray(); int n = kinds.Length; _holes = new (int, float, List<(Vector3, float)>)[n]; _burntAt = new (int, float, List<(Vector3, float, float)>)[n]; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Leaking = new float[n]; Worse = new float[n]; _worse = new bool[n]; _leaks = new List<Leak>[n]; _leaked = new int[n]; Lost = new float[n]; Fires = new Vector3[n][]; Great = new (int, Vector3)[n]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
         _guns = Enumerable.Range(0, n).Select(i => Guns(log.Units[i], kinds[i])).ToArray(); _swings = kinds.Select(k => k.Turrets.Select(_ => new List<Swing>()).ToArray()).ToArray();
         foreach (var s in log.Shots.Concat(log.WingShots.Where(s => !Craft(s.From))).OrderBy(s => s.Fired)) { Turns.Add(Make(s)); Tear(Turns[^1]); } Wings(log);
         foreach (var turn in Turns) Swings(turn);
@@ -89,7 +91,7 @@ public sealed partial class SpaceWar
     void Tear(Turn turn)
     {
         var s = turn.Shot; if (Craft(s.At) || s.Gun != SpaceLog.Gun.Heavy || s.End != SpaceLog.End.Hull) return;
-        for (int k = 0; k < turn.Rounds.Length; k++) if (s.Shells[k].Hit) Wounds[s.At].Add(new Wound(s.Lands, turn.Rounds[k].Local, SpaceScene.BurstWide(_k[s.At].Length) * SpaceScene.BurstOf(turn.Size)));
+        for (int k = 0; k < turn.Rounds.Length; k++) if (s.Shells[k].Hit && !s.Glances(k)) Wounds[s.At].Add(new Wound(s.Lands, turn.Rounds[k].Local, SpaceScene.BurstWide(_k[s.At].Length) * SpaceScene.BurstOf(turn.Size)));
     }
 
     /// <summary>before: the same turn as it was laid out a tick ago. The spot on the hull stays: to find it costs far more than all the rest.</summary>
@@ -112,9 +114,17 @@ public sealed partial class SpaceWar
                 else { float half = Body(s.At).Z * 0.5f, off = q.Miss != 0 ? q.Miss : (H(seed, k) < 0.5f ? -1 : 1) * 90; to = foe * new Vector3(0, 0, off > 0 ? -half - off : half - off); }
                 rounds[k] = Ends(new Round(from, to, local, s.Fired, s.Lands, told ? s.Lands : s.Lands + FliesOn, strikes, seed + k * 7, told && !strikes && s.Gun == SpaceLog.Gun.Heavy && _gas.Any(g => g.At.DistanceTo(new Vector2(to.X, to.Z)) < g.R)), s, seen ? gun.Size : 1);
             }
+            for (int k = 0; k < rounds.Length; k++) if (rounds[k].Strikes && s.Glances(k)) rounds[k] = rounds[k] with { Off = Thrown(foe.Basis, rounds[k]) };
             until = Math.Max(s.Lands + (s.Gun == SpaceLog.Gun.Heavy ? 6.5f : 3), rounds.Max(r => s.End == SpaceLog.End.Rock || r.Stone >= 0 ? r.Ends + RockLasts : 0));
         }
         _longest = Math.Max(_longest, until - s.Fired); return new Turn(s, muzzle, aim, rounds, until) { Stream = stream, Size = seen ? gun.Size : 1 };
+    }
+
+    /// <summary>The way a heavy shell flies on that the plates of an Edict throw off (order 112): away from the side it struck, flatter than it came, and upwards, so that one sees it leave the hull from above too.</summary>
+    static Vector3 Thrown(Basis hull, Round r)
+    {
+        var d = (hull.Inverse() * (r.To - r.From)).Normalized(); bool flank = Math.Abs(d.X) > 0.4f * Math.Abs(d.Z); float away = 0.45f + 0.5f * H(r.Seed, 41), up = 0.20f + 0.35f * H(r.Seed, 42), slides = (flank ? d.Z : d.X) + (H(r.Seed, 43) < 0.5f ? -1 : 1) * (0.4f + 0.8f * H(r.Seed, 45));
+        return hull * (flank ? new Vector3(-MathF.Sign(d.X) * away, up, slides) : new Vector3(slides, up, -MathF.Sign(d.Z) * away)).Normalized();
     }
 
     /// <summary>Where a heavy shell comes to its end on the stone that is drawn (order 142): one that misses flies on until a great rock stands in its way, and one that the rules let end at a rock's circle ends on the rock itself.
@@ -197,6 +207,26 @@ public sealed partial class SpaceWar
         _holes[i] = (had, open, holes); return holes;
     }
 
+    readonly (int Had, float Left, List<(Vector3 At, float Lost, float Wide)> Fields)[] _burntAt;
+    /// <summary>Where a ship is burnt until now (Admiral 2026-12-26: between hurt and dying): at most five fields of soot, each with the part of the hull that was shot away there. Every shell that tears into the hull blackens the field nearest to it, or begins a new one a good way from the others. So a ship shows from its first wound on where it is hit and how badly, long before the plates go, and nothing it has suffered ever heals. Wide: how far its soot reaches, as a part of the ship's length. The first places take the room, and all of them together never cover the ship while it lives: an Ark that was hit all along its side was black from bow to stern with two thirds of its hull left, like a wreck.</summary>
+    public List<(Vector3 At, float Lost, float Wide)> Burnt(int i, float t)
+    {
+        var all = Wounds[i]; var (had, left, fields) = _burntAt[i]; if (fields == null || had > 0 && all[had - 1].At > t) { had = 0; left = 1; fields = new(); }
+        var k = _k[i]; float near = k.Length * 0.17f, dead = _f[i].Dead - 0.01f;
+        while (had < all.Count && all[had].At <= t)
+        {
+            int to = had; while (to < all.Count && all[to].At <= t && all[to].At < all[had].At + 0.1f) to++; // one salvo lands together: what the hull lost is shared among its shells
+            float hull = Math.Clamp(_f[i].Hull(Math.Min(all[had].At + 0.15f, dead)), 0, 1), each = Math.Max(0, left - hull) / (to - had); left = hull;
+            for (; had < to; had++)
+            {
+                if (each <= 0) continue; var q = all[had].Local; int at = -1; for (int n = 0; n < fields.Count; n++) if (at < 0 || fields[n].At.DistanceTo(q) < fields[at].At.DistanceTo(q)) at = n;
+                if (at < 0 || fields.Count < 5 && fields[at].At.DistanceTo(q) > near) { at = fields.Count; fields.Add((q, each, 0)); } else { var (mid, lost, wide) = fields[at]; fields[at] = (mid.Lerp(q, Math.Min(0.5f, each / (lost + each)) * (fields[at].At.DistanceTo(q) > near ? 0 : 1)), lost + each, wide); }
+                var f = fields[at]; float room = 0.15f + 0.225f * (1 - left) - fields.Sum(o => o.Wide), wish = Math.Min(0.17f, 0.36f * MathF.Sqrt(f.Lost)); fields[at] = (f.At, f.Lost, Math.Max(f.Wide, Math.Min(wish, Math.Max(f.Wide + Math.Max(0, room), 0.035f)))); // a thirtieth of the hull shot away here: black, and as wide as a twentieth of the ship each way
+            }
+        }
+        _burntAt[i] = (had, left, fields); return fields;
+    }
+
     /// <summary>Seconds since a shell last tore into this ship.</summary>
     public float Quiet(int i, float t) { float last = float.NegativeInfinity; var w = Wounds[i]; for (int k = w.Count - 1; k >= 0 && k >= w.Count - 40; k--) if (w[k].At <= t) last = Math.Max(last, w[k].At); return t - last; }
 
@@ -213,6 +243,13 @@ public sealed partial class SpaceWar
         else
         {
             var second = later.Count > 0 ? later[^1].Local : k.Strike(first.Z > 0 ? first.Z - k.Length * 0.35f : first.Z + k.Length * 0.35f, first.X > 0 ? Vector3.Left : Vector3.Right);
+            // where most of the hull was shot away so far it burns worst: a field of soot tells where that is, the shell next to its middle a spot that lies on the hull
+            Vector3 deck(Vector3 p) => k.Above(p.X * 0.55f, Math.Clamp(p.Z, -k.Length * 0.40f, k.Length * 0.40f)); if (breaks) Great[i] = (0, deck(first));
+            if (breaks && Burnt(i, Broken[i] + 0.05f) is { Count: > 0 } fields)
+            {
+                var worst = fields.MaxBy(b => b.Lost).At; var until = Wounds[i].Where(w => w.At <= Broken[i] + 0.05f).ToList(); var at = until.MinBy(w => w.Local.DistanceTo(worst)).Local; bool apart = Math.Abs(at.Z - first.Z) > k.Length * 0.18f; if (apart) second = at; else at = first;
+                Great[i] = (apart ? 1 : 0, deck(at));
+            }
             // two more places at the very end: the middles of the two longest stretches that do not burn yet
             float[] ends = [-k.Length * 0.46f, Math.Min(first.Z, second.Z), Math.Max(first.Z, second.Z), k.Length * 0.46f]; var free = Enumerable.Range(0, 3).OrderByDescending(q => ends[q + 1] - ends[q]).Take(2).Select(q => (ends[q] + ends[q + 1]) / 2).ToArray();
             Fires[i] = [first, second, k.Strike(free[0], first.X > 0 ? Vector3.Left : Vector3.Right), k.Strike(free[1], first.X > 0 ? Vector3.Right : Vector3.Left)];

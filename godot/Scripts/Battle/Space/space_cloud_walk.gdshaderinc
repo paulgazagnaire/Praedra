@@ -22,6 +22,8 @@ uniform vec4 flash = vec4(0.0); // where and how bright
 uniform float sky = 0.0; // over 0: the block's b says how much of the sky a spot sees, and its shaded side goes by that so far
 uniform float threads = 0.0;    // 1: its nearest detail is threads, not billows
 uniform float thick = 1.35;     // how much a unit of it hides
+uniform float rough = 0.0;      // 1: longer steps (SpaceClouds.Simpler)
+uniform float thin = -0.15;     // what is thinner than this never shows, whatever the nearest detail adds (SpaceClouds.Thin)
 uniform vec4 ships[24];         // every ship the player sees: where (units), and how far from its middle the cloud is thin
 uniform int ship_count = 0;
 uniform vec4 holes[6];          // what a dying ship tears open in this cloud: where, how far round (units)
@@ -49,7 +51,7 @@ float furrow(vec2 p) { vec2 u = p / field_span + 0.5; return textureLod(field_ma
 // Its light and how much it hides of what lies behind it, from t0 to t1 along the line of sight.
 vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 	float jitter = fract(52.9829189 * fract(dot(floor(point), vec2(0.06711056, 0.00583715))));
-	float ds = clamp(0.0045 * length(at - eye), 0.62, 1.5); // far away a longer step is as good
+	float ds = clamp(0.0045 * length(at - eye), 0.68, 1.5) * (1.0 + 0.6 * rough); // far away a longer step is as good
 	float t = t0 + ds * jitter, through = 1.0;
 	int edge_at = hard > 2.0 ? 0 : 2; float was = -1.0, came = ds; // a hard cloud: 0 outside, 1 goes back to where the line of sight entered it, 2 inside. Found from how thick it is before and after; else its slopes would show the steps as lines like those on a map
 	float toward = pow(max(dot(d, sun_dir), 0.0), 3.0); // thin edges shine when one looks towards the sun
@@ -61,14 +63,15 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 		vec3 p = eye + d * t;
 		vec4 v = textureLod(block, (p - at) * per + 0.5, 0.0);
 		float q = (v.r - 0.5) * 2.5;
-		if (q <= -0.15) { if (edge_at == 1) { t += 0.3 * ds; edge_at = 2; } else { came = max(v.a * SKIP, ds); t += came; was = q; if (hard > 2.0) edge_at = 0; } continue; }
-		vec3 o = p - vec3(wind.x, 0.0, wind.y) * dot(p.xz, wind) * 0.70; vec2 f2 = textureLod(fine_map, o * 0.083, 0.0).rg; // drawn out along the wind
+		if (q <= thin) { if (edge_at == 1) { t += 0.3 * ds; edge_at = 2; } else { came = max(v.a * SKIP, 1.2 * ds); t += came; was = q; if (hard > 2.0) edge_at = 0; } continue; }
+		float by_us = smoothstep(120.0, 45.0, t); vec3 o = p - vec3(wind.x, 0.0, wind.y) * dot(p.xz, wind) * 0.70; vec2 f2 = textureLod(fine_map, o * 0.083, 0.0).rg; // drawn out along the wind
 		float fine = mix(f2.r, f2.g, threads * 0.45);
 		if (threads > 0.0) fine = mix(fine, textureLod(fine_map, o * vec3(0.031, 0.037, 0.029) + fine * 0.05, 0.0).g * 1.15, 0.55); // long wisps, bent by the small ones
-		float raw = fine, tiny = 0.0, by_us = smoothstep(120.0, 45.0, t); fine = mix(0.42, fine, grain);
-		if (by_us > 0.0 && through > 0.25) tiny = by_us * (textureLod(fine_map, o * vec3(0.19, 0.22, 0.20) + f2.g * 0.12, 0.0).r - 0.42); // small heads on the big ones, for whoever looks from near: without them a cloud beside the camera is dough
+		float raw = fine, tiny = 0.0; fine = mix(0.42, fine, grain);
 		float foot = loose > 0.0 ? 1.0 - smoothstep(-down, down * (loose - 1.0) + 0.01, p.y + (fine - 0.42) * 3.0) : 0.0; // threads that hang out of it, thinner the deeper they are
-		float now = q + (fine - 0.42) * (mix(0.30, 0.62, threads) + 0.9 * foot) - 0.35 * foot + 0.26 * tiny; float cut = 0.0, rim = 0.0, bared = 0.0;
+		float now = q + (fine - 0.42) * (mix(0.30, 0.62, threads) + 0.9 * foot) - 0.35 * foot;
+		if (by_us > 0.0 && through > 0.35 && now > -0.04) { tiny = by_us * (textureLod(fine_map, o * vec3(0.19, 0.22, 0.20) + f2.g * 0.12, 0.0).r - 0.42); now += 0.26 * tiny; } // small heads on the big ones, for whoever looks from near: without them a cloud beside the camera is dough
+		float cut = 0.0, rim = 0.0, bared = 0.0;
 		vec2 on = p.xz - d.xz * lean * max(p.y, 0.0);
 		bool gully = on.x > furrows.x && on.y > furrows.y && on.x < furrows.z && on.y < furrows.w;
 		if (now > 0.0 && (gully || hole_count > 0)) { // a gully: torn along the wind, wider the higher up and leaning towards whoever looks (or a high wall would hide it), with a floor of gas under the ship and a rim it has pushed up
@@ -83,9 +86,9 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 			}
 			bared *= smoothstep(0.0, 0.75, full);
 		}
-		q = clamp(now * hard * (1.0 - 0.75 * foot), 0.0, 1.0);
-		if (q <= 0.004) { if (edge_at == 1) { t += 0.3 * ds; edge_at = 2; } else { came = ds * (1.0 + 1.4 * min(cut, 0.8)); t += came; was = now; if (hard > 2.0) edge_at = 0; } continue; }
-		if (edge_at == 0) { t -= min(came, 1.5 * ds) * clamp(now / (now - min(was, 0.0) + 0.001), 0.0, 1.0); edge_at = 1; continue; }
+		q = clamp(now * hard * (1.0 - 0.75 * foot) * smoothstep(4.0, 38.0, t), 0.0, 1.0); // right before the lens (nearer than 1.7 km, only the end of a battle and a duel look from there) it is soft and thin: one looks through it, not at the corners of its block
+		if (q <= 0.004) { if (edge_at == 1) { t += 0.3 * ds; edge_at = 2; } else { came = ds * (now < -0.03 ? 1.4 : 1.0 + 1.4 * min(cut, 0.8)); t += came; was = now; if (hard > 2.0) edge_at = 0; } continue; }
+		if (edge_at == 0 && t > 26.0) { t -= min(came, 1.7 * ds) * clamp(now / (now - min(was, 0.0) + 0.001), 0.0, 1.0); edge_at = 1; continue; }
 		t += ds; edge_at = 2;
 		float s = v.g * sqrt(v.g) * max(0.45 + 1.0 * fine + 0.9 * tiny + 0.6 * by_us * (raw - 0.42), 0.12) * mix(0.10, 1.45, smoothstep(-0.75, 0.75, dot(p.xz - at.xz, across))); // the side towards the sun is the bright one
 		float high = clamp(p.y / up * 0.5 + 0.5, 0.0, 1.0);
@@ -109,7 +112,7 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 		float al = 1.0 - exp(-q * ds * thick);
 		c += through * al * li;
 		through *= 1.0 - al;
-		if (through < 0.03) { through = 0.0; break; }
+		if (through < 0.06) { c /= 1.0 - through; through = 0.0; break; } // what is left of it nobody sees
 	}
 	float k = 1.0 - through; if (k < 0.004) return vec4(0.0);
 	float clear = 0.0; // over a ship one sees it thins out softly, so that its hull can be read

@@ -41,20 +41,22 @@ public partial class SpaceCommand
     /// <summary>The pointer is on the button: what it would order is shown before the click, as everything else is.</summary>
     bool OnRetreat => _ready && !Over && _overPanel && _orderBar.At(Pointer) is { Name: "Retreat" };
 
-    /// <summary>With the pointer on the button, once a second: the rules play the way out ahead with what the player sees, and say whether the ship lives until it jumps. It takes a moment, so it is worked out beside the picture. rule: m7-space-battle §30.6 (order 87)</summary>
+    /// <summary>With the pointer on the button, or while the battle stands because the ship is dying, once a second: the rules play the way out ahead with what the player sees, and say whether the ship lives until it jumps. It takes a moment, so it is worked out beside the picture. rule: m7-space-battle §30.6 (order 87)</summary>
     void AskTooLate()
     {
-        if (_lateAsk is { IsCompleted: true } told) { _lateAsk = null; if (told.IsCompletedSuccessfully) Take(told.Result); } if (!OnRetreat) { _tooLate.Clear(); _lateAt = -9; return; } if (_lateAsk != null || _real - _lateAt < 1) return;
+        if (_lateAsk is { IsCompleted: true } told) { _lateAsk = null; if (told.IsCompletedSuccessfully) Take(told.Result); } if (!OnRetreat && !Pleads) { _tooLate.Clear(); _judged.Clear(); _lateAt = -9; return; } if (_lateAsk != null || _real - _lateAt < 1) return;
         _lateAt = _real; var view = _view; int[] ships = _chosen.Where(i => view.Ship(i) is { CannotLeave: null } s && Hurt(s) && !Retreats(i)).ToArray(); (int, bool)[] Asks() => [.. ships.Select(i => (i, Rules.WayOut.TooLate(view, i)))]; if (ByHand > 0) Take(Asks()); else _lateAsk = System.Threading.Tasks.Task.Run(Asks);
-        void Take((int Ship, bool Late)[] all) { _tooLate.Clear(); foreach (var (ship, late) in all) if (late) _tooLate.Add(ship); }
+        void Take((int Ship, bool Late)[] all) { _tooLate.Clear(); _judged.Clear(); foreach (var (ship, late) in all) { _judged.Add(ship); if (late) _tooLate.Add(ship); } }
     }
-    /// <summary>Only of a ship that has lost a quarter of its hull: 155 retreats played out to the end, "too late" was right 15 times of 18 about those and 3 times of 10 about the others (order 87).</summary>
+    /// <summary>Only of a ship that has lost a quarter of its hull: 155 retreats played out to the end, "too late" was right 15 times of 18 about those and 3 times of 10 about the others (order 87). Of 49 big ships that were dying when it said so, 8 got away all the same (69-the-big-night/records/time-to-decide.txt): so "hardly", not "not".</summary>
     public static bool Hurt(Rules.ShipView s) => s.Hull * 4L <= s.Class.HullMilli * 3L;
-    readonly HashSet<int> _tooLate = new(); float _lateAt = -9; System.Threading.Tasks.Task<(int, bool)[]> _lateAsk;
-    /// <summary>"It will not live that long.", in amber after the line about the button.</summary>
+    readonly HashSet<int> _tooLate = new(), _judged = new(); /* whom the answer was about */ float _lateAt = -9; System.Threading.Tasks.Task<(int, bool)[]> _lateAsk;
+    /// <summary>A retreat still gets it out: the forecast says so, or there is none because its hull is good yet.</summary>
+    bool InTime(int ship) => _view.Ship(ship) is { CannotLeave: null } s && (!Hurt(s) || _judged.Contains(ship) && !_tooLate.Contains(ship));
+    /// <summary>"It will hardly live that long.", in amber after the line about the button.</summary>
     string Doomed()
     {
-        var late = _chosen.Where(i => _tooLate.Contains(i) && !Retreats(i)).ToArray(); if (late.Length == 0) return ""; return _chosen.Count == 1 ? "It will not live that long." : late.Length == _chosen.Count ? "None of them will live that long." : late.Length == 1 ? $"The {_log.Ships[late[0]].Class} will not live that long." : $"{late.Length} of them will not live that long.";
+        var late = _chosen.Where(i => _tooLate.Contains(i) && !Retreats(i)).ToArray(); if (late.Length == 0) return ""; return _chosen.Count == 1 ? "It will hardly live that long." : late.Length == _chosen.Count ? "They will hardly live that long." : late.Length == 1 ? $"The {_log.Ships[late[0]].Class} will hardly live that long." : $"{late.Length} of them will hardly live that long.";
     }
 
     // ---------------------------------------------------------------- who is leaving
@@ -71,16 +73,18 @@ public partial class SpaceCommand
 
     /// <summary>The class of our ship whose field lies over that enemy: the nearest one with its field up.</summary>
     string FieldOver(Rules.ShipView foe) => _view.Ships.Where(o => o.Side == Side && o.Field is { Power: > 0 }).OrderBy(o => Apart(o, foe)).Select(o => o.Class.Name).FirstOrDefault(); static float Apart(Rules.ShipView a, Rules.ShipView b) => Place(a.Motion).DistanceTo(Place(b.Motion));
+    /// <summary>The seconds until that tick, as the player counts them.</summary>
+    int Until(int tick) => Math.Max(1, (tick - _view.Tick + 9) / 10);
     Going? Goes(int ship)
     {
         if (_view.Ship(ship) is not { } s) return null; if (s.Side == Side) { if (!Retreats(ship)) return Reached(s); } else if (!s.Leaving) return null;
-        if (KeptHere(s)) return new Going(float.NaN, false, true, Held: s.Side == Side ? "Held, cannot jump" : s.HeldBy is int by ? $"Held by your {_log.Ships[by].Class}" : FieldOver(s) is { } over ? $"Pinned by your {over}" : "Pinned: it cannot jump");
+        if (KeptHere(s)) return new Going(float.NaN, false, true, Held: s.Side == Side ? s.HeldBy == null && _view.FreeAt >= 0 ? $"Held, free in {Until(_view.FreeAt)} s" : "Held, cannot jump" : s.HeldBy == null && _view.LetsGoAt >= 0 ? $"Your field lets it go in {Until(_view.LetsGoAt)} s" : s.HeldBy is int by ? $"Held by your {_log.Ships[by].Class}" : FieldOver(s) is { } over ? $"Pinned by your {over}" : "Pinned: it cannot jump");
         int at = !_newest.ContainsKey(ship) ? s.LeavesAt : _held.TryGetValue(ship, out var w) ? w.LeavesAt : -1; if (at >= 0) { float left = Math.Max(0, at * SpaceLog.Tenth - _clock); return new Going(left, left <= CountsFor, true); }
         return new Going(s.Side == Side ? float.NaN : Measured(s), false, false);
     }
 
     /// <summary>What wants to leave cannot: a beam holds it, or a field that this side knows of. rule: m7-space-battle §21.1, §22.4</summary>
-    bool KeptHere(Rules.ShipView s) => s.HeldBy != null || s.JumpHeld != Rules.JumpHold.None || (s.Side == Side ? _view.Trapped != null : _view.Ships.Any(o => o.Side == Side && o.Field is { Power: >= 1000 } && !ShotOut(o)));
+    bool KeptHere(Rules.ShipView s) => s.HeldBy != null || s.JumpHeld != Rules.JumpHold.None || (s.Side == Side ? _view.Trapped != null : s.LeavesAt < 0 /* its count runs: nobody has caught it, §21.8 */ && _view.Ships.Any(o => o.Side == Side && o.Field is { Power: >= 1000 } && !ShotOut(o)));
 
     readonly Dictionary<int, (float At, float When)> _measured = new(); const int Ways = 36; const float Settles = 4, TurnCosts = 0.3f; // directions that are tried; seconds in which the measured moment follows what is seen; how much of the time of a turn is lost: most of it the ship gathers speed as well. Measured over 23 ships that left, 2026-12-24: 95 in 100 right to a fifth
     /// <summary>In how many seconds an enemy that leaves will have come to the edge and jumped, as a player with a ruler and a watch would find it: by the soonest way out from where it is, how it lies and how fast it flies.</summary>
@@ -174,7 +178,7 @@ public partial class SpaceCommand
     }
     (string Title, Color Ink, string Why) Beaten(Rules.SpaceResult r)
     {
-        bool won = r.Winner == Side; int[] Of(bool hand, bool dead) => _log.Ships.Where(s => s.Hand == hand && _log.Deaths.Any(d => d.Ship == s.Id) == dead).Select(s => s.Id).ToArray(); var fled = Of(!won, false); bool saved = Saved(won ? 1 - Side : Side);
+        bool won = r.Winner == Side; int[] Of(bool hand, bool dead) => _log.Ships.Where(s => s.Hand == hand && !StillWaits(s.Id) && _log.Deaths.Any(d => d.Ship == s.Id) == dead).Select(s => s.Id).ToArray(); var fled = Of(!won, false); bool saved = Saved(won ? 1 - Side : Side);
         string dead = won && _view.Ships.Where(s => s.Side == Side && s.Class.Armoured && (s.State & 4) != 0).Select(s => s.Id).ToArray() is { Length: > 0 } lame ? $" Your {_log.Ships[lame[0]].Class}'s engines are dead." : "";
         if (!won && r.Winner >= 0 && r.Reason == Rules.SpaceEndReason.Helpless && _away.Any(Yours) && _view.Ships.Where(s => s.Side == Side).All(s => Retreats(s.Id))) return saved ? ("You left the field", Look.Text, null) : ("You lost", Orange, null); // the rules end it when only small ones are still on their way out
         if (won && r.Reason == Rules.SpaceEndReason.Helpless && saved && fled.Length > 0) return ("You drove them off", Ui.You, null); // the same for them

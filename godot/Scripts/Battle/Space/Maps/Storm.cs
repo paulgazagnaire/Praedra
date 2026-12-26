@@ -16,13 +16,24 @@ public sealed class Storm : SkyPlace
     public override GasLook Gas => null; // the sky under it says it all; the sheet cost a third of the picture
     public override bool Pebbles => false;
 
-    static CloudLook Head(int seed, float high, params (float X, float Z, float R)[] rounds) => new(rounds) { Form = CloudLook.Shape.Heap, Heads = CloudLook.Filled(rounds).Select(r => (r.X, r.Z, r.R * 1.05f)).ToArray(), Seed = seed, High = high, Hard = 2.5f, Coarse = 0.78f, Grain = 0.42f, Thick = 1.5f, Uneven = 0.55f, Sky = 1, Wind = new(0.24f, 0.30f), Loose = 1, Lightning = 4, Bolt = new(0.66f, 0.72f, 1.20f), Lit = new(1.52f, 1.26f, 1.02f), Edge = new(0.22f, 0.19f, 0.42f), Body = new(0.036f, 0.030f, 0.105f), Deep = new(0.0050f, 0.0048f, 0.0220f) };
+    static CloudLook Head(int seed, float high, params (float X, float Z, float R)[] rounds) => new(rounds) { Form = CloudLook.Shape.Heap, Heads = CloudLook.Filled(rounds).Select(r => (r.X, r.Z, r.R * 1.05f)).ToArray(), Seed = seed, High = high, Hard = 2.5f, Coarse = 0.78f, Grain = 0.42f, Thick = 1.5f, Uneven = 0.55f, Sky = 1, Facing = 0.85f, Wind = new(0.24f, 0.30f), Loose = 1, Lightning = 4, Bolt = new(0.66f, 0.72f, 1.20f), Lit = new(1.66f, 1.36f, 1.10f), Edge = new(0.22f, 0.19f, 0.42f), Body = new(0.036f, 0.030f, 0.105f), Deep = new(0.0050f, 0.0048f, 0.0220f) };
     /// <summary>The west wall breaks up into thunderheads of every height; the east wall is one long bank that bends round the eye.</summary>
     public override IEnumerable<CloudLook> Clouds() =>
     [
         Head(11, 620, (-3500, -3000, 480), (-2950, -2350, 760)), Head(19, 1050, (-2350, -1250, 900), (-2700, -500, 520)), Head(23, 360, (-2350, 150, 430), (-1850, 650, 560), (-1500, 1250, 400)), Head(31, 800, (-1500, 2250, 660), (-1950, 2850, 380)),
         Head(12, 480, (900, -2900, 380), (1500, -2350, 560), (2150, -1700, 640), (2600, -850, 700), (2800, 100, 640), (2700, 1000, 720), (2350, 1850, 560), (1950, 2600, 430)) with { Tops = [1.4f, 1.9f, 1.0f, 0.75f, 1.35f, 1.05f, 0.65f, 0.45f], Uneven = 0.35f, Lightning = 3 },
     ];
+
+    /// <summary>The two walls are the thick spots of the storm round them: two arms of its inner ring wind inwards side by side, with the clock as the storm turns, through one wall and on to the other, and out into the ring again.</summary>
+    public override IEnumerable<VeilLook> Veils() =>
+    [
+        Arm(1, 0, 0.2f, (-10500, 900, 1900), (-7300, -2300, 1500), (-3700, -3500, 1150), (-900, -4000, 950), (1000, -2900, 900)) with { From = 0.7f, To = 1.8f }, // from the west past the head of the west wall into the east one
+        Arm(2, 0.3f, 0, (2300, 2000, 900), (1300, 3600, 900), (-900, 4500, 950), (-3500, 4500, 1200), (-6900, 2900, 1600), (-10500, -1500, 1900)) with { From = 1.8f, To = 0.7f }, // out of its foot and back to the west
+        Arm(3, 1, 0.1f, (10500, 1200, 1900), (7300, 5000, 1600), (2600, 6200, 1250), (-700, 5200, 1000), (-1900, 2900, 900)) with { From = 0.7f, To = 1.8f }, // from the east into the foot of the west wall
+        Arm(4, 0, 1, (-3300, -2700, 900), (-3000, -4600, 950), (-400, -5900, 1100), (3400, -6100, 1400), (7400, -4600, 1700), (10500, -900, 1900)) with { From = 1.8f, To = 0.7f }, // off its head and back to the east
+    ];
+    static VeilLook Arm(int seed, float hue, float hueTo, params (float X, float Z, float Wide)[] way) => new(way) { Seed = seed, HueFrom = hue, HueTo = hueTo, Folds = 0.22f, Torn = 0.45f };
+    public override VeilInk Veiled => new(new(0.54f, 0.51f, 0.64f), new(0.42f, 0.27f, 0.50f), new(0.014f, 0.018f, 0.058f), 0.54f, 0.05f, 1);
 
     // ---------------------------------------------------------------- the deck of cloud: kilometres, x right, z towards a camera at 0 degrees
     static readonly Vector2 Under = new(0, -4.5f); /* the deck lies so far below that one sees it shifted: moved away from the camera so much that the dark of the eye stands behind the fight */

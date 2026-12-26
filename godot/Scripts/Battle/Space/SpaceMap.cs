@@ -33,6 +33,9 @@ public abstract class SpaceMap
     public virtual IEnumerable<SpaceBody> Bodies() { yield break; }
     /// <summary>The thick clouds that hide ships, up to 8.</summary>
     public virtual IEnumerable<CloudLook> Clouds() { yield break; }
+    /// <summary>The torn veils that tie them to one another and to the edge of the field, and their colours; they hide nothing.</summary>
+    public virtual IEnumerable<VeilLook> Veils() { yield break; }
+    public virtual VeilInk Veiled => null;
     /// <summary>Stones, ice, dust, glints: below, at and above the ships.</summary>
     public virtual IEnumerable<StrewnLook> Strewn() { yield break; }
     /// <summary>The same in a place that is turned for its system, where some of it goes by what hangs in the sky (<see cref="SpaceSeen.Sky"/>).</summary>
@@ -145,7 +148,7 @@ public sealed class SpaceSeen
     internal readonly List<ShaderMaterial> Dressed = new(); internal Action<ShaderMaterial> Dresser;
     /// <summary>A material of this place gets everything the shared includes ask for, now and whenever it changes: sun, gas colours, the shadows of the bodies, the light of fire, the size of the dots, the drift.</summary>
     public T Dress<T>(T m) where T : ShaderMaterial { Dressed.Add(m); Dresser?.Invoke(m); return m; }
-    internal SpaceBehind Small;
+    internal SpaceBehind Small; internal readonly List<SpaceHalf> Skies = new();
     /// <summary>A world of the place's own that hides the stars behind it: its middle and radius in metres.</summary>
     internal Action<Vector3, float> Ball { get; init; }
     /// <summary>For everything that is drawn in dots and lies under the field: this node and all under it is worked out once per dot instead of once per pixel (<see cref="SpaceBehind"/>), a ninth of the work on a fine screen. Call it when its

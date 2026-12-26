@@ -20,10 +20,20 @@ public sealed class Shallows : SpaceMap
         yield return new CloudLook((-4030, 1960, 1100), (-3030, 1560, 900), (-4630, 1160, 800))
         {
             Heads = [(-4139, 2099, 600), (-2902, 1379, 600), (-4667, 970, 600), (-3617, 2212, 600), (-3906, 1385, 480), (-4644, 2052, 480), (-2779, 1894, 480), (-4163, 2567, 480), (-4868, 1356, 480), (-3218, 1135, 430), (-2626, 1686, 480), (-4510, 2499, 380), (-3686, 2592, 380), (-4220, 924, 330), (-5097, 1124, 330), (-2537, 1385, 380), (-3000, 1038, 380), (-2711, 1088, 330), (-4998, 879, 330), (-4005, 2735, 330)],
-            Form = CloudLook.Shape.Heap, Sky = 0.85f, Seed = 4, Wind = new(0.73f, 0.35f), Coarse = 0.95f, Grain = 0.45f, High = 430, Uneven = 0.6f, Hard = 2.6f,
-            Lit = new(0.333f, 0.432f, 0.31f), Edge = new(0.075f, 0.205f, 0.175f), Body = new(0.0153f, 0.0486f, 0.0441f), Deep = new(0.0018f, 0.0063f, 0.0072f),
+            Form = CloudLook.Shape.Heap, Sky = 0.85f, Seed = 4, Wind = new(0.73f, 0.35f), Coarse = 0.95f, Grain = 0.45f, High = 430, Uneven = 0.6f, Hard = 2.6f, Facing = 0.85f,
+            Lit = new(0.275f, 0.372f, 0.268f), Edge = new(0.070f, 0.190f, 0.150f), Body = new(0.0153f, 0.0486f, 0.0441f), Deep = new(0.0018f, 0.0063f, 0.0072f),
         };
     }
+
+    /// <summary>The cloud is the thick spot of what the wind takes off the reef (order 155): thin veils come from the west, thicken into it, and trail off behind it before they reach the open water in the middle.</summary>
+    public override IEnumerable<VeilLook> Veils() =>
+    [
+        new((-9400, -1500, 1500), (-7600, -500, 1200), (-6000, 500, 900), (-4300, 1500, 1000)) { Seed = 21, Folds = 0.7f, From = 0.2f, To = 0.7f, HueTo = 1 },
+        new((-9000, 2300, 1300), (-7000, 2300, 1000), (-5400, 2100, 800), (-3900, 2000, 900)) { Seed = 22, Folds = 0.7f, From = 0.2f, To = 0.7f, HueTo = 1 },
+        new((-3300, 1500, 1000), (-1900, 2100, 900), (-400, 2900, 1000), (1000, 3700, 1300)) { Seed = 23, Folds = 0.8f, HueFrom = 1, To = 0.05f },
+        new((-4300, 2300, 900), (-3000, 3100, 800), (-1600, 4000, 900), (-300, 5000, 1300)) { Seed = 24, Folds = 0.7f, HueFrom = 1, To = 0.2f },
+    ];
+    public override VeilInk Veiled => new(new(0.135f, 0.225f, 0.165f), new(0.23f, 0.32f, 0.235f), new(0.0015f, 0.0060f, 0.0062f), 0.6f, 0.2f, 0.6f);
 
     /// <summary>A hard sun: what it meets stands out, and the gas under a fight gets no brighter (its own Sunlight takes back what the sun has more).</summary>
     public override SunLook Sun => new() { Strength = 1.15f };

@@ -41,8 +41,14 @@ public sealed partial class SpacePane : Control
     /// <summary>One picture further. on: it is to be there, and write says what stands on it now; when it goes, what stood there last goes with it.</summary>
     public void Tell(bool on, float dt, float points, Action<SpacePane> write)
     {
-        On = on; _lit = Mathf.MoveToward(_lit, on ? 1 : 0, dt / Takes); if (on) { _now.Clear(); Spots.Clear(); write(this); if (!Same()) { (_now, _drawn) = (_drawn, _now); QueueRedraw(); } }
+        On = on; _lit = Mathf.MoveToward(_lit, on ? 1 : 0, dt / Takes); if (on) { _now.Clear(); Spots.Clear(); write(this); if (Dark.HasArea()) Dark = UnderWords(); if (!Same()) { (_now, _drawn) = (_drawn, _now); QueueRedraw(); } }
         Visible = _lit > 0; MouseFilter = Holds && on ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore; if (points != _points) { _points = points; QueueRedraw(); } if (Visible) { _words.Put("lit", _lit * Stands); _words.Put("points", points); }
+    }
+    /// <summary>All words in its shade stand on the full of it, wherever its edge was put: over white ice the dots of the edge are as bright as the letters. In steps of 16, or the edge would tremble with every number that changes. What stands far from it (the "?" in the corner) does not pull it there.</summary>
+    Rect2 UnderWords()
+    {
+        Vector2 from = Dark.Position, to = Dark.End; var reach = new Rect2(from - new Vector2(Fades.X, Fades.Y), Dark.Size + new Vector2(Fades.X + Fades.Z, Fades.Y + Fades.W)); foreach (var p in _now) if (p.Is == What.Words && p.At.Intersects(reach)) { from = new(MathF.Min(from.X, MathF.Floor((p.At.Position.X - 6) / 16) * 16), MathF.Min(from.Y, p.At.Position.Y - 6)); to = new(MathF.Max(to.X, MathF.Ceiling((p.At.End.X + 6) / 16) * 16), MathF.Max(to.Y, p.At.End.Y + 6)); }
+        return new(from, to - from);
     }
     bool Same() { if (_now.Count != _drawn.Count) return false; for (int i = 0; i < _now.Count; i++) if (_now[i] != _drawn[i]) return false; return true; }
 
@@ -91,19 +97,20 @@ public sealed partial class SpacePane : Control
 /// <summary>The shades of all these places in one piece: a rectangle for each, so that only the pixels cost something that are darker.</summary>
 public sealed partial class SpaceShade : Control
 {
-    readonly SpacePane[] _all; readonly ShaderMaterial _dark = new() { Shader = SpaceLook.Shader("space_pane") }; readonly Vector4[] _place, _fades; readonly float[] _lit; Rect2[] _drawn = []; const int Holes = 8; readonly Vector4[] _holes = new Vector4[Holes]; int _open;
+    readonly SpacePane[] _all; readonly ShaderMaterial _dark = new() { Shader = SpaceLook.Shader("space_pane") }; readonly Vector4[] _place, _fades; readonly float[] _lit; Rect2[] _drawn = []; const int Holes = 8; readonly Vector4[] _holes = new Vector4[Holes]; readonly float[] _wide = new float[Holes]; int _open;
     public SpaceShade(params SpacePane[] all) { _all = all; Material = _dark; MouseFilter = MouseFilterEnum.Ignore; (_place, _fades, _lit) = (new Vector4[10], new Vector4[10], new float[10]); }
     SpaceShade() : this([]) { }
     public override void _Ready() => SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-    /// <summary>Places where the shade is thin: middle and half width and height, in points. A ship under a panel shines through there.</summary>
-    public void Open(IEnumerable<(Vector2 At, Vector2 Half)> those) { _open = 0; foreach (var (at, half) in those) if (_open < Holes) _holes[_open++] = new Vector4(at.X, at.Y, half.X, half.Y); }
+    /// <summary>Places where the shade is thin: middle, half width and height in points, and how wide open it is, 0 to 1. A ship under a panel shines through there; wide open only while the pointer is on it, or a fleet behind the list would leave no name readable (seen at the stop for a dying ship, 26 December).</summary>
+    public IEnumerable<float> Opened { get { for (int i = 0; i < _open; i++) yield return _holes[i].Z; } }
+    public void Open(IEnumerable<(Vector2 At, Vector2 Half, float Wide)> those) { _open = 0; foreach (var (at, half, wide) in those) if (_open < Holes) { _wide[_open] = wide; _holes[_open++] = new Vector4(at.X, at.Y, half.X, half.Y); } }
     public void Lay(float points)
     {
         var frame = new Rect2(Vector2.Zero, GetViewportRect().Size); var now = new Rect2[_all.Length]; for (int i = 0; i < _all.Length; i++)
         {
             var p = _all[i]; var d = p.Dark; _place[i] = new Vector4(d.Position.X, d.Position.Y, d.End.X, d.End.Y); _fades[i] = p.Fades; _lit[i] = d.HasArea() ? p.Lit : 0; now[i] = _lit[i] <= 0 ? default : new Rect2(d.Position - new Vector2(p.Fades.X, p.Fades.Y), d.Size + new Vector2(p.Fades.X + p.Fades.Z, p.Fades.Y + p.Fades.W)).Intersection(frame);
         }
-        _dark.Put("place", _place); _dark.Put("fades", _fades); _dark.Put("lit", _lit); _dark.Put("many", _all.Length); _dark.Put("holes", _holes); _dark.Put("open", _open); _dark.Put("points", points); if (!now.AsSpan().SequenceEqual(_drawn)) { _drawn = now; QueueRedraw(); }
+        _dark.Put("place", _place); _dark.Put("fades", _fades); _dark.Put("lit", _lit); _dark.Put("many", _all.Length); _dark.Put("holes", _holes); _dark.Put("opened", _wide); _dark.Put("open", _open); _dark.Put("points", points); if (!now.AsSpan().SequenceEqual(_drawn)) { _drawn = now; QueueRedraw(); }
     }
     public override void _Draw() { for (int i = 0; i < _drawn.Length; i++) if (_drawn[i].HasArea()) DrawRect(_drawn[i], new Color(i / 255f, 0, 0)); }
     /// <summary>For the check: how much of the picture is more than half covered.</summary>

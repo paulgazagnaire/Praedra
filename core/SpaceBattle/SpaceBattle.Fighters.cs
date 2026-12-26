@@ -29,6 +29,10 @@ internal sealed class SquadronState
     public int LostSince = -1;  // its target is out of sight since then
     public bool Holds;          // it waits beside a friend until the shield of its target is down. rule: §14.7
     public bool Now;            // it was told a second time: it goes in, shield or not. rule: §14.7
+    public bool Own;            // nobody told it: it strikes, or covers those that do, by its own will. rule: §14.17
+    public bool Told;           // a bomber that was sent out by itself: it circles, torpedoes or not. rule: §14.17
+    public bool Stays;          // it was called home or told to stay: it does not start by itself. rule: §14.17
+    public bool Free;           // its carrier was told to launch: it strikes wherever a shield falls, whatever its ship does. rule: §14.17
     public int End;             // attack: past which end of the target's hull line it flies, +1 = the bow
     public bool Home => State is FighterState.Aboard or FighterState.Rearming;
 }
@@ -81,6 +85,7 @@ public sealed partial class SpaceBattle
             if (!aboard) { m.VX = SpaceMath.Scale(v, SpaceMath.Sin(m.H)); m.VY = SpaceMath.Scale(v, SpaceMath.Cos(m.H)); }
             all[i] = Whole(scene.Ships.Length + i, c, m);
             all[i].Squadron = new SquadronState { Carrier = q.Carrier, State = aboard ? FighterState.Aboard : FighterState.Flying, Torpedoes = kind.Torpedoes };
+            all[i].InDeep = all[i].Gone = aboard && (scene.Ships[q.Carrier].Waits || scene.MostSquadrons > 0 && all.Take(i).Count(f => !f.Gone && f.Side == c.Side) >= scene.MostSquadrons);
         }
         return all;
     }
@@ -96,11 +101,13 @@ public sealed partial class SpaceBattle
         else o = OnField(o);
         if (FighterRefusal(o) is string why) { Tell(new OrderRefused(Tick, o, why), o.Ship < 0 || o.Ship >= _units.Length ? AllSides : Own(_units[o.Ship])); return true; }
         Tell(new OrderTaken(Tick, o, false), Own(_units[o.Ship]));
-        if (f != null) { TakeFighter(f, o); return true; }
+        bool stays = o.Kind is SpaceOrderKind.Recall or SpaceOrderKind.Stop;
+        if (f != null) { TakeFighter(f, o); if (o.Kind != SpaceOrderKind.Behaviour) f.Squadron!.Stays = stays; return true; }
         var all = Of(_ships[o.Ship]).ToList();
+        foreach (var x in all) { x.Squadron!.Stays = stays; x.Squadron.Free = o.Kind == SpaceOrderKind.Launch; }
         // those that are ready; when none is, all of them as soon as they are. rule: m7-space-battle §14.3
         bool ready = all.Any(x => x.Squadron!.State == FighterState.Aboard);
-        foreach (var x in all)
+        foreach (var x in all.Where(x => o.Kind != SpaceOrderKind.Launch || !DecksWait || !x.Class.Fighter!.Bomber)) // the bombers are ready, and start by themselves. rule: m7-space-battle §14.17
             if (o.Kind == SpaceOrderKind.Recall ? x.Out || x.Squadron!.Leaves : !x.Out && (!ready || x.Squadron!.State == FighterState.Aboard)) TakeFighter(x, o with { Ship = x.Id });
         return true;
     }
@@ -112,12 +119,12 @@ public sealed partial class SpaceBattle
         if (f == null)
         {
             var all = Of(_ships[o.Ship]).ToList();
-            return all.Count == 0 ? "none" : o.Kind == SpaceOrderKind.Launch ? all.All(x => x.Out) ? "out" : null : all.All(x => !x.Out && !x.Squadron!.Leaves) ? "aboard" : null;
+            return all.Count == 0 ? "none" : o.Kind == SpaceOrderKind.Launch ? all.All(x => x.Out) ? "out" : all.All(x => x.Out || Ready(x)) ? "ready" : null : all.All(x => !x.Out && !x.Squadron!.Leaves && !Ready(x)) ? "aboard" : null;
         }
         switch (o.Kind)
         {
             case SpaceOrderKind.Launch: return f.Out ? "out" : null;
-            case SpaceOrderKind.Recall: return !f.Out ? f.Squadron!.Leaves ? null : "aboard" : Haven(f) == null ? "nocarrier" : null;
+            case SpaceOrderKind.Recall: return !f.Out ? f.Squadron!.Leaves || Ready(f) ? null : "aboard" : Haven(f) == null ? "nocarrier" : null;
             case SpaceOrderKind.Move or SpaceOrderKind.Back: return o.Points.IsDefaultOrEmpty ? o.Contact > 0 ? "nocontact" : "nowhere" : null;
             case SpaceOrderKind.Field: return "nofield";
             case SpaceOrderKind.Attack or SpaceOrderKind.Escort: break;
@@ -135,7 +142,7 @@ public sealed partial class SpaceBattle
         if (o.Kind == SpaceOrderKind.Behaviour) { f.Behaviour = o.Behaviour; return; }
         if (o.Kind == SpaceOrderKind.Recall && !f.Out) { w.Leaves = false; f.Order = null; return; }
         if (o.Kind == SpaceOrderKind.Stop && !f.Out) { w.Leaves = false; f.Order = null; return; } // it stays where it is: aboard
-        w.Then = null;
+        w.Then = null; w.Own = false; w.Told = o.Kind == SpaceOrderKind.Launch;
         // one that is just flying into its carrier does that first: it can not turn off any more without touching the hull. rule: m7-space-battle §14.5
         if (w.State == FighterState.Docking && o.Kind != SpaceOrderKind.Recall && Haven(f) != null) { w.Then = o; return; }
         if (!f.Out) w.Leaves = true; // one that rearms comes out when it is ready. rule: m7-space-battle §14.5
@@ -195,7 +202,7 @@ public sealed partial class SpaceBattle
             if (_alerted[side] || FirstSight[side] < 0) continue;
             _alerted[side] = true;
             foreach (var f in _fighters)
-                if (f.Side == side && !f.Gone && f.Squadron!.Home && _ships[f.Squadron.Carrier].Behaviour != SpaceBehaviour.Passive) f.Squadron.Leaves = true;
+                if (f.Side == side && !f.Gone && f.Squadron!.Home && _ships[f.Squadron.Carrier].Behaviour != SpaceBehaviour.Passive && !(DecksWait && f.Class.Fighter!.Bomber)) f.Squadron.Leaves = true; // bombers wait on their deck. rule: m7-space-battle §14.17
         }
         foreach (var f in _fighters) if (!f.Gone && f.Squadron!.Home) Mend(f);
         // nobody has told it what to do, and it is badly hurt: home, while there is one. rule: m7-space-battle §14.6
@@ -205,6 +212,7 @@ public sealed partial class SpaceBattle
                 if (f.Out && f.Squadron!.State == FighterState.Flying && GivesUp(f) is { } home)
                 {
                     var again = f.Order is { Kind: SpaceOrderKind.Attack } && f.Hull * 100 >= f.Class.HullMilli * (long)Data.Params.WingHomePercent ? f.Order : null;
+                    if (f.Squadron!.Own) again = null; // it looks for a new target from its deck. rule: m7-space-battle §14.17
                     Tell(new OrderTaken(Tick, home, false) { OwnWill = true }, Own(f));
                     TakeFighter(f, home);
                     f.Squadron!.Then = again; // out again with new torpedoes, at the same target. rule: m7-space-battle §14.7
@@ -229,6 +237,7 @@ public sealed partial class SpaceBattle
             f.M = next[i];
             Arrive(f, hulls);
         }
+        WatchTheShields();
         foreach (var s in _ships) if (!s.Gone) Launch(s, hulls);
     }
 
@@ -238,6 +247,8 @@ public sealed partial class SpaceBattle
     /// </summary>
     private SpaceOrder? GivesUp(SpaceShip f)
     {
+        if (ForNothing(f)) return SpaceOrder.Recall(f.Id); // it waits aboard. rule: m7-space-battle §14.17
+        if (FliesOnHurt(f)) return null;
         if (f.Order is { Kind: SpaceOrderKind.Attack } a && f.Class.Fighter!.Bomber && f.Squadron!.Torpedoes == 0 && a.Target < _ships.Length && Data.Params is { DockRearms: true, WingGoInPercent: < 100 } && Haven(f) != null)
             return SpaceOrder.Recall(f.Id); // for new torpedoes
         // in a dogfight that it was sent into it fights on: who turns its back there is dead
@@ -268,7 +279,7 @@ public sealed partial class SpaceBattle
     private void Launch(SpaceShip s, List<HullLine> hulls)
     {
         if (Tick < s.BayFreeAt) return;
-        var f = Of(s).Where(x => x.Squadron is { State: FighterState.Aboard, Leaves: true }).OrderBy(x => x.Class.Fighter!.Bomber).ThenBy(x => x.Id).FirstOrDefault();
+        var f = Of(s).Where(x => x.Squadron is { State: FighterState.Aboard, Leaves: true } && !WaitsAboard(x)).OrderBy(x => x.Class.Fighter!.Bomber).ThenBy(x => x.Id).FirstOrDefault();
         if (f == null) return;
         var m = _helm.OverTheBow(f.Class, s.Class, s.M);
         if (!_helm.Safe(f.Class, m, hulls, s.Id, ref f.Squadron!.Side)) return; // the way out is shut: it waits. rule: m7-space-battle §14.2
@@ -462,7 +473,7 @@ public sealed partial class SpaceBattle
         var w = f.Squadron!;
         if (w.Run == Run.In || w.Now) return w.Holds = false;
         long full = t.Class.ShieldMilli;
-        bool holds = full > 0 && t.Shield * 100 > full * (w.Holds || w.Run == Run.To ? Data.Params.WingGoInPercent : Data.Params.WingTurnBackPercent);
+        bool holds = full > 0 && ShieldAgainst(f, t, f.Side) * 100 > full * (w.Holds || w.Run == Run.To ? Data.Params.WingGoInPercent : Data.Params.WingTurnBackPercent);
         if (holds) { w.Run = Run.To; w.From = -1; }
         else if (w.Holds || f.Class.Fighter!.Bomber) w.Prey = -1;
         return w.Holds = holds;
@@ -492,6 +503,7 @@ public sealed partial class SpaceBattle
         var c = f.Class;
         var (ax, ay) = Sight.OnHull(t.Class, t.M, 500); var (bx, by) = Sight.OnHull(t.Class, t.M, -500);
         long gap = Routes.Near(ax, ay, bx, by, f.M.Xmm, f.M.Ymm);
+        if (w.Run == Run.To && DecksWait && c.Fighter!.Bomber) w.Run = Run.Out; // from the deck straight in, on no way round: every second out there costs bombers. rule: m7-space-battle §14.17
         if (w.Run == Run.To)
         {
             if (w.From < 0) SpreadOut(f, t);
@@ -546,6 +558,7 @@ public sealed partial class SpaceBattle
     /// <summary>The carrier is gone: those aboard are lost with it. rule: m7-space-battle §14.3</summary>
     private void LoseHangar(SpaceShip s)
     {
+        WithItsHangar(s);
         foreach (var f in _fighters)
             if (!f.Gone && f.Squadron!.Carrier == s.Id && f.Squadron.Home) { f.LastBy = s.LastBy; Die(f); }
     }
@@ -558,7 +571,7 @@ public sealed partial class SpaceBattle
         var w = f.Squadron!;
         return !own ? v : v with
         {
-            Carrier = w.Carrier, State = w.State, Torpedoes = w.Torpedoes, ReadyAt = w.ReadyAt, Leaves = w.Leaves, Order = w.Then ?? f.Order, Behaviour = f.Behaviour, Waits = w.Holds, GoesIn = w.Now,
+            Carrier = w.Carrier, State = w.State, Torpedoes = w.Torpedoes, ReadyAt = w.ReadyAt, Leaves = w.Leaves, Order = w.Then is { Kind: not SpaceOrderKind.Launch } then ? then : f.Order, Behaviour = f.Behaviour, Waits = w.Holds, GoesIn = w.Now, Ready = Ready(f), OnCall = OnCall(f),
             Prey = w.Prey >= 0 && Seen(f.Side, _units[w.Prey]) ? w.Prey : -1,
             Group = _fighters.First(q => !q.Gone && q.Side == f.Side && q.Squadron!.Carrier == w.Carrier && SameOrder(q, f)).Id,
         };
@@ -582,10 +595,11 @@ public sealed partial class SpaceBattle
         var list = new List<StrikeView>();
         if (target < 0 || target >= _units.Length || _units[target].Gone) return list;
         var t = _units[target];
+        long shield = all.Any() ? ShieldAgainst(all.First().First(), t, all.First().First().Side) : 0;
         foreach (var g in all)
         {
             var c = g.First().Class;
-            bool shoots = c.Batteries.Any(b => SpaceDamage.Worth(Data.Weapon(b.Gun), b.ShotMilli, t.Class, t.Shield > 0) > 0), torpedoes = t.Squadron == null && g.Any(f => f.Squadron!.Torpedoes > 0), up = t.Shield > 0;
+            bool shoots = c.Batteries.Any(b => SpaceDamage.Worth(Data.Weapon(b.Gun), b.ShotMilli, t.Class, shield > 0) > 0), torpedoes = t.Squadron == null && g.Any(f => f.Squadron!.Torpedoes > 0), up = shield > 0;
             list.Add(new StrikeView(c.Name, g.Count(), shoots, t.Squadron == null && up, torpedoes && !up, t.Squadron == null && c.Fighter!.Bomber && !torpedoes, !shoots, Lives(c, t.Class)));
         }
         return list;
@@ -603,7 +617,7 @@ public sealed partial class SpaceBattle
                     sum += b.Shells * SpaceDamage.AtFighter(Data.Weapon(b.Gun), b.ShotMilli, ship.Maneuver, f) * Data.Weapon(b.Gun).HitMilli[(int)f.Size] / 1000 * SecondTicks / b.ReloadTicks;
             most = Math.Max(most, sum);
         }
-        return most == 0 ? -1 : (int)((f.HullMilli + f.ShieldMilli) * SecondTicks / most);
+        return most == 0 ? -1 : (int)((f.HullMilli + f.ShieldMilli) * SecondTicks / Math.Max(1, SpaceDamage.Dialled(Data, most)));
     }
 
     /// <summary>The part of the state number that squadrons add. rule: m7-space-battle §17.1</summary>
@@ -612,7 +626,7 @@ public sealed partial class SpaceBattle
         foreach (var f in _fighters)
         {
             var w = f.Squadron!;
-            h.Add(f.M); h.Add(f.Order); h.Add(w.Then); h.Add(w.Carrier); h.Add((int)w.State); h.Add(w.Torpedoes); h.Add(w.ReadyAt); h.Add((w.Leaves ? 1 : 0) + (w.Lined ? 2 : 0)); h.Add(w.Side); h.Add(w.Round); if (w.Holds || w.Now) h.Add(w.Now ? 2 : 1); h.Add(w.Leg); h.Add((int)w.Run); h.Add(w.From); h.Add(w.End); h.Add(w.DroppedAt); h.Add(w.Prey); h.Add(w.Turned); h.Add(w.ApartUntil); h.Add(w.LostSince);
+            h.Add(f.M); h.Add(f.Order); h.Add(w.Then); h.Add(w.Carrier); h.Add((int)w.State); h.Add(w.Torpedoes); h.Add(w.ReadyAt); h.Add((w.Leaves ? 1 : 0) + (w.Lined ? 2 : 0) + (w.Own ? 4 : 0) + (w.Told ? 8 : 0) + (w.Stays ? 16 : 0) + (w.Free ? 32 : 0)); h.Add(w.Side); h.Add(w.Round); if (w.Holds || w.Now) h.Add(w.Now ? 2 : 1); h.Add(w.Leg); h.Add((int)w.Run); h.Add(w.From); h.Add(w.End); h.Add(w.DroppedAt); h.Add(w.Prey); h.Add(w.Turned); h.Add(w.ApartUntil); h.Add(w.LostSince);
             AddFight(ref h, f);
         }
         if (_fighters.Length > 0) foreach (var s in _ships) h.Add(s.BayFreeAt);

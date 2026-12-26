@@ -23,6 +23,7 @@ for r in $(seq $runs); do
   beside "unseen-$r" unseen from=60 "seed=$r"
   beside "seen-$r" seen "seed=$r" "dice=$r"; beside "seen-$r-b" seen "setup=$fight" "seed=$r" "dice=$r"
   beside "contact-$r" contact "seeds=$((r * 2)),$((r * 2 + 1))"; beside "contact-$r-b" contact "setup=$fight" "seeds=$((r * 3)),$((r * 3 + 2))"; beside "contact-$r-c" contact setup=$(echo the-convoy among-the-dead no-cover | cut -d' ' -f$r) "seeds=$((r * 2 - 1)),$((r * 2))"
+  beside "contact-$r-d" contact own=1 setup=$(echo rose-weather among-the-dead night-shift | cut -d' ' -f$r) "seeds=$((r * 2 - 1)),$((r * 2 + 1))"; beside "close-$r-e" close own=1 setup=$(echo among-the-dead what-the-hand-left rose-weather | cut -d' ' -f$r) part=battle "seeds=$((r * 2)),$((r * 2))" # own=1: led from the side that the list gives, the Collective's too; even numbers: by the script, for whoever attacks and does nothing meets nobody
   beside "open-$r" open "dice=$r" "seed=$r"; beside "open-$r-b" open "setup=$fight" "dice=$r" "seed=$r"
   beside "words-$r" words setup=the-convoy from=80 rounds=12 "seed=$r" "dice=$r"
   beside "fell-$r" fell "seed=$((r * 10 - 9))"
@@ -32,17 +33,19 @@ for r in $(seq $runs); do
   beside "behind-$r-a" behind part=panel setup=what-the-hand-left "dice=$r"; beside "behind-$r-b" behind part=ride setup=two-lamps from=100 "dice=$r"; beside "behind-$r-c" behind part=rest setup=what-the-hand-left "dice=$r"
   beside "along-$r-a" along first=$((r * 4 - 4)) last=$((r * 4 - 2)); beside "along-$r-b" along first=$((r * 4 - 2)) last=$((r * 4)) hand=1
   beside "director-$r" director setup=$(echo what-the-hand-left no-cover night-shift | cut -d' ' -f$r) from=40 "dice=$r"
-  beside "beside-$r-a" beside part=click setup=the-convoy "dice=$r"; beside "beside-$r-b" beside part=strike setup=the-convoy from=80 "dice=$r"; beside "beside-$r-c" beside part=still setup=what-the-hand-left from=$((r * 20 + 130)) "dice=$r"
+  beside "beside-$r-a" beside part=click setup=the-convoy "dice=$r"; beside "beside-$r-b" beside part=strike setup=the-convoy from=80 "dice=$r"; beside "beside-$r-c" beside part=still setup=what-the-hand-left from=$((r * 10 + 50)) "dice=$r"
   beside "shut-$r" shut setup=burn-the-books "seed=$r"; beside "shut-$r-b" shut setup=thunderheads free=1 "seed=$r"
   beside "kept-$r" kept "seed=$r"
   beside "speaks-$r" speaks "place=$(echo belt rings ice | cut -d' ' -f$r)" "seed=$r"
+  beside "taken-$r" taken "seed=$r"; beside "taken-$r-b" taken part=field "seed=$r"; beside "taken-$r-c" taken part=held "seed=$r"; beside "taken-$r-d" taken part=lets "seed=$r" "own=Subpoena+Decree*3"; beside "taken-$r-e" taken part=bombers "seed=$r"; beside "taken-$r-f" taken part=asks "seed=$r"; beside "taken-$r-g" taken part=decks "seed=$r"
   beside "hunt-$r" hunt setup=no-cover part=lost "seeds=$r"; beside "hunt-$r-b" hunt setup=no-cover part=back "seeds=$r"; beside "hunt-$r-c" hunt setup=the-convoy part=start "seeds=$r"
   beside "late-$r" leave part=late led=1 setup=$(echo among-the-dead rose-weather among-the-dead | cut -d' ' -f$r) from=$((r == 2 ? 170 : 110)) times=30 "dice=$r"; beside "title-$r" leave part=title setup=$(echo what-the-hand-left two-lamps thunderheads | cut -d' ' -f$r)
   beside "sound-$r" sound setup=what-the-hand-left led=1 from=$((r * 30 + 90)) for=20 fps=60 "seed=$r"
+  beside "speed-$r" speed "seed=$r"; beside "dying-$r" dying setup=$(echo what-the-hand-left among-the-dead the-canyon | cut -d" " -f$r) part=stops own=1 "seeds=$r"; beside "dying-$r-c" dying setup=$(echo what-the-hand-left among-the-dead the-canyon | cut -d" " -f$r) part=told own=1 "seeds=$r,$((r + 3)),$((r + 6))"; beside "dying-$r-d" dying setup=what-the-hand-left part=both "seeds=$r,$((r + 1))"; beside "dying-$r-b" dying setup=what-the-hand-left part=$(echo twice off watched | cut -d" " -f$r) "seeds=$r"
   beside "quick-$r" quick "seed=$r" "dice=$r"
   beside "faces-$r" faces setup=what-the-hand-left "seeds=$r,$r"
-  beside "wing-$r" wing from=94 "dice=$r"
-  beside "close-$r-a" close "setup=$fight" part=battle "seeds=$((r * 2 - 1)),$((r * 2))"; beside "close-$r-b" close "setup=$fight" part=hand "dice=$r"; beside "close-$r-c" close "setup=$fight" part=kill "seed=$((r * 20 - 19))"; beside "close-$r-d" close "setup=$fight" part=apart "seed=$r"
+  beside "wing-$r" wing from=60 "dice=$r"
+  beside "close-$r-a" close "setup=$fight" part=battle "seeds=$((r * 2 - 1)),$((r * 2))"; beside "close-$r-b" close "setup=$fight" part=hand "dice=$r"; beside "close-$r-c" close "setup=$fight" part=kill "seed=$((r * 20 - 19))"; beside "close-$r-d" close "setup=$fight" part=apart "seed=$r"; beside "close-$r-f" close setup=$(echo five-wasps burn-the-books the-canyon | cut -d" " -f$r) part=last many=1 "seed=$r"
 done
 # the six stills of the order view, to be looked at: before the first contact and in the middle of the fight, 2, 10 and 15 km across
 still() { local name=$1; shift; (cd "$work/godot" && XRES=1920x1080 screen timeout 900 "$godot" --path . --rendering-method mobile --resolution 1920x1080 -- --space-film "$work/$name.png" play=view stills=60 "$@" > "$work/$name.txt" 2>&1); [ -f "$work/$name-60.png" ] && echo "left with 0" > "$work/$name.log" || echo "no   still $name is not there" > "$work/$name.log"; }

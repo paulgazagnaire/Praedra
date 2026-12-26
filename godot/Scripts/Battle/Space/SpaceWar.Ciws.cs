@@ -11,7 +11,7 @@ public sealed partial class SpaceWar
 {
     /// <summary>Metres a second; metres; the bell curve of the spread, each way, in radians: 80% of the slugs within a circle of 8 thousandths of the distance.</summary>
     public const float SlugSpeed = 1100, SlugLong = 16, SlugSpread = 0.0022f;
-    const float WalksFor = 0.45f, WalksFrom = 5, Swaps = 0.35f, Lasts = 1.05f, Joins = 1.6f, Every = 0.1f; // seconds and degrees a new stream takes onto its target; seconds without fire from one target to the next; seconds a turn lasts if none follows; seconds between two turns of one stream; seconds between two moments the aim is worked out for
+    const float WalksFor = 0.45f, WalksFrom = 5, Swaps = 0.35f, Lasts = 1.25f /* a turn comes every second, and is known up to a fifth of a second after the picture needs it (order 161): the stream would have gaps */, Joins = 1.6f, Every = 0.1f; // seconds and degrees a new stream takes onto its target; seconds without fire from one target to the next; seconds a turn lasts if none follows; seconds between two turns of one stream; seconds between two moments the aim is worked out for
     readonly float _rate;
 
     /// <summary>What the slugs of a turn do where they arrive (order 61): they fly past over the hull; break on the shield; glance off armour; tear a thin hull; go into the bare engines of an armoured ship.</summary>

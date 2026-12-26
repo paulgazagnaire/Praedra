@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Praedra.Core.Clock;
 using Praedra.Core.SpaceBattle;
 using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
@@ -87,7 +88,7 @@ public class SpaceHuntTests
     [InlineData("Rake", "Mandate", "Writ")]
     public void AShipThatHasFoughtGoesOn(string name, string big, string small)
     {
-        var b = Fight(With(p => p with { DamagePercent = 0 }), 1, Open, At(name, 0, 0, 0), At(small, 0, 2500, 0), At(big, 2000, 2500, 90), At(small, 0, 7000, 0));
+        var b = Fight(With(p => p with { DamagePercent = 0, BrokenPercent = 0 }), 1, Open, At(name, 0, 0, 0), At(small, 0, 2500, 0), At(big, 2000, 2500, 90), At(small, 0, 7000, 0)); // the last one of them would be seen from everywhere: T537
         SpaceShip s = b.Ships[0];
         Run(b, 5);
         b.Submit(SpaceOrder.Attack(0, 1));
@@ -105,6 +106,137 @@ public class SpaceHuntTests
         Put(b.Ships[3], 0, 2600);
         Run(b, 20);
         Assert.True(s.CurrentOrder is { Kind: SpaceOrderKind.Attack, Target: 3 });
+    }
+
+    // m7-space-battle T490: a big ship that goes on takes the enemy whose guns do the most to its side, of those that its own guns reach or will reach in twenty seconds, and says so. One that is far off does not
+    // count, and a small ship takes the nearest, as before
+    [Theory]
+    [InlineData("Mandate", 3500, 3, true)]
+    [InlineData("Mandate", 9000, 2, false)]
+    [InlineData("Writ", 3500, 2, false)]
+    public void ItGoesOnToTheOneThatHurtsMost(string name, int far, int next, bool passes)
+    {
+        var b = Fight(With(p => p with { DamagePercent = 0, Fog = false }), 1, Open, At(name, 0, -3000, 0), At("Wasp", 0, -1000, 0), At("Hauler", 1500, -1200, 90), At("Homeward", -500, far - 3000, 90));
+        foreach (var x in b.Ships.Skip(1)) x.Shield = 0; // a Writ can hurt the thin ones too
+        Run(b, 5);
+        b.Submit(SpaceOrder.Attack(0, 1));
+        Run(b, 20);
+        Kill(b.Ships[1]);
+        var goesOn = Assert.Single(Run(b, 20).OfType<OrderTaken>());
+        Assert.Equal((true, SpaceOrderKind.Attack, next, passes), (goesOn.OwnWill, goesOn.Order.Kind, goesOn.Order.Target, goesOn.HurtsMost));
+    }
+
+    // m7-space-battle T541: in a battle about a certain ship, a ship of the side that a person leads goes on to that one after a kill, past a nearer one that hurts its side more, and says so. Not when
+    // it does not see it, when it cannot hurt it, when it guards it itself, when the battle is about nothing, or when no person leads it: the computer has its own head
+    [Theory]
+    [InlineData("Rake", 1, true, true, 4)]
+    [InlineData("Wasp", 1, true, true, 4)]
+    [InlineData("Rake", 1, true, false, 2)]
+    [InlineData("Rake", 1, false, true, 2)]
+    [InlineData("Rake", -1, true, true, 2)]
+    [InlineData("Rake", 0, true, true, 2)]
+    [InlineData("Wasp", 1, true, true, 2, true)]
+    public void ItGoesOnToWhatItCameFor(string name, int person, bool task, bool seen, int next, bool shielded = false)
+    {
+        var scene = Open with { Person = person, Task = task ? new SpaceTask(SpaceTaskKind.Raid, 0, ImmutableArray.Create(4), 100_000_000, 50) : null };
+        var b = Fight(With(p => p with { DamagePercent = 0, Fog = !seen }), 1, scene, At(name, 0, -6000, 0), At("Writ", 0, -4000, 0), At("Mandate", 1500, -4000, 90), At("Writ", -5000, -4000, 0), At("Tender", 0, 6900, 0));
+        void Bare() { foreach (var x in b.Ships.Skip(1)) x.Shield = shielded && x.Id == 4 ? x.Class.ShieldMilli : 0; }
+        Run(b, 5, Bare);
+        b.Submit(SpaceOrder.Attack(0, 1));
+        Run(b, 20, Bare);
+        Kill(b.Ships[1]);
+        var goesOn = Assert.Single(Run(b, 20, Bare).OfType<OrderTaken>());
+        Assert.Equal((true, SpaceOrderKind.Attack, next, next == 4), (goesOn.OwnWill, goesOn.Order.Kind, goesOn.Order.Target, goesOn.Cause));
+        Assert.False(goesOn.Cause && goesOn.HurtsMost);
+    }
+
+    // m7-space-battle T542: a big ship that goes for what it came for does not leave it for a bigger one that comes near, though what it came for is a small ship; and the record of the battle knows who
+    // was led by a person, so that it is the same battle when it is fought again
+    [Fact]
+    public void AndStaysWithIt()
+    {
+        var scene = Open with { Person = 1, Task = new SpaceTask(SpaceTaskKind.Escort, 0, ImmutableArray.Create(2), 0) };
+        var b = Fight(With(p => p with { DamagePercent = 0, Fog = false }), 1, scene, At("Rake", 0, -6500, 0), At("Writ", 0, -5000, 0), At("Bond", 1500, -5000, 90), At("Mandate", 0, 6800, 90));
+        foreach (var x in b.Ships.Skip(1)) x.Shield = 0;
+        Run(b, 5);
+        b.Submit(SpaceOrder.Attack(0, 1));
+        Run(b, 20);
+        Kill(b.Ships[1]);
+        Assert.True(Assert.Single(Run(b, 20).OfType<OrderTaken>()) is { OwnWill: true, Order.Target: 2, Cause: true });
+        Assert.Empty(Run(b, 40, () => { Motion m = b.Ships[0].M; Put(b.Ships[3], m.Xmm / M, m.Ymm / M + 2800); }).OfType<OrderTaken>());
+        string design = Path.Combine(TestData.RepoRoot, "data", "design"); var fight = SpaceFight.Load(design, "night-shift").Scene(design, Real);
+        foreach (int person in new[] { -1, 1 })
+        {
+            var lines = SB.Create(fight with { Person = person }, Real, 1).Record.Lines();
+            Assert.Equal(person >= 0, lines.Contains("person 1")); // without one the record is as it always was
+            Assert.Equal(person, SpaceRecord.Of(lines).Begin(design, Real).Scene.Person);
+        }
+    }
+
+    // m7-space-battle T496: nobody runs after a ghost. The enemy that a ship took by itself goes out of sight while another one that it can hurt is in reach, or would be in twenty seconds: it takes that
+    // one one to two seconds later, and says whom it leaves. For another ten seconds it does not do so again. An enemy that the player has named it looks for, and with the switch off all of them
+    [Theory]
+    [InlineData("Mandate", "Wasp", "Homeward", false, 100)]
+    [InlineData("Rake", "Writ", "Mandate", false, 100)]
+    [InlineData("Writ", "Wasp", "Hauler", false, 100)]
+    [InlineData("Mandate", "Wasp", "Homeward", true, 100)]
+    [InlineData("Mandate", "Wasp", "Homeward", false, 0)]
+    public void NobodyRunsAfterAGhost(string name, string small, string other, bool told, int turns)
+    {
+        var b = Fight(With(p => p with { DamagePercent = 0, QuietPercent = 100, TurnsTicks = turns }), 1, Open, At(name, 0, -6500, 0), At(small, 0, -4000, 0), At(small, 1500, -4000, 90), At(other, 0, 6800, 90));
+        SpaceShip s = b.Ships[0], gone = b.Ships[2], near = b.Ships[3];
+        bool ghost = false, back = false; int seen = 0, last = 0; // the last ticks in which the one that goes, and then the other one, were in sight
+        List<OrderTaken> Go(int ticks) => Run(b, ticks, () =>
+        {
+            foreach (var x in b.Ships.Skip(1)) x.Shield = 0; // a Writ can hurt them too
+            if ((gone.SeenBy >> s.Side & 1) != 0) seen = b.Tick;
+            if ((near.SeenBy >> s.Side & 1) != 0) last = b.Tick;
+            if (ghost && !back) Put(gone, -5000, 3000); else Put(gone, 1500, -4000); Put(near, 0, ghost && !back && seen < b.Tick ? -3500 : 6800);
+        }).OfType<OrderTaken>().Where(o => o.Order.Ship == 0).ToList();
+        for (int i = 1; i < 4; i++) b.Submit(SpaceOrder.Behave(i, SpaceBehaviour.Passive)); // their fire would give them away
+        Go(5);
+        b.Submit(SpaceOrder.Attack(0, 1));
+        Go(20);
+        Kill(b.Ships[1]);
+        Assert.True(Assert.Single(Go(20)) is { OwnWill: true, Order.Target: 2, Leaves: -1 });
+        if (told) { b.Submit(SpaceOrder.Attack(0, 2)); Go(2); }
+        ghost = true;
+        var leaves = Go(60);
+        if (told || turns == 0) { Assert.Empty(leaves); Assert.Equal(2, s.CurrentOrder!.Target); return; }
+        var first = Assert.Single(leaves);
+        Assert.Equal((true, 3, 2), (first.OwnWill, first.Order.Target, first.Leaves));
+        Assert.InRange(first.Tick - seen, 10, 20);
+        back = true; // now that one is gone, and the first is there again
+        var second = Assert.Single(Go(140));
+        Assert.Equal((2, 3), (second.Order.Target, second.Leaves));
+        Assert.InRange(second.Tick - Math.Max(first.Tick + turns, last + 10), 0, 10);
+    }
+
+    // m7-space-battle T497: a big ship that took a small enemy by itself leaves it for a big one that comes into its reach and does its side more harm; not for one whose guns are all out, not for one that is out of
+    // reach, not when the player has named the small one, and a small ship never does
+    [Theory]
+    [InlineData("Mandate", "Homeward", 2800, false, true)]
+    [InlineData("Mandate", "Homeward", 5000, false, false)]
+    [InlineData("Mandate", "Homeward", 2800, true, false)]
+    [InlineData("Mandate", "Homeward", 2800, false, false, 9)]
+    [InlineData("Writ", "Homeward", 2800, false, false)]
+    [InlineData("Rake", "Mandate", 2800, false, true)]
+    public void ABigShipLeavesASmallOneForABigOne(string name, string big, int far, bool told, bool turns, int gunHits = 0)
+    {
+        string small = SpaceData.Default[name].Side == 0 ? "Wasp" : "Writ";
+        var b = Fight(With(p => p with { DamagePercent = 0, Fog = false }), 1, Open, At(name, 0, -6500, 0), At(small, 0, -5000, 0), At(small, 1500, -5000, 90), At(big, 0, 6800, 90));
+        foreach (var x in b.Ships.Skip(1)) x.Shield = 0;
+        b.Ships[3].Systems[(int)SpaceSystem.Weapons] = gunHits;
+        Run(b, 5);
+        b.Submit(SpaceOrder.Attack(0, 1));
+        Run(b, 20);
+        Kill(b.Ships[1]);
+        Assert.True(Assert.Single(Run(b, 20).OfType<OrderTaken>()) is { OwnWill: true, Order.Target: 2, Leaves: -1 });
+        if (told) { b.Submit(SpaceOrder.Attack(0, 2)); Run(b, 2); }
+        var all = Run(b, 40, () => { Motion m = b.Ships[0].M; Put(b.Ships[3], m.Xmm / M, m.Ymm / M + far); }).OfType<OrderTaken>().ToList();
+        if (!turns) { Assert.Empty(all); return; }
+        var one = Assert.Single(all);
+        Assert.Equal((true, 3, 2), (one.OwnWill, one.Order.Target, one.Leaves));
     }
 
     // m7-space-battle T115b: a small ship that has fought and sees nobody it can hurt goes back to its nearest big friend as an escort, by itself. From there it strikes at an enemy

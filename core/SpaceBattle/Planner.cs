@@ -55,8 +55,18 @@ internal sealed partial class Planner
     public Search Look(PlanRequest q, PlanReason why)
     {
         var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why };
-        s.Work = RoundTheGas(s, () => To(s, new[] { q.Points })).GetEnumerator();
+        s.Work = RoundTheGas(s, () => ToTheMark(s)).GetEnumerator();
         return s;
+    }
+
+    /// <summary>To where an enemy was seen last. When everything there is shut, by a friend in front for example, it looks for its way as a move does. rule: m7-space-battle §10.12, §35</summary>
+    private IEnumerable<bool> ToTheMark(Search s)
+    {
+        foreach (var w in To(s, new[] { s.Q.Points })) yield return w;
+        if (s.Best != null || s.OnlyClear || s.AsMove || s.Q.Fights) yield break; // in the thick of the fight it does not turn its back for that
+        s.AsMove = true; s.Q = AsMove(s.Q);
+        foreach (var w in To(s, new[] { s.Q.Points })) yield return w;
+        if (s.Best == null) s.AsMove = false;
     }
 
     /// <summary>An attack goes through the gas only when there is no way round it. rule: m7-space-battle §10.9</summary>
@@ -79,6 +89,15 @@ internal sealed partial class Planner
         // past the waypoint in full flight only when that is no detour: else it stops there and flies on
         if (!rests && AllRoutes(s, new Motion { X = q.Points[0].X * 1000, Y = q.Points[0].Y * 1000 }, new List<(long X, long Y)> { q.Points[1] }, s.Rooms) is { Count: > 0 } leg)
             s.NotAfter = on.PassedAt(q.PlansTo - 1) + PoorTicks(q.Class, q.Points[0], leg[0]);
+        s.Work = To(s, new[] { q.Points }).GetEnumerator();
+        return s;
+    }
+
+    /// <summary>A search for a sooner way on the last stretch of a list, before the ship is there: clear of everybody and so much sooner, as the ship itself will look for it. rule: m7-space-battle §17.3</summary>
+    public Search Sooner(PlanRequest q, Plan on, long notAfter)
+    {
+        var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = PlanReason.Blocked, On = on, To = q.PlansTo, OnlyClear = true, Later = true };
+        s.NotAfter = notAfter;
         s.Work = To(s, new[] { q.Points }).GetEnumerator();
         return s;
     }
@@ -132,7 +151,7 @@ internal sealed partial class Planner
     public Found? Again(PlanRequest q, Piece p)
     {
         // it may use the room to spare that it was laid out with: a few metres further on it comes a little nearer to a rock
-        var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From, false), Bold = p.Bold, NoSpare = true };
+        var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From, false), Bold = p.Bold, NoSpare = true, Later = p.Later };
         Trial(s, p.Route, p.Style, p.Wait, p.Kind, p.Round);
         if (s.Best == null) Bends(p.Route);
         // a flight that stops first has its route from where it has stopped
@@ -170,6 +189,20 @@ internal sealed partial class Planner
     /// </summary>
     public IEnumerable<bool> To(Search s, IReadOnlyList<IReadOnlyList<(long X, long Y)>> goals)
     {
+        foreach (var w in ToThem(s, goals)) yield return w;
+        if (s.Q.Side == null || s.OwnSide || s.Yields || Good(s)) yield break;
+        // not one way with the first of those that got this order together: its place was shut meanwhile, by one of them who comes to rest there. It looks once more
+        if (!s.SideFound) foreach (var w in ToThem(s, goals)) yield return w;
+        if (!s.SideFound || Good(s)) yield break;
+        s.OwnSide = true; // there are ways with them, but no good flight along one: then its own. rule: m7-space-battle §7.11
+        foreach (var w in ToThem(s, goals)) yield return w;
+        s.OwnSide = false;
+
+        static bool Good(Search s) => s.Best is { Plan.Kind: not PlanKind.LastWay } && !Poor(s);
+    }
+
+    private IEnumerable<bool> ToThem(Search s, IReadOnlyList<IReadOnlyList<(long X, long Y)>> goals)
+    {
         var all = new List<List<(long X, long Y)>>();
         foreach (var g in goals)
         {
@@ -182,7 +215,7 @@ internal sealed partial class Planner
         if (s.Q.Plain && !s.Yields && !s.Q.OnlyLastWay && all.Count == 1)
         {
             foreach (var w in Plain(s, all[0])) yield return w;
-            if (s.Best != null || s.NoLonger || s.On != null && !s.Rests) yield break; // past a waypoint only on a plain way: else it stops there and flies on
+            if (s.Best != null || s.NoLonger || s.On != null && !s.Rests && !s.Later) yield break; // past a waypoint only on a plain way: else it stops there and flies on
         }
         bool looked = false;
         // first under way all the time, then turning on the spot where the ship may; each time past the others, then boldly
@@ -213,6 +246,7 @@ internal sealed partial class Planner
     private const long LittleMm = 30_000;       // and so much on top, for a short hop
     private const int MuchSoonerPercent = 110;  // of ways round whose length differs by less than this the soonest wins
     private const int OtherSidePercent = 115;   // the side of the last preview is left only when the other one is this much shorter
+    private const int OtherSidesMost = 2, OtherSideSavesPercent = 20, SlowRoundPercent = 130; // a ship under way that is so slow on the shortest way tries the other side of a rock too, and takes it when it is there so much sooner
     private const long StepBackMm = 3_000_000;  // stern first only to a place nearer than this
     private const int StepBackDegrees = 45, NoseDegrees = 42; // and so close to the stern; the nose comes to rest so close to the last stretch
     private static readonly (int Bend, bool Rolls)[] MostLikelyFirst = { (50, true), (50, false), (30, true), (70, true) }, OneOfEach = { (50, true), (50, false) }, OnlySpin = { (50, false) };
@@ -228,7 +262,8 @@ internal sealed partial class Planner
         foreach (var (kind, bold, strict) in Phases)
         {
             if (bold && alone || !strict && (s.Best != null || s.NoLonger)) continue;
-            if (!Halting(s) && !Poor(s)) break;
+            if (kind == Phase.OtherSide) { if (!SlowToRound(s)) continue; }
+            else if (!Halting(s) && !Poor(s)) break;
             s.Bold = bold;
             foreach (var w in PlainWays(s, goal, kind, strict))
             {
@@ -265,10 +300,10 @@ internal sealed partial class Planner
     /// <summary>No way yet, or one that stops at every corner.</summary>
     private static bool Halting(Search s) => Nothing(s) || s.Best!.Plan.Kind == PlanKind.LastWay;
 
-    private enum Phase { Main, GiveWay, Stops, Tight }
+    private enum Phase { Main, OtherSide, GiveWay, Stops, Tight }
     private static readonly (Phase Kind, bool Bold, bool Strict)[] Phases =
     {
-        (Phase.Main, false, true), (Phase.GiveWay, false, true), (Phase.Main, true, true), (Phase.Stops, false, true), (Phase.Stops, true, true), (Phase.Tight, false, true), (Phase.Tight, true, true),
+        (Phase.Main, false, true), (Phase.OtherSide, false, true), (Phase.GiveWay, false, true), (Phase.Main, true, true), (Phase.Stops, false, true), (Phase.Stops, true, true), (Phase.Tight, false, true), (Phase.Tight, true, true),
         (Phase.Main, false, false), (Phase.Main, true, false), (Phase.Tight, false, false), (Phase.Tight, true, false),
     };
 
@@ -297,6 +332,16 @@ internal sealed partial class Planner
                 if (there && from.Speed > 0) foreach (var w in Halted(0, PlanKind.StopFirst)) yield return w;
                 // a bend that is too tight at full speed
                 if (here && Halting(s) && routes[0].Last >= goal.Count) foreach (var w in Slowing()) yield return w;
+            }
+            else if (phase == Phase.OtherSide)
+            {
+                // rounder ways that a ship under way flies sooner, because it need not stop for them
+                if (!here) continue;
+                s.MostWay = 1000 * (least * AtMostPercent / 100 + LittleMm); s.MustSave = Nothing(s) ? 0 : OtherSideSavesPercent;
+                var others = OtherSides(s, from, goal, routes);
+                foreach (var w in Fly(others, Full, AllBends, PlanKind.Normal)) yield return w;
+                foreach (var w in Fly(others, Slow, OneBend, PlanKind.Slower)) yield return w;
+                s.MustSave = 0;
             }
             else if (phase == Phase.Stops)
             {
@@ -527,6 +572,19 @@ internal sealed partial class Planner
         return all.Where(r => r.D * 100 < least * MuchSoonerPercent).Select(r => r.R).Take(PlainWaysMost).ToList();
     }
 
+    /// <summary>The ways round the rocks that pass one of them on another side than these do, none more than half as long again as the shortest. rule: m7-space-battle §7.10</summary>
+    private List<Route> OtherSides(Search s, in Motion from, List<(long X, long Y)> goal, List<Route> than)
+    {
+        long x = from.Xmm, y = from.Ymm, least = Routes.Length(x, y, than[0]);
+        var start = from;
+        return AllRoutes(s, from, goal, Easy(s.Rooms, x, y, goal), 100).Select(r => goal.Count == 1 ? Straighter(r, start, s.Rooms) : r).Where(r => Routes.Length(x, y, r) * 100 <= least * AtMostPercent && !than.Any(o => SameSides(r, x, y, new Hint(o, x, y), s.Rooms)))
+            .OrderBy(r => Routes.Length(x, y, r)).Take(OtherSidesMost).ToList();
+    }
+
+    /// <summary>A ship under way whose way round the rocks takes much longer than one that would come to its corners in time. rule: m7-space-battle §7.10</summary>
+    private bool SlowToRound(Search s) => !Haste && s.Q.From.Speed > 0 && (Halting(s) || s.Best!.Plan.Pieces is { IsEmpty: false } p && p[0].Route is { Last: > 0 } r
+        && Cost(s) * 100 > (Routes.Length(s.Q.From.Xmm, s.Q.From.Ymm, r) * 1000 / s.Q.Class.TopSpeed + s.Q.Class.BurnTicks + s.Q.Class.QuarterTicks) * SlowRoundPercent);
+
     /// <summary>A corner close before the goal is left out when the ship can fly straight to the goal from the one before it: the last stretch is long and straight.</summary>
     private static Route Straighter(Route r, in Motion from, List<Circle> rooms)
     {
@@ -687,7 +745,7 @@ internal sealed partial class Planner
         long ex = v == 0 ? x : x + from.VX * slide / v, ey = v == 0 ? y : y + from.VY * slide / v;
         // a little more room than the battle asks for, but never more than there is right now
         void Add(long cx, long cy, long r, long more) => rooms.Add(new Circle(cx, cy, Math.Min(r + more, Math.Max(r, Routes.Near(x, y, ex, ey, cx, cy)))));
-        foreach (var r in _scene.RockCircles) Add(r.X, r.Y, r.R + c.RockRoomMm, spare ? RockSpareMm : 0);
+        foreach (var r in _scene.InTheWay(c)) Add(r.X, r.Y, r.R + c.RockRoomMm, spare ? RockSpareMm : 0);
         foreach (var o in movers)
         {
             if (!o.Settled) continue;
@@ -908,12 +966,43 @@ internal sealed partial class Planner
     }
 
     /// <summary>Whole ways through all points: every choice at the first blocked leg, the shortest way for the others.</summary>
-    private List<Route> AllRoutes(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms, int kind = 0)
+    private List<Route> AllRoutes(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms, int kind = 0) => OnOneSide(s, from, points, rooms, EveryRoute(s, from, points, rooms, kind));
+
+    private List<Route> EveryRoute(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms, int kind)
     {
         if (s?.Q.Lately is not { } lately || rooms.Count <= Routes.Crowd) return LookForRoutes(s, from, points, rooms);
         if (lately.Again(kind, s.Q.Tick, from.Xmm, from.Ymm, points, rooms) is { } same) { Steps += (same.Count + 1) * rooms.Count / LinesPerStep; return same; }
         var found = LookForRoutes(s, from, points, rooms);
         lately.Keep(kind, s.Q.Tick, from.Xmm, from.Ymm, points, found);
+        return found;
+    }
+
+    private const int SamePercent = 110; // ships of one order pass the rocks on the same side as the first of them, unless that is so much longer for them. rule: m7-space-battle §7.11
+
+    /// <summary>
+    /// Only the ways that pass the rocks with the first of the ships that got this order together, when one of them is not much longer than the shortest; when there is none among them, it is looked for.
+    /// A ship whose straight way is free flies straight, unless a great rock lies between them then. rule: m7-space-battle §7.11
+    /// </summary>
+    private List<Route> OnOneSide(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms, List<Route> routes)
+    {
+        if (s?.Q.Side is not { } side || s.OwnSide || s.Yields || points.Count != 1 || routes.Count == 0) return routes;
+        long x = from.Xmm, y = from.Ymm;
+        if (routes.Find(r => r.Last == 0) is { } straight && side.Together(x, y, straight, _scene)) return routes;
+        var shortest = routes.MinBy(r => Routes.Length(x, y, r))!;
+        long most = Routes.Length(x, y, shortest) * SamePercent / 100;
+        if (routes.Where(r => Routes.Length(x, y, r) <= most && side.Along(x, y, r, _scene)).ToList() is { Count: > 0 } with) { s.SideFound = true; return with; }
+        var key = (x, y, points[0].X, points[0].Y, rooms.Sum(c => c.R));
+        if (!s.WithFirst.TryGetValue(key, out var found))
+        {
+            long lines = 0;
+            found = new List<Route>();
+            foreach (int ring in new[] { RingPercent, WideRingPercent })
+                if ((ring == RingPercent || !Haste) && side.With(x, y, points[0].X, points[0].Y, shortest, most, rooms, _scene, ring, Haste, ref lines) is { } r) found.Add(r);
+            Steps += lines / LinesPerStep;
+            s.WithFirst.Add(key, found);
+        }
+        if (found.Count == 0) return s.SideFound ? found : routes; // with a friend to be flown round there is no room on that side: another flight then, not the other side
+        s.SideFound = true;
         return found;
     }
 
@@ -1048,10 +1137,12 @@ internal sealed partial class Planner
 
     /// <summary>The longest flight that could still beat the best one.</summary>
     private long Limit(Search s) => s.Best == null ? Math.Min(LongestFlight, s.NotAfter - s.Q.Tick)
+        : s.MustSave > 0 ? Cost(s) * (100 - s.MustSave) / 100
         : s.Bold && !s.Best.Plan.Bold ? Cost(s) * BoldPercent / 100
         : !s.Bold && s.Best.Plan.Bold ? Cost(s) * 100 / BoldPercent
         : s.Fresh ? s.Best.Cost * 100L / (100 - _p.TieTicksPercent) + 1
         : Cost(s) * (100 - _p.TieTicksPercent) / 100;
+
 
     /// <summary>
     /// Of two that arrive at much the same time the calmer flight wins: fewer burns, then less slowing down, then the shorter way. A way that is flown
@@ -1060,16 +1151,17 @@ internal sealed partial class Planner
     private bool Better(Search s, int cost, int burns, long slowest, long way)
     {
         if (s.Best is not { } b) return true;
-        if (!s.Fresh || s.Bold != b.Plan.Bold) return cost < Limit(s);
+        if (!s.Fresh || s.Bold != b.Plan.Bold || s.MustSave > 0) return cost < Limit(s);
         bool tie = Math.Abs((long)cost - b.Cost) * 100 <= (long)Math.Min(cost, b.Cost) * _p.TieTicksPercent;
         bool calmer = burns != b.Burns ? burns < b.Burns : slowest / 100_000 != b.Slowest / 100_000 ? slowest > b.Slowest : way < b.Way;
         return tie ? calmer : cost < b.Cost;
     }
 
-    /// <summary>How long the ship of the last trial flight hardly moves on its way, in ticks. rule: m7-space-battle §7.10</summary>
-    private int Stands(SpaceClass c)
+    /// <summary>How long the ship of the last trial flight hardly moves on its way, in ticks, and while it waits before it sets out. rule: m7-space-battle §7.10, §10.12</summary>
+    private int Stands(SpaceClass c, Frame[]? waits = null)
     {
         int n = 0;
+        foreach (var f in waits ?? Array.Empty<Frame>()) if (f.M.Speed * 20 < c.TopSpeed) n++;
         for (int k = 0; k < _frames.Count; k++) if (_frames[k].M.Speed * 20 < c.TopSpeed) n++;
         return n;
     }
@@ -1154,10 +1246,10 @@ internal sealed partial class Planner
             var start = lead > 0 ? before!.Value.F[^1].M : q.From;
             if (!NoseIsAlong(m.H, style.Astern, route, start)) { _trouble = route.Last - 1; return true; }
         }
-        int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c) / StandPart);
+        int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c, before?.F) / StandPart); // also what it waits for a friend before it sets off (T269)
         if (!Better(s, cost, burns, slowest, way) || GoesInside(s, before?.F) || ForLittle(s, before?.F, style.Astern, true)) return true;
-        if (q.TurnsAtMost > 0 && s.Target != null && TurnTicks(c, q.From, (before?.F ?? Enumerable.Empty<Frame>()).Concat(_frames)) > q.TurnsAtMost) return true;
-        if (q.TurnsAtMost > 0 && s.Target != null && Stands(c) > LongStandTicks) return true;
+        if (q.TurnsAtMost > 0 && (s.Target != null || s.Yields) && TurnTicks(c, q.From, (before?.F ?? Enumerable.Empty<Frame>()).Concat(_frames)) > q.TurnsAtMost) return true;
+        if (q.TurnsAtMost > 0 && s.Target != null && Stands(c, style.TurnsTo == null ? before?.F : null) > LongStandTicks) return true;
         var frames = new Frame[lead + _frames.Count];
         var lights = new Burners[frames.Length];
         if (before is { } bf) { bf.F.CopyTo(frames, 0); bf.B.CopyTo(lights, 0); }
@@ -1182,7 +1274,7 @@ internal sealed partial class Planner
         {
             Frames = frames, Burners = lights, Start = q.Tick, LastBurn = last, Astern = style.Astern, Kind = kind,
             GoalX = goal.X, GoalY = goal.Y, Bold = s.Bold, Anew = s.Why == PlanReason.Blocked, FirstPoint = q.PlansTo - passes.Count + 1, Passes = passes.ToArray(),
-            Pieces = ImmutableArray.Create(new Piece(route, style, wait, kind, round, s.Bold) { From = q.PlansTo - Math.Max(1, q.Points.Count) + 1, To = q.PlansTo }),
+            Pieces = ImmutableArray.Create(new Piece(route, style, wait, kind, round, s.Bold) { From = q.PlansTo - Math.Max(1, q.Points.Count) + 1, To = q.PlansTo, Later = s.Later }),
         }, cost, burns, slowest, way) { Side = s.Attack.PassSide };
         s.Fresh = true;
         return true;
@@ -1295,7 +1387,7 @@ internal sealed partial class Planner
 
     /// <summary>Within the longest reach, hull to hull, and with a clear line: only the nose may still have to come round.</summary>
     public bool Reaches(SpaceClass c, in Motion m, SpaceClass tc, in Motion t) =>
-        SpaceBattle.Gap(c, m, tc, t) <= c.LongReachMm && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
+        SpaceBattle.Gap(c, m, tc, t) <= c.LongReachMm && _scene.Open(m, c, t, tc);
 
     /// <summary>How much a side-on ship fires in the next minute when it stays, goes slowly along its nose and turns its nearer flank to the target. 0 = it cannot fire from here.</summary>
     private long Stays(Search s)
