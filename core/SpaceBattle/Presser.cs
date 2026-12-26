@@ -21,7 +21,7 @@ internal struct Presser
     private const int RunNearPercent = 50, RunFarPercent = 90; // of good range: a small ship breaks off its run at the target here, and turns in again there
     public const int CreepPercent = 12;         // of top speed: before a rock it goes no slower than this while its nose comes round
     private const int LeastPercent = 10;        // of top speed: for less than this the engines stay dark
-    private const int RunsPercent = 60, StraightPercent = 85; // of the hunter's top speed, and of the target's own speed: that much of it leads away from the hunter when the target runs
+    private const int RunsPercent = 75, StraightPercent = 85; // of the hunter's top speed, and of the target's own speed: so much of it leads away from the hunter when the target runs
     private const int JetsOnPercent = 8, JetsOffPercent = 1; // of top speed
 
     private readonly SpaceClass _c;
