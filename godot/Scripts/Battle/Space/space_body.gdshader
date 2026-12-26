@@ -161,7 +161,7 @@ void fragment() {
 #ifdef LAYERS
 		* mix(0.40, 1.0, smoothstep(10.5, 18.8, bed)) // deep down it is dark right through
 #endif
-		* mix(vec3(1.0), vec3(0.10, 0.095, 0.092) + 1.05 * smoothstep(0.66, 0.40, r) * smoothstep(0.24, 0.31, r) * smoothstep(0.50, 0.62, ray.x), sooty), bare * 0.92) * (1.0 - 0.62 * pit);
+		* mix(vec3(1.0), vec3(0.10, 0.095, 0.092) + 0.30 * smoothstep(0.66, 0.40, r) * smoothstep(0.24, 0.31, r) * smoothstep(0.60, 0.74, ray.x) * smoothstep(0.40, 0.65, torn.x), sooty), bare * 0.92) * (1.0 - 0.62 * pit);
 #endif
 	wn = normalize(wn + out_of * (0.7 * smoothstep(0.70, 0.50, r) * smoothstep(0.28, 0.42, r) - 1.3 * smoothstep(0.34, 0.24, r) * smoothstep(0.03, 0.12, off)));
 #endif
