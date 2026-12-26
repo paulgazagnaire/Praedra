@@ -95,6 +95,7 @@ QuickChaseTicks,300,DEFAULT,"m7-pursuit §C11 (QA-202, 2026-12-25: half of the c
 HoldGuardStops,off,DEFAULT,"m7-space-battle §31.9 (a big ship of the guard at the place stops the count; off = he has to destroy or drive out whoever stands there)"
 FieldBuildTicks,50,Admiral,"m7-space-battle §21.2 (77-ground-and-specials B: 5 s to build up)"
 FieldStaysTicks,300,DEFAULT,"m7-space-battle §21.2 (how long a field that went on by itself stays after the last enemy seen to leave)"
+FieldOutrunTicks,900,DEFAULT,"m7-space-battle §21.8 (everybody who is left of a side runs along the edge and none of them was hit for so long: the field lets them go; the time of HidingTicks; 0 = never)"
 FieldSightPercent,150,Admiral,"m7-space-battle §21.3 (77-ground-and-specials B: seen at 1.5 times the distance)"
 FieldHintTicks,100,Today,"m7-space-battle §21.3 (old sheet §15.4: the direction is told anew every 10 s)"
 BeamMinPower,6,Paul,"m7-space-battle §22.1 (2026-11-22: only Hold beams of power 6 and more hold a ship)"
