@@ -150,6 +150,9 @@ public sealed partial class SpaceShip
     internal int LastWound, Wound;  // where a shell went into its hull, in thousandths of its length ahead of the middle: the last one, and the one that took it below two thirds. rule: m7-space-battle §33.5
     internal bool Torn;             // that one has come
     internal Motion Rest;           // where it comes to rest when it is destroyed. rule: m7-space-battle §33.5
+    internal Motion Hulk;           // where its hulk glides now, and the tick in which it breaks in two: until then it stops shells. rule: m7-space-battle §12.15
+    internal int HulkTill = -1;
+    internal bool Burns(int tick) => tick < HulkTill;
     internal long EngineBite;       // CIWS damage at its engines since the last engine hit from it. rule: m7-space-battle §12.10
     internal long HullSinceRoll;    // hull lost since the last roll for a system. rule: m7-space-battle §12.8
     internal GunState[] Guns = Array.Empty<GunState>();
@@ -159,6 +162,8 @@ public sealed partial class SpaceShip
     internal long ShieldLost, HullLost;
     internal int HurtBy = -1;       // who did the last damage to it
     internal int LastBy = -1;
+    internal int[] OverIt = Array.Empty<int>(); internal int OverAt = -1; // who lies over or under it, and when that was asked. rule: m7-space-battle §12.15
+    internal int FriendAhead = -1, HeldAt = -1_000, SilentSince = -1; // the friend that stands before half of its turrets, the last tick in which one of them had to wait, and since when half of them do. rule: m7-space-battle §11.9
     internal SquadronState? Squadron; // only a squadron has it. rule: m7-space-battle §14
     /// <summary>A squadron: the ship it belongs to, or -1; a ship: -1. rule: m7-space-battle §14.3</summary>
     public int Carrier => Squadron?.Carrier ?? -1;
@@ -701,7 +706,7 @@ public sealed partial class SpaceBattle
         if (o.Target < 0 || o.Target >= _ships.Length) return "gone";
         var t = _ships[o.Target];
         if (o.Until >= _ships.Length || o.Until >= 0 && _ships[o.Until].Side == s.Side) return "friend"; // rule: m7-space-battle §19.6
-        if (o.Kind == SpaceOrderKind.Escort) return t.Gone ? "gone" : t.Side != s.Side ? "enemy" : t.Id == s.Id ? "self" : o.Until >= 0 && !Seen(s.Side, _ships[o.Until]) ? "unseen" : null;
+        if (o.Kind == SpaceOrderKind.Escort) return t.Gone ? "gone" : t.Side != s.Side ? "enemy" : t.Id == s.Id ? "self" : o.Until >= 0 && !Seen(s.Side, _ships[o.Until]) && !Marked(s.Side, o.Until) ? "unseen" : null;
         if (o is { Kind: SpaceOrderKind.Attack, Manner: AttackManner.Hold }) { if (CannotHold(s, t) is { } no) return no; } // rule: m7-space-battle §22.1
         else if (o.Kind == SpaceOrderKind.Attack && !s.Armed) return "guns"; // rule: m7-space-battle §8
         // a ship that is gone without this side having seen it end is just not seen

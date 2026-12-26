@@ -200,6 +200,7 @@ public partial class SpaceCommand
             var foe = _s.Ships[aim]; Guns(_view.Ship(aim).Class, Lifted(aim), foe.Flight.Nose(_clock), Foe * 0.75f, null);
             foreach (int i in _chosen) { var lines = _shown?.Now.FirstOrDefault(n => n.Ship == i).Lines; var me = _s.Ships[i]; if ((_circles || Shows1) && _chosen.Count == 1) Guns(_view.Ship(i).Class, Lifted(i), me.Flight.Nose(_clock), Way * Back, Fires(lines)); if (lines != null) foreach (var l in lines) if (l.Enemy == aim) Fire(l, Lifted(i), me.Flight.Nose(_clock), i, 1); }
         }
+        FriendLines();
         foreach (var s in _s.Ships)
         {
             if (!Here(s)) continue; if (_chosen.Contains(s.Index)) Edge(s, White * (still ? 1 : 0.6f), still ? 1.8f : 1.3f); if (s.Index == _under) Edge(s, s.You ? Way : Foe, 1.3f + 2.2f * Math.Clamp(1.3f - _underFor, 0, 1));

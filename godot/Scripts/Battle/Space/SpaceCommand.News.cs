@@ -12,7 +12,7 @@ public partial class SpaceCommand
     const float NewsStays = 6, LostStays = 12, NewsAgain = 20, EndWaits = 4; const int NewsMost = 3; // seconds, seconds for a ship that is gone, seconds until the same line about the same ship may come again, seconds, lines
     readonly List<(int Ship, string Text, float At, bool Lost)> _news = new(); readonly Dictionary<(int, string), float> _said = new(); Rect2 _newsBox; readonly List<(int Ship, Rect2 Box)> _newsRows = new(); bool _told, _aim;
     /// <summary>One side has nothing left (or the rules engine has ended the battle otherwise): the picture goes on, orders are over.</summary>
-    bool Over => _view.Result != null;
+    bool Over => _view.Result != null; const string OwnHit = "own hit";
     /// <summary>For the checks: the lines that stand at the top now, and whether the card is there.</summary>
     public string[] News => _news.Select(n => n.Text).ToArray(); public bool Ended => _card is { Visible: true };
 
@@ -26,6 +26,8 @@ public partial class SpaceCommand
             case Rules.ShieldChanged { Up: false } s when !_told: _told = true; Put(s.Ship, $"The {_log.Ships[s.Ship].Class}'s shield is down. {(Pause == 50 ? "Five" : Pause / 10)} seconds without a hit bring it back.{(AndBombers(s.Ship) is { Length: > 0 } near ? $" {near[2..]}." : "")}", false); _said[(s.Ship, "shield down")] = _clock; break; // the first one of a battle says in full what it means (review 56)
             case Rules.ShieldChanged { Up: false } s: Say(s.Ship, "shield down", also: AndBombers(s.Ship)); break;
             case Rules.TurnFired { Gun: Rules.GunKind.Torpedo } t when !Watching && t.Target >= 0 && !_log.IsCraft(t.Target) && Yours(t.Target): Say(t.Target, OnIt); break; // the first torpedoes are on their way
+            case Rules.TurnLanded { Hits: > 0, Target: >= 0 } own when !Watching && _log.Units[own.Target].Hand && _shotBy.TryGetValue(own.N, out var mine) && mine.Ship >= 0 && _log.Units[mine.Ship].Hand: // rule: m7-space-battle §12.15
+                if (_said.TryGetValue((mine.Ship, OwnHit), out float told) && _clock - told < NewsAgain) break; _said[(mine.Ship, OwnHit)] = _clock; Put(own.Target < _log.Ships.Length ? own.Target : mine.Ship, $"Your {_log.Units[own.Target].Class} flew into the shells of your {_log.Units[mine.Ship].Class}", false); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Engines } s: Lame(s.Ship, s.Hits); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s: Say(s.Ship, _view.Ship(s.Ship) is { Guns.IsDefaultOrEmpty: false } g && g.Guns.All(q => q.ShellsLeft == 0) ? "all guns out" : "guns hit"); break;
             case Rules.SightChanged s when s.Side == Side && !Yours(s.Ship): Sighted(s.Ship, s.Seen); break;
@@ -73,9 +75,9 @@ public partial class SpaceCommand
     {
         int at = _news.FindLastIndex(n => n.Lost && n.Ship >= 0 && !Yours(n.Ship) && Lost(n.Ship) && _clock - n.At < 3); if (at < 0) return; // the ship of that line is gone: the word that a place is nearly lost names one that lives
         if (_kill.Ship != _news[at].Ship || _kill.At != _news[at].At) { _kill = (_news[at].Ship, _news[at].Text, _news[at].At); _goOn.Clear(); } _goOn.RemoveAll(g => g.Ship == ship); _goOn.Add((ship, target, why));
-        var to = _goOn.GroupBy(g => g.Target).ToArray(); string Why(IEnumerable<string> all) => all.FirstOrDefault(w => w != "" && (w != _worst || to.Length == 1)); // two enemies cannot both hurt the most
-        string words = string.Join(" ", to.Select(g => $"{Listed(g.Select(q => q.Ship))} {(g.Count() == 1 ? "goes" : "go")} on to the {_log.Ships[g.Key].Class}{Why(g.Select(q => q.Why))}."));
-        if (to.Length > 1 && words.Length > GoOnMost) words = $"{_goOn.Count} ships go on: {string.Join(", ", _goOn.GroupBy(g => _log.Ships[g.Target].Class).OrderByDescending(g => g.Count()).Select(g => $"{g.Count()} to the {g.Key}{(g.Select(q => q.Target).Distinct().Count() > 1 ? "s" : "")}"))}."; // the list says who; eight ships at four enemies were eight lines
+        bool one = _goOn.All(g => g.Target == target); string Why(IEnumerable<string> all) => all.FirstOrDefault(w => w != "" && (w != _worst || one)); // two enemies cannot both hurt the most
+        string words = string.Join(" ", _goOn.GroupBy(g => _log.Ships[g.Target].Class).Select(g => $"{Listed(g.Select(q => q.Ship))} {(g.Count() == 1 ? "goes" : "go")} on to the {g.Key}{(g.Select(q => q.Target).Distinct().Count() > 1 ? "s" : Why(g.Select(q => q.Why)))}.")); // two of a class are "the Wasps": the same sentence twice read like a mistake
+        if (!one && words.Length > GoOnMost) words = $"{_goOn.Count} ships go on: {string.Join(", ", _goOn.GroupBy(g => _log.Ships[g.Target].Class).OrderByDescending(g => g.Count()).Select(g => $"{g.Count()} to the {g.Key}{(g.Select(q => q.Target).Distinct().Count() > 1 ? "s" : "")}"))}."; // the list says who; eight ships at four enemies were eight lines
         _news[at] = _news[at] with { Text = $"{_kill.Text}. {words}" };
     }
     readonly List<(int Ship, int From, int To, float At)> _turned = new();

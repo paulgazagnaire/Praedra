@@ -231,7 +231,7 @@ public class SpaceSightTests
                         OrderTaken x => own[x.Order.Ship], OrderRefused x => own[x.Order.Ship], OrderEnded x => own[x.Order.Ship], PlanMade x => own[x.Ship], PlanDone x => own[x.Ship], ShipWaits x => own[x.Ship] && (x.For < 0 || Seen(x.For, e.Tick)),
                         TurretAims x => Seen(x.Ship, e.Tick), ShieldChanged x => Seen(x.Ship, e.Tick), SystemHit x => Seen(x.Ship, e.Tick) && (x.By < 0 || Seen(x.By, e.Tick)), GasChanged x => Seen(x.Ship, e.Tick),
                         TurnFired x => x.Ship >= 0 ? Seen(x.Ship, e.Tick) : x.Mount == "" && own[x.Target],
-                        TurnLanded x => own[x.Target] || shots.Contains(x.N),
+                        TurnLanded x => own[x.Target] || shots.Contains(x.N) || x.Strikes.Length > 0 && x.End != ShellEnd.Rock && Seen(x.Target, e.Tick), // a stray on a ship that it sees, §12.15
                         SightChanged x => x.Side == side, ContactChanged x => x.Side == side && (x.Ship < 0 || Seen(x.Ship, e.Tick)), BattleEnded or ShipGotAway => true,
                         ShipDestroyed x => (Seen(x.Ship, e.Tick) || x.By >= 0 && own[x.By]) && (x.By < 0 || Seen(x.By, e.Tick)),
                         FrontMoves or FrontGone or HidingEnded => true, // both see the edge, §27.5

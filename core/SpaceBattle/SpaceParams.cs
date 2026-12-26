@@ -122,6 +122,11 @@ public sealed record SpaceParams
     /// </summary>
     public int SternLoopPercent { get; init; } = 100;
     /// <summary>
+    /// A small ship that goes for the stern of an armoured one with heavy or pulse guns comes in so many degrees beside the line of fire and changes sides; 0 = straight in. With <see cref="RealShells"/> off it always flies straight in.
+    /// Admiral (order 165). rule: m7-space-battle §10.10
+    /// </summary>
+    public int SlantDegrees { get; init; } = 30;
+    /// <summary>
     /// A ship that has only CIWS, sent at an armoured one, goes in when that one's shield is at or below this percent, and waits out of reach of its guns again from
     /// <see cref="WaitShieldPercent"/> on. 100: it never waits. rule: m7-space-battle §19.6
     /// </summary>
@@ -137,6 +142,10 @@ public sealed record SpaceParams
     /// <summary>The raid is given up when a big ship of it is below this percent of its hull and fewer than three engines are dead. rule: m7-space-battle §19.7</summary>
     public int RaidGiveUpPercent { get; init; } = 37;
     public int RaidEscortPercent { get; init; } = 15;
+    /// <summary>The small raiders set out for the stern of their target when its shield is below this percent, and are there when it falls; 0 = they wait until it has fallen. rule: m7-space-battle §19.7 (a)</summary>
+    public int RaidGoPercent { get; init; } = 50;
+    /// <summary>With one small ship left the raid goes on as long as its big ship has at least this percent of its hull; above 100 = it is given up. rule: m7-space-battle §19.7 (d)</summary>
+    public int RaidStayPercent { get; init; } = 70;
     /// <summary>The big raider leaves last: when a raid is given up it stays at its target until its small ships are away, or until it has less than this percent of its hull; above 100 = it runs with the others. rule: m7-space-battle §19.7 (e)</summary>
     public int RaidHoldPercent { get; init; } = 30;
     /// <summary>A small ship without a shield goes home alone below this percent of its hull. rule: m7-space-battle §19.7</summary>
@@ -180,14 +189,39 @@ public sealed record SpaceParams
     /// <summary>A miss passes this far off the bow or the stern. Brief (G8). rule: m7-space-battle §12.3</summary>
     public int MissMinM { get; init; } = 50;
     public int MissMaxM { get; init; } = 150;
+    /// <summary>A heavy or pulse shell of a ship that has left the barrel belongs to nobody: it flies straight on and strikes the first thing on its way, whoever that is. Off: hit or miss is drawn when it is fired, and
+    /// what hits belongs to its target, as until 26 December. Paul, order 162. rule: m7-space-battle §12.15</summary>
+    public bool RealShells { get; init; } = true;
+    /// <summary>One draw for a whole turn puts its aim so far to the left or right at most, in thousandths of a degree. rule: m7-space-battle §12.15</summary>
+    public int AimErrorMilliDegrees { get; init; } = 1000;
+    /// <summary>The same for a pulse turret: a light gun that sprays misses small things and still strikes big ones. rule: m7-space-battle §12.15</summary>
+    public int PulseAimErrorMilliDegrees { get; init; } = 2000;
+    /// <summary>A pulse turret swings after its target and is up to so many ticks of the target's flight behind or ahead of it when it fires (times <see cref="LeadErrorPercent"/>): whoever flies fast across it is hard to hit, although a pulse shell is there at once. rule: m7-space-battle §12.15</summary>
+    public int PulseSwingTicks { get; init; } = 20;
+    /// <summary>And one says by how much the gunner misjudges the target's speed, so many of 100 too much or too little at most: whoever lies still is easy to hit, whoever crosses fast is hard. rule: m7-space-battle §12.15</summary>
+    public int LeadErrorPercent { get; init; } = 100;
+    /// <summary>And one for each of its shells. rule: m7-space-battle §12.15</summary>
+    public int BarrelErrorMilliDegrees { get; init; } = 28;
+    /// <summary>The barrels of a turret lie so far apart. rule: m7-space-battle §12.15</summary>
+    public int BarrelGapM { get; init; } = 7;
+    /// <summary>A shell flies so far, in hundredths of the reach of its gun. rule: m7-space-battle §12.15</summary>
+    public int ShellFliesPercent { get; init; } = 150;
+    /// <summary>A turret holds its fire while a hull of its own side and so much more lies between it and its aim. rule: m7-space-battle §11.9</summary>
+    public int FriendRoomM { get; init; } = 40;
+    /// <summary>So long it waits with its aim where it is, then it looks for another target. rule: m7-space-battle §11.9</summary>
+    public int FriendWaitTicks { get; init; } = 20;
     /// <summary>All damage of guns, after deflection. Admiral, order 149: time to think. 0 = nothing hurts anybody (tests). rule: m7-space-battle §12.6</summary>
     public int DamagePercent { get; init; } = 60;
+    /// <summary>The same for the heavy and pulse shells of ships that fly straight on: they strike 75 of 100 times where the dice struck 67, and a battle shall last as long as before. rule: m7-space-battle §12.6, §12.15</summary>
+    public int ShellDamagePercent { get; init; } = 52;
     /// <summary>The same for torpedoes: guns make a battle short, not a squadron that strikes once. rule: m7-space-battle §12.6</summary>
     public int TorpedoPercent { get; init; } = 100;
     /// <summary>And for the guns of a squadron at another one: a dogfight is over in half a minute. rule: m7-space-battle §12.6, §14.8</summary>
     public int DogfightPercent { get; init; } = 100;
     /// <summary>How much of a ship's lost hull its guns feel: 100 = half the hull, half the damage (Today); 0 = only broken guns fall silent. Admiral (36). rule: m7-space-battle §12.3</summary>
     public int HullWeakensFirePercent { get; init; } = 100;
+    /// <summary>But no ship hits weaker than with this percent of its hull: else two that are nearly dead need minutes to end it. rule: m7-space-battle §12.3</summary>
+    public int LeastFirePercent { get; init; } = 33;
     /// <summary>Shields come back when nothing has hit the ship for this long. Today, Review. rule: m7-space-battle §12.7</summary>
     public int ShieldPauseTicks { get; init; } = 50;
     public int ShieldPauseVolleyTicks { get; init; } = 200;

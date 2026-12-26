@@ -269,7 +269,61 @@ public static class SpaceShips
     /// <summary>All these answers beforehand, on a thread that only takes the time nobody else needs: asked for in the middle of a fight they cost a millisecond each, forty of them in one picture.</summary>
     public static void Prepare(IEnumerable<Kind> kinds)
     {
-        var all = kinds.DistinctBy(k => k.Name).ToArray(); new System.Threading.Thread(() => { foreach (var k in all) for (int spot = -Spots / 2; spot <= Spots / 2; spot++) for (int way = 0; way < Ways; way++) Near(k, way, spot); }) { IsBackground = true, Priority = System.Threading.ThreadPriority.Lowest, Name = "where shells strike" }.Start();
+        var all = kinds.DistinctBy(k => k.Name).ToArray(); new System.Threading.Thread(() => { foreach (var k in all) _plans.GetOrAdd(k.Name, _ => new Plan(k.Skin)); foreach (var k in all) for (int spot = -Spots / 2; spot <= Spots / 2; spot++) for (int way = 0; way < Ways; way++) Near(k, way, spot); }) { IsBackground = true, Priority = System.Threading.ThreadPriority.Lowest, Name = "where shells strike" }.Start();
+    }
+
+    /// <summary>Where a shell that flies along this line, seen from above, strikes the hull that is drawn (order 162), all in the ship's own axes: the first plate on its way, and of that the upper edge, so that what it does can be seen from above. How high the line is does not count:
+    /// the rules know no height, and a shell is laid on the place that this says when it leaves its barrel. Null: the model has a gap there.</summary>
+    public static Vector3? Meets(this Kind k, Vector3 start, Vector3 way)
+    {
+        const float Soon = 200; way.Y = 0; way = way.Normalized(); float high = k.Size.Y, best = float.PositiveInfinity, at = 0; foreach (float y in new[] { 0.05f * high, 0, 0.25f * high, -0.15f * high, 0.4f * high })
+        {
+            if (First(k, start with { Y = y }, way) is float far && far < best) (best, at) = (far, y); if (best < Soon) break; // over the low bow of an Edict the first of them only meets the tower, more than a kilometre behind it
+        }
+        if (best < float.PositiveInfinity)
+        {
+            var on = start with { Y = at } + way * best; var down = (way + Vector3.Down * 0.42f).Normalized(); return First(k, on - down * k.Length, down) is float near && near > k.Length - 80 ? on - down * (k.Length - near) : on;
+        }
+        return null;
+    }
+    /// <summary>The plates of a hull, sorted by where they lie in its plan: a line only asks those it comes by. All 37,000 of an Edict took 7 ms for one shell, and a volley of twelve stopped the picture.</summary>
+    sealed class Plan
+    {
+        const int Along = 96; readonly float _cell, _x, _z; readonly int _wide, _long; readonly int[][] _in;
+        public Plan(Vector3[] s)
+        {
+            var low = s.Aggregate((a, b) => a.Min(b)); var high = s.Aggregate((a, b) => a.Max(b)); _cell = Math.Max(1, (high.Z - low.Z) / Along); _x = low.X - _cell; _z = low.Z - _cell; _wide = (int)((high.X - _x) / _cell) + 2; _long = (int)((high.Z - _z) / _cell) + 2; var all = new List<int>[_wide * _long];
+            for (int t = 0; t < s.Length; t += 3)
+            {
+                var a = s[t].Min(s[t + 1]).Min(s[t + 2]); var b = s[t].Max(s[t + 1]).Max(s[t + 2]); // half a cell of room all round, because a line is looked at every half cell
+                for (int x = (int)((a.X - _x) / _cell - 0.5f); x <= (int)((b.X - _x) / _cell + 0.5f); x++) for (int z = (int)((a.Z - _z) / _cell - 0.5f); z <= (int)((b.Z - _z) / _cell + 0.5f); z++) if (x >= 0 && z >= 0 && x < _wide && z < _long) (all[x + z * _wide] ??= new()).Add(t);
+            }
+            _in = all.Select(l => l?.ToArray()).ToArray();
+        }
+        /// <summary>The cells a line comes by, in their order, and how far along the line each begins.</summary>
+        public IEnumerable<(int[] Plates, float From)> On(Vector3 at, Vector3 way)
+        {
+            float flat = new Vector2(way.X, way.Z).Length(); if (flat < 1e-4f) yield break; float step = _cell / 2 / flat, begin = 0, end = float.PositiveInfinity;
+            foreach (var (p, d, low, high) in new[] { (at.X, way.X, _x, _x + _wide * _cell), (at.Z, way.Z, _z, _z + _long * _cell) }) { if (Math.Abs(d) < 1e-6f) { if (p < low || p > high) yield break; continue; } float a = (low - p) / d, b = (high - p) / d; begin = Math.Max(begin, Math.Min(a, b)); end = Math.Min(end, Math.Max(a, b)); }
+            int last = -1; for (float f = begin; f <= end + step; f += step) { int x = (int)((at.X + way.X * f - _x) / _cell), z = (int)((at.Z + way.Z * f - _z) / _cell), n = x + z * _wide; if (x < 0 || z < 0 || x >= _wide || z >= _long || n == last) continue; last = n; if (_in[n] is { } l) yield return (l, f); }
+        }
+        public float Cell => _cell;
+    }
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Plan> _plans = new();
+
+    /// <summary>How far off the first plate on a line is.</summary>
+    static float? First(Kind k, Vector3 at, Vector3 way)
+    {
+        var s = k.Skin; float best = float.PositiveInfinity; var plan = _plans.GetOrAdd(k.Name, _ => new Plan(s)); float room = 2 * plan.Cell / Math.Max(1e-4f, new Vector2(way.X, way.Z).Length());
+        foreach (var (plates, from) in plan.On(at, way))
+        {
+            if (from > best + room) break; foreach (int t in plates)
+            {
+                Vector3 a = s[t], e = s[t + 1] - a, f = s[t + 2] - a, p = way.Cross(f); float det = e.Dot(p); if (det is < 1e-6f and > -1e-6f) continue; float inv = 1 / det; var q = at - a; float u = q.Dot(p) * inv; if (u < 0 || u > 1) continue;
+                var r = q.Cross(e); float v = way.Dot(r) * inv; if (v < 0 || u + v > 1) continue; float far = f.Dot(r) * inv; if (far >= 0 && far < best) best = far;
+            }
+        }
+        return best < float.PositiveInfinity ? best : null;
     }
 
     static Vector3 Cast(Kind k, float z, Vector3 from)
@@ -277,13 +331,8 @@ public static class SpaceShips
         z = Math.Clamp(z, -k.Length * 0.49f, k.Length * 0.49f); ReadOnlySpan<Vector3> tries = [new(0, 0.05f, 0), new(0, -0.15f, 0), new(0, 0.25f, 0), new(0, 0, 0.02f), new(0, 0, -0.02f), new(-0.1f, 0, 0), new(0.1f, 0, 0), new(-0.2f, 0, 0), new(0.2f, 0, 0), new(-0.3f, 0, 0), new(0.3f, 0, 0)]; var s = k.Skin;
         foreach (var o in tries)
         {
-            var at = new Vector3(o.X * k.Size.X, o.Y * k.Size.Y, z + o.Z * k.Length); float best = -1e9f; // how far up the way it came: the first face it meets
-            for (int t = 0; t < s.Length; t += 3)
-            {
-                Vector3 a = s[t], e = s[t + 1] - a, f = s[t + 2] - a, p = from.Cross(f); float det = e.Dot(p); if (det is < 1e-6f and > -1e-6f) continue; float inv = 1 / det; var q = at - a; float u = q.Dot(p) * inv; if (u < 0 || u > 1) continue;
-                var r = q.Cross(e); float v = from.Dot(r) * inv; if (v < 0 || u + v > 1) continue; float far = f.Dot(r) * inv; if (far > best) best = far;
-            }
-            if (best > -k.Length) return at + from * best;
+            var at = new Vector3(o.X * k.Size.X, o.Y * k.Size.Y, z + o.Z * k.Length); // the first plate it meets on its way to the middle of the ship, or a little behind it
+            if (First(k, at + from * 2 * k.Length, -from) is float far && far < 3 * k.Length) return at + from * (2 * k.Length - far);
         }
         var near = new Vector3(0, 0, z); float least = 1e9f; foreach (var v in s) { float d = v.DistanceSquaredTo(new Vector3(0, 0, z)); if (d < least) { least = d; near = v; } } return near;
     }

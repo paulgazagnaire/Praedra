@@ -27,6 +27,7 @@ public class SpaceArmourTests
         return all;
     }
 
+    private static readonly SpaceData DrawnFull = With(p => p with { Fog = false, DamagePercent = 100, RealShells = false });
     private static void Mend(SpaceShip s, bool shield = true) { s.Hull = s.Class.HullMilli; s.Shield = shield ? s.Class.ShieldMilli : 0; Array.Clear(s.Systems); s.Struck = -1; }
 
     // m7-space-battle T102: a hundred turns of CIWS at a Mandate without a shield, from the bow, from both sides and from 46 degrees off its stern: they glance off
@@ -94,7 +95,7 @@ public class SpaceArmourTests
         return (fired, landed, b);
     }
 
-    // m7-space-battle T419: heavy shells at an Edict without a shield. As many of 100 as `glance_percent` says are marked when they are fired, and the marked ones do nothing when they land. From behind every one bites
+    // m7-space-battle T419: heavy shells at an Edict without a shield. As many of 100 as `glance_percent` says are marked when they are fired, and the marked ones do nothing when they land. From behind every one bites. With `RealShells` off; on: T596
     [Theory]
     [InlineData(0, true)]
     [InlineData(90, true)]
@@ -103,7 +104,7 @@ public class SpaceArmourTests
     [InlineData(180, false)]
     public void SomeShellsGlanceOffAnEdict(int degrees, bool plates)
     {
-        var (fired, landed, b) = AtAnEdict(degrees, 120, false);
+        var (fired, landed, b) = AtAnEdict(degrees, 120, false, DrawnFull);
         var heavy = b.Ships[Foe].Class.Batteries.First(x => x.Gun == GunKind.Heavy);
         long one = SpaceDamage.Worth(b.Data.Weapon(heavy.Gun), heavy.ShotMilli, b.Ships[Hand].Class, false, true);
         int hits = 0, marked = 0;
@@ -123,7 +124,7 @@ public class SpaceArmourTests
     [Fact]
     public void OnlyTheBareHullOfAnEdictHasPlates()
     {
-        var (fired, landed, b) = AtAnEdict(90, 60, true);
+        var (fired, landed, b) = AtAnEdict(90, 60, true, DrawnFull);
         Assert.Contains(fired, f => f.Shots.Any(q => q.Glances));
         Assert.All(landed, l => Assert.True(l is { Glanced: 0, Hull: 0 }, l.ToString()));
         Assert.Equal(["Edict"], b.Data.Names.Where(n => b.Data[n].GlancePercent > 0));
@@ -150,7 +151,7 @@ public class SpaceArmourTests
     [Fact]
     public void WhatAHurtShipStillFires()
     {
-        SpaceData strong = With(p => p with { Fog = false, HullWeakensFirePercent = 0 }), weak = With(p => p with { Fog = false, HullWeakensFirePercent = 100 });
+        SpaceData strong = With(p => p with { Fog = false, HullWeakensFirePercent = 0 }), weak = With(p => p with { Fog = false, HullWeakensFirePercent = 100, LeastFirePercent = 0 }), least = With(p => p with { Fog = false, HullWeakensFirePercent = 100, LeastFirePercent = 33 });
         long Each(int hull) { var (_, landed, _) = AtAnEdict(180, 20, false, strong, hull); return landed.Sum(l => l.Hull) / landed.Sum(l => l.Hits); }
         Assert.Equal(Each(100), Each(10));
         long Reckoned(SpaceData data, int hull)
@@ -167,6 +168,12 @@ public class SpaceArmourTests
         }
         Assert.Equal(Reckoned(strong, 100), Reckoned(strong, 50));
         Assert.InRange(Reckoned(weak, 50) * 100 / Reckoned(weak, 100), 45, 55);
+        // T603: never weaker than with a third of its hull, in the battle and on the table; above that the floor changes nothing
+        Assert.Equal(330, SpaceDamage.Fire(least.Params, 30));
+        Assert.Equal(500, SpaceDamage.Fire(least.Params, 500));
+        Assert.Equal(Reckoned(least, 10), Reckoned(least, 33));
+        Assert.True(Reckoned(weak, 10) * 2 < Reckoned(least, 10));
+        Assert.Equal(Reckoned(weak, 50), Reckoned(least, 50));
     }
 
     // m7-space-battle T104: on a thin hull CIWS does all its damage: one flank of a Writ, 1.2 km from a Wasp without a shield

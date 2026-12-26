@@ -208,6 +208,8 @@ public sealed partial class SpaceBattle
 {
     /// <summary>A destroyed ship keeps its way and loses it by and by: it comes to rest so many ticks of its last speed further on, and goes on turning for so long. The screen draws the same. rule: m7-space-battle §33.5</summary>
     public const int WreckGlideTicks = 140, WreckSwingTicks = 25;
+    /// <summary>So long a destroyed ship burns before it breaks in two. The screen draws the same (`SpaceWar.Burns`), and as long as it is in one piece it stops shells. rule: m7-space-battle §12.15</summary>
+    public static int BurnTicks(long lengthMm) => lengthMm > 1_500_000 ? 200 : lengthMm > 600_000 ? 60 : lengthMm > 350_000 ? 30 : 15;
     private const int WreckEdgeMilli = 950;                  // none comes to rest further out. DEFAULT
 
     /// <summary>
@@ -225,6 +227,21 @@ public sealed partial class SpaceBattle
         if (SpaceMath.Length(x, y) is var far && far > edge) (x, y) = (x * edge / far, y * edge / far);
         var g = Scene.Ground ?? new SpaceGround(Scene.Name, Scene.RadiusMm, Scene.Rocks, Scene.Gas, ImmutableArray<SideStart>.Empty); // a scene of the file lies as it stands there
         return g.Own(new OldWreck(s.Class.Name, 0, 0, 0, OldWreck.Breaks(s.Class, s.Wound)), x, y, heading);
+    }
+
+    // of its last speed, what a hulk flies in the next tick, and what it keeps of it, millionths: the way and the swing die down as a power of e over the ticks above
+    private const long GlideStep = 996_439, GlideKeeps = 992_883, SwingStep = 980_264, SwingKeeps = 960_789, OfAll = 1_000_000;
+
+    /// <summary>The hulks that still burn in one piece glide on, as the screen draws them. rule: m7-space-battle §12.15</summary>
+    private void GlideHulks()
+    {
+        foreach (var s in _ships)
+        {
+            if (!s.Burns(Tick)) continue;
+            ref var m = ref s.Hulk;
+            m.X += m.VX * GlideStep / OfAll; m.Y += m.VY * GlideStep / OfAll; m.H = SpaceMath.Wrap(m.H + m.W * SwingStep / OfAll);
+            m.VX = m.VX * GlideKeeps / OfAll; m.VY = m.VY * GlideKeeps / OfAll; m.W = (int)(m.W * SwingKeeps / OfAll);
+        }
     }
 
     /// <summary>Where a ship that is destroyed now comes to rest. rule: m7-space-battle §33.5</summary>
