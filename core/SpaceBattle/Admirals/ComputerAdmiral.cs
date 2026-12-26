@@ -70,6 +70,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (_stage == Stage.Fight) Ponder();
         _orders.RemoveAll(o => TooLate(v, o));
         if (_d.Wings) _wings.Think(v, _orders);
+        else foreach (var f in v.Fighters) if (f.Side == _side && f.Ready) _orders.Add(SpaceOrder.Recall(f.Id)); // one that does not lead squadrons keeps the bombers aboard: from their deck they would strike without it. rule: m7-space-battle §14.17, §30.7
         return _orders.ToArray();
     }
 

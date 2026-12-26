@@ -169,7 +169,7 @@ public sealed partial class SpaceBattle
 
     private Mate? ErrandOf(SpaceShip s, SpaceOrder o)
     {
-        if (s.Class.Small || o is not ({ Kind: SpaceOrderKind.Attack } or { Kind: SpaceOrderKind.Move, Points.Length: 1, Leader: < 0 }) || Scene.Rocks.IsEmpty) return null;
+        if (Data.Params.OneSideOfRocks == 0 || Data.Params.OneSideOfRocks == 2 && s.Side != Scene.Person || s.Class.Small || o is not ({ Kind: SpaceOrderKind.Attack } or { Kind: SpaceOrderKind.Move, Points.Length: 1, Leader: < 0 }) || Scene.Rocks.IsEmpty) return null;
         var to = o.Kind == SpaceOrderKind.Move ? o.Points[0] : o.Hunts || !Seen(s.Side, _ships[o.Target]) ? (_marks[s.Side][o.Target].M.Xmm, _marks[s.Side][o.Target].M.Ymm) : (_ships[o.Target].M.Xmm, _ships[o.Target].M.Ymm);
         return new Mate(s, o, (s.M.Xmm, s.M.Ymm), to, !Scene.InTheWay(s.Class).Any(r => Routes.Near(s.M.Xmm, s.M.Ymm, to.Item1, to.Item2, r.X, r.Y) < r.R + s.Class.RockRoomMm));
     }

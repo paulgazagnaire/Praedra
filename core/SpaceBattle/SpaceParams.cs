@@ -68,6 +68,8 @@ public sealed record SpaceParams
     public int RockMarginM { get; init; } = 50;
     /// <summary>A big ship passes over a stone that is shorter than so many hundredths of its own length, as it passes a friend; it does not lie down over it. 0 = round every rock. rule: m7-space-battle §6.2</summary>
     public int OverStonePercent { get; init; } = 20;
+    /// <summary>1 = big ships that get one order together pass every rock on the same side; 2 = only those that a person leads (<see cref="SpaceScene.Person"/>); 0 = each looks for its own way. rule: m7-space-battle §7.11 (order 146)</summary>
+    public int OneSideOfRocks { get; init; } = 1;
 
     /// <summary>The work on plans in one tick, in ticks flown ahead, the ships of one side together; the rest of a search goes on in the next tick. Admiral (33). rule: m7-space-battle §7.4</summary>
     public int PlanStepsPerTick { get; init; } = 6000;
@@ -301,6 +303,10 @@ public sealed record SpaceParams
     /// <summary>A squadron goes in when the shield of its target is no higher than this, per cent; 100 = it never waits. And turns back when it is higher than that again. rule: m7-space-battle §14.7</summary>
     public int WingGoInPercent { get; init; } = 10;
     public int WingTurnBackPercent { get; init; } = 50;
+    /// <summary>Bombers wait on their deck until the shield of an enemy is no higher than this, per cent, then they start by themselves; 100 = they come out as soon as an enemy is seen. rule: m7-space-battle §14.17 (board order 148)</summary>
+    public int BombersStartPercent { get; init; } = 10;
+    /// <summary>With it: a bomber drops its first pair up to so many ticks of flight sooner than it has to, so that one that lines up late does not lose its run. rule: m7-space-battle §14.17</summary>
+    public int TorpedoAimTicks { get; init; } = 25;
     /// <summary>So long after a ship is lost or gone the next one of its side comes out of the Deep, and with no enemy so near to it where there is a choice. rule: m7-space-battle §32</summary>
     public int ReliefTicks { get; init; } = 200;
     public int ReliefFarM { get; init; } = 3000;

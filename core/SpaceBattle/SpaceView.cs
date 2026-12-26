@@ -91,6 +91,8 @@ public sealed record FighterView(int Id, SpaceClass Class, long Hull, long Shiel
     public bool Waits { get; init; }
     /// <summary>It was told a second time and goes in without waiting. rule: m7-space-battle §14.7</summary>
     public bool GoesIn { get; init; }
+    /// <summary>A bomber that is aboard with its torpedoes and starts by itself when the shield of an enemy is nearly down. rule: m7-space-battle §14.13, §14.17</summary>
+    public bool Ready { get; init; }
     /// <summary>The enemy squadron it is after without an order for it; -1 = none, and for an enemy's.</summary>
     public int Prey { get; init; } = -1;
 }

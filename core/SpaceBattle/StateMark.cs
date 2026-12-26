@@ -25,6 +25,8 @@ internal struct StateMark
         if (o.Manner != default) Add((int)o.Manner);
         if (o.Contact > 0) Add(o.Contact);
         if (o.Hunts) { Add(-2); Add(o.Pace); }
+        if (o.Until >= 0) { Add(-3); Add(o.Until); }
+        if (o.Covers) Add(-4);
         if (o.Leader >= 0) { Add(o.Leader); Add(o.Pace); Add(o.JoinPace); }
         if (o.Turn > 0) Add(o.Turn);
         if (o.Points.IsDefault) return;

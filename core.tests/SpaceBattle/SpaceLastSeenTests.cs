@@ -39,7 +39,7 @@ public class SpaceLastSeenTests
         Assert.Equal("unseen", d.WhyNot(d.Hunt(new[] { 0 }, 1)[0]));
     }
 
-    // m7-space-battle T496: where a ship finds a way for a move it finds one for a hunt, at once, also when it lies still with its bow elsewhere: there is nobody to be fast against yet, and it may turn on the spot
+    // m7-space-battle T500: where a ship finds a way for a move it finds one for a hunt, at once, also when it lies still with its bow elsewhere: there is nobody to be fast against yet, and it may turn on the spot
     [Theory]
     [InlineData("the-convoy", 50)]
     [InlineData("the-convoy", 350)]
@@ -116,6 +116,71 @@ public class SpaceLastSeenTests
         for (int k = 0; k < 600; k++) b.Step();
         Assert.Equal((null, 0L), (b.Ships[0].CurrentOrder, b.Ships[0].Motion.Speed));
         Assert.Equal((SpaceOrderKind.Escort, 0), (b.Ships[1].CurrentOrder!.Kind, b.Ships[1].CurrentOrder!.Target)); // a small ship goes back to its big friend, as after every attack (§9)
+    }
+
+    /// <summary>Two hunt a Rake whose place is empty: it lies where it is told, and at tick 320 burns away to the east, so that its engines are heard. Until the hunt is over, the enemy found, or the time up.</summary>
+    private static (SB Battle, int Empty, List<OrderEnded> Over) GoneFromThere(long x, long y, Action<SB>? each = null)
+    {
+        var b = Begin(0, 1000);
+        b.Step();
+        Put(b.Ships[2], x, y);
+        for (int k = 0; k < 3; k++) b.Step();
+        foreach (var o in b.Hunt(new[] { 0, 1 }, 2)) b.Submit(o);
+        b.DrainEvents();
+        int empty = 0;
+        var over = new List<OrderEnded>();
+        while (b.Tick < 3000 && over.Count < 2 && (b.Ships[2].SeenBy & 1) == 0)
+        {
+            if (b.Tick == 320) b.Submit(SpaceOrder.Move(2, (6000 * M, y * M)));
+            b.Step();
+            over.AddRange(b.DrainEvents().OfType<OrderEnded>().Where(e => e.Order.Ship < 2));
+            if (empty == 0 && !b.View(0).Marks.Any(m => m.Id == 2)) empty = b.Tick;
+            if (empty > 0 && b.Tick > empty) each?.Invoke(b);
+        }
+        return (b, empty, over);
+    }
+
+    /// <summary>So far from the place where the Rake was seen last a "?" is drawn.</summary>
+    private static long FromTheMark(Contact c) => SpaceMath.Length(c.X, c.Y - 1000 * M);
+
+    // m7-space-battle T498: nobody is at the mark, but a "?" is near it: all hunters go on to that one by themselves, together, and it is the hunted one: all go at it, each as fast as it can
+    [Theory]
+    [InlineData(0, 2500)] [InlineData(0, 3000)]
+    public void TheHuntGoesOnToWhatIsNearTheMark(long x, long y)
+    {
+        var (b, empty, over) = GoneFromThere(x, y, b =>
+        {
+            if ((b.Ships[2].SeenBy & 1) != 0) return;
+            var orders = b.View(0).Ships.Where(s => s.Side == 0).Select(s => s.Order!).ToArray();
+            Assert.All(orders, o => Assert.Equal((true, 2, (int)(b.Ships[1].Class.TopSpeed / 1000)), (o.HuntsOn, o.Target, o.Pace)));
+            Assert.Single(orders.Select(o => o.Contact).Distinct());
+        });
+        Assert.Empty(over);
+        Assert.True((b.Ships[2].SeenBy & 1) != 0 && b.Tick > empty + 300, $"place empty at {empty}, over at {b.Tick}");
+        for (int k = 0; k < 10; k++) b.Step();
+        Assert.All(b.Ships.Take(2), s => Assert.Equal((SpaceOrderKind.Attack, 2, 0), (s.CurrentOrder!.Kind, s.CurrentOrder.Target, s.CurrentOrder.Pace)));
+        Assert.DoesNotContain(b.Record.Lines(), l => l.Contains(" +contact")); // nobody gave this order, so nobody finds it in the record
+    }
+
+    // m7-space-battle T499: the hunt never follows a "?" further than 3 km from the mark: one that flies out of that circle ends it, and one that is outside from the start is left alone
+    [Theory]
+    [InlineData(1500, 2500, true)] [InlineData(0, 3500, true)] [InlineData(1500, 3900, false)]
+    public void NobodyIsLedAcrossTheField(long x, long y, bool goes)
+    {
+        bool went = false, heard = false;
+        long furthest = 0;
+        var (b, empty, over) = GoneFromThere(x, y, b =>
+        {
+            var at = b.View(0).Contacts.ToArray();
+            heard |= at.Length > 0;
+            if (b.View(0).Ship(0)!.Order is not { HuntsOn: true }) return;
+            went = true;
+            furthest = Math.Max(furthest, at.Where(c => c.Number == b.View(0).Ship(0)!.Order!.Contact).Select(FromTheMark).DefaultIfEmpty().Max());
+        });
+        Assert.Equal(new[] { (0, "lost", b.Tick), (1, "lost", b.Tick) }, over.Select(e => (e.Order.Ship, e.Why, e.Tick)));
+        Assert.Equal(goes, went);
+        if (goes) Assert.InRange(furthest, 2500 * M, 3150 * M); /* they look once a second */ else Assert.Equal(empty + 1, b.Tick);
+        Assert.True((b.Ships[2].SeenBy & 1) == 0);
     }
 
     // m7-space-battle T486: a ship that has no way for a while does not give up before it was there: eight hunt from the crowd in which they came out of the Deep

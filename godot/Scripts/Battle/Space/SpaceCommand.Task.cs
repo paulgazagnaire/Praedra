@@ -50,6 +50,13 @@ public sealed partial class SpaceCommand
     /// <summary>Who counts there: "the Ark or a Mender", and with more than two classes "one of their big ships". Small ships take no place.</summary>
     string Takers { get { var all = _log.Ships.Where(s => _view.Data[s.Class] is { Small: false } c && c.Side != Duty.Side).GroupBy(s => s.Class).OrderByDescending(g => g.First().Length).Select(g => g.Count() == 1 ? $"the {g.Key}" : $"{("AEIOU".Contains(g.Key[0]) ? "an" : "a")} {g.Key}").ToArray(); return all.Length > 2 ? $"one of {(OnGuard ? "their" : "your")} big ships" : all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " or " + all[^1]; } }
 
+    // ---------------------------------------------------------------- the dock
+
+    /// <summary>What the raiders came for, where they know it to be: its outline is brighter than that of others out of sight. rule: m7-space-battle §31.8, "The dock is known"</summary>
+    bool CameFor(Rules.MarkView m) => !Watching && DutyIs == Rules.SpaceTaskKind.Raid && !OnGuard && Duty.Ships.Contains(m.Id);
+    /// <summary>Nobody has seen it there yet, but that it lies there was known before the battle: until it is in sight this place keeps its words, and has an arrow at the edge when the picture does not show it.</summary>
+    bool InDock(Rules.MarkView m) => CameFor(m) && m.Tick == 0;
+
     // ---------------------------------------------------------------- under the clock
 
     /// <summary>What stands under the clock. Empty when there is nothing to say any more.</summary>
@@ -73,14 +80,14 @@ public sealed partial class SpaceCommand
     {
         int left = Raiders; bool enough = left >= Duty.Home; string count = $"{left}% of {(OnGuard || Watching ? "them" : "your fleet")} left, {Duty.Home}% must get home";
         if (!enough) return OnGuard || Watching ? ("They have lost too many: the raid has failed", OnGuard ? Ui.You : Bright) : ("Too few of you are left to go home: now only beating them all wins", Orange);
-        if (!Burnt) return OnGuard || Watching ? ("", Bright) : (left < 100 ? $"Burn {Them}: {count}" : $"Burn {Them}", Bright); return OnGuard || Watching ? ($"{Listed(Duty.Ships)} {(One ? "is" : "are")} lost: {count}", Orange) : ($"{(One ? "It burns" : "They burn")}. Get out: {count}", Amber);
+        if (!Burnt) return Watching ? ("", Bright) : OnGuard ? ($"Keep {Them} alive", Bright) : (left < 100 ? $"Burn {Them}: {count}" : $"Burn {Them}", Bright); return OnGuard || Watching ? ($"{Listed(Duty.Ships)} {(One ? "is" : "are")} lost: {count}", Orange) : ($"{(One ? "It burns" : "They burn")}. Get out: {count}", Amber);
     }
 
     /// <summary>The seconds that whoever stands there still needs.</summary>
     float HoldLeft => Math.Max(0, (Duty.Ready - _view.TaskHeld.Ticks) * SpaceLog.Tenth + (_view.TaskStops ? 0 : _view.Tick * SpaceLog.Tenth - _clock));
     (string Text, Color Ink) HoldSays()
     {
-        if (_view.TaskHeld.Ship < 0) return Watching || OnGuard ? ("", Bright) : ($"Bring {Takers} to {Place1}", Bright); string who = $"{(OnGuard || Watching ? "The" : "Your")} {_log.Ships[_view.TaskHeld.Ship].Class}";
+        if (_view.TaskHeld.Ship < 0) return (Watching ? "" : OnGuard ? $"Keep them off {Place1}" : $"Bring {Takers} to {Place1}", Bright); string who = $"{(OnGuard || Watching ? "The" : "Your")} {_log.Ships[_view.TaskHeld.Ship].Class}";
         return _view.TaskStops ? ($"{who} is at {Place1}, a ship of {(OnGuard ? "yours" : "the guard")} stops it", Amber) : ($"{who} takes {Place1}: {Clocked(HoldLeft)}{(_view.TaskThere > 1 ? $", {_view.TaskThere - 1} more there" : "")}", OnGuard ? Orange : Watching ? Amber : Blue);
     }
 
