@@ -355,12 +355,25 @@ public partial class SpaceClouds : Node3D
         for (int i = 0; i < _clouds.Count; i++) { var b = _clouds[i].Block; if (MathF.Abs(p.X / U - b.At.X) < b.Half.X && MathF.Abs(p.Z / U - b.At.Z) < b.Half.Z) foreach (var (x, z, r) in b.Look.Rounds) if ((p.X - x) * (p.X - x) + (p.Z - z) * (p.Z - z) < r * r) return i; }
         return -1;
     }
-    /// <summary>How deep in a cloud a spot of the ships' plane lies (metres): 0 in the open and at the edge, 1 from 160 m inside.</summary>
-    public float Deep(Vector3 p)
+    /// <summary>How much of a spot (metres) the clouds hide from the eye, 0 to 1: it walks through each block towards the eye, 100 to 200 m a step, and asks what the cloud is made of there. Furrows and torn holes do not count.
+    /// The Storm's walls stand a kilometre and more high: from low down they also cover what lies far behind them. In plain numbers, for it is asked hundreds of times a picture.</summary>
+    public float Deep(Vector3 p, Vector3 eye)
     {
-        float deep = 0; for (int i = 0; i < _clouds.Count; i++) { var b = _clouds[i].Block; if (MathF.Abs(p.X / U - b.At.X) < b.Half.X && MathF.Abs(p.Z / U - b.At.Z) < b.Half.Z) foreach (var (x, z, r) in b.Look.Rounds) deep = Math.Max(deep, r - new Vector2(p.X - x, p.Z - z).Length()); }
-        return Math.Min(1, deep / 160);
+        float px = p.X / U, py = p.Y / U, pz = p.Z / U, wx = eye.X / U - px, wy = eye.Y / U - py, wz = eye.Z / U - pz, far = MathF.Sqrt(wx * wx + wy * wy + wz * wz), hidden = 0; if (far < 1) return 0; wx /= far; wy /= far; wz /= far;
+        for (int c = 0; c < _clouds.Count; c++)
+        {
+            var b = _clouds[c].Block; float ex = px - b.At.X, ey = py - b.At.Y, ez = pz - b.At.Z, from = 0, to = far; Inside(ex, wx, b.Half.X, ref from, ref to); Inside(ey, wy, b.Half.Y, ref from, ref to); Inside(ez, wz, b.Half.Z, ref from, ref to); if (to <= from) continue;
+            int nx = b.Size.X, ny = b.Size.Y, nz = b.Size.Z; float cx = nx / (2 * b.Half.X), cy = ny / (2 * b.Half.Y), cz = nz / (2 * b.Half.Z), step = Math.Clamp((to - from) / 14, 2.2f, 4.4f), much = step * b.Look.Thick * 1.6f, hard = b.Look.Hard; var cells = b.Thick;
+            for (float t = from + step * 0.5f; t < to; t += step)
+            {
+                int x = (int)((ex + wx * t + b.Half.X) * cx), y = (int)((ey + wy * t + b.Half.Y) * cy), z = (int)((ez + wz * t + b.Half.Z) * cz); if ((uint)x >= (uint)nx || (uint)y >= (uint)ny || (uint)z >= (uint)nz) continue;
+                float thick = cells[(z * ny + y) * nx + x] * hard; if (thick <= 0) continue; hidden += (thick < 1 ? thick : 1) * much; if (hidden > 4) return 1;
+            }
+        }
+        return 1 - MathF.Exp(-hidden);
     }
+    /// <summary>The piece of a way (from, to) that lies between two sheets, so far on either side of the middle.</summary>
+    static void Inside(float at, float way, float half, ref float from, ref float to) { if (MathF.Abs(way) < 1e-5f) { if (MathF.Abs(at) > half) to = -1; return; } float a = (-half - at) / way, b = (half - at) / way; from = Math.Max(from, Math.Min(a, b)); to = Math.Min(to, Math.Max(a, b)); }
     public CloudLook Look(int cloud) => _clouds[cloud].Block.Look;
 
     /// <summary>One picture: its moment. light: told where a flash lights the gas and the hulls (metres, colour, reach).</summary>
