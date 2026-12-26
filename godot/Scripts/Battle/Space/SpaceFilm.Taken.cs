@@ -35,18 +35,19 @@ public partial class SpaceFilm
         IEnumerable<int> Shot(string name) { if (Opt("shots", "") != "") foreach (int i in Keep(name)) yield return i; }
     }
 
-    /// <summary>Both of ours leave under a Snare's field: the news says once what that means, and neither lies still while the Deep is shut.</summary>
+    /// <summary>Both of ours leave under a Snare's field: the news says once what that means, and neither lies still while the Deep is shut. With own=Warrant foe=Snare nobody catches it, and the field lets it go.</summary>
     IEnumerable<int> HeldTold()
     {
-        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "held", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse("Decree+Writ"), Rules.SpaceFleet.Parse("Snare+Rake")] } }); MoveChild(_c, 0);
+        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "held", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse(Opt("own", "Decree+Writ")), Rules.SpaceFleet.Parse(Opt("foe", "Snare+Rake"))] } }); MoveChild(_c, 0);
         while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (!_c.Paused) Hit(Key.Space); yield return 0; foreach (var s in Mine().ToArray()) _c.Host.Give(Rules.SpaceOrder.Retreat(s)); yield return 0; Hit(Key.Space);
-        int told = 0, held = 0, still = 0, most = 0, tick = -1; bool stands = false; var heads = new Dictionary<int, int>();
+        int told = 0, held = 0, still = 0, most = 0, tick = -1; bool stands = false, lets = false; var heads = new Dictionary<int, int>();
         for (float t = _c.Clock; _c.Clock - t < F("for", 240) && View.Result == null && Mine().Any();)
         {
-            yield return 0; bool says = _c.Corner.Any(n => n.StartsWith("The Deep is shut: your ")); if (says && !stands) { told++; GD.Print($"     {_c.Clock:0} s: {_c.Corner.First(n => n.StartsWith("The Deep is shut: your "))}"); if (Opt("shots", "") != "") foreach (int i in Keep("held")) yield return i; } stands = says;
+            yield return 0; if (!lets && _c.Corner.FirstOrDefault(n => n.StartsWith("Nobody has caught them")) is { } free) { lets = true; GD.Print($"     {_c.Clock:0} s: {free}"); if (Opt("shots", "") != "") foreach (int i in Keep("lets")) yield return i; } bool says = _c.Corner.Any(n => n.StartsWith("The Deep is shut: your ")); if (says && !stands) { told++; GD.Print($"     {_c.Clock:0} s: {_c.Corner.First(n => n.StartsWith("The Deep is shut: your "))}"); if (Opt("shots", "") != "") foreach (int i in Keep("held")) yield return i; } stands = says;
             if (View.Tick == tick) continue; tick = View.Tick; var runs = View.Ships.Where(s => s.Side == 0 && s.JumpHeld == Rules.JumpHold.Field && s.HeldBy == null).ToArray(); if (runs.Length == 0) { still = 0; continue; }
             held++; still = runs.Any(s => s.Motion.Speed * 20 < Rules.Flight.TopSpeed(s.Class, s.Systems[(int)Rules.SpaceSystem.Engines]) && heads.GetValueOrDefault(s.Id) == s.Motion.H) ? still + 1 : 0; foreach (var s in runs) heads[s.Id] = s.Motion.H; /* one that turns on the spot is on its way */ most = Math.Max(most, still);
         }
+        if (Opt("lets", "") != "") { Check("nobody has caught it: the field lets it go", lets, $"{_c.Clock:0} s"); for (int i = 0; i < 3; i++) yield return 0; Check("and it is gone", !Mine().Any(), string.Join(", ", Mine())); }
         Check("a field held them, or this says nothing", held > 300, $"{held} ticks"); Check("the news says it once", told == 1, $"{told} times"); Check("nobody lies still for twenty seconds", most < 200, $"longest {most} ticks of {held}");
     }
 }
