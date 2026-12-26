@@ -125,7 +125,7 @@ public class SpaceHuntTests
         Assert.Equal((true, SpaceOrderKind.Attack, next, passes), (goesOn.OwnWill, goesOn.Order.Kind, goesOn.Order.Target, goesOn.HurtsMost));
     }
 
-    // m7-space-battle T493: nobody runs after a ghost. The enemy that a ship took by itself goes out of sight while another one that it can hurt is in reach, or would be in twenty seconds: it takes that
+    // m7-space-battle T496: nobody runs after a ghost. The enemy that a ship took by itself goes out of sight while another one that it can hurt is in reach, or would be in twenty seconds: it takes that
     // one one to two seconds later, and says whom it leaves. For another ten seconds it does not do so again. An enemy that the player has named it looks for, and with the switch off all of them
     [Theory]
     [InlineData("Mandate", "Wasp", "Homeward", false, 100)]
@@ -137,11 +137,12 @@ public class SpaceHuntTests
     {
         var b = Fight(With(p => p with { DamagePercent = 0, QuietPercent = 100, TurnsTicks = turns }), 1, Open, At(name, 0, -6500, 0), At(small, 0, -4000, 0), At(small, 1500, -4000, 90), At(other, 0, 6800, 90));
         SpaceShip s = b.Ships[0], gone = b.Ships[2], near = b.Ships[3];
-        bool ghost = false, back = false; int seen = 0; // the last tick in which the one that goes was in sight
+        bool ghost = false, back = false; int seen = 0, last = 0; // the last ticks in which the one that goes, and then the other one, were in sight
         List<OrderTaken> Go(int ticks) => Run(b, ticks, () =>
         {
             foreach (var x in b.Ships.Skip(1)) x.Shield = 0; // a Writ can hurt them too
             if ((gone.SeenBy >> s.Side & 1) != 0) seen = b.Tick;
+            if ((near.SeenBy >> s.Side & 1) != 0) last = b.Tick;
             if (ghost && !back) Put(gone, -5000, 3000); else Put(gone, 1500, -4000); Put(near, 0, ghost && !back && seen < b.Tick ? -3500 : 6800);
         }).OfType<OrderTaken>().Where(o => o.Order.Ship == 0).ToList();
         for (int i = 1; i < 4; i++) b.Submit(SpaceOrder.Behave(i, SpaceBehaviour.Passive)); // their fire would give them away
@@ -160,10 +161,10 @@ public class SpaceHuntTests
         back = true; // now that one is gone, and the first is there again
         var second = Assert.Single(Go(140));
         Assert.Equal((2, 3), (second.Order.Target, second.Leaves));
-        Assert.InRange(second.Tick - first.Tick, turns, turns + 20);
+        Assert.InRange(second.Tick - Math.Max(first.Tick + turns, last + 10), 0, 10);
     }
 
-    // m7-space-battle T494: a big ship that took a small enemy by itself leaves it for a big one that comes into its reach and does its side more harm; not for one whose guns are all out, not for one that is out of
+    // m7-space-battle T497: a big ship that took a small enemy by itself leaves it for a big one that comes into its reach and does its side more harm; not for one whose guns are all out, not for one that is out of
     // reach, not when the player has named the small one, and a small ship never does
     [Theory]
     [InlineData("Mandate", "Homeward", 2800, false, true)]
