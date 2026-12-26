@@ -59,4 +59,25 @@ public class SpaceStrongerTests
             }
         });
     }
+
+    // m7-space-battle T459: when one part goes round, most of them hold the enemy: 35 s into six starts of each side the big ships that are sent straight to their place in the line are worth at least 60 of 100 of all big ones, and one at least is on its way round, by a place beside it
+    [Theory, InlineData(0), InlineData(1)]
+    public void MostOfThemHoldWhenOneGoesRound(int side)
+    {
+        var dials = Real.Admirals[(int)AdmiralGrade.Normal] with { OnlyPlan = (int)AdmiralPlan.Flank + 1 };
+        for (ulong n = 1; n <= 6; n++)
+        {
+            var b = SB.Create(Meet("shallows", "Decree+Decree II+Statute+Warrant*2+Writ", "Rake*2+Grudge+Hauler+Wasp*3", n), Real, n, false, false);
+            var head = new ComputerAdmiral(side, dials, n);
+            while (b.Tick < 350)
+            {
+                b.Step();
+                foreach (var o in head.Think(b.View(side))) b.Submit(o);
+            }
+            Assert.Contains("Flank", head.Story);
+            var big = b.Ships.Where(s => s.Side == side && !s.Class.Small).ToList();
+            long all = big.Sum(s => (long)s.Class.Cost), hold = big.Where(s => s.CurrentOrder is { Kind: SpaceOrderKind.Move, Points.Length: 1 }).Sum(s => (long)s.Class.Cost);
+            Assert.True(hold * 100 >= all * 60 && hold < all, $"start {n}: {hold} of {all} hold");
+        }
+    }
 }
