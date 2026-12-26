@@ -84,10 +84,11 @@ public sealed partial record SpaceScene
     /// A battle from a place and two fleets. The first fleet stands at start 0 of the place, the other at start 1; either may be the Hand. Number 0 is the plain line-up, any other number moves every
     /// ship up to 300 m and 10 degrees; the same number gives the same places. rule: m7-space-battle §20.3
     /// </summary>
-    public static SpaceScene Of(SpaceGround ground, SpaceFleet first, SpaceFleet second, int attacker, ulong number, SpaceData data) => Of(ground, first, second, attacker, number, data, null);
+    /// <param name="spread">The ships of the first fleet stand so many percent as far to the sides of their middle as in line. rule: m7-space-battle §31.10</param>
+    public static SpaceScene Of(SpaceGround ground, SpaceFleet first, SpaceFleet second, int attacker, ulong number, SpaceData data, int spread = 100) => Of(ground, first, second, attacker, number, data, null, spread);
 
     /// <param name="contact">The two middles lie so far apart, both bows the same way, the first fleet behind the second: a chase, see <see cref="InContact"/>. Null: the starts of the place.</param>
-    private static SpaceScene Of(SpaceGround ground, SpaceFleet first, SpaceFleet second, int attacker, ulong number, SpaceData data, long? contact)
+    private static SpaceScene Of(SpaceGround ground, SpaceFleet first, SpaceFleet second, int attacker, ulong number, SpaceData data, long? contact, int spread = 100)
     {
         SpaceFleet[] fleets = { first, second };
         foreach (var f in fleets)
@@ -115,7 +116,7 @@ public sealed partial record SpaceScene
             int from = ships.Count;
             foreach (var (s, w) in fleet.Zip(wanted))
             {
-                var (x, y) = Off(side.X, side.Y, side.Heading, w.Right, w.Ahead);
+                var (x, y) = Off(side.X, side.Y, side.Heading, k == 0 ? w.Right * spread / 100 : w.Right, w.Ahead);
                 int h = side.Heading;
                 if (number != 0)
                 {
