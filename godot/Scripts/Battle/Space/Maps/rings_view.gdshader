@@ -63,7 +63,7 @@ void fragment() {
 			float s0 = dot(over_it, along), r0 = dot(over_it, vec3(along.z, 0.0, -along.x)), torn = texture(gas_map, vec2(0.77 + s0 * 0.05, r0 / 0.21)).y;
 			if (road.b > 0.0) road = field_dent(here + along.xz * road.b * (1.3 * (texture(gas_map, vec2(0.31 + s0 * 0.02, r0 / 0.55)).x - 0.5) + 1.2 * (torn - 0.5))); // the wider the road, the longer its teeth
 			road.r = min(road.r, 1.0) * flat_here; road.g = min(road.g, 1.0) * flat_here; beside_it = road.g * smoothstep(0.0, 0.3, road.b);
-			road.g *= smoothstep(0.30, 0.62, 0.55 * torn + 0.45 * texture(gas_map, vec2(0.13 + s0 / 2.9, r0 / 0.083)).x);
+			road.g *= 0.30 + 0.80 * smoothstep(0.34, 0.60, 0.55 * torn + 0.45 * texture(gas_map, vec2(0.13 + s0 / 2.9, r0 / 0.083)).x);
 		}
 	}
 	float slant = clamp(-dot(d, n), 0.12, 1.0), much = mix(b.r * clump, b.r * (0.10 + 1.20 * thread) * gaps, river) * open * smoothstep(moon.w * 1.15, moon.w * 1.9, length(p.xz - moon.xz));
@@ -72,6 +72,7 @@ void fragment() {
 	float v_cover = 1.0 - exp(-much * 2.6 / slant);
 	vec3 col = mix(dim, pale, clamp(b.g * fine + 0.25 * (clump - 1.0), 0.0, 1.0)) * mix(vec3(0.86, 0.87, 0.99), vec3(1.10, 0.99, 0.86), smoothstep(0.0, 0.8, b.b));
 	col = mix(col, mix(dim, pale, 0.10 + 0.62 * thread) * 0.62, river);
+	float rim = road.g * mix(1.0, 0.60, river); col = mix(col, mix(col, pale, 0.35) * 1.45, rim); v_cover = mix(v_cover, sqrt(v_cover), 0.5 * rim); // a bright rim on both sides: without it the road is taken for the ship's shadow
 	if (river > 0.0) { // and here and there a single lump of ice in them
 		vec2 lump = stones(vec2(run * 0.62, r), 0.095, 0.20 * smoothstep(0.03, 0.14, b.r), normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q))))) * vec2(river * open * (1.0 - road.r), 1.0); v_cover = max(v_cover, lump.x); col = mix(col, pale * 0.80 * lump.y, lump.x);
 	}
