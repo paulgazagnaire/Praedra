@@ -22,7 +22,7 @@ internal sealed partial class SandTable
         _whole = true; Onward = true; _bite = _bite / Math.Max(1, dials.Bite) * 100;
         _n = scene.Ships.Length;
         foreach (var s in scene.Ships) KindOf(_data[s.Class]);
-        _start = new Piece[_n]; _now = new Piece[_n]; _loss = new int[_n]; _clear = new bool[_n * _n];
+        _start = new Piece[_n]; _now = new Piece[_n]; _loss = new int[_n]; _clear = new bool[_n * _n]; _free = new byte[_n * _n];
         int[] idle = new int[2], ready = new int[2]; var able = new bool[2]; int[] hulls = new int[_n], shields = new int[_n];
         for (int i = 0; i < _n; i++)
         {
@@ -294,7 +294,7 @@ internal sealed partial class SandTable
         for (int i = 0; i < _n; i++)
             for (int j = 0; j < _n; j++)
                 if (!_now[i].Gone && !_now[j].Gone && _now[i].Side == side && _now[j].Side != side && _now[i].WeaponHits < 4)
-                    for (int arc = 0; arc < 4; arc++) for (int band = 0; band < Bands; band += 4) if (_fire[At(_now[i].Kind, arc, _now[j].Kind, _now[j].Shield > 0 ? 1 : 0, band)] > 0) return true;
+                    for (int arc = 0; arc < 4; arc++) for (int band = 0; band < Bands; band += 4) if (Fire(_now[i].Kind, arc, _now[j].Kind, _now[j].Shield > 0 ? 1 : 0, band, 3, 0) > 0) return true;
         return false;
     }
 
@@ -312,7 +312,7 @@ internal sealed partial class SandTable
         {
             if (_now[b].Side == p.Side) continue;
             int k = _now[b].Kind, best = 0;
-            for (int arc = 0; arc < 2; arc++) best = Math.Max(best, _fire[At(p.Kind, arc, k, 1, 0)] + _fire[At(p.Kind, arc, k, 0, 0)]);
+            for (int arc = 0; arc < 2; arc++) best = Math.Max(best, Fire(p.Kind, arc, k, 1) + Fire(p.Kind, arc, k, 0));
             sum += best; count++;
         }
         return count == 0 ? 1 : (int)(sum / count / 2) + 1;
