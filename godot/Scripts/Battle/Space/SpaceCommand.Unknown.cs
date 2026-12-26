@@ -9,7 +9,7 @@ namespace PraedraViewer.Battle.Space;
 // Engines that burn beyond the player's sight (sheet m7-space-battle §24): a broken ring as wide as nobody knows better, a question mark, and how big it is. An order there goes after it, wherever it flies.
 public partial class SpaceCommand
 {
-    static string Big(Rules.ContactSize s) => s switch { Rules.ContactSize.Large => "a big ship", Rules.ContactSize.Medium => "a middling ship", _ => "a small ship" };
+    static string Big(Rules.ContactSize s) => s switch { Rules.ContactSize.Large => "a big ship", Rules.ContactSize.Medium => "a medium ship", _ => "a small ship" };
     Vector3 At(Rules.Contact c) { float since = _clock - _view.Tick * SpaceLog.Tenth; return SpaceLog.Place(c.X, c.Y) + SpaceLog.Back(c.VX / 1e5f, c.VY / 1e5f) * Math.Clamp(since, -0.2f, 0.2f); }
     float Blur => _view.Data.Params.ContactBlurM;
     Rules.Contact Unknown(Vector2 p) => _view.Contacts.Select(c => (c, Off: Screen(At(c)).DistanceTo(p))).Where(q => q.Off < Math.Max(18, Blur / Pixel())).OrderBy(q => q.Off).Select(q => q.c).FirstOrDefault();
@@ -23,6 +23,6 @@ public partial class SpaceCommand
     }
     void TellUnknown(Rules.ContactChanged q)
     {
-        if (!q.On || _view.Contacts.FirstOrDefault(c => c.Number == q.Number) is not { } c) return; if (_said.TryGetValue((-2, "unknown"), out float before) && _clock - before < NewsAgain) return; _said[(-2, "unknown")] = _clock; Put(-1, $"Engines burn out there: {Big(c.Size)}, nobody sees which.", false);
+        if (!q.On || _view.Contacts.FirstOrDefault(c => c.Number == q.Number) is not { } c) return; if (_said.TryGetValue((-2, "unknown"), out float before) && _clock - before < NewsAgain) return; _said[(-2, "unknown")] = _clock; Put(-1, $"Engines out there, at the \"?\": {Big(c.Size)}. Nobody sees it yet.", false);
     }
 }
