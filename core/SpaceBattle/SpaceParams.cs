@@ -197,6 +197,8 @@ public sealed record SpaceParams
     public int EngineBitePoints { get; init; } = 100;
     /// <summary>One side could not hurt any enemy for this long, and the other one could: it has lost; 0 = it fights to the last ship. Admiral (63). rule: m7-space-battle §15.3</summary>
     public int HelplessTicks { get; init; } = 150;
+    /// <summary>A side is broken when less than this share is left of what it brought, and of what stands against it: whoever of it leaves is seen from everywhere, and the computer hides no more; 0 = never. Admiral (order 154). rule: m7-space-battle §19.10, §30.6</summary>
+    public int BrokenPercent { get; init; } = 20;
     /// <summary>So near to the edge of the field, metres, a ship that retreats begins to count down. Admiral (67). rule: m7-space-battle §19.2</summary>
     public int EdgeM { get; init; } = 300;
     /// <summary>So long its jump drive counts down before it is gone. Brief. rule: m7-space-battle §19.2</summary>

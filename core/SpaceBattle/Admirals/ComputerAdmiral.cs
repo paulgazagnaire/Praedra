@@ -65,13 +65,25 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
             return _orders.ToArray();
         }
         _left = false;
+        if (v.Broken == _side && _p.View != null)
+        {
+            if (v.Tick % LookTicks == 1) LastOnes(v);
+            LeadWings(v);
+            return _orders.ToArray();
+        }
         if (v.Tick % LookTicks == 1 || _p.View == null) See(v);
         if (Plan == AdmiralPlan.Raid) return _orders.Concat((_raid ??= new RaidEnemy(_side)).Think(v)).ToArray(); // rule: m7-space-battle §19.7
         if (_stage == Stage.Fight) Ponder();
         _orders.RemoveAll(o => TooLate(v, o));
-        if (_d.Wings) _wings.Think(v, _orders);
-        else foreach (var f in v.Fighters) if (f.Side == _side && f.Ready) _orders.Add(SpaceOrder.Recall(f.Id)); // one that does not lead squadrons keeps the bombers aboard: from their deck they would strike without it. rule: m7-space-battle §14.17, §30.7
+        LeadWings(v);
         return _orders.ToArray();
+    }
+
+    /// <summary>One that does not lead squadrons keeps the bombers aboard: from their deck they would strike without it. rule: m7-space-battle §14.17, §30.7</summary>
+    private void LeadWings(SpaceView v)
+    {
+        if (_d.Wings) _wings.Think(v, _orders);
+        else foreach (var f in v.Fighters) if (f.Side == _side && f.Ready) _orders.Add(SpaceOrder.Recall(f.Id));
     }
 
     /// <summary>It thinks for a second over what it saw: by now the ship may be gone, or its target out of sight. Such an order would only be refused, so it is not given. rule: m7-space-battle §8</summary>
