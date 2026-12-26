@@ -24,6 +24,8 @@ public sealed class SpacePreview
     internal List<SpaceRecord.Asked> Asked { get; } = new();
     /// <summary>When the ship would arrive on the makeshift way that a sooner one was looked for last; -1 before that. rule: m7-space-battle §17.3</summary>
     internal int SoonerThan { get; set; } = -1;
+    /// <summary>The way of the first of the ships that get this order together, when this one was laid out; 0 = it had none. rule: m7-space-battle §7.11</summary>
+    internal long First { get; set; }
     /// <summary>The last call did some work.</summary>
     internal bool Worked { get; set; }
 
@@ -74,6 +76,8 @@ public sealed class SpacePreview
 public sealed partial class SpaceBattle
 {
     private readonly HashSet<int> _told = new();  // ships that get their orders together with the one that is being worked out; only ever asked "is it in there"
+    private IReadOnlyList<SpaceOrder> _asked = Array.Empty<SpaceOrder>(); // in a preview: all orders that are given together
+    private readonly Dictionary<int, SpaceShip> _shownLast = new(); // and the ways that were shown for them last; only ever asked for one ship. rule: m7-space-battle §7.11
     private readonly SpaceShip?[] _instead;       // in a preview of several orders: the ships that have their new way already
 
     /// <summary>
@@ -97,9 +101,11 @@ public sealed partial class SpaceBattle
         var shown = new SpacePreview?[orders.Count];
         var known = ImmutableArray<Plan?>.Empty;
         foreach (var o in orders) _told.Add(o.Ship);
+        _asked = orders;
+        for (int i = 0; before != null && i < Math.Min(orders.Count, before.Count); i++) if (before[i] is { } b && b.Shows(orders[i])) _shownLast[orders[i].Ship] = b.Ship;
         try
         {
-            foreach (int i in Enumerable.Range(0, shown.Length).OrderBy(i => orders[i].Turn).ThenByDescending(i => orders[i].Ship >= 0 && orders[i].Ship < _ships.Length ? _ships[orders[i].Ship].Class.LengthMm : 0))
+            foreach (int i in Enumerable.Range(0, shown.Length).OrderBy(i => orders[i].Turn).ThenBy(i => ErrandOf(orders[i]) is { Straight: true } ? 0 : 1).ThenByDescending(i => orders[i].Ship >= 0 && orders[i].Ship < _ships.Length ? _ships[orders[i].Ship].Class.LengthMm : 0))
             {
                 shown[i] = Shown(orders[i], before != null && i < before.Count ? before[i] : null, known, StepsPerTick / shown.Length, hints?[i], hints != null);
                 began[i] = shown[i]?.Ship.Hint;
@@ -107,7 +113,7 @@ public sealed partial class SpaceBattle
                 known = known.Add(shown[i] is { } q && HasWay(q.Ship) ? q.Ship.Plan : null);
             }
         }
-        finally { _told.Clear(); Array.Clear(_instead); } // the battle itself must never plan with them
+        finally { _told.Clear(); _asked = Array.Empty<SpaceOrder>(); _shownLast.Clear(); Array.Clear(_instead); } // the battle itself must never plan with them
         if (shown.Any(p => p is { Worked: true })) Record.Ask(_done, orders, shown, began);
         return shown;
     }
@@ -132,18 +138,20 @@ public sealed partial class SpaceBattle
         // the pointer has moved: the rocks are passed on the same sides as before. rule: m7-space-battle §7.10
         if (p != before && again) s.Hint = hint;
         else if (p != before) s.Hint = before is not { } b || b.Ship.Id != s.Id ? null : HasWay(b.Ship) && !b.Ship.Plan!.Pieces.IsEmpty ? new Hint(b.Ship.Plan.Pieces[0].Route, real.M.Xmm, real.M.Ymm, b.Ship.Plan.Pieces[0].Style.Corners) : b.Ship.Hint;
-        p.Worked = p.Tick != _done || !p.Known.SequenceEqual(known) || s.Search != null || GoesOn(s);
-        if (p.Tick != _done || !p.Known.SequenceEqual(known))
+        bool strays = p == before && HasWay(s) && Strays(p); // the first of them may come after it in the list
+        p.Worked = p.Tick != _done || !p.Known.SequenceEqual(known) || strays || s.Search != null || GoesOn(s);
+        if (p.Tick != _done || !p.Known.SequenceEqual(known) || strays)
         {
             s.M = real.M; s.B = real.B;
             if (Again(real, o)) { Begins(s, o); (s.Plan, s.Attack, s.Search, s.PlannedTo) = (real.Plan, real.Attack, null, real.PlannedTo); p.Tick = _done; p.Known = known; } // the same order again changes nothing. rule: m7-space-battle §10.12
             // the clock runs, or a ship before it has another way now: the same way from here; when something new stands in it, or there was none, another one
-            else if (p != before || !(HasWay(s) ? o.Goes && SameGoal(s.Order, o) && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))
+            else if (p != before || !(HasWay(s) ? o.Goes && SameGoal(s.Order, o) && !strays && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))
             {
                 p.Last = HasWay(s) && p == before ? s.Plan : p.Last;
                 s.Plan = null; p.SoonerThan = -1;
                 Begins(s, o);
                 MakePlan(s, PlanReason.Order);
+                p.First = FirstOf(s)?.Ship.Plan?.Mark ?? 0;
             }
             p.Tick = _done; p.Known = known;
         }
@@ -175,7 +183,7 @@ public sealed partial class SpaceBattle
         var guns = s.Class.Batteries.Where(b => Good(s, b, t) > 1).DefaultIfEmpty(s.Class.Batteries.MaxBy(b => b.ReachMm)).ToList();
         if (guns[0] == null) return -1;
         long reach = guns.Max(b => b!.ReachMm);
-        bool Fires(in Motion m, in Motion at) => Gap(s.Class, m, t.Class, at) <= reach && Routes.Clear(m.Xmm, m.Ymm, at.Xmm, at.Ymm, Scene.RockCircles); // no shell through a rock. rule: m7-space-battle §10.12
+        bool Fires(in Motion m, in Motion at) => Gap(s.Class, m, t.Class, at) <= reach && Scene.Open(m, s.Class, at, t.Class); // no shell through a rock. rule: m7-space-battle §10.12
         if (Fires(s.M, t.M)) return _done;
         if (way == null) return -1;
         var goes = AsSeenBy(s, t);

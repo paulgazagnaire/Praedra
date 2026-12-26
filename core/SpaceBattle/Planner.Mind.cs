@@ -81,7 +81,7 @@ internal sealed partial class Planner
         var (m, t, then, there) = (At(0), target.At(0), At(MindTicks), target.At(MindTicks));
         long off = SpaceMath.Length(there.Xmm - then.Xmm, there.Ymm - then.Ymm);
         return off > SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) + LeavesMm
-            && !Reaches(c, then, target.Class, there) && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
+            && !Reaches(c, then, target.Class, there) && _scene.Open(m, c, t, target.Class);
     }
 
     private const long LeavesMm = 100_000; // so much further off in ten seconds
@@ -96,10 +96,13 @@ internal sealed partial class Planner
     }
 
     /// <summary>About how long the way round the rocks to this place takes, with the turn into it; null: there is none. rule: m7-space-battle §10.12</summary>
-    public long? FliesFor(Search s, (long X, long Y) place)
+    /// <param name="along">it passes the rocks with the first of the ships that got this order together. rule: m7-space-battle §7.11</param>
+    public long? FliesFor(Search s, (long X, long Y) place, out bool along)
     {
+        along = true;
         var (c, m) = (s.Q.Class, s.Q.From);
         if (PlainRoutes(s, m, new List<(long X, long Y)> { place }) is not { Count: > 0 } ways) return null;
+        if (s.Q.Side is { } side) along = side.Along(m.Xmm, m.Ymm, ways[0], _scene);
         return ways.Min(r => Routes.Length(m.Xmm, m.Ymm, r) * 1000 / Flight.TopSpeed(c, s.Q.EngineHits) + SwingTicks(c, m, SpaceMath.Direction(r.X[0] - m.Xmm, r.Y[0] - m.Ymm)));
     }
 
@@ -125,7 +128,7 @@ internal sealed partial class Planner
         }
         if (first >= 0) return (first, fire);
         var (m, t) = (at(ticks - 1), target.At(ticks));
-        if (!Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles)) return (LongestFlight, 0);
+        if (!_scene.Open(m, c, t, target.Class)) return (LongestFlight, 0);
         long far = Math.Max(0, SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) - c.LongReachMm);
         return (ticks + c.QuarterTicks + far * 1000 / Flight.TopSpeed(c, s.Q.EngineHits), 0);
     }
