@@ -132,7 +132,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (_hurtAt < 0 && _stage == Stage.Fight) _hurtAt = _p.Tick + NeverHurtTicks;
         if (_hurtAt < 0 || _p.Tick - _hurtAt <= EnoughTicks) return;
         long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
-        if (own * 100 < foes * WeakPercent) _enough = true;
+        if (own * 100 < foes * WeakPercent && !Takes) _enough = true;
         else _hurtAt = _p.Tick - DryTicks;
     }
 

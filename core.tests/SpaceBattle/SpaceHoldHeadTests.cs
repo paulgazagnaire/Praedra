@@ -57,4 +57,20 @@ public class SpaceHoldHeadTests(ITestOutputHelper output)
         Assert.Equal(stands, b.View(0).TaskHeld.Ship);
         Assert.All(new[] { mandate, statute }, i => Assert.Equal((SpaceOrderKind.Attack, stands), (b.Ships[i].Order!.Kind, b.Ships[i].Order!.Target)));
     }
+
+    // m7-space-battle T543: who has hurt nobody for two minutes and is the weaker one goes home, but not while one of his big ships stands at the place he came for: standing there is what wins.
+    // Among the Dead, start 10, nobody leads the guard: the Hand has four ships left and nothing in reach, and used to call them all home 75 seconds before it had won
+    [Fact]
+    public void NobodyGoesHomeWhileHeIsWinning()
+    {
+        var fight = SpaceFight.Load(Design, "among-the-dead");
+        var b = SB.Create(fight.Scene(Design, Real, 10), Real, 10); var they = SpaceFight.Enemy(b.Scene, 1 - fight.Side, AdmiralGrade.Normal, 10);
+        while (b.Result == null)
+        {
+            b.Step(); int home = 0;
+            foreach (var o in they.Think(b.View(1 - fight.Side))) { b.Submit(o); if (o.Kind == SpaceOrderKind.Retreat) home++; }
+            Assert.False(home > 1 && b.View(fight.Side).TaskHeld.Ship >= 0, $"at {b.Tick} they go home, all {home}");
+        }
+        Assert.Equal((1 - fight.Side, SpaceEndReason.Task), (b.Result.Winner, b.Result.Reason));
+    }
 }
