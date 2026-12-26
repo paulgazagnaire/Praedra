@@ -47,15 +47,18 @@ public static class BeltWorld
         {
             float far = p.Length(); if (far > 1.25f) return far - 1.02f; var way = p / Math.Max(far, 1e-3f); float d = far > 0.8f ? Crust(p, far) : far - 1;
             // the wound: a bowl down to the core and beside it a bay where the rim gave way; the beds break off one behind the other, here in one cliff, there in steps
-            var bent = p + new Vector3(Wave(p * 2.3f, s + 20), Wave(p * 2.3f, s + 21), Wave(p * 2.3f, s + 22)) * 0.10f; float beds = Math.Clamp((far - Core) / (1 - Core), 0, 1) * 4 + 0.7f * Wave(p * 1.9f, s + 23), whole = MathF.Floor(beds), step = (whole + Soft(0.72f, 1, beds - whole)) / 4;
-            float ledge = 0.05f + 0.26f * Soft(-0.35f, 0.45f, Wave(p * 1.4f + Vector3.One * 9, s + 24)), rough = 0.10f * Wave(p * 2.1f + Vector3.One * 5, s + 25) + 0.07f * Crests(bent * 3.7f, 5, s + 26);
-            float bowl = Math.Max(0.56f + ledge * step + rough - (bent - Wound * 0.98f).Length(), 0.44f + 0.8f * ledge * step + rough - (bent - Bay * 1.05f).Length()); d = Most(d, bowl, 0.012f);
-            foreach (var (to, n, reach, wide) in rifts)
+            if ((p - Wound * 0.98f).LengthSquared() < 1.62f || (p - Bay * 1.05f).LengthSquared() < 1.35f) // nowhere else does it reach the ground
             {
-                float along = MathF.Atan2(way.Dot(to), way.Dot(Wound)); if (along < 0 || along > reach + 0.1f || far < 0.72f) continue;
+                var bent = p + new Vector3(Wave(p * 2.3f, s + 20), Wave(p * 2.3f, s + 21), Wave(p * 2.3f, s + 22)) * 0.10f; float beds = Math.Clamp((far - Core) / (1 - Core), 0, 1) * 4 + 0.7f * Wave(p * 1.9f, s + 23), whole = MathF.Floor(beds), step = (whole + Soft(0.72f, 1, beds - whole)) / 4;
+                float ledge = 0.05f + 0.26f * Soft(-0.35f, 0.45f, Wave(p * 1.4f + Vector3.One * 9, s + 24)), rough = 0.10f * Wave(p * 2.1f + Vector3.One * 5, s + 25) + 0.07f * Crests(bent * 3.7f, 5, s + 26);
+                float bowl = Math.Max(0.56f + ledge * step + rough - (bent - Wound * 0.98f).Length(), 0.44f + 0.8f * ledge * step + rough - (bent - Bay * 1.05f).Length()); d = Most(d, bowl, 0.012f);
+            }
+            if (far > 0.72f) foreach (var (to, n, reach, wide) in rifts)
+            {
+                float along = MathF.Atan2(way.Dot(to), way.Dot(Wound)); if (along < 0 || along > reach + 0.1f) continue;
                 float open = wide * MathF.Pow(Math.Clamp(1 - along / reach, 0, 1), 0.7f), off = MathF.Abs(way.Dot(n) + 0.11f * Wave(p * 2.0f, s + 30) + 0.035f * Wave(p * 6, s + 31)); d = Most(d, Math.Min(open * Soft(0.76f, 1.0f, far) - off, far - 0.76f), 0.02f);
             }
-            float core = (p - Heart).Length() - Core * 1.04f + 0.025f * Waves(p * 5, 3, s + 32) - 0.060f * Crests(p * 3.1f + Vector3.One, 3, s + 33); return Least(d, core, 0.02f);
+            float core = (p - Heart).Length() - Core * 1.04f; if (core > 0.25f) return Math.Min(d, core); core += 0.025f * Waves(p * 5, 3, s + 32) - 0.060f * Crests(p * 3.1f + Vector3.One, 3, s + 33); return Least(d, core, 0.02f);
         }
         float Piece(Plate k, Vector3 p)
         {
