@@ -48,7 +48,8 @@ public sealed class Night : SkyPlace
     const float R = 168, High = 26, Lean = 18, Reach = NightLights.Reach; // its middle lies towards a camera at 0 degrees: there one sees over its edge
     static readonly Vector3 Middle = new Vector3(0, -Mathf.Cos(Mathf.DegToRad(Lean)), Mathf.Sin(Mathf.DegToRad(Lean))) * (R + High);
 
-    protected override ImageTexture[] Paint() => [NightLights.World(2560), NightLights.Lamps(2048), NightLights.Weather(1280)];
+    Vector3[] _fires;
+    protected override ImageTexture[] Paint() { (var world, var chains, _fires) = NightLights.World(2560); return [world, NightLights.Lamps(2048), NightLights.Weather(1280), NightLights.Cuts(1280), chains]; }
     /// <summary>The night of a system's own world: its lamps and how many of them, how much of it is sea, its ground in the light of the moon (easier to see where few lamps burn), its clouds, its air in the dawn. How dark all this is, the dawn's place, the moon and the aurora stay as they are.</summary>
     static void World(ShaderMaterial sky, PlanetLook l)
     {
@@ -61,7 +62,7 @@ public sealed class Night : SkyPlace
 
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var sky = Whole(root, seen, "Maps/night_sky"); sky.Put("world_map", Pictures[0]); sky.Put("city_map", Pictures[1]); sky.Put("weather_map", Pictures[2]); sky.Put("middle", Middle); sky.Put("radius", R); sky.Put("reach", Reach); sky.Put("dawn_at", Towards(-24, 0)); Flashes(sky, seen, Flash); if (seen.Over is { } world) World(sky, world);
+        var sky = Whole(root, seen, "Maps/night_sky"); sky.Put("world_map", Pictures[0]); sky.Put("city_map", Pictures[1]); sky.Put("weather_map", Pictures[2]); sky.Put("cut_map", Pictures[3]); sky.Put("chain_map", Pictures[4]); sky.Put("chain_at", NightLights.Mid); sky.Put("chain_reach", NightLights.Near); sky.Put("fires", _fires); sky.Put("middle", Middle); sky.Put("radius", R); sky.Put("reach", Reach); sky.Put("dawn_at", Towards(-24, 0)); Flashes(sky, seen, Flash); if (seen.Over is { } world) World(sky, world);
         // the one lamp of every satellite: two short flashes, then dark
         var dead = Satellites().ToArray(); for (int i = 0; i < Dead.Length; i++)
         {
