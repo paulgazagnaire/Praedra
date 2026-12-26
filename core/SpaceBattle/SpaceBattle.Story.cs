@@ -21,7 +21,7 @@ public sealed record SpaceStory(StoryKind Kind, int Own, int Enemy, long Worth, 
     /// <summary>Ignored: the first and the last hit in the time in which nobody fired at it. Together and Swarmed: from the first hit to the end. Swept: when the first one was gone.</summary>
     public int From { get; init; }
     public int To { get; init; }
-    /// <summary>Ignored: how much of the damage to <see cref="Own"/> was the work of this enemy, in the whole battle. Swarmed: at how many enemies the big ships of this side aimed meanwhile.</summary>
+    /// <summary>Ignored: how much of the damage to <see cref="Own"/> was the work of this enemy, in the whole battle. Swarmed: at how many enemies the big ships of this side aimed meanwhile. Swept: 1 = shots had fallen before.</summary>
     public int Share { get; init; }
     /// <summary>Alone: the nearest big friend, and how far away it was. Kept: the big friend. Struck and Bombed: who broke the shield, -1 = nobody of theirs.</summary>
     public int Friend { get; init; } = -1;
@@ -189,7 +189,7 @@ public sealed partial class SpaceBattle
     }
 
     private IEnumerable<SpaceStory> Swept(int side) => _swept.Where(s => _units[s.At].Side == side).GroupBy(_ => side)
-        .Select(g => new SpaceStory(StoryKind.Swept, g.MaxBy(s => _units[s.At].Class.Cost).At, -1, g.Sum(s => Worth(s.At, s.Hull)), 0) { From = g.Min(s => s.Tick), Count = g.Count() });
+        .Select(g => new SpaceStory(StoryKind.Swept, g.MaxBy(s => _units[s.At].Class.Cost).At, -1, g.Sum(s => Worth(s.At, s.Hull)), 0) { From = g.Min(s => s.Tick), Share = FirstShot.Any(t => t >= 0 && t < g.Min(s => s.Tick)) ? 1 : 0, Count = g.Count() });
 
     /// <summary>The same against this side, with the number of enemies its big ships aimed at in that time.</summary>
     private IEnumerable<SpaceStory> Swarmed(int side) => Together(1 - side).Select(s => s with

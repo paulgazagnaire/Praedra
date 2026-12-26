@@ -21,7 +21,8 @@ public sealed partial class SpaceBattle
     private int _knownAt;         // the last tick in which a side saw or heard an enemy
     private int _frontFrom = -1;  // the tick in which the edge began to move; -1 = it has not
     private long _frontIn;        // how far it has come from where it began, outside the field, millimetres
-    private bool _frontOver;      // the first shot has been fired
+    private int _worksAt;         // the last tick in which attackers and enemies fought or an attacker came forward
+    private bool _shot;           // the first shot has been fired
     private bool _allSeen;        // rule: m7-space-battle §27.4
     private long[]? _forward;     // by ship: how far the attackers have come towards the defender's side, millimetres
 
@@ -44,19 +45,25 @@ public sealed partial class SpaceBattle
     /// <summary>rule: m7-space-battle §27.1 to §27.5, §Tick order 8</summary>
     private void CloseIn()
     {
-        if (_frontOver || !HasFront) return;
-        if (FirstShot[0] >= 0 || FirstShot[1] >= 0)
+        if (!HasFront) return;
+        bool first = !_shot && (FirstShot[0] >= 0 || FirstShot[1] >= 0), hits = Blows();
+        _shot |= first;
+        if (first || hits)
         {
-            _frontOver = true;
-            if (_frontFrom >= 0) { _frontFrom = -1; Tell(new FrontGone(Tick), AllSides); }
+            _worksAt = Tick;
+            if (_frontFrom < 0) return;
+            _frontFrom = -1; _frontIn = 0;
+            Tell(new FrontGone(Tick) { First = first }, AllSides);
             return;
         }
         if (_frontFrom < 0)
         {
-            if (KnowsOne(0) || KnowsOne(1) || FrontHeld || GoForward()) _knownAt = Tick;
-            if (Tick - _knownAt < Data.Params.HidingTicks) return;
+            if (FrontHeld || GoForward()) _knownAt = _worksAt = Tick;
+            else if (KnowsOne(0) || KnowsOne(1)) _knownAt = Tick;
+            bool idle = Data.Params.IdleTicks > 0 && Tick - _worksAt >= Data.Params.IdleTicks && Scene.Task is not { Kind: SpaceTaskKind.Hold }; // who stands on what he came for is not idle
+            if (!idle && (_shot || Tick - _knownAt < Data.Params.HidingTicks)) return;
             _frontFrom = Tick;
-            Tell(new FrontMoves(Tick, Scene.Attacker, 0), AllSides);
+            Tell(new FrontMoves(Tick, Scene.Attacker, 0) { Idle = idle }, AllSides);
         }
         else if (FrontHeld) return; // nobody can leave now, and the front waits. rule: m7-space-battle §27.1
         else
@@ -70,18 +77,34 @@ public sealed partial class SpaceBattle
         if (front.Stopped && !_allSeen) { _allSeen = true; Tell(new HidingEnded(Tick), AllSides); }
     }
 
+    /// <summary>
+    /// A blow has landed between an attacker and an enemy that counts: a bigger ship, or whatever they have when no bigger one is left. A scout that looks in, shoots and is chased away is no fight, and neither are squadrons that come over
+    /// from a carrier which stays at home. rule: m7-space-battle §27.1
+    /// </summary>
+    private bool Blows()
+    {
+        bool bigger = _ships.Any(s => s.Side != Scene.Attacker && !s.Gone && !s.Class.Small);
+        foreach (var s in _ships)
+        {
+            if (s.LastHit != Tick) continue;
+            var enemy = s.Side != Scene.Attacker ? s : s.HurtBy < 0 ? null : _units[s.HurtBy];
+            if (enemy != null && (!bigger && enemy.Side != Scene.Attacker || enemy.Squadron == null && !enemy.Class.Small)) return true;
+        }
+        return false;
+    }
+
     /// <summary>One of the attackers has come further towards the defender's side than it was when this last said so. A slow fleet in a wide field needs minutes to meet anybody. rule: m7-space-battle §27.1</summary>
     private bool GoForward()
     {
         int back = Scene.Third!.Value.Heading; // from the defender's side to the attackers'
         bool any = false, first = _forward == null;
-        _forward ??= new long[_ships.Length];
+        if (first) { _forward = new long[_ships.Length]; Array.Fill(_forward, long.MinValue / 2); } // one that waits in the Deep has come nowhere yet: its arrival counts, and from there it is measured like the others. rule: m7-space-battle §27.1, §32.1
         foreach (var s in _ships)
         {
             if (s.Gone || s.Side != Scene.Attacker) continue;
             long at = -SpaceMath.Scale(s.M.Xmm, SpaceMath.Sin(back)) - SpaceMath.Scale(s.M.Ymm, SpaceMath.Cos(back));
-            if (!first && at < _forward[s.Id] + GoesForwardMm) continue;
-            _forward[s.Id] = at;
+            if (!first && at < _forward![s.Id] + GoesForwardMm) continue;
+            _forward![s.Id] = at;
             any = true;
         }
         return any && !first;
