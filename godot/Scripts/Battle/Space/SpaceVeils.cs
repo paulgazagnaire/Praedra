@@ -18,11 +18,13 @@ public sealed record VeilLook(params (float X, float Z, float Wide)[] Way)
     public float HueFrom { get; init; } public float HueTo { get; init; }
     /// <summary>How deep its folds are: at 0 it is a smooth band, at 1 it lies over itself and shows the bright lines of a curtain. And how much of it is torn away (0 to 1).</summary>
     public float Folds { get; init; } = 1; public float Torn { get; init; } = 0.52f;
+    /// <summary>0: a curtain of threads, torn all over. 1: gas: soft and whole along its middle, torn at its sides, and it thins out quickly behind the cloud it comes from.</summary>
+    public float Gas { get; init; }
     public int Seed { get; init; }
 }
 
-/// <summary>The colours of a place's veils in its sun, one for each end of the hue, and in their own shade (light, not picture colours); Most: how much they may hide of what lies under them; Sharp: how much of their threads one sees, 0 is mist and 1 is hair; Lumps: how much it bulges like a cloud, 0 is smooth cloth.</summary>
-public sealed record VeilInk(Vector3 Lit, Vector3 Other, Vector3 Shade, float Most = 0.5f, float Sharp = 0.3f, float Lumps = 0);
+/// <summary>The colours of a place's veils in its sun, one for each end of the hue, and in their own shade (light, not picture colours); Most: how much they may hide of what lies under them; Sharp: how much of their threads one sees, 0 is mist and 1 is hair; Lumps: how much it bulges like a cloud, 0 is smooth cloth; Wind: which way its fine wisps are drawn out (length 1), none and they curl every way.</summary>
+public sealed record VeilInk(Vector3 Lit, Vector3 Other, Vector3 Shade, float Most = 0.5f, float Sharp = 0.3f, float Lumps = 0, Vector2 Wind = default);
 
 /// <summary>
 /// Paints all veils of a place into one map as seen from above, once, while the battle loads. A veil is a thin sheet that hangs in the wind: thousands of threads side by side, each a little beside its neighbour. Where the sheet turns
@@ -31,8 +33,8 @@ public sealed record VeilInk(Vector3 Lit, Vector3 Other, Vector3 Shade, float Mo
 /// </summary>
 public static class SpaceVeils
 {
-    /// <summary>All veils of a place, finished: their colours, how much of them is where, and the sheet they are drawn on.</summary>
-    public sealed record Prepared(VeilInk Ink, ImageTexture Map, ArrayMesh Sheet);
+    /// <summary>All veils of a place, finished: their colours, how much of them is where, the sheet they are drawn on, and whether some of it lies deeper (gas has no second sheet: it is soft, nobody sees the one move against the other, and looking it up costs time).</summary>
+    public sealed record Prepared(VeilInk Ink, ImageTexture Map, ArrayMesh Sheet, bool Deep);
 
     /// <summary>Off only to measure what they cost (`off=veils` in a still).</summary>
     public static bool On = true;
@@ -51,10 +53,10 @@ public static class SpaceVeils
             {
                 int i = y * N + x; float all = near[i] + deep[i], before = 0; if (all > 0.002f) for (int s = 1; s <= 7; s++) { float d = 34 * s * (1 + 0.25f * s) / px; int a = Math.Clamp((int)(x + to.X * d), 0, N - 1), b = Math.Clamp((int)(y + to.Y * d), 0, N - 1); before += near[b * N + a]; }
                 float u = (x + 0.5f) / N * 2 - 1, v = (y + 0.5f) / N * 2 - 1, rim = SkyNoise.Step(0.99f, 0.80f, Math.Max(Math.Abs(u), Math.Abs(v))); // it is gone before the map ends
-                bytes[i * 4] = Byte((1 - MathF.Exp(-1.3f * near[i])) * rim); bytes[i * 4 + 1] = Byte(0.25f + 0.75f * MathF.Exp(-0.22f * before)); bytes[i * 4 + 2] = Byte(all > 1e-4f ? hue[i] / all : 0); bytes[i * 4 + 3] = Byte((1 - MathF.Exp(-1.3f * deep[i])) * rim); if (Math.Max(bytes[i * 4], bytes[i * 4 + 3]) > 3) some[y * Cells / N * Cells + x * Cells / N] = true;
+                bytes[i * 4] = Byte((1 - MathF.Exp(-1.3f * near[i])) * rim); bytes[i * 4 + 1] = Byte(0.25f + 0.75f * MathF.Exp(-0.22f * before)); bytes[i * 4 + 2] = Byte(all > 1e-4f ? hue[i] / all : 0); bytes[i * 4 + 3] = Byte((1 - MathF.Exp(-1.3f * deep[i])) * rim); if (Math.Max(bytes[i * 4], bytes[i * 4 + 3]) > 8) some[y * Cells / N * Cells + x * Cells / N] = true;
             }
         });
-        var im = Image.CreateFromData(N, N, false, Image.Format.Rgba8, bytes); im.GenerateMipmaps(); return new(ink, ImageTexture.CreateFromImage(im), Net(some, 2)); static byte Byte(float v) => (byte)(Math.Clamp(v, 0, 1) * 255 + 0.5f);
+        var im = Image.CreateFromData(N, N, false, Image.Format.Rgba8, bytes); im.GenerateMipmaps(); return new(ink, ImageTexture.CreateFromImage(im), Net(some, 2), looks.Any(l => l.Gas < 1)); static byte Byte(float v) => (byte)(Math.Clamp(v, 0, 1) * 255 + 0.5f);
     }
 
     /// <summary>The field in so many squares a side: a sheet of haze or veils is only as big as the squares that have something in them, empty space costs nothing.</summary>
@@ -92,16 +94,16 @@ public static class SpaceVeils
             float z = l.Seed * 7.3f + sheet * 19.1f;
             for (int j = 0; j <= along; j++)
             {
-                float t = (float)j / along, d = t * length; var p = At(d); var q = At(Math.Min(d + 60, length)) - At(Math.Max(d - 60, 0)); var fore = new Vector2(q.X, q.Y).Normalized(); var side = new Vector2(-fore.Y, fore.X); float much = Mathf.Lerp(l.From, l.To, t), a = d / 1000;
+                float t = (float)j / along, d = t * length; var p = At(d); var q = At(Math.Min(d + 60, length)) - At(Math.Max(d - 60, 0)); var fore = new Vector2(q.X, q.Y).Normalized(); var side = new Vector2(-fore.Y, fore.X); float much = Mathf.Lerp(l.To, l.From, MathF.Pow(1 - t, 1 + 0.6f * l.Gas)), a = d / 1000;
                 for (int i = 0; i <= Across; i++)
                 {
                     float s = 2f * i / Across - 1, wave = 1.15f * (SkyNoise.N3(s * 1.3f + z, a * 0.42f, z) - 0.5f) + 0.55f * (SkyNoise.N3(s * 3.1f + z, a * 0.9f + 5, z + 3) - 0.5f) + 0.12f * (SkyNoise.N3(s * 7.5f, a * 1.9f + 9, z + 7) - 0.5f), drift = 0.7f * (SkyNoise.N3(a * 0.55f, z, 2.2f) - 0.5f);
                     float hangs = 0.72f * s + l.Folds * 1.25f * wave + drift; place[j * (Across + 1) + i] = new Vector2(p.X, p.Y) + side * (hangs * p.Z) + fore * (l.Folds * 260 * (SkyNoise.N3(s * 2.2f, a * 0.7f, z + 11) - 0.5f));
-                    float torn = SkyNoise.Layers(s * 2.6f + z, a * 0.55f, z + 13, 3), rags = SkyNoise.Threads(s * 5.5f + z, a * 0.35f, z + 17, 3); cloth[j * (Across + 1) + i] = much * p.Z / most * MathF.Pow(Math.Max(0, 1 - s * s), 0.7f) * SkyNoise.Step(l.Torn - 0.12f, l.Torn + 0.16f, torn + 0.30f * (rags - 0.3f)) * (0.35f + 1.3f * rags) * 2 / Sheets;
+                    float torn = SkyNoise.Layers(s * 2.6f + z, a * 0.55f, z + 13, 3), rags = SkyNoise.Threads(s * 5.5f + z, a * 0.35f, z + 17, 3), hole = l.Torn + l.Gas * (0.62f * s * s - 0.24f); cloth[j * (Across + 1) + i] = much * p.Z / most * MathF.Pow(Math.Max(0, 1 - s * s), 0.7f + 0.5f * l.Gas) * SkyNoise.Step(hole - 0.12f, hole + 0.16f - 0.06f * l.Gas, torn + 0.30f * (rags - 0.3f)) * (0.35f + 1.3f * Mathf.Lerp(rags, 0.45f, 0.35f * l.Gas)) * 2 / Sheets;
                 }
             }
             // its threads: so many that between two of them there is never a gap, even where the veil is widest
-            int threads = (int)(1.9f * most / px * 2.2f), steps = (int)(length / px / 0.9f); float one = 1.44f * most * length / px / px / threads / steps; var into = sheet == Sheets - 1 ? deep : near;
+            int threads = (int)(1.9f * most / px * 2.2f), steps = (int)(length / px / 0.9f); float one = 1.44f * most * length / px / px / threads / steps; var into = sheet == Sheets - 1 && l.Gas < 1 ? deep : near;
             for (int a = 0; a < threads; a++)
             {
                 float s = (a + 0.5f) / threads * Across; int i = Math.Min((int)s, Across - 1); s -= i; float hair = 0.45f + 1.1f * SpaceLook.Hash(a, sheet, 731 + l.Seed); float shift = SpaceLook.Hash(a, sheet, 732 + l.Seed);

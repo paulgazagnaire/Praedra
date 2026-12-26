@@ -47,21 +47,16 @@ public sealed class Veil : SkyPlace
         Mauve((1000, 4700, 420), (1500, 4860, 390), (2020, 5060, 330), (2520, 5300, 260), (3020, 5560, 190), (3500, 5820, 130)) with { Seed = 6, High = 260 },
     ];
 
-    /// <summary>One nebula with six knots: torn veils run from cloud to cloud and from the clouds out to the wall, all of them away from the star.</summary>
+    /// <summary>One nebula with six knots: four broad veils of gas, each thick at the cloud it comes from and thinning out down the star's wind. They cross at the horseshoe, at the bank and at the torn one; none goes right across the field.</summary>
     public override IEnumerable<VeilLook> Veils() =>
     [
-        new((-3500, -2400, 980), (-2000, -2450, 860), (-500, -1900, 840), (900, -1500, 1260)) { Seed = 1, HueTo = 1 }, // the tower to the horseshoe
-        new((-4200, -2500, 840), (-4500, -1000, 720), (-3900, 200, 980), (-2900, 1150, 1260)) { Seed = 2, Folds = 0.35f }, // the tower to the bank
-        new((-1900, 900, 980), (-300, 1000, 780), (1300, 1250, 720), (2800, 1500, 900), (4300, 1700, 1260)) { Seed = 3, HueTo = 1 }, // the bank to the torn one
-        new((1200, -300, 840), (2300, 100, 680), (3300, 700, 720), (4400, 1400, 1120)) { Seed = 4, HueFrom = 1, HueTo = 1 }, // the horseshoe to the torn one
-        new((-300, 2000, 840), (1200, 2600, 720), (2700, 3050, 780), (4300, 3300, 1120), (6600, 4300, 1680), (9800, 6000, 2380)) { Seed = 5, Folds = 0.7f, HueTo = 1, To = 0.4f }, // the bank past the torn one and out
-        new((-2700, 1900, 980), (-2050, 2900, 780), (-1000, 3900, 980), (200, 4250, 840), (1500, 4800, 980), (3400, 5700, 1120), (5600, 7000, 1680), (8000, 9200, 2380)) { Seed = 6, Folds = 0.7f, HueTo = 1, To = 0.4f }, // the bank to the small one, its sister, and out
-        new((4800, 1900, 1400), (6400, 2700, 1400), (8200, 3400, 1820), (10500, 4200, 2380)) { Seed = 7, HueFrom = 1, HueTo = 1, To = 0.4f },
-        new((1700, -2100, 1120), (3400, -1700, 980), (5400, -900, 1400), (7600, -200, 1960), (10500, 600, 2520)) { Seed = 8, Folds = 0.7f, HueFrom = 1, HueTo = 1, To = 0.4f },
-        new((-3500, -3000, 1120), (-1900, -3700, 980), (500, -4300, 1260), (3400, -4300, 1680), (6800, -3700, 2100), (10500, -2900, 2660)) { Seed = 9, Folds = 0.6f, HueTo = 1, From = 0.8f, To = 0.3f, Torn = 0.55f },
-        new((-3100, 1700, 1500), (-4300, 3000, 1500), (-5700, 4700, 1900), (-7200, 7000, 2300), (-8700, 9800, 2700)) { Seed = 10, Folds = 0.16f, From = 0.7f, To = 0.15f, Torn = 0.6f },
+        Mist(1, 0, 1, (-4100, -2900, 1000), (-1900, -2600, 1100), (600, -1800, 1400), (3600, -1300, 1700), (6200, -900, 1900)), // the tower to the horseshoe, and behind it
+        Mist(2, 0, 1, (-3900, -2700, 1000), (-3500, -300, 1300), (-2500, 1700, 1400), (-700, 3900, 1300), (2000, 5200, 1400), (4600, 6600, 1700)) with { From = 0.85f }, // the tower to the bank, the small one and its sister
+        Mist(3, 0, 1, (-2700, 1200, 1100), (-300, 1700, 1100), (2300, 2300, 1200), (4800, 2400, 1500), (7600, 3300, 1900)), // the bank to the torn one, and behind it
+        Mist(4, 1, 1, (900, -1700, 1000), (2400, -200, 1100), (4300, 1700, 1300), (6200, 4000, 1700)), // the horseshoe to the torn one
     ];
-    public override VeilInk Veiled => new(new(0.82f, 0.150f, 0.370f), new(0.52f, 0.145f, 0.510f), new(0.0040f, 0.0014f, 0.0075f), 0.66f, 0.18f, 0.6f);
+    static VeilLook Mist(int seed, float hue, float hueTo, params (float X, float Z, float Wide)[] way) => new(way) { Seed = seed, HueFrom = hue, HueTo = hueTo, Gas = 1, Folds = 0.3f, Torn = 0.50f, From = 1.15f, To = 0.12f };
+    public override VeilInk Veiled => new(new(0.82f, 0.150f, 0.370f), new(0.52f, 0.145f, 0.510f), new(0.0040f, 0.0014f, 0.0075f), 0.66f, 0.06f, 1.5f, Wind.Normalized());
 
     SpaceBody[] _rocks; public override IEnumerable<SpaceBody> Bodies() => _rocks ??= [.. Four()];
     static IEnumerable<SpaceBody> Four()
