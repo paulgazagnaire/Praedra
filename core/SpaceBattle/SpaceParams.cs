@@ -196,7 +196,7 @@ public sealed record SpaceParams
     /// <summary>So long its jump drive counts down before it is gone. Brief. rule: m7-space-battle §19.2</summary>
     public int JumpTicks { get; init; } = 150;
     /// <summary>In the battle after a chase no hunted ship can jump for so long from the start: its drives are still hot. Admiral (board, 23:38). rule: m7-pursuit §C4</summary>
-    public int HotDriveTicks { get; init; } = 1200;
+    public int HotDriveTicks { get; init; } = 1500;
     /// <summary>In a battle of the campaign nobody can jump for so long from the start, on either side, whoever leads it: a jump drive has to charge first, and that is when the other side can reach them. DEFAULT (Admiral 2026-12-26: "runs in the battle, with its jump drives still to be charged"). rule: m7-campaign-battles §Who runs</summary>
     public int ChargeTicks { get; init; } = 1200;
     /// <summary>A hunted side that a computer leads runs in two parties: the places where they come to the edge lie so far apart, when the field has such places. 0 = all by the nearest edge. rule: m7-pursuit §C4b</summary>
