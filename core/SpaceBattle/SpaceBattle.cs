@@ -172,6 +172,7 @@ public sealed partial class SpaceShip
     internal bool Leaving;          // both sides may know that it wants to leave. rule: m7-space-battle §19.4
     internal int WarmAt;            // the tick in which its shield is warm; 0 = it is; -1 = it is cold until the ship fights. rule: m7-space-battle §12.12
     internal bool ShieldUp = true;  // what has been told of its shield. rule: m7-space-battle §12.12
+    internal int MovedAt;           // when it last moved faster than a crawl
     internal int JumpAt = -1;       // its jump drive counts down: the tick in which it is gone. rule: m7-space-battle §19.2
     /// <summary>It is on the field: not a squadron aboard its carrier. rule: m7-space-battle §14.3</summary>
     public bool Out => !Gone && Squadron is not { Home: true };
@@ -361,6 +362,7 @@ public sealed partial class SpaceBattle
             if (s.Gone) continue;
             MindTarget(s);
             if (s.Adrift) continue;
+            if (s.M.Speed * CrawlOf >= s.Class.TopSpeed) s.MovedAt = Tick;
             if (s.YieldsTo >= 0 && HasYielded(s))
             {
                 // beside the way of one that is still coming it goes on only when it finds a way clear of that one's flight; a burn that has just begun is not cut short. rule: m7-space-battle §4.9
@@ -750,7 +752,7 @@ public sealed partial class SpaceBattle
         {
             PlansTo = to, Plain = o.Goes, Hint = s.Hint, Lately = Scene.RockCircles.Length > Routes.Crowd ? s.Lately ??= new WaysLately() : null,
             Facing = FacingAt(o, to) ?? (o == s.Order && to == o.Points.Length - 1 ? s.LiesAs : null), Astern = SternFirst(s, o), Movers = movers, TurnsMeanwhile = o.Turn > 0, KeepsSide = o == s.Order && _done - s.SideAt < KeepsSideTicks,
-            Fights = HasJustFired(s),
+            Fights = HasJustFired(s), TurnsAtMost = !HasJustFired(s) ? 0 : _done - s.MovedAt >= RestsTicks ? 2 * LongTurnTicks : LongTurnTicks,
             MaySpin = waited || chases && s.M.Speed * 50 < s.Class.TopSpeed || o.Goes || o.Hunts, Attacks = o.Kind == SpaceOrderKind.Attack, Follows = Follows(s, o), KeepsWay = o.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort && !o.Hunts, WayPercent = WayOf(s, o),
             Threat = o.Kind == SpaceOrderKind.Escort ? ThreatTo(s) : null,
             ToPost = behind != null,
@@ -1622,6 +1624,8 @@ public sealed partial class SpaceBattle
     private const int OnTicks = 50;
     private bool HasJustFired(SpaceShip s) => s.Guns.Any(g => g.LastFired >= 0 && _done - g.LastFired < OnItsWayTicks);
     private const int OnItsWayTicks = 300; // it has not fired for so long: it is on its way to its target
+    // in the thick of a fight a ship takes no way to its target that keeps it turning for longer in all; twice that when it has lain still (slower than a twentieth of its top speed) for ten seconds. rule: m7-space-battle §10.12
+    private const int LongTurnTicks = 600, CrawlOf = 20, RestsTicks = 100;
     private const int AgainTicks = 5;
     private const int BoldTicks = 100;
     private const int TurnedTicks = 150; // no ship turns about twice in 15 s, but to get out of somebody's way. rule: m7-space-battle §10.12
