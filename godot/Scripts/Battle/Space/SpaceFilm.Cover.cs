@@ -9,9 +9,27 @@ namespace PraedraViewer.Battle.Space;
 // The check of cover beside a rock (70-the-battle-screen, C3): --space-trial cover setup=the-convoy
 public partial class SpaceFilm
 {
+    /// <summary>With real shells (order 162) a friend's hull is cover too: the pointer behind a big friend and anywhere near it, `cover part=friend setup=what-the-hand-left from=110`. Whoever the word calls hidden from has every line to bow, middle and stern stopped by a stone or by a hull, everybody else has at least one open; worked out here once more, by walking along the line.</summary>
+    IEnumerable<int> BehindAFriend()
+    {
+        while (!_c.Raised) yield return 0; if (!_c.Paused) Hit(Key.Space); foreach (int i in Wait(0.3f)) yield return i; int named = 0, tried = 0, open = 0; for (int n = 0; n < 60 && View.Result == null; n++)
+        {
+            var mine = Mine().OrderByDescending(i => _c.Log.Ships[i].Length).ThenBy(i => i).ToArray(); var foes = Foes().Where(f => View.Ship(f).Class.Batteries.Length > 0).ToArray(); if (mine.Length < 2) break; if (foes.Length == 0) { Hit(Key.Space); foreach (int i in Wait(3)) yield return i; if (!_c.Paused) Hit(Key.Space); yield return 0; continue; }
+            int big = mine[n % 3 == 2 && mine.Length > 2 ? 1 : 0], own = mine.Where(i => i != big).ElementAt(n % (mine.Length - 1)), foe = foes[_dice.RandiRange(0, foes.Length - 1)]; Vector3 b = Flat2(big), away = (b - Flat2(foe)).Normalized(); float room = (_c.Log.Ships[big].Length + _c.Log.Ships[own].Length) / 2 + Any(150, 800); var spot = b + (n % 4 == 3 ? away.Rotated(Vector3.Up, Any(0, Mathf.Tau)) : away) * room;
+            foreach (int i in Choose(own)) yield return i; Over(spot, Any(5000, 9000), 0); yield return 0; yield return 0; foreach (int i in Go(() => _c.Scene.Cam.UnprojectPosition(spot), 0.2f)) yield return i; if (_c.Covered(_at) || _c.Nearest(_at) >= 0) continue; foreach (int i in Wait(0.8f)) yield return i; if (_c.Goal == null) continue;
+            var (at, nose) = _c.GhostNow; var bow = new Vector3(Mathf.Sin(Mathf.DegToRad(nose)), 0, -Mathf.Cos(Mathf.DegToRad(nose))); var (from, strokes) = _c.Cover; string tag = _c.TagSays, where = $"{_c.Clock:0} s, {_c.Log.Ships[own].Class} at ({at.X:0},{at.Z:0}) by the {_c.Log.Ships[big].Class}: {tag}"; tried++; bool Stopped(int f, float x) => Along(Flat2(f), at with { Y = 0 } + bow * (_c.Log.Ships[own].Length * x)).Any(p => View.Scene.RockCircles.Any(c => SpaceLog.Place(c.X, c.Y).DistanceTo(p) < c.R / 1000f + 6) || Mine().Any(m => m != own && _c.Log.Ships[m].Length >= _c.Log.Ships[own].Length * 0.7f && InHull(m, p, 6)));
+            foreach (int f in foes) { bool all = new[] { -0.45f, 0, 0.45f }.All(x => Stopped(f, x)); if (from.Contains(f)) Check("whoever it is hidden from has no line to it", all, $"{where}, {_c.Log.Ships[f].Class}"); else if (!all) open++; }
+            if (_c.CoverBy >= 0) { named++; Check("the word says who takes the shells", tag.StartsWith("Cover from ") && (_c.CoverNot >= 0 || tag.Contains($", the {_c.Log.Ships[_c.CoverBy].Class} takes ")), where); Check("and the hatching shows it", strokes > 3, $"{strokes}, {where}"); if (named <= 4) foreach (int i in Keep($"friend-{named}")) yield return i; } if (n % 10 == 9) { Hit(Key.Escape); Hit(Key.Space); foreach (int i in Wait(3)) yield return i; if (!_c.Paused) Hit(Key.Space); yield return 0; }
+        }
+        GD.Print($"     {tried} places tried, a friend is the cover at {named}, {open} lines open"); Check("a friend was the cover often enough, and lines were open", named >= 5 && open >= 5, $"{named}, {open} of {tried}");
+        Vector3 Flat2(int ship) => _c.Scene.Ships[ship].Flight.Place(_c.Clock) with { Y = 0 }; static IEnumerable<Vector3> Along(Vector3 a, Vector3 b) { float far = a.DistanceTo(b); for (float x = 0; x <= far; x += 5) yield return a.Lerp(b, x / far); }
+        bool InHull(int ship, Vector3 p, float more) { var o = _c.Scene.Ships[ship].Flight.Pose(_c.Clock); var q = p - o.Origin with { Y = 0 }; var ahead = (-o.Basis.Z with { Y = 0 }).Normalized(); return Math.Abs(q.Dot(ahead)) <= _c.Log.Ships[ship].Length / 2 + more && Math.Abs(q.Dot(ahead.Rotated(Vector3.Up, Mathf.Pi / 2))) <= _c.Log.Ships[ship].Width / 2 + more; }
+    }
+
     /// <summary>The pointer on a rock and beside it, for every ship: the place lies clear of every rock and near it, the rules fly there and nowhere else, and whoever the word at the pointer calls hidden from has no line to bow, middle or stern.</summary>
     IEnumerable<int> CoverTrial()
     {
+        if (Opt("part", "") == "friend") { foreach (int i in BehindAFriend()) yield return i; yield break; }
         while (!_c.Raised || _c.Opening) { if (_c.Raised) Hit(Key.Escape); foreach (int i in Wait(0.3f)) yield return i; } if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(0.2f)) yield return i; for (int k = 0; k < 3 && !Foes().Any(); k++) { if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(1)) yield return i; } if (!_c.Paused) Hit(Key.Space); yield return 0;
         int behind = 0, beside = 0, hid = 0, seconds = 0, holes = 0, feared = 0, other = 0, from1 = 0; for (int n = 0; (n < 40 || F("heavy", 0) > 0 && n < 100 && (feared <= 3 || other == 0) /* until a heavy one was farther off than another */) && View.Result == null; n++)
         {
