@@ -560,7 +560,7 @@ public sealed partial class SpaceBattle
         var w = f.Squadron!;
         return !own ? v : v with
         {
-            Carrier = w.Carrier, State = w.State, Torpedoes = w.Torpedoes, ReadyAt = w.ReadyAt, Leaves = w.Leaves, Order = w.Then ?? f.Order, Behaviour = f.Behaviour, Waits = w.Holds, GoesIn = w.Now,
+            Carrier = w.Carrier, State = w.State, Torpedoes = w.Torpedoes, ReadyAt = w.ReadyAt, Leaves = w.Leaves, Order = w.Then is { Kind: not SpaceOrderKind.Launch } then ? then : f.Order, Behaviour = f.Behaviour, Waits = w.Holds, GoesIn = w.Now,
             Prey = w.Prey >= 0 && Seen(f.Side, _units[w.Prey]) ? w.Prey : -1,
             Group = _fighters.First(q => !q.Gone && q.Side == f.Side && q.Squadron!.Carrier == w.Carrier && SameOrder(q, f)).Id,
         };
@@ -606,7 +606,7 @@ public sealed partial class SpaceBattle
                     sum += b.Shells * SpaceDamage.AtFighter(Data.Weapon(b.Gun), b.ShotMilli, ship.Maneuver, f) * Data.Weapon(b.Gun).HitMilli[(int)f.Size] / 1000 * SecondTicks / b.ReloadTicks;
             most = Math.Max(most, sum);
         }
-        return most == 0 ? -1 : (int)((f.HullMilli + f.ShieldMilli) * SecondTicks / most);
+        return most == 0 ? -1 : (int)((f.HullMilli + f.ShieldMilli) * SecondTicks / Math.Max(1, SpaceDamage.Dialled(Data, most)));
     }
 
     /// <summary>The part of the state number that squadrons add. rule: m7-space-battle §17.1</summary>

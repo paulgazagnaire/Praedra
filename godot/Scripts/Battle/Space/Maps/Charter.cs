@@ -28,16 +28,22 @@ public sealed class Charter : SpaceMap
     }
 
     static readonly Vector3 Pole = new Vector3(-0.06f, 1, 0.09f).Normalized(), Bulge = new Vector3(-0.42f, -0.66f, -0.62f).Normalized(); // the way round which the galaxy lies, and the way to its middle: from the player's side to the upper left, over the edge of the world
+    static readonly Vector3 Pole2 = new Vector3(0.30f, 0.92f, -0.24f).Normalized(), Knot = new Vector3(-0.50f, -0.40f, 0.77f).Normalized(); // the other arm: behind the player and over the stations, where the sky was empty
     /// <summary>The galaxy from within, as one sees it from its capital: a band of light round three quarters of the sky, thick and warm towards its middle, thin and cold away from it, torn by dark dust. Its light, how much dust, how much of a band there is.</summary>
     static (Vector3 Light, float Dust, float Body) Galaxy(Vector3 d)
     {
-        float bent = SpaceNoise.Cloud(d * 1.7f + Vector3.One * 61, 4) - 0.5f, off = d.Dot(Pole) - Bulge.Dot(Pole) + 0.10f * bent, near = MathF.Exp(-(1 - d.Dot(Bulge)) * 9f), wide = 0.045f + 0.060f * near, body = MathF.Exp(-off * off / (wide * wide)); if (body < 0.003f) return default;
-        var w = new Vector3(SpaceNoise.Cloud(d * 5 + Vector3.One * 7, 3), SpaceNoise.Cloud(d * 5 + Vector3.One * 19, 3), SpaceNoise.Cloud(d * 5 + Vector3.One * 37, 3)) - Vector3.One * 0.5f; var q = d * 14 + Pole * d.Dot(Pole) * 20 + w * 2.6f; // drawn out along the band
+        var a = Arm(d, Pole, Bulge, Warm, 9, 1); var b = Arm(d, Pole2, Knot, Rose, 4.5f, 0.85f); return (a.Light * (1 - b.Dust) + b.Light * (1 - a.Dust), Math.Max(a.Dust, b.Dust), Math.Max(a.Body, 0.8f * b.Body));
+    }
+    /// <summary>One arm of it: the way round which it lies, the way to its brightest place, the colour there, how quickly it thins out from there, how bright it is.</summary>
+    static (Vector3 Light, float Dust, float Body) Arm(Vector3 d, Vector3 pole, Vector3 heart, Vector3 warm, float thins, float bright)
+    {
+        float bent = SpaceNoise.Cloud(d * 1.7f + Vector3.One * 61, 4) - 0.5f, off = d.Dot(pole) - heart.Dot(pole) + 0.10f * bent, near = MathF.Exp(-(1 - d.Dot(heart)) * thins), wide = 0.045f + 0.060f * near, body = MathF.Exp(-off * off / (wide * wide)); if (body < 0.003f) return default;
+        var w = new Vector3(SpaceNoise.Cloud(d * 5 + Vector3.One * 7, 3), SpaceNoise.Cloud(d * 5 + Vector3.One * 19, 3), SpaceNoise.Cloud(d * 5 + Vector3.One * 37, 3)) - Vector3.One * 0.5f; var q = d * 14 + pole * d.Dot(pole) * 20 + w * 2.6f; // drawn out along the band
         float shred = SpaceNoise.Ridge(q + Vector3.One * 83, 6), cloud = SpaceNoise.Cloud(q * 1.7f + Vector3.One * 17, 6), lane = MathF.Exp(-MathF.Pow((off + 0.030f * w.X) / (0.013f + 0.012f * near), 2)); // the dust lies in the middle of the band, in long shreds
         float dust = Math.Clamp(lane * SpaceNoise.Step(0.36f, 0.52f, cloud) + 0.8f * body * SpaceNoise.Step(0.55f, 0.85f, shred), 0, 1), light = body * body * (0.45f + 1.5f * near) * (0.30f + 1.3f * SpaceNoise.Step(0.30f, 0.80f, cloud)) * (0.62f + 1.9f * MathF.Pow(SpaceLook.Hash((int)(d.X * 2600), (int)(d.Y * 2600), (int)(d.Z * 2600)), 6)); // the last: stars too small to be seen one by one
-        return (Cold.Lerp(Warm, Math.Clamp(1.3f * near * body, 0, 1)) * (0.085f * light * (1 + 0.45f * near) * (1 - 0.96f * dust) * (1 - 0.35f * SpaceNoise.Step(-0.68f, -0.57f, d.Y))), dust * MathF.Sqrt(body), body);
+        return (Cold.Lerp(warm, Math.Clamp(1.3f * near * body, 0, 1)) * (0.085f * bright * light * (1 + 0.45f * near) * (1 - 0.96f * dust) * (1 - 0.35f * SpaceNoise.Step(-0.68f, -0.57f, d.Y))), dust * MathF.Sqrt(body), body);
     }
-    static readonly Vector3 Cold = Ink.Of("#7f9ad6"), Warm = Ink.Of("#f3dbc0");
+    static readonly Vector3 Cold = Ink.Of("#7f9ad6"), Warm = Ink.Of("#f3dbc0"), Rose = Ink.Of("#e3c3c6");
 
     static readonly BuiltLook Steel = new() { Mix = 0.9f, RustB = new(0.12f, 0.085f, 0.055f), Dust = new(0.30f, 0.28f, 0.24f), Dusty = 0.12f, Fill = 0.12f, Sun = 5.0f }; static readonly Func<ShaderMaterial> Skin = Steel.Material;
     static readonly Lazy<SpaceForm[]> Shapes = new(() => SpaceBuilt.Forms(() => SpaceBuilt.Form(3, k => CharterParts.Tabularium(k)), () => SpaceBuilt.Form(5, k => CharterParts.Station(k, 1)), () => SpaceBuilt.Form(8, CharterParts.Platform), () => SpaceBuilt.Form(11, CharterParts.RingPiece), () => SpaceBuilt.Form(12, CharterParts.RingPiece), () => SpaceBuilt.Form(13, CharterParts.RingPiece), () => SpaceBuilt.Form(21, CharterParts.Mast), () => SpaceBuilt.Form(31, k => CharterParts.Freighter(k, 1)), () => SpaceBuilt.Form(32, k => CharterParts.Freighter(k, 2)), () => SpaceBuilt.Form(41, CharterParts.RingHead), () => SpaceBuilt.Form(51, CharterParts.Dock), () => SpaceBuilt.Form(52, CharterParts.GunYard)));

@@ -26,12 +26,14 @@ const float STORE = 2.0;
 // The order view (check O3): the picture turns grey while the battle stands still. It is worked out where the light is, because the light of a picture is added up in pieces and a sum of greys is grey. Yours are blue, enemies orange (grey_as);
 // lines and names keep their colour (KEEPS_COLOUR).
 global uniform float space_grey;
+global uniform float space_grey_place; // the same for everything that is not a ship: until the battle starts for the first time the place keeps most of its colours
+uniform float of_ship = 0.0;
 uniform vec3 grey_as = vec3(0.70, 0.74, 0.78);
 vec3 grey(vec3 c) {
 #ifdef KEEPS_COLOUR
 	return c;
 #else
-	return mix(c, dot(c, vec3(0.30, 0.55, 0.15)) * grey_as, space_grey);
+	return mix(c, dot(c, vec3(0.30, 0.55, 0.15)) * grey_as, mix(space_grey_place, space_grey, of_ship));
 #endif
 }
 vec3 stored(vec3 c) { // what light() adds up
