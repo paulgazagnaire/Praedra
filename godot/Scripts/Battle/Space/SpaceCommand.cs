@@ -75,7 +75,7 @@ public partial class SpaceCommand : Control
         foreach (var c in Enum.GetValues<TacticalLook.Cursor>()) TacticalLook.CursorTexture(c); Choose([FirstShip()]); FacePane(); Panels(); GrabFocus(); _loading?.QueueFree(); _loading = null; OpenUp(); _ready = true; _ours = Chased && !Watching; Where(); // whoever clicked in the menu and waits has not moved it since (65-first-fight-without-fighters, C9)
     }
     /// <summary>Where the pointer is after something else had it.</summary>
-    void Where() { if (ByHand == 0 && GetViewportRect().HasPoint(GetViewport().GetMousePosition())) _mouse = GetViewport().GetMousePosition(); }
+    void Where() { if (ByHand == 0 && GetViewportRect().HasPoint(GetViewport().GetMousePosition())) Pointer = _mouse = GetViewport().GetMousePosition(); /* both: whoever has not moved the mouse yet would read the words for the pointer in the upper left corner */ }
     int FirstShip() => _view.Ships.Where(s => s.Side == Side).OrderByDescending(s => s.Class.LengthMm).First().Id;
 
     /// <summary>The scene stands and the battle can be played.</summary>
@@ -151,7 +151,7 @@ public partial class SpaceCommand : Control
                 case Rules.ShieldChanged or Rules.ShipDestroyed or Rules.ShipLeft: Listen(e); break;
                 case Rules.PlanMade p: _awaits.Remove(p.Ship); if (!_newest.ContainsKey(p.Ship)) _held.Remove(p.Ship); break;
             }
-        foreach (var e in events) if (!_log.AboutCraft(e)) Tell(e); else TellCraft(e); Leavers(); Behind(); if (!Watching && !Over) TellWaits(); Moments(events);
+        foreach (var e in events) if (!_log.AboutCraft(e)) Tell(e); else TellCraft(e); Leavers(); Behind(); if (!Watching && !Over) { TellWaits(); TellHeld(); } Moments(events);
         foreach (int i in _awaits.Where(i => _view.Ship(i)?.Order == null).ToArray()) { _awaits.Remove(i); if (!_newest.ContainsKey(i)) _held.Remove(i); }
     }
 

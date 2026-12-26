@@ -38,7 +38,7 @@ public partial class SpaceCommand
             case Rules.ShipArrived a: Arrived(a); break;
             case Rules.ShipGotAway gone: _away.Add(gone.Ship); break;
             case Rules.ShipLeft l: HasLeft(l.Ship); break;
-            case Rules.SideTrapped q when q.Side == Side: Trapped(q); break;
+            case Rules.SideTrapped q when q.Side == Side: Trapped(q); break; case Rules.SideTrapped { Outrun: true }: Put(-1, $"Your field lets them go: nobody has hit them for {_view.Data.Params.FieldOutrunTicks / 10} seconds.", false); break;
             case Rules.ContactChanged q when q.Side == Side: TellUnknown(q); break;
             case Rules.BeamChanged q: Beamed(q); break;
             case Rules.FrontMoves or Rules.HidingEnded or Rules.FrontGone: TellFront(e); break;
@@ -105,7 +105,10 @@ public partial class SpaceCommand
     /// <summary>The line of news under the pointer, or -1. While there is one the lines stand still: none goes, none moves up (64-played-a-third-time, point 3).</summary>
     int Reads => _overPanel ? -1 : _newsRows.FindIndex(r => r.Box.HasPoint(_mouse)); readonly List<(Rect2 Box, float At)> _wentAway = new();
     /// <summary>A line that stood here has gone within the last second, or another one took its place a moment ago: a click was meant for that one.</summary>
-    bool JustGone(Vector2 p) { float ago = _wentAway.Where(g => g.Box.HasPoint(p)).Select(g => _real - g.At).DefaultIfEmpty(9).Min(); return ago < (_newsRows.Any(r => r.Box.HasPoint(p)) ? 0.35f : 1); }
+    bool JustGone(Vector2 p) { float ago = _wentAway.Where(g => g.Box.HasPoint(p)).Select(g => _real - g.At).DefaultIfEmpty(9).Min(); return ago < (_newsRows.Any(r => r.Box.HasPoint(p)) || EdgeAt(p) >= 0 ? 0.35f : 1); /* the mark of a ship can take its place: then that is meant, and soon */ }
+
+    /// <summary>For the checks: a click here would be dropped, it could still be meant for the line of news that has just gone.</summary>
+    internal bool TooSoon(Vector2 p) => JustGone(p);
 
     /// <summary>In every picture, before anything is put beside the lines: which of them stand, and where.</summary>
     void LayNews()
