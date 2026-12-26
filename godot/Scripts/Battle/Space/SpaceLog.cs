@@ -199,6 +199,8 @@ public sealed class SpaceFlight
         float then = Math.Min(t, Dead), past = Math.Max(0, t - Dead), slow = Slows, nose = Nose(then) + (past > 0 ? Swing(Dead - _dt) * Swings * (1 - MathF.Exp(-past / Swings)) : 0), roll = Lean(then) + (past > 0 ? _roll * 24 * (1 - MathF.Exp(-past * past / 90)) : 0);
         var lies = new Basis(Vector3.Up, -Mathf.DegToRad(nose)) * new Basis(Vector3.Back, -Mathf.DegToRad(roll)); float big = Scale; return new(big == 1 ? lies : lies * Basis.FromScale(Vector3.One * big), Place(then) + (past > 0 ? Speed(Dead - _dt) * slow * (1 - MathF.Exp(-past / slow)) : default));
     }
+    /// <summary>About how it will lie at a moment to come, without its lean: enough to lay a shell on it, and cheap.</summary>
+    public Transform3D Soon(float t) { var at = Flat(t); at.Y = High + (_levels?.Soon(_unit, (int)MathF.Round(t / _dt)) ?? 0); return new(new Basis(Vector3.Up, -Mathf.DegToRad(Nose(t))) * Basis.FromScale(Vector3.One * Scale), at); }
     /// <summary>The state of the hull, 1 whole to 0, at this moment, and of the shield. Whether the Hand sees it.</summary>
     public float Hull(float t) => At(Tick(t)).Hull / Math.Max(1, Ship.Hull);
     public float Shield(float t) => At(Tick(t)).Shield / Math.Max(1, Ship.Shield);
@@ -227,10 +229,12 @@ public sealed class SpaceFlight
     }
     /// <summary>The way it points, in the plane.</summary>
     public Vector3 Heading(float t) { float a = Mathf.DegToRad(Nose(t)); return new Vector3(MathF.Sin(a), 0, -MathF.Cos(a)); }
-    public Vector3 Place(float t)
+    public Vector3 Place(float t) => Flat(t) + new Vector3(0, High + Risen(t), 0);
+    /// <summary>The same in the plane, without its height.</summary>
+    public Vector3 Flat(float t)
     {
         var (k, f) = Part(t); Vector3 a = At(k).At, b = At(k + 1).At, u = Speed(k) * _dt, v = Speed(k + 1) * _dt; float g = f * f, h = g * f;
-        return a * (2 * h - 3 * g + 1) + u * (h - 2 * g + f) + b * (3 * g - 2 * h) + v * (h - g) + new Vector3(0, High + Risen(t), 0);
+        return a * (2 * h - 3 * g + 1) + u * (h - 2 * g + f) + b * (3 * g - 2 * h) + v * (h - g);
     }
     public Vector3 Speed(float t) { var (k, f) = Part(t); return Speed(k).Lerp(Speed(k + 1), f); }
     /// <summary>Degrees to the right of north.</summary>
