@@ -31,7 +31,7 @@ public sealed partial class ComputerAdmiral
     {
         if (Cause is not { } task) return null;
         var ships = task.Ships.Concat(_p.Foes.Where(f => Guards(task) && Decides(task, f)).Select(f => f.Id)).Concat(_p.Own.Where(s => Keeps(task, s) || !Guards(task) && AtGoal(s.Class, s.Motion)).Select(s => s.Id)).ToImmutableArray();
-        return (ships, _p.Own.Concat(_p.Spent).Sum(s => s.Class.Cost) * _d!.TaskPercent / 100 / Math.Max(1, ships.Length));
+        return (ships, _p.Own.Concat(_p.Spent).Sum(s => s.Class.Worth) * _d!.TaskPercent / 100 / Math.Max(1, ships.Length));
     }
 
     /// <summary>One's own ship whose field keeps them here: when it is lost they are gone.</summary>
