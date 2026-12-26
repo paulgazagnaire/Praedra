@@ -118,7 +118,7 @@ public partial class SpaceScene
         {
             float old = most * i / (N - 1), then = Math.Max(0, t - old); var v = fl.Speed(then); float fast = v.Length() / top; if (fast > 0.02f) way = v / v.Length();
             float strong = Mathf.SmoothStep(0.03f, 0.55f, fast) * (then > 0 ? sight * InSight(s, then) : 0);
-            band[i] = (fl.Place(then) - way * (k.Length * 0.3f), way, old * top / w * Slow, strong); open[i] = strong * deep * (1 - Mathf.SmoothStep(shut * 0.5f, shut, old)); if (open[i] > 0.01f) _clouds?.Cut(band[i].at, w * 2);
+            band[i] = (fl.Place(then) - way * (k.Length * 0.3f), way, old * top / w * Slow, strong); open[i] = strong * deep * (1 - Mathf.SmoothStep(shut * 0.5f, shut, old)); if (open[i] > 0.01f) _clouds?.Cut(band[i].at, w * 3);
         }
         Field.Band(band, w * 9, open: open);
     }
