@@ -205,9 +205,11 @@ public static partial class SpaceChart
                 Road(-0.46f, 0.06f, -0.36f, 0.42f); Road(-0.36f, 0.42f, -0.60f, 0.54f); Road(-0.36f, 0.42f, -0.30f, 0.70f); Road(-0.46f, 0.06f, -0.62f, -0.28f); Road(-0.60f, 0.54f, -0.84f, 0.42f); Road(-0.60f, 0.54f, -0.76f, 0.20f); Road(-0.62f, -0.28f, -0.88f, -0.10f); Road(0.80f, 0.30f, 0.72f, -0.10f); Road(0.80f, 0.30f, 0.66f, 0.56f);
                 float few = 0.05f * Step(0.02f, 0.10f, land); return Some(cx * 5 + 2, cy * 9 + 4) < lamps + few ? (Math.Min(1, 0.45f + 0.60f * lamps + 0.20f * Some(cx, cy + 77)), true) : (0.13f, true);
             }
-            case "graveyard": // dust in long streaks, and the back of a giant far below
+            case "graveyard": // dust in long streaks, the back of a giant far below, a pale world to the west and a dead wheel behind the enemy
             {
                 float along = u * 0.80f + v * 0.60f, across = v * 0.80f - u * 0.60f, streak = Fbm(along * 0.7f + 21, across * 5.5f + 2, 5), cloud = Fbm(u * 2 + 4, v * 2 + 9, 5); bool shard = Some(cx * 3 + 1, cy * 7) > 0.990f; if (shard) return (0.42f + 0.35f * Some(cx, cy), false);
+                float ball = Ball(u, v, -1.14f, 0.12f, 0.46f); if (ball >= 0) return (0.14f + 0.62f * ball * (0.55f + 0.9f * Fbm(u * 1.6f + 3, v * 4.5f + 6, 4)), true);
+                float rx = (u - 0.40f) * 0.98f - (v + 0.76f) * 0.20f, ry = ((u - 0.40f) * 0.20f + (v + 0.76f) * 0.98f) / 0.40f, rim = MathF.Sqrt(rx * rx + ry * ry), spoke = Math.Min(MathF.Abs(rx), MathF.Abs(ry)); if (MathF.Abs(rim - 0.41f) < 0.050f && !(rx > 0.05f && ry < -0.1f && rx < 0.24f) || rim < 0.41f && spoke < 0.022f || rim < 0.085f) return (0.42f + 0.22f * Step(-0.3f, 0.4f, ry) + 0.10f * Some(cx, cy * 3), false);
                 float hx = (u + 0.06f) * 0.83f - (v - 0.52f) * 0.56f, hy = (u + 0.06f) * 0.56f + (v - 0.52f) * 0.83f; bool giant = MathF.Abs(hy) < 0.17f && hx is > -0.62f and < 0.34f; if (giant && Some(cx + 9, cy * 3) > 0.985f) return (0.75f, true); float plate = giant ? 0.30f + 0.16f * MathF.Floor(3 * Noise(hx * 16, MathF.Floor(hy * 14))) / 2 : 0;
                 return (0.04f + Math.Max(plate, 0.50f * Step(0.50f, 0.84f, streak)) + 0.50f * Step(0.46f, 0.80f, cloud) * Step(0.35f, 1.3f, -u - v), false);
             }
@@ -221,12 +223,12 @@ public static partial class SpaceChart
                 float across = u * 0.86f - v * 0.51f, along = u * 0.51f + v * 0.86f, ash = Fbm(along * 1.3f, across * 4.2f + 8, 5), lane = MathF.Abs((across * 1.9f + 40.30f) % 1 - 0.5f), wob = 0.05f * (Noise(along * 9, MathF.Floor(across * 1.9f + 40.3f)) - 0.5f); lane += wob;
                 if (lane < Math.Max(0.036f, 0.8f * one * 1.9f)) return (0.20f + 0.42f * Noise(along * 5 + 60, across * 2), true); if (lane < 0.19f) return (0.10f + 0.22f * (MathF.Floor(lane * 40) % 2), false); return (0.05f + 0.52f * Step(0.38f, 0.85f, ash), false);
             }
-            case "charter": // the city: rays out of its middles, single lamps, a dark sea to the south-west; the ring crosses it
+            case "charter": // the city: rays out of its middles, single lamps, a dark sea to the south-west, quiet in the middle where one fights; the ring crosses it
             {
                 float bow = MathF.Abs(v + 0.52f - 0.42f * u - 0.30f * u * u); if (bow < 0.030f) return (0.75f, false); if (bow < 0.055f) return (0, false);
                 float sea = 1.25f * MathF.Exp(-((u + 0.24f) * (u + 0.24f) + (v - 0.46f) * (v - 0.46f)) * 11) + 1.1f * (Fbm(u * 2.1f + 7, v * 2.1f + 2, 4) - 0.5f); if (sea > 0.37f && u < 0.12f && v > 0.05f) return sea > 0.42f ? (0.03f, false) : (0.40f, true); float gx = u * 1.55f + 20, gy = v * 1.55f + 20, near = 9, way = 0, own = 0; // the nearest middle
                 for (int y = (int)gy - 1; y <= (int)gy + 1; y++) for (int x = (int)gx - 1; x <= (int)gx + 1; x++) { float dx = x + 0.2f + 0.6f * Some(x, y) - gx, dy = y + 0.2f + 0.6f * Some(x + 31, y) - gy, d = MathF.Sqrt(dx * dx + dy * dy); if (d < near) { near = d; way = MathF.Atan2(dy, dx); own = Some(x, y + 57); } }
-                float arm = MathF.Pow(0.5f + 0.5f * MathF.Cos(way * (6 + (int)(own * 3)) + own * 9 + 1.6f * MathF.Sin(near * 9 + own * 5)), 7) * MathF.Exp(-near * 1.9f), lamps = Some(cx * 3 + 2, cy * 5 + 9) < 0.42f * MathF.Exp(-near * 2.6f) ? 0.55f : 0; float light = 0.85f * MathF.Exp(-near * 7) + 0.9f * arm + lamps;
+                float arm = MathF.Pow(0.5f + 0.5f * MathF.Cos(way * (6 + (int)(own * 3)) + own * 9 + 1.6f * MathF.Sin(near * 9 + own * 5)), 7) * MathF.Exp(-near * 1.9f), lamps = Some(cx * 3 + 2, cy * 5 + 9) < 0.26f * MathF.Exp(-near * 2.6f) ? 0.55f : 0; float light = (0.85f * MathF.Exp(-near * 7) + 0.9f * arm + lamps) * (0.30f + 0.70f * Step(0.55f, 1.15f, MathF.Sqrt(u * u + v * v)));
                 return light > 0.30f + mix ? (0.30f + 0.8f * light, own > 0.4f) : (0.05f + 0.25f * light, false);
             }
             default: // The Shallows: one great bank on the side of the sun, a dark channel through the middle, shreds beyond it, and the planet

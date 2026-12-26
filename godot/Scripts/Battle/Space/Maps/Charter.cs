@@ -63,7 +63,7 @@ public sealed class Charter : SpaceMap
 
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var day = SpaceWorld.Way(Sun.From, -28); var city = SpaceWorld.Under(root, seen, "Maps/charter_world", World, Radius, day); city.Put("world_map", _world); city.Put("frost_map", _frost); city.Put("reach", Reach);
+        var day = SpaceWorld.Way(Sun.From, -28); var city = SpaceWorld.Under(root, seen, "Maps/charter_world", World, Radius, day); city.Put("world_map", _world); city.Put("frost_map", _frost); city.Put("reach", Reach); city.Put("field_half", seen.Radius / 1000);
         SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.3f); float P = seen.Wide ? WidePlaces : 1; var world = seen.Sky * World; var hoop = (seen.Sky * Hoop.Up, seen.Sky * Hoop.Along, Across: seen.Sky * Hoop.Across);
         city.Put("ring_axis", hoop.Across); city.Put("ring_high", RingHigh / 1000); city.Put("ring_half", 1.5f * RingThin);
         // world and ring hang for whoever plays, the stations stand where the rules have them: each lets its rope down to the world under it (SpaceSeen.Sky)
