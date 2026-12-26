@@ -1,0 +1,87 @@
+namespace Praedra.Core.SpaceBattle;
+
+/// <summary>
+/// This part: bombers wait on their deck. Nobody circles with torpedoes aboard: they start when the shield of an enemy is down or nearly down, all of a carrier together, with the dogfighters
+/// that are free beside them, strike once and go home to load. The same for both sides and for whoever leads them. rule: m7-space-battle §14.17 (board order 148)
+/// </summary>
+public sealed partial class SpaceBattle
+{
+    private const long StrikeMm = 6_000_000;       // a target lies so near to their carrier at most. rule: m7-space-battle §14.10, §14.17
+    private const int StrikeFitPercent = 60;       // of its hull: a bomber with less stays aboard and mends. DEFAULT. rule: m7-space-battle §14.17
+
+    /// <summary>The switch: with 100 bombers come out as soon as an enemy is seen, as before.</summary>
+    private bool DecksWait => Data.Params.BombersStartPercent < 100;
+
+    /// <summary>The shield of this ship is so nearly down that bombers start for it.</summary>
+    private bool NearlyOpen(SpaceShip t) => t.Shield * 100 <= t.Class.ShieldMilli * (long)Data.Params.BombersStartPercent;
+
+    /// <summary>A bomber that is told to attack a ship whose shield still holds waits for it aboard; the same order once more sends it at once. rule: m7-space-battle §14.17</summary>
+    private bool WaitsAboard(SpaceShip f) =>
+        DecksWait && f.Class.Fighter!.Bomber && !f.Squadron!.Now && StrikesAt(f) is { } t && !(Seen(f.Side, t) && NearlyOpen(t));
+
+    /// <summary>It is aboard with its torpedoes and starts by itself when the shield of an enemy falls: "Bombers ready, waiting for its shield to fall". rule: m7-space-battle §14.17</summary>
+    private bool Ready(SpaceShip f) =>
+        DecksWait && f.Class.Fighter!.Bomber && f.Squadron is { State: FighterState.Aboard, Stays: false, Torpedoes: > 0 } && (f.Order == null && !f.Squadron.Leaves || WaitsAboard(f)) && MayStrike(_ships[f.Squadron.Carrier]);
+
+    /// <summary>The ship at which it was sent, or null.</summary>
+    private SpaceShip? StrikesAt(SpaceShip f) => f.Order is { Kind: SpaceOrderKind.Attack } o && o.Target < _ships.Length ? _ships[o.Target] : null;
+
+    /// <summary>It is out with torpedoes aboard and has nothing to do with them, or the shield of its target has come back before its run began: home. rule: m7-space-battle §14.17</summary>
+    private bool ForNothing(SpaceShip f)
+    {
+        var w = f.Squadron!;
+        if (!DecksWait || !f.Class.Fighter!.Bomber || w.Torpedoes == 0 || w.Now || w.Run == Run.In || Haven(f) == null) return false;
+        if (f.Order == null) return !w.Told;
+        return StrikesAt(f) is { } t && t.Shield * 100 > t.Class.ShieldMilli * (long)Data.Params.WingTurnBackPercent;
+    }
+
+    /// <summary>A bomber with torpedoes that is on its way in does not turn back when it is hurt: of 88 that did 83 were shot down all the same, their torpedoes aboard. rule: m7-space-battle §14.17</summary>
+    private bool FliesOnHurt(SpaceShip f) => DecksWait && f.Class.Fighter!.Bomber && f.Squadron is { Torpedoes: > 0, Holds: false } && StrikesAt(f) != null;
+
+    private static bool MayStrike(SpaceShip s) => !s.Gone && s.Behaviour != SpaceBehaviour.Passive && s.Order?.Kind != SpaceOrderKind.Retreat;
+
+    /// <summary>Once a second: the bombers on each deck look whether there is a target for them, and those that fly beside them, whether there is still somebody to cover. rule: m7-space-battle §14.17</summary>
+    private void WatchTheShields()
+    {
+        if (!DecksWait || Tick % SecondTicks != 0) return;
+        foreach (var f in _fighters)
+            if (!f.Gone && f.Squadron!.Own && !f.Class.Fighter!.Bomber && !(StrikesAt(f) is { } at && _fighters.Any(q => !q.Gone && q.Side == f.Side && q.Class.Fighter!.Bomber && (q.Out || q.Squadron!.Leaves) && StrikesAt(q) == at)))
+            {
+                f.Squadron.Own = false;
+                if (f.Order is not { Kind: SpaceOrderKind.Attack } done) continue;
+                Tell(new OrderEnded(Tick, done, "done"), Own(f));
+                f.Order = null; f.Squadron.Run = Run.To; f.Squadron.Holds = false;
+            }
+        foreach (var s in _ships)
+        {
+            if (!MayStrike(s)) continue;
+            var ready = Of(s).Where(f => f.Class.Fighter!.Bomber && f.Squadron is { State: FighterState.Aboard, Stays: false, Torpedoes: > 0 } && (f.Order == null || f.Squadron.Own) && f.Hull * 100 >= f.Class.HullMilli * (long)StrikeFitPercent).ToList();
+            if (ready.Count == 0) continue;
+            if (StrikeOf(s) is not { } t)
+            {
+                foreach (var f in ready) if (f.Squadron!.Own) { f.Order = null; f.Squadron.Own = f.Squadron.Leaves = false; } // it closed again before they were off the deck
+                continue;
+            }
+            var beside = Of(s).Where(f => !f.Class.Fighter!.Bomber && f.Order == null && f.Squadron is { State: FighterState.Flying, Prey: < 0 });
+            foreach (var f in ready.Concat(beside).Where(f => StrikesAt(f) != t).ToList())
+            {
+                var go = SpaceOrder.Attack(f.Id, t.Id);
+                Tell(new OrderTaken(Tick, go, false) { OwnWill = true }, Own(f));
+                TakeFighter(f, go);
+                f.Squadron!.Own = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Where the bombers of this carrier strike now: the enemy that it attacks itself, else the dearest one near it, when the shield is nearly down. Small ships only when there is nothing
+    /// else: their CIWS shoots a bomber down before it is through. rule: m7-space-battle §14.10, §14.17
+    /// </summary>
+    private SpaceShip? StrikeOf(SpaceShip s)
+    {
+        bool Good(SpaceShip t) => !t.Gone && t.Side != s.Side && Seen(s.Side, t) && NearlyOpen(t) && Apart(s.M, t.M) <= StrikeMm;
+        if (s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target < _ships.Length && _ships[o.Target] is var at && !at.Class.Small && Good(at)) return at;
+        bool any = _ships.Any(t => !t.Gone && t.Side != s.Side && !t.Class.Small && Seen(s.Side, t));
+        return _ships.Where(t => Good(t) && (!t.Class.Small || !any)).OrderByDescending(t => t.Class.Cost).ThenBy(t => t.Id).FirstOrDefault();
+    }
+}

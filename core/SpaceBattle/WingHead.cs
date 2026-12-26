@@ -52,8 +52,12 @@ public sealed class WingHead
             int open = wait ? BegunPercent : OpenPercent, shut = wait ? 100 : ShutPercent;
             var prey = armed.Count == 0 ? null : enemies.Where(e => (!e.Class.Small || !any) && (e.Shield * 100 <= (long)(e.Id == now ? shut : open) * e.Class.ShieldMilli) && (e.Id == now || Far(at, e.Motion) <= (Lies(e) ? FarStrikeMm : StrikeMm)))
                 .OrderByDescending(e => e.Id == now).ThenByDescending(e => e.Class.Cost).ThenBy(e => e.Id).FirstOrDefault();
+            // they start from their deck by themselves. rule: m7-space-battle §14.17
+            bool decks = v.Data.Params.BombersStartPercent < 100 && bombers.Count > 0 && bombers.All(f => Haven(f, ships, own));
+            if (decks) prey = bombers.Where(f => f.Motion != null && f.Torpedoes > 0).Select(f => f.Order).FirstOrDefault(o => o is { Kind: SpaceOrderKind.Attack } && enemies.Any(e => e.Id == o.Target)) is { } strike ? enemies.First(e => e.Id == strike.Target) : null;
             foreach (var f in bombers)
             {
+                if (decks) continue;
                 if (f.Torpedoes == 0 && f.Motion != null) { if (v.Data.Params.DockRearms && f.Order?.Kind != SpaceOrderKind.Recall && Haven(f, ships, own)) orders.Add(SpaceOrder.Recall(f.Id)); continue; }
                 if (!armed.Contains(f)) continue;
                 if (prey != null) { if (f.Order is not { Kind: SpaceOrderKind.Attack } o || o.Target != prey.Id) orders.Add(SpaceOrder.Attack(f.Id, prey.Id)); }

@@ -281,6 +281,12 @@ public sealed record SpaceParams
     /// <summary>A squadron goes in when the shield of its target is no higher than this, per cent; 100 = it never waits. And turns back when it is higher than that again. rule: m7-space-battle §14.7</summary>
     public int WingGoInPercent { get; init; } = 10;
     public int WingTurnBackPercent { get; init; } = 50;
+    /// <summary>Bombers wait on their deck until the shield of an enemy is no higher than this, per cent, then they start by themselves; 100 = they come out as soon as an enemy is seen. rule: m7-space-battle §14.17 (board order 148)</summary>
+    public int BombersStartPercent { get; init; } = 10;
+    /// <summary>With it: a bomber drops its first pair up to so many ticks of flight sooner than it has to, so that one that lines up late does not lose its run. rule: m7-space-battle §14.17</summary>
+    public int TorpedoAimTicks { get; init; } = 25;
+    /// <summary>What a shell does to a squadron, in per cent of the data. rule: m7-space-battle §14.8, §14.17 (board order 148)</summary>
+    public int SquadronHarmPercent { get; init; } = 100;
     /// <summary>Below this share of its hull a squadron breaks its attack off and goes home; 0 = only one without an order does. rule: m7-space-battle §14.6</summary>
     public int WingHomePercent { get; init; } = 50;
     /// <summary>The ring it flies round a place. DEFAULT. rule: m7-space-battle §14.5</summary>
