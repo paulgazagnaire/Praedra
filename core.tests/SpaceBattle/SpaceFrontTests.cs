@@ -134,8 +134,8 @@ public class SpaceFrontTests(ITestOutputHelper output)
         Assert.Equal(idle == 0 ? [] : new[] { (idle, true) }, told.OfType<FrontMoves>().Where(e => e.Metres == 0).Select(e => (e.Tick, e.Idle)));
     }
 
-    // m7-space-battle T277: the same after the first shot, in Two Lamps as a player has it who gives no order: a scout of the enemy looks in and is shot at. The edge comes when the attackers have hit nobody for 3 minutes, a hit of theirs
-    // takes it away, and nobody wins asleep. Before, all of these went on for the whole 20 minutes
+    // m7-space-battle T277: the same after the first shot, in Two Lamps as a player has it who gives no order: a scout of the enemy looks in and is shot at. The edge comes 3 minutes after the last blow between them and a bigger ship,
+    // the next one takes it away, and nobody wins asleep. Before, all of these went on for the whole 20 minutes
     [Fact]
     public void WhoSleepsLoses()
     {
@@ -150,7 +150,7 @@ public class SpaceFrontTests(ITestOutputHelper output)
             {
                 foreach (var o in they.Think(b.View(1 - fight.Side))) b.Submit(o);
                 b.Step();
-                if (b.Ships.Any(s => s.Side != fight.Side && !s.Class.Small && s.LastHit == b.Tick)) hit = b.Tick;
+                if (b.Ships.Any(s => s.LastHit == b.Tick && (s.Side != fight.Side ? s : s.HurtBy < 0 ? s : b.Ships.FirstOrDefault(x => x.Id == s.HurtBy)) is { Class.Small: false } e && e.Side != fight.Side)) hit = b.Tick; // a blow with a bigger enemy ship
                 foreach (var e in b.DrainEvents())
                     if (e is FrontMoves { Metres: 0, Idle: true }) { Assert.True(b.Tick - hit >= Real.Params.IdleTicks); if (b.FirstShot.Any(t => t >= 0)) Interlocked.Increment(ref again); }
                     else if (e is FrontGone { First: false }) Assert.Equal(b.Tick, hit);
@@ -161,6 +161,28 @@ public class SpaceFrontTests(ITestOutputHelper output)
         output.WriteLine($"{ended} of 6 were over before the 20 minutes, the edge came {again} times after a shot");
         Assert.InRange(ended, 4, 6);
         Assert.InRange(again, 3, int.MaxValue);
+    }
+
+    // m7-space-battle T278: a ship that comes out of the reserve is measured from where it came out: the 3 minutes begin anew with its arrival and with every 500 m that it goes forward. Before, it counted only past the middle of the field
+    [Fact]
+    public void WhoComesFromTheReserveGoesForwardToo()
+    {
+        var scene = SpaceFight.Load(Design, "two-lamps").Scene(Design, Real, 0).WithReserve(0, SpaceFleet.Parse("Mandate").Ships, Real) with { Person = 0 };
+        var b = SB.Create(scene, Real, 1, false, true);
+        var last = b.Ships[^1];
+        b.Submit(SpaceOrder.Retreat(1)); // the Writ makes room
+        int came = -1, forward = -1; long from = 0;
+        while (b.Tick < 6000 && b.Front == null)
+        {
+            b.Step();
+            if (last.Gone) continue;
+            if (came < 0) { came = b.Tick; from = InMm(b, last); b.Submit(SpaceOrder.Move(last.Id, (last.Motion.Xmm / 20, last.Motion.Ymm / 20))); }
+            if (InMm(b, last) >= from + 500 * M) (from, forward) = (InMm(b, last), b.Tick);
+        }
+        Assert.InRange(came, 100, 1000);
+        Assert.InRange(forward, came + 300, 5000);
+        Assert.InRange(b.Front!.StartsAt, forward + Real.Params.IdleTicks, forward + Real.Params.IdleTicks + 1); // it was 1800, the 3 minutes from the beginning
+        Assert.False(last.Gone);
     }
 
     // m7-space-battle T263: attackers who fly towards the enemy are never caught, however slow they are and however wide the field: the 90 s begin anew with every 500 m that one of them comes further than before.

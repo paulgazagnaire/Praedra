@@ -21,7 +21,7 @@ public sealed partial class SpaceBattle
     private int _knownAt;         // the last tick in which a side saw or heard an enemy
     private int _frontFrom = -1;  // the tick in which the edge began to move; -1 = it has not
     private long _frontIn;        // how far it has come from where it began, outside the field, millimetres
-    private int _worksAt;         // the last tick in which an attacker hit an enemy or came forward
+    private int _worksAt;         // the last tick in which attackers and enemies fought or an attacker came forward
     private bool _shot;           // the first shot has been fired
     private bool _allSeen;        // rule: m7-space-battle §27.4
     private long[]? _forward;     // by ship: how far the attackers have come towards the defender's side, millimetres
@@ -46,7 +46,7 @@ public sealed partial class SpaceBattle
     private void CloseIn()
     {
         if (!HasFront) return;
-        bool first = !_shot && (FirstShot[0] >= 0 || FirstShot[1] >= 0), hits = Strikes();
+        bool first = !_shot && (FirstShot[0] >= 0 || FirstShot[1] >= 0), hits = Blows();
         _shot |= first;
         if (first || hits)
         {
@@ -77,17 +77,20 @@ public sealed partial class SpaceBattle
         if (front.Stopped && !_allSeen) { _allSeen = true; Tell(new HidingEnded(Tick), AllSides); }
     }
 
-    /// <summary>The attackers hit an enemy in this tick. A scout that looks in and is chased away does not count while the enemy has bigger ships: nobody attacks by swatting it. rule: m7-space-battle §27.1</summary>
-    private bool Strikes()
+    /// <summary>
+    /// A blow has landed between an attacker and an enemy that counts: a bigger ship, or whatever they have when no bigger one is left. A scout that looks in, shoots and is chased away is no fight, and neither are squadrons that come over
+    /// from a carrier which stays at home. rule: m7-space-battle §27.1
+    /// </summary>
+    private bool Blows()
     {
-        bool small = false, big = false; // a small one was hit; a bigger one is on the field
+        bool bigger = _ships.Any(s => s.Side != Scene.Attacker && !s.Gone && !s.Class.Small);
         foreach (var s in _ships)
         {
-            if (s.Side == Scene.Attacker || s.Gone && s.LastHit != Tick) continue;
-            if (s.LastHit == Tick && !s.Class.Small) return true;
-            if (s.Class.Small) small |= s.LastHit == Tick; else big = true;
+            if (s.LastHit != Tick) continue;
+            var enemy = s.Side != Scene.Attacker ? s : s.HurtBy < 0 ? null : _units[s.HurtBy];
+            if (enemy != null && (!bigger && enemy.Side != Scene.Attacker || enemy.Squadron == null && !enemy.Class.Small)) return true;
         }
-        return small && !big;
+        return false;
     }
 
     /// <summary>One of the attackers has come further towards the defender's side than it was when this last said so. A slow fleet in a wide field needs minutes to meet anybody. rule: m7-space-battle §27.1</summary>
@@ -95,13 +98,13 @@ public sealed partial class SpaceBattle
     {
         int back = Scene.Third!.Value.Heading; // from the defender's side to the attackers'
         bool any = false, first = _forward == null;
-        _forward ??= new long[_ships.Length];
+        if (first) { _forward = new long[_ships.Length]; Array.Fill(_forward, long.MinValue / 2); } // one that waits in the Deep has come nowhere yet: its arrival counts, and from there it is measured like the others. rule: m7-space-battle §27.1, §32.1
         foreach (var s in _ships)
         {
             if (s.Gone || s.Side != Scene.Attacker) continue;
             long at = -SpaceMath.Scale(s.M.Xmm, SpaceMath.Sin(back)) - SpaceMath.Scale(s.M.Ymm, SpaceMath.Cos(back));
-            if (!first && at < _forward[s.Id] + GoesForwardMm) continue;
-            _forward[s.Id] = at;
+            if (!first && at < _forward![s.Id] + GoesForwardMm) continue;
+            _forward![s.Id] = at;
             any = true;
         }
         return any && !first;
