@@ -323,12 +323,16 @@ public partial class SpaceClouds : Node3D
     /// <summary>The ships the player sees, his own and the enemy's (metres, and how far round each): a cloud thins out over them so that their hulls can be read. Never told about one he does not see: the hole would give it away.</summary>
     public void Uncover(IEnumerable<(Vector3 At, float Round)> ships)
     {
-        var all = ships.ToArray(); foreach (var (b, m, half) in _clouds) // each cloud hears only of the ships in it or close by
+        var all = ships.ToArray(); int i = 0; foreach (var (b, m, half) in _clouds) // each cloud hears only of the ships in it or close by
         {
             int n = 0; foreach (var (at, round) in all) if (n < _ships.Length && MathF.Abs(at.X / U - b.At.X) < b.Half.X + 20 && MathF.Abs(at.Z / U - b.At.Z) < b.Half.Z + 20) _ships[n++] = new Vector4(at.X, at.Y, at.Z, round) / U;
-            foreach (var q in new[] { m, half }) { q.Put("ships", _ships); q.Put("ship_count", n); }
+            foreach (var q in new[] { m, half }) { q.Put("ships", _ships); q.Put("ship_count", n); q.Put("furrows", _cut[i] ? 1f : 0f); } _cut[i++] = false;
         }
     }
+
+    readonly bool[] _cut = new bool[32];
+    /// <summary>A ship the player sees was here a moment ago (metres, and how wide its furrow is): only the clouds it went through look for furrows in this picture.</summary>
+    public void Cut(Vector3 at, float wide) { for (int i = 0; i < _clouds.Count; i++) { var b = _clouds[i].Block; if (MathF.Abs(at.X - b.At.X * U) < b.Half.X * U + wide && MathF.Abs(at.Z - b.At.Z * U) < b.Half.Z * U + wide) _cut[i] = true; } }
 
     readonly Vector4[] _holes = new Vector4[6]; readonly float[] _torn = new float[6];
     /// <summary>The blast of a ship tears a cloud open, and it closes again slowly (QA-209: the last kill of a battle was hidden in one). metres, how far round, how much is gone. Only for a death the player sees.</summary>
@@ -338,6 +342,14 @@ public partial class SpaceClouds : Node3D
         if (n == 0 && _tears == 0) return; _tears = n; foreach (var (_, m, half) in _clouds) foreach (var q in new[] { m, half }) { q.Put("holes", _holes); q.Put("torn", _torn); q.Put("hole_count", n); }
     }
     int _tears;
+
+    /// <summary>Which cloud a spot of the ships' plane lies in (metres; -1: none).</summary>
+    public int At(Vector3 p)
+    {
+        for (int i = 0; i < _clouds.Count; i++) { var b = _clouds[i].Block; if (MathF.Abs(p.X / U - b.At.X) < b.Half.X && MathF.Abs(p.Z / U - b.At.Z) < b.Half.Z) foreach (var (x, z, r) in b.Look.Rounds) if ((p.X - x) * (p.X - x) + (p.Z - z) * (p.Z - z) < r * r) return i; }
+        return -1;
+    }
+    public CloudLook Look(int cloud) => _clouds[cloud].Block.Look;
 
     /// <summary>One picture: its moment. light: told where a flash lights the gas and the hulls (metres, colour, reach).</summary>
     public void Show(float t, Action<Vector3, Vector3, float> light = null)
