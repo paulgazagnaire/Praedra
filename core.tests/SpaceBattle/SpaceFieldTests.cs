@@ -45,7 +45,7 @@ public class SpaceFieldTests
         Assert.Equal(new[] { true, false }, all.OfType<SideTrapped>().Select(e => e.On));
     }
 
-    // m7-space-battle T211: no count begins while the field is there: the ship waits at the edge, in one place, and leaves 15 s after it has fallen. The Snare's own friends come and go
+    // m7-space-battle T211: no count begins while the field is there: the ship is held at the edge, flies on along it (T297), and leaves 15 s after it has fallen. The Snare's own friends come and go
     [Fact]
     public void NoCountBegins()
     {
@@ -56,13 +56,38 @@ public class SpaceFieldTests
         Steps(b, 600);
         Assert.Equal((ShipFate.OnField, ShipFate.Left), (b.Ships[0].Fate, b.Ships[2].Fate));
         var v = b.View(0).Ship(0)!;
-        Assert.Equal((JumpHold.Field, Foggy.Params.JumpTicks, 0L), (v.JumpHeld, v.JumpLeft, v.Motion.Speed));
+        Assert.Equal((JumpHold.Field, Foggy.Params.JumpTicks), (v.JumpHeld, v.JumpLeft));
+        Assert.True(v.Motion.Speed * 2 > Flight.TopSpeed(v.Class, 0) && SpaceMath.Length(v.Motion.Xmm, v.Motion.Ymm) >= b.Scene.RadiusMm - Foggy.Params.EdgeM * 1000L);
         Assert.DoesNotContain(b.DrainEvents(), e => e is ShipJumps { Ship: 0 });
         b.SetEngineHits(1, 0);
         b.Submit(SpaceOrder.Field(1, FieldSwitch.Off));
         int at = b.Tick;
         while (!b.Ships[0].Gone && b.Tick < at + 300) b.Step();
         Assert.Equal(at + 1 + Foggy.Params.JumpTicks, b.Tick);
+    }
+
+    // m7-space-battle T297: nobody on Retreat waits to be shot. Held by a field at the edge a ship of any size flies on along it, first to the side where the enemy's guns are not, never lies still for half a minute, makes a third
+    // of its top speed over eight minutes, and is gone half a minute after the field at the latest
+    [Theory, InlineData("Wasp"), InlineData("Decree"), InlineData("Mandate"), InlineData("Edict")]
+    public void HeldItRunsAlongTheEdge(string name)
+    {
+        bool hand = Foggy[name].Side == 0; const int Far = 5850; int nose = 180;
+        var b = Of(Foggy, At(name, 0, -Far, nose), At(hand ? "Snare" : "Subpoena", 0, Far, 180), At(hand ? "Rake" : "Decree", 2500, -Far + 1000, 270));
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.On)); b.Submit(SpaceOrder.Retreat(0));
+        while (b.View(null).Ship(0)!.JumpHeld != JumpHold.Field) { b.Step(); Assert.True(b.Tick < 600); }
+        int still = 0; long flown = 0; var s = b.Ships[0]; const int Runs = 4800;
+        for (int k = 0; k < Runs; k++)
+        {
+            b.Step(); flown += s.Motion.Speed; still = s.Motion.Speed * 20 < Flight.TopSpeed(s.Class, 0) ? still + 1 : 0;
+            Assert.True(still < 300, $"it has lain still for {still} ticks at {b.Tick}");
+            Assert.Equal(JumpHold.Field, b.View(null).Ship(0)!.JumpHeld);
+            if (k == 600) Assert.True(s.Motion.Xmm < 0, $"it went to where the guns are, {s.Motion.Xmm / 1000} m");
+        }
+        Assert.InRange(flown / Runs, Flight.TopSpeed(s.Class, 0) / 3, Flight.TopSpeed(s.Class, 0)); // the Edict 56 of 100, the others over 90: a long one is never up to speed before it has to bend
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.Off));
+        int at = b.Tick;
+        while (!s.Gone) { b.Step(); Assert.True(b.Tick < at + 300, $"it is still there at {b.Tick}"); }
+        Assert.Equal(ShipFate.Left, s.Fate);
     }
 
     // m7-space-battle T212: by itself it goes on when an enemy in sight is told to leave, and off 30 s after that one has changed its mind. Switched off it stays off; an enemy out of sight does nothing
