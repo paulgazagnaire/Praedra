@@ -127,7 +127,7 @@ public partial class Main : Control
         Guard(); Drain(); GC.Collect(); GC.WaitForPendingFinalizers(); if (_args.Contains("stuck")) System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
     }
 
-    /// <summary>Why Godot 4.7.1 stays open (caught with a debugger, 5 of 5 times after a battle in the campaign): its workers are told to stop while shaders of the last battle still wait in the queue of its low tasks. A worker that finds something in the queue goes back to sleep
+    /// <summary>Why Godot 4.7.1 stays open (caught with a debugger, 4 of 4 times after a battle in the campaign): its workers are told to stop while shaders of the last battle still wait in the queue of its low tasks. A worker that finds something in the queue goes back to sleep
     /// without having said that it is done, somebody else takes the task, and nobody wakes the first one again. So the queue is emptied while the engine is still whole: low tasks are taken in their order, and when this one is done, all before it have been taken.</summary>
     static void Drain() => WorkerThreadPool.WaitForTaskCompletion(WorkerThreadPool.AddTask(Callable.From(() => { })));
 
