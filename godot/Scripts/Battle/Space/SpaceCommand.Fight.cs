@@ -118,6 +118,11 @@ public partial class SpaceCommand
     /// <summary>Which enemy is left out when not all of them can be in one picture: the farthest one, and one that is being attacked last.</summary>
     int Farthest() { var own = _fighters.Where(Mine).ToArray(); return _fighters.Where(i => !Mine(i)).OrderBy(i => i == _burns).ThenBy(i => _attacked.Contains(i)).ThenByDescending(i => own.Select(o => Apart(o, i)).DefaultIfEmpty(0).Min()).First(); }
 
+    // ---------------------------------------------------------------- never the empty place between
+
+    /// <summary>Nobody stands in the middle of the picture: no ship of his, no enemy in sight, no wreck that has just broken.</summary>
+    public bool Empty { get { var size = GetViewportRect().Size; var mid = new Rect2(size * new Vector2(0.2f, 0.14f), size * new Vector2(0.6f, 0.66f)); return !_view.Ships.Any(s => mid.HasPoint(OnScreen(Lifted(s.Id)))) && !_log.Deaths.Any(d => _clock - d.At is >= 0 and < 8 && mid.HasPoint(OnScreen(Lifted(d.Ship)))); } }
+
     // ---------------------------------------------------------------- the last one burns: the view leans to it before it breaks
 
     int _burns = -1; float _burnsAt = -99, _leansAt = -99, _leansReal = -99; (Vector3 Look, float Across, bool Follows, bool Ours)? _leftAt; // the enemy the view leans to; the moment of the battle it was last seen losing hull and the view last went after it, and that on the clock on the wall; the player's own picture before that

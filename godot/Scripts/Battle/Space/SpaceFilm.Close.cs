@@ -20,7 +20,7 @@ public partial class SpaceFilm
 
     IEnumerable<int> Closely()
     {
-        string part = Opt("part", ""); if (part is "" or "battle") foreach (int i in Battles()) yield return i; if (part is "" or "hand") foreach (int i in Handled()) yield return i; if (part is "" or "kill") foreach (int i in Kills()) yield return i; if (part is "" or "apart") foreach (int i in Parted()) yield return i; if (part is "last") foreach (int i in LastOnes()) yield return i;
+        string part = Opt("part", ""); if (part is "" or "battle") foreach (int i in Battles()) yield return i; if (part is "" or "hand") foreach (int i in Handled()) yield return i; if (part is "" or "kill") foreach (int i in Kills()) yield return i; if (part is "" or "apart") foreach (int i in Parted()) yield return i; if (part is "last") foreach (int i in LastOnes()) yield return i; if (part is "middle") foreach (int i in Middles()) yield return i;
     }
 
     /// <summary>
@@ -134,6 +134,24 @@ public partial class SpaceFilm
             }
         }
         Check("somebody burnt out last", found > 0, $"{found}");
+    }
+
+    /// <summary>
+    /// Never the empty place between (the Admiral, 26 December, 15:21): whole battles from `from=` on, led by the script, `seeds=1,2`, nothing drawn. The camera is the game's, goes with all of his ships, or stands where the player left it at the start; every half minute he chooses the next of his ships. How long nobody stands in the middle of the picture.
+    /// </summary>
+    IEnumerable<int> Middles()
+    {
+        string setup = _c.Setup; var seeds = Opt("seeds", "1,2").Split(',').Select(int.Parse).ToArray(); for (int seed = seeds[0]; seed <= seeds[1]; seed++) for (int way = 0; way < 3; way++)
+        {
+            string what = $"{setup}, seed {seed}, {new[] { "the game's camera", "it goes with all of them", "where the player left it" }[way]}"; RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Led = true, Fought = F("from", 60), Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
+            Draws(false); if (way == 0) Lend(true); else { var all = Mine().Select(i => _c.Scene.Ships[i].Flight.Place(_c.Clock)).ToArray(); Over(all.Aggregate(Vector3.Zero, (a, b) => a + b) / all.Length, 10000, 0); } if (way == 1) { _ctrl = true; Hit(Key.A); Hit(Key.Key9); _ctrl = false; yield return 0; Hit(Key.Key9); yield return 0; Hit(Key.Key9); yield return 0; Check("it goes with them", _c.Eye.Follows, what); } _at = Size * new Vector2(0.7f, 0.96f); Hit(Key.Space); yield return 0;
+            float empty = 0, longest = 0, sum = 0, all1 = 0, next = _c.Clock + 30; int n = 0; string where = ""; while (View.Result == null && _c.Clock < 900)
+            {
+                if (_c.Clock > next && Mine().Any()) { next = _c.Clock + 30; int pick = Mine().ElementAt(n++ % Mine().Count()); if (_c.Chosen.Count != 1 || !_c.Chosen.Contains(pick)) Hit(_c.KeyOf(pick)); /* twice would mean: go with it */ }
+                float then = _c.Clock; yield return 0; float dt = _c.Clock - then; if (dt <= 0 || _c.Wreck >= 0 || !Mine().Any() || !Foes().Any()) { empty = 0; continue; } all1 += dt; if (!_c.Empty) { empty = 0; continue; } sum += dt; if ((empty += dt) > longest) (longest, where) = (empty, $"{_c.Clock:0} s, {_c.Eye.Across:0} m across, chosen {string.Join(" ", _c.Chosen.Select(i => _c.Log.Ships[i].Class))}: {string.Join(", ", View.Ships.Select(s => $"{(s.Side == 0 ? "" : "enemy ")}{s.Class.Name} {Spot(s.Id).X:0},{Spot(s.Id).Y:0}"))}; {_c.Seeks}");
+            }
+            Draws(true); GD.Print($"     {what}: nobody in the middle for {sum:0} of {all1:0} s, {longest:0.0} s at the most, at {where}"); Check("the view does not keep an empty place", longest <= F("most", 6), $"{what}: {longest:0.0} s");
+        }
     }
 
     /// <summary>The kill that decides, and what brings back the picture from before: one battle for each way, half of them with the camera in the player's hands. Battles are fought without a screen first and looked at from 4 s before the end of the last ship that could hurt anybody. `seed=` the first one that is tried, `ways=0,5` only some ways</summary>
