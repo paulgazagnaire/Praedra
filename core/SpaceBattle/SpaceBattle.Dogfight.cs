@@ -117,19 +117,24 @@ public sealed partial class SpaceBattle
     private Motion Ahead(SpaceShip f, int heading, long speed, List<HullLine> hulls) =>
         Fly(f, f.M.Xmm + SpaceMath.Scale(ClearOfBowMm, SpaceMath.Sin(heading)), f.M.Ymm + SpaceMath.Scale(ClearOfBowMm, SpaceMath.Cos(heading)), speed, hulls, -1);
 
+    /// <summary>What it has to do with this unit is over when that one is gone: its order, or what it means to do when it has been home.</summary>
+    private static bool Means(SpaceShip f, SpaceShip t) => (f.Squadron!.Then ?? f.Order) is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } o && o.Target == t.Id;
+
     /// <summary>
-    /// Its order is over: "gone" or "lost". After an attack it goes for the next one of the same kind near it, else it defends its carrier. rule: m7-space-battle §14.5
+    /// Its order is over: "gone" or "lost". After an attack it goes for the next one of the same kind near it, else it defends its carrier. One that is on its way home for new torpedoes, or takes them aboard, does the same when it comes out again. rule: m7-space-battle §14.5
     /// </summary>
     private void OrderOver(SpaceShip f, string why, SpaceShip t)
     {
-        var o = f.Order!;
-        f.Order = null; f.Squadron!.Run = Run.To;
+        var w = f.Squadron!;
+        bool later = w.Then != null; // it goes home first
+        var o = w.Then ?? f.Order!;
+        if (later) w.Then = SpaceOrder.Launch(f.Id); else { f.Order = null; w.Run = Run.To; }
         Tell(new OrderEnded(Tick, o, why), Own(f));
-        if (o.Kind != SpaceOrderKind.Attack || !f.Out || f.Behaviour == SpaceBehaviour.Passive) return;
+        if (o.Kind != SpaceOrderKind.Attack || !f.Out && !w.Leaves || f.Behaviour == SpaceBehaviour.Passive) return;
         var next = _units.Where(x => x != t && x.Out && x.Side != f.Side && x.Hull > 0 && Seen(f.Side, x) && x.Squadron == null == (t.Squadron == null) && Apart(f.M, x.M) <= NextPreyMm).MinBy(x => Apart(f.M, x.M));
         if (next == null) return;
         var on = SpaceOrder.Attack(f.Id, next.Id);
         Tell(new OrderTaken(Tick, on, false) { OwnWill = true }, Own(f));
-        TakeFighter(f, on);
+        if (later) w.Then = on; else TakeFighter(f, on);
     }
 }

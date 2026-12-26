@@ -527,7 +527,7 @@ public sealed partial class SpaceBattle
             if (x.Side == s.Side || Seen(x.Side, s) || by?.Side == x.Side) EndOrder(x, "gone"); // else it goes on looking for it
         }
         foreach (var f in _fighters)
-            if (f != s && !f.Gone && f.Order is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } o && o.Target == s.Id && (f.Side == s.Side || Seen(f.Side, s) || by?.Side == f.Side)) OrderOver(f, "gone", s);
+            if (f != s && !f.Gone && Means(f, s) && (f.Side == s.Side || Seen(f.Side, s) || by?.Side == f.Side)) OrderOver(f, "gone", s);
         DropOrder(s);
         s.Gone = true; s.SeenBy = 0; s.Thrust = Thrust.None; s.M.VX = s.M.VY = 0; s.M.W = 0;
         if (s.Squadron == null) { LoseHangar(s); MakesRoom(s); }
