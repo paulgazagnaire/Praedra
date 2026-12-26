@@ -29,7 +29,7 @@ public sealed class Harvested : SpaceMap
         var (far, seen) = SpaceSky.Plain(new Vector3(0.020f, 0.016f, 0.0075f), new Vector3(0.014f, 0.009f, 0.007f), 53, 0.8f); sky.Far = far; sky.StarsSeen = seen; sky.Stars = new StarsLook { Many = 7000, Bright = 0.7f };
     }
 
-    static readonly BuiltLook Ruin = new() { Mix = 1, RustB = new(0.10f, 0.070f, 0.045f), Dust = new(0.17f, 0.15f, 0.115f), Dusty = 0.7f, Fill = 0.1f, Sun = 5.2f }; static readonly Func<ShaderMaterial> Walls = Ruin.Material, Ground = SpaceBuilt.Crust;
+    static readonly BuiltLook Ruin = new() { Mix = 1, RustB = new(0.10f, 0.070f, 0.045f), Dust = new(0.17f, 0.15f, 0.115f), Dusty = 0.7f, Fill = 0.1f, Sun = 4.4f, Rooms = 0.9f }; static readonly Func<ShaderMaterial> Walls = Ruin.Material, Ground = SpaceBuilt.Crust;
 
     /// <summary>The plates. The town lay across the first one: it broke in the middle of its streets, and its other half is the same plate turned round.</summary>
     static readonly SpacePlate[] Plates =

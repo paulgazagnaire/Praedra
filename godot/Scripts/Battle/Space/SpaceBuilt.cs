@@ -11,6 +11,8 @@ public sealed record BuiltLook
 {
     /// <summary>Two kinds of rust, and how much of the second: 0 only the first, 1 only the second.</summary>
     public Vector3 RustA { get; init; } = new(0.115f, 0.185f, 0.145f); public Vector3 RustB { get; init; } = new(0.115f, 0.062f, 0.036f); public float Mix { get; init; } = 0.5f;
+    /// <summary>Its walls have rows of empty windows, so dark (0 to 1). Only what has no plates (<see cref="SpaceKit.Paint.Plate"/>).</summary>
+    public float Rooms { get; init; }
     /// <summary>What lies on everything that looks up, and how much of it.</summary>
     public Vector3 Dust { get; init; } = new(0.20f, 0.19f, 0.16f); public float Dusty { get; init; } = 0.6f;
     /// <summary>How bright the sun is on it, and how much weak light reaches its darkest corner.</summary>
@@ -21,7 +23,7 @@ public sealed record BuiltLook
     public ShaderMaterial Material()
     {
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_built") }; m.SetMeta("shader", "space_built"); m.Put("steel", SpaceLook.Noise); m.Put("rust_a", RustA); m.Put("rust_b", RustB); m.Put("rust_mix", Mix); m.Put("dust", new Vector4(Dust.X, Dust.Y, Dust.Z, Dusty));
-        m.Put("sun_strength", Sun); m.Put("fill", Fill); m.Put("sink", Sink); return m;
+        m.Put("sun_strength", Sun); m.Put("fill", Fill); m.Put("sink", Sink); m.Put("rooms", Rooms); return m;
     }
 }
 
