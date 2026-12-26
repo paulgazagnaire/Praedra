@@ -196,7 +196,7 @@ public sealed partial class ComputerAdmiral
                 var place = free.Where(h => taken.All(t => SpaceMath.Length(t.X - h.X, t.Y - h.Y) > BesideMm) && Free(s.Class, h)).OrderBy(h => Picture.Far(s.Motion, h)).ThenBy(h => h.X).ThenBy(h => h.Y)
                     .Select(h => ((long X, long Y)?)h).FirstOrDefault() ?? Spot(s, (s.Motion.Xmm, s.Motion.Ymm));
                 Send(s, place, SpaceMath.Direction(Off(_way * TheirWayPercent / 100, 0).X - place.X, Off(_way * TheirWayPercent / 100, 0).Y - place.Y));
-                if (s.Behaviour != SpaceBehaviour.Passive) _orders.Add(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
+                if (_d.Quiet && s.Behaviour != SpaceBehaviour.Passive) _orders.Add(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
             }
         }
         for (int i = 0; i < _p.Small.Count; i++) if (_p.Big.Count > 0) Beside(_p.Small[i], _p.Big[i % _p.Big.Count]);

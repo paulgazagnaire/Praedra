@@ -67,7 +67,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (Plan == AdmiralPlan.Raid) return _orders.Concat((_raid ??= new RaidEnemy(_side)).Think(v)).ToArray(); // rule: m7-space-battle §19.7
         if (_stage == Stage.Fight) Ponder();
         _orders.RemoveAll(o => TooLate(v, o));
-        _wings.Think(v, _orders);
+        if (_d.Wings) _wings.Think(v, _orders);
         return _orders.ToArray();
     }
 
