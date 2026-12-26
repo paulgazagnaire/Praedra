@@ -33,7 +33,7 @@ public static class SpaceLamps
         if (Asleep(k) is var dark and > 0) hull.Put("asleep", new Vector3(k.Length / 7.5f / U, 34 / U, dark)); if (k.Name == "Edict") hull.Put("outer", new Vector2(k.Size.X * 0.38f / U, 0.62f)); // its long smooth sides would be sewn with them, one row into the next
         if (k.Blind.Length > 0) { hull.Put("blind_from", k.Blind.Select(b => b.From / U).ToArray()); hull.Put("blind_to", k.Blind.Select(b => b.To / U).ToArray()); hull.Put("blind_n", k.Blind.Length); }
         hull.Put("intact", k.Name is not ("Mandate" or "Rake")); // these two are approved as they are
-        if (!k.Hand && k.Name != "Rake") { hull.Put("runs_on", true); hull.Put("drive_at", k.Drives.Take(6).ToArray()); hull.Put("drive_n", Math.Min(6, k.Drives.Length)); }
+        hull.Put("runs_on", !k.Hand && k.Name != "Rake"); if (k.Drives.Length > 0) { hull.Put("drive_at", k.Drives.Take(6).ToArray()); hull.Put("drive_n", Math.Min(6, k.Drives.Length)); } // the Mandate and the Rake list none
         var floods = new Vector4[4]; int n = 0; if (big) foreach (var (at, reach) in Floods(k)) floods[n++] = new Vector4(at.X, at.Y, at.Z, reach) / U;
         hull.Put("flood_at", floods); hull.Put("flood_n", n); var doors = new Vector4[6]; n = 0; float far = Math.Clamp(k.Length * 0.11f, 45, 170);
         foreach (var (at, way) in k.Doors.Take(6)) doors[n++] = new Vector4(at.X - way.X * 12, at.Y - way.Y * 12 + 6, at.Z - way.Z * 12, far) / U;
