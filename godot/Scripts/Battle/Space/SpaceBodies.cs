@@ -18,6 +18,14 @@ public partial class SpaceBodies : Node3D
     readonly List<ShaderMaterial> _mats = new(); readonly List<(Node3D Node, Vector3 Drift)> _drifting = new();
     /// <summary>All its materials: the scene tells them about the gas, the fire and the shadows.</summary>
     public IReadOnlyList<ShaderMaterial> Mats => _mats;
+    readonly List<ShaderMaterial> _walls = new(); readonly Vector4[] _flames = new Vector4[12]; readonly float[] _burns = new float[12]; int _lit; // what is big enough to show whose engines burn beside it
+    /// <summary>The engines of big ships that burn at this moment (order 144): where, how far their light reaches (metres), how bright. They light the stone and the ice beside them.</summary>
+    public void Flames(List<(Vector3 At, float Reach, float Light)> all)
+    {
+        if (all.Count == 0 && _lit == 0) return; if (all.Count > _flames.Length) all.Sort((a, b) => (b.Reach * b.Light).CompareTo(a.Reach * a.Light)); int n = _lit = Math.Min(all.Count, _flames.Length);
+        for (int i = 0; i < n; i++) { var p = all[i].At / SpaceLook.Unit; _flames[i] = new(p.X, p.Y, p.Z, all[i].Reach / SpaceLook.Unit); _burns[i] = all[i].Light; }
+        foreach (var m in _walls) { m.Put("flames", _flames); m.Put("burns", _burns); m.Put("flame_n", n); }
+    }
 
     public static Prepared Prepare(IEnumerable<SpaceBody> bodies, IEnumerable<StrewnLook> strewn)
     {
@@ -67,7 +75,7 @@ public partial class SpaceBodies : Node3D
     ShaderMaterial Mat(BodyStuff stuff, BodyLook l, params string[] also)
     {
         var how = also.ToList(); if (stuff == BodyStuff.Ice) how.Add("ICE"); if (l.Shine > 0) how.Add("SHINE"); if (l.Glow != Vector3.Zero) how.Add("GLOW"); if (l.Layers > 0) how.Add("LAYERS");
-        var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_body", how.ToArray()) }; _mats.Add(m);
+        var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_body", how.ToArray()) }; _mats.Add(m); if (!how.Contains("STREWN")) _walls.Add(m);
         m.Put("grain", SpaceGrain.Of(stuff)); m.Put("tone_dark", l.Dark); m.Put("tone_pale", l.Pale); m.Put("tone_dust", l.Dust); m.Put("dusty", l.Dusty); m.Put("edge_light", l.Edge); m.Put("bump", l.Bump);
         m.Put("shine", l.Shine); m.Put("tile", l.Tile); m.Put("glow", l.Glow); m.Put("inside", l.Inside); m.Put("layers", l.Layers); m.Put("sooty", l.Sooty);
         if (l.Ember is var (a, b, ink, reach)) { m.Put("ember_a", a); m.Put("ember_b", b); m.Put("ember_ink", ink); m.Put("ember_reach", reach); } return m;

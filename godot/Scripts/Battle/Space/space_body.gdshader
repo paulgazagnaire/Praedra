@@ -31,6 +31,9 @@ uniform float fog_far = 0.0018;
 uniform float fog_from = 160.0;
 uniform float haze_from = 900.0;
 uniform float haze_gone = 9000.0;
+uniform vec4 flames[12]; // the engines of big ships that burn close by (SpaceBodies.Flames): where (units) and how far their light reaches
+uniform float burns[12];
+uniform int flame_n = 0;
 uniform float furrow = 0.0; // STREWN: 1: hulls push the stones aside (SpaceMap.Furrow)
 uniform vec3 fill_light = vec3(0.0); // from the side away from the sun (SunLook.Fill)
 uniform vec3 haze_ink = vec3(-1.0); // what the deep fades into where no gas lies over it; below 0: the gas's own dark
@@ -56,7 +59,11 @@ vec3 fire_at(vec3 p, vec3 n) { // a burning ship lights the stone that faces it
 #ifdef NO_FIRE_LIGHT
 	return vec3(0.0);
 #else
-	return fire_on_wall(field_light(p.xz + n.xz * 5.0).rgb) * (fire_strength * (0.25 + 0.75 * clamp(0.75 - 0.5 * n.y, 0.0, 1.0)) * smoothstep(16.0, 2.0, p.y));
+	vec3 light = fire_on_wall(field_light(p.xz + n.xz * 5.0).rgb) * (fire_strength * (0.25 + 0.75 * clamp(0.75 - 0.5 * n.y, 0.0, 1.0)) * smoothstep(16.0, 2.0, p.y));
+	for (int i = 0; i < flame_n; i++) { // order 144: soft cold blue on the side that looks at the flame
+		vec3 to = flames[i].xyz - p; float on = clamp(1.0 - length(to) / flames[i].w, 0.0, 1.0); if (on > 0.0) light += vec3(0.08, 0.40, 1.0) * burns[i] * on * on * clamp(dot(n, normalize(to + vec3(0.0, flames[i].w * 0.3, 0.0))) * 0.8 + 0.2, 0.0, 1.0); // as from a little above: else the glow lies where nobody looks
+	}
+	return light;
 #endif
 }
 
