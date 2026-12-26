@@ -89,8 +89,8 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- in words
 
-    /// <summary>"4 Edge and 2 Point".</summary>
-    static string Counts1(IEnumerable<Rules.FighterView> wing) { var k = wing.GroupBy(f => f.Class.Name).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Count()} {g.Key}").ToArray(); return k.Length < 2 ? string.Concat(k) : string.Join(", ", k[..^1]) + " and " + k[^1]; }
+    /// <summary>"4 Breakers and 2 Oxen", "1 Fang".</summary>
+    static string Counts1(IEnumerable<Rules.FighterView> wing) { var k = wing.GroupBy(f => f.Class.Name).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Count()} {(g.Count() == 1 ? g.Key : g.Key == "Ox" ? "Oxen" : g.Key + "s")}").ToArray(); return k.Length < 2 ? string.Concat(k) : string.Join(", ", k[..^1]) + " and " + k[^1]; }
     string WingWords(string name)
     {
         var all = Wings(); if (all.Length == 0) return name + "."; int arms = all.Count(f => f.State == Rules.FighterState.Rearming); switch (name)

@@ -14,11 +14,12 @@ varying vec2 v_q;
 varying flat vec4 v_c;
 varying flat vec4 v_d;
 varying float v_run; // of a trail of smoke: how much this side of it looks to the sun
+varying vec2 v_side; // of a piece that is wider at one end than at the other: how far this place lies beside its middle line, and how wide the piece is here
 varying vec2 v_smoke; // and where in its cloud, in metres: not where on the field, or a flat view would comb the smoke into upright stripes
 
 void vertex() {
 	v_q = VERTEX.xy; // -1 to 1
-	v_c = COLOR; v_d = INSTANCE_CUSTOM;
+	v_c = COLOR; v_d = INSTANCE_CUSTOM; v_side = vec2(v_q.y, 1.0);
 	vec3 a = MODEL_MATRIX[3].xyz, along = MODEL_MATRIX[0].xyz, w = MODEL_MATRIX[1].xyz, eye = CAMERA_POSITION_WORLD, at;
 	if (v_d.x == 1.0 || v_d.x == 4.0) {
 		vec3 f = normalize(eye - a), x = normalize(cross(vec3(0.0, 1.0, 0.0), f)), y = cross(f, x);
@@ -34,10 +35,11 @@ void vertex() {
 		vec3 mid = a + along * 0.5, s = normalize(cross(along, eye - mid));
 		float t = v_q.x * 0.5 + 0.5, half_w = mix(w.x, w.y, t);
 		float pixel = length(eye - mid) * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
-		float grown = max(half_w, pixel * (v_d.x == 0.0 ? 1.0 : 0.75)); // never thinner than a pixel and a half, or it would flicker; dimmer instead
-		v_c.rgb *= half_w > 0.0 ? mix(1.0, half_w / grown, 0.6) : 1.0;
+		bool shell = v_d.x == 2.0 && v_d.z < 0.0;
+		float grown = max(half_w, pixel * (v_d.x == 0.0 ? 1.0 : shell ? 1.7 : 0.75)); // never thinner than a pixel and a half, or it would flicker; dimmer instead
+		v_c.rgb *= half_w > 0.0 ? mix(1.0, half_w / grown, shell ? 0.2 : 0.6) : 1.0;
 		if (v_d.x > 7.5) v_d.z = dot(s, sun_dir); // its lit side
-		at = a + along * t + s * v_q.y * grown;
+		at = a + along * t + s * v_q.y * grown; v_side = vec2(v_q.y * grown, grown);
 	}
 	VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
 }
@@ -45,7 +47,8 @@ void vertex() {
 float cloudy(vec2 p) { return texture(noise, p).r; }
 
 void fragment() {
-	vec2 q = clamp(v_q, -1.0, 1.0); float k = v_d.x; vec3 o = vec3(0.0); float a = 0.0;
+	// not v_q.y: over the two triangles of such a piece it bends, and a trail had a kink of several metres in its middle
+	vec2 q = clamp(vec2(v_q.x, v_side.x / max(v_side.y, 1e-6)), -1.0, 1.0); float k = v_d.x; vec3 o = vec3(0.0); float a = 0.0;
 	if (k < 0.5) {
 		float t = q.x * 0.5 + 0.5, w = abs(q.y), n = cloudy(vec2(t * 0.5 - v_d.y * 7.0 - clock * 1.6, q.y * 0.18 + v_d.y * 3.1));
 		float core = exp(-w * w * 26.0 * (1.0 + 2.0 * t)) * pow(1.0 - t, 1.7), body = exp(-w * w * 7.0 * (1.0 + 1.2 * t)) * pow(1.0 - t, 1.25) * (0.45 + 0.95 * n);
@@ -55,7 +58,8 @@ void fragment() {
 		o = v_c.rgb * (exp(-r * r * 5.5) * 0.55 + exp(-r * r * 36.0) * 1.2 * v_c.a) * smoothstep(1.0, 0.6, r);
 	} else if (k < 2.5) {
 		float w = abs(q.y), t = q.x * 0.5 + 0.5;
-		o = v_c.rgb * exp(-w * w * 3.0) * max(v_d.z, smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.93, t)) * v_c.a; // 1: a piece of a longer line, its ends do not fade
+		if (v_d.z < 0.0) o = v_c.rgb * mix(vec3(1.0, 0.90, 0.72), vec3(1.0), t * t) * exp(-w * w * (5.0 + 60.0 * smoothstep(0.90, 1.0, t))) * (0.05 + 0.95 * t * t) * smoothstep(0.0, 0.15, t) * smoothstep(1.0, 0.97, t) * v_c.a; // a shell: pointed head, dying tail
+		else o = v_c.rgb * exp(-w * w * 3.0) * max(v_d.z, smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.93, t)) * v_c.a; // 1: a piece of a longer line, its ends do not fade
 	} else if (k < 3.5) {
 		float t = q.x * 0.5 + 0.5, wob = (cloudy(vec2(t * 0.9, v_d.y * 5.0)) - 0.5) * v_d.z * smoothstep(0.0, 0.75, 1.0 - t);
 		float w = abs(q.y - wob * 2.0) * (1.6 + 2.6 * t), n = 0.65 + 0.7 * cloudy(vec2(t * 2.2, v_d.y * 0.9 + 0.3));

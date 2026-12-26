@@ -26,13 +26,14 @@ internal sealed record Chases(int Battles, int Fought, int Hunted, int Destroyed
     /// Battle k has the place, the fleets, the start and the dice of its number, and is led by the simple enemy on both sides. The chase after it is fought once for each trial.
     /// </summary>
     /// <param name="hunted">Who leads the hunted until they leave, by side and dice.</param>
-    public static IEnumerable<(string Name, Chases Sum)> Count(string design, SpaceData data, int first, int last, Trial[] trials, Func<int, ulong, ISpaceCommander?> hunted, Action<string>? each = null, int drawn = 0, string? handFleet = null, string? collectiveFleet = null, int runs = -1)
+    /// <param name="named">Not those fleets but the named fights in turn, led by these two grades: the player's side, the enemy.</param>
+    public static IEnumerable<(string Name, Chases Sum)> Count(string design, SpaceData data, int first, int last, Trial[] trials, Func<int, ulong, ISpaceCommander?> hunted, Action<string>? each = null, int drawn = 0, string? handFleet = null, string? collectiveFleet = null, int runs = -1, string[]? named = null)
     {
         var places = SpaceGround.All(design);
         var all = new One?[trials.Length, last - first + 1];
         Parallel.For(first, last + 1, k =>
         {
-            var b = FirstFight.Play(SpaceScene.Of(places[k % places.Length], drawn > 0 ? Drawn(data, 0, drawn, k) : Fleet(handFleet ?? Hand[k % 3]), drawn > 0 ? Drawn(data, 1, drawn, k) : Fleet(collectiveFleet ?? Collective[k / 3 % 3]), -1, (ulong)k, data), data, (ulong)k, runs == 0 ? new RunsAtOnce(0) : new SimpleEnemy(0), null, runs == 1 ? new RunsAtOnce(1) : new RaidEnemy());
+            var b = named != null ? Named(design, data, (ulong)k, named) : FirstFight.Play(SpaceScene.Of(places[k % places.Length], drawn > 0 ? Drawn(data, 0, drawn, k) : Fleet(handFleet ?? Hand[k % 3]), drawn > 0 ? Drawn(data, 1, drawn, k) : Fleet(collectiveFleet ?? Collective[k / 3 % 3]), -1, (ulong)k, data), data, (ulong)k, runs == 0 ? new RunsAtOnce(0) : new SimpleEnemy(0), null, runs == 1 ? new RunsAtOnce(1) : new RaidEnemy());
             int hunter = b.Result!.Winner;
             if (hunter < 0 || !SpaceChase.Can(b, hunter)) return;
             var chase = SpaceChase.Start(b, hunter, SpaceChase.Refuge(places, b, 1), (ulong)k);
@@ -51,6 +52,15 @@ internal sealed record Chases(int Battles, int Fought, int Hunted, int Destroyed
             var o = Enumerable.Range(0, last - first + 1).Select(k => all[i, k]).OfType<One>().ToArray();
             return (t.Name, new Chases(last - first + 1, o.Length, o.Sum(x => x.Hunted), o.Sum(x => x.Destroyed), o.Sum(x => x.OwnLost), o.Count(x => x.Destroyed == x.Hunted), o.Count(x => x.Destroyed == 0), o.Select(x => x.Seconds).ToArray(), o.Select(x => x.FirstShell).ToArray(), o.Select((x, k) => (x, k)).Where(x => x.x.Destroyed == x.x.Hunted && x.x.Seconds <= 30).Select(x => x.k).ToArray(), o.Sum(x => x.Big), o.Sum(x => x.BigSoon)));
         });
+    }
+
+    /// <summary>One of the named fights, in turn, with squadrons and all: what a player really hunts after. Led by two computer admirals, the player's side first. rule: m7-pursuit §C3</summary>
+    private static SpaceBattle Named(string design, SpaceData data, ulong n, string[] led)
+    {
+        var all = SpaceFight.All(design); var f = all[(int)(n % (ulong)all.Length)];
+        ISpaceCommander Led(int i, int side, ulong dice) => new ComputerAdmiral(side, data.Admirals[(int)Enum.Parse<AdmiralGrade>(led[i], true)], dice);
+        ISpaceCommander player = Led(0, f.Side, n), foe = Led(1, 1 - f.Side, n + 1_000_003);
+        return FirstFight.Play(f.Scene(design, data, n), data, n, f.Side == 0 ? player : foe, null, f.Side == 0 ? foe : player);
     }
 
     /// <summary>It leaves before anybody has fired, so its ships are whole when the chase begins.</summary>

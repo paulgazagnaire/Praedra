@@ -70,7 +70,9 @@ public sealed partial class SpacePane : Control
     /// <summary>An icon in the four tones of its side.</summary>
     public void Picture(float x, float y, ImageTexture of, int scale = 1, float strong = 1, bool mirrored = false) { if (of != null) _now.Add(new(What.Picture, new Rect2(MathF.Round(x), MathF.Round(y), of.GetWidth() * scale, of.GetHeight() * scale), new Color(1, 1, 1, strong), null, of, mirrored ? 1 : 0, 0, 0)); }
     /// <summary>A bar: how full, in what colour.</summary>
-    public void Bar(float x, float y, float w, float h, float full, Color ink) { Fill(x, y, w, h, Look.Line); if (full > 0) Fill(x, y, MathF.Max(1, MathF.Round(w * full)), h, ink); }
+    public void Bar(float x, float y, float w, float h, float full, Color ink) { float thin = Half(h), at = y + Half(h - thin); Fill(x, at, w, thin, Look.Line); if (full > 0) Fill(x, at, MathF.Max(1, MathF.Round(w * full)), thin, ink); }
+    /// <summary>Half as thick, on whole pixels of the screen and never thinner than one (Paul, 26 December, 21:15).</summary>
+    public float Half(float thick) => MathF.Max(1, MathF.Round(thick / 2 * _points)) / _points;
     /// <summary>A piece of an ellipse; from and to in degrees, clockwise from the right. dotted: as round dots so far apart.</summary>
     public void Arc(Vector2 mid, Vector2 r, float from, float to, float wide, Color ink, bool dotted = false) { if (Math.Abs(to - from) > 0.3f) _now.Add(new(dotted ? What.Dots : What.Arc, new Rect2(mid, r), ink, null, null, from, to, wide)); }
     public void Line(Vector2 a, Vector2 b, float wide, Color ink) => _now.Add(new(What.Line, new Rect2(a, b - a), ink, null, null, 0, 0, wide));
@@ -80,13 +82,14 @@ public sealed partial class SpacePane : Control
         foreach (var p in _drawn) switch (p.Is)
             {
                 case What.Fill: DrawRect(p.At, p.Ink); break;
-                case What.Frame: DrawRect(new Rect2(p.At.Position + Vector2.One * 0.5f, p.At.Size - Vector2.One), p.Ink, false, 1); break;
+                case What.Frame: { float thin = MathF.Max(1, MathF.Round(_points)) / _points; Vector2 a = (p.At.Position * _points).Round() / _points, b = (p.At.End * _points).Round() / _points; float wide = b.X - a.X, high = b.Y - a.Y; DrawRect(new Rect2(a, wide, thin), p.Ink); DrawRect(new Rect2(a.X, b.Y - thin, wide, thin), p.Ink); DrawRect(new Rect2(a.X, a.Y + thin, thin, high - 2 * thin), p.Ink); DrawRect(new Rect2(b.X - thin, a.Y + thin, thin, high - 2 * thin), p.Ink); break; } // four strips on whole pixels of the screen: in a window of 1280 x 800 a line of one point fell between two pixels, and one side of the frame was gone
                 case What.Words: DrawString(Ui.WinFace, ((p.At.Position + new Vector2(0, p.Wide == Letters ? 15 : 27)) * _points).Round() / _points, /* on whole pixels of the screen, or the last row of the letters is cut off */ p.Text, HorizontalAlignment.Left, -1, (int)p.Wide, p.Ink); break;
                 case What.Picture: DrawTextureRect((Texture2D)p.Of, p.From > 0 ? new Rect2(p.At.Position, new Vector2(-p.At.Size.X, p.At.Size.Y)) : p.At, false, p.Ink); break;
                 case What.Line: DrawLine(p.At.Position, p.At.End, p.Ink, p.Wide); break;
-                case What.Arc: { int n = Math.Max(4, (int)(Math.Abs(p.To - p.From) / 4)); var line = new Vector2[n + 1]; for (int i = 0; i <= n; i++) line[i] = On1(p, i / (float)n); DrawPolyline(line, p.Ink, p.Wide, true); break; }
-                case What.Dots: { float far = 0; var at = On1(p, 0); DrawRect(new Rect2((at - Vector2.One).Round(), Vector2.One * 2), p.Ink); for (int i = 1; i <= 200; i++) { var next = On1(p, i / 200f); far += next.DistanceTo(at); at = next; if (far < p.Wide) continue; far = 0; DrawRect(new Rect2((at - Vector2.One).Round(), Vector2.One * 2), p.Ink); } break; }
+                case What.Arc: { int n = Math.Max(4, (int)(Math.Abs(p.To - p.From) / 4)); var line = new Vector2[n + 1]; for (int i = 0; i <= n; i++) line[i] = On1(p, i / (float)n); DrawPolyline(line, p.Ink, Math.Max(p.Wide, 1 / _points), true); break; } // never thinner than a pixel of the screen
+                case What.Dots: { float far = 0; var at = On1(p, 0); DrawRect(Dot(at), p.Ink); for (int i = 1; i <= 200; i++) { var next = On1(p, i / 200f); far += next.DistanceTo(at); at = next; if (far < p.Wide) continue; far = 0; DrawRect(Dot(at), p.Ink); } break; }
             }
+        Rect2 Dot(Vector2 at) => new(((at - Vector2.One * 0.5f) * _points).Round() / _points, Vector2.One);
         static Vector2 On1(in Piece p, float share) { float a = Mathf.DegToRad(Mathf.Lerp(p.From, p.To, share)); return p.At.Position + new Vector2(MathF.Cos(a), MathF.Sin(a)) * p.At.Size; }
     }
 

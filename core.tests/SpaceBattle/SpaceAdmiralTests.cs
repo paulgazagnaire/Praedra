@@ -42,6 +42,25 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
                 Assert.False(bad.IsMatch(line), $"{Path.GetFileName(f)}: {line.Trim()}");
     }
 
+    // m7-space-battle T630: the stronger side sees three small enemies near by and a big one further off. On Easy it weighs only the three nearest: it takes the big one all the same, and it comes to an
+    // end with its thoughts in every tick. Before, it left the small ones out only after it had taken the nearest, chose nobody, had done no work, and thought the same thought for ever (QA-245:
+    // 2 of 168 battles on Easy)
+    [Theory, InlineData(AdmiralGrade.Easy), InlineData(AdmiralGrade.Normal), InlineData(AdmiralGrade.Hard)]
+    public void ThreeSmallOnesInFrontDoNotStopItsThoughts(AdmiralGrade grade)
+    {
+        var b = SpaceFights.Fight(SpaceFights.Harmless, 1, SpaceRuns.Open, SpaceFights.At("Mandate", 0, -6000, 0), SpaceFights.At("Decree II", 2500, -6000, 0),
+            SpaceFights.At("Wasp", -1500, 0, 180), SpaceFights.At("Wasp", 0, 0, 180), SpaceFights.At("Wasp", 1500, 0, 180), SpaceFights.At("Rake", 0, 3000, 180));
+        var head = new ComputerAdmiral(0, grade, 1);
+        int targets = SpaceFights.Harmless.Admirals[(int)grade].Targets;
+        if (grade == AdmiralGrade.Easy) Assert.Equal(3, targets); // else this start does not test it
+        var play = Task.Run(() =>
+        {
+            for (int k = 0; k < 100; k++) { b.Step(); foreach (var o in head.Think(b.View(0))) b.Submit(o); }
+        });
+        Assert.True(play.Wait(TimeSpan.FromSeconds(60)), $"tick {b.Tick}: it thinks for ever");
+        Assert.All(b.Ships.Take(2), s => Assert.True(s.CurrentOrder is { Kind: SpaceOrderKind.Attack, Target: 5 }, $"{s.Class.Name}: {s.CurrentOrder}"));
+    }
+
     // m7-space-battle T301: the same battle, the same number: the same orders; another number: others
     [Fact]
     public void SameNumberSameOrders()
@@ -395,7 +414,7 @@ public class SpaceFightTests(ITestOutputHelper output)
     public void TheTwelveFightsShowEverything()
     {
         var all = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).ToArray();
-        Assert.Equal(SpaceGround.All(Design).Select(g => g.Id).Order(StringComparer.Ordinal), all.Select(f => f.Ground).Order(StringComparer.Ordinal));
+        Assert.Equal(SpaceGround.All(Design).Select(g => g.Id).Order(StringComparer.Ordinal), all.Select(f => f.Ground).Distinct().Order(StringComparer.Ordinal)); // the ice has two
         Assert.Equal(3, all.Count(f => f.Side == 1));
         var ships = all.SelectMany(f => f.Fleets).SelectMany(f => f.Ships).ToArray();
         Assert.All(ships, s => Assert.InRange(s.Squadrons.Length, 0, Real[s.Class].Hangar));

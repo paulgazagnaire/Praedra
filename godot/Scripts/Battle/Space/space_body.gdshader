@@ -22,7 +22,10 @@ uniform vec3 ember_ink = vec3(0.0);
 uniform float ember_reach = 0.3;
 uniform vec3 inside = vec3(0.10, 0.42, 0.44);
 uniform float layers = 0.0;       // metres
-uniform float sooty = 0.0;        // SCAR: 1: a mark is soot with a pale rim
+#ifdef SCAR
+instance uniform vec2 mark_now = vec2(0.0, 1.0); // how hot it still is, how much of the mark is there (SpaceStruck)
+instance uniform vec3 mark_face = vec3(0.0, 1.0, 0.0); // which way the wall looks there
+#endif
 uniform float sun_strength = 4.8;
 uniform float fire_strength = 1.0;
 uniform float dot_size = 2.0;
@@ -158,16 +161,14 @@ void fragment() {
 	c += tone_pale * edge_light * v_kind.g * smoothstep(0.45, 0.75, low) * 0.6;
 #ifdef SCAR
 	float off = length(v_scar); vec3 out_of = v_scar / max(off, 0.05); // a pit with torn sides, bare stone round it, and splashes of dust that run out, some far
-	vec2 torn = texture(grain, v_scar.xz * 0.41 + v_scar.y * 0.29 + v_own.zx * 0.0013).ba, ray = texture(grain, out_of.xz * 0.23 + out_of.y * 0.31).ab;
-	float r = off * (0.60 + 0.85 * torn.x) + 0.30 * (0.5 - torn.y), bare = 1.0 - smoothstep(0.42 + 0.10 * sooty, 0.52 + 0.45 * sooty + (0.85 - 0.35 * sooty) * smoothstep(0.42, 0.70, ray.x), r + smoothstep(1.0, 1.4, length(v_scar)) * 2.0), pit = 1.0 - smoothstep(0.17, 0.27, r);
+	vec2 on = along_wall(v_scar, mark_face), torn = texture(grain, on * 0.41 + v_own.zx * 0.0013).ba, ray = texture(grain, on / max(length(on), 0.05) * 0.23 + 0.31).ab;
+	float r = off * (0.60 + 0.85 * torn.x) + 0.30 * (0.5 - torn.y) + smoothstep(1.0, 1.4, off) * 2.0, reach = smoothstep(0.42, 0.70, ray.x), pit = (1.0 - smoothstep(0.17, 0.30, r)) * mark_now.y;
 #ifdef ICE
-	c = mix(c, inside * (0.07 + 0.12 * tone), bare * 0.9) * (1.0 - 0.55 * pit); // the snow is gone: clear dark ice
+	float star = abs(fract(atan(on.y, on.x) * 1.114 + 0.9 * torn.x + 0.25 * r) - 0.5) * 2.0, crazed = smoothstep(0.80 + 0.17 * smoothstep(0.35, 1.1, off), 0.99, star) * smoothstep(1.25, 0.55, off) * smoothstep(0.10, 0.26, r), bare = (1.0 - smoothstep(0.36, 0.48 + 0.60 * reach, r)) * mark_now.y; // seven cracks run out from the hole
+	c = mix(c, inside * (0.05 + 0.10 * tone), bare * 0.94) * (1.0 - 0.75 * pit); c = mix(c, vec3(0.80, 0.88, 0.90), 0.85 * mark_now.y * max(crazed, 0.8 * smoothstep(0.24, 0.30, r) * smoothstep(0.42, 0.32, r) * smoothstep(0.40, 0.62, torn.x + 0.3 * (low - 0.5)))); // the snow is gone: a dark hole in clear old ice, white where it has burst
 #else
-	c = mix(c, max(dot(tone_pale, vec3(0.3, 0.6, 0.1)) * 2.25, 0.36) * vec3(1.04, 1.0, 0.94) * (0.65 + 0.7 * tone)
-#ifdef LAYERS
-		* mix(0.40, 1.0, smoothstep(10.5, 18.8, bed)) // deep down it is dark right through
-#endif
-		* mix(vec3(1.0), vec3(0.10, 0.095, 0.092) + 0.30 * smoothstep(0.66, 0.40, r) * smoothstep(0.24, 0.31, r) * smoothstep(0.60, 0.74, ray.x) * smoothstep(0.40, 0.65, torn.x), sooty), bare * 0.92) * (1.0 - 0.62 * pit);
+	float bare = (1.0 - smoothstep(0.30, 0.58 + 0.60 * reach, r + 0.25 * (0.5 - low))) * mark_now.y, chips = smoothstep(0.27, 0.36, r) * smoothstep(0.74, 0.50, r) * smoothstep(0.50, 0.66, torn.x + 0.35 * (low - 0.5)) * mark_now.y;
+	c *= mix(1.0, 0.13 + 0.10 * tone, bare); c = mix(c, max(dot(tone_pale, vec3(0.3, 0.6, 0.1)) * 1.7, 0.27) * vec3(1.04, 1.0, 0.94) * (0.5 + tone), chips * 0.75) * (1.0 - 0.8 * pit); // burnt black, and here and there the fresh pale stone under it
 #endif
 	wn = normalize(wn + out_of * (0.7 * smoothstep(0.70, 0.50, r) * smoothstep(0.28, 0.42, r) - 1.3 * smoothstep(0.34, 0.24, r) * smoothstep(0.03, 0.12, off)));
 #endif
@@ -182,6 +183,13 @@ void fragment() {
 	v_sky = sky * shut * clamp(1.0 + 1.3 * dot(wn - wide_n, sun_dir), 0.4, 2.0); // the haze on the sun's side glows a little: it draws the folds of the dark side
 	v_sky += burnt_out(v_albedo * v_fire.rgb * mix(0.5, 1.0, shut)) / max(v_albedo, vec3(0.001));
 	v_sky *= c;
+#ifdef SCAR
+#ifdef ICE
+	v_sky += inside * vec3(1.5, 1.9, 2.0) * mark_now.x * smoothstep(1.1, 0.1, off) * (0.5 + tone); // ice does not burn: for a moment the light stands in it
+#else
+	v_sky += heat_ink(clamp(1.38 * mark_now.x - 1.8 * r + 1.1 * (0.42 - low), 0.0, 1.0)) * mark_now.y; // it stays longest in the cracks
+#endif
+#endif
 #ifdef ICE
 	v_sky += inside * (sky * 0.55 * (0.35 + 0.65 * v_rest.z) + sun_colour * sun_strength * 0.050 * v_rest.z * (0.35 + 0.65 * v_rest.x)) * mix(0.35, 1.0, crack) * (1.0 - 0.5 * swept); // light that wanders about in it
 #endif

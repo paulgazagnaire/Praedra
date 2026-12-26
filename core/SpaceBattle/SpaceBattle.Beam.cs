@@ -93,10 +93,10 @@ public sealed partial class SpaceBattle
 
     private BeamBlock Blocks(SpaceShip s, SpaceOrder o) => !BeamWorks(s) ? BeamBlock.Broken : _ships[o.Target] is var t && t.Gone ? BeamBlock.Gone : !Seen(s.Side, t) ? BeamBlock.Unseen : !HasPower(s) ? BeamBlock.Shield : Between(s.Class, s.M, t.Class, t.M);
 
-    /// <summary>A held ship keeps its order, but flies nothing. rule: m7-space-battle §22.3</summary>
+    /// <summary>A held ship keeps its order, but flies nothing. Who flew on along the edge has to come to the edge once more. rule: m7-space-battle §22.3, §22.4, m7-pursuit §C12</summary>
     private static void Catch(SpaceShip t)
     {
-        t.Plan = t.Waits = null; t.Search = null; t.WaitsFor = null; t.B = Burners.Dark;
+        t.Plan = t.Waits = null; t.Search = null; t.WaitsFor = null; t.B = Burners.Dark; t.HotRun = false;
         t.RetryAt = t.YieldsTo = t.ShutBy = t.NoWaySince = -1;
     }
 
@@ -125,7 +125,7 @@ public sealed partial class SpaceBattle
         long ax = wx - m.VX, ay = wy - m.VY, a = SpaceMath.Length(ax, ay), push = s.Class.Push;
         if (a > push) { ax = ax * push / a; ay = ay * push / a; }
         m.VX += ax; m.VY += ay; m.X += m.VX; m.Y += m.VY;
-        Nose(s, ref m);
+        NoseOf(s).Turn(s.Class, ref m);
         return m;
     }
 

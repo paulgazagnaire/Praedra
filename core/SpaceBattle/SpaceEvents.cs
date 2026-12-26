@@ -5,8 +5,8 @@ namespace Praedra.Core.SpaceBattle;
 /// <summary>The systems that take damage, in the order of today's roll. rule: m7-space-battle §12.8</summary>
 public enum SpaceSystem { ShieldGen, Weapons, HoldBeam, Engines, Jump }
 
-/// <summary>How a turn of shells ended. Armour: CIWS on armour, or a turn whose every shell glanced off an Edict; Engines: CIWS from behind that struck bare engines. rule: m7-space-battle §12.5, §12.10, §16.5</summary>
-public enum ShellEnd { Hull, Shield, Bounced, Missed, Rock, Gone, Armour, Engines }
+/// <summary>How a turn of shells ended. Armour: CIWS on armour, or a turn whose every shell glanced off an Edict; Engines: CIWS from behind that struck bare engines; Own: a ship of the shooter's side stopped it, and nothing else happened. rule: m7-space-battle §12.5, §12.10, §12.17, §16.5</summary>
+public enum ShellEnd { Hull, Shield, Bounced, Missed, Rock, Gone, Armour, Engines, Own }
 
 /// <summary>Helpless: one side had nothing left that could hurt an enemy, and what was left of it got away. Left: the last ship of a side has left the field. rule: m7-space-battle §15, §19.5</summary>
 public enum SpaceEndReason { Destroyed, Cap, Losses, Helpless, Left, Task }
@@ -51,10 +51,31 @@ public readonly record struct SpaceShot(bool Hit, int Along, int MissM, bool Gla
 /// does not see the shooter gets Ship -1, no mount, and the place and tick in which the shells come into its sight. rule: m7-space-battle §12.3, §16.5, §16.7
 /// </summary>
 public sealed record TurnFired(int Tick, int N, int Ship, GunKind Gun, GunArc Arc, string Mount, int Target, int FromTick, long FromX, long FromY, int Land, long ToX, long ToY,
-    ImmutableArray<SpaceShot> Shots) : SpaceEvent(Tick);
+    ImmutableArray<SpaceShot> Shots) : SpaceEvent(Tick)
+{
+    /// <summary>Shells that fly straight on and belong to nobody: the way of each. Then the <see cref="Shots"/> say nothing, for nobody knows yet what they will strike. Empty for CIWS, torpedoes and the guns of squadrons,
+    /// and with <see cref="SpaceParams.RealShells"/> off. rule: m7-space-battle §12.15</summary>
+    public ImmutableArray<ShellWay> Ways { get; init; } = ImmutableArray<ShellWay>.Empty;
+}
 
-/// <summary>What that turn did. Rock: the shells a rock took, at (AtX, AtY). rule: m7-space-battle §12.5</summary>
-public sealed record TurnLanded(int Tick, int N, int Target, ShellEnd End, int Hits, long Shield, long Hull, int Bounced, int Rock, long AtX, long AtY, int Glanced = 0) : SpaceEvent(Tick);
+/// <summary>
+/// The way of one shell: it is at (X, Y), millimetres on the field, in <see cref="TurnFired.FromTick"/>, flies on by (VX, VY) micrometres a tick, always the same, and is gone after tick Last when nothing has stopped it.
+/// A pulse shell does its whole way within the tick in which it is fired: (VX, VY) is all of it, and Last is that tick. rule: m7-space-battle §12.15
+/// </summary>
+public readonly record struct ShellWay(long X, long Y, long VX, long VY, int Last);
+
+/// <summary>
+/// Where one shell came to its end: which one of its turn, at (X, Y) on the field, so many thousandths of this tick after the tick before; and where on the hull it struck, thousandths of the length ahead of the middle and
+/// of the width to starboard. rule: m7-space-battle §12.15
+/// </summary>
+public readonly record struct ShellStrike(int Shell, long X, long Y, int Part, int Along, int Across);
+
+/// <summary>What that turn did. Rock: the shells a rock took, at (AtX, AtY). Shells that belong to nobody may strike several hulls in several ticks: then there is one for each hull and tick, Target is who was
+/// really struck (with End Rock: whom they were meant for), and a turn that meets nobody has none. rule: m7-space-battle §12.5, §12.15</summary>
+public sealed record TurnLanded(int Tick, int N, int Target, ShellEnd End, int Hits, long Shield, long Hull, int Bounced, int Rock, long AtX, long AtY, int Glanced = 0) : SpaceEvent(Tick)
+{
+    public ImmutableArray<ShellStrike> Strikes { get; init; } = ImmutableArray<ShellStrike>.Empty;
+}
 public sealed record ShieldChanged(int Tick, int Ship, bool Up) : SpaceEvent(Tick);
 /// <summary>By is the ship that did it, the last one that hurt it in this tick; -1 for a side that does not see that one. rule: m7-space-battle §12.8, §12.10</summary>
 public sealed record SystemHit(int Tick, int Ship, SpaceSystem What, int Hits, int By) : SpaceEvent(Tick);
@@ -89,11 +110,19 @@ public sealed record BeamChanged(int Tick, int Ship, int Target, BeamStep What, 
 /// <summary>This side sees engines burn beyond its sight, or does so no more. Ship: what it is seen to be now, -1 when it was only lost. rule: m7-space-battle §24</summary>
 public sealed record ContactChanged(int Tick, int Side, int Number, bool On, int Ship) : SpaceEvent(Tick);
 /// <summary>The attackers' edge has begun to move in (Metres 0), or has come so far by now; told every 500 m. Side: the attackers. rule: m7-space-battle §27.5</summary>
-public sealed record FrontMoves(int Tick, int Side, int Metres) : SpaceEvent(Tick);
-/// <summary>The front is in the middle of the field and still nobody has fired: from now on everybody is seen. rule: m7-space-battle §27.4</summary>
+public sealed record FrontMoves(int Tick, int Side, int Metres) : SpaceEvent(Tick)
+{
+    /// <summary>Not because nobody has met anybody: the attackers have come no nearer and fought no bigger ship for a long time.</summary>
+    public bool Idle { get; init; }
+}
+/// <summary>The front is in the middle of the field: from now on everybody is seen. rule: m7-space-battle §27.4</summary>
 public sealed record HidingEnded(int Tick) : SpaceEvent(Tick);
-/// <summary>The first shot: the front is no more, the whole field is open again. rule: m7-space-battle §27.5</summary>
-public sealed record FrontGone(int Tick) : SpaceEvent(Tick);
+/// <summary>The front is no more, the whole field is open again. rule: m7-space-battle §27.5</summary>
+public sealed record FrontGone(int Tick) : SpaceEvent(Tick)
+{
+    /// <summary>The first shot of the battle took it away; else it was a blow between an attacker and a bigger enemy.</summary>
+    public bool First { get; init; }
+}
 /// <summary>The flagship is gone, and the Admiral of this side is on another ship; To -1: no ship of the side is left. Told to the enemy when it sees the new one, with From -1 when it did not see the old
 /// one go. rule: m7-space-battle §28.3, §28.4</summary>
 public sealed record FlagshipMoved(int Tick, int Side, int From, int To) : SpaceEvent(Tick);

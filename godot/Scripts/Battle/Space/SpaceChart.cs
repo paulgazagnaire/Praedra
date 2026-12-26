@@ -33,7 +33,7 @@ public static partial class SpaceChart
         Fill(high, w, h, Math.Max(1, (int)MathF.Round(radius / 62))); var smooth = Smooth(high, w, h, Math.Max(1, (int)MathF.Round(radius / 110))); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int i = y * w + x; if (high[i] <= 0) continue; float g = Fbm(x * 0.13f + 7, y * 0.13f + 3, 4) - 0.5f; high[i] = Math.Max(0.4f, smooth[i] * (1 + 0.55f * g) + g * 2.2f); if (look.Id == "ice") high[i] = Plate(high[i], (x - mid.X) / radius, (y - mid.Y) / radius, radius); most = Math.Max(most, high[i]); }
         var built = Lay(high, w, h, mid, k, hulks ?? []); if (hulks is { Length: > 0 }) most = Math.Max(most, high.Max());
         int across = (w + dot - 1) / dot; var clouds = Clouds(ground.Gas, across, (h + dot - 1) / dot, mid / dot, k / dot);
-        var back = new Color("07080d"); var none = beyond > 0 ? Colors.Transparent : back; var groundInk = Ramp(look.Ground, [0.10f, 0.24f, 0.46f, 0.78f, 1.05f]); var against = Ramp(look.Against, [0.12f, 0.28f, 0.52f, 0.85f, 1.15f]); var gasInk = Ramp(look.Gas, [0.16f, 0.32f, 0.56f, 0.84f, 1.12f]); var thirdInk = Ramp(look.Gas, [0.12f, 0.28f, 0.52f, 0.85f, 1.15f]); var stone = Ramp(look.Solid, [0.07f, 0.15f, 0.29f, 0.48f, 0.72f, 0.95f, 1.2f]);
+        var back = new Color("07080d"); var none = beyond > 0 ? Colors.Transparent : back; var groundInk = Ramp(look.Ground, [0.10f, 0.24f, 0.46f, 0.78f, 1.05f]); var against = Ramp(look.Against, [0.12f, 0.28f, 0.52f, 0.85f, 1.15f]); var gasInk = Ramp(look.Gas, [0.16f, 0.32f, 0.56f, 0.84f, 1.12f]); var stone = Ramp(look.Solid, [0.07f, 0.15f, 0.29f, 0.48f, 0.72f, 0.95f, 1.2f]);
         for (int i = 0; i < 3; i++) gasInk[i] = gasInk[i].Lerp(new Color(look.Ground.R * 0.62f, look.Ground.G * 0.62f, look.Ground.B * 0.62f + 0.10f) * (0.42f + 0.30f * i), 0.75f - 0.25f * i); // the dark side of a cloud has the colour of the place
         bool Dark(int x, int y, float from) => SpaceChart.Dark(high, w, h, most, x, y, from);
         // the ground and the clouds, a dot at a time
@@ -41,7 +41,7 @@ public static partial class SpaceChart
         {
             float x = (cx + 0.5f) * dot, y = (cy + 0.5f) * dot, u = (x - mid.X) / radius, v = (y - mid.Y) / radius, r = MathF.Sqrt(u * u + v * v), sieve = (SpaceIcons.Sieve(cx, cy) + 0.5f) / 64; int ix = Math.Min(w - 1, (int)x), iy = Math.Min(h - 1, (int)y), at = iy * w + ix;
             float there = beyond > 0 ? r < 0.92f ? 1 : MathF.Pow(1 - Step(0.92f, 0.92f + beyond, r), 2.2f) * 0.72f + 0.28f * (1 - Step(0.92f, 1.08f, r)) : 1 - Step(0.93f, 1.04f, r);             float calm = 1; foreach (var q in quiet) { float qx = Math.Max(Math.Max(q.At.Position.X - x, x - q.At.End.X), 0), qy = Math.Max(Math.Max(q.At.Position.Y - y, y - q.At.End.Y), 0); calm = Math.Min(calm, Step(0, q.Fade, MathF.Sqrt(qx * qx + qy * qy))); } there *= 0.16f + 0.84f * calm;
-            var (tone, second) = Below(look.Id, u, v, r, cx, cy, dot / radius); tone *= there; bool shadow = r < 1.1f && most > 0 && Dark(ix, iy, 0); if (shadow) tone *= 0.22f; tone *= 1 - 0.75f * clouds.Under[cy * across + cx]; var ink = Tone(second ? against : groundInk, tone, sieve, none); if (Third(look.Id, u, v) is >= 0 and var third) { tone = third * there * (shadow ? 0.3f : 1); ink = Tone(thirdInk, tone, sieve, none); } if (tone < 0.12f && calm > 0.8f) ink = Star(cx, cy, ink);
+            var (tone, second) = Below(look.Id, u, v, r, cx, cy, dot / radius); tone *= there; bool shadow = r < 1.1f && most > 0 && Dark(ix, iy, 0); if (shadow) tone *= 0.22f; tone *= 1 - 0.75f * clouds.Under[cy * across + cx]; var ink = Tone(second ? against : groundInk, tone, sieve, none); if (tone < 0.12f && calm > 0.8f) ink = Star(cx, cy, ink);
             if (clouds.Body[cy * across + cx] > sieve) ink = Tone(gasInk, Math.Clamp(clouds.Tone[cy * across + cx] * (shadow ? 0.45f : 1), 0.21f, 0.99f), Turned(sieve), back);
             Put(cx, cy, ink);
         }
@@ -143,14 +143,6 @@ public static partial class SpaceChart
 
     // ---------------------------------------------------------------- what lies below each place
 
-    /// <summary>What lies there in the place's third colour (its gas), how bright; below 0: nothing. The star of The Drain: a ball, and from its upper side a neck that thins out on its way over to the hole.</summary>
-    static float Third(string place, float u, float v)
-    {
-        if (place != "drain" || u < -0.34f) return -1;
-        float x = u - 0.60f, y = v + 0.58f, ball = MathF.Sqrt(x * x + y * y) / 0.235f, t = Math.Clamp((0.60f - u) / 0.94f, 0, 1), neck = Mathf.Lerp(0.115f, 0.012f, MathF.Sqrt(t)), way = -0.70f - 0.27f * MathF.Sin(MathF.PI * t * 0.84f) + 0.08f * t, off = u > 0.60f ? 9 : MathF.Abs(v - way) / neck; if (ball >= 1 && off >= 1) return -1;
-        float side = ball < 1 ? Ball(u, v, 0.60f, -0.58f, 0.235f) : 0.35f + 0.5f * (1 - off), skin = Fbm(u * 8 + 3, v * 8, 4); return Math.Clamp(0.16f + 0.62f * side * (0.6f + 0.8f * skin) + 0.45f * t, 0, 1);
-    }
-
     /// <summary>How bright the ground is at a point of the chart (u, v in radii from the middle, down is positive), and whether it is in the place's second colour. one: how wide a dot is, in radii. A sign of the place, not a map of it: the battle has its own picture of each.</summary>
     static (float Tone, bool Second) Below(string place, float u, float v, float r, int cx, int cy, float one)
     {
@@ -162,12 +154,14 @@ public static partial class SpaceChart
                 if (d < 0.20f) { float shade = Math.Min(MathF.Abs(u + 0.34f) - 0.10f * (1 - Step(0.0f, 0.24f, d)), MathF.Abs(u - 0.26f) - 0.06f * (1 - Step(0.0f, 0.20f, d))); return shade < 0 ? (0, false) : (0.12f + 0.34f * band, true); }
                 float bright = Math.Max(Math.Max(Line(d, 0.42f, 0.030f), Line(d, 0.62f, 0.022f)), Math.Max(Line(d, 0.70f, 0.012f), Line(d, 0.95f, 0.040f))); return (0.06f + 0.16f * band + 0.55f * bright, false);
             }
-            case "ice": // the small world the floes broke out of, with their hole in it and one jet out of the hole; streams of vapour elsewhere
+            case "ice": // the small world the floes broke out of: a shell of ice with a ragged wound, one wall in the shade and the other in the sun, and three cracks that run out of it; streams of vapour elsewhere
             {
                 float along = u * 0.64f + v * 0.77f, across = v * 0.64f - u * 0.77f, stream = Fbm(along * 0.9f + 3, across * 5.2f, 4); if (Some(cx * 7, cy * 3) > 0.9965f) return (0.95f, true);
-                float hu = u - 0.03f, hv = v + 0.57f, hole = MathF.Sqrt(hu * hu + hv * hv) / 0.17f + 0.5f * (Fbm(u * 6 + 2, v * 6, 3) - 0.5f), up = hu * 0.75f - hv * 0.66f, off = MathF.Abs(hu * 0.66f + hv * 0.75f) / (0.012f + 0.10f * Math.Max(0, up)); if (up > -0.03f && up < 0.75f && off < 1) return ((0.95f - 0.75f * up) * (1 - 0.5f * off), true);
-                float wu = (u - 0.27f) / 0.62f, wv = (v + 0.32f) / 0.62f, far = MathF.Sqrt(wu * wu + wv * wv); if (hole < 1) return (0.03f, false); if (far < 1) return (hole < 1.22f ? 0.80f : 0.09f + 0.55f * Math.Clamp(0.32f - wu * 0.66f - wv * 0.72f, 0, 1) * (0.65f + 0.7f * Fbm(u * 5, v * 5 + 4, 3)) + (far > 0.965f ? 0.18f : 0), false);
-                return (0.10f + 0.95f * MathF.Pow(Step(0.36f, 0.86f, stream), 1.4f), stream > 0.735f + mix);
+                float wu = (u - 0.27f) / 0.62f, wv = (v + 0.32f) / 0.62f, far = MathF.Sqrt(wu * wu + wv * wv); if (far >= 1) return (0.10f + 0.95f * MathF.Pow(Step(0.36f, 0.86f, stream), 1.4f), stream > 0.735f + mix);
+                float hu = u - 0.05f, hv = v + 0.55f, off = MathF.Max(0.001f, MathF.Sqrt(hu * hu + hv * hv)), wound = off / 0.15f + 1.1f * (Fbm(hu / off * 1.7f + 5, hv / off * 1.7f + 2, 3) - 0.5f), away = (hu * 0.66f + hv * 0.72f) / off, ice = Fbm(u * 5, v * 5 + 4, 3);
+                if (wound < 1) return (away < 0.2f && wound > 0.62f + 0.3f * away ? 0.04f : away > 0 && wound > 0.70f ? 0.40f + 0.30f * away : 0.24f + 0.16f * ice, false);
+                foreach (var (x, y, ends) in new[] { (0.92f, 0.40f, 0.62f), (0.28f, 0.96f, 0.55f), (-0.80f, 0.60f, 0.34f) }) { float out_ = hu * x + hv * y; if (out_ > 0 && out_ < ends && MathF.Abs(hv * x - hu * y + 0.10f * (Noise(out_ * 11 + x * 9, y * 7) - 0.5f)) < 0.012f * (1 - 0.6f * out_ / ends)) return (0.04f, false); }
+                return (0.15f + 0.60f * Math.Clamp(0.34f - wu * 0.66f - wv * 0.72f, 0, 1) * (0.65f + 0.7f * ice) + (far > 0.965f ? 0.16f : 0) + (wound < 1.12f && away < -0.1f ? 0.16f : 0), false);
             }
             case "belt": // a stream of gold dust on one side, and far below on the other the small world it came from, broken to its core
             {
@@ -194,12 +188,6 @@ public static partial class SpaceChart
                 float x = u - 0.02f, y = v - 0.10f, far = MathF.Sqrt(x * x + y * y), a = MathF.Atan2(y, x), rough = Fbm(u * 2.4f + 3, v * 2.4f + 8, 5), at = far + 0.40f * (rough - 0.5f) + 0.06f * MathF.Cos(a - 0.6f), wall = Step(0.62f, 0.72f, at), gap = Line(at, 0.95f, 0.06f);
                 if (wall > 0.35f + mix) { float day = Step(0.62f, -0.85f, u + 0.20f * v), heads = Fbm(u * 3.6f + 1, v * 3.6f, 3) - Fbm((u - 0.06f) * 3.6f + 1, (v - 0.04f) * 3.6f, 3), rim = MathF.Exp(-MathF.Abs(at - 0.70f) * 6), dx = u - 0.74f, dy = v + 0.30f, flash = MathF.Exp(-(dx * dx + dy * dy) * 34); return ((0.09f + (0.10f + 0.80f * day) * (0.36f + 0.42f * rim + 1.7f * heads) + 1.0f * flash * (0.55f + 1.6f * heads)) * (1 - 0.8f * gap), true); }
                 return (0.03f + 0.50f * MathF.Pow(Noise(far * 15 + 0.9f * MathF.Sin(a), 3), 1.6f) * Step(0.16f, 0.62f, far) * (0.45f + 0.55f * Step(-0.5f, 0.5f, v)), false);
-            }
-            case "drain": // the hole in the north-west, white only close to it; the star it eats hangs in the north-east, pulled to a drop; thin red arms, and black where one fights
-            {
-                float x = u + 0.60f, y = (v + 0.66f) * 1.28f - 0.18f * x, far = MathF.Sqrt(x * x + y * y), a = MathF.Atan2(y - x, x + y); if (far < 0.15f) return (0, false);
-                if (far < 0.34f) { float fire = 1 - Step(0.17f, 0.34f, far); return (0.30f + 0.85f * fire * (0.55f + 0.7f * Noise(far * 70 + a, 4)), fire > 0.30f + mix * 2); }
-                float turns = Fbm(far * 13 - a * 1.6f, a * 0.9f + 7, 4), arm = Step(0.50f, 0.74f, turns), much = MathF.Exp(-(far - 0.34f) * 1.9f); return (0.03f + 0.95f * much * arm + 0.30f * MathF.Exp(-(far - 0.34f) * 7), false);
             }
             case "night": // the edge of the world with the first sun behind it and the aurora over it; below it the lights of a coast in the west, cut off along a hard line: there a whole country has gone dark. Black sea where one fights
             {
