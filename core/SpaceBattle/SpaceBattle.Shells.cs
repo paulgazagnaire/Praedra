@@ -47,7 +47,32 @@ public sealed partial class SpaceBattle
         var (px, py) = Sight.OnHull(t.Class, t.M, Spot(s, mount, t, x, y));
         var (ticks, toX, toY) = Lead(x, y, px, py, t.M, SpeedOf(b.Gun));
         if (s.OverAt != Tick) (s.OverIt, s.OverAt) = (Boxes.Over(s, _units), Tick);
-        return Hulled.FriendInTheWay(s.Side, x, y, toX, toY, ticks, s.OverIt, Data.Params.FriendRoomM * 1000L, Data.Params.FriendCraftRoomM * 1000L);
+        int friend = Before(toX, toY);
+        ref var turret = ref s.Turrets[mount];
+        if (friend >= 0 || !turret.Laid || turret.Target != t.Id) return friend;
+        // it is laid for its next turn: where the barrel really points is what counts, or a gunner who misjudges the speed fires past the friend he looked for and into the one beside him
+        int nose = SpaceMath.Wrap(Nose(b.Gun, t, x, y, px, py, toX, toY, turret.Judged, turret.Beside));
+        long far = SpaceMath.Length(toX - x, toY - y);
+        return Before(x + SpaceMath.Scale(far, SpaceMath.Sin(nose)), y + SpaceMath.Scale(far, SpaceMath.Cos(nose)));
+
+        int Before(long atX, long atY) => Hulled.FriendInTheWay(s.Side, x, y, atX, atY, ticks, s.OverIt, Data.Params.FriendRoomM * 1000L, Data.Params.FriendCraftRoomM * 1000L);
+    }
+
+    /// <summary>Two draws for each turn of a turret, before it looks whether a friend stands in the way: how far the gunner misjudges the target's speed, and how far beside its aim the turret points. rule: m7-space-battle §12.15, §Random draws</summary>
+    private void Lay(ref TurretState t, GunKind gun)
+    {
+        if (t.Laid) return;
+        var p = Data.Params; int off = gun == GunKind.Pulse ? p.PulseAimErrorMilliDegrees : p.AimErrorMilliDegrees;
+        t.Judged = _rng.NextInt(-p.LeadErrorPercent, p.LeadErrorPercent);
+        t.Beside = _rng.NextInt(-off, off) * (SpaceMath.Degree / 1000L);
+        t.Laid = true;
+    }
+
+    /// <summary>Where the barrels point: at the spot, as far ahead of it as the gunner thinks. A pulse shell needs no lead, but its turret swings after the target, and is so far behind it or ahead of it when it fires. rule: m7-space-battle §12.15</summary>
+    private long Nose(GunKind gun, SpaceShip t, long x, long y, long px, long py, long toX, long toY, int judged, long beside)
+    {
+        var (slipX, slipY) = gun == GunKind.Pulse ? (t.M.VX * Data.Params.PulseSwingTicks / 1000, t.M.VY * Data.Params.PulseSwingTicks / 1000) : (toX - px, toY - py);
+        return SpaceMath.Direction(toX - x + slipX * judged / 100, toY - y + slipY * judged / 100) + beside;
     }
 
     /// <summary>It can shoot at it, and no friend stands in the way.</summary>
@@ -65,10 +90,11 @@ public sealed partial class SpaceBattle
         if (!FliesFree(s, b)) return false;
         var (mount, target) = g.Booked[0];
         ref var t = ref s.Turrets[mount];
+        Lay(ref t, b.Gun);
         if (FriendBefore(s, b, mount, _units[target]) is not (>= 0 and var friend)) { t.WaitsSince = -1; return false; }
         (s.FriendAhead, s.HeldAt) = (friend, Tick); s.Tally.Held++;
         if (t.WaitsSince < 0) t.WaitsSince = Tick;
-        else if (Tick - t.WaitsSince >= Data.Params.FriendWaitTicks) { t.WaitsSince = -1; Release(s, g, 0); }
+        else if (Tick - t.WaitsSince >= Data.Params.FriendWaitTicks) { t.WaitsSince = -1; t.Laid = false; Release(s, g, 0); }
         return true;
     }
 
@@ -84,11 +110,11 @@ public sealed partial class SpaceBattle
         var (px, py) = Sight.OnHull(t.Class, t.M, Spot(s, mount, t, x, y));
         long speed = SpeedOf(b.Gun), far = b.ReachMm * (long)p.ShellFliesPercent / 100;
         var (ticks, toX, toY) = Lead(x, y, px, py, t.M, speed);
-        // rule: m7-space-battle §Random draws: how the gunner judges its speed, where the turret points, then one for each shell
-        int judged = _rng.NextInt(-p.LeadErrorPercent, p.LeadErrorPercent);
-        // a pulse shell needs no lead, but its turret swings after the target, and is so far behind it or ahead of it when it fires
-        var (slipX, slipY) = b.Gun == GunKind.Pulse ? (t.M.VX * p.PulseSwingTicks / 1000, t.M.VY * p.PulseSwingTicks / 1000) : (toX - px, toY - py);
-        long nose = SpaceMath.Direction(toX - x + slipX * judged / 100, toY - y + slipY * judged / 100) + Off(b.Gun == GunKind.Pulse ? p.PulseAimErrorMilliDegrees : p.AimErrorMilliDegrees);
+        // rule: m7-space-battle §Random draws: the turret was laid before it looked for friends, and here comes one draw for each shell
+        ref var turret = ref s.Turrets[mount];
+        Lay(ref turret, b.Gun);
+        long nose = Nose(b.Gun, t, x, y, px, py, toX, toY, turret.Judged, turret.Beside);
+        turret.Laid = false;
         long sin = SpaceMath.Sin(SpaceMath.Wrap(nose)), cos = SpaceMath.Cos(SpaceMath.Wrap(nose));
         int last = speed == 0 ? 0 : (int)(far / (speed * 100)); // it flies so many ticks
         var ways = ImmutableArray.CreateBuilder<ShellWay>(shells);
@@ -208,7 +234,7 @@ public sealed partial class SpaceBattle
         }
         foreach (var s in _ships)
         {
-            foreach (var t in s.Turrets) { h.Add(t.Aim); h.Add(t.WaitsSince); }
+            foreach (var t in s.Turrets) { h.Add(t.Aim); h.Add(t.WaitsSince); h.Add(t.Laid ? 1 : 0); h.Add(t.Judged); h.Add(t.Beside); }
             foreach (var g in s.Guns) h.Add(g.LookAt);
         }
     }
