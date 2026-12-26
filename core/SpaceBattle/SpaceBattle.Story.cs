@@ -23,7 +23,7 @@ public sealed record SpaceStory(StoryKind Kind, int Own, int Enemy, long Worth, 
     public int To { get; init; }
     /// <summary>Ignored: how much of the damage to <see cref="Own"/> was the work of this enemy, in the whole battle. Swarmed: at how many enemies the big ships of this side aimed meanwhile.</summary>
     public int Share { get; init; }
-    /// <summary>Alone: the nearest big friend, or the nearest of all, and how far away it was. Kept: the big friend. Struck and Bombed: who broke the shield, -1 = nobody of theirs.</summary>
+    /// <summary>Alone: the nearest big friend, and how far away it was. Kept: the big friend. Struck and Bombed: who broke the shield, -1 = nobody of theirs.</summary>
     public int Friend { get; init; } = -1;
     public long ApartMm { get; init; }
     /// <summary>FewGuns and WhereFewGuns: behind, or in front, else beside; for so many ticks; so many guns there, and so many on the best side.</summary>
@@ -81,18 +81,17 @@ public sealed partial class SpaceBattle
 
     private void NoteBlow(SpaceShip by, SpaceShip t, long hull)
     {
-        bool helped = false, answered = false; int near = -1, big = -1; long apart = 0, bigApart = 0;
+        bool helped = false, answered = false; int near = -1; long apart = 0;
         foreach (var f in _ships)
         {
             if (f.Side != t.Side || f.Gone) continue;
             answered |= by.Squadron == null && CanHurt(f, by);
             if (f == t || f.Class.LongReachMm == 0) continue;
             helped |= Apart(f.M, by.M) <= f.Class.LongReachMm;
+            if (f.Class.Small) continue; // "7 km from your Wasp" is no lesson: only a big friend could have saved it. rule: m7-space-battle §15.7 (Alone); QA-228
             long d = Apart(f.M, t.M);
-            if (near < 0 || d < apart) (near, apart) = (f.Id, d);
-            if (!f.Class.Small && (big < 0 || d < bigApart)) (big, bigApart) = (f.Id, d);
+            if (near < 0 || d < apart) (near, apart) = (f.Id, Math.Max(d, 0));
         }
-        if (big >= 0) (near, apart) = (big, Math.Max(bigApart, 0));
         int target = t.Squadron != null && t.Order is { Kind: SpaceOrderKind.Attack } o && o.Target < _ships.Length ? o.Target : -1;
         _blows.Add(new Blow(Tick, by.Id, t.Id, hull, ArcTo(t.Fighting, t.M, by.Fighting, by.M), helped, answered, near, apart, _prey.GetValueOrDefault(t.Id, -1), target, target >= 0 && _ships[target].Shield > 0));
     }
