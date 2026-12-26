@@ -49,6 +49,8 @@ public sealed record SpacePlanet
     public Vector3? Day { get; init; }
     /// <summary>How much of the place's own sky drifts in front of it, 0 to 1: a planet inside a nebula.</summary>
     public float Drowned { get; init; }
+    /// <summary>How far a system's clouds are torn open here, 0 to 1: a world that fills the ground under a fight must not be one white sheet.</summary>
+    public float Torn { get; init; }
     /// <summary>The place has a ring of its own under the ships: the planet comes without its rings.</summary>
     public bool NoRing { get; init; }
 
