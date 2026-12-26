@@ -32,7 +32,8 @@ public static class SpaceLamps
         if (!Has(k)) return; const float U = SpaceLook.Unit; bool big = k.Length >= Small; hull.Put("lamps_half", k.Length / U / 2); hull.Put("windows", !big ? 0f : k.Hand ? 1f : 2f); hull.Put("hull_left", 1f);
         if (Asleep(k) is var dark and > 0) hull.Put("asleep", new Vector3(k.Length / 7.5f / U, 34 / U, dark)); if (k.Name == "Edict") hull.Put("outer", new Vector2(k.Size.X * 0.38f / U, 0.62f)); // its long smooth sides would be sewn with them, one row into the next
         if (k.Blind.Length > 0) { hull.Put("blind_from", k.Blind.Select(b => b.From / U).ToArray()); hull.Put("blind_to", k.Blind.Select(b => b.To / U).ToArray()); hull.Put("blind_n", k.Blind.Length); }
-        hull.Put("runs_on", !k.Hand && k.Name != "Rake"); // the Rake is approved as it is
+        hull.Put("intact", k.Name is not ("Mandate" or "Rake")); // these two are approved as they are
+        if (!k.Hand && k.Name != "Rake") { hull.Put("runs_on", true); hull.Put("drive_at", k.Drives.Take(6).ToArray()); hull.Put("drive_n", Math.Min(6, k.Drives.Length)); }
         var floods = new Vector4[4]; int n = 0; if (big) foreach (var (at, reach) in Floods(k)) floods[n++] = new Vector4(at.X, at.Y, at.Z, reach) / U;
         hull.Put("flood_at", floods); hull.Put("flood_n", n); var doors = new Vector4[6]; n = 0; float far = Math.Clamp(k.Length * 0.11f, 45, 170);
         foreach (var (at, way) in k.Doors.Take(6)) doors[n++] = new Vector4(at.X - way.X * 12, at.Y - way.Y * 12 + 6, at.Z - way.Z * 12, far) / U;
@@ -46,9 +47,10 @@ public static class SpaceLamps
     static (float X, float Y, float Z, float ToX, float ToY, float ToZ)[] Empty(string cls) => cls switch
     {
         "Hauler" => [(-158, -Far, -Far, Far, Far, Far)], // the rock it carries before it and the claws that hold it; the crew's own drift in the stone is in the model
-        "Mender" => [(76, -Far, -Far, Far, Far, Far)], // the armour wall, what holds it, and the magazine behind it
+        "Mender" => [(76, -Far, -Far, Far, Far, Far), (-153, -44, -82, -107, -24, -42)], // the armour wall, what holds it, and the magazine behind it; and its two radiators
         "Ark" => [(-Far, -Far, 58, -335, Far, Far), (-Far, -Far, -Far, -335, Far, -58)], // the engines on both sides of its house
-        "Shiv" => [(240, -Far, -Far, Far, Far, Far), (-Far, -Far, -Far, -285, Far, Far)], // the blade, solid armour, and the engines
+        "Shiv" => [(240, -Far, -Far, Far, Far, Far), (-Far, -Far, -Far, -285, Far, Far), (170, -3, -58, 240, 17, 53)], // the blade, solid armour, and the engines; the root of the blade, between the shells
+        "Nest" => [(-90, 15, -84, 250, 23.5f, 80), (33, -15, -52, 112, 23, -4)], // the deck its fighters land on, and the lift in it
         _ => [],
     };
     const float Far = 5000;
