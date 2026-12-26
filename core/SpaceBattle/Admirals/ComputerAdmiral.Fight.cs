@@ -5,6 +5,7 @@ public sealed partial class ComputerAdmiral
 {
     private const int TogetherTicks = 40;         // so often it asks whether all of them should go for one enemy
     private const int GoOnPercent = 60;           // of the enemy's big ships: with so much the others go on without one that leaves. DEFAULT. rule: m7-space-battle §30.6
+    private const int StayPercent = 150;          // of the time its way out takes: a badly hurt ship that would not live so long if it stayed goes. With 100 it saw no danger until it was too late: an enemy needs longer than one way out since the shells are weaker. DEFAULT. rule: m7-space-battle §30.6
     private const int UrgeMargin = 2;             // for that it must be so many times the margin better
     private static readonly long[] FarMm = { 1_500_000, 3_500_000 }; // the places it weighs lie so far off
     private const int StrongPercent = 150, StillStrongPercent = 120; // of what it knows of the enemy: with so much it goes straight in. rule: m7-space-battle §30.4 (board order 130)
@@ -179,7 +180,7 @@ public sealed partial class ComputerAdmiral
         yield return true;
         if (Hurt(ship))
         {
-            _table.Play(jobs, WayOut.Of(_p.View, ship).Seconds);
+            _table.Play(jobs, WayOut.Of(_p.View, ship).Seconds * StayPercent / 100);
             bool lost = _table.After[i].Gone;
             yield return true;
             if (lost && WayOut.Lives(_table, _p.View, jobs, i, ship, _p.Foes))
@@ -280,7 +281,7 @@ public sealed partial class ComputerAdmiral
     }
 
     /// <summary>
-    /// One badly hurt big ship may go while the others fight on: they are enough without it, and nothing holds it here. It goes when it would not live as long as its way out takes if it stayed, and does
+    /// One badly hurt big ship may go while the others fight on: they are enough without it, and nothing holds it here. It goes when it would not live half as long again as its way out takes if it stayed, and does
     /// when it goes now; when that is too late it stays and fires. rule: m7-space-battle §30.6 (board order 87)
     /// </summary>
     private bool Hurt(ShipView s)
