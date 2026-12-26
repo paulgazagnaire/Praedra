@@ -25,8 +25,8 @@ public sealed class Shallows : SpaceMap
 
     /// <summary>A hard sun: what it meets stands out, and the gas under a fight gets no brighter (its own Sunlight takes back what the sun has more).</summary>
     public override SunLook Sun => new() { Strength = 1.15f };
-    /// <summary>Gas on the side of the sun, where the big rock lies and the cloud; open water to the south-east, where the planet stands.</summary>
-    public override GasLook Gas => new() { Deep = new(0.0036f, 0.0112f, 0.0106f), Bright = new(0.094f, 0.168f, 0.127f), VeilColour = new(0.0118f, 0.0310f, 0.0268f), Sunlight = 1.76f / 1.15f, Open = 0.38f, Shape = [(2500, 500, 4300, -0.34f), (1900, 3900, 3000, -0.30f), (-1500, 5000, 2600, -0.20f), (-3400, -3000, 4200, 0.12f), (-3800, 1500, 2600, 0.10f), (5200, -3600, 2200, 0.14f)] };
+    /// <summary>One great bank on the side of the sun, where the big rock lies and the cloud; from there a wide dark channel runs through the middle of the field, and to the south-east, where the planet stands, there is only open water.</summary>
+    public override GasLook Gas => new() { Deep = new(0.0016f, 0.0072f, 0.0080f), Middle = new(0.0085f, 0.0300f, 0.0285f), Bright = new(0.128f, 0.236f, 0.176f), VeilColour = new(0.0075f, 0.0200f, 0.0180f), Veils = 0.45f, Sunlight = 1.76f / 1.15f, Open = 0.64f, Shape = [(-300, 700, 3300, -0.40f), (3600, 2600, 5200, -0.36f), (-1500, 5600, 2600, -0.20f), (-3600, -4400, 4200, 0.26f), (-6000, 1300, 2700, 0.22f), (4600, -4600, 2600, 0.20f)] };
 
     /// <summary>Big pebbles under the ships, half sunk in the gas, a little darker and greener than the rocks one can hide behind. None reaches higher than 60 m below the ships, none lies within 300 m of a rock (order 66 point 1).</summary>
     public override IEnumerable<StrewnLook> Strewn()
@@ -46,11 +46,12 @@ public sealed class Shallows : SpaceMap
 
     public override void Sky(SpaceSky sky)
     {
-        sky.Add(new SpacePlanet
+        sky.Add(SpaceHome.Over("Fathom", new SpacePlanet
         {
-            Home = true, At = new Vector3(19000, -60000, -41000), Radius = 22500, Kind = PlanetKind.Dry, Seed = 11, Scale = 1.5f, Mountains = 0.8f, Clouds = 0.42f, Craters = 0.2f,
-            Colours = [Ink.Of("#33272b"), Ink.Of("#694a42"), Ink.Of("#957364"), Ink.Of("#bca796"), Ink.Of("#ddd4cb")], CloudColour = Ink.Of("#d2c8c0"), Air = Ink.Of("#e2b8b0", 1.5f), Dusk = Ink.Of("#76434e"), Bright = 0.62f, NightLost = 1, // ground under a fight: calm and dark, only its edge is bright
-        });
+            Home = true, HomeBright = 0.35f, Torn = 0.7f, At = new Vector3(37500, -64000, -31000), Radius = 33000, Kind = PlanetKind.Dry, Seed = 11, Scale = 1.5f, Mountains = 0.8f, Clouds = 0.42f, Craters = 0.2f,
+            Colours = [Ink.Of("#33272b"), Ink.Of("#694a42"), Ink.Of("#957364"), Ink.Of("#bca796"), Ink.Of("#ddd4cb")], CloudColour = Ink.Of("#d2c8c0"), Air = Ink.Of("#e2b8b0", 1.5f), Dusk = Ink.Of("#76434e"), Bright = 0.62f, NightLost = 0.35f, // ground under a fight: calm and dark, only its edge is bright
+        }));
+        sky.Add(new SpaceMoon { Home = true, At = new Vector3(-13000, -70000, -64000), Radius = 3000, Seed = 7, Colours = [Ink.Of("#3b3a40"), Ink.Of("#75706c"), Ink.Of("#a8a094")] }); // small, far behind the planet's edge
         sky.Add(new SpaceMoon { At = new Vector3(-52000, -78000, 40000), Radius = 5200, Seed = 5, Colours = [Ink.Of("#3b3a40"), Ink.Of("#75706c"), Ink.Of("#a8a094")] });
         sky.Add(new SpaceMoon { At = new Vector3(118000, -128000, 34000), Radius = 5000, Seed = 9, Colours = [Ink.Of("#54404a"), Ink.Of("#8f7476"), Ink.Of("#c7b2a4")] });
         // across from the planet, to the south-east: a warm cloud far away with dark lanes in it, and two smaller ones under the open water to the west and to the east, so that every side has a second colour
