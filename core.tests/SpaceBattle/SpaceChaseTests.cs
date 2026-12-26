@@ -107,7 +107,8 @@ public class SpaceChaseTests
     [Fact]
     public void TheAdmiralsGoAlong()
     {
-        var b = First(8, new Admirals(80, 41));
+        // the first raid of these that somebody gets away from: which one that is changes with every rule of the battle
+        var b = Enumerable.Range(1, 20).Select(n => First((ulong)n, new Admirals(80, 41))).First(x => SpaceChase.Can(x, 0));
         var s = SpaceChase.Start(b, 0, Shallows, 5).Battle();
         Assert.Equal(new Admirals(80, 41), s.Scene.Admirals);
         for (int side = 0; side < 2; side++)

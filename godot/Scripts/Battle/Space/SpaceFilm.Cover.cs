@@ -13,7 +13,7 @@ public partial class SpaceFilm
     IEnumerable<int> CoverTrial()
     {
         while (!_c.Raised || _c.Opening) { if (_c.Raised) Hit(Key.Escape); foreach (int i in Wait(0.3f)) yield return i; } if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(0.2f)) yield return i; for (int k = 0; k < 3 && !Foes().Any(); k++) { if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(1)) yield return i; } if (!_c.Paused) Hit(Key.Space); yield return 0;
-        int behind = 0, beside = 0, hid = 0, seconds = 0, holes = 0, feared = 0, other = 0, from1 = 0; for (int n = 0; n < 40 && View.Result == null; n++)
+        int behind = 0, beside = 0, hid = 0, seconds = 0, holes = 0, feared = 0, other = 0, from1 = 0; for (int n = 0; (n < 40 || F("heavy", 0) > 0 && n < 100 && (feared <= 3 || other == 0) /* until a heavy one was farther off than another */) && View.Result == null; n++)
         {
             var mine = Mine().ToArray(); if (mine.Length == 0) break; int own = mine[n % mine.Length]; var me = View.Ship(own).Class; foreach (int i in Choose(own)) yield return i; var rocks = View.Scene.Rocks.Where(r => Wide(r) >= me.LengthMm / 1000f * 0.6f).ToArray(); if (rocks.Length == 0) { Check("there are rocks to hide behind", false, me.Name); break; }
             var circle = rocks[_dice.RandiRange(0, rocks.Length - 1)].Circles is var all ? all[_dice.RandiRange(0, all.Length - 1)] : default; var at = SpaceLog.Place(circle.X, circle.Y); float r = circle.R / 1000f; bool on = n % 2 == 0; var way = Vector2.FromAngle(Any(0, Mathf.Tau)); var spot = at + new Vector3(way.X, 0, way.Y) * (on ? r * Any(0, 0.8f) : r + Any(20, 350));

@@ -66,7 +66,7 @@ public partial class GameScreen
     {
         if (_chaseCard == null)
         {
-            _chaseCard = new PanelContainer { MouseFilter = MouseFilterEnum.Stop, Name = "ChaseCard" };
+            _chaseCard = new PanelContainer { MouseFilter = MouseFilterEnum.Stop, Name = "ChaseCard", Theme = Ui.WindowTheme };
             _chaseCard.AddThemeStyleboxOverride("panel", Ui.WindowBox(16, 14));
             _mapHolder.AddChild(_chaseCard);
         }
