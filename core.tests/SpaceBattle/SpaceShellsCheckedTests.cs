@@ -19,9 +19,11 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
     private readonly record struct Hull(double HalfLong, double HalfWide);
     private sealed record Shell(TurnFired Turn, int K, double X, double Y, double VX, double VY, int Last, HashSet<int> Passed, HashSet<int> Perhaps, HashSet<int> OnLine, HashSet<int> OnBarrel, HashSet<int> Out);
 
+    private const string BarrelPointed = "stood where the barrel pointed";
+
     private sealed class Count
     {
-        public int Shells, Struck, Rocks, Away, Own, Others, Uncertain;
+        public int Meant, Held, Shells, Struck, Rocks, Away, Own, Others, Uncertain;
         public readonly List<string> Wrong = new();
         public readonly SortedDictionary<string, int> Why = new(StringComparer.Ordinal);
     }
@@ -102,6 +104,7 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
                 double at = struck ? Math.Sqrt(Math.Pow(said.At.X / 1000.0 - ax, 2) + Math.Pow(said.At.Y / 1000.0 - ay, 2)) : long_; // so far it flew in this tick
                 string who = $"t{tick} turn {s.Turn.N}.{s.K} of {units[s.Turn.Ship].Class.Name} {s.Turn.Ship} at {units[s.Turn.Target].Class.Name} {s.Turn.Target} ({s.Turn.Gun})";
                 bool found = false;
+                bool Later(int i) => units[i].Squadron?.Carrier == s.Turn.Ship && !s.Out.Contains(i); // it took off from the shooter after the shot
                 for (int i = 0; i < units.Length; i++)
                 {
                     if (!was[i].Out && !now[i].Out) continue;
@@ -113,11 +116,11 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
                     if (struck && !said.Rock && said.Unit == i)
                     {
                         found = true;
-                        if (s.Passed.Contains(i)) count.Wrong.Add($"{who}: strikes {units[i].Class.Name} {i}, which it flew over");
+                        if (s.Passed.Contains(i) || Later(i)) count.Wrong.Add($"{who}: strikes {units[i].Class.Name} {i}, which it flew over");
                         else if (In(room) is not { } p || p * long_ > at + 2 * room + 1) count.Wrong.Add($"{who}: strikes {units[i].Class.Name} {i} at {at:F0} m of {long_:F0}, and does not touch it there ({In(room) * long_:F0})");
                         continue;
                     }
-                    if (s.Passed.Contains(i)) continue;
+                    if (s.Passed.Contains(i) || Later(i)) continue;
                     if (In(-room) is { } q && q * long_ < at - 2 * room - 1)
                         if (sure) count.Wrong.Add($"{who}: goes through {units[i].Class.Name} {i} at {q * long_:F0} m, and {(struck ? said.Rock ? "strikes a rock" : $"strikes {units[said.Unit].Class.Name} {said.Unit}" : "flies on")} at {at:F0} of {long_:F0}"); else count.Uncertain++;
                 }
@@ -127,11 +130,11 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
                     else
                     {
                         if (!found) count.Wrong.Add($"{who}: strikes {said.Unit}, which is not on the field");
-                        count.Struck++; if (said.Unit != s.Turn.Target) count.Others++; if (units[said.Unit].Side == units[s.Turn.Ship].Side)
+                        count.Struck++; if (said.Unit != s.Turn.Target) count.Others++; else count.Meant++; if (units[said.Unit].Side == units[s.Turn.Ship].Side)
                         {
                             count.Own++;
                             double flown = pulse ? at : long_ * (n - 1) + at, aim = Math.Sqrt(Math.Pow(s.Turn.ToX / 1000.0 - s.X, 2) + Math.Pow(s.Turn.ToY / 1000.0 - s.Y, 2));
-                            string why = $"{(units[said.Unit].Squadron != null ? "squadron" : units[said.Unit].Class.Small ? "small ship" : "big ship")}, {s.Turn.Gun}: {(!s.Out.Contains(said.Unit) ? "took off after the shot" : s.OnLine.Contains(said.Unit) ? "stood in the line when it was fired" : s.OnBarrel.Contains(said.Unit) ? "stood where the BARREL pointed" : flown > aim + 100 ? "behind the target" : "flew into it")}";
+                            string why = $"{(units[said.Unit].Squadron != null ? "squadron" : units[said.Unit].Class.Small ? "small ship" : "big ship")}, {s.Turn.Gun}: {(!s.Out.Contains(said.Unit) ? "took off after the shot" : s.OnLine.Contains(said.Unit) ? "stood in the line when it was fired" : s.OnBarrel.Contains(said.Unit) ? BarrelPointed : flown > aim + 100 ? "behind the target" : "flew into it")}";
                             count.Why[why] = count.Why.GetValueOrDefault(why) + 1;
                         }
                     }
@@ -144,9 +147,13 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
             (flying, was) = (on, now);
             for (int side = 0; side < 2; side++) foreach (var o in led[side].Think(b.View(side))) b.Submit(o);
         }
+        count.Held = b.Ships.Sum(s => s.Tally.Held);
         return count;
     }
 
+    // m7-space-battle T579: four named fights to their end. Every heavy and pulse shell strikes the first hull on its way and nobody whom it does not touch, in the tick in which it gets there; what it struck lies on
+    // its line; it passes whoever lay over its shooter, and the shooter's squadrons that took off later. And no own SHIP is struck that stood where the barrel pointed when it fired (§11.9): it looks along the way
+    // that its shells will really fly, misjudged as it is
     [Theory]
     [InlineData("what-the-hand-left")]
     [InlineData("among-the-dead")]
@@ -158,33 +165,11 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
         var led = new ISpaceCommander[2]; led[f.Side] = new SimpleEnemy(f.Side); led[1 - f.Side] = SpaceFight.Enemy(scene, 1 - f.Side, AdmiralGrade.Normal, 1);
         var c = Fought(b, led);
         var say = new StringBuilder($"{id}: {c.Shells} shells, {c.Struck} on hulls ({c.Others} not the one they were meant for, {c.Own} friends), {c.Rocks} on rocks, {c.Away} away; {c.Uncertain} uncertain; {c.Wrong.Count} wrong\n");
+        foreach (var (w, n) in c.Why) say.AppendLine($"  friends: {n} {w}");
         foreach (string w in c.Wrong.Take(12)) say.AppendLine("  " + w);
         output.WriteLine(say.ToString());
         Assert.True(c.Shells > 300, say.ToString());
         Assert.True(c.Wrong.Count == 0, say.ToString());
-    }
-
-    [Fact]
-    public void ZzCount()
-    {
-        if (Environment.GetEnvironmentVariable("OUT") is not { } path) return;
-        var fights = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).ToArray(); int starts = int.Parse(Environment.GetEnvironmentVariable("STARTS") ?? "2");
-        var got = new Count[fights.Length * starts];
-        Parallel.For(0, got.Length, new ParallelOptions { MaxDegreeOfParallelism = 3 }, k =>
-        {
-            var f = fights[k / starts]; ulong seed = (ulong)(k % starts) + 1; var scene = f.Scene(Design, Real, seed); var b = SB.Create(scene, Real, seed, false, true);
-            var led = new ISpaceCommander[2]; led[f.Side] = new SimpleEnemy(f.Side); led[1 - f.Side] = SpaceFight.Enemy(scene, 1 - f.Side, AdmiralGrade.Normal, seed);
-            got[k] = Fought(b, led);
-        });
-        var say = new StringBuilder(); var all = new SortedDictionary<string, int>(StringComparer.Ordinal);
-        for (int i = 0; i < fights.Length; i++)
-        {
-            var mine = got.Skip(i * starts).Take(starts).ToArray();
-            say.AppendLine($"{fights[i].Id,-24} shells {mine.Sum(c => c.Shells),6} struck {mine.Sum(c => c.Struck),6} others {mine.Sum(c => c.Others),5} own {mine.Sum(c => c.Own),4} = {mine.Sum(c => c.Own) * 100.0 / Math.Max(1, mine.Sum(c => c.Struck)):F1} of 100, wrong {mine.Sum(c => c.Wrong.Count)}");
-            foreach (var c in mine) { foreach (var (w, n) in c.Why) all[w] = all.GetValueOrDefault(w) + n; foreach (string w in c.Wrong.Take(3)) say.AppendLine("   " + w); }
-        }
-        say.AppendLine($"all: shells {got.Sum(c => c.Shells)} struck {got.Sum(c => c.Struck)} own {got.Sum(c => c.Own)} wrong {got.Sum(c => c.Wrong.Count)}");
-        foreach (var (w, n) in all.OrderByDescending(x => x.Value)) say.AppendLine($"  {n,5} {w}");
-        File.WriteAllText(path, say.ToString());
+        Assert.DoesNotContain(c.Why.Keys, w => w.Contains("ship") && w.Contains(BarrelPointed));
     }
 }

@@ -9,6 +9,8 @@ namespace Praedra.Core.SpaceBattle;
 internal sealed record Volley(int N, int Shooter, int Target, GunKind Gun, int From, long Damage, ImmutableArray<ShellWay> Ways, ImmutableArray<(int Rock, long X, long Y)> Rocks, int[] Passes)
 {
     public int Flying { get; set; } = (1 << Ways.Length) - 1;
+    /// <summary>And the squadrons of the shooter that took off after the shot: they come out over its bow, where its own shells are.</summary>
+    public int[] Passes { get; set; } = Passes;
 }
 
 /// <summary>This part: heavy and pulse shells of ships that have left the barrel belong to nobody. rule: m7-space-battle §12.15, §11.9</summary>
