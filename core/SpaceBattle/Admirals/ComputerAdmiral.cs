@@ -48,8 +48,6 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     public AdmiralPlan Plan { get; private set; }
     public string Story => string.Join(", ", _story);
 
-    public bool UsesBeam => _d?.Beam ?? true;
-
     private bool Hand => _side == 0;
     private int KeepTicks => Hand ? _d.HandKeepTicks : _d.CollectiveKeepTicks;
 

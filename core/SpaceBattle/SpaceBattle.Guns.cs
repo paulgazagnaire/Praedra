@@ -109,27 +109,7 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>One of its shells now; a squadron fires with everything it has to the end (§14.1), a ship's is weaker with the hull it has lost, down to a shell that only bounces off a shield; stronger with an Admiral. rule: m7-space-battle §12.3, §12.6, §28.2</summary>
-    private long Shot(SpaceShip s, SpaceBattery b) => Tick <= s.SurpriseTo ? Plain(s, b) * Data.Params.SurprisePercent / 100 : Plain(s, b);
-
-    private const int HideTicks = 100;     // it has lain still, quiet and unseen for so long: nobody reckons with it
-    private const int SpringTicks = 100;   // so long after it was told to fight its first shot still comes as a surprise
-    private const int VolleyTicks = 60;    // and all of that volley with it
-
-    /// <summary>Who lies still, quiet and unseen, and whose first volley is still a surprise. rule: m7-space-battle §24.8</summary>
-    private void Lurks()
-    {
-        if (Data.Params.SurprisePercent == 100) return;
-        foreach (var s in _ships)
-        {
-            bool seen = Seen(1 - s.Side, s), still = !s.B.Main && s.M.Speed * 20 < s.Class.TopSpeed;
-            if (s.Behaviour == SpaceBehaviour.Passive && !seen && still && Tick - s.LastHit > HideTicks) { s.Hid++; continue; }
-            if (s.Hid >= HideTicks && s.Behaviour != SpaceBehaviour.Passive && Tick - s.LastHit > HideTicks) s.SpringsTo = Tick + SpringTicks;
-            s.Hid = 0;
-            if (seen && Tick > s.SurpriseTo) s.SpringsTo = -1;
-        }
-    }
-
-    private long Plain(SpaceShip s, SpaceBattery b) => Led(s.Side, s.Squadron != null ? b.ShotMilli : b.ShotMilli * (1000 - (1000 - SpaceDamage.HullRatio(s.Hull, s.Class)) * Data.Params.HullWeakensFirePercent / 100) / 1000);
+    private long Shot(SpaceShip s, SpaceBattery b) => Led(s.Side, s.Squadron != null ? b.ShotMilli : b.ShotMilli * (1000 - (1000 - SpaceDamage.HullRatio(s.Hull, s.Class)) * Data.Params.HullWeakensFirePercent / 100) / 1000);
 
     /// <summary>Within 45 degrees of straight astern of this ship. rule: m7-space-battle §12.10</summary>
     public static bool Behind(in Motion ship, in Motion from) =>
@@ -348,10 +328,9 @@ public sealed partial class SpaceBattle
     private void Fire(SpaceShip s, SpaceBattery b, int mount, SpaceShip t, int shells)
     {
         var p = Data.Params;
-        if (Tick <= s.SpringsTo) { s.SpringsTo = -1; s.SurpriseTo = Tick + VolleyTicks; Surprises++; }
         var (x, y) = Mount(s.Class.Turrets[mount], s.M);
         int clear = ClearPoints(x, y, t.Class, t.M), points = System.Numerics.BitOperations.PopCount((uint)clear);
-        uint hits = points == 0 ? 0 : Data.Weapon(b.Gun).Threshold(p.BeamSteady && t.Caught ? Battle.SizeClass.Huge : t.Class.Size); // no place on its hull in the clear: every shell goes wide
+        uint hits = points == 0 ? 0 : Data.Weapon(b.Gun).Threshold(t.Class.Size); // no place on its hull in the clear: every shell goes wide
         var shots = ImmutableArray.CreateBuilder<SpaceShot>(shells);
         for (int k = 0; k < shells; k++)
         {

@@ -231,14 +231,10 @@ public sealed record SpaceParams
     /// <summary>It drags its target so fast, metres a second, until it is so near, metres from hull line to hull line. Admiral (77). rule: m7-space-battle §22.3</summary>
     public int BeamDragMps { get; init; } = 30;
     public int BeamDragToM { get; init; } = 1000;
-    /// <summary>A held ship is hit as easily as a huge one, by everybody: it cannot weave any more. rule: m7-space-battle §22.3</summary>
-    public bool BeamSteady { get; init; }
     /// <summary>
-    /// A ship whose guns do not reach as far as the beam is held at arm's length: so many metres beyond its own reach, pulled or pushed there. 0 = everybody is dragged in. rule: m7-space-battle §22.3
+    /// A ship whose guns reach less far than the beam is held at arm's length: so many metres beyond its own reach, pulled or pushed there. 0 = everybody is dragged in. DEFAULT. rule: m7-space-battle §22.3
     /// </summary>
-    public int BeamArmM { get; init; }
-    /// <summary>A beam that nobody gave a target takes hold of a second enemy by itself, beside the one that its guns are on. rule: m7-space-battle §22.8</summary>
-    public bool BeamSecond { get; init; }
+    public int BeamArmM { get; init; } = 250;
     /// <summary>A ship that attacks from behind and gets no nearer to the stern of its target for so long goes in from where it is. DEFAULT. rule: m7-space-battle §23.4</summary>
     public int BehindTicks { get; init; } = 300;
     /// <summary>Burning engines show a ship from so much further off than it could be seen, per cent. Admiral. rule: m7-space-battle §24.1</summary>
@@ -251,8 +247,6 @@ public sealed record SpaceParams
     public int QuietPercent { get; init; } = 75;
     /// <summary>A hit or an attack order ends Passive: the ship is Defensive from then on. Admiral (order 93). rule: m7-space-battle §24.7</summary>
     public bool QuietEnds { get; init; } = true;
-    /// <summary>What the first volley of a ship does that lay still, quiet and unseen, per cent; 100 = as always. rule: m7-space-battle §24.8</summary>
-    public int SurprisePercent { get; init; } = 100;
     /// <summary>Who is told to be Passive so soon after a hit means it: it holds its fire whatever hits it. DEFAULT. rule: m7-space-battle §24.7</summary>
     public int QuietMeantTicks { get; init; } = 300;
     /// <summary>So long nobody has fired in this battle and nobody sees or hears an enemy: the attackers' edge begins to move in. 0 = never. Admiral (77). rule: m7-space-battle §27.1</summary>

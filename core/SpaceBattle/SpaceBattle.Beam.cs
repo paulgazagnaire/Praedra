@@ -22,7 +22,6 @@ public sealed record HoldPreview(int InReachAt, int HeldAt, BeamBlock Why);
 
 public sealed partial class SpaceShip
 {
-    internal int Hid, SpringsTo = -1, SurpriseTo = -1; // so long it has lain hidden; its first shot until then is a surprise; and all its shots until then
     internal int BeamTarget = -1, BeamTicks; // its hold beam is on this ship, so long already
     /// <summary>The ship whose beam holds it, -1 = none. rule: m7-space-battle §22.3</summary>
     public int CaughtBy { get; internal set; } = -1;
@@ -73,14 +72,14 @@ public sealed partial class SpaceBattle
             {
                 var t = _ships[s.BeamTarget];
                 bool holds = s.BeamTicks >= whole;
-                var why = s.Gone || t.Gone ? BeamBlock.Gone : !BeamWorks(s) ? BeamBlock.Broken : Wants(s) != t.Id ? BeamBlock.Order : s.Shield <= 0 && !HasPower(s) ? BeamBlock.Shield : Between(s.Class, s.M, t.Class, t.M, holds ? Data.Params.BeamLetsGoPercent : 100);
+                var why = s.Gone || t.Gone ? BeamBlock.Gone : !BeamWorks(s) ? BeamBlock.Broken : Holding(s)?.Target != t.Id ? BeamBlock.Order : s.Shield <= 0 && !HasPower(s) ? BeamBlock.Shield : Between(s.Class, s.M, t.Class, t.M, holds ? Data.Params.BeamLetsGoPercent : 100);
                 if (why != BeamBlock.None) { Tell(new BeamChanged(Tick, s.Id, t.Id, BeamStep.Lost, why), AllSides); s.BeamTarget = -1; s.BeamTicks = 0; }
                 else if (!holds && ++s.BeamTicks == whole) Tell(new BeamChanged(Tick, s.Id, t.Id, BeamStep.Holds, BeamBlock.None), AllSides);
             }
-            if (s.BeamTarget < 0 && !s.Gone && Wants(s) is >= 0 and var to && Blocks(s, to) == BeamBlock.None)
+            if (s.BeamTarget < 0 && !s.Gone && Holding(s) is { } o && Blocks(s, o) == BeamBlock.None)
             {
-                s.BeamTarget = to; s.BeamTicks = 1;
-                Tell(new BeamChanged(Tick, s.Id, to, BeamStep.Reaches, BeamBlock.None), AllSides);
+                s.BeamTarget = o.Target; s.BeamTicks = 1;
+                Tell(new BeamChanged(Tick, s.Id, o.Target, BeamStep.Reaches, BeamBlock.None), AllSides);
             }
         }
         foreach (var t in _ships)
@@ -92,25 +91,7 @@ public sealed partial class SpaceBattle
         }
     }
 
-    public int Surprises { get; private set; }
-    public bool[] TrialNoBeam { get; } = new bool[2];
-
-    /// <summary>Whom its beam is for: the one it was told to hold; else a second one beside the one its guns are on, the dearest that it can hold at arm's length, and it keeps to that one. -1 = nobody.</summary>
-    private int Wants(SpaceShip s)
-    {
-        if (Holding(s) is { } o) return o.Target;
-        if (!Data.Params.BeamSecond || TrialNoBeam[s.Side] || !BeamWorks(s) || s.Behaviour == SpaceBehaviour.Passive) return -1;
-        int on = s.Order is { Kind: SpaceOrderKind.Attack } a ? a.Target : -1;
-        bool Good(SpaceShip t) => t.Side != s.Side && !t.Gone && t.Id != on && !t.Class.Small && !TooBig(s, t) && Arm(s.Class, t.Class, Data.Params) > 0;
-        if (s.BeamTarget >= 0 && Good(_ships[s.BeamTarget])) return s.BeamTarget;
-        int best = -1;
-        foreach (var t in _ships)
-            if (Good(t) && !t.Caught && !Array.Exists(_ships, x => x.Id != s.Id && x.BeamTarget == t.Id) && Blocks(s, t.Id) == BeamBlock.None && (best < 0 || t.Class.Cost > _ships[best].Class.Cost)) best = t.Id;
-        return best;
-    }
-
-    private BeamBlock Blocks(SpaceShip s, SpaceOrder o) => Blocks(s, o.Target);
-    private BeamBlock Blocks(SpaceShip s, int target) => !BeamWorks(s) ? BeamBlock.Broken : _ships[target] is var t && t.Gone ? BeamBlock.Gone : !Seen(s.Side, t) ? BeamBlock.Unseen : !HasPower(s) ? BeamBlock.Shield : Between(s.Class, s.M, t.Class, t.M);
+    private BeamBlock Blocks(SpaceShip s, SpaceOrder o) => !BeamWorks(s) ? BeamBlock.Broken : _ships[o.Target] is var t && t.Gone ? BeamBlock.Gone : !Seen(s.Side, t) ? BeamBlock.Unseen : !HasPower(s) ? BeamBlock.Shield : Between(s.Class, s.M, t.Class, t.M);
 
     /// <summary>A held ship keeps its order, but flies nothing. rule: m7-space-battle §22.3</summary>
     private static void Catch(SpaceShip t)
@@ -138,7 +119,7 @@ public sealed partial class SpaceBattle
         var m = s.M;
         var by = _ships[s.CaughtBy];
         long wx = 0, wy = 0, dx = by.M.Xmm - m.Xmm, dy = by.M.Ymm - m.Ymm, d = SpaceMath.Length(dx, dy), drag = Data.Params.BeamDragMps * 100_000L;
-        long gap = Gap(by.Class, by.M, s.Class, m), arm = Arm(by.Class, s.Class, Data.Params);
+        long gap = Gap(by.Class, by.M, s.Class, m), arm = s.Leaving ? 0 : Arm(by.Class, s.Class, Data.Params);
         if (d > 0 && gap > (arm > 0 ? arm : Data.Params.BeamDragToM * 1000L)) { wx = dx * drag / d; wy = dy * drag / d; }
         else if (d > 0 && gap < arm - BandMm) { wx = -dx * drag / d; wy = -dy * drag / d; }
         long ax = wx - m.VX, ay = wy - m.VY, a = SpaceMath.Length(ax, ay), push = s.Class.Push;
@@ -149,7 +130,8 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>
-    /// How far off a ship holds that one, hull line to hull line, when it is one whose guns do not reach as far as the beam and its own: just out of their reach. 0 = it does not. rule: m7-space-battle §22.3
+    /// How far off a ship holds that one, hull line to hull line: just out of the reach of its guns, when the beam and the guns of the ship that holds reach further than that. 0 = it drags it in,
+    /// as it does with everybody who wants to leave. rule: m7-space-battle §22.3
     /// </summary>
     public static long Arm(SpaceClass c, SpaceClass t, SpaceParams p)
     {
@@ -187,7 +169,7 @@ public sealed partial class SpaceBattle
         var (c, p) = (s.Class, Data.Params);
         // near enough for the beam wherever on the hull of the target it ends, but no further off than its guns like it, and no nearer than it drags: the hulls count as they lie now
         long nose = c.LengthMm / 2, both = Math.Max(nose, Apart(s.M, t.M) - Gap(c, s.M, t.Class, t.M)), near = Math.Max(Math.Min(c.PressTo100(p) / 100, p.BeamReachM * 10L * HoldAtPercent + nose), p.BeamDragToM * 1000L + both);
-        if (Arm(c, t.Class, p) is > 0 and var arm) return Ranged(c, arm + both, arm + both - BandMm);
+        if (!t.Leaving && Arm(c, t.Class, p) is > 0 and var arm) return Ranged(c, arm + both, arm + both - BandMm);
         long back = Math.Min(near - BandMm, Math.Max(_apart * LeastApartPercent / 100, p.BeamDragToM * 10L * HoldBackPercent + both));
         return Ranged(c, near, back);
     }
