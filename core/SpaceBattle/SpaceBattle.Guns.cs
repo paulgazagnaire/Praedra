@@ -365,7 +365,7 @@ public sealed partial class SpaceBattle
         (ticks > 0 ? _inAir : _atOnce).Add(salvo);
         _fired = true;
         if (FirstShot[s.Side] < 0) FirstShot[s.Side] = Tick;
-        if (!Data.Weapon(b.Gun).Light) StartToWarm(s);
+        if (!Data.Weapon(b.Gun).Light && t.Squadron == null) StartToWarm(s);
         s.FiredUntil = Tick + p.RevealTicks; // rule: m7-space-battle §13.5
         NoteShot(s, t);
         var e = new TurnFired(Tick, salvo.N, s.Id, b.Gun, b.Arc, s.Class.Turrets[mount].Id, t.Id, Tick, x, y, salvo.Land, toX, toY, salvo.Shots);
@@ -538,7 +538,7 @@ public sealed partial class SpaceBattle
     /// <summary>It came out of the Deep and its shield is not warm yet. rule: m7-space-battle §12.12</summary>
     private static bool Cold(SpaceShip s) => s.WarmAt != 0;
 
-    /// <summary>A ship gets warm by fighting: with its first turn of a main gun, or the first shell that does it harm. rule: m7-space-battle §12.12</summary>
+    /// <summary>A ship gets warm by fighting: with its first turn of a main gun at a ship, or the first shell that does it harm. Not by firing at squadrons: scouts would warm up a fleet that waits. rule: m7-space-battle §12.12</summary>
     private void StartToWarm(SpaceShip s) { if (s.WarmAt < 0) s.WarmAt = Tick + Data.Params.ColdShieldTicks; }
 
     /// <summary>A shield that warms up under fire comes and goes with every shell. It counts as up, and its fall is told, from this share of the full one on. rule: m7-space-battle §12.12</summary>
