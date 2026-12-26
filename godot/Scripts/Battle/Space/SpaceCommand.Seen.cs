@@ -58,15 +58,15 @@ public partial class SpaceCommand
             var (a, b) = (those[j], those[i]); float much = was.TryGetValue(b.Id, out int lead) && lead == a.Id ? 1.5f : 1; if (_goWith.ContainsKey(a.Id) || a.Name != b.Name || Math.Abs(a.Goes.Value.Seconds - b.Goes.Value.Seconds) > SameTime * much || a.At.DistanceTo(b.At) > Together1 * much || a.On.DistanceTo(b.On) > SideBySide * Tall * much) continue; _goWith[b.Id] = a.Id; break;
         }
     }
-    string MarkWords(int ship) => (ship = MarkOf(ship)) >= 0 && _goWith.Values.Count(s => s == ship) is > 0 and int more && Goes(ship) is { } both ? $"{Counted(Enumerable.Repeat(_log.Ships[ship].Class, more + 1))}, {char.ToLowerInvariant(both.Words[0])}{both.Words[1..].Replace("eaves", "eave")}" : _log.Ships[ship].Class + (_view.Ship(ship) != null ? Goes(ship) is { } going ? $", {char.ToLowerInvariant(going.Words[0])}{going.Words[1..]}" : "" : Yours(ship) ? " lost" : " destroyed");
+    string MarkWords(int ship) => LostAt(ship) is { } mark && CameFor(mark) ? InDock(mark) ? $"The {mark.Class.Name} lies there" : $"{mark.Class.Name}, seen {Long(Math.Max(1, (_view.Tick - mark.Tick) / 10))} ago" : (ship = MarkOf(ship)) >= 0 && _goWith.Values.Count(s => s == ship) is > 0 and int more && Goes(ship) is { } both ? $"{Counted(Enumerable.Repeat(_log.Ships[ship].Class, more + 1))}, {char.ToLowerInvariant(both.Words[0])}{both.Words[1..].Replace("eaves", "eave")}" : _log.Ships[ship].Class + (_view.Ship(ship) != null ? Goes(ship) is { } going ? $", {char.ToLowerInvariant(going.Words[0])}{going.Words[1..]}" : "" : Yours(ship) ? " lost" : " destroyed");
 
     /// <summary>Every ship in sight that lies outside the picture, or under the list or the panel, and for a while every one that died there, has an arrowhead with its name at the nearest free place of the edge.</summary>
     void EdgeOf()
     {
         var stood = _edge.ToArray(); _edge.Clear(); if (Over || _page != null || Opening || _films) { _goWith.Clear(); return; } var size = GetViewportRect().Size; float k = Tall, wide = Inset * k; var frame = new Rect2(Vector2.Zero, size).Grow(-wide); var blocks = Taken().Concat(_face is { On: true } ? [_face.Box] : Array.Empty<Rect2>()).ToArray(); var taken = blocks.Select(r => r.Grow(wide * 0.8f)).ToArray(); var mid = size / 2; var f = Ui.WinFace; int letters = Mathf.RoundToInt(Letters * k); GoTogether(id => Ideal(id).At);
-        foreach (int id in _view.Ships.OrderByDescending(s => s.Side != Side && s.Leaving).Select(s => s.Id).Concat(_fell.Where(g => _clock - g.Value < FellStays && _view.Ship(g.Key) == null).Select(g => g.Key)))
+        foreach (int id in _view.Ships.OrderByDescending(s => s.Side != Side && s.Leaving).Select(s => s.Id).Concat(_view.Marks.Where(CameFor).Select(m => m.Id)).Concat(_fell.Where(g => _clock - g.Value < FellStays && _view.Ship(g.Key) == null && LostAt(g.Key) == null).Select(g => g.Key)))
         {
-            var place = _s.Ships[id].Flight.Place(_clock); var on = OnScreen(place); if (InPicture(id) || _goWith.ContainsKey(id)) continue; var (ideal, way) = Ideal(id);
+            var place = Known(id); var on = OnScreen(place); if (_view.Ship(id) == null && LostAt(id) != null ? Shown(on) : InPicture(id) || _goWith.ContainsKey(id)) continue; var (ideal, way) = Ideal(id);
             Vector2 best = ideal; float least = 1e9f; Rect2 box = default; var name = MarkWords(id); float text = SpacePane.Wide(name, letters);
             foreach (var p in Round(ideal)) { float off = p.DistanceTo(ideal); if (off >= least) continue; var b = Box(p, text); if (_nameBoxes.Any(o => o.Intersects(b))) off += 4000; if (off >= least) continue; if (taken.Any(r => r.HasPoint(p)) || blocks.Any(r => r.Intersects(b)) || _edge.Any(e => e.Box.Grow(4 * k).Intersects(b))) continue; (best, least, box) = (p, off, b); }
             if (least < 1e9f) _edge.Add((id, best, (on - best).LengthSquared() > 4 ? (on - best).Normalized() : way, box));
@@ -76,7 +76,7 @@ public partial class SpaceCommand
         // along the line from the middle of the picture to the ship, as far out as the edge
         (Vector2 At, Vector2 Way) Ideal(int id)
         {
-            var on = OnScreen(_s.Ships[id].Flight.Place(_clock)); var way = (on - mid).Normalized(); float far = Math.Min(Math.Abs(way.X) < 1e-4f ? 1e9f : (way.X > 0 ? frame.End.X - mid.X : mid.X - frame.Position.X) / Math.Abs(way.X), Math.Abs(way.Y) < 1e-4f ? 1e9f : (way.Y > 0 ? frame.End.Y - mid.Y : mid.Y - frame.Position.Y) / Math.Abs(way.Y));
+            var on = OnScreen(Known(id)); var way = (on - mid).Normalized(); float far = Math.Min(Math.Abs(way.X) < 1e-4f ? 1e9f : (way.X > 0 ? frame.End.X - mid.X : mid.X - frame.Position.X) / Math.Abs(way.X), Math.Abs(way.Y) < 1e-4f ? 1e9f : (way.Y > 0 ? frame.End.Y - mid.Y : mid.Y - frame.Position.Y) / Math.Abs(way.Y));
             return (frame.HasPoint(on) ? on : mid + way * far, way);
         }
         // the place itself, the picture's edge all round, and the edges of whatever lies in the way

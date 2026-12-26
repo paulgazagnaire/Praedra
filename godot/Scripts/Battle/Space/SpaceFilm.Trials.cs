@@ -137,7 +137,7 @@ public partial class SpaceFilm
     /// </summary>
     IEnumerable<int> Seen()
     {
-        Hit(Key.O); foreach (int i in Wait(1.5f)) yield return i; Lost(); Check("before the start the marks say what they are", _c.LostWords.Any() && _c.LostWords.All(l => l.Text.EndsWith("came out of the Deep here")), string.Join(" / ", _c.LostWords.Select(l => l.Text))); // (64-played-a-third-time, point 1)
+        Hit(Key.O); foreach (int i in Wait(1.5f)) yield return i; Lost(); Check("before the start the marks say what they are", _c.LostWords.Any() && _c.LostWords.All(l => l.Text.EndsWith("came out of the Deep here") || l.Text.EndsWith("lies here")), string.Join(" / ", _c.LostWords.Select(l => l.Text))); // (64-played-a-third-time, point 1)
         foreach (var m in View.Marks) { foreach (int i in Go(() => _c.Scene.Cam.UnprojectPosition(SpaceLog.Place(m.Motion.Xmm, m.Motion.Ymm)), 0.4f)) yield return i; foreach (int i in Wait(1.2f)) yield return i; Check("the way to a mark shows its seconds", _c.Others.Select(o => o.Text).Append(_c.Helps).Any(s => System.Text.RegularExpressions.Regex.IsMatch(s, @"\d s\b")), string.Join(" / ", _c.Others.Select(o => o.Text).Append(_c.Helps))); Lost(); }
         Hit(Key.Space); yield return 0; for (int n = 0; n < 60; n++)
         {

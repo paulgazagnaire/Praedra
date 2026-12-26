@@ -48,6 +48,13 @@ public sealed partial class SpaceCommand
     /// <summary>Who counts there: "the Ark or a Mender", and with more than two classes "one of their big ships". Small ships take no place.</summary>
     string Takers { get { var all = _log.Ships.Where(s => _view.Data[s.Class] is { Small: false } c && c.Side != Duty.Side).GroupBy(s => s.Class).OrderByDescending(g => g.First().Length).Select(g => g.Count() == 1 ? $"the {g.Key}" : $"{("AEIOU".Contains(g.Key[0]) ? "an" : "a")} {g.Key}").ToArray(); return all.Length > 2 ? $"one of {(OnGuard ? "their" : "your")} big ships" : all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " or " + all[^1]; } }
 
+    // ---------------------------------------------------------------- the dock
+
+    /// <summary>What the raiders came for, where they know it to be: until it is in sight itself this place stays marked, with its words, and with an arrow at the edge when the picture does not show it. rule: m7-space-battle §31.8, "The dock is known"</summary>
+    bool CameFor(Rules.MarkView m) => !Watching && DutyIs == Rules.SpaceTaskKind.Raid && !OnGuard && Duty.Ships.Contains(m.Id);
+    /// <summary>Nobody has seen it there yet, but that it lies there was known before the battle.</summary>
+    bool InDock(Rules.MarkView m) => CameFor(m) && m.Tick == 0;
+
     // ---------------------------------------------------------------- under the clock
 
     /// <summary>What stands under the clock. Empty when there is nothing to say any more.</summary>
