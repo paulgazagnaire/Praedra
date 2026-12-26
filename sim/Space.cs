@@ -243,6 +243,7 @@ internal static partial class SpaceCmd
         foreach (var s in b.Ships)
             Console.WriteLine($"  {s.Class.Name}: {(s.Gone ? $"{(s.Fate == ShipFate.Left ? "left" : "destroyed")} at {s.Tally.GoneAt / 10.0:F1} s" : $"hull {s.Hull / 1000} of {s.Class.HullMilli / 1000}, shield {s.Shield / 1000}")}; fired {s.Tally.Fired} shells, "
                 + $"{s.Tally.Hit} on their way to hit, {s.Tally.TakenByRock} taken by a rock, {s.Tally.Bounced} bounced off; damage {s.Tally.ShieldDone / 1000} to shields, {s.Tally.HullDone / 1000} to hulls");
+        for (int side = 0; b.Result != null && side < 2; side++) Console.WriteLine($"  what the card tells the {(side == 0 ? "Hand" : "Collective")}: {b.MistakeOf(side)?.ToString() ?? "no mistake"} / {b.GoodMoveOf(side)?.ToString() ?? "no good move"}"); // rule: m7-space-battle §15.7
         if (!b.Wrecks.IsEmpty) Console.WriteLine($"  leaves behind: {string.Join(',', b.Wrecks)}"); // rule: m7-space-battle §33.5
     }
 

@@ -138,7 +138,7 @@ public partial class SpaceScene : Node3D
             else if (kept.Place.Over != place.Over) { _last = kept = kept with { Place = place, Back = Sky(kept.Back) }; Say("sky"); }
             SpaceBackdrop.Prepared Sky(SpaceBackdrop.Prepared had) { var sky = new SpaceSky(place.Sun.Over(-place.Lies)) { Gas = place.Gas, Over = place.Over }; place.Map.Sky(sky); SpaceHome.Dress(sky, place.Over); sky.Turn(place.Lies); return SpaceBackdrop.Prepare(sky, had); }
             foreach (string c in (log != null ? log.Units.Select(s => s.Class) : First.Concat(More).Select(s => s.cls)).Concat(place.Wrecks.Select(w => w.Class))) SpaceShips.Get(c); var old = SpaceOldWrecks.Prepare(place.Wrecks); Say("ships");
-            var flights = log?.Units.Select((_, i) => new SpaceFlight(log, i)).ToArray(); if (log != null) _ = new SpaceLevels(log, flights, log.Units.Select(s => SpaceShips.Get(s.Class).Size).ToArray()); var war = log == null ? null : new SpaceWar(log, flights, log.Units.Select(s => SpaceShips.Get(s.Class)).ToArray()); Say("fight"); GD.Print(said + " ms");
+            var flights = log?.Units.Select((_, i) => new SpaceFlight(log, i)).ToArray(); if (log != null) _ = new SpaceLevels(log, flights, log.Units.Select(s => SpaceShips.Get(s.Class).Size).ToArray()); var war = log == null ? null : new SpaceWar(log, flights, log.Units.Select(s => SpaceShips.Get(s.Class)).ToArray(), kept.Bodies?.Scars); Say("fight"); GD.Print(said + " ms");
             return kept with { Place = place, Log = log, Flights = flights, War = war, Old = old };
         }
     }
@@ -176,7 +176,7 @@ public partial class SpaceScene : Node3D
             _rockRoot.AddChild(new MeshInstance3D { Mesh = SpaceRocks.Mesh(rocks[i]), Transform = SpaceRocks.Place(rocks[i]), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); // its shadows are finished
             yield return "a rock";
         }
-        if (baked.Bodies != null) { AddChild(_bodies = new SpaceBodies(baked.Bodies)); yield return "bodies"; }
+        if (baked.Bodies != null) { _stones = baked.Bodies.Scars; AddChild(_bodies = new SpaceBodies(baked.Bodies)); yield return "bodies"; }
         foreach (string piece in Remember(place.Wrecks, baked.Old)) yield return piece;
         AddChild(_firstShips = new Node3D()); AddChild(_moreShips = new Node3D());
         AddChild(_lines = new SpaceLines()); AddChild(_linesAll = new SpaceLines());
@@ -269,7 +269,7 @@ public partial class SpaceScene : Node3D
         _clouds.Set(Off((!dots, "NO_DOTS"), (!fire, "NO_FIRE_LIGHT")));
         foreach (var q in _all) { bool war = q.Flight != null; q.Hull.Shader = SpaceLook.Shader("space_hull", Off((!shade, "NO_SHADE"), (war, "WAR"))); if (war) q.Lit.Shader = SpaceLook.Shader("space_lit", "WAR"); }
         foreach (var w in _wreckage) for (int h = 0; h < 2; h++) { w.Hull[h].Shader = SpaceLook.Shader("space_hull", Off((!shade, "NO_SHADE"), (true, "WAR"), (true, "WRECK"))); w.Lit[h].Shader = SpaceLook.Shader("space_lit", "WRECK"); }
-        DressOld(shade); foreach (var ship in _all) Suit(ship.Hull, ship.Kind.Hand); foreach (var w in _wreckage) foreach (var h in w.Hull) Suit(h, w.S.Kind.Hand); foreach (var m in Grounded) Dress(m); _seen.Dresser = Dress;
+        DressOld(shade); foreach (var ship in _all) Suit(ship.Hull, ship.Kind.Hand); foreach (var w in _wreckage) foreach (var h in w.Hull) { Suit(h, w.S.Kind.Hand); if (_place.Map.Faint is var (ink, from) && ink != Vector3.Zero) { h.Put("moon_ink", ink); h.Put("moon_way", (_place.Sky * from).Normalized()); } } foreach (var m in Grounded) Dress(m); _seen.Dresser = Dress;
         // the veils lie far below: there are some even where there is no gas sheet
         var veils = _place.Gas is { } g ? g.VeilColour ?? g.Middle : Vector3.Zero; _view.Tell(_back.Mats); _view.Mat.Put("veil", new Vector4(veils.X, veils.Y, veils.Z, _place.Gas?.Veils ?? 0)); foreach (var m in _back.Mats) { m.Put("sun_dir", _place.Sun.Way); m.Put("sun_colour", _place.Sun.Colour * _place.Sun.Strength); }
         bool told = n >= 4 && (fire || gas); if (!told) { Field.Begin(); Field.End(); } // no ships, no fire: the gas is told once that nothing happens over it
