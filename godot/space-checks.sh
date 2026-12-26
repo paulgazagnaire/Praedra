@@ -23,7 +23,7 @@ for r in $(seq $runs); do
   beside "unseen-$r" unseen from=60 "seed=$r"
   beside "seen-$r" seen "seed=$r" "dice=$r"; beside "seen-$r-b" seen "setup=$fight" "seed=$r" "dice=$r"
   beside "contact-$r" contact "seeds=$((r * 2)),$((r * 2 + 1))"; beside "contact-$r-b" contact "setup=$fight" "seeds=$((r * 3)),$((r * 3 + 2))"; beside "contact-$r-c" contact setup=$(echo the-convoy among-the-dead no-cover | cut -d' ' -f$r) "seeds=$((r * 2 - 1)),$((r * 2))"
-  beside "contact-$r-d" contact own=1 setup=$(echo rose-weather among-the-dead night-shift | cut -d' ' -f$r) "seeds=$((r * 2 - 1)),$((r * 2 + 1))"; beside "close-$r-e" close own=1 setup=$(echo among-the-dead what-the-hand-left rose-weather | cut -d' ' -f$r) part=battle "seeds=$r,$r" # own=1: led from the side that the list gives, the Collective's too
+  beside "contact-$r-d" contact own=1 setup=$(echo rose-weather among-the-dead night-shift | cut -d' ' -f$r) "seeds=$((r * 2 - 1)),$((r * 2 + 1))"; beside "close-$r-e" close own=1 setup=$(echo among-the-dead what-the-hand-left rose-weather | cut -d' ' -f$r) part=battle "seeds=$((r * 2)),$((r * 2))" # own=1: led from the side that the list gives, the Collective's too; even numbers: by the script, for whoever attacks and does nothing meets nobody
   beside "open-$r" open "dice=$r" "seed=$r"; beside "open-$r-b" open "setup=$fight" "dice=$r" "seed=$r"
   beside "words-$r" words setup=the-convoy from=80 rounds=12 "seed=$r" "dice=$r"
   beside "fell-$r" fell "seed=$((r * 10 - 9))"
