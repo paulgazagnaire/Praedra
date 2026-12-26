@@ -37,7 +37,9 @@ public sealed partial class SpaceCommand
         return Jailer is { } j ? $"Destroy {Them}. {(One ? "It" : "They")} cannot leave as long as your {j.Class.Name} holds {them} here." : $"Stop {Them} before {they} {(One ? "jumps" : "jump")}.";
     }
     /// <summary>The player's ship whose field keeps them here.</summary>
-    Rules.ShipView Jailer => Watching ? null : _view.Ships.FirstOrDefault(s => s.Side == Side && s.Field is { Switch: Rules.FieldSwitch.On } or { Holds: true } && !ShotOut(s));
+    Rules.ShipView Jailer => Watching ? null : _view.Ships.FirstOrDefault(s => s.Side == Side && s.Class.HasField && !ShotOut(s) && SwitchOf(s) != Rules.FieldSwitch.Off /* by itself it holds as soon as they could jump. rule: m7-space-battle §21.2 */);
+    /// <summary>His own ship that could hold them and is told not to.</summary>
+    Rules.ShipView Opener => Watching || Jailer != null ? null : _view.Ships.FirstOrDefault(s => s.Side == Side && s.Class.HasField && !ShotOut(s));
 
     string RaidAim() => Watching ? $"{Listed(Duty.Ships)}: one Admiral raids, one guards {(One ? "it" : "them")}." : OnGuard ? $"Keep {Them} alive. If {(One ? "it burns" : "they burn")}, let fewer than {Share} of them get home." : $"Burn {Them}, then get home with at least {Share} of your fleet.";
     string Share => Duty.Home == 50 ? "half" : $"{Duty.Home}%";
@@ -55,7 +57,7 @@ public sealed partial class SpaceCommand
     {
         bool own = OnGuard || Watching; float left = Duty.Ready * SpaceLog.Tenth - _clock; string who = IsConvoy ? own ? "The convoy" : "Their convoy" : OnGuard ? $"Your {_log.Ships[Duty.Ships[0]].Class}" : Listed(Duty.Ships);
         if (!own && Jailer is { } j) return ($"Your {j.Class.Name} holds {(IsConvoy ? "their convoy" : Them)} here", Bright); if (OnGuard && _view.Trapped != null) return ("", Bright); // the line above says who keeps him here
-        if (left > 0) return ($"{who} can jump in {Clocked(left)}", Bright); if (!own || Watching) return (left > -6 || !IsConvoy ? $"{who} can jump now" : "", own ? Amber : Ui.Enemy);
+        if (!own && Opener is { } shut) return ($"{who} can jump {(left > 0 ? $"in {Clocked(left)}" : "now")}: your {shut.Class.Name}'s field is off", left > 0 ? Amber : Ui.Enemy); if (left > 0) return ($"{who} can jump in {Clocked(left)}", Bright); if (!own || Watching) return (left > -6 || !IsConvoy ? $"{who} can jump now" : "", own ? Amber : Ui.Enemy);
         return (Duty.Ships.Any(i => _view.Ship(i) != null && !Retreats(i)) ? $"{who} can jump now: send it off" : "", Amber);
     }
 

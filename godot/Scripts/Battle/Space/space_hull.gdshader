@@ -62,6 +62,7 @@ uniform float cut_aside = 0.0;
 uniform float half_side = 1.0;          // +1 keeps the stern (starboard), -1 the bow (port)
 uniform float glow_edge = 1.0;          // the torn edge still glows
 uniform float cut_deep = 0.0;           // how deep the break is torn (units, SpaceStump.Deep): big hulls break in teeth, not in a wave; 0: a small ship
+uniform float wreck_sky = 1.0;          // how much more of the light of sky and ground a cold wreck takes than its ship did
 uniform vec3 moon_ink = vec3(0.0);     // a weak light on the side the sun does not reach, most of it along the edges, and where it comes from (as on built things, space_built)
 uniform vec3 moon_way = vec3(0.0, -1.0, 0.0);
 uniform float bare = 0.0;               // 1: the break is cold; where plates tore, their bare metal shows pale against the black inside
@@ -259,6 +260,7 @@ void fragment() {
 	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * (1.0 - 0.85 * inside) * open.y * open.y * mix(1.0, 0.5 + 0.5 * open.x, smoothstep(0.3, 0.8, n.y)); // on a deck in shadow the ship itself hides a good part of the bright gas
 #if defined(WAR) && defined(WRECK)
 	v_shade *= 1.0 - 0.18 * dull; // the sun still falls on it: about half as bright as a ship that lives
+	v_sky *= mix(1.0, wreck_sky, cold); // and what the sun does not reach is grey, not black
 #endif
 	vec3 to = engine_at - p; float far = length(to);
 	v_sky += engine_light * (engines_on * pow(clamp(1.0 - far / engine_reach, 0.0, 1.0), 1.7) * max(dot(n, to / far), 0.0) * (1.0 - 0.7 * inside) * (1.0 - smoothstep(0.1, 0.8, n.y))); // the roof hardly sees it

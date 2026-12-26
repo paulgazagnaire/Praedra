@@ -114,6 +114,9 @@ public sealed record SpaceView(int Tick, int? Side, SpaceData Data, SpaceScene S
     public ImmutableArray<FighterView> Fighters { get; init; } = ImmutableArray<FighterView>.Empty;
     /// <summary>An enemy field keeps this side in the battle; null = none does. rule: m7-space-battle §21.3</summary>
     public Trap? Trapped { get; init; }
+    /// <summary>The tick in which a field lets this side go, and the tick in which this side's own field lets the enemy go, when nobody hits one of them until then; -1 = no such thing is near. Told 30 s before. rule: m7-space-battle §21.8</summary>
+    public int FreeAt { get; init; } = -1;
+    public int LetsGoAt { get; init; } = -1;
     /// <summary>So many of the ships that the battle is about are still on the field; -1 without a task. Both sides know it. rule: m7-space-battle §31.7</summary>
     public int TaskLeft { get; init; } = -1;
     /// <summary>The ship that has stood longest at the place that the battle is about, and since how many ticks; (-1, 0) = nobody stands there. Both sides know it. rule: m7-space-battle §31.9</summary>
@@ -153,7 +156,7 @@ public sealed partial class SpaceBattle
         {
             Reserve = side is int mine ? Reserve(mine).Select(s => s.Id).ToImmutableArray() : ImmutableArray<int>.Empty, NextAt = side is int me && _due[me].Count > 0 && !GaveUp(me) ? _due[me][0] : -1, Shut = Shut,
             KnownGone = side is int told ? _ships.Where(s => s.Side != told && (s.GoneFor & Bit(told)) != 0).Select(s => s.Id).ToImmutableArray() : ImmutableArray<int>.Empty,
-            Helpless = Helpless, TaskLeft = Scene.Task is { Kind: not SpaceTaskKind.Hold } about ? about.Count(_ships).There : -1, TaskHeld = LongestThere, TaskStops = GuardStops, AdmiralPercent = side is int led ? AdmiralPercent(led) : 0, Front = Front, Trapped = side is int kept ? TrapOf(kept) : null, Contacts = side is int far ? ContactsOf(far) : ImmutableArray<Contact>.Empty,
+            Helpless = Helpless, TaskLeft = Scene.Task is { Kind: not SpaceTaskKind.Hold } about ? about.Count(_ships).There : -1, TaskHeld = LongestThere, TaskStops = GuardStops, AdmiralPercent = side is int led ? AdmiralPercent(led) : 0, Front = Front, FreeAt = side is int runs ? LetsGoAt(runs) : -1, LetsGoAt = side is int hunts ? LetsGoAt(1 - hunts) : -1, Trapped = side is int kept ? TrapOf(kept) : null, Contacts = side is int far ? ContactsOf(far) : ImmutableArray<Contact>.Empty,
             Fighters = _fighters.Where(f => side is int k ? Seen(k, f) : !f.Gone).Select(f => FighterOf(f, side == null || f.Side == side)).ToImmutableArray(),
         };
     }

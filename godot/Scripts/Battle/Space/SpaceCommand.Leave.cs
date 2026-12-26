@@ -71,10 +71,12 @@ public partial class SpaceCommand
 
     /// <summary>The class of our ship whose field lies over that enemy: the nearest one with its field up.</summary>
     string FieldOver(Rules.ShipView foe) => _view.Ships.Where(o => o.Side == Side && o.Field is { Power: > 0 }).OrderBy(o => Apart(o, foe)).Select(o => o.Class.Name).FirstOrDefault(); static float Apart(Rules.ShipView a, Rules.ShipView b) => Place(a.Motion).DistanceTo(Place(b.Motion));
+    /// <summary>The seconds until that tick, as the player counts them.</summary>
+    int Until(int tick) => Math.Max(1, (tick - _view.Tick + 9) / 10);
     Going? Goes(int ship)
     {
         if (_view.Ship(ship) is not { } s) return null; if (s.Side == Side) { if (!Retreats(ship)) return Reached(s); } else if (!s.Leaving) return null;
-        if (KeptHere(s)) return new Going(float.NaN, false, true, Held: s.Side == Side ? "Held, cannot jump" : s.HeldBy is int by ? $"Held by your {_log.Ships[by].Class}" : FieldOver(s) is { } over ? $"Pinned by your {over}" : "Pinned: it cannot jump");
+        if (KeptHere(s)) return new Going(float.NaN, false, true, Held: s.Side == Side ? s.HeldBy == null && _view.FreeAt >= 0 ? $"Held, free in {Until(_view.FreeAt)} s" : "Held, cannot jump" : s.HeldBy == null && _view.LetsGoAt >= 0 ? $"Your field lets it go in {Until(_view.LetsGoAt)} s" : s.HeldBy is int by ? $"Held by your {_log.Ships[by].Class}" : FieldOver(s) is { } over ? $"Pinned by your {over}" : "Pinned: it cannot jump");
         int at = !_newest.ContainsKey(ship) ? s.LeavesAt : _held.TryGetValue(ship, out var w) ? w.LeavesAt : -1; if (at >= 0) { float left = Math.Max(0, at * SpaceLog.Tenth - _clock); return new Going(left, left <= CountsFor, true); }
         return new Going(s.Side == Side ? float.NaN : Measured(s), false, false);
     }
