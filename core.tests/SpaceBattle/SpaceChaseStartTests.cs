@@ -90,6 +90,19 @@ public class SpaceChaseStartTests(ITestOutputHelper output)
         Assert.True(Enumerable.Range(1, 12).Select(n => Of((ulong)n).Ships[1].Heading / (30 * SpaceMath.Degree)).Distinct().Count() > 4, "they always fly the same way");
     }
 
+    // m7-pursuit C7: another start of a chase is a chase as well: behind them, as far away as before, their drives hot
+    [Fact]
+    public void AnotherStartIsStillAChase()
+    {
+        var scene = SpaceScene.InChase(SpaceGround.Load(Design, "ice"), SpaceFleet.Of("Mandate"), SpaceFleet.Of("Rake"), 0, 3_000_000, 1, Real) with { HotSide = 1 };
+        foreach (ulong n in new ulong[] { 1, 2, 3 })
+        {
+            var again = scene.Start(n, Real);
+            Assert.Equal(1, again.HotSide);
+            Assert.InRange(SpaceMath.Length(again.Ships[1].X - again.Ships[0].X, again.Ships[1].Y - again.Ships[0].Y), 2_000_000, 4_000_000);
+        }
+    }
+
     // m7-pursuit C8: who can get away runs at once, the slowest turns round for the others; where nobody is faster than the hunters, or the hunted are the stronger ones, nobody runs
     [Theory]
     [InlineData("Mandate*2+Warrant", "Grudge+Dodger*2", "Grudge")]
@@ -132,7 +145,7 @@ public class SpaceChaseStartTests(ITestOutputHelper output)
     [Fact]
     public void NobodyInSightMeansGo()
     {
-        var quiet = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { QuietEnds = false }); // it holds its fire whatever hits it
+        var quiet = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { QuietEnds = false, HelplessTicks = 0 }); // it holds its fire whatever hits it, and the battle goes on whatever is left of it
         var b = SB.Create(SpaceScene.InChase(SpaceGround.Load(Design, "night"), SpaceFleet.Parse("Decree"), SpaceFleet.Parse("Rake*3"), 0, 2_600_000, 1, quiet) with { HotSide = 1 }, quiet, 1, false, true);
         var flees = new HuntedEnemy(1, new SimpleEnemy(1));
         var decree = b.Ships.Single(s => s.Side == 0);

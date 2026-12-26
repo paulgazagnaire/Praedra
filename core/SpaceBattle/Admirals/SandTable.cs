@@ -60,6 +60,7 @@ internal sealed class SandTable
     public SandTable(SpaceData data, SpaceScene scene)
     {
         _data = data;
+        _passDm = data.Params.PassM is >= 0 and var m ? Math.Min(m * 10, ClearDm) : ClearDm;
         _radius = (int)(scene.RadiusMm / 100);
         _rocks = scene.RockCircles.Where(c => c.R >= 100_000).Select(c => ((int)(c.X / 100), (int)(c.Y / 100), (int)(c.R / 100))).ToArray();
         _cell = 2 * _radius / Cells + 1;
@@ -449,7 +450,7 @@ internal sealed class SandTable
         else { nose = (nose + Quarter * 5 / 3) & (Parts - 1); Ahead(p.H, top, out wx, out wy); }
     }
 
-    /// <summary>Two ships never come nearer to each other than the clear space: both give way, a small one all of it.</summary>
+    /// <summary>Two enemies never come nearer to each other than the clear space, two friends only as near as they may pass: both give way, a small one all of it. rule: m7-space-battle §6.1, §30.4</summary>
     private void Apart()
     {
         for (int i = 0; i < _n; i++)
@@ -459,12 +460,13 @@ internal sealed class SandTable
             for (int j = i + 1; j < _n; j++)
             {
                 ref var q = ref _now[j];
+                int clear = p.Side == q.Side ? _passDm : ClearDm;
                 int dx = q.X - p.X, dy = q.Y - p.Y;
-                if (q.Gone || Math.Abs(dx) >= ClearDm || Math.Abs(dy) >= ClearDm) continue;
+                if (q.Gone || Math.Abs(dx) >= clear || Math.Abs(dy) >= clear) continue;
                 int d = Far(dx, dy);
-                if (d >= ClearDm) continue;
+                if (d >= clear) continue;
                 if (d == 0) { dx = 1; d = 1; }
-                int over = ClearDm - d, first = _kinds[p.Kind].Small == _kinds[q.Kind].Small ? over / 2 : _kinds[p.Kind].Small ? over : 0;
+                int over = clear - d, first = _kinds[p.Kind].Small == _kinds[q.Kind].Small ? over / 2 : _kinds[p.Kind].Small ? over : 0;
                 p.X -= dx * first / d; p.Y -= dy * first / d;
                 q.X += dx * (over - first) / d; q.Y += dy * (over - first) / d;
             }
@@ -472,6 +474,7 @@ internal sealed class SandTable
     }
 
     private const int ClearDm = 10_000;
+    private readonly int _passDm;                 // between friends
     private const int LookSpareDm = 15_000;        // two ships come so much nearer to each other between two looks, their lengths counted
 
     private void FireAll()

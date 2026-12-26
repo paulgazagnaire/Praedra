@@ -11,15 +11,16 @@ public class SpaceLongShipTests
 {
     private static readonly SpaceData Data = SpaceSpecials.With();
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
-    private static long Least(SB b, int i, int j) => Math.Max(1000 * M, (b.Ships[i].Class.LengthMm + b.Ships[j].Class.LengthMm) / 2);
-    /// <summary>Nobody inside anybody: neither the space the two keep, nor a hull that touches a hull.</summary>
+    /// <summary>Friends pass over and under one another, and where both lie their hulls lie side by side; enemies always keep the clear space.</summary>
+    private static bool Apart(SpaceShip a, SpaceShip b) => Away(a.Motion, b.Motion) >= Room(a, b) - 1 && !(a.Side == b.Side && a.CurrentOrder is { Points.IsDefaultOrEmpty: false } && Lies(a) && Lies(b) && Air(a, b) < 0);
+    /// <summary>Nobody nearer to anybody than the space the two keep.</summary>
     private static void NobodyInside(SB b)
     {
         for (int i = 0; i < b.Ships.Count; i++) for (int j = 0; j < i; j++)
-            if (!b.Ships[i].Gone && !b.Ships[j].Gone) Assert.True(Away(b.Ships[i].Motion, b.Ships[j].Motion) >= Least(b, i, j) - 1, $"{b.Tick}: {i} and {j} are {Away(b.Ships[i].Motion, b.Ships[j].Motion) / M} m apart");
+            if (!b.Ships[i].Gone && !b.Ships[j].Gone) Assert.True(Apart(b.Ships[i], b.Ships[j]), $"{b.Tick}: {i} and {j} are {Away(b.Ships[i].Motion, b.Ships[j].Motion) / M} m apart, their hulls {Air(b.Ships[i], b.Ships[j]) / M} m");
     }
 
-    // m7-space-battle T253: whole battles with an Edict, a Barricade and an Ark, led by the simple enemy on both sides: at no moment is a ship nearer to another one than half of both lengths, and the battle ends
+    // m7-space-battle T253: whole battles with an Edict, a Barricade and an Ark, led by the simple enemy on both sides: at no moment is a ship nearer to an enemy than half of both lengths, nor does the hull of a ship at its place lie over a friend's, and the battle ends
     [Theory]
     [InlineData("Edict,Mandate,Writ", "Barricade,Rake,Wasp,Wasp", 1)]
     [InlineData("Mandate,Mandate,Writ,Writ", "Barricade,Ark,Wasp", 2)]
@@ -38,9 +39,9 @@ public class SpaceLongShipTests
         Assert.NotNull(b.Result);
     }
 
-    // m7-space-battle T254: an Edict lies across the way: a Mandate flies round it and gets there; a Writ that escorts it keeps a place outside its hull, and does not lie still for want of one
+    // m7-space-battle T254: an Edict lies across the way: a Mandate passes over it and gets there; a Writ that escorts it keeps a place outside its hull, and does not lie still for want of one
     [Fact]
-    public void RoundAnEdict()
+    public void PastAnEdict()
     {
         var b = Fight(SpaceSpecials.With(p => p with { Guns = false, Fog = false }), 1, Empty, At("Edict", 0, 0, 90), At("Mandate", 200, -5500, 0), At("Writ", -3000, -3000, 0));
         b.Submit(SpaceOrder.Stop(0));
