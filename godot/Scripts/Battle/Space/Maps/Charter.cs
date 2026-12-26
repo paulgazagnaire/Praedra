@@ -21,10 +21,11 @@ public sealed class Charter : SpaceMap
 
     // kilometres in the shader, metres here
     const float Radius = 140000, High = 60000, Reach = 130; static readonly Vector3 World = new Vector3(0.13f, -1, -0.045f).Normalized() * (Radius + High); static readonly Vector2 Heart = new(-17, -34);
-    ImageTexture _world, _frost;
+    const float Dust = 1; // how thick the dust lies over it
+    ImageTexture _world, _frost, _streams;
     public override void Sky(SpaceSky sky)
     {
-        var (far, seen) = SpaceSky.Plain(new Vector3(0.010f, 0.014f, 0.022f), new Vector3(0.017f, 0.014f, 0.011f), 41); sky.Far = d => { var (light, dark, _) = Galaxy(d); return far(d) * (1 - dark) + light; }; sky.StarsSeen = d => { var (_, dark, body) = Galaxy(d); return (0.13f * seen(d) + 0.87f * body) * (1 - 0.95f * dark); }; sky.Stars = new StarsLook { Band = 0 }; _world ??= CharterCity.World(2048, Reach, Heart); _frost ??= CharterCity.Frost(1024);
+        var (far, seen) = SpaceSky.Plain(new Vector3(0.010f, 0.014f, 0.022f), new Vector3(0.017f, 0.014f, 0.011f), 41); sky.Far = d => { var (light, dark, _) = Galaxy(d); return far(d) * (1 - dark) + light; }; sky.StarsSeen = d => { var (_, dark, body) = Galaxy(d); return (0.13f * seen(d) + 0.87f * body) * (1 - 0.95f * dark); }; sky.Stars = new StarsLook { Band = 0 }; _world ??= CharterCity.World(2048, Reach, Heart); _frost ??= CharterCity.Frost(1024); var from = SpaceWorld.Way(Sun.From, 0); _streams ??= CharterDust.Streams(1024, new Vector2(from.X, from.Z));
     }
 
     static readonly Vector3 Pole = new Vector3(-0.06f, 1, 0.09f).Normalized(), Bulge = new Vector3(-0.42f, -0.66f, -0.62f).Normalized(); // the way round which the galaxy lies, and the way to its middle: from the player's side to the upper left, over the edge of the world
@@ -79,8 +80,12 @@ public sealed class Charter : SpaceMap
         void Row(SpaceForm form, Transform3D[] at) { var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = form.Mesh, InstanceCount = at.Length }; for (int q = 0; q < at.Length; q++) mm.SetInstanceTransform(q, at[q]); Far(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = Hull("Maps/charter_hull", -83) }); }
         // houses and docks where it is near enough to see them, all along it the heads of the lifts that hold it
         const float Piece = 1640 * RingThin / RingHigh, Head = 0.105f; for (int w = 0; w < 3; w++) Row(Shapes.Value[3 + w], [.. Enumerable.Range(-24, 48).Where(q => (q + 24) % 3 == w).Select(q => OnRing((q + 0.5f) * Piece, RingThin, seen.Sky))]); var heads = Enumerable.Range(-12, 25).Select(q => OnRing(q * Head, RingThin, seen.Sky)).ToArray(); Row(Shapes.Value[9], heads);
-        var ropes = new List<ShaderMaterial>(); int i = 0; foreach (var (e, n, _) in Lifts) { var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/charter_cable"), RenderPriority = -80 }); m.Put("seed", 0.31f * i++); ropes.Add(m); var top = new Vector3(e * P, -700, -n * P); Far(new MeshInstance3D { Mesh = Cable(top, world + (top - world).Normalized() * Radius), MaterialOverride = m }); }
+        var ropes = new List<ShaderMaterial>(); int i = 0; foreach (var (e, n, _) in Lifts) { var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/charter_cable"), RenderPriority = -77 }); m.Put("seed", 0.31f * i++); m.Put("lost", 15000f); ropes.Add(m); var top = new Vector3(e * P, -700, -n * P); Far(new MeshInstance3D { Mesh = Cable(top, world + (top - world).Normalized() * Radius), MaterialOverride = m }); }
         foreach (var h in heads) { var m = Hull("Maps/charter_cable", -85); m.Put("seed", 0.31f * i++); m.Put("hidden", 1f); ropes.Add(m); Far(new MeshInstance3D { Mesh = Cable(h.Origin, world + (h.Origin - world).Normalized() * Radius), MaterialOverride = m }); }
+        // dust between the ships and all that: the lowest layer is painted over the city itself, the other two lie over city and ring
+        var dust = Hull("Maps/charter_dust", -79); dust.Put("grain", SpaceLook.Noise); dust.Put("ring_high", RingHigh / 1000); dust.Put("much", Dust); city.Put("much", Dust); dust.Put("streams", _streams); city.Put("streams", _streams); foreach (string k in new[] { "pole", "map_x", "map_y" }) dust.Put(k, city.GetShaderParameter(k).AsVector3()); Far(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = dust });
+        // and grains one flies past, over the ships, under them and far below: gold and sand
+        SpaceBuilt.Motes(root, seen, 900, 9, new Vector3(0.52f, 0.41f, 0.23f), new Vector3(9, 2, -3), (-450, 380), (2.2f, 8)); SpaceBuilt.Motes(root, seen, 700, 10, new Vector3(0.36f, 0.27f, 0.16f), new Vector3(14, 2, -5), (-3600, -700), (4, 16));
         // the masts on the beacon rocks, the dock in one of them, the guns on another
         float S = seen.Wide ? WideSizes : 1; var skin = seen.Dress(Steel.Material()); MeshInstance3D Add(SpaceForm form, Transform3D at, bool shadow) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = skin, CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off }; root.AddChild(n); SpaceGlow.Lamps(n, seen, SpaceGlow.In(form), 1.5f); return n; }
 foreach (var b in Solid().Where(b => b.Stuff == BodyStuff.Stone && b.Kind == "medium"))

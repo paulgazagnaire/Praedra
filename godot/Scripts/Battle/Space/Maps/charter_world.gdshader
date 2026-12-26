@@ -3,6 +3,7 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/world_common.gdshaderinc"
+#include "res://Scripts/Battle/Space/Maps/charter_dust.gdshaderinc"
 uniform sampler2D world_map : repeat_disable, filter_linear_mipmap;  // CharterCity.World: r avenues, g how much light the district burns, b basins, alpha gold (0) to white (1)
 uniform sampler2D frost_map : repeat_enable, filter_linear_mipmap;   // CharterCity.Frost: r streets, g lanes, b single lamps, alpha roofs
 uniform float reach = 130.0;
@@ -12,6 +13,8 @@ uniform float ring_high = 155.0;
 uniform float ring_half = 1.2;
 uniform float field_half = 7.5;  // kilometres from the middle of the battle to its edge
 const float BRIGHTEST = 0.020;  // the glow of the streets under the fight gets no lighter than this: far less than a hull's grey
+const float LAMPS = 0.42;        // the city is no rival of the battle over it: less than half of its light
+const float DUST = 7.0;          // how high over the roofs the lowest dust lies, kilometres
 const float AVENUE = 0.15, BLOCK = 0.27, LAMP = 0.040;  // under the fight, kilometres: from lamp to lamp on an avenue and between them, and how large a lamp is
 uniform vec3 gold = vec3(1.0, 0.83, 0.57);
 uniform vec3 white_light = vec3(1.0, 0.925, 0.77);  // the richest districts: a paler gold, never blue
@@ -44,8 +47,8 @@ void fragment() {
 		// its light: frost that grows inwards from the avenues
 		vec3 ink = mix(gold, white_light, clamp(w.a + 0.25 * (k.b - 0.3), 0.0, 1.0)) * vec3(1.0, 0.93, 0.79);
 		float fine_ = 0.80 * k.r + 0.55 * k.g + 1.5 * k.b + 0.45 * k2.r + 0.5 * k2.b, light = 1.10 * w.r * (0.22 + w.r) + burn * burn * (0.03 + 1.75 * fine_ * fine_) + 0.05 * k.b;
-		light *= 1.0 - basin; light = max(light, 0.55 * w.r * basin); light += shore * (0.05 + 0.9 * k.b) * (0.3 + 0.7 * w.g);
-		c += mix(vec3(0.60, 0.72, 1.0) * dot(ink, vec3(0.33)), ink, smoothstep(0.02, 0.22, light)) * light * night * 1.65;
+		light *= 1.0 - basin; light = max(light, 0.55 * w.r * basin); light += shore * (0.05 + 0.9 * k.b) * (0.3 + 0.7 * w.g); light /= 1.0 + 1.1 * light; // no star of streets outshines a ship
+		c += mix(vec3(0.60, 0.72, 1.0) * dot(ink, vec3(0.33)), ink, smoothstep(0.02, 0.22, light)) * light * night * 1.65 * LAMPS;
 		// thin cloud, lit from below by the lamps and at the edge by the day
 		vec2 blow = vec2(drift * 0.0030, drift * 0.0010); vec4 m = texture(gas_map, p * 0.017 + blow * 0.017 + 0.21), m2 = texture(gas_map, p * 0.047 + blow * 0.05 + m.yx * 0.10), f = texture(grain, p * 0.085 + m.xy * 0.13);
 		float thick = 0.55 * m.x + 0.29 * m2.x + 0.16 * f.r, cover = smoothstep(0.575, 0.74, thick), wide = textureLod(world_map, p / reach * 0.5 + 0.5, 4.5).g, dark = textureLod(world_map, p / reach * 0.5 + 0.5, 4.5).b;
@@ -62,7 +65,11 @@ void fragment() {
 				vec2 off = per * (p - (cell + 0.5 + 0.5 * (h.xy - 0.5)) * block);
 				lamps += smoothstep(0.0, 0.10, many * (1.0 - basin) - h.z) * (0.08 + 0.26 * h.x + 1.1 * pow(h.y, 10.0)) * exp(-dot(off, off) / (wide * wide));
 			}
-			c += fight * night * (1.0 - 0.8 * cover) * smoothstep(0.10, 0.30, slant) * lamps * ink;
+			c += fight * night * (1.0 - 0.8 * cover) * smoothstep(0.10, 0.30, slant) * lamps * ink * LAMPS;
+		}
+		if (near2 < radius * radius) { // the lowest of the three layers of dust, behind the ring; the day at the edge of the world lights it
+			vec2 q = in_wind(on_map((eye + d * (along - sqrt((radius + DUST) * (radius + DUST) - near2)) - middle) / (radius + DUST))); vec4 low = dust(texture(streams, q / DUST_REACH * 0.5 + 0.5).rg, 0.85, 0.50, texture(grain, q * 0.080).g);
+			c = c * (1.0 - low.a) + low.rgb * (1.0 + 0.8 * smoothstep(-0.20, 0.35, nl));
 		}
 		float air = 1.0 - exp(-0.060 / slant); c = mix(c, vec3(0.010, 0.015, 0.024) + vec3(0.012, 0.013, 0.014) * night + vec3(0.46, 0.50, 0.56) * smoothstep(-0.20, 0.45, nl) * 1.1, air);
 		ALBEDO = world_out(mix(halo, c, disc), FRAGCOORD.xy); ALPHA = 1.0;
