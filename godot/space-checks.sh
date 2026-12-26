@@ -32,16 +32,17 @@ for r in $(seq $runs); do
   beside "behind-$r-a" behind part=panel setup=what-the-hand-left "dice=$r"; beside "behind-$r-b" behind part=ride setup=two-lamps from=100 "dice=$r"; beside "behind-$r-c" behind part=rest setup=what-the-hand-left "dice=$r"
   beside "along-$r-a" along first=$((r * 4 - 4)) last=$((r * 4 - 2)); beside "along-$r-b" along first=$((r * 4 - 2)) last=$((r * 4)) hand=1
   beside "director-$r" director setup=$(echo what-the-hand-left no-cover night-shift | cut -d' ' -f$r) from=40 "dice=$r"
-  beside "beside-$r-a" beside part=click setup=the-convoy "dice=$r"; beside "beside-$r-b" beside part=strike setup=the-convoy from=80 "dice=$r"; beside "beside-$r-c" beside part=still setup=what-the-hand-left from=$((r * 20 + 130)) "dice=$r"
+  beside "beside-$r-a" beside part=click setup=the-convoy "dice=$r"; beside "beside-$r-b" beside part=strike setup=the-convoy from=80 "dice=$r"; beside "beside-$r-c" beside part=still setup=what-the-hand-left from=$((r * 10 + 50)) "dice=$r"
   beside "shut-$r" shut setup=burn-the-books "seed=$r"; beside "shut-$r-b" shut setup=thunderheads free=1 "seed=$r"
   beside "kept-$r" kept "seed=$r"
   beside "speaks-$r" speaks "place=$(echo belt rings ice | cut -d' ' -f$r)" "seed=$r"
+  beside "taken-$r" taken "seed=$r"
   beside "hunt-$r" hunt setup=no-cover part=lost "seeds=$r"; beside "hunt-$r-b" hunt setup=no-cover part=back "seeds=$r"; beside "hunt-$r-c" hunt setup=the-convoy part=start "seeds=$r"
   beside "late-$r" leave part=late led=1 setup=$(echo among-the-dead rose-weather among-the-dead | cut -d' ' -f$r) from=$((r == 2 ? 170 : 110)) times=30 "dice=$r"; beside "title-$r" leave part=title setup=$(echo what-the-hand-left two-lamps thunderheads | cut -d' ' -f$r)
   beside "sound-$r" sound setup=what-the-hand-left led=1 from=$((r * 30 + 90)) for=20 fps=60 "seed=$r"
   beside "quick-$r" quick "seed=$r" "dice=$r"
   beside "faces-$r" faces setup=what-the-hand-left "seeds=$r,$r"
-  beside "wing-$r" wing from=94 "dice=$r"
+  beside "wing-$r" wing from=60 "dice=$r"
   beside "close-$r-a" close "setup=$fight" part=battle "seeds=$((r * 2 - 1)),$((r * 2))"; beside "close-$r-b" close "setup=$fight" part=hand "dice=$r"; beside "close-$r-c" close "setup=$fight" part=kill "seed=$((r * 20 - 19))"; beside "close-$r-d" close "setup=$fight" part=apart "seed=$r"
 done
 # the six stills of the order view, to be looked at: before the first contact and in the middle of the fight, 2, 10 and 15 km across

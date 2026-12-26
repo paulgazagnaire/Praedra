@@ -1066,10 +1066,11 @@ internal sealed partial class Planner
         return tie ? calmer : cost < b.Cost;
     }
 
-    /// <summary>How long the ship of the last trial flight hardly moves on its way, in ticks. rule: m7-space-battle §7.10</summary>
-    private int Stands(SpaceClass c)
+    /// <summary>How long the ship of the last trial flight hardly moves on its way, in ticks, and while it waits before it sets out. rule: m7-space-battle §7.10, §10.12</summary>
+    private int Stands(SpaceClass c, Frame[]? waits = null)
     {
         int n = 0;
+        foreach (var f in waits ?? Array.Empty<Frame>()) if (f.M.Speed * 20 < c.TopSpeed) n++;
         for (int k = 0; k < _frames.Count; k++) if (_frames[k].M.Speed * 20 < c.TopSpeed) n++;
         return n;
     }
@@ -1157,7 +1158,7 @@ internal sealed partial class Planner
         int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c) / StandPart);
         if (!Better(s, cost, burns, slowest, way) || GoesInside(s, before?.F) || ForLittle(s, before?.F, style.Astern, true)) return true;
         if (q.TurnsAtMost > 0 && s.Target != null && TurnTicks(c, q.From, (before?.F ?? Enumerable.Empty<Frame>()).Concat(_frames)) > q.TurnsAtMost) return true;
-        if (q.TurnsAtMost > 0 && s.Target != null && Stands(c) > LongStandTicks) return true;
+        if (q.TurnsAtMost > 0 && s.Target != null && Stands(c, style.TurnsTo == null ? before?.F : null) > LongStandTicks) return true;
         var frames = new Frame[lead + _frames.Count];
         var lights = new Burners[frames.Length];
         if (before is { } bf) { bf.F.CopyTo(frames, 0); bf.B.CopyTo(lights, 0); }

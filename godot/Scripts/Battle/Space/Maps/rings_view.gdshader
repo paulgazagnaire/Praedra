@@ -33,6 +33,8 @@ vec2 stones(vec2 at, float size, float much, vec2 sunny) {
 	return vec2(step(1.0 - clamp(much, 0.0, 0.85), dice(c + 91.0)) * smoothstep(r, r * 0.72, length(f)), (0.30 + 0.45 * b) * clamp(0.55 + 0.95 * dot(e / r, sunny), 0.12, 1.4) + 1.5 * step(0.985, b));
 }
 
+float tuft(float v) { float c = floor(v), f = v - c; return mix(dice(vec2(c, 7.0)), dice(vec2(c + 1.0, 7.0)), f * f * (3.0 - 2.0 * f)); }
+
 void fragment() {
 	const float KM = 0.045; vec2 at_dot = FRAGCOORD.xy; bool sunny_one = at_dot.x > half_wide; if (sunny_one) at_dot.x -= half_wide;
 	vec3 from = eye * KM, d = normalize(ray_0 + ray_x * at_dot.x + ray_y * at_dot.y), to = -normalize(giant), n = normalize(cross(along, to)); if (n.y < 0.0) n = -n;
@@ -41,7 +43,7 @@ void fragment() {
 	float away = dot(vec3(moon.x, 0.0, moon.z), along) - s; // behind the moon, or before it: it overtakes what lies outside, what lies inside overtakes it, and so its waves run both ways, over the field from whichever side it is seen
 	float at = away / 1.15 + 0.35 * sin(away * 1.9), crest = floor(at), high = mix(0.35, 1.35, mix(dice(vec2(crest, 3.0)), dice(vec2(crest + 1.0, 3.0)), smoothstep(0.0, 1.0, at - crest)));
 	float wave = 0.27 * high * exp(-pow(away / 3.6, 2.0)) * sin(at * 6.2832) * smoothstep(0.6, 1.9, abs(away)); // strong next to the moon, gone after a few kilometres, no crest like the other
-	float shore = abs(r - gap + wave * sign(r - gap)) - gap_half, open = smoothstep(-0.012, 0.03 + fwidth(r), shore);
+	float shore = abs(r - gap + wave * sign(r - gap)) - gap_half + 0.10 * (texture(gas_map, vec2(s / 3.1, r / 0.37)).x - 0.5) + 0.05 * (texture(gas_map, vec2(s / 0.9 + 0.3, r / 0.13)).y - 0.5), open = smoothstep(-0.012, 0.03 + fwidth(r), shore);
 	vec2 dx = vec2(dFdx(r), 0.0) / (bands_from.y - bands_from.x), dy = vec2(dFdy(r), 0.0) / (bands_from.y - bands_from.x);
 	vec4 b = textureGrad(bands, vec2((r + wave * smoothstep(2.4, 0.4, abs(shore)) - bands_from.x) / (bands_from.y - bands_from.x), 0.5), dx, dy);
 	float run = s + drift * 0.006; // everything goes the same way round
@@ -63,7 +65,10 @@ void fragment() {
 		vec3 over_it = from + d * t0; vec2 here = over_it.xz / KM; road = field_dent(here);
 		if (road.r + road.g + road.b > 0.0) {
 			float s0 = dot(over_it, along), r0 = dot(over_it, vec3(along.z, 0.0, -along.x)), torn = texture(gas_map, vec2(0.77 + s0 * 0.05, r0 / 0.21)).y;
-			if (road.b > 0.0) road = field_dent(here + along.xz * road.b * (1.3 * (texture(gas_map, vec2(0.31 + s0 * 0.02, r0 / 0.55)).x - 0.5) + 1.2 * (torn - 0.5))); // the wider the road, the longer its teeth
+			if (road.b > 0.0) { // every hair of dust breaks off at a place of its own, most of them short, a few far out: with one smooth edge for all the road has saw teeth. The wider the road, the longer they are
+				float hair = tuft(r0 / 0.034), lock = tuft(r0 / 0.17 + 9.4); hair = 1.7 * hair * hair * hair - 0.42 + 0.9 * (lock * lock - 0.333);
+				road = field_dent(here + along.xz * road.b * (0.9 * (texture(gas_map, vec2(0.31 + s0 * 0.02, r0 / 0.55)).x - 0.5) + 0.4 * (torn - 0.5) + hair * (r0 > 0.0 ? 1.0 : -1.0)));
+			}
 			road.r = min(road.r, 1.0) * flat_here; road.g = min(road.g, 1.0) * flat_here; beside_it = road.g * smoothstep(0.0, 0.3, road.b);
 			road.g *= 0.30 + 0.80 * smoothstep(0.34, 0.60, 0.55 * torn + 0.45 * texture(gas_map, vec2(0.13 + s0 / 2.9, r0 / 0.083)).x);
 		}
@@ -75,7 +80,7 @@ void fragment() {
 	float v_cover = 1.0 - exp(-much * 2.6 / slant);
 	vec3 col = mix(dim, pale, clamp(b.g * fine + 0.25 * (clump - 1.0), 0.0, 1.0)) * mix(vec3(0.86, 0.87, 0.99), vec3(1.10, 0.99, 0.86), smoothstep(0.0, 0.8, b.b));
 	col = mix(col, mix(dim, pale, 0.10 + 0.62 * thread) * 0.62, river);
-	float rim = road.g * mix(1.0, 0.60, river); col = mix(col, mix(col, pale, 0.35) * 1.45, rim); v_cover = mix(v_cover, sqrt(v_cover), 0.5 * rim); // a bright rim on both sides: without it the road is taken for the ship's shadow
+	float rim = road.g * mix(1.0, 0.60, river); col = mix(col, mix(col, pale, 0.35) * mix(1.45, 1.26, smoothstep(0.25, 0.55, dot(col, vec3(0.3, 0.6, 0.1)))), rim); v_cover = mix(v_cover, sqrt(v_cover), 0.5 * rim); // a bright rim on both sides: without it the road is taken for the ship's shadow
 	if (river > 0.0) { // and here and there a single lump of ice in them
 		vec2 lump = stones(vec2(run * 0.62, r), 0.095, 0.20 * smoothstep(0.03, 0.14, b.r), normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q))))) * vec2(river * open * (1.0 - road.r), 1.0); v_cover = max(v_cover, lump.x); col = mix(col, pale * 0.80 * lump.y, lump.x);
 	}
@@ -83,6 +88,13 @@ void fragment() {
 	if (grainy > 0.0) { // the threads are ice and stones by the million: grains one can just tell apart, close together where a thread is thick, and between them the sheet is thin
 		vec2 on = vec2(run, r * 1.25), sunny = normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q)))); vec2 g1 = stones(on + 1.3, 0.052, (0.10 + 0.85 * strand) * mix(1.0, shut, gate), sunny), g2 = stones(on * 1.07 + 8.1, 0.030, (0.06 + 0.90 * strand) * mix(1.0, shut, gate), sunny); float solid = max(g1.x, g2.x * 0.9) * (1.0 - road.r), lightness = mix(g2.y, g1.y, step(g2.x * 0.9, g1.x));
 		v_cover = mix(v_cover, max(v_cover * 0.66, solid * clamp(much * 5.0, 0.0, 1.0)), grainy); col = mix(col, mix(col * 0.80, pale * (0.22 + 0.62 * lightness), solid), grainy);
+	}
+	float inner = smoothstep(0.0, -0.2, r - gap) * smoothstep(3.0, 1.0, abs(p.y)) * smoothstep(0.060, 0.022, px);
+	if (inner > 0.0) { // the bright shore on this side of the moon's gap is the thickest ice there is: a scree of stones, not sand; and crumbs of it hang out in the gap
+		vec2 on = vec2(run, (r - gap) * 0.84) + 2.9, sunny = normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q)))); float crumbs = 0.55 * exp(min(shore, 0.0) / 0.075) * (1.0 - open);
+		float bent = r + wave * smoothstep(2.4, 0.4, abs(shore)), line = 0.6 * texture(gas_map, vec2(run / 41.0, bent / 0.21)).x + 0.4 * texture(gas_map, vec2(run / 23.0 + 0.6, bent / 0.083)).y; col *= mix(1.0, 0.66 + 0.60 * smoothstep(0.34, 0.62, line), inner); // hairlines that bend with the moon's waves
+		vec2 g1 = stones(on, 0.098, 0.50 * open + crumbs, sunny), g2 = stones(on * 1.09 + 6.7, 0.040, 0.85 * open + crumbs, sunny); float solid = max(g1.x, g2.x * 0.9) * (1.0 - road.r), lightness = mix(g2.y, g1.y, step(g2.x * 0.9, g1.x));
+		col = mix(col, mix(col * mix(1.0, mix(0.70, 0.36 + 1.45 * lightness, solid), open), pale * (0.20 + 0.66 * lightness), solid * (1.0 - open)), inner); v_cover = max(v_cover, solid * inner * (1.0 - open));
 	}
 	float close = smoothstep(0.0090, 0.0035, px) * smoothstep(2.0, 0.5, abs(p.y));
 	if (close > 0.0) {

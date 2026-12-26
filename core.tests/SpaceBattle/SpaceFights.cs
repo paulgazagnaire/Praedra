@@ -20,6 +20,8 @@ internal static class SpaceFights
     }
     /// <summary>Everybody sees everybody.</summary>
     public static readonly SpaceData Clear = With(p => p with { Fog = false });
+    /// <summary>And every gun does all of its damage: for tests that weigh a single hit, or time a weapon by what it takes away. How much of it counts in a battle is `DamagePercent` (T520). rule: m7-space-battle §12.6</summary>
+    public static readonly SpaceData Full = With(p => p with { Fog = false, DamagePercent = 100 });
     /// <summary>And no shell does damage.</summary>
     public static readonly SpaceData Harmless = With(p => p with { Fog = false, DamagePercent = 0 });
 
