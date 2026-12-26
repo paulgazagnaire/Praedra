@@ -110,11 +110,19 @@ public sealed record BeamChanged(int Tick, int Ship, int Target, BeamStep What, 
 /// <summary>This side sees engines burn beyond its sight, or does so no more. Ship: what it is seen to be now, -1 when it was only lost. rule: m7-space-battle §24</summary>
 public sealed record ContactChanged(int Tick, int Side, int Number, bool On, int Ship) : SpaceEvent(Tick);
 /// <summary>The attackers' edge has begun to move in (Metres 0), or has come so far by now; told every 500 m. Side: the attackers. rule: m7-space-battle §27.5</summary>
-public sealed record FrontMoves(int Tick, int Side, int Metres) : SpaceEvent(Tick);
+public sealed record FrontMoves(int Tick, int Side, int Metres) : SpaceEvent(Tick)
+{
+    /// <summary>Not because nobody has met anybody: the attackers have hit nobody and come no nearer for a long time.</summary>
+    public bool Idle { get; init; }
+}
 /// <summary>The front is in the middle of the field and still nobody has fired: from now on everybody is seen. rule: m7-space-battle §27.4</summary>
 public sealed record HidingEnded(int Tick) : SpaceEvent(Tick);
-/// <summary>The first shot: the front is no more, the whole field is open again. rule: m7-space-battle §27.5</summary>
-public sealed record FrontGone(int Tick) : SpaceEvent(Tick);
+/// <summary>The front is no more, the whole field is open again. rule: m7-space-battle §27.5</summary>
+public sealed record FrontGone(int Tick) : SpaceEvent(Tick)
+{
+    /// <summary>The first shot of the battle took it away; else it was a hit of the attackers.</summary>
+    public bool First { get; init; }
+}
 /// <summary>The flagship is gone, and the Admiral of this side is on another ship; To -1: no ship of the side is left. Told to the enemy when it sees the new one, with From -1 when it did not see the old
 /// one go. rule: m7-space-battle §28.3, §28.4</summary>
 public sealed record FlagshipMoved(int Tick, int Side, int From, int To) : SpaceEvent(Tick);

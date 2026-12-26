@@ -309,6 +309,8 @@ public sealed record SpaceParams
     public int QuietMeantTicks { get; init; } = 300;
     /// <summary>So long nobody has fired in this battle and nobody sees or hears an enemy: the attackers' edge begins to move in. 0 = never. Admiral (77). rule: m7-space-battle §27.1</summary>
     public int HidingTicks { get; init; } = 900;
+    /// <summary>So long the attackers have hit nobody and come no nearer, whoever sees whom: their edge begins to move in, also after the first shot. 0 = never. DEFAULT (the Specials lead). rule: m7-space-battle §27.1</summary>
+    public int IdleTicks { get; init; } = 1800;
     /// <summary>It moves so fast, metres a second. Admiral (77: 500 m every 10 seconds). rule: m7-space-battle §27.2</summary>
     public int FrontMps { get; init; } = 50;
     /// <summary>It begins so far outside the field: who hears of it has the time to get going. Admiral (2026-12-25). rule: m7-space-battle §27.2</summary>
