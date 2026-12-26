@@ -18,7 +18,9 @@ void fragment() {
 	vec3 rim_n = normalize(d * along - to); float rim_day = smoothstep(-0.30, 0.35, dot(rim_n, day_from));
 	float up = max(over, 0.0);
 	vec3 halo = vec3(0.20, 0.36, 0.62) * (exp(-up * 3.4) * 0.80 + exp(-up * 0.75) * 0.10) * (0.03 + rim_day);
-	if (disc <= 0.0) { ALBEDO = world_out(halo, FRAGCOORD.xy); ALPHA = clamp(max(halo.b * 4.0, 0.0), 0.0, 1.0) * smoothstep(9.0, 0.5, over); if (ALPHA < 0.003) discard; }
+	// by night the air glows by itself: smoke lit by the works close to the ground, a dark gap, and a thin line over it. Without it the dark side has no edge
+	float dusk = 1.0 - rim_day; vec3 smog = vec3(0.150, 0.112, 0.055) * exp(-up * 3.0) * dusk; halo += smog + vec3(0.110, 0.130, 0.090) * exp(-pow((up - 1.15) / 0.26, 2.0)) * dusk;
+	if (disc <= 0.0) { ALBEDO = world_out(halo, FRAGCOORD.xy); ALPHA = clamp(max(halo.g, halo.b) * 4.0, 0.0, 1.0) * smoothstep(9.0, 0.5, over); if (ALPHA < 0.003) discard; }
 	else {
 		float t = along - sqrt(max(radius * radius - near2, 0.0)); vec3 n = (eye + d * t - middle) / radius; vec2 p = on_map(n); float slant = max(-dot(n, d), 0.04), nl = dot(n, day_from);
 		float day = 1.25 * smoothstep(-0.03, 0.46, nl), night = 1.0 - smoothstep(-0.10, 0.10, nl); vec2 uv = p / reach * 0.5 + 0.5; vec4 w = texture(world_map, uv);
@@ -48,7 +50,7 @@ void fragment() {
 		c = mix(c, fume, smoke * 0.80); c = mix(c, cloud, max(cover * 0.95, thin));
 		c += sodium * 0.015 * glow * glow * night; // the air over the works
 		c = mix(c, c * vec3(1.25, 0.86, 0.66) + vec3(0.012, 0.006, 0.006), exp(-pow((nl - 0.03) / 0.07, 2.0)) * 0.7); // the last light
-		float air = 1.0 - exp(-0.075 / slant); c = mix(c, vec3(0.006, 0.011, 0.022) + vec3(0.22, 0.36, 0.60) * smoothstep(-0.16, 0.40, nl) * 1.1, air);
+		float air = 1.0 - exp(-0.075 / slant); c = mix(c, vec3(0.006, 0.011, 0.022) + vec3(0.22, 0.36, 0.60) * smoothstep(-0.16, 0.40, nl) * 1.1 + smog * 0.55 * smoothstep(0.30, 0.04, slant), air);
 		ALBEDO = world_out(mix(halo, c, disc), FRAGCOORD.xy); ALPHA = 1.0;
 	}
 }
