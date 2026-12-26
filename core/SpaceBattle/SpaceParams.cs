@@ -206,6 +206,8 @@ public sealed record SpaceParams
     public int BarrelGapM { get; init; } = 7;
     /// <summary>A shell flies so far, in hundredths of the reach of its gun. rule: m7-space-battle §12.15</summary>
     public int ShellFliesPercent { get; init; } = 150;
+    /// <summary>Off: a shell flies through the ships of its own side and does nothing to them, and no turret waits for a friend. On: it ends at them, does nothing to them either, and turrets hold their fire (§11.9). Paul, order 169. rule: m7-space-battle §12.17</summary>
+    public bool FriendsStopShells { get; init; } = false;
     /// <summary>A turret holds its fire while a hull of its own side and so much more lies between it and its aim. rule: m7-space-battle §11.9</summary>
     public int FriendRoomM { get; init; } = 40;
     /// <summary>So long it waits with its aim where it is, then it looks for another target. rule: m7-space-battle §11.9</summary>

@@ -81,6 +81,7 @@ LeadErrorPercent,100,Admiral,"m7-space-battle §12.15 (order 162: speed is the a
 BarrelErrorMilliDegrees,28,DEFAULT,"m7-space-battle §12.15 (order 162: the shells of one turn lie within 25 m of each other after 4 km)"
 BarrelGapM,7,DEFAULT,"m7-space-battle §12.15"
 ShellFliesPercent,150,Admiral,"m7-space-battle §12.15 (order 162: one and a half times the reach of its gun)"
+FriendsStopShells,off,Paul,"m7-space-battle §12.17 (order 169, 2026-12-26 20:53: ""Make it go through""; on: a shell ends at a friend without harm, and turrets wait for friends, §11.9)"
 FriendRoomM,40,Admiral,"m7-space-battle §11.9 (order 162)"
 FriendWaitTicks,20,DEFAULT,"m7-space-battle §11.9 (order 162)"
 DamagePercent,60,Admiral,"m7-space-battle §12.6 (order 149, 2026-12-26: a battle lasts about six minutes again; counted over 32 starts of the 14 named fights)"

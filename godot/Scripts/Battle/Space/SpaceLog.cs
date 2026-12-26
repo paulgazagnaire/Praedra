@@ -46,7 +46,8 @@ public sealed partial class SpaceLog
     /// <summary>Look: how the rock is drawn, when the log says so; null: it is drawn to fill its circle.</summary>
     public readonly List<(string Size, Circle Round, SpaceRocks.Rock Look)> Rocks = new();
     /// <summary>Every stone as the rules know it, wrecks of an earlier battle too: its circles. And how much of its own length a stone may have for a big ship to pass over it (sheet m7-space-battle §6.2).</summary>
-    public readonly List<Circle[]> Stones = new(); public float OverStone { get; init; } = 0.2f;
+    public readonly List<Circle[]> Stones = new(); public float OverStone { get; init; } = 0.2f; /// <summary>Whether a shell ends at a ship of its own side, without harm (`FriendsStopShells`), or flies through it. rule: m7-space-battle §12.17</summary>
+    public bool FriendsStop { get; init; }
     /// <summary>The clouds, each a few circles that run into one another.</summary>
     public readonly List<Circle[]> Gas = new();
     public Ship[] Ships { get; private set; }
