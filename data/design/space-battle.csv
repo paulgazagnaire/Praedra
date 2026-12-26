@@ -79,7 +79,6 @@ BarrelErrorMilliDegrees,28,DEFAULT,"m7-space-battle §12.15 (order 162: the shel
 BarrelGapM,7,DEFAULT,"m7-space-battle §12.15"
 ShellFliesPercent,150,Admiral,"m7-space-battle §12.15 (order 162: one and a half times the reach of its gun)"
 FriendRoomM,40,Admiral,"m7-space-battle §11.9 (order 162)"
-FriendCraftRoomM,120,DEFAULT,"m7-space-battle §11.9 (order 162: a squadron never flies straight for long)"
 FriendWaitTicks,20,DEFAULT,"m7-space-battle §11.9 (order 162)"
 DamagePercent,60,Admiral,"m7-space-battle §12.6 (order 149, 2026-12-26: a battle lasts about six minutes again; counted over 32 starts of the 14 named fights)"
 ShellDamagePercent,52,DEFAULT,"m7-space-battle §12.6, §12.15 (order 162: the 14 named fights with 4 starts each last as long as with the dice; what CIWS and squadrons do stays at DamagePercent)"

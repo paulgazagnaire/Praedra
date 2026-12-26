@@ -9,8 +9,6 @@ namespace Praedra.Core.SpaceBattle;
 internal sealed record Volley(int N, int Shooter, int Target, GunKind Gun, int From, long Damage, ImmutableArray<ShellWay> Ways, ImmutableArray<(int Rock, long X, long Y)> Rocks, int[] Passes)
 {
     public int Flying { get; set; } = (1 << Ways.Length) - 1;
-    /// <summary>And the squadrons of the shooter that took off after the shot: they come out over its bow, where its own shells are.</summary>
-    public int[] Passes { get; set; } = Passes;
 }
 
 /// <summary>This part: heavy and pulse shells of ships that have left the barrel belong to nobody. rule: m7-space-battle §12.15, §11.9</summary>
@@ -18,7 +16,9 @@ public sealed partial class SpaceBattle
 {
     internal const int AimsWithin = 300; // a turret picks a spot within so many thousandths of the length of the middle: on the middle six tenths of the hull. rule: m7-space-battle §12.15
     private const int LooksAgainTicks = 5; // friends stand before all its targets: so often it looks again. rule: m7-space-battle §11.9
-    private const int HeldShownTicks = 10; // so long the ship says that a friend stands in the way after the last turn that had to wait. rule: m7-space-battle §11.9
+    // the ship says that a friend stands in the way when so many of 100 of its turrets wait for him, for so long (the Admiral, 2026-12-26 17:28). rule: m7-space-battle §11.9
+    private const int FriendSaidPercent = 50, FriendSaidTicks = 20;
+    private const int HeldCountsTicks = 300; // no turret has had to wait for so long, a reload and more: it is not looked at any more
 
     private Boxes? _hulls;
     private Boxes Hulled => _hulls ??= new Boxes(_units.Length); // as they lie in this tick
@@ -57,7 +57,7 @@ public sealed partial class SpaceBattle
         long far = SpaceMath.Length(toX - x, toY - y);
         return Before(x + SpaceMath.Scale(far, SpaceMath.Sin(nose)), y + SpaceMath.Scale(far, SpaceMath.Cos(nose)));
 
-        int Before(long atX, long atY) => Hulled.FriendInTheWay(s.Side, x, y, atX, atY, ticks, s.OverIt, Data.Params.FriendRoomM * 1000L, Data.Params.FriendCraftRoomM * 1000L);
+        int Before(long atX, long atY) => Hulled.FriendInTheWay(s.Side, x, y, atX, atY, ticks, s.OverIt, Data.Params.FriendRoomM * 1000L);
     }
 
     /// <summary>Two draws for each turn of a turret, before it looks whether a friend stands in the way: how far the gunner misjudges the target's speed, and how far beside its aim the turret points. rule: m7-space-battle §12.15, §Random draws</summary>
@@ -81,8 +81,8 @@ public sealed partial class SpaceBattle
     private bool CanFire(SpaceShip s, SpaceBattery b, int mount, SpaceShip t)
     {
         if (!CanShoot(s, b, mount, t)) return false;
-        if (!FliesFree(s, b) || FriendBefore(s, b, mount, t) is not (>= 0 and var friend)) return true;
-        (s.FriendAhead, s.HeldAt) = (friend, Tick);
+        if (!FliesFree(s, b) || FriendBefore(s, b, mount, t) < 0) return true;
+        s.HeldAt = Tick;
         return false;
     }
 
@@ -93,15 +93,49 @@ public sealed partial class SpaceBattle
         var (mount, target) = g.Booked[0];
         ref var t = ref s.Turrets[mount];
         Lay(ref t, b.Gun);
-        if (FriendBefore(s, b, mount, _units[target]) is not (>= 0 and var friend)) { t.WaitsSince = -1; return false; }
-        (s.FriendAhead, s.HeldAt) = (friend, Tick); s.Tally.Held++;
+        if (FriendBefore(s, b, mount, _units[target]) < 0) { t.WaitsSince = -1; return false; }
+        s.HeldAt = Tick; s.Tally.Held++;
         if (t.WaitsSince < 0) t.WaitsSince = Tick;
         else if (Tick - t.WaitsSince >= Data.Params.FriendWaitTicks) { t.WaitsSince = -1; t.Laid = false; Release(s, g, 0); }
         return true;
     }
 
+    /// <summary>Whether a friend really silences it: at least half of the turrets that could fire at its target have him before them and fire at nobody else meanwhile. rule: m7-space-battle §11.9</summary>
+    private void SeeWhoWaits(SpaceShip s)
+    {
+        if ((Tick + s.Id) % LooksAgainTicks != 0) return;
+        int target = Tick - s.HeldAt <= HeldCountsTicks ? Wanted(s) : -1, could = 0, held = 0, friend = -1;
+        foreach (var b in s.Class.Batteries)
+        {
+            if (!FliesFree(s, b)) continue;
+            foreach (int mount in b.Mounts)
+            {
+                ref var t = ref s.Turrets[mount];
+                t.Held = false;
+                if (target < 0 || !CanShoot(s, b, mount, _ships[target])) continue;
+                could++;
+                if (t.Target != target && t.FiredAt >= 0 && Tick - t.FiredAt <= b.ReloadTicks + Data.Params.AimTicks || FriendBefore(s, b, mount, _ships[target]) is not (>= 0 and var before)) continue;
+                held++; t.Held = true;
+                if (friend < 0) friend = before;
+            }
+        }
+        if (held * 100 < could * FriendSaidPercent || held == 0) { s.SilentSince = -1; return; }
+        if (s.SilentSince < 0) s.SilentSince = Tick;
+        s.FriendAhead = friend;
+    }
+
+    /// <summary>Whom its big guns are for: the ship that it is ordered to attack, else the one that they had last, else the nearest enemy in sight.</summary>
+    private int Wanted(SpaceShip s)
+    {
+        if (s.Order is { Kind: SpaceOrderKind.Attack } o) return o.Target;
+        for (int i = 0; i < s.Guns.Length; i++) if (FliesFree(s, s.Class.Batteries[i]) && s.Guns[i].Target is >= 0 and var had && had < _ships.Length && !_ships[had].Gone && Seen(s.Side, _ships[had])) return had;
+        return _ships.Where(e => !e.Gone && e.Side != s.Side && Seen(s.Side, e)).MinBy(e => (Apart(s.M, e.M), e.Id))?.Id ?? -1;
+    }
+
+    /// <summary>The friend who has silenced it for two seconds, -1 = nobody, and the turrets that he stands before. rule: m7-space-battle §11.9</summary>
+    private int SilencedBy(SpaceShip s) => s.SilentSince >= 0 && Tick - s.SilentSince >= FriendSaidTicks ? s.FriendAhead : -1;
     private ImmutableArray<string> WaitingTurrets(SpaceShip s) =>
-        Tick - s.HeldAt > HeldShownTicks ? ImmutableArray<string>.Empty : s.Turrets.Select((t, i) => (t, i)).Where(x => x.t.WaitsSince >= 0).Select(x => s.Class.Turrets[x.i].Id).ToImmutableArray();
+        SilencedBy(s) < 0 ? ImmutableArray<string>.Empty : s.Turrets.Select((t, i) => (t, i)).Where(x => x.t.Held).Select(x => s.Class.Turrets[x.i].Id).ToImmutableArray();
 
     // ---- the flight. rule: m7-space-battle §12.15
 
@@ -160,7 +194,7 @@ public sealed partial class SpaceBattle
                 bool stopped = ends && rock.Rock >= 0;
                 long toX = stopped ? rock.X : bx, toY = stopped ? rock.Y : by;
                 // a rock cuts this piece short: the ships have not flown the whole tick when the shell gets there, but a hull does not lie so near to a rock that it matters
-                if (Hulled.First(ax, ay, toX, toY, v.Passes, atOnce) is { Unit: >= 0 } hit)
+                if (Hulled.First(ax, ay, toX, toY, v.Passes, atOnce, _units[v.Shooter].Side) is { Unit: >= 0 } hit)
                     _struck.Add((hit.Unit, new ShellStrike(k, ax + (toX - ax) * hit.Part / Boxes.Whole, ay + (toY - ay) * hit.Part / Boxes.Whole, (int)((long)hit.Part * PartOf(ax, ay, toX, toY, bx, by) / Boxes.Whole), hit.Along, hit.Across)));
                 else if (stopped) _struck.Add((~rock.Rock, new ShellStrike(k, toX, toY, PartOf(ax, ay, toX, toY, bx, by), 0, 0)));
                 else if (!ends) continue;

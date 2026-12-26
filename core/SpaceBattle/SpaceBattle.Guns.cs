@@ -25,6 +25,7 @@ internal struct TurretState
     public bool Laid;           // the two draws for its next turn are made: how far it misjudges the target's speed, hundredths, and how far beside its aim it points, units of angle. It keeps them until it has fired. rule: m7-space-battle §12.15
     public int Judged;
     public long Beside;
+    public bool Held;           // the last time it was looked at a friend stood between it and the ship's target, and it fired at nobody else. Only for the view. rule: m7-space-battle §11.9
     public static readonly TurretState Idle = new() { Target = -1, For = -1, FiredAt = -1, WaitsSince = -1 };
 }
 
@@ -197,6 +198,7 @@ public sealed partial class SpaceBattle
         {
             if (s.Gone) continue;
             for (int i = 0; i < s.Guns.Length; i++) Serve(s, i);
+            if (Data.Params.RealShells) SeeWhoWaits(s);
         }
         foreach (var f in _fighters) if (f.Out) FireFighter(f);
         _silence = _fired || !_inReach ? 0 : _silence + 1;

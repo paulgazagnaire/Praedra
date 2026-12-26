@@ -59,7 +59,16 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
     {
         var units = b.Ships.Concat(b.Fighters).OrderBy(u => u.Id).ToArray();
         var hulls = units.Select(u => new Hull(u.Class.LengthMm / 2000.0, u.Class.WidthMm / 2000.0)).ToArray();
-        Lies[] Now() => units.Select(u => new Lies(u.Out, u.M.X / 1e6, u.M.Y / 1e6, u.M.H * 2 * Math.PI / SpaceMath.Turn)).ToArray();
+        var died = new int[units.Length];
+        Lies[] Now() => units.Select(u => u.Out ? new Lies(true, u.M.X / 1e6, u.M.Y / 1e6, u.M.H * 2 * Math.PI / SpaceMath.Turn) : Hulk(u)).ToArray();
+        // a ship that is destroyed burns in one piece, the longer the bigger it is, and glides on to where its wreck will lie: its way dies down over 14 s, its swing over 2.5 s
+        Lies Hulk(SpaceShip u)
+        {
+            if (u.Fate != ShipFate.Destroyed || u.Squadron != null) return default;
+            if (died[u.Id] == 0) died[u.Id] = b.Tick;
+            double since = (b.Tick - died[u.Id]) / 10.0, way = 1 - Math.Exp(-since / 14), swing = 1 - Math.Exp(-since / 2.5);
+            return new Lies(since < u.Class.LengthMm switch { > 1_500_000 => 20, > 600_000 => 6, > 350_000 => 3, _ => 1.5 }, (u.M.X + (u.Rest.X - u.M.X) * way) / 1e6, (u.M.Y + (u.Rest.Y - u.M.Y) * way) / 1e6, (u.M.H + SpaceMath.Delta(u.M.H, u.Rest.H) * swing) * 2 * Math.PI / SpaceMath.Turn);
+        }
         var count = new Count(); var flying = new List<Shell>(); var was = Now();
         while (b.Result == null && b.Tick < most)
         {
@@ -77,8 +86,8 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
                             var over = Enumerable.Range(0, units.Length).Where(i => i != f.Target && now[i].Out && (i == f.Ship || Over(now[f.Ship], hulls[f.Ship], now[i], hulls[i], 1))).ToHashSet();
                             var sure = over.Where(i => i == f.Ship || Over(now[f.Ship], hulls[f.Ship], now[i], hulls[i], -1)).ToHashSet();
                             flying.Add(new Shell(f, k, w.X / 1000.0, w.Y / 1000.0, w.VX / 1e6, w.VY / 1e6, w.Last, sure, over.Except(sure).ToHashSet(),
-                                Enumerable.Range(0, units.Length).Where(i => i != f.Ship && now[i].Out && units[i].Side == units[f.Ship].Side && Enters(f.FromX / 1000.0 - now[i].X, f.FromY / 1000.0 - now[i].Y, f.ToX / 1000.0 - now[i].X, f.ToY / 1000.0 - now[i].Y, now[i].Turned, hulls[i].HalfLong, hulls[i].HalfWide) != null).ToHashSet(),
-                                Enumerable.Range(0, units.Length).Where(i => i != f.Ship && now[i].Out && units[i].Side == units[f.Ship].Side && OnItsWay(i)).ToHashSet(),
+                                Enumerable.Range(0, units.Length).Where(i => i != f.Ship && units[i].Out && units[i].Side == units[f.Ship].Side && Enters(f.FromX / 1000.0 - now[i].X, f.FromY / 1000.0 - now[i].Y, f.ToX / 1000.0 - now[i].X, f.ToY / 1000.0 - now[i].Y, now[i].Turned, hulls[i].HalfLong, hulls[i].HalfWide) != null).ToHashSet(),
+                                Enumerable.Range(0, units.Length).Where(i => i != f.Ship && units[i].Out && units[i].Side == units[f.Ship].Side && OnItsWay(i)).ToHashSet(),
                                 Enumerable.Range(0, units.Length).Where(i => now[i].Out).ToHashSet()));
                             // the way that this very shell will fly, as far as its target, while the friend flies on as he does
                             bool OnItsWay(int i)
@@ -104,7 +113,7 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
                 double at = struck ? Math.Sqrt(Math.Pow(said.At.X / 1000.0 - ax, 2) + Math.Pow(said.At.Y / 1000.0 - ay, 2)) : long_; // so far it flew in this tick
                 string who = $"t{tick} turn {s.Turn.N}.{s.K} of {units[s.Turn.Ship].Class.Name} {s.Turn.Ship} at {units[s.Turn.Target].Class.Name} {s.Turn.Target} ({s.Turn.Gun})";
                 bool found = false;
-                bool Later(int i) => units[i].Squadron?.Carrier == s.Turn.Ship && !s.Out.Contains(i); // it took off from the shooter after the shot
+                bool Own(int i) => units[i].Squadron != null && units[i].Side == units[s.Turn.Ship].Side; // squadrons fly over and under the shells of their own side
                 for (int i = 0; i < units.Length; i++)
                 {
                     if (!was[i].Out && !now[i].Out) continue;
@@ -116,11 +125,11 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
                     if (struck && !said.Rock && said.Unit == i)
                     {
                         found = true;
-                        if (s.Passed.Contains(i) || Later(i)) count.Wrong.Add($"{who}: strikes {units[i].Class.Name} {i}, which it flew over");
+                        if (s.Passed.Contains(i) || Own(i)) count.Wrong.Add($"{who}: strikes {units[i].Class.Name} {i}, which it flew over");
                         else if (In(room) is not { } p || p * long_ > at + 2 * room + 1) count.Wrong.Add($"{who}: strikes {units[i].Class.Name} {i} at {at:F0} m of {long_:F0}, and does not touch it there ({In(room) * long_:F0})");
                         continue;
                     }
-                    if (s.Passed.Contains(i) || Later(i)) continue;
+                    if (s.Passed.Contains(i) || Own(i)) continue;
                     if (In(-room) is { } q && q * long_ < at - 2 * room - 1)
                         if (sure) count.Wrong.Add($"{who}: goes through {units[i].Class.Name} {i} at {q * long_:F0} m, and {(struck ? said.Rock ? "strikes a rock" : $"strikes {units[said.Unit].Class.Name} {said.Unit}" : "flies on")} at {at:F0} of {long_:F0}"); else count.Uncertain++;
                 }
@@ -130,7 +139,7 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
                     else
                     {
                         if (!found) count.Wrong.Add($"{who}: strikes {said.Unit}, which is not on the field");
-                        count.Struck++; if (said.Unit != s.Turn.Target) count.Others++; else count.Meant++; if (units[said.Unit].Side == units[s.Turn.Ship].Side)
+                        count.Struck++; if (said.Unit != s.Turn.Target) count.Others++; else count.Meant++; if (!units[said.Unit].Gone && units[said.Unit].Side == units[s.Turn.Ship].Side)
                         {
                             count.Own++;
                             double flown = pulse ? at : long_ * (n - 1) + at, aim = Math.Sqrt(Math.Pow(s.Turn.ToX / 1000.0 - s.X, 2) + Math.Pow(s.Turn.ToY / 1000.0 - s.Y, 2));
@@ -152,7 +161,7 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T579: four named fights to their end. Every heavy and pulse shell strikes the first hull on its way and nobody whom it does not touch, in the tick in which it gets there; what it struck lies on
-    // its line; it passes whoever lay over its shooter, and the shooter's squadrons that took off later. And no own SHIP is struck that stood where the barrel pointed when it fired (§11.9): it looks along the way
+    // its line; it passes whoever lay over its shooter, and the squadrons of its own side. A hulk is a hull for as long as it burns in one piece. And no own SHIP is struck that stood where the barrel pointed when it fired (§11.9): it looks along the way
     // that its shells will really fly, misjudged as it is
     [Theory]
     [InlineData("what-the-hand-left")]
