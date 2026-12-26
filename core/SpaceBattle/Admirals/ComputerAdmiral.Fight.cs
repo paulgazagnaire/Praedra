@@ -93,7 +93,7 @@ public sealed partial class ComputerAdmiral
     {
         if (_p.Foe(_at) is not { Seen: true }) return;
         foreach (var s in _p.Big)
-            if (s.Order?.Kind != SpaceOrderKind.Retreat && !Grips(s) && !(s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == _at)) Give(SpaceOrder.Attack(s.Id, _at));
+            if (!_hunters.Contains(s.Id) && s.Order?.Kind != SpaceOrderKind.Retreat && !Grips(s) && !(s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == _at)) Give(SpaceOrder.Attack(s.Id, _at));
     }
 
     /// <summary>It flies an order that is too young to be changed, or it leaves.</summary>
@@ -208,7 +208,7 @@ public sealed partial class ComputerAdmiral
         foreach (var f in Near(s, foes)) yield return (new Job(Errand.Attack, own.Count + foes.IndexOf(f)), SpaceOrder.Attack(s.Id, f.Id));
         if (Picture.Drifts(s) || Dry) yield break;
         // the other manners only at the one it is at already, or at the nearest: they are ways to go about it, not other targets. rule: m7-space-battle §23
-        if (_d.Manners && !s.Class.Small)
+        if (_d.Manners && !s.Class.Small && Lonely(s, own))
         {
             var at = s.Order is { Kind: SpaceOrderKind.Attack } o && foes.Find(f => f.Id == o.Target && f.Seen) is { } had ? had : Near(s, foes).FirstOrDefault();
             if (at != null)
@@ -226,7 +226,7 @@ public sealed partial class ComputerAdmiral
         for (int far = 0; far < (_d.Ways > 0 ? FarMm.Length : 0); far++)
             for (int w = 0; w < _d.Ways; w++)
             {
-                int h = (int)((long)w * SpaceMath.Turn / _d.Ways);
+                int h = SpaceMath.Wrap(_axis + (long)w * SpaceMath.Turn / _d.Ways); // from its own way in, so that both sides look at the same places
                 (long X, long Y) p = (s.Motion.Xmm + SpaceMath.Scale(FarMm[far], SpaceMath.Sin(h)), s.Motion.Ymm + SpaceMath.Scale(FarMm[far], SpaceMath.Cos(h)));
                 if (Free(s.Class, p) && !_p.Big.Exists(x => x.Id != s.Id && x.Order is { Kind: SpaceOrderKind.Move } m && SpaceMath.Length(m.Points[^1].X - p.X, m.Points[^1].Y - p.Y) < _p.View.Data.Params.ClearMm(s.Class, x.Class) + ApartSpareMm)) yield return Go(s, p);
             }

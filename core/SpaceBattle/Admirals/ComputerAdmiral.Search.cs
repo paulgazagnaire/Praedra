@@ -36,7 +36,7 @@ public sealed partial class ComputerAdmiral
             if (Picture.Drifts(s)) continue;
             if (middle && !_middleDone && !s.Class.Small)
             {
-                int h = SpaceMath.Turn / Math.Max(1, _p.Big.Count) * nth++;
+                int h = SpaceMath.Wrap(_axis + (long)SpaceMath.Turn / Math.Max(1, _p.Big.Count) * nth++);
                 long r = _p.Big.Count == 1 ? 0 : BesideMm;
                 var to = Spot(s, (SpaceMath.Scale(r, SpaceMath.Sin(h)), SpaceMath.Scale(r, SpaceMath.Cos(h))));
                 Send(s, to, null); sent.Add(to);

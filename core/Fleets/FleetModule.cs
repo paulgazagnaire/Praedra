@@ -276,6 +276,7 @@ public sealed partial class FleetModule
     public Fleet? FleetOfShip(int shipId) => State.Fleets.Values.FirstOrDefault(f => f.Ships.Contains(shipId));
 
     /// <summary>The class row of a registry object, or null if the class is not a ship or fighter class.</summary>
+    public ShipClass? ClassOf(string name) => _ships.TryGetValue(name, out var c) ? c : null;
     public ShipClass? ClassOf(EconObject o) => _ships.TryGetValue(o.Class, out var c) ? c : null;
 
     /// <summary>A ship or squadron class by its name, or null.</summary>

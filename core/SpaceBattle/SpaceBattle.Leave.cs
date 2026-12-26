@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 namespace Praedra.Core.SpaceBattle;
 
 /// <summary>What became of a ship. GotAway: its side had lost, and it was still there. rule: m7-space-battle §15.4, §19.5</summary>
-public enum ShipFate { OnField, Destroyed, Left, GotAway }
+public enum ShipFate { OnField, Destroyed, Left, GotAway, Waiting }
 
 // Leaving the field: only by order, from the edge, 15 s after the ship has come there. rule: m7-space-battle §19.1 to §19.5
 public sealed partial class SpaceBattle
@@ -141,7 +141,7 @@ public sealed partial class SpaceBattle
 
     private void Leave(SpaceShip s)
     {
-        s.Tally.GoneAt = Tick;
+        s.Tally.GoneAt = Tick; WithItsHangar(s);
         Tell(new ShipLeft(Tick, s.Id), Seers(s));
         for (int side = 0; side < 2; side++) if (Seen(side, s)) _marks[side][s.Id] = default; // who did not see it leave keeps the mark
         foreach (var x in _ships)
@@ -156,5 +156,6 @@ public sealed partial class SpaceBattle
         DropOrder(s);
         s.GoneFor = s.SeenBy;
         s.Left = s.Gone = true; s.Leaving = false; s.SeenBy = 0; s.Thrust = Thrust.None; s.M.VX = s.M.VY = 0; s.M.W = 0;
+        MakesRoom(s);
     }
 }

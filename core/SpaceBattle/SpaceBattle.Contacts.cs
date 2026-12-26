@@ -135,7 +135,7 @@ public sealed partial class SpaceBattle
         if (Seen(s.Side, _ships[i]))
         {
             if (s.Behaviour == SpaceBehaviour.Passive) { s.Order = o with { Contact = 0 }; return; }
-            if (CanHurt(s, _ships[i])) Take(s, AsBefore(s, i), true); else EndOrder(s, "found");
+            if (CanHurt(s, _ships[i])) { Take(s, AsBefore(s, i), true); s.Meant = i; } else EndOrder(s, "found");
             s.FightsOn = Data.Params.FightsOn;
             return;
         }
