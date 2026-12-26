@@ -176,7 +176,7 @@ public partial class Main : Control
     void ShowCampaignBattle(GameScreen map, Praedra.Core.SpaceBattle.CampaignFight fight, Praedra.Core.SpaceBattle.SpaceRecord left, Action<Praedra.Core.SpaceBattle.CampaignOutcome, bool> done)
     {
         fight = fight.SeenBy((int)map.S.Player); // the player stands at the near edge
-        var battle = new Battle.Space.SpaceCommand { Setup = "campaign " + fight.Force.System, Campaign = fight, Written = map.S.RecordOf(fight), Resumes = left, Choice = Battle.Space.SpaceCommand.Page(fight, (int)map.S.Player, map.S.Host.Battles.Params.SpaceGrade) };
+        var battle = new Battle.Space.SpaceCommand { Setup = "campaign " + fight.Force.System, Campaign = fight, OldBattles = map.S.WrecksOf(fight).Battles, Written = map.S.RecordOf(fight), Resumes = left, Choice = Battle.Space.SpaceCommand.Page(fight, (int)map.S.Player, map.S.Host.Battles.Params.SpaceGrade) };
         void Back(Praedra.Core.SpaceBattle.CampaignOutcome outcome, bool seen) { RemoveChild(battle); battle.QueueFree(); map.ProcessMode = ProcessModeEnum.Inherit; map.Visible = true; if (outcome != null) done(outcome, seen); }
         battle.Settled += Back; battle.Menu += () => { RemoveChild(battle); battle.QueueFree(); ShowMenu(); }; battle.Leave += () => Back(null, false); // null: the picture could not be made, and the card is still there
         map.Visible = false; map.ProcessMode = ProcessModeEnum.Disabled; AddChild(battle);

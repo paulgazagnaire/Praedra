@@ -12,6 +12,8 @@ public partial class SpaceCommand
 {
     /// <summary>The battle of the day that waits; null: a battle of the test mode.</summary>
     public Rules.CampaignFight Campaign;
+    /// <summary>How many battles left the old wrecks that lie there: for the line that says so.</summary>
+    public int OldBattles = 1;
     /// <summary>The file it is written into as it goes, null: one with the others; and the record of the same battle when he left it in the middle: it goes on from there. rule: 78-the-campaign-fights 4</summary>
     public string Written; public Rules.SpaceRecord Resumes;
     /// <summary>To the main menu, in the middle of it: the battle waits there where it is.</summary>
