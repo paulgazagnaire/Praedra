@@ -19,15 +19,20 @@ float inside(vec2 q, vec4 cut, float wob) { float s = (cut.y - abs(q.x - cut.x +
 // and how deep the ground lies there (km)
 float down(float x) { if (x <= 0.0) return 0.0; float f = min(x * 1.45, 1.0) * steps, i = floor(f); return deep * min((i + smoothstep(0.0, 0.30, f - i)) / steps, 1.0); }
 
-// Sulphur haze hangs between the fight and the ground, so that the eye stays with the ships (order 160): under the middle of the field one sees that there is a world, not what was done to it, and towards the horizon it opens. Two banks, one far under the other: they slide across each other as the camera moves. breath: what still glows in the cuts lights the lower one from below, red and without an edge.
-vec3 hazed(vec3 c, vec3 eye, vec3 d, vec3 breath) {
+// Dust hangs between the fight and the ground, so that the eye stays with the ships (order 160): two layers of long streams along one wind, one far under the other, with wide gaps; they slide across each other as the camera moves. The world stays to be seen: a thin veil makes it quieter, and only the heart of a stream covers it.
+const vec2 WIND = vec2(0.985, 0.173);
+// how thick the dust is there (km east and south of the middle of the field), and how much sun it has: one stream near, right under the middle; two far below, north and south of it, so that from every side one of them lies behind the fight. The pattern of the gas is read blurred: no ridge and no outline is left
+vec2 stream(vec2 q, vec2 sun, float low) {
+	vec2 n = vec2(-WIND.y, WIND.x), w = vec2(dot(q, WIND), dot(q, n)); float side = w.y < 0.0 ? -1.0 : 1.0, wide = mix(1.7, 2.8, low), v = mix(w.y, abs(w.y) - 9.5, low) + mix(1.1, 1.7, low) * (sin(w.x * 0.15 + 1.1 + 2.1 * low + 1.7 * side * low) + 0.45 * sin(w.x * 0.37 + 0.6 + side * low));
+	vec2 p = vec2(w.x - drift * mix(0.028, 0.016, low), w.y) * mix(vec2(0.017, 0.050), vec2(0.0110, 0.033), low) + vec2(0.31, 0.77) * low; float torn = 0.66 * textureLod(gas_map, p, 2.2).x + 0.34 * textureLod(gas_map, p * vec2(2.3, 2.1) + 0.4, 1.6).x;
+	float thick = exp(-v * v / (wide * wide)) * smoothstep(0.32, 0.58, torn); return vec2(thick, smoothstep(-0.55, 0.85, dot(n, sun) * mix(1.0, side, low) * 1.7 * v / wide + 3.4 * (torn - 0.47)));
+}
+vec3 dusty(vec3 c, vec3 eye, vec3 d) {
 	if (field <= 0.0 || d.y > -0.02) return c;
-	float far = length((eye + d * max(eye.y + 3.0, 0.0) / -d.y).xz); vec2 sun = normalize(vec2(day_from.x, day_from.z));
+	float opens = 1.0 - smoothstep(field * 0.70, field * 1.70, length((eye + d * max(eye.y + 3.0, 0.0) / -d.y).xz)); vec2 sun = normalize(vec2(day_from.x, day_from.z)); c = mix(c, vec3(0.0150, 0.0112, 0.0048), 0.24 * opens);
 	for (int i = 1; i >= 0; i--) {
-		float deep_ = i == 1 ? 15.0 : 6.0; vec2 p = (eye + d * max(eye.y + deep_, 0.0) / -d.y).xz * (i == 1 ? 0.013 : 0.021) + vec2(0.31, 0.77) * float(i) + drift * vec2(0.00030, -0.00010) * (i == 1 ? 1.0 : 1.8);
-		float thick = 0.72 * textureLod(gas_map, p, 3.0).x + 0.28 * textureLod(gas_map, p * 2.6 + 0.4, 2.5).x, before = 0.72 * textureLod(gas_map, p + sun * 0.030, 3.0).x + 0.28 * textureLod(gas_map, (p + sun * 0.030) * 2.6 + 0.4, 2.5).x; // soft on purpose: nothing in it is as small as a ship
-		float opens = 1.0 - smoothstep(field * 0.62, field * 1.45, far + (thick - 0.5) * field * 1.2), light = clamp(0.30 + 3.0 * (thick - before) + 0.9 * (thick - 0.45), 0.0, 1.0);
-		c = mix(c, mix(vec3(0.0095, 0.0070, 0.0032), vec3(0.064, 0.046, 0.014), light * light), opens * smoothstep(0.32, 0.60, thick) * (i == 1 ? 0.80 : 0.86) + opens * (i == 1 ? 0.10 : 0.06)); if (i == 1) c += breath * opens;
+		float low = float(i); vec2 q = (eye + d * max(eye.y + mix(6.0, 15.0, low), 0.0) / -d.y).xz, dust = stream(q, sun, low); float heart = smoothstep(0.03, 0.70, dust.x) * (0.88 + 0.24 * (textureLod(grain, q * 0.21, 1.0).r - 0.5));
+		c = mix(c, mix(vec3(0.0085, 0.0058, 0.0027), vec3(0.108, 0.075, 0.023), dust.y), heart * opens * mix(0.82, 0.70, low));
 	}
 	return c;
 }
@@ -55,7 +60,7 @@ void fragment() {
 		vec4 l = texture(land, p / 72.0 + 0.5 + (b.rg - 0.5) * 0.0011); float swept = smoothstep(0.42, 0.72, 0.5 * a.r + 0.5 * far.x), salt = smoothstep(0.02, 0.30, l.g) * (0.55 + 0.45 * smoothstep(0.35, 0.65, a.r)), shore = 1.0 - 0.35 * smoothstep(0.35, 0.0, abs(fract(l.g * 5.0) - 0.5)) * (1.0 - l.g);
 		vec3 ground = mix(mix(vec3(0.0060, 0.0068, 0.0085), vec3(0.020, 0.020, 0.021), l.a), vec3(0.046, 0.050, 0.056), swept * swept * (0.3 + 1.0 * b.r)); ground = mix(ground, vec3(0.100, 0.112, 0.122) * (0.45 + 0.9 * b.r) * shore, 0.75 * salt); ground = mix(ground, vec3(0.110, 0.118, 0.120), 0.55 * l.r * (1.0 - salt)); // the sea dried out: salt, pale and cold; so did what ran into it
 		float light = 0.35 + 1.5 * clamp(nl, 0.0, 1.0) + 3.2 * (l.b - 0.5) + 2.2 * (a.r - texture(grain, (p + vec2(day_from.x, -day_from.z) * 0.10) * 0.043).r) + 0.9 * (b.r - texture(grain, (p + 0.03) * 0.27 + a.xy * 0.08).r); light = max(light, 0.05);
-		vec3 breath = vec3(0.0), sun = vec3(1.0, 0.86, 0.58) * 1.55, c = ground * (sun * light + vec3(0.10, 0.14, 0.22)), shine = vec3(0.0);
+		vec3 sun = vec3(1.0, 0.86, 0.58) * 1.55, c = ground * (sun * light + vec3(0.10, 0.14, 0.22)), shine = vec3(0.0);
 		if (which >= 0 && fall > 0.0) {
 			float f = min(x * 1.45, 1.0) * steps, i = floor(f), riser = 1.0 - smoothstep(0.24, 0.34, f - i), side = sign(cuts[which].x - hit.x + wob), lit = clamp(side * dot(vec2(day_from.x, day_from.z), vec2(across.x, across.y)) * 1.7, 0.0, 1.0), low = fall / deep; // sunlit only on the side that looks at the sun
 			vec4 s = texture(grain, vec2(hit.x * 1.6 + fall * 3.0, hit.y * 0.11)), tooth = texture(grain, vec2(hit.y * 0.9, fall * 1.3));
@@ -66,12 +71,11 @@ void fragment() {
 			float alive = smoothstep(0.40, 0.56, hot + 0.10 * (s.g - 0.5)), aa = max(px / slant * 0.6, 0.012); float seam = (1.0 - smoothstep(thick, thick + aa, line)) * clamp(thick / aa * 0.8, 0.0, 1.0);
 			shine = vec3(0.90, 0.026, 0.009) * seam * alive * floor_ * (0.35 + 1.9 * s.g * s.g) + vec3(0.26, 0.010, 0.003) * alive * floor_ * exp(-line * 12.0) * 0.40 + vec3(0.10, 0.0045, 0.002) * smoothstep(0.55, 1.0, low) * smoothstep(0.42, 0.60, texture(gas_map, vec2(hit.y * 0.045, float(which) * 0.17)).x) * (0.25 + 0.5 * riser);
 			c = mix(c, vec3(0.085, 0.066, 0.036) * light, 0.16 * low); // dust lies in it
-			breath = vec3(0.034, 0.0028, 0.0010) * smoothstep(0.05, 0.95, max(x, in0)) * smoothstep(0.36, 0.60, texture(gas_map, vec2(q.y * 0.030, float(which) * 0.17)).x);
 		} else if (which >= 0 && in0 > -0.30) c = mix(c, mix(vec3(0.120, 0.104, 0.074), ground, 0.35) * sun * light * (0.6 + 0.9 * b.r), 0.65 * smoothstep(-0.30, -0.02, in0)); // what was dug out lies along its rim
 		// sulphur dust that blows over it, and the thick air towards the edge of the world
 		vec2 blow = vec2(drift * 0.012, -drift * 0.004); vec2 wind = vec2(dot(p + blow, vec2(0.8, 0.6)), dot(p + blow, vec2(-0.6, 0.8)) + 0.7 * (g.x - 0.5)); float dust = smoothstep(0.46, 0.70, 0.62 * texture(grain, vec2(wind.x * 0.010, wind.y * 0.034) + 0.11).r + 0.38 * texture(grain, vec2(wind.x * 0.030, wind.y * 0.150) + 0.57).r) * (0.45 + 0.55 * b.r);
 		{ vec2 o = q - machine + 0.9 * (vec2(g.x, a.r) - 0.5) + vec2(0.0, 0.0); float back = max(o.y, 0.0), wide = 1.7 + 0.24 * back, smoke = exp(-o.x * o.x / (wide * wide)) * (o.y < 0.0 ? exp(-o.y * o.y * 0.55) : exp(-back * 0.11)); dust = max(dust, 1.35 * smoke * smoothstep(0.22, 0.75, 0.55 * a.r + 0.45 * b.r + 0.12 * smoke)); }
 		float scatter = 0.25 + 1.0 * smoothstep(0.2, 1.0, nl) + 0.5 * sun_side; c = mix(c + shine, sulphur * vec3(1.0, 0.92, 0.85) * 0.26 * scatter, clamp(dust * 0.42, 0.0, 0.62)); float air = 1.0 - exp(-0.0065 / (slant * slant * slant)); c = mix(c, sulphur * (0.05 + 1.15 * pow(sun_side, 3.0)), air);
-		ALBEDO = world_out(mix(halo, hazed(c, eye, d, breath), disc), FRAGCOORD.xy); ALPHA = 1.0;
+		ALBEDO = world_out(mix(halo, dusty(c, eye, d), disc), FRAGCOORD.xy); ALPHA = 1.0;
 	}
 }
