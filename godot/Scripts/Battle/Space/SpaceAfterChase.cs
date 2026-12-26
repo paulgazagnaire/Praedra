@@ -118,7 +118,7 @@ public partial class SpaceCommand
     {
         get
         {
-            bool ours = _view.Ships.Any(s => s.Side == Side && Retreats(s.Id)); if (!_view.Scene.Charges || Over || !_toldRuns && !ours) return ""; float left = HotLeft; string whose = _toldRuns ? "Their" : "Your";
+            bool ours = _view.Ships.Any(s => s.Side == Side && Retreats(s.Id)); if (!_view.Scene.Charges || Over || !_toldRuns && !ours) return ""; if (_toldRuns && _view.Ships.Any(s => s.Side == Side && s.Field is { Power: >= 1000 })) return "Your field holds them here"; float left = HotLeft; string whose = _toldRuns ? "Their" : "Your";
             return left > 0 ? $"{whose} jump drives are charging: {(int)MathF.Ceiling(left) / 60}:{(int)MathF.Ceiling(left) % 60:00}" : left > -6 ? $"{whose} jump drives are charged" : "";
         }
     }

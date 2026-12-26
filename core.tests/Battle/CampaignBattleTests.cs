@@ -52,7 +52,7 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(1, one.Game.Rng.Draws);
         var end = one.Events<Praedra.Core.Battle.BattleEnded>().Single().Result;
         Assert.Equal(one.Events<UnitDestroyed>().Count, end.HandLosses + end.CollectiveLosses);
-        Assert.Equal(end.Collective == BattleOutcome.Retreated, one.Events<FleetRetreated>().Any(r => r.From == "B"));
+        foreach (var (side, how) in new[] { (Side.Hand, end.Hand), (Side.Collective, end.Collective) }) Assert.Equal(how == BattleOutcome.Retreated, one.Events<FleetRetreated>().Any(r => r.From == "B" && one.Game.State.Fleets[r.Fleet].Side == side));
         Assert.True(end.Seconds > 10);
         Assert.Equal(one.Game.Events.Select(e => e.ToString()), two.Game.Events.Select(e => e.ToString()));
         Assert.Equal(GameSave.StateHash(one.Game), GameSave.StateHash(two.Game));
@@ -104,7 +104,7 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
     public void CB19_TheRestComesOutOfTheDeep()
     {
         var dodgers = Enumerable.Range(0, 8).Select(_ => Unit("Dodger")).ToArray(); var ark = Unit("Ark", 0, 0.5); var ox = Unit("Ox", ark.ObjectId); var last = Unit("Mule");
-        var force = Force(dodgers.Append(ark).Append(ox).Append(last).Concat(Enumerable.Range(0, 4).Select(_ => Unit("Mandate"))).ToArray());
+        var force = Force(dodgers.Append(ark).Append(ox).Append(last).Append(Unit("Mandate")).Append(Unit("Decree")).ToArray()); // about even: nobody runs before one is lost
         var fight = CampaignFight.Of(force, Places);
         // the Ark is worth more than a Dodger even with half its hull, so it starts and one of them waits
         Assert.Contains(ark.ObjectId, Start(fight, Side.Collective));
