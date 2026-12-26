@@ -77,6 +77,8 @@ public sealed class SpaceRerun : IDisposable
     public Moment? Next(int after) { lock (_wake) { foreach (var m in _moments) if (m.Tick > after) return m; return null; } }
     /// <summary>The moments after the first of these ticks up to the second, as far as they are known.</summary>
     public Moment[] Between(int from, int to) { lock (_wake) return _moments.Where(m => m.Tick > from && m.Tick <= to).ToArray(); }
+    /// <summary>So many ticks after this one the next gun of size fires, as far as it is known; nobody fires any more: until the end.</summary>
+    public int Quiet(int from) { int made = Volatile.Read(ref _made); lock (_wake) { int i = _fires.BinarySearch(from); if (i < 0) i = ~i; return i < _fires.Count ? _fires[i] - from : (All ? Ticks : made) - from; } }
     /// <summary>Somebody fires a gun of size between these ticks, or nobody knows yet.</summary>
     public bool Fires(int from, int to) { if (!All && Volatile.Read(ref _made) < to) return true; lock (_wake) { int i = _fires.BinarySearch(from); if (i < 0) i = ~i; return i < _fires.Count && _fires[i] <= to; } }
 

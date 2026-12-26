@@ -12,16 +12,18 @@ public partial class SpaceCommand
 {
     const int Foresees = 50; // ticks before a ship breaks or the first gun fires in which it goes there: the longest way of the camera takes 4.5 s
     const float SameSide = 45, HardlyMoves = 30; // degrees: nearer than this it is the same view of a ship again; a next scene that is turned less than this looks like the last one
-    const float MarchTurns = 3; const int MarchSoon = 100; // as fast as this while nobody has fired for a while and nobody will for ten seconds
+    const float MarchTurns = 5, MarchTakes = 80; // as fast as this at the most while nobody fires, and slower the nearer the next shell is: with so many ticks to go once as fast as in the battle
+    const float BlastSoon = 5, BlastShows = 3; // a great ship burns for up to twenty seconds before it bursts (SpaceWar.Burns): it is there again so long before that, and stays so long after it
     readonly Dictionary<int, float> _side1 = new(); readonly HashSet<int> _told1 = new(); // from where it last looked at a ship; the wrecks it has shown
 
     /// <summary>A ship whose end nobody may miss: a great one, or one of the longer ones of a small battle.</summary>
     bool Counts(int ship) => ship >= 0 && ship < _log.Ships.Length && (Great(ship) || _log.Ships[ship].Length * 2 >= _log.Ships.Max(s => s.Length));
 
-    /// <summary>What it has to be there for in the next seconds, or null: the end of a ship that counts, the first shells.</summary>
+    /// <summary>What it has to be there for in the next seconds, or null: the end of a ship that counts, and the moment in which it bursts; the first shells.</summary>
     Scene1? Comes()
     {
-        if (Filmed == null) return null; int now = _view.Tick; SpaceRerun.Moment? next = null; foreach (var m in _host.Rerun.Between(now, now + Foresees)) if (m.What == "first shells" || m.What == "breaks" && Counts(m.Ship) && Lives(m.Ship)) { next = m; break; }
+        if (Filmed == null) return null; int now = _view.Tick; foreach (var d in _log.Deaths.OrderByDescending(d => _log.Ships[d.Ship].Length)) if (Counts(d.Ship) && d.At + SpaceWar.Burns(_log.Ships[d.Ship].Length) is var bursts && _clock > Math.Max(d.At, bursts - BlastSoon) && _clock < bursts + BlastShows) return new("breaks", d.Ship, -1, 1000);
+        SpaceRerun.Moment? next = null; foreach (var m in _host.Rerun.Between(now, now + Foresees)) if (m.What == "first shells" || m.What == "breaks" && Counts(m.Ship) && Lives(m.Ship)) { next = m; break; }
         if (next is not { } n) return null; bool near = n.With >= 0 && Lives(n.With) && Unit1(n.With).DistanceTo(Unit1(n.Ship)) < 4000; return new(n.What == "breaks" ? "dying" : n.What, n.Ship, near || n.What == "first shells" ? n.With : -1, 1000);
     }
     /// <summary>A wreck it has stayed with is told: whatever still burns there, it goes on.</summary>
@@ -40,9 +42,10 @@ public partial class SpaceCommand
         return cost;
     }
 
-    /// <summary>How fast a film runs: as it was while somebody fires or a ship breaks, faster in the pauses, and much faster on a long march. It changes over a second, not at once.</summary>
+    /// <summary>How fast a film runs: as it was while somebody fires or a ship breaks, faster in the pauses, and much faster on a long march. It never changes at once.</summary>
     float FilmPace(float dt)
     {
-        int now = _view.Tick; var r = _host.Rerun; float to = r.Fires(now - ShellAgo, now + ShellSoon) || _log.Deaths.Any(d => d.At > _clock - 12) ? 1 : r.Fires(now, now + MarchSoon) ? FilmTurns : MarchTurns; return Mathf.MoveToward(_host.Speed, to, dt * (to < _host.Speed ? 2 : 1));
+        int now = _view.Tick; var r = _host.Rerun; int quiet = r.Quiet(now); bool fights = quiet <= ShellSoon || r.Fires(now - ShellAgo, now) || _log.Deaths.Any(d => _clock < d.At + Math.Max(12, SpaceWar.Burns(_log.Ships[d.Ship].Length) + BlastShows)); float to = fights ? 1 : Math.Clamp(quiet / MarchTakes, FilmTurns, MarchTurns);
+        return Mathf.MoveToward(_host.Speed, to, dt * (to < _host.Speed ? 3 : 1));
     }
 }
