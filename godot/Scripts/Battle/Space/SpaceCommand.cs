@@ -89,7 +89,7 @@ public partial class SpaceCommand : Control
     public override void _Process(double delta)
     {
         if (!_ready) { if (LeftEarly()) return; Load((float)delta); if (!_ready) return; }
-        if (Still) return; float dt = ByHand > 0 ? ByHand : Math.Min(0.1f, (float)delta); _real += dt; RunFilm();
+        if (Still) return; float dt = ByHand > 0 ? ByHand : Math.Min(0.1f, (float)delta); _real += dt; RunFilm(dt);
         if (_host.Broken != null) { Sound(dt, true); if (!_failed) Fail("The battle broke off", _host.Broken); return; }
         if (_settles != null) { Sound(dt, true); SettleUp(); return; }
         double began = _host.Seconds; _swept = GC.GetTotalPauseDuration(); Cost(0); float was = _clock; OpenOn(dt); Run(dt); Leaves(dt); Lean(_clock - was); if (!_films) ShowKill(); Direct(dt); KeepClose(_clock - was); Meet(); Cost(1); Grey(dt); Fingers(dt); _eye.Whole = _s.WholeView(); _eye.Step(dt); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; _s.Slant = _eye.Slant; Appear(dt); ShowFront(); if (ByHand == 0) _s.KeepPace(); _s.Advance(_clock - _s.Now, false, dt); Cost(2);
@@ -185,7 +185,7 @@ public partial class SpaceCommand : Control
     SpaceLoading Loading()
     {
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"), design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data);
-        var all = Rules.SpaceLeaders.Load(data); var led = Choice?.Pair(all) ?? all.Pair(Setup); var hulks = SpaceChart.Hulks(Arena ?? (Setup.Contains('+') ? SpaceGroundFile.Scene(design, Setup, rules) : null), rules); if (!Chased) return SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, rules, all, led, over: Choice?.Over, lies: Filmed?.Turn ?? Arena?.Ground?.Turn ?? Choice?.Lies(Rules.SystemPlaces.Load(design)) ?? (Setup.StartsWith("map:", StringComparison.Ordinal) ? SpaceGroundFile.Named(Setup).Lies : 0), hulks: hulks, battles: OldBattles);
+        var all = Rules.SpaceLeaders.Load(data); var led = Choice?.Pair(all) ?? all.Pair(Setup); var hulks = SpaceChart.Hulks(Arena ?? (Setup.Contains('+') ? SpaceGroundFile.Scene(design, Setup, rules) : null), rules); if (!Chased) return SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, rules, all, led, over: Choice?.Over, found: Choice == null || Rules.SpaceFight.All(design).Any(f => f.Id == Choice.Fight && f.Fleets.IsEmpty) ? null : g => Choice.On(g, rules), lies: Filmed?.Turn ?? Arena?.Ground?.Turn ?? Choice?.Lies(Rules.SystemPlaces.Load(design)) ?? (Setup.StartsWith("map:", StringComparison.Ordinal) ? SpaceGroundFile.Named(Setup).Lies : 0), hulks: hulks, battles: OldBattles);
         var met = Chase?.Scene ?? Arena; return SpaceLoading.Of(design, PlaceOf(design), Side, [met.Fleet(0, rules), met.Fleet(1, rules)], rules, all, led, HuntsMe ? "They came after you, and your jump drives are still hot." : "They fled here. You come out right behind them.",
             chase: met.Ground with { Sides = HuntsMe ? [met.Ground.Sides[1], met.Ground.Sides[0]] : met.Ground.Sides }, hunts: !HuntsMe, hulks: hulks, battles: OldBattles);
     }

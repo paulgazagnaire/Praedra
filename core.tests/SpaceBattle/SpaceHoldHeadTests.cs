@@ -11,12 +11,13 @@ public class SpaceHoldHeadTests(ITestOutputHelper output)
 {
     private static readonly string Data = Path.Combine(TestData.RepoRoot, "data"), Design = Path.Combine(Data, "design");
     private static readonly SpaceData Real = SpaceData.Load(Data);
+    private static readonly SpaceData FromTheFile = SpaceData.Load(Data, SpaceParams.Load(Design) with { StartLeastM = 100_000 });
     private const int Needs = 600;
 
-    /// <summary>The Collective comes for a place in front of where the Hand starts.</summary>
+    /// <summary>The Collective comes for a place in front of where the Hand starts, both from where the file of the place has them: from nearer, two Writs nobody leads are dead before anybody stands there.</summary>
     private static SpaceScene Moon(string hand, string collective, ulong n)
     {
-        var scene = SpaceScene.Of(SpaceGround.Load(Design, "night"), SpaceFleet.Parse(hand), SpaceFleet.Parse(collective), 1, n, Real);
+        var scene = SpaceScene.Of(SpaceGround.Load(Design, "night"), SpaceFleet.Parse(hand), SpaceFleet.Parse(collective), 1, n, FromTheFile);
         return scene with { Task = new SpaceTask(SpaceTaskKind.Hold, 0, ImmutableArray<int>.Empty, Needs) { Place = new GroundMark("Tabularium", 0, -4_000_000, 2_000_000) } };
     }
 
