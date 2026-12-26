@@ -27,7 +27,7 @@ public partial class SpaceCommand
 
     /// <summary>The camera that has all these ships in the free part of the picture, circle and name, no nearer than now and no farther than most, with a good margin if there can be one; nothing when there is none.</summary>
     (Vector3 Look, float Across)? Frame(IReadOnlyCollection<int> ships, (Vector3 Look, float Across) from, float most) => Frame(Circles(ships), from, most, Blocks());
-    (Vector3 At, float Reach)[] Circles(IReadOnlyCollection<int> ships) => ships.Select(i => (_s.Ships[i].Flight.Place(_clock) with { Y = 0 }, _s.Ships[i].Long * RingWide)).ToArray(); Rect2[] Blocks() { var taken = Taken().ToArray(); return taken.Length == 0 ? taken : [.. taken, new Rect2(0, 0, GetViewportRect().Size.X, TopRow * Tall)]; } /* all that is written over the field, and nobody stands beside the clock either */ const float LeastRoom = 32; // pixels at 810 high
+    (Vector3 At, float Reach)[] Circles(IReadOnlyCollection<int> ships) => ships.Select(i => (_s.Ships[i].Flight.Place(_clock) with { Y = 0 }, _s.Ships[i].Long * RingWide)).ToArray(); bool _panels; /* a ship is about to be chosen: the panels that come with it count already */ Rect2[] Blocks() { var taken = Places(_panels).ToArray(); return taken.Length == 0 ? taken : [.. taken, new Rect2(0, 0, GetViewportRect().Size.X, TopRow * GetViewportRect().Size.Y / 810)]; } /* all that is written over the field, and nobody stands beside the clock either */ const float LeastRoom = 32; // pixels at 810 high
     (Vector3 Look, float Across)? Frame((Vector3 At, float Reach)[] all, (Vector3 Look, float Across) from, float most, Rect2[] blocks) => Frame(all, from, most, blocks, LeastRoom) ?? Frame(all, from, most, blocks, 10);
     (Vector3 Look, float Across)? Frame((Vector3 At, float Reach)[] all, (Vector3 Look, float Across) from, float most, Rect2[] blocks, float enough) // enough: pixels at 810 high between a circle with its name and the picture's edge or whatever is written
     {
@@ -35,13 +35,13 @@ public partial class SpaceCommand
         for (float across = Math.Min(from.Across, most); ; across = Math.Min(most, across * 1.06f)) { if (Best(all, blocks, across, enough * Tall) is { } look) return (look, across); if (across >= most) return null; }
     }
     /// <summary>The best place to look at from so wide, with all of them in the free part; nothing when there is none.</summary>
-    Vector3? Best((Vector3 At, float Reach)[] all, Rect2[] blocks, float across, float enough)
+    Vector3? Best((Vector3 At, float Reach)[] all, Rect2[] blocks, float across, float enough, (Vector3 At, float Reach)[] free = null) // free: they need not be in the picture, but not under a panel either
     {
         var size = GetViewportRect().Size; var mid = all.Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / all.Length; const float Good = 60; var lens = From(across, _eye.Turn); (float Worth, Vector3 Look) best = (float.NegativeInfinity, default); var away = new Vector3(-lens.Right.Z, 0, lens.Right.X) * -1;
         for (int x = -12; x <= 12; x++) for (int z = -12; z <= 12; z++)
         {
             var look = _eye.Within(mid + lens.Right * (across * 0.035f * x) + away * (across * 0.03f * z), across); float room = Spare(all, blocks, lens, look, across, enough); if (room < enough) continue;
-            float worth = Math.Min(room, Good * Tall) - 0.2f * lens.See(look, mid).DistanceTo(size / 2); if (worth > best.Worth) best = (worth, look);
+            float worth = Math.Min(room, Good * Tall) - 0.2f * lens.See(look, mid).DistanceTo(size / 2) - (free is { Length: > 0 } ? size.X * Covered(free, blocks, lens, look, across) : 0); if (worth > best.Worth) best = (worth, look);
         }
         return best.Worth > float.NegativeInfinity ? best.Look : null;
     }
@@ -105,19 +105,19 @@ public partial class SpaceCommand
     }
 
     /// <summary>From here down the picture is free: above it stand both fleets, the clock and what it says. Points at 810 high.</summary>
-    public const float TopRow = 96; public const float OffMiddle = 0.2f; const float Settled1 = 0.13f; // so much of the picture's width the middle of the fight may lie off its middle; nearer than this nothing has to move
+    public const float TopRow = 96; public const float OffMiddle = 0.2f; const float Settled1 = 0.13f, Beyond = 1.15f; // so much of the picture's width the middle of the fight may lie off its middle; nearer than this nothing has to move; and so much wider than usual it may get when they only just go into the widest picture, all of them on one side of it
     /// <summary>
     /// A picture in which a stranger sees who stands against whom (order 140): everybody whole and free, nobody beside the clock, and the fight in the middle. The closest view that just holds everybody has its best place in a gap between the panels, with half of the picture
     /// empty; so it goes a few steps wider when that brings the fight nearer to the middle, and it does not take a place where the fight is more than a fifth of the width off. Nothing: there is no such picture.
     /// </summary>
-    (Vector3 Look, float Across)? Meeting(int[] ships, (Vector3 Look, float Across) from, float most)
+    (Vector3 Look, float Across)? Meeting(int[] ships, (Vector3 Look, float Across) from, float most, int[] free = null) // free: they need not be in the picture, but not under a panel either
     {
-        var all = Gather(ships); foreach (float room in new[] { LeastRoom, 10 })
+        var all = Gather(ships) with { Free = Circles(free ?? []) }; foreach (float room in new[] { LeastRoom, 10 })
         {
             float enough = room * Tall; if (Stands(all, most, enough, true) == null) continue; /* not even in the widest picture: no search for a nearer one */ if (Stand(all, From(from.Across, _eye.Turn), from.Look, from.Across, enough) <= Settled1) return from; (float Price, Vector3 Look, float Across) best = (float.PositiveInfinity, default, 0); float first = 0;
-            for (float across = Math.Min(from.Across, most); ; across = Math.Min(most, across * 1.06f))
+            float widest = most; for (float across = Math.Min(from.Across, most); ; across = Math.Min(widest, across * 1.06f))
             {
-                if (Stands(all, across, enough) is var (look, off)) { if (first == 0) first = across; float price = off + 0.5f * MathF.Log(across / first); if (price < best.Price) best = (price, look, across); } if (across >= most || first > 0 && (across > first * Widened || best.Price < Settled1 / 2)) break;
+                if (Stands(all, across, enough) is var (look, off)) { if (first == 0) first = across; float price = off + 0.5f * MathF.Log(across / first); if (price < best.Price) best = (price, look, across); } if (first > 0 && (across > first * Widened || best.Price < Settled1 / 2)) break; if (across >= widest) { if (first == 0 || widest > most) break; widest = Math.Max(most, Math.Min(most * Beyond, _eye.Whole.Across)); if (across >= widest) break; }
             }
             if (first > 0) return (best.Look, best.Across);
         }
@@ -130,7 +130,7 @@ public partial class SpaceCommand
     }
 
     /// <summary>Ships that are to be in one picture: their circles, what is written over the field, the middle of them all, and half way between those who are farthest apart.</summary>
-    readonly record struct Gathered((Vector3 At, float Reach)[] All, Rect2[] Blocks, Vector3 Middle, Vector3 Halfway, Vector3 Right, Vector3 Away);
+    readonly record struct Gathered((Vector3 At, float Reach)[] All, Rect2[] Blocks, Vector3 Middle, Vector3 Halfway, Vector3 Right, Vector3 Away) { public (Vector3 At, float Reach)[] Free { get; init; } = []; }
     Gathered Gather(int[] ships)
     {
         var all = Circles(ships); var right = From(1, _eye.Turn).Right; var away = new Vector3(right.Z, 0, -right.X); float Half(Vector3 along) => (all.Min(c => c.At.Dot(along)) + all.Max(c => c.At.Dot(along))) / 2;
@@ -148,7 +148,7 @@ public partial class SpaceCommand
     /// <summary>How far the fight is off the picture's middle, as a share of its width; endless when somebody is not free or stands beside the clock, when most of them are in a corner, and when it is no better than that.</summary>
     float Stand(Gathered all, Lens lens, Vector3 look, float across, float enough, float than = float.PositiveInfinity)
     {
-        float Off(Vector3 of) => lens.See(look, of).DistanceTo(lens.Size / 2) / lens.Size.X; float off = Off(all.Halfway); return off >= than || Off(all.Middle) > OffMiddle || Spare(all.All, all.Blocks, lens, look, across, enough) < enough ? float.PositiveInfinity : off;
+        float Off(Vector3 of) => lens.See(look, of).DistanceTo(lens.Size / 2) / lens.Size.X; float off = Off(all.Halfway); return off >= than || Off(all.Middle) > OffMiddle || Spare(all.All, all.Blocks, lens, look, across, enough) < enough ? float.PositiveInfinity : off + (all.Free.Length > 0 ? 0.25f * Covered(all.Free, all.Blocks, lens, look, across) : 0);
     }
 
     // ---------------------------------------------------------------- the last ship

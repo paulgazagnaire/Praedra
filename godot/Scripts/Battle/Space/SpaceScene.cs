@@ -450,6 +450,13 @@ public partial class SpaceScene : Node3D
         return $"{names.Length} shown, {over} over a hull or a name";
     }
 
+    /// <summary>For the check: names whose middle stands nearer to another ship's hull than to that of its own ship, measured in the picture itself.</summary>
+    public IEnumerable<(int Ship, int Other)> Strays()
+    {
+        var hulls = Ships.Where(s => s.Node.Visible && s.Index >= 0).ToDictionary(s => s.Index, s => Geometry2D.ConvexHull(Enumerable.Range(0, 8).Select(i => Cam.UnprojectPosition(s.World(new Vector3((i & 1) - 0.5f, (i >> 1 & 1) - 0.5f, (i >> 2) - 0.5f) * s.Kind.Size))).ToArray()));
+        foreach (var (ship, spots, _, lit) in Names()) { if (lit < 0.5f || !hulls.TryGetValue(ship, out var own)) continue; var mid = Cam.UnprojectPosition(new Vector3(spots[3].X, 0, spots[3].Y)); float mine = Off(own, mid); foreach (var (other, hull) in hulls) if (other != ship && Off(hull, mid) < mine * 0.9f - 2 && Geometry2D.IntersectPolygons(own, hull).Count == 0) /* two hulls over one another have no side of their own */ { yield return (ship, other); break; } }
+        static float Off(Vector2[] hull, Vector2 p) { if (Geometry2D.IsPointInPolygon(p, hull)) return 0; float d = 1e9f; for (int i = 1; i < hull.Length; i++) d = Math.Min(d, Geometry2D.GetClosestPointToSegment(p, hull[i - 1], hull[i]).DistanceTo(p)); return d; }
+    }
     /// <summary>For the player's screen: how high a name is at least (see SpaceLines.Least), and which places on the field he can see.</summary>
     public void Readable(float least, Func<Vector3, bool> open, Func<int, float> under) { _lines.Least = _linesAll.Least = least; _lines.Open = _linesAll.Open = open; _lines.Under = _linesAll.Under = under; }
     /// <summary>The ring of a ship is its shield (70-the-battle-screen, C2): how full it is, 0 to 1, of the ship with this number. Nothing: whole.</summary>

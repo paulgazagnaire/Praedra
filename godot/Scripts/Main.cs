@@ -41,7 +41,7 @@ public partial class Main : Control
         // the new space battle (Scripts/Battle/Space/): one still of its scene for review
         if (_args.Contains("--light-test") || _args.Contains("--light-test-child")) { ShowLightTest(); return; }
         if (_args.Contains("--light-test-click")) { ShowBattleSetup(); Battle.Space.LightTestClick.Start(this); return; }
-        if (_args.Contains("--space-battle")) { ShowSpaceBattle(Arg("--space-battle") is string setup && !setup.StartsWith("--") ? setup : "first", (ulong)(NewGameSeed() ?? 1)); return; }
+        if (_args.Contains("--space-battle")) { Battle.Space.SpaceCommand.AsListed = true; ShowSpaceBattle(Arg("--space-battle") is string setup && !setup.StartsWith("--") ? setup : "first", (ulong)(NewGameSeed() ?? 1)); return; }
         if (Arg("--space-map") is string place) { ShowSpaceBattle("map:" + place, (ulong)(NewGameSeed() ?? 1)); return; } // one of the places (Scripts/Battle/Space/Maps) with the first battle's ships
         if (Arg("--space-film") is string film) { Swap(new Battle.Space.SpaceFilm { Path = film }); return; }
         if (_args.Contains("--space-before")) { ShowSpaceDoor(); return; } // the page before the new battle

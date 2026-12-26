@@ -41,20 +41,22 @@ public partial class SpaceCommand
     /// <summary>The pointer is on the button: what it would order is shown before the click, as everything else is.</summary>
     bool OnRetreat => _ready && !Over && _overPanel && _orderBar.At(Pointer) is { Name: "Retreat" };
 
-    /// <summary>With the pointer on the button, once a second: the rules play the way out ahead with what the player sees, and say whether the ship lives until it jumps. It takes a moment, so it is worked out beside the picture. rule: m7-space-battle §30.6 (order 87)</summary>
+    /// <summary>With the pointer on the button, or while the battle stands because the ship is dying, once a second: the rules play the way out ahead with what the player sees, and say whether the ship lives until it jumps. It takes a moment, so it is worked out beside the picture. rule: m7-space-battle §30.6 (order 87)</summary>
     void AskTooLate()
     {
-        if (_lateAsk is { IsCompleted: true } told) { _lateAsk = null; if (told.IsCompletedSuccessfully) Take(told.Result); } if (!OnRetreat) { _tooLate.Clear(); _lateAt = -9; return; } if (_lateAsk != null || _real - _lateAt < 1) return;
+        if (_lateAsk is { IsCompleted: true } told) { _lateAsk = null; if (told.IsCompletedSuccessfully) Take(told.Result); } if (!OnRetreat && !Pleads) { _tooLate.Clear(); _judged.Clear(); _lateAt = -9; return; } if (_lateAsk != null || _real - _lateAt < 1) return;
         _lateAt = _real; var view = _view; int[] ships = _chosen.Where(i => view.Ship(i) is { CannotLeave: null } s && Hurt(s) && !Retreats(i)).ToArray(); (int, bool)[] Asks() => [.. ships.Select(i => (i, Rules.WayOut.TooLate(view, i)))]; if (ByHand > 0) Take(Asks()); else _lateAsk = System.Threading.Tasks.Task.Run(Asks);
-        void Take((int Ship, bool Late)[] all) { _tooLate.Clear(); foreach (var (ship, late) in all) if (late) _tooLate.Add(ship); }
+        void Take((int Ship, bool Late)[] all) { _tooLate.Clear(); _judged.Clear(); foreach (var (ship, late) in all) { _judged.Add(ship); if (late) _tooLate.Add(ship); } }
     }
-    /// <summary>Only of a ship that has lost a quarter of its hull: 155 retreats played out to the end, "too late" was right 15 times of 18 about those and 3 times of 10 about the others (order 87).</summary>
+    /// <summary>Only of a ship that has lost a quarter of its hull: 155 retreats played out to the end, "too late" was right 15 times of 18 about those and 3 times of 10 about the others (order 87). Of 49 big ships that were dying when it said so, 8 got away all the same (69-the-big-night/records/time-to-decide.txt): so "hardly", not "not".</summary>
     public static bool Hurt(Rules.ShipView s) => s.Hull * 4L <= s.Class.HullMilli * 3L;
-    readonly HashSet<int> _tooLate = new(); float _lateAt = -9; System.Threading.Tasks.Task<(int, bool)[]> _lateAsk;
-    /// <summary>"It will not live that long.", in amber after the line about the button.</summary>
+    readonly HashSet<int> _tooLate = new(), _judged = new(); /* whom the answer was about */ float _lateAt = -9; System.Threading.Tasks.Task<(int, bool)[]> _lateAsk;
+    /// <summary>A retreat still gets it out: the forecast says so, or there is none because its hull is good yet.</summary>
+    bool InTime(int ship) => _view.Ship(ship) is { CannotLeave: null } s && (!Hurt(s) || _judged.Contains(ship) && !_tooLate.Contains(ship));
+    /// <summary>"It will hardly live that long.", in amber after the line about the button.</summary>
     string Doomed()
     {
-        var late = _chosen.Where(i => _tooLate.Contains(i) && !Retreats(i)).ToArray(); if (late.Length == 0) return ""; return _chosen.Count == 1 ? "It will not live that long." : late.Length == _chosen.Count ? "None of them will live that long." : late.Length == 1 ? $"The {_log.Ships[late[0]].Class} will not live that long." : $"{late.Length} of them will not live that long.";
+        var late = _chosen.Where(i => _tooLate.Contains(i) && !Retreats(i)).ToArray(); if (late.Length == 0) return ""; return _chosen.Count == 1 ? "It will hardly live that long." : late.Length == _chosen.Count ? "They will hardly live that long." : late.Length == 1 ? $"The {_log.Ships[late[0]].Class} will hardly live that long." : $"{late.Length} of them will hardly live that long.";
     }
 
     // ---------------------------------------------------------------- who is leaving

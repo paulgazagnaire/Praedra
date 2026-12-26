@@ -166,7 +166,7 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- the question mark
 
-    bool _ranOn; Control _page; public bool Reading => _page != null; public Vector2 Question => _balance.Named("help")?.Box.GetCenter() ?? new Vector2(-1, -1);
+    bool _ranOn; Control _page; public bool Reading => _page != null; public Rect2 PageBox => _page?.GetChild<Control>(0).GetGlobalRect() ?? default; public Vector2 Question => _balance.Named("help")?.Box.GetCenter() ?? new Vector2(-1, -1);
     /// <summary>The controls, mouse and trackpad side by side. The battle waits while the player reads.</summary>
     public void ToggleControls()
     {
