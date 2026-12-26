@@ -14,7 +14,7 @@ public partial class SpaceCommand
     void Took(Rules.TurnLanded l, int by, Rules.GunKind gun)
     {
         if (l.Hull <= 0 || l.Target < 0 || _log.IsCraft(l.Target) || !Yours(l.Target)) return; if (!_took.TryGetValue(l.Target, out var all)) _took[l.Target] = all = new(); all.RemoveAll(t => l.Tick - t.Tick > TookTicks);
-        all.Add((l.Tick, gun == Rules.GunKind.Torpedo ? "bombers" : by < 0 ? "somebody out of sight" : _log.IsCraft(by) ? "squadrons" : _log.Ships.Count(o => !o.Hand && o.Class == _log.Units[by].Class) == 1 ? $"the {_log.Units[by].Class}" : SpaceDeed.Many([_log.Units[by].Class]), l.Hull));
+        all.Add((l.Tick, gun == Rules.GunKind.Torpedo ? "bombers" : by < 0 ? "somebody out of sight" : _log.IsCraft(by) ? "squadrons" : Yours(by) ? $"your own {_log.Units[by].Class}" /* it flew into the shells of a friend (order 162) */ : _log.Ships.Count(o => !o.Hand && o.Class == _log.Units[by].Class) == 1 ? $"the {_log.Units[by].Class}" : SpaceDeed.Many([_log.Units[by].Class]), l.Hull));
     }
     /// <summary>"bombers and the Decree": who took most of its hull, and the next one when that one did at least half as much; empty: nobody knows.</summary>
     string TakenBy(int ship)

@@ -25,6 +25,7 @@ internal struct TurretState
     public bool Laid;           // the two draws for its next turn are made: how far it misjudges the target's speed, hundredths, and how far beside its aim it points, units of angle. It keeps them until it has fired. rule: m7-space-battle §12.15
     public int Judged;
     public long Beside;
+    public bool Held;           // the last time it was looked at a friend stood between it and the ship's target, and it fired at nobody else. Only for the view. rule: m7-space-battle §11.9
     public static readonly TurretState Idle = new() { Target = -1, For = -1, FiredAt = -1, WaitsSince = -1 };
 }
 
@@ -192,11 +193,12 @@ public sealed partial class SpaceBattle
     private void FireAll()
     {
         _fired = _inReach = false;
-        if (Data.Params.RealShells) Hulled.Fill(_units);
+        if (Data.Params.RealShells) { GlideHulks(); Hulled.Fill(_units, Tick); }
         foreach (var s in _ships)
         {
             if (s.Gone) continue;
             for (int i = 0; i < s.Guns.Length; i++) Serve(s, i);
+            if (Data.Params.RealShells) SeeWhoWaits(s);
         }
         foreach (var f in _fighters) if (f.Out) FireFighter(f);
         _silence = _fired || !_inReach ? 0 : _silence + 1;
@@ -571,6 +573,7 @@ public sealed partial class SpaceBattle
         var by = s.LastBy < 0 ? null : _units[s.LastBy];
         int broke = s.Squadron == null ? OldWreck.Breaks(s.Class, s.Wound) : 0;
         s.Rest = Resting(s.M);
+        if (Data.Params.RealShells && s.Squadron == null) (s.Hulk, s.HulkTill) = (s.M, Tick + BurnTicks(s.Class.LengthMm)); // rule: m7-space-battle §12.15
         for (int side = 0; side < 2; side++)
             if (Seen(side, s) || by?.Side == side) { s.GoneFor |= Bit(side); Tell(new ShipDestroyed(Tick, s.Id, by != null && Seen(side, by) ? by.Id : -1) { BreakM = broke }, Bit(side)); _marks[side][s.Id] = default; }
         Tell(new ShipDestroyed(Tick, s.Id, s.LastBy) { BreakM = broke }, TruthOnly);
