@@ -161,13 +161,13 @@ public class SpaceGunTests
         all = Nailed(b, 60, () => { b.Ships[1].Shield = 0; b.Ships[2].Shield = b.Ships[2].Class.ShieldMilli; }).OfType<TurnFired>().Where(f => f.Ship == 0 && f.Tick > 50).ToList();
         Assert.NotEmpty(all);
         Assert.All(all, f => Assert.Equal(2, f.Target)); // the Rake has armour, the shield of the Wasp has none behind it
-        foreach (int ordered in new[] { 1, 2 }) // of two shields it can wear down the ordered one; a turret that does not turn so far takes the other, and stays with it
+        foreach (int ordered in new[] { 1, 2 }) // of two shields it can wear down the ordered one; the guns of a side that does not bear on it take the other, and stay with it
         {
             b = Fight(Harmless, 1, Open, At("Writ", 0, 0, 0), At("Wasp", -500, 1000, 90), At("Wasp", 700, 1200, 90));
             b.Submit(SpaceOrder.Attack(0, ordered));
             all = Nailed(b, 60).OfType<TurnFired>().Where(f => f.Ship == 0).ToList();
             Assert.True(all.Count > 20 && all.Count(f => f.Target == ordered) * 2 > all.Count, $"{all.Count(f => f.Target == ordered)} of {all.Count} at {ordered}");
-            Assert.All(all.GroupBy(f => f.Mount), t => Assert.Single(t.Select(f => f.Target).Distinct()));
+            Assert.All(all.GroupBy(f => f.Arc), arc => Assert.Single(arc.Select(f => f.Target).Distinct()));
         }
     }
 
