@@ -163,7 +163,7 @@ public class SpaceGunTests
         Assert.All(all, f => Assert.Equal(1, f.Target));
     }
 
-    // m7-space-battle T35: rocks block a shot, gas and ships do not (with `RealShells` off; on: T580)
+    // m7-space-battle T35: rocks block a shot, gas and ships do not (with `RealShells` off; on: T590)
     [Fact]
     public void NoShellFliesThroughARock()
     {
@@ -197,7 +197,7 @@ public class SpaceGunTests
         Assert.NotNull(first);
         Assert.Equal(heavy.Mounts.Max(m => c.Turrets[m].AlongMm), c.Turrets.Single(t => t.Id == first!.Mount).AlongMm);
 
-        // gas and a ship in between change nothing. A ship: with `RealShells` off; on: T584
+        // gas and a ship in between change nothing. A ship: with `RealShells` off; on: T594
         var gas = Open with { Gas = rock.Rocks };
         var drawn = With(p => p with { Fog = false, DamagePercent = 0, RealShells = false });
         foreach (var scene in new[] { Open, gas })
@@ -247,7 +247,7 @@ public class SpaceGunTests
         Assert.True(b.Ships[Foe].Shield < b.Ships[Foe].Class.ShieldMilli);
     }
 
-    // m7-space-battle T39: what changes while the shells are in the air, with `RealShells` off (on: T588)
+    // m7-space-battle T39: what changes while the shells are in the air, with `RealShells` off (on: T598)
     [Theory]
     [InlineData("target dies", ShellEnd.Gone)] [InlineData("rock", ShellEnd.Rock)] [InlineData("shooter dies", ShellEnd.Shield)]
     [InlineData("out of reach", ShellEnd.Shield)] [InlineData("turns", ShellEnd.Shield)]
