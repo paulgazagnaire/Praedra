@@ -27,7 +27,7 @@ public partial class SpaceCommand
 
     /// <summary>The camera that has all these ships in the free part of the picture, circle and name, no nearer than now and no farther than most, with a good margin if there can be one; nothing when there is none.</summary>
     (Vector3 Look, float Across)? Frame(IReadOnlyCollection<int> ships, (Vector3 Look, float Across) from, float most) => Frame(Circles(ships), from, most, Blocks());
-    (Vector3 At, float Reach)[] Circles(IReadOnlyCollection<int> ships) => ships.Select(i => (_s.Ships[i].Flight.Place(_clock) with { Y = 0 }, _s.Ships[i].Long * RingWide)).ToArray(); Rect2[] Blocks() => Taken().ToArray(); const float LeastRoom = 32; // pixels at 810 high
+    (Vector3 At, float Reach)[] Circles(IReadOnlyCollection<int> ships) => ships.Select(i => (_s.Ships[i].Flight.Place(_clock) with { Y = 0 }, _s.Ships[i].Long * RingWide)).ToArray(); Rect2[] Blocks() { var taken = Taken().ToArray(); return taken.Length == 0 ? taken : [.. taken, new Rect2(0, 0, GetViewportRect().Size.X, TopRow * Tall)]; } /* all that is written over the field, and nobody stands beside the clock either */ const float LeastRoom = 32; // pixels at 810 high
     (Vector3 Look, float Across)? Frame((Vector3 At, float Reach)[] all, (Vector3 Look, float Across) from, float most, Rect2[] blocks) => Frame(all, from, most, blocks, LeastRoom) ?? Frame(all, from, most, blocks, 10);
     (Vector3 Look, float Across)? Frame((Vector3 At, float Reach)[] all, (Vector3 Look, float Across) from, float most, Rect2[] blocks, float enough) // enough: pixels at 810 high between a circle with its name and the picture's edge or whatever is written
     {
@@ -134,7 +134,7 @@ public partial class SpaceCommand
     Gathered Gather(int[] ships)
     {
         var all = Circles(ships); var right = From(1, _eye.Turn).Right; var away = new Vector3(right.Z, 0, -right.X); float Half(Vector3 along) => (all.Min(c => c.At.Dot(along)) + all.Max(c => c.At.Dot(along))) / 2;
-        return new(all, [.. Blocks(), new Rect2(0, 0, GetViewportRect().Size.X, TopRow * Tall)], all.Aggregate(Vector3.Zero, (sum, c) => sum + c.At) / all.Length, right * Half(right) + away * Half(away), right, away);
+        return new(all, Blocks(), all.Aggregate(Vector3.Zero, (sum, c) => sum + c.At) / all.Length, right * Half(right) + away * Half(away), right, away);
     }
     /// <summary>The place to look at from so wide that has the fight nearest to the picture's middle, and how far off that still is; any: the first one that will do. Nothing: there is none.</summary>
     (Vector3 Look, float Off)? Stands(Gathered all, float across, float enough, bool any = false)
