@@ -19,4 +19,12 @@ public static class HeldLists
         mesh.AddSurfaceFromArrays(kind, lists, NoShapes, NoLods, flags);
         GC.KeepAlive(lists); GC.KeepAlive(NoShapes); GC.KeepAlive(NoLods); GC.KeepAlive(mesh);
     }
+
+    /// <summary>The same, and beside it simpler versions of the same triangles for far away: Godot takes the coarsest one whose fault is smaller than a point of the screen. The corners stay the same ones, so a version costs only its list.</summary>
+    public static void FillWithFar(this ArrayMesh mesh, Godot.Collections.Array lists)
+    {
+        using var simple = new ImporterMesh(); using var bones = new Godot.Collections.Array(); simple.AddSurface(Mesh.PrimitiveType.Triangles, lists, NoShapes, NoLods); simple.GenerateLods(60, 25, bones);
+        var far = new Godot.Collections.Dictionary(); for (int i = 0; i < simple.GetSurfaceLodCount(0); i++) far[simple.GetSurfaceLodSize(0, i)] = simple.GetSurfaceLodIndices(0, i);
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, lists, NoShapes, far); GC.KeepAlive(lists); GC.KeepAlive(NoShapes); GC.KeepAlive(NoLods); GC.KeepAlive(far); GC.KeepAlive(mesh);
+    }
 }
