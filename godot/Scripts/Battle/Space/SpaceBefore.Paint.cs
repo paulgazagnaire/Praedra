@@ -180,7 +180,7 @@ public partial class SpaceBefore
     /// <summary>What the difference means, in words: within a tenth it is even.</summary>
     public static (string Words, bool Warn) Odds(int mine, int theirs)
     {
-        bool they = theirs > mine; float more = they ? (float)theirs / mine : (float)mine / theirs; string who = they ? "They are" : "You are"; return more <= 1.1f ? ("An even fight.", false) : ((more < 1.2f ? $"{who} a little stronger." : more < 1.38f ? $"{who} a quarter stronger." : more < 1.75f ? $"{who} half as strong again." : more < 2.5f ? $"{who} twice as strong." : $"{who} far stronger."), they);
+        bool they = theirs > mine; float more = they ? (float)theirs / mine : (float)mine / theirs; string who = they ? "They are" : "You are"; return more <= 1.1f ? ("An even fight.", false) : ((more < 1.2f ? $"{who} a little stronger." : more < 1.38f ? $"{who} a quarter stronger." : more < 1.75f ? $"{who} much stronger." : more < 2.5f ? $"{who} twice as strong." : $"{who} far stronger."), they);
     }
 
     // ---------------------------------------------------------------- below: who, how, how hard

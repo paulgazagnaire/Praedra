@@ -17,13 +17,15 @@ public sealed record BuiltLook
     public Vector3 Dust { get; init; } = new(0.20f, 0.19f, 0.16f); public float Dusty { get; init; } = 0.6f;
     /// <summary>How bright the sun is on it, and how much weak light reaches its darkest corner.</summary>
     public float Sun { get; init; } = 5.4f; public float Fill { get; init; } = 0.10f;
+    /// <summary>The weak light of a moon on the side that the sun does not reach, strongest where a hull turns away from the eye; and where that moon stands (metres).</summary>
+    public Vector3 Moon { get; init; } public Vector3 MoonAt { get; init; } = Vector3.Down;
     /// <summary>How fast it fades into the gas below its surface.</summary>
     public float Sink { get; init; } = 0.12f;
 
     public ShaderMaterial Material()
     {
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_built") }; m.SetMeta("shader", "space_built"); m.Put("steel", SpaceLook.Noise); m.Put("rust_a", RustA); m.Put("rust_b", RustB); m.Put("rust_mix", Mix); m.Put("dust", new Vector4(Dust.X, Dust.Y, Dust.Z, Dusty));
-        m.Put("sun_strength", Sun); m.Put("fill", Fill); m.Put("sink", Sink); m.Put("rooms", Rooms); return m;
+        m.Put("sun_strength", Sun); m.Put("fill", Fill); m.Put("sink", Sink); m.Put("rooms", Rooms); m.Put("moon_ink", Moon); m.Put("moon_way", MoonAt.Normalized()); return m;
     }
 }
 
