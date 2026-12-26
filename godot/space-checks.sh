@@ -37,7 +37,7 @@ for r in $(seq $runs); do
   beside "shut-$r" shut setup=burn-the-books "seed=$r"; beside "shut-$r-b" shut setup=thunderheads free=1 "seed=$r"
   beside "kept-$r" kept "seed=$r"
   beside "speaks-$r" speaks "place=$(echo belt rings ice | cut -d' ' -f$r)" "seed=$r"
-  beside "taken-$r" taken "seed=$r"; beside "taken-$r-b" taken part=field "seed=$r"; beside "taken-$r-c" taken part=held "seed=$r"; beside "taken-$r-d" taken part=lets "seed=$r" "own=Subpoena+Decree*3"; beside "taken-$r-e" taken part=bombers "seed=$r"
+  beside "taken-$r" taken "seed=$r"; beside "taken-$r-b" taken part=field "seed=$r"; beside "taken-$r-c" taken part=held "seed=$r"; beside "taken-$r-d" taken part=lets "seed=$r" "own=Subpoena+Decree*3"; beside "taken-$r-e" taken part=bombers "seed=$r"; beside "taken-$r-f" taken part=asks "seed=$r"
   beside "hunt-$r" hunt setup=no-cover part=lost "seeds=$r"; beside "hunt-$r-b" hunt setup=no-cover part=back "seeds=$r"; beside "hunt-$r-c" hunt setup=the-convoy part=start "seeds=$r"
   beside "late-$r" leave part=late led=1 setup=$(echo among-the-dead rose-weather among-the-dead | cut -d' ' -f$r) from=$((r == 2 ? 170 : 110)) times=30 "dice=$r"; beside "title-$r" leave part=title setup=$(echo what-the-hand-left two-lamps thunderheads | cut -d' ' -f$r)
   beside "sound-$r" sound setup=what-the-hand-left led=1 from=$((r * 30 + 90)) for=20 fps=60 "seed=$r"

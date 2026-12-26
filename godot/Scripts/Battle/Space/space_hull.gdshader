@@ -305,6 +305,7 @@ void light() {
 		vec3 c = matt * (sun + v_sky) + (min(f0 * ggx * sun * 0.55, vec3(4.0)) + f0 * v_sky * 0.5) * skin;
 		DIFFUSE_LIGHT += stored(mix(c, fog_colour, v_fog));
 	} else {
-		DIFFUSE_LIGHT += stored_on_toned((matt + 0.02 * skin) * mix(vec3(dot(LIGHT_COLOR, vec3(0.3, 0.6, 0.1))), LIGHT_COLOR, 0.8) * (lamp_part * lamp_falls(ATTENUATION) * (nl * 0.95 + 0.05) / PI), v_there, v_toned);
+		float falls = lamp_falls(ATTENUATION);
+		DIFFUSE_LIGHT += stored_on_toned((matt + 0.02 * skin) * lamp_on_steel(LIGHT_COLOR, falls) * (lamp_part * falls * (nl * 0.95 + 0.05) / PI), v_there, v_toned);
 	}
 }

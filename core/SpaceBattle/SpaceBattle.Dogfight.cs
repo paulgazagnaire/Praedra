@@ -7,6 +7,7 @@ public sealed partial class SpaceBattle
 {
     private const long LetGoMm = 3_500_000;         // a defender lets an enemy squadron go that is so far from its friend. rule: m7-space-battle §14.6
     private const long NextPreyMm = 4_000_000;      // its target is gone: it goes for the next of that kind so near. rule: m7-space-battle §14.5
+    private const int FiresStillTicks = 100;        // a carrier fights with the ship that it fired at so long ago at most. rule: m7-space-battle §14.5
     private const int OnePrey = 2;                  // so many defenders go for the same squadron. rule: m7-space-battle §14.6
     private const long TailMm = 800_000;            // an enemy so near behind it, and so near to straight behind: it breaks. rule: m7-space-battle §14.8
     private const int TailDegrees = 45 * SpaceMath.Degree;
@@ -46,13 +47,13 @@ public sealed partial class SpaceBattle
 
     /// <summary>
     /// On its run at a ship whose shield is down: all of them in pairs, the first so far off that the last leaves where it is still seen on its way for long enough.
-    /// rule: m7-space-battle §14.7
+    /// A shield that is as good as down does not stop them, the first pair takes what is left of it, and they aim from further out. rule: m7-space-battle §14.7, §14.17
     /// </summary>
     private void DropTorpedoes(SpaceShip f)
     {
         var w = f.Squadron!;
-        if (w.Torpedoes == 0 || w.Run != Run.In || f.Order is not { Kind: SpaceOrderKind.Attack } o || _units[o.Target] is not { Squadron: null } t || ShieldAgainst(f, t) > 0 || Tick - w.DroppedAt < Data.Params.TorpedoPairTicks) return;
-        long last = Data.Params.TorpedoLastM * 1000L, first = last + f.Class.TopSpeed / 1000 * (Data.Params.TorpedoPairTicks * ((w.Torpedoes + 1) / SpaceGuns.TorpedoPair - 1) + 1); // a tick's flight more: it is never exactly there
+        if (w.Torpedoes == 0 || w.Run != Run.In || f.Order is not { Kind: SpaceOrderKind.Attack } o || _units[o.Target] is not { Squadron: null } t || ShieldAgainst(f, t) * 100 > (DecksWait ? t.Class.ShieldMilli * (long)Data.Params.WingGoInPercent : 0) || Tick - w.DroppedAt < Data.Params.TorpedoPairTicks) return;
+        long last = Data.Params.TorpedoLastM * 1000L, first = last + f.Class.TopSpeed / 1000 * (Data.Params.TorpedoPairTicks * ((w.Torpedoes + 1) / SpaceGuns.TorpedoPair - 1) + 1 + (DecksWait ? Data.Params.TorpedoAimTicks : 0)); // a tick's flight more: it is never exactly there
         if (Gap(f.Class, f.M, t.Class, t.M) < last || !InSights(f, f.Class.Fighter!.Tube!, t, first)) return;
         int pair = Math.Min(SpaceGuns.TorpedoPair, w.Torpedoes);
         w.Torpedoes -= pair; w.DroppedAt = Tick;
@@ -121,20 +122,47 @@ public sealed partial class SpaceBattle
     private static bool Means(SpaceShip f, SpaceShip t) => (f.Squadron!.Then ?? f.Order) is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } o && o.Target == t.Id;
 
     /// <summary>
-    /// Its order is over: "gone" or "lost". After an attack it goes for the next one of the same kind near it, else it defends its carrier. One that is on its way home for new torpedoes, or takes them aboard, does the same when it comes out again. rule: m7-space-battle §14.5
+    /// Its order is over: "gone" or "lost". After an attack it goes for the next one near it, else it defends its carrier. One that is on its way home for new torpedoes, or takes them aboard, does the same when it comes out again; a bomber with a deck stays there, ready, when there is no next one. rule: m7-space-battle §14.5, §14.17
     /// </summary>
     private void OrderOver(SpaceShip f, string why, SpaceShip t)
     {
         var w = f.Squadron!;
-        bool later = w.Then != null; // it goes home first
+        bool later = w.Then != null, comes = f.Out || w.Leaves; // it goes home first; it is out or comes out
         var o = w.Then ?? f.Order!;
-        if (later) w.Then = SpaceOrder.Launch(f.Id); else { f.Order = null; w.Run = Run.To; }
+        bool stays = DecksWait && f.Class.Fighter!.Bomber && (later || !f.Out); // it was told to strike: from its deck it does, wherever a shield falls
+        if (stays) { w.Then = null; w.Free = true; if (!f.Out) w.Leaves = false; }
+        else if (later) w.Then = SpaceOrder.Launch(f.Id);
+        if (!later) { f.Order = null; w.Run = Run.To; }
         Tell(new OrderEnded(Tick, o, why), Own(f));
-        if (o.Kind != SpaceOrderKind.Attack || !f.Out && !w.Leaves || f.Behaviour == SpaceBehaviour.Passive) return;
-        var next = _units.Where(x => x != t && x.Out && x.Side != f.Side && x.Hull > 0 && Seen(f.Side, x) && x.Squadron == null == (t.Squadron == null) && Apart(f.M, x.M) <= NextPreyMm).MinBy(x => Apart(f.M, x.M));
-        if (next == null) return;
+        if (o.Kind != SpaceOrderKind.Attack || !comes || f.Behaviour == SpaceBehaviour.Passive) return;
+        if (NextAfter(f, t) is not { } next) return;
         var on = SpaceOrder.Attack(f.Id, next.Id);
         Tell(new OrderTaken(Tick, on, false) { OwnWill = true }, Own(f));
-        if (later) w.Then = on; else TakeFighter(f, on);
+        if (later) { w.Then = on; return; }
+        bool own = w.Own;
+        TakeFighter(f, on);
+        w.Own = own; // who struck by its own will still does. rule: m7-space-battle §14.17
+    }
+
+    /// <summary>
+    /// The next one for it when this target is gone, no further off than <see cref="NextPreyMm"/>. Dogfighters take the nearest of the same kind. Bombers stay in the fight of their carrier: the ship that it fights
+    /// with, else the nearest big one; a small one, whose CIWS shoots them down, only when its side sees no big one at all. rule: m7-space-battle §14.5 (the Admiral, 2026-12-26 13:48)
+    /// </summary>
+    private SpaceShip? NextAfter(SpaceShip f, SpaceShip t)
+    {
+        var near = _units.Where(x => x != t && x.Out && x.Side != f.Side && x.Hull > 0 && Seen(f.Side, x) && x.Squadron == null == (t.Squadron == null) && Apart(f.M, x.M) <= NextPreyMm).OrderBy(x => Apart(f.M, x.M)).ToList();
+        if (t.Squadron != null || !f.Class.Fighter!.Bomber) return near.FirstOrDefault();
+        int with = f.Squadron!.Carrier is >= 0 and var home ? FightsWith(_ships[home], t) : -1; // some come from a planet
+        return near.Find(x => !x.Class.Small && x.Id == with) ?? near.Find(x => !x.Class.Small)
+            ?? (_ships.Any(x => x != t && x.Out && x.Side != f.Side && x.Hull > 0 && !x.Class.Small && Seen(f.Side, x)) ? null : near.FirstOrDefault());
+    }
+
+    /// <summary>The enemy that this ship fights with: the one it was told to attack, else the one that most of its big guns fired at in the last seconds; -1 = none, or it is gone itself. rule: m7-space-battle §14.5</summary>
+    private int FightsWith(SpaceShip s, SpaceShip not)
+    {
+        if (s.Gone) return -1;
+        if (s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target != not.Id) return o.Target;
+        return s.Guns.Select((g, i) => (g.Target, Shells: s.Class.Batteries[i].Shells, Fires: !Data.Weapon(s.Class.Batteries[i].Gun).Light && g.Target >= 0 && g.Target != not.Id && g.LastFired >= 0 && Tick - g.LastFired <= FiresStillTicks))
+            .Where(g => g.Fires).GroupBy(g => g.Target).OrderByDescending(g => g.Sum(x => x.Shells)).ThenBy(g => g.Key).Select(g => g.Key).FirstOrDefault(-1);
     }
 }
