@@ -321,6 +321,8 @@ public sealed record SpaceParams
     /// <summary>The ring it flies round a friend, and how near to that friend it goes for an enemy squadron. Admiral (62 B10). rule: m7-space-battle §14.6</summary>
     public int DefendRingM { get; init; } = 1000;
     public int DefendReachM { get; init; } = 2500;
+    /// <summary>A dogfighter without an order goes for enemy bombers so far from itself that are near another ship of its side, when nobody comes for the one it guards; 0 = it guards only its own carrier. rule: m7-space-battle §14.6</summary>
+    public int HelpReachM { get; init; }
     /// <summary>A squadron fires at what is so near to straight ahead. DEFAULT. rule: m7-space-battle §14.7</summary>
     public int FighterGunDegrees { get; init; } = 12;
     /// <summary>Torpedoes leave in pairs, so many ticks apart, the last one no nearer than this, and fly this fast: each is seen for 1.2 s at least. Admiral (62 B7), DEFAULT. rule: m7-space-battle §14.7</summary>

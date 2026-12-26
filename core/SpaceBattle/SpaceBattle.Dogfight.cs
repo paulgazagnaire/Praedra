@@ -70,14 +70,22 @@ public sealed partial class SpaceBattle
         bool Known(SpaceShip x) => x.Out && Seen(f.Side, x);
         if (f.Behaviour == SpaceBehaviour.Passive || friend == null) { w.Prey = -1; return null; }
         bool hunts = f.Behaviour == SpaceBehaviour.Aggressive && f.Order == null;
-        if (w.Prey >= 0 && _units[w.Prey] is var now && Known(now) && (hunts || Apart(now.M, friend.M) <= LetGoMm)) return now;
+        if (w.Prey >= 0 && _units[w.Prey] is var now && Known(now) && (hunts || Apart(now.M, friend.M) <= LetGoMm || Helps(f) && Beside(f.Side, now, LetGoMm))) return now;
         // a bomber that guards a ship keeps out of dogfights: it only turns on one that is after it. rule: m7-space-battle §14.6
         bool shy = !hunts && f.Class.Fighter!.Bomber;
         w.Prey = _fighters.Where(x => x.Side != f.Side && Known(x) && (!shy || After(x, f)) && (hunts || Apart(x.M, friend.M) <= Data.Params.DefendReachM * 1000L)
                 && _fighters.Count(q => q != f && !q.Gone && q.Side == f.Side && q.Squadron!.Prey == x.Id) < OnePrey)
             .OrderByDescending(x => x.Class.Fighter!.Bomber).ThenBy(x => Apart(f.M, x.M)).FirstOrDefault()?.Id ?? -1;
+        // nobody comes for the one it guards: it helps the ship beside it that bombers are at. rule: m7-space-battle §14.6
+        if (w.Prey < 0 && Helps(f)) w.Prey = _fighters.Where(x => x.Side != f.Side && Known(x) && x.Class.Fighter!.Bomber && Apart(f.M, x.M) <= Data.Params.HelpReachM * 1000L && Beside(f.Side, x, Data.Params.DefendReachM * 1000L)
+                && _fighters.Count(q => q != f && !q.Gone && q.Side == f.Side && q.Squadron!.Prey == x.Id) < OnePrey).OrderBy(x => Apart(f.M, x.M)).ThenBy(x => x.Id).FirstOrDefault()?.Id ?? -1;
         return w.Prey < 0 ? null : _units[w.Prey];
     }
+
+    /// <summary>A dogfighter that nobody has told anything: it guards its carrier, and helps whoever is beside it.</summary>
+    private bool Helps(SpaceShip f) => Data.Params.HelpReachM > 0 && f.Order == null && !f.Class.Fighter!.Bomber;
+    /// <summary>A squadron is so near to one of the ships of a side.</summary>
+    private bool Beside(int side, SpaceShip x, long far) => _ships.Any(s => !s.Gone && s.Out && s.Side == side && Apart(s.M, x.M) <= far);
 
     private static bool After(SpaceShip x, SpaceShip f) => x.Squadron!.Prey == f.Id || x.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == f.Id;
 
