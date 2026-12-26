@@ -36,6 +36,14 @@ public sealed partial class GameSession
 
     /// <summary>The battles the day waits for, those with the most at stake first.</summary>
     public IReadOnlyList<CampaignFight> Battles => Host.Game.Waits ? Host.Battles.Waiting.OrderByDescending(f => Home(f.Force.System)).ThenBy(f => BriefOf(f).Matters ?? BattleMatters.Unknown).ThenByDescending(f => f.Ships.Count).ThenBy(f => f.Force.System, StringComparer.Ordinal).ToList() : [];
+    (int Day, HashSet<string> Systems) _comesTo = (-1, null); // membership test only
+    /// <summary>The enemy fleets he sees now. Where his ships have just come upon somebody and the battle waits for his answer, the map tells no more than the card: he did not know them this morning. rule: m7-campaign-battles §What the card says</summary>
+    public IReadOnlyList<(string System, Praedra.Core.Fog.FleetPicture Fleet)> VisibleFleets()
+    {
+        var all = Fog.VisibleFleets(Player); if (!Host.Game.Waits) return all;
+        if (_comesTo.Day != Game.Day) _comesTo = (Game.Day, Host.Battles.Waiting.Where(f => BriefOf(f).Blind).Select(f => f.Force.System).ToHashSet());
+        return all.Where(v => !_comesTo.Systems.Contains(v.System)).ToList();
+    }
     /// <summary>All that he can know about it.</summary>
     public CampaignBrief BriefOf(CampaignFight fight) => Host.Battles.Brief(fight, Player);
 

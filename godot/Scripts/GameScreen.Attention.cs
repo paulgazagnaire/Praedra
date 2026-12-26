@@ -139,7 +139,7 @@ public partial class GameScreen
 
         // ---- a harvester the Collective can see
         if (Me == Side.Collective)
-            foreach (var (sys, pic) in S.Fog.VisibleFleets(Me).Where(v => v.Fleet.Ships.ContainsKey(Praedra.Core.Harvester.HarvesterModule.ShipClass)))
+            foreach (var (sys, pic) in S.VisibleFleets().Where(v => v.Fleet.Ships.ContainsKey(Praedra.Core.Harvester.HarvesterModule.ShipClass)))
                 list.Add(new Item($"harvester-{sys}", Level.Danger, $"A harvester at {sys}", "It can destroy a whole system. Beat its fleet in battle, or send a Spike the Harvester mission.", sys, GoThere(sys)));
 
         // ---- upkeep (E6)
@@ -307,7 +307,7 @@ public partial class GameScreen
         string cap = S.MyHqSystem;
         if (cap == null || !CapitalHeld(cap)) return null;
         var near = new List<(string Sys, int Days, Praedra.Core.Fog.FleetPicture Fleet)>();
-        foreach (var (sys, pic) in S.Fog.VisibleFleets(Me).Where(v => v.Fleet.Side != Me && v.System != cap))
+        foreach (var (sys, pic) in S.VisibleFleets().Where(v => v.Fleet.Side != Me && v.System != cap))
         {
             int speed = Praedra.Core.Travel.TravelFormula.FleetSpeed(
                 pic.Ships.SelectMany(kv => Enumerable.Repeat(Fm.ShipClasses.TryGetValue(kv.Key, out var c) ? c.Speed(false) : 100, kv.Value)),

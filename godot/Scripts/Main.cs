@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using Godot;
@@ -184,6 +185,7 @@ public partial class Main : Control
     void ShowCampaignBattle(GameScreen map, Praedra.Core.SpaceBattle.CampaignFight fight, Praedra.Core.SpaceBattle.SpaceRecord left, Action<Praedra.Core.SpaceBattle.CampaignOutcome, bool> done)
     {
         var battle = new Battle.Space.SpaceCommand { Setup = "campaign " + fight.Force.System, Campaign = fight, Written = map.S.RecordOf(fight), Resumes = left, Choice = Battle.Space.SpaceCommand.Page(fight, (int)map.S.Player, map.S.Host.Battles.Params.SpaceGrade) };
+        if (map.S.BriefOf(fight) is { Blind: true } brief) battle.Scouted = new Praedra.Core.SpaceBattle.SpaceFleet(brief.Theirs.Take(Praedra.Core.SpaceBattle.SpaceFleet.MostShips).Select(u => new Praedra.Core.SpaceBattle.FleetShip(u.Class.Name)).ToImmutableArray()); // the page tells no more than the card
         void Back(Praedra.Core.SpaceBattle.CampaignOutcome outcome, bool seen) { RemoveChild(battle); battle.QueueFree(); map.ProcessMode = ProcessModeEnum.Inherit; map.Visible = true; if (outcome != null) done(outcome, seen); }
         battle.Settled += Back; battle.Menu += () => { RemoveChild(battle); battle.QueueFree(); ShowMenu(); }; battle.Leave += () => Back(null, false); // null: the picture could not be made, and the card is still there
         map.Visible = false; map.ProcessMode = ProcessModeEnum.Disabled; AddChild(battle);

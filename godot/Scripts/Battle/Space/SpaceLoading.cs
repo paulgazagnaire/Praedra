@@ -29,6 +29,9 @@ public sealed partial class SpaceLoading : Control
     /// <summary>Who leads a fleet, where from, and what they say before the first shot; Name "": nobody.</summary>
     public readonly record struct Head(string Name, string Aboard, string Says);
 
+    /// <summary>What he knows of the enemy before he comes there, nobody at all perhaps; null: he sees who comes. rule: m7-campaign-battles §What the card says</summary>
+    public Rules.SpaceFleet Known;
+
     /// <summary>What the battle will be, as far as it is known before it is laid out.</summary>
     public static SpaceLoading Of(string design, string place, int side, ImmutableArray<Rules.SpaceFleet> fleets, Rules.SpaceData rules, Rules.SpaceLeaders leaders, (string Hand, string Collective) led, string line = null, string over = null, Rules.SpaceGround chase = null, bool hunts = false, int lies = 0)
     {
@@ -70,8 +73,8 @@ public sealed partial class SpaceLoading : Control
     void Fleet(int side, bool you)
     {
         if (_fleets.IsDefaultOrEmpty) return; var ink = you ? Ui.You : Ui.Enemy; string who = side == 0 ? "The Hand" : "The Collective"; float y = Top; if (_heads[side].Name is { Length: > 0 }) y = Leads(_heads[side], who, you, ink); else { Put(who, you ? Edge : Size.X - Edge - Wide(who, 32), y, ink, 32); y += 48; }
-        int nth = 0;
-        foreach (var ship in _fleets[side].Ships)
+        int nth = 0; var fleet = you || Known == null ? _fleets[side] : Known; if (fleet.Ships.IsEmpty) { Put("Not seen yet.", Size.X - Edge - Wide("Not seen yet."), y, Look.Muted); return; }
+        foreach (var ship in fleet.Ships)
         {
             bool waits = nth++ >= Rules.SpaceFleet.MostShips; if (waits && !you) break; // that more of them wait in the Deep nobody tells him; his own are there, in a quieter ink. rule: m7-space-battle §32.2
             var icon = SpaceIcons.Class(ship.Class, you ? "you" : "enemy"); float x = you ? Edge : Size.X - Edge - icon.GetWidth(); DrawTextureRect(icon, new Rect2(x, y + 4, you ? icon.GetWidth() : -icon.GetWidth(), icon.GetHeight()), false); Put(ship.Class, you ? Edge + 42 : Size.X - Edge - 42 - Wide(ship.Class), y, waits ? Look.Muted : Look.Text);
