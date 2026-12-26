@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -32,13 +33,15 @@ public partial class TwoSides : DotPicture
         var im = Image.CreateFromData(w, h, false, Image.Format.Rgba8, data); im.GenerateMipmaps(); return im;
     }
 
+    protected override bool Alone => true;
     protected override void Prepare()
     {
-        _ = SpaceLook.GasMap; if (_faces != null) return; var root = Json.ParseString(Godot.FileAccess.GetFileAsString(File)).AsGodotDictionary(); _faces = new[] { "hand", "collective" }.Select(k => Face(root[k].AsGodotDictionary())).ToArray();
+        if (_faces == null) { var root = Json.ParseString(Godot.FileAccess.GetFileAsString(File)).AsGodotDictionary(); _faces = new[] { "hand", "collective" }.Select(k => Face(root[k].AsGodotDictionary())).ToArray(); } Made(0.4f); _ = SpaceLook.GasMap; Made(0.6f);
     }
 
-    protected override void Build()
+    protected override IEnumerable<bool> Build()
     {
+        while (!Ready) yield return false;
         World.Disable3D = true; _sides = new ShaderMaterial { Shader = GD.Load<Shader>("res://Scripts/Home/two_sides.gdshader") }; _sides.Put("hand", ImageTexture.CreateFromImage(_faces[0])); _sides.Put("foe", ImageTexture.CreateFromImage(_faces[1])); _sides.Put("gas_map", SpaceLook.GasMap); _sides.Put("slant", Slant);
         World.AddChild(_sheet = new ColorRect { Material = _sides }); Paper.Put("contrast", 1.1f); _pick = Collective ? 1 : 0;
     }
