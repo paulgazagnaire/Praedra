@@ -253,12 +253,15 @@ internal sealed class AttackFlights
         if (s.Best is { } b && b.Plan.Frames.Length <= FarOffTicks) yield break;
         s.AsMove = true; s.Q = Planner.AsMove(s.Q);
         var ways = new List<(long Ticks, int K, long X, long Y)>();
+        var with = new HashSet<int>();
         foreach (var (_, k, x, y) in Spots(s, FarSpotMm(s.Q.Class)))
         {
-            if (_planner.FliesFor(s, (x, y)) is { } ticks) ways.Add((ticks, k, x, y));
+            if (_planner.FliesFor(s, (x, y), out bool along) is { } ticks) { ways.Add((ticks, k, x, y)); if (along) with.Add(k); }
             yield return false;
         }
         ways.Sort();
+        // with the first of those that got this order together round the rocks, unless that takes much longer. rule: m7-space-battle §7.11
+        if (s.Q.Side != null && ways.Where(w => with.Contains(w.K) && w.Ticks <= ways[0].Ticks * WithPercent / 100).ToList() is { Count: > 0 } along1) ways = along1;
         // the soonest, and the soonest on the other side of its target: what looks short may have bends in it that it cannot fly
         var t = s.Target!.At(0);
         bool Left((long Ticks, int K, long X, long Y) w) => SpaceMath.Delta(SpaceMath.Direction(t.Xmm - s.Q.From.Xmm, t.Ymm - s.Q.From.Ymm), SpaceMath.Direction(w.X - s.Q.From.Xmm, w.Y - s.Q.From.Ymm)) < 0;
@@ -271,6 +274,7 @@ internal sealed class AttackFlights
         s.AsMove = false;
     }
 
+    private const int WithPercent = 133; // a place behind the rock that is reached with the first of several ships counts, unless another is reached so much sooner. rule: m7-space-battle §7.11
     private const int FarOffTicks = 300; // a place in reach later than this is far. rule: m7-space-battle §10.12
     private const int FarSpotPercent = 90; // of its longest reach: so far off a place may lie from which a ship behind a rock means to fire. rule: m7-space-battle §10.11
 

@@ -96,10 +96,13 @@ internal sealed partial class Planner
     }
 
     /// <summary>About how long the way round the rocks to this place takes, with the turn into it; null: there is none. rule: m7-space-battle §10.12</summary>
-    public long? FliesFor(Search s, (long X, long Y) place)
+    /// <param name="along">it passes the rocks with the first of the ships that got this order together. rule: m7-space-battle §7.11</param>
+    public long? FliesFor(Search s, (long X, long Y) place, out bool along)
     {
+        along = true;
         var (c, m) = (s.Q.Class, s.Q.From);
         if (PlainRoutes(s, m, new List<(long X, long Y)> { place }) is not { Count: > 0 } ways) return null;
+        if (s.Q.Side is { } side) along = side.Along(m.Xmm, m.Ymm, ways[0], _scene);
         return ways.Min(r => Routes.Length(m.Xmm, m.Ymm, r) * 1000 / Flight.TopSpeed(c, s.Q.EngineHits) + SwingTicks(c, m, SpaceMath.Direction(r.X[0] - m.Xmm, r.Y[0] - m.Ymm)));
     }
 
