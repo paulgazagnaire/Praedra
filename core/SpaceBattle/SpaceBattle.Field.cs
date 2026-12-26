@@ -50,8 +50,8 @@ public sealed partial class SpaceBattle
         foreach (var s in _ships)
         {
             if (!s.Class.HasField) continue;
-            // by itself: an enemy that it sees wants to leave
-            if (_ships.Any(x => x.Side != s.Side && x.Leaving && Seen(s.Side, x))) s.FieldFor = Tick + Data.Params.FieldStaysTicks;
+            // by itself: an enemy that it sees wants to leave, or one that the enemy must bring home may jump as soon as the field holds
+            if (_ships.Any(x => x.Side != s.Side && x.Leaving && Seen(s.Side, x)) || MayJumpHome(1 - s.Side)) s.FieldFor = Tick + Data.Params.FieldStaysTicks;
             bool on = FieldWorks(s) && (s.FieldSwitch == FieldSwitch.On || s.FieldSwitch == FieldSwitch.Self && Tick <= s.FieldFor);
             if (on != s.FieldTicks > 0) Tell(new FieldChanged(Tick, s.Id, on), Seers(s));
             s.FieldTicks = !on ? 0 : Math.Min(Data.Params.FieldBuildTicks, s.FieldTicks + 1);
@@ -71,6 +71,9 @@ public sealed partial class SpaceBattle
             if (was != t.By >= 0) Tell(new SideTrapped(Tick, side, t.By >= 0, t.Eighth), Bit(side) | TruthOnly);
         }
     }
+
+    /// <summary>The task of this side is to bring ships home, one of them is still there, and in the time a field needs to build up their drives are ready. Both sides know that clock. rule: m7-space-battle §21.2, §31</summary>
+    private bool MayJumpHome(int side) => Scene.Task is { Kind: SpaceTaskKind.Escort } task && task.Side == side && Tick + Data.Params.FieldBuildTicks >= task.Ready && task.Ships.Any(i => !_ships[i].Gone);
 
     private bool FieldHolds(SpaceShip s) => FieldWorks(s) && s.FieldTicks >= Data.Params.FieldBuildTicks;
 

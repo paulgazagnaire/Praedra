@@ -88,6 +88,23 @@ public class SpaceFieldTests
         Assert.False(b.View(1).Ship(1)!.Field!.Holds);
     }
 
+    // m7-space-battle T296: by itself it also holds from the tick in which a ship that the enemy must bring home could jump, seen or not, and goes on holding; before that it is dark. Switched off it stays off
+    [Theory]
+    [InlineData(FieldSwitch.Self, true)]
+    [InlineData(FieldSwitch.Off, false)]
+    public void ByItselfItKeepsWhoMustGetHome(FieldSwitch to, bool on)
+    {
+        const int Ready = 400;
+        var b = SB.Create(Empty with { Ships = ImmutableArray.Create(At("Subpoena", 0, -6000, 0), At("Homeward", 0, 6000, 0), At("Wasp", 1500, 6000, 0)), Task = new SpaceTask(SpaceTaskKind.Escort, 1, ImmutableArray.Create(1), Ready) }, Foggy, 1, true, true);
+        b.Submit(SpaceOrder.Field(0, to));
+        Steps(b, Ready - Foggy.Params.FieldBuildTicks - 1);
+        Assert.Equal((false, 0), (b.View(0).Ships.Any(s => s.Side == 1), b.View(0).Ship(0)!.Field!.Power));
+        Steps(b, Foggy.Params.FieldBuildTicks + 1);
+        Assert.Equal((on, on), (b.View(0).Ship(0)!.Field!.Holds, b.View(1).Trapped != null));
+        Steps(b, 2 * Foggy.Params.FieldStaysTicks);
+        Assert.Equal(on, b.View(0).Ship(0)!.Field!.Holds);
+    }
+
     // m7-space-battle T286: a Decree is near the computer's Snare, and the Homeward too far off to help it: the Snare keeps its field off. When a Mandate turns away to leave it goes on all the same, and the Mandate is still
     // here three minutes later; when that one stays after all it goes off again
     [Fact]

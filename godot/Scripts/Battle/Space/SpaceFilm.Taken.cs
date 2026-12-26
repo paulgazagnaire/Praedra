@@ -15,7 +15,7 @@ public partial class SpaceFilm
     /// </summary>
     IEnumerable<int> Taken()
     {
-        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "taken", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse("Mandate(Sickle*3)+Writ"), Rules.SpaceFleet.Parse("Homeward(Ox*4)+Ark(Ox*3)+Grudge*2")] } }); MoveChild(_c, 0);
+        if (Opt("part", "") == "field") { foreach (int i in FieldTold()) yield return i; yield break; } RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "taken", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse("Mandate(Sickle*3)+Writ"), Rules.SpaceFleet.Parse("Homeward(Ox*4)+Ark(Ox*3)+Grudge*2")] } }); MoveChild(_c, 0);
         while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (!_c.Paused) Hit(Key.Space); yield return 0; int ship = _c.Log.Ships.First(s => s.Class == "Mandate").Id;
         // it leaves, and a click on the ground takes that back
         foreach (int i in Choose(ship)) yield return i; Hit(Key.R); yield return 0; yield return 0; Check("it leaves", _c.RowSays(ship).StartsWith("Leav"), _c.RowSays(ship)); var free = FreeSpot(); foreach (int i in Go(() => free, 0.2f)) yield return i; yield return 0; Check("the pointer says that it stays", _c.TagSays.StartsWith("Stay, move here"), _c.TagSays);
@@ -33,5 +33,21 @@ public partial class SpaceFilm
 
         int Bombers(Rules.ShipView s) => View.Fighters.Count(f => f.Side != s.Side && f.Motion is { } m && View.Data[f.Class.Name].Fighter is { Torpedoes: > 0 } && SpaceLog.Place(m.Xmm, m.Ymm).DistanceTo(SpaceLog.Place(s.Motion.Xmm, s.Motion.Ymm)) < 5000);
         IEnumerable<int> Shot(string name) { if (Opt("shots", "") != "") foreach (int i in Keep(name)) yield return i; }
+    }
+
+    /// <summary>The Subpoena in The Long Fall: with every F the list, the line under the clock and the button say the same, also while the battle stands; left to itself its field is dark until the Homeward could jump, and then it is up in time.</summary>
+    IEnumerable<int> FieldTold()
+    {
+        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "the-long-fall", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1) }); MoveChild(_c, 0);
+        while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (!_c.Paused) Hit(Key.Space); yield return 0; int ship = _c.Log.Ships.First(s => s.Class == "Subpoena").Id; foreach (int i in Choose(ship)) yield return i;
+        Says("on", "Field on", "holds the Homeward here"); for (int k = 0; k < 2; k++) // once while it stands, once while it runs
+        {
+            foreach (var (name, row, task) in new[] { ("off", "Field off", "field is off"), ("by itself", null, "holds the Homeward here"), ("on", "Field on", "holds the Homeward here") }) { Hit(Key.F); for (int i = 0; i < (k == 0 ? 3 : 8); i++) yield return 0; Says(name, row ?? (View.Ship(ship).Field.Power > 0 ? "Field on" : null) /* it goes off with the next tick, not before */, task); }
+            Hit(Key.Space); foreach (int i in Wait(1)) yield return i;
+        }
+        if (_c.Paused) Hit(Key.Space); Hit(Key.F); yield return 0; yield return 0; Hit(Key.F); foreach (int i in Wait(2)) yield return i; Check("left to itself it is dark", View.Ship(ship).Field.Power == 0, $"{View.Ship(ship).Field.Power}"); int ready = View.Scene.Task.Ready;
+        while (View.Tick < ready && View.Ship(ship) != null && View.Result == null) yield return 0; if (View.Ship(ship) is { } s && View.Result == null) { Check("and up when the Homeward could jump", s.Field.Holds, $"{s.Field.Power} of 1000 at {View.Tick}"); Says("by itself, up", "Field on", "holds the Homeward here"); } else GD.Print("     the Subpoena was gone before the Homeward could jump: nothing said about that");
+
+        void Says(string when, string row, string task) { string line = _c.LineOf(ship); Check("the list says what the field does", row == null ? !line.Contains("Field") : line.Contains(row), $"{when}: {line}"); Check("so does the line under the clock", _c.TaskSays.Contains(task), $"{when}: {_c.TaskSays}"); }
     }
 }

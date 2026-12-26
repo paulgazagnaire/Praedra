@@ -44,7 +44,7 @@ public partial class SpaceCommand
     static bool ShotOut(Rules.ShipView s) => s.Systems[(int)Rules.SpaceSystem.HoldBeam] >= Rules.SpaceDamage.Broken;
     IEnumerable<Can> Powers(Rules.ShipView[] ships)
     {
-        var field = ships.Where(s => s.Class.HasField).ToArray(); if (field.Length > 0) { int power = field.Max(s => s.Field?.Power ?? 0); yield return new("Field", Key.F, SpaceIcons.Field, On: power > 0 || field.Any(s => SwitchOf(s) == Rules.FieldSwitch.On), Not: field.All(ShotOut), Works: power is > 0 and < Rules.SpaceBattle.FullPower ? power / (float)Rules.SpaceBattle.FullPower : -1, Own: true); }
+        var field = ships.Where(s => s.Class.HasField).ToArray(); if (field.Length > 0) { int power = field.Max(s => s.Field?.Power ?? 0); yield return new("Field", Key.F, SpaceIcons.Field, On: field.Any(s => SwitchOf(s) switch { Rules.FieldSwitch.On => true, Rules.FieldSwitch.Off => false /* told so while the battle stands: it still runs, but not for long */, _ => s.Field is { Power: > 0 } }), Not: field.All(ShotOut), Works: power is > 0 and < Rules.SpaceBattle.FullPower ? power / (float)Rules.SpaceBattle.FullPower : -1, Own: true); }
         var beam = ships.Where(s => s.Class.HasBeam).ToArray(); if (beam.Length > 0) { int power = beam.Max(s => s.Beam?.Power ?? 0); yield return new("Hold beam", Key.H, SpaceIcons.HoldBeam, On: _holds || beam.All(s => HoldsBy(s.Id) >= 0), Not: beam.All(ShotOut), Works: power is > 0 and < Rules.SpaceBattle.FullPower ? power / (float)Rules.SpaceBattle.FullPower : -1, Own: true); }
     }
 
@@ -88,12 +88,14 @@ public partial class SpaceCommand
                 var f = _chosen.Select(i => _view.Ship(i)).First(q => q.Class.HasField); if (ShotOut(f)) return "Field. Its generator is shot out."; bool runs = f.Field is { Power: > 0 }; var way = _shown?.Ways.FirstOrDefault(w => w.Field != null)?.Field; return SwitchOf(f) switch
                 {
                     Rules.FieldSwitch.On => $"Field on. No enemy can jump out;{NobodyIn(false)} the ship is seen from {Times(way?.SeenPercent ?? _view.Data.Params.FieldSightPercent)} as far. Click: off.", Rules.FieldSwitch.Off => "Field off. They can leave. Click: by itself.",
-                    _ => runs ? $"Field on, by itself. No enemy can jump out.{NobodyIn(true)} Click: keep it on." : $"Field, by itself when an enemy wants to leave. Click: on now{(way is { HoldsAt: >= 0 } ? $", it holds in {Math.Max(1, (way.HoldsAt - _view.Tick + 9) / 10)} s" : "")}.{(_view.Reserve.IsDefaultOrEmpty ? "" : NobodyIn(true))}",
+                    _ => runs ? $"Field on, by itself. No enemy can jump out.{NobodyIn(true)} Click: keep it on." : $"Field, by itself {(Duty != null && DutyIs == Rules.SpaceTaskKind.Escort && !OnGuard ? $"as soon as {Them} can jump" : "when it sees an enemy leave")}. Click: on now{(way is { HoldsAt: >= 0 } ? $", it holds in {Math.Max(1, (way.HoldsAt - _view.Tick + 9) / 10)} s" : "")}.{(_view.Reserve.IsDefaultOrEmpty ? "" : NobodyIn(true))}",
                 };
             case "Hold beam": return "Hold. " + HoldWords(_chosen.Select(i => _view.Ship(i)).First(q => q.Class.HasBeam));
         }
         return name + ".";
     }
+    /// <summary>What the field of a ship does, for its line in the list; null: it has none, or it waits until an enemy leaves.</summary>
+    string FieldDoes(int ship) => _view.Ship(ship) is not { Class.HasField: true } s || s.Side != Side ? null : ShotOut(s) ? "Field shot out" : SwitchOf(s) switch { Rules.FieldSwitch.On => "Field on", Rules.FieldSwitch.Off => "Field off", _ => s.Field is { Power: > 0 } ? "Field on" : null };
     /// <summary>Only the campaign has ships that wait in the Deep; anywhere else the words would be about nothing. rule: m7-space-battle §21.6, §32</summary>
     string NobodyIn(bool alone) => _view.Scene.MostSquadrons == 0 ? "" : alone ? " Nobody comes in while the field is on." : " nobody comes in, friend or enemy;";
     static string Times(int percent) => percent == 150 ? "half again" : percent == 200 ? "twice" : (percent / 100f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " times";
