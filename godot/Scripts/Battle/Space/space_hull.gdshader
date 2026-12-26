@@ -40,7 +40,8 @@ uniform int scar_n = 0;
 uniform vec4 ripples[4];                // a shield that is hit: where, and how far the ripple has run (units)
 uniform float ripple_far = 3.0;         // the light of a shell on the shield stays this close to the spot, a quarter of the ship, and falls off from there (units)
 uniform vec2 ripple_how[4];             // how strong; 1 = it crackles (a pulse gun)
-uniform float flicker = 0.0;            // the shield fails: the whole ship lights up pale for a blink
+uniform vec2 flicker = vec2(0.0);       // the shield fails: how bright, and how far it is with it (0 it is struck, 1 it is gone)
+uniform vec4 fails;                     // where it was struck, and how far the tear has run (units)
 uniform float there = 1.0;              // 0 to 1: it fades into sight
 uniform float through = 1e6;            // out of the Deep: what lies behind this place along the ship (units) is not through the ring yet
 uniform float past = -1e6;             // into the Deep: what lies ahead of this place along the ship is through the ring already
@@ -245,7 +246,10 @@ void fragment() {
 		vec4 V = texture(steel, q / 5.3 + ripples[i].w * 0.021); float arc = 1.0 - smoothstep(0.0, 0.035, abs(V.r - 0.5)); // for a pulse gun: thin arcs that jump about in the ring as it runs over the hull, and only there: all over the ship they are a net of cracks
 		shine += vec3(0.62, 0.90, 1.12) * near * ripple_how[i].x * mix(ring * (0.6 + 0.8 * B.r) + veil, ring * (0.22 + 1.6 * arc), ripple_how[i].y);
 	}
-	shine += vec3(0.60, 0.86, 1.08) * flicker * (0.55 + 0.9 * B.r);
+	if (flicker.x > 0.0) { // the shield fails: it tears where it was struck, the tear runs over the hull to both ends, and what is left behind it goes out flake by flake. One reads the ship through it at any moment: all of it pale at once was a ship of white plastic
+		float d = length(p - fails.xyz) - fails.w, w = 0.25 + fails.w * 0.07, tear = d > 0.0 ? exp(-d * d / (w * w * 0.06)) : exp(d / (w * 0.6)), behind = smoothstep(0.0, -w, d), film = 0.65 * texture(steel, q / 11.0).r + 0.35 * A.g, goes = mix(0.34, 0.80, flicker.y), flake = smoothstep(goes, goes + 0.04, film), rim = flake * (1.0 - smoothstep(goes + 0.03, goes + 0.09, film)), slant = 1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
+		shine += vec3(0.60, 0.88, 1.10) * flicker.x * (tear * (0.35 + 1.5 * B.r) + behind * (0.05 * flake + (0.75 - 0.45 * flicker.y) * rim + 0.55 * flake * slant * slant));
+	}
 	if (coil_glow.r + coil_glow.g > 0.0) { // the copper between its segments glows first and most, then the segments themselves, in bands that run round it
 		vec3 o = p - coil.xyz; vec2 round = mix(o.xy, o.xz, coil_flat); float off = length(vec2(length(round) - coil.w, mix(o.z, o.y, coil_flat))) / (0.16 * coil.w), copper = smoothstep(1.5, 2.4, COLOR.r / max(COLOR.b, 0.002)) * smoothstep(0.02, 0.08, COLOR.r);
 		shine += coil_glow * smoothstep(1.7, 0.8, off) * (0.10 + 0.9 * copper + 0.35 * pow(0.5 + 0.5 * sin(atan(round.y, round.x) * 24.0), 6.0)) * (0.7 + 0.6 * B.r);
