@@ -13,9 +13,9 @@ public sealed partial class ComputerAdmiral
     private const long NewPlaceMm = 900_000;       // a place that has moved less than this is the same place
     private const long ScoutAheadMm = 3_000_000, ScoutBesideMm = 2_200_000;
     private const int Scouts = 2;
-    private const int FlankPercent = 40, PackPercent = 70; // of the cost of the big ships goes round; of the Collective's more, and on both sides. rule: m7-space-battle §30.3
+    private const int FlankPercent = 25, PackPercent = 35; // of the cost of the big ships goes round; of the Collective's more, and on both sides. rule: m7-space-battle §30.3
     private const long FlankOutMm = 5_200_000;     // so far beside the straight way
-    private const int PinPercent = 20;             // of the way: there the others hold them, back enough that whoever goes round is there in time
+    private const int PinPercent = 12;             // of the way: there the others hold them, back enough that whoever goes round is there in time
     private const int FlankWaitS = 75, AmbushWaitS = 100, StandWaitS = 90; // nobody came: another plan
     private const int StandPercent = 12;           // of the way it goes out before it lets them come
     private const long HideRockMm = 300_000, HideGasMm = 700_000, HideAsideMm = 4_200_000; // what hides a big ship, and how far from their way it may lie

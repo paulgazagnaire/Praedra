@@ -27,6 +27,8 @@ public sealed class SpaceKit
     readonly Func<double> _rng; int _part; readonly List<(Vector3 At, Vector3 To, Vector3 Colour, float Far, bool Fire)> _lights = new();
     /// <summary>Where the next parts go: the kit's own axes to the thing's.</summary>
     public Transform3D At = Transform3D.Identity;
+    /// <summary>For a thing that is only ever seen from far away: a face narrower than this many metres is left out, unless it shines.</summary>
+    public float Least;
     public SpaceKit(int seed) => _rng = SpaceLook.Rng(seed);
     public float R() => (float)_rng();
     public float R(float a, float b) => a + (b - a) * (float)_rng();
@@ -40,7 +42,8 @@ public sealed class SpaceKit
     {
         a = At * a; b = At * b; c = At * c; d = At * d; to = At.Basis * to; var n = (b - a).Cross(c - a); if (n.LengthSquared() < 1e-6f) n = (c - a).Cross(d - a); float len = n.Length(); if (len < 1e-4f) return; n /= len; if (n.Dot(to) < 0) n = -n; else (b, d) = (d, b); // Godot's front faces run clockwise
         float wide = (a.DistanceTo(b) + d.DistanceTo(c)) / 2, high = (a.DistanceTo(d) + b.DistanceTo(c)) / 2; var size = worn ? new Vector2(wide, high) : new Vector2(1e4f, 1e4f); var off = worn ? Vector2.Zero : new Vector2(5e3f, 5e3f);
-        int nx = (int)(wide / Most) + 1, ny = (int)(high / Most) + 1, k = _v.Count; // a long face is cut into pieces: light and dark are known at its corners only
+        if (Math.Min(wide, high) < Least && p.Glow <= 0) return; float most = Least > 0 ? Most * 2 : Most;
+        int nx = (int)(wide / most) + 1, ny = (int)(high / most) + 1, k = _v.Count; // a long face is cut into pieces: light and dark are known at its corners only
         for (int y = 0; y <= ny; y++) for (int x = 0; x <= nx; x++) { float fx = x / (float)nx, fy = y / (float)ny; _v.Add(a.Lerp(b, fx).Lerp(d.Lerp(c, fx), fy)); _uv.Add(off + new Vector2(wide * fx, high * fy)); _n.Add(n); _c.Add(p.Colour); _uv2.Add(size); Mark(p); }
         for (int y = 0; y < ny; y++) for (int x = 0; x < nx; x++) { int q = k + y * (nx + 1) + x, r = q + nx + 1; _i.Add(q); _i.Add(q + 1); _i.Add(r + 1); _i.Add(q); _i.Add(r + 1); _i.Add(r); }
     }
@@ -78,7 +81,7 @@ public sealed class SpaceKit
     /// <summary>A round pipe, a mast, a tank's body. r1: its other end's radius.</summary>
     public void Pipe(Vector3 a, Vector3 b, float r, Paint p, int sides = 8, float r1 = -1, bool ends = true, bool inside = false)
     {
-        _part++; if (r1 < 0) r1 = r; var z = (b - a).Normalized(); var x = MathF.Abs(z.Y) < 0.9f ? Vector3.Up.Cross(z).Normalized() : Vector3.Right.Cross(z).Normalized(); var y = z.Cross(x); float len = a.DistanceTo(b), round = Mathf.Tau * Math.Max(r, r1); int k = _v.Count; float turn = inside ? -1 : 1, slope = (r - r1) / Math.Max(len, 0.1f);
+        _part++; if (r1 < 0) r1 = r; if (Math.Max(r, r1) * 2 < Least && p.Glow <= 0) return; var z = (b - a).Normalized(); var x = MathF.Abs(z.Y) < 0.9f ? Vector3.Up.Cross(z).Normalized() : Vector3.Right.Cross(z).Normalized(); var y = z.Cross(x); float len = a.DistanceTo(b), round = Mathf.Tau * Math.Max(r, r1); int k = _v.Count; float turn = inside ? -1 : 1, slope = (r - r1) / Math.Max(len, 0.1f);
         for (int i = 0; i <= sides; i++) { float w = i * Mathf.Tau / sides; var d = x * MathF.Cos(w) + y * MathF.Sin(w); var n = (d + z * slope) * turn; Corner(a + d * r, n, new Vector2(i * round / sides, 0), new Vector2(1e4f, len), p); Corner(b + d * r1, n, new Vector2(i * round / sides, len), new Vector2(1e4f, len), p); }
         for (int i = 0; i < sides; i++) { int q = k + i * 2; if (inside) _i.AddRange([q, q + 3, q + 1, q, q + 2, q + 3]); else _i.AddRange([q, q + 1, q + 3, q, q + 3, q + 2]); }
         if (ends) { Cap(a, -z, x, y, r, p, sides); Cap(b, z, x, y, r1, p, sides); }
