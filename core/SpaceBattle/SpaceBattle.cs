@@ -158,6 +158,7 @@ public sealed partial class SpaceShip
     // of the tick that is running
     internal long ShieldLost, HullLost;
     internal int HurtBy = -1;       // who did the last damage to it
+    internal long[]? Blows;         // by ship: how much it was hurt by each a moment ago, halved every few seconds. rule: m7-space-battle §10.4
     internal int LastBy = -1;
     internal SquadronState? Squadron; // only a squadron has it. rule: m7-space-battle §14
     /// <summary>A squadron: the ship it belongs to, or -1; a ship: -1. rule: m7-space-battle §14.3</summary>
@@ -436,7 +437,7 @@ public sealed partial class SpaceBattle
             }
         Relieve();
         Look();
-        if (Data.Params.Guns) { FireAll(); LandAll(); CountDamage(); RaiseShields(); CountWeakSides(); }
+        if (Data.Params.Guns) { FireAll(); LandAll(); CountDamage(); Forget(); RaiseShields(); CountWeakSides(); }
         Beams();
         Fields();
         Jumps();
@@ -1445,6 +1446,7 @@ public sealed partial class SpaceBattle
     /// </summary>
     private int? ThreatNose(SpaceShip s)
     {
+        if (WorstTo(s) is { } worst) return StrongSide(s, worst.M);
         long best = s.Class.LongReachMm * (long)Data.Params.ThreatPercent / 100 + 1;
         var t = s.Order?.Kind == SpaceOrderKind.Attack ? _ships[s.Order.Target] : null;
         if (t != null && (!Seen(s.Side, t) || Apart(s.M, t.M) >= best)) t = null;
@@ -1454,6 +1456,20 @@ public sealed partial class SpaceBattle
                 if (x.Side != s.Side && Seen(s.Side, x) && Apart(s.M, x.M) is var d && d < best) { best = d; t = x; }
         }
         return t == null ? s.WatchNose >= 0 ? s.WatchNose : null : StrongSide(s, t.M);
+    }
+
+    /// <summary>
+    /// A big ship without a shield shows its strong side to whoever has hurt it most a moment ago, not to its target: that way it gives back most of what it takes. Null: nobody, or it has a shield.
+    /// rule: m7-space-battle §10.4
+    /// </summary>
+    private SpaceShip? WorstTo(SpaceShip s) => s.Blows == null || s.Shield > 0 || s.Class.Small ? null
+        : _ships.Where(x => x.Side != s.Side && !x.Gone && s.Blows[x.Id] > 0 && Seen(s.Side, x)).OrderByDescending(x => s.Blows[x.Id]).ThenBy(x => x.Id).FirstOrDefault();
+
+    /// <summary>What a ship was hurt by is forgotten by and by. rule: m7-space-battle §10.4</summary>
+    private void Forget()
+    {
+        if (Data.Params.WorstTicks <= 0 || Tick % Data.Params.WorstTicks != 0) return;
+        foreach (var s in _ships) if (s.Blows != null) for (int k = 0; k < s.Blows.Length; k++) s.Blows[k] /= 2;
     }
 
     /// <summary>The heading with its strong side to somebody there, the nearer one of the two.</summary>
@@ -1919,6 +1935,7 @@ public sealed partial class SpaceBattle
             var a = s.Attack;
             h.Add(a.PassSide); h.Add((a.BackingOff ? 1 : 0) + (a.Holding ? 2 : 0) + (a.Approaching ? 4 : 0) + (a.Pressing ? 8 : 0));
             h.Add(a.ExpectedFrom); h.Add(a.UnseenSince); a.Expected?.AddTo(ref h);
+            if (s.Blows != null) foreach (long b in s.Blows) h.Add(b);
             if (s.Search is { } w) { h.Add(w.Since); h.Add(w.Trials); h.Add((int)w.Why); h.Add(w.Best?.Plan.Mark ?? 0); }
             if (Data.Params.Fog || Data.Params.Guns) AddFight(ref h, s);
         }

@@ -152,3 +152,4 @@ TorpedoPairTicks,2,DEFAULT,"m7-space-battle §14.7 (S2: one pair right after the
 TorpedoSpeedMps,700,DEFAULT,"m7-space-battle §14.7 (62-work-order-one-fighter B7: faster than every bomber)"
 TorpedoLastM,850,Admiral,"m7-space-battle §14.7 (62-work-order-one-fighter B7: seen for 1.2 s)"
 CiwsSpeedMps,1100,Admiral,"m7-space-battle §14.9 (62-work-order-one-fighter B12, bar K1)"
+WorstTicks,50,Admiral,"m7-space-battle §10.4 (order of 2026-12-26 15:58: a ship without a shield turns to whoever hurts it most; 0 = off)"

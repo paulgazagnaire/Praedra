@@ -434,6 +434,7 @@ public sealed partial class SpaceBattle
         if (hits > 0) t.LastHit = Tick;
         if (hits > 0 && Data.Params.QuietEnds && t.Squadron == null && t.Behaviour == SpaceBehaviour.Passive && !t.StaysQuiet && t.Hull > t.HullLost) Take(t, SpaceOrder.Behave(t.Id, SpaceBehaviour.Defensive), true); // it is found, and fires back. rule: m7-space-battle §24.7
         if (shield + hull > 0) t.HurtBy = by.Id;
+        if (shield + hull > 0 && Data.Params.WorstTicks > 0 && t.Squadron == null && by.Squadron == null) (t.Blows ??= new long[_ships.Length])[by.Id] += shield + hull; // rule: m7-space-battle §10.4
         if (hull > 0) NoteBlow(by, t, hull);
         t.ShieldLost += shield;
         by.Tally.ShieldDone += shield; by.Tally.HullDone += hull; t.Tally.ShieldTaken += shield; t.Tally.HullTaken += hull;

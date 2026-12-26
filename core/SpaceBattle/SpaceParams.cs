@@ -327,6 +327,8 @@ public sealed record SpaceParams
     public int TorpedoLastM { get; init; } = 850;
     /// <summary>The rounds of CIWS and of a squadron's autocannons. Admiral (62 B12). rule: m7-space-battle §14.9</summary>
     public int CiwsSpeedMps { get; init; } = 1100;
+    /// <summary>A big ship without a shield shows its strong side to whoever hurt it most a moment ago; what each did to it is halved every so many ticks. 0 = off. rule: m7-space-battle §10.4</summary>
+    public int WorstTicks { get; init; } = 50;
 
     /// <summary>Reads the data file; every value must be there exactly once, with its tag.</summary>
     public static SpaceParams Load(string designDir)
