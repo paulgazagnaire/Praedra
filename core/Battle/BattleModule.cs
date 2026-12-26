@@ -18,12 +18,22 @@ public sealed class BattleState
     public int FoughtDay { get; set; } = -1;
     /// <summary>Object ids (ships and squadrons) that took part in a battle in Step <see cref="FoughtDay"/>, ascending. Stale after that Step: the query checks the day.</summary>
     public List<int> Fought { get; set; } = new();
+    /// <summary>By system: the big ships that battles in free flight left there, the newest battle first. Null while there are none, so that such a game is saved as it always was. rule: m7-campaign-battles §The field remembers</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SortedDictionary<string, List<LeftWreck>>? Wrecks { get; set; }
 
     internal void CopyFrom(BattleState o)
     {
         FoughtDay = o.FoughtDay; Fought = new List<int>(o.Fought);
+        Wrecks = null;
+        if (o.Wrecks != null) { Wrecks = new(StringComparer.Ordinal); foreach (var (system, left) in o.Wrecks) Wrecks[system] = new List<LeftWreck>(left); }
     }
 }
+
+/// <summary>A big ship that a battle left at a system. rule: m7-campaign-battles §The field remembers</summary>
+/// <param name="Day">The day of the battle.</param>
+/// <param name="Wreck">Class, place, heading and break, as <see cref="SpaceBattle.OldWreck.ToString"/> writes them.</param>
+public sealed record LeftWreck(int Day, string Wreck);
 
 /// <summary>
 /// The Classic space battle in the day Step: when both sides are present at a system, step 5 (after the fleet contacts, before bombardment 5.1 and

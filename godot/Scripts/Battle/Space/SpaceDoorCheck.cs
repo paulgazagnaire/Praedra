@@ -97,6 +97,12 @@ public partial class SpaceDoorCheck : Node
     {
         foreach (bool b in Until(() => Battle?.Raised == true, 240)) yield return b; yield return true; Check("the battle is there", Battle?.Raised == true); if (Battle?.Raised != true) yield break; Key(Godot.Key.Escape); int pictures = 0; foreach (bool b in Until(() => !Battle.Opening || pictures++ > 60, 240)) yield return b; /* the way home takes 0.6 s, and no picture counts for more than 0.1 s, however long it took to draw: so pictures are counted, not seconds */ Check($"Escape ends the way in, after {pictures} pictures", !Battle.Opening); yield return true;
     }
+    /// <summary>No copy goes out mute (order 131): every file the table names is in the game, a heavy gun has fired and was played, and something came out of the battle's channel. A machine without loudspeakers mixes all the same.</summary>
+    IEnumerable<bool> Hears()
+    {
+        foreach (bool b in There()) yield return b; if (Battle?.Sounds is not { } s) yield break; SpaceSounds.Choice = 2; var heard = s.Heard = new(); foreach (bool b in Rush()) yield return b;
+        int shots = heard.Count(h => h.Event == "heavy fires" && h.How == "plays"); Check($"the battle is heard: {shots} heavy shots, at most {s.Loudest:0} dB{(s.Missing.Count == 0 ? "" : ", not in the game: " + string.Join(", ", s.Missing))}", s.Missing.Count == 0 && shots > 0 && s.Loudest > -40);
+    }
     /// <summary>The battle is there; it is started with the space bar and runs forty times as fast, to its end.</summary>
     IEnumerable<bool> ToTheEnd()
     {
@@ -262,7 +268,7 @@ public partial class SpaceDoorCheck : Node
         foreach (bool b in All(On("help"), Shot("its controls"), Click("Close"), On("help"))) yield return b; Key(Godot.Key.Escape); _until = 0.5; yield return true; Check("Escape closes the controls", Find<Button>(b => b.Text == "Close") == null && Page != null); foreach (bool b in All(On("back"))) yield return b; Check("Back leads to the main menu", Page == null); foreach (bool b in Click("Battle test mode")) yield return b;
         foreach (bool b in First()) yield return b; _until = 2; yield return true; foreach (bool b in Shot("the loading picture")) yield return b;
         var drawn = new List<(ulong Start, ulong Dice)>(); void Draws() { if (Battle != null) drawn.Add((Battle.Start, Battle.Seed)); } foreach (bool b in There()) yield return b; Draws(); foreach (bool b in All(Ask(), Shot("the question mark in the battle"), Click("Back to the battle"), Ask(), Click("Leave the battle"))) yield return b; Check("Leave the battle leads to the page", Battle == null && Page != null);
-        foreach (bool b in First()) yield return b; _until = 0.5; yield return true; foreach (bool b in ToTheEnd()) yield return b; Draws(); foreach (bool b in Shot("the end")) yield return b; ulong seed = Battle?.Seed ?? 0, start = Battle?.Start ?? 0; string setup = Battle?.Setup;
+        foreach (bool b in First()) yield return b; _until = 0.5; yield return true; foreach (bool b in Hears()) yield return b; Draws(); foreach (bool b in Shot("the end")) yield return b; ulong seed = Battle?.Seed ?? 0, start = Battle?.Start ?? 0; string setup = Battle?.Setup;
         foreach (bool b in Card("again")) yield return b; Check("Again starts the same fight with other dice", Battle is { } again && again.Setup == setup && again.Seed == seed + 1 && again.Start == start); foreach (bool b in ToTheEnd()) yield return b;
         foreach (bool b in Card("another")) yield return b; Check("Another start puts the ships elsewhere", Battle is { } other && other.Setup == setup && other.Start == start + 1); foreach (bool b in ToTheEnd()) yield return b; foreach (bool b in Card("new")) yield return b; Check("New battle leads to the page", Battle == null && Page != null);
         foreach (bool b in First()) yield return b; _until = 0.5; yield return true; foreach (bool b in There()) yield return b; Draws(); Check($"three fights from the door have three starts and three dice: {string.Join(", ", drawn)}", drawn.Count == 3 && drawn.Select(d => d.Start).Distinct().Count() == 3 && drawn.Select(d => d.Dice).Distinct().Count() == 3 && drawn.All(d => d.Start > 0)); foreach (bool b in All(Ask(), Click("Leave the battle"))) yield return b;

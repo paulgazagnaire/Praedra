@@ -81,6 +81,7 @@ public partial class SpaceCommand
                 case Key.Space: if (_ready) TogglePause(); return;
                 case Key.Right: _wantsNext = true; return;
             }
+        if (_ready && e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.M }) { SoundKey(); return; } // by the letter, as in the battle
         if (e is InputEventKey { Pressed: true } or InputEventMouse) _askedAt = _real;
     }
 
