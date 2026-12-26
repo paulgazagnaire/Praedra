@@ -14,7 +14,7 @@ public sealed class SpaceShip
     /// <summary>In a battle: its place in the log; how much of its lines and its name is shown; how much of what the log says its engines still give, for the eye.</summary>
     public int Index = -1; public bool InSight = true; public float Shown = 1, Thin = 1 /* it hangs on the pointer where it may not stand */, Power = 1, Least; /* it is shown at least so much: for an enemy that came into sight just before the battle stopped */
     /// <summary>At the beginning of a battle: it is shown standing here, not where its flight has it; so many seconds since its ring began to open; how much of it is left when it goes again.</summary>
-    public Transform3D? Stands; public float Comes, Goes = 1; /// <summary>It has left the battle and is on its way through the ring of light.</summary>
+    public Transform3D? Stands; public float Comes, Goes = 1; /// <summary>It is on its way through the ring of light, out of the battle or into it.</summary>
     public bool Leaves;
     /// <summary>How long it is drawn: metres.</summary>
     public float Long => Kind.Length * (Flight?.Scale ?? 1);
@@ -517,6 +517,10 @@ public partial class SpaceScene : Node3D
             Burning(w - dr * 0.2f * U, 17, 3 + HitAge, 4);
         }
     }
+
+    /// <summary>One of many small rounds: how bright it is and how many times as long. From near they are all the same. From the usual view and from half as far about every second one is drawn, longer and at uneven distances, paler than the shells of the heavy guns: even rows of short ones looked like stitching.
+    /// Not fewer: a stream must stay dense, and one must see it bend as the gun follows its target (Paul, 12-24).</summary>
+    internal (float Light, float Long) Tracer(int n) { float off = Soft(1200, 4000, Across); return H(n, 77) < 0.5f ? (1 - 0.35f * off, 1 + 1.5f * off) : (Math.Max(0, 1 - 1.15f * off), 1); }
 
     /// <summary>A CIWS slug in flight (check K1): p is its tip.</summary>
     public void Slug(Vector3 p, Vector3 d, float length = SpaceWar.SlugLong, float light = 1) => Fx.Streak(p - d * length, p, 1.4f, 2.8f, new Vector3(3.6f, 3.7f, 3.4f) * light);

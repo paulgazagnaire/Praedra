@@ -91,7 +91,7 @@ public partial class SpaceCommand
         }
         return name + ".";
     }
-    string TorpedoWord(int on) => Wings() is var all1 && !all1.Any(f => f.Torpedoes > 0) || _view.Ship(on) is not { } foe ? "" : foe.Shield > 0 ? all1.Any(f => f.GoesIn && f.Order?.Target == on) ? ", shield or not" : "; they wait until its shield is down" : "; its shield is down: torpedoes now";
+    string TorpedoWord(int on) => Wings() is var all1 && !all1.Any(f => f.Torpedoes > 0) || _view.Ship(on) is not { } foe ? "" : foe.Uncovered ? "; nobody covers it: torpedoes now" : foe.Shield > 0 ? all1.Any(f => f.GoesIn && f.Order?.Target == on) ? ", shield or not" : "; they wait until its shield is down" : "; its shield is down: torpedoes now";
 
     /// <summary>At the pointer, while the squadrons wait for a word.</summary>
     /// <summary>How many enemies in sight can fire their CIWS at squadrons that fly at this one: itself and whoever stands beside it.</summary>
@@ -99,7 +99,7 @@ public partial class SpaceCommand
     (string, string, bool)? OnStrike()
     {
         int on = _edgeOver >= 0 ? _edgeOver : _under; if (on < 0) return ("Circle here", "or click an enemy", false); if (Mine(on)) return ("Guard", $"the {_log.Ships[on].Class}", false); if (_shown?.Strikes is not { } s || s.On != on || s.List.Count == 0) return ("Strike", $"the {_log.Ships[on].Class}", false);
-        if (Wings().Any(f => f.Waits && f.Order?.Target == on)) return ("Go in now", "shield or not", false); if (s.List.Any(q => q.Now)) return ("Strike", "torpedoes now", false); if (s.List.All(q => q.Glances && (q.Empty || !Wings().Any(f => f.Class.Name == q.Class && f.Torpedoes > 0)))) return ("Strike", "no torpedoes: no harm to it", true); if (Guards(on) is > 1 and int guns) return ("Strike", $"{guns} ships guard it with CIWS", true); int lives = s.List.Where(q => q.LivesTicks >= 0).Select(q => q.LivesTicks).DefaultIfEmpty(-1).Min();
+        if (Wings().Any(f => f.Waits && f.Order?.Target == on)) return ("Go in now", "shield or not", false); if (s.List.Any(q => q.Now)) return ("Strike", _view.Ship(on)?.Uncovered == true ? "nobody covers it: torpedoes now" : "torpedoes now", false); if (s.List.All(q => q.Glances && (q.Empty || !Wings().Any(f => f.Class.Name == q.Class && f.Torpedoes > 0)))) return ("Strike", "no torpedoes: no harm to it", true); if (Guards(on) is > 1 and int guns) return ("Strike", $"{guns} ships guard it with CIWS", true); int lives = s.List.Where(q => q.LivesTicks >= 0).Select(q => q.LivesTicks).DefaultIfEmpty(-1).Min();
         if (s.List.Any(q => q.ShieldUp)) return ("Strike", "they wait for its shield", false); return lives is >= 0 and < 80 ? ("Strike", $"its CIWS kills in {(lives + 9) / 10} s", true) : ("Strike", "with guns", false);
     }
 
@@ -127,12 +127,21 @@ public partial class SpaceCommand
     /// <summary>Every tick: the shield they waited for is down, and they go in.</summary>
     void TellWaits()
     {
+        TellOpen();
         foreach (int c in _view.Fighters.Where(f => f.Side == Side && f.Carrier >= 0).Select(f => f.Carrier).Distinct().ToArray())
         {
             var wing = Wing(c).ToArray(); int on = WaitAt(wing); if (_shutBy.TryGetValue(c, out int was) && on < 0 && _view.Ship(was) != null && wing.Where(f => !f.Waits && !f.GoesIn && f.Order is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == was).ToArray() is { Length: > 0 } go) Put(was, $"The {_log.Ships[was].Class}'s shield is down: {Counts1(go)} go{(go.Length == 1 ? "es" : "")} in.", false);
             if (on >= 0) _shutBy[c] = on; else _shutBy.Remove(c);
         }
     }
+
+    readonly Dictionary<int, float> _openAt = new(); // by own ship: when the player was told last that nobody covers it
+    /// <summary>Enemy squadrons fly, and one of the player's troop ships has just left the last ring: they fly in under its shield. rule: m7-space-battle §14.16</summary>
+    void TellOpen()
+    {
+        if (!_metCraft) return; foreach (var s in _view.Ships) if (s.Side == Side && s.Uncovered) { if (!_openAt.ContainsKey(s.Id)) Put(s.Id, $"Nobody covers your {s.Class.Name}: squadrons fly in under its shield. A ship with CIWS must stay beside it.", false); _openAt[s.Id] = _clock; } else if (_openAt.TryGetValue(s.Id, out float at) && _clock - at > OpenAgain) _openAt.Remove(s.Id);
+    }
+    const float OpenAgain = 20; // it must have been covered for so long before the player is told again
 
     bool _metCraft; readonly Dictionary<int, float> _lostCraft = new(); // the player has been told that the enemy has squadrons; by carrier, when a lost squadron was told last
     void TellCraft(Rules.SpaceEvent e)

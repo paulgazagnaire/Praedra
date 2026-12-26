@@ -176,7 +176,7 @@ public sealed partial class SpaceBattle
 
     /// <summary>Work for nothing, measured by what it would have done to a ship that has only a hull and a shield.</summary>
     private IEnumerable<SpaceStory> CameBack(int side) => _mended.Where(m => _units[m.Key] is { Squadron: null } e && e.Side != side)
-        .Select(m => new SpaceStory(StoryKind.CameBack, _shieldBy[m.Key], m.Key, m.Value.Milli * 1000 * _units[m.Key].Class.Cost / (_units[m.Key].Class.HullMilli + _units[m.Key].Class.ShieldMilli), 0) { Count = m.Value.Times });
+        .Select(m => new SpaceStory(StoryKind.CameBack, Ship(_shieldBy[m.Key]), m.Key, m.Value.Milli * 1000 * _units[m.Key].Class.Cost / (_units[m.Key].Class.HullMilli + _units[m.Key].Class.ShieldMilli), 0) { Count = m.Value.Times });
 
     private IEnumerable<SpaceStory> Together(int side)
     {
