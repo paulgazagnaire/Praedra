@@ -85,8 +85,7 @@ public sealed partial class SpaceHome : Node
 
     public override void _Process(double delta)
     {
-        if (++_frames < 3) return; SetProcess(false); // painted in the first picture after it came, read once it is certain
-        if (_whole == null && _ground == null) return; // it hangs there finished, kept from the battle before: Godot wakes every node that has a _Process when it comes into the tree
+        if (++_frames < 3) return; SetProcess(false); if (_whole == null && _ground == null) return; // painted in the first picture after it came, read once it is certain; one that was kept has nothing to read
         if (_whole != null) { if (_whole.Take() is { } all) { var one = new Kept(ImageTexture.CreateFromImage(all), null, null, Light(all)); Keep(one); _mat.Put("picture", one.Ground); _whole.QueueFree(); } return; }
         var ground = _ground.Take(); var cover = _cover.Take(); var ring = _ring?.Take(); if (ground == null || cover == null) return; // no screen: nobody sees it
         var kept = new Kept(ImageTexture.CreateFromImage(ground), ImageTexture.CreateFromImage(cover), ring == null ? null : ImageTexture.CreateFromImage(ring), Mean(ground, cover)); Keep(kept); Show(kept);

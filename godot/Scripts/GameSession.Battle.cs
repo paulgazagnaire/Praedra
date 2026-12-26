@@ -38,6 +38,13 @@ public sealed partial class GameSession
     public IReadOnlyList<CampaignFight> Battles => Host.Game.Waits ? Host.Battles.Waiting.OrderByDescending(f => Home(f.Force.System)).ThenByDescending(f => StakesOf(f) is var s ? s.Ours + s.Theirs : 0).ThenBy(f => f.Force.System, StringComparer.Ordinal).ToList() : [];
     public CampaignStakes StakesOf(CampaignFight fight) => CampaignStakes.Of(fight.Force, fight.Data, (int)Player);
 
+    /// <summary>How many old wrecks lie where he will fight this battle, and how many battles left them there. rule: m7-campaign-battles §The field remembers</summary>
+    public (int Count, int Battles) WrecksOf(CampaignFight fight)
+    {
+        if (fight.Force.Wrecks.IsEmpty || fight.SeenBy((int)Player).Scene.Ground?.Wrecks is not { IsEmpty: false } there) return (0, 0);
+        var kept = Game.State.Battle.Wrecks?.GetValueOrDefault(fight.Force.System); return (there.Length, Math.Max(1, kept?.Where(l => there.Any(w => w.ToString() == l.Wreck)).Select(l => l.Day).Distinct().Count() ?? 1));
+    }
+
     /// <summary>His leaders at this place, the Admiral of his ships first.</summary>
     public IReadOnlyList<CharacterRecord> LeadersAt(string system) => MyCharacters.Where(c => c.Status is not (CharacterStatus.Dead or CharacterStatus.Captured) && Host.Characters.LocationOf(c) == system).OrderByDescending(Host.Characters.EffectiveLeadership).ThenBy(c => c.Id).ToList();
     /// <summary>His capital or his headquarters.</summary>
