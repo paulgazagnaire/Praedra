@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Plays the new space battle by hand from a shell: every line is one thing a hand does (tap, drag, key, run 10), and after each there is a picture. What the lines can say is at the top of Scripts/Battle/Space/SpaceFilm.Hand.cs.
 #   godot/space-play.sh setup                         once in a fresh container: .NET, the drawing driver, Godot, the first import and build (about four minutes)
-#   godot/space-play.sh start DIR [setup=first] [seed=1] [side=0]   a new battle (setup: a scene or a fight by its id; side=1 leads the Collective); its pictures go to DIR/NNN.png (DIR/000.png is the beginning)
+#   godot/space-play.sh start DIR [setup=first] [seed=1] [side=0]   a new battle (setup: a scene or a fight by its id; side=1 leads the Collective, its fleet at the near end as in the game); its pictures go to DIR/NNN.png (DIR/000.png is the beginning)
 #   godot/space-play.sh do DIR "tap 640 300" "key Space" "run 10"   does these and says where the picture after each is
 #   godot/space-play.sh stop DIR
 #   godot/space-play.sh film DIR FILE.mp4 [FIRST,LAST]     films the same battle from DIR/orders.txt, 30 pictures a second (about a second of work for each picture without a graphics chip)
