@@ -20,7 +20,8 @@ public sealed class Harvested : SpaceMap
     static readonly Vector3 World = new(-5000, -62000, -3000); const float Radius = 46000; static readonly Vector2 Across = new Vector2(0.86f, -0.51f).Normalized(); // on the world's map: from one cut to the next
     /// <summary>The cuts: middle (kilometres across), half the width, from and to (kilometres along). They lie side by side, right under the battle; the last is where the machine still works.</summary>
     static readonly Vector4[] Cuts = Many();
-    static Vector4[] Many() { var all = new List<Vector4>(); var r = SpaceLook.Rng(19); float R() => (float)r(); float at = -24; while (at < 13.5f && all.Count < 12) { float half = 1.25f + 0.85f * R(); at += half; all.Add(new Vector4(at, half, -34 + 12 * R() * R(), 34 - 26 * R() * R())); at += half + 0.7f + 1.1f * R(); } int last = 0; for (int i = 1; i < all.Count; i++) if (Math.Abs(all[i].X - Works.X) < Math.Abs(all[last].X - Works.X)) last = i; Works.X = all[last].X; all[last] = new Vector4(Works.X, 1.45f, Works.Y + 1.0f, 34); return all.ToArray(); }
+    static Vector4[] Many() { var all = new List<Vector4>(); var r = SpaceLook.Rng(19); float R() => (float)r(); float at = -24; while (at < 13.5f && all.Count < 12) { float half = 1.25f + 0.85f * R(); at += half; all.Add(new Vector4(at, half, -34 + 12 * R() * R(), 34 - 26 * R() * R())); at += half + 0.7f + 1.1f * R(); } int last = 0; for (int i = 1; i < all.Count; i++) if (Math.Abs(all[i].X - Works.X) < Math.Abs(all[last].X - Works.X)) last = i; Works.X = all[last].X; all[last] = new Vector4(Works.X, 1.45f, Works.Y + 1.0f, 34); if (all.Count > 11) all.RemoveAt(0); all.Add(new Vector4(Torn, 1.25f, -7, 26)); return all.ToArray(); }
+    const float Torn = 21.5f; // the cut that the strip comes out of (Peeled), kilometres across
     /// <summary>Where the machine works: across and along, kilometres.</summary>
     static Vector2 Works = new(14.5f, -10);
 
@@ -48,6 +49,24 @@ public sealed class Harvested : SpaceMap
     static readonly (int Which, float East, float North, float Heading, float Lift, float Roll, float Tip)[] Half = [(0, 70, 1010, 4, -10, 5, -3), (1, -3080, 950, -3, 0, -6, 2), (2, -3180, -1230, 9, -40, 7, -6), (3, -5650, -900, 5, -10, 4, 3), (4, 1980, 4080, 38, -20, -9, 5), (5, -4350, 2950, -24, -30, 11, -6), (6, 3000, 2750, 62, 10, -14, 9)];
     static IEnumerable<(int Which, float East, float North, float Heading, float Lift, float Roll, float Tip)> All => Half.Concat(Half.Select(h => h with { East = -h.East, North = -h.North, Heading = h.Heading + 180 }));
 
+    // What tells from far where the plates come from: out of the last cut the crust comes off the world in one strip, like the peel of a fruit. It lies whole in the cut, bends up, cracks, and its last pieces drift in under the battle.
+    static readonly SpacePlate Peel = new() { Seed = 9, Ground = 0, Length = 1250, Wide = 980, Deep = 270, North = (SpacePlate.Side.Split, 52), South = (SpacePlate.Side.Split, 52), West = (SpacePlate.Side.Cut, 30), East = (SpacePlate.Side.Cut, 31) }; static readonly Lazy<SpaceForm[]> Strip = new(() => SpaceBuilt.Forms(Peel.Coarse(130).Form, Plates[5].Coarse(130).Form));
+    /// <summary>Its pieces (0) and the crumbs beside them (1), from the ground upwards: every second piece is turned round, so that they fit (SpacePlate.Side.Split).</summary>
+    static IEnumerable<(int Which, Transform3D At)> Peeled()
+    {
+        var way = new Vector2(-Across.Y, Across.X); const float Root = 9; var from = SpaceWorld.On(World, Radius, Across * Torn + way * Root, 150, 0); var next = SpaceWorld.On(World, Radius, Across * Torn + way * (Root - 11), 700, 0).Origin; Vector3 a = from.Origin, b = next, d = new(6300, -5000, -400), c = d + new Vector3(9500, -2200, 600), face = new(0.48f, 0.80f, 0.36f);
+        Vector3 At(float t) { float u = 1 - t; return a * (u * u * u) + b * (3 * u * u * t) + c * (3 * u * t * t) + d * (t * t * t); } float t = 0; int n = 0; while (t < 1)
+        {
+            float size = Mathf.Lerp(2.5f, 1.25f, t), gone = Peel.Length * size * (1.0f + 0.75f * t * t), step = 0; var here = At(t); float then = t; while (then < 1.2f && step < gone) { then += 0.002f; step += At(then).DistanceTo(At(then - 0.002f)); }
+            var mid = (here + At(then)) / 2; var along = (At(then) - here).Normalized(); var up = from.Basis.Y.Lerp(face, SpaceNoise.Step(0.02f, 0.40f, t)); up = (up - along * up.Dot(along)).Normalized(); // it lies flat in the cut and turns its fields to the light as it rises
+            float loose = Math.Max(0, t - 0.45f) * 1.6f; float R(int i) => SpaceLook.Hash(n, i, 90) * 2 - 1;
+            var b0 = new Basis(up.Cross(-along), up, -along); b0 = new Basis(b0.X, loose * 0.45f * R(0)) * new Basis(b0.Y, loose * 0.5f * R(1)) * b0; if (n++ % 2 == 1) b0 *= new Basis(Vector3.Up, Mathf.Pi);
+            yield return (0, new Transform3D(b0.Scaled(Vector3.One * size), mid + new Vector3(R(2), R(3), R(4)) * loose * 420));
+            for (int i = 0; i < (int)(t * 3.2f); i++) { var q = new Vector3(R(10 + i * 6), R(11 + i * 6), R(12 + i * 6)); yield return (1, new Transform3D(new Basis(q.Normalized(), 3 * R(13 + i * 6)).Scaled(Vector3.One * (0.20f + 0.34f * Math.Abs(R(14 + i * 6)))), here.Lerp(At(then), R(15 + i * 6) + 0.5f) + q * (900 + 1300 * t))); }
+            t = then;
+        }
+    }
+
     static readonly Lazy<SpaceForm> Machine = new(() => SpaceBuilt.Form(71, SpaceHarvester.Build));
 
     public override IEnumerable<SpaceBody> Bodies()
@@ -66,8 +85,11 @@ public sealed class Harvested : SpaceMap
         root.AddChild(new SpaceShafts(seen, new Vector3(0.170f, 0.132f, 0.034f), 0.07f, 130, 1f, 1700, 0.10f));
         SpaceBuilt.Motes(root, seen, 6500, 6, new Vector3(0.27f, 0.235f, 0.15f), new Vector3(3, 26, 2), (-1300, 420), (2, 11), new Vector3(1.6f, 0.16f, 0.06f), 0.05f); // the ash falls upwards
         var f = Coarse.Value; var haze = new Vector3(0.050f, 0.040f, 0.017f); float P = seen.Wide ? WidePlaces : 1; var mid = seen.Sky * World / SpaceLook.Unit; var under = new Vector4(mid.X, mid.Y, mid.Z, Radius / SpaceLook.Unit);
+        var low = new Node3D(); root.AddChild(low); // ground, not things: all of it is worked out in the small picture behind the battle, one pixel for every dot (SpaceBehind)
+        for (int i = 0; i < 2; i++) SpaceBuilt.Below(low, seen, Strip.Value[i], Ground(), haze, 0.36f, 3000, 70000, [.. Peeled().Where(q => q.Which == i).Select(q => new Transform3D(seen.Sky, Vector3.Zero) * q.At)]).Put("deep_world", under);
         foreach (var (w, e, n, deep, size, h, roll) in new[] { (3, -7200f, 4600f, 2600f, 1.5f, 50f, 20f), (0, 7000f, -5600f, 2200f, 1.4f, 230f, -26f), (1, 6200f, 5200f, 3400f, 1.9f, 320f, 34f), (4, -4700f, -4800f, 1700f, 1.4f, 110f, 14f), (4, 900f, -5200f, 2400f, 1.8f, 200f, 30f), (2, 3000f, 3900f, 1900f, 1.3f, 15f, -34f), (2, -9000f, -1500f, 4200f, 2.0f, 5f, 38f) })
-            SpaceBuilt.Below(root, seen, f[w], Ground(), haze, 0.5f, 500, 6500, SpaceBuilt.Under(e * P, n * P, deep, size, h, roll)).Put("deep_world", under);
+            SpaceBuilt.Below(low, seen, f[w], Ground(), haze, 0.5f, 500, 6500, SpaceBuilt.Under(e * P, n * P, deep, size, h, roll)).Put("deep_world", under);
+        seen.Behind(low);
     }
 
     static readonly BodyLook Crumbs = new() { Dark = new(0.045f, 0.041f, 0.040f), Pale = new(0.16f, 0.145f, 0.135f), Dust = new(0.20f, 0.19f, 0.185f), Dusty = 0.7f, Edge = 0.35f };
