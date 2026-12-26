@@ -193,7 +193,7 @@ public sealed partial class GameSession
 
     /// <summary>The enemy fleets the player's side sees now at a system (class counts only, no names or ids).</summary>
     public IReadOnlyList<FleetPicture> VisibleEnemyFleetsAt(string system) =>
-        Fog.VisibleFleets(Player).Where(v => v.System == system).Select(v => v.Fleet).ToList();
+        VisibleFleets().Where(v => v.System == system).Select(v => v.Fleet).ToList();
 
     /// <summary>The Hearth as the Collective's own object (status, where, route). Read only for a Collective player: it is that side's own.</summary>
     public HqState OwnHq => Player == Side.Collective ? Game.State.Scenario.Hq : null;

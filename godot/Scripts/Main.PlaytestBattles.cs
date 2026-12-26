@@ -95,7 +95,8 @@ public partial class Main
             Expect(Gs.BattleOpen == card && Gs.S.Game.Day == (card ? today : today + 1), $"{what} (day {today}, now {Gs.S.Game.Day}): {Card().Replace("\n", " / ")}");
             led = Card().Replace("\n", " / "); if (Gs.BattleOpen && Gs.Click("Your Admiral")) Gs.PlayAdmiral();
             // he can look at it again: the button is in the report, and the file behind it ends as the report says
-            if (Gs.ChaseOpen) Gs.Click("Battle report"); Expect(Gs.ReportVisible && Gs.Has("Watch"), $"{ask}: the report has the button Watch");
+            if (Gs.ChaseOpen) Gs.Click("Battle report"); bool flown = ask != BattleAsk.WhenItMatters; // two Wasps that only run from four Mandates: worked out on the sand table, there is nothing to look at. rule: m7-campaign-battles §Who computes
+            Expect(Gs.ReportVisible && Gs.Has("Watch") == flown, $"{ask}: the report has {(flown ? "the" : "no")} button Watch");
             string kept = Gs.S.Messages.LastOrDefault(m => m.Watch != null)?.Watch; var seen = SpaceRecords.Left(kept, Gs.S.Host.Battles.SpaceRules);
             Expect(seen is { Ours: true } && seen.Value.Of.Again(SpaceRecords.Design, Gs.S.Host.Battles.SpaceRules) is { Result: not null } && seen.Value.Of.PartsAt == null, $"{ask}: and its battle can be fought again to its end");
             while (Gs.ReportVisible && Gs.Click("Close")) { } if (Gs.ChaseOpen) Gs.Click("Let them go"); while (Gs.ReportVisible && Gs.Click("Close")) { }
@@ -118,7 +119,7 @@ public partial class Main
         var held = Gs.G.Systems.Where(x => Gs.S.OwnerOf(x.Name) == Side.Hand).ToArray(); long Far(Praedra.Core.Map.StarSystem x) => held.Min(h => (h.MapX - x.MapX) * (long)(h.MapX - x.MapX) + (h.MapY - x.MapY) * (long)(h.MapY - x.MapY));
         string dark = Gs.G.Systems.Where(x => Gs.S.OwnerOf(x.Name) == null && Gs.S.Picture(x.Name)?.Fleets == null && !Gs.S.Game.State.Fleets.Values.Any(f => f.At == x.Name) && !Gs.S.IsDestroyed(x.Name)).OrderByDescending(Far).ThenBy(x => x.Name, StringComparer.Ordinal).FirstOrDefault()?.Name;
         Expect(dark != null, "a world nobody of yours has looked at"); if (dark == null) return;
-        Come(dark, "Mandate,Warrant", "Rake,Wasp"); Expect(Gs.BattleOpen && led.Contains("Enemy: unknown") && led.Contains("You have not seen who is here.") && !led.Contains("Rake") && Gs.PlayForecast() == null, "who comes where he has never looked is told nothing of them: " + led);
+        Come(dark, "Mandate,Warrant", "Rake,Wasp"); Expect(Gs.BattleOpen && led.Contains("Enemy: unknown") && led.Contains("You have not seen who is here.") && !led.Contains("Rake") && Gs.PlayForecast() == null, "who comes where he has never looked is told nothing of them: " + led); Expect(!Gs.S.VisibleEnemyFleetsAt(dark).Any(), "nor does the map tell it while the card is open");
         Expect(Gs.BattleOpen && mine != null && foe != null && Gs.S.AdmiralsOf(Gs.S.Battles[0]) == (mine, foe) && Ready() == ("", mine, ""), $"{mine} and {foe} lead them, and the page before the battle shows neither their ships nor {foe}"); Leave();
         Come(free[5], "Mandate,Warrant", "Rake,Wasp"); Expect(Gs.BattleOpen && led.Contains("Enemy: 2 ships, seen day "), "over your own world you have seen them, and it says when: " + led); Expect(Gs.BattleOpen && Ready() == ("Rake Wasp", mine, ""), $"the page shows the ships that he has seen there, not {foe}");
         string told = Gs.PlayForecast(); GD.Print("  Your Admiral: " + told); Expect(told != null && told.StartsWith("wins ", StringComparison.Ordinal) && told.EndsWith(" of 10", StringComparison.Ordinal), "Your Admiral says how often it wins: " + told); Leave();
