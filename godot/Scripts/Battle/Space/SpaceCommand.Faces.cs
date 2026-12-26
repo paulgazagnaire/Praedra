@@ -64,7 +64,7 @@ public partial class SpaceCommand
             if (_window == null && _pointsAt > FaceRests && Flag(1 - Side) is { } theirs && PlaceOf(1 - Side, Aboard(theirs)) is { } there) _window = new(1 - Side, Aboard(theirs), float.MaxValue, there, Points: true);
         }
         if (_window is { Beside: >= 0 } b) _window = BesideOf(b) is var (at, round) ? b with { At = at, Round = round } : b.At.HasArea() ? null : b; // the camera may move under it
-        _face.Tell(_window is { } shown && shown.At.HasArea(), dt / 2, points, WriteFace); _faceShade.Lay(points);
+        _face.Tell(!_nameless && _window is { } shown && shown.At.HasArea(), dt / 2, points, WriteFace); _faceShade.Lay(points);
     }
     /// <summary>The first window: his own Admiral beside the flagship. Whoever watches a battle that nobody leads sees both, one after the other, each in the place where they speak later.</summary>
     void Begins()
