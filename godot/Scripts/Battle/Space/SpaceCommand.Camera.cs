@@ -100,7 +100,7 @@ public partial class SpaceCommand
     void ShowAll(int foe)
     {
         const float Most = 15500; var foes = _view.Ships.Where(s => s.Side != Side).Select(s => s.Id).ToArray(); var own = Own().Select(s => s.Id).ToArray(); if (own.Length == 0) return; /* the last one went down between the sight and this picture */ int one = _chosen.FirstOrDefault(i => _view.Ship(i) != null, own[0]); var from = (_eye.Look, _eye.Across); if (_home?.Across == _eye.Wanted) from.Across = Math.Min(from.Across, SpaceEye.Fighting); float most = Math.Min(Math.Max(Most, from.Across), _eye.Whole.Across);
-        var to = Meeting([.. own, .. foes], from, most) ?? Meeting(Party(foe, own, foes, most), from, most) ?? Frame([one, foe], from, most) ?? Frame([one, foe], from, _eye.Whole.Across) ?? _eye.Whole; if (to.Look == _eye.Look && to.Across == _eye.Across) return;
+        var to = Meeting([.. own, .. foes], from, most) ?? Meeting(Party(foe, _eye.Follows ? [one] : own, own, foes, most), from, most) ?? Frame([one, foe], from, most) ?? Frame([one, foe], from, _eye.Whole.Across) ?? _eye.Whole; if (to.Look == _eye.Look && to.Across == _eye.Across) return;
         if (_eye.Follows && Middle() is Vector3 mid) { _lean = _leanHome = to.Look - mid; _leanSpeed = Vector3.Zero; _eye.Go(across: to.Across, follow: Followed); } else _eye.Go(look: to.Look, across: to.Across);
     }
 
@@ -123,10 +123,10 @@ public partial class SpaceCommand
         }
         return null;
     }
-    /// <summary>The new enemy, the nearest ship of the player, and then whoever is nearest to that enemy, as long as all of them go into one such picture.</summary>
-    int[] Party(int foe, int[] own, int[] foes, float most)
+    /// <summary>The new enemy, the nearest ship of the player (or the one that is followed), and then whoever is nearest to that enemy, as long as all of them go into one such picture.</summary>
+    int[] Party(int foe, int[] with, int[] own, int[] foes, float most)
     {
-        var party = new List<int> { foe, own.MinBy(i => Apart(i, foe)) }; foreach (int i in own.Concat(foes).Except(party).OrderBy(i => Apart(i, foe)).ThenBy(i => i).ToArray()) if (Stands(Gather([.. party, i]), most, LeastRoom * Tall, true) != null) party.Add(i); return [.. party];
+        var party = new List<int> { foe, with.MinBy(i => Apart(i, foe)) }; foreach (int i in own.Concat(foes).Except(party).OrderBy(i => Apart(i, foe)).ThenBy(i => i).ToArray()) if (Stands(Gather([.. party, i]), most, LeastRoom * Tall, true) != null) party.Add(i); return [.. party];
     }
 
     /// <summary>Ships that are to be in one picture: their circles, what is written over the field, the middle of them all, and half way between those who are farthest apart.</summary>

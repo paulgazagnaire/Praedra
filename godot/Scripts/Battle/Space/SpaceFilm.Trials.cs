@@ -257,7 +257,7 @@ public partial class SpaceFilm
     void Middled(string where)
     {
         var all = Mine().Concat(Foes()).ToArray(); if (all.Length == 0 || !Foes().Any()) return; if (all.Max(a => all.Max(b => _c.Scene.Ships[a].Flight.Place(_c.Clock).DistanceTo(_c.Scene.Ships[b].Flight.Place(_c.Clock)))) > Fits) all = all.Where(_c.Whole).ToArray(); if (all.Length == 0) return; var mean = all.Aggregate(Vector2.Zero, (sum, i) => sum + Spot(i)) / all.Length; float off = mean.DistanceTo(Size / 2) / Size.X, top = SpaceCommand.TopRow * Size.Y / 810, highest = all.Where(i => !Mine().Contains(i)).Select(f => Spot(f).Y).DefaultIfEmpty(Size.Y).Min();
-        GD.Print($"     {where}: the middle of the fight is {off * 100:0} hundredths of the width off, the highest enemy at {highest / Size.Y * 810:0} of 810, {_c.Eye.Across:0} m across, {all.Length} ships"); Check("the fight is in the middle of the picture", off <= SpaceCommand.OffMiddle + 0.01f, $"{where}: {off:0.00} of the width, {_c.Eye.Across:0} m across"); Check("no enemy stands beside the clock", highest >= top, $"{where}: at {highest:0}, the row ends at {top:0}");
+        GD.Print($"     {where}: the middle of the fight is {off * 100:0} hundredths of the width off, the highest enemy at {highest / Size.Y * 810:0} of 810, {_c.Eye.Across:0} m across, {all.Length} ships, found in {_c.MeetMs:0.0} ms"); Check("the fight is in the middle of the picture", off <= SpaceCommand.OffMiddle + 0.01f, $"{where}: {off:0.00} of the width, {_c.Eye.Across:0} m across"); Check("no enemy stands beside the clock", highest >= top, $"{where}: at {highest:0}, the row ends at {top:0}");
     }
     const float Fits = 7500; // metres: ships that are farther apart do not go into one picture, whichever way they lie
 
