@@ -28,7 +28,7 @@ public class SpaceShellsTests
     /// <summary>Everybody whole again after each tick, so that it can be looked at for as long as it takes.</summary>
     private static List<SpaceEvent> Lasting(SB b, int ticks) => Nailed(b, ticks, () => { foreach (var s in b.Ships) if (!s.Gone) { s.Hull = s.Class.HullMilli; s.Shield = s.Class.ShieldMilli; } });
 
-    // m7-space-battle T570: whole battles, every heavy and every pulse shell of a ship. It never bends: where it strikes lies on the way that it began, at that time, and at the edge of the hull as that lies then;
+    // m7-space-battle T590: whole battles, every heavy and every pulse shell of a ship. It never bends: where it strikes lies on the way that it began, at that time, and at the edge of the hull as that lies then;
     // none strikes twice, none flies further than half as far again as its gun reaches, and the shells of one turn are within 25 m of one another after 4 km
     [Fact]
     public void NoShellBends()
@@ -77,7 +77,7 @@ public class SpaceShellsTests
         Assert.True(struck > 500 && others > 5 && rocks > 5, $"{struck} on hulls, {others} of them on somebody else, {rocks} on rocks");
     }
 
-    // m7-space-battle T571: one turret, one aim. An Edict and a Barricade lie side by side, and nothing is misjudged: every turn of a turret strikes the same spot of the hull, on the middle six tenths, and
+    // m7-space-battle T591: one turret, one aim. An Edict and a Barricade lie side by side, and nothing is misjudged: every turn of a turret strikes the same spot of the hull, on the middle six tenths, and
     // the turrets do not all pick the same one
     [Fact]
     public void ATurretKeepsItsAim()
@@ -96,7 +96,7 @@ public class SpaceShellsTests
         Assert.True(spots.Values.Select(s => s.First()).Distinct().Count() >= spots.Count / 2, string.Join("; ", spots.Select(s => $"{s.Key} {s.Value.First()}")));
     }
 
-    // m7-space-battle T572: the first thing on its way stops it, whoever that is. A Shiv lies between the Mandate and the Barricade that the shells are meant for: it takes all of them. A Writ of the Mandate's own side
+    // m7-space-battle T592: the first thing on its way stops it, whoever that is. A Shiv lies between the Mandate and the Barricade that the shells are meant for: it takes all of them. A Writ of the Mandate's own side
     // that is put there when they are under way takes them as well, and they count as hits on its own
     [Theory]
     [InlineData("Shiv")]
@@ -126,7 +126,7 @@ public class SpaceShellsTests
         Assert.True(own ? b.Ships[First].Tally is { Strays: 0 } t && t.OwnHits >= hits : b.Ships[First].Tally is { OwnHits: 0 } u && u.Strays >= hits, $"{hits} hits, told as {b.Ships[First].Tally.OwnHits} on its own and {b.Ships[First].Tally.Strays} strays");
     }
 
-    // m7-space-battle T573: a ship that lies over the shooter when it fires is not struck by it: ships pass over and under one another (§6.1)
+    // m7-space-battle T593: a ship that lies over the shooter when it fires is not struck by it: ships pass over and under one another (§6.1)
     [Fact]
     public void WhoeverLiesOverTheShooterIsPassed()
     {
@@ -138,7 +138,7 @@ public class SpaceShellsTests
         Assert.Equal(0, b.Ships[First].Tally.OwnHits);
     }
 
-    // m7-space-battle T574: a Writ lies in the line of its Mandate: the Mandate holds its fire and says who stands there, and only its own side hears of it. When the Writ goes, it fires. With a second enemy
+    // m7-space-battle T594: a Writ lies in the line of its Mandate: the Mandate holds its fire and says who stands there, and only its own side hears of it. When the Writ goes, it fires. With a second enemy
     // beside the line it takes that one instead
     [Theory]
     [InlineData(false)]
@@ -166,7 +166,7 @@ public class SpaceShellsTests
         Assert.Equal(-1, b.View(0).Ships.Single(s => s.Id == First).FriendInTheWay);
     }
 
-    // m7-space-battle T575: a small ship that crosses the line of fire at full speed at 3 km is struck at most two thirds as often as one that lies still. Not a Writ or a
+    // m7-space-battle T595: a small ship that crosses the line of fire at full speed at 3 km is struck at most two thirds as often as one that lies still. Not a Writ or a
     // Mender: while a shell flies they move hardly more than their own length, and no dial helps against that
     [Theory]
     [InlineData("Wasp")]
@@ -203,7 +203,7 @@ public class SpaceShellsTests
         Assert.True(crossing * 3 <= still * 2, $"{crossing:F0} of 100 crossing, {still:F0} lying still");
     }
 
-    // m7-space-battle T576: what a shell does is settled where it strikes. At a bare Edict as many of 100 as `glance_percent` says do nothing, drawn for each shell when it strikes, and from behind every one bites (§12.11)
+    // m7-space-battle T596: what a shell does is settled where it strikes. At a bare Edict as many of 100 as `glance_percent` says do nothing, drawn for each shell when it strikes, and from behind every one bites (§12.11)
     [Theory]
     [InlineData(0, true)]
     [InlineData(90, true)]
@@ -226,7 +226,7 @@ public class SpaceShellsTests
         if (plates) Assert.InRange(off * 1000 / hits, percent * 10 - 35, percent * 10 + 35); else Assert.Equal(0, off);
     }
 
-    // m7-space-battle T578: nothing that happens after the shot turns a shell. The shooter dies: they strike all the same. The target dies, or is somewhere else: they fly on through the place where it was, and into the rock
+    // m7-space-battle T598: nothing that happens after the shot turns a shell. The shooter dies: they strike all the same. The target dies, or is somewhere else: they fly on through the place where it was, and into the rock
     // behind it. It turns: they strike it where they meet the hull as it lies then
     [Theory]
     [InlineData("nothing", ShellEnd.Shield)] [InlineData("shooter dies", ShellEnd.Shield)] [InlineData("turns", ShellEnd.Shield)] [InlineData("target dies", ShellEnd.Rock)] [InlineData("elsewhere", ShellEnd.Rock)]
@@ -251,7 +251,7 @@ public class SpaceShellsTests
         if (what == "nothing") Assert.All(down.Strikes, q => Assert.InRange(q.Across, 499, 500));
     }
 
-    // m7-space-battle T577 (§11.9): all named fights three times, led by the simple leader: fewer than 2 of 100 hits are on friends, and more than 60 of 100 heavy and pulse shells strike whom they were meant for
+    // m7-space-battle T597 (§11.9): all named fights three times, led by the simple leader: fewer than 2 of 100 hits are on friends, and more than 60 of 100 heavy and pulse shells strike whom they were meant for
     [Fact, Trait("Category", "Play")]
     public void FewShellsStrikeAFriend()
     {

@@ -97,7 +97,7 @@ public class SpaceEndTests
         Assert.Equal(ends ? (SpaceEndReason.Losses, 300) : null, b.Result is { } r ? (r.Reason, r.Tick) : ((SpaceEndReason, int)?)null);
     }
 
-    // m7-space-battle T3: the same for a whole battle with sight, guns and the script on both sides. With `RealShells` off it is the battle of before order 162 to the last draw: its number has not changed (T579)
+    // m7-space-battle T3: the same for a whole battle with sight, guns and the script on both sides. With `RealShells` off it is the battle of before order 162 to the last draw: its number has not changed (T599)
     [Theory]
     [InlineData(true, ShellsHash)]
     [InlineData(false, BattleHash)]

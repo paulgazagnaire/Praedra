@@ -163,7 +163,7 @@ public class SpaceGunTests
         Assert.All(all, f => Assert.Equal(1, f.Target));
     }
 
-    // m7-space-battle T35: rocks block a shot, gas and ships do not (with `RealShells` off; on: T570)
+    // m7-space-battle T35: rocks block a shot, gas and ships do not (with `RealShells` off; on: T590)
     [Fact]
     public void NoShellFliesThroughARock()
     {
@@ -197,7 +197,7 @@ public class SpaceGunTests
         Assert.NotNull(first);
         Assert.Equal(heavy.Mounts.Max(m => c.Turrets[m].AlongMm), c.Turrets.Single(t => t.Id == first!.Mount).AlongMm);
 
-        // gas and a ship in between change nothing. A ship: with `RealShells` off; on: T574
+        // gas and a ship in between change nothing. A ship: with `RealShells` off; on: T594
         var gas = Open with { Gas = rock.Rocks };
         var drawn = With(p => p with { Fog = false, DamagePercent = 0, RealShells = false });
         foreach (var scene in new[] { Open, gas })
@@ -247,7 +247,7 @@ public class SpaceGunTests
         Assert.True(b.Ships[Foe].Shield < b.Ships[Foe].Class.ShieldMilli);
     }
 
-    // m7-space-battle T39: what changes while the shells are in the air, with `RealShells` off (on: T578)
+    // m7-space-battle T39: what changes while the shells are in the air, with `RealShells` off (on: T598)
     [Theory]
     [InlineData("target dies", ShellEnd.Gone)] [InlineData("rock", ShellEnd.Rock)] [InlineData("shooter dies", ShellEnd.Shield)]
     [InlineData("out of reach", ShellEnd.Shield)] [InlineData("turns", ShellEnd.Shield)]
@@ -336,10 +336,12 @@ public class SpaceGunTests
     [Fact]
     public void ATorpedoKeepsItsPunch()
     {
-        foreach (var gun in new[] { GunKind.Heavy, GunKind.Pulse, GunKind.Ciws, GunKind.Cannon }) Assert.Equal(60, SpaceDamage.Percent(SpaceData.Default.Params, gun));
+        foreach (var gun in new[] { GunKind.Heavy, GunKind.Pulse, GunKind.Ciws, GunKind.Cannon }) Assert.Equal(60, SpaceDamage.Percent(Drawn.Params, gun));
+        // shells that fly straight on have a dial of their own (order 162), and then nothing else changes
+        foreach (var (gun, percent) in new[] { (GunKind.Heavy, 52), (GunKind.Pulse, 52), (GunKind.Ciws, 60), (GunKind.Cannon, 60) }) Assert.Equal(percent, SpaceDamage.Percent(SpaceData.Default.Params, gun));
         Assert.Equal(100, SpaceDamage.Percent(SpaceData.Default.Params, GunKind.Torpedo));
         Assert.Equal(100, SpaceDamage.Percent(SpaceData.Default.Params, GunKind.Cannon, true)); // squadron against squadron
-        Assert.Equal((600L, 1_000L), (SpaceDamage.Dialled(SpaceData.Default, 1_000), SpaceDamage.Dialled(SpaceData.Default, 1_000, GunKind.Torpedo)));
+        Assert.Equal((520L, 600L, 1_000L), (SpaceDamage.Dialled(SpaceData.Default, 1_000), SpaceDamage.Dialled(Drawn, 1_000), SpaceDamage.Dialled(SpaceData.Default, 1_000, GunKind.Torpedo)));
         Assert.Equal(0, SpaceDamage.Percent(Harmless.Params, GunKind.Torpedo));
     }
 
