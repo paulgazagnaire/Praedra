@@ -59,11 +59,12 @@ public class SpaceEndTests
         Run(b, 100); Assert.Equal((-1, SpaceEndReason.Cap, 50), (b.Result!.Winner, b.Result.Reason, b.Result.Tick));
 
         // CIWS against shields: neither can hurt the other. The side that has lost less wins; equal losses are a draw
-        b = Fight(SpaceData.Default, 1, Open, At("Writ", 0, 0, 0), At("Wasp", 0, 1500, 180));
+        var toothless = Toothless(SpaceData.Default);
+        b = Fight(toothless, 1, Open, At("Writ", 0, 0, 0), At("Wasp", 0, 1500, 180));
         Run(b, 1000); Assert.Equal((-1, SpaceEndReason.Losses, 300), (b.Result!.Winner, b.Result.Reason, b.Result.Tick));
         foreach (var (lost, winner) in new[] { ("Mandate", 1), ("Rake", 0) })
         {
-            b = Fight(SpaceData.Default, 1, Open, At("Writ", 0, 0, 0), At("Wasp", 0, 1500, 180), At(lost, 6000, 0, 0));
+            b = Fight(toothless, 1, Open, At("Writ", 0, 0, 0), At("Wasp", 0, 1500, 180), At(lost, 6000, 0, 0));
             b.Ships[2].HullLost = b.Ships[2].Hull;
             Run(b, 1000); Assert.Equal((winner, SpaceEndReason.Losses), (b.Result!.Winner, b.Result.Reason));
         }

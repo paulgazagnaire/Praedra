@@ -52,10 +52,11 @@ public class SpaceChaseTests
     [Fact]
     public void WhoCanHurtNobody()
     {
+        var toothless = Toothless(Real);
         SB With(int jump)
         {
             var hand = new SpaceFleet(ImmutableArray.Create(new FleetShip("Mandate") { Hits = ImmutableArray.Create(0, 0, 0, 0, jump) }, new FleetShip("Writ")));
-            return Fought(SB.Create(SpaceScene.Of(Shallows, hand, SpaceFleet.Of("Wasp"), 1, 0, Real), Real, 1), new SimpleEnemy(0), new SimpleEnemy(1));
+            return Fought(SB.Create(SpaceScene.Of(Shallows, hand, SpaceFleet.Of("Wasp"), 1, 0, toothless), toothless, 1), new SimpleEnemy(0), new SimpleEnemy(1));
         }
         var alone = With(SpaceDamage.Broken);
         Assert.Equal("Writ", Assert.Single(SpaceChase.Hunters(alone, 0)).Class.Name);

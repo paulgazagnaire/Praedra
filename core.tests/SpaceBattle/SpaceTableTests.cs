@@ -103,7 +103,7 @@ public class SpaceTableTests(ITestOutputHelper output)
     [Fact]
     public void NothingToFightWith()
     {
-        var r = TableBattle.Fight(Meet("shallows", "Bond", "Mule", 2), Real, 1);
+        var r = TableBattle.Fight(Meet("shallows", "Bond", "Mule", 2), SpaceFights.Toothless(Real), 1);
         Assert.Equal((-1, true), (r.Winner, r.Ships.All(s => s.Fate == ShipFate.OnField)));
         Assert.InRange(r.Seconds, Real.Params.NoFightTicks / 10 - 5, Real.Params.NoFightTicks / 10 + 10);
     }

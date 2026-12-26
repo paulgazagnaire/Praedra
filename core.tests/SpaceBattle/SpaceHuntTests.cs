@@ -244,7 +244,7 @@ public class SpaceHuntTests
     [Fact]
     public void ASmallShipThatCanHurtNobodyGoesBack()
     {
-        var b = Fight(Quiet, 1, Open, At("Mandate", 0, -1000, 0), At("Writ", 0, 1000, 0), At("Writ", 1500, 1000, 0), At("Mandate", -6000, -3000, 0), At("Wasp", 0, 3000, 0), At("Wasp", 1500, 4000, 0), At("Rake", -1500, 3500, 90));
+        var b = Fight(Toothless(Quiet), 1, Open, At("Mandate", 0, -1000, 0), At("Writ", 0, 1000, 0), At("Writ", 1500, 1000, 0), At("Mandate", -6000, -3000, 0), At("Wasp", 0, 3000, 0), At("Wasp", 1500, 4000, 0), At("Rake", -1500, 3500, 90));
         SpaceShip writ = b.Ships[1], prey = b.Ships[5], rake = b.Ships[6];
         void Go(int ticks, int shield, bool bare = false) => Run(b, ticks, () => { prey.Shield = prey.Class.ShieldMilli * shield / 100; prey.LastHit = b.Tick; rake.Shield = bare ? 0 : rake.Class.ShieldMilli; rake.LastHit = b.Tick; });
         Go(5, 100);
@@ -403,7 +403,7 @@ public class SpaceHuntTests
         }
 
         // a thin friend of the winner whose shield goes down can be hurt: the side is not helpless any more, and its ships fight again
-        b = Fight(Real, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, 5000, 90), At("Writ", 5000, 5000, 0));
+        b = Fight(Toothless(Real), 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, 5000, 90), At("Writ", 5000, 5000, 0));
         enemy = new SimpleEnemy(1); all.Clear();
         Go(30);
         Assert.Equal(SpaceOrderKind.Retreat, b.Ships[1].CurrentOrder!.Kind);
