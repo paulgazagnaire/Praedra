@@ -42,7 +42,7 @@ public sealed record SpacePlanet
     public float NightLost { get; init; }
     public RingLook Ring { get; init; }
     /// <summary>It is the planet (or a moon) of the system one fights at: over a system it keeps its place, its size and how bright it is, everything else is the system's (<see cref="SpaceHome"/>).</summary>
-    public bool Home { get; init; } internal bool IsMoon { get; init; } internal bool Relief { get; init; } internal PlanetLook Look { get; init; }
+    public bool Home { get; init; } internal bool IsMoon { get; init; } internal bool Relief { get; init; } internal float Fullest { get; init; } = 1; internal PlanetLook Look { get; init; }
     /// <summary>How bright a system's planet is here if it is neither light nor dark by itself (a dark one comes out darker, a white one lighter, but not by much); 0: as <see cref="Bright"/>.</summary>
     public float HomeBright { get; init; }
     /// <summary>Where its day comes from if not from the place's sun: a world close below may have its night under the field while the ships are still in the sun.</summary>
@@ -82,7 +82,9 @@ public sealed record SpaceMoon
     public Vector3 At { get; init; } = new(-40000, -70000, 20000); public float Radius { get; init; } = 5000; public int Seed { get; init; } = 1; public Vector3[] Colours { get; init; } = [Ink.Of("#3b3a40"), Ink.Of("#75706c"), Ink.Of("#a8a094")]; public float Craters { get; init; } = 0.8f; public float Bright { get; init; } = 1; public bool Home { get; init; } = true;
     /// <summary>It is looked at from near enough to have craters with rims and shadows (<see cref="SpaceMoonSkin"/>); the first colour is then that of its dark plains, the other two its high ground.</summary>
     public bool Relief { get; init; }
-    internal SpacePlanet Ball => new() { Home = Home, IsMoon = true, Relief = Relief, At = At, Radius = Radius, Seed = Seed, Kind = PlanetKind.Dry, Colours = [Colours[0], Colours[0].Lerp(Colours[1], 0.5f), Colours[1], Colours[1].Lerp(Colours[2], 0.5f), Colours[2]], Scale = 1.6f, Mountains = 0.7f, Craters = Craters, Clouds = 0, Air = Vector3.Zero, Bright = Bright, Dusk = Colours[1] };
+    /// <summary>How far the sun may stand behind the camera when one looks at it, -1 to 1: with 0.1 at most a little over half of it is day, and its night lies on the side away from the sun, wherever it hangs. 1: the sun stands where it stands, and a moon opposite to it is a flat bright disc. Only with <see cref="Relief"/>.</summary>
+    public float Fullest { get; init; } = 1;
+    internal SpacePlanet Ball => new() { Home = Home, IsMoon = true, Relief = Relief, Fullest = Fullest, At = At, Radius = Radius, Seed = Seed, Kind = PlanetKind.Dry, Colours = [Colours[0], Colours[0].Lerp(Colours[1], 0.5f), Colours[1], Colours[1].Lerp(Colours[2], 0.5f), Colours[2]], Scale = 1.6f, Mountains = 0.7f, Craters = Craters, Clouds = 0, Air = Vector3.Zero, Bright = Bright, Dusk = Colours[1] };
 }
 
 /// <summary>Another sun, or a thing that shines, far below the field: a disc with a glow round it. Way: the direction one looks to see it (y below 0). Size in degrees across.</summary>

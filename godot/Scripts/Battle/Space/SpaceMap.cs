@@ -41,6 +41,8 @@ public abstract class SpaceMap
     public virtual float Dust => 0;
     /// <summary>The small stones that hang high above the ships, before the thick clouds (order 107): their colour, and how many on a square kilometre. Nothing: there are none.</summary>
     public virtual (Vector3 Colour, float Dense)? High => null;
+    /// <summary>The small stones are a third fewer and of all sizes, many very small and a few big ones. false: nearly all of one size, which reads as confetti from a camera near the ships.</summary>
+    public virtual bool Mixed => false;
     /// <summary>A place that strews nothing gets the pebbles of the first place; false: not even those.</summary>
     public virtual bool Pebbles => true;
     /// <summary>What hangs behind this field belongs to the place and to no system: a black hole, the world the harvesters left. It never takes a system's planet.</summary>
