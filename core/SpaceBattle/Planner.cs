@@ -1262,7 +1262,7 @@ internal sealed partial class Planner
         var lights = new Burners[frames.Length];
         if (before is { } bf) { bf.F.CopyTo(frames, 0); bf.B.CopyTo(lights, 0); }
         _frames.CopyTo(frames, lead); _burners.CopyTo(lights, lead);
-        if (s.NoStand && StandsStill(c, frames)) return true;
+        if (s.NoStand && (StandsStill(c, frames) || OutAndAway(c, s.Target!, frames) > HunterAwayTicks)) return true; // rule: m7-space-battle §10.7 (order 174)
         // after the last burn the nose is free: it turns to the arrival facing while the ship slides. rule: m7-space-battle §5.3, §8 (Move)
         if (q.Facing is int face)
         {
@@ -1498,6 +1498,7 @@ internal sealed partial class Planner
 
     private static readonly int[] Slips = { 90, 110, 130 }; // degrees off its target, to the side that is nearer to its nose and to the other one: it turns there on its jets and flies off
     private const int GetsAwayTicks = 100, HunterGetsAwayTicks = 30; // one that lies still already may take so long to get under way: a turn on the spot. A hunter flies at its target instead
+    private const int HunterAwayTicks = 30;   // nor does a hunter take a way on which it gets away for so long from a target out of its reach, as long as there is another one
     private int _late, _still; // of the last slow flight: so long until it is under way, and the longest stretch after that on which it hardly moves
 
     /// <summary>A small ship that fights takes no flight on which it hardly moves for longer than <see cref="SpaceParams.SmallStandTicks"/>.</summary>
@@ -1529,7 +1530,7 @@ internal sealed partial class Planner
             var helm = new Presser(c, _p, s.Q.EngineHits, WayOf(s.Q), off * SpaceMath.Degree, mode, s.Q.Burners);
             var (free, under, _) = FlySlow(s, helm, atIt ? target : null, far, false);
             bool lively = _still <= _p.SmallStandTicks;
-            int gone = Hunts(s) ? OutAndAway(c, target) : 0, score = under - gone;
+            int gone = Hunts(s) ? OutAndAway(c, target, _frames) : 0, score = under - gone;
             if (lively && free >= ShortestPress && score > best)
             {
                 best = score;
@@ -1545,13 +1546,13 @@ internal sealed partial class Planner
 
     private static bool Hunts(Search s) => s.Attack.Post.Kind == PostKind.Closing;
 
-    /// <summary>So many ticks of the last slow flight a hunter flies away from its target although its guns do not reach it. rule: m7-space-battle §10.7</summary>
-    private int OutAndAway(SpaceClass c, Mover target)
+    /// <summary>So many ticks of the first half minute of a flight a hunter gets away from its target although its guns do not reach it. rule: m7-space-battle §10.7</summary>
+    private static int OutAndAway(SpaceClass c, Mover target, IReadOnlyList<Frame> frames)
     {
         int n = 0;
-        for (int k = 0; k < _frames.Count; k++)
+        for (int k = 0; k < Math.Min(PressTicks, frames.Count); k++)
         {
-            var (m, t) = (_frames[k].M, target.At(k + 1));
+            var (m, t) = (frames[k].M, target.At(k + 1));
             long dx = m.Xmm - t.Xmm, dy = m.Ymm - t.Ymm, d = SpaceMath.Length(dx, dy);
             if (d > c.LongReachMm && (dx * m.VX + dy * m.VY) / d * UnderWayPercent > c.TopSpeed) n++;
         }
