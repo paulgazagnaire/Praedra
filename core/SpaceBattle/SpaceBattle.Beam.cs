@@ -58,7 +58,7 @@ public sealed partial class SpaceBattle
 
     /// <summary>What keeps a beam between these two from holding: hull line to hull line for the reach, middle to middle for the rocks. Gas does not stop it. rule: m7-space-battle §22.2</summary>
     private BeamBlock Between(SpaceClass c, in Motion m, SpaceClass d, in Motion n, int percent = 100) => Gap(c, m, d, n) > Data.Params.BeamReachM * 10L * percent ? BeamBlock.Reach
-        : !Routes.Clear(m.Xmm, m.Ymm, n.Xmm, n.Ymm, Scene.RockCircles) ? BeamBlock.Rock : BeamBlock.None;
+        : !Scene.Open(m, c, n, d) ? BeamBlock.Rock : BeamBlock.None;
 
     /// <summary>Every beam reaches, holds or lets go; then who is held, and who is free again. rule: m7-space-battle §22.2, §22.5, §Tick order</summary>
     private void Beams()

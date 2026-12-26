@@ -31,6 +31,10 @@ public sealed partial record SpaceTask(SpaceTaskKind Kind, int Side, ImmutableAr
     private const int NeverTicks = 100_000_000; // these ships lie in a dock: their drives are cold for longer than any battle lasts
     private const int SecondTicks = 10; // rule: m7-space-battle §1.1
 
+    /// <summary>The mark of the place that a task is about (<c>hold: Tabularium for 60 s</c>), for a chart before there is a battle; null for any other task. rule: m7-space-battle §31.9</summary>
+    public static GroundMark? Prize(string words, SpaceGround ground) =>
+        Hold().Match(words) is { Success: true } h && ground.Marks.FirstOrDefault(k => k.Name == h.Groups["place"].Value) is { Name: not null } place ? place : null;
+
     /// <summary>
     /// The task of a row of <see cref="SpaceFight.File"/> for the ships of this scene: <c>escort: Bond+Bond II after 210 s</c>, <c>raid: Tender home 50</c>, <c>hold: Tabularium for 60 s</c>; null when there is none.
     /// All ships of these classes count.

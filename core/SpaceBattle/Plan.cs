@@ -278,6 +278,8 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     public bool Plain { get; init; }
     /// <summary>The way that was shown last, for another place: the rocks are passed on the same sides. rule: m7-space-battle §7.10</summary>
     public Hint? Hint { get; init; }
+    /// <summary>The way of the first of several ships that got this order together: the others pass the rocks on its side. rule: m7-space-battle §7.11</summary>
+    public OneSide? Side { get; init; }
     /// <summary>The ways round the rocks this ship has found lately; null when there are few rocks. rule: m7-space-battle §7.4 (The work is shared out)</summary>
     public WaysLately? Lately { get; init; }
     /// <summary>Only the last way, for the test of its own (T60).</summary>
@@ -342,6 +344,12 @@ internal sealed class Search
     // of the search that is running
     /// <summary>The routes found so far, by their ends, the ring and the rooms: the later trials ask for the same ones again.</summary>
     public Dictionary<(long, long, long, long, int, ulong), List<Route>> Legs { get; } = new();
+    /// <summary>And those with the first of the ships that got the order together. rule: m7-space-battle §7.11</summary>
+    public Dictionary<(long, long, long, long, long), List<Route>> WithFirst { get; } = new();
+    /// <summary>With the first of them it found no good way: it looks for its own. rule: m7-space-battle §7.11</summary>
+    public bool OwnSide { get; set; }
+    /// <summary>There is a way with the first of them.</summary>
+    public bool SideFound { get; set; }
     // The search's own and not the planner's: a search goes on over several ticks, and what another one leaves behind, one for a preview even, must not change what this one has to
     // work out again and so how far it gets in a tick. rule: m7-space-battle §17.3 (a look changes nothing)
     /// <summary>The way to a stop from where the ship is now, for the trials that stop first, and for which tick and wait it was worked out.</summary>

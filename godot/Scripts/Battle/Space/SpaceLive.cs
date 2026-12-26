@@ -38,10 +38,10 @@ public sealed partial class SpaceLog
     public static SpaceLog Start(Rules.SpaceScene scene, Rules.SpaceData data, Rules.SpaceView first, SpaceScreen screen, int own = 0 /* the blue side, where the view belongs to nobody */)
     {
         Lies = scene.Ground?.Turn ?? 0; if (scene.Ground is { Mirrored: true }) throw new NotSupportedException($"'{scene.Name}' is mirrored, and no picture can show that: its ships' left side would be their right one.");
-        var log = new SpaceLog { Radius = scene.RadiusMm / 1000f, Live = true, SlugRate = screen.CiwsSlugsPerSecond, Map = SpaceMap.All.Any(m => m.Id == scene.Name) ? scene.Name : SpaceMap.First, Wide = scene.RadiusMm > 9000000 }; static Circle Round(Rules.Circle c) => Place(c.X, c.Y) is var p ? new(new Vector2(p.X, p.Z), c.R / 1000f) : default;
+        var log = new SpaceLog { Radius = scene.RadiusMm / 1000f, Live = true, SlugRate = screen.CiwsSlugsPerSecond, OverStone = data.Params.OverStonePercent / 100f, Map = SpaceMap.All.Any(m => m.Id == scene.Name) ? scene.Name : SpaceMap.First, Wide = scene.RadiusMm > 9000000 }; static Circle Round(Rules.Circle c) => Place(c.X, c.Y) is var p ? new(new Vector2(p.X, p.Z), c.R / 1000f) : default;
         foreach (var r in scene.Rocks)
         {
-            if (r.Look != null) { using var look = JsonDocument.Parse(r.Look); if (WreckLook.Of(look.RootElement) is { } old) log.Wrecks.Add(old); else log.Rocks.Add((r.Size, null, Look(look.RootElement, r.Size))); continue; }
+            log.Stones.Add(r.Circles.Select(Round).ToArray()); if (r.Look != null) { using var look = JsonDocument.Parse(r.Look); if (WreckLook.Of(look.RootElement) is { } old) log.Wrecks.Add(old); else log.Rocks.Add((r.Size, null, Look(look.RootElement, r.Size))); continue; }
             foreach (var c in r.Circles) log.Rocks.Add((r.Size, Round(c), null));
         }
         foreach (var g in scene.Gas) log.Gas.Add(g.Circles.Select(Round).ToArray());

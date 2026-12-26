@@ -33,6 +33,8 @@ public sealed partial class SpaceLoading : Control
 
     /// <summary>What he knows of the enemy before he comes there, nobody at all perhaps; null: he sees who comes. rule: m7-campaign-battles §What the card says</summary>
     public Rules.SpaceFleet Known;
+    /// <summary>What the fight is about, as space-fights.csv says it; "" = who holds the field.</summary>
+    public string About = "";
 
     /// <summary>What the battle will be, as far as it is known before it is laid out. hulks: the old wrecks that lie there, left by so many battles.</summary>
     public static SpaceLoading Of(string design, string place, int side, ImmutableArray<Rules.SpaceFleet> fleets, Rules.SpaceData rules, Rules.SpaceLeaders leaders, (string Hand, string Collective) led, string line = null, string over = null, Rules.SpaceGround chase = null, bool hunts = false, Func<Rules.SpaceGround, Rules.SpaceGround> found = null, int lies = 0, SpaceChart.Hulk[] hulks = null, int battles = 1, Rules.SpaceFleet known = null)
@@ -63,7 +65,7 @@ public sealed partial class SpaceLoading : Control
         {
             var wide = _chart.GetSize() * Math.Max(1, Mathf.RoundToInt(per)) / per; int quarters = _hunts ? SpaceChart.Quarters(_ground.Sides[0].Heading) : 0;
             DrawSetTransform((at * per).Round() / per, -quarters * Mathf.Pi / 2); DrawTextureRect(_chart, new Rect2(((-wide / 2) * per).Round() / per, wide), false); DrawSetTransform(Vector2.Zero); // a hunter sees the place as in the battle: they run upwards. By quarters, so that its points stay points
-            if (_chase) SpaceChart.Hunt(this, _ground, at, _points, quarters); else SpaceChart.Marks(this, _ground, at, _points);
+            if (_chase) SpaceChart.Hunt(this, _ground, at, _points, quarters); else SpaceChart.Marks(this, _ground, at, _points, Rules.SpaceTask.Prize(About, _ground));
         }
         Middle(_title, mid, 8, White, 48); Middle(_line, mid, 62, Look.Text); if (_lying != "") { _sign ??= SpaceChart.Sign().Texture(); float all = _sign.GetWidth() + 10 + Wide(_lying), x = MathF.Round(mid - all / 2); DrawTextureRect(_sign, new Rect2(x, 85, _sign.GetSize()), false); Put(_lying, x + _sign.GetWidth() + 10, 82, Look.Text); } for (int k = 0; k < 2; k++) Fleet(k == 0 ? _side : 1 - _side, k == 0);
         if (_tips.Length > 0) { float turn = Now / Each; _nextTip = _tip + (int)turn + 1; var (what, how) = _tips[(_tip + (int)turn) % _tips.Length]; float rest = turn - MathF.Floor(turn), alpha = Math.Clamp(Math.Min(rest, 1 - rest) * 8, 0, 1), wide = Wide(what) + 14 + Wide(how), x = mid - wide / 2; Put(what, x, Size.Y - 112, Look.Muted with { A = alpha }); Put(how, x + Wide(what) + 14, Size.Y - 112, White with { A = alpha }); }

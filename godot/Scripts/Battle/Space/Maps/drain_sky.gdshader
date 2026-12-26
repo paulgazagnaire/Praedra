@@ -67,7 +67,7 @@ void fragment() {
 	if (a > edge) {
 		vec3 out_d = -(e1 * cos(past) + e2 * sin(past)); out_d = e1 * cos(past) + e2 * sin(past); vec2 sq = out_d.xz / max(-out_d.y, 0.05); float flat_look = smoothstep(FLAT, FLAT * 1.4, length(q)); // where the player never looks; not where the light comes from, for next to the hole that is anywhere
 		vec3 far = mix(vec3(sq, 1.0), star_way(sq), flat_look); sq = far.xy; float px = length(fwidth(mix(q, star_way(q).xy, flat_look))) * 0.7071;
-		vec3 s = stars(sq * 24.0, px * 24.0, 0.5, 0.8, 1.0, far.z) + stars(sq * 57.0 + 7.3, px * 57.0, 0.5, 0.35, 0.8, far.z) + stars(sq * 8.0 + 3.1, px * 8.0, 0.35, 4.0, 1.4, far.z);
+		float many = far.z * crowd(sq); vec3 s = stars(sq * 24.0, px * 24.0, 0.5, 0.8, 1.0, many) + stars(sq * 57.0 + 7.3, px * 57.0, 0.5, 0.35, 0.8, many) + stars(sq * 8.0 + 3.1, px * 8.0, 0.35, 4.0, 1.4, many);
 		vec4 g = texture(gas_map, sq * 0.35); c = s * smoothstep(0.02, 0.14, abs(sin(past)) / max(far_side, 1e-4)) * step(0.05, -out_d.y) + vec3(0.0020, 0.0028, 0.0066) * g.x + vec3(0.009, 0.026, 0.044) * g.x * g.x * g.y;
 	}
 	vec3 add = vec3(0.0);
