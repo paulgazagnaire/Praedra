@@ -26,6 +26,7 @@ public sealed partial class SpaceSounds : Node
     const float Wavers = 0.04f, Louder = 1.5f; // every shot a little higher or lower, and so many decibels louder or softer (order 131, 3)
     const float OneBlow = 0.3f, MostBlow = 4; // seconds in which the turns of one ship are one blow, and decibels that adds at the most (order 131, 2)
     const float Farther = 12, Outside = 6, Aside = 0.6f; // decibels less with the whole field in the picture, and for a ship outside the picture; how far to one side (order 131, 4)
+    public const float Least = 12; // decibels a shot loses at the most, wherever it is: one gun alone is never under -30 LUFS (the Admiral, 25 December, 23:55)
     const float Quiet = 0.2f, Low = 10, Ceiling = -3.5f; // seconds until it is silent in a pause (order 131, 6); decibels less for "low", which is half as loud; the loudest the whole mix gets
     const float TooLate = 0.3f; // seconds: what the picture has long shown is not heard any more
     const float Dies = 40; // decibels a sound has lost at its end, more or less: with that the oldest and farthest voice is the one to be taken away
@@ -113,7 +114,7 @@ public sealed partial class SpaceSounds : Node
             b.Voice.Loud += Blow(b.Many + 1) - Blow(b.Many); b.Voice.Player.VolumeDb = b.Voice.Loud; _blows[(d.Row, d.Who)] = (b.Voice, b.At, b.Many + 1); Heard?.Add((d.Row.Event, d.Who, d.At, clock, "lifts", b.Voice.Loud, 0, 0)); return;
         }
         // two rows of numbers that never repeat and never stay near the last one, instead of dice: 1/golden ratio, 1/plastic number
-        _count++; float Turn(double step) => (float)(_count * step % 1 * 2 - 1); var (loss, pan) = where(d.Place); float loud = d.Row.Level - loss + Louder * Turn(0.7548776662466927) - (Choice == 1 ? Low : 0), pitch = Pitch(d.Row, d.Length) * (1 + Wavers * Turn(0.6180339887498949));
+        _count++; float Turn(double step) => (float)(_count * step % 1 * 2 - 1); var (loss, pan) = where(d.Place); float loud = d.Row.Level + Math.Max(-Least, Louder * Turn(0.7548776662466927) - loss) - (Choice == 1 ? Low : 0), pitch = Pitch(d.Row, d.Length) * (1 + Wavers * Turn(0.6180339887498949));
         if (Free(d.Row, loud) is not { } v) { Heard?.Add((d.Row.Event, d.Who, d.At, clock, "dropped", loud, pitch, pan)); return; }
         int side = Mathf.RoundToInt(Math.Clamp(pan, -1, 1) * Sides); var p = v.Player; p.Stream = d.Row.File; p.VolumeDb = v.Loud = loud; p.PitchScale = pitch; p.Bus = Channels[side + Sides]; p.Play(); (v.Row, v.Began, v.Ends, v.Fades) = (d.Row, _now, _now + (float)d.Row.File.GetLength() / pitch, -1);
         if (d.Who >= 0) _blows[(d.Row, d.Who)] = (v, clock, 1); Heard?.Add((d.Row.Event, d.Who, d.At, clock, "plays", loud, pitch, side * Aside / Sides));
