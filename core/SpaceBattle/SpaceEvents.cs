@@ -112,15 +112,15 @@ public sealed record ContactChanged(int Tick, int Side, int Number, bool On, int
 /// <summary>The attackers' edge has begun to move in (Metres 0), or has come so far by now; told every 500 m. Side: the attackers. rule: m7-space-battle §27.5</summary>
 public sealed record FrontMoves(int Tick, int Side, int Metres) : SpaceEvent(Tick)
 {
-    /// <summary>Not because nobody has met anybody: the attackers have hit nobody and come no nearer for a long time.</summary>
+    /// <summary>Not because nobody has met anybody: the attackers have come no nearer and fought no bigger ship for a long time.</summary>
     public bool Idle { get; init; }
 }
-/// <summary>The front is in the middle of the field and still nobody has fired: from now on everybody is seen. rule: m7-space-battle §27.4</summary>
+/// <summary>The front is in the middle of the field: from now on everybody is seen. rule: m7-space-battle §27.4</summary>
 public sealed record HidingEnded(int Tick) : SpaceEvent(Tick);
 /// <summary>The front is no more, the whole field is open again. rule: m7-space-battle §27.5</summary>
 public sealed record FrontGone(int Tick) : SpaceEvent(Tick)
 {
-    /// <summary>The first shot of the battle took it away; else it was a hit of the attackers.</summary>
+    /// <summary>The first shot of the battle took it away; else it was a blow between an attacker and a bigger enemy.</summary>
     public bool First { get; init; }
 }
 /// <summary>The flagship is gone, and the Admiral of this side is on another ship; To -1: no ship of the side is left. Told to the enemy when it sees the new one, with From -1 when it did not see the old
