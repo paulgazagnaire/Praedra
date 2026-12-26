@@ -105,6 +105,23 @@ public sealed partial class SpaceLog
         switch (what)
         {
             case Rules.TurretAims e when e.Ship >= 0: Aims.Add((t, e.Ship, e.Mount, e.Target)); break;
+            case Rules.TurnFired { Ways.IsEmpty: false } e:
+                for (int k = 0; k < e.Ways.Length; k++)
+                {
+                    var w = e.Ways[k]; var one = new Shot { N = e.N * 8 + k, From = e.Ship, At = e.Target, Fired = e.Ship >= 0 ? t : e.FromTick * Tick, Lands = w.Last * Tick, Gun = Enum.Parse<Gun>(e.Gun.ToString(), true), Mount = e.Mount, Arc = e.Arc.ToString().ToLowerInvariant(), To = Place(e.ToX, e.ToY), Out = Place(w.X, w.Y),
+                        Shells = [new Shell(false, 0, 0)], End = End.Missed, Way = (Place(w.X, w.Y), Back(w.VX / 1e5f, w.VY / 1e5f), w.Last * Tick), First = k == 0 };
+                    if (k == 0) for (int i = Aims.Count - 1; i >= 0 && Aims[i].At > t - 20; i--) if (Aims[i].Ship == one.From && Aims[i].Mount == one.Mount && Aims[i].Target == one.At) { one.Turned = Aims[i].At; Aims.RemoveAt(i); break; }
+                    _open[one.N] = one; (IsCraft(one.At) ? WingShots : Shots).Add(one);
+                }
+                break;
+            case Rules.TurnLanded { Strikes.IsEmpty: false } e:
+                for (int k = 0; k < e.Strikes.Length; k++)
+                {
+                    var q = e.Strikes[k]; if (!_open.Remove(e.N * 8 + q.Shell, out var one)) continue;
+                    one.Lands = t + (q.Part / 1000f - 1) * Tick; one.Met = Place(q.X, q.Y); one.End = Ended(e.End.ToString()); if (one.End == End.Rock) { one.Rock = e.Rock; one.RockAt = one.Met.Value; continue; }
+                    one.At = e.Target; one.HullLost = e.Hull / 1000f / e.Strikes.Length; one.ShieldLost = e.Shield / 1000f / e.Strikes.Length; bool off = k >= e.Strikes.Length - e.Glanced; one.Glanced = off ? 1 : 0; one.Shells = [new Shell(true, q.Along / 1000f, 0, off)];
+                }
+                break;
             case Rules.TurnFired e:
                 var s = new Shot
                 {
