@@ -58,23 +58,32 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- the ship that is followed
 
-    int[] _with = []; Vector3 _lean, _leanSpeed, _leanHome; int _against = -1; float _againstGone;
+    int[] _with = []; int _alone = -1; /* of several that are followed, the one the view is with while they are too far apart, -1: with all of them */ Vector3 _lean, _leanSpeed, _leanHome; int _against = -1; float _againstGone;
     const float LeanFrom = 5000, LeanTo = 5500, LeanShare = 0.4f, LeanQuick = 2.9f, LeanStays = 5; // metres, metres, share of the way to the target, 1/s (there in about 2 s), seconds
 
     /// <summary>The camera goes to the chosen ships and stays with them, until the player slides it.</summary>
     void Follow()
     {
-        if (_chosen.Count == 0) return; Sends(); Did("follow"); _with = _chosen.ToArray(); _leanHome = _leanSpeed = Vector3.Zero; _against = -1; _lean = Vector3.Zero; if (Duel() is Vector3 goal) _lean = goal; _eye.Go(follow: Followed);
+        if (_chosen.Count == 0) return; Sends(); Did("follow"); _with = _chosen.ToArray(); _alone = -1; _leanHome = _leanSpeed = Vector3.Zero; _against = -1; _lean = Vector3.Zero; if (Duel() is Vector3 goal) _lean = goal; _eye.Go(follow: Followed);
     }
     /// <summary>For the check: whom the camera follows, and the place it wants to look at for that.</summary>
     public (int[] Ships, Vector3? At) Following => _eye.Follows ? (_with, Followed()) : ([], null);
     Vector3? Followed() => Middle() is Vector3 m ? m + _lean : null;
-    Vector3? Middle() { var there = _with.Where(i => _view.Ship(i) != null).Select(i => _s.Ships[i].Flight.Place(_clock)).ToArray(); return there.Length == 0 ? null : there.Aggregate(Vector3.Zero, (a, b) => a + b) / there.Length; }
+    /// <summary>In every picture of the running battle: when those it goes with are further apart than the picture, it goes with one of them and never keeps the place between, where nobody is (the Admiral, 26 December, 15:21): the biggest of those that are chosen now, or else of them all, one that fights before the others. It stays with that one until he chooses another of them, or until they are together again.</summary>
+    void Parts(float dt)
+    {
+        if (dt <= 0 || !_eye.Follows || _wreck >= 0 || Over || _with.Length < 2) return; var there = _with.Where(i => _view.Ship(i) != null).ToArray(); if (there.Length == 0) return; int one = -1;
+        if (there.Length > 1) { var at = there.Select(i => _s.Ships[i].Flight.Place(_clock)).ToArray(); var mid = at.Aggregate(Vector3.Zero, (a, b) => a + b) / at.Length; var lens = From(_eye.Wanted, _eye.Turn); var room = new Rect2(Vector2.Zero, lens.Size).Grow(-lens.Size.Y * (_alone < 0 ? Leaves1 : Returns1)); if (at.Any(p => !room.HasPoint(lens.See(mid, p)))) { var picked = there.Where(_chosen.Contains).ToArray(); if (picked.Length == 0) picked = there; one = picked.Contains(_alone) ? _alone : picked.OrderByDescending(i => _view.Ships.Any(s => s.Side != Side && Apart(i, s.Id) < _screen.CameraReach)).ThenByDescending(i => _log.Ships[i].Length).ThenBy(i => i).First(); } }
+        if (one == _alone) return; _alone = one; _leanHome = _leanSpeed = _lean = Vector3.Zero; _against = -1; if (Duel() is Vector3 goal) _lean = goal; _eye.Go(follow: Followed);
+    }
+    const float Leaves1 = 0.05f, Returns1 = 0.15f; // of the picture's height: so near its rim one of them may come before the view goes to one alone, and so far inside all must be before it goes with all again
+    IEnumerable<int> With1 => _alone >= 0 && _view.Ship(_alone) != null ? [_alone] : _with;
+    Vector3? Middle() { var there = With1.Where(i => _view.Ship(i) != null).Select(i => _s.Ships[i].Flight.Place(_clock)).ToArray(); return there.Length == 0 ? null : there.Aggregate(Vector3.Zero, (a, b) => a + b) / there.Length; }
 
     /// <summary>Whom the followed ship fights, the target of its attack or else the enemy it already fought or the nearest one: then the middle of the picture lies between the two, 60 to 40 (point 5). A target that has just died is looked at for a moment longer.</summary>
     Vector3? Duel()
     {
-        if (Middle() is not Vector3 mid) return null; int foe = _with.Select(i => _view.Ship(i) != null && OrderOf(i) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null ? o.Target : -1).FirstOrDefault(t => t >= 0, -1);
+        if (Middle() is not Vector3 mid) return null; int foe = With1.Select(i => _view.Ship(i) != null && OrderOf(i) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null ? o.Target : -1).FirstOrDefault(t => t >= 0, -1);
         if (foe >= 0 && !Near(foe)) foe = -1; bool dies = _against >= 0 && _view.Ship(_against) == null && _log.Deaths.Any(d => d.Ship == _against) && _clock - _againstGone < LeanStays;
         if (foe < 0 && dies) return (_s.Ships[_against].Flight.Place(_clock) - mid) * LeanShare; if (foe < 0 && _against >= 0 && _view.Ship(_against) != null && Near(_against)) foe = _against; if (foe < 0) foe = _view.Ships.Where(s => s.Side != Side && Near(s.Id)).OrderBy(s => Apart(s.Id)).Select(s => s.Id).FirstOrDefault(-1);
         if (foe >= 0) (_against, _againstGone, _leanHome) = (foe, _clock, Vector3.Zero); else _against = -1;

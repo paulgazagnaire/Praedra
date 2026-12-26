@@ -219,8 +219,9 @@ public partial class SpaceFilm
     static (float Falls, Rules.SpaceStory Told, Rules.SpaceResult Result) Foretold(string setup, ulong seed)
     {
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); var rules = Rules.SpaceData.Load(data); var scene = SpaceGroundFile.Scene(System.IO.Path.Combine(data, "design"), setup, rules).Start(0, rules); using var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, seed, false, true), 0, Rules.SpaceFight.Enemy(scene, 1, Rules.AdmiralGrade.Normal, seed), true) { Paused = false }; var lead = new Rules.SimpleEnemy(0); var view = host.First; int falls = 0;
-        while (view.Result == null) { if (Idles) foreach (var o in view.Ships.Where(q => q.Side == 0 && q.Behaviour != Rules.SpaceBehaviour.Passive)) host.Give(Rules.SpaceOrder.Behave(o.Id, Rules.SpaceBehaviour.Passive)); else if (view.Tick > 0) foreach (var o in lead.Think(view)) host.Give(o); host.Work(true); while (host.Next(out var tock)) { view = tock.View; if (falls == 0 && tock.Events.Any(e => e is Rules.ShipDestroyed)) falls = view.Tick; } } return (falls * SpaceLog.Tenth, view.Result.Winner == 0 ? host.GoodMove : host.Mistake, view.Result);
+        while (view.Result == null) { if (Idles) foreach (var o in view.Ships.Where(q => q.Side == 0 && q.Behaviour != Rules.SpaceBehaviour.Passive)) host.Give(Rules.SpaceOrder.Behave(o.Id, Rules.SpaceBehaviour.Passive)); else if (view.Tick > 0) foreach (var o in lead.Think(view)) host.Give(o); host.Work(true); while (host.Next(out var tock)) { view = tock.View; if (tock.Events.Any(e => e is Rules.ShipDestroyed)) { if (falls == 0) falls = view.Tick; _lastFall = view.Tick; } } } return (falls * SpaceLog.Tenth, view.Result.Winner == 0 ? host.GoodMove : host.Mistake, view.Result);
     }
+    static int _lastFall; // the tick in which the last ship of the battle that was foretold fell
     const float EndWaits = 4; static bool Idles => Opt("idle", "0") == "1"; // nobody leads the player's side: battles that are lost
 
     /// <summary>
