@@ -32,8 +32,8 @@ public static class SpaceBuilt
 {
     /// <summary>Works several shapes out side by side; the order stays.</summary>
     public static SpaceForm[] Forms(params Func<SpaceForm>[] make) { var all = new SpaceForm[make.Length]; Parallel.For(0, make.Length, i => all[i] = make[i]()); return all; }
-    /// <summary>One shape from the kit. seed: another number, other dents and colours.</summary>
-    public static SpaceForm Form(int seed, Action<SpaceKit> build) { var k = new SpaceKit(seed); build(k); return k.Form(); }
+    /// <summary>One shape from the kit. seed: another number, other dents and colours; least: for one that is only seen from far away (<see cref="SpaceKit.Least"/>).</summary>
+    public static SpaceForm Form(int seed, Action<SpaceKit> build, float least = 0) { var k = new SpaceKit(seed) { Least = least }; build(k); return k.Form(); }
 
     /// <summary>A thing at the height of the ships. east, north: metres from the middle of the field; heading: where its bow (or its mouth) points, degrees as on a compass; lift: metres over the ships; roll and tip: degrees round its long axis and nose down.</summary>
     public static SpaceBody Body(SpaceForm form, Func<ShaderMaterial> skin, float east, float north, float heading, float lift = 0, float roll = 0, float tip = 0, bool hollow = true, string kind = "large", float size = 1)
@@ -43,14 +43,14 @@ public static class SpaceBuilt
     public static ShaderMaterial Below(Node3D root, SpaceSeen seen, SpaceForm form, ShaderMaterial skin, Vector3 haze, float least, float from, float gone, params Transform3D[] at)
     {
         var m = Deep(seen, skin, haze, least, from, gone);
-        foreach (var t in at) root.AddChild(new MeshInstance3D { Mesh = form.Mesh, Transform = t, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true, ExtraCullMargin = 16000 });
+        foreach (var t in at) root.AddChild(new MeshInstance3D { Mesh = form.Mesh, Transform = t, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
         return m;
     }
     /// <summary>The same for something so large that it is ground and not a thing: it is worked out in the small picture of what lies behind the battle (<see cref="SpaceBehind"/>), one pixel for every dot, and so it is dotted like a planet. In the
     /// big picture stands only its shape, which hides the stars. veil: streaks of dust over it, as light, and how thick (0 to 1). grain: how many times its own size it lies there.</summary>
     public static void Ground(Node3D root, SpaceSeen seen, SpaceForm form, ShaderMaterial skin, Vector3 haze, float least, float from, float gone, Vector4 veil, float grain, Transform3D at)
     {
-        MeshInstance3D Lie(ShaderMaterial m) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true, ExtraCullMargin = 16000 }; root.AddChild(n); return n; }
+        MeshInstance3D Lie(ShaderMaterial m) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true }; root.AddChild(n); return n; }
         var far = Deep(seen, skin, haze, least, from, gone); far.Put("veil", veil); far.Put("grain", grain); seen.Behind(Lie(far)); seen.Small.Msaa3D = Viewport.Msaa.Msaa4X; // its ribs are thinner than a dot
         var shape = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("space_gas", "SOLID") }); Lie(shape); seen.Each += s => { shape.Put("behind_view", s.Small.GetTexture()); shape.Put("behind_px", (Vector2)s.Small.Size * s.Dot); };
     }
