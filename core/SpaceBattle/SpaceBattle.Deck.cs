@@ -40,7 +40,11 @@ public sealed partial class SpaceBattle
     /// <summary>A bomber with torpedoes that is on its way in does not turn back when it is hurt: of 88 that did 83 were shot down all the same, their torpedoes aboard. rule: m7-space-battle §14.17</summary>
     private bool FliesOnHurt(SpaceShip f) => DecksWait && f.Class.Fighter!.Bomber && f.Squadron is { Torpedoes: > 0, Holds: false } && StrikesAt(f) != null;
 
-    private static bool MayStrike(SpaceShip s) => !s.Gone && s.Behaviour != SpaceBehaviour.Passive && s.Order?.Kind != SpaceOrderKind.Retreat;
+    /// <summary>
+    /// Its bombers strike by themselves only while it attacks somebody or covers a friend that does: they are part of its attack. A fleet that nobody leads keeps them aboard: else a player who gives no order at all
+    /// won 62 of 96 instead of 38 (board order 153). rule: m7-space-battle §14.17
+    /// </summary>
+    private static bool MayStrike(SpaceShip s) => !s.Gone && s.Behaviour != SpaceBehaviour.Passive && s.Order?.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort;
 
     /// <summary>Once a second: the bombers on each deck look whether there is a target for them, and those that fly beside them, whether there is still somebody to cover. rule: m7-space-battle §14.17</summary>
     private void WatchTheShields()
