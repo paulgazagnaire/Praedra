@@ -13,7 +13,7 @@ namespace PraedraViewer.Battle.Space;
 public sealed partial class SpaceWar
 {
     /// <summary>One shell or one slug on its way. Strikes: it ends at To; if not, To is where it passes and it flies on until Ends. Local: the spot on the hull it strikes, in the ship's own axes. Deep: it hits a ship in the gas that the Hand does not see. Off: the way it glances off. Stone: the great rock it ends at after it has missed (at the moment Ends), or that the rules let it strike; -1: none. Fades: nothing stands in its way, it flies past everybody and fades after Lands.</summary>
-    public readonly record struct Round(Vector3 From, Vector3 To, Vector3 Local, float Leaves, float Lands, float Ends, bool Strikes, int Seed, bool Deep = false, Vector3 Off = default, int Stone = -1, bool Fades = false);
+    public readonly record struct Round(Vector3 From, Vector3 To, Vector3 Local, float Leaves, float Lands, float Ends, bool Strikes, int Seed, bool Deep = false, Vector3 Off = default, Blow Blow = null, bool Fades = false);
     /// <summary>One turn of a turret with its shells. Muzzle: the end of its barrels in the ship's own axes. Until: when nothing of it is left to see. Size: how big its gun is (SpaceGuns.Gun). Line: of a shell that belongs to nobody (SpaceWar.Shells.cs).</summary>
     public sealed record Turn(SpaceLog.Shot Shot, Vector3 Muzzle, Vector3 Way, Round[] Rounds, float Until) { internal Burst Stream { get; init; } public float Size { get; init; } = 1; internal Line? Line { get; init; } }
     /// <summary>A spot where a heavy shell tore a hull open.</summary>
@@ -49,10 +49,8 @@ public sealed partial class SpaceWar
     }
     readonly SpaceFlight[] _f; readonly SpaceShips.Kind[] _k; readonly IReadOnlyList<SpaceLog.Ship> _ships; readonly SpaceLog.Circle[] _gas, _rocks; readonly float _tick;
 
-    /// <summary>The marks that shells have left on the great rocks, in the order they were found; each counts from its own moment on.</summary>
-    public readonly List<SpaceScars.Scar> Scars = new(); readonly SpaceScars _stones;
 
-    public SpaceWar(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds, SpaceScars stones = null)
+    public SpaceWar(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds, SpaceScars stones)
     {
         _stones = stones; _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Units; _many = log.Ships.Length; _gas = log.Gas.SelectMany(g => g).ToArray(); _rocks = log.Stones.SelectMany(g => g).ToArray(); _tick = log.Tick; int n = kinds.Length; _holes = new (int, float, List<(Vector3, float)>)[n]; _burntAt = new (int, float, List<(Vector3, float, float)>)[n]; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Leaking = new float[n]; Worse = new float[n]; _worse = new bool[n]; _leaks = new List<Leak>[n]; _leaked = new int[n]; Lost = new float[n]; Fires = new Vector3[n][]; Great = new (int, Vector3)[n]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
         _guns = Enumerable.Range(0, n).Select(i => Guns(log.Units[i], kinds[i])).ToArray(); _swings = kinds.Select(k => k.Turrets.Select(_ => new List<Swing>()).ToArray()).ToArray();
@@ -113,10 +111,10 @@ public sealed partial class SpaceWar
                 else if (told && Craft(s.At)) to = foe.Origin;
                 else if (told) { var spot = new Vector3(0, 0, -q.Along * _k[s.At].Length); local = before != null && before[k].Local != default ? before[k].Local : _k[s.At].Strike(spot.Z, foe.Basis.Inverse() * (from - foe.Origin) - spot); to = foe * local; }
                 else { float half = Body(s.At).Z * 0.5f, off = q.Miss != 0 ? q.Miss : (H(seed, k) < 0.5f ? -1 : 1) * 90; to = foe * new Vector3(0, 0, off > 0 ? -half - off : half - off); }
-                rounds[k] = Ends(new Round(from, to, local, s.Fired, s.Lands, told ? s.Lands : s.Lands + FliesOn, strikes, seed + k * 7, told && !strikes && s.Gun == SpaceLog.Gun.Heavy && _gas.Any(g => g.At.DistanceTo(new Vector2(to.X, to.Z)) < g.R)), s, seen ? gun.Size : 1);
+                rounds[k] = before?[k].Blow != null ? before[k] : Ends(new Round(from, to, local, s.Fired, s.Lands, told ? s.Lands : s.Lands + FliesOn, strikes, seed + k * 7, told && !strikes && s.Gun == SpaceLog.Gun.Heavy && _gas.Any(g => g.At.DistanceTo(new Vector2(to.X, to.Z)) < g.R)), s, seen ? gun.Size : 1);
             }
             for (int k = 0; k < rounds.Length; k++) if (rounds[k].Strikes && s.Glances(k)) rounds[k] = rounds[k] with { Off = Thrown(foe.Basis, rounds[k]) };
-            until = Math.Max(s.Lands + (s.Gun == SpaceLog.Gun.Heavy ? 6.5f : 3), rounds.Max(r => s.End == SpaceLog.End.Rock || r.Stone >= 0 ? r.Ends + RockLasts : 0));
+            until = Math.Max(s.Lands + (s.Gun == SpaceLog.Gun.Heavy ? 6.5f : 3), rounds.Max(r => s.End == SpaceLog.End.Rock || r.Blow != null ? r.Ends + RockLasts : 0));
         }
         _longest = Math.Max(_longest, until - s.Fired); return new Turn(s, muzzle, aim, rounds, until) { Stream = stream, Size = seen ? gun.Size : 1 };
     }
@@ -133,14 +131,13 @@ public sealed partial class SpaceWar
     /// Both leave a mark. The rules know nothing of it.</summary>
     Round Ends(Round r, SpaceLog.Shot s, float size)
     {
-        if (_stones == null || s.Gun != SpaceLog.Gun.Heavy || s.End == SpaceLog.End.Flying || r.Deep || r.Strikes && s.End != SpaceLog.End.Rock) return r; var way = r.To - r.From; float far = way.Length(), speed = far / Math.Max(0.05f, r.Lands - r.Leaves); way /= far; bool rock = s.End == SpaceLog.End.Rock;
-        const float Before = 80, Behind = 600; float past = rock ? far - Before : far, most = rock ? Before + Behind : speed * FliesOn; if (_stones.Meets(r.From + way * past, way, most) is not var (off, stone, face)) return r;
+        if (s.Gun != SpaceLog.Gun.Heavy || s.End == SpaceLog.End.Flying || r.Deep || r.Strikes && s.End != SpaceLog.End.Rock) return r; var way = r.To - r.From; float far = way.Length(), speed = far / Math.Max(0.05f, r.Lands - r.Leaves); way /= far; bool rock = s.End == SpaceLog.End.Rock;
+        const float Before = 80, Behind = 600; float past = rock ? far - Before : far, most = rock ? Before + Behind : speed * FliesOn; if (_stones.Meets(r.From + way * past, way, most) is not var (off, stone, face)) return rock ? r with { Blow = Strike(r.Lands, -1, r.To, default, way, size, r.Seed) } : r;
         // the camera looks down on the field: a shell that flies a little higher strikes the shoulder of the rock and not its flank, and one sees what it did
         var at = r.From + way * (past + off); foreach (float lift in Lifts) { var over = at + Vector3.Up * lift - r.From; float reach = over.Length(); over /= reach; if (_stones.Meets(r.From + over * past, over, reach - past + 250) is not var (on, same, looks) || same != stone || past + on > past + most) continue; way = over; at = r.From + way * (past + on); face = looks; break; }
-        float ends = rock ? r.Lands : r.Leaves + (at - r.From).Length() / speed; r = r with { To = rock ? at : r.From + way * far, Ends = ends, Stone = stone }; SpaceScars.Add(Scars, ends, stone, at, face, way, ScarWide * _stones.Wider(stone) * MathF.Sqrt(size) * (0.75f + 0.5f * H(r.Seed, 7))); return r;
+        float ends = rock ? r.Lands : r.Leaves + (at - r.From).Length() / speed; r = r with { To = rock ? at : r.From + way * far, Ends = ends, Blow = Strike(ends, stone, at, face, way, size, r.Seed) }; return r;
     }
     static readonly float[] Lifts = [150, 110, 70, 35];
-    const float ScarWide = 68; public const float RockLasts = 9.5f;
 
     /// <summary>Whether the Hand sees what a shell does to a ship. If not (the ship is deep in the gas), the shell is gone where it lands: no fire and no smoke gives the place away. A heavy one leaves a dull glow in the gas (Deep).</summary>
     public bool Known(int ship, float t) => _ships[ship].Hand || _f[ship].Seen(Math.Min(t, _f[ship].Dead - 0.01f));
@@ -285,6 +282,12 @@ public sealed partial class SpaceWar
 
     /// <summary>The Hand sees it now; one that has just gone out of sight still fades away.</summary>
     public bool InSight(int ship, float t) => Sight[ship].Any(s => s.From <= t && t < s.To);
+
+    /// <summary>Where the last thing struck a ship before a moment, in its own axes; its middle when nothing that is still drawn did.</summary>
+    public Vector3 Struck(int ship, float at, float now)
+    {
+        var spot = Vector3.Zero; float last = float.NegativeInfinity; foreach (var turn in Now(now)) if (turn.Shot.At == ship && turn.Shot.End != SpaceLog.End.Rock) foreach (var r in turn.Rounds) if (r.Strikes && r.Lands <= at + 0.15f && r.Lands > last) (spot, last) = (r.Local, r.Lands); return spot;
+    }
 
     /// <summary>Every turn of a turret of which something can still be seen at this moment.</summary>
     public IEnumerable<Turn> Now(float t)

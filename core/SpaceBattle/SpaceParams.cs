@@ -220,6 +220,8 @@ public sealed record SpaceParams
     public int DogfightPercent { get; init; } = 100;
     /// <summary>How much of a ship's lost hull its guns feel: 100 = half the hull, half the damage (Today); 0 = only broken guns fall silent. Admiral (36). rule: m7-space-battle §12.3</summary>
     public int HullWeakensFirePercent { get; init; } = 100;
+    /// <summary>But no ship hits weaker than with this percent of its hull: else two that are nearly dead need minutes to end it. rule: m7-space-battle §12.3</summary>
+    public int LeastFirePercent { get; init; } = 33;
     /// <summary>Shields come back when nothing has hit the ship for this long. Today, Review. rule: m7-space-battle §12.7</summary>
     public int ShieldPauseTicks { get; init; } = 50;
     public int ShieldPauseVolleyTicks { get; init; } = 200;

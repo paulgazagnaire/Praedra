@@ -37,6 +37,30 @@ public class SpaceRecordTests
         });
     }
 
+    // m7-space-battle T273: a record says with which hulls it was fought. One with an Edict of 5,000 does not fit today's rules; one without an Edict fits both, and has the number it always had
+    [Fact]
+    public void ARecordSaysWithWhichHullsItWasFought()
+    {
+        string dir = Directory.CreateTempSubdirectory("hulls").FullName;
+        try
+        {
+            foreach (string part in new[] { "design", "classic" })
+            {
+                Directory.CreateDirectory(Path.Combine(dir, part));
+                foreach (string f in Directory.GetFiles(Path.Combine(TestData.RepoRoot, "data", part), "*.csv")) File.Copy(f, Path.Combine(dir, part, Path.GetFileName(f)));
+            }
+            string ships = Path.Combine(dir, "design", SpaceData.ShipsFile), text = File.ReadAllText(ships);
+            Assert.Contains("Edict,300,600,2964,716,on,5,7500,", text);
+            File.WriteAllText(ships, text.Replace("Edict,300,600,2964,716,on,5,7500,", "Edict,300,600,2964,716,on,5,,"));
+            var before = SpaceData.Load(dir);
+            Assert.Equal(5_000_000, before["Edict"].HullMilli);
+            SpaceRecord With(string hand, SpaceData data) => SB.Create(SpaceScene.Of(SpaceGround.All(Design)[0], SpaceFleet.Parse(hand), SpaceFleet.Parse("Rake+Wasp"), -1, 1, data), data, 1).Record;
+            Assert.Equal((true, false, true, false), (With("Edict", before).Fits(before), With("Edict", before).Fits(Real), With("Edict", Real).Fits(Real), With("Edict", Real).Fits(before)));
+            Assert.Equal((Real.Params.Mark, true), (With("Mandate", before).Numbers, With("Mandate", before).Fits(Real)));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
     // m7-space-battle T140: a person with a pointer: previews that move, wait, take in several ships and several points, orders with the way that was shown, at once, late or
     // after a look elsewhere, with the clock stopped or running. What was only looked at leaves nothing in the record
     [Theory]

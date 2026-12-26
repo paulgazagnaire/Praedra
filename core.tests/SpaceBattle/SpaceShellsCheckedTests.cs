@@ -64,7 +64,8 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
         // a ship that is destroyed burns in one piece, the longer the bigger it is, and glides on to where its wreck will lie: its way dies down over 14 s, its swing over 2.5 s
         Lies Hulk(SpaceShip u)
         {
-            if (u.Fate != ShipFate.Destroyed || u.Squadron != null) return default;
+            if (u.Fate == ShipFate.Destroyed && u.Squadron != null) return new Lies(false, u.M.X / 1e6, u.M.Y / 1e6, u.M.H * 2 * Math.PI / SpaceMath.Turn); // a squadron leaves no hulk, but the shells that ended it struck it there
+            if (u.Fate != ShipFate.Destroyed) return default;
             if (died[u.Id] == 0) died[u.Id] = b.Tick;
             double since = (b.Tick - died[u.Id]) / 10.0, way = 1 - Math.Exp(-since / 14), swing = 1 - Math.Exp(-since / 2.5);
             return new Lies(since < u.Class.LengthMm switch { > 1_500_000 => 20, > 600_000 => 6, > 350_000 => 3, _ => 1.5 }, (u.M.X + (u.Rest.X - u.M.X) * way) / 1e6, (u.M.Y + (u.Rest.Y - u.M.Y) * way) / 1e6, (u.M.H + SpaceMath.Delta(u.M.H, u.Rest.H) * swing) * 2 * Math.PI / SpaceMath.Turn);

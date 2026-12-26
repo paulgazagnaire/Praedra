@@ -105,7 +105,7 @@ internal static class SpaceFights
     {
         var plans = new (string Scene, ulong Seed, bool Volley)[] { ("three-rocks", 1, false), ("three-rocks", 2, true), ("five-wasps", 1, false), ("two-rakes", 1, false) };
         var all = new Record[plans.Length];
-        Parallel.For(0, all.Length, i => all[i] = Battle(plans[i].Scene, plans[i].Seed, With(p => p with { VolleyFire = plans[i].Volley, RealShells = realShells })));
+        Parallel.For(0, all.Length, i => all[i] = Battle(plans[i].Scene, plans[i].Seed, With(p => p with { VolleyFire = plans[i].Volley, RealShells = realShells, LeastFirePercent = realShells ? p.LeastFirePercent : 0 })));
         return all;
     }
     /// <summary>Four battles: the first scene in both rhythms, five Wasps, two Rakes.</summary>

@@ -151,7 +151,7 @@ public class SpaceArmourTests
     [Fact]
     public void WhatAHurtShipStillFires()
     {
-        SpaceData strong = With(p => p with { Fog = false, HullWeakensFirePercent = 0 }), weak = With(p => p with { Fog = false, HullWeakensFirePercent = 100 });
+        SpaceData strong = With(p => p with { Fog = false, HullWeakensFirePercent = 0 }), weak = With(p => p with { Fog = false, HullWeakensFirePercent = 100, LeastFirePercent = 0 }), least = With(p => p with { Fog = false, HullWeakensFirePercent = 100, LeastFirePercent = 33 });
         long Each(int hull) { var (_, landed, _) = AtAnEdict(180, 20, false, strong, hull); return landed.Sum(l => l.Hull) / landed.Sum(l => l.Hits); }
         Assert.Equal(Each(100), Each(10));
         long Reckoned(SpaceData data, int hull)
@@ -168,6 +168,12 @@ public class SpaceArmourTests
         }
         Assert.Equal(Reckoned(strong, 100), Reckoned(strong, 50));
         Assert.InRange(Reckoned(weak, 50) * 100 / Reckoned(weak, 100), 45, 55);
+        // T603: never weaker than with a third of its hull, in the battle and on the table; above that the floor changes nothing
+        Assert.Equal(330, SpaceDamage.Fire(least.Params, 30));
+        Assert.Equal(500, SpaceDamage.Fire(least.Params, 500));
+        Assert.Equal(Reckoned(least, 10), Reckoned(least, 33));
+        Assert.True(Reckoned(weak, 10) * 2 < Reckoned(least, 10));
+        Assert.Equal(Reckoned(weak, 50), Reckoned(least, 50));
     }
 
     // m7-space-battle T104: on a thin hull CIWS does all its damage: one flank of a Writ, 1.2 km from a Wasp without a shield

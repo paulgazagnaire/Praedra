@@ -91,6 +91,12 @@ public static class SpaceRocks
     public static ArrayMesh Mesh(Rock r) => Mesh(r.Shape, r.Stretch, Detail(r.Size));
     public static Transform3D Place(Rock r) => new(Basis.FromEuler(r.Turn, EulerOrder.Xyz).Scaled(Vector3.One * (r.R * SpaceLook.Unit)), r.At * SpaceLook.Unit);
 
+    /// <summary>The rocks of The Shallows as a shell meets them (<see cref="SpaceScars"/>).</summary>
+    public static IEnumerable<SpaceScars.Thing> Solid(IReadOnlyList<Rock> rocks)
+    {
+        foreach (var r in rocks) { var at = Place(r); var (v, _, ix) = Build(r.Shape, 20, r.Stretch, false); var all = ix ?? [.. Enumerable.Range(0, v.Length)]; yield return new(SolidKind.Stone, [.. all.Select(i => at * v[i])]); }
+    }
+
     static readonly Vector3[] Ico;
     static readonly int[] IcoFaces = { 0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1 };
     static SpaceRocks()

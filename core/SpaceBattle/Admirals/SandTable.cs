@@ -50,7 +50,7 @@ internal sealed partial class SandTable
     private static readonly int[] FlankOff = { 0, 14_478, 30_000, 48_590, 90_000 }; // the angles that belong to those sines, thousandths of a degree
     private readonly (int X, int Y, int R)[] _rocks;
     private readonly bool _real;                   // shells fly straight on
-    private readonly int _radius, _weakens; // _weakens: percent of its fire that a ship loses with its hull
+    private readonly int _radius, _weakens, _least; // _weakens: percent of its fire that a ship loses with its hull; _least: and what it keeps
     private Piece[] _start = Array.Empty<Piece>(), _now = Array.Empty<Piece>();
     private bool[] _clear = Array.Empty<bool>();
     private int[] _loss = Array.Empty<int>();
@@ -66,7 +66,7 @@ internal sealed partial class SandTable
 
     public SandTable(SpaceData data, SpaceScene scene)
     {
-        _data = data; _real = data.Params.RealShells; _weakens = data.Params.HullWeakensFirePercent;
+        _data = data; _real = data.Params.RealShells; _weakens = data.Params.HullWeakensFirePercent; _least = data.Params.LeastFirePercent;
         _passDm = data.Params.PassM is >= 0 and var m ? Math.Min(m * 10, ClearDm) : ClearDm;
         _radius = (int)(scene.RadiusMm / 100);
         _rocks = scene.RockCircles.Where(c => c.R >= 100_000).Select(c => ((int)(c.X / 100), (int)(c.Y / 100), (int)(c.R / 100))).ToArray();
@@ -576,7 +576,7 @@ internal sealed partial class SandTable
             // turrets serve more than one side: the best side has all of its own, the others what is left of them
             int most = 0;
             for (int arc = 1; arc < 4; arc++) if (dps[arc] > dps[most]) most = arc;
-            long able = (long)p.Hull * _weakens + (long)k.Hull * (100 - _weakens), whole = k.Hull * 100L; // rule: m7-space-battle §12.3
+            long able = Math.Max((long)p.Hull * _weakens + (long)k.Hull * (100 - _weakens), (long)k.Hull * _least), whole = k.Hull * 100L; // rule: m7-space-battle §12.3
             for (int arc = 0; arc < 4; arc++)
                 if (best[arc] >= 0) { int done = (int)(dps[arc] * able / whole * (4 - p.WeaponHits) / (arc == most ? 4 : 8) * p.Luck / 100); _loss[best[arc]] += done; p.Done += done; }
         }

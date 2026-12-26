@@ -189,6 +189,26 @@ public class SpaceContactTests
         Assert.Equal((ends ? SpaceBehaviour.Defensive : SpaceBehaviour.Passive, !ends), (Mine().Behaviour!.Value, Mine().StaysQuiet));
     }
 
+    // m7-space-battle T283, second half (order 162): a shell that was meant for somebody else strikes a quiet ship: it is hurt, stays quiet and silent, and nobody on the shooter's side learns that it lies there; its own side hears of
+    // every hit. The first shell that is meant for it ends that
+    [Fact]
+    public void AStrayFindsNobody()
+    {
+        var b = Fight(SpaceSpecials.With(p => p with { QuietPercent = 1, LeadErrorPercent = 0, AimErrorMilliDegrees = 0 }), 1, Open, At("Mandate", 0, 0, 0), At("Barricade", 0, 3600, 90), At("Rake", 0, 1800, 90));
+        b.Submit(SpaceOrder.Behave(2, SpaceBehaviour.Passive)); b.Submit(SpaceOrder.Attack(0, 1));
+        var at = b.Ships.Select(s => s.M).ToArray(); int struck = 0;
+        while (b.Tick < 900)
+        {
+            b.Step();
+            foreach (var s in b.Ships) { s.M = at[s.Id]; s.Hull = s.Class.HullMilli; s.Shield = s.Class.ShieldMilli; }
+            struck += b.DrainEvents(1).OfType<TurnLanded>().Where(l => l.Target == 2).Sum(l => l.Hits);
+            Assert.DoesNotContain(b.DrainEvents(0), e => e is TurnLanded { Target: 2 });
+            Assert.Null(b.View(0).Ship(2)); Assert.Empty(b.View(0).Contacts);
+        }
+        Assert.True(struck >= 20, $"{struck} hits");
+        Assert.Equal((struck, SpaceBehaviour.Passive, 0), (b.Ships[0].Tally.Strays, b.Ships[2].Behaviour, b.Ships[2].Tally.Fired));
+    }
+
     // m7-space-battle T240: towards a contact to take hold of it: refused without a beam, and the preview shows a way like any other (QA-192)
     [Fact]
     public void TowardsAContactToHoldIt()

@@ -12,7 +12,7 @@ public sealed partial class SpaceWar
     /// <summary>The line of one shell: at From in the moment Leaves, Speed metres a second. Ends: when it is gone if no hull stops it; Rock: because a rock does. Over: the units that lay over or under the gun, which it does not strike.</summary>
     internal readonly record struct Line(Vector3 From, Vector3 Speed, float Leaves, float Ends, bool Rock, int[] Over, int Of) { public Vector3 At(float t) => From + Speed * (t - Leaves); }
 
-    const float FadesFor = 0.6f, Ahead = 0.36f, Looks = 0.02f; // a shell that has met nobody fades in so many seconds; so far the picture may run ahead of the battle (SpaceCommand.Slack); the steps in which it is looked whether a hull stands there
+    const float FadesFor = 0.6f, Ahead = 0.36f, Runs = 0.6f; // a shell that has met nobody fades in so many seconds; so far the picture may run ahead of the battle (SpaceCommand.Slack); so long a shell flies on over a hull at most, from the box that the rules have to the plates that are drawn (twice that, where there are none)
     /// <summary>For the check, metres: how far a shell was drawn beyond the place where it struck, how far the spot on the hull that burns lies from the end of its line, and how far its line passes the place where the rules let it strike.</summary>
     public readonly List<(float Beyond, float Beside, float Aside, bool Gap, string Says, int Shot)> Straights = new(); internal float Seen { get; set; } = float.NegativeInfinity;
 
@@ -20,7 +20,7 @@ public sealed partial class SpaceWar
     /// <summary>For the check: where every heavy shell is drawn at this moment, and its line.</summary>
     public IEnumerable<(int Shot, Vector3 From, Vector3 Speed, Vector3 Head)> Heads(float t) { foreach (var turn in Now(t)) if (turn.Line is { } l && turn.Shot.Gun == SpaceLog.Gun.Heavy && turn.Rounds[0] is var r && t <= r.Ends) yield return (turn.Shot.N, l.From, l.Speed, r.From + (r.To - r.From) / (r.Lands - r.Leaves) * (t - r.Leaves)); }
 
-    /// <summary>The line of a shell. It leaves the barrel that is drawn and is where the rules have it when it reaches the place the gunner aimed at, at the height of the hull he aimed at.</summary>
+    /// <summary>The line of a shell. It leaves the barrel that is drawn, and it is where the rules have it, and as high as the hull there, when it reaches whomever it will strike, or the place the gunner aimed at.</summary>
     Line Lay(SpaceLog.Shot s, SpaceGuns.Gun gun, out Vector3 muzzle, out Vector3 way)
     {
         var (start, speed, since, gone) = s.Way.Value; bool seen = s.From >= 0, pulse = s.Gun == SpaceLog.Gun.Pulse; way = speed.Normalized(); var from = start; muzzle = default; int[] over = [];
@@ -29,16 +29,37 @@ public sealed partial class SpaceWar
             var at = _f[s.From].Pose(s.Fired); muzzle = gun.Muzzle(gun.Turn(at.Basis.Transposed() * way)); from = at * muzzle + way.Cross(Vector3.Up) * (pulse ? 0 : gun.Apart * (s.Barrel.Of - (s.Barrel.All - 1) * 0.5f)); var here = at.Origin; float half = (_ships[s.From].Length + _ships[s.From].Width) / 2;
             over = Enumerable.Range(0, _f.Length).Where(i => i == s.From || i != s.At && _f[i].There(s.Fired) && _f[i].Place(s.Fired).DistanceTo(here) < half + (_ships[i].Length + _ships[i].Width) / 2 && (Inside(i, s.Fired, start, 0) || Across(s.From, i, s.Fired))).ToArray();
         }
-        float there = pulse ? s.Fired : Math.Clamp(s.To.DistanceTo(start) / Math.Max(1, speed.Length()), 0.1f, Math.Max(0.1f, gone - since)) + since; var to = pulse ? start + way * start.DistanceTo(s.To) : start + speed * (there - since); to.Y = High(s, there, to, way);
+        // it goes for the height of whomever it will strike if they all fly on as they do now: with nobody but the ship it was meant for in mind, one shell in four flew hundreds of metres over or under the hull that burned
+        var (first, when) = pulse ? (-1, 0) : First(new Line(start, speed, since, gone, false, over, s.From), since, gone); if (when < since + 0.3f) first = -1; // a hull right before the muzzle: nothing to make up for on so short a way
+        float there = pulse ? s.Fired : first >= 0 ? when : Math.Clamp(s.To.DistanceTo(start) / Math.Max(1, speed.Length()), 0.1f, Math.Max(0.1f, gone - since)) + since; var to = pulse ? start + way * start.DistanceTo(s.To) : start + speed * (there - since); to.Y = High(first >= 0 ? first : s.At, there, to, way);
         // the rules know all rocks beforehand: whether one ends the way of this shell stands fast when it leaves
         var last = start + speed * (gone - since); bool rock = !pulse && _rocks.Any(r => new Vector2(last.X, last.Z).DistanceTo(r.At) < r.R + 0.3f * speed.Length() * _tick);
-        return new Line(from, pulse ? (to - from) / 0.01f : (to - from) / (there - since), s.Fired, Math.Max(gone, s.Fired), rock, over, s.From);
+        // the barrel that is drawn is not quite where the rules have it, and the line makes up for that until it is there. If nobody will be struck there it takes a third of the shell's whole way for it at least: else the line would lead ever farther
+        // away behind a near target, up past the camera
+        float meets = first >= 0 ? there : Math.Max(there, since + (gone - since) / 3); if (!pulse) to += speed * (meets - there);
+        var line = new Line(from, pulse ? (to - from) / 0.01f : (to - from) / (meets - since), s.Fired, Math.Max(gone, s.Fired), rock, over, s.From); return rock ? Onto(line, there) : line;
     }
 
-    /// <summary>How high the hull is at the place that is aimed at.</summary>
-    float High(SpaceLog.Shot s, float t, Vector3 to, Vector3 way)
+    /// <summary>Whom a shell will strike between two moments if everybody flies on as they do now, and when: the first hull on its way; -1: nobody.</summary>
+    (int Unit, float When) First(Line line, float from, float until)
     {
-        if (s.At < 0) return 0; var foe = _f[s.At].Pose(t); if (Craft(s.At)) return foe.Origin.Y; var k = _k[s.At]; float z = Math.Clamp((foe.Basis.Inverse() * (to - foe.Origin)).Z, -k.Length * 0.45f, k.Length * 0.45f); return (foe * k.Strike(z, foe.Basis.Inverse() * -way, true)).Y;
+        if (until <= from) return (-1, until); // the battle is ahead of the picture, and this shell has not left its barrel there yet
+        int first = -1; float when = until, fast = Math.Max(1, line.Speed.Length()); var way = line.Speed / fast; for (int i = 0; i < _f.Length; i++)
+        {
+            float t = from, wide = (_ships[i].Length + _ships[i].Width) / 2, takes = wide / fast; for (int n = 0; n < 3; n++) t = Math.Clamp(line.Leaves + (_f[i].Flat(t) - line.From).Dot(way) / fast, from, until);
+            if (t - takes > when || !Stops(line, i, t) || Flat(_f[i].Flat(t) - line.At(t)) > wide) continue;
+            // where it is nearest to the ship: the ship as it lies there, and the way past it as somebody aboard sees it
+            var here = _f[i].Flat(t); var back = new Basis(Vector3.Up, Mathf.DegToRad(_f[i].Nose(t))); var at = back * (line.At(t) - here); var goes = back * (line.Speed - (_f[i].Flat(t + 0.1f) - here) / 0.1f); float into = float.NegativeInfinity, outOf = float.PositiveInfinity;
+            foreach (var (p, v, half) in new[] { (at.X, goes.X, _ships[i].Width / 2), (at.Z, goes.Z, _ships[i].Length / 2) }) { float slow = Math.Abs(v) < 0.01f ? 0.01f : v, a = (-half - p) / slow, b = (half - p) / slow; into = Math.Max(into, Math.Min(a, b)); outOf = Math.Min(outOf, Math.Max(a, b)); }
+            if (into < outOf && t + outOf > from && Math.Max(from, t + into) is var strikes && strikes < when) { first = i; when = strikes; }
+        }
+        return (first, when);
+    }
+
+    /// <summary>How high the hull of a unit is at a place, for a shell that comes this way.</summary>
+    float High(int unit, float t, Vector3 to, Vector3 way)
+    {
+        if (unit < 0) return 0; var foe = _f[unit].Soon(t); if (Craft(unit)) return foe.Origin.Y; var k = _k[unit]; var back = foe.Basis.Inverse(); var into = back * (to - foe.Origin); var d = back * way; return (foe * (k.Meets(into - d * 60, d) ?? k.Strike(Math.Clamp(into.Z, -k.Length * 0.45f, k.Length * 0.45f), -d, true))).Y;
     }
 
     /// <summary>Whether a place of the field lies on a unit, in the box the rules give it.</summary>
@@ -60,39 +81,42 @@ public sealed partial class SpaceWar
             else
             {
                 // the picture runs a little ahead of the battle: a hull that stands in its way there stops it until the battle has said what it does
-                float stops = line.Ends; bool held = line.Rock; for (float t = now; s.End == SpaceLog.End.Flying && now >= 0 && t < Math.Min(line.Ends, now + Ahead); t += Looks) if (t > s.Fired && Stands(line, t)) { stops = t; held = true; break; }
+                float stops = line.Ends, from = Math.Max(now, s.Fired + 0.01f), looks = Math.Min(line.Ends, now + Ahead); bool held = line.Rock;
+                if (s.End == SpaceLog.End.Flying && now >= 0 && First(line, from, looks) is (>= 0 and var hull, var meets))
+                {
+                    // at the plate where it will burn, not at the edge of the box: a plate may stand up to 60 m before that, and far behind it a shell would wait in the empty air. What is drawn already stands
+                    stops = Craft(hull) ? meets : Plate(line, hull, meets, way).Lands; held = true; if (old != null) stops = Math.Max(stops, Math.Min(Seen, old.Rounds[0].Ends));
+                }
                 stops = Math.Max(stops, s.Fired + 0.05f); round = new Round(line.From, line.At(stops), default, s.Fired, stops, held || line.Ends <= s.Fired ? stops : stops + FadesFor, false, seed, Fades: !held);
             }
         }
         else
         {
-            float lands = Math.Max(s.Lands, s.Fired + (pulse ? 0 : 0.01f)); var at = pulse ? s.Met.Value : line.At(lands); bool strikes = true, deep = false; Vector3 local = default, off = default; int stone = -1;
-            if (s.End == SpaceLog.End.Rock) { if (!pulse) (at, lands, stone) = OnStone(line, lands, seed, size); }
+            float lands = Math.Max(s.Lands, s.Fired + (pulse ? 0 : 0.01f)); var at = pulse ? s.Met.Value : line.At(lands); bool strikes = true, deep = false; Vector3 local = default, off = default; Blow blow = null;
+            if (s.End == SpaceLog.End.Rock) { if (!pulse) (at, lands, blow) = OnStone(line, lands, seed, size); }
             else if (Craft(s.At)) strikes = Known(s.At, lands);
             else
             {
-                // the rules stop it at the box of the hull: it flies on along its line to the hull that is drawn
-                var k = _k[s.At]; var foe = _f[s.At].Pose(lands); var back = foe.Basis.Inverse(); var into = back * (at - foe.Origin); var d = back * way; bool gap = false;
-                if (k.Meets(into - d * 60, d) is { } plate && (plate - into).Dot(d) < Math.Max(k.Size.X * 1.5f, 200)) local = plate;
-                else { gap = true; var (x, z) = (0.5f * k.Size.X, 0.5f * k.Length); float through = Math.Min(d.X == 0 ? 1e6f : (MathF.Sign(d.X) * x - into.X) / d.X, d.Z == 0 ? 1e6f : (MathF.Sign(d.Z) * z - into.Z) / d.Z); /* it flies through a gap of the model: the plate nearest to the middle of its way through the box */ local = k.Strike((into + d * Math.Max(0, through) / 2).Z, -d); }
-                var spot = foe * local; float fast = line.Speed.Length(); if (pulse) at = spot; else { lands = Math.Clamp(lands + (spot - at).Dot(line.Speed) / (fast * fast), s.Fired + 0.02f, lands + 0.6f); at = line.At(lands); } strikes = Known(s.At, s.Lands);
+                bool gap; float fast = line.Speed.Length(); (local, var spot, lands, gap) = Plate(line, s.At, lands, way, pulse ? at : null); at = pulse ? spot : line.At(lands); strikes = Known(s.At, s.Lands);
                 deep = !strikes && !pulse && _gas.Any(g => g.At.DistanceTo(new Vector2(at.X, at.Z)) < g.R); if (!pulse) Straights.Add(((Math.Min(Seen, old?.Rounds[0].Ends ?? Seen) - lands) * fast, (_f[s.At].Pose(lands) * local).DistanceTo(at), Math.Abs((s.Met.Value - line.From).Dot(way.Cross(Vector3.Up)) - (at - line.From).Dot(way.Cross(Vector3.Up))), gap, $"{_k[s.At].Name}, {(_f[s.At].Pose(lands) * local - at).Y:0} m higher, {Flat(_f[s.At].Pose(lands) * local - at):0} m on the field, hull at {_f[s.At].Pose(lands).Origin.Y:0}, meant for {s.At}, at {lands:0.0} s", s.N));
             }
-            round = new Round(line.From, at, local, s.Fired, lands, lands, strikes, seed, deep, off, stone); if (strikes && s.Glances(0)) round = round with { Off = Thrown(_f[s.At].Pose(lands).Basis, round) };
+            round = new Round(line.From, at, local, s.Fired, lands, lands, strikes, seed, deep, off, blow); if (strikes && s.Glances(0)) round = round with { Off = Thrown(_f[s.At].Pose(lands).Basis, round) };
         }
         float until = Math.Max(round.Lands + (pulse ? 3 : round.Strikes ? 6.5f : 4), s.End == SpaceLog.End.Rock ? round.Ends + RockLasts : 0); _longest = Math.Max(_longest, until - s.Fired); return new Turn(s, muzzle, way, [round], until) { Size = size, Line = line };
     }
 
-    /// <summary>Whether a hull stands where this shell is at that moment.</summary>
-    bool Stands(Line line, float t)
+    /// <summary>The rules stop a shell at the box of a hull, at this moment: it flies on along its line to the hull that is drawn. The plate, in the ship's own axes and in the field, when it is there, and whether it flew through a gap of the model.</summary>
+    (Vector3 Local, Vector3 Spot, float Lands, bool Gap) Plate(Line line, int unit, float lands, Vector3 way, Vector3? pulse = null)
     {
-        var p = line.At(t); for (int i = 0; i < _f.Length; i++) { float reach = (_ships[i].Length + _ships[i].Width) / 2; if (line.Over.Contains(i) || Craft(i) && line.Of >= 0 && _ships[i].Hand == _ships[line.Of].Hand /* own squadrons fly over and under it */ || !(Dies[i] is { } die && t >= die.At ? t < die.Bursts : _f[i].There(t) && t < _f[i].Dead) /* a hulk that burns in one piece stops shells too. rule: m7-space-battle §12.15 */) continue; var q = _f[i].Place(t); if (Math.Abs(q.X - p.X) < reach && Math.Abs(q.Z - p.Z) < reach && Inside(i, t, p, 0)) return true; } return false;
+        var k = _k[unit]; var at = pulse ?? line.At(lands); var foe = _f[unit].Pose(lands); var back = foe.Basis.Inverse(); var into = back * (at - foe.Origin); var d = back * way; bool gap = false; Vector3 local; float fast = line.Speed.Length();
+        if (k.Meets(into - d * 60, d) is { } plate && (plate - into).Dot(d) < Math.Max(k.Size.X * 1.5f, 200))
+        {
+            local = plate; float runs = Runs * fast; if ((plate - into).Dot(d) > runs) { var deck = into + d * runs; deck = k.Above(deck.X, deck.Z); if (deck.Y != 0) local = deck; } // a long way over the deck of a giant: it comes down on it
+        }
+        else { gap = true; var (x, z) = (0.5f * k.Size.X, 0.5f * k.Length); float through = Math.Min(d.X == 0 ? 1e6f : (MathF.Sign(d.X) * x - into.X) / d.X, d.Z == 0 ? 1e6f : (MathF.Sign(d.Z) * z - into.Z) / d.Z); /* the plate nearest to the middle of its way through the box */ local = k.Strike((into + d * Math.Max(0, through) / 2).Z, -d); }
+        var spot = foe * local; return (local, spot, pulse != null ? lands : Math.Clamp(lands + (spot - at).Dot(line.Speed) / (fast * fast), line.Leaves + 0.02f, lands + 2 * Runs), gap);
     }
 
-    /// <summary>A shell that a rock takes ends on the stone that is drawn, where its line meets it, and leaves its mark there.</summary>
-    (Vector3 At, float Lands, int Stone) OnStone(Line line, float lands, int seed, float size)
-    {
-        const float Before = 150, Behind = 600; float fast = line.Speed.Length(); var way = line.Speed / fast; var from = line.At(lands) - way * Math.Min(Before, fast * (lands - line.Leaves)); if (_stones?.Meets(from, way, Before + Behind) is not var (far, stone, face)) return (line.At(lands), lands, -1);
-        var at = from + way * far; lands = line.Leaves + (at - line.From).Length() / fast; SpaceScars.Add(Scars, lands, stone, at, face, way, ScarWide * _stones.Wider(stone) * MathF.Sqrt(size) * (0.75f + 0.5f * H(seed, 7))); return (at, lands, stone);
-    }
+    /// <summary>Whether this unit stops this shell when it comes in its way: not one that lay over or under the gun, no squadron of its own side (they fly over and under it), but also a hulk that burns in one piece. rule: m7-space-battle §12.15</summary>
+    bool Stops(Line line, int i, float t) => !line.Over.Contains(i) && !(Craft(i) && line.Of >= 0 && _ships[i].Hand == _ships[line.Of].Hand) && (Dies[i] is { } die && t >= die.At ? t < die.Bursts : _f[i].There(t) && t < _f[i].Dead);
 }

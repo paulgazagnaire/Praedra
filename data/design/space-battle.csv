@@ -88,6 +88,7 @@ ShellDamagePercent,52,DEFAULT,"m7-space-battle §12.6, §12.15 (order 162: the 1
 TorpedoPercent,100,Admiral,"m7-space-battle §12.6 (2026-12-26 11:39: a planet's two bomber squadrons sink a lone Mule 86 times of 90, with 60 it was 27; the 14 named fights do not change)"
 DogfightPercent,100,DEFAULT,"m7-space-battle §12.6 (order 149: the guns of a squadron at another squadron; with 60 a dogfight takes 38 s, T129 wants 30)"
 HullWeakensFirePercent,100,Today,"m7-space-battle §12.3 (100 as today, 50 and 0 measured in step 3)"
+LeastFirePercent,33,DEFAULT,"m7-space-battle §12.3 (2026-12-26: no ship hits weaker than with a third of its hull; 0 = off)"
 ShieldPauseTicks,50,Today,"m7-space-battle §12.7 (old sheet 10.9)"
 ShieldPauseVolleyTicks,200,Review,"m7-space-battle §12.7"
 SystemRollHullPercent,16,Review,"m7-space-battle §12.8"
