@@ -67,7 +67,7 @@ public sealed class SpacePreview
     /// <summary>It is still looking for a way, a better way or the way on: ask again.</summary>
     public bool Searching => Ship.Search != null;
 
-    internal bool Shows(SpaceOrder o) => !Given && o.Ship == Told.Ship && o.Kind == Told.Kind && o.Facing == Told.Facing && o.Target == Told.Target && o.Bearing == Told.Bearing && o.Switch == Told.Switch && o.Manner == Told.Manner && o.Contact == Told.Contact && o.Pace == Told.Pace && o.JoinPace == Told.JoinPace && o.Leader == Told.Leader && o.Turn == Told.Turn
+    internal bool Shows(SpaceOrder o) => !Given && o.Ship == Told.Ship && o.Kind == Told.Kind && o.Facing == Told.Facing && o.Target == Told.Target && o.Bearing == Told.Bearing && o.Switch == Told.Switch && o.Manner == Told.Manner && o.Hunts == Told.Hunts && o.Contact == Told.Contact && o.Pace == Told.Pace && o.JoinPace == Told.JoinPace && o.Leader == Told.Leader && o.Turn == Told.Turn
         && o.Points.AsSpan().SequenceEqual(Told.Points.AsSpan());
 }
 
@@ -152,19 +152,19 @@ public sealed partial class SpaceBattle
         if (s.Search == null && GoesOn(s)) LookOnward(s, false); // there is more to look for
         // under way the ship would look for a sooner way than a makeshift one: that is done now, so that the way shown is the way flown. In a list the way on comes first, as in flight
         else if (s.Search == null && Lingers(s) && (p.SoonerThan < 0 || s.Plan!.Arrive <= p.SoonerThan - SoonerTicks)) { p.SoonerThan = s.Plan!.Arrive; LookForSooner(s, true); p.Worked = true; }
-        var (x, y) = o.Points.IsDefaultOrEmpty ? (_ships[o.Target].M.Xmm, _ships[o.Target].M.Ymm) : o.Points[0];
+        var (x, y) = o.Hunts ? (s.Attack.LastX, s.Attack.LastY) : o.Points.IsDefaultOrEmpty ? (_ships[o.Target].M.Xmm, _ships[o.Target].M.Ymm) : o.Points[0]; // where a hunted one is nobody knows. rule: m7-space-battle §35
         int to = SpaceMath.Direction(x - s.M.Xmm, y - s.M.Ymm);
-        if (o.Kind == SpaceOrderKind.Attack && s.Class.SideOn) to = SpaceMath.Wrap((long)to + (SpaceMath.Delta(to, s.M.H) > 0 ? SpaceMath.QuarterTurn : -SpaceMath.QuarterTurn));
+        if (o.Kind == SpaceOrderKind.Attack && !o.Hunts && s.Class.SideOn) to = SpaceMath.Wrap((long)to + (SpaceMath.Delta(to, s.M.H) > 0 ? SpaceMath.QuarterTurn : -SpaceMath.QuarterTurn));
         p.Turn = (to, Planner.SwingTicks(s.Class, s.M, to));
         p.TooSlow = TooSlow(s, o);
         p.Waits = o.Kind == SpaceOrderKind.Attack && WouldWait(s.Id, o.Target);
-        p.InRangeAt = o.Kind == SpaceOrderKind.Attack && !p.Waits ? InRangeAt(s, _ships[o.Target], p.Plan) : -1;
+        p.InRangeAt = o.Kind == SpaceOrderKind.Attack && !o.Hunts && !p.Waits ? InRangeAt(s, _ships[o.Target], p.Plan) : -1;
         p.LeavesAt = LeavesAt(s);
         p.FrontAt = FrontAt(s);
         p.FormsUnder = FormsUnder(real, o);
         p.JumpHeld = o.Kind == SpaceOrderKind.Retreat ? Holder(s) : JumpHold.None;
         p.Caught = real.Caught;
-        p.Holds = o is { Kind: SpaceOrderKind.Attack, Manner: AttackManner.Hold } ? HoldShown(s, _ships[o.Target], p.Plan) : null;
+        p.Holds = o is { Kind: SpaceOrderKind.Attack, Manner: AttackManner.Hold, Hunts: false } ? HoldShown(s, _ships[o.Target], p.Plan) : null;
         return p;
     }
 

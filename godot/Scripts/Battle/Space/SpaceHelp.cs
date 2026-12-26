@@ -16,7 +16,7 @@ public static class SpaceHelp
             ("Choose a ship", "Click it", "Tap it"),
             ("Choose several", "Drag a box, or Shift + click or number", "Drag a box, or Shift + tap or number"),
             ("Send it there", "Right click", "Tap with two fingers"),
-            ("Attack, or escort", "Right click on the ship", "Tap on the ship with two fingers"),
+            ("Attack, or escort", "Right click on the ship, or its mark", "Tap on it, or its mark, with two fingers"),
             ("All that can be done there", "Hold the right button still", "Hold two fingers still"),
             ("One more waypoint", "Shift + right click", "Shift + tap with two fingers"),
             ("Where it looks, where it stops", "Drag the arrow, drag the end", "Drag the arrow, drag the end"),
@@ -40,7 +40,7 @@ public static class SpaceHelp
     /// <summary>The same, one thing at a time, in the words for a trackpad on a Mac and for a mouse elsewhere.</summary>
     public static (string What, string How)[] Tips() { bool pad = OS.GetName() == "macOS"; return [.. Array.ConvertAll(Rows(), r => (r.What, pad ? r.Pad : r.Mouse)), .. Advice]; }
     /// <summary>What a battle teaches, for the page while one waits. Counted: 46 of 100 get away who leave when the shield breaks, 15 when half of the hull is gone, 1 of 187 past a Hold beam (order 86).</summary>
-    static readonly (string, string)[] Advice = [("Leave when the shield breaks.", "At half hull it is too late."), ("A Snare's field holds you?", "Shoot the Snare and everybody is free.")];
+    static readonly (string, string)[] Advice = [("Leave when the shield breaks.", "At half hull it is too late."), ("A Snare's field holds you?", "Shoot the Snare and everybody is free."), ("A big one went out of sight?", "Attack its mark: your ships hunt it.")];
 
     /// <summary>The table with something under it.</summary>
     public static Control Controls(Control under)

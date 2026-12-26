@@ -38,7 +38,12 @@ public partial class SpaceCommand
 
     RingItem[] Choices()
     {
-        int on = _rightMark >= 0 ? _rightMark : Aims(_pressed); if (on >= 0 && _view.Ship(on) == null) return []; if (on >= 0 && _chosen.Count == 1 && _chosen[0] == on) on = -1; var all = new List<RingItem>(); var wing = Wings(); bool guns = _chosen.Any(i => _view.Ship(i) is { } s && !s.Class.Batteries.IsDefaultOrEmpty);
+        int on = _rightMark >= 0 ? _rightMark : Under(_pressed) is >= 0 and int hull ? hull : MarkAt(_pressed) is >= 0 and int mark ? mark : Aims(_pressed); if (_rightMark >= 0 && _view.Ship(on) == null) return []; if (on >= 0 && _chosen.Count == 1 && _chosen[0] == on) on = -1; var all = new List<RingItem>(); var wing = Wings(); bool guns = _chosen.Any(i => _view.Ship(i) is { } s && !s.Class.Batteries.IsDefaultOrEmpty);
+        if (on >= 0 && _view.Ship(on) == null) // the mark of an enemy out of sight: after it, or only to the place (order 143)
+        {
+            void Hunt(string name, string[] icon, Rules.AttackManner how) { if (HuntOrders(on, how) is { } hunt) all.Add(new(name, icon, hunt, () => { foreach (int i in _chosen) _manner[i] = how; Give(hunt); })); }
+            Hunt("Hunt", SpaceIcons.Close, Rules.AttackManner.Close); Hunt("Hunt from behind", SpaceIcons.Behind, Rules.AttackManner.FromBehind); on = -1;
+        }
         if (on >= 0 && !Mine(on))
         {
             void Attack(string name, string[] icon, Rules.AttackManner how) => all.Add(new(name, icon, _chosen.Select(i => Rules.SpaceOrder.Attack(i, on, how)).ToArray(), () => { foreach (int i in _chosen) _manner[i] = how; Give(_chosen.Select(i => Rules.SpaceOrder.Attack(i, on, how)).ToArray()); }));
@@ -50,7 +55,7 @@ public partial class SpaceCommand
         {
             all.Add(new("Escort", SpaceIcons.Defensive, _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray())); if (wing.Length > 0) all.Add(new("Fighters guard it", SpaceIcons.Strike, [], () => TakeStrike(on, _pressed))); if (wing.Any(IsOut)) all.Add(new("Fighters land", SpaceIcons.Home, [], () => { foreach (int i in _chosen.Where(i => Wing(i).Any())) { _winged[i] = (false, _view.Tick); Send(Rules.SpaceOrder.Recall(i)); } Sent(); })); return [.. all];
         }
-        var way = OrdersAt(_pressed, false, null); if (way.Length == 0) return []; all.Add(new("Move", SpaceIcons.Go, way)); all.Add(new("Move quietly", SpaceIcons.Quiet, [.. way, .. _chosen.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Passive))], () => { Give([.. way, .. _chosen.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Passive))]); _stealthy.UnionWith(_chosen); }));
+        _asPlace = true; var way = OrdersAt(_pressed, false, null); _asPlace = false; if (way.Length == 0) return []; all.Add(new("Move", SpaceIcons.Go, way)); all.Add(new("Move quietly", SpaceIcons.Quiet, [.. way, .. _chosen.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Passive))], () => { Give([.. way, .. _chosen.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Passive))]); _stealthy.UnionWith(_chosen); }));
         if (_chosen.Count > 1) { var to = SpaceLog.Mm(Ground(_pressed)); var form = _form ?? Rules.FormationKind.Wedge; all.Add(new("Move in formation", form switch { Rules.FormationKind.Column => SpaceIcons.Column, Rules.FormationKind.Line => SpaceIcons.Line, _ => SpaceIcons.Formation }, [.. Rules.Formation.Orders(_view, _chosen, form, to.X, to.Y, null)], () => { _form = form; Give([.. Rules.Formation.Orders(_view, _chosen, form, to.X, to.Y, null)]); })); }
         _backing = true; var back = OrdersAt(_pressed, false, null); _backing = false; all.Add(new("Back up", SpaceIcons.Back, back)); if (wing.Length > 0) all.Add(new("Fighters go there", SpaceIcons.Strike, [], () => TakeStrike(-1, _pressed))); return [.. all];
     }
