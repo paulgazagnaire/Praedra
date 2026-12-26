@@ -132,7 +132,9 @@ public sealed record SpaceParams
     public int RaidBackPercent { get; init; } = 33;
     /// <summary>The raid is given up when a big ship of it is below this percent of its hull and fewer than three engines are dead. rule: m7-space-battle §19.7</summary>
     public int RaidGiveUpPercent { get; init; } = 37;
-    public int RaidEscortPercent { get; init; } = 25;
+    public int RaidEscortPercent { get; init; } = 15;
+    /// <summary>The big raider leaves last: when a raid is given up it stays at its target until its small ships are away, or until it has less than this percent of its hull; above 100 = it runs with the others. rule: m7-space-battle §19.7 (e)</summary>
+    public int RaidHoldPercent { get; init; } = 30;
     /// <summary>A small ship without a shield goes home alone below this percent of its hull. rule: m7-space-battle §19.7</summary>
     public int RaidLoneHullPercent { get; init; } = 60;
     /// <summary>A ship that has found no way under way for so long may turn on the spot, or lie still and let another pass. rule: m7-space-battle §10.6</summary>
@@ -178,6 +180,8 @@ public sealed record SpaceParams
     public int DamagePercent { get; init; } = 60;
     /// <summary>The same for torpedoes: guns make a battle short, not a squadron that strikes once. rule: m7-space-battle §12.6</summary>
     public int TorpedoPercent { get; init; } = 100;
+    /// <summary>And for the guns of a squadron at another one: a dogfight is over in half a minute. rule: m7-space-battle §12.6, §14.8</summary>
+    public int DogfightPercent { get; init; } = 100;
     /// <summary>How much of a ship's lost hull its guns feel: 100 = half the hull, half the damage (Today); 0 = only broken guns fall silent. Admiral (36). rule: m7-space-battle §12.3</summary>
     public int HullWeakensFirePercent { get; init; } = 100;
     /// <summary>Shields come back when nothing has hit the ship for this long. Today, Review. rule: m7-space-battle §12.7</summary>
@@ -299,8 +303,6 @@ public sealed record SpaceParams
     public int BombersStartPercent { get; init; } = 10;
     /// <summary>With it: a bomber drops its first pair up to so many ticks of flight sooner than it has to, so that one that lines up late does not lose its run. rule: m7-space-battle §14.17</summary>
     public int TorpedoAimTicks { get; init; } = 25;
-    /// <summary>What a shell does to a squadron, in per cent of the data. rule: m7-space-battle §14.8, §14.17 (board order 148)</summary>
-    public int SquadronHarmPercent { get; init; } = 100;
     /// <summary>So long after a ship is lost or gone the next one of its side comes out of the Deep, and with no enemy so near to it where there is a choice. rule: m7-space-battle §32</summary>
     public int ReliefTicks { get; init; } = 200;
     public int ReliefFarM { get; init; } = 3000;
