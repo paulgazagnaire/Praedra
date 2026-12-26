@@ -197,7 +197,7 @@ public partial class SpaceScene : Node3D
         yield return "specks";
 
         AddChild(_cloudRoot = _clouds = new SpaceClouds(baked.Clouds, Cam)); _clouds.Over.ToArray().CopyTo(_cloudAt, 0); yield return "clouds";
-        AddChild(_rim = new SpaceRim(place.Radius)); AddChild(Bursts = new SpaceBurst(place.Sun)); AddChild(Fx = new SpaceFx(place.Sun)); yield return "fire";
+        AddChild(_rim = new SpaceRim(place.Radius)); AddChild(Bursts = new SpaceBurst(place.Sun)); AddChild(Fx = new SpaceFx(place.Sun)); if (_clouds.Mats.Count > 0) Bursts.Deep = Fx.Deep = p => _clouds.Deep(p, Cam.GlobalPosition); yield return "fire";
         for (int i = 0; i < 8; i++) { var l = new OmniLight3D { Visible = false, ShadowEnabled = false, OmniAttenuation = 0, LightCullMask = 1 }; _lamps.Add(l); AddChild(l); } // without a fall-off of their own (lamp_falls makes it); they do not reach the gas (layer 2): it hears of fire through SpaceField, and asking every spot of it about eight lamps costs time
         _seen = new SpaceSeen { Cam = Cam, Sky = place.Sky, Sun = place.Sun, Gas = place.Gas, Radius = place.Radius, Wide = place.Wide, Small = _behind, Ball = _back.Ball, Bodies = place.Bodies, Over = PlanetLook.Of(place.Over) }; AddChild(_more = new Node3D()); place.Map.More(_more, _seen); if (_behind.Used) _behind.TakeLow(_more); if (log == null) Fight = new SpaceFight(this, _moreShips);
         yield return "lamps"; Set(parts ?? new SpaceParts());

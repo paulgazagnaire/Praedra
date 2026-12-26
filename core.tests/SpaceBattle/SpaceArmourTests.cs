@@ -14,7 +14,7 @@ public class SpaceArmourTests
     private static SB Beside(int degrees, ulong seed = 1, SpaceData? data = null)
     {
         int at = degrees * Deg;
-        return Fight(data ?? Clear, seed, Open, At("Mandate", 0, 0, 0), At("Wasp", SpaceMath.Scale(1900, SpaceMath.Sin(at)), SpaceMath.Scale(1900, SpaceMath.Cos(at)), degrees + 90));
+        return Fight(data ?? Full, seed, Open, At("Mandate", 0, 0, 0), At("Wasp", SpaceMath.Scale(1900, SpaceMath.Sin(at)), SpaceMath.Scale(1900, SpaceMath.Cos(at)), degrees + 90));
     }
 
     /// <summary>The Wasp fires so many turns, and nothing ever happens to it; the Mandate has no shield.</summary>
@@ -80,7 +80,7 @@ public class SpaceArmourTests
     private static (List<TurnFired> Fired, List<TurnLanded> Landed, SB Battle) AtAnEdict(int degrees, int turns, bool shield, SpaceData? data = null, int hullPercent = 100)
     {
         int at = degrees * Deg;
-        var b = Fight(data ?? Clear, 1, Open, At("Edict", 0, 0, 0), At("Rake", SpaceMath.Scale(2000, SpaceMath.Sin(at)), SpaceMath.Scale(2000, SpaceMath.Cos(at)), degrees + 180));
+        var b = Fight(data ?? Full, 1, Open, At("Edict", 0, 0, 0), At("Rake", SpaceMath.Scale(2000, SpaceMath.Sin(at)), SpaceMath.Scale(2000, SpaceMath.Cos(at)), degrees + 180));
         var (fired, landed) = (new List<TurnFired>(), new List<TurnLanded>());
         void Whole() { Mend(b.Ships[Hand], shield); Mend(b.Ships[Foe]); b.Ships[Foe].Hull = b.Ships[Foe].Class.HullMilli * hullPercent / 100; }
         Whole();
@@ -176,7 +176,7 @@ public class SpaceArmourTests
         var takes = new int[40];
         Parallel.For(0, takes.Length, k =>
         {
-            var b = Fight(Clear, (ulong)k + 1, Open, At("Writ", 0, 0, 0), At("Wasp", 1200, 0, 0));
+            var b = Fight(Full, (ulong)k + 1, Open, At("Writ", 0, 0, 0), At("Wasp", 1200, 0, 0));
             b.Ships[Foe].Shield = 0; b.Ships[Foe].LastHit = 0; // it has just been shot down: the first shells are a second on their way
             int first = -1;
             for (int t = 0; t < 1200 && !b.Ships[Foe].Gone; t++)

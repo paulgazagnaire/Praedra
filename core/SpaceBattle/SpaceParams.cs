@@ -132,7 +132,9 @@ public sealed record SpaceParams
     public int RaidBackPercent { get; init; } = 33;
     /// <summary>The raid is given up when a big ship of it is below this percent of its hull and fewer than three engines are dead. rule: m7-space-battle §19.7</summary>
     public int RaidGiveUpPercent { get; init; } = 37;
-    public int RaidEscortPercent { get; init; } = 25;
+    public int RaidEscortPercent { get; init; } = 15;
+    /// <summary>The big raider leaves last: when a raid is given up it stays at its target until its small ships are away, or until it has less than this percent of its hull; above 100 = it runs with the others. rule: m7-space-battle §19.7 (e)</summary>
+    public int RaidHoldPercent { get; init; } = 30;
     /// <summary>A small ship without a shield goes home alone below this percent of its hull. rule: m7-space-battle §19.7</summary>
     public int RaidLoneHullPercent { get; init; } = 60;
     /// <summary>A ship that has found no way under way for so long may turn on the spot, or lie still and let another pass. rule: m7-space-battle §10.6</summary>
@@ -174,8 +176,12 @@ public sealed record SpaceParams
     /// <summary>A miss passes this far off the bow or the stern. Brief (G8). rule: m7-space-battle §12.3</summary>
     public int MissMinM { get; init; } = 50;
     public int MissMaxM { get; init; } = 150;
-    /// <summary>All damage, after deflection. Review. rule: m7-space-battle §12.6</summary>
-    public int DamagePercent { get; init; } = 100;
+    /// <summary>All damage of guns, after deflection. Admiral, order 149: time to think. 0 = nothing hurts anybody (tests). rule: m7-space-battle §12.6</summary>
+    public int DamagePercent { get; init; } = 60;
+    /// <summary>The same for torpedoes: guns make a battle short, not a squadron that strikes once. rule: m7-space-battle §12.6</summary>
+    public int TorpedoPercent { get; init; } = 100;
+    /// <summary>And for the guns of a squadron at another one: a dogfight is over in half a minute. rule: m7-space-battle §12.6, §14.8</summary>
+    public int DogfightPercent { get; init; } = 100;
     /// <summary>How much of a ship's lost hull its guns feel: 100 = half the hull, half the damage (Today); 0 = only broken guns fall silent. Admiral (36). rule: m7-space-battle §12.3</summary>
     public int HullWeakensFirePercent { get; init; } = 100;
     /// <summary>Shields come back when nothing has hit the ship for this long. Today, Review. rule: m7-space-battle §12.7</summary>
@@ -223,6 +229,8 @@ public sealed record SpaceParams
     public int FieldBuildTicks { get; init; } = 50;
     /// <summary>One that went on by itself stays on for so long after the last enemy seen to leave. DEFAULT. rule: m7-space-battle §21.2</summary>
     public int FieldStaysTicks { get; init; } = 300;
+    /// <summary>When everybody who is left of a side runs along the edge under a field, and none of them has been hit for so long, the field holds them no longer. 0 = it holds for ever. DEFAULT (the Specials lead, the time of HidingTicks). rule: m7-space-battle §21.8</summary>
+    public int FieldOutrunTicks { get; init; } = 900;
     /// <summary>A ship whose field runs is seen from this share of the distance. Admiral (77). rule: m7-space-battle §21.3</summary>
     public int FieldSightPercent { get; init; } = 150;
     /// <summary>So often the held side is told the direction anew. Today. rule: m7-space-battle §21.3</summary>

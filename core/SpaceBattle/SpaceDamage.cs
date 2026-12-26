@@ -69,7 +69,14 @@ public static class SpaceDamage
     /// <summary>What comes back in a second. rule: m7-space-battle §12.7</summary>
     public static long Regain(SpaceClass c, long hull, int generatorHits) => c.RegenMilli * HullRatio(hull, c) / Milli.One * (Broken - Math.Min(generatorHits, Broken)) / Broken;
 
-    /// <summary>Damage a second of one side against a target, hit chance counted; only guns that reach at least <paramref name="reachMm"/>.</summary>
+    /// <summary>What the dial for all damage leaves of it: whoever reckons how long a ship lasts reckons with this. With shells that hurt nobody (0, tests) everybody reckons as if they did. rule: m7-space-battle §12.6</summary>
+    public static long Dialled(SpaceData data, long milli, GunKind gun = GunKind.Heavy) => Percent(data.Params, gun) is > 0 and var percent ? milli * percent / 100 : milli;
+
+    /// <summary>The dial for what this kind of gun does: a squadron strikes once and flies home, so its torpedoes have one of their own, and so have its guns at another squadron, for a dogfight is over in half a minute. Where nobody hurts anybody (0, tests) they do not either. rule: m7-space-battle §12.6</summary>
+    public static int Percent(SpaceParams p, GunKind gun, bool atSquadron = false) =>
+        p.DamagePercent == 0 ? 0 : gun == GunKind.Torpedo ? p.TorpedoPercent : gun == GunKind.Cannon && atSquadron ? p.DogfightPercent : p.DamagePercent;
+
+    /// <summary>Damage a second of one side against a target, hit chance and the dial counted; only guns that reach at least <paramref name="reachMm"/>.</summary>
     public static long PerSecond(SpaceData data, in Fighting by, GunArc arc, in Fighting target, long reachMm = 0, bool atEngines = false)
     {
         long sum = 0;
@@ -81,7 +88,7 @@ public static class SpaceDamage
             if (v <= 0) continue;
             sum += ShellsLeft(b.Shells, by.WeaponHits) * Math.Max(1, v * w.HitMilli[(int)target.Class.Size] / Milli.One * 10 / b.ReloadTicks);
         }
-        return sum;
+        return Dialled(data, sum);
     }
 
     /// <summary>How dangerous a ship is to these: the mean, by cost, of what its best side does to each, its engines counted. rule: m7-space-battle §11.7 (Today)</summary>

@@ -41,8 +41,14 @@ public sealed partial class SpacePane : Control
     /// <summary>One picture further. on: it is to be there, and write says what stands on it now; when it goes, what stood there last goes with it.</summary>
     public void Tell(bool on, float dt, float points, Action<SpacePane> write)
     {
-        On = on; _lit = Mathf.MoveToward(_lit, on ? 1 : 0, dt / Takes); if (on) { _now.Clear(); Spots.Clear(); write(this); if (!Same()) { (_now, _drawn) = (_drawn, _now); QueueRedraw(); } }
+        On = on; _lit = Mathf.MoveToward(_lit, on ? 1 : 0, dt / Takes); if (on) { _now.Clear(); Spots.Clear(); write(this); if (Dark.HasArea()) Dark = UnderWords(); if (!Same()) { (_now, _drawn) = (_drawn, _now); QueueRedraw(); } }
         Visible = _lit > 0; MouseFilter = Holds && on ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore; if (points != _points) { _points = points; QueueRedraw(); } if (Visible) { _words.Put("lit", _lit * Stands); _words.Put("points", points); }
+    }
+    /// <summary>All words in its shade stand on the full of it, wherever its edge was put: over white ice the dots of the edge are as bright as the letters. In steps of 16, or the edge would tremble with every number that changes. What stands far from it (the "?" in the corner) does not pull it there.</summary>
+    Rect2 UnderWords()
+    {
+        Vector2 from = Dark.Position, to = Dark.End; var reach = new Rect2(from - new Vector2(Fades.X, Fades.Y), Dark.Size + new Vector2(Fades.X + Fades.Z, Fades.Y + Fades.W)); foreach (var p in _now) if (p.Is == What.Words && p.At.Intersects(reach)) { from = new(MathF.Min(from.X, MathF.Floor((p.At.Position.X - 6) / 16) * 16), MathF.Min(from.Y, p.At.Position.Y - 6)); to = new(MathF.Max(to.X, MathF.Ceiling((p.At.End.X + 6) / 16) * 16), MathF.Max(to.Y, p.At.End.Y + 6)); }
+        return new(from, to - from);
     }
     bool Same() { if (_now.Count != _drawn.Count) return false; for (int i = 0; i < _now.Count; i++) if (_now[i] != _drawn[i]) return false; return true; }
 
