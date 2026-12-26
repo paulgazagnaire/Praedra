@@ -176,6 +176,26 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         Assert.True(won >= Least, $"{won} of {Battles}");
     }
 
+    // m7-space-battle T291: 48 battles with fair fleets drawn at random, each start with both seats: Normal with its special powers wins at least 26 against itself without them (order 135; the mark is 58 to 70 of 100, it wins 62
+    // of 100, counted over 120 battles with `sim space admirals --pairs drawn`)
+    [Fact, Trait("Category", "Play")]
+    public void ThePowersCount()
+    {
+        const int Battles = 48, Least = 26;
+        var normal = Real.Admirals[(int)AdmiralGrade.Normal]; var bare = normal with { Specials = false, Wings = false, Quiet = false, Listens = false };
+        var won = new bool[Battles];
+        Parallel.For(0, Battles, k => // every battle has its own numbers: the order in which they are fought changes nothing
+        {
+            ulong n = 1 + (ulong)(k / 2); int seat = k % 2;
+            var one = SpaceFleet.Against(SpaceFleet.Parse(k / 2 % 3 == 0 ? "Mandate+Decree II" : k / 2 % 3 == 1 ? "Mandate+Decree II*2" : "Mandate+Decree II*3"), (int)(n % 2), n * 2, Real); var other = SpaceFleet.Against(one, 1 - (int)(n % 2), n * 2 + 1, Real);
+            var (hand, coll) = n % 2 == 0 ? (one, other) : (other, one);
+            var (b, _, _) = Fight(Meet(new[] { "shallows", "ice", "belt", "night" }[k / 2 % 4], hand.Line, coll.Line, n), n, new ComputerAdmiral(0, seat == 0 ? normal : bare, n), new ComputerAdmiral(1, seat == 1 ? normal : bare, n + 1_000_003));
+            won[k] = b.Result!.Winner == seat;
+        });
+        output.WriteLine($"{won.Count(w => w)} of {Battles}");
+        Assert.True(won.Count(w => w) >= Least, $"{won.Count(w => w)} of {Battles}");
+    }
+
     // m7-space-battle T308: when a big enemy's shield is down its bombers go there, and nobody has to tell it
     [Fact]
     public void TheBombersGoWhereAShieldIsDown()

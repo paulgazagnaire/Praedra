@@ -98,10 +98,12 @@ public partial class SpaceCommand
 
     string HoldWords(Rules.ShipView s)
     {
-        if (ShotOut(s)) return "Its beam is shot out."; int on = HoldsBy(s.Id); if (on >= 0 && _view.Ship(on) is { } his) return s.Beam is { Holds: true } ? $"The {his.Class.Name} cannot fly or jump. Click: let it go." : s.Beam is { Power: > 0 } ? $"The beam takes hold of the {his.Class.Name}." : Blocked(s, his, s.Beam?.Why ?? Rules.BeamBlock.None) ?? $"It goes for the {his.Class.Name}.";
+        if (ShotOut(s)) return "Its beam is shot out."; int on = HoldsBy(s.Id); if (on >= 0 && _view.Ship(on) is { } his) return s.Beam is { Holds: true } ? $"The {his.Class.Name} cannot fly or jump.{OutOfReach(s, his)} Click: let it go." : s.Beam is { Power: > 0 } ? $"The beam takes hold of the {his.Class.Name}." : Blocked(s, his, s.Beam?.Why ?? Rules.BeamBlock.None) ?? $"It goes for the {his.Class.Name}.";
         on = HoldTarget(); if (on < 0 || _holds || _view.Ship(on) is not { } foe) return $"Then click the ship that is to stay. It reaches {Km(_view.Data.Params.BeamReachM)} km."; var way = HoldWay(on); if (way?.Why != null) return $"The {foe.Class.Name}: {char.ToLowerInvariant(Why(way.Why)[0])}{Why(way.Why)[1..]}.";
-        return way?.Holds is not { } h ? $"The {foe.Class.Name} cannot fly or jump any more." : h.HeldAt >= 0 ? $"The {foe.Class.Name} cannot fly or jump any more, in {Math.Max(1, (h.HeldAt - _view.Tick + 9) / 10)} s." : Blocked(s, foe, h.Why) ?? $"It goes for the {foe.Class.Name}.";
+        return way?.Holds is not { } h ? $"The {foe.Class.Name} cannot fly or jump any more." : h.HeldAt >= 0 ? $"The {foe.Class.Name} cannot fly or jump any more, in {Math.Max(1, (h.HeldAt - _view.Tick + 9) / 10)} s.{OutOfReach(s, foe)}" : Blocked(s, foe, h.Why) ?? $"It goes for the {foe.Class.Name}.";
     }
+    /// <summary>The beam keeps it where its own guns do not reach the ship that holds it. rule: m7-space-battle §22.3</summary>
+    string OutOfReach(Rules.ShipView s, Rules.ShipView foe) => !foe.Leaving && Rules.SpaceBattle.Arm(s.Class, foe.Class, _view.Data.Params) > 0 ? $" Its guns do not reach the {s.Class.Name} there." : "";
     string Blocked(Rules.ShipView s, Rules.ShipView foe, Rules.BeamBlock why) => why switch { Rules.BeamBlock.Reach => $"The {foe.Class.Name} is {Math.Max(50, MathF.Round((Gap(s, foe) / 1000 - _view.Data.Params.BeamReachM) / 50) * 50):0} m too far.", Rules.BeamBlock.Rock => $"A rock lies between it and the {foe.Class.Name}.", Rules.BeamBlock.Unseen => $"Nobody sees the {foe.Class.Name} now.", Rules.BeamBlock.Shield => "No beam while its own shield is down.", _ => null };
 
     /// <summary>At the pointer, while it says whom the beam is to take.</summary>
