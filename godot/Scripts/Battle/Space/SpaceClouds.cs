@@ -355,11 +355,16 @@ public partial class SpaceClouds : Node3D
         for (int i = 0; i < _clouds.Count; i++) { var b = _clouds[i].Block; if (MathF.Abs(p.X / U - b.At.X) < b.Half.X && MathF.Abs(p.Z / U - b.At.Z) < b.Half.Z) foreach (var (x, z, r) in b.Look.Rounds) if ((p.X - x) * (p.X - x) + (p.Z - z) * (p.Z - z) < r * r) return i; }
         return -1;
     }
-    /// <summary>How deep in a cloud a spot of the ships' plane lies (metres): 0 in the open and at the edge, 1 from 160 m inside.</summary>
-    public float Deep(Vector3 p)
+    /// <summary>How much cloud lies between a spot (metres) and the eye: 0 none, 1 from 160 m deep on. It looks at three heights on the way up, and a cloud is taken for a heap that is round on top.</summary>
+    public float Deep(Vector3 p, Vector3 eye)
     {
-        float deep = 0; for (int i = 0; i < _clouds.Count; i++) { var b = _clouds[i].Block; if (MathF.Abs(p.X / U - b.At.X) < b.Half.X && MathF.Abs(p.Z / U - b.At.Z) < b.Half.Z) foreach (var (x, z, r) in b.Look.Rounds) deep = Math.Max(deep, r - new Vector2(p.X - x, p.Z - z).Length()); }
-        return Math.Min(1, deep / 160);
+        var way = eye - p; if (way.Y <= 1) return 0; way /= way.Y; float deep = 0;
+        foreach (var (b, _, _) in _clouds) for (int k = 0; k < 3; k++)
+        {
+            float up = 0.3f * k, x = p.X + way.X * up * b.Look.High, z = p.Z + way.Z * up * b.Look.High; if (MathF.Abs(x / U - b.At.X) > b.Half.X || MathF.Abs(z / U - b.At.Z) > b.Half.Z) continue; float round = MathF.Sqrt(1 - up * up);
+            foreach (var (rx, rz, r) in b.Look.Rounds) { float near = r * round - deep; if (near > 0 && (x - rx) * (x - rx) + (z - rz) * (z - rz) < near * near) deep = r * round - MathF.Sqrt((x - rx) * (x - rx) + (z - rz) * (z - rz)); } if (deep > 160) return 1;
+        }
+        return deep / 160;
     }
     public CloudLook Look(int cloud) => _clouds[cloud].Block.Look;
 
