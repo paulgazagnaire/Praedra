@@ -92,20 +92,28 @@ void fragment() {
 	// what still glows: thin lines between two layers, deep down, broken here and there
 	vec3 hot = vec3(0.0); if (top < 0.5) { float seam = step(0.60, h1(vec2(id, 23.0))) * smoothstep(0.10, 0.42, deep) * smoothstep(0.44, 0.62, texture(steel, vec2(UV.x * 0.05, id * 0.37)).r) * (0.45 + 0.55 * cut), at = abs(f - 0.06) * 0.46, wide = max(0.028, px * 0.7);
 	hot = ember * (seam * (exp(-at * at / (wide * wide)) * clamp(0.040 / px, 0.25, 1.0) * 2.4 + exp(-at * 9.0) * 0.16) + 0.05 * smoothstep(0.75, 1.0, deep) * (0.25 + 1.3 * smoothstep(0.35, 0.70, B.r))) * glows; }
-	float far_off = clamp(0.03 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42); v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0;
+	v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0;
+#ifdef DEEP
+	float gone = mix(deep_least, 1.0, smoothstep(deep_from, deep_gone, -v_world.y)); gone = mix(gone, 1.0, 0.92 * (1.0 - top) * smoothstep(0.10, 0.80, deep)); // the haze stands in front of its lower half
+	vec3 ink = deep_ink;
+	if (deep_world.w > 0.0) { vec3 d = normalize(v_world - CAMERA_POSITION_WORLD / UNIT), to = deep_world.xyz - CAMERA_POSITION_WORLD / UNIT; float past = length(to - d * dot(to, d)) - deep_world.w; ink *= mix(0.16, 1.0, exp(-max(past, 0.0) * 0.016)); }
+	v_albedo *= 0.55;
+#endif
+#if defined(BEHIND) && defined(DEEP) // in the small picture (SpaceBehind) no lamp shines: the sun is worked out here, and the gas comes when that picture is laid under the ships
+	ALBEDO = vec3(0.0); EMISSION = mix(v_albedo * (sun_colour * sun_strength * max(dot(wn, sun_dir), 0.0) * v_shade * v_day + v_sky) + hot, ink, gone);
+#else
+	float far_off = clamp(0.03 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42);
 	if (v_world.y < gas_y + 9.0 || far_off > 0.031) {
 		vec3 dark, lit; float cover;
 		gas_behind(FRAGCOORD.xy, dot_size, dark, lit, cover); v_gas_dark = dark; v_gas_lit = lit; // the very gas that lies in front of this spot
 #ifdef DEEP
-		float gone = mix(deep_least, 1.0, smoothstep(deep_from, deep_gone, -v_world.y)); gone = mix(gone, 1.0, 0.92 * (1.0 - top) * smoothstep(0.10, 0.80, deep)); // the haze stands in front of its lower half
-		vec3 ink = deep_ink;
-		if (deep_world.w > 0.0) { vec3 d = normalize(v_world - CAMERA_POSITION_WORLD / UNIT), to = deep_world.xyz - CAMERA_POSITION_WORLD / UNIT; float past = length(to - d * dot(to, d)) - deep_world.w; ink *= mix(0.16, 1.0, exp(-max(past, 0.0) * 0.016)); }
-		v_albedo *= 0.55; v_gas_dark = mix(ink, dark, cover); v_gas_lit = mix(ink, lit, cover); v_sunk = gone + (1.0 - gone) * cover;
+		v_gas_dark = mix(ink, dark, cover); v_gas_lit = mix(ink, lit, cover); v_sunk = gone + (1.0 - gone) * cover;
 #else
 		v_sunk = max(1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * sink), far_off) * cover;
 #endif
 	}
 	ALBEDO = vec3(1.0); EMISSION = given(hot * (1.0 - v_sunk));
+#endif
 }
 
 void light() {

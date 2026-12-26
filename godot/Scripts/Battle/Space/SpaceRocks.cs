@@ -66,6 +66,9 @@ public static class SpaceRocks
     /// <summary>How far a rock of radius 1 really reaches to the side, turned as it lies.</summary>
     public static float Wide(Rock r) { var b = Basis.FromEuler(r.Turn, EulerOrder.Xyz); return ((Vector3[])Mesh(r).SurfaceGetArrays(0)[(int)Godot.Mesh.ArrayType.Vertex]).Max(v => { var p = b * v; return MathF.Sqrt(p.X * p.X + p.Z * p.Z); }); }
 
+    /// <summary>And how high over its middle.</summary>
+    public static float Tall(Rock r) { var b = Basis.FromEuler(r.Turn, EulerOrder.Xyz); return ((Vector3[])Mesh(r).SurfaceGetArrays(0)[(int)Godot.Mesh.ArrayType.Vertex]).Max(v => (b * v).Y); }
+
     /// <summary>Where a rock cuts the height at which the ships fly (or another one, metres): its reach from its middle in metres, all round in equal steps, starting to the right and going on away from the camera.
     /// 0: it does not reach that height there.</summary>
     public static float[] Outline(Rock r, int points = 32, float height = 0)

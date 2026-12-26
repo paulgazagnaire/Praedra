@@ -66,6 +66,8 @@ public sealed record SpaceParams
         : Math.Min(PassM * 1000L, HullGapM < 0 ? ClearMm(a, b) : (a.WidthMm + b.WidthMm) / 2 + HullGapM * 1000L);
     /// <summary>Room to a rock beyond half the ship's length. DEFAULT. rule: m7-space-battle §6.2</summary>
     public int RockMarginM { get; init; } = 50;
+    /// <summary>A big ship passes over a stone that is shorter than so many hundredths of its own length, as it passes a friend; it does not lie down over it. 0 = round every rock. rule: m7-space-battle §6.2</summary>
+    public int OverStonePercent { get; init; } = 20;
 
     /// <summary>The work on plans in one tick, in ticks flown ahead, the ships of one side together; the rest of a search goes on in the next tick. Admiral (33). rule: m7-space-battle §7.4</summary>
     public int PlanStepsPerTick { get; init; } = 6000;
@@ -132,7 +134,9 @@ public sealed record SpaceParams
     public int RaidBackPercent { get; init; } = 33;
     /// <summary>The raid is given up when a big ship of it is below this percent of its hull and fewer than three engines are dead. rule: m7-space-battle §19.7</summary>
     public int RaidGiveUpPercent { get; init; } = 37;
-    public int RaidEscortPercent { get; init; } = 25;
+    public int RaidEscortPercent { get; init; } = 15;
+    /// <summary>The big raider leaves last: when a raid is given up it stays at its target until its small ships are away, or until it has less than this percent of its hull; above 100 = it runs with the others. rule: m7-space-battle §19.7 (e)</summary>
+    public int RaidHoldPercent { get; init; } = 30;
     /// <summary>A small ship without a shield goes home alone below this percent of its hull. rule: m7-space-battle §19.7</summary>
     public int RaidLoneHullPercent { get; init; } = 60;
     /// <summary>A ship that has found no way under way for so long may turn on the spot, or lie still and let another pass. rule: m7-space-battle §10.6</summary>
@@ -174,8 +178,12 @@ public sealed record SpaceParams
     /// <summary>A miss passes this far off the bow or the stern. Brief (G8). rule: m7-space-battle §12.3</summary>
     public int MissMinM { get; init; } = 50;
     public int MissMaxM { get; init; } = 150;
-    /// <summary>All damage, after deflection. Review. rule: m7-space-battle §12.6</summary>
+    /// <summary>All damage of guns, after deflection. Admiral, order 149: time to think. 0 = nothing hurts anybody (tests). rule: m7-space-battle §12.6</summary>
     public int DamagePercent { get; init; } = 60;
+    /// <summary>The same for torpedoes: guns make a battle short, not a squadron that strikes once. rule: m7-space-battle §12.6</summary>
+    public int TorpedoPercent { get; init; } = 100;
+    /// <summary>And for the guns of a squadron at another one: a dogfight is over in half a minute. rule: m7-space-battle §12.6, §14.8</summary>
+    public int DogfightPercent { get; init; } = 100;
     /// <summary>How much of a ship's lost hull its guns feel: 100 = half the hull, half the damage (Today); 0 = only broken guns fall silent. Admiral (36). rule: m7-space-battle §12.3</summary>
     public int HullWeakensFirePercent { get; init; } = 100;
     /// <summary>Shields come back when nothing has hit the ship for this long. Today, Review. rule: m7-space-battle §12.7</summary>
@@ -194,7 +202,7 @@ public sealed record SpaceParams
     /// <summary>So long its jump drive counts down before it is gone. Brief. rule: m7-space-battle §19.2</summary>
     public int JumpTicks { get; init; } = 150;
     /// <summary>In the battle after a chase no hunted ship can jump for so long from the start: its drives are still hot. Admiral (board, 23:38). rule: m7-pursuit §C4</summary>
-    public int HotDriveTicks { get; init; } = 1200;
+    public int HotDriveTicks { get; init; } = 1500;
     /// <summary>In a battle of the campaign nobody can jump for so long from the start, on either side, whoever leads it: a jump drive has to charge first, and that is when the other side can reach them. DEFAULT (Admiral 2026-12-26: "runs in the battle, with its jump drives still to be charged"). rule: m7-campaign-battles §Who runs</summary>
     public int ChargeTicks { get; init; } = 1200;
     /// <summary>A hunted side that a computer leads runs in two parties: the places where they come to the edge lie so far apart, when the field has such places. 0 = all by the nearest edge. rule: m7-pursuit §C4b</summary>

@@ -92,7 +92,7 @@ public partial class SpaceDoorCheck : Node
         foreach (bool b in Clicks("lead 0", "comes 0", "enemy 1")) yield return b;
     }
     /// <summary>A click on a button of the card after the battle, by its name there.</summary>
-    IEnumerable<bool> Card(string name) { var at = Battle?.Ended == true ? Battle.Card.At(name) : null; /* it is made when the battle ends and shown some seconds later */ Check($"\"{name}\" is on the card", at != null); if (at != null) Press(at.Value); _until = 0.4; yield return true; }
+    IEnumerable<bool> Card(string name) { /* it is made when the battle ends and shown some seconds later, and its buttons have a place only when it has been drawn once */ foreach (bool b in Until(() => Battle?.Ended == true && Battle.Card.At(name) != null, 10)) yield return b; var at = Battle?.Ended == true ? Battle.Card.At(name) : null; Check($"\"{name}\" is on the card", at != null); if (at != null) Press(at.Value); _until = 0.4; yield return true; }
     /// <summary>The first fight of the list, started with the big button.</summary>
     IEnumerable<bool> First() { foreach (bool b in On(Page.Names.First(n => n.StartsWith("fight ")))) yield return b; foreach (bool b in On("start")) yield return b; }
     SpaceCommand Battle => Find<SpaceCommand>(_ => true);
