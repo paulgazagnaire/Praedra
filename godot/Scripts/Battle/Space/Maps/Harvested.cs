@@ -14,7 +14,7 @@ public sealed class Harvested : SpaceMap
     public override Color ChartGas => new("#8c8040"); public override Color ChartSolid => new("#b5a880");
 
     /// <summary>Low, through sulphur dust.</summary>
-    public override SunLook Sun { get; } = new() { From = 62, Up = 20, Colour = new(1.0f, 0.90f, 0.62f), Strength = 1.25f, Above = new(0.062f, 0.060f, 0.056f), Below = new(0.085f, 0.064f, 0.030f) };
+    public override SunLook Sun { get; } = new() { From = 62, Up = 20, Colour = new(1.0f, 0.90f, 0.62f), Strength = 2.5f, Above = new(0.062f, 0.060f, 0.056f), Below = new(0.085f, 0.064f, 0.030f) };
     public override GasLook Gas { get; } = new() { Deep = new(0.0044f, 0.0038f, 0.0030f), Middle = new(0.0220f, 0.0180f, 0.0090f), Bright = new(0.160f, 0.128f, 0.042f), Amount = 0.35f, Open = 0.92f, Banks = 0.75f, Shore = 0.18f, Seed = 47, Veils = 0 };
 
     static readonly Vector3 World = new(-5000, -62000, -3000); const float Radius = 46000; static readonly Vector2 Across = new Vector2(0.86f, -0.51f).Normalized(); // on the world's map: from one cut to the next
@@ -30,7 +30,7 @@ public sealed class Harvested : SpaceMap
         var (far, seen) = SpaceSky.Plain(new Vector3(0.020f, 0.016f, 0.0075f), new Vector3(0.014f, 0.009f, 0.007f), 53, 0.8f); sky.Far = far; sky.StarsSeen = seen; sky.Stars = new StarsLook { Many = 7000, Bright = 0.7f };
     }
 
-    static readonly BuiltLook Ruin = new() { Mix = 1, RustB = new(0.10f, 0.070f, 0.045f), Dust = new(0.17f, 0.15f, 0.115f), Dusty = 0.7f, Fill = 0.1f, Sun = 4.4f, Rooms = 0.9f }; static readonly Func<ShaderMaterial> Walls = Ruin.Material, Ground = SpaceBuilt.Crust;
+    static readonly BuiltLook Ruin = new() { Mix = 1, RustB = new(0.10f, 0.070f, 0.045f), Dust = new(0.17f, 0.15f, 0.115f), Dusty = 0.7f, Fill = 0.1f, Sun = 1.8f, Rooms = 0.9f }; static readonly Func<ShaderMaterial> Walls = Ruin.Material, Ground = () => { var m = SpaceBuilt.Crust(); m.Put("sun_strength", 2.0f); return m; }; // the sun is strong for the ships; what is dead takes less of it, so that they stand out before it
 
     /// <summary>The plates. The town lay across the first one: it broke in the middle of its streets, and its other half is the same plate turned round.</summary>
     static readonly SpacePlate[] Plates =
@@ -77,18 +77,18 @@ public sealed class Harvested : SpaceMap
     ImageTexture _land;
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var world = SpaceWorld.Under(root, seen, "Maps/harvested_world", World, Radius, SpaceWorld.Way(Sun.From, 24)); world.Put("across", Across); world.Put("cuts", Cuts); world.Put("cut_n", Cuts.Length); world.Put("land", _land ??= SpaceWorld.Drained(1536, 5, 0.42f, new Vector2(MathF.Sin(Mathf.DegToRad(Sun.From)), -MathF.Cos(Mathf.DegToRad(Sun.From)))));
+        var world = SpaceWorld.Under(root, seen, "Maps/harvested_world", World, Radius, SpaceWorld.Way(Sun.From, 24)); world.Put("across", Across); world.Put("cuts", Cuts); world.Put("cut_n", Cuts.Length); world.Put("field", seen.Wide ? 9 * WidePlaces : 9); world.Put("land", _land ??= SpaceWorld.Drained(1536, 5, 0.42f, new Vector2(MathF.Sin(Mathf.DegToRad(Sun.From)), -MathF.Cos(Mathf.DegToRad(Sun.From)))));
         // the machine, still at work at the end of its cut, far below
         var way = new Vector2(-Across.Y, Across.X); var at = Across * Works.X + way * Works.Y; world.Put("machine", Works); float heading = Mathf.RadToDeg(MathF.Atan2(-way.X, way.Y)); var stands = new Transform3D(seen.Sky, Vector3.Zero) * SpaceWorld.On(World, Radius, at, 350, heading); stands.Basis = stands.Basis.Scaled(Vector3.One * 4.6f);
         SpaceBuilt.Below(root, seen, Machine.Value, Ruin.Material(), new Vector3(0.090f, 0.070f, 0.022f), 0.62f, 40000, 90000, stands); SpaceGlow.Lamps(root, seen, SpaceGlow.In(Machine.Value, stands), 0.8f);
         SpaceGlow.Cones(root, seen, Enumerable.Range(0, 5).Select(i => new SpaceCone(stands * new Vector3((i - 2) * 96, 16, -160), stands.Basis * new Vector3((i - 2) * 0.12f, -0.75f, -1), 2400, 440, new Vector3(0.40f, 0.34f, 0.20f))));
-        root.AddChild(new SpaceShafts(seen, new Vector3(0.170f, 0.132f, 0.034f), 0.07f, 130, 1f, 1700, 0.10f));
+        root.AddChild(new SpaceShafts(seen, new Vector3(0.170f, 0.132f, 0.034f), 0.036f, 130, 1f, 1700, 0.10f));
         SpaceBuilt.Motes(root, seen, 6500, 6, new Vector3(0.27f, 0.235f, 0.15f), new Vector3(3, 26, 2), (-1300, 420), (2, 11), new Vector3(1.6f, 0.16f, 0.06f), 0.05f); // the ash falls upwards
-        var f = Coarse.Value; var haze = new Vector3(0.050f, 0.040f, 0.017f); float P = seen.Wide ? WidePlaces : 1; var mid = seen.Sky * World / SpaceLook.Unit; var under = new Vector4(mid.X, mid.Y, mid.Z, Radius / SpaceLook.Unit);
+        var f = Coarse.Value; var haze = new Vector3(0.036f, 0.028f, 0.011f); float P = seen.Wide ? WidePlaces : 1; var mid = seen.Sky * World / SpaceLook.Unit; var under = new Vector4(mid.X, mid.Y, mid.Z, Radius / SpaceLook.Unit);
         var low = new Node3D(); root.AddChild(low); // ground, not things: all of it is worked out in the small picture behind the battle, one pixel for every dot (SpaceBehind)
-        for (int i = 0; i < 2; i++) SpaceBuilt.Below(low, seen, Strip.Value[i], Ground(), haze, 0.36f, 3000, 70000, [.. Peeled().Where(q => q.Which == i).Select(q => new Transform3D(seen.Sky, Vector3.Zero) * q.At)]).Put("deep_world", under);
+        for (int i = 0; i < 2; i++) SpaceBuilt.Below(low, seen, Strip.Value[i], Ground(), haze, 0.62f, 3000, 70000, [.. Peeled().Where(q => q.Which == i).Select(q => new Transform3D(seen.Sky, Vector3.Zero) * q.At)]).Put("deep_world", under);
         foreach (var (w, e, n, deep, size, h, roll) in new[] { (3, -7200f, 4600f, 2600f, 1.5f, 50f, 20f), (0, 7000f, -5600f, 2200f, 1.4f, 230f, -26f), (1, 6200f, 5200f, 3400f, 1.9f, 320f, 34f), (4, -4700f, -4800f, 1700f, 1.4f, 110f, 14f), (4, 900f, -5200f, 2400f, 1.8f, 200f, 30f), (2, 3000f, 3900f, 1900f, 1.3f, 15f, -34f), (2, -9000f, -1500f, 4200f, 2.0f, 5f, 38f) })
-            SpaceBuilt.Below(low, seen, f[w], Ground(), haze, 0.5f, 500, 6500, SpaceBuilt.Under(e * P, n * P, deep, size, h, roll)).Put("deep_world", under);
+            SpaceBuilt.Below(low, seen, f[w], Ground(), haze, 0.75f, 500, 6500, SpaceBuilt.Under(e * P, n * P, deep, size, h, roll)).Put("deep_world", under);
         seen.Behind(low);
     }
 
