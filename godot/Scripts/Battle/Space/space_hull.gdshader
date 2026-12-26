@@ -19,7 +19,7 @@ uniform float engine_reach = 18.0;
 uniform float graze = 0.6;                // how much of the sun plates keep that it only grazes: little on the Mandate's stepped roof
 uniform float lamp_part = 1.0;            // how much of the light of fire nearby this side's hulls take
 uniform float engines_on = 1.0;
-uniform vec3 fog_colour = vec3(0.02, 0.05, 0.043);
+uniform vec3 fog_colour = vec3(0.02, 0.05, 0.043); // SpaceScene.Suit sets it for the place
 uniform float fog_far = 0.0018;         // per unit of distance beyond fog_from
 uniform float fog_from = 160.0;
 // the hull's own relief (SpaceRelief): how high it is, how much sky a spot sees, and how high it rises in 24 directions around
