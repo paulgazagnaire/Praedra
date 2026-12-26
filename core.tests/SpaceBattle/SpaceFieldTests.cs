@@ -83,7 +83,7 @@ public class SpaceFieldTests
             Assert.Equal(JumpHold.Field, b.View(null).Ship(0)!.JumpHeld);
             if (k == 600) Assert.True(s.Motion.Xmm < 0, $"it went to where the guns are, {s.Motion.Xmm / 1000} m");
         }
-        Assert.InRange(flown / Runs, Flight.TopSpeed(s.Class, 0) / 3, Flight.TopSpeed(s.Class, 0)); // the Edict 47 of 100, the others more than half: a long one is never up to speed before it has to bend
+        Assert.InRange(flown / Runs, Flight.TopSpeed(s.Class, 0) / 3, Flight.TopSpeed(s.Class, 0)); // the Edict 56 of 100, the others over 90: a long one is never up to speed before it has to bend
         b.Submit(SpaceOrder.Field(1, FieldSwitch.Off));
         int at = b.Tick;
         while (!s.Gone) { b.Step(); Assert.True(b.Tick < at + 300, $"it is still there at {b.Tick}"); }
