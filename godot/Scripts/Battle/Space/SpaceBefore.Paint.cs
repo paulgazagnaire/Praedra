@@ -167,7 +167,14 @@ public partial class SpaceBefore
 
     void Enemy(float y)
     {
-        float left = Size.X - Edge - RightWide; int mine = _now.Mine.Worth(_data), theirs = _now.Theirs.Worth(_data); Push("fair", "Another fair enemy", new Rect2(left, y, 156, 30), false, Fair); if (mine == 0 || theirs == 0) return; var (words, warn) = Odds(mine, theirs); if (_now.Watch) (words, warn) = (!words.Contains("stronger") && !words.Contains("strong") ? words : $"The {((theirs > mine) == (_now.Side == 0) ? "Collective" : "Hand")} is stronger.", false); Put(words, Math.Min(left + 170, left + RightWide - Wide(words)), y + 5, warn ? Ui.Warn : Look.Muted);
+        float left = Size.X - Edge - RightWide; int mine = _now.Mine.Worth(_data), theirs = _now.Theirs.Worth(_data); Push("fair", "Another fair enemy", new Rect2(left, y, 156, 30), false, Fair); if (mine == 0 || theirs == 0) return; var (words, warn) = Odds(mine, theirs); if (_now.Watch) (words, warn) = (!words.Contains("stronger") && !words.Contains("strong") ? words : $"The {((theirs > mine) == (_now.Side == 0) ? "Collective" : "Hand")} is stronger.", false); if (Bites(_now) is { } none) (words, warn) = none; Put(words, Math.Min(left + 170, left + RightWide - Wide(words)), y + 5, warn ? Ui.Warn : Look.Muted);
+    }
+    (SpaceChoice Of, (string, bool)? Says) _bites;
+    /// <summary>Somebody here has nothing that breaks a shield: then it is no question of who is stronger (QA-215). Null: everybody can hurt somebody. Worked out once for each choice.</summary>
+    internal (string Words, bool Warn)? Bites(SpaceChoice now)
+    {
+        if (ReferenceEquals(_bites.Of, now)) return _bites.Says; var (mine, theirs) = now.Helpless(SpaceRecords.Design, _data); string Side(int side) => side == 0 ? "The Hand" : "The Collective";
+        _bites = (now, !mine && !theirs ? null : mine && theirs ? ("Nobody can break a shield.", true) : now.Watch ? ($"{Side(mine ? now.Side : 1 - now.Side)} is helpless.", false) : mine ? ("You cannot break a shield.", true) : ("They cannot break a shield.", false)); return _bites.Says;
     }
     /// <summary>What the difference means, in words: within a tenth it is even.</summary>
     public static (string Words, bool Warn) Odds(int mine, int theirs)

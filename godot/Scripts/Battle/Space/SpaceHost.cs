@@ -24,7 +24,9 @@ public sealed class SpaceHost : IDisposable
     readonly ConcurrentQueue<Tock> _tocks = new(); readonly ConcurrentQueue<SpaceOrder> _orders = new(); readonly ConcurrentQueue<Way> _taken = new();
     (int N, SpaceOrder[] Orders, int[] Now, int[] Wing, int On)? _ask; Answer _answer; bool _stop, _paused = true; double _due; float _speed = 1;
     /// <summary>What went wrong on the battle's thread; the screen has to say so.</summary>
-    public Exception Broken => Volatile.Read(ref _broken); Exception _broken;
+    public Exception Broken => Rerun?.Broken ?? Volatile.Read(ref _broken); Exception _broken;
+    /// <summary>Not fought here but shown again out of its record: every tick comes from there. rule: 69-the-big-night board, order 133</summary>
+    public SpaceRerun Rerun { get; init; }
     const int Sweep = 5; // ticks: used memory is cleared away in small pieces twice a second (1 to 3 ms each). Left to itself the computer does it every 8 seconds, and every picture waits up to a tenth of a second for it
     /// <summary>A computer that leads the player's ships too, for the checks: null as long as the player leads them.</summary>
     public ISpaceCommander Mine { get => Volatile.Read(ref _mine); set => Volatile.Write(ref _mine, value); } ISpaceCommander _mine;
@@ -45,7 +47,7 @@ public sealed class SpaceHost : IDisposable
     public void Keep(string file) => SpaceRecords.Write(_b, Chase, file);
     void Keep() { if (Keeps != null && _b.Tick > 0) SpaceRecords.Write(_b, Chase, Keeps); }
     /// <summary>The battle itself, once it is over: nobody steps it any more, so the account of it may be read here. Null before.</summary>
-    public SpaceBattle Ended => _b.Result != null ? _b : null;
+    public SpaceBattle Ended => Rerun != null ? Rerun.Fought : _b.Result != null ? _b : null;
 
     /// <summary>all: the picture shows what both sides know, for somebody who only watches. byHand: no thread; whoever films calls <see cref="Work"/> himself, so that a film is the same every time.</summary>
     /// <remarks>past: the battle has begun already. It fights it again up to where it was left and calls back after every tick; all of them come to the screen first. battle is then the same one before its first tick.</remarks>
@@ -73,7 +75,7 @@ public sealed class SpaceHost : IDisposable
     public void Put(Praedra.Core.SpaceBattle.SpaceScene scene) => Hand(() => { _next = scene; Monitor.Pulse(_wake); });
     void Wake() => Hand(() => Monitor.Pulse(_wake));
 
-    public bool Next(out Tock tock) => _tocks.TryDequeue(out tock);
+    public bool Next(out Tock tock) => Rerun != null ? Rerun.Next(Ran, _speed, out tock) : _tocks.TryDequeue(out tock);
     public bool Taken(out Way way) => _taken.TryDequeue(out way);
     public Answer Told => Volatile.Read(ref _answer);
 
@@ -159,5 +161,5 @@ public sealed class SpaceHost : IDisposable
     /// <summary>The thread ends after the piece of work it is on. If that takes longer than two seconds it goes on alone for a moment; it touches nothing but its own battle.</summary>
     /// <summary>Nobody steps it any more: the battle as it stands now, for whoever goes on with it.</summary>
     public SpaceBattle Stop() { lock (_wake) { _stop = true; Monitor.Pulse(_wake); } _thread?.Join(); return _b; }
-    public void Dispose() { lock (_wake) { _stop = true; Monitor.Pulse(_wake); } _thread?.Join(2000); }
+    public void Dispose() { Rerun?.Dispose(); lock (_wake) { _stop = true; Monitor.Pulse(_wake); } _thread?.Join(2000); }
 }
