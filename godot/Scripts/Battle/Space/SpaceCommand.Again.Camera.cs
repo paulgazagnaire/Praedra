@@ -33,10 +33,12 @@ public partial class SpaceCommand
     void Tells(Scene1 was, float turn, int ship) { if (Filmed == null) return; if (was.What == "breaks") _told1.Add(was.Ship); _side1[ship] = turn; _looked1 = ship; }
     int _looked1 = -1; // the ship it has looked at last
 
-    /// <summary>What speaks against looking from there, beside what every camera of a battle weighs: the same view again, and a great ship that the edge of the picture cuts in two.</summary>
+    /// <summary>So near two ships have to be to come into one picture. In a film nobody has to keep the overview: two that fire at each other from far off would be two sparks with nothing between them.</summary>
+    float InOne(int ship) => Filmed == null ? 6000 : Math.Max(3000, _log.Ships[ship].Length * 2.5f);
+    /// <summary>What speaks against looking from there, beside what every camera of a battle weighs: half a turn round, the same view again, and a great ship that the edge of the picture cuts in two.</summary>
     float Again1(Scene1 what, float turn, Lens lens, Vector3 look, float across, Vector2 size)
     {
-        if (Filmed == null) return 0; float cost = 0; bool nearer = what.With < 0 && _looked1 == what.Ship; /* it only goes nearer to the ship it shows already */ if (nearer) { } else if (_side1.TryGetValue(what.Ship, out float side) && Math.Abs(Mathf.Wrap(turn - side, -180, 180)) < SameSide) cost += 0.8f; else if (_films && Math.Abs(Mathf.Wrap(turn - _eye.Turn, -180, 180)) < HardlyMoves && look.DistanceTo(_eye.Look) < across * 0.5f) cost += 0.5f;
+        if (Filmed == null) return 0; float cost = _films ? Math.Max(0, Math.Abs(Mathf.Wrap(turn - _eye.Turn, -180, 180)) - 90) / 180 : 0; bool nearer = what.With < 0 && _looked1 == what.Ship; /* it only goes nearer to the ship it shows already */ if (nearer) { } else if (_side1.TryGetValue(what.Ship, out float side) && Math.Abs(Mathf.Wrap(turn - side, -180, 180)) < SameSide) cost += 0.6f; else if (_films && Math.Abs(Mathf.Wrap(turn - _eye.Turn, -180, 180)) < HardlyMoves && look.DistanceTo(_eye.Look) < across * 0.5f) cost += 0.5f;
         foreach (var s in _view.Ships)
         {
             if (s.Id == what.Ship || s.Id == what.With || !Great(s.Id)) continue; float r = _s.Ships[s.Id].Long * 0.5f / across * size.X; var p = lens.See(look, Unit1(s.Id)); bool some = p.X > -r && p.X < size.X + r && p.Y > -r && p.Y < size.Y + r, all = p.X > r && p.X < size.X - r && p.Y > r * 0.6f && p.Y < size.Y - r * 0.6f;
