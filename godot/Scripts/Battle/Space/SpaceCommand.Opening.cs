@@ -59,7 +59,7 @@ public partial class SpaceCommand
         void Stop() { _open = -1; _opened = _real; foreach (var m in _comes) _s.Ships[m.Id].Stands = null; }
     }
     /// <summary>One line of news for each place.</summary>
-    void Say() { var of = _places[_saidPlaces++].Of; Put(of[0].Id, $"{Capital(Counted(of.Select(m => m.Class.Name), true))} {(of.Length == 1 ? "has" : "have")} come out of the Deep.", false); }
+    void Say() { var of = _places[_saidPlaces++].Of; Put(of[0].Id, $"{Capital(Counted(of.Select(m => m.Class.Name), true))} {(of.All(InDock) ? of.Length == 1 ? "lies in the docks." : "lie in the docks." : of.Length == 1 ? "has come out of the Deep." : "have come out of the Deep.")}", false); }
     void Homewards(float takes) { _homewards = true; _leaves = _open + takes - Home; _home ??= Opened(); _eye.Go(look: _home.Value.Look, across: _home.Value.Across, takes: takes); }
 
     Key _skippedBy; readonly List<InputEventKey> _early = new(); /// <summary>It flies to its last view.</summary>

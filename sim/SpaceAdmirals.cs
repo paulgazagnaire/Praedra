@@ -288,11 +288,12 @@ internal static partial class SpaceCmd
     /// <summary>
     /// `sim space admirals --fights all`: the fights of the game, each from many starts, with the player's side led by several players: nobody, the nearest enemy, a sensible one. Their marks:
     /// at most 25, 30 to 55 and 60 to 85 won of 100; half of the battles over in 2 to 4 minutes, none longer than 10. rule: m7-space-battle §31.2
+    /// For the simple leader it prints what belongs into the columns counted, counted_on and counted_for of space-fights.csv. rule: m7-space-battle §31.11
     /// </summary>
     private static void OfferedFights(SpaceData data, string dir, string which, string[] players, string enemy, int battles, ulong seed, int threads, string? trace)
     {
         string design = Path.Combine(dir, "design");
-        var fights = SpaceFight.All(design).Where(f => !f.Fleets.IsEmpty && (which == "all" || which.Split(',').Contains(f.Id))).ToArray();
+        var fights = SpaceFight.All(design).Where(f => which == "all" ? !f.Fleets.IsEmpty || players.Contains("simple") : which.Split(',').Contains(f.Id)).ToArray();
         if (trace != null) { var g = fights[0]; ISpaceCommander? me = Lead(players[0], g.Side, seed, data), they = Lead(enemy, 1 - g.Side, seed + 1_000_003, data); BoutOf(g.Scene(design, data, seed), data, seed, g.Side == 0 ? me : they, g.Side == 0 ? they : me, trace); return; }
         var all = new Bout[fights.Length * players.Length][];
         for (int i = 0; i < all.Length; i++) all[i] = new Bout[battles];
@@ -300,19 +301,21 @@ internal static partial class SpaceCmd
         {
             int i = range.Item1 % all.Length, k = range.Item1 / all.Length;
             var f = fights[i / players.Length]; ulong n = seed + (ulong)k;
-            ISpaceCommander? player = Lead(players[i % players.Length], f.Side, n, data), foe = Lead(enemy, 1 - f.Side, n + 1_000_003, data);
-            all[i][k] = BoutOf(f.Scene(design, data, n) with { Person = player is OnceHead or ClickHead ? f.Side : -1 }, data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player, null, $"{f.Id},{players[i % players.Length]}");
+            ISpaceCommander? player = Lead(players[i % players.Length], f.Side, n, data), foe = Lead(enemy, 1 - f.Side, n + 1_000_003, data); var scene = f.Scene(design, data, n);
+            if (f.Fleets.IsEmpty) foe = SpaceFight.Enemy(scene, 1 - f.Side, AdmiralGrade.Normal, n + 1_000_003); // a scene has an enemy of its own
+            all[i][k] = BoutOf(scene with { Person = player is OnceHead or ClickHead ? f.Side : -1 }, data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player, null, $"{f.Id},{players[i % players.Length]}");
             var one = all[i][k];
             Console.Error.WriteLine($"{f.Id} {players[i % players.Length]} {k} {(one.Winner == f.Side ? "won" : "lost")} {one.Why} {one.Ticks / 10} s, lost {one.CostLost[f.Side]} v {one.CostLost[1 - f.Side]}; {one.Plans[1 - f.Side]}; squadrons {one.WingsLost[f.Side]} of {one.Wings[f.Side]} v {one.WingsLost[1 - f.Side]} of {one.Wings[1 - f.Side]}; ghosts {string.Join(" ", one.Ghosts)}; ships {one.ShipsLost[f.Side]} v {one.ShipsLost[1 - f.Side]}; big ones lost {string.Join(' ', one.Ships.Where(q => q.Gone >= 0 && !data[q.Class].Small).Select(q => $"{q.Class.Replace(' ', '_')}:{q.Gone}"))}; first shots {one.FirstShots[f.Side]}{one.Task}");
         });
         for (int i = 0; i < all.Length; i++)
         {
             var f = fights[i / players.Length]; var b = all[i]; var t = b.Select(x => x.Ticks).Order().ToList();
-            if (i % players.Length == 0) Console.WriteLine($"{f.Id} ({f.Ground}, {(f.Side == 0 ? "Hand" : "Collective")}, worth {f.Fleets[f.Side].Worth(data)} v {f.Fleets[1 - f.Side].Worth(data)})");
+            if (i % players.Length == 0) Console.WriteLine($"{f.Id} ({f.Ground}, {(f.Side == 0 ? "Hand" : "Collective")}{(f.Fleets.IsEmpty ? "" : $", worth {f.Fleets[f.Side].Worth(data)} v {f.Fleets[1 - f.Side].Worth(data)}")})");
             Console.WriteLine($"   big ships that leave: enemy {LeaversOf(b, 1 - f.Side)} | own {LeaversOf(b, f.Side)}");
             Console.WriteLine($"   {players[i % players.Length],-8} wins {b.Count(x => x.Winner == f.Side) * 100 / battles,3}%, lost {b.Average(x => x.CostLost[f.Side]):F0} v {b.Average(x => x.CostLost[1 - f.Side]):F0}, {t[0] / 10}/{t[t.Count / 2] / 10}/{t[^1] / 10} s, "
                 + $"{string.Join(" ", b.GroupBy(x => x.Why).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}; stands over 25 s {b.Count(x => x.LongestStand > StandTicks)}; enemy {string.Join(" ", b.SelectMany(x => x.Plans[1 - f.Side].Split('>')).Where(p => p != "").GroupBy(p => p).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}; refused {b.Sum(x => x.Refused[f.Side])}/{b.Sum(x => x.Refused[1 - f.Side])}; "
                 + $"after one it does not see {b.Sum(x => x.Ghosts[f.Side * 2])}/{b.Sum(x => x.Ghosts[2 - f.Side * 2])} s in {b.Count(x => x.Ghosts[0] + x.Ghosts[2] > 0)}, after a small one {b.Sum(x => x.Ghosts[f.Side * 2 + 1])}/{b.Sum(x => x.Ghosts[3 - f.Side * 2])} s");
+            if (players[i % players.Length] == "simple" && enemy == "normal") Console.WriteLine($"   space-fights.csv, counted: {f.Id} {b.Count(x => x.Winner == f.Side) * 100 / battles},{DateTime.Today:yyyy-MM-dd},{f.Print}");
         }
     }
 

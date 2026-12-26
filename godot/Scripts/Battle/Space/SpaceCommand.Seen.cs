@@ -64,7 +64,7 @@ public partial class SpaceCommand
     void EdgeOf()
     {
         var stood = _edge.ToArray(); _edge.Clear(); if (Over || _page != null || Opening || _films) { _goWith.Clear(); return; } var size = GetViewportRect().Size; float k = Tall, wide = Inset * k; var frame = new Rect2(Vector2.Zero, size).Grow(-wide); var blocks = Taken().Concat(_face is { On: true } ? [_face.Box] : Array.Empty<Rect2>()).ToArray(); var taken = blocks.Select(r => r.Grow(wide * 0.8f)).ToArray(); var mid = size / 2; var f = Ui.WinFace; int letters = Mathf.RoundToInt(Letters * k); GoTogether(id => Ideal(id).At);
-        foreach (int id in _view.Ships.OrderByDescending(s => s.Side != Side && s.Leaving).Select(s => s.Id).Concat(_view.Marks.Where(InDock).Select(m => m.Id)).Concat(_fell.Where(g => _clock - g.Value < FellStays && _view.Ship(g.Key) == null && LostAt(g.Key) == null).Select(g => g.Key)))
+        foreach (int id in _view.Ships.OrderByDescending(s => s.Side != Side && s.Leaving).ThenByDescending(s => IsBeaten(s.Id)).Select(s => s.Id).Concat(_view.Marks.Where(InDock).Select(m => m.Id)).Concat(_fell.Where(g => _clock - g.Value < FellStays && _view.Ship(g.Key) == null && LostAt(g.Key) == null).Select(g => g.Key)))
         {
             var place = Known(id); var on = OnScreen(place); if (_view.Ship(id) == null && LostAt(id) != null ? Shown(on) : InPicture(id) || _goWith.ContainsKey(id)) continue; var (ideal, way) = Ideal(id);
             Vector2 best = ideal; float least = 1e9f; Rect2 box = default; var name = MarkWords(id); float text = SpacePane.Wide(name, letters);
@@ -110,7 +110,7 @@ public partial class SpaceCommand
         {
             bool you = Yours(ship), over = ship == _edgeOver; var ink = you ? Ui.You : Orange; float h = Head * k; var side = new Vector2(-way.Y, way.X); on.DrawRect(box, new Color(Look.Bg, over ? 0.95f : 0.72f)); if (over) on.DrawRect(box, ink, false, 1);
             var tip = at + way * h * 1.05f; on.DrawColoredPolygon([tip, at - way * h * 0.95f + side * h * 0.5f, at - way * h * 0.45f], ink); on.DrawColoredPolygon([tip, at - way * h * 0.45f, at - way * h * 0.95f - side * h * 0.5f], ink); // twice as long as wide, with a notch in its back: it cannot be read as pointing sideways
-            bool left = Math.Abs(box.Position.X - at.X + h) < 1; on.DrawString(Ui.WinFace, new Vector2(left ? at.X + 1.5f * h : box.Position.X + 0.5f * h, at.Y + 8 * k).Round(), MarkWords(ship), HorizontalAlignment.Left, -1, letters, over ? Colors.White : you ? Blue : ink);
+            if (IsBeaten(ship)) BeatAt(on, at, way, h, ink); bool left = Math.Abs(box.Position.X - at.X + h) < 1; on.DrawString(Ui.WinFace, new Vector2(left ? at.X + 1.5f * h : box.Position.X + 0.5f * h, at.Y + 8 * k).Round(), MarkWords(ship), HorizontalAlignment.Left, -1, letters, over ? Colors.White : you ? Blue : ink);
         }
     }
 

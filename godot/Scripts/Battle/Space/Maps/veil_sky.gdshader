@@ -8,12 +8,14 @@ uniform vec2 born = vec2(-0.28, -1.13);                             // where the
 uniform sampler2D gas_map : repeat_enable, filter_linear_mipmap;    // SpaceLook.GasMap
 uniform float reach = 1.9;
 void vertex() { VERTEX = half_place(UV); }
-vec2 uv(vec2 q) { vec2 p = q / reach * 0.5 + 0.5; return 1.0 - abs(1.0 - mod(p, 2.0)); } // over the edge of what is painted it goes back the way it came
+vec2 uv(vec2 q) { q += max(abs(q.yx) - reach, vec2(0.0)) * 0.7; vec2 p = q / reach * 0.5 + 0.5; return 1.0 - abs(1.0 - mod(p, 2.0)); } // over the edge of what is painted it goes back, but slantwise, or one sees the mirror
+// Banks of cloud that lie level from wherever one looks at them: our noise is drawn out one way, so it is laid round the field like a ring (whole turns of it, or one sees where it closes).
+float banks(vec2 q) { vec2 p = vec2(atan(q.y, q.x) / TAU, length(q)); return textureLod(gas_map, p * vec2(5.0, 0.62), 4.0).x + 0.25 * textureLod(gas_map, p * vec2(12.0, 1.43) + 0.4, 3.0).x; }
 void fragment() {
 	vec3 eye = sky_from * look_from / UNIT, d = normalize(sky_from * half_ray(SCREEN_UV));
 	vec3 far = star_way(d.xz / -d.y); // the stars lie as deep as the deepest glow
-	float out_far = length(d.xz / -d.y); // seen from the side the glow stands up like the rim of a bowl, as big as straight below; flat it would run far over the edge of what is painted
-	if (out_far > FLAT) { float a = atan(out_far) - atan(FLAT); vec2 up = d.xz / length(d.xz) * (FLAT + 0.97 * a + 0.12 * (1.0 - exp(-a / 0.05))); d = vec3(up.x, -1.0, up.y); }
+	float out_far = length(d.xz / -d.y); // seen from the side the glow stands up like the rim of a bowl, on which its billows are as high as they are wide (a plane would pull them out to curtains)
+	if (out_far > FLAT) { float a = atan(out_far), a0 = atan(FLAT); vec2 up = d.xz / length(d.xz) * (FLAT * tan(a * 0.5) / tan(a0 * 0.5) + 0.077 * (1.0 - exp(-(a - a0) / 0.05))); d = vec3(up.x, -1.0, up.y); }
 	vec2 q0 = layer(eye, d, 2600.0), q1 = layer(eye, d, 1300.0), q2 = layer(eye, d, 620.0);
 	vec2 qs = (eye.xz + far.xy * (eye.y + 2600.0)) / 2600.0; float px = length(fwidth(qs)) * 0.7071;
 	vec4 g0 = texture(gas_map, q0 * 0.9), g1 = texture(gas_map, q1 * 1.7 + 0.31);
@@ -32,6 +34,10 @@ void fragment() {
 	vec3 cloud = vec3(0.0045, 0.0018, 0.0070) + folds * lit.y * (0.10 + lit.y) * (0.45 + 1.3 * g1.y) + skin * lit.x * lit.x * (0.5 + 1.0 * g1.z);
 	cloud = mix(cloud, vec3(dot(cloud, vec3(0.30, 0.45, 0.25))), 0.16) * mix(1.0, 0.80, away); // paler and darker than the clouds in the fight, or the eye goes to the edge of the picture
 	cloud *= 1.0 - 0.80 * smoothstep(FLAT, 2.0, out_far); // from low down the wall stands behind the ships: dark there
+	if (out_far > 1.3 && w.r > 0.05) { // and where the light of its edges ends it is not a black hole: broad faint folds, each a little lighter on the side of the star
+		float n = banks(q1), face = clamp(0.36 + 2.6 * (n - banks(q1 + normalize(born - q1) * 0.060)), 0.0, 1.0);
+		cloud += mix(vec3(0.080, 0.019, 0.046), vec3(0.036, 0.013, 0.052), away) * face * face * (0.35 + 0.65 * smoothstep(0.45, 0.80, n)) * smoothstep(1.3, 1.9, out_far);
+	}
 	c = mix(c, cloud, w.r) + vec3(0.026, 0.19, 0.185) * w.a * w.a * (0.35 + 1.2 * g1.y) * (1.0 - w.r);
 	COLOR = sky_out(c);
 }
