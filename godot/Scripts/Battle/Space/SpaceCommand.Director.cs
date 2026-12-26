@@ -23,9 +23,9 @@ public partial class SpaceCommand
         if (Watching && !_begun && !Opening && !Over && _page == null && _host.Paused) TogglePause(); if (Filmed != null && _host.Paused) return; // nobody has ships to place: it begins by itself. Stopped by a hand the film stands as it is
         bool may = Watching && !Over && !Opening && _page == null && !_host.Paused && _card == null && _real - _handAt >= _screen.WatcherRestsMs / 1000f; if (Over && _films) { _films = false; Shown(); return; } /* the last ship is shown by the end of the battle itself */ if (!may) { if (_films) Hands(); return; }
         if (_films && _now1.What != "breaks" && Broke(_now1.Ship)) { _now1 = _now1 with { What = "breaks" }; _sceneAt = _real; } // the one it shows breaks: it stays for that
-        _gone1 = _films && !ToSee(_now1.Ship) ? _gone1 + dt : 0; float age = _real - _sceneAt; bool begins = !_films, none = _gone1 > LooksOn, big = _films && age >= LeavesAll && _now1.What != "breaks" && _log.Deaths.Any(d => d.At <= _clock && d.At > _clock - 2 && Great(d.Ship)); if (begins || big || none || age >= _screen.ShotLeastMs / 1000f)
+        _gone1 = _films && !ToSee(_now1.Ship) ? _gone1 + dt : 0; float age = _real - _sceneAt; bool begins = !_films, none = _gone1 > LooksOn, big = _films && age >= LeavesAll && _now1.What != "breaks" && _log.Deaths.Any(d => d.At <= _clock && d.At > _clock - 2 && Great(d.Ship)); if (Comes() is { } comes) { if (_now1.Ship != comes.Ship && (begins || none || age >= LeavesAll && _now1.What != "breaks" || age >= _screen.ShotLeastMs / 1000f)) To(comes); } else if (begins || big || none || age >= _screen.ShotLeastMs / 1000f)
         {
-            var all = Scenes().Select(s => s with { Worth = s.Worth * (s.What != "breaks" && s.Ship != _now1.Ship && _filmed.TryGetValue(s.Ship, out float ago) && _real - ago < 25 ? 0.6f : 1) }).OrderByDescending(s => s.Worth).ThenBy(s => s.Ship).ToArray(); if (all.Length == 0) return;
+            var all = Scenes().Where(s => !Told(s)).Select(s => s with { Worth = s.Worth * (s.What != "breaks" && s.Ship != _now1.Ship && _filmed.TryGetValue(s.Ship, out float ago) && _real - ago < 25 ? 0.6f : 1) }).OrderByDescending(s => s.Worth).ThenBy(s => s.Ship).ToArray(); if (all.Length == 0) return;
             float still = all.Where(s => s.Ship == _now1.Ship).Select(s => s.Worth).DefaultIfEmpty(0).Max(); var other = all.FirstOrDefault(s => s.Ship != _now1.Ship, all[0]);
             if (begins || big) To(all[0]); else if (other.Ship != _now1.Ship && (none || other.Worth > still * 1.4f || age >= _screen.ShotMostMs / 1000f)) To(other); else if (age >= _screen.ShotMostMs / 1000f) To(all[0]);
         }
@@ -42,8 +42,8 @@ public partial class SpaceCommand
 
     void To(Scene1 what)
     {
-        if (!_films) { _films = true; _ours = false; if (ByHand == 0) Input.MouseMode = Input.MouseModeEnum.Hidden; } bool same = what.Ship == _now1.Ship && what.With == _now1.With; _now1 = what; _sceneAt = _real; if (same) return;
-        if (Pose(what) is not { } pose) return; float turns = Mathf.Wrap(pose.Turn - _eye.Turn, -180, 180), far = (pose.Look - _eye.Look).Length() / Math.Max(_eye.Across, pose.Across); _pose = (pose.Share, pose.Slant); _aim1 = Aim1(); _circles1 = turns > 0 ? 1.2f : -1.2f;
+        if (!_films) { _films = true; _ours = false; if (ByHand == 0) Input.MouseMode = Input.MouseModeEnum.Hidden; } bool same = what.Ship == _now1.Ship && what.With == _now1.With; var was = _now1; _now1 = what; _sceneAt = _real; if (same) return;
+        if (Pose(what) is not { } pose) return; Tells(was, pose.Turn, what.Ship); float turns = Mathf.Wrap(pose.Turn - _eye.Turn, -180, 180), far = (pose.Look - _eye.Look).Length() / Math.Max(_eye.Across, pose.Across); _pose = (pose.Share, pose.Slant); _aim1 = Aim1(); _circles1 = turns > 0 ? 1.2f : -1.2f;
         _eye.Go(across: pose.Across, turn: turns, follow: () => _films ? _aim1 : null, takes: Math.Clamp(1.8f + far + Math.Abs(turns) / 60, 2, 4.5f), near: true, arc: Math.Clamp(far - 0.8f, 0, 0.5f), slant: pose.Slant);
     }
     /// <summary>The place the camera looks at now: between the two, nearer to the one that counts.</summary>
@@ -83,7 +83,7 @@ public partial class SpaceCommand
         {
             float turn = i * 15, across = Math.Max(la * 2.4f, 900); Lens lens; while (true) { lens = From(across, turn, slant); if (across >= 7000 || In(a, la) && (!two || In(b, lb))) break; across *= 1.12f; } var cam = look + lens.Back * lens.Away;
             bool In(Vector3 p, float l) { float r = l * 0.6f / across * size.X; var s = lens.See(look, p); return s.X > r + size.X * 0.07f && s.X < size.X * 0.93f - r && s.Y > r * 0.6f + size.Y * 0.1f && s.Y < size.Y * 0.9f - r * 0.6f; }
-            float cost = across / 2500 + Math.Abs(Mathf.Wrap(turn - _eye.Turn, -180, 180)) / 180 + (slant - 28) / 40; foreach (var (at, r) in rocks) { if (cam.DistanceTo(at) < r * 1.2f + 100) cost += 20; if (Hides(cam, a, at, r)) cost += 5; if (two && Hides(cam, b, at, r)) cost += 2; }
+            float cost = across / 2500 + Math.Abs(Mathf.Wrap(turn - _eye.Turn, -180, 180)) / 180 + (slant - 28) / 40; foreach (var (at, r) in rocks) { if (cam.DistanceTo(at) < r * 1.2f + 100) cost += 20; if (Hides(cam, a, at, r)) cost += 5; if (two && Hides(cam, b, at, r)) cost += 2; } cost += Again1(what, turn, lens, look, across, size);
             if (two) { var to = new Vector2(way.X, way.Z).Normalized(); float along = to.Dot(new Vector2(-lens.Back.X, -lens.Back.Z).Normalized()); cost += along > 0.94f ? 0.8f : along > 0.4f ? 0 : 0.7f - along * 0.3f; } // over the shoulder: one before the other, but not one hidden by the other
             foreach (var globe in _s.Planets) { var g = (globe.At - cam).Normalized(); float round = MathF.Asin(Math.Clamp(globe.Radius / globe.At.DistanceTo(cam), 0, 1)), off = MathF.Acos(Math.Clamp(-lens.Back.Dot(g), -1, 1)); if (off < round + 0.3f) cost -= 0.6f; }
             if (best is not { } was || cost < was.Cost) best = (cost, (look, across, turn, slant, share));

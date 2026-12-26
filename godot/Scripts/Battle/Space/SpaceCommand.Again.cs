@@ -61,10 +61,10 @@ public partial class SpaceCommand
     bool LeftEarly() { if (Filmed == null || !_goesBack) return false; GoDark(); if (_making is { IsCompleted: false }) return false; if (_making is { IsCompletedSuccessfully: true }) _host ??= _making.Result.Host; GoBack(); return true; }
 
     /// <summary>In every picture, before anything else moves.</summary>
-    void RunFilm()
+    void RunFilm(float dt)
     {
         if (Filmed == null) return; if (_goesBack) { GoDark(); if (_darkFor++ > 0) GoBack(); return; } // the dark picture is on the screen before anything is taken away
-        int now = _view.Tick; if (!Over) { float speed = _host.Rerun.Fires(now - ShellAgo, now + ShellSoon) || _log.Deaths.Any(d => d.At > _clock - 12) ? 1 : FilmTurns; if (_host.Speed != speed) _host.Speed = speed; }
+        int now = _view.Tick; if (!Over) { float speed = FilmPace(dt); if (_host.Speed != speed) _host.Speed = speed; }
         if (!_partsSaid && _host.Rerun.All) { _partsSaid = true; if (_host.Rerun.PartsAt is int p) GD.PushWarning($"This battle shows itself differently from tick {p} on: it is not the one that was fought."); }
         if (!_wantsNext) return; if (Over) { _wantsNext = false; if (_from != null) _goesBack = true; else _cardAt = Math.Min(_cardAt, _clock); return; }
         if (_host.Rerun.Next(now + Before1 + NotAgain) is { } m) Jump(m.Tick - (m.What == "first shells" ? BeforeFirst : Before1), m); else if (_host.Rerun.All) { if (now < _host.Rerun.Ticks - Before1) Jump(_host.Rerun.Ticks - Before1, null); } else { _host.Rerun.Hurries = true; return; } // the last moments of the battle, or it does not know yet

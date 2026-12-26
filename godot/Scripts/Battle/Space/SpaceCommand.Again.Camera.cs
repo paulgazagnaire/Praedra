@@ -1,0 +1,48 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+// What the camera of a film ("Watch it again") does better than the one of a battle that is only just being fought (SpaceCommand.Director.cs): it knows what comes. It is with a ship before that ship breaks, not three seconds after,
+// it does not go back to a wreck it has already shown, and it does not look at the same ship from the same side twice. Measured on three whole films (69-the-big-night/reports/ships.md, 2026-12-26). A battle without a film: nothing of this.
+public partial class SpaceCommand
+{
+    const int Foresees = 50; // ticks before a ship breaks or the first gun fires in which it goes there: the longest way of the camera takes 4.5 s
+    const float SameSide = 45, HardlyMoves = 30; // degrees: nearer than this it is the same view of a ship again; a next scene that is turned less than this looks like the last one
+    const float MarchTurns = 3; const int MarchSoon = 100; // as fast as this while nobody has fired for a while and nobody will for ten seconds
+    readonly Dictionary<int, float> _side1 = new(); readonly HashSet<int> _told1 = new(); // from where it last looked at a ship; the wrecks it has shown
+
+    /// <summary>A ship whose end nobody may miss: a great one, or one of the longer ones of a small battle.</summary>
+    bool Counts(int ship) => ship >= 0 && ship < _log.Ships.Length && (Great(ship) || _log.Ships[ship].Length * 2 >= _log.Ships.Max(s => s.Length));
+
+    /// <summary>What it has to be there for in the next seconds, or null: the end of a ship that counts, the first shells.</summary>
+    Scene1? Comes()
+    {
+        if (Filmed == null) return null; int now = _view.Tick; SpaceRerun.Moment? next = null; foreach (var m in _host.Rerun.Between(now, now + Foresees)) if (m.What == "first shells" || m.What == "breaks" && Counts(m.Ship) && Lives(m.Ship)) { next = m; break; }
+        if (next is not { } n) return null; bool near = n.With >= 0 && Lives(n.With) && Unit1(n.With).DistanceTo(Unit1(n.Ship)) < 4000; return new(n.What == "breaks" ? "dying" : n.What, n.Ship, near || n.What == "first shells" ? n.With : -1, 1000);
+    }
+    /// <summary>A wreck it has stayed with is told: whatever still burns there, it goes on.</summary>
+    bool Told(Scene1 s) => Filmed != null && s.What == "breaks" && s.Ship != _now1.Ship && _told1.Contains(s.Ship);
+    void Tells(Scene1 was, float turn, int ship) { if (Filmed == null) return; if (was.What == "breaks") _told1.Add(was.Ship); _side1[ship] = turn; }
+
+    /// <summary>What speaks against looking from there, beside what every camera of a battle weighs: the same view again, and a great ship that the edge of the picture cuts in two.</summary>
+    float Again1(Scene1 what, float turn, Lens lens, Vector3 look, float across, Vector2 size)
+    {
+        if (Filmed == null) return 0; float cost = 0; if (_side1.TryGetValue(what.Ship, out float side) && Math.Abs(Mathf.Wrap(turn - side, -180, 180)) < SameSide) cost += 0.8f; else if (_films && Math.Abs(Mathf.Wrap(turn - _eye.Turn, -180, 180)) < HardlyMoves && look.DistanceTo(_eye.Look) < across * 0.5f) cost += 0.5f;
+        foreach (var s in _view.Ships)
+        {
+            if (s.Id == what.Ship || s.Id == what.With || !Great(s.Id)) continue; float r = _s.Ships[s.Id].Long * 0.5f / across * size.X; var p = lens.See(look, Unit1(s.Id)); bool some = p.X > -r && p.X < size.X + r && p.Y > -r && p.Y < size.Y + r, all = p.X > r && p.X < size.X - r && p.Y > r * 0.6f && p.Y < size.Y - r * 0.6f;
+            if (some && !all) cost += Math.Min(1, r / (size.X * 0.15f)) * 0.6f;
+        }
+        return cost;
+    }
+
+    /// <summary>How fast a film runs: as it was while somebody fires or a ship breaks, faster in the pauses, and much faster on a long march. It changes over a second, not at once.</summary>
+    float FilmPace(float dt)
+    {
+        int now = _view.Tick; var r = _host.Rerun; float to = r.Fires(now - ShellAgo, now + ShellSoon) || _log.Deaths.Any(d => d.At > _clock - 12) ? 1 : r.Fires(now, now + MarchSoon) ? FilmTurns : MarchTurns; return Mathf.MoveToward(_host.Speed, to, dt * (to < _host.Speed ? 2 : 1));
+    }
+}
