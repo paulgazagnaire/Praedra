@@ -132,7 +132,13 @@ public partial class SpaceWing : Node3D
         float hit = t - o.Lands, run = o.Lands - o.At - Dark; if (hit > 6) return; var nose = q.Nose(o.At); float speed = q.Speed(o.At); var from = q.Way(o.At) + nose.Cross(Vector3.Up).Normalized() * (o.Side * q.Drawn * 0.24f) - Vector3.Up * 6; var lit = from + nose * speed * Dark - Vector3.Up * 5; var end = o.Hits(0);
         Vector3 At(float age) => age < Dark ? from.Lerp(lit, age / Dark) : (lit + nose * speed * (age - Dark)).Lerp(end, MathF.Pow((age - Dark) / run, 2)); float now = Math.Min(t, o.Lands) - o.At; var p = At(now); var d = (p - At(Math.Max(0, now - 0.02f))).Normalized();
         if (hit < 0) { s.Fx.Puff(p - d * 9, 7, new Vector3(0.02f, 0.022f, 0.025f), 1, 0.3f, 0, 0, 0); if (now >= Dark) { s.Fx.Flame(p - d * 14, p - d * (14 + 60), 6, new Vector3(3.0f, 2.8f, 2.2f), SpaceScene.H(q.Id, (int)(o.At * 10))); s.Fx.Glow(p - d * 14, 26, new Vector3(1.9f, 1.8f, 1.5f), 1.4f, 0); } }
-        float away = Math.Max(1, s.Metre / 2.6f), flash = Math.Min(0.09f * away, 0.18f); if (now >= Dark && now < Dark + flash && hit < 0) s.Fx.Glow(p - d * 14, 70 * MathF.Pow(away, 1.3f), new Vector3(2.6f, 2.5f, 2.1f) * (1 - (now - Dark) / flash), 1.6f, 0); // the moment it lights, larger and longer from 5 km across outwards
+        float away = Math.Max(1, s.Metre / 2.6f), flash = Math.Min(0.09f * away, 0.18f), since = now - Dark;
+        if (since >= 0 && since < flash && hit < 0)
+        {   // the moment it lights, larger and longer from 5 km across outwards: a hot point and the blast behind it. As one glow it was a smooth white disc 600 m wide
+            float k = 1 - since / flash; int seed = q.Id * 71 + (int)(o.At * 100) + o.Side; var hot = new Vector3(2.6f, 2.5f, 2.1f) * k; var tail = p - d * 14; s.Fx.Glow(tail, 48 * away, hot, 2.2f, 0);
+            s.Fx.Flame(tail, tail - d * (120 * away * (0.6f + 0.4f * k)), 11 * away, hot * 1.3f, SpaceScene.H(seed, 1));
+            for (int i = 0; i < 6; i++) { var way = (-d + SpaceScene.HV(seed, i + 2) * 0.9f).Normalized(); float far = away * (22 + 70 * (1 - k) * (0.5f + SpaceScene.H(seed, i + 20))); s.Fx.Streak(tail + way * far, tail + way * (far + 26 * away * k + 4), 0.9f * away, 0.5f * away, hot * 1.6f, k); }
+        }
         const int Parts = 12; var ink = (q.You ? SpaceLook.You : SpaceLook.Foe) * 0.30f + Vector3.One * 0.22f; var head = p; float was = Fresh(now), thin = 1.125f * s.Metre; /* never thinner than 1.5 points of a picture 1,280 wide */
         for (int i = 1; i <= Parts && now > Dark; i++) { float then = Mathf.Lerp(now, Dark, i / (float)Parts), left = Fresh(then); var tail = At(then); if (left > 0 || was > 0) s.Fx.Piece(tail, head, Math.Max(thin, 3 + 9 * (1 - left)), Math.Max(thin, 3 + 9 * (1 - was)), ink, 0.8f * (left + was) / 2); head = tail; was = left; }
         if (hit >= 0 && !o.Misses) s.HullHit(o.Hits, -d, o.Wide, hit, q.Id * 53 + (int)(o.At * 100) + o.Side, 0.6f, o.On);

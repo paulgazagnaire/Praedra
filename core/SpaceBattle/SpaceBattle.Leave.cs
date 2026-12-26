@@ -152,7 +152,7 @@ public sealed partial class SpaceBattle
             if (f.Gone) continue;
             // those aboard go with it; who is out stays behind. rule: m7-space-battle §14.3
             if (f.Squadron!.Carrier == s.Id && f.Squadron.Home) { f.Left = f.Gone = true; f.SeenBy = 0; f.Tally.GoneAt = Tick; Tell(new ShipLeft(Tick, f.Id), Own(f)); }
-            else if (f.Order is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } o && o.Target == s.Id && (f.Side == s.Side || Seen(f.Side, s))) OrderOver(f, "left", s);
+            else if (Means(f, s) && (f.Side == s.Side || Seen(f.Side, s))) OrderOver(f, "left", s);
         }
         DropOrder(s);
         s.GoneFor = s.SeenBy;

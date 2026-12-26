@@ -571,7 +571,7 @@ public sealed partial class SpaceBattle
         var w = f.Squadron!;
         return !own ? v : v with
         {
-            Carrier = w.Carrier, State = w.State, Torpedoes = w.Torpedoes, ReadyAt = w.ReadyAt, Leaves = w.Leaves, Order = w.Then ?? f.Order, Behaviour = f.Behaviour, Waits = w.Holds, GoesIn = w.Now, Ready = Ready(f),
+            Carrier = w.Carrier, State = w.State, Torpedoes = w.Torpedoes, ReadyAt = w.ReadyAt, Leaves = w.Leaves, Order = w.Then is { Kind: not SpaceOrderKind.Launch } then ? then : f.Order, Behaviour = f.Behaviour, Waits = w.Holds, GoesIn = w.Now, Ready = Ready(f),
             Prey = w.Prey >= 0 && Seen(f.Side, _units[w.Prey]) ? w.Prey : -1,
             Group = _fighters.First(q => !q.Gone && q.Side == f.Side && q.Squadron!.Carrier == w.Carrier && SameOrder(q, f)).Id,
         };
