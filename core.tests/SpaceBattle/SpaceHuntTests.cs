@@ -107,6 +107,24 @@ public class SpaceHuntTests
         Assert.True(s.CurrentOrder is { Kind: SpaceOrderKind.Attack, Target: 3 });
     }
 
+    // m7-space-battle T490: a big ship that goes on takes the enemy whose guns do the most to its side, of those that its own guns reach or will reach in twenty seconds, and says so. One that is far off does not
+    // count, and a small ship takes the nearest, as before
+    [Theory]
+    [InlineData("Mandate", 3500, 3, true)]
+    [InlineData("Mandate", 9000, 2, false)]
+    [InlineData("Writ", 3500, 2, false)]
+    public void ItGoesOnToTheOneThatHurtsMost(string name, int far, int next, bool passes)
+    {
+        var b = Fight(With(p => p with { DamagePercent = 0, Fog = false }), 1, Open, At(name, 0, -3000, 0), At("Wasp", 0, -1000, 0), At("Hauler", 1500, -1200, 90), At("Homeward", -500, far - 3000, 90));
+        foreach (var x in b.Ships.Skip(1)) x.Shield = 0; // a Writ can hurt the thin ones too
+        Run(b, 5);
+        b.Submit(SpaceOrder.Attack(0, 1));
+        Run(b, 20);
+        Kill(b.Ships[1]);
+        var goesOn = Assert.Single(Run(b, 20).OfType<OrderTaken>());
+        Assert.Equal((true, SpaceOrderKind.Attack, next, passes), (goesOn.OwnWill, goesOn.Order.Kind, goesOn.Order.Target, goesOn.HurtsMost));
+    }
+
     // m7-space-battle T115b: a small ship that has fought and sees nobody it can hurt goes back to its nearest big friend as an escort, by itself. From there it strikes at an enemy
     // within 4 km whose shield is down, a thin one before a nearer armoured one, and goes back when that shield is half up again. A second one takes another place beside the friend
     [Fact]
