@@ -1262,6 +1262,7 @@ internal sealed partial class Planner
         var lights = new Burners[frames.Length];
         if (before is { } bf) { bf.F.CopyTo(frames, 0); bf.B.CopyTo(lights, 0); }
         _frames.CopyTo(frames, lead); _burners.CopyTo(lights, lead);
+        if (s.NoStand && StandsStill(c, frames)) return true;
         // after the last burn the nose is free: it turns to the arrival facing while the ship slides. rule: m7-space-battle §5.3, §8 (Move)
         if (q.Facing is int face)
         {
@@ -1341,7 +1342,7 @@ internal sealed partial class Planner
         var m = q.From;
         var target = s.Target!;
         long top = Flight.TopSpeed(c, q.EngineHits), score = 0, soon = 0;
-        var look = new Lookout(c, s.Rooms, q.Movers, q.From, _scene.RadiusMm, _p);
+        var look = new Lookout(c, s.Rooms, q.Movers, q.From, _scene.RadiusMm, _p, theyBrake: s.TheyBrake);
         _frames.Clear(); _burners.Clear();
         int to = helm.Side, turnBack = -1, k = 0, shot = 0;
         bool fires = false;
@@ -1363,6 +1364,7 @@ internal sealed partial class Planner
             score += fire * (RoundTicks - k);
         }
         if (s.Stays > 0 && k - shot > SilentTicks) { k = shot; _frames.RemoveRange(k, _frames.Count - k); _burners.RemoveRange(k, _burners.Count - k); } // no further than to where its guns fall silent for long
+        if (NeverStands(c) && StandsStill(c, _frames)) return false; // rule: m7-space-battle §10.7 (order 174)
         if (!fires || k < least || soon * 100 < s.Stays * LeavesPercent) return false; // no shell on the whole way, or where it is it fires sooner and more
         bool free = k == RoundTicks;
         score /= 100;
@@ -1492,6 +1494,81 @@ internal sealed partial class Planner
         return w.Best?.Plan;
     }
 
+    // ---- a small ship that finds no way. rule: m7-space-battle §10.7 (order 174)
+
+    private static readonly int[] Slips = { 90, 110, 130 }; // degrees off its target, to the side that is nearer to its nose and to the other one: it turns there on its jets and flies off
+    private const int GetsAwayTicks = 100, HunterGetsAwayTicks = 30; // one that lies still already may take so long to get under way: a turn on the spot. A hunter flies at its target instead
+    private int _late, _still; // of the last slow flight: so long until it is under way, and the longest stretch after that on which it hardly moves
+
+    /// <summary>A small ship that fights takes no flight on which it hardly moves for longer than <see cref="SpaceParams.SmallStandTicks"/>.</summary>
+    public bool NeverStands(SpaceClass c) => c.Small && _p.SmallStandTicks > 0;
+
+    /// <summary>
+    /// The lively flight of a small ship in a fight that finds no way: with its strong side on the target, else on as it flies, else aside, else it turns to the side and
+    /// flies off. The first one that is free for half a minute, else the one on which it is under way for longest: so one that lies still already takes the one that gets it away soonest.
+    /// A hunter takes none that leads away from a target out of its reach while there is a better one.
+    /// Enemies that fly at it brake (<see cref="Search.TheyBrake"/>).
+    /// </summary>
+    public IEnumerable<bool> Nimble(Search s)
+    {
+        s.TheyBrake = true;
+        var (c, from, target) = (s.Q.Class, s.Q.From, s.Target!);
+        var t = target.At(0);
+        int on = from.Speed * UnderWayPercent > c.TopSpeed ? SpaceMath.Direction(from.VX, from.VY) : from.H;
+        int side = SpaceMath.Delta(SpaceMath.Direction(t.Xmm - from.Xmm, t.Ymm - from.Ymm), from.H) >= 0 ? 1 : -1;
+        var far = new Motion { X = from.X + SpaceMath.Scale(FarAwayMm, SpaceMath.Sin(on)) * 1000, Y = from.Y + SpaceMath.Scale(FarAwayMm, SpaceMath.Cos(on)) * 1000 };
+        var ways = new List<(SlowMode Mode, int Off, bool AtIt)>();
+        if (c.SideOn) ways.Add((SlowMode.Ahead, side * 90, true));
+        else foreach (int a in new[] { side, -side }) ways.Add((SlowMode.Run, a * RunOffDegrees, true));
+        ways.Add((SlowMode.Ahead, 0, false));
+        foreach (int a in Asides) ways.Add((SlowMode.Ahead, a, false));
+        foreach (int a in Slips) { ways.Add((SlowMode.Slip, side * a, true)); ways.Add((SlowMode.Slip, -side * a, true)); }
+        int best = 0;
+        foreach (var (mode, off, atIt) in ways)
+        {
+            var helm = new Presser(c, _p, s.Q.EngineHits, WayOf(s.Q), off * SpaceMath.Degree, mode, s.Q.Burners);
+            var (free, under, _) = FlySlow(s, helm, atIt ? target : null, far, false);
+            bool lively = _still <= _p.SmallStandTicks;
+            int gone = Hunts(s) ? OutAndAway(c, target) : 0, score = under - gone;
+            if (lively && free >= ShortestPress && score > best)
+            {
+                best = score;
+                int n = Math.Min(free, PressTicks);
+                s.Best = new Found(Flown(s, n, n - 1), n, 0, 0, 0) { Side = s.Attack.PassSide, Score = free };
+                s.Fresh = true; s.Hemmed = false;
+            }
+            yield return true;
+            if (lively && free >= RunLook && _late <= _p.SmallStandTicks && gone <= AwayTicks) yield break;
+        }
+        s.TheyBrake = false;
+    }
+
+    private static bool Hunts(Search s) => s.Attack.Post.Kind == PostKind.Closing;
+
+    /// <summary>So many ticks of the last slow flight a hunter flies away from its target although its guns do not reach it. rule: m7-space-battle §10.7</summary>
+    private int OutAndAway(SpaceClass c, Mover target)
+    {
+        int n = 0;
+        for (int k = 0; k < _frames.Count; k++)
+        {
+            var (m, t) = (_frames[k].M, target.At(k + 1));
+            long dx = m.Xmm - t.Xmm, dy = m.Ymm - t.Ymm, d = SpaceMath.Length(dx, dy);
+            if (d > c.LongReachMm && (dx * m.VX + dy * m.VY) / d * UnderWayPercent > c.TopSpeed) n++;
+        }
+        return n;
+    }
+
+    /// <summary>Whether it hardly moves on this flight for longer than a small ship may. How it comes to rest at its end does not count.</summary>
+    private bool StandsStill(SpaceClass c, IReadOnlyList<Frame> frames)
+    {
+        int still = 0, last = frames.Count - 1;
+        while (last > 0 && frames[last].M.Speed * UnderWayPercent < c.TopSpeed) last--;
+        for (int k = 0; k < last; k++)
+            if (frames[k].M.Speed * UnderWayPercent >= c.TopSpeed) still = 0;
+            else if (++still > _p.SmallStandTicks) return true;
+        return false;
+    }
+
     private static long AlongKeel(in Motion m) => SpaceMath.Scale(m.VX, SpaceMath.Sin(m.H)) + SpaceMath.Scale(m.VY, SpaceMath.Cos(m.H));
 
     private IEnumerable<bool> Slowly(Search s, Mover? target, Motion place, int lead, SlowMode first)
@@ -1547,23 +1624,38 @@ internal sealed partial class Planner
         var q = s.Q;
         long top = Flight.TopSpeed(q.Class, q.EngineHits), topAstern = top * _p.BackSpeedPercent / 100;
         var m = q.From;
-        var look = new Lookout(q.Class, s.Rooms, q.Movers, q.From, _scene.RadiusMm, _p);
+        var look = new Lookout(q.Class, s.Rooms, q.Movers, q.From, _scene.RadiusMm, _p, theyBrake: s.TheyBrake);
         _frames.Clear(); _burners.Clear();
         int k = 0, under = 0, away = 0;
         long least = top * UnderWayPercent / 100;
+        int still = 0, looks = s.TheyBrake ? RunLook : PressLook; // a small ship turns fast: half a minute is enough
+        (_late, _still) = (0, 0);
         var holds = mayLeave ? null : Holds(s);
         int turns = StartsAwayTicks + Brakes(q);
         bool rock = false;
-        for (; k < PressLook; k++)
+        for (; k < looks; k++)
         {
             Steps++;
+            var was = m;
             helm.Steer(m, target?.At(k) ?? place, out var thrust, out int nose);
             Flight.Move(ref m, thrust, thrust.Main < 0 ? topAstern : top);
             Flight.Swing(q.Class, ref m, nose);
-            if (!look.Safe(m, k + 1)) { rock = look.Met == null; break; }
+            if (!look.Safe(m, k + 1))
+            {
+                rock = look.Met == null;
+                if (!s.TheyBrake || rock) break;
+                // what the safe stop does in the battle: it brakes for this tick, and its nose goes on turning
+                m = was; thrust = Flight.Brake(q.Class, m); helm.Brakes();
+                Flight.Move(ref m, thrust, top);
+                Flight.Swing(q.Class, ref m, nose);
+                if (!look.Safe(m, k + 1)) { rock = look.Met == null; break; }
+            }
             away = holds != null && FliesAway(q.Class, m, holds.At(k + 1), top) ? away + 1 : 0;
             if (away > (k == away - 1 ? turns : AwayTicks)) return (Math.Max(0, k - AwayTicks), Math.Max(0, under - AwayTicks), rock);
-            if (m.Speed >= least) under++;
+            if (m.Speed >= least) { under++; still = 0; }
+            else if (under == 0) _late++;
+            else _still = Math.Max(_still, ++still);
+            if (s.TheyBrake && (_still > _p.SmallStandTicks || _late > (Hunts(s) ? HunterGetsAwayTicks : GetsAwayTicks))) break;
             _frames.Add(new Frame(m, thrust)); _burners.Add(helm.B);
         }
         return (k, under, rock);

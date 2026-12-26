@@ -18,11 +18,13 @@ internal struct Lookout
     private readonly long _field;
     private readonly long[] _apart; // from the middle of each ship, at least
     private readonly long[] _keep; // the spare room there is now, ship by ship
+    private readonly (int Tick, Motion M)[]? _brakes; // an enemy that would come into its space brakes instead, as the safe stop has it: where it is by which tick; -1 = it flies on. rule: m7-space-battle §7.5 (order 174)
+    private readonly int[]? _fine; // the last tick at which there was room without that
 
     /// <summary>The place of the ship it met.</summary>
     public (long X, long Y)? Met { get; private set; }
 
-    public Lookout(SpaceClass c, List<Circle> rooms, IReadOnlyList<Mover> movers, in Motion from, long field, SpaceParams p, long spare = Planner.KeepOffMm)
+    public Lookout(SpaceClass c, List<Circle> rooms, IReadOnlyList<Mover> movers, in Motion from, long field, SpaceParams p, long spare = Planner.KeepOffMm, bool theyBrake = false)
     {
         _c = c; _rooms = rooms; _field = field;
         foreach (var o in movers) if (!(o.Standing && o.Settled)) _movers.Add(o);
@@ -30,6 +32,7 @@ internal struct Lookout
         var end = from;
         while (end.VX != 0 || end.VY != 0) Flight.Move(ref end, Flight.Brake(c, end), c.TopSpeed);
         _keep = new long[_movers.Count]; _apart = new long[_movers.Count];
+        if (theyBrake) { _brakes = new (int, Motion)[_movers.Count]; _fine = new int[_movers.Count]; Array.Fill(_brakes, (-1, default)); }
         for (int j = 0; j < _keep.Length; j++)
         {
             var now = _movers[j].At(0); var rest = _movers[j].Rest;
@@ -72,15 +75,35 @@ internal struct Lookout
         {
             int n = _rooms.Count + j;
             if (tick < _next[n]) continue;
-            var o = _movers[j].At(tick);
+            var o = _brakes?[j].Tick >= 0 ? Braking(j, tick) : _movers[j].At(tick);
             long d = SpaceMath.Length(x - o.Xmm, y - o.Ymm);
+            if (_brakes != null && _brakes[j].Tick < 0 && _movers[j].Class.Side != _c.Side)
+            {
+                if (d < _apart[j] + _keep[j] || !StayApart(m, _c.Push, o, _movers[j].Class.Push, _apart[j] + Math.Min(_keep[j], LookSpareMm)))
+                {
+                    // no room any more: from the last tick on at which there was, the safe stop makes the other one brake
+                    int from = Math.Max(_fine![j], tick - JointEvery);
+                    _brakes[j] = (from, _movers[j].At(from)); _keep[j] = 0;
+                    o = Braking(j, tick); d = SpaceMath.Length(x - o.Xmm, y - o.Ymm);
+                }
+                else _fine![j] = tick;
+            }
             if (d < _apart[j] + _keep[j]) { Met = (o.Xmm, o.Ymm); return false; }
             long clear = d - _apart[j] - slide - Flight.Slide(_movers[j].Class, o.Speed);
             if (clear > Planner.KeepOffMm) { _next[n] = tick + (int)(clear / (4 * (_c.TopSpeed + _movers[j].Class.TopSpeed) / 1000 + 1)); continue; } // both at their top speed
             if (!StayApart(m, _c.Push, o, _movers[j].Class.Push, _apart[j] + Math.Min(_keep[j], LookSpareMm))) { Met = (o.Xmm, o.Ymm); return false; }
-            _next[n] = tick + JointEvery;
+            _next[n] = tick + (_brakes != null ? 1 : JointEvery);
         }
         return true;
+    }
+
+    /// <summary>Where an enemy is that brakes, looked at tick by tick.</summary>
+    private readonly Motion Braking(int j, int tick)
+    {
+        var (from, m) = _brakes![j];
+        for (; from < tick && (m.VX != 0 || m.VY != 0); from++) Flight.Move(ref m, Flight.Brake(_movers[j].Class, m), _movers[j].Class.TopSpeed);
+        _brakes[j] = (tick, m);
+        return m;
     }
 
     /// <summary>The same question as <see cref="Together"/> for a trial flight: places worked out in one go, every third tick.</summary>

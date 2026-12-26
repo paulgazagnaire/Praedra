@@ -250,6 +250,7 @@ public sealed partial class SpaceBattle
     private const int ThinkTicks = 10; // an attack looks at its flight once a second. rule: m7-space-battle §7.6
     private const int ClosedInPercent = 85, FarOffPercent = 115; // of the reach of its guns: so near a small ship stops flying straight at a target that is faster, and so far off one that is slower begins it. rule: m7-space-battle §10.7
     private const int RunsPercent = 60;    // of the small ship's top speed: an armoured target that flies faster cannot be held at its stern. rule: m7-space-battle §10.7
+    private const int SmallRetryTicks = 2; // a small ship that an enemy held back looks for a way again so soon. rule: m7-space-battle §7.6 (order 174)
     /// <summary>How far ahead a ship without engines is looked at. rule: m7-space-battle §6.3</summary>
     private const int DriftLookTicks = 600;
     private const int PressedTicks = 150;  // an attacker that a rock beside it holds back waits only so long until it turns on the spot. rule: m7-space-battle §10.6
@@ -1786,7 +1787,8 @@ public sealed partial class SpaceBattle
             // no brake without a reason: a ship it does not see is shown, and so is this one. rule: m7-space-battle §6.5
             if (s.HeldBy >= 0 && !Seen(s.Side, _ships[by])) s.ShownUntil = _ships[by].ShownUntil = Tick + Data.Params.RevealTicks;
             s.Plan = null; s.Search = null;
-            s.RetryAt = Tick + Data.Params.RetryTicks; // rule: m7-space-battle §6.4, §7.6
+            bool nimble = s.HeldBy >= 0 && _ships[by].Side != s.Side && s.Class.Small && Data.Params.SmallStandTicks > 0; // rule: m7-space-battle §7.6 (order 174)
+            s.RetryAt = Tick + (nimble ? SmallRetryTicks : Data.Params.RetryTicks); // rule: m7-space-battle §6.4, §7.6
             if (s.HeldBy >= 0) WaitFor(s, s.HeldBy);
             bool again = s.HeldBy >= 0 && s.HeldBy == s.MetBy && Tick - s.MetAt < Data.Params.YieldTicks;
             if (s.HeldBy >= 0) { (s.MetBy, s.MetAt) = (s.HeldBy, Tick); s.FoeMet |= _ships[by].Side != s.Side; }

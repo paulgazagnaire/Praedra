@@ -116,6 +116,8 @@ public sealed record SpaceParams
     public int WayPercent { get; init; } = 20;
     /// <summary>The same for a ship without a gun that hurts a shield, once its side has seen an enemy: heavy ships glide, small ships dart. Admiral (47). rule: m7-space-battle §10.7</summary>
     public int DartPercent { get; init; } = 60;
+    /// <summary>A small ship that fights takes no flight on which it is slower than a tenth of its top speed for longer than so many ticks, and reckons with enemies that brake for it. 0: it stops and turns as others do. rule: m7-space-battle §10.7 (order 174)</summary>
+    public int SmallStandTicks { get; init; } = 12;
     /// <summary>
     /// A small ship behind an armoured target flies round and round there: 100 = a circle, 150 = one and a half times as wide across the stern as deep; 0 = to and fro
     /// across the stern, bow first one way and stern first the other. Admiral (63). rule: m7-space-battle §10.10

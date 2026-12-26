@@ -328,6 +328,10 @@ internal sealed class Search
     public bool Yields { get; init; }
     /// <summary>A way that is flown again: it needs no more room than the battle asks for. rule: m7-space-battle §17.3</summary>
     public bool NoSpare { get; init; }
+    /// <summary>A small ship reckons with enemies that brake before they come into its space. rule: m7-space-battle §7.5 (order 174)</summary>
+    public bool TheyBrake { get; set; }
+    /// <summary>It takes no flight on which it would stand. rule: m7-space-battle §10.7 (order 174)</summary>
+    public bool NoStand { get; set; }
     /// <summary>The ship that lies still and shuts off the way: it goes up to that one. -1: nobody. rule: m7-space-battle §7.5</summary>
     public int ShutBy { get; set; } = -1;
     /// <summary>Attack: the target as the ship sees it now, and what the ship remembers of the attack.</summary>
