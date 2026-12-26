@@ -63,7 +63,8 @@ public static partial class SpaceChart
         {
             float per = size / 2 / ground.RadiusMm, ring = at.ReachMm * per; var p = mid + new Vector2(at.X, -at.Y) * per; int dots = (int)(Mathf.Tau * ring / 8);
             for (int i = 0; i < dots; i++) { var d = (p + Vector2.FromAngle(i * Mathf.Tau / dots) * ring).Round(); on.DrawRect(new Rect2(d - Vector2.One, new Vector2(2, 2)), Look.Text with { A = 0.8f }); }
-            float wide = Ui.WinFace.GetStringSize(at.Name, HorizontalAlignment.Left, -1, 16).X; on.DrawString(Ui.WinFace, new Vector2(p.X - wide / 2, p.Y - ring - 8).Round(), at.Name, HorizontalAlignment.Left, -1, 16, Look.Text);
+            float wide = Ui.WinFace.GetStringSize(at.Name, HorizontalAlignment.Left, -1, 16).X; var to = new Vector2(p.X - wide / 2, p.Y - ring + 12).Round(); on.DrawRect(new Rect2(to - new Vector2(6, 1), new Vector2(wide + 12, 20)), new Color(0.02f, 0.03f, 0.05f, 0.75f)); // on a dark plate: there may be a rock under it
+            on.DrawString(Ui.WinFace, to + new Vector2(0, Ui.WinFace.GetAscent(16)), at.Name, HorizontalAlignment.Left, -1, 16, new Color(0.93f, 0.95f, 1f));
         }
         for (int side = 0; side < 2; side++)
         {

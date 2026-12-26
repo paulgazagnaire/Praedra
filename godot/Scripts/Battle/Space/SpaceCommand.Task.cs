@@ -43,8 +43,8 @@ public sealed partial class SpaceCommand
     string Share => Duty.Home == 50 ? "half" : $"{Duty.Home}%";
 
     string HoldAim() => Watching ? $"One Admiral wants {Place1}, one guards it." : OnGuard ? $"Keep them away from {Place1}. It is lost when {Takers} has stood there for {HoldsFor}." : $"Take {Place1}: {Takers} has to stand there for {HoldsFor}.";
-    /// <summary>Who counts there: "the Ark or a Mender". Small ships take no place.</summary>
-    string Takers { get { var all = _log.Ships.Where(s => _view.Data[s.Class] is { Small: false } c && c.Side != Duty.Side).GroupBy(s => s.Class).OrderByDescending(g => g.First().Length).Select(g => g.Count() == 1 ? $"the {g.Key}" : $"{("AEIOU".Contains(g.Key[0]) ? "an" : "a")} {g.Key}").ToArray(); return all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " or " + all[^1]; } }
+    /// <summary>Who counts there: "the Ark or a Mender", and with more than two classes "one of their big ships". Small ships take no place.</summary>
+    string Takers { get { var all = _log.Ships.Where(s => _view.Data[s.Class] is { Small: false } c && c.Side != Duty.Side).GroupBy(s => s.Class).OrderByDescending(g => g.First().Length).Select(g => g.Count() == 1 ? $"the {g.Key}" : $"{("AEIOU".Contains(g.Key[0]) ? "an" : "a")} {g.Key}").ToArray(); return all.Length > 2 ? $"one of {(OnGuard ? "their" : "your")} big ships" : all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " or " + all[^1]; } }
 
     // ---------------------------------------------------------------- under the clock
 

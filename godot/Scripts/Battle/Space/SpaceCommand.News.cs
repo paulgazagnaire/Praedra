@@ -71,7 +71,8 @@ public partial class SpaceCommand
     const string _worst = ": it hurts the most";
     void GoesOn(int ship, int target, bool most) // most: it goes past a nearer one. rule: m7-space-battle §9 (order 121)
     {
-        int at = _news.FindLastIndex(n => n.Lost && !Yours(n.Ship) && _clock - n.At < 3); if (at < 0) return; if (_kill.Ship != _news[at].Ship || _kill.At != _news[at].At) { _kill = (_news[at].Ship, _news[at].Text, _news[at].At); _goOn.Clear(); } _goOn.RemoveAll(g => g.Ship == ship); _goOn.Add((ship, target, most));
+        int at = _news.FindLastIndex(n => n.Lost && n.Ship >= 0 && !Yours(n.Ship) && Lost(n.Ship) && _clock - n.At < 3); if (at < 0) return; // the ship of that line is gone: the word that a place is nearly lost names one that lives
+        if (_kill.Ship != _news[at].Ship || _kill.At != _news[at].At) { _kill = (_news[at].Ship, _news[at].Text, _news[at].At); _goOn.Clear(); } _goOn.RemoveAll(g => g.Ship == ship); _goOn.Add((ship, target, most));
         _news[at] = _news[at] with { Text = $"{_kill.Text}. {string.Join(" ", _goOn.GroupBy(g => g.Target).Select(g => $"{Listed(g.Select(q => q.Ship))} {(g.Count() == 1 ? "goes" : "go")} on to the {_log.Ships[g.Key].Class}{(g.Any(q => q.Most) ? _worst : "")}."))}" };
     }
     readonly List<(int Ship, int From, int To, float At)> _turned = new();
