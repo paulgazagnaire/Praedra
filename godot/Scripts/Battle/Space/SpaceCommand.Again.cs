@@ -47,15 +47,23 @@ public partial class SpaceCommand
     const float LineStays = 5, FilmTurns = 1.5f; const int Before1 = 30, BeforeFirst = 10, NotAgain = 20, ShellAgo = 50, ShellSoon = 30; // seconds the line at the bottom stays; as fast as this while nobody fires; ticks: so long before a moment it goes on, before the first shell; a moment that is nearer than this is the one he sees already; so long after the last shell it runs faster, so long before the next one no longer
     bool _wantsNext, _closes, _goesBack, _backAlready, _partsSaid; float _askedAt; SpacePane _filmPane; SpaceShade _filmShade;
 
+    /// <summary>The way back takes a moment, because the field behind is laid out again: until then it is dark, and not a picture that stands still.</summary>
+    void GoDark() { if (_dark != null) return; _drew = GetViewport().Disable3D; GetViewport().Disable3D = true; AddChild(_dark = new ColorRect { Color = Colors.Black, MouseFilter = MouseFilterEnum.Ignore }); _dark.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); }
+    ColorRect _dark; bool _drew, _nameless; int _darkFor;
+    /// <summary>For the check: it is dark, and nothing of names, rings and bars is on the picture.</summary>
+    public bool Dark => _dark != null; public bool Nameless => _nameless && !_words.Visible && !_face.On;
+    /// <summary>Names, rings, bars and all that is written over the field, in or out: for whoever records his battle.</summary>
+    void Namely() { _s.Named(!_nameless); _words.Visible = !_nameless; }
+
     /// <summary>Once this picture is done: nothing of it is left to be drawn then.</summary>
     void GoBack() { if (!_backAlready) Callable.From(() => Leave?.Invoke()).CallDeferred(); _backAlready = true; }
     /// <summary>Esc while it is made ready. The other thread is waited for, so that nothing of it is left behind.</summary>
-    bool LeftEarly() { if (Filmed == null || !_goesBack || _making is { IsCompleted: false }) return false; if (_making is { IsCompletedSuccessfully: true }) _host ??= _making.Result.Host; GoBack(); return true; }
+    bool LeftEarly() { if (Filmed == null || !_goesBack) return false; GoDark(); if (_making is { IsCompleted: false }) return false; if (_making is { IsCompletedSuccessfully: true }) _host ??= _making.Result.Host; GoBack(); return true; }
 
     /// <summary>In every picture, before anything else moves.</summary>
     void RunFilm()
     {
-        if (Filmed == null) return; if (_goesBack) { GoBack(); return; }
+        if (Filmed == null) return; if (_goesBack) { GoDark(); if (_darkFor++ > 0) GoBack(); return; } // the dark picture is on the screen before anything is taken away
         int now = _view.Tick; if (!Over) { float speed = _host.Rerun.Fires(now - ShellAgo, now + ShellSoon) || _log.Deaths.Any(d => d.At > _clock - 12) ? 1 : FilmTurns; if (_host.Speed != speed) _host.Speed = speed; }
         if (!_partsSaid && _host.Rerun.All) { _partsSaid = true; if (_host.Rerun.PartsAt is int p) GD.PushWarning($"This battle shows itself differently from tick {p} on: it is not the one that was fought."); }
         if (!_wantsNext) return; if (Over) { _wantsNext = false; if (_from != null) _goesBack = true; else _cardAt = Math.Min(_cardAt, _clock); return; }
@@ -77,7 +85,7 @@ public partial class SpaceCommand
     /// <summary>The battle is over once more: its last ship is looked after as it was then, and after that the card is there again.</summary>
     void CloseFilm() { if (!_closes) { _closes = true; Finale(); } else if (_clock >= _cardAt) _goesBack = true; }
 
-    /// <summary>All that a hand can do here: stop it, the next moment, out. Everything else only shows the line again.</summary>
+    /// <summary>All that a hand can do here: stop it, the next moment, the names away, out. Everything else only shows the line again.</summary>
     void FilmHears(InputEvent e)
     {
         if (e is InputEventMouseMotion { Relative: var by } && by.LengthSquared() <= 4) return; if (e is InputEventKey { Pressed: true, Echo: false } k) switch (k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode)
@@ -87,12 +95,13 @@ public partial class SpaceCommand
                 case Key.Right: _wantsNext = true; return;
             }
         if (_ready && e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.M }) { SoundKey(); return; } // by the letter, as in the battle
-        if (e is InputEventKey { Pressed: true } or InputEventMouse) _askedAt = _real;
+        if (_ready && e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.N }) { _nameless = !_nameless; _askedAt = _nameless ? -LineStays : _real; Namely(); return; }
+        if (e is InputEventKey { Pressed: true } || !_nameless && e is InputEventMouse) _askedAt = _real;
     }
 
     void SayKeys(float dt)
     {
-        if (Filmed == null) return; if (_filmPane == null) { _filmPane = new SpacePane(); AddChild(_filmShade = new SpaceShade(_filmPane)); AddChild(_filmPane); _askedAt = _real; }
-        float points = GetWindow().Size.X / Math.Max(1, Wide.X); bool looks = _wantsNext && _host.Rerun.Hurries; string line = looks ? "Looking for the next big moment." : "Space stops it.  Right arrow: the next big moment.  Esc: back."; _filmPane.Tell((looks || _real - _askedAt < LineStays) && !Over, dt, points, p => { var size = Wide; float mid = MathF.Round(size.X / 2), y = size.Y - 44, half = SpacePane.Wide(line) / 2; p.Words(mid, y, line, Look.Muted, middle: true); p.Box = new Rect2(mid - half, y, half * 2, 20); p.Dark = new Rect2(mid - half, y - 2, half * 2, 24); p.Fades = new Vector4(60, 24, 60, 24); }); _filmShade.Lay(points);
+        if (Filmed == null) return; if (_filmPane == null) { _filmPane = new SpacePane(); AddChild(_filmShade = new SpaceShade(_filmPane)); AddChild(_filmPane); _askedAt = _real; } if (_nameless) Namely(); // a change of the picture's sharpness puts the rings back
+        float points = GetWindow().Size.X / Math.Max(1, Wide.X); bool looks = _wantsNext && _host.Rerun.Hurries; string line = looks ? "Looking for the next big moment." : _nameless ? "N: the names again.  Esc: back." : "Space stops it.  Right arrow: the next big moment.  N: no names.  Esc: back."; _filmPane.Tell((looks && !_nameless || _real - _askedAt < LineStays) && !Over, dt, points, p => { var size = Wide; float mid = MathF.Round(size.X / 2), y = size.Y - 44, half = SpacePane.Wide(line) / 2; p.Words(mid, y, line, Look.Muted, middle: true); p.Box = new Rect2(mid - half, y, half * 2, 20); p.Dark = new Rect2(mid - half, y - 2, half * 2, 24); p.Fades = new Vector4(60, 24, 60, 24); }); _filmShade.Lay(points);
     }
 }
