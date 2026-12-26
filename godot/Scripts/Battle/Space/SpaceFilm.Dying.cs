@@ -72,7 +72,7 @@ public partial class SpaceFilm
     {
         foreach (int i in Fresh(setup, seed, true, false)) yield return i; _left1.Clear(); _c.StopsForDying = true; if (_c.Paused) Hit(Key.Space); var done = new HashSet<int>(); float last = -99; while (View.Result == null && _c.Clock < 330 && done.Count < 4)
         {
-            yield return 0; if (_c.Paused) { last = _c.Clock; done.UnionWith(_c.DyingOnes); Hit(Key.Space); } int me = Mine().Where(i => !done.Contains(i) && View.Ship(i) is { Class.Small: false } s && s.Hull * 2 < s.Class.HullMilli && _c.OnIt1(i).Length > 0).DefaultIfEmpty(-1).First(); if (me < 0) { foreach (int m in Mine()) Low(m); continue; }
+            yield return 0; if (_c.Paused) { last = _c.Clock; done.UnionWith(_c.DyingOnes); Hit(Key.Space); } int me = Mine().Where(i => !done.Contains(i) && View.Ship(i) is { Class.Small: false } s && s.Hull * 5 < s.Class.HullMilli * 4 && _c.OnIt1(i).Length > 0).DefaultIfEmpty(-1).First(); if (me < 0) { foreach (int m in Mine()) Low(m); continue; }
             string how = $"seed {seed}, {_c.Log.Ships[me].Class}"; bool again = _late1 > _quiet1; float told = -99, low = -1, stop = -1, rest = float.PositiveInfinity; bool asked = false, still = false; int stops = _c.DyingStops; done.Add(me); while (View.Ship(me) != null && View.Result == null && _c.Clock < 330) // a stop order every three seconds until it is dying
             {
                 foreach (int m in Mine()) { bool l = Low(m); if (m == me && l && low < 0) { low = _c.Clock; if (again) foreach (int i in Order()) yield return i; } } if (low >= 0 && !asked && _c.Clock - told >= 5) { asked = true; rest = Rest1(me); still = Low(me); } if (low < 0 && _c.Clock - told >= 3) foreach (int i in Order()) yield return i; yield return 0;
