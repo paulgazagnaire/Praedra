@@ -70,6 +70,19 @@ public class SpaceColdShieldTests
         Assert.Equal(b.Tick + b.Data.Params.ColdShieldTicks, b.Ships[Foe].WarmAt);
     }
 
+    // m7-space-battle T479: guns that fire at a squadron do not warm the ship up: else two scouts are enough to warm up a fleet that waits out of reach
+    [Fact]
+    public void FiringAtAScoutKeepsItCold()
+    {
+        var start = Open with { Attacker = Hand, Ships = ImmutableArray.Create(At("Mandate", 0, -5000, 0), At("Barricade", 0, 5500, 180)), Squadrons = ImmutableArray.Create(new SquadronStart("Fang", 1, 1500 * M, -4000 * M, 270)) };
+        var b = SB.Create(start, Harmless, 1, false, true);
+        b.Submit(SpaceOrder.Attack(2, Hand));
+        int main = 0;
+        for (int k = 0; k < 600; k++) main += Nailed(b, 1).Count(e => e is TurnFired { Ship: Hand, Target: 2 } f && !b.Data.Weapon(f.Gun).Light);
+        Assert.True(main > 3, $"{main} turns of its main guns at the squadron");
+        Assert.Equal((-1, 0L), (b.Ships[Hand].WarmAt, b.Ships[Hand].Shield));
+    }
+
     // m7-space-battle T477: under fire a cold shield goes on warming up, and it is told once when it falls and once when it is there again, not every second. The dial at 100 is the game without the rule
     [Fact]
     public void ItWarmsUpUnderFire()

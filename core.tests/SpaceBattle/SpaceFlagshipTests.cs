@@ -10,7 +10,7 @@ public class SpaceFlagshipTests
     private static readonly SpaceData Data = SpaceSpecials.With();
     private static readonly SpaceGround Shallows = SpaceGround.Load(Design, "shallows");
 
-    private static SB Fight(SpaceFleet hand, SpaceFleet collective, ulong seed) => SB.Create(SpaceScene.Of(Shallows, hand, collective, 0, seed, Data), Data, seed, true, true);
+    private static SB Fight(SpaceFleet hand, SpaceFleet collective, ulong seed, int attacker = 0) => SB.Create(SpaceScene.Of(Shallows, hand, collective, 0, seed, Data) with { Attacker = attacker }, Data, seed, true, true);
     private static int Best(SB b, int side) => b.Ships.Where(s => !s.Gone && s.Side == side).OrderByDescending(s => s.Class.Cost).ThenBy(s => s.Id).Select(s => s.Id).DefaultIfEmpty(-1).First();
 
     // m7-space-battle T259: the ship that cost the most carries the Admiral, of two equal ones the first; a fleet without an Admiral has no flagship. Its own side sees the mark from the start, the enemy when it
@@ -44,7 +44,7 @@ public class SpaceFlagshipTests
     {
         (long[] Hand, long[] Collective) Turns(int led)
         {
-            var b = Fight(SpaceFleet.Of("Mandate", "Writ") with { Leadership = led }, SpaceFleet.Of("Rake", "Wasp"), 3);
+            var b = Fight(SpaceFleet.Of("Mandate", "Writ") with { Leadership = led }, SpaceFleet.Of("Rake", "Wasp"), 3, attacker: -1); // nobody comes out of the Deep: a cold shield takes less than a shell has
             var (hand, enemy) = (new SimpleEnemy(0), new SimpleEnemy(1));
             var by = new Dictionary<int, int>();
             List<long> mine = new(), theirs = new();
