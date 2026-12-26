@@ -73,9 +73,9 @@ public partial class SpaceCommand
     {
         int at = _news.FindLastIndex(n => n.Lost && n.Ship >= 0 && !Yours(n.Ship) && Lost(n.Ship) && _clock - n.At < 3); if (at < 0) return; // the ship of that line is gone: the word that a place is nearly lost names one that lives
         if (_kill.Ship != _news[at].Ship || _kill.At != _news[at].At) { _kill = (_news[at].Ship, _news[at].Text, _news[at].At); _goOn.Clear(); } _goOn.RemoveAll(g => g.Ship == ship); _goOn.Add((ship, target, why));
-        var to = _goOn.GroupBy(g => g.Target).ToArray(); string Why(IEnumerable<string> all) => all.FirstOrDefault(w => w != "" && (w != _worst || to.Length == 1)); // two enemies cannot both hurt the most
-        string words = string.Join(" ", to.Select(g => $"{Listed(g.Select(q => q.Ship))} {(g.Count() == 1 ? "goes" : "go")} on to the {_log.Ships[g.Key].Class}{Why(g.Select(q => q.Why))}."));
-        if (to.Length > 1 && words.Length > GoOnMost) words = $"{_goOn.Count} ships go on: {string.Join(", ", _goOn.GroupBy(g => _log.Ships[g.Target].Class).OrderByDescending(g => g.Count()).Select(g => $"{g.Count()} to the {g.Key}{(g.Select(q => q.Target).Distinct().Count() > 1 ? "s" : "")}"))}."; // the list says who; eight ships at four enemies were eight lines
+        var to = _goOn.GroupBy(g => _log.Ships[g.Target].Class).Select(g => (Name: g.Key, All: g.ToArray(), One: g.All(q => q.Target == g.First().Target))).ToArray(); string Why(IEnumerable<string> all) => all.FirstOrDefault(w => w != "" && (w != _worst || to.Length == 1)); // two enemies cannot both hurt the most
+        string words = string.Join(" ", to.Select(g => $"{Listed(g.All.Select(q => q.Ship))} {(g.All.Length == 1 ? "goes" : "go")} on to the {g.Name}{(g.One ? Why(g.All.Select(q => q.Why)) : "s")}.")); // two of a class are "the Wasps": the same sentence twice read like a mistake
+        if (to.Length > 1 && words.Length > GoOnMost) words = $"{_goOn.Count} ships go on: {string.Join(", ", to.OrderByDescending(g => g.All.Length).Select(g => $"{g.All.Length} to the {g.Name}{(g.One ? "" : "s")}"))}."; // the list says who; eight ships at four enemies were eight lines
         _news[at] = _news[at] with { Text = $"{_kill.Text}. {words}" };
     }
     readonly List<(int Ship, int From, int To, float At)> _turned = new();
