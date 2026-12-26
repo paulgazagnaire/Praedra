@@ -93,7 +93,7 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 		vec3 hue = mix(edge, lit, smoothstep(0.05, 0.75, q));
 		vec3 li = sun_c * hue * s + mix(deep, body, clamp(0.25 + 0.55 * high + 0.9 * (fine - 0.5) + 1.2 * tiny, 0.0, 1.0)) * open + glow * g * (0.30 + 1.2 * fine) * (0.7 + 2.2 * g);
 		if (flash.w > 0.0) { // lit from inside: its heads stand dark before the light, the clefts between them glow
-			vec3 own = mix(vec3(1.0), lit / max(max(lit.r, lit.g), lit.b), 0.9); // light that comes out through a cloud has the cloud's colour
+			float most = max(max(lit.r, lit.g), lit.b); vec3 own = mix(vec3(1.0), lit / most, 0.95 * smoothstep(0.35, 0.65, 1.0 - min(min(lit.r, lit.g), lit.b) / most)); // light that comes out through a coloured cloud has the cloud's colour; in a white one it stays blue
 			vec3 e = (p - flash.xyz) * 0.066; float r2 = dot(e, e), cleft = mix(1.25, 0.40, smoothstep(0.25, 0.70, raw));
 			float near = 5.0 * exp(-r2 * 2.6) + 0.75 * exp(-r2 * 0.65), dim = 0.55;
 			if (sky > 0.0) { float deep_in = 1.0 - smoothstep(0.10, 0.68, v.b + 0.35 * (raw - 0.42)); near = 5.5 * exp(-r2 * 1.7) + 3.0 * exp(-r2 * 0.38); cleft = (0.03 + 3.4 * deep_in * deep_in) * (0.35 + 0.65 * through); dim = 0.55 + 0.45 * exp(-r2 * 0.30); } // what sees little of the sky lies deep between the heads
