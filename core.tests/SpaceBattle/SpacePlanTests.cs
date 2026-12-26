@@ -17,7 +17,7 @@ public class SpacePlanTests
         for (int t = 0; t < 1800; t++) { a.Step(); b.Step(); Assert.Equal(a.StateHash(), b.StateHash()); }
         Assert.Equal(DuelHash, a.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong DuelHash = 15231103083323878896;
+    private const ulong DuelHash = 290058097777585295;
 
     private static SB Duel()
     {

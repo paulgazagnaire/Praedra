@@ -6,8 +6,8 @@ using Godot;
 namespace PraedraViewer.Battle.Space;
 
 /// <summary>
-/// How high every ship is drawn. The battle is flat, and in it friends may pass one another closer than their hulls are long (sheet m7-space-battle §6.1): space is deep. So where two hulls of friends come to lie over one another
-/// seen from above, the shorter ship rises over the longer one, softly and before they meet, and sinks back behind it. Always over, never under: nobody loses sight of a ship of their own. It is for the eye only, no rule knows of it.
+/// How high every ship is drawn. The battle is flat, and in it friends may pass one another closer than their hulls are long (sheet m7-space-battle §6.1): space is deep. Two big enemies fly past one another flank by flank, but a
+/// long one that turns may swing its bow over the other one. So where two hulls come to lie over one another seen from above, the shorter ship rises over the longer one, softly and before they meet, and sinks back behind it. Always over, never under: nobody loses sight of the smaller ship. It is for the eye only, no rule knows of it.
 /// Made tick by tick out of the ways alone, so any moment can be drawn without the pictures before it. While nobody comes that near, everything is zero.
 /// </summary>
 public sealed class SpaceLevels
@@ -50,7 +50,7 @@ public sealed class SpaceLevels
         {
             int i = _order[a]; float goal = 0, was = before?[i] ?? 0;
             if (h[i].Dead) goal = was; // it breaks up where it is
-            else if (h[i].There) for (int b = 0; b < a; b++) { int j = _order[b]; if (_u[j].Hand != _u[i].Hand || !h[j].There) continue; float over = Over(h[i], Size(i), h[j], Size(j)); if (over > 0) goal = Math.Max(goal, over * ((now?[j] ?? 0) + (Size(i).Y + Size(j).Y) / 2 + Room)); }
+            else if (h[i].There) for (int b = 0; b < a; b++) { int j = _order[b]; if (!h[j].There) continue; float over = Over(h[i], Size(i), h[j], Size(j)); if (over > 0) goal = Math.Max(goal, over * ((now?[j] ?? 0) + (Size(i).Y + Size(j).Y) / 2 + Room)); }
             Set(i, goal, was);
         }
         // a squadron flies over the decks: over the deck of a ship that has risen it rises as well
