@@ -109,14 +109,34 @@ public class SpaceFlagshipTests
         Assert.True(moves > 12 && toldEnemy > 0, $"{moves} moves, {toldEnemy} told to the enemy, {untold} without the old one");
     }
 
-    // m7-space-battle T285: whoever has a line may be an Admiral in the campaign, has all six of them, none longer than 60 letters, and nobody but who goes over names a ship; every fight on offer has a pair, one of each
+    // m7-space-battle T287: the Collective leaves before anybody has lost a ship: the Hand's Admiral is spared a fight and does not speak of good shooting. When a ship is lost it is a victory like any other. A battle
+    // that still goes on has no victor
+    [Theory]
+    [InlineData(true, AdmiralMoment.Spared)]
+    [InlineData(false, AdmiralMoment.Won)]
+    public void WhoeverWonSpeaksOfWhatHappened(bool runs, AdmiralMoment says)
+    {
+        var b = Fight(SpaceFleet.Of("Mandate", "Mandate", "Writ"), SpaceFleet.Of("Rake"), 1);
+        var hand = new SimpleEnemy(0); var rake = new SimpleEnemy(1);
+        Assert.Null(SpaceLeaders.AtTheEnd(b));
+        if (runs) b.Submit(SpaceOrder.Retreat(3));
+        while (b.Result == null)
+        {
+            b.Step();
+            if (!runs) foreach (var o in hand.Think(b.View(0)).Concat(rake.Think(b.View(1)))) b.Submit(o);
+        }
+        Assert.Equal((0, runs ? ShipFate.Left : ShipFate.Destroyed), (b.Result.Winner, b.Ships[3].Fate));
+        Assert.Equal(says, SpaceLeaders.AtTheEnd(b));
+    }
+
+    // m7-space-battle T285: whoever has a line may be an Admiral in the campaign, has all eight of them, none longer than 60 letters, and nobody but who goes over names a ship; every fight on offer has a pair, one of each
     // side. As long as FightAdmirals is off a fight is the very same with and without them; on, both bring the leadership of their record, and somebody else, or nobody, can take their place
     [Fact]
     public void EveryFightHasItsTwoAdmirals()
     {
         var all = SpaceLeaders.Load(Path.Combine(TestData.RepoRoot, "data"));
         Assert.True(all.All.Count(l => l.Side == 0) >= 9 && all.All.Count(l => l.Side == 1) >= 6);
-        Assert.All(all.All, l => Assert.Equal(6, l.Lines.Length));
+        Assert.All(all.All, l => Assert.Equal(8, l.Lines.Length));
         Assert.Equal("The Injunction? I suppose it will have to do.", all["Lucan Mordant"]!.Says(AdmiralMoment.Over, "Injunction"));
         Assert.Null(all["Mae Abara"]);
         Assert.Equal(("", ""), all.Pair("no such fight"));

@@ -101,16 +101,18 @@ public sealed class CampaignFight
     private static SpaceScene Placed(CampaignPlaces places, CampaignForce force, int side, SpaceFleet first, SpaceFleet second, int attacker)
     {
         var here = places.At(force.System, force.Shipyard, force.Hunted < 0 && force.Defender == 1 - side);
+        // where these ships find no room among the wrecks, the wrecks are gone; where they find none at the place of the system, they meet where there is room for everybody
+        var grounds = new List<SpaceGround> { here, places.Built(new SystemPlace(CampaignPlaces.Open, 0, false)) };
+        if (!force.Wrecks.IsEmpty) grounds.Insert(0, here with { Wrecks = force.Wrecks }); // rule: m7-campaign-battles §The field remembers
         for (int k = 0; ; k++)
         {
-            // where these ships find no room at the place of the system, they meet where there is room for everybody
-            var ground = k < OtherStarts ? here : places.Built(new SystemPlace(CampaignPlaces.Open, 0, false));
+            var ground = grounds[Math.Min(k / OtherStarts, grounds.Count - 1)];
             try
             {
                 var scene = SpaceScene.Of(ground, first, second, attacker, force.Seed + (ulong)k, places.Data);
                 return force.Hunted < 0 ? scene : SpaceChase.InContact(scene, ground, first, second, attacker, force.Seed + (ulong)k, places.Data);
             }
-            catch (ArgumentException) when (k < 2 * OtherStarts) { }
+            catch (ArgumentException) when (k < grounds.Count * OtherStarts) { }
         }
     }
 
@@ -149,6 +151,9 @@ public sealed class CampaignFight
 
     // ---- what comes out. rule: m7-campaign-battles §What comes out
 
+    /// <summary>It is fought at the place of its system, not at the one where there is room for everybody.</summary>
+    private bool Home => Scene.Name == _places.At(Force.System, Force.Shipyard).Id;
+
     /// <summary>What the campaign takes from a battle of this scene that is over.</summary>
     public CampaignOutcome Outcome(SpaceBattle ended)
     {
@@ -163,7 +168,8 @@ public sealed class CampaignFight
             after[u.ObjectId] = Whole(u, u.Elusive && u.Hits[(int)SpaceSystem.Jump] < SpaceDamage.Broken || own.All(a => a.Loss != null || a.Left) && own.Any(a => a.Left), u.Carrier, end);
         }
         var lost = Enumerable.Range(0, _squadrons.Length).Where(i => ended.Fighters[i].Fate == ShipFate.Destroyed).ToDictionary(i => _squadrons[i].ObjectId, i => ended.Fighters[i].Tally.GoneAt / TicksPerSecond); // lookup only
-        return Settled(Force, Data, after, lost, end);
+        // what lies in The Shallows because there was no room at home is nothing that this system remembers
+        return Settled(Force, Data, after, lost, end) with { Wrecks = new ValueList<string>(Home ? ended.Wrecks.Select(w => w.ToString()).ToList() : new List<string>()) };
     }
 
     /// <summary>

@@ -138,13 +138,24 @@ public partial class GameScreen
     {
         if (_battle is not { } fight || _admiral != null) return;
         var grade = S.Host.Battles.Params.SpaceGrade; int side = (int)Me; _admiralDoes = leaves ? "Your ships are leaving." : "Your Admiral fights.";
-        var left = _left is { Ours: true } l ? l.Of : null; _admiral = Task.Run(() => left == null ? fight.Outcome(fight.Fight(grade, leaves ? side : -1)) : fight.SeenBy(side) is var his /* as he began it: his ships are the first */ ? his.Outcome(his.Finish(left.Again(Battle.Space.SpaceRecords.Design, his.Data), grade)) : null); BuildBattle();
+        var left = _left is { Ours: true } l ? l.Of : null; string file = S.RecordOf(fight); _admiral = Task.Run(() =>
+        {
+            var his = fight.SeenBy(side); /* as he begins it himself: his ships are the first */ var b = left == null ? his.Fight(grade, leaves ? side : -1) : his.Finish(left.Again(Battle.Space.SpaceRecords.Design, his.Data), grade);
+            Battle.Space.SpaceRecords.Write(b, null, file); return his.Outcome(b);
+        });
+        BuildBattle();
     }
 
     void Answered(CampaignFight fight, CampaignOutcome outcome, bool seen)
     {
         _before = Came(fight, outcome); _battlesLeft.Remove(fight); S.Decided(fight, outcome, seen, _battlesLeft.Count > 0); if (_battlesLeft.Count > 0) Autosave(); _view.NamedSystem = -1; NextBattle();
     }
+
+    /// <summary>He wants to look at a battle that is over: the file of it, and where it was.</summary>
+    public event Action<SpaceRecord, string> WatchRequested;
+    /// <summary>The battle that a report tells about can be fought again before his eyes: its file is there and of this game.</summary>
+    bool CanWatch(Message m) => WatchRequested != null && m?.Watch != null && Battle.Space.SpaceRecords.Left(m.Watch, S.Host.Battles.SpaceRules) is { Ours: true };
+    void Watch(Message m) { if (CanWatch(m) && Battle.Space.SpaceRecords.Left(m.Watch, S.Host.Battles.SpaceRules) is { } r) WatchRequested(r.Of, m.System); }
 
     /// <summary>Every frame: the card stays beside its system, and the Admiral may be done.</summary>
     void TickBattle()
