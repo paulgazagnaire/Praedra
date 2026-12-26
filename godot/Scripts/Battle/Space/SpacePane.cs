@@ -82,7 +82,7 @@ public sealed partial class SpacePane : Control
         foreach (var p in _drawn) switch (p.Is)
             {
                 case What.Fill: DrawRect(p.At, p.Ink); break;
-                case What.Frame: DrawRect(new Rect2(p.At.Position + Vector2.One * 0.5f, p.At.Size - Vector2.One), p.Ink, false, 1); break;
+                case What.Frame: { float thin = MathF.Max(1, MathF.Round(_points)) / _points; Vector2 a = (p.At.Position * _points).Round() / _points, b = (p.At.End * _points).Round() / _points; float wide = b.X - a.X, high = b.Y - a.Y; DrawRect(new Rect2(a, wide, thin), p.Ink); DrawRect(new Rect2(a.X, b.Y - thin, wide, thin), p.Ink); DrawRect(new Rect2(a.X, a.Y + thin, thin, high - 2 * thin), p.Ink); DrawRect(new Rect2(b.X - thin, a.Y + thin, thin, high - 2 * thin), p.Ink); break; } // four strips on whole pixels of the screen: in a window of 1280 x 800 a line of one point fell between two pixels, and one side of the frame was gone
                 case What.Words: DrawString(Ui.WinFace, ((p.At.Position + new Vector2(0, p.Wide == Letters ? 15 : 27)) * _points).Round() / _points, /* on whole pixels of the screen, or the last row of the letters is cut off */ p.Text, HorizontalAlignment.Left, -1, (int)p.Wide, p.Ink); break;
                 case What.Picture: DrawTextureRect((Texture2D)p.Of, p.From > 0 ? new Rect2(p.At.Position, new Vector2(-p.At.Size.X, p.At.Size.Y)) : p.At, false, p.Ink); break;
                 case What.Line: DrawLine(p.At.Position, p.At.End, p.Ink, p.Wide); break;
