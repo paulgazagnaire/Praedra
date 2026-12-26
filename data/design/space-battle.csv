@@ -50,7 +50,7 @@ SternLoopPercent,100,Admiral,"m7-space-battle §10.10 (63-attack-orders 2; 0 = t
 GoInShieldPercent,0,DEFAULT,"m7-space-battle §19.6 (67-the-raid A2; 100 = it never waits)"
 WaitShieldPercent,50,Today,"m7-space-battle §19.6 (what the simple enemy does, §18.3)"
 WaitSpareM,200,Admiral,"m7-space-battle §19.6 (67-the-raid A2)"
-RaidOutM,4600,Admiral,"m7-space-battle §19.7 (67-the-raid C3)"
+RaidOutM,3700,Admiral,"m7-space-battle §19.7 (67-the-raid C3: 4,600; board 2026-12-25 23:55, T162: out of the reach of the Mandate, inside its own; 3500, 3700 and 4600 measured)"
 RaidBackPercent,33,Admiral,"m7-space-battle §19.7 (67-the-raid C3)"
 RaidGiveUpPercent,30,Admiral,"m7-space-battle §19.7 (67-the-raid C3; the first dial: 25 at first, measured with two Writs)"
 RaidEscortPercent,15,Admiral,"m7-space-battle §19.7 (order 99, 2026-12-25: so much sooner for the second and the third small ship it knows on the other side; 0, 10 and 15 measured)"

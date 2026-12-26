@@ -11,6 +11,7 @@ public sealed partial class ComputerAdmiral
     private const int StaleS = 200;                // longer ago than this makes no difference
     private const long LookRockMm = 150_000;       // behind a rock of this size a ship is not seen
     private const long HideMm = 400_000;           // a head of a cloud of this size hides a ship
+    private const int RestPercent = 5;             // of its top speed: slower than that it stands
     private const int PerKm = 9, NotThere = 60;    // points: what a kilometre of way costs, and a place where nobody can be yet
 
     private int _quietSince;
@@ -42,6 +43,7 @@ public sealed partial class ComputerAdmiral
                 continue;
             }
             int q = Square(s, sent);
+            if (_square.TryGetValue(s.Id, out int before) && before != q) _sentTo.Remove(s.Id); // two places to look at may lie near each other: it goes there all the same
             _square[s.Id] = q; sent.Add(_squares[q]);
             Send(s, Spot(s, _squares[q]), null);
         }
@@ -117,7 +119,9 @@ public sealed partial class ComputerAdmiral
     /// <summary>The square this ship looks at next: long not seen, near, where an enemy could be by now, and not where a friend goes. rule: m7-space-battle §30.8</summary>
     private int Square(ShipView s, List<(long X, long Y)> sent)
     {
-        if (_square.TryGetValue(s.Id, out int had) && _p.Tick - _lookedAt[had] > StepTicks * 2 && s.Order?.Kind == SpaceOrderKind.Move) return had;
+        // it has come as near as it can, for a rock: that has to do, else it stands there for the rest of the battle
+        if (_square.TryGetValue(s.Id, out int had) && _sentTo.TryGetValue(s.Id, out var place) && Picture.Far(s.Motion, place) < DoneMm && s.Motion.Speed * 100 < s.Class.TopSpeed * RestPercent) _lookedAt[had] = _p.Tick;
+        if (_square.TryGetValue(s.Id, out had) && _p.Tick - _lookedAt[had] > StepTicks * 2 && s.Order?.Kind == SpaceOrderKind.Move) return had;
         int best = 0; long most = long.MinValue;
         for (int i = 0; i < _squares.Length; i++)
         {
