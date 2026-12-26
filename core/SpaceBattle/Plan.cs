@@ -249,8 +249,12 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     public IReadOnlyList<Mover> Movers { get; init; } = Array.Empty<Mover>();
     /// <summary>It may turn on the spot when there is no room to turn under way, and lie still to let another ship pass. rule: m7-space-battle §10.6</summary>
     public bool MaySpin { get; init; } = true;
+    /// <summary>It has fired in the last half minute: it does not leave the fight for a way that a move would take. rule: m7-space-battle §10.12</summary>
+    public bool Fights { get; init; }
     /// <summary>It fights or escorts: it turns on the spot only when there is no other way at all; else also when that is much sooner. rule: m7-space-battle §10.6</summary>
     public bool KeepsWay { get; init; }
+    /// <summary>It has changed the side on which it has its target a short while ago: it stays with that one. rule: m7-space-battle §10.11</summary>
+    public bool KeepsSide { get; init; }
     /// <summary>It attacks: a bow-on ship that is far enough from its target flies no way that leads away from it. rule: m7-space-battle §10.3</summary>
     public bool Attacks { get; init; }
     /// <summary>The least share of its top speed it keeps under way; null: that of every ship. rule: m7-space-battle §10.6</summary>
@@ -271,6 +275,8 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     public bool OnlyLastWay { get; init; }
     /// <summary>The order has a turn: while it lets another ship pass it turns its nose to where it will fly. rule: m7-space-battle §25.3</summary>
     public bool TurnsMeanwhile { get; init; }
+    /// <summary>Attack: the flight it is on, which it does not give up for little; null: none, or it has to leave it. rule: m7-space-battle §10.12</summary>
+    public Begun? Begun { get; init; }
 }
 
 /// <summary>
@@ -299,6 +305,8 @@ internal sealed class Search
     public bool OnlyClear { get; init; }
     /// <summary>The best slow flight comes to a rock within ten seconds under way. rule: m7-space-battle §10.6</summary>
     public bool Hemmed { get; set; }
+    /// <summary>What the guns of a side-on ship would do in the next minute if it stayed and turned; 0 = it cannot fire from here. rule: m7-space-battle §10.11</summary>
+    public long Stays { get; set; }
     /// <summary>It clears the way of a friend, and never counts on the safe stop for that. rule: m7-space-battle §10.8</summary>
     public bool Yields { get; init; }
     /// <summary>A way that is flown again: it needs no more room than the battle asks for. rule: m7-space-battle §17.3</summary>
@@ -312,6 +320,12 @@ internal sealed class Search
     public Found? Best { get; set; }
     /// <summary>The best was found in this tick and still starts where the ship is.</summary>
     public bool Fresh { get; set; }
+    /// <summary>One that waits goes round its target: no trial counts that comes nearer to it than this. 0 = it may. rule: m7-space-battle §10.12, §19.6</summary>
+    public long StaysOutMm { get; set; }
+    /// <summary>There was another way, but not one that is worth turning about for. rule: m7-space-battle §10.12</summary>
+    public bool Kept { get; set; }
+    /// <summary>An attack with no place in reach: it looks for its way as a move does. rule: m7-space-battle §10.12</summary>
+    public bool AsMove { get; set; }
     public int Trials { get; set; }
     /// <summary>The ticks in which it was worked on.</summary>
     public int Turns { get; set; }
@@ -343,6 +357,8 @@ internal sealed class Search
 
     /// <summary>Never stern first, unless the order says so.</summary>
     public bool BowFirst { get; set; }
+    /// <summary>There is a plain way already, only not a quick one: a longer one is none for the player. rule: m7-space-battle §7.10</summary>
+    public bool NoLonger { get; set; }
     public bool? Told => Q.Astern ?? (BowFirst ? false : null);
     public bool? SternFirst => Astern ? true : Told ?? End;
 }
