@@ -181,7 +181,7 @@ internal sealed partial class Planner
     public IEnumerable<bool> To(Search s, IReadOnlyList<IReadOnlyList<(long X, long Y)>> goals)
     {
         foreach (var w in ToThem(s, goals)) yield return w;
-        if (s.Q.Side == null || s.OwnSide || Good(s)) yield break;
+        if (s.Q.Side == null || s.OwnSide || s.Yields || Good(s)) yield break;
         // not one way with the first of those that got this order together: its place was shut meanwhile, by one of them who comes to rest there. It looks once more
         if (!s.SideFound) foreach (var w in ToThem(s, goals)) yield return w;
         if (!s.SideFound || Good(s)) yield break;
