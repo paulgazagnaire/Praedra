@@ -52,10 +52,11 @@ public partial class SpaceFilm
         var m = View.Ship(own).Motion; var to = at - SpaceLog.Place(m.Xmm, m.Ymm) with { Y = 0 }; GD.Print($"     {me.Name}: {to.Length() - rock.R / 1000f:0} m from a rock, its bow {Mathf.Abs(Mathf.Wrap(SpaceLog.Nose(m.H) - Mathf.RadToDeg(Mathf.Atan2(to.X, -to.Z)), -180, 180)):0} degrees off it, after {_c.Clock:0} s");
         IEnumerable<int> Lies1()
         {
-            Hit(Key.Space); yield return 0; foreach (int i in Wait(1)) yield return i; for (float t0 = _c.Clock, still = 0; _c.Clock - t0 < 200 && still < 2;)
+            Hit(Key.Space); yield return 0; foreach (int i in Wait(1)) yield return i; float since = -1, still = 0; int said = 0, first = 0; for (float t0 = _c.Clock; _c.Clock - t0 < 200 && still < 2;)
             {
-                if (_c.Paused) Hit(Key.Space); yield return 0; var s = View.Ship(own); bool turns = s.Plan == null && s.Motion.Speed == 0 && s.Motion.W != 0 && s.Order is { Facing: not null }; if (turns) Check("the list says that it turns", _c.RowSays(own) == "Turning", _c.RowSays(own)); still = s.Plan == null && s.Motion.Speed == 0 && s.Motion.W == 0 ? still + Dt : 0;
+                if (_c.Paused) Hit(Key.Space); yield return 0; var s = View.Ship(own); bool turns = s.Plan == null && s.Motion.Speed == 0 && s.Motion.W != 0 && s.Order is { Facing: not null }; if (turns) { string row = _c.RowSays(own); bool told = row.StartsWith("Turning, ") && int.TryParse(row[9..].TrimEnd('s', ' '), out said); Check("the list says that it turns, and how long", told, row); if (since < 0 && told) { since = _c.Clock; first = said; } } still = s.Plan == null && s.Motion.Speed == 0 && s.Motion.W == 0 ? still + Dt : 0;
             }
+            if (since >= 0) Check("it turns as long as the list said", Math.Abs(_c.Clock - since - still - first) < 3 + first * 0.2f, $"{first} s said, {_c.Clock - since - still:0} s taken");
         }
     }
 
