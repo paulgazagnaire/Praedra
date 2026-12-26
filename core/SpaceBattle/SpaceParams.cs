@@ -179,6 +179,10 @@ public sealed record SpaceParams
     /// <summary>Shields come back when nothing has hit the ship for this long. Today, Review. rule: m7-space-battle §12.7</summary>
     public int ShieldPauseTicks { get; init; } = 50;
     public int ShieldPauseVolleyTicks { get; init; } = 200;
+    /// <summary>Whoever comes out of the Deep comes with cold shields: this share of 100, until the ship fights. From then on it rises by itself and is full after <see cref="ColdShieldTicks"/>,
+    /// whatever hits it. 100 = off. Admiral (order 136). rule: m7-space-battle §12.12</summary>
+    public int ColdShieldPercent { get; init; }
+    public int ColdShieldTicks { get; init; } = 600;
     /// <summary>One roll for a system each time this share of the full hull is lost. Review. rule: m7-space-battle §12.8</summary>
     public int SystemRollHullPercent { get; init; } = 16;
     /// <summary>CIWS does this share of its damage to the hull of a ship without armour. Paul's card, Admiral (61). rule: m7-space-battle §12.10</summary>

@@ -19,7 +19,7 @@ public static class WayOut
         var own = p.Own.Concat(p.Spent).ToList(); var foes = p.Foes.ToList();
         if (foes.Count == 0) return false;
         var table = new SandTable(v.Data, v.Scene);
-        table.Set(own, foes, p.Waits); table.Bombers(v);
+        table.Set(own, foes, p.Waits, v.Tick); table.Bombers(v);
         return !Lives(table, v, own.Select(x => ComputerAdmiral.JobOf(x, own, foes)).ToArray(), own.FindIndex(x => x.Id == ship), s, foes);
     }
 

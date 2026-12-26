@@ -126,14 +126,17 @@ public sealed partial class SpaceBattle
         return reach;
     }
 
-    /// <summary>It can still fly to this enemy, or has it in reach; or both drift, and it will have. One that flies comes to it only to hurt it, and then that one counts. rule: m7-space-battle §15.2</summary>
+    private const int DriftsForTicks = 1800;
+
+    /// <summary>It can still fly to this enemy, or has it in reach; or both drift, and it will have within three minutes. One that flies comes to it only to hurt it, and then that one counts. rule: m7-space-battle §15.2</summary>
     private static bool Meets(SpaceShip s, SpaceShip t)
     {
         long x = t.M.Xmm - s.M.Xmm, y = t.M.Ymm - s.M.Ymm, reach = s.Class.LongReachMm;
         if (!s.EnginesOut || SpaceMath.Length(x, y) <= reach) return true;
         if (!t.EnginesOut) return false;
         long vx = t.M.VX - s.M.VX, vy = t.M.VY - s.M.VY, v = SpaceMath.Length(vx, vy);
-        return v > 0 && x * vx + y * vy < 0 && Math.Abs(x * vy - y * vx) / v <= reach;
+        long ahead = v == 0 ? 0 : -(x * vx + y * vy) / v, aside = v == 0 ? 0 : Math.Abs(x * vy - y * vx) / v; // so far to go until they are nearest, and how near that is
+        return ahead > 0 && aside <= reach && (ahead - SpaceMath.Root(reach * reach - aside * aside)) * 1000 / v <= DriftsForTicks;
     }
 
     /// <summary>The side that has nothing left that could hurt an enemy, wherever they stand, while the other side has. Null = none. rule: m7-space-battle §15.3</summary>
