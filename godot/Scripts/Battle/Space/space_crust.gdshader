@@ -25,6 +25,7 @@ uniform float deep_from = 1e6;     // DEEP: far below the ships it fades into th
 uniform float deep_gone = 2e6;
 uniform vec3 deep_ink = vec3(0.02);
 uniform float deep_least = 0.4;
+uniform vec4 deep_world = vec4(0.0);  // the world it floats over (its middle and its radius, units): where one looks past that world there is no bright air behind the piece, only the dark
 varying vec3 v_p;
 varying vec3 v_world;
 varying vec3 v_albedo;
@@ -85,7 +86,9 @@ void fragment() {
 		gas_behind(FRAGCOORD.xy, dot_size, dark, lit, cover); v_gas_dark = dark; v_gas_lit = lit; // the very gas that lies in front of this spot
 #ifdef DEEP
 		float gone = mix(deep_least, 1.0, smoothstep(deep_from, deep_gone, -v_world.y)); gone = mix(gone, 1.0, 0.92 * (1.0 - top) * smoothstep(0.10, 0.80, deep)); // the haze stands in front of its lower half
-		v_albedo *= 0.55; v_gas_dark = mix(deep_ink, dark, cover); v_gas_lit = mix(deep_ink, lit, cover); v_sunk = gone + (1.0 - gone) * cover;
+		vec3 ink = deep_ink;
+		if (deep_world.w > 0.0) { vec3 d = normalize(v_world - CAMERA_POSITION_WORLD / UNIT), to = deep_world.xyz - CAMERA_POSITION_WORLD / UNIT; float past = length(to - d * dot(to, d)) - deep_world.w; ink *= mix(0.16, 1.0, exp(-max(past, 0.0) * 0.016)); }
+		v_albedo *= 0.55; v_gas_dark = mix(ink, dark, cover); v_gas_lit = mix(ink, lit, cover); v_sunk = gone + (1.0 - gone) * cover;
 #else
 		v_sunk = max(1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * sink), far_off) * cover;
 #endif

@@ -15,6 +15,7 @@ uniform float fine = 0.006;      // how fine those are (1 / units)
 uniform float lengthwise = 0.13; // how fine along the sun's way beside across it: small = long rays
 uniform float few = 0.0;         // 1: only here and there a sheaf of them, narrow or broad, with dark between
 uniform float reach = 300.0;     // units from the middle: thinner from here on
+uniform vec2 bank = vec2(1e6, 2e6); // the dust lies on one side: all of it up to here, none from there on (units across the sun's way)
 
 void fragment() {
 	vec2 at = FRAGCOORD.xy; vec3 d = normalize(ray_0 + ray_x * at.x + ray_y * at.y); COLOR = vec4(0.0, 0.0, 0.0, 1.0);
@@ -23,7 +24,7 @@ void fragment() {
 		for (int i = 0; i < 6; i++) {
 			float y = mix(top, gas_y, (float(i) + step_by) / 6.0); vec3 p = eye + d * ((y - eye.y) / d.y);
 			vec4 m = textureLod(gas_map, vec2(dot(p.xz, side), dot(p.xz, sd) * lengthwise) * fine + vec2(0.13 + drift * 0.00010, y * 0.004), 1.0);
-			float here = mix(0.6, smoothstep(0.50, 0.80, m.x) * (0.4 + 1.2 * m.y) * 2.0, lanes) * smoothstep(reach * 1.5, reach * 0.8, length(p.xz)); much += here; sun += here * shade_at(p);
+			float here = mix(0.6, smoothstep(0.50, 0.80, m.x) * (0.4 + 1.2 * m.y) * 2.0, lanes) * smoothstep(reach * 1.5, reach * 0.8, length(p.xz)) * smoothstep(bank.y, bank.x, dot(p.xz, side)); much += here; sun += here * shade_at(p);
 		}
 		vec3 g = eye + d * ((0.5 * gas_y - eye.y) / d.y);
 		if (few > 0.0) { float sheaf = mix(1.0, smoothstep(0.50, 0.68, textureLod(gas_map, vec2(dot(g.xz, side) * 0.33, dot(g.xz, sd) * lengthwise * 0.25) * fine + vec2(0.57, 0.21), 1.0).x), few); sun *= sheaf; much *= sheaf; }
