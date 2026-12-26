@@ -121,6 +121,8 @@ public sealed partial class SpaceShip
 
     internal Plan? Cleared;         // the way it has last asked its smaller friends to clear. rule: m7-space-battle §7.10
     internal bool OwnWill;          // the order is the ship's own: an aggressive ship picks its targets. rule: m7-space-battle §9
+    internal int GhostAt, BiggerAt; // not before this tick does it leave a target of its own again, for one it sees, and for a big one. rule: m7-space-battle §9 (order 147)
+    internal int Meant = -1;        // the enemy that the player's contact turned out to be: his order, although the ship took it. rule: m7-space-battle §24.4
     public bool FightsOn { get; internal set; } // it had an attack or escort order that ended by itself: it goes on fighting until it is told something else. rule: m7-space-battle §9
     internal bool Returned;         // it has fought, found nobody it could hurt and went back to a big friend: it escorts that one, and strikes from there. rule: m7-space-battle §9
     internal int? Guarded;          // it escorted a friend that is gone, on this bearing: the next big friend gets the escort. rule: m7-space-battle §9
@@ -469,6 +471,7 @@ public sealed partial class SpaceBattle
         {
             if (s.Gone || s.EnginesOut || s.Told) continue;
             if (s.Order is { Contact: > 0 }) Follow(s);
+            else if (Turns(s)) continue;
             else if (s.FightsOn) FightOn(s);
             else if (Free(s) && s.Behaviour == SpaceBehaviour.Aggressive && Prey(s) is { } t) Take(s, AsBefore(s, t.Id), true);
         }
@@ -501,6 +504,30 @@ public sealed partial class SpaceBattle
         else if (s.Order?.Kind != SpaceOrderKind.Escort) Take(s, SpaceOrder.Escort(s.Id, friend.Id, PlaceBeside(s, friend)), true);
     }
 
+    /// <summary>
+    /// Nobody runs after a ghost: a ship leaves an enemy that it took by itself when that one has been out of sight for a second and another one, which it can hurt, is in reach or soon will be. And a
+    /// big ship leaves a small enemy for a big one in reach whose guns do its side more harm. Each once in ten seconds at most, so that nobody dithers. What the player has ordered stays his order.
+    /// rule: m7-space-battle §9 (order 147)
+    /// </summary>
+    private bool Turns(SpaceShip s)
+    {
+        if (Data.Params.TurnsTicks == 0 || Better(s, out bool ghost) is not { } to || Tick < (ghost ? s.GhostAt : s.BiggerAt)) return false;
+        if (ghost) s.GhostAt = Tick + Data.Params.TurnsTicks; else s.BiggerAt = Tick + Data.Params.TurnsTicks;
+        Take(s, AsBefore(s, to.Id), true, leaves: s.Order!.Target);
+        return true;
+    }
+
+    /// <summary>The enemy that it had better attack than the one it took by itself, or null. Ghost: because it does not see that one. rule: m7-space-battle §9 (order 147)</summary>
+    public SpaceShip? Better(SpaceShip s, out bool ghost)
+    {
+        ghost = false;
+        if (!s.OwnWill || s.Order is not { Kind: SpaceOrderKind.Attack, Target: var at } || at == s.Meant) return null;
+        var now = _ships[at];
+        if (Seen(s.Side, now)) return !s.Class.Small && now.Class.Small ? Worst(s, 0, x => !x.Class.Small, now) : null;
+        ghost = true;
+        return Tick - _marks[s.Side][at].Tick < ThinkTicks ? null : s.Class.Small ? Nearest(s, x => InReach(s, x, SoonTicks)) : Worst(s);
+    }
+
     /// <summary>Behind its big friend, or where nobody else escorts that one yet. rule: m7-space-battle §9, §18.3</summary>
     private int PlaceBeside(SpaceShip s, SpaceShip friend)
     {
@@ -512,9 +539,10 @@ public sealed partial class SpaceBattle
     /// <summary>The nearest big ship of its side, for an escort whose friend is gone.</summary>
     private SpaceShip? NextFriend(SpaceShip s) => _ships.Where(f => f.Id != s.Id && f.Side == s.Side && !f.Gone && !f.Class.Small).MinBy(f => Apart(s.M, f.M));
 
-    private void Take(SpaceShip s, SpaceOrder order, bool ownWill, SpacePreview? shown = null, bool passesBy = false)
+    private void Take(SpaceShip s, SpaceOrder order, bool ownWill, SpacePreview? shown = null, bool passesBy = false, int leaves = -1)
     {
-        Tell(new OrderTaken(Tick, order, order.Kind == SpaceOrderKind.Attack && !CanHurt(s, _ships[order.Target])) { OwnWill = ownWill, HurtsMost = passesBy }, Own(s));
+        if (!ownWill) s.Meant = -1;
+        Tell(new OrderTaken(Tick, order, order.Kind == SpaceOrderKind.Attack && !CanHurt(s, _ships[order.Target])) { OwnWill = ownWill, HurtsMost = passesBy, Leaves = leaves }, Own(s));
         if (order.Kind == SpaceOrderKind.Behaviour)
         {
             s.Behaviour = order.Behaviour;
@@ -583,24 +611,25 @@ public sealed partial class SpaceBattle
 
     /// <summary>
     /// For a big ship that has fought: of the seen enemies that it can hurt, and has in reach or could have there in twenty seconds, the one whose guns do the most to its side; of two that do the
-    /// same the nearer one. rule: m7-space-battle §9 (order 121), §11.7
+    /// same the nearer one. Than: only one that does more than this one. rule: m7-space-battle §9 (order 121), §11.7
     /// </summary>
-    private SpaceShip? Worst(SpaceShip s)
+    private SpaceShip? Worst(SpaceShip s, int soon = SoonTicks, Func<SpaceShip, bool>? fits = null, SpaceShip? than = null)
     {
         if (s.Class.Small) return null;
         var own = _ships.Where(x => x.Side == s.Side && !x.Gone).Select(x => x.Fighting).ToList();
-        long soon = Flight.TopSpeed(s.Class, s.EngineHits) / 1000 * SoonTicks, most = 0, least = 0;
+        long most = than == null ? -1 : SpaceDamage.Threat(Data, than.Fighting, own), least = 0;
         SpaceShip? worst = null;
         foreach (var x in _ships) // by id
         {
-            if (x.Side == s.Side || !Seen(s.Side, x) || HurtsFrom(s, x) is var reach && reach == 0) continue;
-            long d = Gap(s.Class, s.M, x.Class, x.M);
-            if (d > reach + soon) continue;
-            long threat = SpaceDamage.Threat(Data, x.Fighting, own);
-            if (worst == null || threat > most || threat == most && d < least) (worst, most, least) = (x, threat, d);
+            if (x.Side == s.Side || !Seen(s.Side, x) || !InReach(s, x, soon) || fits?.Invoke(x) == false) continue;
+            long threat = SpaceDamage.Threat(Data, x.Fighting, own), d = Gap(s.Class, s.M, x.Class, x.M);
+            if (threat > most || worst != null && threat == most && d < least) (worst, most, least) = (x, threat, d);
         }
         return worst;
     }
+
+    /// <summary>It can hurt that one now, and has it in reach or could have it there in so many ticks at its top speed.</summary>
+    private bool InReach(SpaceShip s, SpaceShip x, int soon) => HurtsFrom(s, x) is > 0 and var reach && Gap(s.Class, s.M, x.Class, x.M) <= reach + Flight.TopSpeed(s.Class, s.EngineHits) / 1000 * soon;
 
     private SpaceShip? Nearest(SpaceShip s, Func<SpaceShip, bool> fits)
     {
