@@ -24,6 +24,9 @@ uniform float threads = 0.0;    // 1: its nearest detail is threads, not billows
 uniform float thick = 1.35;     // how much a unit of it hides
 uniform vec4 ships[24];         // every ship the player sees: where (units), and how far from its middle the cloud is thin
 uniform int ship_count = 0;
+uniform vec4 holes[6];          // what a dying ship tears open: where, how far round (units)
+uniform float torn[6];          // and how much of the cloud is gone there, 0 to 1
+uniform int hole_count = 0;
 const int STEPS = 46;
 const float SKIP = 16.0; // SpaceClouds.SkipMost
 uniform vec3 all_at[8];    // every cloud of the place: the middle of its block and half its size, units
@@ -85,5 +88,7 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 	float k = 1.0 - through; if (k < 0.004) return vec4(0.0);
 	float clear = 0.0; // over a ship one sees it thins out softly, so that its hull can be read
 	for (int i = 0; i < ship_count; i++) { vec3 e = ships[i].xyz - eye; float r = length(cross(e, d)) / ships[i].w; clear = max(clear, 1.0 - smoothstep(0.45, 1.25, r)); }
-	return vec4(c / k, k * (1.0 - 0.66 * clear));
+	float gap = 0.0; // a blast has torn it open, with a ragged edge: a ship that dies in a cloud must be seen to die
+	for (int i = 0; i < hole_count; i++) { vec3 e = holes[i].xyz - eye, p = eye + d * dot(e, d); float r = length(p - holes[i].xyz) / holes[i].w + 0.9 * (textureLod(fine_map, p * 0.045, 0.0).r - 0.42); gap = max(gap, torn[i] * (1.0 - smoothstep(0.62, 1.0, r))); }
+	return vec4(c / k, k * (1.0 - 0.66 * clear) * (1.0 - 0.95 * gap));
 }

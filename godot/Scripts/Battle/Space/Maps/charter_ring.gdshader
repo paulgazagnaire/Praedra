@@ -18,7 +18,7 @@ const float KM = 22.2222;
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 // a line of width w at every step: its share of the pixel, however far it is
 float line_at(float x, float step_m, float w, float px) { float d = abs(fract(x / step_m + 0.5) - 0.5) * step_m; return clamp((w * 0.5 + px * 0.5 - d) / px, 0.0, 1.0) * min(1.0, w / px) * 1.0; }
-void vertex() { v_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / 1000.0; v_n = NORMAL;
+void vertex() { v_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / 1000.0; v_n = mat3(MODEL_MATRIX) * NORMAL; // the ring over the home screen turns
 	{ // the camera's far end lies nearer than the far side of the ring: behind it things keep their order, squeezed into the last bit of depth
 		vec4 seen = MODELVIEW_MATRIX * vec4(VERTEX, 1.0); POSITION = PROJECTION_MATRIX * seen;
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY

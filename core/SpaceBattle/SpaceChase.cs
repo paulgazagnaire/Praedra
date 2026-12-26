@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Praedra.Core.Battle;
 
 namespace Praedra.Core.SpaceBattle;
 
@@ -67,6 +68,9 @@ public sealed class SpaceChase
     public static IEnumerable<SpaceShip> Hunters(SpaceBattle ended, int hunter) =>
         ended.Ships.Where(s => s.Side == hunter && s.Fate == ShipFate.OnField && !s.EnginesOut && s.Hits(SpaceSystem.Jump) < SpaceDamage.Broken);
 
+    /// <summary>The own ships on the field that cannot go along: without engines, or with a broken jump drive. The end card says so before anybody presses the button. rule: m7-pursuit §C2</summary>
+    public static IEnumerable<SpaceShip> StayBehind(SpaceBattle ended, int hunter) => ended.Ships.Where(s => s.Side == hunter && s.Fate == ShipFate.OnField).Except(Hunters(ended, hunter));
+
     /// <summary>Where they fled to: one of the other places, always the same for the same battle and number. rule: m7-pursuit §C3</summary>
     public static SpaceGround Refuge(IReadOnlyList<SpaceGround> places, SpaceBattle ended, ulong number)
     {
@@ -90,8 +94,12 @@ public sealed class SpaceChase
     }
 
     /// <summary>So far behind the hunted the hunters come out: in reach of the longest gun that can do anything to one of them, so the first shell is under way at once. rule: m7-pursuit §C3</summary>
-    private static long Apart(SpaceBattle now, List<SpaceShip> hunters, List<SpaceShip> hunted) =>
-        Math.Max(hunters.Max(h => hunted.Max(t => (long)now.HurtsRestedFrom(h, t))) * now.Data.Params.ChaseReachPercent / 100, now.Data.Params.ChaseStartM * 1000L);
+    private static long Apart(SpaceBattle now, List<SpaceShip> hunters, List<SpaceShip> hunted)
+    {
+        var p = now.Data.Params;
+        int percent = hunters.Any(h => h.Class.Size == SizeClass.Huge) ? p.ChaseReachHugePercent : p.ChaseReachPercent;
+        return Math.Max(hunters.Max(h => hunted.Max(t => (long)now.HurtsRestedFrom(h, t))) * percent / 100, p.ChaseStartM * 1000L);
+    }
 
     /// <summary>The same start for a chase of the campaign, which has fleets and no first battle. rule: m7-campaign-battles §The chase</summary>
     internal static SpaceScene InContact(SpaceScene met, SpaceGround refuge, SpaceFleet hunters, SpaceFleet hunted, int hunter, ulong number, SpaceData data)

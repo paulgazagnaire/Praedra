@@ -57,7 +57,7 @@ public sealed class SpaceSorties
         return p;
     }
     /// <summary>How much of the last stretch home lies before it, 1 to 0.</summary>
-    float Left(Sortie o, Transform3D ship, Vector3 p) => Math.Clamp((-(ship.Basis.Transposed() * (p - ship.Origin)).Z - _log.Ships[o.Carrier].Length / 2) / Stretch, 0, 1);
+    float Left(Sortie o, Transform3D ship, Vector3 p) => Math.Clamp((-ship.Basis.Z.Normalized().Dot(p - ship.Origin) - _log.Ships[o.Carrier].Length / 2 * SpaceShipSize.Share) / Stretch, 0, 1);
 
     void Fires(SpaceLog.Shot s)
     {

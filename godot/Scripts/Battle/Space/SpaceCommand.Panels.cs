@@ -62,13 +62,13 @@ public partial class SpaceCommand
     void ShineThrough()
     {
         var behind = new List<(Vector2, Vector2)>(); var over = new[] { _ship, _fleet, _foe }.Where(q => q.On && q.Box.HasArea()).ToArray(); float flat = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), pixel = Pixel();
-        if (!Over && over.Length > 0) foreach (var s in _s.Ships) { if (!Here(s) || _chosen.Contains(s.Index)) continue; var at = Screen(s.Flight.Place(_clock)); float r = SpaceScene.SideRing(s.Kind) / pixel; var half = new Vector2(r, r * flat); if (over.Any(q => q.Box.Intersects(new Rect2(at - half, half * 2)))) behind.Add((at, half + Vector2.One * 22)); }
+        if (!Over && over.Length > 0) foreach (var s in _s.Ships) { if (!Here(s) || _chosen.Contains(s.Index)) continue; var at = Screen(Lifted(s.Index)); float r = SpaceScene.SideRing(s) / pixel; var half = new Vector2(r, r * flat); if (over.Any(q => q.Box.Intersects(new Rect2(at - half, half * 2)))) behind.Add((at, half + Vector2.One * 22)); }
         _shade.Open(behind); int on = Beneath(Pointer); foreach (var q in new[] { _ship, _fleet }) q.Stands = Mathf.MoveToward(q.Stands, on >= 0 && q.Box.HasPoint(Pointer) ? 0.3f : 1, _step / 0.2f);
     }
     bool OnPane(Vector2 p) => _panes.Any(q => q.Holds && q.On && q.Box.HasPoint(p));
 
     /// <summary>The circle a ship stands in, in the picture: its middle and how far it reaches.</summary>
-    (Vector2 Mid, float R) Ring(SpaceShip s) => (Screen(s.Node.Position), s.Kind.Length * RingWide / Pixel() * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)));
+    (Vector2 Mid, float R) Ring(SpaceShip s) => (Screen(s.Node.Position), s.Long * RingWide / Pixel() * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)));
     bool _ordered; // the player has given an order in this battle
     /// <summary>What the player has done himself, over all battles since the game was started. A line that tells him how goes for good once he has done it three times (57-played-by-hand, point 8); what a line says about the battle stays.</summary>
     static readonly Dictionary<string, int> _done = new(StringComparer.Ordinal); const int Knows = 3;
@@ -103,7 +103,7 @@ public partial class SpaceCommand
         return o?.Kind switch
         {
             Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back when plan == null && !_newest.ContainsKey(s.Id) && !_awaits.Contains(s.Id) && !o.Points.IsEmpty && Rules.SpaceMath.Length(o.Points[^1].X - s.Motion.Xmm, o.Points[^1].Y - s.Motion.Ymm) < (s.Motion.Speed == 0 ? 600_000 : 200_000) => Stays(s), // it is there and minds the enemy; the order only ends with the next one
-            Rules.SpaceOrderKind.Move when plan != null && Place(plan.Rest).DistanceTo(Place(s.Motion)) < 30 => "Turning" + left, Rules.SpaceOrderKind.Move => "Moving" + left, Rules.SpaceOrderKind.Back => "Backing up" + left, Rules.SpaceOrderKind.Attack when s.Waits && !_newest.ContainsKey(s.Id) => "Waiting: its shield is up", Rules.SpaceOrderKind.Attack when o.Manner == Rules.AttackManner.Hold => (s.Beam?.Holds == true ? "Holds the " : "Goes to hold the ") + _log.Ships[o.Target].Class, Rules.SpaceOrderKind.Attack when _view.Ship(o.Target) is { } runs && InReach(s, runs) is { } sooner and not 0 => float.IsNaN(sooner) ? "Cannot catch the " + runs.Class.Name : $"In reach of the {runs.Class.Name} in {Mathf.CeilToInt(sooner)} s", Rules.SpaceOrderKind.Attack when s.GoesRound && !_newest.ContainsKey(s.Id) => "Going round behind the " + _log.Ships[o.Target].Class, Rules.SpaceOrderKind.Attack => "Attacking the " + _log.Ships[o.Target].Class + (_view.Ship(o.Target) is { } foe && foe.Hull < foe.Class.HullMilli ? $", {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}% left" : ""), Rules.SpaceOrderKind.Escort => "Escorting the " + _log.Ships[o.Target].Class,
+            Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back when s.Turning => "Turning" + left, Rules.SpaceOrderKind.Move when plan != null && Place(plan.Rest).DistanceTo(Place(s.Motion)) < 30 => "Turning" + left, Rules.SpaceOrderKind.Move => "Moving" + left, Rules.SpaceOrderKind.Back => "Backing up" + left, Rules.SpaceOrderKind.Attack when s.Waits && !_newest.ContainsKey(s.Id) => "Waiting: its shield is up", Rules.SpaceOrderKind.Attack when o.Manner == Rules.AttackManner.Hold => (s.Beam?.Holds == true ? "Holds the " : "Goes to hold the ") + _log.Ships[o.Target].Class, Rules.SpaceOrderKind.Attack when _view.Ship(o.Target) is { } runs && InReach(s, runs) is { } sooner and not 0 => float.IsNaN(sooner) ? "Cannot catch the " + runs.Class.Name : $"In reach of the {runs.Class.Name} in {Mathf.CeilToInt(sooner)} s", Rules.SpaceOrderKind.Attack when s.GoesRound && !_newest.ContainsKey(s.Id) => "Going round behind the " + _log.Ships[o.Target].Class, Rules.SpaceOrderKind.Attack => "Attacking the " + _log.Ships[o.Target].Class + (_view.Ship(o.Target) is { } foe && foe.Hull < foe.Class.HullMilli ? $", {Math.Max(1, foe.Hull * 100 / foe.Class.HullMilli)}% left" : ""), Rules.SpaceOrderKind.Escort => "Escorting the " + _log.Ships[o.Target].Class,
             _ => s.Motion.Speed == 0 ? Stays(s) : "Stopping",
         };
     }
@@ -118,7 +118,7 @@ public partial class SpaceCommand
     {
         if (!_ready) return; if (!Over && _page == null) { DrawCrafts(on); DrawFar(on); DrawHurt(on); DrawFighterWords(on); }
         foreach (var (at, text, ink, middle) in _texts) Words(at, text, ink, middle); foreach (var at in _turning) on.DrawArc(at, 8, _real * 7, _real * 7 + 4.4f, 20, Colors.White, 2, true); _turning.Clear();
-        if (_left && _drawn && _grip == Grip.Box) { var r = new Rect2(_pressed, _mouse - _pressed).Abs(); on.DrawRect(r, new Color(Ui.You, 0.10f)); on.DrawRect(r, new Color(Ui.You, 0.9f), false, 1); }
+        if (_left && _drawn && _grip == Grip.Box && !Over) { var r = new Rect2(_pressed, _mouse - _pressed).Abs(); on.DrawRect(r, new Color(Ui.You, 0.10f)); on.DrawRect(r, new Color(Ui.You, 0.9f), false, 1); }
         DrawStars(on);
         DrawEdge(on);
         void Words(Vector2 at, string text, Color ink, bool middle)

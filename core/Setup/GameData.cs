@@ -75,9 +75,13 @@ public sealed record GameData(
         { Space = new(() => SpaceBattle.CampaignPlaces.Load(Path.Combine(repoRoot, "data"))) };
     }
 
+    /// <summary>Set by the game itself, which brings its data along. A built game lies in no repository, so whoever asks for <see cref="Default"/> there finds nothing; with this he finds nothing in the repository either, and the tests of the screens show it before a build does.</summary>
+    public static bool NoRepository { private get; set; }
+
     /// <summary>The folder that holds Praedra.sln, searching upwards from the program's folder and then the working folder.</summary>
     public static string FindRepoRoot()
     {
+        if (NoRepository) throw new InvalidOperationException("The game has loaded its own data: hand it on, there is no repository to read from.");
         foreach (var start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
             for (var dir = new DirectoryInfo(start); dir != null; dir = dir.Parent)
                 if (File.Exists(Path.Combine(dir.FullName, "Praedra.sln"))) return dir.FullName;

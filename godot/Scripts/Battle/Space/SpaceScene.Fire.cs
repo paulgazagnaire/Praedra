@@ -11,6 +11,8 @@ public partial class SpaceScene
     static readonly Vector3 FireLight = new(1.0f, 0.70f, 0.33f);
     /// <summary>The same light on stone and steel: there it must end up as the pale yellow it is on the gas, because orange is the enemy's colour. FieldReach: how far a light on the gas goes, in its own reach.</summary>
     static readonly Vector3 FireLit = new(1.0f, 0.91f, 0.53f); const float FieldReach = 1.789f;
+    /// <summary>The great blast of the biggest ships is white, hardly cream: over dark gas the colour of fire turns brown as it fades, and brown reads as the enemy's orange. Admiral, order 91.</summary>
+    static readonly Vector3 FlashLight = new(1.0f, 0.97f, 0.90f);
     internal static readonly Vector3 Soot = new(0.022f, 0.021f, 0.018f), Ash = new(0.050f, 0.051f, 0.047f);
 
     internal static float H(int a, int b = 0) { uint h = unchecked((uint)(a * 374761393 + b * 668265263)); h = unchecked((h ^ (h >> 13)) * 1274126177u); h ^= h >> 16; return (h & 0xffffff) / 16777216f; }

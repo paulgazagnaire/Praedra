@@ -20,6 +20,24 @@ public class GameClockTests
         return g;
     }
 
+    // m1-clock-and-orders §Orders in: an order that waits for the next day is part of the save, whatever its kind. A kind the save does not know makes the whole save fail
+    [Fact]
+    public void EveryKindOfOrderCanBeSaved()
+    {
+        var known = typeof(Order).GetCustomAttributes(typeof(System.Text.Json.Serialization.JsonDerivedTypeAttribute), false).Cast<System.Text.Json.Serialization.JsonDerivedTypeAttribute>().ToList();
+        Assert.Equal(known.Count, known.Select(k => k.TypeDiscriminator).Distinct().Count());
+        Assert.Empty(typeof(Order).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(Order)) && !t.IsAbstract).Except(known.Select(k => k.DerivedType)).Select(t => t.Name));
+    }
+
+    // m1-clock-and-orders §Orders in: the three that were missing, there and back
+    [Fact]
+    public void RegimentsAndRecallsWaitInTheSave()
+    {
+        var orders = new Order[] { new LoadRegimentsOrder(1, Side.Hand, 2, [3, 4]), new UnloadRegimentsOrder(2, Side.Hand, 2, [3]), new Praedra.Core.Missions.RecallMissionOrder(3, Side.Collective, 5) };
+        string json = System.Text.Json.JsonSerializer.Serialize(orders); var back = System.Text.Json.JsonSerializer.Deserialize<Order[]>(json)!;
+        Assert.Equal(orders.Select(o => o.GetType()), back.Select(o => o.GetType())); Assert.Equal(json, System.Text.Json.JsonSerializer.Serialize(back));
+    }
+
     [Fact] // m1-clock-and-orders K1
     public void K1_ten_steps_make_day_ten_and_day_starts_at_zero()
     {

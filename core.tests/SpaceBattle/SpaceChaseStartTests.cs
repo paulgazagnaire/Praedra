@@ -64,6 +64,22 @@ public class SpaceChaseStartTests(ITestOutputHelper output)
         }
     }
 
+    // m7-pursuit C7: with an Edict among the hunters they come out at the full reach of its guns, all others at four fifths of theirs
+    [Fact]
+    public void AnEdictGivesThemRoom()
+    {
+        var ground = SpaceGround.Load(Design, "night");
+        long Reach(string big, SpaceData data)
+        {
+            var (hunters, hunted) = (SpaceFleet.Of(big, "Writ"), SpaceFleet.Of("Barricade"));
+            var scene = SpaceChase.InContact(SpaceScene.Of(ground, hunters, hunted, -1, 1, data), ground, hunters, hunted, 0, 1, data);
+            return SpaceMath.Length(scene.Ships[0].X - scene.Ships[2].X, scene.Ships[0].Y - scene.Ships[2].Y);
+        }
+        var same = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), Real.Params with { ChaseReachHugePercent = Real.Params.ChaseReachPercent });
+        Assert.InRange(Reach("Edict", Real) * 100 / Reach("Edict", same), 120, 130);
+        Assert.Equal(Reach("Mandate", same), Reach("Mandate", Real));
+    }
+
     // m7-pursuit C7: the same number, the same places; another number, others
     [Fact]
     public void TheNumberDrawsWhere()

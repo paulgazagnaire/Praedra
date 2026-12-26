@@ -170,7 +170,7 @@ public class SpaceRaidTests(ITestOutputHelper output)
                         leaving.Add(o.Ship);
                     }
                     else Assert.True(!leaving.Contains(o.Ship) || o.Kind == SpaceOrderKind.Move && v.Ship(o.Ship)!.CannotLeave != null, $"{k}, tick {b.Tick}: {s.Class.Name} {s.Id} comes back with {o}");
-                    if (o.Kind == SpaceOrderKind.Move && o.Ship == rake && v.Ship(0) != null && !dead)
+                    if (o.Kind == SpaceOrderKind.Move && o.Ship == rake && v.Ship(0) != null && !dead && !bad)
                     {
                         // it sets out while the shield is down; on its way it may be sent on after the target has moved, as long as the shield is not back to a third (§19.7 b)
                         bool sentOn = v.Ship(rake)!.Order?.Kind == SpaceOrderKind.Move;

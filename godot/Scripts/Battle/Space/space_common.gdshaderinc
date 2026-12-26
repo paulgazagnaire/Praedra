@@ -69,6 +69,7 @@ vec3 dots_toned(vec3 c, vec2 px, float size, float levels) {
 	vec3 v = max(0.662002687 * r1 + 0.684122060 * r2 - 0.323583601 * sqrt(r2) - 0.0225411470 * r1 * r1, vec3(0.0));
 	float l = max(dot(v, vec3(0.30, 0.55, 0.15)), 1e-4);
 	float q = floor(l * levels + bayer8(floor(px / size)) + 1.0 / 128.0) / levels;
+	v = mix(vec3(l), v, 0.25 + 0.75 * smoothstep(0.05, 0.3, l * levels)); // nearly black: one dot in 64 is lit, and in its full hue it blinked up bright blue (P11)
 	v *= q / l;
 	return v * (v * (v * 0.305306011 + 0.682171111) + 0.012522878);
 }

@@ -103,13 +103,17 @@ public class SpaceOrderTests
         Assert.InRange(Away(m, b.Ships[0].CurrentOrder!.Points[0].X, b.Ships[0].CurrentOrder!.Points[0].Y), 0, 25 * M);
     }
 
-    // m7-space-battle T73: a zigzag of 16 points is planned stretch by stretch, every point is passed, and no speed is lost where one plan takes over from the other
-    [Fact]
-    public void ALongListIsFlownInStretchesWithoutAStop()
+    // m7-space-battle T73: a zigzag of 16 points, and 16 points twice round a ring, are planned stretch by stretch, every point is passed, and no speed is lost where one plan takes over from
+    // the other. In the zigzag nearly every seam lies in a hairpin, where a ship has no speed anyway: there the ring does the asking
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ALongListIsFlownInStretchesWithoutAStop(bool ring)
     {
         foreach (string name in Four)
         {
             var via = Enumerable.Range(0, 16).Select(k => (X: (k % 2 == 0 ? -4 : 4) * Km, Y: (-6 + k * 4 / 5) * Km / 1)).Select((p, k) => (p.X, -6 * Km + k * 800 * M)).ToArray();
+            if (ring) via = Enumerable.Range(1, 16).Select(k => (SpaceMath.Scale(6 * Km, SpaceMath.Sin(k * 45 * Deg)), SpaceMath.Scale(-6 * Km, SpaceMath.Cos(k * 45 * Deg)))).ToArray();
             var b = In(Open, new SpaceStart(name, -6 * Km, -4 * Km, 90 * Deg));
             b.Submit(SpaceOrder.Move(0, via));
             var s = b.Ships[0];
@@ -117,6 +121,7 @@ public class SpaceOrderTests
             int stretches = 0, planned = -1; // one more of the list planned; a better way for the same points is the same stretch
             Plan? plan = null;
             long longest = 0;
+            int looked = 0; // so often a plan took over away from a hairpin
             for (int k = 0; k < 30_000; k++)
             {
                 b.Step();
@@ -130,10 +135,12 @@ public class SpaceOrderTests
                 // what the screen draws: the plan, then the points it does not reach yet; the last of the plan's points and the rest are the end of the list
                 if (own.WayAhead.Length > 0) Assert.Equal(via[^own.WayAhead.Length..], own.WayAhead.ToArray());
                 // a hairpin is turned in at the point itself, seam or no seam: there it has no speed
-                if (b.Tick > 300 && near[14] > 150 * M && !via.Any(p => Away(s.Motion, p.Item1, p.Item2) < 600 * M)) Assert.True(s.Motion.Speed * 100 >= s.Class.TopSpeed * 10, $"{name}: {s.Motion.Speed * 100 / s.Class.TopSpeed}% of top speed at the seam, tick {b.Tick}");
+                if (b.Tick <= 300 || plan.Arrive - b.Tick < 300 || !ring && via.Any(p => Away(s.Motion, p.Item1, p.Item2) < 600 * M)) continue;
+                looked++;
+                Assert.True(s.Motion.Speed * 100 >= s.Class.TopSpeed * 10, $"{name}: {s.Motion.Speed * 100 / s.Class.TopSpeed}% of top speed at the seam, tick {b.Tick}");
             }
             Assert.All(near, n => Assert.InRange(n, 0, 150 * M));
-            Assert.True(stretches is >= 2 and <= 20, $"{name}: {stretches} stretches");
+            Assert.True(stretches is >= 2 and <= 20 && (!ring || looked > 0), $"{name}: {stretches} stretches, {looked} seams looked at");
             Assert.InRange(longest, 1, Sheet.Params.StretchTicks + 3500); // three minutes and one leg
             Assert.Equal(0, s.Motion.Speed);
         }
@@ -175,11 +182,11 @@ public class SpaceOrderTests
     [Fact]
     public void WhoHasArrivedIsHeldUpByNobody()
     {
-        int gaveWay = 0;
+        int gaveWay = 0; var stays = SpaceSpecials.With(p => p with { PassM = -1 }); // friends pass over one another now, so nobody would have to wait here
         for (int k = 0; k < 12; k++)
         {
             // two that cross: the small one makes way for the big one
-            var b = Fight(Sheet, 1, Open, new SpaceStart("Mandate", -3 * Km, 0, 90 * Deg), new SpaceStart("Writ", 0, (-2000 - 150 * k) * M, 0));
+            var b = Fight(stays, 1, Open, new SpaceStart("Mandate", -3 * Km, 0, 90 * Deg), new SpaceStart("Writ", 0, (-2000 - 150 * k) * M, 0));
             b.Submit(SpaceOrder.Move(0, (3 * Km, 0))); b.Submit(SpaceOrder.Move(1, (0, 2500 * M)));
             bool waited = false;
             for (int t = 0; t < 1500; t++) { b.Step(); waited |= b.View(0).Ship(1)!.WaitsFor == 0; }
@@ -188,6 +195,32 @@ public class SpaceOrderTests
             Assert.Null(b.View(0).Ship(1)!.WaitsFor);
         }
         Assert.True(gaveWay > 0, "nobody let the other one pass");
+    }
+
+    // m7-space-battle T274: the words are true. One click sends a fleet to the side, and every bow has to come round first: a ship says whom it waits for only while that one is near, and never
+    // while it turns itself. Before, a Mandate was "held up by the Edict" for 20 s, all of which it turned
+    [Fact]
+    public void WhoTurnsWaitsForNobody()
+    {
+        int turned = 0; var stays = SpaceSpecials.With(p => p with { PassM = -1 }); // as in T168
+        for (int k = 0; k < 6; k++)
+        {
+            long apart = (2000 + 100 * k) * M;
+            var b = Fight(stays, 1, Open, new SpaceStart("Edict", 0, 0, 0), new SpaceStart("Mandate", -apart, 0, 0), new SpaceStart("Decree", apart, 0, 0), new SpaceStart("Decree", 2 * apart, 0, 0), new SpaceStart("Warrant", -2 * apart, 0, 0), new SpaceStart("Writ", -3 * apart, 0, 0));
+            foreach (var o in Formation.InTurn(b.View(0), b.Ships.Select(s => SpaceOrder.Move(s.Id, (s.Motion.Xmm + (k % 2 == 0 ? 3 : -3) * Km, s.Motion.Ymm - Km))).ToArray())) b.Submit(o);
+            for (int t = 0; t < 600; t++)
+            {
+                b.Step();
+                foreach (var v in b.View(0).Ships)
+                {
+                    var s = b.Ships[v.Id];
+                    if (v.Turning && s.WaitsFor >= 0) turned++; // it lets a friend go first, and turns meanwhile
+                    Assert.False(v.Turning && v.WaitsFor != null, $"{v.Class.Name} {v.Id} turns and says that it waits, tick {t}");
+                    if (v.WaitsFor is int who and >= 0 && s.ShutBy != who) Assert.True(Away(v.Motion, b.Ships[who].Motion) < Sheet.Params.ClearMm(v.Class, b.Ships[who].Class) + Km, $"{v.Class.Name} {v.Id} waits for one far away, tick {t}");
+                }
+            }
+        }
+        Assert.True(turned > 0, "nobody turned while it let another one go first");
     }
 
     // m7-space-battle T169: one click for three ships: the preview says when each has the target in range, to a few seconds, so the first and the last are known; one that will wait out of reach

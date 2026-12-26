@@ -10,7 +10,7 @@ public partial class SpaceCommand
 {
     int _puts = -1; (long X, long Y)? _putAt; int _putTurn; bool _hasPut; const int TurnStep = 15; // the ship on the pointer, where it would stand, how far it was turned meanwhile (degrees); he has done it once in this battle
     /// <summary>The player's side was here first, and the clock has not started.</summary>
-    public bool CanPlace => _ready && !Watching && !Opening && !_begun && !Over && _page == null && Chase == null && _view.Tick == 0 && _view.Scene.Places == Side;
+    public bool CanPlace => _ready && !Watching && !Opening && !_begun && !Over && _page == null && !Chased && _view.Tick == 0 && _view.Scene.Places == Side;
     /// <summary>For the checks: the ship that hangs on the pointer, or -1.</summary>
     public int Puts => _puts;
 
@@ -18,13 +18,13 @@ public partial class SpaceCommand
     void PlaceShips()
     {
         bool holds = CanPlace && _left && _drawn && _grip == Grip.Ship; if (!holds) { if (_puts >= 0 && (!CanPlace || _grip != Grip.Ship)) Back1(_puts); if (!CanPlace) return; }
-        if (_view.Scene.Third is { } own) { float h = own.Heading / 1e6f, k = Mathf.DegToRad(h); var mid = Place(own.X, own.Y); var along = new Vector3(MathF.Cos(k), 0, MathF.Sin(k)) * (own.HalfMm / 1000f); float px = Pixel(); _over.Dashes(mid - along, mid + along, Way * (holds ? 1 : 0.55f), 1.2f, 3 * px, 6 * px); }
+        if (_view.Scene.Third is { } own) { float k = Mathf.DegToRad(Deg(own.Heading)); var mid = Place(own.X, own.Y); var along = new Vector3(MathF.Cos(k), 0, MathF.Sin(k)) * (own.HalfMm / 1000f); float px = Pixel(); _over.Dashes(mid - along, mid + along, Way * (holds ? 1 : 0.55f), 1.2f, 3 * px, 6 * px); }
         if (!holds) return; _puts = _gripShip; Hang(); if (_putAt is { } p) Stands(_puts, p, Heading1(_puts));
     }
-    void Hang() { var at = Ground(_mouse) + _gripOff; _putAt = _view.Scene.NearestPlace(_puts, (long)(at.X * 1000), (long)(-at.Z * 1000), _view.Data); }
+    void Hang() { var (x, y) = SpaceLog.Mm(Ground(_mouse) + _gripOff); _putAt = _view.Scene.NearestPlace(_puts, x, y, _view.Data); }
     static Vector3 Place(long x, long y) => SpaceLog.Place(x, y);
     int Heading1(int ship) => Rules.SpaceMath.Wrap(_view.Scene.Ships[ship].Heading + (long)_putTurn * Rules.SpaceMath.Degree);
-    void Stands(int ship, (long X, long Y) at, int heading) => _s.Ships[ship].Flight.Stands(_log.Rows[ship][0] with { At = Place(at.X, at.Y), Nose = heading / 1e6f });
+    void Stands(int ship, (long X, long Y) at, int heading) => _s.Ships[ship].Flight.Stands(_log.Rows[ship][0] with { At = Place(at.X, at.Y), Nose = Deg(heading) });
     void Back1(int ship) { _puts = -1; _putAt = null; _putTurn = 0; _s.Ships[ship].Flight.Stands(_log.Rows[ship][0]); }
 
     /// <summary>The button comes up: there it stands, and the battle begins from there.</summary>

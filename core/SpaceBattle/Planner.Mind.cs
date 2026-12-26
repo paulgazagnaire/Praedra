@@ -4,7 +4,7 @@ namespace Praedra.Core.SpaceBattle;
 /// The flight an attacking ship is on, from its frame <paramref name="From"/> on, laid out for a place of this kind. <paramref name="Turned"/>: it has turned about a short while ago.
 /// rule: m7-space-battle §10.12
 /// </summary>
-internal sealed record Begun(Plan Plan, int From, PostKind Kind, bool Turned);
+internal sealed record Begun(Plan Plan, int From, PostKind Kind, bool Turned, bool OnItsWay);
 
 /// <summary>A ship that attacks does not change its mind: a flight that has begun is flown. rule: m7-space-battle §10.12</summary>
 internal sealed partial class Planner
@@ -13,6 +13,7 @@ internal sealed partial class Planner
     private const int AboutDegrees = 45;       // the nose is so far elsewhere by then: the ship turns about
     private const int EndsAboutDegrees = 100;  // or so far at the end of a way to a place: it goes to another side of its target
     private const int SoonerShellTicks = 50;   // clearly better: the first shell so much sooner
+    private const int SoonerPercent = 10;      // and by a tenth, while it has not fired yet: more fire later on is no reason then
     private const int MoreShellsPercent = 125; // or a quarter more fire
     private const int NextTicks = 200;         // in the next 20 s
     private const int DeepPercent = 82;        // of the longest reach of its target: who waits and is nearer than that goes out by the way it has begun
@@ -31,11 +32,14 @@ internal sealed partial class Planner
         Motion Now(int k) => k < lead ? before![k].M : _frames[Math.Min(k - lead, _frames.Count - 1)].M;
         if (on.Kind == PostKind.Waiting) return s.Kept = lead + _frames.Count > 0 && KeepsOut(s, on, Now, lead + _frames.Count, about);
         s.Kept = true;
-        if (on.Turned) return true;
-        if (Leaves(s, on)) { s.Kept = false; return false; }
+        // the engines are bare only from astern: that one follows every turn of its target; and a small ship that chases its prey turns as often as the prey does
+        bool leaves = s.Target != null && (on.Kind == PostKind.Astern || Leaves(s.Q.Class, on.Plan, on.From, s.Target));
+        if (on.Turned && !(leaves && on.Kind == PostKind.Closing)) return true;
+        if (leaves) { s.Kept = false; return false; }
         if (s.Target == null) return lead + _frames.Count + SoonerShellTicks > on.Plan.Frames.Length - on.From; // to where it saw its target last: the sooner way counts
         var (was, fire) = Shoots(s, k => on.Plan.Frames[Math.Min(on.From + k, on.Plan.Frames.Length - 1)].M, on.Plan.Frames.Length - on.From);
         var (now, more) = Shoots(s, Now, lead + _frames.Count);
+        if (on.OnItsWay) return now + Math.Max(SoonerShellTicks, was * SoonerPercent / 100) > was;
         return now + SoonerShellTicks > was && more * 100 <= fire * MoreShellsPercent;
     }
 
@@ -57,19 +61,27 @@ internal sealed partial class Planner
         long Nearest(Func<int, Motion> at, int all) { long near = long.MaxValue; for (int k = 0; k < all; k += 5) near = Math.Min(near, Off(at(k), k)); return near; }
     }
 
+    /// <summary>It leads into the reach round which it is laid out: the ways round are drawn for a target that stays where it is. rule: m7-space-battle §10.12, §19.6</summary>
+    private bool GoesInside(Search s, Frame[]? before)
+    {
+        if (s.StaysOutMm == 0) return false;
+        int lead = before?.Length ?? 0;
+        for (int k = 0; k < lead + _frames.Count; k += 5)
+            if ((k < lead ? before![k].M : _frames[k - lead].M) is var m && s.Target!.At(k) is var t && SpaceMath.Length(m.Xmm - t.Xmm, m.Ymm - t.Ymm) < s.StaysOutMm) return true;
+        return false;
+    }
+
     /// <summary>
     /// The flight it is on leads away from its target, which flew elsewhere than expected, and no rock lies between that it would have to go round: nobody holds on to that.
     /// rule: m7-space-battle §10.12
     /// </summary>
-    private bool Leaves(Search s, Begun on)
+    public bool Leaves(SpaceClass c, Plan plan, int from, Mover target)
     {
-        if (s.Target is not { } target) return false;
-        var (m, t) = (s.Q.From, target.At(0));
-        var (then, there) = (on.Plan.Frames[Math.Min(on.From + MindTicks, on.Plan.Frames.Length - 1)].M, target.At(MindTicks));
+        Motion At(int k) => plan.Frames[Math.Clamp(from + k, 0, plan.Frames.Length - 1)].M;
+        var (m, t, then, there) = (At(0), target.At(0), At(MindTicks), target.At(MindTicks));
         long off = SpaceMath.Length(there.Xmm - then.Xmm, there.Ymm - then.Ymm);
-        if (on.Kind == PostKind.Astern) return true; // the engines are bare only from there: it follows every turn of its target
         return off > SpaceMath.Length(t.Xmm - m.Xmm, t.Ymm - m.Ymm) + LeavesMm
-            && !Reaches(s.Q.Class, then, target.Class, there) && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
+            && !Reaches(c, then, target.Class, there) && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
     }
 
     private const long LeavesMm = 100_000; // so much further off in ten seconds

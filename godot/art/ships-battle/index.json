@@ -1,6 +1,6 @@
 {
  "source": "tools/ship-models/source/battle/logic.js",
- "sourceSha256": "4ec7f03fd441a2000c850e7f782cb8662f37b0077b56f23d039cf341f057dcce",
+ "sourceSha256": "6a50e440dca115e87387d3f270b2baa24d5334d87da98e13eba4e85c0adb8d68",
  "axes": "bow +X, up +Y, starboard +Z (model units; times metresPerUnit = metres)",
  "classes": [
   {
@@ -2002,10 +2002,10 @@
    "kind": "capital",
    "model": "homeward.pship",
    "standIn": false,
-   "triangles": 50468,
-   "lodTriangles": [39836, 22932],
-   "vertices": 66306,
-   "bytes": 709404,
+   "triangles": 52772,
+   "lodTriangles": [40728, 22986],
+   "vertices": 69926,
+   "bytes": 733750,
    "metresPerUnit": 45,
    "lengthM": 665.4,
    "widthM": 275.6,
