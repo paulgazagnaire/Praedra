@@ -43,8 +43,8 @@ public partial class SpaceCommand
     void To(Scene1 what)
     {
         if (!_films) { _films = true; _ours = false; if (ByHand == 0) Input.MouseMode = Input.MouseModeEnum.Hidden; } bool same = what.Ship == _now1.Ship && what.With == _now1.With; var was = _now1; _now1 = what; _sceneAt = _real; if (same) return;
-        if (Pose(what) is not { } pose) return; Tells(was, pose.Turn, what.Ship); float turns = Mathf.Wrap(pose.Turn - _eye.Turn, -180, 180), far = (pose.Look - _eye.Look).Length() / Math.Max(_eye.Across, pose.Across); _pose = (pose.Share, pose.Slant); _aim1 = Aim1(); _circles1 = turns > 0 ? 1.2f : -1.2f;
-        _eye.Go(across: pose.Across, turn: turns, follow: () => _films ? _aim1 : null, takes: Math.Clamp(1.8f + far + Math.Abs(turns) / 60, 2, 4.5f), near: true, arc: Math.Clamp(far - 0.8f, 0, 0.5f), slant: pose.Slant);
+        if (Pose(what) is not { } pose) return; Tells(was, pose.Turn, what.Ship); bool cuts = Cuts(pose.Look, pose.Across, pose.Turn, pose.Slant); float turns = Mathf.Wrap(pose.Turn - _eye.Turn, -180, 180), far = (pose.Look - _eye.Look).Length() / Math.Max(_eye.Across, pose.Across); _pose = (pose.Share, pose.Slant); _aim1 = Aim1(); _circles1 = turns > 0 ? 1.2f : -1.2f;
+        _eye.Go(across: pose.Across, turn: turns, follow: () => _films ? _aim1 : null, takes: Math.Clamp(1.8f + far + Math.Abs(turns) / 60, 2, 4.5f), near: true, arc: Math.Clamp(far - 0.8f, 0, 0.5f), slant: pose.Slant); if (cuts) _eye.Step(60);
     }
     /// <summary>The place the camera looks at now: between the two, nearer to the one that counts.</summary>
     Vector3 Aim1() { var a = Unit1(_now1.Ship); if (_now1.With < 0 || !Lives(_now1.With)) return a; return a + (Unit1(_now1.With) - a).LimitLength(_eye.Wanted * 0.45f) * _pose.Share; } // whoever flies off does not take the picture along
