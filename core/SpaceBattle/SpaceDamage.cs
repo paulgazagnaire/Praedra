@@ -75,8 +75,12 @@ public static class SpaceDamage
     public static int Percent(SpaceParams p, GunKind gun, bool atSquadron = false) =>
         p.DamagePercent == 0 ? 0 : gun == GunKind.Torpedo ? p.TorpedoPercent : gun == GunKind.Cannon && atSquadron ? p.DogfightPercent : p.DamagePercent;
 
-    /// <summary>Damage a second of one side against a target, hit chance and the dial counted; only guns that reach at least <paramref name="reachMm"/>.</summary>
-    public static long PerSecond(SpaceData data, in Fighting by, GunArc arc, in Fighting target, long reachMm = 0, bool atEngines = false)
+    /// <summary>How many of a thousand of its shells strike this target: heavy and pulse shells of a ship fly straight on, so by how it lies; else what the dice say for its size. rule: m7-space-battle §12.3, §12.16</summary>
+    private static int Chance(SpaceData data, SpaceWeapon w, SpaceClass by, SpaceClass target, ShotLine? line) =>
+        data.Params.RealShells && by.Fighter == null && w.Gun is GunKind.Heavy or GunKind.Pulse ? ShellOdds.Milli(data.Params, w.Gun, target, line ?? ShotLine.Common(target)) : w.HitMilli[(int)target.Size];
+
+    /// <summary>Damage a second of one side against a target, hit chance and the dial counted; only guns that reach at least <paramref name="reachMm"/>. Line: how the target lies, when that is known.</summary>
+    public static long PerSecond(SpaceData data, in Fighting by, GunArc arc, in Fighting target, long reachMm = 0, bool atEngines = false, ShotLine? line = null)
     {
         long sum = 0;
         foreach (var b in by.Class.Batteries)
@@ -85,7 +89,7 @@ public static class SpaceDamage
             var w = data.Weapon(b.Gun);
             long v = Worth(w, b.ShotMilli, target.Class, target.ShieldUp, atEngines);
             if (v <= 0) continue;
-            sum += ShellsLeft(b.Shells, by.WeaponHits) * Math.Max(1, v * w.HitMilli[(int)target.Class.Size] / Milli.One * 10 / b.ReloadTicks);
+            sum += ShellsLeft(b.Shells, by.WeaponHits) * Math.Max(1, v * Chance(data, w, by.Class, target.Class, line) / Milli.One * 10 / b.ReloadTicks);
         }
         return Dialled(data, sum);
     }

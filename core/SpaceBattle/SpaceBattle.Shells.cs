@@ -14,7 +14,7 @@ internal sealed record Volley(int N, int Shooter, int Target, GunKind Gun, int F
 /// <summary>This part: heavy and pulse shells of ships that have left the barrel belong to nobody. rule: m7-space-battle §12.15, §11.9</summary>
 public sealed partial class SpaceBattle
 {
-    private const int AimsWithin = 300; // a turret picks a spot within so many thousandths of the length of the middle: on the middle six tenths of the hull. rule: m7-space-battle §12.15
+    internal const int AimsWithin = 300; // a turret picks a spot within so many thousandths of the length of the middle: on the middle six tenths of the hull. rule: m7-space-battle §12.15
     private const int LooksAgainTicks = 5; // friends stand before all its targets: so often it looks again. rule: m7-space-battle §11.9
     private const int HeldShownTicks = 10; // so long the ship says that a friend stands in the way after the last turn that had to wait. rule: m7-space-battle §11.9
 

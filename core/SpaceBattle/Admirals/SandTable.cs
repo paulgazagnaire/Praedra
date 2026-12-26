@@ -43,7 +43,13 @@ internal sealed partial class SandTable
     private readonly SpaceData _data;
     private Kind[] _kinds = Array.Empty<Kind>();
     private int[] _fire = Array.Empty<int>();      // damage a second: by class, side of the ship, class of the target, its shield, distance
+    // with shells that fly straight on _fire is CIWS alone, and these two are what the others would do if every shell struck; the odds: by class of the target, distance, how much of its flank it shows, and how fast it crosses. rule: m7-space-battle §12.16
+    private int[] _heavy = Array.Empty<int>(), _pulse = Array.Empty<int>();
+    private short[] _heavyOdds = Array.Empty<short>(), _pulseOdds = Array.Empty<short>();
+    private const int Flanks = 5, Crossings = 8, CrossingDm = 400; // the sine of the angle in quarters; the speed across the line in steps of 40 m/s
+    private static readonly int[] FlankOff = { 0, 14_478, 30_000, 48_590, 90_000 }; // the angles that belong to those sines, thousandths of a degree
     private readonly (int X, int Y, int R)[] _rocks;
+    private readonly bool _real;                   // shells fly straight on
     private readonly int _radius, _weakens; // _weakens: percent of its fire that a ship loses with its hull
     private Piece[] _start = Array.Empty<Piece>(), _now = Array.Empty<Piece>();
     private bool[] _clear = Array.Empty<bool>();
@@ -60,7 +66,7 @@ internal sealed partial class SandTable
 
     public SandTable(SpaceData data, SpaceScene scene)
     {
-        _data = data; _weakens = data.Params.HullWeakensFirePercent;
+        _data = data; _real = data.Params.RealShells; _weakens = data.Params.HullWeakensFirePercent;
         _passDm = data.Params.PassM is >= 0 and var m ? Math.Min(m * 10, ClearDm) : ClearDm;
         _radius = (int)(scene.RadiusMm / 100);
         _rocks = scene.RockCircles.Where(c => c.R >= 100_000).Select(c => ((int)(c.X / 100), (int)(c.Y / 100), (int)(c.R / 100))).ToArray();
@@ -96,10 +102,47 @@ internal sealed partial class SandTable
         }).ToArray();
         int n = _kinds.Length;
         _fire = new int[n * 4 * n * 2 * Bands];
+        if (_real) { _heavy = new int[_fire.Length]; _pulse = new int[_fire.Length]; }
         for (int a = 0; a < n; a++) for (int arc = 0; arc < 4; arc++) for (int t = 0; t < n; t++) for (int up = 0; up < 2; up++) for (int d = 0; d < Bands; d++)
-            _fire[At(a, arc, t, up, d)] = (int)SpaceDamage.PerSecond(_data, new Fighting(_kinds[a].Class, _kinds[a].Hull, 0, 0), (GunArc)arc, new Fighting(_kinds[t].Class, _kinds[t].Hull, up == 1 ? _kinds[t].Shield : 0, 0), (d * 2L + 1) * BandDm * 50);
+        {
+            int at = At(a, arc, t, up, d); long reach = (d * 2L + 1) * BandDm * 50;
+            var by = new Fighting(_kinds[a].Class, _kinds[a].Hull, 0, 0); var target = new Fighting(_kinds[t].Class, _kinds[t].Hull, up == 1 ? _kinds[t].Shield : 0, 0);
+            if (!_real) { _fire[at] = (int)SpaceDamage.PerSecond(_data, by, (GunArc)arc, target, reach); continue; }
+            foreach (var b in _kinds[a].Class.Batteries)
+            {
+                if ((int)b.Arc != arc || b.ReachMm < reach) continue;
+                var w = _data.Weapon(b.Gun); long v = SpaceDamage.Dialled(_data, b.Shells * SpaceDamage.Worth(w, b.ShotMilli, target.Class, target.ShieldUp) * 10 / b.ReloadTicks);
+                if (b.Gun == GunKind.Heavy) _heavy[at] += (int)v; else if (b.Gun == GunKind.Pulse) _pulse[at] += (int)v; else _fire[at] += (int)(v * w.HitMilli[(int)target.Class.Size] / 1000);
+            }
+        }
+        if (_real) AddOdds(_kinds[n - 1].Class);
         return n - 1;
     }
+
+    private void AddOdds(SpaceClass c)
+    {
+        int at = _heavyOdds.Length;
+        Array.Resize(ref _heavyOdds, at + Bands * Flanks * Crossings); Array.Resize(ref _pulseOdds, _heavyOdds.Length);
+        for (int d = 0; d < Bands; d++) for (int f = 0; f < Flanks; f++) for (int x = 0; x < Crossings; x++, at++)
+        {
+            var line = new ShotLine((d * 2L + 1) * BandDm * 50, (int)(FlankOff[f] * (long)SpaceMath.Degree / 1000), x * CrossingDm * 100L);
+            _heavyOdds[at] = (short)ShellOdds.Milli(_data.Params, GunKind.Heavy, c, line); _pulseOdds[at] = (short)ShellOdds.Milli(_data.Params, GunKind.Pulse, c, line);
+        }
+    }
+
+    /// <summary>Damage a second at a target that shows so much of its flank (quarters of the sine) and crosses the line in so many steps of speed. rule: m7-space-battle §12.16</summary>
+    private int Fire(int by, int arc, int target, int up, int band, int flank, int crossing)
+    {
+        int at = At(by, arc, target, up, band), light = _fire[at];
+        if (!_real) return light;
+        int heavy = _heavy[at], pulse = _pulse[at];
+        if (heavy + pulse == 0) return light;
+        int odds = ((target * Bands + band) * Flanks + flank) * Crossings + crossing;
+        return light + (int)(((long)heavy * _heavyOdds[odds] + (long)pulse * _pulseOdds[odds]) / 1000);
+    }
+
+    /// <summary>The same for a target of which nothing is known but that it is near: half turned away, at a common speed.</summary>
+    private int Fire(int by, int arc, int target, int up) => Fire(by, arc, target, up, 0, 3, 2);
 
     private int At(int by, int arc, int target, int up, int band) => (((by * 4 + arc) * _kinds.Length + target) * 2 + up) * Bands + band;
 
@@ -155,7 +198,7 @@ internal sealed partial class SandTable
             {
                 if (_start[b].Side == p.Side) continue;
                 int k = _start[b].Kind, best = 0;
-                for (int arc = 0; arc < 2; arc++) best = Math.Max(best, _fire[At(p.Kind, arc, k, 1, 0)] + _fire[At(p.Kind, arc, k, 0, 0)]);
+                for (int arc = 0; arc < 2; arc++) best = Math.Max(best, Fire(p.Kind, arc, k, 1) + Fire(p.Kind, arc, k, 0));
                 sum += best; count++;
             }
             p.Threat = count == 0 ? 1 : (int)(sum / count / 2) + 1;
@@ -239,7 +282,7 @@ internal sealed partial class SandTable
                 ref var q = ref _now[j];
                 if (q.Gone || q.Side == p.Side) continue;
                 long d = Far(p.X - q.X, p.Y - q.Y), late = Math.Max(0, d - k.Good) / Math.Max(1, k.Top) + 10;
-                long v = k.Small ? (q.Shield == 0 ? 1_000_000 : 0) - d : (long)q.Threat * _fire[At(p.Kind, k.SideOn ? 1 : 0, q.Kind, q.Shield > 0 ? 1 : 0, 0)] / Math.Max(1, (q.Hull + q.Shield) / 1000) / late;
+                long v = k.Small ? (q.Shield == 0 ? 1_000_000 : 0) - d : (long)q.Threat * Fire(p.Kind, k.SideOn ? 1 : 0, q.Kind, q.Shield > 0 ? 1 : 0) / Math.Max(1, (q.Hull + q.Shield) / 1000) / late;
                 if (_whole && !k.Small) v = v * _taste[i * _n + j] / 100;
                 if (p.Job.Do == Errand.Attack && p.Job.Who == j) v += Math.Abs(v) * Stick / 100;
                 if (v > score) (best, score) = (j, v);
@@ -517,7 +560,13 @@ internal sealed partial class SandTable
                         }
                     }
                 }
-                int v = _fire[At(p.Kind, arc, q.Kind, q.Shield > 0 ? 1 : 0, band)];
+                int v;
+                if (_real)
+                {
+                    int far = Math.Max(1, gap + k.HalfLength + t.HalfLength), flank = (int)Math.Min(Flanks - 1, ((Math.Abs(dx * Sine[(q.H + Quarter) & (Parts - 1)] - dy * Sine[q.H]) >> SinShift) * 8 / far + 1) / 2);
+                    v = Fire(p.Kind, arc, q.Kind, q.Shield > 0 ? 1 : 0, band, flank, (int)Math.Min(Crossings - 1, (Math.Abs(q.VX * dy - q.VY * dx) / far + CrossingDm / 2) / CrossingDm));
+                }
+                else v = _fire[At(p.Kind, arc, q.Kind, q.Shield > 0 ? 1 : 0, band)];
                 if (v == 0) continue;
                 long s = (long)q.Threat * v / Math.Max(1, (q.Hull + q.Shield) / 1000);
                 if (p.Job.Do == Errand.Attack && p.Job.Who == j) s = long.MaxValue;
