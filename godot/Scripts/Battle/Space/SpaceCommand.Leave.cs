@@ -80,7 +80,7 @@ public partial class SpaceCommand
     }
 
     /// <summary>What wants to leave cannot: a beam holds it, or a field that this side knows of. rule: m7-space-battle §21.1, §22.4</summary>
-    bool KeptHere(Rules.ShipView s) => s.HeldBy != null || s.JumpHeld != Rules.JumpHold.None || (s.Side == Side ? _view.Trapped != null : _view.Ships.Any(o => o.Side == Side && o.Field is { Power: >= 1000 } && !ShotOut(o)));
+    bool KeptHere(Rules.ShipView s) => s.HeldBy != null || s.JumpHeld != Rules.JumpHold.None || (s.Side == Side ? _view.Trapped != null : s.LeavesAt < 0 /* its count runs: nobody has caught it, §21.8 */ && _view.Ships.Any(o => o.Side == Side && o.Field is { Power: >= 1000 } && !ShotOut(o)));
 
     readonly Dictionary<int, (float At, float When)> _measured = new(); const int Ways = 36; const float Settles = 4, TurnCosts = 0.3f; // directions that are tried; seconds in which the measured moment follows what is seen; how much of the time of a turn is lost: most of it the ship gathers speed as well. Measured over 23 ships that left, 2026-12-24: 95 in 100 right to a fifth
     /// <summary>In how many seconds an enemy that leaves will have come to the edge and jumped, as a player with a ruler and a watch would find it: by the soonest way out from where it is, how it lies and how fast it flies.</summary>
