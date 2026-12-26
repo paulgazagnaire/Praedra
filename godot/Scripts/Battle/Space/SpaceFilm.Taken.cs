@@ -15,7 +15,7 @@ public partial class SpaceFilm
     /// </summary>
     IEnumerable<int> Taken()
     {
-        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "taken", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse("Mandate(Sickle*3)+Writ"), Rules.SpaceFleet.Parse("Homeward(Ox*4)+Ark(Ox*3)+Grudge*2")] } }); MoveChild(_c, 0);
+        if (Opt("part", "") == "held") { foreach (int i in HeldTold()) yield return i; yield break; } RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "taken", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse("Mandate(Sickle*3)+Writ"), Rules.SpaceFleet.Parse("Homeward(Ox*4)+Ark(Ox*3)+Grudge*2")] } }); MoveChild(_c, 0);
         while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (!_c.Paused) Hit(Key.Space); yield return 0; int ship = _c.Log.Ships.First(s => s.Class == "Mandate").Id;
         // it leaves, and a click on the ground takes that back
         foreach (int i in Choose(ship)) yield return i; Hit(Key.R); yield return 0; yield return 0; Check("it leaves", _c.RowSays(ship).StartsWith("Leav"), _c.RowSays(ship)); var free = FreeSpot(); foreach (int i in Go(() => free, 0.2f)) yield return i; yield return 0; Check("the pointer says that it stays", _c.TagSays.StartsWith("Stay, move here"), _c.TagSays);
@@ -33,5 +33,20 @@ public partial class SpaceFilm
 
         int Bombers(Rules.ShipView s) => View.Fighters.Count(f => f.Side != s.Side && f.Motion is { } m && View.Data[f.Class.Name].Fighter is { Torpedoes: > 0 } && SpaceLog.Place(m.Xmm, m.Ymm).DistanceTo(SpaceLog.Place(s.Motion.Xmm, s.Motion.Ymm)) < 5000);
         IEnumerable<int> Shot(string name) { if (Opt("shots", "") != "") foreach (int i in Keep(name)) yield return i; }
+    }
+
+    /// <summary>Both of ours leave under a Snare's field: the news says once what that means, and neither lies still while the Deep is shut.</summary>
+    IEnumerable<int> HeldTold()
+    {
+        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "held", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse("Decree+Writ"), Rules.SpaceFleet.Parse("Snare+Rake")] } }); MoveChild(_c, 0);
+        while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (!_c.Paused) Hit(Key.Space); yield return 0; foreach (var s in Mine().ToArray()) _c.Host.Give(Rules.SpaceOrder.Retreat(s)); yield return 0; Hit(Key.Space);
+        int told = 0, held = 0, still = 0, most = 0, tick = -1; bool stands = false; var heads = new Dictionary<int, int>();
+        for (float t = _c.Clock; _c.Clock - t < F("for", 240) && View.Result == null && Mine().Any();)
+        {
+            yield return 0; bool says = _c.Corner.Any(n => n.StartsWith("The Deep is shut: your ")); if (says && !stands) { told++; GD.Print($"     {_c.Clock:0} s: {_c.Corner.First(n => n.StartsWith("The Deep is shut: your "))}"); if (Opt("shots", "") != "") foreach (int i in Keep("held")) yield return i; } stands = says;
+            if (View.Tick == tick) continue; tick = View.Tick; var runs = View.Ships.Where(s => s.Side == 0 && s.JumpHeld == Rules.JumpHold.Field && s.HeldBy == null).ToArray(); if (runs.Length == 0) { still = 0; continue; }
+            held++; still = runs.Any(s => s.Motion.Speed * 20 < Rules.Flight.TopSpeed(s.Class, s.Systems[(int)Rules.SpaceSystem.Engines]) && heads.GetValueOrDefault(s.Id) == s.Motion.H) ? still + 1 : 0; foreach (var s in runs) heads[s.Id] = s.Motion.H; /* one that turns on the spot is on its way */ most = Math.Max(most, still);
+        }
+        Check("a field held them, or this says nothing", held > 300, $"{held} ticks"); Check("the news says it once", told == 1, $"{told} times"); Check("nobody lies still for twenty seconds", most < 200, $"longest {most} ticks of {held}");
     }
 }

@@ -87,11 +87,13 @@ public sealed partial class SpaceBattle
     /// <summary>A count that is held stands still, and goes on where it was when nothing holds it any more. rule: m7-space-battle §21.1</summary>
     private void HoldCount(SpaceShip s)
     {
-        var by = Retreats(s) && (s.JumpAt >= 0 || AtEdge(s.M) && s.Leg == s.Order!.Points.Length - 1) ? Holder(s) : JumpHold.None;
+        var by = Retreats(s) && (s.JumpAt >= 0 || s.JumpHeld == JumpHold.Field /* on its run along the edge a long one swings out of the strip now and then: held all the same */ || AtEdge(s.M) && s.Leg == s.Order!.Points.Length - 1) ? Holder(s) : JumpHold.None;
         if (by != JumpHold.None && s.JumpAt >= 0) s.JumpAt++;
         if (by == s.JumpHeld) return;
+        bool ran = s.JumpHeld == JumpHold.Field;
         s.JumpHeld = by;
         if (!Retreats(s)) return;
+        if (ran && s.JumpAt < 0 && CountsDown(s)) s.JumpAt = Tick + Data.Params.JumpTicks; // it had come to the edge: it begins at once, wherever its run along it has brought it. rule: m7-space-battle §21.7
         Tell(new JumpStopped(Tick, s.Id, by), Seers(s));
         if (by == JumpHold.None && s.JumpAt >= 0) Tell(new ShipJumps(Tick, s.Id, s.JumpAt), Seers(s));
     }
