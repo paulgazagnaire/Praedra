@@ -66,7 +66,7 @@ public sealed class Yard : SpaceMap
     ];
     static readonly System.Lazy<SpaceForm[]> Shapes = new(() => SpaceBuilt.Forms([.. Plans.Select((p, i) => (System.Func<SpaceForm>)(() => SpaceBuilt.Form(i + 1, p)))]));
     /// <summary>The same for the lower levels, kilometres under the ships and four fifths haze: without the parts nobody can see from there.</summary>
-    static readonly System.Lazy<SpaceForm[]> Distant = new(() => SpaceBuilt.Forms([.. Plans.Select((p, i) => (System.Func<SpaceForm>)(() => Lower.Any(l => l.Item1 == i) ? SpaceBuilt.Form(i + 1, p, 9) : null))]));
+    static readonly System.Lazy<SpaceForm[]> Distant = new(() => SpaceBuilt.Forms([.. Plans.Select((p, i) => (System.Func<SpaceForm>)(() => Lower.Any(l => l.Item1 == i) ? SpaceBuilt.Form(i + 1, k => { k.Pieces = 900; p(k); }, 9) : null))]));
 
     /// <summary>The docks: which shape, east, north, heading of the mouth.</summary>
     static readonly (int Which, float East, float North, float Heading)[] Docks = [(0, -1040, 1005, 0), (0, 1040, -1005, 180), (1, 4300, 950, 196), (1, -4300, -950, 16)];
@@ -96,7 +96,7 @@ public sealed class Yard : SpaceMap
             foreach (int s in new[] { -1, 1 }) { var foot = at * new Transform3D(Basis.Identity, new Vector3(s * 520, 0, s * 300)); Add(f[11], foot); arms.Add((Add(f[10], foot * new Transform3D(Basis.Identity, new Vector3(0, 214, 0))), 0.035f + 0.012f * i, i * 1.7f + s)); } i++;
         }
         // the lower levels of the yard, and the cable down to the ground
-        var haze = new Vector3(0.0050f, 0.0085f, 0.0165f); foreach (var (w, e, n, deep, size, h) in Lower) SpaceBuilt.Below(root, seen, Distant.Value[w], Steel.Material(), haze, 0.80f, 1500, 9000, SpaceBuilt.Under(e * P, n * P, deep, size, h, 0));
+        var haze = new Vector3(0.0050f, 0.0085f, 0.0165f); foreach (var (w, e, n, deep, size, h) in Lower) SpaceBuilt.Deeper(root, seen, Distant.Value[w], Steel.Material(), haze, 0.80f, 1500, 9000, SpaceBuilt.Under(e * P, n * P, deep, size, h, 0));
         SpaceBuilt.Below(root, seen, Rope.Value, Steel.Material(), haze, 0.1f, 300, 14000, new Transform3D(seen.Sky, Vector3.Zero)); // it goes where the planet is
         for (int half = 0; half < 2; half++) { var at = new Transform3D((seen.Sky * new Basis(Vector3.Up, half * Mathf.Pi)).Scaled(Vector3.One * Tiny), Vector3.Zero); SpaceBuilt.Ground(root, seen, Streets.Value[half], Steel.Material(), new Vector3(0.0050f, 0.0085f, 0.0165f), half == 0 ? 0.30f : 0.74f, 8000, 70000, default, Tiny, at); SpaceGlow.Lamps(root, seen, SpaceGlow.In(Streets.Value[half], at), 0.7f); }
         SpaceBuilt.Motes(root, seen, 1500, 7, new Vector3(0.34f, 0.28f, 0.18f), new Vector3(5, 3, -3), (-600, 200), (1.5f, 5));
