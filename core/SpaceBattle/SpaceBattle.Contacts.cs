@@ -35,7 +35,7 @@ public sealed partial class SpaceBattle
     private const int MediumMm = 350_000, LargeMm = 800_000; // from this length on
     private const long FollowMm = 400_000;                  // a ship on its way to a contact lays out its way anew when that one has moved so far
 
-    private struct Trace { public int Number, Since, Heard; public bool On; public long OffX, OffY; public Motion M; }
+    private struct Trace { public int Number, Since, Heard; public bool On, First; public long OffX, OffY; public Motion M; }
     private readonly Trace[][] _traces = { Array.Empty<Trace>(), Array.Empty<Trace>() }; // by side, and by the ship it is; what comes of a contact, only an order to go there tells the battle
     private readonly int[] _contacts = new int[2];          // by side: the last number given
     private GameRng? _blur;
@@ -70,7 +70,7 @@ public sealed partial class SpaceBattle
                     _blur ??= new GameRng(Seed, ContactStream);
                     int way = _blur.NextInt(0, SpaceMath.Turn - 1);
                     long off = _blur.NextInt(BlurFromM, Data.Params.ContactBlurM) * 1000L;
-                    t = new Trace { On = true, Number = ++_contacts[side], Since = Tick, OffX = SpaceMath.Scale(off, SpaceMath.Sin(way)), OffY = SpaceMath.Scale(off, SpaceMath.Cos(way)) };
+                    t = new Trace { On = true, First = t.Number == 0, Number = ++_contacts[side], Since = Tick, OffX = SpaceMath.Scale(off, SpaceMath.Sin(way)), OffY = SpaceMath.Scale(off, SpaceMath.Cos(way)) };
                     Tell(new ContactChanged(Tick, side, t.Number, true, -1), Bit(side) | TruthOnly);
                 }
                 t.M = x.M; t.Heard = Tick;

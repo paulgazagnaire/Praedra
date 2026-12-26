@@ -34,6 +34,11 @@
     <Copy SourceFiles="@(ClassicCsv)" DestinationFiles="@(ClassicCsv->'$(MSBuildThisFileDirectory)data\classic\%(Filename).txt')" SkipUnchangedFiles="true" />
   </Target>
 
+  <!-- What the engine shows before the game is there, made out of dots (untracked, no image file in the repository): tools/home-screen/first-moment.py. -->
+  <Target Name="FirstMoment" BeforeTargets="BeforeBuild" Inputs="$(MSBuildThisFileDirectory)art/first-moment.json;$(MSBuildThisFileDirectory)../tools/home-screen/first-moment.py" Outputs="$(MSBuildThisFileDirectory)first-moment.png">
+    <Exec Command="python3 -I &quot;$(MSBuildThisFileDirectory)../tools/home-screen/first-moment.py&quot; &quot;$(MSBuildThisFileDirectory)art/first-moment.json&quot; &quot;$(MSBuildThisFileDirectory)first-moment.png&quot;" />
+  </Target>
+
   <!-- Godot's own C# library lets the engine write into memory it no longer owns, and the game dies now and then in the middle of a battle: tools/mend-godotsharp/Program.cs.
        Mended here so that nobody can forget it: the editor's library (GODOT, or where a cloud session keeps it) after a build, the packed game's after a publish. -->
   <PropertyGroup>
