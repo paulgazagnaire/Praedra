@@ -122,6 +122,11 @@ public sealed record SpaceParams
     /// </summary>
     public int SternLoopPercent { get; init; } = 100;
     /// <summary>
+    /// A small ship that goes for the stern of an armoured one with heavy or pulse guns comes in so many degrees beside the line of fire and changes sides; 0 = straight in. With <see cref="RealShells"/> off it always flies straight in.
+    /// Admiral (order 165). rule: m7-space-battle §10.10
+    /// </summary>
+    public int SlantDegrees { get; init; } = 30;
+    /// <summary>
     /// A ship that has only CIWS, sent at an armoured one, goes in when that one's shield is at or below this percent, and waits out of reach of its guns again from
     /// <see cref="WaitShieldPercent"/> on. 100: it never waits. rule: m7-space-battle §19.6
     /// </summary>
