@@ -373,13 +373,13 @@ public partial class SpaceScene
         }
     }
 
-    /// <summary>Smoke that keeps coming out of a wound and falls behind as the ship flies on, but never by more than half its length: what a fast small ship left behind further back was a string of black blots over the whole field.</summary>
+    /// <summary>Smoke that keeps coming out of a wound and stays behind as the ship flies on.</summary>
     void Smoke(SpaceShip s, Vector3 local, float from, float t, float strong, float wide = 1)
     {
-        const float Every = 0.36f; float lasts = 4.6f + 1.8f * wide, r = Math.Clamp(s.Kind.Length * 0.062f, 15, 46) * wide * s.Flight.Scale; var lee = Lee * 9; float now = Math.Min(t, s.Flight.Dead - 0.1f), stays = 1 - Math.Min(1, 0.5f * s.Long / Math.Max(1, s.Flight.Speed(now).Length() * lasts)); var here = s.Flight.Pose(now) * local;
+        const float Every = 0.36f; float lasts = 4.6f + 1.8f * wide, r = Math.Clamp(s.Kind.Length * 0.062f, 15, 46) * wide * s.Flight.Scale; var lee = Lee * 9;
         for (int n = (int)MathF.Ceiling(Math.Max(from, t - lasts) / Every); n * Every <= t; n++)
         {
-            float then = n * Every, old = t - then, x = old / lasts; var p = (s.Flight.Pose(then) * local + s.Flight.Speed(Math.Min(then, s.Flight.Dead - 0.1f)) * (0.35f * (1 - MathF.Exp(-old)))).Lerp(here, stays) + new Vector3(H(n, 1) - 0.5f, 0.7f, H(n, 2) - 0.5f) * r * 1.4f * MathF.Sqrt(old) + lee * old;
+            float then = n * Every, old = t - then, x = old / lasts; var p = s.Flight.Pose(then) * local + s.Flight.Speed(Math.Min(then, s.Flight.Dead - 0.1f)) * (0.35f * (1 - MathF.Exp(-old))) + new Vector3(H(n, 1) - 0.5f, 0.7f, H(n, 2) - 0.5f) * r * 1.4f * MathF.Sqrt(old) + lee * old;
             Bursts.Ball(p, r * (0.7f + 1.5f * MathF.Sqrt(x)), Soot.Lerp(Ash * 1.35f, 0.3f + x * 0.7f), 0.9f * strong * (1 - x) * Soft(0, 0.25f, old), 0.35f * Math.Max(0, 1 - old * 2.5f), H(n, 3), 0.14f + 0.55f * x, old * 0.12f);
         }
     }
