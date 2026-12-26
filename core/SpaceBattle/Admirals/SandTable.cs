@@ -109,7 +109,7 @@ internal sealed partial class SandTable
         _load[0] = _load[1] = 0;
         foreach (var f in v.Fighters)
             if (f.Class.Fighter is { Tube: { } tube } kind && f.State != FighterState.Rearming)
-                _load[f.Side == v.Side ? 0 : 1] += (long)(f.Side == v.Side ? f.Torpedoes : kind.Torpedoes) * tube.ShotMilli * StrikePercent / 100;
+                _load[f.Side == v.Side ? 0 : 1] += (long)(f.Side == v.Side ? f.Torpedoes : kind.Torpedoes) * SpaceDamage.Dialled(_data, tube.ShotMilli, GunKind.Torpedo) * StrikePercent / 100;
     }
 
     /// <summary>A big ship whose shield is nearly gone draws the bombers: once in a play, and the dearest one first.</summary>
@@ -556,6 +556,6 @@ internal sealed partial class SandTable
     {
         long sum = 0;
         foreach (var b in _kinds[kind].Class.Batteries) if (b.Gun == GunKind.Ciws && (int)b.Arc == arc) sum += b.Shells * b.ShotMilli * 10 / b.ReloadTicks / 3; // about a third of them hit engines
-        return (int)sum;
+        return (int)SpaceDamage.Dialled(_data, sum);
     }
 }
