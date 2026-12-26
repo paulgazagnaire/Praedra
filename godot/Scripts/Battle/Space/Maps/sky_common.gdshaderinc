@@ -18,12 +18,19 @@ vec3 star_way(vec2 way) {
 	return vec3(way / r * wide, min(1.0, mix(0.45, 1.0, exp(-(a - a0) / 0.15)) / many));
 }
 vec3 hash3(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
+// Stars strewn evenly are falling snow. They stand in crowds with thin and empty places between them: how many there are at a place, 0.1 to 1.6 of the usual number. q: where among the stars.
+float crowd(vec2 q) {
+	float sum = 0.0, part = 0.62; q = q * 1.7 + 4.3;
+	for (int i = 0; i < 2; i++) { vec2 c = floor(q), f = q - c; f = f * f * (3.0 - 2.0 * f); sum += part * mix(mix(hash3(c).x, hash3(c + vec2(1.0, 0.0)).x, f.x), mix(hash3(c + vec2(0.0, 1.0)).x, hash3(c + 1.0).x, f.x), f.y); part = 0.38; q = q * 2.7 + 11.9; }
+	return mix(0.10, 1.6, smoothstep(0.30, 0.78, sum));
+}
 // One set of stars: p in cells, px how many cells a screen pixel is, left: how many of them are there (star_way). Sharp points of a fixed size in pixels, with no star nearer to its cell's rim than it is wide, so nothing is ever cut or twinkles.
 vec3 stars(vec2 p, float px, float share, float bright, float size, float left) {
 	vec2 c = floor(p), f = p - c; vec3 h = hash3(c);
 	if (h.x > share) return vec3(0.0);
 	vec2 at = 0.5 + (hash3(c + 71.7).xy - 0.5) * 0.7; float m = h.x / share, r = length(f - at) / px;
 	float b = bright * (0.10 + 0.9 * pow(1.0 - m, 6.0)), w = size * (0.75 + 0.9 * pow(1.0 - m, 9.0));
+	float same = w * look_share, most = max(same, min(w, 0.72)); b *= same * same / (most * most); w = most; // in a smaller picture (SpacePace) they stay as wide on the screen; what would be finer than a point gets fainter instead
 	vec3 tint = mix(vec3(1.0, 0.80, 0.62), vec3(0.72, 0.84, 1.0), h.y); tint = mix(tint, vec3(1.0), 0.45);
 	return tint * b * exp(-r * r / (w * w)) * clamp((left * 1.1 - h.z) * 10.0, 0.0, 1.0);
 }

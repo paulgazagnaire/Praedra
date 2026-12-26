@@ -100,6 +100,12 @@ public sealed record GasLook
     public float Banks { get; init; } = 1;
     /// <summary>How soft its shores are: 0.02 torn, 0.2 mist.</summary>
     public float Shore { get; init; } = 0.028f;
+    /// <summary>How much light its shores catch: 0.3 as everywhere, 1 is a white line of surf.</summary>
+    public float Surf { get; init; } = 0.30f;
+    /// <summary>How far its two lower layers reach out under the shore, in heights of the banks: 0.009 as everywhere, 0.05 makes shelves some 300 m wide that go down in steps.</summary>
+    public float Shoals { get; init; } = 0.009f;
+    /// <summary>What is left of the light one layer farther down: 1 as everywhere, less and bluer for ground that sinks away under the shore.</summary>
+    public Vector3 Sunk { get; init; } = Vector3.One;
     /// <summary>Where the place wants its gas or its open water (metres, a radius, and how much: 0.2 is surely gas in the middle, -0.2 surely open). The share that is <see cref="Open"/> stays what it is.</summary>
     public (float X, float Z, float R, float More)[] Shape { get; init; } = [];
     /// <summary>How far below the ships it lies, in metres. It takes the shadows of the ships: 150 to 400.</summary>
@@ -139,7 +145,7 @@ public sealed class SpaceSeen
     internal readonly List<ShaderMaterial> Dressed = new(); internal Action<ShaderMaterial> Dresser;
     /// <summary>A material of this place gets everything the shared includes ask for, now and whenever it changes: sun, gas colours, the shadows of the bodies, the light of fire, the size of the dots, the drift.</summary>
     public T Dress<T>(T m) where T : ShaderMaterial { Dressed.Add(m); Dresser?.Invoke(m); return m; }
-    internal SpaceBehind Small;
+    internal SpaceBehind Small; internal readonly List<SpaceHalf> Skies = new();
     /// <summary>A world of the place's own that hides the stars behind it: its middle and radius in metres.</summary>
     internal Action<Vector3, float> Ball { get; init; }
     /// <summary>For everything that is drawn in dots and lies under the field: this node and all under it is worked out once per dot instead of once per pixel (<see cref="SpaceBehind"/>), a ninth of the work on a fine screen. Call it when its

@@ -38,7 +38,7 @@ public sealed partial class SpaceBattle
     {
         if (!t.Out || !Seen(f.Side, t) || Good(f, b, t) == 0 || Gap(f.Class, f.M, t.Class, t.M) > reach) return false;
         var (x, y) = Mount(f.Class.Turrets[0], f.M);
-        int clear = ClearPoints(x, y, t.Class, t.M);
+        int clear = ClearPoints(f.Class, x, y, t.Class, t.M);
         for (int i = 0; i < Sight.HullPoints.Length; i++)
             if ((clear >> i & 1) != 0 && Sight.OnHull(t.Class, t.M, Sight.HullPoints[i]) is var p && Math.Abs(SpaceMath.Delta(f.M.H, SpaceMath.Direction(p.X - x, p.Y - y))) <= Data.Params.FighterGunDegrees * SpaceMath.Degree) return true;
         return false;
@@ -117,19 +117,27 @@ public sealed partial class SpaceBattle
     private Motion Ahead(SpaceShip f, int heading, long speed, List<HullLine> hulls) =>
         Fly(f, f.M.Xmm + SpaceMath.Scale(ClearOfBowMm, SpaceMath.Sin(heading)), f.M.Ymm + SpaceMath.Scale(ClearOfBowMm, SpaceMath.Cos(heading)), speed, hulls, -1);
 
+    /// <summary>What it has to do with this unit is over when that one is gone: its order, or what it means to do when it has been home.</summary>
+    private static bool Means(SpaceShip f, SpaceShip t) => (f.Squadron!.Then ?? f.Order) is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort } o && o.Target == t.Id;
+
     /// <summary>
-    /// Its order is over: "gone" or "lost". After an attack it goes for the next one of the same kind near it, else it defends its carrier. rule: m7-space-battle §14.5
+    /// Its order is over: "gone" or "lost". After an attack it goes for the next one of the same kind near it, else it defends its carrier. One that is on its way home for new torpedoes, or takes them aboard, does the same when it comes out again; a bomber with a deck stays there, ready, when there is no next one. rule: m7-space-battle §14.5, §14.17
     /// </summary>
     private void OrderOver(SpaceShip f, string why, SpaceShip t)
     {
-        var o = f.Order!;
-        f.Order = null; f.Squadron!.Run = Run.To;
+        var w = f.Squadron!;
+        bool later = w.Then != null, comes = f.Out || w.Leaves; // it goes home first; it is out or comes out
+        var o = w.Then ?? f.Order!;
+        bool stays = DecksWait && f.Class.Fighter!.Bomber && (later || !f.Out); // it was told to strike: from its deck it does, wherever a shield falls
+        if (stays) { w.Then = null; w.Free = true; if (!f.Out) w.Leaves = false; }
+        else if (later) w.Then = SpaceOrder.Launch(f.Id);
+        if (!later) { f.Order = null; w.Run = Run.To; }
         Tell(new OrderEnded(Tick, o, why), Own(f));
-        if (o.Kind != SpaceOrderKind.Attack || !f.Out || f.Behaviour == SpaceBehaviour.Passive) return;
+        if (o.Kind != SpaceOrderKind.Attack || !comes || f.Behaviour == SpaceBehaviour.Passive) return;
         var next = _units.Where(x => x != t && x.Out && x.Side != f.Side && x.Hull > 0 && Seen(f.Side, x) && x.Squadron == null == (t.Squadron == null) && Apart(f.M, x.M) <= NextPreyMm).MinBy(x => Apart(f.M, x.M));
         if (next == null) return;
         var on = SpaceOrder.Attack(f.Id, next.Id);
         Tell(new OrderTaken(Tick, on, false) { OwnWill = true }, Own(f));
-        TakeFighter(f, on);
+        if (later) w.Then = on; else TakeFighter(f, on);
     }
 }

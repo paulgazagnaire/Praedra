@@ -52,8 +52,8 @@ public sealed partial class SpaceBattle
         foreach (var s in _ships)
         {
             if (!s.Class.HasField) continue;
-            // by itself: an enemy that it sees wants to leave
-            if (_ships.Any(x => x.Side != s.Side && x.Leaving && Seen(s.Side, x))) s.FieldFor = Tick + Data.Params.FieldStaysTicks;
+            // by itself: an enemy that it sees wants to leave, or one that the enemy must bring home may jump as soon as the field holds
+            if (_ships.Any(x => x.Side != s.Side && x.Leaving && Seen(s.Side, x)) || MayJumpHome(1 - s.Side)) s.FieldFor = Tick + Data.Params.FieldStaysTicks;
             bool on = FieldWorks(s) && (s.FieldSwitch == FieldSwitch.On || s.FieldSwitch == FieldSwitch.Self && Tick <= s.FieldFor);
             if (on != s.FieldTicks > 0) Tell(new FieldChanged(Tick, s.Id, on), Seers(s));
             s.FieldTicks = !on ? 0 : Math.Min(Data.Params.FieldBuildTicks, s.FieldTicks + 1);
@@ -76,8 +76,14 @@ public sealed partial class SpaceBattle
         }
     }
 
+    /// <summary>The task of this side is to bring ships home, one of them is still there, and in the time a field needs to build up their drives are ready. Both sides know that clock. rule: m7-space-battle §21.2, §31</summary>
+    private bool MayJumpHome(int side) => Scene.Task is { Kind: SpaceTaskKind.Escort } task && task.Side == side && Tick + Data.Params.FieldBuildTicks >= task.Ready && task.Ships.Any(i => !_ships[i].Gone);
+
     /// <summary>Nobody has caught them: a field does not hold a whole side for ever that runs and is not hit. rule: m7-space-battle §21.8</summary>
     private bool Outrun(int side) => Data.Params.FieldOutrunTicks > 0 && _outruns[side] >= Data.Params.FieldOutrunTicks;
+
+    private const int OutrunWarnTicks = 300; // so long before that both sides are told: who hunts can still send his fast ones (the Admiral, 2026-12-26). rule: m7-space-battle §21.8
+    private int LetsGoAt(int side) => Data.Params.FieldOutrunTicks - _outruns[side] is > 0 and <= OutrunWarnTicks and var left ? Tick + left : -1;
 
     private bool FieldHolds(SpaceShip s) => FieldWorks(s) && s.FieldTicks >= Data.Params.FieldBuildTicks;
 

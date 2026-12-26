@@ -48,6 +48,17 @@ public static class SpaceBuilt
         foreach (var t in at) root.AddChild(new MeshInstance3D { Mesh = form.Mesh, Transform = t, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
         return m;
     }
+    /// <summary>The same, worked out in the small picture of what lies behind the battle (<see cref="SpaceBehind"/>), one pixel for every dot: for whatever lies under the ships all the time. It is dotted like the ground and costs a fraction. In the big
+    /// picture stands only its shape, which hides the stars.</summary>
+    public static ShaderMaterial Deeper(Node3D root, SpaceSeen seen, SpaceForm form, ShaderMaterial skin, Vector3 haze, float least, float from, float gone, params Transform3D[] at)
+    {
+        var low = new Node3D(); root.AddChild(low); var m = Below(low, seen, form, skin, haze, least, from, gone, at); seen.Behind(low); Shape(root, seen, form, at); return m;
+    }
+    static void Shape(Node3D root, SpaceSeen seen, SpaceForm form, params Transform3D[] at)
+    {
+        var shape = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("space_gas", "SOLID") }); seen.Each += s => { shape.Put("behind_view", s.Small.GetTexture()); shape.Put("behind_px", (Vector2)s.Small.Size * s.Dot); };
+        foreach (var t in at) root.AddChild(new MeshInstance3D { Mesh = form.Mesh, Transform = t, MaterialOverride = shape, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
+    }
     /// <summary>The same for something so large that it is ground and not a thing: it is worked out in the small picture of what lies behind the battle (<see cref="SpaceBehind"/>), one pixel for every dot, and so it is dotted like a planet. In the
     /// big picture stands only its shape, which hides the stars. veil: streaks of dust over it, as light, and how thick (0 to 1). grain: how many times its own size it lies there.</summary>
     public static void Ground(Node3D root, SpaceSeen seen, SpaceForm form, ShaderMaterial skin, Vector3 haze, float least, float from, float gone, Vector4 veil, float grain, Transform3D at)

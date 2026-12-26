@@ -42,6 +42,8 @@ public sealed partial class SpaceLog
     public const float Tenth = 0.1f; public float Tick { get; private set; } = Tenth;
     /// <summary>Look: how the rock is drawn, when the log says so; null: it is drawn to fill its circle.</summary>
     public readonly List<(string Size, Circle Round, SpaceRocks.Rock Look)> Rocks = new();
+    /// <summary>Every stone as the rules know it, wrecks of an earlier battle too: its circles. And how much of its own length a stone may have for a big ship to pass over it (sheet m7-space-battle §6.2).</summary>
+    public readonly List<Circle[]> Stones = new(); public float OverStone { get; init; } = 0.2f;
     /// <summary>The clouds, each a few circles that run into one another.</summary>
     public readonly List<Circle[]> Gas = new();
     public Ship[] Ships { get; private set; }
@@ -72,6 +74,7 @@ public sealed partial class SpaceLog
         log.Tick = h.GetProperty("tickMs").GetInt32() / 1000f; log.Radius = M(h.GetProperty("field").GetProperty("radius")); if (h.TryGetProperty("map", out var map)) log.Map = map.GetString(); if (h.TryGetProperty("over", out var over)) log.Home = over.GetString(); log.Wide = h.TryGetProperty("wide", out var wide) && wide.GetBoolean();
         foreach (var r in h.GetProperty("rocks").EnumerateArray())
         {
+            if (r.TryGetProperty("circles", out var rounds)) log.Stones.Add(rounds.EnumerateArray().Select(Round).ToArray());
             string size = r.GetProperty("size").GetString(); if (r.TryGetProperty("look", out var look)) { if (WreckLook.Of(look) is { } old) log.Wrecks.Add(old); else log.Rocks.Add((size, null, Look(look, size))); continue; }
             foreach (var c in r.GetProperty("circles").EnumerateArray()) log.Rocks.Add((size, Round(c), null));
         }

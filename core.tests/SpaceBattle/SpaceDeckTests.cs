@@ -137,6 +137,25 @@ public class SpaceDeckTests
         Assert.All(Bombers(b), f => Assert.True(f.Out && f.Order is { Kind: SpaceOrderKind.Attack, Target: 1 }));
     }
 
+    // m7-space-battle T539: its target is destroyed while it takes new torpedoes aboard. With another one within 4 km it is ready for that one, alone it is ready for whoever opens, without a word from anybody:
+    // it does not come out to circle with its torpedoes, and it does not forget that it was told to strike
+    [Theory, InlineData(true), InlineData(false)]
+    public void ItsTargetIsGoneAndItIsReady(bool another)
+    {
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Mandate", 0, 0, 0), At("Homeward", 0, 3000, 0), At("Homeward", another ? 1500 : 0, another ? 3000 : -5000, 0)), Squadrons = ImmutableArray.Create(new SquadronStart("Thresher", 0)) }, Harmless, 1, false, true); // no shield falls but the one that the test takes away
+        foreach (var s in b.Ships) b.Submit(SpaceOrder.Behave(s.Id, s.Id == 0 ? SpaceBehaviour.Defensive : SpaceBehaviour.Passive));
+        var f = b.Fighters.Single();
+        b.Submit(SpaceOrder.Attack(3, 1)); Steps(b, 1, 100); b.Submit(SpaceOrder.Attack(3, 1)); // at once, shield or not
+        for (int k = 0; k < 900 && f.Squadron!.State != FighterState.Rearming; k++) { if (f.Out && b.Tick > 60) f.Squadron.Torpedoes = 0; Steps(b, 1, 100); }
+        Assert.Equal(FighterState.Rearming, f.Squadron!.State);
+        b.Ships[1].Hull = 0;
+        Steps(b, 600, 100, () => Assert.False(f.Out));
+        Assert.True(Says(b, f)); Assert.Equal(8, f.Squadron.Torpedoes);
+        Assert.Equal(another ? 2 : null, b.View(0).Fighters.Single().Order?.Target);
+        for (int k = 0; k < 40; k++) { b.Ships[2].Shield = 0; b.Ships[2].LastHit = b.Tick; b.Step(); }
+        Assert.True(f is { Out: true, Order: { Kind: SpaceOrderKind.Attack, Target: 2 } });
+    }
+
     // m7-space-battle T535: the deck of a ship that dies takes them with it
     [Fact]
     public void ADyingDeckTakesThemWithIt()
