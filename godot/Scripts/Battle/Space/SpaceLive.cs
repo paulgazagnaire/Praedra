@@ -92,11 +92,14 @@ public sealed partial class SpaceLog
     /// <summary>How a squadron will probably fly on: on along its bend, that opens.</summary>
     public IEnumerable<Row> Ahead(int craft) { var r = Rows[craft][^1]; if (!r.There) yield break; for (int n = 0; n < Guess; n++) { r = On(r) with { Speed = r.Speed.Rotated(Vector3.Up, -Mathf.DegToRad(r.Swing * Tick)), Swing = r.Swing * 0.93f }; yield return r; } }
 
-    /// <summary>How a ship will probably fly on: its own plan if the Hand knows it, or straight ahead.</summary>
+    /// <summary>
+    /// How a ship will probably fly on: an own one as the battle itself says, the bow too; an enemy straight ahead, on along its swing. The picture shows the first moments of it before they have happened, so what is wrong here is a jump ten times
+    /// a second: the bow once came from the plan while the ship turned it to an enemy (order 170, Paul: "ships are derping around").
+    /// </summary>
     public IEnumerable<Row> Ahead(int ship, Rules.SpaceView view)
     {
-        var l = Rows[ship]; if (!l[^1].There) yield break; var s = view.Ship(ship); var r = l[^1]; var plan = s?.Plan; int k = plan == null ? 0 : view.Tick - plan.Start;
-        for (int n = 0; n < (view.Result == null ? Guess : After); n++) { r = plan != null && k + n >= 0 && k + n < plan.Frames.Length ? Of(s, plan.Frames[k + n].M, plan.Frames[k + n].T, r.Nose, r.Seen) : plan != null ? r with { Speed = default, Swing = 0, Main = 0, Jet = 0 } : On(r); if (view.Result != null && plan == null) r = r with { Speed = r.Speed * 0.985f, Swing = 0 }; yield return r; }
+        var r = Rows[ship][^1]; if (!r.There) return []; var s = view.Ship(ship); bool over = view.Result != null; int many = over ? After : Guess;
+        return s != null && (view.Side == null || s.Side == view.Side) ? s.FliesOn(view.Tick).Take(many).Select(f => r = Of(s, f.M, f.T, r.Nose, r.Seen)) : Enumerable.Range(0, many).Select(_ => r = over ? On(r) with { Speed = r.Speed * 0.985f, Swing = 0 } : On(r));
     }
 
     void Happened(Rules.SpaceEvent what)
