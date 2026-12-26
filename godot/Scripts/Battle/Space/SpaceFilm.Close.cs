@@ -147,9 +147,9 @@ public partial class SpaceFilm
     /// </summary>
     IEnumerable<int> LastOnes()
     {
-        string setup = _c.Setup; int found = 0, first = (int)F("seed", 1), many = (int)F("many", 2); for (int seed = first, had = 0; had < many && seed < first + 12; seed++)
+        string setup = _c.Setup; int found = 0, first = (int)F("seed", 1), many = (int)F("many", 2); for (int seed = first, had = 0; had < many && seed < first + 40; seed++)
         {
-            var (_, _, end) = Foretold(setup, (ulong)seed); if (end.Winner != 0 || end.Reason is Rules.SpaceEndReason.Left or Rules.SpaceEndReason.Cap) continue; float over = end.Tick * SpaceLog.Tenth; for (int way = 0; way < 3; way++)
+            var (_, _, end) = Foretold(setup, (ulong)seed); if (end.Winner != 0 || end.Reason is Rules.SpaceEndReason.Left or Rules.SpaceEndReason.Cap || _lastBurns < 20 /* two seconds: most of them run now, or fall two at a time */) continue; float over = end.Tick * SpaceLog.Tenth; for (int way = 0; way < 3; way++)
             {
                 string what = $"seed {seed}, {new[] { "the game's camera", "the player's", "a hand that does not rest" }[way]}"; RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Led = true, Fought = Math.Max(1, over - 60), Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
                 Over(Vector3.Zero, 9000, 0); if (way == 0) Lend(true); _at = Size * new Vector2(0.7f, 0.96f); Hit(Key.Space); yield return 0; int who = -1; float since = 0, free = 0, all = 0, moved = 0, hand = 0; bool before = false, ending = false, right = true; string wrong = ""; var was = _c.Eye.Look; float wide = _c.Eye.Across;
