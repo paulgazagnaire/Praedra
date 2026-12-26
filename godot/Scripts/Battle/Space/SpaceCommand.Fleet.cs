@@ -19,7 +19,7 @@ public partial class SpaceCommand
         else { _two.Clear(); foreach (int i in _numbered) if (_chosen.Contains(i) || Trouble(i) != null) _two.Add(i); _rowFrom = -1; }
         // too many for the height there is: the second line only where the player is looking
         float all = _numbered.Sum(i => (_two.Contains(i) ? RowTwo : RowHigh) + RowGap); bool tight = all > size.Y * 0.62f; if (tight && !inside) _two.RemoveWhere(i => !_chosen.Contains(i)); float gap = _numbered.Length * (RowHigh + RowGap) > size.Y * 0.62f ? 0 : RowGap;
-        float y = size.Y - 16 + gap; for (int n = _numbered.Length - 1; n >= 0; n--)
+        float y = size.Y - 16 + gap; if (WhoWaits() is { Length: > 0 } wait) { y -= WaitHigh; p.Words(34, size.Y - 16 - WaitHigh + 4, wait, _view.NextAt >= 0 ? Look.Text : Look.Muted); } for (int n = _numbered.Length - 1; n >= 0; n--)
         {
             int id = _numbered[n]; var s = _view.Ship(id); bool two = _two.Contains(id), chosen = _chosen.Contains(id), over = inside && _rowOver == id; float high = two ? RowTwo : RowHigh; y -= high + gap;
             float hull = s == null ? 0 : s.Hull / (float)s.Class.HullMilli, shield = s == null || s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli; bool hurt = s != null && hull < Weak1; string name = _log.Ships[id].Class;

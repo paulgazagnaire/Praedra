@@ -56,11 +56,16 @@ public sealed class RaidEnemy(int side = 1) : ISpaceCommander
         _seen = t != null;
         if (_target < 0) return false;
         int hits = t?.Systems[(int)SpaceSystem.Engines] ?? 0;
+        int escorts = v.Ships.Where(e => e.Side != side && e.Class.Small).Select(e => e.Id).Union(v.Marks.Where(m => m.Class.Small).Select(m => m.Id)).Count();
         var big = own.Where(s => !s.Class.Small).ToList();
         bool hadBig = _hadBig |= big.Count > 0;
         return hits >= CrippledHits || hadBig && big.Count == 0 || own.Count(s => s.Class.Small && !_alone.Contains(s.Id)) <= 1
-            || t != null && hits < NearlyHits && big.Any(s => s.Hull * 100 < s.Class.HullMilli * v.Data.Params.RaidGiveUpPercent);
+            || t != null && hits < NearlyHits && big.Any(s => s.Hull * 100 < s.Class.HullMilli * GiveUpPercent(v.Data.Params, escorts));
     }
+
+    /// <summary>Below so much of its hull the big raider goes home: the sooner, the more small ships it knows on the other side, for each of them costs it Wasps. rule: m7-space-battle §19.7 (d)</summary>
+    public static int GiveUpPercent(SpaceParams p, int escorts) => Math.Min(MostGiveUpPercent, p.RaidGiveUpPercent + Math.Clamp(escorts - 1, 0, EscortsThatCount) * p.RaidEscortPercent);
+    private const int EscortsThatCount = 2, MostGiveUpPercent = 70; // beyond the first one, and of its hull: a raid is never over before it has begun
 
     /// <summary>Break the shield, and out of the fire while the small ones are at the engines. rule: m7-space-battle §19.7 (a, b)</summary>
     private void Raid(SpaceParams p, List<ShipView> own, ShipView s, ShipView t, List<SpaceOrder> orders)

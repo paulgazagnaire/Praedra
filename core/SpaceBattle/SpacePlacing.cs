@@ -23,12 +23,12 @@ public sealed partial record SpaceScene
 {
     // the numbers of this file. rule: m7-space-battle §26
     private const int OwnPart = 3;                         // the field across in so many parts: one of them is the defender's
-    private const long PlaceStepMm = 50_000, PlaceSearchMm = 4_000_000; // a place beside the one under the pointer is looked for in rings so far apart, as far as this
+    private const long PlaceStepMm = 50_000, PlaceSearchMm = 700_000; // a place beside the one under the pointer is looked for in rings so far apart, as far as this (Admiral, order 88)
     private const int PlaceTurnDegrees = 10;
     private const long WithFriendMm = 2_500_000;           // a small ship that is put down further off than this from every big friend is on its own
 
-    /// <summary>The side that puts its ships down before the clock starts: the one that was here already. -1 = nobody, also in a chase: they were surprised on the run. rule: m7-space-battle §26.1, m7-pursuit §C3</summary>
-    public int Places => Ground == null || Attacker < 0 || HotSide >= 0 ? -1 : 1 - Attacker;
+    /// <summary>The side that puts its ships down before the clock starts: the one that was here already. -1 = nobody, also in a chase or when one side can only run: they were surprised. rule: m7-space-battle §26.1, m7-pursuit §C3, m7-campaign-battles §Alone among enemies</summary>
+    public int Places => Ground == null || Attacker < 0 || HotSide >= 0 || Runs >= 0 ? -1 : 1 - Attacker;
 
     /// <summary>The part of the field that belongs to the defender. rule: m7-space-battle §26.1</summary>
     public OwnThird? Third
@@ -56,25 +56,42 @@ public sealed partial record SpaceScene
         return Why(data[Ships[ship].Class], x, y, Friends(ship, data), (data.Params.ClearSpaceM + RoomToTurnM) * 1000);
     }
 
+    /// <summary>Why it may not stand there, and when a friend is too near, which one: the one that is most in the way; else -1. For the word at the pointer. rule: m7-space-battle §26.2</summary>
+    public (NoPlace Why, int Friend) WhyNot(int ship, long x, long y, SpaceData data)
+    {
+        var why = Why(ship, x, y, data);
+        if (why != NoPlace.TooNear) return (why, -1);
+        var c = data[Ships[ship].Class];
+        return (why, Enumerable.Range(0, Ships.Length).Where(i => i != ship && data[Ships[i].Class].Side == Places)
+            .MinBy(i => SpaceMath.Length(x - Ships[i].X, y - Ships[i].Y) - Math.Max(Beside(c, data[Ships[i].Class]), (data.Params.ClearSpaceM + RoomToTurnM) * 1000)));
+    }
+
     private List<(SpaceClass C, long X, long Y)> Friends(int ship, SpaceData data) =>
         Ships.Select((s, i) => (s, i)).Where(o => o.i != ship && data[o.s.Class].Side == Places).Select(o => (data[o.s.Class], o.s.X, o.s.Y)).ToList();
 
-    /// <summary>The place itself, or the nearest one where this ship may stand; null when there is none within 4 km. For a ship that hangs on the pointer. rule: m7-space-battle §26.2</summary>
+    /// <summary>
+    /// The place itself, or the nearest one where this ship may stand, no further than 700 m from the pointer and never on the other side of a ship or a rock: who is dropped behind the Mandate stays
+    /// behind it. Null when there is none: the ship goes back to where it stood. rule: m7-space-battle §26.2
+    /// </summary>
     public (long X, long Y)? NearestPlace(int ship, long x, long y, SpaceData data)
     {
         if (Why(ship, x, y, data) == NoPlace.None) return (x, y);
         if (Third is not { } own || ship < 0 || ship >= Ships.Length || data[Ships[ship].Class].Side != Places) return null;
         var (c, friends, clear) = (data[Ships[ship].Class], Friends(ship, data), (data.Params.ClearSpaceM + RoomToTurnM) * 1000);
+        var (atX, atY) = (x, y);
         // a pointer in front of the front or off the field: from the nearest place that is not
         long over = -own.Behind(x, y);
         if (over > 0) { x -= SpaceMath.Scale(over, SpaceMath.Sin(own.Heading)); y -= SpaceMath.Scale(over, SpaceMath.Cos(own.Heading)); }
         long far = SpaceMath.Length(x, y), most = RadiusMm - c.RockRoomMm - OffRockM * 1000 - 1000;
         if (far > most) { x = x * most / far; y = y * most / far; }
+        // what lies between the pointer and a place, with the two on opposite sides of it: the hull of a friend, a rock
+        bool Beyond(long ox, long oy, long wide, long px, long py) => Routes.Near(atX, atY, px, py, ox, oy) < wide && (atX - ox) / 1000 * ((px - ox) / 1000) + (atY - oy) / 1000 * ((py - oy) / 1000) < 0;
         for (long r = 0; r <= PlaceSearchMm; r += PlaceStepMm)
             for (int a = 0; a < SpaceMath.Turn; a += PlaceTurnDegrees * SpaceMath.Degree)
             {
                 long px = x + SpaceMath.Scale(r, SpaceMath.Sin(a)), py = y + SpaceMath.Scale(r, SpaceMath.Cos(a));
-                if (own.Behind(px, py) >= 0 && Why(c, px, py, friends, clear) == NoPlace.None) return (px, py);
+                if (SpaceMath.Length(px - atX, py - atY) <= PlaceSearchMm && own.Behind(px, py) >= 0 && Why(c, px, py, friends, clear) == NoPlace.None
+                    && !friends.Any(f => Beyond(f.X, f.Y, f.C.LengthMm / 2, px, py)) && !RockCircles.Any(q => Beyond(q.X, q.Y, q.R, px, py))) return (px, py);
                 if (r == 0) break;
             }
         return null;

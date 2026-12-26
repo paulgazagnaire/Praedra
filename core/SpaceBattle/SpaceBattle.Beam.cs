@@ -39,6 +39,7 @@ public sealed partial class SpaceBattle
     private const int HoldAtPercent = 75;    // it goes so near to its target, of the reach of its beam
     private const int HoldBackPercent = 80;  // and backs away only when it is nearer than this share of the distance to which it drags
     private const int LeastApartPercent = 120; // and than this share of the clear space
+    private const int ArmPercent = 95;       // at arm's length: no further off than this share of its reach
     private const long BandMm = 200_000;     // between going on and backing away there is this much at least
     private const int HoldLookStep = 5;      // the preview looks at the way this often
 
@@ -118,12 +119,24 @@ public sealed partial class SpaceBattle
         var m = s.M;
         var by = _ships[s.CaughtBy];
         long wx = 0, wy = 0, dx = by.M.Xmm - m.Xmm, dy = by.M.Ymm - m.Ymm, d = SpaceMath.Length(dx, dy), drag = Data.Params.BeamDragMps * 100_000L;
-        if (d > 0 && Gap(by.Class, by.M, s.Class, m) > Data.Params.BeamDragToM * 1000L) { wx = dx * drag / d; wy = dy * drag / d; }
+        long gap = Gap(by.Class, by.M, s.Class, m), arm = s.Leaving ? 0 : Arm(by.Class, s.Class, Data.Params);
+        if (d > 0 && gap > (arm > 0 ? arm : Data.Params.BeamDragToM * 1000L)) { wx = dx * drag / d; wy = dy * drag / d; }
+        else if (d > 0 && gap < arm - BandMm) { wx = -dx * drag / d; wy = -dy * drag / d; }
         long ax = wx - m.VX, ay = wy - m.VY, a = SpaceMath.Length(ax, ay), push = s.Class.Push;
         if (a > push) { ax = ax * push / a; ay = ay * push / a; }
         m.VX += ax; m.VY += ay; m.X += m.VX; m.Y += m.VY;
         Nose(s, ref m);
         return m;
+    }
+
+    /// <summary>
+    /// How far off a ship holds that one, hull line to hull line: just out of the reach of its guns, when the beam and the guns of the ship that holds reach further than that. 0 = it drags it in,
+    /// as it does with everybody who wants to leave. rule: m7-space-battle §22.3
+    /// </summary>
+    public static long Arm(SpaceClass c, SpaceClass t, SpaceParams p)
+    {
+        long arm = t.LongReachMm + p.BeamArmM * 1000L;
+        return p.BeamArmM > 0 && arm * 100 <= p.BeamReachM * 1000L * ArmPercent && arm <= c.LongReachMm ? arm : 0;
     }
 
     /// <summary>A beam shines: who holds and who is held are seen wherever they are, even in gas. rule: m7-space-battle §22.4</summary>
@@ -156,6 +169,7 @@ public sealed partial class SpaceBattle
         var (c, p) = (s.Class, Data.Params);
         // near enough for the beam wherever on the hull of the target it ends, but no further off than its guns like it, and no nearer than it drags: the hulls count as they lie now
         long nose = c.LengthMm / 2, both = Math.Max(nose, Apart(s.M, t.M) - Gap(c, s.M, t.Class, t.M)), near = Math.Max(Math.Min(c.PressTo100(p) / 100, p.BeamReachM * 10L * HoldAtPercent + nose), p.BeamDragToM * 1000L + both);
+        if (!t.Leaving && Arm(c, t.Class, p) is > 0 and var arm) return Ranged(c, arm + both, arm + both - BandMm);
         long back = Math.Min(near - BandMm, Math.Max(_apart * LeastApartPercent / 100, p.BeamDragToM * 10L * HoldBackPercent + both));
         return Ranged(c, near, back);
     }

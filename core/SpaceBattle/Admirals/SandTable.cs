@@ -12,13 +12,14 @@ internal readonly record struct Job(Errand Do, int Who = -1, int X = 0, int Y = 
 /// The table on which an admiral plays a battle ahead before it gives an order: the ships it knows of as plain pieces that fly, turn and fire once a second, by the same guns, shields and speeds as
 /// in the battle but with none of its fine work: no planned ways, no dice, every shell counted at its chance to hit. Whole numbers only, and nothing here changes the battle. rule: m7-space-battle §30.2
 /// </summary>
-internal sealed class SandTable
+internal sealed partial class SandTable
 {
     /// <summary>A ship on the table: decimetres, decimetres a second, 4096 parts of a turn, thousandths of a point.</summary>
     internal struct Piece
     {
-        public int Id, Kind, Side, X, Y, VX, VY, H, W, Hull, Shield, Quiet, Bite, EngineHits, WeaponHits, GeneratorHits, Threat, Worth;
-        public bool Gone, Waits;                   // Waits: an enemy that lies still is taken to stay where it is and to fire
+        public long Done;
+        public int Id, Kind, Side, Luck, Since, BeamHits, JumpHits, AtEdge, GoneAt, RoundX, RoundY, RoundSide, X, Y, VX, VY, H, W, Hull, Shield, Quiet, Bite, EngineHits, WeaponHits, GeneratorHits, Threat, Worth;
+        public bool Gone, Leaves, Away, Round, Waits, Deep;             // Waits: an enemy that lies still is taken to stay where it is and to fire. Deep: it has not come out of the Deep yet, and is Gone till then
         public Job Job;
     }
 
@@ -43,11 +44,11 @@ internal sealed class SandTable
     private Kind[] _kinds = Array.Empty<Kind>();
     private int[] _fire = Array.Empty<int>();      // damage a second: by class, side of the ship, class of the target, its shield, distance
     private readonly (int X, int Y, int R)[] _rocks;
-    private readonly int _radius;
+    private readonly int _radius, _weakens; // _weakens: percent of its fire that a ship loses with its hull
     private Piece[] _start = Array.Empty<Piece>(), _now = Array.Empty<Piece>();
     private bool[] _clear = Array.Empty<bool>();
     private int[] _loss = Array.Empty<int>();
-    private int _n;
+    private int _n, _bite = 100_000; // so much CIWS from behind is an engine hit
     private const int Stick = 50;                  // percent: so much better another target must be for an enemy to turn to it
     private const int StrikeAfterS = 10, StrikePercent = 60, OpenPercent = 25; // the bombers are there so long after a shield is down to a quarter, and so much of their load gets through. rule: m7-space-battle §14.10
     private readonly long[] _strike = new long[2], _load = new long[2]; // what the torpedoes of either side would do to a bare hull, thousandths of a point; the first is what is left of it in this play
@@ -59,7 +60,8 @@ internal sealed class SandTable
 
     public SandTable(SpaceData data, SpaceScene scene)
     {
-        _data = data;
+        _data = data; _weakens = data.Params.HullWeakensFirePercent;
+        _passDm = data.Params.PassM is >= 0 and var m ? Math.Min(m * 10, ClearDm) : ClearDm;
         _radius = (int)(scene.RadiusMm / 100);
         _rocks = scene.RockCircles.Where(c => c.R >= 100_000).Select(c => ((int)(c.X / 100), (int)(c.Y / 100), (int)(c.R / 100))).ToArray();
         _cell = 2 * _radius / Cells + 1;
@@ -171,7 +173,7 @@ internal sealed class SandTable
         return new Piece
         {
             Id = id, Kind = k, Side = side, X = (int)(m.Xmm / 100), Y = (int)(m.Ymm / 100), VX = (int)(m.VX / 10_000), VY = (int)(m.VY / 10_000), H = Part(m.H), W = (int)((long)m.W * 10 * Parts / SpaceMath.Turn),
-            Hull = (int)hull, Shield = (int)shield, Quiet = shield > 0 ? 9 : 0, EngineHits = Math.Min(4, engines), WeaponHits = Math.Min(4, weapons), GeneratorHits = Math.Min(4, generator), Worth = WorthOf(id, c), Job = new(Errand.Hold),
+            Hull = (int)hull, Shield = (int)shield, Quiet = shield > 0 ? 9 : 0, EngineHits = Math.Min(4, engines), WeaponHits = Math.Min(4, weapons), GeneratorHits = Math.Min(4, generator), Worth = WorthOf(id, c), Job = new(Errand.Hold), Luck = 100, GoneAt = -1,
         };
     }
 
@@ -229,7 +231,7 @@ internal sealed class SandTable
             bool lost = p.Job.Do == Errand.Attack && _now[p.Job.Who].Gone;
             // it has got to where it was sent, and has stood there for a look or two: from then on it fights
             if (Onward && p.Side == 0 && !first && p.Job.Do == Errand.Go && Far(p.X - p.Job.X, p.Y - p.Job.Y) < ThereDm) lost = true;
-            if (p.Side == 0 && !lost || p.Waits) continue;
+            if (p.Side == 0 && !lost && !_whole || p.Waits || p.Leaves) continue;
             // an enemy, or one of ours whose target is gone: the best of those near it
             int best = -1; long score = long.MinValue;
             for (int j = 0; j < _n; j++)
@@ -238,6 +240,7 @@ internal sealed class SandTable
                 if (q.Gone || q.Side == p.Side) continue;
                 long d = Far(p.X - q.X, p.Y - q.Y), late = Math.Max(0, d - k.Good) / Math.Max(1, k.Top) + 10;
                 long v = k.Small ? (q.Shield == 0 ? 1_000_000 : 0) - d : (long)q.Threat * _fire[At(p.Kind, k.SideOn ? 1 : 0, q.Kind, q.Shield > 0 ? 1 : 0, 0)] / Math.Max(1, (q.Hull + q.Shield) / 1000) / late;
+                if (_whole && !k.Small) v = v * _taste[i * _n + j] / 100;
                 if (p.Job.Do == Errand.Attack && p.Job.Who == j) v += Math.Abs(v) * Stick / 100;
                 if (v > score) (best, score) = (j, v);
             }
@@ -297,7 +300,9 @@ internal sealed class SandTable
     {
         var k = _kinds[p.Kind];
         int top = k.Top * (4 - p.EngineHits) / 4, nose = p.H, wx = 0, wy = 0; // the speed it wants, and where its nose goes
-        switch (p.Job.Do)
+        int rx = p.RoundX - p.X, ry = p.RoundY - p.Y;
+        if (p.Round && Far(rx, ry) is >= ThereDm and var rd) Toward(p, k, rx, ry, rd, rd + _radius, top, -1, out nose, out wx, out wy); // a rock lies in its way: past that first
+        else switch (p.Job.Do)
         {
             case Errand.Attack:
             {
@@ -449,7 +454,7 @@ internal sealed class SandTable
         else { nose = (nose + Quarter * 5 / 3) & (Parts - 1); Ahead(p.H, top, out wx, out wy); }
     }
 
-    /// <summary>Two ships never come nearer to each other than the clear space: both give way, a small one all of it.</summary>
+    /// <summary>Two enemies never come nearer to each other than the clear space, two friends only as near as they may pass: both give way, a small one all of it. rule: m7-space-battle §6.1, §30.4</summary>
     private void Apart()
     {
         for (int i = 0; i < _n; i++)
@@ -459,12 +464,13 @@ internal sealed class SandTable
             for (int j = i + 1; j < _n; j++)
             {
                 ref var q = ref _now[j];
+                int clear = p.Side == q.Side ? _passDm : ClearDm;
                 int dx = q.X - p.X, dy = q.Y - p.Y;
-                if (q.Gone || Math.Abs(dx) >= ClearDm || Math.Abs(dy) >= ClearDm) continue;
+                if (q.Gone || Math.Abs(dx) >= clear || Math.Abs(dy) >= clear) continue;
                 int d = Far(dx, dy);
-                if (d >= ClearDm) continue;
+                if (d >= clear) continue;
                 if (d == 0) { dx = 1; d = 1; }
-                int over = ClearDm - d, first = _kinds[p.Kind].Small == _kinds[q.Kind].Small ? over / 2 : _kinds[p.Kind].Small ? over : 0;
+                int over = clear - d, first = _kinds[p.Kind].Small == _kinds[q.Kind].Small ? over / 2 : _kinds[p.Kind].Small ? over : 0;
                 p.X -= dx * first / d; p.Y -= dy * first / d;
                 q.X += dx * (over - first) / d; q.Y += dy * (over - first) / d;
             }
@@ -472,6 +478,7 @@ internal sealed class SandTable
     }
 
     private const int ClearDm = 10_000;
+    private readonly int _passDm;                 // between friends
     private const int LookSpareDm = 15_000;        // two ships come so much nearer to each other between two looks, their lengths counted
 
     private void FireAll()
@@ -506,7 +513,7 @@ internal sealed class SandTable
                         if (Math.Abs(side) <= back)
                         {
                             q.Bite += Ciws(p.Kind, arc) * (4 - p.WeaponHits) / 4;
-                            while (q.Bite >= 100_000 && q.EngineHits < 4) { q.Bite -= 100_000; q.EngineHits++; }
+                            while (q.Bite >= _bite && q.EngineHits < 4) { q.Bite -= _bite; q.EngineHits++; }
                         }
                     }
                 }
@@ -516,11 +523,13 @@ internal sealed class SandTable
                 if (p.Job.Do == Errand.Attack && p.Job.Who == j) s = long.MaxValue;
                 if (best[arc] < 0 || s > score[arc]) { best[arc] = j; score[arc] = s; dps[arc] = v; }
             }
+            // what a hurt ship still fires with, as in the battle. rule: m7-space-battle §12.3
             // turrets serve more than one side: the best side has all of its own, the others what is left of them
             int most = 0;
             for (int arc = 1; arc < 4; arc++) if (dps[arc] > dps[most]) most = arc;
+            long able = (long)p.Hull * _weakens + (long)k.Hull * (100 - _weakens), whole = k.Hull * 100L; // rule: m7-space-battle §12.3
             for (int arc = 0; arc < 4; arc++)
-                if (best[arc] >= 0) _loss[best[arc]] += (int)((long)dps[arc] * p.Hull / k.Hull * (4 - p.WeaponHits) / (arc == most ? 4 : 8));
+                if (best[arc] >= 0) { int done = (int)(dps[arc] * able / whole * (4 - p.WeaponHits) / (arc == most ? 4 : 8) * p.Luck / 100); _loss[best[arc]] += done; p.Done += done; }
         }
         for (int i = 0; i < _n; i++)
         {

@@ -109,12 +109,12 @@ public sealed partial class SpaceLog
                 var s = new Shot
                 {
                     N = e.N, From = e.Ship, At = e.Target, Fired = e.Ship >= 0 ? t : e.FromTick * Tick, Lands = e.Land * Tick, Gun = Enum.Parse<Gun>(e.Gun.ToString(), true), Mount = e.Mount, Arc = e.Arc.ToString().ToLowerInvariant(), To = Place(e.ToX, e.ToY),
-                    Out = Place(e.FromX, e.FromY), Shells = e.Shots.Select(q => new Shell(q.Hit, q.Along / 1000f, q.MissM)).ToArray(),
+                    Out = Place(e.FromX, e.FromY), Shells = e.Shots.Select(q => new Shell(q.Hit, q.Along / 1000f, q.MissM, q.Glances)).ToArray(),
                 };
                 for (int i = Aims.Count - 1; i >= 0 && Aims[i].At > t - 20; i--) if (Aims[i].Ship == s.From && Aims[i].Mount == s.Mount && Aims[i].Target == s.At) { s.Turned = Aims[i].At; Aims.RemoveAt(i); break; }
                 _open[s.N] = s; (s.From >= 0 && IsCraft(s.From) || IsCraft(s.At) ? WingShots : Shots).Add(s); break;
             case Rules.TurnLanded e:
-                if (!_open.Remove(e.N, out var l)) break; l.Lands = t; l.End = Ended(e.End.ToString()); l.HullLost = e.Hull / 1000f; l.ShieldLost = e.Shield / 1000f; if (l.End == End.Rock) { l.Rock = e.Rock; l.RockAt = Place(e.AtX, e.AtY); } break;
+                if (!_open.Remove(e.N, out var l)) break; l.Lands = t; l.End = Ended(e.End.ToString()); l.HullLost = e.Hull / 1000f; l.ShieldLost = e.Shield / 1000f; l.Glanced = e.Glanced; if (l.End == End.Rock) { l.Rock = e.Rock; l.RockAt = Place(e.AtX, e.AtY); } break;
             case Rules.ShieldChanged e when !IsCraft(e.Ship): Shields.Add((t, e.Ship, e.Up)); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Engines } e when !IsCraft(e.Ship): Engines.Add((t, e.Ship, e.Hits)); break;
             case Rules.ShipDestroyed e: if (IsCraft(e.Ship)) Downs.Add((t, e.Ship)); else Deaths.Add((t, e.Ship, e.BreakM)); break;
@@ -124,6 +124,7 @@ public sealed partial class SpaceLog
             case Rules.ShipLeaving { On: false } e: Jumps.Remove(e.Ship); break;
             case Rules.ShipJumps e: Jumps[e.Ship] = e.At * Tick; break;
             case Rules.ShipLeft e: Lefts.Add((t, e.Ship)); break;
+            case Rules.ShipArrived e: Arrivals.Add((t, e.Ship, Place(e.X, e.Y), e.Heading / 1e6f)); break;
         }
     }
 }

@@ -74,6 +74,40 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         Assert.True(plans.Count >= 3);
     }
 
+    // m7-space-battle T290: whoever defends in a line lies quiet in it, and nobody in it fires a big gun before half of the big ships have a big enemy in reach, or one of them has been hit or found. The same admiral without that
+    // power never lies quiet
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALineThatWaitsLiesQuiet(bool quiet)
+    {
+        int lay = 0, early = 0;
+        for (ulong n = 1; n <= 8; n++)
+        {
+            var b = SB.Create(Meet("shallows", "Mandate+Decree II*2+Writ*2", "Rake*2+Homeward+Wasp*2", n, 1), Real, n, false, true);
+            var dials = Real.Admirals[(int)AdmiralGrade.Normal];
+            var heads = new ISpaceCommander[] { new ComputerAdmiral(0, dials with { OnlyPlan = 1 + (int)AdmiralPlan.StandOff, Quiet = quiet }, n), new ComputerAdmiral(1, dials with { OnlyPlan = 1 + (int)AdmiralPlan.Press }, n) };
+            var big = b.Ships.Where(s => s.Side == 0 && !s.Class.Small).ToList();
+            bool found = false, fired = false; int passive = 0;
+            while (b.Result == null && b.Tick < 3000 && !fired)
+            {
+                b.Step();
+                for (int side = 0; side < 2; side++) foreach (var o in heads[side].Think(b.View(side))) b.Submit(o);
+                if (big.TrueForAll(s => s.Behaviour == SpaceBehaviour.Passive)) passive++;
+                found |= big.Exists(s => s.LastHit > 0 || (s.SeenBy >> 1 & 1) != 0);
+                fired = b.DrainEvents().OfType<TurnFired>().Any(e => e.Gun != GunKind.Ciws && big.Exists(s => s.Id == e.Ship));
+            }
+            Assert.True(fired, $"start {n}");
+            if (passive > 100) lay++;
+            var foes = b.Ships.Where(s => s.Side == 1 && !s.Class.Small && !s.Gone).ToList();
+            int ready = big.Count(s => foes.Exists(f => SpaceMath.Length(f.Motion.Xmm - s.Motion.Xmm, f.Motion.Ymm - s.Motion.Ymm) < s.Class.LongReachMm + 100_000));
+            if (!found && ready * 2 < big.Count) early++;
+        }
+        output.WriteLine($"lay quiet {lay} of 8, opened fire too early {early}");
+        Assert.Equal(quiet ? 8 : 0, lay);
+        if (quiet) Assert.Equal(0, early);
+    }
+
     // m7-space-battle T303: Easy knows one plan
     [Fact]
     public void EasyHasOnePlan()
@@ -143,16 +177,48 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         Assert.True(won >= Least, $"{won} of {Battles}");
     }
 
-    // m7-space-battle T308: when a big enemy's shield is down its bombers go there, and nobody has to tell it
+    // m7-space-battle T291: 48 battles with fair fleets drawn at random, each start with both seats: Normal with its special powers wins at least 26 against itself without them (order 135; the mark is 58 to 70 of 100, it wins 57
+    // of 100, counted over 240 battles with `sim space admirals --pairs drawn`)
+    [Fact, Trait("Category", "Play")]
+    public void ThePowersCount()
+    {
+        const int Battles = 48, Least = 26;
+        var normal = Real.Admirals[(int)AdmiralGrade.Normal]; var bare = normal with { Specials = false, Wings = false, Quiet = false, Listens = false };
+        var won = new bool[Battles];
+        Parallel.For(0, Battles, k => // every battle has its own numbers: the order in which they are fought changes nothing
+        {
+            ulong n = 1 + (ulong)(k / 2); int seat = k % 2;
+            var one = SpaceFleet.Against(SpaceFleet.Parse(k / 2 % 3 == 0 ? "Mandate+Decree II" : k / 2 % 3 == 1 ? "Mandate+Decree II*2" : "Mandate+Decree II*3"), (int)(n % 2), n * 2, Real); var other = SpaceFleet.Against(one, 1 - (int)(n % 2), n * 2 + 1, Real);
+            var (hand, coll) = n % 2 == 0 ? (one, other) : (other, one);
+            var (b, _, _) = Fight(Meet(new[] { "shallows", "ice", "belt", "night" }[k / 2 % 4], hand.Line, coll.Line, n), n, new ComputerAdmiral(0, seat == 0 ? normal : bare, n), new ComputerAdmiral(1, seat == 1 ? normal : bare, n + 1_000_003));
+            won[k] = b.Result!.Winner == seat;
+        });
+        output.WriteLine($"{won.Count(w => w)} of {Battles}");
+        Assert.True(won.Count(w => w) >= Least, $"{won.Count(w => w)} of {Battles}");
+    }
+
+    // m7-space-battle T308: whenever a big enemy's shield is down its bombers are sent and go in, and nobody has to tell it: in every one of eight starts in which the shield goes down. And it goes down in at
+    // least seven of them: that part is about the battle, not about the bombers (the Rules lead, 2026-12-26)
     [Fact]
     public void TheBombersGoWhereAShieldIsDown()
     {
-        var b = SB.Create(Meet("night", "Mandate(Sickle*2 Thresher*4)+Writ", "Rake+Wasp", 1), Real, 1, false, true);
-        ISpaceCommander hand = new ComputerAdmiral(0, AdmiralGrade.Normal, 1), collective = new SimpleEnemy(1);
-        bool sent = false, struck = false;
+        var starts = new (bool Down, bool Went)[8];
+        Parallel.For(0, starts.Length, k => starts[k] = Strikes(1 + (ulong)k));
+        string found = string.Join("; ", starts.Select((s, k) => $"start {k + 1}: down {s.Down}, went {s.Went}"));
+        output.WriteLine(found);
+        Assert.True(starts.All(s => !s.Down || s.Went), found);
+        Assert.True(starts.Count(s => s.Down) >= 7, found);
+    }
+
+    private static (bool Down, bool Went) Strikes(ulong n)
+    {
+        var b = SB.Create(Meet("night", "Mandate(Sickle*2 Thresher*4)+Writ", "Rake+Wasp", n), Real, n, false, true);
+        ISpaceCommander hand = new ComputerAdmiral(0, AdmiralGrade.Normal, n), collective = new SimpleEnemy(1);
+        bool down = false, sent = false, struck = false;
         while (b.Result == null && !struck)
         {
             b.Step();
+            down |= b.Ships.Any(s => s is { Side: 1, Gone: false, Class.Small: false } && s.Shield * 10 <= s.Class.ShieldMilli);
             foreach (var o in hand.Think(b.View(0)))
             {
                 b.Submit(o);
@@ -163,7 +229,7 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
             foreach (var o in collective.Think(b.View(1))) b.Submit(o);
             b.DrainEvents();
         }
-        Assert.True(sent && struck);
+        return (down, sent && struck);
     }
 
     // m7-space-battle T318: a badly hurt Rake near the edge leaves while the others stay and the nearest of them turns to the Mandate that is after it; when it would not live to jump it stays and fires.
@@ -173,7 +239,9 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
     [InlineData(6, 2_400_000, false)]
     public void OneHurtShipLeavesWhileTheOthersFight(int hullPercent, long mandateMm, bool leaves)
     {
-        var scene = Meet("night", "Mandate+Writ", "Rake+Homeward+Grudge", 1);
+        // the Grudge starts where the file of the place has it: from the nearer start it would be in this fight too
+        var far = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { StartLeastM = 100_000 });
+        var scene = SpaceScene.Of(SpaceGround.Load(Design, "night"), SpaceFleet.Parse("Mandate+Writ"), SpaceFleet.Parse("Rake+Homeward+Grudge"), -1, 1, far);
         int At(string c) => scene.Ships.Select((s, i) => (s, i)).Single(x => x.s.Class == c).i;
         int hurt = At("Rake"), friend = At("Homeward"), mandate = At("Mandate"), writ = At("Writ");
         long y = scene.RadiusMm - 1_600_000;

@@ -6,6 +6,8 @@ namespace Praedra.Core.SpaceBattle;
 // A chase begins in contact: the hunters come out of the Deep right behind the hunted, both bows the same way. rule: m7-pursuit §C3
 public sealed partial record SpaceScene
 {
+    /// <summary>A chase: so far apart the two middles start, the hunters behind the hunted, millimetres; null in any other battle.</summary>
+    internal long? Contact { get; init; }
     // where that may be. rule: m7-pursuit §C3
     private const int ContactShiftM = 1_000;                                   // the hunted are so far from the middle of the field at most, or else on one of these rings round it
     private static readonly int[] ContactRingsM = { 2_000, 3_500, 5_000 };

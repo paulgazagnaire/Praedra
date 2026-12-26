@@ -14,7 +14,7 @@ public partial class SpaceFilm
 
     void Try()
     {
-        if (_over) return; if (_play == null) { Draws(false); _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "place" => Places(), "groups" => Groups(), "behind" => Behinds(), "beside" => Besides(), "shut" => ShutsIn(), "kept" => Kepts(), "speaks" => Speaks(), "taken" => Taken(), "along" => Alongs(), "director" => Directs(), "ring" => RingMenu(), "cover" => CoverTrial(), "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "open" => Opened(), "faces" => Faces(), "words" => Worded(), "fell" => Fallen(), "wing" => Winged(), "last" => Lasts(), "broke" => Broke(), "leave" => Leaving(), "close" => Closely(), "ciws" => Streams(), "yours" => Player(), "live" => Live(), "sound" => Sounded(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
+        if (_over) return; if (_play == null) { Draws(false); _dice = new RandomNumberGenerator { Seed = (ulong)F("dice", 1) }; _play = (Trial switch { "place" => Places(), "groups" => Groups(), "behind" => Behinds(), "beside" => Besides(), "shut" => ShutsIn(), "kept" => Kepts(), "speaks" => Speaks(), "taken" => Taken(), "along" => Alongs(), "hunt" => Hunting(), "director" => Directs(), "ring" => RingMenu(), "cover" => CoverTrial(), "orders" => Orders(), "choose" => Choosing(), "way" => Ways(), "unseen" => Unseen(), "grab" => Grabs(), "blink" => Blinks(), "quick" => Quick(), "seen" => Seen(), "contact" => Contact(), "open" => Opened(), "faces" => Faces(), "words" => Worded(), "fell" => Fallen(), "wing" => Winged(), "last" => Lasts(), "broke" => Broke(), "leave" => Leaving(), "close" => Closely(), "ciws" => Streams(), "yours" => Player(), "live" => Live(), "sound" => Sounded(), "real" => Running(), _ => throw new ArgumentException("no such trial") }).GetEnumerator(); }
         _now += Real ? (float)GetProcessDeltaTime() : Dt; if (_play.MoveNext()) return; _over = true; foreach (var (row, (good, of)) in _rows) GD.Print($"{(good == of ? "ok  " : "no  ")} {row}: {good} of {of}"); GD.Print($"{_good} of {_tried}. {_c.Costs}"); GetTree().Quit(_good == _tried && _tried > 0 ? 0 : 1);
     }
 
@@ -213,12 +213,12 @@ public partial class SpaceFilm
     /// <summary>The same battle without a screen: when the player's side sees the first enemy, in seconds.</summary>
     static float Sight(string setup, ulong seed)
     {
-        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); var rules = Rules.SpaceData.Load(data); var scene = Rules.SpaceScene.Load(System.IO.Path.Combine(data, "design"), setup).Start(0, rules); using var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, seed, false, true), 0, Rules.RaidEnemy.Leads(scene), true) { Paused = false }; var lead = new Rules.SimpleEnemy(0); var view = host.First;
+        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); var rules = Rules.SpaceData.Load(data); var scene = SpaceGroundFile.Scene(System.IO.Path.Combine(data, "design"), setup, rules).Start(0, rules); using var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, seed, false, true), 0, Rules.SpaceFight.Enemy(scene, 1, Rules.AdmiralGrade.Normal, seed), true) { Paused = false }; var lead = new Rules.SimpleEnemy(0); var view = host.First;
         while (view.Result == null && view.Ships.All(s => s.Side == 0)) { if (view.Tick > 0) foreach (var o in lead.Think(view)) host.Give(o); host.Work(true); while (host.Next(out var tock)) view = tock.View; } return view.Tick * SpaceLog.Tenth;
     }
     static (float Falls, Rules.SpaceStory Told, Rules.SpaceResult Result) Foretold(string setup, ulong seed)
     {
-        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); var rules = Rules.SpaceData.Load(data); var scene = Rules.SpaceScene.Load(System.IO.Path.Combine(data, "design"), setup).Start(0, rules); using var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, seed, false, true), 0, Rules.RaidEnemy.Leads(scene), true) { Paused = false }; var lead = new Rules.SimpleEnemy(0); var view = host.First; int falls = 0;
+        string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); var rules = Rules.SpaceData.Load(data); var scene = SpaceGroundFile.Scene(System.IO.Path.Combine(data, "design"), setup, rules).Start(0, rules); using var host = new SpaceHost(Rules.SpaceBattle.Create(scene, rules, seed, false, true), 0, Rules.SpaceFight.Enemy(scene, 1, Rules.AdmiralGrade.Normal, seed), true) { Paused = false }; var lead = new Rules.SimpleEnemy(0); var view = host.First; int falls = 0;
         while (view.Result == null) { if (Idles) foreach (var o in view.Ships.Where(q => q.Side == 0 && q.Behaviour != Rules.SpaceBehaviour.Passive)) host.Give(Rules.SpaceOrder.Behave(o.Id, Rules.SpaceBehaviour.Passive)); else if (view.Tick > 0) foreach (var o in lead.Think(view)) host.Give(o); host.Work(true); while (host.Next(out var tock)) { view = tock.View; if (falls == 0 && tock.Events.Any(e => e is Rules.ShipDestroyed)) falls = view.Tick; } } return (falls * SpaceLog.Tenth, view.Result.Winner == 0 ? host.GoodMove : host.Mistake, view.Result);
     }
     const float EndWaits = 4; static bool Idles => Opt("idle", "0") == "1"; // nobody leads the player's side: battles that are lost
@@ -272,7 +272,9 @@ public partial class SpaceFilm
     /// a burst is 5 to 7 dots, and torpedoes go in pairs, one right after the other.</summary>
     IEnumerable<int> Winged()
     {
-        Hit(Key.Escape); Hit(Key.Space); yield return 0; float began = _c.Clock; int foe = Array.FindIndex(_c.Scene.Ships.ToArray(), s => s.Kind.Name == "Rake"); var made = new SpaceMadeUpWing(_c.Scene, Own(0), foe, -1, began + 0.5f, "Sickle", "Gleaner", "Thresher", "Thresher", "Winnower", "Winnower"); var all = made.Squadrons; int first = 0, ships = 0;
+        Hit(Key.Escape); Hit(Key.Space); yield return 0; int foe = Array.FindIndex(_c.Scene.Ships.ToArray(), s => s.Kind.Name == "Rake");
+        for (int n = 0; n < 240 && _c.Scene.Ships[foe].Flight.Shield(_c.Clock) > 0; n++) { if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(0.5f)) yield return i; } // torpedoes go only for a ship whose shield is down, and when that is so changes with every rule
+        float began = _c.Clock; var made = new SpaceMadeUpWing(_c.Scene, Own(0), foe, -1, began + 0.5f, "Sickle", "Gleaner", "Thresher", "Thresher", "Winnower", "Winnower"); var all = made.Squadrons; int first = 0, ships = 0;
         for (int n = 0; n < 130; n++)
         {
             if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(n < 12 ? 0.3f : 0.2f)) { yield return i; Bow(); } if (n < 12) continue; Hit(Key.Space); yield return 0; yield return 0; yield return 0; var here = all.Where(q => q.Flies(_c.Clock)).ToArray(); if (here.Length == 0) break;
@@ -502,7 +504,7 @@ public partial class SpaceFilm
     }
 
     /// <summary>Nothing gives an unseen enemy away: no name, no node, no answer to the pointer, no line, no mark but the last sighting. One that dies in sight is drawn until it has broken up.
-    /// Its icon at the top shows where it was seen last with one click, and two fingers send the chosen ships there (order 128).</summary>
+    /// Its icon at the top shows where it was seen last with one click, and with two fingers the chosen ships hunt it (orders 128, 143).</summary>
     IEnumerable<int> Unseen()
     {
         Hit(Key.Space); bool sent = false; var gone = new Dictionary<int, float>(); while (_now < F("for", 60) && View.Result == null)
@@ -517,10 +519,10 @@ public partial class SpaceFilm
         Check("an enemy went out of sight", sent, $"in {_now:0} s");
         IEnumerable<int> Send(Rules.MarkView lost)
         {
-            Hit(Key.Space); int own = Mine().First(); foreach (int i in Choose(own)) yield return i; foreach (int i in Go(() => _c.IconAt(lost.Id), 0.2f)) yield return i; foreach (int i in Wait(0.4f)) yield return i; string name = _c.Scene.Ships[lost.Id].Kind.Name, tag = _c.TagSays; Check("the pointer says what the icon does", tag == "Look there two fingers: go there", $"{name}: {tag}");
+            Hit(Key.Space); int own = Mine().First(); foreach (int i in Choose(own)) yield return i; foreach (int i in Go(() => _c.IconAt(lost.Id), 0.2f)) yield return i; foreach (int i in Wait(0.4f)) yield return i; string name = _c.Scene.Ships[lost.Id].Kind.Name, tag = _c.TagSays; Check("the pointer says what the icon does", tag == "Look there two fingers: hunt it", $"{name}: {tag}");
             int before = _c.Given; foreach (int i in Click(MouseButton.Right)) yield return i; yield return 0; Check("two fingers give an order", _c.Given == before + 1, $"{name}: {_c.Given - before} orders"); foreach (int i in Click(MouseButton.Left)) yield return i; foreach (int i in Wait(1.5f)) yield return i;
             var at = SpaceLog.Place(lost.Motion.Xmm, lost.Motion.Ymm); Check("one click shows the place", _c.Shows(at), $"{name}: {_c.Eye.Look.DistanceTo(at):0} m from the middle"); Hit(Key.Space); foreach (int i in Wait(0.5f)) yield return i; var order = View.Ship(own)?.Order;
-            Check("the ship goes to where the enemy was seen last", order is { Kind: Rules.SpaceOrderKind.Move, Points.Length: > 0 } o && SpaceLog.Place(o.Points[^1].X, o.Points[^1].Y).DistanceTo(at with { Y = 0 }) < 30, $"{name}: {order?.Kind} {(order is { Points.Length: > 0 } p ? $"{SpaceLog.Place(p.Points[^1].X, p.Points[^1].Y).DistanceTo(at with { Y = 0 }):0} m beside it" : "")}");
+            Check("the ship hunts it", order is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == lost.Id, $"{name}: {order?.Kind} {order?.Target}, refused \"{_c.Refused}\"");
         }
     }
 }

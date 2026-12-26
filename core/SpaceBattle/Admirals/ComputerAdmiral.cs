@@ -17,6 +17,8 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     private const long ContactSpareMm = 600_000;  // the fight begins when an enemy is this near to the reach of either
     private const int LostTicks = 150;            // nobody in sight for so long: the fight is over for now, it searches
     private const int DryTicks = 600;             // it has hurt nobody for so long: no more flying about, everybody attacks. rule: m7-space-battle §30.6
+    private const int DanceTicks = 2400;          // nor when they have fought for so long: else two wrecks fly round each other until the time is over. DEFAULT
+    private const int NeverHurtTicks = 1200;      // when it has never hurt anybody the time counts from so long after the fight began. DEFAULT
     private const int EnoughTicks = 1200, WeakPercent = 80; // nor for so long, and it has less left than this against them: it goes home
 
     private enum Stage { Approach, Fight, Search }
@@ -66,10 +68,13 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (v.Tick % LookTicks == 1 || _p.View == null) See(v);
         if (Plan == AdmiralPlan.Raid) return _orders.Concat((_raid ??= new RaidEnemy(_side)).Think(v)).ToArray(); // rule: m7-space-battle §19.7
         if (_stage == Stage.Fight) Ponder();
-        _orders.RemoveAll(o => o is { Kind: SpaceOrderKind.Attack, Contact: 0 } && v.Ship(o.Target) == null); // it looks twice a second: whoever it saw then may be out of sight now, and the order would be refused
-        _wings.Think(v, _orders);
+        _orders.RemoveAll(o => TooLate(v, o));
+        if (_d.Wings) _wings.Think(v, _orders);
         return _orders.ToArray();
     }
+
+    /// <summary>It thinks for a second over what it saw: by now the ship may be gone, or its target out of sight. Such an order would only be refused, so it is not given. rule: m7-space-battle §8</summary>
+    private static bool TooLate(SpaceView now, SpaceOrder o) => now.Ship(o.Ship) == null || o.Target >= 0 && now.Ship(o.Target) == null;
 
     /// <summary>What there is to see, and what it changes: the way in, the fight, the search.</summary>
     private void See(SpaceView v)
@@ -80,8 +85,9 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (_p.Seen.Count > 0) _seenAt = v.Tick;
         Hurts();
         if (!_planned) { _planned = true; ChoosePlan(); }
-        if (_stage != Stage.Fight && Contact()) { _stage = Stage.Fight; Loud(); }
-        else if (_stage == Stage.Fight && v.Tick - _seenAt > LostTicks) { _stage = Stage.Search; _quietSince = v.Tick; }
+        if (_stage != Stage.Fight && Contact()) { _stage = Stage.Fight; if (_foughtAt < 0) _foughtAt = v.Tick; Loud(); }
+        else if (_stage == Stage.Approach && Plan != AdmiralPlan.Press && (Prey || Goal == null && Strong() && _p.Seen.Exists(f => !f.Class.Small))) Change(AdmiralPlan.Press); // one scout in sight makes nobody the stronger one
+        else if (_stage == Stage.Fight && v.Tick - _seenAt > LostTicks) { _stage = Stage.Search; _quietSince = v.Tick; _sentTo.Clear(); _square.Clear(); } // where it was sent before the fight counts no more: else a ship that the fight has sent elsewhere stands there for the rest of the battle (T453)
         if (Plan == AdmiralPlan.Raid) return;
         Seek();
         if (_stage == Stage.Approach) Approach();
@@ -90,13 +96,16 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         Hunt();
         Shelter();
         Slip();
+        Cover();
         Stand();
         Fields();
         HoldBack();
         Listen();
     }
 
-    private bool Dry => _hurtAt >= 0 && _p.Tick - _hurtAt > DryTicks;
+    private int _foughtAt = -1;                   // when the first shots were near
+    /// <summary>Nobody is sent to a place any more, everybody attacks. rule: m7-space-battle §30.6</summary>
+    private bool Dry => _hurtAt >= 0 && _p.Tick - _hurtAt > DryTicks || _foughtAt >= 0 && _p.Tick - _foughtAt > DanceTicks;
 
     /// <summary>Whether its ships still get anything done, and when it is time to go home. rule: m7-space-battle §30.6</summary>
     private void Hurts()
@@ -106,15 +115,23 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
             if (_hulls.TryGetValue(f.Id, out long was) && f.Hull < was) _hurtAt = _p.Tick;
             _hulls[f.Id] = f.Hull;
         }
+        // it counts from a while after the first contact, else a fleet that never gets a shot through dances for the rest of the battle
+        if (_hurtAt < 0 && _stage == Stage.Fight) _hurtAt = _p.Tick + NeverHurtTicks;
         if (_hurtAt < 0 || _p.Tick - _hurtAt <= EnoughTicks) return;
         long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
         if (own * 100 < foes * WeakPercent) _enough = true;
         else _hurtAt = _p.Tick - DryTicks;
     }
 
-    /// <summary>An enemy that counts is nearly in reach, or one of its own is under fire.</summary>
+    /// <summary>They can hurt nobody: there is nothing to wait for, and whoever waits lets them go. rule: m7-space-battle §30.3</summary>
+    private bool Prey => _p.View.Helpless == 1 - _side;
+
+    /// <summary>An enemy that counts is nearly in reach, or one that can hurt nobody is in sight, or one of its own is under fire.</summary>
     private bool Contact()
     {
+        if (Prey && _p.Seen.Count > 0) return true;
+        if (Goal == null && Strong() && _p.Seen.Exists(f => !f.Class.Small)) return true; // the stronger side waits for nothing: straight in, together. rule: m7-space-battle §30.4 (board order 130)
+        if (_stage == Stage.Approach && Springs() is { } now) return now;
         bool onlySmall = _p.Seen.All(f => f.Class.Small);
         foreach (var f in _p.Seen)
         {
@@ -147,7 +164,12 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
 
     private void Give(SpaceOrder o)
     {
-        if (_p.Mine(o.Ship) is { } s) o = WithBeam(s, o);
+        if (_p.Mine(o.Ship) is { } s)
+        {
+            if (s.Order?.Kind == SpaceOrderKind.Retreat && o.Kind is (SpaceOrderKind.Move or SpaceOrderKind.Attack or SpaceOrderKind.Escort)) return; // whoever goes home goes home: only Stop calls it back
+            o = WithBeam(s, o);
+        }
+        _orders.RemoveAll(x => x.Ship == o.Ship && x.Kind is (SpaceOrderKind.Move or SpaceOrderKind.Attack or SpaceOrderKind.Escort or SpaceOrderKind.Stop)); // one errand at a time: the last one counts
         _orders.Add(o); _toldAt[o.Ship] = _p.Tick;
     }
 

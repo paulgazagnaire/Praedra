@@ -31,13 +31,14 @@ internal sealed class Picture
     // whom an enemy goes for. rule: m7-space-battle §30.1
     private const int SignFull = 180, SignPerDegree = 4, SignLeast = 60; // points for a nose that is right on a ship, what each degree beside it costs, and what it takes to believe it
     private const int SignKeep = 3, SignOf = 4;                          // what was seen before counts three quarters
-    private const int FlankPercent = 135;                                // of good range: nearer than this a side-on ship has its flank on its target
+    private const long FlankSpareMm = 300_000;                           // the hulls reach out from their middles: so much further than its longest gun a side-on ship has its flank on its target
     private const long SignNearMm = 4_000_000, SignHalfMm = 2_000_000;
     private const int StillPercent = 5, StillTicks = 150;                // slower than this for so long: it lies there and waits
     private const int DriftTicks = 100;                                  // out of sight it is taken to fly on as it did for so long
 
     private readonly int _side;
     private readonly SortedDictionary<int, Known> _known = new();
+    private readonly SortedSet<int> _met = new(); // every enemy it has ever known of
 
     public Picture(int side) => _side = side;
 
@@ -49,6 +50,11 @@ internal sealed class Picture
     public readonly List<ShipView> Spent = new();
     /// <summary>The enemies it knows of, and those it has in sight, by id.</summary>
     public readonly List<Known> Foes = new(), Seen = new();
+    /// <summary>
+    /// More of them may wait in the Deep, and one of those that were here is gone, so the next one is on its way. Nobody is told how many wait: it has counted eight in the campaign, which alone has bigger fleets
+    /// (its scenes alone have a limit for squadrons), or seen a ninth one come. rule: m7-space-battle §30.6, §32.2
+    /// </summary>
+    public bool MoreCome => Foes.Count < _met.Count && _met.Count >= SpaceFleet.MostShips + (View.Scene.MostSquadrons > 0 ? 0 : 1);
 
     public void Look(SpaceView v)
     {
@@ -85,6 +91,7 @@ internal sealed class Picture
             var k = _known[m.Id] = new Known { Id = m.Id, Class = m.Class, Hull = m.Class.HullMilli, Shield = m.Class.ShieldMilli };
             Remember(k, m, v.Tick);
         }
+        _met.UnionWith(_known.Keys);
         foreach (var k in _known.Values)
         {
             if (k.Seen) { Read(k); Seen.Add(k); }
@@ -109,7 +116,7 @@ internal sealed class Picture
         {
             long d = Far(k.M, s.Motion);
             int off = Math.Abs(SpaceMath.Delta(k.M.H, Way(k.M, s.Motion))) / SpaceMath.Degree;
-            if (k.Class.SideOn && d * 100 < (long)k.Class.GoodRangeMm * FlankPercent) off = Math.Abs(off - 90);
+            if (k.Class.SideOn && d < k.Class.LongReachMm + FlankSpareMm) off = Math.Abs(off - 90);
             int now = (int)(Math.Max(0, SignFull - SignPerDegree * off) * SignNearMm / (d + SignHalfMm));
             int points = k.Signs.TryGetValue(s.Id, out int had) ? (had * SignKeep + now) / SignOf : now;
             k.Signs[s.Id] = points;

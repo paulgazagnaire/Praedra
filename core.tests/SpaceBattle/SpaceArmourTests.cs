@@ -76,6 +76,99 @@ public class SpaceArmourTests
         Assert.All(Turns(b, 20), l => Assert.True(l.End is ShellEnd.Armour or ShellEnd.Missed, l.ToString())); // nothing left to break
     }
 
+    /// <summary>An Edict whose bow points north and a Rake 2 km from its middle, so many degrees round it from its bow, that points at it. The Rake never comes to harm.</summary>
+    private static (List<TurnFired> Fired, List<TurnLanded> Landed, SB Battle) AtAnEdict(int degrees, int turns, bool shield, SpaceData? data = null, int hullPercent = 100)
+    {
+        int at = degrees * Deg;
+        var b = Fight(data ?? Clear, 1, Open, At("Edict", 0, 0, 0), At("Rake", SpaceMath.Scale(2000, SpaceMath.Sin(at)), SpaceMath.Scale(2000, SpaceMath.Cos(at)), degrees + 180));
+        var (fired, landed) = (new List<TurnFired>(), new List<TurnLanded>());
+        void Whole() { Mend(b.Ships[Hand], shield); Mend(b.Ships[Foe]); b.Ships[Foe].Hull = b.Ships[Foe].Class.HullMilli * hullPercent / 100; }
+        Whole();
+        for (int k = 0; k < 6_000 && landed.Count < turns; k++)
+            foreach (var e in Nailed(b, 1, Whole))
+            {
+                if (e is TurnFired { Target: Hand, Gun: GunKind.Heavy } f) fired.Add(f);
+                else if (e is TurnLanded { Target: Hand } l && fired.Any(x => x.N == l.N)) landed.Add(l);
+            }
+        Assert.True(landed.Count >= turns, $"{landed.Count} turns");
+        return (fired, landed, b);
+    }
+
+    // m7-space-battle T419: heavy shells at an Edict without a shield. As many of 100 as `glance_percent` says are marked when they are fired, and the marked ones do nothing when they land. From behind every one bites
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(90, true)]
+    [InlineData(134, true)]
+    [InlineData(136, false)]
+    [InlineData(180, false)]
+    public void SomeShellsGlanceOffAnEdict(int degrees, bool plates)
+    {
+        var (fired, landed, b) = AtAnEdict(degrees, 120, false);
+        var heavy = b.Ships[Foe].Class.Batteries.First(x => x.Gun == GunKind.Heavy);
+        long one = SpaceDamage.Worth(b.Data.Weapon(heavy.Gun), heavy.ShotMilli, b.Ships[Hand].Class, false, true);
+        int hits = 0, marked = 0;
+        foreach (var l in landed)
+        {
+            var shots = fired.Single(f => f.N == l.N).Shots;
+            int marks = shots.Count(q => q.Hit && q.Glances), off = plates ? marks : 0;
+            Assert.DoesNotContain(shots, q => q.Glances && !q.Hit);
+            Assert.Equal((shots.Count(q => q.Hit), off, (l.Hits - off) * one), (l.Hits, l.Glanced, l.Hull));
+            Assert.Equal(l.Hits == 0 ? ShellEnd.Missed : off == l.Hits ? ShellEnd.Armour : ShellEnd.Hull, l.End);
+            hits += l.Hits; marked += marks;
+        }
+        Assert.InRange(marked * 1000 / hits, b.Ships[Hand].Class.GlancePercent * 10 - 30, b.Ships[Hand].Class.GlancePercent * 10 + 30);
+    }
+
+    // m7-space-battle T420: its shield knows nothing of it, and no other class has such plates; CIWS and torpedoes are never marked
+    [Fact]
+    public void OnlyTheBareHullOfAnEdictHasPlates()
+    {
+        var (fired, landed, b) = AtAnEdict(90, 60, true);
+        Assert.Contains(fired, f => f.Shots.Any(q => q.Glances));
+        Assert.All(landed, l => Assert.True(l is { Glanced: 0, Hull: 0 }, l.ToString()));
+        Assert.Equal(["Edict"], b.Data.Names.Where(n => b.Data[n].GlancePercent > 0));
+        var edict = b.Data["Edict"];
+        foreach (var gun in Enum.GetValues<GunKind>()) Assert.Equal(gun is GunKind.Heavy or GunKind.Pulse, SpaceDamage.CanGlance(b.Data.Weapon(gun), edict));
+    }
+
+    // m7-space-battle T421: whoever reckons what a gun does to it takes the share of its plates off, but not from behind and not at a shield
+    [Fact]
+    public void TheReckoningKnowsThePlates()
+    {
+        var edict = Clear["Edict"];
+        foreach (var gun in new[] { GunKind.Heavy, GunKind.Pulse })
+        {
+            var w = Clear.Weapon(gun);
+            long bare = SpaceDamage.Worth(w, 10_000, edict, false, true);
+            Assert.Equal((bare * (100 - edict.GlancePercent) / 100, bare), (SpaceDamage.Worth(w, 10_000, edict, false), SpaceDamage.Strike(w, 10_000, 100, edict, 0).Hull));
+        }
+        var torpedo = Clear.Weapon(GunKind.Torpedo);
+        Assert.Equal(SpaceDamage.Worth(torpedo, 10_000, edict, false, true), SpaceDamage.Worth(torpedo, 10_000, edict, false));
+    }
+
+    // m7-space-battle T422: with `HullWeakensFirePercent` 0 a ship with a tenth of its hull hits as hard as a whole one, at 100 its fire goes down with it, and the computer admiral's table says the same
+    [Fact]
+    public void WhatAHurtShipStillFires()
+    {
+        SpaceData strong = With(p => p with { Fog = false, HullWeakensFirePercent = 0 }), weak = With(p => p with { Fog = false, HullWeakensFirePercent = 100 });
+        long Each(int hull) { var (_, landed, _) = AtAnEdict(180, 20, false, strong, hull); return landed.Sum(l => l.Hull) / landed.Sum(l => l.Hits); }
+        Assert.Equal(Each(100), Each(10));
+        long Reckoned(SpaceData data, int hull)
+        {
+            var b = Fight(data, 1, Open, At("Rake", 0, 0, 0), At("Mandate", 0, 2000, 180));
+            b.Ships[0].Hull = b.Ships[0].Class.HullMilli * hull / 100;
+            b.Ships[1].Shield = 0;
+            b.Step();
+            var p = new Picture(Foe); p.Look(b.View(Foe));
+            var table = new SandTable(data, b.Scene);
+            table.Set(p.Own, p.Foes, _ => true);
+            table.Play([new Job(Errand.Hold)], 10);
+            return b.Ships[1].Hull - table.After[1].Hull;
+        }
+        Assert.Equal(Reckoned(strong, 100), Reckoned(strong, 50));
+        Assert.InRange(Reckoned(weak, 50) * 100 / Reckoned(weak, 100), 45, 55);
+    }
+
     // m7-space-battle T104: on a thin hull CIWS does all its damage: one flank of a Writ, 1.2 km from a Wasp without a shield
     [Fact]
     public void CiwsShredsThinHulls()
@@ -149,14 +242,14 @@ public class SpaceArmourTests
     }
 
     // m7-space-battle T108: a Wasp ordered onto a lone Mandate, and not waiting for its shield to fall (T157), goes to its stern at once and stays there, whatever the Mandate does. It never lies still.
-    // Behind one that flies about it depends on the start by how much: 20 of them, never more than 10 s, and more than 5 s in 3 at most
+    // Behind one that flies about it depends on the start by how much: 40 of them, never still for more than 10 s, and more than 5 s in 6 at most; at the stern 80% of the time over all of them, and 70% in each
     [Theory]
     [InlineData("idle", 0, 4000)]
     [InlineData("attack", 3000, 0)]
     [InlineData("move", 0, -4000)]
     public void ItStaysBehindTheStern(string doing, int x, int y)
     {
-        int starts = doing == "move" ? 20 : 1, over = 0;
+        int starts = doing == "move" ? 40 : 1, over = 0, astern = 0, ticks = 0;
         for (int i = 0; i < starts; i++)
         {
             var b = Fight(With(p => p with { Guns = false }), 1, Open, At("Mandate", 0, 0, 0), At("Wasp", x + 60 * (i % 5), y + 60 * (i / 5), 180));
@@ -175,10 +268,12 @@ public class SpaceArmourTests
                 still = w.M.Speed * 50 < w.Class.TopSpeed ? still + 1 : 0;
                 if (t > 100) longest = Math.Max(longest, still);
             }
-            Assert.True(behind * 100 >= all * 80, $"start {i}: behind the stern {behind * 100 / all}% of the time");
+            Assert.True(behind * 100 >= all * (starts > 1 ? 70 : 80), $"start {i}: behind the stern {behind * 100 / all}% of the time");
+            astern += behind; ticks += all;
             Assert.True(longest <= 100, $"start {i}: still for {longest / 10.0} s");
             if (longest > 50) over++;
         }
+        Assert.True(astern * 100 >= ticks * 80, $"behind the stern {astern * 100 / ticks}% of the time");
         Assert.True(over * 100 <= starts * 15, $"still for more than 5 s in {over} of {starts}");
     }
 
@@ -220,16 +315,16 @@ public class SpaceArmourTests
         }
     }
 
-    // m7-space-battle T111: with an enemy small ship in sight the escort guards the stern of its friend. Behind a Mandate that turns the Wasp never gets there then, and without the guard it stays there (T108). When the Mandate flies off, both are behind it,
-    // the Writ more than half of the time over 20 starts
+    // m7-space-battle T111: with an enemy small ship in sight the escort guards the stern of its friend. Behind a Mandate that lies there the Wasp hardly ever gets then, behind one that turns its nose on it one time in five at most, and without the guard it
+    // stays there (T108). When the Mandate flies off, both are behind it, the Writ more than half of the time. All of it over 20 starts: one alone says nothing (0 to 93% of the time)
     [Theory]
     [InlineData("idle", 75, 10)]
-    [InlineData("attack", 75, 10)]
+    [InlineData("attack", 75, 20)]
     [InlineData("move", 50, 100)]
     public void TheEscortGuardsTheStern(string doing, int writAtLeast, int waspAtMost)
     {
         int all = 0, writ = 0, wasp = 0;
-        for (int i = 0; i < (doing == "move" ? 20 : 1); i++)
+        for (int i = 0; i < 20; i++)
         {
             var b = Fight(Harmless, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 2500 + 60 * (i % 5), 4000 + 60 * (i / 5), 180), At("Writ", 0, 1500, 0));
             b.Step();

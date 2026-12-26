@@ -17,6 +17,24 @@ internal static partial class SpaceCmd
         private readonly List<string> _minutes = new();
         private readonly (int At, long Hull, int Gone, int Held)[] _leaves = b.Ships.Select(_ => (-1, 0L, -1, 0)).ToArray(); // a ship that goes alone, while others of its side fight on (board order 87), and for how long a beam or a field had it
 
+        private readonly (int To, int At, long Done, long Took, long Shield, long Gaps, int First)[] _holds = b.Ships.Select(_ => (-1, 0, 0L, 0L, 0L, 0L, 0)).ToArray(); // the beam of a ship: on whom, since when, and what both did until then
+        private readonly List<string> _held = new();
+
+        /// <summary>One line for each hold: who, whom, from when, how long, how far apart at the start and in the middle, what the holder did to all and the held one did to all in that time, the shield of the holder at the start and the end, and why it ended.</summary>
+        public void Beam(BeamChanged e)
+        {
+            var (s, t) = (b.Ships[e.Ship], b.Ships[e.Target]);
+            long Done(SpaceShip x) => (x.Tally.ShieldDone + x.Tally.HullDone) / 1000;
+            long Percent(SpaceShip x) => x.Shield * 100 / Math.Max(1, x.Class.ShieldMilli);
+            if (e.What == BeamStep.Holds) _holds[s.Id] = (t.Id, b.Tick, Done(s), Done(t), Percent(s), 0, (int)(SpaceMath.Length(s.Motion.Xmm - t.Motion.Xmm, s.Motion.Ymm - t.Motion.Ymm) / 1000));
+            else if (e.What == BeamStep.Lost && _holds[s.Id].To == t.Id)
+            {
+                var h = _holds[s.Id]; int ticks = Math.Max(1, b.Tick - h.At);
+                _held.Add($"hold,{{0}},{s.Side},{s.Class.Name},{t.Class.Name},{h.At / 10},{ticks / 10},{h.First},{h.Gaps / ticks},{Done(s) - h.Done},{Done(t) - h.Took},{h.Shield},{Percent(s)},{(e.Why == BeamBlock.Gone ? s.Gone ? "holder" : "target" : e.Why)},{t.Hull * 100 / t.Class.HullMilli}");
+                _holds[s.Id].To = -1;
+            }
+        }
+
         public void Fired(TurnFired t)
         {
             if (t.Ship < _of.Length && (t.Gun != GunKind.Ciws || b.Ships[t.Ship].Class.LongReachMm <= b.Ships[t.Ship].Class.CiwsReachMm)) _of[t.Ship].Shot = b.Tick;
@@ -24,6 +42,7 @@ internal static partial class SpaceCmd
 
         public void Tick()
         {
+            foreach (var s in b.Ships) if (_holds[s.Id].To is >= 0 and var to) _holds[s.Id].Gaps += SpaceMath.Length(s.Motion.Xmm - b.Ships[to].Motion.Xmm, s.Motion.Ymm - b.Ships[to].Motion.Ymm) / 1000;
             foreach (var s in b.Ships)
             {
                 ref var leaves = ref _leaves[s.Id];
@@ -58,6 +77,7 @@ internal static partial class SpaceCmd
             {
                 foreach (var s in b.Ships) { var o = _of[s.Id]; _watch.WriteLine($"quiet,{of},{s.Side},{s.Class.Name},{o.Told / 10},{o.Quiet / 10},{o.Near / 10},{o.Longest / 10},{o.LongestNear / 10}"); }
                 foreach (var s in b.Ships) if (_leaves[s.Id] is { At: >= 0 } l) _watch.WriteLine($"leave,{of},{s.Side},{s.Class.Name},{l.Hull},{l.At / 10},{l.Gone / 10},{s.Fate},{l.Held / 10}");
+                foreach (string h in _held) _watch.WriteLine(string.Format(h, of));
                 foreach (string m in _minutes) _watch.WriteLine(string.Format(m, of));
                 _watch.Flush();
             }

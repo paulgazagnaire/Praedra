@@ -6,7 +6,7 @@ namespace Praedra.Core.SpaceBattle;
 /// Flies an order ahead in several ways with the battle's own step and keeps the one that arrives soonest. The search flies one trial at a time, so that
 /// the work of a tick can be counted and the rest goes on in the next one. rule: m7-space-battle §7
 /// </summary>
-internal sealed class Planner
+internal sealed partial class Planner
 {
     // the numbers of this file that are not in data/design/space-battle.csv. rule: m7-space-battle §Numbers (in the code)
     public const int LongestFlight = 40_000; // a stop for safety only: across the field stern first with one engine hit left takes less. rule: m7-space-battle §Numbers (in the code)
@@ -106,7 +106,7 @@ internal sealed class Planner
     /// <summary>The ship has flown on since the last trials: the next ones start where it is now.</summary>
     public void Renew(Search s, PlanRequest q)
     {
-        s.Q = q; s.Fresh = false;
+        s.Q = s.AsMove ? AsMove(q) : q; s.Fresh = false;
         if (s.Target is { } t) s.Target = q.Movers.First(m => m.Id == t.Id);
         LayRooms(s);
         if (q.Threat != null || s.Attack.Threat != null) s.Attack.Threat = q.Threat;
@@ -174,14 +174,15 @@ internal sealed class Planner
         foreach (var g in goals)
         {
             var points = new List<(long X, long Y)>(g);
-            for (int i = 0; i < points.Count; i++) points[i] = FreePlace(s.Q.Class, points[i], s.Q.Movers, s.Q.From, null, s.Q.Plain);
+            for (int i = 0; i < points.Count; i++) points[i] = FreePlace(s.Q.Class, points[i], s.Q.Movers, s.Q.From, null, s.Q.Plain,
+                (i == points.Count - 1 ? s.Q.Facing : null) ?? (i > 0 ? SpaceMath.Direction(points[i].X - points[i - 1].X, points[i].Y - points[i - 1].Y) : null));
             if (points.Count == 1 && goals.Count == 1 && !s.Yields && !s.OnlyClear && AllRoutes(s, s.Q.From, points, s.Rooms).Count == 0 && UpTo(s, points[0]) is { } place) points[0] = place;
             all.Add(points);
         }
         if (s.Q.Plain && !s.Yields && !s.Q.OnlyLastWay && all.Count == 1)
         {
             foreach (var w in Plain(s, all[0])) yield return w;
-            if (s.Best != null || s.On != null && !s.Rests) yield break; // past a waypoint only on a plain way: else it stops there and flies on
+            if (s.Best != null || s.NoLonger || s.On != null && !s.Rests) yield break; // past a waypoint only on a plain way: else it stops there and flies on
         }
         bool looked = false;
         // first under way all the time, then turning on the spot where the ship may; each time past the others, then boldly
@@ -226,7 +227,7 @@ internal sealed class Planner
         bool looked = false;
         foreach (var (kind, bold, strict) in Phases)
         {
-            if (bold && alone || !strict && s.Best != null) continue;
+            if (bold && alone || !strict && (s.Best != null || s.NoLonger)) continue;
             if (!Halting(s) && !Poor(s)) break;
             s.Bold = bold;
             foreach (var w in PlainWays(s, goal, kind, strict))
@@ -610,7 +611,7 @@ internal sealed class Planner
             {
                 var at = (X: x + dx * k / Math.Max(1, d), Y: y + dy * k / Math.Max(1, d));
                 foreach (var o in s.Q.Movers)
-                    if (o.Settled && SpaceMath.Length(at.X - o.Rest.Xmm, at.Y - o.Rest.Ymm) < _p.ClearMm(c, o.Class) + spare) { if (last != null) s.ShutBy = o.Id; return last; }
+                    if (o.Settled && SpaceMath.Length(at.X - o.Rest.Xmm, at.Y - o.Rest.Ymm) < _p.PassMm(c, o.Class) + spare) { if (last != null) s.ShutBy = o.Id; return last; }
                 last = at;
             }
             (x, y) = (ways[0].X[i], ways[0].Y[i]);
@@ -691,7 +692,7 @@ internal sealed class Planner
         {
             if (!o.Settled) continue;
             var m = o.Rest;
-            long least = _p.ClearMm(c, o.Class);
+            long least = _p.PassMm(c, o.Class);
             if (Routes.Near(x, y, ex, ey, m.Xmm, m.Ymm) >= least) Add(m.Xmm, m.Ymm, least, spare ? KeepOffMm : 0); // else that ship comes here once this one is gone
         }
         return rooms;
@@ -820,20 +821,36 @@ internal sealed class Planner
         return null;
     }
 
-    /// <summary>The place asked for, or the nearest allowed one: off the rocks, on the field, clear of where other ships lie or come to lie. rule: m7-space-battle §7.5</summary>
-    public (long X, long Y) FreePlace(SpaceClass c, (long X, long Y) want, IReadOnlyList<Mover> movers, in Motion from, IReadOnlyList<Circle>? shut = null, bool easy = false)
+    /// <summary>
+    /// The place asked for, or the nearest allowed one: off the rocks, on the field, clear of where other ships lie or come to lie. A friend shuts the room of its hull only, for the nose that
+    /// this one will have there: the ordered one, else the way it comes. rule: m7-space-battle §6.1, §7.5
+    /// </summary>
+    public (long X, long Y) FreePlace(SpaceClass c, (long X, long Y) want, IReadOnlyList<Mover> movers, in Motion from, IReadOnlyList<Circle>? shut = null, bool easy = false, int? facing = null)
     {
-        long field = _scene.RadiusMm - 1000;
+        long field = _scene.RadiusMm - 1000, spare = 2 * KeepOffMm + _p.ArriveM * 1000L, air = (_p.HullGapM + _p.ArriveM) * 1000L;
         var rooms = new List<Circle>(shut ?? Array.Empty<Circle>());
         foreach (var r in _scene.RockCircles) rooms.Add(r with { R = easy ? Easy(r.R + c.RockRoomMm + RockSpareMm) : r.R + c.RockRoomMm + RockSpareMm });
-        foreach (var o in movers) if (o.Settled) { var m = o.Rest; rooms.Add(new Circle(m.Xmm, m.Ymm, _p.ClearMm(c, o.Class) + 2 * KeepOffMm + _p.ArriveM * 1000L)); }
-        if (Free(want.X, want.Y, rooms, field)) return want;
+        int nose = facing ?? (SpaceMath.Length(want.X - from.Xmm, want.Y - from.Ymm) > ComesFromMm ? SpaceMath.Direction(want.X - from.Xmm, want.Y - from.Ymm) : from.H);
+        var hulls = new List<(long X, long Y, Hulls Room, long Far)>();
+        foreach (var o in movers)
+        {
+            if (!o.Settled) continue;
+            var m = o.Rest;
+            if (_p.HullGapM < 0 || o.Class.Side != c.Side) rooms.Add(new Circle(m.Xmm, m.Ymm, _p.ClearMm(c, o.Class) + spare));
+            else hulls.Add((m.Xmm, m.Ymm, new Hulls(o.Class, m.H, c, nose), (o.Class.LengthMm + o.Class.WidthMm + c.LengthMm + c.WidthMm) / 2 + 2 * air));
+        }
+        bool Allowed(long x, long y)
+        {
+            foreach (var h in hulls) if (Math.Abs(x - h.X) < h.Far && Math.Abs(y - h.Y) < h.Far && h.Room.Air(x - h.X, y - h.Y) < air) return false;
+            return Free(x, y, rooms, field);
+        }
+        if (Allowed(want.X, want.Y)) return want;
         (long X, long Y) best = (from.Xmm, from.Ymm);
         long bestD = long.MaxValue;
         void Look(long x, long y)
         {
             long d = SpaceMath.Length(x - want.X, y - want.Y);
-            if (d < bestD && Free(x, y, rooms, field)) { bestD = d; best = (x, y); }
+            if (d < bestD && Allowed(x, y)) { bestD = d; best = (x, y); }
         }
         void Ring(long cx, long cy, long r)
         {
@@ -844,10 +861,44 @@ internal sealed class Planner
                 Look(cx + SpaceMath.Scale(r, SpaceMath.Sin(a)), cy + SpaceMath.Scale(r, SpaceMath.Cos(a)));
             }
         }
+        // beside a hull the nearest place lies on one of the lines along it: straight across from the place asked for, or where two lines cross, or a line and a circle
+        var lines = new List<(long X, long Y, long Off)>();
+        foreach (var h in hulls.OrderBy(h => SpaceMath.Length(h.X - want.X, h.Y - want.Y) - h.Far))
+        {
+            if (SpaceMath.Length(h.X - want.X, h.Y - want.Y) - h.Far > bestD) break;
+            int first = lines.Count;
+            h.Room.Lines(lines, h.X - want.X, h.Y - want.Y, air + LineSpareMm);
+            for (int i = first; i < lines.Count; i++)
+            {
+                var (nx, ny, off) = lines[i];
+                if (Math.Abs(off) < bestD) Look(want.X + SpaceMath.Scale(off, nx), want.Y + SpaceMath.Scale(off, ny));
+            }
+            for (int i = first; i < lines.Count; i++)
+            {
+                var (nx, ny, off) = lines[i];
+                if (Math.Abs(off) >= bestD) continue;
+                for (int j = 0; j < i; j++)
+                {
+                    long cross = SpaceMath.Scale(nx, lines[j].Y) - SpaceMath.Scale(ny, lines[j].X);
+                    if (Math.Abs(cross) < SpaceMath.Unit / 100 || Math.Abs(lines[j].Off) >= bestD) continue;
+                    Look(want.X + (off * lines[j].Y - lines[j].Off * ny) / cross, want.Y + (lines[j].Off * nx - off * lines[j].X) / cross);
+                }
+                foreach (var r in rooms.Append(new Circle(0, 0, field - 200)))
+                {
+                    long cx = r.X - want.X, cy = r.Y - want.Y, rim = r.R + LineSpareMm, to = off - SpaceMath.Scale(cx, nx) - SpaceMath.Scale(cy, ny);
+                    if (Math.Abs(to) >= rim || SpaceMath.Length(cx, cy) - rim > bestD) continue;
+                    long along = SpaceMath.Root(rim * rim - to * to), fx = r.X + SpaceMath.Scale(to, nx), fy = r.Y + SpaceMath.Scale(to, ny), sx = SpaceMath.Scale(along, ny), sy = SpaceMath.Scale(along, nx);
+                    Look(fx + sx, fy - sy); Look(fx - sx, fy + sy);
+                }
+            }
+        }
         // a ring that is nowhere nearer than the best place is not walked round; the nearest ones first
         foreach (var (r, _) in rooms.Append(new Circle(0, 0, field - 200)).Select(r => (r, D: Math.Abs(SpaceMath.Length(r.X - want.X, r.Y - want.Y) - r.R - 100) - 10)).OrderBy(r => r.D).TakeWhile(r => r.D < bestD)) Ring(r.X, r.Y, r.R + 100);
         return best;
     }
+
+    private const long ComesFromMm = 200_000; // over so short a way a ship does not turn its nose: it slides there
+    private const long LineSpareMm = 100;     // so far outside the shut room a place is looked for, for the rounding
 
     private static bool Free(long x, long y, List<Circle> rooms, long field)
     {
@@ -983,8 +1034,8 @@ internal sealed class Planner
     }
 
     /// <summary>
-    /// The ships a flight keeps clear of. A bold one leaves the moving ones to the safe stop, but a bigger friend is there even when it has to brake for it, and
-    /// one without engines cannot brake. A small ship that hunts leaves the hunted one to the safe stop too: no way at it would be clear of it for long. rule: m7-space-battle §7.5, §7.10, §10.7
+    /// The ships a flight keeps clear of. A bold one leaves the moving ones to the safe stop, but a bigger friend is there even when it has to brake for it, for a
+    /// small ship a bigger enemy too that is not its target, and one without engines cannot brake. A small ship that hunts leaves the hunted one to the safe stop too: no way at it would be clear of it for long. rule: m7-space-battle §7.5, §7.10, §10.7
     /// </summary>
     private static IReadOnlyList<Mover> Movers(Search s)
     {
@@ -993,7 +1044,7 @@ internal sealed class Planner
         else if (!s.Bold) return s.Q.Movers;
         return (s.Bold ? all.Where(o => o.Standing || o.Drifts || Bigger(o, s)).Select(o => o.Standing ? o : o.Braked()) : all).ToList();
     }
-    private static bool Bigger(Mover o, Search s) => s.Q.KeepsWay && o.Friend && o.Class.LengthMm > s.Q.Class.LengthMm;
+    private static bool Bigger(Mover o, Search s) => s.Q.KeepsWay && (o.Friend || s.Q.Class.Small && o.Id != s.Target?.Id) && o.Class.LengthMm > s.Q.Class.LengthMm;
 
     /// <summary>The longest flight that could still beat the best one.</summary>
     private long Limit(Search s) => s.Best == null ? Math.Min(LongestFlight, s.NotAfter - s.Q.Tick)
@@ -1032,6 +1083,17 @@ internal sealed class Planner
 
     /// <summary>Where the nose points when it sets out on this way.</summary>
     private static int Along(Route route, Style style, in Motion from) => SpaceMath.Wrap((long)SpaceMath.Direction(route.X[0] - from.Xmm, route.Y[0] - from.Ymm) + (style.Astern ? SpaceMath.HalfTurn : 0));
+
+    private const int LongStandTicks = 200; // nor one on which it hardly moves for longer. rule: m7-space-battle §10.12
+
+    /// <summary>How long a ship of this class turns on this flight, in ticks: a quarter turn is <see cref="SpaceClass.QuarterTicks"/>.</summary>
+    internal static long TurnTicks(SpaceClass c, in Motion from, IEnumerable<Frame> flight)
+    {
+        long turned = 0;
+        int h = from.H;
+        foreach (var f in flight) { turned += Math.Abs(SpaceMath.Delta(h, f.M.H)); h = f.M.H; }
+        return turned * c.QuarterTicks / (90L * SpaceMath.Degree);
+    }
 
     /// <summary>Flies one way ahead and keeps it when it is the best so far. False when it was not worth flying at all.</summary>
     private bool Trial(Search s, Route route, Style style, int wait, PlanKind kind, Circle? round = null)
@@ -1093,7 +1155,9 @@ internal sealed class Planner
             if (!NoseIsAlong(m.H, style.Astern, route, start)) { _trouble = route.Last - 1; return true; }
         }
         int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c) / StandPart);
-        if (!Better(s, cost, burns, slowest, way)) return true;
+        if (!Better(s, cost, burns, slowest, way) || GoesInside(s, before?.F) || ForLittle(s, before?.F, style.Astern, true)) return true;
+        if (q.TurnsAtMost > 0 && s.Target != null && TurnTicks(c, q.From, (before?.F ?? Enumerable.Empty<Frame>()).Concat(_frames)) > q.TurnsAtMost) return true;
+        if (q.TurnsAtMost > 0 && s.Target != null && Stands(c) > LongStandTicks) return true;
         var frames = new Frame[lead + _frames.Count];
         var lights = new Burners[frames.Length];
         if (before is { } bf) { bf.F.CopyTo(frames, 0); bf.B.CopyTo(lights, 0); }
@@ -1130,8 +1194,7 @@ internal sealed class Planner
     private static readonly int[] Wide = { 130, 170 }; // percent of good range: ways round that are tried when none in range is free
     private const int CrawlPercent = 25;       // of top speed: slower than this a ship may change sides as it likes
     private const int WorthLeaving = 300;      // a ship that stands and fights leaves by a way that is free for half a minute at least
-    private const int ShortestRound = 60;      // a flight that is blocked sooner is no flight; any other may be laid out on before its end
-    private const int FlankScore = 5, DarkScore = 10; // for each half second with the flank on the target, under burn and in the dark: it glides where it can
+    private const int ShortestRound = 100;     // a flight that is blocked sooner is no flight; any other may be laid out on before its end
 
     /// <summary>
     /// Round the target: glide past with the flank on it, burn round, glide again, without a stop. Flown ahead on either side, at three distances, and with
@@ -1140,19 +1203,21 @@ internal sealed class Planner
     /// </summary>
     public IEnumerable<bool> Round(Search s, bool stands)
     {
+        s.Stays = Stays(s);
         int side = s.Attack.PassSide;
         int[] near = { _p.PassPercent, _p.PassNearPercent, _p.PassFarPercent };
         bool free = false; // a way that nothing blocks for the whole time
 
         // the first time the better side; after that it stays on its side as long as that way is free, and turns back only when it is not. From a crawl both
         // sides cost the same: then the way counts to which its nose already points
-        bool crawls = side == 0 || Crawls(s.Q);
+        // pressing on it has come to fire with its other flank: what it had to starboard before does not bind it, it would have to turn right round on the spot. rule: m7-space-battle §10.11
+        bool other = Crawls(s.Q) && side * (long)SpaceMath.Delta(s.Q.From.H, SpaceMath.Direction(s.Target!.At(0).Xmm - s.Q.From.Xmm, s.Target.At(0).Ymm - s.Q.From.Ymm)) < 0;
+        bool keeps = side != 0 && s.Q.KeepsSide && !other, crawls = side == 0 || !keeps && Crawls(s.Q);
         int least = stands ? WorthLeaving : ShortestRound;
-        if (s.Attack.Flow != 0) side = s.Attack.Flow; else if (side == 0) side = 1;
-        if (s.Attack.Flow != 0) crawls = false;
+        if (s.Attack.Flow != 0 && !keeps) { side = s.Attack.Flow; crawls = false; } else if (side == 0) side = 1;
         foreach (var (to, back, only) in crawls ? new[] { (side, 0, false), (-side, 0, false), (side, 1, true), (side, 2, true) } : new[] { (side, 0, false), (side, 1, true), (side, 2, true), (-side, 0, true) })
         {
-            if (only && free) break;
+            if (only && free || keeps && to != side && s.Best != null) break;
             foreach (int share in near) { free |= RoundTrial(s, new Rounder(s.Q.Class, _p, s.Q.EngineHits, WayOf(s.Q), to, share, back, s.Q.Burners), least); yield return true; }
         }
         // boxed in: any wide way round is better than a stop
@@ -1165,8 +1230,8 @@ internal sealed class Planner
     public static bool Crawls(SpaceClass c, int engineHits, in Motion m) => m.Speed * 100 < Flight.TopSpeed(c, engineHits) * CrawlPercent;
 
     /// <summary>
-    /// Flies one way round and keeps it when it is the best so far. What counts: the ticks with the flank on the target, in good range, in clear sight and
-    /// at more than half of top speed. True when nothing blocks it for the whole time.
+    /// Flies one way round and keeps it when it is the best so far. What counts: its fire, the sooner the more, and more in good range, at speed and with dark engines. True when nothing blocks it
+    /// for the whole time. rule: m7-space-battle §10.3, §10.11
     /// </summary>
     private bool RoundTrial(Search s, Rounder helm, int least)
     {
@@ -1175,11 +1240,12 @@ internal sealed class Planner
         var c = q.Class;
         var m = q.From;
         var target = s.Target!;
-        long top = Flight.TopSpeed(c, q.EngineHits), score = 0;
+        long top = Flight.TopSpeed(c, q.EngineHits), score = 0, soon = 0;
         var look = new Lookout(c, s.Rooms, q.Movers, q.From, _scene.RadiusMm, _p);
         _frames.Clear(); _burners.Clear();
-        int to = helm.Side, turnBack = -1, k = 0;
-        for (; k < RoundTicks; k++)
+        int to = helm.Side, turnBack = -1, k = 0, shot = 0;
+        bool fires = false;
+        for (; k < RoundTicks && (s.Stays == 0 || k - shot <= SilentTicks); k++)
         {
             Steps++;
             helm.Steer(m, target.At(k), out var thrust, out int nose);
@@ -1188,17 +1254,20 @@ internal sealed class Planner
             if (!look.Safe(m, k + 1)) break;
             _frames.Add(new Frame(m, thrust)); _burners.Add(helm.B);
             if (helm.Side != to && turnBack < 0) turnBack = k;
-            if (k % 5 != 0 || m.Speed < c.TopSpeed / 2) continue;
-            var t = target.At(k + 1);
-            long dx = t.Xmm - m.Xmm, dy = t.Ymm - m.Ymm;
-            if (SpaceMath.Length(dx, dy) > c.GoodRangeMm) continue;
-            int off = Math.Abs(SpaceMath.Delta(m.H, SpaceMath.Direction(dx, dy)));
-            if (off >= SpaceMath.QuarterTurn / 2 && off <= SpaceMath.QuarterTurn * 3 / 2 && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles)) score += thrust.Main == 0 && thrust.Jet == 0 ? DarkScore : FlankScore;
+            if (k % 5 != 0) continue;
+            int fire = Fire(c, m, target.Class, target.At(k + 1));
+            if (fire == 0) continue;
+            shot = k; fires = true;
+            if (k < SoonTicks) soon += SoonTicks - k;
+            if (m.Speed >= c.TopSpeed / 2) fire += thrust.Main == 0 && thrust.Jet == 0 ? DarkWorth : FastWorth;
+            score += fire * (RoundTicks - k);
         }
-        if (k < least || least > ShortestRound && score == 0) return false; // it leaves only for a way with the flank on the target and at more than half of top speed
-        bool free = k == RoundTicks && score > 0;
-        score += k;
+        if (s.Stays > 0 && k - shot > SilentTicks) { k = shot; _frames.RemoveRange(k, _frames.Count - k); _burners.RemoveRange(k, _burners.Count - k); } // no further than to where its guns fall silent for long
+        if (!fires || k < least || soon * 100 < s.Stays * LeavesPercent) return false; // no shell on the whole way, or where it is it fires sooner and more
+        bool free = k == RoundTicks;
+        score /= 100;
         if (s.Best != null && score <= (s.Fresh ? s.Best.Score : s.Best.Score * (100 + _p.TieTicksPercent) / 100)) return free;
+        if (ForLittle(s, null, false, false)) return free;
         s.Best = new Found(new Plan
         {
             Frames = _frames.ToArray(), Burners = _burners.ToArray(), Start = q.Tick, LastBurn = _frames.FindLastIndex(f => f.T.Main != 0), Astern = false,
@@ -1206,6 +1275,71 @@ internal sealed class Planner
         }, k, 0, 0, 0) { Side = to, Score = score };
         s.Fresh = true;
         return free;
+    }
+
+    // ---- a ship that can fire stays and turns. rule: m7-space-battle §10.11
+
+    private const int SoonTicks = 600;         // what counts is the fire of the next minute, the sooner the more
+    private const int LeavesPercent = 85;      // of the fire it would give from where it is: a way round that gives less in that minute is not flown
+    private const int SilentTicks = 400;       // nor one on which its guns are silent for longer than this in one go
+
+    private const int FarWorth = 3, GoodWorth = 4, FastWorth = 1, DarkWorth = 2; // what half a second counts with the flank on the target: from afar and in good range; more at speed, most with dark engines
+
+    /// <summary>The flank on the target, the target within reach, and no rock between them: a side-on ship fires. 0 = it does not.</summary>
+    private int Fire(SpaceClass c, in Motion m, SpaceClass tc, in Motion t)
+    {
+        long dx = t.Xmm - m.Xmm, dy = t.Ymm - m.Ymm;
+        int off = Math.Abs(SpaceMath.Delta(m.H, SpaceMath.Direction(dx, dy)));
+        return off < SpaceMath.QuarterTurn / 2 || off > SpaceMath.QuarterTurn * 3 / 2 || !Reaches(c, m, tc, t) ? 0 : SpaceMath.Length(dx, dy) <= c.GoodRangeMm ? GoodWorth : FarWorth;
+    }
+
+    /// <summary>Within the longest reach, hull to hull, and with a clear line: only the nose may still have to come round.</summary>
+    public bool Reaches(SpaceClass c, in Motion m, SpaceClass tc, in Motion t) =>
+        SpaceBattle.Gap(c, m, tc, t) <= c.LongReachMm && Routes.Clear(m.Xmm, m.Ymm, t.Xmm, t.Ymm, _scene.RockCircles);
+
+    /// <summary>How much a side-on ship fires in the next minute when it stays, goes slowly along its nose and turns its nearer flank to the target. 0 = it cannot fire from here.</summary>
+    private long Stays(Search s)
+    {
+        var (q, target) = (s.Q, s.Target!);
+        var m = q.From;
+        if (!q.Class.SideOn || !Reaches(q.Class, m, target.Class, target.At(0))) return 0;
+        Trials++;
+        var helm = new Presser(q.Class, _p, q.EngineHits, WayOf(q), Lead(s), SlowMode.Ahead, q.Burners);
+        var look = new Lookout(q.Class, s.Rooms, q.Movers, q.From, _scene.RadiusMm, _p);
+        long top = Flight.TopSpeed(q.Class, q.EngineHits), soon = 0;
+        for (int k = 0; k < SoonTicks; k++)
+        {
+            Steps++;
+            var t = target.At(k);
+            helm.Steer(m, t, out var thrust, out int nose);
+            Flight.Move(ref m, thrust, top);
+            Flight.Swing(q.Class, ref m, nose);
+            if (!look.Safe(m, k + 1)) break;
+            if (k % 5 == 0 && Fire(q.Class, m, target.Class, target.At(k + 1)) > 0) soon += SoonTicks - k;
+        }
+        return soon;
+    }
+
+    /// <summary>What a side-on ship fires in the next two minutes on this plan from its frame <paramref name="from"/> on, the sooner the more; when the plan is over it lies there and turns.</summary>
+    public long Shells(SpaceClass c, Plan plan, int from, Mover target)
+    {
+        long sum = 0;
+        for (int k = 0; k < RoundTicks; k += 5)
+        {
+            int at = from + k;
+            var m = plan.Frames[Math.Clamp(at, 0, plan.Frames.Length - 1)].M;
+            var t = target.At(k);
+            if (at >= plan.Frames.Length + c.QuarterTicks) m.H = SpaceMath.Wrap((long)SpaceMath.Direction(t.Xmm - m.Xmm, t.Ymm - m.Ymm) + SpaceMath.QuarterTurn);
+            sum += Fire(c, m, target.Class, t) * (RoundTicks - k);
+        }
+        return sum;
+    }
+
+    /// <summary>The nearer flank: how far its nose is held off the target.</summary>
+    private static int Lead(Search s)
+    {
+        var t = s.Target!.At(0);
+        return SpaceMath.Delta(SpaceMath.Direction(t.Xmm - s.Q.From.Xmm, t.Ymm - s.Q.From.Ymm), s.Q.From.H) > 0 ? SpaceMath.QuarterTurn : -SpaceMath.QuarterTurn;
     }
 
     // ---- the attack of a bow-on ship
@@ -1228,6 +1362,7 @@ internal sealed class Planner
     /// <summary>A small ship in a fight: it flies fast. rule: m7-space-battle §10.7</summary>
     private bool Darts(PlanRequest q) => WayOf(q) > _p.WayPercent;
     private int WayOf(PlanRequest q) => q.WayPercent ?? _p.WayPercent;
+    private const int AfterDegrees = 45;       // so far it turns aside at speed after a target that runs away
     private const int ShortestPress = 40;      // blocked sooner than this it is no flight
     private static readonly int[] Asides = { 15, -15, 30, -30, 45, -45, 60, -60, 90, -90, 120, -120, 180 }; // degrees the way turns aside, the least that is free wins
 
@@ -1237,13 +1372,7 @@ internal sealed class Planner
     /// </summary>
     public IEnumerable<bool> Press(Search s)
     {
-        int lead = 0;
-        if (s.Q.Class.SideOn)
-        {
-            var t = s.Target!.At(0);
-            lead = SpaceMath.Delta(SpaceMath.Direction(t.Xmm - s.Q.From.Xmm, t.Ymm - s.Q.From.Ymm), s.Q.From.H) > 0 ? SpaceMath.QuarterTurn : -SpaceMath.QuarterTurn;
-        }
-        return Slowly(s, s.Target, default, lead, s.Q.Class.SideOn ? SlowMode.Ahead : Darts(s.Q) ? SlowMode.Run : SlowMode.Press);
+        return Slowly(s, s.Target, default, s.Q.Class.SideOn ? Lead(s) : 0, s.Q.Class.SideOn ? SlowMode.Ahead : Darts(s.Q) ? SlowMode.Run : SlowMode.Press);
     }
 
     /// <summary>
@@ -1257,14 +1386,20 @@ internal sealed class Planner
         var far = new Motion { X = from.X + SpaceMath.Scale(FarAwayMm, SpaceMath.Sin(from.H)) * 1000, Y = from.Y + SpaceMath.Scale(FarAwayMm, SpaceMath.Cos(from.H)) * 1000 };
         var w = new Search { Q = s.Q, Rooms = s.Rooms, Target = s.Target, RoundGas = _p.Fog && _scene.Gas.Length > 0 }; // nor does it drift into the gas. rule: m7-space-battle §10.9
         LayRooms(w);
-        foreach (var _ in Slowly(w, null, far, 0, SlowMode.Ahead)) { }
+        // one that attacks and has its enemy near shows it its strong side meanwhile. rule: m7-space-battle §10.12
+        if (s.Q.Attacks && s.Target is { } foe && foe.At(0) is var f && SpaceMath.Length(f.Xmm - from.Xmm, f.Ymm - from.Ymm) * 100 <= s.Q.Class.LongReachMm * (long)_p.ThreatPercent) { w.Q = s.Q with { Begun = null }; foreach (var _ in Press(w)) { } }
+        else foreach (var _ in Slowly(w, null, far, 0, SlowMode.Ahead)) { }
         return w.Best?.Plan;
     }
+
+    private static long AlongKeel(in Motion m) => SpaceMath.Scale(m.VX, SpaceMath.Sin(m.H)) + SpaceMath.Scale(m.VY, SpaceMath.Cos(m.H));
 
     private IEnumerable<bool> Slowly(Search s, Mover? target, Motion place, int lead, SlowMode first)
     {
         var m = s.Q.From;
-        long along = SpaceMath.Scale(m.VX, SpaceMath.Sin(m.H)) + SpaceMath.Scale(m.VY, SpaceMath.Cos(m.H)), on = s.Q.Class.TopSpeed * GoesOnPercent / 100;
+        long along = AlongKeel(m), on = s.Q.Class.TopSpeed * GoesOnPercent / 100;
+        // it has hardly begun to move: the slow flight it is on says whether that is ahead or astern, or it would go a few metres to and fro. rule: m7-space-battle §10.12
+        if (Math.Abs(along) <= on && s.Q.Begun is { } begun) along = AlongKeel(begun.Plan.Frames[Math.Min(begun.From + MindTicks, begun.Plan.Frames.Length - 1)].M);
         int way = WayOf(s.Q), creep = Math.Min(way, Presser.CreepPercent);
         var ways = new List<(int Aside, SlowMode Mode, int Way)> { (0, first, way) };
         if (first == SlowMode.Run)
@@ -1277,6 +1412,7 @@ internal sealed class Planner
         if (_p.WayPercent > 0)
         {
             bool darts = Darts(s.Q); // a small ship goes astern only when nothing else is free
+            if (first == SlowMode.Press && s.Q.Follows && Presser.Runs(s.Q.Class, m, target!.At(0)) > 0) foreach (int a in Asides) if (Math.Abs(a) <= AfterDegrees) ways.Add((a, SlowMode.Press, way)); // after one that runs away it turns aside at speed
             if (!darts) ways.Add((0, SlowMode.Astern, way));
             foreach (int a in Asides) ways.Add((a, SlowMode.Ahead, way));
             if (darts) ways.Add((0, SlowMode.Astern, way));
@@ -1288,11 +1424,11 @@ internal sealed class Planner
         foreach (var (aside, mode, share) in ways)
         {
             if (mode >= SlowMode.BackFirst && (s.Best != null && !atRock || s.OnlyClear)) yield break; // on the spot only when nothing else is free at all, or every other way soon ends at a rock
-            var (free, under, rock) = FlySlow(s, new Presser(s.Q.Class, _p, s.Q.EngineHits, share, lead + aside * SpaceMath.Degree, mode, s.Q.Burners), target, place, mode == SlowMode.BackFirst);
+            var (free, under, rock) = FlySlow(s, new Presser(s.Q.Class, _p, s.Q.EngineHits, share, lead + aside * SpaceMath.Degree, mode, s.Q.Burners, s.Q.Follows), target, place, mode == SlowMode.BackFirst);
             bool goesOn = aside == 0 && (mode == SlowMode.Astern ? along < -on : along > on);
             long score = under * (goesOn && !rock ? GoesOnWeight : TurnsWeight);
-            bool enough = mode == SlowMode.BackFirst ? under >= SpinLook && free >= NoseOnLook : mode == SlowMode.TurnFirst ? under >= SpinLook : free >= (mode == SlowMode.Run ? RunLook : first == SlowMode.Press && aside == 0 && !rock ? goesOn ? NoseOnLook : NoseLook : goesOn ? GoesOnLook : PressLook);
-            if (free >= ShortestPress && score > best && (enough || !s.OnlyClear))
+            bool enough = mode == SlowMode.BackFirst ? under >= SpinLook && free >= NoseOnLook : mode == SlowMode.TurnFirst ? under >= SpinLook : free >= (mode == SlowMode.Run ? RunLook : first == SlowMode.Press && aside == 0 && !rock ? goesOn ? NoseOnLook : NoseLook : goesOn || mode == SlowMode.Press && aside != 0 ? GoesOnLook : PressLook);
+            if (free >= ShortestPress && score > best && (enough || !s.OnlyClear) && !(target != null && ForLittle(s, null, false, false)))
             {
                 best = score; atRock = rock && free < RockLook; s.Hemmed = rock && under < RockLook;
                 int n = Math.Min(free, PressTicks);
@@ -1334,7 +1470,7 @@ internal sealed class Planner
     }
 
     /// <summary>The target that a bow-on ship does not get away from. rule: m7-space-battle §10.3</summary>
-    private static Mover? Holds(Search s) => s.Q.Attacks && !s.Q.Class.SideOn && !s.Q.Class.Small ? s.Target : null;
+    private static Mover? Holds(Search s) => s.Q.Attacks && !s.AsMove && !s.Q.Class.SideOn && !s.Q.Class.Small ? s.Target : null;
     /// <summary>So long it takes to brake: a ship that gets away when the flight begins has that time on top.</summary>
     private static int Brakes(in PlanRequest q) => (int)(q.From.Speed / q.Class.Push);
 
@@ -1359,7 +1495,7 @@ internal sealed class Planner
     private bool Keep(Search s, int free, int fly, int all, int lastBurn, int nearness = 0, int rests = 0)
     {
         int score = free * (MostOffM + 1) + nearness;
-        if (free + rests < ShortestPress || s.Best != null && s.Best.Score >= score) return free == all;
+        if (free + rests < ShortestPress || s.Best != null && s.Best.Score >= score || ForLittle(s, null, false, true)) return free == all;
         int n = Math.Min(free + rests, fly);
         s.Best = new Found(Flown(s, n, lastBurn), n, 0, 0, 0) { Side = s.Attack.PassSide, Score = score };
         s.Fresh = true;
@@ -1471,7 +1607,8 @@ internal sealed class Planner
                 // where that ship will be when this one gets there
                 var o = moving[j].At(k);
                 o = moving[j].At(k + (int)Math.Min(AsideTicks, SpaceMath.Length(o.Xmm - m.Xmm, o.Ymm - m.Ymm) * 1000 / top));
-                near[s.Rooms.Count + j] = new Circle(o.Xmm, o.Ymm, _p.ClearMm(q.Class, moving[j].Class) + (moving[j] == friend ? Hounder.GuardSpareMm : 0));
+                near[s.Rooms.Count + j] = new Circle(o.Xmm, o.Ymm, moving[j] == friend && post.Kind == PostKind.Guard ? _p.ClearMm(q.Class, friend.Class) + Hounder.GuardSpareMm
+                    : (moving[j].Hunts > 0 ? _p.ClearMm(q.Class, moving[j].Class) * moving[j].Hunts / 100 : _p.PassMm(q.Class, moving[j].Class)) + (moving[j] == friend ? Hounder.GuardSpareMm : 0));
             }
             if (hounds) hound.Steer(m, friend, threat, near, k, out thrust, out nose); else helm.Steer(m, friend, threat, near, k, out thrust, out nose);
             Flight.Move(ref m, thrust, top);

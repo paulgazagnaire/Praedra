@@ -106,7 +106,7 @@ public class SpaceEndTests
         Assert.Equal(Whole[0].B.Result, again.Result);
         Assert.Equal(BattleHash, again.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong BattleHash = 10278270288048056038;
+    private const ulong BattleHash = 10622970037657889666;
 
     // m7-space-battle T63: with an enemy in sight a Wasp keeps to its place beside a Rake that flies and turns, without falling below its least speed for it. Eight flights with other starts together:
     // in one of them the Rake may turn right across its escort's way
@@ -146,7 +146,7 @@ public class SpaceEndTests
                 var hurt = o.All.OfType<SystemHit>().FirstOrDefault(e => e.Ship == s.Id && e.What == SpaceSystem.Engines)?.Tick ?? int.MaxValue;
                 for (int t = 100, k = 0; t < o.Moments.Count && t < Math.Min(gone, hurt); t++)
                 {
-                    k = o.Moments[t].Where[s.Id].Speed * 10 < s.Class.TopSpeed ? k + 1 : 0;
+                    k = o.Moments[t].Ordered[s.Id] && o.Moments[t].Where[s.Id].Speed * 10 < s.Class.TopSpeed ? k + 1 : 0; // nobody has told it where to go: it lies still, as it should
                     if (k > longest) (longest, who) = (k, $"{s.Class.Name} {s.Id} of seed {o.B.Seed} at {t}");
                     all++; if (k > 0) slow++;
                 }
@@ -176,7 +176,7 @@ public class SpaceEndTests
         b.Submit(SpaceOrder.Escort(1, 0)); b.Submit(SpaceOrder.Move(0, (0, -2000 * M)));
         for (Run(b, 100); b.Ships[0].CurrentPlan != null; b.Step())
         {
-            Assert.True(Away(b.Ships[1].Motion, b.Ships[0].Motion) >= 1000 * M);
+            Assert.True(Away(b.Ships[1].Motion, b.Ships[0].Motion) >= Room(b.Ships[0], b.Ships[1]));
             Assert.InRange(b.Ships[1].Motion.Ymm - b.Ships[0].Motion.Ymm, 600 * M, 2500 * M);
         }
         Assert.InRange(b.Tick, 500, 800);
@@ -185,7 +185,7 @@ public class SpaceEndTests
         var o = SpaceOrder.Move(0, (0, 7000 * M));
         var shown = b.Preview(o)!;
         b.Submit(SpaceOrder.Escort(1, 0)); b.Submit(o with { Shown = shown });
-        for (Run(b, 100); b.Ships[0].CurrentPlan != null; b.Step()) Assert.True(Away(b.Ships[1].Motion, b.Ships[0].Motion) >= 1000 * M);
+        for (Run(b, 100); b.Ships[0].CurrentPlan != null; b.Step()) Assert.True(Away(b.Ships[1].Motion, b.Ships[0].Motion) >= Room(b.Ships[0], b.Ships[1]));
         Assert.InRange(b.Tick, shown.Plan!.Arrive - 100, shown.Plan!.Arrive + 50);
         Assert.True(b.Ships[1].Motion.Ymm < b.Ships[0].Motion.Ymm);
     }
