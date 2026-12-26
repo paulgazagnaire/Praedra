@@ -137,6 +137,35 @@ public class SpaceStrongerTests
         }
     }
 
+    // m7-space-battle T455: nobody hears two errands at once, and a small ship that goes to look at something it heard is not called back for as long as that is still there
+    [Fact]
+    public void WhoGoesToLookIsNotCalledBack()
+    {
+        int looked = 0;
+        for (ulong n = 1; n <= 3; n++)
+        {
+            var b = SB.Create(Meet("shallows", "Decree+Decree II+Statute+Warrant*2+Writ", "Rake*2+Grudge+Hauler+Wasp*3", n), Real, n, false, false);
+            var heads = new ISpaceCommander[] { new ComputerAdmiral(0, AdmiralGrade.Normal, n), new ComputerAdmiral(1, AdmiralGrade.Normal, n + 77) };
+            while (b.Tick < 600)
+            {
+                b.Step();
+                for (int side = 0; side < 2; side++)
+                {
+                    var v = b.View(side);
+                    var told = heads[side].Think(v).Where(o => o.Kind is SpaceOrderKind.Move or SpaceOrderKind.Attack or SpaceOrderKind.Escort).ToList();
+                    Assert.Equal(told.Count, told.Select(o => o.Ship).Distinct().Count());
+                    foreach (var o in told)
+                    {
+                        if (o.Contact > 0) looked++;
+                        else if (v.Ships.All(s => s.Side == side) && v.Ship(o.Ship)?.Order?.Contact is > 0 and var c) Assert.DoesNotContain(v.Contacts, x => x.Number == c);
+                        b.Submit(o);
+                    }
+                }
+            }
+        }
+        Assert.InRange(looked, 1, 60);
+    }
+
     private static SpaceScene Turned(SpaceScene s)
     {
         static SpaceShape Round(SpaceShape r) => r with { Circles = r.Circles.Select(c => new Circle(-c.X, -c.Y, c.R)).ToImmutableArray() };
