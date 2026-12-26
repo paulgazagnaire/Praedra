@@ -163,11 +163,11 @@ public class SpaceGunTests
         Assert.All(all, f => Assert.Equal(1, f.Target));
     }
 
-    // m7-space-battle T35: rocks block a shot, gas and ships do not
+    // m7-space-battle T35: rocks block a shot, gas and ships do not (with `RealShells` off; on: T570)
     [Fact]
     public void NoShellFliesThroughARock()
     {
-        foreach (var o in Whole)
+        foreach (var o in WholeDrawn)
         {
             var rocks = o.B.Scene.RockCircles;
             foreach (var f in o.All.OfType<TurnFired>())
@@ -197,18 +197,19 @@ public class SpaceGunTests
         Assert.NotNull(first);
         Assert.Equal(heavy.Mounts.Max(m => c.Turrets[m].AlongMm), c.Turrets.Single(t => t.Id == first!.Mount).AlongMm);
 
-        // gas and a ship in between change nothing
+        // gas and a ship in between change nothing. A ship: with `RealShells` off; on: T574
         var gas = Open with { Gas = rock.Rocks };
+        var drawn = With(p => p with { Fog = false, DamagePercent = 0, RealShells = false });
         foreach (var scene in new[] { Open, gas })
         {
-            var with = Turns(Nailed(Fight(Harmless, 1, scene, At("Mandate", 0, 0, 0), At("Rake", 0, 2800, 90), At("Writ", 0, 1300, 0)), 100), Hand, GunKind.Heavy, GunArc.Bow);
-            var without = Turns(Nailed(Fight(Harmless, 1, Open, At("Mandate", 0, 0, 0), At("Rake", 0, 2800, 90)), 100), Hand, GunKind.Heavy, GunArc.Bow);
+            var with = Turns(Nailed(Fight(drawn, 1, scene, At("Mandate", 0, 0, 0), At("Rake", 0, 2800, 90), At("Writ", 0, 1300, 0)), 100), Hand, GunKind.Heavy, GunArc.Bow);
+            var without = Turns(Nailed(Fight(drawn, 1, Open, At("Mandate", 0, 0, 0), At("Rake", 0, 2800, 90)), 100), Hand, GunKind.Heavy, GunArc.Bow);
             Assert.NotEmpty(with);
             Assert.Equal(without.Select(f => f.Tick), with.Select(f => f.Tick));
         }
     }
 
-    // m7-space-battle T36, T37
+    // m7-space-battle T36, T37: the table of hits, which heavy and pulse guns of ships follow with `RealShells` off
     [Fact]
     public void HitsAndMissesAreAsInTheGunData()
     {
@@ -221,7 +222,7 @@ public class SpaceGunTests
                 for (int k = 0; k < 20_000; k++) if (rng.NextUInt() < w.Threshold(size)) hits++;
                 Assert.InRange(hits / 20.0 - w.HitMilli[(int)size], -10, 10); // thousandths
             }
-        foreach (var shot in Whole.SelectMany(o => o.All).OfType<TurnFired>().SelectMany(f => f.Shots)) if (!shot.Hit) Assert.InRange(Math.Abs(shot.MissM), 50, 150);
+        foreach (var shot in WholeDrawn.SelectMany(o => o.All).OfType<TurnFired>().SelectMany(f => f.Shots)) if (!shot.Hit) Assert.InRange(Math.Abs(shot.MissM), 50, 150);
     }
 
     // m7-space-battle T38
@@ -246,7 +247,7 @@ public class SpaceGunTests
         Assert.True(b.Ships[Foe].Shield < b.Ships[Foe].Class.ShieldMilli);
     }
 
-    // m7-space-battle T39: what changes while the shells are in the air
+    // m7-space-battle T39: what changes while the shells are in the air, with `RealShells` off (on: T578)
     [Theory]
     [InlineData("target dies", ShellEnd.Gone)] [InlineData("rock", ShellEnd.Rock)] [InlineData("shooter dies", ShellEnd.Shield)]
     [InlineData("out of reach", ShellEnd.Shield)] [InlineData("turns", ShellEnd.Shield)]
@@ -256,7 +257,7 @@ public class SpaceGunTests
         {
             Assert.True(seed < 200);
             var scene = Open with { Rocks = System.Collections.Immutable.ImmutableArray.Create(new SpaceShape(0, "small", System.Collections.Immutable.ImmutableArray.Create(new Circle(3000 * M, 1100 * M, 300 * M)))) };
-            var b = Fight(Clear, seed, scene, At("Mandate", 0, 0, 0), At("Rake", 0, 2900, 90), At("Wasp", -6000, 0, 0), At("Writ", 6000, 0, 0));
+            var b = Fight(Drawn, seed, scene, At("Mandate", 0, 0, 0), At("Rake", 0, 2900, 90), At("Wasp", -6000, 0, 0), At("Writ", 6000, 0, 0));
             var first = Nailed(b, 16).OfType<TurnFired>().First(f => f.Ship == 0);
             if (first.Shots.Any(q => !q.Hit)) continue;
             SpaceShip by = b.Ships[0], t = b.Ships[1];
