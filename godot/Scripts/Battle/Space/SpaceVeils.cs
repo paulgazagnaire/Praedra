@@ -31,13 +31,16 @@ public sealed record VeilInk(Vector3 Lit, Vector3 Other, Vector3 Shade, float Mo
 /// </summary>
 public static class SpaceVeils
 {
+    /// <summary>All veils of a place, finished: their colours, how much of them is where, and the sheet they are drawn on.</summary>
+    public sealed record Prepared(VeilInk Ink, ImageTexture Map, ArrayMesh Sheet);
+
     /// <summary>Off only to measure what they cost (`off=veils` in a still).</summary>
     public static bool On = true;
     const int N = 1536, Sheets = 3;
 
-    public static (ImageTexture Map, bool[] Some) Paint(IReadOnlyList<VeilLook> looks, VeilInk ink, Vector3 sun, bool wide)
+    public static Prepared Paint(IReadOnlyList<VeilLook> looks, VeilInk ink, Vector3 sun, bool wide)
     {
-        if (looks.Count == 0) return default; float span = SpaceLook.Span, px = span / N, far = wide ? SpaceMap.WidePlaces : 1; var maps = new float[looks.Count][][]; var boxes = new Rect2I[looks.Count];
+        if (!On || ink == null || looks.Count == 0) return null; float span = SpaceLook.Span, px = span / N, far = wide ? SpaceMap.WidePlaces : 1; var maps = new float[looks.Count][][]; var boxes = new Rect2I[looks.Count];
         Parallel.For(0, looks.Count, k => maps[k] = Threads(looks[k], px, far, out boxes[k]));
         float[] near = new float[N * N], deep = new float[N * N], hue = new float[N * N]; var some = new bool[Cells * Cells];
         for (int k = 0; k < looks.Count; k++) { var b = boxes[k]; var m = maps[k]; Parallel.For(0, b.Size.Y, y => { for (int x = 0; x < b.Size.X; x++) { int o = y * b.Size.X + x, i = (b.Position.Y + y) * N + b.Position.X + x; near[i] += m[0][o]; deep[i] += m[1][o]; hue[i] += m[2][o]; } }); }
@@ -51,19 +54,19 @@ public static class SpaceVeils
                 bytes[i * 4] = Byte((1 - MathF.Exp(-1.3f * near[i])) * rim); bytes[i * 4 + 1] = Byte(0.25f + 0.75f * MathF.Exp(-0.22f * before)); bytes[i * 4 + 2] = Byte(all > 1e-4f ? hue[i] / all : 0); bytes[i * 4 + 3] = Byte((1 - MathF.Exp(-1.3f * deep[i])) * rim); if (Math.Max(bytes[i * 4], bytes[i * 4 + 3]) > 3) some[y * Cells / N * Cells + x * Cells / N] = true;
             }
         });
-        var im = Image.CreateFromData(N, N, false, Image.Format.Rgba8, bytes); im.GenerateMipmaps(); return (ImageTexture.CreateFromImage(im), some); static byte Byte(float v) => (byte)(Math.Clamp(v, 0, 1) * 255 + 0.5f);
+        var im = Image.CreateFromData(N, N, false, Image.Format.Rgba8, bytes); im.GenerateMipmaps(); return new(ink, ImageTexture.CreateFromImage(im), Net(some, 2)); static byte Byte(float v) => (byte)(Math.Clamp(v, 0, 1) * 255 + 0.5f);
     }
 
-    /// <summary>The field in so many squares a side: the sheet with the haze and the veils is only as big as the squares that have something in them, empty space costs nothing.</summary>
+    /// <summary>The field in so many squares a side: a sheet of haze or veils is only as big as the squares that have something in them, empty space costs nothing.</summary>
     public const int Cells = 64;
 
-    /// <summary>The sheet for the loose haze (in these squares) and the veils (in those), with room for what the wind and the slanted view move.</summary>
-    public static ArrayMesh Net(bool[] haze, bool[] veils, float span)
+    /// <summary>The net of such a sheet: these squares and so many round each of them, for what the wind and the slanted view move.</summary>
+    public static ArrayMesh Net(bool[] some, int room)
     {
-        bool Near(bool[] some, int x, int z, int room) { if (some != null) for (int b = Math.Max(0, z - room); b <= Math.Min(Cells - 1, z + room); b++) for (int a = Math.Max(0, x - room); a <= Math.Min(Cells - 1, x + room); a++) if (some[b * Cells + a]) return true; return false; }
-        const int Row = Cells + 1; var v = new Vector3[Row * Row]; for (int i = 0; i < v.Length; i++) v[i] = new Vector3((float)(i % Row) / Cells - 0.5f, 0, (float)(i / Row) / Cells - 0.5f) * span; var ix = new List<int>();
-        for (int z = 0; z < Cells; z++) for (int x = 0; x < Cells; x++) if (Near(haze, x, z, 1) || Near(veils, x, z, 2)) { int o = z * Row + x; ix.AddRange([o, o + 1, o + Row, o + 1, o + Row + 1, o + Row]); }
-        var m = new ArrayMesh(); if (ix.Count == 0) return m; var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = v; a[(int)Mesh.ArrayType.Index] = ix.ToArray(); m.Fill(Mesh.PrimitiveType.Triangles, a); return m;
+        bool Near(int x, int z) { for (int b = Math.Max(0, z - room); b <= Math.Min(Cells - 1, z + room); b++) for (int a = Math.Max(0, x - room); a <= Math.Min(Cells - 1, x + room); a++) if (some[b * Cells + a]) return true; return false; }
+        const int Row = Cells + 1; var v = new Vector3[Row * Row]; for (int i = 0; i < v.Length; i++) v[i] = new Vector3((float)(i % Row) / Cells - 0.5f, 0, (float)(i / Row) / Cells - 0.5f) * SpaceLook.Span; var ix = new List<int>();
+        for (int z = 0; z < Cells; z++) for (int x = 0; x < Cells; x++) if (Near(x, z)) { int o = z * Row + x; ix.AddRange([o, o + 1, o + Row, o + 1, o + Row + 1, o + Row]); }
+        var m = new ArrayMesh(); if (ix.Count == 0) return m; var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max); arrays[(int)Mesh.ArrayType.Vertex] = v; arrays[(int)Mesh.ArrayType.Index] = ix.ToArray(); m.Fill(Mesh.PrimitiveType.Triangles, arrays); return m;
     }
 
     /// <summary>The threads and the cloth between them: so much of what lies there stays sharp, the rest is spread over 150 m.</summary>
