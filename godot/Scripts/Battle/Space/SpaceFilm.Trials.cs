@@ -505,7 +505,7 @@ public partial class SpaceFilm
     /// Its icon at the top shows where it was seen last with one click, and two fingers send the chosen ships there (order 128).</summary>
     IEnumerable<int> Unseen()
     {
-        Hit(Key.Space); bool sent = false; var gone = new Dictionary<int, float>(); while (_now < F("for", 60) && View.Result == null)
+        Hit(Key.Space); bool sent = false; int written = 0; var gone = new Dictionary<int, float>(); while (_now < F("for", 60) && View.Result == null)
         {
             if (!sent && !_c.Paused && View.Marks.FirstOrDefault(m => m.Tick > 0 && gone.TryGetValue(m.Id, out float since) && _now - since > 1.5f) is { } lost && Mine().Any()) { sent = true; foreach (int i in Send(lost)) yield return i; }
             yield return 0; foreach (var s in _c.Scene.Ships.Where(s => !s.You))
@@ -513,8 +513,9 @@ public partial class SpaceFilm
                 if (View.Ship(s.Index) != null) { gone.Remove(s.Index); continue; } gone.TryAdd(s.Index, _now); bool faded = _now - gone[s.Index] > 1.3f; var there = _c.Scene.Cam.UnprojectPosition(s.Node.Position);
                 Check("no answer to the pointer", _c.Nearest(there) != s.Index, $"ship {s.Index} at {_now:0.0} s"); if (faded && !_c.Log.Deaths.Any(d => d.Ship == s.Index)) Check("not drawn", !s.Node.Visible, $"ship {s.Index} at {_now:0.0} s"); if (faded) Check("no name", !_c.Scene.Names().Any(n => n.Item1 == s.Index), $"ship {s.Index} at {_now:0.0} s");
             }
+            if (!sent) foreach (var (of, text, box) in _c.LostWords) { written++; int over = _c.Scene.Ships.FirstOrDefault(s => s.Node.Visible && View.Ship(s.Index) != null && box.Grow(4).HasPoint(_c.Scene.Cam.UnprojectPosition(s.Node.Position)))?.Index ?? -1; Check("words of an old mark lie over no ship", over < 0, $"\"{text}\" over ship {over} at {_now:0.0} s"); }
         }
-        Check("an enemy went out of sight", sent, $"in {_now:0} s");
+        Check("an enemy went out of sight", sent, $"in {_now:0} s"); GD.Print($"     words of old marks: {written} times");
         IEnumerable<int> Send(Rules.MarkView lost)
         {
             Hit(Key.Space); int own = Mine().First(); foreach (int i in Choose(own)) yield return i; foreach (int i in Go(() => _c.IconAt(lost.Id), 0.2f)) yield return i; foreach (int i in Wait(0.4f)) yield return i; string name = _c.Scene.Ships[lost.Id].Kind.Name, tag = _c.TagSays; Check("the pointer says what the icon does", tag == "Look there two fingers: go there", $"{name}: {tag}");
