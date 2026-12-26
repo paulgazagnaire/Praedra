@@ -16,7 +16,7 @@ public sealed class Storm : SkyPlace
     public override GasLook Gas => null; // the sky under it says it all; the sheet cost a third of the picture
     public override bool Pebbles => false;
 
-    static CloudLook Head(int seed, float high, params (float X, float Z, float R)[] rounds) => new(rounds) { Form = CloudLook.Shape.Heap, Heads = CloudLook.Filled(rounds).Select(r => (r.X, r.Z, r.R * 1.05f)).ToArray(), Seed = seed, High = high, Hard = 2.5f, Coarse = 0.78f, Grain = 0.42f, Thick = 1.5f, Uneven = 0.55f, Sky = 1, Wind = new(0.24f, 0.30f), Loose = 1, Lightning = 4, Bolt = new(0.66f, 0.72f, 1.20f), Lit = new(1.52f, 1.26f, 1.02f), Edge = new(0.22f, 0.19f, 0.42f), Body = new(0.036f, 0.030f, 0.105f), Deep = new(0.0050f, 0.0048f, 0.0220f) };
+    static CloudLook Head(int seed, float high, params (float X, float Z, float R)[] rounds) => new(rounds) { Form = CloudLook.Shape.Heap, Heads = CloudLook.Filled(rounds).Select(r => (r.X, r.Z, r.R * 1.05f)).ToArray(), Seed = seed, High = high, Hard = 2.5f, Coarse = 0.78f, Grain = 0.42f, Thick = 1.5f, Uneven = 0.55f, Sky = 1, Facing = 0.85f, Wind = new(0.24f, 0.30f), Loose = 1, Lightning = 4, Bolt = new(0.66f, 0.72f, 1.20f), Lit = new(1.66f, 1.36f, 1.10f), Edge = new(0.22f, 0.19f, 0.42f), Body = new(0.036f, 0.030f, 0.105f), Deep = new(0.0050f, 0.0048f, 0.0220f) };
     /// <summary>The west wall breaks up into thunderheads of every height; the east wall is one long bank that bends round the eye.</summary>
     public override IEnumerable<CloudLook> Clouds() =>
     [

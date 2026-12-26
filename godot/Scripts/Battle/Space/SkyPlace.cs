@@ -34,8 +34,8 @@ public abstract class SkyPlace : SpaceMap
     /// <summary>The picture behind everything: a shader of this folder over the whole screen, drawn at half size on a fine one (<see cref="SpaceHalf"/>). It is told the battle's clock (now) and everything the shared includes ask for.</summary>
     protected static ShaderMaterial Whole(Node3D root, SpaceSeen seen, string shader)
     {
-        var half = new SpaceHalf(seen.Cam, false); root.AddChild(half); var m = Told(seen, half.Layer(SpaceLook.Shader(shader))); m.Put("gas_map", SpaceLook.GasMap); m.Put("sky_from", seen.Sky.Transposed());
-        var show = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("space_half_sky"), RenderPriority = -100 }); show.Put("half_map", half.GetTexture());
+        var half = new SpaceHalf(seen.Cam, false); root.AddChild(half); seen.Skies.Add(half); var m = Told(seen, half.Layer(SpaceLook.Shader(shader))); m.Put("gas_map", SpaceLook.GasMap); m.Put("sky_from", seen.Sky.Transposed());
+        var show = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("space_half_sky"), RenderPriority = -100 }); half.Show(show);
         root.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = show, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2 }); return m;
     }
     /// <summary>A material that hears the battle's clock.</summary>
