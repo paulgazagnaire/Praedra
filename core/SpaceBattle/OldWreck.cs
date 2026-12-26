@@ -41,12 +41,13 @@ public readonly record struct OldWreck(string Class, int X, int Y, int Heading, 
     /// <summary>One word, the same in the record of a battle, in a save and on the command line: Decree_II:300:-200:45:-133.</summary>
     public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"{Class.Replace(' ', '_')}:{X}:{Y}:{Heading}:{BreakM}");
 
-    public static OldWreck Parse(string word)
+    public static OldWreck Parse(string word) => TryParse(word) ?? throw new FormatException($"'{word}' is no old wreck: class:x:y:heading:break, as in Mandate:300:-200:45:80.");
+    /// <summary>Null when it is none.</summary>
+    public static OldWreck? TryParse(string word)
     {
         string[] w = word.Split(':');
         var n = new int[4];
-        for (int i = 0; i < n.Length; i++)
-            if (w.Length != n.Length + 1 || !int.TryParse(w[i + 1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out n[i])) throw new FormatException($"'{word}' is no old wreck: class:x:y:heading:break, as in Mandate:300:-200:45:80.");
+        for (int i = 0; i < n.Length; i++) if (w.Length != n.Length + 1 || !int.TryParse(w[i + 1], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out n[i])) return null;
         return new OldWreck(w[0].Replace('_', ' '), n[0], n[1], n[2], n[3]);
     }
 
