@@ -2,7 +2,7 @@
 // What each piece is stands in INSTANCE_CUSTOM: kind, number for its own pattern, heat or waver, softness against solid things (metres).
 //   0 engine flame   1 soft light   2 hard streak (or, with 1 in its third number, a piece of a longer line)   3 thin trail   4 fire and smoke
 //   5 gas out of a hole; its third number: how much of it burns   6 a torn plate that tumbles: the only piece that does not turn towards the camera; how hot its edge still is
-//   7 a strand of a cloud that a ship drags along
+//   8 a strand of a cloud that a ship drags along
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
@@ -31,7 +31,7 @@ void vertex() {
 		float pixel = length(eye - mid) * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
 		float grown = max(half_w, pixel * (v_d.x == 0.0 ? 1.0 : 0.75)); // never thinner than a pixel and a half, or it would flicker; dimmer instead
 		v_c.rgb *= half_w > 0.0 ? mix(1.0, half_w / grown, 0.6) : 1.0;
-		if (v_d.x > 6.5) v_d.z = dot(s, sun_dir); // its lit side
+		if (v_d.x > 7.5) v_d.z = dot(s, sun_dir); // its lit side
 		at = a + along * t + s * v_q.y * grown;
 	}
 	VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
@@ -55,7 +55,7 @@ void fragment() {
 		float t = q.x * 0.5 + 0.5, wob = (cloudy(vec2(t * 0.9, v_d.y * 5.0)) - 0.5) * v_d.z * smoothstep(0.0, 0.75, 1.0 - t);
 		float w = abs(q.y - wob * 2.0) * (1.6 + 2.6 * t), n = 0.65 + 0.7 * cloudy(vec2(t * 2.2, v_d.y * 0.9 + 0.3));
 		o = v_c.rgb * exp(-w * w * 9.0) * pow(t, 1.5) * n * v_c.a;
-	} else if (k > 6.5) {
+	} else if (k > 7.5) {
 		float t = q.x * 0.5 + 0.5, sway = (cloudy(vec2(t * 0.35 + v_d.y * 3.0, v_d.y * 5.0)) - 0.5) * 0.9, y = q.y - sway, n = cloudy(vec2(t * 0.30 + v_d.y * 7.0, y * 0.17 + v_d.y * 3.1)), n2 = cloudy(vec2(t * 0.85 + v_d.y * 2.0, y * 0.55 + v_d.y * 5.3 + n * 0.1));
 		float s = smoothstep(0.0, 0.50, t) * smoothstep(1.0, 0.72, t) * (1.0 - smoothstep(0.10, 0.85, abs(y))), rag = 0.6 * n + 0.75 * n2;
 		a = clamp(smoothstep(0.98, 1.48, s + rag) * smoothstep(0.0, 0.12, s) * smoothstep(1.0, 0.8, abs(q.y)) * v_c.a, 0.0, 1.0); // threads where it ends, one body in the middle

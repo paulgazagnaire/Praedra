@@ -326,13 +326,13 @@ public partial class SpaceClouds : Node3D
         var all = ships.ToArray(); int i = 0; foreach (var (b, m, half) in _clouds) // each cloud hears only of the ships in it or close by
         {
             int n = 0; foreach (var (at, round) in all) if (n < _ships.Length && MathF.Abs(at.X / U - b.At.X) < b.Half.X + 20 && MathF.Abs(at.Z / U - b.At.Z) < b.Half.Z + 20) _ships[n++] = new Vector4(at.X, at.Y, at.Z, round) / U;
-            foreach (var q in new[] { m, half }) { q.Put("ships", _ships); q.Put("ship_count", n); q.Put("furrows", _cut[i] ? 1f : 0f); } _cut[i++] = false;
+            foreach (var q in new[] { m, half }) { q.Put("ships", _ships); q.Put("ship_count", n); q.Put("furrows", _cut[i]); } _cut[i++] = Nowhere;
         }
     }
 
-    readonly bool[] _cut = new bool[32];
-    /// <summary>A ship the player sees was here a moment ago (metres, and how wide its furrow is): only the clouds it went through look for furrows in this picture.</summary>
-    public void Cut(Vector3 at, float wide) { for (int i = 0; i < _clouds.Count; i++) { var b = _clouds[i].Block; if (MathF.Abs(at.X - b.At.X * U) < b.Half.X * U + wide && MathF.Abs(at.Z - b.At.Z * U) < b.Half.Z * U + wide) _cut[i] = true; } }
+    static readonly Vector4 Nowhere = new(1e5f, 1e5f, -1e5f, -1e5f); readonly Vector4[] _cut = Enumerable.Repeat(Nowhere, 32).ToArray(); // from x, z to x, z, units
+    /// <summary>A ship the player sees was here a moment ago (metres, and how wide its furrow is): only that piece of the clouds it went through looks for furrows in this picture.</summary>
+    public void Cut(Vector3 at, float wide) { for (int i = 0; i < _clouds.Count; i++) { var b = _clouds[i].Block; if (MathF.Abs(at.X - b.At.X * U) < b.Half.X * U + wide && MathF.Abs(at.Z - b.At.Z * U) < b.Half.Z * U + wide) { var c = _cut[i]; float x = at.X / U, z = at.Z / U, w = wide / U; _cut[i] = new(Math.Min(c.X, x - w), Math.Min(c.Y, z - w), Math.Max(c.Z, x + w), Math.Max(c.W, z + w)); } } }
 
     readonly Vector4[] _holes = new Vector4[6]; readonly float[] _torn = new float[6];
     /// <summary>The blast of a ship tears a cloud open, and it closes again slowly (QA-209: the last kill of a battle was hidden in one). metres, how far round, how much is gone. Only for a death the player sees.</summary>

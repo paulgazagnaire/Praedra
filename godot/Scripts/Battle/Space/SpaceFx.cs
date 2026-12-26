@@ -44,7 +44,7 @@ public partial class SpaceFx : MultiMeshInstance3D
     /// <summary>Gas that shoots out of a hole and spreads until it is gone; fire: how much of it burns.</summary>
     public void Leak(Vector3 hole, Vector3 end, float half, Vector3 c, float a, float seed, float fire) => Put(hole, end - hole, half, half, c, a, 5, seed, fire, 0);
     /// <summary>A strand of a cloud that a ship has dragged along: torn threads from its tail to its head, lit from the side of the sun.</summary>
-    public void Wisp(Vector3 tail, Vector3 head, float w0, float w1, Vector3 c, float a, float seed) => Put(tail, head - tail, w0, w1, c, a, 7, seed, 0, 40);
+    public void Wisp(Vector3 tail, Vector3 head, float w0, float w1, Vector3 c, float a, float seed) => Put(tail, head - tail, w0, w1, c, a, 8, seed, 0, 40);
     /// <summary>A piece of hull that tumbles: its middle and its two half sides, as they lie in space at this moment; hot: how much its torn edge still glows.</summary>
     public void Plate(Vector3 at, Vector3 x, Vector3 y, Vector3 c, float a, float seed, float hot) { int n = _n; Put(at, x, y.X, y.Y, c, a, 6, seed, hot, 0); if (_n > n) _buf[n * Stride + 9] = y.Z; }
     /// <summary>A puff of fire (heat 1 and more is white-hot) or, cold, of smoke in the given colour.</summary>

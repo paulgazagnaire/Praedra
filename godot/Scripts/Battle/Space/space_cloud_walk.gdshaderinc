@@ -27,7 +27,7 @@ uniform int ship_count = 0;
 uniform vec4 holes[6];          // what a dying ship tears open: where, how far round (units)
 uniform float torn[6];          // and how much of the cloud is gone there, 0 to 1
 uniform int hole_count = 0;
-uniform float furrows = 0.0;     // 1: a ship the player sees is under way in this cloud, or was a moment ago
+uniform vec4 furrows = vec4(1e5, 1e5, -1e5, -1e5); // the piece of this cloud (from x, z to x, z) in which a ship the player sees is under way, or was a moment ago; nowhere: from above to below
 const int STEPS = 46;
 const float SKIP = 16.0; // SpaceClouds.SkipMost
 uniform vec3 all_at[8];    // every cloud of the place: the middle of its block and half its size, units
@@ -56,6 +56,7 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 	vec3 c = vec3(0.0), sun_c = sun_colour * 3.0 * (1.0 + 0.8 * toward);
 	vec3 per = 0.5 / half_size;
 	vec2 across = normalize(sun_dir.xz) / max(half_size.x, half_size.z);
+	float lean = 0.75 / min(d.y, -0.35);
 	for (int i = 0; i < STEPS && t < t1; i++) {
 		vec3 p = eye + d * t;
 		vec4 v = textureLod(block, (p - at) * per + 0.5, 0.0);
@@ -67,8 +68,9 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 		float raw = fine; fine = mix(0.42, fine, grain);
 		float foot = loose > 0.0 ? 1.0 - smoothstep(-down, down * (loose - 1.0) + 0.01, p.y + (fine - 0.42) * 3.0) : 0.0; // threads that hang out of it, thinner the deeper they are
 		float now = q + (fine - 0.42) * (mix(0.30, 0.62, threads) + 0.9 * foot) - 0.35 * foot; float cut = 0.0, rim = 0.0, bared = 0.0;
-		if (furrows > 0.0 && now > 0.0) { // a gully: torn along the wind, wider the higher up and leaning towards whoever looks (or a high wall would hide it), with a floor of gas under the ship and a rim it has pushed up
-			cut = furrow(p.xz - d.xz * (0.75 * max(p.y, 0.0) / min(d.y, -0.35)) + wind * (fine - 0.42) * 14.0 + (raw - 0.42) * 0.9); float rise = smoothstep(-0.8 * down, 0.9 * up, p.y + (raw - 0.42) * 6.0), from = mix(0.34, 0.05, rise);
+		vec2 on = p.xz - d.xz * lean * max(p.y, 0.0);
+		if (now > 0.0 && on.x > furrows.x && on.y > furrows.y && on.x < furrows.z && on.y < furrows.w) { // a gully: torn along the wind, wider the higher up and leaning towards whoever looks (or a high wall would hide it), with a floor of gas under the ship and a rim it has pushed up
+			cut = furrow(on + wind * (fine - 0.42) * 14.0 + (raw - 0.42) * 0.9); float rise = smoothstep(-0.8 * down, 0.9 * up, p.y + (raw - 0.42) * 6.0), from = mix(0.34, 0.05, rise);
 			rim = smoothstep(0.3 * from, 0.8 * from, cut) * smoothstep(2.4 * from, from, cut); bared = smoothstep(0.0, 0.75, now) * smoothstep(0.01, 0.07, cut); now += 0.14 * rim - mix(0.35, 2.6, smoothstep(0.06, 0.42, cut)) * smoothstep(from, from + mix(0.6, 0.30, rise), cut) * smoothstep(0.0, 0.30, rise);
 		}
 		q = clamp(now * hard * (1.0 - 0.75 * foot), 0.0, 1.0);
