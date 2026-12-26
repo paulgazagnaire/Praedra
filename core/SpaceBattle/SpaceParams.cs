@@ -223,6 +223,8 @@ public sealed record SpaceParams
     public int FieldBuildTicks { get; init; } = 50;
     /// <summary>One that went on by itself stays on for so long after the last enemy seen to leave. DEFAULT. rule: m7-space-battle §21.2</summary>
     public int FieldStaysTicks { get; init; } = 300;
+    /// <summary>When everybody who is left of a side runs along the edge under a field, and none of them has been hit for so long, the field holds them no longer. 0 = it holds for ever. DEFAULT (the Specials lead, the time of HidingTicks). rule: m7-space-battle §21.8</summary>
+    public int FieldOutrunTicks { get; init; } = 900;
     /// <summary>A ship whose field runs is seen from this share of the distance. Admiral (77). rule: m7-space-battle §21.3</summary>
     public int FieldSightPercent { get; init; } = 150;
     /// <summary>So often the held side is told the direction anew. Today. rule: m7-space-battle §21.3</summary>
