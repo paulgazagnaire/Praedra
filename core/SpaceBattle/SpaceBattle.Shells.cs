@@ -45,6 +45,7 @@ public sealed partial class SpaceBattle
     /// <summary>The friend that will stand between this turret and its aim when the shell gets there; -1 = nobody.</summary>
     private int FriendBefore(SpaceShip s, SpaceBattery b, int mount, SpaceShip t)
     {
+        if (!Data.Params.FriendsStopShells) return -1; // its shells fly through him, and there is nothing to wait for. rule: m7-space-battle §12.17
         var (x, y) = Mount(s.Class.Turrets[mount], s.M);
         var (px, py) = Sight.OnHull(t.Class, t.M, Spot(s, mount, t, x, y));
         var (ticks, toX, toY) = Lead(x, y, px, py, t.M, SpeedOf(b.Gun));
@@ -207,7 +208,7 @@ public sealed partial class SpaceBattle
                 bool stopped = ends && rock.Rock >= 0;
                 long toX = stopped ? rock.X : bx, toY = stopped ? rock.Y : by;
                 // a rock cuts this piece short: the ships have not flown the whole tick when the shell gets there, but a hull does not lie so near to a rock that it matters
-                if (Hulled.First(ax, ay, toX, toY, v.Passes, atOnce, _units[v.Shooter].Side) is { Unit: >= 0 } hit)
+                if (Hulled.First(ax, ay, toX, toY, v.Passes, atOnce, _units[v.Shooter].Side, !Data.Params.FriendsStopShells) is { Unit: >= 0 } hit)
                     _struck.Add((hit.Unit, new ShellStrike(k, ax + (toX - ax) * hit.Part / Boxes.Whole, ay + (toY - ay) * hit.Part / Boxes.Whole, (int)((long)hit.Part * PartOf(ax, ay, toX, toY, bx, by) / Boxes.Whole), hit.Along, hit.Across)));
                 else if (stopped) _struck.Add((~rock.Rock, new ShellStrike(k, toX, toY, PartOf(ax, ay, toX, toY, bx, by), 0, 0)));
                 else if (!ends) continue;
@@ -243,6 +244,13 @@ public sealed partial class SpaceBattle
             Tell(new TurnLanded(Tick, v.N, unit, ShellEnd.Gone, 0, 0, 0, 0, -1, 0, 0) { Strikes = strikes }, t.GoneFor | Bit(t.Side) | TruthOnly);
             return;
         }
+        if (t.Side == by.Side)
+        {
+            // only with `FriendsStopShells` on: it ends at the friend, and does nothing to it. rule: m7-space-battle §12.17
+            by.Tally.OwnHits += strikes.Length;
+            Tell(new TurnLanded(Tick, v.N, unit, ShellEnd.Own, 0, 0, 0, 0, -1, 0, 0) { Strikes = strikes }, Bit(t.Side) | Seers(t) | TruthOnly);
+            return;
+        }
         var w = Data.Weapon(v.Gun);
         var toll = new Toll();
         foreach (var q in strikes)
@@ -253,7 +261,7 @@ public sealed partial class SpaceBattle
             Meets(by, t, v.Gun, v.Damage, q.Along, glances, fromBehind, ref toll);
         }
         bool meant = unit == v.Target;
-        if (t.Side == by.Side) by.Tally.OwnHits += toll.Hits; else { by.Tally.Hit += toll.Hits; if (!meant) by.Tally.Strays += toll.Hits; }
+        by.Tally.Hit += toll.Hits; if (!meant) by.Tally.Strays += toll.Hits;
         Reckon(by, t, toll, meant);
         // whoever fired does not learn from a stray that a ship is hidden there. rule: m7-space-battle §24.7
         int who = Bit(t.Side) | Seers(t) | TruthOnly | (meant ? Bit(by.Side) : 0);

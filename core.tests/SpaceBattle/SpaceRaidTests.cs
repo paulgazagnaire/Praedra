@@ -217,9 +217,10 @@ public class SpaceRaidTests(ITestOutputHelper output)
 
     // m7-space-battle T524: a rock or a cloud hides the Mandate for a moment while the big raider holds it: it stays in the fight. Before, it was told to leave, ahead of its small ships, and three
     // to eleven seconds later to attack again. The first two starts, counted from 1, in which it is hidden while the big raider holds (`hidden` below is not 0), whatever comes out there. When ships
-    // fly in another way they are found anew like that, and never picked for their result (the Admiral, 2026-12-26). With real shells and the slant: 3 s and 17 s
+    // fly in another way they are found anew like that, and never picked for their result (the Admiral, 2026-12-26). With real shells that fly through friends: 43 s and 6 s (of the first
+    // hundred starts 2, 34, 76 and 95 have such a moment, and in none is it told to come back)
     [Theory]
-    [InlineData(4)]
+    [InlineData(2)]
     [InlineData(34)]
     public void OutOfSightForAMomentItHoldsOn(ulong start)
     {

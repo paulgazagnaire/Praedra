@@ -12,7 +12,7 @@ namespace Praedra.Core.Tests.SpaceBattle;
 public class SpaceShellsCheckedTests(ITestOutputHelper output)
 {
     private static readonly string Data = Path.Combine(TestData.RepoRoot, "data"), Design = Path.Combine(Data, "design");
-    private static readonly SpaceData Real = SpaceData.Load(Data);
+    private static readonly SpaceData Real = SpaceData.Load(Data), Stops = SpaceData.Load(Data, SpaceParams.Load(Design) with { FriendsStopShells = true });
 
     /// <summary>Where a unit lay after a tick, metres and radians, the heading from north to the right.</summary>
     private readonly record struct Lies(bool Out, double X, double Y, double Turned);
@@ -114,7 +114,7 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
                 double at = struck ? Math.Sqrt(Math.Pow(said.At.X / 1000.0 - ax, 2) + Math.Pow(said.At.Y / 1000.0 - ay, 2)) : long_; // so far it flew in this tick
                 string who = $"t{tick} turn {s.Turn.N}.{s.K} of {units[s.Turn.Ship].Class.Name} {s.Turn.Ship} at {units[s.Turn.Target].Class.Name} {s.Turn.Target} ({s.Turn.Gun})";
                 bool found = false;
-                bool Own(int i) => units[i].Squadron != null && units[i].Side == units[s.Turn.Ship].Side; // squadrons fly over and under the shells of their own side
+                bool Own(int i) => units[i].Side == units[s.Turn.Ship].Side && (units[i].Squadron != null || !b.Data.Params.FriendsStopShells && !units[i].Gone); // squadrons fly over and under the shells of their own side, and these fly through its ships (§12.17)
                 for (int i = 0; i < units.Length; i++)
                 {
                     if (!was[i].Out && !now[i].Out) continue;
@@ -161,17 +161,18 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
         return count;
     }
 
-    // m7-space-battle T579: four named fights to their end. Every heavy and pulse shell strikes the first hull on its way and nobody whom it does not touch, in the tick in which it gets there; what it struck lies on
+    // m7-space-battle T579: four named fights to their end, two of them with `FriendsStopShells` on, one both ways. Every heavy and pulse shell strikes the first hull on its way and nobody whom it does not touch, in the tick in which it gets there; what it struck lies on
     // its line; it passes whoever lay over its shooter, and the squadrons of its own side. A hulk is a hull for as long as it burns in one piece. And no own SHIP is struck that stood where the barrel pointed when it fired (§11.9): it looks along the way
     // that its shells will really fly, misjudged as it is
     [Theory]
-    [InlineData("what-the-hand-left")]
-    [InlineData("among-the-dead")]
-    [InlineData("five-wasps")]
-    [InlineData("the-canyon")]
-    public void EveryShellStrikesTheFirstThingOnItsWay(string id)
+    [InlineData("what-the-hand-left", false)]
+    [InlineData("among-the-dead", true)]
+    [InlineData("five-wasps", false)]
+    [InlineData("the-canyon", true)]
+    [InlineData("the-canyon", false)]
+    public void EveryShellStrikesTheFirstThingOnItsWay(string id, bool friendsStop)
     {
-        var f = SpaceFight.Load(Design, id); var scene = f.Scene(Design, Real, 1); var b = SB.Create(scene, Real, 1, false, true);
+        var data = friendsStop ? Stops : Real; var f = SpaceFight.Load(Design, id); var scene = f.Scene(Design, data, 1); var b = SB.Create(scene, data, 1, false, true);
         var led = new ISpaceCommander[2]; led[f.Side] = new SimpleEnemy(f.Side); led[1 - f.Side] = SpaceFight.Enemy(scene, 1 - f.Side, AdmiralGrade.Normal, 1);
         var c = Fought(b, led);
         var say = new StringBuilder($"{id}: {c.Shells} shells, {c.Struck} on hulls ({c.Others} not the one they were meant for, {c.Own} friends), {c.Rocks} on rocks, {c.Away} away; {c.Uncertain} uncertain; {c.Wrong.Count} wrong\n");
@@ -180,6 +181,7 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
         output.WriteLine(say.ToString());
         Assert.True(c.Shells > 300, say.ToString());
         Assert.True(c.Wrong.Count == 0, say.ToString());
+        if (!friendsStop) Assert.Equal(0, c.Own);
         Assert.DoesNotContain(c.Why.Keys, w => w.Contains("ship") && w.Contains(BarrelPointed));
     }
 }

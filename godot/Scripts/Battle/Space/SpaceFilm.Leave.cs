@@ -41,7 +41,7 @@ public partial class SpaceFilm
 
     IEnumerable<int> Leaving()
     {
-        string part = Opt("part", ""); if (part is "" or "own") foreach (int i in Own1()) yield return i; if (part is "" or "theirs") foreach (int i in Theirs()) yield return i; if (part is "" or "count") foreach (int i in Counted()) yield return i; if (part is "" or "behind") foreach (int i in Astern()) yield return i; if (part is "" or "lame") foreach (int i in Lamed()) yield return i; if (part is "" or "why") foreach (int i in Told1()) yield return i; if (part is "late") foreach (int i in Lates()) yield return i; if (part is "title") foreach (int i in Titles()) yield return i;
+        string part = Opt("part", ""); if (part is "" or "own") foreach (int i in Own1()) yield return i; if (part is "" or "theirs") foreach (int i in Theirs()) yield return i; if (part is "" or "count") foreach (int i in Counted()) yield return i; if (part is "" or "behind") foreach (int i in Astern()) yield return i; if (part is "" or "lame") foreach (int i in Lamed()) yield return i; if (part is "" or "why") foreach (int i in Told1()) yield return i; if (part is "late") foreach (int i in Lates()) yield return i; if (part is "title") foreach (int i in Titles()) yield return i; if (part is "escort") foreach (int i in NoEscorts()) yield return i;
     }
 
     /// <summary>The card names what decided the battle: after a defeat the dearest mistake, after a victory the best move, and is silent when nothing stands out (order 85b). `each=N` battles, `seed=`; the sentences stand in the log to be read.</summary>
@@ -55,6 +55,22 @@ public partial class SpaceFilm
             if (told != null && result.Winner >= 0) { named++; Check("the card names a ship of each side", card.Contains(_c.Log.Ships[told.Enemy].Class) && (told.Own < 0 || card.Contains(_c.Log.Ships[told.Own].Class)), card); } else silent++; foreach (int i in Keep($"why-{seed}")) yield return i;
         }
         Check("a card with a reason was found", named > 0, $"{named}, {silent} silent");
+    }
+
+    /// <summary>A Mandate nobody guards falls to five Wasps and a Rake, and the card says that an escort was missing (the Admiral, 26 December, 19:01); with a Writ in the fleet it never says so, and not after a victory. `many=2` lost battles of each kind from `seed=1` on.</summary>
+    IEnumerable<int> NoEscorts()
+    {
+        foreach (var (own, alone) in new[] { ("Mandate", true), ("Mandate+Writ", false) })
+        {
+            int lost = 0; for (int seed = (int)F("seed", 1), last = seed + 8; seed < last && lost < (int)F("many", 2); seed++)
+            {
+                RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "raid", Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse(own), Rules.SpaceFleet.Parse("Wasp*5+Rake")] }, Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Led = true, Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0;
+                for (int i = 0; i < 6; i++) yield return 0; Hit(Key.Space); yield return 0; while (View.Result == null && _c.Clock < 1200) { _c.Hurry(_c.Clock + 1); yield return 0; } for (int i = 0; i < 60 / Dt && !_c.Ended; i++) yield return 0; foreach (int i in Wait(1.5f)) yield return i;
+                string card = _c.CardSays; int hits = _c.Log.Engines.Where(e => e.Ship == 0).Select(e => e.Hits).DefaultIfEmpty(0).Max(); bool beaten = View.Result?.Winner == 1, says = card.Contains("had no escort"); GD.Print($"     {own}, seed {seed}: winner {View.Result?.Winner} after {_c.Clock:0} s, {hits} hits on the engines, {_c.Host.Mistake?.Kind}: {card}"); if (beaten) lost++;
+                Check("the card says it when an escort was missing, and only then", says == (alone && beaten && hits >= 2 && _c.Host.Mistake is { Own: 0 }), $"{own}, seed {seed}: {card}"); if (says) Check("it says what helps, and who it was", card.Contains("One Writ beside it halves the danger.") && card.Contains("Wasps"), card); if (beaten) foreach (int i in Keep($"{(alone ? "alone" : "writ")}-{seed}")) yield return i;
+            }
+            Check("lost battles were found", lost > 0, $"{own}: {lost}");
+        }
     }
 
     /// <summary>The enemy gets what it came for: with the engines dead there is no way out, the button says why, and when the enemy goes home the card says what is left.</summary>
