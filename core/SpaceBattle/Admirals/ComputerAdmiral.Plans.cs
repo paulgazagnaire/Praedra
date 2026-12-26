@@ -5,7 +5,7 @@ public sealed partial class ComputerAdmiral
 {
     // the way in. rule: m7-space-battle §30.3
     private const int StepTicks = 10;              // so often it looks at the ships on their way
-    private const int GatherS = 45, GatherPercent = 30; // so long into the battle a line stands so far along the way: whoever is fast over there runs into all of it; then it goes on, and nobody waits for the last one. DEFAULT
+    private const int GatherS = 45, GatherPercent = 12; // so long into the battle a line stands so far along the way: whoever is fast over there runs into all of it; then it goes on, and nobody waits for the last one. At 30 it was still turning when they came. DEFAULT
     private const long ThereMm = 1_750_000;        // this near to the place where they stood it has come there
     private const long BesideMm = 800_000;         // big ships in a line, side by side: friends pass over and under one another. rule: m7-space-battle §10.8
     private const int StuckTicks = 600;            // the line has not come on by GotOnMm for so long: a rock is in its way. DEFAULT
@@ -14,6 +14,7 @@ public sealed partial class ComputerAdmiral
     private const long ScoutAheadMm = 3_000_000, ScoutBesideMm = 2_200_000;
     private const int Scouts = 2;
     private const int FlankPercent = 25, PackPercent = 35; // of the cost of the big ships goes round; of the Collective's more, and on both sides. rule: m7-space-battle §30.3
+    private const long BesideWayMm = 2_000_000;    // so far beside the straight way the whole fleet stands. DEFAULT. rule: m7-space-battle §30.3 (Flank)
     private const long FlankOutMm = 5_200_000;     // so far beside the straight way
     private const int PinPercent = 12;             // of the way: there the others hold them, back enough that whoever goes round is there in time
     private const int FlankWaitS = 75, AmbushWaitS = 100, StandWaitS = 90; // nobody came: another plan
@@ -66,7 +67,7 @@ public sealed partial class ComputerAdmiral
             if (_d.OnlyPlan > 0 ? (int)plan == _d.OnlyPlan - 1 : with > most) (best, most) = (plan, with);
         }
         Take(best);
-        if (best == AdmiralPlan.Flank) PickFlank();
+        if (best == AdmiralPlan.Flank && _d.Splits) PickFlank();
     }
 
     /// <summary>What speaks for each plan here: the place, both fleets, who came to whom, and the character. rule: m7-space-battle §30.3</summary>
@@ -141,12 +142,21 @@ public sealed partial class ComputerAdmiral
         long to = Goal == null && !_strong && !Prey && !Hunts && _p.Tick < GatherS * 10 ? _way * GatherPercent / 100 : _way;
         if (back > _gotTo + GotOnMm || _gotAt == 0) (_gotTo, _gotAt) = (back, _p.Tick);
         Line(line, to, 0, _p.Tick - _gotAt > StuckTicks);
-        if (_p.Big.Count > 0) Screen(back);
+        if (_p.Big.Count > 0) Screen(to < _way ? to : back); // while it stands the scouts are ahead of its place at once, not of its slowest ship
         if (Goal == null && back > _way - ThereMm) { _stage = Stage.Search; _quietSince = Math.Max(1, _seenAt); } // it stands where they stood
     }
 
-    /// <summary>One part holds them, the other goes round. rule: m7-space-battle §30.3 (Flank)</summary>
+    /// <summary>All of them stand beside the straight way, so that whoever comes flies past their guns; the scouts stay on it. rule: m7-space-battle §30.3 (Flank)</summary>
     private void Flank(int since)
+    {
+        if (_d.Splits) { Split(since); return; }
+        if (since > FlankWaitS || _p.View.Scene.Attacker == _side && !Hunts && _p.Tick >= GatherS * 10) { Change(AdmiralPlan.Press); return; } // who defends does not come to them
+        long along = Hunts ? _way : _way * GatherPercent / 100; // who has to stop them waits for nobody
+        Line(_p.Big, along, _round * BesideWayMm); Screen(along);
+    }
+
+    /// <summary>For trials, as it was until 2026-12-26: one part holds them, the other goes round. rule: m7-space-battle §30.3 (Flank)</summary>
+    private void Split(int since)
     {
         var round = _p.Own.Where(s => _flank.Contains(s.Id) && !Picture.Drifts(s)).ToList();
         if (round.Count == 0 || since > FlankWaitS) { Change(AdmiralPlan.Press); return; }

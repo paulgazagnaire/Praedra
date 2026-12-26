@@ -65,7 +65,7 @@ public class SpaceStrongerTests
     [Theory, InlineData(0), InlineData(1)]
     public void MostOfThemHoldWhenOneGoesRound(int side)
     {
-        var dials = Real.Admirals[(int)AdmiralGrade.Normal] with { OnlyPlan = (int)AdmiralPlan.Flank + 1 };
+        var dials = Real.Admirals[(int)AdmiralGrade.Normal] with { OnlyPlan = (int)AdmiralPlan.Flank + 1, Splits = true };
         for (ulong n = 1; n <= 6; n++)
         {
             var b = SB.Create(Meet("shallows", "Decree+Decree II+Statute+Warrant*2+Writ", "Rake*2+Grudge+Hauler+Wasp*3", n), Real, n, false, false);
@@ -79,6 +79,38 @@ public class SpaceStrongerTests
             var big = b.Ships.Where(s => s.Side == side && !s.Class.Small).ToList();
             long all = big.Sum(s => (long)s.Class.Cost), hold = big.Where(s => s.CurrentOrder is { Kind: SpaceOrderKind.Move, Points.Length: 1 }).Sum(s => (long)s.Class.Cost);
             Assert.True(hold * 100 >= all * 60 && hold < all, $"start {n}: {hold} of {all} hold");
+        }
+    }
+
+    // m7-space-battle T607, T608: where the big ships are sent in the first look, six starts of each side: straight at them (T607) the line stands within a quarter of the way and the first scout more than 2.5 km ahead of it, and
+    // after 46 s it goes on; round the side (T608) all of them stand together 1.4 to 2.6 km beside the way, and nobody goes round alone
+    [Theory, InlineData(0, AdmiralPlan.Press), InlineData(1, AdmiralPlan.Press), InlineData(0, AdmiralPlan.Flank), InlineData(1, AdmiralPlan.Flank)]
+    public void TheLineStandsBeforeTheyAreThere(int side, AdmiralPlan plan)
+    {
+        var dials = Real.Admirals[(int)AdmiralGrade.Normal] with { OnlyPlan = (int)plan + 1 };
+        for (ulong n = 1; n <= 6; n++)
+        {
+            var b = SB.Create(Meet("shallows", "Decree+Decree II+Statute+Warrant*2+Writ*2", "Rake*2+Grudge+Hauler+Wasp*3", n), Real, n, false, false);
+            var head = new ComputerAdmiral(side, dials, n);
+            (long X, long Y) Middle(int of) { var all = b.Ships.Where(s => s.Side == of).ToList(); return (all.Sum(s => s.M.Xmm) / all.Count, all.Sum(s => s.M.Ymm) / all.Count); }
+            var (from, to) = (Middle(side), Middle(1 - side));
+            long way = SpaceMath.Length(to.X - from.X, to.Y - from.Y), ux = (to.X - from.X) / 1000, uy = (to.Y - from.Y) / 1000, u = SpaceMath.Length(ux, uy);
+            (long Along, long Aside) Place(SpaceShip s) // whoever is there already gets no order
+            {
+                var p = s.CurrentOrder?.Points[^1] ?? (s.M.Xmm, s.M.Ymm); long dx = p.X - from.X, dy = p.Y - from.Y;
+                return ((dx * ux + dy * uy) / u, (dx * uy - dy * ux) / u);
+            }
+            void Until(int tick) { while (b.Tick < tick) { b.Step(); foreach (var o in head.Think(b.View(side))) b.Submit(o); } }
+            Until(3);
+            var big = b.Ships.Where(s => s.Side == side && !s.Class.Small).ToList();
+            Assert.All(big, s => Assert.InRange(Place(s).Along, -1_000_000, way * 25 / 100)); // a place that is taken: the next free one, behind it first
+            long line = big.Sum(s => Place(s).Along) / big.Count, aside = big.Sum(s => Place(s).Aside) / big.Count;
+            Assert.True(b.Ships.Where(s => s.Side == side && s.Class.Small && s.CurrentOrder is { Kind: SpaceOrderKind.Move }).Max(s => Place(s).Along) > line + 2_500_000, $"start {n}: no scout ahead");
+            if (plan == AdmiralPlan.Flank) { Assert.InRange(Math.Abs(aside), 1_400_000, 2_600_000); continue; }
+            Assert.InRange(aside, -600_000, 600_000);
+            Until(460);
+            Assert.All(big, s => Assert.Equal(SpaceOrderKind.Move, s.CurrentOrder?.Kind));
+            Assert.All(big, s => Assert.True(Place(s).Along > way * 80 / 100, $"start {n}: the {s.Class.Name} still stands"));
         }
     }
 
