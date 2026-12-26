@@ -159,4 +159,24 @@ public class SpaceTaskTests
         }
         Assert.True(b.Tick > 600);
     }
+
+    // m7-space-battle T604: whatever plan it draws, whoever has to stop them never draws the one that lets the enemy come, and all its big ships are sent to where the enemy is, more than 8 km on; without the
+    // task it does stand off in some of these 48 starts of The Long Fall
+    [Fact]
+    public void WhoeverHasToStopThemNeverStandsOff()
+    {
+        int waits = 0;
+        for (ulong n = 1; n <= 48; n++)
+            foreach (bool told in new[] { true, false })
+            {
+                var scene = SpaceFight.Load(Design, "the-long-fall").Scene(Design, Real, n);
+                var b = SB.Create(told ? scene : scene with { Task = null }, Real, n, false, true);
+                var hand = new ComputerAdmiral(0, AdmiralGrade.Normal, n);
+                while (b.Tick < 3) { b.Step(); foreach (var o in hand.Think(b.View(0))) b.Submit(o); }
+                if (!told) { if (hand.Plan == AdmiralPlan.StandOff) waits++; continue; }
+                Assert.NotEqual(AdmiralPlan.StandOff, hand.Plan);
+                Assert.All(b.Ships.Where(s => s.Side == 0 && !s.Class.Small), s => Assert.True(s.CurrentOrder is { Kind: SpaceOrderKind.Move } o && o.Points[^1].Y - s.M.Ymm > 8_000_000, $"start {n}, {hand.Plan}: the {s.Class.Name} has {s.CurrentOrder}"));
+            }
+        Assert.True(waits > 0);
+    }
 }
