@@ -90,7 +90,7 @@ public sealed partial class CampaignFight
             // the place as whoever was there first sees it, whoever is armed: these starts are counted (CB33)
             scene = Placed(places, force, force.Defender >= 0 ? force.Defender : first, (ground, number) => Beside(ground, Fleet(first), Fleet(runs), attacker, number, data)) with { Runs = runs };
         }
-        scene = scene with { MostSquadrons = MostSquadrons, Charges = force.Played && force.Hunted < 0 && runs < 0 };
+        scene = scene with { MostSquadrons = MostSquadrons, Charges = force.Hunted < 0 && runs < 0 };
         // the numbers of the battle: ships of the first fleet, then of the other, then those that wait, in the same order; squadrons ship by ship, then those of the planet
         var order = ships[first].Concat(ships[1 - first]).ToList();
         var wanted = (waiting ?? Array.Empty<int>()).ToList();

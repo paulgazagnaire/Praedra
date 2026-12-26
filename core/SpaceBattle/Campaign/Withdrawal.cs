@@ -33,12 +33,11 @@ public sealed class Withdrawal(int side, bool atOnce, int losing, ISpaceCommande
             if (!_chosen) { _chosen = true; _since = v.Tick; Choose(v, goes); }
             var others = goes.Where(s => s.Id != Guard).ToList();
             _over |= others.All(s => s.LeavesAt >= 0 && s.LeavesAt - v.Tick <= Half(v)); 
-            bool nobody = !v.Scene.Charges && v.Marks.IsEmpty && v.Ships.All(s => s.Side == side); // the drives are ready and nobody is near: the guard goes as well, and turns when one comes in sight
             var turn = Turns(v, goes); _turned = turn; bool anew = v.Tick - _bearing >= BearingTicks; if (anew) _bearing = v.Tick;
             foreach (var s in goes)
             {
                 if (turn.Contains(s.Id)) { if (Breaks(v, s, anew) is { } order) orders.Add(order); }
-                else if (s.Id == Guard && !_over && !nobody) { if (Goes(v, s) is { } order) orders.Add(order); }
+                else if (s.Id == Guard && !_over) { if (Goes(v, s) is { } order) orders.Add(order); }
                 else if (s.Order?.Kind != SpaceOrderKind.Retreat) orders.Add(SimpleEnemy.Away(v, s));
             }
             if (WingsGuard) foreach (var f in v.Fighters.Where(f => f.Side == side)) if (Flies(v, f, goes, turn.Count > 0) is { } order) orders.Add(order);

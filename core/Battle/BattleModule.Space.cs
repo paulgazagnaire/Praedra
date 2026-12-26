@@ -178,7 +178,7 @@ public sealed partial class BattleModule
             Trapped = ImmutableArray.Create(!hasRefuge[0], !hasRefuge[1]),
             Leaves = ImmutableArray.Create(alert[0] == OnContactMode.Retreat, alert[1] == OnContactMode.Retreat),
             Leadership = Sides.OrderBy(s => (int)s).Select(s => force.Fleets.Where(State.Fleets.ContainsKey).Select(f => State.Fleets[f]).Where(f => f.Side == s).Select(AdmiralLeadership).DefaultIfEmpty(0).Max() is > 0 and var l ? l : -1).ToImmutableArray(),
-            Played = Sides.Any(s => !IsAi(s)), Wrecks = LyingAt(sys),
+            Wrecks = LyingAt(sys),
         };
     }
 
