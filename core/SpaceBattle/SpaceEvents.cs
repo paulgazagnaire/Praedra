@@ -26,6 +26,8 @@ public sealed record OrderTaken(int Tick, SpaceOrder Order, bool CannotHurt) : S
     public bool HurtsMost { get; init; }
     /// <summary>The enemy that it leaves for this one, although that one lives: nobody sees it any more, or it is small and this one is big. -1: none. rule: m7-space-battle §9 (order 147)</summary>
     public int Leaves { get; init; } = -1;
+    /// <summary>It goes for this one because the battle is about it. rule: m7-space-battle §9 (order 158)</summary>
+    public bool Cause { get; init; }
 }
 public sealed record OrderRefused(int Tick, SpaceOrder Order, string Why) : SpaceEvent(Tick);
 /// <summary>An order that ended by itself: "gone" (the target or the friend is no more), "lost" (the target was not found again), "left" (it has left the field), and of a retreat "engines" and "jump" (broken). rule: m7-space-battle §8, §10.5</summary>

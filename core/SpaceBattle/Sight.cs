@@ -1,7 +1,11 @@
 namespace Praedra.Core.SpaceBattle;
 
 /// <summary>From where somebody looks: a place in millimetres, how far, and which clouds the place itself lies in.</summary>
-public readonly record struct Eye(long X, long Y, int RangeMm, ulong OwnClouds);
+public readonly record struct Eye(long X, long Y, int RangeMm, ulong OwnClouds)
+{
+    /// <summary>It passes over stones up to this length, and looks over the one it is above. rule: m7-space-battle §6.2</summary>
+    public int OverMm { get; init; }
+}
 
 /// <summary>
 /// What a ship sees. The outline is the rule: rays from the ship's middle, each to the sight range, the first rock, or the near edge of the first cloud
@@ -19,20 +23,20 @@ public sealed class Sight
 
     private readonly SpaceScene _scene;
     private readonly SpaceParams _p;
-    private readonly (Circle C, int Cloud)[] _circles; // rocks have cloud -1
+    private readonly (Circle C, int Cloud, long Length)[] _circles; // rocks have cloud -1
 
     public Sight(SpaceScene scene, SpaceParams p)
     {
         if (scene.Gas.Length > 64) throw new ArgumentException("At most 64 clouds.");
         _scene = scene; _p = p;
-        _circles = scene.RockCircles.Select(c => (c, -1)).Concat(scene.Gas.SelectMany((g, i) => g.Circles.Select(c => (c, i)))).ToArray();
+        _circles = scene.RockCircles.Select((c, i) => (c, -1, scene.RockLengths[i])).Concat(scene.Gas.SelectMany((g, i) => g.Circles.Select(c => (c, i, 0L)))).ToArray();
     }
 
     /// <summary>The clouds a place lies in, one bit each.</summary>
     public ulong CloudsAt(long x, long y)
     {
         ulong clouds = 0;
-        foreach (var (c, cloud) in _circles) if (cloud >= 0 && SpaceMath.Length(x - c.X, y - c.Y) < c.R) clouds |= 1UL << cloud;
+        foreach (var (c, cloud, _) in _circles) if (cloud >= 0 && SpaceMath.Length(x - c.X, y - c.Y) < c.R) clouds |= 1UL << cloud;
         return clouds;
     }
 
@@ -40,7 +44,7 @@ public sealed class Sight
     public Eye From(SpaceClass c, long x, long y)
     {
         ulong own = CloudsAt(x, y);
-        return new Eye(x, y, own != 0 ? (int)((long)c.SightMm * _p.GasSightPercent / 100) : c.SightMm, own);
+        return new Eye(x, y, own != 0 ? (int)((long)c.SightMm * _p.GasSightPercent / 100) : c.SightMm, own) { OverMm = c.OverStoneMm };
     }
 
     /// <summary>The outline, clockwise from north, millimetres. rule: m7-space-battle §13.2</summary>
@@ -106,7 +110,7 @@ public sealed class Sight
     private int Edges(in Eye eye, Span<int> to)
     {
         int n = 0;
-        foreach (var (c, cloud) in _circles)
+        foreach (var (c, cloud, _) in _circles)
         {
             if (cloud >= 0 && (eye.OwnClouds >> cloud & 1) != 0) continue;
             long dx = c.X - eye.X, dy = c.Y - eye.Y, d = SpaceMath.Length(dx, dy);
@@ -122,11 +126,11 @@ public sealed class Sight
     private (long X, long Y) End(in Eye eye, int ray)
     {
         long ux = SpaceMath.Sin(ray), uy = SpaceMath.Cos(ray), far = eye.RangeMm;
-        foreach (var (c, cloud) in _circles)
+        foreach (var (c, cloud, length) in _circles)
         {
             if (cloud >= 0 && (eye.OwnClouds >> cloud & 1) != 0) continue;
             long dx = c.X - eye.X, dy = c.Y - eye.Y, ahead = (dx * ux + dy * uy) >> SpaceMath.UnitShift;
-            if (ahead <= 0 || ahead - c.R >= far) continue;
+            if (ahead <= 0 || ahead - c.R >= far || cloud < 0 && SpaceScene.Above(eye.X, eye.Y, eye.OverMm, c, length)) continue; // who is above a stone looks over it. rule: m7-space-battle §6.2
             long beside = Math.Abs(dx * uy - dy * ux) >> SpaceMath.UnitShift;
             if (beside >= c.R) continue;
             far = Math.Min(far, Math.Max(0, ahead - SpaceMath.Root(c.R * c.R - beside * beside)));
@@ -140,7 +144,7 @@ public sealed class Sight
         foreach (int along in HullPoints)
         {
             var (x, y) = OnHull(c, m, along);
-            if (Routes.Clear(eye.X, eye.Y, x, y, _scene.RockCircles)) return true;
+            if (_scene.Open(eye.X, eye.Y, eye.OverMm, x, y, c.OverStoneMm)) return true;
         }
         return false;
     }
