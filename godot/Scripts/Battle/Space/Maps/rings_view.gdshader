@@ -1,5 +1,5 @@
 // The ring of the pale giant, as one looks down on it (The Rings). It is flat: it lies 160 m under the river of stones, and north of it it sinks away towards the giant. Hundreds of bands (Rings.Bands), clumps drawn out along them,
-// the gap of the shepherd moon with the waves the moon leaves in its shores, and the giant's shadow, hard and dark. Kilometres in here.
+// the gap of the shepherd moon with the waves the moon leaves in its shores, and the giant's shadow. Kilometres in here.
 // Worked out once for every dot of the picture (SpaceDots), twice side by side: left in the shadow of the ships, right in the sun; w: how much it covers. rings_sheet.gdshader lays it on.
 shader_type canvas_item;
 render_mode blend_disabled, unshaded;
@@ -12,15 +12,16 @@ uniform float half_wide = 960.0;              // dots across one of the two pict
 uniform sampler2D bands : repeat_disable, filter_linear_mipmap; // how much there is, how light it is, how warm, how clumped
 uniform vec2 bands_from = vec2(44.0, 116.0);
 uniform vec3 giant = vec3(0.0, -40.0, -80.0);  // its middle
-uniform float giant_wide = 38.0;
 uniform vec3 along = vec3(1.0, 0.0, 0.0);      // the way the river runs, eastward
 uniform float low = -0.16;                     // the flat part's height
-uniform vec3 falls = vec3(0.6, 0.3, 0.8);      // the way the giant's shadow falls
+uniform vec3 falls = vec3(0.6, 0.3, 0.8);      // the way the giant's shadow falls over the ring, and the way across it
+uniform vec3 beside = vec3(1.0, 0.0, 0.0);
+uniform vec3 shadow = vec3(19.0, 89.6, 2.2);   // half as wide as it is at the giant, how long from the giant's middle, how soft its edge
 uniform vec4 moon = vec4(5.6, 0.0, -0.3, 1.3);  // place and size
 uniform vec3 pale = vec3(0.80, 0.625, 0.435);
 uniform vec3 dim = vec3(0.150, 0.108, 0.122);
-uniform vec3 shine = vec3(0.040, 0.0085, 0.0080); // the giant's own light on the ring's dark part
-uniform vec3 edge_shine = vec3(0.55, 0.10, 0.06); // and what comes through its air along the shadow's edge
+uniform vec3 shine = vec3(0.0030, 0.0046, 0.0090); // the giant's own light on the ring's dark part
+uniform vec3 edge_shine = vec3(0.16, 0.13, 0.17); // and what comes through its air along the shadow's edge
 uniform float gap = 90.2;                      // the moon's gap: its middle and half its width
 uniform float gap_half = 0.55;
 uniform vec4 fords = vec4(-3.15, 1.9, 1.12, 0.62); // where the river is open: two places along it, and half the width of each
@@ -72,8 +73,10 @@ void fragment() {
 		v_cover = mix(v_cover, max(v_cover * 0.62, solid * clamp(much * 3.0, 0.0, 1.0)), close); col *= mix(1.0, mix(0.60, 1.55 * lightness, solid), close);
 	}
 	// the giant's shadow
-	float past = dot(q, falls), beside = length(q - falls * past) - giant_wide, sun = past > 0.0 ? smoothstep(-0.10, 0.22, beside) : 1.0;
-	float glow = exp(-pow((beside - 0.15) / 0.35, 2.0)) * step(0.0, past); // light that went through the giant's air: a thin rose seam
+	vec2 tongue = vec2(dot(q, beside), dot(q, falls)) / shadow.xy; float far = max(length(tongue), 1e-3), outside = tongue.y > 0.0 ? (far - 1.0) * far / length(tongue / shadow.xy) : 99.0; // kilometres past its edge
+	float end = smoothstep(0.80, 1.0, tongue.y / far), soft = shadow.z * (1.0 + 1.4 * end); // at its far end it runs out over a longer way, and the brightest stripes come through first: else that end is the rim of a second, black planet
+	vec3 sun = mix(vec3(0.016, 0.020, 0.030) * (1.0 + 6.0 * end * smoothstep(-9.0, -2.0, outside) * smoothstep(0.30, 0.60, dot(col, vec3(0.3, 0.6, 0.1)))), vec3(1.0), smoothstep(-soft * 1.2, soft * 0.8, outside));
+	float glow = exp(-pow((outside - 0.5) / 0.9, 2.0)); // light that went through the giant's air: a pale seam
 	vec3 light = sun_colour * 0.62;
 	vec3 v_dark = col * (shine * 2.2 + light * 0.16 * sun), v_lit = col * (shine * 2.2 + light * sun) + col * edge_shine * glow;
 	vec2 g = p.xz / KM; float near = smoothstep(1.2, 0.3, abs(p.y));

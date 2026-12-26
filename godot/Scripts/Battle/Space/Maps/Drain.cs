@@ -13,11 +13,12 @@ public sealed class Drain : SkyPlace
     public override string Title => "The Drain";
     public override bool Pebbles => false;
     public override string Words => "A black hole eats a star. Its fire lights everything.";
-    public override SunLook Sun => new() { From = 338, Up = 17, Colour = new(1.0f, 0.90f, 0.84f), Strength = 1.7f, Above = new(0.030f, 0.040f, 0.070f), Below = new(0.20f, 0.034f, 0.040f) };
+    public override SunLook Sun => new() { From = 338, Up = 17, Colour = new(1.0f, 0.90f, 0.84f), Strength = 1.7f, Above = new(0.030f, 0.040f, 0.070f), Below = new(0.060f, 0.022f, 0.026f), Fill = new(0.17f, 0.62f, 0.52f) }; // on the side away from the ring the star shines on them
     public override GasLook Gas => null; // the sky under it says it all; the sheet cost a third of the picture
 
-    const float HoleFrom = -13, HoleDown = 44, Tilt = 19, Roll = -17; // where the hole lies in the sky (degrees), how the disc leans to us and to its side
-    const float From = 36, Turns = 3 * MathF.PI; const int Across = 1024, Rows = 768; static readonly float Edge = MathF.Asin(1.5f * MathF.Sqrt(3) / From * MathF.Sqrt(1 - 1 / From)); // how far away we are (radii of the hole), and at which angle beside its middle light no longer comes back
+    const float HoleFrom = -13; // the way every rock is drawn out (degrees): it belongs to the rules
+    const float SkyFrom = -20, HoleDown = 41, Tilt = 19, Roll = -17; // where the hole lies in the sky, a little farther off, so that its white ring is not where the enemy comes out; how the disc leans to us and to its side
+    const float From = 40, Turns = 3 * MathF.PI; const int Across = 1024, Rows = 768; static readonly float Edge = MathF.Asin(1.5f * MathF.Sqrt(3) / From * MathF.Sqrt(1 - 1 / From)); // how far away we are (radii of the hole), and at which angle beside its middle light no longer comes back
 
     // Each arm from its inner end to the rim: where (metres, y as in the ground file), from its middle to its end, how far it is turned off the pull (degrees), rolled round its length (lying flat, give or take 30: it is widest at the height of the ships then), and which shape.
     // Two ways lead through between them, 3.6 km wide in the wide field: the longest ship there is, an Edict, keeps 1,532 m from its middle to every rock. Whoever moves a rock measures them again.
@@ -78,7 +79,7 @@ public sealed class Drain : SkyPlace
     protected override ImageTexture[] Paint() => [Bends()];
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var hole = Towards(HoleFrom, -HoleDown); var level = hole.Cross(Vector3.Up).Normalized(); var above = level.Cross(hole).Normalized(); // the picture's right and up at the hole
+        var hole = Towards(SkyFrom, -HoleDown); var level = hole.Cross(Vector3.Up).Normalized(); var above = level.Cross(hole).Normalized(); // the picture's right and up at the hole
         float tilt = Mathf.DegToRad(Tilt); var up = (above * MathF.Cos(tilt) - hole * MathF.Sin(tilt)).Normalized().Rotated(hole, Mathf.DegToRad(Roll));
         var sky = Whole(root, seen, "Maps/drain_sky"); sky.Put("bends", Pictures[0]); sky.Put("hole", hole); sky.Put("up_disc", up); sky.Put("from", From); sky.Put("edge", Edge); sky.Put("turns", Turns);
     }

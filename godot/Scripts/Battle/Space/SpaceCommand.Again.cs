@@ -61,18 +61,21 @@ public partial class SpaceCommand
     bool LeftEarly() { if (Filmed == null || !_goesBack) return false; GoDark(); if (_making is { IsCompleted: false }) return false; if (_making is { IsCompletedSuccessfully: true }) _host ??= _making.Result.Host; GoBack(); return true; }
 
     /// <summary>In every picture, before anything else moves.</summary>
-    void RunFilm()
+    void RunFilm(float dt)
     {
         if (Filmed == null) return; if (_goesBack) { GoDark(); if (_darkFor++ > 0) GoBack(); return; } // the dark picture is on the screen before anything is taken away
-        int now = _view.Tick; if (!Over) { float speed = _host.Rerun.Fires(now - ShellAgo, now + ShellSoon) || _log.Deaths.Any(d => d.At > _clock - 12) ? 1 : FilmTurns; if (_host.Speed != speed) _host.Speed = speed; }
+        int now = _view.Tick; if (!Over) { float speed = FilmPace(dt); if (_host.Speed != speed) _host.Speed = speed; }
         if (!_partsSaid && _host.Rerun.All) { _partsSaid = true; if (_host.Rerun.PartsAt is int p) GD.PushWarning($"This battle shows itself differently from tick {p} on: it is not the one that was fought."); }
+        if (!Over && RunsOut) { _goesBack = true; return; } // it parted from what is written down and is not decided where that one was: there is nothing more to show
         if (!_wantsNext) return; if (Over) { _wantsNext = false; if (_from != null) _goesBack = true; else _cardAt = Math.Min(_cardAt, _clock); return; }
         if (_host.Rerun.Next(now + Before1 + NotAgain) is { } m) Jump(m.Tick - (m.What == "first shells" ? BeforeFirst : Before1), m); else if (_host.Rerun.All) { if (now < _host.Rerun.Ticks - Before1) Jump(_host.Rerun.Ticks - Before1, null); } else { _host.Rerun.Hurries = true; return; } // the last moments of the battle, or it does not know yet
         _wantsNext = _host.Rerun.Hurries = false;
     }
 
+    /// <summary>The last tick that is written down is on the picture, and nobody has won.</summary>
+    bool RunsOut => _host.Rerun.All && _view.Tick >= _host.Rerun.Ticks && _view.Result == null;
     /// <summary>For films and checks: a tick is waited for, so that every picture has its own.</summary>
-    void FilmByHand(float dt) { if (_host.Paused) return; _clock += dt * _host.Speed; while (_view.Tick * SpaceLog.Tenth <= _clock - SpaceLog.Tenth + 1e-4f && _view.Result == null && _host.Broken == null) { int was = _view.Tick; _host.Rerun.Skip(was + 1); Take(); if (_view.Tick == was) System.Threading.Thread.Sleep(1); } }
+    void FilmByHand(float dt) { if (_host.Paused) return; _clock += dt * _host.Speed; while (_view.Tick * SpaceLog.Tenth <= _clock - SpaceLog.Tenth + 1e-4f && _view.Result == null && _host.Broken == null && !RunsOut) { int was = _view.Tick; _host.Rerun.Skip(was + 1); Take(); if (_view.Tick == was) System.Threading.Thread.Sleep(1); } }
 
     /// <summary>To this tick in one picture, and the camera stands there already.</summary>
     void Jump(int to, SpaceRerun.Moment? m)
@@ -104,4 +107,11 @@ public partial class SpaceCommand
         if (Filmed == null) return; if (_filmPane == null) { _filmPane = new SpacePane(); AddChild(_filmShade = new SpaceShade(_filmPane)); AddChild(_filmPane); _askedAt = _real; } if (_nameless) Namely(); // a change of the picture's sharpness puts the rings back
         float points = GetWindow().Size.X / Math.Max(1, Wide.X); bool looks = _wantsNext && _host.Rerun.Hurries; string line = looks ? "Looking for the next big moment." : _nameless ? "N: the names again.  Esc: back." : "Space stops it.  Right arrow: the next big moment.  N: no names.  Esc: back."; _filmPane.Tell((looks && !_nameless || _real - _askedAt < LineStays) && !Over, dt, points, p => { var size = Wide; float mid = MathF.Round(size.X / 2), y = size.Y - 44, half = SpacePane.Wide(line) / 2; p.Words(mid, y, line, Look.Muted, middle: true); p.Box = new Rect2(mid - half, y, half * 2, 20); p.Dark = new Rect2(mid - half, y - 2, half * 2, 24); p.Fades = new Vector4(60, 24, 60, 24); }); _filmShade.Lay(points);
     }
+
+    // ---------------------------------------------------------------- the player's own battle, kept in the list of the page before it
+
+    SpaceKeptList _keeps;
+    /// <summary>What the card says of it: null when this is no battle of his own, "" when it is not kept yet, else its name. The start belongs to it: another start of a kept battle is another battle. rule: 69-the-big-night board, order 138</summary>
+    string KeptName() => Choice is not { Fight: SpaceChoice.Own } || Campaign != null || Chase != null || Filmed != null ? null : (_keeps ??= SpaceKeptList.Read()).Same(Choice, Start, _leaders)?.Name ?? "";
+    void KeepIt() { if (KeptName() != "") return; _card.Kept = (_keeps = SpaceKeptList.Read()).Keep(Choice, Start, _host.Ended.Data, _leaders).Name; }
 }
