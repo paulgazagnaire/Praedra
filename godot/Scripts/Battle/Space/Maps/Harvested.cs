@@ -85,9 +85,11 @@ public sealed class Harvested : SpaceMap
         root.AddChild(new SpaceShafts(seen, new Vector3(0.170f, 0.132f, 0.034f), 0.07f, 130, 1f, 1700, 0.10f));
         SpaceBuilt.Motes(root, seen, 6500, 6, new Vector3(0.27f, 0.235f, 0.15f), new Vector3(3, 26, 2), (-1300, 420), (2, 11), new Vector3(1.6f, 0.16f, 0.06f), 0.05f); // the ash falls upwards
         var f = Coarse.Value; var haze = new Vector3(0.050f, 0.040f, 0.017f); float P = seen.Wide ? WidePlaces : 1; var mid = seen.Sky * World / SpaceLook.Unit; var under = new Vector4(mid.X, mid.Y, mid.Z, Radius / SpaceLook.Unit);
-        for (int i = 0; i < 2; i++) SpaceBuilt.Below(root, seen, Strip.Value[i], Ground(), haze, 0.62f, 3000, 70000, [.. Peeled().Where(q => q.Which == i).Select(q => new Transform3D(seen.Sky, Vector3.Zero) * q.At)]).Put("deep_world", under);
+        var low = new Node3D(); root.AddChild(low); // ground, not things: all of it is worked out in the small picture behind the battle, one pixel for every dot (SpaceBehind)
+        for (int i = 0; i < 2; i++) SpaceBuilt.Below(low, seen, Strip.Value[i], Ground(), haze, 0.36f, 3000, 70000, [.. Peeled().Where(q => q.Which == i).Select(q => new Transform3D(seen.Sky, Vector3.Zero) * q.At)]).Put("deep_world", under);
         foreach (var (w, e, n, deep, size, h, roll) in new[] { (3, -7200f, 4600f, 2600f, 1.5f, 50f, 20f), (0, 7000f, -5600f, 2200f, 1.4f, 230f, -26f), (1, 6200f, 5200f, 3400f, 1.9f, 320f, 34f), (4, -4700f, -4800f, 1700f, 1.4f, 110f, 14f), (4, 900f, -5200f, 2400f, 1.8f, 200f, 30f), (2, 3000f, 3900f, 1900f, 1.3f, 15f, -34f), (2, -9000f, -1500f, 4200f, 2.0f, 5f, 38f) })
-            SpaceBuilt.Below(root, seen, f[w], Ground(), haze, 0.5f, 500, 6500, SpaceBuilt.Under(e * P, n * P, deep, size, h, roll)).Put("deep_world", under);
+            SpaceBuilt.Below(low, seen, f[w], Ground(), haze, 0.5f, 500, 6500, SpaceBuilt.Under(e * P, n * P, deep, size, h, roll)).Put("deep_world", under);
+        seen.Behind(low);
     }
 
     static readonly BodyLook Crumbs = new() { Dark = new(0.045f, 0.041f, 0.040f), Pale = new(0.16f, 0.145f, 0.135f), Dust = new(0.20f, 0.19f, 0.185f), Dusty = 0.7f, Edge = 0.35f };
