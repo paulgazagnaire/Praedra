@@ -32,7 +32,7 @@ public partial class SpaceCommand
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Attack } o } when Mine(o.Ship): GoesOn(o.Ship, o.Target); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Behaviour } o } when Mine(o.Ship): Put(o.Ship, $"Your {_log.Ships[o.Ship].Class} is found. It fires back.", false); TellStill(o.Ship); break; // rule: m7-space-battle §24.7
             case Rules.SideHelpless h: // rule: m7-space-battle §15.3
-                _news.RemoveAll(n => n.Text == _helpless); if (h.Side != Side) { if (h.On) Decided(); else { _decides = (-1, 0); Restores(true); } } if (h.On && Own().Count > 0) Put(-1, _helpless = h.Side == Side ? "You have nothing left that can hurt them." : $"Nothing they have left can hurt you. {Runs()}", false); break;
+                _news.RemoveAll(n => n.Text == _helpless); if (h.Side != Side) { _harmless = h.On; if (h.On) Decided(); else { _decides = (-1, 0); Restores(true); } } if (h.On && Own().Count > 0) Put(-1, _helpless = h.Side == Side ? "You have nothing left that can hurt them." : $"Nothing they have left can hurt you. {Runs()}{(KeptBy is { } by ? $" Your {by.Class.Name}'s field does not let {(StillHere().Length == 1 ? "it" : "them")} go." : "")}", false); break;
             case Rules.ShipGotAway gone: _away.Add(gone.Ship); break;
             case Rules.ShipLeft l: HasLeft(l.Ship); break;
             case Rules.SideTrapped q when q.Side == Side: Trapped(q); break;
@@ -60,7 +60,9 @@ public partial class SpaceCommand
     /// <summary>The button on that line: exactly those fire again.</summary>
     void Wake() { var those = Still1(); _news.RemoveAll(n => n.Text == _still); _still = null; if (those.Length > 0) Give(those.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Defensive)).ToArray()); }
 
-    string _helpless; string Runs() { var left = _log.Ships.Where(s => !s.Hand && !_away.Contains(s.Id) && !_log.Deaths.Any(d => d.Ship == s.Id)).OrderByDescending(s => s.Length).ToArray(); return left.Length == 0 ? "" : $"The {string.Join(" and the ", left.GroupBy(s => s.Class).Select(g => g.Key + (g.Count() > 1 ? "s" : "")))} {(left.Length == 1 ? "runs" : "run")}."; }
+    /// <summary>The enemies that are neither destroyed nor away as far as he knows, the longest first.</summary>
+    SpaceLog.Ship[] StillHere() => _log.Ships.Where(s => !s.Hand && !_away.Contains(s.Id) && !_log.Deaths.Any(d => d.Ship == s.Id)).OrderByDescending(s => s.Length).ToArray();
+    string _helpless; string Runs() { var left = StillHere(); return left.Length == 0 ? "" : $"The {string.Join(" and the ", left.GroupBy(s => s.Class).Select(g => g.Key + (g.Count() > 1 ? "s" : "")))} {(left.Length == 1 ? "runs" : "run")}."; }
     readonly HashSet<int> _away = new(); readonly List<(int Ship, int Target)> _goOn = new(); (int Ship, string Text, float At) _kill = (-1, "", -99);
     /// <summary>A ship of the player's whose enemy is gone takes the next one by itself: the line about the kill says so (64-played-a-third-time, point 9). rule: m7-space-battle §9</summary>
     void GoesOn(int ship, int target)
