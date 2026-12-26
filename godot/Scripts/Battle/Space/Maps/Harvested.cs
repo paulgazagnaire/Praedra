@@ -50,7 +50,7 @@ public sealed class Harvested : SpaceMap
     static IEnumerable<(int Which, float East, float North, float Heading, float Lift, float Roll, float Tip)> All => Half.Concat(Half.Select(h => h with { East = -h.East, North = -h.North, Heading = h.Heading + 180 }));
 
     // What tells from far where the plates come from: out of the last cut the crust comes off the world in one strip, like the peel of a fruit. It lies whole in the cut, bends up, cracks, and its last pieces drift in under the battle.
-    static readonly SpacePlate Peel = new() { Seed = 9, Ground = 0, Length = 1250, Wide = 980, Deep = 270, North = (SpacePlate.Side.Split, 52), South = (SpacePlate.Side.Split, 52), West = (SpacePlate.Side.Cut, 30), East = (SpacePlate.Side.Cut, 31) }; static readonly Lazy<SpaceForm[]> Strip = new(() => SpaceBuilt.Forms(Peel.Coarse(96).Form, Plates[5].Coarse(130).Form));
+    static readonly SpacePlate Peel = new() { Seed = 9, Ground = 0, Length = 1250, Wide = 980, Deep = 270, North = (SpacePlate.Side.Split, 52), South = (SpacePlate.Side.Split, 52), West = (SpacePlate.Side.Cut, 30), East = (SpacePlate.Side.Cut, 31) }; static readonly Lazy<SpaceForm[]> Strip = new(() => SpaceBuilt.Forms(Peel.Coarse(130).Form, Plates[5].Coarse(130).Form));
     /// <summary>Its pieces (0) and the crumbs beside them (1), from the ground upwards: every second piece is turned round, so that they fit (SpacePlate.Side.Split).</summary>
     static IEnumerable<(int Which, Transform3D At)> Peeled()
     {
@@ -62,7 +62,7 @@ public sealed class Harvested : SpaceMap
             float loose = Math.Max(0, t - 0.45f) * 1.6f; float R(int i) => SpaceLook.Hash(n, i, 90) * 2 - 1;
             var b0 = new Basis(up.Cross(-along), up, -along); b0 = new Basis(b0.X, loose * 0.45f * R(0)) * new Basis(b0.Y, loose * 0.5f * R(1)) * b0; if (n++ % 2 == 1) b0 *= new Basis(Vector3.Up, Mathf.Pi);
             yield return (0, new Transform3D(b0.Scaled(Vector3.One * size), mid + new Vector3(R(2), R(3), R(4)) * loose * 420));
-            for (int i = 0; i < (int)(t * 7); i++) { var q = new Vector3(R(10 + i * 6), R(11 + i * 6), R(12 + i * 6)); yield return (1, new Transform3D(new Basis(q.Normalized(), 3 * R(13 + i * 6)).Scaled(Vector3.One * (0.20f + 0.34f * Math.Abs(R(14 + i * 6)))), here.Lerp(At(then), R(15 + i * 6) + 0.5f) + q * (900 + 1300 * t))); }
+            for (int i = 0; i < (int)(t * 3.2f); i++) { var q = new Vector3(R(10 + i * 6), R(11 + i * 6), R(12 + i * 6)); yield return (1, new Transform3D(new Basis(q.Normalized(), 3 * R(13 + i * 6)).Scaled(Vector3.One * (0.20f + 0.34f * Math.Abs(R(14 + i * 6)))), here.Lerp(At(then), R(15 + i * 6) + 0.5f) + q * (900 + 1300 * t))); }
             t = then;
         }
     }
