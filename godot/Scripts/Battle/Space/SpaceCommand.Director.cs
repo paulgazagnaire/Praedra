@@ -42,7 +42,7 @@ public partial class SpaceCommand
 
     void To(Scene1 what)
     {
-        if (!_films) { _films = true; _ours = false; if (ByHand == 0) Input.MouseMode = Input.MouseModeEnum.Hidden; } bool same = what.Ship == _now1.Ship && what.With == _now1.With; var was = _now1; _now1 = what; _sceneAt = _real; if (same) return;
+        if (!_films) { _films = true; _ours = false; if (ByHand == 0) Input.MouseMode = Input.MouseModeEnum.Hidden; } bool same = what.Ship == _now1.Ship && what.With == _now1.With; var was = _now1; _now1 = what; _sceneAt = _real; if (same) return; _scenes1++;
         if (Pose(what) is not { } pose) return; Tells(was, pose.Turn, what.Ship); bool cuts = Cuts(pose.Look, pose.Across, pose.Turn, pose.Slant); float turns = Mathf.Wrap(pose.Turn - _eye.Turn, -180, 180), far = (pose.Look - _eye.Look).Length() / Math.Max(_eye.Across, pose.Across); _pose = (pose.Share, pose.Slant); _aim1 = Aim1(); _circles1 = turns > 0 ? 1.2f : -1.2f;
         _eye.Go(across: pose.Across, turn: turns, follow: () => _films ? _aim1 : null, takes: Math.Clamp(1.8f + far + Math.Abs(turns) / 60, 2, 4.5f), near: true, arc: Math.Clamp(far - 0.8f, 0, 0.5f), slant: pose.Slant); if (cuts) _eye.Step(60);
     }
@@ -73,13 +73,14 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- where the camera stands for it
 
-    static readonly float[] Slants = [28, 34, 40]; // below 28 degrees the gas ends in a straight line at the horizon
+    static readonly float[] Slants = [28, 34, 40], FromAbove = [45]; // below 28 degrees the gas ends in a straight line at the horizon
+    int _scenes1; float[] Heights => _log.Map == "night" && _scenes1 % 3 == 2 ? FromAbove : Slants; // over Night Side every third scene is seen from higher up: its ground tells a story too, and from below 40 degrees one sees only the sky
     /// <summary>Of all sides and three heights the best: nothing in the way, both in the picture, over the one that counts at the other one, near, the planet in the picture, and no long way round from where the camera is.</summary>
     (Vector3 Look, float Across, float Turn, float Slant, float Share)? Pose(Scene1 what)
     {
         var a = Unit1(what.Ship); bool two = what.With >= 0 && Lives(what.With) && Unit1(what.With).DistanceTo(a) < InOne(what.Ship); var b = two ? Unit1(what.With) : a; float la = _s.Ships[what.Ship].Long, lb = !two ? 0 : what.With < _log.Ships.Length ? _s.Ships[what.With].Long : 150, share = two ? 0.45f : 0; var look = a.Lerp(b, share); var way = b - a;
         var rocks = _view.Scene.RockCircles.Select(r => (At: SpaceLog.Place(r.X, r.Y) with { Y = 0 }, R: r.R / 1000f)).ToArray(); var size = GetViewportRect().Size; (float Cost, (Vector3, float, float, float, float) Pose)? best = null;
-        foreach (float slant in Slants) for (int i = 0; i < 24; i++)
+        foreach (float slant in Heights) for (int i = 0; i < 24; i++)
         {
             float turn = i * 15, across = Math.Max(la * 2.4f, 900); Lens lens; while (true) { lens = From(across, turn, slant); if (across >= 7000 || In(a, la) && (!two || In(b, lb))) break; across *= 1.12f; } var cam = look + lens.Back * lens.Away;
             bool In(Vector3 p, float l) { float r = l * 0.6f / across * size.X; var s = lens.See(look, p); return s.X > r + size.X * 0.07f && s.X < size.X * 0.93f - r && s.Y > r * 0.6f + size.Y * 0.1f && s.Y < size.Y * 0.9f - r * 0.6f; }

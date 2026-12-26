@@ -366,7 +366,7 @@ public sealed partial class SpaceBattle
         _fired = true;
         if (FirstShot[s.Side] < 0) FirstShot[s.Side] = Tick;
         s.FiredUntil = Tick + p.RevealTicks; // rule: m7-space-battle §13.5
-        NoteShot(s, t);
+        NoteShot(s, t, b.Gun);
         var e = new TurnFired(Tick, salvo.N, s.Id, b.Gun, b.Arc, s.Class.Turrets[mount].Id, t.Id, Tick, x, y, salvo.Land, toX, toY, salvo.Shots);
         int seers = Seers(s), other = Bit(1 - s.Side);
         Tell(e, seers);
