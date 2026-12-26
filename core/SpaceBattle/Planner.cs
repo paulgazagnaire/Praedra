@@ -961,13 +961,15 @@ internal sealed partial class Planner
         if (!s.WithFirst.TryGetValue(key, out var found))
         {
             long lines = 0;
-            found = side.With(x, y, points[0].X, points[0].Y, shortest, most, rooms, _scene, RingPercent, Haste, ref lines);
+            found = new List<Route>();
+            foreach (int ring in new[] { RingPercent, WideRingPercent })
+                if ((ring == RingPercent || !Haste) && side.With(x, y, points[0].X, points[0].Y, shortest, most, rooms, _scene, ring, Haste, ref lines) is { } r) found.Add(r);
             Steps += lines / LinesPerStep;
             s.WithFirst.Add(key, found);
         }
-        if (found == null) return s.SideFound ? new List<Route>() : routes; // with a friend to be flown round there is no room on that side: another flight then, not the other side
+        if (found.Count == 0) return s.SideFound ? found : routes; // with a friend to be flown round there is no room on that side: another flight then, not the other side
         s.SideFound = true;
-        return new List<Route> { found };
+        return found;
     }
 
     private List<Route> LookForRoutes(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms)

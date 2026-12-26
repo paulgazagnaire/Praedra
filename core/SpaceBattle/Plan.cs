@@ -345,7 +345,7 @@ internal sealed class Search
     /// <summary>The routes found so far, by their ends, the ring and the rooms: the later trials ask for the same ones again.</summary>
     public Dictionary<(long, long, long, long, int, ulong), List<Route>> Legs { get; } = new();
     /// <summary>And those with the first of the ships that got the order together. rule: m7-space-battle §7.11</summary>
-    public Dictionary<(long, long, long, long, long), Route?> WithFirst { get; } = new();
+    public Dictionary<(long, long, long, long, long), List<Route>> WithFirst { get; } = new();
     /// <summary>With the first of them it found no good way: it looks for its own. rule: m7-space-battle §7.11</summary>
     public bool OwnSide { get; set; }
     /// <summary>There is a way with the first of them.</summary>
