@@ -9,7 +9,7 @@ namespace Praedra.Core.Tests.SpaceBattle;
 /// <summary>Ships that are longer than the clear space of 1,000 m: Edict 2,964 m, Barricade 1,607 m, Ark 1,424 m. rule: m7-space-battle §6.1</summary>
 public class SpaceLongShipTests
 {
-    private static readonly SpaceData Data = SpaceSpecials.With();
+    private static readonly SpaceData Data = SpaceSpecials.With(p => p with { ColdShieldPercent = 100 }); // shields are full from the start: these tests measure room, not who wins
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
     /// <summary>Friends pass over and under one another, and where both lie their hulls lie side by side; enemies always keep the clear space.</summary>
     private static bool Apart(SpaceShip a, SpaceShip b) => Away(a.Motion, b.Motion) >= Room(a, b) - 1 && !(a.Side == b.Side && a.CurrentOrder is { Points.IsDefaultOrEmpty: false } && Lies(a) && Lies(b) && Air(a, b) < 0);
