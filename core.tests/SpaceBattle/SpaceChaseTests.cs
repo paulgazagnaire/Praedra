@@ -235,7 +235,7 @@ public class SpaceChaseTests
     [Fact]
     public void OverBeforeItBegins()
     {
-        var b = Fought(SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Bond"), SpaceFleet.Of("Rake", "Rake", "Wasp"), 1, 3, Real), Real, 3), new SimpleEnemy(0), new SimpleEnemy(1));
+        var b = Fought(SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Bond"), SpaceFleet.Of("Rake", "Rake", "Wasp"), 1, 1, Real), Real, 1), new SimpleEnemy(0), new SimpleEnemy(1));
         Assert.Equal((1, ShipFate.GotAway), (b.Result!.Winner, b.Ships[0].Fate));
         static ISpaceCommander Head(int side) => new SimpleEnemy(side);
         var c = SpaceChase.Start(b, 1, SpaceGround.Load(Design, "night"), 1);
@@ -246,7 +246,7 @@ public class SpaceChaseTests
         Assert.Equal(quick.StateHash(), c.Quick(Head)!.StateHash());
         Assert.Equal("Two battles, 1 of 1 enemy ship destroyed, none of yours lost", c.End(quick).Words());
         var never = SpaceData.Load(Data, SpaceParams.Load(Design) with { QuickChaseTicks = 0 });
-        var shown = Fought(SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Bond"), SpaceFleet.Of("Rake", "Rake", "Wasp"), 1, 3, never), never, 3), new SimpleEnemy(0), new SimpleEnemy(1));
+        var shown = Fought(SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Bond"), SpaceFleet.Of("Rake", "Rake", "Wasp"), 1, 1, never), never, 1), new SimpleEnemy(0), new SimpleEnemy(1));
         Assert.Null(SpaceChase.Start(shown, 1, SpaceGround.Load(Design, "night"), 1).Quick(Head));
         // raiders that ran from a Mandate and two Writs, some of them hardly hurt: at once only when the whole chase really is over in that time with nobody away
         int battles = 0;
