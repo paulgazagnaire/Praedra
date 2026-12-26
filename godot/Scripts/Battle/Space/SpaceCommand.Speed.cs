@@ -19,6 +19,6 @@ public partial class SpaceCommand
     void WriteSpeed()
     {
         if (_weighed is not { } view) return; RenderingServer.ViewportSetMeasureRenderTime(view, false); if (!Meter.Enough) return;
-        SpaceMeter.Keep(Meter.Line($"{DateTime.Now:yyyy-MM-dd HH-mm-ss}", SpaceRecords.Version, Setup + (Watching ? " watched" : ""), _s.Map.Title, _log.Ships.Length, GetWindow().Size, _s.Parts.Sharp, DisplayServer.ScreenGetRefreshRate(), RenderingServer.GetVideoAdapterName()), SpaceMeter.Path);
+        SpaceMeter.Keep(Meter.Line($"{DateTime.Now:yyyy-MM-dd HH-mm-ss}", SpaceRecords.Version, Setup + (Watching ? " watched" : ""), _s.Map.Title, _log.Ships.Length, GetWindow().Size, _s.Parts.Sharp, DisplayServer.ScreenGetRefreshRate(), _s.Paces, RenderingServer.GetVideoAdapterName()), SpaceMeter.Path);
     }
 }

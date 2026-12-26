@@ -71,16 +71,18 @@ public partial class SpaceCommand
 
     /// <summary>The class of our ship whose field lies over that enemy: the nearest one with its field up.</summary>
     string FieldOver(Rules.ShipView foe) => _view.Ships.Where(o => o.Side == Side && o.Field is { Power: > 0 }).OrderBy(o => Apart(o, foe)).Select(o => o.Class.Name).FirstOrDefault(); static float Apart(Rules.ShipView a, Rules.ShipView b) => Place(a.Motion).DistanceTo(Place(b.Motion));
+    /// <summary>The seconds until that tick, as the player counts them.</summary>
+    int Until(int tick) => Math.Max(1, (tick - _view.Tick + 9) / 10);
     Going? Goes(int ship)
     {
         if (_view.Ship(ship) is not { } s) return null; if (s.Side == Side) { if (!Retreats(ship)) return Reached(s); } else if (!s.Leaving) return null;
-        if (KeptHere(s)) return new Going(float.NaN, false, true, Held: s.Side == Side ? "Held, cannot jump" : s.HeldBy is int by ? $"Held by your {_log.Ships[by].Class}" : FieldOver(s) is { } over ? $"Pinned by your {over}" : "Pinned: it cannot jump");
+        if (KeptHere(s)) return new Going(float.NaN, false, true, Held: s.Side == Side ? s.HeldBy == null && _view.FreeAt >= 0 ? $"Held, free in {Until(_view.FreeAt)} s" : "Held, cannot jump" : s.HeldBy == null && _view.LetsGoAt >= 0 ? $"Your field lets it go in {Until(_view.LetsGoAt)} s" : s.HeldBy is int by ? $"Held by your {_log.Ships[by].Class}" : FieldOver(s) is { } over ? $"Pinned by your {over}" : "Pinned: it cannot jump");
         int at = !_newest.ContainsKey(ship) ? s.LeavesAt : _held.TryGetValue(ship, out var w) ? w.LeavesAt : -1; if (at >= 0) { float left = Math.Max(0, at * SpaceLog.Tenth - _clock); return new Going(left, left <= CountsFor, true); }
         return new Going(s.Side == Side ? float.NaN : Measured(s), false, false);
     }
 
     /// <summary>What wants to leave cannot: a beam holds it, or a field that this side knows of. rule: m7-space-battle §21.1, §22.4</summary>
-    bool KeptHere(Rules.ShipView s) => s.HeldBy != null || s.JumpHeld != Rules.JumpHold.None || (s.Side == Side ? _view.Trapped != null : _view.Ships.Any(o => o.Side == Side && o.Field is { Power: >= 1000 } && !ShotOut(o)));
+    bool KeptHere(Rules.ShipView s) => s.HeldBy != null || s.JumpHeld != Rules.JumpHold.None || (s.Side == Side ? _view.Trapped != null : s.LeavesAt < 0 /* its count runs: nobody has caught it, §21.8 */ && _view.Ships.Any(o => o.Side == Side && o.Field is { Power: >= 1000 } && !ShotOut(o)));
 
     readonly Dictionary<int, (float At, float When)> _measured = new(); const int Ways = 36; const float Settles = 4, TurnCosts = 0.3f; // directions that are tried; seconds in which the measured moment follows what is seen; how much of the time of a turn is lost: most of it the ship gathers speed as well. Measured over 23 ships that left, 2026-12-24: 95 in 100 right to a fifth
     /// <summary>In how many seconds an enemy that leaves will have come to the edge and jumped, as a player with a ruler and a watch would find it: by the soonest way out from where it is, how it lies and how fast it flies.</summary>
