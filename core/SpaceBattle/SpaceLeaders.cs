@@ -5,8 +5,8 @@ using Praedra.Core.Data;
 
 namespace Praedra.Core.SpaceBattle;
 
-/// <summary>What has to happen to an Admiral before a word is heard from them; Before: nothing yet, the battle is only being made ready. rule: m7-space-battle §28.5</summary>
-public enum AdmiralMoment { Shield, Hull, Over, Retreat, Won, Before }
+/// <summary>What has to happen to an Admiral before a word is heard from them; Before: nothing yet, the battle is only being made ready; Hunts: the same, before a chase, by whoever goes after the other; Spared: the other side left, and nobody lost a ship. rule: m7-space-battle §28.5</summary>
+public enum AdmiralMoment { Shield, Hull, Over, Retreat, Won, Before, Hunts, Spared }
 
 /// <summary>Somebody who can be the Admiral of a fleet, with the name the player reads, and what they say. rule: m7-space-battle §28.5</summary>
 /// <param name="Leadership">The skill of their record in the campaign, before anybody has learned anything.</param>
@@ -19,7 +19,7 @@ public sealed record SpaceLeader(string Name, int Side, int Leadership)
 }
 
 /// <summary>
-/// Those who can be Admirals in the space battle, in the order of <c>data/design/space-admiral-lines.csv</c>: whoever has all six lines there and may be an Admiral in the campaign.
+/// Those who can be Admirals in the space battle, in the order of <c>data/design/space-admiral-lines.csv</c>: whoever has all eight lines there and may be an Admiral in the campaign.
 /// <c>data/design/space-fight-admirals.csv</c> says who leads the two fleets of each fight. rule: m7-space-battle §28.5
 /// </summary>
 public sealed class SpaceLeaders
@@ -42,6 +42,14 @@ public sealed class SpaceLeaders
 
     /// <summary>The fleet with this Admiral aboard. Without a name it has none. While <see cref="SpaceParams.FightAdmirals"/> is off nobody's guns hit any harder for it. rule: m7-space-battle §28.5</summary>
     public SpaceFleet Lead(SpaceFleet fleet, string name, SpaceParams p) => p.FightAdmirals ? fleet with { Leadership = this[name]?.Leadership ?? -1 } : fleet;
+
+    /// <summary>What the winner's Admiral speaks about on the card of this battle. Null: nobody lost a ship, and the enemy did not run either; then there is nothing to say. rule: m7-space-battle §28.5</summary>
+    public static AdmiralMoment? AtTheEnd(SpaceBattle ended)
+    {
+        if (ended.Result is not { Winner: >= 0 } r) return null;
+        if (ended.Ships.Any(s => s.Fate == ShipFate.Destroyed)) return AdmiralMoment.Won;
+        return r.Reason is SpaceEndReason.Left or SpaceEndReason.Helpless ? AdmiralMoment.Spared : null;
+    }
 
     /// <param name="dataDir">The folder that holds <c>classic</c> and <c>design</c>.</param>
     public static SpaceLeaders Load(string dataDir)

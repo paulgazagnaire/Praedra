@@ -18,6 +18,7 @@ public partial class GameScreen
     public event Action<CampaignFight, SpaceRecord, Action<CampaignOutcome, bool>> FightRequested;
 
     PanelContainer _battleCard; CampaignFight _battle; List<CampaignFight> _battlesLeft = new(); bool _ranBefore;
+    (int Count, int Battles) _wrecks; Texture2D _wreckSign; // the old ones that lie where this battle is fought
     (SpaceRecord Of, bool Ours)? _left; Task<CampaignOutcome> _admiral; string _admiralDoes = "", _before = "";
     /// <summary>The day waits for an answer.</summary>
     internal bool BattleOpen => _battle != null;
@@ -32,7 +33,7 @@ public partial class GameScreen
     {
         _battle = _battlesLeft.FirstOrDefault(); _admiral = null; _admiralDoes = "";
         ShowHover(null); HideLaneHover();
-        if (_battle != null) { _left = Battle.Space.SpaceRecords.Left(S.RecordOf(_battle), _battle.Data); FrameBattle(); BuildBattle(); return; }
+        if (_battle != null) { _left = Battle.Space.SpaceRecords.Left(S.RecordOf(_battle), _battle.Data); _wrecks = S.WrecksOf(_battle); FrameBattle(); BuildBattle(); return; }
         if (_battleCard != null) _battleCard.Visible = false;
         _playing = _ranBefore; RunDay(); Autosave(); /* whoever stops now does not get these battles a second time */ RefreshTop(); // the same day goes on, and may stop for what came of it
     }
@@ -73,6 +74,11 @@ public partial class GameScreen
         if (_left == null)
         {
             v.AddChild(ChaseText(Odds(stakes), Look.Text));
+            if (_wrecks.Count > 0)
+            {
+                var row = Ui.HBox(10); row.AddChild(new TextureRect { Texture = _wreckSign ??= Battle.Space.SpaceChart.Sign().Texture(), StretchMode = TextureRect.StretchModeEnum.KeepCentered, MouseFilter = MouseFilterEnum.Ignore });
+                row.AddChild(Look.Words(Battle.Space.SpaceChart.Lying(_wrecks.Count, _wrecks.Battles), 16, Look.Text)); v.AddChild(row);
+            }
             var (words, warns) = Led(force.Leadership[(int)Me], force.Leadership[(int)S.Enemy], _battle.Data.Params.AdmiralStep); if (words != "") v.AddChild(ChaseText(words, warns ? Ui.Warn : Look.Muted));
         }
         var buttons = Ui.HBox(8); bool busy = _admiral != null;
@@ -138,13 +144,24 @@ public partial class GameScreen
     {
         if (_battle is not { } fight || _admiral != null) return;
         var grade = S.Host.Battles.Params.SpaceGrade; int side = (int)Me; _admiralDoes = leaves ? "Your ships are leaving." : "Your Admiral fights.";
-        var left = _left is { Ours: true } l ? l.Of : null; _admiral = Task.Run(() => left == null ? fight.Outcome(fight.Fight(grade, leaves ? side : -1)) : fight.SeenBy(side) is var his /* as he began it: his ships are the first */ ? his.Outcome(his.Finish(left.Again(Battle.Space.SpaceRecords.Design, his.Data), grade)) : null); BuildBattle();
+        var left = _left is { Ours: true } l ? l.Of : null; string file = S.RecordOf(fight); _admiral = Task.Run(() =>
+        {
+            var his = fight.SeenBy(side); /* as he begins it himself: his ships are the first */ var b = left == null ? his.Fight(grade, leaves ? side : -1) : his.Finish(left.Again(Battle.Space.SpaceRecords.Design, his.Data), grade);
+            Battle.Space.SpaceRecords.Write(b, null, file); return his.Outcome(b);
+        });
+        BuildBattle();
     }
 
     void Answered(CampaignFight fight, CampaignOutcome outcome, bool seen)
     {
         _before = Came(fight, outcome); _battlesLeft.Remove(fight); S.Decided(fight, outcome, seen, _battlesLeft.Count > 0); if (_battlesLeft.Count > 0) Autosave(); _view.NamedSystem = -1; NextBattle();
     }
+
+    /// <summary>He wants to look at a battle that is over: the file of it, and where it was.</summary>
+    public event Action<SpaceRecord, string> WatchRequested;
+    /// <summary>The battle that a report tells about can be fought again before his eyes: its file is there and of this game.</summary>
+    bool CanWatch(Message m) => WatchRequested != null && m?.Watch != null && Battle.Space.SpaceRecords.Left(m.Watch, S.Host.Battles.SpaceRules) is { Ours: true };
+    void Watch(Message m) { if (CanWatch(m) && Battle.Space.SpaceRecords.Left(m.Watch, S.Host.Battles.SpaceRules) is { } r) WatchRequested(r.Of, m.System); }
 
     /// <summary>Every frame: the card stays beside its system, and the Admiral may be done.</summary>
     void TickBattle()

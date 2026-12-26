@@ -1,0 +1,58 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+// The check of a carrier whose squadrons cannot come out (order 132): --space-trial shut setup=burn-the-books, setup=thunderheads free=1 (everybody comes out)
+public partial class SpaceFilm
+{
+    const string ShutSays = "Its way out is shut. Turn it";
+    /// <summary>
+    /// All squadrons are sent out. A carrier that stands with something before its bow says so after 3 seconds in which none came out, the button keeps its mark, and one whose squadrons come out never says it.
+    /// Turned by hand to a free side it says so no more, and the mark goes with the last one that comes out.
+    /// </summary>
+    IEnumerable<int> ShutsIn()
+    {
+        while (!_c.Raised || _c.Opening) { if (_c.Raised) Hit(Key.Escape); foreach (int i in Wait(0.3f)) yield return i; } if (!_c.Paused) Hit(Key.Space); yield return 0;
+        _ctrl = true; Hit(Key.A); _ctrl = false; yield return 0; Check("all are chosen", _c.Chosen.Count == Mine().Count(), $"{_c.Chosen.Count}"); Hit(Key.L); yield return 0; yield return 0; Hit(Key.Space);
+        var last = new Dictionary<int, (int In, float At)>(); var carriers = Mine().Where(c => In(c) > 0).ToArray(); var said = new HashSet<int>(); foreach (int c in carriers) last[c] = (In(c), _c.Clock);
+        for (float until = _c.Clock + 14; _c.Clock < until;)
+        {
+            yield return 0; int all = carriers.Sum(In); foreach (int c in carriers)
+            {
+                if (In(c) != last[c].In) last[c] = (In(c), _c.Clock); float stands = In(c) == 0 ? 0 : _c.Clock - last[c].At; bool says = _c.RowSays(c) == ShutSays; if (says) said.Add(c); if (Math.Abs(stands - 3) < 0.25f) continue;
+                Check(stands > 3 ? "shut in for 3 seconds, the list says so" : "nobody else says it", says == stands > 3, $"{_c.Clock:0.0} s, {_c.Log.Ships[c].Class}: {In(c)} aboard for {stands:0.0} s, \"{_c.RowSays(c)}\"");
+            }
+            if (Math.Abs(_c.Clock * 10 % 5) < 1) Check(all > 0 ? "the button keeps its mark until they are out" : "and loses it then", _c.WingsWork >= 0 == all > 0, $"{all} aboard, {_c.WingsWork:0.00}");
+        }
+        GD.Print($"     {_c.Setup}: {string.Join(", ", carriers.Select(c => $"{_c.Log.Ships[c].Class} {In(c)} of {View.Fighters.Count(f => f.Carrier == c)} shut in"))}"); if (Opt("shots", "") != "") foreach (int i in Keep("shut")) yield return i;
+        bool free = F("free", 0) > 0; Check(free ? "nobody is shut in here" : "somebody is shut in here", said.Count > 0 != free, $"{said.Count}: choose another battle"); foreach (int own in said.Where(c => In(c) > 0).ToArray())
+        {
+            Hit(Key.Space); foreach (int i in Choose(own)) yield return i; foreach (int i in Go(() => _c.ButtonAt("Come home"), 0.2f)) yield return i; foreach (int i in Wait(0.4f)) yield return i; if (!View.Fighters.Any(f => f.Carrier == own && f.State != Rules.FighterState.Aboard)) Check("the button says why", _c.Helps.Contains("shut"), _c.Helps);
+            // to the freest side there is, as far as its squadrons need
+            var m = View.Ship(own).Motion; var at = SpaceLog.Place(m.Xmm, m.Ymm); var way = Enumerable.Range(0, 24).Select(k => new Vector3(Mathf.Sin(k * Mathf.Tau / 24), 0, Mathf.Cos(k * Mathf.Tau / 24))).MaxBy(d => Room(at, d, own)); Over(at, 9000, 0); yield return 0; yield return 0; var goal = _c.Scene.Cam.UnprojectPosition(at + way * 1800);
+            foreach (int i in Go(() => goal, 0.2f)) yield return i; Hit(Key.T); yield return 0; foreach (int i in Click(MouseButton.Left)) yield return i; yield return 0; yield return 0; Check("told to turn it says so no more", _c.RowSays(own) != ShutSays, _c.RowSays(own)); Hit(Key.Space); bool nags = false; float t0 = _c.Clock;
+            while (_c.Clock - t0 < 90 && In(own) > 0) { yield return 0; nags |= View.Ship(own)?.Plan != null && _c.RowSays(own) == ShutSays; } Check("nor while it turns", !nags, ""); Check("then all of them come out", In(own) == 0, $"{In(own)} aboard after {_c.Clock - t0:0} s, \"{_c.RowSays(own)}\""); foreach (int i in Wait(0.5f)) yield return i;
+            Check("the mark is gone", _c.WingsWork < 0 && _c.RowSays(own) != ShutSays, $"{_c.WingsWork:0.00}, \"{_c.RowSays(own)}\""); GD.Print($"     {_c.Log.Ships[own].Class}: all out {_c.Clock - t0:0} s after the click"); if (Opt("shots", "") != "") foreach (int i in Keep($"out-{own}")) yield return i;
+        }
+        int In(int c) => View.Fighters.Count(f => f.Carrier == c && f.State == Rules.FighterState.Aboard);
+        float Room(Vector3 at, Vector3 d, int own) => View.Scene.Rocks.SelectMany(r => r.Circles).Select(c => (P: SpaceLog.Place(c.X, c.Y) with { Y = 0 }, R: c.R / 1000f)).Concat(View.Ships.Where(s => s.Id != own).Select(s => (P: SpaceLog.Place(s.Motion.Xmm, s.Motion.Ymm) with { Y = 0 }, R: s.Class.LengthMm / 2000f))).Min(o => { float along = Mathf.Clamp((o.P - at).Dot(d), 0, 6000); return (at + d * along).DistanceTo(o.P) - o.R; });
+    }
+
+    // --space-trial kept
+    /// <summary>All that is left of the enemy can hurt nobody, and the player's own field lets none of it go: the line under the clock says so, as long as both are true and never else (QA-216).</summary>
+    IEnumerable<int> Kepts()
+    {
+        foreach (var (theirs, armed) in new[] { ("Mule,Mule", false), ("Barge", false), ("Mule,Rake", true) })
+        {
+            RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "kept", Opens = false, StopsAtContact = false, ByHand = Dt, Against = new Nobody(), Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = "storm", Fleets = [Rules.SpaceFleet.Of("Subpoena", "Warrant"), Rules.SpaceFleet.Of(theirs.Split(','))] } }); MoveChild(_c, 0);
+            while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(5)) yield return i; Check("no field, no line", _c.KeepsWho == "", _c.KeepsWho);
+            int own = _c.Log.Ships.First(s => s.Class == "Subpoena").Id, n = theirs.Split(',').Length; foreach (int i in Choose(own)) yield return i; Hit(Key.F); int wrong = 0, said = 0; float t0 = _c.Clock; while (_c.Clock - t0 < 60 && said < 20) { yield return 0; bool holds = View.Ship(own).Field is { Holds: true }; if (_c.KeepsWho != "") said++; if (_c.KeepsWho != "" && !holds) wrong++; }
+            string must = armed ? "" : $"Your Subpoena's field keeps the last {(n == 1 ? "one here\nFind it" : "two here\nFind them")}, or switch the field off"; Check("never before it holds", wrong == 0, $"{wrong} pictures"); Check(armed ? "one that can still shoot is no such rest" : "their harmless rest is kept: it says so", _c.KeepsWho == must, $"{theirs}, {_c.Clock - t0:0} s: \"{_c.KeepsWho}\""); if (Opt("shots", "") != "") foreach (int i in Keep($"kept-{theirs}")) yield return i;
+            Hit(Key.F); foreach (int i in Wait(1)) yield return i; Check("switched off it is gone", _c.KeepsWho == "", _c.KeepsWho); GD.Print($"     {theirs}: said {_c.Clock - t0:0} s after the key, \"{must}\"");
+        }
+    }
+}

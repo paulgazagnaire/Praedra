@@ -20,7 +20,7 @@ public partial class SpaceCommand
     /// <summary>In every picture: whether it leads, and what it does then. dt: seconds of the watcher, however fast the battle runs.</summary>
     void Direct(float dt)
     {
-        if (Watching && !_begun && !Opening && !Over && _page == null && _host.Paused) TogglePause(); // nobody has ships to place: it begins by itself
+        if (Watching && !_begun && !Opening && !Over && _page == null && _host.Paused) TogglePause(); if (Filmed != null && _host.Paused) return; // nobody has ships to place: it begins by itself. Stopped by a hand the film stands as it is
         bool may = Watching && !Over && !Opening && _page == null && !_host.Paused && _card == null && _real - _handAt >= _screen.WatcherRestsMs / 1000f; if (Over && _films) { _films = false; Shown(); return; } /* the last ship is shown by the end of the battle itself */ if (!may) { if (_films) Hands(); return; }
         if (_films && _now1.What != "breaks" && Broke(_now1.Ship)) { _now1 = _now1 with { What = "breaks" }; _sceneAt = _real; } // the one it shows breaks: it stays for that
         _gone1 = _films && !ToSee(_now1.Ship) ? _gone1 + dt : 0; float age = _real - _sceneAt; bool begins = !_films, none = _gone1 > LooksOn, big = _films && age >= LeavesAll && _now1.What != "breaks" && _log.Deaths.Any(d => d.At <= _clock && d.At > _clock - 2 && Great(d.Ship)); if (begins || big || none || age >= _screen.ShotLeastMs / 1000f)

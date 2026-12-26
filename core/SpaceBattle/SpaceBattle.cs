@@ -843,14 +843,13 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>
-    /// To a better place than the one its way leads to. A few metres are not worth a stop half way: the new way may be no more than five seconds later, and as much as the way it lies beside its
-    /// ordered place takes twice at full speed: else a ship sent to where an enemy stood stays beside that place when the enemy has long gone. rule: m7-space-battle §7.5
+    /// To a better place than the one its way leads to. A few metres are not worth a stop half way: the new way of a ship under way may be no more than five seconds later. One that still lies there,
+    /// or has hardly begun, has nothing to stop. rule: m7-space-battle §7.5
     /// </summary>
     private void LookForPlace(SpaceShip s)
     {
         s.Search = _planner.Begin(Request(s, s.Order!), PlanReason.Blocked, onlyClear: true);
-        var want = s.Order!.Points[^1];
-        s.Search.NotAfter = s.Plan!.Arrive + SoonerTicks + 2 * SpaceMath.Length(s.Plan.GoalX - want.X, s.Plan.GoalY - want.Y) * 1000 / s.Class.TopSpeed;
+        if (s.M.Speed * 10 >= s.Class.TopSpeed) s.Search.NotAfter = s.Plan!.Arrive + SoonerTicks;
     }
 
     /// <summary>A new plan, taken only when it leads clear of everybody.</summary>

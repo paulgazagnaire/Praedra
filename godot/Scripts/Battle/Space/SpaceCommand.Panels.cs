@@ -28,11 +28,11 @@ public partial class SpaceCommand
     /// <summary>In every picture: what stands on each of them now.</summary>
     void Lists()
     {
-        float points = GetWindow().Size.X / Math.Max(1, Wide.X), dt = _step; bool there = !Over && _page == null && !Opening && !_films; _side = null; if (there && _overPanel && _ship.At(Pointer) is { Name: "side" } side) _side = (Rules.GunArc)side.Of;
+        float points = GetWindow().Size.X / Math.Max(1, Wide.X), dt = _step; bool there = !Over && _page == null && !Opening && !_films && Filmed == null; _side = null; if (there && _overPanel && _ship.At(Pointer) is { Name: "side" } side) _side = (Rules.GunArc)side.Of;
         _rowOver = there && _overPanel && _fleet.At(Pointer) is { Name: "ship" } row ? row.Of : -1; _onTop = there && (_balance.At(Pointer) is { Name: "clock" or "help" or "follow" } || _wire.At(Pointer) is { Name: "fire" });
         ShowFace(dt, points); Stars();
-        _fleet.Tell(there, dt, points, WriteFleet); _balance.Tell(_page == null && !Opening && !_films && _card is not { Visible: true }, dt, points, WriteBalance); _ship.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteShip); _orderBar.Tell(there && (Watching || _chosen.Any(i => _view.Ship(i) != null)), dt, points, WriteBar);
-        LayNews(); _wire.Tell(_news.Count > 0 && _page == null && !Opening && (!_films || _clock < NewsStays), dt, points, WriteNews); var foe = there ? FoeShown() : -1; if (foe >= 0) _foeShown = foe; _foe.Tell(foe >= 0, dt, points, WriteFoe); var tag = there ? AtPointer() : null; _tagSays = tag is var (verb, rest, _) ? $"{verb} {rest}".Trim() : ""; _tag.Tell(tag != null && Speaks(tag.Value), _tag.On ? dt : 1, points, p => WriteTag(p, tag.Value)); _ringPane.Tell(MenuUp, 1, points, WriteMenu); ShineThrough(); _shade.Lay(points);
+        _fleet.Tell(there, dt, points, WriteFleet); _balance.Tell(_page == null && !Opening && !_films && Filmed == null && _card is not { Visible: true }, dt, points, WriteBalance); _ship.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteShip); _orderBar.Tell(there && (Watching || _chosen.Any(i => _view.Ship(i) != null)), dt, points, WriteBar);
+        LayNews(); _wire.Tell(Filmed == null && _news.Count > 0 && _page == null && !Opening && (!_films || _clock < NewsStays), dt, points, WriteNews); var foe = there ? FoeShown() : -1; if (foe >= 0) _foeShown = foe; _foe.Tell(foe >= 0, dt, points, WriteFoe); var tag = there ? AtPointer() : null; _tagSays = tag is var (verb, rest, _) ? $"{verb} {rest}".Trim() : ""; _tag.Tell(tag != null && Speaks(tag.Value), _tag.On ? dt : 1, points, p => WriteTag(p, tag.Value)); _ringPane.Tell(MenuUp, 1, points, WriteMenu); ShineThrough(); _shade.Lay(points);
     }
 
     /// <summary>A button of the mouse on one of them.</summary>
@@ -98,7 +98,7 @@ public partial class SpaceCommand
     /// <summary>What a ship is doing, in one line.</summary>
     string Doing(Rules.ShipView s)
     {
-        if ((s.State & 4) != 0) return "Engines shot out"; if (s.HeldBy is int holder) return $"Held by the {_log.Ships[holder].Class}: break its shield"; var o = OrderOf(s.Id); var plan = PlanOf(s.Id); if ((s.WaitsFor ?? s.MakesWayFor) is int by && !_newest.ContainsKey(s.Id)) { if (_waits.TryAdd(s.Id, _clock) || _clock - _waits[s.Id] < WaitsLong) { } else return s.WaitsFor == null ? "Making way for the " + _log.Ships[by].Class : by < 0 ? "Held up by a rock" : o is { Turn: > 0, Leader: >= 0 } mine && _view.Ship(by)?.Order?.Leader == mine.Leader ? $"Lets the {_log.Ships[by].Class} go first" : "Held up by the " + _log.Ships[by].Class; } else _waits.Remove(s.Id); if (o?.Kind == Rules.SpaceOrderKind.Retreat) return Goes(s.Id) is not { } going || float.IsNaN(going.Seconds) ? "Leaving" : going.Counts ? going.Words : $"Leaving, {Mathf.CeilToInt(going.Seconds)} s"; string left = plan == null ? "" : $", {Math.Max(0, (plan.Arrive - _view.Tick) / 10)} s"; if (s.WayAhead.Length > 0) left = "";
+        if ((s.State & 4) != 0) return "Engines shot out"; if (s.HeldBy is int holder) return $"Held by the {_log.Ships[holder].Class}: break its shield"; var o = OrderOf(s.Id); var plan = PlanOf(s.Id); if (plan == null && !_newest.ContainsKey(s.Id) && ShutIn(s.Id)) return "Its way out is shut. Turn it"; /* one that turns or goes somewhere already has its answer */ if ((s.WaitsFor ?? s.MakesWayFor) is int by && !_newest.ContainsKey(s.Id)) { if (_waits.TryAdd(s.Id, _clock) || _clock - _waits[s.Id] < WaitsLong) { } else return s.WaitsFor == null ? "Making way for the " + _log.Ships[by].Class : by < 0 ? "Held up by a rock" : o is { Turn: > 0, Leader: >= 0 } mine && _view.Ship(by)?.Order?.Leader == mine.Leader ? $"Lets the {_log.Ships[by].Class} go first" : "Held up by the " + _log.Ships[by].Class; } else _waits.Remove(s.Id); if (o?.Kind == Rules.SpaceOrderKind.Retreat) return Goes(s.Id) is not { } going || float.IsNaN(going.Seconds) ? "Leaving" : going.Counts ? going.Words : $"Leaving, {Mathf.CeilToInt(going.Seconds)} s"; string left = plan == null ? "" : $", {Math.Max(0, (plan.Arrive - _view.Tick) / 10)} s"; if (s.WayAhead.Length > 0) left = "";
         if (o is { Kind: Rules.SpaceOrderKind.Move, Contact: > 0 }) return "Going to look what it is" + left;
         return o?.Kind switch
         {
@@ -123,7 +123,7 @@ public partial class SpaceCommand
         DrawEdge(on);
         void Words(Vector2 at, string text, Color ink, bool middle)
         {
-            var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float wide = f.GetStringSize(text, HorizontalAlignment.Left, -1, size).X; if (middle) at.X -= wide / 2; at = at.Round(); on.DrawRect(new Rect2(at.X - 5, at.Y - 14, wide + 10, 19), new Color(Look.Bg, 0.74f * ink.A)); /* every word on the picture lies on a dark plate */ on.DrawStringOutline(f, at, text, HorizontalAlignment.Left, -1, size, Mathf.RoundToInt(8 * Tall), new Color(0, 0.01f, 0.02f, 0.9f)); on.DrawString(f, at, text, HorizontalAlignment.Left, -1, size, ink);
+            var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float wide = SpacePane.Wide(text, size); if (middle) at.X -= wide / 2; at = at.Round(); on.DrawRect(new Rect2(at.X - 5, at.Y - 14, wide + 10, 19), new Color(Look.Bg, 0.74f * ink.A)); /* every word on the picture lies on a dark plate */ on.DrawStringOutline(f, at, text, HorizontalAlignment.Left, -1, size, Mathf.RoundToInt(8 * Tall), new Color(0, 0.01f, 0.02f, 0.9f)); on.DrawString(f, at, text, HorizontalAlignment.Left, -1, size, ink);
         }
     }
 }
