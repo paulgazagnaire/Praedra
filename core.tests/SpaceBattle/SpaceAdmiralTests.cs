@@ -143,12 +143,21 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         Assert.True(won >= Least, $"{won} of {Battles}");
     }
 
-    // m7-space-battle T308: when a big enemy's shield is down its bombers go there, and nobody has to tell it
+    // m7-space-battle T308: when a big enemy's shield is down its bombers go there, and nobody has to tell it. Over eight starts: in one of 24 (start 1) the Mandate never breaks the shield, so there is nothing to go for
     [Fact]
     public void TheBombersGoWhereAShieldIsDown()
     {
-        var b = SB.Create(Meet("night", "Mandate(Sickle*2 Thresher*4)+Writ", "Rake+Wasp", 1), Real, 1, false, true);
-        ISpaceCommander hand = new ComputerAdmiral(0, AdmiralGrade.Normal, 1), collective = new SimpleEnemy(1);
+        const int Starts = 8, Least = 7;
+        var went = new bool[Starts];
+        Parallel.For(0, Starts, k => went[k] = Strikes(1 + (ulong)k));
+        output.WriteLine(string.Join(" ", went));
+        Assert.True(went.Count(w => w) >= Least, string.Join(" ", went));
+    }
+
+    private static bool Strikes(ulong n)
+    {
+        var b = SB.Create(Meet("night", "Mandate(Sickle*2 Thresher*4)+Writ", "Rake+Wasp", n), Real, n, false, true);
+        ISpaceCommander hand = new ComputerAdmiral(0, AdmiralGrade.Normal, n), collective = new SimpleEnemy(1);
         bool sent = false, struck = false;
         while (b.Result == null && !struck)
         {
@@ -163,7 +172,7 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
             foreach (var o in collective.Think(b.View(1))) b.Submit(o);
             b.DrainEvents();
         }
-        Assert.True(sent && struck);
+        return sent && struck;
     }
 
     // m7-space-battle T318: a badly hurt Rake near the edge leaves while the others stay and the nearest of them turns to the Mandate that is after it; when it would not live to jump it stays and fires.

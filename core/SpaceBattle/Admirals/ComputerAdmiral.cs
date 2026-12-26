@@ -17,6 +17,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     private const long ContactSpareMm = 600_000;  // the fight begins when an enemy is this near to the reach of either
     private const int LostTicks = 150;            // nobody in sight for so long: the fight is over for now, it searches
     private const int DryTicks = 600;             // it has hurt nobody for so long: no more flying about, everybody attacks. rule: m7-space-battle §30.6
+    private const int DanceTicks = 2400;          // nor when they have fought for so long: else two wrecks fly round each other until the time is over. DEFAULT
     private const int NeverHurtTicks = 1200;      // when it has never hurt anybody the time counts from so long after the fight began. DEFAULT
     private const int EnoughTicks = 1200, WeakPercent = 80; // nor for so long, and it has less left than this against them: it goes home
 
@@ -84,9 +85,9 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (_p.Seen.Count > 0) _seenAt = v.Tick;
         Hurts();
         if (!_planned) { _planned = true; ChoosePlan(); }
-        if (_stage != Stage.Fight && Contact()) { _stage = Stage.Fight; Loud(); }
+        if (_stage != Stage.Fight && Contact()) { _stage = Stage.Fight; if (_foughtAt < 0) _foughtAt = v.Tick; Loud(); }
         else if (_stage == Stage.Approach && Plan != AdmiralPlan.Press && (Prey || Goal == null && Strong() && _p.Seen.Exists(f => !f.Class.Small))) Change(AdmiralPlan.Press); // one scout in sight makes nobody the stronger one
-        else if (_stage == Stage.Fight && v.Tick - _seenAt > LostTicks) { _stage = Stage.Search; _quietSince = v.Tick; }
+        else if (_stage == Stage.Fight && v.Tick - _seenAt > LostTicks) { _stage = Stage.Search; _quietSince = v.Tick; _sentTo.Clear(); _square.Clear(); } // where it was sent before the fight counts no more: else a ship that the fight has sent elsewhere stands there for the rest of the battle (T453)
         if (Plan == AdmiralPlan.Raid) return;
         Seek();
         if (_stage == Stage.Approach) Approach();
@@ -101,7 +102,9 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         Listen();
     }
 
-    private bool Dry => _hurtAt >= 0 && _p.Tick - _hurtAt > DryTicks;
+    private int _foughtAt = -1;                   // when the first shots were near
+    /// <summary>Nobody is sent to a place any more, everybody attacks. rule: m7-space-battle §30.6</summary>
+    private bool Dry => _hurtAt >= 0 && _p.Tick - _hurtAt > DryTicks || _foughtAt >= 0 && _p.Tick - _foughtAt > DanceTicks;
 
     /// <summary>Whether its ships still get anything done, and when it is time to go home. rule: m7-space-battle §30.6</summary>
     private void Hurts()
@@ -126,6 +129,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     private bool Contact()
     {
         if (Prey && _p.Seen.Count > 0) return true;
+        if (Goal == null && Strong() && _p.Seen.Exists(f => !f.Class.Small)) return true; // the stronger side waits for nothing: straight in, together. rule: m7-space-battle §30.4 (board order 130)
         bool onlySmall = _p.Seen.All(f => f.Class.Small);
         foreach (var f in _p.Seen)
         {
