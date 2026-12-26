@@ -359,12 +359,12 @@ public partial class SpaceScene
             var on = here * p[many]; float beside = Math.Max(Math.Abs(on.X) / (k.Size.X * 0.5f + Half(then) * 0.6f), Math.Abs(on.Z) / (k.Length * 0.5f)); // it never lies over the ship itself, wherever that has turned since
             float a = then <= from ? 0 : left * Soft(0, 1.2f, now - then) * Soft(0.85f, 1.25f, beside) * (0.85f + 0.15f * Bad(then)) * Math.Max(0, 1 - gone / reach) * Math.Max(0, 1 - (t - then) / lasts) * Math.Min(1, _war.Shown(i, Math.Min(then, end)) + s.Least); thick[many++] = a; if (then <= from || gone > reach || t - then > lasts) break;
         }
-        // soft clouds one over the other, all cut out of the same smoke that lies still on the field: a band would show its folds wherever a slow ship turns or doubles back
+        // soft clouds one over the other, each with its own pattern: a band would show its folds wherever a slow ship turns or doubles back
         for (int n = 1; n < many; n++)
         {
             if (thick[n] < 0.01f || when[n] <= from) continue; float r = Half(when[n]), gap = 0.5f * (p[n].DistanceTo(p[n - 1]) + p[Math.Min(n + 1, many - 1)].DistanceTo(p[n])) + 1, close = r / gap; int nth = (int)MathF.Round(when[n] / Every);
             float k1 = Soft(2.4f, 1.6f, close), k2 = Soft(4.8f, 3.2f, close), k3 = Soft(9.6f, 6.4f, close), stays = nth % 2 != 0 ? k1 : nth % 4 != 0 ? k2 : nth % 8 != 0 ? k3 : 1; if (stays < 0.01f) continue; gap /= 0.5f * k1 + 0.25f * k2 + 0.125f * k3 + 0.125f; // where they lie close, every second one goes, softly
-            var d = p[Math.Min(n + 2, many - 1)] - p[Math.Max(n - 2, 0)]; Fx.Smoke(p[n], (d.Length() > 1 ? d.Normalized() : Vector3.Right) * Math.Max(r, 1.2f * gap), r, tint * Dark(when[n]), stays * (1 - MathF.Pow(1 - 0.93f * Math.Min(1, thick[n]), Math.Min(1, gap / r))), H(i, 40), 0.20f / (len * 0.12f * far));
+            var d = p[Math.Min(n + 2, many - 1)] - p[Math.Max(n - 2, 0)]; Fx.Smoke(p[n], (d.Length() > 1 ? d.Normalized() : Vector3.Right) * Math.Max(r, 1.2f * gap), r, tint * Dark(when[n]), stays * (1 - MathF.Pow(1 - 0.93f * Math.Min(1, thick[n]), Math.Min(1, gap / r))), H(i, nth), 0.20f / (len * 0.12f * far));
         }
         for (int n = (int)MathF.Floor(now / 0.4f); n * 0.4f > Math.Max(t - 14, _war.Worse[i]); n--) // sparks in it
         {

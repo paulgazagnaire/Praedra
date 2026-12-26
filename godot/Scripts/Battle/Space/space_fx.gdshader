@@ -13,7 +13,7 @@ varying vec2 v_q;
 varying flat vec4 v_c;
 varying flat vec4 v_d;
 varying float v_run; // of a trail of smoke: how much this side of it looks to the sun
-varying vec2 v_smoke; // and where on the field
+varying vec2 v_smoke; // and where in its cloud, in metres: not where on the field, or a flat view would comb the smoke into upright stripes
 
 void vertex() {
 	v_q = VERTEX.xy; // -1 to 1
@@ -28,7 +28,7 @@ void vertex() {
 		at = a + along * v_q.x + w * v_q.y;
 		v_c.rgb *= sun_colour * (max(dot(n, sun_dir), 0.0) * 3.2 + 5.0 * pow(max(dot(n, normalize(sun_dir + to_eye)), 0.0), 40.0)) + 0.35; // it flashes when it turns into the sun
 	} else if (v_d.x > 6.5) {
-		vec3 s = normalize(cross(along, eye - a)); at = a + along * v_q.x + s * v_q.y * w.x; v_run = dot(s, sun_dir) * v_q.y; v_smoke = at.xz * v_d.w;
+		vec3 s = normalize(cross(along, eye - a)); at = a + along * v_q.x + s * v_q.y * w.x; v_run = dot(s, sun_dir) * v_q.y; v_smoke = v_q * vec2(length(along), w.x) * v_d.w;
 	} else {
 		vec3 mid = a + along * 0.5, s = normalize(cross(along, eye - mid));
 		float t = v_q.x * 0.5 + 0.5, half_w = mix(w.x, w.y, t);
@@ -59,7 +59,7 @@ void fragment() {
 		float w = abs(q.y - wob * 2.0) * (1.6 + 2.6 * t), n = 0.65 + 0.7 * cloudy(vec2(t * 2.2, v_d.y * 0.9 + 0.3));
 		o = v_c.rgb * exp(-w * w * 9.0) * pow(t, 1.5) * n * v_c.a;
 	} else if (k > 6.5) {
-		float n = cloudy(v_smoke * 0.9 + v_d.y * 5.0), n2 = cloudy(v_smoke * 2.3 + v_d.y * 2.0), r = length(q); // its clouds lie still in space, whatever the ship does
+		float n = cloudy(v_smoke * 0.9 + v_d.y * vec2(5.0, 3.7)), n2 = cloudy(v_smoke * 2.3 + v_d.y * vec2(2.0, 8.3)), r = length(q);
 		float body = smoothstep(0.95, 0.10, r + (n - 0.5) * 0.9 + (n2 - 0.5) * 0.4) * smoothstep(1.0, 0.75, r);
 		a = clamp(body * v_c.a * (0.7 + 1.2 * n2), 0.0, 1.0); o = v_c.rgb * mix(0.30, 1.45, smoothstep(-0.75, 0.75, v_run + (n2 - 0.5) * 1.3 + (n - 0.5) * 0.8)) * a; // dark on the side away from the sun and pale on the other: so it has a body
 	} else if (k > 5.5) {
