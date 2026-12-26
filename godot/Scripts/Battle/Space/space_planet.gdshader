@@ -36,6 +36,9 @@ vec2 lamps_at(vec2 u) {
 uniform vec3 day_from = vec3(-0.6, 0.3, -0.7); // its own day (SpacePlanet.Day), or the place's sun
 #define sun_dir day_from
 #endif
+#ifdef SHONE
+uniform vec3 shone; uniform vec3 shone_from; // light a wide bright thing beside it throws onto its night side (SpacePlanet.Shone), and from where
+#endif
 #ifdef HOME
 uniform float drowned = 0.0; uniform sampler2D wisps : repeat_enable, filter_linear_mipmap; // how much of the place's own cloud drifts in front of it: there one sees that cloud and not the planet
 #endif
@@ -133,6 +136,11 @@ void fragment() {
 	c += air * light * seen * (0.05 * rim + 0.50 * pow(rim, 5.0)) ;
 #endif
 	c += vec3(0.0016, 0.0019, 0.0022) * (0.5 + g.g); // its night is dark, but it is there
+#ifdef SHONE
+	float night = smoothstep(0.12, -0.10, nl), towards = 0.5 + 0.5 * dot(n, shone_from);
+	c += shone * night * (0.35 + 1.3 * g.rgb * g.rgb) * towards * towards * towards; // round: brightest where it faces that light
+	c += shone * night * (0.35 * pow(rim, 3.0) + 2.6 * pow(rim, 14.0)) * (0.35 + 0.65 * towards); // its air: a thin line all along the edge
+#endif
 #ifdef LAVA
 	c += shines;
 #endif
@@ -149,8 +157,14 @@ void fragment() {
 #ifdef AIR
 	{ // the thin line of air, on the day side only
 		float up = max(off - 1.0, 0.0) / (0.011 * air_wide); vec3 e = near / max(off, 1e-4);
-		float there = smoothstep(-0.25, 0.45, dot(e, sun_dir)), glow = exp(-up * 1.5) * there * (1.0 - disc) * step(up, 6.0);
-		c = mix(c, air * light * 0.85 * there, 1.0 - disc); a = max(a, glow * 0.85);
+		float there = smoothstep(-0.25, 0.45, dot(e, sun_dir)), lit = there;
+#ifdef SHONE
+		vec3 cold = shone * 2.2 * (0.35 + 0.65 * (0.5 + 0.5 * dot(e, shone_from))) * (1.0 - there); lit = max(there, 0.6);
+#else
+		const vec3 cold = vec3(0.0);
+#endif
+		float glow = exp(-up * 1.5) * lit * (1.0 - disc) * step(up, 6.0);
+		c = mix(c, air * light * 0.85 * there + cold, 1.0 - disc); a = max(a, glow * 0.85);
 	}
 #endif
 #ifdef RING

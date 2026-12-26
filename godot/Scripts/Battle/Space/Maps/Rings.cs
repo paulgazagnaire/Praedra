@@ -16,31 +16,34 @@ public sealed class Rings : SpaceMap
     public override GasLook Gas => null;
 
     // the giant, in kilometres: where it stands, how large it is; the ring lies in one plane with its middle
-    static readonly float Side = Mathf.DegToRad(-9), Down = Mathf.DegToRad(27); const float Far = 92, Wide = 31.5f;
+    static readonly float Side = Mathf.DegToRad(-9), Down = Mathf.DegToRad(27); const float Far = 92, Wide = 31.5f, Dark = 25; // and how wide its shadow still is where it meets the ring: the sun is no point, so it narrows
     static readonly Vector3 To = new(Mathf.Sin(Side) * Mathf.Cos(Down), -Mathf.Sin(Down), -Mathf.Cos(Side) * Mathf.Cos(Down)), Along = new(Mathf.Cos(Side), 0, Mathf.Sin(Side));
     static readonly Vector3 Moon = new(5750, -60, -650); const float MoonSize = 1250;
 
-    /// <summary>The way the giant's shadow falls: towards the field and down through the ring, so that it ends there in a round tip, just before the river. Whoever comes from the north comes out of the Deep in the giant's night.</summary>
-    static readonly Vector3 Falls = Shadow(6, 89.8f);
+    /// <summary>The way the giant's shadow falls over the ring, and how it lies there: a round tongue, so many kilometres long from the giant's middle, that ends just before the river. Whoever comes from the north comes out of the Deep in the giant's night.</summary>
+    static readonly Vector3 Falls = -To * MathF.Cos(Aside) + Along * MathF.Sin(Aside), Beside = Along * MathF.Cos(Aside) + To * MathF.Sin(Aside); const float Aside = 0.075f, Tongue = 89.4f, Soft = 1.2f;
     /// <summary>A ship goes dark where the ring behind it is dark for the player: the ring sinks away to the north, so he sees farther ring past a ship than lies under it. A little sun is left, or one would lose the ship.</summary>
     public override Func<Vector3, float> Night(Basis sky)
     {
-        var back = sky.Transposed(); var out1 = new Vector3(-Along.Z, 0, Along.X); if (out1.Z > 0) out1 = -out1; const float Past = 1.86f;
-        return p => { p = back * p / 1000; var q = -To * (Far - Past * p.Dot(out1)) + Along * p.Dot(Along); float beside = (q - Falls * q.Dot(Falls)).Length() - Wide; return Mathf.Lerp(0.07f, 1, Mathf.SmoothStep(-0.6f, 0.5f, beside)); };
+        var back = sky.Transposed(); var north = new Vector3(-Along.Z, 0, Along.X); if (north.Z > 0) north = -north; const float Past = 1.86f;
+        return p =>
+        {
+            p = back * p / 1000; var q = -To * (Far - Past * p.Dot(north)) + Along * p.Dot(Along); var at = new Vector2(q.Dot(Beside) / Dark, q.Dot(Falls) / Tongue); float far = at.Length();
+            float over = (far - 1) * far / new Vector2(at.X / Dark, at.Y / Tongue).Length(); return Mathf.Lerp(0.14f, 1, Mathf.SmoothStep(-Soft, Soft, over)); // kilometres past the edge of the tongue
+        };
     }
     /// <summary>A direction as the player sees it at 0 degrees: to the right, up the picture, towards him.</summary>
     static Vector3 SeenFrom(float right, float up, float near) { float a = Mathf.DegToRad(SpaceLook.Slant), c = MathF.Cos(a), s = MathF.Sin(a); return new Vector3(right, up * c + near * s, near * c - up * s).Normalized(); }
-    static Vector3 Shadow(float aside, float ends) { float a = Mathf.DegToRad(aside), down = Wide / ends; var up = Along.Cross(-To).Normalized(); if (up.Y < 0) up = -up; return (-To * MathF.Cos(a) + Along * MathF.Sin(a)) * MathF.Sqrt(1 - down * down) - up * down; }
 
     public override void Sky(SpaceSky sky)
     {
         sky.Add(new SpacePlanet
         {
-            Home = true, NoRing = true, HomeBright = 0.42f, Day = SeenFrom(-0.86f, 0.40f, 0.10f),  At = To * Far * 1000, Radius = Wide * 1000, Kind = PlanetKind.Gas, Seed = 31, Belts = 24, Stirred = 0.24f, Storms = 1, Clouds = 0, Lean = -9, Bright = 0.36f, DuskWide = 0.12f, AirWide = 0.8f,
+            Home = true, NoRing = true, HomeBright = 0.42f, Day = SeenFrom(-0.86f, 0.40f, 0.10f), Shone = new(0.0085f, 0.0130f, 0.0230f), ShoneFrom = SeenFrom(0.10f, -0.95f, 0.30f), At = To * Far * 1000, Radius = Wide * 1000, Kind = PlanetKind.Gas, Seed = 31, Belts = 24, Stirred = 0.24f, Storms = 1, Clouds = 0, Lean = -9, Bright = 0.36f, DuskWide = 0.20f, AirWide = 0.8f,
             Colours = [Ink.Of("#6e4f4c"), Ink.Of("#a07c68"), Ink.Of("#cdb291"), Ink.Of("#efe0c4"), Ink.Of("#b0675a")], Air = Ink.Of("#f0cdb8"), Dusk = Ink.Of("#5c4348"),
         });
         sky.Add(new SpaceMoon { At = new Vector3(-15000, -62000, 55000), Radius = 6400, Seed = 12, Colours = [Ink.Of("#4a4650"), Ink.Of("#8a8288"), Ink.Of("#c2b6ae")] });
-        sky.Far = SpaceSky.Plain(new Vector3(0.004f, 0.004f, 0.009f), new Vector3(0.0045f, 0.0055f, 0.0115f), 21, 1.2f).Far; sky.Stars = new StarsLook { Bright = 1.4f, Many = 18000 };
+        sky.Far = SpaceSky.Plain(new Vector3(0.004f, 0.004f, 0.009f), new Vector3(0.0038f, 0.0046f, 0.0085f), 21, 1.2f).Far; sky.Stars = new StarsLook { Bright = 1.4f, Many = 18000 };
     }
 
     // ---------------------------------------------------------------- the ring
@@ -83,7 +86,7 @@ public sealed class Rings : SpaceMap
     public override void More(Node3D root, SpaceSeen seen)
     {
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_view") }; 
-        m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); m.Put("giant", seen.Sky * To * Far); m.Put("giant_wide", Wide); m.Put("along", seen.Sky * Along); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; m.Put("moon", new Vector4(Moon.X * P, 0, Moon.Z * P, MoonSize * S) / 1000);
+        m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); m.Put("giant", seen.Sky * To * Far); m.Put("shadow", new Vector3(Dark, Tongue, Soft)); m.Put("beside", seen.Sky * Beside); m.Put("along", seen.Sky * Along); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; m.Put("moon", new Vector4(Moon.X * P, 0, Moon.Z * P, MoonSize * S) / 1000);
         float way = seen.Sky.X.X; m.Put("fords", new Vector4(way * West * P, way * (seen.Wide ? WideEast : East), WideFord * P + 40, seen.Wide ? WideRoom : Ford + 20) / 1000); // the dust is open where the stones leave room
         m.Put("falls", seen.Sky * Falls); seen.Dress(m); if (seen.Over is { } l) Stuff(m, l);
         var dots = new SpaceDots(seen, m, 2); root.AddChild(dots); var sheet = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_sheet"), RenderPriority = -69 }); sheet.Put("seen", dots.GetTexture());

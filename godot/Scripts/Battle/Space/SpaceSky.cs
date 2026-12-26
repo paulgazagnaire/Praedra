@@ -47,6 +47,8 @@ public sealed record SpacePlanet
     public float HomeBright { get; init; }
     /// <summary>Where its day comes from if not from the place's sun: a world close below may have its night under the field while the ships are still in the sun.</summary>
     public Vector3? Day { get; init; }
+    /// <summary>Light that something wide and bright beside it throws onto its night side (a ring under the ships), and where that light comes from: with it one sees that it is a ball, also where no sun is. Black: none.</summary>
+    public Vector3 Shone { get; init; } public Vector3 ShoneFrom { get; init; } = Vector3.Up;
     /// <summary>How much of the place's own sky drifts in front of it, 0 to 1: a planet inside a nebula.</summary>
     public float Drowned { get; init; }
     /// <summary>The place has a ring of its own under the ships: the planet comes without its rings.</summary>
@@ -115,7 +117,7 @@ public sealed class SpaceSky
     public void Turn(int lies)
     {
         if (lies == 0) return; var on = new Basis(Vector3.Up, Mathf.DegToRad(lies)); var back = on.Transposed(); Sun = Sun.Over(lies);
-        for (int i = 0; i < Planets.Count; i++) Planets[i] = Planets[i] with { At = on * Planets[i].At, Day = Planets[i].Day is { } day ? on * day : null }; for (int i = 0; i < Shines.Count; i++) Shines[i] = Shines[i] with { Way = on * Shines[i].Way };
+        for (int i = 0; i < Planets.Count; i++) Planets[i] = Planets[i] with { At = on * Planets[i].At, Day = Planets[i].Day is { } day ? on * day : null, ShoneFrom = on * Planets[i].ShoneFrom }; for (int i = 0; i < Shines.Count; i++) Shines[i] = Shines[i] with { Way = on * Shines[i].Way };
         if (Far is { } far) Far = d => far(back * d); if (StarsSeen is { } seen) StarsSeen = d => seen(back * d);
     }
 

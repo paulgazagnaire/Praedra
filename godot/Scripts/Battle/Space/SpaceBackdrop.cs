@@ -70,7 +70,7 @@ public sealed partial class SpaceBackdrop : Node3D
     static Globe Ball(SpacePlanet p, Vector3 sun)
     {
         if (p.Look != null) { var (lies, across) = Turned(p); return new Globe(p, null, null, lies, across); } // the graphics chip paints it (SpaceHome)
-        float big = p.Radius / p.At.Length(); int n = big > 0.16f ? 2048 : big > 0.07f ? 1024 : 512; var (seen, axis) = Turned(p); var e1 = axis.Cross(Math.Abs(axis.Y) < 0.9f ? Vector3.Up : Vector3.Right).Normalized(); var e2 = axis.Cross(e1); var skin = new SpaceGlobe(p); bool byNight = p.Towns > 0 || p.Kind == PlanetKind.Lava; // else nobody sees more of the night side than that it is there
+        float big = p.Radius / p.At.Length(); int n = big > 0.16f ? 2048 : big > 0.07f ? 1024 : 512; var (seen, axis) = Turned(p); var e1 = axis.Cross(Math.Abs(axis.Y) < 0.9f ? Vector3.Up : Vector3.Right).Normalized(); var e2 = axis.Cross(e1); var skin = new SpaceGlobe(p); bool byNight = p.Towns > 0 || p.Shone != Vector3.Zero || p.Kind == PlanetKind.Lava; // else nobody sees more of the night side than that it is there
         var high = new float[n * n]; var cloud = p.Clouds > 0.01f ? new float[n * n] : null; var way = new Vector3[n * n]; var colour = new byte[n * n * 4];
         Parallel.For(0, n, y =>
         {
@@ -127,11 +127,11 @@ public sealed partial class SpaceBackdrop : Node3D
             {
                 var flat = Piece(_globes, whole, "space_whole", -90 + Math.Min(nth++, 8)); flat.Put("ball", new Vector4(l.At.X / U, l.At.Y / U, l.At.Z / U, l.Radius / U)); flat.Put("map_x", g.Seen.X); flat.Put("map_y", g.Seen.Y); AddChild(new SpaceHome(flat, l, g.Seen, l.Day ?? p.Sun, Span)); continue;
             }
-            if (l.Look is { OOn: true } or { EOn: true }) with.Add("BAND"); if (l.Look == null && l.Day != null) with.Add("OWN_DAY");
+            if (l.Look is { OOn: true } or { EOn: true }) with.Add("BAND"); if (l.Look == null && l.Day != null) with.Add("OWN_DAY"); if (l.Shone != Vector3.Zero) with.Add("SHONE");
             var m = Piece(_globes, whole, "space_planet", -90 + Math.Min(nth++, 8), [.. with]); m.Put("ball", new Vector4(l.At.X / U, l.At.Y / U, l.At.Z / U, l.Radius / U)); m.Put("map_x", g.Seen.X); m.Put("map_y", g.Seen.Y); m.Put("map_z", g.Seen.Z); float span = l.Look == null ? Span : SpanOf(l); m.Put("span", span);
             if (l.Look == null) m.Put("ground", g.Ground); if (g.Cover != null) m.Put("cover", g.Cover); m.Put("cloud_ink", l.CloudColour); m.Put("air", l.Air); m.Put("air_wide", l.AirWide); m.Put("dusk", l.Dusk); m.Put("dusk_wide", l.DuskWide); m.Put("bright", l.Bright); m.Put("towns", l.Towns); m.Put("lost", l.NightLost); m.Put("axis", g.Axis);
             if (l.Ring is { } ring) { m.Put("ring", new Vector4(ring.From, ring.To, ring.Thick, ring.Seed * 0.37f)); m.Put("ring_light", ring.Light); m.Put("ring_dark", ring.Dark); m.Put("noise", SpaceLook.Noise); }
-            if (l.Look == null && l.Day is { } own) m.Put("day_from", own);
+            if (l.Look == null && l.Day is { } own) m.Put("day_from", own); if (l.Shone != Vector3.Zero) { m.Put("shone", l.Shone); m.Put("shone_from", l.ShoneFrom); }
             if (l.Look != null) { var day = l.Day ?? p.Sun; m.Put("day_from", day); if (l.Drowned > 0) { m.Put("drowned", l.Drowned); m.Put("wisps", SpaceLook.GasMap); } AddChild(new SpaceHome(m, l, g.Seen, day, span)); }
         }
     }
