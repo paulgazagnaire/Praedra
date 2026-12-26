@@ -125,7 +125,7 @@ public sealed partial class SpaceBattle
         long ax = wx - m.VX, ay = wy - m.VY, a = SpaceMath.Length(ax, ay), push = s.Class.Push;
         if (a > push) { ax = ax * push / a; ay = ay * push / a; }
         m.VX += ax; m.VY += ay; m.X += m.VX; m.Y += m.VY;
-        Nose(s, ref m);
+        NoseOf(s).Turn(s.Class, ref m);
         return m;
     }
 
