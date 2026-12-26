@@ -1034,8 +1034,8 @@ internal sealed partial class Planner
     }
 
     /// <summary>
-    /// The ships a flight keeps clear of. A bold one leaves the moving ones to the safe stop, but a bigger friend is there even when it has to brake for it, and
-    /// one without engines cannot brake. A small ship that hunts leaves the hunted one to the safe stop too: no way at it would be clear of it for long. rule: m7-space-battle §7.5, §7.10, §10.7
+    /// The ships a flight keeps clear of. A bold one leaves the moving ones to the safe stop, but a bigger friend is there even when it has to brake for it, for a
+    /// small ship a bigger enemy too that is not its target, and one without engines cannot brake. A small ship that hunts leaves the hunted one to the safe stop too: no way at it would be clear of it for long. rule: m7-space-battle §7.5, §7.10, §10.7
     /// </summary>
     private static IReadOnlyList<Mover> Movers(Search s)
     {
@@ -1044,7 +1044,7 @@ internal sealed partial class Planner
         else if (!s.Bold) return s.Q.Movers;
         return (s.Bold ? all.Where(o => o.Standing || o.Drifts || Bigger(o, s)).Select(o => o.Standing ? o : o.Braked()) : all).ToList();
     }
-    private static bool Bigger(Mover o, Search s) => s.Q.KeepsWay && o.Friend && o.Class.LengthMm > s.Q.Class.LengthMm;
+    private static bool Bigger(Mover o, Search s) => s.Q.KeepsWay && (o.Friend || s.Q.Class.Small && o.Id != s.Target?.Id) && o.Class.LengthMm > s.Q.Class.LengthMm;
 
     /// <summary>The longest flight that could still beat the best one.</summary>
     private long Limit(Search s) => s.Best == null ? Math.Min(LongestFlight, s.NotAfter - s.Q.Tick)
@@ -1181,7 +1181,7 @@ internal sealed partial class Planner
     private static readonly int[] Wide = { 130, 170 }; // percent of good range: ways round that are tried when none in range is free
     private const int CrawlPercent = 25;       // of top speed: slower than this a ship may change sides as it likes
     private const int WorthLeaving = 300;      // a ship that stands and fights leaves by a way that is free for half a minute at least
-    private const int ShortestRound = 60;      // a flight that is blocked sooner is no flight; any other may be laid out on before its end
+    private const int ShortestRound = 100;     // a flight that is blocked sooner is no flight; any other may be laid out on before its end
 
     /// <summary>
     /// Round the target: glide past with the flank on it, burn round, glide again, without a stop. Flown ahead on either side, at three distances, and with

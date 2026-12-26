@@ -117,7 +117,7 @@ public class SpaceMindTests(ITestOutputHelper output)
         Assert.True(fights.Length >= 12 && abouts * 6000L <= 16 * ticks && plans * 600L <= 21 * ticks, says);
     }
 
-    // m7-space-battle T460: a ship has come to its place, a second one lies still behind it. With an enemy 10 km off it turns its strong side there by itself, once, and then lies still, also when
+    // m7-space-battle T470: a ship has come to its place, a second one lies still behind it. With an enemy 10 km off it turns its strong side there by itself, once, and then lies still, also when
     // that enemy drifts by 30 degrees. Not when it was told which way to look, not when it keeps quiet, and not for one that is 13 km off
     [Theory]
     [InlineData("Mandate", 10_000, null, false, true)]
@@ -145,7 +145,7 @@ public class SpaceMindTests(ITestOutputHelper output)
         Assert.Equal(h, s.M.H);
     }
 
-    // m7-space-battle T461: a Wasp that waits for a shield, anywhere round its target: it lays out one whole way round to its place at the stern, is there within 70 s and never comes into the
+    // m7-space-battle T471: a Wasp that waits for a shield, anywhere round its target: it lays out one whole way round to its place at the stern, is there within 70 s and never comes into the
     // reach of the target's guns. The twelve of them turn by 1,500 degrees on the way (1,800 when they felt their way from place to place)
     [Fact]
     public void WhoWaitsFliesOneWayRound()

@@ -194,6 +194,34 @@ public class SpaceAttackTests
         Assert.True(met[2] && met[3]);
     }
 
+    // m7-space-battle T472: the same duel from 120 starts. From its first pass on a side-on ship is slower than 10% of its top speed for 1.4 s a duel at most, the Rake and the Wasp together: a small
+    // ship does not fly into the big enemy beside its target, where it would have to stop (2.5 s before, 1.1 now)
+    [Fact]
+    public void InManyDuelsASideOnShipSeldomComesToAStop()
+    {
+        const int Duels = 120;
+        int slow = 0, worst = 0;
+        Parallel.For(1, Duels + 1, k =>
+        {
+            var b = SB.Create(First.Start((ulong)k, Sheet), Sheet, (ulong)k);
+            foreach (var (s, t) in new[] { (0, 2), (1, 3), (2, 0), (3, 1) }) b.Submit(SpaceOrder.Attack(s, t));
+            var met = new bool[4];
+            int ticks = 0;
+            while (b.Tick < 1800)
+            {
+                b.Step();
+                foreach (var s in b.Ships.Where(s => s.Class.SideOn))
+                {
+                    met[s.Id] |= Away(s.Motion, b.Ships[s.CurrentOrder!.Target].Motion) < s.Class.GoodRangeMm;
+                    if (met[s.Id] && s.Motion.Speed * 100 < s.Class.TopSpeed * 10L) ticks++;
+                }
+            }
+            Interlocked.Add(ref slow, ticks);
+            for (int w = worst; ticks > w && Interlocked.CompareExchange(ref worst, ticks, w) != w; w = worst) { }
+        });
+        Assert.True(slow <= 14 * Duels, $"{slow / 10.0 / Duels:F1} s a duel, {worst / 10.0} s in the worst");
+    }
+
     // m7-space-battle T49: told apart by the way they move, among the rocks of the first scene. A small ship flies at its target, breaks off and comes in again
     [Theory]
     [InlineData("Mandate", "Rake")]
