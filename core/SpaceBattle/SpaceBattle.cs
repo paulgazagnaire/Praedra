@@ -286,6 +286,7 @@ public sealed partial class SpaceBattle
         {
             if (scene.Ships[i].FullSpeed) Flight.Start(_ships[i].Class, ref _ships[i].M);
             Hurt(_ships[i], scene.Ships[i]);
+            if (Cold(_ships[i])) _ships[i].Shield = _ships[i].Shield * data.Params.ColdShieldPercent / 100;
         }
         if (NoStart(scene, data) is { } why) throw new ArgumentException(why);
         _fighters = Muster(scene, data);
