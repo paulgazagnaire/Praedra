@@ -44,7 +44,9 @@ public sealed partial class SpaceCommand
     string RaidAim() => Watching ? $"{Listed(Duty.Ships)}: one Admiral raids, one guards {(One ? "it" : "them")}." : OnGuard ? $"Keep {Them} alive. If {(One ? "it burns" : "they burn")}, let fewer than {Share} of them get home." : $"Burn {Them}, then get home with at least {Share} of your fleet.";
     string Share => Duty.Home == 50 ? "half" : $"{Duty.Home}%";
 
-    string HoldAim() => Watching ? $"One Admiral wants {Place1}, one guards it." : OnGuard ? $"Keep them away from {Place1}. It is lost when {Takers} has stood there for {HoldsFor}." : $"Take {Place1}: {Takers} has to stand there for {HoldsFor}.";
+    string HoldAim() => Watching ? $"One Admiral wants {Place1}, one guards it." : OnGuard ? $"Keep them away from {Place1}. It is lost when {Takers} has stood there for {HoldsFor}.{Alone}" : $"Take {Place1}: {Takers} has to stand there for {HoldsFor}.{Alone}";
+    /// <summary>With more than one that could: the clock does not go on from one ship to the next (QA-234). rule: m7-space-battle §31.9</summary>
+    string Alone => _log.Ships.Count(s => _view.Data[s.Class] is { Small: false } c && c.Side != Duty.Side) > 1 ? " Each has its own clock." : "";
     /// <summary>Who counts there: "the Ark or a Mender", and with more than two classes "one of their big ships". Small ships take no place.</summary>
     string Takers { get { var all = _log.Ships.Where(s => _view.Data[s.Class] is { Small: false } c && c.Side != Duty.Side).GroupBy(s => s.Class).OrderByDescending(g => g.First().Length).Select(g => g.Count() == 1 ? $"the {g.Key}" : $"{("AEIOU".Contains(g.Key[0]) ? "an" : "a")} {g.Key}").ToArray(); return all.Length > 2 ? $"one of {(OnGuard ? "their" : "your")} big ships" : all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " or " + all[^1]; } }
 
@@ -74,8 +76,6 @@ public sealed partial class SpaceCommand
         if (!Burnt) return OnGuard || Watching ? ("", Bright) : (left < 100 ? $"Burn {Them}: {count}" : $"Burn {Them}", Bright); return OnGuard || Watching ? ($"{Listed(Duty.Ships)} {(One ? "is" : "are")} lost: {count}", Orange) : ($"{(One ? "It burns" : "They burn")}. Get out: {count}", Amber);
     }
 
-    /// <summary>For the news of somebody who stands there now: another one may have to begin again, who came in beside him has his own time behind him.</summary>
-    string StillNeeds => Duty.Ready * SpaceLog.Tenth - HoldLeft < 5 ? HoldsFor : $"{Clocked(HoldLeft)} more";
     /// <summary>The seconds that whoever stands there still needs.</summary>
     float HoldLeft => Math.Max(0, (Duty.Ready - _view.TaskHeld.Ticks) * SpaceLog.Tenth + (_view.TaskStops ? 0 : _view.Tick * SpaceLog.Tenth - _clock));
     (string Text, Color Ink) HoldSays()
@@ -102,7 +102,12 @@ public sealed partial class SpaceCommand
     /// <summary>One line of news when somebody comes there, and one when he is out again.</summary>
     void TellPlace()
     {
-        if (DutyIs != Rules.SpaceTaskKind.Hold || Over || _view.TaskHeld.Ship == _holder) return; int was = _holder; _holder = _view.TaskHeld.Ship; if (_holder >= 0) { Put(_holder, $"{(Yours(_holder) ? "Your" : "The")} {_log.Ships[_holder].Class} is at {Place1}: {StillNeeds}, and it is {(OnGuard ? "lost" : "taken")}.", OnGuard); return; }
+        if (DutyIs != Rules.SpaceTaskKind.Hold || Over || _view.TaskHeld.Ship == _holder) return; int was = _holder; _holder = _view.TaskHeld.Ship; if (_holder >= 0)
+        {
+            // who came in beside the one that is gone has his own time behind him: said as his own, or it reads as if one clock went on for all (QA-234)
+            string who = $"{(Yours(_holder) ? "Your" : "The")} {_log.Ships[_holder].Class}", then = $"and it is {(OnGuard ? "lost" : "taken")}."; float stood = Duty.Ready * SpaceLog.Tenth - HoldLeft;
+            Put(_holder, stood < 5 ? $"{who} is at {Place1}: {HoldsFor}, {then}" : $"{who} has been at {Place1} for {Clocked(stood)} already: {Clocked(HoldLeft)} more, {then}", OnGuard); return;
+        }
         if (!Lost(was)) Put(was, $"{(Yours(was) ? "Your" : "The")} {_log.Ships[was].Class} is away from {Place1}. The count begins again.", false);
     }
 
@@ -136,9 +141,11 @@ public sealed partial class SpaceCommand
         if (done) return (own ? $"{what} {(One ? "burns" : "burn")}, and you are home" : $"{what} {is1} lost", good, home); return Burnt ? (own ? "The price was too high" : "They paid too much", good, $"{what} {is1} burnt, but only {home}") : (own || Watching ? "The raid has failed" : $"{what} {is1} safe", good, own ? $"{what} {is1} still there." : $"{left}% of them got home with nothing done.");
     }
 
+    /// <summary>", from 0:46 on": since when the last one was there, while he fought the others. Not when the guard can stop the count: then it was no whole stretch.</summary>
+    string Since { get { int from = Math.Max(0, _view.Tick - Duty.Ready) / 10; return _view.Data.Params.HoldGuardStops ? "" : $", from {from / 60}:{from % 60:00} on"; } }
     (string Title, Color Ink, string Why) HoldEnds()
     {
-        int who = _view.TaskHeld.Ship; string name = who < 0 ? "ship" : _log.Ships[who].Class; string title = Capital(Place1); return Watching ? ($"{title} has fallen", Orange, $"The {name} stood there for {HoldsFor}.") : OnGuard ? ($"{title} is lost", Orange, $"The {name} stood there for {HoldsFor}, and nobody drove it out.") : ($"{title} is yours", Ui.You, $"Your {name} held it for {HoldsFor}.");
+        int who = _view.TaskHeld.Ship; string name = who < 0 ? "ship" : _log.Ships[who].Class; string title = Capital(Place1); return Watching ? ($"{title} has fallen", Orange, $"The {name} stood there for {HoldsFor}.") : OnGuard ? ($"{title} is lost", Orange, $"The {name} stood there for {HoldsFor}{Since}, and nobody drove it out.") : ($"{title} is yours", Ui.You, $"Your {name} held it for {HoldsFor}.");
     }
 
     /// <summary>The enemy was beaten before it came to that: this is what the player was here for.</summary>
