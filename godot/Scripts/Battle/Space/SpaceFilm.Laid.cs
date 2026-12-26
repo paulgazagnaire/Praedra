@@ -12,7 +12,7 @@ public partial class SpaceFilm
     /// <summary>One shell. From the battle's own record: where it is at Fired, metres on the field, how fast it flies, when it is gone, and what stopped it where. From the pictures: every place where it was drawn, and where the hull burned first.</summary>
     sealed class Laying
     {
-        public int Turn, Shell, By; public string Mount; public bool Heavy; public float Fired, Gone; public Vector3 At, Speed; public (float T, Vector3 At, Rules.ShellEnd End, int Ship, float Along, float Across)? Met; public readonly List<(float T, Vector3 Head)> Seen = new(); public (Vector3 At, float Off, float Along)? Burns;
+        public int Turn, Shell, By; public string Mount; public bool Heavy; public float Fired, Gone; public Vector3 At, Speed; public (float T, Vector3 At, Rules.ShellEnd End, int Ship, float Along, float Across)? Met; public readonly List<(float T, Vector3 Head)> Seen = new(); public (Vector3 At, float Off, float Along)? Burns; public float Inside = -1; // the last picture in which it was in a ship of its own side
         public Vector3 Place(float t) => At + Speed * (t - Fired); public override string ToString() => $"shell {Turn}.{Shell}, fired at {Fired:0.0} s";
     }
 
@@ -38,6 +38,7 @@ public partial class SpaceFilm
                 if (what is not ("shell" or "impact") || !all.TryGetValue((shot / 8, shot % 8), out var s)) { if (what == "shell") Check("nothing is drawn that is not in the record", false, $"shot {shot} at {last:0.0} s"); continue; }
                 if (what == "impact") { if (s.Burns == null && s.Met is { Ship: >= 0 } hit && last > hit.T - 0.2f && last < hit.T + 0.9f && View.Ship(hit.Ship) is { } foe) { var (half, ahead, wide) = Lies(foe, at); s.Burns = (at, Math.Max(Math.Abs(ahead) - half, wide), Math.Abs(ahead - hit.Along * 2 * half)); } }
                 else if (s.Seen.Count == 0 || s.Seen[^1].Head != at) s.Seen.Add((last, at)); // where it waits for a moment for the battle to say what it does, it is one place
+                if (what == "shell" && s.By >= 0 && View.Ships.Any(q => q.Id != s.By && _c.Log.Units[q.Id].Hand == _c.Log.Units[s.By].Hand && Lies(q, at) is var (half, ahead, beyond) && Math.Abs(ahead) < half && beyond < 0)) s.Inside = last;
             }
         }
         _c.Hears = null; static float Flat(Vector3 v) => new Vector2(v.X, v.Z).Length(); static string Of(IEnumerable<float> v) { var o = v.Order().ToArray(); return o.Length == 0 ? "none" : $"half {o[o.Length / 2]:0.0}, 95 of 100 {o[(int)(o.Length * 0.95f)]:0.0}, 99 of 100 {o[(int)(o.Length * 0.99f)]:0.0}, most {o[^1]:0.0}"; }
@@ -53,6 +54,10 @@ public partial class SpaceFilm
             if (s.Burns is { } fire) { burns.Add(fire.Off); along.Add(fire.Along); (end - s.Fired < 0.95f ? near : distant).Add(Fire(s)); fires.Add((Fire(s) < 60, $"{s}: {Fire(s):0} m")); Check("the fire is on the ship that the battle says", fire.Off < 60, $"{s}: {fire.Off:0} m off it"); }
         }
         var pulse = all.Values.Where(s => !s.Heavy && s.Burns != null).ToArray(); foreach (var s in pulse) Check("a pulse shell's sparks are on the ship that the battle says", s.Burns.Value.Off < 60, $"{s}: {s.Burns.Value.Off:0} m off it");
+        var spared = all.Values.Where(s => s.By >= 0 && s.Met is { Ship: >= 0 } m && !_c.Log.IsCraft(m.Ship) && _c.Log.Units[m.Ship].Hand == _c.Log.Units[s.By].Hand).ToArray(); GD.Print($"{spared.Length} shells ended at a ship of their own side, {spared.Count(s => !s.Heavy)} of them from pulse guns: {string.Join(", ", spared.GroupBy(s => s.Met.Value.End).Select(g => $"{g.Key} {g.Count()}"))}."); // order 169; Gone: at a wreck that still burns
+        foreach (var s in spared) Check("a shell that a friend stops does nothing and shows nothing", s.Met.Value.End is Rules.ShellEnd.Own or Rules.ShellEnd.Gone && s.Burns == null, $"{s}: {s.Met.Value.End}, {(s.Burns == null ? "nothing drawn" : "a hit drawn")}");
+        var through = heavy.Where(s => s.Inside > 0 && s.Seen.Count >= 4).ToArray(); GD.Print($"{through.Length} heavy shells flew over a ship of their own side, {through.Count(s => s.Seen[^1].T > s.Inside + 0.1f)} of them were seen beyond it."); // order 169: a friend is no wall
+        if (!View.Data.Params.FriendsStopShells) foreach (var s in through) Check("a shell flies on through a friend", s.Met is { End: Rules.ShellEnd.Rock } || s.Seen[^1].T > s.Inside || !pictures.Any(q => q > s.Inside && q < (s.Met?.T ?? s.Gone) - 0.05f) /* no picture in that time: the computer was busy */, $"{s}: last seen in the ship at {s.Inside:0.00} s, {(s.Met is { } m ? $"{m.End} at {m.T:0.00} s" : $"gone at {s.Gone:0.00} s")}");
         // how far the fire lies from the line on which the shell was drawn; flat: as seen from straight above
         static float Fire(Laying s, bool flat = false) { if (s.Burns is not { } b) return -1; var w = s.Seen[^2].Head - s.Seen[0].Head; var d = b.At - s.Seen[0].Head; if (flat) w.Y = d.Y = 0; return (d - w.Normalized() * d.Dot(w.Normalized())).Length(); }
         if (Opt("csv", "") is { Length: > 0 } csv)
