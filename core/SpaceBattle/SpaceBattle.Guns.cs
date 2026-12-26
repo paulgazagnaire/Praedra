@@ -365,6 +365,7 @@ public sealed partial class SpaceBattle
         (ticks > 0 ? _inAir : _atOnce).Add(salvo);
         _fired = true;
         if (FirstShot[s.Side] < 0) FirstShot[s.Side] = Tick;
+        if (!Data.Weapon(b.Gun).Light) StartToWarm(s);
         s.FiredUntil = Tick + p.RevealTicks; // rule: m7-space-battle §13.5
         NoteShot(s, t);
         var e = new TurnFired(Tick, salvo.N, s.Id, b.Gun, b.Arc, s.Class.Turrets[mount].Id, t.Id, Tick, x, y, salvo.Land, toX, toY, salvo.Shots);
@@ -430,7 +431,7 @@ public sealed partial class SpaceBattle
         }
         if (hits > 0) t.LastHit = Tick;
         if (hits > 0 && Data.Params.QuietEnds && t.Squadron == null && t.Behaviour == SpaceBehaviour.Passive && !t.StaysQuiet && t.Hull > t.HullLost) Take(t, SpaceOrder.Behave(t.Id, SpaceBehaviour.Defensive), true); // it is found, and fires back. rule: m7-space-battle §24.7
-        if (shield + hull > 0) t.HurtBy = by.Id;
+        if (shield + hull > 0) { t.HurtBy = by.Id; StartToWarm(t); }
         if (hull > 0) NoteBlow(by, t, hull);
         t.ShieldLost += shield;
         by.Tally.ShieldDone += shield; by.Tally.HullDone += hull; t.Tally.ShieldTaken += shield; t.Tally.HullTaken += hull;
@@ -532,16 +533,23 @@ public sealed partial class SpaceBattle
 
     /// <summary>The tick in which a shield that is down begins to come back when nothing hits the ship before; -1 while it is up, and when it never will. rule: m7-space-battle §12.7, §17.2</summary>
     private int ShieldBackAt(SpaceShip s) => s.Gone || s.Shield > 0 || SpaceDamage.ShieldCap(s.Class, s.Hull) == 0 || SpaceDamage.Regain(s.Class, s.Hull, s.Hits(SpaceSystem.ShieldGen)) == 0 ? -1
-        : Cold(s) ? (Tick / SecondTicks + 1) * SecondTicks : (Math.Max(Tick, s.LastHit + ShieldPause) + SecondTicks - 1) / SecondTicks * SecondTicks;
+        : Cold(s) ? s.WarmAt < 0 ? -1 : (Tick / SecondTicks + 1) * SecondTicks : (Math.Max(Tick, s.LastHit + ShieldPause) + SecondTicks - 1) / SecondTicks * SecondTicks;
 
-    /// <summary>It came out of the Deep a moment ago, and its shields are still warming up. rule: m7-space-battle §12.12</summary>
-    private bool Cold(SpaceShip s) => s.Squadron == null && Scene.WarmAt(s.Side, Data.Params) is > 0 and int warm && Tick <= warm;
+    /// <summary>It came out of the Deep and its shield is not warm yet. rule: m7-space-battle §12.12</summary>
+    private static bool Cold(SpaceShip s) => s.WarmAt != 0;
+
+    /// <summary>A ship gets warm by fighting: with its first turn of a main gun, or the first shell that does it harm. rule: m7-space-battle §12.12</summary>
+    private void StartToWarm(SpaceShip s) { if (s.WarmAt < 0) s.WarmAt = Tick + Data.Params.ColdShieldTicks; }
 
     /// <summary>A shield that warms up under fire comes and goes with every shell. It counts as up, and its fall is told, from this share of the full one on. rule: m7-space-battle §12.12</summary>
     private const int ColdUpPercent = 25;
 
     /// <summary>So much a cold shield has gained by itself up to this tick.</summary>
-    private long Warms(SpaceShip s, int tick) => s.Class.ShieldMilli * (100 - Data.Params.ColdShieldPercent) / 100 * tick / Data.Params.ColdShieldTicks;
+    private long Warmth(SpaceShip s, int tick)
+    {
+        int all = Data.Params.ColdShieldTicks;
+        return s.WarmAt < 0 ? 0 : s.Class.ShieldMilli * (100 - Data.Params.ColdShieldPercent) / 100 * Math.Clamp(tick - s.WarmAt + all, 0, all) / all;
+    }
 
     /// <summary>Every second a shield that nothing has hit for a while gains. rule: m7-space-battle §12.7, §Tick order 8</summary>
     private void RaiseShields()
@@ -556,9 +564,10 @@ public sealed partial class SpaceBattle
             if (was < cap && (cold || Tick - s.LastHit >= pause))
             {
                 long gain = SpaceDamage.Regain(s.Class, s.Hull, s.Hits(SpaceSystem.ShieldGen));
-                if (cold && gain > 0) gain = Warms(s, Tick) - Warms(s, Tick - SecondTicks);
+                if (cold && gain > 0) gain = Warmth(s, Tick) - Warmth(s, Tick - SecondTicks);
                 s.Shield = Math.Min(cap, was + gain);
             }
+            if (s.WarmAt > 0 && Tick >= s.WarmAt) { s.WarmAt = 0; cold = false; }
             bool up = !s.ShieldUp && s.Shield > (cold ? s.Class.ShieldMilli * ColdUpPercent / 100 : 0);
             if (broken && s.Shield > was) NoteMended(s, s.Shield - was, up);
             if (!up) continue;
@@ -570,7 +579,7 @@ public sealed partial class SpaceBattle
     /// <summary>The part of the state number that sight and guns add. rule: m7-space-battle §17.1</summary>
     private void AddFight(ref StateMark h, SpaceShip s)
     {
-        h.Add(s.Hull); h.Add(s.Shield); h.Add(s.SeenBy); h.Add(s.Left ? 2 : s.Gone ? 1 : 0); h.Add(s.JumpAt); h.Add(s.ShownUntil); h.Add(s.FiredUntil); h.Add(s.LastHit); h.Add(s.HullSinceRoll); h.Add(s.Struck);
+        h.Add(s.Hull); h.Add(s.Shield); h.Add(s.SeenBy); h.Add(s.Left ? 2 : s.Gone ? 1 : 0); h.Add(s.JumpAt); h.Add(s.ShownUntil); h.Add(s.FiredUntil); h.Add(s.LastHit); h.Add(s.HullSinceRoll); h.Add(s.Struck); if (Cold(s)) h.Add(s.WarmAt);
         h.Add((int)s.Behaviour); h.Add(s.EngineBite); h.Add((s.OwnWill ? 1 : 0) + (s.Told ? 2 : 0) + (s.Attack.Lost ? 4 : 0) + (s.FightsOn ? 8 : 0) + (s.Returned ? 16 : 0) + (s.Waiting ? 32 : 0) + (s.StaysQuiet ? 64 : 0)); h.Add(s.Guarded ?? -1); h.Add(s.Attack.LastX); h.Add(s.Attack.LastY); h.Add(s.Attack.GiveUpAt);
         s.Attack.Threat?.AddTo(ref h); 
         foreach (int n in s.Systems) h.Add(n);
