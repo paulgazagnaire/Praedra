@@ -45,7 +45,8 @@ public class SpaceFieldTests
         Assert.Equal(new[] { true, false }, all.OfType<SideTrapped>().Select(e => e.On));
     }
 
-    // m7-space-battle T211: no count begins while the field is there: the ship is held at the edge, flies on along it (T297), and leaves 15 s after it has fallen. The Snare's own friends come and go
+    // m7-space-battle T211: no count begins while the field is there: the ship is held at the edge, flies on along it (T297), never lies still for more than 6 s, never leaves the strip at the edge, and leaves 15 s after the field
+    // has fallen, not a tick sooner or later. The Snare's own friends come and go. Rewritten: until 2026-12-26 the ship had to lie there in one place; the Admiral's order ended that rule
     [Fact]
     public void NoCountBegins()
     {
@@ -53,11 +54,19 @@ public class SpaceFieldTests
         b.Submit(SpaceOrder.Field(1, FieldSwitch.On));
         Steps(b, Foggy.Params.FieldBuildTicks);
         b.Submit(SpaceOrder.Retreat(0)); b.Submit(SpaceOrder.Retreat(2));
-        Steps(b, 600);
-        Assert.Equal((ShipFate.OnField, ShipFate.Left), (b.Ships[0].Fate, b.Ships[2].Fate));
+        int still = 0, held = 0;
+        for (int k = 1; k <= 1200; k++)
+        {
+            b.Step(); if (k == 600) Assert.Equal((ShipFate.OnField, ShipFate.Left), (b.Ships[0].Fate, b.Ships[2].Fate)); var m = b.Ships[0].Motion; long far = SpaceMath.Length(m.Xmm, m.Ymm);
+            if (b.View(null).Ship(0)!.JumpHeld != JumpHold.Field) { Assert.Equal(0, held); continue; } // on its way to the edge; once held it stays held
+            held++; still = m.Speed * 20 < Flight.TopSpeed(b.Ships[0].Class, 0) ? still + 1 : 0;
+            Assert.True(still <= 60, $"it has lain still for {still} ticks at {b.Tick}");
+            Assert.InRange(far, b.Scene.RadiusMm - Foggy.Params.EdgeM * 1000L, b.Scene.RadiusMm);
+        }
+        Assert.True(held > 600, $"held for {held} ticks only");
         var v = b.View(0).Ship(0)!;
         Assert.Equal((JumpHold.Field, Foggy.Params.JumpTicks), (v.JumpHeld, v.JumpLeft));
-        Assert.True(v.Motion.Speed * 2 > Flight.TopSpeed(v.Class, 0) && SpaceMath.Length(v.Motion.Xmm, v.Motion.Ymm) >= b.Scene.RadiusMm - Foggy.Params.EdgeM * 1000L);
+        Assert.True(v.Motion.Speed * 2 > Flight.TopSpeed(v.Class, 0));
         Assert.DoesNotContain(b.DrainEvents(), e => e is ShipJumps { Ship: 0 });
         b.SetEngineHits(1, 0);
         b.Submit(SpaceOrder.Field(1, FieldSwitch.Off));
@@ -67,7 +76,7 @@ public class SpaceFieldTests
     }
 
     // m7-space-battle T297: nobody on Retreat waits to be shot. Held by a field at the edge a ship of any size flies on along it, first to the side where the enemy's guns are not, never lies still for half a minute, makes a third
-    // of its top speed over eight minutes, and is gone half a minute after the field at the latest
+    // of its top speed over eight minutes, and is gone 15 s after the field, wherever its run has brought it
     [Theory, InlineData("Wasp"), InlineData("Decree"), InlineData("Mandate"), InlineData("Edict")]
     public void HeldItRunsAlongTheEdge(string name)
     {
@@ -86,8 +95,8 @@ public class SpaceFieldTests
         Assert.InRange(flown / Runs, Flight.TopSpeed(s.Class, 0) / 3, Flight.TopSpeed(s.Class, 0)); // the Edict 56 of 100, the others over 90: a long one is never up to speed before it has to bend
         b.Submit(SpaceOrder.Field(1, FieldSwitch.Off));
         int at = b.Tick;
-        while (!s.Gone) { b.Step(); Assert.True(b.Tick < at + 300, $"it is still there at {b.Tick}"); }
-        Assert.Equal(ShipFate.Left, s.Fate);
+        while (!s.Gone && b.Tick < at + 300) b.Step();
+        Assert.Equal((ShipFate.Left, at + 1 + Foggy.Params.JumpTicks), (s.Fate, b.Tick));
     }
 
     // m7-space-battle T212: by itself it goes on when an enemy in sight is told to leave, and off 30 s after that one has changed its mind. Switched off it stays off; an enemy out of sight does nothing
