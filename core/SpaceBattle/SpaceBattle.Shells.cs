@@ -86,7 +86,7 @@ public sealed partial class SpaceBattle
         var (ticks, toX, toY) = Lead(x, y, px, py, t.M, speed);
         // rule: m7-space-battle §Random draws: how the gunner judges its speed, where the turret points, then one for each shell
         int judged = _rng.NextInt(-p.LeadErrorPercent, p.LeadErrorPercent);
-        long nose = SpaceMath.Direction(toX - x + (toX - px) * judged / 100, toY - y + (toY - py) * judged / 100) + Off(p.AimErrorMilliDegrees);
+        long nose = SpaceMath.Direction(toX - x + (toX - px) * judged / 100, toY - y + (toY - py) * judged / 100) + Off(b.Gun == GunKind.Pulse ? p.PulseAimErrorMilliDegrees : p.AimErrorMilliDegrees);
         long sin = SpaceMath.Sin(SpaceMath.Wrap(nose)), cos = SpaceMath.Cos(SpaceMath.Wrap(nose));
         int last = speed == 0 ? 0 : (int)(far / (speed * 100)); // it flies so many ticks
         var ways = ImmutableArray.CreateBuilder<ShellWay>(shells);

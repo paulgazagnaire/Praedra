@@ -293,7 +293,8 @@ public class SpaceHuntTests
         Assert.Null(b.Ships[1].CurrentOrder);
         Assert.Equal(SpaceOrderKind.Move, b.Ships[2].CurrentOrder!.Kind);
 
-        b = Fight(Quiet, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, 2500, 0), At("Rake", 0, 3500, 90));
+        // the Rake gives itself away by its fire: over its Wasp, which stands before it, so with `RealShells` off (§11.9)
+        b = Fight(With(p => p with { DamagePercent = 0, RealShells = false }), 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, 2500, 0), At("Rake", 0, 3500, 90));
         Run(b, 5);
         b.Submit(SpaceOrder.Attack(0, 1));
         b.Ships[0].Systems[(int)SpaceSystem.Weapons] = 3; // whatever is left of its guns
