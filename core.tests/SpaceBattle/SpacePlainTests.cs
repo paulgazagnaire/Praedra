@@ -48,6 +48,25 @@ public class SpacePlainTests
         Assert.True(ways.Count(w => w.Astern && (w.LineM > 3000 || w.OffStern > 45)) * 100 <= ways.Count, marks);
     }
 
+    // m7-space-battle T522: a Mandate at full speed gets orders to places beside and behind a small rock, to its left. The near way round is the shorter one, but too tight: it stopped, turned and crept
+    // round for up to 154 s. The far side is flown in one go
+    [Theory]
+    [InlineData(580, -3530, -960, -1680)]
+    [InlineData(580, -3490, -990, -1680)]
+    [InlineData(350, -3750, -950, -1610)]
+    [InlineData(590, -3520, -1120, -1430)]
+    [InlineData(490, -3810, -970, -2040)]
+    public void UnderWayItTakesTheFarSideOfARock(int fromX, int fromY, int toX, int toY)
+    {
+        var b = Fight(With(p => p with { Fog = false }), 1, Scene("first"), At("Mandate", fromX, fromY, 0) with { FullSpeed = true });
+        var order = SpaceOrder.Move(0, (toX * M, toY * M));
+        SpacePreview? p = null;
+        for (int k = 0; k < 40 && (p == null || p.Searching); k++) p = b.Preview(order, p);
+        var way = p!.Plan!;
+        Assert.InRange(way.Frames.Length, 1, 900);
+        Assert.True(way.Frames.Take(way.Frames.Length - 20).Count(f => f.M.Speed * 20 < b.Ships[0].Class.TopSpeed) < 50, "it stands on its way");
+    }
+
     // m7-space-battle T88: the first way is there with the second look (0.2 s) for 95 of 100 points, with the fifth for all
     [Fact]
     public void TheFirstWayIsThereAtOnce()

@@ -309,4 +309,28 @@ public class SpaceOrderTests
         });
         Assert.True(late.Count <= 4, string.Join("; ", late));
     }
+
+    // m7-space-battle T506 (68 B3): the way shown is the way flown for two points in a row too. The same start and the same way to give the order, 90 lists of two random places: at most two of them are flown
+    // more than 300 m beside the way that was shown. Before, one in five was: past the first point the Mandate looked for a sooner way than a makeshift one, and the preview had not
+    [Fact]
+    public void TheSecondStretchShownIsFlown()
+    {
+        var off = new System.Collections.Concurrent.ConcurrentBag<string>();
+        Parallel.For(1, 91, n =>
+        {
+            var rng = new GameRng((ulong)n);
+            var b = SB.Create(Scene("five-wasps") with { Ships = Scene("five-wasps").About }, SpaceData.Default, 1, false, true);
+            var order = SpaceOrder.Move(0, RandomPlace(rng, 5500), RandomPlace(rng, 5500));
+            var p = b.Preview(order);
+            for (int k = 0; k < 600 && p is { Searching: true }; k++) p = b.Preview(order, p);
+            if (p?.Plan is not { } plan || p.WayAhead.Length > 0) return;
+            var shown = plan.Frames.Where((_, k) => k % 5 == 0).Select(x => x.M).ToArray();
+            b.Submit(order with { Shown = p });
+            b.Step();
+            long most = 0;
+            for (int t = 0; t < 6000 && b.Ships[0].CurrentPlan != null; t++) { b.Step(); if (t % 5 == 0) most = Math.Max(most, shown.Min(m => Away(m, b.Ships[0].Motion))); }
+            if (most > 300 * M) off.Add($"{n}: {most / M} m, {plan.Kind}");
+        });
+        Assert.True(off.Count <= 2, $"{off.Count}: {string.Join("; ", off)}");
+    }
 }
