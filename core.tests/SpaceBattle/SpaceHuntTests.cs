@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Praedra.Core.Clock;
 using Praedra.Core.SpaceBattle;
 using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
@@ -123,6 +124,53 @@ public class SpaceHuntTests
         Kill(b.Ships[1]);
         var goesOn = Assert.Single(Run(b, 20).OfType<OrderTaken>());
         Assert.Equal((true, SpaceOrderKind.Attack, next, passes), (goesOn.OwnWill, goesOn.Order.Kind, goesOn.Order.Target, goesOn.HurtsMost));
+    }
+
+    // m7-space-battle T541: in a battle about a certain ship, a ship of the side that a person leads goes on to that one after a kill, past a nearer one that hurts its side more, and says so. Not when
+    // it does not see it, when it cannot hurt it, when it guards it itself, when the battle is about nothing, or when no person leads it: the computer has its own head
+    [Theory]
+    [InlineData("Rake", 1, true, true, 4)]
+    [InlineData("Wasp", 1, true, true, 4)]
+    [InlineData("Rake", 1, true, false, 2)]
+    [InlineData("Rake", 1, false, true, 2)]
+    [InlineData("Rake", -1, true, true, 2)]
+    [InlineData("Rake", 0, true, true, 2)]
+    [InlineData("Wasp", 1, true, true, 2, true)]
+    public void ItGoesOnToWhatItCameFor(string name, int person, bool task, bool seen, int next, bool shielded = false)
+    {
+        var scene = Open with { Person = person, Task = task ? new SpaceTask(SpaceTaskKind.Raid, 0, ImmutableArray.Create(4), 100_000_000, 50) : null };
+        var b = Fight(With(p => p with { DamagePercent = 0, Fog = !seen }), 1, scene, At(name, 0, -6000, 0), At("Writ", 0, -4000, 0), At("Mandate", 1500, -4000, 90), At("Writ", -5000, -4000, 0), At("Tender", 0, 6900, 0));
+        void Bare() { foreach (var x in b.Ships.Skip(1)) x.Shield = shielded && x.Id == 4 ? x.Class.ShieldMilli : 0; }
+        Run(b, 5, Bare);
+        b.Submit(SpaceOrder.Attack(0, 1));
+        Run(b, 20, Bare);
+        Kill(b.Ships[1]);
+        var goesOn = Assert.Single(Run(b, 20, Bare).OfType<OrderTaken>());
+        Assert.Equal((true, SpaceOrderKind.Attack, next, next == 4), (goesOn.OwnWill, goesOn.Order.Kind, goesOn.Order.Target, goesOn.Cause));
+        Assert.False(goesOn.Cause && goesOn.HurtsMost);
+    }
+
+    // m7-space-battle T542: a big ship that goes for what it came for does not leave it for a bigger one that comes near, though what it came for is a small ship; and the record of the battle knows who
+    // was led by a person, so that it is the same battle when it is fought again
+    [Fact]
+    public void AndStaysWithIt()
+    {
+        var scene = Open with { Person = 1, Task = new SpaceTask(SpaceTaskKind.Escort, 0, ImmutableArray.Create(2), 0) };
+        var b = Fight(With(p => p with { DamagePercent = 0, Fog = false }), 1, scene, At("Rake", 0, -6500, 0), At("Writ", 0, -5000, 0), At("Bond", 1500, -5000, 90), At("Mandate", 0, 6800, 90));
+        foreach (var x in b.Ships.Skip(1)) x.Shield = 0;
+        Run(b, 5);
+        b.Submit(SpaceOrder.Attack(0, 1));
+        Run(b, 20);
+        Kill(b.Ships[1]);
+        Assert.True(Assert.Single(Run(b, 20).OfType<OrderTaken>()) is { OwnWill: true, Order.Target: 2, Cause: true });
+        Assert.Empty(Run(b, 40, () => { Motion m = b.Ships[0].M; Put(b.Ships[3], m.Xmm / M, m.Ymm / M + 2800); }).OfType<OrderTaken>());
+        string design = Path.Combine(TestData.RepoRoot, "data", "design"); var fight = SpaceFight.Load(design, "night-shift").Scene(design, Real);
+        foreach (int person in new[] { -1, 1 })
+        {
+            var lines = SB.Create(fight with { Person = person }, Real, 1).Record.Lines();
+            Assert.Equal(person >= 0, lines.Contains("person 1")); // without one the record is as it always was
+            Assert.Equal(person, SpaceRecord.Of(lines).Begin(design, Real).Scene.Person);
+        }
     }
 
     // m7-space-battle T496: nobody runs after a ghost. The enemy that a ship took by itself goes out of sight while another one that it can hurt is in reach, or would be in twenty seconds: it takes that
