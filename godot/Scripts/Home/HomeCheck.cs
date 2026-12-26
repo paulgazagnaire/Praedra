@@ -31,7 +31,10 @@ public partial class HomeCheck : Node
         string kept = GameBoot.SaveSlot, auto = GameBoot.AutoSaveSlot; GameBoot.SaveSlot = "user://home-check/save1.json"; GameBoot.AutoSaveSlot = "user://home-check/autosave.json"; string home = ProjectSettings.GlobalizePath("user://home-check"); if (System.IO.Directory.Exists(home)) System.IO.Directory.Delete(home, true); System.IO.Directory.CreateDirectory(home);
         try
         {
-            var main = GetParent<Main>(); main.BackToMenu(); _wait = 4; yield return true; Check("the name stands there before the picture", Find<DotPicture>(Menu, p => p.Visible)?.Up == false && White() > 0.02f); Take("the first moment"); foreach (bool b in Risen()) yield return b;
+            var main = GetParent<Main>(); main.BackToMenu(); _wait = 4; yield return true; Check("the name stands there before the picture", Find<DotPicture>(Menu, p => p.Visible)?.Up == false && White() > 0.02f); Take("the first moment");
+            var says = Find<Label>(Menu, l => l.Text.StartsWith("Loading ")); int far = -1, back = 0; bool said = false; double from = Time.GetTicksMsec(); // until the picture comes up, a line says how far it is, and never goes back
+            while (IsInstanceValid(says) && Find<DotPicture>(Menu, p => p.Visible)?.Clock == 0 && Time.GetTicksMsec() - from < 60000) { int now = int.Parse(says.Text[8..^1]); said |= says.IsVisibleInTree(); if (now < far) back++; far = now; yield return true; }
+            Check($"a line said how far it was, up to {far}%", said && back == 0 && far > 60 && !says.IsVisibleInTree()); foreach (bool b in Risen()) yield return b;
             Check("the first time: no Continue, no Load game, the arrow on New game", Word("Continue") == null && Word("Load game") == null && Lit("New game")); Take("first time");
             GameBoot.WriteSave(GameBoot.AutoSaveSlot, "{}", Praedra.Core.Clock.Side.Hand, day: 214, worlds: 100); GameBoot.WriteSave(GameBoot.SlotPath(1), "{}", Praedra.Core.Clock.Side.Hand, day: 180); GameBoot.WriteSave(GameBoot.SlotPath(3), "{}", Praedra.Core.Clock.Side.Collective, day: 77);
             main.BackToMenu(); yield return true; foreach (bool b in Risen()) yield return b; Check("with saves: the arrow on Continue, and Load game", Lit("Continue") && Word("Load game") != null); Take("home");
