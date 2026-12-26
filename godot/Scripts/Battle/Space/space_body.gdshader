@@ -114,15 +114,15 @@ void lay(vec3 p, vec3 w, out vec3 slope, out vec2 deep) {
 	side(most, p, dx, dy, much.x, slope, deep); side(next, p, dx, dy, much.y, slope, deep);
 }
 
-// how much of the sun a spot sees past everything solid: the picture of the field as the sun sees it, four of its points in one look
-float sun_at(vec3 p, vec3 n) {
+// how much of the sun a spot sees past everything solid: the picture of the field as the sun sees it, four of its points in one look. coarse: how far the stone may be off its true shape, else it lies in the shadow of itself
+float sun_at(vec3 p, vec3 n, float coarse) {
 #ifdef NO_SHADE
 	return 1.0;
 #else
 	float up = p.y - gas_y, facing = dot(n, sun_dir); if (up < 0.0) return shade_on_gas(p.xz); if (facing < -0.35) return 0.0;
 	vec2 size = vec2(textureSize(shade_top, 0)), u = ((p.xz - sun_dir.xz * (up / sun_dir.y)) / shade_span + 0.5) * size - 0.5, at = floor(u), f = u - at;
 	if (min(at.x, at.y) < 1.0 || max(at.x, at.y) > size.x - 3.0) return 1.0;
-	float free = min(0.10 + 1.6 * shade_span / size.x * length(n.xz) * sun_dir.y / max(facing, 0.04), 3.0);
+	float free = min(0.10 + 1.6 * shade_span / size.x * length(n.xz) * sun_dir.y / max(facing, 0.04), 3.0) + coarse;
 	vec4 sees = step(textureGather(shade_top, (at + 1.0) / size) * shade_high, vec4(up + free));
 	return mix(mix(sees.w, sees.z, f.x), mix(sees.x, sees.y, f.x), f.y) * under_clouds((u + 0.5) / size, up);
 #endif
@@ -175,7 +175,7 @@ void fragment() {
 #ifdef PLAIN
 	v_rest.x = v_fire.w;
 #else
-	v_rest.x = sun_at(v_world, wide_n);
+	v_rest.x = sun_at(v_world, wide_n, length(VERTEX) / UNIT * 2.0 * dot_size / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)); // one dot of the picture, there (SpaceBodies.Dots)
 #endif
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	float shut = open * mix(0.6, 1.0, crack); vec3 sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) + fill_light * pow(max(dot(wn, normalize(vec3(-sun_dir.x, 0.30, -sun_dir.z))), 0.0), 1.4);
