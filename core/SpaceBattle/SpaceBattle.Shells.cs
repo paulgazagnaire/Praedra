@@ -86,7 +86,9 @@ public sealed partial class SpaceBattle
         var (ticks, toX, toY) = Lead(x, y, px, py, t.M, speed);
         // rule: m7-space-battle §Random draws: how the gunner judges its speed, where the turret points, then one for each shell
         int judged = _rng.NextInt(-p.LeadErrorPercent, p.LeadErrorPercent);
-        long nose = SpaceMath.Direction(toX - x + (toX - px) * judged / 100, toY - y + (toY - py) * judged / 100) + Off(b.Gun == GunKind.Pulse ? p.PulseAimErrorMilliDegrees : p.AimErrorMilliDegrees);
+        // a pulse shell needs no lead, but its turret swings after the target, and is so far behind it or ahead of it when it fires
+        var (slipX, slipY) = b.Gun == GunKind.Pulse ? (t.M.VX * p.PulseSwingTicks / 1000, t.M.VY * p.PulseSwingTicks / 1000) : (toX - px, toY - py);
+        long nose = SpaceMath.Direction(toX - x + slipX * judged / 100, toY - y + slipY * judged / 100) + Off(b.Gun == GunKind.Pulse ? p.PulseAimErrorMilliDegrees : p.AimErrorMilliDegrees);
         long sin = SpaceMath.Sin(SpaceMath.Wrap(nose)), cos = SpaceMath.Cos(SpaceMath.Wrap(nose));
         int last = speed == 0 ? 0 : (int)(far / (speed * 100)); // it flies so many ticks
         var ways = ImmutableArray.CreateBuilder<ShellWay>(shells);

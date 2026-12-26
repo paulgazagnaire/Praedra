@@ -37,8 +37,8 @@ public static class ShellOdds
         long sin = Math.Abs(SpaceMath.Sin(line.Off)), cos = Math.Abs(SpaceMath.Cos(line.Off));
         long half = (SpaceMath.Scale(target.LengthMm, sin) + SpaceMath.Scale(target.WidthMm, cos)) / 2, spots = SpaceMath.Scale(target.LengthMm * (long)SpaceBattle.AimsWithin / 1000, sin);
         long far = Math.Max(0, line.GapMm) + (SpaceMath.Scale(target.LengthMm, cos) + SpaceMath.Scale(target.WidthMm, sin)) / 2;
-        long angle = Math.Max(1, far * p.AimErrorMilliDegrees / 1000 * RadPerMilliDegree / 1_000_000);
-        long lead = gun == GunKind.Heavy && p.ShellSpeedMps > 0 ? line.AcrossMmS * (far / p.ShellSpeedMps) / 1000 * p.LeadErrorPercent / 100 : 0;
+        long angle = Math.Max(1, far * (gun == GunKind.Pulse ? p.PulseAimErrorMilliDegrees : p.AimErrorMilliDegrees) / 1000 * RadPerMilliDegree / 1_000_000);
+        long lead = (gun == GunKind.Pulse ? line.AcrossMmS * p.PulseSwingTicks / 10 : p.ShellSpeedMps > 0 ? line.AcrossMmS * (far / p.ShellSpeedMps) / 1000 : 0) * p.LeadErrorPercent / 100;
         long sum = 0;
         for (int i = 0; i < Parts; i++)
             for (int j = 0; j < Parts; j++)

@@ -187,6 +187,8 @@ public sealed record SpaceParams
     public int AimErrorMilliDegrees { get; init; } = 1000;
     /// <summary>The same for a pulse turret: a light gun that sprays misses small things and still strikes big ones. rule: m7-space-battle §12.15</summary>
     public int PulseAimErrorMilliDegrees { get; init; } = 2000;
+    /// <summary>A pulse turret swings after its target and is up to so many ticks of the target's flight behind or ahead of it when it fires (times <see cref="LeadErrorPercent"/>): whoever flies fast across it is hard to hit, although a pulse shell is there at once. rule: m7-space-battle §12.15</summary>
+    public int PulseSwingTicks { get; init; } = 15;
     /// <summary>And one says by how much the gunner misjudges the target's speed, so many of 100 too much or too little at most: whoever lies still is easy to hit, whoever crosses fast is hard. rule: m7-space-battle §12.15</summary>
     public int LeadErrorPercent { get; init; } = 100;
     /// <summary>And one for each of its shells. rule: m7-space-battle §12.15</summary>
