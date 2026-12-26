@@ -117,6 +117,7 @@ FightAdmirals,on,Admiral,"m7-space-battle §28.5 (79-the-admiral-has-a-face; 202
 FormationPacePercent,95,DEFAULT,"m7-space-battle §25.3 (77-ground-and-specials E: the speed of the slowest; what is left takes out small differences)"
 BeamSizePercent,200,Admiral,"m7-space-battle §22.1 (77-ground-and-specials C: never a ship twice its own size)"
 FightsOn,on,Admiral,"m7-space-battle §9 (63-attack-orders 4; off: a ship whose target is gone holds its place)"
+TurnsTicks,100,Admiral,"m7-space-battle §9 (order 147, not after a ghost: a target that a ship took by itself is left for a better one once in 10 seconds at most; 0: never)"
 EscortM,1500,DEFAULT,"m7-space-battle §8 (Escort; 1200 hemmed the big ship in between its escort and the rocks)"
 EscortAheadM,2000,Admiral,"m7-space-battle §8 (Escort; 42-review-step3a-first-battles, ruling 1)"
 EscortCoverM,1000,DEFAULT,"m7-space-battle §8 (Escort), §14.16 (a guard with CIWS beside a ship that has too little of its own)"

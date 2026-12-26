@@ -10,7 +10,7 @@ internal static partial class SpaceCmd
     private const int StandTicks = 250;           // longer than this at rest with an order: "stands". 75-computer-admiral, Marks
 
     /// <summary>What one battle came to, for whoever compares heads.</summary>
-    private sealed record Bout(int Winner, SpaceEndReason Why, int Ticks, long[] CostLost, long[] CostLeft, int LongestStand, string StandsWho, double[] ThinkMs, double SlowestThink, string[] Plans, int[] Refused, (string Class, long Done, long Taken, int Gone)[] Ships, int[] WingsLost, int[] Wings, int[] ShipsLost, string[] FirstShots, string Task, List<Leaver> Leavers);
+    private sealed record Bout(int Winner, SpaceEndReason Why, int Ticks, long[] CostLost, long[] CostLeft, int LongestStand, string StandsWho, double[] ThinkMs, double SlowestThink, string[] Plans, int[] Refused, (string Class, long Done, long Taken, int Gone)[] Ships, int[] WingsLost, int[] Wings, int[] ShipsLost, int[] Ghosts, string[] FirstShots, string Task, List<Leaver> Leavers);
 
     /// <summary>A big ship that turned away to leave: how it ended, and for how long a beam had it or a field kept its drives from jumping. rule: m7-space-battle §19.4, §21, §22</summary>
     private sealed record Leaver(int Side, bool Away, bool Dead, int HeldTicks, int StoppedTicks);
@@ -33,6 +33,7 @@ internal static partial class SpaceCmd
             "simple" => new SimpleEnemy(side),
             "raid" => new RaidEnemy(side),
             "nearest" => new NearestHead(side),
+            "once" => new OnceHead(side),
             _ when head.StartsWith("click", StringComparison.Ordinal) => new ClickHead(side, head[5..]),
             _ => throw new ArgumentException($"Unknown leader '{who}'."),
         };
@@ -231,6 +232,26 @@ internal static partial class SpaceCmd
         }
     }
 
+    /// <summary>
+    /// One click and not one order more: they go and look, every ship and squadron gets one attack order on the enemy nearest to it when the first one comes into sight, and from then on they go on by
+    /// themselves. rule: m7-space-battle §9 (order 147)
+    /// </summary>
+    private sealed class OnceHead(int side) : ISpaceCommander
+    {
+        private readonly NearestHead _looks = new(side);
+        private bool _told;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            if (v.Helpless == side) return v.Tick % 10 == 0 ? v.Ships.Where(s => s.Side == side && s.Order?.Kind != SpaceOrderKind.Retreat).Select(s => SpaceOrder.Retreat(s.Id)).ToList() : [];
+            if (_told) return [];
+            if (v.Ships.All(e => e.Side == side)) return _looks.Think(v);
+            _told = true;
+            SpaceOrder At(int id, Motion m) => SpaceOrder.Attack(id, v.Ships.Where(e => e.Side != side).OrderBy(e => SpaceMath.Length(e.Motion.Xmm - m.Xmm, e.Motion.Ymm - m.Ymm)).ThenBy(e => e.Id).First().Id);
+            return v.Ships.Where(s => s.Side == side).Select(s => At(s.Id, s.Motion)).Concat(v.Fighters.Where(f => f.Side == side).Select(f => At(f.Id, f.Motion ?? v.Ship(f.Carrier)?.Motion ?? default))).ToList();
+        }
+    }
+
     /// <summary>Somebody who plays the game for the first time: everybody forward, everybody at the nearest enemy, the squadrons where a shield is down.</summary>
     private sealed class NearestHead(int side) : ISpaceCommander
     {
@@ -282,7 +303,7 @@ internal static partial class SpaceCmd
             ISpaceCommander? player = Lead(players[i % players.Length], f.Side, n, data), foe = Lead(enemy, 1 - f.Side, n + 1_000_003, data);
             all[i][k] = BoutOf(f.Scene(design, data, n), data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player, null, $"{f.Id},{players[i % players.Length]}");
             var one = all[i][k];
-            Console.Error.WriteLine($"{f.Id} {players[i % players.Length]} {k} {(one.Winner == f.Side ? "won" : "lost")} {one.Why} {one.Ticks / 10} s, lost {one.CostLost[f.Side]} v {one.CostLost[1 - f.Side]}; {one.Plans[1 - f.Side]}; squadrons {one.WingsLost[f.Side]} of {one.Wings[f.Side]} v {one.WingsLost[1 - f.Side]} of {one.Wings[1 - f.Side]}; ships {one.ShipsLost[f.Side]} v {one.ShipsLost[1 - f.Side]}; first shots {one.FirstShots[f.Side]}{one.Task}");
+            Console.Error.WriteLine($"{f.Id} {players[i % players.Length]} {k} {(one.Winner == f.Side ? "won" : "lost")} {one.Why} {one.Ticks / 10} s, lost {one.CostLost[f.Side]} v {one.CostLost[1 - f.Side]}; {one.Plans[1 - f.Side]}; squadrons {one.WingsLost[f.Side]} of {one.Wings[f.Side]} v {one.WingsLost[1 - f.Side]} of {one.Wings[1 - f.Side]}; ghosts {string.Join(" ", one.Ghosts)}; ships {one.ShipsLost[f.Side]} v {one.ShipsLost[1 - f.Side]}; first shots {one.FirstShots[f.Side]}{one.Task}");
         });
         for (int i = 0; i < all.Length; i++)
         {
@@ -290,7 +311,8 @@ internal static partial class SpaceCmd
             if (i % players.Length == 0) Console.WriteLine($"{f.Id} ({f.Ground}, {(f.Side == 0 ? "Hand" : "Collective")}, worth {f.Fleets[f.Side].Worth(data)} v {f.Fleets[1 - f.Side].Worth(data)})");
             Console.WriteLine($"   big ships that leave: enemy {LeaversOf(b, 1 - f.Side)} | own {LeaversOf(b, f.Side)}");
             Console.WriteLine($"   {players[i % players.Length],-8} wins {b.Count(x => x.Winner == f.Side) * 100 / battles,3}%, lost {b.Average(x => x.CostLost[f.Side]):F0} v {b.Average(x => x.CostLost[1 - f.Side]):F0}, {t[0] / 10}/{t[t.Count / 2] / 10}/{t[^1] / 10} s, "
-                + $"{string.Join(" ", b.GroupBy(x => x.Why).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}; stands over 25 s {b.Count(x => x.LongestStand > StandTicks)}; enemy {string.Join(" ", b.SelectMany(x => x.Plans[1 - f.Side].Split('>')).Where(p => p != "").GroupBy(p => p).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}; refused {b.Sum(x => x.Refused[f.Side])}/{b.Sum(x => x.Refused[1 - f.Side])}");
+                + $"{string.Join(" ", b.GroupBy(x => x.Why).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}; stands over 25 s {b.Count(x => x.LongestStand > StandTicks)}; enemy {string.Join(" ", b.SelectMany(x => x.Plans[1 - f.Side].Split('>')).Where(p => p != "").GroupBy(p => p).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}; refused {b.Sum(x => x.Refused[f.Side])}/{b.Sum(x => x.Refused[1 - f.Side])}; "
+                + $"after one it does not see {b.Sum(x => x.Ghosts[f.Side * 2])}/{b.Sum(x => x.Ghosts[2 - f.Side * 2])} s in {b.Count(x => x.Ghosts[0] + x.Ghosts[2] > 0)}, after a small one {b.Sum(x => x.Ghosts[f.Side * 2 + 1])}/{b.Sum(x => x.Ghosts[3 - f.Side * 2])} s");
         }
     }
 
@@ -396,6 +418,7 @@ internal static partial class SpaceCmd
         var think = new double[2]; double slowest = 0;
         var still = new int[b.Ships.Count]; int longest = 0; string who = "";
         var refused = new int[2]; var shot = new int[b.Ships.Count]; Array.Fill(shot, -1); // the first of its big guns, by ship
+        var after = new int[4]; // seconds in which a ship had better attack another one than the one it took by itself: by side, out of sight and small. rule: m7-space-battle §9 (order 147)
         int held = 0; // the longest that somebody stood at the place, for a battle about one
         while (b.Result == null)
         {
@@ -409,6 +432,7 @@ internal static partial class SpaceCmd
                 else if (e is OrderRefused r) refused[(r.Order.Ship < b.Ships.Count ? b.Ships[r.Order.Ship] : b.Fighters[r.Order.Ship - b.Ships.Count]).Side]++;
             }
             watch?.Tick();
+            if (b.Tick % 10 == 0) foreach (var s in b.Ships) if (!s.Gone && !s.EnginesOut && b.Better(s, out bool ghost) != null) after[s.Side * 2 + (ghost ? 0 : 1)]++;
             foreach (int g in goes.Keys.ToArray())
                 if (b.Ships[g] is { Gone: false, CurrentOrder.Kind: SpaceOrderKind.Retreat } s) goes[g] = (goes[g].Held + (s.CaughtBy >= 0 ? 1 : 0), goes[g].Stopped + (s.JumpHeld == JumpHold.Field ? 1 : 0));
             for (int side = 0; side < 2; side++)
@@ -436,7 +460,7 @@ internal static partial class SpaceCmd
         long Of(int side, bool lost) => b.Ships.Where(s => s.Side == side && lost == (s.Fate == ShipFate.Destroyed)).Sum(s => (long)s.Class.Cost);
         return new(b.Result!.Winner, b.Result.Reason, b.Tick, new[] { Of(0, true), Of(1, true) }, new[] { Of(0, false), Of(1, false) }, longest, who, think.Select(t => t / b.Tick).ToArray(), slowest,
             led.Select(l => l is IPlansAloud p ? p.Story : "").ToArray(), refused, b.Ships.Select(s => (s.Class.Name, (s.Tally.ShieldDone + s.Tally.HullDone) / 1000, (s.Tally.ShieldTaken + s.Tally.HullTaken) / 1000, s.Fate == ShipFate.Destroyed ? s.Tally.GoneAt / 10 : -1)).ToArray(),
-            Both(q => b.Fighters.Count(f => f.Side == q && f.Fate == ShipFate.Destroyed)), Both(q => b.Fighters.Count(f => f.Side == q)), Both(q => b.Ships.Count(x => x.Side == q && x.Fate == ShipFate.Destroyed)),
+            Both(q => b.Fighters.Count(f => f.Side == q && f.Fate == ShipFate.Destroyed)), Both(q => b.Fighters.Count(f => f.Side == q)), Both(q => b.Ships.Count(x => x.Side == q && x.Fate == ShipFate.Destroyed)), after,
             new[] { 0, 1 }.Select(q => string.Join("/", b.Ships.Where(x => x.Side == q && !x.Class.Small).Select(x => shot[x.Id] < 0 ? "-" : $"{shot[x.Id] / 10}"))).ToArray(),
             scene.Task is not { } task ? "" : task.Kind == SpaceTaskKind.Hold ? $"; stood there {held / 10} s" : $"; task: {string.Join(" ", task.Ships.Select(i => $"{b.Ships[i].Class.Name} {(b.Ships[i].Fate == ShipFate.Destroyed ? $"lost at {b.Ships[i].Tally.GoneAt / 10}" : "alive")}"))}",
             goes.Select(g => new Leaver(b.Ships[g.Key].Side, b.Ships[g.Key].Fate == ShipFate.Left, b.Ships[g.Key].Fate == ShipFate.Destroyed, g.Value.Held, g.Value.Stopped)).ToList());

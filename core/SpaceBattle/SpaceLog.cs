@@ -87,7 +87,7 @@ public sealed class SpaceLog
     /// <summary>One event as a line. rule: m7-space-battle §16.5</summary>
     private static string Line(SpaceEvent x) => $"{{\"t\":{x.Tick},\"e\":" + x switch
     {
-        OrderTaken e => $"\"order\",\"id\":{e.Order.Ship},\"order\":\"{Low(e.Order.Kind)}\"{Details(e.Order)}{(e.CannotHurt ? ",\"note\":\"shield\"" : "")}{(e.OwnWill ? ",\"own\":1" : "")}}}",
+        OrderTaken e => $"\"order\",\"id\":{e.Order.Ship},\"order\":\"{Low(e.Order.Kind)}\"{Details(e.Order)}{(e.CannotHurt ? ",\"note\":\"shield\"" : "")}{(e.OwnWill ? ",\"own\":1" : "")}{(e.Leaves >= 0 ? $",\"leaves\":{e.Leaves}" : "")}}}",
         OrderRefused e => $"\"refused\",\"id\":{e.Order.Ship},\"order\":\"{Low(e.Order.Kind)}\",\"why\":\"{e.Why}\"}}",
         OrderEnded e => $"\"orderend\",\"id\":{e.Order.Ship},\"order\":\"{Low(e.Order.Kind)}\",\"why\":\"{e.Why}\"}}",
         PlanMade e => $"\"plan\",\"id\":{e.Ship},\"why\":\"{Low(e.Why)}\",\"back\":{(e.Plan.Astern ? "true" : "false")},\"rest\":[{e.Plan.Rest.Xmm},{e.Plan.Rest.Ymm},{Angle(e.Plan.Rest.H)}],\"arrive\":{e.Plan.Arrive},\"way\":[{Way(e.Plan)}]}}",
