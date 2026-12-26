@@ -195,7 +195,7 @@ public partial class SpaceFilm
             // a side that could hurt nobody any more: said when it happens, and the card does not claim that none of its ships is left. rule: m7-space-battle §15.3
             void Helpless()
             {
-                string card = _c.CardSays; int runs = View.Data == null ? 0 : _c.Log.Ships.Count(s => s.Hand == (whose == 0) && !_c.Log.Deaths.Any(d => d.Ship == s.Id)); GD.Print($"     seed {seed}: {card}"); Check("it is said when a side can hurt nobody any more", said, $"seed {seed}, side {whose}"); Check("the card knows who got away", runs > 0 && card.StartsWith(whose == 0 ? "You lost" : "You won") && card.Contains("got away. It took") && !card.Contains(" is left") && card.Split(" | ").Count(w => w.Contains(": got away, ")) == runs, $"seed {seed}, {runs} ships: {card}");
+                string card = _c.CardSays; int runs = View.Data == null ? 0 : _c.Log.Ships.Count(s => s.Hand == (whose == 0) && !_c.Log.Deaths.Any(d => d.Ship == s.Id)); GD.Print($"     seed {seed}: {card}"); Check("it is said when a side can hurt nobody any more", said, $"seed {seed}, side {whose}"); Check("the card knows who got away", runs > 0 && card.StartsWith(whose == 0 ? "You lost" : _c.Saved(whose) ? "You drove them off" : "You won") && card.Contains("got away. It took") && !card.Contains(" is left") && card.Split(" | ").Count(w => w.Contains(": got away, ")) == runs, $"seed {seed}, {runs} ships: {card}");
             }
         }
     }

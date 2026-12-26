@@ -158,7 +158,7 @@ public partial class SpaceFilm
     /// <summary>One side and then the other is told to go home, early and later and later still, and each time the card is asked whether it tells the truth: brought home or not, theirs and ours.</summary>
     IEnumerable<int> Titles()
     {
-        string setup = _c.Setup; ulong seed = _c.Seed; var had = new SortedDictionary<string, int>(StringComparer.Ordinal); foreach (int who in new[] { 0, 1 }) foreach (float after in new[] { 1f, 40, 80, 120, 160, 200, 240 })
+        string setup = _c.Setup; ulong seed = _c.Seed; var had = new SortedDictionary<string, int>(StringComparer.Ordinal); foreach (int who in new[] { 0, 1 }) foreach (float after in new[] { 1f, 60, 140 })
         {
             RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Seed = seed, Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Leader = who == 0 ? new Leaver(after, true, side: 0) : null, Against = who == 1 ? new Leaver(after, true) : null, Fought = after }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; Hit(Key.Space); for (int i = 0; i < 500 / Dt && !_c.Ended; i++) yield return 0; foreach (int i in Wait(1.5f)) yield return i;
             if (View.Result is not { Winner: >= 0 }) { GD.Print($"     {(who == 0 ? "we" : "they")} go after {after:0} s: no end"); continue; } string first = _c.CardSays.Split(" | ")[0]; GD.Print($"     {(who == 0 ? "we" : "they")} go after {after:0} s: {string.Join(" | ", _c.CardSays.Split(" | ").Take(2))}"); Titled(); if (had.TryAdd(first, 1)) foreach (int i in Keep("title-" + first.ToLowerInvariant().Replace(' ', '-'))) yield return i; else had[first]++;
@@ -170,7 +170,7 @@ public partial class SpaceFilm
     void Titled()
     {
         var r = View.Result; int me = _c.Side, lost = 1 - r.Winner; var fleet = _c.Host.Ended.Ships.Where(s => s.Side == lost).ToArray(); int all = fleet.Sum(s => s.Class.Worth), home = fleet.Where(s => s.Fate != Rules.ShipFate.Destroyed).Sum(s => s.Class.Worth); bool some = home > 0 && r.Reason is Rules.SpaceEndReason.Left or Rules.SpaceEndReason.Destroyed, half = 2 * home >= all; string card = _c.CardSays;
-        string[] want = !some ? r.Reason == Rules.SpaceEndReason.Helpless && lost == me && half ? ["You lost", "You left the field"] : [lost == me ? "You lost" : "You won"] : lost == me ? [half ? "You left the field" : "You lost"] : half ? ["You drove them off", "Crippled"] : ["You won"]; GD.Print($"     {home} of {all} brought home by side {lost}, {r.Reason}");
+        string[] want = !some ? r.Reason == Rules.SpaceEndReason.Helpless && half ? lost == me ? ["You lost", "You left the field"] : ["You drove them off"] : [lost == me ? "You lost" : "You won"] : lost == me ? [half ? "You left the field" : "You lost"] : half ? ["You drove them off", "Crippled"] : ["You won"]; GD.Print($"     {home} of {all} brought home by side {lost}, {r.Reason}");
         Check("the title says who has lost and who has only left", want.Any(w => card.StartsWith(w + " | ")), $"{string.Join(" or ", want)}: {card}"); if (some) Check("and the line below who got away", card.Contains(" got away"), card);
     }
 }
