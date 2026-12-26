@@ -182,7 +182,7 @@ void fragment() {
 		c *= mix(1.0, 0.14, soot); float which = h1(vec2(id * 57.0, 3.0)), gone = step(1.0 - gaps, which) * (1.0 - inside), line = max(0.035, px * 0.8), edge_of = gone * smoothstep(line, line * 0.4, sd);
 		float ribs = smoothstep(0.03, 0.05, abs(fract(q.x / 0.21) - 0.5) * 0.21) * smoothstep(0.02, 0.035, abs(fract(q.y / 0.145) - 0.5) * 0.145);
 		c = mix(c, mix(vec3(0.045), vec3(0.004), mix(ribs, 0.8, clamp(px * 9.0 - 0.3, 0.0, 1.0))), gone); bare = edge_of * mix(1.0, 0.30, clamp(px * 9.0 - 0.3, 0.0, 1.0)); c = mix(c, vec3(0.22, 0.23, 0.25) * (0.5 + B.r), bare * 0.8);
-		shine += vec3(1.45, 1.14, 0.70) * inner * gone * (1.0 - edge_of) * step(0.58, h1(vec2(id * 13.0, 41.0))) * smoothstep(0.40, 0.70, B.g) * (0.35 + 0.65 * ribs);
+		shine += vec3(1.45, 1.14, 0.70) * inner * gone * (1.0 - edge_of) * smoothstep(0.50, 0.66, A.g) * smoothstep(0.38, 0.62, B.r) * (0.35 + 0.65 * ribs);
 	}
 	for (int i = 0; i < 4; i++) { // the shield: a pale ring that runs over the hull from where the shell broke
 		if (ripple_how[i].x <= 0.0) continue; float off = length(p - ripples[i].xyz), d = off - ripples[i].w, near = mix(1.0 - 0.35 * min(off / ripple_far, 1.0) - 0.65 * smoothstep(ripple_far * 0.8, ripple_far * 1.7, off), 1.0, ripple_how[i].y), w = 0.35 + ripples[i].w * 0.16, ring = exp(-d * d / (w * w)), veil = smoothstep(w, -w, d) * 0.06;
