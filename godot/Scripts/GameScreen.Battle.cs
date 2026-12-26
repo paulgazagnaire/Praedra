@@ -18,6 +18,7 @@ public partial class GameScreen
     public event Action<CampaignFight, SpaceRecord, Action<CampaignOutcome, bool>> FightRequested;
 
     PanelContainer _battleCard; CampaignFight _battle; List<CampaignFight> _battlesLeft = new(); bool _ranBefore;
+    (int Count, int Battles) _wrecks; Texture2D _wreckSign; // the old ones that lie where this battle is fought
     (SpaceRecord Of, bool Ours)? _left; Task<CampaignOutcome> _admiral; string _admiralDoes = "", _before = "";
     /// <summary>The day waits for an answer.</summary>
     internal bool BattleOpen => _battle != null;
@@ -32,7 +33,7 @@ public partial class GameScreen
     {
         _battle = _battlesLeft.FirstOrDefault(); _admiral = null; _admiralDoes = "";
         ShowHover(null); HideLaneHover();
-        if (_battle != null) { _left = Battle.Space.SpaceRecords.Left(S.RecordOf(_battle), _battle.Data); FrameBattle(); BuildBattle(); return; }
+        if (_battle != null) { _left = Battle.Space.SpaceRecords.Left(S.RecordOf(_battle), _battle.Data); _wrecks = S.WrecksOf(_battle); FrameBattle(); BuildBattle(); return; }
         if (_battleCard != null) _battleCard.Visible = false;
         _playing = _ranBefore; RunDay(); Autosave(); /* whoever stops now does not get these battles a second time */ RefreshTop(); // the same day goes on, and may stop for what came of it
     }
@@ -73,6 +74,11 @@ public partial class GameScreen
         if (_left == null)
         {
             v.AddChild(ChaseText(Odds(stakes), Look.Text));
+            if (_wrecks.Count > 0)
+            {
+                var row = Ui.HBox(10); row.AddChild(new TextureRect { Texture = _wreckSign ??= Battle.Space.SpaceChart.Sign().Texture(), StretchMode = TextureRect.StretchModeEnum.KeepCentered, MouseFilter = MouseFilterEnum.Ignore });
+                row.AddChild(Look.Words(Battle.Space.SpaceChart.Lying(_wrecks.Count, _wrecks.Battles), 16, Look.Text)); v.AddChild(row);
+            }
             var (words, warns) = Led(force.Leadership[(int)Me], force.Leadership[(int)S.Enemy], _battle.Data.Params.AdmiralStep); if (words != "") v.AddChild(ChaseText(words, warns ? Ui.Warn : Look.Muted));
         }
         var buttons = Ui.HBox(8); bool busy = _admiral != null;
