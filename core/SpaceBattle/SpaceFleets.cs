@@ -68,6 +68,8 @@ public sealed partial record SpaceScene
     public int Runs { get; init; } = -1;
     /// <summary>A battle of the campaign: every jump drive has to charge first, whoever leads the ships, and the drive of a ship that leaves can be seen from everywhere. Not in a chase, and not where one side can only run from the first second. rule: m7-campaign-battles §Who runs</summary>
     public bool Charges { get; init; }
+    /// <summary>The side that a person leads, for a battle with a task; -1 = nobody, or nobody has said so. It decides only what his ships go for by themselves after a kill. rule: m7-space-battle §9 (order 158)</summary>
+    public int Person { get; init; } = -1;
     /// <summary>The first tick in which the jump drives of this side can count down; 0 = from the start. Both sides know it. rule: m7-pursuit §C4, m7-campaign-battles §Who runs</summary>
     public int HotUntil(int side, SpaceParams p) => side == HotSide ? p.HotDriveTicks : Charges ? p.ChargeTicks : 0;
     /// <summary>The same for one ship: those of a <see cref="Task"/> wait for their drives as well. rule: m7-space-battle §31.7</summary>
@@ -220,7 +222,7 @@ public sealed partial record SpaceScene
     {
         // a way has to lead from there to the enemy's start or to the middle: among the rocks there are holes that this ship does not get out of. Whatever a carrier has aboard has to get out over its bow
         // (order 132). And out of the lane of the biggest ship. When no place has all three, the way counts most and the lane least
-        var rooms = RockCircles.Select(q => q with { R = q.R + c.RockRoomMm + Planner.RockSpareMm }).ToList();
+        var rooms = InTheWay(c).Select(q => q with { R = q.R + c.RockRoomMm + Planner.RockSpareMm }).ToList();
         bool Way(long x, long y) => !Routes.ShutOff(x, y, enemy.X, enemy.Y, rooms, RadiusMm - 1000) || !Routes.ShutOff(x, y, 0, 0, rooms, RadiusMm - 1000);
         foreach (var good in new Func<long, long, bool>?[] { (x, y) => doors(x, y) && Way(x, y), Way, null })
             foreach (var free in new[] { lane, null })

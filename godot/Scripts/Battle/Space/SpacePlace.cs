@@ -43,6 +43,16 @@ public sealed record SpacePlace
         var m = SpaceMap.Of(map); return new SpacePlace { Map = m, Rocks = m.Rocks, Sun = m.Sun.Over(lies), Lies = lies, Gas = m.Gas, Crowd = m.Id == SpaceMap.First, Target = m.Id == SpaceMap.First }.Drawn(wide);
     }
 
+    /// <summary>How high a stone of the rules stands over the height of the ships, metres: the highest point of whatever is drawn within its circles.</summary>
+    public float Top(SpaceLog.Circle[] stone)
+    {
+        bool In(Vector3 at, float more) => stone.Any(c => new Vector2(at.X, at.Z).DistanceTo(c.At) < c.R + more); float top = 0;
+        foreach (var r in Rocks) if (In(r.At * SpaceLook.Unit, 0)) top = Math.Max(top, (r.At.Y + r.R * SpaceRocks.Tall(r)) * SpaceLook.Unit);
+        foreach (var w in Wrecks) if (In(w.One.At, 0) || In(w.Other.At, 0)) top = Math.Max(top, SpaceShips.Get(w.Class).Size.Y / 2);
+        foreach (var b in Bodies) if (In(b.At, b.Form.Radius * b.Size * 1.5f)) { var at = b.Place; foreach (var v in b.Form.V) if (at * v is var p && p.Y > top && In(p, 0)) top = p.Y; }
+        return top;
+    }
+
     /// <summary>With the things of its class, all of them farther apart in a wide field.</summary>
     SpacePlace Drawn(bool wide)
     {

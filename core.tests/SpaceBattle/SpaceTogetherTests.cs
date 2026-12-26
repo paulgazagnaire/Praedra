@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Praedra.Core.SpaceBattle;
 using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
 using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
@@ -5,89 +6,113 @@ using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 
 namespace Praedra.Core.Tests.SpaceBattle;
 
-/// <summary>Several ships are sent at one enemy with one click: the small ones cover the biggest of them until the shield is down. rule: m7-space-battle §19.6 (order 121)</summary>
+/// <summary>Big ships that get one order together pass a great rock on the same side. rule: m7-space-battle §7.11 (order 146)</summary>
 public class SpaceTogetherTests
 {
-    private static SB Siege(ulong seed = 1) => SB.Create(Open with { Ships = [At("Mandate", 0, -3000, 0), At("Decree II", 2500, -3000, 0), At("Writ", -1500, -4000, 0), At("Writ", 1200, -4500, 0), At("Barricade", 0, 5000, 180), At("Wasp", 3500, 5000, 180)] }, Clear, seed, false, true);
+    private const int GreatM = 500; // a rock whose half is as big as this or bigger
+    private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
+    private static readonly SpaceData Quiet = With(p => p with { Guns = false });
+    private static readonly SpaceData Clear = With(p => p with { Guns = false, Fog = false });
 
-    private static void Go(SB b, int ticks, bool shield)
+    /// <summary>One rock of 1,200 m half in the middle, and these ships south of it.</summary>
+    private static SB Rock(SpaceData data, params SpaceStart[] ships)
+        => Fight(data, 1, Open with { RadiusMm = 100_000 * M, Rocks = ImmutableArray.Create(new SpaceShape(1, "large", ImmutableArray.Create(new Circle(0, 0, 1200 * M)))) }, ships);
+
+    private static IReadOnlyList<SpacePreview?> Shown(SB b, IReadOnlyList<SpaceOrder> orders)
     {
-        for (int k = 0; k < ticks && b.Result == null; k++)
+        IReadOnlyList<SpacePreview?>? shown = null;
+        for (int k = 0; k < 40 && (k < 4 || shown!.Any(p => p is { Searching: true })); k++) shown = b.Preview(orders, shown);
+        return shown!;
+    }
+
+    private static List<(long X, long Y)> Way(SpaceShip s, Plan p) => p.Frames.Where((_, k) => k % 10 == 9).Select(f => (f.M.Xmm, f.M.Ymm)).Prepend((s.Motion.Xmm, s.Motion.Ymm)).Append((p.Rest.Xmm, p.Rest.Ymm)).ToList();
+
+    /// <summary>The ring of one way there and the other one back goes round this place.</summary>
+    private static bool Between(List<(long X, long Y)> a, List<(long X, long Y)> b, long x, long y)
+    {
+        double turned = 0; // the angle under which the place sees the ring go by, a whole turn when it lies inside
+        var ring = a.Concat(b.AsEnumerable().Reverse()).ToList();
+        for (int i = 0; i < ring.Count; i++)
         {
-            b.Step();
-            for (int i = 0; i < b.Ships.Count; i++) if (!b.Ships[i].Gone) { b.Ships[i].Hull = b.Ships[i].Class.HullMilli; if (i != 4) b.Ships[i].Shield = b.Ships[i].Class.ShieldMilli; }
-            b.Ships[4].Shield = shield ? b.Ships[4].Class.ShieldMilli : 0; b.Ships[4].LastHit = b.Tick;
+            var (p, q) = (ring[i], ring[(i + 1) % ring.Count]);
+            double d = Math.Atan2(q.Y - y, q.X - x) - Math.Atan2(p.Y - y, p.X - x);
+            turned += d > Math.PI ? d - 2 * Math.PI : d < -Math.PI ? d + 2 * Math.PI : d;
+        }
+        return Math.Abs(turned) > Math.PI;
+    }
+
+    private static bool Great(SpaceShape rock) => rock.Middle is var (x, y) && rock.Circles.Any(c => Math.Sqrt((double)(c.X - x) * (c.X - x) + (double)(c.Y - y) * (c.Y - y)) + c.R >= GreatM * M);
+
+    // m7-space-battle T511: the whole fleet hunts one enemy after another from its start, in all fourteen fights, both sides, two starts each: of the big ships that come with a first one, at most one in eight has a
+    // great rock between its way and that of the first (one whose straight way is free, else the longest). Before it was more than one in three
+    [Fact]
+    public void AFleetHuntsOnOneSideOfTheRock()
+    {
+        var all = new System.Collections.Concurrent.ConcurrentBag<(bool Apart, string What)>();
+        Parallel.ForEach(SpaceFight.All(Design).SelectMany(f => new[] { 0ul, 1ul }.Select(n => (Fight: f, Start: n))), new ParallelOptions { MaxDegreeOfParallelism = 4 }, at =>
+        {
+            var scene = at.Fight.Scene(Design, Quiet).Start(at.Start, Quiet);
+            var b = SB.Create(scene, Quiet, 1, false, true);
+            for (int side = 0; side < 2; side++)
+            {
+                var big = b.Ships.Where(s => s.Side == side && !s.Class.Small).ToList();
+                foreach (var mark in b.View(side).Marks.Where(m => !m.Class.Small))
+                {
+                    bool Free(SpaceShip s) => !scene.RockCircles.Any(r => Routes.Near(s.Motion.Xmm, s.Motion.Ymm, mark.Motion.Xmm, mark.Motion.Ymm, r.X, r.Y) < r.R + s.Class.RockRoomMm);
+                    var ways = Shown(b, b.Hunt(big.Select(s => s.Id), mark.Id)).Where(p => p?.Plan != null).Select(p => (Ship: b.Ships[p!.Ship.Id], Way: Way(b.Ships[p.Ship.Id], p.Plan!)))
+                        .OrderBy(w => Free(w.Ship) ? 0 : 1).ThenByDescending(w => w.Ship.Class.LengthMm).ThenBy(w => w.Ship.Id).ToList();
+                    foreach (var w in ways.Skip(1))
+                        all.Add((scene.Rocks.Any(r => Great(r) && Between(ways[0].Way, w.Way, r.Circles[0].X, r.Circles[0].Y)), $"{at.Fight.Id} {at.Start}: {w.Ship.Class.Name} {w.Ship.Id} and {ways[0].Ship.Class.Name} at the {mark.Class.Name}"));
+                }
+            }
+        });
+        int apart = all.Count(a => a.Apart);
+        Assert.True(all.Count > 120 && apart * 8 <= all.Count, $"{apart} of {all.Count} apart: {string.Join("; ", all.Where(a => a.Apart).Select(a => a.What).Order().Take(12))}");
+    }
+
+    // m7-space-battle T512: a rock in the middle, a Mandate and a Decree to both sides of it, sent past it with one click, a move or an attack: both show and fly the side of the first. Without the rule each takes its own
+    [Theory]
+    [InlineData(-500, 500, 1)]   // the Mandate is the longer one: the Decree comes with it, on the left,
+    [InlineData(500, -500, 1)]   // or on the right
+    [InlineData(-300, 2600, -1)] // the Decree's straight way is free: the Mandate comes with it, on the right
+    public void TwoShipsPassTheRockTogether(int mandate, int decree, int leads)
+    {
+        foreach (bool attacks in new[] { false, true })
+        {
+            var b = Rock(Clear, At("Mandate", mandate, -5000, 0), At("Decree", decree, -5000, 0), At("Rake", leads > 0 ? 0 : decree, attacks ? 8000 : 60_000, 180));
+            var orders = new[] { 0, 1 }.Select(i => attacks ? SpaceOrder.Attack(i, 2) : SpaceOrder.Move(i, ((i == 0 ? mandate : decree) * M, 5000 * M))).ToList();
+            var shown = Shown(b, orders);
+            Assert.False(Between(Way(b.Ships[0], shown[0]!.Plan!), Way(b.Ships[1], shown[1]!.Plan!), 0, 0), "the ways shown have the rock between them");
+            for (int i = 0; i < 2; i++) b.Submit(orders[i] with { Shown = shown[i] });
+            var passed = new int[2];
+            for (int k = 0; k < 2500 && passed.Contains(0); k++)
+            {
+                b.Step();
+                for (int i = 0; i < 2; i++) if (passed[i] == 0 && b.Ships[i].Motion.Ymm > 0) passed[i] = Math.Sign(b.Ships[i].Motion.Xmm);
+            }
+            Assert.Equal(Math.Sign(leads > 0 ? mandate : decree), passed[0]);
+            Assert.Equal(passed[0], passed[1]);
         }
     }
 
-    private static long Apart(SpaceShip a, SpaceShip c) => SpaceMath.Length(a.Motion.Xmm - c.Motion.Xmm, a.Motion.Ymm - c.Motion.Ymm);
-
-    // m7-space-battle T493: a Mandate, a Decree II and two Writs are sent at a Barricade with one click. The Writs stay with the Mandate, one on each side, as long as the shield holds; they go in when it is
-    // down and come back when it is up again. An order that somebody else gives ends it
-    [Fact]
-    public void TheSmallOnesCoverTheBiggest()
+    // m7-space-battle T513: who keeps its own side: one for which the way with the first is more than a third longer; one that was told a second later; and a small one
+    [Theory]
+    [InlineData("Decree", -2600, -2000, 0)]
+    [InlineData("Decree", -500, -5000, 10)]
+    [InlineData("Writ", -500, -5000, 0)]
+    public void WhoGoesItsOwnWay(string other, int x, int y, int later)
     {
-        var b = Siege(); b.Step();
-        var orders = SB.AttackTogether(b.View(0), [0, 1, 2, 3], 4);
-        Assert.Equal([SpaceOrder.Attack(0, 4), SpaceOrder.Attack(1, 4)], orders.Take(2));
-        Assert.All(orders.Skip(2), o => Assert.True(o is { Kind: SpaceOrderKind.Escort, Target: 0, Until: 4 }, $"{o}"));
-        Assert.NotEqual(orders[2].Bearing, orders[3].Bearing);
-        foreach (var o in orders) b.Submit(o);
-        Go(b, 900, true); // on the way a Writ falls behind, it is slower than a Mandate; once the Mandate has slowed down to fight they are beside it
-        Assert.All(new[] { 2, 3 }, i => Assert.InRange(Apart(b.Ships[i], b.Ships[0]), 1, 2500 * M));
-        Assert.All(new[] { 2, 3 }, i => Assert.Equal(4, b.View(0).Ship(i)!.Order!.Until));
-
-        Go(b, 20, false);
-        Assert.All(new[] { 2, 3 }, i => Assert.True(b.View(0).Ship(i)!.Order is { Kind: SpaceOrderKind.Attack, Target: 4, Covers: true }));
-        long was = Apart(b.Ships[2], b.Ships[4]);
-        Go(b, 200, false);
-        Assert.True(Apart(b.Ships[2], b.Ships[4]) < was - 500 * M || was < 2500 * M);
-
-        Go(b, 20, true);
-        Assert.All(new[] { 2, 3 }, i => Assert.True(b.View(0).Ship(i)!.Order is { Kind: SpaceOrderKind.Escort, Target: 0, Until: 4 }));
-        b.Submit(SpaceOrder.Attack(2, 5));
-        Go(b, 20, false);
-        Assert.True(b.View(0).Ship(2)!.Order is { Kind: SpaceOrderKind.Attack, Target: 5, Covers: false });
-        Assert.True(b.View(0).Ship(3)!.Order is { Kind: SpaceOrderKind.Attack, Target: 4 });
-    }
-
-    // m7-space-battle T494: whom they cover is gone: they cover the next biggest one that attacks; with none left they attack for themselves. Their target is gone: the order is over
-    [Fact]
-    public void TheCoveredOneIsLost()
-    {
-        var b = Siege(2); b.Step();
-        foreach (var o in SB.AttackTogether(b.View(0), [0, 1, 2, 3], 4)) b.Submit(o);
-        Go(b, 100, true);
-        Kill(b, 0); Go(b, 20, true);
-        Assert.All(new[] { 2, 3 }, i => Assert.True(b.View(0).Ship(i)!.Order is { Kind: SpaceOrderKind.Escort, Target: 1, Until: 4 }, $"{b.View(0).Ship(i)!.Order}"));
-        Kill(b, 1); Go(b, 20, true);
-        Assert.All(new[] { 2, 3 }, i => Assert.True(b.View(0).Ship(i)!.Order is { Kind: SpaceOrderKind.Attack, Target: 4 }, $"{b.View(0).Ship(i)!.Order}"));
-
-        b = Siege(3); b.Step();
-        foreach (var o in SB.AttackTogether(b.View(0), [0, 1, 2, 3], 4)) b.Submit(o);
-        Go(b, 100, true); b.DrainEvents();
-        Kill(b, 4); b.Step();
-        Assert.Equal([0, 1, 2, 3], b.DrainEvents().OfType<OrderEnded>().Where(e => e.Why == "gone").Select(e => e.Order.Ship).Order());
-
-        static void Kill(SB b, int ship) { b.Ships[ship].Shield = 0; b.Ships[ship].Hull = 0; b.Step(); Assert.True(b.Ships[ship].Gone, $"{ship} lives"); }
-    }
-
-    // m7-space-battle T495: nobody big among them, or a target without armour or without a shield: each attacks for itself. What cannot be covered, or whom, is refused; the record keeps the order
-    [Fact]
-    public void WhenNobodyCovers()
-    {
-        var b = Siege(4); b.Step();
-        Assert.All(SB.AttackTogether(b.View(0), [2, 3], 4), o => Assert.Equal(SpaceOrderKind.Attack, o.Kind));
-        Assert.All(SB.AttackTogether(b.View(0), [0, 2, 3], 5), o => Assert.Equal(SpaceOrderKind.Attack, o.Kind));
-        b.Ships[4].Shield = 0;
-        Assert.All(SB.AttackTogether(b.View(0), [0, 2, 3], 4), o => Assert.Equal(SpaceOrderKind.Attack, o.Kind));
-        b.Ships[4].Shield = b.Ships[4].Class.ShieldMilli; b.DrainEvents();
-        b.Submit(SpaceOrder.Cover(2, 0, 1)); b.Submit(SpaceOrder.Cover(3, 0, 99)); b.Step();
-        Assert.Equal(["friend", "friend"], b.DrainEvents().OfType<OrderRefused>().Select(e => e.Why));
-        b.Submit(SpaceOrder.Cover(2, 0, 4, 90 * Deg)); b.Submit(SpaceOrder.Attack(3, 4) with { Covers = true });
-        Go(b, 50, true);
-        var lines = b.Record.Lines().ToList();
-        Assert.Contains(lines, l => l.Contains("+until4", StringComparison.Ordinal)); Assert.Contains(lines, l => l.Contains("+covers", StringComparison.Ordinal));
-        Assert.Equal(lines, SpaceRecord.Of(lines).Lines());
+        var b = Rock(Clear, At("Mandate", 500, y, 0), At(other, x, y, 0), At("Rake", 0, 60_000, 180));
+        var orders = new[] { SpaceOrder.Move(0, (500 * M, -y * M)), SpaceOrder.Move(1, (x * M, -y * M)) };
+        b.Submit(orders[0]);
+        for (int k = 0; k < later; k++) b.Step();
+        b.Submit(orders[1]);
+        var passed = new int[2];
+        for (int k = 0; k < 2500 && passed.Contains(0); k++)
+        {
+            b.Step();
+            for (int i = 0; i < 2; i++) if (passed[i] == 0 && b.Ships[i].Motion.Ymm > 0) passed[i] = Math.Sign(b.Ships[i].Motion.Xmm);
+        }
+        Assert.Equal(new[] { 1, -1 }, passed);
     }
 }
