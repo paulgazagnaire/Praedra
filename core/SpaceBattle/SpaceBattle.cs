@@ -1778,7 +1778,7 @@ public sealed partial class SpaceBattle
             burn[i] = Braked(s);
             thrust[i] = Drifts(s) ? Thrust.None : Flight.Brake(s.Class, s.M);
             Flight.Move(ref next[i], thrust[i], s.Class.TopSpeed);
-            Nose(s, ref next[i]);
+            NoseOf(s).Turn(s.Class, ref next[i]);
         }
         // one by one, the brake is swapped for the plan's own step when the picture stays safe
         for (int i = 0; i < n; i++)
@@ -1790,7 +1790,7 @@ public sealed partial class SpaceBattle
             var step = p.Frames[k].M;
             if (k == p.TurnBack) { s.Attack.PassSide = -s.Attack.PassSide; s.SideAt = _done; } // rule: m7-space-battle §10.3
             int by = Blocker(i, step, next);
-            if (by == -1) { FreeNose(s, p, k, ref step); next[i] = step; thrust[i] = p.Frames[k].T; burn[i] = p.Burners[k]; continue; }
+            if (by == -1) { NoseOf(s).Turn(s.Class, p, k, s.M, ref step); next[i] = step; thrust[i] = p.Frames[k].T; burn[i] = p.Burners[k]; continue; }
             s.HeldBy = by == i ? -1 : by; s.TimesHeld++;
             // no brake without a reason: a ship it does not see is shown, and so is this one. rule: m7-space-battle §6.5
             if (s.HeldBy >= 0 && !Seen(s.Side, _ships[by])) s.ShownUntil = _ships[by].ShownUntil = Tick + Data.Params.RevealTicks;
@@ -1816,26 +1816,11 @@ public sealed partial class SpaceBattle
         return b;
     }
 
-    /// <summary>The nose of a ship that has no plan: its arrival facing, else its strong side to the threat, else it stays. rule: m7-space-battle §5.3</summary>
-    private void Nose(SpaceShip s, ref Motion m)
-    {
-        if ((s.Order?.Facing ?? ThreatNose(s)) is int f) Flight.Swing(s.Class, ref m, f); else Flight.StopSwing(s.Class, ref m);
-    }
-
     /// <summary>
-    /// After the last burn of a plan without an arrival facing the threat owns the nose. The way stays as planned, turning never changes it.
-    /// rule: m7-space-battle §5.3, §10.4
+    /// Where the nose of a ship turns when nothing burns that needs it: its arrival facing, else its strong side to the threat, else nowhere. As planned: as long as the plan
+    /// itself turns it there, or a waypoint is still to come, the plan keeps it. rule: m7-space-battle §5.3, §10.4
     /// </summary>
-    private void FreeNose(SpaceShip s, Plan p, int k, ref Motion step)
-    {
-        if (k <= p.LastBurn || s.Order?.Facing != null || Unfinished(s)) return;
-        int? threat = ThreatNose(s);
-        bool asPlanned = k == 0 || s.M.H == p.Frames[k - 1].M.H && s.M.W == p.Frames[k - 1].M.W;
-        if (threat == null && asPlanned) return;
-        int want = threat ?? step.H;
-        step.H = s.M.H; step.W = s.M.W;
-        Flight.Swing(s.Class, ref step, want);
-    }
+    private FreeNose NoseOf(SpaceShip s) => s.Plan != null && Unfinished(s) ? new(null, true) : s.Order?.Facing is int f ? new(f, true) : new(ThreatNose(s), false);
 
     /// <summary>The ship that makes this step unsafe; the ship itself for a rock or the edge; -1 when the step is safe.</summary>
     private int Blocker(int i, in Motion step, Motion[] next)

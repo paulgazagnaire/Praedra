@@ -9,13 +9,22 @@ namespace PraedraViewer.Battle.Space;
 // The check that a player who loses a ship reads why (69-the-big-night, reports/silent-powers-collective.md): --space-trial taken
 public partial class SpaceFilm
 {
+    /// <summary>"An Ark" and "a Rake" where there are two of them, "the Barricade" where there is one: part=words, in a fight with two Arks.</summary>
+    IEnumerable<int> WordsTold()
+    {
+        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "what-the-hand-left", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1) }); MoveChild(_c, 0); while (!_c.Raised) yield return 0;
+        foreach (var kind in _c.Log.Ships.GroupBy(s => (s.Class, s.Hand)))
+        {
+            string says = _c.Called(kind.First().Id), wants = (kind.Count() == 1 ? "The " : "AEIOU".Contains(kind.Key.Class[0]) ? "An " : "A ") + kind.Key.Class; Check($"one of {kind.Count()} is \"{wants}\"", says == wants, says);
+        }
+    }
     /// <summary>
     /// A Mandate with three squadrons against more bombers than it can stop. When its shield falls the news counts the bombers that are near, when the first torpedoes leave it says so, and "lost" names who took the hull; the list goes on saying what its squadrons do while it is chosen.
     /// Before that: it leaves, and the pointer says that a click on the ground keeps it here.
     /// </summary>
     IEnumerable<int> Taken()
     {
-        if (Opt("part", "") == "decks") { foreach (int i in DecksTold()) yield return i; yield break; } if (Opt("part", "") == "asks") { foreach (int i in StrikeAsks()) yield return i; yield break; } if (Opt("part", "") == "bombers") { foreach (int i in BombersTold()) yield return i; yield break; } if (Opt("part", "") == "field") { foreach (int i in FieldTold()) yield return i; yield break; } if (Opt("part", "") == "held") { foreach (int i in HeldTold()) yield return i; yield break; } if (Opt("part", "") == "lets") { foreach (int i in LetsTold()) yield return i; yield break; } RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "taken", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse("Mandate(Sickle*3)+Writ"), Rules.SpaceFleet.Parse("Homeward(Ox*4)+Ark(Ox*3)+Grudge*2")] } }); MoveChild(_c, 0);
+        if (Opt("part", "") == "words") { foreach (int i in WordsTold()) yield return i; yield break; } if (Opt("part", "") == "decks") { foreach (int i in DecksTold()) yield return i; yield break; } if (Opt("part", "") == "asks") { foreach (int i in StrikeAsks()) yield return i; yield break; } if (Opt("part", "") == "bombers") { foreach (int i in BombersTold()) yield return i; yield break; } if (Opt("part", "") == "field") { foreach (int i in FieldTold()) yield return i; yield break; } if (Opt("part", "") == "held") { foreach (int i in HeldTold()) yield return i; yield break; } if (Opt("part", "") == "lets") { foreach (int i in LetsTold()) yield return i; yield break; } RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "taken", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse("Mandate(Sickle*3)+Writ"), Rules.SpaceFleet.Parse("Homeward(Ox*4)+Ark(Ox*3)+Grudge*2")] } }); MoveChild(_c, 0);
         while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (!_c.Paused) Hit(Key.Space); yield return 0; int ship = _c.Log.Ships.First(s => s.Class == "Mandate").Id;
         // it leaves, and a click on the ground takes that back
         foreach (int i in Choose(ship)) yield return i; Hit(Key.R); yield return 0; yield return 0; Check("it leaves", _c.RowSays(ship).StartsWith("Leav"), _c.RowSays(ship)); var free = FreeSpot(); foreach (int i in Go(() => free, 0.2f)) yield return i; yield return 0; Check("the pointer says that it stays", _c.TagSays.StartsWith("Stay, move here"), _c.TagSays);
@@ -35,10 +44,10 @@ public partial class SpaceFilm
         IEnumerable<int> Shot(string name) { if (Opt("shots", "") != "") foreach (int i in Keep(name)) yield return i; }
     }
 
-    /// <summary>The Subpoena in The Long Fall: with every F the list, the line under the clock and the button say the same, also while the battle stands; left to itself its field is dark until the Homeward could jump, and then it is up in time.</summary>
+    /// <summary>The Subpoena in No Way Out: with every F the list, the line under the clock and the button say the same, also while the battle stands; left to itself its field is dark until the Homeward could jump, and then it is up in time.</summary>
     IEnumerable<int> FieldTold()
     {
-        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "the-long-fall", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1) }); MoveChild(_c, 0);
+        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "no-way-out", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1) }); MoveChild(_c, 0);
         while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (!_c.Paused) Hit(Key.Space); yield return 0; int ship = _c.Log.Ships.First(s => s.Class == "Subpoena").Id; foreach (int i in Choose(ship)) yield return i;
         Says("on", "Field on", "holds the Homeward here"); for (int k = 0; k < 2; k++) // once while it stands, once while it runs
         {

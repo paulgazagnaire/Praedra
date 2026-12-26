@@ -25,7 +25,7 @@ internal sealed class Boxes(int most)
     private readonly Box[] _all = new Box[most];
     private int _count;
 
-    private const int Hulk = -1; // a hulk is nobody's friend: no gun waits for it
+    private const int Hulk = -1, Nobodys = -2; // a hulk is nobody's friend: no gun waits for it, and no shell flies through it
 
     /// <summary>All that is out, and the hulks that burn in one piece. rule: m7-space-battle §12.15</summary>
     public void Fill(IReadOnlyList<SpaceShip> units, int tick = int.MaxValue)
@@ -47,7 +47,8 @@ internal sealed class Boxes(int most)
     /// <summary>The first hull on the way that a shell flies in this tick, while the hulls came the way they came. Whoever is in <paramref name="passes"/> is not struck; of two at the same place the lower number.</summary>
     /// <param name="still">The hulls lie where they are now for the whole line: for a gun whose shot is there at once.</param>
     /// <param name="side">Who fires: its own squadrons fly over and under its shells.</param>
-    public Met First(long ax, long ay, long bx, long by, ReadOnlySpan<int> passes, bool still = false, int side = -1)
+    /// <param name="through">Its shells fly through its own ships too. rule: m7-space-battle §12.17</param>
+    public Met First(long ax, long ay, long bx, long by, ReadOnlySpan<int> passes, bool still = false, int side = Nobodys, bool through = false)
     {
         var first = Met.Nobody; int near = Whole + 1;
         for (int i = 0; i < _count; i++)
@@ -56,7 +57,7 @@ internal sealed class Boxes(int most)
             long fromX = ax - b.X + (still ? 0 : b.MoveX), fromY = ay - b.Y + (still ? 0 : b.MoveY), toX = bx - b.X, toY = by - b.Y;
             if (Beside(fromX, toX, b.Round) || Beside(fromY, toY, b.Round)) continue;
             int part = Enters(b, fromX, fromY, toX, toY, 0);
-            if (part < 0 || part >= near || b.Craft && b.Side == side || passes.Contains(b.Unit)) continue;
+            if (part < 0 || part >= near || b.Side == side && (b.Craft || through) || passes.Contains(b.Unit)) continue;
             near = part;
             long x = fromX + (toX - fromX) * part / Whole, y = fromY + (toY - fromY) * part / Whole;
             long along = SpaceMath.Scale(x, b.Sin) + SpaceMath.Scale(y, b.Cos), across = SpaceMath.Scale(x, b.Cos) - SpaceMath.Scale(y, b.Sin);

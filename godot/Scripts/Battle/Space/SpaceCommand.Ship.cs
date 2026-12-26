@@ -39,12 +39,12 @@ public partial class SpaceCommand
         {
             var (from, to) = Around(arc); int ring = 0; bool hot = _side == arc, any = false; string number = null; bool aims = false; for (int i = 0; i < c.Batteries.Length; i++)
             {
-                var b = c.Batteries[i]; if (b.Arc != arc) continue; var (_, gun, left, ready, target) = loads[i]; var r = new Vector2(Rx - ring * Inner, Ry - ring * Inner); float wide = ring == 0 ? 5 : 2, whole = to - from; bool dots = gun == Rules.GunKind.Ciws; ring++; any = true; if (number == null) (number, aims) = (s.Guns[i].ShellsLeft.ToString(), target);
+                var b = c.Batteries[i]; if (b.Arc != arc) continue; var (_, gun, left, ready, target) = loads[i]; var r = new Vector2(Rx - ring * Inner, Ry - ring * Inner); float wide = ring == 0 ? 2.5f : 1, whole = to - from; bool dots = gun == Rules.GunKind.Ciws; ring++; any = true; if (number == null) (number, aims) = (s.Guns[i].ShellsLeft.ToString(), target);
                 var ink = gun == Rules.GunKind.Heavy || dots ? target ? Ui.You : Look.Muted : target ? Pulse1 : Look.Muted; if (left <= 0) ink = Red; float reach = left * whole;
                 if (dots) { p.Arc(mid, r, from, to, ring == 1 ? 6 : 5, Look.Line, true); p.Arc(mid, r, from, from + reach * ready, ring == 1 ? 6 : 5, ink, true); if (left < 1) p.Arc(mid, r, from + reach, to, 6, new Color(Red, 0.7f), true); }
                 else { p.Arc(mid, r, from, to, wide, hot && ring == 1 ? Line1 : Look.Line); if (left < 1) p.Arc(mid, r, from + reach, to, wide, new Color(Red, 0.45f)); p.Arc(mid, r, from, from + reach * ready, wide, hot && !target ? Look.Text : ink); }
             }
-            if (!any) { p.Arc(mid, new Vector2(Rx, Ry), from, to, 1, Look.Line); number = "0"; }
+            if (!any) { p.Arc(mid, new Vector2(Rx, Ry), from, to, 0.5f, Look.Line); number = "0"; }
             var (nx, ny) = arc switch { Rules.GunArc.Bow => (mid.X + 162, mid.Y - 10), Rules.GunArc.Stern => (mid.X - 162, mid.Y - 10), Rules.GunArc.Port => (mid.X, mid.Y - Ry - 22), _ => (mid.X, mid.Y + Ry + 3) }; p.Words(nx, ny, number, !any ? Look.Dim : hot ? Bright : aims ? Ui.You : Look.Soft, middle: true);
             p.Spots.Add(new(arc switch { Rules.GunArc.Bow => new Rect2(mid.X + 116, mid.Y - 44, 62, 88), Rules.GunArc.Stern => new Rect2(mid.X - 178, mid.Y - 44, 62, 88), Rules.GunArc.Port => new Rect2(mid.X - 112, mid.Y - Ry - 22, 224, 42), _ => new Rect2(mid.X - 112, mid.Y + Ry - 20, 224, 42) }, "side", (int)arc));
         }
