@@ -29,7 +29,8 @@ public sealed class SpaceSquadron(string cls, bool you, int id)
     public Func<float, bool> Seen = _ => true; public Func<float, Vector3> Heads = _ => Vector3.Forward;
 
     public bool Flies(float t) => t >= Since && t < Dead && t < Home && Seen(t);
-    public Vector3 Nose(float t) { t = Math.Max(t, Since + 0.05f); var d = Way(t) - Way(t - 0.05f); return d.LengthSquared() > 1e-4f ? d.Normalized() : Heads(t); }
+    /// <summary>Which way it points: the way it flies. Where it stands still on the field and only its height changes it keeps its heading: a nose that points straight up has no top, and Godot refuses it and the rest of the picture with it (QA-239).</summary>
+    public Vector3 Nose(float t) { t = Math.Max(t, Since + 0.05f); var d = Way(t) - Way(t - 0.05f); float flat = d.X * d.X + d.Z * d.Z; return flat > 1e-4f && flat > 0.01f * d.LengthSquared() ? d.Normalized() : Heads(t); }
     public float Speed(float t) { t = Math.Max(t, Since + 0.05f); return Way(t).DistanceTo(Way(t - 0.05f)) / 0.05f; }
 }
 
