@@ -335,6 +335,8 @@ internal sealed class Search
     public Found? Best { get; set; }
     /// <summary>The best was found in this tick and still starts where the ship is.</summary>
     public bool Fresh { get; set; }
+    /// <summary>What is looked for now has to be so much sooner than the best so far, in percent of its time.</summary>
+    public int MustSave { get; set; }
     /// <summary>One that waits goes round its target: no trial counts that comes nearer to it than this. 0 = it may. rule: m7-space-battle §10.12, §19.6</summary>
     public long StaysOutMm { get; set; }
     /// <summary>There was another way, but not one that is worth turning about for. rule: m7-space-battle §10.12</summary>
