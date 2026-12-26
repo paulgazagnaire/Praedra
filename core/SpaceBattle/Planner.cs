@@ -126,7 +126,7 @@ internal sealed partial class Planner
     public void Renew(Search s, PlanRequest q)
     {
         s.Q = s.AsMove ? AsMove(q) : q; s.Fresh = false;
-        if (s.Target is { } t) s.Target = q.Movers.First(m => m.Id == t.Id);
+        if (s.Target is { } t) s.Target = q.To(t.Id);
         LayRooms(s);
         if (q.Threat != null || s.Attack.Threat != null) s.Attack.Threat = q.Threat;
     }
@@ -1132,14 +1132,15 @@ internal sealed partial class Planner
 
     /// <summary>
     /// The ships a flight keeps clear of. A bold one leaves the moving ones to the safe stop, but a bigger friend is there even when it has to brake for it, for a
-    /// small ship a bigger enemy too that is not its target, and one without engines cannot brake. A small ship that hunts leaves the hunted one to the safe stop too: no way at it would be clear of it for long. rule: m7-space-battle §7.5, §7.10, §10.7
+    /// small ship a bigger enemy too that is not its target, and one without engines cannot brake. A small ship that hunts leaves the hunted one to the safe stop too: no way at it would be clear of it for long.
+    /// The bigger enemy is taken to fly straight on: a way that counts on its brakes ends before its bow, and the small ship stands there (T472). rule: m7-space-battle §7.5, §7.10, §10.7
     /// </summary>
     private static IReadOnlyList<Mover> Movers(Search s)
     {
         IEnumerable<Mover> all = s.Q.Movers;
         if (s.Q.Stern.Kind == PostKind.Closing && s.Target is { } hunted) all = all.Where(o => o.Id != hunted.Id);
         else if (!s.Bold) return s.Q.Movers;
-        return (s.Bold ? all.Where(o => o.Standing || o.Drifts || Bigger(o, s)).Select(o => o.Standing ? o : o.Braked()) : all).ToList();
+        return (s.Bold ? all.Where(o => o.Standing || o.Drifts || Bigger(o, s)).Select(o => o.Standing || !o.Friend ? o : o.Braked()) : all).ToList();
     }
     private static bool Bigger(Mover o, Search s) => s.Q.KeepsWay && (o.Friend || s.Q.Class.Small && o.Id != s.Target?.Id) && o.Class.LengthMm > s.Q.Class.LengthMm;
 
