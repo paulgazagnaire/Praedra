@@ -51,12 +51,12 @@ public sealed class Shallows : SpaceMap
             Home = true, HomeBright = 0.35f, Torn = 0.7f, At = new Vector3(37500, -64000, -31000), Radius = 33000, Kind = PlanetKind.Dry, Seed = 11, Scale = 1.5f, Mountains = 0.8f, Clouds = 0.42f, Craters = 0.2f,
             Colours = [Ink.Of("#33272b"), Ink.Of("#694a42"), Ink.Of("#957364"), Ink.Of("#bca796"), Ink.Of("#ddd4cb")], CloudColour = Ink.Of("#d2c8c0"), Air = Ink.Of("#e2b8b0", 1.5f), Dusk = Ink.Of("#76434e"), Bright = 0.62f, NightLost = 0.35f, // ground under a fight: calm and dark, only its edge is bright
         }));
-        sky.Add(new SpaceMoon { Home = true, At = new Vector3(-13000, -70000, -64000), Radius = 3000, Seed = 7, Colours = [Ink.Of("#3b3a40"), Ink.Of("#75706c"), Ink.Of("#a8a094")] }); // small, far behind the planet's edge
+        sky.Add(new SpaceMoon { Home = true, At = new Vector3(-41000, -70000, -78000), Radius = 4600, Seed = 7, Colours = [Ink.Of("#3b3a40"), Ink.Of("#75706c"), Ink.Of("#a8a094")] }); // far away, across from the planet: seen from the attacker's side it hangs in the open water on the left, clear of the rocks
         sky.Add(new SpaceMoon { At = new Vector3(-52000, -78000, 40000), Radius = 5200, Seed = 5, Colours = [Ink.Of("#3b3a40"), Ink.Of("#75706c"), Ink.Of("#a8a094")] });
         sky.Add(new SpaceMoon { At = new Vector3(118000, -128000, 34000), Radius = 5000, Seed = 9, Colours = [Ink.Of("#54404a"), Ink.Of("#8f7476"), Ink.Of("#c7b2a4")] });
-        // across from the planet, to the south-east: a warm cloud far away with dark lanes in it, and two smaller ones under the open water to the west and to the east, so that every side has a second colour
+        // across from the planet, to the south-east: a warm cloud far away with dark lanes in it, and three smaller ones under the open water to the west, to the north-west and to the east, so that every side has a second colour
         var (plain, seen) = SpaceSky.Plain(Gas.Middle * 0.55f, new Vector3(0.020f, 0.012f, 0.017f), 3, 0.5f); Vector3 deep = Ink.Of("#5a2c46"), pale = Ink.Of("#dcb8b4");
-        (Vector3 At, float Wide, float Bright, float Seed, float Lanes)[] warm = [(new Vector3(0.40f, -0.80f, 0.45f).Normalized(), 0.17f, 1, 51, 71), (new Vector3(-0.60f, -0.79f, 0.10f).Normalized(), 0.10f, 0.55f, 83, 71), (new Vector3(0.64f, -0.76f, 0.06f).Normalized(), 0.13f, 0.6f, 97, 131)];
+        (Vector3 At, float Wide, float Bright, float Seed, float Lanes)[] warm = [(new Vector3(0.40f, -0.80f, 0.45f).Normalized(), 0.17f, 1, 51, 71), (new Vector3(-0.60f, -0.79f, 0.10f).Normalized(), 0.10f, 0.55f, 83, 71), (new Vector3(-0.44f, -0.66f, -0.60f).Normalized(), 0.12f, 0.48f, 29, 131), (new Vector3(0.64f, -0.76f, 0.06f).Normalized(), 0.13f, 0.6f, 97, 131)];
         float Dark(Vector3 d, float lanes) => SpaceNoise.Step(0.50f, 0.66f, SpaceNoise.Cloud(d * 5.2f + Vector3.One * lanes, 5)); // the lanes
         sky.Far = d =>
         {
