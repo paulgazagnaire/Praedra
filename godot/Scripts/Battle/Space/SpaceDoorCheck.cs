@@ -13,9 +13,11 @@ public partial class SpaceDoorCheck : Node
 {
     public Control Main; public string Path; IEnumerator<bool> _steps; int _good, _bad, _shot, _pictures; double _until;
 
+    /// <summary>One step on. A step that breaks is a check that failed, and the last one.</summary>
+    bool Goes() { try { return _steps.MoveNext(); } catch (Exception e) { _bad++; GD.PrintErr($"no   it broke: {e}"); return false; } }
     public override void _Process(double delta)
     {
-        _steps ??= Steps().GetEnumerator(); _until -= delta; _pictures--; if (_until > 0 || _pictures > 0) return; if (_steps.MoveNext()) { _pictures = _until > 0 ? 3 : 0; /* a slow machine needs seconds for a picture, and a click is answered in the next one or the one after it */ return; } GD.Print($"{(_bad == 0 ? "ok  " : "no  ")} the door: {_good} of {_good + _bad}"); SetProcess(false); GetTree().Quit(_bad == 0 && _good > 0 ? 0 : 1);
+        _steps ??= Steps().GetEnumerator(); _until -= delta; _pictures--; if (_until > 0 || _pictures > 0) return; if (Goes()) { _pictures = _until > 0 ? 3 : 0; /* a slow machine needs seconds for a picture, and a click is answered in the next one or the one after it */ return; } GD.Print($"{(_bad == 0 ? "ok  " : "no  ")} the door: {_good} of {_good + _bad}"); SetProcess(false); GetTree().Quit(_bad == 0 && _good > 0 ? 0 : 1);
     }
 
     T Find<T>(Func<T, bool> which) where T : Control { var all = new List<Node> { Main }; for (int i = 0; i < all.Count; i++) all.AddRange(all[i].GetChildren()); return all.OfType<T>().LastOrDefault(b => b.IsVisibleInTree() && which(b)); }

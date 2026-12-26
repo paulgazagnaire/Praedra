@@ -72,7 +72,7 @@ public sealed class SpaceKeptList
         foreach (string part in c.GetSections())
         {
             var says = new SortedDictionary<string, string>(StringComparer.Ordinal); foreach (string key in c.GetSectionKeys(part)) if (key is not ("name" or "id")) says[key] = c.GetValue(part, key).AsString();
-            list._all.Add(new SpaceKept { Id = c.GetValue(part, "id", "").AsString().ToInt() is var id && id > 0 && list.Of(id) == null ? id : list.Free, Name = Clean(c.GetValue(part, "name", "").AsString()), Says = says });
+            list._all.Add(new SpaceKept { Id = int.TryParse(c.GetValue(part, "id", "").AsString(), NumberStyles.None, CultureInfo.InvariantCulture, out int id) && id is > 0 and < int.MaxValue && list.Of(id) == null ? id : list.Free, Name = Clean(c.GetValue(part, "name", "").AsString()), Says = says });
         }
         return list;
     }
