@@ -30,9 +30,9 @@ public partial class SpaceCommand
     void WriteBar(SpacePane p)
     {
         if (Watching) { WritePaces(p); return; }
-        const float Side1 = 52, Step = 56, Apart = 14; var all = Orders().ToArray(); float high = Wide.Y, x = MathF.Round(Wide.X / 2 - (all.Length * Step - 4 + (all.Any(c => c.Own) ? Apart : 0)) / 2), x0 = x, y = high - 70; string over = null; bool own = false; foreach (var c in all)
+        const float Side1 = 52, Step = 56, Apart = 14; var all = Orders().ToArray(); float high = Wide.Y, x = MathF.Round(Wide.X / 2 - (all.Length * Step - 4 + (all.Any(c => c.Own) ? Apart : 0)) / 2), x0 = x, y = high - 70; string over = null, spoken = _overPanel && _orderBar.Box.HasPoint(Pointer) ? null : Spoken(); bool own = false; foreach (var c in all)
         {
-            if (c.Own && !own) { own = true; x += Apart; } var box = new Rect2(x, y, Side1, Side1); bool hot = _overPanel && box.HasPoint(Pointer); if (hot) over = c.Name; p.Fill(x, y, Side1, Side1, c.On ? new Color(0.106f, 0.192f, 0.286f, 0.8f) : new Color(0.035f, 0.043f, 0.067f, 0.62f)); if (c.Works >= 0) p.Picture(x, y, SpaceIcons.Dots(c.Works));
+            if (c.Own && !own) { own = true; x += Apart; } var box = new Rect2(x, y, Side1, Side1); bool hot = _overPanel && box.HasPoint(Pointer); if (hot) over = c.Name; else if (over == null && c.Name == spoken) over = c.Name; p.Fill(x, y, Side1, Side1, c.On ? new Color(0.106f, 0.192f, 0.286f, 0.8f) : new Color(0.035f, 0.043f, 0.067f, 0.62f)); if (c.Works >= 0) p.Picture(x, y, SpaceIcons.Dots(c.Works));
             p.Frame(box, c.On ? Ui.You : hot ? Look.Muted : Line1); p.Picture(x + 8, y + 6, SpaceIcons.Of(c.Icon, c.On ? "you" : "words"), 2, c.Not ? 0.4f : 1); p.Words(x + 48, y + 32, TacticalLook.KeyLabel(c.Key), c.Not ? Look.Dim : c.On ? Pulse1 : Look.Muted, right: true); p.Spots.Add(new(box, c.Name, 0)); x += Step;
         }
         _barSays = over != null ? BarWords(over) : _side is { } arc ? SideWords(arc) : ""; string late = over == "Retreat" ? Doomed() : ""; float to = x - 4; BarLine = default; if (_barSays != "") { int dot = _barSays.IndexOf('.') is >= 0 and var d ? d + 1 : _barSays.Length; float wide = SpacePane.Wide(_barSays) + (late == "" ? 0 : 10 + SpacePane.Wide(late)), from = Math.Min(x0, MathF.Round(Wide.X / 2 - wide / 2)), begins = from; from += p.Words(from, high - 100, _barSays[..dot], Bright); if (dot < _barSays.Length) from += p.Words(from, high - 100, _barSays[dot..], Look.Muted); if (late != "") p.Words(from + 10, high - 100, late, Amber); to = Math.Max(to, begins + wide); BarLine = new Rect2(begins, high - 100, wide, 18); if (late != "") _barSays += " " + late; }
@@ -47,16 +47,19 @@ public partial class SpaceCommand
             case "Stop": { float brakes = _chosen.Select(i => _view.Ship(i)).Max(q => q.Motion.Speed / (float)q.Class.Push * SpaceLog.Tenth); return brakes < 1 ? "Stop. It holds its place." : $"Stop. {(_chosen.Count > 1 ? "They stand" : "It stands")} in {Mathf.CeilToInt(brakes)} s, and {(_chosen.Count > 1 ? "hold their places" : "holds its place")}."; }
             case "Back up": return "Back up. Then tap where to: stern first, the bow stays on the enemy.";
             case "Turn": return "Turn. Then tap which way to look. It takes " + (_chosen.Count == 1 ? $"{s.Class.QuarterTicks * SpaceLog.Tenth:0} s for a quarter." : "a while.");
+            case "Defensive" when _chosen.Select(i => BehaviourOf(_view.Ship(i))).Distinct().Count() > 1: return $"They differ: {string.Join(", ", _chosen.GroupBy(i => BehaviourOf(_view.Ship(i))).OrderBy(g => g.Key).Select(g => $"{g.Count()} {g.Key.ToString().ToLowerInvariant()}"))}. Click: all {NextBehaviour().ToString().ToLowerInvariant()}.";
             case "Defensive": return BehaviourOf(s) switch { Rules.SpaceBehaviour.Aggressive => "Aggressive. Attacks the nearest enemy it sees.", Rules.SpaceBehaviour.Passive => "Passive. Holds its fire until it is hit or you order an attack.", _ => "Defensive. Keeps its place and fires at all in reach." };
             case "Formation": return _form switch { Rules.FormationKind.Wedge => "Formation: wedge, the strongest ahead, carriers behind. The next move flies in it. Click: line.", Rules.FormationKind.Line => "Formation: line, side by side, bows ahead. Click: column.", Rules.FormationKind.Column => "Formation: column, one behind the other. Click: none.", _ => "Formation: none, each keeps its place to the others. Click: wedge." };
             case "Retreat": return OnLeave(); case "Attack": case "Quiet": case "Field": case "Hold beam": return PowerWords(name, s); case "Launch": case "Come home": case "Strike": return WingWords(name);
         }
         return name + ".";
     }
+    /// <summary>The button a key was pressed for, as it stands now, for as long as its line stays: whoever plays with the keys reads the same words as the one whose pointer is on it (69-the-big-night, silent powers 4).</summary>
+    string Spoken() => _real < _barUntil ? Orders().FirstOrDefault(c => c.Key == _barKey).Name : null; Key _barKey; float _barUntil = -99; const float SpeaksFor = 2.5f; // seconds
     /// <summary>A button is pressed, with the mouse or by its key.</summary>
     void Do(string name)
     {
-        if (Watching) return; if (name is not "Hold beam") _holds = false; if (name is not "Strike") _strikes = false; switch (name)
+        if (Watching) return; var pressed = Orders().FirstOrDefault(c => c.Name == name || c.Key == Key.L && name is "Launch" or "Come home"); if (name is not "Hold beam") _holds = false; if (name is not "Strike") _strikes = false; switch (name)
         {
             case "Attack": NextManner(); break; case "Formation": _form = _form switch { null => Rules.FormationKind.Wedge, Rules.FormationKind.Wedge => Rules.FormationKind.Line, Rules.FormationKind.Line => Rules.FormationKind.Column, _ => null }; break; case "Quiet": Hush(); break; case "Field": SwitchField(); break; case "Hold beam": Holds1(); break; case "Launch": case "Come home": LaunchOrHome(); break; case "Strike": Strike1(); break;
             case "Stop": _turns = false; Give(_chosen.Select(Rules.SpaceOrder.Stop).ToArray()); break;
@@ -65,6 +68,7 @@ public partial class SpaceCommand
             case "Defensive": Behave(); break;
             case "Retreat": _turns = false; Retreat(Input.IsKeyPressed(Key.Shift)); break;
         }
+        _barUntil = -99; if (pressed.Name != null) (_barKey, _barUntil) = (pressed.Key, _real + SpeaksFor); // the next click that orders something ends it
     }
     /// <summary>For the checks: how a button of the bar stands.</summary>
     public string Says(string button) => button == "Defensive" ? $"{BehaviourOf(_view.Ship(_chosen[0]))}" : Orders().FirstOrDefault(c => c.Name == button) is { Name: not null } c ? c.Not ? "not now" : c.On ? "on" : "possible" : null;

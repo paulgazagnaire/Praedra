@@ -131,7 +131,7 @@ public sealed partial class SpaceBattle
         if (o.Target < 0 || o.Target >= _units.Length) return "gone";
         var t = _units[o.Target];
         if (o.Kind == SpaceOrderKind.Escort) return t.Gone ? "gone" : t.Side != f.Side ? "enemy" : t.Id == f.Id ? "self" : t.Squadron != null ? "squadron" : null;
-        return t.Side == f.Side ? "friend" : !Seen(f.Side, t) ? "unseen" : null;
+        return t.Side == f.Side ? "friend" : !Seen(f.Side, t) && !(o.Hunts && Marked(f.Side, t.Id)) ? "unseen" : null;
     }
 
     private void TakeFighter(SpaceShip f, SpaceOrder o)
@@ -346,11 +346,11 @@ public sealed partial class SpaceBattle
         if (f.Order is { Kind: SpaceOrderKind.Attack } a)
         {
             var t = _units[a.Target];
-            if (Seen(f.Side, t) && t.Out) { w.LostSince = -1; return t.Squadron != null ? Duel(f, t, hulls) : HoldsOff(f, t) ? Guard(f, WaitsBy(f, t), hulls) : Covers(f, t) is { } foe ? Duel(f, foe, hulls) : Strafe(f, t, hulls); }
+            if (Seen(f.Side, t) && t.Out) { if (a.Hunts) f.Order = Sighted(a); w.LostSince = -1; return t.Squadron != null ? Duel(f, t, hulls) : HoldsOff(f, t) ? Guard(f, WaitsBy(f, t), hulls) : Covers(f, t) is { } foe ? Duel(f, foe, hulls) : Strafe(f, t, hulls); }
             // out of sight: round the place where it was last seen, for a while. rule: m7-space-battle §14.5
-            if (w.LostSince < 0) w.LostSince = Tick;
-            w.Holds = false;
             var last = _marks[f.Side][t.Id].M;
+            if (w.LostSince < 0 && !(a.Hunts && StillToLook(f, t.Id))) w.LostSince = Tick;
+            w.Holds = false;
             return Circle(f, last.Xmm, last.Ymm, Data.Params.FighterRingM * 1000L, new List<SpaceShip> { f }, hulls);
         }
         return Guard(f, Ward(f), hulls);

@@ -264,6 +264,8 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     public bool KeepsSide { get; init; }
     /// <summary>It attacks: a bow-on ship that is far enough from its target flies no way that leads away from it. rule: m7-space-battle §10.3</summary>
     public bool Attacks { get; init; }
+    /// <summary>A bow-on ship may go after its target at speed when that one runs away: nobody else big fights it here. rule: m7-space-battle §10.3</summary>
+    public bool Follows { get; init; }
     /// <summary>The least share of its top speed it keeps under way; null: that of every ship. rule: m7-space-battle §10.6</summary>
     public int? WayPercent { get; init; }
     /// <summary>Escort: the enemy that decides on which side of the friend the place is, as far as its side knows. rule: m7-space-battle §8 (Escort)</summary>

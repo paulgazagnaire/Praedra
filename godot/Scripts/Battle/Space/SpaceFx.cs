@@ -43,6 +43,8 @@ public partial class SpaceFx : MultiMeshInstance3D
     public void Trail(Vector3 end, Vector3 shell, float w0, float w1, Vector3 c, float a, float seed, float waver) => Put(end, shell - end, w0, w1, c, a, 3, seed, waver, 0);
     /// <summary>Gas that shoots out of a hole and spreads until it is gone; fire: how much of it burns.</summary>
     public void Leak(Vector3 hole, Vector3 end, float half, Vector3 c, float a, float seed, float fire) => Put(hole, end - hole, half, half, c, a, 5, seed, fire, 0);
+    /// <summary>One cloud of a trail of smoke: its middle, half its length along the trail, half its width. fine: how fine its pattern is (1 over metres).</summary>
+    public void Smoke(Vector3 at, Vector3 along, float wide, Vector3 c, float a, float seed, float fine) => Put(at, along, wide, 0, c, a, 7, seed, 0, fine);
     /// <summary>A piece of hull that tumbles: its middle and its two half sides, as they lie in space at this moment; hot: how much its torn edge still glows.</summary>
     public void Plate(Vector3 at, Vector3 x, Vector3 y, Vector3 c, float a, float seed, float hot) { int n = _n; Put(at, x, y.X, y.Y, c, a, 6, seed, hot, 0); if (_n > n) _buf[n * Stride + 9] = y.Z; }
     /// <summary>A puff of fire (heat 1 and more is white-hot) or, cold, of smoke in the given colour.</summary>
