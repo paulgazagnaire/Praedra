@@ -23,7 +23,7 @@ public sealed partial class SpaceWar
 
     public readonly List<Turn> Turns = new();
     /// <summary>By ship: its wounds in the order they came; the moment its hull fell below two thirds, below one third, below a quarter and below a sixth; how it dies.</summary>
-    readonly (int Had, List<(Vector3 At, float Share)> Places)[] _burnt8;
+    readonly (int Had, float Open, List<(Vector3 At, float Open)> Holes)[] _holes;
     public readonly List<Wound>[] Wounds; public readonly float[] Hurt, Broken, Leaking, Worse, Lost; public readonly Vector3[][] Fires; public readonly Death[] Dies;
     /// <summary>By ship: when the Hand began to see it and when it lost it.</summary>
     public readonly List<(float From, float To)>[] Sight;
@@ -49,7 +49,7 @@ public sealed partial class SpaceWar
 
     public SpaceWar(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds)
     {
-        _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Units; _many = log.Ships.Length; _gas = log.Gas.SelectMany(g => g).ToArray(); int n = kinds.Length; _burnt8 = new (int, List<(Vector3, float)>)[n]; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Leaking = new float[n]; Worse = new float[n]; _worse = new bool[n]; _leaks = new List<Leak>[n]; _leaked = new int[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
+        _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Units; _many = log.Ships.Length; _gas = log.Gas.SelectMany(g => g).ToArray(); int n = kinds.Length; _holes = new (int, float, List<(Vector3, float)>)[n]; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Leaking = new float[n]; Worse = new float[n]; _worse = new bool[n]; _leaks = new List<Leak>[n]; _leaked = new int[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
         _guns = Enumerable.Range(0, n).Select(i => Guns(log.Units[i], kinds[i])).ToArray(); _swings = kinds.Select(k => k.Turrets.Select(_ => new List<Swing>()).ToArray()).ToArray();
         foreach (var s in log.Shots.Concat(log.WingShots.Where(s => !Craft(s.From))).OrderBy(s => s.Fired)) { Turns.Add(Make(s)); Tear(Turns[^1]); } Wings(log);
         foreach (var turn in Turns) Swings(turn);
@@ -161,17 +161,24 @@ public sealed partial class SpaceWar
         for (; _leaked[i] < Wounds[i].Count; _leaked[i]++) { var w = Wounds[i][_leaked[i]]; if (w.At > Leaking[i] + 0.05f && (l.Count <= 4 && l[^1].From < Leaking[i] + 1 ? w.At > Leaking[i] + 2 : w.At > l[^1].From + Opens)) l.Add(At(w.Local, l.Count, w.At)); }
         return l;
     }
-    /// <summary>Where a ship has been shot to pieces until now (order 141): its wounds drawn together to at most eight places, each with its share of all of them. The first shell at a place says where it is, so no place ever moves.</summary>
-    public List<(Vector3 At, float Share)> Burnt(int i, float t)
+    /// <summary>How much of its plan (length times width) is torn open when so much of a hull is lost (order 141): nothing until a fifth, one or two patches at 60 of 100, four or five that run together at 30, a third of what one sees at 10.</summary>
+    static float Open(float lost) => SpaceScene.Curve(lost, [0, 0.20f, 0.40f, 0.70f, 0.90f, 1], [0, 0, 0.10f, 0.28f, 0.44f, 0.52f]);
+    /// <summary>The great wounds of a ship until now (order 141): at most five patches of its hull where all plates are gone, each with how much is open (square metres). A new one breaks open where most shells have struck so far, a good way from the others; what the hull loses after that goes to the patch next to the shell. So none ever moves or closes.</summary>
+    public List<(Vector3 At, float Open)> Holes(int i, float t)
     {
-        var all = Wounds[i]; int n = 0; foreach (var w in all) if (w.At <= t) n++; var (had, places) = _burnt8[i]; if (places != null && had == n) return places;
-        places = new(); float sum = 0, near = _k[i].Length * 0.13f; foreach (var w in all.Where(w => w.At <= t).OrderBy(w => w.At))
+        var all = Wounds[i]; var (had, open, holes) = _holes[i]; if (holes == null || had > 0 && all[had - 1].At > t) { had = 0; open = 0; holes = new(); }
+        var k = _k[i]; float area = k.Length * k.Size.X, near = k.Length * 0.17f, dead = _f[i].Dead - 0.01f; Vector3 Bite(Vector3 q) => new(q.X * 0.62f, q.Y, q.Z);
+        for (; had < all.Count && all[had].At <= t; had++)
         {
-            int best = -1; float off = float.PositiveInfinity; for (int k = 0; k < places.Count; k++) { float d = places[k].At.DistanceTo(w.Local); if (d < off) { off = d; best = k; } }
-            if (best < 0 || off > near && places.Count < 8) { places.Add((w.Local, 0)); best = places.Count - 1; }
-            places[best] = (places[best].At, places[best].Share + w.Wide * w.Wide); sum += w.Wide * w.Wide;
+            float lost = 1 - Math.Clamp(_f[i].Hull(Math.Min(all[had].At + 0.1f, dead)), 0, 1), now = Open(lost) * area; if (now <= open) continue; int may = Math.Min(5, 1 + (int)((lost - 0.2f) / 0.14f)); // 34 of 100 lost: two, 62: four, 76: five
+            if (holes.Count < may)
+            {
+                float most = 0; Vector3 at = default; for (int n = Math.Max(0, had - 60); n <= had; n++) { var q = all[n].Local; if (holes.Any(h => Math.Abs(h.At.Z - q.Z) < near && Math.Abs(h.At.X - Bite(q).X) < near)) continue; float sum = 0; for (int m = Math.Max(0, had - 60); m <= had; m++) if (all[m].Local.DistanceTo(q) < near * 0.6f) sum += all[m].Wide * all[m].Wide; if (sum > most) { most = sum; at = q; } }
+                if (most > 0) { holes.Add((Bite(at), now - open)); open = now; continue; }
+            }
+            if (holes.Count == 0) continue; int to = 0; for (int h = 1; h < holes.Count; h++) if (holes[h].At.DistanceTo(Bite(all[had].Local)) < holes[to].At.DistanceTo(Bite(all[had].Local))) to = h; holes[to] = (holes[to].At, holes[to].Open + now - open); open = now;
         }
-        for (int k = 0; k < places.Count; k++) places[k] = (places[k].At, places[k].Share / sum); _burnt8[i] = (n, places); return places;
+        _holes[i] = (had, open, holes); return holes;
     }
 
     /// <summary>Seconds since a shell last tore into this ship.</summary>
