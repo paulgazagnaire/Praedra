@@ -41,6 +41,7 @@ public sealed class SpaceForm
     /// <summary>
     /// Triangles for a rule. half: the box it lies in; cell: how fine; wide: over what length a corner looks about to see how open it lies; thin: how thick a thing may be for light to pass it. own: the bed
     /// of stone a corner lies in and how much it glows. seen: false for what no player ever looks at, it is left away. Blocks of 8 x 8 x 8 places far from the surface are left out, so the cost goes with the surface, not with the box.
+    /// The mesh has simpler versions of itself for far away. Whoever draws many of it at once (MultiMesh) has to say in LodBias how much bigger than the shape they are (SpaceBodies.Bias).
     /// </summary>
     public static SpaceForm Make(Rule f, Vector3 half, float cell, float wide = 0.25f, float thin = 0.15f, Func<Vector3, Vector3, (float Bed, float Glow)> own = null, Func<Vector3, bool> seen = null)
     {
@@ -102,7 +103,8 @@ public sealed class SpaceForm
             }
         });
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Godot.Mesh.ArrayType.Max); arrays[(int)Godot.Mesh.ArrayType.Vertex] = v; arrays[(int)Godot.Mesh.ArrayType.Normal] = nor; arrays[(int)Godot.Mesh.ArrayType.Color] = col; if (hot != null) arrays[(int)Godot.Mesh.ArrayType.TexUV] = hot; arrays[(int)Godot.Mesh.ArrayType.Index] = ix;
-        var mesh = new ArrayMesh(); mesh.Fill(Godot.Mesh.PrimitiveType.Triangles, arrays); return new SpaceForm { Mesh = mesh, V = v, Ix = ix, N = nor, C = col, Hot = hot };
+        if (ix.Length == 0) { GD.Print($"no  a shape has no surface, its cells of {cell:0.00} are too coarse for it"); return new SpaceForm { Mesh = new ArrayMesh(), V = v, Ix = ix, N = nor, C = col, Hot = hot }; } // it falls through its own grid; nothing breaks, but nobody sees it: check-places.sh looks for this line
+        var mesh = new ArrayMesh(); mesh.FillWithFar(arrays); return new SpaceForm { Mesh = mesh, V = v, Ix = ix, N = nor, C = col, Hot = hot };
     }
 
     // ---------------------------------------------------------------- noise and pieces to build rules from
