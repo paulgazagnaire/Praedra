@@ -199,6 +199,12 @@ public sealed record SpaceParams
     public int ChaseReachHugePercent { get; init; } = 100;
     /// <summary>And never nearer than this. DEFAULT. rule: m7-pursuit §C3</summary>
     public int ChaseStartM { get; init; } = 2500;
+    /// <summary>So long the slowest big ship of those who come flies from the start until the first gun can hit something: how far apart two fleets start follows from it. rule: m7-space-battle §20.3</summary>
+    public int StartFlyTicks { get; init; } = 700;
+    /// <summary>Two fleets never start nearer to each other than this. rule: m7-space-battle §20.3</summary>
+    public int StartLeastM { get; init; } = 7500;
+    /// <summary>And with an Edict on the field never nearer than this. rule: m7-space-battle §20.3</summary>
+    public int StartLeastHugeM { get; init; } = 16000;
     /// <summary>The crews of the hunters mend their engines on the way until at most so many hits are left; 4 = they mend nothing. DEFAULT. rule: m7-pursuit §C2</summary>
     public int ChaseEngineHits { get; init; } = 1;
     /// <summary>A chase in which two heads kill everybody who ran within this time is not shown: the card says at once what came of it. 0 = every chase is a battle. DEFAULT. rule: m7-pursuit §C11</summary>

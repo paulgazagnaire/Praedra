@@ -66,10 +66,13 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (v.Tick % LookTicks == 1 || _p.View == null) See(v);
         if (Plan == AdmiralPlan.Raid) return _orders.Concat((_raid ??= new RaidEnemy(_side)).Think(v)).ToArray(); // rule: m7-space-battle §19.7
         if (_stage == Stage.Fight) Ponder();
-        _orders.RemoveAll(o => o is { Kind: SpaceOrderKind.Attack, Contact: 0 } && v.Ship(o.Target) == null); // it looks twice a second: whoever it saw then may be out of sight now, and the order would be refused
+        _orders.RemoveAll(o => TooLate(v, o));
         _wings.Think(v, _orders);
         return _orders.ToArray();
     }
+
+    /// <summary>It thinks for a second over what it saw: by now the ship may be gone, or its target out of sight. Such an order would only be refused, so it is not given. rule: m7-space-battle §8</summary>
+    private static bool TooLate(SpaceView now, SpaceOrder o) => now.Ship(o.Ship) == null || o.Target >= 0 && now.Ship(o.Target) == null;
 
     /// <summary>What there is to see, and what it changes: the way in, the fight, the search.</summary>
     private void See(SpaceView v)
