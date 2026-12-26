@@ -15,7 +15,7 @@ public partial class SpaceLines : Node3D
     /// <summary>A word on its circle. at: where on the circle, in radians from the camera's side, to the right positive. fade 0 to 1.</summary>
     sealed class Title { public MeshInstance3D Node; public Node3D Ship; public ShaderMaterial Mat; public float R, Round, High, Wide, Best, At = float.NaN, Next, Fade = 1, Grow = 1, Aside, Room; public bool Near; public readonly Vector2[] Spots = new Vector2[7]; }
     /// <summary>A hull as the names see it: middle, way, half length and half width on the field, with room for its height as seen from the camera.</summary>
-    readonly record struct Body(Vector2 At, Vector2 Way, float Long, float Wide, float Ring, Node3D Ship);
+    readonly record struct Body(Vector2 At, Vector2 Way, float Long, float Wide, float Ring, Node3D Ship, float Half, float Beam, float Rise); // Half, Beam: without that room; Rise: how far its height reaches along the view
 
     /// <summary>The ring round a ship: four broken quarters, one for each side of the hull; for a big ship a thick piece shows the side that fires.</summary>
     public void Ship(Node3D ship, string name, bool you, float radius, float strength, bool thick)
@@ -106,7 +106,7 @@ public partial class SpaceLines : Node3D
         foreach (var s in all)
         {
             if (!s.Node.Visible) continue; var f = s.Forward; var way = new Vector2(f.X, f.Z).Normalized(); float big = s.Flight?.Scale ?? 1, rise = s.Kind.Size.Y * big * 0.5f / Mathf.Tan(Mathf.DegToRad(SpaceLook.Slant)), along = Math.Abs(way.Dot(from));
-            _bodies.Add(new Body(Flat(s.Node), way, s.Long * 0.5f + rise * along, s.Kind.Size.X * big * 0.5f + rise, SpaceScene.SideRing(s), s.Node));
+            _bodies.Add(new Body(Flat(s.Node), way, s.Long * 0.5f + rise * along, s.Kind.Size.X * big * 0.5f + rise, SpaceScene.SideRing(s), s.Node, s.Long * 0.5f, s.Kind.Size.X * big * 0.5f, rise));
         }
         _laid.Clear(); if (first != null) foreach (var w in first._words) if (w.Node.Visible) _laid.Add(w);
         foreach (var w in _words)
@@ -169,8 +169,12 @@ public partial class SpaceLines : Node3D
     /// <summary>From a point of the field to a hull as it looks in the picture: what lies along the view is foreshortened there. In metres across the picture; nothing: over it.</summary>
     static float Beside(Body b, Vector2 p, float yaw)
     {
-        var right = new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw)); var near = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw)) * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)); Vector2 Seen(Vector2 v) => new(v.Dot(right), v.Dot(near)); var e = p - b.At; if (Math.Abs(e.Dot(b.Way)) < b.Long && Math.Abs(e.Cross(b.Way)) < b.Wide) return 0;
-        var at = Seen(e); var l = Seen(b.Way * b.Long); var w = Seen(b.Way.Orthogonal() * b.Wide); float least = 1e9f; Span<Vector2> c = [l + w, l - w, -l - w, -l + w]; for (int i = 0; i < 4; i++) { var a = c[i]; var side = c[(i + 1) % 4] - a; least = Math.Min(least, (a + side * Math.Clamp((at - a).Dot(side) / Math.Max(1e-3f, side.LengthSquared()), 0, 1)).DistanceTo(at)); } return least;
+        var right = new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw)); var near = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw)) * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)); Vector2 Seen(Vector2 v) => new(v.Dot(right), v.Dot(near)); var l = Seen(b.Way * b.Half); var w = Seen(b.Way.Orthogonal() * b.Beam); float least = 1e9f; Span<Vector2> c = [l + w, l - w, -l - w, -l + w];
+        for (int k = -2; k <= 2; k++) // its deck, its keel and what lies between them
+        {
+            var e = p - b.At + new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw)) * (b.Rise * k / 2f); if (Math.Abs(e.Dot(b.Way)) < b.Half && Math.Abs(e.Cross(b.Way)) < b.Beam) return 0; var at = Seen(e); for (int i = 0; i < 4; i++) { var a = c[i]; var side = c[(i + 1) % 4] - a; least = Math.Min(least, (a + side * Math.Clamp((at - a).Dot(side) / Math.Max(1e-3f, side.LengthSquared()), 0, 1)).DistanceTo(at)); }
+        }
+        return least;
     }
     bool Free(Title w, float at, float yaw, float room, out float crowded)
     {
@@ -183,7 +187,7 @@ public partial class SpaceLines : Node3D
             {
                 var e = p - b.At; float x = Math.Max(0, Math.Abs(e.Dot(b.Way)) - b.Long), y = Math.Max(0, Math.Abs(e.Cross(b.Way)) - b.Wide), far = half + room; if (x * x + y * y < far * far) { if (!Above(w, b)) return false; crowded += Deck; }
                 if (b.Ship == w.Ship) continue; float off = e.Length() - b.Ring; if (off < 0) crowded += Crowds; else if (off < gap * 2 && mine >= 0) crowded += Crowds * 0.6f; // just outside another ship's ring it reads as the name of that one
-                if (i == 3 && mine >= 0 && off < mine * 2 && Beside(b, p, yaw) < mine * (room > 0 ? 1.15f : 1) && Beside(b, own.Value.At, yaw) > own.Value.Wide) return false; // two hulls over one another have no side of their own. Never nearer to another ship than to its own, rather no name at all (the Admiral, 26 December, 14:08)
+                if (i == 3 && mine >= 0 && off < mine * 2 && Beside(b, p, yaw) < mine * (room > 0 ? 1.15f : 1) && Beside(b, own.Value.At, yaw) > 0) return false; // two hulls over one another have no side of their own. Never nearer to another ship than to its own, rather no name at all (the Admiral, 26 December, 14:08)
             }
             foreach (var n in _laid) { if (n == w) continue; float far = half + n.High * n.Grow * 0.36f + room; foreach (var q in n.Spots) if ((p - q).LengthSquared() < far * far) return false; }
         }

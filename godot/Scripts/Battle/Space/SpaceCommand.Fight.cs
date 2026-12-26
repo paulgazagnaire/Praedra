@@ -58,7 +58,7 @@ public partial class SpaceCommand
         void Closes()
         {
             if (_found is { } now) { int under = Covers(now.Look, now.Across); if (_least is not { } had || under < had.Under) _least = (now.Look, now.Across, under); if (under > 0 && Smaller()) { _found = null; _width = Math.Clamp(now.First, _screen.CameraNearest, _reaches); return; } }
-            _width = 0; _found = null; if (_least is not { } f) return; _least = null;
+            _width = 0; _found = null; if (_least is not { } f) return; _least = null; NoneFree = f.Under > 0;
             if (_goal is not { } g || g.Across > f.Across * (_shoots.Length > 0 ? Widened : Worth) || Spare(all, blocks, From(g.Across, _eye.Turn), g.Look, g.Across, room) < room || Aside(g.Look, g.Across) - Aside(f.Look, f.Across) > Cornered || Covers(g.Look, g.Across) > Covers(f.Look, f.Across)) _goal = (f.Look, f.Across);
         }
         float Aside(Vector3 look, float across) => From(across, _eye.Turn).See(look, all.Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / all.Length).DistanceTo(GetViewportRect().Size / 2) / GetViewportRect().Size.X; // how far the middle of the fight is off the middle of the picture, as a share of its width
@@ -76,6 +76,8 @@ public partial class SpaceCommand
     }
     (Vector3 Look, float Across, int Under)? _least; int _spares; // of the pictures of this search: the one with the fewest under a panel; how much was given up for it: 1 and 2 small enemies, 3 room at the rim
     (Vector3 Look, float Across, float First)? _found; const float Middling = 0.13f, Widened = 1.35f; // the best picture of this search so far, and the first width that held them all; nearer to the middle than this is good enough; so much wider than needed a picture may be when that brings the fight nearer to the middle
+    /// <summary>For the check: the last search found no picture in which nobody who fires lies under a panel.</summary>
+    public bool NoneFree { get; private set; }
     /// <summary>For the check, when something is wrong with the view: whom it holds together, where it is going, how many of those who fire would lie under a panel there and do now, and what this search has given up.</summary>
     public string Seeks { get { var at = Circles([.. _view.Ships.Where(s => Fires(s.Id)).Select(s => s.Id)]); var blocks = Blocks(); int Under1(Vector3 look, float across) => Covered(at, blocks, From(across, _eye.Turn), look, across); return $"for {string.Join(", ", _fighters.Where(i => _view.Ship(i) != null).Select(i => _log.Ships[i].Class))}: {(_goal is { } g ? $"to {g.Look.X:0},{g.Look.Z:0} {g.Across:0} m across, {Under1(g.Look, g.Across)} of {at.Length} under a panel there" : "nowhere")}, now {_eye.Look.X:0},{_eye.Look.Z:0} {_eye.Across:0} with {Under1(_eye.Look, _eye.Across)}; tries {_width:0} of {_reaches:0}, gave up {_spares}"; } }
     (Vector3 At, float Reach)[] _shoots = []; // whoever fires, his or theirs, and does not go into the picture with the others: it may stand outside of it (there is its mark at the edge), but not under a panel (order 152, b)
