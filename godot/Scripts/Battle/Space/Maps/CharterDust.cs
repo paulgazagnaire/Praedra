@@ -5,55 +5,40 @@ using Godot;
 namespace PraedraViewer.Battle.Space;
 
 /// <summary>
-/// Charter's dust: gold and light brown streams between the ships and the city, one wind for all of them (Paul, 2026-12-26: the planet stays visible, a few layers of dust lie in between). Drawn as the far dust behind its ring is (Charter.Arm): soft heaps, dark
-/// lanes, no outline anywhere. Painted once when the place is made, light and all, so that a layer costs a single look into a picture (charter_dust.gdshaderinc).
+/// Charter's dust: sheets of gold and light brown dust, one above the other, between the ships and the city (Paul, 2026-12-26: the planet stays visible, several layers lie in between, "not just a few clouds"). A sheet has one torn edge towards the sun, lit, and
+/// thins out behind it until the next one below shows through: so every layer is told from the one under it, and the city lies at the bottom of the gaps.
+/// Painted here is only how a sheet lies (how far a place is behind its edge, how thick it is, its light); the edge itself is torn by the shader, sharp from near as well (charter_dust.gdshaderinc).
 /// </summary>
 public static class CharterDust
 {
     /// <summary>Kilometres on the ground from the middle of the picture to its edge.</summary>
     public const float Reach = 90;
+    /// <summary>What the red channel means: kilometres behind the edge, from -Ahead to Behind.</summary>
+    public const float Ahead = 5, Behind = 27;
     static readonly Vector2 Wind = new(0.945f, -0.327f), Across = new(0.327f, 0.945f); // x east, y south
-    // each stream: how far across the wind it lies and where along the wind it is thickest, kilometres. Two of the high ones cross the ring where the player looks
-    static readonly (float V, float U)[] Low = [(-55, -8), (-23, -14), (7, 14), (37, -22), (66, 10)], High = [(-33, 10), (-9, 29), (22, -4), (53, -24), (-70, -20)];
+    // three pictures, each laid out twice at two heights. A sheet: how far across the wind its edge lies, the middle and half the length of it along the wind, kilometres
+    static readonly (float V, float U, float Half)[][] Sheets =
+    [
+        [(-76, -26, 62), (-43, 24, 66), (-9, -30, 58), (26, 28, 60), (61, -18, 66)],
+        [(-62, 30, 60), (-27, -24, 64), (7, 26, 56), (43, -28, 62), (78, 16, 60)],
+        [(-54, 0, 62), (-18, 6, 66), (18, 34, 66), (54, 14, 64), (88, -8, 60)],
+    ];
 
-    /// <summary>Two layers in one picture, the wind along its x. r, g: the low one, how much sun it gets (0 dark brown, 1 gold) and how thick it is; b, alpha: the same of the high one. sun: the way to it on the map.</summary>
-    public static ImageTexture Streams(int n, Vector2 sun)
+    /// <summary>r: how far behind the edge; g: how thick; b: its light, 0.5 is flat; alpha: grey brown (0) to gold (1). sun: the way to it on the map.</summary>
+    public static ImageTexture Sheet(int which, int n, Vector2 sun)
     {
-        var s = new Vector2(sun.Dot(Wind), sun.Dot(Across)).Normalized(); var low = Layer(n, Low, 2.9f, 3.4f, 5, s); var high = Layer(n, High, 3.5f, 4.4f, 47, s);
-        return SpaceWorld.Paint(n, (u, v) => { int i = (int)(v * n) * n + (int)(u * n); return new Color(low.Sun[i], low.Thick[i], high.Sun[i], high.Thick[i]); });
-    }
-
-    // wide: half as wide as a stream is; heap: how large its heaps are, kilometres
-    static (float[] Sun, float[] Thick) Layer(int n, (float V, float U)[] streams, float wide, float heap, int seed, Vector2 sun)
-    {
-        const int Coarse = 8; int m = n / Coarse; float px = 2 * Reach / n; var body = new float[n * n]; var lane = new float[n * n]; var broad = new float[m * m]; var o = Vector3.One * seed;
-        Parallel.For(0, n, y =>
+        var s = new Vector2(sun.Dot(Wind), sun.Dot(Across)).Normalized(); var sheets = Sheets[which]; int seed = 11 + 23 * which; var o = Vector3.One * seed;
+        return SpaceWorld.Paint(n, (x, y) =>
         {
-            for (int x = 0; x < n; x++)
+            float u = (x * 2 - 1) * Reach, v = (y * 2 - 1) * Reach, rim = SpaceNoise.Step(Reach, Reach * 0.86f, Math.Max(Math.Abs(u), Math.Abs(v)));
+            var q = new Vector3(u / 1.7f, v, 0) / 13 + o; float du = SpaceNoise.Cloud(q, 3) - 0.5f, dv = SpaceNoise.Cloud(q + Vector3.One * 31, 3) - 0.5f; // the edge curls over
+            float off = -Ahead, thick = 0; for (int i = 0; i < sheets.Length; i++)
             {
-                float u = (x + 0.5f) * px - Reach, v = (y + 0.5f) * px - Reach, rim = SpaceNoise.Step(Reach, Reach * 0.85f, Math.Max(Math.Abs(u), Math.Abs(v))), lies = 0, middle = 9; if (rim <= 0) continue;
-                for (int i = 0; i < streams.Length; i++)
-                {
-                    float off = v - streams[i].V; if (Math.Abs(off) > 4 * wide + 7) continue; var along = new Vector3(u / 34, i * 7.3f, seed); off += 14 * (SpaceNoise.Cloud(along, 3) - 0.5f); // it winds,
-                    float heart = (u - streams[i].U) / 17, much = Math.Max(0.06f + 0.70f * SpaceNoise.Step(0.44f, 0.66f, SpaceNoise.Cloud(along * 1.9f + o, 2)), MathF.Exp(-heart * heart)), w = wide * (0.55f + 0.65f * much), here = much * MathF.Exp(-off * off / (w * w)); if (here > lies) { lies = here; middle = off / w; } // thins out and thickens again
-                }
-                if (lies < 0.012f) continue;
-                var q = new Vector3(u / 2.1f, v, 0) / heap + o; var bent = new Vector3(SpaceNoise.Cloud(q * 0.9f + Vector3.One * 7, 3), SpaceNoise.Cloud(q * 0.9f + Vector3.One * 19, 3), SpaceNoise.Cloud(q * 0.9f + Vector3.One * 37, 3)) - Vector3.One * 0.5f; q += bent * 1.5f;
-                float cloud = SpaceNoise.Cloud(q * 1.7f + Vector3.One * 17, 6, 0.64f), dark = SpaceNoise.Cloud(q * 1.2f + Vector3.One * 71, 6, 0.60f);
-                body[y * n + x] = rim * lies * (0.10f + 1.50f * SpaceNoise.Step(0.40f, 0.70f, cloud)); middle += 1.6f * bent.Y + 0.15f; lane[y * n + x] = Math.Max(SpaceNoise.Step(0.48f, 0.62f, dark), MathF.Exp(-middle * middle / 0.07f) * SpaceNoise.Step(0.36f, 0.50f, dark)); // and one dark lane in shreds down its middle, as in the galaxy
+                var (at, mid, half) = sheets[i]; float along = (u - mid) / half, wind = SpaceNoise.Cloud(new Vector3((u + 11 * du) / 33, i * 7.3f, seed), 3) - 0.5f, here = v + 13 * dv - at - 26 * wind; if (here < -Ahead) { thick *= SpaceNoise.Step(-Ahead, -Ahead - 5, here); break; } // the one before is gone where the next begins: a dark gap
+                off = here; thick = SpaceNoise.Step(1.05f, 0.45f, Math.Abs(along) + 0.5f * du) * SpaceNoise.Step(which == 2 ? 0.10f : 0.24f, which == 2 ? 0.40f : 0.52f, SpaceNoise.Cloud(new Vector3(u / 26, v / 60 + i * 5.1f, seed + 3), 2));
             }
+            var h = new Vector3((u + 16 * du) / 2.3f, v + 11 * dv, 0) / 6.5f + o; float Heap(Vector3 p) => SpaceNoise.Cloud(p, 4, 0.60f); float heap = Heap(h), lit = Heap(h - new Vector3(s.X / 2.3f, s.Y, 0) * 0.20f) - Heap(h + new Vector3(s.X / 2.3f, s.Y, 0) * 0.20f);
+            return new Color((off + Ahead) / (Ahead + Behind), rim * thick * (0.45f + 0.80f * SpaceNoise.Step(0.34f, 0.66f, heap)), 0.5f + 1.5f * lit, SpaceNoise.Step(0.30f, 0.70f, SpaceNoise.Cloud(new Vector3(u / 40, v / 22, seed + 9), 3)));
         });
-        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) broad[y / Coarse * m + x / Coarse] += body[y * n + x] / (Coarse * Coarse);
-        float Broad(float x, float y) { x = Math.Clamp(x / Coarse - 0.5f, 0, m - 1.001f); y = Math.Clamp(y / Coarse - 0.5f, 0, m - 1.001f); int i = (int)x, j = (int)y; return Mathf.Lerp(Mathf.Lerp(broad[j * m + i], broad[j * m + i + 1], x - i), Mathf.Lerp(broad[j * m + m + i], broad[j * m + m + i + 1], x - i), y - j); }
-        // one bright side and one dark side for a whole stream: what lies a third of its width nearer to the sun decides, not the next heap
-        var lit = new float[n * n]; float step = 0.55f * wide / px; Parallel.For(0, n, y =>
-        {
-            for (int x = 0; x < n; x++)
-            {
-                int i = y * n + x; float before = Broad(x + sun.X * step, y + sun.Y * step), after = Broad(x - sun.X * step, y - sun.Y * step), a = 1 - MathF.Exp(-1.55f * body[i]);
-                lit[i] = Math.Clamp((0.50f + 1.35f * (after - before) + 0.22f * (body[i] - Broad(x, y))) * (1 - 0.80f * lane[i]), 0, 1); body[i] = Math.Clamp(a, 0, 1);
-            }
-        });
-        return (lit, body);
     }
 }

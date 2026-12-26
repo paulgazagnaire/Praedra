@@ -14,7 +14,6 @@ uniform float ring_half = 1.2;
 uniform float field_half = 7.5;  // kilometres from the middle of the battle to its edge
 const float BRIGHTEST = 0.020;  // the glow of the streets under the fight gets no lighter than this: far less than a hull's grey
 const float LAMPS = 0.42;        // the city is no rival of the battle over it: less than half of its light
-const float DUST = 7.0;          // how high over the roofs the lowest dust lies, kilometres
 const float AVENUE = 0.15, BLOCK = 0.27, LAMP = 0.040;  // under the fight, kilometres: from lamp to lamp on an avenue and between them, and how large a lamp is
 uniform vec3 gold = vec3(1.0, 0.83, 0.57);
 uniform vec3 white_light = vec3(1.0, 0.925, 0.77);  // the richest districts: a paler gold, never blue
@@ -67,9 +66,8 @@ void fragment() {
 			}
 			c += fight * night * (1.0 - 0.8 * cover) * smoothstep(0.10, 0.30, slant) * lamps * ink * LAMPS;
 		}
-		if (near2 < radius * radius) { // the lowest of the three layers of dust, behind the ring; the day at the edge of the world lights it
-			vec2 q = in_wind(on_map((eye + d * (along - sqrt((radius + DUST) * (radius + DUST) - near2)) - middle) / (radius + DUST))); vec4 low = dust(texture(streams, q / DUST_REACH * 0.5 + 0.5).rg, 0.85, 0.50, texture(grain, q * 0.080).g);
-			c = c * (1.0 - low.a) + low.rgb * (1.0 + 0.8 * smoothstep(-0.20, 0.35, nl));
+		if (near2 < radius * radius) { // the two lowest layers of dust, behind the ring; the day at the edge of the world lights them
+			float morning = 1.0 + 0.8 * smoothstep(-0.20, 0.35, nl); vec4 low = lay(vec4(c, 1.0), sheet_a, on_ball(eye, d, along, near2, radius + 4.0), 1.0, 0.95, 0.0, vec3(0.260, 0.205, 0.155) * morning); c = lay(low, sheet_b, on_ball(eye, d, along, near2, radius + 9.5), 1.0, 1.0, 0.0, vec3(0.400, 0.300, 0.195) * morning).rgb;
 		}
 		float air = 1.0 - exp(-0.060 / slant); c = mix(c, vec3(0.010, 0.015, 0.024) + vec3(0.012, 0.013, 0.014) * night + vec3(0.46, 0.50, 0.56) * smoothstep(-0.20, 0.45, nl) * 1.1, air);
 		ALBEDO = world_out(mix(halo, c, disc), FRAGCOORD.xy); ALPHA = 1.0;
