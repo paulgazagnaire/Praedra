@@ -107,7 +107,7 @@ public sealed class SpaceLog
         ShipLeaving e => $"\"leaving\",\"id\":{e.Ship},\"on\":{(e.On ? 1 : 0)}}}",
         ShipJumps e => $"\"jump\",\"id\":{e.Ship},\"at\":{e.At}}}",
         FieldChanged e => $"\"field\",\"id\":{e.Ship},\"on\":{(e.On ? 1 : 0)}}}",
-        SideTrapped e => $"\"trapped\",\"side\":\"{Side(e.Side)}\",\"on\":{(e.On ? 1 : 0)},\"from\":{e.Eighth}}}",
+        SideTrapped e => $"\"trapped\",\"side\":\"{Side(e.Side)}\",\"on\":{(e.On ? 1 : 0)},\"from\":{e.Eighth}{(e.Outrun ? ",\"outrun\":1" : "")}}}",
         JumpStopped e => $"\"jumpheld\",\"id\":{e.Ship},\"by\":\"{Low(e.Why)}\"}}",
         BeamChanged e => $"\"beam\",\"id\":{e.Ship},\"target\":{e.Target},\"what\":\"{Low(e.What)}\"{(e.Why == BeamBlock.None ? "" : $",\"why\":\"{Low(e.Why)}\"")}}}",
         ContactChanged e => $"\"contact\",\"side\":\"{Side(e.Side)}\",\"n\":{e.Number},\"on\":{(e.On ? 1 : 0)}{(e.Ship < 0 ? "" : $",\"id\":{e.Ship}")}}}",

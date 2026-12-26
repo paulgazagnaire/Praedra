@@ -15,7 +15,7 @@ public partial class SpaceFilm
     /// </summary>
     IEnumerable<int> Taken()
     {
-        if (Opt("part", "") == "field") { foreach (int i in FieldTold()) yield return i; yield break; } if (Opt("part", "") == "held") { foreach (int i in HeldTold()) yield return i; yield break; } RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "taken", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse("Mandate(Sickle*3)+Writ"), Rules.SpaceFleet.Parse("Homeward(Ox*4)+Ark(Ox*3)+Grudge*2")] } }); MoveChild(_c, 0);
+        if (Opt("part", "") == "field") { foreach (int i in FieldTold()) yield return i; yield break; } if (Opt("part", "") == "held") { foreach (int i in HeldTold()) yield return i; yield break; } if (Opt("part", "") == "lets") { foreach (int i in LetsTold()) yield return i; yield break; } RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "taken", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse("Mandate(Sickle*3)+Writ"), Rules.SpaceFleet.Parse("Homeward(Ox*4)+Ark(Ox*3)+Grudge*2")] } }); MoveChild(_c, 0);
         while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (!_c.Paused) Hit(Key.Space); yield return 0; int ship = _c.Log.Ships.First(s => s.Class == "Mandate").Id;
         // it leaves, and a click on the ground takes that back
         foreach (int i in Choose(ship)) yield return i; Hit(Key.R); yield return 0; yield return 0; Check("it leaves", _c.RowSays(ship).StartsWith("Leav"), _c.RowSays(ship)); var free = FreeSpot(); foreach (int i in Go(() => free, 0.2f)) yield return i; yield return 0; Check("the pointer says that it stays", _c.TagSays.StartsWith("Stay, move here"), _c.TagSays);
@@ -51,18 +51,35 @@ public partial class SpaceFilm
         void Says(string when, string row, string task) { string line = _c.LineOf(ship); Check("the list says what the field does", row == null ? !line.Contains("Field") : line.Contains(row), $"{when}: {line}"); Check("so does the line under the clock", _c.TaskSays.Contains(task), $"{when}: {_c.TaskSays}"); }
     }
 
-    /// <summary>Both of ours leave under a Snare's field: the news says once what that means, and neither lies still while the Deep is shut.</summary>
+    /// <summary>Both of ours leave under a Snare's field: the news says once what that means, and neither lies still while the Deep is shut. With own=Warrant foe=Snare nobody catches it, and the field lets it go.</summary>
     IEnumerable<int> HeldTold()
     {
-        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "held", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse("Decree+Writ"), Rules.SpaceFleet.Parse("Snare+Rake")] } }); MoveChild(_c, 0);
+        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "held", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse(Opt("own", "Decree+Writ")), Rules.SpaceFleet.Parse(Opt("foe", "Snare+Rake"))] } }); MoveChild(_c, 0);
         while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (!_c.Paused) Hit(Key.Space); yield return 0; foreach (var s in Mine().ToArray()) _c.Host.Give(Rules.SpaceOrder.Retreat(s)); yield return 0; Hit(Key.Space);
-        int told = 0, held = 0, still = 0, most = 0, tick = -1; bool stands = false; var heads = new Dictionary<int, int>();
+        int told = 0, held = 0, still = 0, most = 0, tick = -1; bool stands = false, lets = false; var heads = new Dictionary<int, int>();
         for (float t = _c.Clock; _c.Clock - t < F("for", 240) && View.Result == null && Mine().Any();)
         {
-            yield return 0; bool says = _c.Corner.Any(n => n.StartsWith("The Deep is shut: your ")); if (says && !stands) { told++; GD.Print($"     {_c.Clock:0} s: {_c.Corner.First(n => n.StartsWith("The Deep is shut: your "))}"); if (Opt("shots", "") != "") foreach (int i in Keep("held")) yield return i; } stands = says;
+            yield return 0; if (!lets && _c.Corner.FirstOrDefault(n => n.StartsWith("Nobody has caught them")) is { } free) { lets = true; GD.Print($"     {_c.Clock:0} s: {free}"); if (Opt("shots", "") != "") foreach (int i in Keep("lets")) yield return i; } bool says = _c.Corner.Any(n => n.StartsWith("The Deep is shut: your ")); if (says && !stands) { told++; GD.Print($"     {_c.Clock:0} s: {_c.Corner.First(n => n.StartsWith("The Deep is shut: your "))}"); if (Opt("shots", "") != "") foreach (int i in Keep("held")) yield return i; } stands = says;
             if (View.Tick == tick) continue; tick = View.Tick; var runs = View.Ships.Where(s => s.Side == 0 && s.JumpHeld == Rules.JumpHold.Field && s.HeldBy == null).ToArray(); if (runs.Length == 0) { still = 0; continue; }
             held++; still = runs.Any(s => s.Motion.Speed * 20 < Rules.Flight.TopSpeed(s.Class, s.Systems[(int)Rules.SpaceSystem.Engines]) && heads.GetValueOrDefault(s.Id) == s.Motion.H) ? still + 1 : 0; foreach (var s in runs) heads[s.Id] = s.Motion.H; /* one that turns on the spot is on its way */ most = Math.Max(most, still);
         }
+        if (Opt("lets", "") != "") { Check("nobody has caught it: the field lets it go", lets, $"{_c.Clock:0} s"); for (int i = 0; i < 3; i++) yield return 0; Check("and it is gone", !Mine().Any(), string.Join(", ", Mine())); }
         Check("a field held them, or this says nothing", held > 300, $"{held} ticks"); Check("the news says it once", told == 1, $"{told} times"); Check("nobody lies still for twenty seconds", most < 200, $"longest {most} ticks of {held}");
+    }
+
+    /// <summary>The same from the other end: a Subpoena of ours holds a lone Wasp that wants to leave and that nobody catches. For the last 30 of the 90 seconds the list, the ship and once the news say when the field lets it go.</summary>
+    IEnumerable<int> LetsTold()
+    {
+        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "lets", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse(Opt("own", "Subpoena")), Rules.SpaceFleet.Parse(Opt("foe", "Wasp"))] } }); MoveChild(_c, 0);
+        while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (!_c.Paused) Hit(Key.Space); yield return 0; int ship = Mine().First(), foe = _c.Log.Ships.First(s => !Mine().Contains(s.Id)).Id; _c.Host.Give(Rules.SpaceOrder.Field(ship, Rules.FieldSwitch.On)); _c.Host.Give(Rules.SpaceOrder.Move(ship, (0, 0))); yield return 0; Hit(Key.Space);
+        string all = "", list = "", at = "", clock = ""; int first = -1;
+        for (float t = _c.Clock; _c.Clock - t < F("for", 600) && View.Result == null;)
+        {
+            yield return 0; foreach (string line in _c.Corner) if (!all.Contains(line)) { all += line + " / "; GD.Print($"     {_c.Clock:0} s: {line}"); }
+            if (View.LetsGoAt < 0) continue; if (_c.LeaveWords(foe) is { } now) at = now; if (first < 0) { first = View.LetsGoAt - View.Tick; for (int i = 0; i < 3; i++) yield return 0; list = _c.LineOf(ship); clock = _c.KeepsWho; if (Opt("shots", "") != "") foreach (int i in Keep("hunter")) yield return i; }
+        }
+        GD.Print($"     list: {list}; ship: {(at == "" ? "never in sight" : at)}; clock: {clock.Replace("\n", " / ")}"); Check("it was let go, or this says nothing", first >= 0, $"{first} ticks before"); Check("the list says it", list.StartsWith("Field lets go in "), list); Check("so does the ship", at == "" || at.StartsWith("Your field lets it go in "), at);
+        Check("and the line under the clock", clock.EndsWith(" s") && clock.Contains("\nHit it, or it goes in "), clock.Replace("\n", " / "));
+        Check("and the news, once before and once when it is so", all.Contains("Nobody hits them: your field lets them go in ") && all.Contains("Your field lets them go: nobody has hit them for "), all);
     }
 }

@@ -80,8 +80,9 @@ public class SpaceFieldTests
     [Theory, InlineData("Wasp"), InlineData("Decree"), InlineData("Mandate"), InlineData("Edict")]
     public void HeldItRunsAlongTheEdge(string name)
     {
+        var held = SpaceSpecials.With(p => p with { Guns = false, FieldOutrunTicks = 0 }); // for as long as it takes, though nobody hits it (T298)
         bool hand = Foggy[name].Side == 0; const int Far = 5850; int nose = 180;
-        var b = Of(Foggy, At(name, 0, -Far, nose), At(hand ? "Snare" : "Subpoena", 0, Far, 180), At(hand ? "Rake" : "Decree", 2500, -Far + 1000, 270));
+        var b = Of(held, At(name, 0, -Far, nose), At(hand ? "Snare" : "Subpoena", 0, Far, 180), At(hand ? "Rake" : "Decree", 2500, -Far + 1000, 270));
         b.Submit(SpaceOrder.Field(1, FieldSwitch.On)); b.Submit(SpaceOrder.Retreat(0));
         while (b.View(null).Ship(0)!.JumpHeld != JumpHold.Field) { b.Step(); Assert.True(b.Tick < 600); }
         int still = 0; long flown = 0; var s = b.Ships[0]; const int Runs = 4800;
@@ -97,6 +98,35 @@ public class SpaceFieldTests
         int at = b.Tick;
         while (!s.Gone && b.Tick < at + 300) b.Step();
         Assert.Equal((ShipFate.Left, at + 1 + Foggy.Params.JumpTicks), (s.Fate, b.Tick));
+    }
+
+    // m7-space-battle T298: a field does not hold for ever a side that runs and is never hit. 90 s after the last one was held at the edge or hit the field lets them all go, both sides are told, and they are gone 15 s later. A hit
+    // begins the 90 s anew; and as long as one of them fights on, or is on its way, nobody is let go
+    [Theory, InlineData(false, false), InlineData(true, false), InlineData(false, true)]
+    public void WhoIsNeverCaughtGetsAway(bool hit, bool friend)
+    {
+        int lets = Foggy.Params.FieldOutrunTicks, jumps = Foggy.Params.JumpTicks; Assert.Equal(900, lets);
+        var ships = new List<SpaceStart> { At("Wasp", 0, -5850, 180), At("Subpoena", 0, 5850, 180) }; if (friend) ships.Add(At("Rake", 5000, 0, 90));
+        var b = Of(Foggy, ships.ToArray());
+        bool hand = b.Ships[1].Side == 0; // whose field it is
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.On)); b.Submit(SpaceOrder.Retreat(0));
+        while (b.Ships[0].JumpHeld != JumpHold.Field) { b.Step(); Assert.True(b.Tick < 600); }
+        int from = b.Tick;
+        if (hit) { Steps(b, 500); from = b.Tick; b.Ships[0].LastHit = from; }
+        b.DrainEvents();
+        int told = -1;
+        while (!b.Ships[0].Gone && b.Tick < from + 3 * lets)
+        {
+            b.Step(); var (runs, hunts, all) = (b.View(0), b.View(1), b.View(null)); if (hand) (runs, hunts) = (hunts, runs);
+            Assert.Equal((runs.FreeAt, -1, -1, -1), (hunts.LetsGoAt, runs.LetsGoAt, hunts.FreeAt, all.FreeAt)); // each is told his half of it, and both the same tick
+            if (runs.FreeAt >= 0 && told < 0) told = b.Tick;
+            if (told >= 0 && b.Tick < told + 300) Assert.Equal(told + 300, runs.FreeAt);
+        }
+        if (friend) { Assert.Equal((false, -1), (b.Ships[0].Gone, told)); return; }
+        Assert.InRange(told, from + lets - 300, from + lets - 298);
+        Assert.InRange(b.Tick, from + lets + jumps, from + lets + jumps + 3);
+        Assert.Equal(ShipFate.Left, b.Ships[0].Fate);
+        Assert.Equal(new[] { new { On = false, Outrun = true } }, b.DrainEvents().OfType<SideTrapped>().Select(e => new { e.On, e.Outrun }));
     }
 
     // m7-space-battle T212: by itself it goes on when an enemy in sight is told to leave, and off 30 s after that one has changed its mind. Switched off it stays off; an enemy out of sight does nothing
