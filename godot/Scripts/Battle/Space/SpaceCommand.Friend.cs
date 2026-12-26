@@ -14,11 +14,11 @@ public sealed partial class SpaceCommand
     /// <summary>For each chosen ship with guns that wait for a friend: a broken line from a gun to the friend, a short bar where the friend stops it, and the words beside it.</summary>
     void FriendLines()
     {
-        foreach (int i in _chosen)
-            if (_view.Ship(i) is { FriendInTheWay: >= 0 } s) { bool goes = _hindered.TryGetValue(i, out var old) && old.Friend == s.FriendInTheWay && _clock - old.Last < HinderedAfter; _hindered[i] = (goes ? old.Since : _clock, _clock, s.FriendInTheWay); }
+        foreach (var s in _view.Ships) // of all own ships, because the list says it too. Not for a squadron: it is away in a moment, and nobody can move it aside
+            if (s.Side == Side && s.FriendInTheWay >= 0 && s.FriendInTheWay < _s.Ships.Count) { int i = s.Id; bool goes = _hindered.TryGetValue(i, out var old) && old.Friend == s.FriendInTheWay && _clock - old.Last < HinderedAfter; _hindered[i] = (goes ? old.Since : _clock, _clock, s.FriendInTheWay); }
         foreach (var (i, h) in _hindered.OrderBy(q => q.Key).ToArray())
         {
-            if (h.Last > _clock || _clock - h.Last > HinderedAfter || !_chosen.Contains(i) || _view.Ship(i) is not { } s || h.Friend >= _s.Ships.Count || !Here(_s.Ships[h.Friend])) { _hindered.Remove(i); continue; }
+            if (h.Last > _clock || _clock - h.Last > HinderedAfter || _view.Ship(i) is not { } s || h.Friend >= _s.Ships.Count || !Here(_s.Ships[h.Friend])) { _hindered.Remove(i); continue; } if (!_chosen.Contains(i)) continue;
             float lit = Math.Clamp((_clock - h.Since - HinderedFor) / 0.25f, 0, 1) * (1 - Math.Clamp((_clock - h.Last) / HinderedAfter, 0, 1)); if (lit <= 0) continue;
             // the gun that waits with its aim where it is, if there is one: then the line is its line of fire. Otherwise its guns look for others whom no friend hides, and the line only goes to the friend
             var c = s.Class; var me = _s.Ships[i].Flight.Pose(_clock); var friend = _s.Ships[h.Friend].Flight.Pose(_clock); Vector3 from = Lifted(i), to = friend.Origin; int gun = Enumerable.Range(0, Math.Min(s.Guns.Length, c.Batteries.Length)).FirstOrDefault(b => s.Guns[b].Target >= 0 && c.Batteries[b].Mounts.Any(m => s.Waiting.Contains(c.Turrets[m].Id)), -1);
