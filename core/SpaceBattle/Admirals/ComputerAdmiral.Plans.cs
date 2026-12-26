@@ -71,7 +71,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>What speaks for each plan here: the place, both fleets, who came to whom, and the character. rule: m7-space-battle §30.3</summary>
     private List<(AdmiralPlan, int)> Points()
     {
-        bool defends = Defends, attacks = _p.View.Scene.Attacker == _side, takes = Goal != null && attacks; // who came for a place cannot wait for them. rule: m7-space-battle §30.10
+        bool defends = Defends, attacks = _p.View.Scene.Attacker == _side, takes = Goal != null && attacks; // who came for a place cannot wait for them, nor can who has to stop them. rule: m7-space-battle §30.9, §30.10
         long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = Math.Max(1, _p.Foes.Sum(f => Left(f.Class, f.Hull)));
         int stronger = (int)Math.Clamp(own * 100 / foes - 100, -50, 50);
         int cover = Math.Min(5, Hides().Count);
@@ -81,7 +81,7 @@ public sealed partial class ComputerAdmiral
         var all = new List<(AdmiralPlan, int)>
         {
             (AdmiralPlan.Press, 45 + stronger / 4 + (Hand ? 12 : 0) + (attacks ? 10 : defends ? -20 : 0) - cover * 2),
-            (AdmiralPlan.Flank, takes || _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 35 + cover * 2 + (attacks ? 5 : defends ? -15 : 0)),
+            (AdmiralPlan.Flank, takes || Hunts || _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 35 + cover * 2 + (attacks ? 5 : defends ? -15 : 0)),
             // worth nothing in its hands, so it leaves that to the player; a trial can still ask for it. It keeps its place in the list, or every draw after it would be another one. rule: m7-space-battle §30.3, §30.11
             (AdmiralPlan.Ambush, -1000),
             (AdmiralPlan.StandOff, attacks || Hunts ? -1000 : 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? AtHome : 0)),
@@ -153,8 +153,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>All of them stand far out beside the straight way, bows on it, so that whoever comes flies past their guns; the scouts stay on it. Nobody goes round alone. rule: m7-space-battle §30.3 (Flank)</summary>
     private void Flank(int since)
     {
-        if (since > FlankWaitS || _p.View.Scene.Attacker == _side && !Hunts && _p.Tick >= GatherS * 10) { Change(AdmiralPlan.Press); return; } // who defends does not come to them: from there, all together
-        if (Hunts) { Line(_p.Big, _way, _round * FlankAsideMm / 2); Screen(_way); return; } // who has to stop them waits for nobody
+        if (Hunts || since > FlankWaitS || _p.View.Scene.Attacker == _side && _p.Tick >= GatherS * 10) { Change(AdmiralPlan.Press); return; } // who defends does not come to them: from there, all together
         long along = _way * GatherPercent / 100;
         var (place, on) = (Off(along, _round * FlankAsideMm), Off(_way * FlankLooksPercent / 100, 0));
         Line(_p.Big, along, _round * FlankAsideMm, bows: SpaceMath.Direction(on.X - place.X, on.Y - place.Y)); Screen(along);
