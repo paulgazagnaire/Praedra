@@ -131,7 +131,7 @@ public partial class SpaceScene : Node3D
                 var back = Sky(null); Say("sky"); SpaceRocks.Prepare(place.Rocks); SpaceBake.Shade shade; SpaceBake.Skin[] skins = []; SpaceBodies.Prepared bodies = null;
                 if (place.Rocks.Count > 0) (shade, skins) = SpaceBake.Rocks(place.Rocks); else shade = null; if (shade == null || place.Strewn.Any()) { bodies = SpaceBodies.Prepare(place.Bodies, place.Strewn); shade ??= bodies.Shade; } Say("rocks");
                 var gas = place.Gas ?? new GasLook { Open = 1 }; float size = 0.0014f / Math.Max(0.1f, gas.Banks); var piece = new Vector2(gas.Seed * 0.377f % 1, gas.Seed * 0.713f % 1);
-                var clouds = SpaceClouds.Prepare(place.Clouds, place.Sun.Way, place.Gas); shade = SpaceClouds.Shadows(clouds, place.Sun.Way, shade);
+                var clouds = SpaceClouds.Prepare(place.Clouds, place.Sun.Way, place.Gas); shade = SpaceBake.Night(SpaceClouds.Shadows(clouds, place.Sun.Way, shade), place.Map.Night(place.Sky), place.Sun.Way);
                 var lies = SpaceLook.Banks(gas, size, piece, place.Radius); kept = new Baked(place, null, shade, skins, bodies, clouds, back, new Vector4(size, piece.X, piece.Y, 0), new Vector2(lies.Open, Math.Max(0.01f, gas.Shore)), lies.Map, lies.Span, null, null); Say("clouds"); _last = kept;
             }
             else if (kept.Place.Over != place.Over) { _last = kept = kept with { Place = place, Back = Sky(kept.Back) }; Say("sky"); }
@@ -301,7 +301,7 @@ public partial class SpaceScene : Node3D
     /// <summary>A hull takes the sun of the place, and the weak light from sky and gas as much as its side does in the target pictures.</summary>
     void Suit(ShaderMaterial m, bool hand)
     {
-        float sky = 1.25f * (hand ? 2.1f : 0.62f); var sun = _place.Sun; Shaded(m); m.Put("sun_dir", sun.Way); m.Put("sun_colour", sun.Colour * sun.Strength); m.Put("sky_light", sun.Above * sky); m.Put("gas_light", sun.Below * sky); m.Put("gas_y", GasY / SpaceLook.Unit);
+        float sky = 1.25f * (hand ? 2.1f : 0.62f); var sun = _place.Sun; Shaded(m); m.Put("sun_dir", sun.Way); m.Put("sun_colour", sun.Colour * sun.Strength); m.Put("sky_light", sun.Above * sky); m.Put("gas_light", sun.Below * sky); m.Put("gas_y", GasY / SpaceLook.Unit); m.Put("windows", _place.Map.Night(_place.Sky) != null ? 1f : 0f);
     }
 
     /// <summary>For the checks: hulls in one flat colour each (red, green, violet, yellow in the order the ships came in), full where the plate faces the sun, a quarter where it is only grazed, a twelfth where it

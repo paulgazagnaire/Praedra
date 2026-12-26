@@ -32,9 +32,11 @@ vec2 lamps_at(vec2 u) {
 	return vec2(a.x * (1.0 + 0.35 * part) + b.x * mix(0.42, 1.0, part) + k.x * 0.42 * part, max(a.y, max(b.y, k.y))); // the finer ones come up as one gets nearer
 }
 #endif
-#ifdef HOME
+#if defined(HOME) || defined(OWN_DAY)
 uniform vec3 day_from = vec3(-0.6, 0.3, -0.7); // its own day (SpacePlanet.Day), or the place's sun
 #define sun_dir day_from
+#endif
+#ifdef HOME
 uniform float drowned = 0.0; uniform sampler2D wisps : repeat_enable, filter_linear_mipmap; // how much of the place's own cloud drifts in front of it: there one sees that cloud and not the planet
 #endif
 #if defined(RING) || defined(BAND)

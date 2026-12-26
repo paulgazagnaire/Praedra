@@ -103,6 +103,21 @@ public static class SpaceBake
 
     readonly record struct Solid(SpaceRocks.Rock Rock, Vector3[] V, int[] Ix, Blocker Seen);
 
+    /// <summary>The finished shadows of a place with a night laid over them that something in its sky throws (SpaceMap.Night): it reaches up as high as anything flies.</summary>
+    public static Shade Night(Shade shade, Func<Vector3, float> lit, Vector3 sun)
+    {
+        if (lit == null) return shade; const int M = 512; var rough = new float[M * M]; float step = Span * SpaceLook.Unit / M; var up = sun * (-SpaceLook.GasY / sun.Y); // the spot of gas a ship is asked for lies where its shadow falls
+        Parallel.For(0, M, z => { for (int x = 0; x < M; x++) rough[z * M + x] = Math.Clamp(lit(new Vector3((x + 0.5f) * step - Span * SpaceLook.Unit / 2 + up.X, 0, (z + 0.5f) * step - Span * SpaceLook.Unit / 2 + up.Z)), 0, 1); });
+        var li = shade.Light.GetImage(); li.ClearMipmaps(); var ti = shade.Top.GetImage(); ti.ClearMipmaps(); ti.Convert(Image.Format.Rh); int n = li.GetWidth(), nt = ti.GetWidth(); var light = li.GetData(); var top = ti.GetData();
+        Parallel.For(0, n, y =>
+        {
+            float v = Math.Clamp((y + 0.5f) / n * M - 0.5f, 0, M - 1.001f); int yi = (int)v; v -= yi;
+            for (int x = 0; x < n; x++) { float u = Math.Clamp((x + 0.5f) / n * M - 0.5f, 0, M - 1.001f); int i = yi * M + (int)u; u -= (int)u; light[y * n + x] = (byte)(light[y * n + x] * Mathf.Lerp(Mathf.Lerp(rough[i], rough[i + 1], u), Mathf.Lerp(rough[i + M], rough[i + M + 1], u), v) + 0.5f); }
+        });
+        Parallel.For(0, nt, y => { var row = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(top.AsSpan(y * nt * 2, nt * 2)); for (int x = 0; x < nt; x++) if (rough[y * M / nt * M + x * M / nt] < 0.995f) row[x] = (Half)1; });
+        li = Image.CreateFromData(n, n, false, Image.Format.R8, light); li.GenerateMipmaps(); return new(ImageTexture.CreateFromImage(li), ImageTexture.CreateFromImage(Image.CreateFromData(nt, nt, false, Image.Format.Rh, top)));
+    }
+
     /// <summary>Works out everything about the rocks of one battle.</summary>
     public static (Shade shade, Skin[] skins) Rocks(IReadOnlyList<SpaceRocks.Rock> rocks)
     {

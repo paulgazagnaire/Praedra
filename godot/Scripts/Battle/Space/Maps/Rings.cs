@@ -20,15 +20,27 @@ public sealed class Rings : SpaceMap
     static readonly Vector3 To = new(Mathf.Sin(Side) * Mathf.Cos(Down), -Mathf.Sin(Down), -Mathf.Cos(Side) * Mathf.Cos(Down)), Along = new(Mathf.Cos(Side), 0, Mathf.Sin(Side));
     static readonly Vector3 Moon = new(5750, -60, -650); const float MoonSize = 1250;
 
+    /// <summary>The way the giant's shadow falls: towards the field and down through the ring, so that it ends there in a round tip, just before the river. Whoever comes from the north comes out of the Deep in the giant's night.</summary>
+    static readonly Vector3 Falls = Shadow(6, 89.8f);
+    /// <summary>A ship goes dark where the ring behind it is dark for the player: the ring sinks away to the north, so he sees farther ring past a ship than lies under it. A little sun is left, or one would lose the ship.</summary>
+    public override Func<Vector3, float> Night(Basis sky)
+    {
+        var back = sky.Transposed(); var out1 = new Vector3(-Along.Z, 0, Along.X); if (out1.Z > 0) out1 = -out1; const float Past = 1.86f;
+        return p => { p = back * p / 1000; var q = -To * (Far - Past * p.Dot(out1)) + Along * p.Dot(Along); float beside = (q - Falls * q.Dot(Falls)).Length() - Wide; return Mathf.Lerp(0.07f, 1, Mathf.SmoothStep(-0.6f, 0.5f, beside)); };
+    }
+    /// <summary>A direction as the player sees it at 0 degrees: to the right, up the picture, towards him.</summary>
+    static Vector3 SeenFrom(float right, float up, float near) { float a = Mathf.DegToRad(SpaceLook.Slant), c = MathF.Cos(a), s = MathF.Sin(a); return new Vector3(right, up * c + near * s, near * c - up * s).Normalized(); }
+    static Vector3 Shadow(float aside, float ends) { float a = Mathf.DegToRad(aside), down = Wide / ends; var up = Along.Cross(-To).Normalized(); if (up.Y < 0) up = -up; return (-To * MathF.Cos(a) + Along * MathF.Sin(a)) * MathF.Sqrt(1 - down * down) - up * down; }
+
     public override void Sky(SpaceSky sky)
     {
         sky.Add(new SpacePlanet
         {
-            Home = true, NoRing = true, HomeBright = 0.42f, At = To * Far * 1000, Radius = Wide * 1000, Kind = PlanetKind.Gas, Seed = 31, Belts = 24, Stirred = 0.24f, Storms = 1, Clouds = 0, Lean = -9, Bright = 0.36f, DuskWide = 0.12f, AirWide = 0.8f,
+            Home = true, NoRing = true, HomeBright = 0.42f, Day = SeenFrom(-0.86f, 0.40f, 0.10f),  At = To * Far * 1000, Radius = Wide * 1000, Kind = PlanetKind.Gas, Seed = 31, Belts = 24, Stirred = 0.24f, Storms = 1, Clouds = 0, Lean = -9, Bright = 0.36f, DuskWide = 0.12f, AirWide = 0.8f,
             Colours = [Ink.Of("#6e4f4c"), Ink.Of("#a07c68"), Ink.Of("#cdb291"), Ink.Of("#efe0c4"), Ink.Of("#b0675a")], Air = Ink.Of("#f0cdb8"), Dusk = Ink.Of("#5c4348"),
         });
         sky.Add(new SpaceMoon { At = new Vector3(-15000, -62000, 55000), Radius = 6400, Seed = 12, Colours = [Ink.Of("#4a4650"), Ink.Of("#8a8288"), Ink.Of("#c2b6ae")] });
-        sky.Far = SpaceSky.Plain(new Vector3(0.004f, 0.004f, 0.009f), new Vector3(0.013f, 0.007f, 0.009f), 21, 1.2f).Far; sky.Stars = new StarsLook { Bright = 1.4f, Many = 18000 };
+        sky.Far = SpaceSky.Plain(new Vector3(0.004f, 0.004f, 0.009f), new Vector3(0.0045f, 0.0055f, 0.0115f), 21, 1.2f).Far; sky.Stars = new StarsLook { Bright = 1.4f, Many = 18000 };
     }
 
     // ---------------------------------------------------------------- the ring
@@ -61,18 +73,19 @@ public sealed class Rings : SpaceMap
         static byte B(float v) => (byte)Math.Clamp((int)(v * 255 + 0.5f), 0, 255);
     }
 
+    static readonly Vector3 Cold = new(0.0030f, 0.0046f, 0.0090f); // what still reaches the ring in the giant's night
     /// <summary>The ring of a system's own planet: its two colours, how light it is, and in the planet's shadow the planet's own light.</summary>
     static void Stuff(ShaderMaterial m, PlanetLook l)
     {
         static float Light(Vector3 c) => c.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f)); Vector3 pale = Ink.Of(l.R.On ? l.R.C1 : l.Pal[1]), dim = Ink.Of(l.R.On ? l.R.C2 : l.Pal[2]), own = Ink.Of(l.Pal[l.Kind is "gas" or "ocean" ? 0 : 2]);
-        m.Put("pale", SpaceHome.Tone(pale, 0.22f + 0.40f * Math.Min(1, Light(pale) / 0.55f), 0.5f)); m.Put("dim", SpaceHome.Tone(dim, 0.06f + 0.06f * Math.Min(1, Light(dim) / 0.16f), 0.45f)); m.Put("shine", SpaceHome.Tone(SpaceHome.Tone(own, 1, 0.8f), 0.0150f, 0.85f)); m.Put("edge_shine", SpaceHome.Tone(own, 0.19f, 0.8f));
+        m.Put("pale", SpaceHome.Tone(pale, 0.22f + 0.40f * Math.Min(1, Light(pale) / 0.55f), 0.5f)); m.Put("dim", SpaceHome.Tone(dim, 0.06f + 0.06f * Math.Min(1, Light(dim) / 0.16f), 0.45f)); m.Put("shine", Cold.Lerp(SpaceHome.Tone(own, 0.0060f, 0.5f), 0.25f)); m.Put("edge_shine", SpaceHome.Tone(own, 0.12f, 0.35f));
     }
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_view") }; const float Turned = 31; float a = Mathf.DegToRad(Turned);
+        var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_view") }; 
         m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); m.Put("giant", seen.Sky * To * Far); m.Put("giant_wide", Wide); m.Put("along", seen.Sky * Along); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; m.Put("moon", new Vector4(Moon.X * P, 0, Moon.Z * P, MoonSize * S) / 1000);
         float way = seen.Sky.X.X; m.Put("fords", new Vector4(way * West * P, way * (seen.Wide ? WideEast : East), WideFord * P + 40, seen.Wide ? WideRoom : Ford + 20) / 1000); // the dust is open where the stones leave room
-        m.Put("falls", seen.Sky * (-To * Mathf.Cos(a) + Along * Mathf.Sin(a))); seen.Dress(m); if (seen.Over is { } l) Stuff(m, l);
+        m.Put("falls", seen.Sky * Falls); seen.Dress(m); if (seen.Over is { } l) Stuff(m, l);
         var dots = new SpaceDots(seen, m, 2); root.AddChild(dots); var sheet = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_sheet"), RenderPriority = -69 }); sheet.Put("seen", dots.GetTexture());
         root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(240000, 240000), SubdivideDepth = 24, SubdivideWidth = 24 }, Layers = 2, MaterialOverride = sheet, Position = new Vector3(0, -160, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
     }

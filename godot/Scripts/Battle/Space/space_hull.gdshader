@@ -17,6 +17,7 @@ uniform vec3 engine_at = vec3(0.0, 0.0, 1e5); // the middle of the engines' fire
 uniform vec3 engine_light = vec3(0.0);
 uniform float engine_reach = 18.0;
 uniform float graze = 0.6;                // how much of the sun plates keep that it only grazes: little on the Mandate's stepped roof
+uniform float windows = 0.0;              // 1: the place has a night of its own, and the ships light their windows in it (SpaceMap.Night)
 uniform float lamp_part = 1.0;            // how much of the light of fire nearby this side's hulls take
 uniform float engines_on = 1.0;
 uniform vec3 fog_colour = vec3(0.02, 0.05, 0.043);
@@ -183,14 +184,20 @@ void fragment() {
 	shine += grey_as * picked * (0.10 + 0.16 * max(n.y, 0.0));
 	c = mix(c, vec3(0.62, 0.72, 0.80), 0.85 * pale); shine += vec3(0.62, 0.86, 1.10) * (0.55 * pale + 3.0 * (exp((p.z - through) * 1.6) + exp((past - p.z) * 1.6))) * (0.7 + 0.5 * B.r);
 #endif
+	v_shade = shade_at((MODEL_MATRIX * vec4(v_p * UNIT, 1.0)).xyz / UNIT); // a ship in the shadow of a rock goes dark
 #if defined(WAR) || defined(WRECK)
+#ifndef WRECK
+	if (windows > 0.0 && v_shade < 0.8) { // rows of them, here a lit deck and there none; from far away they run together into a faint shimmer
+		vec2 g = q / vec2(0.30, 0.24), at = (fract(g) - 0.5) * vec2(0.30, 0.24); float wide = max(0.030, px * 0.55), lit = step(0.84, h1(floor(g) + 17.0)) * smoothstep(0.42, 0.62, A.g + 0.25 * (h1(vec2(floor(g.y), 31.0)) - 0.5));
+		shine += vec3(1.0, 0.76, 0.42) * 4.2 * lit * (1.0 - smoothstep(wide * 0.6, wide * 1.2, length(at * vec2(0.6, 1.0)))) * min(1.0, 0.045 / wide) * (1.0 - inside) * smoothstep(0.8, 0.3, v_shade);
+	}
+#endif
 	EMISSION = given(shine);
 #endif
 	v_albedo = c;
 	v_rough = clamp(0.55 + 0.2 * (A.r - 0.5) + 0.2 * (id - 0.5) * plain + 0.25 * seam - 0.1 * scratch, 0.3, 0.95);
 	v_metal = mix(mix(0.42, 0.04, pt), 0.06, ca);
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	v_shade = shade_at((MODEL_MATRIX * vec4(v_p * UNIT, 1.0)).xyz / UNIT); // a ship in the shadow of a rock goes dark
 	vec2 open = relief(p * UNIT, n); open.x = shaded(open.x, max(dot(wn, sun_dir), 0.0)); v_shade *= open.x; // on a slope the relief is a stair: where the sun runs along it, every step would throw its own shadow
 	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * (1.0 - 0.85 * inside) * open.y * open.y * mix(1.0, 0.5 + 0.5 * open.x, smoothstep(0.3, 0.8, n.y)); // on a deck in shadow the ship itself hides a good part of the bright gas
 	vec3 to = engine_at - p; float far = length(to);
