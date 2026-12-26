@@ -35,7 +35,7 @@ public class SpaceDeckTests
     private static List<SpaceShip> Hunters(SB b) => b.Fighters.Where(f => !f.Class.Fighter!.Bomber).ToList();
     private static bool Says(SB b, SpaceShip f) => b.View(0).Fighters.First(v => v.Id == f.Id).Ready;
 
-    // m7-space-battle T503: while the shield of the enemy holds only the dogfighters are out, also after "Launch"; the bombers stay on their deck and the view says that they are ready. When it is nearly
+    // m7-space-battle T530: while the shield of the enemy holds only the dogfighters are out, also after "Launch"; the bombers stay on their deck and the view says that they are ready. When it is nearly
     // down all of them come out one after the other, the dogfighters fly with them, every torpedo leaves, and they are home again to load
     [Theory, InlineData(1), InlineData(2), InlineData(3), InlineData(4)]
     public void BombersWaitOnTheirDeck(int seed)
@@ -65,7 +65,7 @@ public class SpaceDeckTests
         Assert.All(Hunters(b), f => Assert.Null(f.Order)); // nobody left to cover: they guard their ship again
     }
 
-    // m7-space-battle T504: whoever leads them has the last word. Told to attack a ship whose shield holds they are ready for that one; the same order again sends them out at once. One that is launched by
+    // m7-space-battle T531: whoever leads them has the last word. Told to attack a ship whose shield holds they are ready for that one; the same order again sends them out at once. One that is launched by
     // itself comes out. Called home they stay there, shield or not, until they are told to launch
     [Fact]
     public void AnOrderCountsMoreThanTheDeck()
@@ -92,7 +92,7 @@ public class SpaceDeckTests
         Assert.All(Bombers(b), f => Assert.True(f.Out));
     }
 
-    // m7-space-battle T505: nobody circles with torpedoes aboard: when the shield is back before the run begins they fly home, and start again when it falls
+    // m7-space-battle T532: nobody circles with torpedoes aboard: when the shield is back before the run begins they fly home, and start again when it falls
     [Fact]
     public void TheyComeHomeWhenTheShieldIsBack()
     {
@@ -103,7 +103,7 @@ public class SpaceDeckTests
         Assert.Contains(Steps(b, 250, 5), e => e is TurnFired { Gun: GunKind.Torpedo });
     }
 
-    // m7-space-battle T506: hurt on the way in it flies on and drops; before, it turned back below half its hull and was shot down all the same
+    // m7-space-battle T533: hurt on the way in it flies on and drops; before, it turned back below half its hull and was shot down all the same
     [Fact]
     public void AHurtOneFliesOn()
     {
@@ -113,7 +113,7 @@ public class SpaceDeckTests
         Assert.Equal(8, Steps(b, 200, 0).OfType<TurnFired>().Where(e => e.Gun == GunKind.Torpedo).Sum(e => e.Shots.Length));
     }
 
-    // m7-space-battle T507: they strike within 6 km of their ship, and at one that lies still within 10 (board order 122)
+    // m7-space-battle T534: they strike within 6 km of their ship, and at one that lies still within 10 (board order 122)
     [Theory, InlineData(9000, false, true), InlineData(9000, true, false), InlineData(11000, false, false)]
     public void HowFarTheyGo(long northM, bool flies, bool come)
     {
@@ -125,7 +125,7 @@ public class SpaceDeckTests
         Assert.Equal(come, any);
     }
 
-    // m7-space-battle T508: the deck of a ship that dies takes them with it
+    // m7-space-battle T535: the deck of a ship that dies takes them with it
     [Fact]
     public void ADyingDeckTakesThemWithIt()
     {
