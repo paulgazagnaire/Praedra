@@ -109,7 +109,7 @@ public partial class SpaceCommand
     string TorpedoWord(int on) => Wings() is var all1 && !all1.Any(f => f.Torpedoes > 0) || _view.Ship(on) is not { } foe ? "" : foe.Uncovered ? "; nobody covers it: torpedoes now" : foe.Shield > 0 ? all1.Any(f => f.GoesIn && f.Order?.Target == on) ? ", shield or not" : "; they wait until its shield is down" : "; its shield is down: torpedoes now";
 
     /// <summary>What the key says when it has just called them home, and not what it would do once more.</summary>
-    string HomeWords() { var all = Wings(); int back = all.Count(IsOut); return $"Come home. {(back == 0 ? all.Length == 1 ? "It stays aboard" : "They stay aboard" : back == 1 ? "It lands and takes new torpedoes aboard" : "They land and take new torpedoes aboard")}."; }
+    string HomeWords() { var all = Wings(); int back = all.Count(IsOut); return $"Come home. {(back == 0 ? all.Length == 1 ? "It stays aboard" : "They stay aboard" : back == 1 ? "It lands and takes new torpedoes aboard" : "They land and take new torpedoes aboard")}{(all.Any(f => f.OnCall) ? ", and no bomber starts" : "")}."; }
 
     /// <summary>At the pointer, while the squadrons wait for a word.</summary>
     /// <summary>How many enemies in sight can fire their CIWS at squadrons that fly at this one: itself and whoever stands beside it.</summary>
@@ -155,7 +155,7 @@ public partial class SpaceCommand
         {
             var wing = Wing(c).ToArray(); int on = WaitAt(wing); if (_shutBy.TryGetValue(c, out int was) && on < 0 && _view.Ship(was) != null && wing.Where(f => (IsOut(f) || f.Leaves && f.State == Rules.FighterState.Aboard) /* one that takes torpedoes aboard comes later */ && !WaitsFor(f) && !f.GoesIn && f.Order is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == was).ToArray() is { Length: > 0 } go) Put(was, $"The {_log.Ships[was].Class}'s shield is down: {Counts1(go)} go{(go.Length == 1 ? "es" : "")} in.", false);
             if (on >= 0) _shutBy[c] = on; else _shutBy.Remove(c);
-            if (_stood.TryGetValue(c, out var stood)) foreach (var g in wing.Where(f => f.Leaves && !f.Ready && f.Order is { Kind: Rules.SpaceOrderKind.Attack } && f.Order.Target < _log.Ships.Length && stood.Contains(f.Id)).GroupBy(f => f.Order.Target)) Put(g.Key, $"{(_view.Ship(g.Key) is { Uncovered: true } ? $"Nobody covers the {_log.Ships[g.Key].Class}" : $"The {_log.Ships[g.Key].Class}'s shield falls")}: {Counts1(g)} start{(g.Count() == 1 ? "s" : "")}.", false); // by their own will. rule: m7-space-battle §14.17
+            if (_stood.TryGetValue(c, out var stood)) foreach (var g in wing.Where(f => (f.Leaves || IsOut(f)) && !f.Ready && f.Order is { Kind: Rules.SpaceOrderKind.Attack } && f.Order.Target < _log.Ships.Length && stood.Contains(f.Id)).GroupBy(f => f.Order.Target)) Put(g.Key, $"{(_view.Ship(g.Key) is { Uncovered: true } ? $"Nobody covers the {_log.Ships[g.Key].Class}" : $"The {_log.Ships[g.Key].Class}'s shield falls")}: {Counts1(g)} start{(g.Count() == 1 ? "s" : "")}.", false); // by their own will. rule: m7-space-battle §14.17
             _stood[c] = wing.Where(f => f.Ready && f.Order == null).Select(f => f.Id).ToArray();
         }
     }
