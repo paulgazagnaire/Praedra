@@ -48,6 +48,7 @@ void fragment() {
 	vec4 c1 = texture(gas_map, vec2(run / 23.0, r / 3.1)), c2 = texture(gas_map, vec2(run / 5.3 + 0.37, r / 0.83));
 	float river = smoothstep(gap + 0.30, gap + 0.60, r) * smoothstep(93.7, 93.2, r), clump = mix(1.0, 0.25 + 1.5 * smoothstep(0.25, 0.75, 0.6 * c1.x + 0.4 * c2.x), b.a * (1.0 - river)), fine = 0.82 + 0.36 * c2.y;
 	float thread = smoothstep(0.36, 0.66, 0.50 * texture(gas_map, vec2(run / 83.0, r / 0.93)).x + 0.30 * texture(gas_map, vec2(run / 47.0 + 0.4, r / 0.31)).x + 0.20 * texture(gas_map, vec2(run / 29.0 + 0.7, r / 0.12)).y); // the river: fine straight threads, kilometres long
+	float south = smoothstep(93.3, 94.1, r), silk = 0.0; if (south > 0.0) silk = smoothstep(0.38, 0.64, 0.55 * texture(gas_map, vec2(run / 61.0, r / 0.47)).y + 0.45 * texture(gas_map, vec2(run / 37.0 + 0.2, r / 0.14)).x); // south of the river the sheet is thin: fine silk, not broad smears
 	float in_it = max(r + wave * smoothstep(3.2, 0.3, abs(shore)) - 90.75, 0.0); thread *= 0.72 + 0.42 * sin(30.0 * pow(in_it, 1.55)) * smoothstep(2.4, 0.4, in_it); // the moon's pull lays waves into it, closer and closer
 	float gaps = smoothstep(0.020, 0.045, abs(in_it - 0.86)) * smoothstep(0.012, 0.034, abs(in_it - 1.42)) * smoothstep(0.030, 0.060, abs(in_it - 2.02)); // and three clean gaps
 	// the two fords: nothing lies in them, and what drifted there lies piled up along their shores, so one sees them from above. The inner side runs ahead of the outer one, so the shores lean; every thread ends at another place, and to the south the fords close in a point
@@ -68,6 +69,7 @@ void fragment() {
 		}
 	}
 	float slant = clamp(-dot(d, n), 0.12, 1.0), much = mix(b.r * clump, b.r * (0.10 + 1.20 * thread) * gaps, river) * open * smoothstep(moon.w * 1.15, moon.w * 1.9, length(p.xz - moon.xz));
+	much *= mix(1.0, 0.30 + 1.80 * silk, south); float strand = mix(thread * gaps, 0.10 + 0.50 * silk, south);
 	float lay = smoothstep(0.004, 0.05, much); road.g *= lay; beside_it *= lay; // where nothing lay nothing was pushed aside
 	much = (much + 0.05 * road.g) * (1.0 + 1.1 * road.g) * (1.0 - 0.985 * road.r);
 	float v_cover = 1.0 - exp(-much * 2.6 / slant);
@@ -77,9 +79,9 @@ void fragment() {
 	if (river > 0.0) { // and here and there a single lump of ice in them
 		vec2 lump = stones(vec2(run * 0.62, r), 0.095, 0.20 * smoothstep(0.03, 0.14, b.r), normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q))))) * vec2(river * open * (1.0 - road.r), 1.0); v_cover = max(v_cover, lump.x); col = mix(col, pale * 0.80 * lump.y, lump.x);
 	}
-	float px = max(length(fwidth(p.xz)), 1e-5), grainy = river * open * smoothstep(0.050, 0.022, px); // kilometres in one dot of the picture
+	float px = max(length(fwidth(p.xz)), 1e-5), grainy = max(river, 0.85 * south * smoothstep(3.0, 1.0, abs(p.y))) * open * smoothstep(0.050, 0.022, px); // kilometres in one dot of the picture
 	if (grainy > 0.0) { // the threads are ice and stones by the million: grains one can just tell apart, close together where a thread is thick, and between them the sheet is thin
-		vec2 on = vec2(run, r * 1.25), sunny = normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q)))); vec2 g1 = stones(on + 1.3, 0.052, (0.10 + 0.85 * thread * gaps) * mix(1.0, shut, gate), sunny), g2 = stones(on * 1.07 + 8.1, 0.030, (0.06 + 0.90 * thread * gaps) * mix(1.0, shut, gate), sunny); float solid = max(g1.x, g2.x * 0.9) * (1.0 - road.r), lightness = mix(g2.y, g1.y, step(g2.x * 0.9, g1.x));
+		vec2 on = vec2(run, r * 1.25), sunny = normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q)))); vec2 g1 = stones(on + 1.3, 0.052, (0.10 + 0.85 * strand) * mix(1.0, shut, gate), sunny), g2 = stones(on * 1.07 + 8.1, 0.030, (0.06 + 0.90 * strand) * mix(1.0, shut, gate), sunny); float solid = max(g1.x, g2.x * 0.9) * (1.0 - road.r), lightness = mix(g2.y, g1.y, step(g2.x * 0.9, g1.x));
 		v_cover = mix(v_cover, max(v_cover * 0.66, solid * clamp(much * 5.0, 0.0, 1.0)), grainy); col = mix(col, mix(col * 0.80, pale * (0.22 + 0.62 * lightness), solid), grainy);
 	}
 	float close = smoothstep(0.0090, 0.0035, px) * smoothstep(2.0, 0.5, abs(p.y));
