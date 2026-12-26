@@ -20,6 +20,8 @@ public partial class SpaceBurst : MultiMeshInstance3D
 
     /// <summary>Everything drawn from now on is only so much there (1: all of it).</summary>
     public float Fade = 1;
+    /// <summary>How deep in a cloud a spot lies, 0 to 1 (<see cref="SpaceClouds.Deep"/>). Clouds are drawn before the smoke: without this, the smoke of a ship inside one lies on its top as a black blot.</summary>
+    public Func<Vector3, float> Deep; public const float Swallowed = 0.94f; // nearly all of it: ten balls lie over one another, and a fifth of each was still a black heap
     public void Begin() { _n = 0; Fade = 1; }
     /// <summary>How finely each one is looked through: a large, fresh one in 15 steps, a small one or one that is only smoke in fewer; and when fire fills the picture, all in fewer (the budget: steps times points of the picture, at 1080 lines).
     /// camera: where it stands; tall: how many of its lengths away a thing of 1 m is one point high.</summary>
@@ -41,7 +43,7 @@ public partial class SpaceBurst : MultiMeshInstance3D
     /// shape: 0 to 1, no two look alike. gone: 0 whole, 1 all in tatters.</summary>
     public void Ball(Vector3 at, float r, Vector3 smoke, float thick, float heat, float shape, float gone = 0, float turn = 0)
     {
-        thick *= Fade; if (_n >= Most || thick <= 0.004f || r <= 0) return; int k = _n++ * Stride; var b = _buf; Array.Clear(b, k, 12);
+        thick *= Fade; if (Deep != null && heat < 0.9f) thick *= 1 - Swallowed * Deep(at) * (1 - Math.Max(0, heat) / 0.9f); if (_n >= Most || thick <= 0.004f || r <= 0) return; int k = _n++ * Stride; var b = _buf; Array.Clear(b, k, 12);
         b[k] = r; b[k + 5] = r; b[k + 10] = r; b[k + 3] = at.X; b[k + 7] = at.Y; b[k + 11] = at.Z;
         b[k + 12] = smoke.X; b[k + 13] = smoke.Y; b[k + 14] = smoke.Z; b[k + 15] = thick; b[k + 16] = heat; b[k + 17] = shape; b[k + 18] = gone; b[k + 19] = turn;
     }
