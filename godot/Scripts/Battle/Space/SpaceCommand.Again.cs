@@ -104,4 +104,11 @@ public partial class SpaceCommand
         if (Filmed == null) return; if (_filmPane == null) { _filmPane = new SpacePane(); AddChild(_filmShade = new SpaceShade(_filmPane)); AddChild(_filmPane); _askedAt = _real; } if (_nameless) Namely(); // a change of the picture's sharpness puts the rings back
         float points = GetWindow().Size.X / Math.Max(1, Wide.X); bool looks = _wantsNext && _host.Rerun.Hurries; string line = looks ? "Looking for the next big moment." : _nameless ? "N: the names again.  Esc: back." : "Space stops it.  Right arrow: the next big moment.  N: no names.  Esc: back."; _filmPane.Tell((looks && !_nameless || _real - _askedAt < LineStays) && !Over, dt, points, p => { var size = Wide; float mid = MathF.Round(size.X / 2), y = size.Y - 44, half = SpacePane.Wide(line) / 2; p.Words(mid, y, line, Look.Muted, middle: true); p.Box = new Rect2(mid - half, y, half * 2, 20); p.Dark = new Rect2(mid - half, y - 2, half * 2, 24); p.Fades = new Vector4(60, 24, 60, 24); }); _filmShade.Lay(points);
     }
+
+    // ---------------------------------------------------------------- the player's own battle, kept in the list of the page before it
+
+    SpaceKeptList _keeps;
+    /// <summary>What the card says of it: null when this is no battle of his own, "" when it is not kept yet, else its name. The start belongs to it: another start of a kept battle is another battle. rule: 69-the-big-night board, order 138</summary>
+    string KeptName() => Choice is not { Fight: SpaceChoice.Own } || Campaign != null || Chase != null || Filmed != null ? null : (_keeps ??= SpaceKeptList.Read()).Same(Choice, Start, _leaders)?.Name ?? "";
+    void KeepIt() { if (KeptName() != "") return; _card.Kept = (_keeps = SpaceKeptList.Read()).Keep(Choice, Start, _host.Ended.Data, _leaders).Name; }
 }

@@ -16,7 +16,7 @@ public partial class SpaceBefore
 
     void Appoint(int side, string name)
     {
-        _list = -1; var pair = Admirals; _now = _now with { Admirals = side == 0 ? (name, pair.Collective) : (pair.Hand, name) }; if (_now.Fight == SpaceChoice.Own) _own = _now; Keep();
+        _list = -1; var pair = Admirals; pair = side == 0 ? (name, pair.Collective) : (pair.Hand, name); if (_now.Kept != 0) { Change(_now with { Admirals = pair }); return; } _now = _now with { Admirals = pair }; if (_now.Fight == SpaceChoice.Own) _own = _now; Keep();
     }
     /// <summary>One of each side by chance, for a surprise.</summary>
     (string, string) ByChance() { string One(int side) { var all = Who(side); return all[_dice.Next(all.Length)].Name; } return (One(0), One(1)); }
