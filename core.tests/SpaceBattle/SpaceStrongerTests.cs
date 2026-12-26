@@ -166,6 +166,34 @@ public class SpaceStrongerTests
         Assert.InRange(looked, 1, 60);
     }
 
+    // m7-space-battle T456: who defends waits, who attacks comes: the defender's big ships line up and stay on their own side until the first shell, and the attacker never waits for them
+    [Fact]
+    public void WhoDefendsWaitsWhoAttacksComes()
+    {
+        int waits = 0;
+        foreach (string ground in new[] { "shallows", "night" })
+            for (ulong n = 1; n <= 6; n++)
+            {
+                int defender = (int)(n % 2);
+                var scene = SpaceScene.Of(SpaceGround.Load(Design, ground), SpaceFleet.Parse("Decree+Decree II+Statute+Warrant*2+Writ"), SpaceFleet.Parse("Rake*2+Grudge+Hauler+Wasp*3"), 1 - defender, n, Real);
+                var b = SB.Create(scene, Real, n, false, true);
+                var heads = new[] { new ComputerAdmiral(0, AdmiralGrade.Normal, n), new ComputerAdmiral(1, AdmiralGrade.Normal, n + 77) };
+                var from = b.Ships.ToDictionary(s => s.Id, s => s.Motion); bool shot = false; long most = 0;
+                long way = SpaceMath.Length((long)b.Ships.Where(s => s.Side == 0).Average(s => s.Motion.Xmm) - (long)b.Ships.Where(s => s.Side == 1).Average(s => s.Motion.Xmm), (long)b.Ships.Where(s => s.Side == 0).Average(s => s.Motion.Ymm) - (long)b.Ships.Where(s => s.Side == 1).Average(s => s.Motion.Ymm));
+                while (b.Tick < 1200 && !shot)
+                {
+                    b.Step(); shot = b.DrainEvents().Any(e => e is TurnFired);
+                    for (int side = 0; side < 2; side++) foreach (var o in heads[side].Think(b.View(side))) b.Submit(o);
+                    if (heads[defender].Plan == AdmiralPlan.StandOff && !shot) foreach (var s in b.Ships.Where(s => s.Side == defender && !s.Class.Small)) most = Math.Max(most, SpaceMath.Length(s.Motion.Xmm - from[s.Id].Xmm, s.Motion.Ymm - from[s.Id].Ymm));
+                }
+                Assert.True(shot, $"{ground} {n}: two minutes without a shell");
+                Assert.NotEqual(AdmiralPlan.StandOff, heads[1 - defender].Plan);
+                Assert.True(most * 100 <= way * 45, $"{ground} {n}: the defender went {most / 1_000_000} km out of {way / 1_000_000}");
+                if (heads[defender].Plan == AdmiralPlan.StandOff) waits++;
+            }
+        Assert.InRange(waits, 10, 12);
+    }
+
     private static SpaceScene Turned(SpaceScene s)
     {
         static SpaceShape Round(SpaceShape r) => r with { Circles = r.Circles.Select(c => new Circle(-c.X, -c.Y, c.R)).ToImmutableArray() };
