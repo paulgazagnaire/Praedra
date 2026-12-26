@@ -86,4 +86,22 @@ public partial class SpaceFilm
             return all;
         }
     }
+
+    /// <summary>
+    /// A battle from a record (again=FILE side=0|1): a ship that lies still far from its place, with no way there, says after five seconds that it has stopped short of it; every other one with an order to go somewhere never says so (QA-224).
+    /// </summary>
+    IEnumerable<int> StopsShort()
+    {
+        const string words = "Stopped short of its place"; int side = (int)F("side", 0); var since = new Dictionary<int, float>(); var said = new HashSet<int>(); while (!_c.Raised) yield return 0;
+        while (View.Result == null && _c.Clock < F("for", 150))
+        {
+            yield return 0; foreach (var s in View.Ships.Where(s => s.Side == side && s.Order is { Kind: Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back }))
+            {
+                bool lies = s.Motion.Speed == 0 && s.Plan == null && !s.Turning && (s.WaitsFor ?? s.MakesWayFor) == null && Rules.SpaceMath.Length(s.Order.Points[^1].X - s.Motion.Xmm, s.Order.Points[^1].Y - s.Motion.Ymm) > 600_000; if (!lies) since.Remove(s.Id); else since.TryAdd(s.Id, _c.Clock);
+                float stands = lies ? _c.Clock - since[s.Id] : 0; string row = _c.RowSays(s.Id); if (Math.Abs(stands - 5) < 0.3f) continue; if (stands > 5 && said.Add(s.Id)) GD.Print($"     {_c.Clock:0} s, {s.Class.Name} {s.Id}: \"{row}\"");
+                Check(stands > 5 ? "a ship that has stopped short says so" : "nobody else says it", row == words == stands > 5, $"{_c.Clock:0.0} s, {s.Class.Name} {s.Id}, still for {stands:0.0} s: \"{row}\"");
+            }
+        }
+        Check("somebody stopped short in this battle", said.Count > 0, $"until {_c.Clock:0} s");
+    }
 }

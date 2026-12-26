@@ -27,8 +27,8 @@ public sealed class SpaceDeed
     }
     public string State => Gone ? "destroyed" : (Away ? "got away" : Stayed ? "stayed behind" : "") is { Length: > 0 } where ? $"{where}, hull {Percent}%" : $"hull {Percent}%"; int Percent => Math.Max(1, (int)(Hull * 100));
 
-    /// <summary>"3 Wasps", "2 Bond II", "a Wasp", "an Edict".</summary>
-    public static string Many(IEnumerable<string> classes) { var all = classes.GroupBy(c => c).Select(g => g.Count() == 1 ? $"{("AEIOU".Contains(g.Key[0]) ? "an" : "a")} {g.Key}" : g.Key.EndsWith(" II", StringComparison.Ordinal) ? $"{g.Count()} {g.Key}" : $"{g.Count()} {g.Key}s").ToArray(); return all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " and " + all[^1]; }
+    /// <summary>"3 Wasps", "2 Bond IIs", "a Wasp", "an Edict": as the news says it.</summary>
+    public static string Many(IEnumerable<string> classes) { var all = classes.GroupBy(c => c).Select(g => g.Count() == 1 ? $"{("AEIOU".Contains(g.Key[0]) ? "an" : "a")} {g.Key}" : $"{g.Count()} {g.Key}s").ToArray(); return all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " and " + all[^1]; }
     static string Count(int n, string what) => n == 1 ? $"{(what[0] == 'e' ? "an" : "a")} {what}" : $"{n} {what}s";
 }
 
