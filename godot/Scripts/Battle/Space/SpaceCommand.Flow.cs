@@ -51,12 +51,13 @@ public partial class SpaceCommand
         if (fresh || !f.Nosed) f.Nose = to; else { float left = Mathf.RadToDeg(Mathf.AngleDifference(Mathf.DegToRad(f.Nose), Mathf.DegToRad(to))), turn = Math.Abs(left) < 0.5f ? left : Math.Sign(left) * Math.Min(Math.Abs(left) * Glide(), MostTurn * _step); f.Nose += turn; } // only a way from the rules engine, or the player himself, turns the bow
         f.Nosed = knows || !fresh && f.Nosed; if (f.Nosed) _noses[o.Ship] = f.Nose; if (fresh) { f.Laid = false; f.Sees = 0; f.Sight = null; f.Lines.Clear(); Array.Clear(f.Arcs); } return (o.Ship, f.At, f.Nose);
     }
-    /// <summary>The outline at the end of a way that has been given: it lies as the ghost lay when he clicked, and goes on from there to where the exact way ends.</summary>
+    /// <summary>The outline at the end of a way that has been given: it lies as the ghost lay when he clicked, and goes on from there to where the exact way ends. The ghost at the pointer goes its own way meanwhile.</summary>
     (Vector3 At, float Nose) ComesRound(int ship, Vector3 at, float to)
     {
-        if (_real - _sent.GetValueOrDefault(ship, -9) > 1.5f || !_flows.TryGetValue(ship, out var f) || !f.Nosed || _ghosts.Any(g => g.Ship == ship)) return (at, to); float left = Mathf.RadToDeg(Mathf.AngleDifference(Mathf.DegToRad(f.Nose), Mathf.DegToRad(to)));
-        f.At = Towards1(f.At, at, _s.Ships[ship].Long * MostHop * _step); f.Nose += Math.Abs(left) < 0.5f ? left : Math.Sign(left) * Math.Min(Math.Abs(left) * Glide(), MostTurn * _step); return (f.At, f.Nose);
+        if (!_tapped.TryGetValue(ship, out var e)) return (at, to); float left = Mathf.RadToDeg(Mathf.AngleDifference(Mathf.DegToRad(e.Nose), Mathf.DegToRad(to))); if (_real - _sent.GetValueOrDefault(ship, -9) > 1 && e.At.DistanceTo(at) < 1 && Math.Abs(left) < 1) { _tapped.Remove(ship); return (at, to); }
+        e = (Towards1(e.At, at, _s.Ships[ship].Long * MostHop * _step), e.Nose + (Math.Abs(left) < 0.5f ? left : Math.Sign(left) * Math.Min(Math.Abs(left) * Glide(), MostTurn * _step))); _tapped[ship] = e; return e;
     }
+    readonly Dictionary<int, (Vector3 At, float Nose)> _tapped = new(); // where the ghost lay at the click, and where its outline has come to since
     /// <summary>A fifth of a second to there, but no further in one picture than that.</summary>
     Vector3 Towards1(Vector3 from, Vector3 to, float most) { var d = to - from; float far = d.Length(), go = Math.Min(far * Glide(), most); return far < 1 ? to : from + d * (go / far); }
     /// <summary>Nothing lies there that the ship's hull would touch: no rock, no ship.</summary>
