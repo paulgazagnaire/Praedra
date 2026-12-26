@@ -379,6 +379,21 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Contains(sent, o => o.Order.Ship >= flown.Ships.Count && o.Order.Kind == SpaceOrderKind.Recall);
     }
 
+    // m7-campaign-battles CB57: a field holds those who run, and they are on their way to where it comes from. It goes off: they go on, for it may come back. It goes off because its ship is gone: they run at once
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CB57_WhenTheShipOfTheFieldIsGoneTheyRunAtOnce(bool gone)
+    {
+        var fight = CampaignFight.Of(Force("Mandate Mandate Mandate Mandate Decree Decree Subpoena Rake Rake Rake Dodger".Split(' ').Select(c => Unit(c)).ToArray()) with { Defender = 0 }, Places);
+        var b = fight.Battle(); int warder = b.Ships.Single(s => s.Class.HasField).Id; b.Submit(SpaceOrder.Field(warder, FieldSwitch.On)); var head = (Withdrawal)fight.Admiral(1, AdmiralGrade.Normal); SpaceView v;
+        do { b.Step(); v = b.View(1); foreach (var o in head.Think(v)) b.Submit(o); }
+        while (v.Trapped is not { Ship: -1 } || v.Ships.Count(s => s.Side == 1 && s.Order?.Kind == SpaceOrderKind.Move) < 4 || v.Tick % 10 != 1);
+        Assert.True(head.Runs); Assert.Equal(-1, head.Jailer);
+        var then = head.Think(v with { Tick = v.Tick + 10, Trapped = null, KnownGone = gone ? ImmutableArray.Create(warder) : ImmutableArray<int>.Empty });
+        Assert.Equal(gone ? 3 : 0, then.Count(o => o.Kind == SpaceOrderKind.Retreat)); // the fastest covers them
+    }
+
     // m7-campaign-battles CB55: one and the same battle at Charter has the same rules whoever leads it: a person from the screen, his Admiral in the day, or two computers; flown or on the sand table. The jump drives charge
     [Fact]
     public void CB55_TheSameRulesWhoeverLeads()

@@ -73,8 +73,9 @@ public sealed class Withdrawal(int side, bool atOnce, int losing, ISpaceCommande
     {
         if (v.Trapped is { Ship: >= 0 } t) Jailer = t.Ship;
         else if (Jailer >= 0 && v.Trapped == null && (v.Ship(Jailer) is not { } j || j.Systems[(int)SpaceSystem.HoldBeam] >= SpaceDamage.Broken)) Jailer = -1;
-        // the field went off while they were on their way to it: they go to the end of that way, for it comes back as soon as one of them leaves
-        return goes.Where(s => Armed(s) && (Jailer >= 0 || v.Trapped != null || _turned.Contains(s.Id) && s.Order?.Kind == SpaceOrderKind.Move)).Select(s => s.Id).ToHashSet();
+        // the field went off while they were on their way to it: they go to the end of that way, for it comes back as soon as one of them leaves. But a ship that is gone switches nothing on again
+        bool over = v.Trapped == null && v.KnownGone.Any(i => v.Data[v.Scene.Ships[i].Class].HasField);
+        return goes.Where(s => Armed(s) && (Jailer >= 0 || v.Trapped != null || !over && _turned.Contains(s.Id) && s.Order?.Kind == SpaceOrderKind.Move)).Select(s => s.Id).ToHashSet();
     }
 
     /// <summary>One of them: at the ship that holds them, or where the field comes from as long as they do not see it.</summary>
