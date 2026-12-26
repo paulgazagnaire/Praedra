@@ -133,6 +133,32 @@ public class SpaceEndTests
         Assert.True(off[off.Count / 2] < 650 && off[off.Count * 9 / 10] < 1500, $"half the time within {off[off.Count / 2]} m of its place, nine tenths within {off[off.Count * 9 / 10]}, at most {off[^1]}");
     }
 
+    // m7-space-battle T170: a Writ told to escort its Mandate stays with it, also through a field of rocks and past the enemy, though it is the slower ship by far (QA-193). Twelve battles in which the
+    // Mandate goes to where the enemy began. Before: 31% of the time further than 2.5 km apart, up to four minutes in one go; since then 12%
+    [Fact]
+    public void AnEscortStaysWithItsShip()
+    {
+        int apart = 0, all = 0;
+        Parallel.ForEach(from place in new[] { "shallows", "belt" } from seed in Enumerable.Range(1, 6) select (place, seed), run =>
+        {
+            var b = SB.Create(SpaceScene.Of(SpaceGround.Load(Path.Combine(TestData.RepoRoot, "data", "design"), run.place), SpaceFleet.Of("Mandate", "Writ"), SpaceFleet.Of("Rake", "Wasp"), 1, (ulong)run.seed, SpaceData.Default), SpaceData.Default, (ulong)run.seed);
+            var foe = new SimpleEnemy(1);
+            var to = b.Ships.First(s => s.Side == 1).Motion;
+            b.Submit(SpaceOrder.Move(0, (to.Xmm, to.Ymm))); b.Submit(SpaceOrder.Escort(1, 0));
+            int off = 0, n = 0;
+            while (b.Result == null && b.Tick < 3000 && !b.Ships[0].Gone && !b.Ships[1].Gone)
+            {
+                b.Step();
+                foreach (var o in foe.Think(b.View(1))) b.Submit(o);
+                if (b.Tick < 300) continue;
+                n++;
+                if (Away(b.Ships[0].Motion, b.Ships[1].Motion) > 2500 * M) off++;
+            }
+            Interlocked.Add(ref apart, off); Interlocked.Add(ref all, n);
+        });
+        Assert.True(apart * 100 < 20 * all, $"{100 * apart / all}% of {all / 10} s further than 2.5 km from its ship");
+    }
+
     // m7-space-battle T79: a ship with working engines and an order keeps moving; one that is boxed in turns on the spot for a while, but not for good
     [Fact]
     public void NobodyParks()

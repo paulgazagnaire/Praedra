@@ -2,10 +2,11 @@ namespace Praedra.Core.SpaceBattle;
 
 /// <summary>
 /// From where a place beside a ship is counted. Beside: from the nearest seen enemy or, with none in sight, from where the ship is going. Astern: from its
-/// stern. Guard: at its stern, on the side of the small enemy that wants to go there. Closing: no place, a small ship flies at its target itself.
+/// stern. Guard: at its stern, on the side of the small enemy that wants to go there. Closing: no place, a small ship flies at its target itself. Near: beside a friend
+/// whose enemy has come so close that there is no room between the two; the bearing is a direction on the field.
 /// rule: m7-space-battle §8 (Escort), §10.7, §10.10
 /// </summary>
-internal enum PostKind { Beside, Astern, Guard, Closing, Waiting }
+internal enum PostKind { Beside, Astern, Guard, Closing, Waiting, Near }
 
 /// <summary>
 /// The place of an escort beside its friend, or of a small ship behind its target: the direction from that ship, clockwise, and how far off.
@@ -28,7 +29,7 @@ internal readonly record struct Post(int Bearing, long FarMm, PostKind Kind = Po
     {
         var f = friend.At(k);
         long ahead = f.H;
-        if (Kind == PostKind.Waiting) ahead = 0; // the bearing is a direction on the field
+        if (Kind is PostKind.Waiting or PostKind.Near) ahead = 0; // the bearing is a direction on the field
         else if (Kind != PostKind.Beside)
         {
             ahead += SpaceMath.HalfTurn;

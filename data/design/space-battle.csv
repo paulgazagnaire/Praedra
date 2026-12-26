@@ -114,6 +114,7 @@ BeamSizePercent,200,Admiral,"m7-space-battle §22.1 (77-ground-and-specials C: n
 FightsOn,on,Admiral,"m7-space-battle §9 (63-attack-orders 4; off: a ship whose target is gone holds its place)"
 EscortM,1500,DEFAULT,"m7-space-battle §8 (Escort; 1200 hemmed the big ship in between its escort and the rocks)"
 EscortAheadM,2000,Admiral,"m7-space-battle §8 (Escort; 42-review-step3a-first-battles, ruling 1)"
+EscortKeepsUpPercent,140,Rules lead,"m7-space-battle §8 (Escort; QA-193): of the friend's top speed. 0 = off"
 EscortSpreadDegrees,40,Admiral,"m7-space-battle §8 (Escort; 42-review-step3a-first-battles, ruling 1)"
 EscortKeepTicks,300,Admiral,"m7-space-battle §8 (Escort; 47-review-full-field-film 2.2)"
 FighterLeastPercent,50,Admiral,"m7-space-battle §14.2 (62-work-order-one-fighter B3)"

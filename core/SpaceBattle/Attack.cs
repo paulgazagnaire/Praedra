@@ -84,10 +84,16 @@ internal sealed class AttackFlights
             s.Rooms = rooms; s.StaysOutMm = 0;
             if (s.Best != null) yield break;
         }
+        bool far = s.Attack.Fights && Escorts(s) && Off(s, s.Q.From, 0) > FarEscortMm;
+        if (far)
+        {
+            foreach (var w in _planner.To(s, new[] { new[] { WhenItGetsThere(s) } })) yield return w;
+            if (s.Best != null) yield break;
+        }
         foreach (var w in _planner.Escort(s)) yield return w;
-        if (s.Best == null && s.Kept) yield break; // there is one, but not worth a turn-about: no worse one instead. rule: m7-space-battle §10.12
-        if (s.Best is { } b && (s.Attack.Fights || b.Plan.Frames.Length >= Planner.EscortTicks(s.Attack))) yield break;
-        // a rock or a ship cuts it short: it is flown until a whole way round turns up. In a fight it does not come to rest for that
+        if (s.Best == null && s.Kept || far) yield break; // there is one, but not worth a turn-about: no worse one instead. rule: m7-space-battle §10.12
+        if (s.Best is { } b && (s.Attack.Fights ? !Strays(s, b.Plan) : b.Plan.Frames.Length >= Planner.EscortTicks(s.Attack))) yield break;
+        // a rock or a ship cuts it short: it is flown until a whole way round turns up. In a fight it does not come to rest for that, unless it gets away from its friend
         if (s.Best != null) s.Best = s.Best with { Cost = Planner.LongestFlight };
         foreach (var w in _planner.To(s, new[] { new[] { WhenItGetsThere(s) } })) yield return w;
     }
@@ -107,6 +113,24 @@ internal sealed class AttackFlights
     }
 
     private const long FarOffMm = 2_000_000, ShunSpareMm = 100_000;
+
+    private const long FarEscortMm = 2_500_000; // further than this from its place an escort lays out its whole way there, also in a fight. rule: m7-space-battle §8 (Escort)
+    private const long StraysMm = 2_000_000; // so far off its place, and no nearer than before, a flight of half a minute has led it astray. rule: m7-space-battle §8 (Escort)
+
+    /// <summary>
+    /// The helm of an escort goes round what is in its way by sight and may be led off by a field of rocks, further and further from its friend: then it needs a way that is laid out from end to end.
+    /// rule: m7-space-battle §8 (Escort)
+    /// </summary>
+    private static bool Strays(Search s, Plan p)
+    {
+        long then = Off(s, p.Frames[^1].M, p.Frames.Length);
+        return Escorts(s) && then > StraysMm && then >= Off(s, s.Q.From, 0);
+    }
+
+    /// <summary>The place is that of an escort, not of a ship behind or before its target.</summary>
+    private static bool Escorts(Search s) => s.Attack.Post.Kind is PostKind.Beside or PostKind.Near or PostKind.Guard;
+
+    private static long Off(Search s, in Motion m, int k) { var (x, y) = s.Attack.Post.At(s.Target!, s.Attack.Threat, k); return SpaceMath.Length(m.Xmm - x, m.Ymm - y); }
 
     /// <summary>Where its place will be when the escort gets there: the first time that it can be there and the friend does not run over that spot afterwards.</summary>
     private (long X, long Y) WhenItGetsThere(Search s) => WhenItGetsThere(s, out _);
