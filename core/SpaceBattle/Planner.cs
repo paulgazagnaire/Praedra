@@ -194,9 +194,16 @@ internal sealed partial class Planner
         // not one way with the first of those that got this order together: its place was shut meanwhile, by one of them who comes to rest there. It looks once more
         if (!s.SideFound) foreach (var w in ToThem(s, goals)) yield return w;
         if (!s.SideFound || Good(s)) yield break;
-        s.OwnSide = true; // there are ways with them, but no good flight along one: then its own. rule: m7-space-battle §7.11
+        // there are ways with them, but no good flight along one: then its own. A ship that is on its way already does not leave the others for little: its own way has to be sooner by a third than the
+        // best with them, one that counts on a friend to brake too; and when a friend shuts them all, it waits a while for that to end. rule: m7-space-battle §7.11
+        if (s.Why != PlanReason.Order)
+        {
+            if (s.Best == null && s.Q.NoWayFor < WaitsWithThemTicks) yield break;
+            if (s.Best != null) s.CostsAtMost = Cost(s) * 100 / LeavesThemPercent;
+        }
+        s.OwnSide = true;
         foreach (var w in ToThem(s, goals)) yield return w;
-        s.OwnSide = false;
+        s.OwnSide = false; s.CostsAtMost = long.MaxValue;
 
         static bool Good(Search s) => s.Best is { Plan.Kind: not PlanKind.LastWay } && !Poor(s);
     }
@@ -978,6 +985,7 @@ internal sealed partial class Planner
     }
 
     private const int SamePercent = 110; // ships of one order pass the rocks on the same side as the first of them, unless that is so much longer for them. rule: m7-space-battle §7.11
+    private const int LeavesThemPercent = 150, WaitsWithThemTicks = 100; // on its way one leaves them only when the way with them takes so much longer, or has been shut for so long
 
     /// <summary>
     /// Only the ways that pass the rocks with the first of the ships that got this order together, when one of them is not much longer than the shortest; when there is none among them, it is looked for.
@@ -1247,7 +1255,7 @@ internal sealed partial class Planner
             if (!NoseIsAlong(m.H, style.Astern, route, start)) { _trouble = route.Last - 1; return true; }
         }
         int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c, before?.F) / StandPart); // also what it waits for a friend before it sets off (T269)
-        if (!Better(s, cost, burns, slowest, way) || GoesInside(s, before?.F) || ForLittle(s, before?.F, style.Astern, true)) return true;
+        if (cost > s.CostsAtMost || !Better(s, cost, burns, slowest, way) || GoesInside(s, before?.F) || ForLittle(s, before?.F, style.Astern, true)) return true;
         if (q.TurnsAtMost > 0 && (s.Target != null || s.Yields) && TurnTicks(c, q.From, (before?.F ?? Enumerable.Empty<Frame>()).Concat(_frames)) > q.TurnsAtMost) return true;
         if (q.TurnsAtMost > 0 && s.Target != null && Stands(c, style.TurnsTo == null ? before?.F : null) > LongStandTicks) return true;
         var frames = new Frame[lead + _frames.Count];
