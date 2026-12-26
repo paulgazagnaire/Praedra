@@ -93,6 +93,15 @@ internal sealed partial class Planner
         return s;
     }
 
+    /// <summary>A search for a sooner way on the last stretch of a list, before the ship is there: clear of everybody and so much sooner, as the ship itself will look for it. rule: m7-space-battle §17.3</summary>
+    public Search Sooner(PlanRequest q, Plan on, long notAfter)
+    {
+        var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = PlanReason.Blocked, On = on, To = q.PlansTo, OnlyClear = true, Later = true };
+        s.NotAfter = notAfter;
+        s.Work = To(s, new[] { q.Points }).GetEnumerator();
+        return s;
+    }
+
     /// <summary>A flight that takes longer than this is a poor one: there may be a much shorter one.</summary>
     private static long PoorTicks(SpaceClass c, (long X, long Y) from, Route r) => Routes.Length(from.X, from.Y, r) * 1000 / c.TopSpeed * PoorPercent / 100 + 2 * (c.BurnTicks + c.QuarterTicks);
 
@@ -142,7 +151,7 @@ internal sealed partial class Planner
     public Found? Again(PlanRequest q, Piece p)
     {
         // it may use the room to spare that it was laid out with: a few metres further on it comes a little nearer to a rock
-        var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From, false), Bold = p.Bold, NoSpare = true };
+        var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From, false), Bold = p.Bold, NoSpare = true, Later = p.Later };
         Trial(s, p.Route, p.Style, p.Wait, p.Kind, p.Round);
         if (s.Best == null) Bends(p.Route);
         // a flight that stops first has its route from where it has stopped
@@ -206,7 +215,7 @@ internal sealed partial class Planner
         if (s.Q.Plain && !s.Yields && !s.Q.OnlyLastWay && all.Count == 1)
         {
             foreach (var w in Plain(s, all[0])) yield return w;
-            if (s.Best != null || s.NoLonger || s.On != null && !s.Rests) yield break; // past a waypoint only on a plain way: else it stops there and flies on
+            if (s.Best != null || s.NoLonger || s.On != null && !s.Rests && !s.Later) yield break; // past a waypoint only on a plain way: else it stops there and flies on
         }
         bool looked = false;
         // first under way all the time, then turning on the spot where the ship may; each time past the others, then boldly
@@ -1238,7 +1247,7 @@ internal sealed partial class Planner
         {
             Frames = frames, Burners = lights, Start = q.Tick, LastBurn = last, Astern = style.Astern, Kind = kind,
             GoalX = goal.X, GoalY = goal.Y, Bold = s.Bold, Anew = s.Why == PlanReason.Blocked, FirstPoint = q.PlansTo - passes.Count + 1, Passes = passes.ToArray(),
-            Pieces = ImmutableArray.Create(new Piece(route, style, wait, kind, round, s.Bold) { From = q.PlansTo - Math.Max(1, q.Points.Count) + 1, To = q.PlansTo }),
+            Pieces = ImmutableArray.Create(new Piece(route, style, wait, kind, round, s.Bold) { From = q.PlansTo - Math.Max(1, q.Points.Count) + 1, To = q.PlansTo, Later = s.Later }),
         }, cost, burns, slowest, way) { Side = s.Attack.PassSide };
         s.Fresh = true;
         return true;
