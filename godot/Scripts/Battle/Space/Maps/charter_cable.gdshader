@@ -28,7 +28,8 @@ void fragment() {
 	float veil = 0.0; if (hidden > 0.5) { veil = charter_air(v_at, CAMERA_POSITION_WORLD / 1000.0).w; if (veil > 1.5) discard; }
 	float x = UV.x * 0.5 * wide / v_thin, y = UV.y, sx = fwidth(x) + 0.3, sy = fwidth(y) + 0.3; // metres across, along
 	float ropes = clamp((7.0 + sx * 0.5 - abs(abs(x) - 34.0)) / sx, 0.0, 1.0) * min(1.0, 14.0 / sx) * 1.0, frame = clamp((9.0 + sy * 0.5 - abs(fract(y / 420.0) - 0.5) * 420.0) / sy, 0.0, 1.0) * min(1.0, 18.0 / sy);
-	vec3 c = vec3(0.36, 0.35, 0.33) * 1.5 * sun_colour; float a = max(ropes, frame * 0.9); a = max(a, (1.0 - v_thin) * 0.75);
+	// darker downwards: never the brightest line in a fight
+	vec3 c = vec3(0.36, 0.35, 0.33) * mix(1.1, 0.7, smoothstep(500.0, 9000.0, y)) * sun_colour; float a = max(ropes, frame * 0.9); a = max(a, (1.0 - v_thin) * 0.75);
 	vec3 shine = vec3(1.0, 0.86, 0.62) * frame * 0.5;
 	for (int i = 0; i < 2; i++) { // up on one side, down on the other
 		float s = i == 0 ? 1.0 : -1.0, z = y / 1900.0 + s * now * 0.045 + seed + 0.37 * float(i), id = floor(z), m = (fract(z) - 0.5) * 1900.0; if (h1(id + 9.0 * float(i) + seed) < 0.25) continue;

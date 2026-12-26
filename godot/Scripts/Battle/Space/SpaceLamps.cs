@@ -17,11 +17,11 @@ public static class SpaceLamps
     /// <summary>For the stills: off, to compare the look and the price.</summary>
     public static bool On = true;
 
-    /// <summary>The four models Paul approved as they are. They keep to the lamps of their model until he has said yes to more (the Admiral, 2026-12-26 05:19 Paris).</summary>
-    static readonly string[] Approved = ["Mandate", "Writ", "Rake", "Wasp"];
-    /// <summary>For the stills that he judges by: lights on those four too.</summary>
-    public static bool Four;
-    public static bool Has(SpaceShips.Kind k) => On && !k.Fighter && (Four || !Approved.Contains(k.Name));
+    /// <summary>Two of the four models Paul approved as they are. They keep to the lamps of their model until he has said yes to more. To the lights of the Mandate and the Rake he said it on 2026-12-26 ("Yes, light them").</summary>
+    static readonly string[] Approved = ["Writ", "Wasp"];
+    /// <summary>For the stills to judge by: lights on those two too.</summary>
+    public static bool All;
+    public static bool Has(SpaceShips.Kind k) => On && !k.Fighter && (All || !Approved.Contains(k.Name));
 
     /// <summary>The Hand's lamps are cold, the Collective's warm; neither is ever near the orange or the blue of the sides.</summary>
     public static Vector3 White(bool hand) => hand ? new(0.80f, 0.94f, 1.08f) : new(1.12f, 0.90f, 0.60f);

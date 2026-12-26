@@ -55,22 +55,39 @@ void fragment() {
 	float ford = min(abs(s + lean - fords.x) - fords.z, abs(s + lean - fords.y) - fords.w) + ends + 1.5 * pow(max(r - 93.1, 0.0) / 1.7, 2.0);
 	float gate = smoothstep(gap + 0.2, gap + 0.6, r) * smoothstep(95.6, 94.0, r), shut = smoothstep(-0.10, 0.16, ford), bank = river * shut * exp(-pow(max(ford, 0.0) / 0.50, 2.0));
 	open *= mix(1.0, shut, gate); thread = min(thread + 0.55 * bank * (0.5 + thread), 1.3);
+	// where a hull flew the dust is open, and what it pushed aside lies beside its road; every thread is torn off at another place, as at the fords. North of the river the ring lies deeper, but to the eye a ship flies through it all the same: the road is where the line of sight passes the ships' own depth
+	vec4 road = vec4(0.0); float flat_here = smoothstep(9.0, 6.0, abs(p.y)), beside_it = 0.0;
+	if (flat_here > 0.0) {
+		vec3 over_it = from + d * t0; vec2 here = over_it.xz / KM; road = field_dent(here);
+		if (road.r + road.g + road.b > 0.0) {
+			float s0 = dot(over_it, along), r0 = dot(over_it, vec3(along.z, 0.0, -along.x)), torn = texture(gas_map, vec2(0.77 + s0 * 0.05, r0 / 0.21)).y;
+			if (road.b > 0.0) road = field_dent(here + along.xz * road.b * (1.3 * (texture(gas_map, vec2(0.31 + s0 * 0.02, r0 / 0.55)).x - 0.5) + 1.2 * (torn - 0.5))); // the wider the road, the longer its teeth
+			road.r = min(road.r, 1.0) * flat_here; road.g = min(road.g, 1.0) * flat_here; beside_it = road.g * smoothstep(0.0, 0.3, road.b);
+			road.g *= 0.30 + 0.80 * smoothstep(0.34, 0.60, 0.55 * torn + 0.45 * texture(gas_map, vec2(0.13 + s0 / 2.9, r0 / 0.083)).x);
+		}
+	}
 	float slant = clamp(-dot(d, n), 0.12, 1.0), much = mix(b.r * clump, b.r * (0.10 + 1.20 * thread) * gaps, river) * open * smoothstep(moon.w * 1.15, moon.w * 1.9, length(p.xz - moon.xz));
+	float lay = smoothstep(0.004, 0.05, much); road.g *= lay; beside_it *= lay; // where nothing lay nothing was pushed aside
+	much = (much + 0.05 * road.g) * (1.0 + 1.1 * road.g) * (1.0 - 0.985 * road.r);
 	float v_cover = 1.0 - exp(-much * 2.6 / slant);
 	vec3 col = mix(dim, pale, clamp(b.g * fine + 0.25 * (clump - 1.0), 0.0, 1.0)) * mix(vec3(0.86, 0.87, 0.99), vec3(1.10, 0.99, 0.86), smoothstep(0.0, 0.8, b.b));
 	col = mix(col, mix(dim, pale, 0.10 + 0.62 * thread) * 0.62, river);
+	float rim = road.g * mix(1.0, 0.60, river); col = mix(col, mix(col, pale, 0.35) * 1.45, rim); v_cover = mix(v_cover, sqrt(v_cover), 0.5 * rim); // a bright rim on both sides: without it the road is taken for the ship's shadow
 	if (river > 0.0) { // and here and there a single lump of ice in them
-		vec2 lump = stones(vec2(run * 0.62, r), 0.095, 0.20 * smoothstep(0.03, 0.14, b.r), normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q))))) * vec2(river * open, 1.0); v_cover = max(v_cover, lump.x); col = mix(col, pale * 0.80 * lump.y, lump.x);
+		vec2 lump = stones(vec2(run * 0.62, r), 0.095, 0.20 * smoothstep(0.03, 0.14, b.r), normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q))))) * vec2(river * open * (1.0 - road.r), 1.0); v_cover = max(v_cover, lump.x); col = mix(col, pale * 0.80 * lump.y, lump.x);
 	}
 	float px = max(length(fwidth(p.xz)), 1e-5), grainy = river * open * smoothstep(0.050, 0.022, px); // kilometres in one dot of the picture
 	if (grainy > 0.0) { // the threads are ice and stones by the million: grains one can just tell apart, close together where a thread is thick, and between them the sheet is thin
-		vec2 on = vec2(run, r * 1.25), sunny = normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q)))); vec2 g1 = stones(on + 1.3, 0.052, 0.10 + 0.85 * thread * gaps, sunny), g2 = stones(on * 1.07 + 8.1, 0.030, 0.06 + 0.90 * thread * gaps, sunny); float solid = max(g1.x, g2.x * 0.9), lightness = mix(g2.y, g1.y, step(g2.x * 0.9, g1.x));
+		vec2 on = vec2(run, r * 1.25), sunny = normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q)))); vec2 g1 = stones(on + 1.3, 0.052, 0.10 + 0.85 * thread * gaps, sunny), g2 = stones(on * 1.07 + 8.1, 0.030, 0.06 + 0.90 * thread * gaps, sunny); float solid = max(g1.x, g2.x * 0.9) * (1.0 - road.r), lightness = mix(g2.y, g1.y, step(g2.x * 0.9, g1.x));
 		v_cover = mix(v_cover, max(v_cover * 0.66, solid * clamp(much * 5.0, 0.0, 1.0)), grainy); col = mix(col, mix(col * 0.80, pale * (0.22 + 0.62 * lightness), solid), grainy);
 	}
 	float close = smoothstep(0.0090, 0.0035, px) * smoothstep(2.0, 0.5, abs(p.y));
 	if (close > 0.0) {
-		vec2 on = vec2(run, r), sunny = normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q)))); vec2 big = stones(on, 0.062, much * 0.50, sunny), small = stones(on + 3.7, 0.023, much * 1.1, sunny); float solid = max(big.x, small.x * 0.9), lightness = mix(small.y, big.y, step(small.x * 0.9, big.x));
+		vec2 on = vec2(run, r), sunny = normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q)))); vec2 big = stones(on, 0.062, much * 0.50, sunny), small = stones(on + 3.7, 0.023, much * 1.1, sunny); float solid = max(big.x, small.x * 0.9) * (1.0 - road.r), lightness = mix(small.y, big.y, step(small.x * 0.9, big.x));
 		v_cover = mix(v_cover, max(v_cover * 0.62, solid * clamp(much * 3.0, 0.0, 1.0)), close); col *= mix(1.0, mix(0.60, 1.55 * lightness, solid), close);
+	}
+	if (beside_it > 0.02) { // what was pushed aside: lumps with fresh sides
+		vec2 heap = stones(vec2(run, r * 1.2) + 5.3, 0.050, 0.60 * beside_it, normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q))))) * vec2(smoothstep(0.050, 0.022, px), 1.0); col = mix(col, pale * 0.85, 0.22 * road.g); v_cover = max(v_cover, heap.x); col = mix(col, pale * (0.16 + 0.60 * heap.y), heap.x);
 	}
 	// the giant's shadow
 	vec2 tongue = vec2(dot(q, beside), dot(q, falls)) / shadow.xy; float far = max(length(tongue), 1e-3), outside = tongue.y > 0.0 ? (far - 1.0) * far / length(tongue / shadow.xy) : 99.0; // kilometres past its edge
