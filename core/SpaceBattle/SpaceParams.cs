@@ -184,15 +184,19 @@ public sealed record SpaceParams
     /// what hits belongs to its target, as until 26 December. Paul, order 162. rule: m7-space-battle §12.15</summary>
     public bool RealShells { get; init; } = true;
     /// <summary>One draw for a whole turn puts its aim so far to the left or right at most, in thousandths of a degree. rule: m7-space-battle §12.15</summary>
-    public int AimErrorMilliDegrees { get; init; } = 4000;
+    public int AimErrorMilliDegrees { get; init; } = 1000;
+    /// <summary>And one says by how much the gunner misjudges the target's speed, so many of 100 too much or too little at most: whoever lies still is easy to hit, whoever crosses fast is hard. rule: m7-space-battle §12.15</summary>
+    public int LeadErrorPercent { get; init; } = 100;
     /// <summary>And one for each of its shells. rule: m7-space-battle §12.15</summary>
-    public int BarrelErrorMilliDegrees { get; init; } = 80;
+    public int BarrelErrorMilliDegrees { get; init; } = 28;
     /// <summary>The barrels of a turret lie so far apart. rule: m7-space-battle §12.15</summary>
-    public int BarrelGapM { get; init; } = 4;
+    public int BarrelGapM { get; init; } = 7;
     /// <summary>A shell flies so far, in hundredths of the reach of its gun. rule: m7-space-battle §12.15</summary>
     public int ShellFliesPercent { get; init; } = 150;
     /// <summary>A turret holds its fire while a hull of its own side and so much more lies between it and its aim. rule: m7-space-battle §11.9</summary>
     public int FriendRoomM { get; init; } = 40;
+    /// <summary>The same for a squadron of its own side: it never flies straight for long. rule: m7-space-battle §11.9</summary>
+    public int FriendCraftRoomM { get; init; } = 120;
     /// <summary>So long it waits with its aim where it is, then it looks for another target. rule: m7-space-battle §11.9</summary>
     public int FriendWaitTicks { get; init; } = 20;
     /// <summary>All damage of guns, after deflection. Admiral, order 149: time to think. 0 = nothing hurts anybody (tests). rule: m7-space-battle §12.6</summary>

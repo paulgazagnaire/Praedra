@@ -19,6 +19,7 @@ internal sealed class Boxes(int most)
     private struct Box
     {
         public int Unit, Side;
+        public bool Craft; // a squadron
         public long X, Y, MoveX, MoveY, Sin, Cos, HalfLong, HalfWide, Round; // the middle, how far it came in this tick, the nose, and a circle that the hull lies in
     }
     private readonly Box[] _all = new Box[most];
@@ -33,7 +34,7 @@ internal sealed class Boxes(int most)
             long l = u.Class.LengthMm / 2, w = u.Class.WidthMm / 2;
             _all[_count++] = new Box
             {
-                Unit = u.Id, Side = u.Side, X = u.M.Xmm, Y = u.M.Ymm, MoveX = u.M.VX / 1000, MoveY = u.M.VY / 1000, Sin = SpaceMath.Sin(u.M.H), Cos = SpaceMath.Cos(u.M.H), HalfLong = l, HalfWide = w, Round = l + w,
+                Unit = u.Id, Side = u.Side, Craft = u.Squadron != null, X = u.M.Xmm, Y = u.M.Ymm, MoveX = u.M.VX / 1000, MoveY = u.M.VY / 1000, Sin = SpaceMath.Sin(u.M.H), Cos = SpaceMath.Cos(u.M.H), HalfLong = l, HalfWide = w, Round = l + w,
             };
         }
     }
@@ -60,16 +61,17 @@ internal sealed class Boxes(int most)
 
     /// <summary>The first own hull that lies between a gun and its aim, or will when the shell gets there after so many ticks: the ship flies on as it does. Whoever lies over or under the shooter is in nobody's way. -1 = free.</summary>
     /// <param name="passes">What <see cref="Over"/> gives for the shooter.</param>
-    public int FriendInTheWay(int side, long x, long y, long aimX, long aimY, int ticks, ReadOnlySpan<int> passes, long airMm = FriendAirMm)
+    /// <param name="craftAirMm">The same for a squadron, which never flies straight for long.</param>
+    public int FriendInTheWay(int side, long x, long y, long aimX, long aimY, int ticks, ReadOnlySpan<int> passes, long airMm = FriendAirMm, long craftAirMm = FriendAirMm)
     {
         int friend = -1, near = Whole + 1;
         for (int i = 0; i < _count; i++)
         {
             ref readonly var b = ref _all[i];
             if (b.Side != side) continue;
-            long fromX = x - b.X, fromY = y - b.Y, toX = aimX - b.X - b.MoveX * ticks, toY = aimY - b.Y - b.MoveY * ticks, round = b.Round + 2 * airMm;
+            long fromX = x - b.X, fromY = y - b.Y, toX = aimX - b.X - b.MoveX * ticks, toY = aimY - b.Y - b.MoveY * ticks, air = b.Craft ? craftAirMm : airMm, round = b.Round + 2 * air;
             if (Beside(fromX, toX, round) || Beside(fromY, toY, round) || passes.Contains(b.Unit)) continue;
-            int part = Enters(b, fromX, fromY, toX, toY, airMm);
+            int part = Enters(b, fromX, fromY, toX, toY, air);
             if (part >= 0 && part < near) (friend, near) = (b.Unit, part);
         }
         return friend;
