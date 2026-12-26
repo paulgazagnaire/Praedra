@@ -80,7 +80,7 @@ internal sealed partial class SandTable
         return _now;
 
         bool Any(int side) { for (int i = 0; i < _n; i++) if (!_now[i].Gone && _now[i].Side == side) return true; return false; }
-        Wing WingOf(SpaceClass q, int carrier) => new() { Side = q.Side, Carrier = carrier, GoneAt = -1, Load = q.Fighter is { Tube: { } tube } kind ? (long)kind.Torpedoes * SpaceDamage.Dialled(_data, tube.ShotMilli) * dials.Wing / 100 : 0, Hunts = q.Fighter is { Tube: { } } ? 0 : q.Worth * 1000L };
+        Wing WingOf(SpaceClass q, int carrier) => new() { Side = q.Side, Carrier = carrier, GoneAt = -1, Load = q.Fighter is { Tube: { } tube } kind ? (long)kind.Torpedoes * SpaceDamage.Dialled(_data, tube.ShotMilli, GunKind.Torpedo) * dials.Wing / 100 : 0, Hunts = q.Fighter is { Tube: { } } ? 0 : q.Worth * 1000L };
     }
 
     /// <summary>

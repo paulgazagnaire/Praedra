@@ -174,8 +174,10 @@ public sealed record SpaceParams
     /// <summary>A miss passes this far off the bow or the stern. Brief (G8). rule: m7-space-battle §12.3</summary>
     public int MissMinM { get; init; } = 50;
     public int MissMaxM { get; init; } = 150;
-    /// <summary>All damage, after deflection: every shell, every torpedo. Admiral, order 149: time to think. 0 = shells that hurt nobody (tests). rule: m7-space-battle §12.6</summary>
+    /// <summary>All damage of guns, after deflection. Admiral, order 149: time to think. 0 = nothing hurts anybody (tests). rule: m7-space-battle §12.6</summary>
     public int DamagePercent { get; init; } = 60;
+    /// <summary>The same for torpedoes: guns make a battle short, not a squadron that strikes once. rule: m7-space-battle §12.6</summary>
+    public int TorpedoPercent { get; init; } = 100;
     /// <summary>How much of a ship's lost hull its guns feel: 100 = half the hull, half the damage (Today); 0 = only broken guns fall silent. Admiral (36). rule: m7-space-battle §12.3</summary>
     public int HullWeakensFirePercent { get; init; } = 100;
     /// <summary>Shields come back when nothing has hit the ship for this long. Today, Review. rule: m7-space-battle §12.7</summary>

@@ -69,7 +69,10 @@ public static class SpaceDamage
     public static long Regain(SpaceClass c, long hull, int generatorHits) => c.RegenMilli * HullRatio(hull, c) / Milli.One * (Broken - Math.Min(generatorHits, Broken)) / Broken;
 
     /// <summary>What the dial for all damage leaves of it: whoever reckons how long a ship lasts reckons with this. With shells that hurt nobody (0, tests) everybody reckons as if they did. rule: m7-space-battle §12.6</summary>
-    public static long Dialled(SpaceData data, long milli) => data.Params.DamagePercent is > 0 and var percent ? milli * percent / 100 : milli;
+    public static long Dialled(SpaceData data, long milli, GunKind gun = GunKind.Heavy) => Percent(data.Params, gun) is > 0 and var percent ? milli * percent / 100 : milli;
+
+    /// <summary>The dial for what this kind of gun does: a squadron strikes once and flies home, so its torpedoes have one of their own. Where nobody hurts anybody (0, tests) they do not either. rule: m7-space-battle §12.6</summary>
+    public static int Percent(SpaceParams p, GunKind gun) => gun == GunKind.Torpedo && p.DamagePercent > 0 ? p.TorpedoPercent : p.DamagePercent;
 
     /// <summary>Damage a second of one side against a target, hit chance and the dial counted; only guns that reach at least <paramref name="reachMm"/>.</summary>
     public static long PerSecond(SpaceData data, in Fighting by, GunArc arc, in Fighting target, long reachMm = 0, bool atEngines = false)
