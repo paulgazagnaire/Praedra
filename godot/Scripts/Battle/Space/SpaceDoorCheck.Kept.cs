@@ -57,7 +57,7 @@ public partial class SpaceDoorCheck
     /// <summary>A list from another game: ships, a place and squadrons nobody knows any more, words that mean nothing. It opens, and each line says what is missing.</summary>
     IEnumerable<bool> OldList()
     {
-        foreach (bool b in On("back")) yield return b; string file = ProjectSettings.GlobalizePath("user://kept-battles.cfg"); System.IO.File.WriteAllText(file, """
+        var rules = Page.Data; foreach (bool b in On("back")) yield return b; string file = ProjectSettings.GlobalizePath("user://kept-battles.cfg"); System.IO.File.WriteAllText(file, """
             [battle 1]
             name="From an older game"
             id="7"
@@ -77,7 +77,9 @@ public partial class SpaceDoorCheck
             enemy="Cruel"
             hand="Writ"
             collective="Wasp+?!"
-            """.Replace("            ", "")); foreach (bool b in Click("Battle test mode")) yield return b; var all = Page.Keeps.All; Check($"it opens: {string.Join(", ", all.Select(k => $"{k.Name}, {Page.Says(k)}"))}", all.Count == 2 && Page.Says(all[0]).StartsWith("Without the Lantern") && Page.Says(all[1]).Contains("gone"));
+            """.Replace("            ", ""));
+        string last = ProjectSettings.GlobalizePath("user://space-page.cfg"); System.IO.File.WriteAllText(last, System.Text.RegularExpressions.Regex.Replace(System.IO.File.ReadAllText(last), "(?m)^place=.*$", "place=\"the-attic\"")); var was = SpaceChoice.Read(rules, new HashSet<string> { "the-attic" }, new HashSet<string>()).Shown;
+        foreach (bool b in Click("Battle test mode")) yield return b; var all = Page.Keeps.All; Check($"what stood on the page has a new place and its own two fleets: {Page.Now.Place}, {Page.Now.Mine.Line} against {Page.Now.Theirs.Line}", Page.Now.Place == SpaceMap.First && Page.Now.Mine.Line == was.Mine.Line && Page.Now.Theirs.Line == was.Theirs.Line); Check($"it opens: {string.Join(", ", all.Select(k => $"{k.Name}, {Page.Says(k)}"))}", all.Count == 2 && Page.Says(all[0]).StartsWith("Without the Lantern") && Page.Says(all[1]).Contains("gone"));
         foreach (bool b in On("kept 7")) yield return b; Check($"what is known of it is there: {Page.Now.Mine.Line} against {Page.Now.Theirs.Line}", Page.Now.Mine.Line == "Mandate(Sickle*2)+Writ" && Page.Now.Theirs.Line == "Rake+Wasp*2" && Page.Now.Start == 77 && Page.Now.Grade == Praedra.Core.SpaceBattle.AdmiralGrade.Hard); foreach (bool b in Shot("a list from an older game")) yield return b;
         foreach (bool b in All(Rest(0.6), On("name 7"), Rest(0.8))) yield return b; Type("still here"); Key(Godot.Key.Enter); foreach (bool b in Rest(0.5)) yield return b; string text = System.IO.File.ReadAllText(file); Check("what this game does not know stays in the file", text.Contains("still here") && text.Contains("Lantern*2") && text.Contains("music") && text.Contains("the-attic"));
     }

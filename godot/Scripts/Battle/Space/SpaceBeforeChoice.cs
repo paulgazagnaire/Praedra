@@ -124,7 +124,7 @@ public sealed record SpaceChoice
                     if (f.Ships.Length > Rules.SpaceFleet.MostShips || f.Ships.Any(s => !data.Names.Contains(s.Class) || data[s.Class].Side != side || s.Squadrons.Length > data[s.Class].Hangar || s.Squadrons.Any(q => !Craft[side].Contains(q)))) throw new DataLoadException("not a fleet"); return f;
                 }
                 var read = new SpaceChoice { Kept = S("kept", "0").ToInt(), Fight = S("fight", Own), Place = S("place", SpaceMap.First), Over = S("over", "") is { } over && PlanetLook.Of(over) != null ? over : "", Side = S("side", "hand") == "hand" ? 0 : 1, Comes = Enum.Parse<Role>(S("comes", nameof(Role.Defend))), Grade = Enum.Parse<Rules.AdmiralGrade>(S("enemy", nameof(Rules.AdmiralGrade.Normal))), Fleets = [Fleet(0), Fleet(1)], Admirals = c.HasSectionKey(part, "hand-admiral") ? (S("hand-admiral", ""), S("collective-admiral", "")) : null };
-                return places.Contains(read.Place) && (read.Fight == Own || fights.Contains(read.Fight)) ? read : first;
+                if (read.Fight != Own && !fights.Contains(read.Fight)) return first; return places.Contains(read.Place) ? read : read with { Place = SpaceMap.First, Over = "" }; // the place is gone since: his two fleets stay
             }
             catch (Exception e) when (e is DataLoadException or ArgumentException or FormatException or OverflowException) { return first; }
         }
