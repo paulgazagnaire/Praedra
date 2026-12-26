@@ -45,7 +45,7 @@ public sealed class Harvested : SpaceMap
     static readonly Lazy<SpaceForm[]> Shapes = new(() => SpaceBuilt.Forms(Plates.SelectMany(s => new Func<SpaceForm>[] { s.Form, () => SpaceBuilt.Form(s.Seed, s.Ruins) }).ToArray()));
     static readonly Lazy<SpaceForm[]> Coarse = new(() => SpaceBuilt.Forms(Plates.Select(s => (Func<SpaceForm>)s.Coarse(38).Form).ToArray()));
     /// <summary>Which plate, east, north, heading, lift, roll, tip: the lower half of the place, the upper is the same turned round.</summary>
-    static readonly (int Which, float East, float North, float Heading, float Lift, float Roll, float Tip)[] Half = [(0, 70, 1010, 4, -10, 5, -3), (1, -3080, 950, -3, 0, -6, 2), (2, -3180, -1230, 9, -40, 7, -6), (3, -5650, -900, 5, -10, 4, 3), (4, 1980, 4080, 38, -20, -9, 5), (5, -4350, 2950, -24, -30, 11, -6), (6, 3000, 2750, 62, 10, -14, 9)];
+    static readonly (int Which, float East, float North, float Heading, float Lift, float Roll, float Tip)[] Half = [(0, 70, 1010, 4, -10, 5, -3), (1, -3830, 950, -3, 0, -6, 2), (2, -3930, -1230, 9, -40, 7, -6), (3, -6350, -900, 5, -10, 4, 3), (4, 4280, 4280, 38, -20, -9, 5), (5, -4350, 2950, -24, -30, 11, -6), (6, 4700, 2750, 62, 10, -14, 9)];
     static IEnumerable<(int Which, float East, float North, float Heading, float Lift, float Roll, float Tip)> All => Half.Concat(Half.Select(h => h with { East = -h.East, North = -h.North, Heading = h.Heading + 180 }));
 
     static readonly Lazy<SpaceForm> Machine = new(() => SpaceBuilt.Form(71, SpaceHarvester.Build));
