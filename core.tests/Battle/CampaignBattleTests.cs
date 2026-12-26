@@ -652,7 +652,7 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
         BattleUnit[] Ships(params string[] all) => all.Select(c => Unit(c)).ToArray();
         CampaignForce Home(params string[] all) => Force(Ships(all)) with { Defender = 0 };
         Assert.Equal(BattleMatters.Fair, Brief(Home("Mandate", "Writ", "Rake", "Wasp"), Side.Hand).Matters);
-        var sure = Home("Mandate", "Mandate", "Writ", "Wasp");
+        var sure = Home("Mandate", "Writ", "Rake"); // one ship, worth 73 of 100
         Assert.Null(Brief(sure, Side.Hand).Matters);
         Assert.Equal((true, false, false), (Brief(sure, Side.Hand).Asked(AskBefore.Always), Brief(sure, Side.Hand).Asked(AskBefore.WhenItMatters), Brief(sure, Side.Hand).Asked(AskBefore.Never)));
         Assert.Equal(BattleMatters.Leader, Brief(sure, Side.Hand, CampaignKnows.Nothing with { Leader = true }).Matters);
@@ -661,6 +661,9 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(BattleMatters.Chase, Brief(sure with { Hunted = 1 }, Side.Collective).Matters);
         // they are worth 41 of 100 and will run: that is no fair fight, and the card may say so (CB50). To the others it is one that their own Admiral would run from. Where nobody can flee to nobody runs
         var strong = Brief(Home("Mandate", "Mandate", "Rake", "Mule"), Side.Hand); Assert.Equal((null, true, false), (strong.Matters, strong.TheyRun, strong.AdmiralRuns));
+        Assert.Null(Brief(Home("Mandate", "Mandate", "Rake", "Mule"), Side.Hand, CampaignKnows.Nothing with { Leader = true, Seat = true }).Matters);
+        Assert.Equal(BattleMatters.Leader, Brief(Home("Mandate", "Mandate", "Subpoena", "Rake", "Mule"), Side.Hand, CampaignKnows.Nothing with { Leader = true }).Matters); // but it can hold them
+        Assert.Null(Brief(Home("Mandate", "Mandate", "Mule"), Side.Hand, CampaignKnows.Nothing with { Leader = true }).Matters); // unarmed, and nothing else to decide than whether to shoot
         var small = Brief(Home("Mandate", "Mandate", "Rake", "Mule"), Side.Collective, SeenThere(("Mandate", 2))); Assert.Equal((false, true), (small.TheyRun, small.AdmiralRuns));
         var shut = Brief(Home("Mandate", "Mandate", "Rake", "Mule") with { Trapped = ImmutableArray.Create(false, true) }, Side.Hand); Assert.False(shut.TheyRun);
         var fair = Brief(Home("Mandate", "Writ", "Rake", "Wasp"), Side.Hand); Assert.False(fair.TheyRun || fair.AdmiralRuns);

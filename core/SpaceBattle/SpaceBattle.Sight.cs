@@ -103,8 +103,8 @@ public sealed partial class SpaceBattle
         }
     }
 
-    /// <summary>In a chase the drives of the hunted shine until they are cold, and those of the hunters for as long: they have just come out of the Deep behind them. A rock hides it. rule: m7-pursuit §C4</summary>
-    private bool Shines(SpaceShip x) => Scene.HotSide >= 0 && x.Squadron == null && Tick < Data.Params.HotDriveTicks;
+    /// <summary>In a chase the drives of the hunted shine until they are cold, and those of the hunters for as long: they have just come out of the Deep behind them. A rock hides it. In a battle of the campaign the drive of a ship that leaves shines too: it charges. rule: m7-pursuit §C4, m7-campaign-battles §Who runs</summary>
+    private bool Shines(SpaceShip x) => x.Squadron == null && (Scene.HotSide >= 0 && Tick < Data.Params.HotDriveTicks || Scene.Charges && Retreats(x) && CannotLeave(x) == null);
 
     // ---- the end. rule: m7-space-battle §15
 

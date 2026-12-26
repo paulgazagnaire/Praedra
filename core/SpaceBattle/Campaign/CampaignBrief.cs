@@ -125,20 +125,22 @@ public sealed class CampaignBrief
         return new CampaignBrief(fight, places, believed, side)
         {
             Own = own, Waiting = waits, Theirs = ships, Blind = blind, SeenDay = blind && ships.Count > 0 ? knows.Day : null, Runs = runs, TheyRun = runs < 0 && theyRun, AdmiralRuns = runs < 0 && TooWeak(side),
-            Matters = Why(force, side, own, waits, ships, knows, theyRun, data),
+            Matters = Why(force, side, own, waits, ships, knows, theyRun || runs == 1 - side, data),
         };
     }
 
     private static BattleMatters? Why(CampaignForce force, int side, List<BattleUnit> own, List<BattleUnit> waits, List<BattleUnit> theirs, CampaignKnows knows, bool theyRun, SpaceData data)
     {
         if (force.Hunted >= 0) return BattleMatters.Chase; // ordered and waited for
+        // they will be gone before anybody has fought: only for whoever can hold them. The report asks him whether he goes after them
+        if (theyRun && !own.Concat(waits).Any(u => data[u.Class.Name] is { HasField: true } or { HasBeam: true })) return null;
         if (knows.Leader) return BattleMatters.Leader;
         if (knows.Seat) return BattleMatters.Seat;
         if (force.Units.Any(u => (int)u.Side == side && u.IsCapital && !data.Has(u.Class.Name))) return BattleMatters.Harvester;
         if (theirs.Count == 0) return BattleMatters.Unknown;
         long mine = own.Concat(waits).Sum(u => CampaignFight.Worth(u, data)), other = theirs.Sum(u => CampaignFight.Worth(u, data));
         if (mine < other && own.Concat(waits).Any(u => CampaignFight.IsTransport(data[u.Class.Name]) && !force.Trapped[side] && u.Hits[(int)SpaceSystem.Jump] < SpaceDamage.Broken)) return BattleMatters.CanSaveSomething;
-        return !theyRun && own.Count >= FairShips && theirs.Count >= FairShips && Math.Min(mine, other) * 100 >= Math.Max(mine, other) * FairPercent ? BattleMatters.Fair : null;
+        return own.Count >= FairShips && theirs.Count >= FairShips && Math.Min(mine, other) * 100 >= Math.Max(mine, other) * FairPercent ? BattleMatters.Fair : null;
     }
 
     /// <summary>Units for what was seen: whole, for nobody saw their damage; the squadrons aboard whoever has room for them. Their ids are below zero: they are nobody's.</summary>

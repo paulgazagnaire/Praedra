@@ -34,9 +34,9 @@ public partial class SpaceCommand
     void TellRuns()
     {
         if (_withdraws is not { Runs: true } w || _clock < 1) return; var seen = _view.Ships.Where(s => s.Side != Side).ToList();
-        if (!_toldRuns && seen.Count > 0) { _toldRuns = true; if (w.Guard != seen[0].Id || seen.Count > 1) _news.Add((seen.First(s => s.Id != w.Guard).Id, _log.Ships.Count(s => s.Side != Side) == 1 ? "It runs." : "They run.", _clock, false)); }
-        if (_toldGuard) return; if (w.Guard >= 0 && seen.Any(s => s.Id == w.Guard)) { _toldGuard = true; _news.Add((w.Guard, $"The {_log.Ships[w.Guard].Class} holds you off while the others run.", _clock, false)); }
-        else if (w.WingsGuard && _view.Fighters.Any(f => f.Side != Side && f.Motion != null)) { _toldGuard = true; _news.Add((-1, $"Their squadrons hold you off while the {(_log.Ships.Count(s => s.Side != Side) == 1 ? "ship runs" : "ships run")}.", _clock, false)); }
+        if (!_toldRuns && seen.Count > 0) { _toldRuns = true; if (w.Guard != seen[0].Id || seen.Count > 1) _news.Add((seen.First(s => s.Id != w.Guard).Id, _log.Ships.Count(s => s.Hand != (Side == 0)) == 1 ? "It runs." : "They run.", _clock, false)); }
+        if (_toldGuard) return; if (w.Guard >= 0 && seen.Any(s => s.Id == w.Guard && !s.Leaving)) { _toldGuard = true; _news.Add((w.Guard, $"The {_log.Ships[w.Guard].Class} holds you off while the others run.", _clock, false)); }
+        else if (w.WingsGuard && _view.Fighters.Any(f => f.Side != Side && f.Motion != null)) { _toldGuard = true; _news.Add((-1, $"Their squadrons hold you off while the {(_log.Ships.Count(s => s.Hand != (Side == 0)) == 1 ? "ship runs" : "ships run")}.", _clock, false)); }
     }
     bool _toldRuns, _toldGuard;
 
@@ -110,10 +110,19 @@ public partial class SpaceCommand
 
     const float Soon = 60; // seconds: from here on it is amber
     /// <summary>What stands under the battle's clock in a chase: how long they still cannot jump. Empty in any other battle. rule: m7-pursuit §C4</summary>
-    public string HotSays { get { if (!Chased || Over) return ""; float left = HotLeft; string whose = HuntsMe ? "Your" : "Their"; return left > 0 ? $"{whose} drives are still hot: {(int)MathF.Ceiling(left) / 60}:{(int)MathF.Ceiling(left) % 60:00}" : left > -6 ? $"{whose} drives are cold" : ""; } }
-    float HotLeft => _view.Scene.HotUntil(1 - Hunter, _view.Data.Params) * SpaceLog.Tenth - _clock;
+    public string HotSays { get { if (!Chased) return ChargeSays; if (Over) return ""; float left = HotLeft; string whose = HuntsMe ? "Your" : "Their"; return left > 0 ? $"{whose} drives are still hot: {(int)MathF.Ceiling(left) / 60}:{(int)MathF.Ceiling(left) % 60:00}" : left > -6 ? $"{whose} drives are cold" : ""; } }
+    float HotLeft => _view.Scene.HotUntil(Chased ? 1 - Hunter : 1 - Side, _view.Data.Params) * SpaceLog.Tenth - _clock;
+    /// <summary>The same in a battle of the campaign, as soon as they are seen to run or he has told one of his ships to: nobody can jump before the drives are charged. rule: m7-campaign-battles §Who runs</summary>
+    string ChargeSays
+    {
+        get
+        {
+            bool ours = _view.Ships.Any(s => s.Side == Side && Retreats(s.Id)); if (!_view.Scene.Charges || Over || !_toldRuns && !ours) return ""; float left = HotLeft; string whose = _toldRuns ? "Their" : "Your";
+            return left > 0 ? $"{whose} jump drives are charging: {(int)MathF.Ceiling(left) / 60}:{(int)MathF.Ceiling(left) % 60:00}" : left > -6 ? $"{whose} jump drives are charged" : "";
+        }
+    }
     /// <summary>Written under the clock of the battle; returns how much room it took.</summary>
-    float WriteHot(SpacePane p, float mid, float y) { string says = HotSays; if (says == "") return WriteTask(p, mid, y); p.Words(mid, y, says, HotLeft > Soon ? Bright : HotLeft > 0 ? Amber : HuntsMe ? Ui.You : Ui.Enemy, middle: true); return 20; }
+    float WriteHot(SpacePane p, float mid, float y) { string says = HotSays; if (says == "") return WriteTask(p, mid, y); p.Words(mid, y, says, HotLeft > Soon ? Bright : HotLeft > 0 ? Amber : HuntsMe || !Chased && !_toldRuns ? Ui.You : Ui.Enemy, middle: true); return 20; }
 
     /// <summary>For the checks, with ByHand: the battle goes on without pictures until this moment.</summary>
     public void Hurry(float until) { if (_clock >= until) return; float end = Math.Min(until, _clock + 20); while (_view.Tick * SpaceLog.Tenth < end && _view.Result == null) { Script(); _host.Work(true); Take(); } _clock = _s.Now = Math.Max(_clock, _view.Tick * SpaceLog.Tenth); }
