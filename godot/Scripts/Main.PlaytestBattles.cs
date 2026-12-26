@@ -29,11 +29,17 @@ public partial class Main
 
         // two battles on one day, the bigger one first
         Meet(free[0], "Writ,Writ", "Wasp,Wasp"); Meet(free[1], "Mandate,Warrant,Writ", "Rake,Wasp");
+        // an earlier battle left its wrecks at the first one. rule: m7-campaign-battles §The field remembers
+        Gs.S.Game.State.Battle.Wrecks = new(StringComparer.Ordinal) { [free[1]] = new[] { "Mandate:80:-190:240:-144", "Ark:-60:220:100:80", "Rake:300:150:30:47", "Warrant:-300:-100:300:-89" }.Select(w => new LeftWreck(day, w)).ToList() };
         Gs.PlayDay();
         GD.Print("  card: " + Card().Replace("\n", " / "));
         Expect(Gs.BattleOpen && Gs.S.Game.Day == day && !Gs.ReportVisible, "the day stops before its battles");
         Expect(Card().Contains($"Battle at {free[1]}") && Card().Contains("Enemy: 2 ships") && Card().Contains("You: 3 ships") && Card().Contains("1 more today."), "the card says where, who, and that there is one more");
         Expect(Gs.Has("Fight") && Gs.Has("Your Admiral") && Gs.Has("Leave"), "Fight, Your Admiral, Leave");
+        var met = Gs.S.Battles[0].SeenBy((int)Side.Hand); int lie = met.Scene.Ground!.Wrecks.Length;
+        Expect(lie > 0 && Card().Contains(SpaceChart.Lying(lie)) && Card().Contains("of an earlier battle"), "the card says that old wrecks lie there: " + SpaceChart.Lying(lie));
+        var pieces = SpaceChart.Hulks(met.Scene, met.Data); bool In(Circle c) => pieces.Any(p => { var d = new Vector2(c.X, c.Y) / 1000 - p.At; float turn = Mathf.DegToRad(p.Nose); var bow = new Vector2(MathF.Sin(turn), MathF.Cos(turn)); return Math.Abs(d.Dot(bow)) <= p.Length / 2 && Math.Abs(d.Cross(bow)) < 2; });
+        Expect(pieces.Length == lie * 2 && met.Scene.Rocks.Where(r => r.Size == "wreck").All(r => r.Circles.All(In)), "and the chart shows them where the rules have them");
         Gs.StepOne();
         Expect(Gs.BattleOpen && Gs.S.Game.Day == day, "one day (N) waits for the answer");
 
@@ -55,7 +61,7 @@ public partial class Main
         Expect(!File.Exists(file), "its file is gone when it is decided");
 
         // the second one
-        GD.Print("  card: " + Card().Replace("\n", " / "));
+        GD.Print("  card: " + Card().Replace("\n", " / ")); Expect(!Card().Contains("earlier battle"), "no word of wrecks where there are none");
         Expect(Gs.BattleOpen && Card().Contains($"Battle at {free[0]}") && (Card().Contains($"{free[1]}: you won.") || Card().Contains($"{free[1]}: they won.") || Card().Contains($"{free[1]}: neither side won.")), "the next card says what came of the one before");
         Continue();
         Expect(Gs.BattleOpen && Gs.S.Battles.Count == 1 && Card().Contains($"Battle at {free[0]}"), "after Continue only the second one is left");
@@ -68,6 +74,9 @@ public partial class Main
 
         // which battles he is asked about
         string led = "";
+        // the battles of the campaign have a folder and a number of their own: they push out none he fought in "Space battle"
+        string[] Lies(string folder) => System.IO.Directory.Exists(folder) ? System.IO.Directory.GetFiles(folder, "*.txt") : [];
+        var his = Lies(SpaceRecords.Folder); System.IO.Directory.CreateDirectory(SpaceRecords.Campaign); var old = Enumerable.Range(0, 70).Select(n => System.IO.Path.Combine(SpaceRecords.Campaign, $"2000-01-01 00-00-{n:00} old.txt")).ToArray(); foreach (string f in old) System.IO.File.WriteAllText(f, "");
         void Asked(BattleAsk ask, string ours, string theirs, bool card, string what)
         {
             UiSettings.AskBattles = ask; UiSettings.Save(); UiSettings.AskBattles = BattleAsk.WhenItMatters; UiSettings.Load();
@@ -75,9 +84,14 @@ public partial class Main
             Meet(free[2 + (int)ask], ours, theirs); int today = Gs.S.Game.Day; Gs.PlayDay();
             Expect(Gs.BattleOpen == card && Gs.S.Game.Day == (card ? today : today + 1), $"{what} (day {today}, now {Gs.S.Game.Day}): {Card().Replace("\n", " / ")}");
             led = Card().Replace("\n", " / "); if (Gs.BattleOpen && Gs.Click("Your Admiral")) Gs.PlayAdmiral();
-            if (Gs.ChaseOpen) Gs.Click("Let them go"); while (Gs.ReportVisible && Gs.Click("Close")) { }
+            // he can look at it again: the button is in the report, and the file behind it ends as the report says
+            if (Gs.ChaseOpen) Gs.Click("Battle report"); Expect(Gs.ReportVisible && Gs.Has("Watch"), $"{ask}: the report has the button Watch");
+            string kept = Gs.S.Messages.LastOrDefault(m => m.Watch != null)?.Watch; var seen = SpaceRecords.Left(kept, Gs.S.Host.Battles.SpaceRules);
+            Expect(seen is { Ours: true } && seen.Value.Of.Again(SpaceRecords.Design, Gs.S.Host.Battles.SpaceRules) is { Result: not null } && seen.Value.Of.PartsAt == null, $"{ask}: and its battle can be fought again to its end");
+            while (Gs.ReportVisible && Gs.Click("Close")) { } if (Gs.ChaseOpen) Gs.Click("Let them go"); while (Gs.ReportVisible && Gs.Click("Close")) { }
         }
         Asked(BattleAsk.Never, "Mandate,Warrant", "Rake,Wasp", false, "Never: his Admiral fights a fair fight without asking");
+        Expect(Lies(SpaceRecords.Campaign).Length == 60 && Gs.S.Messages.Last(m => m.Watch != null).Watch.StartsWith(SpaceRecords.Campaign), $"the battles of the campaign lie in their own folder, sixty of them at most: {Lies(SpaceRecords.Campaign).Length}"); Expect(Lies(SpaceRecords.Folder).SequenceEqual(his), "and none of his others has gone or come"); foreach (string f in old) System.IO.File.Delete(f);
         Asked(BattleAsk.WhenItMatters, "Mandate,Mandate,Mandate,Mandate", "Wasp,Wasp", false, "When it matters: four Mandates against two Wasps are not asked about");
         Gs.S.Host.Battles.AdmiralLeadership = f => f.Side == Side.Collective ? 60 : 0;
         Asked(BattleAsk.Always, "Mandate,Mandate,Mandate,Mandate", "Wasp,Wasp", true, "Always: they are");

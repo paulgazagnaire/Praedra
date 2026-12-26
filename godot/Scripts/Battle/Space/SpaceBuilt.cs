@@ -38,10 +38,23 @@ public static class SpaceBuilt
         => new(form, BodyStuff.Metal, new Vector3(east, lift, -north), size, (new Basis(Vector3.Up, -Mathf.DegToRad(heading)) * new Basis(Vector3.Right, Mathf.DegToRad(tip)) * new Basis(Vector3.Back, Mathf.DegToRad(roll))).GetEuler(EulerOrder.Xyz)) { Skin = skin, Hollow = hollow, Kind = kind };
 
     /// <summary>The same things as scenery far below the ships, many at once: they fade into the haze of the place with their depth. least: how much of them the haze has taken already where it begins (0 to 1); from, gone: metres under the ships.</summary>
-    public static void Below(Node3D root, SpaceSeen seen, SpaceForm form, ShaderMaterial skin, Vector3 haze, float least, float from, float gone, params Transform3D[] at)
+    public static ShaderMaterial Below(Node3D root, SpaceSeen seen, SpaceForm form, ShaderMaterial skin, Vector3 haze, float least, float from, float gone, params Transform3D[] at)
     {
-        const float U = SpaceLook.Unit; var file = (string)skin.GetMeta("shader"); var m = (ShaderMaterial)skin.Duplicate(); m.Shader = SpaceLook.Shader(file, "DEEP"); m.Put("deep_from", from / U); m.Put("deep_gone", gone / U); m.Put("deep_ink", haze); m.Put("deep_least", least); seen.Dress(m);
+        var m = Deep(seen, skin, haze, least, from, gone);
         foreach (var t in at) root.AddChild(new MeshInstance3D { Mesh = form.Mesh, Transform = t, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true, ExtraCullMargin = 16000 });
+        return m;
+    }
+    /// <summary>The same for something so large that it is ground and not a thing: it is worked out in the small picture of what lies behind the battle (<see cref="SpaceBehind"/>), one pixel for every dot, and so it is dotted like a planet. In the
+    /// big picture stands only its shape, which hides the stars. veil: streaks of dust over it, as light, and how thick (0 to 1). grain: how many times its own size it lies there.</summary>
+    public static void Ground(Node3D root, SpaceSeen seen, SpaceForm form, ShaderMaterial skin, Vector3 haze, float least, float from, float gone, Vector4 veil, float grain, Transform3D at)
+    {
+        MeshInstance3D Lie(ShaderMaterial m) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true, ExtraCullMargin = 16000 }; root.AddChild(n); return n; }
+        var far = Deep(seen, skin, haze, least, from, gone); far.Put("veil", veil); far.Put("grain", grain); seen.Behind(Lie(far)); seen.Small.Msaa3D = Viewport.Msaa.Msaa4X; // its ribs are thinner than a dot
+        var shape = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("space_gas", "SOLID") }); Lie(shape); seen.Each += s => { shape.Put("behind_view", s.Small.GetTexture()); shape.Put("behind_px", (Vector2)s.Small.Size * s.Dot); };
+    }
+    static ShaderMaterial Deep(SpaceSeen seen, ShaderMaterial skin, Vector3 haze, float least, float from, float gone)
+    {
+        const float U = SpaceLook.Unit; var file = (string)skin.GetMeta("shader"); var m = (ShaderMaterial)skin.Duplicate(); m.Shader = SpaceLook.Shader(file, "DEEP"); m.Put("deep_from", from / U); m.Put("deep_gone", gone / U); m.Put("deep_ink", haze); m.Put("deep_least", least); return seen.Dress(m);
     }
     /// <summary>A place for <see cref="Below"/>: metres to the east and north, metres under the ships, how large, turned to a heading and rolled (degrees).</summary>
     public static Transform3D Under(float east, float north, float deep, float size, float heading, float roll, float tip = 0) => new((new Basis(Vector3.Up, -Mathf.DegToRad(heading)) * new Basis(Vector3.Right, Mathf.DegToRad(tip)) * new Basis(Vector3.Back, Mathf.DegToRad(roll))).Scaled(Vector3.One * size), new Vector3(east, -deep, -north));

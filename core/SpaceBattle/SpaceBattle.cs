@@ -841,11 +841,14 @@ public sealed partial class SpaceBattle
         return SpaceMath.Length(place.X - want.X, place.Y - want.Y) < off - BetterPlaceMm && (s.ShutBy < 0 || _planner.HasWay(s.Class, s.M, new[] { place }, movers));
     }
 
-    /// <summary>To a better place than the one its way leads to. A few metres are not worth a stop half way: the new way may be no more than five seconds later. rule: m7-space-battle §7.5</summary>
+    /// <summary>
+    /// To a better place than the one its way leads to. A few metres are not worth a stop half way: the new way of a ship under way may be no more than five seconds later. One that still lies there,
+    /// or has hardly begun, has nothing to stop. rule: m7-space-battle §7.5
+    /// </summary>
     private void LookForPlace(SpaceShip s)
     {
         s.Search = _planner.Begin(Request(s, s.Order!), PlanReason.Blocked, onlyClear: true);
-        s.Search.NotAfter = s.Plan!.Arrive + SoonerTicks;
+        if (s.M.Speed * 10 >= s.Class.TopSpeed) s.Search.NotAfter = s.Plan!.Arrive + SoonerTicks;
     }
 
     /// <summary>A new plan, taken only when it leads clear of everybody.</summary>

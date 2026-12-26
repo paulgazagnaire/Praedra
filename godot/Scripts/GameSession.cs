@@ -29,6 +29,8 @@ public sealed record Message(int Day, string Text, string System, MsgKind Kind, 
 {
     /// <summary>What the message is about, for the log's kinds (user story G4). Set from the event's type, never from its words.</summary>
     public MsgCat Cat { get; init; } = MsgCat.Orders;
+    /// <summary>The file of the battle this tells about: it can be looked at again. Null: there is none. rule: 78-the-campaign-fights 2</summary>
+    public string Watch { get; init; }
     /// <summary>The core event's type name ("FleetArrived"), or null for the screen's own notes: lets the player choose what stops the clock.</summary>
     public string Tag { get; init; }
 }
@@ -343,7 +345,7 @@ public sealed partial class GameSession
             var m = new Message(day, $"Sibyl: no upkeep room to send regiments to {rising} (uprising). Free some upkeep, or order them yourself.", rising, MsgKind.Warn) { Cat = MsgCat.Orders, Tag = "Sibyl" };
             Messages.Add(m); outcome.New.Add(m);
         }
-        ReadEvents(outcome); _seen.Clear();
+        ReadEvents(outcome); _seen.Clear(); _records.Clear();
         // Every order given before this day was judged in this Step: nothing is "waiting" any more.
         _pending.Clear(); _pendingFleet.Clear(); _pendingInto.Clear(); _plannedMoves.Clear(); PendingHqMove = null; _hqSeq = -1;
         _pendingChar.Clear(); _charOrders.Clear(); _plannedCharMoves.Clear();

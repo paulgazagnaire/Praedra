@@ -150,4 +150,17 @@ public class CampaignCardTests
         fight = CampaignFight.Of(Force("Writ", "Writ", "Wasp", "Wasp"), Places);
         Assert.DoesNotContain(fight.Outcome(fight.Fight(AdmiralGrade.Normal)).Units.Items, a => a.Left);
     }
+
+    // m7-campaign-battles CB54: a battle that is over, fought again for whoever looks on: he steps it himself, the record says before every tick what was ordered then, and it ends the same to the last number
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void CB54_LookedAtOnceMore(int side)
+    {
+        var fight = CampaignFight.Of(Force("Mandate", "Warrant", "Writ", "Rake", "Wasp", "Wasp") with { Defender = 1 }, Places).SeenBy(side);
+        var b = fight.Fight(AdmiralGrade.Normal);
+        var record = SpaceRecord.Of(b.Record.Lines()); var again = record.Begin(Design, fight.Data); var tell = record.Teller(); int steps = 0;
+        while (again.Result == null && steps++ < b.Tick + 10) { tell(again); again.Step(); }
+        Assert.Equal((b.Tick, b.Result, b.StateHash()), (again.Tick, again.Result, again.StateHash()));
+    }
 }

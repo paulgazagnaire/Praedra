@@ -173,7 +173,9 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
     [InlineData(6, 2_400_000, false)]
     public void OneHurtShipLeavesWhileTheOthersFight(int hullPercent, long mandateMm, bool leaves)
     {
-        var scene = Meet("night", "Mandate+Writ", "Rake+Homeward+Grudge", 1);
+        // the Grudge starts where the file of the place has it: from the nearer start it would be in this fight too
+        var far = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { StartLeastM = 100_000 });
+        var scene = SpaceScene.Of(SpaceGround.Load(Design, "night"), SpaceFleet.Parse("Mandate+Writ"), SpaceFleet.Parse("Rake+Homeward+Grudge"), -1, 1, far);
         int At(string c) => scene.Ships.Select((s, i) => (s, i)).Single(x => x.s.Class == c).i;
         int hurt = At("Rake"), friend = At("Homeward"), mandate = At("Mandate"), writ = At("Writ");
         long y = scene.RadiusMm - 1_600_000;
@@ -338,6 +340,23 @@ public class SpaceFightTests(ITestOutputHelper output)
         }
         output.WriteLine(string.Join("\n", seen));
         Assert.True(seen.Count >= 8);
+    }
+
+    // m7-space-battle T448: who has lost before the first second is told so, whatever the fleet is worth (QA-215): these classes alone, three of them, against any fair enemy that can break a shield, and no other class
+    [Fact]
+    public void T448_WhoCannotBreakAShield()
+    {
+        var ground = SpaceGround.Load(Path.Combine(TestData.RepoRoot, "data", "design"), "shallows"); var none = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var c in Real.Classes.Where(c => c.Fighter == null && c.Worth > 0))
+            for (ulong n = 1; n <= 4; n++)
+            {
+                var mine = SpaceFleet.Of(c.Name, c.Name, c.Name); var theirs = SpaceFleet.Against(mine, 1 - c.Side, n, Real);
+                var b = SpaceBattleOf(SpaceScene.Of(ground, mine, theirs, 1 - c.Side, n, Real)); bool helpless = b.IsHelpless(c.Side), they = b.IsHelpless(1 - c.Side);
+                if (helpless) none.Add(c.Name); else Assert.DoesNotContain(c.Name, none);
+                b.Step(); Assert.Equal(helpless == they ? null : helpless ? c.Side : 1 - c.Side, b.Helpless); // the battle itself sees it the same way
+            }
+        Assert.Equal(new[] { "Barge", "Bond", "Bond II", "Dodger", "Indenture", "Mule", "Nest", "Tender", "Wasp", "Writ" }, none);
+        static Praedra.Core.SpaceBattle.SpaceBattle SpaceBattleOf(SpaceScene scene) => Praedra.Core.SpaceBattle.SpaceBattle.Create(scene, Real, 1);
     }
 
     // m7-space-battle T313: a hurt fleet is worth less

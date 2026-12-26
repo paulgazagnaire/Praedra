@@ -105,8 +105,10 @@ public partial class SpaceBefore : Control
     int Dots => Math.Max(1, Mathf.RoundToInt(2 * Per));
     /// <summary>One point of a chart is so many whole pixels of the screen, so that all its dots are alike; and so many points of a chart make a point of the page.</summary>
     int Unit => Math.Max(1, Mathf.RoundToInt(Per)); float Fine => Per / Unit;
+    /// <summary>The place as the battle will find it; the first scenes have ships at places of their own.</summary>
+    Rules.SpaceGround Here { get { var ground = _grounds[_now.Place].Turned(Lies, false); return Raid ? ground : _now.On(ground, _data); } }
     /// <summary>An Edict is in one of the fleets: the battle has the wide field, and so has the big chart. rule: m7-space-battle §20.2</summary>
-    bool Vast => _grounds.TryGetValue(_now.Place, out var g) && g.For(_now.Fleets, _data).IsWide;
+    bool Vast => _grounds.ContainsKey(_now.Place) && Here.IsWide;
     /// <summary>Whatever chart is missing for this size of the window: the big one of the place first, then the small ones, then the other big ones.</summary>
     void Charts()
     {
@@ -116,7 +118,7 @@ public partial class SpaceBefore : Control
         SpaceChart.Quiet[] quiet = Still().Select(q => new SpaceChart.Quiet(new Rect2((q.At.Position - corner) * fine, q.At.Size * fine), q.Fade * fine)).ToArray();
         Task.Run(() =>
         {
-            foreach (var (id, large, open, turn) in todo) _drawn.Enqueue((want, id, large, open, turn, large ? SpaceChart.Paint(_page.Of(id), (open ? _grounds[id].Wide : _grounds[id]).Turned(turn, false), new Vector2I(side, side), Vector2.One * (side / 2f), radius, dot, Spread - 1, quiet)
+            foreach (var (id, large, open, turn) in todo) _drawn.Enqueue((want, id, large, open, turn, large ? SpaceChart.Paint(_page.Of(id), (open ? _grounds[id].Wide : _grounds[id]).Turned(turn, false), new Vector2I(side, side), Vector2.One * (side / 2f), radius, dot, Spread - 1, quiet: quiet)
                 : SpaceChart.Arrows(SpaceChart.Paint(_page.Of(id), _grounds[id], new Vector2I(small, small), Vector2.One * (small / 2f), small / 2f - 1, 1, 0), _grounds[id], small / 2f - 1)));
         }).ContinueWith(t => { if (t.IsFaulted) GD.PushError(t.Exception.ToString()); _drawing = false; });
     }

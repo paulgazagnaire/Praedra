@@ -11,6 +11,7 @@ public class SpaceClickTests
 {
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
     private static readonly SpaceData Quiet = SpaceFights.With(p => p with { Guns = false, Fog = false });
+    private static readonly SpaceData FromTheFile = SpaceFights.With(p => p with { Guns = false, Fog = false, StartLeastM = 100_000 }); // both sides start where the file of the place has them
     private const int LateTicks = 200, HeldTicks = 150;         // under way after 20 s; nobody stands for longer than 15 s
     private const int LateMost = 5, StoodMost = 15;             // T270, of 1,143 ships; before 35 and 87. The goal is none
     private const long UnderWayMm = 100_000, NearMm = 500_000;  // it has flown 100 m, or its nose has come round by 10 degrees; within 500 m of its place it may stand
@@ -87,7 +88,7 @@ public class SpaceClickTests
     private static List<string> Lost(string name, SpaceGround ground, string foe)
     {
         var bad = new List<string>();
-        var scene = SpaceScene.Of(ground, new SpaceFleet(ImmutableArray.Create(new FleetShip(name))), new SpaceFleet(ImmutableArray.Create(new FleetShip(foe))), -1, 0, Quiet);
+        var scene = SpaceScene.Of(ground, new SpaceFleet(ImmutableArray.Create(new FleetShip(name))), new SpaceFleet(ImmutableArray.Create(new FleetShip(foe))), -1, 0, FromTheFile);
         scene = scene with { Ships = scene.Ships[..1], Squadrons = ImmutableArray<SquadronStart>.Empty };
         foreach (int c in Columns) foreach (int r in Rows)
         {
@@ -108,9 +109,10 @@ public class SpaceClickTests
         return bad;
     }
     // still open: the way round is long there, for the longest ship alone. A place leaves this list when its map is wider; none may join it
-    private static readonly string[] LongWayRound = { "Edict drain (-50, -40)", "Edict drain (-50, 0)", "Edict harvested (-50, 0)", "Edict harvested (50, 40)", "Edict shallows (0, 40)" };
+    private static readonly string[] LongWayRound = { "Edict drain (-50, -40)", "Edict drain (-50, 0)", "Edict harvested (-50, 0)", "Edict harvested (50, 40)" };
 
     // m7-space-battle T271: every class gets to 15 places in the middle two thirds of each of the twelve maps: no order is refused, and after two minutes it is 3 km nearer.
+    // From the start in the file of the place: this is about the ways among its stones, how near two fleets start is T208.
     // Before, the Ice Field refused 13 of 15 to the Edict, and the Yard refused the open place behind its dock to every ship
     [Fact, Trait("Category", "Play")]
     public void EveryClassGetsAbout()
