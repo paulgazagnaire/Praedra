@@ -46,7 +46,7 @@ public partial class SpaceBefore
     void List(float top)
     {
         if (_list < 0) return; int side = _list; _spots.RemoveAll(s => !s.Name.StartsWith("admiral ", StringComparison.Ordinal)); var all = Who(side).Select(l => l.Name).Append("").ToArray(); int across = all.Length > MostNarrow ? WideAcross : ListAcross, rows = (all.Length + across - 1) / across; float wide = across * (LeaderArt.W + ListGap) - ListGap, step = LeaderArt.H + ListName + ListGap, high = rows * step - ListGap;
-        float x0 = Size.X - Edge - RightWide - 44 - wide, y0 = Math.Clamp(top, 124, Size.Y - high - 24); var sheet = new Rect2(x0 - 16, y0 - 16, wide + 32, high + 28); _spots.Insert(0, new Spot("admirals close", new Rect2(Vector2.Zero, Size), () => { _list = -1; QueueRedraw(); })); Cloud(sheet); string now = AdmiralOf(side);
+        float x0 = Size.X - Edge - RightWide - (across == WideAcross ? 32 : 44) - wide, y0 = Math.Clamp(top, 124, Size.Y - high - 12); var sheet = new Rect2(x0 - 16, y0 - 16, wide + 32, high + 28); _spots.Insert(0, new Spot("admirals close", new Rect2(Vector2.Zero, Size), () => { _list = -1; QueueRedraw(); })); Cloud(sheet); string now = AdmiralOf(side);
         for (int i = 0; i < all.Length; i++)
         {
             string name = all[i], spot = $"admiral {side} {(name == "" ? Nobody1 : name)}"; var box = new Rect2(x0 + i % across * (LeaderArt.W + ListGap), y0 + i / across * step, LeaderArt.W, LeaderArt.H); bool over = Over(spot), on = name == now; Portrait(name, box, over); if (name != "") Put(name, box.Position.X, box.End.Y + 4, on ? side == _now.Side ? Ui.You : Ui.Enemy : over ? White : Look.Text);

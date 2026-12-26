@@ -80,7 +80,7 @@ public sealed partial class SpaceAfter : Control
     /// <summary>Who has won, beside the ship that decided it.</summary>
     static void Winner(SpacePane p, float x, float y, string name, string line)
     {
-        p.Picture(x, y, LeaderArt.For(name, LeaderArt.Setting.ShipWindow) as ImageTexture); if (LeaderArt.Has(name)) y += LeaderArt.H + 6; p.Words(x, y, name, Bright); foreach (string part in SpaceCommand.Broken(line, Winning - 24)) p.Words(x, y += 20, part, Look.Muted);
+        p.Picture(x, y, LeaderArt.For(name, LeaderArt.Setting.ShipWindow) as ImageTexture); y += LeaderArt.H + 6; p.Words(x, y, name, Bright); foreach (string part in SpaceCommand.Broken(line, Winning - 24)) p.Words(x, y += 20, part, Look.Muted);
     }
     void Decider(SpacePane p, float x, float y)
     {

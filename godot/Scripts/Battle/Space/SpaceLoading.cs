@@ -80,8 +80,8 @@ public sealed partial class SpaceLoading : Control
     /// <summary>The Admiral at the head of the fleet, twice as large as on the page before, both looking into the picture, with the ship and one line; what comes below begins there. rule: 79-the-admiral-has-a-face 1</summary>
     float Leads(Head head, string who, bool you, Color ink)
     {
-        bool painted = LeaderArt.Has(head.Name); float wide = painted ? LeaderArt.W * Big : 0, gap = painted ? HeadGap : 0, high = painted ? LeaderArt.H * Big : 0, x = you ? Edge : Size.X - Edge - wide, y = Top; var setting = _chase ? LeaderArt.Setting.ShipWindowMoving : LeaderArt.Setting.ShipWindow; if (LeaderArt.For(head.Name, setting) is { } face) DrawTextureRect(face, new Rect2(x, y, you ? wide : -wide, high), false);
-        void Row(string text, float down, Color of, int size = 16) => Put(text, you ? x + wide + gap : x - gap - Wide(text, size), y + down, of, size);
+        const float wide = LeaderArt.W * Big, high = LeaderArt.H * Big; float x = you ? Edge : Size.X - Edge - wide, y = Top; var setting = _chase ? LeaderArt.Setting.ShipWindowMoving : LeaderArt.Setting.ShipWindow; if (LeaderArt.For(head.Name, setting) is { } face) DrawTextureRect(face, new Rect2(x, y, you ? wide : -wide, high), false);
+        void Row(string text, float down, Color of, int size = 16) => Put(text, you ? x + wide + HeadGap : x - HeadGap - Wide(text, size), y + down, of, size);
         Row(who, -6, ink, 32); Row(head.Name, 34, White); Row(head.Aboard, 54, Look.Muted); float at = 82; foreach (string part in head.Says.Replace(". ", ".\n").Replace("? ", "?\n").Split('\n').SelectMany(s => SpaceCommand.Broken(s, HeadRoom))) { Row(part, at, Look.Text); at += 20; } /* a row for each sentence */ return y + Math.Max(high, at) + 14;
     }
 
