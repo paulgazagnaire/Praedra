@@ -51,6 +51,7 @@ public sealed class Moon : SpaceMap
     }
     const float BowEnd = 2.16f; // there it goes behind the planet
 
+    public override bool Mixed => true;
     public override (Vector3 Colour, float Dense)? High => (new(0.050f, 0.045f, 0.048f), 26);
     public override IEnumerable<StrewnLook> Strewn()
     {

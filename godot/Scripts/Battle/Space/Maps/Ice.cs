@@ -58,6 +58,7 @@ public sealed class Ice : SpaceMap
         foreach (var (x, z, size, f) in few) { yield return new SpaceBody(bergs[size > 180 ? f : f + 4], BodyStuff.Ice, new Vector3(x, -0.1f * size, z), size, new Vector3(0.25f * MathF.Sin(n * 1.7f), n * 2.1f, 0.25f * MathF.Cos(n * 2.3f))) { Kind = size > 180 ? "medium" : "small", Look = Look }; n++; }
     }
 
+    public override bool Mixed => true;
     public override (Vector3 Colour, float Dense)? High => (new(0.075f, 0.100f, 0.106f), 22);
     public override IEnumerable<StrewnLook> Strewn()
     {
