@@ -153,17 +153,19 @@ public partial class SpaceCommand : Control
         foreach (int i in _awaits.Where(i => _view.Ship(i)?.Order == null).ToArray()) { _awaits.Remove(i); if (!_newest.ContainsKey(i)) _held.Remove(i); }
     }
 
-    /// <summary>The order view (check O3): the picture turns grey while the battle stands still, within 0.3 seconds.</summary>
+    /// <summary>The order view (check O3): the picture turns grey while the battle stands still, within 0.3 seconds. Until it starts for the first time only the ships do: the place keeps two thirds of its colours, for this is the first picture anybody sees of it, and it stands for a minute.</summary>
     void Grey(float dt)
     {
-        _grey = Mathf.MoveToward(_grey, _host.Paused && (!Opening || _homewards && _open > _leaves + Home - 0.5f) ? 1 : 0, dt / 0.3f); _s.Calm = Mathf.SmoothStep(0, 1, _grey); _s.Field.Dim = 1 - _s.Calm; RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey"), _s.Calm);
+        if (_begun && _grey <= 0) _placeGrey = 1; // not with the key itself: the grey has to be gone first, or the place would flash grey
+        _grey = Mathf.MoveToward(_grey, _host.Paused && (!Opening || _homewards && _open > _leaves + Home - 0.5f) ? 1 : 0, dt / 0.3f); _s.Calm = Mathf.SmoothStep(0, 1, _grey); _s.Field.Dim = 1 - _s.Calm; RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey"), _s.Calm); RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey_place"), _s.Calm * _placeGrey);
     }
+    const float FirstGrey = 0.34f; float _placeGrey = FirstGrey;
 
     public void TogglePause() { if (Over) return; _host.Paused = !_host.Paused; if (!_begun) Did("start"); _begun = true; }
     bool _begun; // the first line of help goes with the first start
 
     System.Runtime.GCLatencyMode? _latency;
-    public override void _ExitTree() { if (_latency is { } mode) System.Runtime.GCSettings.LatencyMode = mode; _host?.Dispose(); FreeBehind(); if (_dark != null) GetViewport().Disable3D = _drew; RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey"), 0f); TacticalLook.ResetCursor(); }
+    public override void _ExitTree() { if (_latency is { } mode) System.Runtime.GCSettings.LatencyMode = mode; _host?.Dispose(); FreeBehind(); if (_dark != null) GetViewport().Disable3D = _drew; RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey"), 0f); RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey_place"), 0f); TacticalLook.ResetCursor(); }
 
     // ---------------------------------------------------------------- until it is there
 
