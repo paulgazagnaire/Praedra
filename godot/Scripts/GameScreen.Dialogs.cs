@@ -21,7 +21,7 @@ public partial class GameScreen
     CenterContainer _modalCenter;
     readonly List<Control> _modalStack = new();
     PanelContainer _reportPanel, _confirmPanel, _howPanel, _victoryPanel, _goalPanel, _savePanel, _settingsPanel;
-    Label _reportTitle, _reportBody, _confirmTitle, _confirmBody;
+    Button _reportWatch; Label _reportTitle, _reportBody, _confirmTitle, _confirmBody;
     Button _confirmOk;
     Action _confirmAction;
     Message _reportMessage;
@@ -99,8 +99,8 @@ public partial class GameScreen
         _reportBody = Ui.Label("", null, Ui.Text2);
         DialogBody(_reportPanel, rv, most: ReportMost).AddChild(_reportBody);
         var go = Ui.Button("Go there", () => { if (_reportMessage?.System is string sys) { HideModal(_reportPanel); GoTo(sys, true); } }, "Centre the map on the place");
-        go.SizeFlagsHorizontal = SizeFlags.ShrinkBegin;
-        rv.AddChild(go);
+        _reportWatch = Ui.Button("Watch", () => Watch(_reportMessage), "See this battle again, from the first shot to the last");
+        var row = Ui.HBox(8); row.AddChild(go); row.AddChild(_reportWatch); rv.AddChild(row);
 
         // confirm: no ×, Cancel says it (and Esc)
         _confirmPanel = NewModal(DialogNarrow);
@@ -319,6 +319,7 @@ public partial class GameScreen
         _reportMessage = m;
         SetDialogName(_reportTitle, m.Title ?? "Report");
         _reportBody.Text = m.Detail != null && m.Kind == MsgKind.Battle ? "Battle rules: " + GameBoot.RulesName(S.Rules) + "\n\n" + m.Detail : m.Detail ?? m.Text;
+        _reportWatch.Visible = CanWatch(m);
         ShowModal(_reportPanel);
         if (m.System != null && G.TryFindSystem(m.System, out int idx)) _view.Centre(idx);
     }
