@@ -259,11 +259,11 @@ public sealed class GameHost
         // rule: m7-campaign-battles §What the card says: the picture this side has of the enemy's fleets there, its own leaders and its seat
         Battles.Knows = (system, side) =>
         {
-            var seen = Fog.Picture(side, system)?.Fleets?.Value.Where(f => f.Side != side).ToList() ?? new();
+            var known = Fog.KnownThisMorning(side, system); var seen = known?.Fleets.Where(f => f.Side != side).ToList() ?? new();
             SortedDictionary<string, int> Count(Func<Praedra.Core.Fog.FleetPicture, IEnumerable<KeyValuePair<string, int>>> of) =>
                 new(seen.SelectMany(of).GroupBy(p => p.Key).ToDictionary(g => g.Key, g => g.Sum(p => p.Value)), StringComparer.Ordinal);
             bool leader = game.State.Fleets.Values.Any(f => f.At == system && f.Side == side && Characters.AttachedTo(f.Id).Any(c => c.Side == side));
-            return new(Count(f => f.Ships), Count(f => f.Squadrons), leader, Tolls.CapitalOf(side) == system);
+            return new(Count(f => f.Ships), Count(f => f.Squadrons), leader, Tolls.CapitalOf(side) == system) { Day = known?.Day };
         };
         // rule: B7-bombardment §4.3: the holder's General standing on the system multiplies the batteries' return fire (the system General post is
         // cleared on a holder change, so its holder is the system's)

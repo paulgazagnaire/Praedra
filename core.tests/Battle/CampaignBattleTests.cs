@@ -624,4 +624,32 @@ public class CampaignBattleTests
         Assert.NotEqual(BattleMatters.Seat, hand!.Matters);
         Assert.NotEmpty(collective.Theirs);
     }
+
+    // m7-campaign-battles CB46: a fleet that comes sees who is there before the day's battle, but the card tells what its side knew that morning: nobody, or whom it had seen there, and when
+    [Fact]
+    public void CB46_WhoComesKnowsWhatItKnewThatMorning()
+    {
+        var host = NewGame.Create(new NewGameOptions { Seed = 6, Preset = StartPreset.MedA, Settings = new GameSettings { Battle = new BattleParams { Ruleset = BattleRuleset.Space } } });
+        var galaxy = host.Data.Galaxy; var state = host.Game.State;
+        CampaignBrief? Come(string at, Side comes)
+        {
+            var goal = galaxy.Systems.First(x => x.Name == at);
+            string from = galaxy.Systems.Where(x => x.Name != at && !state.Fleets.Values.Any(f => f.At == x.Name)).OrderBy(x => (long)(x.MapX - goal.MapX) * (x.MapX - goal.MapX) + (long)(x.MapY - goal.MapY) * (x.MapY - goal.MapY)).ThenBy(x => x.Name, StringComparer.Ordinal).First().Name;
+            int fleet = host.Fleets.AddFleet(comes, "comes", new[] { "Mandate", "Warrant" }, from); host.Game.Submit(n => new MoveFleetOrder(n, comes, fleet, at));
+            CampaignBrief? card = null; host.Battles.Asks = f => { if (f.Force.System == at && card == null) card = host.Battles.Brief(f, comes); return false; };
+            for (int day = 0; day < 60 && card == null; day++) host.Game.Step();
+            return card;
+        }
+        string dark = galaxy.Systems.Select(x => x.Name).Where(n => host.Fleets.OwnerOf(n) == null && host.Fog.Picture(Side.Hand, n)?.Fleets == null && !state.Fleets.Values.Any(f => f.At == n)).Order(StringComparer.Ordinal).First();
+        host.Fleets.AddFleet(Side.Collective, "guard", new[] { "Rake", "Wasp" }, dark);
+        var blind = Come(dark, Side.Hand)!;
+        Assert.Equal((true, 0, null, BattleMatters.Unknown), (blind.Blind, blind.Theirs.Count, blind.SeenDay, blind.Matters));
+
+        string home = galaxy.Systems.Select(x => x.Name).Where(n => host.Fleets.OwnerOf(n) == Side.Hand && !state.Fleets.Values.Any(f => f.At == n)).Order(StringComparer.Ordinal).First();
+        host.Fleets.AddFleet(Side.Collective, "raid", new[] { "Rake", "Wasp" }, home);
+        host.Battles.Asks = null; host.Game.Step(); // his people there have seen them for a night
+        var seen = Come(home, Side.Hand)!;
+        Assert.Equal((true, 2), (seen.Blind, seen.Theirs.Count));
+        Assert.Equal(host.Game.Day - 1, seen.SeenDay); // the battle was yesterday's, and its morning's picture was a day's work old
+    }
 }

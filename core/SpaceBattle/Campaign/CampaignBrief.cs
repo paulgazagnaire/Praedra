@@ -19,6 +19,8 @@ public enum BattleMatters { Chase, Leader, Seat, Harvester, CanSaveSomething, Fa
 public sealed record CampaignKnows(IReadOnlyDictionary<string, int> Ships, IReadOnlyDictionary<string, int> Squadrons, bool Leader, bool Seat)
 {
     public static readonly CampaignKnows Nothing = new(ImmutableSortedDictionary<string, int>.Empty, ImmutableSortedDictionary<string, int>.Empty, false, false);
+    /// <summary>The day of the picture those ships are from; null = it has none.</summary>
+    public int? Day { get; init; }
 }
 
 /// <summary>How one battle of the forecast ended for the side that asks. rule: m7-campaign-battles §What the card says</summary>
@@ -71,6 +73,8 @@ public sealed class CampaignBrief
     public required IReadOnlyList<BattleUnit> Theirs { get; init; }
     /// <summary>It comes to them, and what it knows of them is what it saw there before.</summary>
     public required bool Blind { get; init; }
+    /// <summary>The day it saw them there; null = it never did, or it sees them now.</summary>
+    public int? SeenDay { get; private init; }
     /// <summary>The side that has nothing to hurt the enemy with, comes out right beside them and can only run; -1 = nobody. Of an enemy it has not seen for a while: as it imagines it. rule: m7-campaign-battles §Alone among enemies</summary>
     public int Runs { get; private init; } = -1;
     /// <summary>The side that is hunted down here; -1 = nobody.</summary>
@@ -115,7 +119,7 @@ public sealed class CampaignBrief
         int runs = !blind || fight.Scene.Runs == side ? fight.Scene.Runs : ships.Count > 0 && own.Count > 0 ? CampaignFight.Of(believed, places).Scene.Runs : -1;
         return new CampaignBrief(fight, places, believed, side)
         {
-            Own = own, Waiting = waits, Theirs = ships, Blind = blind, Runs = runs,
+            Own = own, Waiting = waits, Theirs = ships, Blind = blind, SeenDay = blind && ships.Count > 0 ? knows.Day : null, Runs = runs,
             Matters = Why(force, side, own, waits, ships, knows, data),
         };
     }

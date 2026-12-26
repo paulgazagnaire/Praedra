@@ -175,7 +175,6 @@ public partial class Main : Control
     /// <summary>A battle of the campaign that the player fights himself: the map stays as it is behind it, and is there again when it is over. rule: 78-the-campaign-fights, part F</summary>
     void ShowCampaignBattle(GameScreen map, Praedra.Core.SpaceBattle.CampaignFight fight, Praedra.Core.SpaceBattle.SpaceRecord left, Action<Praedra.Core.SpaceBattle.CampaignOutcome, bool> done)
     {
-        fight = fight.SeenBy((int)map.S.Player); // the player stands at the near edge
         var battle = new Battle.Space.SpaceCommand { Setup = "campaign " + fight.Force.System, Campaign = fight, Written = map.S.RecordOf(fight), Resumes = left, Choice = Battle.Space.SpaceCommand.Page(fight, (int)map.S.Player, map.S.Host.Battles.Params.SpaceGrade) };
         void Back(Praedra.Core.SpaceBattle.CampaignOutcome outcome, bool seen) { RemoveChild(battle); battle.QueueFree(); map.ProcessMode = ProcessModeEnum.Inherit; map.Visible = true; if (outcome != null) done(outcome, seen); }
         battle.Settled += Back; battle.Menu += () => { RemoveChild(battle); battle.QueueFree(); ShowMenu(); }; battle.Leave += () => Back(null, false); // null: the picture could not be made, and the card is still there
@@ -253,6 +252,7 @@ public partial class Main : Control
                     break;
                 case "--howto": gs.ShotShowHowTo(); break;
                 case "--meet" when i + 3 < _args.Length: gs.S.OpponentIdle = true; gs.S.Host.Fleets.AddFleet(gs.S.Player, "Test", _args[i + 1].Split(','), _args[i + 3]); gs.S.Host.Fleets.AddFleet(gs.S.Enemy, "Test", _args[i + 2].Split(','), _args[i + 3]); break;   // two fleets at one system, for the card before a battle (the computer gives no orders, or it would send its own away): --rules space --meet Decree,Writ Rake,Wasp Charter
+                case "--come" when i + 3 < _args.Length: gs.S.OpponentIdle = true; SendTo(gs.S, _args[i + 1], _args[i + 2], _args[i + 3]); break;   // the enemy stands at that system and your fleet is on its way there (free flight: `--rules space`)
                 case "--open" when i + 1 < _args.Length: gs.ShotOpenSection(_args[i + 1]); break;
                 case "--moveto" when i + 1 < _args.Length: gs.ShotMove(_args[i + 1]); break;
                 case "--preview" when i + 1 < _args.Length: gs.ShotPreview(_args[i + 1]); break;
