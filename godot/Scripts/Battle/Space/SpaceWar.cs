@@ -89,7 +89,7 @@ public sealed partial class SpaceWar
     void Tear(Turn turn)
     {
         var s = turn.Shot; if (Craft(s.At) || s.Gun != SpaceLog.Gun.Heavy || s.End != SpaceLog.End.Hull) return;
-        for (int k = 0; k < turn.Rounds.Length; k++) if (s.Shells[k].Hit) Wounds[s.At].Add(new Wound(s.Lands, turn.Rounds[k].Local, SpaceScene.BurstWide(_k[s.At].Length) * SpaceScene.BurstOf(turn.Size)));
+        for (int k = 0; k < turn.Rounds.Length; k++) if (s.Shells[k].Hit && !s.Glances(k)) Wounds[s.At].Add(new Wound(s.Lands, turn.Rounds[k].Local, SpaceScene.BurstWide(_k[s.At].Length) * SpaceScene.BurstOf(turn.Size)));
     }
 
     /// <summary>before: the same turn as it was laid out a tick ago. The spot on the hull stays: to find it costs far more than all the rest.</summary>
@@ -112,9 +112,17 @@ public sealed partial class SpaceWar
                 else { float half = Body(s.At).Z * 0.5f, off = q.Miss != 0 ? q.Miss : (H(seed, k) < 0.5f ? -1 : 1) * 90; to = foe * new Vector3(0, 0, off > 0 ? -half - off : half - off); }
                 rounds[k] = Ends(new Round(from, to, local, s.Fired, s.Lands, told ? s.Lands : s.Lands + FliesOn, strikes, seed + k * 7, told && !strikes && s.Gun == SpaceLog.Gun.Heavy && _gas.Any(g => g.At.DistanceTo(new Vector2(to.X, to.Z)) < g.R)), s, seen ? gun.Size : 1);
             }
+            for (int k = 0; k < rounds.Length; k++) if (rounds[k].Strikes && s.Glances(k)) rounds[k] = rounds[k] with { Off = Thrown(foe.Basis, rounds[k]) };
             until = Math.Max(s.Lands + (s.Gun == SpaceLog.Gun.Heavy ? 6.5f : 3), rounds.Max(r => s.End == SpaceLog.End.Rock || r.Stone >= 0 ? r.Ends + RockLasts : 0));
         }
         _longest = Math.Max(_longest, until - s.Fired); return new Turn(s, muzzle, aim, rounds, until) { Stream = stream, Size = seen ? gun.Size : 1 };
+    }
+
+    /// <summary>The way a heavy shell flies on that the plates of an Edict throw off (order 112): away from the side it struck, flatter than it came, and upwards, so that one sees it leave the hull from above too.</summary>
+    static Vector3 Thrown(Basis hull, Round r)
+    {
+        var d = (hull.Inverse() * (r.To - r.From)).Normalized(); bool flank = Math.Abs(d.X) > 0.4f * Math.Abs(d.Z); float away = 0.45f + 0.5f * H(r.Seed, 41), up = 0.20f + 0.35f * H(r.Seed, 42), slides = (flank ? d.Z : d.X) + (H(r.Seed, 43) < 0.5f ? -1 : 1) * (0.4f + 0.8f * H(r.Seed, 45));
+        return hull * (flank ? new Vector3(-MathF.Sign(d.X) * away, up, slides) : new Vector3(slides, up, -MathF.Sign(d.Z) * away)).Normalized();
     }
 
     /// <summary>Where a heavy shell comes to its end on the stone that is drawn (order 142): one that misses flies on until a great rock stands in its way, and one that the rules let end at a rock's circle ends on the rock itself.

@@ -38,6 +38,7 @@ internal sealed class Picture
 
     private readonly int _side;
     private readonly SortedDictionary<int, Known> _known = new();
+    private readonly SortedSet<int> _met = new(); // every enemy it has ever known of
 
     public Picture(int side) => _side = side;
 
@@ -49,6 +50,11 @@ internal sealed class Picture
     public readonly List<ShipView> Spent = new();
     /// <summary>The enemies it knows of, and those it has in sight, by id.</summary>
     public readonly List<Known> Foes = new(), Seen = new();
+    /// <summary>
+    /// More of them may wait in the Deep, and one of those that were here is gone, so the next one is on its way. Nobody is told how many wait: it has counted eight in the campaign, which alone has bigger fleets
+    /// (its scenes alone have a limit for squadrons), or seen a ninth one come. rule: m7-space-battle §30.6, §32.2
+    /// </summary>
+    public bool MoreCome => Foes.Count < _met.Count && _met.Count >= SpaceFleet.MostShips + (View.Scene.MostSquadrons > 0 ? 0 : 1);
 
     public void Look(SpaceView v)
     {
@@ -85,6 +91,7 @@ internal sealed class Picture
             var k = _known[m.Id] = new Known { Id = m.Id, Class = m.Class, Hull = m.Class.HullMilli, Shield = m.Class.ShieldMilli };
             Remember(k, m, v.Tick);
         }
+        _met.UnionWith(_known.Keys);
         foreach (var k in _known.Values)
         {
             if (k.Seen) { Read(k); Seen.Add(k); }

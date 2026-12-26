@@ -14,7 +14,8 @@ namespace PraedraViewer.Battle.Space;
 public static class SpaceBake
 {
     /// <summary>How much of the sun every spot of the gas sees, and up to what height the shadow over that spot reaches.</summary>
-    public sealed record Shade(ImageTexture Light, ImageTexture Top);
+    public sealed record Shade(ImageTexture Light, ImageTexture Top) { /// <summary>The shadows of thick clouds alone: r how much of the sun they take, g how high the shadow reaches (as in Top). None: null.</summary>
+        public ImageTexture Clouds { get; init; } }
     /// <summary>One rock's skin: its fine slopes and its colour, and how much of the sun each spot of it sees. Both unrolled from the ball of directions around its middle (octahedron).</summary>
     public sealed record Skin(ImageTexture Stone, ImageTexture Light);
 
@@ -118,7 +119,7 @@ public static class SpaceBake
             float v = Math.Clamp((y + 0.5f) / n * M - 0.5f, 0, M - 1.001f); int yi = (int)v; v -= yi;
             for (int x = 0; x < n; x++) { float u = Math.Clamp((x + 0.5f) / n * M - 0.5f, 0, M - 1.001f); int i = yi * M + (int)u; u -= (int)u; light[y * n + x] = (byte)(light[y * n + x] * Mathf.Lerp(Mathf.Lerp(rough[i], rough[i + 1], u), Mathf.Lerp(rough[i + M], rough[i + M + 1], u), v) + 0.5f); }
         });
-        li = Image.CreateFromData(n, n, false, Image.Format.R8, light); li.GenerateMipmaps(); return new(ImageTexture.CreateFromImage(li), ImageTexture.CreateFromImage(Image.CreateFromData(nt, nt, false, Image.Format.Rh, top)));
+        li = Image.CreateFromData(n, n, false, Image.Format.R8, light); li.GenerateMipmaps(); return new(ImageTexture.CreateFromImage(li), ImageTexture.CreateFromImage(Image.CreateFromData(nt, nt, false, Image.Format.Rh, top))) { Clouds = shade.Clouds };
     }
 
     /// <summary>Works out everything about the rocks of one battle.</summary>
