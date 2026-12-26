@@ -534,6 +534,12 @@ public sealed partial class SpaceBattle
     private int ShieldBackAt(SpaceShip s) => s.Gone || s.Shield > 0 || SpaceDamage.ShieldCap(s.Class, s.Hull) == 0 || SpaceDamage.Regain(s.Class, s.Hull, s.Hits(SpaceSystem.ShieldGen)) == 0 ? -1
         : (Math.Max(Tick, s.LastHit + ShieldPause) + SecondTicks - 1) / SecondTicks * SecondTicks;
 
+    /// <summary>It came out of the Deep less than a minute ago, and its shields are still warming up. rule: m7-space-battle §12.7</summary>
+    private bool Cold(SpaceShip s) => Data.Params.ColdShieldPercent < 100 && Tick <= Data.Params.ColdShieldTicks && s.Squadron == null && Scene.FromTheDeep(s.Side);
+
+    /// <summary>So much a cold shield has gained by itself up to this tick.</summary>
+    private long Warms(SpaceShip s, int tick) => s.Class.ShieldMilli * (100 - Data.Params.ColdShieldPercent) / 100 * tick / Data.Params.ColdShieldTicks;
+
     /// <summary>Every second a shield that nothing has hit for a while gains. rule: m7-space-battle §12.7, §Tick order 8</summary>
     private void RaiseShields()
     {
@@ -541,10 +547,11 @@ public sealed partial class SpaceBattle
         int pause = ShieldPause;
         foreach (var s in _units)
         {
-            if (s.Gone || Tick - s.LastHit < pause) continue;
+            bool cold = Cold(s);
+            if (s.Gone || !cold && Tick - s.LastHit < pause) continue;
             long cap = SpaceDamage.ShieldCap(s.Class, s.Hull), was = s.Shield;
             if (was >= cap) continue;
-            s.Shield = Math.Min(cap, was + SpaceDamage.Regain(s.Class, s.Hull, s.Hits(SpaceSystem.ShieldGen)));
+            s.Shield = Math.Min(cap, was + (cold ? Warms(s, Tick) - Warms(s, Tick - SecondTicks) : SpaceDamage.Regain(s.Class, s.Hull, s.Hits(SpaceSystem.ShieldGen))));
             if (_shieldBy.ContainsKey(s.Id)) NoteMended(s, s.Shield - was, was == 0);
             if (was == 0 && s.Shield > 0) Tell(new ShieldChanged(Tick, s.Id, true), Seers(s));
         }

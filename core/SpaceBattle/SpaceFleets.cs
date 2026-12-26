@@ -57,6 +57,8 @@ public sealed partial record SpaceScene
     public int Attacker { get; init; } = -1;
     /// <summary>Which side stands at the place's start 0, and has the first ids.</summary>
     public int FirstSide { get; init; }
+    /// <summary>This side came out of the Deep a moment ago: the attacker, and in a chase both. rule: m7-space-battle §12.7</summary>
+    public bool FromTheDeep(int side) => side == Attacker || HotSide >= 0;
     public bool IsWide => Ground?.IsWide == true;
     /// <summary>The side that was hunted down here: its jump drives are still hot, no ship of it can jump before <see cref="HotUntil"/>. -1 = nobody. rule: m7-pursuit §C4</summary>
     public int HotSide { get; init; } = -1;
