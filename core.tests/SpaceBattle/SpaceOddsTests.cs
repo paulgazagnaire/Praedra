@@ -68,26 +68,4 @@ public class SpaceOddsTests(ITestOutputHelper output)
         var squadron = Real.Classes.First(c => c.Fighter != null);
         Assert.InRange(ShellOdds.Milli(Real.Params, GunKind.Heavy, squadron, ShotLine.Common(squadron) with { GapMm = 3_500_000 }), 0, 120);
     }
-
-    // m7-space-battle T569: on the sand table a ship does not fire through its friend: a Rake 3.5 km from a Mandate hurts it; with another Rake across its line it hardly does; with that one beside the line, or right over it, it does as before
-    [Fact]
-    public void TheTableKnowsWhoStandsInTheLine()
-    {
-        long Hurt(int x, int y, int degrees)
-        {
-            var b = Fight(Real, 1, Open, At("Rake", 0, 0, 0), At("Mandate", 0, 3500, 90), At("Rake", 6000, -3000, 0));
-            b.Step();
-            b.Ships[2].M = new Motion { X = x * 1_000_000L, Y = y * 1_000_000L, H = degrees * Deg };
-            var p = new Picture(Foe); p.Look(b.View(Foe));
-            var table = new SandTable(Real, b.Scene);
-            table.Set(p.Own, p.Foes, _ => true);
-            table.Play(p.Own.Select(s => new Job(Errand.Hold)).ToArray(), 3);
-            return table.After[p.Own.FindIndex(x => x.Id == 0)].Done;
-        }
-        long alone = Hurt(6000, -3000, 0);
-        Assert.True(alone > 0);
-        Assert.InRange(Hurt(0, 1700, 90), 0, alone / 3);    // across the line
-        Assert.InRange(Hurt(2500, 1700, 90), alone * 9 / 10, alone * 11 / 10); // beside it
-        Assert.InRange(Hurt(0, 200, 0), alone * 9 / 10, alone * 11 / 10);      // over it: friends pass over one another
-    }
 }

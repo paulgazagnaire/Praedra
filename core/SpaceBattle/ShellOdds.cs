@@ -25,9 +25,9 @@ public readonly record struct ShotLine(long GapMm, int Off, long AcrossMmS)
 /// </summary>
 public static class ShellOdds
 {
-    // what the reckoning cannot know: another ship lies in the way, or the target turns or brakes while the shell flies. In hundredths for every kilometre, and so much is left at least. Measured: 42 battles, all fourteen named fights,
-    // 36,000 shells. rule: m7-space-battle §12.16
-    private const int LostPerKmPercent = 7, SquadronLostPerKmPercent = 35, LeastPercent = 10;
+    // what the reckoning cannot know: another ship lies in the way, or the target turns or brakes while the shell flies. In hundredths for every kilometre, and so much is left at least. Measured: 56 battles, all fourteen named fights,
+    // 46,000 shells. rule: m7-space-battle §12.16
+    private const int LostPerKmPercent = 5, SquadronLostPerKmPercent = 35, LeastPercent = 10;
     private const int Parts = 5; // so many spots on the hull and so many errors in the speed are looked at, evenly spread
     private const long RadPerMilliDegree = 17_453; // thousand millionths of a radian
 
@@ -38,7 +38,7 @@ public static class ShellOdds
         long half = (SpaceMath.Scale(target.LengthMm, sin) + SpaceMath.Scale(target.WidthMm, cos)) / 2, spots = SpaceMath.Scale(target.LengthMm * (long)SpaceBattle.AimsWithin / 1000, sin);
         long far = Math.Max(0, line.GapMm) + (SpaceMath.Scale(target.LengthMm, cos) + SpaceMath.Scale(target.WidthMm, sin)) / 2;
         long angle = Math.Max(1, far * p.AimErrorMilliDegrees / 1000 * RadPerMilliDegree / 1_000_000);
-        long lead = gun == GunKind.Heavy && p.ShellSpeedMps > 0 ? line.AcrossMmS * (far / p.ShellSpeedMps) / 1000 * LeadErrorPercent(p) / 100 : 0;
+        long lead = gun == GunKind.Heavy && p.ShellSpeedMps > 0 ? line.AcrossMmS * (far / p.ShellSpeedMps) / 1000 * p.LeadErrorPercent / 100 : 0;
         long sum = 0;
         for (int i = 0; i < Parts; i++)
             for (int j = 0; j < Parts; j++)
@@ -50,6 +50,4 @@ public static class ShellOdds
         long left = Math.Max(LeastPercent * 1_000_000L, 100_000_000L - far * (target.Fighter != null ? SquadronLostPerKmPercent : LostPerKmPercent)); // millionths of a hundredth
         return (int)(sum / (Parts * Parts) * left / 100_000_000);
     }
-
-    private static int LeadErrorPercent(SpaceParams p) => 0;
 }

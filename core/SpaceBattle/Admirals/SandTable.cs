@@ -27,7 +27,7 @@ internal sealed partial class SandTable
     private sealed class Kind
     {
         public required SpaceClass Class;
-        public int Top, Gain, Turn, TurnGain, Good, Long, End, Room, Hull, Shield, Regen, HalfLength, Along, Across; // Along, Across: half its length and half its width. End: where it stays when it keeps away
+        public int Top, Gain, Turn, TurnGain, Good, Long, End, Room, Hull, Shield, Regen, HalfLength; // End: where it stays when it keeps away
         public int CiwsReach;
         public bool Small, SideOn;
     }
@@ -49,12 +49,10 @@ internal sealed partial class SandTable
     private const int Flanks = 5, Crossings = 8, CrossingDm = 400; // the sine of the angle in quarters; the speed across the line in steps of 40 m/s
     private static readonly int[] FlankOff = { 0, 14_478, 30_000, 48_590, 90_000 }; // the angles that belong to those sines, thousandths of a degree
     private readonly (int X, int Y, int R)[] _rocks;
-    private readonly int _airDm;                   // so much air a gun wants between its line and a friend
     private readonly bool _real;                   // shells fly straight on
     private readonly int _radius, _weakens; // _weakens: percent of its fire that a ship loses with its hull
     private Piece[] _start = Array.Empty<Piece>(), _now = Array.Empty<Piece>();
     private bool[] _clear = Array.Empty<bool>();
-    private byte[] _free = Array.Empty<byte>();   // percent of the guns of one ship that no friend hides from another. rule: m7-space-battle §11.9
     private int[] _loss = Array.Empty<int>();
     private int _n, _bite = 100_000; // so much CIWS from behind is an engine hit
     private const int Stick = 50;                  // percent: so much better another target must be for an enemy to turn to it
@@ -68,7 +66,7 @@ internal sealed partial class SandTable
 
     public SandTable(SpaceData data, SpaceScene scene)
     {
-        _data = data; _real = data.Params.RealShells; _airDm = data.Params.FriendRoomM * 10; _weakens = data.Params.HullWeakensFirePercent;
+        _data = data; _real = data.Params.RealShells; _weakens = data.Params.HullWeakensFirePercent;
         _passDm = data.Params.PassM is >= 0 and var m ? Math.Min(m * 10, ClearDm) : ClearDm;
         _radius = (int)(scene.RadiusMm / 100);
         _rocks = scene.RockCircles.Where(c => c.R >= 100_000).Select(c => ((int)(c.X / 100), (int)(c.Y / 100), (int)(c.R / 100))).ToArray();
@@ -99,7 +97,7 @@ internal sealed partial class SandTable
         _kinds = _kinds.Append(new Kind
         {
             Class = c, Top = (int)(c.TopSpeed / 10_000), Gain = (int)(c.Push / 1000), Turn = Math.Max(1, (int)((long)c.SwingRate * 10 * Parts / SpaceMath.Turn)), TurnGain = Math.Max(1, (int)((long)c.SwingGain * 100 * Parts / SpaceMath.Turn)), Good = c.GoodRangeMm / 100, Long = c.LongReachMm / 100, End = (int)Math.Min(c.LongReachMm * 94L, c.SightMm * 92L) / 10_000, Room = c.RockRoomMm / 100,
-            Hull = (int)c.HullMilli, Shield = (int)c.ShieldMilli, Regen = (int)c.RegenMilli, HalfLength = c.LengthMm / 400, Along = c.LengthMm / 200, Across = c.WidthMm / 200, Small = c.Small, SideOn = c.SideOn,
+            Hull = (int)c.HullMilli, Shield = (int)c.ShieldMilli, Regen = (int)c.RegenMilli, HalfLength = c.LengthMm / 400, Small = c.Small, SideOn = c.SideOn,
             CiwsReach = c.Batteries.Where(b => b.Gun == GunKind.Ciws).Select(b => b.ReachMm / 100).DefaultIfEmpty(0).Max(),
         }).ToArray();
         int n = _kinds.Length;
@@ -184,7 +182,7 @@ internal sealed partial class SandTable
         foreach (var s in own) KindOf(s.Class);
         foreach (var f in foes) KindOf(f.Class);
         _n = own.Count + foes.Count;
-        if (_start.Length < _n) { _start = new Piece[_n]; _now = new Piece[_n]; _loss = new int[_n]; _clear = new bool[_n * _n]; _free = new byte[_n * _n]; }
+        if (_start.Length < _n) { _start = new Piece[_n]; _now = new Piece[_n]; _loss = new int[_n]; _clear = new bool[_n * _n]; }
         int i = 0;
         foreach (var s in own) _start[i++] = Of(s.Id, 0, s.Class, s.Motion, s.Hull, s.Shield, s.Systems[(int)SpaceSystem.Engines], s.Systems[(int)SpaceSystem.Weapons], s.Systems[(int)SpaceSystem.ShieldGen]);
         foreach (var f in foes) _start[i++] = Of(f.Id, 1, f.Class, f.M, f.Hull, f.Shield, f.EngineHits, f.WeaponHits, 0);
@@ -268,10 +266,6 @@ internal sealed partial class SandTable
             for (int b = a + 1; b < _n; b++)
                 if (_now[a].Side != _now[b].Side && !_now[a].Gone && !_now[b].Gone)
                     _clear[a * _n + b] = _clear[b * _n + a] = Far(_now[a].X - _now[b].X, _now[a].Y - _now[b].Y) < Math.Max(_kinds[_now[a].Kind].Long, _kinds[_now[b].Kind].Long) + LookSpareDm && Clear(_now[a].X, _now[a].Y, _now[b].X, _now[b].Y);
-        if (_real)
-            for (int a = 0; a < _n; a++)
-                for (int b = 0; b < _n; b++)
-                    if (_clear[a * _n + b] && _now[a].Side != _now[b].Side && !_now[a].Gone && !_now[b].Gone) _free[a * _n + b] = (byte)Unhidden(a, b);
         for (int i = 0; i < _n; i++)
         {
             ref var p = ref _now[i];
@@ -297,38 +291,6 @@ internal sealed partial class SandTable
             else if (k.Small && _now[best].Shield > 0 && Friend(i) is >= 0 and var f) p.Job = new(Errand.Follow, f);
             else p.Job = new(Errand.Attack, best);
         }
-    }
-
-    /// <summary>
-    /// The percent of a ship's guns that no hull of its own side hides from that enemy: they lie spread out along the hull, and each of them holds its fire while a friend and some air stand in its line. Whoever lies over or
-    /// under the shooter hides nothing. rule: m7-space-battle §11.9, §30.2
-    /// </summary>
-    private int Unhidden(int i, int j)
-    {
-        ref var p = ref _now[i]; ref var q = ref _now[j];
-        long dx = q.X - p.X, dy = q.Y - p.Y, d = Math.Max(1, Far((int)dx, (int)dy));
-        int free = 100, wide = 0;
-        for (int f = 0; f < _n; f++)
-        {
-            ref var r = ref _now[f];
-            if (f == i || r.Gone || r.Side != p.Side) continue;
-            long ex = r.X - p.X, ey = r.Y - p.Y, along = (ex * dx + ey * dy) / d, across = (ex * dy - ey * dx) / d;
-            var k = _kinds[r.Kind];
-            if (along <= 0 || along >= d || Math.Abs(across) > k.Along + _kinds[p.Kind].Along + _airDm || Far((int)ex, (int)ey) < k.Along / 2 + _kinds[p.Kind].Along / 2) continue;
-            if (wide == 0) wide = Shows(p, dx, dy, d);
-            int hides = Shows(r, dx, dy, d) + _airDm;
-            long from = Math.Max(-wide, across - hides), to = Math.Min(wide, across + hides);
-            if (to > from) free -= (int)((to - from) * 100 / (2 * wide));
-        }
-        return Math.Max(0, free);
-    }
-
-    /// <summary>Half of what a hull shows across this line.</summary>
-    private int Shows(in Piece p, long dx, long dy, long d)
-    {
-        int sin = Sine[p.H], cos = Sine[(p.H + Quarter) & (Parts - 1)]; var k = _kinds[p.Kind];
-        long flank = Math.Abs(dx * cos - dy * sin) / d, nose = Math.Abs(dx * sin + dy * cos) / d;
-        return Math.Max(1, (int)((k.Along * flank + k.Across * nose) >> SinShift));
     }
 
     private int Friend(int i)
@@ -601,10 +563,8 @@ internal sealed partial class SandTable
                 int v;
                 if (_real)
                 {
-                    int free = _free[i * _n + j];
-                    if (free == 0) continue;
                     int far = Math.Max(1, gap + k.HalfLength + t.HalfLength), flank = (int)Math.Min(Flanks - 1, ((Math.Abs(dx * Sine[(q.H + Quarter) & (Parts - 1)] - dy * Sine[q.H]) >> SinShift) * 8 / far + 1) / 2);
-                    v = Fire(p.Kind, arc, q.Kind, q.Shield > 0 ? 1 : 0, band, flank, (int)Math.Min(Crossings - 1, (Math.Abs(q.VX * dy - q.VY * dx) / far + CrossingDm / 2) / CrossingDm)) * free / 100;
+                    v = Fire(p.Kind, arc, q.Kind, q.Shield > 0 ? 1 : 0, band, flank, (int)Math.Min(Crossings - 1, (Math.Abs(q.VX * dy - q.VY * dx) / far + CrossingDm / 2) / CrossingDm));
                 }
                 else v = _fire[At(p.Kind, arc, q.Kind, q.Shield > 0 ? 1 : 0, band)];
                 if (v == 0) continue;

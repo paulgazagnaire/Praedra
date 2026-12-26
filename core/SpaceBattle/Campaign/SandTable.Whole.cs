@@ -22,7 +22,7 @@ internal sealed partial class SandTable
         _whole = true; Onward = true; _bite = _bite / Math.Max(1, dials.Bite) * 100;
         _n = scene.Ships.Length;
         foreach (var s in scene.Ships) KindOf(_data[s.Class]);
-        _start = new Piece[_n]; _now = new Piece[_n]; _loss = new int[_n]; _clear = new bool[_n * _n]; _free = new byte[_n * _n];
+        _start = new Piece[_n]; _now = new Piece[_n]; _loss = new int[_n]; _clear = new bool[_n * _n];
         int[] idle = new int[2], ready = new int[2]; var able = new bool[2]; int[] hulls = new int[_n], shields = new int[_n];
         for (int i = 0; i < _n; i++)
         {
