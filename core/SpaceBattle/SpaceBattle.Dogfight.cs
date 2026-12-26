@@ -128,11 +128,15 @@ public sealed partial class SpaceBattle
     {
         var w = f.Squadron!;
         bool later = w.Then != null; // it goes home first
+        bool stays = DecksWait && f.Class.Fighter!.Bomber; // without a target it stays on its deck and is ready: nobody told it to circle with its torpedoes. rule: m7-space-battle §14.17
         var o = w.Then ?? f.Order!;
-        if (later) w.Then = SpaceOrder.Launch(f.Id); else { f.Order = null; w.Run = Run.To; }
+        if (later) w.Then = stays ? null : SpaceOrder.Launch(f.Id); else { f.Order = null; w.Run = Run.To; }
         Tell(new OrderEnded(Tick, o, why), Own(f));
-        if (o.Kind != SpaceOrderKind.Attack || !f.Out && !w.Leaves || f.Behaviour == SpaceBehaviour.Passive) return;
-        if (NextAfter(f, t) is not { } next) return;
+        if (o.Kind != SpaceOrderKind.Attack || !f.Out && !w.Leaves || f.Behaviour == SpaceBehaviour.Passive || NextAfter(f, t) is not { } next)
+        {
+            if (stays && !f.Out) w.Leaves = false;
+            return;
+        }
         var on = SpaceOrder.Attack(f.Id, next.Id);
         Tell(new OrderTaken(Tick, on, false) { OwnWill = true }, Own(f));
         if (later) { w.Then = on; return; }

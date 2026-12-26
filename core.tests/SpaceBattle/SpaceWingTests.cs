@@ -111,7 +111,7 @@ public class SpaceWingTests
         Assert.All(b.Fighters, f => Assert.InRange(f.Hull, 50_000 + 30_000, 50_000 + 60_000));
     }
 
-    // m7-space-battle T299: its target is destroyed while a bomber flies home, lands or takes torpedoes aboard: it comes out again for the next one within 4 km, else it defends its carrier, and never flies to a ship that is gone
+    // m7-space-battle T299: its target is destroyed while a bomber flies home, lands or takes torpedoes aboard: it comes out again for the next one within 4 km, else it stays on its deck with its new torpedoes, as every bomber without a target does (§14.17, order 148), and never flies to a ship that is gone
     [Theory]
     [InlineData(FighterState.Flying, true)]
     [InlineData(FighterState.Docking, true)]
@@ -135,15 +135,16 @@ public class SpaceWingTests
         var after = Steps(b, 2);
         Assert.True(b.Ships[Gone].Gone);
         Assert.Equal((Gone, "gone"), after.OfType<OrderEnded>().Where(e => e.Order.Ship == Mine).Select(e => (e.Order.Target, e.Why)).Single());
-        bool strikes = false, guards = false;
+        bool strikes = false, stays = false, circles = false;
         Steps(b, 900, () =>
         {
             var o = b.View(0).Fighters.Single().Order;
             b.Ships[Next].Shield = 0;
             Assert.False(o is { Kind: SpaceOrderKind.Attack, Target: Gone });
-            if (w.State == FighterState.Flying && w.Torpedoes == f.Class.Fighter!.Torpedoes) { strikes |= o is { Kind: SpaceOrderKind.Attack, Target: Next }; guards |= o == null; }
+            if (w.Torpedoes < f.Class.Fighter!.Torpedoes) return;
+            strikes |= f.Out && o is { Kind: SpaceOrderKind.Attack, Target: Next }; circles |= f.Out && o == null; stays |= w.State == FighterState.Aboard && o == null;
         });
-        Assert.Equal((another, !another), (strikes, guards));
+        Assert.Equal((another, !another, false), (strikes, stays, circles));
     }
 
     // m7-space-battle T299, second half: whom a squadron goes for by itself when its target falls. Bombers stay in the fight of their carrier: the big ship it was told to attack, or fires at, else the nearest big one, never
