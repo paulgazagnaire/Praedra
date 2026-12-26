@@ -15,19 +15,19 @@ public sealed partial class SpaceBattle
 
     /// <summary>
     /// A field holds this ship at the edge: on along it, before it comes to rest. One that is still on its way there under a field turns in before it arrives, or it would lie at the edge for the whole turn. A Hold
-    /// beam is another thing: that one drags it. rule: m7-space-battle §21.7
+    /// beam is another thing: that one drags it. The same for one whose drive is still hot, until it is gone: whoever lies still is struck by every shell. rule: m7-space-battle §21.7, m7-pursuit §C12
     /// </summary>
     private void RunsOn(SpaceShip s)
     {
         if (s.Caught || Tick % ThinkTicks != 0 || s.Search != null || s.YieldsTo >= 0) return;
-        bool there = s.JumpHeld == JumpHold.Field;
+        bool there = s.JumpHeld == JumpHold.Field || s.HotRun;
         bool stuck = there && (s.Plan is { } plan ? plan.Kind == PlanKind.LastWay && s.M.Speed == 0 || LiesIn(plan) : s.RetryAt >= 0);
         if (stuck ? Tick % RunStuckTicks != 0 : there ? s.Plan != null && Left(s.Plan) > s.Class.BurnTicks + RunsOnTicks : s.Plan == null || Left(s.Plan) > s.Class.BurnTicks + s.Class.QuarterTicks || !BowOut(s.Plan.Frames[^1].M)) return;
         long radius = Scene.RadiusMm - EdgeRestMm, top = Math.Max(1000, Flight.TopSpeed(s.Class, s.EngineHits));
         int at = SpaceMath.Direction(s.M.Xmm, s.M.Ymm), step = (int)(RunMm * SpaceMath.Turn / (radius * 710 / 113)); // 2 pi = 710 / 113
         var guns = _ships.Where(x => x.Side != s.Side && Seen(s.Side, x)).Select(x => (x.M, Reach: (long)HurtsFrom(x, s))).Where(g => g.Reach > 0).ToArray();
         var rests = _ships.Where(f => f != s && f.Side == s.Side && !f.Gone && f.Order is null or { Goes: true }).Select(f => (At: f.Order is { } go ? go.Points[^1] : (X: f.M.Xmm, Y: f.M.Ymm), Room: Clear(s, f) * EdgeRoomPercent / 100)).ToList();
-        int nose = SpaceMath.Delta(at, s.M.H) >= 0 ? 1 : -1, counts = s.JumpAt; // which way round it looks now
+        int nose = SpaceMath.Delta(at, s.M.H) >= 0 ? 1 : -1, counts = s.JumpAt; bool on = s.HotRun; // which way round it looks now
         var was = s.Order!.Points[^1];
         (long X, long Y)? best = null;
         long least = long.MaxValue;
@@ -45,7 +45,7 @@ public sealed partial class SpaceBattle
             }
         }
         Begins(s, SpaceOrder.Retreat(s.Id) with { Points = [best ?? _planner.Reachable(s.Class, Place(nose * (long)step), s.M)] });
-        s.JumpAt = counts; // its count stands still and goes on where it was. rule: m7-space-battle §21.1
+        s.HotRun = on; s.JumpAt = counts; // its count stands still and goes on where it was. rule: m7-space-battle §21.1
         MakePlan(s, PlanReason.Onward);
 
         int Left(Plan p) => p.Arrive - Tick;
