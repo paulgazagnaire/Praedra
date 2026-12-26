@@ -118,7 +118,7 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
                 for (int i = 0; i < units.Length; i++)
                 {
                     if (!was[i].Out && !now[i].Out) continue;
-                    bool sure = was[i].Out && now[i].Out && !s.Perhaps.Contains(i); // who came or went in this very tick may count or not
+                    bool sure = was[i].Out && now[i].Out && !s.Perhaps.Contains(i) && !(died[i] == tick && units[i].Side == units[s.Turn.Ship].Side); // who came or went in this very tick may count or not, and so may a friend who became a wreck in it: the shells fly before anybody dies
                     bool fresh = !was[i].Out; // it has just come out: where it was before says nothing, its speed does
                     double dx = pulse ? 0 : fresh ? units[i].M.VX / 1e6 : now[i].X - was[i].X, dy = pulse ? 0 : fresh ? units[i].M.VY / 1e6 : now[i].Y - was[i].Y;
                     double turned = Math.Abs(Math.IEEERemainder(now[i].Turned - was[i].Turned, 2 * Math.PI)), room = 1 + turned * hulls[i].HalfLong; // it turns a little while the shell comes

@@ -80,7 +80,7 @@ public partial class SpaceFilm
         Hit(Key.Space); string news = null; float next = 0; for (float t = _c.Clock; _c.Clock - t < 300 && news == null && View.Result == null && View.Ship(ship) != null;)
         {
             yield return 0; if (_c.Paused) Hit(Key.Space); if (_c.Clock > next && View.Ships.Where(s => s.Side != View.Side).ToArray() is { Length: > 0 } foes) { next = _c.Clock + 5; foreach (int s in Mine().ToArray()) if (View.Ship(s).Order is not { Kind: Rules.SpaceOrderKind.Attack }) _c.Host.Give(Rules.SpaceOrder.Attack(s, foes[0].Id)); }
-            news = _c.News.FirstOrDefault(n => Regex.IsMatch(n, @"(shield falls|Nobody covers).*Thresher starts?\."));
+            news = _c.News.FirstOrDefault(n => Regex.IsMatch(n, @"(shield falls|Nobody covers).*(1 Thresher starts|[2-9] Threshers start)\."));
         }
         Hit(Key.Space); yield return 0; Check("the news says that they start", news != null, $"{_c.Clock:0} s, {Said()}, {string.Join(" / ", _c.News)}"); GD.Print($"     {_c.Clock:0} s: {news}; {_c.LineOf(ship)}"); foreach (int i in Shot("start")) yield return i; if (news == null) yield break; Check("and they do", Wing().Any(f => f.Class.Fighter.Bomber && f.Leaves && f.Order?.Kind == Rules.SpaceOrderKind.Attack), Said());
         // home, and no bomber starts any more
