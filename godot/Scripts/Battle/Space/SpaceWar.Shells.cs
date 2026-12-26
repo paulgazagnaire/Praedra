@@ -86,7 +86,7 @@ public sealed partial class SpaceWar
     /// <summary>Whether a hull stands where this shell is at that moment.</summary>
     bool Stands(Line line, float t)
     {
-        var p = line.At(t); for (int i = 0; i < _f.Length; i++) { float reach = (_ships[i].Length + _ships[i].Width) / 2; if (!_f[i].There(t) || t >= _f[i].Dead || line.Over.Contains(i)) continue; var q = _f[i].Place(t); if (Math.Abs(q.X - p.X) < reach && Math.Abs(q.Z - p.Z) < reach && Inside(i, t, p, 0)) return true; } return false;
+        var p = line.At(t); for (int i = 0; i < _f.Length; i++) { float reach = (_ships[i].Length + _ships[i].Width) / 2; if (line.Over.Contains(i) || !(Dies[i] is { } die && t >= die.At ? t < die.Bursts : _f[i].There(t) && t < _f[i].Dead) /* a hulk that burns in one piece stops shells too. rule: m7-space-battle §12.15 */) continue; var q = _f[i].Place(t); if (Math.Abs(q.X - p.X) < reach && Math.Abs(q.Z - p.Z) < reach && Inside(i, t, p, 0)) return true; } return false;
     }
 
     /// <summary>A shell that a rock takes ends on the stone that is drawn, where its line meets it, and leaves its mark there.</summary>
