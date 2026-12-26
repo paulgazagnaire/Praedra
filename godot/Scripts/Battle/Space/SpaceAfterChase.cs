@@ -95,6 +95,7 @@ public partial class SpaceCommand
     /// <summary>That chase is not shown: the card turns over to what came of it. rule: m7-pursuit §C11</summary>
     void TurnCard(Rules.SpaceBattle ended)
     {
+        _outlook = null; // what would come of it has come: an answer that is late must not be written on this card
         var (title, ink, more) = Hunted(_next, ended); bool mine = _next.Hunter == Side; int seconds = Mathf.CeilToInt(ended.Tick * SpaceLog.Tenth), ran = ended.Ships.Count(s => s.Side != _next.Hunter); var old = _card;
         Put(new SpaceAfter { Title = title, Ink = ink, Why = mine ? $"You came out right behind {(ran == 1 ? "it" : "them")}. It took {seconds} s." : $"They came out right behind you. It took {seconds} s.", More = more, Film = Filmable(ended, _next), Seen = false, Kept = KeptName(), Side = Side, Victor = VictorOf(ended), Account = new SpaceAccount(_next.First, Side, _next, ended) }); old.QueueFree();
     }
@@ -109,7 +110,7 @@ public partial class SpaceCommand
     void TellOutlook()
     {
         if (_outlook is not { IsCompleted: true } task) return; _outlook = null; if (!task.IsCompletedSuccessfully) { GD.PushError($"the chase could not be foretold: {task.Exception}"); return; }
-        _card.Outlook = task.Result; _card.Follow = $"{WorthIt(_host.Ended, task.Result)} {_card.Follow}".TrimEnd();
+        _card.Outlook = task.Result; string says = WorthIt(_host.Ended, task.Result), who = _card.Follow; if (SpacePane.Wide($"{says} {who}") > GetViewportRect().Size.X - 40 && who.IndexOf(" Of the others") is > 0 and int more) who = who[..more]; /* else it would be cut off at both ends */ _card.Follow = $"{says} {who}".TrimEnd();
     }
     /// <summary>For the checks: the card says all it has to say.</summary>
     public bool Foretold => _card != null && _outlook == null;
@@ -118,7 +119,7 @@ public partial class SpaceCommand
     static string WorthIt(Rules.SpaceBattle ended, Rules.ChaseOutlook o)
     {
         int sure = o.Sure.Length, most = sure + o.Maybe.Length, ran = most + o.Gone.Length, lost = o.Lost.Length; string they = ran == 1 ? "It" : "They", get = o.Turn ? "destroy" : "catch"; string All(int n) => n < ran ? Said(n) : n == 2 ? "both" : $"all {Said(n)}";
-        var first = lost > 0 ? ended.Ships[o.Lost[0]] : null; string price = lost == 0 ? "" : lost > 1 ? $" It may cost you {Said(lost)} ships." : $" It may cost you {(ended.Ships.Count(s => s.Class == first.Class && s.Fate == Rules.ShipFate.OnField) > 1 ? "a" : "the")} {first.Class.Name}.";
+        var first = lost > 0 ? ended.Ships[o.Lost[0]] : null; string price = lost == 0 ? "" : lost > 1 ? $" It may cost you {Said(lost)} ships." : $" It may cost you {(ended.Ships.Count(s => s.Class == first.Class && s.Fate == Rules.ShipFate.OnField) > 1 ? SpaceDeed.Many([first.Class.Name]) : $"the {first.Class.Name}")}.";
         if (o.Turn && o.Beaten) return $"{they} will not run: {(ran == 1 ? "it is" : "they are")} strong enough to turn round and beat you.{price}"; // rule: m7-pursuit §C4b
         string turn = o.Turn ? $"{they} will not run but turn round and fight. " : "";
         return turn + (most == 0 ? $"You will hardly {get} {(ran == 1 ? "it" : ran == 2 ? "either of them" : "any of them")}{(o.Turn ? "" : " in that time")}." : ran == 1 ? sure == 1 ? $"You will probably {get} it." : $"You may {get} it, but it will be close."
