@@ -71,7 +71,7 @@ public sealed class Harvested : SpaceMap
 
     public override IEnumerable<SpaceBody> Bodies()
     {
-        var f = Shapes.Value; foreach (var (w, e, n, h, lift, roll, tip) in All) { yield return SpaceBuilt.Body(f[w * 2], Ground, e, n, h, lift, roll, tip, false, w < 4 ? "large" : "medium"); yield return SpaceBuilt.Body(f[w * 2 + 1], Walls, e, n, h, lift, roll, tip, true, "small"); }
+        var f = Shapes.Value; foreach (var (w, e, n, h, lift, roll, tip) in All) { yield return SpaceBuilt.Body(f[w * 2], Ground, e, n, h, lift, roll, tip, false, w < 4 ? "large" : "medium") with { Stuff = BodyStuff.Crust }; yield return SpaceBuilt.Body(f[w * 2 + 1], Walls, e, n, h, lift, roll, tip, true, "small"); }
     }
 
     ImageTexture _land;

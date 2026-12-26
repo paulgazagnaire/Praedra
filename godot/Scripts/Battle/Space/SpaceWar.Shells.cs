@@ -37,7 +37,7 @@ public sealed partial class SpaceWar
         // the barrel that is drawn is not quite where the rules have it, and the line makes up for that until it is there. If nobody will be struck there it takes a third of the shell's whole way for it at least: else the line would lead ever farther
         // away behind a near target, up past the camera
         float meets = first >= 0 ? there : Math.Max(there, since + (gone - since) / 3); if (!pulse) to += speed * (meets - there);
-        return new Line(from, pulse ? (to - from) / 0.01f : (to - from) / (meets - since), s.Fired, Math.Max(gone, s.Fired), rock, over, s.From);
+        var line = new Line(from, pulse ? (to - from) / 0.01f : (to - from) / (meets - since), s.Fired, Math.Max(gone, s.Fired), rock, over, s.From); return rock ? Onto(line, there) : line;
     }
 
     /// <summary>Whom a shell will strike between two moments if everybody flies on as they do now, and when: the first hull on its way; -1: nobody.</summary>
@@ -92,15 +92,15 @@ public sealed partial class SpaceWar
         }
         else
         {
-            float lands = Math.Max(s.Lands, s.Fired + (pulse ? 0 : 0.01f)); var at = pulse ? s.Met.Value : line.At(lands); bool strikes = true, deep = false; Vector3 local = default, off = default; int stone = -1;
-            if (s.End == SpaceLog.End.Rock) { if (!pulse) (at, lands, stone) = OnStone(line, lands, seed, size); }
+            float lands = Math.Max(s.Lands, s.Fired + (pulse ? 0 : 0.01f)); var at = pulse ? s.Met.Value : line.At(lands); bool strikes = true, deep = false; Vector3 local = default, off = default; Blow blow = null;
+            if (s.End == SpaceLog.End.Rock) { if (!pulse) (at, lands, blow) = OnStone(line, lands, seed, size); }
             else if (Craft(s.At)) strikes = Known(s.At, lands);
             else
             {
                 bool gap; float fast = line.Speed.Length(); (local, var spot, lands, gap) = Plate(line, s.At, lands, way, pulse ? at : null); at = pulse ? spot : line.At(lands); strikes = Known(s.At, s.Lands);
                 deep = !strikes && !pulse && _gas.Any(g => g.At.DistanceTo(new Vector2(at.X, at.Z)) < g.R); if (!pulse) Straights.Add(((Math.Min(Seen, old?.Rounds[0].Ends ?? Seen) - lands) * fast, (_f[s.At].Pose(lands) * local).DistanceTo(at), Math.Abs((s.Met.Value - line.From).Dot(way.Cross(Vector3.Up)) - (at - line.From).Dot(way.Cross(Vector3.Up))), gap, $"{_k[s.At].Name}, {(_f[s.At].Pose(lands) * local - at).Y:0} m higher, {Flat(_f[s.At].Pose(lands) * local - at):0} m on the field, hull at {_f[s.At].Pose(lands).Origin.Y:0}, meant for {s.At}, at {lands:0.0} s", s.N));
             }
-            round = new Round(line.From, at, local, s.Fired, lands, lands, strikes, seed, deep, off, stone); if (strikes && s.Glances(0)) round = round with { Off = Thrown(_f[s.At].Pose(lands).Basis, round) };
+            round = new Round(line.From, at, local, s.Fired, lands, lands, strikes, seed, deep, off, blow); if (strikes && s.Glances(0)) round = round with { Off = Thrown(_f[s.At].Pose(lands).Basis, round) };
         }
         float until = Math.Max(round.Lands + (pulse ? 3 : round.Strikes ? 6.5f : 4), s.End == SpaceLog.End.Rock ? round.Ends + RockLasts : 0); _longest = Math.Max(_longest, until - s.Fired); return new Turn(s, muzzle, way, [round], until) { Size = size, Line = line };
     }
@@ -119,11 +119,4 @@ public sealed partial class SpaceWar
 
     /// <summary>Whether this unit stops this shell when it comes in its way: not one that lay over or under the gun, no squadron of its own side (they fly over and under it), but also a hulk that burns in one piece. rule: m7-space-battle §12.15</summary>
     bool Stops(Line line, int i, float t) => !line.Over.Contains(i) && !(Craft(i) && line.Of >= 0 && _ships[i].Hand == _ships[line.Of].Hand) && (Dies[i] is { } die && t >= die.At ? t < die.Bursts : _f[i].There(t) && t < _f[i].Dead);
-
-    /// <summary>A shell that a rock takes ends on the stone that is drawn, where its line meets it, and leaves its mark there.</summary>
-    (Vector3 At, float Lands, int Stone) OnStone(Line line, float lands, int seed, float size)
-    {
-        const float Before = 150, Behind = 600; float fast = line.Speed.Length(); var way = line.Speed / fast; var from = line.At(lands) - way * Math.Min(Before, fast * (lands - line.Leaves)); if (_stones?.Meets(from, way, Before + Behind) is not var (far, stone, face)) return (line.At(lands), lands, -1);
-        var at = from + way * far; lands = line.Leaves + (at - line.From).Length() / fast; SpaceScars.Add(Scars, lands, stone, at, face, way, ScarWide * _stones.Wider(stone) * MathF.Sqrt(size) * (0.75f + 0.5f * H(seed, 7))); return (at, lands, stone);
-    }
 }
