@@ -139,8 +139,8 @@ public partial class SpaceScene : Node3D
             }
             else if (kept.Place.Over != place.Over) { _last = kept = kept with { Place = place, Back = Sky(kept.Back) }; Say("sky"); }
             SpaceBackdrop.Prepared Sky(SpaceBackdrop.Prepared had) { var sky = new SpaceSky(place.Sun.Over(-place.Lies)) { Gas = place.Gas, Over = place.Over }; place.Map.Sky(sky); SpaceHome.Dress(sky, place.Over); sky.Turn(place.Lies); return SpaceBackdrop.Prepare(sky, had); }
-            foreach (string c in (log != null ? log.Units.Select(s => s.Class) : First.Concat(More).Select(s => s.cls)).Concat(place.Wrecks.Select(w => w.Class))) SpaceShips.Get(c); var old = SpaceOldWrecks.Prepare(place.Wrecks); Say("ships");
-            var flights = log?.Units.Select((_, i) => new SpaceFlight(log, i)).ToArray(); if (log != null) _ = new SpaceLevels(log, flights, log.Units.Select(s => SpaceShips.Get(s.Class).Size).ToArray(), place.Top); var war = log == null ? null : new SpaceWar(log, flights, log.Units.Select(s => SpaceShips.Get(s.Class)).ToArray(), kept.Bodies?.Scars); Say("fight"); GD.Print(said + " ms");
+            foreach (string c in (log != null ? log.Units.Select(s => s.Class) : First.Concat(More).Select(s => s.cls)).Concat(place.Wrecks.Select(w => w.Class))) SpaceShips.Get(c); var old = SpaceOldWrecks.Prepare(place.Wrecks); if (log != null) SpaceStruck.Prepare(); Say("ships");
+            var flights = log?.Units.Select((_, i) => new SpaceFlight(log, i)).ToArray(); if (log != null) _ = new SpaceLevels(log, flights, log.Units.Select(s => SpaceShips.Get(s.Class).Size).ToArray(), place.Top); var war = log == null ? null : new SpaceWar(log, flights, log.Units.Select(s => SpaceShips.Get(s.Class)).ToArray(), (kept.Bodies?.Scars ?? new SpaceScars([])).With(SpaceRocks.Solid(place.Rocks).Concat(SpaceOldWrecks.Plates(place.Wrecks, place.Sun.Way)))); Say("fight"); GD.Print(said + " ms");
             return kept with { Place = place, Log = log, Flights = flights, War = war, Old = old };
         }
     }
@@ -178,7 +178,7 @@ public partial class SpaceScene : Node3D
             _rockRoot.AddChild(new MeshInstance3D { Mesh = SpaceRocks.Mesh(rocks[i]), Transform = SpaceRocks.Place(rocks[i]), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); // its shadows are finished
             yield return "a rock";
         }
-        if (baked.Bodies != null) { _stones = baked.Bodies.Scars; AddChild(_bodies = new SpaceBodies(baked.Bodies)); if (place.Map.Furrow > 0) foreach (var m in _bodies.Mats) m.Put("furrow", 1f); yield return "bodies"; }
+        if (baked.Bodies != null) { AddChild(_bodies = new SpaceBodies(baked.Bodies)); if (place.Map.Furrow > 0) foreach (var m in _bodies.Mats) m.Put("furrow", 1f); yield return "bodies"; }
         foreach (string piece in Remember(place.Wrecks, baked.Old)) yield return piece;
         AddChild(_firstShips = new Node3D()); AddChild(_moreShips = new Node3D());
         AddChild(_lines = new SpaceLines()); AddChild(_linesAll = new SpaceLines());
@@ -202,6 +202,7 @@ public partial class SpaceScene : Node3D
         AddChild(_rim = new SpaceRim(place.Radius)); AddChild(Bursts = new SpaceBurst(place.Sun)); AddChild(Fx = new SpaceFx(place.Sun)); if (_clouds.Mats.Count > 0) Bursts.Deep = Fx.Deep = p => _clouds.Deep(p, Cam.GlobalPosition); yield return "fire";
         for (int i = 0; i < 8; i++) { var l = new OmniLight3D { Visible = false, ShadowEnabled = false, OmniAttenuation = 0, LightCullMask = 1 }; _lamps.Add(l); AddChild(l); } // without a fall-off of their own (lamp_falls makes it); they do not reach the gas (layer 2): it hears of fire through SpaceField, and asking every spot of it about eight lamps costs time
         _seen = new SpaceSeen { Cam = Cam, Sky = place.Sky, Sun = place.Sun, Gas = place.Gas, Radius = place.Radius, Wide = place.Wide, Small = _behind, Ball = _back.Ball, Bodies = place.Bodies, Over = PlanetLook.Of(place.Over) }; AddChild(_more = new Node3D()); place.Map.More(_more, _seen); if (_behind.Used) _behind.TakeLow(_more); if (log == null) Fight = new SpaceFight(this, _moreShips);
+        if (_war != null) { AddChild(_struck = new SpaceStruck(_war.Stones, _bodies, _seen)); yield return "marks"; }
         yield return "lamps"; Set(parts ?? new SpaceParts());
     }
     readonly Vector4[] _cloudAt = new Vector4[8]; Vector4 _banks; Vector2 _open; ImageTexture _bankMap; float _bankSpan;
@@ -217,7 +218,7 @@ public partial class SpaceScene : Node3D
     /// <summary>Draws everything the battle will ever draw once, one piece a picture and very small, so that no picture of the battle has to wait until the graphics chip is ready for something new. The caller hides it behind its own picture.</summary>
     public IEnumerable<string> Warm()
     {
-        var vp = GetViewport(); Advance(0); vp.Scaling3DScale = 0.1f; var pieces = _wreckage.SelectMany(w => w.Half).Concat(_all.Select(s => s.Node)).Concat(_back.Pieces.Select(p => p.Node)).Concat(new Node3D[] { _gas, _under, _rim, _rockRoot, _oldRoot, _bodies, _more, _speckRoot, _cloudRoot, _lines, Fx, Bursts }.Where(n => n != null)).Select(n => (Node: n, Was: n.Visible)).ToArray();
+        var vp = GetViewport(); Advance(0); vp.Scaling3DScale = 0.1f; var pieces = _wreckage.SelectMany(w => w.Half).Concat(_all.Select(s => s.Node)).Concat(_back.Pieces.Select(p => p.Node)).Concat(new Node3D[] { _gas, _under, _rim, _rockRoot, _oldRoot, _bodies, _struck, _more, _speckRoot, _cloudRoot, _lines, Fx, Bursts }.Where(n => n != null)).Select(n => (Node: n, Was: n.Visible)).ToArray();
         // first everything is there but nothing in the picture: then the engine makes ready what it needs for each piece on other threads, and the loading picture goes on meanwhile
         foreach (var (n, _) in pieces) n.Visible = false; var pose = Cam.Transform; Cam.Position = Vector3.Up * 1e6f; Cam.LookAt(Vector3.Up * 2e6f, Vector3.Right); Visible = true; yield return "the empty picture"; foreach (var (n, _) in pieces) { n.Visible = true; yield return "made ready beside"; } for (int i = 0; i < 30; i++) yield return "made ready beside";
         Cam.Transform = pose; foreach (var (n, _) in pieces) n.Visible = false; yield return "nothing drawn";
@@ -225,7 +226,7 @@ public partial class SpaceScene : Node3D
         {
             if (n == Fx) { Fx.Begin(Now); var a = Look + Vector3.Up * 50; Fx.Trail(a, a + Vector3.Right * 500, 15, 6, Vector3.One, 1, 0.5f, 1); Fx.Streak(a, a + Vector3.Right * 300, 3, 5, Vector3.One); Fx.Glow(a, 200, Vector3.One, 1, 0); Fx.Puff(a, 100, Vector3.One, 1, 0.5f, 1, 1, 8); Fx.End(); }
             if (n == Bursts) { Bursts.Begin(); Bursts.Ball(Look + Vector3.Up * 50, 200, Vector3.One, 1, 1, 0.5f); Bursts.End(Cam.GlobalPosition, 1080 / (2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)))); }
-            string what = n == _gas || n == _under ? "gas" : n == _rim ? "edge" : n == _rockRoot ? "rocks" : n == _oldRoot ? "old wrecks" : n == _speckRoot ? "specks" : n == _cloudRoot ? "cloud" : n == _bodies ? "bodies" : n == _more ? "the place's own" : n.GetParent() == _back ? "sky" : n == _lines ? "lines" : n == Fx ? "fire" : n == Bursts ? "bursts" : "a ship"; n.Visible = true; yield return "first: " + what; yield return "again: " + what; n.Visible = false;
+            string what = n == _gas || n == _under ? "gas" : n == _rim ? "edge" : n == _rockRoot ? "rocks" : n == _oldRoot ? "old wrecks" : n == _speckRoot ? "specks" : n == _cloudRoot ? "cloud" : n == _bodies ? "bodies" : n == _struck ? "marks" : n == _more ? "the place's own" : n.GetParent() == _back ? "sky" : n == _lines ? "lines" : n == Fx ? "fire" : n == Bursts ? "bursts" : "a ship"; n.Visible = true; yield return "first: " + what; yield return "again: " + what; n.Visible = false;
         }
         foreach (var (n, was) in pieces) n.Visible = was; vp.Scaling3DScale = Parts.Sharp;
     }
@@ -455,7 +456,7 @@ public partial class SpaceScene : Node3D
     /// <summary>For the check: names whose middle stands nearer to another ship's hull than to that of its own ship, measured in the picture itself.</summary>
     public IEnumerable<(int Ship, int Other)> Strays()
     {
-        var hulls = Ships.Where(s => s.Node.Visible && s.Index >= 0).ToDictionary(s => s.Index, s => Geometry2D.ConvexHull(Enumerable.Range(0, 8).Select(i => Cam.UnprojectPosition(s.World(new Vector3((i & 1) - 0.5f, (i >> 1 & 1) - 0.5f, (i >> 2) - 0.5f) * s.Kind.Size))).ToArray()));
+        var hulls = Ships.Where(s => s.Node.Visible && s.Index >= 0 && Cam.IsPositionInFrustum(s.Node.GlobalPosition)) /* behind the camera a place in the picture means nothing */.ToDictionary(s => s.Index, s => Geometry2D.ConvexHull(Enumerable.Range(0, 8).Select(i => Cam.UnprojectPosition(s.World(new Vector3((i & 1) - 0.5f, (i >> 1 & 1) - 0.5f, (i >> 2) - 0.5f) * s.Kind.Size))).ToArray()));
         foreach (var (ship, spots, _, lit) in Names()) { if (lit < 0.5f || !hulls.TryGetValue(ship, out var own)) continue; var mid = Cam.UnprojectPosition(new Vector3(spots[3].X, 0, spots[3].Y)); float mine = Off(own, mid); foreach (var (other, hull) in hulls) if (other != ship && Off(hull, mid) < mine * 0.9f - 2 && Geometry2D.IntersectPolygons(own, hull).Count == 0) /* two hulls over one another have no side of their own */ { yield return (ship, other); break; } }
         static float Off(Vector2[] hull, Vector2 p) { if (Geometry2D.IsPointInPolygon(p, hull)) return 0; float d = 1e9f; for (int i = 1; i < hull.Length; i++) d = Math.Min(d, Geometry2D.GetClosestPointToSegment(p, hull[i - 1], hull[i]).DistanceTo(p)); return d; }
     }

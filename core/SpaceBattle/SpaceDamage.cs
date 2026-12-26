@@ -26,6 +26,9 @@ public static class SpaceDamage
     /// <summary>Hull in thousandths of the full hull.</summary>
     public static long HullRatio(long hull, SpaceClass c) => c.HullMilli <= 0 ? 0 : Math.Max(0, hull) * Milli.One / c.HullMilli;
 
+    /// <summary>What a ship with so much of its hull still does with a shell, both in thousandths: less with every loss, but never less than its last share. rule: m7-space-battle §12.3</summary>
+    public static long Fire(SpaceParams p, long hullRatio) => Math.Max(1000 - (1000 - hullRatio) * p.HullWeakensFirePercent / 100, p.LeastFirePercent * 10L);
+
     /// <summary>
     /// What one shell does to the layer it meets first, before the hull ratio; 0 when it cannot hurt: CIWS on a shield or on armour, or no more than the deflection.
     /// At the bare engines of an armoured ship CIWS does its damage to them. What glances off an Edict is counted in, unless it comes from behind. rule: m7-space-battle §12.6, §12.10, §12.11

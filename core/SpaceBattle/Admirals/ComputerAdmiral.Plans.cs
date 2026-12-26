@@ -85,7 +85,7 @@ public sealed partial class ComputerAdmiral
             (AdmiralPlan.Flank, _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 35 + (Hand ? -5 : 12) + cover * 2 + (attacks ? 5 : defends ? -15 : 0)),
             // worth nothing in its hands, so it leaves that to the player; a trial can still ask for it. It keeps its place in the list, or every draw after it would be another one. rule: m7-space-battle §30.3, §30.11
             (AdmiralPlan.Ambush, -1000),
-            (AdmiralPlan.StandOff, attacks ? -1000 : 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? AtHome : 0)),
+            (AdmiralPlan.StandOff, attacks || Hunts ? -1000 : 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? AtHome : 0)),
         };
         int bombers = _p.View.Fighters.Count(f => f.Side == _side && f.Class.Fighter!.Bomber);
         if (bombers >= StrikeFrom && bigFoes > 0 && _p.Big.Count > 0) all.Add((AdmiralPlan.StripAndStrike, 45 + Math.Min(30, bombers * 6)));
@@ -151,7 +151,7 @@ public sealed partial class ComputerAdmiral
         var round = _p.Own.Where(s => _flank.Contains(s.Id) && !Picture.Drifts(s)).ToList();
         if (round.Count == 0 || since > FlankWaitS) { Change(AdmiralPlan.Press); return; }
         var pin = _p.Big.Where(s => !_flank.Contains(s.Id)).ToList();
-        long hold = _p.View.Scene.Attacker == _side && _p.Tick >= GatherS * 10 ? _way : _way * PinPercent / 100; // who defends does not come to them, so they go on
+        long hold = Hunts || _p.View.Scene.Attacker == _side && _p.Tick >= GatherS * 10 ? _way : _way * PinPercent / 100; // who defends does not come to them, so they go on; who has to stop them waits for nobody
         Line(pin, hold, 0); Screen(hold);
         int nth = 0;
         foreach (var s in round.OrderBy(s => s.Class.Small).ThenBy(s => s.Id))

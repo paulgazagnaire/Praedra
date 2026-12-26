@@ -116,7 +116,7 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>One of its shells now; a squadron fires with everything it has to the end (§14.1), a ship's is weaker with the hull it has lost, down to a shell that only bounces off a shield; stronger with an Admiral. rule: m7-space-battle §12.3, §12.6, §28.2</summary>
-    private long Shot(SpaceShip s, SpaceBattery b) => Led(s.Side, s.Squadron != null ? b.ShotMilli : b.ShotMilli * (1000 - (1000 - SpaceDamage.HullRatio(s.Hull, s.Class)) * Data.Params.HullWeakensFirePercent / 100) / 1000);
+    private long Shot(SpaceShip s, SpaceBattery b) => Led(s.Side, s.Squadron != null ? b.ShotMilli : b.ShotMilli * SpaceDamage.Fire(Data.Params, SpaceDamage.HullRatio(s.Hull, s.Class)) / 1000);
 
     /// <summary>Within 45 degrees of straight astern of this ship. rule: m7-space-battle §12.10</summary>
     public static bool Behind(in Motion ship, in Motion from) =>
