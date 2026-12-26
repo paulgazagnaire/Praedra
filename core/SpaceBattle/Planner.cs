@@ -1399,7 +1399,7 @@ internal sealed partial class Planner
         if (_p.WayPercent > 0)
         {
             bool darts = Darts(s.Q); // a small ship goes astern only when nothing else is free
-            if (first == SlowMode.Press && Presser.Runs(s.Q.Class, m, target!.At(0)) > 0) foreach (int a in Asides) if (Math.Abs(a) <= AfterDegrees) ways.Add((a, SlowMode.Press, way)); // after one that runs away it turns aside at speed
+            if (first == SlowMode.Press && s.Q.Follows && Presser.Runs(s.Q.Class, m, target!.At(0)) > 0) foreach (int a in Asides) if (Math.Abs(a) <= AfterDegrees) ways.Add((a, SlowMode.Press, way)); // after one that runs away it turns aside at speed
             if (!darts) ways.Add((0, SlowMode.Astern, way));
             foreach (int a in Asides) ways.Add((a, SlowMode.Ahead, way));
             if (darts) ways.Add((0, SlowMode.Astern, way));
@@ -1411,7 +1411,7 @@ internal sealed partial class Planner
         foreach (var (aside, mode, share) in ways)
         {
             if (mode >= SlowMode.BackFirst && (s.Best != null && !atRock || s.OnlyClear)) yield break; // on the spot only when nothing else is free at all, or every other way soon ends at a rock
-            var (free, under, rock) = FlySlow(s, new Presser(s.Q.Class, _p, s.Q.EngineHits, share, lead + aside * SpaceMath.Degree, mode, s.Q.Burners), target, place, mode == SlowMode.BackFirst);
+            var (free, under, rock) = FlySlow(s, new Presser(s.Q.Class, _p, s.Q.EngineHits, share, lead + aside * SpaceMath.Degree, mode, s.Q.Burners, s.Q.Follows), target, place, mode == SlowMode.BackFirst);
             bool goesOn = aside == 0 && (mode == SlowMode.Astern ? along < -on : along > on);
             long score = under * (goesOn && !rock ? GoesOnWeight : TurnsWeight);
             bool enough = mode == SlowMode.BackFirst ? under >= SpinLook && free >= NoseOnLook : mode == SlowMode.TurnFirst ? under >= SpinLook : free >= (mode == SlowMode.Run ? RunLook : first == SlowMode.Press && aside == 0 && !rock ? goesOn ? NoseOnLook : NoseLook : goesOn || mode == SlowMode.Press && aside != 0 ? GoesOnLook : PressLook);
