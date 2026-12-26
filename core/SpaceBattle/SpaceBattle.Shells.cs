@@ -230,6 +230,13 @@ public sealed partial class SpaceBattle
             Tell(new TurnLanded(Tick, v.N, unit, ShellEnd.Gone, 0, 0, 0, 0, -1, 0, 0) { Strikes = strikes }, t.GoneFor | Bit(t.Side) | TruthOnly);
             return;
         }
+        if (t.Side == by.Side)
+        {
+            // no friendly fire: it ends at the friend, and does nothing to it. Paul, 2026-12-26 20:44: "They hit but do no damage and don't display a hit either." rule: m7-space-battle §12.17
+            by.Tally.OwnHits += strikes.Length;
+            Tell(new TurnLanded(Tick, v.N, unit, ShellEnd.Own, 0, 0, 0, 0, -1, 0, 0) { Strikes = strikes }, Bit(t.Side) | Seers(t) | TruthOnly);
+            return;
+        }
         var w = Data.Weapon(v.Gun);
         var toll = new Toll();
         foreach (var q in strikes)
@@ -240,7 +247,7 @@ public sealed partial class SpaceBattle
             Meets(by, t, v.Gun, v.Damage, q.Along, glances, fromBehind, ref toll);
         }
         bool meant = unit == v.Target;
-        if (t.Side == by.Side) by.Tally.OwnHits += toll.Hits; else { by.Tally.Hit += toll.Hits; if (!meant) by.Tally.Strays += toll.Hits; }
+        by.Tally.Hit += toll.Hits; if (!meant) by.Tally.Strays += toll.Hits;
         Reckon(by, t, toll, meant);
         // whoever fired does not learn from a stray that a ship is hidden there. rule: m7-space-battle §24.7
         int who = Bit(t.Side) | Seers(t) | TruthOnly | (meant ? Bit(by.Side) : 0);

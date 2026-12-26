@@ -74,7 +74,7 @@ public sealed partial class SpaceWar
     Turn Straight(SpaceLog.Shot s, Turn old, float now)
     {
         bool pulse = s.Gun == SpaceLog.Gun.Pulse; var gun = Gun(s); float size = s.From >= 0 ? gun.Size : 1; var muzzle = old?.Muzzle ?? default; var way = old?.Way ?? default; var line = old?.Line ?? Lay(s, gun, out muzzle, out way); int seed = s.N * 17 + 3; Round round;
-        if (old != null && s.Met != null && old.Rounds[0].Strikes) round = old.Rounds[0]; // it has struck: that stands
+        if (old != null && s.Met != null && (old.Rounds[0].Strikes || old.Rounds[0].Own)) round = old.Rounds[0]; // it has struck: that stands
         else if (s.Met == null)
         {
             if (pulse) round = new Round(line.From, line.At(s.Fired + 0.01f), default, s.Fired, s.Fired, s.Fired, false, seed);
@@ -92,15 +92,15 @@ public sealed partial class SpaceWar
         }
         else
         {
-            float lands = Math.Max(s.Lands, s.Fired + (pulse ? 0 : 0.01f)); var at = pulse ? s.Met.Value : line.At(lands); bool strikes = true, deep = false; Vector3 local = default, off = default; Blow blow = null;
+            float lands = Math.Max(s.Lands, s.Fired + (pulse ? 0 : 0.01f)); var at = pulse ? s.Met.Value : line.At(lands); bool strikes = true, deep = false, own = s.End == SpaceLog.End.Own; Vector3 local = default, off = default; Blow blow = null;
             if (s.End == SpaceLog.End.Rock) { if (!pulse) (at, lands, blow) = OnStone(line, lands, seed, size); }
             else if (Craft(s.At)) strikes = Known(s.At, lands);
             else
             {
-                bool gap; float fast = line.Speed.Length(); (local, var spot, lands, gap) = Plate(line, s.At, lands, way, pulse ? at : null); at = pulse ? spot : line.At(lands); strikes = Known(s.At, s.Lands);
-                deep = !strikes && !pulse && _gas.Any(g => g.At.DistanceTo(new Vector2(at.X, at.Z)) < g.R); if (!pulse) Straights.Add(((Math.Min(Seen, old?.Rounds[0].Ends ?? Seen) - lands) * fast, (_f[s.At].Pose(lands) * local).DistanceTo(at), Math.Abs((s.Met.Value - line.From).Dot(way.Cross(Vector3.Up)) - (at - line.From).Dot(way.Cross(Vector3.Up))), gap, $"{_k[s.At].Name}, {(_f[s.At].Pose(lands) * local - at).Y:0} m higher, {Flat(_f[s.At].Pose(lands) * local - at):0} m on the field, hull at {_f[s.At].Pose(lands).Origin.Y:0}, meant for {s.At}, at {lands:0.0} s", s.N));
+                bool gap; float fast = line.Speed.Length(); (local, var spot, lands, gap) = Plate(line, s.At, lands, way, pulse ? at : null); at = pulse ? spot : line.At(lands); strikes = !own && Known(s.At, s.Lands);
+                deep = !strikes && !own && !pulse && _gas.Any(g => g.At.DistanceTo(new Vector2(at.X, at.Z)) < g.R); if (!pulse) Straights.Add(((Math.Min(Seen, old?.Rounds[0].Ends ?? Seen) - lands) * fast, (_f[s.At].Pose(lands) * local).DistanceTo(at), Math.Abs((s.Met.Value - line.From).Dot(way.Cross(Vector3.Up)) - (at - line.From).Dot(way.Cross(Vector3.Up))), gap, $"{_k[s.At].Name}, {(_f[s.At].Pose(lands) * local - at).Y:0} m higher, {Flat(_f[s.At].Pose(lands) * local - at):0} m on the field, hull at {_f[s.At].Pose(lands).Origin.Y:0}, meant for {s.At}, at {lands:0.0} s", s.N));
             }
-            round = new Round(line.From, at, local, s.Fired, lands, lands, strikes, seed, deep, off, blow); if (strikes && s.Glances(0)) round = round with { Off = Thrown(_f[s.At].Pose(lands).Basis, round) };
+            round = new Round(line.From, at, local, s.Fired, lands, lands, strikes, seed, deep, off, blow, Own: own); /* Paul, 2026-12-26 20:44: no hit is shown on a friend. rule: m7-space-battle §12.17 */ if (strikes && s.Glances(0)) round = round with { Off = Thrown(_f[s.At].Pose(lands).Basis, round) };
         }
         float until = Math.Max(round.Lands + (pulse ? 3 : round.Strikes ? 6.5f : 4), s.End == SpaceLog.End.Rock ? round.Ends + RockLasts : 0); _longest = Math.Max(_longest, until - s.Fired); return new Turn(s, muzzle, way, [round], until) { Size = size, Line = line };
     }

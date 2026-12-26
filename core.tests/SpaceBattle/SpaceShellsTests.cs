@@ -72,7 +72,7 @@ public class SpaceShellsTests
                     struck++;
                     if (l.Target != f.Target) others++;
                 }
-                Assert.Equal(l.End is ShellEnd.Rock or ShellEnd.Gone ? 0 : l.Strikes.Length, l.Hits);
+                Assert.Equal(l.End is ShellEnd.Rock or ShellEnd.Gone or ShellEnd.Own ? 0 : l.Strikes.Length, l.Hits);
             }
         }
         Assert.True(struck > 500 && others > 5 && rocks > 5, $"{struck} on hulls, {others} of them on somebody else, {rocks} on rocks");
@@ -98,7 +98,7 @@ public class SpaceShellsTests
     }
 
     // m7-space-battle T592: the first thing on its way stops it, whoever that is. A Shiv lies between the Mandate and the Barricade that the shells are meant for: it takes all of them. A Writ of the Mandate's own side
-    // that is put there when they are under way takes them as well, and they count as hits on its own
+    // that is put there when they are under way stops them as well, and nothing happens to it (T616)
     [Theory]
     [InlineData("Shiv")]
     [InlineData("Writ")]
@@ -120,11 +120,45 @@ public class SpaceShellsTests
             Put(b.Ships[Third], fired.Count > 0 && b.Tick - fired[^1].Tick is >= 1 and < 20 ? 0 : 6000, 1800); at[Third] = b.Ships[Third].M;
         }
         Assert.True(landed.Count >= 6, $"{landed.Count} turns");
-        Assert.All(landed, l => Assert.Equal((Third, true), (l.Target, l.Hits > 0)));
         bool own = b.Ships[Third].Side == b.Ships[First].Side;
         Assert.Equal(between == "Writ", own);
-        int hits = landed.Sum(l => l.Hits);
+        Assert.All(landed, l => Assert.Equal((Third, !own, own), (l.Target, l.Hits > 0, l.End == ShellEnd.Own)));
+        int hits = landed.Sum(l => own ? l.Strikes.Length : l.Hits);
         Assert.True(own ? b.Ships[First].Tally is { Strays: 0 } t && t.OwnHits >= hits : b.Ships[First].Tally is { OwnHits: 0 } u && u.Strays >= hits, $"{hits} hits, told as {b.Ships[First].Tally.OwnHits} on its own and {b.Ships[First].Tally.Strays} strays");
+    }
+
+    // m7-space-battle T616 (§12.17, order 169, Paul: "They hit but do no damage and don't display a hit either"): shells of a Mandate meet a Writ of its own side. They end there, nobody behind it is struck, and nothing happens to the
+    // Writ: no shield, no hull, no system, no end to the coming back of its shield, no order of its own; the event says "Own", with no hit and no harm in it
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFriendStopsShellsAndIsNotHurt(bool shield)
+    {
+        var b = Fight(Exact, 1, Open, At("Mandate", 0, 0, 0), At("Barricade", 0, 3600, 90), At("Writ", 6000, 0, 90));
+        b.Submit(SpaceOrder.Attack(First, Second));
+        b.Ships[Second].Systems[(int)SpaceSystem.Weapons] = 4; // nobody else fires at the Writ
+        var writ = b.Ships[Third]; writ.Shield = shield ? writ.Class.ShieldMilli / 2 : 0;
+        var (at, start, hull) = (b.Ships.Select(s => s.M).ToArray(), writ.Shield, writ.Hull);
+        List<TurnFired> fired = new(); List<TurnLanded> stopped = new(); var on = new HashSet<(int, int)>(); // shells that struck the Barricade
+        for (int k = 0; k < 900 && stopped.Count < 6; k++)
+        {
+            b.Step();
+            foreach (var s in b.Ships) s.M = at[s.Id];
+            var all = b.DrainEvents(); var (f, l) = Shells(all);
+            fired.AddRange(f.Where(x => x.Ship == First && x.Gun == GunKind.Heavy)); stopped.AddRange(l.Where(x => x.Target == Third));
+            Assert.DoesNotContain(all, e => e is ShieldChanged { Ship: Third, Up: false } or SystemHit { Ship: Third });
+            on.UnionWith(l.Where(x => x.Target == Second).SelectMany(x => x.Strikes.Select(q => (x.N, q.Shell))));
+            Assert.True(writ.Shield >= start); start = writ.Shield;
+            foreach (var s in b.Ships.Take(2)) { s.Hull = s.Class.HullMilli; s.Shield = s.Class.ShieldMilli; }
+            AtItsMiddle(b);
+            Put(writ, fired.Count > 0 && b.Tick - fired[^1].Tick is >= 1 and < 20 ? 0 : 6000, 1800); at[Third] = writ.M;
+        }
+        Assert.True(stopped.Count >= 6, $"{stopped.Count} turns");
+        Assert.All(stopped, l => Assert.Equal((ShellEnd.Own, 0, 0L, 0L, 0, 0), (l.End, l.Hits, l.Shield, l.Hull, l.Bounced, l.Glanced)));
+        Assert.Equal((hull, -1), (writ.Hull, writ.HurtBy));
+        Assert.True(writ.LastHit < 0 && writ.Tally is { HullTaken: 0, ShieldTaken: 0 } && writ.Shield > 0, $"last hit {writ.LastHit}, shield {writ.Shield}");
+        Assert.Equal(b.Ships[First].Tally.OwnHits, stopped.Sum(l => l.Strikes.Length));
+        Assert.DoesNotContain(stopped, l => l.Strikes.Any(q => on.Contains((l.N, q.Shell))));
     }
 
     // m7-space-battle T593: a ship that lies over the shooter when it fires is not struck by it: ships pass over and under one another (§6.1)

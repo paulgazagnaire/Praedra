@@ -18,7 +18,7 @@ public sealed partial class SpaceLog
     /// <summary>Turrets: where each stands, by its name in the events: how far ahead of the middle and how far to starboard, in metres, and whether it hangs under the hull.</summary>
     public sealed record Ship(int Id, string Class, bool Hand, float Length, float Width, float TopSpeed) { public int Carrier = -1; /* a squadron's: the place of its ship in Ships */ public float Hull, Shield; public bool Armoured; public Dictionary<string, (float Along, float Across, bool Belly)> Turrets = new(StringComparer.Ordinal); }
     public enum Gun { Heavy, Pulse, Ciws, Cannon, Torpedo }
-    public enum End { Flying, Hull, Shield, Bounced, Missed, Rock, Gone, Armour, Engines }
+    public enum End { Flying, Hull, Shield, Bounced, Missed, Rock, Gone, Armour, Engines, Own }
     /// <summary>How a turn ended, by the word the rules use for it. A word this screen does not know yet is drawn as a hit: a new rule never stops the picture.</summary>
     static End Ended(string word) => Enum.TryParse<End>(word, true, out var end) ? end : End.Hull;
     /// <summary>One shell. Hit: it strikes the hull Along of the length ahead (+) or astern (-) of the middle. If not, it passes Miss metres off its bow (+) or its stern (-).
