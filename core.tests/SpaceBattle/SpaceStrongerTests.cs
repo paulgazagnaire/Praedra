@@ -194,6 +194,40 @@ public class SpaceStrongerTests
         Assert.InRange(waits, 10, 12);
     }
 
+    // m7-space-battle T457: nobody pulls at a ship from two sides: who goes home is not called back into the line, who is guarded does not go to look at things, and no big ship is told to attack, to escort and to attack again within 10 s
+    [Theory, InlineData("the-convoy"), InlineData("the-long-fall")]
+    public void NobodyPullsFromTwoSides(string id)
+    {
+        var fight = SpaceFight.All(Design).Single(f => f.Id == id);
+        for (ulong n = 1; n <= 3; n++)
+        {
+            var b = SB.Create(fight.Scene(Design, Real, n), Real, n, false, false);
+            var heads = new[] { SpaceFight.Enemy(b.Scene, 0, AdmiralGrade.Normal, n), SpaceFight.Enemy(b.Scene, 1, AdmiralGrade.Normal, n + 1_000_003) };
+            var told = new Dictionary<int, List<(int At, SpaceOrderKind Kind)>>();
+            while (b.Result == null && b.Tick < 3000)
+            {
+                b.Step();
+                for (int side = 0; side < 2; side++)
+                {
+                    var v = b.View(side);
+                    foreach (var o in heads[side].Think(v))
+                    {
+                        if (o.Kind is (SpaceOrderKind.Move or SpaceOrderKind.Attack or SpaceOrderKind.Escort) && v.Ship(o.Ship) is { Class.Small: false } s)
+                        {
+                            string who = $"{id} {n}, {b.Tick / 10} s, {s.Class.Name}: ";
+                            Assert.False(s.Order?.Kind == SpaceOrderKind.Retreat, who + $"was going home, now {o.Kind}");
+                            Assert.False(o.Contact > 0 && b.Scene.Task!.Side == side && b.Scene.Task.Ships.Contains(o.Ship), who + "guarded, and sent to look");
+                            var l = told.TryGetValue(o.Ship, out var had) ? had : told[o.Ship] = new();
+                            if (l.Count == 0 || l[^1].Kind != o.Kind) l.Add((b.Tick, o.Kind));
+                            Assert.False(l.Count > 2 && l[^3].Kind == o.Kind && b.Tick - l[^3].At < 100 && l[^2].Kind == SpaceOrderKind.Escort, who + $"{o.Kind}, Escort, {o.Kind} within 10 s");
+                        }
+                        b.Submit(o);
+                    }
+                }
+            }
+        }
+    }
+
     private static SpaceScene Turned(SpaceScene s)
     {
         static SpaceShape Round(SpaceShape r) => r with { Circles = r.Circles.Select(c => new Circle(-c.X, -c.Y, c.R)).ToImmutableArray() };

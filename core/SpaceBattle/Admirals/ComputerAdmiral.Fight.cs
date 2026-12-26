@@ -93,7 +93,7 @@ public sealed partial class ComputerAdmiral
     {
         if (_p.Foe(_at) is not { Seen: true }) return;
         foreach (var s in _p.Big)
-            if (s.Order?.Kind != SpaceOrderKind.Retreat && !Grips(s) && !(s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == _at)) Give(SpaceOrder.Attack(s.Id, _at));
+            if (!_hunters.Contains(s.Id) && s.Order?.Kind != SpaceOrderKind.Retreat && !Grips(s) && !(s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == _at)) Give(SpaceOrder.Attack(s.Id, _at));
     }
 
     /// <summary>It flies an order that is too young to be changed, or it leaves.</summary>
