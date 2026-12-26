@@ -1,6 +1,6 @@
 // Fire, sparks, shells, trails, engine flames and muzzle light: flat pieces that turn towards the camera, all in one draw (scene.js "effects").
 // What each piece is stands in INSTANCE_CUSTOM: kind, number for its own pattern, heat or waver, softness against solid things (metres).
-//   3.25 a piece of a thin trail, its last two numbers from which part of it to which
+//   3.15 and more a piece of a thin trail: what is over 3.15 is its waver; its last two numbers from which part of it to which
 //   0 engine flame   1 soft light   2 hard streak (or, with 1 in its third number, a piece of a longer line)   3 thin trail   4 fire and smoke
 //   5 gas out of a hole; its third number: how much of it burns   6 a torn plate that tumbles: the only piece that does not turn towards the camera; how hot its edge still is
 //   7 a cloud of a trail of smoke, longer along its way than wide; its fourth number: how fine its clouds are
@@ -61,7 +61,7 @@ void fragment() {
 		else o = v_c.rgb * exp(-w * w * 3.0) * max(v_d.z, smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.93, t)) * v_c.a; // 1: a piece of a longer line, its ends do not fade
 	} else if (k < 3.5) {
 		bool piece = k > 3.1; float t = q.x * 0.5 + 0.5; if (piece) t = mix(v_d.z, v_d.w, t); // one piece of a trail: from which part of it to which
-		float wob = (cloudy(vec2(t * 0.9, v_d.y * 5.0)) - 0.5) * (piece ? 0.08 : v_d.z) * smoothstep(0.0, 0.75, 1.0 - t);
+		float wob = (cloudy(vec2(t * 0.9, v_d.y * 5.0)) - 0.5) * (piece ? k - 3.15 : v_d.z) * smoothstep(0.0, 0.75, 1.0 - t);
 		float w = abs(q.y - wob * 2.0) * (1.6 + 2.6 * t), n = 0.65 + 0.7 * cloudy(vec2(t * 2.2, v_d.y * 0.9 + 0.3));
 		o = v_c.rgb * exp(-w * w * 9.0) * pow(t, 1.5) * n * v_c.a;
 	} else if (k > 7.5) {
