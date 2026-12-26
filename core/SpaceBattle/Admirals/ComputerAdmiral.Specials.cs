@@ -74,17 +74,18 @@ public sealed partial class ComputerAdmiral
     /// <summary>It has nothing to do in the line: no gun that hurts a big ship, and room for troops or squadrons. rule: m7-space-battle §30.5</summary>
     private static bool Rears(SpaceClass c) => c.Batteries.IsEmpty || c.Small && c.Hangar > 0 || Picture.Carrier(c);
 
-    /// <summary>Engines far off that nobody goes after yet: the nearest small ship looks who it is, else the nearest big one. rule: m7-space-battle §24, §30.8</summary>
+    /// <summary>Engines far off that nobody goes after yet: the nearest small ship looks who it is, else the nearest big one; never one that is guarded or has its own errand in a task. rule: m7-space-battle §24, §30.8</summary>
     private void Listen()
     {
         if (_p.Seen.Count > 0) return;
+        var sent = new HashSet<int>(); // one ship looks at one thing
         foreach (var c in _p.View.Contacts)
         {
             if (_p.Own.Exists(s => s.Order?.Contact == c.Number)) continue;
-            var s = (_stage == Stage.Search ? _p.Own : _p.Small).Where(s => !Picture.Drifts(s) && s.Order?.Kind != SpaceOrderKind.Retreat && (s.Order?.Contact ?? 0) <= 0)
+            var s = (_stage == Stage.Search ? _p.Own : _p.Small).Where(s => !sent.Contains(s.Id) && !_hunters.Contains(s.Id) && !Picture.Drifts(s) && s.Order?.Kind != SpaceOrderKind.Retreat && (s.Order?.Contact ?? 0) <= 0)
                 .OrderBy(s => !s.Class.Small).ThenBy(s => Picture.Far(s.Motion, (c.X, c.Y))).ThenBy(s => s.Id).FirstOrDefault();
             if (s == null) return;
-            _sentTo.Remove(s.Id); _square.Remove(s.Id);
+            _sentTo.Remove(s.Id); _square.Remove(s.Id); sent.Add(s.Id);
             Give(SpaceOrder.Towards(s.Id, c.Number, s.Class.Small ? AttackManner.KeepAway : AttackManner.Close));
         }
     }

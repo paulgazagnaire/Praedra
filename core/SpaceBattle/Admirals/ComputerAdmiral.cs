@@ -162,7 +162,12 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
 
     private void Give(SpaceOrder o)
     {
-        if (_p.Mine(o.Ship) is { } s) o = WithBeam(s, o);
+        if (_p.Mine(o.Ship) is { } s)
+        {
+            if (s.Order?.Kind == SpaceOrderKind.Retreat && o.Kind is (SpaceOrderKind.Move or SpaceOrderKind.Attack or SpaceOrderKind.Escort)) return; // whoever goes home goes home: only Stop calls it back
+            o = WithBeam(s, o);
+        }
+        _orders.RemoveAll(x => x.Ship == o.Ship && x.Kind is (SpaceOrderKind.Move or SpaceOrderKind.Attack or SpaceOrderKind.Escort or SpaceOrderKind.Stop)); // one errand at a time: the last one counts
         _orders.Add(o); _toldAt[o.Ship] = _p.Tick;
     }
 

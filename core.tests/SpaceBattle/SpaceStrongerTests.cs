@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Praedra.Core.SpaceBattle;
 using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 
@@ -108,5 +109,132 @@ public class SpaceStrongerTests
             }
         });
         Assert.True(late > 0, "no battle was that long");
+    }
+
+    // m7-space-battle T454: both sides are led alike: the same start turned by half a turn, ships, rocks and clouds: for the first two seconds every order is the same one, turned (later a small ship rounds a millimetre here and there)
+    [Fact]
+    public void BothSidesAreLedAlike()
+    {
+        foreach (string ground in new[] { "moon", "shallows", "belt" })
+            for (ulong n = 1; n <= 2; n++)
+            {
+                var one = Meet(ground, "Mandate+Decree*2+Warrant*2+Writ*2", "Homeward+Rake*2+Grudge*2+Wasp*2", n); var two = Turned(one);
+                var (a, b) = (SB.Create(one, Real, n, false, false), SB.Create(two, Real, n, false, false));
+                ISpaceCommander[] first = Heads(n), second = Heads(n);
+                while (a.Tick < 20)
+                {
+                    a.Step(); b.Step();
+                    for (int side = 0; side < 2; side++) Assert.Equal(Told(a, first[side], side, 1), Told(b, second[side], side, -1));
+                }
+            }
+
+        static ISpaceCommander[] Heads(ulong n) => new ISpaceCommander[] { new ComputerAdmiral(0, AdmiralGrade.Normal, n), new ComputerAdmiral(1, AdmiralGrade.Normal, n + 77) };
+        static string[] Told(SB b, ISpaceCommander head, int side, int sign)
+        {
+            var told = head.Think(b.View(side)).ToList();
+            foreach (var o in told) b.Submit(o);
+            return told.Select(o => $"{b.Tick} {o.Kind} {o.Ship} {o.Target} {(o.Points.IsDefaultOrEmpty ? "" : string.Join(" ", o.Points.Select(p => $"{sign * p.X},{sign * p.Y}")))}").ToArray();
+        }
+    }
+
+    // m7-space-battle T455: nobody hears two errands at once, and a small ship that goes to look at something it heard is not called back for as long as that is still there
+    [Fact]
+    public void WhoGoesToLookIsNotCalledBack()
+    {
+        int looked = 0;
+        for (ulong n = 1; n <= 3; n++)
+        {
+            var b = SB.Create(Meet("shallows", "Decree+Decree II+Statute+Warrant*2+Writ", "Rake*2+Grudge+Hauler+Wasp*3", n), Real, n, false, false);
+            var heads = new ISpaceCommander[] { new ComputerAdmiral(0, AdmiralGrade.Normal, n), new ComputerAdmiral(1, AdmiralGrade.Normal, n + 77) };
+            while (b.Tick < 600)
+            {
+                b.Step();
+                for (int side = 0; side < 2; side++)
+                {
+                    var v = b.View(side);
+                    var told = heads[side].Think(v).Where(o => o.Kind is SpaceOrderKind.Move or SpaceOrderKind.Attack or SpaceOrderKind.Escort).ToList();
+                    Assert.Equal(told.Count, told.Select(o => o.Ship).Distinct().Count());
+                    foreach (var o in told)
+                    {
+                        if (o.Contact > 0) looked++;
+                        else if (v.Ships.All(s => s.Side == side) && v.Ship(o.Ship)?.Order?.Contact is > 0 and var c) Assert.DoesNotContain(v.Contacts, x => x.Number == c);
+                        b.Submit(o);
+                    }
+                }
+            }
+        }
+        Assert.InRange(looked, 1, 60);
+    }
+
+    // m7-space-battle T456: who defends waits, who attacks comes: the defender's big ships line up and stay on their own side until the first shell, and the attacker never waits for them
+    [Fact]
+    public void WhoDefendsWaitsWhoAttacksComes()
+    {
+        int waits = 0;
+        foreach (string ground in new[] { "shallows", "night" })
+            for (ulong n = 1; n <= 6; n++)
+            {
+                int defender = (int)(n % 2);
+                var scene = SpaceScene.Of(SpaceGround.Load(Design, ground), SpaceFleet.Parse("Decree+Decree II+Statute+Warrant*2+Writ"), SpaceFleet.Parse("Rake*2+Grudge+Hauler+Wasp*3"), 1 - defender, n, Real);
+                var b = SB.Create(scene, Real, n, false, true);
+                var heads = new[] { new ComputerAdmiral(0, AdmiralGrade.Normal, n), new ComputerAdmiral(1, AdmiralGrade.Normal, n + 77) };
+                var from = b.Ships.ToDictionary(s => s.Id, s => s.Motion); bool shot = false; long most = 0;
+                long way = SpaceMath.Length((long)b.Ships.Where(s => s.Side == 0).Average(s => s.Motion.Xmm) - (long)b.Ships.Where(s => s.Side == 1).Average(s => s.Motion.Xmm), (long)b.Ships.Where(s => s.Side == 0).Average(s => s.Motion.Ymm) - (long)b.Ships.Where(s => s.Side == 1).Average(s => s.Motion.Ymm));
+                while (b.Tick < 1200 && !shot)
+                {
+                    b.Step(); shot = b.DrainEvents().Any(e => e is TurnFired);
+                    for (int side = 0; side < 2; side++) foreach (var o in heads[side].Think(b.View(side))) b.Submit(o);
+                    if (heads[defender].Plan == AdmiralPlan.StandOff && !shot) foreach (var s in b.Ships.Where(s => s.Side == defender && !s.Class.Small)) most = Math.Max(most, SpaceMath.Length(s.Motion.Xmm - from[s.Id].Xmm, s.Motion.Ymm - from[s.Id].Ymm));
+                }
+                Assert.True(shot, $"{ground} {n}: two minutes without a shell");
+                Assert.NotEqual(AdmiralPlan.StandOff, heads[1 - defender].Plan);
+                Assert.True(most * 100 <= way * 45, $"{ground} {n}: the defender went {most / 1_000_000} km out of {way / 1_000_000}");
+                if (heads[defender].Plan == AdmiralPlan.StandOff) waits++;
+            }
+        Assert.InRange(waits, 10, 12);
+    }
+
+    // m7-space-battle T457: nobody pulls at a ship from two sides: who goes home is not called back into the line, who is guarded does not go to look at things, and no big ship is told to attack, to escort and to attack again within 10 s
+    [Theory, InlineData("the-convoy"), InlineData("the-long-fall")]
+    public void NobodyPullsFromTwoSides(string id)
+    {
+        var fight = SpaceFight.All(Design).Single(f => f.Id == id);
+        for (ulong n = 1; n <= 3; n++)
+        {
+            var b = SB.Create(fight.Scene(Design, Real, n), Real, n, false, false);
+            var heads = new[] { SpaceFight.Enemy(b.Scene, 0, AdmiralGrade.Normal, n), SpaceFight.Enemy(b.Scene, 1, AdmiralGrade.Normal, n + 1_000_003) };
+            var told = new Dictionary<int, List<(int At, SpaceOrderKind Kind)>>();
+            while (b.Result == null && b.Tick < 3000)
+            {
+                b.Step();
+                for (int side = 0; side < 2; side++)
+                {
+                    var v = b.View(side);
+                    foreach (var o in heads[side].Think(v))
+                    {
+                        if (o.Kind is (SpaceOrderKind.Move or SpaceOrderKind.Attack or SpaceOrderKind.Escort) && v.Ship(o.Ship) is { Class.Small: false } s)
+                        {
+                            string who = $"{id} {n}, {b.Tick / 10} s, {s.Class.Name}: ";
+                            Assert.False(s.Order?.Kind == SpaceOrderKind.Retreat, who + $"was going home, now {o.Kind}");
+                            Assert.False(o.Contact > 0 && b.Scene.Task!.Side == side && b.Scene.Task.Ships.Contains(o.Ship), who + "guarded, and sent to look");
+                            var l = told.TryGetValue(o.Ship, out var had) ? had : told[o.Ship] = new();
+                            if (l.Count == 0 || l[^1].Kind != o.Kind) l.Add((b.Tick, o.Kind));
+                            Assert.False(l.Count > 2 && l[^3].Kind == o.Kind && b.Tick - l[^3].At < 100 && l[^2].Kind == SpaceOrderKind.Escort, who + $"{o.Kind}, Escort, {o.Kind} within 10 s");
+                        }
+                        b.Submit(o);
+                    }
+                }
+            }
+        }
+    }
+
+    private static SpaceScene Turned(SpaceScene s)
+    {
+        static SpaceShape Round(SpaceShape r) => r with { Circles = r.Circles.Select(c => new Circle(-c.X, -c.Y, c.R)).ToImmutableArray() };
+        return s with
+        {
+            Rocks = s.Rocks.Select(Round).ToImmutableArray(), Gas = s.Gas.Select(Round).ToImmutableArray(),
+            Ships = s.Ships.Select(x => x with { X = -x.X, Y = -x.Y, Heading = SpaceMath.Wrap(x.Heading + (long)SpaceMath.HalfTurn) }).ToImmutableArray(),
+        };
     }
 }
