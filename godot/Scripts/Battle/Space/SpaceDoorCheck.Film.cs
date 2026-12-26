@@ -7,7 +7,7 @@ using Rules = Praedra.Core.SpaceBattle;
 namespace PraedraViewer.Battle.Space;
 
 // "Watch it again" from the door: only=film: the first fight to its card, then watched three times (out at once, in the middle, at its end) and what the whole program holds after each; only=film:FILE: the battle of a record, for one with a player's orders in it;
-// only=film:campaign: a battle of the campaign, watched, and only then settled, once. 69-the-big-night board, order 133
+// only=film:campaign: a battle of the campaign, watched, and only then settled, once, then watched from its report; only=film:report: one that his Admiral fought, from its report. 69-the-big-night board, order 133
 public partial class SpaceDoorCheck
 {
     void PressCard(string name) { if (Battle?.Card?.At(name) is { } at) Press(at); }
@@ -24,6 +24,7 @@ public partial class SpaceDoorCheck
     IEnumerable<bool> Films(string of)
     {
         if (of == "campaign") { foreach (bool b in CampaignFilm()) yield return b; yield break; }
+        if (of == "report") { foreach (bool b in ReportFilm()) yield return b; yield break; }
         if (of != "") { var record = Rules.SpaceRecord.Read(of); SpaceCommand.Before = c => { c.Resumes = record; c.FoughtWith = null; }; }
         foreach (bool b in First()) yield return b; _until = 0.5; yield return true; if (of == "") foreach (bool b in ToTheEnd()) yield return b; else
         {
@@ -46,10 +47,25 @@ public partial class SpaceDoorCheck
         Check($"nothing is settled while he watches: day {map.S.Game.Day}, {map.S.Battles.Count} battle waits", settled == 0 && map.S.Game.Day == day && map.S.Battles.Count == 1 && map.BattleOpen); Check("the file of the battle is as it was", System.IO.File.ReadAllText(file) == wrote); if (Battle != battle) yield break;
         PressCard("leave"); foreach (bool b in Until(() => Battle == null, 60)) yield return b; _until = 1; yield return true; Check($"back on the map it is settled, {settled} time", settled == 1 && Battle == null && map.Visible); foreach (bool b in Until(() => map.S.Game.Day == day + 1, 20)) yield return b; Check($"and the day goes on, from {day} to {map.S.Game.Day}", map.S.Game.Day == day + 1); Check("its file is gone", !System.IO.File.Exists(file));
         Check($"what the day took is what the battle decided that was fought: {due.Units.Items.Count(u => u.Loss != null)} of {due.Units.Items.Count} lost", due.Equals(given)); foreach (bool b in Shot("the map after it")) yield return b;
-        // from the report it is the same film, only that nothing stands behind it: it ends on a card with one way on (78-the-campaign-fights 2)
-        if (map.ChaseOpen) foreach (bool b in Click("Battle report")) yield return b; foreach (bool b in Click("Watch")) yield return b; foreach (bool b in Until(() => Battle?.Raised == true, 240)) yield return b; var film = Battle; Check("the report leads into the same film", film?.Raised == true && film.Filmed != null && film.Watching && film.Campaign == null && film.Host.Keeps == null); if (film?.Raised != true) yield break;
+        // a battle he fought himself opens no report: he finds it in the log
+        Check("the battle stands in the log", map.ClickLog(m => m.Watch != null)); foreach (bool b in FromTheReport(map, battle.View.Result)) yield return b; Check("and nothing was settled again", settled == 1);
+    }
+
+    /// <summary>only=film:report: his Admiral fights the battle, its report opens by itself, and he watches it from there.</summary>
+    IEnumerable<bool> ReportFilm()
+    {
+        var map = ((PraedraViewer.Main)Main).FilmCampaign(); _until = 1; yield return true; int day = map.S.Game.Day; Check("the day stops before a battle", map.BattleOpen); if (!map.BattleOpen) yield break;
+        foreach (bool b in Click("Your Admiral")) yield return b; foreach (bool b in Until(() => map.ReportVisible || map.ChaseOpen, 90)) yield return b; Check($"his Admiral has fought it, day {day} to {map.S.Game.Day}", map.S.Game.Day == day + 1); if (map.ChaseOpen) foreach (bool b in Click("Battle report")) yield return b;
+        foreach (bool b in FromTheReport(map, null)) yield return b; Check("and the day has not moved", map.S.Game.Day == day + 1);
+    }
+
+    /// <summary>From the report it is the same film, only that nothing stands behind it: it ends on a card with one way on. rule: 78-the-campaign-fights 2</summary>
+    IEnumerable<bool> FromTheReport(GameScreen map, Rules.SpaceResult result)
+    {
+        Check("its report is open", map.ReportVisible); foreach (bool b in Shot("the report")) yield return b;
+        foreach (bool b in Click("Watch")) yield return b; foreach (bool b in Until(() => Battle?.Raised == true, 240)) yield return b; var film = Battle; Check("the report leads into the same film", film?.Raised == true && film.Filmed != null && film.Watching && film.Campaign == null && film.Host.Keeps == null); if (film?.Raised != true) yield break;
         foreach (bool b in Shot("the battle from its report")) yield return b; GetViewport().Disable3D = true; double until = Time.GetTicksMsec() + 240000; while (!film.Ended && Time.GetTicksMsec() < until) { Key(Godot.Key.Right); _until = 1; yield return true; } GetViewport().Disable3D = false; _until = 1.5; yield return true; if (!film.Ended) { Check("it comes to its end", false); yield break; }
-        Check($"it ends the same way, and its card has one way on: {string.Join(", ", film.Card.Buttons)}", film.View.Result == battle.View.Result && film.Card.At("watch") == null && film.Card.Buttons.SequenceEqual(["Back to the map"])); foreach (bool b in Shot("the card of a battle watched from its report")) yield return b;
-        PressCard("leave"); foreach (bool b in Until(() => Battle == null, 20)) yield return b; Check("and leads back to the map", Battle == null && map.Visible && settled == 1);
+        Check($"it ends the same way, and its card has one way on: {string.Join(", ", film.Card.Buttons)}", (result == null || film.View.Result == result) && film.Card.At("watch") == null && film.Card.Buttons.SequenceEqual(["Back to the map"])); foreach (bool b in Shot("the card of a battle watched from its report")) yield return b;
+        PressCard("leave"); foreach (bool b in Until(() => Battle == null, 20)) yield return b; Check("and leads back to the map", Battle == null && map.Visible);
     }
 }
