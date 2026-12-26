@@ -96,7 +96,7 @@ public partial class SpaceScene
             // the barrels of one turret do not fire in the same instant: the shells come one behind the other on their lines, and are level again where they strike
             var (which, many) = s.Way != null ? s.Barrel : (shell, turn.Rounds.Length); float back = Math.Min(Behind * (which * 0.62f % 1), 0.3f * Math.Min(at, Math.Max(0, far - at))); var q = p - d * back;
             // the trail is as straight as the shell flew: one that sways looks like a shell that bends (order 162)
-            Passes(s, r.From, d, far, t, small: false); if (dim > 0 && s.First) foreach (var f in _passed) if (f.Up > 0 && at > f.From && at < f.Until) Lamp(p with { Y = f.Deck + 60 }, FlashLight, 5 * big, 420); // its light runs over the friend's deck
+            Passes(s, r.From, d, far, t, small: false);
             if (left > 0) { float w = 1 + Math.Max(0, hang) * 0.7f; Trail(r.From, d, s.Way == null ? 0 : Math.Max(0, at - speed * Hangs), at - back, 15 * w * big, 6 * w * big, tint, 0.85f * left, H(r.Seed, 3), 0.08f + 0.06f * Math.Max(0, hang)); }
             if (dim > 0 && fade > 0) { Say("shell", turn, p, shell); float raised = Raised(at - back); Fx.Shell(Lift(q - d * Math.Min(SpaceWar.ShellLong * (0.6f + 0.4f * big), at - back), raised), Lift(q, raised), 1.2f * big, 3.8f * big, Hot * fade); Fx.Glow(Lift(q - d * 9 * big, raised), 34 * big, new Vector3(0.55f, 0.55f, 0.50f) * (1.8f * fade / (0.8f + many)), 0.5f, 0); }
             if (hang < 0) continue; if (r.Strikes && s.End != SpaceLog.End.Rock && _log.IsCraft(s.At)) { Struck(turn, r, d, hang, 9); continue; } var foe = _log.IsCraft(s.At) ? null : Ships[s.At];

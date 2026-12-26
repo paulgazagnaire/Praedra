@@ -13,7 +13,7 @@ public partial class SpaceScene
     const float Air = 14, Slope = 120; // metres between the shell and the highest mast, or the keel; and how long before and behind the friend it takes to get there
 
     /// <summary>The ships of its own side a line passes right now: from where to where they hide it from the camera, or it them, and how far up (or, negative, down) it is drawn there.</summary>
-    readonly List<(float From, float Until, float Up, float Deck)> _passed = new(); float _passes;
+    readonly List<(float From, float Until, float Up)> _passed = new(); float _passes;
 
     /// <summary>Looks for them. After that <see cref="Raised"/> knows how high the line is drawn at any place. A friend counts where it lies at this moment, for the shell is only drawn near it when it is there.</summary>
     void Passes(SpaceLog.Shot shot, Vector3 from, Vector3 d, float far, float t, bool small)
@@ -29,7 +29,7 @@ public partial class SpaceScene
             var x = pose.Basis; float half = (Math.Abs(x.X.Y) * s.Kind.Size.X + Math.Abs(x.Y.Y) * s.Kind.Size.Y + Math.Abs(x.Z.Y) * s.Kind.Length) / 2, high = pose.Origin.Y - (from.Y + d.Y * (a + b) / 2), up = over ? high + half + Air : high - half - Air; if (over ? up <= 0 : up >= 0) continue;
             // seen aslant the ship hides more of the line than what lies under it: the same line as the eye sees it, once at the height of the deck and once at that of the keel
             foreach (float h in (Span<float>)[high + half, high - half]) { var f = Lift(from, h); var e = Lift(from + d * far, h) - f; float k = e.Length() / far; if (k < 1e-3f) continue; var (c, g) = Cuts(s, pose, f, e / (k * far)); if (c >= g) continue; a = Math.Min(a, c / k); b = Math.Max(b, g / k); }
-            _passed.Add((Math.Max(a, own), Math.Min(b, far), up, pose.Origin.Y + half));
+            _passed.Add((Math.Max(a, own), Math.Min(b, far), up));
         }
     }
 
@@ -43,7 +43,7 @@ public partial class SpaceScene
     /// <summary>How far up a place on such a line is drawn: only from just before a friend to just behind it. At its own gun, and at whom it strikes, it is where it is.</summary>
     float Raised(float along)
     {
-        float most = 0; foreach (var (from, until, up, _) in _passed) { float k = up * Soft(from - Slope, from, along) * (1 - Soft(until, until + Slope, along)) * (1 - Soft(_passes - Slope / 2, _passes, along)); if (Math.Abs(k) > Math.Abs(most)) most = k; }
+        float most = 0; foreach (var (from, until, up) in _passed) { float k = up * Soft(from - Slope, from, along) * (1 - Soft(until, until + Slope, along)) * (1 - Soft(_passes - Slope / 2, _passes, along)); if (Math.Abs(k) > Math.Abs(most)) most = k; }
         return most;
     }
 
