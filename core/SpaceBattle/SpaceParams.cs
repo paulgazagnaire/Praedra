@@ -194,7 +194,7 @@ public sealed record SpaceParams
     /// <summary>CIWS does this share of its damage to the hull of a ship without armour. Paul's card, Admiral (61). rule: m7-space-battle §12.10</summary>
     public int CiwsThinPercent { get; init; } = 100;
     /// <summary>Of that, what CIWS does to the shield of a ship without armour; 0 = nothing, as before. rule: m7-space-battle §12.13</summary>
-    public int CiwsShieldPercent { get; init; } = 10;
+    public int CiwsShieldPercent { get; init; } = 17;
     /// <summary>So many points of CIWS damage at the bare engines of an armoured ship are one engine hit. Paul's card, Admiral (61). rule: m7-space-battle §12.10</summary>
     public int EngineBitePoints { get; init; } = 100;
     /// <summary>One side could not hurt any enemy for this long, and the other one could: it has lost; 0 = it fights to the last ship. Admiral (63). rule: m7-space-battle §15.3</summary>
