@@ -175,6 +175,7 @@ public sealed partial class SpaceShip
     public int DestroyedBy => Fate == ShipFate.Destroyed ? LastBy : -1;
     internal bool Leaving;          // both sides may know that it wants to leave. rule: m7-space-battle §19.4
     internal int MovedAt;           // when it last moved faster than a crawl
+    internal int FastAt;            // when it last did more than StillBelowPercent of its top speed. rule: m7-space-battle §12.14
     internal int JumpAt = -1;       // its jump drive counts down: the tick in which it is gone. rule: m7-space-battle §19.2
     /// <summary>It is on the field: not a squadron aboard its carrier. rule: m7-space-battle §14.3</summary>
     public bool Out => !Gone && Squadron is not { Home: true };
@@ -413,6 +414,7 @@ public sealed partial class SpaceBattle
         foreach (var s in _ships)
         {
             PassWaypoints(s);
+            if (s.M.Speed * 100 >= s.Class.TopSpeed * Data.Params.StillBelowPercent) s.FastAt = Tick; // rule: m7-space-battle §12.14
             bool crawls = !s.Gone && !s.Adrift && (s.Plan != null || s.Search != null || s.RetryAt >= 0 || s.ShutBy >= 0) && s.M.Speed * CrawlPart < s.Class.TopSpeed;
             s.StuckSince = !crawls ? -1 : s.StuckSince < 0 ? Tick : s.StuckSince;
         }
