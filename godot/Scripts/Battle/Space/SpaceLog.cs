@@ -59,7 +59,7 @@ public sealed partial class SpaceLog
     /// <summary>Slugs a second from each close-in gun: a number of the picture, from space-battle.csv.</summary>
     public float SlugRate { get; init; } = 30;
 
-    public static SpaceLog Read(string path)
+    public static SpaceLog Read(string path, float until = float.PositiveInfinity)
     {
         var log = new SpaceLog(); using var file = new StreamReader(path); using var head = JsonDocument.Parse(file.ReadLine() ?? throw new InvalidDataException("empty battle log: " + path)); var h = head.RootElement;
         if (h.GetProperty("log").GetString() != "praedra-space") throw new InvalidDataException("not a log of the space battle: " + path);
@@ -84,7 +84,7 @@ public sealed partial class SpaceLog
         for (string line; (line = file.ReadLine()) != null;)
         {
             if (!line.StartsWith("{\"t\":", StringComparison.Ordinal)) continue;
-            using var doc = JsonDocument.Parse(line); if (doc.RootElement.TryGetProperty("e", out var what)) { log.Happened(what.GetString(), doc.RootElement, place, shots, aims); continue; }
+            using var doc = JsonDocument.Parse(line); if (doc.RootElement.GetProperty("t").GetInt32() * log.Tick > until + 1e-3f) break; if (doc.RootElement.TryGetProperty("e", out var what)) { log.Happened(what.GetString(), doc.RootElement, place, shots, aims); continue; }
             if (!doc.RootElement.TryGetProperty("s", out var all)) continue;
             foreach (var l in rows) l.Add(default);
             foreach (var u in all.EnumerateArray())
