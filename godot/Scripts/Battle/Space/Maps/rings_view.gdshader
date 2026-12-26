@@ -51,9 +51,10 @@ void fragment() {
 	float in_it = max(r + wave * smoothstep(3.2, 0.3, abs(shore)) - 90.75, 0.0); thread *= 0.72 + 0.42 * sin(30.0 * pow(in_it, 1.55)) * smoothstep(2.4, 0.4, in_it); // the moon's pull lays waves into it, closer and closer
 	float gaps = smoothstep(0.020, 0.045, abs(in_it - 0.86)) * smoothstep(0.012, 0.034, abs(in_it - 1.42)) * smoothstep(0.030, 0.060, abs(in_it - 2.02)); // and three clean gaps
 	// the two fords: nothing lies in them, and what drifted there lies piled up along their shores, so one sees them from above. The inner side runs ahead of the outer one, so the shores lean; every thread ends at another place, and to the south the fords close in a point
-	float lean = 0.24 * (r - 92.2), ends = 0.62 * (texture(gas_map, vec2(0.31 + s * 0.02, r / 0.55)).x - 0.5) + 0.85 * (texture(gas_map, vec2(0.77 + s * 0.03, r / 0.17)).y - 0.5) + 0.16 * (c2.x - 0.5);
+	float lean = 0.24 * (r - 92.2), ends = 0.62 * (texture(gas_map, vec2(0.31 + s * 0.02, r / 0.55)).x - 0.5) + 0.50 * (texture(gas_map, vec2(0.77 + s * 0.03, r / 0.17)).y - 0.5) + 0.75 * (texture(gas_map, vec2(0.21 + s * 0.012, r / 1.45)).y - 0.5) + 0.16 * (c2.x - 0.5);
+	float runs_out = texture(gas_map, vec2(0.59 + s * 0.008, r / 0.36)).x; runs_out = 0.14 + 1.5 * smoothstep(0.40, 0.75, runs_out); // some threads break off, others run out over more than a kilometre: with one length for all the shore is a comb
 	float ford = min(abs(s + lean - fords.x) - fords.z, abs(s + lean - fords.y) - fords.w) + ends + 1.5 * pow(max(r - 93.1, 0.0) / 1.7, 2.0);
-	float gate = smoothstep(gap + 0.2, gap + 0.6, r) * smoothstep(95.6, 94.0, r), shut = smoothstep(-0.10, 0.16, ford), bank = river * shut * exp(-pow(max(ford, 0.0) / 0.50, 2.0));
+	float gate = smoothstep(gap + 0.2, gap + 0.6, r) * smoothstep(95.6, 94.0, r), shut = smoothstep(-0.10, 1.0, ford / runs_out); shut = mix(shut, shut * shut, 0.5); float bank = river * shut * exp(-pow(max(ford, 0.0) / 0.50, 2.0));
 	open *= mix(1.0, shut, gate); thread = min(thread + 0.55 * bank * (0.5 + thread), 1.3);
 	// where a hull flew the dust is open, and what it pushed aside lies beside its road; every thread is torn off at another place, as at the fords. North of the river the ring lies deeper, but to the eye a ship flies through it all the same: the road is where the line of sight passes the ships' own depth
 	vec4 road = vec4(0.0); float flat_here = smoothstep(9.0, 6.0, abs(p.y)), beside_it = 0.0;
@@ -78,7 +79,7 @@ void fragment() {
 	}
 	float px = max(length(fwidth(p.xz)), 1e-5), grainy = river * open * smoothstep(0.050, 0.022, px); // kilometres in one dot of the picture
 	if (grainy > 0.0) { // the threads are ice and stones by the million: grains one can just tell apart, close together where a thread is thick, and between them the sheet is thin
-		vec2 on = vec2(run, r * 1.25), sunny = normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q)))); vec2 g1 = stones(on + 1.3, 0.052, 0.10 + 0.85 * thread * gaps, sunny), g2 = stones(on * 1.07 + 8.1, 0.030, 0.06 + 0.90 * thread * gaps, sunny); float solid = max(g1.x, g2.x * 0.9) * (1.0 - road.r), lightness = mix(g2.y, g1.y, step(g2.x * 0.9, g1.x));
+		vec2 on = vec2(run, r * 1.25), sunny = normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q)))); vec2 g1 = stones(on + 1.3, 0.052, (0.10 + 0.85 * thread * gaps) * mix(1.0, shut, gate), sunny), g2 = stones(on * 1.07 + 8.1, 0.030, (0.06 + 0.90 * thread * gaps) * mix(1.0, shut, gate), sunny); float solid = max(g1.x, g2.x * 0.9) * (1.0 - road.r), lightness = mix(g2.y, g1.y, step(g2.x * 0.9, g1.x));
 		v_cover = mix(v_cover, max(v_cover * 0.66, solid * clamp(much * 5.0, 0.0, 1.0)), grainy); col = mix(col, mix(col * 0.80, pale * (0.22 + 0.62 * lightness), solid), grainy);
 	}
 	float close = smoothstep(0.0090, 0.0035, px) * smoothstep(2.0, 0.5, abs(p.y));
