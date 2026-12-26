@@ -163,7 +163,7 @@ public sealed partial class SpaceShip
     internal int HurtBy = -1;       // who did the last damage to it
     internal int LastBy = -1;
     internal int[] OverIt = Array.Empty<int>(); internal int OverAt = -1; // who lies over or under it, and when that was asked. rule: m7-space-battle §12.15
-    internal int FriendAhead = -1, HeldAt = -1_000; // the friend that stood in the line of one of its turrets last, and when. rule: m7-space-battle §11.9
+    internal int FriendAhead = -1, HeldAt = -1_000, SilentSince = -1; // the friend that stands before half of its turrets, the last tick in which one of them had to wait, and since when half of them do. rule: m7-space-battle §11.9
     internal SquadronState? Squadron; // only a squadron has it. rule: m7-space-battle §14
     /// <summary>A squadron: the ship it belongs to, or -1; a ship: -1. rule: m7-space-battle §14.3</summary>
     public int Carrier => Squadron?.Carrier ?? -1;

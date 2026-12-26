@@ -64,7 +64,7 @@ public class SpaceFriendsInTheWayTests(ITestOutputHelper output)
         var (d, alone, from, to) = Past(who, -4000, 1500, (ulong)n);
         output.WriteLine($"{who} there from {from:F1} to {to:F1} s: {d}; alone {alone}");
         Assert.Equal(0, d.Own);
-        Assert.InRange(d.Waits, 1, to - from);
+        Assert.InRange(d.Waits, who == "Writ" ? 0 : 1, to - from); // a Writ is too short to stand before half of the turrets for two seconds: a few wait, and nothing is said (the Admiral, 2026-12-26 17:28)
         Assert.True(d.First < from && d.Last > to + 5, $"{d}");
         Assert.True(d.Shells * 100 >= alone.Shells * 80, $"{d} beside {alone}");
     }

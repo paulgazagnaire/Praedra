@@ -68,10 +68,11 @@ public class SpaceShellsTests
                     long room = f.Gun == GunKind.Pulse ? SpaceMath.Length(w.VX / 1000, w.VY / 1000) / 500 : 300; // a pulse shell does metres in a thousandth of its tick
                     Assert.InRange(SpaceMath.Length(w.X + w.VX * whole / 1_000_000 - q.X, w.Y + w.VY * whole / 1_000_000 - q.Y), 0, room + 300);
                     if (l.End == ShellEnd.Rock) { rocks++; continue; }
+                    if (l.End == ShellEnd.Gone) continue; // on a hulk
                     struck++;
                     if (l.Target != f.Target) others++;
                 }
-                Assert.Equal(l.End == ShellEnd.Rock ? 0 : l.Strikes.Length, l.Hits);
+                Assert.Equal(l.End is ShellEnd.Rock or ShellEnd.Gone ? 0 : l.Strikes.Length, l.Hits);
             }
         }
         Assert.True(struck > 500 && others > 5 && rocks > 5, $"{struck} on hulls, {others} of them on somebody else, {rocks} on rocks");

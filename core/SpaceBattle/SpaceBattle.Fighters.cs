@@ -286,7 +286,6 @@ public sealed partial class SpaceBattle
         f.M = m; f.Squadron.Leaves = false; f.Squadron.Round = 0;
         s.BayFreeAt = Tick + Data.Params.LaunchGapTicks;
         Turn(f, FighterState.Launching);
-        foreach (var v in _flying) if (v.Shooter == s.Id) v.Passes = [.. v.Passes, f.Id]; // what its ship has already fired flies past it. rule: m7-space-battle §12.15
     }
 
     /// <summary>What the new place means: clear of the bow, on the last stretch home, or in.</summary>
