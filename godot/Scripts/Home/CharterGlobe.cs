@@ -28,8 +28,8 @@ static class CharterGlobe
     static (Vector3 At, Vector3 Way) Go(Vector3 at, Vector3 way, float far) { var to = (at + way * (far / Radius)).Normalized(); return (to, (way - to * way.Dot(to)).Normalized()); }
     static Vector3 Turn(Vector3 at, Vector3 way, float by) => way * MathF.Cos(by) + at.Cross(way) * MathF.Sin(by);
 
-    /// <summary>The avenues (r: how bright), and the ground: r how much light a district burns, g how deep in an old sea (0.5 is the shore), b from gold to white, alpha how near the middle of its district. heart: where the oldest district lies.</summary>
-    public static (ImageTexture Avenues, ImageTexture Ground) Grow(Vector3 heart)
+    /// <summary>The avenues (r: how bright), and the ground: r how much light a district burns, g how deep in an old sea (0.5 is the shore), b from gold to white, alpha how near the middle of its district. heart: where the oldest district lies. made: hears after each piece what share of the whole picture it was.</summary>
+    public static (ImageTexture Avenues, ImageTexture Ground) Grow(Vector3 heart, Action<float> made)
     {
         var r0 = SpaceLook.Rng(4711); float R0() => (float)r0(); Vector3 Any() { float z = R0() * 2 - 1, a = R0() * Mathf.Tau, s = MathF.Sqrt(1 - z * z); return new(s * MathF.Cos(a), z, s * MathF.Sin(a)); }
         // the old seas: how deep in one a place lies; bays, points and islands come from the noise
@@ -40,7 +40,7 @@ static class CharterGlobe
             float f = Deep(p + new Vector3(Noise(p * 0.055f, 3, 3) - 0.5f, Noise(p * 0.055f, 11, 3) - 0.5f, Noise(p * 0.055f, 23, 3) - 0.5f) * 26); return f < -0.8f ? f : f + 1.35f * (Noise(p * 0.15f, 7, 5) - 0.5f);
         }
         int wide = Wide / Coarse, high = High / Coarse; var sea = new float[wide * high]; Parallel.For(0, high, y => { for (int x = 0; x < wide; x++) sea[y * wide + x] = Sea(Place((x + 0.5f) / wide, (y + 0.5f) / high)); });
-        float Wet(Vector3 p) { var q = On(p); return SpaceNoise.Step(0.27f, 0.43f, sea[Math.Clamp((int)(q.Y * high), 0, high - 1) * wide + Math.Clamp((int)(q.X * wide), 0, wide - 1)]); }
+        made(0.1f); float Wet(Vector3 p) { var q = On(p); return SpaceNoise.Step(0.27f, 0.43f, sea[Math.Clamp((int)(q.Y * high), 0, high - 1) * wide + Math.Clamp((int)(q.X * wide), 0, wide - 1)]); }
         // the middles of the districts, evenly over the globe, a little out of line
         var hubs = new List<Hub> { new(heart, 1.45f, 0.42f, 0.8f, true) }; int many = (int)(4 * MathF.PI * Radius * Radius / (Step * Step * 0.866f)); for (int i = 0; i < many; i++)
         {
@@ -50,9 +50,9 @@ static class CharterGlobe
         // which middles can be the nearest one, looked up by squares
         var close = new int[Round * Up][]; Parallel.For(0, close.Length, i => { var mid = Place((i % Round + 0.5f) / Round, (i / Round + 0.5f) / Up); close[i] = [.. Enumerable.Range(0, hubs.Count).Where(h => hubs[h].At.DistanceTo(mid) * Radius < 2.6f * Step)]; });
         int Nearest(Vector3 p, Vector2 q, out float d, out float second) { int best = -1; d = second = 1e9f; foreach (int i in close[Math.Clamp((int)(q.Y * Up), 0, Up - 1) * Round + Math.Clamp((int)(q.X * Round), 0, Round - 1)]) { float f = hubs[i].At.DistanceTo(p) * Radius / hubs[i].Big; if (f < d) { second = d; d = f; best = i; } else if (f < second) second = f; } return best; }
-        var lines = new List<Stroke>[hubs.Count]; Parallel.For(0, hubs.Count, i => lines[i] = District(i));
+        var lines = new List<Stroke>[hubs.Count]; Parallel.For(0, hubs.Count, i => lines[i] = District(i)); made(0.2f);
         // drawn in sixteen slices of the belt, first every other one: no two hands on the same point
-        var avenue = new float[Wide * High]; var slices = Enumerable.Range(0, hubs.Count).ToLookup(i => Math.Min(15, (int)(On(hubs[i].At).X * 16))); for (int turn = 0; turn < 2; turn++) Parallel.For(0, 8, i => { foreach (int h in slices[i * 2 + turn]) foreach (var s in lines[h]) Draw(avenue, s); });
+        var avenue = new float[Wide * High]; var slices = Enumerable.Range(0, hubs.Count).ToLookup(i => Math.Min(15, (int)(On(hubs[i].At).X * 16))); for (int turn = 0; turn < 2; turn++) Parallel.For(0, 8, i => { foreach (int h in slices[i * 2 + turn]) foreach (var s in lines[h]) Draw(avenue, s); }); made(0.1f);
         static byte B(float v) => (byte)Math.Clamp((int)(v * 255 + 0.5f), 0, 255); var ink = new byte[Wide * High]; Parallel.For(0, High, y => { for (int k = y * Wide; k < (y + 1) * Wide; k++) ink[k] = B(avenue[k]); });
         var ground = new byte[wide * high * 4]; Parallel.For(0, high, y =>
         {
@@ -63,7 +63,7 @@ static class CharterGlobe
                 ground[k * 4] = B(burn); ground[k * 4 + 1] = B(0.5f + 0.5f * (sea[k] - 0.35f)); ground[k * 4 + 2] = B(white); ground[k * 4 + 3] = B(middle);
             }
         });
-        static ImageTexture Picture(int w, int h, Image.Format as_, byte[] data) { var i = Image.CreateFromData(w, h, false, as_, data); i.GenerateMipmaps(); return ImageTexture.CreateFromImage(i); }
+        made(0.1f); static ImageTexture Picture(int w, int h, Image.Format as_, byte[] data) { var i = Image.CreateFromData(w, h, false, as_, data); i.GenerateMipmaps(); return ImageTexture.CreateFromImage(i); }
         return (Picture(Wide, High, Image.Format.R8, ink), Picture(wide, high, Image.Format.Rgba8, ground));
 
         List<Stroke> District(int i)
