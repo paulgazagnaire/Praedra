@@ -118,7 +118,8 @@ public partial class SpaceCommand
     /// <summary>The ship of ours whose field keeps the enemies here, once all that is left of them can hurt nobody. rule: m7-space-battle §21.5</summary>
     Rules.ShipView KeptBy => _harmless ? _view.Ships.FirstOrDefault(s => s.Side == Side && s.Field is { Holds: true }) : null; bool _harmless;
     /// <summary>The same place, the other way round: they can do nothing but go, and our own field does not let them. Nothing else tells why the battle does not end, for they may be out of sight (QA-216).</summary>
-    string KeepsThem() => Over || Watching || KeptBy is not { } by || StillHere() is not { Length: > 0 } left ? "" : $"Your {by.Class.Name}'s field keeps the last {(left.Length == 1 ? "one" : Said(left.Length))} here: find {(left.Length == 1 ? "it" : "them")}, or switch it off";
+    string KeepsThem() => Over || Watching || KeptBy is not { } by || StillHere() is not { Length: > 0 } left ? "" : $"Your {by.Class.Name}'s field keeps the last {(left.Length == 1 ? "one" : Said(left.Length))} here\nFind {(left.Length == 1 ? "it" : "them")}, or switch the field off"; // two short lines: the shade behind them is as wide as the fleets
+    public string KeepsWho => _ready ? KeepsThem() : ""; // for the check
     /// <summary>One of eight directions, as the picture is turned now: "from the upper right".</summary>
     string From(int eighth)
     {
