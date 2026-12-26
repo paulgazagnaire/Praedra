@@ -75,9 +75,10 @@ void fragment() {
 	// streaks at 4 km and mist at 1 km, blown along
 	vec2 q1 = eye.xz + slant * (eye.y + 4.2), q2 = eye.xz + slant * (eye.y + 1.1);
 	vec4 t1 = texture(gas_map, vec2(q1.x * 0.022 - now * 0.0016, q1.y * 0.10 + 0.02 * sin(q1.x * 0.5))); float streak = smoothstep(0.46, 0.80, t1.x * 0.6 + t1.z * 0.5) * 0.05;
+	float flat_ = smoothstep(2.6, FLAT, length(slant)); streak *= flat_; // they are drawn out along the wind: seen flat along it they would stand up like scratches
 	c = mix(c, vec3(0.17, 0.14, 0.17), streak);
 	float wall = 0.0; for (int i = 0; i < wall_count; i++) wall = max(wall, 1.0 - length(q2 - walls[i].xy) / (walls[i].z * 1.9));
-	vec4 t2 = texture(gas_map, vec2(q2.x * 0.060 - now * 0.012, q2.y * 0.15)); float mist = smoothstep(0.50, 0.95, t2.x * 0.7 + t2.y * 0.4) * 0.20 * (1.0 - 0.7 * deep), foot = smoothstep(0.0, 0.85, wall + 0.5 * (t2.x - 0.5));
+	vec4 t2 = texture(gas_map, vec2(q2.x * 0.060 - now * 0.012, q2.y * 0.15)); float mist = smoothstep(0.50, 0.95, t2.x * 0.7 + t2.y * 0.4) * 0.20 * (1.0 - 0.7 * deep) * flat_, foot = smoothstep(0.0, 0.85, wall + 0.5 * (t2.x - 0.5));
 	c = mix(c, vec3(0.095, 0.078, 0.105), mist); c = mix(c, vec3(0.024, 0.018, 0.036) * (0.5 + t2.y), foot * 0.85);
 	COLOR = sky_out(c);
 }
