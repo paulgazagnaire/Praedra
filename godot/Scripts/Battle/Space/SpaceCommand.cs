@@ -138,7 +138,7 @@ public partial class SpaceCommand : Control
     void Happened(IReadOnlyList<Rules.SpaceEvent> events)
     {
         foreach (int i in _given.Where(g => g.Value < _view.Tick).Select(g => g.Key).ToArray()) { _given.Remove(i); _newest.Remove(i); } foreach (var (i, b) in _behaves.ToArray()) if (_view.Ship(i) is not { } s || s.Behaviour == b.Now || b.Tick + 5 < _view.Tick) _behaves.Remove(i); foreach (int i in _winged.Where(w => w.Value.Tick < _view.Tick).Select(w => w.Key).ToArray()) _winged.Remove(i); foreach (var (i, b) in _switched.ToArray()) if (_view.Ship(i)?.Field is not { } f || f.Switch == b.Now || b.Tick + 5 < _view.Tick) _switched.Remove(i);
-        _chosen.RemoveAll(i => _view.Ship(i) == null);
+        _chosen.RemoveAll(i => _view.Ship(i) == null); ShutIns();
         foreach (var e in events) switch (e)
             {
                 case Rules.OrderRefused r when r.Order.Ship >= 0: _held.Remove(r.Order.Ship); if (!Watching) Refuse(Why(r.Why), Vector2.Inf); /* what an Admiral was refused is not the watcher's business */ break;
