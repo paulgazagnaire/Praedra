@@ -149,4 +149,45 @@ string[] About(SpaceScene s) => s.Task!.Ships.Select(i => s.Ships[i].Class).ToAr
             foreach (string cls in About(scene).Distinct()) Assert.True(scene.Without(cls).Task is null || !About(scene.Without(cls)).Contains(cls));
         }
     }
+
+    // m7-space-battle T525: every named fight about a place, twelve starts: nobody who comes for it starts inside, and every big ship of theirs has room to stand there. In Among the Dead the guard starts more than 5 km from the
+    // middle, further than any gun reaches: he has to go there (order 153, nobody wins a named fight asleep)
+    [Fact]
+    public void ThePlaceIsNotWonFromTheStart()
+    {
+        var fights = SpaceFight.All(Design).Where(f => f.Task.StartsWith("hold:", StringComparison.Ordinal)).ToList();
+        Assert.Contains(fights, f => f.Id == "among-the-dead");
+        foreach (var fight in fights)
+            for (ulong n = 0; n < 12; n++)
+            {
+                var scene = fight.Scene(Design, Real, n); var place = scene.Task!.Place!.Value;
+                Assert.Equal(place, SpaceTask.Prize(fight.Task, scene.Ground!)); // what the chart shows before there is a battle
+                Assert.DoesNotContain(scene.Ships, s => Real[s.Class].Side != scene.Task.Side && place.Has(s.X, s.Y));
+                if (fight.Id == "among-the-dead") Assert.All(scene.Ships.Where(s => Real[s.Class].Side == scene.Task.Side), s => Assert.True(SpaceMath.Length(s.X - place.X, s.Y - place.Y) > 5000 * M, $"{s.Class}, start {n}"));
+                foreach (var c in scene.Ships.Select(s => Real[s.Class]).Where(c => c.Side != scene.Task.Side && !c.Small).Distinct())
+                    Assert.True(Room(scene, place, c), $"{fight.Id}: no room for a {c.Name} at the {place.Name}");
+            }
+
+        static bool Room(SpaceScene scene, GroundMark place, SpaceClass c)
+        {
+            for (long x = -place.ReachMm; x <= place.ReachMm; x += 200_000)
+                for (long y = -place.ReachMm; y <= place.ReachMm; y += 200_000)
+                    if (place.Has(place.X + x, place.Y + y) && scene.RockCircles.All(q => SpaceMath.Length(place.X + x - q.X, place.Y + y - q.Y) >= q.R + c.RockRoomMm)) return true;
+            return false;
+        }
+    }
+
+    // m7-space-battle T526: nobody wins Among the Dead asleep (order 153): no order at all against Normal, 12 starts, at most 4 won (the mark is 40 of 100; counted over 32 starts: 1)
+    [Fact, Trait("Category", "Play")]
+    public void NobodyWinsAsleep()
+    {
+        var fight = SpaceFight.Load(Design, "among-the-dead"); int won = 0;
+        Parallel.For(1, 13, n =>
+        {
+            var b = SB.Create(fight.Scene(Design, Real, (ulong)n), Real, (ulong)n); var they = SpaceFight.Enemy(b.Scene, 1 - fight.Side, AdmiralGrade.Normal, (ulong)n);
+            while (b.Result == null) { foreach (var o in they.Think(b.View(1 - fight.Side))) b.Submit(o); b.Step(); }
+            if (b.Result.Winner == fight.Side) Interlocked.Increment(ref won);
+        });
+        Assert.InRange(won, 0, 4);
+    }
 }

@@ -60,6 +60,15 @@ public sealed class Moon : SpaceMap
         var chip = MoonForms.Slab(9, 3.5f); var stone = SpaceForms.Rock(31, 1.8f); var look = Crust with { Glow = Vector3.Zero, Layers = 0, Dark = Crust.Dark * 0.6f, Pale = Crust.Pale * 0.6f, Dust = Crust.Dust * 0.6f };
         yield return new StrewnLook(chip, BodyStuff.Crust, StrewnLook.Strew(260, 41, r => { float a = (float)(r() * Math.Tau), d = 1500 + 11000 * (float)r(); return (new Vector3(MathF.Cos(a) * d, -190 - 900 * (float)(r() * r()), MathF.Sin(a) * d), 40 + 110 * (float)Math.Pow(r(), 3)); })) { Look = look };
         yield return new StrewnLook(stone, BodyStuff.Crust, StrewnLook.Strew(900, 42, r => { float a = (float)(r() * Math.Tau), d = 900 + 13000 * (float)r(); return (new Vector3(MathF.Cos(a) * d, -130 - 700 * (float)(r() * r()), MathF.Sin(a) * d), 8 + 30 * (float)Math.Pow(r(), 3)); })) { Look = look };
+        // between the halves the shell of the moon goes on in crumbs, at both mouths of the canyon: from far the eye closes the circle and sees one moon that burst, not two rocks
+        (Vector3, float) Between(Func<double> r, float small, float big, int rare, float wide, float deep)
+        {
+            float on = ((float)(r() + r()) - 1) * 0.66f, off = ((float)(r() + r() + r()) - 1.5f) * wide, size = small + (big - small) * (float)Math.Pow(r(), rare), low = Math.Max(150 + deep * (float)r(), 62 + size * 1.25f); int mouth = r() < 0.5 ? 1 : -1;
+            return (new Vector3(-20 + (1760 + off) * MathF.Sin(on), -low, mouth * (1760 + off) * MathF.Cos(on)), size);
+        }
+        var shell = Crust with { Glow = Vector3.Zero, Layers = 0, Pale = Crust.Pale * 0.8f, Dust = Crust.Dust * 0.7f };
+        yield return new StrewnLook(SpaceForms.Rock(36, 0.9f), BodyStuff.Crust, StrewnLook.Strew(320, 47, r => Between(r, 6, 34, 3, 260, 700))) { Look = shell };
+        yield return new StrewnLook(MoonForms.Slab(8, 4.5f), BodyStuff.Crust, StrewnLook.Strew(30, 48, r => Between(r, 45, 150, 2, 200, 650))) { Look = shell };
         // ahead of the moon it is thick and new, behind it, where it comes up over the planet's rim, already thin
         var grain = SpaceForms.Rock(35, 1.1f); var pale = Crust with { Glow = Vector3.Zero, Layers = 0, Pale = Crust.Pale * 2.2f, Dust = Crust.Dust * 2.4f };
         (Vector3, float) OnBow(Func<double> r, float small, float big, float wide)

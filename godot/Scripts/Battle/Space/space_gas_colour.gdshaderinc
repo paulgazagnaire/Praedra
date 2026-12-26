@@ -15,6 +15,9 @@ uniform float field_edge = 166.7;                                  // where the 
 uniform float gas_amount = 1.0;                                    // GasLook.Amount
 uniform vec4 gas_banks = vec4(0.0014, 0.0, 0.0, 0.0);              // how big its banks are (1 / units), another piece of the pattern (x, y)
 uniform vec2 gas_open = vec2(-1.0, 0.07);                          // where it is open: under this much of the bank pattern; how soft the shore is
+uniform float gas_shoals = 0.009;                                  // how far its two lower layers reach out under the shore (GasLook.Shoals)
+uniform float gas_surf = 0.30;                                     // how much light its shores catch (GasLook.Surf)
+uniform vec3 gas_sunk = vec3(1.0);                                 // what is left of the light one layer farther down (GasLook.Sunk)
 
 
 const vec2 GAS_TILE = vec2(260.0);
@@ -69,13 +72,13 @@ void gas_colour(vec3 eye, vec3 d, out vec3 dark, out vec3 lit, out float cover) 
 		float den = clamp(0.30 + 1.15 * (m.x - 0.32) + 0.35 * (m.y - 0.5), 0.0, 1.0);
 		float wis = (k == 0 ? 1.0 : 0.5) * (0.62 * m.z * smoothstep(0.35, 0.62, m.x) + 0.38 * m.w * smoothstep(0.42, 0.7, m.y));
 		// it is open where the pattern of the banks is low; the lower layers reach out farther under the shore, like shoals
-		float shore = bank + 0.16 * (m.x - 0.5) + 0.12 * (m.y - 0.5) + 0.009 * fk - gas_open.x, lies = smoothstep(-gas_open.y, gas_open.y, shore);
+		float shore = bank + 0.16 * (m.x - 0.5) + 0.12 * (m.y - 0.5) + gas_shoals * fk - gas_open.x, lies = smoothstep(-gas_open.y, gas_open.y, shore);
 		if (k == 0) { // a blast tears a hole in the gas, a moving ship leaves a wake (check L20)
 			vec4 t = field_dent(p + (m.xy - 0.5) * 3.0);
 			den = clamp(den - 0.62 * t.r + 0.40 * t.g + 0.75 * t.b, 0.0, 1.0);
 			wis = wis * (1.0 - 0.8 * min(t.r, 1.0)) + (0.67 * t.g + 1.15 * t.b * (0.4 + 1.1 * m.y)) * (0.35 + 1.3 * m.y);
 		}
-		wis += 0.30 * (1.0 - smoothstep(0.0, 2.2 * gas_open.y, abs(shore - gas_open.y))) * m.y; // the shore catches the light
+		wis += gas_surf * (1.0 - smoothstep(0.0, 2.2 * gas_open.y, abs(shore - gas_open.y))) * m.y; // the shore catches the light
 		vec3 a = mix(gas_deep, gas_mid, smoothstep(0.08, 0.75, den));
 		a = mix(a, gas_hi, clamp(wis, 0.0, 1.0) * 0.85 + 0.30 * smoothstep(0.62, 1.0, den));
 		vec3 sky = vec3(0.20, 0.25, 0.26) * (0.42 + 0.36 * min(sun, 1.6));
@@ -83,12 +86,12 @@ void gas_colour(vec3 eye, vec3 d, out vec3 dark, out vec3 lit, out float cover) 
 		float hz = smoothstep(0.62, 1.30, side_of) * (0.75 + 0.7 * m.x) * haze;
 		float al = clamp((k == 0 ? 0.68 : 0.62) * clamp(0.52 + 0.80 * den + 0.4 * wis, 0.0, 1.0) * gas_amount, 0.0, 1.0) * lies;
 		al *= thins(length(p) + bays, 0.55 * m.x + 0.30 * m.y + 0.15 * rays); // past the field it comes apart in banks and wisps, 3 to 6 km wide
-		vec3 o = a * sky + gas_hi * hz * 0.55;
+		vec3 sunk = k == 0 ? vec3(1.0) : k == 1 ? gas_sunk : gas_sunk * gas_sunk, o = (a * sky + gas_hi * hz * 0.55) * sunk;
 #ifndef NO_FIRE_LIGHT
 		if (k != 1) fi = field_light(k == 0 ? p : (eye + d * ((gas_y - 3.4 - eye.y) / d.y)).xz).rgb; // the two lower layers share one look at it
 		o += mix(vec3(dot(a, vec3(0.3, 0.5, 0.2))), a, 0.42) * fi * (0.75 + 0.5 * den) * (k == 0 ? 1.0 : 0.7);
 #endif
-		vec3 f = a * warm + gas_hi * hz * 0.45;
+		vec3 f = (a * warm + gas_hi * hz * 0.45) * sunk;
 		float hold = k == 0 ? 0.95 : 0.90; // how much of the sunlight a shadow takes away
 		dark = mix(dark, o + f * (1.0 - hold), al);
 		lit = mix(lit, o + f, al);
