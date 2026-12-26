@@ -55,7 +55,7 @@ public sealed class SpaceEye
     /// <summary>Fingers during a move: they take the picture as it is. On the way to a ship that is followed they change only the end of the way, else the picture would jump there.</summary>
     void Grab() { if (_follow == null) Take(); }
     /// <summary>Degrees it looks down: always the same while a player leads, lower in a battle that nobody leads.</summary>
-    public float Slant { get; private set; } = SpaceLook.Slant; float _slant = SpaceLook.Slant, _fromSlant = SpaceLook.Slant;
+    public float Slant { get; private set; } = SpaceLook.Slant; /* for the checks: where it is going */ public float Heading => _slant; float _slant = SpaceLook.Slant, _fromSlant = SpaceLook.Slant;
     /// <summary>It stands where it is, follows nobody any more and comes up to its common height.</summary>
     public void Free() { Take(); _follow = null; _slant = SpaceLook.Slant; }
     /// <summary>It is on its way somewhere.</summary>

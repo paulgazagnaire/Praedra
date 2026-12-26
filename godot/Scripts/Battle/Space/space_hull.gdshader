@@ -64,6 +64,7 @@ uniform float cut_deep = 0.0;           // how deep the break is torn (units, Sp
 uniform vec3 moon_ink = vec3(0.0);     // a weak light on the side the sun does not reach, most of it along the edges, and where it comes from (as on built things, space_built)
 uniform vec3 moon_way = vec3(0.0, -1.0, 0.0);
 uniform float bare = 0.0;               // 1: the break is cold; where plates tore, their bare metal shows pale against the black inside
+uniform float cold = 0.0;               // 1: nobody lives here any more: soot has dulled its paint and no edge of it is worn bright, so that no wreck is taken for a ship
 uniform float frost = 0.0;              // 1: it has lain here for months; its own air froze on it, most of it round the break
 #endif
 
@@ -172,7 +173,8 @@ void fragment() {
 	if (frost > 0.0) { float lies = smoothstep(0.42, 0.72, 0.55 * A.r + 0.35 * B.g + 0.34 * exp(-edge * 0.16) + 0.16 * max(n.y, 0.0) - 0.05); c = mix(c, vec3(0.108, 0.132, 0.156) * (0.6 + 0.8 * B.r), frost * lies * 0.55 * (1.0 - inside)); }
 #endif
 #ifdef WRECK
-	float ends = mix(1.0 - smoothstep(0.10, mix(0.42, 0.12, cut_aside) + 0.35 * A.r * B.g, edge), smoothstep(0.50, 0.80, UV.x), stump) * (1.0 - 0.8 * inside); c = mix(c, vec3(0.33, 0.32, 0.30) * (0.45 + 1.0 * B.r), bare * ends * 0.9);
+	c = mix(c, vec3(0.75, 0.74, 0.72) * dot(c, vec3(0.3, 0.6, 0.1)), 0.85 * cold);
+	float ends = mix(1.0 - smoothstep(0.10, mix(0.42, 0.12, cut_aside) + 0.35 * A.r * B.g, edge), smoothstep(0.50, 0.80, UV.x), stump) * (1.0 - 0.8 * inside); c = mix(c, vec3(0.33, 0.32, 0.30) * (0.45 + 1.0 * B.r), bare * ends * 0.9); float dull = cold * (1.0 - 0.9 * ends); // soot takes the light, only the torn metal keeps it
 #endif
 	float torn_near = 9.0;
 	for (int i = 0; i < scar_n; i++) { // a torn hole, black, with an edge that glows until it is cold, and soot around it
@@ -201,11 +203,17 @@ void fragment() {
 	v_shade = shade_at((MODEL_MATRIX * vec4(v_p * UNIT, 1.0)).xyz / UNIT); // a ship in the shadow of a rock goes dark
 	vec2 open = relief(p * UNIT, n); open.x = shaded(open.x, max(dot(wn, sun_dir), 0.0)); v_shade *= open.x; // on a slope the relief is a stair: where the sun runs along it, every step would throw its own shadow
 	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * (1.0 - 0.85 * inside) * open.y * open.y * mix(1.0, 0.5 + 0.5 * open.x, smoothstep(0.3, 0.8, n.y)); // on a deck in shadow the ship itself hides a good part of the bright gas
+#ifdef WRECK
+	v_shade *= 1.0 - 0.55 * dull; v_sky *= 1.0 - 0.45 * dull;
+#endif
 	vec3 to = engine_at - p; float far = length(to);
 	v_sky += engine_light * (engines_on * pow(clamp(1.0 - far / engine_reach, 0.0, 1.0), 1.7) * max(dot(n, to / far), 0.0) * (1.0 - 0.7 * inside) * (1.0 - smoothstep(0.1, 0.8, n.y))); // the roof hardly sees it
 	// the edge of a plate is round and sees all around it: a thin line of light where the plate itself is dark
 	float rim = min(v_edge.x, min(v_edge.y, v_edge.z)), fine = max(px * UNIT, 0.01), wide = max(0.28, fine), line = v_edged * (1.0 - smoothstep(wide - fine * 0.5, wide + fine * 0.5, rim)) * clamp(0.45 / fine, 0.0, 1.0) * mix(0.62, 1.0, smoothstep(0.12, 0.5, fine)); // close up a line is wide enough to need less light
 	line *= 0.35 + 1.3 * smoothstep(0.38, 0.66, A.g + 0.4 * (B.r - 0.5)); // worn bright here, dull there
+#ifdef WRECK
+	line *= 1.0 - 0.7 * cold;
+#endif
 	v_sky += edge_shine * line * (vec3(dot(sky_light, vec3(0.36))) * vec3(1.04, 1.0, 0.95) + engine_light * engines_on * pow(clamp(1.0 - far / (engine_reach * 1.6), 0.0, 1.0), 2.0) * 0.35) * (1.0 - 0.7 * inside) * open.y;
 #ifdef LAMPS
 	float on = lamps_at(p.z) * (1.0 - pale), dark = 1.0 - smoothstep(0.03, 0.30, dot(v_albedo * (1.0 - v_metal) * (sun_colour * sun_strength * grazed(max(dot(wn, sun_dir), 0.0)) * v_shade + v_sky), vec3(0.3, 0.6, 0.1)));
