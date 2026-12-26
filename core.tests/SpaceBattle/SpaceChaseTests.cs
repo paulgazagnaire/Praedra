@@ -6,7 +6,7 @@ using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 namespace Praedra.Core.Tests.SpaceBattle;
 
 /// <summary>The chase: they got away, and whoever held the field goes after them. rule: m7-pursuit §C</summary>
-public class SpaceChaseTests
+public class SpaceChaseTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly string Data = Path.Combine(TestData.RepoRoot, "data"), Design = Path.Combine(Data, "design");
     private static readonly SpaceData Real = SpaceData.Load(Data, SpaceParams.Load(Design));
@@ -177,6 +177,35 @@ public class SpaceChaseTests
             Assert.Equal(count, events.OfType<ShipLeft>().First().Tick);
             Assert.Equal(said, count);
             if (side == 1) Assert.Equal(hot + data.Params.JumpTicks, count); else Assert.True(count < hot, $"with cold drives it is gone at {count}");
+        }
+    }
+
+    // m7-pursuit C12: a hunted ship that comes to the edge before its drive is cold does not lie down there: it flies on along the edge, also while the count runs, and is gone when the preview said
+    [Theory]
+    [InlineData("Wasp")]
+    [InlineData("Dodger")]
+    [InlineData("Rake")]
+    [InlineData("Homeward")]
+    [InlineData("Barricade")]
+    public void NobodyLiesStillAtTheEdge(string runner)
+    {
+        const int Hot = 1500; // long enough for the slowest one to get there
+        var data = With(p => p with { HotDriveTicks = Hot, DamagePercent = 0, ShellDamagePercent = 0, TorpedoPercent = 0 });
+        foreach (var place in SpaceGround.All(Design))
+        {
+            var b = SB.Create(SpaceScene.InChase(place, SpaceFleet.Parse("Mandate"), SpaceFleet.Parse(runner), 0, 2_600_000, 1, data) with { HotSide = 1 }, data, 1, false, true);
+            var s = b.Ships.Single(x => x.Side == 1); b.Submit(SpaceOrder.Retreat(s.Id));
+            int came = -1, still = 0, most = 0;
+            while (b.Result == null && !s.Gone && b.Tick < Hot + data.Params.JumpTicks + 100)
+            {
+                b.Step();
+                bool there = SpaceMath.Length(s.M.Xmm, s.M.Ymm) >= b.Scene.RadiusMm - data.Params.EdgeM * 1000L;
+                if (came < 0 && there) came = b.Tick;
+                if (came >= 0 && !s.Gone) most = Math.Max(most, still = s.M.Speed * 100 < s.Class.TopSpeed * 15 ? still + 1 : 0);
+            }
+            Assert.True(came >= 0 && came < Hot, $"{place.Id}: at the edge after {came}");
+            Assert.Equal((place.Id, Hot + data.Params.JumpTicks), (place.Id, s.Tally.GoneAt));
+            output.WriteLine($"{place.Id}: at the edge after {came}, at most {most} ticks still in a row"); Assert.True(most <= 40, $"{place.Id}: it lay still for {most} ticks in a row");
         }
     }
 

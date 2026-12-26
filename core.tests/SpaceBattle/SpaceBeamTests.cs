@@ -243,6 +243,36 @@ public class SpaceBeamTests
         if (there) Assert.Equal(at + left, b.Tick); else Assert.True(b.Tick > at + Seen.Params.JumpTicks);
     }
 
+    // m7-pursuit C12, m7-space-battle T223: the same for a ship that flies on along the edge because its drive is hot: dragged off the edge it does not count down where it is let go, it flies back to the edge first
+    [Theory]
+    [InlineData(900)]
+    [InlineData(2000)]
+    public void TheHotDriveDoesNotCountInTheMiddle(int held)
+    {
+        const int Hot = 900;
+        var data = SpaceSpecials.With(p => p with { Guns = false, Fog = false, BeamArmM = 0, HotDriveTicks = Hot });
+        var b = Fight(data, 1, Empty with { HotSide = 0 }, At("Barricade", 0, -4900, 180), At("Writ", 0, -7300, 180));
+        var s = b.Ships[1];
+        bool There() => SpaceMath.Length(s.Motion.Xmm, s.Motion.Ymm) >= b.Scene.RadiusMm - data.Params.EdgeM * M;
+        b.Submit(SpaceOrder.Retreat(1));
+        b.Submit(SpaceOrder.Stop(0));
+        for (int k = 0; k < 300 && !There(); k++) b.Step();
+        Steps(b, 20);
+        Assert.True(There());
+        b.Submit(SpaceOrder.Hold(0, 1));
+        Steps(b, held);
+        Assert.True(b.Tick > Hot && !There() && b.View(0).Ship(1)!.HeldBy == 0);
+        b.Submit(SpaceOrder.Stop(0));
+        int free = b.Tick;
+        while (!s.Gone && b.Tick < free + 1200)
+        {
+            if (b.View(0).Ship(1)!.JumpLeft >= 0) Assert.True(There(), $"it counts down {free} + {b.Tick - free} ticks, off the edge");
+            b.Step();
+        }
+        Assert.Equal(ShipFate.Left, s.Fate);
+        Assert.True(b.Tick > free + data.Params.JumpTicks, $"gone {b.Tick - free} ticks after it was let go");
+    }
+
     // m7-space-battle T224: a Barricade (1,607 m) can hold a Mandate (900 m), and with twice its own length as the limit an Edict (2,964 m) as well; with one and a half times it can not. A Rake has no beam; a broken one holds nobody; nor a friend, nor what is not seen
     [Fact]
     public void WhoCanBeHeld()
