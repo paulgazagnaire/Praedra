@@ -168,11 +168,11 @@ public partial class SpaceFilm
     }
 
     /// <summary>
-    /// Never the empty place between (the Admiral, 26 December, 15:21): whole battles from `from=` on, led by the script, `seeds=1,2`, nothing drawn. The camera is the game's, goes with all of his ships, or stands where the player left it at the start; every half minute he chooses the next of his ships. How long nobody stands in the middle of the picture.
+    /// Never the empty place between (the Admiral, 26 December, 15:21): whole battles from `from=` on, led by the script, `seeds=1,2`, `ways=0,2`, nothing drawn. The camera is the game's, goes with all of his ships, or stands where the player left it at the start; every half minute he chooses the next of his ships. How long nobody stands in the middle of the picture.
     /// </summary>
     IEnumerable<int> Middles()
     {
-        string setup = _c.Setup; var seeds = Opt("seeds", "1,2").Split(',').Select(int.Parse).ToArray(); for (int seed = seeds[0]; seed <= seeds[1]; seed++) for (int way = 0; way < 3; way++)
+        string setup = _c.Setup; var seeds = Opt("seeds", "1,2").Split(',').Select(int.Parse).ToArray(); var some = Opt("ways", "0,2").Split(',').Select(int.Parse).ToArray(); for (int seed = seeds[0]; seed <= seeds[1]; seed++) for (int way = some[0]; way <= some[1]; way++)
         {
             string what = $"{setup}, seed {seed}, {new[] { "the game's camera", "it goes with all of them", "where the player left it" }[way]}"; RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Led = true, Fought = F("from", 60), Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
             Draws(false); if (way == 0) Lend(true); else { var all = Mine().Select(i => _c.Scene.Ships[i].Flight.Place(_c.Clock)).ToArray(); Over(all.Aggregate(Vector3.Zero, (a, b) => a + b) / all.Length, 10000, 0); } if (way == 1) { _ctrl = true; Hit(Key.A); Hit(Key.Key9); _ctrl = false; yield return 0; Hit(Key.Key9); yield return 0; Hit(Key.Key9); yield return 0; Check("it goes with them", _c.Eye.Follows, what); } _at = Size * new Vector2(0.7f, 0.96f); Hit(Key.Space); yield return 0;
