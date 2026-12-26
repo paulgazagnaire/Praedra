@@ -79,7 +79,7 @@ HelplessTicks,150,Admiral,"m7-space-battle §15.3 (63-attack-orders 5; 0 = to th
 EdgeM,300,Admiral,"m7-space-battle §19.2 (67-the-raid C1)"
 JumpTicks,150,Brief,"m7-space-battle §19.2 (67-the-raid C1; brief: about 15 s)"
 HotDriveTicks,1200,Admiral,"m7-pursuit §C4 (order 83: a chase takes 90 to 150 s; about half of the hunted caught by a good hunter, a third by one who clicks once; measured 2026-12-25 with ChaseReachPercent 80)"
-ChargeTicks,1200,DEFAULT,"m7-campaign-battles §Who runs (Admiral 2026-12-26: they run in the battle, with their jump drives still to be charged; as long as a drive is hot in a chase. Measured: going straight for them one hits somebody in 29 of 32 battles, and 63 of 88 ships get away)"
+ChargeTicks,1200,DEFAULT,"m7-campaign-battles §Who runs (Admiral 2026-12-26: they run in the battle, with their jump drives still to be charged; as long as a drive is hot in a chase. Measured with the faster ships of order 123: going straight for them one hits somebody in 32 of 32 battles, and 65 of 88 ships get away; with 90 s nobody is touched in 3 of 32, with 150 s only 48 get away)"
 DoorsApartM,4000,Admiral,"m7-pursuit §C4b (order 83, second look 2026-12-25: two of them take two doors, so that a hunter has to choose)"
 ChaseReachPercent,80,DEFAULT,"m7-pursuit §C3 (order 83: the hunters come out behind the hunted, so much of the reach of their longest gun away)"
 ChaseReachHugePercent,100,DEFAULT,"m7-pursuit §C3 (the same with an Edict among the hunters; 48 chases of an Edict after a whole Barricade, Homeward and Rake, 2026-12-25: with 80 of 100 gone within 30 s are 15 of 144 big ones, with 100 only 6, and as many are caught)"
