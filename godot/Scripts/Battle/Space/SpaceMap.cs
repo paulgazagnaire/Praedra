@@ -37,10 +37,18 @@ public abstract class SpaceMap
     public virtual IEnumerable<StrewnLook> Strewn() { yield break; }
     /// <summary>The same in a place that is turned for its system, where some of it goes by what hangs in the sky (<see cref="SpaceSeen.Sky"/>).</summary>
     public virtual IEnumerable<StrewnLook> Strewn(Basis sky) => Strewn();
+    /// <summary>Something huge in the sky stands before the sun: how much of it a spot at the height of the ships still gets (metres, 0 to 1). Ships, rocks and what lies under them go dark there, and the ships light their windows. Nothing: the sun is everywhere.</summary>
+    public virtual Func<Vector3, float> Night(Basis sky) => null;
     /// <summary>Fine dust between the ships and a few flecks over them: 1 as in the first place, 0 none. Over a dark planet close below it reads as stars, so a place has to ask for it.</summary>
     public virtual float Dust => 0;
+    /// <summary>A weak light on what is dead and lies in the shadow, and where it comes from in the sky as the player sees it: without it a wreck is black on black there.</summary>
+    public virtual (Vector3 Ink, Vector3 From) Faint => default;
+    /// <summary>A place without gas whose dust and pebbles make way for a hull (order 144): so many seconds after the stern of a ship 200 m wide has passed, its road is closed again. 0: ships leave the wake of the gas.</summary>
+    public virtual float Furrow => 0;
     /// <summary>The small stones that hang high above the ships, before the thick clouds (order 107): their colour, and how many on a square kilometre. Nothing: there are none.</summary>
     public virtual (Vector3 Colour, float Dense)? High => null;
+    /// <summary>The small stones are a third fewer and of all sizes, many very small and a few big ones. false: nearly all of one size, which reads as confetti from a camera near the ships.</summary>
+    public virtual bool Mixed => false;
     /// <summary>A place that strews nothing gets the pebbles of the first place; false: not even those.</summary>
     public virtual bool Pebbles => true;
     /// <summary>What hangs behind this field belongs to the place and to no system: a black hole, the world the harvesters left. It never takes a system's planet.</summary>

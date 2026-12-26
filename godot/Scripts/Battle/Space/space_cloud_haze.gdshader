@@ -20,7 +20,7 @@ void fragment() {
 	vec3 hue = h.rgb * h.rgb, light = texture(glow_map, bent).rgb * 2.0;
 	vec3 c = hue * (sun_colour * 0.85 * texture(shade_map, uv).r * (0.45 + 0.9 * f.y) + 0.10) + light * (0.02 + 0.8 * hue) * (0.35 + 1.1 * f.x);
 #ifndef NO_FIRE_LIGHT
-	c += hue * 1.6 * textureLod(field_map, vec2(uv.x * 0.5, uv.y), 0.0).rgb;
+	vec3 fire = textureLod(field_map, vec2(uv.x * 0.5, uv.y), 0.0).rgb; c += hue * 1.6 * fire / (1.0 + max(fire.r, max(fire.g, fire.b)) * 0.5); // held back like the light on the clouds: the flash of a ship that breaks is no sheet of ice
 #endif
 #ifndef NO_DOTS
 	c = dots(c, FRAGCOORD.xy, dot_size, dot_levels);

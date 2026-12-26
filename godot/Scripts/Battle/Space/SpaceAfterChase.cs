@@ -15,11 +15,11 @@ public partial class SpaceCommand
     public event Action<Rules.SpaceChase> Pursues; public event Action New;
 
     /// <summary>The enemy's head: his grade from the page; a hunted fleet leaves as soon as its drives are cold. rule: m7-pursuit §C4</summary>
-    Rules.ISpaceCommander Leads(Rules.SpaceScene scene) { if (Campaign != null) { var his = Campaign.Admiral(1 - Side, Choice.Grade); _hunted = his as Rules.HuntedEnemy; return his; } var head = Against ?? Choice?.Enemy(scene, Seed) ?? Rules.SpaceFight.Enemy(scene, 1 - Side, Rules.AdmiralGrade.Normal, Seed); return Chase == null || HuntsMe ? head : _hunted = new Rules.HuntedEnemy(1 - Side, head); }
+    Rules.ISpaceCommander Leads(Rules.SpaceScene scene) { if (Campaign != null) { var his = Campaign.Admiral(1 - Side, Choice.Grade); _hunted = his as Rules.HuntedEnemy; _withdraws = his as Rules.Withdrawal; return his; } var head = Against ?? Choice?.Enemy(scene, Seed) ?? Rules.SpaceFight.Enemy(scene, 1 - Side, Rules.AdmiralGrade.Normal, Seed); return Chase == null || HuntsMe ? head : _hunted = new Rules.HuntedEnemy(1 - Side, head); }
     /// <summary>In this chase the player is the one who ran. rule: m7-pursuit §C7</summary>
     /// <summary>The side that is right behind the other from the start, or -1: in the battle after one that somebody fled from, here or on the map.</summary>
     int Hunter => Chase?.Hunter ?? (Arena is { HotSide: >= 0 and int hot } ? 1 - hot : -1); bool Chased => Hunter >= 0;
-    bool HuntsMe => Chased && Hunter != Side; Rules.HuntedEnemy _hunted; bool _toldDoor;
+    bool HuntsMe => Chased && Hunter != Side; Rules.HuntedEnemy _hunted; Rules.Withdrawal _withdraws; bool _toldDoor;
 
     /// <summary>What the first line in the corner says of a chase.</summary>
     string ChaseAim() => HuntsMe ? "They are right behind you. Run until your drives are cold, and let one ship hold them off if you must." : "You are right behind them. Stop them before their drives are cold.";
@@ -29,6 +29,17 @@ public partial class SpaceCommand
         if (_toldDoor || _hunted?.Stands is not { } stand || _clock < 2) return; _toldDoor = true; int all = _view.Ships.Count(s => s.Side != Side); if (stand.Count == 0) return;
         _news.Add((stand[0], stand.Count >= all ? all == 1 ? $"The {_log.Ships[stand[0]].Class} turns round and fights." : "They turn round and fight." : $"The {_log.Ships[stand[0]].Class} turns round to hold you off. The others run.", _clock, false));
     }
+
+    /// <summary>They run from a battle of the campaign: said at once where their jump drives charge, for the light of it lies over the whole field, else as soon as he sees one of them; and who holds him off as soon as he sees that one. rule: m7-campaign-battles §Who runs</summary>
+    void TellRuns()
+    {
+        if (_withdraws is not { Runs: true } w || _clock < 1) return; var seen = _view.Ships.Where(s => s.Side != Side).ToList();
+        if (!_toldRuns && (seen.Count > 0 || _view.Scene.Charges)) { _toldRuns = true; if (seen.Count != 1 || w.Guard != seen[0].Id) _news.Add((seen.Find(s => s.Id != w.Guard)?.Id ?? -1, _log.Ships.Count(s => s.Hand != (Side == 0)) == 1 ? "It runs." : "They run.", _clock, false)); }
+        if (w.Jailer >= 0 && w.Jailer != _toldJailer) { _toldJailer = w.Jailer; _toldGuard = true; _news.Add((w.Jailer, $"Your field holds them. They come for the {_log.Ships[w.Jailer].Class}.", _clock, true)); }
+        if (_toldGuard) return; if (w.Guard >= 0 && seen.Any(s => s.Id == w.Guard && !s.Leaving)) { _toldGuard = true; _news.Add((w.Guard, $"The {_log.Ships[w.Guard].Class} holds you off while the others run.", _clock, false)); }
+        else if (w.WingsGuard && _view.Fighters.Any(f => f.Side != Side && f.Motion != null)) { _toldGuard = true; _news.Add((-1, $"Their squadrons hold you off while the {(_log.Ships.Count(s => s.Hand != (Side == 0)) == 1 ? "ship runs" : "ships run")}.", _clock, false)); }
+    }
+    bool _toldRuns, _toldGuard; int _toldJailer = -1;
 
     // ---------------------------------------------------------------- the card
 
@@ -45,17 +56,30 @@ public partial class SpaceCommand
             // the chase and the battle before it are one story. rule: m7-pursuit §C5
             (title, ink, more) = Hunted(Chase, ended);
         }
+        else if (Chase == null && Chased && !Watching && r.Winner == Hunter)
+        {
+            // a chase of the campaign: the same words, and how close it was. The battle before it was another day's. rule: 78-the-campaign-fights 5
+            (title, ink) = Caught(Hunter, ended); more = ""; /* "it died alone, nobody could help it" is no lesson for who is hunted */ if (left == null && r.Reason is not (Rules.SpaceEndReason.Cap or Rules.SpaceEndReason.Losses or Rules.SpaceEndReason.Helpless or Rules.SpaceEndReason.Left) && HotLeft is > 0 and <= Close) why = $"{(HuntsMe ? "None of your ships" : "No enemy ship")} is left, {Mathf.CeilToInt(HotLeft)} s before {(HuntsMe ? "your" : "their")} drives were cold.";
+        }
         bool can = !Watching && Campaign == null && Rules.SpaceChase.Can(ended, Side), comes = !Watching && Campaign == null && Rules.SpaceChase.Comes(ended, 1 - Side, Choice?.Grade ?? Rules.AdmiralGrade.Normal); int fled = Rules.SpaceChase.Hunted(ended, Side).Count(), ran = can ? fled : 0; string hot = Long(ended.Data.Params.HotDriveTicks * SpaceLog.Tenth).Replace(" 0 s", "");
-        Put(new SpaceAfter { Title = title, Ink = ink, Why = $"{why} {took}", More = more, Lesson = Chase == null && more != "", Film = Filmed == null && Filmable(ended, Chase), Side = Side, Sides = !Watching ? ("You", "Enemy") : Side == 0 ? ("The Hand", "The Collective") : ("The Collective", "The Hand"), Visible = false, Victor = VictorOf(ended), Account = Chase == null ? new SpaceAccount(ended, Side, began: FirstShot) : new SpaceAccount(Chase.First, Side, Chase, ended), Go = comes ? "Fight on" : "Pursue", Runs = comes ? $"They come after you: they will be right behind you, and for {hot} your ships cannot jump." : !can ? "" : $"{Capital(Said(ran))} ran. You come out right behind {(ran == 1 ? "it" : "them")}, and for {hot} {(ran == 1 ? "it" : "they")} cannot jump.", Map = Arena != null, Follow = can ? WhoFollows(ended) : "", Stays = can || Watching || Arena != null ? "" : WhyNot(ended, Capital(Said(fled)), fled == 1 ? "it" : "them") });
+        Put(new SpaceAfter { Title = title, Ink = ink, Why = $"{why} {took}", More = more, Lesson = Chase == null && more != "", Film = Filmed == null && Filmable(ended, Chase), Kept = KeptName(), Side = Side, Sides = !Watching ? ("You", "Enemy") : Side == 0 ? ("The Hand", "The Collective") : ("The Collective", "The Hand"), Visible = false, Victor = VictorOf(ended), Account = Chase == null ? new SpaceAccount(ended, Side, began: FirstShot) : new SpaceAccount(Chase.First, Side, Chase, ended), Go = comes ? "Fight on" : "Pursue", Runs = comes ? $"They come after you: they will be right behind you, and for {hot} your ships cannot jump." : !can ? "" : $"{Capital(Said(ran))} ran. You come out right behind {(ran == 1 ? "it" : "them")}, and for {hot} {(ran == 1 ? "it" : "they")} cannot jump.", Map = Arena != null, Follow = can ? WhoFollows(ended) : "", Stays = can || Watching || Arena != null ? "" : WhyNot(ended, Capital(Said(fled)), fled == 1 ? "it" : "them") });
         if (can || comes) Foresee(ended, ended.Result.Winner);
+    }
+
+    const float Close = 30; // seconds: a chase that ended so shortly before the drives were cold says so
+    /// <summary>The title of a chase's card, by how many were caught. rule: m7-pursuit §C5</summary>
+    (string Title, Color Ink) Caught(int hunter, Rules.SpaceBattle ended)
+    {
+        int hunted = ended.Ships.Count(s => s.Side != hunter), caught = ended.Ships.Count(s => s.Side != hunter && s.Fate == Rules.ShipFate.Destroyed);
+        if (hunter != Side) return (caught == hunted ? "They hunted you down" : caught > 0 ? $"{Capital(Said(hunted - caught))} of {Said(hunted)} got away" : "You got away", caught == hunted ? Orange : Look.Text);
+        return (caught == hunted ? $"You hunted {(hunted == 1 ? "it" : "them")} down" : caught > 0 ? $"You caught {Said(caught)} of {Said(hunted)}" : hunted == 1 ? "It got away" : "They got away", caught > 0 ? Ui.You : Look.Text);
     }
 
     /// <summary>What a chase came to: the title of its card and the line about both battles. rule: m7-pursuit §C5</summary>
     (string Title, Color Ink, string More) Hunted(Rules.SpaceChase chase, Rules.SpaceBattle ended)
     {
-        int hunted = ended.Ships.Count(s => s.Side != chase.Hunter), caught = ended.Ships.Count(s => s.Side != chase.Hunter && s.Fate == Rules.ShipFate.Destroyed); var end = chase.End(ended); string it = hunted == 1 ? "it" : "them";
-        if (chase.Hunter != Side) return (caught == hunted ? "They hunted you down" : caught > 0 ? $"{Capital(Said(hunted - caught))} of {Said(hunted)} got away" : "You got away", caught == hunted ? Orange : Look.Text, $"Two battles, {(end.Hunted == 1 ? end.Destroyed == 1 ? "your only ship lost" : "your ship got away" : $"{end.Destroyed} of your {end.Hunted} ships lost")}, {(end.OwnLost == 0 ? "none" : end.OwnLost)} of theirs.");
-        return (caught == hunted ? $"You hunted {it} down" : caught > 0 ? $"You caught {Said(caught)} of {Said(hunted)}" : hunted == 1 ? "It got away" : "They got away", caught > 0 ? Ui.You : Look.Text, $"{end.Words()}.");
+        var (title, ink) = Caught(chase.Hunter, ended); var end = chase.End(ended);
+        return (title, ink, chase.Hunter == Side ? $"{end.Words()}." : $"Two battles, {(end.Hunted == 1 ? end.Destroyed == 1 ? "your only ship lost" : "your ship got away" : $"{end.Destroyed} of your {end.Hunted} ships lost")}, {(end.OwnLost == 0 ? "none" : end.OwnLost)} of theirs.");
     }
     static string Said(int n) => n is > 0 and <= 8 ? new[] { "one", "two", "three", "four", "five", "six", "seven", "eight" }[n - 1] : n.ToString();
 
@@ -70,9 +94,9 @@ public partial class SpaceCommand
     void TurnCard(Rules.SpaceBattle ended)
     {
         var (title, ink, more) = Hunted(_next, ended); bool mine = _next.Hunter == Side; int seconds = Mathf.CeilToInt(ended.Tick * SpaceLog.Tenth), ran = ended.Ships.Count(s => s.Side != _next.Hunter); var old = _card;
-        Put(new SpaceAfter { Title = title, Ink = ink, Why = mine ? $"You came out right behind {(ran == 1 ? "it" : "them")}. It took {seconds} s." : $"They came out right behind you. It took {seconds} s.", More = more, Film = Filmable(ended, _next), Seen = false, Side = Side, Victor = VictorOf(ended), Account = new SpaceAccount(_next.First, Side, _next, ended) }); old.QueueFree();
+        Put(new SpaceAfter { Title = title, Ink = ink, Why = mine ? $"You came out right behind {(ran == 1 ? "it" : "them")}. It took {seconds} s." : $"They came out right behind you. It took {seconds} s.", More = more, Film = Filmable(ended, _next), Seen = false, Kept = KeptName(), Side = Side, Victor = VictorOf(ended), Account = new SpaceAccount(_next.First, Side, _next, ended) }); old.QueueFree();
     }
-    void Put(SpaceAfter card) { _card = card; card.Does += what => { switch (what) { case "pursue": Pursue(); break; case "again": Again?.Invoke(); break; case "another": Another?.Invoke(); break; case "new": New?.Invoke(); break; case "watch": WatchAgain(); break; case "leave": if (Campaign != null) Settle(); else Leave?.Invoke(); break; } }; AddChild(card); }
+    void Put(SpaceAfter card) { _card = card; card.Does += what => { switch (what) { case "pursue": Pursue(); break; case "again": Again?.Invoke(); break; case "another": Another?.Invoke(); break; case "keep": KeepIt(); break; case "new": New?.Invoke(); break; case "watch": WatchAgain(); break; case "leave": if (Campaign != null) Settle(); else Leave?.Invoke(); break; } }; AddChild(card); }
 
     /// <summary>Somebody ran and there is no chase: without this line the player looks for the button. rule: m7-pursuit §C1</summary>
     string WhyNot(Rules.SpaceBattle ended, string ran, string them) => Rules.SpaceChase.WhyNot(ended, Side) is not { } stay ? "" : stay.Count == 0 ? $"{ran} ran, but nothing you have left can hurt {them}."
@@ -100,10 +124,19 @@ public partial class SpaceCommand
 
     const float Soon = 60; // seconds: from here on it is amber
     /// <summary>What stands under the battle's clock in a chase: how long they still cannot jump. Empty in any other battle. rule: m7-pursuit §C4</summary>
-    public string HotSays { get { if (!Chased || Over) return ""; float left = HotLeft; string whose = HuntsMe ? "Your" : "Their"; return left > 0 ? $"{whose} drives are still hot: {(int)MathF.Ceiling(left) / 60}:{(int)MathF.Ceiling(left) % 60:00}" : left > -6 ? $"{whose} drives are cold" : ""; } }
-    float HotLeft => _view.Scene.HotUntil(1 - Hunter, _view.Data.Params) * SpaceLog.Tenth - _clock;
+    public string HotSays { get { if (!Chased) return ChargeSays; if (Over) return ""; float left = HotLeft; string whose = HuntsMe ? "Your" : "Their"; return left > 0 ? $"{whose} drives are still hot: {(int)MathF.Ceiling(left) / 60}:{(int)MathF.Ceiling(left) % 60:00}" : left > -6 ? $"{whose} drives are cold" : ""; } }
+    float HotLeft => _view.Scene.HotUntil(Chased ? 1 - Hunter : 1 - Side, _view.Data.Params) * SpaceLog.Tenth - _clock;
+    /// <summary>The same in a battle of the campaign, as soon as they are seen to run or he has told one of his ships to: nobody can jump before the drives are charged. rule: m7-campaign-battles §Who runs</summary>
+    string ChargeSays
+    {
+        get
+        {
+            bool ours = _view.Ships.Any(s => s.Side == Side && Retreats(s.Id)); if (!_view.Scene.Charges || Over || !_toldRuns && !ours) return ""; if (_toldRuns && _view.Ships.Any(s => s.Side == Side && s.Field is { Power: >= 1000 })) return "Your field holds them here"; float left = HotLeft; string whose = _toldRuns ? "Their" : "Your";
+            return left > 0 ? $"{whose} jump drives are charging: {(int)MathF.Ceiling(left) / 60}:{(int)MathF.Ceiling(left) % 60:00}" : left > -6 ? $"{whose} jump drives are charged" : "";
+        }
+    }
     /// <summary>Written under the clock of the battle; returns how much room it took.</summary>
-    float WriteHot(SpacePane p, float mid, float y) { string says = HotSays; if (says == "") return WriteTask(p, mid, y); p.Words(mid, y, says, HotLeft > Soon ? Bright : HotLeft > 0 ? Amber : HuntsMe ? Ui.You : Ui.Enemy, middle: true); return 20; }
+    float WriteHot(SpacePane p, float mid, float y) { string says = HotSays; if (says == "") return WriteTask(p, mid, y); p.Words(mid, y, says, HotLeft > Soon ? Bright : HotLeft > 0 ? Amber : HuntsMe || !Chased && !_toldRuns ? Ui.You : Ui.Enemy, middle: true); return 20; }
 
     /// <summary>For the checks, with ByHand: the battle goes on without pictures until this moment.</summary>
     public void Hurry(float until) { if (_clock >= until) return; float end = Math.Min(until, _clock + 20); while (_view.Tick * SpaceLog.Tenth < end && _view.Result == null) { Script(); _host.Work(true); Take(); } _clock = _s.Now = Math.Max(_clock, _view.Tick * SpaceLog.Tenth); }

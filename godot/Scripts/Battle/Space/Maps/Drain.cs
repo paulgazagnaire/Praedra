@@ -13,18 +13,20 @@ public sealed class Drain : SkyPlace
     public override string Title => "The Drain";
     public override bool Pebbles => false;
     public override string Words => "A black hole eats a star. Its fire lights everything.";
-    public override SunLook Sun => new() { From = 338, Up = 17, Colour = new(1.0f, 0.90f, 0.84f), Strength = 1.7f, Above = new(0.030f, 0.040f, 0.070f), Below = new(0.20f, 0.034f, 0.040f) };
+    public override SunLook Sun => new() { From = 338, Up = 17, Colour = new(1.0f, 0.90f, 0.84f), Strength = 1.7f, Above = new(0.030f, 0.040f, 0.070f), Below = new(0.060f, 0.022f, 0.026f), Fill = new(0.17f, 0.62f, 0.52f) }; // on the side away from the ring the star shines on them
     public override GasLook Gas => null; // the sky under it says it all; the sheet cost a third of the picture
 
-    const float HoleFrom = -13, HoleDown = 44, Tilt = 19, Roll = -17; // where the hole lies in the sky (degrees), how the disc leans to us and to its side
-    const float From = 36, Turns = 3 * MathF.PI; const int Across = 1024, Rows = 768; static readonly float Edge = MathF.Asin(1.5f * MathF.Sqrt(3) / From * MathF.Sqrt(1 - 1 / From)); // how far away we are (radii of the hole), and at which angle beside its middle light no longer comes back
+    const float HoleFrom = -13; // the way every rock is drawn out (degrees): it belongs to the rules
+    const float SkyFrom = -20, HoleDown = 41, Tilt = 19, Roll = -17; // where the hole lies in the sky, a little farther off, so that its white ring is not where the enemy comes out; how the disc leans to us and to its side
+    const float From = 40, Turns = 3 * MathF.PI; const int Across = 1024, Rows = 768; static readonly float Edge = MathF.Asin(1.5f * MathF.Sqrt(3) / From * MathF.Sqrt(1 - 1 / From)); // how far away we are (radii of the hole), and at which angle beside its middle light no longer comes back
 
     // Each arm from its inner end to the rim: where (metres, y as in the ground file), from its middle to its end, how far it is turned off the pull (degrees), rolled round its length (lying flat, give or take 30: it is widest at the height of the ships then), and which shape.
     // Two ways lead through between them, 3.6 km wide in the wide field: the longest ship there is, an Edict, keeps 1,532 m from its middle to every rock. Whoever moves a rock measures them again.
+    // A gate in the left arm, under (-2920, -200), leads to its far side: without it an Edict sent there from the south turns its back and flies three minutes round the arm's lower end (T271).
     static readonly (float X, float Y, float Size, float Off, float Roll, int Form)[] Arms =
     [
         (1420, 330, 330, 8, 13, 1), (2020, 1240, 640, -6, 187, 0), (1520, 2330, 290, 24, 150, 5), (1330, 3700, 940, 14, 3, 2), (-1420, 4660, 250, -20, 340, 5), (-2230, 4720, 480, 32, 170, 3), (-3720, 4560, 960, 12, 197, 4), (-5230, 4080, 350, -8, 7, 5),
-        (-1620, 760, 540, -14, 160, 3), (-2480, 1220, 200, 20, 0, 5), (-2920, -200, 720, -26, 350, 0), (-3560, -1250, 430, 6, 23, 1), (-3420, -2900, 1380, -18, 173, 2), (-3480, -4760, 240, 10, 203, 5), (-2320, -5130, 590, -36, 10, 0),
+        (-1620, 760, 540, -14, 160, 3), (-2480, 1220, 200, 20, 0, 5), (-2920, -200, 720, -26, 350, 0), (-3230, 830, 430, 6, 23, 1), (-3560, -3520, 1380, -14, 173, 2), (-3480, -4760, 240, 10, 203, 5), (-2320, -5130, 590, -36, 10, 0),
         (860, -640, 270, 30, 343, 5), (640, -1640, 510, -12, 7, 1), (740, -2790, 960, 4, 153, 4), (3480, -1700, 320, -32, 183, 5), (3990, -2480, 700, 17, 333, 0), (4880, -1180, 380, -6, 20, 3), (5680, -40, 1180, 8, 163, 2), (6010, 2150, 420, 27, 193, 1),
     ];
     static readonly BodyLook Torn = new() { Dark = new(0.026f, 0.022f, 0.026f), Pale = new(0.20f, 0.172f, 0.168f), Dust = new(0.105f, 0.078f, 0.076f), Dusty = 0.25f, Edge = 1.5f, Bump = 1.15f, Tile = 620, Glow = new(0.62f, 0.060f, 0.066f) }; // dark stone, red where it tears
@@ -78,7 +80,7 @@ public sealed class Drain : SkyPlace
     protected override ImageTexture[] Paint() => [Bends()];
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var hole = Towards(HoleFrom, -HoleDown); var level = hole.Cross(Vector3.Up).Normalized(); var above = level.Cross(hole).Normalized(); // the picture's right and up at the hole
+        var hole = Towards(SkyFrom, -HoleDown); var level = hole.Cross(Vector3.Up).Normalized(); var above = level.Cross(hole).Normalized(); // the picture's right and up at the hole
         float tilt = Mathf.DegToRad(Tilt); var up = (above * MathF.Cos(tilt) - hole * MathF.Sin(tilt)).Normalized().Rotated(hole, Mathf.DegToRad(Roll));
         var sky = Whole(root, seen, "Maps/drain_sky"); sky.Put("bends", Pictures[0]); sky.Put("hole", hole); sky.Put("up_disc", up); sky.Put("from", From); sky.Put("edge", Edge); sky.Put("turns", Turns);
     }

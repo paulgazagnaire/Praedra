@@ -565,6 +565,7 @@ public sealed partial class GameSession
             Fate(Side.Collective, r.Collective, r.CollectiveSurvivors) + "\n" +
             Fate(Side.Hand, r.Hand, r.HandSurvivors);
         if (draft.Retreats.Count > 0) detail += "\n\n" + string.Join("\n", draft.Retreats) + ".";
+        if (_keptBy.TryGetValue(r.System, out var kept)) detail += "\n\n" + kept;
         string line = $"Battle at {r.System}: {(youWon ? "you won" : youLost ? "you lost" : verdict.TrimEnd('.').ToLowerInvariant())}. " +
                       $"Collective losses {r.CollectiveLosses}, Hand losses {r.HandLosses}. (click for the report)";
         var m = new Message(e.Day, line, r.System, MsgKind.Battle, $"Battle at {r.System}", detail) { Watch = _records.GetValueOrDefault(r.System) };

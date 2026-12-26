@@ -106,7 +106,7 @@ public class SpaceEndTests
         Assert.Equal(Whole[0].B.Result, again.Result);
         Assert.Equal(BattleHash, again.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong BattleHash = 266562339209826624;
+    private const ulong BattleHash = 10622970037657889666;
 
     // m7-space-battle T63: with an enemy in sight a Wasp keeps to its place beside a Rake that flies and turns, without falling below its least speed for it. Eight flights with other starts together:
     // in one of them the Rake may turn right across its escort's way
@@ -176,7 +176,7 @@ public class SpaceEndTests
         b.Submit(SpaceOrder.Escort(1, 0)); b.Submit(SpaceOrder.Move(0, (0, -2000 * M)));
         for (Run(b, 100); b.Ships[0].CurrentPlan != null; b.Step())
         {
-            Assert.False(TooNear(b.Ships[1], b.Ships[0]));
+            Assert.True(Away(b.Ships[1].Motion, b.Ships[0].Motion) >= Room(b.Ships[0], b.Ships[1]));
             Assert.InRange(b.Ships[1].Motion.Ymm - b.Ships[0].Motion.Ymm, 600 * M, 2500 * M);
         }
         Assert.InRange(b.Tick, 500, 800);
@@ -185,7 +185,7 @@ public class SpaceEndTests
         var o = SpaceOrder.Move(0, (0, 7000 * M));
         var shown = b.Preview(o)!;
         b.Submit(SpaceOrder.Escort(1, 0)); b.Submit(o with { Shown = shown });
-        for (Run(b, 100); b.Ships[0].CurrentPlan != null; b.Step()) Assert.False(TooNear(b.Ships[1], b.Ships[0]));
+        for (Run(b, 100); b.Ships[0].CurrentPlan != null; b.Step()) Assert.True(Away(b.Ships[1].Motion, b.Ships[0].Motion) >= Room(b.Ships[0], b.Ships[1]));
         Assert.InRange(b.Tick, shown.Plan!.Arrive - 100, shown.Plan!.Arrive + 50);
         Assert.True(b.Ships[1].Motion.Ymm < b.Ships[0].Motion.Ymm);
     }

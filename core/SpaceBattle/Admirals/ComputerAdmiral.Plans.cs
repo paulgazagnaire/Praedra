@@ -13,11 +13,11 @@ public sealed partial class ComputerAdmiral
     private const long NewPlaceMm = 900_000;       // a place that has moved less than this is the same place
     private const long ScoutAheadMm = 3_000_000, ScoutBesideMm = 2_200_000;
     private const int Scouts = 2;
-    private const int FlankPercent = 40, PackPercent = 70; // of the cost of the big ships goes round; of the Collective's more, and on both sides. rule: m7-space-battle §30.3
+    private const int FlankPercent = 25, PackPercent = 35; // of the cost of the big ships goes round; of the Collective's more, and on both sides. rule: m7-space-battle §30.3
     private const long FlankOutMm = 5_200_000;     // so far beside the straight way
-    private const int PinPercent = 20;             // of the way: there the others hold them, back enough that whoever goes round is there in time
+    private const int PinPercent = 12;             // of the way: there the others hold them, back enough that whoever goes round is there in time
     private const int FlankWaitS = 75, AmbushWaitS = 100, StandWaitS = 90; // nobody came: another plan
-    private const int StandPercent = 12;           // of the way it goes out before it lets them come
+    private const int StandPercent = 12, HomePercent = 30; // of the way it goes out before it lets them come; so far when it defends: then the guns speak after 30 to 60 s, and its line stands
     private const long HideRockMm = 300_000, HideGasMm = 700_000, HideAsideMm = 4_200_000; // what hides a big ship, and how far from their way it may lie
     private const int HideFromPercent = 5, HideToPercent = 60, TheirWayPercent = 65; // of the way: where it hides, and from where they are taken to come
     private const long SpotStepMm = 350_000, SpotToMm = 3_500_000;
@@ -26,6 +26,7 @@ public sealed partial class ComputerAdmiral
 
     // how much speaks for a plan: points, none of them a promise; the number of the battle adds up to Whim. rule: m7-space-battle §30.3
     private const int Whim = 60;
+    private const int AtHome = 75;                 // who defends has no reason to fly out: the others have to come (Admiral, 2026-12-26). Above everything else but a strike of many bombers. rule: m7-space-battle §30.3
     private const int StrikeFrom = 2;              // squadrons of bombers make a plan of their own
 
     private (long X, long Y) _home, _theirs;       // the middle of its ships at the start, and of theirs
@@ -82,8 +83,9 @@ public sealed partial class ComputerAdmiral
         {
             (AdmiralPlan.Press, 45 + stronger / 4 + (Hand ? 12 : 0) + (attacks ? 10 : defends ? -20 : 0) - cover * 2),
             (AdmiralPlan.Flank, _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 35 + (Hand ? -5 : 12) + cover * 2 + (attacks ? 5 : defends ? -15 : 0)),
-            (AdmiralPlan.Ambush, takes || cover < Math.Min(2, _p.Big.Count) ? -1000 : 20 + cover * 3 + (defends ? 20 : attacks ? -20 : 0) - stronger / 4 + (Hand ? -8 : 8)),
-            (AdmiralPlan.StandOff, takes ? -1000 : 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? 15 : attacks ? -10 : 0)),
+            // worth nothing in its hands, so it leaves that to the player; a trial can still ask for it. It keeps its place in the list, or every draw after it would be another one. rule: m7-space-battle §30.3, §30.11
+            (AdmiralPlan.Ambush, -1000),
+            (AdmiralPlan.StandOff, attacks ? -1000 : 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? AtHome : 0)),
         };
         int bombers = _p.View.Fighters.Count(f => f.Side == _side && f.Class.Fighter!.Bomber);
         if (bombers >= StrikeFrom && bigFoes > 0 && _p.Big.Count > 0) all.Add((AdmiralPlan.StripAndStrike, 45 + Math.Min(30, bombers * 6)));
@@ -112,7 +114,8 @@ public sealed partial class ComputerAdmiral
                 if (since > AmbushWaitS && !Defends) Change(AdmiralPlan.Press);
                 break;
             case AdmiralPlan.StandOff:
-                Line(_p.Big, _way * StandPercent / 100, 0); Screen(_way * StandPercent / 100);
+                long stand = _way * (Defends ? HomePercent : StandPercent) / 100;
+                Line(_p.Big, stand, 0); Screen(stand); LieQuiet();
                 if (since > StandWaitS && !Defends) Change(AdmiralPlan.Press);
                 break;
             default: Press(); break;
@@ -148,7 +151,8 @@ public sealed partial class ComputerAdmiral
         var round = _p.Own.Where(s => _flank.Contains(s.Id) && !Picture.Drifts(s)).ToList();
         if (round.Count == 0 || since > FlankWaitS) { Change(AdmiralPlan.Press); return; }
         var pin = _p.Big.Where(s => !_flank.Contains(s.Id)).ToList();
-        Line(pin, _way * PinPercent / 100, 0); Screen(_way * PinPercent / 100);
+        long hold = _p.View.Scene.Attacker == _side && _p.Tick >= GatherS * 10 ? _way : _way * PinPercent / 100; // who defends does not come to them, so they go on
+        Line(pin, hold, 0); Screen(hold);
         int nth = 0;
         foreach (var s in round.OrderBy(s => s.Class.Small).ThenBy(s => s.Id))
         {
@@ -202,7 +206,7 @@ public sealed partial class ComputerAdmiral
                 var place = free.Where(h => taken.All(t => SpaceMath.Length(t.X - h.X, t.Y - h.Y) > BesideMm) && Free(s.Class, h)).OrderBy(h => Picture.Far(s.Motion, h)).ThenBy(h => h.X).ThenBy(h => h.Y)
                     .Select(h => ((long X, long Y)?)h).FirstOrDefault() ?? Spot(s, (s.Motion.Xmm, s.Motion.Ymm));
                 Send(s, place, SpaceMath.Direction(Off(_way * TheirWayPercent / 100, 0).X - place.X, Off(_way * TheirWayPercent / 100, 0).Y - place.Y));
-                if (s.Behaviour != SpaceBehaviour.Passive) _orders.Add(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
+                if (_d.Quiet && s.Behaviour != SpaceBehaviour.Passive) _orders.Add(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
             }
         }
         for (int i = 0; i < _p.Small.Count; i++) if (_p.Big.Count > 0) Beside(_p.Small[i], _p.Big[i % _p.Big.Count]);
@@ -259,7 +263,7 @@ public sealed partial class ComputerAdmiral
 
     private void Beside(ShipView s, ShipView friend)
     {
-        if (Picture.Drifts(s) || s.Id == friend.Id || s.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == friend.Id) return;
+        if (Picture.Drifts(s) || Looks(s) || s.Id == friend.Id || s.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == friend.Id) return;
         Give(SpaceOrder.Escort(s.Id, friend.Id, Place(s, friend)));
     }
 
@@ -294,16 +298,20 @@ public sealed partial class ComputerAdmiral
     /// <summary>No friend is sent to a place so near to this one that the second of the two could not get there. rule: m7-space-battle §30.5, §6.1</summary>
     private bool Alone(ShipView s, (long X, long Y) p) => _placed.TrueForAll(t => t.Ship.Id == s.Id || SpaceMath.Length(t.At.X - p.X, t.At.Y - p.Y) >= _p.View.Data.Params.ClearMm(s.Class, t.Ship.Class) + ApartSpareMm);
 
-    /// <summary>The nearest place to this one where the ship has room.</summary>
+    // sixteenths of a turn from its way in: behind it first, in front of it last. A line that has no room for all of them becomes two rows close together, instead of one that is pushed out towards the enemy
+    // ship by ship: 193 of 288 battles against the simple enemy, 169 with the places beside it first (2026-12-26). rule: m7-space-battle §30.3
+    private static readonly int[] Round = { 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15, 0 };
+
+    /// <summary>The nearest place to this one where the ship has room. It looks from its own way in, never from the north of the map: both sides alike. rule: m7-space-battle §30.3</summary>
     private (long X, long Y) Spot(ShipView s, (long X, long Y) p)
     {
         long most = _p.View.Scene.RadiusMm - 2 * EdgeSpareMm, far = SpaceMath.Length(p.X, p.Y);
         if (far > most) p = (p.X * most / far, p.Y * most / far);
         if (Free(s.Class, p) && Alone(s, p)) return p;
         for (long r = SpotStepMm; r <= SpotToMm; r += SpotStepMm)
-            for (int k = 0; k < 16; k++)
+            foreach (int k in Round)
             {
-                int h = SpaceMath.Turn / 16 * k;
+                int h = SpaceMath.Wrap(_axis + (long)SpaceMath.Turn / 16 * k);
                 (long X, long Y) q = (p.X + SpaceMath.Scale(r, SpaceMath.Sin(h)), p.Y + SpaceMath.Scale(r, SpaceMath.Cos(h)));
                 if (Free(s.Class, q) && Alone(s, q)) return q;
             }

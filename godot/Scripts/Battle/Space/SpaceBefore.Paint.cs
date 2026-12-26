@@ -65,12 +65,13 @@ public partial class SpaceBefore
     {
         Put("The new battle", Edge, 10, White, 32); var rows = new List<(string Name, string Title, string Words, bool On, Action Press, Action Twice)>();
         foreach (var f in _fights) rows.Add(($"fight {f.Id}", f.Name, f.Line.TrimEnd('.'), _now.Fight == f.Id, () => Show(Of(f)), () => { Show(Of(f)); Start(); }));
-        rows.Add(("surprise", "Surprise me", "A place and a fair enemy you do not expect", _surprise, Surprise, null)); rows.Add(("own", "Your own battle", "Your ships, their ships, your place", _now.Fight == SpaceChoice.Own && !_surprise, () => Show(_own), null));
-        const float Two = 40; float y = 70, room = Size.Y - 176 - y - 14, high = Math.Min(56, MathF.Floor(room / rows.Count)); bool all = high >= Two; if (!all) high = MathF.Floor((room - Two) / (rows.Count - 1)); // no room for two lines each: only the chosen one has both, and the one under the pointer says its line beside its name
+        rows.Add(("surprise", "Surprise me", _surprise ? "Click again for another one" : "A place and a fair enemy you do not expect", _surprise, Surprise, null)); rows.Add(("own", "Your own battle", "Your ships, their ships, your place", _now is { Fight: SpaceChoice.Own, Kept: 0 } && !_surprise, () => Show(_own), null));
+        const float Two = 40; float y = 70, room = Size.Y - 176 - y - 14, high = Math.Min(56, MathF.Floor(room / (rows.Count + _kept.All.Count))); bool all = high >= Two; if (!all) high = Math.Max(KeptLeast, MathF.Floor((room - Two) / (rows.Count + _kept.All.Count - 1))); // no room for two lines each: only the chosen one has both, and the one under the pointer says its line beside its name
         for (int i = 0; i < rows.Count; i++)
         {
-            var r = rows[i]; bool two = all || r.On; float tall = all ? high : two ? Two : high; if (_plan != null && y + tall > PlanTop - 6) break; bool over = Over(r.Name); var box = new Rect2(0, y, LinesWide + Edge, tall); if (r.On) DrawRect(new Rect2(0, y, 3, two ? 38 : 22), Ui.You); Put(r.Title, Edge, y + 2, r.On || over ? White : Look.Text); if (two && over && Wide(r.Words) > LinesWide) { Cloud(new Rect2(Edge, y + 20, Wide(r.Words) + 4, 20)); Put(r.Words, Edge, y + 20, White); } else if (two) Put(Short(r.Words, LinesWide), Edge, y + 20, over ? Look.Text : Look.Muted); else if (over) { float x = Edge + Wide(r.Title) + 14; Cloud(new Rect2(x, y + 2, Wide(r.Words) + 4, 20)); Put(r.Words, x, y + 2, White); } Take(r.Name, box, r.Press, r.Twice); y += tall; if (i == _fights.Length - 1) { DrawRect(new Rect2(Edge, y + 5, 300, 1), Look.Line); y += 14; }
+            var r = rows[i]; bool two = all || r.On; float tall = all ? high : two ? Two : high; if (_plan != null && y + tall > PlanTop - 6) break; bool over = Over(r.Name); var box = new Rect2(0, y, LinesWide + Edge, tall); if (r.On) DrawRect(new Rect2(0, y, 3, two ? 38 : 22), Ui.You); Put(r.Title, Edge, y + 2, r.On || over ? White : Look.Text); if (two && over && Wide(r.Words) > LinesWide) { Cloud(new Rect2(Edge, y + 20, Wide(r.Words) + 4, 20)); Put(r.Words, Edge, y + 20, White); } else if (two) Put(Short(r.Words, LinesWide), Edge, y + 20, over ? Look.Text : Look.Muted); else if (over) { float x = Edge + Wide(r.Title) + 14; Cloud(new Rect2(x, y + 2, Wide(r.Words) + 4, 20)); Put(r.Words, x, y + 2, White); } Take(r.Name, box, r.Press, r.Twice); if (r.On && two && CanKeep) Push("keep", "Keep it", new Rect2(LinesWide - 70, y + 5, 78, 28), false, KeepIt); y += tall; if (i == _fights.Length - 1) { DrawRect(new Rect2(Edge, y + 5, 300, 1), Look.Line); y += 14; }
         }
+        KeptRows(y, high, all);
     }
     // ---------------------------------------------------------------- left, below: the ship under the pointer
 
@@ -105,13 +106,13 @@ public partial class SpaceBefore
 
     void Middle(SpacePage.Place place)
     {
-        bool vast = Vast; int which = Array.FindIndex(_places, p => p.Id == _now.Place); var map = _places[which]; float size = ChartSize; int lies = Lies; var ground = _grounds[map.Id].Turned(lies, false);
+        bool vast = Vast; int which = Array.FindIndex(_places, p => p.Id == _now.Place); var map = _places[which]; float size = ChartSize; int lies = Lies;
         var hung = _charts.Keys.Where(k => k.Big && k.Id == map.Id).OrderBy(k => k.Wide == vast ? 0 : 1).ThenBy(k => k.Turn == lies ? 0 : 1).ThenBy(k => k.Turn).FirstOrDefault(); // until the right one is painted another one stands in for it, turned to where it has to look
         if (hung.Id != null) { var chart = _charts[hung]; var wide = chart.GetSize() / Fine; DrawSetTransform(Whole(ChartMid), Mathf.DegToRad(lies - hung.Turn)); DrawTextureRect(chart, new Rect2(Whole(-wide / 2), wide), false); DrawSetTransform(Vector2.Zero); }
         Centred(map.Title, Mid, 8, White, 48); var stuck = Stuck; if (stuck.Length == 0) Centred(place.Words == "" ? SpaceMap.Of(map.Id).Words : place.Words, Mid, 62, Look.Text); else Centred($"The {string.Join(" and the ", stuck)} {(stuck.Length == 1 ? "is" : "are")} too long for the lanes in here.", Mid, 62, Ui.Warn); Above();
         float aside = Math.Max(184, _places.Max(p => Wide(p.Title, 48)) / 2 + 24); /* the same for all places: the next click hits the arrow again */ foreach (var (name, x, pic, step) in new[] { ("before", MathF.Round(Mid - aside - 16), _left, -1), ("next", MathF.Round(Mid + aside), _right, 1) }) { DrawTextureRect(pic, new Rect2(x, 26, 16, 28), false, Over(name) ? White : Look.Text); Take(name, new Rect2(x - 22, 10, 60, 60), () => Place(step)); }
         
-        SpaceChart.Marks(this, ground, ChartMid, size);
+        SpaceChart.Marks(this, Here, ChartMid, size);
         int row1 = Math.Max(6, (_places.Length + 1) / 2); for (int i = 0; i < _places.Length; i++)
         {
             int down = i / row1, many = Math.Min(row1, _places.Length - down * row1); var box = new Rect2(MathF.Round(Mid - many * TinyStep / 2) + i % row1 * TinyStep, TinyTop + down * TinyStep, TinyStep, TinyStep); string name = $"place {_places[i].Id}", id = _places[i].Id; bool on = i == which, over = Over(name);
@@ -167,7 +168,7 @@ public partial class SpaceBefore
 
     void Enemy(float y)
     {
-        float left = Size.X - Edge - RightWide; int mine = _now.Mine.Worth(_data), theirs = _now.Theirs.Worth(_data); Push("fair", "Another fair enemy", new Rect2(left, y, 156, 30), false, Fair); if (mine == 0 || theirs == 0) return; var (words, warn) = Odds(mine, theirs); if (_now.Watch) (words, warn) = (!words.Contains("stronger") && !words.Contains("strong") ? words : $"The {((theirs > mine) == (_now.Side == 0) ? "Collective" : "Hand")} is stronger.", false); if (Bites(_now) is { } none) (words, warn) = none; Put(words, Math.Min(left + 170, left + RightWide - Wide(words)), y + 5, warn ? Ui.Warn : Look.Muted);
+        float left = Size.X - Edge - RightWide; int mine = Strength(_now.Side), theirs = Strength(1 - _now.Side); Push("fair", "Another fair enemy", new Rect2(left, y, 156, 30), false, Fair); if (mine == 0 || theirs == 0) return; var (words, warn) = Odds(mine, theirs); if (_now.Watch) (words, warn) = (!words.Contains("stronger") && !words.Contains("strong") ? words : $"The {((theirs > mine) == (_now.Side == 0) ? "Collective" : "Hand")} is stronger.", false); if (Bites(_now) is { } none) (words, warn) = none; Put(words, Math.Min(left + 170, left + RightWide - Wide(words)), y + 5, warn ? Ui.Warn : Look.Muted);
     }
     (SpaceChoice Of, (string, bool)? Says) _bites;
     /// <summary>Somebody here has nothing that breaks a shield: then it is no question of who is stronger (QA-215). Null: everybody can hurt somebody. Worked out once for each choice.</summary>
@@ -179,7 +180,7 @@ public partial class SpaceBefore
     /// <summary>What the difference means, in words: within a tenth it is even.</summary>
     public static (string Words, bool Warn) Odds(int mine, int theirs)
     {
-        bool they = theirs > mine; float more = they ? (float)theirs / mine : (float)mine / theirs; string who = they ? "They are" : "You are"; return more <= 1.1f ? ("An even fight.", false) : ((more < 1.2f ? $"{who} a little stronger." : more < 1.38f ? $"{who} a quarter stronger." : more < 1.75f ? $"{who} half as strong again." : more < 2.5f ? $"{who} twice as strong." : $"{who} far stronger."), they);
+        bool they = theirs > mine; float more = they ? (float)theirs / mine : (float)mine / theirs; string who = they ? "They are" : "You are"; return more <= 1.1f ? ("An even fight.", false) : ((more < 1.2f ? $"{who} a little stronger." : more < 1.38f ? $"{who} a quarter stronger." : more < 1.75f ? $"{who} much stronger." : more < 2.5f ? $"{who} twice as strong." : $"{who} far stronger."), they);
     }
 
     // ---------------------------------------------------------------- below: who, how, how hard

@@ -84,6 +84,15 @@ internal sealed class AttackFlights
             s.Rooms = rooms; s.StaysOutMm = 0;
             if (s.Best != null) yield break;
         }
+        if (Escorter.Lies(s.Q.Class, _p, s.Attack.Threat, s.Target!) && s.Attack.Post.At(s.Target!, null, 0) is var rest && !Escorter.IsThere(s.Q.From, rest))
+        {
+            // its friend is at rest and nobody is in sight: it flies there as a move does, once, and lies there with its bow the way the friend looks. rule: m7-space-battle §8 (Escort), §10.6
+            var asked = s.Q;
+            s.Q = Planner.AsMove(asked) with { Facing = s.Target!.At(0).H };
+            foreach (var w in _planner.To(s, new[] { new[] { rest } })) yield return w;
+            s.Q = asked;
+            if (s.Best != null) yield break;
+        }
         foreach (var w in _planner.Escort(s)) yield return w;
         if (s.Best == null && s.Kept) yield break; // there is one, but not worth a turn-about: no worse one instead. rule: m7-space-battle §10.12
         if (s.Best is { } b && (s.Attack.Fights || b.Plan.Frames.Length >= Planner.EscortTicks(s.Attack))) yield break;

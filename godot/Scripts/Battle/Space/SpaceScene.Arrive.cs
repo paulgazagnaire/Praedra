@@ -17,7 +17,7 @@ public partial class SpaceScene
         const float U = SpaceLook.Unit; var k = s.Kind; var stand = s.Stands.Value; float age = s.Comes, len = k.Length, r = Math.Max(k.Size.X, k.Size.Y) * 0.66f + 25; var ahead = -stand.Basis.Z.Normalized(); var ring = stand.Origin - ahead * len * 0.56f;
         float slides = 1 - MathF.Pow(1 - Math.Clamp((age - Opens) / (Through * 1.5f), 0, 1), 3), behind = len * 1.12f * (1 - slides), pale = 1 - Soft(Opens + 0.25f, Opens + 0.25f + Pales, age); s.Node.Transform = stand with { Origin = stand.Origin - ahead * behind };
         s.Node.Visible = age > Opens && s.Goes > 0; s.Shown = Soft(0.55f, 1.0f, age) * s.Goes; s.Power = 1; float cut = age > 2 ? 1e6f : (len * 0.56f - behind) / U;
-        foreach (var m in new[] { s.Hull, s.Lit }) { m.Put("there", s.Goes); m.Put("through", cut); m.Put("past", -1e6f); m.Put("pale", pale); } s.Hull.Put("scar_n", 0); s.Hull.Put("burnt", 0f); Array.Fill(_lampsOn, 1); s.Lit.Put("lamps", _lampsOn);
+        foreach (var m in new[] { s.Hull, s.Lit }) { m.Put("there", s.Goes); m.Put("through", cut); m.Put("past", -1e6f); m.Put("pale", pale); } s.Hull.Put("scar_n", 0); s.Hull.Put("burnt", 0f); Array.Fill(_lampsOn, 1); s.Lit.Put("lamps", _lampsOn); s.Hull.Put("lamps", _lampsOn);
         if (age < 0 || age > RingLasts) return; Fade(1);
         // the ring: it springs open a little too far, stands, and closes to a thread
         float open = age < Opens ? 1.08f * MathF.Sqrt(age / Opens) : 1.08f - 0.08f * Soft(Opens, 0.3f, age) - 0.10f * Soft(0.8f, RingLasts, age), left = age < Opens ? 1 : 1 - Soft(0.7f, RingLasts, age), flash = Soft(0, 0.08f, age) * (1 - Soft(0.12f, 0.55f, age)); r *= open; var x = stand.Basis.X.Normalized() * r; var y = stand.Basis.Y.Normalized() * r;
@@ -27,6 +27,14 @@ public partial class SpaceScene
         // the beam over the gas: it runs out ahead of the ship and dies from behind
         if (!Parts.FireLight) return; for (int i = 0; i < 9; i++) { float far = i / 8f, on = Soft(0.05f + 0.22f * far, 0.14f + 0.28f * far, age) * (1 - Soft(0.45f + 0.35f * far, 1.1f + 0.4f * far, age)); if (on > 0.01f) Field.Light(ring + ahead * (len * (0.3f + 4.2f * far)), DeepLight * (on * (7 - 5 * far)), r * (1.6f + 1.9f * far)); }
         Field.Light(ring, DeepLight * (9 * left * open), r * 3.4f); Field.Hole(ring + ahead * len * 0.5f * slides, r * 2.2f, 0.5f * Soft(0.1f, 0.5f, age) * left, 0.8f * left);
+    }
+
+    const float LightStays = 2.2f, LightGoes = 0.6f; // seconds: an enemy that comes out of sight is seen in its own light for so long, and fades
+    /// <summary>A ship that comes out of the Deep in the middle of the battle. The enemy sees the light of it across the whole field, and the ship in it, as at the start. rule: m7-space-battle §32.2</summary>
+    bool ComesOut(SpaceShip s, float t)
+    {
+        int n = _log.Arrivals.FindIndex(a => a.Ship == s.Index); if (n < 0) return false; var (at, _, place, nose) = _log.Arrivals[n]; float age = t - at; bool there = s.Flight.There(t); if (age < 0 || age >= (there ? RingLasts : LightStays + LightGoes)) return false;
+        s.Stands = there ? s.Flight.Pose(t) : new Transform3D(new Basis(Vector3.Up, -Mathf.DegToRad(nose)), place); s.Comes = age; s.Goes = there ? 1 : 1 - Soft(LightStays, LightStays + LightGoes, age); s.InSight = there; Arrives(s); s.Stands = null; return true;
     }
 
     /// <summary>The ring itself: a thin bright line with a soft one round it, and the light in it when it flashes. left: how much of its light there is.</summary>

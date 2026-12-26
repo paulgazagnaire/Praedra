@@ -31,7 +31,7 @@ public sealed class SpaceLog
             if (x.Id > 0) s.Append(',');
             s.Append("{\"id\":").Append(x.Id).Append(",\"cls\":\"").Append(c.Name).Append("\",\"side\":\"").Append(c.Side == 0 ? "Hand" : "Collective")
                 .Append(x.Squadron is { } w ? $"\",\"kind\":\"squadron\",\"carrier\":{w.Carrier},\"torpedoes\":{w.Torpedoes},\"length\":" : "\",\"kind\":\"ship\",\"length\":").Append(c.LengthMm).Append(",\"width\":").Append(c.WidthMm).Append(",\"topSpeed\":").Append(Speed(c.TopSpeed))
-                .Append(",\"burnTicks\":").Append(c.BurnTicks).Append(",\"sight\":").Append(c.SightMm).Append(",\"hull\":").Append(c.HullMilli)
+                .Append(x.InDeep ? ",\"waits\":1" : "").Append(",\"burnTicks\":").Append(c.BurnTicks).Append(",\"sight\":").Append(c.SightMm).Append(",\"hull\":").Append(c.HullMilli)
                 .Append(",\"shield\":").Append(c.ShieldMilli).Append(",\"turrets\":[").AppendJoin(',', c.Turrets.Select(t => $"{{\"id\":\"{t.Id}\",\"at\":[{t.AlongMm},{t.AcrossMm}],\"on\":\"{t.On}\"}}"))
                 .Append("],\"batteries\":[").AppendJoin(',', c.Batteries.Select(g => $"{{\"gun\":\"{Low(g.Gun)}\",\"arc\":\"{Low(g.Arc)}\",\"reach\":{g.ReachMm},\"reload\":{g.ReloadTicks},"
                     + $"\"turns\":[{string.Join(',', g.Turns)}],\"mounts\":[{string.Join(',', g.Mounts.Select(m => $"\"{c.Turrets[m].Id}\""))}]}}")).Append("]}");
@@ -87,7 +87,7 @@ public sealed class SpaceLog
     /// <summary>One event as a line. rule: m7-space-battle §16.5</summary>
     private static string Line(SpaceEvent x) => $"{{\"t\":{x.Tick},\"e\":" + x switch
     {
-        OrderTaken e => $"\"order\",\"id\":{e.Order.Ship},\"order\":\"{Low(e.Order.Kind)}\"{Details(e.Order)}{(e.CannotHurt ? ",\"note\":\"shield\"" : "")}{(e.OwnWill ? ",\"own\":1" : "")}}}",
+        OrderTaken e => $"\"order\",\"id\":{e.Order.Ship},\"order\":\"{Low(e.Order.Kind)}\"{Details(e.Order)}{(e.CannotHurt ? ",\"note\":\"shield\"" : "")}{(e.OwnWill ? ",\"own\":1" : "")}{(e.Leaves >= 0 ? $",\"leaves\":{e.Leaves}" : "")}}}",
         OrderRefused e => $"\"refused\",\"id\":{e.Order.Ship},\"order\":\"{Low(e.Order.Kind)}\",\"why\":\"{e.Why}\"}}",
         OrderEnded e => $"\"orderend\",\"id\":{e.Order.Ship},\"order\":\"{Low(e.Order.Kind)}\",\"why\":\"{e.Why}\"}}",
         PlanMade e => $"\"plan\",\"id\":{e.Ship},\"why\":\"{Low(e.Why)}\",\"back\":{(e.Plan.Astern ? "true" : "false")},\"rest\":[{e.Plan.Rest.Xmm},{e.Plan.Rest.Ymm},{Angle(e.Plan.Rest.H)}],\"arrive\":{e.Plan.Arrive},\"way\":[{Way(e.Plan)}]}}",
@@ -95,8 +95,8 @@ public sealed class SpaceLog
         PlanDone e => $"\"plan\",\"id\":{e.Ship},\"why\":\"done\",\"back\":false,\"rest\":[{e.At.Xmm},{e.At.Ymm},{Angle(e.At.H)}],\"arrive\":{e.Tick},\"way\":[]}}",
         TurretAims e => $"\"aim\",\"id\":{e.Ship},\"mount\":\"{e.Mount}\",\"target\":{e.Target}}}",
         TurnFired e => $"\"fire\",\"n\":{e.N},\"id\":{e.Ship},\"gun\":\"{Low(e.Gun)}\",\"arc\":\"{Low(e.Arc)}\",\"mount\":\"{e.Mount}\",\"target\":{e.Target},\"land\":{e.Land},\"to\":[{e.ToX},{e.ToY}],"
-            + $"\"shots\":[{string.Join(',', e.Shots.Select(q => $"[{(q.Hit ? 1 : 0)},{q.Along},{q.MissM}]"))}]}}",
-        TurnLanded e => $"\"land\",\"n\":{e.N},\"target\":{e.Target},\"end\":\"{Low(e.End)}\",\"hits\":{e.Hits},\"shield\":{e.Shield},\"hull\":{e.Hull},\"bounced\":{e.Bounced}{(e.Rock >= 0 ? $",\"at\":[{e.AtX},{e.AtY}],\"rock\":{e.Rock}" : "")}}}",
+            + $"\"shots\":[{string.Join(',', e.Shots.Select(q => $"[{(q.Hit ? 1 : 0)},{q.Along},{q.MissM}{(q.Glances ? ",1" : "")}]"))}]}}",
+        TurnLanded e => $"\"land\",\"n\":{e.N},\"target\":{e.Target},\"end\":\"{Low(e.End)}\",\"hits\":{e.Hits},\"shield\":{e.Shield},\"hull\":{e.Hull},\"bounced\":{e.Bounced}{(e.Glanced > 0 ? $",\"glanced\":{e.Glanced}" : "")}{(e.Rock >= 0 ? $",\"at\":[{e.AtX},{e.AtY}],\"rock\":{e.Rock}" : "")}}}",
         ShieldChanged e => $"\"shield\",\"id\":{e.Ship},\"up\":{(e.Up ? 1 : 0)}}}",
         SystemHit e => $"\"system\",\"id\":{e.Ship},\"what\":\"{Low(e.What)}\",\"hits\":{e.Hits},\"by\":{e.By}}}",
         SightChanged e => $"\"{(e.Seen ? "seen" : "lost")}\",\"side\":\"{Side(e.Side)}\",\"id\":{e.Ship}}}",
@@ -107,7 +107,7 @@ public sealed class SpaceLog
         ShipLeaving e => $"\"leaving\",\"id\":{e.Ship},\"on\":{(e.On ? 1 : 0)}}}",
         ShipJumps e => $"\"jump\",\"id\":{e.Ship},\"at\":{e.At}}}",
         FieldChanged e => $"\"field\",\"id\":{e.Ship},\"on\":{(e.On ? 1 : 0)}}}",
-        SideTrapped e => $"\"trapped\",\"side\":\"{Side(e.Side)}\",\"on\":{(e.On ? 1 : 0)},\"from\":{e.Eighth}}}",
+        SideTrapped e => $"\"trapped\",\"side\":\"{Side(e.Side)}\",\"on\":{(e.On ? 1 : 0)},\"from\":{e.Eighth}{(e.Outrun ? ",\"outrun\":1" : "")}}}",
         JumpStopped e => $"\"jumpheld\",\"id\":{e.Ship},\"by\":\"{Low(e.Why)}\"}}",
         BeamChanged e => $"\"beam\",\"id\":{e.Ship},\"target\":{e.Target},\"what\":\"{Low(e.What)}\"{(e.Why == BeamBlock.None ? "" : $",\"why\":\"{Low(e.Why)}\"")}}}",
         ContactChanged e => $"\"contact\",\"side\":\"{Side(e.Side)}\",\"n\":{e.Number},\"on\":{(e.On ? 1 : 0)}{(e.Ship < 0 ? "" : $",\"id\":{e.Ship}")}}}",
@@ -115,6 +115,7 @@ public sealed class SpaceLog
         HidingEnded => "\"hiding\"}",
         FrontGone => "\"frontgone\"}",
         FlagshipMoved e => $"\"flagship\",\"side\":\"{Side(e.Side)}\",\"from\":{e.From},\"to\":{e.To}}}",
+        ShipArrived e => $"\"arrived\",\"id\":{e.Ship},\"for\":{e.For},\"at\":[{e.X},{e.Y}],\"h\":{Angle(e.Heading)}}}",
         ShipLeft e => $"\"left\",\"id\":{e.Ship}}}",
         ShipGotAway e => $"\"away\",\"id\":{e.Ship}}}",
         BattleEnded e => $"\"end\",\"winner\":\"{Side(e.Winner)}\",\"reason\":\"{Low(e.Reason)}\"}}",

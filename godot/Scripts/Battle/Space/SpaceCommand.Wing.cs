@@ -7,7 +7,7 @@ namespace PraedraViewer.Battle.Space;
 // The one fighter that stands for a squadron, under the player's pointer (62-work-order-one-fighter, points 4 and 5). It has neither ring nor name until he points at it.
 public partial class SpaceCommand
 {
-    /// <summary>How far around its middle a fighter answers, at 810 high: 14 points of a picture 1,280 wide, at every zoom.</summary>
+    /// <summary>How far around its middle a fighter answers, at every zoom: 14 points of a picture 1,280 wide (62-work-order-one-fighter, point 5), and this picture is 1,440 wide. Not times Tall: that is for letters.</summary>
     public const float FighterRoom = 15.75f;
     SpaceSquadron _fighter;
     /// <summary>The fighter under the pointer.</summary>
@@ -17,11 +17,11 @@ public partial class SpaceCommand
     SpaceSquadron FighterAt(Vector2 p)
     {
         SpaceSquadron best = null; float least = 1e9f;
-        foreach (var q in _s.Wing.All) { if (!q.Flies(_clock)) continue; float off = Screen(q.Way(_clock)).DistanceTo(p); if (off < least && off <= Math.Max(FighterRoom * Tall, q.Drawn * 0.5f / Pixel())) (best, least) = (q, off); }
+        foreach (var q in _s.Wing.All) { if (!q.Flies(_clock)) continue; float off = Screen(q.Way(_clock)).DistanceTo(p); if (off < least && off <= Math.Max(FighterRoom, q.Drawn * 0.5f / Pixel())) (best, least) = (q, off); }
         return best;
     }
 
-    float FighterRing(SpaceSquadron q) => Math.Max(q.Drawn * 0.8f, FighterRoom * Tall * 1.15f * Pixel());
+    float FighterRing(SpaceSquadron q) => Math.Max(q.Drawn * 0.8f, FighterRoom * 1.15f * Pixel());
     /// <summary>The ring of a ship, smaller: four broken quarters that turn with it.</summary>
     void DrawFighterRing()
     {

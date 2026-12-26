@@ -11,7 +11,7 @@ namespace Praedra.Core.Tests.SpaceBattle;
 public class SpaceHullTests(ITestOutputHelper output)
 {
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
-    private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"));
+    private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { StartLeastM = 100_000 }); // both sides start where the file of the place has them: room for a crowd between them
 
     private static SB Quiet(string place, string own, string foe, ulong seed)
     {

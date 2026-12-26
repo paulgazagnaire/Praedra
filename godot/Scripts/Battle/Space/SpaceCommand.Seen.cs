@@ -23,7 +23,7 @@ public partial class SpaceCommand
     /// <summary>The place of every part of the screen. The enemy's, and the line over the buttons, count also while nothing stands there: they come up under the pointer, and a mark or a name must not jump away from it then. all: those too that are not up yet.</summary>
     IEnumerable<Rect2> Places(bool all)
     {
-        var size = Wide; if (_panes.Length == 0) yield break; if (_fleet.On) yield return _fleet.Box; else if (all) yield return new Rect2(0, size.Y - 24 - _numbered.Length * (RowHigh + RowGap) - RowTwo, FleetWide, 24 + _numbered.Length * (RowHigh + RowGap) + RowTwo); if (_ship.On) yield return _ship.Box; else if (all) yield return new Rect2(size.X - ShipWide, size.Y - ShipHigh, ShipWide, ShipHigh);
+        var size = Wide; if (_panes.Length == 0) yield break; if (_fleet.On) yield return _fleet.Box; else if (all) yield return new Rect2(0, size.Y - 24 - WaitHigh - _numbered.Length * (RowHigh + RowGap) - RowTwo, FleetWide, 24 + WaitHigh + _numbered.Length * (RowHigh + RowGap) + RowTwo); if (_ship.On) yield return _ship.Box; else if (all) yield return new Rect2(size.X - ShipWide, size.Y - ShipHigh, ShipWide, ShipHigh);
         if (_orderBar.On) yield return _orderBar.Box.Merge(new Rect2(size.X / 2 - 300, size.Y - 102, 600, 102)); else if (all) yield return new Rect2(size.X / 2 - 300, size.Y - 102, 600, 102); /* ten buttons for a ship that can do everything */ if (_balance.On || all) yield return new Rect2(_balance.On ? _balance.Box.Position : new Vector2(size.X / 2 - 200, 6), _balance.On ? _balance.Box.Size : new Vector2(400, 38)); if (_underClock.Size.Y > 0) yield return _underClock; yield return new Rect2(size.X - 350, 8, 342, 104); if (_newsBox.Size.Y > 0) yield return _newsBox;
     }
 
@@ -32,6 +32,8 @@ public partial class SpaceCommand
     public IReadOnlyDictionary<int, float> Fell => _fell; public string WordsOn(int ship) => MarkWords(ship); public IEnumerable<(int Ship, Rect2 Box)> NewsLines => _newsRows;
     /// <summary>Where a ship is as far as the player knows: one out of sight, where it was seen last.</summary>
     Vector3 Known(int ship) => _view.Ship(ship) == null && _view.Marks.FirstOrDefault(m => m.Id == ship) is { } mark ? Place(mark.Motion) : _s.Ships[ship].Flight.Place(_clock);
+    /// <summary>For the check: where a ship would stand now if the camera were still there.</summary>
+    public Vector2 SeenFrom(Vector3 look, float across, int ship) => From(across, _eye.Turn).See(look, _s.Ships[ship].Flight.Place(_clock) with { Y = 0 });
     /// <summary>Any part of its ring, or of what lies inside it, is in the picture and not under the list or the panel (64-played-a-third-time, point 4).</summary>
     public bool InPicture(int ship)
     {
@@ -70,7 +72,7 @@ public partial class SpaceCommand
             if (least < 1e9f) _edge.Add((id, best, (on - best).LengthSquared() > 4 ? (on - best).Normalized() : way, box));
         }
         // a mark that has made way for a picture or a list still counts for a moment where it stood: somebody may be about to click it
-        _moved.RemoveAll(m => _real - m.At > MarkStays); foreach (var e in stood) if (_edge.FindIndex(n => n.Ship == e.Ship) is var now && (now < 0 || !_edge[now].Box.Intersects(e.Box))) _moved.Add((e.Ship, e.Box.Grow(6 * Tall), _real));
+        _moved.RemoveAll(m => _real - m.At > MarkStays); foreach (var e in stood) if (_edge.FindIndex(n => n.Ship == e.Ship) is var now && (now < 0 || !_edge[now].Box.Intersects(e.Box))) _moved.Add((e.Ship, e.Box.Grow(MarkRoom), _real));
         // along the line from the middle of the picture to the ship, as far out as the edge
         (Vector2 At, Vector2 Way) Ideal(int id)
         {
@@ -96,8 +98,8 @@ public partial class SpaceCommand
     }
 
     /// <summary>The mark or the line of news under the pointer; a click on it brings the camera to its ship. The end of a way, its arrow and its waypoints go first: a hand that reaches for them means them.</summary>
-    int EdgeAt(Vector2 p) { if (Over || _page != null) return -1; if (_balance?.At(p) is { Name: "ship" } icon) return Saw(icon.Of) ? icon.Of : -1; if (_newsRows.FindIndex(r => r.Ship >= 0 && r.Box.HasPoint(p)) is >= 0 and int line) return _newsRows[line].Ship; if (_edge.Count == 0 && _real - _markWas.At > MarkStays || Hold(p).Grip != Grip.Box) return -1; int i = _edge.FindIndex(e => e.Box.Grow(6 * Tall).HasPoint(p)); if (i < 0) return _real - _markWas.At <= MarkStays && _markWas.Box.HasPoint(p) && _view.Ship(_markWas.Ship) != null ? _markWas.Ship : _moved.FindLastIndex(m => _real - m.At <= MarkStays && m.Box.HasPoint(p) && _view.Ship(m.Ship) != null) is >= 0 and int left ? _moved[left].Ship : -1; if (p == _mouse) _markWas = (_edge[i].Ship, _edge[i].Box.Grow(6 * Tall), _real); return _edge[i].Ship; }
-    (int Ship, Rect2 Box, float At) _markWas = (-1, default, -9); const float MarkStays = 0.35f; readonly List<(int Ship, Rect2 Box, float At)> _moved = new(); // a mark that goes or moves away in the moment of the click was still meant
+    int EdgeAt(Vector2 p) { if (Over || _page != null) return -1; if (_balance?.At(p) is { Name: "ship" } icon) return Saw(icon.Of) ? icon.Of : -1; if (_newsRows.FindIndex(r => r.Ship >= 0 && r.Box.HasPoint(p)) is >= 0 and int line) return _newsRows[line].Ship; if (_edge.Count == 0 && _moved.Count == 0 && _real - _markWas.At > MarkStays || Hold(p).Grip != Grip.Box) return -1; int i = _edge.FindIndex(e => e.Box.Grow(MarkRoom).HasPoint(p)); if (i < 0) return _real - _markWas.At <= MarkStays && _markWas.Box.HasPoint(p) && _view.Ship(_markWas.Ship) != null ? _markWas.Ship : _moved.FindLastIndex(m => _real - m.At <= MarkStays && m.Box.HasPoint(p) && _view.Ship(m.Ship) != null) is >= 0 and int left ? _moved[left].Ship : -1; if (p == _mouse) _markWas = (_edge[i].Ship, _edge[i].Box.Grow(MarkRoom), _real); return _edge[i].Ship; }
+    (int Ship, Rect2 Box, float At) _markWas = (-1, default, -9); const float MarkStays = 0.35f, MarkRoom = 6; /* points around it that count as well */ readonly List<(int Ship, Rect2 Box, float At)> _moved = new(); // a mark that goes or moves away in the moment of the click was still meant
 
     /// <summary>For the checks: the left button would take hold of a way's end, its arrow or a waypoint here.</summary>
     public bool Grips(Vector2 p) => Hold(p).Grip != Grip.Box;
@@ -121,7 +123,7 @@ public partial class SpaceCommand
     /// <summary>An enemy comes into sight: news the first time, and again when nobody has seen it for twenty seconds. Several at once are one line.</summary>
     void Sighted(int ship, bool seen)
     {
-        if (!seen) { _lastSeen[ship] = _clock; return; } bool before = _lastSeen.TryGetValue(ship, out float last), news = !before || _clock - last > NewsAgain; _lastSeen[ship] = float.MaxValue; if (!before) _closing[ship] = -1; if (!news) return;
+        if (!seen) { _lastSeen[ship] = _clock; return; } bool before = _lastSeen.TryGetValue(ship, out float last), news = !before || _clock - last > NewsAgain; _lastSeen[ship] = float.MaxValue; if (!before) _closing[ship] = -1; if (!news) return; if (before && _breaker && _view.Ship(ship)?.Class.Small == false) { ComesBack(ship, last); return; }
         if (_clock - _justAt > 1.5f) _justSeen.Clear(); if (!_justSeen.Contains(ship)) _justSeen.Add(ship); _justAt = _clock; if (_sightLine != null) _news.RemoveAll(n => n.Text == _sightLine && _justSeen.Count > 1);
         Put(ship, _sightLine = InSight(_justSeen.Select(i => _log.Ships[i].Class)), false); bool breaks = _view.Ship(ship)?.Class.Small == false; if (_meets >= 0) { _meetsAt = _clock + Appears; if (breaks && !_breaker) _meets = ship; } // one more just before it stops: he is to stand there as well
         else if (!_contact) Contact(ship); else if (breaks && !_breaker) { Contact(ship); _again = true; } _breaker |= breaks;
@@ -133,12 +135,17 @@ public partial class SpaceCommand
     /// <summary>The first enemy, and once more the first one that can break a shield, if those before it could not (65-first-fight-without-fighters, C8): it decides the fight, and it comes while everybody looks at the others.</summary>
     void Contact(int ship) { _contact = true; if (StopsAtContact && _screen.StopAtFirstContact && _ready) (_meets, _meetsAt) = (ship, _clock + Appears); }
 
+    Vector2? _restsAt; /// <summary>The battle has stopped by itself and the picture has moved under a pointer that rests: it points at a place nobody meant. Until the player moves it, or presses something, nothing shows what the next click would do (order 140).</summary>
+    public bool Rests => _restsAt != null && _host.Paused;
+    void Stirs(InputEvent e) { if (_restsAt is { } p && (e is InputEventMouseMotion m && m.Position.DistanceTo(p) > 3 || e is InputEventMouseButton { Pressed: true } or InputEventKey { Pressed: true })) _restsAt = null; }
+
     /// <summary>In every picture until that enemy stands there: then the battle stops, and the camera shows him and all ships of the player.</summary>
+    /* for the check: how long the search for that picture took, in thousandths of a second */ public float MeetMs { get; private set; }
     void Meet()
     {
-        if (_meets < 0 || _clock < _meetsAt) return; int ship = _meets; _meets = -1; if (_view.Ship(ship) == null) { _contact = _again; _breaker = false; _lastSeen.Remove(ship); return; } // it is gone again: the next time counts as the first
-        if (!_host.Paused) { _host.Paused = true; _stopFor = $"The {_log.Ships[ship].Class} is in sight. "; }
-        ShowAll(ship); _arrives = _real + SpaceEye.Takes * 0.8f; if (!Chased) _ours = !_eye.Follows; _goal = null; _width = 0; // from here on it is the game's, unless it goes with a ship already
+        if (_meets < 0 || _clock < _meetsAt) return; int ship = _meets; _meets = -1; bool back = _back.Ship == ship; float saw = _back.Last; _back = (-1, 0); if (back && _view.Ship(ship) == null) { _lastSeen[ship] = saw; return; } /* gone again: the next time counts as its return */ if (_view.Ship(ship) == null) { _contact = _again; _breaker = false; _lastSeen.Remove(ship); return; } // it is gone again: the next time counts as the first
+        if (!_host.Paused) { _host.Paused = true; _stopFor = $"The {_log.Ships[ship].Class} is {(back ? "back" : "in sight")}. "; }
+        _sightStop = _clock; double began = _host.Seconds; ShowAll(ship); MeetMs = (float)(_host.Seconds - began) * 1000; _restsAt = _mouse; _arrives = _real + SpaceEye.Takes * 0.8f; if (!Chased) _ours = !_eye.Follows; _goal = null; _width = 0; // from here on it is the game's, unless it goes with a ship already
     }
 
     readonly Dictionary<int, float> _closing = new(); float _arrives = -9; const float Closes = 0.7f, Dims = 0.25f, ClosesFrom = 4; // enemies seen for the first time, and since when a ring closes onto them (-1: not yet); when the camera is there; seconds, seconds, times the size of the ship's own ring

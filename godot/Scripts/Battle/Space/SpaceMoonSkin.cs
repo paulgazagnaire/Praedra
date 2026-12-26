@@ -16,7 +16,7 @@ static class SpaceMoonSkin
     /// <summary>way: the direction of every point of the map from the moon's middle (nothing: outside of it); on: where a direction lies on the map. Red, green, blue as roots, and the root of the light.</summary>
     public static byte[] Paint(SpacePlanet p, Vector3 sun, Vector3[] way, int n, Func<Vector3, Vector2> on)
     {
-        var craters = Craters(p.Seed); var off = new Vector3(p.Seed * 1.7f, p.Seed * 0.9f, p.Seed * 2.3f); var high = new float[n * n]; var plain = new float[n * n]; var rays = new float[n * n]; var skin = new byte[n * n * 4]; const float Night = -0.30f; // so far beyond the edge of night nothing stands high enough to see the sun
+        var craters = Craters(p.Seed, p.Craters / 0.8f); var off = new Vector3(p.Seed * 1.7f, p.Seed * 0.9f, p.Seed * 2.3f); var high = new float[n * n]; var plain = new float[n * n]; var rays = new float[n * n]; var skin = new byte[n * n * 4]; const float Night = -0.30f; // so far beyond the edge of night nothing stands high enough to see the sun
         Parallel.For(0, n * n, i => { var d = way[i]; if (d != default && d.Dot(sun) > Night - 0.25f) (high[i], plain[i], rays[i]) = Ground(d, craters, off, p.Mountains); });
         Parallel.For(0, n, y =>
         {
@@ -39,11 +39,11 @@ static class SpaceMoonSkin
         return skin; static byte Root(float v) => (byte)(MathF.Sqrt(Math.Clamp(v, 0, 1)) * 255);
     }
 
-    /// <summary>Few great ones, many small ones: twice as small, nearly four times as many. The great ones are old: their floors are full of lava.</summary>
-    static Crater[] Craters(int seed)
+    /// <summary>Few great ones, many small ones: twice as small, nearly four times as many. The great ones are old: their floors are full of lava. much: 1 as on a moon seen from near; more: wider and deeper, for one that is small in the picture.</summary>
+    static Crater[] Craters(int seed, float much)
     {
         var r = SpaceLook.Rng(seed * 57 + 3); float R() => (float)r(); Vector3 Any() { float y = R() * 2 - 1, a = R() * Mathf.Tau, s = MathF.Sqrt(1 - y * y); return new Vector3(s * MathF.Cos(a), y, s * MathF.Sin(a)); }
-        return Enumerable.Range(0, 520).Select(i => { float size = 0.34f / MathF.Pow(i + 1, 0.52f); return new Crater(Any(), size * (0.85f + 0.3f * R()), 0.55f + 0.45f * R(), i > 7 && R() > 0.90f ? 0.5f + 0.5f * R() : 0); }).ToArray();
+        return Enumerable.Range(0, 520).Select(i => { float size = 0.34f / MathF.Pow(i + 1, 0.52f); return new Crater(Any(), size * (0.85f + 0.3f * R()) * MathF.Sqrt(much), (0.55f + 0.45f * R()) * much, i > 7 && R() > 0.90f ? 0.5f + 0.5f * R() : 0); }).ToArray();
     }
 
     /// <summary>How high the ground is (in radii), how much of it is a dark plain, and how much bright dust lies on it.</summary>

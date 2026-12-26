@@ -1105,6 +1105,17 @@ internal sealed partial class Planner
     /// <summary>Where the nose points when it sets out on this way.</summary>
     private static int Along(Route route, Style style, in Motion from) => SpaceMath.Wrap((long)SpaceMath.Direction(route.X[0] - from.Xmm, route.Y[0] - from.Ymm) + (style.Astern ? SpaceMath.HalfTurn : 0));
 
+    private const int LongStandTicks = 200; // nor one on which it hardly moves for longer. rule: m7-space-battle §10.12
+
+    /// <summary>How long a ship of this class turns on this flight, in ticks: a quarter turn is <see cref="SpaceClass.QuarterTicks"/>.</summary>
+    internal static long TurnTicks(SpaceClass c, in Motion from, IEnumerable<Frame> flight)
+    {
+        long turned = 0;
+        int h = from.H;
+        foreach (var f in flight) { turned += Math.Abs(SpaceMath.Delta(h, f.M.H)); h = f.M.H; }
+        return turned * c.QuarterTicks / (90L * SpaceMath.Degree);
+    }
+
     /// <summary>Flies one way ahead and keeps it when it is the best so far. False when it was not worth flying at all.</summary>
     private bool Trial(Search s, Route route, Style style, int wait, PlanKind kind, Circle? round = null)
     {
@@ -1166,6 +1177,8 @@ internal sealed partial class Planner
         }
         int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c) / StandPart);
         if (!Better(s, cost, burns, slowest, way) || GoesInside(s, before?.F) || ForLittle(s, before?.F, style.Astern, true)) return true;
+        if (q.TurnsAtMost > 0 && s.Target != null && TurnTicks(c, q.From, (before?.F ?? Enumerable.Empty<Frame>()).Concat(_frames)) > q.TurnsAtMost) return true;
+        if (q.TurnsAtMost > 0 && s.Target != null && Stands(c) > LongStandTicks) return true;
         var frames = new Frame[lead + _frames.Count];
         var lights = new Burners[frames.Length];
         if (before is { } bf) { bf.F.CopyTo(frames, 0); bf.B.CopyTo(lights, 0); }
@@ -1370,6 +1383,7 @@ internal sealed partial class Planner
     /// <summary>A small ship in a fight: it flies fast. rule: m7-space-battle §10.7</summary>
     private bool Darts(PlanRequest q) => WayOf(q) > _p.WayPercent;
     private int WayOf(PlanRequest q) => q.WayPercent ?? _p.WayPercent;
+    private const int AfterDegrees = 45;       // so far it turns aside at speed after a target that runs away
     private const int ShortestPress = 40;      // blocked sooner than this it is no flight
     private static readonly int[] Asides = { 15, -15, 30, -30, 45, -45, 60, -60, 90, -90, 120, -120, 180 }; // degrees the way turns aside, the least that is free wins
 
@@ -1419,6 +1433,7 @@ internal sealed partial class Planner
         if (_p.WayPercent > 0)
         {
             bool darts = Darts(s.Q); // a small ship goes astern only when nothing else is free
+            if (first == SlowMode.Press && s.Q.Follows && Presser.Runs(s.Q.Class, m, target!.At(0)) > 0) foreach (int a in Asides) if (Math.Abs(a) <= AfterDegrees) ways.Add((a, SlowMode.Press, way)); // after one that runs away it turns aside at speed
             if (!darts) ways.Add((0, SlowMode.Astern, way));
             foreach (int a in Asides) ways.Add((a, SlowMode.Ahead, way));
             if (darts) ways.Add((0, SlowMode.Astern, way));
@@ -1430,10 +1445,10 @@ internal sealed partial class Planner
         foreach (var (aside, mode, share) in ways)
         {
             if (mode >= SlowMode.BackFirst && (s.Best != null && !atRock || s.OnlyClear)) yield break; // on the spot only when nothing else is free at all, or every other way soon ends at a rock
-            var (free, under, rock) = FlySlow(s, new Presser(s.Q.Class, _p, s.Q.EngineHits, share, lead + aside * SpaceMath.Degree, mode, s.Q.Burners), target, place, mode == SlowMode.BackFirst);
+            var (free, under, rock) = FlySlow(s, new Presser(s.Q.Class, _p, s.Q.EngineHits, share, lead + aside * SpaceMath.Degree, mode, s.Q.Burners, s.Q.Follows), target, place, mode == SlowMode.BackFirst);
             bool goesOn = aside == 0 && (mode == SlowMode.Astern ? along < -on : along > on);
             long score = under * (goesOn && !rock ? GoesOnWeight : TurnsWeight);
-            bool enough = mode == SlowMode.BackFirst ? under >= SpinLook && free >= NoseOnLook : mode == SlowMode.TurnFirst ? under >= SpinLook : free >= (mode == SlowMode.Run ? RunLook : first == SlowMode.Press && aside == 0 && !rock ? goesOn ? NoseOnLook : NoseLook : goesOn ? GoesOnLook : PressLook);
+            bool enough = mode == SlowMode.BackFirst ? under >= SpinLook && free >= NoseOnLook : mode == SlowMode.TurnFirst ? under >= SpinLook : free >= (mode == SlowMode.Run ? RunLook : first == SlowMode.Press && aside == 0 && !rock ? goesOn ? NoseOnLook : NoseLook : goesOn || mode == SlowMode.Press && aside != 0 ? GoesOnLook : PressLook);
             if (free >= ShortestPress && score > best && (enough || !s.OnlyClear) && !(target != null && ForLittle(s, null, false, false)))
             {
                 best = score; atRock = rock && free < RockLook; s.Hemmed = rock && under < RockLook;

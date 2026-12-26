@@ -9,14 +9,14 @@ namespace PraedraViewer.Battle.Space;
 /// <summary>The head of each fleet on the page before the battle: the window with its Admiral, and the list of those who could be it instead. rule: 79-the-admiral-has-a-face 1</summary>
 public partial class SpaceBefore
 {
-    const float HeadHigh = 80, FaceGap = 12, ListGap = 12, ListName = 24; const int ListAcross = 3; const string Nobody1 = "No Admiral"; // one of the Collective's leaders is called Nobody
+    const float HeadHigh = 80, FaceGap = 12, ListGap = 12, ListName = 24; const float ListTop = 124, ListHighest = 90, ListEnd = 12, SheetEdge = 16; const int ListAcross = 3, WideAcross = 5, MostNarrow = 12; const string Nobody1 = "No Admiral"; // one of the Collective's leaders is called Nobody
     Rules.SpaceLeaders _leaders; int _list = -1; // whose list is open
     /// <summary>Who leads the two fleets that are shown.</summary>
     public (string Hand, string Collective) Admirals => _now.Pair(_leaders); string AdmiralOf(int side) => side == 0 ? Admirals.Hand : Admirals.Collective;
 
     void Appoint(int side, string name)
     {
-        _list = -1; var pair = Admirals; _now = _now with { Admirals = side == 0 ? (name, pair.Collective) : (pair.Hand, name) }; if (_now.Fight == SpaceChoice.Own) _own = _now; Keep();
+        _list = -1; var pair = Admirals; pair = side == 0 ? (name, pair.Collective) : (pair.Hand, name); if (_now.Kept != 0) { Change(_now with { Admirals = pair }); return; } _now = _now with { Admirals = pair }; if (_now.Fight == SpaceChoice.Own) _own = _now; Keep();
     }
     /// <summary>One of each side by chance, for a surprise.</summary>
     (string, string) ByChance() { string One(int side) { var all = Who(side); return all[_dice.Next(all.Length)].Name; } return (One(0), One(1)); }
@@ -26,13 +26,19 @@ public partial class SpaceBefore
     void Head(float top, int side)
     {
         bool mine = side == _now.Side; float left = Size.X - Edge - RightWide, x = left + LeaderArt.W + FaceGap; string name = AdmiralOf(side), spot = $"admiral {side}"; var fleet = _now.Fleets[side]; bool over = Over(spot) || _list == side; var box = new Rect2(left, top, LeaderArt.W, LeaderArt.H); Portrait(name, box, over);
-        Put(side == 0 ? "The Hand" : "The Collective", x, top - 4, mine ? Ui.You : Ui.Enemy, 32); Put(name, x, top + 32, over ? White : Look.Text); Put(Worth(name, fleet), x, top + 52, Look.Muted); ToRight(N(fleet.Worth(_data)), Size.X - Edge, top + 52, Look.Text); Take(spot, new Rect2(left, top, x - left + Math.Max(180, Wide(name)), LeaderArt.H), () => { _list = _list == side ? -1 : side; QueueRedraw(); });
+        Put(side == 0 ? "The Hand" : "The Collective", x, top - 4, mine ? Ui.You : Ui.Enemy, 32); Put(name, x, top + 32, over ? White : Look.Text); Put(Worth(name, side), x, top + 52, Look.Muted); ToRight(N(fleet.Worth(_data)), Size.X - Edge, top + 52, Look.Text); Take(spot, new Rect2(left, top, x - left + Math.Max(180, Wide(name)), LeaderArt.H), () => { _list = _list == side ? -1 : side; QueueRedraw(); });
     }
-    /// <summary>"All guns hit 22% harder.", once the rules count it; until then the ship.</summary>
-    string Worth(string name, Rules.SpaceFleet fleet)
+    /// <summary>For the checks: what stands under the name.</summary>
+    public string WorthOf(int side) => Worth(AdmiralOf(side), side);
+    /// <summary>"All guns hit 22% harder.", when the rules count it, else the ship. And what it means to go without one against somebody who has one.</summary>
+    string Worth(string name, int side)
     {
-        if (name == "") return ""; int more = _data.Params.FightAdmirals ? _leaders[name].Leadership / _data.Params.AdmiralStep : 0; if (more > 0) return $"All guns hit {more}% harder."; return fleet.Ships.IsEmpty ? "" : $"Aboard the {Flag(fleet, _data)}.";
+        var fleet = _now.Fleets[side]; if (name == "") return !_data.Params.FightAdmirals || AdmiralOf(1 - side) == "" ? "" : side == _now.Side ? "This makes it harder." : "This makes it easier."; int more = Harder(name); if (more > 0) return $"All guns hit {more}% harder."; return fleet.Ships.IsEmpty ? "" : $"Aboard the {Flag(fleet, _data)}.";
     }
+    /// <summary>So many per cent harder do all guns of this Admiral's side hit. rule: m7-space-battle §28.5</summary>
+    int Harder(string name) => name != "" && _data.Params.FightAdmirals ? _leaders[name].Leadership / _data.Params.AdmiralStep : 0;
+    /// <summary>What a fleet is worth with its Admiral aboard, only for the words that weigh the two: twice as many ships shoot twice as much AND last twice as long, an Admiral does only the first, so it counts half.</summary>
+    int Strength(int side) => _now.Fleets[side].Worth(_data) * (200 + Harder(AdmiralOf(side))) / 200;
     /// <summary>The class of the flagship; of two equal ones the first, as in the rules. rule: m7-space-battle §28.1</summary>
     public static string Flag(Rules.SpaceFleet fleet, Rules.SpaceData data) => fleet.Ships.MaxBy(s => data[s.Class].Cost).Class;
     /// <summary>Whole points, so that all its dots are alike; a line under it while the pointer is there.</summary>
@@ -45,11 +51,14 @@ public partial class SpaceBefore
     /// <summary>Everybody who can lead this side, over the chart and under the name of the place; a click anywhere else closes it.</summary>
     void List(float top)
     {
-        if (_list < 0) return; int side = _list; _spots.RemoveAll(s => !s.Name.StartsWith("admiral ", StringComparison.Ordinal)); var all = Who(side).Select(l => l.Name).Append("").ToArray(); int rows = (all.Length + ListAcross - 1) / ListAcross; float wide = ListAcross * (LeaderArt.W + ListGap) - ListGap, step = LeaderArt.H + ListName + ListGap, high = rows * step - ListGap;
-        float x0 = Size.X - Edge - RightWide - 44 - wide, y0 = Math.Clamp(top, 124, Size.Y - high - 24); var sheet = new Rect2(x0 - 16, y0 - 16, wide + 32, high + 28); _spots.Insert(0, new Spot("admirals close", new Rect2(Vector2.Zero, Size), () => { _list = -1; QueueRedraw(); })); Cloud(sheet); string now = AdmiralOf(side);
+        if (_list < 0) return; int side = _list; string now = AdmiralOf(side); var all = Who(side).Select(l => l.Name).Append("").ToArray();
+        // as many across as the page is too low for (a large "Interface size"): it begins higher then, and last of all it lies over the fleets
+        float step = LeaderArt.H + ListName + ListGap; int fit = Math.Max(1, (int)((Size.Y - ListHighest - ListEnd + ListGap) / step)), across = Math.Max(all.Length > MostNarrow ? WideAcross : ListAcross, (all.Length + fit - 1) / fit), rows = (all.Length + across - 1) / across;
+        float wide = across * (LeaderArt.W + ListGap) - ListGap, high = rows * step - ListGap, most = Size.Y - high - ListEnd, least = Math.Min(ListTop, Math.Max(ListHighest, most)), x0 = Math.Max(2 * SheetEdge, Size.X - Edge - RightWide - (across > ListAcross ? 32 : 44) - wide), y0 = Math.Clamp(top, least, Math.Max(least, most));
+        var sheet = new Rect2(x0 - SheetEdge, y0 - SheetEdge, wide + 2 * SheetEdge, high + 28); _spots.RemoveAll(s => !s.Name.StartsWith("admiral ", StringComparison.Ordinal) || sheet.Intersects(s.Box)); _spots.Insert(0, new Spot("admirals close", new Rect2(Vector2.Zero, Size), () => { _list = -1; QueueRedraw(); })); Cloud(sheet);
         for (int i = 0; i < all.Length; i++)
         {
-            string name = all[i], spot = $"admiral {side} {(name == "" ? Nobody1 : name)}"; var box = new Rect2(x0 + i % ListAcross * (LeaderArt.W + ListGap), y0 + i / ListAcross * step, LeaderArt.W, LeaderArt.H); bool over = Over(spot), on = name == now; Portrait(name, box, over); if (name != "") Put(name, box.Position.X, box.End.Y + 4, on ? side == _now.Side ? Ui.You : Ui.Enemy : over ? White : Look.Text);
+            string name = all[i], spot = $"admiral {side} {(name == "" ? Nobody1 : name)}"; var box = new Rect2(x0 + i % across * (LeaderArt.W + ListGap), y0 + i / across * step, LeaderArt.W, LeaderArt.H); bool over = Over(spot), on = name == now; Portrait(name, box, over); if (name != "") Put(name, box.Position.X, box.End.Y + 4, on ? side == _now.Side ? Ui.You : Ui.Enemy : over ? White : Look.Text);
             if (name != "" && _data.Params.FightAdmirals) ToRight($"{_leaders[name].Leadership / _data.Params.AdmiralStep}%", box.End.X, box.End.Y + 4, Dim); Take(spot, new Rect2(box.Position, new Vector2(LeaderArt.W, LeaderArt.H + ListName)), () => Appoint(side, name));
         }
     }

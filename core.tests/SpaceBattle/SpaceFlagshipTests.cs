@@ -1,3 +1,5 @@
+using Praedra.Core.Characters;
+using Praedra.Core.Clock;
 using Praedra.Core.SpaceBattle;
 using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 
@@ -129,8 +131,19 @@ public class SpaceFlagshipTests
         Assert.Equal(says, SpaceLeaders.AtTheEnd(b));
     }
 
+    // m7-space-battle T292: nobody who can be a fleet's Admiral in the campaign is silent in its battles, the Commanders of old neither
+    [Fact]
+    public void WhoeverCanBeAdmiralSpeaks()
+    {
+        string data = Path.Combine(TestData.RepoRoot, "data");
+        var all = SpaceLeaders.Load(data);
+        var can = CharacterData.Load(Path.Combine(data, "classic"), Design).All.Where(c => c.CanAdmiral || c.CanCommander).ToList();
+        Assert.All(can, c => Assert.Equal(c.Side == Side.Hand ? 0 : 1, all[c.ShownName]?.Side));
+        Assert.Equal(can.Count, all.All.Length);
+    }
+
     // m7-space-battle T285: whoever has a line may be an Admiral in the campaign, has all eight of them, none longer than 60 letters, and nobody but who goes over names a ship; every fight on offer has a pair, one of each
-    // side. As long as FightAdmirals is off a fight is the very same with and without them; on, both bring the leadership of their record, and somebody else, or nobody, can take their place
+    // side. In the game both bring the leadership of their record, and somebody else, or nobody, can take their place; with FightAdmirals off a fight is the very same with and without them
     [Fact]
     public void EveryFightHasItsTwoAdmirals()
     {
@@ -141,18 +154,18 @@ public class SpaceFlagshipTests
         Assert.Null(all["Mae Abara"]);
         Assert.Equal(("", ""), all.Pair("no such fight"));
 
-        var on = SpaceSpecials.With(p => p with { FightAdmirals = true });
+        var off = SpaceSpecials.With(p => p with { FightAdmirals = false });
         foreach (var f in SpaceFight.All(Design))
         {
             var (hand, collective) = all.Pair(f.Id);
             Assert.Equal((0, 1), (all[hand]!.Side, all[collective]!.Side));
-            Assert.Equal(default, f.Scene(Design, Data).Admirals);
+            Assert.Equal(default, f.Scene(Design, off).Admirals);
             if (f.Fleets.IsEmpty) continue;
-            Assert.Equal(new Admirals(all[hand]!.Leadership, all[collective]!.Leadership), f.Scene(Design, on).Admirals);
+            Assert.Equal(new Admirals(all[hand]!.Leadership, all[collective]!.Leadership), f.Scene(Design, Data).Admirals);
             Assert.InRange(all[hand]!.Leadership, 1, 100); Assert.InRange(all[collective]!.Leadership, 1, 100);
         }
         var convoy = SpaceFight.Load(Design, "the-convoy");
-        Assert.Equal(new Admirals(all["Hostilia Saxa"]!.Leadership, -1), convoy.Scene(Design, on, 1, ("Hostilia Saxa", "")).Admirals);
-        Assert.Equal(SB.Create(convoy.Scene(Design, Data), Data, 1).StateHash(), SB.Create(convoy.Scene(Design, Data, null, ("Hostilia Saxa", "")), Data, 1).StateHash());
+        Assert.Equal(new Admirals(all["Hostilia Saxa"]!.Leadership, -1), convoy.Scene(Design, Data, 1, ("Hostilia Saxa", "")).Admirals);
+        Assert.Equal(SB.Create(convoy.Scene(Design, off), off, 1).StateHash(), SB.Create(convoy.Scene(Design, off, null, ("Hostilia Saxa", "")), off, 1).StateHash());
     }
 }

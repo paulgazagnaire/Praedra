@@ -12,9 +12,9 @@ shallows,rock,1,large,2890,-5820,847,,"43-rock-outlines.csv (screen lead 2026-12
 shallows,rock,1,large,2618,-5648,847,,"43-rock-outlines.csv (screen lead 2026-12-24: the drawn rock at the height of the ships), circles fitted within 75 m"
 shallows,rock,2,medium,2195,-1177,206,,"43-rock-outlines.csv (screen lead 2026-12-24: the drawn rock at the height of the ships), circles fitted within 50 m"
 shallows,rock,2,medium,2419,-1379,360,,"43-rock-outlines.csv (screen lead 2026-12-24: the drawn rock at the height of the ships), circles fitted within 50 m"
-shallows,rock,3,medium,260,2954,288,,"43-rock-outlines.csv (screen lead 2026-12-24: the drawn rock at the height of the ships), circles fitted within 50 m"
-shallows,rock,3,medium,699,2905,127,,"43-rock-outlines.csv (screen lead 2026-12-24: the drawn rock at the height of the ships), circles fitted within 50 m"
-shallows,rock,3,medium,535,2941,196,,"43-rock-outlines.csv (screen lead 2026-12-24: the drawn rock at the height of the ships), circles fitted within 50 m"
+shallows,rock,3,medium,-2440,254,288,,"43-rock-outlines.csv (screen lead 2026-12-24: the drawn rock at the height of the ships), circles fitted within 50 m"
+shallows,rock,3,medium,-2001,205,127,,"43-rock-outlines.csv (screen lead 2026-12-24: the drawn rock at the height of the ships), circles fitted within 50 m"
+shallows,rock,3,medium,-2165,241,196,,"43-rock-outlines.csv (screen lead 2026-12-24: the drawn rock at the height of the ships), circles fitted within 50 m"
 shallows,rock,4,small,-635,1514,142,,"43-rock-outlines.csv (screen lead 2026-12-24: the drawn rock at the height of the ships), circles fitted within 30 m"
 shallows,rock,5,small,2798,2345,124,,"43-rock-outlines.csv (screen lead 2026-12-24: the drawn rock at the height of the ships), circles fitted within 30 m"
 shallows,wide,5,,4972,4312,,,"m7-space-battle §20.2 (Admiral 2026-12-25, order 82): in the 22 km field this rock stands 1.24 km further north-east, else an Edict (1,532 m to every rock) goes round the whole field"
@@ -43,7 +43,7 @@ shallows,rock,20,medium,-5188,-5029,194,,"43-rock-outlines.csv (screen lead 2026
 shallows,look,0,"{""shape"":211,""at"":[-3870,2790,-405],""r"":1530,""stretch"":[1.2,0.8,0.95],""turn"":[0.3,0.7,0.1]}",,,,,43-rock-looks.json (screen lead 2026-12-24): how the screen draws this rock; the rules only pass it on
 shallows,look,1,"{""shape"":223,""at"":[2790,-5760,-450],""r"":1395,""stretch"":[1.15,0.8,1],""turn"":[0.5,1.9,0.2]}",,,,,43-rock-looks.json (screen lead 2026-12-24): how the screen draws this rock; the rules only pass it on
 shallows,look,2,"{""shape"":11,""at"":[2430,-1395,-113],""r"":518,""stretch"":[1.15,0.92,0.95],""turn"":[0.9,2.1,0.4]}",,,,,43-rock-looks.json (screen lead 2026-12-24): how the screen draws this rock; the rules only pass it on
-shallows,look,3,"{""shape"":23,""at"":[270,2970,-108],""r"":428,""stretch"":[1.25,0.85,0.9],""turn"":[0.8,0.2,0.4]}",,,,,43-rock-looks.json (screen lead 2026-12-24): how the screen draws this rock; the rules only pass it on
+shallows,look,3,"{""shape"":23,""at"":[-2430,270,-108],""r"":428,""stretch"":[1.25,0.85,0.9],""turn"":[0.8,0.2,0.4]}",,,,,43-rock-looks.json (screen lead 2026-12-24): how the screen draws this rock; the rules only pass it on
 shallows,look,4,"{""shape"":37,""at"":[-630,1530,-32],""r"":162,""stretch"":[1.2,0.85,1],""turn"":[0,0,0]}",,,,,43-rock-looks.json (screen lead 2026-12-24): how the screen draws this rock; the rules only pass it on
 shallows,look,5,"{""shape"":41,""at"":[2790,2340,-32],""r"":180,""stretch"":[1.2,0.85,1],""turn"":[0.9,1.7,0.5]}",,,,,43-rock-looks.json (screen lead 2026-12-24): how the screen draws this rock; the rules only pass it on
 shallows,look,6,"{""shape"":53,""at"":[3870,540,-32],""r"":153,""stretch"":[1.2,0.85,1],""turn"":[1.8,3.4,1]}",,,,,43-rock-looks.json (screen lead 2026-12-24): how the screen draws this rock; the rules only pass it on

@@ -24,8 +24,20 @@ public sealed class Charter : SpaceMap
     ImageTexture _world, _frost;
     public override void Sky(SpaceSky sky)
     {
-        var (far, seen) = SpaceSky.Plain(new Vector3(0.010f, 0.014f, 0.022f), new Vector3(0.017f, 0.014f, 0.011f), 41); sky.Far = far; sky.StarsSeen = seen; _world ??= CharterCity.World(2048, Reach, Heart); _frost ??= CharterCity.Frost(1024);
+        var (far, seen) = SpaceSky.Plain(new Vector3(0.010f, 0.014f, 0.022f), new Vector3(0.017f, 0.014f, 0.011f), 41); sky.Far = d => { var (light, dark, _) = Galaxy(d); return far(d) * (1 - dark) + light; }; sky.StarsSeen = d => { var (_, dark, body) = Galaxy(d); return (0.13f * seen(d) + 0.87f * body) * (1 - 0.95f * dark); }; sky.Stars = new StarsLook { Band = 0 }; _world ??= CharterCity.World(2048, Reach, Heart); _frost ??= CharterCity.Frost(1024);
     }
+
+    static readonly Vector3 Pole = new Vector3(-0.06f, 1, 0.09f).Normalized(), Bulge = new Vector3(-0.42f, -0.66f, -0.62f).Normalized(); // the way round which the galaxy lies, and the way to its middle: from the player's side to the upper left, over the edge of the world
+    /// <summary>The galaxy from within, as one sees it from its capital: a band of light round three quarters of the sky, thick and warm towards its middle, thin and cold away from it, torn by dark dust. Its light, how much dust, how much of a band there is.</summary>
+    static (Vector3 Light, float Dust, float Body) Galaxy(Vector3 d)
+    {
+        float bent = SpaceNoise.Cloud(d * 1.7f + Vector3.One * 61, 4) - 0.5f, off = d.Dot(Pole) - Bulge.Dot(Pole) + 0.10f * bent, near = MathF.Exp(-(1 - d.Dot(Bulge)) * 9f), wide = 0.045f + 0.060f * near, body = MathF.Exp(-off * off / (wide * wide)); if (body < 0.003f) return default;
+        var w = new Vector3(SpaceNoise.Cloud(d * 5 + Vector3.One * 7, 3), SpaceNoise.Cloud(d * 5 + Vector3.One * 19, 3), SpaceNoise.Cloud(d * 5 + Vector3.One * 37, 3)) - Vector3.One * 0.5f; var q = d * 14 + Pole * d.Dot(Pole) * 20 + w * 2.6f; // drawn out along the band
+        float shred = SpaceNoise.Ridge(q + Vector3.One * 83, 6), cloud = SpaceNoise.Cloud(q * 1.7f + Vector3.One * 17, 6), lane = MathF.Exp(-MathF.Pow((off + 0.030f * w.X) / (0.013f + 0.012f * near), 2)); // the dust lies in the middle of the band, in long shreds
+        float dust = Math.Clamp(lane * SpaceNoise.Step(0.36f, 0.52f, cloud) + 0.8f * body * SpaceNoise.Step(0.55f, 0.85f, shred), 0, 1), light = body * body * (0.45f + 1.5f * near) * (0.30f + 1.3f * SpaceNoise.Step(0.30f, 0.80f, cloud)) * (0.62f + 1.9f * MathF.Pow(SpaceLook.Hash((int)(d.X * 2600), (int)(d.Y * 2600), (int)(d.Z * 2600)), 6)); // the last: stars too small to be seen one by one
+        return (Cold.Lerp(Warm, Math.Clamp(1.3f * near * body, 0, 1)) * (0.085f * light * (1 + 0.45f * near) * (1 - 0.96f * dust) * (1 - 0.35f * SpaceNoise.Step(-0.68f, -0.57f, d.Y))), dust * MathF.Sqrt(body), body);
+    }
+    static readonly Vector3 Cold = Ink.Of("#7f9ad6"), Warm = Ink.Of("#f3dbc0");
 
     static readonly BuiltLook Steel = new() { Mix = 0.9f, RustB = new(0.12f, 0.085f, 0.055f), Dust = new(0.30f, 0.28f, 0.24f), Dusty = 0.12f, Fill = 0.12f, Sun = 5.0f }; static readonly Func<ShaderMaterial> Skin = Steel.Material;
     static readonly Lazy<SpaceForm[]> Shapes = new(() => SpaceBuilt.Forms(() => SpaceBuilt.Form(3, k => CharterParts.Tabularium(k)), () => SpaceBuilt.Form(5, k => CharterParts.Station(k, 1)), () => SpaceBuilt.Form(8, CharterParts.Platform), () => SpaceBuilt.Form(11, CharterParts.RingPiece), () => SpaceBuilt.Form(12, CharterParts.RingPiece), () => SpaceBuilt.Form(13, CharterParts.RingPiece), () => SpaceBuilt.Form(21, CharterParts.Mast), () => SpaceBuilt.Form(31, k => CharterParts.Freighter(k, 1)), () => SpaceBuilt.Form(32, k => CharterParts.Freighter(k, 2)), () => SpaceBuilt.Form(41, CharterParts.RingHead), () => SpaceBuilt.Form(51, CharterParts.Dock), () => SpaceBuilt.Form(52, CharterParts.GunYard)));
@@ -51,7 +63,7 @@ public sealed class Charter : SpaceMap
 
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var day = SpaceWorld.Way(Sun.From, -28); var city = SpaceWorld.Under(root, seen, "Maps/charter_world", World, Radius, day); city.Put("world_map", _world); city.Put("frost_map", _frost); city.Put("reach", Reach);
+        var day = SpaceWorld.Way(Sun.From, -28); var city = SpaceWorld.Under(root, seen, "Maps/charter_world", World, Radius, day); city.Put("world_map", _world); city.Put("frost_map", _frost); city.Put("reach", Reach); city.Put("field_half", seen.Radius / 1000);
         SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.3f); float P = seen.Wide ? WidePlaces : 1; var world = seen.Sky * World; var hoop = (seen.Sky * Hoop.Up, seen.Sky * Hoop.Along, Across: seen.Sky * Hoop.Across);
         city.Put("ring_axis", hoop.Across); city.Put("ring_high", RingHigh / 1000); city.Put("ring_half", 1.5f * RingThin);
         // world and ring hang for whoever plays, the stations stand where the rules have them: each lets its rope down to the world under it (SpaceSeen.Sky)

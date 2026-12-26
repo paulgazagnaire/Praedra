@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 namespace Praedra.Core.SpaceBattle;
 
 /// <summary>What became of a ship. GotAway: its side had lost, and it was still there. rule: m7-space-battle §15.4, §19.5</summary>
-public enum ShipFate { OnField, Destroyed, Left, GotAway }
+public enum ShipFate { OnField, Destroyed, Left, GotAway, Waiting }
 
 // Leaving the field: only by order, from the edge, 15 s after the ship has come there. rule: m7-space-battle §19.1 to §19.5
 public sealed partial class SpaceBattle
@@ -132,8 +132,9 @@ public sealed partial class SpaceBattle
             if (leaves != s.Leaving) { s.Leaving = leaves; Tell(new ShipLeaving(Tick, s.Id, leaves), Seers(s)); }
             HoldCount(s);
             if (!leaves) continue;
-            if (s.JumpAt < 0 && AtItsEnd(s)) { if (CountsDown(s)) { s.JumpAt = Tick + Data.Params.JumpTicks; Tell(new ShipJumps(Tick, s.Id, s.JumpAt), Seers(s)); } }
+            if (s.JumpAt < 0 && s.JumpHeld != JumpHold.Field && AtItsEnd(s)) { if (CountsDown(s)) { s.JumpAt = Tick + Data.Params.JumpTicks; Tell(new ShipJumps(Tick, s.Id, s.JumpAt), Seers(s)); } }
             else if (s.JumpAt >= 0 && Tick >= s.JumpAt) Leave(s);
+            else if (s.JumpHeld == JumpHold.Field || s.JumpAt < 0 && s.Plan != null && s.Leg == s.Order!.Points.Length - 1 && Holder(s) == JumpHold.Field) RunsOn(s); // rule: m7-space-battle §21.7
             // a friend lay where it was going, and its way ended short of the edge: to the place that costs least now. rule: m7-space-battle §19.1
             else if (s.JumpAt < 0 && s.JumpHeld == JumpHold.None && Tick % ThinkTicks == 0 && s.Plan == null && s.Search == null && s.RetryAt < 0 && !s.Caught) { Begins(s, ToEdge(SpaceOrder.Retreat(s.Id), null)); MakePlan(s, PlanReason.Blocked); }
         }
@@ -141,7 +142,7 @@ public sealed partial class SpaceBattle
 
     private void Leave(SpaceShip s)
     {
-        s.Tally.GoneAt = Tick;
+        s.Tally.GoneAt = Tick; WithItsHangar(s);
         Tell(new ShipLeft(Tick, s.Id), Seers(s));
         for (int side = 0; side < 2; side++) if (Seen(side, s)) _marks[side][s.Id] = default; // who did not see it leave keeps the mark
         foreach (var x in _ships)
@@ -156,5 +157,6 @@ public sealed partial class SpaceBattle
         DropOrder(s);
         s.GoneFor = s.SeenBy;
         s.Left = s.Gone = true; s.Leaving = false; s.SeenBy = 0; s.Thrust = Thrust.None; s.M.VX = s.M.VY = 0; s.M.W = 0;
+        MakesRoom(s);
     }
 }

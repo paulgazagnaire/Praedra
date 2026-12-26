@@ -38,6 +38,8 @@ public sealed record SpaceChoice
 {
     /// <summary>The battle he put together himself; any other name is a fight of space-fights.csv as it stands there.</summary>
     public const string Own = "own";
+    /// <summary>The number of the kept battle this is, as it was kept; 0: none. And its start, so that the ships stand where they stood; null: another one each time. rule: 69-the-big-night board, order 138</summary>
+    public int Kept { get; init; } public ulong? Start { get; init; }
     public string Fight { get; init; } = Own; public string Place { get; init; } = SpaceMap.First;
     /// <summary>The system one fights at: its planet hangs behind the field. "": the place's own world.</summary>
     public string Over { get; init; } = "";
@@ -69,6 +71,8 @@ public sealed record SpaceChoice
         : Rules.SpaceScene.Of(Ground(design), Led(design, data, Side), Led(design, data, 1 - Side), Attacker, start, data);
     /// <summary>A fleet with its Admiral aboard. rule: m7-space-battle §28.5</summary>
     Rules.SpaceFleet Led(string design, Rules.SpaceData data, int side) { if (!data.Params.FightAdmirals) return Fleets[side]; var all = Rules.SpaceLeaders.Load(System.IO.Path.GetDirectoryName(design)); var (hand, collective) = Pair(all); return all.Lead(Fleets[side], side == 0 ? hand : collective, data.Params); }
+    /// <summary>The place as this battle finds it: the wide field with an Edict, and the starts as far apart as both fleets ask for. rule: m7-space-battle §20.2, §20.3</summary>
+    public Rules.SpaceGround On(Rules.SpaceGround place, Rules.SpaceData data) => place.For(Mine, Theirs, Attacker, data);
     /// <summary>Who has nothing that could hurt an enemy as they stand there, whatever it is worth: alone it has lost within seconds, without a shot. rule: m7-space-battle §15.3</summary>
     public (bool Mine, bool Theirs) Helpless(string design, Rules.SpaceData data) { if (Fight != Own || !Ready) return default; var b = Rules.SpaceBattle.Create(Scene(design, data, 0), data, 1); return (b.IsHelpless(Side), b.IsHelpless(1 - Side)); }
     public Rules.ISpaceCommander Enemy(Rules.SpaceScene scene, ulong seed) => Rules.SpaceFight.Enemy(scene, 1 - Side, Grade, seed);
@@ -119,7 +123,7 @@ public sealed record SpaceChoice
                     string line = S(side == 0 ? "hand" : "collective", ""); if (line == "") return new Rules.SpaceFleet([]); var f = Rules.SpaceFleet.Parse(line);
                     if (f.Ships.Length > Rules.SpaceFleet.MostShips || f.Ships.Any(s => !data.Names.Contains(s.Class) || data[s.Class].Side != side || s.Squadrons.Length > data[s.Class].Hangar || s.Squadrons.Any(q => !Craft[side].Contains(q)))) throw new DataLoadException("not a fleet"); return f;
                 }
-                var read = new SpaceChoice { Fight = S("fight", Own), Place = S("place", SpaceMap.First), Over = S("over", "") is { } over && PlanetLook.Of(over) != null ? over : "", Side = S("side", "hand") == "hand" ? 0 : 1, Comes = Enum.Parse<Role>(S("comes", nameof(Role.Defend))), Grade = Enum.Parse<Rules.AdmiralGrade>(S("enemy", nameof(Rules.AdmiralGrade.Normal))), Fleets = [Fleet(0), Fleet(1)], Admirals = c.HasSectionKey(part, "hand-admiral") ? (S("hand-admiral", ""), S("collective-admiral", "")) : null };
+                var read = new SpaceChoice { Kept = S("kept", "0").ToInt(), Fight = S("fight", Own), Place = S("place", SpaceMap.First), Over = S("over", "") is { } over && PlanetLook.Of(over) != null ? over : "", Side = S("side", "hand") == "hand" ? 0 : 1, Comes = Enum.Parse<Role>(S("comes", nameof(Role.Defend))), Grade = Enum.Parse<Rules.AdmiralGrade>(S("enemy", nameof(Rules.AdmiralGrade.Normal))), Fleets = [Fleet(0), Fleet(1)], Admirals = c.HasSectionKey(part, "hand-admiral") ? (S("hand-admiral", ""), S("collective-admiral", "")) : null };
                 return places.Contains(read.Place) && (read.Fight == Own || fights.Contains(read.Fight)) ? read : first;
             }
             catch (Exception e) when (e is DataLoadException or ArgumentException or FormatException or OverflowException) { return first; }
@@ -128,7 +132,7 @@ public sealed record SpaceChoice
     }
     public static void Write(SpaceChoice shown, SpaceChoice own, IEnumerable<string> places)
     {
-        var c = new ConfigFile(); foreach (var (part, q) in new[] { ("shown", shown), ("own", own) }) { c.SetValue(part, "fight", q.Fight); c.SetValue(part, "place", q.Place); c.SetValue(part, "over", q.Over); c.SetValue(part, "side", q.Side == 0 ? "hand" : "collective"); c.SetValue(part, "comes", q.Comes.ToString()); c.SetValue(part, "enemy", q.Grade.ToString()); c.SetValue(part, "hand", q.Fleets[0].Line); c.SetValue(part, "collective", q.Fleets[1].Line); if (q.Admirals is var (h, k)) { c.SetValue(part, "hand-admiral", h); c.SetValue(part, "collective-admiral", k); } }
+        var c = new ConfigFile(); foreach (var (part, q) in new[] { ("shown", shown), ("own", own) }) { c.SetValue(part, "fight", q.Fight); if (q.Kept > 0) c.SetValue(part, "kept", q.Kept.ToString()); c.SetValue(part, "place", q.Place); c.SetValue(part, "over", q.Over); c.SetValue(part, "side", q.Side == 0 ? "hand" : "collective"); c.SetValue(part, "comes", q.Comes.ToString()); c.SetValue(part, "enemy", q.Grade.ToString()); c.SetValue(part, "hand", q.Fleets[0].Line); c.SetValue(part, "collective", q.Fleets[1].Line); if (q.Admirals is var (h, k)) { c.SetValue(part, "hand-admiral", h); c.SetValue(part, "collective-admiral", k); } }
         c.SetValue("places", "last", string.Join(",", places.Take(Remembered))); if (c.Save(File) is var err and not Error.Ok) GD.PushWarning($"The battle page could not be kept: {err}");
     }
     /// <summary>What a player finds who has never been here: the first place, a Mandate with an escort against a fair fleet.</summary>

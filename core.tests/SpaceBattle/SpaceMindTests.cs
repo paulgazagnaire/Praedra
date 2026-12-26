@@ -180,6 +180,36 @@ public class SpaceMindTests(ITestOutputHelper output)
         Assert.True(all <= 1650, $"{all} degrees");
     }
 
+    // m7-space-battle T473: an Edict among friends and enemies over a dead world, eight against eight, rocks between them, nobody is hurt, every ship is sent at one enemy after another. A ship that fights with
+    // its bow and has fired in the last half a minute never sets out on a way to its target that keeps it turning for longer than a minute, or two when it has lain still: it does not show its back while the others fight
+    [Fact]
+    public void InAFightNoShipTurnsItsBack()
+    {
+        string design = Path.Combine(TestData.RepoRoot, "data", "design");
+        var says = new System.Collections.Concurrent.ConcurrentBag<string>();
+        int plans = 0;
+        Parallel.For(2, 6, k =>
+        {
+            var b = SB.Create(SpaceFight.Load(design, "what-the-hand-left").Scene(design, Quiet, (ulong)k), Quiet, (ulong)k, false, true);
+            var shot = Enumerable.Repeat(-10_000, b.Ships.Count).ToArray(); var moved = new int[b.Ships.Count];
+            while (b.Tick < 3000 && b.Result == null)
+            {
+                if (b.Tick % 300 == 1) foreach (var s in b.Ships) { var foes = b.Ships.Where(f => f.Side != s.Side).ToList(); b.Submit(SpaceOrder.Attack(s.Id, foes[(b.Tick / 300 + k) % foes.Count].Id)); }
+                b.Step();
+                foreach (var s in b.Ships) if (s.M.Speed * 20 >= s.Class.TopSpeed) moved[s.Id] = b.Tick;
+                foreach (var e in b.DrainEvents())
+                {
+                    if (e is TurnFired f && f.Ship < shot.Length) shot[f.Ship] = b.Tick;
+                    if (e is not PlanMade p || p.Plan.Frames.Length == 0 || b.Ships[p.Ship] is not { Class: { SideOn: false, Small: false } c, CurrentOrder.Kind: SpaceOrderKind.Attack } || p.Plan.Start - shot[p.Ship] > 250) continue;
+                    Interlocked.Increment(ref plans);
+                    if (Planner.TurnTicks(c, p.Plan.Frames[0].M, p.Plan.Frames) is var turns && turns > (p.Plan.Start - moved[p.Ship] < 80 ? 600 : 1200)) says.Add($"battle {k}, {b.Tick / 10} s: {c.Name} turns for {turns / 10} s on a way of {p.Plan.Frames.Length / 10} s");
+                }
+            }
+        });
+        output.WriteLine($"{plans} plans, {says.Count} with a long turn: {string.Join("; ", says.Take(8))}");
+        Assert.True(plans > 200 && says.IsEmpty, string.Join("; ", says.Take(8)));
+    }
+
     /// <summary>Counts the turn-abouts of a ship for so many ticks: a new flight within 5 s of the last one that ends with the nose more than 100 degrees elsewhere, or goes the other end first.</summary>
     private static int Abouts(SB b, int ship, int ticks, Action each, out List<int> shots)
     {
