@@ -43,7 +43,7 @@ public static class IceForms
         {
             var a = At(p); float deep = Soft(0.02f, 0.16f, a.Up + 0.24f * a.Crack - p.Y), swept = Soft(0.0f - 0.22f * Math.Max(0, -snow), 0.20f, Waves(new Vector3(p.X * 0.9f, 0, p.Z * 2.1f) + off, 4, s + 15) - 0.6f * a.Snow) * Soft(0.75f, 0.95f, n.Y);
             return (swept, Math.Max(a.Crack * deep, deep * 0.45f * Soft(0.4f, 0.0f, MathF.Abs(n.Y))));
-        });
+        }, p => p.Y > foot + 0.10f * Wave(p * 2 + off, s + 12) + 0.02f); // nobody ever sees it from below
     }
 
     /// <summary>A berg: a block that broke along flat faces, melted into hollows on one side. About 1 in radius.</summary>

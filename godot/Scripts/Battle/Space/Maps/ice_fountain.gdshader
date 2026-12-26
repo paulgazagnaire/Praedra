@@ -23,6 +23,6 @@ void fragment() {
 		float edge = exp(-y * y * 5.0) * smoothstep(1.0, 0.70, abs(x)), lump = smoothstep(0.30, 0.66, 0.50 * m.x + 0.30 * slow.y + 0.20 * f.x);
 		all += edge * mix(0.12 + 1.1 * lump, 1.6, young) * (0.25 + 1.2 * f.x * f.x + 0.9 * g.x * g.x) * (1.0 + 0.8 * v_sun * y);
 	}
-	all *= smoothstep(0.0, 0.05, t) * smoothstep(1.0, 0.55, t) * mix(1.0, 0.50, smoothstep(0.10, 0.60, t)); all = 1.0 - exp(-max(all, 0.0) * strong);
-	ALBEDO = sun_colour * mix(dim, ink * (1.0 + 0.9 * young), all) * all; ALPHA = 1.0;
+	all *= (1.0 + 1.6 * exp(-t * 16.0)) * smoothstep(0.0, 0.010, t) * smoothstep(1.0, 0.55, t) * mix(1.0, 0.50, smoothstep(0.10, 0.60, t)); all = 1.0 - exp(-max(all, 0.0) * strong);
+	ALBEDO = sun_colour * mix(dim, ink * (1.0 + 1.5 * young), all) * all; ALPHA = 1.0;
 }

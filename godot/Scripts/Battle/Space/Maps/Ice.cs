@@ -84,7 +84,7 @@ public sealed class Ice : SpaceMap
     }
 
     /// <summary>What the floes broke out of.</summary>
-    static readonly Lazy<SpaceForm> World = new(() => IceWorld.Form(7, 56));
+    static readonly Lazy<SpaceForm> World = new(() => IceWorld.Form(7, 68));
     public override void More(Node3D root, SpaceSeen seen)
     {
         IceWorld.Lie(root, seen, World.Value);

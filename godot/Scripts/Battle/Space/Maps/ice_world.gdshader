@@ -5,21 +5,23 @@ render_mode unshaded, shadows_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_gas_colour.gdshaderinc"
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap; // SpaceGrain: slopes, depth, tone
-uniform vec3 ice_dark = vec3(0.024, 0.040, 0.054);
-uniform vec3 ice_pale = vec3(0.092, 0.132, 0.158);
+uniform vec3 ice_dark = vec3(0.020, 0.040, 0.058);
+uniform vec3 ice_pale = vec3(0.078, 0.130, 0.168);
 uniform vec3 crack = vec3(0.010, 0.020, 0.028);
 uniform vec3 wall_dark = vec3(0.030, 0.085, 0.105);
 uniform vec3 wall_pale = vec3(0.190, 0.300, 0.330);
 uniform vec3 water = vec3(0.0015, 0.0045, 0.0065);
 uniform vec3 fill = vec3(0.10, 0.17, 0.23);
+uniform vec3 edge = vec3(0.050, 0.105, 0.150);
 uniform float strength = 4.2;
 uniform vec3 day = vec3(0.0, 1.0, 0.0);
 uniform float dot_size = 2.0;
 
 varying vec3 v_own;  // in its own measure
+varying vec3 v_out;  // straight up from its middle
 varying float v_lit; // how much sun it gets past itself
 
-void vertex() { v_own = VERTEX; v_lit = UV.x; }
+void vertex() { v_own = VERTEX; v_out = mat3(MODEL_MATRIX) * VERTEX; v_lit = UV.x; }
 
 void side(vec2 p, float w, vec3 a, vec3 b, inout vec3 slope, inout vec2 deep, inout vec2 lines) {
 	vec4 g = texture(grain, p), m = texture(gas_map, p * 0.55), f = texture(gas_map, p * 1.7 + m.xy * 0.07); vec2 s = (g.rg - 0.502) * 2.0 * w; slope += a * s.x + b * s.y; deep += vec2(g.a, m.x) * w; lines += vec2(m.z, f.w) * w;
@@ -35,6 +37,8 @@ void fragment() {
 	c = mix(mix(wall, water, wet), c, shell);
 	vec3 seen = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz); float turned = 1.0 - max(dot(wn, seen), 0.0);
 	vec3 light = c * (sun_colour * strength * sun + fill * COLOR.r * COLOR.r * (0.6 + 0.4 * wn.y) * (1.0 - 0.9 * wet)); light += sun_colour * v_lit * smoothstep(-0.05, 0.4, to_sun) * (ice_pale * 0.7 * COLOR.g * (1.0 - wet) + vec3(0.050, 0.076, 0.092) * turned * turned);
+	vec3 plain = normalize(v_out); float rim = 1.0 - max(dot(plain, seen), 0.0), night = smoothstep(0.25, -0.15, dot(plain, day));
+	light += edge * shell * (pow(rim, 12.0) + 0.10 * pow(rim, 3.0)) * mix(0.35, 1.0, night); // a thin cold line all round it: also its night is round
 	light += wall_dark * 0.06 * (1.0 - shell) * (1.0 - wet); // the wall is ice: a little light comes through it
 	ALBEDO = light;
 }
