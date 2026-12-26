@@ -26,13 +26,19 @@ public partial class SpaceBefore
     void Head(float top, int side)
     {
         bool mine = side == _now.Side; float left = Size.X - Edge - RightWide, x = left + LeaderArt.W + FaceGap; string name = AdmiralOf(side), spot = $"admiral {side}"; var fleet = _now.Fleets[side]; bool over = Over(spot) || _list == side; var box = new Rect2(left, top, LeaderArt.W, LeaderArt.H); Portrait(name, box, over);
-        Put(side == 0 ? "The Hand" : "The Collective", x, top - 4, mine ? Ui.You : Ui.Enemy, 32); Put(name, x, top + 32, over ? White : Look.Text); Put(Worth(name, fleet), x, top + 52, Look.Muted); ToRight(N(fleet.Worth(_data)), Size.X - Edge, top + 52, Look.Text); Take(spot, new Rect2(left, top, x - left + Math.Max(180, Wide(name)), LeaderArt.H), () => { _list = _list == side ? -1 : side; QueueRedraw(); });
+        Put(side == 0 ? "The Hand" : "The Collective", x, top - 4, mine ? Ui.You : Ui.Enemy, 32); Put(name, x, top + 32, over ? White : Look.Text); Put(Worth(name, side), x, top + 52, Look.Muted); ToRight(N(fleet.Worth(_data)), Size.X - Edge, top + 52, Look.Text); Take(spot, new Rect2(left, top, x - left + Math.Max(180, Wide(name)), LeaderArt.H), () => { _list = _list == side ? -1 : side; QueueRedraw(); });
     }
-    /// <summary>"All guns hit 22% harder.", once the rules count it; until then the ship.</summary>
-    string Worth(string name, Rules.SpaceFleet fleet)
+    /// <summary>For the checks: what stands under the name.</summary>
+    public string WorthOf(int side) => Worth(AdmiralOf(side), side);
+    /// <summary>"All guns hit 22% harder.", when the rules count it, else the ship. And what it means to go without one against somebody who has one.</summary>
+    string Worth(string name, int side)
     {
-        if (name == "") return ""; int more = _data.Params.FightAdmirals ? _leaders[name].Leadership / _data.Params.AdmiralStep : 0; if (more > 0) return $"All guns hit {more}% harder."; return fleet.Ships.IsEmpty ? "" : $"Aboard the {Flag(fleet, _data)}.";
+        var fleet = _now.Fleets[side]; if (name == "") return !_data.Params.FightAdmirals || AdmiralOf(1 - side) == "" ? "" : side == _now.Side ? "This makes it harder." : "This makes it easier."; int more = Harder(name); if (more > 0) return $"All guns hit {more}% harder."; return fleet.Ships.IsEmpty ? "" : $"Aboard the {Flag(fleet, _data)}.";
     }
+    /// <summary>So many per cent harder do all guns of this Admiral's side hit. rule: m7-space-battle §28.5</summary>
+    int Harder(string name) => name != "" && _data.Params.FightAdmirals ? _leaders[name].Leadership / _data.Params.AdmiralStep : 0;
+    /// <summary>What a fleet is worth with its Admiral aboard, only for the words that weigh the two: twice as many ships shoot twice as much AND last twice as long, an Admiral does only the first, so it counts half.</summary>
+    int Strength(int side) => _now.Fleets[side].Worth(_data) * (200 + Harder(AdmiralOf(side))) / 200;
     /// <summary>The class of the flagship; of two equal ones the first, as in the rules. rule: m7-space-battle §28.1</summary>
     public static string Flag(Rules.SpaceFleet fleet, Rules.SpaceData data) => fleet.Ships.MaxBy(s => data[s.Class].Cost).Class;
     /// <summary>Whole points, so that all its dots are alike; a line under it while the pointer is there.</summary>
