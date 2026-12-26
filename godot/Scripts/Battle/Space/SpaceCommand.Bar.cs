@@ -61,7 +61,7 @@ public partial class SpaceCommand
     {
         "Quiet" => $"Quiet off. {(_chosen.Count == 1 ? "It fires" : "They fire")} at all in reach again.",
         "Hold beam" => held >= 0 ? $"Hold off. The beam lets the {_log.Ships[held].Class} go, the ship fights on." : "Hold off. The beam takes nobody.",
-        "Strike" => "Strike off. The squadrons go on as before.", "Turn" or "Back up" => $"{name}: no. {(_chosen.Count == 1 ? "It goes" : "They go")} on as before.", _ => null
+        "Strike" => _struckAt == _real ? _struckSays : "Strike off. The squadrons go on as before.", "Turn" or "Back up" => $"{name}: no. {(_chosen.Count == 1 ? "It goes" : "They go")} on as before.", _ => null
     };
     /// <summary>A button is pressed, with the mouse or by its key.</summary>
     void Do(string name)
