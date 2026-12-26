@@ -1,7 +1,7 @@
 // Charter's dust: gold and light brown streams between the ships and the city, in three layers at three heights, so that they slide over one another when the view moves: low over the roofs (charter_world), over the ring (charter_dust), right under the ships
 // (charter_dust). Something BETWEEN, never a cover (Paul, 2026-12-26: "I still want the planet to be visible"). Painted by CharterDust.Streams, sun and all. Needs: grain, drift. Kilometres in here.
 const vec2 WIND = vec2(0.945, -0.327), ACROSS = vec2(0.327, 0.945); // x east, y south: they are all drawn out along one wind
-const vec3 GOLD = vec3(0.640, 0.440, 0.245), BROWN = vec3(0.200, 0.130, 0.080), SHADE = vec3(0.022, 0.015, 0.011); // the sun's side, the middle, the side away from the sun. Dusty, never orange: that is the enemy
+const vec3 GOLD = vec3(0.490, 0.337, 0.188), BROWN = vec3(0.200, 0.130, 0.080), SHADE = vec3(0.022, 0.015, 0.011); // the sun's side, the middle, the side away from the sun. Dusty, never orange: that is the enemy
 const float DUST_REACH = 90.0;   // CharterDust.Reach
 uniform sampler2D streams : repeat_disable, filter_linear_mipmap;
 uniform float much = 1.0;        // how thick they are

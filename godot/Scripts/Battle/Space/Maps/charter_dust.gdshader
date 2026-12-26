@@ -10,7 +10,7 @@ void fragment() {
 	vec3 eye = CAMERA_POSITION_WORLD / UNIT / KM, d = normalize(v_dir), to = middle - eye; float along = dot(to, d), near2 = dot(to, to) - along * along, shell = ring_high + OVER_RING; vec4 c = vec4(0.0);
 	if (near2 < shell * shell) {
 		vec2 q = in_wind(on_map((eye + d * (along - sqrt(shell * shell - near2)) - middle) / shell)); float edge = 1.0 - smoothstep(radius * radius, shell * shell, near2); // over the edge of the world it thins out: nothing hangs alone among the stars
-		c = dust(texture(streams, q / DUST_REACH * 0.5 + 0.5).ba, 1.0 * edge, 0.80, texture(grain, q * 0.100).g);
+		c = dust(texture(streams, q / DUST_REACH * 0.5 + 0.5).ba, 1.0 * edge, 0.74, texture(grain, q * 0.100).g);
 	}
 	if (d.y < -0.05) {
 		vec3 p = eye - d * ((UNDER_SHIPS + eye.y) / d.y); float far = length(p.xz); vec2 q = in_wind(vec2(dot(p, map_x), dot(p, map_y)));
