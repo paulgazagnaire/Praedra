@@ -366,9 +366,10 @@ public partial class SpaceScene
             float k1 = Soft(2.4f, 1.6f, close), k2 = Soft(4.8f, 3.2f, close), k3 = Soft(9.6f, 6.4f, close), stays = nth % 2 != 0 ? k1 : nth % 4 != 0 ? k2 : nth % 8 != 0 ? k3 : 1; if (stays < 0.01f) continue; gap /= 0.5f * k1 + 0.25f * k2 + 0.125f * k3 + 0.125f; // where they lie close, every second one goes, softly
             var d = p[Math.Min(n + 2, many - 1)] - p[Math.Max(n - 2, 0)]; Fx.Smoke(p[n], (d.Length() > 1 ? d.Normalized() : Vector3.Right) * Math.Max(r, 1.2f * gap), r, tint * Dark(when[n]), stays * (1 - MathF.Pow(1 - 0.93f * Math.Min(1, thick[n]), Math.Min(1, gap / r))), H(i, nth), 0.20f / (len * 0.12f * far));
         }
-        for (int n = (int)MathF.Floor(now / 0.4f); n * 0.4f > Math.Max(t - 14, _war.Worse[i]); n--) // sparks in it
+        float big = 0.30f + 1.6f * off;
+        for (int n = (int)MathF.Floor(now / 0.4f); n * 0.4f > Math.Max(t - 14, _war.Worse[i]); n--) // sparks in it, fine ones from near, or they look like scraps of paper
         {
-            float then = n * 0.4f, old = t - then, burns = 4 + 10 * H(n, i + 3); if (old > burns) continue; var d = (HV(n * 13 + i, 5) * 1.4f + Vector3.Up * 0.3f) * (6 + 14 * H(n, i + 6)); var q = At(then) + d * old; var w = d.Normalized() * (7 + 9 * H(n, i + 7)) * far; Fx.Streak(q - w, q + w, 2.6f * far, 4.8f * far, new Vector3(8.5f, 6.9f, 3.9f) * strong * (1 - old / burns) * (0.55f + 0.45f * MathF.Sin(old * 19 + n)));
+            float then = n * 0.4f, old = t - then, burns = 4 + 10 * H(n, i + 3); if (old > burns) continue; var d = (HV(n * 13 + i, 5) * 1.4f + Vector3.Up * 0.3f) * (6 + 14 * H(n, i + 6)); var q = At(then) + d * old; var w = d.Normalized() * (7 + 9 * H(n, i + 7)) * big; Fx.Streak(q - w, q + w, 2.6f * big, 4.8f * big, new Vector3(8.5f, 6.9f, 3.9f) * strong * (1 - old / burns) * (0.55f + 0.45f * MathF.Sin(old * 19 + n)));
         }
     }
 
