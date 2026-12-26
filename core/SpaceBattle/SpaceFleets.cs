@@ -68,6 +68,8 @@ public sealed partial record SpaceScene
     public int Runs { get; init; } = -1;
     /// <summary>A battle of the campaign: every jump drive has to charge first, whoever leads the ships, and the drive of a ship that leaves can be seen from everywhere. Not in a chase, and not where one side can only run from the first second. rule: m7-campaign-battles §Who runs</summary>
     public bool Charges { get; init; }
+    /// <summary>The side that a person leads, for a battle with a task; -1 = nobody, or nobody has said so. It decides only what his ships go for by themselves after a kill. rule: m7-space-battle §9 (order 158)</summary>
+    public int Person { get; init; } = -1;
     /// <summary>The first tick in which the jump drives of this side can count down; 0 = from the start. Both sides know it. rule: m7-pursuit §C4, m7-campaign-battles §Who runs</summary>
     public int HotUntil(int side, SpaceParams p) => side == HotSide ? p.HotDriveTicks : Charges ? p.ChargeTicks : 0;
     /// <summary>The same for one ship: those of a <see cref="Task"/> wait for their drives as well. rule: m7-space-battle §31.7</summary>
