@@ -17,6 +17,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     private const long ContactSpareMm = 600_000;  // the fight begins when an enemy is this near to the reach of either
     private const int LostTicks = 150;            // nobody in sight for so long: the fight is over for now, it searches
     private const int DryTicks = 600;             // it has hurt nobody for so long: no more flying about, everybody attacks. rule: m7-space-battle §30.6
+    private const int NeverHurtTicks = 1200;      // when it has never hurt anybody the time counts from so long after the fight began. DEFAULT
     private const int EnoughTicks = 1200, WeakPercent = 80; // nor for so long, and it has less left than this against them: it goes home
 
     private enum Stage { Approach, Fight, Search }
@@ -84,6 +85,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         Hurts();
         if (!_planned) { _planned = true; ChoosePlan(); }
         if (_stage != Stage.Fight && Contact()) { _stage = Stage.Fight; Loud(); }
+        else if (_stage == Stage.Approach && Plan != AdmiralPlan.Press && (Prey || Goal == null && Strong() && _p.Seen.Exists(f => !f.Class.Small))) Change(AdmiralPlan.Press); // one scout in sight makes nobody the stronger one
         else if (_stage == Stage.Fight && v.Tick - _seenAt > LostTicks) { _stage = Stage.Search; _quietSince = v.Tick; }
         if (Plan == AdmiralPlan.Raid) return;
         Seek();
@@ -109,15 +111,21 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
             if (_hulls.TryGetValue(f.Id, out long was) && f.Hull < was) _hurtAt = _p.Tick;
             _hulls[f.Id] = f.Hull;
         }
+        // it counts from a while after the first contact, else a fleet that never gets a shot through dances for the rest of the battle
+        if (_hurtAt < 0 && _stage == Stage.Fight) _hurtAt = _p.Tick + NeverHurtTicks;
         if (_hurtAt < 0 || _p.Tick - _hurtAt <= EnoughTicks) return;
         long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
         if (own * 100 < foes * WeakPercent) _enough = true;
         else _hurtAt = _p.Tick - DryTicks;
     }
 
-    /// <summary>An enemy that counts is nearly in reach, or one of its own is under fire.</summary>
+    /// <summary>They can hurt nobody: there is nothing to wait for, and whoever waits lets them go. rule: m7-space-battle §30.3</summary>
+    private bool Prey => _p.View.Helpless == 1 - _side;
+
+    /// <summary>An enemy that counts is nearly in reach, or one that can hurt nobody is in sight, or one of its own is under fire.</summary>
     private bool Contact()
     {
+        if (Prey && _p.Seen.Count > 0) return true;
         if (_stage == Stage.Approach && Springs() is { } now) return now;
         bool onlySmall = _p.Seen.All(f => f.Class.Small);
         foreach (var f in _p.Seen)

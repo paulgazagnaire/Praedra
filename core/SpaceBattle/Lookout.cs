@@ -35,7 +35,7 @@ internal struct Lookout
             var now = _movers[j].At(0); var rest = _movers[j].Rest;
             long d = Math.Min(SpaceMath.Length(now.Xmm - from.Xmm, now.Ymm - from.Ymm), SpaceMath.Length(rest.Xmm - end.Xmm, rest.Ymm - end.Ymm));
             _apart[j] = p.PassMm(c, _movers[j].Class);
-            _keep[j] = Math.Clamp(d - _apart[j], 0, spare);
+            _keep[j] = Math.Clamp(d - _apart[j], 0, _movers[j].Hunts > 0 ? Math.Max(spare, p.ClearMm(c, _movers[j].Class) * _movers[j].Hunts / 100 - _apart[j]) : spare);
         }
     }
 

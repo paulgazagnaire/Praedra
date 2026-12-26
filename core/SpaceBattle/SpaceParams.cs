@@ -106,6 +106,8 @@ public sealed record SpaceParams
     public int RoundBendPercent { get; init; } = 60;
     /// <summary>A free nose turns for an enemy within this share of the longest reach. DEFAULT. rule: m7-space-battle §10.4</summary>
     public int ThreatPercent { get; init; } = 125;
+    /// <summary>A ship at rest turns once for an enemy ship within this distance that is well off its strong side; 0 = never. Admiral (129). rule: m7-space-battle §10.4</summary>
+    public int WatchM { get; init; } = 12_000;
     /// <summary>A ship on an attack that neither closes in nor backs away, or whose nose is not on its target yet, keeps this share of its top speed along its nose. Admiral (42). rule: m7-space-battle §10.6</summary>
     public int WayPercent { get; init; } = 20;
     /// <summary>The same for a ship without a gun that hurts a shield, once its side has seen an enemy: heavy ships glide, small ships dart. Admiral (47). rule: m7-space-battle §10.7</summary>
@@ -125,7 +127,7 @@ public sealed record SpaceParams
     /// <summary>So far outside the longest reach of the target's guns it waits. rule: m7-space-battle §19.6</summary>
     public int WaitSpareM { get; init; } = 200;
     /// <summary>The raid: so far from its target a big ship runs out while the small ones are at the engines. rule: m7-space-battle §19.7</summary>
-    public int RaidOutM { get; init; } = 4600;
+    public int RaidOutM { get; init; } = 3700;
     /// <summary>And comes back when the target's shield is back to this percent. rule: m7-space-battle §19.7</summary>
     public int RaidBackPercent { get; init; } = 33;
     /// <summary>The raid is given up when a big ship of it is below this percent of its hull and fewer than three engines are dead. rule: m7-space-battle §19.7</summary>
