@@ -79,6 +79,9 @@ public sealed partial class SpaceBattle
     /// <summary>Nobody has caught them: a field does not hold a whole side for ever that runs and is not hit. rule: m7-space-battle §21.8</summary>
     private bool Outrun(int side) => Data.Params.FieldOutrunTicks > 0 && _outruns[side] >= Data.Params.FieldOutrunTicks;
 
+    private const int OutrunWarnTicks = 300; // so long before that both sides are told: who hunts can still send his fast ones (the Admiral, 2026-12-26). rule: m7-space-battle §21.8
+    private int LetsGoAt(int side) => Data.Params.FieldOutrunTicks - _outruns[side] is > 0 and <= OutrunWarnTicks and var left ? Tick + left : -1;
+
     private bool FieldHolds(SpaceShip s) => FieldWorks(s) && s.FieldTicks >= Data.Params.FieldBuildTicks;
 
     private Trap? TrapOf(int side) => _trapped[side] is { By: >= 0 } t ? new Trap(t.Eighth, Seen(side, _ships[t.By]) ? t.By : -1, t.X, t.Y, t.Since) : null;
