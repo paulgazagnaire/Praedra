@@ -24,8 +24,8 @@ internal static class SpaceRuns
     public static long Away(in Motion a, long x, long y) => SpaceMath.Length(a.Xmm - x, a.Ymm - y);
     public static long Away(in Motion a, in Motion b) => Away(a, b.Xmm, b.Ymm);
     public static int Off(int a, int b) => Math.Abs(SpaceMath.Delta(a, b));
-    /// <summary>These two are nearer to one another than they may be: friends pass over and under one another, but never fly as one; enemies stay clear of each other's hull. rule: m7-space-battle §6.1</summary>
-    public static bool TooNear(SpaceShip a, SpaceShip b) => a.Side == b.Side ? Away(a.Motion, b.Motion) < Sheet.Params.PassMm(a.Class, b.Class) - 2 : Air(a, b) < 0;
+    /// <summary>These two are nearer to one another than they may be: friends pass over and under one another, but never fly as one; two big enemies stay clear of each other's hull, a small one of everybody's clear space. rule: m7-space-battle §6.1</summary>
+    public static bool TooNear(SpaceShip a, SpaceShip b) => Sheet.Params.ByHull(a.Class, b.Class) ? Air(a, b) < 0 : Away(a.Motion, b.Motion) < Sheet.Params.PassMm(a.Class, b.Class) - 2;
     /// <summary>The air between two hulls as they lie, length by width; less than 0 = they lie over one another by so much. Worked out here on its own, corner by corner.</summary>
     public static long Air(SpaceShip a, SpaceShip b)
     {
@@ -97,7 +97,7 @@ internal static class SpaceRuns
 
     /// <summary>Rocks, or other ships there or on their way there: the place next to it will do. rule: m7-space-battle §7.5</summary>
     private static bool Taken(SB b, SpaceShip s, long x, long y) => b.Scene.RockCircles.Any(c => SpaceMath.Length(c.X - x, c.Y - y) < c.R + s.Class.RockRoomMm + 10 * M)
-        || b.Ships.Any(p => p != s && (s.Class.LengthMm + p.Class.LengthMm) / 2 + 150 * M is var near && (Away(p.Motion, x, y) < near || p.Side == s.Side && p.CurrentPlan != null && Away(p.CurrentPlan.Rest, x, y) < near));
+        || b.Ships.Any(p => p != s && (p.Side != s.Side && !Sheet.Params.ByHull(s.Class, p.Class) ? 1100 * M : (s.Class.LengthMm + p.Class.LengthMm) / 2 + 150 * M) is var near && (Away(p.Motion, x, y) < near || p.Side == s.Side && p.CurrentPlan != null && Away(p.CurrentPlan.Rest, x, y) < near));
 
     /// <summary>It is not where it was sent to, and hardly moves.</summary>
     private static bool Crawls(SpaceShip s) => (s.Plan != null || s.Search != null || s.RetryAt >= 0) && s.Motion.Speed * 20 < s.Class.TopSpeed;

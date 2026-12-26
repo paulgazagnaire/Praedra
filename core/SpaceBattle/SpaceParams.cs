@@ -68,10 +68,10 @@ public sealed record SpaceParams
     {
         long gap = HullGapM * 1000L;
         if (PassM >= 0 && a.Side == b.Side) return Math.Min(PassM * 1000L, HullGapM < 0 ? ClearMm(a, b) : (a.WidthMm + b.WidthMm) / 2 + gap);
-        return HullGapM < 0 || a.Small && b.Small ? ClearMm(a, b) : (a.Pieces - 1) * a.HalfPieceMm + a.RoundMm + (b.Pieces - 1) * b.HalfPieceMm + b.RoundMm + gap;
+        return HullGapM < 0 || a.Small || b.Small ? ClearMm(a, b) : (a.Pieces - 1) * a.HalfPieceMm + a.RoundMm + (b.Pieces - 1) * b.HalfPieceMm + b.RoundMm + gap;
     }
     /// <summary>These two keep off by their hulls. rule: m7-space-battle §6.1</summary>
-    internal bool ByHull(SpaceClass a, SpaceClass b) => HullGapM >= 0 && !(PassM >= 0 && a.Side == b.Side) && !(a.Small && b.Small);
+    internal bool ByHull(SpaceClass a, SpaceClass b) => HullGapM >= 0 && !(PassM >= 0 && a.Side == b.Side) && !(a.Small || b.Small);
     /// <summary>Room to a rock beyond half the ship's length. DEFAULT. rule: m7-space-battle §6.2</summary>
     public int RockMarginM { get; init; } = 50;
 
