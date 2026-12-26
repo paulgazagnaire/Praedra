@@ -165,7 +165,7 @@ public partial class SpaceCommand : Control
     bool _begun; // the first line of help goes with the first start
 
     System.Runtime.GCLatencyMode? _latency;
-    public override void _ExitTree() { if (_latency is { } mode) System.Runtime.GCSettings.LatencyMode = mode; _host?.Dispose(); FreeBehind(); RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey"), 0f); TacticalLook.ResetCursor(); }
+    public override void _ExitTree() { if (_latency is { } mode) System.Runtime.GCSettings.LatencyMode = mode; _host?.Dispose(); FreeBehind(); if (_dark != null) GetViewport().Disable3D = _drew; RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey"), 0f); TacticalLook.ResetCursor(); }
 
     // ---------------------------------------------------------------- until it is there
 
