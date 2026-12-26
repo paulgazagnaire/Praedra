@@ -7,16 +7,19 @@ uniform sampler2D wall_map : repeat_disable, filter_linear_mipmap;  // the far w
 uniform sampler2D gas_map : repeat_enable, filter_linear_mipmap;    // SpaceLook.GasMap
 uniform float reach = 1.9;
 void vertex() { VERTEX = half_place(UV); }
-vec2 uv(vec2 q) { return q / reach * 0.5 + 0.5; }
+vec2 uv(vec2 q) { vec2 p = q / reach * 0.5 + 0.5; return 1.0 - abs(1.0 - mod(p, 2.0)); } // over the edge of what is painted it goes back the way it came
 void fragment() {
 	vec3 eye = sky_from * look_from / UNIT, d = normalize(sky_from * half_ray(SCREEN_UV));
+	vec3 far = star_way(d.xz / -d.y); // the stars lie as deep as the deepest glow
+	float out_far = length(d.xz / -d.y); // seen from the side the glow stands up like the rim of a bowl, as big as straight below; flat it would run far over the edge of what is painted
+	if (out_far > FLAT) { float a = atan(out_far) - atan(FLAT); vec2 up = d.xz / length(d.xz) * (FLAT + 0.97 * a + 0.12 * (1.0 - exp(-a / 0.05))); d = vec3(up.x, -1.0, up.y); }
 	vec2 q0 = layer(eye, d, 2600.0), q1 = layer(eye, d, 1300.0), q2 = layer(eye, d, 620.0);
-	float px = length(fwidth(q0)) * 0.7071;
+	vec2 qs = (eye.xz + far.xy * (eye.y + 2600.0)) / 2600.0; float px = length(fwidth(qs)) * 0.7071;
 	vec4 g0 = texture(gas_map, q0 * 0.9), g1 = texture(gas_map, q1 * 1.7 + 0.31);
 	vec2 bend = (g0.xy - 0.5) * 0.045;
 	vec4 a = texture(paint_map, uv(q0 + bend)), b = texture(paint_map, uv(q1 + bend * 0.6));
 	float thread = g0.z * 0.7 + g1.w * 0.5; // thin and few: only where the rose is thick
-	vec3 s = stars(q0 * 26.0, px * 26.0, 0.55, 0.9, 1.0) + stars(q0 * 61.0 + 7.3, px * 61.0, 0.5, 0.35, 0.8) + stars(q0 * 9.0 + 3.1, px * 9.0, 0.35, 5.0, 1.5);
+	vec3 s = stars(qs * 26.0, px * 26.0, 0.55, 0.9, 1.0, far.z) + stars(qs * 61.0 + 7.3, px * 61.0, 0.5, 0.35, 0.8, far.z) + stars(qs * 9.0 + 3.1, px * 9.0, 0.35, 5.0, 1.5, far.z);
 	float dust = clamp(b.b * 1.25 + (g1.x - 0.5) * 0.30 * step(0.02, b.b), 0.0, 1.0);
 	vec3 c = vec3(0.0016, 0.0010, 0.0034);
 	c += vec3(0.62, 0.085, 0.19) * a.r * a.r * a.r * (0.50 + 1.25 * thread * thread * thread);
