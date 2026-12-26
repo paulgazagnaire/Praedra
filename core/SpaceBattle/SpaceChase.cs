@@ -176,22 +176,23 @@ public sealed class SpaceChase
     }
 
     /// <summary>
-    /// What will come of this chase, asked of the chase itself: it is fought to its end once by each of these heads, with the place, the ships and the dice it will have. The end card says it before
+    /// What will come of this chase, asked of the chase itself: it is fought to its end once by each of these heads, with the place, the ships and the dice it will have when a person leads the hunters. The end card says it before
     /// anybody presses the button. rule: m7-pursuit §C13
     /// </summary>
-    /// <param name="hunts">The heads that lead the hunters, one chase for each.</param>
+    /// <param name="hunts">The heads that lead the hunters, one chase for each; the first is the one that would fight a chase that is over at once (<see cref="Quick"/>).</param>
     /// <param name="head">Who leads the hunted.</param>
     public ChaseOutlook Expect(IReadOnlyList<Func<ISpaceCommander>> hunts, Func<ISpaceCommander> head)
     {
         var ran = Hunted(First, Hunter).Select(s => s.Id).ToArray(); var went = Hunters(First, Hunter).Select(s => s.Id).ToArray();
-        var ends = new (bool[] Caught, bool[] Lost, bool Turn, bool Beaten)[hunts.Count];
+        var ends = new (bool[] Caught, bool[] Lost, bool Turn, bool Beaten, bool Quick)[hunts.Count];
         Parallel.For(0, hunts.Count, i =>
         {
-            var b = Battle(); var hunted = new HuntedEnemy(1 - Hunter, head()); var led = Hunter == 0 ? new[] { hunts[i](), hunted } : new[] { hunted, hunts[i]() };
+            var b = SpaceBattle.Create(Scene with { Person = Hunter }, First.Data, Dice); var hunted = new HuntedEnemy(1 - Hunter, head()); var led = Hunter == 0 ? new[] { hunts[i](), hunted } : new[] { hunted, hunts[i]() };
             while (b.Result == null) { b.Step(); for (int side = 0; side < 2; side++) foreach (var o in led[side].Think(b.View(side))) b.Submit(o); }
             bool[] Gone(int side) => b.Ships.Where(s => s.Side == side).Select(s => s.Fate == ShipFate.Destroyed).ToArray();
-            ends[i] = (Gone(1 - Hunter), Gone(Hunter), hunted.Stands?.Count == ran.Length, b.Result.Winner == 1 - Hunter);
+            ends[i] = (Gone(1 - Hunter), Gone(Hunter), hunted.Stands?.Count == ran.Length, b.Result.Winner == 1 - Hunter, b.Tick <= First.Data.Params.QuickChaseTicks);
         });
+        if (ends[0].Quick && ends[0].Caught.All(c => c)) ends = [ends[0]]; // that one is not guessed, it is what the player will be shown. rule: m7-pursuit §C11
         ImmutableArray<int> Of(int[] ids, Func<int, bool> which) => ids.Where((_, n) => which(n)).ToImmutableArray();
         return new ChaseOutlook(Of(ran, n => ends.All(e => e.Caught[n])), Of(ran, n => ends.Any(e => e.Caught[n]) && !ends.All(e => e.Caught[n])), Of(ran, n => !ends.Any(e => e.Caught[n])),
             Of(went, n => ends.Any(e => e.Lost[n])), ends.All(e => e.Turn), ends.Any(e => e.Beaten));

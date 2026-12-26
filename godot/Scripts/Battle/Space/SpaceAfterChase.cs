@@ -121,7 +121,7 @@ public partial class SpaceCommand
         var first = lost > 0 ? ended.Ships[o.Lost[0]] : null; string price = lost == 0 ? "" : lost > 1 ? $" It may cost you {Said(lost)} ships." : $" It may cost you {(ended.Ships.Count(s => s.Class == first.Class && s.Fate == Rules.ShipFate.OnField) > 1 ? "a" : "the")} {first.Class.Name}.";
         if (o.Turn && o.Beaten) return $"{they} will not run: {(ran == 1 ? "it is" : "they are")} strong enough to turn round and beat you.{price}"; // rule: m7-pursuit §C4b
         string turn = o.Turn ? $"{they} will not run but turn round and fight. " : "";
-        return turn + (most == 0 ? $"You will hardly {get} {(ran == 1 ? "it" : "any of them")}{(o.Turn ? "" : " in that time")}." : ran == 1 ? sure == 1 ? $"You will probably {get} it." : $"You may {get} it, but it will be close."
+        return turn + (most == 0 ? $"You will hardly {get} {(ran == 1 ? "it" : ran == 2 ? "either of them" : "any of them")}{(o.Turn ? "" : " in that time")}." : ran == 1 ? sure == 1 ? $"You will probably {get} it." : $"You may {get} it, but it will be close."
             : sure == 0 ? $"You may {get} {(most == 1 ? "one" : most == 2 ? "one or two" : "some")} of them." : $"You will probably {get} {All(sure)}{(sure < ran ? " of them" : "")}{(most > sure ? $", perhaps {All(most)}" : "")}.") + price;
     }
 
