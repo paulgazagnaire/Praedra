@@ -278,7 +278,7 @@ public partial class SpaceScene
         if (s.Stands != null) { Arrives(s); return; }
         if (s.Leaves = ComesOut(s, t) || Departs(s, t)) return;
         const float U = SpaceLook.Unit; int i = s.Index; var fl = s.Flight; var die = _war.Dies[i]; float shown = Math.Max(s.Least, _war.Shown(i, Math.Min(t, fl.Dead - 0.01f))), dying = die == null ? -1 : t - die.At;
-        s.Node.Visible = shown > 0 && (fl.There(t) || dying >= 0 && t < die.Bursts); s.Shown = dying >= 0 ? 0 : shown; s.InSight = _war.InSight(i, t); s.Power = 1; if (!s.Node.Visible) return; float hull = dying >= 0 ? 0 : fl.Hull(t), len = s.Kind.Length;
+        s.Node.Visible = shown > 0 && (fl.There(t) || dying >= 0 && t < die.Bursts); s.Shown = dying >= 0 ? 0 : shown; s.Flames = shown; s.InSight = _war.InSight(i, t); s.Power = 1; if (!s.Node.Visible) return; float hull = dying >= 0 ? 0 : fl.Hull(t), len = s.Kind.Length;
         int n = Scars(s, t);
         // ripples and pulses: what hit its shield or its lamps in the last moments
         int r = 0; float flick = 0; Array.Clear(_rippleHow); Span<float> pulse = stackalloc float[8]; pulse.Clear(); float newest = float.PositiveInfinity, earlier = float.PositiveInfinity, struck = 0;
@@ -300,7 +300,7 @@ public partial class SpaceScene
         var wound = _war.Fires[i][0]; float lost = (0.86f - hull) / 0.86f * 8; Span<int> rank = stackalloc int[8]; for (int k = 0; k < 8; k++) { int before = 0; float d = Math.Abs((k + 0.5f) / 8 - 0.5f - wound.Z / len); for (int o = 0; o < 8; o++) { float e = Math.Abs((o + 0.5f) / 8 - 0.5f - wound.Z / len); if (e < d || e == d && o < k) before++; } rank[k] = before; }
         for (int k = 0; k < 8; k++)
         {
-            float on = Math.Clamp(rank[k] + 1 - lost, 0, 1); if (dying >= 0) on = dying < (0.15f + 0.65f * H(i, k + 7)) * die.Burn * 0.7f && H(i + (int)(dying * 14), k) > 0.4f && hull >= 0 && rank[k] > 3 ? 1 : 0; else if (on is > 0 and < 1) on = H(i + (int)(t * 11), k) < on ? 1 : 0.12f; if (s.Kind.Name == "Mender" && dying < 0) on = Math.Max(on, 0.85f); /* a hospital keeps its wards lit to the end */ _lampsOn[k] = on * (1 - pulse[k]);
+            float on = Math.Clamp(rank[k] + 1 - lost, 0, 1); if (dying >= 0) on = dying < (0.15f + 0.65f * H(i, k + 7)) * die.Burn * 0.7f && H(i + (int)(dying * 14), k) > 0.4f && hull >= 0 && rank[k] > 3 ? 1 : 0; else if (on is > 0 and < 1) on = Mathf.Lerp(0.12f, 1, Soft(0.7f - on, 1.3f - on, Wavers(i * 31 + k * 7, t * 2.5f))); /* it goes and comes slowly: eleven times a second it was a broken picture, not a broken lamp (order 161) */ if (s.Kind.Name == "Mender" && dying < 0) on = Math.Max(on, 0.85f); /* a hospital keeps its wards lit to the end */ _lampsOn[k] = on * (1 - pulse[k]);
         }
         var m = s.Hull; m.Put("scars", _scars); m.Put("scar_heat", _scarHeat); m.Put("scar_n", n); m.Put("inner", hull < 0.25f || dying >= 0 ? Soft(0.25f, 0.08f, hull) * (0.8f + 0.2f * MathF.Sin(t * 7 + i * 3)) * shown : 0f); m.Put("ripples", _ripples); m.Put("ripple_how", _rippleHow); m.Put("ripple_far", len * 0.25f / U); m.Put("flicker", flick); m.Put("there", shown * s.Thin); m.Put("through", 1e6f); m.Put("burnt", dying < 0 ? 0.55f * Soft(0.55f, 0.08f, hull) : 0.55f + 0.15f * Soft(0, die.Burn, dying));
         Guns(s, die == null ? t : Math.Min(t, die.At)); if (die == null || dying < 0) Gear(s, t); else m.Put("coil_glow", Vector3.Zero);
@@ -320,8 +320,8 @@ public partial class SpaceScene
             if (own > 0.05f) Burning(s.World(_war.Fires[i][k]), wide * own, since, i * 10 + k, shown, FireWide(len) * 3.6f * fl.Scale); /* its light reaches only the plates round it: four that lit the whole ship turned it to gold */ if (own < 0.95f && k == great.Of) Blaze(s, great.Deck, wide * (1.3f + 0.9f * Soft(1200, 3000, len)) * giant * (dying < 0 ? 1 : 1 + 0.35f * Soft(0, die.Burn * 0.7f, dying)), since, i * 10 + 5, shown, FireWide(len) * 5 * fl.Scale);
         }
         if (t >= _war.Leaking[i]) Leaking(s, t, hull, shown, dying);
-        if (hull < 1 / 3f) s.Power = H((int)(t * 8) + i * 97) < 0.30f ? 0.25f : 1; // engines that stutter
-        if (dying >= 0) { s.Power = 0; Dying(s, die, dying); return; }
+        if (hull < 1 / 3f) s.Power = 0.72f + 0.28f * Wavers(i * 97, t * 1.1f); // engines that labour: slowly up and down. They stuttered eight times a second, and that looked broken (order 161)
+        if (dying >= 0) { Dying(s, die, dying); return; }
         foreach (var (at, ship, hits) in _log.Engines) if (ship == i && hits >= 4 && at <= t) { for (int k = 0; k < Math.Min(3, s.Kind.Engines.Length); k++) Smoke(s, s.Kind.Engines[k], at, t, 0.7f * shown, 0.8f); break; } // the engines are out: dark, and they smoke
     }
 
@@ -335,6 +335,8 @@ public partial class SpaceScene
 
     /// <summary>0 for a ship up to 350 m, 1 from 700 m on.</summary>
     static float Giant(float length) => Soft(350, 700, length);
+    /// <summary>A number from 0 to 1 that wanders softly from one value to the next, one for every whole step of x.</summary>
+    static float Wavers(int seed, float x) { int n = (int)MathF.Floor(x); return Mathf.Lerp(H(seed, n), H(seed, n + 1), Soft(0, 1, x - n)); }
     static float FireWide(float length) => Math.Clamp(length * 0.055f, 13, 46);
 
     /// <summary>A fire that keeps burning on a hull.</summary>
