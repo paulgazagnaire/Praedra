@@ -36,7 +36,7 @@ public partial class SpaceCommand
     void Moments(IReadOnlyList<Rules.SpaceEvent> events)
     {
         if (Over) return; foreach (var m in events.OfType<Rules.FlagshipMoved>()) if (m.To >= 0 && _admirals[m.Side] != "" && _introduced[m.Side])
-            { string ship = _log.Ships[m.To].Class; if (_ready) Put(m.To, $"{_admirals[m.Side]} goes over to the {ship}.", Yours(m.To)); Happens(m.Side, Rules.AdmiralMoment.Over, ship); }
+            { if (_view.Ship(m.To) is { Leaving: true } && events.OfType<Rules.ShipLeft>().Any(l => l.Ship == m.From)) continue; /* they all run, and the flagship was the first to jump: nobody has changed ships */ string ship = _log.Ships[m.To].Class; if (_ready) Put(m.To, $"{_admirals[m.Side]} goes over to the {ship}.", Yours(m.To)); Happens(m.Side, Rules.AdmiralMoment.Over, ship); }
         for (int side = 0; side < 2; side++)
         {
             if (_admirals[side] == "" || Flag(side) is not { } s) continue; bool new1 = !_introduced[side]; _introduced[side] = true; if (new1 && side != Side && _ready) _wishes.Add(new(side, null, Aboard(s), _real)); // seen for the first time
