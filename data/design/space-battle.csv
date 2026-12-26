@@ -134,6 +134,7 @@ QuietPercent,75,Admiral,"m7-space-battle §24.5 (77-ground-and-specials D: seen 
 QuietEnds,on,Admiral,"m7-space-battle §24.7 (order 93: a hit or an attack order ends Passive; off: only another order about its fire does)"
 QuietMeantTicks,300,DEFAULT,"m7-space-battle §24.7 (told to be Passive so soon after a hit: it holds its fire whatever hits it)"
 HidingTicks,900,Admiral,"m7-space-battle §27.1 (77-ground-and-specials G: 90 seconds; 0 = the edge never moves)"
+IdleTicks,1800,DEFAULT,"m7-space-battle §27.1 (whoever attacks has come no nearer and fought no bigger ship for 3 minutes: the edge moves in, also after the first shot; 0 = never)"
 FrontMps,50,Admiral,"m7-space-battle §27.2 (77-ground-and-specials G: 500 m every 10 seconds)"
 FrontOutsideM,1500,Admiral,"m7-space-battle §27.2 (2026-12-25: it begins so far outside the field, 30 seconds before it takes anybody)"
 AdmiralStep,4,Today,"m7-space-battle §28.2 (AdmiralFighterStep of the campaign battle; 77-ground-and-specials I: for all guns of the side)"
