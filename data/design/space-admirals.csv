@@ -10,6 +10,7 @@ Margin,60,400,800,DEFAULT,"m7-space-battle §30.4 (hundredths of a point of cost
 Manners,off,off,on,DEFAULT,"m7-space-battle §30.4"
 Plans,off,on,on,Admiral,"m7-space-battle §30.7 (75-computer-admiral A6)"
 Specials,off,on,on,Admiral,"m7-space-battle §30.7 (75-computer-admiral A6)"
+AtTheEnd,off,on,on,Pursuit lead,"m7-space-battle §30.12 (board order 153, Admiral 2026-12-26: nobody wins a named fight asleep. Among the Dead, a player who gives no order: 87 of 100 without it, TODO with it)"
 HandLeavePercent,0,40,40,Admiral,"m7-space-battle §30.6 (board order 87)"
 CollectiveLeavePercent,0,40,40,Admiral,"m7-space-battle §30.6 (board order 87)"
 TaskPercent,0,100,100,DEFAULT,"m7-space-battle §30.9 (75-computer-admiral; board order 81: Easy does not know what it came for)"

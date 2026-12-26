@@ -36,6 +36,8 @@ public sealed record AdmiralDials
     public bool Plans { get; init; } = true;
     /// <summary>It uses what single classes can do: fields, hold beams, squadrons on orders of their own.</summary>
     public bool Specials { get; init; } = true;
+    /// <summary>It does not run into the guns of a line that lies still, it takes it from its end. rule: m7-space-battle §30.12</summary>
+    public bool AtTheEnd { get; init; } = true;
     /// <summary>A ship this badly hurt, percent of its hull, leaves when its side can spare it. 0 = never.</summary>
     public int HandLeavePercent { get; init; } = 20;
     public int CollectiveLeavePercent { get; init; } = 30;

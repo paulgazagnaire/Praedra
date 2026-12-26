@@ -85,6 +85,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (_p.Seen.Count > 0) _seenAt = v.Tick;
         Hurts();
         if (!_planned) { _planned = true; ChoosePlan(); }
+        if (Forms()) { _stage = Stage.Approach; Shelter(); Slip(); Cover(); Fields(); HoldBack(); Listen(); return; } // rule: m7-space-battle §30.12
         if (_stage != Stage.Fight && Contact()) { _stage = Stage.Fight; if (_foughtAt < 0) _foughtAt = v.Tick; Loud(); }
         else if (_stage == Stage.Approach && Plan != AdmiralPlan.Press && (Prey || Goal == null && Strong() && _p.Seen.Exists(f => !f.Class.Small))) Change(AdmiralPlan.Press); // one scout in sight makes nobody the stronger one
         else if (_stage == Stage.Fight && v.Tick - _seenAt > LostTicks) { _stage = Stage.Search; _quietSince = v.Tick; _sentTo.Clear(); _square.Clear(); } // where it was sent before the fight counts no more: else a ship that the fight has sent elsewhere stands there for the rest of the battle (T453)

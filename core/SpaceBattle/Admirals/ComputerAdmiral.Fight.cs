@@ -63,11 +63,11 @@ public sealed partial class ComputerAdmiral
 
     private int _at = -1; private bool _strong;
 
-    /// <summary>What it has left is worth clearly more than what it knows of the enemy: then nobody flies about. rule: m7-space-battle §30.4 (board order 130)</summary>
+    /// <summary>What it has left is worth clearly more than what it knows of the enemy, or it takes a line that lies still from its end (§30.12): then nobody flies about. rule: m7-space-battle §30.4 (board order 130)</summary>
     private bool Strong()
     {
         long own = _p.Own.Sum(x => Left(x.Class, x.Hull)) * 100, foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
-        return _strong = _p.Big.Count > 0 && foes > 0 && own >= foes * (_strong ? StillStrongPercent : StrongPercent);
+        return _strong = _p.Big.Count > 0 && foes > 0 && (_rolls || own >= foes * (_strong ? StillStrongPercent : StrongPercent));
     }
 
     /// <summary>The one enemy that is the best for all big ships together.</summary>
