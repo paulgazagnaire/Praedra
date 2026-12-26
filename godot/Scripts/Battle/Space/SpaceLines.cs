@@ -26,6 +26,9 @@ public partial class SpaceLines : Node3D
         float line = (2.0f + radius / SpaceLook.Unit * 0.07f) * SpaceLook.Unit; Word(ship, name.ToUpperInvariant(), radius * 1.1f + 47 + line * 0.45f, 0.12f, pale, line, true); _words[^1].Round = radius;
     }
 
+    /// <summary>For the checks: what the ring of this ship shows, how full and how cold. Null: it has none.</summary>
+    public (float Full, float Cold)? RingOf(Node3D ship) { int i = _rings.FindIndex(r => r.ship == ship); return i < 0 ? null : ((float)_mats[i].GetShaderParameter("full"), _mats[i].GetShaderParameter("cold") is { VariantType: Variant.Type.Float } c ? (float)c : 0); }
+
     /// <summary>A labelled circle: how far a kind of gun reaches (check K2).</summary>
     public void Reach(Node3D ship, string word, bool you, float radius)
     {
