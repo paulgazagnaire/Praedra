@@ -31,6 +31,8 @@
     <Compile Include="..\sim\SpacePlayers.cs" Link="SpaceBattle\SpacePlayers.cs" />
     <Compile Include="..\sim\SpaceFirstFight.cs" Link="SpaceBattle\SpaceFirstFight.cs" />
     <Compile Include="..\sim\SpaceRaid.cs" Link="SpaceBattle\SpaceRaid.cs" />
+    <!-- when a battle is drawn simpler to stay smooth: plain C#, it knows nothing of Godot -->
+    <Compile Include="..\godot\Scripts\Battle\Space\SpacePace.cs" Link="SpaceBattle\SpacePace.cs" />
   </ItemGroup>
 
 </Project>
