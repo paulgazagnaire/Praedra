@@ -18,7 +18,8 @@ public sealed partial class SpaceBattle
     private const int LooksAgainTicks = 5; // friends stand before all its targets: so often it looks again. rule: m7-space-battle §11.9
     private const int HeldShownTicks = 10; // so long the ship says that a friend stands in the way after the last turn that had to wait. rule: m7-space-battle §11.9
 
-    private readonly Boxes _boxes = new();
+    private Boxes? _hulls;
+    private Boxes Hulled => _hulls ??= new Boxes(_units.Length); // as they lie in this tick
     private readonly List<Volley> _flying = new(); // in the order of their numbers
     private readonly List<(int Unit, ShellStrike Strike)> _struck = new(); // of the turn that is being flown
 
@@ -45,7 +46,8 @@ public sealed partial class SpaceBattle
         var (x, y) = Mount(s.Class.Turrets[mount], s.M);
         var (px, py) = Sight.OnHull(t.Class, t.M, Spot(s, mount, t, x, y));
         var (ticks, toX, toY) = Lead(x, y, px, py, t.M, SpeedOf(b.Gun));
-        return _boxes.FriendInTheWay(s, x, y, toX, toY, ticks);
+        if (s.OverAt != Tick) (s.OverIt, s.OverAt) = (Boxes.Over(s, _units), Tick);
+        return Hulled.FriendInTheWay(s.Side, x, y, toX, toY, ticks, s.OverIt, Data.Params.FriendRoomM * 1000L);
     }
 
     /// <summary>It can shoot at it, and no friend stands in the way.</summary>
@@ -97,7 +99,7 @@ public sealed partial class SpaceBattle
             rocks.Add(rock ?? (-1, 0, 0));
         }
         s.Tally.Fired += shells;
-        var v = new Volley(++_salvos, s.Id, t.Id, b.Gun, Tick, Shot(s, b), ways.MoveToImmutable(), rocks.MoveToImmutable(), _boxes.Over(s)); // the damage is fixed now, from the shooter's hull. rule: m7-space-battle §12.3
+        var v = new Volley(++_salvos, s.Id, t.Id, b.Gun, Tick, Shot(s, b), ways.MoveToImmutable(), rocks.MoveToImmutable(), Boxes.Over(s, _units, t.Id)); // the damage is fixed now, from the shooter's hull. rule: m7-space-battle §12.3
         _flying.Add(v);
         TellFired(s, t, new TurnFired(Tick, v.N, s.Id, b.Gun, b.Arc, s.Class.Turrets[mount].Id, t.Id, Tick, x, y, Tick + ticks, toX, toY, ImmutableArray.CreateRange(new SpaceShot[shells])) { Ways = v.Ways });
 
@@ -124,8 +126,8 @@ public sealed partial class SpaceBattle
                 bool stopped = ends && rock.Rock >= 0;
                 long toX = stopped ? rock.X : bx, toY = stopped ? rock.Y : by;
                 // a rock cuts this piece short: the ships have not flown the whole tick when the shell gets there, but a hull does not lie so near to a rock that it matters
-                if (_boxes.First(ax, ay, toX, toY, v.Passes, atOnce) is { Unit: >= 0 } hit)
-                    _struck.Add((hit.Unit, new ShellStrike(k, ax + (long)((Int128)(toX - ax) * hit.Millionths / 1_000_000), ay + (long)((Int128)(toY - ay) * hit.Millionths / 1_000_000), (int)(hit.Millionths / 1000), hit.Along, hit.Across)));
+                if (Hulled.First(ax, ay, toX, toY, v.Passes, atOnce) is { Unit: >= 0 } hit)
+                    _struck.Add((hit.Unit, new ShellStrike(k, ax + (toX - ax) * hit.Part / Boxes.Whole, ay + (toY - ay) * hit.Part / Boxes.Whole, (int)((long)hit.Part * PartOf(ax, ay, toX, toY, bx, by) / Boxes.Whole), hit.Along, hit.Across)));
                 else if (stopped) _struck.Add((~rock.Rock, new ShellStrike(k, toX, toY, PartOf(ax, ay, toX, toY, bx, by), 0, 0)));
                 else if (!ends) continue;
                 v.Flying &= ~(1 << k);

@@ -189,7 +189,7 @@ public sealed partial class SpaceBattle
     private void FireAll()
     {
         _fired = _inReach = false;
-        if (Data.Params.RealShells) _boxes.Fill(_units);
+        if (Data.Params.RealShells) Hulled.Fill(_units);
         foreach (var s in _ships)
         {
             if (s.Gone) continue;
