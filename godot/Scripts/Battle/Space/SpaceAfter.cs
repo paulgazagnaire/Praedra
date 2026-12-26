@@ -23,9 +23,11 @@ public sealed partial class SpaceAfter : Control
     public string Stays = "";
     /// <summary>The Admiral of the side that has won, and what they say; null: nobody anybody has heard of. rule: 79-the-admiral-has-a-face 5</summary>
     public (string Name, string Line)? Victor;
-    /// <summary>What was pressed: "pursue", "again", "another", "new", "watch", "leave".</summary>
+    /// <summary>What was pressed: "pursue", "again", "another", "keep", "new", "watch", "leave".</summary>
     public event Action<string> Does; /// <summary>A battle of the campaign: the only way on is back to the map.</summary>
     public bool Map;
+    /// <summary>A battle of the player's own can be kept: "" not yet, else the name it is kept by; null: there is nothing to keep. rule: 69-the-big-night board, order 138</summary>
+    public string Kept;
     /// <summary>The battle can be shown once more from its record; Seen: it has been on the screen, a chase that was over at once has not. rule: 69-the-big-night board, order 133</summary>
     public bool Film; public bool Seen = true;
 
@@ -36,13 +38,13 @@ public sealed partial class SpaceAfter : Control
     /// <summary>The upper edge of the card, also before it can be seen.</summary>
     public float Top => GetViewportRect().Size.Y - High;
     /// <summary>For the checks: everything that is written on it, and where its buttons are.</summary>
-    public string Says => string.Join(" | ", new[] { Title, Why, More, Victor is var (name, line) ? $"{name}: {line}" : "" }.Concat(Account.Ships.Select(d => $"{d.Class}: {d.State}, {d.Says()}")).Append(Runs).Append(Follow).Append(Stays).Where(t => t != "")); public string[] Buttons => _keys.Select(k => k.Text).ToArray();
+    public string Says => string.Join(" | ", new[] { Title, Why, More, Victor is var (name, line) ? $"{name}: {line}" : "" }.Concat(Account.Ships.Select(d => $"{d.Class}: {d.State}, {d.Says()}")).Append(Runs).Append(Follow).Append(Stays).Append(KeptAs).Where(t => t != "")); public string[] Buttons => _keys.Select(k => k.Text).ToArray();
     public Vector2? At(string name) => _all.Named(name)?.Box.GetCenter() is { } p ? GetGlobalTransform() * p : null;
 
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; _all = new SpacePane { Holds = true, Pressed = (_, s, b) => { if (b is { Pressed: true, ButtonIndex: MouseButton.Left } && s is { Name: not "ship" and not "best" } on) Does?.Invoke(on.Name); } }; _tag = new SpacePane(); AddChild(_shade = new SpaceShade(_all)); AddChild(_all); AddChild(_tag);
-        if (Runs != "") _keys.Add(("pursue", Go, "Enter")); else if (Stays != "") _keys.Add((Cannot, Go, "")); var film = ("watch", Seen ? "Watch it again" : "Watch it", "R"); if (Map) { _keys.Add(("leave", "Back to the map", "Enter")); if (Film) _keys.Add(film); } else { _keys.Add(("again", "Again", "")); _keys.Add(("another", "Another start", "")); _keys.Add(("new", "New battle", "")); if (Film) _keys.Add(film); _keys.Add(("leave", "Main menu", "")); } Write();
+        if (Runs != "") _keys.Add(("pursue", Go, "Enter")); else if (Stays != "") _keys.Add((Cannot, Go, "")); var film = ("watch", Seen ? "Watch it again" : "Watch it", "R"); if (Map) { _keys.Add(("leave", "Back to the map", "Enter")); if (Film) _keys.Add(film); } else { _keys.Add(("again", "Again", "")); _keys.Add(("another", "Another start", "")); if (Kept != null) _keys.Add(("keep", "Keep it", "")); _keys.Add(("new", "New battle", "")); if (Film) _keys.Add(film); _keys.Add(("leave", "Main menu", "")); } Write();
     }
     public override void _Input(InputEvent e) { if (e is InputEventMouse && MakeInputLocal(e) is InputEventMouse m) _mouse = m.Position; }
     public override void _UnhandledKeyInput(InputEvent e)
@@ -67,12 +69,15 @@ public sealed partial class SpaceAfter : Control
         Row(p, 1 - Side, x, y + 92, slot); Row(p, Side, x, y + 172, slot);
         // what to do now
         float at = 0, all = _keys.Sum(k => WideOf(k)) + 12 * (_keys.Count - 1), left = MathF.Round(mid - all / 2), top = size.Y - 24 - Key; p.Words(mid, top - (Follow != "" ? 48 : 28), Runs != "" ? Runs : Stays, Runs != "" ? Amber : Bright, middle: true); if (Follow != "") p.Words(mid, top - 28, Follow, Bright, middle: true);
-        foreach (var k in _keys) { Button(p, k, new Rect2(left + at, top, WideOf(k), Key)); at += WideOf(k) + 12; }
+        foreach (var k in _keys) { Button(p, k, new Rect2(left + at, top, WideOf(k), Key)); if (k.Name == "keep" && KeptAs != "") p.Words(Math.Max(left + at + WideOf(k) / 2, 0), top + Key + 2, KeptAs, Look.Muted, middle: true); at += WideOf(k) + 12; }
     }
+    /// <summary>Under the button, where it went.</summary>
+    string KeptAs => Kept is null or "" ? "" : $"Under \"Your own battle\": {Kept}";
     static float WideOf((string Name, string Text, string Hint) k) => k.Name is "pursue" or Cannot ? 220 : MathF.Round(SpacePane.Wide(k.Text)) + (k.Hint == "" ? 48 : MathF.Round(SpacePane.Wide(k.Hint)) + 40);
     void Button(SpacePane p, (string Name, string Text, string Hint) k, Rect2 r)
     {
         if (k.Name == Cannot) { p.Frame(r, Look.Line); p.Words(r.GetCenter().X, r.Position.Y + 11, k.Text, Look.Dim, middle: true); return; } // it says that there is such a thing, and the line above why not now
+        if (k.Name == "keep" && Kept != "") { p.Frame(r, Look.Line); p.Words(r.GetCenter().X, r.Position.Y + 11, "Kept", Look.Muted, middle: true); return; }
         bool first = k.Name == "pursue", over = _over == k.Name; var ink = first ? Amber : Ui.You; p.Fill(r.Position.X, r.Position.Y, r.Size.X, r.Size.Y, first ? new Color(Amber, over ? 0.34f : 0.18f + 0.06f * MathF.Sin(_real * 3)) : new Color(over ? Line1 : Look.Band, 0.85f)); p.Frame(r, first || over ? ink : Line1); p.Words(k.Hint != "" ? (r.Position.X + r.End.X - 10 - SpacePane.Wide(k.Hint)) / 2 : r.GetCenter().X, r.Position.Y + 11, k.Text, first ? over ? Colors.White : Amber : over ? Bright : Look.Text, middle: true); if (k.Hint != "") p.Words(r.End.X - 10, r.Position.Y + 11, k.Hint, new Color(ink, 0.7f), right: true);
         p.Spots.Add(new(r, k.Name, 0));
     }
