@@ -73,7 +73,7 @@ public static class IceWorld
             float t = i / (float)Long; var p = Way(t); var on = (Way(t + 0.01f) - Way(t - 0.01f)).Normalized(); float half = Km * (0.13f + 0.9f * t + 7.0f * MathF.Pow(t, 1.7f)); if (i > 0) gone += p.DistanceTo(last) / half; last = p;
             for (int k = 0; k <= Across; k++) { int c = i * (Across + 1) + k; v[c] = p; n[c] = on; uv[c] = new Vector2(t, k * 2f / Across - 1); uv2[c] = new Vector2(gone, half); if (i < Long && k < Across) { int q = (i * Across + k) * 6; ix[q] = c; ix[q + 1] = c + 1; ix[q + 2] = c + Across + 1; ix[q + 3] = c + 1; ix[q + 4] = c + Across + 2; ix[q + 5] = c + Across + 1; } }
         }
-        var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = v; a[(int)Mesh.ArrayType.Normal] = n; a[(int)Mesh.ArrayType.TexUV] = uv; a[(int)Mesh.ArrayType.TexUV2] = uv2; a[(int)Mesh.ArrayType.Index] = ix;
-        var mesh = new ArrayMesh(); mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a); return mesh;
+        var a = HeldLists.New(); a[(int)Mesh.ArrayType.Vertex] = v; a[(int)Mesh.ArrayType.Normal] = n; a[(int)Mesh.ArrayType.TexUV] = uv; a[(int)Mesh.ArrayType.TexUV2] = uv2; a[(int)Mesh.ArrayType.Index] = ix;
+        var mesh = new ArrayMesh(); mesh.Fill(Mesh.PrimitiveType.Triangles, a); return mesh;
     }
 }
