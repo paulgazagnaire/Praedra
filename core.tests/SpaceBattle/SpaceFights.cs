@@ -22,6 +22,8 @@ internal static class SpaceFights
     public static readonly SpaceData Clear = With(p => p with { Fog = false });
     /// <summary>And every gun does all of its damage: for tests that weigh a single hit, or time a weapon by what it takes away. How much of it counts in a battle is `DamagePercent` (T520). rule: m7-space-battle §12.6</summary>
     public static readonly SpaceData Full = With(p => p with { Fog = false, DamagePercent = 100 });
+    /// <summary>Everybody sees everybody, and shells are drawn against the table of hits when they are fired, as before order 162: for the tests of that rule, which holds with `RealShells` off. rule: m7-space-battle §12.1, §12.3, §12.5</summary>
+    public static readonly SpaceData Drawn = With(p => p with { Fog = false, RealShells = false });
     /// <summary>And no shell does damage.</summary>
     public static readonly SpaceData Harmless = With(p => p with { Fog = false, DamagePercent = 0 });
 
@@ -96,13 +98,16 @@ internal static class SpaceFights
         return o;
     }
 
-    private static readonly Lazy<Record[]> _whole = new(() =>
+    private static readonly Lazy<Record[]> _whole = new(() => Four(true)), _wholeDrawn = new(() => Four(false));
+    private static Record[] Four(bool realShells)
     {
         var plans = new (string Scene, ulong Seed, bool Volley)[] { ("three-rocks", 1, false), ("three-rocks", 2, true), ("five-wasps", 1, false), ("two-rakes", 1, false) };
         var all = new Record[plans.Length];
-        Parallel.For(0, all.Length, i => all[i] = Battle(plans[i].Scene, plans[i].Seed, With(p => p with { VolleyFire = plans[i].Volley })));
+        Parallel.For(0, all.Length, i => all[i] = Battle(plans[i].Scene, plans[i].Seed, With(p => p with { VolleyFire = plans[i].Volley, RealShells = realShells })));
         return all;
-    });
+    }
     /// <summary>Four battles: the first scene in both rhythms, five Wasps, two Rakes.</summary>
     public static Record[] Whole => _whole.Value;
+    /// <summary>The same four with shells that are drawn when they are fired (`RealShells` off).</summary>
+    public static Record[] WholeDrawn => _wholeDrawn.Value;
 }
