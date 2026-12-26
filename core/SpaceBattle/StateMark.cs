@@ -24,6 +24,8 @@ internal struct StateMark
         if (o.Kind == SpaceOrderKind.Escort) Add(o.Bearing); else if (o.Kind == SpaceOrderKind.Behaviour) Add((int)o.Behaviour); else if (o.Kind == SpaceOrderKind.Field) Add((int)o.Switch);
         if (o.Manner != default) Add((int)o.Manner);
         if (o.Contact > 0) Add(o.Contact);
+        if (o.Until >= 0) { Add(-3); Add(o.Until); }
+        if (o.Covers) Add(-4);
         if (o.Leader >= 0) { Add(o.Leader); Add(o.Pace); Add(o.JoinPace); }
         if (o.Turn > 0) Add(o.Turn);
         if (o.Points.IsDefault) return;

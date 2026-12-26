@@ -21,6 +21,10 @@ public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
     /// front of it. rule: m7-space-battle §8 (Escort)
     /// </summary>
     public int Bearing { get; init; }
+    /// <summary>Escort: only until the shield of this enemy is down, then the ship attacks it; -1 = for good. rule: m7-space-battle §19.6 (order 121)</summary>
+    public int Until { get; init; } = -1;
+    /// <summary>Attack: while the target's shield is up a ship that can do nothing to it covers the biggest friend that attacks it too. rule: m7-space-battle §19.6 (order 121)</summary>
+    public bool Covers { get; init; }
     public SpaceBehaviour Behaviour { get; init; }
     /// <summary>Field: how the generator is to be set. rule: m7-space-battle §21.2</summary>
     public FieldSwitch Switch { get; init; }
@@ -49,6 +53,8 @@ public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
     public static SpaceOrder Hold(int ship, int target) => Attack(ship, target, AttackManner.Hold);
     public static SpaceOrder Stop(int ship) => new(ship, SpaceOrderKind.Stop);
     public static SpaceOrder Escort(int ship, int friend, int bearing = 0) => new(ship, SpaceOrderKind.Escort) { Target = friend, Bearing = bearing };
+    /// <summary>Beside this friend until that enemy's shield is down, and then at that enemy. rule: m7-space-battle §19.6 (order 121)</summary>
+    public static SpaceOrder Cover(int ship, int friend, int until, int bearing = 0) => Escort(ship, friend, bearing) with { Until = until };
     /// <summary>Through these places, or straight on, to the edge of the field, and off it 15 s later. rule: m7-space-battle §19.1</summary>
     public static SpaceOrder Retreat(int ship, params (long X, long Y)[] points) => new(ship, SpaceOrderKind.Retreat) { Points = points.ToImmutableArray() };
     /// <summary>Sets the field generator; the ship keeps the order it has. rule: m7-space-battle §21.2</summary>
@@ -463,6 +469,7 @@ public sealed partial class SpaceBattle
             if (order.Kind == SpaceOrderKind.Retreat) foreach (var f in Of(_ships[order.Ship])) if (f.Out || f.Squadron!.Leaves) TakeFighter(f, SpaceOrder.Recall(f.Id));
         }
         _inbox.Clear(); _told.Clear();
+        foreach (var s in _ships) Cover(s);
         // an aggressive ship without an order goes for the nearest enemy it can hurt, and so does one that has fought. rule: m7-space-battle §9
         if (Tick % ThinkTicks != 0) return;
         foreach (var s in _ships)
@@ -503,11 +510,11 @@ public sealed partial class SpaceBattle
 
     /// <summary>Behind its big friend, or where nobody else escorts that one yet. rule: m7-space-battle §9, §18.3</summary>
     private int PlaceBeside(SpaceShip s, SpaceShip friend)
-    {
-        var taken = _ships.Where(x => x != s && !x.Gone && x.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == friend.Id).Select(x => x.Order!.Bearing).ToList();
-        return SmallShips.Places[^1].Select(p => p * SpaceMath.Degree).Prepend(SpaceMath.HalfTurn)
+        => FreePlace(_ships.Where(x => x != s && !x.Gone && x.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == friend.Id).Select(x => x.Order!.Bearing).ToList());
+
+    private static int FreePlace(List<int> taken)
+        => SmallShips.Places[^1].Select(p => p * SpaceMath.Degree).Prepend(SpaceMath.HalfTurn)
             .FirstOrDefault(p => taken.All(t => Math.Abs(SpaceMath.Delta(p, t)) >= SmallShips.ApartDegrees * SpaceMath.Degree), SpaceMath.HalfTurn);
-    }
 
     /// <summary>The nearest big ship of its side, for an escort whose friend is gone.</summary>
     private SpaceShip? NextFriend(SpaceShip s) => _ships.Where(f => f.Id != s.Id && f.Side == s.Side && !f.Gone && !f.Class.Small).MinBy(f => Apart(s.M, f.M));
@@ -566,6 +573,7 @@ public sealed partial class SpaceBattle
     private void EndOrder(SpaceShip s, string why)
     {
         var order = s.Order!;
+        if (order.Until >= 0 && !_ships[order.Until].Gone) { Take(s, GoesIn(order), s.OwnWill); return; } // whom it covered is gone: the attack goes on, or it covers the next one
         DropOrder(s);
         if (Data.Params.FightsOn && order.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort && s.Behaviour != SpaceBehaviour.Passive)
         {
@@ -640,7 +648,8 @@ public sealed partial class SpaceBattle
         if (o.Target >= _ships.Length && o.Target < _units.Length) return "squadron"; // CIWS takes squadrons by itself; no ship can hunt or guard one. rule: m7-space-battle §14.5
         if (o.Target < 0 || o.Target >= _ships.Length) return "gone";
         var t = _ships[o.Target];
-        if (o.Kind == SpaceOrderKind.Escort) return t.Gone ? "gone" : t.Side != s.Side ? "enemy" : t.Id == s.Id ? "self" : null;
+        if (o.Until >= _ships.Length || o.Until >= 0 && _ships[o.Until].Side == s.Side) return "friend"; // rule: m7-space-battle §19.6
+        if (o.Kind == SpaceOrderKind.Escort) return t.Gone ? "gone" : t.Side != s.Side ? "enemy" : t.Id == s.Id ? "self" : o.Until >= 0 && !Seen(s.Side, _ships[o.Until]) ? "unseen" : null;
         if (o is { Kind: SpaceOrderKind.Attack, Manner: AttackManner.Hold }) { if (CannotHold(s, t) is { } no) return no; } // rule: m7-space-battle §22.1
         else if (o.Kind == SpaceOrderKind.Attack && !s.Armed) return "guns"; // rule: m7-space-battle §8
         // a ship that is gone without this side having seen it end is just not seen
