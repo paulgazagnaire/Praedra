@@ -12,7 +12,7 @@ public class SpaceShellsTests
     private const int First = 0, Second = 1, Third = 2;
 
     /// <summary>A gunner who judges the speed right and points his turret exactly.</summary>
-    private static readonly SpaceData Exact = With(p => p with { Fog = false, LeadErrorPercent = 0, AimErrorMilliDegrees = 0, BarrelErrorMilliDegrees = 0 });
+    private static readonly SpaceData Exact = With(p => p with { Fog = false, LeadErrorPercent = 0, AimErrorMilliDegrees = 0, PulseAimErrorMilliDegrees = 0, BarrelErrorMilliDegrees = 0 });
     private static readonly SpaceData Usual = With(p => p with { Fog = false });
 
     private static (List<TurnFired> Fired, List<TurnLanded> Landed) Shells(IEnumerable<SpaceEvent> all)

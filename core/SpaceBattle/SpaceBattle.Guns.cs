@@ -300,7 +300,7 @@ public sealed partial class SpaceBattle
             long gap = Gap(s.Class, s.M, e.Class, e.M);
             long threat = SpaceDamage.Threat(Data, e.Fighting, _ships.Where(x => !x.Gone && x.Side == s.Side).Select(x => x.Fighting));
             int good = Good(s, b, e);
-            var it = (good, SpaceDamage.Score(Data, threat, SpaceDamage.PerSecond(Data, s.Fighting, b.Arc, e.Fighting, gap, good == 2), e.Fighting), good == 1 && e.Shield == 0, good == 1 ? -gap : 0, e.Id);
+            var it = (good, SpaceDamage.Score(Data, threat, SpaceDamage.PerSecond(Data, s.Fighting, b.Arc, e.Fighting, gap, good == 2, ShotLine.Of(s.M, e.M, gap)), e.Fighting), good == 1 && e.Shield == 0, good == 1 ? -gap : 0, e.Id);
             if (best.Id < 0 || (it.good, it.Item2, it.Item3, it.Item4).CompareTo((best.Good, best.Score, best.Bare, best.Near)) > 0) best = it;
         }
         // heavy guns take a squadron only when no ship is in reach. rule: m7-space-battle §14.9
