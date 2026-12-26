@@ -19,7 +19,10 @@ public partial class SpaceDoorCheck
     {
         if (of == "campaign") { foreach (bool b in CampaignFilm()) yield return b; yield break; }
         if (of != "") { var record = Rules.SpaceRecord.Read(of); SpaceCommand.Before = c => { c.Resumes = record; c.FoughtWith = null; }; }
-        foreach (bool b in First()) yield return b; _until = 0.5; yield return true; if (of == "") foreach (bool b in ToTheEnd()) yield return b; else { GetViewport().Disable3D = true; foreach (bool b in Until(() => Battle?.Ended == true, 600)) yield return b; GetViewport().Disable3D = false; } SpaceCommand.Before = null; Check("the card is there", Battle?.Ended == true); if (Battle?.Ended != true) yield break;
+        foreach (bool b in First()) yield return b; _until = 0.5; yield return true; if (of == "") foreach (bool b in ToTheEnd()) yield return b; else
+        {
+            GetViewport().Disable3D = true; double from = Time.GetTicksMsec(); for (int n = 0; Battle?.Ended != true && Time.GetTicksMsec() - from < 600_000; n++) { _until = 1; yield return true; if (n % 20 == 0) GD.Print($"     {(Time.GetTicksMsec() - from) / 1000:0} s: {(Battle?.Raised == true ? $"tick {Battle.View.Tick}, clock {Battle.Clock:0.0}, way in {Battle.Opening}, result {Battle.View.Result != null}, stopped {Battle.Paused}" : Battle?.Stage)}"); } GetViewport().Disable3D = false;
+        } SpaceCommand.Before = null; Check("the card is there", Battle?.Ended == true); if (Battle?.Ended != true) yield break;
         _until = 1.5; yield return true; GD.Print($"     {Battle.CardSays}"); int i = 0; foreach (var leaves in new[] { SpaceFilmCheck.Out.AtTheEnd, SpaceFilmCheck.Out.AtOnce, SpaceFilmCheck.Out.InTheMiddle, SpaceFilmCheck.Out.AtTheEnd })
         {
             foreach (bool b in Seen(leaves, i == 0)) yield return b; if (Battle?.Ended != true) yield break; for (int k = 0; k < 3; k++) { GC.Collect(); GC.WaitForPendingFinalizers(); _until = 0.3; yield return true; }
