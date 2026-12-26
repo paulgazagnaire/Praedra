@@ -118,7 +118,7 @@ float sun_at(vec3 p, vec3 n) {
 	if (min(at.x, at.y) < 1.0 || max(at.x, at.y) > size.x - 3.0) return 1.0;
 	float free = min(0.10 + 1.6 * shade_span / size.x * length(n.xz) * sun_dir.y / max(facing, 0.04), 3.0);
 	vec4 sees = step(textureGather(shade_top, (at + 1.0) / size) * shade_high, vec4(up + free));
-	return mix(mix(sees.w, sees.z, f.x), mix(sees.x, sees.y, f.x), f.y);
+	return mix(mix(sees.w, sees.z, f.x), mix(sees.x, sees.y, f.x), f.y) * under_clouds((u + 0.5) / size, up);
 #endif
 }
 
@@ -174,7 +174,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	float shut = open * mix(0.6, 1.0, crack); vec3 sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) + fill_light * pow(max(dot(wn, normalize(vec3(-sun_dir.x, 0.30, -sun_dir.z))), 0.0), 1.4);
 	v_sky = sky * shut * clamp(1.0 + 1.3 * dot(wn - wide_n, sun_dir), 0.4, 2.0); // the haze on the sun's side glows a little: it draws the folds of the dark side
-	v_sky += v_fire.rgb * mix(0.5, 1.0, shut);
+	v_sky += burnt_out(v_albedo * v_fire.rgb * mix(0.5, 1.0, shut)) / max(v_albedo, vec3(0.001));
 	v_sky *= c;
 #ifdef ICE
 	v_sky += inside * (sky * 0.55 * (0.35 + 0.65 * v_rest.z) + sun_colour * sun_strength * 0.050 * v_rest.z * (0.35 + 0.65 * v_rest.x)) * mix(0.35, 1.0, crack) * (1.0 - 0.5 * swept); // light that wanders about in it
@@ -221,6 +221,6 @@ void light() {
 #endif
 		DIFFUSE_LIGHT += stored(mix(c, g, v_rest.y));
 	} else {
-		DIFFUSE_LIGHT += stored_on(v_albedo * LIGHT_COLOR * (1.5 * lamp_falls(ATTENUATION) * clamp(dot(NORMAL, LIGHT) * 0.85 + 0.15, 0.0, 1.0) / PI), vec3(0.022));
+		DIFFUSE_LIGHT += stored_on(burnt_out(v_albedo * LIGHT_COLOR * (1.5 * lamp_falls(ATTENUATION) * clamp(dot(NORMAL, LIGHT) * 0.85 + 0.15, 0.0, 1.0) / PI)), vec3(0.022));
 	}
 }
