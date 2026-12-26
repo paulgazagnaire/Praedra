@@ -16,6 +16,9 @@ public sealed partial class ComputerAdmiral
     /// <summary>A big ship at the place.</summary>
     private bool AtGoal(SpaceClass c, in Motion m) => Goal is { } place && !c.Small && place.Has(m.Xmm, m.Ymm);
 
+    /// <summary>One of its big ships stands at the place it came for: that wins the battle, so nobody goes home for want of hits. rule: m7-space-battle §30.10</summary>
+    private bool Takes => Goal != null && !Guards(Cause!) && _p.View.TaskHeld.Ship >= 0;
+
     /// <summary>The way that every plan is laid along ends at the place, and the guard's begins there. rule: m7-space-battle §30.10</summary>
     private void AimAtGoal((long X, long Y) from, (long X, long Y) foes)
     {

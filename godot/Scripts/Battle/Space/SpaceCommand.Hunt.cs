@@ -56,6 +56,6 @@ public partial class SpaceCommand
     void ComesBack(int ship, float last)
     {
         if (_view.Ship(ship) is not { } foe || Own().MinBy(s => Gap(s, foe)) is not { } near) return; float far = Gap(near, foe) / 1e6f; Put(ship, $"The {_log.Ships[ship].Class} again, {(far < 0.95f ? $"{Math.Max(100, Mathf.RoundToInt(far * 10) * 100)} m" : $"{Mathf.RoundToInt(far)} km")} off your {near.Class.Name}", false);
-        if (far < NearAgain && _meets < 0 && _clock - _sightStop >= StopsAgain && StopsAtContact && _screen.StopAtFirstContact && _ready) { (_meets, _meetsAt) = (ship, _clock + Appears); _back = (ship, last); }
+        if (far < NearAgain && _meets < 0 && _clock - _sightStop >= StopsAgain && StopsAtContact && _stopsSight && _screen.StopAtFirstContact && _ready) { (_meets, _meetsAt) = (ship, _clock + Appears); _back = (ship, last); }
     }
 }

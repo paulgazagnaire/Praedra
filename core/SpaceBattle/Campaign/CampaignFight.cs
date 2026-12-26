@@ -234,7 +234,8 @@ public sealed partial class CampaignFight
     }
 
     /// <summary>Ready for its first tick.</summary>
-    public SpaceBattle Battle(bool log = false, bool events = false) => SpaceBattle.Create(Scene, Data, Dice, log, events);
+    /// <param name="person">The side that a person leads, see <see cref="SpaceScene.Person"/>; -1 = computers lead both.</param>
+    public SpaceBattle Battle(bool log = false, bool events = false, int person = -1) => SpaceBattle.Create(Scene with { Person = person }, Data, Dice, log, events);
 
     // ---- what comes out. rule: m7-campaign-battles §What comes out
 

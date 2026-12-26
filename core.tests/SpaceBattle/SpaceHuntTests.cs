@@ -88,7 +88,7 @@ public class SpaceHuntTests
     [InlineData("Rake", "Mandate", "Writ")]
     public void AShipThatHasFoughtGoesOn(string name, string big, string small)
     {
-        var b = Fight(With(p => p with { DamagePercent = 0 }), 1, Open, At(name, 0, 0, 0), At(small, 0, 2500, 0), At(big, 2000, 2500, 90), At(small, 0, 7000, 0));
+        var b = Fight(With(p => p with { DamagePercent = 0, BrokenPercent = 0 }), 1, Open, At(name, 0, 0, 0), At(small, 0, 2500, 0), At(big, 2000, 2500, 90), At(small, 0, 7000, 0)); // the last one of them would be seen from everywhere: T537
         SpaceShip s = b.Ships[0];
         Run(b, 5);
         b.Submit(SpaceOrder.Attack(0, 1));

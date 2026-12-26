@@ -272,6 +272,28 @@ public static class SpaceShips
         var all = kinds.DistinctBy(k => k.Name).ToArray(); new System.Threading.Thread(() => { foreach (var k in all) for (int spot = -Spots / 2; spot <= Spots / 2; spot++) for (int way = 0; way < Ways; way++) Near(k, way, spot); }) { IsBackground = true, Priority = System.Threading.ThreadPriority.Lowest, Name = "where shells strike" }.Start();
     }
 
+    /// <summary>Where a shell that flies along this line strikes the hull that is drawn (order 162), all in the ship's own axes: the first plate on its way, and of that the upper edge, so that what it does can be seen from above. The line may pass a little over or under a hull that is not the one
+    /// the gun was laid on; then it is lowered or lifted until it meets it. Null: the model has a gap there.</summary>
+    public static Vector3? Meets(this Kind k, Vector3 start, Vector3 way)
+    {
+        way.Y = 0; way = way.Normalized(); float high = k.Size.Y; foreach (float y in new[] { start.Y, 0.05f * high, 0.25f * high, -0.15f * high, 0.4f * high })
+        {
+            if (First(k, start with { Y = y }, way) is not float far) continue; var on = start with { Y = y } + way * far; var down = (way + Vector3.Down * 0.42f).Normalized(); return First(k, on - down * k.Length, down) is float near && near > k.Length - 80 ? on - down * (k.Length - near) : on;
+        }
+        return null;
+    }
+    /// <summary>How far off the first plate on a line is.</summary>
+    static float? First(Kind k, Vector3 at, Vector3 way)
+    {
+        var s = k.Skin; float best = float.PositiveInfinity;
+        for (int t = 0; t < s.Length; t += 3)
+        {
+            Vector3 a = s[t], e = s[t + 1] - a, f = s[t + 2] - a, p = way.Cross(f); float det = e.Dot(p); if (det is < 1e-6f and > -1e-6f) continue; float inv = 1 / det; var q = at - a; float u = q.Dot(p) * inv; if (u < 0 || u > 1) continue;
+            var r = q.Cross(e); float v = way.Dot(r) * inv; if (v < 0 || u + v > 1) continue; float far = f.Dot(r) * inv; if (far >= 0 && far < best) best = far;
+        }
+        return best < float.PositiveInfinity ? best : null;
+    }
+
     static Vector3 Cast(Kind k, float z, Vector3 from)
     {
         z = Math.Clamp(z, -k.Length * 0.49f, k.Length * 0.49f); ReadOnlySpan<Vector3> tries = [new(0, 0.05f, 0), new(0, -0.15f, 0), new(0, 0.25f, 0), new(0, 0, 0.02f), new(0, 0, -0.02f), new(-0.1f, 0, 0), new(0.1f, 0, 0), new(-0.2f, 0, 0), new(0.2f, 0, 0), new(-0.3f, 0, 0), new(0.3f, 0, 0)]; var s = k.Skin;

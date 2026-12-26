@@ -26,6 +26,9 @@ public sealed partial class SpaceLog
     public readonly record struct Shell(bool Hit, float Along, float Miss, bool Marked = false);
     /// <summary>One turn of one turret and how it ended. Moments in seconds. From, At: which ships (places in Ships). Turned: when the turret began to swing to this target, or less than 0. From is Nobody (-1) when the Hand does not see who fired: then the shell comes into sight at Out.</summary>
     public sealed class Shot { public int N, From, At, Rock = -1; public float Fired, Lands, Turned = -1, HullLost, ShieldLost; public Gun Gun; public string Mount, Arc; public Vector3 To, RockAt, Out; public Shell[] Shells; public End End; public int Glanced;
+        /// <summary>A shell that flies straight on and belongs to nobody (order 162) is a shot of its own: where the rules have it at the moment Since, metres a second, and when it is gone if nothing stops it. Met: where they say that it came to its end; Along, Across: and on which spot of the hull, parts of its length ahead of the middle and of its width to starboard.
+        /// Barrel: which shell of its turn, of how many; the first one shows the flash. With: how many shells of the turn struck the same thing together, and With.Of which of them this is.</summary>
+        public (Vector3 From, Vector3 Speed, float Since, float Gone)? Way; public Vector3? Met; public (int Of, int All) Barrel = (0, 1), With = (0, 1); public bool First => Barrel.Of == 0;
         /// <summary>Whether this shell glanced off the plates: of the marked ones that hit, the last Glanced (a shell that still went into the shield did not).</summary>
         public bool Glances(int shell) { if (Glanced == 0 || !Shells[shell].Hit || !Shells[shell].Marked) return false; int later = 0; for (int k = shell + 1; k < Shells.Length; k++) if (Shells[k].Hit && Shells[k].Marked) later++; return later < Glanced; } }
     /// <summary>One ship at one tick. Speed is what it moved with during the tick that ends here. Nose and Swing: degrees and degrees a second, to the right positive, 0 = north, never jumping from 360 to 0.
@@ -101,7 +104,7 @@ public sealed partial class SpaceLog
                 l[^1] = new Row(true, Back(M(u[x]), M(u[y])), Back(M(u[vx]), M(u[vy])), n, M(u[turn]), M(u[main]), M(u[jet]), M(u[jetDir]) - Lies, hull < 0 ? 1 : M(u[hull]), shield < 0 ? 0 : M(u[shield]), seen < 0 ? 3 : u[seen].GetInt32());
             }
         }
-        log.Rows = rows; log.Last = log.Rows.Length == 0 ? 0 : log.Rows[0].Count - 1; if (log.Last < 1) throw new InvalidDataException("the battle log has no ticks: " + path);
+        log.Rows = rows; log.Last = log.Rows.Length == 0 ? 0 : log.Rows[0].Count - 1; log.Passed(); if (log.Last < 1) throw new InvalidDataException("the battle log has no ticks: " + path);
         return log;
     }
 
@@ -120,10 +123,21 @@ public sealed partial class SpaceLog
             case "aim": if (Who("id") is >= 0 and int aimer) aims[(aimer, e.GetProperty("mount").GetString(), Who("target"))] = t; break;
             case "fire":
                 if (Who("id") is not (>= 0 and int from) || Who("target") is not (>= 0 and int at)) break;
+                if (e.TryGetProperty("ways", out var ways))
+                {
+                    var goal = e.GetProperty("to"); float since = -1; if (aims.Remove((from, e.GetProperty("mount").GetString(), at), out float swung)) since = swung;
+                    Leave(new Shot { N = e.GetProperty("n").GetInt32(), From = from, At = at, Fired = t, Lands = e.GetProperty("land").GetInt32() * Tick, Turned = since, Gun = Enum.Parse<Gun>(e.GetProperty("gun").GetString(), true), Mount = e.GetProperty("mount").GetString(), Arc = e.GetProperty("arc").GetString(), To = Back(M(goal[0]), M(goal[1])) }, e.GetProperty("from").GetInt32(),
+                        ways.EnumerateArray().Select(w => new Praedra.Core.SpaceBattle.ShellWay(w[0].GetInt64(), w[1].GetInt64(), w[2].GetInt64(), w[3].GetInt64(), w[4].GetInt32())).ToArray()); break;
+                }
                 var to = e.GetProperty("to"); var s = new Shot { N = e.GetProperty("n").GetInt32(), From = from, At = at, Fired = t, Lands = e.GetProperty("land").GetInt32() * Tick, Gun = Enum.Parse<Gun>(e.GetProperty("gun").GetString(), true), Mount = e.GetProperty("mount").GetString(), Arc = e.GetProperty("arc").GetString(), To = Back(M(to[0]), M(to[1])) };
                 s.Shells = e.GetProperty("shots").EnumerateArray().Select(q => new Shell(q[0].GetInt32() == 1, q[1].GetInt32() / 1000f, q[2].GetInt32(), q.GetArrayLength() > 3 && q[3].GetInt32() == 1)).ToArray(); if (aims.Remove((from, s.Mount, at), out float turned)) s.Turned = turned;
                 shots[s.N] = s; (IsCraft(from) || IsCraft(at) ? WingShots : Shots).Add(s); break;
             case "land":
+                if (e.TryGetProperty("strikes", out var strikes))
+                {
+                    Struck(e.GetProperty("n").GetInt32(), t, Who("target"), Ended(e.GetProperty("end").GetString()), M(e.GetProperty("hull")), M(e.GetProperty("shield")), e.TryGetProperty("glanced", out var thrown) ? thrown.GetInt32() : 0, e.TryGetProperty("rock", out var stone) ? stone.GetInt32() : -1,
+                        strikes.EnumerateArray().Select(q => new Praedra.Core.SpaceBattle.ShellStrike(q[0].GetInt32(), q[1].GetInt64(), q[2].GetInt64(), q[3].GetInt32(), q[4].GetInt32(), q[5].GetInt32())).ToArray()); break;
+                }
                 if (!shots.TryGetValue(e.GetProperty("n").GetInt32(), out var l)) break; l.Lands = t; l.End = Ended(e.GetProperty("end").GetString()); l.HullLost = M(e.GetProperty("hull")); l.ShieldLost = M(e.GetProperty("shield")); l.Glanced = e.TryGetProperty("glanced", out var off) ? off.GetInt32() : 0;
                 if (l.End == End.Rock) { l.Rock = e.GetProperty("rock").GetInt32(); var p = e.GetProperty("at"); l.RockAt = Back(M(p[0]), M(p[1])); } break;
             case "shield": if (Who("id") is >= 0 and int up && !IsCraft(up)) Shields.Add((t, up, e.GetProperty("up").GetInt32() == 1)); break;
@@ -147,10 +161,9 @@ public sealed partial class SpaceLog
 public sealed class SpaceFlight
 {
     readonly List<SpaceLog.Row> _r = new(); int _known; readonly float _dt; public readonly SpaceLog.Ship Ship; // _known: so many rows have happened; behind them stands a guess of where it goes on (a live battle only)
-    readonly List<(float From, float To, float Full)> _burns = new(); // seconds; Full: the last moment it still burned hard
     /// <summary>How big it is drawn, of its model: the player may choose that for the ships (SpaceShipSize).</summary>
     public float Scale => _ship ? SpaceShipSize.Share : 1; readonly bool _ship;
-    readonly float _leanMost, _leanSlow, _swingFull; int _there = -1, _full; bool _burning;
+    readonly float _leanMost, _leanSlow, _swingFull; int _there = -1;
     /// <summary>When it was destroyed (seconds); from then on it glides, turns and rolls on by itself.</summary>
     public float Dead { get; private set; } = float.PositiveInfinity; readonly float _roll; float _ends = float.NegativeInfinity; // Dead: the last tick with a row of it; _ends: the tick of its end, one later, when the first fire of its death is drawn
 
@@ -167,16 +180,14 @@ public sealed class SpaceFlight
         int k = _r.Count;
         // where it is not there (yet, or no more, or out of sight) it waits at its nearest place, so that nothing of it is ever drawn from the middle of the field
         if (r.There) { for (int q = _there + 1; q < k; q++) _r[q] = Waits(r); _there = k; } else if (_there >= 0) r = Waits(_r[_there]);
-        _r.Add(r); if (r.Main <= 0) { _burning = false; return; } if (k == 0) return;
-        if (!_burning) { _burning = true; _full = k; _burns.Add(((k - 1) * _dt, 0, 0)); } else if (r.Main >= 0.85f * _r[_full].Main) _full = k;
-        _burns[^1] = (_burns[^1].From, k * _dt, _full * _dt);
+        _r.Add(r); Heats(r, k);
     }
     static SpaceLog.Row Waits(SpaceLog.Row near) => near with { There = false, Speed = default, Swing = 0, Main = 0, Jet = 0 };
 
     /// <summary>A live battle: one more tick has happened, and this is how it will probably go on (its own plan, or straight on). The guess is thrown away with the next tick.</summary>
     public void Grow(SpaceLog.Row now, IEnumerable<SpaceLog.Row> ahead) { Guess([]); Add(now); _known = _r.Count; Guess(ahead); }
     /// <summary>Before the first tick: it stands there now.</summary>
-    public void Stands(SpaceLog.Row now) { if (_known > 1) return; _r.Clear(); _there = -1; _burns.Clear(); _burning = false; Add(now); _known = 1; _levels?.Changed(true); }
+    public void Stands(SpaceLog.Row now) { if (_known > 1) return; _r.Clear(); _there = -1; _heat.Clear(); Add(now); _known = 1; _levels?.Changed(true); }
     public void Guess(IEnumerable<SpaceLog.Row> ahead) { _r.RemoveRange(_known, _r.Count - _known); _r.AddRange(ahead); _levels?.Changed(false); }
 
     public void Die(float at) { if (Dead < float.PositiveInfinity) return; Dead = Math.Max(0, _there) * _dt; _ends = at; }
@@ -193,7 +204,6 @@ public sealed class SpaceFlight
     public float Shield(float t) => At(Tick(t)).Shield / Math.Max(1, Ship.Shield);
     public bool Seen(float t) => (At(Tick(t)).Seen & 1) != 0;
 
-    public IReadOnlyList<(float From, float To, float Full)> Burns => _burns;
     public bool There(float t) => At(Tick(t)).There || t >= Dead && t < _ends;
     int Tick(float t) => (int)MathF.Ceiling(t / _dt - 1e-3f);
     SpaceLog.Row At(int k) => _r[Math.Clamp(k, 0, _r.Count - 1)];
@@ -239,11 +249,28 @@ public sealed class SpaceFlight
         return _leanMost * Math.Clamp(sum / all / _swingFull, -1, 1);
     }
 
-    /// <summary>How hard the main engines push at this moment, 0 to 1, just as the log has it.</summary>
-    public float Main(float t) => Math.Max(0, At(Tick(t)).Main);
-    public (float power, float push) Jet(float t) { var r = At(Tick(t)); return (r.Jet, r.Push); }
-    /// <summary>How long the engines have been burning without a break (seconds); less than 0: they are dark.</summary>
-    public float Burning(float t) { foreach (var b in _burns) if (t > b.From + 1e-4f && t <= b.To + 1e-4f) return t - b.From; return -1; }
+    // ---------------------------------------------------------------- engines, as the eye sees them (order 161, after Paul: "make sure that when they are accelerating, it's a continuous burn")
+
+    /// <summary>So many seconds the flames and jets are behind the battle. The picture runs up to 0.15 s ahead of the last tick (SpaceCommand.Slack), and what an engine does there nobody knows yet: asked for that moment every engine was dark, in two pictures of three.
+    /// So all of it is worked out from ticks that have happened, and a battle that is being fought, its film and "Watch it again" show the same fire.</summary>
+    public const float Lag = 0.2f;
+    const float Swells = 0.3f, Dies = 0.5f, Rests = 3, Low = 0.3f, Blows = 0.25f; // seconds: from dark to a full flame, from full to dark, how long a pause in one flight keeps a low flame, and how high that is; seconds in which a jet comes and goes
+    /// <summary>At a tick. Flame: 0 to 1. Lit: the moment it was lit; a pause that kept its low flame does not count. Rest: so long the engine has not pushed. Jet: where its jets push the ship, as long as they are strong.</summary>
+    readonly record struct Heat(float Flame, float Lit, float Rest, Vector2 Jet);
+    readonly List<Heat> _heat = new(); // one for every tick that has happened
+
+    void Heats(SpaceLog.Row r, int k)
+    {
+        var was = k > 0 ? _heat[k - 1] : default; bool on = r.Main > 0; float rest = on ? 0 : was.Rest + _dt, goal = on ? 0.5f + 0.5f * r.Main : r.There && rest <= Rests ? Math.Min(Low, was.Flame) : 0, a = Mathf.DegToRad(r.Push);
+        _heat.Add(new(k == 0 ? 0 : Mathf.MoveToward(was.Flame, goal, _dt / (goal > was.Flame ? Swells : Dies)), on && was.Flame <= 0 ? Math.Max(0, k - 1) * _dt : was.Lit, rest, k == 0 ? default : was.Jet.MoveToward(new Vector2(MathF.Sin(a), -MathF.Cos(a)) * r.Jet, _dt / Blows)));
+    }
+    /// <summary>What was the last thing known at this moment, and how far it is to the next. Behind the last tick everything stays as it is; only when no tick comes any more (the battle is over) it dies down.</summary>
+    (Heat, Heat, float, float) Heated(float t) { int last = _heat.Count - 1; if (last < 0) return default; float x = Math.Max(0, (t - Lag) / _dt); int k = Math.Min((int)x, Math.Max(0, last - 1)); return (_heat[k], _heat[Math.Min(k + 1, last)], Math.Min(1, x - k), Math.Clamp(1.5f - (x - last) * _dt, 0, 1)); }
+
+    /// <summary>How strong the flame is, 0 to 1, and for how long it has been burning without a break, in seconds; less than 0: it is dark.</summary>
+    public (float Flame, float Burning) Fire(float t) { var (a, b, f, left) = Heated(t); float flame = Mathf.Lerp(a.Flame, b.Flame, f) * left; return flame <= 0 ? (0, -1) : (flame, Math.Max(0, t - Lag - (b.Flame > 0 ? b.Lit : a.Lit))); }
+    /// <summary>How hard the jets blow, 0 to 1, and the way their gas leaves.</summary>
+    public (float Power, Vector3 Way) Jet(float t) { var (a, b, f, left) = Heated(t); var push = a.Jet.Lerp(b.Jet, f) * left; float power = push.Length(); return power < 1e-3f ? (0, default) : (power, new Vector3(-push.X, 0, -push.Y) / power); }
 
     /// <summary>How long the flame is, in ship lengths (check M7): 0.6 at the order, 0.4 after a second, 0.25 after two, then 0.12. It shoots out within a quarter of a second (M2) and stands in full after a third (L15).</summary>
     public static float Flame(float burning)
