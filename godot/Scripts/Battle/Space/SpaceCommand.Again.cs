@@ -40,7 +40,7 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- while it runs
 
     const float LineStays = 5, FilmTurns = 1.5f; const int Before1 = 30, BeforeFirst = 10, NotAgain = 20, ShellAgo = 50, ShellSoon = 30; // seconds the line at the bottom stays; as fast as this while nobody fires; ticks: so long before a moment it goes on, before the first shell; a moment that is nearer than this is the one he sees already; so long after the last shell it runs faster, so long before the next one no longer
-    bool _wantsNext, _closes, _goesBack, _backAlready; float _askedAt; SpacePane _filmPane; SpaceShade _filmShade;
+    bool _wantsNext, _closes, _goesBack, _backAlready, _partsSaid; float _askedAt; SpacePane _filmPane; SpaceShade _filmShade;
 
     /// <summary>Once this picture is done: nothing of it is left to be drawn then.</summary>
     void GoBack() { if (!_backAlready) Callable.From(() => Leave?.Invoke()).CallDeferred(); _backAlready = true; }
@@ -52,6 +52,7 @@ public partial class SpaceCommand
     {
         if (Replays == null) return; if (_goesBack) { GoBack(); return; }
         int now = _view.Tick; if (!Over) { float speed = _host.Rerun.Fires(now - ShellAgo, now + ShellSoon) || _log.Deaths.Any(d => d.At > _clock - 12) ? 1 : FilmTurns; if (_host.Speed != speed) _host.Speed = speed; }
+        if (!_partsSaid && _host.Rerun.All) { _partsSaid = true; if (_host.Rerun.PartsAt is int p) GD.PushWarning($"This battle shows itself differently from tick {p} on: it is not the one that was fought."); }
         if (!_wantsNext) return; if (Over) { _wantsNext = false; _goesBack = true; return; }
         if (_host.Rerun.Next(now + Before1 + NotAgain) is { } m) Jump(m.Tick - (m.What == "first shells" ? BeforeFirst : Before1), m); else if (_host.Rerun.All) { if (now < _host.Rerun.Ticks - Before1) Jump(_host.Rerun.Ticks - Before1, null); } else { _host.Rerun.Hurries = true; return; } // the last moments of the battle, or it does not know yet
         _wantsNext = _host.Rerun.Hurries = false;

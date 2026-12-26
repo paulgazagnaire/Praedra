@@ -31,16 +31,15 @@ static class SpaceFilmCheck
         else
         {
             foreach (bool b in Until(() => film.Raised, Loads)) yield return b; check("the film is there", film.Raised); if (!film.Raised) yield break; check("nobody can order anything, and both fleets are led by the past", film.Watching && film.Campaign == null && film.Host.Mine == null && film.Host.Keeps == null);
-            check("everybody is in sight", film.View.Ships.Length == ended.Ships.Count); foreach (bool b in Until(() => film.View.Tick > 5, 60)) yield return b; int at = film.View.Tick; check($"it runs, tick {at}", at > 5); if (shot != null) foreach (bool b in shot("the film")) yield return b;
+            var again = film.Film; check("everybody is in sight", film.View.Ships.Length == ended.Ships.Count); foreach (bool b in Until(() => film.View.Tick > 5, 60)) yield return b; int at = film.View.Tick; check($"it runs, tick {at}", at > 5); if (shot != null) foreach (bool b in shot("the film")) yield return b;
             Key(Godot.Key.Space); foreach (bool b in Until(() => film.Paused, 10)) yield return b; foreach (bool b in For(0.5)) yield return b; at = film.View.Tick; foreach (bool b in For(1)) yield return b; check($"Space stops it at tick {at}", film.Paused && film.View.Tick == at); Key(Godot.Key.Space); foreach (bool b in Until(() => film.View.Tick > at, 20)) yield return b; check("and goes on", film.View.Tick > at);
-            foreach (bool b in Until(() => film.Film.All, Works)) yield return b; check($"all of it is known: {film.Film.Ticks} ticks", film.Film.All);
-            if (film.Film.All) { check($"it is the same battle to the millimetre{(film.Film.PartsAt is int p ? $", but for tick {p}" : "")}", film.Film.PartsAt == null); check($"the same ships with the same hulls: {State(film.Film.Fought)}", State(film.Film.Fought) == State(ended) && film.Film.Fought.Result == ended.Result); }
             at = film.View.Tick; Key(Godot.Key.Right); foreach (bool b in Until(() => film.View.Tick > at + 30 || battle() == first, 20)) yield return b; check($"the right arrow jumps from tick {at} to {film.View.Tick}", film.View.Tick > at + 20 || battle() == first); if (shot != null && battle() == film) { foreach (bool b in For(1)) yield return b; foreach (bool b in shot("the next big moment")) yield return b; }
             if (leaves == Out.InTheMiddle) Key(Godot.Key.Escape);
             else
             {
                 int jumps = 1; double until = Time.GetTicksMsec() + Works * 1000; while (battle() == film && film.View.Result == null && Time.GetTicksMsec() < until) { Key(Godot.Key.Right); jumps++; foreach (bool b in For(1)) yield return b; } check($"{jumps} jumps lead to its end, tick {film.View.Tick}", film.View.Result != null && film.View.Tick == ended.Tick);
                 if (battle() == film) { var shown = film.View.Ships.Where(s => ended.Ships[s.Id].Fate == Rules.ShipFate.OnField).ToArray(); check("the picture ends with the same hulls too", shown.All(s => s.Hull == ended.Ships[s.Id].Hull)); }
+                check($"all of it was fought again: {again.Ticks} ticks", again.All); if (again.All) { check($"it is the same battle to the millimetre{(again.PartsAt is int p ? $", but for tick {p}" : "")}", again.PartsAt == null); check($"the same ships with the same hulls: {State(again.Fought)}", State(again.Fought) == State(ended) && again.Fought.Result == ended.Result); }
             }
         }
         foreach (bool b in Until(() => battle() == first, 60)) yield return b; foreach (bool b in For(1.5)) yield return b; check("back at the card", battle() == first && first.Ended && first.Card == card && card.At("watch") != null); if (battle() != first) yield break;

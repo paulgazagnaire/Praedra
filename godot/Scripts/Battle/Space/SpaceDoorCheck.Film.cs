@@ -11,13 +11,15 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceDoorCheck
 {
     void PressCard(string name) { if (Battle?.Card?.At(name) is { } at) Press(at); }
-    IEnumerable<bool> Seen(SpaceFilmCheck.Out leaves, bool pictures) { GetViewport().Disable3D = !pictures; foreach (bool b in SpaceFilmCheck.Once(() => Battle, PressCard, Check, leaves, pictures ? Shot : null)) yield return b; GetViewport().Disable3D = false; }
+    /// <summary>The field is drawn only for the pictures that are kept: a machine without a graphics chip needs a second and more for each.</summary>
+    IEnumerable<bool> Field(string what) { GetViewport().Disable3D = false; for (int i = 0; i < 4; i++) yield return true; foreach (bool b in Shot(what)) yield return b; GetViewport().Disable3D = true; }
+    IEnumerable<bool> Seen(SpaceFilmCheck.Out leaves, bool pictures) { GetViewport().Disable3D = true; foreach (bool b in SpaceFilmCheck.Once(() => Battle, PressCard, Check, leaves, pictures ? Field : null)) yield return b; GetViewport().Disable3D = false; }
 
     IEnumerable<bool> Films(string of)
     {
         if (of == "campaign") { foreach (bool b in CampaignFilm()) yield return b; yield break; }
         if (of != "") { var record = Rules.SpaceRecord.Read(of); SpaceCommand.Before = c => { c.Resumes = record; c.FoughtWith = null; }; }
-        foreach (bool b in First()) yield return b; _until = 0.5; yield return true; if (of == "") foreach (bool b in ToTheEnd()) yield return b; else foreach (bool b in Until(() => Battle?.Ended == true, 400)) yield return b; SpaceCommand.Before = null; Check("the card is there", Battle?.Ended == true); if (Battle?.Ended != true) yield break;
+        foreach (bool b in First()) yield return b; _until = 0.5; yield return true; if (of == "") foreach (bool b in ToTheEnd()) yield return b; else { GetViewport().Disable3D = true; foreach (bool b in Until(() => Battle?.Ended == true, 600)) yield return b; GetViewport().Disable3D = false; } SpaceCommand.Before = null; Check("the card is there", Battle?.Ended == true); if (Battle?.Ended != true) yield break;
         _until = 1.5; yield return true; GD.Print($"     {Battle.CardSays}"); int i = 0; foreach (var leaves in new[] { SpaceFilmCheck.Out.AtTheEnd, SpaceFilmCheck.Out.AtOnce, SpaceFilmCheck.Out.InTheMiddle, SpaceFilmCheck.Out.AtTheEnd })
         {
             foreach (bool b in Seen(leaves, i == 0)) yield return b; if (Battle?.Ended != true) yield break; for (int k = 0; k < 3; k++) { GC.Collect(); GC.WaitForPendingFinalizers(); _until = 0.3; yield return true; }
