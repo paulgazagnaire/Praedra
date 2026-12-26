@@ -64,8 +64,8 @@ public sealed class RaidEnemy(int side = 1) : ISpaceCommander
     }
 
     /// <summary>Below so much of its hull the big raider goes home: the sooner, the more small ships it knows on the other side, for each of them costs it Wasps. rule: m7-space-battle §19.7 (d)</summary>
-    public static int GiveUpPercent(SpaceParams p, int escorts) => p.RaidGiveUpPercent + Math.Clamp(escorts - 1, 0, EscortsThatCount) * p.RaidEscortPercent;
-    private const int EscortsThatCount = 2; // beyond the first one: a raid is never over before it has begun
+    public static int GiveUpPercent(SpaceParams p, int escorts) => Math.Min(MostGiveUpPercent, p.RaidGiveUpPercent + Math.Clamp(escorts - 1, 0, EscortsThatCount) * p.RaidEscortPercent);
+    private const int EscortsThatCount = 2, MostGiveUpPercent = 70; // beyond the first one, and of its hull: a raid is never over before it has begun
 
     /// <summary>Break the shield, and out of the fire while the small ones are at the engines. rule: m7-space-battle §19.7 (a, b)</summary>
     private void Raid(SpaceParams p, List<ShipView> own, ShipView s, ShipView t, List<SpaceOrder> orders)
