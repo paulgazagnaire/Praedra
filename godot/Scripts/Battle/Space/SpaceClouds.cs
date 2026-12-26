@@ -50,6 +50,8 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
     public float Loose { get; init; }
     /// <summary>How much its shaded side shows its heads: 0 the old way, 1 each spot is as light as the piece of sky it sees, so that the clefts lie dark. Only for a cloud without stars of its own.</summary>
     public float Sky { get; init; }
+    /// <summary>How much more light falls on what faces the sun than on what lies along its rays or turns away: 0 every head the sun reaches is as bright, 1 only the side towards it burns and its back lies in the dark, as on a cloud beside a star.</summary>
+    public float Facing { get; init; }
     /// <summary>In full sun where it is thick, and where it is thin; the body in its own shade; what is left in the deepest folds.</summary>
     public Vector3? Lit { get; init; } public Vector3? Edge { get; init; } public Vector3? Body { get; init; } public Vector3? Deep { get; init; }
     public Star[] Stars { get; init; } = [];
@@ -85,7 +87,9 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
 /// </summary>
 public partial class SpaceClouds : Node3D
 {
-    const float U = SpaceLook.Unit, Rim = 4.9f, Voxels = 1.0e6f, SkipMost = 16f, Thin = -0.15f;
+    const float U = SpaceLook.Unit, Rim = 4.9f, Voxels = 1.0e6f, SkipMost = 16f;
+    /// <summary>What lies thinner than this never shows, whatever the nearest detail adds to it: a line of sight passes there without asking for that detail.</summary>
+    static float Thin(CloudLook l) => Math.Max(-0.15f, -0.135f * l.Grain * (l.Form == CloudLook.Shape.Wisp ? 2 : 1));
     public sealed record Block(CloudLook Look, ImageTexture3D Fog, Vector3 At, Vector3 Half, float[] Thick, Vector3I Size);
     static float Gas => SpaceLook.GasY / U;
     readonly List<(Block Block, ShaderMaterial Mat, ShaderMaterial Half)> _clouds = new(); readonly SpaceHalf _half; readonly ShaderMaterial _show; readonly MeshInstance3D _sheet;
@@ -125,12 +129,18 @@ public partial class SpaceClouds : Node3D
         var d = new float[nx * ny * nz]; Vector3 Spot(int x, int y, int z) => low + new Vector3((x + 0.5f) / nx, (y + 0.5f) / ny, (z + 0.5f) / nz) * (high - low); var turned = Turned(look.Seed); var stars = look.Stars.Select(s => (At: Place(s.X, s.Z, s.Up), s.Colour, Reach: s.Reach / U)).ToArray();
         Parallel.For(0, nz, z => { for (int x = 0; x < nx; x++) { var over = Above(Spot(x, 0, z), balls, look); for (int y = 0; y < ny; y++) d[(z * ny + y) * nx + x] = Thick(Spot(x, y, z), over, look, up, down, turned); } });
         float Read(Vector3 p) { int x = (int)((p.X - low.X) / (high.X - low.X) * nx), y = (int)((p.Y - low.Y) / (high.Y - low.Y) * ny), z = (int)((p.Z - low.Z) / (high.Z - low.Z) * nz); return p.X < low.X || p.Y < low.Y || p.Z < low.Z || x >= nx || y >= ny || z >= nz ? 0 : Math.Clamp(d[(z * ny + y) * nx + x] * look.Hard, 0, 1); }
-        float Between(Vector3 p) // the same between the spots: a ray that grazes a slope would find stairs in it, and their shadows look like the grain of wood
+        float Raw(Vector3 p) // how thick between the spots: a ray that grazes a slope would find stairs in it, and their shadows look like the grain of wood
         {
             float fx = Math.Clamp((p.X - low.X) / (high.X - low.X) * nx - 0.5f, 0, nx - 1.01f), fy = Math.Clamp((p.Y - low.Y) / (high.Y - low.Y) * ny - 0.5f, 0, ny - 1.01f), fz = Math.Clamp((p.Z - low.Z) / (high.Z - low.Z) * nz - 0.5f, 0, nz - 1.01f); int x = (int)fx, y = (int)fy, z = (int)fz, i = (z * ny + y) * nx + x, up1 = nx, far1 = nx * ny; fx -= x; fy -= y; fz -= z;
-            float a = d[i] + (d[i + 1] - d[i]) * fx, b = d[i + up1] + (d[i + up1 + 1] - d[i + up1]) * fx, c = d[i + far1] + (d[i + far1 + 1] - d[i + far1]) * fx, e = d[i + far1 + up1] + (d[i + far1 + up1 + 1] - d[i + far1 + up1]) * fx; a += (b - a) * fy; c += (e - c) * fy; return Math.Clamp((a + (c - a) * fz) * look.Hard, 0, 1);
+            float a = d[i] + (d[i + 1] - d[i]) * fx, b = d[i + up1] + (d[i + up1 + 1] - d[i + up1]) * fx, c = d[i + far1] + (d[i + far1 + 1] - d[i + far1]) * fx, e = d[i + far1 + up1] + (d[i + far1 + up1 + 1] - d[i + far1 + up1]) * fx; a += (b - a) * fy; c += (e - c) * fy; return a + (c - a) * fz;
         }
-        var skip = Skip(d, nx, ny, nz, cell); var slices = new byte[nz][];
+        float Between(Vector3 p) => Math.Clamp(Raw(p) * look.Hard, 0, 1);
+        float Faces(Vector3 p) // how squarely the cloud's face looks at the sun here: once over a big head, once over a small one
+        {
+            float all = 0; for (int k = 0; k < 2; k++) { float e = k == 0 ? 3.6f : 1.3f; var out1 = new Vector3(Raw(p - new Vector3(e, 0, 0)) - Raw(p + new Vector3(e, 0, 0)), Raw(p - new Vector3(0, e, 0)) - Raw(p + new Vector3(0, e, 0)), Raw(p - new Vector3(0, 0, e)) - Raw(p + new Vector3(0, 0, e))); all += out1.Normalized().Dot(sun) * (k == 0 ? 0.6f : 0.4f); }
+            return 0.10f + 1.35f * SkyNoise.Step(0.05f, 0.90f, all);
+        }
+        var skip = Skip(d, nx, ny, nz, cell, Thin(look)); var slices = new byte[nz][];
         Parallel.For(0, nz, z =>
         {
             var b = slices[z] = new byte[nx * ny * 4];
@@ -138,7 +148,7 @@ public partial class SpaceClouds : Node3D
             {
                 int i = (z * ny + y) * nx + x, o = (y * nx + x) * 4; b[o] = (byte)Math.Clamp((d[i] * 0.4f + 0.5f) * 255 + 0.5f, 0, 255); b[o + 3] = (byte)Math.Clamp(skip[i] / SkipMost * 255, 0, 255); if (d[i] < -0.5f) continue;
                 var p = Spot(x, y, z); float od = 0; for (int k = 0; k < 10; k++) { var q = p + sun * (0.4f + 0.95f * k); od += (k < 5 && d[i] < 0.8f ? Between(q) : Read(q)) * 0.95f; }
-                b[o + 1] = (byte)Math.Clamp((MathF.Exp(-od * 0.95f) * 0.78f + MathF.Exp(-od * 0.24f) * 0.22f) * 255, 0, 255);
+                float sees = MathF.Exp(-od * 0.95f) * 0.78f + MathF.Exp(-od * 0.24f) * 0.22f; if (look.Facing > 0 && d[i] < 0.8f) sees *= 1 + look.Facing * (Faces(p) - 1); b[o + 1] = (byte)Math.Clamp(sees * 255, 0, 255);
                 if (look.Sky > 0 && stars.Length == 0) { if (d[i] > 0.75f) continue; float open = 0; foreach (var way in Ways) { float o2 = 0; for (int k = 0; k < 5; k++) o2 += Read(p + way * (1.9f + 2.1f * k)) * 2.1f; open += MathF.Exp(-o2 * 0.30f); } b[o + 2] = (byte)Math.Clamp(open / Ways.Length * 255 + 0.5f, 0, 255); continue; }
                 float glow = 0; foreach (var s in stars)
                 {
@@ -170,9 +180,9 @@ public partial class SpaceClouds : Node3D
     }
     static readonly Vector3[] Ways = [Vector3.Up, new Vector3(0.80f, 0.55f, 0.24f).Normalized(), new Vector3(-0.24f, 0.55f, 0.80f).Normalized(), new Vector3(-0.80f, 0.55f, -0.24f).Normalized(), new Vector3(0.24f, 0.55f, -0.80f).Normalized()];
     /// <summary>For every spot how far it is to the nearest one with cloud in it (units, a little less): the picture may jump that far.</summary>
-    static float[] Skip(float[] d, int nx, int ny, int nz, float cell)
+    static float[] Skip(float[] d, int nx, int ny, int nz, float cell, float thin)
     {
-        var s = new float[d.Length]; for (int i = 0; i < d.Length; i++) s[i] = d[i] > Thin ? 0 : 1e6f; float c1 = cell, c2 = cell * 1.4142f, c3 = cell * 1.7320f;
+        var s = new float[d.Length]; for (int i = 0; i < d.Length; i++) s[i] = d[i] > thin ? 0 : 1e6f; float c1 = cell, c2 = cell * 1.4142f, c3 = cell * 1.7320f;
         void Pass(int from, int to, int by)
         {
             for (int z = by > 0 ? 0 : nz - 1; z >= 0 && z < nz; z += by) for (int y = by > 0 ? 0 : ny - 1; y >= 0 && y < ny; y += by) for (int x = by > 0 ? 0 : nx - 1; x >= 0 && x < nx; x += by)
@@ -186,7 +196,7 @@ public partial class SpaceClouds : Node3D
                 s[i] = v;
             }
         }
-        Pass(0, 0, 1); Pass(0, 0, -1); for (int i = 0; i < s.Length; i++) s[i] = Math.Max(0, s[i] * 0.92f - cell * 1.8f); return s;
+        Pass(0, 0, 1); Pass(0, 0, -1); for (int i = 0; i < s.Length; i++) s[i] = Math.Max(0, s[i] * 0.94f - cell * 0.9f); return s;
     }
 
     /// <summary>Every layer of the noise lies at an angle of its own. On one lattice the bulges line up in rows, and from above the cloud looks like a box.</summary>
@@ -271,7 +281,7 @@ public partial class SpaceClouds : Node3D
     {
         var blocks = all.Blocks; if (blocks.Length > 0)
         {
-            AddChild(_half = new SpaceHalf(cam, true)); _half.Before += Order; _show = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_show"), RenderPriority = 1 }; _show.Put("half_map", _half.GetTexture());
+            AddChild(_half = new SpaceHalf(cam, true)); _half.Before += Order; _show = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_show"), RenderPriority = 1 }; _half.Show(_show);
             AddChild(_sheet = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = _show, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2 });
             float span = SpaceBake.Span * U; _haze = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_haze"), RenderPriority = -60 }; _haze.Put("haze_map", all.Haze); _haze.Put("glow_map", all.Glow);
             AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = Vector2.One * span }, Position = Vector3.Down * 75, MaterialOverride = _haze, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2, IgnoreOcclusionCulling = true });
@@ -286,13 +296,17 @@ public partial class SpaceClouds : Node3D
 
     static void Dye(ShaderMaterial m, Block b)
     {
-        var l = b.Look; m.Put("block", b.Fog); m.Put("fine_map", SkyNoise.Fine); m.Put("at", b.At); m.Put("half_size", b.Half); m.Put("hard", l.Hard); m.Put("grain", l.Grain); m.Put("wind", l.Wind); m.Put("thick", l.Thick);
+        var l = b.Look; m.Put("block", b.Fog); m.Put("fine_map", SkyNoise.Fine); m.Put("at", b.At); m.Put("half_size", b.Half); m.Put("hard", l.Hard); m.Put("grain", l.Grain); m.Put("wind", l.Wind); m.Put("thick", l.Thick); m.Put("thin", Thin(l));
         m.Put("lit", l.Lit!.Value); m.Put("edge", l.Edge!.Value); m.Put("body", l.Body!.Value); m.Put("deep", l.Deep!.Value); m.Put("bolt", l.Bolt); m.Put("threads", l.Form == CloudLook.Shape.Wisp ? 1f : 0f);
         var glow = l.Stars.Length == 0 ? Vector3.Zero : l.Stars.Aggregate(Vector3.Zero, (a, s) => a + s.Colour) / l.Stars.Length; m.Put("glow", glow); m.Put("up", l.High / U); m.Put("loose", l.Loose); m.Put("sky", l.Stars.Length == 0 ? l.Sky : 0f); m.Put("down", Math.Min(l.Down / U, -Gas + 3));
     }
 
     /// <summary>Which parts are on (<see cref="SpaceLook.Shader"/>).</summary>
     public void Set(params string[] without) { foreach (var (_, m, half) in _clouds) { m.Shader = SpaceLook.Shader("space_clouds", without); half.Shader = SpaceLook.Shader("space_clouds_half", without); } if (_show != null) { _show.Shader = SpaceLook.Shader("space_cloud_show", without); _sheet.Visible = true; } }
+    /// <summary>When a battle gets slow (<see cref="SpacePace"/>), 0 to 1: at 1 the clouds are drawn at two thirds of their size, on a fine screen that is a third of it, and in longer steps.</summary>
+    public void Simpler(float much) { if (_half == null) return; _half.Share = 1 - much / 3; foreach (var (_, m, half) in _clouds) { m.Put("rough", much); half.Put("rough", much); } }
+    /// <summary>The same for the haze round them: only its broad shapes.</summary>
+    public void Thinner(float much) => _haze?.Put("rough", much);
     /// <summary>For measuring: every cloud walked through in the scene, white where it hides.</summary>
     public void White() { foreach (var m in _mats) m.Shader = SpaceLook.Shader("space_clouds", "NO_DOTS", "NO_FIRE_LIGHT", "WHITE"); if (_sheet != null) _sheet.Visible = false; }
 
