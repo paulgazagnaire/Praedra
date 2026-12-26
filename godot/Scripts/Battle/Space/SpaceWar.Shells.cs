@@ -43,6 +43,7 @@ public sealed partial class SpaceWar
     /// <summary>Whom a shell will strike between two moments if everybody flies on as they do now, and when: the first hull on its way; -1: nobody.</summary>
     (int Unit, float When) First(Line line, float from, float until)
     {
+        if (until <= from) return (-1, until); // the battle is ahead of the picture, and this shell has not left its barrel there yet
         int first = -1; float when = until, fast = Math.Max(1, line.Speed.Length()); var way = line.Speed / fast; for (int i = 0; i < _f.Length; i++)
         {
             float t = from, wide = (_ships[i].Length + _ships[i].Width) / 2, takes = wide / fast; for (int n = 0; n < 3; n++) t = Math.Clamp(line.Leaves + (_f[i].Flat(t) - line.From).Dot(way) / fast, from, until);
