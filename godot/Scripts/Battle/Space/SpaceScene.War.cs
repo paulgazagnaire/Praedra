@@ -20,7 +20,7 @@ public partial class SpaceScene
     {
         int fires = 0, lands = 0; var noFlash = new List<string>(); var noHit = new List<string>(); foreach (var turn in _war.Turns)
         {
-            var s = turn.Shot; if (s.From >= 0 && s.Fired < until && _war.Known(s.From, s.Fired)) { fires++; if (!drawn.Contains(("flash", s.N))) noFlash.Add($"{s.Gun} {s.N} at {s.Fired:0.0}"); }
+            var s = turn.Shot; if (s.From >= 0 && s.First && s.Fired < until && _war.Known(s.From, s.Fired)) { fires++; if (!drawn.Contains(("flash", s.N))) noFlash.Add($"{s.Gun} {s.N} at {s.Fired:0.0}"); }
             if (turn.Rounds.Any(r => r.Strikes && !r.Deep && r.Lands < until && (s.End == SpaceLog.End.Rock || InSight(Ships[s.At], r.Lands) > 0))) { lands++; if (!drawn.Contains(("impact", s.N))) noHit.Add($"{s.Gun} {s.N} at {s.Lands:0.0}, {s.End}"); }
         }
         return (fires, noFlash, lands, noHit);
@@ -77,7 +77,7 @@ public partial class SpaceScene
     void Heavy(SpaceWar.Turn turn, float t)
     {
         var s = turn.Shot; float age = t - s.Fired; bool unseen = s.From < 0 || !_war.Known(s.From, s.Fired); var tint = (!unseen && Ships[s.From].You ? SpaceLook.You : SpaceLook.Foe) * 0.55f + Vector3.One * 0.05f;
-        if (age < 0.6f && !unseen) // whoever fires is seen from then on; a shell without a shooter comes from somewhere out of sight, and nothing may flash there
+        if (age < 0.6f && !unseen && s.First) // whoever fires is seen from then on; a shell without a shooter comes from somewhere out of sight, and nothing may flash there
         {
             var at = turn.Rounds.Aggregate(Vector3.Zero, (a, r) => a + r.From) / turn.Rounds.Length; float flash = age < 0.15f ? 1 - age / 0.15f : 0; if (flash > 0) Say("flash", turn, at);
             Muzzle(at + (flash > 0 ? Ships[s.From].Flight.Speed(s.Fired) * age : default), turn.Way, flash, Math.Max(0, 1 - age / 0.55f), turn.Size);
@@ -116,7 +116,7 @@ public partial class SpaceScene
     void Pulse(SpaceWar.Turn turn, float t)
     {
         var s = turn.Shot; float big = turn.Size, age = t - s.Fired; var ship = s.From < 0 || !_war.Known(s.From, s.Fired) ? null : Ships[s.From]; var p = ship?.World(turn.Muzzle) ?? s.Out;
-        if (ship == null) { }
+        if (ship == null || !s.First) { }
         else if (age < 0.1f)
         {
             float k = 1 - 0.5f * age / 0.1f; Fx.Glow(p, 85 * big, new Vector3(2.4f, 3.1f, 4.4f) * k, 2.4f, 16); Fx.Glow(p, 240 * big, new Vector3(0.30f, 0.44f, 0.66f) * k, 0, 60);

@@ -26,6 +26,8 @@ public sealed partial class SpaceLog
     public readonly record struct Shell(bool Hit, float Along, float Miss, bool Marked = false);
     /// <summary>One turn of one turret and how it ended. Moments in seconds. From, At: which ships (places in Ships). Turned: when the turret began to swing to this target, or less than 0. From is Nobody (-1) when the Hand does not see who fired: then the shell comes into sight at Out.</summary>
     public sealed class Shot { public int N, From, At, Rock = -1; public float Fired, Lands, Turned = -1, HullLost, ShieldLost; public Gun Gun; public string Mount, Arc; public Vector3 To, RockAt, Out; public Shell[] Shells; public End End; public int Glanced;
+        /// <summary>A shell that flies straight on and belongs to nobody (order 162) is a shot of its own: where it leaves, metres a second, and when it is gone if nothing stops it. Met: where the rules say that it came to its end. First: the first of its turn, which shows the flash.</summary>
+        public (Vector3 From, Vector3 Speed, float Gone)? Way; public Vector3? Met; public bool First = true;
         /// <summary>Whether this shell glanced off the plates: of the marked ones that hit, the last Glanced (a shell that still went into the shield did not).</summary>
         public bool Glances(int shell) { if (Glanced == 0 || !Shells[shell].Hit || !Shells[shell].Marked) return false; int later = 0; for (int k = shell + 1; k < Shells.Length; k++) if (Shells[k].Hit && Shells[k].Marked) later++; return later < Glanced; } }
     /// <summary>One ship at one tick. Speed is what it moved with during the tick that ends here. Nose and Swing: degrees and degrees a second, to the right positive, 0 = north, never jumping from 360 to 0.

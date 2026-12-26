@@ -97,6 +97,7 @@ public sealed partial class SpaceWar
     /// <summary>before: the same turn as it was laid out a tick ago. The spot on the hull stays: to find it costs far more than all the rest.</summary>
     Turn Make(SpaceLog.Shot s, Turn old = null, float now = -1)
     {
+        if (s.Way is { } flies) return Straight(s, flies.From, flies.Speed, flies.Gone, old);
         var before = old?.Rounds;
         bool seen = s.From >= 0; var gun = Gun(s); var mount = gun.Pivot; var at = seen ? _f[s.From].Pose(s.Fired) : new Transform3D(Basis.Identity, s.Out); var foe = _f[s.At].Pose(s.Lands); int seed = s.N * 17 + 3;
         var aim = (s.Gun == SpaceLog.Gun.Heavy ? s.To : foe.Origin) - at * mount; aim.Y = 0; aim = aim.Normalized(); var muzzle = seen ? gun.Muzzle(gun.Turn(at.Basis.Transposed() * aim)) : Vector3.Zero;
@@ -118,6 +119,31 @@ public sealed partial class SpaceWar
             until = Math.Max(s.Lands + (s.Gun == SpaceLog.Gun.Heavy ? 6.5f : 3), rounds.Max(r => s.End == SpaceLog.End.Rock || r.Stone >= 0 ? r.Ends + RockLasts : 0));
         }
         _longest = Math.Max(_longest, until - s.Fired); return new Turn(s, muzzle, aim, rounds, until) { Stream = stream, Size = seen ? gun.Size : 1 };
+    }
+
+    /// <summary>One shell that belongs to nobody (order 162): on the field it is always at the place where the rules have it, wherever its target flies meanwhile. The rules stop it at the box of a hull; it flies the last metres on, the same way, to the hull that is drawn.</summary>
+    Turn Straight(SpaceLog.Shot s, Vector3 from, Vector3 speed, float gone, Turn old)
+    {
+        bool seen = s.From >= 0, pulse = s.Gun == SpaceLog.Gun.Pulse; var gun = Gun(s); var at = seen ? _f[s.From].Pose(s.Fired) : new Transform3D(Basis.Identity, s.Out); var aim = speed.Normalized(); float fast = pulse ? 1e6f : speed.Length(); int seed = s.N * 17 + 3;
+        var muzzle = seen ? gun.Muzzle(gun.Turn(at.Basis.Transposed() * aim)) : Vector3.Zero; from.Y = seen ? (at * muzzle).Y : 0; Round round;
+        if (old?.Rounds[0] is { Strikes: true } done) round = done;
+        else if (s.Met is not { } met)
+        {
+            // it goes down to the height of the ships until it is where the gunner aimed, and fades in its last second
+            float passes = Math.Max(s.Fired + 0.1f, gone - 0.7f), far = fast * (passes - s.Fired), aimed = Math.Max(1, from.DistanceTo(s.To)); if (pulse) far = aimed;
+            round = new Round(from, from + aim * far + Vector3.Up * (-from.Y * far / aimed), default, s.Fired, pulse ? s.Fired : passes, pulse ? s.Fired : gone, false, seed);
+        }
+        else if (s.End == SpaceLog.End.Rock) { round = Ends(new Round(from, met, default, s.Fired, s.Lands, s.Lands, true, seed), s, seen ? gun.Size : 1); }
+        else if (Craft(s.At)) round = new Round(from, met with { Y = _f[s.At].Pose(s.Lands).Origin.Y }, default, s.Fired, s.Lands, s.Lands, Known(s.At, s.Lands), seed);
+        else
+        {
+            var k = _k[s.At]; var foe = _f[s.At].Pose(s.Lands); var way = foe.Basis.Inverse() * aim; var into = foe.Basis.Inverse() * (met - foe.Origin); float z = Math.Clamp(Math.Abs(way.X) > 0.12f ? into.Z - way.Z * into.X / way.X : into.Z + way.Z * k.Length * 0.12f, -k.Length * 0.47f, k.Length * 0.47f);
+            var local = k.Strike(z, -way); float on = Math.Max(0, (foe * local - met).Dot(aim)), lands = pulse ? s.Lands : s.Lands + on / fast; var to = met + aim * on; to.Y = (foe * local).Y; bool strikes = Known(s.At, s.Lands);
+            round = new Round(from, to, local, s.Fired, lands, lands, strikes, seed, !strikes && !pulse && _gas.Any(g => g.At.DistanceTo(new Vector2(to.X, to.Z)) < g.R));
+            if (strikes && s.Glances(0)) round = round with { Off = Thrown(foe.Basis, round) };
+        }
+        float until = Math.Max(round.Lands + (pulse ? 3 : 6.5f), s.End == SpaceLog.End.Rock || round.Stone >= 0 ? round.Ends + RockLasts : 0); _longest = Math.Max(_longest, until - s.Fired);
+        return new Turn(s, muzzle, aim, [round], until) { Size = seen ? gun.Size : 1 };
     }
 
     /// <summary>The way a heavy shell flies on that the plates of an Edict throw off (order 112): away from the side it struck, flatter than it came, and upwards, so that one sees it leave the hull from above too.</summary>
@@ -155,7 +181,7 @@ public sealed partial class SpaceWar
     /// <summary>A turret begins to swing when the log says it aims, points at its target when it fires, stays there, and goes back to its rest when nothing follows for some seconds.</summary>
     void Swings(Turn turn)
     {
-        var s = turn.Shot; if (s.From < 0 || !_guns[s.From].TryGetValue(s.Mount ?? "", out int g)) return; if (turn.Stream != null) { SwingsTo(s, g, turn.Stream); return; } var l = _swings[s.From][g]; float last = l.Count > 0 ? l[^1].Fires : -99, begins = s.Turned >= 0 && s.Turned < s.Fired ? s.Turned : s.Fired - 1.5f;
+        var s = turn.Shot; if (s.From < 0 || !s.First || !_guns[s.From].TryGetValue(s.Mount ?? "", out int g)) return; if (turn.Stream != null) { SwingsTo(s, g, turn.Stream); return; } var l = _swings[s.From][g]; float last = l.Count > 0 ? l[^1].Fires : -99, begins = s.Turned >= 0 && s.Turned < s.Fired ? s.Turned : s.Fired - 1.5f;
         if (l.Count > 0) { if (begins - last > 8) l.Add(new Swing(last + 5, 2.5f, Vector3.Zero, last)); else begins = Math.Max(begins, last + 0.1f); }
         l.Add(new Swing(begins, Math.Clamp(s.Fired - begins - 0.1f, 0.15f, 1.35f), turn.Way, s.Fired));
     }
