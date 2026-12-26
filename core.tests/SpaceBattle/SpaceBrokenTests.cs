@@ -6,7 +6,7 @@ using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 
 namespace Praedra.Core.Tests.SpaceBattle;
 
-/// <summary>No hunt for the last ship: a fleet of which next to nothing is left hides from nobody, and the computer's goes at once. rule: m7-space-battle §19.10, §30.6 (board order 154)</summary>
+/// <summary>No hunt for the last ship: a fleet of which next to nothing is left hides no more, and the computer's goes at once. rule: m7-space-battle §19.10, §30.6 (board order 154)</summary>
 public class SpaceBrokenTests
 {
     private static readonly SpaceData Fog = With(p => p), Never = With(p => p with { BrokenPercent = 0 });
@@ -21,17 +21,17 @@ public class SpaceBrokenTests
 
     private static void Kill(SB b, int ship) { b.Ships[ship].HullLost = b.Ships[ship].Hull; b.Step(); Assert.True(b.Ships[ship].Gone); b.Step(); }
 
-    // m7-space-battle T537: a side is broken when less than a fifth is left of what it brought and of what stands against it. Whoever of it leaves is seen from everywhere, past every rock, and the other side
-    // knows to the second when it is gone; one that stays is not seen, nor one that leaves with a whole fleet behind it. 0 = never
+    // m7-space-battle T537: a side is broken when less than a fifth is left of what it brought and of what stands against it. Its ships are seen from everywhere, past every rock, and when one
+    // leaves the other side knows to the second when it is gone; one that leaves with a whole fleet behind it is not seen. 0 = never
     [Theory, InlineData(true, true, true), InlineData(true, false, false), InlineData(false, true, false)]
-    public void WhoeverLeavesABeatenFleetIsSeen(bool rule, bool beaten, bool seen)
+    public void ABeatenFleetHidesNoMore(bool rule, bool beaten, bool seen)
     {
         var b = Rest(rule ? Fog : Never, "Mandate", "Hauler");
         for (int k = 0; k < 20; k++) b.Step();
         Assert.Null(b.Broken);
         if (beaten) Kill(b, 1);
         Assert.Equal(rule && beaten ? 1 : null, b.View(0).Broken);
-        Assert.Null(b.View(0).Ship(2));
+        Assert.Equal(seen, b.View(0).Ship(2) != null);
         b.Submit(SpaceOrder.Retreat(2));
         for (int k = 0; k < 50; k++) b.Step();
         Assert.Equal(seen, b.View(0).Ship(2) is { Leaving: true });

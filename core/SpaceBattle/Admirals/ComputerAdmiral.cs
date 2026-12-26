@@ -57,6 +57,12 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     {
         _orders.Clear();
         _d ??= v.Data.Admirals[(int)_grade];
+        if (v.Broken == _side && _p.View != null && !Done()) // rule: m7-space-battle §30.6 (board order 154)
+        {
+            if (v.Tick % LookTicks == 1) LastOnes(v);
+            LeadWings(v);
+            return _orders.ToArray();
+        }
         if (v.Helpless == _side || _enough || _p.View != null && Done())
         {
             // nothing it has left can hurt anybody, or it has not for minutes and is the weaker one: all of them leave together. rule: m7-space-battle §15.3, §30.6
@@ -65,12 +71,6 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
             return _orders.ToArray();
         }
         _left = false;
-        if (v.Broken == _side && _p.View != null)
-        {
-            if (v.Tick % LookTicks == 1) LastOnes(v);
-            LeadWings(v);
-            return _orders.ToArray();
-        }
         if (v.Tick % LookTicks == 1 || _p.View == null) See(v);
         if (Plan == AdmiralPlan.Raid) return _orders.Concat((_raid ??= new RaidEnemy(_side)).Think(v)).ToArray(); // rule: m7-space-battle §19.7
         if (_stage == Stage.Fight) Ponder();
