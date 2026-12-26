@@ -22,7 +22,7 @@ public partial class SpaceCommand
         if (_chosen.Count == 0) return _done.GetValueOrDefault("choose") < Knows ? ("Click one of your ships", "", false) : null; bool far = Ground(_mouse).Length() > Scene.Radius;
         if (!_left && Unknown(_mouse) is { } heard) return ("Go and look", _want.Length > 0 ? Seconds() : Big(heard.Size), false);
         if (_host.Paused && Learns && _ordered && !_right && _movedAt < _gaveAt + 0.3f) return ("Space bar", _clock <= 0 ? "starts the battle" : "lets it go on", false); // he has just sent a ship for the first time, and nothing moves
-        if (_host.Paused && Learns && !_right && _want.Length > 0 && _want[0].Kind == Rules.SpaceOrderKind.Move && !far && UnderGuns() == null && !StaysAfter() && !Input.IsKeyPressed(Key.Shift)) return ("Two-finger tap", _shown == null ? $"{They} there" : $"{They} there, {Seconds()}".TrimEnd(' ', ','), false); // at every stop, when the battle itself asks for orders, until he has done it: "Move, 37 s" tells a stranger nothing (QA-244)
+        if (_host.Paused && Learns && !_right && _want.Length > 0 && _want[0].Kind == Rules.SpaceOrderKind.Move && !far && UnderGuns() == null && CoverWords() == null && !StaysAfter() && !Input.IsKeyPressed(Key.Shift)) return ("Two-finger tap", _shown == null ? $"{They} there" : $"{They} there, {Seconds()}".TrimEnd(' ', ','), false); // at every stop, when the battle itself asks for orders, until he has done it: "Move, 37 s" tells a stranger nothing (QA-244)
         if (_want.Length > 0 && _want[0].Kind is Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Retreat) return _right && _drawn ? ("Move, look there", Seconds(), false) : UnderGuns() is { } guns ? (StaysAfter() ? "Stay, form up" : "Forms up", $"under the guns of the {guns}", true) : (CoverWords() ?? (StaysAfter() ? "Stay, move here" : Input.IsKeyPressed(Key.Shift) ? "Then move" : "Move"), far ? "as far as the edge" : Seconds(), far);
         if (_host.Paused) switch (Hold(_mouse).Grip) { case Grip.End: return ("Drag", "where it stops", false); case Grip.Look: return ("Drag", "where it looks", false); case Grip.Point: return ("Drag", "or two fingers: take it away", false); }
         return !_ordered && Learns ? ("Two-finger tap", "it goes there", false) : null; // until he has done it, over all battles; the right button is the same
@@ -73,7 +73,7 @@ public partial class SpaceCommand
     }
 
     /// <summary>For the check: where the words stand from the pointer, in the picture in which they were drawn last; and how often he has sent a ship.</summary>
-    public Vector2 TagOff; public long TagShownIn; public static int SentSoFar => _done.GetValueOrDefault("move") + _done.GetValueOrDefault("attack");
+    public Vector2 TagOff; public long TagShownIn; public static int SentSoFar { get => _done.GetValueOrDefault("move") + _done.GetValueOrDefault("attack"); set => _done["move"] = value; }
     int _tagSide; // right below the pointer, left below, right above, left above
     void WriteTag(SpacePane p, (string Verb, string Word, bool Bad) t)
     {
