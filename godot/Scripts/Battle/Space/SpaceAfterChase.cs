@@ -30,11 +30,11 @@ public partial class SpaceCommand
         _news.Add((stand[0], stand.Count >= all ? all == 1 ? $"The {_log.Ships[stand[0]].Class} turns round and fights." : "They turn round and fight." : $"The {_log.Ships[stand[0]].Class} turns round to hold you off. The others run.", _clock, false));
     }
 
-    /// <summary>They run from a battle of the campaign: said as soon as he sees one of them, and who holds him off as soon as he sees that one. rule: m7-campaign-battles §Who runs</summary>
+    /// <summary>They run from a battle of the campaign: said at once where their jump drives charge, for the light of it lies over the whole field, else as soon as he sees one of them; and who holds him off as soon as he sees that one. rule: m7-campaign-battles §Who runs</summary>
     void TellRuns()
     {
         if (_withdraws is not { Runs: true } w || _clock < 1) return; var seen = _view.Ships.Where(s => s.Side != Side).ToList();
-        if (!_toldRuns && seen.Count > 0) { _toldRuns = true; if (w.Guard != seen[0].Id || seen.Count > 1) _news.Add((seen.First(s => s.Id != w.Guard).Id, _log.Ships.Count(s => s.Hand != (Side == 0)) == 1 ? "It runs." : "They run.", _clock, false)); }
+        if (!_toldRuns && (seen.Count > 0 || _view.Scene.Charges)) { _toldRuns = true; if (seen.Count != 1 || w.Guard != seen[0].Id) _news.Add((seen.Find(s => s.Id != w.Guard)?.Id ?? -1, _log.Ships.Count(s => s.Hand != (Side == 0)) == 1 ? "It runs." : "They run.", _clock, false)); }
         if (w.Jailer >= 0 && w.Jailer != _toldJailer) { _toldJailer = w.Jailer; _toldGuard = true; _news.Add((w.Jailer, $"Your field holds them. They come for the {_log.Ships[w.Jailer].Class}.", _clock, true)); }
         if (_toldGuard) return; if (w.Guard >= 0 && seen.Any(s => s.Id == w.Guard && !s.Leaving)) { _toldGuard = true; _news.Add((w.Guard, $"The {_log.Ships[w.Guard].Class} holds you off while the others run.", _clock, false)); }
         else if (w.WingsGuard && _view.Fighters.Any(f => f.Side != Side && f.Motion != null)) { _toldGuard = true; _news.Add((-1, $"Their squadrons hold you off while the {(_log.Ships.Count(s => s.Hand != (Side == 0)) == 1 ? "ship runs" : "ships run")}.", _clock, false)); }
