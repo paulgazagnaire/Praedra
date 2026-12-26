@@ -355,16 +355,20 @@ public partial class SpaceClouds : Node3D
         for (int i = 0; i < _clouds.Count; i++) { var b = _clouds[i].Block; if (MathF.Abs(p.X / U - b.At.X) < b.Half.X && MathF.Abs(p.Z / U - b.At.Z) < b.Half.Z) foreach (var (x, z, r) in b.Look.Rounds) if ((p.X - x) * (p.X - x) + (p.Z - z) * (p.Z - z) < r * r) return i; }
         return -1;
     }
-    /// <summary>How much cloud lies between a spot (metres) and the eye: 0 none, 1 from 160 m deep on. It looks at three heights on the way up, and a cloud is taken for a heap that is round on top.</summary>
+    /// <summary>How much of a spot (metres) the clouds hide from the eye, 0 to 1: two dozen looks at what they are made of, on the way through each block. Furrows and torn holes do not count.
+    /// The Storm's walls stand a kilometre and more high: from low down they also cover what lies far behind them.</summary>
     public float Deep(Vector3 p, Vector3 eye)
     {
-        var way = eye - p; if (way.Y <= 1) return 0; way /= way.Y; float deep = 0;
-        foreach (var (b, _, _) in _clouds) for (int k = 0; k < 3; k++)
+        p /= U; eye /= U; var way = eye - p; float seen = 1; const int Looks = 24;
+        foreach (var (b, _, _) in _clouds)
         {
-            float up = 0.3f * k, x = p.X + way.X * up * b.Look.High, z = p.Z + way.Z * up * b.Look.High; if (MathF.Abs(x / U - b.At.X) > b.Half.X || MathF.Abs(z / U - b.At.Z) > b.Half.Z) continue; float round = MathF.Sqrt(1 - up * up);
-            foreach (var (rx, rz, r) in b.Look.Rounds) { float near = r * round - deep; if (near > 0 && (x - rx) * (x - rx) + (z - rz) * (z - rz) < near * near) deep = r * round - MathF.Sqrt((x - rx) * (x - rx) + (z - rz) * (z - rz)); } if (deep > 160) return 1;
+            var low = b.At - b.Half; float from = 0, to = 1; // the piece of the way inside the block
+            for (int k = 0; k < 3; k++) { if (Math.Abs(way[k]) < 1e-4f) { if (Math.Abs(p[k] - b.At[k]) > b.Half[k]) to = -1; continue; } float a = (low[k] - p[k]) / way[k], c = (b.At[k] + b.Half[k] - p[k]) / way[k]; from = Math.Max(from, Math.Min(a, c)); to = Math.Min(to, Math.Max(a, c)); }
+            if (to <= from) continue; float cloud = 0; var cells = b.Size / (b.Half * 2);
+            for (int n = 0; n < Looks; n++) { var q = (p + way * (from + (to - from) * (n + 0.5f) / Looks) - low) * cells; int x = Math.Clamp((int)q.X, 0, b.Size.X - 1), y = Math.Clamp((int)q.Y, 0, b.Size.Y - 1), z = Math.Clamp((int)q.Z, 0, b.Size.Z - 1); cloud += Math.Clamp(b.Thick[(z * b.Size.Y + y) * b.Size.X + x] * b.Look.Hard, 0, 1); }
+            seen *= MathF.Exp(-cloud * way.Length() * (to - from) / Looks * b.Look.Thick * 1.6f); if (seen < 0.02f) return 1;
         }
-        return deep / 160;
+        return 1 - seen;
     }
     public CloudLook Look(int cloud) => _clouds[cloud].Block.Look;
 
