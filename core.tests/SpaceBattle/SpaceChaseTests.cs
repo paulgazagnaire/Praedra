@@ -82,7 +82,7 @@ public class SpaceChaseTests
         Assert.Equal(new[] { 1, 1, 2 }, s.Ships.Select(x => x.Hits(SpaceSystem.Engines)));
     }
 
-    // m7-pursuit C2: the second battle: another place, both fleets as they are, shields full, the hunted with hot drives; the same battle and number give the same chase
+    // m7-pursuit C2: the second battle: another place, both fleets as they are, shields whole but cold, the hunted with hot drives; the same battle and number give the same chase
     [Fact]
     public void ShipsAsTheyAre()
     {
@@ -95,7 +95,7 @@ public class SpaceChaseTests
         {
             Assert.Equal((p.First.Class.Name, p.First.Hull), (p.Second.Class.Name, p.Second.Hull));
             foreach (var k in Enum.GetValues<SpaceSystem>()) Assert.Equal(k == SpaceSystem.Engines && p.First.Side == 0 ? Math.Min(p.First.Hits(k), Real.Params.ChaseEngineHits) : p.First.Hits(k), p.Second.Hits(k));
-            if (p.Second.Hits(SpaceSystem.ShieldGen) < SpaceDamage.Broken) Assert.Equal(SpaceDamage.ShieldCap(p.Second.Class, p.Second.Hull), p.Second.Shield);
+            Assert.Equal(0, p.Second.Shield); // both come out of the Deep. rule: m7-space-battle §12.12
         });
         Assert.Contains(s.Ships, x => x.Hull < x.Class.HullMilli);
         var same = SpaceChase.Start(b, 0, Shallows, 5).Battle();

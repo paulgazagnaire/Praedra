@@ -6,7 +6,7 @@ using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 
 namespace Praedra.Core.Tests.SpaceBattle;
 
-/// <summary>Whoever comes out of the Deep comes with cold shields. rule: m7-space-battle §12.13</summary>
+/// <summary>Whoever comes out of the Deep comes with cold shields. rule: m7-space-battle §12.12</summary>
 public class SpaceColdShieldTests
 {
     private const int Hand = 0, Foe = 1, Warm = 1800;

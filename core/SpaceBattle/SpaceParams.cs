@@ -180,7 +180,7 @@ public sealed record SpaceParams
     public int ShieldPauseTicks { get; init; } = 50;
     public int ShieldPauseVolleyTicks { get; init; } = 200;
     /// <summary>Whoever comes out of the Deep comes with cold shields: they start at this share of 100 and are full after <see cref="ColdShieldTicks"/>, whatever hits them. 100 = off.
-    /// Admiral (order 136). rule: m7-space-battle §12.13</summary>
+    /// Admiral (order 136). rule: m7-space-battle §12.12</summary>
     public int ColdShieldPercent { get; init; }
     public int ColdShieldTicks { get; init; } = 1800;
     /// <summary>One roll for a system each time this share of the full hull is lost. Review. rule: m7-space-battle §12.8</summary>

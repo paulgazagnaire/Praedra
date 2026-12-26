@@ -534,10 +534,10 @@ public sealed partial class SpaceBattle
     private int ShieldBackAt(SpaceShip s) => s.Gone || s.Shield > 0 || SpaceDamage.ShieldCap(s.Class, s.Hull) == 0 || SpaceDamage.Regain(s.Class, s.Hull, s.Hits(SpaceSystem.ShieldGen)) == 0 ? -1
         : Cold(s) ? (Tick / SecondTicks + 1) * SecondTicks : (Math.Max(Tick, s.LastHit + ShieldPause) + SecondTicks - 1) / SecondTicks * SecondTicks;
 
-    /// <summary>It came out of the Deep a moment ago, and its shields are still warming up. rule: m7-space-battle §12.13</summary>
+    /// <summary>It came out of the Deep a moment ago, and its shields are still warming up. rule: m7-space-battle §12.12</summary>
     private bool Cold(SpaceShip s) => s.Squadron == null && Scene.WarmAt(s.Side, Data.Params) is > 0 and int warm && Tick <= warm;
 
-    /// <summary>A shield that warms up under fire comes and goes with every shell. It counts as up, and its fall is told, from this share of the full one on. rule: m7-space-battle §12.13</summary>
+    /// <summary>A shield that warms up under fire comes and goes with every shell. It counts as up, and its fall is told, from this share of the full one on. rule: m7-space-battle §12.12</summary>
     private const int ColdUpPercent = 25;
 
     /// <summary>So much a cold shield has gained by itself up to this tick.</summary>

@@ -168,7 +168,7 @@ public sealed partial class SpaceShip
     /// <summary>The ship or squadron whose shell destroyed it, or -1. It says so whoever saw it: for the account of a battle that is over.</summary>
     public int DestroyedBy => Fate == ShipFate.Destroyed ? LastBy : -1;
     internal bool Leaving;          // both sides may know that it wants to leave. rule: m7-space-battle §19.4
-    internal bool ShieldUp = true;  // what has been told of its shield. rule: m7-space-battle §12.13
+    internal bool ShieldUp = true;  // what has been told of its shield. rule: m7-space-battle §12.12
     internal int JumpAt = -1;       // its jump drive counts down: the tick in which it is gone. rule: m7-space-battle §19.2
     /// <summary>It is on the field: not a squadron aboard its carrier. rule: m7-space-battle §14.3</summary>
     public bool Out => !Gone && Squadron is not { Home: true };

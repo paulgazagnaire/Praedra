@@ -2,7 +2,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 /// <summary>
 /// Cold shields: whoever comes out of the Deep comes with shields that have to warm up first. What the page, the news and the ship's card say about it.
-/// rule: m7-space-battle §12.13
+/// rule: m7-space-battle §12.12
 /// </summary>
 public static class SpaceCold
 {
