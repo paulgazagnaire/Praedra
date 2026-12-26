@@ -228,7 +228,7 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>Nothing this side has can do anything to any enemy as they are now; bare engines alone never win a battle. rule: m7-campaign-battles §Alone among enemies</summary>
-    internal bool IsHelpless(int side) => !Strikes(side) && !_ships.Any(s => !s.Gone && s.Side == side && _ships.Any(t => !t.Gone && t.Side != side && CanHurt(s, t, false)));
+    public bool IsHelpless(int side) => !Strikes(side) && !_ships.Any(s => !s.Gone && s.Side == side && _ships.Any(t => !t.Gone && t.Side != side && CanHurt(s, t, false)));
 
     /// <summary>It has a ship, or a squadron that can still hurt one. rule: m7-space-battle §14.11, §15.1</summary>
     private bool Fights(int side) => _ships.Any(s => !s.Gone && s.Side == side) || Strikes(side) || Reserve(side).Any() && !GaveUp(side);

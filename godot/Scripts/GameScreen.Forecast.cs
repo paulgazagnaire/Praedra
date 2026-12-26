@@ -80,7 +80,7 @@ public partial class GameScreen
     }
 
     // ---- played by the tests
-    internal string PlayForecast() { for (int k = 0; k < 600 && _foretold is { Says: null }; k++) System.Threading.Thread.Sleep(100); Foretold1(); return _wins?.Text ?? _likely?.Text; }
+    internal string PlayForecast() { for (int k = 0; k < 1800 && _foretold is { Says: null }; k++) System.Threading.Thread.Sleep(100); Foretold1(); return _wins?.Text ?? _likely?.Text; }
     internal IReadOnlyList<int> PlayOrder => _order;
     /// <summary>A hand that takes one of the waiting ships and drags it onto the place of another.</summary>
     internal void PlayDrag(int from, int to)

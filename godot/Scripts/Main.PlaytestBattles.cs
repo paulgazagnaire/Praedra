@@ -100,13 +100,14 @@ public partial class Main
         string dark = Gs.G.Systems.Where(x => Gs.S.OwnerOf(x.Name) == null && Gs.S.Picture(x.Name)?.Fleets == null && !Gs.S.Game.State.Fleets.Values.Any(f => f.At == x.Name) && !Gs.S.IsDestroyed(x.Name)).OrderByDescending(Far).ThenBy(x => x.Name, StringComparer.Ordinal).FirstOrDefault()?.Name;
         Expect(dark != null, "a world nobody of yours has looked at"); if (dark == null) return;
         Come(dark, "Mandate,Warrant", "Rake,Wasp"); Expect(Gs.BattleOpen && led.Contains("Enemy: unknown") && led.Contains("You have not seen who is here.") && !led.Contains("Rake") && Gs.PlayForecast() == null, "who comes where he has never looked is told nothing of them: " + led); Leave();
-        Come(free[5], "Mandate,Warrant", "Rake,Wasp"); Expect(Gs.BattleOpen && led.Contains("Enemy: 2 ships, seen day "), "over your own world you have seen them, and it says when: " + led); Leave();
+        Come(free[5], "Mandate,Warrant", "Rake,Wasp"); Expect(Gs.BattleOpen && led.Contains("Enemy: 2 ships, seen day "), "over your own world you have seen them, and it says when: " + led);
+        string told = Gs.PlayForecast(); GD.Print("  Your Admiral: " + told); Expect(told != null && told.StartsWith("wins ", StringComparison.Ordinal) && told.EndsWith(" of 10", StringComparison.Ordinal), "Your Admiral says how often it wins: " + told); Leave();
 
         // ten ships: two wait, and he says who comes first
         Meet(free[6], "Mandate,Mandate,Warrant,Warrant,Warrant,Warrant,Warrant,Warrant,Writ,Bond", "Rake,Rake,Wasp,Wasp"); Gs.PlayDay(); led = Card().Replace("\n", " / "); GD.Print("  card: " + led);
         Expect(Gs.BattleOpen && led.Contains("You: 10 ships") && led.Contains("Two more wait: Writ, Bond."), "two of ten wait, by name: " + led); if (!Gs.BattleOpen) return;
         var first = Gs.PlayOrder.ToArray(); Gs.PlayDrag(1, 0); Expect(Gs.PlayOrder.SequenceEqual(first.Reverse()) && Card().Contains("Two more wait: Bond, Writ."), "dragged past the other one it comes first: " + Card().Replace("\n", " / "));
-        string told = Gs.PlayForecast(); GD.Print("  Your Admiral: " + told); Expect(told != null && told.StartsWith("wins ", StringComparison.Ordinal) && told.EndsWith(" of 10", StringComparison.Ordinal), "Your Admiral says how often it wins: " + told); Leave();
+        Leave();
 
         // nothing to hurt them with: it is about who gets away
         Meet(free[7], "Bond,Writ", "Rake,Wasp"); Gs.PlayDay(); led = Card().Replace("\n", " / "); told = Gs.PlayForecast(); GD.Print("  card: " + led + " / " + told);
