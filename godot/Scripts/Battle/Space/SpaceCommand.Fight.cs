@@ -58,7 +58,7 @@ public partial class SpaceCommand
         {
             if (_found is { } now) { int under = Covers(now.Look, now.Across); if (_least is not { } had || under < had.Under) _least = (now.Look, now.Across, under); if (under > 0 && Smaller()) { _found = null; _width = Math.Clamp(now.First, _screen.CameraNearest, _reaches); return; } }
             _width = 0; _found = null; if (_least is not { } f) return; _least = null;
-            if (_goal is not { } g || g.Across > f.Across * Worth || Spare(all, blocks, From(g.Across, _eye.Turn), g.Look, g.Across, room) < room || Aside(g.Look, g.Across) - Aside(f.Look, f.Across) > Cornered || Covers(g.Look, g.Across) > Covers(f.Look, f.Across)) _goal = (f.Look, f.Across);
+            if (_goal is not { } g || g.Across > f.Across * (_shoots.Length > 0 ? Widened : Worth) || Spare(all, blocks, From(g.Across, _eye.Turn), g.Look, g.Across, room) < room || Aside(g.Look, g.Across) - Aside(f.Look, f.Across) > Cornered || Covers(g.Look, g.Across) > Covers(f.Look, f.Across)) _goal = (f.Look, f.Across);
         }
         float Aside(Vector3 look, float across) => From(across, _eye.Turn).See(look, all.Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / all.Length).DistanceTo(GetViewportRect().Size / 2) / GetViewportRect().Size.X; // how far the middle of the fight is off the middle of the picture, as a share of its width
         int Covers(Vector3 look, float across) => _shoots.Length == 0 ? 0 : Covered(_shoots, blocks, From(across, _eye.Turn), look, across);
@@ -77,7 +77,8 @@ public partial class SpaceCommand
     (Vector3 Look, float Across, float First)? _found; const float Middling = 0.13f, Widened = 1.35f; // the best picture of this search so far, and the first width that held them all; nearer to the middle than this is good enough; so much wider than needed a picture may be when that brings the fight nearer to the middle
     (Vector3 At, float Reach)[] _shoots = []; // whoever fires, his or theirs, and does not go into the picture with the others: it may stand outside of it (there is its mark at the edge), but not under a panel (order 152, b)
     /// <summary>How many of those would lie under something that is written.</summary>
-    int Covered((Vector3 At, float Reach)[] those, Rect2[] blocks, Lens lens, Vector3 look, float across) { int n = 0; foreach (var (at, reach) in those) { var p = lens.See(look, at); if (new Rect2(Vector2.Zero, lens.Size).HasPoint(p)) foreach (var b in blocks) if (b.Grow(reach * lens.Size.X / across).HasPoint(p)) { n++; break; } } return n; }
+    const float Rim = 24; // points at 810 high: so far outside the picture it still counts as in it, or the next second brings it back under the panel
+    int Covered((Vector3 At, float Reach)[] those, Rect2[] blocks, Lens lens, Vector3 look, float across) { int n = 0; foreach (var (at, reach) in those) { var p = lens.See(look, at); if (new Rect2(Vector2.Zero, lens.Size).Grow(Rim * Tall).HasPoint(p)) foreach (var b in blocks) if (b.Grow(reach * lens.Size.X / across).HasPoint(p)) { n++; break; } } return n; }
     const float Leading = 2; // seconds: the camera needs about so long to get there
     const float Cornered = 0.14f; // a picture that still holds everybody is given up when another one has the fight so much of its width nearer to the middle: it stood in a corner, and half of the picture was empty
     /// <summary>For the check: whom the camera wants to have in the picture, and whose fight it is, -1: nobody's.</summary>

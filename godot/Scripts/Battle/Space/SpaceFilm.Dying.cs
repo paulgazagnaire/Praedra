@@ -14,8 +14,9 @@ public partial class SpaceFilm
     {
         string part = Opt("part", ""), setup = _c.Setup; var seeds = Opt("seeds", "1").Split(',').Select(ulong.Parse).ToArray(); foreach (ulong seed in seeds)
         {
-            if (part is "" or "stops") foreach (int i in StopsFor(setup, seed)) yield return i; if (part is "off") foreach (int i in NeverStops(setup, seed, true)) yield return i; if (part is "watched") foreach (int i in NeverStops(setup, seed, false)) yield return i; if (part is "" or "twice") foreach (int i in Twice(setup, seed)) yield return i; if (part is "told" && (_late1 == 0 || _quiet1 == 0)) foreach (int i in Told1(setup, seed)) yield return i; // as many battles as it takes
+            if (part is "" or "stops") foreach (int i in StopsFor(setup, seed)) yield return i; if (part is "off") foreach (int i in NeverStops(setup, seed, true)) yield return i; if (part is "both") foreach (int i in OneForBoth(setup, seed)) yield return i; if (part is "watched") foreach (int i in NeverStops(setup, seed, false)) yield return i; if (part is "" or "twice") foreach (int i in Twice(setup, seed)) yield return i; if (part is "told" && (_late1 == 0 || _quiet1 == 0)) foreach (int i in Told1(setup, seed)) yield return i; // as many battles as it takes
         }
+        if (part is "both") Check("it stopped for both, an enemy in sight and a dying ship", _asked1 > 0 && _spared > 0, $"{setup}: {_asked1}, {_spared}");
         if (part is "told") Check("both were tried", _late1 > 0 && _quiet1 > 0, $"{setup}: {_late1}, {_quiet1}");
         if (part is "" or "stops") Check("a big ship was dying and the battle stopped for it", _asked1 > 0, $"{setup}: {_asked1}"); // a trial in which nothing happens has tried nothing
     }
@@ -28,6 +29,16 @@ public partial class SpaceFilm
 
     /// <summary>So many seconds it lasts, as fast as it lost its hull in the last six; asked after <see cref="Low"/>.</summary>
     float Rest1(int ship) => View.Ship(ship) is { } s && _left1.TryGetValue(ship, out var l) && l[0].Hull > s.Hull ? s.Hull * 6f / (l[0].Hull - s.Hull) : float.PositiveInfinity;
+
+    /// <summary>Both kinds of stops in one battle, as a player has them: the space bar is never answered with the next stop in the same moment, and a stop for a dying ship has three seconds of peace behind it (played on 26 December: twice within one second).</summary>
+    IEnumerable<int> OneForBoth(string setup, ulong seed)
+    {
+        foreach (int i in Fresh(setup, seed, true, true)) yield return i; _c.StopsForDying = true; if (_c.Paused) Hit(Key.Space); float last = -99; bool died = false; string was = ""; while (View.Result == null && _c.Clock < 330)
+        {
+            yield return 0; if (!_c.Paused) continue; foreach (int i in Wait(0.4f)) yield return i; bool dies = _c.WaitsSays.Contains(" dying"); if (dies) _asked1++; else _spared++; Check("no second stop in the same moment", _c.Clock - last > (died && !dies ? 2.9f : 0.5f), $"seed {seed}: \"{was}\" at {last:0.0} s, \"{_c.WaitsSays}\" at {_c.Clock:0.0} s"); (last, died, was) = (_c.Clock, dies, _c.WaitsSays); Hit(Key.Space); yield return 0;
+        }
+        GD.Print($"     seed {seed}: so far {_asked1} stops for a dying ship, {_spared} for an enemy in sight");
+    }
 
     /// <summary>A battle that the simple leader fights for the player, until somebody is dying: then a hand helps with one of the three buttons, and it goes on.</summary>
     IEnumerable<int> StopsFor(string setup, ulong seed)
