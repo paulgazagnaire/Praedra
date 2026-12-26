@@ -95,7 +95,8 @@ public partial class SpaceScene
             if (!r.Strikes) { if (hang < 0.2f) Say("pass", turn, p, shell); continue; }
             if (s.End == SpaceLog.End.Rock) { if (hang < 0.2f) Say("impact", turn, r.To, shell); RockHit(r.To, -d, hang, r.Seed); continue; }
             float sight = InSight(foe, t); if (sight <= 0) continue; Fade(sight); var now = Spot(foe, r.Local, r.Lands); if (hang < 0.2f) Say("impact", turn, now(hang), shell);
-            if (s.End == SpaceLog.End.Hull) HullHit(now, -d, BurstWide(foe.Kind.Length) * foe.Flight.Scale * BurstOf(big), hang, r.Seed, sight / MathF.Sqrt(s.Shells.Count(q => q.Hit)), foe.Kind.Name);
+            if (s.Glances(shell)) Glance(now(hang), now(0), r.Off, big * MathF.Sqrt(foe.Flight.Scale), hang, r.Seed);
+            else if (s.End is SpaceLog.End.Hull or SpaceLog.End.Armour) HullHit(now, -d, BurstWide(foe.Kind.Length) * foe.Flight.Scale * BurstOf(big), hang, r.Seed, sight / MathF.Sqrt(Math.Max(1, s.Shells.Count(q => q.Hit) - s.Glanced)), foe.Kind.Name);
             else if (s.End == SpaceLog.End.Shield) ShieldHit(now(hang), -d, hang, r.Seed, sight);
             else Bounce(now(hang), d, (now(0) - foe.Flight.Place(r.Lands)).Normalized(), hang, r.Seed);
             Fade(1);
@@ -199,6 +200,18 @@ public partial class SpaceScene
     {
         if (age > 1) return; var up = (outward with { Y = 0 }).Normalized() + Vector3.Up * 0.5f; var off = (d - 2 * d.Dot(up.Normalized()) * up.Normalized()).Normalized(); if (age < 0.12f) { float k = 1 - age / 0.12f; Fx.Glow(at, 60, new Vector3(3.0f, 2.7f, 2.1f) * k, 1.8f, 10); if (Parts.FireLight) Field.Light(at, FireLight * 5 * k, 260); Lamp(at + off * 20, FireLit, 8 * k, 300); }
         Sparks(at, off, 90, age, seed, 26, 0.9f); float far = 620 * age; Fx.Streak(at + off * far, at + off * (far + 60 * (1 - age)), 1, 2.6f, new Vector3(4.4f, 3.8f, 2.8f) * (1 - age));
+    }
+
+    /// <summary>A heavy shell that glances off the plates of an Edict (order 112): a short white spark, and what is left of the shell flies on as a thin line, turned away, for 200 to 400 m. No fire, no smoke, no scar.</summary>
+    void Glance(Vector3 spot, Vector3 at, Vector3 off, float big, float age, int seed)
+    {
+        const float Speed = 620; float run = 200 + 200 * H(seed, 44), flies = run / Speed; if (age > flies + 0.5f) return; var white = new Vector3(4.6f, 4.6f, 4.5f); var q = spot + off * 10 + Vector3.Up * 14;
+        if (age < 0.25f) { float k = 1 - age / 0.25f; Fx.Glow(q, 74 * big, white * k, 2.6f, 8); Fx.Glow(q, 230 * big, white * 0.09f * k, 0, 40); if (Parts.FireLight) Field.Light(q + off * 20, new Vector3(1, 1, 0.97f) * 6 * k, 300); }
+        // a star of hard white rays, most of them the way it goes
+        if (age < 0.32f) for (int i = 0; i < 9; i++) { var d = (off * 0.7f + HV(seed, i + 450) * 1.5f).Normalized(); float v = 260 + 420 * H(seed, i + 460), far = 8 + v * age, left = 1 - age / 0.32f; Fx.Streak(q + d * far, q + d * (far + 60 * left + 4), 0.8f, 2.2f, white * left); }
+        // anchored where it struck, so that the eye reads a corner and not another shot
+        float gone = Math.Min(age, flies) * Speed, dies = age <= flies ? 1 : 1 - (age - flies) / 0.5f, tires = 1 - 0.5f * gone / run; var from = at + off * 10 + Vector3.Up * 14; var head = from + off * gone;
+        Fx.Piece(from, head, 1.0f, 2.8f * big, white * 0.75f * dies * tires); if (age <= flies) Fx.Streak(head - off * Math.Min(45, gone), head, 1.6f, 4.2f * big, Hot * tires);
     }
 
     /// <summary>A shell on a rock (check G8): chips, dust, and a bright scar that cools.</summary>
