@@ -99,7 +99,7 @@ public partial class SpaceCommand
     /// <summary>All ships of the player and the enemies in sight, in the part of the picture that is free; if that takes more than fifteen kilometres, the new enemy and as many of those round it as there is room for, the nearest first (point 3 and order 140). A ship that was followed is followed on from there. As wide as the battle opened it is no choice of the player's: from there the camera goes nearer.</summary>
     void ShowAll(int foe)
     {
-        const float Most = 15500; var foes = _view.Ships.Where(s => s.Side != Side).Select(s => s.Id).ToArray(); var own = Own().Select(s => s.Id).ToArray(); if (own.Length == 0) return; /* the last one went down between the sight and this picture */ int one = _chosen.FirstOrDefault(i => _view.Ship(i) != null, own[0]); var from = (_eye.Look, _eye.Across); if (_home?.Across == _eye.Wanted) from.Across = Math.Min(from.Across, SpaceEye.Fighting); float most = Math.Min(Math.Max(Most, from.Across), _eye.Whole.Across);
+        var foes = _view.Ships.Where(s => s.Side != Side).Select(s => s.Id).ToArray(); var own = Own().Select(s => s.Id).ToArray(); if (own.Length == 0) return; /* the last one went down between the sight and this picture */ int one = _chosen.FirstOrDefault(i => _view.Ship(i) != null, own[0]); var from = (_eye.Look, _eye.Across); if (_home?.Across == _eye.Wanted) from.Across = Math.Min(from.Across, SpaceEye.Fighting); float most = Math.Min(Math.Max(_screen.CameraWidestBig, from.Across), _eye.Whole.Across);
         var to = Meeting([.. own, .. foes], from, most) ?? Meeting(Party(foe, _eye.Follows ? [one] : own, own, foes, most), from, most) ?? Frame([one, foe], from, most) ?? Frame([one, foe], from, _eye.Whole.Across) ?? _eye.Whole; if (to.Look == _eye.Look && to.Across == _eye.Across) return;
         if (_eye.Follows && Middle() is Vector3 mid) { _lean = _leanHome = to.Look - mid; _leanSpeed = Vector3.Zero; _eye.Go(across: to.Across, follow: Followed); } else _eye.Go(look: to.Look, across: to.Across);
     }
@@ -114,7 +114,7 @@ public partial class SpaceCommand
     {
         var all = Gather(ships); foreach (float room in new[] { LeastRoom, 10 })
         {
-            float enough = room * Tall; if (Stand(all, From(from.Across, _eye.Turn), from.Look, from.Across, enough) <= Settled1) return from; (float Price, Vector3 Look, float Across) best = (float.PositiveInfinity, default, 0); float first = 0;
+            float enough = room * Tall; if (Stands(all, most, enough, true) == null) continue; /* not even in the widest picture: no search for a nearer one */ if (Stand(all, From(from.Across, _eye.Turn), from.Look, from.Across, enough) <= Settled1) return from; (float Price, Vector3 Look, float Across) best = (float.PositiveInfinity, default, 0); float first = 0;
             for (float across = Math.Min(from.Across, most); ; across = Math.Min(most, across * 1.06f))
             {
                 if (Stands(all, across, enough) is var (look, off)) { if (first == 0) first = across; float price = off + 0.5f * MathF.Log(across / first); if (price < best.Price) best = (price, look, across); } if (across >= most || first > 0 && (across > first * Widened || best.Price < Settled1 / 2)) break;
