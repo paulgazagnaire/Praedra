@@ -172,9 +172,12 @@ public static class TacticalLook
     /// for the slide and A E for the turn). Falls back to the QWERTY name when the system gives no label.</summary>
     public static string KeyLabel(Key physical)
     {
+        // asked in every picture for every button, and the system takes its time with it (one seventh of all the new battle's screen did): it is asked once a second, so that another keyboard still counts
+        ulong now = Time.GetTicksMsec(); if (now - _labelsOf > 1000) { _labels.Clear(); _labelsOf = now; } if (_labels.TryGetValue(physical, out string said)) return said;
         var k = DisplayServer.KeyboardGetLabelFromPhysical(physical);
-        return k == Key.None ? OS.GetKeycodeString(physical) : OS.GetKeycodeString(k);
+        return _labels[physical] = k == Key.None ? OS.GetKeycodeString(physical) : OS.GetKeycodeString(k);
     }
+    static readonly System.Collections.Generic.Dictionary<Key, string> _labels = new(); static ulong _labelsOf;
 
     /// <summary>"W A S D" in the player's layout (Z Q S D on AZERTY).</summary>
     public static string SlideKeys => $"{KeyLabel(Key.W)} {KeyLabel(Key.A)} {KeyLabel(Key.S)} {KeyLabel(Key.D)}";
