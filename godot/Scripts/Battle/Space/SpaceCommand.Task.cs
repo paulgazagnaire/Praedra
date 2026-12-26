@@ -81,7 +81,7 @@ public sealed partial class SpaceCommand
     (string Text, Color Ink) HoldSays()
     {
         if (_view.TaskHeld.Ship < 0) return Watching || OnGuard ? ("", Bright) : ($"Bring {Takers} to {Place1}", Bright); string who = $"{(OnGuard || Watching ? "The" : "Your")} {_log.Ships[_view.TaskHeld.Ship].Class}";
-        return _view.TaskStops ? ($"{who} is at {Place1}, a ship of {(OnGuard ? "yours" : "the guard")} stops it", Amber) : ($"{who} takes {Place1}: {Clocked(HoldLeft)}", OnGuard ? Orange : Watching ? Amber : Blue);
+        return _view.TaskStops ? ($"{who} is at {Place1}, a ship of {(OnGuard ? "yours" : "the guard")} stops it", Amber) : ($"{who} takes {Place1}: {Clocked(HoldLeft)}{(_view.TaskThere > 1 ? $", {_view.TaskThere - 1} more there" : "")}", OnGuard ? Orange : Watching ? Amber : Blue);
     }
 
     float WriteTask(SpacePane p, float mid, float y)
@@ -105,7 +105,7 @@ public sealed partial class SpaceCommand
         if (DutyIs != Rules.SpaceTaskKind.Hold || Over || _view.TaskHeld.Ship == _holder) return; int was = _holder; _holder = _view.TaskHeld.Ship; if (_holder >= 0)
         {
             // who came in beside the one that is gone has his own time behind him: said as his own, or it reads as if one clock went on for all (QA-234)
-            string who = $"{(Yours(_holder) ? "Your" : "The")} {_log.Ships[_holder].Class}", then = $"and it is {(OnGuard ? "lost" : "taken")}."; float stood = Duty.Ready * SpaceLog.Tenth - HoldLeft;
+            string who = $"{(Yours(_holder) ? "Your" : "The")} {_log.Ships[_holder].Class}", then = $"and it is {(OnGuard ? "lost" : "taken")}."; int stood = (int)(Duty.Ready * SpaceLog.Tenth - MathF.Ceiling(HoldLeft)); // whole seconds, so that both numbers add up
             Put(_holder, stood < 5 ? $"{who} is at {Place1}: {HoldsFor}, {then}" : $"{who} has been at {Place1} for {Clocked(stood)} already: {Clocked(HoldLeft)} more, {then}", OnGuard); return;
         }
         if (!Lost(was)) Put(was, $"{(Yours(was) ? "Your" : "The")} {_log.Ships[was].Class} is away from {Place1}. The count begins again.", false);
