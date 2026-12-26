@@ -216,6 +216,7 @@ public class OldWreckTests
         var watched = record.Begin(Design, Real); var tell = record.Teller();
         Assert.Equal(b.Scene.Ground.Wrecks.AsEnumerable(), watched.Scene.Ground!.Wrecks);
         while (watched.Tick < b.Tick && watched.Result == null) { tell(watched); watched.Step(); }
+        tell(watched); // an order given after the last step waits in the one as in the other
         Assert.Equal((b.Tick, b.StateHash()), (watched.Tick, watched.StateHash()));
         Assert.DoesNotContain(Fought(Battle(Place("rings")), 9, 10).Record.Lines(), l => l.StartsWith("wrecks", StringComparison.Ordinal));
     }

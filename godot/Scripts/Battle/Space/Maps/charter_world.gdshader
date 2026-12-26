@@ -10,8 +10,10 @@ uniform float tile = 24.0;    // kilometres
 uniform vec3 ring_axis = vec3(0.0, 1.0, 0.0);
 uniform float ring_high = 155.0;
 uniform float ring_half = 1.2;
+uniform float field_half = 7.5;  // kilometres from the middle of the battle to its edge
+const float BRIGHTEST = 0.070;  // no lamp under the fight gets lighter than this: far less than a hull's grey
 uniform vec3 gold = vec3(1.0, 0.83, 0.57);
-uniform vec3 white_light = vec3(0.93, 0.96, 1.0);
+uniform vec3 white_light = vec3(1.0, 0.925, 0.77);  // the richest districts: a paler gold, never blue
 void vertex() { v_dir = world_ray(VERTEX.xy, PROJECTION_MATRIX, INV_VIEW_MATRIX); POSITION = world_place(VERTEX.xy); }
 
 void fragment() {
@@ -49,6 +51,10 @@ void fragment() {
 		vec3 cloud = vec3(0.010, 0.014, 0.022) + vec3(0.95, 0.92, 0.88) * day * (0.45 + 0.9 * f.r) + mix(gold, white_light, 0.35) * 0.085 * wide * (1.0 - dark) * night * (0.4 + 1.0 * m2.x);
 		c *= 1.0 - 0.45 * day * smoothstep(0.53, 0.70, 0.55 * texture(gas_map, (p + day_from.xz * 1.6) * 0.017 + blow * 0.017 + 0.21).x + 0.29 * m2.x + 0.16 * f.r); c = mix(c, cloud, cover * 0.85);
 		c = mix(c, c * vec3(1.18, 0.90, 0.72) + vec3(0.020, 0.012, 0.008), exp(-pow((nl - 0.02) / 0.09, 2.0)) * 0.6); // the last light
+		{ // where ships fight the city gets darker, softly over some four kilometres: its brightest lamps most, and in its own gold (blue is the player, everywhere)
+			vec2 at = eye.xz - d.xz * (eye.y / min(d.y, -0.02)); float fight = smoothstep(field_half * 1.02, field_half * 0.50, length(at)) * step(d.y, -0.02), bright = max(c.r, max(c.g, c.b));
+			c *= mix(vec3(1.0), vec3(1.06, 0.96, 0.84), fight * smoothstep(0.02, 0.15, bright)) / (1.0 + fight * bright / BRIGHTEST);
+		}
 		float air = 1.0 - exp(-0.060 / slant); c = mix(c, vec3(0.010, 0.015, 0.024) + vec3(0.012, 0.013, 0.014) * night + vec3(0.46, 0.50, 0.56) * smoothstep(-0.20, 0.45, nl) * 1.1, air);
 		ALBEDO = world_out(mix(halo, c, disc), FRAGCOORD.xy); ALPHA = 1.0;
 	}
