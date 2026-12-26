@@ -517,8 +517,8 @@ public partial class SpaceScene : Node3D
         }
     }
 
-    /// <summary>One of many small rounds: how bright it is and how many times as long. From near they are all the same. With the whole field in the picture only about every fifth is drawn, a long thin tracer at uneven distances: even rows of short ones looked like stitching.</summary>
-    internal (float Light, float Long) Tracer(int n) { float off = Soft(2500, 7000, Across); return H(n, 77) < 0.2f ? (1 + 0.5f * off, 1 + 4 * off) : (Math.Max(0, 1 - 1.15f * off), 1); }
+    /// <summary>One of many small rounds: how bright it is and how many times as long. From near they are all the same. From the usual view and from half as far only about every fifth is drawn, a long thin tracer at uneven distances, paler than the shells of the heavy guns: even rows of short ones looked like stitching.</summary>
+    internal (float Light, float Long) Tracer(int n) { float off = Soft(1200, 4000, Across); return H(n, 77) < 0.2f ? (1 - 0.35f * off, 1 + 4 * off) : (Math.Max(0, 1 - 1.15f * off), 1); }
 
     /// <summary>A CIWS slug in flight (check K1): p is its tip.</summary>
     public void Slug(Vector3 p, Vector3 d, float length = SpaceWar.SlugLong, float light = 1) => Fx.Streak(p - d * length, p, 1.4f, 2.8f, new Vector3(3.6f, 3.7f, 3.4f) * light);
