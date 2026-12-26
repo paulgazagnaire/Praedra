@@ -52,7 +52,7 @@ public sealed partial class SpaceWar
 
     public SpaceWar(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds, SpaceScars stones = null)
     {
-        _stones = stones; _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Units; _many = log.Ships.Length; _gas = log.Gas.SelectMany(g => g).ToArray(); int n = kinds.Length; _holes = new (int, float, List<(Vector3, float)>)[n]; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Leaking = new float[n]; Worse = new float[n]; _worse = new bool[n]; _leaks = new List<Leak>[n]; _leaked = new int[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
+        _stones = stones; _rate = log.SlugRate; _f = flights; _k = kinds; _ships = log.Units; _many = log.Ships.Length; _gas = log.Gas.SelectMany(g => g).ToArray(); int n = kinds.Length; _holes = new (int, float, List<(Vector3, float)>)[n]; _burntAt = new (int, float, List<(Vector3, float)>)[n]; Wounds = Enumerable.Range(0, n).Select(_ => new List<Wound>()).ToArray(); Hurt = new float[n]; Broken = new float[n]; Leaking = new float[n]; Worse = new float[n]; _worse = new bool[n]; _leaks = new List<Leak>[n]; _leaked = new int[n]; Lost = new float[n]; Fires = new Vector3[n][]; Dies = new Death[n]; _judged = new int[n]; _burnt = new (int, int, float, float, bool)[n]; Sight = new List<(float, float)>[n];
         _guns = Enumerable.Range(0, n).Select(i => Guns(log.Units[i], kinds[i])).ToArray(); _swings = kinds.Select(k => k.Turrets.Select(_ => new List<Swing>()).ToArray()).ToArray();
         foreach (var s in log.Shots.Concat(log.WingShots.Where(s => !Craft(s.From))).OrderBy(s => s.Fired)) { Turns.Add(Make(s)); Tear(Turns[^1]); } Wings(log);
         foreach (var turn in Turns) Swings(turn);
@@ -203,6 +203,25 @@ public sealed partial class SpaceWar
             if (holes.Count == 0) continue; int to = 0; for (int h = 1; h < holes.Count; h++) if (holes[h].At.DistanceTo(Bite(all[had].Local)) < holes[to].At.DistanceTo(Bite(all[had].Local))) to = h; holes[to] = (holes[to].At, holes[to].Open + now - open); open = now;
         }
         _holes[i] = (had, open, holes); return holes;
+    }
+
+    readonly (int Had, float Left, List<(Vector3 At, float Lost)> Fields)[] _burntAt;
+    /// <summary>Where a ship is burnt until now (Admiral 2026-12-26: between hurt and dying): at most five fields of soot, each with the part of the hull that was shot away there. Every shell that tears into the hull blackens the field nearest to it, or begins a new one a good way from the others. So a ship shows from its first wound on where it is hit and how badly, long before the plates go, and nothing it has suffered ever heals.</summary>
+    public List<(Vector3 At, float Lost)> Burnt(int i, float t)
+    {
+        var all = Wounds[i]; var (had, left, fields) = _burntAt[i]; if (fields == null || had > 0 && all[had - 1].At > t) { had = 0; left = 1; fields = new(); }
+        var k = _k[i]; float near = k.Length * 0.17f, dead = _f[i].Dead - 0.01f;
+        while (had < all.Count && all[had].At <= t)
+        {
+            int to = had; while (to < all.Count && all[to].At <= t && all[to].At < all[had].At + 0.1f) to++; // one salvo lands together: what the hull lost is shared among its shells
+            float hull = Math.Clamp(_f[i].Hull(Math.Min(all[had].At + 0.15f, dead)), 0, 1), each = Math.Max(0, left - hull) / (to - had); left = hull;
+            for (; had < to; had++)
+            {
+                if (each <= 0) continue; var q = all[had].Local; int at = -1; for (int n = 0; n < fields.Count; n++) if (at < 0 || fields[n].At.DistanceTo(q) < fields[at].At.DistanceTo(q)) at = n;
+                if (at < 0 || fields.Count < 5 && fields[at].At.DistanceTo(q) > near) fields.Add((q, each)); else { var (mid, lost) = fields[at]; fields[at] = (mid.Lerp(q, Math.Min(0.5f, each / (lost + each)) * (fields[at].At.DistanceTo(q) > near ? 0 : 1)), lost + each); }
+            }
+        }
+        _burntAt[i] = (had, left, fields); return fields;
     }
 
     /// <summary>Seconds since a shell last tore into this ship.</summary>
