@@ -99,6 +99,7 @@ void vertex() {
 #endif
 #ifdef SCAR
 	v_scar = vec3(UV.y, UV2); VERTEX += NORMAL * 1.5 / s; // a hand's breadth over the stone it is cut from
+	VERTEX += ((inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz - VERTEX) * 0.0015; // and towards the eye by some points of the screen: from far the stone is drawn simpler (SpaceForm) and may stand out a little farther here
 #endif
 }
 

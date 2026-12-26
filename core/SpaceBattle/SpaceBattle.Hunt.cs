@@ -46,6 +46,47 @@ public sealed partial class SpaceBattle
         return pace <= 0 || pace >= top ? null : s.Class with { TopSpeed = s.Class.TopSpeed * pace / top };
     }
 
+    // ---- nobody is at the mark, but something is near it. rule: m7-space-battle §35.5
+
+    private const long GoesOnMm = 3_000_000; // so far from the mark a hunt goes on to a "?", and never further: nobody is led across the field by his own ships
+
+    /// <summary>What a side sees of this "?" lies near the place where it saw the hunted one last.</summary>
+    private bool NearMark(int side, int hunted, in Trace t)
+        => t.On && _marks[side][hunted].M is var last && SpaceMath.Length(t.M.Xmm + t.OffX - last.Xmm, t.M.Ymm + t.OffY - last.Ymm) <= GoesOnMm;
+
+    /// <summary>The mark has been seen empty: the hunt goes on to the "?" that is nearest to it, all its ships to the same one; false: there is none. rule: m7-space-battle §35.5</summary>
+    private bool GoOn(SpaceShip s, SpaceOrder o)
+    {
+        int number = 0;
+        long least = long.MaxValue;
+        var last = _marks[s.Side][o.Target].M;
+        foreach (var t in _traces[s.Side])
+        {
+            if (!NearMark(s.Side, o.Target, t)) continue;
+            long d = SpaceMath.Length(t.M.Xmm + t.OffX - last.Xmm, t.M.Ymm + t.OffY - last.Ymm);
+            if (d < least || d == least && t.Number < number) (least, number) = (d, t.Number);
+        }
+        if (number == 0) return false;
+        Begins(s, OnField(SpaceOrder.Towards(s.Id, number, o.Manner) with { Target = o.Target, Pace = o.Pace }));
+        MakePlan(s, PlanReason.Target);
+        return true;
+    }
+
+    /// <summary>
+    /// On its way to the "?" (contact: the ship it is, -1 = heard again since, under another number). The hunted one is in sight, wherever that is: it goes at it. The "?" is gone or has
+    /// flown too far from the mark, and another one is near it: it goes on to that. There is no other: the hunt is over, at once or when the ship has come to where the "?" was last. True: it follows the "?" as every ship does that goes to look.
+    /// rule: m7-space-battle §35.5
+    /// </summary>
+    private bool HuntGoesOn(SpaceShip s, SpaceOrder o, int contact)
+    {
+        if (Seen(s.Side, _ships[o.Target])) { Take(s, SpaceOrder.Attack(s.Id, o.Target, o.Manner), s.OwnWill); return false; }
+        if (contact >= 0 && Seen(s.Side, _ships[contact])) return true; // somebody else. rule: m7-space-battle §24.4
+        bool heard = contact >= 0 && _traces[s.Side][contact].On;
+        if (heard && NearMark(s.Side, o.Target, _traces[s.Side][contact])) return true;
+        if (!GoOn(s, o) && (heard || !HasWay(s) && s.Search == null && s.RetryAt < 0)) EndOrder(s, "lost");
+        return false;
+    }
+
     /// <summary>A squadron that hunts has not come to the mark yet.</summary>
     private bool StillToLook(SpaceShip f, int target)
         => Marked(f.Side, target) && _marks[f.Side][target].M is var last && SpaceMath.Length(last.Xmm - f.M.Xmm, last.Ymm - f.M.Ymm) > 2 * Data.Params.FighterRingM * 1000L;
