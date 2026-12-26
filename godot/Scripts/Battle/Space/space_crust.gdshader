@@ -56,10 +56,12 @@ void fragment() {
 	float top = step(0.5, COLOR.b); vec3 n0 = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz), flat_n = normalize(cross(dFdx(v_world), dFdy(v_world))); if (dot(flat_n, CAMERA_POSITION_WORLD / UNIT - v_world) < 0.0) flat_n = -flat_n;
 	n0 = normalize(mix(mix(n0, flat_n, 0.85), n0, top)); // broken stone has flat faces, the old ground is soft
 	vec3 p = v_p; float px = max(length(dFdx(p)), length(dFdy(p))), deep = COLOR.r, cut = (1.0 - top) * step(0.75, COLOR.g), town = (1.0 - top) * (step(0.95, COLOR.g) + step(0.1, COLOR.g) * step(COLOR.g, 0.5)), ledge = (1.0 - top) * smoothstep(0.55, 0.85, n0.y) * (1.0 - smoothstep(0.25, 0.50, deep)); vec2 q = top > 0.5 ? UV : vec2(UV.x, p.y);
-	vec4 A = texture(steel, q * vec2(0.055, 0.21)), B = texture(steel, q * vec2(0.21, 0.55) + 0.3), F = texture(steel, p.xz * 0.19), W = texture(steel, vec2(UV.x * 0.012, 0.31));
+	vec4 B = vec4(0.0), F = texture(steel, p.xz * 0.19); float id = 0.0, f = 0.0, g = 0.0, fade = 0.0, bites = 0.0; vec3 c = vec3(0.0); // a face is ground or side all over: only the one is worked out
+	if (top < 0.5) {
+	vec4 A = texture(steel, q * vec2(0.055, 0.21)), W = texture(steel, vec2(UV.x * 0.012, 0.31)); B = texture(steel, q * vec2(0.21, 0.55) + 0.3);
 	// the layers: thick dark ones, thin bright ones; some grow thicker on their way and others pinch out
-	float y = p.y + (W.r - 0.5) * 2.2 + (A.r - 0.5) * 0.5 + (texture(steel, vec2(UV.x * 0.019, p.y * 0.055) + 0.7).r - 0.5) * 2.0 * (1.0 - top), l = y / 0.46, id = floor(l), f = fract(l), hard = h1(vec2(id, 4.0)), kind = h1(vec2(id, 11.0));
-	vec3 c = kind < 0.42 ? stone : kind < 0.68 ? soil * 1.7 : kind < 0.80 ? clay * 0.8 : kind < 0.90 ? rust : pale * 0.85; c *= (0.70 + 0.55 * hard) * (0.62 + 0.80 * B.r) * mix(1.0, 0.35, (1.0 - smoothstep(0.0, 0.10 + px * 2.0, f)) * clamp(0.10 / px, 0.0, 1.0));
+	float y = p.y + (W.r - 0.5) * 2.2 + (A.r - 0.5) * 0.5 + (texture(steel, vec2(UV.x * 0.019, p.y * 0.055) + 0.7).r - 0.5) * 2.0, l = y / 0.46; id = floor(l); f = fract(l); float hard = h1(vec2(id, 4.0)), kind = h1(vec2(id, 11.0));
+	c = kind < 0.42 ? stone : kind < 0.68 ? soil * 1.7 : kind < 0.80 ? clay * 0.8 : kind < 0.90 ? rust : pale * 0.85; c *= (0.70 + 0.55 * hard) * (0.62 + 0.80 * B.r) * mix(1.0, 0.35, (1.0 - smoothstep(0.0, 0.10 + px * 2.0, f)) * clamp(0.10 / px, 0.0, 1.0));
 	c = mix(c, stone * (0.45 + 0.6 * B.r), smoothstep(0.30, 0.62, deep)); c = mix(soil * (0.8 + 0.8 * F.g), c, smoothstep(0.030, 0.070, deep + 0.030 * (B.g - 0.5)));
 	c *= mix(1.0, 0.22, smoothstep(0.50, 0.80, deep)); // charred where it hung over the fire
 	if (town > 0.5) { // what the town had under it: cellars, and here and there a tunnel, cut open. UV.y: how deep under the ground, units
@@ -69,10 +71,11 @@ void fragment() {
 		c = mix(c, vec3(0.215, 0.195, 0.150), tunnel * clear * smoothstep(0.46 + px, 0.46, off)); c = mix(c, vec3(0.003), tunnel * clear * smoothstep(0.36 + px, 0.36, off));
 	}
 	// the machine's teeth: grooves that run down at a slant, deep in some passes and hardly there in others, and a polished band at each pass
-	float bites = smoothstep(0.40, 0.64, texture(steel, vec2(UV.x * 0.021, 0.77)).r), g = UV.x + p.y * 0.35 + 1.8 * (texture(steel, vec2(UV.x * 0.043, p.y * 0.02)).r - 0.5), groove = abs(sin(g / 0.6)), fade = clamp(0.25 / px, 0.0, 1.0); c = mix(c, c * (0.70 + 0.45 * groove), cut * fade * bites); c = mix(c, vec3(0.30, 0.27, 0.21), cut * 0.35 * smoothstep(0.55, 0.8, B.b));
+	bites = smoothstep(0.40, 0.64, texture(steel, vec2(UV.x * 0.021, 0.77)).r); g = UV.x + p.y * 0.35 + 1.8 * (texture(steel, vec2(UV.x * 0.043, p.y * 0.02)).r - 0.5); fade = clamp(0.25 / px, 0.0, 1.0); float groove = abs(sin(g / 0.6)); c = mix(c, c * (0.70 + 0.45 * groove), cut * fade * bites); c = mix(c, vec3(0.30, 0.27, 0.21), cut * 0.35 * smoothstep(0.55, 0.8, B.b));
+	}
 	// the ground: black ash in drifts, pale where the wind has swept it
 	float swept = smoothstep(0.36, 0.70, 0.55 * F.r + 0.45 * texture(steel, UV * 0.043 + 0.2).r); vec3 gr = mix(soil * 1.3, ash, 0.10 + 0.80 * swept) * (0.65 + 0.70 * F.g);
-	if (COLOR.g > 0.5) { // the pattern of old fields: it runs on from one plate to the next
+	if (top > 0.5 && COLOR.g > 0.5) { // the pattern of old fields: it runs on from one plate to the next
 		vec2 r = mat2(vec2(0.978, -0.208), vec2(0.208, 0.978)) * UV, size = vec2(4.6, 3.4); r.x += 1.1 * h1(vec2(floor(r.y / 3.4), 3.0)); vec2 cell = floor(r / size), e = fract(r / size); float cutting = h1(cell + 7.0), at_x = 0.30 + 0.4 * h1(cell + 11.0), at_y = 0.30 + 0.4 * h1(cell + 13.0);
 		if (cutting < 0.75) { float side = step(at_x, e.x); e.x = side > 0.5 ? (e.x - at_x) / (1.0 - at_x) : e.x / at_x; size.x *= side > 0.5 ? 1.0 - at_x : at_x; cell += side * 0.37; } if (cutting > 0.35) { float side = step(at_y, e.y); e.y = side > 0.5 ? (e.y - at_y) / (1.0 - at_y) : e.y / at_y; size.y *= side > 0.5 ? 1.0 - at_y : at_y; cell += side * 0.19; }
 		float tone_of = h1(cell), sown = step(0.52, h1(cell + 31.0));
@@ -87,8 +90,8 @@ void fragment() {
 	v_sky += fire_on_stone(field_light(v_world.xz + wn.xz * 4.0).rgb) * 0.32 * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0);
 #endif
 	// what still glows: thin lines between two layers, deep down, broken here and there
-	float seam = (1.0 - top) * step(0.60, h1(vec2(id, 23.0))) * smoothstep(0.10, 0.42, deep) * smoothstep(0.44, 0.62, texture(steel, vec2(UV.x * 0.05, id * 0.37)).r) * (0.45 + 0.55 * cut), at = abs(f - 0.06) * 0.46, wide = max(0.028, px * 0.7);
-	vec3 hot = ember * (seam * (exp(-at * at / (wide * wide)) * clamp(0.040 / px, 0.25, 1.0) * 2.4 + exp(-at * 9.0) * 0.16) + 0.05 * (1.0 - top) * smoothstep(0.75, 1.0, deep) * (0.25 + 1.3 * smoothstep(0.35, 0.70, B.r))) * glows;
+	vec3 hot = vec3(0.0); if (top < 0.5) { float seam = step(0.60, h1(vec2(id, 23.0))) * smoothstep(0.10, 0.42, deep) * smoothstep(0.44, 0.62, texture(steel, vec2(UV.x * 0.05, id * 0.37)).r) * (0.45 + 0.55 * cut), at = abs(f - 0.06) * 0.46, wide = max(0.028, px * 0.7);
+	hot = ember * (seam * (exp(-at * at / (wide * wide)) * clamp(0.040 / px, 0.25, 1.0) * 2.4 + exp(-at * 9.0) * 0.16) + 0.05 * smoothstep(0.75, 1.0, deep) * (0.25 + 1.3 * smoothstep(0.35, 0.70, B.r))) * glows; }
 	float far_off = clamp(0.03 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42); v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0;
 	if (v_world.y < gas_y + 9.0 || far_off > 0.031) {
 		vec3 dark, lit; float cover;
