@@ -93,6 +93,7 @@ public sealed class Yard : SpaceMap
         // the lower levels of the yard, and the cable down to the ground
         var haze = new Vector3(0.0050f, 0.0085f, 0.0165f); foreach (var (w, e, n, deep, size, h) in Lower) SpaceBuilt.Below(root, seen, f[w], Steel.Material(), haze, 0.80f, 1500, 9000, SpaceBuilt.Under(e * P, n * P, deep, size, h, 0));
         SpaceBuilt.Below(root, seen, Rope.Value, Steel.Material(), haze, 0.1f, 300, 14000, new Transform3D(seen.Sky, Vector3.Zero)); // it goes where the planet is
+        for (int half = 0; half < 2; half++) { var at = new Transform3D((seen.Sky * new Basis(Vector3.Up, half * Mathf.Pi)).Scaled(Vector3.One * Tiny), Vector3.Zero); SpaceBuilt.Ground(root, seen, Streets.Value[half], Steel.Material(), new Vector3(0.0050f, 0.0085f, 0.0165f), half == 0 ? 0.30f : 0.74f, 8000, 70000, default, Tiny, at); SpaceGlow.Lamps(root, seen, SpaceGlow.In(Streets.Value[half], at), 0.7f); }
         SpaceBuilt.Motes(root, seen, 1500, 7, new Vector3(0.34f, 0.28f, 0.18f), new Vector3(5, 3, -3), (-600, 200), (1.5f, 5));
         // tugs on their rounds, under the ships
         var tugs = new List<(Node3D Node, Vector2 A, Vector2 B, float Deep, float Pace, float From)>(); var r = SpaceLook.Rng(88); Vector2 Any() { float a = (float)(r() * 6.2832), far = 900 + 5200 * Mathf.Sqrt((float)r()); return new Vector2(far * Mathf.Cos(a), far * Mathf.Sin(a)) * P; }
@@ -123,6 +124,38 @@ public sealed class Yard : SpaceMap
         (0, -4700, 4100, 2850, 1.1f, 62), (1, 5600, -2600, 3450, 1.2f, 330), (3, 2500, 5200, 2550, 1.5f, 40), (3, 3300, 5900, 2550, 1.5f, 40), (5, 700, -4900, 2700, 1.1f, 15), (6, 1300, -5200, 2250, 1.4f, 15), (5, -6800, -3600, 3150, 1.6f, 75), (0, -2300, -6100, 4950, 1.3f, 200), (1, 1900, 6900, 5550, 1.3f, 110),
         (7, -3900, -3400, 2550, 1.8f, 130), (3, -7600, 1400, 4350, 1.8f, 95), (4, -7600, 300, 4350, 1.8f, 95), (6, 7300, 1200, 3750, 2f, 20), (5, 7900, 700, 3750, 2f, 20), (0, 7600, 5200, 6450, 1.5f, 250),
     ];
+    /// <summary>The rest of the yard, far away over the planet's edge: one long street of slips that bends with the world and goes down behind it, with an Edict on nearly every one, from ships all but done at this end to bare keels at the
+    /// other. A thing of this size is drawn as ground is. The way: where it begins, where it is drawn to, where it ends, each in degrees to the right and down and in km as the whole field is seen from the near side. light: how pale it is, for the sun is behind one of them.</summary>
+    static readonly System.Lazy<SpaceForm[]> Streets = new(() => SpaceBuilt.Forms(() => Street(23, 2.1f, (-46, 50, 60), (4, 32, 108), (30, 47, 185)), () => Street(24, 0.75f, (-44, 45, 92), (0, 32, 130), (30, 44, 200))));
+    const float Tiny = 30; // built so much smaller: a long face is cut into pieces of 75 m
+    static SpaceForm Street(int seed, float light, params (float Right, float Down, float Km)[] by) => SpaceBuilt.Form(seed, k =>
+    {
+        Vector3 At((float Right, float Down, float Km) q) { float a = Mathf.DegToRad(q.Right), b = Mathf.DegToRad(q.Down); return (new Vector3(0, 22, 18.4f) + q.Km * new Vector3(Mathf.Sin(a) * Mathf.Cos(b), -Mathf.Sin(b), -Mathf.Cos(a) * Mathf.Cos(b))) * 1000 / Tiny; }
+        Vector3 from = At(by[0]), over = At(by[1]), to = At(by[2]); Vector3 Way(float t) => from.Lerp(over, t).Lerp(over.Lerp(to, t), t); const float Pitch = 3300 / Tiny; var tilt = new Vector3(0, 0.9f, 0.43f);
+        var stops = new List<Vector3> { from }; for (float t = 0; t < 1; t += 0.0005f) if (Way(t).DistanceTo(stops[^1]) >= Pitch) stops.Add(Way(t)); int many = stops.Count - 1; // one stop for every pair of slips
+        SpaceKit.Paint lamp = new(new Color(1f, 0.80f, 0.52f), 0, 0, 0.22f, 0), red = new(new Color(1f, 0.10f, 0.05f), 0, 0, 0.3f, 0), jet = new(new Color(0.75f, 0.88f, 1f), 0, 0, 0.9f, 0), plate = new(0.26f * light, 0.262f * light, 0.26f * light, 0), grey = new(0.16f * light, 0.165f * light, 0.17f * light, 0), crane = new(0.17f * light, 0.125f * light, 0.03f * light, 0), steel = SpaceYardParts.Steel with { Colour = SpaceYardParts.Steel.Colour * light, Rust = 0 }, floor = SpaceYardParts.Dark with { Rust = 0 }, rib = new(0.24f * light, 0.05f * light, 0.03f * light, 0);
+        for (int i = 0; i < many; i++)
+        {
+            var way = (stops[i + 1] - stops[i]).Normalized(); var side = way.Cross(tilt).Normalized(); var up = side.Cross(way); var mid = (stops[i] + stops[i + 1]) / 2; bool near = i < many * 0.45f, busy = SpaceNoise.Cloud(new Vector3(i * 0.31f, seed, 0), 2) > 0.54f;
+            k.Beam(stops[i], stops[i + 1], 420 / Tiny, 300 / Tiny, up, steel); foreach (int s in new[] { -1, 1 }) for (int q = 0; q < 3; q++) k.Block(stops[i].Lerp(stops[i + 1], q / 3f) + (side * (s * 230) + up * 165) / Tiny, way, up, side, new Vector3(34, 15, 15) / Tiny, lamp);
+            foreach (int s in new[] { -1, 1 })
+            {
+                var x = side * s; void Part(float out0, float out1, float off, float wide, float high, float thick, SpaceKit.Paint p) => k.Block(mid + (x * ((out0 + out1) / 2) + way * off + up * high) / Tiny, x, up, way, new Vector3((out1 - out0) / 2, thick / 2, wide / 2) / Tiny, p, 8); // nobody sees it from below
+                bool leaves = i == 9 && s < 0; if (!leaves && k.Chance(0.10f)) continue; // a gap in the row
+                bool empty = !leaves && k.Chance(0.12f); float done = leaves ? 1 : Math.Clamp(1.12f - 1.25f * i / many + k.R(-0.16f, 0.16f), 0.10f, 1), off = leaves ? 3100 : 0;
+                Part(330, 4050, 0, 1720, -430, 70, floor); foreach (int e in new[] { -1, 1 }) { Part(200, 4100, e * 900, 120, -400, 170, steel); for (int q = near ? 0 : 1; q < 4; q += near ? 1 : 2) Part(900 + q * 1000, 936 + q * 1000, e * 900, 36, -300, 36, lamp); } // the slip: a floor and two rails with lamps
+                if (near) for (int q = 0; q < 5; q++) Part(700 + q * 680, 1000 + q * 680, 0, 40, -390, 14, crane); // the middle line of the floor
+                for (int g = 0; g < 2; g++) { float o = 1250 + g * 1750 + k.R(-300, 300); foreach (int e in new[] { -1, 1 }) { if (near) Part(o - 32, o + 32, e * 900, 64, 40, 900, crane); if (near || e > 0) Part(o + e * 62 - 14, o + e * 62 + 14, 0, 1860, 500, 44, crane); } float crab = k.R(-600, 600); Part(o - 80, o + 80, crab, 130, 440, 70, steel); if (k.Chance(0.4f)) Part(o - 18, o + 18, crab, 36, 545, 36, red); } // cranes across it
+                if (empty) continue;
+                // the hull grows from the street outwards: engines and tower first, then plate, then bare ribs, then only the keel
+                float end = off + 560 + 3150 * done, start = off + 560, skin = start + (end - start) * Mathf.Lerp(0.45f, 1, done); var coat = k.Chance(0.35f) ? grey : plate; Part(start, end, 0, 150, -250, 160, rib); Part(start, skin, 0, 620, -120, 260, steel);
+                for (float o = start; o < skin - 60; o += 800) { float to2 = Math.Min(o + 755, skin), wide = o > off + 2900 ? 700 : 900; Part(o, to2, 0, wide, 70, 170, coat); foreach (int e in new[] { -1, 1 }) Part(o + 60, to2, e * wide * 0.32f, 110, 185, 70, coat); } if (done > 0.25f) { Part(start + 80, start + 680, 0, 420, 240, 170, coat); Part(start + 140, start + 340, 0, 240, 390, 150, coat); }
+                for (float o = skin + 70; o < end; o += near ? 170 : 340) { Part(o - 16, o + 16, 0, 860, -140, 40, rib); foreach (int e in new[] { -1, 1 }) Part(o - 16, o + 16, e * 430, 40, 0, 300, rib); }
+                if (leaves) for (int q = -1; q < 2; q++) Part(start - 260, start, q * 250, 110, -40, 110, jet); // the one that is done leaves
+                else if (busy && done < 0.95f && k.Chance(0.55f)) k.Weld(mid + (x * (skin + k.R(-60, 160)) + way * k.R(-420, 420) + up * 190) / Tiny, 230 / Tiny); // where they weld
+            }
+        }
+    });
     /// <summary>The cable from the middle of the yard down to the planet, with its cars.</summary>
     static readonly System.Lazy<SpaceForm> Rope = new(() => SpaceBuilt.Form(21, k =>
     {
