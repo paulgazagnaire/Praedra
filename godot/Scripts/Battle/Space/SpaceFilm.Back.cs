@@ -64,7 +64,7 @@ public partial class SpaceFilm
     /// <summary>The critic's hand: quick and slow strokes among his ships and stops between them, with events that come when they like. Where is the ghost, does its way go out, do the rings flicker?</summary>
     IEnumerable<int> Restless(int own, float events)
     {
-        int pictures = 0, off60 = 0, dark = 0, gone = 0, flips = 0, moves = 0; float worst = 0, bow = 0, hop = 0, calm = 1, dir = 0; string where = ""; var sent = new Queue<Vector2>(); (Vector3 At, float Nose) was = default; Vector3 hand = default; float length = View.Ship(own).Class.LengthMm / 1000f;
+        int pictures = 0, off60 = 0, dark = 0, gone = 0, flips = 0, moves = 0; float worst = 0, clear1 = 0, bow = 0, hop = 0, calm = 1, dir = 0; string where = ""; var sent = new Queue<Vector2>(); (Vector3 At, float Nose) was = default; Vector3 hand = default; float length = View.Ship(own).Class.LengthMm / 1000f;
         for (int n = 0; n < 24; n++)
         {
             int ship = Mine().ElementAt(n % Mine().Count()); Vector2 p = default; for (int k = 0; k < 50; k++) { p = Spot(ship) + new Vector2(Any(-190, 190), Any(-140, 130)); if (Clear(p)) break; } if (!Clear(p)) continue; var a = _at; int steps = (int)(Any(0.25f, 1.1f) / Dt);
@@ -72,10 +72,10 @@ public partial class SpaceFilm
             {
                 var at = a.Lerp(p, Mathf.SmoothStep(0, 1, Math.Min(1, k / (float)steps))); if (Any(0, 1) < events || k == steps) { Send(new InputEventMouseMotion { Position = Window(at), GlobalPosition = Window(at), Relative = Window(at - _at) }); _at = at; } sent.Enqueue(_at); yield return 0; if (sent.Count < 2) continue; var now = _c.FieldAt(sent.Dequeue()); pictures++;
                 float c = _c.Calm, d = c - calm; if (Math.Abs(d) > 0.02f) { if (dir != 0 && Math.Sign(d) != Math.Sign(dir)) flips++; dir = d; } calm = c; var g = _c.GhostNow; if (!_c.Placing.StartsWith("Move") && !_c.Placing.StartsWith("Escort")) { was = default; continue; } if (g == default) { gone++; was = default; continue; } if (_c.WayLit < 0.1f) dark++;
-                if (_c.Placing.StartsWith("Move")) { moves++; float o = g.At.DistanceTo(now); if (o > 60) off60++; if (o > worst) { worst = o; where = $"stroke {n}, picture {k} of {steps}, calm {c:0.00}"; } } if (was != default) { bow = Math.Max(bow, Math.Abs(Mathf.RadToDeg(Mathf.AngleDifference(Mathf.DegToRad(was.Nose), Mathf.DegToRad(g.Nose)))) / Dt); hop = Math.Max(hop, g.At.DistanceTo(was.At) - now.DistanceTo(hand)); } (was, hand) = (g, now);
+                if (_c.Placing.StartsWith("Move")) { moves++; float o = g.At.DistanceTo(now); if (o > 60) off60++; float rock = View.Scene.RockCircles.Select(r => SpaceLog.Place(r.X, r.Y) with { Y = now.Y } is var q ? q.DistanceTo(now) - r.R / 1000f : 0).DefaultIfEmpty(99999).Min(); if (rock > length * 0.75f) clear1 = Math.Max(clear1, o); if (o > worst) { worst = o; where = $"stroke {n}, picture {k} of {steps}, calm {c:0.00}, the pointer {rock:0} m from the edge of a rock"; } } if (was != default) { bow = Math.Max(bow, Math.Abs(Mathf.RadToDeg(Mathf.AngleDifference(Mathf.DegToRad(was.Nose), Mathf.DegToRad(g.Nose)))) / Dt); hop = Math.Max(hop, g.At.DistanceTo(was.At) - now.DistanceTo(hand)); } (was, hand) = (g, now);
             }
         }
-        GD.Print($"TAG restless hand, an event in {events * 100:0} of 100 pictures, {pictures} pictures, {moves} of them a move, a ship of {length:0} m: the ghost over 60 m off in {off60}, {worst:0} m at most ({where}); {hop:0} m in one picture, bow {bow:0} degrees a second, gone in {gone}, its way dark in {dark}, the rings turn round between brighter and darker {flips} times ({flips / (pictures * Dt):0.0} a second)");
+        GD.Print($"TAG restless hand, an event in {events * 100:0} of 100 pictures, {pictures} pictures, {moves} of them a move, a ship of {length:0} m: the ghost over 60 m off in {off60}, {worst:0} m at most ({where}), {clear1:0} m where no rock is near; {hop:0} m in one picture, bow {bow:0} degrees a second, gone in {gone}, its way dark in {dark}, the rings turn round between brighter and darker {flips} times ({flips / (pictures * Dt):0.0} a second)");
     }
     Rect2 HullBox(int ship) { var s = _c.Scene.Ships[ship]; var (at, bow) = (Spot(ship), s.Long / 2 / (_c.Eye.Across / Size.X)); return new Rect2(at - new Vector2(bow, bow * 0.6f), new Vector2(bow, bow * 0.6f) * 2); }
 }
