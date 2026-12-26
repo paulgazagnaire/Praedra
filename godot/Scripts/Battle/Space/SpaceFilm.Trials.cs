@@ -502,7 +502,7 @@ public partial class SpaceFilm
     }
 
     /// <summary>Nothing gives an unseen enemy away: no name, no node, no answer to the pointer, no line, no mark but the last sighting. One that dies in sight is drawn until it has broken up.
-    /// Its icon at the top shows where it was seen last with one click, and two fingers send the chosen ships there (order 128).</summary>
+    /// Its icon at the top shows where it was seen last with one click, and with two fingers the chosen ships hunt it (orders 128, 143).</summary>
     IEnumerable<int> Unseen()
     {
         Hit(Key.Space); bool sent = false; var gone = new Dictionary<int, float>(); while (_now < F("for", 60) && View.Result == null)
@@ -520,7 +520,7 @@ public partial class SpaceFilm
             Hit(Key.Space); int own = Mine().First(); foreach (int i in Choose(own)) yield return i; foreach (int i in Go(() => _c.IconAt(lost.Id), 0.2f)) yield return i; foreach (int i in Wait(0.4f)) yield return i; string name = _c.Scene.Ships[lost.Id].Kind.Name, tag = _c.TagSays; Check("the pointer says what the icon does", tag == "Look there two fingers: hunt it", $"{name}: {tag}");
             int before = _c.Given; foreach (int i in Click(MouseButton.Right)) yield return i; yield return 0; Check("two fingers give an order", _c.Given == before + 1, $"{name}: {_c.Given - before} orders"); foreach (int i in Click(MouseButton.Left)) yield return i; foreach (int i in Wait(1.5f)) yield return i;
             var at = SpaceLog.Place(lost.Motion.Xmm, lost.Motion.Ymm); Check("one click shows the place", _c.Shows(at), $"{name}: {_c.Eye.Look.DistanceTo(at):0} m from the middle"); Hit(Key.Space); foreach (int i in Wait(0.5f)) yield return i; var order = View.Ship(own)?.Order;
-            Check("the ship goes to where the enemy was seen last", order is { Kind: Rules.SpaceOrderKind.Move, Points.Length: > 0 } o && SpaceLog.Place(o.Points[^1].X, o.Points[^1].Y).DistanceTo(at with { Y = 0 }) < 30, $"{name}: {order?.Kind} {(order is { Points.Length: > 0 } p ? $"{SpaceLog.Place(p.Points[^1].X, p.Points[^1].Y).DistanceTo(at with { Y = 0 }):0} m beside it" : "")}");
+            Check("the ship hunts it", order is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == lost.Id, $"{name}: {order?.Kind} {order?.Target}, refused \"{_c.Refused}\"");
         }
     }
 }
