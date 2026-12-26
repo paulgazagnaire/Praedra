@@ -50,7 +50,7 @@ public sealed class Plan
         Array.Copy(Frames, skip, frames, 0, keep); on.Frames.CopyTo(frames, keep);
         Array.Copy(Burners, skip, burners, 0, keep); on.Burners.CopyTo(burners, keep);
         int before = Math.Max(0, on.FirstPoint - FirstPoint);
-        var pieces = (keep == 0 ? ImmutableArray<Piece>.Empty : Pieces.RemoveAll(p => p.To >= on.Pieces[0].To)).Add(on.Pieces[0] with { Rests = rests });
+        var pieces = (keep == 0 ? ImmutableArray<Piece>.Empty : Pieces.RemoveAll(p => p.To >= on.Pieces[0].To && (p.Later || !on.Pieces[0].Later))).Add(on.Pieces[0] with { Rests = rests });
         return new Plan
         {
             Frames = frames, Burners = burners, Start = now, LastBurn = on.LastBurn >= 0 ? keep + on.LastBurn : Array.FindLastIndex(frames, Math.Max(0, keep - 1), f => f.T.Main != 0),
@@ -85,6 +85,8 @@ internal sealed record Piece(Route Route, Style Style, int Wait, PlanKind Kind, 
     public int From { get; init; }
     public int To { get; init; }
     public bool Rests { get; init; }
+    /// <summary>A sooner way for the last stretch of a list, from where the ship is under way on the one that was found first. rule: m7-space-battle §17.3</summary>
+    public bool Later { get; init; }
 }
 
 /// <summary>Another ship as the planner sees it: its stored plan when it is known, else a guess. rule: m7-space-battle §7.5</summary>
@@ -310,6 +312,8 @@ internal sealed class Search
     public long NotAfter { get; set; } = long.MaxValue;
     /// <summary>From where the plan comes to rest; else past the waypoint before in full flight.</summary>
     public bool Rests { get; init; }
+    /// <summary>A sooner way for the last stretch of a list, from the plan's own place on that stretch. rule: m7-space-battle §17.3</summary>
+    public bool Later { get; init; }
     /// <summary>The old plan stays unless a way is found that keeps clear of everybody. rule: m7-space-battle §7.6 (dodge)</summary>
     public bool OnlyClear { get; init; }
     /// <summary>The best slow flight comes to a rock within ten seconds under way. rule: m7-space-battle §10.6</summary>

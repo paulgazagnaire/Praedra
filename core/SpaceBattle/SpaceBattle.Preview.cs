@@ -152,6 +152,7 @@ public sealed partial class SpaceBattle
         if (s.Search == null && GoesOn(s)) LookOnward(s, false); // there is more to look for
         // under way the ship would look for a sooner way than a makeshift one: that is done now, so that the way shown is the way flown. In a list the way on comes first, as in flight
         else if (s.Search == null && Lingers(s) && (p.SoonerThan < 0 || s.Plan!.Arrive <= p.SoonerThan - SoonerTicks)) { p.SoonerThan = s.Plan!.Arrive; LookForSooner(s, true); p.Worked = true; }
+        else if (s.Search == null && WillLinger(s) && (p.SoonerThan < 0 || s.Plan!.Arrive <= p.SoonerThan - SoonerTicks)) { p.SoonerThan = s.Plan!.Arrive; LookLater(s); p.Worked = true; }
         var (x, y) = o.Hunts ? (s.Attack.LastX, s.Attack.LastY) : o.Points.IsDefaultOrEmpty ? (_ships[o.Target].M.Xmm, _ships[o.Target].M.Ymm) : o.Points[0]; // where a hunted one is nobody knows. rule: m7-space-battle §35
         int to = SpaceMath.Direction(x - s.M.Xmm, y - s.M.Ymm);
         if (o.Kind == SpaceOrderKind.Attack && !o.Hunts && s.Class.SideOn) to = SpaceMath.Wrap((long)to + (SpaceMath.Delta(to, s.M.H) > 0 ? SpaceMath.QuarterTurn : -SpaceMath.QuarterTurn));
@@ -237,7 +238,7 @@ public sealed partial class SpaceBattle
         foreach (var p in pieces)
         {
             if (plan != null) s.Plan = plan;
-            var q = plan == null ? Request(s, o) with { Points = o.Points.AsSpan()[p.From..(p.To + 1)].ToArray(), PlansTo = p.To, Facing = FacingAt(o, p.To) } : Onward(s, p.To, p.Rests);
+            var q = plan == null ? Request(s, o) with { Points = o.Points.AsSpan()[p.From..(p.To + 1)].ToArray(), PlansTo = p.To, Facing = FacingAt(o, p.To) } : p.Later ? Later(s, p.To) : Onward(s, p.To, p.Rests);
             if (_planner.Again(q, p) is not { } found) break;
             plan = plan == null ? found.Plan : plan.And(found.Plan, _done, p.Rests);
             last = found;
