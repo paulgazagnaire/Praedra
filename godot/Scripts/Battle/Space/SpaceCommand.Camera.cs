@@ -100,8 +100,8 @@ public partial class SpaceCommand
     void ShowAll(int foe)
     {
         var foes = _view.Ships.Where(s => s.Side != Side).Select(s => s.Id).ToArray(); var own = Own().Select(s => s.Id).ToArray(); if (own.Length == 0) return; /* the last one went down between the sight and this picture */ int one = _chosen.FirstOrDefault(i => _view.Ship(i) != null, own[0]); var from = (_eye.Look, _eye.Across); if (_home?.Across == _eye.Wanted) from.Across = Math.Min(from.Across, SpaceEye.Fighting); float most = Math.Min(Math.Max(_screen.CameraWidestBig, from.Across), _eye.Whole.Across);
-        var to = Meeting([.. own, .. foes], from, most) ?? Meeting(Party(foe, _eye.Follows ? [one] : own, own, foes, most), from, most) ?? Frame([one, foe], from, most) ?? Frame([one, foe], from, _eye.Whole.Across) ?? _eye.Whole; if (to.Look == _eye.Look && to.Across == _eye.Across) return;
-        if (_eye.Follows && Middle() is Vector3 mid) { _lean = _leanHome = to.Look - mid; _leanSpeed = Vector3.Zero; _eye.Go(across: to.Across, follow: Followed); } else _eye.Go(look: to.Look, across: to.Across);
+        var found = Meeting([.. own, .. foes], from, most) ?? Meeting(Party(foe, _eye.Follows ? [one] : own, own, foes, most), from, most); bool stays = _eye.Follows; if (found == null && stays) { found = Meeting(Party(foe, own, own, foes, most), from, most); stays = found == null; } /* the followed one is too far from that enemy for one picture: the fight goes first */ var to = found ?? Frame([one, foe], from, most) ?? Frame([one, foe], from, _eye.Whole.Across) ?? _eye.Whole; if (to.Look == _eye.Look && to.Across == _eye.Across) return;
+        if (stays && Middle() is Vector3 mid) { _lean = _leanHome = to.Look - mid; _leanSpeed = Vector3.Zero; _eye.Go(across: to.Across, follow: Followed); } else _eye.Go(look: to.Look, across: to.Across);
     }
 
     /// <summary>From here down the picture is free: above it stand both fleets, the clock and what it says. Points at 810 high.</summary>
