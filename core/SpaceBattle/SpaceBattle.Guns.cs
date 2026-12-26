@@ -397,6 +397,9 @@ public sealed partial class SpaceBattle
         _atOnce.Clear();
     }
 
+    /// <summary>It has lain still, or nearly, for a while: an easy target. No squadron is one. rule: m7-space-battle §12.14</summary>
+    internal bool Easy(SpaceShip t) => Data.Params.StillDamagePercent != 100 && t.Squadron == null && !t.Gone && Tick - t.FastAt >= Data.Params.StillTicks;
+
     private void Land(Salvo v)
     {
         SpaceShip t = _units[v.Target], by = _units[v.Shooter];
@@ -404,6 +407,7 @@ public sealed partial class SpaceBattle
         int struck = v.Shots.Count(q => q.Hit);
         if (!t.Out) { by.Tally.OnWreck += struck; Tell(new TurnLanded(Tick, v.N, v.Target, ShellEnd.Gone, 0, 0, 0, 0, -1, 0, 0), who); return; }
         var w = Data.Weapon(v.Gun);
+        int share = w.Gun is GunKind.Heavy or GunKind.Pulse && Easy(t) ? Data.Params.DamagePercent * Data.Params.StillDamagePercent / 100 : Data.Params.DamagePercent; // rule: m7-space-battle §12.14
         int hits = 0, bounced = 0, rock = -1;
         long shield = 0, hull = 0, engines = 0, atX = 0, atY = 0;
         foreach (var q in v.Shots)
@@ -413,7 +417,7 @@ public sealed partial class SpaceBattle
             if (RockBetween(v.FromX, v.FromY, spot.X, spot.Y) is { } r) { rock = r.Rock; atX = r.X; atY = r.Y; by.Tally.TakenByRock++; continue; }
             hits++;
             var (sh, hu, off) = t.Squadron != null ? SpaceDamage.StrikeFighter(w, v.Damage, Data.Params.DamagePercent, by.Class.Maneuver, t.Class, t.Shield)
-                : SpaceDamage.Strike(w, v.Damage, Data.Params.DamagePercent, t.Class, t.Shield);
+                : SpaceDamage.Strike(w, v.Damage, share, t.Class, t.Shield);
             if (off) { bounced++; by.Tally.Bounced++; continue; }
             if (sh > 0) { t.Shield -= sh; shield += sh; if (t.Shield == 0) { by.Tally.ShieldsBroken++; _shieldBy[t.Id] = by.Id; Tell(new ShieldChanged(Tick, t.Id, false), Seers(t)); } }
             if (w.Light && t.Class.Armoured)

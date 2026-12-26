@@ -34,6 +34,8 @@ public sealed record ShipView(int Id, SpaceClass Class, Motion Motion, Thrust Th
     public bool TooSlow { get; init; }
     /// <summary>The tick in which its shield, which is down, begins to come back when nothing hits it before; -1 while it is up, and when it never will. rule: m7-space-battle §12.7</summary>
     public int ShieldBackAt { get; init; } = -1;
+    /// <summary>It has lain still for a while: heavy and pulse shells do it more harm. Of an enemy in sight too: everybody sees that it does not move. rule: m7-space-battle §12.14</summary>
+    public bool EasyTarget { get; init; }
     /// <summary>It has the order to leave the field; an enemy in sight shows it too. rule: m7-space-battle §19.4</summary>
     public bool Leaving { get; init; }
     /// <summary>The tick in which it will be gone: of an own ship as soon as its way to the edge is laid out, of an enemy when its count runs; -1 = not known. rule: m7-space-battle §19.4</summary>
@@ -135,7 +137,7 @@ public sealed partial class SpaceBattle
         var ships = _ships.Where(s => side is int k ? Seen(k, s) : !s.Gone).Select(s =>
         {
             var v = new ShipView(s.Id, s.Class, s.M, s.Thrust, s.Hull, s.Shield, s.SeenBy, s.State, s.Systems.ToImmutableArray()) 
-                { Flagship = _flag[s.Side] == s.Id, Leaving = s.Leaving, LeavesAt = s.JumpHeld == JumpHold.None ? s.JumpAt : -1, JumpHeld = s.JumpHeld, JumpLeft = s.JumpAt >= 0 ? s.JumpAt - Tick : s.JumpHeld != JumpHold.None ? Data.Params.JumpTicks : -1, Field = FieldOf(s, side == null || s.Side == side), Beam = BeamOf(s, side == null || s.Side == side), HeldBy = s.Caught ? s.CaughtBy : null };
+                { Flagship = _flag[s.Side] == s.Id, EasyTarget = Easy(s), Leaving = s.Leaving, LeavesAt = s.JumpHeld == JumpHold.None ? s.JumpAt : -1, JumpHeld = s.JumpHeld, JumpLeft = s.JumpAt >= 0 ? s.JumpAt - Tick : s.JumpHeld != JumpHold.None ? Data.Params.JumpTicks : -1, Field = FieldOf(s, side == null || s.Side == side), Beam = BeamOf(s, side == null || s.Side == side), HeldBy = s.Caught ? s.CaughtBy : null };
             return side == null || s.Side == side
                 ? v with { Order = s.Order, Plan = s.Plan, Leg = s.Leg, InStep = InStep(s), FrontAt = FrontAt(s), WayAhead = Ahead(s), WaitsFor = HeldUp(s), Turning = TurnsOnTheSpot(s), Waits = s.Waiting, GoesRound = s.Order?.Manner == AttackManner.FromBehind && !s.Waiting && s.Attack.Post.Kind == PostKind.Waiting, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, TooSlow = TooSlow(s, s.Order), ShieldBackAt = ShieldBackAt(s), LeavesAt = LeavesAt(s), CannotLeave = CannotLeave(s), Behaviour = s.Behaviour, StaysQuiet = s.StaysQuiet, Showing = ShowingOf(s, IsQuiet(s), Burns(s)), Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray() } : v;
         });
