@@ -124,4 +124,38 @@ public class CampaignDayTests
         Assert.Equal((1, false), (w.Game.Day, w.Game.Waits));
         Assert.Single(w.Events<Praedra.Core.Battle.BattleEnded>());
     }
+
+    // m7-campaign-battles CB23: the wrecks of a battle he fought himself lie there next time as well, also when the outcome waited in a save; wrecks that this battle cannot have left are refused with it
+    [Fact]
+    public void CB23_TheWrecksOfHisOwnBattle()
+    {
+        static BattleWorld Morning()
+        {
+            var w = new BattleWorld(new BattleParams { Ruleset = BattleRuleset.Space }, 1);
+            w.Fleets.SetOwner("B", Side.Hand); w.Fleet(Side.Hand, "B", "Mandate", 2); w.Fleet(Side.Collective, "B", "Grudge", 3); w.Fleet(Side.Collective, "B", "Wasp", 1);
+            return w;
+        }
+        var alone = Morning(); alone.Run();
+        var w = Morning(); w.Battles.Asks = _ => true; w.Run();
+        var fight = Assert.Single(w.Battles.Waiting); var outcome = fight.Outcome(fight.Fight(AdmiralGrade.Normal));
+        // as if a Grudge and the Wasp had been lost: what the fight was like is not what this test asks
+        int Of(string cls) => fight.Force.Units.First(u => u.Class.Name == cls).ObjectId;
+        UnitAfter Dead(int id) => new(id, 0, new ValueList<int>(new List<int>()), false, 0, UnitLossReason.Combat, 60);
+        CampaignOutcome Left(params string[] wrecks) => outcome with { Units = new ValueList<UnitAfter>(outcome.Units.Items.Select(a => a.Unit == Of("Grudge") || a.Unit == Of("Wasp") ? Dead(a.Unit) : a.Loss != null ? Whole(a.Unit) : a).ToList()), Wrecks = new ValueList<string>(wrecks) };
+        UnitAfter Whole(int id) => fight.Force.Units.First(u => u.ObjectId == id) is var u ? new(id, (int)u.Hull, new ValueList<int>(u.IsCapital ? u.Hits.ToList() : new List<int>()), false, u.Carrier, null, 60) : null!;
+        const string grudge = "Grudge:100:-200:45:-138";
+        var saved = System.Text.Json.JsonSerializer.Deserialize<CampaignOutcome>(System.Text.Json.JsonSerializer.Serialize(Left(grudge)))!;
+        Assert.Equal(Left(grudge), saved); Assert.NotEqual(Left(), saved);
+        w.Battles.HandIn(fight, saved, Side.Hand); w.Run();
+        Assert.Empty(w.Events<BattleOutcomeRefused>());
+        Assert.Equal(new LeftWreck(0, grudge), Assert.Single(w.Game.State.Battle.Wrecks!["B"]));
+
+        foreach (var wrong in new[] { new[] { grudge, grudge }, new[] { "Mandate:0:0:0:0" }, new[] { "Wasp:0:0:0:0" }, new[] { "Grudge:1001:0:0:0" }, new[] { "Grudge" }, new[] { "Nobody:0:0:0:0" } })
+        {
+            var other = Morning(); other.Battles.Asks = _ => true; other.Run();
+            other.Battles.HandIn(other.Battles.Waiting.Single(), Left(wrong), Side.Hand); other.Run();
+            Assert.Equal(BattleRefused.Impossible, Assert.Single(other.Events<BattleOutcomeRefused>()).Reason);
+            Assert.Equal(World(alone.Game), World(other.Game));
+        }
+    }
 }
