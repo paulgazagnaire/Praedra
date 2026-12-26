@@ -45,16 +45,16 @@ public sealed record AdmiralDials
     public bool Onward { get; init; } = true;
     /// <summary>For trials: 0 = it chooses its plan, else the number of the plan it takes, counted from 1.</summary>
     public int OnlyPlan { get; init; }
-    /// <summary>For trials, one power each, to count what it is worth: the field, the hold beam in a fight and on whoever leaves, lying quiet, going after engines it only hears, squadrons on orders. rule: m7-space-battle §30.11</summary>
+    /// <summary>For trials, one power each, to count what it is worth: the field, the hold beam in a fight and on whoever leaves, lying quiet, going after engines it only hears, squadrons on orders; and the manners of attack only for a big ship that fights alone. rule: m7-space-battle §30.11</summary>
     public bool Field { get; init; } = true;
     public bool Beam { get; init; } = true;
     public bool Grip { get; init; } = true;
     public bool Quiet { get; init; } = true;
     public bool Listens { get; init; } = true;
     public bool Wings { get; init; } = true;
-    public int MannersWhen { get; init; }
+    public bool MannersAlone { get; init; } = true;
 
-    private static readonly string[] Trials = { nameof(OnlyPlan), nameof(Onward), nameof(Field), nameof(Beam), nameof(Grip), nameof(Quiet), nameof(Listens), nameof(Wings), nameof(MannersWhen) };
+    private static readonly string[] Trials = { nameof(OnlyPlan), nameof(Onward), nameof(Field), nameof(Beam), nameof(Grip), nameof(Quiet), nameof(Listens), nameof(Wings), nameof(MannersAlone) };
 
     private static IReadOnlyList<PropertyInfo> Props() => typeof(AdmiralDials).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(x => x.CanWrite && !Trials.Contains(x.Name)).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
 

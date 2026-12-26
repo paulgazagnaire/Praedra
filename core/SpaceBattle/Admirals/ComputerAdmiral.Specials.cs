@@ -59,12 +59,11 @@ public sealed partial class ComputerAdmiral
         o.Kind == SpaceOrderKind.Attack && o.Manner == AttackManner.Close && _d.Beam && Beams(s) && _p.Foe(o.Target) is { } f && !f.Class.Small && Fits(s, f) && SpaceBattle.Arm(s.Class, f.Class, _p.View.Data.Params) > 0
             ? o with { Manner = AttackManner.Hold } : o;
 
-    /// <summary>Trial: 1 = only a big ship that fights alone, 2 = only against a lone big enemy, 3 = either.</summary>
-    private bool Suits(ShipView s, Known f, List<ShipView> own, List<Known> foes)
-    {
-        bool alone = !own.Exists(x => x.Id != s.Id && !x.Class.Small), lone = !foes.Exists(x => x.Id != f.Id && !x.Class.Small);
-        return _d.MannersWhen switch { 1 => alone, 2 => lone, 3 => alone || lone, _ => true };
-    }
+    /// <summary>
+    /// From afar and from behind are for a big ship that fights alone. Beside big friends whoever keeps away leaves them alone with the enemy, and whoever goes round comes too late: counted, the side that does so loses more often.
+    /// rule: m7-space-battle §23, §30.11
+    /// </summary>
+    private bool Lonely(ShipView s, List<ShipView> own) => !_d.MannersAlone || !own.Exists(x => x.Id != s.Id && !x.Class.Small);
 
     /// <summary>
     /// Whoever turns away to leave the battle is held: a ship whose beam nearly reaches one drops what it does and takes hold of it, the dearest first, and each of them only once. rule: m7-space-battle §30.6

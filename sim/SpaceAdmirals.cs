@@ -341,13 +341,13 @@ internal static partial class SpaceCmd
     }
 
     /// <summary>Pairs of fleets as the page before the battle draws them: any size, and an enemy that the data takes for a fair one, with its squadrons. Or the Hand's worth so many percent of the Collective's.</summary>
-    /// <param name="has">Only fleets that both have a ship with this power: beam, field, wings. null = any.</param>
+    /// <param name="has">Only fleets that both have a ship with this power: beam, field, wings; one-beam: just one of the two has it; no-wings: neither. null = any.</param>
     private static (string Hand, string Coll)[] Drawn(SpaceData data, ulong seed, int many, int percent, string? has)
     {
         bool With(string line) => SpaceFleet.Parse(line).Ships.Select(s => data[s.Class]).Any(c => has switch { "beam" => c.HasBeam, "field" => c.HasField, "wings" => c.Hangar > 0, _ => throw new ArgumentException($"No power '{has}'.") });
-        bool one = has?.StartsWith("one-", StringComparison.Ordinal) ?? false; if (one) has = has![4..];
+        bool one = has?.StartsWith("one-", StringComparison.Ordinal) ?? false, none = has?.StartsWith("no-", StringComparison.Ordinal) ?? false; if (one || none) has = has![(has!.IndexOf('-') + 1)..];
         if (has == null) return DrawnBy(data, "Mandate", seed, many, percent);
-        return Enumerable.Range(0, 400).SelectMany(k => DrawnBy(data, has == "beam" ? "Edict" : "Mandate", seed + (ulong)(k * many), many, percent)).Where(p => one ? With(p.Hand) != With(p.Coll) : With(p.Hand) && With(p.Coll)).Take(many).ToArray();
+        return Enumerable.Range(0, 400).SelectMany(k => DrawnBy(data, has == "beam" ? "Edict" : "Mandate", seed + (ulong)(k * many), many, percent)).Where(p => none ? !With(p.Hand) && !With(p.Coll) : one ? With(p.Hand) != With(p.Coll) : With(p.Hand) && With(p.Coll)).Take(many).ToArray();
     }
 
     private static (string Hand, string Coll)[] DrawnBy(SpaceData data, string big, ulong seed, int many, int percent) => Enumerable.Range(0, many).Select(i =>

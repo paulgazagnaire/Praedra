@@ -163,10 +163,10 @@ public sealed partial class ComputerAdmiral
         foreach (var f in Near(s, foes)) yield return (new Job(Errand.Attack, own.Count + foes.IndexOf(f)), SpaceOrder.Attack(s.Id, f.Id));
         if (Picture.Drifts(s) || Dry) yield break;
         // the other manners only at the one it is at already, or at the nearest: they are ways to go about it, not other targets. rule: m7-space-battle §23
-        if (_d.Manners && !s.Class.Small)
+        if (_d.Manners && !s.Class.Small && Lonely(s, own))
         {
             var at = s.Order is { Kind: SpaceOrderKind.Attack } o && foes.Find(f => f.Id == o.Target && f.Seen) is { } had ? had : Near(s, foes).FirstOrDefault();
-            if (at != null && Suits(s, at, own, foes))
+            if (at != null)
             {
                 var job = new Job(Errand.Attack, own.Count + foes.IndexOf(at));
                 yield return (job with { Manner = AttackManner.KeepAway }, SpaceOrder.Attack(s.Id, at.Id, AttackManner.KeepAway));

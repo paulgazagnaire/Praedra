@@ -74,6 +74,39 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
         Assert.True(plans.Count >= 3);
     }
 
+    // m7-space-battle T290: whoever defends in a line lies quiet in it, and nobody in it fires a big gun before half of the big ships have a big enemy in reach, or one of them has been hit or found. The same admiral without that
+    // power never lies quiet, and now and then opens fire at the first enemy that comes near, with nobody else in reach
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALineThatWaitsLiesQuiet(bool quiet)
+    {
+        int lay = 0, early = 0;
+        for (ulong n = 1; n <= 8; n++)
+        {
+            var b = SB.Create(Meet("shallows", "Mandate+Decree II*2+Writ*2", "Rake*2+Homeward+Wasp*2", n, 1), Real, n, false, true);
+            var dials = Real.Admirals[(int)AdmiralGrade.Normal];
+            var heads = new ISpaceCommander[] { new ComputerAdmiral(0, dials with { OnlyPlan = 1 + (int)AdmiralPlan.StandOff, Quiet = quiet }, n), new ComputerAdmiral(1, dials with { OnlyPlan = 1 + (int)AdmiralPlan.Press }, n) };
+            var big = b.Ships.Where(s => s.Side == 0 && !s.Class.Small).ToList();
+            bool found = false, fired = false; int passive = 0;
+            while (b.Result == null && b.Tick < 3000 && !fired)
+            {
+                b.Step();
+                for (int side = 0; side < 2; side++) foreach (var o in heads[side].Think(b.View(side))) b.Submit(o);
+                if (big.TrueForAll(s => s.Behaviour == SpaceBehaviour.Passive)) passive++;
+                found |= big.Exists(s => s.LastHit > 0 || (s.SeenBy >> 1 & 1) != 0);
+                fired = b.DrainEvents().OfType<TurnFired>().Any(e => e.Gun != GunKind.Ciws && big.Exists(s => s.Id == e.Ship));
+            }
+            Assert.True(fired, $"start {n}");
+            if (passive > 100) lay++;
+            var foes = b.Ships.Where(s => s.Side == 1 && !s.Class.Small && !s.Gone).ToList();
+            int ready = big.Count(s => foes.Exists(f => SpaceMath.Length(f.Motion.Xmm - s.Motion.Xmm, f.Motion.Ymm - s.Motion.Ymm) < s.Class.LongReachMm + 100_000));
+            if (!found && ready * 2 < big.Count) early++;
+        }
+        output.WriteLine($"lay quiet {lay} of 8, opened fire too early {early}");
+        Assert.Equal(quiet ? (8, true) : (0, false), (lay, early == 0));
+    }
+
     // m7-space-battle T303: Easy knows one plan
     [Fact]
     public void EasyHasOnePlan()
