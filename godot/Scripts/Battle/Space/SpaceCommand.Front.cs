@@ -26,8 +26,10 @@ public partial class SpaceCommand
     {
         switch (e)
         {
+            case Rules.FrontMoves { Metres: 0, Idle: true } m: Put(-1, m.Side == Side ? "You attack, but for 3 minutes you have come no nearer. The field closes in behind you." : "For 3 minutes the attackers have come no nearer. The field closes in behind them.", false); break;
             case Rules.FrontMoves { Metres: 0 } m: Put(-1, $"Nobody fights. The field closes in behind {(m.Side == Side ? "you" : "the attackers")}.", false); break;
             case Rules.HidingEnded: Put(-1, "The field has closed as far as its middle. Everybody is seen from now on.", false); break;
+            case Rules.FrontGone { First: false }: Put(-1, "A hit. The whole field is open again.", false); break;
             case Rules.FrontGone: Put(-1, "The first shot. The whole field is open again.", false); break;
         }
     }

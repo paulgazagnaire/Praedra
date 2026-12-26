@@ -13,6 +13,7 @@ public class SpaceFrontTests(ITestOutputHelper output)
     private const int Wait = 900, KmTicks = 200, Outside = 1500; // 90 s, 1 km at 50 m/s, and so many metres outside the field it begins
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
     private static readonly SpaceData Data = SpaceSpecials.With(p => p with { StartFlyTicks = 300, StartLeastM = 100_000 }); // as far apart as the place has them, and no narrower than they want it: the Writ and the Wasp stand 2 km ahead, where an escort lies still, and nobody moves by itself
+    private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data")); // as the game has it
     private static readonly SpaceFleet Hand = SpaceFleet.Of("Mandate", "Writ"), Collective = SpaceFleet.Of("Rake", "Wasp");
 
     /// <summary>The Collective comes, the Hand is there. Nobody has an order: they lie where they arrived, out of sight of each other.</summary>
@@ -90,7 +91,7 @@ public class SpaceFrontTests(ITestOutputHelper output)
     [InlineData(7)]
     public void ALostShipHeardAgainFindsNobodyNew(ulong seed)
     {
-        var data = SpaceSpecials.With(p => p with { StartFlyTicks = 300 });
+        var data = SpaceSpecials.With(p => p with { StartFlyTicks = 300, IdleTicks = 0 });
         var scene = SpaceScene.Of(SpaceGround.Load(Design, "shallows"), SpaceFleet.Of("Decree", "Writ"), SpaceFleet.Of("Grudge", "Grudge", "Wasp"), 0, seed, data);
         var b = SB.Create(scene, data, seed, true, true);
         int found = 0, again = 0;
@@ -115,6 +116,51 @@ public class SpaceFrontTests(ITestOutputHelper output)
         output.WriteLine($"{b.Tick}: the last first contact or sight until {found}, others until {again}");
         Assert.True(again > found + 100, "nobody was heard again: this start says nothing");
         Assert.Equal(found + Wait, b.Front!.StartsAt);
+    }
+
+    // m7-space-battle T276: whoever attacks and does nothing gets the edge after 3 minutes, though both sides see each other all the time; with the switch at 0 it never comes
+    [Theory]
+    [InlineData(1800)]
+    [InlineData(0)]
+    public void WhoOnlyLooksOnIsIdle(int idle)
+    {
+        var data = SpaceSpecials.With(p => p with { StartFlyTicks = 300, StartLeastM = 100_000, IdleTicks = idle, Guns = false });
+        var scene = SpaceScene.Of(SpaceGround.Load(Design, "night"), Hand, Collective, 1, 0, data); int k = 0; // open space, 5 km apart
+        scene = scene with { Ships = scene.Ships.Select(x => x with { X = (Data[x.Class].Side == 0 ? -2500 : 2500) * M, Y = 1300 * M * (k++ % 2), Escorts = -1 }).ToImmutableArray() };
+        var b = SB.Create(scene, data, 5, true, true);
+        var told = new List<SpaceEvent>();
+        Until(b, 2000, told);
+        for (int side = 0; side < 2; side++) Assert.Contains(b.View(side).Ships, s => s.Side != side);
+        Assert.Equal(idle == 0 ? [] : new[] { (idle, true) }, told.OfType<FrontMoves>().Where(e => e.Metres == 0).Select(e => (e.Tick, e.Idle)));
+    }
+
+    // m7-space-battle T277: the same after the first shot, in Two Lamps as a player has it who gives no order: a scout of the enemy looks in and is shot at. The edge comes when the attackers have hit nobody for 3 minutes, a hit of theirs
+    // takes it away, and nobody wins asleep. Before, all of these went on for the whole 20 minutes
+    [Fact]
+    public void WhoSleepsLoses()
+    {
+        var fight = SpaceFight.Load(Design, "two-lamps");
+        int ended = 0, again = 0;
+        Parallel.For(102, 108, n =>
+        {
+            var b = SB.Create(fight.Scene(Design, Real, (ulong)n), Real, (ulong)n, false, true); var they = SpaceFight.Enemy(b.Scene, 1 - fight.Side, AdmiralGrade.Normal, (ulong)n);
+            Assert.Equal(fight.Side, b.Scene.Attacker);
+            int hit = 0;
+            while (b.Result == null && b.Tick < 12_000)
+            {
+                foreach (var o in they.Think(b.View(1 - fight.Side))) b.Submit(o);
+                b.Step();
+                if (b.Ships.Any(s => s.Side != fight.Side && !s.Class.Small && s.LastHit == b.Tick)) hit = b.Tick;
+                foreach (var e in b.DrainEvents())
+                    if (e is FrontMoves { Metres: 0, Idle: true }) { Assert.True(b.Tick - hit >= Real.Params.IdleTicks); if (b.FirstShot.Any(t => t >= 0)) Interlocked.Increment(ref again); }
+                    else if (e is FrontGone { First: false }) Assert.Equal(b.Tick, hit);
+            }
+            Assert.NotEqual(fight.Side, b.Result?.Winner);
+            if (b.Result?.Reason != SpaceEndReason.Cap) Interlocked.Increment(ref ended);
+        });
+        output.WriteLine($"{ended} of 6 were over before the 20 minutes, the edge came {again} times after a shot");
+        Assert.InRange(ended, 4, 6);
+        Assert.InRange(again, 3, int.MaxValue);
     }
 
     // m7-space-battle T263: attackers who fly towards the enemy are never caught, however slow they are and however wide the field: the 90 s begin anew with every 500 m that one of them comes further than before.
@@ -225,7 +271,7 @@ public class SpaceFrontTests(ITestOutputHelper output)
         return SB.Create(s with { Ships = ships }, data ?? Data, 5, true, true);
     }
 
-    // m7-space-battle T257: at the middle of the field the front stops and everybody is seen, for the rest of the battle; the first shot takes the front away, whenever it falls, and it never comes back
+    // m7-space-battle T257: at the middle of the field the front stops and everybody is seen, for the rest of the battle; the first shot takes the front away, whenever it falls (and it comes back only for attackers who do nothing, T277)
     [Fact]
     public void EverybodyIsSeen()
     {

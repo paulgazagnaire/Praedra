@@ -21,7 +21,8 @@ public sealed partial class SpaceBattle
     private int _knownAt;         // the last tick in which a side saw or heard an enemy
     private int _frontFrom = -1;  // the tick in which the edge began to move; -1 = it has not
     private long _frontIn;        // how far it has come from where it began, outside the field, millimetres
-    private bool _frontOver;      // the first shot has been fired
+    private int _worksAt;         // the last tick in which an attacker hit an enemy or came forward
+    private bool _shot;           // the first shot has been fired
     private bool _allSeen;        // rule: m7-space-battle §27.4
     private long[]? _forward;     // by ship: how far the attackers have come towards the defender's side, millimetres
 
@@ -44,19 +45,25 @@ public sealed partial class SpaceBattle
     /// <summary>rule: m7-space-battle §27.1 to §27.5, §Tick order 8</summary>
     private void CloseIn()
     {
-        if (_frontOver || !HasFront) return;
-        if (FirstShot[0] >= 0 || FirstShot[1] >= 0)
+        if (!HasFront) return;
+        bool first = !_shot && (FirstShot[0] >= 0 || FirstShot[1] >= 0), hits = Strikes();
+        _shot |= first;
+        if (first || hits)
         {
-            _frontOver = true;
-            if (_frontFrom >= 0) { _frontFrom = -1; Tell(new FrontGone(Tick), AllSides); }
+            _worksAt = Tick;
+            if (_frontFrom < 0) return;
+            _frontFrom = -1; _frontIn = 0;
+            Tell(new FrontGone(Tick) { First = first }, AllSides);
             return;
         }
         if (_frontFrom < 0)
         {
-            if (KnowsOne(0) || KnowsOne(1) || FrontHeld || GoForward()) _knownAt = Tick;
-            if (Tick - _knownAt < Data.Params.HidingTicks) return;
+            if (FrontHeld || GoForward()) _knownAt = _worksAt = Tick;
+            else if (KnowsOne(0) || KnowsOne(1)) _knownAt = Tick;
+            bool idle = Data.Params.IdleTicks > 0 && Tick - _worksAt >= Data.Params.IdleTicks && Scene.Task is not { Kind: SpaceTaskKind.Hold }; // who stands on what he came for is not idle
+            if (!idle && (_shot || Tick - _knownAt < Data.Params.HidingTicks)) return;
             _frontFrom = Tick;
-            Tell(new FrontMoves(Tick, Scene.Attacker, 0), AllSides);
+            Tell(new FrontMoves(Tick, Scene.Attacker, 0) { Idle = idle }, AllSides);
         }
         else if (FrontHeld) return; // nobody can leave now, and the front waits. rule: m7-space-battle §27.1
         else
@@ -68,6 +75,19 @@ public sealed partial class SpaceBattle
         var front = FrontAfter(0);
         foreach (var s in _ships) if (!s.Gone && s.Side == front.Side && front.Ahead(s.M.Xmm, s.M.Ymm) <= 0) { _swept.Add((Tick, s.Id, s.Hull)); Leave(s); }
         if (front.Stopped && !_allSeen) { _allSeen = true; Tell(new HidingEnded(Tick), AllSides); }
+    }
+
+    /// <summary>The attackers hit an enemy in this tick. A scout that looks in and is chased away does not count while the enemy has bigger ships: nobody attacks by swatting it. rule: m7-space-battle §27.1</summary>
+    private bool Strikes()
+    {
+        bool small = false, big = false; // a small one was hit; a bigger one is on the field
+        foreach (var s in _ships)
+        {
+            if (s.Side == Scene.Attacker || s.Gone && s.LastHit != Tick) continue;
+            if (s.LastHit == Tick && !s.Class.Small) return true;
+            if (s.Class.Small) small |= s.LastHit == Tick; else big = true;
+        }
+        return small && !big;
     }
 
     /// <summary>One of the attackers has come further towards the defender's side than it was when this last said so. A slow fleet in a wide field needs minutes to meet anybody. rule: m7-space-battle §27.1</summary>
