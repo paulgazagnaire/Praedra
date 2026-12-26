@@ -96,9 +96,9 @@ public partial class SpaceScene
             // the barrels of one turret do not fire in the same instant: the shells come one behind the other on their lines, and are level again where they strike
             var (which, many) = s.Way != null ? s.Barrel : (shell, turn.Rounds.Length); float back = Math.Min(Behind * (which * 0.62f % 1), 0.3f * Math.Min(at, Math.Max(0, far - at))); var q = p - d * back;
             // the trail is as straight as the shell flew: one that sways looks like a shell that bends (order 162)
-            var over = Clears(s, r.From, d, far, t); float past = over.Up; if (past > 0 && dim > 0 && s.First && at > over.From && at < over.Until) Lamp(p with { Y = over.Deck + 20 }, FlashLight, 1.6f * big, 260); // its light runs over the deck
-            if (left > 0) { float w = 1 + Math.Max(0, hang) * 0.7f, starts = Math.Max(0, at - speed * Hangs); Fx.Trail(s.Way == null ? r.From : Lift(r.From + d * starts, Raised(past, starts, far)), Lift(q, Raised(past, at - back, far)), 15 * w * big, 6 * w * big, tint, 0.85f * left, H(r.Seed, 3), 0.08f + 0.06f * Math.Max(0, hang)); }
-            if (dim > 0 && fade > 0) { Say("shell", turn, p, shell); float raised = Raised(past, at - back, far); Fx.Shell(Lift(q - d * Math.Min(SpaceWar.ShellLong * (0.6f + 0.4f * big), at - back), raised), Lift(q, raised), 1.2f * big, 3.8f * big, Hot * fade); Fx.Glow(Lift(q - d * 9 * big, raised), 34 * big, new Vector3(0.55f, 0.55f, 0.50f) * (1.8f * fade / (0.8f + many)), 0.5f, 0); }
+            Passes(s, r.From, d, far, t, small: false); if (dim > 0 && s.First) foreach (var f in _passed) if (f.Up > 0 && at > f.From && at < f.Until) Lamp(p with { Y = f.Deck + 60 }, FlashLight, 5 * big, 420); // its light runs over the friend's deck
+            if (left > 0) { float w = 1 + Math.Max(0, hang) * 0.7f; Trail(r.From, d, s.Way == null ? 0 : Math.Max(0, at - speed * Hangs), at - back, 15 * w * big, 6 * w * big, tint, 0.85f * left, H(r.Seed, 3), 0.08f + 0.06f * Math.Max(0, hang)); }
+            if (dim > 0 && fade > 0) { Say("shell", turn, p, shell); float raised = Raised(at - back); Fx.Shell(Lift(q - d * Math.Min(SpaceWar.ShellLong * (0.6f + 0.4f * big), at - back), raised), Lift(q, raised), 1.2f * big, 3.8f * big, Hot * fade); Fx.Glow(Lift(q - d * 9 * big, raised), 34 * big, new Vector3(0.55f, 0.55f, 0.50f) * (1.8f * fade / (0.8f + many)), 0.5f, 0); }
             if (hang < 0) continue; if (r.Strikes && s.End != SpaceLog.End.Rock && _log.IsCraft(s.At)) { Struck(turn, r, d, hang, 9); continue; } var foe = _log.IsCraft(s.At) ? null : Ships[s.At];
             if (r.Deep) { Dull(r.To, hang, r.Seed); continue; }
             if (!r.Strikes) { if (hang < 0.2f) Say("pass", turn, p, shell); if (r.Blow != null && t >= r.Ends) RockHit(r.Blow.Spot, -d, t - r.Ends, r.Seed, r.Blow); continue; }
@@ -155,20 +155,20 @@ public partial class SpaceScene
     void Bolt(SpaceLog.Shot s, in SpaceWar.Round r, Vector3 way, float age, float big)
     {
         const float Lasts = 0.09f, Most = 850; if (age < 0 || age >= Lasts) return; var to = r.Strikes || r.Own ? r.To : r.To + way * 700; var d = to - r.From; float far = d.Length(); if (far < 1) return; d /= far;
-        float x = age / Lasts, head = far * Math.Min(1, 0.30f + 0.12f * H(r.Seed, 1) + 0.75f * x), whole = Math.Min(Most, far * 0.36f), light = 1 - 0.55f * x; if (!r.Strikes) light *= 1 - 0.6f * x; float past = Clears(s, r.From, d, far, s.Fired + age).Up;
-        foreach (var (from, until) in Broken) { float a = head - whole * (until + 0.05f * H(r.Seed, 2)), b = head - whole * from; a = Math.Max(0, a); if (b - a > 4) Fx.Streak(Lift(r.From + d * a, Raised(past, a, far)), Lift(r.From + d * b, Raised(past, b, far)), 0.9f * big, 2.0f * big, BoltLight * (light * (1 - 0.6f * from))); }
+        float x = age / Lasts, head = far * Math.Min(1, 0.30f + 0.12f * H(r.Seed, 1) + 0.75f * x), whole = Math.Min(Most, far * 0.36f), light = 1 - 0.55f * x; if (!r.Strikes) light *= 1 - 0.6f * x; Passes(s, r.From, d, far, s.Fired + age, small: true);
+        foreach (var (from, until) in Broken) { float a = head - whole * (until + 0.05f * H(r.Seed, 2)), b = head - whole * from; a = Math.Max(0, a); if (b - a > 4) Fx.Streak(Lift(r.From + d * a, Raised(a)), Lift(r.From + d * b, Raised(b)), 0.9f * big, 2.0f * big, BoltLight * (light * (1 - 0.6f * from))); }
     }
     static readonly (float From, float Until)[] Broken = [(0, 0.38f), (0.50f, 0.72f), (0.84f, 0.95f)]; static readonly Vector3 BoltLight = new(4.2f, 4.0f, 3.4f);
 
     /// <summary>One turn of a CIWS gun (check K1, order 60): a tight stream of white slugs, each on its straight line (SpaceWar.Ciws.cs); some of those that meet the hull make small sparks on it.</summary>
     void Ciws(SpaceWar.Turn turn, float t)
     {
-        var s = turn.Shot; bool seen = s.From >= 0 && _war.Known(s.From, s.Fired); float past = float.NaN;
+        var s = turn.Shot; bool seen = s.From >= 0 && _war.Known(s.From, s.Fired); bool looked = false;
         for (int i = 0; i < turn.Rounds.Length; i++)
         {
             var r = turn.Rounds[i]; float since = t - r.Leaves; if (since < 0) break; var line = r.To - r.From; float far = line.Length(), speed = far / Math.Max(1e-3f, r.Lands - r.Leaves); var d = line / far;
             if (i == 0 && since < 0.15f && seen) Say("flash", turn, r.From); if (seen && since < 0.034f) { float k = 0.45f + 0.55f * H(r.Seed, 3); if (Parts.FireLight) Field.Light(r.From, new Vector3(1, 0.95f, 0.8f) * 0.9f * k, 170); Fx.Glow(r.From, 14 + 12 * k, new Vector3(1.7f, 1.7f, 1.5f) * k, 1.2f, 8); Fx.Streak(r.From, r.From + d * 26, 4, 1, new Vector3(4, 4, 3.4f) * k); }
-            if (t < r.Ends) { float at = since * speed; var (light, times) = Tracer(r.Seed); if (at > 4 && light > 0) { if (float.IsNaN(past)) past = Clears(s, r.From, d, far, t).Up; var slug = r.From + d * at; Slug(Lift(slug, Raised(past, at, far)), d, Math.Min(SpaceWar.SlugLong * times, at), (r.Ends > r.Lands ? Math.Clamp((r.Ends - t) / 0.1f, 0, 1) : 1) * light); } continue; }
+            if (t < r.Ends) { float at = since * speed; var (light, times) = Tracer(r.Seed); if (at > 4 && light > 0) { if (!looked) { looked = true; Passes(s, r.From, d, far, t, small: true); } var slug = r.From + d * at; Slug(Lift(slug, Raised(at)), d, Math.Min(SpaceWar.SlugLong * times, at), (r.Ends > r.Lands ? Math.Clamp((r.Ends - t) / 0.1f, 0, 1) : 1) * light); } continue; }
             float hit = t - r.Lands; if (!r.Strikes) { if (i == 1 && hit < 0.2f) Say("pass", turn, r.To); continue; } if (hit > 1.5f) continue; if (_log.IsCraft(s.At)) { if (i % 3 == 0) Struck(turn, r, d, hit, 4); continue; } float sight = InSight(Ships[s.At], t); if (sight <= 0) continue; Fade(sight);
             var q = Spot(Ships[s.At], r.Local, r.Lands)(hit); if (hit < 0.2f) Say("impact", turn, q);
             switch (turn.Stream.End)
