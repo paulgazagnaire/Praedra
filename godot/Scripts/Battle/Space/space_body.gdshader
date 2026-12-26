@@ -31,6 +31,10 @@ uniform float fog_far = 0.0018;
 uniform float fog_from = 160.0;
 uniform float haze_from = 900.0;
 uniform float haze_gone = 9000.0;
+uniform vec4 flames[12]; // the engines of big ships that burn close by (SpaceBodies.Flames): where (units) and how far their light reaches
+uniform float burns[12];
+uniform int flame_n = 0;
+uniform float furrow = 0.0; // STREWN: 1: hulls push the stones aside (SpaceMap.Furrow)
 uniform vec3 fill_light = vec3(0.0); // from the side away from the sun (SunLook.Fill)
 uniform vec3 haze_ink = vec3(-1.0); // what the deep fades into where no gas lies over it; below 0: the gas's own dark
 
@@ -55,16 +59,31 @@ vec3 fire_at(vec3 p, vec3 n) { // a burning ship lights the stone that faces it
 #ifdef NO_FIRE_LIGHT
 	return vec3(0.0);
 #else
-	return fire_on_wall(field_light(p.xz + n.xz * 5.0).rgb) * (fire_strength * (0.25 + 0.75 * clamp(0.75 - 0.5 * n.y, 0.0, 1.0)) * smoothstep(16.0, 2.0, p.y));
+	vec3 light = fire_on_wall(field_light(p.xz + n.xz * 5.0).rgb) * (fire_strength * (0.25 + 0.75 * clamp(0.75 - 0.5 * n.y, 0.0, 1.0)) * smoothstep(16.0, 2.0, p.y));
+	for (int i = 0; i < flame_n; i++) { // order 144: soft cold blue on the side that looks at the flame
+		vec3 to = flames[i].xyz - p; float on = clamp(1.0 - length(to) / flames[i].w, 0.0, 1.0); if (on > 0.0) light += vec3(0.08, 0.40, 1.0) * burns[i] * on * on * clamp(dot(n, normalize(to + vec3(0.0, flames[i].w * 0.3, 0.0))) * 0.8 + 0.2, 0.0, 1.0); // as from a little above: else the glow lies where nobody looks
+	}
+	return light;
 #endif
 }
 
 void vertex() {
 	vec3 s = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	v_turn = mat3(MODEL_MATRIX[0].xyz / s.x, MODEL_MATRIX[1].xyz / s.y, MODEL_MATRIX[2].xyz / s.z);
-	v_own = VERTEX * s + fract(MODEL_MATRIX[3].xyz * 0.00137) * 700.0;
+	v_own = VERTEX * s + fract(MODEL_MATRIX[3].xyz * 0.00137) * 700.0; mat3 had = v_turn;
+#ifdef STREWN
+	if (furrow > 0.0) { // a hull flew here: its road pushes the stone out to its side, rolling, and lets it drift back
+		vec2 at = MODEL_MATRIX[3].xz / UNIT; float far = field_dent(at).b * smoothstep(-10.0, -5.0, MODEL_MATRIX[3].y / UNIT);
+		if (far > 0.02) {
+			vec2 off = vec2(field_span / 1024.0 * 1.5, 0.0), up = vec2(field_dent(at + off.xy).b - field_dent(at - off.xy).b, field_dent(at + off.yx).b - field_dent(at - off.yx).b); vec3 way = -vec3(up.x, 0.0, up.y) / max(length(up), 1e-3);
+			float turn = min(far * UNIT / (length(s) * 0.6), 7.0), c = cos(turn), o = 1.0 - c, e = sin(turn); vec3 a = vec3(way.z, 0.0, -way.x); // it rolls about the level axis across its way
+			mat3 roll = mat3(vec3(o * a.x * a.x + c, -e * a.z, o * a.x * a.z), vec3(e * a.z, c, -e * a.x), vec3(o * a.x * a.z, e * a.x, o * a.z * a.z + c)); v_turn = roll * had;
+			vec3 lies = transpose(had) * v_turn * (VERTEX * s) + transpose(had) * (way * far * UNIT); NORMAL = normalize(transpose(had) * v_turn * (NORMAL / s) * s); VERTEX = lies / s;
+		}
+	}
+#endif
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / UNIT;
-	v_kind = COLOR; v_fire.rgb = fire_at(v_world, normalize(v_turn * (NORMAL / s)));
+	v_kind = COLOR; v_fire.rgb = fire_at(v_world, normalize(had * (NORMAL / s)));
 #ifdef PLAIN
 	v_fire.w = shade_at(v_world);
 #else
@@ -142,7 +161,7 @@ void fragment() {
 #ifdef LAYERS
 		* mix(0.40, 1.0, smoothstep(10.5, 18.8, bed)) // deep down it is dark right through
 #endif
-		* mix(vec3(1.0), vec3(0.10, 0.095, 0.092) + 1.05 * smoothstep(0.66, 0.40, r) * smoothstep(0.24, 0.31, r) * smoothstep(0.50, 0.62, ray.x), sooty), bare * 0.92) * (1.0 - 0.62 * pit);
+		* mix(vec3(1.0), vec3(0.10, 0.095, 0.092) + 0.30 * smoothstep(0.66, 0.40, r) * smoothstep(0.24, 0.31, r) * smoothstep(0.60, 0.74, ray.x) * smoothstep(0.40, 0.65, torn.x), sooty), bare * 0.92) * (1.0 - 0.62 * pit);
 #endif
 	wn = normalize(wn + out_of * (0.7 * smoothstep(0.70, 0.50, r) * smoothstep(0.28, 0.42, r) - 1.3 * smoothstep(0.34, 0.24, r) * smoothstep(0.03, 0.12, off)));
 #endif
