@@ -15,7 +15,7 @@ public sealed partial class ComputerAdmiral
     private const int Scouts = 2;
     private const int FlankPercent = 40, PackPercent = 70; // of the cost of the big ships goes round; of the Collective's more, and on both sides. rule: m7-space-battle §30.3
     private const long FlankOutMm = 5_200_000;     // so far beside the straight way
-    private const int PinPercent = 30;             // of the way: there the others hold them
+    private const int PinPercent = 20;             // of the way: there the others hold them, back enough that whoever goes round is there in time
     private const int FlankWaitS = 75, AmbushWaitS = 100, StandWaitS = 90; // nobody came: another plan
     private const int StandPercent = 12;           // of the way it goes out before it lets them come
     private const long HideRockMm = 300_000, HideGasMm = 700_000, HideAsideMm = 4_200_000; // what hides a big ship, and how far from their way it may lie
@@ -81,7 +81,7 @@ public sealed partial class ComputerAdmiral
         var all = new List<(AdmiralPlan, int)>
         {
             (AdmiralPlan.Press, 45 + stronger / 4 + (Hand ? 12 : 0) + (attacks ? 10 : defends ? -20 : 0) - cover * 2),
-            (AdmiralPlan.Flank, _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 45 + (Hand ? -5 : 12) + cover * 2 + (attacks ? 5 : defends ? -15 : 0)),
+            (AdmiralPlan.Flank, _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 35 + (Hand ? -5 : 12) + cover * 2 + (attacks ? 5 : defends ? -15 : 0)),
             (AdmiralPlan.Ambush, takes || cover < Math.Min(2, _p.Big.Count) ? -1000 : 20 + cover * 3 + (defends ? 20 : attacks ? -20 : 0) - stronger / 4 + (Hand ? -8 : 8)),
             (AdmiralPlan.StandOff, takes ? -1000 : 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? 15 : attacks ? -10 : 0)),
         };
