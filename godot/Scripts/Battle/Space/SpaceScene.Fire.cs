@@ -61,7 +61,7 @@ public partial class SpaceScene
         if (age < 0.10f) { float k = 1 - age / 0.10f; Fx.Glow(at + back * r * 0.3f, wide * 0.85f, new Vector3(3.2f, 2.7f, 1.9f) * (k * share), 1.6f, wide * 0.4f); /* the shells of a salvo share it, or eight of them are a white disc wider than the ship */ }
         if (light > 0.002f)
         {
-            Fx.Glow(at + back * r * 0.3f, wide * 1.35f, new Vector3(0.85f, 0.62f, 0.32f) * light, 0.25f, wide * 0.5f); // it hugs the burst: a glow as wide as the ship is a pale disc that hides it
+            Fx.Glow(at + back * r * 0.3f, wide * (1.0f + 0.35f * light), new Vector3(0.74f, 0.62f, 0.44f) * light, 0.25f, wide * 0.5f); // it hugs the burst: a glow as wide as the ship is a pale disc that hides it. It shrinks as it fades and is nearly white: a warm one turns to a brown smear over a dark planet
             if (Parts.FireLight) Field.Light(at, FireLight * 15 * light * (0.4f + 0.6f * light), Math.Max(wide * 2.6f, 300)); Lamp(at + back * r * 0.7f + up * r * 0.6f, FireLit, 42 * light, Math.Max(wide * 3.2f, 300) * FieldReach);
         }
         Field.Hole(at, wide * 1.9f * Curve(age, [0, 0.4f], [0.3f, 1]), Curve(age, [0, 0.1f, 1.5f, 4], [0, 0.9f, 0.6f, 0]), Curve(age, [0, 0.1f, 1.2f, 3], [0, 0.9f, 0.4f, 0]));
