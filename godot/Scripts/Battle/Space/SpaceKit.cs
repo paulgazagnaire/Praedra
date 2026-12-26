@@ -186,6 +186,12 @@ public sealed class SpaceKit
         arrays[(int)Mesh.ArrayType.Color] = c; arrays[(int)Mesh.ArrayType.Index] = _i.ToArray(); var m = new ArrayMesh(); m.Fill(Mesh.PrimitiveType.Triangles, arrays); return SpaceForm.Of(m, _v.ToArray(), _i.ToArray());
     }
 
+    /// <summary>For a thing far away, which the eye always sees from the same side: leaves out the faces that look away from there.</summary>
+    public void Only(Vector3 toEye)
+    {
+        var all = _i.ToArray(); _i.Clear(); for (int q = 0; q < all.Length; q += 3) if (_n[all[q]].Dot(toEye) > -0.3f) { _i.Add(all[q]); _i.Add(all[q + 1]); _i.Add(all[q + 2]); }
+    }
+
     /// <summary>The finished thing as a shape a place can put down (<see cref="SpaceBody"/>).</summary>
     public SpaceForm Form() => SpaceGlow.Remember(SpaceForm.Of(Finish(), _v.ToArray(), _i.ToArray()), _lit.ToArray());
 }
