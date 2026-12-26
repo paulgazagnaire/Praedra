@@ -145,6 +145,7 @@ public sealed partial class SpaceShip
     internal int Struck = -1;       // engine hits from the next tick on, -1 = no change
     internal int ShownUntil = -1, FiredUntil = -1; // both sides see it until then: held back by an unseen ship; fired. rule: m7-space-battle §6.5, §13.5
     internal int LastHit = int.MinValue / 2;
+    internal int Soon, SoonAt = int.MinValue / 2; // it was held back by an enemy then, and looked for a way again so many ticks later. rule: m7-space-battle §7.6 (order 174)
     /// <summary>Passive, and told so under fire: no hit ends that. rule: m7-space-battle §24.7</summary>
     internal bool StaysQuiet;
     internal int LastWound, Wound;  // where a shell went into its hull, in thousandths of its length ahead of the middle: the last one, and the one that took it below two thirds. rule: m7-space-battle §33.5
@@ -1806,7 +1807,9 @@ public sealed partial class SpaceBattle
             if (s.HeldBy >= 0 && !Seen(s.Side, _ships[by])) s.ShownUntil = _ships[by].ShownUntil = Tick + Data.Params.RevealTicks;
             s.Plan = null; s.Search = null;
             bool nimble = s.HeldBy >= 0 && _ships[by].Side != s.Side && s.Class.Small && Data.Params.SmallStandTicks > 0; // rule: m7-space-battle §7.6 (order 174)
-            s.RetryAt = Tick + (nimble ? SmallRetryTicks : Data.Params.RetryTicks); // rule: m7-space-battle §6.4, §7.6
+            // the first look comes at once; when what it finds is taken away again too, the next one waits twice as long, up to the usual wait
+            if (nimble) (s.Soon, s.SoonAt) = (Tick - s.SoonAt <= Data.Params.RetryTicks + SmallRetryTicks ? Math.Min(2 * s.Soon, Data.Params.RetryTicks) : SmallRetryTicks, Tick);
+            s.RetryAt = Tick + (nimble ? s.Soon : Data.Params.RetryTicks); // rule: m7-space-battle §6.4, §7.6
             if (s.HeldBy >= 0) WaitFor(s, s.HeldBy);
             bool again = s.HeldBy >= 0 && s.HeldBy == s.MetBy && Tick - s.MetAt < Data.Params.YieldTicks;
             if (s.HeldBy >= 0) { (s.MetBy, s.MetAt) = (s.HeldBy, Tick); s.FoeMet |= _ships[by].Side != s.Side; }

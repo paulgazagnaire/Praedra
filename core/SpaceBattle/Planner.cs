@@ -1499,6 +1499,8 @@ internal sealed partial class Planner
 
     private static readonly int[] Slips = { 90, 110, 130 }; // degrees off its target, to the side that is nearer to its nose and to the other one: it turns there on its jets and flies off
     private static readonly int[] Backs = { 60, -60, 90, -90, 135, -135, 180 }; // so far from its nose it flies off after that
+    private const int LivelyTicks = 150;      // one that has a place flies lively for so long at most, then it lays out its way there again
+    private const int DeepCosts = 4;          // so much each tick nearer to the guns of an enemy whose shield is up
     private const int LateCosts = 4;          // under fire a tick sooner under way is worth four ticks more on the way
     private const int GetsAwayTicks = 100, HunterGetsAwayTicks = 30; // one that lies still already may take so long to get under way: a turn on the spot. A hunter flies at its target instead
     private const int HunterAwayTicks = 30;   // nor does a hunter take a way on which it gets away for so long from a target out of its reach, as long as there is another one
@@ -1510,7 +1512,7 @@ internal sealed partial class Planner
     /// <summary>
     /// The lively flight of a small ship in a fight that finds no way: with its strong side on the target, else on as it flies, else aside, else it turns to the side and
     /// flies off. The first one that is free for half a minute, else the one on which it is under way for longest: so one that lies still already takes the one that gets it away soonest.
-    /// A hunter takes none that leads away from a target out of its reach while there is a better one.
+    /// None that leads away from a target out of its reach, or nearer to the guns that it waits for, while there is a better one.
     /// Enemies that fly at it brake (<see cref="Search.TheyBrake"/>).
     /// </summary>
     public IEnumerable<bool> Nimble(Search s)
@@ -1534,11 +1536,11 @@ internal sealed partial class Planner
             var helm = new Presser(c, _p, s.Q.EngineHits, WayOf(s.Q), off * SpaceMath.Degree, mode, s.Q.Burners);
             var (free, under, _) = FlySlow(s, helm, atIt ? target : null, far, false);
             bool lively = _still <= _p.SmallStandTicks;
-            int gone = Hunts(s) ? OutAndAway(c, target, _frames) : 0, score = under - (s.Q.UnderFire ? LateCosts * _late : 0) - gone;
+            int gone = Gone(s), score = under - (s.Q.UnderFire ? LateCosts * _late : 0) - gone;
             if (lively && under > 0 && free >= ShortestPress && score > best)
             {
                 best = score;
-                int n = Math.Min(free, PressTicks);
+                int n = Math.Min(free, s.Attack.Post.Kind is PostKind.Astern or PostKind.Waiting ? LivelyTicks : PressTicks);
                 s.Best = new Found(Flown(s, n, n - 1), n, 0, 0, 0) { Side = s.Attack.PassSide, Score = free };
                 s.Fresh = true; s.Hemmed = false;
             }
@@ -1559,6 +1561,31 @@ internal sealed partial class Planner
             var (m, t) = (frames[k].M, target.At(k + 1));
             long dx = m.Xmm - t.Xmm, dy = m.Ymm - t.Ymm, d = SpaceMath.Length(dx, dy);
             if (d > c.LongReachMm && (dx * m.VX + dy * m.VY) / d * UnderWayPercent > c.TopSpeed) n++;
+        }
+        return n;
+    }
+
+    /// <summary>
+    /// What counts against a lively flight, in ticks: so long it gets away from its target out of its reach; for one that waits for a shield, so long it comes nearer to guns that reach it.
+    /// rule: m7-space-battle §10.7, §10.10, §19.6
+    /// </summary>
+    private int Gone(Search s) => s.Attack.Post.Kind switch
+    {
+        PostKind.Closing => OutAndAway(s.Q.Class, s.Target!, _frames),
+        PostKind.Astern => OutAndAway(s.Q.Class, s.Target!, _frames),
+        PostKind.Waiting => DeepCosts * InAndNearer(s.Target!, _frames),
+        _ => 0,
+    };
+
+    /// <summary>So many ticks of the first half minute of a flight it comes nearer to an enemy whose guns reach it.</summary>
+    private static int InAndNearer(Mover target, IReadOnlyList<Frame> frames)
+    {
+        int n = 0;
+        for (int k = 0; k < Math.Min(PressTicks, frames.Count); k++)
+        {
+            var (m, t) = (frames[k].M, target.At(k + 1));
+            long dx = m.Xmm - t.Xmm, dy = m.Ymm - t.Ymm;
+            if (SpaceMath.Length(dx, dy) < target.Class.LongReachMm && dx * (m.VX - t.VX) + dy * (m.VY - t.VY) < 0) n++;
         }
         return n;
     }
