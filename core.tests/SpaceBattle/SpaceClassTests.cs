@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Praedra.Core.Battle;
 using Praedra.Core.SpaceBattle;
 using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
 using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
@@ -24,6 +25,15 @@ public class SpaceClassTests
         Assert.Equal(ships.Order(StringComparer.Ordinal), Every.Ships.Select(s => s.Class).Order(StringComparer.Ordinal));
         Assert.Equal(11_000 * M, Every.RadiusMm);
         Assert.All(Every.Ships, s => Assert.Equal(s.Y > 0 ? 1 : 0, SpaceData.Default[s.Class].Side)); // the Hand below, the Collective above
+    }
+
+    // m7-space-battle T272: an Edict has 7,500 points of hull in this battle (Paul, order 163) and 5,000 in the campaign's older ones; every other ship has the same in both
+    [Fact]
+    public void OnlyTheEdictHasAHullOfItsOwn()
+    {
+        var older = NewBattleData.Default.Classes;
+        Assert.Equal((7_500_000, 5_000), (SpaceData.Default["Edict"].HullMilli, older["Edict"].Hull));
+        Assert.All(SpaceData.Default.Classes.Where(c => c.Name != "Edict"), c => Assert.Equal((older[c.Name].Hull * 1000L, false), (c.HullMilli, c.OwnHull)));
     }
 
     // 74-every-ship A5: every class gets round and to a place behind it, the Edict too in a field of 22 km. m7-space-battle §7.7
