@@ -18,7 +18,9 @@ public sealed partial class SpaceAfter : Control
     public string Runs = ""; /// <summary>What the button says that leads there: "Pursue", or "Fight on" when it is they who come after him.</summary>
     public string Go = "Pursue";
     /// <summary>"Only your Writ can follow: the Mandate's engines are dead." Empty: all of them can.</summary>
-    public string Follow = "";
+    public string Follow = ""; /// <summary>The chase is being fought to its end in the background: room is kept for what comes of it, which then stands before the line above.</summary>
+    public bool Foretells; /// <summary>What came of it: who of them can be caught has an amber arrow, who gets away a grey one. Null: not known yet, or nobody goes after them. rule: m7-pursuit §C13</summary>
+    public Rules.ChaseOutlook Outlook;
     /// <summary>Somebody ran, and why nobody goes after him: "Two ran. Your Mandate could hurt them, but its engines are dead." The button is there and grey. Empty: there is nothing to explain.</summary>
     public string Stays = "";
     /// <summary>The Admiral of the side that has won, and what they say; null: nobody anybody has heard of. rule: 79-the-admiral-has-a-face 5</summary>
@@ -68,7 +70,7 @@ public sealed partial class SpaceAfter : Control
         int most = Math.Max(3, Account.Ships.GroupBy(d => d.Side).Max(g => g.Count())); bool told = Account.Best != null; float who = Victor == null ? 0 : Winning, slot = Math.Min(Slot, (size.X - 80 - who - (told ? Deciding + 40 : 0) - 110) / most), wide = who + (told ? Deciding + 40 : 0) + 110 + slot * most, x = MathF.Round(mid - wide / 2); if (Victor is var (name, line)) { Winner(p, x, y + 96, name, line); x += who; } if (told) { Decider(p, x, y + 96); x += Deciding; p.Fill(x, y + 100, 1, 150, Line1); x += 40; }
         Row(p, 1 - Side, x, y + 92, slot); Row(p, Side, x, y + 172, slot);
         // what to do now
-        float at = 0, all = _keys.Sum(k => WideOf(k)) + 12 * (_keys.Count - 1), left = MathF.Round(mid - all / 2), top = size.Y - 24 - Key; p.Words(mid, top - (Follow != "" ? 48 : 28), Runs != "" ? Runs : Stays, Runs != "" ? Amber : Bright, middle: true); if (Follow != "") p.Words(mid, top - 28, Follow, Bright, middle: true);
+        float at = 0, all = _keys.Sum(k => WideOf(k)) + 12 * (_keys.Count - 1), left = MathF.Round(mid - all / 2), top = size.Y - 24 - Key; p.Words(mid, top - (Foretells || Follow != "" ? 48 : 28), Runs != "" ? Runs : Stays, Runs != "" ? Amber : Bright, middle: true); if (Follow != "") p.Words(mid, top - 28, Follow, Bright, middle: true);
         foreach (var k in _keys) { Button(p, k, new Rect2(left + at, top, WideOf(k), Key)); if (k.Name == "keep" && KeptAs != "") p.Words(Math.Max(left + at + WideOf(k) / 2, 0), top + Key + 2, KeptAs, Look.Muted, middle: true); at += WideOf(k) + 12; }
     }
     /// <summary>Under the button, where it went.</summary>
@@ -99,16 +101,18 @@ public sealed partial class SpaceAfter : Control
         bool own = side == Side; var ink = own ? Ui.You : Ui.Enemy; var all = Account.Ships.Select((d, i) => (d, i)).Where(q => q.d.Side == side).ToArray(); p.Words(x, y + 6, own ? Sides.Own : Sides.Other, ink); int lost = all.Count(q => q.d.Gone); p.Words(x, y + 26, lost == 0 ? "none lost" : $"{lost} of {all.Length} lost", Look.Muted); x += 110;
         foreach (var (d, i) in all)
         {
-            bool over = _over == "ship" && _overOf == i; var of = SpaceIcons.Class(d.Class, own ? "you" : "enemy"); float mid = x + slot / 2, dark = d.Gone ? 0.26f : d.Away || d.Stayed ? 0.7f : 1; int w = of.GetWidth() * 2, h = of.GetHeight() * 2; p.Picture(mid - w / 2f, y + 16 - h / 2f, of, 2, dark, !own); if (d.Away) Arrow(p, mid + 30, y - 2, own ? Look.Text : Amber);
+            bool over = _over == "ship" && _overOf == i; var of = SpaceIcons.Class(d.Class, own ? "you" : "enemy"); float mid = x + slot / 2, dark = d.Gone ? 0.26f : d.Away || d.Stayed ? 0.7f : 1; int w = of.GetWidth() * 2, h = of.GetHeight() * 2; p.Picture(mid - w / 2f, y + 16 - h / 2f, of, 2, dark, !own); if (d.Away) Arrow(p, mid + 30, y - 2, own ? Look.Text : Escapes(d) ? Look.Muted : Amber);
             if (!d.Gone) p.Bar(mid - 32, y + 38, 64, 4, d.Hull, d.Hull < 0.35f ? new Color("e98181") : ink); else p.Fill(mid - 32, y + 39, 64, 1, Look.Line); string name = d.Class; p.Words(mid, y + 44, name, over ? Bright : d.Gone ? Look.Dim : Look.Text, middle: true); p.Spots.Add(new(new Rect2(x, y - 6, slot, 72), "ship", i)); x += slot;
         }
     }
+    /// <summary>It got away, and going after it would not change that.</summary>
+    bool Escapes(SpaceDeed d) => Outlook?.Gone.Contains(d.Id) == true;
     /// <summary>Up and away: 9 by 9.</summary>
     static void Arrow(SpacePane p, float x, float y, Color ink) { for (int i = 0; i < 7; i++) p.Fill(x + i, y + 8 - i, 2, 2, ink); p.Fill(x + 2, y, 7, 2, ink); p.Fill(x + 7, y, 2, 7, ink); }
 
     void WriteTag(SpacePane p, SpaceDeed d)
     {
-        string first = $"{d.Class}, {d.State}", then = char.ToUpperInvariant(d.Says()[0]) + d.Says()[1..], wings = d.Wings == 0 ? "" : $"{d.WingsLeft} of {d.Wings} squadrons left"; float wide = 16 + new[] { first, then, wings }.Max(t => SpacePane.Wide(t)), high = wings == "" ? 48 : 68; var size = GetViewportRect().Size; var at = (_mouse + new Vector2(16, -high - 12)).Round(); if (at.X + wide > size.X - 4) at.X = size.X - 4 - wide;
+        string first = $"{d.Class}, {d.State}{(Outlook == null || !d.Away ? "" : Escapes(d) ? ", you will hardly catch it" : Outlook.Sure.Contains(d.Id) ? ", you will probably catch it" : ", you may catch it")}", then = char.ToUpperInvariant(d.Says()[0]) + d.Says()[1..], wings = d.Wings == 0 ? "" : $"{d.WingsLeft} of {d.Wings} squadrons left"; float wide = 16 + new[] { first, then, wings }.Max(t => SpacePane.Wide(t)), high = wings == "" ? 48 : 68; var size = GetViewportRect().Size; var at = (_mouse + new Vector2(16, -high - 12)).Round(); if (at.X + wide > size.X - 4) at.X = size.X - 4 - wide;
         p.Fill(at.X, at.Y, wide, high, new Color(Look.Band, 0.96f)); p.Fill(at.X, at.Y, 2, high, d.Side == Side ? Ui.You : Ui.Enemy); p.Words(at.X + 10, at.Y + 4, first, Bright); p.Words(at.X + 10, at.Y + 24, then, Look.Text); if (wings != "") p.Words(at.X + 10, at.Y + 44, wings, Look.Muted); p.Box = new Rect2(at, new Vector2(wide, high));
     }
 }
