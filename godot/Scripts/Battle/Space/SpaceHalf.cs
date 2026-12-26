@@ -14,6 +14,10 @@ public sealed partial class SpaceHalf : SubViewport
 {
     const int Fine = 900; static readonly bool Whole = OS.GetCmdlineUserArgs().Contains("--space-whole");
     readonly Camera3D _cam; readonly List<(ShaderMaterial Mat, ColorRect Rect)> _layers = new();
+    /// <summary>How much of its own size it uses, 1 or less: only that corner of it is drawn, so that it can shrink softly in the middle of a battle (<see cref="SpacePace"/>).</summary>
+    public float Share = 1; readonly List<ShaderMaterial> _shown = new();
+    /// <summary>The material that lays it into the scene (half_map, half_share, half_most).</summary>
+    public ShaderMaterial Show(ShaderMaterial m) { m.Put("half_map", GetTexture()); _shown.Add(m); return m; }
     /// <summary>Told before every picture, once the camera stands where it will stand in it: its place in metres.</summary>
     public event Action<Vector3> Before;
 
@@ -45,7 +49,8 @@ public sealed partial class SpaceHalf : SubViewport
         if (!IsInstanceValid(_cam) || !_cam.IsInsideTree()) return; var vp = _cam.GetViewport(); Vector2 full = vp is Window w ? w.Size : ((SubViewport)vp).Size; if (full.X < 2 || full.Y < 2) return;
         float share = Whole ? 1 : Math.Max(0.5f, Math.Min(1, Fine / full.Y)); var size = new Vector2I((int)MathF.Ceiling(full.X * share), (int)MathF.Ceiling(full.Y * share)); if (Size != size) Size = size;
         var see = _cam.GlobalTransform; float up = MathF.Tan(Mathf.DegToRad(_cam.Fov) / 2); var look = new Basis(see.Basis.X.Normalized() * up * full.X / full.Y, see.Basis.Y.Normalized() * up, see.Basis.Z.Normalized()); (_from, _look) = (see.Origin, look);
-        foreach (var (m, _) in _layers) { m.Put("look_from", see.Origin); m.Put("look_way", look); m.Put("look_size", (Vector2)size); }
+        foreach (var (m, _) in _layers) { m.Put("look_from", see.Origin); m.Put("look_way", look); m.Put("look_size", (Vector2)size * Share); m.Put("look_share", Share); }
+        foreach (var m in _shown) { m.Put("half_share", Share); m.Put("half_most", Share >= 1 ? Vector2.One : Vector2.One * Share - Vector2.One / size); }
         Before?.Invoke(see.Origin);
     }
 }
