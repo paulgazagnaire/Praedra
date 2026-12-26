@@ -97,16 +97,19 @@ public class SpaceEndTests
         Assert.Equal(ends ? (SpaceEndReason.Losses, 300) : null, b.Result is { } r ? (r.Reason, r.Tick) : ((SpaceEndReason, int)?)null);
     }
 
-    // m7-space-battle T3: the same for a whole battle with sight, guns and the script on both sides
-    [Fact]
-    public void AWholeBattleComesOutTheSame()
+    // m7-space-battle T3: the same for a whole battle with sight, guns and the script on both sides. With `RealShells` off it is the battle of before order 162 to the last draw: its number has not changed (T579)
+    [Theory]
+    [InlineData(true, ShellsHash)]
+    [InlineData(false, BattleHash)]
+    public void AWholeBattleComesOutTheSame(bool realShells, ulong hash)
     {
-        var again = SpaceFights.Battle("three-rocks", 1, With(p => p with { VolleyFire = false })).B; // with the very numbers of the first of them
-        Assert.Equal(Whole[0].B.StateHash(), again.StateHash());
-        Assert.Equal(Whole[0].B.Result, again.Result);
-        Assert.Equal(BattleHash, again.StateHash()); // Linux x64; other processors are compared against this number
+        var first = (realShells ? Whole : WholeDrawn)[0].B;
+        var again = SpaceFights.Battle("three-rocks", 1, With(p => p with { VolleyFire = false, RealShells = realShells })).B; // with the very numbers of the first of them
+        Assert.Equal(first.StateHash(), again.StateHash());
+        Assert.Equal(first.Result, again.Result);
+        Assert.Equal(hash, again.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong BattleHash = 8632228931379322833;
+    private const ulong BattleHash = 8632228931379322833, ShellsHash = 1;
 
     // m7-space-battle T63: with an enemy in sight a Wasp keeps to its place beside a Rake that flies and turns, without falling below its least speed for it. Eight flights with other starts together:
     // in one of them the Rake may turn right across its escort's way
