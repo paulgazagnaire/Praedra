@@ -14,29 +14,32 @@ public partial class SpaceCommand
 
     void ShowsAsKept()
     {
-        if (ByHand > 0) return; SpaceShipSize.AsKept(); var c = new ConfigFile(); if (c.Load(ShowsFile) != Error.Ok) return; bool Has(string what) => c.GetValue("shows", what, true).AsBool(); (_sights, _circles, _ways, _faces) = (Has("sight"), Has("reach"), Has("ways"), Has("faces"));
+        if (ByHand > 0) return; SpaceShipSize.AsKept(); var c = new ConfigFile(); if (c.Load(ShowsFile) != Error.Ok) return; bool Has(string what) => c.GetValue("shows", what, true).AsBool(); if (Array.IndexOf(SpaceSounds.Choices, c.GetValue("sound", "level", "full").AsString()) is >= 0 and var sound) SpaceSounds.Choice = sound; (_sights, _circles, _ways, _faces) = (Has("sight"), Has("reach"), Has("ways"), Has("faces"));
     }
 
     void KeepShows()
     {
-        if (ByHand > 0) return; var c = new ConfigFile(); c.Load(ShowsFile); c.SetValue("shows", "sight", _sights); c.SetValue("shows", "reach", _circles); c.SetValue("shows", "ways", _ways); c.SetValue("shows", "faces", _faces); c.Save(ShowsFile);
+        if (ByHand > 0) return; var c = new ConfigFile(); c.Load(ShowsFile); c.SetValue("shows", "sight", _sights); c.SetValue("shows", "reach", _circles); c.SetValue("shows", "ways", _ways); c.SetValue("shows", "faces", _faces); c.SetValue("sound", "level", SpaceSounds.Choices[SpaceSounds.Choice]); c.Save(ShowsFile);
     }
 
     /// <summary>The switches in one line.</summary>
     Control Switches()
     {
         var row = new HBoxContainer(); row.AddThemeConstantOverride("separation", 28); row.AddChild(Look.Words("On the field", Letters, Look.Muted));
+        ImageTexture Box(bool on) { var t = ImageTexture.CreateFromImage(Ui.TickIcon(on, false).GetImage()); t.SetSizeOverride(new Vector2I(Letters, Letters)); return t; } ImageTexture ticked = Box(true), empty = Box(false); // as high as the letters and drawn smaller with them, so that its thin edges fall on whole points
         void Switch(string text, bool on, Action<bool> does)
         {
             var b = new CheckBox { Text = text, ButtonPressed = on, FocusMode = FocusModeEnum.None, MouseDefaultCursorShape = CursorShape.PointingHand }; b.AddThemeFontOverride("font", Ui.WinFace); b.AddThemeFontSizeOverride("font_size", Letters); b.AddThemeConstantOverride("h_separation", 8);
-            foreach (string kind in new[] { "", "radio_" }) { b.AddThemeIconOverride(kind + "checked", Ui.TickIcon(true, false)); b.AddThemeIconOverride(kind + "unchecked", Ui.TickIcon(false, false)); } foreach (string state in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" }) b.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
+            b.CustomMinimumSize = new Vector2(Letters + 8 + MathF.Ceiling(Ui.WinFace.GetStringSize(text, HorizontalAlignment.Left, -1, Letters).X) + 4, 0); // a little room: where the page is drawn smaller, a word can be a hair wider than Godot measured it, and then its last letter is gone ("80" was "8")
+            foreach (string kind in new[] { "", "radio_" }) { b.AddThemeIconOverride(kind + "checked", ticked); b.AddThemeIconOverride(kind + "unchecked", empty); } foreach (string state in new[] { "normal", "hover", "pressed", "hover_pressed", "focus" }) b.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
             foreach (string state in new[] { "font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color" }) b.AddThemeColorOverride(state, state == "font_color" ? Look.Muted : Look.Text); b.Toggled += now => { does(now); KeepShows(); }; row.AddChild(b);
         }
         Switch("What a move will see", _sights, on => _sights = on); Switch("Reach of the guns", _circles, on => _circles = on); Switch("The ways of your ships", _ways, on => _ways = on); Switch("Faces in battle", _faces, on => _faces = on);
         // how big the ships are drawn: to try it out, also in the middle of a battle (order 125)
         var sizes = new HBoxContainer(); sizes.AddThemeConstantOverride("separation", 28); sizes.AddChild(Look.Words(SpaceShipSize.Label, Letters, Look.Muted)); var one = new ButtonGroup(); var first = row;
         row = sizes; foreach (int p in SpaceShipSize.Choices) { Switch(p.ToString(), p == SpaceShipSize.Percent, on => { if (on) SpaceShipSize.Set(p, ByHand == 0); }); ((CheckBox)row.GetChild(-1)).ButtonGroup = one; }
-        var both = new VBoxContainer(); both.AddThemeConstantOverride("separation", 10); both.AddChild(first); both.AddChild(sizes);
+        var loud = new HBoxContainer(); loud.AddThemeConstantOverride("separation", 28); loud.AddChild(Look.Words("Sound", Letters, Look.Muted)); var any = new ButtonGroup(); row = loud; for (int i = 0; i < SpaceSounds.Choices.Length; i++) { int to = i; Switch(SpaceSounds.Choices[i], i == SpaceSounds.Choice, on => { if (on) SpaceSounds.Choice = to; }); ((CheckBox)row.GetChild(-1)).ButtonGroup = any; }
+        var both = new VBoxContainer(); both.AddThemeConstantOverride("separation", 10); both.AddChild(first); both.AddChild(sizes); both.AddChild(loud);
         var room = new MarginContainer(); foreach (string side in new[] { "left", "right" }) room.AddThemeConstantOverride("margin_" + side, 24); room.AddThemeConstantOverride("margin_bottom", 18); room.AddChild(both); return room;
     }
 }

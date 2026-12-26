@@ -19,6 +19,7 @@ public sealed partial class GameSession
     /// <summary>The game of this morning, all orders given. A day that waits cannot be saved itself, so this is what a save holds until it has gone on. rule: m7-campaign-battles §How the day waits</summary>
     string _morning; bool _planned;
     readonly HashSet<string> _seen = []; // the battles of this day that he led to their end himself: no report stops the day to tell him about them
+    readonly Dictionary<string, string> _records = new(StringComparer.Ordinal); // the files of this day's battles, by system: looked up only
     /// <summary>What the screen writes into a save.</summary>
     public Func<string> Notes;
     /// <summary>The line of a save that was made when the day had been planned already, the computer's orders included.</summary>
@@ -42,7 +43,9 @@ public sealed partial class GameSession
     /// <summary>His capital or his headquarters.</summary>
     public bool Home(string system) => system == MyHqSystem || Player == Side.Hand && system == GameBoot.HandCapital;
 
-    void AskForBattles() { WasPlanned(); if (Rules == BattleRuleset.Space) Host.Battles.Asks = Wants; }
+    void AskForBattles() { WasPlanned(); if (Rules != BattleRuleset.Space) return; Host.Battles.Asks = Wants; var fights = Host.Battles.SpaceFighter; Host.Battles.SpaceFighter = fight => { var b = fights(fight); Keep(fight.Force.System, b); return b; }; }
+    /// <summary>A battle that nobody led by hand: written down beside the others, so that he can look at it.</summary>
+    void Keep(string system, SpaceBattle b) { string file = Battle.Space.SpaceRecords.New(system, campaign: true); Battle.Space.SpaceRecords.Write(b, null, file); _records[system] = file; }
     bool Wants(CampaignFight fight) => UiSettings.AskBattles switch
     {
         BattleAsk.Always => true, BattleAsk.Never => false,
@@ -53,7 +56,8 @@ public sealed partial class GameSession
     public void Decided(CampaignFight fight, CampaignOutcome outcome, bool seen, bool more)
     {
         if (seen) _seen.Add(fight.Force.System);
-        long seq = Host.Battles.HandIn(fight, outcome, Player); try { System.IO.File.Delete(RecordOf(fight)); } catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { }
+        long seq = Host.Battles.HandIn(fight, outcome, Player); string at = RecordOf(fight), kept = Battle.Space.SpaceRecords.New(fight.Force.System, campaign: true);
+        if (System.IO.File.Exists(at)) try { System.IO.Directory.CreateDirectory(Battle.Space.SpaceRecords.Campaign); System.IO.File.Move(at, kept); _records[fight.Force.System] = kept; } catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { Godot.GD.PushWarning($"The record of the battle stays where it is: {e.Message}"); }
         if (!more || _morning == null) return;
         var order = Game.Queue.First(o => o.Sequence == seq); var morning = GameBoot.LoadGame(Data, _morning); morning.Game.Submit(n => order with { Sequence = n }); _morning = morning.SaveWithSettings();
     }
