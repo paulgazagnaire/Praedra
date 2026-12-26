@@ -3,6 +3,7 @@
 //   0 engine flame   1 soft light   2 hard streak (or, with 1 in its third number, a piece of a longer line)   3 thin trail   4 fire and smoke
 //   5 gas out of a hole; its third number: how much of it burns   6 a torn plate that tumbles: the only piece that does not turn towards the camera; how hot its edge still is
 //   7 a cloud of a trail of smoke, longer along its way than wide; its fourth number: how fine its clouds are
+//   8 a strand of a cloud that a ship drags along
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
@@ -27,7 +28,7 @@ void vertex() {
 		vec3 n = normalize(cross(along, w)), to_eye = normalize(eye - a); n *= dot(n, to_eye) < 0.0 ? -1.0 : 1.0;
 		at = a + along * v_q.x + w * v_q.y;
 		v_c.rgb *= sun_colour * (max(dot(n, sun_dir), 0.0) * 3.2 + 5.0 * pow(max(dot(n, normalize(sun_dir + to_eye)), 0.0), 40.0)) + 0.35; // it flashes when it turns into the sun
-	} else if (v_d.x > 6.5) {
+	} else if (v_d.x > 6.5 && v_d.x < 7.5) {
 		vec3 s = normalize(cross(along, eye - a)); at = a + along * v_q.x + s * v_q.y * w.x; v_run = dot(s, sun_dir) * v_q.y; v_smoke = v_q * vec2(length(along), w.x) * v_d.w;
 	} else {
 		vec3 mid = a + along * 0.5, s = normalize(cross(along, eye - mid));
@@ -35,6 +36,7 @@ void vertex() {
 		float pixel = length(eye - mid) * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
 		float grown = max(half_w, pixel * (v_d.x == 0.0 ? 1.0 : 0.75)); // never thinner than a pixel and a half, or it would flicker; dimmer instead
 		v_c.rgb *= half_w > 0.0 ? mix(1.0, half_w / grown, 0.6) : 1.0;
+		if (v_d.x > 7.5) v_d.z = dot(s, sun_dir); // its lit side
 		at = a + along * t + s * v_q.y * grown;
 	}
 	VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
@@ -58,6 +60,11 @@ void fragment() {
 		float t = q.x * 0.5 + 0.5, wob = (cloudy(vec2(t * 0.9, v_d.y * 5.0)) - 0.5) * v_d.z * smoothstep(0.0, 0.75, 1.0 - t);
 		float w = abs(q.y - wob * 2.0) * (1.6 + 2.6 * t), n = 0.65 + 0.7 * cloudy(vec2(t * 2.2, v_d.y * 0.9 + 0.3));
 		o = v_c.rgb * exp(-w * w * 9.0) * pow(t, 1.5) * n * v_c.a;
+	} else if (k > 7.5) {
+		float t = q.x * 0.5 + 0.5, sway = (cloudy(vec2(t * 0.35 + v_d.y * 3.0, v_d.y * 5.0)) - 0.5) * 0.9, y = q.y - sway, n = cloudy(vec2(t * 0.30 + v_d.y * 7.0, y * 0.17 + v_d.y * 3.1)), n2 = cloudy(vec2(t * 0.85 + v_d.y * 2.0, y * 0.55 + v_d.y * 5.3 + n * 0.1));
+		float s = smoothstep(0.0, 0.50, t) * smoothstep(1.0, 0.72, t) * (1.0 - smoothstep(0.10, 0.85, abs(y))), rag = 0.6 * n + 0.75 * n2;
+		a = clamp(smoothstep(0.98, 1.48, s + rag) * smoothstep(0.0, 0.12, s) * smoothstep(1.0, 0.8, abs(q.y)) * v_c.a, 0.0, 1.0); // threads where it ends, one body in the middle
+		o = v_c.rgb * clamp(0.62 + 0.75 * y * v_d.z + 1.3 * (n2 - 0.45), 0.12, 1.6) * a;
 	} else if (k > 6.5) {
 		float n = cloudy(v_smoke * 0.9 + v_d.y * vec2(5.0, 3.7)), n2 = cloudy(v_smoke * 2.3 + v_d.y * vec2(2.0, 8.3)), r = length(q);
 		float body = smoothstep(0.95, 0.10, r + (n - 0.5) * 0.9 + (n2 - 0.5) * 0.4) * smoothstep(1.0, 0.75, r);
@@ -81,7 +88,7 @@ void fragment() {
 		a = clamp(s * 1.5 * v_c.a * (0.5 + n2), 0.0, 1.0);
 		o = mix(v_c.rgb * (0.55 + 0.9 * n2), fire, smoothstep(0.03, 0.16, h)) * a;
 	}
-	float soft = 1.0, near = k > 6.5 ? 24.0 : v_d.w;
+	float soft = 1.0, near = k > 6.5 && k < 7.5 ? 24.0 : v_d.w;
 	if (near > 0.0) {
 		float z = textureLod(depth_map, SCREEN_UV, 0.0).x;
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
