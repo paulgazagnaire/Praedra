@@ -87,8 +87,11 @@ public sealed partial class SpaceBattle
         return any && !first;
     }
 
-    /// <summary>This side sees or hears an enemy now, a ship or a squadron.</summary>
-    private bool KnowsOne(int side) => _units.Any(x => x.Out && x.Side != side && Seen(side, x)) || _traces[side].Any(t => t.On);
+    /// <summary>
+    /// This side sees an enemy now, a ship or a squadron, or hears one that it had never heard before. One that is lost and heard again finds nobody: an escort that circles its own big ship is heard for ever,
+    /// and both sides could lie still behind it. rule: m7-space-battle §27.1
+    /// </summary>
+    private bool KnowsOne(int side) => _units.Any(x => x.Out && x.Side != side && Seen(side, x)) || _traces[side].Any(t => t.On && t.First);
 
     /// <summary>The tick in which the front takes this ship when it flies as it does now; -1 = never, as things stand. rule: m7-space-battle §27.3</summary>
     private int FrontAt(SpaceShip s)
