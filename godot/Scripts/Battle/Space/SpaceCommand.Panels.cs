@@ -123,7 +123,7 @@ public partial class SpaceCommand
         DrawEdge(on);
         void Words(Vector2 at, string text, Color ink, bool middle)
         {
-            var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float wide = f.GetStringSize(text, HorizontalAlignment.Left, -1, size).X; if (middle) at.X -= wide / 2; at = at.Round(); on.DrawRect(new Rect2(at.X - 5, at.Y - 14, wide + 10, 19), new Color(Look.Bg, 0.74f * ink.A)); /* every word on the picture lies on a dark plate */ on.DrawStringOutline(f, at, text, HorizontalAlignment.Left, -1, size, Mathf.RoundToInt(8 * Tall), new Color(0, 0.01f, 0.02f, 0.9f)); on.DrawString(f, at, text, HorizontalAlignment.Left, -1, size, ink);
+            var f = Ui.WinFace; int size = Mathf.RoundToInt(Letters * Tall); float wide = SpacePane.Wide(text, size); if (middle) at.X -= wide / 2; at = at.Round(); on.DrawRect(new Rect2(at.X - 5, at.Y - 14, wide + 10, 19), new Color(Look.Bg, 0.74f * ink.A)); /* every word on the picture lies on a dark plate */ on.DrawStringOutline(f, at, text, HorizontalAlignment.Left, -1, size, Mathf.RoundToInt(8 * Tall), new Color(0, 0.01f, 0.02f, 0.9f)); on.DrawString(f, at, text, HorizontalAlignment.Left, -1, size, ink);
         }
     }
 }
