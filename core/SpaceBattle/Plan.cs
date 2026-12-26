@@ -258,6 +258,8 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     public bool MaySpin { get; init; } = true;
     /// <summary>It has fired in the last half minute: it does not leave the fight for a way that a move would take. rule: m7-space-battle §10.12</summary>
     public bool Fights { get; init; }
+    /// <summary>A shell or a round has struck it in the last few seconds. rule: m7-space-battle §10.7</summary>
+    public bool UnderFire { get; init; }
     /// <summary>No way to its target may keep it turning for longer in all, in ticks; 0: any may. rule: m7-space-battle §10.12</summary>
     public int TurnsAtMost { get; init; }
     /// <summary>It fights or escorts: it turns on the spot only when there is no other way at all; else also when that is much sooner. rule: m7-space-battle §10.6</summary>

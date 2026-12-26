@@ -95,6 +95,12 @@ internal sealed class AttackFlights
         }
         foreach (var w in _planner.Escort(s)) yield return w;
         if (s.Best == null && s.Kept) yield break; // there is one, but not worth a turn-about: no worse one instead. rule: m7-space-battle §10.12
+        if (s.Attack.Post.Kind is PostKind.Astern or PostKind.Waiting && !s.OnlyClear && (s.Best == null ? s.Q.UnderFire && _planner.NeverStands(s.Q.Class) : _planner.StandsUnderFire(s.Q, s.Best.Plan.Frames)))
+        {
+            // nothing at its place but to lie still in the fire: a lively flight, until there is room again. rule: m7-space-battle §10.7 (order 174)
+            foreach (var w in _planner.Nimble(s)) yield return w;
+            s.TheyBrake = false;
+        }
         if (s.Best is { } b && (s.Attack.Fights || b.Plan.Frames.Length >= Planner.EscortTicks(s.Attack))) yield break;
         // a rock or a ship cuts it short: it is flown until a whole way round turns up. In a fight it does not come to rest for that
         if (s.Best != null) s.Best = s.Best with { Cost = Planner.LongestFlight };

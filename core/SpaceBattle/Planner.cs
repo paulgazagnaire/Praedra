@@ -1497,6 +1497,8 @@ internal sealed partial class Planner
     // ---- a small ship that finds no way. rule: m7-space-battle §10.7 (order 174)
 
     private static readonly int[] Slips = { 90, 110, 130 }; // degrees off its target, to the side that is nearer to its nose and to the other one: it turns there on its jets and flies off
+    private static readonly int[] Backs = { 60, -60, 90, -90, 135, -135, 180 }; // so far from its nose it flies off after that
+    private const int LateCosts = 4;          // under fire a tick sooner under way is worth four ticks more on the way
     private const int GetsAwayTicks = 100, HunterGetsAwayTicks = 30; // one that lies still already may take so long to get under way: a turn on the spot. A hunter flies at its target instead
     private const int HunterAwayTicks = 30;   // nor does a hunter take a way on which it gets away for so long from a target out of its reach, as long as there is another one
     private int _late, _still; // of the last slow flight: so long until it is under way, and the longest stretch after that on which it hardly moves
@@ -1524,14 +1526,15 @@ internal sealed partial class Planner
         ways.Add((SlowMode.Ahead, 0, false));
         foreach (int a in Asides) ways.Add((SlowMode.Ahead, a, false));
         foreach (int a in Slips) { ways.Add((SlowMode.Slip, side * a, true)); ways.Add((SlowMode.Slip, -side * a, true)); }
-        int best = 0;
+        foreach (int a in Backs) ways.Add((SlowMode.BackFirst, a, false)); // its bow is before a rock: backwards while the nose comes round
+        int best = int.MinValue;
         foreach (var (mode, off, atIt) in ways)
         {
             var helm = new Presser(c, _p, s.Q.EngineHits, WayOf(s.Q), off * SpaceMath.Degree, mode, s.Q.Burners);
             var (free, under, _) = FlySlow(s, helm, atIt ? target : null, far, false);
             bool lively = _still <= _p.SmallStandTicks;
-            int gone = Hunts(s) ? OutAndAway(c, target, _frames) : 0, score = under - gone;
-            if (lively && free >= ShortestPress && score > best)
+            int gone = Hunts(s) ? OutAndAway(c, target, _frames) : 0, score = under - (s.Q.UnderFire ? LateCosts * _late : 0) - gone;
+            if (lively && under > 0 && free >= ShortestPress && score > best)
             {
                 best = score;
                 int n = Math.Min(free, PressTicks);
@@ -1569,6 +1572,17 @@ internal sealed partial class Planner
             else if (++still > _p.SmallStandTicks) return true;
         return false;
     }
+
+    /// <summary>For so many ticks in a row, at most, it hardly moves on this flight, its beginning and its end as well. rule: m7-space-battle §10.7</summary>
+    private int Rests(SpaceClass c, IReadOnlyList<Frame> frames)
+    {
+        int longest = 0;
+        for (int k = 0, still = 0; k < frames.Count; k++) longest = Math.Max(longest, still = frames[k].M.Speed * UnderWayPercent < c.TopSpeed ? still + 1 : 0);
+        return longest;
+    }
+
+    /// <summary>Whether a small ship under fire would lie still on this flight. rule: m7-space-battle §10.7</summary>
+    public bool StandsUnderFire(PlanRequest q, IReadOnlyList<Frame> frames) => q.UnderFire && NeverStands(q.Class) && Rests(q.Class, frames) > _p.SmallStandTicks;
 
     private static long AlongKeel(in Motion m) => SpaceMath.Scale(m.VX, SpaceMath.Sin(m.H)) + SpaceMath.Scale(m.VY, SpaceMath.Cos(m.H));
 
@@ -1815,7 +1829,10 @@ internal sealed partial class Planner
         // a small ship behind an armoured one never lies still, and is not slow either unless somebody guards that stern, where it waits for its chance: the time that it rests is no flight
         long slow = top * (_p.RealShells && post.Kind == PostKind.Astern && !Guarded(q, friend, post) ? SternRestPercent : RestPercent) / 100;
         int rests = hounds ? _frames.Count(f => f.M.Speed < slow) : 0;
-        return Keep(s, k - rests, all, all, _frames.FindLastIndex(f => f.T.Main != 0), MostOffM - (int)off, rests) || k == all && rests <= RestTicks;
+        // where it would lie still in the fire it looks on, and flies this only when there is nothing else. rule: m7-space-battle §10.7
+        bool stands = post.Kind is PostKind.Astern or PostKind.Waiting && StandsUnderFire(q, _frames);
+        if (stands) rests = Math.Min(k, rests + 2 * Rests(q.Class, _frames));
+        return (Keep(s, k - rests, all, all, _frames.FindLastIndex(f => f.T.Main != 0), MostOffM - (int)off, rests) || k == all && rests <= RestTicks) && !stands;
     }
 
     /// <summary>A small enemy flies near this ship, nearly as close as the place behind its stern. rule: m7-space-battle §10.10</summary>

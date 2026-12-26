@@ -77,7 +77,7 @@ internal struct Lookout
             if (tick < _next[n]) continue;
             var o = _brakes?[j].Tick >= 0 ? Braking(j, tick) : _movers[j].At(tick);
             long d = SpaceMath.Length(x - o.Xmm, y - o.Ymm);
-            if (_brakes != null && _brakes[j].Tick < 0 && _movers[j].Class.Side != _c.Side)
+            if (_brakes != null && _brakes[j].Tick < 0 && _movers[j].Class.Side != _c.Side && _movers[j] is { Drifts: false, Class.Small: true })
             {
                 if (d < _apart[j] + _keep[j] || !StayApart(m, _c.Push, o, _movers[j].Class.Push, _apart[j] + Math.Min(_keep[j], LookSpareMm)))
                 {
