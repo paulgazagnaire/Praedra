@@ -17,7 +17,7 @@ public sealed partial class ComputerAdmiral
     private const long FlankOutMm = 5_200_000;     // so far beside the straight way
     private const int PinPercent = 12;             // of the way: there the others hold them, back enough that whoever goes round is there in time
     private const int FlankWaitS = 75, AmbushWaitS = 100, StandWaitS = 90; // nobody came: another plan
-    private const int StandPercent = 12;           // of the way it goes out before it lets them come
+    private const int StandPercent = 12, HomePercent = 30; // of the way it goes out before it lets them come; so far when it defends: then the guns speak after 30 to 60 s, and its line stands
     private const long HideRockMm = 300_000, HideGasMm = 700_000, HideAsideMm = 4_200_000; // what hides a big ship, and how far from their way it may lie
     private const int HideFromPercent = 5, HideToPercent = 60, TheirWayPercent = 65; // of the way: where it hides, and from where they are taken to come
     private const long SpotStepMm = 350_000, SpotToMm = 3_500_000;
@@ -26,6 +26,7 @@ public sealed partial class ComputerAdmiral
 
     // how much speaks for a plan: points, none of them a promise; the number of the battle adds up to Whim. rule: m7-space-battle §30.3
     private const int Whim = 60;
+    private const int AtHome = 75;                 // who defends has no reason to fly out: the others have to come (Admiral, 2026-12-26). Above everything else but a strike of many bombers. rule: m7-space-battle §30.3
     private const int StrikeFrom = 2;              // squadrons of bombers make a plan of their own
 
     private (long X, long Y) _home, _theirs;       // the middle of its ships at the start, and of theirs
@@ -83,7 +84,7 @@ public sealed partial class ComputerAdmiral
             (AdmiralPlan.Press, 45 + stronger / 4 + (Hand ? 12 : 0) + (attacks ? 10 : defends ? -20 : 0) - cover * 2),
             (AdmiralPlan.Flank, _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 35 + (Hand ? -5 : 12) + cover * 2 + (attacks ? 5 : defends ? -15 : 0)),
             (AdmiralPlan.Ambush, takes || cover < Math.Min(2, _p.Big.Count) ? -1000 : 20 + cover * 3 + (defends ? 20 : attacks ? -20 : 0) - stronger / 4 + (Hand ? -8 : 8)),
-            (AdmiralPlan.StandOff, takes ? -1000 : 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? 15 : attacks ? -10 : 0)),
+            (AdmiralPlan.StandOff, attacks ? -1000 : 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? AtHome : 0)),
         };
         int bombers = _p.View.Fighters.Count(f => f.Side == _side && f.Class.Fighter!.Bomber);
         if (bombers >= StrikeFrom && bigFoes > 0 && _p.Big.Count > 0) all.Add((AdmiralPlan.StripAndStrike, 45 + Math.Min(30, bombers * 6)));
@@ -112,7 +113,8 @@ public sealed partial class ComputerAdmiral
                 if (since > AmbushWaitS && !Defends) Change(AdmiralPlan.Press);
                 break;
             case AdmiralPlan.StandOff:
-                Line(_p.Big, _way * StandPercent / 100, 0); Screen(_way * StandPercent / 100);
+                long stand = _way * (Defends ? HomePercent : StandPercent) / 100;
+                Line(_p.Big, stand, 0); Screen(stand);
                 if (since > StandWaitS && !Defends) Change(AdmiralPlan.Press);
                 break;
             default: Press(); break;
@@ -148,7 +150,8 @@ public sealed partial class ComputerAdmiral
         var round = _p.Own.Where(s => _flank.Contains(s.Id) && !Picture.Drifts(s)).ToList();
         if (round.Count == 0 || since > FlankWaitS) { Change(AdmiralPlan.Press); return; }
         var pin = _p.Big.Where(s => !_flank.Contains(s.Id)).ToList();
-        Line(pin, _way * PinPercent / 100, 0); Screen(_way * PinPercent / 100);
+        long hold = _p.View.Scene.Attacker == _side && _p.Tick >= GatherS * 10 ? _way : _way * PinPercent / 100; // who defends does not come to them, so they go on
+        Line(pin, hold, 0); Screen(hold);
         int nth = 0;
         foreach (var s in round.OrderBy(s => s.Class.Small).ThenBy(s => s.Id))
         {
