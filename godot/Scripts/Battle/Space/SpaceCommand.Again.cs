@@ -11,7 +11,7 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceCommand
 {
     /// <summary>This screen only shows a battle that is over; the rules it was fought with.</summary>
-    public Rules.SpaceRecord Replays; public Rules.SpaceData FoughtWith;
+    public Rules.SpaceRecord Filmed; public Rules.SpaceData FoughtWith;
     SpaceCommand _from; // the battle this one shows, while it is out of the tree
 
     /// <summary>For the check: the film it is, or null.</summary>
@@ -31,7 +31,7 @@ public partial class SpaceCommand
     void WatchAgain()
     {
         if (_film is not { } f || GetParent() is not { } home) return; int at = GetIndex();
-        var film = new SpaceCommand { Setup = Setup, Seed = Seed, Start = Start, FoughtAt = FoughtAt, Choice = Choice == null ? null : Choice with { Watch = true }, Side = Side, Watching = true, Chase = f.Chase, Replays = Rules.SpaceRecord.Of(f.Ended.Record.Lines()), FoughtWith = f.Ended.Data, ByHand = ByHand, Opens = false, StopsAtContact = false, _from = this };
+        var film = new SpaceCommand { Setup = Setup, Seed = Seed, Start = Start, FoughtAt = FoughtAt, Choice = Choice == null ? null : Choice with { Watch = true }, Side = Side, Watching = true, Chase = f.Chase, Filmed = Rules.SpaceRecord.Of(f.Ended.Record.Lines()), FoughtWith = f.Ended.Data, ByHand = ByHand, Opens = false, StopsAtContact = false, _from = this };
         film.Leave += () => { film._from = null; home.RemoveChild(film); film.QueueFree(); home.AddChild(this); home.MoveChild(this, at); Return(); }; home.RemoveChild(this); home.AddChild(film); home.MoveChild(film, at);
     }
     /// <summary>Back from the film: what the picture had set on the window is set again.</summary>
@@ -47,12 +47,12 @@ public partial class SpaceCommand
     /// <summary>Once this picture is done: nothing of it is left to be drawn then.</summary>
     void GoBack() { if (!_backAlready) Callable.From(() => Leave?.Invoke()).CallDeferred(); _backAlready = true; }
     /// <summary>Esc while it is made ready. The other thread is waited for, so that nothing of it is left behind.</summary>
-    bool LeftEarly() { if (Replays == null || !_goesBack || _making is { IsCompleted: false }) return false; if (_making is { IsCompletedSuccessfully: true }) _host ??= _making.Result.Host; GoBack(); return true; }
+    bool LeftEarly() { if (Filmed == null || !_goesBack || _making is { IsCompleted: false }) return false; if (_making is { IsCompletedSuccessfully: true }) _host ??= _making.Result.Host; GoBack(); return true; }
 
     /// <summary>In every picture, before anything else moves.</summary>
     void RunFilm()
     {
-        if (Replays == null) return; if (_goesBack) { GoBack(); return; }
+        if (Filmed == null) return; if (_goesBack) { GoBack(); return; }
         int now = _view.Tick; if (!Over) { float speed = _host.Rerun.Fires(now - ShellAgo, now + ShellSoon) || _log.Deaths.Any(d => d.At > _clock - 12) ? 1 : FilmTurns; if (_host.Speed != speed) _host.Speed = speed; }
         if (!_partsSaid && _host.Rerun.All) { _partsSaid = true; if (_host.Rerun.PartsAt is int p) GD.PushWarning($"This battle shows itself differently from tick {p} on: it is not the one that was fought."); }
         if (!_wantsNext) return; if (Over) { _wantsNext = false; _goesBack = true; return; }
@@ -89,7 +89,7 @@ public partial class SpaceCommand
 
     void SayKeys(float dt)
     {
-        if (Replays == null) return; if (_filmPane == null) { _filmPane = new SpacePane(); AddChild(_filmShade = new SpaceShade(_filmPane)); AddChild(_filmPane); _askedAt = _real; }
+        if (Filmed == null) return; if (_filmPane == null) { _filmPane = new SpacePane(); AddChild(_filmShade = new SpaceShade(_filmPane)); AddChild(_filmPane); _askedAt = _real; }
         float points = GetWindow().Size.X / Math.Max(1, Wide.X); bool looks = _wantsNext && _host.Rerun.Hurries; string line = looks ? "Looking for the next big moment." : "Space stops it.  Right arrow: the next big moment.  Esc: back."; _filmPane.Tell((looks || _real - _askedAt < LineStays) && !Over, dt, points, p => { var size = Wide; float mid = MathF.Round(size.X / 2), y = size.Y - 44, half = SpacePane.Wide(line) / 2; p.Words(mid, y, line, Look.Muted, middle: true); p.Box = new Rect2(mid - half, y, half * 2, 20); p.Dark = new Rect2(mid - half, y - 2, half * 2, 24); p.Fades = new Vector4(60, 24, 60, 24); }); _filmShade.Lay(points);
     }
 }

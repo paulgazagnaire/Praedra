@@ -19,14 +19,15 @@ static class SpaceFilmCheck
     static IEnumerable<bool> For(double seconds) => Until(() => false, seconds);
     static void Key(Key key) { foreach (bool down in new[] { true, false }) Input.ParseInputEvent(new InputEventKey { PhysicalKeycode = key, Keycode = key, Pressed = down }); }
     static string State(Rules.SpaceBattle b) => string.Join(" ", b.Ships.Select(s => $"{s.Class.Name}:{s.Fate}:{s.Hull}"));
-    static int Files => System.IO.Directory.Exists(SpaceRecords.Folder) ? System.IO.Directory.GetFiles(SpaceRecords.Folder).Length : 0;
+    /// <summary>What every battle on this machine has written down.</summary>
+    static string[] Files => new[] { SpaceRecords.Folder, SpaceRecords.Campaign }.Where(System.IO.Directory.Exists).SelectMany(f => System.IO.Directory.GetFiles(f)).ToArray();
 
     /// <summary>battle: the screen that is seen; press: a click on this button of its card; shot: keeps a picture, null: none.</summary>
     public static IEnumerable<bool> Once(Func<SpaceCommand> battle, Action<string> press, Action<string, bool> check, Out leaves, Func<string, IEnumerable<bool>> shot = null)
     {
         var first = battle(); if (first?.Ended != true) { check("a card stands there to watch it again from", false); yield break; }
-        var card = first.Card; string says = card.Says, buttons = string.Join(", ", card.Buttons); var fought = first.Host.Ended; var ended = first.Watchable; int files = Files; check($"\"watch\" is on the card: {buttons}", card.At("watch") != null); if (card.At("watch") == null || ended == null) yield break;
-        press("watch"); foreach (bool b in Until(() => battle() is { } now && now != first, 10)) yield return b; var film = battle(); check("the click leads into it", film != null && film != first && film.Replays != null); if (film == null || film == first) yield break;
+        var card = first.Card; string says = card.Says, buttons = string.Join(", ", card.Buttons); var fought = first.Host.Ended; var ended = first.Watchable; var files = Files; check($"\"watch\" is on the card: {buttons}", card.At("watch") != null); if (card.At("watch") == null || ended == null) yield break;
+        press("watch"); foreach (bool b in Until(() => battle() is { } now && now != first, 10)) yield return b; var film = battle(); check("the click leads into it", film != null && film != first && film.Filmed != null); if (film == null || film == first) yield break;
         if (leaves == Out.AtOnce) { foreach (bool b in For(0.3)) yield return b; check("it is still being made ready", !film.Raised); Key(Godot.Key.Escape); }
         else
         {
@@ -44,6 +45,6 @@ static class SpaceFilmCheck
             }
         }
         foreach (bool b in Until(() => battle() == first, 60)) yield return b; foreach (bool b in For(1.5)) yield return b; check("back at the card", battle() == first && first.Ended && first.Card == card && card.At("watch") != null); if (battle() != first) yield break;
-        check("it says the same and offers the same", card.Says == says && string.Join(", ", card.Buttons) == buttons); check("the battle that was fought is the same one", first.Host.Ended == fought); check($"no file was written: {files} of them", Files == files); if (shot != null) foreach (bool b in shot("the card again")) yield return b;
+        check("it says the same and offers the same", card.Says == says && string.Join(", ", card.Buttons) == buttons); check("the battle that was fought is the same one", first.Host.Ended == fought); var more = Files.Except(files).Where(f => f != first.Host.Keeps) /* a battle that came whole out of a record writes itself down when it is left */.ToArray(); check($"the film has written no file{string.Concat(more.Select(f => " but " + f))}", more.Length == 0); if (shot != null) foreach (bool b in shot("the card again")) yield return b;
     }
 }

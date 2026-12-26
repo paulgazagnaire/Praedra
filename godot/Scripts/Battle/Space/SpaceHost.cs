@@ -43,6 +43,8 @@ public sealed class SpaceHost : IDisposable
     const int Often = 100; // ticks from one writing down to the next: no more than ten seconds are lost with a game that ends by itself
     /// <summary>The battle is a chase: the record holds the one before it as well. rule: m7-pursuit §C6</summary>
     public SpaceChase Chase { get; init; }
+    /// <summary>The battle was fought before: this hands it what was told to it then, before every tick, and nobody leads any side now.</summary>
+    public Action<SpaceBattle> Tells { get; init; }
     /// <summary>For the checks, which have no thread: the battle so far into this file.</summary>
     public void Keep(string file) => SpaceRecords.Write(_b, Chase, file);
     void Keep() { if (Keeps != null && _b.Tick > 0) SpaceRecords.Write(_b, Chase, Keeps); }
@@ -118,7 +120,7 @@ public sealed class SpaceHost : IDisposable
         if (took) (_asked, _shown, _ways) = ([], [], []);
         if (step && _b.Result == null)
         {
-            double from = Seconds; foreach (var (o, shown, _) in _waits) _b.Submit(o with { Shown = shown }); _waits.Clear(); _b.Step(); foreach (var o in _foe.Think(_b.View(1 - _side))) _b.Submit(o); if (Mine is { } mine) foreach (var o in mine.Think(_b.View(_side))) _b.Submit(o); LongestStep = Math.Max(LongestStep, (Seconds - from) * 1000); if (_b.Tick % Sweep == 0) GC.Collect(0, GCCollectionMode.Forced, true);
+            double from = Seconds; foreach (var (o, shown, _) in _waits) _b.Submit(o with { Shown = shown }); _waits.Clear(); Tells?.Invoke(_b); _b.Step(); if (Tells == null) foreach (var o in _foe.Think(_b.View(1 - _side))) _b.Submit(o); if (Mine is { } mine) foreach (var o in mine.Think(_b.View(_side))) _b.Submit(o); LongestStep = Math.Max(LongestStep, (Seconds - from) * 1000); if (_b.Tick % Sweep == 0) GC.Collect(0, GCCollectionMode.Forced, true);
             lock (_wake) { _due += 0.1 / _speed; if (_due < Seconds - 0.3) _due = Seconds; } // a computer that cannot keep up fights more slowly; it does not race afterwards
             if (_b.Result != null) (Mistake, GoodMove) = (_b.MistakeOf(_side), _b.GoodMoveOf(_side)); _tocks.Enqueue(new Tock(_b.View(_sees), _b.DrainEvents(_sees), Ran)); if (_b.Tick % Often == 0 || _b.Result != null) Keep();
         }

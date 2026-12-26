@@ -12,7 +12,13 @@ public partial class SpaceDoorCheck
 {
     void PressCard(string name) { if (Battle?.Card?.At(name) is { } at) Press(at); }
     /// <summary>The field is drawn only for the pictures that are kept: a machine without a graphics chip needs a second and more for each.</summary>
-    IEnumerable<bool> Field(string what) { GetViewport().Disable3D = false; for (int i = 0; i < 4; i++) yield return true; foreach (bool b in Shot(what)) yield return b; GetViewport().Disable3D = true; }
+    IEnumerable<bool> Field(string what) { GetViewport().Disable3D = false; for (int i = 0; i < 4; i++) yield return true; foreach (bool b in Shot(what)) yield return b; GetViewport().Disable3D = true; if (Battle?.Film != null) foreach (bool b in Memory("while he watches, " + what)) yield return b; }
+    /// <summary>What the whole program holds: the battle behind the film stays in memory while he watches.</summary>
+    IEnumerable<bool> Memory(string when)
+    {
+        for (int k = 0; k < 3; k++) { GC.Collect(); GC.WaitForPendingFinalizers(); _until = 0.3; yield return true; }
+        GD.Print($"HOLDS {when}: whole program {System.Environment.WorkingSet >> 20} MB, C# {GC.GetTotalMemory(true) >> 20}, pictures {(long)Performance.GetMonitor(Performance.Monitor.RenderTextureMemUsed) >> 20}, points {(long)Performance.GetMonitor(Performance.Monitor.RenderBufferMemUsed) >> 20}, objects {Performance.GetMonitor(Performance.Monitor.ObjectCount)}, nodes {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)}, threads {System.Diagnostics.Process.GetCurrentProcess().Threads.Count}");
+    }
     IEnumerable<bool> Seen(SpaceFilmCheck.Out leaves, bool pictures) { GetViewport().Disable3D = true; foreach (bool b in SpaceFilmCheck.Once(() => Battle, PressCard, Check, leaves, pictures ? Field : null)) yield return b; GetViewport().Disable3D = false; }
 
     IEnumerable<bool> Films(string of)
@@ -23,10 +29,10 @@ public partial class SpaceDoorCheck
         {
             GetViewport().Disable3D = true; double from = Time.GetTicksMsec(); for (int n = 0; Battle?.Ended != true && Time.GetTicksMsec() - from < 600_000; n++) { _until = 1; yield return true; if (n % 20 == 0) GD.Print($"     {(Time.GetTicksMsec() - from) / 1000:0} s: {(Battle?.Raised == true ? $"tick {Battle.View.Tick}, clock {Battle.Clock:0.0}, way in {Battle.Opening}, result {Battle.View.Result != null}, stopped {Battle.Paused}" : Battle?.Stage)}"); } GetViewport().Disable3D = false;
         } SpaceCommand.Before = null; Check("the card is there", Battle?.Ended == true); if (Battle?.Ended != true) yield break;
-        _until = 1.5; yield return true; GD.Print($"     {Battle.CardSays}"); int i = 0; foreach (var leaves in new[] { SpaceFilmCheck.Out.AtTheEnd, SpaceFilmCheck.Out.AtOnce, SpaceFilmCheck.Out.InTheMiddle, SpaceFilmCheck.Out.AtTheEnd })
+        _until = 1.5; yield return true; GD.Print($"     {Battle.CardSays}"); int i = 0; foreach (bool b in Memory("before the first film")) yield return b; foreach (var leaves in new[] { SpaceFilmCheck.Out.AtTheEnd, SpaceFilmCheck.Out.AtOnce, SpaceFilmCheck.Out.InTheMiddle, SpaceFilmCheck.Out.AtTheEnd })
         {
-            foreach (bool b in Seen(leaves, i == 0)) yield return b; if (Battle?.Ended != true) yield break; for (int k = 0; k < 3; k++) { GC.Collect(); GC.WaitForPendingFinalizers(); _until = 0.3; yield return true; }
-            GD.Print($"HOLDS after film {++i} ({leaves}): whole program {System.Environment.WorkingSet >> 20} MB, C# {GC.GetTotalMemory(true) >> 20}, pictures {(long)Performance.GetMonitor(Performance.Monitor.RenderTextureMemUsed) >> 20}, points {(long)Performance.GetMonitor(Performance.Monitor.RenderBufferMemUsed) >> 20}, objects {Performance.GetMonitor(Performance.Monitor.ObjectCount)}, nodes {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)}, threads {System.Diagnostics.Process.GetCurrentProcess().Threads.Count}");
+            foreach (bool b in Seen(leaves, i == 0)) yield return b; if (Battle?.Ended != true) yield break;
+            foreach (bool b in Memory($"after film {++i} ({leaves})")) yield return b;
         }
         foreach (bool b in Card("new")) yield return b; _until = 0.5; yield return true; Check("New battle leads to the page", Battle == null && Page != null);
     }
@@ -40,5 +46,9 @@ public partial class SpaceDoorCheck
         Check($"nothing is settled while he watches: day {map.S.Game.Day}, {map.S.Battles.Count} battle waits", settled == 0 && map.S.Game.Day == day && map.S.Battles.Count == 1 && map.BattleOpen); Check("the file of the battle is as it was", System.IO.File.ReadAllText(file) == wrote); if (Battle != battle) yield break;
         PressCard("leave"); foreach (bool b in Until(() => Battle == null, 60)) yield return b; _until = 1; yield return true; Check($"back on the map it is settled, {settled} time", settled == 1 && Battle == null && map.Visible); foreach (bool b in Until(() => map.S.Game.Day == day + 1, 20)) yield return b; Check($"and the day goes on, from {day} to {map.S.Game.Day}", map.S.Game.Day == day + 1); Check("its file is gone", !System.IO.File.Exists(file));
         Check($"what the day took is what the battle decided that was fought: {due.Units.Items.Count(u => u.Loss != null)} of {due.Units.Items.Count} lost", due.Equals(given)); foreach (bool b in Shot("the map after it")) yield return b;
+        // from the report he can look at it too (78-the-campaign-fights 2): that is a film already, so its card offers no other one
+        if (map.ChaseOpen) foreach (bool b in Click("Battle report")) yield return b; foreach (bool b in Click("Watch")) yield return b; foreach (bool b in Until(() => Battle != null, 20)) yield return b; foreach (bool b in There()) yield return b; if (Battle?.Raised != true) yield break; Check("the report shows the battle", Battle.Replays != null && Battle.Filmed == null);
+        foreach (bool b in Rush()) yield return b; GetViewport().Disable3D = false; if (!Battle.Ended) yield break; _until = 1.5; yield return true; Check($"it ends the same way, and its card has one way on: {string.Join(", ", Battle.Card.Buttons)}", Battle.View.Result?.Tick == battle.View.Result.Tick && Battle.Card.At("watch") == null && Battle.Card.Buttons.SequenceEqual(["Back to the map"])); foreach (bool b in Shot("the card of a battle watched from its report")) yield return b;
+        PressCard("leave"); foreach (bool b in Until(() => Battle == null, 20)) yield return b; Check("and leads back to the map", Battle == null && map.Visible && settled == 1);
     }
 }
