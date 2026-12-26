@@ -118,6 +118,9 @@ public sealed partial class BattleModule
 
     private IEnumerable<string> ShipsAt(string system, Side side) => State.Fleets.Values.Where(f => f.At == system && f.Side == side).SelectMany(f => f.Ships).Select(id => E.Objects[id].Class);
 
+    /// <summary>The numbers the battles in free flight are fought with.</summary>
+    public SpaceData SpaceRules => Places.Data;
+
     /// <summary>
     /// Ships of both sides are there; is it something for a battle day? A harvester alone cannot do anything, and a troop ship cannot do anything to it: then nothing happens.
     /// rule: m7-campaign-battles §The harvester

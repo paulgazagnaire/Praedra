@@ -37,7 +37,7 @@ public partial class SpaceCommand
     /// <summary>What is news only for one of the two sides: that somebody came into sight, that a field keeps you here.</summary>
     static bool OneSided(Rules.SpaceEvent e) => e is Rules.SightChanged or Rules.SideHelpless or Rules.SideTrapped or Rules.ContactChanged;
 
-    (string Title, Color Ink, string Why) Watched(Rules.SpaceResult r) => (r.Winner switch { 0 => "The Hand won", 1 => "The Collective won", _ => "Nobody won" }, r.Winner switch { 0 => Ui.You, 1 => Orange, _ => Look.Text }, r.Reason switch
+    (string Title, Color Ink, string Why) Watched(Rules.SpaceResult r) => (r.Winner switch { 0 => "The Hand won", 1 => "The Collective won", _ => "Nobody won" }, r.Winner < 0 ? Look.Text : r.Winner == Side ? Ui.You : Orange, r.Reason switch
     {
         Rules.SpaceEndReason.Cap => "The time is up.", Rules.SpaceEndReason.Losses => "Nobody could hurt the other any more.", Rules.SpaceEndReason.Helpless => $"{(r.Winner == 0 ? "The Collective" : "The Hand")} had nothing left to fight with.", Rules.SpaceEndReason.Left => r.Winner < 0 ? "Everybody has left the field." : $"{(r.Winner == 0 ? "The Collective" : "The Hand")} left the field.",
         _ => r.Winner < 0 ? "No ship is left." : $"No ship of {(r.Winner == 0 ? "the Collective" : "the Hand")} is left.",
