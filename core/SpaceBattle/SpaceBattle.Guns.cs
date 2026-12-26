@@ -415,7 +415,7 @@ public sealed partial class SpaceBattle
             var (sh, hu, off) = t.Squadron != null ? SpaceDamage.StrikeFighter(w, v.Damage, Data.Params.DamagePercent, by.Class.Maneuver, t.Class, t.Shield)
                 : SpaceDamage.Strike(w, v.Damage, Data.Params.DamagePercent, t.Class, t.Shield);
             if (off) { bounced++; by.Tally.Bounced++; continue; }
-            if (sh > 0) { t.Shield -= sh; shield += sh; if (t.Shield == 0) { by.Tally.ShieldsBroken++; _shieldBy[t.Id] = by.Id; Tell(new ShieldChanged(Tick, t.Id, false), Seers(t)); } }
+            if (sh > 0) { t.Shield -= sh; shield += sh; if (t.Shield == 0 && t.ShieldUp) { t.ShieldUp = false; by.Tally.ShieldsBroken++; _shieldBy[t.Id] = by.Id; Tell(new ShieldChanged(Tick, t.Id, false), Seers(t)); } }
             if (w.Light && t.Class.Armoured)
             {
                 // nothing for the hull; from behind its engines feel it. rule: m7-space-battle §12.10
@@ -532,10 +532,13 @@ public sealed partial class SpaceBattle
 
     /// <summary>The tick in which a shield that is down begins to come back when nothing hits the ship before; -1 while it is up, and when it never will. rule: m7-space-battle §12.7, §17.2</summary>
     private int ShieldBackAt(SpaceShip s) => s.Gone || s.Shield > 0 || SpaceDamage.ShieldCap(s.Class, s.Hull) == 0 || SpaceDamage.Regain(s.Class, s.Hull, s.Hits(SpaceSystem.ShieldGen)) == 0 ? -1
-        : (Math.Max(Tick, s.LastHit + ShieldPause) + SecondTicks - 1) / SecondTicks * SecondTicks;
+        : Cold(s) ? (Tick / SecondTicks + 1) * SecondTicks : (Math.Max(Tick, s.LastHit + ShieldPause) + SecondTicks - 1) / SecondTicks * SecondTicks;
 
-    /// <summary>It came out of the Deep less than a minute ago, and its shields are still warming up. rule: m7-space-battle §12.7</summary>
-    private bool Cold(SpaceShip s) => Data.Params.ColdShieldPercent < 100 && Tick <= Data.Params.ColdShieldTicks && s.Squadron == null && Scene.FromTheDeep(s.Side);
+    /// <summary>It came out of the Deep a moment ago, and its shields are still warming up. rule: m7-space-battle §12.13</summary>
+    private bool Cold(SpaceShip s) => s.Squadron == null && Scene.WarmAt(s.Side, Data.Params) is > 0 and int warm && Tick <= warm;
+
+    /// <summary>A shield that warms up under fire comes and goes with every shell. It counts as up, and its fall is told, from this share of the full one on. rule: m7-space-battle §12.13</summary>
+    private const int ColdUpPercent = 25;
 
     /// <summary>So much a cold shield has gained by itself up to this tick.</summary>
     private long Warms(SpaceShip s, int tick) => s.Class.ShieldMilli * (100 - Data.Params.ColdShieldPercent) / 100 * tick / Data.Params.ColdShieldTicks;
@@ -547,13 +550,20 @@ public sealed partial class SpaceBattle
         int pause = ShieldPause;
         foreach (var s in _units)
         {
-            bool cold = Cold(s);
-            if (s.Gone || !cold && Tick - s.LastHit < pause) continue;
+            if (s.Gone) continue;
+            bool cold = Cold(s), broken = _shieldBy.ContainsKey(s.Id);
             long cap = SpaceDamage.ShieldCap(s.Class, s.Hull), was = s.Shield;
-            if (was >= cap) continue;
-            s.Shield = Math.Min(cap, was + (cold ? Warms(s, Tick) - Warms(s, Tick - SecondTicks) : SpaceDamage.Regain(s.Class, s.Hull, s.Hits(SpaceSystem.ShieldGen))));
-            if (_shieldBy.ContainsKey(s.Id)) NoteMended(s, s.Shield - was, was == 0);
-            if (was == 0 && s.Shield > 0) Tell(new ShieldChanged(Tick, s.Id, true), Seers(s));
+            if (was < cap && (cold || Tick - s.LastHit >= pause))
+            {
+                long gain = SpaceDamage.Regain(s.Class, s.Hull, s.Hits(SpaceSystem.ShieldGen));
+                if (cold && gain > 0) gain = Warms(s, Tick) - Warms(s, Tick - SecondTicks);
+                s.Shield = Math.Min(cap, was + gain);
+            }
+            bool up = !s.ShieldUp && s.Shield > (cold ? s.Class.ShieldMilli * ColdUpPercent / 100 : 0);
+            if (broken && s.Shield > was) NoteMended(s, s.Shield - was, up);
+            if (!up) continue;
+            s.ShieldUp = true;
+            if (broken || !cold) Tell(new ShieldChanged(Tick, s.Id, true), Seers(s));
         }
     }
 
