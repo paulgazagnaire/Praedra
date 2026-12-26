@@ -64,7 +64,7 @@ internal struct Pilot
     private const int LowPushPercent = 10;                              // the least push of a lit engine
     private const int BrakePercent = 93;                                // brakes are laid out for this share of their strength
     private const int FreeLeanCos1000 = 990;                            // within 8 degrees of the way to go the jets correct freely
-    private const int WellAwayCos1000 = -500;                           // more than 120 degrees off the way to go it flies well away from it
+    private const int WellAwayCos1000 = -500;                           // more than 120 degrees off the way to go it flies well away from it. rule: m7-space-battle §7.3
     private const long BendRoomMm = 150_000;                            // it has its bend speed this far before the corner
     private const int HopTicks = 22;                                    // a short hop burns this long at least
     private const int RollToPercent = 125;                              // of the way it keeps in a turn: a faster ship needs no engines for it,
@@ -248,7 +248,8 @@ internal struct Pilot
             sideV = Math.Clamp(sideV, -most, most);
             if (bend && v <= _top * Math.Min(_s.BendPercent, _next > 0 ? BendSteps[_s.Step(_next - 1)] : 100) / 100)
             {
-                // turned right round the jets do not lean, so nothing would slow it down any more: it would glide the wrong way until the nose is round
+                // the jets lean only while the nose is ahead on the side to which the way must turn. A new order in the middle of a turn often needs the other side, and for a way right astern
+                // there is no side: nothing would slow it down any more, it would glide the wrong way until its nose is round. rule: m7-space-battle §7.3
                 bool floor = v <= _top * _p.SlideFloorPercent / 100;
                 if (floor || !_s.BrakesOn || along * 1000 >= v * WellAwayCos1000) backV = 0;
                 if (!near && floor) sideV = 0;
