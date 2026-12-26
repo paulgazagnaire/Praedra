@@ -89,7 +89,7 @@ public partial class SpaceCommand
 
     public override void _GuiInput(InputEvent e)
     {
-        if (FilmRuns) { FilmHears(e); AcceptEvent(); return; } if (!_ready) return; if (e is InputEventMouse m) _mouse = m.Position; if ((Opening || TooLate) && e is InputEventKey early) { if (early is { Pressed: true, Echo: false }) Early(early); AcceptEvent(); return; } if (Opening) { if (e is InputEventMouseButton { Pressed: true } or InputEventPanGesture or InputEventMagnifyGesture) Skip(); AcceptEvent(); return; } bool fingers = e is InputEventPanGesture or InputEventMagnifyGesture; if (fingers && _real - _slid < 0.15f || TooLate && (fingers || e is InputEventMouseButton)) { if (fingers) _slid = _real; AcceptEvent(); return; } // the keys come here first: this control holds the keyboard
+        if (FilmRuns) { FilmHears(e); AcceptEvent(); return; } if (!_ready) return; if (e is InputEventMouse m) _mouse = m.Position; Stirs(e); if ((Opening || TooLate) && e is InputEventKey early) { if (early is { Pressed: true, Echo: false }) Early(early); AcceptEvent(); return; } if (Opening) { if (e is InputEventMouseButton { Pressed: true } or InputEventPanGesture or InputEventMagnifyGesture) Skip(); AcceptEvent(); return; } bool fingers = e is InputEventPanGesture or InputEventMagnifyGesture; if (fingers && _real - _slid < 0.15f || TooLate && (fingers || e is InputEventMouseButton)) { if (fingers) _slid = _real; AcceptEvent(); return; } // the keys come here first: this control holds the keyboard
         switch (e)
         {
             case InputEventMagnifyGesture g when g.Factor > 0.01f: if (Touches(MathF.Abs(MathF.Log(g.Factor)))) _eye.Zoom(1 / g.Factor, Ground(g.Position)); break;
