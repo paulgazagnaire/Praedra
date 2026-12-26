@@ -489,7 +489,7 @@ public sealed partial class SpaceBattle
     private static bool Free(SpaceShip s) => s.Order == null || GoesHome(s);
 
     /// <summary>
-    /// A ship that has fought gives itself the next order. A big one takes the enemy that hurts its side the most, of those its guns reach or soon will; else, and a small ship always, it is the
+    /// A ship that has fought gives itself the next order. In a battle about certain ships one that a person leads takes those first, when they are in sight (<see cref="Cause"/>). A big one takes the enemy that hurts its side the most, of those its guns reach or soon will; else, and a small ship always, it is the
     /// nearest enemy that it can hurt. When there is none, a small ship goes back to the nearest big friend as an escort and
     /// stays with it, but for attacks on enemies near by whose shield is down; every other ship takes the nearest enemy all the same. rule: m7-space-battle §9
     /// </summary>
@@ -503,8 +503,9 @@ public sealed partial class SpaceBattle
         if (friend == null || !s.Returned || s.Behaviour == SpaceBehaviour.Aggressive)
         {
             if (now >= 0 && (CanHurt(s, _ships[now]) || SmallShips.Stays(_ships[now].Class, _ships[now].Shield))) return;
-            var prey = Worst(s) ?? Prey(s) ?? (friend == null && now < 0 && s.Armed ? Nearest(s, _ => true) : null);
-            if (prey != null) { Take(s, AsBefore(s, prey.Id), true, passesBy: !s.Class.Small && Prey(s) is { } near && near != prey); return; }
+            var cause = Cause(s);
+            var prey = cause ?? Worst(s) ?? Prey(s) ?? (friend == null && now < 0 && s.Armed ? Nearest(s, _ => true) : null);
+            if (prey != null) { Take(s, AsBefore(s, prey.Id), true, passesBy: cause == null && !s.Class.Small && Prey(s) is { } near && near != prey, cause: cause != null); return; }
             if (friend == null) return;
             s.Returned = true;
         }
@@ -532,7 +533,7 @@ public sealed partial class SpaceBattle
         ghost = false;
         if (!s.OwnWill || s.Order is not { Kind: SpaceOrderKind.Attack, Target: var at } || at == s.Meant) return null;
         var now = _ships[at];
-        if (Seen(s.Side, now)) return !s.Class.Small && now.Class.Small ? Worst(s, 0, x => !x.Class.Small, now) : null;
+        if (Seen(s.Side, now)) return !s.Class.Small && now.Class.Small && !CameFor(s, now) ? Worst(s, 0, x => !x.Class.Small, now) : null;
         ghost = true;
         return Tick - _marks[s.Side][at].Tick < ThinkTicks ? null : s.Class.Small ? Nearest(s, x => InReach(s, x, SoonTicks)) : Worst(s);
     }
@@ -548,10 +549,10 @@ public sealed partial class SpaceBattle
     /// <summary>The nearest big ship of its side, for an escort whose friend is gone.</summary>
     private SpaceShip? NextFriend(SpaceShip s) => _ships.Where(f => f.Id != s.Id && f.Side == s.Side && !f.Gone && !f.Class.Small).MinBy(f => Apart(s.M, f.M));
 
-    private void Take(SpaceShip s, SpaceOrder order, bool ownWill, SpacePreview? shown = null, bool passesBy = false, int leaves = -1)
+    private void Take(SpaceShip s, SpaceOrder order, bool ownWill, SpacePreview? shown = null, bool passesBy = false, int leaves = -1, bool cause = false)
     {
         if (!ownWill) s.Meant = -1;
-        Tell(new OrderTaken(Tick, order, order.Kind == SpaceOrderKind.Attack && !order.Hunts && !CanHurt(s, _ships[order.Target])) { OwnWill = ownWill, HurtsMost = passesBy, Leaves = leaves }, Own(s));
+        Tell(new OrderTaken(Tick, order, order.Kind == SpaceOrderKind.Attack && !order.Hunts && !CanHurt(s, _ships[order.Target])) { OwnWill = ownWill, HurtsMost = passesBy, Leaves = leaves, Cause = cause }, Own(s));
         if (order.Kind == SpaceOrderKind.Behaviour)
         {
             s.Behaviour = order.Behaviour;
@@ -612,6 +613,12 @@ public sealed partial class SpaceBattle
         Tell(new OrderEnded(Tick, order, why), Own(s));
         Landfall(s);
     }
+
+    /// <summary>It is led by a person, and that one is what his side came to destroy. The computer has its own head for that. rule: m7-space-battle §9 (order 158), §31.7, §31.8</summary>
+    private bool CameFor(SpaceShip s, SpaceShip x) => s.Side == Scene.Person && Scene.Task is { } task && task.Side != s.Side && task.Ships.Contains(x.Id);
+
+    /// <summary>What it came for, when that is in sight and it can hurt it now; of several the nearest. rule: m7-space-battle §9 (order 158)</summary>
+    private SpaceShip? Cause(SpaceShip s) => Nearest(s, x => CameFor(s, x) && CanHurt(s, x));
 
     /// <summary>The nearest seen enemy it can hurt now.</summary>
     private SpaceShip? Prey(SpaceShip s) => Nearest(s, x => CanHurt(s, x));
