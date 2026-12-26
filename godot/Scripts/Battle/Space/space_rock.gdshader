@@ -71,6 +71,6 @@ void light() {
 #endif
 		DIFFUSE_LIGHT += stored(mix(c, g, v_sunk));
 	} else {
-		DIFFUSE_LIGHT += stored_on(burnt_out(v_albedo * LIGHT_COLOR * (0.6 * lamp_falls(ATTENUATION) * clamp(dot(NORMAL, LIGHT), 0.0, 1.0) / PI)), vec3(0.022));
+		DIFFUSE_LIGHT += stored_on(burnt_out(v_albedo * lamp_on_stone(LIGHT_COLOR) * (0.6 * lamp_falls(ATTENUATION) * clamp(dot(NORMAL, LIGHT), 0.0, 1.0) / PI)), vec3(0.022));
 	}
 }

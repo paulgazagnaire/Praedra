@@ -59,7 +59,12 @@ vec3 fire_at(vec3 p, vec3 n) { // a burning ship lights the stone that faces it
 #ifdef NO_FIRE_LIGHT
 	return vec3(0.0);
 #else
-	vec3 light = fire_on_wall(field_light(p.xz + n.xz * 5.0).rgb) * (fire_strength * (0.25 + 0.75 * clamp(0.75 - 0.5 * n.y, 0.0, 1.0)) * smoothstep(16.0, 2.0, p.y));
+	vec3 light = field_light(p.xz + n.xz * 5.0).rgb; float full = 0.25 + 0.75 * clamp(0.75 - 0.5 * n.y, 0.0, 1.0);
+	if (light.r > 0.004) { // the fire is where the light grows: what looks away from it stays dark, else the whole rock glows like a lamp
+		float here = field_light(p.xz).r; vec2 way = vec2(field_light(p.xz + vec2(5.0, 0.0)).r, field_light(p.xz + vec2(0.0, 5.0)).r) - here; float steep = length(way);
+		full = mix(full, 1.25 * clamp(dot(n, normalize(vec3(way.x, 0.35 * steep + 1e-5, way.y))) * 0.8 + 0.2, 0.0, 1.0), smoothstep(0.03, 0.15, steep / max(here, light.r)));
+	}
+	light = fire_on_wall(light) * (fire_strength * full * smoothstep(16.0, 2.0, p.y));
 	for (int i = 0; i < flame_n; i++) { // order 144: soft cold blue on the side that looks at the flame
 		vec3 to = flames[i].xyz - p; float on = clamp(1.0 - length(to) / flames[i].w, 0.0, 1.0); if (on > 0.0) light += vec3(0.08, 0.40, 1.0) * burns[i] * on * on * clamp(dot(n, normalize(to + vec3(0.0, flames[i].w * 0.3, 0.0))) * 0.8 + 0.2, 0.0, 1.0); // as from a little above: else the glow lies where nobody looks
 	}
@@ -221,6 +226,6 @@ void light() {
 #endif
 		DIFFUSE_LIGHT += stored(mix(c, g, v_rest.y));
 	} else {
-		DIFFUSE_LIGHT += stored_on(burnt_out(v_albedo * LIGHT_COLOR * (1.5 * lamp_falls(ATTENUATION) * clamp(dot(NORMAL, LIGHT) * 0.85 + 0.15, 0.0, 1.0) / PI)), vec3(0.022));
+		DIFFUSE_LIGHT += stored_on(burnt_out(v_albedo * lamp_on_stone(LIGHT_COLOR) * (1.5 * lamp_falls(ATTENUATION) * clamp(dot(NORMAL, LIGHT) * 0.85 + 0.15, 0.0, 1.0) / PI)), vec3(0.022));
 	}
 }

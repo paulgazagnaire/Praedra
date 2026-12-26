@@ -12,6 +12,7 @@ public class OldWreckTests
 {
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
     private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design));
+    private static readonly SpaceData FromTheFile = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { StartLeastM = 100_000 }); // both sides start where the file of the place has them
     private static readonly SpaceFleet Hand = SpaceFleet.Of("Mandate", "Mandate", "Writ"), Collective = SpaceFleet.Of("Ark", "Rake", "Rake", "Wasp");
 
     private static SpaceGround Place(string id) => SpaceGround.Load(Design, id);
@@ -19,7 +20,7 @@ public class OldWreckTests
     /// <summary>An empty place, 15 km across, with these rocks (metres).</summary>
     private static SpaceGround Empty(params (long X, long Y, long R)[] rocks) => new("empty", 7_500 * M, rocks.Select((r, i) => new SpaceShape(i, "large", ImmutableArray.Create(new Circle(r.X * M, r.Y * M, r.R * M)))).ToImmutableArray(),
         ImmutableArray<SpaceShape>.Empty, ImmutableArray.Create(new SideStart(0, -5_000 * M, 0), new SideStart(0, 5_000 * M, 180 * Deg)));
-    private static SpaceScene Battle(SpaceGround g, SpaceFleet? first = null, SpaceFleet? second = null) => SpaceScene.Of(g, first ?? Hand, second ?? Collective, -1, 0, Real);
+    private static SpaceScene Battle(SpaceGround g, SpaceFleet? first = null, SpaceFleet? second = null, SpaceData? data = null) => SpaceScene.Of(g, first ?? Hand, second ?? Collective, -1, 0, data ?? Real);
     private static SpaceShape[] Lying(SpaceScene s) => s.Rocks.Where(r => r.Size == "wreck").ToArray();
     private static (long X, long Y) Middle(SpaceShape s) => ((long)s.Circles.Average(c => c.X), (long)s.Circles.Average(c => c.Y));
     private static SB Fought(SpaceScene scene, ulong seed, int most = int.MaxValue, List<SpaceEvent>? all = null)
@@ -88,10 +89,12 @@ public class OldWreckTests
     [Fact]
     public void ShellsStopAtIt()
     {
-        var all = new List<SpaceEvent>(); var b = Fought(Battle(Empty() with { Wrecks = List("Ark:0:0:90:100", "Barricade:200:100:20:300", "Barricade:-200:-100:20:300", "Rake:60:-200:0:47", "Rake:-60:200:0:47") }), 2, all: all);
-        var wrecks = Lying(b.Scene).Select(r => r.Id).ToArray(); Assert.Equal(5, wrecks.Length);
-        Assert.Contains(all.OfType<TurnLanded>(), e => e.End == ShellEnd.Rock && wrecks.Contains(e.Rock));
-        Assert.All(all.OfType<TurnLanded>().Where(e => e.Rock >= 0), e => Assert.Contains(b.Scene.Rocks.Single(r => r.Id == e.Rock).Circles, c => Math.Abs(SpaceMath.Length(c.X - e.AtX, c.Y - e.AtY) - c.R) < 5 * M));
+        // whether a target goes behind one in these seconds is chance: six fights
+        var fights = Enumerable.Range(1, 6).AsParallel().Select(k => { var all = new List<SpaceEvent>(); return (All: all, B: Fought(Battle(Empty() with { Wrecks = List("Ark:0:0:90:100", "Barricade:200:100:20:300", "Barricade:-200:-100:20:300", "Rake:60:-200:0:47", "Rake:-60:200:0:47") }, data: FromTheFile), (ulong)k, all: all)); }).ToList();
+        var wrecks = Lying(fights[0].B.Scene).Select(r => r.Id).ToArray(); Assert.Equal(5, wrecks.Length);
+        Assert.Contains(fights.SelectMany(f => f.All).OfType<TurnLanded>(), e => e.End == ShellEnd.Rock && wrecks.Contains(e.Rock));
+        foreach (var (all, b) in fights)
+            Assert.All(all.OfType<TurnLanded>().Where(e => e.Rock >= 0), e => Assert.Contains(b.Scene.Rocks.Single(r => r.Id == e.Rock).Circles, c => Math.Abs(SpaceMath.Length(c.X - e.AtX, c.Y - e.AtY) - c.R) < 5 * M));
     }
 
     // m7-space-battle T413: its circles are one piece for each part, without a hole, as wide as the hull, and no longer than the wreck; a ship of two hulls lies there as two long ones
@@ -213,6 +216,7 @@ public class OldWreckTests
         var watched = record.Begin(Design, Real); var tell = record.Teller();
         Assert.Equal(b.Scene.Ground.Wrecks.AsEnumerable(), watched.Scene.Ground!.Wrecks);
         while (watched.Tick < b.Tick && watched.Result == null) { tell(watched); watched.Step(); }
+        tell(watched); // an order given after the last step waits in the one as in the other
         Assert.Equal((b.Tick, b.StateHash()), (watched.Tick, watched.StateHash()));
         Assert.DoesNotContain(Fought(Battle(Place("rings")), 9, 10).Record.Lines(), l => l.StartsWith("wrecks", StringComparison.Ordinal));
     }

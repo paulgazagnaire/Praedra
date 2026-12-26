@@ -12,7 +12,7 @@ public sealed class SpaceShip
     /// <summary>Its own way out of a battle log; null: it lies at Home and sways.</summary>
     public SpaceFlight Flight; public ShaderMaterial Hull, Lit;
     /// <summary>In a battle: its place in the log; how much of its lines and its name is shown; how much of what the log says its engines still give, for the eye.</summary>
-    public int Index = -1; public bool InSight = true; public float Shown = 1, Power = 1, Least; /* it is shown at least so much: for an enemy that came into sight just before the battle stopped */
+    public int Index = -1; public bool InSight = true; public float Shown = 1, Thin = 1 /* it hangs on the pointer where it may not stand */, Power = 1, Least; /* it is shown at least so much: for an enemy that came into sight just before the battle stopped */
     /// <summary>At the beginning of a battle: it is shown standing here, not where its flight has it; so many seconds since its ring began to open; how much of it is left when it goes again.</summary>
     public Transform3D? Stands; public float Comes, Goes = 1; /// <summary>It has left the battle and is on its way through the ring of light.</summary>
     public bool Leaves;
@@ -303,6 +303,7 @@ public partial class SpaceScene : Node3D
     void Suit(ShaderMaterial m, bool hand)
     {
         float sky = 1.25f * (hand ? 2.1f : 0.62f); var sun = _place.Sun; Shaded(m); m.Put("sun_dir", sun.Way); m.Put("sun_colour", sun.Colour * sun.Strength); m.Put("sky_light", sun.Above * sky); m.Put("gas_light", sun.Below * sky); m.Put("gas_y", GasY / SpaceLook.Unit);
+        var air = (sun.Above + sun.Below) / 2; m.Put("fog_colour", air * (0.040f / (0.3f * air.X + 0.6f * air.Y + 0.1f * air.Z))); // far away a hull pales into the light of ITS place, everywhere as bright as in the first one: until now that was the green of The Shallows everywhere
     }
 
     /// <summary>For the checks: hulls in one flat colour each (red, green, violet, yellow in the order the ships came in), full where the plate faces the sun, a quarter where it is only grazed, a twelfth where it

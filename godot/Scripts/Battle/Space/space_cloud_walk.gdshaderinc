@@ -66,7 +66,7 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 		float fine = mix(f2.r, f2.g, threads * 0.45);
 		if (threads > 0.0) fine = mix(fine, textureLod(fine_map, o * vec3(0.031, 0.037, 0.029) + fine * 0.05, 0.0).g * 1.15, 0.55); // long wisps, bent by the small ones
 		float raw = fine, tiny = 0.0, by_us = smoothstep(120.0, 45.0, t); fine = mix(0.42, fine, grain);
-		if (by_us > 0.0) tiny = by_us * (textureLod(fine_map, o * vec3(0.19, 0.22, 0.20) + f2.g * 0.12, 0.0).r - 0.42); // small heads on the big ones, for whoever looks from near: without them a cloud beside the camera is dough
+		if (by_us > 0.0 && through > 0.25) tiny = by_us * (textureLod(fine_map, o * vec3(0.19, 0.22, 0.20) + f2.g * 0.12, 0.0).r - 0.42); // small heads on the big ones, for whoever looks from near: without them a cloud beside the camera is dough
 		float foot = loose > 0.0 ? 1.0 - smoothstep(-down, down * (loose - 1.0) + 0.01, p.y + (fine - 0.42) * 3.0) : 0.0; // threads that hang out of it, thinner the deeper they are
 		float now = q + (fine - 0.42) * (mix(0.30, 0.62, threads) + 0.9 * foot) - 0.35 * foot + 0.26 * tiny; float cut = 0.0, rim = 0.0, bared = 0.0;
 		vec2 on = p.xz - d.xz * lean * max(p.y, 0.0);
