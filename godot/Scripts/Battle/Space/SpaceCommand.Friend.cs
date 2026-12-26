@@ -9,7 +9,7 @@ namespace PraedraViewer.Battle.Space;
 // A turret does not fire while a friend stands before its aim (order 162, sheet m7-space-battle §11.9). A gun that waits looks like a gun that sleeps, so the screen says why.
 public sealed partial class SpaceCommand
 {
-    readonly Dictionary<int, (float Since, float Last, int Friend)> _hindered = new(); const float HinderedFor = 2, HinderedAfter = 0.4f; // seconds: a friend who only flies past is no news (the Admiral, 26 December 17:28), and a line does not blink with the ticks
+    readonly Dictionary<int, (float Since, float Last, int Friend)> _hindered = new(); const float HinderedAfter = 0.4f; // seconds: a line does not blink with the ticks. That a friend who only flies past is no news the rules have seen to: half of the turrets, for two seconds (§11.9)
 
     /// <summary>For each chosen ship with guns that wait for a friend: a broken line from a gun to the friend, a short bar where the friend stops it, and the words beside it.</summary>
     void FriendLines()
@@ -20,7 +20,7 @@ public sealed partial class SpaceCommand
         foreach (var (i, h) in _hindered.OrderBy(q => q.Key).ToArray())
         {
             if (h.Last > _clock || _clock - h.Last > HinderedAfter || !_chosen.Contains(i) || _view.Ship(i) is not { } s || h.Friend >= _s.Ships.Count || !Here(_s.Ships[h.Friend])) { _hindered.Remove(i); continue; }
-            float lit = Math.Clamp((_clock - h.Since - HinderedFor) / 0.25f, 0, 1) * (1 - Math.Clamp((_clock - h.Last) / HinderedAfter, 0, 1)); if (lit <= 0) continue;
+            float lit = Math.Clamp((_clock - h.Since) / 0.25f, 0, 1) * (1 - Math.Clamp((_clock - h.Last) / HinderedAfter, 0, 1)); if (lit <= 0) continue;
             // the gun that waits with its aim where it is, if there is one: then the line is its line of fire. Otherwise its guns look for others whom no friend hides, and the line only goes to the friend
             var c = s.Class; var me = _s.Ships[i].Flight.Pose(_clock); var friend = _s.Ships[h.Friend].Flight.Pose(_clock); Vector3 from = Lifted(i), to = friend.Origin; int gun = Enumerable.Range(0, Math.Min(s.Guns.Length, c.Batteries.Length)).FirstOrDefault(b => s.Guns[b].Target >= 0 && c.Batteries[b].Mounts.Any(m => s.Waiting.Contains(c.Turrets[m].Id)), -1);
             if (gun >= 0 && s.Guns[gun].Target is var target && (_log.IsCraft(target) || _view.Ship(target) != null)) { var t = c.Turrets[c.Batteries[gun].Mounts.First(m => s.Waiting.Contains(c.Turrets[m].Id))]; from += me.Basis * new Vector3(t.AcrossMm / 1000f, 0, -t.AlongMm / 1000f); to = _log.IsCraft(target) ? LastAt(target) : _s.Ships[target].Flight.Place(_clock); }

@@ -10,7 +10,7 @@ namespace PraedraViewer.Battle.Space;
 public sealed partial class SpaceWar
 {
     /// <summary>The line of one shell: at From in the moment Leaves, Speed metres a second. Ends: when it is gone if no hull stops it; Rock: because a rock does. Over: the units that lay over or under the gun, which it does not strike.</summary>
-    internal readonly record struct Line(Vector3 From, Vector3 Speed, float Leaves, float Ends, bool Rock, int[] Over) { public Vector3 At(float t) => From + Speed * (t - Leaves); }
+    internal readonly record struct Line(Vector3 From, Vector3 Speed, float Leaves, float Ends, bool Rock, int[] Over, int Of) { public Vector3 At(float t) => From + Speed * (t - Leaves); }
 
     const float FadesFor = 0.6f, Ahead = 0.36f, Looks = 0.02f; // a shell that has met nobody fades in so many seconds; so far the picture may run ahead of the battle (SpaceCommand.Slack); the steps in which it is looked whether a hull stands there
     /// <summary>For the check, metres: how far a shell was drawn beyond the place where it struck, how far the spot on the hull that burns lies from the end of its line, and how far its line passes the place where the rules let it strike.</summary>
@@ -32,7 +32,7 @@ public sealed partial class SpaceWar
         float there = pulse ? s.Fired : Math.Clamp(s.To.DistanceTo(start) / Math.Max(1, speed.Length()), 0.1f, Math.Max(0.1f, gone - since)) + since; var to = pulse ? start + way * start.DistanceTo(s.To) : start + speed * (there - since); to.Y = High(s, there, to, way);
         // the rules know all rocks beforehand: whether one ends the way of this shell stands fast when it leaves
         var last = start + speed * (gone - since); bool rock = !pulse && _rocks.Any(r => new Vector2(last.X, last.Z).DistanceTo(r.At) < r.R + 0.3f * speed.Length() * _tick);
-        return new Line(from, pulse ? (to - from) / 0.01f : (to - from) / (there - since), s.Fired, Math.Max(gone, s.Fired), rock, over);
+        return new Line(from, pulse ? (to - from) / 0.01f : (to - from) / (there - since), s.Fired, Math.Max(gone, s.Fired), rock, over, s.From);
     }
 
     /// <summary>How high the hull is at the place that is aimed at.</summary>
@@ -86,7 +86,7 @@ public sealed partial class SpaceWar
     /// <summary>Whether a hull stands where this shell is at that moment.</summary>
     bool Stands(Line line, float t)
     {
-        var p = line.At(t); for (int i = 0; i < _f.Length; i++) { float reach = (_ships[i].Length + _ships[i].Width) / 2; if (line.Over.Contains(i) || !(Dies[i] is { } die && t >= die.At ? t < die.Bursts : _f[i].There(t) && t < _f[i].Dead) /* a hulk that burns in one piece stops shells too. rule: m7-space-battle §12.15 */) continue; var q = _f[i].Place(t); if (Math.Abs(q.X - p.X) < reach && Math.Abs(q.Z - p.Z) < reach && Inside(i, t, p, 0)) return true; } return false;
+        var p = line.At(t); for (int i = 0; i < _f.Length; i++) { float reach = (_ships[i].Length + _ships[i].Width) / 2; if (line.Over.Contains(i) || Craft(i) && line.Of >= 0 && _ships[i].Hand == _ships[line.Of].Hand /* own squadrons fly over and under it */ || !(Dies[i] is { } die && t >= die.At ? t < die.Bursts : _f[i].There(t) && t < _f[i].Dead) /* a hulk that burns in one piece stops shells too. rule: m7-space-battle §12.15 */) continue; var q = _f[i].Place(t); if (Math.Abs(q.X - p.X) < reach && Math.Abs(q.Z - p.Z) < reach && Inside(i, t, p, 0)) return true; } return false;
     }
 
     /// <summary>A shell that a rock takes ends on the stone that is drawn, where its line meets it, and leaves its mark there.</summary>
