@@ -82,7 +82,7 @@ public sealed partial class SpaceWar
             {
                 // the picture runs a little ahead of the battle: a hull that stands in its way there stops it until the battle has said what it does
                 float stops = line.Ends, from = Math.Max(now, s.Fired + 0.01f), looks = Math.Min(line.Ends, now + Ahead); bool held = line.Rock;
-                if (s.End == SpaceLog.End.Flying && now >= 0 && from < looks && First(line, from, looks) is (>= 0 and var hull, var meets))
+                if (s.End == SpaceLog.End.Flying && now >= 0 && First(line, from, looks) is (>= 0 and var hull, var meets))
                 {
                     // at the plate where it will burn, not at the edge of the box: a plate may stand up to 60 m before that, and far behind it a shell would wait in the empty air. What is drawn already stands
                     stops = Craft(hull) ? meets : Plate(line, hull, meets, way).Lands; held = true; if (old != null) stops = Math.Max(stops, Math.Min(Seen, old.Rounds[0].Ends));
