@@ -20,7 +20,7 @@ public partial class SpaceBurst : MultiMeshInstance3D
 
     /// <summary>Everything drawn from now on is only so much there (1: all of it).</summary>
     public float Fade = 1;
-    /// <summary>How deep in a cloud a spot lies, 0 to 1 (<see cref="SpaceClouds.Deep"/>). Clouds are drawn before the smoke: without this, the smoke of a ship inside one lies on its top as a black blot.</summary>
+    /// <summary>How much cloud lies before a spot, 0 to 1 (<see cref="SpaceClouds.Deep"/>). Clouds are drawn before the smoke: without this, the smoke of a ship inside or behind one lies on its top as a black blot.</summary>
     public Func<Vector3, float> Deep; public const float Swallowed = 0.94f; // nearly all of it: ten balls lie over one another, and a fifth of each was still a black heap
     public void Begin() { _n = 0; Fade = 1; }
     /// <summary>How finely each one is looked through: a large, fresh one in 15 steps, a small one or one that is only smoke in fewer; and when fire fills the picture, all in fewer (the budget: steps times points of the picture, at 1080 lines).
