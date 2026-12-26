@@ -50,10 +50,11 @@ public partial class SpaceCommand
         if (Best(all, blocks, _width, room, _shoots) is { } look)
         {
             if (_found is not { } f) _found = (look, _width, _width); else if (Price(look, _width, f.First) < Price(f.Look, f.Across, f.First)) _found = (look, _width, f.First);
-            bool covers = Covers(_found.Value.Look, _found.Value.Across) > 0; if ((covers || Aside(_found.Value.Look, _found.Value.Across) > Middling) && Math.Min(covers ? _screen.CameraWidestBig : _reaches, _found.Value.First * Widened) is var most && _width < most) { _width = Math.Min(most, _width * Step); return; } // all of them are in it, but in a corner, or somebody else fires from under a panel: is a somewhat wider picture better?
+            if ((Hides() || Aside(_found.Value.Look, _found.Value.Across) > Middling) && Most() is var most && _width < most) { _width = Math.Min(most, _width * Step); return; } // all of them are in it, but in a corner, or somebody else fires from under a panel: is a somewhat wider picture better?
             Closes();
         }
-        else if (_width >= _reaches || _found is { } had && _width * Step > had.First * Widened) Closes(); else _width = Math.Min(_reaches, _width * Step);
+        else if (_width >= (_found == null ? _reaches : Most()) || _found != null && !Hides() && _width * Step > Most()) Closes(); else _width = Math.Min(_found == null ? _reaches : Most(), _width * Step);
+        bool Hides() => Covers(_found.Value.Look, _found.Value.Across) > 0; float Most() => Hides() ? _screen.CameraWidestBig : Math.Min(_reaches, _found.Value.First * Widened); // as wide as it takes when somebody who fires is under a panel: what that costs is weighed against it
         void Closes()
         {
             if (_found is { } now) { int under = Covers(now.Look, now.Across); if (_least is not { } had || under < had.Under) _least = (now.Look, now.Across, under); if (under > 0 && Smaller()) { _found = null; _width = Math.Clamp(now.First, _screen.CameraNearest, _reaches); return; } }

@@ -166,12 +166,16 @@ public partial class SpaceLines : Node3D
     /// <summary>Whether a name could lie there with this much room (metres) to every hull and every name laid out before it. crowded: how much of it would lie inside another ship's ring.</summary>
     const float Deck = 0.6f; // a name over the deck of a friend its ship is just passing over: only when there is no place beside the hulls, but better than none
     static bool Above(Title w, Body b) => w.Ship.Position.Y > b.Ship.Position.Y + 40;
-    /// <summary>From a point of the field to a hull as the names see it, in metres.</summary>
-    static float Beside(Body b, Vector2 p) { var e = p - b.At; float x = Math.Max(0, Math.Abs(e.Dot(b.Way)) - b.Long), y = Math.Max(0, Math.Abs(e.Cross(b.Way)) - b.Wide); return MathF.Sqrt(x * x + y * y); }
+    /// <summary>From a point of the field to a hull as it looks in the picture: what lies along the view is foreshortened there. In metres across the picture; nothing: over it.</summary>
+    static float Beside(Body b, Vector2 p, float yaw)
+    {
+        var right = new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw)); var near = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw)) * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)); Vector2 Seen(Vector2 v) => new(v.Dot(right), v.Dot(near)); var e = p - b.At; if (Math.Abs(e.Dot(b.Way)) < b.Long && Math.Abs(e.Cross(b.Way)) < b.Wide) return 0;
+        var at = Seen(e); var l = Seen(b.Way * b.Long); var w = Seen(b.Way.Orthogonal() * b.Wide); float least = 1e9f; Span<Vector2> c = [l + w, l - w, -l - w, -l + w]; for (int i = 0; i < 4; i++) { var a = c[i]; var side = c[(i + 1) % 4] - a; least = Math.Min(least, (a + side * Math.Clamp((at - a).Dot(side) / Math.Max(1e-3f, side.LengthSquared()), 0, 1)).DistanceTo(at)); } return least;
+    }
     bool Free(Title w, float at, float yaw, float room, out float crowded)
     {
         crowded = 0; float high = w.High * w.Grow, r = w.R + (w.Grow - 1) * w.High * 0.5f, half = high * 0.36f, wide = w.Wide * w.Grow * 0.5f; var o = Flat(w.Ship);
-        Body? own = null; foreach (var b in _bodies) if (b.Ship == w.Ship) own = b; float gap = own is { } me ? r - me.Ring : 0, mine = own is { } hull && hull.Ring > 0 ? Beside(hull, o + new Vector2(Mathf.Sin(yaw + at), Mathf.Cos(yaw + at)) * r) : -1;
+        Body? own = null; foreach (var b in _bodies) if (b.Ship == w.Ship) own = b; float gap = own is { } me ? r - me.Ring : 0, mine = own is { } hull && hull.Ring > 0 ? Beside(hull, o + new Vector2(Mathf.Sin(yaw + at), Mathf.Cos(yaw + at)) * r, yaw) : -1;
         for (int i = 0; i < 7; i++)
         {
             float a = yaw + at + (i / 3f - 1) * (wide - half) / r; var p = w.Spots[i] = o + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * r;
@@ -179,7 +183,7 @@ public partial class SpaceLines : Node3D
             {
                 var e = p - b.At; float x = Math.Max(0, Math.Abs(e.Dot(b.Way)) - b.Long), y = Math.Max(0, Math.Abs(e.Cross(b.Way)) - b.Wide), far = half + room; if (x * x + y * y < far * far) { if (!Above(w, b)) return false; crowded += Deck; }
                 if (b.Ship == w.Ship) continue; float off = e.Length() - b.Ring; if (off < 0) crowded += Crowds; else if (off < gap * 2 && mine >= 0) crowded += Crowds * 0.6f; // just outside another ship's ring it reads as the name of that one
-                if (i == 3 && mine >= 0 && MathF.Sqrt(x * x + y * y) < mine * (room > 0 ? 1.15f : 1) && Beside(b, own.Value.At) > own.Value.Wide) return false; // two hulls over one another have no side of their own. Never nearer to another ship than to its own, rather no name at all (the Admiral, 26 December, 14:08)
+                if (i == 3 && mine >= 0 && off < mine * 2 && Beside(b, p, yaw) < mine * (room > 0 ? 1.15f : 1) && Beside(b, own.Value.At, yaw) > own.Value.Wide) return false; // two hulls over one another have no side of their own. Never nearer to another ship than to its own, rather no name at all (the Admiral, 26 December, 14:08)
             }
             foreach (var n in _laid) { if (n == w) continue; float far = half + n.High * n.Grow * 0.36f + room; foreach (var q in n.Spots) if ((p - q).LengthSquared() < far * far) return false; }
         }

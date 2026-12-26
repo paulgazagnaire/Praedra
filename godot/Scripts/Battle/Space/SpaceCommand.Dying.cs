@@ -62,8 +62,12 @@ public partial class SpaceCommand
     void ShowDying()
     {
         var from = (_eye.Look, _eye.Across); float most = Math.Min(Math.Max(_screen.CameraWidest, from.Across), _eye.Whole.Across); var on = _dying.SelectMany(i => Tormentors(i)).Distinct().ToArray(); int one = _dying[0], worst = Worst(one); _panels = true;
-        (Vector3 Look, float Across)? Shown(params int[] ships) => Meeting(ships, from, most, [.. _view.Ships.Where(s => Fires(s.Id) && !ships.Contains(s.Id)).Select(s => s.Id)]); // whoever else fires may stand outside, not under a panel
-        var to = Shown([.. _dying.Union(on)]) ?? (worst >= 0 ? Shown(one, worst) : null) ?? Shown(one) ?? (_s.Ships[one].Flight.Place(_clock) with { Y = 0 }, Math.Min(from.Across, _screen.CameraWidest));
+        (Vector3 Look, float Across, int Under)? Shown(params int[] ships) // whoever else fires may stand outside, not under a panel: rather a wider picture
+        {
+            int[] others = [.. _view.Ships.Where(s => Fires(s.Id) && !ships.Contains(s.Id)).Select(s => s.Id)]; if (Meeting(ships, from, most, others) is not { } a) return null; int under = Hidden(a); if (under > 0 && Meeting(ships, (from.Look, a.Across), Math.Min(Math.Max(_screen.CameraWidestBig, from.Across), _eye.Whole.Across), others) is { } b && Hidden(b) is var less && less < under) return (b.Look, b.Across, less); return (a.Look, a.Across, under);
+            int Hidden((Vector3 Look, float Across) p) => Covered(Circles(others), Blocks(), From(p.Across, _eye.Turn), p.Look, p.Across);
+        }
+        var all = Shown([.. _dying.Union(on)]); if (worst >= 0 && all is null or { Under: > 0 } && Shown(one, worst) is { } two && (all == null || two.Under < all.Value.Under)) all = two; all ??= Shown(one); (Vector3 Look, float Across) to = all is { } found ? (found.Look, found.Across) : (_s.Ships[one].Flight.Place(_clock) with { Y = 0 }, Math.Min(from.Across, _screen.CameraWidest));
         _panels = false; _restsAt = _mouse; _goal = null; _width = 0; if (to.Look != _eye.Look || to.Across != _eye.Across) _eye.Go(look: to.Look, across: to.Across);
     }
 
