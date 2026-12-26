@@ -38,9 +38,9 @@ public sealed class SpaceForm
 
     /// <summary>
     /// Triangles for a rule. half: the box it lies in; cell: how fine; wide: over what length a corner looks about to see how open it lies; thin: how thick a thing may be for light to pass it. own: the bed
-    /// of stone a corner lies in and how much it glows. Blocks of 8 x 8 x 8 places far from the surface are left out, so the cost goes with the surface, not with the box.
+    /// of stone a corner lies in and how much it glows. seen: false for what no player ever looks at, it is left away. Blocks of 8 x 8 x 8 places far from the surface are left out, so the cost goes with the surface, not with the box.
     /// </summary>
-    public static SpaceForm Make(Rule f, Vector3 half, float cell, float wide = 0.25f, float thin = 0.15f, Func<Vector3, Vector3, (float Bed, float Glow)> own = null)
+    public static SpaceForm Make(Rule f, Vector3 half, float cell, float wide = 0.25f, float thin = 0.15f, Func<Vector3, Vector3, (float Bed, float Glow)> own = null, Func<Vector3, bool> seen = null)
     {
         const int B = 8; int bx = (int)MathF.Ceiling(half.X * 2 / cell / B) + 1, by = (int)MathF.Ceiling(half.Y * 2 / cell / B) + 1, bz = (int)MathF.Ceiling(half.Z * 2 / cell / B) + 1, nx = bx * B, ny = by * B, nz = bz * B;
         var low = -new Vector3(nx - 1, ny - 1, nz - 1) * cell / 2; var g = new float[nx * ny * nz]; var near = new bool[bx * by * bz]; float reach = B * cell * 0.87f * 1.5f;
@@ -86,7 +86,8 @@ public sealed class SpaceForm
                 }
             }
         });
-        var ix = sides.SelectMany(l => l).ToArray(); var nor = new Vector3[v.Length]; var col = new Color[v.Length]; var hot = own == null ? null : new Vector2[v.Length]; float e = cell * 0.6f;
+        var ix = sides.SelectMany(l => l).ToArray(); if (seen != null) { var kept = v.Select(seen).ToArray(); ix = Enumerable.Range(0, ix.Length / 3).Where(i => kept[ix[i * 3]] || kept[ix[i * 3 + 1]] || kept[ix[i * 3 + 2]]).SelectMany(i => new[] { ix[i * 3], ix[i * 3 + 1], ix[i * 3 + 2] }).ToArray(); }
+        var nor = new Vector3[v.Length]; var col = new Color[v.Length]; var hot = own == null ? null : new Vector2[v.Length]; float e = cell * 0.6f;
         Parallel.For(0, (v.Length + 255) / 256, part =>
         {
             for (int i = part * 256; i < Math.Min(v.Length, part * 256 + 256); i++)
