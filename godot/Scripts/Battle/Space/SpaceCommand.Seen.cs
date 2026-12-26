@@ -32,6 +32,8 @@ public partial class SpaceCommand
     public IReadOnlyDictionary<int, float> Fell => _fell; public string WordsOn(int ship) => MarkWords(ship); public IEnumerable<(int Ship, Rect2 Box)> NewsLines => _newsRows;
     /// <summary>Where a ship is as far as the player knows: one out of sight, where it was seen last.</summary>
     Vector3 Known(int ship) => _view.Ship(ship) == null && _view.Marks.FirstOrDefault(m => m.Id == ship) is { } mark ? Place(mark.Motion) : _s.Ships[ship].Flight.Place(_clock);
+    /// <summary>For the check: where a ship would stand now if the camera were still there.</summary>
+    public Vector2 SeenFrom(Vector3 look, float across, int ship) => From(across, _eye.Turn).See(look, _s.Ships[ship].Flight.Place(_clock) with { Y = 0 });
     /// <summary>Any part of its ring, or of what lies inside it, is in the picture and not under the list or the panel (64-played-a-third-time, point 4).</summary>
     public bool InPicture(int ship)
     {
