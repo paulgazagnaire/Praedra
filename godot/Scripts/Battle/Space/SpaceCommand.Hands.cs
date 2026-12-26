@@ -150,6 +150,7 @@ public partial class SpaceCommand
         return (Grip.Box, -1, -1);
     }
 
+    string OneTap => $"Two fingers: {They} there"; string _toldTap = ""; // for which ships he has heard it
     void Let(InputEventMouseButton b)
     {
         if (_grip is Grip.End or Grip.Look or Grip.Point) { if (_drawn) { Give(Dragged(b.Position)); Did(_grip switch { Grip.End => "end", Grip.Look => "look", _ => "point" }); } return; }
@@ -159,7 +160,7 @@ public partial class SpaceCommand
         if (JustStruck && !_drawn && Aims(b.Position) is >= 0 and int late && !Mine(late)) { StrikeAt(late); return; }
         if ((_backing || _turns) && !_drawn) { Give(OrdersAt(b.Position, false, null)); return; }
         if (_drawn) { var box = new Rect2(_pressed, b.Position - _pressed).Abs(); Choose(_s.Ships.Where(s => Here(s) && box.HasPoint(Screen(s.Node.Position))).Select(s => s.Index), b.ShiftPressed); return; }
-        int on = Under(b.Position); if (on >= 0 && Choosable(on)) { if (b.ShiftPressed && _chosen.Contains(on)) _chosen.Remove(on); else { Choose([on], b.ShiftPressed); Did("choose"); } } else if (on < 0 && !b.ShiftPressed && Aims(b.Position) < 0) Choose([]); // a click at an enemy never drops the chosen ship
+        int on = Under(b.Position); if (on >= 0 && Choosable(on)) { if (b.ShiftPressed && _chosen.Contains(on)) _chosen.Remove(on); else { Choose([on], b.ShiftPressed); Did("choose"); } } else if (on < 0 && !b.ShiftPressed && Aims(b.Position) < 0) { string those = string.Join(" ", _chosen); if (Learns && _chosen.Count > 0 && _toldTap != those) { _toldTap = those; Refuse(OneTap, b.Position); return; } _toldTap = ""; /* whoever has never sent a ship tries it with the left button first: the ship stays chosen and he hears how; once more, and it is let go (QA-244) */ Choose([]); } // a click at an enemy never drops the chosen ship
     }
 
     // ---------------------------------------------------------------- keys, by their place on the keyboard

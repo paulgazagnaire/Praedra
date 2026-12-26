@@ -57,6 +57,8 @@ public partial class SpaceCommand
         int on = _under >= 0 ? _under : _edgeOver; bool points1 = free && !Opening && !_films && on >= 0 && !Yours(on) && _view.Ship(on) is { Flagship: true } && _admirals[1 - Side] != ""; _pointsAt = points1 ? _pointsAt + dt : 0; if (_window is { Points: true } && !points1) _window = null;
         if (_window is { } w && (!free || _real > w.Until || w.Beside >= 0 && _begun)) _window = null;
         if (_window is { Beside: < 0 } stands && !Clear(stands.At, 0, false)) _window = stands.Until - _real > FaceStays - FaceMoves && PlaceOf(stands.Side, stands.Line) is { } other ? stands with { At = other } : null; // hardly there, and something comes: it looks for another place
+        // the battle has stopped for an enemy and the camera has brought him under it: it goes where he is not, or goes away when there is no such place (an Ark that was back lay half under the words of Keth)
+        if (_host.Paused && _waitsFor != "" && _window is { Beside: < 0 } over && Lies(over.At.Grow(FaceShade), false)) { if (PlaceOf(over.Side, over.Line) is { } free1 && !Lies(free1.Grow(FaceShade), false)) _window = over with { At = free1 }; else _window = null; }
         _wishes.RemoveAll(q => !_faces || Over || _real - q.At > (q.Grave ? GraveWaits : FaceWaits)); if (free && !Opening && _window == null)
         {
             if (_began) foreach (var q in _wishes.Where(q => (q.First || _real - _spokeAt >= FaceEvery) && (q.Grave || q.Moment == null || q.Side != _spoke)).OrderByDescending(q => q.Grave).ThenByDescending(q => q.Moment).ThenBy(q => q.Side != Side).ToArray())
@@ -75,10 +77,11 @@ public partial class SpaceCommand
     static Vector2 SizeOf(string name, string line) => new(LeaderArt.W + FaceGap + Broken(line, FaceWide).Append(name).Max(l => SpacePane.Wide(l)), FaceHigh);
 
     /// <summary>The place of a side: the player's left, over his list; the enemy's right, under the panel that says who he is. Further from there when something lies in the way; null: nowhere now.</summary>
+    const float FaceShade = 30; /* so far its shade is more than half dark */
     Rect2? PlaceOf(int side, string line)
     {
         var size = SizeOf(_admirals[side], line); bool own = side == Side; float x = own ? 16 : Wide.X - 40 - size.X, from = own ? (_fleet.On ? _fleet.Box.Position.Y : Wide.Y * 0.7f) - 10 - FaceHigh : 130, to = own ? _newsBox.End.Y + 12 : (_ship.On ? _ship.Box.Position.Y : Wide.Y * 0.8f) - 10 - FaceHigh;
-        foreach (bool clear in new[] { true, false }) for (float y = from; own ? y >= to : y <= to; y += own ? -FaceStep : FaceStep) { var at = new Rect2(MathF.Round(x), MathF.Round(y), size); if (Clear(at, 8, false) && (!clear || !Lies(at, false))) return at; } return null; // not over an enemy either, if there is such a place
+        foreach (bool clear in new[] { true, false }) for (float y = from; own ? y >= to : y <= to; y += own ? -FaceStep : FaceStep) { var at = new Rect2(MathF.Round(x), MathF.Round(y), size); if (Clear(at, 8, false) && (!clear || !Lies(at.Grow(FaceShade), false))) return at; } return null; // not over an enemy either, if there is such a place
     }
     /// <summary>At the start it stands beside the ship itself, and stays on the side of it where it came up.</summary>
     (Rect2 At, int Round)? BesideOf(Window1 w)

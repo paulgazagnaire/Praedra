@@ -56,10 +56,10 @@ public abstract partial class DotPicture : Control
     /// <summary>In every frame until the picture begins to come up: what else shows how far it is (Done).</summary>
     protected virtual void Wait() { }
     /// <summary>For the log, once: how long the start took on this computer, from the click on.</summary>
-    static double _menu = -1, _still; static bool _told; static double Since => (DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalSeconds;
+    static double _menu = -1, _still; static ulong _drawnAt; static bool _told; static double Since => (DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalSeconds;
     void Say(float seconds)
     {
-        if (_menu < 0) _menu = Since; else _still = Math.Max(_still, seconds);
+        ulong now = Time.GetTicksMsec(); if (_menu < 0) _menu = Since; else _still = Math.Max(_still, (now - _drawnAt) / 1000.0); _drawnAt = now; // the clock on the wall: the engine never says more than 0.13 seconds for one picture
         // it goes on a little by itself between two pieces, but not far
         Done += Math.Max(0, _made - Done) * (1 - MathF.Exp(-8 * seconds)) + Math.Max(0, Math.Min(0.97f, _made + 0.35f * (1 - _made)) - Done) * (1 - MathF.Exp(-0.5f * seconds));
         _says.Visible = (_waits += seconds) > Quick; _says.Text = $"Loading {(int)(Done * 100)}%"; Wait();

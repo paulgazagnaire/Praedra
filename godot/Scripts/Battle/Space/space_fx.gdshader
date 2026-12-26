@@ -14,11 +14,12 @@ varying vec2 v_q;
 varying flat vec4 v_c;
 varying flat vec4 v_d;
 varying float v_run; // of a trail of smoke: how much this side of it looks to the sun
+varying vec2 v_side; // of a piece that is wider at one end than at the other: how far this place lies beside its middle line, and how wide the piece is here
 varying vec2 v_smoke; // and where in its cloud, in metres: not where on the field, or a flat view would comb the smoke into upright stripes
 
 void vertex() {
 	v_q = VERTEX.xy; // -1 to 1
-	v_c = COLOR; v_d = INSTANCE_CUSTOM;
+	v_c = COLOR; v_d = INSTANCE_CUSTOM; v_side = vec2(v_q.y, 1.0);
 	vec3 a = MODEL_MATRIX[3].xyz, along = MODEL_MATRIX[0].xyz, w = MODEL_MATRIX[1].xyz, eye = CAMERA_POSITION_WORLD, at;
 	if (v_d.x == 1.0 || v_d.x == 4.0) {
 		vec3 f = normalize(eye - a), x = normalize(cross(vec3(0.0, 1.0, 0.0), f)), y = cross(f, x);
@@ -38,7 +39,7 @@ void vertex() {
 		float grown = max(half_w, pixel * (v_d.x == 0.0 ? 1.0 : shell ? 1.7 : 0.75)); // never thinner than a pixel and a half, or it would flicker; dimmer instead
 		v_c.rgb *= half_w > 0.0 ? mix(1.0, half_w / grown, shell ? 0.2 : 0.6) : 1.0;
 		if (v_d.x > 7.5) v_d.z = dot(s, sun_dir); // its lit side
-		at = a + along * t + s * v_q.y * grown;
+		at = a + along * t + s * v_q.y * grown; v_side = vec2(v_q.y * grown, grown);
 	}
 	VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
 }
@@ -46,7 +47,8 @@ void vertex() {
 float cloudy(vec2 p) { return texture(noise, p).r; }
 
 void fragment() {
-	vec2 q = clamp(v_q, -1.0, 1.0); float k = v_d.x; vec3 o = vec3(0.0); float a = 0.0;
+	// not v_q.y: over the two triangles of such a piece it bends, and a trail had a kink of several metres in its middle
+	vec2 q = clamp(vec2(v_q.x, v_side.x / max(v_side.y, 1e-6)), -1.0, 1.0); float k = v_d.x; vec3 o = vec3(0.0); float a = 0.0;
 	if (k < 0.5) {
 		float t = q.x * 0.5 + 0.5, w = abs(q.y), n = cloudy(vec2(t * 0.5 - v_d.y * 7.0 - clock * 1.6, q.y * 0.18 + v_d.y * 3.1));
 		float core = exp(-w * w * 26.0 * (1.0 + 2.0 * t)) * pow(1.0 - t, 1.7), body = exp(-w * w * 7.0 * (1.0 + 1.2 * t)) * pow(1.0 - t, 1.25) * (0.45 + 0.95 * n);
