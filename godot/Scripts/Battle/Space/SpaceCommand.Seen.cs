@@ -133,12 +133,16 @@ public partial class SpaceCommand
     /// <summary>The first enemy, and once more the first one that can break a shield, if those before it could not (65-first-fight-without-fighters, C8): it decides the fight, and it comes while everybody looks at the others.</summary>
     void Contact(int ship) { _contact = true; if (StopsAtContact && _screen.StopAtFirstContact && _ready) (_meets, _meetsAt) = (ship, _clock + Appears); }
 
+    Vector2? _restsAt; /// <summary>The battle has stopped by itself and the picture has moved under a pointer that rests: it points at a place nobody meant. Until the player moves it, or presses something, nothing shows what the next click would do (order 140).</summary>
+    public bool Rests => _restsAt != null && _host.Paused;
+    void Stirs(InputEvent e) { if (_restsAt is { } p && (e is InputEventMouseMotion m && m.Position.DistanceTo(p) > 3 || e is InputEventMouseButton { Pressed: true } or InputEventKey { Pressed: true })) _restsAt = null; }
+
     /// <summary>In every picture until that enemy stands there: then the battle stops, and the camera shows him and all ships of the player.</summary>
     void Meet()
     {
         if (_meets < 0 || _clock < _meetsAt) return; int ship = _meets; _meets = -1; if (_view.Ship(ship) == null) { _contact = _again; _breaker = false; _lastSeen.Remove(ship); return; } // it is gone again: the next time counts as the first
         if (!_host.Paused) { _host.Paused = true; _stopFor = $"The {_log.Ships[ship].Class} is in sight. "; }
-        ShowAll(ship); _arrives = _real + SpaceEye.Takes * 0.8f; if (!Chased) _ours = !_eye.Follows; _goal = null; _width = 0; // from here on it is the game's, unless it goes with a ship already
+        ShowAll(ship); _restsAt = _mouse; _arrives = _real + SpaceEye.Takes * 0.8f; if (!Chased) _ours = !_eye.Follows; _goal = null; _width = 0; // from here on it is the game's, unless it goes with a ship already
     }
 
     readonly Dictionary<int, float> _closing = new(); float _arrives = -9; const float Closes = 0.7f, Dims = 0.25f, ClosesFrom = 4; // enemies seen for the first time, and since when a ring closes onto them (-1: not yet); when the camera is there; seconds, seconds, times the size of the ship's own ring
