@@ -2,6 +2,7 @@
 // spot the shadow reaches. The sun never moves, so a spot in the air lies in shadow exactly when the spot of gas behind it, seen from the sun, does.
 uniform sampler2D shade_map : repeat_disable, filter_linear_mipmap; // SpaceBake.Shade.Light
 uniform sampler2D shade_top : repeat_disable, filter_linear;        // SpaceBake.Shade.Top
+uniform sampler2D shade_clouds : repeat_disable, filter_linear, hint_default_black; // SpaceBake.Shade.Clouds: r how much of the sun the thick clouds take, g how high that reaches
 uniform float shade_span = 444.4;  // units across both (SpaceBake.Span)
 uniform float shade_high = 40.0;   // the top picture's 1.0 (SpaceBake.TopHigh)
 
@@ -12,6 +13,8 @@ float shade_on_gas(vec2 p) {
 	return texture(shade_map, p / shade_span + 0.5).r;
 #endif
 }
+// What the thick clouds leave of the sun, with a soft edge. u: the spot of gas behind it, seen from the sun, 0 to 1; up: how high over the gas it is.
+float under_clouds(vec2 u, float up) { vec2 c = textureLod(shade_clouds, u, 0.0).rg; return 1.0 - c.r * smoothstep(-2.0, 2.0, c.g * shade_high - up); }
 float shade_at(vec3 p) { // units
 #ifdef NO_SHADE
 	return 1.0;
@@ -20,7 +23,7 @@ float shade_at(vec3 p) { // units
 	vec2 u = (p.xz - sun_dir.xz * (up / sun_dir.y)) / shade_span + 0.5;
 	float light = textureLod(shade_map, u, 0.0).r;
 	if (light > 0.99) return 1.0;
-	float top = textureLod(shade_top, u, 0.0).r * shade_high;
+	float top = max(textureLod(shade_top, u, 0.0).r, textureLod(shade_clouds, u, 0.0).g) * shade_high;
 	return mix(light, 1.0, smoothstep(top - 0.4, top + 0.4, up));
 #endif
 }

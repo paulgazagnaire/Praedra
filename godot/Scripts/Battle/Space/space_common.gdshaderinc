@@ -112,5 +112,7 @@ float lamp_falls(float given_attenuation) {
 vec3 fire_on_stone(vec3 l) { return vec3(l.r, max(l.gb, l.r * vec2(0.88, 0.59))); }
 // The same for the engine's lamps, which are a pale yellow (SpaceScene.FireLit).
 vec3 lamp_on_stone(vec3 l) { return l.r > l.b ? vec3(l.r, min(l.g, l.r * 0.88), max(l.b, l.r * 0.59)) : l; }
+// A stone right beside a fire: its light goes to white and comes to an end there, as on a photograph. Red and green alone at their end, and blue not, make a yellow cheese of it.
+vec3 burnt_out(vec3 c) { float m = max(c.r, max(c.g, c.b)); return mix(c, vec3(m), 0.45 * smoothstep(0.05, 0.6, m)) / (1.0 + 1.6 * m); }
 // The gas lies flat and far fire only grazes it; a wall that stands up takes the same light full in the face.
 vec3 fire_on_wall(vec3 l) { l = fire_on_stone(l); return l * mix(3.6, 1.0, smoothstep(0.0, 0.7, l.r)); }
