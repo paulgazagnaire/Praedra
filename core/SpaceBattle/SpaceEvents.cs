@@ -51,10 +51,31 @@ public readonly record struct SpaceShot(bool Hit, int Along, int MissM, bool Gla
 /// does not see the shooter gets Ship -1, no mount, and the place and tick in which the shells come into its sight. rule: m7-space-battle §12.3, §16.5, §16.7
 /// </summary>
 public sealed record TurnFired(int Tick, int N, int Ship, GunKind Gun, GunArc Arc, string Mount, int Target, int FromTick, long FromX, long FromY, int Land, long ToX, long ToY,
-    ImmutableArray<SpaceShot> Shots) : SpaceEvent(Tick);
+    ImmutableArray<SpaceShot> Shots) : SpaceEvent(Tick)
+{
+    /// <summary>Shells that fly straight on and belong to nobody: the way of each. Then the <see cref="Shots"/> say nothing, for nobody knows yet what they will strike. Empty for CIWS, torpedoes and the guns of squadrons,
+    /// and with <see cref="SpaceParams.RealShells"/> off. rule: m7-space-battle §12.15</summary>
+    public ImmutableArray<ShellWay> Ways { get; init; } = ImmutableArray<ShellWay>.Empty;
+}
 
-/// <summary>What that turn did. Rock: the shells a rock took, at (AtX, AtY). rule: m7-space-battle §12.5</summary>
-public sealed record TurnLanded(int Tick, int N, int Target, ShellEnd End, int Hits, long Shield, long Hull, int Bounced, int Rock, long AtX, long AtY, int Glanced = 0) : SpaceEvent(Tick);
+/// <summary>
+/// The way of one shell: it is at (X, Y), millimetres on the field, in <see cref="TurnFired.FromTick"/>, flies on by (VX, VY) micrometres a tick, always the same, and is gone after tick Last when nothing has stopped it.
+/// A pulse shell does its whole way within the tick in which it is fired: (VX, VY) is all of it, and Last is that tick. rule: m7-space-battle §12.15
+/// </summary>
+public readonly record struct ShellWay(long X, long Y, long VX, long VY, int Last);
+
+/// <summary>
+/// Where one shell came to its end: which one of its turn, at (X, Y) on the field, so many thousandths of this tick after the tick before; and where on the hull it struck, thousandths of the length ahead of the middle and
+/// of the width to starboard. rule: m7-space-battle §12.15
+/// </summary>
+public readonly record struct ShellStrike(int Shell, long X, long Y, int Part, int Along, int Across);
+
+/// <summary>What that turn did. Rock: the shells a rock took, at (AtX, AtY). Shells that belong to nobody may strike several hulls in several ticks: then there is one for each hull and tick, Target is who was
+/// really struck (with End Rock: whom they were meant for), and a turn that meets nobody has none. rule: m7-space-battle §12.5, §12.15</summary>
+public sealed record TurnLanded(int Tick, int N, int Target, ShellEnd End, int Hits, long Shield, long Hull, int Bounced, int Rock, long AtX, long AtY, int Glanced = 0) : SpaceEvent(Tick)
+{
+    public ImmutableArray<ShellStrike> Strikes { get; init; } = ImmutableArray<ShellStrike>.Empty;
+}
 public sealed record ShieldChanged(int Tick, int Ship, bool Up) : SpaceEvent(Tick);
 /// <summary>By is the ship that did it, the last one that hurt it in this tick; -1 for a side that does not see that one. rule: m7-space-battle §12.8, §12.10</summary>
 public sealed record SystemHit(int Tick, int Ship, SpaceSystem What, int Hits, int By) : SpaceEvent(Tick);

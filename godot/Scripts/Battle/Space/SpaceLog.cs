@@ -26,6 +26,9 @@ public sealed partial class SpaceLog
     public readonly record struct Shell(bool Hit, float Along, float Miss, bool Marked = false);
     /// <summary>One turn of one turret and how it ended. Moments in seconds. From, At: which ships (places in Ships). Turned: when the turret began to swing to this target, or less than 0. From is Nobody (-1) when the Hand does not see who fired: then the shell comes into sight at Out.</summary>
     public sealed class Shot { public int N, From, At, Rock = -1; public float Fired, Lands, Turned = -1, HullLost, ShieldLost; public Gun Gun; public string Mount, Arc; public Vector3 To, RockAt, Out; public Shell[] Shells; public End End; public int Glanced;
+        /// <summary>A shell that flies straight on and belongs to nobody (order 162) is a shot of its own: where the rules have it at the moment Since, metres a second, and when it is gone if nothing stops it. Met: where they say that it came to its end; Along, Across: and on which spot of the hull, parts of its length ahead of the middle and of its width to starboard.
+        /// Barrel: which shell of its turn, of how many; the first one shows the flash. With: how many shells of the turn struck the same thing together, and With.Of which of them this is.</summary>
+        public (Vector3 From, Vector3 Speed, float Since, float Gone)? Way; public Vector3? Met; public (int Of, int All) Barrel = (0, 1), With = (0, 1); public bool First => Barrel.Of == 0;
         /// <summary>Whether this shell glanced off the plates: of the marked ones that hit, the last Glanced (a shell that still went into the shield did not).</summary>
         public bool Glances(int shell) { if (Glanced == 0 || !Shells[shell].Hit || !Shells[shell].Marked) return false; int later = 0; for (int k = shell + 1; k < Shells.Length; k++) if (Shells[k].Hit && Shells[k].Marked) later++; return later < Glanced; } }
     /// <summary>One ship at one tick. Speed is what it moved with during the tick that ends here. Nose and Swing: degrees and degrees a second, to the right positive, 0 = north, never jumping from 360 to 0.
@@ -101,7 +104,7 @@ public sealed partial class SpaceLog
                 l[^1] = new Row(true, Back(M(u[x]), M(u[y])), Back(M(u[vx]), M(u[vy])), n, M(u[turn]), M(u[main]), M(u[jet]), M(u[jetDir]) - Lies, hull < 0 ? 1 : M(u[hull]), shield < 0 ? 0 : M(u[shield]), seen < 0 ? 3 : u[seen].GetInt32());
             }
         }
-        log.Rows = rows; log.Last = log.Rows.Length == 0 ? 0 : log.Rows[0].Count - 1; if (log.Last < 1) throw new InvalidDataException("the battle log has no ticks: " + path);
+        log.Rows = rows; log.Last = log.Rows.Length == 0 ? 0 : log.Rows[0].Count - 1; log.Passed(); if (log.Last < 1) throw new InvalidDataException("the battle log has no ticks: " + path);
         return log;
     }
 
@@ -120,10 +123,21 @@ public sealed partial class SpaceLog
             case "aim": if (Who("id") is >= 0 and int aimer) aims[(aimer, e.GetProperty("mount").GetString(), Who("target"))] = t; break;
             case "fire":
                 if (Who("id") is not (>= 0 and int from) || Who("target") is not (>= 0 and int at)) break;
+                if (e.TryGetProperty("ways", out var ways))
+                {
+                    var goal = e.GetProperty("to"); float since = -1; if (aims.Remove((from, e.GetProperty("mount").GetString(), at), out float swung)) since = swung;
+                    Leave(new Shot { N = e.GetProperty("n").GetInt32(), From = from, At = at, Fired = t, Lands = e.GetProperty("land").GetInt32() * Tick, Turned = since, Gun = Enum.Parse<Gun>(e.GetProperty("gun").GetString(), true), Mount = e.GetProperty("mount").GetString(), Arc = e.GetProperty("arc").GetString(), To = Back(M(goal[0]), M(goal[1])) }, e.GetProperty("from").GetInt32(),
+                        ways.EnumerateArray().Select(w => new Praedra.Core.SpaceBattle.ShellWay(w[0].GetInt64(), w[1].GetInt64(), w[2].GetInt64(), w[3].GetInt64(), w[4].GetInt32())).ToArray()); break;
+                }
                 var to = e.GetProperty("to"); var s = new Shot { N = e.GetProperty("n").GetInt32(), From = from, At = at, Fired = t, Lands = e.GetProperty("land").GetInt32() * Tick, Gun = Enum.Parse<Gun>(e.GetProperty("gun").GetString(), true), Mount = e.GetProperty("mount").GetString(), Arc = e.GetProperty("arc").GetString(), To = Back(M(to[0]), M(to[1])) };
                 s.Shells = e.GetProperty("shots").EnumerateArray().Select(q => new Shell(q[0].GetInt32() == 1, q[1].GetInt32() / 1000f, q[2].GetInt32(), q.GetArrayLength() > 3 && q[3].GetInt32() == 1)).ToArray(); if (aims.Remove((from, s.Mount, at), out float turned)) s.Turned = turned;
                 shots[s.N] = s; (IsCraft(from) || IsCraft(at) ? WingShots : Shots).Add(s); break;
             case "land":
+                if (e.TryGetProperty("strikes", out var strikes))
+                {
+                    Struck(e.GetProperty("n").GetInt32(), t, Who("target"), Ended(e.GetProperty("end").GetString()), M(e.GetProperty("hull")), M(e.GetProperty("shield")), e.TryGetProperty("glanced", out var thrown) ? thrown.GetInt32() : 0, e.TryGetProperty("rock", out var stone) ? stone.GetInt32() : -1,
+                        strikes.EnumerateArray().Select(q => new Praedra.Core.SpaceBattle.ShellStrike(q[0].GetInt32(), q[1].GetInt64(), q[2].GetInt64(), q[3].GetInt32(), q[4].GetInt32(), q[5].GetInt32())).ToArray()); break;
+                }
                 if (!shots.TryGetValue(e.GetProperty("n").GetInt32(), out var l)) break; l.Lands = t; l.End = Ended(e.GetProperty("end").GetString()); l.HullLost = M(e.GetProperty("hull")); l.ShieldLost = M(e.GetProperty("shield")); l.Glanced = e.TryGetProperty("glanced", out var off) ? off.GetInt32() : 0;
                 if (l.End == End.Rock) { l.Rock = e.GetProperty("rock").GetInt32(); var p = e.GetProperty("at"); l.RockAt = Back(M(p[0]), M(p[1])); } break;
             case "shield": if (Who("id") is >= 0 and int up && !IsCraft(up)) Shields.Add((t, up, e.GetProperty("up").GetInt32() == 1)); break;

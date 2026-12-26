@@ -180,6 +180,29 @@ public sealed record SpaceParams
     /// <summary>A miss passes this far off the bow or the stern. Brief (G8). rule: m7-space-battle §12.3</summary>
     public int MissMinM { get; init; } = 50;
     public int MissMaxM { get; init; } = 150;
+    /// <summary>A heavy or pulse shell of a ship that has left the barrel belongs to nobody: it flies straight on and strikes the first thing on its way, whoever that is. Off: hit or miss is drawn when it is fired, and
+    /// what hits belongs to its target, as until 26 December. Paul, order 162. rule: m7-space-battle §12.15</summary>
+    public bool RealShells { get; init; } = true;
+    /// <summary>One draw for a whole turn puts its aim so far to the left or right at most, in thousandths of a degree. rule: m7-space-battle §12.15</summary>
+    public int AimErrorMilliDegrees { get; init; } = 1000;
+    /// <summary>The same for a pulse turret: a light gun that sprays misses small things and still strikes big ones. rule: m7-space-battle §12.15</summary>
+    public int PulseAimErrorMilliDegrees { get; init; } = 2000;
+    /// <summary>A pulse turret swings after its target and is up to so many ticks of the target's flight behind or ahead of it when it fires (times <see cref="LeadErrorPercent"/>): whoever flies fast across it is hard to hit, although a pulse shell is there at once. rule: m7-space-battle §12.15</summary>
+    public int PulseSwingTicks { get; init; } = 15;
+    /// <summary>And one says by how much the gunner misjudges the target's speed, so many of 100 too much or too little at most: whoever lies still is easy to hit, whoever crosses fast is hard. rule: m7-space-battle §12.15</summary>
+    public int LeadErrorPercent { get; init; } = 100;
+    /// <summary>And one for each of its shells. rule: m7-space-battle §12.15</summary>
+    public int BarrelErrorMilliDegrees { get; init; } = 28;
+    /// <summary>The barrels of a turret lie so far apart. rule: m7-space-battle §12.15</summary>
+    public int BarrelGapM { get; init; } = 7;
+    /// <summary>A shell flies so far, in hundredths of the reach of its gun. rule: m7-space-battle §12.15</summary>
+    public int ShellFliesPercent { get; init; } = 150;
+    /// <summary>A turret holds its fire while a hull of its own side and so much more lies between it and its aim. rule: m7-space-battle §11.9</summary>
+    public int FriendRoomM { get; init; } = 40;
+    /// <summary>The same for a squadron of its own side: it never flies straight for long. rule: m7-space-battle §11.9</summary>
+    public int FriendCraftRoomM { get; init; } = 120;
+    /// <summary>So long it waits with its aim where it is, then it looks for another target. rule: m7-space-battle §11.9</summary>
+    public int FriendWaitTicks { get; init; } = 20;
     /// <summary>All damage of guns, after deflection. Admiral, order 149: time to think. 0 = nothing hurts anybody (tests). rule: m7-space-battle §12.6</summary>
     public int DamagePercent { get; init; } = 60;
     /// <summary>The same for torpedoes: guns make a battle short, not a squadron that strikes once. rule: m7-space-battle §12.6</summary>
