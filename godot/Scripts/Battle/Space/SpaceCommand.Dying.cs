@@ -136,7 +136,7 @@ public partial class SpaceCommand
         string battle = lost == 0 || won == 0 ? "" : won - lost >= Even ? ", but the battle is won more often" : lost - won >= Even ? ", and the battle is won less often" : ", and the battle is won as often"; // 0: not counted, then nothing is said about it
         return [$"Retreat: {get} of them {(get.StartsWith("one ") ? "gets" : "get")} away.", $"Stay: {live} {(live.StartsWith("one ") ? "lives" : "live")}{battle}."];
     }
-    const int Even = 5; // of 100: nearer to each other than that, two counts are the same
+    const int Even = 6; // of 100: nearer to each other than that, two counts are the same: 37 and 32 of 100 won were 10 battles against 5, of 95
     /// <summary>46 of 100 are "about half", 20 "one in five": a share as one says it.</summary>
     public static string OutOf100(int percent) => new[] { (5, "one in twenty"), (10, "one in ten"), (20, "one in five"), (25, "one in four"), (33, "one in three"), (40, "four in ten"), (50, "about half"), (60, "six in ten"), (70, "seven in ten"), (80, "eight in ten"), (90, "nine in ten") }.MinBy(s => Math.Abs(s.Item1 - percent)).Item2;
     /// <summary>One line instead when none of them can leave: only what can be done now. A held ship turns, but it lays out no way before it is free (rule: m7-space-battle §22.3), and one without engines takes no order but an attack (§8: "engines").</summary>

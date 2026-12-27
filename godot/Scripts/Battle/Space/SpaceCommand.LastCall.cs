@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// A big ship that will not live as long as its way out takes (the Admiral, 27 December, 10:58, "no stop for a ship that cannot get away any more, one red line with the way out in it"). Counted by the Rules lead that morning, 185 stops: of such ships 3 of 100 live when they stay and 20 when they are sent away, and the battle is won as often either way: there is next to nothing to decide, so the battle does not stand still for it. It takes none of the three stops and none of the 20 seconds between them.
+// A big ship that will not live as long as its way out takes (the Admiral, 27 December, 10:58, "no stop for a ship that cannot get away any more, one red line"). Counted on the finished tree of build 32, all fourteen fights, starts 1 to 6, each battle played on both ways: of 55 such ships 6 lived when they stayed and 7 when they were sent away, and 19 and 18 battles were won (69-the-big-night/records/dying-build-32.txt): there is nothing to decide, so the battle does not stand still for it, and no way out is named that is none. It takes none of the three stops and none of the 20 seconds between them.
 public partial class SpaceCommand
 {
     const float AsksAgain = 1, Holds2 = 2.5f, Hopes = 3; // seconds of the battle: how often the rules are asked about a ship; so long their answer counts; so long they have to say that it can get away before the red line goes: with every salvo the answer may change for a moment
@@ -53,17 +53,13 @@ public partial class SpaceCommand
         int ship = _givenUp.Keys.OrderByDescending(i => _log.Ships[i].Length).ThenBy(i => i).First(); _lastCall = says; if (at >= 0) _news[at] = (ship, says, at < _news.Count ? _news[at].At : _clock, true); else Put(ship, says, true);
     }
 
-    /// <summary>"one in five": so many of those get away all the same. rule: the count in space-screen.csv</summary>
-    string OneIn => OutOf100(_screen.DyingDoomedLeavesLives);
-    /// <summary>The keys that send this one ship away and no other: "Press 2, then R". R alone sends away whoever is chosen, and that is mostly all of them.</summary>
-    string SendsAway(int ship, bool brief = false) { string r = TacticalLook.KeyLabel(Key.R); return _chosen.Count == 1 && _chosen[0] == ship ? $"Press {r}" : Array.IndexOf(_numbered, ship) is >= 0 and var n && Answers(n) /* not when he keeps other ships under that number */ ? brief ? $"Press {n + 1}, then {r}" : $"Press {n + 1}, then {r}" : brief ? $"Click, then {r}" /* never the key alone: that sends away whoever is chosen */ : $"Click its row, then press {r}"; }
     string LastCallSays()
     {
-        int[] all = [.. _givenUp.Keys.OrderByDescending(i => _log.Ships[i].Length).ThenBy(i => i)]; if (all.Length == 0) return null; string gets = $"{OneIn} still {(OneIn.StartsWith("one ") ? "gets" : "get")} away.";
-        return $"Your {Which(all[0])} will not last. {SendsAway(all[0])}: {gets}" + (all.Length == 1 ? "" : $" Nor will your {string.Join(" and your ", all[1..].Select(Which))}."); // the biggest with its keys; the others have theirs in their rows
+        int[] all = [.. _givenUp.Keys.OrderByDescending(i => _log.Ships[i].Length).ThenBy(i => i)]; if (all.Length == 0) return null;
+        return $"Your {Which(all[0])} will not last." + (all.Length == 1 ? "" : $" Nor will your {string.Join(" and your ", all[1..].Select(Which))}."); // no key and no way out: sent away 13 of 100 such ships lived, left alone 11, and the battle was won as often. "Press 2, then R" was a button that does nothing
     }
     /// <summary>And at the ship itself, for whoever watches the fight and not the corner (its critic); null: it is not about this ship.</summary>
-    string ShipCall(int ship) => _givenUp.ContainsKey(ship) ? $"{Which(ship)} will not last: {(_chosen.Count == 1 && _chosen[0] == ship ? "" : "click it, ")}press {TacticalLook.KeyLabel(Key.R)}" : null; // no key of the list here: he looks at the ship; its name, because in a fight two lie side by side
+    string ShipCall(int ship) => _givenUp.ContainsKey(ship) ? $"{Which(ship)} will not last" : null; // its name, because in a fight two lie side by side
     /// <summary>The same in its row of the list; null: it is not about this ship.</summary>
-    string RowCall(int ship) => _givenUp.ContainsKey(ship) ? $"Will not last. {SendsAway(ship, true)}: {OneIn}" : null;
+    string RowCall(int ship) => _givenUp.ContainsKey(ship) ? "Will not last" : null;
 }
