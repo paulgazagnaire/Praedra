@@ -271,7 +271,9 @@ public sealed class SpaceRecord
     {
         if (Set is not { } set) return SpaceScene.Load(designDir, Scene);
         var g = SpaceGround.Load(designDir, Scene).Turned(Turn, Mirrored) with { Wrecks = Wrecks };
-        return SpaceScene.In(set.Wide ? g.Wide : g, set.Attacker, set.FirstSide, data);
+        // with the starts of this battle, not those of the file: the defender's front, and so the edge that closes, lies across the way between them. Who came later had no part in that. rule: m7-space-battle §20.3, §26.1
+        SpaceFleet Fleet(int side) => new(Ships.Where(s => !s.Waits && data[s.Class].Side == side).Select(s => new FleetShip(s.Class) { Hits = s.Hits }).ToImmutableArray());
+        return SpaceScene.In((set.Wide ? g.Wide : g).Between(Fleet(set.FirstSide), Fleet(1 - set.FirstSide), set.Attacker, data), set.Attacker, set.FirstSide, data);
     }
 
     private static SpaceOrder Order(ref Words w)
