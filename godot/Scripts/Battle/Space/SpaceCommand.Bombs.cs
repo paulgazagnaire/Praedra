@@ -61,8 +61,8 @@ public partial class SpaceCommand
         var w = _bombs[0]; string says = BombWords(w); bool comes = w.Go, anew = w.Ship != _bombFor || comes && !_bombCame; if (at >= 0) _news[at] = (w.Ship, says, _clock, true); else if (anew) { _bombSays = says; Put(w.Ship, says, true); } _bombSays = says; _bombFor = w.Ship; _bombCame = comes;
         StopForBombs(w);
     }
-    /// <summary>"Nine bombers wait for your Edict's shield." and "Four bombers go for your Edict, five wait. 12 s."</summary>
-    string BombWords(BombWave w) => !w.Go ? $"{Capital(Said(w.All))} bombers wait for your {Which(w.Ship)}'s shield." : $"{Capital(Said(w.Coming.Length))} {(w.Coming.Length == 1 ? "bomber goes" : "bombers go")} for your {Which(w.Ship)}{(w.Waiting > 0 ? $", {Said(w.Waiting)} {(w.Waiting == 1 ? "waits" : "wait")}" : "")}. {Math.Max(1, Mathf.CeilToInt(w.Secs))} s.";
+    /// <summary>"Nine bombers wait for your Edict's shield." and "Four bombers go for your Edict. 12 s."; those still aboard stand over their carrier</summary>
+    string BombWords(BombWave w) => !w.Go ? $"{Capital(Said(w.All))} bombers wait for your {Which(w.Ship)}'s shield." : $"{Capital(Said(w.Coming.Length))} {(w.Coming.Length == 1 ? "bomber goes" : "bombers go")} for your {Which(w.Ship)}. {Math.Max(1, Mathf.CeilToInt(w.Secs))} s.";
     /// <summary>The same in the ship's row.</summary>
     string BombRow(int ship) => _bombs.FirstOrDefault(b => b.Ship == ship) is not { } w ? null : !w.Go ? $"{w.All} bombers wait for its shield" : $"{w.Coming.Length} {(w.Coming.Length == 1 ? "bomber comes" : "bombers come")}: {Math.Max(1, Mathf.CeilToInt(w.Secs))} s";
     /// <summary>The line about the wave stands already: "bombers near" and "bombers on it" would say the same once more.</summary>
