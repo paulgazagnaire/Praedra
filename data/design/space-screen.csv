@@ -1,5 +1,7 @@
 key,value,tag,source
 StopAtFirstContact,on,Admiral,"m7-space-battle §17 (57-played-by-hand §2: the battle stops once by itself when the first enemy comes into sight; 65-first-fight-without-fighters C8: once more for the first one that can break a shield)"
+SightApartMs,5000,DEFAULT,"m7-space-battle §17 (65-first-fight-without-fighters C8, and the critic of build 30: a Wasp in sight, space bar, an Ark in sight one second later. Within so many thousandths of a second of the battle after a stop for an enemy in sight the next one is news and a ring, no stop)"
+ReturnWorth,25,DEFAULT,"m7-space-battle §17 (order 143, and the critic of build 30: it stopped for a Hauler that came back. The battle stops for an enemy that has been out of sight and is near again only when it is worth this much, space-worth.csv: a Statute 27, a Hauler 12)"
 CiwsSlugsPerSecond,30,Admiral,"m7-space-battle §17 (60-work-order-ciws: how many slugs a second leave each close-in gun in the picture. Paul may want fewer: 16 still holds together, 10 does not)"
 CameraNearest,5000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: from the first contact on the camera stays with the fight, this many metres across at the nearest)"
 CameraWidest,12000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: and this many at the widest)"
