@@ -14,7 +14,18 @@ public partial class SpaceCommand
     void Took(Rules.TurnLanded l, int by, Rules.GunKind gun)
     {
         if (l.Hull <= 0 || l.Target < 0 || _log.IsCraft(l.Target) || !Yours(l.Target)) return; if (!_took.TryGetValue(l.Target, out var all)) _took[l.Target] = all = new(); all.RemoveAll(t => l.Tick - t.Tick > TookTicks);
-        all.Add((l.Tick, gun == Rules.GunKind.Torpedo ? "bombers" : by < 0 ? "somebody out of sight" : _log.IsCraft(by) ? "squadrons" : _log.Ships.Count(o => !o.Hand && o.Class == _log.Units[by].Class) == 1 ? $"the {_log.Units[by].Class}" : SpaceDeed.Many([_log.Units[by].Class]), l.Hull));
+        string who = gun == Rules.GunKind.Torpedo ? "bombers" : by < 0 ? "somebody out of sight" : _log.IsCraft(by) ? "squadrons" : _log.Ships.Count(o => !o.Hand && o.Class == _log.Units[by].Class) == 1 ? $"the {_log.Units[by].Class}" : SpaceDeed.Many([_log.Units[by].Class]); all.Add((l.Tick, who, l.Hull)); _tookAll[(l.Target, who)] = _tookAll.GetValueOrDefault((l.Target, who)) + l.Hull;
+    }
+    readonly Dictionary<(int Ship, string Who), long> _tookAll = new(); // the same over the whole battle
+    /// <summary>The end card of a lost battle always says why (the Admiral, order 200): when nothing stands out, what killed the ship that was worth most, with its share of the hull: "Torpedoes took 48 of 100 of your Edict." Null: no ship of his was lost, then the task says it.</summary>
+    public string WhatKilled()
+    {
+        var dead = _log.Deaths.Where(d => !_log.IsCraft(d.Ship) && Yours(d.Ship)).Select(d => d.Ship).Distinct().OrderByDescending(i => _view.Data[_log.Ships[i].Class].Worth).ThenBy(i => i).ToArray(); foreach (int i in dead)
+        {
+            var by = _tookAll.Where(t => t.Key.Ship == i).OrderByDescending(t => t.Value).ThenBy(t => t.Key.Who, System.StringComparer.Ordinal).ToArray(); if (by.Length == 0) continue; long share = System.Math.Clamp(by[0].Value * 100 / _view.Data[_log.Ships[i].Class].HullMilli, 1, 100);
+            string who = by[0].Key.Who switch { "bombers" => "Torpedoes", "squadrons" => "The guns of their squadrons", "somebody out of sight" => "Guns you could not see", var guns => $"The guns of {guns}" }; return $"{who} took {share} of 100 of your {Which(i)}.";
+        }
+        return null;
     }
     /// <summary>"bombers and the Decree": who took most of its hull, and the next one when that one did at least half as much; empty: nobody knows.</summary>
     string TakenBy(int ship)
@@ -25,6 +36,6 @@ public partial class SpaceCommand
     /// <summary>How many enemy bombers the player sees near this ship. Whether they have torpedoes left nobody knows of an enemy's.</summary>
     int BombersBy(int ship) => _view.Ship(ship) is not { } s ? 0 : _view.Fighters.Count(f => f.Side != s.Side && f.Motion is { } m && _view.Data[f.Class.Name].Fighter is { Torpedoes: > 0 } && Place(m).DistanceTo(Place(s.Motion)) < BombersNear);
     /// <summary>Behind "shield down": the bombers that are near then. They come at once, that is what they waited for.</summary>
-    string AndBombers(int ship) { int near = Yours(ship) && !Watching ? BombersBy(ship) : 0; if (near < BombersMany) return ""; _said[(ship, OnIt)] = _clock; return $", {near} bombers near"; }
+    string AndBombers(int ship) { int near = Yours(ship) && !Watching ? BombersBy(ship) : 0; if (near < BombersMany || BombsTold(ship)) return ""; _said[(ship, OnIt)] = _clock; return $", {near} bombers near"; }
     const string OnIt = "bombers on it";
 }
