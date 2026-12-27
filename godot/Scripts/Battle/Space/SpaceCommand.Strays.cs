@@ -32,7 +32,7 @@ public partial class SpaceCommand
     /// <summary>What it was told last, also while the battle stands.</summary>
     Rules.SpaceOrder ToldTo(Rules.FighterView f) => _looseTold.TryGetValue(f.Id, out var o) ? o.Order : f.Order;
     /// <summary>On its way to a ship that has room for it, called or by itself.</summary>
-    bool HomeBound(Rules.FighterView f) => _looseTold.TryGetValue(f.Id, out var o) ? o.Order.Kind == Rules.SpaceOrderKind.Recall : f.Lands;
+    bool HomeBound(Rules.FighterView f) => _looseTold.TryGetValue(f.Id, out var o) ? o.Order.Kind == Rules.SpaceOrderKind.Recall : f.LandsOn >= 0;
     /// <summary>The number key of a line, after those of the ships, so that no ship ever gets another one, and the same for the whole battle; below 0: there is none left for it.</summary>
     int KeyFor(Flock kind) => _numbered.Length + (kind == Flock.Orphans && _log.Crafts.Any(c => c.Hand && c.Carrier < 0) ? 1 : 0) is var n && n < 9 && Group(n).Length == 0 ? n : -1;
     /// <summary>Who has this number, when no ship has it and nobody is kept under it.</summary>
@@ -168,17 +168,22 @@ public partial class SpaceCommand
         }
         else if (!add && mark < 0 && FoeCraftAt(p) is { } craft) { Tell(all, f => Rules.SpaceOrder.Attack(f.Id, craft.Id)); FlocksSay(all, $"go for the {craft.Kind.Name}s"); _rings.Add((craft.Way(_clock), _real, true, -1)); }
         else if (!add && Unknown(p) is { } heard) { Tell(all, f => Rules.SpaceOrder.Towards(f.Id, heard.Number)); FlocksSay(all, "go and look"); _rings.Add((Ground(p), _real, false, -1)); }
+        else if (Lead() is { } lead) { var go = all.Where(f => ToldTo(f)?.Kind != Rules.SpaceOrderKind.Recall).ToArray(); Tell(go, f => Rules.SpaceOrder.Escort(f.Id, lead.Id)); FlocksSay(go, $"go along with the {lead.Class.Name}"); } // chosen together with ships they go along with them, as the squadrons of a carrier do: sent to the place alone they are there a minute before the first ship, and nobody covers them
         else { var to = SpaceLog.Mm(Ground(p)); Tell(all, f => Rules.SpaceOrder.Move(f.Id, [.. add ? Ahead1(f) : [], to])); FlocksSay(all, add ? "go there after that" : "go there"); _rings.Add((Ground(p), _real, false, -1)); }
         if (_chosen.Count == 0) { Did(on < 0 ? "move" : Mine(on) ? "escort" : "attack"); Sent(); } else _ordered = true; return true;
     }
+    /// <summary>The biggest of the chosen ships that can still fly; null: only squadrons are chosen.</summary>
+    Rules.ShipView Lead() => _chosen.Select(i => _view.Ship(i)).Where(s => s != null).OrderBy(s => (s.State & 4) != 0).ThenByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault();
     /// <summary>The places of its order that it has not reached yet.</summary>
     ImmutableArray<(long X, long Y)> Ahead1(Rules.FighterView f) => ToldTo(f) is { Kind: Rules.SpaceOrderKind.Move, Points: { IsDefaultOrEmpty: false } to } ? _looseTold.ContainsKey(f.Id) ? to : to[Math.Min(f.Leg, to.Length - 1)..] : [];
 
     // ---------------------------------------------------------------- home: a ship with a free place takes them, and they are its squadrons from then on
 
     /// <summary>The ships of the player with free places, those already promised to squadrons on their way taken off.</summary>
-    (Rules.ShipView Ship, int Free)[] Berths() => [.. Own().Select(s => (s, _view.FreePlaces(s))).Where(b => b.Item2 > 0)];
-    int FreeBerths() => Math.Max(0, Berths().Sum(b => b.Free) - Strays().Count(HomeBound));
+    (Rules.ShipView Ship, int Free)[] Berths() => [.. Own().Select(s => (s, _view.FreePlaces(s) + Strays().Count(f => f.LandsOn == s.Id && !HomeBound(f)))).Where(b => b.Item2 > 0)]; // and who was just told to stay out gives its place back
+    int FreeBerths() => Math.Max(0, Berths().Sum(b => b.Free) - Strays().Count(f => HomeBound(f) && f.LandsOn < 0));
+    /// <summary>The ships on which these land that are on their way.</summary>
+    Rules.ShipView[] LandOn(IEnumerable<Rules.FighterView> all) => [.. all.Where(HomeBound).Select(f => f.LandsOn).Where(i => i >= 0).Distinct().Select(i => _view.Ship(i)).Where(s => s != null)];
     /// <summary>Who lands when there is not room for all: whoever has shot away its torpedoes, then whoever is hurt most.</summary>
     Rules.FighterView[] Landing(Rules.FighterView[] all) => [.. all.Where(f => !HomeBound(f)).OrderBy(f => f.Torpedoes >= (f.Class.Fighter?.Torpedoes ?? 0)).ThenBy(f => f.Hull / (float)f.Class.HullMilli).ThenBy(f => f.Id).Take(FreeBerths())];
     IEnumerable<Can> LooseButtons()
@@ -198,7 +203,7 @@ public partial class SpaceCommand
     }
     string LooseHomeWords()
     {
-        var all = Loose(); var to = Berths(); int lands = Landing(all).Length, home = Math.Min(all.Count(HomeBound), to.Sum(b => b.Free)); bool one = all.Length == 1; string where = to.Length == 1 ? $"the {to[0].Ship.Class.Name}" : one ? "one of your ships" : "your ships";
+        var all = Loose(); var to = Berths().Select(b => b.Ship).ToArray(); int lands = Landing(all).Length, home = all.Count(HomeBound); if (lands == 0 && LandOn(all) is { Length: > 0 } on) to = on; bool one = all.Length == 1; string where = to.Length == 1 ? $"the {to[0].Class.Name}" : one ? "one of your ships" : "your ships";
         if (home > 0 && lands == 0) return home == all.Length ? $"Come home. {(one ? "It lands" : "They land")} on {where}. Click: {(one ? "it stays" : "they stay")} out." : $"Come home. {home} of {all.Length} land{(home == 1 ? "s" : "")} on {where}, there is no room for more. Click: {(home == 1 ? "it stays" : "they stay")} out.";
         if (lands == 0) return "Come home. No ship of yours has a free place."; return lands < all.Length - home ? $"Come home. There is room for {lands} of them on {where}. The others go on." : $"Come home. {(one ? "It lands" : "They land")} on {where} and {(one ? "belongs" : "belong")} to {(to.Length == 1 ? "it" : "them")} from then on.";
     }
@@ -208,7 +213,7 @@ public partial class SpaceCommand
     /// <summary>What a right click does while only squadrons without a ship are chosen.</summary>
     (string, string, bool)? OnLoose()
     {
-        bool learns = Learns && !_right; if (_under >= 0) return learns && _host.Paused && !Mine(_under) ? ("Two-finger tap", $"strike the {_log.Ships[_under].Class}", false) : OnStrike(); if (FoeCraftAt(_mouse) is { } craft) return ("Strike", $"the {craft.Kind.Name} squadron", false);
+        bool learns = Learns && !_right; if (_under >= 0 && !Mine(_under) && _view.Ship(_under) is { Shield: > 0, Uncovered: false }) { int told = Loose().Count(f => ToldTo(f) is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == _under); if (told == _loose.Count) return ("Go in now", "shield or not", false); if (told > 0) return ("Strike", "they wait for its shield", false); } /* what this click does, also in the pause, when the view does not know the first one yet: SendLoose */ if (_under >= 0) return learns && _host.Paused && !Mine(_under) ? ("Two-finger tap", $"strike the {_log.Ships[_under].Class}", false) : OnStrike(); if (FoeCraftAt(_mouse) is { } craft) return ("Strike", $"the {craft.Kind.Name} squadron", false);
         if (MarkAt(_right ? _pressed : _mouse) is >= 0 and int lost) return ("Look for it", $"the {_log.Ships[lost].Class}", false); if (Unknown(_mouse) is { } heard) return ("Go and look", Big(heard.Size), false); string go = Input.IsKeyPressed(Key.Shift) ? "Then go there" : "Go there";
         return learns && (_host.Paused || !_ordered) ? ("Two-finger tap", $"{They} there", false) : _right || _host.Paused ? (go, _loose.Count == 1 ? "and circle" : "and circle together", false) : null;
     }

@@ -37,17 +37,17 @@ public class SpaceStrayTests
         b.Ships[0].Hull = 1; b.Ships[0].Shield = 0; b.Ships[0].HullLost = 1000;
         Steps(b, 400);
         Assert.True(b.Ships[0].Gone);
-        Assert.DoesNotContain(b.View(0).Fighters, f => f.Lands);
+        Assert.DoesNotContain(b.View(0).Fighters, f => f.LandsOn >= 0);
         foreach (int f in new[] { 3, 4, 5 }) b.Submit(SpaceOrder.Recall(f));
         Steps(b, 1);
-        Assert.Contains(b.View(0).Fighters, f => f.Lands); // on its way to a free place
+        Assert.Contains(b.View(0).Fighters, f => f.LandsOn >= 0); // on its way to a free place
         Steps(b, 1200);
         v = b.View(0);
         Assert.Equal(room, v.Fighters.Count(f => f.Carrier == 1 && f.Motion == null));
         Assert.Equal(0, v.FreePlaces(v.Ship(1)!));
         var left = Assert.Single(v.Fighters.Where(f => f.Carrier < 0).Take(1));
         Assert.Equal("nocarrier", b.WhyNot(SpaceOrder.Recall(left.Id)));
-        Assert.Equal((1, false), (left.Guards, left.Lands));
+        Assert.Equal((1, -1), (left.Guards, left.LandsOn));
     }
 
     // m7-space-battle T632: the carrier is lost: those that were outside keep its number, take orders as before, and land on another ship with a free place

@@ -135,8 +135,8 @@ public sealed record FighterView(int Id, SpaceClass Class, long Hull, long Shiel
     public int Guards { get; init; } = -1;
     /// <summary>Of the places of its order the next one.</summary>
     public int Leg { get; init; }
-    /// <summary>It is out and flies to a ship to land there, called or by itself: a bomber that was sent at an enemy whose shield holds waits on a deck, when there is one with room. What it was told (Order) it does from there. rule: m7-space-battle §14.13, §14.17</summary>
-    public bool Lands { get; init; }
+    /// <summary>It is out and flies to this ship to land there, called or by itself, -1 = to none: a bomber that was sent at an enemy whose shield holds waits on a deck, when there is one with room. What it was told (Order) it does from there. rule: m7-space-battle §14.13, §14.17</summary>
+    public int LandsOn { get; init; } = -1;
 }
 
 /// <summary>
@@ -153,7 +153,7 @@ public sealed record MarkView(int Id, SpaceClass Class, Motion Motion, int Tick)
 public sealed record SpaceView(int Tick, int? Side, SpaceData Data, SpaceScene Scene, ImmutableArray<ShipView> Ships, ImmutableArray<MarkView> Marks, SpaceResult? Result)
 {
     /// <summary>So many more squadrons this ship of one's own can take aboard: those without a ship land there. rule: m7-space-battle §14.3, §14.18</summary>
-    public int FreePlaces(ShipView s) => Math.Max(0, s.Class.Hangar - Fighters.Count(f => f.Side == s.Side && f.Carrier == s.Id));
+    public int FreePlaces(ShipView s) => Math.Max(0, s.Class.Hangar - Fighters.Count(f => f.Side == s.Side && (f.Carrier == s.Id || f.LandsOn == s.Id)));
     /// <summary>The side that has nothing left that could hurt an enemy, while the other side has: it is about to have lost. Null = none. rule: m7-space-battle §15.3</summary>
     public int? Helpless { get; init; }
     /// <summary>The side of which next to nothing is left: both know it. A ship of it that leaves is seen from everywhere, with the tick in which it will be gone. Null = none. rule: m7-space-battle §19.10</summary>
