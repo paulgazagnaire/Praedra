@@ -7,7 +7,7 @@ using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 namespace Praedra.Core.Tests.SpaceBattle;
 
 /// <summary>A battle can be fought again, exactly. rule: m7-space-battle §16.12 (65-first-fight-without-fighters §B4)</summary>
-public class SpaceRecordTests
+public class SpaceRecordTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
     private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design));
@@ -148,6 +148,49 @@ public class SpaceRecordTests
             two[1].Preview(SpaceOrder.Move(hand.NextInt(0, 1), (x, y)));
             Assert.True(two[0].StateHash() == two[1].StateHash(), $"a look changed the battle at tick {two[0].Tick}");
         }
+    }
+
+    // m7-space-battle T672 (the Admiral, 2026-12-27): three whole fights led to their end, and beside each the same one with a pointer that never rests and never clicks: in every tick it asks for the ways of one
+    // to three units to a place, at an enemy, beside a friend, backwards or away. Not one state number differs from the first tick to the last. A small ship's search for a lively way read what such a look had left
+    [Theory, Trait("Category", "Play")]
+    [InlineData("five-wasps", 22)] [InlineData("night-shift", 5)] [InlineData("thunderheads", 8)]
+    public void APointerThatNeverRests(string fight, int seed)
+    {
+        var f = SpaceFight.Load(Design, fight);
+        SB[] two = Enumerable.Range(0, 2).Select(_ => SB.Create(f.Scene(Design, Real, (ulong)seed), Real, (ulong)seed)).ToArray();
+        var led = two.Select(_ => new ISpaceCommander[] { new SimpleEnemy(f.Side), new ComputerAdmiral(1 - f.Side, AdmiralGrade.Normal, (ulong)seed) }).ToArray();
+        GameRng hand = new((ulong)seed + 100);
+        var orders = new List<SpaceOrder>(); IReadOnlyList<SpacePreview?>? shown = null;
+        int asked = 0, rests = 0, kind = 0; long x = 0, y = 0; int[] mine = Array.Empty<int>();
+        while (two[0].Result == null)
+        {
+            for (int k = 0; k < 2; k++) { two[k].Step(); foreach (var who in led[k]) foreach (var o in who.Think(two[k].View(who == led[k][0] ? f.Side : 1 - f.Side))) two[k].Submit(o); }
+            Assert.True(two[0].StateHash() == two[1].StateHash(), $"a look changed the battle at tick {two[0].Tick}, {asked} looks before it");
+            var v = two[1].View(f.Side);
+            if (rests-- <= 0)
+            {
+                var own = v.Ships.Where(q => q.Side == f.Side).Select(q => q.Id).Concat(v.Fighters.Where(q => q.Side == f.Side && q.Motion != null).Select(q => q.Id)).ToList();
+                if (own.Count == 0) continue;
+                mine = Enumerable.Range(0, hand.NextInt(1, 3)).Select(_ => own[hand.NextInt(0, own.Count - 1)]).Distinct().ToArray();
+                (rests, kind, x, y, shown) = (hand.NextInt(1, 40), hand.NextInt(0, 7), hand.NextInt(-6000, 6000) * M, hand.NextInt(-6000, 6000) * M, null);
+            }
+            (x, y) = (x + hand.NextInt(-100, 100) * M, y + hand.NextInt(-100, 100) * M);
+            var foes = v.Ships.Where(q => q.Side != f.Side).Select(q => q.Id).ToList(); var friends = v.Ships.Where(q => q.Side == f.Side && !mine.Contains(q.Id)).Select(q => q.Id).ToList();
+            int foe = foes.Count == 0 ? -1 : foes[rests % foes.Count], friend = friends.Count == 0 ? -1 : friends[rests % friends.Count];
+            orders.Clear();
+            foreach (int s in mine)
+                orders.Add(kind switch
+                {
+                    <= 3 when foe >= 0 => SpaceOrder.Attack(s, foe),
+                    4 when friend >= 0 => SpaceOrder.Escort(s, friend, rests * 9 * Deg),
+                    5 when s < two[1].Ships.Count => SpaceOrder.Back(s, x, y),
+                    6 when s < two[1].Ships.Count => SpaceOrder.Retreat(s, (x, y)),
+                    _ => SpaceOrder.Move(s, (x, y), (y, x)),
+                });
+            shown = two[1].Preview(orders, shown); asked++;
+        }
+        output.WriteLine($"{fight} {seed}: {two[0].Tick / 10} s, {asked} looks");
+        Assert.True(asked > 1000, $"{asked} looks");
     }
 
     // m7-space-battle T141: an order a tenth of a second late, or other rules: it says where it parts. A file goes there and back
