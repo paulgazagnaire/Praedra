@@ -94,7 +94,7 @@ public sealed class Plume : SkyPlace
         float Way(float x, float y) => 6.5f * SkyNoise.Layers(x * 0.018f, y * 0.018f + 7, 2.7f, 3) + 2.4f * SkyNoise.Layers(x * 0.11f, y * 0.11f, 6.1f, 3);
         void Dot(float x, float y, float wide, float glow)
         {
-            float a = (x + Reach) / px, b = (y + Reach) / px, w = Math.Max(wide / px, 0.75f); int reach = (int)MathF.Ceiling(w * 2.6f);
+            float a = (x + Reach) / px, b = (y + Reach) / px, w = Math.Max((wide > 0.16f ? 0.74f : 1) * wide / px, 0.75f); int reach = (int)MathF.Ceiling(w * 2.6f);
             for (int j = (int)b - reach; j <= (int)b + reach; j++) for (int i = (int)a - reach; i <= (int)a + reach; i++) { if (i < 0 || j < 0 || i >= n || j >= n) continue; float dx = i + 0.5f - a, dy = j + 0.5f - b, d = (dx * dx + dy * dy) / (w * w), v = glow * MathF.Exp(-d); if (v > hot[j * n + i]) hot[j * n + i] = v; }
         }
         void Crack(float x, float y, float turn, float length, float wide, float glow, int left)
@@ -108,7 +108,7 @@ public sealed class Plume : SkyPlace
                 if (left > 0 && F() < 3.2f * step / length) Crack(x, y, a + (F() < 0.5f ? -1 : 1) * (0.5f + 0.7f * F()), length * (0.18f + 0.30f * F()), wide * 0.55f, glow * 0.8f, left - 1);
             }
         }
-        for (int i = 0, made = 0; i < 400 && made < 12; i++) { float x = (F() * 2 - 1) * Reach, y = (F() * 2 - 1) * Reach; if (Heat(x, y) < 0.6f) continue; Crack(x, y, F() * Mathf.Tau, 30 + 45 * F(), 0.23f, 1, 2); made++; }
+        for (int i = 0, made = 0; i < 400 && made < 12; i++) { float x = (F() * 2 - 1) * Reach, y = (F() * 2 - 1) * Reach; if (Heat(x, y) < 0.6f) continue; Crack(x, y, F() * Mathf.Tau, 30 + 45 * F(), 0.31f, 1, 2); made++; }
         for (int i = 0, made = 0; i < 9000 && made < 190; i++) { float x = (F() * 2 - 1) * Reach, y = (F() * 2 - 1) * Reach; if (Heat(x, y) < 0.35f) continue; Crack(x, y, F() * Mathf.Tau, 6 + 16 * F(), 0.15f, 0.80f, 1); made++; }
         for (int i = 0, made = 0; i < 40000 && made < 2600; i++) { float x = (F() * 2 - 1) * Reach, y = (F() * 2 - 1) * Reach; if (Heat(x, y) < 0.12f) continue; Crack(x, y, F() * Mathf.Tau, 1.5f + 5.5f * F(), 0.075f, 0.60f, 0); made++; }
         return SkyNoise.Paint(n, n, false, (u, v) =>
