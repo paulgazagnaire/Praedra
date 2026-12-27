@@ -14,6 +14,8 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
     public const string File = "space-fights.csv";
     /// <summary>What it is about, as the file says it: `escort: Bond+Bond II after 210 s`; empty = who holds the field. rule: m7-space-battle §31.7</summary>
     public string Task { get; init; } = "";
+    /// <summary>Plans that the enemy does not draw in this fight, because nobody could stand up to them there. rule: m7-space-battle §31.1 (board order 154)</summary>
+    public ImmutableArray<AdmiralPlan> Undrawn { get; init; } = ImmutableArray<AdmiralPlan>.Empty;
 
     /// <summary>The field, the rocks and everybody at their places. Another number: the same fight from another start. rule: m7-space-battle §2.3, §20.3</summary>
     /// <param name="admirals">Who leads the Hand and the Collective, when it is somebody else than usual. rule: m7-space-battle §28.5</param>
@@ -29,7 +31,7 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
             fleets = ImmutableArray.Create(leaders.Lead(fleets[0], hand, data.Params), leaders.Lead(fleets[1], collective, data.Params));
         }
         var scene = SpaceScene.Of(SpaceGround.Load(designDir, Ground), fleets[Side], fleets[1 - Side], Attacker, number ?? Number, data); // the player's fleet at start 0
-        return scene with { Task = SpaceTask.Of(Task, scene, data, Id) };
+        return scene with { Task = SpaceTask.Of(Task, scene, data, Id), Undrawn = Undrawn };
     }
 
     /// <summary>
@@ -41,7 +43,7 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
     public static ImmutableArray<SpaceFight> All(string designDir)
     {
         var t = CsvTable.Load(Path.Combine(designDir, File));
-        t.Require("id", "name", "line", "ground", "side", "attacker", "hand", "collective", "number", "task", "counted", "counted_on", "counted_for", "source");
+        t.Require("id", "name", "line", "ground", "side", "attacker", "hand", "collective", "number", "task", "undrawn", "counted", "counted_on", "counted_for", "source");
         var all = new List<SpaceFight>();
         for (int r = 0; r < t.RowCount; r++)
         {
@@ -52,14 +54,24 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
             // rule: m7-space-battle §31.11
             if (!int.TryParse(t.Get(r, "counted"), NumberStyles.None, CultureInfo.InvariantCulture, out int counted) || counted > 100) throw new DataLoadException($"{at}: nobody has counted how hard '{id}' is, 0 to 100.");
             all.Add(new SpaceFight(id, t.Get(r, "name").Trim(), t.Get(r, "line").Trim(), t.Get(r, "ground").Trim(), SideOf(t.Get(r, "side").Trim(), at), t.Get(r, "attacker").Trim() is "" ? -1 : SideOf(t.Get(r, "attacker").Trim(), at),
-                hand.Length == 0 ? ImmutableArray<SpaceFleet>.Empty : ImmutableArray.Create(SpaceFleet.Parse(hand), SpaceFleet.Parse(collective)), number) { Task = t.Get(r, "task").Trim(), Counted = counted, CountedOn = t.Get(r, "counted_on").Trim(), CountedFor = t.Get(r, "counted_for").Trim() });
+                hand.Length == 0 ? ImmutableArray<SpaceFleet>.Empty : ImmutableArray.Create(SpaceFleet.Parse(hand), SpaceFleet.Parse(collective)), number) { Task = t.Get(r, "task").Trim(), Undrawn = PlansOf(t.Get(r, "undrawn"), at), Counted = counted, CountedOn = t.Get(r, "counted_on").Trim(), CountedFor = t.Get(r, "counted_for").Trim() });
         }
         return all.ToImmutableArray();
     }
 
     public static SpaceFight Load(string designDir, string id) => All(designDir).FirstOrDefault(f => f.Id == id) ?? throw new DataLoadException($"{File}: no fight '{id}'.");
 
+    /// <summary>`Flank+StandOff`; empty = it draws whatever fits. Press is what is left when nothing else is, so nobody can do without it.</summary>
+    private static ImmutableArray<AdmiralPlan> PlansOf(string text, string at) => text.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(p => Enum.TryParse<AdmiralPlan>(p, out var plan) && Enum.IsDefined(plan) && !char.IsDigit(p[0]) ? plan : throw new DataLoadException($"{at}: '{p}' is no plan of the enemy.")).Distinct().Order().ToImmutableArray();
+
     private static int SideOf(string s, string at) => s switch { "hand" => 0, "collective" => 1, _ => throw new DataLoadException($"{at}: a side is 'hand' or 'collective', not '{s}'.") };
+}
+
+public sealed partial record SpaceScene
+{
+    /// <summary>Plans that the computer admiral does not draw in this battle. rule: m7-space-battle §31.1</summary>
+    public ImmutableArray<AdmiralPlan> Undrawn { get; init; } = ImmutableArray<AdmiralPlan>.Empty;
 }
 
 public sealed partial record SpaceFleet

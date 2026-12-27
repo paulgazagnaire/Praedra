@@ -112,7 +112,7 @@ public sealed partial class ComputerAdmiral
         if (!_toldAt.TryGetValue(s.Id, out int at) || _p.Tick - at >= KeepTicks) return false;
         return o.Kind switch
         {
-            SpaceOrderKind.Move => !Dry && Picture.Far(s.Motion, o.Points[^1]) > DoneMm,
+            SpaceOrderKind.Move => !Dry && (!s.Class.Small || Looks(s)) && Picture.Far(s.Motion, o.Points[^1]) > DoneMm,
             SpaceOrderKind.Attack => _p.Foe(o.Target) != null,
             SpaceOrderKind.Escort => _p.Mine(o.Target) != null,
             _ => false,
@@ -148,6 +148,22 @@ public sealed partial class ComputerAdmiral
 
     internal static Job Goes((long X, long Y) p, int? facing) => new(Errand.Go, -1, (int)(p.X / 100), (int)(p.Y / 100), facing is int f ? SandTable.Part(f) : -1);
 
+    private const int LiesTicks = 50;             // so long after a hit it counts as being hit. DEFAULT. rule: m7-space-battle §30.5 (board order 182)
+    private readonly SortedDictionary<int, (long Left, int HitAt)> _felt = new(); // by own ship: hull and shield at the last look, and when they fell last
+
+    /// <summary>Which of its ships were hit since the last look.</summary>
+    private void Feel()
+    {
+        foreach (var s in _p.Own)
+        {
+            long left = s.Hull + s.Shield;
+            _felt[s.Id] = (left, !_felt.TryGetValue(s.Id, out var had) ? -LiesTicks - 1 : left < had.Left ? _p.Tick : had.HitAt);
+        }
+    }
+
+    /// <summary>It is where it was sent, and is being hit there: that order is no longer worth more than another one. rule: m7-space-battle §30.5 (board order 182)</summary>
+    private bool Lies(ShipView s) => s.Order is { Kind: SpaceOrderKind.Move } o && Picture.Far(s.Motion, o.Points[^1]) <= DoneMm && _felt.TryGetValue(s.Id, out var had) && _p.Tick - had.HitAt <= LiesTicks;
+
     private long Margin => _d.Margin * 10L;       // the table counts in thousandths of a point of cost
 
     /// <summary>All big ships at one enemy, or as it is. rule: m7-space-battle §30.4</summary>
@@ -182,7 +198,8 @@ public sealed partial class ComputerAdmiral
         if (i < 0) yield break;
         var ship = own[i];
         var had = jobs[i];
-        long now = _table!.Play(jobs, _d.AheadS), best = Dry && ship.Order?.Kind == SpaceOrderKind.Move ? long.MinValue : now + (ship.Order == null ? 0 : Margin);
+        bool idle = ship.Order?.Kind == SpaceOrderKind.Move && (Dry || ship.Class.Small && !Looks(ship)); // a small one was sent there to look, before the fight: that errand is over. rule: m7-space-battle §30.5 (board order 182)
+        long now = _table!.Play(jobs, _d.AheadS), best = idle ? long.MinValue : now + (ship.Order == null || Lies(ship) ? 0 : Margin);
         SpaceOrder? pick = null;
         yield return true;
         if (Hurt(ship))
