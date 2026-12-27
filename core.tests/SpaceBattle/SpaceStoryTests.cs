@@ -192,6 +192,24 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
         Assert.Equal(told, b.MistakesOf(0).Any(s => s.Kind == StoryKind.Ignored));
     }
 
+    // m7-space-battle T632 (order 179): two Decrees shoot one Rake down while another one, out of their reach, shoots at them. That one was not forgotten: it was its turn next. When each has an enemy of its
+    // own, or the one they went for lives, nobody dealt with the other one
+    [Theory]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    public void OneAfterTheOther(bool together, bool dies, bool told)
+    {
+        var far = Clear["Rake"].LongReachMm / M - 100;
+        var b = Fight(Clear, 1, Open, At("Decree", 0, 0, 90), At("Decree", 3500, 0, 90), At("Rake", 0, far, 90), At("Rake", 0, -2500, 90), At("Rake", 3500, -2500, 90));
+        b.Submit(SpaceOrder.Attack(0, 3)); b.Submit(SpaceOrder.Attack(1, together ? 3 : 4));
+        Nailed(b, 900, () => { foreach (var s in b.Ships) if (s.Id != 2) (s.Shield, s.Hull) = (s.Id < 2 ? 0 : s.Class.ShieldMilli, s.Class.HullMilli); });
+        if (dies) b.Ships[3].Hull = 1; if (dies) b.Ships[3].Shield = 0;
+        Nailed(b, 200, () => { foreach (var s in b.Ships) if (s.Id is 0 or 1 or 4 || !dies && s.Id == 3) (s.Shield, s.Hull) = (s.Id < 2 ? 0 : s.Class.ShieldMilli, s.Class.HullMilli); });
+        Assert.Equal(dies, b.Ships[3].Gone);
+        Assert.Equal(told, b.MistakesOf(0).Any(s => s.Kind == StoryKind.Ignored && s.Enemy == 2));
+    }
+
     // m7-space-battle T629 (order 179): the ship of T366 is told to get away before it dies: the card knows that, and does not tell the player to do so
     [Theory]
     [InlineData(false)]

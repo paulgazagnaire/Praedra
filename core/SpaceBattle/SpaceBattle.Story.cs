@@ -52,8 +52,9 @@ public sealed partial class SpaceBattle
 
     /// <summary>A turn of shells that took hull. Arc: where the shooter stood, from the ship that was hit; Helped: a friend of that ship had the shooter in reach; Answered: one that could hurt it was
     /// still there, saw it, and nobody had the order to attack it; Near: the friend that counts, and how far off; Prey: at whom the ship that was hit fired last; Shield: of a squadron that was hit, it was
-    /// at a target whose shield was up; Told: a squadron that was told to go in, shield or not, or a ship that was told to get away, or cannot; Kept: see <see cref="IsKept"/>.</summary>
-    private readonly record struct Blow(int Tick, int By, int At, long Hull, GunArc Arc, bool Helped, bool Answered, int Near, long Apart, int Prey, int Target, bool Shield, bool Told, bool Kept);
+    /// at a target whose shield was up; Told: a squadron that was told to go in, shield or not, or a ship that was told to get away, or cannot; Kept: see <see cref="IsKept"/>; All: the one enemy
+    /// that all who could have answered had the order to attack, -1 = no such one.</summary>
+    private readonly record struct Blow(int Tick, int By, int At, long Hull, GunArc Arc, bool Helped, bool Answered, int Near, long Apart, int Prey, int Target, bool Shield, bool Told, bool Kept, int All);
     private readonly List<Blow> _blows = new();
     private readonly List<(int Tick, int By, int At, bool Kept)> _engineHits = new();
     private readonly List<(int Tick, int At, long Hull)> _swept = new();
@@ -84,12 +85,13 @@ public sealed partial class SpaceBattle
 
     private void NoteBlow(SpaceShip by, SpaceShip t, long hull)
     {
-        bool helped = false, answered = false, chased = false; int near = -1; long apart = 0;
+        bool helped = false, answered = false, chased = false, one = true; int near = -1, all = -1; long apart = 0;
         foreach (var f in _ships)
         {
             if (f.Side != t.Side || f.Gone) continue;
-            answered |= by.Squadron == null && CanHurt(f, by);
-            chased |= f.Order is { Kind: SpaceOrderKind.Attack } a && a.Target == by.Id; // it cannot get at it, but it was not forgotten
+            int on = f.Order is { Kind: SpaceOrderKind.Attack } a ? a.Target : -1;
+            chased |= on == by.Id; // it cannot get at it, but it was not forgotten
+            if (by.Squadron == null && CanHurt(f, by)) { answered = true; one &= on >= 0 && (all < 0 || all == on); all = on; }
             if (f == t || f.Class.LongReachMm == 0) continue;
             helped |= Apart(f.M, by.M) <= f.Class.LongReachMm;
             if (f.Class.Small) continue; // "7 km from your Wasp" is no lesson: only a big friend could have saved it. rule: m7-space-battle §15.7 (Alone); QA-228
@@ -99,7 +101,7 @@ public sealed partial class SpaceBattle
         int target = t.Squadron != null && t.Order is { Kind: SpaceOrderKind.Attack } o && o.Target < _ships.Length ? o.Target : -1;
         bool shield = target >= 0 && !t.Squadron!.Holds && _ships[target] is var e && e.Shield * 100 > e.Class.ShieldMilli * Data.Params.WingGoInPercent; // those that wait for it, or went in when it was as good as down, did it right
         bool told = t.Squadron?.Now ?? (t.EnginesOut || t.Order is { Kind: SpaceOrderKind.Move or SpaceOrderKind.Back or SpaceOrderKind.Retreat } && !t.OwnWill);
-        _blows.Add(new Blow(Tick, by.Id, t.Id, hull, ArcTo(t.Fighting, t.M, by.Fighting, by.M), helped, answered && !chased && Seen(t.Side, by), near, apart, _prey.GetValueOrDefault(t.Id, -1), target, shield, told, IsKept(t)));
+        _blows.Add(new Blow(Tick, by.Id, t.Id, hull, ArcTo(t.Fighting, t.M, by.Fighting, by.M), helped, answered && !chased && Seen(t.Side, by), near, apart, _prey.GetValueOrDefault(t.Id, -1), target, shield, told, IsKept(t), one ? all : -1));
     }
 
     /// <summary>How much of a unit's hull another one has shot away, in thousandths of a point: for the account of a battle that is over.</summary>
@@ -181,7 +183,8 @@ public sealed partial class SpaceBattle
             {
                 int from = k == 0 ? -1 : shots[k - 1], to = k == shots.Count ? int.MaxValue : shots[k];
                 if (to - (long)from < IgnoredLeastTicks) continue;
-                var quiet = hits.Where(b => b.Tick > from && b.Tick < to && b.Answered).ToList();
+                // all of them at one other enemy, until that one was gone: that is how it is done, and no reproach. rule: m7-space-battle §15.7 (order 179)
+                var quiet = hits.Where(b => b.Tick > from && b.Tick < to && b.Answered && !(b.All >= 0 && b.All < _ships.Length && _ships[b.All].Fate == ShipFate.Destroyed)).ToList();
                 if (quiet.Count == 0 || quiet[^1].Tick - quiet[0].Tick < IgnoredLeastTicks) continue;
                 int at = hits.GroupBy(b => b.At).OrderByDescending(g => g.Sum(b => b.Hull)).ThenBy(g => g.Key).First().Key;
                 yield return new SpaceStory(StoryKind.Ignored, at, e.Id, quiet.Sum(b => Worth(b)), 0)
