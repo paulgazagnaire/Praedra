@@ -93,7 +93,7 @@ public sealed class WingHead
 
     /// <summary>Its own ship is there, or another one has a free place.</summary>
     private static bool Haven(FighterView f, List<ShipView> ships, List<FighterView> own) =>
-        ships.Any(s => s.Id == f.Carrier || s.Class.Hangar > own.Count(x => x.Carrier == s.Id));
+        ships.Any(s => s.Id == f.Carrier || s.Class.Hangar > own.Count(x => x != f && (x.Carrier == s.Id || x.LandsOn == s.Id)));
 
     private static long Far(in Motion a, in Motion b) => SpaceMath.Length(a.Xmm - b.Xmm, a.Ymm - b.Ymm);
 }

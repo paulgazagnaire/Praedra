@@ -19,7 +19,7 @@ internal readonly record struct Post(int Bearing, long FarMm, PostKind Kind = Po
     public bool Loops { get; init; }
     /// <summary>Round the target the other way than it would by itself.</summary>
     public bool Other { get; init; }
-    private const int GuardSide = 23 * SpaceMath.Degree; // the middle of a guard's beat is at most so far off straight astern: then the beat ends where the stern quarter ends. rule: m7-space-battle §8 (Escort)
+    private const int GuardSide = 19 * SpaceMath.Degree; // the middle of a guard's beat is at most so far off straight astern: then the beat ends a little inside the stern quarter. rule: m7-space-battle §8 (Escort)
     private const int TurnsOnTicks = 300; // an enemy that turns is taken to turn on for so long at most. rule: m7-space-battle §Numbers (in the code)
     private const long LeastWayMm = 300_000; // a friend that goes less far than this in the time it needs for the distance: its bow counts. rule: m7-space-battle §Numbers (in the code)
 

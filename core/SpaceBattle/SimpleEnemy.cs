@@ -37,7 +37,7 @@ public sealed class SimpleEnemy : ISpaceCommander
         if (v.Helpless == _side) { if (!_leaves) Leave(v, orders); _leaves = true; return orders; }
         _leaves = false;
         if (v.Tick % ThinkTicks != 0) return orders;
-        var own = v.Ships.Where(s => s.Side == _side && Armed(s)).ToList();
+        var own = v.Ships.Where(s => s.Side == _side && Armed(s) && !s.Docked).ToList(); // that one lies in its dock. rule: m7-space-battle §31.8
         var enemies = v.Ships.Where(s => s.Side != _side).ToList();
         if (enemies.Count > 0) _seen = v.Tick;
         var big = own.Where(s => Heavy(s.Class)).ToList();
@@ -54,7 +54,7 @@ public sealed class SimpleEnemy : ISpaceCommander
     /// </summary>
     private void Leave(SpaceView v, List<SpaceOrder> orders)
     {
-        foreach (var s in v.Ships.Where(s => s.Side == _side && !Drifts(s))) orders.Add(Away(v, s));
+        foreach (var s in v.Ships.Where(s => s.Side == _side && !Drifts(s) && !s.Docked)) orders.Add(Away(v, s));
     }
 
     /// <summary>The order to leave by the edge of the field that the ship reaches first, its turn counted, and that does not lie past its nearest enemy. rule: m7-space-battle §18.6, §19.5</summary>

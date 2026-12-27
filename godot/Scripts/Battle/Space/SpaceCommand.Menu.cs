@@ -11,7 +11,7 @@ public partial class SpaceCommand
 {
     const float MenuAfter = 0.33f, MenuFar = 74, MenuNear = 26, MenuSide = 40; // seconds; points from the middle to a choice, the plain click in the middle, and a choice's side
     /// <summary>A choice: what it orders the ships (shown while the pointer is on it), or what else it does.</summary>
-    sealed record RingItem(string Name, string[] Icon, Rules.SpaceOrder[] Orders, Action Does = null) { public Rect2 Box, Word; }
+    sealed record RingItem(string Name, string[] Icon, Rules.SpaceOrder[] Orders, Action Does = null, bool Loose = true /* the chosen squadrons without a ship go along */) { public Rect2 Box, Word; }
     RingItem[] _menu = []; int _menuOver = -1; Vector2 _menuAt; SpacePane _ringPane;
     bool MenuUp => _menu.Length > 0; /// <summary>For the checks: the choices of the ring and where they stand, in points of the picture; the one under the pointer.</summary>
     public IEnumerable<(string Name, Vector2 At)> MenuShows => _menu.Select(c => (c.Name, c.Box.GetCenter() * (GetViewportRect().Size / Wide))); /* how much of it lies over the clock, the lists, the panels: 0 to 1 */ public float MenuOver { get { var own = _menu.SelectMany(c => new[] { c.Box, c.Word }).ToArray(); return own.Length == 0 ? 0 : Taken().Sum(b => own.Sum(o => o.Intersection(b).Area)) / own.Sum(o => o.Area); } } public string MenuOn => _menuOver >= 0 ? _menu[_menuOver].Name : "";
@@ -32,7 +32,7 @@ public partial class SpaceCommand
     /// <summary>The button comes up. True: it was on one of the choices, and that is done.</summary>
     bool TakeMenu()
     {
-        if (!MenuUp) return false; Menus1(); var c = _menuOver >= 0 ? _menu[_menuOver] : null; _menu = []; _menuOver = -1; if (c == null) return false; Did("menu"); if (c.Does != null) c.Does(); else Give(c.Orders); return true;
+        if (!MenuUp) return false; Menus1(); var c = _menuOver >= 0 ? _menu[_menuOver] : null; _menu = []; _menuOver = -1; if (c == null) return false; Did("menu"); if (c.Loose) SendLoose(_pressed, false); if (c.Does != null) c.Does(); else Give(c.Orders); return true;
         void Menus1() => _menuOver = OnMenu();
     }
 
@@ -48,16 +48,16 @@ public partial class SpaceCommand
         {
             void Attack(string name, string[] icon, Rules.AttackManner how) => all.Add(new(name, icon, Attacks(on, _ => how), () => { foreach (int i in _chosen) _manner[i] = how; Give(Attacks(on, _ => how)); }));
             if (guns) { Attack("Attack", SpaceIcons.Close, Rules.AttackManner.Close); Attack("From behind", SpaceIcons.Behind, Rules.AttackManner.FromBehind); Attack("Keep away", SpaceIcons.Afar, Rules.AttackManner.KeepAway); }
-            if (_chosen.Any(i => _view.Ship(i) is { Class.HasBeam: true } s && !ShotOut(s))) all.Add(_chosen.All(i => HoldsBy(i) == on || _view.Ship(i) is not { Class.HasBeam: true }) ? new("Let it go", SpaceIcons.HoldBeam, _chosen.Where(i => HoldsBy(i) == on).Select(i => Rules.SpaceOrder.Attack(i, on, MannerOf(i))).ToArray()) : new("Hold", SpaceIcons.HoldBeam, HoldOrders(on))); if (wing.Length > 0) all.Add(new(wing.Any(f => f.Waits && f.Order?.Target == on) ? "Fighters go in now" : "Fighters strike", SpaceIcons.Strike, [], () => StrikeAt(on)));
+            if (_chosen.Any(i => _view.Ship(i) is { Class.HasBeam: true } s && !ShotOut(s))) all.Add(_chosen.All(i => HoldsBy(i) == on || _view.Ship(i) is not { Class.HasBeam: true }) ? new("Let it go", SpaceIcons.HoldBeam, _chosen.Where(i => HoldsBy(i) == on).Select(i => Rules.SpaceOrder.Attack(i, on, MannerOf(i))).ToArray(), Loose: false) : new("Hold", SpaceIcons.HoldBeam, HoldOrders(on))); if (wing.Length > 0) all.Add(new(wing.Any(f => f.Waits && f.Order?.Target == on) ? "Fighters go in now" : "Fighters strike", SpaceIcons.Strike, [], () => StrikeAt(on), false));
             return [.. all];
         }
         if (on >= 0)
         {
-            all.Add(new("Escort", SpaceIcons.Defensive, _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray())); if (wing.Length > 0) all.Add(new("Fighters guard it", SpaceIcons.Strike, [], () => TakeStrike(on, _pressed))); if (wing.Any(IsOut)) all.Add(new("Fighters land", SpaceIcons.Home, [], () => { foreach (int i in _chosen.Where(i => Wing(i).Any())) { _winged[i] = (false, _view.Tick); Send(Rules.SpaceOrder.Recall(i)); } Sent(); })); return [.. all];
+            all.Add(new("Escort", SpaceIcons.Defensive, _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray())); if (wing.Length > 0) all.Add(new("Fighters guard it", SpaceIcons.Strike, [], () => TakeStrike(on, _pressed), false)); if (wing.Any(IsOut)) all.Add(new("Fighters land", SpaceIcons.Home, [], () => { foreach (int i in _chosen.Where(i => Wing(i).Any())) { _winged[i] = (false, _view.Tick); Send(Rules.SpaceOrder.Recall(i)); } CallLoose(); Sent(); }, false)); return [.. all];
         }
         _asPlace = true; var way = OrdersAt(_pressed, false, null); _asPlace = false; if (way.Length == 0) return []; all.Add(new("Move", SpaceIcons.Go, way)); all.Add(new("Move quietly", SpaceIcons.Quiet, [.. way, .. _chosen.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Passive))], () => { Give([.. way, .. _chosen.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Passive))]); _stealthy.UnionWith(_chosen); }));
         if (_chosen.Count > 1) { var to = SpaceLog.Mm(Ground(_pressed)); var form = _form ?? Rules.FormationKind.Wedge; all.Add(new("Move in formation", form switch { Rules.FormationKind.Column => SpaceIcons.Column, Rules.FormationKind.Line => SpaceIcons.Line, _ => SpaceIcons.Formation }, [.. Rules.Formation.Orders(_view, _chosen, form, to.X, to.Y, null)], () => { _form = form; Give([.. Rules.Formation.Orders(_view, _chosen, form, to.X, to.Y, null)]); })); }
-        _backing = true; var back = OrdersAt(_pressed, false, null); _backing = false; all.Add(new("Back up", SpaceIcons.Back, back)); if (wing.Length > 0) all.Add(new("Fighters go there", SpaceIcons.Strike, [], () => TakeStrike(-1, _pressed))); return [.. all];
+        _backing = true; var back = OrdersAt(_pressed, false, null); _backing = false; all.Add(new("Back up", SpaceIcons.Back, back, Loose: false)); if (wing.Length > 0) all.Add(new("Fighters go there", SpaceIcons.Strike, [], () => TakeStrike(-1, _pressed), false)); return [.. all];
     }
 
     readonly HashSet<int> _stealthy = new(); // sent somewhere quietly: they hold their fire on this way only

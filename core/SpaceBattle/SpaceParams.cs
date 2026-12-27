@@ -116,6 +116,8 @@ public sealed record SpaceParams
     public int WayPercent { get; init; } = 20;
     /// <summary>The same for a ship without a gun that hurts a shield, once its side has seen an enemy: heavy ships glide, small ships dart. Admiral (47). rule: m7-space-battle §10.7</summary>
     public int DartPercent { get; init; } = 60;
+    /// <summary>A small ship that fights takes no flight on which it is slower than a tenth of its top speed for longer than so many ticks, and reckons with enemies that brake for it. 0: it stops and turns as others do. rule: m7-space-battle §10.7 (order 174)</summary>
+    public int SmallStandTicks { get; init; } = 10;
     /// <summary>
     /// A small ship behind an armoured target flies round and round there: 100 = a circle, 150 = one and a half times as wide across the stern as deep; 0 = to and fro
     /// across the stern, bow first one way and stern first the other. Admiral (63). rule: m7-space-battle §10.10
@@ -309,6 +311,8 @@ public sealed record SpaceParams
     public int QuietMeantTicks { get; init; } = 300;
     /// <summary>So long nobody has fired in this battle and nobody sees or hears an enemy: the attackers' edge begins to move in. 0 = never. Admiral (77). rule: m7-space-battle §27.1</summary>
     public int HidingTicks { get; init; } = 900;
+    /// <summary>So long the attackers have come no nearer and fought no bigger ship, whoever sees whom: their edge begins to move in, also after the first shot. 0 = never. DEFAULT (the Specials lead). rule: m7-space-battle §27.1</summary>
+    public int IdleTicks { get; init; } = 1800;
     /// <summary>It moves so fast, metres a second. Admiral (77: 500 m every 10 seconds). rule: m7-space-battle §27.2</summary>
     public int FrontMps { get; init; } = 50;
     /// <summary>It begins so far outside the field: who hears of it has the time to get going. Admiral (2026-12-25). rule: m7-space-battle §27.2</summary>

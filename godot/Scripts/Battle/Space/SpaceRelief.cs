@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Godot;
@@ -71,8 +72,8 @@ public static class SpaceRelief
         return rise;
     }
 
-    /// <summary>For each triangle and each of its corners the distance (metres) to the triangle's three sides where the side is a real, outward edge of the hull that does not look down, else far away: nine numbers a triangle. grown: a fighter is measured as large as it is drawn.</summary>
-    public static float[] Edges(Vector3[] v, int[] ix, float grown = 1)
+    /// <summary>For each triangle and each of its corners the distance (metres) to the triangle's three sides where the side is a real, outward edge of the hull that does not look down, else far away: nine numbers a triangle. slim: which triangles belong to a face too small or too narrow for a window, such as the floor of the seam between two plates. grown: a fighter is measured as large as it is drawn.</summary>
+    public static float[] Edges(Vector3[] v, int[] ix, out bool[] slim, float grown = 1)
     {
         if (grown != 1) { var big = new Vector3[v.Length]; for (int i = 0; i < v.Length; i++) big[i] = v[i] * grown; v = big; }
         const float None = 4000; int n = ix.Length / 3; var to = new float[ix.Length * 3]; Array.Fill(to, None);
@@ -93,6 +94,15 @@ public static class SpaceRelief
                 for (; o >= 0 && !edge; o = next[o]) { int q = o / 3; edge = q != t && flat[q].Dot(flat[t]) < 0.86f && flat[q].Y + flat[t].Y > -0.2f && flat[t].Dot(v[ix[q * 3 + (o % 3 + 2) % 3]] - a) < -0.05f; }
                 if (edge) for (int q = 0; q < 3; q++) to[(t * 3 + q) * 3 + s] = q == (s + 2) % 3 ? tall : 0;
             }
+        // a face is all triangles that hang together without a real bend; twice its size by the length of its rim is about how wide it is
+        const float Room = 3.2f; var of = Enumerable.Range(0, n).ToArray(); int Root(int t) { while (of[t] != t) t = of[t] = of[of[t]]; return t; } var rim = new float[n]; var size = new float[n];
+        for (int t = 0; t < n; t++)
+        {
+            size[t] = (v[ix[t * 3 + 1]] - v[ix[t * 3]]).Cross(v[ix[t * 3 + 2]] - v[ix[t * 3]]).Length() / 2;
+            for (int s = 0; s < 3; s++) { bool bends = true; for (int o = first[Side(t, s)]; o >= 0; o = next[o]) if (o / 3 != t && flat[o / 3].Dot(flat[t]) >= 0.86f) { bends = false; of[Root(o / 3)] = Root(t); } if (bends) rim[t] += (v[ix[t * 3 + (s + 1) % 3]] - v[ix[t * 3 + s]]).Length(); }
+        }
+        for (int t = 0; t < n; t++) if (Root(t) is var r && r != t) { rim[r] += rim[t]; size[r] += size[t]; }
+        slim = new bool[n]; for (int t = 0; t < n; t++) slim[t] = 2 * size[Root(t)] < Room * rim[Root(t)];
         return to;
     }
 }

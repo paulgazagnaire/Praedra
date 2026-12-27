@@ -77,7 +77,7 @@ public partial class SpaceCommand
                 left -= length;
             }
         }
-        foreach (var (a, b) in _hatch) _over.Line(a, b, White * 0.55f, 1.3f);
+        foreach (var (a, b) in _hatch) _over.Line(a, b, White * (0.55f * Mathf.SmoothStep(0.5f, 0.9f, _calm)), 1.3f);
     }
 
     int _coverBy = -1; const float BigEnough = 0.7f; /// <summary>For the check: the friend whose hull is the cover, -1: a rock, or none.</summary>
