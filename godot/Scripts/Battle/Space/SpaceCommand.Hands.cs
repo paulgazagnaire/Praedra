@@ -112,6 +112,7 @@ public partial class SpaceCommand
     void Button(InputEventMouseButton b)
     {
         if (b is { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right } && JustGone(b.Position) && _wire.At(b.Position) is not { Name: "fire" }) return; // it was meant for a line of news that is no longer there; the button is there
+        if (b.Pressed && JustStopped && !Watching && (b.ButtonIndex == MouseButton.Right || b.ButtonIndex == MouseButton.Left && _dying.Length > 0 && !Covered(b.Position))) { if (b.ButtonIndex == MouseButton.Right) Refuse("It has just stopped. Nobody was sent", b.Position); return; } // this click was on its way before the battle stopped: the picture has moved from under it, and somebody else is chosen now (order 176, critic: the dying flagship was sent at the enemy with it). And a click that was to choose somebody would let go of the ship that is dying. The same 0.7 s as for the space bar; the buttons and the lists work at once
         if (!b.Pressed && _up?.ButtonIndex == b.ButtonIndex) _up = null; if (Over && b.ButtonIndex is (MouseButton.Left or MouseButton.Right)) { _left = _right = _drawn = false; _grip = Grip.None; return; } // the battle is decided: only the camera is left to move
         switch (b.ButtonIndex)
         {
