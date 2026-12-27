@@ -29,3 +29,6 @@ float shade_at(vec3 p) { // units
 	return mix(light, 1.0, smoothstep(top - 0.4, top + 0.4, up));
 #endif
 }
+// The same for small stones. In the wide shadow of a planet (dusky, SpaceMap.Dusk) they go dim as the great ones do, as far out as they lie; shade_at itself says nothing of it, for ships must stay to be seen.
+uniform float dusky = 0.0;
+float shade_on_stone(vec3 p) { float up = p.y - gas_y; return dusky > 0.0 ? shade_at(p) * under_clouds((p.xz - sun_dir.xz * (up / sun_dir.y)) / shade_span + 0.5, up) : shade_at(p); }

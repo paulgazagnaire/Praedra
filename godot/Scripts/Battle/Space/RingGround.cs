@@ -13,7 +13,7 @@ public sealed record RingGround
     /// <summary>Degrees the ring runs aslant under the field; from the planet's middle to the middle of the field along the ring; the planet's radius.</summary>
     public float Side { get; init; } = -18; public float Far { get; init; } = 70; public float Large { get; init; } = 14;
     /// <summary>So far to both sides of the middle of the field the ring has a finer picture of its own (kilometres).</summary>
-    const float Near = 32;
+    const float Near = 32; bool Small => Far < Near + 14; // a small ring's own picture is fine enough
     /// <summary>How deep under the ships it lies.</summary>
     public float Low { get; init; } = 0.25f;
     /// <summary>The shadow: how many degrees its axis is turned from the way from the planet to the field; how soft its edge is.</summary>
@@ -21,6 +21,10 @@ public sealed record RingGround
 
     /// <summary>The gap a great stone has swept: how broad, in halves of its own breadth, and how long it takes to close behind it.</summary>
     public Vector2 Cut { get; init; } = new(1.25f, 1.7f);
+
+    /// <summary>The same in the field of an Edict, where everything stands 22/15 farther out.</summary>
+    public RingGround In(bool wide) => wide ? this with { Grown = SpaceMap.WidePlaces, Far = Far * SpaceMap.WidePlaces, Large = Large * SpaceMap.WidePlaces } : this;
+    float Grown { get; init; } = 1;
 
     Vector3 Along => new(MathF.Cos(Mathf.DegToRad(Side)), 0, MathF.Sin(Mathf.DegToRad(Side))); Vector3 To => new(MathF.Sin(Mathf.DegToRad(Side)), 0, -MathF.Cos(Mathf.DegToRad(Side)));
     /// <summary>The planet's middle: in the ring's own plane.</summary>
@@ -60,7 +64,7 @@ public sealed record RingGround
     /// <summary>All of it for a shader that draws it. blocks: the great stones of the field; more: others far off, where they stand (along the ring, outward), half as broad across it, half as long along it.</summary>
     public void Put(ShaderMaterial m, SpaceSeen seen, Func<float, float, ImageTexture> bands, float from, float till, SpaceBody[] blocks, params Vector4[] more)
     {
-        var w = seen.Sky * World; m.Put("rg_along", seen.Sky * Along); m.Put("rg_to", seen.Sky * To); m.Put("rg_low", -Low); m.Put("rg_far", Far); m.Put("rg_world", new Vector4(w.X, w.Y, w.Z, Large)); m.Put("rg_shade", new Vector2(Mathf.DegToRad(Shade), Soft)); m.Put("rg_bands", bands(from, till)); m.Put("rg_from", new Vector2(from, till)); m.Put("rg_near", bands(Far - Near, Far + Near)); m.Put("rg_near_from", new Vector2(Far - Near, Far + Near));
+        var w = seen.Sky * World; m.Put("rg_along", seen.Sky * Along); m.Put("rg_to", seen.Sky * To); m.Put("rg_low", -Low); m.Put("rg_far", Far); m.Put("rg_world", new Vector4(w.X, w.Y, w.Z, Large)); m.Put("rg_shade", new Vector2(Mathf.DegToRad(Shade), Soft)); m.Put("rg_bands", bands(from, till)); m.Put("rg_from", new Vector2(from, till) * Grown); m.Put("rg_near", Small ? m.GetShaderParameter("rg_bands").As<ImageTexture>() : bands(Far - Near, Far + Near)); m.Put("rg_near_from", Small ? new Vector2(from, till) * Grown : new Vector2(Far - Near, Far + Near));
         var at = new Vector4[16]; int n = Math.Min(16, blocks.Length); var along = seen.Sky * Along; var to = seen.Sky * To;
         for (int i = 0; i < n; i++)
         {

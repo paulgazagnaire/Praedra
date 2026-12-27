@@ -98,7 +98,7 @@ void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / UNIT;
 	v_kind = COLOR; v_fire.rgb = fire_at(v_world, normalize(had * (NORMAL / s)));
 #ifdef PLAIN
-	v_fire.w = shade_at(v_world);
+	v_fire.w = shade_on_stone(v_world);
 #else
 	v_fire.w = clamp(0.03 + (length(CAMERA_POSITION_WORLD / UNIT - v_world) - fog_from) * fog_far, 0.0, 0.42);
 #endif
@@ -129,7 +129,7 @@ float sun_at(vec3 p, vec3 n, float coarse) {
 #else
 	float up = p.y - gas_y, facing = dot(n, sun_dir); if (up < 0.0) return shade_on_gas(p.xz); if (facing < -0.35) return 0.0;
 	vec2 size = vec2(textureSize(shade_top, 0)), u = ((p.xz - sun_dir.xz * (up / sun_dir.y)) / shade_span + 0.5) * size - 0.5, at = floor(u), f = u - at;
-	if (min(at.x, at.y) < 1.0 || max(at.x, at.y) > size.x - 3.0) return 1.0;
+	if (min(at.x, at.y) < 1.0 || max(at.x, at.y) > size.x - 3.0) return under_clouds((u + 0.5) / size, up); // beyond the picture no rock throws a shadow, but a planet does
 	float free = min(0.10 + 1.6 * shade_span / size.x * length(n.xz) * sun_dir.y / max(facing, 0.04), 3.0) + coarse;
 	vec4 sees = step(textureGather(shade_top, (at + 1.0) / size) * shade_high, vec4(up + free));
 	return mix(mix(sees.w, sees.z, f.x), mix(sees.x, sees.y, f.x), f.y) * under_clouds((u + 0.5) / size, up);

@@ -6,7 +6,7 @@ using PraedraViewer.Battle.Space.Maps;
 
 namespace PraedraViewer.Battle.Space;
 
-/// <summary>High above a pale giant and its ring: a river of stones from side to side, two fords, and the small moon that herds it.</summary>
+/// <summary>In the ring of a pale giant: a river of stones from side to side, two fords, and the small moon that herds it. The giant itself is out of the picture; its shadow lies across the fight.</summary>
 public sealed class Rings : SpaceMap
 {
     public override string Id => "rings";
@@ -15,30 +15,29 @@ public sealed class Rings : SpaceMap
     public override SunLook Sun => new() { From = 300, Up = 19, Colour = new(1.0f, 0.955f, 0.88f), Strength = 1.35f, Above = new(0.080f, 0.082f, 0.105f), Below = new(0.115f, 0.092f, 0.078f), Back = new(0.80f, 0.75f, 0.68f) };
     public override GasLook Gas => null;
 
-    // the river: the way it runs, and how far from its middle it lies, in kilometres (the stones stand on that bow; the rules know their places)
-    static readonly float Side = Mathf.DegToRad(-9); const float Far = 92;
+    // the river: the way it runs, and how far from its middle it lies, in kilometres (the stones stand on that bow; the rules know their places). River, dust, ring and shadow all go round this ONE middle: with a middle for each the stones were a patch
+    // of things to play with on top of a picture (Paul, 2026-12-27 21:13)
+    static readonly float Side = Mathf.DegToRad(-9); const float Far = 26;
     static readonly Vector3 Along = new(Mathf.Cos(Side), 0, Mathf.Sin(Side));
-    static readonly Vector3 Moon = new(5750, -60, -650); const float MoonSize = 1250;
+    static readonly Vector3 Moon = River(5780, 435) + Vector3.Down * 60; const float MoonSize = 1250;
 
-    /// <summary>The giant, in kilometres, and the plane of its ring: level, through its middle, and so deep below that one sees all of it bend. From within a ring's own plane its bands are straight lines. The river is a stray thread that runs high above it.</summary>
-    static readonly RingGround Ground = new() { Side = -9, Far = 120, Large = 35, Shade = 18.7f, Soft = 0.6f, Cut = new(0.50f, 4.5f) };
-    const float RingFrom = 42, RingTill = 300;
-    // pale: single bright streams; the bluish ones lie beside the river, so that the stones and the ships stand before cold ground
-    static ImageTexture GroundBands(float from, float till) => RingGround.Bands(from, till, 57, 0.04f, 1,
-        new(44, 55.5f, 0.85f, 0.50f, 0.3f), new(57, 62, 1, 0.46f, 0.15f), new(62, 66, 1, 0.70f, 0.75f), new(66, 71, 1, 0.52f, 0.35f), new(72.2f, 72.8f, 0.6f, 0.6f, 0.4f), new(74.6f, 80, 1, 0.42f, 0.08f), new(80, 83.5f, 1, 0.64f, 0.85f), new(83.5f, 85, 1, 0.88f, 0.5f), new(85, 88, 1, 0.50f, 0.3f),
-        new(89.4f, 96, 1, 0.45f, 0.18f), new(96, 99, 0.95f, 0.60f, 0.85f), new(99, 100.4f, 1, 0.90f, 0.5f), new(100.4f, 102.6f, 0.95f, 0.50f, 0.6f), new(104, 104.25f, 0.6f, 0.6f, 0.4f),
-        new(105.2f, 108.5f, 0.95f, 0.42f, 0.08f), new(108.5f, 109.6f, 0.95f, 0.82f, 0.5f), new(109.6f, 112.4f, 0.95f, 0.50f, 0.75f), new(113.1f, 113.25f, 0.6f, 0.6f, 0.4f), new(114.2f, 117.8f, 0.95f, 0.47f, 0.12f), new(117.7f, 121.9f, 0.80f, 0.30f, 0.35f),
-        new(121.8f, 123.9f, 0.95f, 0.46f, 0.75f), new(124.4f, 126.7f, 0.95f, 0.50f, 0.10f), new(127.3f, 129.6f, 0.95f, 0.52f, 0.85f), new(129.6f, 130.3f, 0.95f, 0.78f, 0.5f), new(130.3f, 134, 0.95f, 0.42f, 0.15f), new(135, 135.12f, 0.5f, 0.6f, 0.4f),
-        new(136.6f, 140, 1, 0.58f, 0.85f), new(140, 147, 1, 0.46f, 0.3f), new(147, 156, 1, 0.44f, 0.08f), new(158.5f, 166, 0.95f, 0.60f, 0.8f), new(166, 169, 0.95f, 0.86f, 0.5f), new(169, 180, 0.95f, 0.50f, 0.35f), new(180, 194, 0.95f, 0.43f, 0.1f),
-        new(198, 199, 0.5f, 0.6f, 0.4f), new(203, 215, 0.9f, 0.58f, 0.8f), new(215, 236, 0.9f, 0.48f, 0.3f), new(236, 298, 0.8f, 0.46f, 0.12f));
-    /// <summary>The middle that the river's dust runs round in the picture, so many kilometres off: much nearer than the giant, or its threads would be straight.</summary>
-    const float Bend = 70;
+    /// <summary>The giant and its ring, in kilometres: small enough that one sees it bend, and no larger than a picture shows (Paul, 21:13: "reduce the overall size of the rings around the planet, so we display less").</summary>
+    static readonly RingGround Ground = new() { Side = -9, Far = Far, Large = 12, Shade = 26, Soft = 0.6f, Cut = new(0.42f, 2.6f) };
+    const float RingFrom = 13.4f, RingTill = 46;
+    // pale: single bright streams; the bluish ones lie beside the river, so that the stones and the ships stand before cold ground. Towards the giant it thins out into gauze, and outward too: no edge is cut
+    static ImageTexture GroundBands(float from, float till) => RingGround.Bands(from, till, 57, 0.025f, 1,
+        new(13.6f, 14.9f, 0.16f, 0.40f, 0.3f), new(15.0f, 16.3f, 0.34f, 0.44f, 0.5f), new(16.5f, 18.6f, 0.95f, 0.46f, 0.08f), new(18.6f, 19.5f, 0.95f, 0.82f, 0.5f), new(19.5f, 21.3f, 0.95f, 0.52f, 0.80f), new(21.7f, 21.8f, 0.6f, 0.6f, 0.4f),
+        new(22.3f, 24.6f, 0.95f, 0.50f, 0.12f), new(24.5f, 27.4f, 0.95f, 0.46f, 0.60f), new(27.3f, 28.5f, 0.95f, 0.50f, 0.80f), new(28.8f, 30.3f, 0.95f, 0.54f, 0.10f), new(30.6f, 32.0f, 0.95f, 0.55f, 0.85f), new(32.0f, 32.6f, 0.95f, 0.80f, 0.5f), new(32.6f, 34.8f, 0.95f, 0.46f, 0.15f),
+        new(35.3f, 35.4f, 0.5f, 0.6f, 0.4f), new(36.2f, 38.6f, 0.95f, 0.56f, 0.85f), new(38.6f, 41.6f, 0.85f, 0.48f, 0.12f), new(42.3f, 44.2f, 0.45f, 0.46f, 0.5f), new(44.5f, 45.6f, 0.18f, 0.44f, 0.3f));
+
+    /// <summary>The same in the field that is worked out now: an Edict's is wider.</summary>
+    static RingGround Here => Ground.In(SpaceLook.Span > 20000);
 
     public override void Sky(SpaceSky sky)
     {
         sky.Add(new SpacePlanet
         {
-            Home = true, NoRing = true, HomeBright = 0.36f, Shone = new(0.0085f, 0.0130f, 0.0230f), ShoneFrom = new Vector3(0.10f, 0.30f, 0.95f).Normalized(), Day = Ground.Day, At = Ground.World * 1000, Radius = Ground.Large * 1000, Lean = 0, Tip = 0, Kind = PlanetKind.Gas, Seed = 57, Belts = 17, Stirred = 0.58f, Oval = (0.53f, 2.55f, 0.062f, 3.4f), Clouds = 0, Bright = 0.32f, DuskWide = 0.20f, AirWide = 0.8f,
+            Home = true, NoRing = true, HomeBright = 0.36f, Shone = new(0.0085f, 0.0130f, 0.0230f), ShoneFrom = new Vector3(0.10f, 0.30f, 0.95f).Normalized(), Day = Here.Day, At = Here.World * 1000, Radius = Here.Large * 1000, Lean = 0, Tip = 0, Kind = PlanetKind.Gas, Seed = 57, Belts = 17, Stirred = 0.58f, Oval = (0.53f, 2.55f, 0.062f, 3.4f), Clouds = 0, Bright = 0.32f, DuskWide = 0.20f, AirWide = 0.8f,
             Colours = [Ink.Of("#6e4f4c"), Ink.Of("#a07c68"), Ink.Of("#cdb291"), Ink.Of("#efe0c4"), Ink.Of("#f3e8d2")], Air = Ink.Of("#f0cdb8"), Dusk = Ink.Of("#5c4348"),
         });
         sky.Horizon = true; sky.Far = SpaceSky.Plain(new Vector3(0.004f, 0.004f, 0.009f), new Vector3(0.0038f, 0.0046f, 0.0085f), 21, 1.2f).Far; sky.Stars = new StarsLook { Bright = 1.4f, Many = 18000 };
@@ -75,7 +74,7 @@ public sealed class Rings : SpaceMap
     public override void More(Node3D root, SpaceSeen seen)
     {
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_view") };
-        m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); m.Put("giant", seen.Sky * new Vector3(Along.Z, 0, -Along.X) * Bend); m.Put("inland", Far - Bend); m.Put("rg_grain", RingGrain.Ice); m.Put("rg_grainy", 1); m.Put("rg_lines", 1); m.Put("rg_cold", new Vector3(0.72f, 0.91f, 1.20f)); m.Put("rg_warm", new Vector3(1.05f, 1, 0.85f)); m.Put("rg_calm", 0.60f); m.Put("rg_quiet", new Vector2(9, 30)); m.Put("rg_depth", new Vector3(0.0024f, 0.0035f, 0.0085f)); Ground.Put(m, seen, GroundBands, RingFrom, RingTill, seen.Bodies.OrderByDescending(b => b.Size).Take(14).ToArray()); m.Put("along", seen.Sky * Along); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; m.Put("moon", new Vector4(Moon.X * P, 0, Moon.Z * P, MoonSize * S) / 1000);
+        m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; m.Put("giant", seen.Sky * new Vector3(Along.Z, 0, -Along.X) * Far * P); m.Put("inland", 92 - Far * P); m.Put("rg_grain", RingGrain.Ice); m.Put("rg_grainy", 1); m.Put("rg_lines", 1); m.Put("rg_cold", new Vector3(0.72f, 0.91f, 1.20f)); m.Put("rg_warm", new Vector3(1.05f, 1, 0.85f)); m.Put("rg_calm", 0.80f); m.Put("rg_night", new Vector3(0.0062f, 0.0078f, 0.0125f)); m.Put("rg_quiet", new Vector2(9, 30)); m.Put("rg_depth", new Vector3(0.0024f, 0.0035f, 0.0085f)); Ground.In(seen.Wide).Put(m, seen, GroundBands, RingFrom, RingTill, [.. seen.Bodies.Take(1)]); m.Put("along", seen.Sky * Along); m.Put("moon", new Vector4(Moon.X * P, 0, Moon.Z * P, MoonSize * S) / 1000);
         float way = seen.Sky.X.X; m.Put("grown", P); m.Put("fords", new Vector4(way * West * P, way * (seen.Wide ? WideEast : East), WideFord * P + 40, seen.Wide ? WideRoom : Ford + 20) / 1000); // the dust is open where the stones leave room
         seen.Dress(m); if (seen.Over is { } l) Stuff(m, l);
         var dots = new SpaceDots(seen, m); root.AddChild(dots); var sheet = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_sheet"), RenderPriority = -69 }); sheet.Put("seen", dots.GetTexture()); sheet.Put("in_shade", 0.24f);
@@ -85,8 +84,9 @@ public sealed class Rings : SpaceMap
     // ---------------------------------------------------------------- the river
 
     static readonly BodyLook Stone = BodyLook.Of(BodyStuff.Rubble) with { Dark = new(0.052f, 0.045f, 0.045f), Pale = new(0.140f, 0.115f, 0.095f), Dust = new(0.175f, 0.150f, 0.128f), Dusty = 0.4f, Bump = 0.9f, Tile = 330 }, Hard = BodyLook.Of(BodyStuff.Stone) with { Dark = new(0.034f, 0.030f, 0.032f), Pale = new(0.112f, 0.092f, 0.083f), Dust = new(0.160f, 0.138f, 0.118f), Dusty = 0.35f }, Old = BodyLook.Of(BodyStuff.Stone) with { Dark = new(0.028f, 0.024f, 0.027f), Pale = new(0.088f, 0.071f, 0.063f), Dust = new(0.122f, 0.100f, 0.084f), Dusty = 0.65f, Bump = 1.25f, Tile = 760 };
-    /// <summary>The middle of the river at so many metres along it.</summary>
-    static Vector3 River(float s, float off) { float sag = s * s / (2 * Far * 1000); return Along * s + new Vector3(Along.Z, 0, -Along.X) * (sag - off); }
+    /// <summary>A place in the river, so many metres along it and so many outward from its middle, and the way back from a place to the two.</summary>
+    static Vector3 River(float s, float off) { const float R = Far * 1000; float a = s / R; return Along * ((R + off) * MathF.Sin(a)) + new Vector3(Along.Z, 0, -Along.X) * (R - (R + off) * MathF.Cos(a)); }
+    static (float S, float Off) Lies(Vector3 at) { const float R = Far * 1000; float x = at.Dot(Along), y = R - at.Dot(new Vector3(Along.Z, 0, -Along.X)); return (MathF.Atan2(x, y) * R, MathF.Sqrt(x * x + y * y) - R); }
 
     // two fords, so many metres along the river
     const float West = -3150, East = 1900, WideFord = 1080, Ford = 600; // the west one is wide enough for an Edict (2.1 km)
@@ -94,37 +94,58 @@ public sealed class Rings : SpaceMap
     const float WideEast = 2700, WideRoom = 1720;
     static Vector3? Back(Vector3 at, float size)
     {
-        const float P = WidePlaces; float s = at.Dot(Along) * P, reach = size * WideSizes * 1.05f, off = s - WideEast, need = WideRoom + reach; if (MathF.Abs(off) >= need) return null;
+        const float P = WidePlaces; var (was, aside) = Lies(at); float s = was * P, reach = size * WideSizes * 1.05f, off = s - WideEast, need = WideRoom + reach; if (MathF.Abs(off) >= need) return null;
         // the nearer it stood to the middle, the farther back into the bank: they do not pile up in one line
-        float to = need + 0.45f * (need - MathF.Abs(off)); return new Vector3(at.X * P, at.Y * WideSizes, at.Z * P) + Along * (MathF.Sign(off) * to - off);
+        float to = need + 0.45f * (need - MathF.Abs(off)); return (River((WideEast + MathF.Sign(off) * to) / P, aside) * P) with { Y = at.Y * WideSizes };
     }
     static bool Open(float s, float room) => MathF.Abs(s - West) < WideFord + room || MathF.Abs(s - East) < Ford + room;
 
-    public override IEnumerable<SpaceBody> Bodies()
+    /// <summary>The first ten for the stones, the same ten with fewer triangles for the little ones: slabs, splinters, pairs that touch, lumps, no two alike. The last is the moon.</summary>
+    static readonly Lazy<SpaceForm[]> Forms = new(() =>
     {
-        SpaceForm moon = null; var few = new SpaceForm[20]; // the first ten for the stones, the same ten with fewer triangles for the little ones
-        System.Threading.Tasks.Parallel.For(0, 21, i =>
+        var all = new SpaceForm[21]; System.Threading.Tasks.Parallel.For(0, 21, i =>
         {
-            if (i == 20) { moon = RingForms.Shepherd(2, 66); return; } float fine = i < 10 ? 18 : 8;
-            few[i] = (i % 10) switch // slabs, splinters, pairs that touch, lumps: no two alike
+            if (i == 20) { all[i] = RingForms.Shepherd(2, 66); return; } float fine = i < 10 ? 18 : 8;
+            all[i] = (i % 10) switch
             {
                 0 => SpaceForms.Rubble(50, fine, new Vector3(1.25f, 0.65f, 0.85f)), 1 => SpaceForms.Rock(51, fine, new Vector3(1.20f, 0.30f, 0.95f), 0.8f), 2 => SpaceForms.Rock(52, fine, new Vector3(1.55f, 0.42f, 0.44f), 0.9f), 3 => SpaceForms.Metal(53, fine, new Vector3(1.1f, 0.7f, 0.8f)), 4 => BeltForms.Twins(54, fine),
                 5 => IceForms.Berg(55, fine, new Vector3(1.4f, 0.45f, 0.7f)), 6 => SpaceForms.Rock(56, fine, new Vector3(1.0f, 0.75f, 0.85f), 0.8f), 7 => MoonForms.Slab(7, fine, 0.26f), 8 => SpaceForms.Rock(58, fine, new Vector3(1.7f, 0.36f, 0.55f), 0.9f), _ => SpaceForms.Rubble(59, fine, new Vector3(0.95f, 0.8f, 0.9f)),
             };
-        });
-        yield return new SpaceBody(moon, BodyStuff.Stone, Moon, MoonSize, new Vector3(0.10f, 0.4f, -0.08f)) { Kind = "large", Look = Old };
-        // stones from side to side, thick in the middle of the river, and two fords without any
-        var r = SpaceLook.Rng(2027); var taken = new List<(Vector2 At, float R)> { (new(Moon.X, Moon.Z), MoonSize * 1.15f) }; int k = 0;
+        }); return all;
+    });
+    /// <summary>One in three is pale.</summary>
+    static bool Pale(int form) => form is 0 or 5 or 9;
+
+    public override IEnumerable<SpaceBody> Bodies()
+    {
+        var few = Forms.Value; yield return new SpaceBody(few[20], BodyStuff.Stone, Moon, MoonSize, new Vector3(0.10f, 0.4f, -0.08f)) { Kind = "large", Look = Old };
+        // Stones from side to side, thick in the middle of the river, and two fords without any. They were drawn on a bow of 92 km, and hundreds of battles have weighed the ways between them: so they are still chosen on that one, and then each stands
+        // as far along the river of today, and as far from its middle, as it did
+        const float Was = 92000; static Vector3 Drawn(float s, float off) => Along * s + new Vector3(Along.Z, 0, -Along.X) * (s * s / (2 * Was) - off);
+        var r = SpaceLook.Rng(2027); var taken = new List<(Vector2 At, float R)> { (new(5750, -650), MoonSize * 1.15f) }; int k = 0;
         foreach (var (many, low, high, room) in new[] { (12, 190f, 340f, 330f), (20, 90f, 175f, 210f), (34, 32f, 75f, 160f) })
             for (int i = 0; i < many; i++) for (int tries = 0; tries < 600; tries++)
             {
-                float s = (float)(r() * 2 - 1) * 7100, off = (float)(r() + r() - 1) * 1150, size = Mathf.Lerp(low, high, (float)Math.Pow(r(), 1.5)); if (Open(s, size)) continue; var p = River(s, off); var q = new Vector2(p.X, p.Z);
-                if (q.Length() > 7200 || taken.Any(t => (t.At - q).Length() < t.R + size + room)) continue; taken.Add((q, size)); int f = (k * 3 + i) % 10; bool pale = f is 0 or 5 or 9;
-                yield return new SpaceBody(few[size > 110 ? f : f + 10], pale ? BodyStuff.Rubble : BodyStuff.Stone, new Vector3(p.X, -0.1f * size, p.Z), size, new Vector3(k * 1.1f, k * 2.3f, k * 0.8f)) { Kind = size > 180 ? "medium" : "small", Look = pale ? Stone : Hard, InWide = Back(new Vector3(p.X, -0.1f * size, p.Z), size) }; k++; break;
+                float s = (float)(r() * 2 - 1) * 7100, off = (float)(r() + r() - 1) * 1150, size = Mathf.Lerp(low, high, (float)Math.Pow(r(), 1.5)); if (Open(s, size)) continue; var p = Drawn(s, off); var q = new Vector2(p.X, p.Z);
+                if (q.Length() > 7200 || taken.Any(t => (t.At - q).Length() < t.R + size + room)) continue; taken.Add((q, size)); int f = (k * 3 + i) % 10; var at = River(s, off) with { Y = -0.1f * size };
+                yield return new SpaceBody(few[size > 110 ? f : f + 10], Pale(f) ? BodyStuff.Rubble : BodyStuff.Stone, at, size, new Vector3(k * 1.1f, k * 2.3f, k * 0.8f)) { Kind = size > 180 ? "medium" : "small", Look = Pale(f) ? Stone : Hard, InWide = Back(at, size) }; k++; break;
             }
     }
+    /// <summary>The river does not end where the field ends: the same stones go on in it on both sides, as large and as close together, as far as a picture reaches. Nothing flies there. Form: which of the ten.</summary>
+    static readonly Lazy<(int Form, Transform3D At)[]> Onward = new(() =>
+    {
+        var r = SpaceLook.Rng(2028); var all = new List<(int, Transform3D)>(); var taken = new List<(Vector2 At, float R)>(); const float From = 7000, Till = 21000; int k = 0;
+        foreach (var (many, low, high, room) in new[] { (34, 190f, 340f, 260f), (58, 90f, 175f, 150f), (110, 32f, 75f, 110f) }) // for every kilometre of river as many as in the field
+            for (int i = 0; i < many; i++) for (int tries = 0; tries < 200; tries++)
+            {
+                float s = Mathf.Lerp(From, Till, (float)r()) * (r() < 0.5 ? -1 : 1), off = (float)(r() + r() - 1) * 1250, size = Mathf.Lerp(low, high, (float)Math.Pow(r(), 1.5)); var p = River(s, off); var q = new Vector2(p.X, p.Z);
+                if (q.Length() < 7560 + size * 1.6f || taken.Any(t => (t.At - q).Length() < t.R + size + room)) continue; taken.Add((q, size)); int f = (k * 3 + i) % 10; k++;
+                all.Add((size > 110 ? f : f + 10, new Transform3D(Basis.FromEuler(new Vector3(k * 1.1f, k * 2.3f, k * 0.8f)) * Basis.FromScale(Vector3.One * size), p with { Y = -0.1f * size }))); break;
+            }
+        return [.. all];
+    });
 
-    public override Func<Vector3, float> Dusk(Basis sky) => Ground.Night(sky, 0.26f);
+    const float InShade = 0.15f; public override Func<Vector3, float> Dusk(Basis sky) => Here.Night(sky, InShade);
     public override bool Mixed => true;
     public override float Quieter => 0.67f; // the Admiral, order 198
     public override float Furrow => 20;
@@ -137,7 +158,11 @@ public sealed class Rings : SpaceMap
         yield return new StrewnLook(b, BodyStuff.Stone, StrewnLook.Strew(420, 72, r => In(r, 100, 16, 95, 1600))) { Look = Dim(Hard, 0.7f), Drift = drift, Haze = (900, 9000), InWide = at => Back(at, 0) };
         yield return new StrewnLook(c, BodyStuff.Rubble, StrewnLook.Strew(6500, 73, r => In(r, 60, 4, 22, 1900))) { Look = Dim(Stone, 0.8f), Drift = drift, Haze = (900, 9000), InWide = at => Back(at, 0) };
         yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(1400, 74, r => { var (p, size) = In(r, 0, 3, 14, 1800); return (p with { Y = (float)(r() * 2 - 1) * 60 }, size); })) { Look = Stone, Drift = drift, Haze = (900, 9000), InWide = at => Back(at, 0) };
+        foreach (var kind in Onward.Value.GroupBy(o => o.Form).OrderBy(g => g.Key)) yield return new StrewnLook(Forms.Value[kind.Key], Pale(kind.Key % 10) ? BodyStuff.Rubble : BodyStuff.Stone, [.. kind.Select(o => o.At)]) { Look = Pale(kind.Key % 10) ? Stone : Hard, Haze = (900, 9000), Shades = true };
+        // and it is not the only one: two thinner streams of small stones, in the ring itself and so deep under everything that flies
+        foreach (var (off, wide, many, seed) in new[] { (-5300f, 500f, 420, 77), (7300f, 700f, 620, 78) })
+            yield return new StrewnLook(b, BodyStuff.Stone, StrewnLook.Strew(many, seed, r => { float size = 9 + 62 * (float)Math.Pow(r(), 4.0); var p = River((float)(r() * 2 - 1) * 19000, off + (float)(r() + r() + r() - 1.5) / 1.5f * wide); return (new Vector3(p.X, -190 - size - 60 * (float)r(), p.Z), size); })) { Look = Dim(Hard, 0.8f), Drift = drift, Haze = (900, 9000), Shades = true };
         // the ring itself: single stones over all of it, under the ships and a little above them
-        yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(3600, 75, r => { float s = (float)(r() * 2 - 1) * 17000, off = (float)(r() * 2 - 1) * 13000; var p = River(s, off); return (new Vector3(p.X, 60 - 400 * (float)r(), p.Z), 6 + 60 * (float)Math.Pow(r(), 7)); })) { Look = Dim(Stone, 0.9f), Drift = drift, Haze = (900, 9000) };
+        yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(3600, 75, r => { float s = (float)(r() * 2 - 1) * 17000, off = -8500 + (float)r() * 22000; var p = River(s, off); return (new Vector3(p.X, 60 - 400 * (float)r(), p.Z), 6 + 60 * (float)Math.Pow(r(), 7)); })) { Look = Dim(Stone, 0.9f), Drift = drift, Haze = (900, 9000) };
     }
 }

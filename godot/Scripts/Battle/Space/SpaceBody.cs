@@ -71,6 +71,8 @@ public sealed record StrewnLook(SpaceForm Form, BodyStuff Stuff, Transform3D[] A
     public (float From, float Gone) Haze { get; init; } = (900, 9000);
     /// <summary>What they fade into (light, dark); null: the gas's own middle colour, darker.</summary>
     public Vector3? HazeInk { get; init; }
+    /// <summary>Great ones beyond the edge of the field: they throw shadows on the ground like the solid ones beside them.</summary>
+    public bool Shades { get; init; }
     /// <summary>Where one of them lies in the wide field, or null for one that is simply farther out like everything else.</summary>
     public Func<Vector3, Vector3?> InWide { get; init; }
 
