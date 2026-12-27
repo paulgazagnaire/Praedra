@@ -25,7 +25,7 @@ public sealed class DustRing : SpaceMap
     static readonly float Side = Mathf.DegToRad(-19); static readonly Vector3 Along = new(Mathf.Cos(Side), 0, Mathf.Sin(Side)), North = new(Mathf.Sin(Side), 0, -Mathf.Cos(Side));
     const float Bend = 21; // kilometres: the banks swing round a middle that is much nearer than the planet, or they would lie there as straight walls
     public override Func<Vector3, float> Dusk(Basis sky) => Ground.In(SpaceLook.Span > 20000).Night(sky, 0.11f);
-    public override Func<Vector3, float> DuskOnClouds(Basis sky) => Ground.In(SpaceLook.Span > 20000).Night(sky, 0.045f);
+    public override Func<Vector3, float> DuskOnClouds(Basis sky) => Ground.In(SpaceLook.Span > 20000).Night(sky, 0.055f);
 
     public override void Sky(SpaceSky sky)
     {
@@ -136,7 +136,8 @@ public sealed class DustRing : SpaceMap
             var p = At(s + out_ * MathF.Cos(turn) * (r() > 0.6 ? 2.6f : 1.2f), off + out_ * MathF.Sin(turn), !far); return (new Vector3(p.X, -(far ? 200 : 30) - (float)r() * 70, p.Z), size);
         })) { Look = Loose, Drift = drift };
         // outside the field the ring's great stones go on: a handful that have swept its lanes, and more and more smaller ones
-        yield return new StrewnLook(SpaceForms.Rock(351, 26, new Vector3(1.2f, 0.72f, 0.9f), 0.7f), BodyStuff.Stone, [.. Moons.Select((q, i) => new Transform3D(Basis.FromEuler(new Vector3(i * 1.3f, i * 2.1f, i * 0.7f)).Scaled(Vector3.One * q.Size), At(q.S, q.Off, false) + Vector3.Down * 200))]) { Look = Dim(Stone, 0.70f), Shades = true };
+        static Transform3D Moon((float S, float Off, float Size) q, int i) => new Transform3D(Basis.FromEuler(new Vector3(i * 1.3f, i * 2.1f, i * 0.7f)).Scaled(Vector3.One * q.Size), At(q.S, q.Off, false) + Vector3.Down * 200);
+        foreach (bool night in new[] { false, true }) yield return new StrewnLook(SpaceForms.Rock(351, 26, new Vector3(1.2f, 0.72f, 0.9f), 0.7f), BodyStuff.Stone, [.. Enumerable.Range(0, Moons.Length).Where(i => night == (i is 0 or 3)).Select(i => Moon(Moons[i], i))]) { Look = Dim(Stone, night ? 0.42f : 0.70f), Shades = true }; // the two that lie deep in the shadow have to be darker than the ring's own stones, or they shine in it as if they lay in the sun
         foreach (int kind in new[] { 0, 1 }) yield return new StrewnLook(kind == 0 ? SpaceForms.Rock(352, 9, new Vector3(1.3f, 0.7f, 0.85f), 0.8f) : SpaceForms.Rubble(353, 9), kind == 0 ? BodyStuff.Stone : BodyStuff.Rubble, StrewnLook.Strew(34, 87 + kind, r =>
         {
             for (; ; ) { float s = (float)(r() * 2 - 1) * 23000, size = 52 + 130 * (float)Math.Pow(r(), 2.2), off = Sides[(int)(r() * Sides.Length)] + 900 * (float)(r() + r() - 1); var p = At(s, off, false); if (new Vector2(p.X, p.Z).Length() > SpaceLook.FieldRadius + 60 + size * 1.5f && r() < Mathf.SmoothStep(24000, 7000, MathF.Abs(s))) return (new Vector3(p.X, -60 - size * 0.4f, p.Z), size); }
