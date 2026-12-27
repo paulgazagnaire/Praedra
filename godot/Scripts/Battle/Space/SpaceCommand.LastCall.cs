@@ -63,7 +63,7 @@ public partial class SpaceCommand
         return $"Your {Which(all[0])} will not last. {SendsAway(all[0])}: {gets}" + (all.Length == 1 ? "" : $" Nor will your {string.Join(" and your ", all[1..].Select(Which))}."); // the biggest with its keys; the others have theirs in their rows
     }
     /// <summary>And at the ship itself, for whoever watches the fight and not the corner (its critic); null: it is not about this ship.</summary>
-    string ShipCall(int ship) => _givenUp.ContainsKey(ship) ? $"Will not last: {(_chosen.Count == 1 && _chosen[0] == ship ? "" : "click it, ")}press {TacticalLook.KeyLabel(Key.R)}" : null; // no number here: he looks at the ship and not at the list
+    string ShipCall(int ship) => _givenUp.ContainsKey(ship) ? $"{Which(ship)} will not last: {(_chosen.Count == 1 && _chosen[0] == ship ? "" : "click it, ")}press {TacticalLook.KeyLabel(Key.R)}" : null; // no key of the list here: he looks at the ship; its name, because in a fight two lie side by side
     /// <summary>The same in its row of the list; null: it is not about this ship.</summary>
     string RowCall(int ship) => _givenUp.ContainsKey(ship) ? $"Will not last. {SendsAway(ship, true)}: {OneIn}" : null;
 }
