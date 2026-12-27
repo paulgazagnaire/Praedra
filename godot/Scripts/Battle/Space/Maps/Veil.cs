@@ -17,7 +17,7 @@ public sealed class Veil : SkyPlace
 
     static readonly Vector3 Rose = new(1.0f, 0.30f, 0.46f), Teal = new(0.22f, 0.95f, 0.88f), Violet = new(0.62f, 0.34f, 1.0f), White = new(1.0f, 0.86f, 0.84f);
     // All six are pieces of the wall round the hollow, so they have its colours: in the star's light pale rose near it and mauve far from it, dark plum behind. Only the tower, which stands in the star's own green gas, has green shade.
-    static CloudLook Rosy(params (float X, float Z, float R)[] rounds) => new(rounds) { Heads = Blowing(rounds), Haze = 0.5f, Form = CloudLook.Shape.Heap, Wind = Away(rounds), Sky = 0.85f, Facing = 0.9f, Lit = new(1.02f, 0.235f, 0.500f), Edge = new(0.140f, 0.030f, 0.125f), Body = new(0.0120f, 0.0034f, 0.0185f), Deep = new(0.0016f, 0.0006f, 0.0030f), Coarse = 0.95f, Grain = 0.45f, Hard = 2.6f, Thick = 1.2f };
+    static CloudLook Rosy(params (float X, float Z, float R)[] rounds) => new(rounds) { Heads = Blowing(rounds), Haze = 1.0f, Loose = 1, Form = CloudLook.Shape.Heap, Wind = Away(rounds), Sky = 0.85f, Facing = 0.9f, Lit = new(1.02f, 0.235f, 0.500f), Edge = new(0.140f, 0.030f, 0.125f), Body = new(0.0120f, 0.0034f, 0.0185f), Deep = new(0.0016f, 0.0006f, 0.0030f), Coarse = 0.95f, Grain = 0.45f, Hard = 2.6f, Thick = 1.2f };
     static CloudLook Mauve(params (float X, float Z, float R)[] rounds) => Rosy(rounds) with { Lit = new(0.70f, 0.235f, 0.640f), Edge = new(0.075f, 0.030f, 0.105f), Body = new(0.0090f, 0.0036f, 0.0160f), Deep = new(0.0013f, 0.0007f, 0.0034f) };
     static readonly Vector2 Wind = new Vector2(0.84f, 0.45f); // the wind that blew the hollow open and drew them out
     /// <summary>Which way a cloud is torn: half with that wind, half straight away from the star, as it hangs over the field for whoever looks from far.</summary>
@@ -57,6 +57,8 @@ public sealed class Veil : SkyPlace
     ];
     static VeilLook Mist(int seed, float hue, float hueTo, params (float X, float Z, float Wide)[] way) => new(way) { Seed = seed, HueFrom = hue, HueTo = hueTo, Gas = 1, Folds = 0.3f, Torn = 0.50f, From = 1.15f, To = 0.12f };
     public override VeilInk Veiled => new(new(0.82f, 0.150f, 0.370f), new(0.52f, 0.145f, 0.510f), new(0.0040f, 0.0014f, 0.0075f), 0.66f, 0.06f, 1.5f, Wind.Normalized());
+    /// <summary>Its clouds stand in the gas and not on it: their shadow goes down into it, but the young star shines through.</summary>
+    public override (float Much, Vector3 Shines) Under => (1.3f, new Vector3(Born.X, -1, Born.Y) * 2600);
 
     SpaceBody[] _rocks; public override IEnumerable<SpaceBody> Bodies() => _rocks ??= [.. Four()];
     static IEnumerable<SpaceBody> Four()
