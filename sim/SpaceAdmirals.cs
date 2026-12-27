@@ -49,6 +49,7 @@ internal static partial class SpaceCmd
             "tapaway" => new OnceHead(side, AttackManner.KeepAway),
             "tapbig" => new OnceHead(side, AttackManner.Close, big: true),
             "taptwice" => new OnceHead(side, AttackManner.Close, big: true, meanwhile: new OnceHead(side, AttackManner.Close)),
+            "mark" => new MarkHead(side),
             "flee" => new FleeHead(side),
             _ when head.StartsWith("click", StringComparison.Ordinal) => new ClickHead(side, head[5..]),
             _ => throw new ArgumentException($"Unknown leader '{who}'."),
@@ -481,6 +482,24 @@ internal static partial class SpaceCmd
                 return SpaceBattle.AttackTogether(v, own.Select(s => s.Id), At(first.Id, first.Motion).Target, _ => how);
             }
             return v.Ships.Where(s => s.Side == side).Select(s => At(s.Id, s.Motion)).Concat(v.Fighters.Where(f => f.Side == side).Select(f => At(f.Id, f.Motion ?? v.Ship(f.Carrier)?.Motion ?? default))).ToList();
+        }
+    }
+
+    /// <summary>
+    /// He clicks once at whoever comes first, and from then on, once a second, everybody at the enemy with the mark ("hurts us most") whenever the mark has moved. He follows it and thinks about nothing else; the squadrons are left alone,
+    /// as one click leaves them in the game. rule: m7-space-battle §17.7, §31.8
+    /// </summary>
+    private sealed class MarkHead(int side) : ISpaceCommander
+    {
+        private readonly OnceHead _first = new(side, AttackManner.Close);
+        private int _at = -1;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            if (v.Helpless == side || v.Worst < 0 && _at < 0) return _first.Think(v);
+            if (v.Tick % 10 != 0 || v.Worst < 0 || v.Worst == _at) return [];
+            _at = v.Worst;
+            return SpaceBattle.AttackTogether(v, v.Ships.Where(s => s.Side == side && s.Order?.Kind != SpaceOrderKind.Retreat).Select(s => s.Id), _at, _ => AttackManner.Close);
         }
     }
 
