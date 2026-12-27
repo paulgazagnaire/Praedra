@@ -49,7 +49,7 @@ public class SpaceStoryTests(ITestOutputHelper output)
         if (alone) { Assert.Equal((1, 0), (s!.Own, s.Friend)); Assert.InRange(s.ApartMm, 7_000_000, 8_000_000); }
     }
 
-    // m7-space-battle T639 (order 179): the Statute of T361 is sent by a move, alone, into the two that shoot it down. That is what "died alone" was written for; sent the other way it was saved, and that is not
+    // m7-space-battle T629 (order 179): the Statute of T361 is sent by a move, alone, into the two that shoot it down. That is what "died alone" was written for; sent the other way it was saved, and that is not
     [Theory]
     [InlineData(4500, true)]
     [InlineData(-6000, false)]
@@ -281,8 +281,8 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
         Assert.Equal(told, b.MistakesOf(0).Any(s => s.Kind == StoryKind.FewGuns && s.Enemy == 1));
     }
 
-    // m7-space-battle T636 (order 179): a lone Decree without a shield flies away from a Rake that shoots at it all the time. "Turn a ship away as soon as its shield is down" is what the card asks for, so it
-    // does not say afterwards that nobody fired at the Rake; with a Mandate, unhurt, that is sent somewhere else it does
+    // m7-space-battle T636 (order 179): a lone Decree without a shield flies away from a Rake that shoots at it all the time. It is to be saved, so the card
+    // does not say that nobody fired at the Rake; with a Mandate, unhurt, that is sent somewhere else it does
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -296,21 +296,6 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
         Nailed(b, 900, () => { foreach (var s in b.Ships) (s.Shield, s.Hull) = (s.Id == 0 ? 0 : s.Class.ShieldMilli, s.Class.HullMilli); });
         Assert.True(b.HullShot(1, 0) > 0);
         Assert.Equal(friend, b.MistakesOf(0).Any(s => s.Kind == StoryKind.Ignored && s.Enemy == 1));
-    }
-
-    // m7-space-battle T629 (order 179): the ship of T366 is told to get away before it dies: the card knows that, and does not tell the player to do so
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ItWasOnItsWay(bool told)
-    {
-        var b = Fight(Clear, 1, Open, At("Mandate", 0, 0, 0), At("Mandate", 2000, 0, 0), At("Rake", 1000, 2300, 180));
-        b.Submit(SpaceOrder.Attack(2, 0));
-        while (b.Ships[2].Hull * 4 > b.Ships[2].Class.HullMilli) b.Step();
-        if (told) b.Submit(SpaceOrder.Move(2, (1000 * M, 9000 * M)));
-        for (int k = 0; k < 3000 && !b.Ships[2].Gone; k++) b.Step();
-        Assert.True(b.Ships[2].Gone);
-        Assert.Equal(told, b.MistakesOf(1).Single(s => s.Kind == StoryKind.Swarmed).Told);
     }
 
     // m7-space-battle T364: eight battles of two computers: what the sentence says is what the shells did. Who was ignored was not fired at in that time, who was gone together was hit by so many

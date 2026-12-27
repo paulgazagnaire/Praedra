@@ -25,7 +25,7 @@ public sealed record SpaceStory(StoryKind Kind, int Own, int Enemy, long Worth, 
     public int Share { get; init; }
     /// <summary>Alone: the nearest big friend, and how far away it was. Kept: the big friend. Struck and Bombed: who broke the shield, -1 = nobody of theirs. Ignored: the other enemy that all of this side's guns were on meanwhile, -1 = no such one.</summary>
     public int Friend { get; init; } = -1;
-    /// <summary>What the player did himself, so that no advice tells him to do it. IntoGuns: most of them were told to go in, shield or not. Swarmed: the ship had been told to get away when it died, or its engines were out. CameBack: more than one ship let go.</summary>
+    /// <summary>What the player did himself, so that no advice tells him to do it. IntoGuns: most of them were told to go in, shield or not. CameBack: more than one ship let go.</summary>
     public bool Told { get; init; }
     public long ApartMm { get; init; }
     /// <summary>FewGuns and WhereFewGuns: behind, or in front, else beside; for so many ticks; so many guns there, and so many on the best side.</summary>
@@ -160,7 +160,7 @@ public sealed partial class SpaceBattle
         if (next.Kind == SpaceOrderKind.Attack) _letGo.RemoveAll(l => l.Ship == s.Id && l.Enemy == next.Target && !_returns.Any(r => r.Enemy == l.Enemy && r.Tick >= l.Tick));
         if (s.OwnWill || s.Order is not { Kind: SpaceOrderKind.Attack } o || o.Target >= _ships.Length || _ships[o.Target] is not { Gone: false } t) return;
         if (next.Kind is SpaceOrderKind.Behaviour or SpaceOrderKind.Field or SpaceOrderKind.Retreat || next.Kind == SpaceOrderKind.Attack && next.Target == o.Target) return;
-        // a ship whose own shield is down and that is told to fly off does what the card asks for ("Turn a ship away as soon as its shield is down"); and an order of a second or two was a slip of the hand
+        // a ship whose own shield is down and that is told to fly off is to be saved; and an order of a second or two was a slip of the hand
         bool saved = s.Shield == 0 && next.Kind is (SpaceOrderKind.Move or SpaceOrderKind.Back), slip = Tick - s.ToldAt < SlipTicks;
         _letGo.Add(new LetGo(Tick, s.Id, t.Id, next.Kind == SpaceOrderKind.Attack ? next.Target : -1, !saved && !slip && !s.Class.Small && t.Shield == 0 && Seen(s.Side, t) && Apart(s.M, t.M) <= s.Class.LongReachMm));
     }
@@ -289,7 +289,6 @@ public sealed partial class SpaceBattle
     private IEnumerable<SpaceStory> Swarmed(int side) => Together(1 - side).Select(s => s with
     {
         Kind = StoryKind.Swarmed, Own = s.Enemy, Enemy = s.Own, Worth = s.Worth * TheirsPercent / 100, Share = AimedAtOnce(side, s.From, s.To),
-        Told = _blows.FindLast(b => b.At == s.Enemy) is { Told: true } or { Stuck: true },
     });
 
     private IEnumerable<SpaceStory> Kept(int side) => _blows.Where(b => _units[b.By] is { Squadron: null } s && s.Side == side && s.Class.Small && _units[b.At] is var e && (e.Squadron != null || e.Class.Small) && b.Prey >= 0 && b.Prey < _ships.Length && !_ships[b.Prey].Class.Small)
