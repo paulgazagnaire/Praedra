@@ -12,7 +12,7 @@ public sealed partial class SpaceWar
     /// <summary>Metres a second; metres; the bell curve of the spread, each way, in radians: 80% of the slugs within a circle of 8 thousandths of the distance.</summary>
     public const float SlugSpeed = 1100, SlugLong = 16, SlugSpread = 0.0022f;
     /// <summary>At torpedoes the slugs fly faster and closer together (metres a second; times as many): at 1,100 they met every pair in its last tenth of a second, 30 to 100 m from the hull, and a pair that was shot down looked like one that had struck (order 201).</summary>
-    public const float PairSpeed = 2600; const float PairRate = 2, PairWalks = 0.15f;
+    public const float PairSpeed = 3200; const float PairRate = 2, PairWalks = 0.15f, PairSwaps = 0.08f; // the last: from one pair to the next, or from a ship to a pair, the gun only flicks over. With the 0.35 s it takes from ship to ship one pair in five that was shot at from 700 m away still went out within 100 m of the hull
     const float WalksFor = 0.45f, WalksFrom = 5, Swaps = 0.35f, Lasts = 1.25f /* a turn comes every second, and is known up to a fifth of a second after the picture needs it (order 161): the stream would have gaps */, Joins = 1.6f, Every = 0.1f; // seconds and degrees a new stream takes onto its target; seconds without fire from one target to the next; seconds a turn lasts if none follows; seconds between two turns of one stream; seconds between two moments the aim is worked out for
     readonly float _rate;
 
@@ -27,7 +27,7 @@ public sealed partial class SpaceWar
     Burst Begin(SpaceLog.Shot s)
     {
         bool seen = s.From >= 0; var key = seen ? (s.From, _guns[s.From].TryGetValue(s.Mount ?? "", out int g) ? g : -1) : (-1, s.N); if (!_bursts.TryGetValue(key, out var l)) _bursts[key] = l = new(); var last = l.Count > 0 ? l[^1] : null; bool same = last != null && last.Target == s.Aims && s.Fired - last.At < Joins;
-        if (last != null) Cut(last, same || s.Turned < 0 ? s.Fired : s.Turned); float at = last == null || same ? s.Fired : Math.Max(s.Fired, last.Ends + Swaps); var end = Ends(s);
+        if (last != null) Cut(last, same || s.Turned < 0 ? s.Fired : s.Turned); float at = last == null || same ? s.Fired : Math.Max(s.Fired, last.Ends + (s.Toward != null ? PairSwaps : Swaps)); var end = Ends(s);
         var b = new Burst { Id = seen ? s.From * 64 + key.Item2 + 2 : -s.N, Turn = Turns.Count, Target = s.Aims, At = at, Ends = at + (seen ? Lasts : 0.6f), Began = same ? last.Began : seen ? at : -99, End = end, Over = same ? last.OverAt(at) : end == Ending.Past ? 1 : 0, Bare = same ? last.BareAt(at) : end == Ending.Shield ? 0 : 1 }; l.Add(b); return b;
     }
 
