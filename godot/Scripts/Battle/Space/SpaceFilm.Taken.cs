@@ -76,7 +76,7 @@ public partial class SpaceFilm
         Check("a field held them, or this says nothing", held > 300, $"{held} ticks"); Check("the news says it once", told == 1, $"{told} times"); Check("nobody lies still for twenty seconds", most < 200, $"longest {most} ticks of {held}");
     }
 
-    /// <summary>Night Shift among its docks, everybody at the nearest enemy: whenever a stone lies between a ship and its target and its guns are silent the list soon says "No clear shot", they are as good as silent as long as it does, and the seconds it names are about right.</summary>
+    /// <summary>Night Shift among its docks, everybody at the nearest enemy: whenever a stone lies between a ship and its target and its guns are silent the list soon says "No clear shot" or "Clear shot in 12 s", they are as good as silent as long as it does, and the seconds it names are about right.</summary>
     IEnumerable<int> ShotTold()
     {
         RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = Opt("setup", "night-shift"), Side = (int)F("side", 1), Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1) }); MoveChild(_c, 0);
@@ -88,7 +88,7 @@ public partial class SpaceFilm
             if (View.Tick == tick) continue; tick = View.Tick; foreach (int m in Mine())
             {
                 if (View.Ship(m) is not { Order: { Kind: Rules.SpaceOrderKind.Attack } o } s || View.Ship(o.Target) is not { } foe) { since.Remove(m); said.Remove(m); continue; }
-                bool near = Far(s, foe) < s.Class.LongReachMm, open = View.Scene.Open(s.Motion.Xmm, s.Motion.Ymm, s.Class.OverStoneMm, foe.Motion.Xmm, foe.Motion.Ymm, foe.Class.OverStoneMm); string line = _c.Does(m); bool tells = line.StartsWith("No clear shot at the " + foe.Class.Name); if (near && open) clear[(m, foe.Id)] = clear.GetValueOrDefault((m, foe.Id)) + 1;
+                bool near = Far(s, foe) < s.Class.LongReachMm, open = View.Scene.Open(s.Motion.Xmm, s.Motion.Ymm, s.Class.OverStoneMm, foe.Motion.Xmm, foe.Motion.Ymm, foe.Class.OverStoneMm); string line = _c.Does(m); bool tells = line.StartsWith("No clear shot at the " + foe.Class.Name) || line.StartsWith($"Clear shot at the {foe.Class.Name} in "); if (near && open) clear[(m, foe.Id)] = clear.GetValueOrDefault((m, foe.Id)) + 1;
                 if (near && !open) { if (!since.TryGetValue(m, out var from) || from.Foe != foe.Id) { since[m] = from = (foe.Id, _c.Clock); said.Remove(m); } if (_c.Clock - from.At > 7 && line.StartsWith("Attacking") && !_c.Log.Shots.Any(x => x.From == m && x.At == foe.Id && x.Fired > _c.Clock - 7)) { missed++; worst = $"{_c.Clock:0} s {s.Class.Name}: {line}"; } } else { if (near && said.TryGetValue(m, out var was)) off.Add(_c.Clock - was.Until); since.Remove(m); said.Remove(m); }
                 if (!tells) continue; says++; if (near && open) { wrong++; worst = $"{_c.Clock:0} s {s.Class.Name}: {line}"; } told.Add((m, foe.Id, _c.Clock));
                 if (!said.ContainsKey(m) && line.EndsWith(" s")) { float runs = float.Parse(line.Split(' ')[^2], System.Globalization.CultureInfo.InvariantCulture); said[m] = (_c.Clock, _c.Clock + runs); GD.Print($"     {_c.Clock:0} s, {s.Class.Name}: {line}"); if (!kept && runs > 15 && Opt("shots", "") != "") { kept = true; foreach (int i in Choose(m)) yield return i; foreach (int i in Keep("shot")) yield return i; } }

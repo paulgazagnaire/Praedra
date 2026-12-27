@@ -44,6 +44,8 @@ public sealed record BodyLook
     public (Vector3 A, Vector3 B, Vector3 Colour, float Reach)? Ember { get; init; }
     /// <summary>Ice: the colour light has once it has gone through it.</summary>
     public Vector3 Inside { get; init; } = new(0.10f, 0.42f, 0.44f);
+    /// <summary>Ice that has burst: flat plates, hard edges, straight cracks. Without it: snow that the wind has combed.</summary>
+    public bool Burst { get; init; }
     /// <summary>Layers (crust): how many metres apart; 0: none.</summary>
     public float Layers { get; init; }
 
