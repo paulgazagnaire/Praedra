@@ -2,7 +2,7 @@
 // What each piece is stands in INSTANCE_CUSTOM: kind, number for its own pattern, heat or waver, softness against solid things (metres).
 //   0 engine flame   1 soft light   2 hard streak (or, with 1 in its third number, a piece of a longer line)   3 thin trail   4 fire and smoke
 //   5 gas out of a hole; its third number: how much of it burns   6 a torn plate that tumbles: the only piece that does not turn towards the camera; how hot its edge still is
-//   7 a cloud of a trail of smoke, longer along its way than wide; its fourth number: how fine its clouds are
+//   7 a cloud of a trail of smoke, longer along its way than wide; its third number: how much it still glows, its fourth: how fine its clouds are
 //   8 a strand of a cloud that a ship drags along
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
@@ -71,10 +71,12 @@ void fragment() {
 		o = v_c.rgb * clamp(0.62 + 0.75 * y * v_d.z + 1.3 * (n2 - 0.45), 0.12, 1.6) * a;
 	} else if (k > 6.5) {
 		// torn into points at its edge and where it thins out, like the smoke over a hull: a soft even sheet was a woollen sausage beside everything else that is drawn in points
-		float n = cloudy(v_smoke * 0.9 + v_d.y * vec2(5.0, 3.7)), n2 = cloudy(v_smoke * 2.3 + v_d.y * vec2(2.0, 8.3)), n3 = cloudy(v_smoke * 5.9 + v_d.y * vec2(6.1, 1.3)), r = length(q);
+		float n = cloudy(v_smoke * 0.9 + v_d.y * vec2(5.0, 3.7)), n2 = cloudy(v_smoke * 2.3 + v_d.y * vec2(2.0, 8.3) + (n - 0.5) * 0.5), n3 = cloudy(mat2(vec2(0.80, 0.60), vec2(-0.60, 0.80)) * v_smoke * 5.1 + v_d.y * vec2(6.1, 1.3) + vec2(n2 - 0.5, n - 0.5) * 0.7), r = length(q); // turned and bent, each by the coarser one: in a giant's cloud the pattern comes back eight times, and stood there as a net
 		float full = smoothstep(1.0, 0.0, r + (n - 0.5) * 1.3 + (n2 - 0.5) * 1.0) * mix(1.0, smoothstep(0.12, 0.55, 0.45 * n2 + 0.55 * n3 + 0.34 * v_c.a - 0.10), smoothstep(0.10, 0.60, r + 0.5 - 0.5 * v_c.a)) * smoothstep(1.0, 0.8, r) * v_c.a;
 		a = 0.92 * smoothstep(-0.22, 0.22, full * 1.9 - 0.10 - bayer4(FRAGCOORD.xy)); float lit = smoothstep(-0.7, 0.7, v_run + (n - 0.5) * 0.9 + (n2 - 0.5) * 1.1 + (n3 - 0.5) * 0.9);
-		o = v_c.rgb * mix(vec3(0.32), 1.70 * sun_colour / max(max(sun_colour.r, sun_colour.g), sun_colour.b), lit) * a; // dark on the side away from the sun and pale on the other: so it has a body
+		vec3 hue = sun_colour / max(max(sun_colour.r, sun_colour.g), sun_colour.b); hue = mix(vec3(dot(hue, vec3(0.30, 0.59, 0.11))), hue, 0.4);
+		o = v_c.rgb * mix(vec3(0.22), 2.3 * hue, lit) * a; // dark on the side away from the sun and pale on the other: so it has a body. Its hue only half the sun's: over a yellow world smoke in full yellow light is not to be seen
+		float ember = v_d.z * smoothstep(0.44, 0.72, 0.55 * n3 + 0.45 * n2 + 0.20 * (1.0 - r)); o = mix(o, mix(vec3(0.85, 0.66, 0.36), vec3(3.4, 2.65, 1.45), ember) * a, ember); // a ship in its last quarter burns inside: its smoke glows where it comes out
 	} else if (k > 5.5) {
 		float d = max(abs(q.x), abs(q.y)) + 0.95 * cloudy(q * 0.13 + v_d.y * 5.0) - 0.30, thin = max(fwidth(d), 0.02);
 		a = (1.0 - smoothstep(0.62 - thin, 0.62 + thin, d)) * v_c.a; float line = smoothstep(0.03, 0.06, abs(q.y - 0.18)) * 0.5 + 0.5;
