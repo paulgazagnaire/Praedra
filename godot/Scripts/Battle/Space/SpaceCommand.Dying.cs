@@ -18,7 +18,7 @@ public partial class SpaceCommand
     const int StaysOn = 100, Lately1 = 50; const float Minds = 5; readonly Dictionary<int, float> _lowAt = new(), _toldAt = new(), _fledAt = new(), _calmAt = new(), _diesAt = new(); readonly HashSet<int> _line = new(); // ticks: whoever hit it within them is on it; so fresh a hit counts as being under fire; seconds of the battle: whoever has just ordered this ship is looking at it already; when a ship was first seen to be dying, when it was given its last order, when the last one that takes it away from there, until when it was on that way, and when it was last seen to be dying; whose line of news was written while it stood
 
     /// <summary>For the checks: the ships the battle stands for now, and how often it has.</summary>
-    public IReadOnlyList<int> DyingOnes => _dying; public int DyingStops => _dyingStops; public int[] OnIt1(int ship) => Tormentors(ship); public Rules.GunArc? Fresh(int ship, int foe) => FreshSide(ship, foe); public string[] Lit => Orders().Where(c => !c.Not && !c.On && Lights(c.Name)).Select(c => c.Name).ToArray();
+    public IReadOnlyList<int> DyingOnes => _dying; public int DyingStops => _dyingStops; public int[] OnIt1(int ship) => Tormentors(ship); public Rules.GunArc? Fresh(int ship, int foe) => FreshSide(ship, foe);
     /// <summary>Whether an order takes a ship away from whoever hurts it: out of the battle, back up, or to a place that is a good deal farther from that enemy than it is now, on a way that does not lead past him.</summary>
     bool GetsAway(Rules.SpaceOrder o)
     {
@@ -32,6 +32,8 @@ public partial class SpaceCommand
 
     /// <summary>For the count of order 176: what became of each big ship of the player that was dying, and when.</summary>
     public IReadOnlyList<(int Ship, string Why, float At)> DyingWhy => _dyingWhy; readonly List<(int Ship, string Why, float At)> _dyingWhy = new();
+    /// <summary>At the last stop for a dying ship the view has stayed where it was: they all stood free in it.</summary>
+    public bool StoodFree { get; private set; }
     /// <summary>Whether it stands in the picture, whole, with nothing written over it.</summary>
     public bool Free(int ship) => Spare(Circles([ship]), Blocks(), From(_eye.Across, _eye.Turn), _eye.Look, _eye.Across, 0) >= 0;
 
@@ -102,18 +104,40 @@ public partial class SpaceCommand
     /// <summary>The view goes there softly: the ship and whoever is on it, as wide as it is now or wider, never farther than a first sight; when they do not all go into one picture, the worst one, and then the ship alone.</summary>
     void ShowDying()
     {
-        var from = (_eye.Look, _eye.Across); float most = Math.Min(Math.Max(_screen.CameraWidest, from.Across), _eye.Whole.Across); var on = _dying.SelectMany(i => Tormentors(i)).Distinct().ToArray(); int one = _dying[0], worst = Worst(one); _panels = true;
+        StoodFree = false; var from = (_eye.Look, _eye.Across); float most = Math.Min(Math.Max(_screen.CameraWidest, from.Across), _eye.Whole.Across); var on = _dying.SelectMany(i => Tormentors(i)).Distinct().ToArray(); int one = _dying[0], worst = Worst(one); _panels = true;
         (Vector3 Look, float Across, int Under)? Shown(params int[] ships) // whoever else fires may stand outside, not under a panel: rather a wider picture
         {
             int[] others = [.. _view.Ships.Where(s => Fires(s.Id) && !ships.Contains(s.Id)).Select(s => s.Id)]; if (Meeting(ships, from, most, others) is not { } a) return null; int under = Hidden(a); if (under > 0 && Meeting(ships, (from.Look, a.Across), Math.Min(Math.Max(_screen.CameraWidestBig, from.Across), _eye.Whole.Across), others) is { } b && Hidden(b) is var less && less < under) return (b.Look, b.Across, less); return (a.Look, a.Across, under);
             int Hidden((Vector3 Look, float Across) p) => Covered(Circles(others), Blocks(), From(p.Across, _eye.Turn), p.Look, p.Across);
         }
-        var all = Shown([.. _dying.Union(on)]); if (worst >= 0 && all is null or { Under: > 0 } && Shown(one, worst) is { } two && (all == null || two.Under < all.Value.Under)) all = two; all ??= Shown(one); (Vector3 Look, float Across) to = all is { } found ? (found.Look, found.Across) : (_s.Ships[one].Flight.Place(_clock) with { Y = 0 }, Math.Min(from.Across, _screen.CameraWidest));
+        int big = Own().OrderByDescending(s => _log.Ships[s.Id].Length).ThenBy(s => s.Id).First().Id; int[] need = [.. _dying.Union(on)], fire = [.. _view.Ships.Where(s => Fires(s.Id) && !need.Contains(s.Id)).Select(s => s.Id)]; var now = From(from.Across, _eye.Turn);
+        if (Spare(Circles(need), Blocks(), now, from.Look, from.Across, 0, hulls: true, names: false) >= 0 && Covered(Circles(fire), Blocks(), now, from.Look, from.Across) == 0) { StoodFree = true; _panels = false; _restsAt = _mouse; _goal = null; _width = 0; return; } // the dying ship and whoever is on it stand free in the picture already: it stays. In What the Hand Left it went from the Edict to a Decree right before its bow, the Edict lay under the list, and three seconds later the view came back
+        var all = Shown([.. need.Union([big])]) ?? Shown(need); /* with the player's biggest ship when there is room for it */ if (worst >= 0 && all is null or { Under: > 0 } && Shown(one, worst) is { } two && (all == null || two.Under < all.Value.Under)) all = two; all ??= Shown(one); (Vector3 Look, float Across) to = all is { } found ? (found.Look, found.Across) : (_s.Ships[one].Flight.Place(_clock) with { Y = 0 }, Math.Min(from.Across, _screen.CameraWidest));
         _panels = false; _restsAt = _mouse; _goal = null; _width = 0; if (to.Look != _eye.Look || to.Across != _eye.Across) _eye.Go(look: to.Look, across: to.Across);
     }
 
-    /// <summary>Only Retreat lights up while the battle stands for a dying ship, until it has been told something, and also when it may be too late. Counted over 86 such ships (69-the-big-night/records/when-to-ask.txt): alive at the end are 27 of 100 that are told nothing, 32 that back up and 48 that retreat; of those for whom it is too late by the forecast 9, 14 and 24. Turning saves no more than no order at all.</summary>
-    bool Lights(string button) => Pleads && button == "Retreat" && _chosen.Any(i => _dying.Contains(i) && CanGo(i)); bool Pleads => _dying.Length > 0 && _host.Paused && _chosen.Any(i => _dying.Contains(i) && _sent.GetValueOrDefault(i, -99) < _dyingSince);
+    /// <summary>It stands for a dying ship that has not been told anything yet.</summary>
+    bool Pleads => _dying.Length > 0 && _host.Paused && _chosen.Any(i => _dying.Contains(i) && _sent.GetValueOrDefault(i, -99) < _dyingSince);
+
+    /// <summary>What can be done then, both halves of it and no advice: "Retreat: about half of them get away." and "Stay: one in five lives, but the battle is won more often." No button is lit, for neither answer is the right one (the Admiral, 27 December 07:32). Counted by the Rules lead: 647 such stops, the very same battle played on both ways (69-the-big-night/reports/rules.md, 07:40); the numbers stand in space-screen.csv. Empty when none of them can leave: then StuckSays.</summary>
+    public string[] Halves()
+    {
+        int[] go = Pleads ? [.. _dying.Where(i => _chosen.Contains(i) && CanGo(i))] : []; if (go.Length == 0) return [];
+        if (go.All(i => StillFor(i) * 1000 < _screen.DyingHopelessMs)) return ["Retreat: with so little time left hardly one gets away.", "Stay: hardly one lives either."];
+        string away = OutOf100(_screen.DyingLeavesLives), lives = OutOf100(_screen.DyingStaysLives); int won = _screen.DyingStaysWon - _screen.DyingLeavesWon;
+        return [$"Retreat: {away} of them {(away.StartsWith("one ") ? "gets" : "get")} away.", $"Stay: {lives} {(lives.StartsWith("one ") ? "lives" : "live")}, {(won >= Even ? "but the battle is won more often" : won <= -Even ? "and the battle is won less often" : "and the battle is won as often")}."];
+    }
+    const int Even = 5; // of 100: nearer to each other than that, two counts are the same
+    /// <summary>46 of 100 are "about half", 20 "one in five": a share as one says it.</summary>
+    public static string OutOf100(int percent) => new[] { (10, "one in ten"), (20, "one in five"), (25, "one in four"), (33, "one in three"), (40, "four in ten"), (50, "about half"), (60, "six in ten"), (70, "seven in ten"), (80, "eight in ten"), (90, "nine in ten") }.MinBy(s => Math.Abs(s.Item1 - percent)).Item2;
+    /// <summary>One line instead when none of them can leave: only what can be done now. A held ship turns, but it lays out no way before it is free (rule: m7-space-battle §22.3), and one without engines takes no order but an attack (§8: "engines").</summary>
+    string StuckSays()
+    {
+        var stuck = _dying.Where(_chosen.Contains).Select(i => _view.Ship(i)).Where(s => s != null).ToArray(); if (stuck.Length == 0) return ""; bool one = stuck.Length == 1; string it = one ? "It" : "They", them = one ? "it" : "them";
+        if (stuck.All(s => s.CannotLeave == "engines")) return $"{it} can neither leave nor turn. Send the others at {(Worst(stuck[0].Id) is >= 0 and var foe ? $"the {_log.Ships[foe].Class}" : $"whoever is on {them}")}.";
+        if (stuck.FirstOrDefault(s => s.HeldBy != null)?.HeldBy is int by) return $"The {_log.Ships[by].Class} holds {(stuck.All(s => s.HeldBy != null) ? them : "one of them")}: no way out, and no backing up. Turn a fresh side to them.";
+        return $"{it} cannot leave now. Turn a fresh side to them, or back up.";
+    }
 
     readonly Dictionary<int, int> _takes = new(); // seconds that a retreat of each of them takes, asked once when it stops
     /// <summary>The second line under the clock while it stands for a dying ship: "Retreat takes more than 2 min: it may not make it." The rules' forecast is a straight way at full speed, and a big ship is slower than that (an Edict: 150 s said, 221 needed, the critic of 27 December). So from a minute on it says only what is sure.</summary>
