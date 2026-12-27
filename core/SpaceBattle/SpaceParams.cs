@@ -116,6 +116,8 @@ public sealed record SpaceParams
     public int WatchM { get; init; } = 12_000;
     /// <summary>A ship on an attack that neither closes in nor backs away, or whose nose is not on its target yet, keeps this share of its top speed along its nose. Admiral (42). rule: m7-space-battle §10.6</summary>
     public int WayPercent { get; init; } = 20;
+    /// <summary>A big ship that attacks or escorts flies its turn as a curve at this share of its top speed where there is room, and turns nearly on the spot only where there is none; 0 = never. rule: m7-space-battle §10.6 (order 183)</summary>
+    public int CurvePercent { get; init; } = 40;
     /// <summary>The same for a ship without a gun that hurts a shield, once its side has seen an enemy: heavy ships glide, small ships dart. Admiral (47). rule: m7-space-battle §10.7</summary>
     public int DartPercent { get; init; } = 60;
     /// <summary>A small ship that fights takes no flight on which it is slower than a tenth of its top speed for longer than so many ticks, and reckons with enemies that brake for it. 0: it stops and turns as others do. rule: m7-space-battle §10.7 (order 174)</summary>
@@ -345,6 +347,8 @@ public sealed record SpaceParams
     public int DockRepairPerSecond { get; init; } = 1;
     /// <summary>A squadron that docks without all its torpedoes takes on new ones, in so many ticks. Admiral (62 B8). rule: m7-space-battle §14.3</summary>
     public bool DockRearms { get; init; } = true;
+    /// <summary>Under fire, or when they have been 30 s before their ship without getting in, squadrons come home on the side of it that lies away from the enemy; else, and with this off, over the bow. rule: m7-space-battle §14.3 (Recall)</summary>
+    public bool HomeInTheLee { get; init; } = true;
     public int RearmTicks { get; init; } = 300;
     /// <summary>A squadron goes in when the shield of its target is no higher than this, per cent; 100 = it never waits. And turns back when it is higher than that again. rule: m7-space-battle §14.7</summary>
     public int WingGoInPercent { get; init; } = 10;

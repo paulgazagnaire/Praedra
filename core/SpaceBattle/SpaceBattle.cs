@@ -884,7 +884,7 @@ public sealed partial class SpaceBattle
         foreach (var other in _ships)
         {
             var x = _instead[other.Id] ?? other;
-            if (x.Id != s.Id && Seen(s.Side, x) && !(x.Id != o.Target && (MakesWay(x, s, o) || Slips(x, s, o)))) movers.Add(InFormation(x, o) ? AsSeenBy(s, x).Underway() : Hunt(s, o, x) ? AsSeenBy(s, x).Hunting(s.Waiting ? Hounder.WaitApartPercent : Hounder.ApartPercent) : AsSeenBy(s, x)); // no plan knows of a ship its side does not see. rule: m7-space-battle §7.5
+            if (x.Id != s.Id && Seen(s.Side, x) && !(x.Id != o.Target && (MakesWay(x, s, o) || Slips(x, s, o)))) movers.Add(InFormation(x, o) ? AsSeenBy(s, x).Underway() : Hunt(s, o, x) ? AsSeenBy(s, x).Hunting(s.Waiting ? Hounder.WaitApartPercent : Hounder.ApartPercent) : AsSeenBy(s, x, o)); // no plan knows of a ship its side does not see. rule: m7-space-battle §7.5
         }
         int noWayFor = s.NoWaySince < 0 ? 0 : _done - s.NoWaySince;
         bool waited = Data.Params.WayPercent == 0 || s.NoWaySince >= 0 && noWayFor >= (s.Attack.Pressing ? PressedTicks : Data.Params.LieStillTicks);
@@ -948,6 +948,20 @@ public sealed partial class SpaceBattle
         && (SpaceMath.Length(t.WasVX, t.WasVY) - t.M.Speed) * 100 >= t.Class.Push * SeenBrakePercent;
     private const int SeenBrakePercent = 25; // rule: m7-space-battle §Numbers (in the code)
 
+    /// <summary>
+    /// A big enemy who comes towards a big ship comes to fight, not to fly past: it is taken to fly on until it has this ship within its good range, and to stand there. Straight on for half a minute it would be
+    /// behind this ship, and whoever attacks it would brake and wait for it where he is. Within that range already, or never on its way there, it is taken to fly on as before. rule: m7-space-battle §7.5 (order 183)
+    /// </summary>
+    private Mover AsSeenBy(SpaceShip s, SpaceShip x, SpaceOrder o)
+    {
+        if (!Data.Params.RealShells || x.Side == s.Side || s.Class.Small || x.Class.Small || x.Caught || x.EnginesOut || x.Plan == null || x.M.Speed == 0 || !(o.Goes || o.Kind == SpaceOrderKind.Attack && o.Target == x.Id)) return AsSeenBy(s, x);
+        long dx = x.M.X - s.M.X, dy = x.M.Y - s.M.Y, vx = x.M.VX - s.M.VX, vy = x.M.VY - s.M.VY;
+        int k = 0;
+        while (k < Data.Params.PredictTicks && SpaceMath.Length((dx + vx * k) / 1000, (dy + vy * k) / 1000) > x.Class.GoodRangeMm) k += ComesStep;
+        return k == 0 || k >= Data.Params.PredictTicks ? AsSeenBy(s, x) : Mover.Seen(x.Id, x.Class, x.M, false, k);
+    }
+    private const int ComesStep = 5; // looked at every half second. rule: m7-space-battle §Numbers (in the code)
+
     private Mover AsSeenBy(SpaceShip s, SpaceShip x) => x.Caught ? Mover.Drifting(x.Id, x.Class, x.M with { VX = 0, VY = 0 }) : x.EnginesOut ? Mover.Drifting(x.Id, x.Class, x.M)
         : x.Side == s.Side ? Mover.Known(x.Id, x.Class, x.M, s.YieldsTo == x.Id && s.OtherStops ? null : x.Plan, _done)
         : Mover.Seen(x.Id, x.Class, x.M, x.Plan == null, Data.Params.PredictTicks);
@@ -965,7 +979,7 @@ public sealed partial class SpaceBattle
         foreach (var x in _ships)
         {
             if (x.Side == s.Side && !(s.Order is { Kind: SpaceOrderKind.Escort } e && e.Target == x.Id) || !Seen(s.Side, x) || x.M.Speed == 0 || Apart(s.M, x.M) < Clear(s, x) + NearMm || Slips(x, s, s.Order!)) continue;
-            var o = AsSeenBy(s, x);
+            var o = AsSeenBy(s, x, s.Order!);
             for (int n = 0; n < Data.Params.PredictTicks && k + n < p.Frames.Length; n += 5)
                 if (Apart(n == 0 ? s.M : p.Frames[k + n - 1].M, o.At(n)) < Clear(s, x)) 
                 {
