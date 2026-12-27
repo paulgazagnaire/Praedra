@@ -88,7 +88,8 @@ public partial class SpaceCommand
     {
         var size = SizeOf(_admirals[w.Side], w.Line); var (mid, high) = Ring(_s.Ships[w.Beside]); float wide = high / Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)) + 18; high += 40; // its name stands over the ring, or under it
         Vector2[] round = [new(wide, -size.Y / 2), new(-wide - size.X, -size.Y / 2), new(-size.X / 2, -high - size.Y), new(wide * 0.6f, -high - size.Y), new(-wide * 0.6f - size.X, -high - size.Y), new(-size.X / 2, high)];
-        for (int i = w.Round < 0 ? 0 : w.Round; i < (w.Round < 0 ? round.Length * 4 : w.Round + 1); i++) { var at = round[i % round.Length]; var box = new Rect2((mid + at + (at + size / 2).Normalized() * (i / round.Length * 40)).Round(), size); if (Clear(box, 0, true)) return (box, i); } return null;
+        foreach (bool clear in w.Round < 0 ? new[] { true, false } : [false]) for (int i = w.Round < 0 ? 0 : w.Round; i < (w.Round < 0 ? round.Length * 4 : w.Round + 1); i++) { var at = round[i % round.Length]; var box = new Rect2((mid + at + (at + size / 2).Normalized() * (i / round.Length * 40)).Round(), size); if (Clear(box, 0, true) && !(clear && Shaded(box))) return (box, i); } return null; // nor over another ship of his with its shade, if there is such a place: a Writ of The Canyon was half gone beside the words
+        bool Shaded(Rect2 at) => _view.Ships.Where(s => s.Side == Side && s.Id != w.Beside).Any(s => { var (mid1, up) = Ring(_s.Ships[s.Id]); var half = new Vector2(up / Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), up); return at.Grow(FaceShade).Intersects(new Rect2(mid1 - half, half * 2)); });
     }
     /// <summary>Nothing lies there that the player needs: none of his ships, not the pointer, nothing that is written, not the middle of the picture. more: so much more room than when it already stands.</summary>
     bool Clear(Rect2 at, float more, bool beside)

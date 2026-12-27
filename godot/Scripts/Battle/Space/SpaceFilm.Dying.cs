@@ -110,7 +110,7 @@ public partial class SpaceFilm
         GD.Print($"     seed {seed}: {stops} stops, {asked} for a dying ship, over at {_c.Clock:0} s");
     }
 
-    bool Dies1() => _c.WaitsSays.Contains(" dying") || _c.WaitsSays.Contains(" is under heavy fire: gone in "); // why it stopped: a ship with more than half of its hull is not called dying
+    bool Dies1() => _c.WaitsSays.Contains(" dying") || _c.WaitsSays.Contains(" under heavy fire"); // why it stopped: a ship with more than half of its hull is not called dying
     bool Lower(int i) => View.Ship(i) is { } s && s.Hull * 100 < s.Class.HullMilli * _c.Screen1.DyingPercent; float told1 = -99; // below a third of its hull; the moment of the last stop
     /// <summary>A battle that the simple leader fights for the player, until somebody is dying: then a hand helps with one of the three buttons, and it goes on.</summary>
     IEnumerable<int> StopsFor(string setup, ulong seed)

@@ -36,9 +36,9 @@ public partial class SpaceCommand
     /// <summary>Nobody has been seen yet, so there is nothing to fly to: ten kilometres as ever, and as much more as it takes for every ship of the player to stand clear of what is written, with its ring and its name (the stones lead's stranger, 27 December: "the right-hand ship fades under the panel of the chosen ship").</summary>
     void FirstLook()
     {
-        _panels = true; var own = Circles(Own().Select(s => s.Id).ToArray()); var at = Goal1.Length > 0 ? Frame([.. own, .. Goal1], (_eye.Look, _eye.Across), FirstMost, Blocks()) : null; at ??= Frame(own, (_eye.Look, _eye.Across), FirstMost, Blocks()); _panels = false; if (at is not { } to) return; _eye.Set(to.Look, to.Across, _eye.Turn); _s.Look = _eye.Look; _s.Across = _eye.Across;
+        _panels = true; var own = Circles(Own().Select(s => s.Id).ToArray()); var at = Goal1.Length > 0 ? Frame([.. own, .. Goal1], (_eye.Look, _eye.Across), FirstMost, Blocks(), ShadeRoom) ?? Frame([.. own, .. Goal1], (_eye.Look, _eye.Across), FirstMost, Blocks()) : null; at ??= Frame(own, (_eye.Look, _eye.Across), FirstMost, Blocks(), ShadeRoom) ?? Frame(own, (_eye.Look, _eye.Across), FirstMost, Blocks()); _panels = false; if (at is not { } to) return; _eye.Set(to.Look, to.Across, _eye.Turn); _s.Look = _eye.Look; _s.Across = _eye.Across;
     }
-    const float FirstMost = 15500; // metres across: farther out nobody can tell the ships apart (the Admiral, 26 December, 19:51)
+    const float ShadeRoom = 60; /* pixels at 810 high: so far the shade of a panel reaches beyond it, and a ring that touches it is half gone (The Canyon: his Decree II) */ const float FirstMost = 15500; // metres across: farther out nobody can tell the ships apart (the Admiral, 26 December, 19:51)
 
     /// <summary>Who hunts stands at the lower edge of the picture and sees them run away upwards: so many degrees the view is turned for that. Everybody else looks as the place lies. rule: 69-the-big-night board, order 83, 11:18</summary>
     float Hunts()

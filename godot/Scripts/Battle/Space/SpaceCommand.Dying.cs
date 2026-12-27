@@ -76,13 +76,13 @@ public partial class SpaceCommand
             if (!waits) _third.Add(s.Id); else if (!_asksLater.Add(s.Id)) continue; /* the second one within 20 seconds has its line of news and is asked about when they are over, if it is still dying then (the Admiral, order 176: before, it was never asked about again, and the flagship went that way); and a ship is not crossed off by a guess: one that seemed to have less than four seconds left, below a fifth of its hull, was still there 71 seconds later and had got no stop (the critic of 27 December) */ _dyingWhy.Add((s.Id, why, _clock)); if (first || why == "asked") Put(s.Id, DyingWords(s), true);
         }
         if (!stops) return;
-        _dying = [.. asks.Select(s => s.Id)]; foreach (var s in asks) if (Half2(s)) _early1.Add(s.Id); _takes.Clear(); _dyingStops++; _dyingAt = _clock; _dyingSince = _stoppedAt = _real; _host.Paused = true; _stopFor = asks.Length > 1 ? $"{Few1(asks.Length)} of your ships {(asks.All(Third) ? "are" : "may be")} dying. " : DyingSays(asks[0]); _wasChosen ??= [.. _chosen]; _askedFor = _dying; Choose(_dying); ShowDying();
+        _dying = [.. asks.Select(s => s.Id)]; foreach (var s in asks) if (Half2(s)) _early1.Add(s.Id); _takes.Clear(); _dyingStops++; _dyingAt = _clock; _dyingSince = _stoppedAt = _real; _host.Paused = true; _stopFor = asks.Length > 1 ? $"{Few1(asks.Length)} of your ships {(asks.All(Third) ? "are dying" : asks.Any(Half2) ? "are under heavy fire" : "may be dying")}. " : DyingSays(asks[0]); _wasChosen ??= [.. _chosen]; _askedFor = _dying; Choose(_dying); ShowDying();
     }
 
     /// <summary>Why it stops for one ship. The seconds are what its hull lasts at the rate of the last six, no promise: over 104 battles of the named fights, Normal against Normal, 97 of 211 ships that were told a number lived more than twice as long, 43 of those to the end. So it says "at this rate", a ship with more than a third of its hull "may be" dying, and one with more than half of it is not called dying at all: "may be dying" stood over a Mandate with 65 of 100 (the Admiral, 27 December, 08:37).</summary>
     string DyingSays(Rules.ShipView s)
     {
-        string rate = StillFor(s.Id) is <= Tells1 and var secs ? $"{Math.Max(1, Mathf.RoundToInt(secs))} s at this rate" : ""; if (rate != "" && Half2(s)) return $"Your {Which(s.Id)} is under heavy fire: gone in {rate}. "; return $"Your {Which(s.Id)} {(Third(s) ? "is" : "may be")} dying{(rate == "" ? "" : ": " + rate)}. ";
+        string rate = StillFor(s.Id) is <= Tells1 and var secs ? $"{Math.Max(1, Mathf.RoundToInt(secs))} s at this rate" : ""; if (rate != "" && Half2(s)) return $"Your {Which(s.Id)} is under heavy fire: {rate}. "; return $"Your {Which(s.Id)} {(Third(s) ? "is" : "may be")} dying{(rate == "" ? "" : ": " + rate)}. ";
     }
     bool Third(Rules.ShipView s) => s.Hull * 100 < s.Class.HullMilli * _screen.DyingPercent; static bool Half2(Rules.ShipView s) => s.Hull * 2 >= s.Class.HullMilli; // half of its hull or more is left
 
