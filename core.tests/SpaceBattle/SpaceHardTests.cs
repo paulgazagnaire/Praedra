@@ -195,16 +195,18 @@ public class SpaceHardTests(ITestOutputHelper output)
     // m7-space-battle T699: who came for a place wins the fight first. Among the Dead, four starts: for how many seconds a big ship of Hard is told to stand there while two big enemies are within 5 km of it and nobody has
     // stood there for most of the time yet, and for how many without the rule. The order to stand there is the one without a heading: every move of the fight has one, and some of them end at the place because the fight is there.
     // Until 2026-12-27 it counted how often a move to the place was ordered, whatever it was for: 286 of 307 were one Mandate, told again twice a second, and a third Dodger in the row ended that
-    [Fact]
-    public void FirstTheFightThenThePlace()
+    // So it asks both: the row as it is, and the fight for which the rule was written, with its old fleet and its old time
+    [Theory, InlineData("", ""), InlineData("Jubilee(Swift*2 Fang*2 Ox*2)+Rake+Shiv+Grudge(Fang)+Dodger*2", "hold: Roll Call for 240 s")]
+    public void FirstTheFightThenThePlace(string old, string task)
     {
+        var row = Led.Single(f => f.Id == "among-the-dead"); if (old != "") row = row with { Fleets = row.Fleets.SetItem(1, SpaceFleet.Parse(old)), Task = task };
         int Parked(AdmiralDials dials)
         {
             int parked = 0;
             Parallel.For(1, 5, n =>
             {
-                var b = Start("among-the-dead", (ulong)n, out var fight); int side = 1 - fight.Side; var place = b.Scene.Task!.Place!.Value;
-                var a = new ComputerAdmiral(side, dials with { OnlyPlan = 1 + (int)AdmiralPlan.Press }, (ulong)n); var you = new SimpleEnemy(fight.Side);
+                var b = SB.Create(row.Scene(Design, Real, (ulong)n), Real, (ulong)n, false, true); int side = 1 - row.Side; var place = b.Scene.Task!.Place!.Value;
+                var a = new ComputerAdmiral(side, dials with { OnlyPlan = 1 + (int)AdmiralPlan.Press }, (ulong)n); var you = new SimpleEnemy(row.Side);
                 while (b.Result == null && b.Tick < 2400)
                 {
                     b.Step();
@@ -213,7 +215,7 @@ public class SpaceHardTests(ITestOutputHelper output)
                             if (s.CurrentOrder is { Kind: SpaceOrderKind.Move, Facing: null, Points: { IsEmpty: false } way } && place.Has(way[^1].X, way[^1].Y)
                                 && b.Ships.Count(f => f.Side != side && !f.Gone && !f.Class.Small && SpaceMath.Length(f.Motion.Xmm - s.Motion.Xmm, f.Motion.Ymm - s.Motion.Ymm) < 5_000_000) > 1) Interlocked.Increment(ref parked);
                     foreach (var o in a.Think(b.View(side))) b.Submit(o);
-                    foreach (var o in you.Think(b.View(fight.Side))) b.Submit(o);
+                    foreach (var o in you.Think(b.View(row.Side))) b.Submit(o);
                 }
             });
             return parked;
