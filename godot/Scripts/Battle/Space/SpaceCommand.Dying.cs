@@ -50,7 +50,7 @@ public partial class SpaceCommand
     /// <summary>Whom it has to get away from: who hurts it most, else the nearest enemy in sight that can shoot; -1: nobody.</summary>
     public int Worst(int ship) => Tormentors(ship) is { Length: > 0 } on ? on[0] : _view.Ships.Where(s => s.Side != Side && !s.Class.Batteries.IsDefaultOrEmpty).OrderBy(s => Apart(s.Id, ship)).ThenBy(s => s.Id).Select(s => s.Id).FirstOrDefault(-1);
 
-    readonly Dictionary<int, List<(int Tick, long Hull)>> _hulls = new(); const int Over1 = 60; const float Tells1 = 40; // what each big ship of the player had left in the last seconds; ticks over which its loss is counted; seconds: more than this is no news
+    readonly Dictionary<int, List<(int Tick, long Hull)>> _hulls = new(); const int Over1 = 60; // what each big ship of the player had left in the last seconds; ticks over which its loss is counted
     void Keeps1(Rules.ShipView s) { if (!_hulls.TryGetValue(s.Id, out var l)) _hulls[s.Id] = l = [(_view.Tick, s.Hull)]; else if (l[^1].Hull != s.Hull) l.Add((_view.Tick, s.Hull)); while (l.Count > 1 && _view.Tick - l[1].Tick >= Over1) l.RemoveAt(0); }
     /// <summary>So many seconds its hull lasts when it goes on as in the last six; without an end when it loses nothing. A shell from a big gun takes much at once: less than six seconds are chance, more come too late.</summary>
     public float StillFor(int ship) => _view.Ship(ship) is { } s && _hulls.TryGetValue(ship, out var l) && l[0].Hull > s.Hull ? s.Hull / ((l[0].Hull - s.Hull) / (Over1 * SpaceLog.Tenth)) : float.PositiveInfinity;
@@ -79,10 +79,10 @@ public partial class SpaceCommand
         _dying = [.. asks.Select(s => s.Id)]; foreach (var s in asks) if (Half2(s)) _early1.Add(s.Id); _takes.Clear(); _dyingStops++; _dyingAt = _clock; _dyingSince = _stoppedAt = _real; _host.Paused = true; _stopFor = asks.Length > 1 ? $"{Few1(asks.Length)} of your ships {(asks.All(Third) ? "are dying" : asks.Any(Half2) ? "are under heavy fire" : "may be dying")}. " : DyingSays(asks[0]); _wasChosen ??= [.. _chosen]; _askedFor = _dying; Choose(_dying); ShowDying();
     }
 
-    /// <summary>Why it stops for one ship. The seconds are what its hull lasts at the rate of the last six, no promise: over 104 battles of the named fights, Normal against Normal, 97 of 211 ships that were told a number lived more than twice as long, 43 of those to the end. So it says "at this rate", and only below a third of the hull: "5 s at this rate" stood over a Mandate with 40 of 100 that lived another minute. Above that it "may be" dying, and with half of its hull or more it is not called dying at all: "may be dying" stood over one with 65 of 100 (the Admiral, 27 December, 08:37 and 09:14).</summary>
+    /// <summary>Why it stops for one ship. No seconds: "a number that is four times wrong is worse than none" (the Admiral, 27 December, 14:57). "26 s at this rate" stood over a Grudge that lived 99, and beside "Retreat takes about 55 s" and "seven in ten of them get away" it kept the critic from pressing R for a Mandate that would live. Counted before: 97 of 211 ships lived more than twice as long as the rate of their last six seconds said, 43 of them to the end. Below a third of the hull it "is" dying, above that it "may be", and with half of its hull or more it is not called dying at all: "may be dying" stood over one with 65 of 100 (08:37 and 09:14).</summary>
     string DyingSays(Rules.ShipView s)
     {
-        string can = _canAgain.Contains(s.Id) ? ", but it can get away now" : ""; /* "will not last" stood there a moment ago */ if (Half2(s)) return $"Your {Which(s.Id)} is under heavy fire{can}. "; string rate = Third(s) && StillFor(s.Id) is <= Tells1 and var secs ? $": {Math.Max(1, Mathf.RoundToInt(secs))} s at this rate" : ""; return $"Your {Which(s.Id)} {(Third(s) ? "is" : "may be")} dying{(can != "" ? can : rate)}. ";
+        string can = _canAgain.Contains(s.Id) ? ", but it can get away now" : ""; /* "will not last" stood there a moment ago */ if (Half2(s)) return $"Your {Which(s.Id)} is under heavy fire{can}. "; return $"Your {Which(s.Id)} {(Third(s) ? "is" : "may be")} dying{can}. ";
     }
     bool Third(Rules.ShipView s) => s.Hull * 100 < s.Class.HullMilli * _screen.DyingPercent; static bool Half2(Rules.ShipView s) => s.Hull * 2 >= s.Class.HullMilli; // half of its hull or more is left
 
@@ -133,6 +133,7 @@ public partial class SpaceCommand
         if (go.All(Gone1)) return ["Retreat: with so little time left hardly one gets away.", "Stay: hardly one lives either."];
         if (_lateTold < _dyingSince) return ["Retreat.", "Stay."]; // the forecast is worked out beside the picture and comes in a moment: no number that changes under his eyes
         var q = _screen; var (away, lives, lost, won) = go.All(_tooLate.Contains) ? (q.DyingDoomedLeavesLives, q.DyingDoomedStaysLives, q.DyingDoomedLeavesWon, q.DyingDoomedStaysWon) : (q.DyingLeavesLives, q.DyingStaysLives, q.DyingLeavesWon, q.DyingStaysWon); string get = OutOf100(away), live = OutOf100(lives);
+        if (!Own().Any(s => !go.Contains(s.Id) && !Retreats(s.Id) && !StillFlees(s.Id))) return [$"Retreat: {get} of them {(get.StartsWith("one ") ? "gets" : "get")} away, but nobody of yours is left to fight then.", $"Stay: {live} {(live.StartsWith("one ") ? "lives" : "live")}."]; // "the battle is won as often" over his last ship was nonsense (the critic): without it the battle is over
         string battle = lost == 0 || won == 0 ? "" : won - lost >= Even ? ", but the battle is won more often" : lost - won >= Even ? ", and the battle is won less often" : ", and the battle is won as often"; // 0: not counted, then nothing is said about it
         return [$"Retreat: {get} of them {(get.StartsWith("one ") ? "gets" : "get")} away.", $"Stay: {live} {(live.StartsWith("one ") ? "lives" : "live")}{battle}."];
     }

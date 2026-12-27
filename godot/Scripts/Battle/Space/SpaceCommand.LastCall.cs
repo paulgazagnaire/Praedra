@@ -13,6 +13,7 @@ public partial class SpaceCommand
     readonly Dictionary<int, (bool Late, float At)> _foreseen = new(); System.Threading.Tasks.Task<(int, bool)[]> _foreAsk; int[] _foreFor = []; float _foreAt;
     readonly Dictionary<int, float> _givenUp = new(), _hopes1 = new(); readonly HashSet<int> _canAgain = new(); /* had the line and could get away after all: when the battle stops for it now, that is the news */ string _lastCall; // who has the line, and since when on the player's clock; since when the answer is a better one; the line as it stands in the corner
 
+    readonly Dictionary<int, (float At, int Takes)> _saidAt = new(); readonly Dictionary<int, long> _outlived = new(); // when the line came, on the battle's clock, and how long its way out took then; who has proved it wrong, with the hull it had left: such a ship gets the line again only when half of that is gone too
     /// <summary>For the checks: the ships the red line is about.</summary>
     public IReadOnlyCollection<int> GivenUp => _givenUp.Keys; /// <summary>And the line itself, null: there is none.</summary>
     public string LastCall => _lastCall;
@@ -34,7 +35,7 @@ public partial class SpaceCommand
     Rules.ShipView[] StillCan(Rules.ShipView[] low)
     {
         if (low.Any(s => Asks1(s) && !(_foreseen.TryGetValue(s.Id, out var f) && _clock - f.At < Holds2))) return [];
-        foreach (var s in low) if (WillNotLast(s.Id) && !_givenUp.ContainsKey(s.Id) && StillFor(s.Id) * 1000 >= _screen.DyingLostMs && !Stays1(s.Id, _lowSince1.GetValueOrDefault(s.Id, -98))) { _givenUp[s.Id] = _real; _dyingWhy.Add((s.Id, "will not last", _clock)); }
+        foreach (var s in low) if (WillNotLast(s.Id) && !_givenUp.ContainsKey(s.Id) && StillFor(s.Id) * 1000 >= _screen.DyingLostMs && !Stays1(s.Id, _lowSince1.GetValueOrDefault(s.Id, -98)) && (!_outlived.TryGetValue(s.Id, out long had) || s.Hull * 2 < had)) { _givenUp[s.Id] = _real; _saidAt[s.Id] = (_clock, Rules.WayOut.Takes(_view, s.Id)); _dyingWhy.Add((s.Id, "will not last", _clock)); }
         return [.. low.Where(s => !WillNotLast(s.Id) && !_givenUp.ContainsKey(s.Id))];
     }
     /// <summary>Its order: it has been told to get away, or the player had this one ship in his hand and gave it another order: then he knows. An order for several ships is none: a click for the whole fleet half a second after the line had come took it away for good, and the ship died without a word (as in order 176).</summary>
@@ -47,6 +48,7 @@ public partial class SpaceCommand
         foreach (int id in _givenUp.Keys.ToArray())
         {
             if (Over || Watching || _view.Ship(id) is not { CannotLeave: null } || Retreats(id) || StillFlees(id) || Stays1(id, _givenUp[id])) { _givenUp.Remove(id); _hopes1.Remove(id); continue; }
+            if (_saidAt.TryGetValue(id, out var said) && _clock - said.At >= said.Takes && StillFor(id) > _screen.DyingSeconds) { _givenUp.Remove(id); _hopes1.Remove(id); _outlived[id] = _view.Ship(id).Hull; _dyingWhy.Add((id, "outlived it", _clock)); continue; } // it has lived as long as its whole way out would have taken, and is not at its last breath: the forecast was wrong. "Your Ark (1) will not last" stood for two and a half minutes over an Ark that fought on (the critic of 27 December, in The Canyon)
             if (_foreseen.GetValueOrDefault(id).Late) _hopes1.Remove(id); else if (!_hopes1.TryAdd(id, _clock) && _clock - _hopes1[id] >= Hopes) { _givenUp.Remove(id); _hopes1.Remove(id); _canAgain.Add(id); }
         }
         int at = _lastCall == null ? -1 : _news.FindIndex(n => n.Text == _lastCall); string says = LastCallSays(); if (says == null) { if (at >= 0) _news.RemoveAt(at); _lastCall = null; return; }
