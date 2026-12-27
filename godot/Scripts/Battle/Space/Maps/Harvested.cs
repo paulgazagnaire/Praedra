@@ -21,19 +21,19 @@ public sealed class Harvested : SpaceMap
     /// <summary>What the machine has taken: like a quarry, flat floors, sheer walls and hard corners, never anything round. The compass a cut goes on by, how far its floors lean that way (degrees; so far that the cut runs out through the horizon), and the steps of its stair: across, how deep, where along the cut each begins, and where the steep side stands opposite (kilometres from the plane through the middle of the ball). The stair goes down towards the sun, so that its light lies on every step; the steep side stands opposite, in its own shadow, stepped too: one plane through a ball ends in an arc. The largest has gone out through the horizon that the player sees as a fight begins.</summary>
     static readonly (float Goes, float Leans, (float Across, float Deep, float On, float Wall)[] Steps)[] Cuts =
     [
-        (18, 42, [(-16.5f, 3.2f, -11, 10.4f), (-13, 5.6f, -14, 9.5f), (-9.5f, 8.8f, -12, 8.5f), (-4.5f, 11.8f, -13, 7.5f), (0.5f, 16, -11, 6.5f)]),
-        (158, 40, [(-10.5f, 3.2f, -7, 10.2f), (-7.5f, 5.8f, -10, 9), (-4.2f, 8.4f, -8, 7.8f), (0.3f, 13, -9, 6.6f)]),
-        (272, 42, [(-11, 3.6f, -6, 9.5f), (-7.5f, 6.8f, -8, 7.8f), (-3.5f, 10, -6, 6)]),
+        (18, 42, [(-15.5f, 4.2f, -14, 10.4f), (-8.2f, 7.4f, -14, 9.5f), (-4.6f, 10.2f, -13, 8.5f), (-1.2f, 13, -12, 7.5f), (2.2f, 16, -11, 6.5f)]),
+        (158, 40, [(-12, 3.8f, -10.5f, 10.2f), (-7.5f, 5.8f, -10.5f, 9), (-4.2f, 8.4f, -10, 7.8f), (0.3f, 13, -9, 6.6f)]),
+        (272, 42, [(-11, 3.6f, -9, 9.5f), (-7.5f, 6.8f, -9, 7.8f), (-3.5f, 10, -8, 6)]),
     ];
-    /// <summary>Where the machine works, astride the top of the largest stair: compass, and degrees from the middle of the map.</summary>
-    static readonly Vector2 Works = new(-24, 37);
+    /// <summary>Where the machine stands on the uppermost step, as wide as it: it comes back from the horizon and eats its way towards the fight, its drums ahead: across and along the largest cut (kilometres), and how large it is.</summary>
+    static readonly Vector3 Works = new(-11.8f, -8.0f, 16);
 
     public override void Sky(SpaceSky sky)
     {
         var (far, seen) = SpaceSky.Plain(new Vector3(0.0150f, 0.0134f, 0.0095f), new Vector3(0.012f, 0.0085f, 0.0075f), 53, 0.8f); sky.Far = far; sky.StarsSeen = seen; sky.Stars = new StarsLook { Many = 7000, Bright = 0.7f };
     }
 
-    static readonly BuiltLook Ruin = new() { Mix = 1, RustB = new(0.10f, 0.070f, 0.045f), Dust = new(0.17f, 0.15f, 0.115f), Dusty = 0.7f, Fill = 0.1f, Sun = 1.8f, Rooms = 0.9f }; static readonly Func<ShaderMaterial> Walls = Ruin.Material, Ground = () => { var m = SpaceBuilt.Crust(); m.Put("sun_strength", 5.4f); m.Put("ember", new Vector3(0.20f, 0.125f, 0.060f)); m.Put("glows", 0.35f); return m; }; // the sun is strong for the ships; what is dead takes less of it, so that they stand out before it
+    static readonly BuiltLook Ruin = new() { Mix = 1, RustB = new(0.10f, 0.070f, 0.045f), Dust = new(0.17f, 0.15f, 0.115f), Dusty = 0.7f, Fill = 0.1f, Sun = 1.8f, Rooms = 0.9f }; static readonly Func<ShaderMaterial> Walls = Ruin.Material, Ground = () => { var m = SpaceBuilt.Crust(); m.Put("sun_strength", 5.5f); m.Put("ember", new Vector3(0.80f, 0.085f, 0.025f)); m.Put("seams", 0.06f); m.Put("glows", 0.45f); return m; }; // the sun is strong for the ships; what is dead takes less of it, so that they stand out before it
 
     /// <summary>The plates. The town lay across the first one: it broke in the middle of its streets, and its other half is the same plate turned round.</summary>
     static readonly SpacePlate[] Plates =
@@ -53,7 +53,7 @@ public sealed class Harvested : SpaceMap
     static IEnumerable<(int Which, float East, float North, float Heading, float Lift, float Roll, float Tip)> All => Half.Concat(Half.Select(h => h with { East = -h.East, North = -h.North, Heading = h.Heading + 180 }));
 
     const int Risen = 26; // blocks that rise out of the great cut
-    static readonly Lazy<SpaceForm> Machine = new(() => SpaceBuilt.Form(71, SpaceHarvester.Build));
+    static readonly Lazy<SpaceForm> Machine = new(() => SpaceBuilt.Form(71, k => SpaceHarvester.Build(k, true)));
 
     public override IEnumerable<SpaceBody> Bodies()
     {
@@ -63,19 +63,26 @@ public sealed class Harvested : SpaceMap
     ImageTexture _land;
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var world = SpaceWorld.Under(root, seen, "Maps/harvested_world", World, Radius, SpaceWorld.Way(Sun.From + 22, 16)); var up = -World.Normalized(); var turn = new Basis(new Quaternion(Vector3.Up, up)); var as_ = new List<Basis>(); var from_ = new List<Vector4>(); var to_ = new List<Vector2>(); foreach (var (goes, leans, steps) in Cuts)
+        var world = SpaceWorld.Under(root, seen, "Maps/harvested_world", World, Radius, SpaceWorld.Way(Sun.From + 22, 16)); var up = -World.Normalized(); var turn = new Basis(new Quaternion(Vector3.Up, up)); var as_ = new List<Basis>(); var from_ = new List<Vector4>(); var to_ = new List<Vector2>(); var more_ = new List<Vector4>(); foreach (var (goes, leans, steps) in Cuts)
         {
             float to = Mathf.DegToRad(goes), l = Mathf.DegToRad(leans); var flat = new Vector3(MathF.Sin(to), 0, -MathF.Cos(to)); Vector3 y = Vector3.Up * MathF.Cos(l) + flat * MathF.Sin(l), z = flat * MathF.Cos(l) - Vector3.Up * MathF.Sin(l), x = y.Cross(z); if (x.X * MathF.Sin(Mathf.DegToRad(Sun.From)) - x.Z * MathF.Cos(Mathf.DegToRad(Sun.From)) < 0) x = -x;
-            foreach (var s in steps) { from_.Add(new(s.Across, Radius / 1000 - s.Deep, s.On, as_.Count)); to_.Add(new(s.Wall, 99)); } var b = seen.Sky * turn; as_.Add(new Basis(b * x, b * y, b * z));
+            for (int i = 0; i < steps.Length; i++) { var s = steps[i]; from_.Add(new(s.Across, Radius / 1000 - s.Deep, s.On, as_.Count)); to_.Add(new(s.Wall, 99)); more_.Add(i + 1 < steps.Length ? new(steps[i + 1].Across, i > 0 ? Radius / 1000 - steps[i - 1].Deep : 99, steps[i + 1].Wall, 0) : new(99, Radius / 1000 - steps[Math.Max(0, i - 1)].Deep, 99, 0)); } var b = seen.Sky * turn; as_.Add(new Basis(b * x, b * y, b * z));
         }
-        world.Put("cut_as", new Godot.Collections.Array<Basis>(as_)); world.Put("box_from", from_.ToArray()); world.Put("box_to", to_.ToArray()); world.Put("box_n", from_.Count); world.Put("deepest", Cuts.Max(c => c.Steps.Max(s => s.Deep))); world.Put("field", seen.Wide ? 9 * WidePlaces : 9); world.Put("land", _land ??= SpaceWorld.Drained(1536, 5, 0.42f, new Vector2(MathF.Sin(Mathf.DegToRad(Sun.From)), -MathF.Cos(Mathf.DegToRad(Sun.From)))));
-        // the machine, still at work on the rim of what it eats, far below
-        float off = Mathf.DegToRad(Works.Y) * Radius / 1000, from = Mathf.DegToRad(Works.X); var at = new Vector2(MathF.Sin(from), -MathF.Cos(from)) * off; var stands = new Transform3D(seen.Sky, Vector3.Zero) * SpaceWorld.On(World, Radius, at, 350, Works.X); stands.Basis = stands.Basis.Scaled(Vector3.One * 16f);
-        SpaceBuilt.Below(root, seen, Machine.Value, Ruin.Material(), new Vector3(0.090f, 0.070f, 0.022f), 0.62f, 40000, 90000, stands); SpaceGlow.Lamps(root, seen, SpaceGlow.In(Machine.Value, stands), 0.8f);
+        // its steep side has two bites more, one behind the other: a single plane there ends in an arc that is seen from the first look
+        foreach (var (at, to, deep, on) in new[] { (9f, 11.9f, 3.3f, -7.5f), (9f, 13.4f, 4.7f, 0.5f) }) { from_.Add(new(at, Radius / 1000 - deep, on, 0)); to_.Add(new(to, 99)); more_.Add(new(99, 99, 99, 0)); }
+        // one corner of the largest stair has broken off, askew: nothing the machine did
+        {
+            var a = as_[0]; float cx = Cuts[0].Steps[2].Across, cy = Radius / 1000 - Cuts[0].Steps[1].Deep, cz = MathF.Sqrt(Radius / 1000 * Radius / 1000 - cx * cx - cy * cy) - 1.2f, s = Mathf.DegToRad(38), tip = Mathf.DegToRad(16); Vector3 at0 = a.X * cx + a.Y * cy + a.Z * cz, side = a.X * MathF.Cos(s) + a.Z * MathF.Sin(s), on = a.Z * MathF.Cos(s) - a.X * MathF.Sin(s), x = side * MathF.Cos(tip) - a.Y * MathF.Sin(tip), y = a.Y * MathF.Cos(tip) + side * MathF.Sin(tip);
+            from_.Add(new(at0.Dot(x) - 1.0f, at0.Dot(y) - 1.9f, at0.Dot(on) - 2.4f, as_.Count)); to_.Add(new(at0.Dot(x) + 5, at0.Dot(on) + 2.4f)); more_.Add(new(99, 99, 99, 0)); as_.Add(new Basis(x, y, on));
+        }
+        world.Put("cut_as", new Godot.Collections.Array<Basis>(as_)); world.Put("box_from", from_.ToArray()); world.Put("box_to", to_.ToArray()); world.Put("box_more", more_.ToArray()); world.Put("box_n", from_.Count); world.Put("deepest", Cuts.Max(c => c.Steps.Max(s => s.Deep))); world.Put("field", seen.Wide ? 9 * WidePlaces : 9); world.Put("land", _land ??= SpaceWorld.Drained(1536, 5, 0.42f, new Vector2(MathF.Sin(Mathf.DegToRad(Sun.From)), -MathF.Cos(Mathf.DegToRad(Sun.From)))));
+        // the machine, still at work, far below: as wide as the step it leaves behind, its drums ahead
+        var sits = as_[0]; var stands = new Transform3D(new Basis(sits.X, sits.Y, sits.Z), Vector3.Zero); if (stands.Basis.Determinant() < 0) stands.Basis = new Basis(-sits.X, sits.Y, sits.Z); stands.Origin = seen.Sky * World + (sits.X * Works.X + sits.Y * (Radius / 1000 - Cuts[0].Steps[0].Deep + SpaceHarvester.Feet * Works.Z / 1000) + sits.Z * Works.Y) * 1000; stands.Basis = stands.Basis.Scaled(Vector3.One * Works.Z); world.Put("machine_at", new Vector4(Works.X, Works.Y, 0.235f * Works.Z, 0.165f * Works.Z));
+        SpaceBuilt.Below(root, seen, Machine.Value, Ruin.Material(), new Vector3(0.090f, 0.070f, 0.022f), 0.62f, 40000, 90000, stands); SpaceGlow.Lamps(root, seen, SpaceGlow.In(Machine.Value, stands), 1.5f);
         SpaceGlow.Cones(root, seen, Enumerable.Range(0, 5).Select(i => new SpaceCone(stands * new Vector3((i - 2) * 96, 16, -160), stands.Basis * new Vector3((i - 2) * 0.12f, -0.75f, -1), 2400, 440, new Vector3(0.40f, 0.34f, 0.20f))));
         root.AddChild(new SpaceShafts(seen, new Vector3(0.140f, 0.120f, 0.064f), 0.036f, 130, 1f, 1700, 0.10f, low: 0.1f));
         SpaceBuilt.Motes(root, seen, 6500, 6, new Vector3(0.27f, 0.235f, 0.15f), new Vector3(3, 26, 2), (-1300, 420), (2, 11), new Vector3(1.6f, 0.16f, 0.06f), 0.05f); // the ash falls upwards
-        static ShaderMaterial Bright() { var m = Ground(); m.Put("sun_strength", 5.4f); return m; }
+        static ShaderMaterial Bright() { var m = Ground(); m.Put("sun_strength", 5.5f); return m; }
         var f = Coarse.Value; var haze = new Vector3(0.026f, 0.0225f, 0.0145f); float P = seen.Wide ? WidePlaces : 1; var mid = seen.Sky * World / SpaceLook.Unit; var under = new Vector4(mid.X, mid.Y, mid.Z, Radius / SpaceLook.Unit);
         var low = new Node3D(); root.AddChild(low); // ground, not things: all of it is worked out in the small picture behind the battle, one pixel for every dot (SpaceBehind)
         // what it has bitten off rises out of the great cut towards the fight: blocks as large as counties below, houses near by

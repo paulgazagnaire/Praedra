@@ -16,6 +16,7 @@ uniform vec3 rust = vec3(0.120, 0.056, 0.030);
 uniform vec3 pale = vec3(0.430, 0.365, 0.220);   // thin bright seams between the dark ones
 uniform vec3 ember = vec3(1.00, 0.110, 0.030);   // what still glows, dark red
 uniform float glows = 0.8;
+uniform float seams = 1.0;                       // how much of it is thin lines between the layers; 0: only a dull breath of red, deep down
 uniform vec3 straw = vec3(0.50, 0.385, 0.150);   // wheat that nobody cut
 uniform float dot_size = 2.0;
 uniform float dot_levels = 15.0;
@@ -91,7 +92,7 @@ void fragment() {
 #endif
 	// what still glows: thin lines between two layers, deep down, broken here and there
 	vec3 hot = vec3(0.0); if (top < 0.5) { float seam = step(0.60, h1(vec2(id, 23.0))) * smoothstep(0.10, 0.42, deep) * smoothstep(0.44, 0.62, texture(steel, vec2(UV.x * 0.05, id * 0.37)).r) * (0.45 + 0.55 * cut), at = abs(f - 0.06) * 0.46, wide = max(0.028, px * 0.7);
-	hot = ember * (seam * (exp(-at * at / (wide * wide)) * clamp(0.040 / px, 0.25, 1.0) * 2.4 + exp(-at * 9.0) * 0.16) + 0.05 * smoothstep(0.75, 1.0, deep) * (0.25 + 1.3 * smoothstep(0.35, 0.70, B.r))) * glows; }
+	hot = ember * (seam * (exp(-at * at / (wide * wide)) * clamp(0.040 / px, 0.25, 1.0) * 2.4 * seams + exp(-at * 9.0) * 0.16) + mix(0.16, 0.05, seams) * smoothstep(mix(0.45, 0.75, seams), 1.0, deep) * (0.25 + 1.3 * smoothstep(0.35, 0.70, B.r))) * glows; }
 	v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0;
 	float above = smoothstep(0.55, 0.74, INV_VIEW_MATRIX[2].y); v_sky *= mix(1.0 - 0.80 * (1.0 - top) * smoothstep(0.35, 0.75, deep), 1.0, above); // seen low from the side, as a fight opens, there is no gas under it: it is solid down to its keel, and darker than the sky behind it
 #ifndef DEEP
