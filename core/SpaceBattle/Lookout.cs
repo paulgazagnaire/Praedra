@@ -8,6 +8,7 @@ internal struct Lookout
 {
     // the numbers of this file that are not in data/design/space-battle.csv. rule: m7-space-battle §Numbers (in the code)
     private const int JointEvery = 3;       // ticks between two looks at "what if both brake now", and between two places in such a look
+    private const int ComesTicks = 100;     // so far ahead it sees a friend come that it keeps the clear space to of its own choice
     private const int LookSpareMm = 2000;   // two ships that pass come at most this much nearer between two such places
 
     private readonly SpaceClass _c;
@@ -21,13 +22,27 @@ internal struct Lookout
     private readonly (int Tick, Motion M)[]? _brakes; // an enemy that would come into its space brakes instead, as the safe stop has it: where it is by which tick; -1 = it flies on. rule: m7-space-battle §7.5 (order 174)
     private readonly int[]? _fine; // the last tick at which there was room without that
 
+    // rule: m7-space-battle §6.1 (order 184): two big friends may pass over one another; they do not fly inside one another
+    private const int OutTicks = 150;                   // so soon two get out of one another that lie so already
+    private readonly int _insideTicks;                  // for so long their hulls may lie over one another in one go
+    private const int InsideEvery = 3;                  // ticks between two looks
+    private readonly List<(Mover M, long Far)>? _friends;
+    private readonly int[]? _over, _nextFriend, _most;     // the tick since which the hulls lie over one another, 0 = they do not; the tick of the next look; for how long they may
+    /// <summary>The big friend it lay over for too long, and where that one was then.</summary>
+    public (Mover Friend, Motion At)? Inside { get; private set; }
+
     /// <summary>The place of the ship it met.</summary>
     public (long X, long Y)? Met { get; private set; }
 
-    public Lookout(SpaceClass c, List<Circle> rooms, IReadOnlyList<Mover> movers, in Motion from, long field, SpaceParams p, long spare = Planner.KeepOffMm, bool theyBrake = false)
+    public Lookout(SpaceClass c, List<Circle> rooms, IReadOnlyList<Mover> movers, in Motion from, long field, SpaceParams p, long spare = Planner.KeepOffMm, bool theyBrake = false, IReadOnlyList<Mover>? friends = null)
     {
         _c = c; _rooms = rooms; _field = field;
         foreach (var o in movers) if (!(o.Standing && o.Settled)) _movers.Add(o);
+        if (friends is { Count: > 0 })
+        {
+            _friends = friends.Select(o => (o, (SpaceMath.Length(c.LengthMm, c.WidthMm) + SpaceMath.Length(o.Class.LengthMm, o.Class.WidthMm)) / 2)).ToList();
+            _over = new int[_friends.Count]; _nextFriend = new int[_friends.Count]; _most = new int[_friends.Count]; _insideTicks = p.InsideTicks;
+        }
         _next = new int[rooms.Count + _movers.Count + 1];
         var end = from;
         while (end.VX != 0 || end.VY != 0) Flight.Move(ref end, Flight.Brake(c, end), c.TopSpeed);
@@ -37,9 +52,26 @@ internal struct Lookout
         {
             var now = _movers[j].At(0); var rest = _movers[j].Rest;
             long d = Math.Min(SpaceMath.Length(now.Xmm - from.Xmm, now.Ymm - from.Ymm), SpaceMath.Length(rest.Xmm - end.Xmm, rest.Ymm - end.Ymm));
+            if (_movers[j].Hunts > 0) d = Math.Min(d, Comes(c, from, _movers[j]));
             _apart[j] = p.PassMm(c, _movers[j].Class);
             _keep[j] = Math.Clamp(d - _apart[j], 0, _movers[j].Hunts > 0 ? Math.Max(spare, p.ClearMm(c, _movers[j].Class) * _movers[j].Hunts / 100 - _apart[j]) : spare);
         }
+    }
+
+    /// <summary>
+    /// So near a friend after the same enemy comes by itself while this ship only brakes. The room between two such friends is a choice and no wall: what the other one takes of it anyway
+    /// shuts no way. Else a ship that lies still would find none at all, not even straight away from him, until he is past. rule: m7-space-battle §6.1, §10.7
+    /// </summary>
+    private static long Comes(SpaceClass c, in Motion from, Mover friend)
+    {
+        long near = long.MaxValue;
+        var m = from;
+        for (int k = 0; k <= ComesTicks; k++)
+        {
+            if (k % JointEvery == 0 && friend.At(k) is var f) near = Math.Min(near, SpaceMath.Length(f.Xmm - m.Xmm, f.Ymm - m.Ymm));
+            if (m.Speed > 0) Flight.Move(ref m, Flight.Brake(c, m), c.TopSpeed);
+        }
+        return near;
     }
 
     public bool Safe(in Motion m, int tick)
@@ -94,8 +126,44 @@ internal struct Lookout
             if (!StayApart(m, _c.Push, o, _movers[j].Class.Push, _apart[j] + Math.Min(_keep[j], LookSpareMm))) { Met = (o.Xmm, o.Ymm); return false; }
             _next[n] = tick + (_brakes != null ? 1 : JointEvery);
         }
-        return true;
+        return _friends == null || !TooLongInside(m, tick);
     }
+
+    /// <summary>Its hull lies over that of a big friend for too long in one go.</summary>
+    private bool TooLongInside(in Motion m, int tick)
+    {
+        for (int j = 0; j < _friends!.Count; j++)
+        {
+            if (tick < _nextFriend![j]) continue;
+            var (o, far) = _friends[j];
+            var at = o.At(tick);
+            long dx = m.Xmm - at.Xmm, dy = m.Ymm - at.Ymm, d = SpaceMath.Length(dx, dy);
+            _nextFriend[j] = tick + Math.Max(InsideEvery, (int)((d - far) * 1000 / (_c.TopSpeed + o.Class.TopSpeed)));
+            if (d >= far || new Hulls(_c, m.H, o.Class, at.H).Air(dx, dy) >= 0) { _over![j] = 0; continue; }
+            if (_over![j] == 0) { _over[j] = tick; _most![j] = Math.Max(MostInside(_c, m, o.Class, at, _insideTicks), o.Over > 0 && tick <= InsideEvery ? OutTicks : 0); }
+            if (tick - _over[j] <= _most![j]) continue;
+            Met = (at.Xmm, at.Ymm); Inside = (o, at);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// For so many ticks the hulls of two big friends may lie over one another in one go: whoever crosses over the other one, more across it than along it and fast, as long as that takes, for passing over
+    /// is allowed; whoever flies along it the least, for that is travelling inside it. rule: m7-space-battle §6.1 (order 184)
+    /// </summary>
+    public static int MostInside(SpaceClass c, in Motion m, SpaceClass o, in Motion at, int least)
+    {
+        long vx = m.VX - at.VX, vy = m.VY - at.VY, v = SpaceMath.Length(vx, vy);
+        if (v * 100 < c.TopSpeed * (long)CrossSpeedPercent) return least;
+        int way = SpaceMath.Direction(vx, vy), off = SpaceMath.Wrap((long)way - at.H);
+        if (Math.Abs(SpaceMath.Cos(off)) > Math.Abs(SpaceMath.Sin(off))) return least;
+        return Math.Max(least, (int)((Extent(c, SpaceMath.Wrap((long)way - m.H)) + Extent(o, off)) * 1000 * CrossPercent / 100 / v));
+    }
+
+    private const int CrossSpeedPercent = 75; // of its top speed, against the friend: slower than that is no crossing
+    private const int CrossPercent = 110;     // a little more than straight across
+    private static long Extent(SpaceClass c, int off) => SpaceMath.Scale(c.LengthMm, Math.Abs(SpaceMath.Cos(off))) + SpaceMath.Scale(c.WidthMm, Math.Abs(SpaceMath.Sin(off)));
 
     /// <summary>Where an enemy is that brakes, looked at tick by tick.</summary>
     private readonly Motion Braking(int j, int tick)

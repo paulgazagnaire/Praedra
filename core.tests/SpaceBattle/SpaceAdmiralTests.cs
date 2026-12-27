@@ -384,7 +384,7 @@ public class SpaceFightTests(ITestOutputHelper output)
             {
                 var scene = f.Scene(Design, Real, n);
                 Assert.Null(SB.NoStart(scene, Real));
-                foreach (int side in new[] { 0, 1 }) Assert.InRange(scene.Ships.Count(s => Real[s.Class].Side == side), 1, SpaceFleet.MostShips);
+                foreach (int side in new[] { 0, 1 }) Assert.InRange(scene.Ships.Count(s => !s.Waits && Real[s.Class].Side == side), 1, SpaceFleet.MostShips); // the others wait in the Deep (§32)
             }
         }
     }

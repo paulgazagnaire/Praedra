@@ -26,7 +26,12 @@ public partial class SpaceCommand
             int n = Array.IndexOf(_numbered, a.For); if (n < 0) _numbered = [.. _numbered, a.Ship]; else _numbered[n] = a.Ship;
             for (int g = 0; g < _groups.Length; g++) if (_groups[g] is { } kept && a.For >= 0 && kept.Contains(a.For)) _groups[g] = kept.Select(i => i == a.For ? a.Ship : i).ToArray(); // whoever led three ships with one key leads three again
         }
-        _came.RemoveAll(c => _clock - c.At > 1); var with = _came.Where(c => Yours(c.Ship) == Yours(a.Ship)).Select(c => c.Ship).ToArray(); _came.Add((_clock, a.Ship)); if (with.Length > 0) _news.RemoveAll(q => with.Contains(q.Ship) && q.Text == CameOut(with, own)); Put(a.Ship, CameOut([.. with, a.Ship], own), false);
+        _came.RemoveAll(c => _clock - c.At > 1); var with = _came.Where(c => Yours(c.Ship) == Yours(a.Ship)).Select(c => c.Ship).ToArray(); _came.Add((_clock, a.Ship)); if (with.Length > 0) _news.RemoveAll(q => with.Contains(q.Ship) && q.Text == CameOut(with, own)); Put(a.Ship, CameOut([.. with, a.Ship], own), false); if (!own && !Watching) _sighted.Add(CameOut([.. with, a.Ship], own)); // it stays as long as one that comes into sight
+    }
+    /// <summary>" Five more of theirs wait in the Deep. One comes for each that they lose.", in a fight whose line on the page says it too; in the campaign nobody tells him. rule: m7-space-battle §31.1, §32.2</summary>
+    string MoreOfThem()
+    {
+        int more = Campaign != null || Chase != null ? 0 : _view.Scene.Ships.Count(s => s.Waits && _view.Data[s.Class].Side != Side); return more == 0 ? "" : $" {Ui.NumberWord(more, true)} more of theirs {(more == 1 ? "waits" : "wait")} in the Deep. One comes for each that they lose.";
     }
     /// <summary>"Your Rake has come out of the Deep. Its number is 3.", "A Rake and a Dodger have come out of the Deep."</summary>
     string CameOut(int[] ships, bool own)

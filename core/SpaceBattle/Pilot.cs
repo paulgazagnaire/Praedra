@@ -40,12 +40,18 @@ internal readonly record struct Style(bool Astern, int BendPercent, int SpeedPer
     public int Step(int corner) => corner is < 0 or >= MostCorners ? 0 : (int)(Corners >> 3 * corner & 7);
     /// <summary>It keeps some way along its nose while it turns, and never turns on the spot. rule: m7-space-battle §10.6</summary>
     public bool Rolls { get; init; }
+    /// <summary>It keeps so much way that its turn is a curve. rule: m7-space-battle §10.6 (order 183)</summary>
+    public bool Curves { get; init; }
     /// <summary>It turns to this direction first, on the way it is on, and its route begins where that turn ends. rule: m7-space-battle §7.10</summary>
     public int? TurnsTo { get; init; }
     /// <summary>The bend speed of that first turn, percent of top speed: a ship that flies the wrong way slows down to it and glides on while its nose comes round. rule: m7-space-battle §7.10</summary>
     public int TurnPercent { get; init; }
     /// <summary>It lets a friend pass before it, but goes on slowly that way meanwhile, at the pace of the first turn: so many ticks from the start. rule: m7-space-battle §7.5</summary>
     public int CreepTicks { get; init; }
+    /// <summary>So many ticks from the start it flies at its share of top speed and lets a bigger friend draw ahead, then at full speed. 0: all the way. rule: m7-space-battle §6.1 (order 184)</summary>
+    public int BehindTicks { get; init; }
+    /// <summary>A big ship turned well away from its way brakes on while its nose comes round, and does not glide on at its bend speed; a small one under way never stops to turn (§10.7). rule: m7-space-battle §7.3</summary>
+    public bool BrakesOn { get; init; }
 }
 
 /// <summary>
@@ -62,6 +68,7 @@ internal struct Pilot
     private const int LowPushPercent = 10;                              // the least push of a lit engine
     private const int BrakePercent = 93;                                // brakes are laid out for this share of their strength
     private const int FreeLeanCos1000 = 990;                            // within 8 degrees of the way to go the jets correct freely
+    private const int WellAwayCos1000 = -500;                           // more than 120 degrees off the way to go it flies well away from it. rule: m7-space-battle §7.3
     private const long BendRoomMm = 150_000;                            // it has its bend speed this far before the corner
     private const int HopTicks = 22;                                    // a short hop burns this long at least
     private const int RollToPercent = 125;                              // of the way it keeps in a turn: a faster ship needs no engines for it,
@@ -76,11 +83,12 @@ internal struct Pilot
     private readonly Route _r;
     private readonly Style _s;
     private readonly int _hits;
-    private readonly long _top, _push, _cruise, _way;
+    private readonly long _top, _push, _cruise, _rolls;
     private long _hopPush;
     private int _next;      // the corner the ship is on its way to
     private bool _braking;  // the last brake to rest
     private bool _straight; // corner by corner: the nose is on the line
+    private int _ticks;     // since the start, while it falls behind a friend
     public Burners B;
     /// <summary>The last brake to rest has begun.</summary>
     public readonly bool Braking => _braking;
@@ -96,7 +104,7 @@ internal struct Pilot
         _push = Flight.MainPush(c, engineHits);
         if (s.Astern) { _top = _top * p.BackSpeedPercent / 100; _push = c.Push; }
         _cruise = _top * s.SpeedPercent / 100;
-        _way = s.Rolls ? _top * p.WayPercent / 100 : 0;
+        _rolls = s.Rolls ? _top * p.WayPercent / 100 : 0;
         _next = 0; _braking = false; _straight = false;
         _hopPush = long.MaxValue;
         if (m.Speed == 0) SetHop(m);
@@ -202,10 +210,13 @@ internal struct Pilot
         int way = SpaceMath.Direction(dx, dy);
         nose = _s.Astern ? SpaceMath.Wrap((long)way + SpaceMath.HalfTurn) : way;
         // damaged engines: a ship that is faster than they could make it keeps its speed. rule: m7-space-battle §4.7, §4.8
-        long wish = v > _top && !_s.Astern && _s.SpeedPercent == 100 ? Math.Min(v, _c.TopSpeed) : _s.SlowBends ? _top : _cruise;
+        long wish = v > _top && !_s.Astern && _s.SpeedPercent == 100 ? Math.Min(v, _c.TopSpeed) : _s.SlowBends || _s.BehindTicks > 0 && _ticks++ >= _s.BehindTicks ? _top : _cruise;
         // a tight bend: ask for less speed while the way is far off. rule: m7-space-battle §7.3
         bool bend = v > _top / 50 && along * 1000 < v * 866;
-        if (bend) wish = Math.Min(wish, _top * _s.BendPercent / 100);
+        // with the nose less than a quarter turn off its way a curve brings it nearer: before that it would only carry it away. rule: m7-space-battle §10.6 (order 183)
+        bool curve = _s.Curves && Math.Abs(SpaceMath.Delta(m.H, nose)) <= SpaceMath.QuarterTurn;
+        long keeps = curve ? _top * _p.CurvePercent / 100 : _rolls;
+        if (bend) wish = Math.Min(wish, Math.Max(curve ? keeps : 0, _top * _s.BendPercent / 100));
         long fast = SpaceMath.Root(2 * _c.Push * BrakePercent / 100 * left * 1000);
         wish = Math.Min(wish, fast);
         if (_s.SlowBends && _s.Corners != 0)
@@ -243,7 +254,15 @@ internal struct Pilot
             if (across > 0) lead = -lead; // plus = the nose is on the side the way must go
             long most = lead <= 0 ? 0 : SpaceMath.Scale(v, SpaceMath.Sin(Math.Min(lead, SpaceMath.QuarterTurn)));
             sideV = Math.Clamp(sideV, -most, most);
-            if (bend && v <= _top * Math.Min(_s.BendPercent, _next > 0 ? BendSteps[_s.Step(_next - 1)] : 100) / 100) { backV = 0; if (!near && v <= _top * _p.SlideFloorPercent / 100) sideV = 0; }
+            // in a curve it keeps the speed of the curve: jets that brake below it burn against the engines. rule: m7-space-battle §10.6 (order 183)
+            if (bend && v <= Math.Max(curve ? keeps : 0, _top * Math.Min(_s.BendPercent, _next > 0 ? BendSteps[_s.Step(_next - 1)] : 100) / 100))
+            {
+                // the jets lean only while the nose is ahead on the side to which the way must turn. A new order in the middle of a turn often needs the other side, and for a way right astern
+                // there is no side: nothing would slow it down any more, it would glide the wrong way until its nose is round. rule: m7-space-battle §7.3
+                bool floor = v <= _top * _p.SlideFloorPercent / 100;
+                if (floor || !_s.BrakesOn || along * 1000 >= v * WellAwayCos1000) backV = 0;
+                if (!near && floor) sideV = 0;
+            }
         }
         long jetNeed = Math.Max(backV, Math.Abs(sideV));
         if (B.Jets) { if (B.JetTicks >= _p.MinBurnTicks && jetNeed * 1000 < _top * JetsOffPercent10) Dark(ref B.Jets, ref B.JetTicks); }
@@ -261,12 +280,12 @@ internal struct Pilot
         long lack = SpaceMath.Scale(wx - m.VX, nx) + SpaceMath.Scale(wy - m.VY, ny);
         // in a bend the engines stay lit: they give back what the leaning jets take
         // slow and with the nose not there yet: it keeps some way along its nose while it turns. rule: m7-space-battle §10.6
-        bool rolls = !near && wish >= _way && v < _way * RollToPercent / 100;
-        long roll = rolls ? _way - SpaceMath.Scale(m.VX, nx) - SpaceMath.Scale(m.VY, ny) : 0;
+        bool rolls = !near && wish >= keeps && v < keeps * RollToPercent / 100;
+        long roll = rolls ? keeps - SpaceMath.Scale(m.VX, nx) - SpaceMath.Scale(m.VY, ny) : 0;
         if (rolls)
         {
             if (B.Main) { if (B.MainTicks >= _p.MinBurnTicks && roll * 1000 < _top * MainOffPercent10) Dark(ref B.Main, ref B.MainTicks); }
-            else if (roll * 100 > _way * (100 - RollBelowPercent) && v < _way && B.MainTicks >= _p.MinDarkTicks) Light(ref B.Main, ref B.MainTicks);
+            else if (roll * 100 > keeps * (100 - RollBelowPercent) && v < keeps && B.MainTicks >= _p.MinDarkTicks) Light(ref B.Main, ref B.MainTicks);
             lack = roll;
         }
         else if (B.Main) { if (B.MainTicks >= _p.MinBurnTicks && (!near || lack * 1000 < _top * MainOffPercent10 && (bend || !B.Jets))) Dark(ref B.Main, ref B.MainTicks); }

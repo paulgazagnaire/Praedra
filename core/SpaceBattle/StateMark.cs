@@ -28,6 +28,7 @@ internal struct StateMark
         if (o.Until >= 0) { Add(-3); Add(o.Until); }
         if (o.Covers) Add(-4);
         if (o.Leader >= 0) { Add(o.Leader); Add(o.Pace); Add(o.JoinPace); }
+        else if (o.Kind == SpaceOrderKind.Move && o.Pace > 0) { Add(-5); Add(o.Pace); }
         if (o.Turn > 0) Add(o.Turn);
         if (o.Points.IsDefault) return;
         Add(o.Points.Length);

@@ -53,12 +53,12 @@ public sealed partial class SpaceBattle
     private const int IgnoredLeastTicks = 300;      // a shorter pause is the turrets swinging
     private const long AloneLeastMm = 2_500_000;    // a friend nearer than this was there
     private const int EngineHitPercent = 8;         // of what the ship is worth: four hits, and a third of it is gone
-    private const int TogetherTicks = 900;          // from the first hit to the end, or it was no single blow
+    private const int TogetherTicks = 1200;         // from the first hit to the end, or it was no single blow; 900 while the guns did 60 of 100 (order 192: 45)
     private const int TheirsPercent = 50;           // their good work more than this side's mistake (Swarmed, Bombed): one of its own that cost as much comes first
     private const int NextTicks = 50;               // a player needs so long to say who is next (order 179)
     private const int KeptPercent = 200;            // small ships do little damage: what they keep away counts double
 
-    /// <summary>A turn of shells that took hull. Arc: where the shooter stood, from the ship that was hit; Helped: a friend of that ship had the shooter in reach; Answered: one that could hurt it, and was not flying off with its shield down, was
+    /// <summary>A turn of shells that took hull. Arc: where the shooter stood, from the ship that was hit; Helped: a friend of that ship had the shooter in reach; Answered: one that could hurt it, and was neither flying off with its shield down nor adrift out of its reach, was
     /// still there, saw it, and nobody had the order to attack it; Near: the friend that counts, and how far off; Prey: at whom the ship that was hit fired last; Shield: of a squadron that was hit, it was
     /// at a target whose shield was up; Told: a squadron that was told to go in, shield or not, or a ship that was told to fly away from the shooter; Stuck: its engines are out; Faces: it attacks this enemy; Kept: see <see cref="IsKept"/>; All: the one enemy
     /// that all who could have answered had the order to attack, -1 = no such one.</summary>
@@ -117,7 +117,7 @@ public sealed partial class SpaceBattle
             if (f.Side != t.Side || f.Gone) continue;
             int on = f.Order is { Kind: SpaceOrderKind.Attack } a ? a.Target : -1;
             chased |= on == by.Id; // it cannot get at it, but it was not forgotten
-            if (by.Squadron == null && CanHurt(f, by) && !Saved(f)) { answered = true; one &= on >= 0 && (all < 0 || all == on); all = on; }
+            if (by.Squadron == null && CanHurt(f, by) && !Saved(f) && !(f.EnginesOut && Apart(f.M, by.M) > f.Class.LongReachMm)) /* one that drifts cannot go for it */ { answered = true; one &= on >= 0 && (all < 0 || all == on); all = on; }
             if (f == t || f.Class.LongReachMm == 0) continue;
             helped |= Apart(f.M, by.M) <= f.Class.LongReachMm;
             if (f.Class.Small) continue; // "7 km from your Wasp" is no lesson: only a big friend could have saved it. rule: m7-space-battle §15.7 (Alone); QA-228
@@ -204,6 +204,17 @@ public sealed partial class SpaceBattle
     internal static IEnumerable<SpaceStory> WorthTelling(IEnumerable<SpaceStory> all, long lost) =>
         lost <= 0 ? [] : all.Select(s => s with { Percent = (int)Math.Min(100, 100 * s.Worth / lost) }).Where(s => s.Percent >= TellsPercent);
 
+    /// <summary>These hits in stretches in which somebody could have answered every one of them: a hit that nobody could answer ends one, for then it was not left alone all that time. rule: m7-space-battle §15.7 (Ignored)</summary>
+    private List<List<Blow>> Unanswered(IEnumerable<Blow> hits)
+    {
+        var all = new List<List<Blow>> { new() };
+        foreach (var b in hits)
+            if (!b.Answered) all.Add(new());
+            // all of them at one other enemy, until that one was gone: that is how it is done, and no reproach. rule: m7-space-battle §15.7 (order 179)
+            else if (!(b.All >= 0 && b.All < _ships.Length && _ships[b.All].Fate == ShipFate.Destroyed)) all[^1].Add(b);
+        return all.Where(l => l.Count > 0).ToList();
+    }
+
     private IEnumerable<SpaceStory> Ignored(int side)
     {
         foreach (var e in _ships.Where(e => e.Side != side))
@@ -215,19 +226,20 @@ public sealed partial class SpaceBattle
             {
                 int from = k == 0 ? -1 : shots[k - 1], to = k == shots.Count ? int.MaxValue : shots[k];
                 if (to - (long)from < IgnoredLeastTicks) continue;
-                // all of them at one other enemy, until that one was gone: that is how it is done, and no reproach. rule: m7-space-battle §15.7 (order 179)
-                var quiet = hits.Where(b => b.Tick > from && b.Tick < to && b.Answered && !(b.All >= 0 && b.All < _ships.Length && _ships[b.All].Fate == ShipFate.Destroyed)).ToList();
-                if (quiet.Count == 0 || quiet[^1].Tick - quiet[0].Tick < IgnoredLeastTicks) continue;
-                int on = quiet[0].All >= 0 && quiet.All(b => b.All == quiet[0].All) ? quiet[0].All : -1;
-                // the one they were at did as much to them in that time: then they were at the right one. rule: m7-space-battle §15.7 (order 179)
-                if (on >= 0 && Done(on) >= Done(e.Id)) continue;
-                long Done(int by) => _blows.Where(b => Ship(b.By) == by && _units[b.At].Side == side && _units[b.At].Squadron == null && b.Tick >= quiet[0].Tick && b.Tick <= quiet[^1].Tick).Sum(b => Worth(b));
-                int at = hits.GroupBy(b => b.At).OrderByDescending(g => g.Sum(b => b.Hull)).ThenBy(g => g.Key).First().Key;
-                yield return new SpaceStory(StoryKind.Ignored, at, e.Id, quiet.Sum(b => Worth(b)), 0)
+                foreach (var quiet in Unanswered(hits.Where(b => b.Tick > from && b.Tick < to)))
                 {
-                    From = quiet[0].Tick, To = quiet[^1].Tick, Friend = on,
-                    Share = (int)(100 * hits.Where(b => b.At == at).Sum(b => b.Hull) / Math.Max(1, _blows.Where(b => b.At == at).Sum(b => b.Hull))),
-                };
+                    if (quiet[^1].Tick - quiet[0].Tick < IgnoredLeastTicks) continue;
+                    int on = quiet[0].All >= 0 && quiet.All(b => b.All == quiet[0].All) ? quiet[0].All : -1;
+                    // the one they were at did as much to them in that time: then they were at the right one. rule: m7-space-battle §15.7 (order 179)
+                    if (on >= 0 && Done(on) >= Done(e.Id)) continue;
+                    long Done(int by) => _blows.Where(b => Ship(b.By) == by && _units[b.At].Side == side && _units[b.At].Squadron == null && b.Tick >= quiet[0].Tick && b.Tick <= quiet[^1].Tick).Sum(b => Worth(b));
+                    int at = hits.GroupBy(b => b.At).OrderByDescending(g => g.Sum(b => b.Hull)).ThenBy(g => g.Key).First().Key;
+                    yield return new SpaceStory(StoryKind.Ignored, at, e.Id, quiet.Sum(b => Worth(b)), 0)
+                    {
+                        From = quiet[0].Tick, To = quiet[^1].Tick, Friend = on,
+                        Share = (int)(100 * hits.Where(b => b.At == at).Sum(b => b.Hull) / Math.Max(1, _blows.Where(b => b.At == at).Sum(b => b.Hull))),
+                    };
+                }
             }
         }
     }

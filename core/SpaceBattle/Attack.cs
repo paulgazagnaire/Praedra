@@ -60,7 +60,7 @@ internal sealed class AttackFlights
         var t = q.To(target);
         var s = new Search { Q = q, Rooms = _planner.Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Target = t, OnlyClear = onlyClear };
         s.Attack.PassSide = side; s.Attack.Flow = flow;
-        s.Work = _planner.RoundTheGas(s, () => Ways(s)).GetEnumerator();
+        s.Work = _planner.NotInside(s, () => GetsAway(s, _planner.RoundTheGas(s, () => Ways(s)))).GetEnumerator();
         return s;
     }
 
@@ -70,8 +70,21 @@ internal sealed class AttackFlights
         var s = new Search { Q = q, Rooms = _planner.Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Target = q.Movers.First(m => m.Id == order.Target) };
         s.Attack.Threat = q.Threat;
         s.Attack.Post = post;
-        s.Work = Beside(s).GetEnumerator();
+        s.Work = _planner.NotInside(s, () => GetsAway(s, Beside(s))).GetEnumerator();
         return s;
+    }
+
+    /// <summary>
+    /// A small ship that is being struck and finds nothing but to lie still flies a lively flight instead, whatever it was looking for: a place to fire from, a way to its target or the place beside its friend.
+    /// Not a guard, which would lose its place at the stern. rule: m7-space-battle §10.7
+    /// </summary>
+    private IEnumerable<bool> GetsAway(Search s, IEnumerable<bool> ways)
+    {
+        foreach (var w in ways) yield return w;
+        if (s.OnlyClear || !s.Q.UnderFire || !_planner.NeverStands(s.Q.Class) || s.Attack.Post.Kind is PostKind.Guard or PostKind.Astern or PostKind.Waiting) yield break;
+        if (s.Best == null ? s.Kept && !s.Q.Stands : !_planner.StandsUnderFire(s.Q, s.Best.Plan.Frames)) yield break;
+        foreach (var w in _planner.Nimble(s)) yield return w;
+        s.TheyBrake = false;
     }
 
     private IEnumerable<bool> Beside(Search s)
@@ -94,6 +107,7 @@ internal sealed class AttackFlights
             if (s.Best != null) yield break;
         }
         foreach (var w in _planner.Escort(s)) yield return w;
+        if (s.Best == null && s.Kept && s.Q.Stands && s.Attack.Post.Kind is PostKind.Astern or PostKind.Waiting) s.Kept = false; // under fire a slow way is not kept for being nearly as good. rule: m7-space-battle §10.7
         if (s.Best == null && s.Kept) yield break; // there is one, but not worth a turn-about: no worse one instead. rule: m7-space-battle §10.12
         if (s.Attack.Post.Kind is PostKind.Astern or PostKind.Waiting && !s.OnlyClear && (s.Best == null ? s.Q.UnderFire && _planner.NeverStands(s.Q.Class) : _planner.StandsUnderFire(s.Q, s.Best.Plan.Frames)))
         {
@@ -352,7 +366,19 @@ internal sealed class AttackFlights
             }
         }
         spots.Sort();
-        return spots;
+        return s.Friends.Count > 0 && spots.Where(p => !Taken(s, p.D, p.X, p.Y)).ToList() is { Count: > 0 } free ? free : spots;
+    }
+
+    /// <summary>A big friend that goes first will be there when this ship arrives, as it flies now: it takes another place, as long as there is one. rule: m7-space-battle §6.1, §10.3 (order 184)</summary>
+    private static bool Taken(Search s, long d, long x, long y)
+    {
+        var c = s.Q.Class;
+        int k = (int)Math.Min(MostAhead, d * 1000 / c.TopSpeed);
+        var t = s.Target!.At(k);
+        int nose = SpaceMath.Wrap((long)SpaceMath.Direction(t.Xmm - x, t.Ymm - y) + (c.SideOn ? SpaceMath.Turn / 4 : 0)); // its bow on the target, or its flank
+        foreach (var f in s.Friends)
+            if (f.First && f.At(k) is var m && new Hulls(c, nose, f.Class, m.H).Air(x - m.Xmm, y - m.Ymm) < 0) return true;
+        return false;
     }
 
     /// <summary>Straight away from the target to the holding range, stern first; when there is no room behind, to any place at that range.</summary>

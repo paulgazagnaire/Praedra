@@ -44,7 +44,7 @@ public class SpaceBeginnerTests(ITestOutputHelper output)
                 var s = b.Ships[o.Ship]; if (o.Kind is not (SpaceOrderKind.Move or SpaceOrderKind.Attack) || first.ContainsKey(o.Ship)) return;
                 first[o.Ship] = (b.Tick, !b.Ships.Any(f => f.Side == fight.Side && !f.Gone && Far(s.Motion, f.Motion) < Math.Max(s.Class.LongReachMm, f.Class.LongReachMm) + 1_000_000)); // 600 m, and it thinks for a second before it says so
             });
-            var big = b.Ships.Where(s => s.Side != fight.Side && !s.Class.Small && !Picture.Carrier(s.Class) && !(b.Scene.Task is { } task && task.Ships.Contains(s.Id))).ToList();
+            var big = b.Ships.Where(s => s.Side != fight.Side && !b.Scene.Ships[s.Id].Waits && !s.Class.Small && !Picture.Carrier(s.Class) && !(b.Scene.Task is { } task && task.Ships.Contains(s.Id))).ToList();
             Assert.True(first[big.OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).First().Id].At <= 2 * Second, $"{fight.Id}: the best one does not go first");
             var times = big.Where(s => first.ContainsKey(s.Id) && first[s.Id].Waited).Select(s => first[s.Id].At).Order().ToList();
             for (int i = 1; i < times.Count; i++)

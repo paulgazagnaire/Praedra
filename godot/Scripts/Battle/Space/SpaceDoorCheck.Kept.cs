@@ -13,6 +13,27 @@ public partial class SpaceDoorCheck
     void Wheel(Vector2 where, bool down) { var at = Main.GetViewport().GetScreenTransform() * where; foreach (bool on in new[] { true, false }) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = down ? MouseButton.WheelDown : MouseButton.WheelUp, Pressed = on, Position = at, GlobalPosition = at }); }
     IEnumerable<bool> Rest(double seconds) { _until = seconds; yield return true; }
 
+    /// <summary>Whoever comes on Hard only stands on the page as soon as Hard is chosen, among the first eight or among those on their way, and is gone again with Normal; it stays a fight of the list. And a battle that is begun has exactly the ships that the page shows, for every fight and enemy. m7-space-battle §31.1</summary>
+    IEnumerable<bool> OnHardAlso()
+    {
+        string first = Page.Now.Fight; int grade = (int)Page.Now.Grade, more = 0; var all = Praedra.Core.SpaceBattle.SpaceFight.All(SpaceRecords.Design).Where(f => !f.Fleets.IsEmpty).ToArray();
+        string[] Shown(int side) => Page.Now.Fleets[side].Ships.Concat(Page.Later(side)).Select(s => s.Class).Order(StringComparer.Ordinal).ToArray();
+        foreach (var f in all)
+        {
+            foreach (bool b in On("fight " + f.Id)) yield return b; int foe = 1 - f.Side; int[] had = new int[3];
+            foreach (int g in new[] { 0, 2, 1 })
+            {
+                foreach (bool b in On($"enemy {g}")) yield return b; had[g] = Shown(foe).Length; var scene = Page.Now.Scene(SpaceRecords.Design, Page.Data, 1); if (Page.Now.Fight != f.Id) Check($"{f.Id} against enemy {g} is still the fight of the list", false);
+                foreach (int side in new[] { 0, 1 }) { var comes = scene.Ships.Where(s => Page.Data[s.Class].Side == side).Select(s => s.Class).Order(StringComparer.Ordinal).ToArray(); if (!comes.SequenceEqual(Shown(side))) Check($"{f.Id} against enemy {g}, side {side}: the page shows {string.Join(" ", Shown(side))}, there come {string.Join(" ", comes)}", false); }
+                if (g == 2 && !f.HardAlso.IsEmpty) { more++; if (!Page.Later(foe).IsEmpty) foreach (bool b in Hover($"later {foe}")) yield return b; foreach (bool b in Shot($"{f.Id} on Hard, with a {f.HardAlso[0].Class} more")) yield return b;
+                    string there = Page.Now.Theirs.Line; foreach (bool b in On($"lead {foe}")) yield return b; Check($"from the other side it is not his: {Page.Now.Mine.Line}", Page.Now.Side == foe && Page.Now.Mine.Line == f.Fleets[foe].Line); Check("and the page says that it is a plain battle", Page.Plain); int late = f.On(Praedra.Core.SpaceBattle.AdmiralGrade.Hard).Later[foe].Length; foreach (bool b in On($"lead {f.Side}")) yield return b; Check($"one click back and it is there again: {Page.Now.Fight}, {Page.Now.Theirs.Line} and {Page.Later(foe).Length} to come", Page.Now.Fight == f.Id && Page.Now.Theirs.Line == there && Page.Later(foe).Length == late); foreach (bool b in On("fight " + f.Id)) yield return b; }
+                if (g == 1 && f.Later.Any(l => !l.IsEmpty)) { foreach (bool b in On($"comes {((int)Page.Now.Comes + 1) % 3}")) yield return b; Check($"{f.Id} changed: nobody comes later, and the page says so", Page.Alone && Page.Later(0).IsEmpty && Page.Later(1).IsEmpty); foreach (bool b in On("fight " + f.Id)) yield return b; Check("the fight of the list again: they do", !Page.Alone && !(Page.Later(0).IsEmpty && Page.Later(1).IsEmpty)); }
+            }
+            if (had[0] != had[1] || had[2] != had[1] + f.HardAlso.Length) Check($"{f.Id}: {had[0]}, {had[1]} and {had[2]} of theirs on Easy, Normal and Hard", false);
+        }
+        Check($"{more} fights bring one ship more on Hard, the page shows it, and every battle has the ships of its page", more > 0); foreach (bool b in All(On($"enemy {grade}"), On("fight " + first))) yield return b;
+    }
+
     /// <summary>Every fight of the list says in one word how hard it is, and beside "Another fair enemy" stands the same; for every enemy from its own count, and only Five Wasps has one enemy for all; a changed fight compares the ships again, and where nobody is led there is no word. 69-the-big-night board, orders 159 and 177</summary>
     IEnumerable<bool> HowHard()
     {

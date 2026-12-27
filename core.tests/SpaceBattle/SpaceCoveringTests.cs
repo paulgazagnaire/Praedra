@@ -1,3 +1,4 @@
+using Praedra.Core.Clock;
 using Praedra.Core.SpaceBattle;
 using static Praedra.Core.Tests.SpaceBattle.SpaceFights;
 using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
@@ -49,6 +50,28 @@ public class SpaceCoveringTests
         Go(b, 20, false);
         Assert.True(b.View(0).Ship(2)!.Order is { Kind: SpaceOrderKind.Attack, Target: 5, Covers: false });
         Assert.True(b.View(0).Ship(3)!.Order is { Kind: SpaceOrderKind.Attack, Target: 4 });
+    }
+
+    // m7-space-battle T683: the same from 30 starts that differ by up to 300 m and 10 degrees. When the shield is down both Writs go in at once, past the big friends in front of them: 20 s later each is at least 500 m
+    // nearer, or within 2 km. (One in five flew off to the side in a loop before, because it took the friend ahead of it for a wall that stops where it is)
+    [Fact]
+    public void TheyGoInPastTheirFriends()
+    {
+        var scene = Siege().Scene;
+        var late = new List<string>();
+        for (int k = 1; k <= 30; k++)
+        {
+            var rng = new GameRng((ulong)k);
+            var ships = scene.Ships.Select(s => s with { X = s.X + rng.NextInt(-300, 301) * M, Y = s.Y + rng.NextInt(-300, 301) * M, Heading = SpaceMath.Wrap(s.Heading + rng.NextInt(-10, 11) * (long)Deg) });
+            var b = SB.Create(scene with { Ships = [.. ships] }, Clear, 1, false, true);
+            b.Step();
+            foreach (var o in SB.AttackTogether(b.View(0), [0, 1, 2, 3], 4)) b.Submit(o);
+            Go(b, 900, true); Go(b, 20, false);
+            var was = new[] { 2, 3 }.Select(i => Apart(b.Ships[i], b.Ships[4])).ToArray();
+            Go(b, 200, false);
+            for (int i = 0; i < 2; i++) if (Apart(b.Ships[2 + i], b.Ships[4]) is var now && now > was[i] - 500 * M && now > 2000 * M) late.Add($"start {k} Writ {2 + i}: {was[i] / M} to {now / M} m");
+        }
+        Assert.True(late.Count <= 1, string.Join("; ", late));
     }
 
     // m7-space-battle T494: whom they cover is gone: they cover the next biggest one that attacks; with none left they attack for themselves. Their target is gone: the order is over

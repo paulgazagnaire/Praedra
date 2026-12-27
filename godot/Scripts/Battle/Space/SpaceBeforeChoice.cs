@@ -78,7 +78,7 @@ public sealed record SpaceChoice
     public ImmutableArray<string> Based { get; init; } = [];
     /// <summary>The ships at their places; the player's fleet always stands at the near end.</summary>
     public Rules.SpaceScene Scene(string design, Rules.SpaceData data, ulong start) => Fleets1(design, data, start).WithBased(Side, Based, data, false);
-    Rules.SpaceScene Fleets1(string design, Rules.SpaceData data, ulong start) => Fight != Own && Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == Fight) is { } fight ? fight.Scene(design, data, start, Admirals)
+    Rules.SpaceScene Fleets1(string design, Rules.SpaceData data, ulong start) => Fight != Own && Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == Fight) is { } fight ? fight.On(Grade).Scene(design, data, start, Admirals)
         : Rules.SpaceScene.Of(Ground(design), Led(design, data, Side), Led(design, data, 1 - Side), Attacker, start, data);
     /// <summary>A fleet with its Admiral aboard. rule: m7-space-battle §28.5</summary>
     Rules.SpaceFleet Led(string design, Rules.SpaceData data, int side) { if (!data.Params.FightAdmirals) return Fleets[side]; var all = Rules.SpaceLeaders.Load(System.IO.Path.GetDirectoryName(design)); var (hand, collective) = Pair(all); return all.Lead(Fleets[side], side == 0 ? hand : collective, data.Params); }

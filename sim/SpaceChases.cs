@@ -68,7 +68,7 @@ internal sealed record Chases(int Battles, int Fought, int Hunted, int Destroyed
     /// <summary>One of the named fights, in turn, with squadrons and all: what a player really hunts after. Led by two computer admirals, the player's side first. rule: m7-pursuit §C3</summary>
     private static SpaceBattle Named(string design, SpaceData data, ulong n, string[] led)
     {
-        var all = SpaceFight.All(design); var f = all[(int)(n % (ulong)all.Length)];
+        var all = SpaceFight.All(design); var f = all[(int)(n % (ulong)all.Length)].On(Enum.Parse<AdmiralGrade>(led[1], true));
         ISpaceCommander Led(int i, int side, ulong dice) => new ComputerAdmiral(side, data.Admirals[(int)Enum.Parse<AdmiralGrade>(led[i], true)], dice);
         ISpaceCommander player = Led(0, f.Side, n), foe = Led(1, 1 - f.Side, n + 1_000_003);
         return FirstFight.Play(f.Scene(design, data, n), data, n, f.Side == 0 ? player : foe, null, f.Side == 0 ? foe : player);
