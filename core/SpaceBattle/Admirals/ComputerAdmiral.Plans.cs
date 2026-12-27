@@ -21,6 +21,7 @@ public sealed partial class ComputerAdmiral
     private const int FlankLooksPercent = 50;      // its bows point to the straight way there: that is where they come by. DEFAULT
     private const long CoverMm = 5_200_000;        // rocks and gas so near to the straight way speak for one side of it
     private const int FlankWaitS = 75, AmbushWaitS = 100, StandWaitS = 90; // nobody came: another plan
+    private const int ApartTicks = 300;            // between the first and the last of its big ships, each as fast as it can: whoever is further apart comes all at once. DEFAULT. rule: m7-space-battle §30.3 (All at once)
     private const int LeastPacePercent = 30;       // of its top speed: nobody cruises slower. DEFAULT
     private const int RoundRocksPercent = 3;       // how far outside a rock's room its way goes when it is only reckoned
     private const int HomePercent = 30;            // of the way it goes out before it lets them come when it defends: then the guns speak after 30 to 60 s, and its line stands
@@ -55,8 +56,21 @@ public sealed partial class ComputerAdmiral
     /// <summary>It came to them. rule: m7-space-battle §27</summary>
     private bool Attacks => _p.View.Scene.Attacker == _side;
 
-    /// <summary>The Collective comes to an enemy who may lie still and wait: then all its big ships arrive in one moment. Not when it is clearly stronger, hunts or has a task, nor a beginner. rule: m7-space-battle §30.3 (All at once)</summary>
-    private bool AllAtOnce => _d.AllAtOnce && Attacks && !Hand && Goal == null && !_strong && !Prey && !Hunts;
+    /// <summary>
+    /// The Collective comes to an enemy who may lie still and wait, and one of its big ships is so slow, or has so long a way, that it would be there <see cref="ApartTicks"/> after the first: then nobody stands at the
+    /// line, and all of them arrive in one moment. Not when it hunts or has a task, nor a beginner. rule: m7-space-battle §30.3 (All at once)
+    /// </summary>
+    private bool AllAtOnce => _d.AllAtOnce && Attacks && !Hand && Goal == null && !Prey && !Hunts && (_apart ??= Apart());
+
+    private bool? _apart;                          // asked once, when it sets out
+
+    private bool Apart()
+    {
+        var needs = _p.Big.Where(s => !Picture.Drifts(s)).Select(s => Needs(s, WayIn(s))).ToList();
+        return needs.Count > 1 && needs.Max() - needs.Min() > ApartTicks;
+    }
+
+    private static long Needs(ShipView s, (long Far, long Turn) way) => way.Turn + way.Far * 1000 / s.Class.TopSpeed;
 
     /// <summary>Where they come from and where the enemy is thought to be: the way that every plan is laid along.</summary>
     private void Aim((long X, long Y) from, (long X, long Y) to)
@@ -153,7 +167,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>Whoever lay quiet may fire again.</summary>
     private void Loud() { foreach (var s in _p.Own) if (s.Behaviour == SpaceBehaviour.Passive) _orders.Add(SpaceOrder.Behave(s.Id, SpaceBehaviour.Defensive)); }
 
-    /// <summary>In a line, bow on, straight at them. Whoever is not clearly stronger lets the fast ones over there come into it first: the line of the Hand rolls on slowly, the Collective's stands and then goes all at once; when it attacks it does not stand at all, and all of it arrives together. rule: m7-space-battle §30.3 (Press, All at once)</summary>
+    /// <summary>In a line, bow on, straight at them. Whoever is not clearly stronger lets the fast ones over there come into it first: the line of the Hand rolls on slowly, the Collective's stands and then goes all at once; when it attacks with a slow ship among the fast ones nobody stands, and all of it arrives together. rule: m7-space-battle §30.3 (Press, All at once)</summary>
     private void Press()
     {
         var line = _p.Big.Count > 0 ? _p.Big : _p.Small;
@@ -182,7 +196,7 @@ public sealed partial class ComputerAdmiral
         if (all.Count == 0) return;
         int first = all.OrderByDescending(a => a.Ship.Hull + a.Ship.Shield).ThenBy(a => a.Ship.Id).First().Ship.Id;
         long Behind(ShipView s) => s.Id == first ? 0 : _d.BehindS * 10L;
-        long there = all.Max(a => a.Way.Turn + a.Way.Far * 1000 / a.Ship.Class.TopSpeed - Behind(a.Ship)); // when the first one is
+        long there = all.Max(a => Needs(a.Ship, a.Way) - Behind(a.Ship)); // when the first one is
         foreach (var (s, way) in all) _pace[s.Id] = (int)Math.Clamp(way.Far / Math.Max(1, there + Behind(s) - way.Turn), s.Class.TopSpeed * LeastPacePercent / 100_000, s.Class.TopSpeed / 1000);
     }
 

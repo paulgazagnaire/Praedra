@@ -202,8 +202,9 @@ public class SpaceStrongerTests
         Assert.True(with >= 6 && without < 5, $"{with:F1} there with it, {without:F1} without");
     }
 
-    // m7-space-battle T691 (§30.3, All at once): nobody stops on the way in: six starts, the Collective attacks somebody who lies still. From 10 s on until the fight begins no big ship of it stands, one of them flies as fast as it can and
-    // the others no faster than their order says; the toughest one is ahead of what the others still need. The Hand, a beginner and whoever is not the attacker get no pace
+    // m7-space-battle T691 (§30.3, All at once): with a slow Hauler among two Rakes nobody of the attacking Collective stands at the line or stops on the way: six starts, the player lies still. From the first second until the fight one
+    // of its big ships is told its top speed, nobody flies faster than told, and from 20 s on nobody stands for 10 s. With Rakes and a Grudge alone, which are there within 30 s of one another, it stands at the line until 45 s as before;
+    // and the Hand, whoever is not the attacker and a beginner get no pace
     [Fact]
     public void NobodyStopsOnTheWayIn()
     {
@@ -226,11 +227,10 @@ public class SpaceStrongerTests
                 }
             }
         }
-        foreach (var (side, attacker) in new[] { (0, 0), (1, 0), (1, -1) })
+        foreach (var (side, attacker, collective) in new[] { (0, 0, Slow), (1, 0, Slow), (1, -1, Slow), (1, 1, "Rake*2+Grudge+Wasp*3") })
         {
-            var (b, until) = With(side, AdmiralPlan.Press, 1, attacker);
-            until(470);
-            Assert.All(b.Ships.Where(s => s.Side == side), s => Assert.Equal(0, s.CurrentOrder?.Pace ?? 0));
+            var (b, until) = With(side, AdmiralPlan.Press, 1, attacker, collective);
+            for (int t = 10; t <= 470; t += 20) { until(t); Assert.All(b.Ships.Where(s => s.Side == side), s => Assert.Equal(0, s.CurrentOrder?.Pace ?? 0)); }
         }
         Assert.False(Real.Admirals[(int)AdmiralGrade.Easy].AllAtOnce);
     }
@@ -281,9 +281,11 @@ public class SpaceStrongerTests
         Assert.Equal(battle.Record.Lines(), SpaceRecord.Of(battle.Record.Lines()).Lines());
     }
 
-    private static (SB Battle, Action<int> Until) With(int side, AdmiralPlan plan, ulong n, int attacker = -1)
+    private const string Slow = "Rake*2+Grudge+Hauler+Wasp*3";
+
+    private static (SB Battle, Action<int> Until) With(int side, AdmiralPlan plan, ulong n, int attacker = -1, string collective = Slow)
     {
-        var b = SB.Create(Meet("shallows", "Decree+Decree II+Statute+Warrant*2+Writ*2", "Rake*2+Grudge+Hauler+Wasp*3", n) with { Attacker = attacker }, Real, n, false, false);
+        var b = SB.Create(Meet("shallows", "Decree+Decree II+Statute+Warrant*2+Writ*2", collective, n) with { Attacker = attacker }, Real, n, false, false);
         var head = new ComputerAdmiral(side, Real.Admirals[(int)AdmiralGrade.Normal] with { OnlyPlan = (int)plan + 1 }, n);
         return (b, tick => { while (b.Tick < tick) { b.Step(); foreach (var o in head.Think(b.View(side))) b.Submit(o); } });
     }
