@@ -25,21 +25,19 @@ public sealed class Shallows : SpaceMap
         };
     }
 
-    /// <summary>The cloud is the thick spot of what the wind takes off the reef (order 155): thin veils come from the west, thicken into it, and trail off behind it before they reach the open water in the middle.</summary>
+    /// <summary>The cloud is the thick spot of what the wind brings (order 155): thin veils come from the west and thicken into it. Behind it none: there the ships and the planet stand before black.</summary>
     public override IEnumerable<VeilLook> Veils() =>
     [
         new((-9400, -1500, 1500), (-7600, -500, 1200), (-6000, 500, 900), (-4300, 1500, 1000)) { Seed = 21, Folds = 0.7f, From = 0.2f, To = 0.7f, HueTo = 1 },
         new((-9000, 2300, 1300), (-7000, 2300, 1000), (-5400, 2100, 800), (-3900, 2000, 900)) { Seed = 22, Folds = 0.7f, From = 0.2f, To = 0.7f, HueTo = 1 },
-        new((-3300, 1500, 1000), (-1900, 2100, 900), (-400, 2900, 1000), (1000, 3700, 1300)) { Seed = 23, Folds = 0.8f, HueFrom = 1, To = 0.05f },
-        new((-4300, 2300, 900), (-3000, 3100, 800), (-1600, 4000, 900), (-300, 5000, 1300)) { Seed = 24, Folds = 0.7f, HueFrom = 1, To = 0.2f },
     ];
     public override VeilInk Veiled => new(new(0.135f, 0.225f, 0.165f), new(0.23f, 0.32f, 0.235f), new(0.0015f, 0.0060f, 0.0062f), 0.6f, 0.2f, 0.6f);
 
     /// <summary>A hard sun: what it meets stands out, and the gas under a fight gets no brighter (its own Sunlight takes back what the sun has more).</summary>
     public override SunLook Sun => new() { Strength = 1.15f };
-    /// <summary>A lagoon (the Admiral, 2026-12-26: from far a place has to say at once what it is): a reef of bright gas lies like a horseshoe round the field, the big rock and the cloud stand on it, its ground goes down in two blue shelves,
-    /// and in the middle, where one fights, and towards the planet the water is deep, dark and open.</summary>
-    public override GasLook Gas => new() { Deep = new(0.0016f, 0.0072f, 0.0080f), Middle = new(0.0085f, 0.0300f, 0.0285f), Bright = new(0.128f, 0.236f, 0.176f), VeilColour = new(0.0075f, 0.0200f, 0.0180f), Veils = 0.45f, Sunlight = 1.90f, Open = 0.62f, Fade = 0.0029f, Shore = 0.018f, Surf = 1.1f, Shoals = 0.062f, Sunk = new(0.15f, 0.40f, 0.56f), Shape = [(700, 900, 5600, -0.42f), (7600, 3600, 6400, -0.55f), (-4600, 5200, 2700, 0.26f), (-6400, 2200, 2700, 0.26f), (-6500, -1300, 2700, 0.26f), (-4900, -4400, 2700, 0.26f), (-2000, -6300, 2700, 0.26f), (1500, -6600, 2700, 0.26f), (4700, -5100, 2700, 0.26f), (6600, -2700, 2500, 0.26f)] };
+    /// <summary>One planet, one bank of cloud, black between them (order 180: a stranger called the reef of gas that lay round the whole field "four places at once", and it lay over the planet and under the ships).
+    /// The gas is the foot of the one cloud and nothing else: thickest under it, thinning out over a kilometre and more, in the west in torn wisps. No surf and no shelves: with a bright rim it was a plate the cloud lies on. Everywhere else it is kept away.</summary>
+    public override GasLook Gas => new() { Deep = new(0.0016f, 0.0072f, 0.0080f), Middle = new(0.0085f, 0.0300f, 0.0285f), Bright = new(0.128f, 0.236f, 0.176f), VeilColour = new(0.0075f, 0.0200f, 0.0180f), Veils = 0.15f, Sunlight = 1.90f, Open = 0.93f, Fade = 0.0029f, Shore = 0.30f, Surf = 0.15f, Shoals = 0, Sunk = new(0.15f, 0.40f, 0.56f), Shape = [(-5000, 2200, 3300, 0.50f), (-4030, 1960, 2600, 0.35f), (-5800, -300, 2400, 0.30f), (2500, -1500, 7500, -0.8f), (6500, 4500, 8000, -0.8f), (-1500, -7000, 6500, -0.8f), (3000, 9500, 5500, -0.8f), (-9000, 3500, 3000, -1.6f), (-7500, 7000, 4500, -1.6f)] };
 
     /// <summary>Big pebbles under the ships, half sunk in the gas, a little darker and greener than the rocks one can hide behind. None reaches higher than 60 m below the ships, none lies within 300 m of a rock (order 66 point 1).</summary>
     public override IEnumerable<StrewnLook> Strewn()
