@@ -106,7 +106,7 @@ public sealed partial class SpaceAfter : Control
         foreach (var (d, i) in all)
         {
             bool over = _over == "ship" && _overOf == i; var of = SpaceIcons.Class(d.Class, own ? "you" : "enemy"); float mid = x + slot / 2, dark = d.Gone ? 0.26f : d.Away || d.Stayed ? 0.7f : 1; int w = of.GetWidth() * 2, h = of.GetHeight() * 2; p.Picture(mid - w / 2f, y + 16 - h / 2f, of, 2, dark, !own); if (d.Away) Arrow(p, mid + 30, y - 2, own ? Look.Text : Escapes(d) ? Lost : Amber);
-            if (!d.Gone) p.Bar(mid - 32, y + 38, 64, 4, d.Hull, d.Hull < 0.35f ? new Color("e98181") : ink); else p.Fill(mid - 32, y + 39, 64, 1, Look.Line); string name = d.Class; p.Words(mid, y + 44, name, over ? Bright : d.Gone ? Look.Dim : Look.Text, middle: true); p.Spots.Add(new(new Rect2(x, y - 6, slot, 72), "ship", i)); x += slot;
+            float bar = Math.Min(64, MathF.Floor(slot / 2 - 7) * 2) /* fourteen ships in a row: their bars ran into one line (What the Hand Left, the Computer admiral lead's critic) */; if (!d.Gone) p.Bar(mid - bar / 2, y + 38, bar, 4, d.Hull, d.Hull < 0.35f ? new Color("e98181") : ink); else p.Fill(mid - bar / 2, y + 39, bar, 1, Look.Line); string name = d.Class; p.Words(mid, y + 44, name, over ? Bright : d.Gone ? Look.Dim : Look.Text, middle: true); p.Spots.Add(new(new Rect2(x, y - 6, slot, 72), "ship", i)); x += slot;
         }
     }
     /// <summary>It got away, and going after it would not change that.</summary>
