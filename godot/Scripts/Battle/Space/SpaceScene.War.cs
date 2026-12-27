@@ -123,20 +123,20 @@ public partial class SpaceScene
     /// <summary>A pulse gun (check P1): a hard blue-white needle out of its barrels, the bigger the gun; the lamps of the target go out section by section (State) and its shield crackles.</summary>
     void Pulse(SpaceWar.Turn turn, float t)
     {
-        var s = turn.Shot; float big = turn.Size, age = t - s.Fired; var ship = s.From < 0 || !_war.Known(s.From, s.Fired) ? null : Ships[s.From]; var p = ship?.World(turn.Muzzle) ?? s.Out;
-        if (ship == null || !s.First) { }
-        else if (age < 0.1f)
+        var s = turn.Shot; float big = turn.Size, age = t - s.Fired; var ship = s.From < 0 || !_war.Known(s.From, s.Fired) ? null : Ships[s.From]; var p = ship?.World(turn.Muzzle) ?? s.Out; float clear = 0; // the dashes begin no nearer to the barrels than this
+        if (ship != null && age < 0.1f)
         {
-            float k = 1 - 0.5f * age / 0.1f, dice = H(turn.Rounds[0].Seed, 6); if (turn.Muzzle.Y >= 0) Needle(p, turn.Way, big, age, dice);
+            float k = 1 - 0.5f * age / 0.1f, dice = s.First ? H(turn.Rounds[0].Seed, 6) : 1; // the other barrels of the turn have no needle of their own; their dashes keep clear of it too
+            var line = turn.Rounds.Aggregate(Vector3.Zero, (a, r) => a + (Ahead(r, turn.Way) - r.From).Normalized()).Normalized(); /* the way its dashes fly, not the way to the middle of the target: the needle stood a step beside them */ if (turn.Muzzle.Y >= 0) clear = Needle(p, line, big, age, dice, s.First);
             else // a gun under the belly: from above the hull hides its barrels, so the one needle begins where the shot comes out from behind the hull, on its own line; its light lies on the hull's edge, on the side the gun fires to
             {
-                Needle(Emerges(ship, turn.Muzzle, p, turn.Way), turn.Way, big, age, dice); p += turn.Way * (ship.Kind.Clear(turn.Muzzle, ship.Node.Basis.Inverse() * turn.Way) + 26); p.Y = ship.Node.Position.Y + ship.Kind.Size.Y * 0.36f;
+                var from = Emerges(ship, turn.Muzzle, p, line); clear = p.DistanceTo(from) + Needle(from, line, big, age, dice, s.First); p += turn.Way * (ship.Kind.Clear(turn.Muzzle, ship.Node.Basis.Inverse() * turn.Way) + 26); p.Y = ship.Node.Position.Y + ship.Kind.Size.Y * 0.36f;
             }
-            Say("flash", turn, p); if (Parts.FireLight) Field.Light(p, PulseLight * 9 * k * big, 230 * big); Lamp(p + turn.Way * 20 - Vector3.Up * 12, PulseLight, 10 * k, 230); // only beside the gun: a wash over half the ship was the largest and softest part of the shot
+            if (s.First) Say("flash", turn, p); if (Parts.FireLight && s.First) Field.Light(p, PulseLight * 9 * k * big, 230 * big); if (s.First) Lamp(p + turn.Way * 20 - Vector3.Up * 12, PulseLight, 10 * k, 380); // at 230 m it no longer reached the hull at all: the light stands off its edge
         }
         for (int shell = 0; shell < turn.Rounds.Length; shell++)
         {
-            var r = turn.Rounds[shell]; if (ship != null) Bolt(r, turn.Way, age, big);
+            var r = turn.Rounds[shell]; if (ship != null) Bolt(r, turn.Way, age, big, clear);
             if (!r.Strikes) { if (age < 0.2f) Say("pass", turn, r.To, shell); continue; } if (age > 0.6f) continue; if (s.End == SpaceLog.End.Rock) { if (age < 0.2f) Say("impact", turn, r.To, shell); Sparks(r.To, -turn.Way, age, r.Seed, new Vector3(1.6f, 2.4f, 3.0f), 8, 0); continue; } if (_log.IsCraft(s.At)) { Struck(turn, r, turn.Way, age, 8); continue; } var foe = Ships[s.At]; float sight = InSight(foe, t); if (sight <= 0) continue; Fade(sight); var hit = Spot(foe, r.Local, r.Lands); if (age < 0.2f) Say("impact", turn, hit(age), shell);
             // sparks jump over the hull around the spot
             for (int i = 0; i < 5; i++)
@@ -149,27 +149,33 @@ public partial class SpaceScene
         }
     }
 
-    /// <summary>Where the shot of a gun under the belly comes out from behind its own hull, as the eye sees it: a place on the shot's own line, never above it (raised to the deck the needle stood in empty space, beside its own streak). Fired away from the eye it stays hidden longer, the higher the hull's edge and the lower the eye.</summary>
+    /// <summary>Where the shot of a gun under the belly comes out from behind its own hull, as the eye sees it: a place on the shot's own line, never above it (raised to the deck the needle stood in empty space, beside its own streak). Beside the hull it can still be hidden by it: whatever leaves over the far edge, also at a slant.</summary>
     Vector3 Emerges(SpaceShip ship, Vector3 muzzle, Vector3 p, Vector3 way)
     {
-        const float Under = 15; /* metres: so far its tail begins under the edge */ var own = ship.Node.Basis.Inverse() * way; float past = ship.Kind.Clear(muzzle, own); var edge = muzzle + own * (past - Under); float high = Math.Max(0, ship.Kind.Above(edge.X, edge.Z).Y - muzzle.Y);
-        var eye = Cam.GlobalPosition - p; float flat = new Vector2(eye.X, eye.Z).Length(), away = flat < 1 ? 0 : Math.Max(0, -(way.X * eye.X + way.Z * eye.Z) / flat); return p + way * Math.Max(0, past - Under + high * away * Math.Min(3, flat / Math.Max(1, eye.Y)));
+        const float Under = 15, Step = 20, Most = 900; /* metres: so far its tail begins under the edge; the search */ var turned = ship.Node.Basis.Inverse(); var own = turned * way; var eye = turned * (Cam.GlobalPosition - p); float flat = Math.Max(1, new Vector2(eye.X, eye.Z).Length()), rises = Math.Max(0.3f, eye.Y / flat), x = eye.X / flat, z = eye.Z / flat; var k = ship.Kind;
+        int Of(float a, float b) => Mathf.PosMod((int)MathF.Round(Mathf.Atan2(a, b) / Mathf.Tau * 48), 48); var key = (k.Name, (int)MathF.Round(muzzle.X), (int)MathF.Round(muzzle.Z), Of(own.X, own.Z), Of(x, z), (int)MathF.Round(rises * 8)); if (_emerges.TryGetValue(key, out float at)) return p + way * at;
+        bool Hidden(Vector3 q) { for (float s = 0; q.Y + rises * s < k.Size.Y * 0.6f; s += Step) { float high = k.Above(q.X + x * s, q.Z + z * s).Y; if (high != 0 && high > q.Y + rises * s) return true; } return false; }
+        float past = k.Clear(muzzle, own); at = past; while (at < past + Most && Hidden(muzzle + own * at)) at += Step; at = Math.Max(0, at - Under); _emerges[key] = at; return p + way * at;
     }
+    static readonly Dictionary<(string, int, int, int, int, int), float> _emerges = new(); // worked out once for each gun, each of 48 directions of shot and of eye
 
     /// <summary>The shot at a pulse gun's barrels: a hard blue-white dart in the direction of the shot, broad at the barrels and pointed ahead, gone in a tenth of a second. No glow round it: a ball of light has no direction, was larger than its turret, and from far the same as a lamp or an engine. No smoke and no fire: that is the heavy gun (Muzzle).</summary>
-    void Needle(Vector3 p, Vector3 way, float big, float age, float dice)
+    /// <returns>How far from its beginning the first dash may start: a gap beyond its point, so that the two are never one unbroken line.</returns>
+    float Needle(Vector3 p, Vector3 way, float big, float age, float dice, bool drawn)
     {
         float x = age / 0.1f, light = 1 - 0.40f * x, far = 1 + 0.25f * Math.Clamp((Across - 4000) / 4000, 0, 1), whole = (150 + 40 * dice) * big * far, runs = whole * 1.4f * x - 6, wide = big * far * (1 - 0.25f * x); // it flies: point and tail go ahead together
-        var tail = p + way * runs; var point = tail + way * whole; Fx.Piece(tail, point, (13 + 5 * (far - 1) * 4) * wide, 3 * wide, new Vector3(0.6f, 1.6f, 5.0f) * light); Fx.Piece(tail + way * 3, point - way * (whole * 0.12f), 8.5f * wide, 2 * wide, new Vector3(5.5f, 6.5f, 8.0f) * light); // cut off square behind (Piece): a flame would fade out there
+        if (drawn) { var tail = p + way * runs; var point = tail + way * whole; Fx.Piece(tail, point, (13 + 5 * (far - 1) * 4) * wide, 3 * wide, new Vector3(0.6f, 1.6f, 5.0f) * light); Fx.Piece(tail + way * 3, point - way * (whole * 0.12f), 8.5f * wide, 2 * wide, new Vector3(5.5f, 6.5f, 8.0f) * light); } // cut off square behind (Piece): a flame would fade out there
+        return runs + whole + 45 * big * far;
     }
 
     /// <summary>A pulse bolt between flash and sparks (the Admiral on order 162): one short broken streak, a cold white, on the straight line from barrel to hull, there for two or three pictures. Never one unbroken line: it is no laser.</summary>
-    void Bolt(in SpaceWar.Round r, Vector3 way, float age, float big)
+    void Bolt(in SpaceWar.Round r, Vector3 way, float age, float big, float near)
     {
-        const float Lasts = 0.09f, Most = 850; if (age < 0 || age >= Lasts) return; var to = r.Strikes || r.Own ? r.To : r.To + way * 700; var d = to - r.From; float far = d.Length(); if (far < 1) return; d /= far;
-        float x = age / Lasts, near = 230 * big /* before it flies the dart (Needle): the first dash follows its point */, head = far * Math.Min(1, 0.12f + 0.10f * H(r.Seed, 1) + 1.0f * x), whole = Math.Min(Most, far * 0.36f), light = 1 - 0.55f * x; if (!r.Strikes) light *= 1 - 0.6f * x;
+        const float Lasts = 0.09f, Most = 850; if (age < 0 || age >= Lasts) return; var d = Ahead(r, way) - r.From; float far = d.Length(); if (far < 1) return; d /= far;
+        float x = age / Lasts, head = far * Math.Min(1, 0.12f + 0.10f * H(r.Seed, 1) + 1.0f * x), whole = Math.Min(Most, far * 0.36f), light = 1 - 0.55f * x; if (!r.Strikes) light *= 1 - 0.6f * x;
         foreach (var (from, until) in Broken) { float a = head - whole * (until + 0.05f * H(r.Seed, 2)), b = head - whole * from; a = Math.Max(near, a); if (b - a > 4) Fx.Streak(r.From + d * a, r.From + d * b, 0.9f * big, 2.0f * big, BoltLight * (light * (1 - 0.6f * from))); }
     }
+    static Vector3 Ahead(in SpaceWar.Round r, Vector3 way) => r.Strikes || r.Own ? r.To : r.To + way * 700; // where a pulse shot flies to; one that misses flies on
     static readonly (float From, float Until)[] Broken = [(0, 0.32f), (0.50f, 0.68f), (0.84f, 0.93f)]; static readonly Vector3 BoltLight = new(3.5f, 4.0f, 4.6f);
 
     /// <summary>One turn of a CIWS gun (check K1, order 60): a tight stream of white slugs, each on its straight line (SpaceWar.Ciws.cs); some of those that meet the hull make small sparks on it.</summary>
