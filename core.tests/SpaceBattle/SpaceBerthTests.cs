@@ -1,0 +1,172 @@
+using System.Diagnostics;
+using Praedra.Core.Clock;
+using Praedra.Core.SpaceBattle;
+using Xunit.Abstractions;
+using static Praedra.Core.Tests.SpaceBattle.SpaceRuns;
+using SB = Praedra.Core.SpaceBattle.SpaceBattle;
+
+namespace Praedra.Core.Tests.SpaceBattle;
+
+/// <summary>Ships lie close beside rocks and friends: put there before the start, and sent there. Paul, 2026-12-27: "make sure we can place and order/move ships so they can be very close to objects and other allied ships". rule: m7-space-battle §6.2, §26.2 (order 216)</summary>
+public class SpaceBerthTests(ITestOutputHelper output)
+{
+    private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
+    private static readonly SpaceData Data = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { Fog = false, Guns = false });
+    private static readonly string[] Places = ["shallows", "belt", "barricade-reef"];
+    private static readonly SpaceFleet Hand = SpaceFleet.Of("Mandate", "Decree", "Writ"), Collective = SpaceFleet.Of("Wasp");
+
+    private static SpaceScene On(string place, int attacker = -1) => Free(SpaceScene.Of(SpaceGround.Load(Design, place), Hand, Collective, attacker, 0, Data)) with { Person = 0 };
+    private static IEnumerable<SpaceGround> Grounds => SpaceGround.All(Design);
+    /// <summary>
+    /// The air between its hull and the nearest rock. Alongside every stone counts. In free flight a big ship passes over small stones, and half its length and 50 m are kept free all round it: the corners of a broad hull reach a few metres beyond that.
+    /// </summary>
+    private static long RockAir(SpaceScene s, SpaceShip x) => SpaceScene.RockAir(x.Class, x.Motion.Xmm, x.Motion.Ymm, x.Motion.H, x.Berth != null ? s.RockCircles : s.InTheWay(x.Class)) is var air && x.Berth != null ? air
+        : Math.Min(air, 1000 * Km) + Math.Max(0, SpaceMath.Length(x.Class.BoxLengthMm / 2, x.Class.BoxWidthMm / 2) - x.Class.RockRoomMm);
+    private static SB Quiet(SpaceScene s, ulong seed = 1)
+    {
+        var b = SB.Create(s, Data, seed, false);
+        foreach (var x in b.Ships) b.Submit(SpaceOrder.Behave(x.Id, SpaceBehaviour.Passive));
+        return b;
+    }
+
+    // m7-space-battle T730: a hull may be put down 40 m beside a friend's and 40 m beside a rock, not nearer; the battle begins with it there and it lies still
+    [Fact]
+    public void PutDownHullBesideHull()
+    {
+        int beside = 0, rocks = 0, inRock = 0;
+        foreach (var g in Grounds)
+        {
+            var s = Free(SpaceScene.Of(g, Hand, Collective, 1, 0, Data)) with { Person = 0 };
+            int big = 0, small = 2; var friend = s.Ships[big]; var (a, c) = (Data[friend.Class], Data[s.Ships[small].Class]);
+            long side = (a.BoxWidthMm + c.BoxWidthMm) / 2 + Data.Params.HullGapM * M, sin = SpaceMath.Sin(friend.Heading), cos = SpaceMath.Cos(friend.Heading);
+            foreach (int k in new[] { 1, -1 })
+            {
+                (long X, long Y) At(long off) => (friend.X + k * SpaceMath.Scale(off, cos), friend.Y - k * SpaceMath.Scale(off, sin));
+                if (s.Why(small, At(side + 10).X, At(side + 10).Y, Data, friend.Heading) != NoPlace.None) continue; // a rock, another ship or the line is there
+                beside++;
+                Assert.Equal((NoPlace.TooNear, big), s.WhyNot(small, At(side - 2 * M).X, At(side - 2 * M).Y, Data, friend.Heading));
+                Assert.Equal(NoPlace.TooNear, s.Why(small, At(side + 10).X, At(side + 10).Y, Data, SpaceMath.Wrap(friend.Heading + SpaceMath.QuarterTurn))); // its bow would be in the friend
+                LiesStill(s.Put(small, At(side + 10).X, At(side + 10).Y, friend.Heading, Data));
+            }
+            foreach (var r in s.RockCircles.Where(r => r.R > 150 * M && s.Third!.Value.Behind(r.X, r.Y) > 2000 * M).Take(6))
+                for (int way = 0; way < SpaceMath.Turn; way += 45 * SpaceMath.Degree)
+                {
+                    long off = r.R + a.BoxWidthMm / 2 + Data.Params.BerthGapM * M; int nose = SpaceMath.Wrap((long)way + SpaceMath.QuarterTurn);
+                    (long X, long Y) At(long far) => (r.X + SpaceMath.Scale(far, SpaceMath.Sin(way)), r.Y + SpaceMath.Scale(far, SpaceMath.Cos(way)));
+                    if (s.Why(big, At(off + 10).X, At(off + 10).Y, Data, nose) != NoPlace.None) continue;
+                    rocks++;
+                    foreach (var why in new[] { s.Why(big, At(off - 2 * M).X, At(off - 2 * M).Y, Data, nose), s.Why(big, At(off + 10).X, At(off + 10).Y, Data, way) /* stern in the rock */ })
+                    {
+                        Assert.True(why is NoPlace.InTheRock or NoPlace.TooNear, $"{g.Id}: {why}");
+                        if (why == NoPlace.InTheRock) inRock++;
+                    }
+                    LiesStill(s.Put(big, At(off + 10).X, At(off + 10).Y, nose, Data));
+                }
+        }
+        output.WriteLine($"{beside} beside a friend, {rocks} beside a rock");
+        Assert.True(beside >= 10 && rocks >= 20 && inRock > rocks, $"{beside} beside a friend, {rocks} beside a rock, {inRock} times in it");
+
+        void LiesStill(SpaceScene put)
+        {
+            var b = Quiet(put);
+            for (int t = 0; t < 100; t++) b.Step();
+            foreach (int i in new[] { 0, 1, 2 }) Assert.Equal((put.Ships[i].X, put.Ships[i].Y, put.Ships[i].Heading), (b.Ships[i].Motion.Xmm, b.Ships[i].Motion.Ymm, b.Ships[i].Motion.H));
+        }
+    }
+
+    // m7-space-battle T731: sent to the edge of a rock a ship comes to lie alongside it, its hull 40 to 120 m off, never in it on the way, where the preview showed it; sent away again it goes, and arrives. The enemy, and whoever nobody leads, lie where they can turn, as before
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void SentAlongside(int which)
+    {
+        int near = 0, all = 0, shown = 0; long worst = 0; var late = new List<string>();
+        foreach (var g in Grounds)
+        {
+            var s = Free(SpaceScene.Of(g, Hand, Collective, -1, 0, Data)) with { Person = 0 };
+            var c = Data[s.Ships[which].Class];
+            // places on the rim of a rock where this hull can lie along it, no two near each other
+            var spots = new List<(long X, long Y)>();
+            foreach (var r in s.RockCircles.Where(r => r.R > 150 * M && SpaceMath.Length(r.X, r.Y) < s.RadiusMm - 3 * Km).OrderBy(r => SpaceMath.Length(r.X - s.Ships[which].X, r.Y - s.Ships[which].Y)))
+                for (int way = 0; way < SpaceMath.Turn && spots.Count < 3; way += 30 * SpaceMath.Degree)
+                {
+                    long off = r.R + c.BoxWidthMm / 2 + Data.Params.BerthGapM * M + 5 * M;
+                    (long X, long Y) p = (r.X + SpaceMath.Scale(off, SpaceMath.Sin(way)), r.Y + SpaceMath.Scale(off, SpaceMath.Cos(way)));
+                    if (spots.All(q => SpaceMath.Length(p.X - q.X, p.Y - q.Y) > 3 * Km) && s.Ships.All(q => SpaceMath.Length(p.X - q.X, p.Y - q.Y) > 2 * Km) && s.BerthAt(c, p.X, p.Y, SpaceMath.Wrap((long)way + SpaceMath.QuarterTurn), Data.Params.BerthGapM * M) != null) spots.Add(p);
+                }
+            foreach (var want in spots)
+            {
+                var b = Quiet(s); b.Step(); var x = b.Ships[which];
+                all++;
+                var order = SpaceOrder.Move(which, want);
+                if (all % 2 == 0)
+                {
+                    var p = b.Preview(order)!; for (int k = 0; k < 400 && p.Searching; k++) p = b.Preview(order, p)!;
+                    if (p.Plan != null) { order = order with { Shown = p }; shown++; }
+                }
+                b.Submit(order);
+                Motion? told = null;
+                int t = 0; for (; t < 6000; t++)
+                {
+                    b.Step(); if (t == 2 && order.Shown != null) told = x.Plan?.Rest;
+                    Assert.True(RockAir(s, x) >= 0, $"{g.Id} {c.Name} tick {t}: {RockAir(s, x) / M} m");
+                    if (t > 5 && Lies(x) && (x.Order is not { Berth: not null } || x.Berth != null && !x.EasesIn)) break;
+                }
+                if (t == 6000) { late.Add($"{g.Id}: still under way, {Away(x.Motion, want.X, want.Y) / M} m"); continue; }
+                long air = RockAir(s, x), miss = Away(x.Motion, want.X, want.Y);
+                worst = Math.Max(worst, miss);
+                if (air <= 120 * M && miss <= 100 * M) near++; else late.Add($"{g.Id}: {air / M} m from the rock, {miss / M} m from the place");
+                if (told is { } there && x.Berth != null) Assert.True(Away(x.Motion, there.Xmm, there.Ymm) < 10 * M, $"{g.Id}: shown {Away(x.Motion, there.Xmm, there.Ymm) / M} m beside where it lies");
+                // and away again
+                (long X, long Y) home = (s.Ships[which].X, s.Ships[which].Y);
+                b.Submit(SpaceOrder.Move(which, home));
+                for (t = 0; t < 6000; t++) { b.Step(); Assert.True(RockAir(s, x) >= 0, $"{g.Id} {c.Name} away, tick {t}"); if (t > 5 && Lies(x) && x.Berth == null) break; }
+                Assert.True(Away(x.Motion, home.X, home.Y) < 60 * M, $"{g.Id} {c.Name}: {Away(x.Motion, home.X, home.Y) / M} m from home after {t} ticks");
+                Assert.Equal(b.StateHash(), SpaceRecord.Of(b.Record.Lines()).Again(Design, Data).StateHash());
+            }
+        }
+        output.WriteLine($"{Hand.Line}: {near} of {all} close, {shown} shown before, worst {worst / M} m; {string.Join("; ", late)}");
+        Assert.True(all >= 10 && near >= all * 9 / 10, $"{near} of {all}: {string.Join("; ", late)}");
+    }
+
+    // m7-space-battle T732: whatever a person orders among rocks and friends: no hull in a rock at any moment, nobody at rest in a friend's hull, nobody stuck in a berth, and the same battle again from its record
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void ClicksAtRandomBesideRocks(ulong seed)
+    {
+        int berths = 0;
+        foreach (var g in Grounds)
+        {
+            var s = Free(SpaceScene.Of(g, Hand, Collective, -1, 0, Data)) with { Person = 0 };
+            var rng = new GameRng(seed); var b = Quiet(s, seed); var rocks = s.RockCircles.Where(r => SpaceMath.Length(r.X, r.Y) < s.RadiusMm - Km).ToArray(); if (rocks.Length == 0) continue;
+            var own = b.Ships.Where(x => x.Side == 0).ToArray(); var was = new bool[own.Length];
+            for (int t = 0; t < 4500; t++)
+            {
+                if (t % 150 == 0 && t < 3000)
+                {
+                    var r = rocks[rng.NextInt(0, rocks.Length - 1)]; int who = rng.NextInt(0, own.Length - 1), way = rng.NextInt(0, 359) * SpaceMath.Degree; long off = r.R + rng.NextInt(-100, 500) * M;
+                    var o = SpaceOrder.Move(own[who].Id, (r.X + SpaceMath.Scale(off, SpaceMath.Sin(way)), r.Y + SpaceMath.Scale(off, SpaceMath.Cos(way))));
+                    b.Submit(rng.NextInt(0, 2) == 0 ? o with { Facing = rng.NextInt(0, 359) * SpaceMath.Degree } : o);
+                }
+                b.Step();
+                foreach (var x in own) { Assert.True(RockAir(s, x) >= 0, $"{g.Id} {x.Class.Name} tick {t}: {RockAir(s, x) / M} m"); if (x.Berth != null && !was[x.Id]) berths++; was[x.Id] = x.Berth != null; }
+            }
+            foreach (var x in own)
+            {
+                if (!Lies(x)) continue;
+                foreach (var f in own) if (f != x && Lies(f)) Assert.True(Air(x, f) >= -1 * M, $"{g.Id} {seed}: {x.Class.Name} and {f.Class.Name} {Air(x, f) / M} m; {How(x)}; {How(f)}");
+            }
+            foreach (var x in own) b.Submit(SpaceOrder.Move(x.Id, (s.Ships[x.Id].X, s.Ships[x.Id].Y)));
+            for (int t = 0; t < 6000 && !own.All(x => x.Berth == null && Lies(x) && Away(x.Motion, s.Ships[x.Id].X, s.Ships[x.Id].Y) < 100 * M); t++) b.Step();
+            foreach (var x in own) Assert.True(Away(x.Motion, s.Ships[x.Id].X, s.Ships[x.Id].Y) < 100 * M && x.Berth == null, $"{g.Id} {seed}: {x.Class.Name} is {Away(x.Motion, s.Ships[x.Id].X, s.Ships[x.Id].Y) / M} m from home, in a berth: {x.Berth != null}");
+            Assert.Equal(b.StateHash(), SpaceRecord.Of(b.Record.Lines()).Again(Design, Data).StateHash());
+        }
+        output.WriteLine($"{berths} times alongside");
+        static string How(SpaceShip x) => $"{x.Class.Name} at {x.Motion.Xmm / M} {x.Motion.Ymm / M} {x.Motion.H / SpaceMath.Degree}, told {x.Order}, berth {x.Berth} {(x.EasesIn ? "goes in" : "")} {(x.BerthFor == x.Order ? "for this order" : "")}, yields {x.YieldsTo}, shut by {x.ShutBy}, again {x.RetryAt}, adrift {x.Adrift}";
+        Assert.True(berths > 20, $"{berths}");
+    }
+}

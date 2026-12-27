@@ -163,7 +163,7 @@ internal struct Lookout
 
     private const int CrossSpeedPercent = 75; // of its top speed, against the friend: slower than that is no crossing
     private const int CrossPercent = 110;     // a little more than straight across
-    private static long Extent(SpaceClass c, int off) => SpaceMath.Scale(c.LengthMm, Math.Abs(SpaceMath.Cos(off))) + SpaceMath.Scale(c.WidthMm, Math.Abs(SpaceMath.Sin(off)));
+    private static long Extent(SpaceClass c, int off) => SpaceMath.Scale(c.BoxLengthMm, Math.Abs(SpaceMath.Cos(off))) + SpaceMath.Scale(c.BoxWidthMm, Math.Abs(SpaceMath.Sin(off)));
 
     /// <summary>Where an enemy is that brakes, looked at tick by tick.</summary>
     private readonly Motion Braking(int j, int tick)

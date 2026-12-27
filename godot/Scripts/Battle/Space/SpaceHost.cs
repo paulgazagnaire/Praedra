@@ -158,7 +158,7 @@ public sealed class SpaceHost : IDisposable
     int Waiting(int squadron) => _waits.FindLastIndex(w => w.Order.Ship == squadron && !Aside(w.Order));
     static bool Akin(SpaceOrder a, SpaceOrder b) => a.Ship == b.Ship && a.Kind == b.Kind && a.Target == b.Target && a.Manner == b.Manner && a.Hunts == b.Hunts && a.Leader == b.Leader && a.Points.Length == b.Points.Length;
     SpacePreview Before(SpaceOrder o) => Array.FindIndex(_asked, a => Akin(a, o)) is int k and >= 0 ? _shown[k] : null;
-    int Takes() => _ways.Where(w => w?.Plan != null).Select(w => w.Plan.Arrive - _b.Tick).DefaultIfEmpty(-1).Max();
+    int Takes() => _ways.Where(w => w?.Plan != null).Select(w => w.Plan.There - _b.Tick).DefaultIfEmpty(-1).Max();
     /// <summary>The search is over, or it has found ways that take no more than a tenth longer than the last ones that were shown. A way from corner to corner with a stop at each is there first, and it is never the last word.</summary>
     bool Ripe() => _ways.All(w => w != null && (!w.Searching || w.Plan is { } p && p.Kind != PlanKind.LastWay)) && (_took < 0 || !_ways.Any(w => w.Searching) || Takes() <= _took * 11 / 10 + 20);
 

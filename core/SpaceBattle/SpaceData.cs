@@ -23,6 +23,11 @@ public sealed record SpaceClass
     public required int SwingGain { get; init; }
     public required int LengthMm { get; init; }
     public required int WidthMm { get; init; }
+    /// <summary>The box of the hull as it is drawn: what lies near a ship stays clear of this, turned as it lies; what hits it counts its true hull, <see cref="LengthMm"/>. rule: m7-space-battle §6.1 (order 216)</summary>
+    public int BoxLengthMm { get; init; }
+    public int BoxWidthMm { get; init; }
+    /// <summary>The room to a rock where the computer lays out a start: that of the true hull, so that no start has moved. rule: m7-space-battle §20.3</summary>
+    public int StartRoomMm { get; init; }
     public required int SightMm { get; init; }
     /// <summary>The ship's middle stays this far from every rock. rule: m7-space-battle §6.2</summary>
     public required int RockRoomMm { get; init; }
@@ -158,7 +163,8 @@ public sealed class SpaceData
                 Name = name, Side = stats.Get(s, "side").Trim() == "Collective" ? 1 : 0,
                 TopSpeed = top, Push = top / burn, BurnTicks = burn, QuarterTicks = quarter, SwingRate = rate, SwingGain = rate / ramp,
                 LengthMm = length * 1000, WidthMm = ships.GetInt(r, "width_m") * 1000, SightMm = (p.SightBaseM + p.SightPerPointM * caps.GetInt(c, "detection")) * 1000,
-                RockRoomMm = length * 500 + p.RockMarginM * 1000, OverStoneMm = batteries.All(b => b.Gun == GunKind.Ciws) ? 0 : length * 10 * p.OverStonePercent,
+                BoxLengthMm = length * 10 * p.BoxPercent, BoxWidthMm = ships.GetInt(r, "width_m") * 10 * p.BoxPercent, StartRoomMm = length * 500 + p.RockMarginM * 1000,
+                RockRoomMm = length * 5 * p.BoxPercent + p.RockMarginM * 1000, OverStoneMm = batteries.All(b => b.Gun == GunKind.Ciws) ? 0 : length * 10 * p.OverStonePercent,
                 HullMilli = own ? Milli.Parse(ships.Get(r, "hull"), ships.Where(r)) : Milli.Parse(stats.Get(s, "hull"), stats.Where(s)), OwnHull = own, ShieldMilli = Milli.Parse(stats.Get(s, "shield_pool"), stats.Where(s)),
                 RegenMilli = Milli.Parse(stats.Get(s, "shield_regen_per_s"), stats.Where(s)), DeflectionMilli = Milli.Parse(stats.Get(s, "shield_deflection"), stats.Where(s)),
                 Armoured = ships.Get(r, "armoured").Trim() switch { "on" => true, "off" => false, _ => throw new DataLoadException($"{ships.Where(r)}: 'armoured' must be on or off.") },
@@ -191,7 +197,7 @@ public sealed class SpaceData
             {
                 Name = name, Side = stats.Get(s, "side").Trim() == "Collective" ? 1 : 0, Size = SizeClass.Fighter, Cost = stats.GetInt(s, "cost"), Worth = worth(name), Armoured = false,
                 TopSpeed = top, Push = top * (100 - p.FighterLeastPercent) / 100 / p.FighterBurnTicks, BurnTicks = p.FighterBurnTicks, QuarterTicks = quarter, SwingRate = rate, SwingGain = rate,
-                LengthMm = length, WidthMm = length, SightMm = t.GetInt(r, "sight_m") * 1000, RockRoomMm = p.FighterRoomM * 1000, SideOn = false, GoodRangeMm = reach, LongReachMm = reach,
+                LengthMm = length, WidthMm = length, BoxLengthMm = length, BoxWidthMm = length, StartRoomMm = p.FighterRoomM * 1000, SightMm = t.GetInt(r, "sight_m") * 1000, RockRoomMm = p.FighterRoomM * 1000, SideOn = false, GoodRangeMm = reach, LongReachMm = reach,
                 HullMilli = Milli.Parse(stats.Get(s, "hull"), stats.Where(s)), ShieldMilli = Milli.Parse(stats.Get(s, "shield_pool"), stats.Where(s)),
                 RegenMilli = Milli.Parse(stats.Get(s, "shield_regen_per_s"), stats.Where(s)), DeflectionMilli = Milli.Parse(stats.Get(s, "shield_deflection"), stats.Where(s)),
                 Turrets = ImmutableArray.Create(new SpaceTurret("nose", length / 2, 0, "hull")), Batteries = batteries,
