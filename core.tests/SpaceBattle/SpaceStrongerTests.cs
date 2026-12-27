@@ -203,7 +203,7 @@ public class SpaceStrongerTests
     }
 
     // m7-space-battle T691 (§30.3, All at once): with a slow Hauler among two Rakes nobody of the attacking Collective stands at the line or stops on the way: six starts, the player lies still. From the first second until the fight one
-    // of its big ships is told its top speed, nobody flies faster than told, and from 20 s on nobody stands for 10 s. With Rakes and a Grudge alone, which are there within 30 s of one another, it stands at the line until 45 s as before;
+    // of its big ships is told its top speed, nobody flies faster than told, and from 20 s on nobody stands for 10 s. With Rakes and a Grudge alone, which are there within 15 s of one another, it stands at the line until 45 s as before;
     // and the Hand, whoever is not the attacker and a beginner get no pace
     [Fact]
     public void NobodyStopsOnTheWayIn()
