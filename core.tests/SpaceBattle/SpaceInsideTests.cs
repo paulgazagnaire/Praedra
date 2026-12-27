@@ -83,7 +83,7 @@ public class SpaceInsideTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T652: the fleets of four named fights are sent 6 km ahead with left and right changed, so that their big ships cross one another while they all fly, four starts each, nobody shoots. A big ship that has a
-    // flight does not give it up for a friend's sake for one that comes later and leads stern first or stops half way: no more often than without the rule (8 times of 50 there, 25 of 106 before that was so)
+    // flight does not give it up for a friend's sake for one that comes later and leads stern first or stops half way: no more often than without the rule (8 times of 50 there, 25 of 106 before that was so). Two of them with the fleets they had then
     [Fact]
     public void ForAFriendNobodyTurnsRound()
     {
@@ -95,7 +95,7 @@ public class SpaceInsideTests(ITestOutputHelper output)
             var said = new (int Taken, int Worse)[fights.Length * 4];
             Parallel.For(0, said.Length, k =>
             {
-                var f = SpaceFight.Load(design, fights[k / 4]);
+                var f = SpaceFight.Load(design, fights[k / 4]).AsItWas();
                 ulong start = 7000 + (ulong)(k % 4);
                 var b = SB.Create(f.Scene(design, data, start), data, start, false, true);
                 var own = b.Ships.Where(s => s.Side == f.Side && !s.Gone && !s.InDeep).ToList();

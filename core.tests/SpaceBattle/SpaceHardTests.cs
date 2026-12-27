@@ -12,9 +12,9 @@ public class SpaceHardTests(ITestOutputHelper output)
     private static readonly SpaceFight[] Led = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).ToArray();
     private static AdmiralDials Charging => Real.Admirals[(int)AdmiralGrade.Hard] with { OnlyPlan = 1 + (int)AdmiralPlan.Charge };
 
-    private static SB Start(string id, ulong n, out SpaceFight fight)
+    private static SB Start(string id, ulong n, out SpaceFight fight, bool asItWas = false)
     {
-        fight = Led.Single(f => f.Id == id);
+        fight = Led.Single(f => f.Id == id); if (asItWas) fight = fight.AsItWas();
         return SB.Create(fight.Scene(Design, Real, n), Real, n, false, true);
     }
 
@@ -95,14 +95,14 @@ public class SpaceHardTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T696: who is come to lies still and tells nobody anything until a big enemy is in reach of its big guns or it is worn down; three seconds later all its big ships are on their way. Whoever sails until he sees
-    // them and then stops does not lure it out (the critic of this rule: he won 28 of 40 that way), and nor does somebody who never comes
+    // them and then stops does not lure it out (the critic of this rule: he won 28 of 40 that way), and nor does somebody who never comes. The Canyon as it was: since the noon of 2026-12-27 they come to him there
     [Theory]
-    [InlineData("no-cover"), InlineData("night-shift"), InlineData("the-canyon")]
-    public void WhoIsComeToWaitsForThem(string id)
+    [InlineData("no-cover"), InlineData("night-shift"), InlineData("the-canyon", true)]
+    public void WhoIsComeToWaitsForThem(string id, bool asItWas = false)
     {
         for (ulong n = 1; n <= 3; n++)
         {
-            var b = Start(id, n, out var fight); int side = 1 - fight.Side, near = -1, sails = -1;
+            var b = Start(id, n, out var fight, asItWas); int side = 1 - fight.Side, near = -1, sails = -1;
             var big = b.Ships.Where(s => s.Side == side && !s.Class.Small && !s.Class.Batteries.IsEmpty && b.View(side).Ship(s.Id) is { Docked: false }).ToList();
             bool InReach() => b.View(side).Ships.Any(f => f.Side != side && !f.Class.Small && big.Any(s => !s.Gone && SpaceMath.Length(f.Motion.Xmm - s.Motion.Xmm, f.Motion.Ymm - s.Motion.Ymm) < s.Class.LongReachMm));
             long Left() => b.Ships.Where(s => s.Side == side && !s.Gone).Sum(s => s.Hull + s.Shield);
@@ -115,7 +115,7 @@ public class SpaceHardTests(ITestOutputHelper output)
             });
             Assert.True(sails > 0, $"{id} {n}: nobody came in four minutes");
 
-            b = Start(id, n, out _); int stopped = -1, orders = 0; bool off = false;
+            b = Start(id, n, out _, asItWas); int stopped = -1, orders = 0; bool off = false;
             Charge(b, side, n, new Halts(fight.Side), 1800, (_, told) =>
             {
                 if (stopped < 0 && b.View(fight.Side).Ships.Any(s => s.Side == side && !s.Class.Small)) stopped = b.Tick;
@@ -125,7 +125,7 @@ public class SpaceHardTests(ITestOutputHelper output)
             output.WriteLine($"{id} {n}: sails at {sails / 10} s; the other stops at {stopped / 10} s");
             Assert.True(stopped > 0); Assert.Equal(0, orders);
 
-            b = Start(id, n, out _); orders = 0;
+            b = Start(id, n, out _, asItWas); orders = 0;
             Charge(b, side, n, null, 1400, (_, told) => orders += told.Count); // from about 150 s on the front has swept an attacker off the field who does not come (§27)
             Assert.Equal(0, orders);
         }
@@ -169,7 +169,7 @@ public class SpaceHardTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T699: who came for a place wins the fight first. Among the Dead, four starts: how often Hard sends a big ship to stand there while two big enemies are within 5 km of it and nobody has
-    // stood there for most of the time yet, and how often without the rule
+    // stood there for most of the time yet, and how often without the rule. With the fleets of that morning: the guard of today meets them AT the place, so most moves that end there are places to fire from (54 and 35 of them)
     [Fact]
     public void FirstTheFightThenThePlace()
     {
@@ -178,7 +178,7 @@ public class SpaceHardTests(ITestOutputHelper output)
             int parked = 0;
             Parallel.For(1, 5, n =>
             {
-                var b = Start("among-the-dead", (ulong)n, out var fight); int side = 1 - fight.Side; var place = b.Scene.Task!.Place!.Value;
+                var b = Start("among-the-dead", (ulong)n, out var fight, true); int side = 1 - fight.Side; var place = b.Scene.Task!.Place!.Value;
                 var a = new ComputerAdmiral(side, dials with { OnlyPlan = 1 + (int)AdmiralPlan.Press }, (ulong)n); var you = new SimpleEnemy(fight.Side);
                 while (b.Result == null && b.Tick < 2400)
                 {
