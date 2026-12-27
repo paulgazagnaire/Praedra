@@ -19,6 +19,8 @@ public sealed class SpaceSquadron(string cls, bool you, int id)
     public float Shrinks = 0.6f; public float Size(float t) => Mathf.Lerp(0.3f, 1, Mathf.SmoothStep(0, 0.9f, t - Since) * (float.IsFinite(Home) && Shrinks > 0 ? Mathf.SmoothStep(0, Shrinks, Home - t) : 1));
     /// <summary>How much of its health and of its shield is left at a moment, 0 to 1.</summary>
     public Func<float, float> Health = _ => 1, Shield = _ => 1;
+    /// <summary>When it was drawn last, where, and which way it pointed: the picture runs a little ahead of the battle, and whoever flies it goes on from there when he hears something new.</summary>
+    public (float T, Vector3 At, Vector3 Nose) Shown = (float.NegativeInfinity, default, default);
     /// <summary>What it has fired and what is still to be seen at that moment.</summary>
     public Func<float, IEnumerable<Burst>> Fired = _ => []; public readonly List<Torpedo> Torpedoes = [];
 
@@ -28,11 +30,12 @@ public sealed class SpaceSquadron(string cls, bool you, int id)
     public readonly record struct Torpedo(float At, int Side, float Lands, Func<float, Vector3> Hits, float Wide) { public bool Misses { get; init; } public string On { get; init; } }
 
     /// <summary>Whether the player sees it at a moment; which way it points where it does not move.</summary>
-    public Func<float, bool> Seen = _ => true; public Func<float, Vector3> Heads = _ => Vector3.Forward;
+    public Func<float, bool> Seen = _ => true; public Func<float, Vector3> Heads = _ => Vector3.Forward; /// <summary>Which way it points when that is not the way it flies: on its way into its door it flies with its ship.</summary>
+    public Func<float, Vector3?> Points = _ => null;
 
     public bool Flies(float t) => t >= Since && t < Dead && t < Home && Seen(t);
     /// <summary>Which way it points: the way it flies. Where it stands still on the field and only its height changes it keeps its heading: no fighter climbs steeper than some 20 degrees on its way, and a nose that points straight up has no top: Godot refuses it and the rest of the picture with it (QA-239).</summary>
-    public Vector3 Nose(float t) { t = Math.Max(t, Since + 0.05f); var d = Way(t) - Way(t - 0.05f); float flat = d.X * d.X + d.Z * d.Z; return flat > 1e-4f && flat > 0.5f * d.LengthSquared() ? d.Normalized() : Heads(t); }
+    public Vector3 Nose(float t) { t = Math.Max(t, Since + 0.05f); if (Points(t) is { } way) return way; var d = Way(t) - Way(t - 0.05f); float flat = d.X * d.X + d.Z * d.Z; return flat > 1e-4f && flat > 0.5f * d.LengthSquared() ? d.Normalized() : Heads(t); }
     public float Speed(float t) { t = Math.Max(t, Since + 0.05f); return Way(t).DistanceTo(Way(t - 0.05f)) / 0.05f; }
 }
 
@@ -76,7 +79,7 @@ public partial class SpaceWing : Node3D
         }
         if (c.Many * 12 == c.Buffer.Length) { c.Mesh.InstanceCount = All.Count(o => o.Kind == q.Kind); Array.Resize(ref c.Buffer, c.Mesh.InstanceCount * 12); }
         var nose = q.Nose(t); var before = q.Nose(t - 0.2f); float turns = new Vector2(before.X, before.Z).AngleTo(new Vector2(nose.X, nose.Z)) / 0.2f; if (t - q.Since < 0.3f) turns = 0; float big = q.Kind.Grown * q.Size(t);
-        var b = (Basis.LookingAt(nose, Vector3.Up) * new Basis(Vector3.Back, -Math.Clamp(turns * 1.6f, -1.15f, 1.15f))).Scaled(Vector3.One * big); var p = q.Way(t); int k = c.Many++ * 12; var f = c.Buffer;
+        var b = (Basis.LookingAt(nose, Vector3.Up) * new Basis(Vector3.Back, -Math.Clamp(turns * 1.6f, -1.15f, 1.15f))).Scaled(Vector3.One * big); var p = q.Way(t); q.Shown = (t, p, nose); int k = c.Many++ * 12; var f = c.Buffer;
         f[k] = b.X.X; f[k + 1] = b.Y.X; f[k + 2] = b.Z.X; f[k + 3] = p.X; f[k + 4] = b.X.Y; f[k + 5] = b.Y.Y; f[k + 6] = b.Z.Y; f[k + 7] = p.Y; f[k + 8] = b.X.Z; f[k + 9] = b.Y.Z; f[k + 10] = b.Z.Z; f[k + 11] = p.Z;
     }
 
