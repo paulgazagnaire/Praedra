@@ -248,6 +248,8 @@ public sealed record SpaceParams
     public int CiwsAtTorpedoPercent { get; init; } = 90;
     /// <summary>No CIWS strikes a torpedo farther off than this, however far it reaches at a ship: four Wasps, whose guns reach 2.5 km, stopped a whole wave. DEFAULT. rule: m7-space-battle §14.19 (2)</summary>
     public int CiwsAtTorpedoM { get; init; } = 1700;
+    /// <summary>Only a ship that was told to escort shoots at torpedoes, those that fly at the ship it escorts, and every ship at those that fly at itself. DEFAULT, a trial. rule: m7-space-battle §14.19 (5) (order 201)</summary>
+    public bool CiwsAtTorpedoGuards { get; init; } = false;
     /// <summary>How much of a ship's lost hull its guns feel: 100 = half the hull, half the damage (Today); 0 = only broken guns fall silent. Admiral (36). rule: m7-space-battle §12.3</summary>
     public int HullWeakensFirePercent { get; init; } = 100;
     /// <summary>But no ship hits weaker than with this percent of its hull: else two that are nearly dead need minutes to end it. rule: m7-space-battle §12.3</summary>

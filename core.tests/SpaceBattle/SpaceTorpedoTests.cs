@@ -63,13 +63,13 @@ public class SpaceTorpedoTests(ITestOutputHelper output)
     }
 
     /// <summary>One wave of four Breakers at a Mandate with two Writs beside it, one of them where they come from, and all that is told of it.</summary>
-    private static (SB Battle, List<(SpaceEvent E, Motion[] Ships)> Told) One(SpaceData data, SpaceBehaviour escorts = SpaceBehaviour.Aggressive, int? seenBy = null)
+    private static (SB Battle, List<(SpaceEvent E, Motion[] Ships)> Told) One(SpaceData data, SpaceBehaviour escorts = SpaceBehaviour.Aggressive, int? seenBy = null, bool guard = true, string ward = "Mandate")
     {
-        var ships = ImmutableArray.Create(At("Mandate", 0, 0, 90), At("Writ", 0, 1500, 90), At("Writ", 0, -1500, 90), At("Rake", 0, -6300, 0));
+        var ships = ImmutableArray.Create(At(ward, 0, 0, 90), At("Writ", 0, 1500, 90), At("Writ", 0, -1500, 90), At("Rake", 0, -6300, 0));
         var wave = Enumerable.Range(0, 4).Select(i => new SquadronStart("Breaker", -1, (i - 1) * 250 * M, (5500 + i * 100) * M, 180 * Deg)).ToImmutableArray();
         var b = SB.Create(Open with { Ships = ships, Squadrons = wave }, data, 3, false, true);
         b.Submit(SpaceOrder.Behave(3, SpaceBehaviour.Passive));
-        foreach (int i in new[] { 1, 2 }) { b.Submit(SpaceOrder.Escort(i, 0, i == 1 ? 180 * Deg : 0)); b.Submit(SpaceOrder.Behave(i, escorts)); }
+        foreach (int i in new[] { 1, 2 }) { b.Submit(guard ? SpaceOrder.Escort(i, 0, i == 1 ? 180 * Deg : 0) : SpaceOrder.Stop(i)); b.Submit(SpaceOrder.Behave(i, escorts)); }
         int[] bombers = Enumerable.Range(4, 4).ToArray(); bool sent = false;
         foreach (int f in bombers) b.Submit(SpaceOrder.Move(f, (0, 2000 * M)));
         var told = new List<(SpaceEvent, Motion[])>();
@@ -121,5 +121,19 @@ public class SpaceTorpedoTests(ITestOutputHelper output)
         var shots = told.Select(t => t.E).OfType<TorpedoesShotAt>().ToList();
         Assert.Contains(shots, s => s.Down);
         Assert.All(shots, s => Assert.Equal(s.Ship < 0, s.Mount == ""));
+    }
+
+    // m7-space-battle T689: with CiwsAtTorpedoGuards only a ship that was told to escort shoots at the torpedoes that fly at the ship it escorts; the same two Writs told to lie beside it let them by. Whoever is
+    // their target and has CIWS himself defends himself, told or not
+    [Fact]
+    public void OnlyAGuardShootsThemDown()
+    {
+        var strict = With(p => p with { Fog = false, CiwsAtTorpedoes = true, CiwsAtTorpedoGuards = true, QuietEnds = false });
+        static List<TorpedoesShotAt> Shots((SB Battle, List<(SpaceEvent E, Motion[] Ships)> Told) one) => one.Told.Select(t => t.E).OfType<TorpedoesShotAt>().ToList();
+        Assert.Contains(Shots(One(On, guard: false)), s => s.Ship is 1 or 2); // they lie where they could
+        Assert.Empty(Shots(One(strict, guard: false)));
+        Assert.Contains(Shots(One(strict)), s => s.Ship is 1 or 2);
+        var own = Shots(One(strict, guard: false, ward: "Subpoena"));
+        Assert.True(own.Count > 0 && own.All(s => s.Ship == 0), string.Join(" ", own));
     }
 }
