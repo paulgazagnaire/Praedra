@@ -6,33 +6,30 @@ namespace Praedra.Core.SpaceBattle;
 /// </summary>
 public sealed partial class ComputerAdmiral
 {
-    private readonly SortedDictionary<int, int> _turn = new(); // by ship: how many go before it
+    private readonly SortedDictionary<int, int> _setsOut = new(); // by ship: the tick from which on it goes
+    private const int LooseS = 10;                // the time between two ships is drawn, so much more or less than OneByOneS. DEFAULT. rule: m7-space-battle §30.12
+    private const int LastS = 75;                 // the last ones set out then at the latest: nobody stands at home for half the battle. DEFAULT. rule: m7-space-battle §30.12
 
     private bool Beginner => _d.OneByOneS > 0;
 
     /// <summary>It is not this ship's turn yet. Whoever has an enemy nearly in reach waits for nothing.</summary>
     private bool Later(ShipView s)
     {
-        if (!Beginner || !_turn.TryGetValue(s.Id, out int turn) || _p.Tick >= turn * _d.OneByOneS * 10) return false;
+        if (!Beginner || !_setsOut.TryGetValue(s.Id, out int at) || _p.Tick >= at) return false;
         foreach (var f in _p.Seen) if (Picture.Far(s.Motion, f.M) < Math.Max(s.Class.LongReachMm, f.Class.LongReachMm) + ContactSpareMm) return false;
         return true;
     }
 
     /// <summary>
-    /// The whole of what it does with its ships, on the way in and in the fight: one after another, the best one first and the least one last, with each big ship its share of the small ones. Everybody flies straight to where
+    /// The whole of what it does with its ships, on the way in and in the fight: one after another, with each big ship its share of the small ones. Everybody flies straight to where
     /// they stood; whoever sees somebody takes the nearest one and keeps at it until it is gone.
     /// </summary>
     private void OneByOne()
     {
         if (_p.Tick % StepTicks != 1 && _p.Tick > 1) return;
-        if (_turn.Count == 0)
-        {
-            var big = _p.Big.OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).ToList();
-            for (int i = 0; i < big.Count; i++) _turn[big[i].Id] = i;
-            for (int i = 0; i < _p.Small.Count; i++) _turn[_p.Small[i].Id] = big.Count > 0 ? i % big.Count : i / 2; // without big ones they come in pairs
-        }
+        if (_setsOut.Count == 0) LineUp();
         long first = 0;
-        foreach (var s in _p.Own.OrderBy(s => _turn.GetValueOrDefault(s.Id)).ThenBy(s => s.Id))
+        foreach (var s in _p.Own.OrderBy(s => _setsOut.GetValueOrDefault(s.Id)).ThenBy(s => s.Id))
         {
             if (Picture.Drifts(s) || s.Order?.Kind == SpaceOrderKind.Retreat) continue;
             first = Math.Max(first, Along(s));
@@ -41,6 +38,20 @@ public sealed partial class ComputerAdmiral
             else if (_stage == Stage.Approach) Send(s, Spot(s, _theirs), null);
         }
         if (_stage == Stage.Approach && first > _way - ThereMm) { _stage = Stage.Search; _quietSince = Math.Max(1, _seenAt); } // it stands where they stood
+    }
+
+    /// <summary>The best one rushes ahead. Who follows, and when, is drawn: whoever has fought him twice does not know the third time who comes next.</summary>
+    private void LineUp()
+    {
+        var big = _p.Big.OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).ToList();
+        for (int i = 1; i < big.Count - 1; i++) { int k = _rng.NextInt(i, big.Count - 1); (big[i], big[k]) = (big[k], big[i]); }
+        int turns = big.Count > 0 ? big.Count : (_p.Small.Count + 1) / 2, at = 0; // without big ones the small ones come in pairs
+        for (int i = 0; i < turns; i++)
+        {
+            if (big.Count > 0) _setsOut[big[i].Id] = at;
+            for (int k = 0; k < _p.Small.Count; k++) if ((big.Count > 0 ? k % turns : k / 2) == i) _setsOut[_p.Small[k].Id] = at;
+            at = Math.Min(LastS * 10, at + _rng.NextInt(_d.OneByOneS - LooseS, _d.OneByOneS + LooseS) * 10);
+        }
     }
 
     /// <summary>It is at an enemy that somebody still sees.</summary>

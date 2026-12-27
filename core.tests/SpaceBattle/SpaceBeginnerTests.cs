@@ -28,29 +28,46 @@ public class SpaceBeginnerTests(ITestOutputHelper output)
 
     private static long Far(in Motion a, in Motion b) => SpaceMath.Length(a.Xmm - b.Xmm, a.Ymm - b.Ymm);
 
-    // m7-space-battle T655: its big ships set out one after another, the best one first, the next one OneByOneS later; one that has an enemy nearly in reach waits for nothing; and nobody is forgotten at home
+    // m7-space-battle T655: his best ship sets out at once, the other big ones one after another, 15 to 35 s apart, and the last at 75 s: nobody stands at home for longer. Who has an enemy nearly in reach waits for nothing
     [Fact]
     public void TheBeginnersShipsComeOneAfterAnother()
     {
-        int gap = Real.Admirals[(int)AdmiralGrade.Easy].OneByOneS, apart = 0;
-        Assert.True(gap > 0);
+        const int Least = 15, Last = 75, Second = 10; // of time to think, too
+        int apart = 0;
         Parallel.ForEach(Led, fight =>
         {
-            var first = new SortedDictionary<int, int>(); var told = new SortedDictionary<int, bool>();
-            var b = Fight(fight, 1, 3000, (b, _, o) =>
-                {
-                    if (o.Ship >= b.Ships.Count || b.Ships[o.Ship].Class.Small || o.Kind == SpaceOrderKind.Behaviour) return;
-                    told.TryAdd(o.Ship, true);
-                    if (o.Kind is not (SpaceOrderKind.Move or SpaceOrderKind.Attack) || !first.TryAdd(o.Ship, b.Tick)) return;
-                    var s = b.Ships[o.Ship]; if (b.Ships.Any(f => f.Side == fight.Side && !f.Gone && Far(s.Motion, f.Motion) < Math.Max(s.Class.LongReachMm, f.Class.LongReachMm) + 1_000_000)) return; // 600 m, and it thinks for a second before it says so
-                    int before = b.Ships.Count(x => x.Side != fight.Side && !x.Class.Small && !Picture.Carrier(x.Class) && (-x.Class.Worth, x.Id).CompareTo((-s.Class.Worth, s.Id)) < 0);
-                    Assert.True(b.Tick >= before * gap * 10, $"{fight.Id}: {s.Class.Name}, {before} go before it, sets out at {b.Tick / 10} s ({o.Kind})");
-                    if (before > 0) Interlocked.Increment(ref apart);
-                });
-            Assert.All(b.Ships.Where(s => s.Side != fight.Side && !s.Class.Small && !s.Gone), s => Assert.True(told.ContainsKey(s.Id), $"{fight.Id}: {s.Class.Name} was forgotten at home"));
+            var first = new SortedDictionary<int, (int At, bool Waited)>(); var told = new SortedSet<int>();
+            var b = Fight(fight, 1, (Last + 5) * Second, (b, _, o) =>
+            {
+                if (o.Ship >= b.Ships.Count || b.Ships[o.Ship].Class.Small || o.Kind == SpaceOrderKind.Behaviour) return;
+                told.Add(o.Ship);
+                var s = b.Ships[o.Ship]; if (o.Kind is not (SpaceOrderKind.Move or SpaceOrderKind.Attack) || first.ContainsKey(o.Ship)) return;
+                first[o.Ship] = (b.Tick, !b.Ships.Any(f => f.Side == fight.Side && !f.Gone && Far(s.Motion, f.Motion) < Math.Max(s.Class.LongReachMm, f.Class.LongReachMm) + 1_000_000)); // 600 m, and it thinks for a second before it says so
+            });
+            var big = b.Ships.Where(s => s.Side != fight.Side && !s.Class.Small && !Picture.Carrier(s.Class) && !(b.Scene.Task is { } task && task.Ships.Contains(s.Id))).ToList();
+            Assert.True(first[big.OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).First().Id].At <= 2 * Second, $"{fight.Id}: the best one does not go first");
+            var times = big.Where(s => first.ContainsKey(s.Id) && first[s.Id].Waited).Select(s => first[s.Id].At).Order().ToList();
+            for (int i = 1; i < times.Count; i++)
+            {
+                Assert.True(times[i] - times[i - 1] >= (Least - 1) * Second || times[i] >= (Last - 1) * Second, $"{fight.Id}: two set out at {times[i - 1] / Second} and {times[i] / Second} s");
+                Interlocked.Increment(ref apart);
+            }
+            Assert.All(big.Where(s => !s.Gone), s => Assert.True(told.Contains(s.Id), $"{fight.Id}: {s.Class.Name} stands at home after {Last} s"));
         });
         output.WriteLine($"{apart} set out later than the first");
-        Assert.True(apart >= 5, $"only {apart} set out later than the first");
+        Assert.True(apart >= 10, $"only {apart} set out later than the first");
+    }
+
+    // m7-space-battle T655: another start, another one that follows first; the same start, the same
+    [Fact]
+    public void NobodyKnowsWhoFollows()
+    {
+        var fight = Led.Single(f => f.Id == "what-the-hand-left");
+        string Row(ulong n) { var row = new List<int>(); Fight(fight, n, 400, (b, _, o) => { if (o.Ship < b.Ships.Count && !b.Ships[o.Ship].Class.Small && o.Kind == SpaceOrderKind.Move && !row.Contains(o.Ship)) row.Add(o.Ship); }); return string.Join(" ", row); }
+        var rows = Enumerable.Range(1, 6).Select(n => Row((ulong)n)).ToList();
+        output.WriteLine(string.Join("; ", rows));
+        Assert.True(rows.Distinct().Count() >= 3, string.Join("; ", rows));
+        Assert.Equal(rows[0], Row(1));
     }
 
     // m7-space-battle T656: each of its ships takes the nearest enemy that it sees and keeps at it until that one is gone or out of sight; no fighting ship guards another one
