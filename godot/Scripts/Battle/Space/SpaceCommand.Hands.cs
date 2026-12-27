@@ -36,7 +36,14 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- what lies under the pointer
 
     /// <summary>The place on the field under a point of the picture.</summary>
-    Vector3 Ground(Vector2 p) { var from = _s.Cam.ProjectRayOrigin(p); var way = _s.Cam.ProjectRayNormal(p); return from + way * (-from.Y / Math.Min(-1e-3f, way.Y)); }
+    Vector3 Ground(Vector2 p) { var eye = _s.Cam.ProjectRayOrigin(p); var way = _s.Cam.ProjectRayNormal(p); return Within(eye with { Y = 0 }, (eye + way * (-eye.Y / Math.Min(-1e-3f, way.Y))) with { Y = 0 }); }
+    /// <summary>From low down the pointer can stand over the horizon: what it means there is the edge of the field straight under it, not a place a thousand kilometres off (the rules cannot even reckon with one).</summary>
+    Vector3 Within(Vector3 foot, Vector3 at)
+    {
+        float rim = _view == null ? 0 : _view.Scene.RadiusMm / 1000f; if (rim <= 0 || at.Length() <= rim) return at;
+        var way = (at - foot).Normalized(); float along = -foot.Dot(way), aside = (foot + way * along).Length(), half = MathF.Sqrt(Math.Max(0, rim * rim - aside * aside)); // where that line comes nearest to the middle, and how far on it leaves the field
+        return along + half > 0 ? foot + way * (along + (aside < rim ? half : 0)) : at.LimitLength(rim);
+    }
     Vector2 Screen(Vector3 at) => _s.Cam.UnprojectPosition(at);
     /// <summary>In the picture and not under a panel.</summary>
     bool Open(Vector3 at)
