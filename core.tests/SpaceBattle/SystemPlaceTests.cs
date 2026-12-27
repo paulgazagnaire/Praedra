@@ -26,14 +26,102 @@ public class SystemPlaceTests
         Assert.Equal(SpaceGround.All(Design).Select(g => g.Id), Places.Values.Select(p => p.Place).Distinct().Order(StringComparer.Ordinal));
     }
 
-    // order 98: every place at 20 systems or more, but for the one that the lore gives and a place with a system's own name; the harvested worlds of the start are The Harvested World and nobody else is
+    // the harvested worlds of the start are The Harvested World and nobody else is
     [Fact]
-    public void EnoughSystemsForEveryPlace()
+    public void TheHarvestedWorldsOfTheStart()
     {
         var harvested = CsvTable.Load(Path.Combine(Design, "harvested-before-game.csv"));
         Assert.Equal(Enumerable.Range(0, harvested.RowCount).Select(r => harvested.Get(r, "system")).Order(StringComparer.Ordinal), Places.Where(p => p.Value.Place == "harvested").Select(p => p.Key));
-        Assert.All(Places.Values.GroupBy(p => p.Place).Where(g => g.Key != "harvested" && !Places.Keys.Any(n => n.Equals(g.Key, StringComparison.OrdinalIgnoreCase))), g => Assert.InRange(g.Count(), 20, 80));
     }
+
+    /// <summary>The kind of every system's planet, and its ring ("" for none), as its picture has them (planets-live.json: what a system does not say stands in `base`).</summary>
+    private static ImmutableSortedDictionary<string, (string Kind, string Ring)> Planets()
+    {
+        using var file = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "godot", "art", "planets", "planets-live.json")));
+        var usual = file.RootElement.GetProperty("base");
+        System.Text.Json.JsonElement Of(System.Text.Json.JsonElement planet, string what) => planet.TryGetProperty(what, out var own) ? own : usual.GetProperty(what);
+        return file.RootElement.GetProperty("systems").EnumerateObject().ToImmutableSortedDictionary(p => p.Name, p =>
+        {
+            var ring = Of(p.Value, "ring");
+            return (Of(p.Value, "kind").GetString()!, ring.TryGetProperty("on", out var on) && on.ValueKind == System.Text.Json.JsonValueKind.True ? ring.GetProperty("type").GetString()! : "");
+        }, StringComparer.Ordinal);
+    }
+
+    /// <summary>Whether the ground of a place is there: a place that is still being built is not asked for, and its worlds have the next best until then.</summary>
+    private static bool There(string place) => File.Exists(Path.Combine(Design, "space-maps", place + ".csv"));
+
+    // Paul, 2026-12-27 08:39 (82-a-map-for-every-planet): "Half of the ice planets must have rings and a third of desert planets"
+    [Theory]
+    [InlineData("ice", 2)]
+    [InlineData("desert", 3)]
+    public void HalfOfTheIceAndAThirdOfTheDesertHaveRings(string kind, int oneIn)
+    {
+        var worlds = Planets().Values.Where(p => p.Kind == kind).ToList();
+        Assert.True(worlds.Count(p => p.Ring != "") * oneIn >= worlds.Count, $"{worlds.Count(p => p.Ring != "")} of {worlds.Count}");
+    }
+
+    // 82-a-map-for-every-planet, order 197: a world with a ring is fought over in a ring, its own kind of ring as soon as that place is there, and no other world is.
+    // Only a ring that is a wreck (of ships, of a moon, or what the lore calls an asteroid belt) may have the place of that wreck
+    [Fact]
+    public void ARingWhereThereIsARing()
+    {
+        foreach (var (system, (kind, ring)) in Planets())
+        {
+            string place = Places[system].Place, own = kind switch { "ice" when There("icering") => "icering", "desert" when There("dustring") => "dustring", _ => "rings" };
+            if (place == "harvested") continue;
+            if (ring == "") Assert.True(place is not ("rings" or "icering" or "dustring"), $"{system} has no ring, but {place}");
+            else Assert.True(place == own || (ring == "wreck" && place is "graveyard" or "belt" or "moon"), $"{system}, {kind}, ring {ring}: {place} and not {own}");
+        }
+    }
+
+    // 82-a-map-for-every-planet, the table told to Paul on 2026-12-27: every kind of planet has a map of its own, and most of its worlds have it
+    [Theory]
+    [InlineData("gas", "storm")]
+    [InlineData("terran", "shallows night")]
+    [InlineData("desert", "veil belt")]
+    [InlineData("rock", "moon belt")]
+    [InlineData("ice", "ice")]
+    [InlineData("ocean", "shallows")]
+    [InlineData("swamp", "veil")]
+    [InlineData("locked", "night")]
+    [InlineData("lava", "plume")]
+    [InlineData("city", "night")]
+    [InlineData("ring", "yard")]
+    public void EveryKindOfPlanetHasItsMap(string kind, string maps)
+    {
+        string[] own = There(maps.Split(' ')[0]) ? maps.Split(' ') : new[] { "moon", "belt" }; // The Plume is being built
+        var worlds = Planets().Where(p => p.Value.Kind == kind && p.Value.Ring == "" && Places[p.Key].Place is not ("harvested" or "charter")).Select(p => Places[p.Key].Place).ToList();
+        Assert.True(worlds.Count(own.Contains) * 100 >= worlds.Count * 75, $"{kind}: {string.Join(", ", worlds.GroupBy(p => p).Select(g => $"{g.Count()} {g.Key}"))}");
+        if (kind == "terran") Assert.InRange(worlds.Count(p => p == "night"), 1, worlds.Count / 3); // only where it is full of cities
+    }
+
+    // order 197: a map of another kind stands only for wrecks, docks, a broken moon or a belt of rock; a giant without storms has The Veil. And no wreck and no dock is forgotten
+    [Fact]
+    public void AnotherKindOnlyForItsStory()
+    {
+        var own = new Dictionary<string, string> { ["gas"] = "storm veil", ["terran"] = "shallows night", ["desert"] = "veil belt", ["rock"] = "moon belt", ["ice"] = "ice", ["ocean"] = "shallows", ["swamp"] = "veil", ["locked"] = "night", ["lava"] = "plume", ["city"] = "night", ["ring"] = "yard", ["shell"] = "yard" };
+        foreach (var (system, (kind, ring)) in Planets())
+            if (ring == "" && Places[system].Place is not ("harvested" or "charter") and var place)
+                Assert.True(own[kind].Split(' ').Contains(place) || place is "graveyard" or "yard" or "moon" or "belt", $"{system}, {kind}: {place}");
+        Assert.InRange(Places.Values.Count(p => p.Place == "graveyard"), 13, 16);
+        Assert.InRange(Places.Values.Count(p => p.Place == "yard"), 21, 24);
+    }
+
+    // order 197: a map of another kind only where the lore says so, and there it does. Worlds whose page a player would hold against the list
+    [Theory]
+    [InlineData("Breakyard", "graveyard")] // "The breakers beach dead hulls on the flats in long rows"
+    [InlineData("Old Salvage", "graveyard")] // "under a ring of wrecked ships"
+    [InlineData("Blind Eye", "graveyard")] // "a thin ring of satellite wreckage"
+    [InlineData("Fiducia", "yard")] // a built ring round it
+    [InlineData("Pyrite", "yard")] // two toll stations "with docking towers"
+    [InlineData("Ferraria", "belt")] // "inside a dense belt of rock"
+    [InlineData("Cutbank", "belt")] // "at the heart of a belt of smaller claims"
+    [InlineData("Stonerain", "moon")] // "stone from the broken moon rains down"
+    [InlineData("Vallum", "moon")] // "a white cratered rock half shot away"
+    [InlineData("Overgrowth", "shallows")] // "At night almost nothing: a few faint village lights"
+    [InlineData("Four Lamps", "storm")] // a giant with lit moons is no city-world
+    [InlineData("The Shoal", "veil")] // "very little weather: no great storms"
+    public void WhatThePageSays(string system, string place) => Assert.Equal(place, Places[system].Place);
 
     // orders 98 and 113: a place is turned and never mirrored (the picture cannot draw that, SpaceLive says no to it), a quarter round only where no rock comes to lie in a start, and one that only one system has stands as it was drawn
     [Fact]
@@ -44,14 +132,13 @@ public class SystemPlaceTests
         Assert.All(Places.Values.GroupBy(p => p.Place).Where(g => g.Count() == 1), g => Assert.Equal((0, false), (g.First().Turned, g.First().Mirrored)));
     }
 
-    // order 98: neighbours do not have the same place where it can be avoided, and two that a lane joins never see the same
+    // orders 98 and 197: two systems that a lane joins never see the same: where both have the map of their kind it is turned
     [Fact]
     public void NeighboursDiffer()
     {
         var lanes = CsvTable.Load(Path.Combine(Design, "extended-galaxy-v6-lanes.csv"));
         var pairs = Enumerable.Range(0, lanes.RowCount).Select(r => (A: Places[lanes.Get(r, "from")], B: Places[lanes.Get(r, "to")])).ToList();
         Assert.All(pairs, p => Assert.NotEqual(p.A, p.B));
-        Assert.InRange(pairs.Count(p => p.A.Place == p.B.Place), 0, 2);
     }
 
     // order 98: turned and mirrored, a place is the same place: what stands before start 0 stands there from the other side, nothing changes its size, and each fleet still looks at the other

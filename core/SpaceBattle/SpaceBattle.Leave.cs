@@ -89,13 +89,21 @@ public sealed partial class SpaceBattle
         return (SpaceMath.Scale(radius, SpaceMath.Sin(way)), SpaceMath.Scale(radius, SpaceMath.Cos(way)));
     }
 
+    /// <summary>The ship that a raid came for lies in its dock: it goes for nobody by its own will and clears the way for nobody, friends go round it. (An order that a person gives it is refused by the screen, with a sentence.) rule: m7-space-battle §31.8</summary>
+    private bool Docked(SpaceShip s) => Scene.Task?.Docks(s.Id) == true;
+
     /// <summary>Why this ship can never leave this battle, as things stand: "dock" (a raid came for it, it lies there cold), "engines", "jump"; null when it can. rule: m7-space-battle §19.3, §31.8</summary>
-    private string? CannotLeave(SpaceShip s) => Scene.Task?.Docks(s.Id) == true ? ShipView.Dock : s.EnginesOut ? "engines" : s.Hits(SpaceSystem.Jump) >= SpaceDamage.Broken ? "jump" : null;
+    private string? CannotLeave(SpaceShip s) => Docked(s) ? ShipView.Dock : s.EnginesOut ? "engines" : s.Hits(SpaceSystem.Jump) >= SpaceDamage.Broken ? "jump" : null;
 
     /// <summary>Its jump drive can count down now: nothing holds it, and it is not hot from a flight. rule: m7-space-battle §19.2, §21.1, m7-pursuit §C4</summary>
     private bool CountsDown(SpaceShip s) => s.JumpHeld == JumpHold.None && Tick >= Scene.HotUntil(s.Id, s.Side, Data.Params);
-    /// <summary>Its way to the edge ends before its drive is cold: it would lie there and wait. rule: m7-pursuit §C12</summary>
-    private bool TooSoon(SpaceShip s) => s.JumpHeld == JumpHold.None && s.Plan!.Arrive < Scene.HotUntil(s.Id, s.Side, Data.Params);
+    /// <summary>Its way comes to the edge before its drive is cold: it would lie there and wait. rule: m7-pursuit §C12</summary>
+    private bool TooSoon(SpaceShip s)
+    {
+        if (s.JumpHeld != JumpHold.None) return false;
+        int cold = Scene.HotUntil(s.Id, s.Side, Data.Params), k = Math.Max(0, cold - s.Plan!.Start - 1); // where it is in the tick in which the drive is cold
+        return s.Plan.Arrive < cold || k < s.Plan.Frames.Length && AtEdge(s.Plan.Frames[k].M);
+    }
     /// <summary>It lies at the edge, at the end of its way. rule: m7-space-battle §19.2</summary>
     private bool AtItsEnd(SpaceShip s) => s.Leg == s.Order!.Points.Length - 1 && AtEdge(s.M);
 
@@ -136,7 +144,7 @@ public sealed partial class SpaceBattle
             if (!leaves) continue;
             if (s.JumpAt < 0 && s.JumpHeld != JumpHold.Field && (s.HotRun || AtItsEnd(s)))
             {
-                if (CountsDown(s)) { s.JumpAt = Tick + Data.Params.JumpTicks; Tell(new ShipJumps(Tick, s.Id, s.JumpAt), Seers(s)); }
+                if (CountsDown(s)) { s.JumpAt = Tick + Data.Params.JumpTicks; s.HotRun |= s.TurnsIn >= 0; Tell(new ShipJumps(Tick, s.Id, s.JumpAt), Seers(s)); } // who turned in for a hot drive flies on, also when it is cold just as it comes there
                 else if (s.JumpHeld == JumpHold.None) { s.HotRun = true; RunsOn(s); } // it waits for its drive, on the move. rule: m7-pursuit §C12
             }
             else if (s.JumpAt >= 0 && Tick >= s.JumpAt) Leave(s);

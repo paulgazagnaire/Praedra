@@ -209,6 +209,28 @@ public class SpaceChaseTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     }
 
+    // m7-pursuit C12, with the drive's real time: the slowest one that runs has to turn in long before the edge. Among stones it still stops now and then, so it is counted: of 36 starts 30 stopped before 2026-12-27, 12 since
+    [Fact]
+    public void AMandateSeldomStopsAtTheEdge()
+    {
+        var data = With(p => p with { DamagePercent = 0, ShellDamagePercent = 0, TorpedoPercent = 0 });
+        var stops = new List<string>(); int starts = 0;
+        foreach (var place in SpaceGround.All(Design))
+            for (ulong number = 1; number <= 3; number++)
+            {
+                var b = SB.Create(SpaceScene.InChase(place, SpaceFleet.Parse("Barricade"), SpaceFleet.Parse("Mandate"), 1, 2_600_000, number, data) with { HotSide = 0 }, data, number, false, true);
+                var s = b.Ships.Single(x => x.Side == 0); b.Submit(SpaceOrder.Retreat(s.Id));
+                bool there = false; int still = 0, most = 0;
+                while (b.Result == null && !s.Gone)
+                {
+                    b.Step(); there |= SpaceMath.Length(s.M.Xmm, s.M.Ymm) >= b.Scene.RadiusMm - data.Params.EdgeM * 1000L;
+                    if (there && !s.Gone) most = Math.Max(most, still = s.M.Speed * 100 < s.Class.TopSpeed * 15 ? still + 1 : 0);
+                }
+                starts++; if (most > 40) stops.Add($"{place.Id}/{number}: {most}");
+            }
+        output.WriteLine($"{stops.Count} of {starts}: {string.Join(", ", stops)}"); Assert.True(stops.Count <= starts / 2, $"{stops.Count} of {starts} stopped: {string.Join(", ", stops)}");
+    }
+
     // m7-pursuit C4: hunted ships that can hurt nobody have not got away yet: the battle goes on until they are destroyed or have jumped
     [Fact]
     public void HelplessButNotAway()

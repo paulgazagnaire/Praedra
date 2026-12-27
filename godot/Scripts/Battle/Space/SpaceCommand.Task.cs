@@ -121,9 +121,49 @@ public sealed partial class SpaceCommand
         {
             // who came in beside the one that is gone has his own time behind him: said as his own, or it reads as if one clock went on for all (QA-234)
             string who = $"{(Yours(_holder) ? "Your" : "The")} {_log.Ships[_holder].Class}", then = $"and it is {(OnGuard ? "lost" : "taken")}."; int stood = (int)(Duty.Ready * SpaceLog.Tenth - MathF.Ceiling(HoldLeft)); // whole seconds, so that both numbers add up
-            Put(_holder, stood < 5 ? $"{who} is at {Place1}: {HoldsFor}, {then}" : $"{who} has been at {Place1} for {Clocked(stood)} already: {Clocked(HoldLeft)} more, {then}", OnGuard); return;
+            Put(_holder, stood < 5 ? $"{who} is at {Place1}: {HoldsFor}, {then}{(OnGuard && !_view.Data.Params.HoldGuardStops ? " A ship of yours beside it does not stop that: destroy it." : "")}" : $"{who} has been at {Place1} for {Clocked(stood)} already: {Clocked(HoldLeft)} more, {then}", OnGuard); return;
         }
         if (!Lost(was)) Put(was, $"{(Yours(was) ? "Your" : "The")} {_log.Ships[was].Class} is away from {Place1}. The count begins again.", false);
+    }
+
+    string _placeWords = ""; const float NotJustNow = 3, NotSoSoon = 10, LastMinute = 60; int _lastFor = -1; /* seconds of the battle after another stop, and at a place that takes more than a minute: two stops within four seconds are one too many, and there ten seconds cost nothing; seconds to go: said once more, in a line of news, and of whom that was said last */ /// <summary>For the check: so often it has stopped because they take the place.</summary>
+    public int PlaceStops { get; private set; }
+    /// <summary>The second line under the clock while the battle stands for the place: what ends it, as the rules are now. A ship of his beside it does not, and whoever reads only "They are taking the Tabularium" sends one there to stand (the critic of 27 December). None of theirs goes home from there by itself. rule: m7-space-battle §31.9, §30.4</summary>
+    string PlaceHelps() => _placeWords == "" || _stopFor != _placeWords || _view.TaskHeld.Ship is not (>= 0 and int who) || Yours(who) ? "" : PlaceEnds(who);
+    string PlaceEnds(int who) => Own().Select(Takes2).OfType<InTime>().ToArray() is { Length: > 0 } all && all.All(i => i == InTime.Late) ? "None of your ships can be there in time." : _view.Data.Params.HoldGuardStops ? "A big ship of yours there stops the count." : _view.TaskThere > 1 ? $"Only destroying {(_view.TaskThere == 2 ? "both" : $"all {Said(_view.TaskThere)}")} there stops it." /* each has its own clock: the next one goes on */ : $"Only destroying the {_log.Ships[who].Class} stops it.";
+    /// <summary>
+    /// Whether this ship can be there in time (the critic of 27 December: "say who can"): it stands in the ship's row as long as the battle stands for the place and the ship has no other order from this stop. Null: it is about something else, or the ship has nothing but CIWS, or no engine.
+    /// </summary>
+    string HelpsIn(Rules.ShipView s)
+    {
+        if (_placeWords == "" || _stopFor != _placeWords || (s.State & 4) != 0 || Retreats(s.Id) || _newest.TryGetValue(s.Id, out var given) && given.Target != _view.TaskHeld.Ship || Takes2(s) is not { } takes) return null;
+        string whom = _log.Ships[_view.TaskHeld.Ship].Class; return takes switch { InTime.There => $"The {whom} is in reach", InTime.Yes => $"Can reach the {whom} in time", InTime.Late => $"Too late for the {whom}", _ => $"May reach the {whom} too late" };
+    }
+    /// <summary>For the check: the enemy is in reach of its longest gun.</summary>
+    public bool InReachNow(int ship, int foe) => _view.Ship(ship) is { } s && _view.Ship(foe) is { } f && InReach(s, f, 1, true) == 0;
+    /// <summary>
+    /// Whether this ship has the enemy who takes the place he guards in reach of its guns before the place is lost. Null: nobody takes it, or he is out of sight, or this ship can never reach or hurt him.
+    /// No seconds: "in reach in 51 s" stood at two Mandates that were still 3 km short after sixty (the critic of 27 December). Counted then, 498 ships in 240 battles, sent from everywhere and with their bows to every side: 80 of 100 came within 15 s of what is reckoned here, 5 later still, 15 sooner. So with 15 s to spare it says yes (96 of 100 were there), with 15 s too little it says too late (none of them had time left to do anything), and between the two it says that it is not sure (records/there-in-time.txt).
+    /// </summary>
+    InTime? Takes2(Rules.ShipView s) => DutyIs == Rules.SpaceTaskKind.Hold && OnGuard && _view.TaskHeld.Ship is >= 0 and int who && !Yours(who) && _view.Ship(who) is { } foe && s.Guns.Any(g => g.Gun != Rules.GunKind.Ciws) /* a Tender cannot help there */ && InReach(s, foe, 600, true) is var takes && !float.IsNaN(takes) ? takes <= 0 ? InTime.There : takes + GiveOrTake <= HoldLeft ? InTime.Yes : takes - GiveOrTake > HoldLeft ? InTime.Late : InTime.Perhaps : null;
+    enum InTime { There, Yes, Perhaps, Late } const float GiveOrTake = 15; // seconds
+    /// <summary>
+    /// Once in a battle (the Admiral, 27 December 10:58), as soon as it begins: one of their big ships stands where he is to keep them off, and none of his own stops its clock there. Then the battle stops and the place is in the picture, with whoever stands there and as many of the player's ships as there is room for, the nearest first.
+    /// The Ark had stood at the Tabularium for its 60 seconds and the battle was lost without one stop (the critic of 27 December). Whoever switched off the stops for enemies in sight has none here either.
+    /// Not later, although the wreck of Roll Call takes four minutes: with his ships 9 km away 15 of 24 battles were saved when he was told as it began, 3 with three minutes to go, none with two or one (69-the-big-night/records/place-stop-9km-away.txt). The last minute has a line of news.
+    /// </summary>
+    void StopForPlace()
+    {
+        if (Duty != null && DutyIs == Rules.SpaceTaskKind.Hold && OnGuard && !Watching && !Over && _ready && Duty.Ready * SpaceLog.Tenth > LastMinute && !_view.TaskStops && _view.TaskHeld.Ship is >= 0 and int last && !Yours(last) && last != _lastFor && HoldLeft is > 0 and <= LastMinute) { _lastFor = last; Put(last, $"{Capital(Place1)} is lost in {Mathf.CeilToInt(HoldLeft)} s. {PlaceEnds(last)}", true); }
+        if (DutyIs != Rules.SpaceTaskKind.Hold || !OnGuard || Watching || Over || Opening || _host.Paused || !_ready || !StopsAtContact || !_stopsSight || _view.TaskStops || _view.TaskHeld.Ship is not (>= 0 and int who) || Yours(who)) return;
+        if (PlaceStops > 0) return; bool slow = Duty.Ready * SpaceLog.Tenth > LastMinute; float apart = slow ? NotSoSoon : NotJustNow;
+        if (_meets >= 0 || _clock - _sightStop < apart || _dyingStops > 0 && _clock - _dyingAt < apart) return; // it has just stopped, or is about to: a moment later, the clock at the place runs on meanwhile and says so
+        PlaceStops++; _sightStop = _clock; _stoppedAt = _real; _host.Paused = true; _stopFor = _placeWords = slow ? $"{Capital(Place1)} is lost in {Clocked(HoldLeft)}. " : $"They are taking {Place1}. "; _closing[who] = -1; _restsAt = _mouse; _arrives = _real + SpaceEye.Takes * 0.8f; if (ShowPlace(who) is { } to) _eye.Go(look: to.Look, across: to.Across); if (!Chased) _ours = !_eye.Follows; _goal = null; _width = 0;
+    }
+    (Vector3 Look, float Across)? ShowPlace(int who)
+    {
+        var mid = SpaceLog.Place(Duty.Place.Value.X, Duty.Place.Value.Y); var own = Own().Select(s => s.Id).OrderBy(i => _s.Ships[i].Flight.Place(_clock).DistanceTo(mid)).ToArray(); int[] there = _view.Ship(who) != null ? [who] : []; var from = (_eye.Look, _eye.Across); var blocks = Blocks();
+        foreach (int n in new[] { own.Length, own.Length / 2, 1, 0 }.Where(n => n <= own.Length).Distinct()) if (Frame([.. Goal1, .. Circles([.. there, .. own[..n]])], from, _screen.CameraWidestBig, blocks, LeastRoom) is { } to) return to; return Frame(Goal1, from, _screen.CameraWidestBig, blocks);
     }
 
     // ---------------------------------------------------------------- the card
