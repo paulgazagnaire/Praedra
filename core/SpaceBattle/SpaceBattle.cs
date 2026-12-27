@@ -195,7 +195,7 @@ public sealed partial class SpaceShip
     internal int MovedAt;           // when it last moved faster than a crawl
     internal int JumpAt = -1;       // its jump drive counts down: the tick in which it is gone. rule: m7-space-battle §19.2
     internal bool HotRun;           // it has come to the edge while its jump drive was hot, and flies on along it until it is gone. rule: m7-pursuit §C12
-    internal int TurnsIn = -1;       // on its way to the edge it turns in since this tick, to come to it along the edge and not head-on (a small one: since it last had no need to); -1: it does not. rule: m7-pursuit §C12
+    internal int TurnsIn = -1;       // on its way to the edge it turns in since this tick, to come to it along the edge and not head-on (a small one: since it last flew along the edge); -1: it does not. rule: m7-pursuit §C12
     /// <summary>It is on the field: not a squadron aboard its carrier. rule: m7-space-battle §14.3</summary>
     public bool Out => !Gone && Squadron is not { Home: true };
     public SpaceBehaviour Behaviour { get; internal set; }
