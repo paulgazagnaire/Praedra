@@ -17,20 +17,22 @@ public partial class SpaceScene
     /// <summary>The ships of its own side a line passes right now: from where to where they hide it from the camera, and how far up it is drawn there.</summary>
     readonly List<(float From, float Until, float Up, float Rises)> _passed = new(); float _passes, _leaves; // _leaves: where the line leaves the ship that fired; nothing is lifted before that
     readonly List<int> _asItIs = new(); // the friends that lie over or under the gun itself
+    readonly List<(SpaceShip Ship, Transform3D Pose)> _hulls = new(); // every hull that stands in this picture, and how: asked once for all the shells
+    void Poses(float t) { _hulls.Clear(); foreach (var s in Ships) if (s.Index >= 0 && Stands(s, t)) _hulls.Add((s, s.Flight.Pose(t))); }
 
     /// <summary>Looks for them. After that <see cref="Raised"/> knows how high the line is drawn at any place. A friend counts where it lies at this moment, for the shell is only drawn near it when it is there.</summary>
-    void Passes(SpaceLog.Shot shot, Vector3 from, Vector3 d, float far, float t)
+    void Passes(SpaceLog.Shot shot, Vector3 from, Vector3 d, float far)
     {
         _passed.Clear(); _asItIs.Clear(); _passes = far; _leaves = 0; if (shot.From < 0 || _log.IsCraft(shot.From)) return; var gun = Ships[shot.From]; var flat = new Vector2(d.X, d.Z).Normalized(); float own = -1;
-        foreach (var s in Ships)
+        foreach (var (s, pose) in _hulls)
         {
-            if (s.Index < 0 || s == gun || s.Index == shot.At || s.You != gun.You || !Stands(s, t)) continue; var pose = s.Flight.Pose(t); if (Covers(s, pose, from, d, far) is not var (a, b, up)) continue;
+            if (s == gun || s.Index == shot.At || s.You != gun.You) continue; if (Covers(s, pose, from, d, far) is not var (a, b, up)) continue;
             // a gun that lay over or under the friend when it fired: its shell comes out from there as it is, all the way. Asked once for good: a friend that comes out from under the gun meanwhile must not push the shell up through its deck
             if (own < 0) own = Math.Max(0, Cuts(gun, gun.Flight.Pose(shot.Fired), from, d).Until); var (then, gone) = Cuts(s, s.Flight.Pose(shot.Fired), from, d); if (then < gone && gone > 0 && then <= own) { _asItIs.Add(s.Index); continue; } _leaves = own;
             a = Math.Max(a, own); if (a >= b) continue; _passed.Add((Math.Max(a, own + Clears), b, up, Math.Max(a - Slope, own))); // a friend that begins right where the shell leaves its own ship: it rises over the first metres there too, not at once
         }
         // and the ship that fired: the shell of a gun on its deck ran into the towers before it and came out again at the bow
-        if ((gun.Flight.Pose(shot.Fired).AffineInverse() * from).Y > 0 && Stands(gun, t) && Covers(gun, gun.Flight.Pose(t), from, d, far) is var (_, ends, over) && ends > Clears) _passed.Add((Clears, ends, over, 0));
+        foreach (var (s, pose) in _hulls) if (s == gun && Covers(gun, pose, from, d, far) is var (_, ends, over) && ends > Clears && (gun.Flight.Pose(shot.Fired).AffineInverse() * from).Y > 0) _passed.Add((Clears, ends, over, 0));
     }
     const float Clears = 60; // metres from the barrel until its shell is over the towers of its own ship
 

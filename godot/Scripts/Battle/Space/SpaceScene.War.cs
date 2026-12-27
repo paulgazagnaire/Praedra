@@ -64,7 +64,7 @@ public partial class SpaceScene
     {
         _war.Seen = t; foreach (var s in Ships) State(s, t);
         foreach (var w in _wreckage) Wreck(w, t); _struck.Marks(_war.Scars, t);
-        if (!Mute) foreach (var turn in _war.Now(t).Where(q => OnlyShot == 0 || q.Shot.N == OnlyShot))
+        Poses(t); if (!Mute) foreach (var turn in _war.Now(t).Where(q => OnlyShot == 0 || q.Shot.N == OnlyShot))
             switch (turn.Shot.Gun) { case SpaceLog.Gun.Heavy: Heavy(turn, t); break; case SpaceLog.Gun.Ciws: Ciws(turn, t); break; default: Pulse(turn, t); break; }
         _struck.Done();
     }
@@ -94,7 +94,7 @@ public partial class SpaceScene
             float hang = t - r.Lands, dim = t <= r.Ends ? 1 : 0, waits = hang == 0 ? clock - t : 0, flown = speed * (clock - r.Leaves), left = hang < 0 ? 1 : MathF.Pow(Math.Max(0, 1 - hang / 3.4f), 1.4f), fade = r.Strikes || r.Blow != null || hang <= 0 ? 1 : Math.Clamp((r.Ends - t) / 0.7f, 0, 1);
             // the barrels of one turret do not fire in the same instant: the shells come one behind the other on their lines, and are level again where they strike
             var (which, many) = s.Way != null ? s.Barrel : (shell, turn.Rounds.Length); float back = Math.Min(Behind * (which * 0.62f % 1), 0.3f * Math.Min(at, Math.Max(0, far - at))); var q = p - d * back;
-            Passes(s, r.From, d, far, t);
+            if (left > 0 || dim > 0) Passes(s, r.From, d, far);
             // both are as straight as the shell flew: a line that sways looks like a shell that bends (order 162). The line goes out from the gun's end, the tail runs in after the shell when that has struck
             if (left > 0 && Math.Max(0, flown - speed * Hangs) is var old && old < at - back) Trail(r.From, d, old, at - back, 7 * big, 5 * big, new Vector3(0.20f, 0.20f, 0.20f) + tint * 0.45f, 0.8f * left, H(r.Seed, 3));
             if (Math.Max(0, flown - speed * Tail) is var tail && tail < at - back) Trail(r.From, d, tail, at - back, 5 * big, 15 * big, tint * 1.7f, fade, H(r.Seed, 4));
