@@ -140,30 +140,63 @@ public class SpaceStrongerTests
         Assert.True(went >= 12, $"only {went} on their way");
     }
 
-    // m7-space-battle T645 (§30.5, board order 182): who was sent ahead to look does not lie there and let itself be shot. River of Stone, the simple leader against Normal: from the first hits on no small ship of
-    // the enemy that has come to where it was sent, and is hit there, keeps that order for longer than 5 s (the Dodger did for 130 s)
-    [Theory, InlineData(7001UL), InlineData(7002UL), InlineData(7003UL)]
-    public void TheScoutDoesNotLieUnderFire(ulong n)
+    // m7-space-battle T645 (§30.5, board order 182): nobody of the computer admiral's lies where it was sent and lets itself be shot. The simple leader against Normal: a small ship that has come to where it was
+    // sent, and was hit in the last 5 s, keeps that order for no longer than 5 s (River of Stone, start 7001: 23 s before), and the big ones together lie there for at most 10 s a battle, counted from 5 s on
+    // (Two Lamps, starts 7001 to 7004: 49 s before)
+    [Theory, InlineData("river-of-stone", 7001UL, 2, 1500), InlineData("two-lamps", 7001UL, 4, 6000)]
+    public void NobodyLiesWhereItWasSentAndIsShot(string id, ulong first, int starts, int ticks)
     {
-        var fight = SpaceFight.All(Design).Single(f => f.Id == "river-of-stone");
-        var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, true);
-        ISpaceCommander mine = new SimpleEnemy(fight.Side), foe = SpaceFight.Enemy(scene, 1 - fight.Side, AdmiralGrade.Normal, n);
-        var hit = new Dictionary<int, int>(); var lies = new Dictionary<int, int>(); int looked = 0;
-        while (b.Result == null && b.Tick < 1500)
+        var fight = SpaceFight.All(Design).Single(f => f.Id == id); int big = 0, sent = 0;
+        Parallel.For(0, starts, k =>
         {
-            b.Step();
-            foreach (var e in b.DrainEvents().OfType<TurnLanded>()) if (e.Hits > 0 && e.Target >= 0) hit[e.Target] = b.Tick;
-            foreach (var s in b.Ships.Where(s => s.Side != fight.Side && s.Class.Small && !s.Gone))
+            ulong n = first + (ulong)k; var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, true);
+            ISpaceCommander mine = new SimpleEnemy(fight.Side), foe = SpaceFight.Enemy(scene, 1 - fight.Side, AdmiralGrade.Normal, n);
+            var hit = new Dictionary<int, int>(); var lies = new Dictionary<int, int>();
+            while (b.Result == null && b.Tick < ticks)
             {
-                if (s.CurrentOrder is { Kind: SpaceOrderKind.Move }) looked++;
-                bool there = s.CurrentOrder is { Kind: SpaceOrderKind.Move } o && SpaceMath.Length(o.Points[^1].X - s.Motion.Xmm, o.Points[^1].Y - s.Motion.Ymm) < 500_000 && b.Tick - hit.GetValueOrDefault(s.Id, -1000) <= 50;
-                lies[s.Id] = there ? lies.GetValueOrDefault(s.Id) + 1 : 0;
-                Assert.True(lies[s.Id] <= 50, $"start {n}, {b.Tick / 10} s: {s.Class.Name} {s.Id} lies where it was sent and is hit");
+                b.Step();
+                foreach (var e in b.DrainEvents().OfType<TurnLanded>()) if (e.Hits > 0 && e.Target >= 0) hit[e.Target] = b.Tick;
+                foreach (var s in b.Ships.Where(s => s.Side != fight.Side && !s.Gone))
+                {
+                    if (s.CurrentOrder is { Kind: SpaceOrderKind.Move }) Interlocked.Increment(ref sent);
+                    bool there = s.CurrentOrder is { Kind: SpaceOrderKind.Move } o && SpaceMath.Length(o.Points[^1].X - s.Motion.Xmm, o.Points[^1].Y - s.Motion.Ymm) < 500_000 && b.Tick - hit.GetValueOrDefault(s.Id, -1000) <= 50;
+                    int now = lies[s.Id] = there ? lies.GetValueOrDefault(s.Id) + 1 : 0;
+                    if (s.Class.Small) Assert.True(now <= 50, $"{id} {n}, {b.Tick / 10} s: {s.Class.Name} {s.Id} lies where it was sent and is hit");
+                    else if (now > 50) Interlocked.Increment(ref big);
+                }
+                foreach (var o in mine.Think(b.View(fight.Side))) b.Submit(o);
+                foreach (var o in foe.Think(b.View(1 - fight.Side))) b.Submit(o);
             }
-            foreach (var o in mine.Think(b.View(fight.Side))) b.Submit(o);
-            foreach (var o in foe.Think(b.View(1 - fight.Side))) b.Submit(o);
+        });
+        Assert.True(sent > 0, "nobody was sent anywhere");
+        Assert.True(big <= 100 * starts, $"{id}: the big ones lie there for {big / 10.0 / starts:F1} s a battle");
+    }
+
+    // m7-space-battle T646 (§31.1): a fight can leave a plan of the enemy out (column undrawn): it never draws that one there, draws the same as before whenever it would have drawn another, and still has one when
+    // everything is left out; the record of the battle keeps it, and the fight has to be counted anew
+    [Fact]
+    public void AFightCanLeaveAPlanOut()
+    {
+        var fight = SpaceFight.All(Design).Single(f => f.Id == "thunderheads") with { Undrawn = ImmutableArray<AdmiralPlan>.Empty };
+        AdmiralPlan Draws(SpaceFight f, ulong n)
+        {
+            var b = SB.Create(f.Scene(Design, Real, n), Real, n, false, false); var foe = new ComputerAdmiral(1 - f.Side, AdmiralGrade.Normal, n);
+            b.Step(); foe.Think(b.View(1 - f.Side)); return foe.Plan;
         }
-        Assert.True(looked > 0 && hit.Count > 0, "nobody was sent ahead, or nobody was hit");
+        var free = Enumerable.Range(1, 24).Select(n => Draws(fight, (ulong)n)).ToList();
+        foreach (var plan in new[] { AdmiralPlan.Press, AdmiralPlan.Flank })
+        {
+            Assert.Contains(plan, free);
+            var without = Enumerable.Range(1, 24).Select(n => Draws(fight with { Undrawn = ImmutableArray.Create(plan) }, (ulong)n)).ToList();
+            Assert.DoesNotContain(plan, without);
+            Assert.All(free.Zip(without), d => Assert.True(d.First == plan || d.First == d.Second, $"{d.First} became {d.Second}"));
+        }
+        var none = fight with { Undrawn = Enum.GetValues<AdmiralPlan>().ToImmutableArray() };
+        Assert.Equal(AdmiralPlan.Press, Draws(none, 1));
+        Assert.NotEqual(fight.Print, none.Print);
+        var battle = SB.Create(none.Scene(Design, Real, 1), Real, 1, false, true); battle.Step();
+        Assert.Equal(none.Undrawn.ToArray(), SpaceRecord.Of(battle.Record.Lines()).Undrawn.ToArray());
+        Assert.Equal(battle.Record.Lines(), SpaceRecord.Of(battle.Record.Lines()).Lines());
     }
 
     private static (SB Battle, Action<int> Until) With(int side, AdmiralPlan plan, ulong n, int attacker = -1)
