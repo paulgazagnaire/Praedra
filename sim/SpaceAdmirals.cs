@@ -24,6 +24,7 @@ internal static partial class SpaceCmd
     {
         if (who.StartsWith("away", StringComparison.Ordinal) && who.IndexOf('+') is > 3 and var plus) return new Escorting(side, Lead(who[(plus + 1)..], side, seed, data), int.Parse(who[4..plus]));
         if (who.StartsWith("wait+", StringComparison.Ordinal)) return new Waits(side, Lead(who[5..], side, seed, data)!);
+        if (who.StartsWith("aim+", StringComparison.Ordinal)) return new Aims(side, Lead(who[4..], side, seed, data)!);
         if (who.StartsWith("scout+", StringComparison.Ordinal)) return new Scouts(side, Lead(who[6..], side, seed, data)!);
         if (who.StartsWith("rush+", StringComparison.Ordinal)) return new Rushed(side, Lead(who[5..], side, seed, data)!);
         if (who.StartsWith("quit", StringComparison.Ordinal) && who.IndexOf('+') is > 4 and var join) return new Quits(side, Lead(who[(join + 1)..], side, seed, data)!, int.Parse(who[4..join]));
@@ -265,6 +266,23 @@ internal static partial class SpaceCmd
         public ISpaceCommander Then => then;
 
         public IReadOnlyList<SpaceOrder> Think(SpaceView v) => (_on |= v.Helpless == side || v.Ships.Any(e => e.Side != side && !e.Class.Small)) ? then.Think(v) : [];
+    }
+
+    /// <summary>
+    /// Leads as the other one does, but knows what the battle is about: every big ship goes for the enemy that has stood longest at the place it guards, for the ship it came to stop or for the one it
+    /// came to burn, as soon as it is seen. The plain leader does not look at the task at all. rule: m7-space-battle §31.7 to §31.9
+    /// </summary>
+    private sealed class Aims(int side, ISpaceCommander then) : ISpaceCommander
+    {
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = then.Think(v);
+            if (v.Helpless == side || v.Tick % 10 != 0 || v.Scene.Task is not { } task) return orders;
+            int prey = task.Kind == SpaceTaskKind.Hold ? task.Side == side ? v.TaskHeld.Ship : -1 : task.Side == side ? -1 : v.Ships.Where(s => task.Ships.Contains(s.Id)).Select(s => s.Id).DefaultIfEmpty(-1).Min();
+            if (prey < 0 || !v.Ships.Any(s => s.Id == prey)) return orders;
+            var big = v.Ships.Where(s => s.Side == side && !s.Class.Small).ToList();
+            return orders.Where(o => !big.Exists(s => s.Id == o.Ship)).Concat(big.Where(s => !(s.Order is { Kind: SpaceOrderKind.Attack } now && now.Target == prey)).Select(s => SpaceOrder.Attack(s.Id, prey))).ToList();
+        }
     }
 
     /// <summary>
