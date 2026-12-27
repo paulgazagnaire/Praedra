@@ -34,7 +34,7 @@ public partial class SpaceFilm
             if (round > 0) { _c.Host.Give(Rules.SpaceOrder.Launch(big)); for (float until = _c.Clock + F("wait", 6) + round; _c.Clock < until;) { if (_c.Paused) Hit(Key.Space); yield return 0; eye.Look(_c.Clock); } }
             int[] flew = Out(); if (round > 0 && flew.Length == 0) continue; // they take torpedoes aboard
                 Check($"{name}: its squadrons are out", flew.Length > 0, $"{flew.Length}"); _c.Host.Give(Rules.SpaceOrder.Recall(big)); var ship = _c.Scene.Ships[big]; var k = ship.Kind; float len = System.Math.Min(0.6f * k.Length, 500) / 0.93f; float called = _c.Clock, late = F("late", 60); int n = 0; var burnt = new List<string>(); var sides = new List<string>(); var seen = new HashSet<int>(); float shot = 0; var again = new HashSet<int>();
-            for (float until = called + late; _c.Clock < until && (Out().Length > 0 || eye.Busy) && View.Ship(big) != null;)
+            for (float until = called + late; _c.Clock < until && (Out().Length > 0 && View.Result == null || eye.Busy) && View.Ship(big) != null;)
             {
                 if (_c.Paused) Hit(Key.Space); Over(ship.Flight.Place(_c.Clock), F("across", 8500), 0); yield return 0; float t = _c.Clock; var pose = ship.Flight.Pose(t); var back = pose.AffineInverse();
                 eye.Look(t); if (F("resend", 0) > 0) foreach (var f in View.Fighters.Where(f => f.Side == View.Side && f.State == Rules.FighterState.Docking && again.Add(f.Id))) _c.Host.Give(Rules.SpaceOrder.Move(f.Id, (View.Ship(big).Motion.Xmm + 3_000_000, View.Ship(big).Motion.Ymm))); // sent out again while it lands
@@ -50,7 +50,7 @@ public partial class SpaceFilm
                 }
                 if (round == 0 && seen.Count > 0 && t >= shot && n < 12) { shot = t + F("every", 0.8f); n++; if (Opt("shots", "") != "") foreach (int i in Keep($"home-{name.ToLowerInvariant().Replace(' ', '-')}-{n:00}")) yield return i; }
             }
-            if (again.Count == 0) Check($"{name}: all of them are home", Out().Length == 0, $"{Out().Length} still out after {_c.Clock - called:0} s: {string.Join("; ", View.Fighters.Where(f => f.Side == View.Side && f.Motion != null).Select(f => $"{f.Class.Name} {f.Id} {f.State}, told {f.Order?.Kind}, {Km(f.Motion.Value, View.Ship(big)?.Motion ?? default):0.0} km"))}"); if (again.Count == 0) Check($"{name}: none flies through the engine flames", burnt.Count == 0, $"{burnt.Count} pictures: {string.Join("; ", burnt.Take(4))}"); GD.Print($"{name}: {flew.Length} squadrons home in {_c.Clock - called:0.0} s, from {string.Join(", ", sides)} degrees off the enemy");
+            if (again.Count == 0 && View.Result == null) Check($"{name}: all of them are home", Out().Length == 0, $"{Out().Length} still out after {_c.Clock - called:0} s: {string.Join("; ", View.Fighters.Where(f => f.Side == View.Side && f.Motion != null).Select(f => $"{f.Class.Name} {f.Id} {f.State}, told {f.Order?.Kind}, {Km(f.Motion.Value, View.Ship(big)?.Motion ?? default):0.0} km"))}"); if (again.Count == 0) Check($"{name}: none flies through the engine flames", burnt.Count == 0, $"{burnt.Count} pictures: {string.Join("; ", burnt.Take(4))}"); GD.Print($"{name}: {flew.Length} squadrons home in {_c.Clock - called:0.0} s, from {string.Join(", ", sides)} degrees off the enemy");
             }
             eye.Told(name, Check);
         }
