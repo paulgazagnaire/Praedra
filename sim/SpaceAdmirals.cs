@@ -29,6 +29,7 @@ internal static partial class SpaceCmd
         if (who.StartsWith("guards+", StringComparison.Ordinal)) return new Guards(side, Lead(who[7..], side, seed, data)!);
         if (who.StartsWith("round+", StringComparison.Ordinal)) return new Rounds(side, Lead(who[6..], side, seed, data)!);
         if (who.StartsWith("keep+", StringComparison.Ordinal)) return new Keeps(side, Lead(who[5..], side, seed, data)!);
+        if (who.StartsWith("hold+", StringComparison.Ordinal)) return new Keeps(side, Lead(who[5..], side, seed, data)!, field: true);
         if (who.StartsWith("focus+", StringComparison.Ordinal)) return new Focused(side, Lead(who[6..], side, seed, data)!, small: false);
         if (who.StartsWith("small+", StringComparison.Ordinal)) return new Focused(side, Lead(who[6..], side, seed, data)!, small: true);
         if (who.StartsWith("off+", StringComparison.Ordinal)) return new Mannered(side, Lead(who[4..], side, seed, data)!, AttackManner.KeepAway);
@@ -49,6 +50,7 @@ internal static partial class SpaceCmd
             "tapaway" => new OnceHead(side, AttackManner.KeepAway),
             "tapbig" => new OnceHead(side, AttackManner.Close, big: true),
             "taptwice" => new OnceHead(side, AttackManner.Close, big: true, meanwhile: new OnceHead(side, AttackManner.Close)),
+            "mark" => new MarkHead(side),
             "flee" => new FleeHead(side),
             _ when head.StartsWith("click", StringComparison.Ordinal) => new ClickHead(side, head[5..]),
             _ => throw new ArgumentException($"Unknown leader '{who}'."),
@@ -404,16 +406,16 @@ internal static partial class SpaceCmd
     }
 
     /// <summary>
-    /// Leads as the other one does, but his small ships with CIWS never leave his biggest ship: they escort it to the end, one on each side. rule: m7-space-battle §14.19 (order 201), §9
+    /// Leads as the other one does, but his small ships with CIWS never leave his biggest ship: they escort it to the end, one on each side. Or, with <c>hold+</c>, the ship whose field keeps the others here. rule: m7-space-battle §14.19 (order 201), §9
     /// </summary>
-    private sealed class Keeps(int side, ISpaceCommander then) : ISpaceCommander
+    private sealed class Keeps(int side, ISpaceCommander then, bool field = false) : ISpaceCommander
     {
         public IReadOnlyList<SpaceOrder> Think(SpaceView v)
         {
             var orders = then.Think(v);
             if (v.Helpless == side || v.Tick > 0 && v.Tick % 10 != 0) return orders;
             var own = v.Ships.Where(s => s.Side == side).OrderBy(s => s.Id).ToList();
-            if (own.Where(s => !s.Class.Small).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault() is not { } ward) return orders;
+            if (own.Where(s => !s.Class.Small).OrderByDescending(s => field && s.Class.HasField).ThenByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault() is not { } ward) return orders;
             var guards = own.Where(s => s.Class.Small && s.Class.CiwsReachMm > 0 && s.Order?.Kind != SpaceOrderKind.Retreat).ToList();
             var mine = new List<SpaceOrder>();
             for (int i = 0; i < guards.Count; i++)
@@ -481,6 +483,24 @@ internal static partial class SpaceCmd
                 return SpaceBattle.AttackTogether(v, own.Select(s => s.Id), At(first.Id, first.Motion).Target, _ => how);
             }
             return v.Ships.Where(s => s.Side == side).Select(s => At(s.Id, s.Motion)).Concat(v.Fighters.Where(f => f.Side == side).Select(f => At(f.Id, f.Motion ?? v.Ship(f.Carrier)?.Motion ?? default))).ToList();
+        }
+    }
+
+    /// <summary>
+    /// He clicks once at whoever comes first, and from then on, once a second, everybody at the enemy with the mark ("hurts us most") whenever the mark has moved. He follows it and thinks about nothing else; the squadrons are left alone,
+    /// as one click leaves them in the game. rule: m7-space-battle §17.7, §31.8
+    /// </summary>
+    private sealed class MarkHead(int side) : ISpaceCommander
+    {
+        private readonly OnceHead _first = new(side, AttackManner.Close);
+        private int _at = -1;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            if (v.Helpless == side || v.Worst < 0 && _at < 0) return _first.Think(v);
+            if (v.Tick % 10 != 0 || v.Worst < 0 || v.Worst == _at) return [];
+            _at = v.Worst;
+            return SpaceBattle.AttackTogether(v, v.Ships.Where(s => s.Side == side && s.Order?.Kind != SpaceOrderKind.Retreat).Select(s => s.Id), _at, _ => AttackManner.Close);
         }
     }
 

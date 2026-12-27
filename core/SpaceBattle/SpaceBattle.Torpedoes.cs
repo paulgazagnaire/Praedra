@@ -1,6 +1,6 @@
 namespace Praedra.Core.SpaceBattle;
 
-/// <summary>This part: CIWS shoots at torpedoes on their way, before anything else. A ship without CIWS lives by whom it has beside it. rule: m7-space-battle §14.19</summary>
+/// <summary>This part: the CIWS of an escort shoots at torpedoes that fly at the ship it escorts, before anything else. A ship without CIWS lives by whom was told to stay beside it. rule: m7-space-battle §14.19</summary>
 public sealed partial class SpaceBattle
 {
     /// <summary>A pair of torpedoes in the air, and where it is in this tick.</summary>
@@ -35,7 +35,7 @@ public sealed partial class SpaceBattle
         int any = -1;
         foreach (var pair in _coming[s.Side])
         {
-            if (Data.Params.CiwsAtTorpedoGuards && pair.Of.Target != s.Id && !(s.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == pair.Of.Target)) continue; // only who was told to guard that ship. rule: m7-space-battle §14.19 (7)
+            if (pair.Of.Target != s.Id && !(s.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == pair.Of.Target)) continue; // only whoever was told to escort that ship. rule: m7-space-battle §14.19 (1)
             int number = _units.Length + pair.Of.N;
             bool taken = Array.Exists(s.Guns, g => g.Booked.Exists(q => q.Target == number));
             if (taken && any >= 0 || !Reaches(s, b, mount, pair)) continue;
