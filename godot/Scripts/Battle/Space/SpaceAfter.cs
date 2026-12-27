@@ -71,7 +71,7 @@ public sealed partial class SpaceAfter : Control
         p.Words(mid, y, Title, Ink, 32, middle: true); p.Words(mid, y + 40, Why, Lesson ? Look.Muted : Look.Text, middle: true); if (More != "") p.Words(mid, y + 60, More, Lesson ? Look.Text : Look.Muted, middle: true);
         // the ship that decided it, first and larger; then both fleets, the enemy above and the player below, as on the page before the battle
         int most = Math.Max(3, Account.Ships.GroupBy(d => d.Side).Max(g => g.Count())); bool told = Account.Best != null; float who = Victor == null ? 0 : Winning, slot = Math.Min(Slot, (size.X - 80 - who - (told ? Deciding + 40 : 0) - 110) / most), wide = who + (told ? Deciding + 40 : 0) + 110 + slot * most, x = MathF.Round(mid - wide / 2); if (Victor is var (name, line)) { Winner(p, x, y + 96, name, line); x += who; } if (told) { Decider(p, x, y + 96); x += Deciding; p.Fill(x, y + 100, 1, 150, Line1); x += 40; }
-        Row(p, 1 - Side, x, y + 92, slot); Row(p, Side, x, y + 172, slot);
+        NamesDrawn.Clear(); Row(p, 1 - Side, x, y + 92, slot * most); Row(p, Side, x, y + 172, slot * most);
         // what to do now
         float at = 0, all = _keys.Sum(k => WideOf(k)) + 12 * (_keys.Count - 1), left = MathF.Round(mid - all / 2), top = size.Y - 24 - Key; p.Words(mid, top - (Foretells || Follow != "" ? 48 : 28), Runs != "" ? Runs : Stays, Runs != "" && Urges ? Amber : Bright, middle: true); if (Follow != "") p.Words(mid, top - 28, Follow, Bright, middle: true);
         foreach (var k in _keys) { Button(p, k, new Rect2(left + at, top, WideOf(k), Key)); if (k.Name == "keep" && KeptAs != "") p.Words(Math.Max(left + at + WideOf(k) / 2, 0), top + Key + 2, KeptAs, Look.Muted, middle: true); at += WideOf(k) + 12; }
@@ -99,14 +99,16 @@ public sealed partial class SpaceAfter : Control
         string line = ""; foreach (string word in (Sides.Item1 == "You" ? Account.Line : Account.Line.Replace("your ", "their ")) /* nobody's battle has no "your" */ .Split(' ')) { string more = line == "" ? char.ToUpperInvariant(word[0]) + word[1..] : line + " " + word; if (line != "" && SpacePane.Wide(more) > Deciding - 10) { p.Words(x, under, line, Look.Text); under += 20; line = word; } else line = more; } p.Words(x, under, line, Look.Text);
     }
 
-    /// <summary>One side in a row: who is there with a bar of what is left of it, dim when it is destroyed, with an arrow when it got away.</summary>
-    void Row(SpacePane p, int side, float x, float y, float slot)
+    /// <summary>Where the names in the two rows stand: a check looks whether one runs into another.</summary>
+    public readonly List<Rect2> NamesDrawn = [];
+    /// <summary>One side in a row: who is there with a bar of what is left of it, dim when it is destroyed, with an arrow when it got away. Each side has the whole width for its own ships: with eight of his against fourteen of theirs "Decree" and "Injunction" stood in one another. A name that would still touch the one before it stands a little lower.</summary>
+    void Row(SpacePane p, int side, float x, float y, float room)
     {
-        bool own = side == Side; var ink = own ? Ui.You : Ui.Enemy; var all = Account.Ships.Select((d, i) => (d, i)).Where(q => q.d.Side == side).ToArray(); p.Words(x, y + 6, own ? Sides.Own : Sides.Other, ink); int lost = all.Count(q => q.d.Gone); p.Words(x, y + 26, lost == 0 ? "none lost" : $"{lost} of {all.Length} lost", Look.Muted); x += 110;
+        bool own = side == Side; var ink = own ? Ui.You : Ui.Enemy; var all = Account.Ships.Select((d, i) => (d, i)).Where(q => q.d.Side == side).ToArray(); p.Words(x, y + 6, own ? Sides.Own : Sides.Other, ink); int lost = all.Count(q => q.d.Gone); p.Words(x, y + 26, lost == 0 ? "none lost" : $"{lost} of {all.Length} lost", Look.Muted); x += 110; float slot = Math.Min(Slot, room / Math.Max(1, all.Length)), end = float.MinValue;
         foreach (var (d, i) in all)
         {
             bool over = _over == "ship" && _overOf == i; var of = SpaceIcons.Class(d.Class, own ? "you" : "enemy"); float mid = x + slot / 2, dark = d.Gone ? 0.26f : d.Away || d.Stayed ? 0.7f : 1; int w = of.GetWidth() * 2, h = of.GetHeight() * 2; p.Picture(mid - w / 2f, y + 16 - h / 2f, of, 2, dark, !own); if (d.Away) Arrow(p, mid + 30, y - 2, own ? Look.Text : Escapes(d) ? Lost : Amber);
-            if (!d.Gone) p.Bar(mid - 32, y + 38, 64, 4, d.Hull, d.Hull < 0.35f ? new Color("e98181") : ink); else p.Fill(mid - 32, y + 39, 64, 1, Look.Line); string name = d.Class; p.Words(mid, y + 44, name, over ? Bright : d.Gone ? Look.Dim : Look.Text, middle: true); p.Spots.Add(new(new Rect2(x, y - 6, slot, 72), "ship", i)); x += slot;
+            float bar = Math.Min(64, MathF.Floor(slot / 2 - 7) * 2) /* fourteen ships in a row: their bars ran into one line (What the Hand Left, the Computer admiral lead's critic) */; if (!d.Gone) p.Bar(mid - bar / 2, y + 38, bar, 4, d.Hull, d.Hull < 0.35f ? new Color("e98181") : ink); else p.Fill(mid - bar / 2, y + 39, bar, 1, Look.Line); string name = d.Class; float half = SpacePane.Wide(name) / 2; bool low = mid - half < end + 4; if (!low) end = mid + half; NamesDrawn.Add(new(mid - half, y + (low ? 57 : 44), half * 2, 13)); p.Words(mid, y + (low ? 57 : 44), name, over ? Bright : d.Gone ? Look.Dim : Look.Text, middle: true); p.Spots.Add(new(new Rect2(x, y - 6, slot, 72), "ship", i)); x += slot;
         }
     }
     /// <summary>It got away, and going after it would not change that.</summary>

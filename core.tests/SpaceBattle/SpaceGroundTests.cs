@@ -97,6 +97,21 @@ public class SpaceGroundTests
         Assert.False(Shallows.For(Collective, Hand, -1, Real).IsWide);
     }
 
+    // m7-space-battle T207: a row `wideside` puts a start elsewhere with an Edict, and only then, turned halfway round and mirrored too: between the blocks of The Ice Ring an Edict finds no way out
+    [Fact]
+    public void AStartOfItsOwnInTheWideField()
+    {
+        static string File(string more) => System.IO.File.ReadAllText(Path.Combine(Design, SpaceGround.Folder, "shallows.csv")).TrimEnd() + "\n" + more;
+        var g = SpaceGround.Load(CsvTable.Parse(File("shallows,wideside,1,,400,9000,,,test\n"), "test"), "shallows");
+        Assert.Equal(Shallows.Sides.Select(s => (s.X, s.Y)), g.Sides.Select(s => (s.X, s.Y)));
+        Assert.Equal((Shallows.Wide.Sides[0], new SideStart(400 * M, 9_000 * M, Shallows.Sides[1].Heading)), (g.Wide.Sides[0], g.Wide.Sides[1]));
+        Assert.Equal((400 * M, -9_000 * M), g.Turned(180, true).Wide.Sides[0] is var s ? (s.X, s.Y) : default);
+        Assert.Equal((0L, 9_000 * M), g.Turned(90, false).Wide.Sides[1] is var q ? (q.X, q.Y) : default);
+        foreach (string wrong in new[] { "shallows,wideside,2,,0,9000,,,test\n", "shallows,wideside,1,,0,11000,,,test\n", "shallows,wideside,1,,0,9000,,,test\nshallows,wideside,1,,0,9000,,,test\n" })
+            Assert.Throws<DataLoadException>(() => SpaceGround.Load(CsvTable.Parse(File(wrong), "test"), "shallows"));
+        Assert.InRange(SpaceGround.Load(Design, "icering").Wide.Sides is var w ? SpaceMath.Length(w[0].X - w[1].X, w[0].Y - w[1].Y) / M : 0, 16_000, 19_000);
+    }
+
     // m7-space-battle T207: sent at a place in the far half it takes the street, not the way round the field: after 155 s it was 10 km away and more, now less than 8
     [Fact]
     public void AnEdictTakesTheStreetOfTheShallows()

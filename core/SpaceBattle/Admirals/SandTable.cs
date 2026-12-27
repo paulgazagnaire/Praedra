@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 
 namespace Praedra.Core.SpaceBattle;
 
@@ -101,9 +102,10 @@ internal sealed partial class SandTable
             CiwsReach = c.Batteries.Where(b => b.Gun == GunKind.Ciws).Select(b => b.ReachMm / 100).DefaultIfEmpty(0).Max(),
         }).ToArray();
         int n = _kinds.Length;
-        _fire = new int[n * 4 * n * 2 * Bands];
-        if (_real) { _heavy = new int[_fire.Length]; _pulse = new int[_fire.Length]; }
-        for (int a = 0; a < n; a++) for (int arc = 0; arc < 4; arc++) for (int t = 0; t < n; t++) for (int up = 0; up < 2; up++) for (int d = 0; d < Bands; d++)
+        Widen(ref _fire, n);
+        if (_real) { Widen(ref _heavy, n); Widen(ref _pulse, n); }
+        // only the pairs that this class is one of: the others stand there already
+        for (int a = 0; a < n; a++) for (int arc = 0; arc < 4; arc++) for (int t = a < n - 1 ? n - 1 : 0; t < n; t++) for (int up = 0; up < 2; up++) for (int d = 0; d < Bands; d++)
         {
             int at = At(a, arc, t, up, d); long reach = (d * 2L + 1) * BandDm * 50;
             var by = new Fighting(_kinds[a].Class, _kinds[a].Hull, 0, 0); var target = new Fighting(_kinds[t].Class, _kinds[t].Hull, up == 1 ? _kinds[t].Shield : 0, 0);
@@ -119,15 +121,35 @@ internal sealed partial class SandTable
         return n - 1;
     }
 
+    /// <summary>Room for one more class in a table that is laid out as <see cref="At"/> says; what is known stays.</summary>
+    private static void Widen(ref int[] table, int n)
+    {
+        var old = table; int had = (n - 1) * 2 * Bands, has = n * 2 * Bands; table = new int[n * 4 * has];
+        for (int row = 0; row < (n - 1) * 4; row++) Array.Copy(old, row * had, table, row * has, had);
+    }
+
     private void AddOdds(SpaceClass c)
     {
-        int at = _heavyOdds.Length;
-        Array.Resize(ref _heavyOdds, at + Bands * Flanks * Crossings); Array.Resize(ref _pulseOdds, _heavyOdds.Length);
+        var p = _data.Params; var odds = Known.GetOrCreateValue(p).GetValue(c, c => OddsOf(p, c));
+        _heavyOdds = [.. _heavyOdds, .. odds.Heavy]; _pulseOdds = [.. _pulseOdds, .. odds.Pulse];
+    }
+
+    /// <summary>
+    /// The odds at a class are the same in every play under the same rules, and working them out took longer than the play: each is worked out once. Asked by reference, never gone through in a row: other rules or another
+    /// class have their own.
+    /// </summary>
+    private static readonly ConditionalWeakTable<SpaceParams, ConditionalWeakTable<SpaceClass, Odds>> Known = new();
+    private sealed record Odds(short[] Heavy, short[] Pulse);
+
+    private static Odds OddsOf(SpaceParams p, SpaceClass c)
+    {
+        short[] heavy = new short[Bands * Flanks * Crossings], pulse = new short[heavy.Length]; int at = 0;
         for (int d = 0; d < Bands; d++) for (int f = 0; f < Flanks; f++) for (int x = 0; x < Crossings; x++, at++)
         {
             var line = new ShotLine((d * 2L + 1) * BandDm * 50, (int)(FlankOff[f] * (long)SpaceMath.Degree / 1000), x * CrossingDm * 100L);
-            _heavyOdds[at] = (short)ShellOdds.Milli(_data.Params, GunKind.Heavy, c, line); _pulseOdds[at] = (short)ShellOdds.Milli(_data.Params, GunKind.Pulse, c, line);
+            heavy[at] = (short)ShellOdds.Milli(p, GunKind.Heavy, c, line); pulse[at] = (short)ShellOdds.Milli(p, GunKind.Pulse, c, line);
         }
+        return new(heavy, pulse);
     }
 
     /// <summary>Damage a second at a target that shows so much of its flank (quarters of the sine) and crosses the line in so many steps of speed. rule: m7-space-battle §12.16</summary>

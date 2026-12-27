@@ -92,7 +92,7 @@ public partial class SpaceFilm
             {
                 bool sees = View.Ship(f) != null; if (!sees) { if (here.Remove(f)) gone[f] = now; if (dueShip == f) { dueShip = -1; due = float.MaxValue; } continue; } if (!here.Add(f)) continue; if (!gone.TryGetValue(f, out float since) || now - since < 20.3f) continue;
                 backs++; yield return 0; yield return 0; string name = _c.Log.Ships[f].Class; if (View.Ship(f) == null) continue; float near = Mine().Min(i => Math.Max(0, _c.Scene.Ships[i].Flight.Place(_c.Clock).DistanceTo(_c.Scene.Ships[f].Flight.Place(_c.Clock)) - (_c.Log.Ships[i].Length + _c.Log.Ships[f].Length) / 4)); Check("a line says where it is again", _c.News.Any(n => n.StartsWith($"The {name} again, ") && n.Contains(" off your ")), $"seed {seed}, {now:0} s, {near:0} m: {string.Join(" / ", _c.News)}");
-                if (near < 7800 && now - stop >= 60 && dueShip < 0) (dueShip, due, who) = (f, now + 1.5f, name);
+                bool goes = View.Ship(f).Leaving; if (goes) GD.Print($"     seed {seed}, {now:0} s: the {name} is back on its way out: no stop is due (#1088)"); if (near < 7800 && now - stop >= 60 && dueShip < 0 && !goes) (dueShip, due, who) = (f, now + 1.5f, name);
             }
             if (now > due) { Check("the battle stops for it", false, $"seed {seed}: the {who}, {now:0} s, last stop {stop:0} s"); dueShip = -1; due = float.MaxValue; }
         }
