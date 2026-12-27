@@ -21,10 +21,11 @@ public sealed class Charter : SpaceMap
 
     // kilometres in the shader, metres here
     const float Radius = 140000, High = 60000, Reach = 130; static readonly Vector3 World = new Vector3(0.13f, -1, -0.045f).Normalized() * (Radius + High); static readonly Vector2 Heart = new(-17, -34);
-    ImageTexture _world, _frost;
+    const float Dust = 1; // how thick the dust lies over it
+    ImageTexture _world, _frost; ImageTexture[] _sheets;
     public override void Sky(SpaceSky sky)
     {
-        var (far, seen) = SpaceSky.Plain(new Vector3(0.010f, 0.014f, 0.022f), new Vector3(0.017f, 0.014f, 0.011f), 41); sky.Far = d => { var (light, dark, _) = Galaxy(d); return far(d) * (1 - dark) + light; }; sky.StarsSeen = d => { var (_, dark, body) = Galaxy(d); return (0.13f * seen(d) + 0.87f * body) * (1 - 0.95f * dark); }; sky.Stars = new StarsLook { Band = 0 }; _world ??= CharterCity.World(2048, Reach, Heart); _frost ??= CharterCity.Frost(1024);
+        var (far, seen) = SpaceSky.Plain(new Vector3(0.010f, 0.014f, 0.022f), new Vector3(0.017f, 0.014f, 0.011f), 41); sky.Far = d => { var (light, dark, _) = Galaxy(d); return far(d) * (1 - dark) + light; }; sky.StarsSeen = d => { var (_, dark, body) = Galaxy(d); return (0.13f * seen(d) + 0.87f * body) * (1 - 0.95f * dark); }; sky.Stars = new StarsLook { Band = 0 }; _world ??= CharterCity.World(2048, Reach, Heart); _frost ??= CharterCity.Frost(1024); var from = SpaceWorld.Way(Sun.From, 0); _sheets ??= [.. Enumerable.Range(0, 3).Select(i => CharterDust.Sheet(i, 1024, new Vector2(from.X, from.Z)))];
     }
 
     static readonly Vector3 Pole = new Vector3(-0.06f, 1, 0.09f).Normalized(), Bulge = new Vector3(-0.42f, -0.66f, -0.62f).Normalized(); // the way round which the galaxy lies, and the way to its middle: from the player's side to the upper left, over the edge of the world
@@ -45,7 +46,7 @@ public sealed class Charter : SpaceMap
     }
     static readonly Vector3 Cold = Ink.Of("#7f9ad6"), Warm = Ink.Of("#f3dbc0"), Rose = Ink.Of("#e3c3c6");
 
-    static readonly BuiltLook Steel = new() { Mix = 0.9f, RustB = new(0.12f, 0.085f, 0.055f), Dust = new(0.30f, 0.28f, 0.24f), Dusty = 0.12f, Fill = 0.12f, Sun = 5.0f }; static readonly Func<ShaderMaterial> Skin = Steel.Material;
+    static readonly BuiltLook Steel = new() { Mix = 0.9f, RustB = new(0.12f, 0.085f, 0.055f), Dust = new(0.30f, 0.28f, 0.24f), Dusty = 0.12f, Fill = 0.12f, Sun = 5.0f }; static readonly Func<ShaderMaterial> Skin = Steel.Material, Books = (Steel with { Rests = 0.2f }).Material; // the shelves must not outshine the ships in front of the gate while the clock stands
     static readonly Lazy<SpaceForm[]> Shapes = new(() => SpaceBuilt.Forms(() => SpaceBuilt.Form(3, k => CharterParts.Tabularium(k)), () => SpaceBuilt.Form(5, k => CharterParts.Station(k, 1)), () => SpaceBuilt.Form(8, CharterParts.Platform), () => SpaceBuilt.Form(11, CharterParts.RingPiece), () => SpaceBuilt.Form(12, CharterParts.RingPiece), () => SpaceBuilt.Form(13, CharterParts.RingPiece), () => SpaceBuilt.Form(21, CharterParts.Mast), () => SpaceBuilt.Form(31, k => CharterParts.Freighter(k, 1)), () => SpaceBuilt.Form(32, k => CharterParts.Freighter(k, 2)), () => SpaceBuilt.Form(41, CharterParts.RingHead), () => SpaceBuilt.Form(51, CharterParts.Dock), () => SpaceBuilt.Form(52, CharterParts.GunYard)));
 
     // The ground. South, in the defender's part: the moon with its forts, open to the north. West: the four stations, two and two, a street between them 2.2 km wide. The middle is empty. East: the other moons, small rocks with the
@@ -59,11 +60,19 @@ public sealed class Charter : SpaceMap
     ];
     static readonly BodyLook Grey = new() { Dark = new(0.040f, 0.041f, 0.045f), Pale = new(0.165f, 0.160f, 0.150f), Dust = new(0.14f, 0.135f, 0.125f), Dusty = 0.30f, Edge = 1.0f, Bump = 1.1f };
     static readonly BodyLook Lamplit = Grey with { Ember = (new Vector3(0, 0.02f, -0.2f), new Vector3(0, 0.02f, 0.45f), new Vector3(9f, 6.6f, 3.6f), 0.34f) }; // the light of the hall on its walls
-    static readonly Lazy<Dictionary<int, SpaceForm>> Stones = new(() => new() { [1] = SpaceForms.Rock(61, 80, new(1.12f, 0.74f, 0.96f), carve: CharterParts.DockCut), [2] = SpaceForms.Rock(23, 80, new(0.98f, 0.62f, 1.10f), carve: CharterParts.GunCut), [95] = SpaceForms.Rock(95, 56), [183] = SpaceForms.Rock(183, 36), [52] = SpaceForms.Rock(52, 36) });
-    SpaceBody[] _solid; public override IEnumerable<SpaceBody> Bodies() => _solid ??= [.. Built(), .. Beacons.Select(b => new SpaceBody(Stones.Value[b.Seed], BodyStuff.Stone, new Vector3(b.East, b.Lift, -b.North), b.Size, b.Turn) { Stretch = b.Long, Kind = b.Kind, Look = b.Seed == 1 ? Lamplit : Grey })];
+    static readonly BodyLook Quarried = Grey with { Ember = CharterParts.QuarryLight, Tile = 330, Bump = 1.7f, Dusty = 0.12f };
+    static SpaceForm Broken(bool upper) => SpaceForms.Rock(7, 30, new(1.05f, 0.92f, 1), carve: (q, d) => CharterParts.MoonCut(q, d, upper), seen: CharterParts.MoonSeen);
+    static readonly Lazy<Dictionary<int, SpaceForm>> Stones = new(() => new() { [1] = SpaceForms.Rock(61, 80, new(1.12f, 0.74f, 0.96f), carve: CharterParts.DockCut), [2] = SpaceForms.Rock(23, 80, new(0.98f, 0.62f, 1.10f), carve: CharterParts.GunCut), [95] = SpaceForms.Rock(95, 56), [183] = SpaceForms.Rock(183, 36), [52] = SpaceForms.Rock(52, 36), [7] = Broken(false), [9] = Broken(true), [8] = SpaceForms.Rock(8, 15) });
+    SpaceBody[] _solid; public override IEnumerable<SpaceBody> Bodies() => _solid ??= [.. Built(), .. Beacons.Select(b => new SpaceBody(Stones.Value[b.Seed], BodyStuff.Stone, new Vector3(b.East, b.Lift, -b.North), b.Size, b.Turn) { Stretch = b.Long, Kind = b.Kind, Look = b.Seed == 1 ? Lamplit : Grey }), .. Remains()];
+    /// <summary>What is left of the first moon round the library. None of it cuts the height of the ships (CharterParts.MoonCut), so it is no stone of the rules; it stands last, or every number after it would shift.</summary>
+    static IEnumerable<SpaceBody> Remains()
+    {
+        SpaceBody Stone(int seed, Vector3 off, float size, Vector3 turn, BodyLook look) => new(Stones.Value[seed], BodyStuff.Stone, new Vector3(Moon.X, 0, -Moon.Y) + off, size, turn) { Kind = "large", Look = look, InWide = new Vector3(Moon.X * WidePlaces, 0, -Moon.Y * WidePlaces) + off * WideSizes };
+        foreach (int half in new[] { 7, 9 }) yield return Stone(half, CharterParts.Leans * CharterParts.MoonAt, CharterParts.MoonSize, CharterParts.Leans.GetEuler(EulerOrder.Xyz), Quarried); yield return Stone(8, new(-1256, -350, 336), 165, new(0.35f, 0.6f, -0.25f), Grey);
+    }
     static IEnumerable<SpaceBody> Built()
     {
-        var f = Shapes.Value; yield return SpaceBuilt.Body(f[0], Skin, Moon.X, Moon.Y, 0, 0, 0, -13, false, "large"); foreach (var (e, n, t) in Lifts) yield return SpaceBuilt.Body(f[1], Skin, e, n, t, 0, 0, 0, false, "large");
+        var f = Shapes.Value; yield return SpaceBuilt.Body(f[0], Books, Moon.X, Moon.Y, 0, 0, 0, CharterParts.Lean, false, "large"); foreach (var (e, n, t) in Lifts) yield return SpaceBuilt.Body(f[1], Skin, e, n, t, 0, 0, 0, false, "large");
         foreach (var (w, far) in Guards) { float a = Mathf.DegToRad(w); yield return SpaceBuilt.Body(f[2], Skin, Moon.X + far * MathF.Sin(a), Moon.Y + far * MathF.Cos(a), w, 0, 0, 0, false, "medium"); }
     }
 
@@ -79,8 +88,12 @@ public sealed class Charter : SpaceMap
         void Row(SpaceForm form, Transform3D[] at) { var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = form.Mesh, InstanceCount = at.Length }; for (int q = 0; q < at.Length; q++) mm.SetInstanceTransform(q, at[q]); Far(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = Hull("Maps/charter_hull", -83) }); }
         // houses and docks where it is near enough to see them, all along it the heads of the lifts that hold it
         const float Piece = 1640 * RingThin / RingHigh, Head = 0.105f; for (int w = 0; w < 3; w++) Row(Shapes.Value[3 + w], [.. Enumerable.Range(-24, 48).Where(q => (q + 24) % 3 == w).Select(q => OnRing((q + 0.5f) * Piece, RingThin, seen.Sky))]); var heads = Enumerable.Range(-12, 25).Select(q => OnRing(q * Head, RingThin, seen.Sky)).ToArray(); Row(Shapes.Value[9], heads);
-        var ropes = new List<ShaderMaterial>(); int i = 0; foreach (var (e, n, _) in Lifts) { var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/charter_cable"), RenderPriority = -80 }); m.Put("seed", 0.31f * i++); ropes.Add(m); var top = new Vector3(e * P, -700, -n * P); Far(new MeshInstance3D { Mesh = Cable(top, world + (top - world).Normalized() * Radius), MaterialOverride = m }); }
+        var ropes = new List<ShaderMaterial>(); int i = 0; foreach (var (e, n, _) in Lifts) { var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/charter_cable"), RenderPriority = -77 }); m.Put("seed", 0.31f * i++); m.Put("lost", 15000f); ropes.Add(m); var top = new Vector3(e * P, -700, -n * P); Far(new MeshInstance3D { Mesh = Cable(top, world + (top - world).Normalized() * Radius), MaterialOverride = m }); }
         foreach (var h in heads) { var m = Hull("Maps/charter_cable", -85); m.Put("seed", 0.31f * i++); m.Put("hidden", 1f); ropes.Add(m); Far(new MeshInstance3D { Mesh = Cable(h.Origin, world + (h.Origin - world).Normalized() * Radius), MaterialOverride = m }); }
+        // dust between the ships and all that: the two lowest layers are painted over the city itself, the other three lie over city and ring
+        var dust = Hull("Maps/charter_dust", -79); dust.Put("grain", SpaceLook.Noise); dust.Put("ring_high", RingHigh / 1000); dust.Put("ring_axis", hoop.Across); dust.Put("much", Dust); city.Put("much", Dust); for (int k = 0; k < 3; k++) foreach (var m in new[] { dust, city }) m.Put(k == 0 ? "sheet_a" : k == 1 ? "sheet_b" : "sheet_c", _sheets[k]); foreach (string k in new[] { "pole", "map_x", "map_y" }) dust.Put(k, city.GetShaderParameter(k).AsVector3()); Far(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = dust });
+        // and grains one flies past, over the ships, under them and far below: gold and sand
+        SpaceBuilt.Motes(root, seen, 900, 9, new Vector3(0.52f, 0.41f, 0.23f), new Vector3(9, 2, -3), (-450, 380), (2.2f, 8)); SpaceBuilt.Motes(root, seen, 700, 10, new Vector3(0.36f, 0.27f, 0.16f), new Vector3(14, 2, -5), (-3600, -700), (4, 16));
         // the masts on the beacon rocks, the dock in one of them, the guns on another
         float S = seen.Wide ? WideSizes : 1; var skin = seen.Dress(Steel.Material()); MeshInstance3D Add(SpaceForm form, Transform3D at, bool shadow) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = skin, CastShadow = shadow ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off }; root.AddChild(n); SpaceGlow.Lamps(n, seen, SpaceGlow.In(form), 1.5f); return n; }
 foreach (var b in Solid().Where(b => b.Stuff == BodyStuff.Stone && b.Kind == "medium"))

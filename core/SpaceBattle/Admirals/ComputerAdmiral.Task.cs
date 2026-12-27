@@ -85,6 +85,7 @@ public sealed partial class ComputerAdmiral
     private void Hunt()
     {
         _hunters.Clear();
+        if (Beginner) return; // each of them takes whoever is nearest. rule: m7-space-battle §30.12
         if (Cause is not { Kind: not SpaceTaskKind.Hold } task || Guards(task) && _p.View.Trapped == null || !InTouch()) return;
         var prey = _p.Foes.Where(f => Decides(task, f)).ToList();
         if (prey.Count == 0 && _stage != Stage.Fight) return; // on the way in they are the eyes of the others
