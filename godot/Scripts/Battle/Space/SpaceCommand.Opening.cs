@@ -47,12 +47,15 @@ public partial class SpaceCommand
         var way = Mid(false) - Mid(true); return way with { Y = 0 } == Vector3.Zero ? Faces : Mathf.RadToDeg(MathF.Atan2(-way.X, -way.Z));
     }
 
+    const float Outlined = 0.6f; // the share of its ring that the hull alone takes
     /// <summary>The nearest picture, from ten kilometres on, that holds the player's ships and every place where an enemy came out of the Deep, free of everything that is written; the whole field at most.</summary>
     (Vector3 Look, float Across) Opened()
     {
-        var all = Own().Select(s => (_s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, _s.Ships[s.Id].Long * RingWide)).Concat(_comes.Select(m => (Place(m.Motion) with { Y = 0 }, m.Class.LengthMm / 1000f * RingWide)))
-            .Concat(_view.Ships.Where(s => s.Side != Side).Select(s => (_s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, _s.Ships[s.Id].Long * RingWide))).ToArray(); // in a chase they are in sight from the start
-        return Frame(all, (_eye.Whole.Look.Lerp(all[0].Item1, 0.5f), SpaceEye.Fighting), _eye.Whole.Across, Places(true).ToArray()) ?? _eye.Whole;
+        var own = Own().Select(s => (At: _s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, Reach: _s.Ships[s.Id].Long * RingWide)).ToArray(); var theirs = _comes.Select(m => (At: Place(m.Motion) with { Y = 0 }, Reach: m.Class.LengthMm / 1000f * RingWide))
+            .Concat(_view.Ships.Where(s => s.Side != Side).Select(s => (At: _s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, Reach: _s.Ships[s.Id].Long * RingWide))).ToArray(); // in a chase they are in sight from the start
+        var from = (_eye.Whole.Look.Lerp(own[0].At, 0.5f), SpaceEye.Fighting); var blocks = Places(true).ToArray(); (Vector3 Look, float Across)? Holds1(float theirs1, float enough) => Frame([.. own, .. theirs.Select(t => (t.At, t.Reach * theirs1))], from, _eye.Whole.Across, blocks, enough);
+        // the outline of an enemy who has come out of the Deep needs no room for a ring: before a ship of the player's stands ten pixels from the buttons, in their shade, the outlines move together (Burn the Books: his Tender; The Convoy: the names of the two Bonds)
+        return Holds1(1, LeastRoom) ?? Holds1(Outlined, LeastRoom) ?? Holds1(Outlined, 20) ?? Holds1(1, 10) ?? _eye.Whole;
     }
 
     /// <summary>In every picture until the camera has come to its last view.</summary>
