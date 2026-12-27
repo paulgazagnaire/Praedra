@@ -50,8 +50,10 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
     {
         var b = SpaceFights.Fight(SpaceFights.Harmless, 1, SpaceRuns.Open, SpaceFights.At("Mandate", 0, -6000, 0), SpaceFights.At("Decree II", 2500, -6000, 0),
             SpaceFights.At("Wasp", -1500, 0, 180), SpaceFights.At("Wasp", 0, 0, 180), SpaceFights.At("Wasp", 1500, 0, 180), SpaceFights.At("Rake", 0, 3000, 180));
-        var head = new ComputerAdmiral(0, grade, 1);
-        int targets = SpaceFights.Harmless.Admirals[(int)grade].Targets;
+        // Easy as it is with OneByOneS 0: since board order 177 a beginner commands it, who weighs nobody and takes the nearest (T656); whoever does weigh three only must still come to an end
+        var dials = SpaceFights.Harmless.Admirals[(int)grade] with { OneByOneS = 0 };
+        var head = new ComputerAdmiral(0, dials, 1);
+        int targets = dials.Targets;
         if (grade == AdmiralGrade.Easy) Assert.Equal(3, targets); // else this start does not test it
         var play = Task.Run(() =>
         {

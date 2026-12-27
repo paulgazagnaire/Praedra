@@ -2,7 +2,7 @@ key,easy,normal,hard,tag,source
 ThinkTicks,60,30,10,Admiral,"m7-space-battle §30.7 (75-computer-admiral A6: Easy thinks every 6 s)"
 AheadS,30,60,90,DEFAULT,"m7-space-battle §30.2 (30, 45, 60 and 90 measured on the table)"
 WorkPerTick,1000,1500,3000,DEFAULT,"m7-space-battle §30.2 (75-computer-admiral A7: under 1 ms a tick on average; counted, not timed)"
-Targets,1,6,8,DEFAULT,"m7-space-battle §30.4"
+Targets,3,6,8,DEFAULT,"m7-space-battle §30.4"
 Ways,0,4,8,DEFAULT,"m7-space-battle §30.4 (0 = it only attacks)"
 HandKeepTicks,150,100,50,DEFAULT,"m7-space-battle §30.6"
 CollectiveKeepTicks,150,100,50,DEFAULT,"m7-space-battle §30.6"

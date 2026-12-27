@@ -9,8 +9,6 @@ public sealed partial class ComputerAdmiral
     private readonly SortedDictionary<int, int> _turn = new(); // by ship: how many go before it
 
     private bool Beginner => _d.OneByOneS > 0;
-    private const int Hands = 99;
-    private const long SpreadMm = 0;
 
     /// <summary>It is not this ship's turn yet. Whoever has an enemy nearly in reach waits for nothing.</summary>
     private bool Later(ShipView s)
@@ -33,39 +31,18 @@ public sealed partial class ComputerAdmiral
             for (int i = 0; i < big.Count; i++) _turn[big[i].Id] = i;
             for (int i = 0; i < _p.Small.Count; i++) _turn[_p.Small[i].Id] = big.Count > 0 ? i % big.Count : i / 2; // without big ones they come in pairs
         }
-        var after = new SortedDictionary<int, int>(); // by enemy: how many are at it
-        foreach (var s in _p.Own) if (After(s) is { } f) after[f.Id] = after.GetValueOrDefault(f.Id) + 1;
-        long first = 0; int hands = Hands;
+        long first = 0;
         foreach (var s in _p.Own.OrderBy(s => _turn.GetValueOrDefault(s.Id)).ThenBy(s => s.Id))
         {
             if (Picture.Drifts(s) || s.Order?.Kind == SpaceOrderKind.Retreat) continue;
             first = Math.Max(first, Along(s));
-            if (Later(s) || After(s) != null) continue;
-            var at = _p.Seen.OrderBy(f => Picture.Far(s.Motion, f.M) + after.GetValueOrDefault(f.Id) * SpreadMm).ThenBy(f => f.Id).FirstOrDefault();
-            if (at != null) { if (hands-- <= 0) continue; Give(SpaceOrder.Attack(s.Id, at.Id)); after[at.Id] = after.GetValueOrDefault(at.Id) + 1; }
+            if (Later(s) || AtOne(s)) continue;
+            if (_p.Seen.OrderBy(f => Picture.Far(s.Motion, f.M)).ThenBy(f => f.Id).FirstOrDefault() is { } near) Give(SpaceOrder.Attack(s.Id, near.Id));
             else if (_stage == Stage.Approach) Send(s, Spot(s, _theirs), null);
         }
         if (_stage == Stage.Approach && first > _way - ThereMm) { _stage = Stage.Search; _quietSince = Math.Max(1, _seenAt); } // it stands where they stood
     }
 
-    /// <summary>The enemy that this ship is at, as long as it sees it.</summary>
-    private Known? After(ShipView s) => s.Order is { Kind: SpaceOrderKind.Attack } o && _p.Foe(o.Target) is { Seen: true } f ? f : null;
-
-    private const long BlindMm = 6_000_000;       // an enemy so near to their ship: the bombers start
-
-    /// <summary>
-    /// Its bombers do not wait for a shield to fall: they fly at the ship that is nearest to their own, and most of their torpedoes strike the shield. A player can send them like that, too: the same order twice.
-    /// rule: m7-space-battle §14.7, §14.17, §30.12
-    /// </summary>
-    private void BlindWings(SpaceView v)
-    {
-        if (v.Tick % LookTicks != 1) return;
-        foreach (var f in v.Fighters)
-        {
-            if (f.Side != _side || !f.Class.Fighter!.Bomber || f.State != FighterState.Aboard || f.Torpedoes == 0 || f.Leaves || f.Order != null || v.Ship(f.Carrier) is not { } home) continue;
-            var at = v.Ships.Where(s => s.Side != _side && SpaceMath.Length(s.Motion.Xmm - home.Motion.Xmm, s.Motion.Ymm - home.Motion.Ymm) < BlindMm)
-                .OrderBy(s => SpaceMath.Length(s.Motion.Xmm - home.Motion.Xmm, s.Motion.Ymm - home.Motion.Ymm)).ThenBy(s => s.Id).FirstOrDefault();
-            if (at != null) { _orders.Add(SpaceOrder.Attack(f.Id, at.Id)); _orders.Add(SpaceOrder.Attack(f.Id, at.Id)); }
-        }
-    }
+    /// <summary>It is at an enemy that somebody still sees.</summary>
+    private bool AtOne(ShipView s) => s.Order is { Kind: SpaceOrderKind.Attack } o && _p.Foe(o.Target) is { Seen: true };
 }
