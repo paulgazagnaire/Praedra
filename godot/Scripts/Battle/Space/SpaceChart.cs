@@ -167,10 +167,11 @@ public static partial class SpaceChart
                 if (d < 0.20f) { float shade = Math.Min(MathF.Abs(u + 0.34f) - 0.10f * (1 - Step(0.0f, 0.24f, d)), MathF.Abs(u - 0.26f) - 0.06f * (1 - Step(0.0f, 0.20f, d))); return shade < 0 ? (0, false) : (0.12f + 0.34f * band, true); }
                 float bright = Math.Max(Math.Max(Line(d, 0.42f, 0.030f), Line(d, 0.62f, 0.022f)), Math.Max(Line(d, 0.70f, 0.012f), Line(d, 0.95f, 0.040f))); return (0.06f + 0.16f * band + 0.55f * bright, false);
             }
-            case "dustring": // the sandy world to the north-west and its ring, that bends round it: broad bands of dust under the three banks, next to nothing in the lanes between them
+            case "dustring": // the ring's own streams, level through the whole field, with a clean gap to the south and a narrow one to the north; its sandy world at the top with the storm across it, and from the world's foot its shadow, aslant over everything
             {
-                float far = MathF.Sqrt((u + 0.42f) * (u + 0.42f) + (v + 1.70f) * (v + 1.70f)), d = far - 1.75f, sun = Ball(u, v, -0.42f, -1.38f, 0.86f); if (sun >= 0) return (0.30f + 0.75f * sun * (0.72f + 0.5f * Fbm(u * 2.1f + 5, v * 5.5f, 4)), true); if (d < -0.56f) return (0, false);
-                float band = Noise(d * 13, 3) * 0.45f + Noise(d * 37, 9) * 0.33f + Noise(d * 90, 5) * 0.22f, lane = Math.Max(Line(d, -0.17f, 0.13f), Line(d, 0.25f, 0.13f)); return ((0.10f + 0.95f * MathF.Pow(band, 1.5f)) * (1 - 0.92f * lane), false);
+                if (Ball(u, v, 0.04f, -1.28f, 0.66f) >= 0) { float sun = Step(0.62f, -0.30f, (u - 0.04f) / 0.66f), wall = v + 0.80f + 0.10f * u + 0.10f * (Fbm(u * 6 + 3, v * 6, 4) - 0.5f); return ((0.10f + 0.62f * sun) * (0.84f + 0.30f * Fbm(u * 2.4f + 5, v * 3.5f, 3)) + (wall < 0 ? 0.30f * sun * Step(-0.22f, 0, wall) : 0), true); }
+                float off = 0.174f * u + 0.985f * v, band = Noise(off * 11 + 40, 3) * 0.42f + Noise(off * 29 + 40, 9) * 0.34f + Noise(off * 71 + 90, 5) * 0.24f, gap = Math.Max(Line(off, 0.75f, 0.13f) * (1 - 0.35f * Line(off, 0.75f, 0.03f)), Line(off, -0.74f, 0.05f)), lit = Step(0.06f, -0.05f, (u - 0.21f) * 0.922f - v * 0.388f);
+                return ((0.12f + 0.90f * MathF.Pow(band, 1.4f)) * (1 - 0.94f * gap) * (0.34f + 0.66f * lit), false);
             }
             case "ice": // the small world the floes broke out of: a shell of ice with a ragged wound, one wall in the shade and the other in the sun, and three cracks that run out of it; streams of vapour elsewhere
             {

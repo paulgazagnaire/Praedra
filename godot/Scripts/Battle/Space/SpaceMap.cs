@@ -44,7 +44,7 @@ public abstract class SpaceMap
     public virtual IEnumerable<StrewnLook> Strewn() { yield break; }
     /// <summary>Something huge in the sky stands before the sun: how much of it a spot at the height of the ships still gets (metres, 0 to 1). Ships, rocks and what lies under them go dark there, and the ships light their windows. Nothing: the sun is everywhere.</summary>
     public virtual Func<Vector3, float> Night(Basis sky) => null;
-    /// <summary>A shadow like that, but thinner, of a planet far away on a place without clouds: only stones get darker in it (<see cref="SpaceBake.Dusk"/>). The place draws its ground itself and lays the same shadow there.</summary>
+    /// <summary>A shadow like that, of a planet far away: only stones and thick clouds get darker in it (<see cref="SpaceBake.Dusk"/>), ships must stay to be seen. The place draws its ground itself and lays the same shadow there.</summary>
     public virtual Func<Vector3, float> Dusk(Basis sky) => null;
     /// <summary>Fine dust between the ships and a few flecks over them: 1 as in the first place, 0 none. Over a dark planet close below it reads as stars, so a place has to ask for it.</summary>
     public virtual float Dust => 0;

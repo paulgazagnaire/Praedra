@@ -28,6 +28,8 @@ public sealed record SpacePlanet
     public float Belts { get; init; } = 9; public float Stirred { get; init; } = 0.6f; public int Storms { get; init; } = 2;
     /// <summary>One long pale storm at a chosen spot instead of those by lot, in <see cref="Colours"/>' last colour: how high (-1 to 1, along the axis), where round it (radians), half its height, how many times as long. It bends the belts round itself and winds nothing up: a round dark eye with a bright rim looks like a black hole.</summary>
     public (float Up, float Round, float Size, float Long)? Oval { get; init; }
+    /// <summary>A dry world of large quiet sands with one long dust storm across it, in <see cref="Colours"/> (dark sand 1, light sand 2, bone 3, the storm 4): how high its middle lies (-1 to 1, along the axis), where round it (radians), half its length (radians), how deep it is, how much it climbs on the way.</summary>
+    public (float Up, float Round, float Long, float High, float Steep)? Blown { get; init; }
     /// <summary>How much of it lies under clouds (0 to 1), and their colour.</summary>
     public float Clouds { get; init; } = 0.4f; public Vector3 CloudColour { get; init; } = Ink.Of("#efe6dc");
     /// <summary>The thin line of air round it; black: it has none.</summary>
