@@ -127,12 +127,12 @@ public partial class SpaceScene
         if (ship == null || !s.First) { }
         else if (age < 0.1f)
         {
-            float k = 1 - 0.5f * age / 0.1f; Needle(p, turn.Way, big, age, H(turn.Rounds[0].Seed, 6));
-            if (turn.Muzzle.Y < 0) // a gun under the belly: from above the hull hides its flash, so its light shows where it comes out from under the hull, on the side the gun fires to
+            float k = 1 - 0.5f * age / 0.1f, dice = H(turn.Rounds[0].Seed, 6); if (turn.Muzzle.Y >= 0) Needle(p, turn.Way, big, age, dice);
+            else // a gun under the belly: from above the hull hides its barrels, so the one needle begins where the shot comes out from behind the hull, on its own line; its light lies on the hull's edge, on the side the gun fires to
             {
-                p += turn.Way * (ship.Kind.Clear(turn.Muzzle, ship.Node.Basis.Inverse() * turn.Way) + 26); p.Y = ship.Node.Position.Y + ship.Kind.Size.Y * 0.36f; Needle(p, turn.Way, big, age, H(turn.Rounds[0].Seed, 6));
+                Needle(Emerges(ship, turn.Muzzle, p, turn.Way), turn.Way, big, age, dice); p += turn.Way * (ship.Kind.Clear(turn.Muzzle, ship.Node.Basis.Inverse() * turn.Way) + 26); p.Y = ship.Node.Position.Y + ship.Kind.Size.Y * 0.36f;
             }
-            Say("flash", turn, p); if (Parts.FireLight) Field.Light(p, PulseLight * 9 * k * big, 330 * big); Lamp(p + turn.Way * 20 - Vector3.Up * 12, PulseLight, 10 * k, 380);
+            Say("flash", turn, p); if (Parts.FireLight) Field.Light(p, PulseLight * 9 * k * big, 230 * big); Lamp(p + turn.Way * 20 - Vector3.Up * 12, PulseLight, 10 * k, 230); // only beside the gun: a wash over half the ship was the largest and softest part of the shot
         }
         for (int shell = 0; shell < turn.Rounds.Length; shell++)
         {
@@ -149,19 +149,26 @@ public partial class SpaceScene
         }
     }
 
+    /// <summary>Where the shot of a gun under the belly comes out from behind its own hull, as the eye sees it: a place on the shot's own line, never above it (raised to the deck the needle stood in empty space, beside its own streak). Fired away from the eye it stays hidden longer, the higher the hull's edge and the lower the eye.</summary>
+    Vector3 Emerges(SpaceShip ship, Vector3 muzzle, Vector3 p, Vector3 way)
+    {
+        const float Under = 15; /* metres: so far its tail begins under the edge */ var own = ship.Node.Basis.Inverse() * way; float past = ship.Kind.Clear(muzzle, own); var edge = muzzle + own * (past - Under); float high = Math.Max(0, ship.Kind.Above(edge.X, edge.Z).Y - muzzle.Y);
+        var eye = Cam.GlobalPosition - p; float flat = new Vector2(eye.X, eye.Z).Length(), away = flat < 1 ? 0 : Math.Max(0, -(way.X * eye.X + way.Z * eye.Z) / flat); return p + way * Math.Max(0, past - Under + high * away * Math.Min(3, flat / Math.Max(1, eye.Y)));
+    }
+
     /// <summary>The shot at a pulse gun's barrels: a hard blue-white dart in the direction of the shot, broad at the barrels and pointed ahead, gone in a tenth of a second. No glow round it: a ball of light has no direction, was larger than its turret, and from far the same as a lamp or an engine. No smoke and no fire: that is the heavy gun (Muzzle).</summary>
     void Needle(Vector3 p, Vector3 way, float big, float age, float dice)
     {
-        float x = age / 0.1f, light = 1 - 0.45f * x, far = 1 + 0.25f * Math.Clamp((Across - 4000) / 4000, 0, 1), whole = (150 + 40 * dice) * big * far, tail = whole * 0.7f * x * x, wide = big * far * (1 - 0.35f * x); // it leaves the barrels: its tail follows its point
-        Fx.Streak(p + way * (tail - 6), p + way * whole, 21 * wide, 3 * wide, new Vector3(0.45f, 1.25f, 3.6f) * light); Fx.Streak(p + way * (tail - 2), p + way * (whole * 0.8f), 11 * wide, 2 * wide, new Vector3(5.5f, 6.5f, 8.0f) * light);
+        float x = age / 0.1f, light = 1 - 0.40f * x, far = 1 + 0.25f * Math.Clamp((Across - 4000) / 4000, 0, 1), whole = (150 + 40 * dice) * big * far, runs = whole * 1.4f * x - 6, wide = big * far * (1 - 0.25f * x); // it flies: point and tail go ahead together
+        var tail = p + way * runs; var point = tail + way * whole; Fx.Piece(tail, point, (13 + 5 * (far - 1) * 4) * wide, 3 * wide, new Vector3(0.6f, 1.6f, 5.0f) * light); Fx.Piece(tail + way * 3, point - way * (whole * 0.12f), 8.5f * wide, 2 * wide, new Vector3(5.5f, 6.5f, 8.0f) * light); // cut off square behind (Piece): a flame would fade out there
     }
 
     /// <summary>A pulse bolt between flash and sparks (the Admiral on order 162): one short broken streak, a cold white, on the straight line from barrel to hull, there for two or three pictures. Never one unbroken line: it is no laser.</summary>
     void Bolt(in SpaceWar.Round r, Vector3 way, float age, float big)
     {
         const float Lasts = 0.09f, Most = 850; if (age < 0 || age >= Lasts) return; var to = r.Strikes || r.Own ? r.To : r.To + way * 700; var d = to - r.From; float far = d.Length(); if (far < 1) return; d /= far;
-        float x = age / Lasts, head = far * Math.Min(1, 0.30f + 0.12f * H(r.Seed, 1) + 0.75f * x), whole = Math.Min(Most, far * 0.36f), light = 1 - 0.55f * x; if (!r.Strikes) light *= 1 - 0.6f * x;
-        foreach (var (from, until) in Broken) { float a = head - whole * (until + 0.05f * H(r.Seed, 2)), b = head - whole * from; a = Math.Max(0, a); if (b - a > 4) Fx.Streak(r.From + d * a, r.From + d * b, 0.9f * big, 2.0f * big, BoltLight * (light * (1 - 0.6f * from))); }
+        float x = age / Lasts, near = 230 * big /* before it flies the dart (Needle): the first dash follows its point */, head = far * Math.Min(1, 0.12f + 0.10f * H(r.Seed, 1) + 1.0f * x), whole = Math.Min(Most, far * 0.36f), light = 1 - 0.55f * x; if (!r.Strikes) light *= 1 - 0.6f * x;
+        foreach (var (from, until) in Broken) { float a = head - whole * (until + 0.05f * H(r.Seed, 2)), b = head - whole * from; a = Math.Max(near, a); if (b - a > 4) Fx.Streak(r.From + d * a, r.From + d * b, 0.9f * big, 2.0f * big, BoltLight * (light * (1 - 0.6f * from))); }
     }
     static readonly (float From, float Until)[] Broken = [(0, 0.32f), (0.50f, 0.68f), (0.84f, 0.93f)]; static readonly Vector3 BoltLight = new(3.5f, 4.0f, 4.6f);
 
