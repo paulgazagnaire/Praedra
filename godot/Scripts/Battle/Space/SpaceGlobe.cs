@@ -30,7 +30,7 @@ sealed class SpaceGlobe
         float broad = SpaceNoise.Cloud(p + w * 1.5f, 7), chain = SpaceNoise.Ridge(p * 2.1f + w * 1.8f, 6), where = SpaceNoise.Step(0.42f, 0.66f, SpaceNoise.Cloud(p * 0.8f + Vector3.One * 37, 3)); return broad + 0.34f * _p.Mountains * where * (chain - 0.30f);
     }
 
-    public Vector3 At(Vector3 q, out float high) => _p.Kind == PlanetKind.Gas ? Bands(q, out high) : Ground(q, out high);
+    public Vector3 At(Vector3 q, out float high) => _p.Kind == PlanetKind.Gas ? Bands(q, out high) : _p.Blown is { } storm ? Sands(q, storm, out high) : Ground(q, out high);
 
     Vector3 Ground(Vector3 q, out float high)
     {
@@ -53,6 +53,21 @@ sealed class SpaceGlobe
         if (_p.Kind == PlanetKind.Ice) { float crack = SpaceNoise.Step(0.80f, 0.97f, SpaceNoise.Ridge(q * 3.4f * _p.Scale + _off, 4)); col = col.Lerp(c[0], crack * 0.75f); high -= crack * 0.05f; }
         if (_p.Kind == PlanetKind.Lava) { float crack = SpaceNoise.Step(0.82f, 0.98f, SpaceNoise.Ridge(q * 4.2f * _p.Scale + _off, 5)) * SpaceNoise.Step(0.62f, 0.40f, land); col = col.Lerp(new Vector3(1.0f, 0.86f, 0.52f), crack); high -= crack * 0.05f; }
         return col;
+    }
+
+    // a desert as one sees it from far off: a few large quiet countries in two sands, highlands of bone, and one storm that is thousands of kilometres long
+    Vector3 Sands(Vector3 q, (float Up, float Round, float Long, float High, float Steep) s, out float high)
+    {
+        var p = q * (1.15f * _p.Scale) + _off; var w = new Vector3(SpaceNoise.Cloud(p * 1.3f, 3), SpaceNoise.Cloud(p * 1.3f + Vector3.One * 11, 3), SpaceNoise.Cloud(p * 1.3f + Vector3.One * 23, 3)) - Vector3.One * 0.5f; var c = _p.Colours;
+        float land = SpaceNoise.Cloud(p + w * 1.4f, 6), upland = SpaceNoise.Cloud(p * 1.2f + w * 1.9f + Vector3.One * 37, 6), grain = SpaceNoise.Cloud(q * 24 + _off, 4) - 0.5f, blown = SpaceNoise.Cloud(q * new Vector3(2.4f, 13, 2.4f) + w * 1.5f + _off * 0.6f, 5) - 0.5f; // the wind draws the sand out along the belts
+        float dark = SpaceNoise.Step(0.47f, 0.56f, land + 0.10f * blown), bone = SpaceNoise.Step(0.53f, 0.63f, upland + 0.05f * grain); var col = c[2].Lerp(c[1], dark); col = col.Lerp(c[3], bone); col *= 1 + 0.20f * blown + 0.10f * grain;
+        high = 0.10f * bone * SpaceNoise.Ridge(q * 7 + w * 1.6f + _off, 5) + 0.012f * blown;
+        // the storm: a wall in front, clear cut and heaped up; behind it the dust hangs in threads and thins out
+        float along = Mathf.Wrap(MathF.Atan2(q.Z, q.X) - s.Round, -MathF.PI, MathF.PI) / s.Long; if (MathF.Abs(along) > 1.15f) return col;
+        float lobes = SpaceNoise.Cloud(q * new Vector3(4.2f, 3.0f, 4.2f) + w * 0.8f + _off * 1.3f, 3) - 0.5f, bend = 1.1f * s.High * MathF.Sin(along * 3.6f + 0.6f) + 3.4f * s.High * lobes, up = (q.Y - s.Up - s.Steep * along - bend) / (s.High * (1 - 0.60f * along * along)), heaps = SpaceNoise.Cloud(q * new Vector3(11, 13, 11) + w * 3 + _off, 5) - 0.5f, puffs = SpaceNoise.Cloud(q * 34 + _off, 4) - 0.5f;
+        float front = up + 2.0f * heaps + 0.9f * puffs, wall = SpaceNoise.Step(-0.12f, 0.30f, front), threads = SpaceNoise.Cloud(q * new Vector3(4, 24, 4) + w * 5 + _off, 5) - 0.5f, tail = SpaceNoise.Step(2.6f, 0.10f, up + 4.2f * threads + 0.8f * heaps), ends = SpaceNoise.Step(1.10f, 0.45f, MathF.Abs(along) + 0.9f * heaps + 0.8f * threads), dust = wall * tail * ends;
+        col *= 1 - 0.26f * SpaceNoise.Step(-0.8f, -0.05f, front) * (1 - wall) * ends; // it throws its shadow ahead
+        high = high * (1 - dust) + dust * (0.10f + 0.60f * heaps + 0.20f * puffs) * SpaceNoise.Step(1.8f, 0.1f, up); return col.Lerp(c[4].Lerp(c[2], 0.55f * SpaceNoise.Step(0.3f, 2.2f, up)) * (0.95f + 0.62f * heaps + 0.30f * puffs), dust * 0.92f);
     }
 
     // a gas planet: broad and narrow belts, fading towards the poles, torn where they rub against each other
