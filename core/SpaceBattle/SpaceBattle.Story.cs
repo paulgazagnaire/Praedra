@@ -198,6 +198,17 @@ public sealed partial class SpaceBattle
     internal static IEnumerable<SpaceStory> WorthTelling(IEnumerable<SpaceStory> all, long lost) =>
         lost <= 0 ? [] : all.Select(s => s with { Percent = (int)Math.Min(100, 100 * s.Worth / lost) }).Where(s => s.Percent >= TellsPercent);
 
+    /// <summary>These hits in stretches in which somebody could have answered every one of them: a hit that nobody could answer ends one, for then it was not left alone all that time. rule: m7-space-battle §15.7 (Ignored)</summary>
+    private List<List<Blow>> Unanswered(IEnumerable<Blow> hits)
+    {
+        var all = new List<List<Blow>> { new() };
+        foreach (var b in hits)
+            if (!b.Answered) all.Add(new());
+            // all of them at one other enemy, until that one was gone: that is how it is done, and no reproach. rule: m7-space-battle §15.7 (order 179)
+            else if (!(b.All >= 0 && b.All < _ships.Length && _ships[b.All].Fate == ShipFate.Destroyed)) all[^1].Add(b);
+        return all.Where(l => l.Count > 0).ToList();
+    }
+
     private IEnumerable<SpaceStory> Ignored(int side)
     {
         foreach (var e in _ships.Where(e => e.Side != side))
@@ -209,19 +220,20 @@ public sealed partial class SpaceBattle
             {
                 int from = k == 0 ? -1 : shots[k - 1], to = k == shots.Count ? int.MaxValue : shots[k];
                 if (to - (long)from < IgnoredLeastTicks) continue;
-                // all of them at one other enemy, until that one was gone: that is how it is done, and no reproach. rule: m7-space-battle §15.7 (order 179)
-                var quiet = hits.Where(b => b.Tick > from && b.Tick < to && b.Answered && !(b.All >= 0 && b.All < _ships.Length && _ships[b.All].Fate == ShipFate.Destroyed)).ToList();
-                if (quiet.Count == 0 || quiet[^1].Tick - quiet[0].Tick < IgnoredLeastTicks) continue;
-                int on = quiet[0].All >= 0 && quiet.All(b => b.All == quiet[0].All) ? quiet[0].All : -1;
-                // the one they were at did as much to them in that time: then they were at the right one. rule: m7-space-battle §15.7 (order 179)
-                if (on >= 0 && Done(on) >= Done(e.Id)) continue;
-                long Done(int by) => _blows.Where(b => Ship(b.By) == by && _units[b.At].Side == side && _units[b.At].Squadron == null && b.Tick >= quiet[0].Tick && b.Tick <= quiet[^1].Tick).Sum(b => Worth(b));
-                int at = hits.GroupBy(b => b.At).OrderByDescending(g => g.Sum(b => b.Hull)).ThenBy(g => g.Key).First().Key;
-                yield return new SpaceStory(StoryKind.Ignored, at, e.Id, quiet.Sum(b => Worth(b)), 0)
+                foreach (var quiet in Unanswered(hits.Where(b => b.Tick > from && b.Tick < to)))
                 {
-                    From = quiet[0].Tick, To = quiet[^1].Tick, Friend = on,
-                    Share = (int)(100 * hits.Where(b => b.At == at).Sum(b => b.Hull) / Math.Max(1, _blows.Where(b => b.At == at).Sum(b => b.Hull))),
-                };
+                    if (quiet[^1].Tick - quiet[0].Tick < IgnoredLeastTicks) continue;
+                    int on = quiet[0].All >= 0 && quiet.All(b => b.All == quiet[0].All) ? quiet[0].All : -1;
+                    // the one they were at did as much to them in that time: then they were at the right one. rule: m7-space-battle §15.7 (order 179)
+                    if (on >= 0 && Done(on) >= Done(e.Id)) continue;
+                    long Done(int by) => _blows.Where(b => Ship(b.By) == by && _units[b.At].Side == side && _units[b.At].Squadron == null && b.Tick >= quiet[0].Tick && b.Tick <= quiet[^1].Tick).Sum(b => Worth(b));
+                    int at = hits.GroupBy(b => b.At).OrderByDescending(g => g.Sum(b => b.Hull)).ThenBy(g => g.Key).First().Key;
+                    yield return new SpaceStory(StoryKind.Ignored, at, e.Id, quiet.Sum(b => Worth(b)), 0)
+                    {
+                        From = quiet[0].Tick, To = quiet[^1].Tick, Friend = on,
+                        Share = (int)(100 * hits.Where(b => b.At == at).Sum(b => b.Hull) / Math.Max(1, _blows.Where(b => b.At == at).Sum(b => b.Hull))),
+                    };
+                }
             }
         }
     }
