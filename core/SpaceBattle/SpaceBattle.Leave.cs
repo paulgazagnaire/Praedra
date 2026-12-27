@@ -89,7 +89,7 @@ public sealed partial class SpaceBattle
         return (SpaceMath.Scale(radius, SpaceMath.Sin(way)), SpaceMath.Scale(radius, SpaceMath.Cos(way)));
     }
 
-    /// <summary>The ship that a raid came for lies in its dock: it flies for nobody and clears the way for nobody, friends go round it. Its guns take whoever is in reach, and its squadrons are free. rule: m7-space-battle §31.8</summary>
+    /// <summary>The ship that a raid came for lies in its dock: it goes for nobody by its own will and clears the way for nobody, friends go round it. (An order that a person gives it is refused by the screen, with a sentence.) rule: m7-space-battle §31.8</summary>
     private bool Docked(SpaceShip s) => Scene.Task?.Docks(s.Id) == true;
 
     /// <summary>Why this ship can never leave this battle, as things stand: "dock" (a raid came for it, it lies there cold), "engines", "jump"; null when it can. rule: m7-space-battle §19.3, §31.8</summary>

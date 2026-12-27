@@ -91,14 +91,16 @@ public partial class SpaceCommand
 
     /// <summary>For the checks: how many orders the player has given.</summary>
     public int Given { get; private set; }
-    /// <summary>The ship that a raid came for lies in its dock and flies for nobody (its guns, its field and its squadrons are free): a tap there is answered with that word, and no outline of it lies at the pointer. rule: m7-space-battle §31.8</summary>
+    /// <summary>The ship that a raid came for lies in its dock and flies for nobody (its guns, its field and its squadrons are free): a tap there is answered with a sentence, no outline of it lies at the pointer, and whoever takes all ships takes the others. rule: m7-space-battle §31.8</summary>
     bool Docked(int ship) => _view.Ship(ship)?.CannotLeave == "dock";
+    string CannotFly => $"The {_log.Ships[_chosen.Find(Docked)].Class} lies in its dock and cannot fly";
+    IEnumerable<int> Free(IEnumerable<int> ids) { var all = ids.ToArray(); return all.Any(i => i < _log.Ships.Length && !Docked(i)) ? all.Where(i => i >= _log.Ships.Length || !Docked(i)) : all; }
     Rules.SpaceOrder[] Flown(Rules.SpaceOrder[] orders) => orders.Any(o => Docked(o.Ship)) ? [.. orders.Where(o => o.Kind is Rules.SpaceOrderKind.Behaviour or Rules.SpaceOrderKind.Field or Rules.SpaceOrderKind.Stop || !Docked(o.Ship))] : orders;
     void Give(Rules.SpaceOrder[] orders)
     {
         if (Over || Watching) return;
         _ordered |= orders.Length > 0; if (orders.Length == 0) { if (_chosen.Count == 0) Refuse(NoShip, _mouse); return; } if (_stealthy.Count > 0) orders = Loud(orders);
-        if (Flown(orders) is { Length: > 0 } fly) orders = fly; // told with others the one in its dock stays silent, alone it says why
+        if (Flown(orders) is var fly && fly.Length < orders.Length) { if (fly.Length == 0) { Refuse(CannotFly, Pointer); return; } orders = fly; } // told with others it stays silent, alone it says why
         var did = new HashSet<string>(StringComparer.Ordinal); // one tap is one thing learnt, for however many ships
         foreach (var o in orders.Any(o => o.Leader >= 0) ? orders : orders.OrderByDescending(o => _log.Ships[o.Ship].Length).ThenBy(o => o.Ship).ToArray()) // the biggest first: the others lay their ways round it
         {

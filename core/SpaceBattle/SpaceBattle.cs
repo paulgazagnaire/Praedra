@@ -722,7 +722,6 @@ public sealed partial class SpaceBattle
         if (o.Kind is SpaceOrderKind.Stop or SpaceOrderKind.Behaviour) return null;
         var s = _ships[o.Ship];
         if (o.Kind == SpaceOrderKind.Field) return !s.Class.HasField ? "nofield" : !FieldWorks(s) ? "broken" : null; // rule: m7-space-battle §21.2
-        if (Docked(s)) return ShipView.Dock;
         if (o.Kind == SpaceOrderKind.Retreat && CannotLeave(s) is { } why) return why;
         if (s.EnginesOut && o.Kind != SpaceOrderKind.Attack) return "engines";
         if (o is { Contact: > 0, Manner: AttackManner.Hold } && !BeamWorks(s)) return s.Class.HasBeam ? "broken" : "nobeam"; // rule: m7-space-battle §24.4
