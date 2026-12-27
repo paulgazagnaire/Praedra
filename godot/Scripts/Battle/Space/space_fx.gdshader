@@ -65,9 +65,9 @@ void fragment() {
 		float w = abs(q.y - wob * 2.0) * (1.6 + 2.6 * t), n = 0.65 + 0.7 * cloudy(vec2(t * 2.2, v_d.y * 0.9 + 0.3));
 		o = v_c.rgb * exp(-w * w * 9.0) * pow(t, 1.5) * n * v_c.a;
 	} else if (k > 8.5) {
-		// the shield is a dome round the middle of the piece, seen from above: bright at its rim, where the shell struck, and thinning out inwards in points. The bright patch runs apart to both sides
-		float turn = atan(q.y, q.x), th = abs(turn), run = v_d.z, reach = mix(0.30, 1.45, 1.0 - pow(1.0 - run, 2.2)), n = cloudy(vec2(turn * 0.30 + v_d.y * 7.0, length(q) * 0.35 + v_d.y * 3.1)), off = length(q) - 0.85;
-		float full = (off > 0.0 ? exp(-off * off * 900.0) : exp(off / mix(0.20, 0.09, run))) * smoothstep(reach, reach * 0.45, th) * mix(1.0, 0.45 + 0.55 * smoothstep(0.2 * reach, 0.6 * reach, th), smoothstep(0.1, 0.5, run)) * pow(1.0 - run, 0.8) * (0.7 + 0.6 * n);
+		// the shield is a dome round the middle of the piece, seen from above: bright at its rim, where the shell struck, and thinning out inwards in points. It stays one bow, thick in its middle and thin at its ends, that runs apart to both sides and then goes out as a whole: with a gap in its middle it was two loose scraps, a gull over the ship
+		float turn = atan(q.y, q.x), th = abs(turn), run = v_d.z, reach = mix(0.55, 1.40, 1.0 - pow(1.0 - run, 2.2)), n = cloudy(vec2(turn * 0.30 + v_d.y * 7.0, length(q) * 0.35 + v_d.y * 3.1)), off = length(q) - 0.85, arc = smoothstep(reach, reach * 0.30, th);
+		float full = (off > 0.0 ? exp(-off * off * 900.0) : exp(off / (mix(0.20, 0.09, run) * (0.35 + 0.65 * arc)))) * sqrt(arc) * (1.0 - smoothstep(0.25, 1.0, run)) * (0.75 + 0.5 * n);
 		o = v_c.rgb * (0.22 + 1.2 * full * full) * smoothstep(-0.12, 0.12, full * v_c.a * 1.35 - 0.26 - bayer4(FRAGCOORD.xy));
 	} else if (k > 7.5) {
 		float t = q.x * 0.5 + 0.5, sway = (cloudy(vec2(t * 0.35 + v_d.y * 3.0, v_d.y * 5.0)) - 0.5) * 0.9, y = q.y - sway, n = cloudy(vec2(t * 0.30 + v_d.y * 7.0, y * 0.17 + v_d.y * 3.1)), n2 = cloudy(vec2(t * 0.85 + v_d.y * 2.0, y * 0.55 + v_d.y * 5.3 + n * 0.1));
