@@ -38,9 +38,9 @@ public sealed record SpacePlace
     public bool Same(SpacePlace o) => o != null && Map.Id == o.Map.Id && Radius == o.Radius && Wide == o.Wide && Lies == o.Lies && Alike(Gas, o.Gas) && Sun == o.Sun && Rocks.SequenceEqual(o.Rocks) && Clouds.Count == o.Clouds.Count && Clouds.Zip(o.Clouds).All(p => p.First.Same(p.Second));
 
     /// <summary>A place as its class describes it.</summary>
-    public static SpacePlace Field(string map = null, bool wide = false, int lies = 0)
+    public static SpacePlace Field(string map = null, bool wide = false, int lies = 0, string over = null)
     {
-        var m = SpaceMap.Of(map); return new SpacePlace { Map = m, Rocks = m.Rocks, Sun = m.Sun.Over(lies), Lies = lies, Gas = m.Gas, Crowd = m.Id == SpaceMap.First, Target = m.Id == SpaceMap.First }.Drawn(wide);
+        var m = SpaceMap.Of(map); return new SpacePlace { Map = m, Over = over, Rocks = m.Rocks, Sun = m.Sun.Over(lies), Lies = lies, Gas = m.Gas, Crowd = m.Id == SpaceMap.First, Target = m.Id == SpaceMap.First }.Drawn(wide);
     }
 
     /// <summary>How high a stone of the rules stands over the height of the ships, metres: the highest point of whatever is drawn within its circles.</summary>
@@ -53,14 +53,16 @@ public sealed record SpacePlace
         return top;
     }
 
+    /// <summary>What becomes of the place's colours over this system's world.</summary>
+    public Basis Dye => PlanetLook.Of(Over) is { } world ? Map.Dye(world) : Basis.Identity;
     /// <summary>With the things of its class, all of them farther apart in a wide field.</summary>
     SpacePlace Drawn(bool wide)
     {
-        const float P = SpaceMap.WidePlaces, S = SpaceMap.WideSizes; var bodies = Map.Bodies().ToArray(); var sky = Sky; var strewn = Map.Strewn().Select(s => s.InSky && Lies != 0 ? s with { At = s.At.Select(t => new Transform3D(sky * t.Basis, sky * t.Origin)).ToArray() } : s).ToArray(); var clouds = Map.Clouds().ToArray(); if (clouds.Length > 8) throw new ArgumentException($"{Map.Id} has {clouds.Length} thick clouds, the picture draws 8 at most");
-        if (!wide) return this with { Bodies = bodies, Strewn = strewn, Clouds = clouds }; Vector3 Out(Vector3 v) => new(v.X * P, v.Y * S, v.Z * P);
+        const float P = SpaceMap.WidePlaces, S = SpaceMap.WideSizes; var bodies = Map.Bodies().ToArray(); var sky = Sky; var strewn = Map.Strewn().Select(s => s.InSky && Lies != 0 ? s with { At = s.At.Select(t => new Transform3D(sky * t.Basis, sky * t.Origin)).ToArray() } : s).ToArray(); var dye = Dye; var clouds = Map.Clouds().Select(c => c.Dyed(dye)).ToArray(); if (clouds.Length > 8) throw new ArgumentException($"{Map.Id} has {clouds.Length} thick clouds, the picture draws 8 at most");
+        if (!wide) return this with { Sun = Sun.Dyed(dye), Bodies = bodies, Strewn = strewn, Clouds = clouds }; Vector3 Out(Vector3 v) => new(v.X * P, v.Y * S, v.Z * P);
         return this with
         {
-            Wide = true, Radius = MathF.Round(SpaceLook.FieldRadius * P / 100) * 100, Clouds = clouds.Select(c => c.Wide()).ToArray(), Bodies = bodies.Select(b => b.Wide()).ToArray(),
+            Sun = Sun.Dyed(dye), Wide = true, Radius = MathF.Round(SpaceLook.FieldRadius * P / 100) * 100, Clouds = clouds.Select(c => c.Wide()).ToArray(), Bodies = bodies.Select(b => b.Wide()).ToArray(),
             Gas = Gas == null ? null : Gas with { Shape = Gas.Shape.Select(s => (s.X * P, s.Z * P, s.R * P, s.More)).ToArray() },
             Strewn = strewn.Select(s => s with { At = s.At.Select(t => new Transform3D(t.Basis, s.InWide?.Invoke(t.Origin) ?? Out(t.Origin))).ToArray() }).ToArray(), Rocks = Rocks.Select(r => r with { At = Out(r.At), R = r.R * S }).ToArray(),
         };

@@ -54,11 +54,15 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
     public float Facing { get; init; }
     /// <summary>How little of the sun gets over the edge that faces it: 0 its tops are light too, 1 they lie in the dusk, and what light there is comes in broad streaks along the wind, through the gas that stands before the sun.</summary>
     public float Rim { get; init; }
+    /// <summary>How much of the sun its windward end keeps for itself: 0 its heads are as bright from end to end, 1 behind the first third it lies in its own shade. A thick bank is one body with one light edge, not many balls with a light each.</summary>
+    public float Shades { get; init; }
     /// <summary>How far its outline is torn into tongues along its wind: 0 round heads, 1 gaps between them of 100 m. Only with a wind.</summary>
     public float Ragged { get; init; }
     /// <summary>In full sun where it is thick, and where it is thin; the body in its own shade; what is left in the deepest folds.</summary>
     public Vector3? Lit { get; init; } public Vector3? Edge { get; init; } public Vector3? Body { get; init; } public Vector3? Deep { get; init; }
     public Star[] Stars { get; init; } = [];
+    /// <summary>How much of its colour the light of guns and fires loses on it: 0 none, 1 all. Warm light on a cloud of sand is orange, and orange is the enemy.</summary>
+    public float Pale { get; init; }
     /// <summary>Flashes a minute; 0: no lightning. And their colour.</summary>
     public float Lightning { get; init; } public Vector3 Bolt { get; init; } = new(0.85f, 0.80f, 1.0f);
     /// <summary>The size of its bulges (smaller number, bigger bulges) and how hard its edge is.</summary>
@@ -74,6 +78,8 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
     /// <summary>Another number, other bulges.</summary>
     public int Seed { get; init; }
 
+    /// <summary>The same cloud, whatever its colours: what is worked out for one is right for the other.</summary>
+    public bool SameShape(CloudLook o) => (this with { Lit = o.Lit, Edge = o.Edge, Body = o.Body, Deep = o.Deep, Pale = o.Pale }).Same(o);
     public bool Same(CloudLook o) => Rounds.SequenceEqual(o.Rounds) && Heads.SequenceEqual(o.Heads) && Tops.SequenceEqual(o.Tops) && Stars.SequenceEqual(o.Stars) && this with { Rounds = o.Rounds, Heads = o.Heads, Tops = o.Tops, Stars = o.Stars } == o;
     /// <summary>The same cloud in the field of an Edict: the middle of its rounds goes farther out and it grows as one body round that, as the rules move it. rule: m7-space-battle §20.2</summary>
     public CloudLook Wide()
@@ -102,8 +108,8 @@ public partial class SpaceClouds : Node3D
 
     /// <summary>All clouds of a place, finished; Haze: the loose haze round them as seen from above (colour, how much), Glow: the light their stars throw on it, Sheet: what it is drawn on; Veils: what ties the clouds to one another (<see cref="SpaceVeils"/>).</summary>
     public sealed record Prepared(Block[] Blocks, ImageTexture Haze, ImageTexture Glow, ArrayMesh Sheet, SpaceVeils.Prepared Veils = null);
-    /// <summary>Beside the window, under the bake's lock.</summary>
-    public static Prepared Prepare(IEnumerable<CloudLook> looks, Vector3 sun, GasLook gas, SpaceVeils.Prepared veils = null) { var all = looks.Select(l => l.In(gas)).ToArray(); var (haze, glow, some) = all.Length == 0 ? default : Around(all); return new(all.Select(l => Make(l, sun)).ToArray(), haze, glow, all.Length == 0 ? null : SpaceVeils.Net(some, 1), veils); }
+    /// <summary>Beside the window, under the bake's lock. had: the clouds of the battle before, under the same sun; those that differ from it only in their colours are not worked out again.</summary>
+    public static Prepared Prepare(IEnumerable<CloudLook> looks, Vector3 sun, GasLook gas, SpaceVeils.Prepared veils = null, Prepared had = null) { var all = looks.Select(l => l.In(gas)).ToArray(); var (haze, glow, some) = all.Length == 0 ? default : Around(all); return new(all.Select((l, i) => had?.Blocks.ElementAtOrDefault(i) is { } b && l.SameShape(b.Look) ? b with { Look = l } : Make(l, sun)).ToArray(), haze, glow, all.Length == 0 ? null : SpaceVeils.Net(some, 1), veils); }
 
     /// <summary>What hangs loose round the clouds: thick at their feet, torn into wisps farther out, gone some 900 m from them. It hides nothing: ships are seen through it.</summary>
     static (ImageTexture Haze, ImageTexture Glow, bool[] Some) Around(CloudLook[] looks)
@@ -144,6 +150,8 @@ public partial class SpaceClouds : Node3D
             float all = 0; for (int k = 0; k < 2; k++) { float e = k == 0 ? 3.6f : 1.3f; var out1 = new Vector3(Raw(p - new Vector3(e, 0, 0)) - Raw(p + new Vector3(e, 0, 0)), Raw(p - new Vector3(0, e, 0)) - Raw(p + new Vector3(0, e, 0)), Raw(p - new Vector3(0, 0, e)) - Raw(p + new Vector3(0, 0, e))); all += out1.Normalized().Dot(sun) * (k == 0 ? 0.6f : 0.4f); }
             return (0.10f - 0.05f * look.Rim + 1.35f * SkyNoise.Step(0.05f + 0.25f * look.Rim, 0.90f, all)) * (look.Rim > 0 ? Mathf.Lerp(Streak(p), 1.25f, SkyNoise.Step(0.62f, 0.95f, all)) : 1); // the edge itself is always light
         }
+        var down1 = look.Wind.Normalized(); float first = balls.Min(b => b.At.Dot(down1) - b.R), length = balls.Max(b => b.At.Dot(down1) + b.R) - first;
+        float Behind(Vector3 p) => 1 - look.Shades * SkyNoise.Step(0.04f, 0.30f, (p.X * down1.X + p.Z * down1.Y - first) / length + 0.16f * (SkyNoise.N3(new Vector3(p.X * 0.045f, look.Seed * 1.9f, p.Z * 0.045f)) - 0.5f));
         float Streak(Vector3 p) { var w = look.Wind.Normalized(); return 1 + look.Rim * (1.05f * SkyNoise.Step(0.36f, 0.62f, SkyNoise.N3(new Vector3((p.X * w.X + p.Z * w.Y) * 0.030f, look.Seed * 2.3f, (p.X * w.Y - p.Z * w.X) * 0.075f))) - 0.75f); }
         var skip = Skip(d, nx, ny, nz, cell, Thin(look)); var slices = new byte[nz][];
         Parallel.For(0, nz, z =>
@@ -153,7 +161,7 @@ public partial class SpaceClouds : Node3D
             {
                 int i = (z * ny + y) * nx + x, o = (y * nx + x) * 4; b[o] = (byte)Math.Clamp((d[i] * 0.4f + 0.5f) * 255 + 0.5f, 0, 255); b[o + 3] = (byte)Math.Clamp(skip[i] / SkipMost * 255, 0, 255); if (d[i] < -0.5f) continue;
                 var p = Spot(x, y, z); float od = 0; for (int k = 0; k < 10; k++) { var q = p + sun * (0.4f + 0.95f * k); od += (k < 5 && d[i] < 0.8f ? Between(q) : Read(q)) * 0.95f; }
-                float sees = MathF.Exp(-od * 0.95f) * 0.78f + MathF.Exp(-od * 0.24f) * 0.22f; if (look.Facing > 0 && d[i] < 0.8f) sees *= 1 + look.Facing * (Faces(p) - 1); else if (look.Rim > 0) sees *= Streak(p); b[o + 1] = (byte)Math.Clamp(sees * 255, 0, 255);
+                float sees = MathF.Exp(-od * 0.95f) * 0.78f + MathF.Exp(-od * 0.24f) * 0.22f; if (look.Facing > 0 && d[i] < 0.8f) sees *= 1 + look.Facing * (Faces(p) - 1); else if (look.Rim > 0) sees *= Streak(p); if (look.Shades > 0) sees *= Behind(p); b[o + 1] = (byte)Math.Clamp(sees * 255, 0, 255);
                 if (look.Sky > 0 && stars.Length == 0) { if (d[i] > 0.75f) continue; float open = 0; foreach (var way in Ways) { float o2 = 0; for (int k = 0; k < 5; k++) o2 += Read(p + way * (1.9f + 2.1f * k)) * 2.1f; open += MathF.Exp(-o2 * 0.30f); } b[o + 2] = (byte)Math.Clamp(open / Ways.Length * 255 + 0.5f, 0, 255); continue; }
                 float glow = 0; foreach (var s in stars)
                 {
@@ -289,11 +297,11 @@ public partial class SpaceClouds : Node3D
         {
             AddChild(_half = new SpaceHalf(cam, true)); _half.Before += Order; _show = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_show"), RenderPriority = 1 }; _half.Show(_show);
             AddChild(_sheet = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = _show, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2 });
-            _haze = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_haze"), RenderPriority = -60 }; _haze.Put("haze_map", all.Haze); _haze.Put("glow_map", all.Glow); _haze.Put("shines", under.Shines);
+            _haze = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_haze"), RenderPriority = -60 }; _haze.Put("haze_map", all.Haze); _haze.Put("glow_map", all.Glow); _haze.Put("shines", under.Shines); _haze.Put("pale", blocks[0].Look.Pale);
             AddChild(new MeshInstance3D { Mesh = all.Sheet, Position = Vector3.Down * 75, MaterialOverride = _haze, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2, IgnoreOcclusionCulling = true });
             if (all.Veils is var (ink, map, sheet, deep))
             {
-                _veils = new ShaderMaterial { Shader = SpaceLook.Shader("space_veils"), RenderPriority = 100 /* last of all that lies behind the battle */ }; _veils.Put("veil_map", map); _veils.Put("deeper", deep); _veils.Put("wind", ink.Wind); _veils.Put("veils", _most = ink.Most); _veils.Put("lit", ink.Lit); _veils.Put("other", ink.Other); _veils.Put("shade", ink.Shade); _veils.Put("under", under.Much); _veils.Put("shines", under.Shines);
+                _veils = new ShaderMaterial { Shader = SpaceLook.Shader("space_veils"), RenderPriority = 100 /* last of all that lies behind the battle */ }; _veils.Put("veil_map", map); _veils.Put("deeper", deep); _veils.Put("wind", ink.Wind); _veils.Put("veils", _most = ink.Most); _veils.Put("lit", ink.Lit); _veils.Put("other", ink.Other); _veils.Put("shade", ink.Shade); _veils.Put("pale", ink.Pale); _veils.Put("under", under.Much); _veils.Put("shines", under.Shines);
                 _drapes = new MeshInstance3D { Mesh = sheet, Position = Vector3.Down * 75, MaterialOverride = _veils, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true }; AddChild(_drapes); behind.Take(_drapes);
             }
         }
@@ -308,7 +316,7 @@ public partial class SpaceClouds : Node3D
     static void Dye(ShaderMaterial m, Block b)
     {
         var l = b.Look; m.Put("block", b.Fog); m.Put("fine_map", SkyNoise.Fine); m.Put("at", b.At); m.Put("half_size", b.Half); m.Put("hard", l.Hard); m.Put("grain", l.Grain); m.Put("wind", l.Wind); m.Put("thick", l.Thick); m.Put("thin", Thin(l));
-        m.Put("lit", l.Lit!.Value); m.Put("edge", l.Edge!.Value); m.Put("body", l.Body!.Value); m.Put("deep", l.Deep!.Value); m.Put("bolt", l.Bolt); m.Put("threads", l.Form == CloudLook.Shape.Wisp ? 1f : 0f);
+        m.Put("lit", l.Lit!.Value); m.Put("edge", l.Edge!.Value); m.Put("body", l.Body!.Value); m.Put("deep", l.Deep!.Value); m.Put("bolt", l.Bolt); m.Put("pale", l.Pale); m.Put("threads", l.Form == CloudLook.Shape.Wisp ? 1f : 0f);
         var glow = l.Stars.Length == 0 ? Vector3.Zero : l.Stars.Aggregate(Vector3.Zero, (a, s) => a + s.Colour) / l.Stars.Length; m.Put("glow", glow); m.Put("up", l.High / U); m.Put("loose", l.Loose); m.Put("sky", l.Stars.Length == 0 ? l.Sky : 0f); m.Put("down", Math.Min(l.Down / U, -Gas + 3));
     }
 

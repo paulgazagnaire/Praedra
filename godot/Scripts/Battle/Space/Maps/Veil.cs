@@ -130,6 +130,16 @@ public sealed class Veil : SkyPlace
 
     /// <summary>Over a system its planet stands far down in the hollow, before the wall of cloud, its day on the side of the star.</summary>
     protected override void Far(SpaceSky sky) { if (sky.Over != null) sky.Add(new SpacePlanet { Home = true, HomeBright = 0.32f, At = new Vector3(22500, -70000, -35000), Radius = 12500, NightLost = 1, Drowned = 0.25f }); }
+    /// <summary>Over a desert world its rosy clouds are sand and its violet ones bone, and what the sun does not reach is slate: with a brown shade light and dark were one brown and every cloud flat. Over a swamp world all of it is grey-green haze; over every other world it stays as it was drawn.
+    /// The colour is the haze of that very world, never strong and never lighter than it was: the ships have to win. A desert whose haze is not warm (violet, rose) takes its ground instead, and none comes nearer to orange than sand does.</summary>
+    public override Basis Dye(PlanetLook world)
+    {
+        if (world.Kind is not ("desert" or "swamp")) return Basis.Identity; Vector3 rose = new(1.02f, 0.235f, 0.500f), violet = new(0.0250f, 0.0075f, 0.0380f), teal = new(0.034f, 0.235f, 0.225f); static float Light(Vector3 c) => c.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f));
+        Vector3 To(Vector3 was, float much, float r, float g, float b) => SpaceHome.Tone(new Vector3(r, g, b), much * Light(was), 0.5f); var haze = Ink.Of(world.HazeCol);
+        if (world.Kind == "swamp") return SpaceDye.Of((rose, SpaceHome.Tone(haze, 1, 0.5f).Lerp(SpaceHome.Tone(new Vector3(0.52f, 0.80f, 0.50f), 1, 0.58f), 0.6f) * 0.76f * Light(rose)), (violet, To(violet, 1.05f, 0.22f, 0.40f, 0.36f)), (teal, To(teal, 0.55f, 0.80f, 0.86f, 0.50f)));
+        if (haze.X < haze.Y || haze.Y < haze.Z) haze = Ink.Of(world.Pal[1]); var plain = new Vector3(1, 0.80f, 0.42f); var warm = SpaceHome.Calm(haze, 0.66f); /* not Tone: it lets no warm colour be stronger than 0.5 */ var sand = (plain / Light(plain)).Lerp(warm / Light(warm), 0.72f); sand.Y = sand.Z + Math.Clamp(sand.Y - sand.Z, 0.50f * (sand.X - sand.Z), 0.74f * (sand.X - sand.Z)); /* its hue: nearer to red it is the enemy's, nearer to green a swamp's */ sand *= (0.72f + 0.40f * Math.Min(1, Light(haze) / 0.70f)) * Light(rose) / Light(sand);
+        return SpaceDye.Of((rose, sand), (violet, To(violet, 1.15f, 0.37f, 0.388f, 0.435f)), (teal, To(teal, 0.55f, 0.62f, 0.80f, 0.78f)));
+    }
     protected override ImageTexture[] Paint() => [SkyNoise.Paint(1536, 1536, false, Behind), Cloud()];
-    public override void More(Node3D root, SpaceSeen seen) { var sky = Whole(root, seen, "Maps/veil_sky"); sky.Put("paint_map", Pictures[0]); sky.Put("wall_map", Pictures[1]); sky.Put("reach", Reach); sky.Put("born", Born); }
+    public override void More(Node3D root, SpaceSeen seen) { var sky = Whole(root, seen, "Maps/veil_sky"); sky.Put("paint_map", Pictures[0]); sky.Put("wall_map", Pictures[1]); sky.Put("reach", Reach); sky.Put("born", Born); if (seen.Over is { } world) sky.Put("dye", Dye(world)); }
 }

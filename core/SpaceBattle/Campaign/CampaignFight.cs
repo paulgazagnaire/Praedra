@@ -167,18 +167,20 @@ public sealed partial class CampaignFight
         {
             var scene = SpaceScene.InChase(ground, armed, runs, attacker, apart, number, data);
             scene = scene with { Ships = scene.Ships.Select((s, i) => i < armed.Ships.Length ? s : s with { Heading = SpaceMath.Wrap(s.Heading + SpaceMath.HalfTurn) }).ToImmutableArray() };
-            var there = SpaceBattle.Create(scene, data, number);
+            SpaceBattle there;
+            try { there = SpaceBattle.Create(scene, data, number); }
+            catch (ArgumentException) when (tries >= 8) { break; } // no room there: the best so far, not another place
             var pairs = there.Ships.Take(armed.Ships.Length).SelectMany(f => there.Ships.Skip(armed.Ships.Length).Select(o => (From: f, To: o))).ToList();
             if (pairs.Any(p => there.CanHurt(p.From, p.To, false))) pairs.RemoveAll(p => !there.CanHurt(p.From, p.To, false)); // else it is their squadrons that can: they come from any of their ships
             long least = pairs.Min(p => SpaceMath.Length(p.From.Motion.Xmm - p.To.Motion.Xmm, p.From.Motion.Ymm - p.To.Motion.Ymm));
             if (Math.Abs(least - wanted) < off) (off, best) = (Math.Abs(least - wanted), scene);
-            apart = Math.Max(0, apart + (wanted - least) * (tries < Nearer / 2 ? 2 : 1) / 2); // another distance may lead to another place: smaller steps after a while
+            apart = Math.Max(0, apart + (wanted - least) * (tries < 4 ? 2 : 1) / (tries < 8 ? 2 : tries < 16 ? 4 : 8)); // another distance may lead to another place: smaller steps after a while
         }
         return best!;
     }
 
     // the ships of a fleet do not stand in its middle, and rocks push them aside: so often the distance is put right at most, until it is right to within so much. DEFAULT
-    private const int Nearer = 8;
+    private const int Nearer = 24;
     private const long NearEnoughMm = 200_000;
 
     // ---- who leads

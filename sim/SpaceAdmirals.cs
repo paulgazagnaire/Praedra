@@ -335,6 +335,8 @@ internal static partial class SpaceCmd
     {
         string design = Path.Combine(dir, "design");
         var fights = SpaceFight.All(design).Where(f => which == "all" ? !f.Fleets.IsEmpty || players.Contains("simple") : which.Split(',').Contains(f.Id)).ToArray();
+        // a fight under another id (a row for a trial) has nobody aboard: no flagship and no guns that hit a fifth harder on either side, so it is not the fight that the player gets and its number is worth nothing. rule: m7-space-battle §28.5
+        if (data.Params.FightAdmirals) { var led = SpaceLeaders.Load(dir); if (fights.FirstOrDefault(f => !f.Fleets.IsEmpty && led.Pair(f.Id) is ("", _) or (_, "")) is { } nobody) throw new ArgumentException($"{nobody.Id} has no Admirals: give it a row in design/{SpaceLeaders.PairsFile}, the same two as the fight it stands for."); }
         if (trace != null) { var g = fights[0]; ISpaceCommander? me = Lead(players[0], g.Side, seed, data), they = Lead(enemy, 1 - g.Side, seed + 1_000_003, data); BoutOf(g.Scene(design, data, seed), data, seed, g.Side == 0 ? me : they, g.Side == 0 ? they : me, trace); return; }
         var all = new Bout[fights.Length * players.Length][];
         for (int i = 0; i < all.Length; i++) all[i] = new Bout[battles];
