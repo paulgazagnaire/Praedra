@@ -63,7 +63,19 @@ public partial class SpaceBefore : Control
     void Systems()
     {
         var known = PlanetLook.Names(); var of = _views = Rules.SystemPlaces.Load(_design);
-        foreach (var (id, _) in _places) _systems[id] = SpaceMap.Of(id).KeepsWorld ? [] : known.Where(s => of.TryGetValue(s, out var at) && at.Place == id).ToArray();
+        foreach (var (id, _) in _places) { _systems[id] = SpaceMap.Of(id).KeepsWorld ? [] : known.Where(s => of.TryGetValue(s, out var at) && at.Place == id).ToArray(); _worlds[id] = Many(_systems[id], known); }
+    }
+    /// <summary>The kinds of world a place stands for ("lava worlds"), by place: the place goes by the kind of the planet (82-a-map-for-every-planet), and nothing on the page said so.</summary>
+    readonly Dictionary<string, string> _worlds = new(StringComparer.Ordinal); const int Counts = 20, Shares = 15; // a kind is named when so many of 100 of the place's systems are of it and so many of 100 of that kind's worlds have the place; what is here for its own story (a graveyard, a harvested world) says nothing
+    static readonly Dictionary<string, (string One, string Many)> Kinds = new(StringComparer.Ordinal) { ["gas"] = ("a gas giant", "gas giants"), ["terran"] = ("a green world", "green worlds"), ["desert"] = ("a desert world", "desert worlds"), ["rock"] = ("a rocky world", "rocky worlds"), ["ice"] = ("an ice world", "ice worlds"), ["ocean"] = ("an ocean world", "ocean worlds"), ["swamp"] = ("a swamp world", "swamp worlds"), ["locked"] = ("a half-dark world", "half-dark worlds"), ["lava"] = ("a lava world", "lava worlds"), ["city"] = ("a city world", "city worlds"), ["ring"] = ("a built world", "built worlds"), ["shell"] = ("a built world", "built worlds") };
+    /// <summary>"a lava world", "a gas giant with a ring".</summary>
+    static string One(string system) => PlanetLook.Of(system) is { } p && Kinds.TryGetValue(p.Kind, out var k) ? k.One + (p.R.On ? " with a ring" : "") : "";
+    static string Many(string[] systems, IReadOnlyList<string> known)
+    {
+        static PlanetLook[] Worlds(IEnumerable<string> of) => of.Select(PlanetLook.Of).Where(p => p != null && Kinds.ContainsKey(p.Kind)).ToArray(); var all = Worlds(systems); var everywhere = Worlds(known).ToLookup(p => Kinds[p.Kind].Many);
+        var most = all.GroupBy(p => Kinds[p.Kind].Many).Where(g => g.Count() * 100 >= Counts * all.Length && g.Count() * 100 >= Shares * everywhere[g.Key].Count()).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => g.Key).ToArray();
+        const string Of = " worlds"; for (int i = 0; i + 1 < most.Length; i++) if (most[i].EndsWith(Of) && most[^1].EndsWith(Of)) most[i] = most[i][..^Of.Length]; // "green and ocean worlds"
+        return most.Length == 0 ? "" : (most.Length == 1 ? most[0] : string.Join(", ", most[..^1]) + " and " + most[^1]) + (all.All(p => p.R.On) ? " with a ring" : "");
     }
     public string[] Homes => _systems[_now.Place];
     /// <summary>Any of the systems that have this place.</summary>
