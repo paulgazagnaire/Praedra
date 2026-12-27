@@ -12,7 +12,9 @@ public sealed class IceRing : SpaceMap
     public override string Id => "icering";
     public override string Title => "The Ice Ring";
     public override string Words => "Every chunk hides a whole fleet. You meet at the corners.";
-    public override SunLook Sun => new() { From = 41.5f, Up = 17, Colour = new(0.95f, 0.985f, 1.02f), Strength = 1.48f, Above = new(0.070f, 0.122f, 0.150f), Below = new(0.018f, 0.038f, 0.048f), Back = new(0.10f, 0.14f, 0.16f) };
+    /// <summary>The ring bends round its stones and its shadow runs over them: neither may turn without them.</summary>
+    public override bool Stands => true;
+    public override SunLook Sun => new() { From = 41.5f, Up = 17, Colour = new(0.95f, 0.985f, 1.02f), Strength = 1.48f, Above = new(0.070f, 0.122f, 0.150f), Below = new(0.018f, 0.038f, 0.048f), Back = new(1.00f, 1.42f, 1.68f) };
     public override GasLook Gas => null;
 
     /// <summary>The ring one fights in: it runs up to the left, its world stands to the right behind it, and the world's shadow falls over it as sharp as a cut.</summary>
@@ -31,13 +33,13 @@ public sealed class IceRing : SpaceMap
 
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/icering_view") }; Ground.In(seen.Wide).Put(m, seen, Bands, RingFrom, RingTill, seen.Bodies.ToArray(), Far.Select(f => new Vector4(f.Run, f.Off, f.Size * 0.62f, f.Size * 0.9f)).ToArray());
-        m.Put("rg_pale", new Vector3(0.52f, 1.02f, 1.32f)); m.Put("rg_dim", new Vector3(0.026f, 0.082f, 0.084f)); m.Put("rg_night", new Vector3(0.0022f, 0.0056f, 0.0064f)); m.Put("rg_cold", new Vector3(0.66f, 0.95f, 0.90f)); m.Put("rg_warm", new Vector3(0.94f, 1, 1.04f)); m.Put("rg_stony", new Vector2(1, 1.4f)); m.Put("rg_depth", new Vector3(0.0004f, 0.0006f, 0.0009f)); m.Put("rg_calm", 0.23f); m.Put("rg_quiet", new Vector2(9, 30)); m.Put("rg_lines", 0.6f); m.Put("rg_day", 0.72f); m.Put("rg_grain", RingGrain.Ice); m.Put("rg_grainy", 1); m.Put("rg_hair", 0.3f);
+        var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/icering_view") }; Ground.In(seen.Wide).Put(m, seen, Bands, RingFrom, RingTill, seen.Bodies.ToArray(), Far.Select(f => new Vector4(f.Run * (seen.Wide ? WidePlaces : 1), f.Off * (seen.Wide ? WidePlaces : 1), f.Size * 0.62f, f.Size * 0.9f)).ToArray());
+        m.Put("rg_pale", new Vector3(0.70f, 1.05f, 1.26f)); m.Put("rg_dim", new Vector3(0.026f, 0.082f, 0.084f)); m.Put("rg_night", new Vector3(0.0018f, 0.0044f, 0.0054f)); m.Put("rg_cold", new Vector3(0.66f, 0.95f, 0.90f)); m.Put("rg_warm", new Vector3(0.94f, 1, 1.04f)); m.Put("rg_stony", new Vector2(1, 1.4f)); m.Put("rg_depth", new Vector3(0.0004f, 0.0006f, 0.0009f)); m.Put("rg_calm", 0.36f); m.Put("rg_quiet", new Vector2(9, 30)); m.Put("rg_lines", 0); m.Put("rg_day", 0.72f); m.Put("rg_grain", RingGrain.Ice); m.Put("rg_grainy", 1); m.Put("rg_hair", 0.3f);
         seen.Dress(m); var dots = new SpaceDots(seen, m); root.AddChild(dots); var sheet = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_sheet"), RenderPriority = -69 }); sheet.Put("seen", dots.GetTexture()); sheet.Put("in_shade", 0.30f);
         root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(160000, 160000), SubdivideDepth = 24, SubdivideWidth = 24 }, Layers = 2, MaterialOverride = sheet, Position = new Vector3(0, -220, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
     }
     /// <summary>Only stones and ice lie in the world's shadow, never the ships.</summary>
-    public override Func<Vector3, float> Dusk(Basis sky) => Here.Night(sky, 0.10f);
+    public override Func<Vector3, float> Dusk(Basis sky) => Here.Night(sky, 0.06f);
 
     // ---------------------------------------------------------------- the giants
 

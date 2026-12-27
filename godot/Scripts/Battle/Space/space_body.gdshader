@@ -223,7 +223,7 @@ void fragment() {
 	v_sky += vec3(0.056, 0.202, 0.308) * smoothstep(0.62, 0.20, wide_n.y) * v_kind.a * band * mix(0.35, 1.0, crack) * (1.0 - 0.8 * v_rest.x * smoothstep(0.0, 0.5, dot(wide_n, sun_dir)));
 #endif
 	if (dusky > 0.0) { // in the wide shadow of a planet the sky has less light too, else great pale stones shine in it as if they lay in the sun
-		float lit = planet_leaves(v_world); v_sky *= mix(0.30, 1.0, lit);
+		float lit = planet_leaves(v_world); v_sky *= mix(vec3(0.17, 0.20, 0.25), vec3(1.0), lit);
 #ifdef ICE
 		v_rest.w = 1.0 - (1.0 - v_rest.w) * mix(0.45, 1.0, lit);
 #endif
