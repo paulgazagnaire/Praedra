@@ -121,7 +121,7 @@ vec3 fire_on_stone(vec3 l) { return vec3(l.r, max(l.gb, l.r * vec2(0.88, 0.59)))
 vec3 lamp_on_stone(vec3 l) { return l.r > l.b ? vec3(l.r, min(l.g, l.r * 0.88), max(l.b, l.r * 0.59)) : l; }
 // On stone the lamp counts only close by, and what is lit already takes little more: a lamp for every hit, up to eight of them, all reaching over the whole rock and
 // all added up, made it flash white from edge to edge, brighter than the ships that fought beside it. there: what light() has gathered so far (DIFFUSE_LIGHT).
-vec3 lamp_joins(vec3 light, vec3 there) { return light * clamp(1.0 - 2.0 * dot(there, vec3(0.3, 0.6, 0.1)), 0.0, 1.0); }
+vec3 lamp_joins(vec3 light, vec3 there) { return light * clamp(1.0 - 1.3 * dot(there, vec3(0.3, 0.6, 0.1)), 0.0, 1.0); }
 // And on a hull. Pale yellow light on dark grey steel is OLIVE, and a dozen hits painted a whole giant with it from end to end. Steel therefore gets a warm white that
 // is redder than it is green (red as strong as green, with less blue, IS olive), and what comes further along the hull is a plain grey light, and little of it.
 // Blue light (engines, guns) stays as it is.
