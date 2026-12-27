@@ -67,7 +67,7 @@ public partial class SpaceCommand
         foreach (var s in low.Reverse())
         {
             string why = !asks.Contains(s) ? "too late" : stops ? "asked" : !_stopsDying ? "switched off" : _dyingStops >= _screen.DyingStops ? "three stops" : "another one just before"; bool waits = why == "another one just before", first = _line.Add(s.Id);
-            if (!waits) _third.Add(s.Id); else { _asksLater.Add(s.Id); if (!first) continue; } /* the second one within 20 seconds has its line of news and is asked about when they are over, if it is still dying then (the Admiral, order 176: before, it was never asked about again, and the flagship went that way) */ _dyingWhy.Add((s.Id, why, _clock)); if (first || why == "asked") Put(s.Id, DyingWords(s), true);
+            if (!waits) _third.Add(s.Id); else if (!_asksLater.Add(s.Id)) continue; /* the second one within 20 seconds has its line of news and is asked about when they are over, if it is still dying then (the Admiral, order 176: before, it was never asked about again, and the flagship went that way) */ _dyingWhy.Add((s.Id, why, _clock)); if (first || why == "asked") Put(s.Id, DyingWords(s), true);
         }
         if (!stops) return;
         _dying = [.. asks.Select(s => s.Id)]; _dyingStops++; _dyingAt = _clock; _dyingSince = _stoppedAt = _real; _host.Paused = true; _stopFor = asks.Length > 1 ? $"{Few1(asks.Length)} of your ships are dying. " : $"Your {asks[0].Class.Name} is dying{(StillFor(asks[0].Id) is <= Tells1 and var secs ? $", {Math.Max(1, Mathf.RoundToInt(secs))} s left" : "")}. "; _wasChosen ??= [.. _chosen]; _askedFor = _dying; Choose(_dying); ShowDying();
