@@ -58,6 +58,8 @@ public abstract class SpaceMap
     public virtual bool KeepsWorld => false;
     /// <summary>What becomes of its colours over a system's world (<see cref="SpaceDye"/>). Nothing: they stay as they are.</summary>
     public virtual Basis Dye(PlanetLook world) => Basis.Identity;
+    /// <summary>The same for its chart on the page before the battle, which is one finished picture.</summary>
+    public virtual Basis ChartDye(PlanetLook world) => Dye(world);
     /// <summary>How much more of that colour its clouds show where the sun falls on them, 0 to 1; the shade stays as it is.</summary>
     public virtual float Sunny(PlanetLook world) => 0;
     /// <summary>What only this place has. Asked once when the scene is built; <see cref="SpaceSeen.Each"/> comes with every picture.</summary>

@@ -107,7 +107,7 @@ public partial class SpaceBefore
     /// <summary>A chart of this place in the colours of the world it lies over (<see cref="SpaceDye"/>): the painted one is only coloured anew, so the next system is there at once. Those of the world before are thrown away.</summary>
     ImageTexture InItsColours(ImageTexture chart)
     {
-        if (PlanetLook.Of(_now.Over) is not { } world || SpaceMap.Of(_now.Place).Dye(world) is var dye && dye == Basis.Identity) return chart; if (_dye != dye) { _dye = dye; _dyed.Clear(); }
+        if (PlanetLook.Of(_now.Over) is not { } world || SpaceMap.Of(_now.Place).ChartDye(world) is var dye && dye == Basis.Identity) return chart; if (_dye != dye) { _dye = dye; _dyed.Clear(); }
         if (!_dyed.TryGetValue(chart, out var its)) _dyed[chart] = its = ImageTexture.CreateFromImage(chart.GetImage().Dyed(dye, Ui.You, Ui.Enemy)); return its;
     }
     Basis _dye = Basis.Identity; readonly Dictionary<ImageTexture, ImageTexture> _dyed = new();
