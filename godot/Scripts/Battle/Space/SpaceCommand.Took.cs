@@ -37,6 +37,6 @@ int many = by[0].Value.By.Count; bool only = _log.Ships.Count(o => !o.Hand && o.
     /// <summary>How many enemy bombers the player sees near this ship. Whether they have torpedoes left nobody knows of an enemy's.</summary>
     int BombersBy(int ship) => _view.Ship(ship) is not { } s ? 0 : _view.Fighters.Count(f => f.Side != s.Side && f.Motion is { } m && _view.Data[f.Class.Name].Fighter is { Torpedoes: > 0 } && Place(m).DistanceTo(Place(s.Motion)) < BombersNear);
     /// <summary>Behind "shield down": the bombers that are near then. They come at once, that is what they waited for.</summary>
-    string AndBombers(int ship) { int near = Yours(ship) && !Watching ? BombersBy(ship) : 0; if (near < BombersMany || BombsTold(ship)) return ""; _said[(ship, OnIt)] = _clock; return $", {near} bombers near"; }
+    string AndBombers(int ship) { int near = Yours(ship) && !Watching && !_bombs.Any(b => b.Go) /* they go for one ship then, and the red line says so: beside "Ten bombers go for your Edict" stood "Your Decree: shield down, 10 bombers near" */ ? BombersBy(ship) : 0; if (near < BombersMany || BombsTold(ship)) return ""; _said[(ship, OnIt)] = _clock; return $", {near} bombers near"; }
     const string OnIt = "bombers on it";
 }

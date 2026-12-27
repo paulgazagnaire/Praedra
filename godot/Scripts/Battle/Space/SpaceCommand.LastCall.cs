@@ -18,8 +18,8 @@ public partial class SpaceCommand
     public string LastCall => _lastCall;
     /// <summary>The rules' own forecast of a moment ago: sent away now it does not live long enough. rule: m7-space-battle §30.6</summary>
     public bool WillNotLast(int ship) => _foreseen.TryGetValue(ship, out var f) && f.Late && _clock - f.At < Holds2;
-    /// <summary>Only a ship that can be sent away and has lost a quarter of its hull is asked about: of the others the forecast is wrong too often (order 87).</summary>
-    static bool Asks1(Rules.ShipView s) => s.CannotLeave == null && Hurt(s);
+    /// <summary>Only a ship that can be sent away and may be called dying is asked about. Not from three quarters of the hull on, as elsewhere (order 87): of 13 dying ships between 75 and 80 of 100 that the forecast gave up none lived that stayed and 2 that were sent away (records/dying-build-32.txt), and the battle stood still for an Edict with half a minute to live and "Retreat takes more than 2 min" (the critic).</summary>
+    bool Asks1(Rules.ShipView s) => s.CannotLeave == null && s.Hull * 100 < s.Class.HullMilli * Math.Max(75, _screen.DyingBelowPercent);
 
     /// <summary>Asks the rules about every big ship of the player that is under fire and not far from being called dying, once a second and beside the picture: the answer has to be there before the battle stops.</summary>
     void Foresee()
@@ -50,7 +50,7 @@ public partial class SpaceCommand
             if (_foreseen.GetValueOrDefault(id).Late) _hopes1.Remove(id); else if (!_hopes1.TryAdd(id, _clock) && _clock - _hopes1[id] >= Hopes) { _givenUp.Remove(id); _hopes1.Remove(id); }
         }
         int at = _lastCall == null ? -1 : _news.FindIndex(n => n.Text == _lastCall); string says = LastCallSays(); if (says == null) { if (at >= 0) _news.RemoveAt(at); _lastCall = null; return; }
-        int ship = _givenUp.Keys.OrderByDescending(i => _log.Ships[i].Length).ThenBy(i => i).First(); _lastCall = says; if (at >= 0) _news[at] = (ship, says, at < _news.Count ? _news[at].At : _clock, true); else Put(ship, says, true);
+        int ship = _givenUp.Keys.OrderByDescending(i => _log.Ships[i].Length).ThenBy(i => i).First(); _lastCall = says; if (at >= 0) _news[at] = (ship, says, at < _news.Count ? _news[at].At : _clock, true); else { if (Reads < 0) _news.RemoveAll(n => n.Ship == ship && !Pinned(n.Text) && n.Text.Contains("hull left")); /* "Your Edict has three quarters of its hull left" stood right over it */ Put(ship, says, true); }
     }
 
     string LastCallSays()
