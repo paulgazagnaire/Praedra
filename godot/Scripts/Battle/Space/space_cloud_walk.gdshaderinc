@@ -29,6 +29,7 @@ uniform int ship_count = 0;
 uniform vec4 holes[6];          // what a dying ship tears open in this cloud: where, how far round (units)
 uniform float torn[6];          // and how much of the cloud is gone there, 0 to 1
 uniform int hole_count = 0;
+uniform float roads = 0.0;      // 1: a place whose dust and pebbles make way for a hull (SpaceMap.Furrow): there the picture of the field keeps how open a road is in its first colour (space_wake)
 uniform vec4 furrows = vec4(1e5, 1e5, -1e5, -1e5); // the piece of this cloud (from x, z to x, z) in which a ship the player sees is under way, or was a moment ago; nowhere: from above to below
 const int STEPS = 46;
 const float SKIP = 16.0; // SpaceClouds.SkipMost
@@ -46,7 +47,7 @@ vec3 fire_light(vec2 p) {
 }
 
 // The furrow a ship leaves on its way through (SpaceField.Band: only for a ship the player sees, along the way it really came): how open it still is.
-float furrow(vec2 p) { vec2 u = p / field_span + 0.5; return textureLod(field_map, vec2(clamp(u.x, 0.001, 0.999) * 0.5 + 0.5, clamp(u.y, 0.001, 0.999)), 0.0).g; }
+float furrow(vec2 p) { vec2 u = p / field_span + 0.5, f = textureLod(field_map, vec2(clamp(u.x, 0.001, 0.999) * 0.5 + 0.5, clamp(u.y, 0.001, 0.999)), 0.0).rg; return roads > 0.5 ? f.r * 0.45 : f.g; }
 
 // Its light and how much it hides of what lies behind it, from t0 to t1 along the line of sight.
 vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {

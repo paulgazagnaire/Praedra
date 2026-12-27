@@ -63,7 +63,7 @@ public sealed class DustRing : SpaceMap
     static CloudLook Dusty(Bank b, bool east) { var rounds = Rounds(b, east).ToArray(); int seed = b.Seed * 2 + (east ? 1 : 0); return new(rounds)
     {
         Form = CloudLook.Shape.Dust, Heads = Strands(rounds, seed), Frays = Frays(rounds), Tops = Tops(rounds), Seed = seed, High = b.High, Down = 40 + b.High, Uneven = 0.25f, Long = 0.95f, Hard = 1.05f, Coarse = 0.70f, Grain = 1.0f, Thick = b.Thick, Wind = new Vector2(Along.X, Along.Z) * 0.95f, Loose = 0.8f, Haze = 0.28f, Sky = 0.7f, Facing = 0.8f,
-        Lit = new(0.83f, 0.520f, 0.228f), Edge = new(0.215f, 0.134f, 0.058f), Body = new(0.030f, 0.020f, 0.012f), Deep = new(0.0075f, 0.0052f, 0.0036f),
+        Lit = new(1.04f, 0.655f, 0.291f), Edge = new(0.215f, 0.134f, 0.058f), Body = new(0.030f, 0.020f, 0.012f), Deep = new(0.0075f, 0.0052f, 0.0036f),
     }; }
     /// <summary>A bank lies highest in its middle and runs out low at both ends.</summary>
     static float[] Tops((float X, float Z, float R)[] rounds) => [.. Enumerable.Range(0, rounds.Length).Select(i => 0.42f + 0.68f * MathF.Pow(MathF.Sin(Mathf.Pi * (i + 0.5f) / rounds.Length), 0.7f))];
