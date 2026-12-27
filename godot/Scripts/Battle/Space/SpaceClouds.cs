@@ -68,6 +68,8 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
     public Vector2 Wind { get; init; }
     /// <summary>How far that wind draws its bulges out: 0.62 two and a half times as long as wide, 0.9 long strands, as dust lies in a ring.</summary>
     public float Long { get; init; } = 0.62f;
+    /// <summary>For each of the <see cref="Heads"/> how far it is torn into threads that run along the wind: 0 whole, 1 hardly anything left of it. Empty: all of them whole. Only for <see cref="Shape.Dust"/>: a bank that ends in a round head looks like a loaf.</summary>
+    public float[] Frays { get; init; } = [];
     /// <summary>How much loose haze hangs round it.</summary>
     public float Haze { get; init; } = 1;
     /// <summary>Another number, other bulges.</summary>
@@ -125,7 +127,7 @@ public partial class SpaceClouds : Node3D
 
     static Block Make(CloudLook look, Vector3 sun)
     {
-        var balls = look.Drawn.Select((c, i) => (At: new Vector2(c.X / U, c.Z / U), R: c.R / U, Tall: look.Top(c.X, c.Z) * (1 + look.Uneven * (2 * SpaceLook.Hash(i, 5, 620 + look.Seed) - 1.1f)))).ToArray(); float up = look.High / U, down = Math.Min(look.Down / U, -Gas + 3), room = Rim + 2.5f;
+        var balls = look.Drawn.Select((c, i) => (At: new Vector2(c.X / U, c.Z / U), R: c.R / U, Tall: look.Top(c.X, c.Z) * (1 + look.Uneven * (2 * SpaceLook.Hash(i, 5, 620 + look.Seed) - 1.1f)), Fray: i < look.Frays.Length ? look.Frays[i] : 0)).ToArray(); float up = look.High / U, down = Math.Min(look.Down / U, -Gas + 3), room = Rim + 2.5f;
         var low = new Vector3(balls.Min(b => b.At.X - b.R) - room, -down, balls.Min(b => b.At.Y - b.R) - room); var high = new Vector3(balls.Max(b => b.At.X + b.R) + room, up * Math.Max(1.45f, balls.Max(b => b.Tall) * 1.3f) + 1, balls.Max(b => b.At.Y + b.R) + room);
         { var w = look.Wind * Veils; foreach (var b in balls) { var e = b.At + w * b.R; low.X = Math.Min(low.X, e.X - b.R * 0.8f); low.Z = Math.Min(low.Z, e.Y - b.R * 0.8f); high.X = Math.Max(high.X, e.X + b.R * 0.8f); high.Z = Math.Max(high.Z, e.Y + b.R * 0.8f); } }
         Vector3 at = (low + high) / 2, half = (high - low) / 2; float cell = Math.Max(0.45f, MathF.Pow(half.X * half.Y * half.Z * 8 / (look.Form == CloudLook.Shape.Heap ? 2 * Voxels : Voxels), 1 / 3f)); int nx = (int)MathF.Ceiling(half.X * 2 / cell), ny = (int)MathF.Ceiling(half.Y * 2 / cell), nz = (int)MathF.Ceiling(half.Z * 2 / cell);
@@ -210,16 +212,16 @@ public partial class SpaceClouds : Node3D
     /// <summary>How thick the cloud is at a place, before it is cut off at 0: a body as wide as its circles, flat below and domed above, with a structure of its kind on it. The structure moves its edge by no
     /// more than about 100 m.</summary>
     const float Veils = 2.6f; // so many times its radius a round's veil blows off
-    /// <summary>What all spots over one place of the ground share: how deep it lies in the rounds (Sum), the nearest middle (in shares of its radius), how tall they are, how far it lies in the lee of one.</summary>
-    static (float Sum, float Mid, float Tall, float Lee) Above(Vector3 p, (Vector2 At, float R, float Tall)[] balls, CloudLook look)
+    /// <summary>What all spots over one place of the ground share: how deep it lies in the rounds (Sum), the nearest middle (in shares of its radius), how tall they are, how far it lies in the lee of one, how torn they are.</summary>
+    static (float Sum, float Mid, float Tall, float Lee, float Fray) Above(Vector3 p, (Vector2 At, float R, float Tall, float Fray)[] balls, CloudLook look)
     {
-        float sum = 0, mid = 9, tall = 0, lee = 0, torn = look.Wind.Length(); foreach (var (at, r0, t0) in balls) { float u = new Vector2(p.X - at.X, p.Z - at.Y).Length() / r0, w0 = MathF.Exp(Math.Min((1 - u) * r0, 40)); mid = Math.Min(mid, u); sum += w0; tall += w0 * t0; }
-        if (torn > 0) { var way = look.Wind / torn; foreach (var (at, r0, _) in balls) { var e = (new Vector2(p.X, p.Z) - at) / r0; float along = e.Dot(way), across = e.Cross(way); if (along <= 0 || along > Veils) continue; float wide = 0.92f - 0.26f * along; lee = Math.Max(lee, MathF.Exp(-across * across / (wide * wide) * 1.6f) * (1 - along / Veils)); } }
-        return (sum, mid, tall, lee);
+        float sum = 0, mid = 9, tall = 0, lee = 0, fray = 0, torn = look.Wind.Length(); foreach (var (at, r0, t0, f0) in balls) { float u = new Vector2(p.X - at.X, p.Z - at.Y).Length() / r0, w0 = MathF.Exp(Math.Min((1 - u) * r0, 40)); mid = Math.Min(mid, u); sum += w0; tall += w0 * t0; fray += w0 * f0; }
+        if (torn > 0) { var way = look.Wind / torn; foreach (var (at, r0, _, f0) in balls) { var e = (new Vector2(p.X, p.Z) - at) / r0; float along = e.Dot(way), across = e.Cross(way); if (along <= 0 || along > Veils) continue; float wide = 0.92f - 0.26f * along; lee = Math.Max(lee, MathF.Exp(-across * across / (wide * wide) * 1.6f) * (1 - along / Veils) * (f0 > 0 ? SkyNoise.Step(0, 0.9f, along) : 1)); } } // it begins at the round's middle: a torn round is too thin to hide a sharp beginning
+        return (sum, mid, tall, lee, sum > 1e-12f ? fray / sum : 0);
     }
-    static float Thick(Vector3 p, (float Sum, float Mid, float Tall, float Lee) over, CloudLook look, float up, float down, Basis[] turned)
+    static float Thick(Vector3 p, (float Sum, float Mid, float Tall, float Lee, float Fray) over, CloudLook look, float up, float down, Basis[] turned)
     {
-        var (sum, mid, tall, lee) = over; float torn = look.Wind.Length(), veil = -1.2f; var way = torn > 0 ? look.Wind / torn : Vector2.Zero;
+        var (sum, mid, tall, lee, fray) = over; var spot = p; float torn = look.Wind.Length(), veil = -1.2f; var way = torn > 0 ? look.Wind / torn : Vector2.Zero;
         if (lee > 0.02f && Math.Abs(p.Y) < 9) { float a = p.X * way.X + p.Z * way.Y, c = p.X * way.Y - p.Z * way.X; var s = new Vector3(a * 0.020f, p.Y * 0.11f, c * 0.115f + 0.5f * SkyNoise.N3(new Vector3(a * 0.05f, 3, c * 0.05f))) + Vector3.One * look.Seed * 3.7f; float t = 0.55f * Thread(s) + 0.45f * Thread(s * 2.3f + Vector3.One * 5); veil = -0.30f + torn * lee * (0.10f + 0.62f * t) - p.Y * p.Y * 0.006f; }
         up *= sum > 1e-12f ? tall / sum : 1;
         float outside = -MathF.Log(sum + 1e-30f), edge = Math.Max(0, 1 + outside / Rim - (p.Y < 0 ? look.Loose * 0.45f * SkyNoise.Step(0, 0.7f, -p.Y / down) : 0)), y = p.Y > 0 ? p.Y / up : p.Y / down * 0.7f; bool tower = look.Form == CloudLook.Shape.Tower;
@@ -231,10 +233,15 @@ public partial class SpaceClouds : Node3D
         {
             CloudLook.Shape.Wisp => SkyNoise.N3(T(0) * 0.7f + one * 11) * W(0.40f, 0.26f) + Puffs(T(3) * 1.2f) * W(0.30f, 0.22f) + Thread(T(4) * 1.9f + one * 4) * W(0.16f, 0.26f) + Puffs(T(5) * 4.6f + one * 9) * W(0.12f, 0.20f) + Puffs(T(6) * 10.5f + one * 2) * W(0.04f, 0.08f),
             CloudLook.Shape.Heap => SkyNoise.N3(T(0) * 0.6f + one * 11) * W(0.36f, 0.22f) + Puffs(T(3) * 1.15f) * W(0.32f, 0.28f) + rough * (Puffs(T(4) * 2.7f + one * 4) * W(0.15f, 0.26f) + Puffs(T(5) * 6 + one * 9) * W(0.08f, 0.14f) + Puffs(T(6) * 12.3f + one * 2) * W(0.03f, 0.05f)) + (1 - rough) * W(0.12f, 0.20f) + W(0.05f, 0),
-            CloudLook.Shape.Dust => -0.25f + SkyNoise.N3(T(0) * 0.8f + one * 11) * W(0.60f, 0.50f) + SkyNoise.N3(T(3) * 1.9f) * W(0.52f, 0.48f) + Thread(T(4) * 2.4f + one * 4) * W(0.20f, 0.30f) + SkyNoise.N3(T(5) * 5.2f + one * 9) * W(0.12f, 0.14f) + Thread(T(6) * 9.5f + one * 2) * W(0.06f, 0.08f),
+            CloudLook.Shape.Dust => -0.31f + SkyNoise.N3(T(0) * 0.8f + one * 11) * W(0.52f, 0.46f) + SkyNoise.N3(T(3) * 1.9f) * W(0.46f, 0.44f) + Thread(T(4) * 2.4f + one * 4) * W(0.22f, 0.30f) + SkyNoise.N3(T(5) * 4.6f + one * 9) * W(0.30f, 0.32f) + Thread(T(6) * 8.5f + one * 2) * W(0.13f, 0.16f),
             _ => SkyNoise.N3(T(0) * 0.8f + one * 11) * W(0.34f, 0.18f) + Puffs(T(3) * 1.5f) * W(0.30f, 0.24f) + Puffs(T(4) * 3.4f + one * 4) * W(0.13f, 0.34f) + Puffs(T(5) * 7 + one * 9) * W(0.06f, 0.18f) + Puffs(T(6) * 12.3f + one * 2) * W(0.03f, 0.05f) + W(0.06f, 0),
         };
         float low = look.Tops.Length > 0 && sum > 1e-12f ? Math.Clamp(1 - tall / sum, 0, 0.6f) : 0; /* a head is as big on a tower as elsewhere: measured by the tower's height it would come off its top in crumbs */ float bulge = (n - 0.50f) * (1.75f + 1.2f * low) * (1 + (Math.Min(1, 12.5f / up) - 1) * y * y / Math.Max(r * r, 0.01f)), v = 1.14f - r + W(bulge, Math.Clamp(bulge * (1 + 0.5f * torn), -0.34f - 0.22f * torn, 0.42f));
+        if (fray > 0.01f && torn > 0) // torn into threads along the wind, finer and finer towards its end
+        {
+            float a = spot.X * way.X + spot.Z * way.Y, c = spot.X * way.Y - spot.Z * way.X, seed = look.Seed * 5.3f; var s = new Vector3(a * 0.011f + seed, spot.Y * 0.08f, c * 0.19f + 1.1f * SkyNoise.N3(new Vector3(a * 0.030f, 5, c * 0.04f + seed)));
+            float t = 0.62f * SkyNoise.N3(s) + 0.38f * SkyNoise.N3(new Vector3(s.X * 1.9f, s.Y * 2, s.Z * 2.3f) + one * 3); v -= 5.5f * Math.Max(0, 0.27f + 0.40f * fray - t) * Math.Min(1, fray * 3) + 0.10f * fray; v = Math.Min(v, Mathf.Lerp(1.4f, 0.05f, MathF.Sqrt(SkyNoise.Step(0.25f, 0.95f, fray)))); // and ever thinner: one sees through its end
+        }
         return Math.Max(v, veil);
     }
 
