@@ -285,7 +285,7 @@ void fragment() {
 	if (windows > 0.0 && on > 0.0 && inside < 0.5 && int(COLOR.a * 255.0 + 0.5) >= gun_n * 2) {
 		float roof = smoothstep(0.5, 0.8, abs(n.y)), room = (v_edged < 0.5 ? 1.0 : smoothstep(1.4, 2.6, rim - 0.6 * fine)) * smoothstep(1.5, 2.4, torn_near) * (1.0 - pt) * (1.0 - smoothstep(0.0, 0.4, heat));
 		if (coil.w > 0.0) { vec3 o = p - coil.xyz; room *= smoothstep(0.20, 0.32, length(vec2(length(mix(o.xy, o.xz, coil_flat)) - coil.w, mix(o.z, o.y, coil_flat))) / coil.w); } // nobody lives in the coils
-		room *= lived_in(p); if (intact) room *= 1.0 - v_slim; vec2 sill = q; float face = floor(n.x * 2.0 + 0.5) + 5.0 * floor(n.z * 2.0 + 0.5) + 11.0 * floor(n.y * 2.0 + 0.5);
+		room *= lived_in(p); if (intact && !same_lights) room *= 1.0 - v_slim; vec2 sill = q; float face = floor(n.x * 2.0 + 0.5) + 5.0 * floor(n.z * 2.0 + 0.5) + 11.0 * floor(n.y * 2.0 + 0.5);
 		if (runs_on) { vec3 to_side = abs(n); bool up = to_side.y > max(to_side.x, to_side.z), ahead = to_side.z > max(to_side.x, to_side.y); sill = (ahead ? p.xy : up ? p.zx : p.zy) * grown; face = up ? 11.0 * sign(n.y) : ahead ? 5.0 * sign(n.z) : sign(n.x); }
 		if (room > 0.0) shine += windows_on(sill, px, face, mix(windows < 1.5 ? 0.62 : 0.50, 0.18, roof) * mix(1.0, outer.y, step(outer.x, abs(p.x))) * (intact ? 1.0 : smoothstep(0.32, 0.60, A.g)) * mix(1.0, 1.6, clamp(px * 8.0 - 0.3, 0.0, 1.0))) * mix(3.2, 6.0, clamp(px * 8.0 - 0.3, 0.0, 1.0)) * on * room * mix(0.15, 1.0, dark);
 	}
