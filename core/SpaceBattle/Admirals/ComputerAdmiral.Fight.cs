@@ -10,6 +10,8 @@ public sealed partial class ComputerAdmiral
     private static readonly long[] FarMm = { 1_500_000, 3_500_000 }; // the places it weighs lie so far off
     private const int StrongPercent = 150, StillStrongPercent = 120; // of what it knows of the enemy: with so much it goes straight in. rule: m7-space-battle §30.4 (board order 130)
     private const long EdgeSpareMm = 300_000;     // and so far from the edge of the field
+    private const int TurnBackDegrees = 100;      // an order that leads so far off the last one sends a ship back,
+    private const int TurnBackQuarters = 2;       // and it is too soon for that before the ship could have made so many quarter turns. DEFAULT. rule: m7-space-battle §30.4
     private const long DoneMm = 500_000;          // a ship this near to its place may get another order
     private const int SayPercent = 40;            // a side with so much less left than the other takes another plan
 
@@ -119,6 +121,23 @@ public sealed partial class ComputerAdmiral
             _ => false,
         };
     }
+
+    /// <summary>This order would send a big ship back before it could even have turned to the way it was told last. rule: m7-space-battle §30.4 (It does not send a big ship back)</summary>
+    private bool TurnsBack(ShipView s, SpaceOrder next)
+    {
+        if (s.Class.Small || !_toldAt.TryGetValue(s.Id, out int at) || _p.Tick - at >= TurnBackQuarters * s.Class.QuarterTicks) return false;
+        if (s.Order is not { } old || GoalOf(old) is not { } had || GoalOf(next) is not { } will || Picture.Far(s.Motion, had) <= DoneMm) return false; // it is there: it may go anywhere
+        return Math.Abs(SpaceMath.Delta(Bearing(had), Bearing(will))) > TurnBackDegrees * SpaceMath.Degree;
+        int Bearing((long X, long Y) p) => SpaceMath.Direction(p.X - s.Motion.Xmm, p.Y - s.Motion.Ymm);
+    }
+
+    /// <summary>Where an order leads: the end of a way, or the enemy it goes for.</summary>
+    private (long X, long Y)? GoalOf(SpaceOrder o) => o.Kind switch
+    {
+        SpaceOrderKind.Move => o.Points[^1],
+        SpaceOrderKind.Attack => _p.Foe(o.Target) is { } f ? (f.M.Xmm, f.M.Ymm) : null,
+        _ => null,
+    };
 
     // ---- the orders as jobs on the table
 
@@ -234,7 +253,7 @@ public sealed partial class ComputerAdmiral
         {
             if (job == had || vain && order.Kind == SpaceOrderKind.Move && Picture.Far(ship.Motion, order.Points[^1]) <= DoneMm) continue; // not to the same place again
             jobs[i] = job;
-            long v = _table.Play(jobs, _d.AheadS);
+            long v = _table.Play(jobs, _d.AheadS) - (TurnsBack(ship, order) ? Margin * _d.TurnBackMargin : 0);
             if (v > best) (best, pick) = (v, order);
             yield return true;
         }

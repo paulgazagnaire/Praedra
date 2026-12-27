@@ -30,6 +30,8 @@ public sealed record AdmiralDials
     public int CollectiveKeepTicks { get; init; } = 100;
     /// <summary>Another order must be better by this much, in hundredths of a point of cost, or the old one stands.</summary>
     public int Margin { get; init; } = 60;
+    /// <summary>An order that sends a big ship back the way it came must be better by so many margins more. 0 = no more than any other. rule: m7-space-battle §30.4 (It does not send a big ship back)</summary>
+    public int TurnBackMargin { get; init; } = 8;
     /// <summary>It also keeps away, and works its way to a stern. rule: m7-space-battle §23</summary>
     public bool Manners { get; init; } = true;
     /// <summary>It knows more than one plan.</summary>
