@@ -25,7 +25,7 @@ void fragment() {
 	if (wide < 1.0) { f = wind == vec2(0.0) ? texture(gas_map, v_at.zx * 0.031 - vec2(drift * 0.0004, 0.0)) : texture(gas_map, vec2(dot(v_at.xz, wind) * 0.0055 - drift * 0.0002, dot(v_at.xz + v_sway * 500.0, vec2(-wind.y, wind.x)) * 0.017), 2.0); near.r *= mix(0.45 + 1.15 * f.x, 1.0, wide); }
 	float one = min(near.r * (0.10 + 0.90 * near.r) * 1.15, 1.0), two = deep * (0.10 + 0.90 * deep) * 0.7, all = veils * mix(0.38, 1.0, wide) * (1.0 - (1.0 - one) * (1.0 - two));
 	float dusk = 0.0, sun = texture(shade_map, uv).r; if (under > 0.0) { // the solid things and clouds before the sun throw a shadow through the depth of the gas: from low one looks through more of it
-		vec3 look = normalize(v_at - from); dusk = 1.0 - pow(1.0 - min(under * (1.0 - sun) * smoothstep(0.035, 0.20, near.r) * (0.62 + 0.8 * f.x), 0.95), clamp(-0.79 / look.y, 0.8, 3.0)); dusk *= smoothstep(0.08, 0.32, length(look - normalize(shines - from)));
+		vec3 look = normalize(v_at - from); dusk = 1.0 - pow(1.0 - min(under * gone_below(uv) * smoothstep(0.035, 0.20, near.r) * (0.62 + 0.8 * f.x), 0.95), clamp(-0.79 / look.y, 0.8, 3.0)); dusk *= smoothstep(0.08, 0.32, length(look - normalize(shines - from)));
 	}
 	if (all + dusk < 0.004) discard;
 	vec3 c = mix(lit, other, near.b) * mix(0.10, 1.0, near.g * near.g * mix(0.25 + 1.0 * f.y, 1.0, wide)) * (0.40 + 1.3 * near.r * near.r) * mix(1.0, 0.45, clamp(two - one, 0.0, 1.0)) + shade;
