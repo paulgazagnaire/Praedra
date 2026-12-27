@@ -17,6 +17,8 @@ uniform float high = -0.22;                    // the flat part of the streams o
 uniform vec4 banks[3];                         // the three banks that hide ships: how far outward, half as broad, where the thin place is, half as long (DustRing.Banks)
 uniform vec2 ends[3];                          // where each of them begins and ends along the ring
 uniform float places = 1.0;                    // in the wide field the banks lie so many times as far apart
+uniform float stone_dark = 1.0;               // how dark the shadow of a boulder is on the ring: the sun stands so low that it falls far from its stone and belongs to nothing
+uniform float veil_light = 0.62;              // how light the streams close under the ships are in the sun
 uniform vec3 shade_ink = vec3(0.012, 0.008, 0.005); // what lies in its own shadow; brown and gold: as over Charter, never orange, that is the enemy
 uniform vec3 brown = vec3(0.128, 0.080, 0.044);
 uniform vec3 gold = vec3(0.660, 0.408, 0.176);
@@ -59,13 +61,13 @@ float hides(vec2 a) {
 void fragment() {
 	const float KM = 0.045; vec2 at_dot = FRAGCOORD.xy;
 	vec3 from = eye * KM, d = normalize(ray_0 + ray_x * at_dot.x + ray_y * at_dot.y), north = vec3(along.z, 0.0, -along.x), d_x = normalize(ray_0 + ray_x * (at_dot.x + 1.0) + ray_y * at_dot.y), d_y = normalize(ray_0 + ray_x * at_dot.x + ray_y * (at_dot.y + 1.0));
-	vec2 own_sunny = normalize(vec2(dot(sun_dir, own_along), -dot(sun_dir, cross(vec3(0.0, 1.0, 0.0), own_along)))); float left; vec3 light_in = sun_colour * 0.62, faint = vec3(0.004, 0.005, 0.008);
+	vec2 own_sunny = normalize(vec2(dot(sun_dir, own_along), -dot(sun_dir, cross(vec3(0.0, 1.0, 0.0), own_along)))); float left; vec3 light_in = sun_colour * veil_light, faint = vec3(0.004, 0.005, 0.008);
 
 	// the ring itself, and on it the shadows of the streams, the banks and the boulders
 	vec3 lit; float all; ring_ground(from, d, d_x, d_y, false, lit, all); vec2 hit = rg_hits(from, d); vec3 p = from + d * hit.x; vec2 a;
 	float near = smoothstep(17.0, 9.0, length(p.xz)) * hit.y; if (near > 0.0) {
 		vec3 q = p + sun_dir * ((high - p.y) / sun_dir.y); a = as_banks(in_ring(laid(q, north)) / vec2(1.0, places), q, left);
-		float lee = 1.0 - 0.75 * streams(a, own_sunny, 0.0).x * left, shade = shade_on_gas(p.xz / KM + sun_dir.xz / sun_dir.y * (gas_y - p.y / KM)); lit *= mix(1.0, mix(0.34, 1.0, lee * mix(1.0, shade, rg_sun(rg_laid(p)))), near); // in the planet's shadow there is no other
+		float lee = 1.0 - 0.75 * streams(a, own_sunny, 0.0).x * left, shade = mix(1.0, shade_on_gas(p.xz / KM + sun_dir.xz / sun_dir.y * (gas_y - p.y / KM)), stone_dark); lit *= mix(1.0, mix(0.34, 1.0, lee * mix(1.0, shade, rg_sun(rg_laid(p)))), near); // in the planet's shadow there is no other
 	}
 	lit *= all;
 
