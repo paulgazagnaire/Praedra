@@ -96,7 +96,7 @@ public sealed partial class SpaceBattle
     /// <summary>A held ship keeps its order, but flies nothing. Who flew on along the edge has to come to the edge once more. rule: m7-space-battle §22.3, §22.4, m7-pursuit §C12</summary>
     private static void Catch(SpaceShip t)
     {
-        t.Plan = t.Waits = null; t.Search = null; t.WaitsFor = null; t.B = Burners.Dark; t.HotRun = false;
+        t.Plan = t.Waits = null; t.Search = null; t.WaitsFor = null; t.B = Burners.Dark; t.HotRun = false; t.TurnsIn = -1;
         t.RetryAt = t.YieldsTo = t.ShutBy = t.NoWaySince = -1;
     }
 

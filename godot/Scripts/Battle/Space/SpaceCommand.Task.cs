@@ -130,19 +130,23 @@ public sealed partial class SpaceCommand
     public int PlaceStops { get; private set; }
     /// <summary>The second line under the clock while the battle stands for the place: what ends it, as the rules are now. A ship of his beside it does not, and whoever reads only "They are taking the Tabularium" sends one there to stand (the critic of 27 December). None of theirs goes home from there by itself. rule: m7-space-battle §31.9, §30.4</summary>
     string PlaceHelps() => _placeWords == "" || _stopFor != _placeWords || _view.TaskHeld.Ship is not (>= 0 and int who) || Yours(who) ? "" : PlaceEnds(who);
-    string PlaceEnds(int who) => _view.Data.Params.HoldGuardStops ? "A big ship of yours there stops the count." : _view.TaskThere > 1 ? $"Only destroying {(_view.TaskThere == 2 ? "both" : $"all {Said(_view.TaskThere)}")} there stops it." /* each has its own clock: the next one goes on */ : $"Only destroying the {_log.Ships[who].Class} stops it.";
+    string PlaceEnds(int who) => Own().Select(Takes2).OfType<InTime>().ToArray() is { Length: > 0 } all && all.All(i => i == InTime.Late) ? "None of your ships can be there in time." : _view.Data.Params.HoldGuardStops ? "A big ship of yours there stops the count." : _view.TaskThere > 1 ? $"Only destroying {(_view.TaskThere == 2 ? "both" : $"all {Said(_view.TaskThere)}")} there stops it." /* each has its own clock: the next one goes on */ : $"Only destroying the {_log.Ships[who].Class} stops it.";
     /// <summary>
-    /// Whether this ship can be there in time (the critic of 27 December: "say who can"): the seconds until it has the one who takes the place in reach of its guns. It stands in the ship's row as long as the battle stands for the place and the ship has no other order from this stop. Null: it is about something else, or the ship has nothing but CIWS, or no engine.
+    /// Whether this ship can be there in time (the critic of 27 December: "say who can"): it stands in the ship's row as long as the battle stands for the place and the ship has no other order from this stop. Null: it is about something else, or the ship has nothing but CIWS, or no engine.
     /// </summary>
     string HelpsIn(Rules.ShipView s)
     {
         if (_placeWords == "" || _stopFor != _placeWords || (s.State & 4) != 0 || Retreats(s.Id) || _newest.TryGetValue(s.Id, out var given) && given.Target != _view.TaskHeld.Ship || Takes2(s) is not { } takes) return null;
-        string whom = _log.Ships[_view.TaskHeld.Ship].Class; return takes.Seconds <= 0 ? $"The {whom} is in reach" : takes.Late ? $"{takes.Seconds} s to the {whom}: too late" : $"In reach of the {whom} in {takes.Seconds} s";
+        string whom = _log.Ships[_view.TaskHeld.Ship].Class; return takes switch { InTime.There => $"The {whom} is in reach", InTime.Yes => $"Can reach the {whom} in time", InTime.Late => $"Too late for the {whom}", _ => $"May reach the {whom} too late" };
     }
     /// <summary>For the check: the enemy is in reach of its longest gun.</summary>
     public bool InReachNow(int ship, int foe) => _view.Ship(ship) is { } s && _view.Ship(foe) is { } f && InReach(s, f, 1, true) == 0;
-    /// <summary>In how many seconds it has the enemy who takes the place he guards in reach, and whether the place is lost by then. Null: nobody takes it, or he is out of sight, or this ship can never reach or hurt him.</summary>
-    (int Seconds, bool Late)? Takes2(Rules.ShipView s) => DutyIs == Rules.SpaceTaskKind.Hold && OnGuard && _view.TaskHeld.Ship is >= 0 and int who && !Yours(who) && _view.Ship(who) is { } foe && s.Guns.Any(g => g.Gun != Rules.GunKind.Ciws) /* a Tender cannot help there */ && InReach(s, foe, 600, true) is var takes && !float.IsNaN(takes) ? (Mathf.CeilToInt(takes), takes > HoldLeft) : null;
+    /// <summary>
+    /// Whether this ship has the enemy who takes the place he guards in reach of its guns before the place is lost. Null: nobody takes it, or he is out of sight, or this ship can never reach or hurt him.
+    /// No seconds: "in reach in 51 s" stood at two Mandates that were still 3 km short after sixty (the critic of 27 December). Counted then, 498 ships in 240 battles, sent from everywhere and with their bows to every side: 80 of 100 came within 15 s of what is reckoned here, 5 later still, 15 sooner. So with 15 s to spare it says yes (96 of 100 were there), with 15 s too little it says too late (none of them had time left to do anything), and between the two it says that it is not sure (records/there-in-time.txt).
+    /// </summary>
+    InTime? Takes2(Rules.ShipView s) => DutyIs == Rules.SpaceTaskKind.Hold && OnGuard && _view.TaskHeld.Ship is >= 0 and int who && !Yours(who) && _view.Ship(who) is { } foe && s.Guns.Any(g => g.Gun != Rules.GunKind.Ciws) /* a Tender cannot help there */ && InReach(s, foe, 600, true) is var takes && !float.IsNaN(takes) ? takes <= 0 ? InTime.There : takes + GiveOrTake <= HoldLeft ? InTime.Yes : takes - GiveOrTake > HoldLeft ? InTime.Late : InTime.Perhaps : null;
+    enum InTime { There, Yes, Perhaps, Late } const float GiveOrTake = 15; // seconds
     /// <summary>
     /// Once in a battle (the Admiral, 27 December 10:58), as soon as it begins: one of their big ships stands where he is to keep them off, and none of his own stops its clock there. Then the battle stops and the place is in the picture, with whoever stands there and as many of the player's ships as there is room for, the nearest first.
     /// The Ark had stood at the Tabularium for its 60 seconds and the battle was lost without one stop (the critic of 27 December). Whoever switched off the stops for enemies in sight has none here either.
