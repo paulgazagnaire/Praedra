@@ -13,6 +13,8 @@ uniform sampler2D grain : repeat_enable, filter_linear_mipmap; // SpaceLook.Nois
 uniform vec3 world = vec3(0.0, -26.0, -45.0);  // its middle
 uniform float world_wide = 26.0;
 uniform vec3 along = vec3(1.0, 0.0, 0.0);      // the way the ring runs, eastward
+uniform vec3 own_along = vec3(1.0, 0.0, 0.0);  // the same on the field: whoever attacks here comes from the other side, and the world and its ring go round with the player, the banks do not (SpacePlace.Lies)
+uniform float turned = 0.0;                    // 0: both the same; 1: he comes from the other side; 2: from the left or the right
 uniform vec4 bend = vec4(-1.10, -1.0, 6.0, 0.62); // the height of the flat part; from where northward it sinks, till where ever steeper, and how steep then (DustRing.Sink)
 uniform float far = 19.0;                      // from the world's middle to the middle of the field, along the ring's face
 uniform float high = -0.22;                    // the flat part of the streams over it
@@ -45,6 +47,12 @@ vec2 hits(vec3 from, vec3 d, vec3 north, float flat_at, vec4 bend_) {
 vec2 laid(vec3 p, vec3 north, vec4 bend_) { return vec2(dot(p, along), far - way(dot(p, north), bend_)); }
 vec2 in_ring(vec2 l) { return vec2(atan(l.x, l.y) * far, length(l) - far); }
 float swing(vec2 a) { return 0.26 * sin(a.x * 0.50 + a.y * 0.42 + 0.6) + 0.11 * sin(a.x * 1.13 - a.y * 0.70 + 2.1); } // DustRing.Swing
+// a place in the ring (a) as the banks count it, so that the streams lie under them from whichever side the player comes. Past the field they swing back into the ring he sees; y: how much of them is left
+vec2 as_banks(vec2 a, vec3 p, out float left) {
+	left = 1.0; if (turned < 0.5) return a;
+	float past = turned > 1.5 ? smoothstep(5.5, 11.0, length(p.xz) / places) : smoothstep(5.0, 24.0, length(p.xz) / places); vec2 g = in_ring(vec2(dot(p, own_along), far - dot(p, cross(vec3(0.0, 1.0, 0.0), own_along)))) / vec2(1.0, places); if (turned > 1.5) { left = 1.0 - past; return g; }
+	return mix(g, -a, past);
+}
 float hill(float v, float at, float half_) { float e = (v - at) / half_; return exp(-e * e); }
 vec3 ink(float light, float golden) { return mix(mix(shade_ink, brown, smoothstep(0.0, 0.42, light)), mix(bone, gold, golden), smoothstep(0.32, 0.95, light)); }
 
@@ -66,7 +74,7 @@ void fragment() {
 	const float KM = 0.045; vec2 at_dot = FRAGCOORD.xy;
 	vec4 over = vec4(bend.x, 4.0 * places, 4.0 * places + 7.0, bend.w); // the streams stay flat under the whole field and sink only past it: if they sank with the ring they would lie 0.8 km under the northern bank, and in the picture beside it
 	vec3 from = eye * KM, d = normalize(ray_0 + ray_x * at_dot.x + ray_y * at_dot.y), north = cross(vec3(0.0, 1.0, 0.0), along), d_x = normalize(ray_0 + ray_x * (at_dot.x + 1.0) + ray_y * at_dot.y), d_y = normalize(ray_0 + ray_x * at_dot.x + ray_y * (at_dot.y + 1.0));
-	vec2 sunny = normalize(vec2(dot(sun_dir, along), -dot(sun_dir, north))); float mid = dot(world - from, d), miss = length(world - from - d * mid), clear = 1.0 - smoothstep(world_wide, world_wide * 0.997, miss); // what lies behind the world is hidden
+	vec2 sunny = normalize(vec2(dot(sun_dir, along), -dot(sun_dir, north))), own_sunny = normalize(vec2(dot(sun_dir, own_along), -dot(sun_dir, cross(vec3(0.0, 1.0, 0.0), own_along)))); float left; float mid = dot(world - from, d), miss = length(world - from - d * mid), clear = 1.0 - smoothstep(world_wide, world_wide * 0.997, miss); // what lies behind the world is hidden
 	vec3 light_in = sun_colour * 0.62, faint = vec3(0.004, 0.005, 0.008);
 
 	// deep down: the ring itself
@@ -77,17 +85,17 @@ void fragment() {
 	vec4 b = textureGrad(bands, vec2((far + bent - bands_from.x) / span, 0.5), vec2(r_x / span, 0.0), vec2(r_y / span, 0.0)); float thread = 0.6 * n1.r + 0.4 * n2.r, strand = smoothstep(0.34, 0.66, thread), busy = near * b.a * (1.0 - 0.75 * quiet);
 	float much = inner * b.r * 1.2 * mix(0.85, 0.15 + 1.5 * strand, busy), cover = 1.0 - exp(-much * 2.4 / slant), light = clamp(0.10 + 0.72 * b.g * mix(0.9, 0.45 + 0.85 * strand, busy), 0.0, 1.0); vec3 col = mix(mix(shade_ink * 0.8, dusk, smoothstep(0.0, 0.42, light)), mix(stone_ink, gold, 0.55 * b.b * b.b), smoothstep(0.32, 0.95, light)) * mix(0.62, 0.46, smoothstep(4.0, 6.0, abs(a.y))); float deep = smoothstep(0.8, 8.2, out_of), dim = clamp(mix(0.34, 0.97, deep) + 0.60 * (b.g - 0.58) * (1.0 - deep), 0.10, 0.97) * smoothstep(1.06, 1.02, miss / world_wide) * step(hit.x, mid) * inner; col = mix(vec3(0.0085, 0.0062, 0.0080), col, clamp(cover / max(dim, cover), 0.0, 1.0)); cover = max(cover, dim); // before the bright world the thinnest dust still counts: near the world one sees it through the ring, band by band, under the field there is a hint of it left
 	float behind = dot(q, sun_dir), aside = length(q - sun_dir * behind) - world_wide, night = smoothstep(1.2, -1.2, aside) * smoothstep(0.0, -2.0, behind); // the world's shadow on its ring, away from the sun, with a soft edge
-	float lee = 1.0 - 0.75 * streams(in_ring(l + sunny * (high - bend.x) * length(sun_dir.xz) / sun_dir.y) / vec2(1.0, places), sunny, 0.0).x, shade = mix(1.0, shade_on_gas(p.xz / KM + sun_dir.xz / sun_dir.y * (gas_y - p.y / KM)), smoothstep(5.0, 2.0, abs(p.y))); // the streams' shadow on it, and that of the banks
+	float lee = 1.0 - 0.75 * streams(as_banks(in_ring(l + sunny * (high - bend.x) * length(sun_dir.xz) / sun_dir.y) / vec2(1.0, places), p + sun_dir * (high - bend.x) / sun_dir.y, left), own_sunny, 0.0).x * left, shade = mix(1.0, shade_on_gas(p.xz / KM + sun_dir.xz / sun_dir.y * (gas_y - p.y / KM)), smoothstep(5.0, 2.0, abs(p.y))); // the streams' shadow on it, and that of the banks
 	vec3 lit = col * light_in * mix(1.0, 0.34, night) * mix(0.14, 1.0, shade * lee) + col * faint; float all = clamp(cover, 0.0, 1.0) * front; lit *= all;
 
 	// close under the ships: the streams
-	hit = hits(from, d, north, high, over); p = from + d * hit.x; front = hit.y * max(clear, step(hit.x, mid)); l = laid(p, north, over); a = in_ring(l) / vec2(1.0, places); float px = length(fwidth(p.xz)); front *= smoothstep(-0.10, -0.30, d.y + slope(dot(p, north), over) * dot(d, north)); // seen from the edge they would be one straight line across the world
+	hit = hits(from, d, north, high, over); p = from + d * hit.x; front = hit.y * max(clear, step(hit.x, mid)); l = laid(p, north, over); a = as_banks(in_ring(l) / vec2(1.0, places), p, left); float px = length(fwidth(p.xz)); front *= smoothstep(-0.10, -0.30, d.y + slope(dot(p, north), over) * dot(d, north)); // seen from the edge they would be one straight line across the world
 	if (front > 0.0 && abs(a.y) < 9.0) {
-		vec2 here = p.xz / KM; vec4 road = vec4(0.0); if (abs(p.y) < 3.0) { road = field_dent(here); if (road.b > 0.0) { float rag = texture(grain, p.xz * 0.9).r - 0.5; road = field_dent(here + along.xz * road.b * 1.4 * rag); } road.r = min(road.r, 1.0); road.g = min(road.g, 1.0); } // where a hull flew the dust is open, and what it pushed aside lies beside its road; the thin violet dust of the lanes hardly shows it, or it is a dark stain behind every ship
-		vec2 m = streams(a, sunny, smoothstep(0.30, 0.10, px)); slant = clamp(-dot(d, normalize(vec3(0.0, 1.0, 0.0) + north * slope(dot(p, north), over))), 0.10, 1.0);
+		vec2 here = p.xz / KM; vec4 road = vec4(0.0); if (abs(p.y) < 3.0) { road = field_dent(here); if (road.b > 0.0) { float rag = texture(grain, p.xz * 0.9).r - 0.5; road = field_dent(here + own_along.xz * road.b * 1.4 * rag); } road.r = min(road.r, 1.0); road.g = min(road.g, 1.0); } // where a hull flew the dust is open, and what it pushed aside lies beside its road; the thin violet dust of the lanes hardly shows it, or it is a dark stain behind every ship
+		vec2 m = streams(a, own_sunny, smoothstep(0.30, 0.10, px)); slant = clamp(-dot(d, normalize(vec3(0.0, 1.0, 0.0) + north * slope(dot(p, north), over))), 0.10, 1.0);
 		float gilt = hides(a), open = mix(0.28, 0.62, gilt), thick = (m.x + 0.06 * gilt * road.g) * (1.0 + open * road.g) * (1.0 - open * road.r), c = 1.0 - exp(-thick * 1.5 / slant); light = clamp(m.y + 0.12 * open * road.g, 0.0, 1.0); col = mix(mix(mix(shade_ink, dusk, smoothstep(0.0, 0.42, light)), stone_ink * 0.62, smoothstep(0.32, 0.95, light)), ink(light, 0.85), gilt); c *= mix(0.56, 1.0, gilt);
-		float grainy = smoothstep(0.050, 0.020, px); if (grainy > 0.0) { vec2 on = vec2(a.x + drift * 0.007, a.y); vec2 g1 = stones(on + 1.3, 0.060, 0.10 + thick * 0.45, sunny), g2 = stones(on * 1.07 + 8.1, 0.027, 0.10 + thick * 0.8, sunny); float solid = max(g1.x, g2.x * 0.9) * (1.0 - road.r) * grainy; c = max(c, solid * 0.85); col = mix(col, bone * 0.9 * mix(g2.y, g1.y, step(g2.x * 0.9, g1.x)), solid); }
-		vec3 fire = field_light(here).rgb * smoothstep(1.2, 0.3, abs(p.y)); float sun = mix(1.0, shade_on_gas(here + sun_dir.xz / sun_dir.y * (gas_y - p.y / KM)), smoothstep(3.0, 0.2, abs(p.y))); c *= front * smoothstep(17.0, 8.0, abs(a.x));
+		float grainy = smoothstep(0.050, 0.020, px); if (grainy > 0.0) { vec2 on = vec2(a.x + drift * 0.007, a.y); vec2 g1 = stones(on + 1.3, 0.060, 0.10 + thick * 0.45, own_sunny), g2 = stones(on * 1.07 + 8.1, 0.027, 0.10 + thick * 0.8, own_sunny); float solid = max(g1.x, g2.x * 0.9) * (1.0 - road.r) * grainy; c = max(c, solid * 0.85); col = mix(col, bone * 0.9 * mix(g2.y, g1.y, step(g2.x * 0.9, g1.x)), solid); }
+		vec3 fire = field_light(here).rgb * smoothstep(1.2, 0.3, abs(p.y)); float sun = mix(1.0, shade_on_gas(here + sun_dir.xz / sun_dir.y * (gas_y - p.y / KM)), smoothstep(3.0, 0.2, abs(p.y))); c *= front * left * smoothstep(17.0, 8.0, abs(a.x));
 		vec3 own = col * (light_in * 0.13 + faint + fire * 0.8); lit = mix(lit, mix(own, col * (light_in + faint + fire * 0.8), sun), c); all = 1.0 - (1.0 - all) * (1.0 - c);
 	}
 	COLOR = vec4(lit / max(all, 1e-4), all);
