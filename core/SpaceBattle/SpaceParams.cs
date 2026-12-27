@@ -155,7 +155,7 @@ public sealed record SpaceParams
     /// <summary>With one small ship left the raid goes on as long as its big ship has at least this percent of its hull; above 100 = it is given up. rule: m7-space-battle §19.7 (d)</summary>
     public int RaidStayPercent { get; init; } = 70;
     /// <summary>The big raider leaves last: when a raid is given up it stays at its target until its small ships are away, or until it has less than this percent of its hull; above 100 = it runs with the others. rule: m7-space-battle §19.7 (e)</summary>
-    public int RaidHoldPercent { get; init; } = 30;
+    public int RaidHoldPercent { get; init; } = 20;
     /// <summary>A small ship without a shield goes home alone below this percent of its hull. rule: m7-space-battle §19.7</summary>
     public int RaidLoneHullPercent { get; init; } = 60;
     /// <summary>A ship that has found no way under way for so long may turn on the spot, or lie still and let another pass. rule: m7-space-battle §10.6</summary>
