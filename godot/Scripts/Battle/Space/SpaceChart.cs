@@ -143,6 +143,18 @@ public static partial class SpaceChart
 
     // ---------------------------------------------------------------- what lies below each place
 
+    /// <summary>The cracks in The Plume's crust, corner by corner: thin lines that begin and end, never a net.</summary>
+    static readonly float[][] Cracks = [[-0.92f, -0.28f, -0.74f, -0.20f, -0.66f, -0.05f, -0.48f, 0.02f], [-0.74f, -0.20f, -0.62f, -0.30f], [-0.86f, 0.30f, -0.66f, 0.36f, -0.58f, 0.50f, -0.36f, 0.56f, -0.28f, 0.70f], [-0.58f, 0.50f, -0.62f, 0.64f], [-0.30f, -0.52f, -0.14f, -0.46f, -0.06f, -0.34f], [0.10f, 0.52f, 0.24f, 0.60f, 0.30f, 0.76f], [0.52f, 0.46f, 0.64f, 0.40f], [-0.30f, 0.32f, -0.20f, 0.36f]];
+    static bool Crack(float u, float v, float one)
+    {
+        foreach (var c in Cracks) for (int k = 0; k + 3 < c.Length; k += 2)
+        {
+            float dx = c[k + 2] - c[k], dy = c[k + 3] - c[k + 1], t = Math.Clamp(((u - c[k]) * dx + (v - c[k + 1]) * dy) / (dx * dx + dy * dy), 0, 1), x = u - c[k] - t * dx, y = v - c[k + 1] - t * dy, along = (k / 2 + t) / (c.Length / 2 - 1), wide = Math.Max(one * 0.55f, 0.011f * 4 * along * (1 - along));
+            if (x * x + y * y < wide * wide) return true;
+        }
+        return false;
+    }
+
     /// <summary>How bright the ground is at a point of the chart (u, v in radii from the middle, down is positive), and whether it is in the place's second colour. one: how wide a dot is, in radii. A sign of the place, not a map of it: the battle has its own picture of each.</summary>
     static (float Tone, bool Second) Below(string place, float u, float v, float r, int cx, int cy, float one)
     {
@@ -181,6 +193,15 @@ public static partial class SpaceChart
                 float heat = MathF.Exp(-(u + 0.02f) * (u + 0.02f) * 62) * MathF.Exp(-(v + 0.02f) * (v + 0.02f) * 15) * (0.20f + 1.5f * Fbm(u * 11, v * 6 + 3, 4)); if (heat > 0.17f + mix) return (0.05f + 0.85f * heat, true); float ball = Ball(u, v, -0.98f, 0.34f, 0.80f), dust = Fbm((u * 0.6f + v * 0.8f) * 1.1f + 9, (v * 0.6f - u * 0.8f) * 3.6f, 5);
                 if (ball >= 0) { float bu = u + 0.80f, bv = (v + 0.06f) * 1.25f, a = MathF.Sqrt(bu * bu + bv * bv) / 0.46f + 0.10f * (Fbm(u * 7, v * 7, 3) - 0.5f), ring = Math.Max(Line(a, 0.36f, 0.05f), Math.Max(Line(a, 0.66f, 0.045f), Line(a, 1.0f, 0.04f))); ball = ball * (1 - 0.35f * (1 - Step(0.95f, 1.12f, a))) + 0.34f * ring * (0.4f + ball); }
                 return ball >= 0 ? (0.07f + 0.60f * Math.Min(ball, 1), false) : (0.05f + 0.60f * Step(0.42f, 0.82f, dust) * Step(-1.1f, 0.8f, -u - v), false);
+            }
+            case "plume": // black sheets of lava with a thin light edge, dark red cracks that begin and end, ash in banners down the wind; from the north-west a trunk of ash comes up into the cloud; the last light over the edge of the world in the north
+            {
+                float edge = v + 0.84f - 0.20f * (u + 0.55f) * (u + 0.55f); if (edge < 0) return (0.03f + 0.75f * MathF.Exp(edge * 16) * Step(1.2f, -0.6f, u), false);
+                float t = Math.Clamp(((u + 0.20f) * -0.80f + (v + 0.02f) * -0.50f) / 0.89f, 0, 1), x = u + 0.20f + 0.80f * t, y = v + 0.02f + 0.50f * t, off = MathF.Sqrt(x * x + y * y) / (0.150f - 0.045f * t) - 0.95f * (Puff(u * 7, v * 7) - 0.45f);
+                if (off < 1) return (Math.Clamp((0.29f - 0.05f * t) * (1 + 0.95f * (-0.53f * x + 0.85f * y) / 0.15f) + 0.50f * (Puff(u * 7, v * 7) - Puff(u * 7 + 0.16f, v * 7 - 0.05f)), 0.10f, 0.52f), false); // the heads of a column of smoke, its light on the side of the sun, darker than the cloud one can hide in
+                if (Crack(u + 0.05f * (Fbm(u * 5 + 5, v * 5 + 1, 3) - 0.5f), v + 0.05f * (Fbm(u * 5 + 1, v * 5 + 8, 3) - 0.5f), one)) return (0.62f, true);
+                float torn = Fbm(u * 7 + 2, v * 7 + 9, 4) - 0.5f, sheet = Fbm(u * 1.3f + 3, v * 1.3f + 8, 4) * 7 + 1.5f * torn, rim = Fbm(u * 1.9f + 8, v * 1.9f + 4, 3) > 0.54f ? sheet - MathF.Floor(sheet) : 0, ash = Step(0.50f, 0.80f, Fbm(u * 0.8f - v * 0.2f + 3, v * 6.0f + u * 1.7f + 6, 4));
+                return (0.13f + (rim > 0.90f ? 0.16f : 0) + 0.06f * Some((int)MathF.Floor(sheet), 5) + 0.20f * ash + 0.40f * MathF.Exp(-edge * 7) * Step(1.2f, -0.6f, u), false);
             }
             case "veil": // a young star has blown the cloud hollow: black where one fights, its green light in the north-west, and all round it the torn wall, lit on the side that looks at the star
             {

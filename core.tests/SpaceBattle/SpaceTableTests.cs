@@ -15,7 +15,7 @@ public class SpaceTableTests(ITestOutputHelper output)
 
     private static SpaceScene Meet(string ground, string hand, string collective, ulong n, int attacker = -1) => SpaceScene.Of(SpaceGround.Load(Design, ground), SpaceFleet.Parse(hand), SpaceFleet.Parse(collective), attacker, n, Real);
 
-    private static readonly string[] Grounds = { "belt", "graveyard", "harvested", "ice", "icering", "moon", "night", "rings", "shallows", "storm", "veil", "yard" };
+    private static readonly string[] Grounds = { "belt", "graveyard", "harvested", "ice", "icering", "moon", "night", "plume", "rings", "shallows", "storm", "veil", "yard" };
 
     private static string Told(TableResult r) => $"{r.Winner} {r.Seconds} {string.Join(",", r.SquadronsGone)} {string.Join(" ", r.Ships.Select(s => $"{s.Class.Name} {s.Fate} {s.Hull} {string.Join("", s.Hits)} {s.GoneAt} {s.Done}"))}";
 
