@@ -28,6 +28,8 @@ public sealed record AdmiralDials
     /// <summary>An order stands so long before a better one may take its place, in ticks: the Hand is slow to change its mind, the Collective quick.</summary>
     public int HandKeepTicks { get; init; } = 100;
     public int CollectiveKeepTicks { get; init; } = 100;
+    /// <summary>And a big ship at least so long, in hundredths of its quarter turn. 0 = no longer than a small one. rule: m7-space-battle §30.6</summary>
+    public int BigKeepPercent { get; init; } = 200;
     /// <summary>Another order must be better by this much, in hundredths of a point of cost, or the old one stands.</summary>
     public int Margin { get; init; } = 60;
     /// <summary>It also keeps away, and works its way to a stern. rule: m7-space-battle §23</summary>
