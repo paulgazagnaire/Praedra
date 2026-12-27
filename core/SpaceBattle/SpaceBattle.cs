@@ -141,7 +141,10 @@ public sealed partial class SpaceShip
     internal bool Returned;         // it has fought, found nobody it could hurt and went back to a big friend: it escorts that one, and strikes from there. rule: m7-space-battle §9
     internal int? Guarded;          // it escorted a friend that is gone, on this bearing: the next big friend gets the escort. rule: m7-space-battle §9
     /// <summary>So many ticks without a break it has stood at the place that the battle is about. rule: m7-space-battle §31.9</summary>
-    public int Holds { get; internal set; }
+    public int Holds { get; private set; }
+    /// <summary>The longest it has stood there: for the card at the end, no rule reads it.</summary>
+    public int Stood { get; private set; }
+    internal void Holding(int ticks) { Holds = ticks; Stood = Math.Max(Stood, ticks); }
     internal bool Told;             // it was told to stop: an aggressive ship then waits for a new order
     internal int Struck = -1;       // engine hits from the next tick on, -1 = no change
     internal int ShownUntil = -1, FiredUntil = -1; // both sides see it until then: held back by an unseen ship; fired. rule: m7-space-battle §6.5, §13.5

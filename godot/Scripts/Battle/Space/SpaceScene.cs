@@ -209,6 +209,8 @@ public partial class SpaceScene : Node3D
         yield return "lamps"; Set(parts ?? new SpaceParts());
     }
     readonly Vector4[] _cloudAt = new Vector4[8]; Vector4 _banks; Vector2 _open; ImageTexture _bankMap; float _bankSpan;
+    /// <summary>Lamps for the dead on the wreck that lies nearest to this place.</summary>
+    public void Roll(Vector3 place, int names, System.Func<int> read) { if (SpaceRoll.On(_seen, place, names, read) is { } roll) _more.AddChild(roll); }
     float GasY => -(_place.Gas?.Low ?? 150);
     /// <summary>The field's radius in metres.</summary>
     public float Radius => _place.Radius;

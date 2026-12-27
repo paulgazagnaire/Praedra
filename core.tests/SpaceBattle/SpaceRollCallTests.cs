@@ -27,6 +27,23 @@ public class SpaceRollCallTests
         }
     }
 
+    // m7-space-battle T694: the names of the dead: twenty-four, each once, each as long as every other, the first at once and the last before the place is taken; whoever leaves begins at the first again, and the
+    // longest stretch is what the card counts. Only this fight has them, and who has the last word leads the fleet that comes for the wreck
+    [Fact]
+    public void TheDeadAreCalledWhileSomebodyStandsThere()
+    {
+        var roll = SpaceRollCall.Load(Design, Fight.Id)!; var start = Fight.Scene(Design, Real, 1); var place = start.Task!.Place!.Value; int takes = start.Task.Ready;
+        Assert.Equal((24, 24), (roll.Names.Length, roll.Names.Distinct().Count()));
+        Assert.Equal((0, 1, 1, 2, 23, 24, 24), (roll.Read(0, takes), roll.Read(1, takes), roll.Read(takes / 24, takes), roll.Read(takes / 24 + 1, takes), roll.Read(takes * 23 / 24, takes), roll.Read(takes * 23 / 24 + 1, takes), roll.Read(takes, takes)));
+        Assert.Equal(SpaceLeaders.Load(Data).Pair(Fight.Id).Collective, roll.By); Assert.NotEmpty(roll.Last);
+        Assert.All(SpaceFight.All(Design).Where(f => f.Id != Fight.Id), f => Assert.Null(SpaceRollCall.Load(Design, f.Id)));
+
+        var b = SB.Create(start, Real, 1); int who = Enumerable.Range(0, start.Ships.Length).First(i => Real[start.Ships[i].Class] is { Small: false } c && c.Side == Fight.Side);
+        b.Submit(SpaceOrder.Move(who, (place.X, place.Y))); while (b.Ships[who].Holds < 300 && b.Tick < 2400) b.Step();
+        int stood = b.Ships[who].Holds; Assert.Equal((300, stood), (stood, b.Ships[who].Stood)); b.Submit(SpaceOrder.Move(who, (place.X, place.Y + 2L * place.ReachMm))); while (b.Ships[who].Holds > 0 && b.Tick < 4800) { stood = b.Ships[who].Holds; b.Step(); }
+        Assert.Equal((0, stood), (b.Ships[who].Holds, b.Ships[who].Stood)); Assert.InRange(stood, 300, takes - 1);
+    }
+
     // m7-space-battle T694: nobody wins it asleep (order 153, 31.10): no order at all against Normal, twelve starts, at most 3 won (the mark is 25 of 100 where the player attacks; counted over 12 starts: 0)
     [Fact, Trait("Category", "Play")]
     public void NobodyWinsItAsleep()

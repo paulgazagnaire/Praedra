@@ -48,7 +48,10 @@ public sealed partial class SpaceCommand
     /// <summary>With more than one that could: the clock does not go on from one ship to the next (QA-234). rule: m7-space-battle §31.9</summary>
     string Alone => _log.Ships.Count(s => _view.Data[s.Class] is { Small: false } c && c.Side != Duty.Side) > 1 ? " Each has its own clock." : "";
     /// <summary>Who counts there: "the Ark or a Mender", and with more than two classes "one of their big ships". Small ships take no place.</summary>
-    string Takers { get { var all = _log.Ships.Where(s => _view.Data[s.Class] is { Small: false } c && c.Side != Duty.Side).GroupBy(s => s.Class).OrderByDescending(g => g.First().Length).Select(g => g.Count() == 1 ? $"the {g.Key}" : $"{("AEIOU".Contains(g.Key[0]) ? "an" : "a")} {g.Key}").ToArray(); if (!OnGuard && !Watching && all.Length > 2) { var mine = all.Select(a => a[(a.IndexOf(' ') + 1)..]).ToArray(); return $"your {string.Join(", ", mine[..^1])} or {mine[^1]}"; } /* by name: which ones are big is written nowhere, and a Dodger that stands there takes nothing (the critic of The Roll Call) */ return all.Length > 2 ? $"one of {(OnGuard ? "their" : "your")} big ships" : all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " or " + all[^1]; } }
+    string Takers { get { var all = _log.Ships.Where((s, i) => _view.Data[s.Class] is { Small: false } c && c.Side != Duty.Side && (OnGuard || Watching || !Gone2(i)) /* "Bring your Shiv, Grudge, Jubilee, Hauler or Rake" stood there when three of them were lost */).GroupBy(s => s.Class).OrderByDescending(g => g.First().Length).Select(g => g.Count() == 1 ? $"the {g.Key}" : $"{("AEIOU".Contains(g.Key[0]) ? "an" : "a")} {g.Key}").ToArray(); if (!OnGuard && !Watching && all.Length > 2) { var mine = all.Select(a => a[(a.IndexOf(' ') + 1)..]).ToArray(); return $"your {string.Join(", ", mine[..^1])} or {mine[^1]}"; } /* by name: which ones are big is written nowhere, and a Dodger that stands there takes nothing (the critic of The Roll Call) */ return all.Length > 2 ? $"one of {(OnGuard ? "their" : "your")} big ships" : all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " or " + all[^1]; } }
+
+    /// <summary>Destroyed, or jumped out: it takes no place any more.</summary>
+    bool Gone2(int ship) => Lost(ship) || _log.Lefts.Any(l => l.Ship == ship);
 
     // ---------------------------------------------------------------- the dock
 
@@ -90,7 +93,7 @@ public sealed partial class SpaceCommand
     float HoldLeft => Math.Max(0, (Duty.Ready - _view.TaskHeld.Ticks) * SpaceLog.Tenth + (_view.TaskStops ? 0 : _view.Tick * SpaceLog.Tenth - _clock));
     (string Text, Color Ink) HoldSays()
     {
-        if (_view.TaskHeld.Ship < 0) return (Watching ? "" : OnGuard ? $"Keep them off {Place1}" : $"Bring {Takers} to {Place1}", Bright); string who = $"{(OnGuard || Watching ? "The" : "Your")} {_log.Ships[_view.TaskHeld.Ship].Class}";
+        if (_view.TaskHeld.Ship < 0 && !OnGuard && !Watching && Takers == "") return ("None of your big ships is left: now only beating them all wins", Orange); if (_view.TaskHeld.Ship < 0) return (Watching ? "" : OnGuard ? $"Keep them off {Place1}" : $"Bring {Takers} to {Place1}", Bright); string who = $"{(OnGuard || Watching ? "The" : "Your")} {_log.Ships[_view.TaskHeld.Ship].Class}";
         if (!_view.TaskStops && LeavesPlace(_view.TaskHeld.Ship) is var off && off <= Leaves0) return ($"{who} flies out of {Place1} in {Mathf.CeilToInt(off)} s, {Clocked(HoldLeft)} short{(_view.TaskThere > 1 ? $", {_view.TaskThere - 1} more there" : "")}", Amber);
         return _view.TaskStops ? ($"{who} is at {Place1}, a ship of {(OnGuard ? "yours" : "the guard")} stops it", Amber) : ($"{who} takes {Place1}: {Clocked(HoldLeft)}{(_view.TaskThere > 1 ? $", {_view.TaskThere - 1} more there" : "")}", OnGuard ? Orange : Watching ? Amber : Blue);
     }
@@ -110,7 +113,7 @@ public sealed partial class SpaceCommand
 
     float WriteTask(SpacePane p, float mid, float y)
     {
-        if (Duty == null || Over) return 0; var (says, ink) = DutyIs switch { Rules.SpaceTaskKind.Raid => RaidSays(), Rules.SpaceTaskKind.Hold => HoldSays(), _ => EscortSays() }; if (says == "") return 0; p.Words(mid, y, says, ink, middle: true); if (Duty.Ships.Any(IsAbout) || Duty.Place != null) Star(p, MathF.Round(mid - SpacePane.Wide(says) / 2) - 14, y + 7, ink, About); /* what the mark means stands behind it */ return 20;
+        if (Duty == null || Over) return 0; var (says, ink) = DutyIs switch { Rules.SpaceTaskKind.Raid => RaidSays(), Rules.SpaceTaskKind.Hold => HoldSays(), _ => EscortSays() }; if (says == "") return 0; p.Words(mid, y, says, ink, middle: true); if (Duty.Ships.Any(IsAbout) || Duty.Place != null) Star(p, MathF.Round(mid - SpacePane.Wide(says) / 2) - 14, y + 7, ink, About); /* what the mark means stands behind it */ var (name, lit) = Called(); if (name == "" || !_placeMark.Box.HasArea()) return 20; p.Words(mid, y + 20, name, new Color(Bright, lit), middle: true); return 40;
     }
 
     // ---------------------------------------------------------------- the place on the field
@@ -125,13 +128,32 @@ public sealed partial class SpaceCommand
 
     int _holder = -1; string _aboutPlace = ""; // what is written at the place the fight is about: it carries the small pennant too
     /// <summary>The place gets a dotted ring like the edge of the field; it fills up while somebody holds it.</summary>
-    void MarkPlace() { if (Duty?.Place is { } at) _s.Rim.Mark(SpaceLog.Place(at.X, at.Y), at.ReachMm / 1000f); }
+    void MarkPlace() { if (Duty?.Place is not { } at) return; var mid = SpaceLog.Place(at.X, at.Y); _s.Rim.Mark(mid, at.ReachMm / 1000f); if (_called != null) _s.Roll(mid, _called.Names.Length, () => _view.TaskHeld.Ship < 0 ? 0 : _called.Read(_view.TaskHeld.Ticks, Duty.Ready)); }
     /// <summary>Its name stands on the near side of what lies there, not across it: the big wreck could not be told from the others under its own name (the critic of The Roll Call).</summary>
     Vector3 PlaceName(Rules.GroundMark at) => SpaceLog.Place(at.X, at.Y) + new Vector3(0, 0, at.ReachMm / 1000f * 0.42f).Rotated(Vector3.Up, Mathf.DegToRad(_eye.Turn));
     void DrawPlace()
     {
         if (Duty?.Place is not { } at) return; var mid = SpaceLog.Place(at.X, at.Y); bool held = _view.TaskHeld.Ship >= 0; var there = Screen(PlaceName(at)); _aboutPlace = held ? $"{at.Name} {Clocked(HoldLeft)}" : at.Name; Say(there, _aboutPlace, held ? _view.TaskStops ? Amber : Yours(_view.TaskHeld.Ship) ? Blue : Orange : Grey1); if (!held) return;
         _over.Circle(mid, at.ReachMm / 1000f, (Yours(_view.TaskHeld.Ship) ? YourWay * 1.3f : Foe) * (_view.TaskStops ? 0.5f : 1), 2.4f, 0, Mathf.Tau * Math.Clamp(1 - HoldLeft / (Duty.Ready * SpaceLog.Tenth), 0.002f, 1));
+        var (name, lit) = Called(); if (name != "" && !_placeMark.Box.HasArea()) Say(there + new Vector2(0, 28 * Tall), name, new Color(Bright, lit));
+    }
+
+    Rules.SpaceRollCall _called; const float NameComes = 0.35f, NameGoes = 0.5f; // seconds
+    /// <summary>
+    /// The Roll Call: while a ship of theirs stands at the wreck, the names of those who died in it are read out, one after the other, each as long as every other, and from the first one again when the ship has left. No name was ever heard in a fight that is called after them (its critic).
+    /// They stand beside the wreck; while that lies outside the picture, under the line that says how long it takes. rule: m7-space-battle §31.9
+    /// </summary>
+    (string Name, float Lit) Called()
+    {
+        if (_called == null || DutyIs != Rules.SpaceTaskKind.Hold || Over || _view.TaskHeld.Ship < 0) return ("", 0); float each = Duty.Ready * SpaceLog.Tenth / _called.Names.Length, stood = Duty.Ready * SpaceLog.Tenth - HoldLeft; int n = Math.Clamp((int)(stood / each), 0, _called.Names.Length - 1); float into = stood - n * each;
+        return (_called.Names[n], Math.Clamp(Math.Min(into / NameComes, n == _called.Names.Length - 1 ? 1 : (each - into) / NameGoes), 0, 1));
+    }
+    /// <summary>For the check: the name that is being read, and "" while nobody stands there.</summary>
+    public string CalledNow => Called().Name;
+    /// <summary>On the card: how far whoever stood there longest has got. No praise beside it (the Lore Master).</summary>
+    string NamesRead(Rules.SpaceBattle ended)
+    {
+        if (_called == null || Duty == null || DutyIs != Rules.SpaceTaskKind.Hold) return ""; int all = _called.Names.Length, read = _called.Read(ended.Ships.Where(s => s.Side != Duty.Side).Max(s => s.Stood), Duty.Ready); return read == all && ended.Result.Reason == Rules.SpaceEndReason.Task ? $" All {all} names read." : $" {read} of {all} names read.";
     }
     /// <summary>One line of news when somebody comes there, and one when he is out again.</summary>
     void TellPlace()
