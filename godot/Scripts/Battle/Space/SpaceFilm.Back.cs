@@ -41,10 +41,25 @@ public partial class SpaceFilm
         Check("it was seen", pictures > 100 && rows, $"{pictures}, a mark to hunt: {hunts}"); Check("lost in the second it told", View.Result != null && (hit > 0 || View.Result.Reason == Rules.SpaceEndReason.Helpless && before == 1), $"{View.Result?.Reason} at {_c.Clock:0.0} s, \"{last}\", helpless from {first / 10f:0.0} s");
     }
 
+    /// <summary>He came for a place, one of his big ships stands there for a while, then all go home (or all go home at once): the end card says how near he was, with the time the rules counted.</summary>
+    IEnumerable<int> StoodAt(string setup, bool goes)
+    {
+        foreach (int i in Fresh(setup, (ulong)F("seed", 1), false, false)) yield return i; var place = View.Scene.Task.Place.Value; Check("he is the one who came for it", View.Scene.Task.Side != View.Side, setup); int most = 0, who = -1; if (_c.Paused) Hit(Key.Space); yield return 0;
+        if (goes)
+        {
+            foreach (int i in Mine().Where(i => !View.Data[_c.Log.Ships[i].Class].Small).ToArray()) _c.Host.Give(Rules.SpaceOrder.Move(i, (place.X, place.Y)));
+            while (View.Result == null && most < 250 && _c.Clock < 400) { yield return 0; if (_c.Paused) Hit(Key.Space); Count(); } Check("one of his stood there for 25 seconds", most >= 250, $"{most} tenths of a second at {_c.Clock:0} s");
+        }
+        foreach (int i in Mine().ToArray()) _c.Host.Give(Rules.SpaceOrder.Retreat(i)); while (!_c.Ended && _c.Clock < 900) { yield return 0; if (_c.Paused) Hit(Key.Space); Count(); } foreach (int i in Wait(6)) yield return i; string card = _c.Card?.More ?? "no card", time = $"{most / 600}:{most / 10 % 60:00}";
+        Check(goes ? "the end card says for how long" : "the end card says that nobody ever stood there", View.Result?.Winner == 1 - View.Side && (goes ? card.StartsWith($"Your {(who < 0 ? "" : _c.Log.Ships[who].Class)} stood at the {place.Name} for {time} of the ") : card.StartsWith($"None of your big ships ever stood at the {place.Name}.")), $"{card} / {time}, winner {View.Result?.Winner}, {View.Result?.Reason}"); if (Opt("shots", "") != "") foreach (int i in Keep($"stood-{(goes ? "there" : "never")}")) yield return i;
+
+        void Count() { var h = View.TaskHeld; if (h.Ship >= 0 && Mine().Contains(h.Ship) && h.Ticks > most) (who, most) = h; }
+    }
+
     /// <summary>--space-trial taking [setup=burn-the-books]: he sends his ships away from the place he guards, and one of theirs begins to take it. Once, as it begins, the battle stops: the clock says why and what ends it, the place stands free in the picture and so does the ship that takes it, if it is in sight. part=count many=24: without pictures, in how many battles that the script leads for him it would speak, and how long before the end.</summary>
     IEnumerable<int> Takings()
     {
-        string setup = Opt("setup", "burn-the-books"); if (Opt("part", "") == "count")
+        string setup = Opt("setup", "burn-the-books"); if (Opt("part", "") == "stood") { foreach (bool goes in new[] { true, false }) foreach (int i in StoodAt(Opt("setup", "among-the-dead"), goes)) yield return i; yield break; } if (Opt("part", "") == "count")
         {
             int seeds = (int)F("many", 24), begun = 0, lost = 0, afterStop = 0; var when = new List<float>(); for (int seed = 1; seed <= seeds; seed++) { int first = -1; var (_, _, end) = Foretold(setup, (ulong)seed, tock => { var v = tock.View; if (first < 0 && v.TaskHeld.Ship is >= 0 and int h && !v.TaskStops && v.Ship(h)?.Side != v.Side) first = v.Tick; }); bool took = end.Reason == Rules.SpaceEndReason.Task && end.Winner == 1; if (first >= 0) { begun++; when.Add(end.Tick * SpaceLog.Tenth - first * SpaceLog.Tenth); if (took) afterStop++; } if (took) lost++; GD.Print($"COUNT {setup} {seed}: begins at {(first < 0 ? "never" : $"{first * SpaceLog.Tenth:0} s")}, {end.Reason}, {(end.Winner == 0 ? "won" : "lost")} at {end.Tick * SpaceLog.Tenth:0} s"); yield return 0; }
             when.Sort(); GD.Print($"COUNT {setup}: of {seeds} battles they begin in {begun}, he loses the place in {lost} ({afterStop} with a stop before it); from the stop to the end {(when.Count == 0 ? 0 : when[when.Count / 2]):0} s in the middle"); Check("they begin in some battle", begun > 0, setup); yield break;
