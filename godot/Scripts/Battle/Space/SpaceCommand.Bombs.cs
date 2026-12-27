@@ -11,9 +11,9 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceCommand
 {
     /// <summary>Enemy bombers that mean one big ship of the player's: those still waiting, aboard or beside their carriers, and those on their way with their torpedoes; the carriers; seconds until the first one is there, 0: none is on its way.</summary>
-    public sealed record BombWave(int Ship, int Waiting, int[] Coming, int[] From, float Secs) { public int All => Waiting + Coming.Length; /* since when the first one is on its way, in ticks; and whether they go: from the first half of them on, or a second after the first, for they leave the deck one after the other, and "One bomber goes, seven wait" was no news */ public int Came { get; init; } = -1; public bool Go { get; init; } }
+    public sealed record BombWave(int Ship, int Waiting, int[] Coming, int[] From, float Secs) { public int All => Waiting + Coming.Length; /* since when the first one is on its way, in ticks; and whether they go: from the first half of them on, or a second after the first, for they leave the deck one after the other, and "One bomber goes, seven wait" was no news */ public int Came { get; init; } = -1; public bool Go { get; init; } /* all that belong to it: the number that is told. Once they go it is everybody from the carriers that have begun to let them go (all of a carrier come at once), those still on deck too, and only one that is shot down leaves it; a carrier that keeps its own is not in it: "Eight bombers wait", then "Two bombers go", then three, four, three, six, five, nine in five seconds read as good news while ten came */ public IReadOnlySet<int> Who { get; init; } = new HashSet<int>(); public bool Strikes { get; init; } /* its first torpedoes have hit: no seconds any more */ public bool Bare { get; init; } /* the shield is as good as down: nobody waits for it any more, they may come at any moment, and "wait for your Rake's shield" stood for 20 s over a Rake without one */ }
     readonly List<BombWave> _bombs = new(); int _bombTick = -1; readonly Dictionary<(int By, int At), int> _aimsAt = new(); readonly Dictionary<int, (int Tick, int At)> _bombsGone = new(); // the last tick in which one ship fired at another; by squadron: when it let go of its torpedoes, and at whom
-    readonly Dictionary<int, (bool Out, int Since)> _deck1 = new(); /* by squadron: whether he sees it outside, and since when that is so */ const int AimsFor = 100, BombsBack = 300, RunsIn = 200; const float Heads = 0.9f, LetsGoM = 2600, StrikesIn = 3.5f, DeckToHit = 12, AimsS = 4.5f; // ticks: a carrier that has fired at a ship so lately means it; so long aboard and a bomber has torpedoes again; whoever is out longer than that and has not let go of them is on no run, unless it flies straight at the ship; the cosine for that; metres from the hull at which they let go in the middle, and seconds from there to the hit; and as counted over 104 runs in What the Hand Left and Thunderheads (records/torpedo-warning.txt): seconds from the deck to the hit, from however near (they fly out to aim), and what is added to the way to where they let go: right to 2 s in 64 of 100, to 3 s in 78
+    readonly Dictionary<int, (bool Out, int Since)> _deck1 = new(); /* by squadron: whether he sees it outside, and since when that is so */ const int AimsFor = 100, BombsBack = 300, RunsIn = 200; const int BombsBare = 10; /* of 100 of the shield: below it they set out (rule: m7-space-battle §14.17) */ const float Heads = 0.9f, LetsGoM = 2600, StrikesIn = 3.5f, DeckToHit = 12, AimsS = 4.5f; // ticks: a carrier that has fired at a ship so lately means it; so long aboard and a bomber has torpedoes again; whoever is out longer than that and has not let go of them is on no run, unless it flies straight at the ship; the cosine for that; metres from the hull at which they let go in the middle, and seconds from there to the hit; and as counted over 104 runs in What the Hand Left and Thunderheads (records/torpedo-warning.txt): seconds from the deck to the hit, from however near (they fly out to aim), and what is added to the way to where they let go: right to 2 s in 64 of 100, to 3 s in 78
     /// <summary>For the checks: the waves the player is told about now, the dearest ship first; how often the battle has stopped for one; whom it stopped for.</summary>
     public IReadOnlyList<BombWave> BombWaves => _bombs; public int BombStops { get; private set; } public int BombStopFor { get; private set; } = -1; /// <summary>For the checks and the films, which know what comes: no such stop unless they ask for it.</summary>
     public bool? StopsForBombs; bool _stopsBombs = true;
@@ -31,20 +31,21 @@ public partial class SpaceCommand
         var low = Own().Where(s => !s.Class.Small && s.Class.ShieldMilli > 0 && s.Shield * 100 <= s.Class.ShieldMilli * (before.Any(b => b.Ship == s.Id) ? 50 : _screen.BombsShieldPercent)).OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).ToArray();
         foreach (var s in low)
         {
-            Vector3 it = Place(s.Motion); var old = before.FirstOrDefault(b => b.Ship == s.Id); var coming = new List<int>(); var from = new HashSet<int>(); int waiting = 0; float secs = float.MaxValue;
+            Vector3 it = Place(s.Motion); var old = before.FirstOrDefault(b => b.Ship == s.Id); var coming = new List<int>(); var from = new HashSet<int>(); var who = new HashSet<int>(); int waiting = 0; bool struck = old is { Strikes: true }; float secs = float.MaxValue;
             foreach (int u in bombers)
             {
                 if (taken.Contains(u)) continue; int c = BelongsTo(u); bool means = c >= 0 && Means(c, s.Id, old, low);
-                if (_bombsGone.TryGetValue(u, out var gone)) { float flies = StrikesIn - (_view.Tick - gone.Tick) * SpaceLog.Tenth; if (gone.At != s.Id || flies <= 0) continue; coming.Add(u); taken.Add(u); secs = Math.Min(secs, flies); continue; } // its torpedoes are on their way
+                if (_bombsGone.TryGetValue(u, out var gone)) { float flies = StrikesIn - (_view.Tick - gone.Tick) * SpaceLog.Tenth; if (gone.At == s.Id && flies <= 0 && old?.Who.Contains(u) == true) struck = true; if (gone.At != s.Id || flies <= 0) continue; coming.Add(u); taken.Add(u); secs = Math.Min(secs, flies); continue; } // its torpedoes are on their way
                 if (outside.TryGetValue(u, out var m))
                 {
                     var off = it - Place(m); float far = off.Length(), since = (_view.Tick - _deck1[u].Since) * SpaceLog.Tenth; if (far > _screen.BombsNearM || !(means && since * 10 <= RunsIn || Heads < Straight(s, m) && !low.Any(o => o != s && Straight(o, m) > Straight(s, m)))) continue;
                     coming.Add(u); taken.Add(u); secs = Math.Min(secs, Math.Max(DeckToHit - since, Math.Max(0, far - LetsGoM) / _log.Units[u].TopSpeed + AimsS));
                 }
-                else if (means && Place(_view.Ship(c).Motion).DistanceTo(it) <= _screen.BombsNearM) { waiting++; from.Add(c); taken.Add(u); }
+                else if (means && Place(_view.Ship(c).Motion).DistanceTo(it) <= _screen.BombsNearM) { waiting++; who.Add(u); from.Add(c); taken.Add(u); }
             }
-            if (coming.Count + waiting >= _screen.BombsLeast || old != null && coming.Count > 0) { int came = coming.Count == 0 ? -1 : old is { Came: >= 0 } ? old.Came : _view.Tick; _bombs.Add(new(s.Id, waiting, [.. coming], [.. from.Order()], coming.Count == 0 ? 0 : secs) { Came = came, Go = came >= 0 && (coming.Count >= waiting || _view.Tick - came >= 10) }); }
+            if (coming.Count + waiting >= _screen.BombsLeast || old != null && coming.Count > 0) { int came = coming.Count == 0 ? -1 : old is { Came: >= 0 } ? old.Came : _view.Tick; bool go = came >= 0 && (old is { Go: true } || coming.Count >= waiting || _view.Tick - came >= 10); if (go) { var set = coming.Concat(old is { Go: true } ? old.Who.Where(bombers.Contains) : []).ToHashSet(); var decks = set.Select(BelongsTo).ToHashSet(); who.RemoveWhere(u => !decks.Contains(BelongsTo(u))); who.UnionWith(set); } else who.UnionWith(coming); _bombs.Add(new(s.Id, waiting, [.. coming], [.. from.Order()], coming.Count == 0 ? 0 : secs) { Came = came, Go = go, Who = who, Strikes = go && struck, Bare = s.Shield * 100 <= s.Class.ShieldMilli * (old is { Bare: true } ? 25 : BombsBare) }); }
         }
+        if (_bombs.Count > 1 && !_bombs[0].Go && _bombs.FindIndex(b => b.Go) is > 0 and var first) { var b = _bombs[first]; _bombs.RemoveAt(first); _bombs.Insert(0, b); } // the line is about those that come, not about a dearer ship for which they only wait
         float Straight(Rules.ShipView s, Rules.Motion m) => (Place(s.Motion) - Place(m)).Normalized().Dot(SpaceLog.Place(m.VX, m.VY).Normalized());
     }
     /// <summary>This carrier, which he sees, has fired at the ship just now; or it did before and has turned to no other one since.</summary>
@@ -53,18 +54,21 @@ public partial class SpaceCommand
         bool aims(int at) => _aimsAt.TryGetValue((carrier, at), out int tick) && _view.Tick - tick <= AimsFor; return _view.Ship(carrier) != null && (aims(ship) || old?.From.Contains(carrier) == true && !low.Any(o => o.Id != ship && aims(o.Id)));
     }
 
-    string _bombSays; int _bombFor = -1; bool _bombCame; // the line of news that stands for the wave, whom it is about, and whether it has said already that they come
+    string _bombSays; int _bombFor = -1; bool _bombCame; double _bombAnew = -99; /* when it was written anew, in seconds of the wall clock: it blinks three times then */ float _bombSeen = -99; const float BombLineStays = 1.5f; // the line of news that stands for the wave, whom it is about, and whether it has said already that they come
     /// <summary>In every picture: one red line, for the ship that is worth most, as long as they wait or come. It is written once and kept up to date, and once more when they set out.</summary>
     void TellBombs()
     {
-        CountBombs(); int at = _bombSays == null ? -1 : _news.FindIndex(n => n.Text == _bombSays); if (_bombs.Count == 0 || Opening) { if (at >= 0 && _clock - _news[at].At > 1) _news.RemoveAt(at); _bombSays = null; _bombFor = -1; return; }
-        var w = _bombs[0]; string says = BombWords(w); bool comes = w.Go, anew = w.Ship != _bombFor || comes && !_bombCame; if (at >= 0) _news[at] = (w.Ship, says, _clock, true); else if (anew) { _bombSays = says; Put(w.Ship, says, true); } _bombSays = says; _bombFor = w.Ship; _bombCame = comes;
+        CountBombs(); int at = _bombSays == null ? -1 : _news.FindIndex(n => n.Text == _bombSays); if (_bombs.Count == 0 || Opening) { if (at >= 0 && !Opening && _clock >= _bombSeen && _clock - _bombSeen <= BombLineStays) return; if (at >= 0 && Reads < 0) _news.RemoveAt(at); _bombSays = null; _bombFor = -1; return; } _bombSeen = _clock; // over: the line goes with it, after a moment, for a wave can be gone for half a second and come back. It was let go of here without being taken away, and "Two bombers go for your Injunction. 7 s." stood for seven seconds more
+        var w = _bombs[0]; string says = BombWords(w); bool comes = w.Go, anew = w.Ship != _bombFor || comes && !_bombCame; if (at >= 0) _news[at] = (w.Ship, says, _clock, true); else if (anew) { _bombSays = says; Put(w.Ship, says, true); } if (anew) _bombAnew = _real; _bombSays = says; _bombFor = w.Ship; _bombCame = comes;
         StopForBombs(w);
     }
     /// <summary>"Nine bombers wait for your Edict's shield." and "Four bombers go for your Edict. 12 s."; those still aboard stand over their carrier</summary>
-    string BombWords(BombWave w) => !w.Go ? $"{Capital(Said(w.All))} bombers wait for your {Which(w.Ship)}'s shield." : $"{Capital(Said(w.Coming.Length))} {(w.Coming.Length == 1 ? "bomber goes" : "bombers go")} for your {Which(w.Ship)}. {Math.Max(1, Mathf.CeilToInt(w.Secs))} s.";
+    string BombWords(BombWave w) => !w.Go ? w.Bare ? $"{Capital(Many(w.Who.Count))} bombers are ready to strike your {Which(w.Ship)}." : $"{Capital(Many(w.Who.Count))} bombers wait for your {Which(w.Ship)}'s shield." : w.Strikes ? $"{Capital(Many(w.Who.Count))} {(w.Who.Count == 1 ? "bomber strikes" : "bombers strike")} your {Which(w.Ship)}." : $"{Capital(Many(w.Who.Count))} {(w.Who.Count == 1 ? "bomber goes" : "bombers go")} for your {Which(w.Ship)}. {Math.Max(1, Mathf.CeilToInt(w.Secs))} s.";
+    /// <summary>The ink of that line: a brighter red than elsewhere, for the white news beside it outshone it, and three blinks when it is new.</summary>
+    Color BombInk => _real - _bombAnew is >= 0 and < 1.5 and var s && s % 0.5 < 0.25 ? Bright : Alarm; static readonly Color Alarm = new("ff9a90");
+    static string Many(int n) => n switch { 9 => "nine", 10 => "ten", 11 => "eleven", 12 => "twelve", _ => Said(n) };
     /// <summary>The same in the ship's row.</summary>
-    string BombRow(int ship) => _bombs.FirstOrDefault(b => b.Ship == ship) is not { } w ? null : !w.Go ? $"{w.All} bombers wait for its shield" : $"{w.Coming.Length} {(w.Coming.Length == 1 ? "bomber comes" : "bombers come")}: {Math.Max(1, Mathf.CeilToInt(w.Secs))} s";
+    string BombRow(int ship) => _bombs.FirstOrDefault(b => b.Ship == ship) is not { } w ? null : !w.Go ? w.Bare ? $"{w.Who.Count} bombers ready to strike it" : $"{w.Who.Count} bombers wait for its shield" : w.Strikes ? $"{w.Who.Count} {(w.Who.Count == 1 ? "bomber strikes" : "bombers strike")} it" : $"{w.Who.Count} {(w.Who.Count == 1 ? "bomber comes" : "bombers come")}: {Math.Max(1, Mathf.CeilToInt(w.Secs))} s";
     /// <summary>The line about the wave stands already: "bombers near" and "bombers on it" would say the same once more.</summary>
     bool BombsTold(int ship) => _bombSays != null && _bombFor == ship;
 
@@ -91,6 +95,7 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- on the field
 
+    static readonly Vector2[] Loaded = [new(8, 0), new(3, 1.6f), new(-1.5f, 6.5f), new(-4, 6.5f), new(-2.5f, 1.6f), new(-6, 2.6f), new(-5, 0), new(-6, -2.6f), new(-2.5f, -1.6f), new(-4, -6.5f), new(-1.5f, -6.5f), new(3, -1.6f)]; // a bomber from above: the broad mark of one that flies, standing upright in a row, looked like the hearts of an old platform game
     readonly List<Vector2> _bombDots = new(), _bombFirst = new(); const float BombDash = 5, BombGap = 6, BombFlock = 90; // points
     /// <summary>For the check: how many bombers carried a mark in the last picture, and how many thin lines were drawn.</summary>
     public (int Marks, int Lines) BombMarks { get; private set; }
@@ -105,7 +110,7 @@ public partial class SpaceCommand
             foreach (int c in w.From)
             {
                 if (_view.Ship(c) == null) continue; int n = Enumerable.Range(_log.Ships.Length, _log.Crafts.Length).Count(u => !_log.Units[u].Hand && BelongsTo(u) == c && StillLoaded(u)); if (n == 0) continue; Vector2 at = Screen(_s.Ships[c].Flight.Place(_clock)); float rim = Rim1(c); Dashes(on, at, goal, rim, stop, 0.6f, false); lines++;
-                var nose = Vector2.Up; var row = at + new Vector2(-(n - 1) * 7, -rim - 12); if (!OnField(row)) continue; on.DrawRect(new Rect2(row.X - 9, row.Y - 8, (n - 1) * 14 + 18, 16), new Color(Look.Bg, 0.6f)); for (int i = 0; i < n; i++) { var form = Broad.Select(p => row + new Vector2(i * 14, 0) + nose * p.X + nose.Orthogonal() * p.Y).ToArray(); on.DrawColoredPolygon(form, Red); marks++; }
+                var nose = Vector2.Up; var row = at + new Vector2(-(n - 1) * 8, -rim - 12); if (!OnField(row)) continue; on.DrawRect(new Rect2(row.X - 9, row.Y - 10, (n - 1) * 16 + 18, 18), new Color(Look.Bg, 0.6f)); for (int i = 0; i < n; i++) { var form = Loaded.Select(p => row + new Vector2(i * 16, 0) + nose * p.X + nose.Orthogonal() * p.Y).ToArray(); on.DrawColoredPolygon(form, Red); marks++; }
             }
         }
         BombMarks = (marks, lines);
