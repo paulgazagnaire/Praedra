@@ -137,11 +137,11 @@ public sealed class Veil : SkyPlace
     {
         if (world.Kind is not ("desert" or "swamp" or "gas")) return Basis.Identity; static float Light(Vector3 c) => c.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f)); static Vector3 To(Vector3 was, float much, float r, float g, float b) => SpaceHome.Tone(new Vector3(r, g, b), much * Light(was), 0.5f);
         static Vector3 Held(Vector3 c) => c with { Y = c.Z + Math.Clamp(c.Y - c.Z, 0.50f * (c.X - c.Z), 0.74f * (c.X - c.Z)) }; // the hue of a warm one: nearer to red it is the enemy's, nearer to green a swamp's
-        var haze = Ink.Of(world.HazeCol); bool warm = haze.X >= haze.Y && haze.Y >= haze.Z; Vector3 slate = To(Violets, 1.15f, 0.37f, 0.388f, 0.435f), cold = To(Teals, 0.55f, 0.62f, 0.80f, 0.78f);
+        var haze = Ink.Of(world.HazeCol); bool warm = haze.X >= haze.Y && haze.Y >= haze.Z; Vector3 slate = To(Violets, 1.15f, 0.37f, 0.388f, 0.435f), cold = SpaceHome.Tone(new Vector3(0.34f, 0.72f, 0.88f), 0.72f * Light(Teals), 0.60f);
         Basis All(Vector3 lit, Vector3 shade, Vector3 star, float dim = 1) => SpaceDye.Of((Rosiest, lit * (dim * (0.72f + 0.40f * Math.Min(1, Light(haze) / 0.70f)) * Light(Rosiest) / Light(lit))), (Violets, shade), (Teals, star));
         if (world.Kind == "swamp") return SpaceDye.Of((Rosiest, SpaceHome.Tone(haze, 1, 0.5f).Lerp(SpaceHome.Tone(new Vector3(0.52f, 0.80f, 0.50f), 1, 0.58f), 0.6f) * 0.76f * Light(Rosiest)), (Violets, To(Violets, 1.05f, 0.22f, 0.40f, 0.36f)), (Teals, To(Teals, 0.55f, 0.80f, 0.86f, 0.50f)));
         if (haze.Y < Math.Min(haze.X, haze.Z)) return Basis.Identity; // violet or rose dust of its own, as over Needlepeak: these clouds are of that colour already
-        if (world.Kind == "gas") return warm ? All(Held(SpaceHome.Tone(haze, 1, 0.44f)), slate, cold) : All(SpaceHome.Tone(haze, 1, 0.44f), SpaceHome.Tone(Ink.Of(world.Pal[2]), 1.05f * Light(Violets), 0.5f), To(Teals, 0.55f, 0.95f, 0.84f, 0.60f), 0.85f); // a cool one has a warm star in it
+        if (world.Kind == "gas") return warm ? All(Held(SpaceHome.Tone(haze, 1, 0.44f)), slate, cold) : All(SpaceHome.Tone(haze, 1, 0.44f), SpaceHome.Tone(Ink.Of(world.Pal[2]), 1.05f * Light(Violets), 0.5f), SpaceHome.Tone(new Vector3(0.95f, 0.72f, 0.40f), 0.70f * Light(Teals), 0.60f), 0.85f); // a cool one has a warm star in it
         if (!warm) haze = Ink.Of(world.Pal[1]); var plain = new Vector3(1, 0.80f, 0.42f); var own = SpaceHome.Calm(haze, 0.66f); /* not Tone: it lets no warm colour be stronger than 0.5 */ return All(Held((plain / Light(plain)).Lerp(own / Light(own), 0.72f)), slate, cold);
     }
     /// <summary>Sand looks like sand where the sun falls on it; a world of ash stays ash.</summary>
