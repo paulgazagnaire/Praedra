@@ -29,6 +29,9 @@ float shade_at(vec3 p) { // units
 	return mix(light, 1.0, smoothstep(top - 0.4, top + 0.4, up));
 #endif
 }
-// The same for small stones. In the wide shadow of a planet (dusky, SpaceMap.Dusk) they go dim as the great ones do, as far out as they lie; shade_at itself says nothing of it, for ships must stay to be seen.
+// In the wide shadow of a planet (dusky: SpaceMap.Dusk): how much of the sun it leaves to a place. It falls on everything on the field, as far out as it lies: ring, dust, small stones and the greatest ones.
 uniform float dusky = 0.0;
-float shade_on_stone(vec3 p) { float up = p.y - gas_y; return dusky > 0.0 ? shade_at(p) * under_clouds((p.xz - sun_dir.xz * (up / sun_dir.y)) / shade_span + 0.5, up) : shade_at(p); }
+float planet_leaves(vec3 p) { float up = p.y - gas_y; return dusky > 0.0 ? under_clouds((p.xz - sun_dir.xz * (up / sun_dir.y)) / shade_span + 0.5, up) : 1.0; }
+float shade_on_stone(vec3 p) { return shade_at(p) * planet_leaves(p); }
+// And for a hull: its edge runs over her as over everything, but in the shade she keeps enough light to be found at once, for the rules know nothing of it.
+float shade_on_hull(vec3 p) { return shade_at(p) * mix(1.0, planet_leaves(p), 0.72); }

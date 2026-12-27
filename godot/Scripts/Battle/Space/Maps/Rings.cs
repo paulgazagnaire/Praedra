@@ -22,7 +22,7 @@ public sealed class Rings : SpaceMap
     static readonly Vector3 Moon = River(5780, 435) + Vector3.Down * 60; const float MoonSize = 1250;
 
     /// <summary>The giant and its ring, in kilometres: small enough that one sees it bend, and no larger than a picture shows (Paul, 21:13: "reduce the overall size of the rings around the planet, so we display less").</summary>
-    static readonly RingGround Ground = new() { Side = -9, Far = Far, Large = 12, Shade = 26, Soft = 0.6f, Lane = new(1.22f, 5.5f, 1.3f) };
+    static readonly RingGround Ground = new() { Side = -9, Far = Far, Large = 11.3f, Shade = 26, Soft = 0.3f, Lane = new(1.22f, 5.5f, 1.3f) };
     const float RingFrom = 8.7f, RingTill = 46;
     // pale: single bright streams; the bluish ones lie beside the river, so that the stones and the ships stand before cold ground. Towards the giant it thins out into gauze, and outward too: no edge is cut
     static ImageTexture GroundBands(float from, float till) => RingGround.Bands(from, till, 57, 0.025f, 1,
@@ -74,11 +74,11 @@ public sealed class Rings : SpaceMap
     public override void More(Node3D root, SpaceSeen seen)
     {
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_view") };
-        m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; m.Put("giant", seen.Sky * new Vector3(Along.Z, 0, -Along.X) * Far * P); m.Put("inland", 92 - Far * P); m.Put("rg_grain", RingGrain.Ice); m.Put("rg_grainy", 1); m.Put("rg_lines", 1); m.Put("rg_cold", new Vector3(0.72f, 0.91f, 1.20f)); m.Put("rg_warm", new Vector3(1.05f, 1, 0.85f)); m.Put("rg_calm", 0.80f); m.Put("rg_night", new Vector3(0.0062f, 0.0078f, 0.0125f)); m.Put("rg_quiet", new Vector2(9, 30)); m.Put("rg_depth", new Vector3(0.0024f, 0.0035f, 0.0085f)); Ground.In(seen.Wide).Put(m, seen, GroundBands, RingFrom, RingTill, [.. seen.Bodies.OrderByDescending(b => b.Size).Take(13)]); m.Put("along", seen.Sky * Along); m.Put("moon", new Vector4(Moon.X * P, 0, Moon.Z * P, MoonSize * S) / 1000);
+        m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; m.Put("giant", seen.Sky * new Vector3(Along.Z, 0, -Along.X) * Far * P); m.Put("inland", 92 - Far * P); m.Put("rg_grain", RingGrain.Ice); m.Put("rg_grainy", 1); m.Put("rg_lines", 1); m.Put("rg_cold", new Vector3(0.72f, 0.91f, 1.20f)); m.Put("rg_warm", new Vector3(1.05f, 1, 0.85f)); m.Put("rg_calm", 0.80f); m.Put("rg_night", new Vector3(0.0062f, 0.0078f, 0.0125f)); m.Put("rg_quiet", new Vector2(9, 30)); m.Put("rg_depth", new Vector3(0.0024f, 0.0035f, 0.0085f)); Ground.In(seen.Wide).Put(m, seen, GroundBands, RingFrom, RingTill, [.. seen.Bodies.OrderByDescending(b => b.Size).Take(4)]); m.Put("along", seen.Sky * Along); m.Put("moon", new Vector4(Moon.X * P, 0, Moon.Z * P, MoonSize * S) / 1000);
         float way = seen.Sky.X.X; m.Put("grown", P); m.Put("fords", new Vector4(way * West * P, way * (seen.Wide ? WideEast : East), WideFord * P + 40, seen.Wide ? WideRoom : Ford + 20) / 1000); // the dust is open where the stones leave room
         seen.Dress(m); if (seen.Over is { } l) Stuff(m, l);
         var dots = new SpaceDots(seen, m); root.AddChild(dots); var sheet = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_sheet"), RenderPriority = -69 }); sheet.Put("seen", dots.GetTexture()); sheet.Put("in_shade", 0.24f);
-        root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(1400000, 1400000), SubdivideDepth = 24, SubdivideWidth = 24 }, Layers = 2, MaterialOverride = sheet, Position = new Vector3(0, -160, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
+        root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(160000, 160000), SubdivideDepth = 24, SubdivideWidth = 24 }, Layers = 2, MaterialOverride = sheet, Position = new Vector3(0, -160, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
     }
 
     // ---------------------------------------------------------------- the river

@@ -27,6 +27,8 @@ public sealed record RingGround
 
     /// <summary>The lane a great stone has swept: how broad beside it, in halves of its own breadth, and how many of those it takes to close, on the side where it reaches far and on the other. Nearer to the planet the ring runs faster than the stone: there the lane reaches ahead of it, on the outer side it trails behind.</summary>
     public Vector3 Lane { get; init; } = new(1.25f, 6, 1.5f);
+    /// <summary>How far the streams give way to it: 1 they run round it as water round a stone, 0 they are cut off at its lane.</summary>
+    public float Bends { get; init; } = 0.8f;
     /// <summary>Which way everything goes round: 1 with <see cref="Side"/>, -1 against it.</summary>
     public float Goes { get; init; } = -1;
 
@@ -79,12 +81,12 @@ public sealed record RingGround
             // its breadth across the ring and its length along it; and where it goes through the ring the ellipse that it fills there: half its length, half its breadth, the way it lies
             var all = new List<Vector2>(); var feet = new List<Vector2>(); var turn = blocks[i].Place;
             foreach (var v in blocks[i].Form.V) { var q = turn * v / 1000; float x = q.Dot(along), y = Far - q.Dot(to); var l = new Vector2(MathF.Atan2(x, y) * Far, MathF.Sqrt(x * x + y * y) - Far); all.Add(l); if (MathF.Abs(q.Y + Low) < 0.10f) feet.Add(l); }
-            var (low, high) = Box(all, Vector2.Right); at[i] = new((low.X + high.X) / 2, (low.Y + high.Y) / 2, (high.Y - low.Y) / 2, (high.X - low.X) / 2); if (feet.Count < 8) continue;
+            var (low, high) = Box(all, Vector2.Right); at[i] = new((low.X + high.X) / 2, (low.Y + high.Y) / 2, (high.Y - low.Y) / 2, (high.X - low.X) / 2); if (at[i].Z < 0.5f || feet.Count < 8) continue; // a small one floats over the ring and only grazes it
             var best = Vector2.Right; float least = float.MaxValue; for (int k = 0; k < 24; k++) { var way = Vector2.Right.Rotated(Mathf.Pi * k / 24); var (a, b) = Box(feet, way); float area = (b.X - a.X) * (b.Y - a.Y); if (area < least) { least = area; best = way; } }
             var (from1, till1) = Box(feet, best); foot[i] = new((till1.X - from1.X) / 2, (till1.Y - from1.Y) / 2, best.X, best.Y);
         }
         static (Vector2, Vector2) Box(List<Vector2> all, Vector2 way) { var low = Vector2.One * 1e9f; var high = -low; var aside = new Vector2(-way.Y, way.X); foreach (var p in all) { var q = new Vector2(p.Dot(way), p.Dot(aside)); low = low.Min(q); high = high.Max(q); } return (low, high); }
         for (int i = 0; i < more.Length && n < 16; i++) { foot[n] = new(more[i].W * 0.9f, more[i].Z * 0.9f, 1, 0); at[n++] = more[i]; }
-        m.SetShaderParameter("rg_blocks", Variant.From(at)); m.SetShaderParameter("rg_feet", Variant.From(foot)); m.Put("rg_block_n", n); m.Put("rg_rim", Rim); m.Put("rg_swing", Swing); m.Put("rg_lane", Lane); m.Put("rg_goes", Goes);
+        m.SetShaderParameter("rg_blocks", Variant.From(at)); m.SetShaderParameter("rg_feet", Variant.From(foot)); m.Put("rg_block_n", n); m.Put("rg_noise", SpaceLook.Noise); m.Put("rg_rim", Rim); m.Put("rg_swing", Swing); m.Put("rg_lane", new Vector4(Lane.X, Lane.Y, Lane.Z, Bends)); m.Put("rg_goes", Goes);
     }
 }

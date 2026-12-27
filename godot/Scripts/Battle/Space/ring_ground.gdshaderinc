@@ -16,7 +16,7 @@ uniform vec2 rg_quiet = vec2(6.0, 18.0);        // from the middle of the field 
 uniform float rg_calm = 0.62;                   // how light the ring is right under the fight: it must never be lighter than the ships
 uniform vec4 rg_blocks[16]; uniform int rg_block_n = 0; // the largest stones: where they stand (along the ring, outward), half as broad across it, half as long along it. Each sweeps a lane of its own
 uniform vec4 rg_feet[16];                       // where such a stone goes through the ring: half the length and half the breadth of the ellipse it fills there, and the way that lies
-uniform vec3 rg_lane = vec3(1.25, 6.0, 1.5); uniform float rg_goes = -1.0; // how broad the lane is beside it, how long on its long and on its short side (halves of its breadth); which way the ring goes round
+uniform vec4 rg_lane = vec4(1.25, 6.0, 1.5, 1.0); uniform float rg_goes = -1.0; // how broad the lane is beside it, how long on its long and on its short side (halves of its breadth), how far the streams give way to it; which way the ring goes round
 uniform vec3 rg_depth = vec3(0.0036, 0.0038, 0.0074); // what one sees through a gap under the fight: the place's own dark sky
 uniform vec3 rg_cold = vec3(0.80, 0.90, 1.08); uniform vec3 rg_warm = vec3(1.07, 1.0, 0.89); // the ring's two stuffs, laid over its light and its dark
 uniform vec2 rg_stony = vec2(1.0, 1.0);         // how many single stones one sees close under the ships, and how much it glitters far off: a ring of dust has little of either
@@ -87,11 +87,11 @@ void ring_ground(vec3 from, vec3 d, vec3 d_x, vec3 d_y, bool shaded, out vec3 in
 		vec4 k = rg_blocks[i], f = rg_feet[i]; vec2 at_it = vec2((round_it - k.x) * r / rg_far, off - k.y); float z = k.z, side = abs(at_it.y); if (side > 5.0 * z || abs(at_it.x) > k.w + 3.2 * rg_lane.y * z) continue;
 		float ahead = at_it.x * rg_goes, blade = smoothstep(-0.9, 0.9, -sign(ahead) * at_it.y / z), past_it = max(abs(at_it.x) - 0.6 * k.w, 0.0) / z, long_ = mix(rg_lane.z, rg_lane.y, blade), shut = max(1.0 - past_it * past_it / (long_ * long_), 0.0);
 		float w = z * (rg_lane.x * shut * shut + 0.16 * sin(past_it * 3.3 + 1.2) * exp(-0.45 * past_it) * smoothstep(0.0, 0.5, past_it) * blade), there = side - w, own = min(z, 1.0);
-		float push = min(w * exp(-max(there, 0.0) / (1.3 * z)), side); off -= sign(at_it.y) * push; lane = min(lane, smoothstep(-0.10 * own, 0.24 * own, there + 0.55 * torn * own + 0.6 * z * smoothstep(0.35, 0.0, shut)));
+		float push = rg_lane.w * min(w * exp(-max(there, 0.0) / (1.3 * z)), side); off -= sign(at_it.y) * push; lane = min(lane, smoothstep(-0.10 * own, 0.24 * own, there + 0.55 * torn * own + 0.6 * z * smoothstep(0.35, 0.0, shut)));
 		heaped = max(heaped, exp(-pow(max(there, 0.0) / (0.35 * z), 2.0)) * smoothstep(0.0, 0.5, shut));
 		if (f.x > 0.0) { // how far from the foot of the stone, in halves of its breadth
 			vec2 q = vec2(dot(at_it, f.zw), dot(at_it, vec2(-f.w, f.z))) / f.xy; float out_of = (length(q) - 1.0) * f.y / z, tail = exp(-pow(at_it.y / (0.30 * z), 2.0)) * smoothstep(3.4, 0.9, past_it); // along the ring what it loses is drawn out thin
-			worn = max(worn, smoothstep(0.17, 0.10, out_of)); clings = max(clings, max(smoothstep(0.62, 0.12, out_of), 0.75 * tail));
+			worn = max(worn, smoothstep(0.10, 0.07, out_of)); clings = max(clings, max(smoothstep(0.42, 0.08, out_of), 0.70 * tail));
 		}
 	}
 	float wander = 0.22 * (textureGrad(gas_map, rg_fold(vec2(run / 47.0, off / 11.0)), vec2(a_x.x / 47.0, a_x.y / 11.0), vec2(a_y.x / 47.0, a_y.y / 11.0)).x - 0.5), span = rg_from.y - rg_from.x; if (rg_swing > 0.0) wander -= rg_swing * rg_swings(vec2(round_it, off));
@@ -99,9 +99,8 @@ void ring_ground(vec3 from, vec3 d, vec3 d_x, vec3 d_y, bool shaded, out vec3 in
 	// its shores are torn, its fine lines are not: so the shore comes from the ring as one sees it half blind, where no line is left
 	vec2 blind = vec2(max(0.25, dot_off) / span, 0.0); float plain = textureGrad(rg_bands, vec2((rg_far + off + wander - rg_from.x) / span, 0.5), blind, vec2(0.0)).r, body = rg_dust < 1.0 ? textureGrad(rg_bands, vec2((rg_far + off + wander + torn - rg_from.x) / span, 0.5), blind, vec2(0.0)).r : plain;
 	b.r = max(b.r * clamp(body / max(plain, 0.05), 0.0, 1.0), body * smoothstep(0.30, 0.05, plain)) * lane; body *= lane;
-	if (clings > 0.0) { // the rubble is lumps, never a smooth halo; the skirt lies close and is as pale as fresh dust
-		float lumps = 0.6 * textureGrad(gas_map, rg_fold(vec2(run / 1.7 + 0.2, off / 0.9)), vec2(a_x.x / 1.7, a_x.y / 0.9), vec2(a_y.x / 1.7, a_y.y / 0.9)).y + 0.4 * textureGrad(gas_map, rg_fold(vec2(run / 0.6 + 0.6, off / 0.45)), vec2(a_x.x / 0.6, a_x.y / 0.45), vec2(a_y.x / 0.6, a_y.y / 0.45)).x;
-		float rubble = smoothstep(0.80, 0.25, lumps + 0.62 * (1.0 - clings)); rubble *= clings; b.r = max(b.r, max(0.85 * rubble, worn)); body = max(body, max(0.85 * rubble, worn)); b.g = mix(b.g, 0.62, max(rubble, worn)); b.a *= 1.0 - max(rubble, worn);
+	if (clings > 0.0) { // loose rubble, thinner and thinner until only single pieces are left; the skirt lies close and is as pale as fresh dust
+		vec2 lump = vec2(run, r - rg_far); float rubble = 0.6 * textureGrad(rg_noise, lump / 2.3, a_x / 2.3, a_y / 2.3).r + 0.4 * textureGrad(rg_noise, lump / 0.7 + 0.3, a_x / 0.7, a_y / 0.7).r; rubble = 0.55 * clings * clings * smoothstep(0.25, 0.70, rubble + 0.25 * clings); b.r = max(b.r, max(0.85 * rubble, worn)); body = max(body, max(0.85 * rubble, worn)); b.g = mix(b.g, 0.62, max(rubble, worn)); b.a *= 1.0 - max(rubble, worn);
 	}
 	// along the ring it is not the same everywhere: long banks, and in them clumps that trail behind; the finer ones only close by. Where a dot holds more than a clump is wide it fades into its middle by itself (the coarser maps)
 	#define RG_THREAD(L, W, S, C) textureGrad(gas_map, rg_fold(vec2(run / L + S + 0.35 * (off + wander) / L, (off + wander) / W + S * 3.7)), vec2(a_x.x / L, a_x.y / W), vec2(a_y.x / L, a_y.y / W)).C
@@ -118,7 +117,7 @@ void ring_ground(vec3 from, vec3 d, vec3 d_x, vec3 d_y, bool shaded, out vec3 in
 	vec2 sun_on = vec2(-sin(rg_shade.x), -cos(rg_shade.x)), sunny = normalize(vec2(dot(sun_on, on_way), dot(sun_on, out_way)) + vec2(-0.55 * sign(rg_shade.x), 0.0)); // along the ring, outward: where its sun stands
 	vec3 col = mix(rg_dim, rg_pale, light_) * mix(rg_cold, rg_warm, smoothstep(0.25, 0.75, b.b + 0.7 * (t2 - 0.5))); covers = 1.0 - exp(-much * 6.0 / max(slant, 0.10)); col = mix(col, mix(rg_depth, col, clamp(max(1.25 * much, rg_grainy * (0.40 * smoothstep(0.30, 1.50, dot_off) + 0.40 * smoothstep(1.0, 4.0, dot_off))), 0.0, 1.0)), smoothstep(0.06, 0.40, dot_off)); // far off a dot holds gap and stream at once: it is as dark as there is gap in it, else every gap is a black staircase
 	// Close up it is no sheet but ice and stones by the million: from hills to boulders, each size as long as one can tell it apart, close together where a strand is thick; between them one looks down into the dark of the ring. From far they run into one another and are its bands
-	float px = max(dot_run, dot_off), dark = 0.0; vec2 at = vec2(run, off + wander);
+	float px = max(dot_run, dot_off), dark = 0.0; vec2 at = vec2(run, r - rg_far);
 	if (rg_grainy > 0.0) { // what lies in the ring is never longer than a tenth of a Writ: from far it is a shimmer, close by single pieces, and where a stream ends they thin out, single ones, nothing. No edge is cut
 		#define RG_CLUMP(L, W, S, C) textureGrad(gas_map, rg_fold(vec2(run / L + S - sign(rg_shade.x) * 0.9 * off / L, off / W + S * 2.3)), vec2(max(dot_run, 0.03) / L, 0.0), vec2(0.0, max(dot_off, 0.03) / W)).C
 		float clump = 0.55 * RG_CLUMP(5.3, 1.9, 0.29, y) + 0.45 * RG_CLUMP(1.9, 0.83, 0.61, x); clump = smoothstep(0.30, 0.70, clump); // its own weight draws it together, aslant, for a while

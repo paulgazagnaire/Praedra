@@ -127,7 +127,7 @@ float sun_at(vec3 p, vec3 n, float coarse) {
 #ifdef NO_SHADE
 	return 1.0;
 #else
-	float up = p.y - gas_y, facing = dot(n, sun_dir); if (up < 0.0) return shade_on_gas(p.xz); if (facing < -0.35) return 0.0;
+	float up = p.y - gas_y, facing = dot(n, sun_dir); if (up < 0.0) return shade_on_gas(p.xz) * planet_leaves(p); if (facing < -0.35) return 0.0;
 	vec2 size = vec2(textureSize(shade_top, 0)), u = ((p.xz - sun_dir.xz * (up / sun_dir.y)) / shade_span + 0.5) * size - 0.5, at = floor(u), f = u - at;
 	if (min(at.x, at.y) < 1.0 || max(at.x, at.y) > size.x - 3.0) return under_clouds((u + 0.5) / size, up); // beyond the picture no rock throws a shadow, but a planet does
 	float free = min(0.10 + 1.6 * shade_span / size.x * length(n.xz) * sun_dir.y / max(facing, 0.04), 3.0) + coarse;
@@ -222,6 +222,12 @@ void fragment() {
 #endif
 	v_sky += vec3(0.056, 0.202, 0.308) * smoothstep(0.62, 0.20, wide_n.y) * v_kind.a * band * mix(0.35, 1.0, crack) * (1.0 - 0.8 * v_rest.x * smoothstep(0.0, 0.5, dot(wide_n, sun_dir)));
 #endif
+	if (dusky > 0.0) { // in the wide shadow of a planet the sky has less light too, else great pale stones shine in it as if they lay in the sun
+		float lit = planet_leaves(v_world); v_sky *= mix(0.30, 1.0, lit);
+#ifdef ICE
+		v_rest.w = 1.0 - (1.0 - v_rest.w) * mix(0.45, 1.0, lit);
+#endif
+	}
 #ifdef GLOW
 	float hot = v_form.w * mix(1.0, 0.45, smoothstep(0.28, 0.60, low)); hot *= hot * hot; v_sky += glow * hot + vec3(1.6, 0.95, 0.42) * glow.r * 0.60 * hot * hot; // dark red, and nearly white where a crack is deepest
 	vec3 on_line = ember_b - ember_a; on_line = ember_a + on_line * clamp(dot(v_form.xyz - ember_a, on_line) / max(dot(on_line, on_line), 1e-4), 0.0, 1.0); vec3 to = on_line - v_form.xyz; float away = length(to);
