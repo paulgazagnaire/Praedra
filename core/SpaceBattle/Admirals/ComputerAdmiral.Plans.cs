@@ -6,7 +6,7 @@ public sealed partial class ComputerAdmiral
     // the way in. rule: m7-space-battle §30.3
     private const int StepTicks = 10;              // so often it looks at the ships on their way
     private const int GatherS = 45, GatherPercent = 12; // so long into the battle a line stands so far along the way: whoever is fast over there runs into all of it; then it goes on, and nobody waits for the last one. At 30 it was still turning when they came. DEFAULT
-    private const int ComesS = 30;                 // the Collective's line when it attacks: he who waits for it sees nobody for so long, and in a wide field the first shell fell after 75 s (T208). DEFAULT
+    private const long FromThemMm = 10_500_000;    // but no further from where they stood than this: in a wide field the line of whoever comes was left behind, and the first shell fell after 75 s (T208). DEFAULT
     private const int RollFromS = 10, RollMps = 50; // the Hand's line does not stand there, it rolls on, slow enough that every ship keeps its place in it. DEFAULT
     private const long ThereMm = 1_750_000;        // this near to the place where they stood it has come there
     private const long BesideMm = 800_000;         // big ships in a line, side by side: friends pass over and under one another. rule: m7-space-battle §10.8
@@ -44,6 +44,9 @@ public sealed partial class ComputerAdmiral
 
     /// <summary>They came to it: whoever defends can wait for them, for the clock is on its side. Not when it is to stop certain ships: those do not come to it. rule: m7-space-battle §27, §30.3, §30.9</summary>
     private bool Defends => _p.View.Scene.Attacker == 1 - _side && !Hunts;
+
+    /// <summary>So far along the way it forms up. rule: m7-space-battle §30.3</summary>
+    private long FormsAt => Math.Max(_way * GatherPercent / 100, _way - FromThemMm);
 
     /// <summary>It came to them. rule: m7-space-battle §27</summary>
     private bool Attacks => _p.View.Scene.Attacker == _side;
@@ -149,9 +152,9 @@ public sealed partial class ComputerAdmiral
         long to = _way;
         if (!_changed && Goal == null && !_strong && !Prey && !Hunts)
         {
-            long stand = _way * GatherPercent / 100;
+            long stand = FormsAt;
             if (Hand && _p.Tick < StandWaitS * 10) to = Math.Min(_way, stand + Math.Max(0, _p.Tick / 10 - RollFromS) * RollMps * 1000L);
-            else if (!Hand && _p.Tick < (Attacks ? ComesS : GatherS) * 10) to = stand;
+            else if (!Hand && _p.Tick < GatherS * 10) to = stand;
         }
         if (back > _gotTo + GotOnMm || _gotAt == 0) (_gotTo, _gotAt) = (back, _p.Tick);
         Line(line, to, 0, _p.Tick - _gotAt > StuckTicks);
@@ -163,7 +166,7 @@ public sealed partial class ComputerAdmiral
     private void Flank(int since)
     {
         if (Hunts || since > FlankWaitS || Attacks && _p.Tick >= GatherS * 10) { Change(AdmiralPlan.Press); return; } // who defends does not come to them: from there, all together
-        long along = _way * (Hand && Attacks ? SlantPercent : GatherPercent) / 100;
+        long along = Hand && Attacks ? Math.Max(FormsAt, _way * SlantPercent / 100) : FormsAt;
         var (place, on) = (Off(along, _round * FlankAsideMm), Off(_way * FlankLooksPercent / 100, 0));
         Line(_p.Big, along, _round * FlankAsideMm, bows: SpaceMath.Direction(on.X - place.X, on.Y - place.Y)); Screen(along);
     }
