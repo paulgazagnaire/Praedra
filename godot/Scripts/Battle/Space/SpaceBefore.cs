@@ -43,7 +43,7 @@ public partial class SpaceBefore : Control
     /// <summary>A fight of the file, as it stands there. One without fleets of its own is a scene of the rules' tests: its ships are asked, and its rocks are those of the first place.</summary>
     SpaceChoice Of(Rules.SpaceFight f)
     {
-        var fleets = f.Fleets; string place = f.Ground; if (fleets.IsEmpty) { var scene = Rules.SpaceScene.Load(_design, f.Ground); fleets = [scene.Fleet(0, _data), scene.Fleet(1, _data)]; place = SpaceMap.First; }
+        var fleets = f.On(_now.Grade).Fleets; string place = f.Ground; if (fleets.IsEmpty) { var scene = Rules.SpaceScene.Load(_design, f.Ground); fleets = [scene.Fleet(0, _data), scene.Fleet(1, _data)]; place = SpaceMap.First; }
         return new SpaceChoice { Fight = f.Id, Place = _grounds.ContainsKey(place) ? place : SpaceMap.First, Side = f.Side, Watch = _now.Watch, Comes = f.Attacker < 0 ? SpaceChoice.Role.Both : f.Attacker == f.Side ? SpaceChoice.Role.Attack : SpaceChoice.Role.Defend, Grade = _now.Grade, Fleets = fleets };
     }
 
@@ -85,9 +85,16 @@ public partial class SpaceBefore : Control
     void Home(string system) { if (_now.Kept != 0) { Change(_now with { Over = system }); return; } _now = _now with { Over = system }; if (_now.Fight == SpaceChoice.Own) _own = _now; Keep(); }
     (SpaceChoice Was, SpaceChoice Now) _turned; /// <summary>He took the other side of a fight with a task: the task is the first side's, so this is a battle without one, and the page says so. A click back brings the fight itself back.</summary>
     internal bool Plain => Turned && !_now.Watch; bool Turned => _turned.Now is { } to && to with { Watch = _now.Watch, Grade = _now.Grade, Over = _now.Over } == _now; public const string PlainSays = "From this side it is a plain battle.";
-    void Lead(int side) { if (_now.Kept != 0) { Change(side > 1 ? _now with { Watch = true } : _now with { Side = side, Watch = false }); return; } if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) { var was = _now; if (_turned.Was is { } first && Turned && side == first.Side) { Show(first with { Watch = false, Grade = _now.Grade, Over = _now.Over }); return; } Change(_now with { Side = side, Watch = false }); _turned = _fights.Any(f => f.Id == was.Fight && f.Task != "") ? (was, _now) : default; } else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
+    /// <summary>A fight of the file with the ships of its grade: whoever comes on Hard only stands there as soon as Hard is chosen, and is gone again with it. rule: m7-space-battle §31.1</summary>
+    /// <param name="like">With the ships of this grade instead: who takes the other side of a fight does not get the ship that was to make it harder for him.</param>
+    SpaceChoice Graded(SpaceChoice c, Rules.AdmiralGrade? like = null) => Listed(c with { Grade = like ?? c.Grade }) is { Fleets.IsEmpty: false } f ? c with { Fleets = f.Fleets } : c;
+    /// <summary>The fight of the file that this is, as its grade brings it; null for a battle of his own.</summary>
+    Rules.SpaceFight Listed(SpaceChoice c) => _fights.FirstOrDefault(f => f.Id == c.Fight)?.On(c.Grade);
+    /// <summary>Those of this side that are not there at the start: they wait in the Deep and come for the ones that are lost. rule: m7-space-battle §32</summary>
+    internal ImmutableArray<Rules.FleetShip> Later(int side) => Listed(_now)?.Later[side] ?? [];
+    void Lead(int side) { if (_now.Kept != 0) { Change(side > 1 ? _now with { Watch = true } : _now with { Side = side, Watch = false }); return; } if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) { var was = _now; if (_turned.Was is { } first && Turned && side == first.Side) { Show(Graded(first with { Watch = false, Grade = _now.Grade, Over = _now.Over })); return; } Change(Graded(_now, Rules.AdmiralGrade.Normal) with { Side = side, Watch = false }); _turned = _fights.Any(f => f.Id == was.Fight && f.Task != "") ? (was, _now) : default; } else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
     void Comes(SpaceChoice.Role role) { if (role != _now.Comes) Change(_now with { Comes = role }); }
-    void Grade(Rules.AdmiralGrade grade) { if (_now.Kept != 0) { Change(_now with { Grade = grade }); return; } _now = _now with { Grade = grade }; _own = _own with { Grade = grade }; Keep(); }
+    void Grade(Rules.AdmiralGrade grade) { if (_now.Kept != 0) { Change(_now with { Grade = grade }); return; } _now = Graded(_now with { Grade = grade }); _own = _own with { Grade = grade }; Keep(); }
 
     void Fleet(int side, IEnumerable<Rules.FleetShip> ships) => Change(_now with { Fleets = _now.Fleets.SetItem(side, new Rules.SpaceFleet(ships.ToImmutableArray())) });
     void Add(int side, string name) { var ships = _now.Fleets[side].Ships; if (ships.Length >= Rules.SpaceFleet.MostShips) { _full = (side, Time.GetTicksMsec()); QueueRedraw(); return; } Fleet(side, ships.Append(SpaceChoice.Ship(name, _data)).OrderBy(s => _data[s.Class].Small).ThenByDescending(s => _data[s.Class].Worth).ThenBy(s => s.Class, StringComparer.Ordinal)); }

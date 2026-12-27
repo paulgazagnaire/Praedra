@@ -337,13 +337,14 @@ internal static partial class SpaceCmd
         var fights = SpaceFight.All(design).Where(f => which == "all" ? !f.Fleets.IsEmpty || players.Contains("simple") : which.Split(',').Contains(f.Id)).ToArray();
         // a fight under another id (a row for a trial) has nobody aboard: no flagship and no guns that hit a fifth harder on either side, so it is not the fight that the player gets and its number is worth nothing. rule: m7-space-battle §28.5
         if (data.Params.FightAdmirals) { var led = SpaceLeaders.Load(dir); if (fights.FirstOrDefault(f => !f.Fleets.IsEmpty && led.Pair(f.Id) is ("", _) or (_, "")) is { } nobody) throw new ArgumentException($"{nobody.Id} has no Admirals: give it a row in design/{SpaceLeaders.PairsFile}, the same two as the fight it stands for."); }
-        if (trace != null) { var g = fights[0]; ISpaceCommander? me = Lead(players[0], g.Side, seed, data), they = Lead(enemy, 1 - g.Side, seed + 1_000_003, data); BoutOf(g.Scene(design, data, seed), data, seed, g.Side == 0 ? me : they, g.Side == 0 ? they : me, trace); return; }
+        var grade = enemy.Split(';')[0].Split('+')[^1] switch { "easy" => AdmiralGrade.Easy, "hard" => AdmiralGrade.Hard, _ => AdmiralGrade.Normal }; // who comes on Hard only, comes here too. rule: m7-space-battle §31.1
+        if (trace != null) { var g = fights[0].On(grade); ISpaceCommander? me = Lead(players[0], g.Side, seed, data), they = Lead(enemy, 1 - g.Side, seed + 1_000_003, data); BoutOf(g.Scene(design, data, seed), data, seed, g.Side == 0 ? me : they, g.Side == 0 ? they : me, trace); return; }
         var all = new Bout[fights.Length * players.Length][];
         for (int i = 0; i < all.Length; i++) all[i] = new Bout[battles];
         Parallel.ForEach(Partitioner.Create(0, all.Length * battles, 1), new ParallelOptions { MaxDegreeOfParallelism = threads }, range =>
         {
             int i = range.Item1 % all.Length, k = range.Item1 / all.Length;
-            var f = fights[i / players.Length]; ulong n = seed + (ulong)k;
+            var f = fights[i / players.Length].On(grade); ulong n = seed + (ulong)k;
             ISpaceCommander? player = Lead(players[i % players.Length], f.Side, n, data), foe = Lead(enemy, 1 - f.Side, n + 1_000_003, data); var scene = f.Scene(design, data, n);
             if (f.Fleets.IsEmpty) foe = SpaceFight.Enemy(scene, 1 - f.Side, AdmiralGrade.Normal, n + 1_000_003); // a scene has an enemy of its own
             all[i][k] = BoutOf(scene with { Person = (player is Waits waits ? waits.Then : player is Scouts scouts ? scouts.Then : player) is OnceHead or ClickHead ? f.Side : -1 }, data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player, null, $"{f.Id},{players[i % players.Length]}");
@@ -353,7 +354,7 @@ internal static partial class SpaceCmd
         for (int i = 0; i < all.Length; i++)
         {
             var f = fights[i / players.Length]; var b = all[i]; var t = b.Select(x => x.Ticks).Order().ToList();
-            if (i % players.Length == 0) Console.WriteLine($"{f.Id} ({f.Ground}, {(f.Side == 0 ? "Hand" : "Collective")}{(f.Fleets.IsEmpty ? "" : $", worth {f.Fleets[f.Side].Worth(data)} v {f.Fleets[1 - f.Side].Worth(data)}")})");
+            if (i % players.Length == 0) Console.WriteLine($"{f.Id} ({f.Ground}, {(f.Side == 0 ? "Hand" : "Collective")}{(f.Fleets.IsEmpty ? "" : $", worth {f.Fleets[f.Side].Worth(data)} v {f.On(grade).Fleets[1 - f.Side].Worth(data)}")})");
             Console.WriteLine($"   big ships that leave: enemy {LeaversOf(b, 1 - f.Side)} | own {LeaversOf(b, f.Side)}");
             Console.WriteLine($"   {players[i % players.Length],-8} wins {b.Count(x => x.Winner == f.Side) * 100 / battles,3}%, lost {b.Average(x => x.CostLost[f.Side]):F0} v {b.Average(x => x.CostLost[1 - f.Side]):F0}, {t[0] / 10}/{t[t.Count / 2] / 10}/{t[^1] / 10} s, "
                 + $"{string.Join(" ", b.GroupBy(x => x.Why).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}; stands over 25 s {b.Count(x => x.LongestStand > StandTicks)}; enemy {string.Join(" ", b.SelectMany(x => x.Plans[1 - f.Side].Split('>')).Where(p => p != "").GroupBy(p => p).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}; refused {b.Sum(x => x.Refused[f.Side])}/{b.Sum(x => x.Refused[1 - f.Side])}; "

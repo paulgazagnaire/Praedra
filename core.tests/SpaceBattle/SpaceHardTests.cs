@@ -238,7 +238,7 @@ public class SpaceHardTests(ITestOutputHelper output)
         var ends = new (bool Won, SpaceEndReason Why)[104];
         Parallel.For(0, ends.Length, k => // every battle has its own numbers: the order in which they are fought changes nothing
         {
-            var fight = fights[k % fights.Length]; ulong n = 400 + (ulong)(k / fights.Length); var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, true); int side = 1 - fight.Side;
+            var fight = fights[k % fights.Length].On(AdmiralGrade.Hard); ulong n = 400 + (ulong)(k / fights.Length); var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, true); int side = 1 - fight.Side;
             ISpaceCommander you = new SimpleEnemy(fight.Side), foe = SpaceFight.Enemy(scene, side, AdmiralGrade.Hard, n);
             while (b.Result == null)
             {
