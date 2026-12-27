@@ -192,12 +192,47 @@ public class SpaceHardTests(ITestOutputHelper output)
         Assert.True(went >= 2, $"only {went} of four starts let it go at all");
     }
 
+    // m7-space-battle T699: who came for a place wins the fight first. Among the Dead, four starts: how often Hard sends a big ship to stand there while two big enemies are within 5 km of it and nobody has
+    // stood there for most of the time yet, and how often without the rule
+    // The fight is the row for which the rule was written, as it stood before 5084a91b (2026-12-27): with a third Dodger the ships fly elsewhere, and what is counted here is every move that ends at the place, whatever it is for.
+    // The row as it is now answers in seconds, below
+    [Fact]
+    public void FirstTheFightThenThePlace()
+    {
+        var fight = Led.Single(f => f.Id == "among-the-dead") with { Fleets = [SpaceFleet.Parse("Mandate(Sickle*3 Thresher*3)+Decree II(Sickle Thresher)+Statute(Sickle)+Warrant*2+Writ*2"), SpaceFleet.Parse("Jubilee(Swift*2 Fang*2 Ox*2)+Rake+Shiv+Grudge(Fang)+Dodger*2")], Task = "hold: Roll Call for 240 s" };
+        int Parked(AdmiralDials dials)
+        {
+            int parked = 0;
+            Parallel.For(1, 5, n =>
+            {
+                var b = SB.Create(fight.Scene(Design, Real, (ulong)n), Real, (ulong)n, false, true); int side = 1 - fight.Side; var place = b.Scene.Task!.Place!.Value;
+                var a = new ComputerAdmiral(side, dials with { OnlyPlan = 1 + (int)AdmiralPlan.Press }, (ulong)n); var you = new SimpleEnemy(fight.Side);
+                while (b.Result == null && b.Tick < 2400)
+                {
+                    b.Step();
+                    foreach (var o in a.Think(b.View(side)))
+                    {
+                        if (o is { Kind: SpaceOrderKind.Move, Points: { IsEmpty: false } way } && o.Ship < b.Ships.Count && b.Ships[o.Ship] is { Class.Small: false } s && place.Has(way[^1].X, way[^1].Y)
+                            && b.Ships.Count(f => f.Side != side && !f.Gone && !f.Class.Small && SpaceMath.Length(f.Motion.Xmm - s.Motion.Xmm, f.Motion.Ymm - s.Motion.Ymm) < 5_000_000) > 1
+                            && b.View(side).TaskHeld.Ticks * 100 < b.Scene.Task.Ready * 60) Interlocked.Increment(ref parked);
+                        b.Submit(o);
+                    }
+                    foreach (var o in you.Think(b.View(fight.Side))) b.Submit(o);
+                }
+            });
+            return parked;
+        }
+        var hard = Real.Admirals[(int)AdmiralGrade.Hard]; int later = Parked(hard), atOnce = Parked(hard with { PlaceLater = false });
+        output.WriteLine($"sent to the place under fire: {later}, without the rule {atOnce}");
+        Assert.True(atOnce >= 40); Assert.True(later * 3 <= atOnce);
+    }
+
     // m7-space-battle T699: who came for a place wins the fight first. Among the Dead, four starts: for how many seconds a big ship of Hard is told to stand there while two big enemies are within 5 km of it and nobody has
     // stood there for most of the time yet, and for how many without the rule. The order to stand there is the one without a heading: every move of the fight has one, and some of them end at the place because the fight is there.
-    // Until 2026-12-27 it counted how often a move to the place was ordered, whatever it was for: 286 of 307 were one Mandate, told again twice a second, and a third Dodger in the row ended that
-    // So it asks both: the row as it is, and the fight for which the rule was written, with its old fleet and its old time
+    // The test above counts how often a move to the place is ordered, whatever it is for: 286 of 307 were one Mandate, told again twice a second, and a third Dodger in the row ended that
+    // So this one asks both: the row as it is, and the fight for which the rule was written, with its old fleet and its old time
     [Theory, InlineData("", ""), InlineData("Jubilee(Swift*2 Fang*2 Ox*2)+Rake+Shiv+Grudge(Fang)+Dodger*2", "hold: Roll Call for 240 s")]
-    public void FirstTheFightThenThePlace(string old, string task)
+    public void FirstTheFightThenThePlaceInSeconds(string old, string task)
     {
         var row = Led.Single(f => f.Id == "among-the-dead"); if (old != "") row = row with { Fleets = row.Fleets.SetItem(1, SpaceFleet.Parse(old)), Task = task };
         int Parked(AdmiralDials dials)
