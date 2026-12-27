@@ -142,6 +142,7 @@ public partial class SpaceFilm
         Hit(Key.Space); yield return 0; int windows = 0; for (int n = 0; n < 60; n++)
         {
             foreach (int i in Wait(Any(0.2f, 1.2f))) yield return i; if (View.Result != null || Mine().Count() < 2) break; Over(Middle() + new Vector3(Any(-3000, 3000), 0, Any(-3000, 3000)), Any(2000, 14000), Any(-180, 180)); foreach (int i in Wait(0.4f)) yield return i;
+            if (windows < 12 && Mine().FirstOrDefault(i => View.Ship(i)?.Order is { Kind: Rules.SpaceOrderKind.Attack } o && View.Ship(o.Target) != null, -1) is >= 0 and var fights) foreach (int i in Choose(fights)) yield return i; // with that the window of its enemy is up
             var marks = _c.EdgeMarks.ToArray(); foreach (int s in View.Ships.Select(s => s.Id))
             {
                 // a ship is in the picture while any part of its ring is (64-played-a-third-time, point 4); rings that only a panel covers are left out here
