@@ -11,10 +11,10 @@ public partial class SpaceCommand
 {
     const float KeptSays = 1.6f; // seconds the pointer says what was kept
     readonly int[][] _groups = new int[9][]; (int Number, float Until) _kept = (-1, 0);
-    int[] Group(int n) => _groups[n]?.Where(Mine).ToArray() ?? [];
+    int[] Group(int n) => _groups[n]?.Where(i => i < _log.Ships.Length ? Mine(i) : StrayOf(i) != null).ToArray() ?? [];
 
-    /// <summary>The living ships that a number key brings.</summary>
-    public int[] Crew(int n) => n is < 0 or > 8 ? [] : Group(n) is { Length: > 0 } kept ? kept : n < _numbered.Length && Mine(_numbered[n]) ? [_numbered[n]] : [];
+    /// <summary>The living ships that a number key brings, or the squadrons without a ship.</summary>
+    public int[] Crew(int n) => n is < 0 or > 8 ? [] : Group(n) is { Length: > 0 } kept ? kept : n < _numbered.Length && Mine(_numbered[n]) ? [_numbered[n]] : [.. Of(n)];
     /// <summary>The numbers a ship is kept under, besides its own.</summary>
     public IEnumerable<int> KeptAs(int ship) => Enumerable.Range(0, 9).Where(n => _groups[n] is { } g && g.Contains(ship) && Mine(ship));
     /// <summary>Whether a ship's own number still brings that ship.</summary>
@@ -24,18 +24,18 @@ public partial class SpaceCommand
     {
         if (keep)
         {
-            var those = _chosen.Where(Mine).ToArray(); if (those.Length == 0) { Refuse("Choose ships first", Pointer); return true; }
+            var those = _chosen.Where(Mine).Concat(_loose).ToArray(); if (those.Length == 0) { Refuse("Choose ships first", Pointer); return true; }
             _groups[n] = n < _numbered.Length && those.Length == 1 && those[0] == _numbered[n] ? null : those; _kept = (n, _real + KeptSays); return true;
         }
         var crew = Crew(n); if (crew.Length == 0)
         {
             // whoever presses the number of a ship that has just gone means that ship and nobody else: the next order must not go to those who were chosen before
-            var gone = _groups[n] ?? (n < _numbered.Length ? [_numbered[n]] : []); if (gone.Length == 0) return false; if (!add) Choose([]); bool lost = gone.Any(i => _log.Deaths.Any(d => d.Ship == i)); Refuse(gone.Length == 1 ? $"The {_log.Ships[gone[0]].Class} {(lost ? "is lost" : "has left")}" : $"Nobody of number {n + 1} is left", Pointer); return true;
+            var gone = _groups[n] ?? (n < _numbered.Length ? [_numbered[n]] : []); if (gone.Length == 0) return false; if (!add) Choose([]); bool lost = gone.Any(i => _log.Deaths.Any(d => d.Ship == i)); Refuse(gone.Length == 1 ? $"The {_log.Units[gone[0]].Class} {(lost ? "is lost" : "has left")}" : $"Nobody of number {n + 1} is left", Pointer); return true;
         }
-        Restores(true); if (add) Choose(crew, true); else if (_chosen.Count == crew.Length && crew.All(_chosen.Contains)) Follow(); else Choose(crew); return true;
+        Restores(true); if (add) Choose(crew, true); else if (_chosen.Count + _loose.Count == crew.Length && crew.All(i => _chosen.Contains(i) || _loose.Contains(i))) { if (_chosen.Count > 0) Follow(); else LookAtLoose(); } else Choose(crew); return true;
     }
 
-    (string, string, bool)? KeptWords() => _kept.Number < 0 || _real > _kept.Until || _mouse.X < 0 ? null : ($"Number {_kept.Number + 1}", Crew(_kept.Number).Length is var many && many == 1 ? "is this ship" : $"brings these {many} ships", false);
+    (string, string, bool)? KeptWords() => _kept.Number < 0 || _real > _kept.Until || _mouse.X < 0 ? null : ($"Number {_kept.Number + 1}", Crew(_kept.Number) is var kept && kept.Length == 1 ? kept[0] < _log.Ships.Length ? "is this ship" : "is this squadron" : kept.All(i => i < _log.Ships.Length) ? $"brings these {kept.Length} ships" : $"brings all {kept.Length} of them", false);
 
     static readonly string[] Digits = ["010110010010111", "111001111100111", "111001111001111", "101101111001001", "111100111001111", "111100111101111", "111001001010010", "111101111101111", "111101111001111"]; // 3 by 5, in the size of an icon's own points
     void KeptMarks(SpacePane p, int ship, float x, float y)

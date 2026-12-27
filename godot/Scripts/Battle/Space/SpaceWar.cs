@@ -173,10 +173,10 @@ public sealed partial class SpaceWar
     public readonly record struct Leak(Vector3 Local, Vector3 Way, float From);
     readonly List<Leak>[] _leaks; readonly int[] _leaked; readonly bool[] _worse;
     /// <summary>Where a ship leaks, and since when. From the moment its hull is below a half: the two widest holes that shells have torn into it until then, a good way from one another; without two of them, the places that burn. Below a quarter the four widest blow, all at once.
-    /// After that every heavy hit opens another one where it struck, but no two within Opens seconds, so that never more than four blow at full strength.</summary>
+    /// After that every heavy hit opens another one where it struck, but no two within Opens seconds, so that each has blown out before the next one opens (SpaceScene.Leaking: two seconds).</summary>
     public List<Leak> Leaks(int i)
     {
-        const float Opens = 6; var k = _k[i]; Leak At(Vector3 q, int n, float from) => new(q, new Vector3(Math.Abs(q.X) < k.Size.X * 0.08f ? n % 2 == 0 ? 1 : -1 : Math.Sign(q.X), 0.42f, 1.7f * (H(i * 13 + n, 77) - 0.5f)).Normalized(), from);
+        const float Opens = 6, Clears = 1.0f /* its own burst hides the hole that long: a jet that began with the hit was over before anybody could see it */; var k = _k[i]; Leak At(Vector3 q, int n, float from) => new(q, (Math.Abs(q.Z) > k.Length * 0.44f && Math.Abs(q.X) < k.Size.X * 0.25f ? new Vector3(0.36f * (H(i * 13 + n, 77) - 0.5f), 0.30f, Math.Sign(q.Z)) /* out of its bow or its stern: sideways it blew inside the hull, and nobody saw it */ : new Vector3(Math.Abs(q.X) < k.Size.X * 0.08f ? n % 2 == 0 ? 1 : -1 : Math.Sign(q.X), 0.30f, 0.36f * (H(i * 13 + n, 77) - 0.5f))).Normalized(), from); // straight away from its plate, a little up
         List<Vector3> Widest(float till, int most) { var at = new List<Vector3>(); foreach (var w in Wounds[i].Where(w => w.At <= till + 0.05f).OrderByDescending(w => w.Wide).ThenByDescending(w => w.At)) if (at.Count < most && at.All(q => Math.Abs(q.Z - w.Local.Z) > k.Length * 0.15f)) at.Add(w.Local); return at; }
         if (_leaks[i] is not { } l)
         {
@@ -184,7 +184,7 @@ public sealed partial class SpaceWar
             foreach (var f in Fires[i] ?? []) if (at.Count < 2) at.Add(f); l = _leaks[i] = at.Select((q, n) => At(q, n, Leaking[i] + n * 0.2f)).ToList();
         }
         if (!_worse[i] && float.IsFinite(Worse[i])) { _worse[i] = true; foreach (var (q, n) in Widest(Worse[i], 4).Select((q, n) => (q, n))) { float from = Worse[i] + n * 0.2f; int at = l.Count; while (at > 0 && l[at - 1].From > from) at--; l.Insert(at, At(q, 7 + n, from)); } }
-        for (; _leaked[i] < Wounds[i].Count; _leaked[i]++) { var w = Wounds[i][_leaked[i]]; if (w.At > Leaking[i] + 0.05f && (l.Count <= 4 && l[^1].From < Leaking[i] + 1 ? w.At > Leaking[i] + 2 : w.At > l[^1].From + Opens)) l.Add(At(w.Local, l.Count, w.At)); }
+        for (; _leaked[i] < Wounds[i].Count; _leaked[i]++) { var w = Wounds[i][_leaked[i]]; if (w.At > Leaking[i] + 0.05f && (l.Count <= 4 && l[^1].From < Leaking[i] + 1 ? w.At > Leaking[i] + 2 : w.At > l[^1].From + Opens)) l.Add(At(w.Local, l.Count, w.At + Clears)); }
         return l;
     }
     /// <summary>How much of its plan (length times width) is torn open when so much of a hull is lost (order 141): nothing until a fifth, one or two patches at 60 of 100, four or five that run together at 30, a third of what one sees at 10.</summary>

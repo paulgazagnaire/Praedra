@@ -108,6 +108,28 @@ public class SpaceSlantTests(ITestOutputHelper output)
         Assert.Equal((SpaceOrderKind.Escort, 0, -1), (b.Ships[1].CurrentOrder!.Kind, b.Ships[1].CurrentOrder!.Target, b.Ships[1].CurrentOrder!.Until));
     }
 
+    // m7-space-battle T637 (§35.5): nobody is at the mark, and the Mandate takes a Grudge that is in sight. Then the Rake it was sent at shows itself: within a second the Mandate goes at that one, as long as
+    // a ship looks for a lost target (30 s). Later it stays with the Grudge: it is in another fight by then
+    [Theory]
+    [InlineData(20, 2)]
+    [InlineData(280, 2)]
+    [InlineData(400, 3)]
+    public void TheHuntedOneComesFirst(int later, int target)
+    {
+        var calm = With(p => p with { DamagePercent = 1, RevealTicks = 0 });
+        var b = Fight(calm, 1, Open, At("Mandate", 0, -6500, 0), At("Writ", 1200, -6500, 0), At("Rake", 0, 1000, 90), At("Grudge", -4500, 5500, 90));
+        b.Step();
+        Put(b.Ships[2], 6500, 6500); // far off, out of everybody's sight
+        for (int k = 0; k < 3; k++) b.Step();
+        b.Submit(SB.HuntTogether(b.View(0), new[] { 0 }, 2, _ => AttackManner.Close).Single());
+        for (bool over = false; !over && b.Tick < 3000;) { b.Step(); over = b.DrainEvents().OfType<OrderEnded>().Any(); }
+        var (x, y) = (b.Ships[0].M.Xmm / M, b.Ships[0].M.Ymm / M);
+        for (int k = 0; k < later; k++) { Put(b.Ships[3], x - 3000, y + 1000); b.Step(); }
+        Assert.Equal((SpaceOrderKind.Attack, 3), (b.Ships[0].CurrentOrder!.Kind, b.Ships[0].CurrentOrder!.Target));
+        for (int k = 0; k < 15; k++) { Put(b.Ships[2], x + 2000, y + 1000); Put(b.Ships[3], x - 3000, y + 1000); b.Step(); }
+        Assert.Equal((SpaceOrderKind.Attack, target), (b.Ships[0].CurrentOrder!.Kind, b.Ships[0].CurrentOrder!.Target));
+    }
+
     // m7-space-battle T614: an ordered way stays as ordered: a move past the guns, a turn and backing up are the same to the millimetre with the slant and without
     [Fact]
     public void AnOrderedWayStaysAsOrdered()
