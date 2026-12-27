@@ -30,6 +30,7 @@ internal static partial class SpaceCmd
         if (who.StartsWith("round+", StringComparison.Ordinal)) return new Rounds(side, Lead(who[6..], side, seed, data)!);
         if (who.StartsWith("keep+", StringComparison.Ordinal)) return new Keeps(side, Lead(who[5..], side, seed, data)!);
         if (who.StartsWith("hold+", StringComparison.Ordinal)) return new Keeps(side, Lead(who[5..], side, seed, data)!, field: true);
+        if (who.StartsWith("back+", StringComparison.Ordinal)) return new Backs(side, Lead(who[5..], side, seed, data)!);
         if (who.StartsWith("focus+", StringComparison.Ordinal)) return new Focused(side, Lead(who[6..], side, seed, data)!, small: false);
         if (who.StartsWith("small+", StringComparison.Ordinal)) return new Focused(side, Lead(who[6..], side, seed, data)!, small: true);
         if (who.StartsWith("off+", StringComparison.Ordinal)) return new Mannered(side, Lead(who[4..], side, seed, data)!, AttackManner.KeepAway);
@@ -424,6 +425,30 @@ internal static partial class SpaceCmd
                 if (guards[i].Order is not { Kind: SpaceOrderKind.Escort } o || o.Target != ward.Id || o.Bearing != place) mine.Add(SpaceOrder.Escort(guards[i].Id, ward.Id, place));
             }
             return orders.Where(o => !guards.Exists(g => g.Id == o.Ship)).Concat(mine).ToList();
+        }
+    }
+
+    /// <summary>
+    /// Leads as the other one does, but the ship whose field keeps the others here stays out of it: 4 km behind his biggest ship, on the side away from the nearest big enemy, and his small ships with CIWS stay with it. They have to come
+    /// for it, past his guns. rule: m7-space-battle §31.7, §21.2
+    /// </summary>
+    private sealed class Backs(int side, ISpaceCommander then) : ISpaceCommander
+    {
+        private const long BehindMm = 4_000_000, AnewMm = 1_500_000;
+        private readonly Keeps _guards = new(side, then, field: true);
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = _guards.Think(v);
+            if (v.Helpless == side || v.Tick % 10 != 0) return orders;
+            var big = v.Ships.Where(s => s.Side == side && !s.Class.Small).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).ToList();
+            if (big.Find(s => s.Class.HasField) is not { } field || big.Find(s => !s.Class.HasField) is not { } front) return orders;
+            var rest = orders.Where(o => o.Ship != field.Id).ToList();
+            if (v.Ships.Where(s => s.Side != side && !s.Class.Small).OrderBy(e => SpaceMath.Length(e.Motion.Xmm - front.Motion.Xmm, e.Motion.Ymm - front.Motion.Ymm)).ThenBy(e => e.Id).FirstOrDefault() is not { } gun) return orders;
+            long dx = front.Motion.Xmm - gun.Motion.Xmm, dy = front.Motion.Ymm - gun.Motion.Ymm, d = Math.Max(1, SpaceMath.Length(dx, dy));
+            var to = (X: front.Motion.Xmm + dx * BehindMm / d, Y: front.Motion.Ymm + dy * BehindMm / d);
+            if (field.Order is not { Kind: SpaceOrderKind.Move } m || SpaceMath.Length(m.Points[^1].X - to.X, m.Points[^1].Y - to.Y) > AnewMm) rest.Add(SpaceOrder.Move(field.Id, to));
+            return rest;
         }
     }
 
