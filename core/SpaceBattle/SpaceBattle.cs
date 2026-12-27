@@ -1308,6 +1308,7 @@ public sealed partial class SpaceBattle
         if (waits) { s.LookAt = Tick + ThinkTicks; KeepPost(s, t, WaitOf(s, t), null); return; }
         if (ThinkBehind(s, t)) return;
         KeepRange(s);
+        if (s.Search == null && StandsUnderFire(s)) { s.LookAt = Tick + ThinkTicks; MakePlan(s, PlanReason.Target); return; } // rule: m7-space-battle §10.7
         bool closes = Closes(s, t);
         if (closes || AttackFlights.Hounds(s.Class, t.Class))
         {
@@ -1469,7 +1470,7 @@ public sealed partial class SpaceBattle
     /// <summary>A flight beside another ship is laid out on in good time, and anew when the place is not where it was expected. rule: m7-space-battle §8 (Escort), §10.10</summary>
     private void KeepPost(SpaceShip s, SpaceShip f, Post post, Mover? threat)
     {
-        if (post.Kind is PostKind.Astern or PostKind.Waiting && s.Search == null && StandsUnderFire(s)) { MakePlan(s, PlanReason.Target); return; }
+        if (post.Kind != PostKind.Guard && s.Search == null && StandsUnderFire(s)) { MakePlan(s, PlanReason.Target); return; }
         if (s.Plan == null || s.Plan == s.Waits || s.Plan.Arrive - Tick < EscortOnTicks) { MakePlan(s, PlanReason.Target); return; }
         var place = post.At(AsSeenBy(s, f), threat, 0);
         var was = s.Attack.Expected == null ? place : s.Attack.Post.At(s.Attack.Expected, s.Attack.Threat, _done - s.Attack.ExpectedFrom);
