@@ -34,7 +34,7 @@ for r in $(seq $runs); do
   beside "fell-$r" fell "seed=$((r * 10 - 9))"
   beside "last-$r-a" last "seeds=$((r * 2 + 10)),$((r * 2 + 11))" "dice=$r"; beside "last-$r-b" last idle=1 "seeds=$((r * 2 + 20)),$((r * 2 + 21))" "dice=$r"; beside "last-$r-c" last "setup=$fight" "seeds=$((r * 4 + 3)),$((r * 4 + 6))" "dice=$r"
   beside "ciws-$r" ciws "seed=$r" from=$((r * 40 + 80)) for=60
-  beside "ring-$r" ring setup=no-way-out from=60 "dice=$r"; beside "groups-$r" groups setup=what-the-hand-left "dice=$r"; beside "groups-$r-b" groups part=lost setup=what-the-hand-left led=1 "dice=$r"; beside "cover-$r" cover setup=the-convoy "dice=$r"; beside "cover-$r-c" cover setup=what-the-hand-left part=friend from=110 "dice=$r"; beside "cover-$r-b" cover setup=$(echo first what-the-hand-left first | cut -d' ' -f$r) from=$((r == 2 ? 130 : 70)) led=1 heavy=1 "dice=$r"; beside "place-$r" place setup=the-convoy "dice=$r"; beside "leave-$r" leave part=own setup=two-lamps "dice=$r"
+  beside "ring-$r" ring setup=no-way-out from=60 "dice=$r"; beside "groups-$r" groups setup=what-the-hand-left "dice=$r"; beside "groups-$r-b" groups part=lost setup=what-the-hand-left led=1 "dice=$r"; beside "cover-$r" cover setup=the-convoy "dice=$r"; beside "cover-$r-c" cover setup=what-the-hand-left part=friend from=110 "dice=$r"; beside "cover-$r-b" cover setup=$(echo first what-the-hand-left first | cut -d' ' -f$r) from=$((r == 2 ? 130 : 70)) led=1 heavy=1 "dice=$r"; beside "place-$r" place setup=the-convoy "dice=$r"; beside "leave-$r" leave part=own setup=two-lamps "dice=$r"; beside "leaves-$r" leave part=theirs "dice=$r"
   beside "behind-$r-a" behind part=panel setup=what-the-hand-left "dice=$r"; beside "behind-$r-b" behind part=ride setup=two-lamps from=100 "dice=$r"; beside "behind-$r-c" behind part=rest setup=what-the-hand-left "dice=$r"
   beside "along-$r-a" along first=$((r * 4 - 4)) last=$((r * 4 - 2)); beside "along-$r-b" along first=$((r * 4 - 2)) last=$((r * 4)) hand=1
   beside "director-$r" director setup=$(echo what-the-hand-left no-cover night-shift | cut -d' ' -f$r) from=40 "dice=$r"
@@ -43,7 +43,7 @@ for r in $(seq $runs); do
   beside "kept-$r" kept "seed=$r"
   beside "taking-$r" taking setup=$(echo burn-the-books among-the-dead burn-the-books | cut -d' ' -f$r) own=$((r == 2)) for=600 "seed=$r"
   beside "bombs-$r" bombs setup=$(echo what-the-hand-left thunderheads what-the-hand-left | cut -d' ' -f$r) "seed=$r" stop=$((r == 3)); beside "bombs-$r-b" bombs setup=burn-the-books "seed=$r" at=Ark speaks=0
-  beside "speaks-$r" speaks "place=$(echo belt rings ice | cut -d' ' -f$r)" "seed=$r"; beside "speaks-$r-b" speaks part=small "seed=$r"
+  beside "speaks-$r" speaks "place=$(echo belt rings ice | cut -d' ' -f$r)" "seed=$r"; beside "speaks-$r-b" speaks part=small "seed=$r"; beside "jail-$r" dying part=field "seeds=$r,$((r + 3))"
   beside "taken-$r" taken "seed=$r"; beside "taken-$r-b" taken part=field "seed=$r"; beside "taken-$r-c" taken part=held "seed=$r"; beside "taken-$r-d" taken part=lets "seed=$r" "own=Subpoena+Decree*3"; beside "taken-$r-e" taken part=bombers "seed=$r"; beside "taken-$r-f" taken part=asks "seed=$r"; beside "taken-$r-g" taken part=decks "seed=$r"; beside "taken-$r-h" taken part=shot "seed=$r"
   beside "hunt-$r" hunt setup=no-cover part=lost "seeds=$r"; beside "hunt-$r-b" hunt setup=no-cover part=back "seeds=$r"; beside "hunt-$r-c" hunt setup=the-convoy part=start "seeds=$r"
   beside "late-$r" leave part=late led=1 setup=$(echo among-the-dead rose-weather among-the-dead | cut -d' ' -f$r) from=$((r == 2 ? 170 : 110)) times=30 "dice=$r"; beside "escort-$r" leave part=escort many=1 "seed=$((r * 10 - 9))"; beside "title-$r" leave part=title setup=$(echo what-the-hand-left two-lamps thunderheads | cut -d' ' -f$r)
@@ -57,6 +57,7 @@ done
 # the six stills of the order view, to be looked at: before the first contact and in the middle of the fight, 2, 10 and 15 km across
 still() { local name=$1; shift; (cd "$work/godot" && XRES=1920x1080 screen timeout 900 "$godot" --path . --rendering-method mobile --resolution 1920x1080 -- --space-film "$work/$name.png" play=view stills=60 "$@" > "$work/$name.txt" 2>&1); [ -f "$work/$name-60.png" ] && echo "left with 0" > "$work/$name.log" || echo "no   still $name is not there" > "$work/$name.log"; }
 shot() { while [ "$(jobs -rp | wc -l)" -ge 3 ]; do wait -n; done; still "$@" & sleep 5; }
+beside "edges" edges
 shot still-before-02km from=25 across=2000 ship=0 x=-1400 y=-1500; shot still-before-10km from=25 across=10000 ship=0 x=1500 y=1500; shot still-before-15km from=25 across=15000 ship=1 x=1500 y=-1500
 shot still-fight-02km from=86 across=2000 ship=1 x=-330 y=-1000; shot still-fight-10km from=86 across=10000 ship=0 on=2; shot still-fight-15km from=86 across=15000 ship=0 x=1500 y=-2500
 wait
