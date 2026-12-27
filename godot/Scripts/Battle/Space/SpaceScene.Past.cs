@@ -27,7 +27,7 @@ public partial class SpaceScene
             if (s.Index < 0 || s == gun || s.Index == shot.At || s.You != gun.You || !Stands(s, t)) continue; var pose = s.Flight.Pose(t); if (Covers(s, pose, from, d, far) is not var (a, b, up)) continue;
             // a gun that lay over or under the friend when it fired: its shell comes out from there as it is, all the way. Asked once for good: a friend that comes out from under the gun meanwhile must not push the shell up through its deck
             if (own < 0) own = Math.Max(0, Cuts(gun, gun.Flight.Pose(shot.Fired), from, d).Until); var (then, gone) = Cuts(s, s.Flight.Pose(shot.Fired), from, d); if (then < gone && gone > 0 && then <= own) { _asItIs.Add(s.Index); continue; } _leaves = own;
-            a = Math.Max(a, own); if (a >= b) continue; _passed.Add((a, b, up, Math.Max(a - Slope, own)));
+            a = Math.Max(a, own); if (a >= b) continue; _passed.Add((Math.Max(a, own + Clears), b, up, Math.Max(a - Slope, own))); // a friend that begins right where the shell leaves its own ship: it rises over the first metres there too, not at once
         }
         // and the ship that fired: the shell of a gun on its deck ran into the towers before it and came out again at the bow
         if ((gun.Flight.Pose(shot.Fired).AffineInverse() * from).Y > 0 && Stands(gun, t) && Covers(gun, gun.Flight.Pose(t), from, d, far) is var (_, ends, over) && ends > Clears) _passed.Add((Clears, ends, over, 0));
