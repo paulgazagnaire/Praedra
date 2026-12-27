@@ -277,17 +277,17 @@ public partial class SpaceClouds : Node3D
     /// <summary>What the scene tells about the gas, the shadows and the light of fire: the clouds, and the haze round them.</summary>
     public IEnumerable<ShaderMaterial> Told => _haze == null ? _mats : _mats.Concat(_clouds.Select(c => c.Half)).Append(_show).Append(_haze).Concat(_veils == null ? [] : [_veils]); readonly ShaderMaterial _haze, _veils; readonly float _most; readonly MeshInstance3D _drapes;
 
-    public SpaceClouds(Prepared all, Camera3D cam, SpaceBehind behind)
+    public SpaceClouds(Prepared all, Camera3D cam, SpaceBehind behind, (float Much, Vector3 Shines) under = default)
     {
         var blocks = all.Blocks; if (blocks.Length > 0)
         {
             AddChild(_half = new SpaceHalf(cam, true)); _half.Before += Order; _show = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_show"), RenderPriority = 1 }; _half.Show(_show);
             AddChild(_sheet = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2, 2) }, MaterialOverride = _show, IgnoreOcclusionCulling = true, CustomAabb = new Aabb(Vector3.One * -4e5f, Vector3.One * 8e5f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2 });
-            _haze = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_haze"), RenderPriority = -60 }; _haze.Put("haze_map", all.Haze); _haze.Put("glow_map", all.Glow);
+            _haze = new ShaderMaterial { Shader = SpaceLook.Shader("space_cloud_haze"), RenderPriority = -60 }; _haze.Put("haze_map", all.Haze); _haze.Put("glow_map", all.Glow); _haze.Put("shines", under.Shines);
             AddChild(new MeshInstance3D { Mesh = all.Sheet, Position = Vector3.Down * 75, MaterialOverride = _haze, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = 2, IgnoreOcclusionCulling = true });
             if (all.Veils is var (ink, map, sheet, deep))
             {
-                _veils = new ShaderMaterial { Shader = SpaceLook.Shader("space_veils"), RenderPriority = 100 /* last of all that lies behind the battle */ }; _veils.Put("veil_map", map); _veils.Put("deeper", deep); _veils.Put("wind", ink.Wind); _veils.Put("veils", _most = ink.Most); _veils.Put("lit", ink.Lit); _veils.Put("other", ink.Other); _veils.Put("shade", ink.Shade);
+                _veils = new ShaderMaterial { Shader = SpaceLook.Shader("space_veils"), RenderPriority = 100 /* last of all that lies behind the battle */ }; _veils.Put("veil_map", map); _veils.Put("deeper", deep); _veils.Put("wind", ink.Wind); _veils.Put("veils", _most = ink.Most); _veils.Put("lit", ink.Lit); _veils.Put("other", ink.Other); _veils.Put("shade", ink.Shade); _veils.Put("under", under.Much); _veils.Put("shines", under.Shines);
                 _drapes = new MeshInstance3D { Mesh = sheet, Position = Vector3.Down * 75, MaterialOverride = _veils, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true }; AddChild(_drapes); behind.Take(_drapes);
             }
         }
