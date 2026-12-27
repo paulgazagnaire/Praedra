@@ -1971,7 +1971,7 @@ internal sealed partial class Planner
         // for then the stand is laid out already. rule: m7-space-battle §10.7
         // That it sets off from rest is no fault of the flight as long as nobody strikes it. rule: m7-space-battle §10.7
         int gone = q.UnderFire ? 0 : _frames.FindIndex(f => f.M.Speed * UnderWayPercent >= q.Class.TopSpeed);
-        bool stands = (s.Attack.Fights || q.UnderFire) && NeverStands(q.Class) && gone >= 0 && Rests(q.Class, gone == 0 ? _frames : _frames.GetRange(gone, _frames.Count - gone)) > _p.SmallStandTicks;
+        bool stands = (s.Attack.Fights || q.UnderFire) && NeverStands(q.Class) && Rests(q.Class, gone <= 0 ? _frames : _frames.GetRange(gone, _frames.Count - gone)) > _p.SmallStandTicks;
         if (stands) rests = Math.Min(k, rests + 2 * Rests(q.Class, _frames));
         return (Keep(s, k - rests, all, all, _frames.FindLastIndex(f => f.T.Main != 0), MostOffM - (int)off, rests) || k == all && rests <= RestTicks) && !stands;
     }
