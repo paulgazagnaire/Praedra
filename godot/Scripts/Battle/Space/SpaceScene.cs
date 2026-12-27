@@ -137,7 +137,7 @@ public partial class SpaceScene : Node3D
                 if (place.Rocks.Count > 0) (shade, skins) = SpaceBake.Rocks(place.Rocks); else shade = null; if (shade == null || place.Strewn.Any()) { bodies = SpaceBodies.Prepare(place.Bodies, place.Strewn); shade ??= bodies.Shade; } Say("rocks");
                 var gas = place.Gas ?? new GasLook { Open = 1 }; float size = 0.0014f / Math.Max(0.1f, gas.Banks); var piece = new Vector2(gas.Seed * 0.377f % 1, gas.Seed * 0.713f % 1);
                 var had = _last is { } l && l.Place.Map.Id == place.Map.Id && l.Place.Wide == place.Wide && l.Place.Sun.Way == place.Sun.Way ? l.Clouds : null; var ink = place.Map.Veiled.Dyed(place.Dye); // the same place over another world: only its colours are new
-                var clouds = SpaceClouds.Prepare(place.Clouds, place.Sun.Way, place.Gas, had?.Veils is { } veils ? veils with { Ink = ink } : SpaceVeils.Paint([.. place.Map.Veils()], ink, place.Sun.Way, place.Wide), had); shade = SpaceBake.Night(SpaceClouds.Shadows(clouds, place.Sun.Way, shade), place.Map.Night(place.Sky), place.Sun.Way);
+                var clouds = SpaceClouds.Prepare(place.Clouds, place.Sun.Way, place.Gas, had?.Veils is { } veils ? veils with { Ink = ink } : SpaceVeils.Paint([.. place.Map.Veils()], ink, place.Sun.Way, place.Wide), had); shade = SpaceBake.Night(SpaceClouds.Shadows(clouds, place.Sun.Way, shade), place.Map.Night(place.Sky), place.Sun.Way); shade = SpaceBake.Dusk(shade, place.Map.Dusk(place.Sky), place.Sun.Way);
                 var lies = SpaceLook.Banks(gas, size, piece, place.Radius); kept = new Baked(place, null, shade, skins, bodies, clouds, back, new Vector4(size, piece.X, piece.Y, 0), new Vector2(lies.Open, Math.Max(0.01f, gas.Shore)), lies.Map, lies.Span, null, null); Say("clouds"); _last = kept;
             }
             else if (kept.Place.Over != place.Over) { _last = kept = kept with { Place = place, Back = Sky(kept.Back) }; Say("sky"); }
@@ -342,6 +342,7 @@ public partial class SpaceScene : Node3D
     {
         if (eye < 0) eye = dt; Now += dt; Place(); Smooth(); float t = Now;
         float dot = Math.Max(2, MathF.Round(2 * Wide / 1920f * Parts.Sharp)); foreach (var m in Grounded) { m.Put("dot_size", _behind.Mats.Contains(m) ? 1 : dot); m.Put("drift", t * (_place.Gas?.Drift ?? 1)); } _bodies?.Dots(dot);
+        if (_place.Map.Quieter < 1) { float quiet = Mathf.Lerp(1, _place.Map.Quieter, NamedBy); foreach (var m in _back.Mats) m.Put("quiet", quiet); foreach (var m in _seen.Dressed) m.Put("quiet", quiet); }
         float point = Math.Max(1, MathF.Round(Size().Y * Parts.Sharp / 950)); foreach (var m in _back.Mats) if (!_behind.Mats.Contains(m)) { m.Put("dot_size", dot); m.Put("point", point); } _back.Follow(Cam.Position); _behind.Follow(Cam, Size() * Parts.Sharp, dot); _underMat.Put("dot_size", dot); foreach (var m in new[] { _gasMat, _underMat }) { m.Put("behind_view", _behind.GetTexture()); m.Put("behind_px", (Vector2)_behind.Size * dot); } _view.Follow(Cam, Size() * Parts.Sharp, dot, Grounded.Concat(_back.Mats)); _dustMat.Put("point", point); _dustMat.Put("focus", _far / SpaceLook.Unit); _seen.Pixels = Size() * Parts.Sharp; _seen.Dot = dot; _seen.Now = t; _seen.Across = Across; _seen.Turn = Turn; _seen.Look = Look; _seen.Tell(); _bodies?.Move(t); _rim.Follow(Across > 0 ? Look : Vector3.Zero, 2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)) * _far / (Size().Y * Parts.Sharp) * point, point, Ships); // a point is one pixel of a picture 1,080 high, two on a double-density screen
         if (Parts.Step < 4) return; if (_bare) { Field.Begin(); Field.End(); return; }
         Fx.Begin(t); Bursts.Begin(); Field.Begin(); _wanted.Clear();
@@ -380,7 +381,7 @@ public partial class SpaceScene : Node3D
     {
         var size = Size(); float aspect = size.X / Math.Max(1, size.Y), half = Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)), dist = Across > 0 ? Across / (2 * half * aspect) : WholeField(aspect, half);
         float s = Mathf.DegToRad(Slant), a = Mathf.DegToRad(Turn);
-        Cam.Near = dist * 0.42f; Cam.Far = Math.Max(dist * 3.2f, 240000); _far = dist; var aim = Across > 0 ? Look : new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * WholeFieldNearer; Cam.Position = aim + new Vector3(Mathf.Sin(a) * Mathf.Cos(s), Mathf.Sin(s), Mathf.Cos(a) * Mathf.Cos(s)) * dist; Cam.LookAt(aim, Vector3.Up);
+        Cam.Near = dist * (Slant < 40 ? 0.15f : 0.42f); /* from low down things stand close before the eye: cut open there a rock is a shell */ Cam.Far = Math.Max(dist * 3.2f, 240000); _far = dist; var aim = Across > 0 ? Look : new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * WholeFieldNearer; Cam.Position = aim + new Vector3(Mathf.Sin(a) * Mathf.Cos(s), Mathf.Sin(s), Mathf.Cos(a) * Mathf.Cos(s)) * dist; Cam.LookAt(aim, Vector3.Up);
         _sun.DirectionalShadowMaxDistance = dist * (Across > 0 ? 1.55f : 1.5f);
         float unit = dist / SpaceLook.Unit; // haze: what is far away fades a little (scene.js "composite")
         if (Mathf.Abs(unit - _hazeFor) > 0.5f)

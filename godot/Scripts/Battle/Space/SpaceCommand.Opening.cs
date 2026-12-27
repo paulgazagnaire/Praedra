@@ -75,9 +75,9 @@ public partial class SpaceCommand
     /// <summary>The one side that says best where one is: data/design/space-first-looks.csv, one line for each place; a place without a line opens as ever. Counted from the player's side, for what hangs in the sky, or from stones of the place, for what is built there: in the wide field they lie farther out.</summary>
     (Vector3 Look, float Across, float Turn, float Slant)? PlaceShows()
     {
-        if (!(ShowsPlaces ?? ByHand <= 0) || Chased || !_screen.FirstLooks.TryGetValue(_s.Map.Id, out var at) || !_showed.Add($"{Setup} {Choice?.Fight} {_s.Map.Id}") && ByHand <= 0) return null; _faces1 = Hunts();
-        if (at.Stones.Length == 0) return (new Vector3(at.X, 0, at.Z).Rotated(Vector3.Up, Mathf.DegToRad(Faces)), at.Across, Faces + at.Turn, at.Slant);
-        var ground = _view.Scene.Ground; bool wide = ground?.IsWide == true; float side = ground?.Mirrored == true ? -1 : 1; var mid = Vector3.Zero; foreach (int k in at.Stones) if (_view.Scene.Rocks.FirstOrDefault(r => r.Id == k) is { } stone) mid += SpaceLog.Place((long)stone.Circles.Average(c => c.X), (long)stone.Circles.Average(c => c.Y)) / at.Stones.Length; else return null;
+        if (!(ShowsPlaces ?? ByHand <= 0) || Chased || !_screen.FirstLooks.TryGetValue(_s.Map.Id, out var at) || !_showed.Add($"{Setup} {Choice?.Fight} {_s.Map.Id}") && ByHand <= 0) return null; _faces1 = Hunts(); var ground = _view.Scene.Ground; bool wide = ground?.IsWide == true;
+        if (at.Stones.Length == 0) return (new Vector3(at.X, 0, wide ? at.ZWide : at.Z).Rotated(Vector3.Up, Mathf.DegToRad(Faces)), wide ? at.AcrossWide : at.Across, Faces + at.Turn, at.Slant);
+        float side = ground?.Mirrored == true ? -1 : 1; var mid = Vector3.Zero; foreach (int k in at.Stones) if (_view.Scene.Rocks.FirstOrDefault(r => r.Id == k) is { } stone) mid += SpaceLog.Place((long)stone.Circles.Average(c => c.X), (long)stone.Circles.Average(c => c.Y)) / at.Stones.Length; else return null;
         return (mid + new Vector3(at.X * side, 0, wide ? at.ZWide : at.Z), wide ? at.AcrossWide : at.Across, at.Turn * side, at.Slant);
     }
     /// <summary>Names, rings and whatever else is drawn over the field come in while the view goes to where the opening stands.</summary>
