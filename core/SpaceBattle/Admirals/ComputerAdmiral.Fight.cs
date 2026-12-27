@@ -44,7 +44,7 @@ public sealed partial class ComputerAdmiral
     {
         int tick = _p.Tick;
         if (_p.Foes.Count == 0) return null;
-        if (Quarry is { } quarry)
+        if (_d.AllAtOne && Quarry is { } quarry)
         {
             _strong = true; _at = quarry.Id; // nobody turns aside for another one
             if (tick - _togetherAt >= TogetherTicks) { _togetherAt = tick; Join(); }

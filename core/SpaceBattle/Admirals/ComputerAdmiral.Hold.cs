@@ -32,7 +32,7 @@ public sealed partial class ComputerAdmiral
         bool guards = Guards(Cause!);
         if (guards) Alarm();
         if (guards && !_p.View.Data.Params.HoldGuardStops) return;
-        var fit = _p.Big.Where(s => !Picture.Drifts(s) && s.Order?.Kind != SpaceOrderKind.Retreat).ToList();
+        var fit = _p.Big.Where(s => !Picture.Drifts(s) && !Later(s) && s.Order?.Kind != SpaceOrderKind.Retreat).ToList();
         foreach (int id in _berth.Keys.Where(id => fit.TrueForAll(s => s.Id != id)).ToList()) _berth.Remove(id);
         if (_stage == Stage.Approach && !guards && !fit.Exists(s => Picture.Far(s.Motion, (place.X, place.Y)) < NearPlaceMm)) return;
         bool fresh = fit.Exists(s => _berth.ContainsKey(s.Id) && s.Hull * 100 >= s.Class.HullMilli * HurtPercent);
