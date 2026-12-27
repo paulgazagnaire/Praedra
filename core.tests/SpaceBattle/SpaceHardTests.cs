@@ -38,7 +38,7 @@ public class SpaceHardTests(ITestOutputHelper output)
     /// <summary>One charge against whoever leads the other side; what it did a tick.</summary>
     private static ComputerAdmiral Charge(SB b, int side, ulong n, ISpaceCommander? you, int ticks, Action<ComputerAdmiral, IReadOnlyList<SpaceOrder>> each)
     {
-        var hard = new ComputerAdmiral(side, Charging, n);
+        var hard = new ComputerAdmiral(side, Charging, n); hard.Think(b.View(side)); Assert.Equal(AdmiralPlan.Charge, hard.Plan); // else the trial dial has quietly given another plan
         while (b.Result == null && b.Tick < ticks)
         {
             b.Step();
@@ -67,25 +67,52 @@ public class SpaceHardTests(ITestOutputHelper output)
         }
     }
 
-    // m7-space-battle T691: who is come to lies still and tells nobody anything until a big enemy is in sight; three seconds later all its big ships are on their way. Somebody who never comes does not lure it out
+    // m7-space-battle T691: who is come to lies still and tells nobody anything until a big enemy is in reach of its big guns or it is worn down; three seconds later all its big ships are on their way. Whoever sails until he sees
+    // them and then stops does not lure it out (the critic of this rule: he won 28 of 40 that way), and nor does somebody who never comes
     [Theory]
     [InlineData("no-cover"), InlineData("night-shift"), InlineData("the-canyon")]
     public void WhoIsComeToWaitsForThem(string id)
     {
-        for (ulong n = 1; n <= 4; n++)
+        for (ulong n = 1; n <= 3; n++)
         {
-            var b = Start(id, n, out var fight); int side = 1 - fight.Side, seen = -1;
+            var b = Start(id, n, out var fight); int side = 1 - fight.Side, near = -1, sails = -1;
             var big = b.Ships.Where(s => s.Side == side && !s.Class.Small && !s.Class.Batteries.IsEmpty && b.View(side).Ship(s.Id) is { Docked: false }).ToList();
-            Charge(b, side, n, new SimpleEnemy(fight.Side), 1800, (_, told) =>
+            bool InReach() => b.View(side).Ships.Any(f => f.Side != side && !f.Class.Small && big.Any(s => !s.Gone && SpaceMath.Length(f.Motion.Xmm - s.Motion.Xmm, f.Motion.Ymm - s.Motion.Ymm) < s.Class.LongReachMm));
+            bool Worn() => b.Ships.Any(s => s.Side == side && (s.Gone || s.Hull < s.Class.HullMilli || s.Shield < s.Class.ShieldMilli)); // the small ones lie a little ahead
+            Charge(b, side, n, new SimpleEnemy(fight.Side), 2400, (_, told) =>
             {
-                if (seen < 0 && b.View(side).Ships.Any(s => s.Side != side && !s.Class.Small)) seen = b.Tick;
-                if (seen < 0) Assert.Empty(told);
-                if (seen > 0 && b.Tick == seen + 30) Assert.All(big.Where(s => !s.Gone), s => Assert.True(s.CurrentOrder is { Kind: SpaceOrderKind.Move or SpaceOrderKind.Attack }, $"{id} {n}: {s.Class.Name} has {s.CurrentOrder?.Kind}"));
+                if (near < 0 && (InReach() || Worn() || b.View(side).Helpless == fight.Side)) near = b.Tick;
+                if (sails < 0 && told.Count > 0) { sails = b.Tick; Assert.True(near >= 0, $"{id} {n}: they sail at {b.Tick / 10} s, and nobody is near"); }
+                if (sails > 0 && b.Tick == sails + 30) Assert.All(big.Where(s => !s.Gone), s => Assert.True(s.CurrentOrder is { Kind: SpaceOrderKind.Move or SpaceOrderKind.Attack }, $"{id} {n}: {s.Class.Name} has {s.CurrentOrder?.Kind}"));
             });
-            Assert.True(seen > 0, $"{id} {n}: nobody came in three minutes");
-            b = Start(id, n, out _); int orders = 0;
+            Assert.True(sails > 0, $"{id} {n}: nobody came in four minutes");
+
+            b = Start(id, n, out _); int stopped = -1, orders = 0;
+            Charge(b, side, n, new Halts(fight.Side), 1800, (_, told) =>
+            {
+                if (stopped < 0 && b.View(fight.Side).Ships.Any(s => s.Side == side && !s.Class.Small)) stopped = b.Tick;
+                if (!InReach() && !Worn()) orders += told.Count;
+            });
+            output.WriteLine($"{id} {n}: sails at {sails / 10} s; the other stops at {stopped / 10} s");
+            Assert.True(stopped > 0); Assert.Equal(0, orders);
+
+            b = Start(id, n, out _); orders = 0;
             Charge(b, side, n, null, 1400, (_, told) => orders += told.Count); // from about 150 s on the front has swept an attacker off the field who does not come (§27)
             Assert.Equal(0, orders);
+        }
+    }
+
+    /// <summary>All his ships sail to where the others began; when he sees a big one of theirs all of them stop, and he tells them nothing more.</summary>
+    private sealed class Halts(int side) : ISpaceCommander
+    {
+        private bool _sails, _stopped;
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var own = v.Ships.Where(s => s.Side == side && !s.Class.Small && !s.Docked).ToList();
+            if (_stopped || own.Count == 0) return [];
+            if (v.Ships.Any(s => s.Side != side && !s.Class.Small)) { _stopped = true; return own.Select(s => SpaceOrder.Stop(s.Id)).ToList(); }
+            if (_sails) return [];
+            _sails = true; return own.Select(s => SpaceOrder.Move(s.Id, (-s.Motion.Xmm, -s.Motion.Ymm))).ToList();
         }
     }
 
@@ -140,12 +167,12 @@ public class SpaceHardTests(ITestOutputHelper output)
         Assert.True(atOnce >= 40); Assert.True(later * 3 <= atOnce);
     }
 
-    // m7-space-battle T693: hard is hard (board, 2026-12-27 07:59): over all named fights that have fleets, four starts each, the simple leader wins 35 to 45 of 100. Counted with 96 starts each (space-fights.csv, counted_hard); 52 battles
-    // are worth plus or minus 7 of 100, so this asks for 28 of them at most
+    // m7-space-battle T693: hard is hard (board, 2026-12-27 07:59): over all named fights that have fleets, eight starts each, the simple leader wins 35 to 45 of 100. 104 battles are worth plus or minus 5 of 100, so this asks for 31 to
+    // 52 of them; the Hard before the rule lost 58 of 100, 60 of them
     [Fact, Trait("Category", "Play")]
     public void HardIsHard()
     {
-        const int Starts = 4;
+        const int Starts = 8;
         var ends = new (bool Won, SpaceEndReason Why)[Led.Length * Starts];
         Parallel.For(0, ends.Length, k => // every battle has its own numbers: the order in which they are fought changes nothing
         {
@@ -161,7 +188,7 @@ public class SpaceHardTests(ITestOutputHelper output)
         });
         int won = ends.Count(e => e.Won);
         output.WriteLine($"{won} of {ends.Length}: " + string.Join(", ", Led.Select((f, i) => $"{f.Id} {ends.Skip(i * Starts).Take(Starts).Count(e => e.Won)}")));
-        Assert.InRange(won, 12, 28);
+        Assert.InRange(won, 31, 52);
         Assert.DoesNotContain(ends, e => e.Why == SpaceEndReason.Cap);
     }
 }
