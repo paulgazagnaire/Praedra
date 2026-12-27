@@ -56,14 +56,14 @@ public partial class SpaceCommand
     /// <summary>"one in five": so many of those get away all the same. rule: the count in space-screen.csv</summary>
     string OneIn => OutOf100(_screen.DyingDoomedLeavesLives);
     /// <summary>The keys that send this one ship away and no other: "Press 2, then R". R alone sends away whoever is chosen, and that is mostly all of them.</summary>
-    string SendsAway(int ship, bool brief = false) { string r = TacticalLook.KeyLabel(Key.R); return _chosen.Count == 1 && _chosen[0] == ship ? brief ? r : $"Press {r}" : Array.IndexOf(_numbered, ship) is >= 0 and var n && Answers(n) /* not when he keeps other ships under that number */ ? brief ? $"{n + 1}, {r}" : $"Press {n + 1}, then {r}" : brief ? $"Click, {r}" /* never the key alone: that sends away whoever is chosen */ : $"Click its row, then press {r}"; }
+    string SendsAway(int ship, bool brief = false) { string r = TacticalLook.KeyLabel(Key.R); return _chosen.Count == 1 && _chosen[0] == ship ? $"Press {r}" : Array.IndexOf(_numbered, ship) is >= 0 and var n && Answers(n) /* not when he keeps other ships under that number */ ? brief ? $"Press {n + 1}, then {r}" : $"Press {n + 1}, then {r}" : brief ? $"Click, then {r}" /* never the key alone: that sends away whoever is chosen */ : $"Click its row, then press {r}"; }
     string LastCallSays()
     {
         int[] all = [.. _givenUp.Keys.OrderByDescending(i => _log.Ships[i].Length).ThenBy(i => i)]; if (all.Length == 0) return null; string gets = $"{OneIn} still {(OneIn.StartsWith("one ") ? "gets" : "get")} away.";
         return $"Your {Which(all[0])} will not last. {SendsAway(all[0])}: {gets}" + (all.Length == 1 ? "" : $" Nor will your {string.Join(" and your ", all[1..].Select(Which))}."); // the biggest with its keys; the others have theirs in their rows
     }
     /// <summary>And at the ship itself, for whoever watches the fight and not the corner (its critic); null: it is not about this ship.</summary>
-    string ShipCall(int ship) => _givenUp.ContainsKey(ship) ? $"Will not last. {SendsAway(ship, true)}" : null;
+    string ShipCall(int ship) => _givenUp.ContainsKey(ship) ? $"Will not last: {(_chosen.Count == 1 && _chosen[0] == ship ? "" : "click it, ")}press {TacticalLook.KeyLabel(Key.R)}" : null; // no number here: he looks at the ship and not at the list
     /// <summary>The same in its row of the list; null: it is not about this ship.</summary>
     string RowCall(int ship) => _givenUp.ContainsKey(ship) ? $"Will not last. {SendsAway(ship, true)}: {OneIn}" : null;
 }
