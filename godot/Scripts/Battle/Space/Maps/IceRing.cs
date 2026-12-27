@@ -19,8 +19,8 @@ public sealed class IceRing : SpaceMap
     static readonly RingGround Ground = new() { Side = 9, Leans = 5, Far = 40, Large = 10, Steep = 0.88f, Shade = -19.9f, Soft = 0.12f, Cut = new(0.52f, 2.4f) };
     const float RingFrom = 11, RingTill = 78;
     /// <summary>Few pieces, broad and bright, and clean black gaps between them.</summary>
-    static ImageTexture Bands() => RingGround.Bands(RingFrom, RingTill, 91, 0.10f, 0.75f, new(12.3f, 13.6f, 0.5f, 0.35f, 0.4f), new(14.4f, 20.2f, 1, 0.60f, 0.8f), new(21.6f, 26.6f, 1, 0.52f, 0.7f), new(27.4f, 27.6f, 0.6f, 0.6f, 0.8f), new(28.6f, 33.6f, 1, 0.54f, 0.65f),
-        new(34.4f, 38.3f, 0.95f, 0.48f, 0.75f), new(38.2f, 41.6f, 0.80f, 0.36f, 0.30f), new(41.5f, 44.9f, 0.95f, 0.50f, 0.80f), new(46.6f, 47.0f, 0.6f, 0.5f, 0.6f), new(47.8f, 56, 1, 0.52f, 0.7f), new(58, 76, 1, 0.58f, 0.8f));
+    static ImageTexture Bands() => RingGround.Bands(RingFrom, RingTill, 91, 0.10f, 0.75f, new(12.3f, 13.2f, 0.5f, 0.30f, 0.4f), new(13.9f, 15.6f, 1, 0.60f, 0.8f), new(15.6f, 17.0f, 1, 0.26f, 0.4f), new(17.0f, 20.2f, 1, 0.66f, 0.8f), new(21.8f, 23.4f, 1, 0.34f, 0.5f), new(23.4f, 26.3f, 1, 0.60f, 0.7f), new(27.4f, 27.6f, 0.6f, 0.6f, 0.8f),
+        new(28.6f, 30.2f, 1, 0.28f, 0.5f), new(30.2f, 33.5f, 1, 0.52f, 0.65f), new(34.4f, 38.3f, 0.95f, 0.45f, 0.75f), new(38.2f, 41.6f, 0.80f, 0.34f, 0.30f), new(41.5f, 44.9f, 0.95f, 0.48f, 0.80f), new(46.6f, 47.0f, 0.6f, 0.5f, 0.6f), new(47.8f, 50.4f, 1, 0.30f, 0.5f), new(50.4f, 56, 1, 0.50f, 0.7f), new(58, 63, 1, 0.58f, 0.8f), new(63, 66, 1, 0.26f, 0.4f), new(66, 76, 1, 0.52f, 0.8f));
 
     public override void Sky(SpaceSky sky)
     {
@@ -31,7 +31,7 @@ public sealed class IceRing : SpaceMap
     public override void More(Node3D root, SpaceSeen seen)
     {
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/icering_view") }; Ground.Put(m, seen, Bands(), RingFrom, RingTill, seen.Bodies.ToArray(), Far.Select(f => new Vector4(f.Run, f.Off, f.Size * 0.85f, f.Size)).ToArray());
-        m.Put("rg_pale", new Vector3(0.84f, 1.08f, 1.20f)); m.Put("rg_dim", new Vector3(0.026f, 0.082f, 0.084f)); m.Put("rg_night", new Vector3(0.0042f, 0.0100f, 0.0098f)); m.Put("rg_cold", new Vector3(0.66f, 0.95f, 0.90f)); m.Put("rg_warm", new Vector3(1, 1, 1)); m.Put("rg_stony", new Vector2(1, 1.4f)); m.Put("rg_depth", new Vector3(0.0004f, 0.0006f, 0.0009f)); m.Put("rg_calm", 0.40f); m.Put("rg_day", 0.72f); m.Put("rg_grain", RingGrain.Ice); m.Put("rg_grainy", 1); m.Put("rg_hair", 0.3f);
+        m.Put("rg_pale", new Vector3(0.84f, 1.08f, 1.20f)); m.Put("rg_dim", new Vector3(0.026f, 0.082f, 0.084f)); m.Put("rg_night", new Vector3(0.0042f, 0.0100f, 0.0098f)); m.Put("rg_cold", new Vector3(0.66f, 0.95f, 0.90f)); m.Put("rg_warm", new Vector3(1, 1, 1)); m.Put("rg_stony", new Vector2(1, 1.4f)); m.Put("rg_depth", new Vector3(0.0004f, 0.0006f, 0.0009f)); m.Put("rg_calm", 0.32f); m.Put("rg_day", 0.72f); m.Put("rg_grain", RingGrain.Ice); m.Put("rg_grainy", 1); m.Put("rg_hair", 0.3f);
         seen.Dress(m); var dots = new SpaceDots(seen, m); root.AddChild(dots); var sheet = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_sheet"), RenderPriority = -69 }); sheet.Put("seen", dots.GetTexture()); sheet.Put("in_shade", 0.30f);
         root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(240000, 240000), SubdivideDepth = 24, SubdivideWidth = 24 }, Layers = 2, MaterialOverride = sheet, Position = new Vector3(0, -220, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
     }

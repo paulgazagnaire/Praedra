@@ -1,6 +1,6 @@
 // Two things in one picture (The Rings). Far below: the ring round the pale giant, whole and round, with the giant's shadow across it. Up here, 160 m under the stones: the dust of the river they swim in, a stray thread of that ring,
 // open at its two fords and torn by every hull that flies through. Kilometres in here.
-// Worked out once for every dot of the picture (SpaceDots), twice side by side: left in the shadow of the ships, right in the sun; w: how much it covers. rings_sheet.gdshader lays it on.
+// Worked out once for every dot of the picture (SpaceDots), in the sun; w: how much it covers. rings_sheet.gdshader lays it on and leaves less of it where a ship's shadow falls.
 shader_type canvas_item;
 render_mode blend_disabled, unshaded;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
@@ -9,7 +9,6 @@ render_mode blend_disabled, unshaded;
 #include "res://Scripts/Battle/Space/ring_ground.gdshaderinc"
 uniform vec3 eye = vec3(0.0, 200.0, 150.0);   // units
 uniform vec3 ray_0; uniform vec3 ray_x; uniform vec3 ray_y; // the line of sight of the picture's upper left corner, and how it changes to the right and down, for a dot
-uniform float half_wide = 960.0;              // dots across one of the two pictures
 uniform sampler2D bands : repeat_disable, filter_linear_mipmap; // the river: how much there is, how light it is, how warm
 uniform vec2 bands_from = vec2(89.0, 96.0);
 uniform vec3 giant = vec3(0.0, 0.0, -38.0);    // the middle that the river runs round, and what is added to the way from there: the bands, the moon's waves and the fords count from 90 kilometres on
@@ -18,8 +17,8 @@ uniform float quiet = 1.0;
 uniform vec3 along = vec3(1.0, 0.0, 0.0);      // the way the river runs, eastward
 uniform float low = -0.16;                     // the river's height
 uniform vec4 moon = vec4(5.6, 0.0, -0.3, 1.3);  // place and size
-uniform vec3 pale = vec3(0.80, 0.625, 0.435);
-uniform vec3 dim = vec3(0.150, 0.108, 0.122);
+uniform vec3 pale = vec3(0.76, 0.655, 0.530);
+uniform vec3 dim = vec3(0.124, 0.104, 0.100);
 uniform vec3 shine = vec3(0.0030, 0.0046, 0.0090); // the giant's own light on the ring's dark part
 const float SHORE = 90.75;                     // the river's near shore, the one the moon combs
 uniform float grown = 1.0;                     // the wide field is so much larger
@@ -41,12 +40,12 @@ vec2 glints(vec2 at, float size, float much, float dot_wide) {
 float tuft(float v) { float c = floor(v), f = v - c; return mix(dice(vec2(c, 7.0)), dice(vec2(c + 1.0, 7.0)), f * f * (3.0 - 2.0 * f)); }
 
 void fragment() {
-	const float KM = 0.045; vec2 at_dot = FRAGCOORD.xy; bool sunny_one = at_dot.x > half_wide; if (sunny_one) at_dot.x -= half_wide;
+	const float KM = 0.045; vec2 at_dot = FRAGCOORD.xy; 
 	vec3 from = eye * KM, d = normalize(ray_0 + ray_x * at_dot.x + ray_y * at_dot.y), to = normalize(giant), n = vec3(0.0, 1.0, 0.0);
 	// how much farther from the giant the next dot to the right and the next one down lie. Asked for each dot by itself: dFdx knows it only for a block of four, and seen flat along the sheet its far edge became a staircase
 	vec3 d_x = normalize(ray_0 + ray_x * (at_dot.x + 1.0) + ray_y * at_dot.y), d_y = normalize(ray_0 + ray_x * at_dot.x + ray_y * (at_dot.y + 1.0)), sun_way = normalize(sun_dir);
 	vec3 far_ink = vec3(0.0); far_ink = mix(far_ink, dot(far_ink, vec3(0.3, 0.6, 0.1)) * vec3(0.96, 0.99, 1.07), 1.5 - 1.5 * quiet); float far_all = 0.0;
-	ring_ground(from, d, d_x, d_y, !sunny_one, far_ink, far_all);
+	ring_ground(from, d, d_x, d_y, false, far_ink, far_all);
 	vec3 p = from + d * ((low - from.y) / d.y), q = p - giant; q.y = 0.0; float r = length(q) + inland, x = dot(q, along), s = atan(x, -dot(q, to)) * length(giant); // how far from the giant, how far along the river
 	float r_x = length((from + d_x * ((low - from.y) / d_x.y) - giant).xz) + inland - r, r_y = length((from + d_y * ((low - from.y) / d_y.y) - giant).xz) + inland - r;
 	float away = dot(vec3(moon.x, 0.0, moon.z), along) - s; // behind the moon, or before it: it overtakes what lies outside, what lies inside overtakes it, and so its waves run both ways, over the field from whichever side it is seen
@@ -98,10 +97,10 @@ void fragment() {
 	if (beside_it > 0.02) { // what was pushed aside: lumps with fresh sides
 		vec2 heap = stones(vec2(run, r * 1.2) + 5.3, 0.050, 0.60 * beside_it, normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q))))) * vec2(smoothstep(0.050, 0.022, px), 1.0); col = mix(col, pale * 0.85, 0.22 * road.g); v_cover = max(v_cover, heap.x); col = mix(col, pale * (0.16 + 0.60 * heap.y), heap.x);
 	}
-	vec3 light = sun_colour * 0.78;
+	vec3 light = sun_colour * 0.78 * mix(0.13, 1.0, rg_sun(rg_laid(p)));
 	vec3 v_dark = col * (shine * 2.2 + light * 0.16), v_lit = col * (shine * 2.2 + light);
 	vec3 fire = field_light(here).rgb; v_dark += col * fire * 0.8; v_lit += col * fire * 0.8;
 	float shade = shade_on_gas(here + sun_dir.xz / sun_dir.y * (gas_y - low / KM));
-	vec3 near_ink = sunny_one ? mix(v_dark, v_lit, shade) : v_dark; v_cover = clamp(v_cover, 0.0, 1.0); float all = v_cover + far_all * (1.0 - v_cover);
+	vec3 near_ink = mix(v_dark, v_lit, shade); v_cover = clamp(v_cover, 0.0, 1.0); float all = v_cover + far_all * (1.0 - v_cover);
 	COLOR = vec4((near_ink * v_cover + far_ink * far_all * (1.0 - v_cover)) / max(all, 1e-4), all);
 }
