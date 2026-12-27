@@ -10,6 +10,8 @@ namespace PraedraViewer.Battle.Space;
 public sealed partial class SpaceLog
 {
     readonly Dictionary<(int Turn, int Shell), Shot> _free = new();
+    /// <summary>The shells are counted from here on, far above every turn of a gun: the second shell of turn 4 and turn 33 itself were both number 33, and whoever looks a shot up by its number took one for the other.</summary>
+    const int Own = 10_000_000;
 
     /// <summary>The shells of one turn leave their barrels. rule: m7-space-battle §12.15</summary>
     void Leave(Shot turn, int from, ReadOnlySpan<Rules.ShellWay> ways)
@@ -18,7 +20,7 @@ public sealed partial class SpaceLog
         {
             var w = ways[k]; var one = new Shot
             {
-                N = turn.N * 8 + k, From = turn.From, At = turn.At, Fired = turn.Fired, Lands = turn.Lands, Turned = turn.Turned, Gun = turn.Gun, Mount = turn.Mount, Arc = turn.Arc, To = turn.To, Out = Place(w.X, w.Y), Shells = [new Shell(false, 0, 0)],
+                N = Own + turn.N * 8 + k, From = turn.From, At = turn.At, Fired = turn.Fired, Lands = turn.Lands, Turned = turn.Turned, Gun = turn.Gun, Mount = turn.Mount, Arc = turn.Arc, To = turn.To, Out = Place(w.X, w.Y), Shells = [new Shell(false, 0, 0)],
                 Barrel = (k, ways.Length), Way = (Place(w.X, w.Y), Back(w.VX / 1e6f / Tick, w.VY / 1e6f / Tick), from * Tick, w.Last * Tick),
             };
             _free[(turn.N, k)] = one; (IsCraft(one.At) ? WingShots : Shots).Add(one);
