@@ -22,6 +22,7 @@ public sealed partial class ComputerAdmiral
     private const long CoverMm = 5_200_000;        // rocks and gas so near to the straight way speak for one side of it
     private const int FlankWaitS = 75, AmbushWaitS = 100, StandWaitS = 90; // nobody came: another plan
     private const int ApartTicks = 150;            // between the first and the last of its big ships, each as fast as it can: whoever is further apart comes all at once. DEFAULT. rule: m7-space-battle §30.3 (All at once)
+    private const long LaneMm = 300_000;           // so near beside the way of a friend ahead it flies in its lane. DEFAULT. rule: m7-space-battle §30.3 (All at once)
     private const int LeastPacePercent = 30;       // of its top speed: nobody cruises slower. DEFAULT
     private const int RoundRocksPercent = 3;       // how far outside a rock's room its way goes when it is only reckoned
     private const int HomePercent = 30;            // of the way it goes out before it lets them come when it defends: then the guns speak after 30 to 60 s, and its line stands
@@ -198,6 +199,11 @@ public sealed partial class ComputerAdmiral
         long Behind(ShipView s) => s.Id == first ? 0 : _d.BehindS * 10L;
         long there = all.Max(a => Needs(a.Ship, a.Way) - Behind(a.Ship)); // when the first one is
         foreach (var (s, way) in all) _pace[s.Id] = (int)Math.Clamp(way.Far / Math.Max(1, there + Behind(s) - way.Turn), s.Class.TopSpeed * LeastPacePercent / 100_000, s.Class.TopSpeed / 1000);
+        // whoever sets out behind a friend does not overtake it on the way: a tenth faster it would fly inside its hull for a minute. rule: m7-space-battle §6.1 (order 184)
+        var ahead = all.Select(a => (a.Ship, At: Where((a.Ship.Motion.Xmm, a.Ship.Motion.Ymm)))).OrderByDescending(a => a.At.Along).ThenBy(a => a.Ship.Id).ToList();
+        for (int i = 1; i < ahead.Count; i++)
+            for (int k = 0; k < i; k++)
+                if (Math.Abs(ahead[i].At.Aside - ahead[k].At.Aside) < (ahead[i].Ship.Class.WidthMm + ahead[k].Ship.Class.WidthMm) / 2 + LaneMm) _pace[ahead[i].Ship.Id] = Math.Min(_pace[ahead[i].Ship.Id], _pace[ahead[k].Ship.Id]);
     }
 
     /// <summary>So far it has to fly until it can fire at where they stood, and so many ticks it needs to turn into that way.</summary>

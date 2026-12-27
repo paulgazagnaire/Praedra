@@ -115,6 +115,9 @@ internal sealed class OneSide
         return rock.Circles.Any(c => SpaceMath.Length(c.X - x, c.Y - y) + c.R >= GreatMm);
     }
 
+    /// <summary>A great rock lies between the straight ways from here to these two places: whoever takes the one instead of the other may pass it on the other side.</summary>
+    internal static bool Parts((long X, long Y) from, (long X, long Y) a, (long X, long Y) b, SpaceScene scene) => scene.Rocks.Any(r => Great(r) && r.Circles[0] is var c && new OneSide(new() { from, a }, new()).Winds(new() { from, b }, c));
+
     /// <summary>How far a place lies from a way.</summary>
     private static long Off((long X, long Y) p, List<(long X, long Y)> way)
     {

@@ -69,7 +69,9 @@ public sealed partial class SpaceBattle
         }
         own -= at / 2;
         var place = (X: x + own * (y - my) / far, Y: y - own * (x - mx) / far);
-        return Data.Params.Fog && Sight.CloudsAt(place.X, place.Y) != 0 ? (x, y) : place;
+        // from there it has to see the mark: not in gas, and no rock between; and no great rock may lie between the ways to both (§7.11)
+        return Data.Params.Fog && Sight.CloudsAt(place.X, place.Y) != 0 || Scene.InTheWay(s.Class).Any(r => Routes.Near(x, y, place.X, place.Y, r.X, r.Y) < r.R + s.Class.RockRoomMm)
+            || OneSide.Parts((s.M.Xmm, s.M.Ymm), (x, y), place, Scene) ? (x, y) : place;
     }
 
     /// <summary>What this friend is told last, also in this very tick, or in the preview of a click for all of them.</summary>
