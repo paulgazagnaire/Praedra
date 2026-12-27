@@ -9,7 +9,7 @@ uniform sampler2D stone_map : repeat_disable, filter_linear_mipmap;   // SpaceBa
 uniform sampler2D stone_light : repeat_disable, filter_linear_mipmap; // SpaceBake.Skin.Light: how much of the sun each spot sees past this rock and the others
 uniform float stone_px = 1024.0;                                      // pixels across stone_map
 uniform vec3 middle;                                                  // of the rock, units
-uniform vec3 stone = vec3(0.115, 0.125, 0.118);
+uniform vec3 stone = vec3(0.115, 0.125, 0.118); // SpaceRocks.Tone
 uniform float sun_strength = 4.8;
 uniform float dot_size = 2.0;
 uniform float dot_levels = 15.0;
