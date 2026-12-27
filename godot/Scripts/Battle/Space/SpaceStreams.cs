@@ -16,6 +16,8 @@ public sealed record StreamLook(float Deep, params (float Across, float Wide, fl
     public Vector3 Lit { get; init; } = new(0.090f, 0.143f, 0.245f); public Vector3 Shade { get; init; } = new(0.0040f, 0.0080f, 0.0180f); public float Most { get; init; } = 0.8f; public float Pace { get; init; } = 8;
     /// <summary>How far beside it its shadow falls, in kilometres.</summary>
     public float Shadow { get; init; } = 1.6f;
+    /// <summary>Where the middle of the sheet lies, in kilometres east and south of the field's middle, as the player sees the place: whoever looks down aslant sees the ground far to the north of the ships.</summary>
+    public Vector2 At { get; init; }
 }
 
 /// <summary>
@@ -27,13 +29,16 @@ public static class SpaceStreams
     const int N = 1536, M = 768; const float Long = 210, Broad = 130; // the sheet, in points and kilometres
 
     /// <summary>wind: which way they run (east, south), sun: where the light comes from (east, south), both as the player sees the place.</summary>
-    public static void Under(Node3D root, SpaceSeen seen, Vector2 wind, Vector2 sun, params (StreamLook Look, ImageTexture Map)[] sheets)
+    public static void Under(Node3D root, SpaceSeen seen, Vector2 wind, Vector2 sun, params (StreamLook Look, ImageTexture Map)[] sheets) => Hang(root, seen, wind, sun, -87, sheets);
+    /// <summary>The same behind every planet and moon of the place, right before its far sky: a sheet passes under a planet's edge and comes out on the other side.</summary>
+    public static void Behind(Node3D root, SpaceSeen seen, Vector2 wind, Vector2 sun, params (StreamLook Look, ImageTexture Map)[] sheets) => Hang(root, seen, wind, sun, -99, sheets);
+    static void Hang(Node3D root, SpaceSeen seen, Vector2 wind, Vector2 sun, int order, (StreamLook Look, ImageTexture Map)[] sheets)
     {
-        wind = wind.Normalized(); var turn = seen.Sky * new Basis(Vector3.Up, -MathF.Atan2(wind.Y, wind.X)); var way = new Vector2(sun.Dot(wind), sun.Dot(new Vector2(-wind.Y, wind.X))).Normalized(); int order = -87; Array.Sort(sheets, (a, b) => b.Look.Deep.CompareTo(a.Look.Deep));
+        wind = wind.Normalized(); var turn = seen.Sky * new Basis(Vector3.Up, -MathF.Atan2(wind.Y, wind.X)); var way = new Vector2(sun.Dot(wind), sun.Dot(new Vector2(-wind.Y, wind.X))).Normalized(); Array.Sort(sheets, (a, b) => b.Look.Deep.CompareTo(a.Look.Deep));
         foreach (var (l, map) in sheets)
         {
             var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("space_streams"), RenderPriority = order++ }); m.Put("stream_map", map); m.Put("grain", SpaceLook.Noise); m.Put("lit", l.Lit); m.Put("shade", l.Shade); m.Put("most", l.Most); m.Put("pace", l.Pace / 1000); m.Put("seed", l.Seed * 0.37f); m.Put("size", new Vector2(Long, Broad)); m.Put("from", way * l.Shadow);
-            root.AddChild(seen.Behind(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(Long, Broad) * 1000, SubdivideWidth = 40, SubdivideDepth = 24 }, Transform = new Transform3D(turn, new Vector3(0, -l.Deep, 0)), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true }));
+            root.AddChild(seen.Behind(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(Long, Broad) * 1000, SubdivideWidth = 40, SubdivideDepth = 24 }, Transform = new Transform3D(turn, seen.Sky * new Vector3(l.At.X * 1000, -l.Deep, l.At.Y * 1000)), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true }));
         }
     }
 
