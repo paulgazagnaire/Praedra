@@ -94,7 +94,7 @@ public partial class SpaceCommand
     void Give(Rules.SpaceOrder[] orders)
     {
         if (Over || Watching) return;
-        _ordered |= orders.Length > 0; if (orders.Length == 0) { if (_chosen.Count == 0) Refuse("Choose a ship first", _mouse); return; } if (_stealthy.Count > 0) orders = Loud(orders);
+        _ordered |= orders.Length > 0; if (orders.Length == 0) { if (_chosen.Count == 0) Refuse(NoShip, _mouse); return; } if (_stealthy.Count > 0) orders = Loud(orders);
         var did = new HashSet<string>(StringComparer.Ordinal); // one tap is one thing learnt, for however many ships
         foreach (var o in orders.Any(o => o.Leader >= 0) ? orders : orders.OrderByDescending(o => _log.Ships[o.Ship].Length).ThenBy(o => o.Ship).ToArray()) // the biggest first: the others lay their ways round it
         {
@@ -151,8 +151,8 @@ public partial class SpaceCommand
     void Ask()
     {
         _snugBy = Vector3.Zero; KeepMarks(); /* the marks of this picture: at under two pictures a second those of the last one count as gone, and the way of a flight to the place was shown under the words "Hunt the Rake" (the critic of build 29) */ _want = Wanted(); _ghosts.Clear(); _late = false; int aim = Aim; if (_want.Length == 0) _noses.Clear(); if (_want.Length == 0 && aim < 0) { _shown = null; _last = default; _wantKind = 0; _lit = Math.Max(0, _lit - _step * 2); /* the pointer only passes over the end of a way that he has given: what comes back within half a second has its way at once */ return; }
-        int kind = HashCode.Combine(_want.Length, aim, _want.Length == 0 ? -1 : HashCode.Combine(_want[0].Ship, _want[0].Kind, _want[0].Target, _want[0].Points.Length, _want[0].Manner, _want[0].Switch), _chosen.Count, _right && _drawn, _left ? _grip : Grip.None); var on = Ground(_mouse); var now = (new Vector2(MathF.Round(on.X), MathF.Round(on.Z)), kind, _view.Tick); if (kind != _wantKind) { _wantKind = kind; _wantSince = _real; }
-        if (now != _last) { _last = now; _asks[++_asked] = (Ground(_mouse), kind, _real); _host.Ask(_asked, _want, aim >= 0 ? _chosen.ToArray() : [], aim >= 0 && _strikes ? Wings().Select(f => f.Id).ToArray() : null, aim); foreach (int old in _asks.Keys.Where(k => k < _asked - 200).ToArray()) _asks.Remove(old); }
+        int kind = HashCode.Combine(_want.Length, aim, _want.Length == 0 ? -1 : HashCode.Combine(_want[0].Ship, _want[0].Kind, _want[0].Target, _want[0].Points.Length, _want[0].Manner, _want[0].Switch), HashCode.Combine(_chosen.Count, _loose.Count), _right && _drawn, _left ? _grip : Grip.None); var on = Ground(_mouse); var now = (new Vector2(MathF.Round(on.X), MathF.Round(on.Z)), kind, _view.Tick); if (kind != _wantKind) { _wantKind = kind; _wantSince = _real; }
+        if (now != _last) { _last = now; _asks[++_asked] = (Ground(_mouse), kind, _real); _host.Ask(_asked, _want, aim >= 0 ? _chosen.ToArray() : [], aim >= 0 && (_strikes || LooseAlone) ? Wings().Select(f => f.Id).ToArray() : null, aim); foreach (int old in _asks.Keys.Where(k => k < _asked - 200).ToArray()) _asks.Remove(old); }
         // the newest answer to this kind of question whose ways are worth showing; the ghost and the end of its way are led to the pointer meanwhile (Ghost, Flows). One that is flown only until a better one is found turns the ship round for a moment and is not shown,
         // unless there is nothing else for a while; when no answer comes at all, the last way goes after half a second and a small turning mark says that the battle is thinking (order 171)
         var told = _host.Told; bool real = told != null && (told.Ways.Length == 0 || told.Ways.Any(w => w.Plan != null || w.Field != null || w.Showing != null || w.Holds != null || w.Why != null && w.Order.Manner == Rules.AttackManner.Hold));
@@ -197,7 +197,7 @@ public partial class SpaceCommand
         }
         PlaceShips(); if (!Opening) { DrawBeaten(); DrawLeaving(); LastSeen(); DrawUnknown(); DrawPlace(); } if (all) Everything();
         _rings.RemoveAll(r => _real - r.Born > 0.6f); foreach (var (at, born, foe, ship) in _rings) { float x = (_real - born) / 0.6f; var p = ship >= 0 ? Lifted(ship) : at; float r = ship >= 0 ? _s.Ships[ship].Long * 0.6f + 20 * pixel : 9 * pixel; _over.Circle(p, r + (1 - x) * (1 - x) * 46 * pixel, (foe ? Foe : Way * 1.4f) * (1.6f * (1 - x)), 2.6f); }
-        CloseIn(); DrawFighterRing(); DrawSide(); _ink.End(); _over.End(); var parts = Taken().Concat(new[] { _tag, _face }.Where(p => p.On).Select(p => p == _tag ? p.Box.GrowIndividual(24, 0, 24, 0) : p.Box)).ToArray(); /* nor right beside the words at the pointer: "starts the battle" and the way's "84 s" read as one sentence */ _texts.RemoveAll(t => parts.Any(p => p.Intersects(Covers(t.At, t.Text, t.Middle)))); // under the lists and the buttons no word can be read
+        CloseIn(); DrawFighterRing(); DrawLoose(); DrawSide(); _ink.End(); _over.End(); var parts = Taken().Concat(new[] { _tag, _face }.Where(p => p.On).Select(p => p == _tag ? p.Box.GrowIndividual(24, 0, 24, 0) : p.Box)).ToArray(); /* nor right beside the words at the pointer: "starts the battle" and the way's "84 s" read as one sentence */ _texts.RemoveAll(t => parts.Any(p => p.Intersects(Covers(t.At, t.Text, t.Middle)))); // under the lists and the buttons no word can be read
     }
     readonly List<(int[] Ships, string Text, Rect2 Box)> _lost = new(); /// <summary>For the checks: the words at the places where enemies were seen last, and whose they are.</summary>
     public IEnumerable<(int[] Ships, string Text, Rect2 Box)> LostWords => _lost; /// <summary>The same for everything else that is written on the field: seconds, names of guns.</summary>

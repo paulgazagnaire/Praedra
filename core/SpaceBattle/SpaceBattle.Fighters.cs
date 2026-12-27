@@ -20,6 +20,7 @@ internal sealed class SquadronState
     public int Round;           // on which side it passes what stands in its way, 0 = nothing does
     public int Leg;             // of the places of a Move: the next one
     public SpaceOrder? Then;   // the order it got while it flew in: it comes out again for that one
+    public int Berth = -1;      // without a carrier of its own: the ship on which it is going to land, that place is kept for it. rule: §14.18
     public bool Lined;          // on its way home: it has been ahead of the bow and flies in now
     public Run Run;             // where it is in its attack on a ship. rule: §14.7
     public int From;            // attack: the direction from the target in which it begins its first run
@@ -142,12 +143,13 @@ public sealed partial class SpaceBattle
         if (o.Kind == SpaceOrderKind.Behaviour) { f.Behaviour = o.Behaviour; return; }
         if (o.Kind == SpaceOrderKind.Recall && !f.Out) { w.Leaves = false; f.Order = null; return; }
         if (o.Kind == SpaceOrderKind.Stop && !f.Out) { w.Leaves = false; f.Order = null; return; } // it stays where it is: aboard
+        bool again = o.Kind == SpaceOrderKind.Attack && (w.Then ?? f.Order) is { Kind: SpaceOrderKind.Attack } same && same.Target == o.Target; // a bomber that flies home to wait for this very target aboard has it in Then: the second order means it too. rule: m7-space-battle §14.17
         w.Then = null; w.Own = false; w.Told = o.Kind == SpaceOrderKind.Launch;
         // one that is just flying into its carrier does that first: it can not turn off any more without touching the hull. rule: m7-space-battle §14.5
         if (w.State == FighterState.Docking && o.Kind != SpaceOrderKind.Recall && Haven(f) != null) { w.Then = o; return; }
         if (!f.Out) w.Leaves = true; // one that rearms comes out when it is ready. rule: m7-space-battle §14.5
         // the same strike once more: do not wait for its shield, go in now. rule: m7-space-battle §14.7
-        w.Now = o.Kind == SpaceOrderKind.Attack && f.Order is { Kind: SpaceOrderKind.Attack } old && old.Target == o.Target;
+        w.Now = again;
         w.Leg = 0; w.Lined = false;
         f.Order = o.Kind switch
         {
@@ -173,11 +175,24 @@ public sealed partial class SpaceBattle
         return (x, y);
     }
 
-    /// <summary>Where it can dock: its own carrier, else the nearest one of its side with a free place. rule: m7-space-battle §14.3</summary>
+    /// <summary>Where it can dock: its own carrier, else the ship it has chosen, else the nearest one of its side with a free place that nobody else is flying to. rule: m7-space-battle §14.3, §14.18</summary>
     private SpaceShip? Haven(SpaceShip f)
     {
         if (f.Squadron!.Carrier is >= 0 and var c && !_ships[c].Gone) return _ships[c];
-        return _ships.Where(s => !s.Gone && s.Side == f.Side && Of(s).Count() < s.Class.Hangar).MinBy(s => Apart(f.M, s.M));
+        if (f.Squadron.Berth is >= 0 and var to && !_ships[to].Gone) return _ships[to];
+        return _ships.Where(s => !s.Gone && s.Side == f.Side && Of(s).Count() + _fighters.Count(x => !x.Gone && x != f && x.Squadron!.Berth == s.Id) < s.Class.Hangar).MinBy(s => Apart(f.M, s.M));
+    }
+
+    /// <summary>Who flies home without a carrier of its own chooses its ship once and keeps to it: when it took the nearest one anew in every tick, it turned off from its last stretch whenever another one came nearer. rule: m7-space-battle §14.18</summary>
+    private void Berths()
+    {
+        foreach (var f in _fighters)
+        {
+            var w = f.Squadron!;
+            if (!f.Out || f.Order?.Kind != SpaceOrderKind.Recall || w.Carrier >= 0 && !_ships[w.Carrier].Gone) { w.Berth = -1; continue; }
+            int to = Haven(f)?.Id ?? -1;
+            if (to != w.Berth) { w.Berth = to; w.Lined = false; }
+        }
     }
 
     /// <summary>The friend round which it flies now, null = none: it has something else to do.</summary>
@@ -217,6 +232,7 @@ public sealed partial class SpaceBattle
                     TakeFighter(f, home);
                     f.Squadron!.Then = again; // out again with new torpedoes, at the same target. rule: m7-space-battle §14.7
                 }
+        Berths();
         var hulls = _ships.Where(s => !s.Gone).Select(s => HullLine.Of(s.Id, s.Class, s.M, s.WasVX, s.WasVY)).ToList();
         for (int side = 0; side < 2; side++)
         {
@@ -302,7 +318,7 @@ public sealed partial class SpaceBattle
         if (f.Order is { Kind: SpaceOrderKind.Move or SpaceOrderKind.Back } o)
             while (w.Leg < o.Points.Length - 1 && SpaceMath.Length(o.Points[w.Leg].X - f.M.Xmm, o.Points[w.Leg].Y - f.M.Ymm) <= LinedUpMm) w.Leg++;
         if (w.LostSince >= 0 && Tick - w.LostSince >= Data.Params.LostTargetTicks && f.Order is { Kind: SpaceOrderKind.Attack } gone) { w.LostSince = -1; OrderOver(f, "lost", _units[gone.Target]); }
-        if (f.Order?.Kind != SpaceOrderKind.Recall || Haven(f) is not { } home) { if (w.State == FighterState.Docking) { Turn(f, FighterState.Flying); if (w.Then is { } next) TakeFighter(f, next); } return; }
+        if (f.Order?.Kind != SpaceOrderKind.Recall || Haven(f) is not { } home) { if (w.State == FighterState.Docking) { Turn(f, FighterState.Flying); if (w.Then is { } next) { w.Then = null; TakeFighter(f, next); } } return; }
         var (ahead, beside) = FromBowLine(f.M, home.Class, home.M);
         if (!w.Lined) { w.Lined = ahead >= InboundMm - LinedUpMm && Math.Abs(beside) <= 2 * FighterHelm.Radius(f.Class, _helm.Least(f.Class)) + LinedUpMm; return; }
         if (w.State == FighterState.Flying && ahead <= DockingMm)
@@ -312,12 +328,12 @@ public sealed partial class SpaceBattle
         }
         if (w.State != FighterState.Docking || ahead > _helm.Least(f.Class) / 1000) return;
         // in. rule: m7-space-battle §14.3
-        w.Carrier = home.Id; w.Lined = false; w.Prey = -1; f.Order = null; f.M = home.M;
+        w.Carrier = home.Id; w.Berth = -1; w.Lined = false; w.Prey = -1; f.Order = null; f.M = home.M;
         var then = w.Then;
         bool rearms = Data.Params.DockRearms && w.Torpedoes < f.Class.Fighter!.Torpedoes;
         w.ReadyAt = rearms ? Tick + Data.Params.RearmTicks : -1;
         Turn(f, rearms ? FighterState.Rearming : FighterState.Aboard);
-        if (then != null) TakeFighter(f, then);
+        w.Then = null; if (then != null) TakeFighter(f, then); // the first order, not a second one
     }
 
     private static long FromBow(SpaceShip f, SpaceShip s) { var (x, y) = Sight.OnHull(s.Class, s.M, 500); return SpaceMath.Length(f.M.Xmm - x, f.M.Ymm - y); }
@@ -572,7 +588,7 @@ public sealed partial class SpaceBattle
         return !own ? v : v with
         {
             Carrier = w.Carrier, State = w.State, Torpedoes = w.Torpedoes, ReadyAt = w.ReadyAt, Leaves = w.Leaves, Order = w.Then is { Kind: not SpaceOrderKind.Launch } then ? then : f.Order, Behaviour = f.Behaviour, Waits = w.Holds, GoesIn = w.Now, Ready = Ready(f), OnCall = OnCall(f),
-            Prey = w.Prey >= 0 && Seen(f.Side, _units[w.Prey]) ? w.Prey : -1,
+            Prey = w.Prey >= 0 && Seen(f.Side, _units[w.Prey]) ? w.Prey : -1, Guards = f.Out && w.State == FighterState.Flying ? (f.Order is { Kind: SpaceOrderKind.Recall } && Haven(f) == null ? Ward(f) : Guards(f))?.Id ?? -1 : -1, /* called home, and nobody has room for it: it goes on as if nobody had told it anything */ Leg = w.Leg, LandsOn = f.Out && f.Order is { Kind: SpaceOrderKind.Recall } ? Haven(f)?.Id ?? -1 : -1,
             Group = _fighters.First(q => !q.Gone && q.Side == f.Side && q.Squadron!.Carrier == w.Carrier && SameOrder(q, f)).Id,
         };
     }
@@ -626,7 +642,7 @@ public sealed partial class SpaceBattle
         foreach (var f in _fighters)
         {
             var w = f.Squadron!;
-            h.Add(f.M); h.Add(f.Order); h.Add(w.Then); h.Add(w.Carrier); h.Add((int)w.State); h.Add(w.Torpedoes); h.Add(w.ReadyAt); h.Add((w.Leaves ? 1 : 0) + (w.Lined ? 2 : 0) + (w.Own ? 4 : 0) + (w.Told ? 8 : 0) + (w.Stays ? 16 : 0) + (w.Free ? 32 : 0)); h.Add(w.Side); h.Add(w.Round); if (w.Holds || w.Now) h.Add(w.Now ? 2 : 1); h.Add(w.Leg); h.Add((int)w.Run); h.Add(w.From); h.Add(w.End); h.Add(w.DroppedAt); h.Add(w.Prey); h.Add(w.Turned); h.Add(w.ApartUntil); h.Add(w.LostSince);
+            h.Add(f.M); h.Add(f.Order); h.Add(w.Then); h.Add(w.Carrier); h.Add((int)w.State); h.Add(w.Torpedoes); h.Add(w.ReadyAt); h.Add((w.Leaves ? 1 : 0) + (w.Lined ? 2 : 0) + (w.Own ? 4 : 0) + (w.Told ? 8 : 0) + (w.Stays ? 16 : 0) + (w.Free ? 32 : 0)); h.Add(w.Side); h.Add(w.Round); if (w.Holds || w.Now) h.Add(w.Now ? 2 : 1); h.Add(w.Leg); h.Add((int)w.Run); h.Add(w.From); h.Add(w.End); h.Add(w.DroppedAt); h.Add(w.Prey); h.Add(w.Turned); h.Add(w.ApartUntil); h.Add(w.LostSince); if (w.Berth >= 0) h.Add(w.Berth);
             AddFight(ref h, f);
         }
         if (_fighters.Length > 0) foreach (var s in _ships) h.Add(s.BayFreeAt);
