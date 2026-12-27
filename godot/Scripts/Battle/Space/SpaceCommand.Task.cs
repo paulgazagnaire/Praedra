@@ -121,22 +121,25 @@ public sealed partial class SpaceCommand
         {
             // who came in beside the one that is gone has his own time behind him: said as his own, or it reads as if one clock went on for all (QA-234)
             string who = $"{(Yours(_holder) ? "Your" : "The")} {_log.Ships[_holder].Class}", then = $"and it is {(OnGuard ? "lost" : "taken")}."; int stood = (int)(Duty.Ready * SpaceLog.Tenth - MathF.Ceiling(HoldLeft)); // whole seconds, so that both numbers add up
-            Put(_holder, stood < 5 ? $"{who} is at {Place1}: {HoldsFor}, {then}" : $"{who} has been at {Place1} for {Clocked(stood)} already: {Clocked(HoldLeft)} more, {then}", OnGuard); return;
+            Put(_holder, stood < 5 ? $"{who} is at {Place1}: {HoldsFor}, {then}{(OnGuard && !_view.Data.Params.HoldGuardStops ? " A ship of yours beside it does not stop that: destroy it." : "")}" : $"{who} has been at {Place1} for {Clocked(stood)} already: {Clocked(HoldLeft)} more, {then}", OnGuard); return;
         }
         if (!Lost(was)) Put(was, $"{(Yours(was) ? "Your" : "The")} {_log.Ships[was].Class} is away from {Place1}. The count begins again.", false);
     }
 
-    bool _placeStop; const float NotJustNow = 3; /* seconds of the battle after another stop */ /// <summary>For the check: it has stopped because they take the place.</summary>
-    public bool PlaceStopped => _placeStop;
+    string _placeWords = ""; const float NotJustNow = 3, LastMinute = 60; /* seconds of the battle after another stop; seconds that whoever stands there still needs: then it is serious */ /// <summary>For the check: so often it has stopped because they take the place.</summary>
+    public int PlaceStops { get; private set; }
+    /// <summary>The second line under the clock while the battle stands for the place: what ends it, as the rules are now. A ship of his beside it does not, and whoever reads only "They are taking the Tabularium" sends one there to stand (the critic of 27 December). None of theirs goes home from there by itself. rule: m7-space-battle §31.9, §30.4</summary>
+    string PlaceHelps() => _placeWords == "" || _stopFor != _placeWords || _view.TaskHeld.Ship is not (>= 0 and int who) || Yours(who) ? "" : _view.Data.Params.HoldGuardStops ? "A big ship of yours there stops the count." : _view.TaskThere > 1 ? $"Only destroying all {Said(_view.TaskThere)} there stops it." /* each has its own clock: the next one goes on */ : $"Only destroying the {_log.Ships[who].Class} stops it.";
     /// <summary>
-    /// Once in a battle: one of their big ships stands where he is to keep them off, and none of his own stops its clock there. Then the battle stops and the place is in the picture, with whoever stands there and as many of the player's ships as there is room for, the nearest first.
+    /// Once in a battle (the Admiral, 27 December 10:58), when it gets serious: one of their big ships stands where he is to keep them off, has a minute or less to go, and none of his own stops its clock there. At a place that takes a minute that is when it begins. Then the battle stops and the place is in the picture, with whoever stands there and as many of the player's ships as there is room for, the nearest first.
     /// The Ark had stood at the Tabularium for its 60 seconds and the battle was lost without one stop (the critic of 27 December). Whoever switched off the stops for enemies in sight has none here either.
+    /// At the wreck of Roll Call it takes four minutes: there the stop came at 0:38, three seconds after the one for the same Warrant in sight, with 3:55 to go, and none in the last minute (the critic of 27 December). That it begins there the news and the clock say.
     /// </summary>
     void StopForPlace()
     {
-        if (_placeStop || DutyIs != Rules.SpaceTaskKind.Hold || !OnGuard || Watching || Over || Opening || _host.Paused || !_ready || !StopsAtContact || !_stopsSight || _view.TaskStops || _view.TaskHeld.Ship is not (>= 0 and int who) || Yours(who)) return;
+        if (DutyIs != Rules.SpaceTaskKind.Hold || !OnGuard || Watching || Over || Opening || _host.Paused || !_ready || !StopsAtContact || !_stopsSight || _view.TaskStops || _view.TaskHeld.Ship is not (>= 0 and int who) || Yours(who)) return; if (PlaceStops > 0 || HoldLeft > LastMinute) return;
         if (_meets >= 0 || _clock - _sightStop < NotJustNow || _dyingStops > 0 && _clock - _dyingAt < NotJustNow) return; // it has just stopped, or is about to: a moment later, the clock at the place runs on meanwhile and says so
-        _placeStop = true; _sightStop = _clock; _stoppedAt = _real; _host.Paused = true; _stopFor = $"They are taking {Place1}. "; _closing[who] = -1; _restsAt = _mouse; _arrives = _real + SpaceEye.Takes * 0.8f; if (ShowPlace(who) is { } to) _eye.Go(look: to.Look, across: to.Across); if (!Chased) _ours = !_eye.Follows; _goal = null; _width = 0;
+        PlaceStops++; _sightStop = _clock; _stoppedAt = _real; _host.Paused = true; _stopFor = _placeWords = Duty.Ready * SpaceLog.Tenth > LastMinute ? $"{Capital(Place1)} is lost in {Clocked(HoldLeft)}. " : $"They are taking {Place1}. "; _closing[who] = -1; _restsAt = _mouse; _arrives = _real + SpaceEye.Takes * 0.8f; if (ShowPlace(who) is { } to) _eye.Go(look: to.Look, across: to.Across); if (!Chased) _ours = !_eye.Follows; _goal = null; _width = 0;
     }
     (Vector3 Look, float Across)? ShowPlace(int who)
     {
