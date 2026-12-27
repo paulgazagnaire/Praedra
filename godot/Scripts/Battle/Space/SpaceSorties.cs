@@ -50,6 +50,7 @@ public sealed class SpaceSorties
         _out[unit - _ships] = o; _all.Add(o); _enters(o.Q);
     }
 
+    const float Ahead = 0.1f; // seconds the picture is on already when it hears of it: from then on it grows smaller, without a jump
     /// <summary>
     /// For the rules it is in as soon as it is near enough to the hull, and that can be 150 metres before the bow or beside the ship. It does not vanish there: at the speed it has it flies on to its door or its place on the deck. Nobody can hit it any more, and it is
     /// a second at most. rule: m7-space-battle §14.3 (Recall)
@@ -57,7 +58,7 @@ public sealed class SpaceSorties
     void Enters(Sortie o, float at)
     {
         o.Q.Home = at; float last = at - _log.Tick; if (o.Lands is not { } lands || !_f[o.On].There(last) || last <= o.Q.Since) return;
-        o.From = _f[o.On].Pose(last).AffineInverse() * Way(o, last); o.Takes = Math.Min(o.From.DistanceTo(lands.At) * SpaceShipSize.Share / Math.Max(120, o.Q.Speed(last)), 1); o.In = last; o.Q.Home = Math.Max(at, last + o.Takes);
+        o.From = _f[o.On].Pose(last).AffineInverse() * Way(o, last); o.Takes = Math.Min(o.From.DistanceTo(lands.At) * SpaceShipSize.Share / Math.Max(120, o.Q.Speed(last)), 1); o.In = last; o.Q.Home = Math.Max(at, last + o.Takes); o.Q.Shrinks = Math.Clamp(o.Q.Home - at - Ahead, 0, 0.6f);
     }
 
     Vector3 Way(Sortie o, float t)
