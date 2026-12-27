@@ -50,7 +50,7 @@ public sealed partial class SpaceBattle
     private const long GateMm = 1_000_000;          // in the lee of its ship it turns in so far from the place where it lands. rule: m7-space-battle §14.3
     private const int Flames = 45 * SpaceMath.Degree; // so far from straight astern it keeps out of the flames of the engines
     private const int WayStep = 45 * SpaceMath.Degree; // it chooses another side only when that one lies so far from the one it has
-    private const long LeeReachMm = 8_000_000;      // an enemy farther off than this does not count: it comes in from where it is
+    private const long LeeReachMm = 3_000_000;      // an enemy whose CIWS ends farther than this from the hull does not count
     private const long BesideLineMm = 250_000;      // from so far beside the line it goes round once more
     private const long LeadMm = 400_000;            // it flies to a point so far before it on the line, and on a ring at least
     private const long BigHullMm = 1_000_000, BigRingMm = 1_600_000; // the ring round a hull longer than this. rule: m7-space-battle §14.6
@@ -603,19 +603,22 @@ public sealed partial class SpaceBattle
         return Fly(f, x, y, w.Lined || far < 2 * LinedUpMm ? least : f.Class.TopSpeed, hulls, w.Lined ? home.Id : -1, careful: !w.Lined);
     }
 
-    /// <summary>From which side it comes in, as an angle from the heading of this ship: away from the nearest enemy that can fire at a squadron, never right through the flames astern; from where it is when there is none. rule: m7-space-battle §14.3 (Recall)</summary>
+    /// <summary>
+    /// From which side it comes in, as an angle from the heading of this ship: away from the ship whose CIWS reaches farthest towards it, never right through the flames astern; from where it is itself when none is near.
+    /// Enemy squadrons do not count: they are faster than the way round, and whoever has them behind it is best off on the shortest way. rule: m7-space-battle §14.3 (Recall)
+    /// </summary>
     private int WayIn(SpaceShip f, SpaceShip home)
     {
         SpaceShip? foe = null; long near = LeeReachMm;
-        foreach (var e in _units)
+        foreach (var e in _ships)
         {
-            if (e.Side == f.Side || e.Gone || !e.Out || !Seen(f.Side, e) || e.Squadron == null && e.Class.CiwsReachMm == 0) continue;
-            long gap = Apart(e.M, home.M) - (e.Squadron == null ? e.Class.CiwsReachMm : 0);
+            if (e.Side == f.Side || e.Gone || e.Class.CiwsReachMm == 0 || !Seen(f.Side, e)) continue;
+            long gap = Gap(e.Class, e.M, home.Class, home.M) - e.Class.CiwsReachMm;
             if (gap < near) { near = gap; foe = e; }
         }
         int own = SpaceMath.Delta(home.M.H, SpaceMath.Direction(f.M.Xmm - home.M.Xmm, f.M.Ymm - home.M.Ymm)); // where it is itself
         int way = foe == null ? own : SpaceMath.Delta(home.M.H, SpaceMath.Direction(home.M.Xmm - foe.M.Xmm, home.M.Ymm - foe.M.Ymm));
-        return Math.Abs(way) <= SpaceMath.HalfTurn - Flames ? way : (Math.Abs(way) > SpaceMath.HalfTurn - Flames / 4 ? own : way) < 0 ? Flames - SpaceMath.HalfTurn : SpaceMath.HalfTurn - Flames;
+        return Math.Abs(way) <= SpaceMath.HalfTurn - Flames ? way : (Math.Abs(way) > SpaceMath.HalfTurn - Flames / 3 ? own : way) < 0 ? Flames - SpaceMath.HalfTurn : SpaceMath.HalfTurn - Flames;
     }
 
     /// <summary>It is on that side of its way in on which the flames of the engines are.</summary>

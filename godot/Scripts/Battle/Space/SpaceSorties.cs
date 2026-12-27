@@ -87,11 +87,14 @@ public sealed class SpaceSorties
     /// <summary>The doors that somebody uses now: lights run out along the deck to them, and light falls out of them.</summary>
     public void Draw(SpaceScene s, float t)
     {
+        _lit.Clear();
         foreach (var o in _all)
         {
             if (t < o.Q.Since - 0.1f) continue;
             if (o.Door is { } door && _f[o.Carrier].There(t) && s.Ships[o.Carrier].Node.Visible && Math.Clamp(1 - (t - o.Q.Since - 1.4f) / 0.8f, 0, 1) is > 0 and var leaving) SpaceHangars.Lights(s, s.Ships[o.Carrier], door, t, leaving, false);
-            if (o.Lands is { } lands && t >= o.Dock && _f[o.On].There(t) && s.Ships[o.On].Node.Visible && Math.Clamp((t - o.Dock) / 0.4f, 0, 1) * Math.Clamp(1 - (t - o.Q.Home) / 0.9f, 0, 1) is > 0 and var coming) SpaceHangars.Lights(s, s.Ships[o.On], lands, t, coming, true);
+            if (o.Lands is { } lands && t >= o.Dock && _f[o.On].There(t) && s.Ships[o.On].Node.Visible && Math.Clamp((t - o.Dock) / 0.4f, 0, 1) * Math.Clamp(1 - (t - o.Q.Home) / 0.9f, 0, 1) is > 0 and var coming && coming > _lit.GetValueOrDefault((o.On, lands))) _lit[(o.On, lands)] = coming; // several land one behind the other: one light
         }
+        foreach (var ((on, lands), light) in _lit) SpaceHangars.Lights(s, s.Ships[on], lands, t, light, true);
     }
+    readonly Dictionary<(int On, (Vector3 At, Vector3 Way) Lands), float> _lit = new();
 }
