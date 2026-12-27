@@ -21,6 +21,8 @@ public sealed partial class ComputerAdmiral
     private const int FlankLooksPercent = 50;      // its bows point to the straight way there: that is where they come by. DEFAULT
     private const long CoverMm = 5_200_000;        // rocks and gas so near to the straight way speak for one side of it
     private const int FlankWaitS = 75, AmbushWaitS = 100, StandWaitS = 90; // nobody came: another plan
+    private const int LeastPacePercent = 30;       // of its top speed: nobody cruises slower. DEFAULT
+    private const int RoundRocksPercent = 3;       // how far outside a rock's room its way goes when it is only reckoned
     private const int HomePercent = 30;            // of the way it goes out before it lets them come when it defends: then the guns speak after 30 to 60 s, and its line stands
     private const long HideRockMm = 300_000, HideGasMm = 700_000, HideAsideMm = 4_200_000; // what hides a big ship, and how far from their way it may lie
     private const int HideFromPercent = 5, HideToPercent = 60, TheirWayPercent = 65; // of the way: where it hides, and from where they are taken to come
@@ -41,6 +43,7 @@ public sealed partial class ComputerAdmiral
     private readonly SortedDictionary<int, (long X, long Y)> _sentTo = new();
     private readonly List<(ShipView Ship, (long X, long Y) At)> _placed = new(); // where its ships are sent in this look
     private RaidEnemy? _raid;
+    private readonly SortedDictionary<int, int> _pace = new(); // by big ship: how fast it comes, millimetres a tick
     private long _gotTo; private int _gotAt;       // how far along the last ship of the line has come, and when it had
 
     /// <summary>They came to it: whoever defends can wait for them, for the clock is on its side. Not when it is to stop certain ships: those do not come to it. rule: m7-space-battle §27, §30.3, §30.9</summary>
@@ -51,6 +54,9 @@ public sealed partial class ComputerAdmiral
 
     /// <summary>It came to them. rule: m7-space-battle §27</summary>
     private bool Attacks => _p.View.Scene.Attacker == _side;
+
+    /// <summary>The Collective comes to an enemy who may lie still and wait: then all its big ships arrive in one moment. Not when it is clearly stronger, hunts or has a task, nor a beginner. rule: m7-space-battle §30.3 (All at once)</summary>
+    private bool AllAtOnce => _d.AllAtOnce && Attacks && !Hand && Goal == null && !_strong && !Prey && !Hunts;
 
     /// <summary>Where they come from and where the enemy is thought to be: the way that every plan is laid along.</summary>
     private void Aim((long X, long Y) from, (long X, long Y) to)
@@ -147,7 +153,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>Whoever lay quiet may fire again.</summary>
     private void Loud() { foreach (var s in _p.Own) if (s.Behaviour == SpaceBehaviour.Passive) _orders.Add(SpaceOrder.Behave(s.Id, SpaceBehaviour.Defensive)); }
 
-    /// <summary>In a line, bow on, straight at them. Whoever is not clearly stronger lets the fast ones over there come into it first: the line of the Hand rolls on slowly, the Collective's stands and then goes all at once. rule: m7-space-battle §30.3 (Press)</summary>
+    /// <summary>In a line, bow on, straight at them. Whoever is not clearly stronger lets the fast ones over there come into it first: the line of the Hand rolls on slowly, the Collective's stands and then goes all at once; when it attacks it does not stand at all, and all of it arrives together. rule: m7-space-battle §30.3 (Press, All at once)</summary>
     private void Press()
     {
         var line = _p.Big.Count > 0 ? _p.Big : _p.Small;
@@ -157,12 +163,39 @@ public sealed partial class ComputerAdmiral
         {
             long stand = FormsAt;
             if (Hand && _p.Tick < StandWaitS * 10) to = Math.Min(_way, stand + Math.Max(0, _p.Tick / 10 - RollFromS) * RollMps * 1000L);
-            else if (!Hand && _p.Tick < GatherS * 10) to = stand;
+            else if (!Hand && !AllAtOnce && _p.Tick < GatherS * 10) to = stand;
         }
         if (back > _gotTo + GotOnMm || _gotAt == 0) (_gotTo, _gotAt) = (back, _p.Tick);
+        if (AllAtOnce && _pace.Count == 0) Paces();
         Line(line, to, 0, _p.Tick - _gotAt > StuckTicks);
         if (_p.Big.Count > 0) Screen(to < _way ? to : back); // while it stands or rolls the scouts are ahead of its place at once, not of its slowest ship
         if (Goal == null && back > _way - ThereMm) { _stage = Stage.Search; _quietSince = Math.Max(1, _seenAt); } // it stands where they stood
+    }
+
+    /// <summary>
+    /// How fast each big ship comes, so that the toughest is the first in reach and all others <see cref="AdmiralDials.BehindS"/> later: whoever has the longest way or the slowest ship flies as fast as it can, the others
+    /// cruise. The way is reckoned round the rocks, with the turn into it. Once, when they set out. rule: m7-space-battle §30.3 (All at once)
+    /// </summary>
+    private void Paces()
+    {
+        var all = _p.Big.Where(s => !Picture.Drifts(s)).Select(s => (Ship: s, Way: WayIn(s))).ToList();
+        if (all.Count == 0) return;
+        int first = all.OrderByDescending(a => a.Ship.Hull + a.Ship.Shield).ThenBy(a => a.Ship.Id).First().Ship.Id;
+        long Behind(ShipView s) => s.Id == first ? 0 : _d.BehindS * 10L;
+        long there = all.Max(a => a.Way.Turn + a.Way.Far * 1000 / a.Ship.Class.TopSpeed - Behind(a.Ship)); // when the first one is
+        foreach (var (s, way) in all) _pace[s.Id] = (int)Math.Clamp(way.Far / Math.Max(1, there + Behind(s) - way.Turn), s.Class.TopSpeed * LeastPacePercent / 100_000, s.Class.TopSpeed / 1000);
+    }
+
+    /// <summary>So far it has to fly until it can fire at where they stood, and so many ticks it needs to turn into that way.</summary>
+    private (long Far, long Turn) WayIn(ShipView s)
+    {
+        long x = s.Motion.Xmm, y = s.Motion.Ymm, lines = 0;
+        var rooms = _p.View.Scene.InTheWay(s.Class).Select(r => new Circle(r.X, r.Y, r.R + s.Class.RockRoomMm)).Where(r => SpaceMath.Length(r.X - _theirs.X, r.Y - _theirs.Y) >= r.R).ToList();
+        var way = Routes.Find(x, y, _theirs.X, _theirs.Y, rooms, _p.View.Scene.RadiusMm - EdgeSpareMm, RoundRocksPercent, true, ref lines, true).FirstOrDefault();
+        long far = way == null ? SpaceMath.Length(_theirs.X - x, _theirs.Y - y) : Routes.Length(x, y, way);
+        var (nextX, nextY) = way == null ? _theirs : (way.X[0], way.Y[0]);
+        long off = Math.Abs((long)SpaceMath.Delta(s.Motion.H, SpaceMath.Direction(nextX - x, nextY - y)));
+        return (Math.Max(1, far - s.Class.LongReachMm), off * 4 * s.Class.QuarterTicks / SpaceMath.Turn);
     }
 
     /// <summary>All of them stand far out beside the straight way, bows on it, so that whoever comes flies past their guns; the scouts stay on it. Nobody goes round alone. rule: m7-space-battle §30.3 (Flank)</summary>
@@ -275,7 +308,7 @@ public sealed partial class ComputerAdmiral
         _placed.Add((s, to));
         if (Picture.Far(s.Motion, to) < DoneMm && s.Order == null) return;
         _sentTo[s.Id] = to;
-        Give(SpaceOrder.Move(s.Id, by.Append(to).ToArray()) with { Facing = facing });
+        Give(SpaceOrder.Move(s.Id, by.Append(to).ToArray()) with { Facing = facing, Pace = _stage == Stage.Approach && AllAtOnce ? _pace.GetValueOrDefault(s.Id) : 0 });
     }
 
     // ---- places along the way from home to them

@@ -43,6 +43,10 @@ public sealed record AdmiralDials
     public int TaskPercent { get; init; } = 100;
     /// <summary>The beginner: so many seconds after one ship the next one sets out. 0 = they come together. rule: m7-space-battle §30.12</summary>
     public int OneByOneS { get; init; }
+    /// <summary>When the Collective attacks, all its big ships arrive in one moment, the toughest first. rule: m7-space-battle §30.3 (All at once)</summary>
+    public bool AllAtOnce { get; init; } = true;
+    /// <summary>So many seconds after that one all others are there: whoever lies still and has everybody fire at the first one in sight then fires at the one that can take it.</summary>
+    public int BehindS { get; init; } = 20;
     /// <summary>For trials.</summary>
     public bool Onward { get; init; } = true;
     /// <summary>For trials: 0 = it chooses its plan, else the number of the plan it takes, counted from 1.</summary>
