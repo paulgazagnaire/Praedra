@@ -12,7 +12,7 @@ public sealed class IceRing : SpaceMap
     public override string Id => "icering";
     public override string Title => "The Ice Ring";
     public override string Words => "Every chunk hides a whole fleet. You meet at the corners.";
-    public override SunLook Sun => new() { From = 226, Up = 14, Colour = new(0.95f, 0.985f, 1.02f), Strength = 1.35f, Above = new(0.070f, 0.122f, 0.150f), Below = new(0.018f, 0.038f, 0.048f) };
+    public override SunLook Sun => new() { From = 250, Up = 17, Colour = new(0.95f, 0.985f, 1.02f), Strength = 1.48f, Above = new(0.070f, 0.122f, 0.150f), Below = new(0.018f, 0.038f, 0.048f) };
     public override GasLook Gas => null;
 
     /// <summary>The world, in kilometres, and the plane its ring lies in: level, through its middle.</summary>
@@ -61,13 +61,13 @@ public sealed class IceRing : SpaceMap
 
     /// <summary>In kilometres: where it stands (east, north), half its length and half its breadth at the height of the ships, the way it lies (radians from the east over the north), how high it stands over the ships, how far it lies over on its side (radians); Aside: how far it stands aside in the wide field, so that an
     /// Edict finds its two ways (east, north).</summary>
-    sealed record Giant(float East, float North, float Long, float Broad, float Turn, float High, int Seed, float Tip = 0, int Part = 0, float AsideEast = 0, float AsideNorth = 0);
+    sealed record Giant(float East, float North, float Long, float Broad, float Turn, float High, int Seed, float Tip = 0, int Part = 0, float AsideEast = 0, float AsideNorth = 0, IceForms.Broke Broke = IceForms.Broke.Slab);
     /// <summary>The same from north and south, as in a mirror, so that the tight way is the tight way for both sides. Across the middle: one giant, the tight way, one that broke in two (a Writ gets through, a Mandate does not), and east of it, round the two smaller ones that stand too near to it for a Mandate, a quarter farther, open water where everybody sees whoever comes. No two pieces are the same shape.</summary>
     static readonly Giant[] Giants =
     [
-        new(-2.05f, 0, 1.36f, 0.84f, 1.42f, 0.58f, 2, AsideEast: -0.30f), new(2.30f, 0, 1.95f, 0.95f, 0.03f, 0.52f, 3, 0, -1, 0.30f), new(2.30f, 0, 1.95f, 0.95f, -0.04f, 0.46f, 3, 0, 1, 0.30f),
-        new(-5.05f, 1.95f, 2.00f, 1.30f, 0.55f, 0.66f, 6, -0.50f), new(-5.55f, -1.45f, 1.70f, 1.15f, -1.45f, 0.50f, 7, 0.30f), new(-0.55f, 3.90f, 1.50f, 0.80f, 0.45f, 0.55f, 1), new(-0.55f, -3.90f, 1.50f, 0.80f, -0.45f, 0.66f, 8, 1.05f),
-        new(3.50f, 2.45f, 1.08f, 0.78f, -0.60f, 0.42f, 9, 0.45f), new(3.55f, -2.75f, 1.08f, 0.78f, 0.60f, 0.54f, 10, -0.95f),
+        new(-2.05f, 0, 1.16f, 0.72f, 1.42f, 0.58f, 2, AsideEast: -0.30f), new(2.34f, 0, 1.95f, 0.95f, 0.03f, 0.52f, 3, 0, -1, 0.30f, Broke: IceForms.Broke.Whole), new(2.34f, 0, 1.95f, 0.95f, -0.04f, 0.46f, 3, 0, 1, 0.30f, Broke: IceForms.Broke.Whole),
+        new(-4.95f, 2.33f, 1.69f, 1.10f, 0.55f, 0.66f, 6, -0.50f, Broke: IceForms.Broke.Corner), new(-5.05f, -2.30f, 1.45f, 0.98f, -1.45f, 0.50f, 7, 0.30f, Broke: IceForms.Broke.Stairs), new(-0.50f, 3.80f, 1.35f, 0.74f, 0.45f, 0.55f, 1, Broke: IceForms.Broke.Corner), new(-0.55f, -3.80f, 1.35f, 0.74f, -0.45f, 0.66f, 8, 1.05f),
+        new(4.04f, 2.56f, 1.08f, 0.78f, -0.60f, 0.42f, 9, 0.45f, Broke: IceForms.Broke.Whole), new(4.10f, -2.64f, 1.08f, 0.78f, 0.60f, 0.54f, 10, -0.95f, Broke: IceForms.Broke.Stairs),
     ];
     const float Crack = 0.33f; // half of what lies between the two halves
     static readonly BodyLook Look = BodyLook.Of(BodyStuff.Ice) with { Burst = true, Dark = new Vector3(0.054f, 0.106f, 0.144f), Pale = new Vector3(0.255f, 0.387f, 0.484f), Dust = new Vector3(0.395f, 0.541f, 0.640f), Dusty = 0.7f, Edge = 1.1f, Inside = new Vector3(0.029f, 0.112f, 0.155f), Glow = new(0.05f, 0.30f, 0.42f), Shine = 1.4f, Bump = 0.8f, Tile = 640 };
@@ -79,7 +79,7 @@ public sealed class IceRing : SpaceMap
     public override IEnumerable<SpaceBody> Bodies()
     {
         float from = Mathf.DegToRad(Sun.From), up = Mathf.DegToRad(Sun.Up); var sun = new Vector3(MathF.Sin(from) * MathF.Cos(up), MathF.Sin(up), -MathF.Cos(from) * MathF.Cos(up));
-        var forms = new SpaceForm[Giants.Length]; System.Threading.Tasks.Parallel.For(0, forms.Length, i => { var g = Giants[i]; forms[i] = IceForms.Giant(g.Seed, g.Long, g.Broad, g.High, 0.55f, sun.Rotated(Vector3.Up, -g.Turn), 26, g.Tip, g.Part, Crack); });
+        var forms = new SpaceForm[Giants.Length]; System.Threading.Tasks.Parallel.For(0, forms.Length, i => { var g = Giants[i]; forms[i] = IceForms.Giant(g.Seed, g.Long, g.Broad, g.High, 0.55f, sun.Rotated(Vector3.Up, -g.Turn), 26, g.Tip, g.Part, Crack, g.Broke); });
         for (int i = 0; i < forms.Length; i++) { var g = Giants[i]; var at = new Vector3(g.East, 0, -g.North) * 1000; yield return new SpaceBody(forms[i], BodyStuff.Ice, at, 1000, new Vector3(0, g.Turn, 0)) { Kind = "large", Look = Of(g.Seed), InWide = g.AsideEast == 0 && g.AsideNorth == 0 ? null : at * WidePlaces + new Vector3(g.AsideEast, 0, -g.AsideNorth) * 1000 }; }
     }
     // what came off them: a handful of splinters round each and in the break, and crumbs by the thousand close to the walls. Between the giants nothing: a crumb says how big the wall behind it is
@@ -101,10 +101,10 @@ public sealed class IceRing : SpaceMap
         yield return new StrewnLook(IceForms.Berg(22, 1.7f), BodyStuff.Ice, StrewnLook.Strew(5200, 82, r => Near(r, 5, 26, 0.38f))) { Look = dark, Haze = (900, 9000), HazeInk = ink, InWide = Beside };
         // what drifts far below, in heaps with nothing between them: smaller bergs, so deep that nobody takes them for walls. They break the even row of the giants
         yield return new StrewnLook(IceForms.Berg(23, 4.2f, new Vector3(1.4f, 0.8f, 0.9f)), BodyStuff.Ice, StrewnLook.Strew(64, 83, Below)) { Look = Look with { Glow = Vector3.Zero, Dark = Look.Dark * 0.45f, Pale = Look.Pale * 0.45f, Dust = Look.Dust * 0.4f }, Haze = (600, 7500), HazeInk = ink };
-        // and three that are larger than all of them, kilometres down in the blue: whoever sees them past the giants knows that the ring goes on, and no longer counts nine stones on a table
-        yield return new StrewnLook(IceForms.Giant(31, 1, 0.66f, 0.45f, 0.35f, new Vector3(-0.6f, 0.3f, 0.7f).Normalized(), 34, 0.22f), BodyStuff.Ice, Deep.Select(d => new Transform3D(new Basis(new Vector3(0.2f, 1, 0.1f).Normalized(), d.Turn).Scaled(Vector3.One * d.Size * 1000), new Vector3(d.East, -d.Down, -d.North) * 1000)).ToArray()) { Look = Clear with { Glow = Vector3.Zero, Dark = Clear.Dark * 0.5f, Pale = Clear.Pale * 0.5f, Dust = Clear.Dust * 0.4f, Inside = Clear.Inside * 0.8f, Shine = Clear.Shine * 0.5f }, Haze = (1500, 13500), HazeInk = new Vector3(0.007f, 0.013f, 0.019f) };
+        // and three that are larger than all of them, kilometres down in the blue: whoever sees them past the giants knows that the ring goes on, and no longer counts nine stones on a table. They stand on the diagonals: so they are outside the circle of the field however the view is turned, and nobody takes them for walls in the open way
+        yield return new StrewnLook(IceForms.Giant(31, 1, 0.66f, 0.45f, 0.35f, new Vector3(-0.6f, 0.3f, 0.7f).Normalized(), 34, 0.22f), BodyStuff.Ice, Deep.Select(d => new Transform3D(new Basis(new Vector3(0.2f, 1, 0.1f).Normalized(), d.Turn).Scaled(Vector3.One * d.Size * 1000), new Vector3(d.East, -d.Down, -d.North) * 1000)).ToArray()) { Look = Clear with { Glow = Vector3.Zero, Dark = Clear.Dark * 0.5f, Pale = Clear.Pale * 0.5f, Dust = Clear.Dust * 0.4f, Inside = Clear.Inside * 0.8f, Shine = Clear.Shine * 0.5f }, Haze = (1500, 10500), HazeInk = new Vector3(0.007f, 0.013f, 0.019f) };
     }
-    static readonly (float East, float North, float Down, float Size, float Turn)[] Deep = [(12.5f, -4.0f, 8.0f, 3.0f, 0.4f), (-8.0f, -11.0f, 6.5f, 2.1f, 2.1f), (9.2f, 6.6f, 10.5f, 2.6f, 4.0f)];
+    static readonly (float East, float North, float Down, float Size, float Turn)[] Deep = [(14.0f, 15.0f, 10.5f, 2.6f, 4.0f), (15.5f, -14.5f, 9.0f, 2.7f, 0.4f), (-15.0f, -15.0f, 8.5f, 2.2f, 2.1f)];
     static readonly (float East, float North, float Wide)[] Heaps = [(-3.3f, -1.2f, 0.9f), (0.9f, -2.0f, 0.8f), (1.6f, 2.1f, 1.0f), (6.0f, 0.2f, 1.3f), (-2.2f, -5.9f, 1.2f), (3.2f, -5.6f, 0.9f), (-7.5f, 0.3f, 1.4f)];
     static (Vector3, float) Below(Func<double> r)
     {
