@@ -139,10 +139,6 @@ public static partial class SpaceChart
     static float Line(float d, float at, float wide) => 1 - Step(wide * 0.6f, wide, MathF.Abs(d - at));
     /// <summary>A planet below the field (its middle and radius, in radii of the field): how much light a point of it has, from the upper left as everything on a chart; below 0 beside it.</summary>
     static float Ball(float u, float v, float x, float y, float r) { float dx = (u - x) / r, dy = (v - y) / r, up = 1 - dx * dx - dy * dy; return up <= 0 ? -1 : Math.Clamp(-0.70f * dx - 0.58f * dy + 0.42f * MathF.Sqrt(up), 0, 1); }
-    /// <summary>A place in a ring (RingGround): how far out from the planet a point lies, in radii of the field from its middle. side: where the planet stands, degrees east of north. The ring is sixteen fields wide to its middle: its bands run nearly straight.</summary>
-    static float OnRing(float u, float v, float side) { float e = MathF.Sin(Mathf.DegToRad(side)), n = MathF.Cos(Mathf.DegToRad(side)); return MathF.Sqrt((u - 16 * e) * (u - 16 * e) + (v + 16 * n) * (v + 16 * n)) - 16; }
-    /// <summary>What the planet's shadow leaves of the ring's light: it falls aslant from the north, so many degrees off south, and its edge passes the middle of the field at this distance.</summary>
-    static float Lit(float u, float v, float aslant, float past, float soft) => 0.34f + 0.66f * Step(soft, -soft, u * MathF.Cos(Mathf.DegToRad(aslant)) - v * MathF.Sin(Mathf.DegToRad(aslant)) - past);
     static float Ridge(float x, float y, int turns) { float f = Fbm(x, y, turns); return 1 - Math.Abs(2 * f - 1); }
 
     // ---------------------------------------------------------------- what lies below each place
@@ -170,11 +166,10 @@ public static partial class SpaceChart
                 var (from, lane, sun) = Rings.OnChart(u * 7.5f, v * 7.5f); bool In(float a, float b) => from > a && from < b; float fine = Noise(from * 1.9f + 40, 3) * 0.55f + Noise(from * 5.3f + 40, 9) * 0.45f, way = Step(1.5f, 0.6f, MathF.Abs(from - 25.95f)), gap = In(21.0f, 21.7f) || In(21.85f, 22.4f) || In(31.3f, 31.7f) || In(31.85f, 32.2f) ? 1 : 0;
                 float light = In(20.6f, 21.0f) || In(32.2f, 32.6f) ? 0.90f : 0.22f + 0.62f * fine; return (light * (1 - 0.94f * Math.Max(gap, 0.8f * (1 - lane))) * (1 - 0.45f * way) * (0.55f + 0.45f * sun), In(14.9f, 20.6f) || In(24.5f, 27.9f) || In(32.6f, 37.4f));
             }
-            case "dustring": // the ring's own streams, level through the whole field, with a clean gap to the south and a narrow one to the north; its sandy world at the top with the storm across it, and from the world's foot its shadow, aslant over everything
+            case "dustring": // the ring's own streams bent round their planet, broad and narrow, sand and dark; a clean gap to the south; and the planet's shadow, aslant over the whole field
             {
-                if (Ball(u, v, 0.04f, -1.28f, 0.66f) >= 0) { float sun = Step(0.62f, -0.30f, (u - 0.04f) / 0.66f), wall = v + 0.80f + 0.10f * u + 0.10f * (Fbm(u * 6 + 3, v * 6, 4) - 0.5f); return ((0.10f + 0.62f * sun) * (0.84f + 0.30f * Fbm(u * 2.4f + 5, v * 3.5f, 3)) + (wall < 0 ? 0.30f * sun * Step(-0.22f, 0, wall) : 0), true); }
-                float off = 0.174f * u + 0.985f * v, band = Noise(off * 11 + 40, 3) * 0.42f + Noise(off * 29 + 40, 9) * 0.34f + Noise(off * 71 + 90, 5) * 0.24f, gap = Math.Max(Line(off, 0.75f, 0.13f) * (1 - 0.35f * Line(off, 0.75f, 0.03f)), Line(off, -0.74f, 0.05f)), lit = Step(0.06f, -0.05f, (u - 0.21f) * 0.922f - v * 0.388f);
-                return ((0.12f + 0.90f * MathF.Pow(band, 1.4f)) * (1 - 0.94f * gap) * (0.34f + 0.66f * lit), false);
+                var (from, _, sun) = DustRing.OnChart(u * 7.5f, v * 7.5f); bool In(float a, float b) => from > a && from < b; float fine = Noise(from * 1.7f + 40, 3) * 0.5f + Noise(from * 4.9f + 40, 9) * 0.5f, dark = In(13.2f, 15.1f) || In(16.0f, 17.4f) || In(19.0f, 20.1f) || In(22.5f, 23.5f) ? 0.66f : 1, gap = In(25.3f, 25.72f) || In(25.88f, 26.2f) ? 1 : 0;
+                return ((0.32f + 0.72f * fine) * dark * (1 - 0.94f * gap) * (0.32f + 0.68f * sun), false);
             }
             case "ice": // the small world the floes broke out of: a shell of ice with a ragged wound, one wall in the shade and the other in the sun, and three cracks that run out of it; streams of vapour elsewhere
             {

@@ -21,6 +21,8 @@ public sealed class DustRing : SpaceMap
     /// <summary>The ring one fights in: flat, close under the ships, and so wide that one never sees round it.</summary>
     static readonly RingGround Ground = new() { Side = -19, Low = 0.30f, Far = 21, Large = 10, Shade = 29.5f, Soft = 0.8f, Ball = 4.6f, Rim = 1.2f, Swing = 0.25f, Lane = new(1.0f, 9, 4), Bends = 0.6f };
     public override bool Stands => true;
+    /// <summary>For the small chart: the streams and the shadow (RingGround.OnChart).</summary>
+    internal static (float From, float Lane, float Sun) OnChart(float east, float south) => Ground.OnChart(east, south, []);
     const float RingFrom = 6, RingTill = 34;
     static readonly float Side = Mathf.DegToRad(-19); static readonly Vector3 Along = new(Mathf.Cos(Side), 0, Mathf.Sin(Side)), North = new(Mathf.Sin(Side), 0, -Mathf.Cos(Side));
     const float Bend = 21; // kilometres: the banks swing round a middle that is much nearer than the planet, or they would lie there as straight walls
