@@ -505,7 +505,7 @@ public sealed partial class SpaceBattle
         if (Tick % ThinkTicks != 0) return;
         foreach (var s in _ships)
         {
-            if (s.Gone || s.EnginesOut || s.Told) continue;
+            if (s.Gone || s.EnginesOut || s.Told || Docked(s)) continue;
             if (s.Order is { Contact: > 0 }) Follow(s);
             else if (GoesBackToIt(s)) continue;
             else if (Turns(s)) continue;
@@ -929,7 +929,7 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>A smaller friend, unless it has just found no room to clear the way.</summary>
-    private bool Clears(SpaceShip x, SpaceShip s) => x.Side == s.Side && !x.Gone && x.JumpAt < 0 && !x.Adrift && (Turns(x.Order, s.Order) is int later ? later > 0 : x.Class.LengthMm < s.Class.LengthMm) && x.BoxedUntil <= Tick;
+    private bool Clears(SpaceShip x, SpaceShip s) => x.Side == s.Side && !x.Gone && x.JumpAt < 0 && !x.Adrift && !Docked(x) && (Turns(x.Order, s.Order) is int later ? later > 0 : x.Class.LengthMm < s.Class.LengthMm) && x.BoxedUntil <= Tick;
 
     /// <summary>Two of one formation that set out one after the other: more than 0 = the first of these comes later. rule: m7-space-battle §25.3</summary>
     private static int? Turns(SpaceOrder? x, SpaceOrder? s) => x is { Turn: > 0 } && s is { Turn: > 0 } && x.Leader == s.Leader && x.Turn != s.Turn ? x.Turn - s.Turn : null;
