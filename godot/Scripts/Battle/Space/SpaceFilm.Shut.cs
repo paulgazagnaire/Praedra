@@ -38,7 +38,7 @@ public partial class SpaceFilm
             while (_c.Clock - t0 < 90 && In(own) > 0) { yield return 0; nags |= View.Ship(own) is { } now && (now.Plan != null || now.Motion.W != 0 && _c.Clock - t0 > 0.5f) && _c.RowSays(own) == ShutSays(own); } Check("nor while it turns", !nags, ""); Check("then all of them come out", In(own) == 0, $"{In(own)} aboard after {_c.Clock - t0:0} s, \"{_c.RowSays(own)}\""); foreach (int i in Wait(0.5f)) yield return i;
             Check("the mark is gone", _c.WingsWork < 0 && _c.RowSays(own) != ShutSays(own), $"{_c.WingsWork:0.00}, \"{_c.RowSays(own)}\""); GD.Print($"     {_c.Log.Ships[own].Class}: all out {_c.Clock - t0:0} s after the click"); if (Opt("shots", "") != "") foreach (int i in Keep($"out-{own}")) yield return i;
         }
-        int In(int c) => View.Fighters.Count(f => f.Carrier == c && f.State == Rules.FighterState.Aboard);
+        int In(int c) => View.Fighters.Count(f => f.Carrier == c && f.State == Rules.FighterState.Aboard && !(View.Data.Params.BombersStartPercent < 100 && f.Class.Fighter.Bomber)); // the bombers of a deck stay aboard until a shield falls, nothing shuts them in. rule: m7-space-battle §14.17
         float Room(Vector3 at, Vector3 d, int own) => View.Scene.Rocks.SelectMany(r => r.Circles).Select(c => (P: SpaceLog.Place(c.X, c.Y) with { Y = 0 }, R: c.R / 1000f)).Concat(View.Ships.Where(s => s.Id != own).Select(s => (P: SpaceLog.Place(s.Motion.Xmm, s.Motion.Ymm) with { Y = 0 }, R: s.Class.LengthMm / 2000f))).Min(o => { float along = Mathf.Clamp((o.P - at).Dot(d), 0, 6000); return (at + d * along).DistanceTo(o.P) - o.R; });
     }
 

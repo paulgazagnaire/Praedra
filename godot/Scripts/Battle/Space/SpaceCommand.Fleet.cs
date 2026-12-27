@@ -15,11 +15,11 @@ public partial class SpaceCommand
 
     void WriteFleet(SpacePane p)
     {
-        var size = Wide; bool inside = _overPanel && p.Box.HasPoint(Pointer); _rowRests = inside && _rowOver == _rowWas ? _rowRests + _step : 0; _rowWas = _rowOver; if (inside) { if (_rowOver >= 0 && _rowRests > RowOpens) _two.Add(_rowOver); } // while the pointer is on the list no line under it moves: what it opens grows upwards, and nothing closes until it has gone
+        var size = Wide; bool inside = _overPanel && p.Box.HasPoint(Pointer); _rowRests = inside && _rowOver == _rowWas ? _rowRests + _step : 0; _rowWas = _rowOver; LayFlocks(inside); if (inside) { if (_rowOver >= 0 && _rowRests > RowOpens) _two.Add(_rowOver); } // while the pointer is on the list no line under it moves: what it opens grows upwards, and nothing closes until it has gone
         else { _two.Clear(); foreach (int i in _numbered) if (_chosen.Contains(i) || Trouble(i) != null) _two.Add(i); _rowFrom = -1; }
         // too many for the height there is: the second line only where the player is looking
-        float all = _numbered.Sum(i => (_two.Contains(i) ? RowTwo : RowHigh) + RowGap); bool tight = all > size.Y * 0.62f; if (tight && !inside) _two.RemoveWhere(i => !_chosen.Contains(i)); float gap = _numbered.Length * (RowHigh + RowGap) > size.Y * 0.62f ? 0 : RowGap;
-        float y = size.Y - 16 + gap; if (WhoWaits() is { Length: > 0 } wait) { y -= WaitHigh; p.Words(34, size.Y - 16 - WaitHigh + 4, wait, _view.NextAt >= 0 ? Look.Text : Look.Muted); } for (int n = _numbered.Length - 1; n >= 0; n--)
+        float all = _numbered.Sum(i => (_two.Contains(i) ? RowTwo : RowHigh) + RowGap) + FlocksHigh; bool tight = all > size.Y * 0.62f; if (tight && !inside) _two.RemoveWhere(i => !_chosen.Contains(i)); float gap = _numbered.Length * (RowHigh + RowGap) > size.Y * 0.62f ? 0 : RowGap;
+        float y = size.Y - 16 + gap; if (WhoWaits() is { Length: > 0 } wait) { y -= WaitHigh; p.Words(34, size.Y - 16 - WaitHigh + 4, wait, _view.NextAt >= 0 ? Look.Text : Look.Muted); } y = WriteFlocks(p, y, gap, tight); for (int n = _numbered.Length - 1; n >= 0; n--)
         {
             int id = _numbered[n]; var s = _view.Ship(id); bool two = _two.Contains(id), chosen = _chosen.Contains(id), over = inside && _rowOver == id; float high = two ? RowTwo : RowHigh; y -= high + gap;
             float hull = s == null ? 0 : s.Hull / (float)s.Class.HullMilli, shield = s == null || s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli; bool hurt = s != null && hull < Weak1; string name = _log.Ships[id].Class;
@@ -47,8 +47,8 @@ public partial class SpaceCommand
 
     void OnRow(int ship, InputEventMouseButton b)
     {
-        if (b.ButtonIndex == MouseButton.Right) { if (_backing || _turns) Refuse("Click a place on the field", Pointer); else { _rightMark = ship; Give(OrdersAt(Vector2.Zero, false, null)); _rightMark = -2; } return; } _rowFrom = ship; if (!Mine(ship)) return; Restores(true);
+        if (b.ButtonIndex == MouseButton.Right) { if (_backing || _turns) Refuse("Click a place on the field", Pointer); else { _rightMark = ship; if (!SendLoose(Vector2.Zero, false) || _chosen.Count > 0) Give(OrdersAt(Vector2.Zero, false, null)); _rightMark = -2; } return; } _rowFrom = ship; if (!Mine(ship)) return; Restores(true);
         if (b.DoubleClick) { var kin = Own().Where(o => o.Class.Name == _log.Ships[ship].Class).Select(o => o.Id).ToArray(); Choose(kin, b.ShiftPressed); if (kin.Length == 1) Follow(); return; }
-        if (b.ShiftPressed && _chosen.Contains(ship)) _chosen.Remove(ship); else if (!b.ShiftPressed && _chosen.Count == 1 && _chosen[0] == ship) Follow(); else Choose([ship], b.ShiftPressed);
+        if (b.ShiftPressed && _chosen.Contains(ship)) _chosen.Remove(ship); else if (!b.ShiftPressed && _chosen.Count == 1 && _loose.Count == 0 && _chosen[0] == ship) Follow(); else Choose([ship], b.ShiftPressed);
     }
 }
