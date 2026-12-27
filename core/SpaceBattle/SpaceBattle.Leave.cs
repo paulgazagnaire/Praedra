@@ -89,8 +89,11 @@ public sealed partial class SpaceBattle
         return (SpaceMath.Scale(radius, SpaceMath.Sin(way)), SpaceMath.Scale(radius, SpaceMath.Cos(way)));
     }
 
+    /// <summary>The ship that a raid came for lies in its dock: it flies for nobody and clears the way for nobody, friends go round it. Its guns take whoever is in reach, and its squadrons are free. rule: m7-space-battle §31.8</summary>
+    private bool Docked(SpaceShip s) => Scene.Task?.Docks(s.Id) == true;
+
     /// <summary>Why this ship can never leave this battle, as things stand: "dock" (a raid came for it, it lies there cold), "engines", "jump"; null when it can. rule: m7-space-battle §19.3, §31.8</summary>
-    private string? CannotLeave(SpaceShip s) => Scene.Task?.Docks(s.Id) == true ? ShipView.Dock : s.EnginesOut ? "engines" : s.Hits(SpaceSystem.Jump) >= SpaceDamage.Broken ? "jump" : null;
+    private string? CannotLeave(SpaceShip s) => Docked(s) ? ShipView.Dock : s.EnginesOut ? "engines" : s.Hits(SpaceSystem.Jump) >= SpaceDamage.Broken ? "jump" : null;
 
     /// <summary>Its jump drive can count down now: nothing holds it, and it is not hot from a flight. rule: m7-space-battle §19.2, §21.1, m7-pursuit §C4</summary>
     private bool CountsDown(SpaceShip s) => s.JumpHeld == JumpHold.None && Tick >= Scene.HotUntil(s.Id, s.Side, Data.Params);

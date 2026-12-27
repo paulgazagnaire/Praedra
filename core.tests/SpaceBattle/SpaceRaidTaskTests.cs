@@ -115,6 +115,41 @@ public class SpaceRaidTaskTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(SpaceMath.Length(b.Ships[1].Motion.Xmm - dock.Xmm, b.Ships[1].Motion.Ymm - dock.Ymm) < 300_000, "it has left its dock");
     }
 
+    // m7-space-battle T657 (§31.8): nor does it fly for a person who leads the guard: every order that moves it is refused with the reason, and it stays aggressive or not; its field, its squadrons and what it does by itself are free
+    [Fact]
+    public void ItFliesForNobody()
+    {
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Mandate", 0, 3000, 0), At("Tender", 0, 5000, 0) with { Squadrons = ImmutableArray.Create("Gleaner") }, At("Homeward", 0, 0, 180)), Task = new SpaceTask(SpaceTaskKind.Raid, 0, ImmutableArray.Create(1), 100_000_000, 50) }, Real, 1, true, true);
+        for (int i = 0; i < 20; i++) b.Step();
+        Assert.NotNull(b.View(0).Ship(2)); // it could go for that one
+        var dock = b.Ships[1].Motion; b.DrainEvents();
+        foreach (var o in new[] { SpaceOrder.Move(1, (0, 0)), SpaceOrder.Attack(1, 2), SpaceOrder.Escort(1, 0), SpaceOrder.Retreat(1), SpaceOrder.Back(1, 0, 6_000_000) })
+        {
+            Assert.Equal("dock", b.WhyNot(o));
+            b.Submit(o); b.Step();
+            Assert.Contains(b.DrainEvents(), e => e is OrderRefused { Order.Ship: 1, Why: "dock" });
+        }
+        b.Submit(SpaceOrder.Behave(1, SpaceBehaviour.Aggressive)); b.Submit(SpaceOrder.Launch(3)); b.Step();
+        Assert.DoesNotContain(b.DrainEvents(), e => e is OrderRefused { Why: "dock" });
+        for (int i = 0; i < 600 && b.Result == null; i++) b.Step();
+        Assert.Equal((dock.X, dock.Y), (b.Ships[1].Motion.X, b.Ships[1].Motion.Y));
+        Assert.True(b.Fighters[0].Out, "its squadron did not start");
+    }
+
+    // m7-space-battle T657 (§31.8, §7.10): nor does it clear the way for a bigger friend: that one is sent right through its dock and to its place, and goes round it
+    [Theory, InlineData(5000), InlineData(-1000)]
+    public void ItClearsTheWayForNobody(int to)
+    {
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Mandate", 0, 7000, 0), At("Tender", 0, 5000, 0), At("Homeward", 0, -7000, 180)), Task = new SpaceTask(SpaceTaskKind.Raid, 0, ImmutableArray.Create(1), 100_000_000, 50) }, Real, 1, true, true);
+        var dock = b.Ships[1].Motion; b.Submit(SpaceOrder.Move(0, (0, to * 1000L)));
+        for (int i = 0; i < 1500 && b.Result == null; i++)
+        {
+            b.Step(); Assert.Equal((dock.X, dock.Y, dock.H), (b.Ships[1].Motion.X, b.Ships[1].Motion.Y, b.Ships[1].Motion.H));
+            if (i % 300 == 0) output.WriteLine($"{b.Tick}: Mandate {b.Ships[0].Motion.X / 1000}, {b.Ships[0].Motion.Y / 1000}");
+        }
+        Assert.True(SpaceMath.Length(b.Ships[0].Motion.Xmm, b.Ships[0].Motion.Ymm - to * 1000L) < 500_000, $"the Mandate stands at {b.Ships[0].Motion.Xmm / 1000}, {b.Ships[0].Motion.Ymm / 1000}");
+    }
+
     // m7-space-battle T657 (§31.8, m7-pursuit §C2): the guard has held its yard and goes after those who ran; the ship in its dock does not go along
     [Fact]
     public void ItHuntsNobodyEither()

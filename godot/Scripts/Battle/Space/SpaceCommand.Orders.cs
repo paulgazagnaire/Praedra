@@ -91,10 +91,14 @@ public partial class SpaceCommand
 
     /// <summary>For the checks: how many orders the player has given.</summary>
     public int Given { get; private set; }
+    /// <summary>The ship that a raid came for lies in its dock and flies for nobody (its guns, its field and its squadrons are free): a tap there is answered with that word, and no outline of it lies at the pointer. rule: m7-space-battle §31.8</summary>
+    bool Docked(int ship) => _view.Ship(ship)?.CannotLeave == "dock";
+    Rules.SpaceOrder[] Flown(Rules.SpaceOrder[] orders) => orders.Any(o => Docked(o.Ship)) ? [.. orders.Where(o => o.Kind is Rules.SpaceOrderKind.Behaviour or Rules.SpaceOrderKind.Field or Rules.SpaceOrderKind.Stop || !Docked(o.Ship))] : orders;
     void Give(Rules.SpaceOrder[] orders)
     {
         if (Over || Watching) return;
         _ordered |= orders.Length > 0; if (orders.Length == 0) { if (_chosen.Count == 0) Refuse(NoShip, _mouse); return; } if (_stealthy.Count > 0) orders = Loud(orders);
+        if (Flown(orders) is { Length: > 0 } fly) orders = fly; // told with others the one in its dock stays silent, alone it says why
         var did = new HashSet<string>(StringComparer.Ordinal); // one tap is one thing learnt, for however many ships
         foreach (var o in orders.Any(o => o.Leader >= 0) ? orders : orders.OrderByDescending(o => _log.Ships[o.Ship].Length).ThenBy(o => o.Ship).ToArray()) // the biggest first: the others lay their ways round it
         {
@@ -150,7 +154,7 @@ public partial class SpaceCommand
 
     void Ask()
     {
-        _snugBy = Vector3.Zero; KeepMarks(); /* the marks of this picture: at under two pictures a second those of the last one count as gone, and the way of a flight to the place was shown under the words "Hunt the Rake" (the critic of build 29) */ _want = Wanted(); _ghosts.Clear(); _late = false; int aim = Aim; if (_want.Length == 0) _noses.Clear(); if (_want.Length == 0 && aim < 0) { _shown = null; _last = default; _wantKind = 0; _lit = Math.Max(0, _lit - _step * 2); /* the pointer only passes over the end of a way that he has given: what comes back within half a second has its way at once */ return; }
+        _snugBy = Vector3.Zero; KeepMarks(); /* the marks of this picture: at under two pictures a second those of the last one count as gone, and the way of a flight to the place was shown under the words "Hunt the Rake" (the critic of build 29) */ _want = Flown(Wanted()); _ghosts.Clear(); _late = false; int aim = Aim; if (_want.Length == 0) _noses.Clear(); if (_want.Length == 0 && aim < 0) { _shown = null; _last = default; _wantKind = 0; _lit = Math.Max(0, _lit - _step * 2); /* the pointer only passes over the end of a way that he has given: what comes back within half a second has its way at once */ return; }
         int kind = HashCode.Combine(_want.Length, aim, _want.Length == 0 ? -1 : HashCode.Combine(_want[0].Ship, _want[0].Kind, _want[0].Target, _want[0].Points.Length, _want[0].Manner, _want[0].Switch), HashCode.Combine(_chosen.Count, _loose.Count), _right && _drawn, _left ? _grip : Grip.None); var on = Ground(_mouse); var now = (new Vector2(MathF.Round(on.X), MathF.Round(on.Z)), kind, _view.Tick); if (kind != _wantKind) { _wantKind = kind; _wantSince = _real; }
         if (now != _last) { _last = now; _asks[++_asked] = (Ground(_mouse), kind, _real); _host.Ask(_asked, _want, aim >= 0 ? _chosen.ToArray() : [], aim >= 0 && (_strikes || LooseAlone) ? Wings().Select(f => f.Id).ToArray() : null, aim); foreach (int old in _asks.Keys.Where(k => k < _asked - 200).ToArray()) _asks.Remove(old); }
         // the newest answer to this kind of question whose ways are worth showing; the ghost and the end of its way are led to the pointer meanwhile (Ghost, Flows). One that is flown only until a better one is found turns the ship round for a moment and is not shown,
