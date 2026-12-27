@@ -36,9 +36,9 @@ public partial class SpaceCommand
     /// <summary>Nobody has been seen yet, so there is nothing to fly to: ten kilometres as ever, and as much more as it takes for every ship of the player to stand clear of what is written, with its ring and its name (the stones lead's stranger, 27 December: "the right-hand ship fades under the panel of the chosen ship").</summary>
     void FirstLook()
     {
-        _panels = true; var at = Frame(Own().Select(s => s.Id).ToArray(), (_eye.Look, _eye.Across), FirstMost); _panels = false; if (at is not { } to) return; _eye.Set(to.Look, to.Across, _eye.Turn); _s.Look = _eye.Look; _s.Across = _eye.Across;
+        _panels = true; var own = Circles(Own().Select(s => s.Id).ToArray()); var at = Goal1.Length > 0 ? Frame([.. own, .. Goal1], (_eye.Look, _eye.Across), FirstMost, Blocks(), ShadeRoom) ?? Frame([.. own, .. Goal1], (_eye.Look, _eye.Across), FirstMost, Blocks()) : null; at ??= Frame(own, (_eye.Look, _eye.Across), FirstMost, Blocks(), ShadeRoom) ?? Frame(own, (_eye.Look, _eye.Across), FirstMost, Blocks()); _panels = false; if (at is not { } to) return; _eye.Set(to.Look, to.Across, _eye.Turn); _s.Look = _eye.Look; _s.Across = _eye.Across;
     }
-    const float FirstMost = 15500; // metres across: farther out nobody can tell the ships apart (the Admiral, 26 December, 19:51)
+    const float ShadeRoom = 90; /* like LeastRoom, 60 points of the picture: so far the shade of a panel reaches beyond it, and a ring that touches it is half gone (The Canyon: his Decree II) */ const float FirstMost = 15500; // metres across: farther out nobody can tell the ships apart (the Admiral, 26 December, 19:51)
 
     /// <summary>Who hunts stands at the lower edge of the picture and sees them run away upwards: so many degrees the view is turned for that. Everybody else looks as the place lies. rule: 69-the-big-night board, order 83, 11:18</summary>
     float Hunts()
@@ -47,12 +47,18 @@ public partial class SpaceCommand
         var way = Mid(false) - Mid(true); return way with { Y = 0 } == Vector3.Zero ? Faces : Mathf.RadToDeg(MathF.Atan2(-way.X, -way.Z));
     }
 
+    /// <summary>The place that the fight is about, as big as what stands there: the first view shows it, free of what is written, when there is such a view. The Tabularium lay under the order buttons as Burn the Books opened (the Admiral, 27 December, 08:37).</summary>
+    (Vector3 At, float Reach)[] Goal1 => Duty?.Place is { } p ? [(SpaceLog.Place(p.X, p.Y), p.ReachMm / 1000f * 0.3f)] : []; // three tenths of its reach: 840 m at the Tabularium, whose rock measures 811; 660 at the big wreck of Roll Call
+    const float Outlined = 0.5f / RingWide, Farther = 1.12f; float _wider = 1; // the share of its ring that the hull alone takes; so many times as wide as the whole field the opening may end
     /// <summary>The nearest picture, from ten kilometres on, that holds the player's ships and every place where an enemy came out of the Deep, free of everything that is written; the whole field at most.</summary>
     (Vector3 Look, float Across) Opened()
     {
-        var all = Own().Select(s => (_s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, _s.Ships[s.Id].Long * RingWide)).Concat(_comes.Select(m => (Place(m.Motion) with { Y = 0 }, m.Class.LengthMm / 1000f * RingWide)))
-            .Concat(_view.Ships.Where(s => s.Side != Side).Select(s => (_s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, _s.Ships[s.Id].Long * RingWide))).ToArray(); // in a chase they are in sight from the start
-        return Frame(all, (_eye.Whole.Look.Lerp(all[0].Item1, 0.5f), SpaceEye.Fighting), _eye.Whole.Across, Places(true).ToArray()) ?? _eye.Whole;
+        var own = Own().Select(s => (At: _s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, Reach: _s.Ships[s.Id].Long * RingWide)).ToArray(); var theirs = _comes.Select(m => (At: Place(m.Motion) with { Y = 0 }, Reach: m.Class.LengthMm / 1000f * RingWide))
+            .Concat(_view.Ships.Where(s => s.Side != Side).Select(s => (At: _s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, Reach: _s.Ships[s.Id].Long * RingWide))).ToArray(); // in a chase they are in sight from the start
+        var whole = _eye.Whole; var from = (whole.Look.Lerp(own[0].At, 0.5f), SpaceEye.Fighting); var blocks = Places(true).ToArray(); var goal = Goal1; var found = (goal.Length > 0 ? Holds() : null); if (found == null) { goal = []; found = Holds(); } found ??= whole; _eye.Whole = whole; if (found == whole) _wider = 1; return found.Value;
+        (Vector3 Look, float Across)? Holds() => Holds1(1, LeastRoom, 1) ?? Holds1(1, LeastRoom, Farther) ?? Holds1(Outlined, LeastRoom, 1) ?? Holds1(Outlined, 20, Farther) ?? Holds1(1, 10, 1);
+        // a ship of the player's that would stand ten pixels from the buttons, in their shade, makes the picture a little wider than the whole field first; only then the outlines of the enemies who have come out of the Deep give up the room for their rings (Burn the Books: his Tender; The Convoy: the names of the two Bonds)
+        (Vector3 Look, float Across)? Holds1(float theirs1, float enough, float wider) { _wider = wider; _eye.Whole = (whole.Look, whole.Across * wider); return Frame([.. own, .. goal, .. theirs.Select(t => (t.At, t.Reach * theirs1))], from, _eye.Whole.Across, blocks, enough); }
     }
 
     /// <summary>In every picture until the camera has come to its last view.</summary>
@@ -67,7 +73,7 @@ public partial class SpaceCommand
     }
     /// <summary>One line of news for each place.</summary>
     void Say() { var of = _places[_saidPlaces++].Of; Put(of[0].Id, $"{Capital(Counted(of.Select(m => m.Class.Name), true))} {(of.All(InDock) ? of.Length == 1 ? "lies in the docks." : "lie in the docks." : of.Length == 1 ? "has come out of the Deep." : "have come out of the Deep.")}", false); }
-    void Homewards(float takes) { _homewards = true; _leaves = _open + takes - Home; _home ??= Opened(); _eye.Go(look: _home.Value.Look, across: _home.Value.Across, takes: takes); }
+    void Homewards(float takes) { _homewards = true; _leaves = _open + takes - Home; _home ??= Opened(); var to = _home.Value; _eye.Whole = (_eye.Whole.Look, _eye.Whole.Across * _wider); /* the same freedom the view was looked for with, or the camera does not get there */ _eye.Go(look: to.Look, across: to.Across, takes: takes); }
 
     Key _skippedBy; readonly List<InputEventKey> _early = new(); /// <summary>It flies to its last view.</summary>
     public bool FliesHome => Opening && _homewards;

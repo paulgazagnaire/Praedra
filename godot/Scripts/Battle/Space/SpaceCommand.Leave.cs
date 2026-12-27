@@ -142,14 +142,14 @@ public partial class SpaceCommand
     List<int> _gone = []; string _goneLine; float _goneSaid = -9;
     void HasLeft(int ship)
     {
-        _away.Add(ship); _news.RemoveAll(n => n.Ship == ship && n.Text == _leaveLine); if (!_ready) return; if (Yours(ship)) { Put(ship, $"Your {_log.Ships[ship].Class} has left the field.", true); return; }
+        _away.Add(ship); _news.RemoveAll(n => n.Ship == ship && n.Text == _leaveLine); if (!_ready) return; if (Yours(ship)) { Put(ship, $"Your {Which(ship)} has left the field.", true); return; }
         if (_clock - _goneSaid > Together) (_gone, _goneLine) = ([], null); _gone.Add(ship); _goneSaid = _clock; _news.RemoveAll(n => n.Text == _goneLine); Put(ship, _goneLine = $"{Listed(_gone)} got away.", true); // several within three seconds are one line
     }
 
     /// <summary>"Your Mandate lost an engine, 2 of 4 left": how lame it is now, and when it is dead in the water. rule: m7-space-battle §4.8</summary>
     void Lame(int ship, int hits)
     {
-        bool own = Yours(ship), big = _log.Ships[ship].Armoured; string who = $"{(own ? "Your" : "The")} {_log.Ships[ship].Class}"; _news.RemoveAll(n => n.Ship == ship && n.Text.StartsWith(who + " lost an engine", StringComparison.Ordinal));
+        bool own = Yours(ship), big = _log.Ships[ship].Armoured; string who = $"{(own ? "Your" : "The")} {Which(ship)}"; _news.RemoveAll(n => n.Ship == ship && n.Text.StartsWith(who + " lost an engine", StringComparison.Ordinal));
         if (hits >= 4) Put(ship, $"{who}{(who.EndsWith('s') ? "'" : "'s")} engines are dead.", own && big); else Put(ship, $"{who} lost an engine, {4 - hits} of 4 left.", false);
     }
 
@@ -162,7 +162,7 @@ public partial class SpaceCommand
         {
             var foes = _view.Ships.Where(f => f.Side != Side && f.Class.Small && !f.Leaving).Select(f => (f.Id, Far: Place(f.Motion).DistanceTo(Place(s.Motion)), Off: Math.Abs(180 - Math.Abs(Degrees(Rules.SpaceMath.Delta(s.Motion.H, Facing(Place(s.Motion), Place(f.Motion)))))))).ToArray(); bool stands = _behind.TryGetValue(s.Id, out string line);
             var near = foes.Where(f => stands ? f.Off < LooseDegrees && f.Far < LooseFar : f.Off < BehindDegrees && f.Far < BehindFar).OrderBy(f => f.Far).ThenBy(f => f.Id).ToArray(); if ((s.State & 4) != 0 || near.Length < (stands ? 1 : 2)) { if (stands) { _behind.Remove(s.Id); _news.RemoveAll(n => n.Text == line); } continue; }
-            string text = $"{Capital(Counted(near.Select(f => _log.Ships[f.Id].Class), true))} behind your {s.Class.Name}."; int at = stands ? _news.FindIndex(n => n.Text == line) : -1; _behind[s.Id] = text; if (at < 0) Put(near[0].Id, text, true); else _news[at] = (near.Any(f => f.Id == _news[at].Ship) ? _news[at].Ship : near[0].Id, text, _clock, true);
+            string text = $"{Capital(Counted(near.Select(f => _log.Ships[f.Id].Class), true))} behind your {Which(s.Id)}."; int at = stands ? _news.FindIndex(n => n.Text == line) : -1; _behind[s.Id] = text; if (at < 0) Put(near[0].Id, text, true); else _news[at] = (near.Any(f => f.Id == _news[at].Ship) ? _news[at].Ship : near[0].Id, text, _clock, true);
         }
         foreach (int gone in _behind.Keys.Where(i => Over || _view.Ship(i) == null).ToArray()) { _news.RemoveAll(n => n.Text == _behind[gone]); _behind.Remove(gone); }
     }

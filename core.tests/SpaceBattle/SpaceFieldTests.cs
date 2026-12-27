@@ -257,6 +257,26 @@ public class SpaceFieldTests
         Assert.Equal(SpaceEndReason.Helpless, b.Result?.Reason);
     }
 
+    // m7-space-battle T216, QA-238: nor when the field comes on in the added time, while it is being shot to pieces: 10 s after the last hit it is still held here, and it has not got away
+    [Fact]
+    public void NobodyGetsAwayFromItInTheAddedTimeEither()
+    {
+        var data = SpaceSpecials.With(p => p with { HelplessTicks = 150, ShotToEndTicks = 100, HelplessMostTicks = 900, NoFightTicks = 3000, Fog = false });
+        var b = Of(data, At("Writ", 0, -7000, 0), At("Snare", 0, 7000, 0) with { Hits = ImmutableArray.Create(0, 0, 0, 4, 0) });
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.Off));
+        b.Ships[0].Systems[(int)SpaceSystem.Weapons] = SpaceDamage.Broken;
+        for (int i = 0; i < 200; i++) { b.Ships[0].Hull = b.Ships[0].Class.HullMilli; if (i % 20 == 0) b.Ships[0].HullLost = 1000; b.Step(); }
+        Assert.Null(b.Result); Assert.True(b.View(0).HelplessShot);
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.On));
+        for (int i = 0; i < 60; i++) { b.Ships[0].Hull = b.Ships[0].Class.HullMilli; if (i % 20 == 0) b.Ships[0].HullLost = 1000; b.Step(); }
+        Assert.NotNull(b.View(0).Trapped);
+        Steps(b, 400);
+        Assert.True(b.Result == null, $"{b.Result?.Reason} at {b.Result?.Tick}, trapped {b.View(0).Trapped != null}");
+        b.Submit(SpaceOrder.Field(1, FieldSwitch.Off));
+        Steps(b, 160);
+        Assert.Equal(SpaceEndReason.Helpless, b.Result?.Reason);
+    }
+
     // m7-space-battle T217: the preview says when it will hold, whom, and what it costs; that of a retreat says that the ship will not get away. The record keeps the switch
     [Fact]
     public void WhatThePlayerIsTold()

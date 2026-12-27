@@ -79,4 +79,17 @@ public class SpaceEscortTests
         var (f, e, r) = (b.Ships[0].Motion, b.Ships[1].Motion, b.Ships[2].Motion);
         Assert.True(e.Speed > 0 && Off(SpaceMath.Direction(e.Xmm - f.Xmm, e.Ymm - f.Ymm), SpaceMath.Direction(r.Xmm - f.Xmm, r.Ymm - f.Ymm)) < 60 * Deg, "a minute after the Rake was seen the Decree is between the two");
     }
+
+    // m7-space-battle §8 (Escort): the screen can say who guards the engines of its friend: a Writ beside a Mandate that a Wasp comes for (T111). Not when it is a Homeward that comes, and the other side is told nothing
+    [Theory]
+    [InlineData("Wasp", true)]
+    [InlineData("Homeward", false)]
+    public void TheViewSaysWhoGuardsTheStern(string enemy, bool guards)
+    {
+        var b = Fight(Harmless, 1, Open, At("Mandate", 0, 0, 0), At(enemy, 2500, 4000, 180), At("Writ", 0, 1500, 0));
+        b.Step(); b.Submit(SpaceOrder.Attack(1, 0)); b.Submit(SpaceOrder.Escort(2, 0, 180 * Deg));
+        int said = 0;
+        for (int k = 0; k < 600; k++) { b.Step(); if (b.View(0).Ship(2)!.GuardsStern) said++; Assert.False(b.View(1).Ship(2)?.GuardsStern ?? false); }
+        Assert.True(guards ? said > 400 : said == 0, $"{said} of 600");
+    }
 }

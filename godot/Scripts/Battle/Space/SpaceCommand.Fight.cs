@@ -114,9 +114,10 @@ public partial class SpaceCommand
         bool Meets(int ship, int foe) { float soon = SoonBoth * (_nearing == (ship, foe) ? StaysNear : 1); return Best([.. Circles([ship, foe]).Zip(new[] { ship, foe }, (c, i) => (c.At + _s.Ships[i].Flight.Speed(_clock) * soon, c.Reach))], Blocks(), _screen.CameraWidestBig, LeastRoom * Tall) != null; }
         bool Comes(int ship, int foe) // one picture holds both, or will within fifteen seconds: until then the picture stays with the player's ship and reaches as far towards the enemy as it can. It had closed in on his own ships alone, and eight enemies were marks at the edge when the first shield went down (What the Hand Left, 0:57 to 1:11, one order for all)
         {
-            _coming = -1; float widest = _screen.CameraWidestBig * (_fitted.Contains(ship) && _fitted.Contains(foe) ? 1 : Roomy); /* as `Holds` asks, else the one it reaches for is left out again */ if (Fits([ship, foe], widest)) return true; if (!Meets(ship, foe)) return false;
+            _coming = -1; float widest = _screen.CameraWidestBig * (_fitted.Contains(ship) && _fitted.Contains(foe) ? 1 : Roomy); /* as `Holds` asks, else the one it reaches for is left out again */ if (Fits([ship, foe], widest)) return true; if (!Meets(ship, foe) && !Stay(ship, foe)) return false;
             (_coming, _towards) = (foe, ship); for (_pull = 1 - PullStep; _pull > PullLeast; _pull -= PullStep) if (Fits([ship, foe], widest)) return true; _coming = -1; return true;
         }
+        bool Stay(int ship, int foe) => _first == ship && _fighters.Contains(foe) && HullFree(ship) && HullFree(foe); // the picture there is holds them both, though only just: it is not left because the enemy has stopped coming. An Ark lay still 6.6 km away, and the Decree II was out of the picture for 19 seconds (Nowhere to Hide, one order for all)
         bool Astray() { var size = GetViewportRect().Size; return From(_eye.Across, _eye.Turn).See(_eye.Look, Circles(own).Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / own.Length).DistanceTo(size / 2) > 0.2f * size.X; } // alone, and all of them in a corner
         bool Holds(int[] all) => Fits(all, _reaches * (all.All(_fitted.Contains) ? 1 : Roomy)); bool Fits(int[] all, float across) => Best(Held(all), Blocks(), across, LeastRoom * Tall) != null;
     }
@@ -191,7 +192,7 @@ public partial class SpaceCommand
         _before = _leftAt ?? (_eye.Look, _eye.Wanted, _eye.Follows, _ours); _leftAt = null; _wreck = _decides.Ship; _wreckSince = _clock; _decides = (-1, 0); ToWreck(_wreck);
     }
     /// <summary>So long the camera stays with it while the battle goes on, in seconds: until the end, which comes by itself soon after (then the card finds the wreck in the picture). While a field of the player keeps the last enemies there it does not come: then until it has burst, and back to the fight (QA-221).</summary>
-    float WreckStays => KeptBy != null ? 7 : _view.Data.Params.HelplessTicks * SpaceLog.Tenth + 10; float _wreckSince; // the time in which a field or a beam held them does not count for the end
+    float WreckStays => KeptBy != null ? 7 : _view.Data.Params.HelplessTicks * SpaceLog.Tenth + (_view.HelplessShot ? 0 : 10); /* another one is being shot to pieces: that is what the battle goes on for (QA-238) */ float _wreckSince; // the time in which a field or a beam held them does not count for the end
     /// <summary>The picture of before comes back, and the camera belongs to whoever had it, or to the hand that asked for it.</summary>
     void Restores(bool same)
     {

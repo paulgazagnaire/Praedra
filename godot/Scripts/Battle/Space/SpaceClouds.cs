@@ -53,6 +53,10 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
     public float Sky { get; init; }
     /// <summary>How much more light falls on what faces the sun than on what lies along its rays or turns away: 0 every head the sun reaches is as bright, 1 only the side towards it burns and its back lies in the dark, as on a cloud beside a star.</summary>
     public float Facing { get; init; }
+    /// <summary>How little of the sun gets over the edge that faces it: 0 its tops are light too, 1 they lie in the dusk, and what light there is comes in broad streaks along the wind, through the gas that stands before the sun.</summary>
+    public float Rim { get; init; }
+    /// <summary>How far its outline is torn into tongues along its wind: 0 round heads, 1 gaps between them of 100 m. Only with a wind.</summary>
+    public float Ragged { get; init; }
     /// <summary>In full sun where it is thick, and where it is thin; the body in its own shade; what is left in the deepest folds.</summary>
     public Vector3? Lit { get; init; } public Vector3? Edge { get; init; } public Vector3? Body { get; init; } public Vector3? Deep { get; init; }
     public Star[] Stars { get; init; } = [];
@@ -143,8 +147,9 @@ public partial class SpaceClouds : Node3D
         float Faces(Vector3 p) // how squarely the cloud's face looks at the sun here: once over a big head, once over a small one
         {
             float all = 0; for (int k = 0; k < 2; k++) { float e = k == 0 ? 3.6f : 1.3f; var out1 = new Vector3(Raw(p - new Vector3(e, 0, 0)) - Raw(p + new Vector3(e, 0, 0)), Raw(p - new Vector3(0, e, 0)) - Raw(p + new Vector3(0, e, 0)), Raw(p - new Vector3(0, 0, e)) - Raw(p + new Vector3(0, 0, e))); all += out1.Normalized().Dot(sun) * (k == 0 ? 0.6f : 0.4f); }
-            return 0.10f + 1.35f * SkyNoise.Step(0.05f, 0.90f, all);
+            return (0.10f - 0.05f * look.Rim + 1.35f * SkyNoise.Step(0.05f + 0.25f * look.Rim, 0.90f, all)) * (look.Rim > 0 ? Mathf.Lerp(Streak(p), 1.25f, SkyNoise.Step(0.62f, 0.95f, all)) : 1); // the edge itself is always light
         }
+        float Streak(Vector3 p) { var w = look.Wind.Normalized(); return 1 + look.Rim * (1.05f * SkyNoise.Step(0.36f, 0.62f, SkyNoise.N3(new Vector3((p.X * w.X + p.Z * w.Y) * 0.030f, look.Seed * 2.3f, (p.X * w.Y - p.Z * w.X) * 0.075f))) - 0.75f); }
         var skip = Skip(d, nx, ny, nz, cell, Thin(look)); var slices = new byte[nz][];
         Parallel.For(0, nz, z =>
         {
@@ -153,7 +158,7 @@ public partial class SpaceClouds : Node3D
             {
                 int i = (z * ny + y) * nx + x, o = (y * nx + x) * 4; b[o] = (byte)Math.Clamp((d[i] * 0.4f + 0.5f) * 255 + 0.5f, 0, 255); b[o + 3] = (byte)Math.Clamp(skip[i] / SkipMost * 255, 0, 255); if (d[i] < -0.5f) continue;
                 var p = Spot(x, y, z); float od = 0; for (int k = 0; k < 10; k++) { var q = p + sun * (0.4f + 0.95f * k); od += (k < 5 && d[i] < 0.8f ? Between(q) : Read(q)) * 0.95f; }
-                float sees = MathF.Exp(-od * 0.95f) * 0.78f + MathF.Exp(-od * 0.24f) * 0.22f; if (look.Facing > 0 && d[i] < 0.8f) sees *= 1 + look.Facing * (Faces(p) - 1); b[o + 1] = (byte)Math.Clamp(sees * 255, 0, 255);
+                float sees = MathF.Exp(-od * 0.95f) * 0.78f + MathF.Exp(-od * 0.24f) * 0.22f; if (look.Facing > 0 && d[i] < 0.8f) sees *= 1 + look.Facing * (Faces(p) - 1); else if (look.Rim > 0) sees *= Streak(p); b[o + 1] = (byte)Math.Clamp(sees * 255, 0, 255);
                 if (look.Sky > 0 && stars.Length == 0) { if (d[i] > 0.75f) continue; float open = 0; foreach (var way in Ways) { float o2 = 0; for (int k = 0; k < 5; k++) o2 += Read(p + way * (1.9f + 2.1f * k)) * 2.1f; open += MathF.Exp(-o2 * 0.30f); } b[o + 2] = (byte)Math.Clamp(open / Ways.Length * 255 + 0.5f, 0, 255); continue; }
                 float glow = 0; foreach (var s in stars)
                 {
@@ -223,6 +228,7 @@ public partial class SpaceClouds : Node3D
     {
         var (sum, mid, tall, lee, fray) = over; var spot = p; float torn = look.Wind.Length(), veil = -1.2f; var way = torn > 0 ? look.Wind / torn : Vector2.Zero;
         if (lee > 0.02f && Math.Abs(p.Y) < 9) { float a = p.X * way.X + p.Z * way.Y, c = p.X * way.Y - p.Z * way.X; var s = new Vector3(a * 0.020f, p.Y * 0.11f, c * 0.115f + 0.5f * SkyNoise.N3(new Vector3(a * 0.05f, 3, c * 0.05f))) + Vector3.One * look.Seed * 3.7f; float t = 0.55f * Thread(s) + 0.45f * Thread(s * 2.3f + Vector3.One * 5); veil = -0.30f + torn * lee * (0.10f + 0.62f * t) - p.Y * p.Y * 0.006f; }
+        float rag = 0; if (torn > 0 && look.Ragged > 0) { float a = p.X * way.X + p.Z * way.Y, c = p.X * way.Y - p.Z * way.X; var s = new Vector3(a * 0.022f, p.Y * 0.07f, c * 0.13f + 0.6f * SkyNoise.N3(new Vector3(a * 0.05f, 7, c * 0.05f))) + Vector3.One * (look.Seed * 2.9f); rag = look.Ragged * (0.6f * Thread(s) + 0.4f * Thread(s * 2.3f + Vector3.One * 5) - 0.52f); }
         up *= sum > 1e-12f ? tall / sum : 1;
         float outside = -MathF.Log(sum + 1e-30f), edge = Math.Max(0, 1 + outside / Rim - (p.Y < 0 ? look.Loose * 0.45f * SkyNoise.Step(0, 0.7f, -p.Y / down) : 0)), y = p.Y > 0 ? p.Y / up : p.Y / down * 0.7f; bool tower = look.Form == CloudLook.Shape.Tower;
         float dome = tower ? 0.05f : 0.12f, r = MathF.Sqrt(edge * edge + dome * mid * mid + y * y); if (r > 1.9f) return Math.Max(veil, -1.2f);
@@ -242,7 +248,7 @@ public partial class SpaceClouds : Node3D
             float a = spot.X * way.X + spot.Z * way.Y, c = spot.X * way.Y - spot.Z * way.X, seed = look.Seed * 5.3f; var s = new Vector3(a * 0.011f + seed, spot.Y * 0.08f, c * 0.19f + 1.1f * SkyNoise.N3(new Vector3(a * 0.030f, 5, c * 0.04f + seed)));
             float t = 0.62f * SkyNoise.N3(s) + 0.38f * SkyNoise.N3(new Vector3(s.X * 1.9f, s.Y * 2, s.Z * 2.3f) + one * 3); v -= 5.5f * Math.Max(0, 0.27f + 0.40f * fray - t) * Math.Min(1, fray * 3) + 0.10f * fray; v = Math.Min(v, Mathf.Lerp(1.4f, 0.05f, MathF.Sqrt(SkyNoise.Step(0.25f, 0.95f, fray)))); // and ever thinner: one sees through its end
         }
-        return Math.Max(v, veil);
+        return Math.Max(v + (rag > 0 ? 0.2f : 1) * rag * k * k, veil); /* more is torn out of it than hangs out: long tongues stand up like claws */
     }
 
     /// <summary>The finished pictures of the place's shadows with those of its clouds laid over them.</summary>

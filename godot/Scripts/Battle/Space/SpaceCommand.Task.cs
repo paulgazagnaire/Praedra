@@ -93,17 +93,25 @@ public sealed partial class SpaceCommand
 
     float WriteTask(SpacePane p, float mid, float y)
     {
-        if (Duty == null || Over) return 0; var (says, ink) = DutyIs switch { Rules.SpaceTaskKind.Raid => RaidSays(), Rules.SpaceTaskKind.Hold => HoldSays(), _ => EscortSays() }; if (says == "") return 0; p.Words(mid, y, says, ink, middle: true); return 20;
+        if (Duty == null || Over) return 0; var (says, ink) = DutyIs switch { Rules.SpaceTaskKind.Raid => RaidSays(), Rules.SpaceTaskKind.Hold => HoldSays(), _ => EscortSays() }; if (says == "") return 0; p.Words(mid, y, says, ink, middle: true); if (Duty.Ships.Any(IsAbout) || Duty.Place != null) Star(p, MathF.Round(mid - SpacePane.Wide(says) / 2) - 14, y + 7, ink, About); /* what the mark means stands behind it */ return 20;
     }
 
     // ---------------------------------------------------------------- the place on the field
 
-    int _holder = -1;
+    // ---------------------------------------------------------------- the mark of whatever the fight is about
+
+    /// <summary>The same small pennant everywhere (a shield looked like the button that says Defensive, and a pointed one like "play", right under "Space starts": so it has a notch; the critic of 27 December): at its name on the field and at the edge, in the list, on the card of an enemy, at the place, and before the line under the clock that says what it is about. In The Convoy a stranger did not find the two Bonds (order 187).</summary>
+    static readonly string[] About = ["#######", "######.", "#####..", "######.", "#######", "#......", "#......"]; const float AboutWide = 12;
+    /// <summary>The fight hangs on this ship: it has to get away, or it is what the raiders came for.</summary>
+    public bool IsAbout(int ship) => Duty != null && !Over && Duty.Ships.Contains(ship) && !Lost(ship);
+    static void Stamp(Overlay on, string[] of, Vector2 at, Color ink, bool ground = true) { if (ground) on.DrawRect(new Rect2(at - Vector2.One * 2, new Vector2(11, 11)), new Color(Look.Bg, 0.6f)); for (int r = 0; r < of.Length; r++) for (int c = 0; c < of[r].Length; c++) if (of[r][c] == '#') on.DrawRect(new Rect2(at + new Vector2(c, r), Vector2.One), ink); }
+
+    int _holder = -1; string _aboutPlace = ""; // what is written at the place the fight is about: it carries the small pennant too
     /// <summary>The place gets a dotted ring like the edge of the field; it fills up while somebody holds it.</summary>
     void MarkPlace() { if (Duty?.Place is { } at) _s.Rim.Mark(SpaceLog.Place(at.X, at.Y), at.ReachMm / 1000f); }
     void DrawPlace()
     {
-        if (Duty?.Place is not { } at) return; var mid = SpaceLog.Place(at.X, at.Y); bool held = _view.TaskHeld.Ship >= 0; var there = Screen(mid); Say(there, held ? $"{at.Name} {Clocked(HoldLeft)}" : at.Name, held ? _view.TaskStops ? Amber : Yours(_view.TaskHeld.Ship) ? Blue : Orange : Grey1); if (!held) return;
+        if (Duty?.Place is not { } at) return; var mid = SpaceLog.Place(at.X, at.Y); bool held = _view.TaskHeld.Ship >= 0; var there = Screen(mid); _aboutPlace = held ? $"{at.Name} {Clocked(HoldLeft)}" : at.Name; Say(there, _aboutPlace, held ? _view.TaskStops ? Amber : Yours(_view.TaskHeld.Ship) ? Blue : Orange : Grey1); if (!held) return;
         _over.Circle(mid, at.ReachMm / 1000f, (Yours(_view.TaskHeld.Ship) ? YourWay * 1.3f : Foe) * (_view.TaskStops ? 0.5f : 1), 2.4f, 0, Mathf.Tau * Math.Clamp(1 - HoldLeft / (Duty.Ready * SpaceLog.Tenth), 0.002f, 1));
     }
     /// <summary>One line of news when somebody comes there, and one when he is out again.</summary>
