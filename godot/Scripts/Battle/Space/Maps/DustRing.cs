@@ -33,7 +33,7 @@ public sealed class DustRing : SpaceMap
     {
         sky.Add(new SpacePlanet
         {
-            Home = true, NoRing = true, HomeBright = 0.25f, Shone = new(0.030f, 0.021f, 0.027f), ShoneFrom = SeenFrom(0.40f, -0.55f, 0.60f),  Day = SeenFrom(-0.80f, -0.05f, 0.58f), At = World * 1000, Radius = Wide * 1000, Kind = PlanetKind.Dry, Seed = 77, Scale = 1.5f, Mountains = 0.8f, Clouds = 0.52f, CloudColour = Ink.Of("#cdb68e"), Lean = -13, Bright = 0.21f, DuskWide = 0.26f, AirWide = 0.9f,
+            Home = true, NoRing = true, HomeBright = 0.25f, Shone = new(0.042f, 0.027f, 0.024f), ShoneFrom = SeenFrom(0.85f, -0.10f, 0.25f), Day = SeenFrom(-0.60f, -0.42f, 0.68f), At = World * 1000, Radius = Wide * 1000, Kind = PlanetKind.Dry, Seed = 77, Scale = 1.5f, Mountains = 0.8f, Clouds = 0.52f, CloudColour = Ink.Of("#cdb68e"), Lean = -13, Bright = 0.21f, DuskWide = 0.34f, AirWide = 0.9f,
             Colours = [Ink.Of("#5a4a38"), Ink.Of("#8f7a5c"), Ink.Of("#b49e78"), Ink.Of("#cfbf9c"), Ink.Of("#e6dcc6")], Air = Ink.Of("#e6cfa2"), Dusk = Ink.Of("#4c3c34"),
         });
         sky.Far = SpaceSky.Plain(new Vector3(0.0070f, 0.0052f, 0.0092f), new Vector3(0.0088f, 0.0060f, 0.0070f), 33, 1.2f).Far; sky.Stars = new StarsLook { Bright = 1.3f, Many = 16000 };
