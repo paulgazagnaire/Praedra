@@ -117,7 +117,7 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- the first contact
 
-    readonly Dictionary<int, float> _lastSeen = new(); readonly List<int> _justSeen = new(); float _justAt = -9; string _sightLine; bool _contact;
+    readonly Dictionary<int, float> _lastSeen = new(); readonly List<int> _justSeen = new(); float _justAt = -9; string _sightLine; readonly HashSet<string> _sighted = new(); /* every line that says who came into sight, not only the newest: the Barricade two seconds later had cut the reading of five others short (the critic of 27 December) */ bool _contact;
     /// <summary>The battle stops once by itself when the first enemy comes into sight. The checks and the films that know what comes switch it off.</summary>
     public bool StopsAtContact = true;
 
@@ -126,7 +126,7 @@ public partial class SpaceCommand
     {
         if (!seen) { _lastSeen[ship] = _clock; return; } bool before = _lastSeen.TryGetValue(ship, out float last), news = !before || _clock - last > NewsAgain; _lastSeen[ship] = float.MaxValue; if (!before) _closing[ship] = -1; if (!news) return; if (before && _breaker && _view.Ship(ship)?.Class.Small == false) { ComesBack(ship, last); return; }
         if (_clock - _justAt > 1.5f) _justSeen.Clear(); if (!_justSeen.Contains(ship)) _justSeen.Add(ship); _justAt = _clock; if (_sightLine != null) _news.RemoveAll(n => n.Text == _sightLine && _justSeen.Count > 1);
-        Put(ship, _sightLine = InSight(_justSeen.Select(i => _log.Ships[i].Class)), false); bool breaks = _view.Ship(ship)?.Class.Small == false; if (_meets >= 0) { _meetsAt = _clock + Appears; if (breaks && !_breaker) _meets = ship; } // one more just before it stops: he is to stand there as well
+        _sighted.Add(_sightLine = InSight(_justSeen.Select(i => _log.Ships[i].Class))); Put(ship, _sightLine, false); bool breaks = _view.Ship(ship)?.Class.Small == false; if (_meets >= 0) { _meetsAt = _clock + Appears; if (breaks && !_breaker) _meets = ship; } // one more just before it stops: he is to stand there as well
         else if (!_contact) Contact(ship); else if (breaks && !_breaker) { Contact(ship); _again = true; } _breaker |= breaks;
     }
     /// <summary>"Enemy Rake in sight", "2 enemy Wasps in sight", "Enemy Rake and 2 Wasps in sight": one alone comes first.</summary>

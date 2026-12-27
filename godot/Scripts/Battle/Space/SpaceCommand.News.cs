@@ -102,7 +102,7 @@ public partial class SpaceCommand
     }
     void Put(int ship, string text, bool lost)
     {
-        _news.Add((ship, text, _clock, lost)); if (_news.Count <= NewsMost) return; int from = Reads + 1, k = _news.FindIndex(from, n => !n.Lost && n.Text != _helpless && n.Text != _still && n.Text != _sightLine); if (k < 0) k = from; if (from == 0 || k < _news.Count - 1) _news.RemoveAt(k); // the oldest goes; a lost ship last, and the word that one side can hurt nobody any more; but none from there up to where the pointer is
+        _news.Add((ship, text, _clock, lost)); if (_news.Count <= NewsMost) return; int from = Reads + 1, k = _news.FindIndex(from, n => !n.Lost && n.Text != _helpless && n.Text != _still && !_sighted.Contains(n.Text)); if (k < 0) k = from; if (from == 0 || k < _news.Count - 1) _news.RemoveAt(k); // the oldest goes; a lost ship last, and the word that one side can hurt nobody any more; but none from there up to where the pointer is
     }
     /// <summary>For the checks: how the news calls these ships.</summary>
     public string Called(params int[] ships) => Listed(ships);
@@ -123,7 +123,7 @@ public partial class SpaceCommand
         LayStill(); _fireBox = default; foreach (var n in _news) { var lines = LinesOf(n.Text).ToArray(); float wide = lines.Max(l => SpacePane.Wide(l)) + 48, high = 4 + lines.Length * 20; if (n.Text == _still) { _fireBox = new Rect2(16, y + high + 2, FireWide, FireHigh); high += FireHigh + 8; } _newsRows.Add((n.Ship, new Rect2(12, y, wide, high))); y += high; most = Math.Max(most, wide); }
         _wentAway.RemoveAll(g => _real - g.At > 1); _wentAway.AddRange(before.Where(r => !_newsRows.Any(n => n.Ship == r.Ship && n.Box.Position == r.Box.Position)).Select(r => (r.Box, _real))); _newsBox = _news.Count == 0 ? default : new Rect2(12, 12, most, y - 12);
     }
-    float Stays((int, string Text, float, bool Lost) n) => n.Lost || n.Text == _still ? LostStays : n.Text == _sightLine ? SightStays : NewsStays;
+    float Stays((int, string Text, float, bool Lost) n) => n.Lost || n.Text == _still ? LostStays : _sighted.Contains(n.Text) ? SightStays : NewsStays;
 
     /// <summary>The names on one line and what they do on the next, when it is too long for one.</summary>
     IEnumerable<string> LinesOf(string text) => text == _still && SpacePane.Wide(text) > NewsWide && text.LastIndexOf(" still ", StringComparison.Ordinal) is var cut and > 0 ? Broken(text[..cut], NewsWide).Append(text[(cut + 1)..]) : Broken(Neutral(text), NewsWide);

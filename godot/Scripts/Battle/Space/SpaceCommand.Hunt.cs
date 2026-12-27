@@ -55,7 +55,7 @@ public partial class SpaceCommand
     /// <summary>It has been out of sight for twenty seconds or more, and it can break a shield: where it is, and near a ship of the player the battle stops, by the same switch as at the first sight.</summary>
     void ComesBack(int ship, float last)
     {
-        if (_view.Ship(ship) is not { } foe || Own().MinBy(s => Gap(s, foe)) is not { } near) return; float far = Gap(near, foe) / 1e6f; Put(ship, $"The {_log.Ships[ship].Class} again, {(far < 0.95f ? $"{Math.Max(100, Mathf.RoundToInt(far * 10) * 100)} m" : $"{Mathf.RoundToInt(far)} km")} off your {near.Class.Name}", false);
+        if (_view.Ship(ship) is not { } foe || Own().MinBy(s => Gap(s, foe)) is not { } near) return; float far = Gap(near, foe) / 1e6f; string says = $"The {_log.Ships[ship].Class} again, {(far < 0.95f ? $"{Math.Max(100, Mathf.RoundToInt(far * 10) * 100)} m" : $"{Mathf.RoundToInt(far)} km")} off your {near.Class.Name}"; _sighted.Add(says); Put(ship, says, false); _closing.TryAdd(ship, -1); // a ring and time to read, also when the battle does not stop for it
         if (far < NearAgain && foe.Class.Worth >= _screen.ReturnWorth /* not for a Hauler */ && _meets < 0 && _clock - _sightStop >= StopsAgain && StopsAtContact && _stopsSight && _screen.StopAtFirstContact && _ready) { (_meets, _meetsAt) = (ship, _clock + Appears); _back = (ship, last); }
     }
 }
