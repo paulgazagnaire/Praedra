@@ -658,6 +658,31 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.InRange(lost * 100 / 840, 55, 78);
     }
 
+    // Development lead, 2026-12-27: two counts for CB35, ON THIS BRANCH ONLY, never to be merged. ZZ_N numbers for each of the seven meetings, ZZ_OUT the file they write, ZZ_AT the places for the fought ones (belt,icering,...)
+    [Fact]
+    public void ZzShares()
+    {
+        var all = SystemPlaces.Load(Path.Combine(TestData.RepoRoot, "data", "design")).Values.Select(p => p.Place).Distinct().Order(StringComparer.Ordinal).ToArray(); int n = int.Parse(Environment.GetEnvironmentVariable("ZZ_N") ?? "60"); var sb = new System.Text.StringBuilder();
+        foreach (string place in all)
+        {
+            var parts = Lone(place).Select(f => { var ends = Enumerable.Range(1, n).Select(k => f with { Seed = f.Seed + 1_000UL * (ulong)k }).AsParallel().Select(g => CampaignFight.Of(g, Places).AtOnce().Units.Items.Any(u => u.Loss != null)).ToArray(); return ends.Count(x => x) * 100 / n; }).ToArray();
+            sb.AppendLine($"{place,-10} {parts.Average(),5:F1}   {string.Join(" ", parts.Select(p => $"{p,3}"))}");
+        }
+        File.WriteAllText(Environment.GetEnvironmentVariable("ZZ_OUT")!, sb.ToString());
+    }
+
+    [Fact]
+    public void ZzEarnest()
+    {
+        int n = int.Parse(Environment.GetEnvironmentVariable("ZZ_N") ?? "10"); var sb = new System.Text.StringBuilder();
+        foreach (string place in Environment.GetEnvironmentVariable("ZZ_AT")!.Split(','))
+        {
+            var games = Lone(place).SelectMany((f, i) => Enumerable.Range(1, n).Select(k => (i, F: f with { Seed = f.Seed + 1_000UL * (ulong)k }))).ToArray(); var lost = new int[7]; var all = new int[7];
+            Parallel.ForEach(games, g => { var b = CampaignFight.Of(g.F, Places).Fight(AdmiralGrade.Normal); if (b.Ships.Any(s => s.Fate == ShipFate.Destroyed)) Interlocked.Increment(ref lost[g.i]); Interlocked.Increment(ref all[g.i]); });
+            sb.AppendLine($"{place,-10} {lost.Sum() * 100.0 / all.Sum(),5:F1}   {string.Join(" ", lost.Select((p, i) => $"{p * 100 / all[i],3}"))}"); File.WriteAllText(Environment.GetEnvironmentVariable("ZZ_OUT")!, sb.ToString());
+        }
+    }
+
     // m7-campaign-battles CB35: the same share at every place that has come since, each for itself: seven meetings, sixty numbers each, so that chance alone does not make it red
     [Fact]
     public void CB35_AndAtEveryPlaceThatCameSince()
