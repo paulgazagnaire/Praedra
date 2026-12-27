@@ -140,6 +140,28 @@ public class SpaceStrongerTests
         Assert.True(went >= 12, $"only {went} on their way");
     }
 
+    // m7-space-battle T625, its other half, with the fleet it had until "All at once" (two Rakes and a Hauler; the Admiral, 2026-12-27): it does not stand at the side any more, and it does not turn back to the old way either: at the
+    // same moment, 46 s into six starts, every big ship is nearer to where they stood than when it set out, and nobody flies away from there or is on its way to a place farther from it than itself
+    [Fact]
+    public void WhoComesFromTheSideWithASlowShipDoesNotTurnBackEither()
+    {
+        for (ulong n = 1; n <= 6; n++)
+        {
+            var (b, until) = With(1, AdmiralPlan.Flank, n, 1);
+            var foes = b.Ships.Where(s => s.Side != 1).ToList(); var (x, y) = (foes.Sum(s => s.M.Xmm) / foes.Count, foes.Sum(s => s.M.Ymm) / foes.Count);
+            long Far(long fromX, long fromY) => SpaceMath.Length(x - fromX, y - fromY);
+            var big = b.Ships.Where(s => s.Side == 1 && !s.Class.Small).ToList(); var first = big.ToDictionary(s => s.Id, s => Far(s.M.Xmm, s.M.Ymm));
+            until(453); var before = big.ToDictionary(s => s.Id, s => Far(s.M.Xmm, s.M.Ymm));
+            until(463);
+            Assert.All(big, s =>
+            {
+                long now = Far(s.M.Xmm, s.M.Ymm);
+                Assert.True(now < first[s.Id] && now <= before[s.Id], $"start {n}: the {s.Class.Name} was {first[s.Id] / 1000} m away, a second ago {before[s.Id] / 1000}, now {now / 1000}");
+                if (s.CurrentOrder is { Kind: SpaceOrderKind.Move } o) Assert.True(Far(o.Points[^1].X, o.Points[^1].Y) < now, $"start {n}: the {s.Class.Name} is sent back");
+            });
+        }
+    }
+
     // m7-space-battle T645 (§30.5, board order 182): nobody of the computer admiral's lies where it was sent and lets itself be shot. The simple leader against Normal: a small ship that has come to where it was
     // sent, and was hit in the last 5 s, keeps that order for no longer than 5 s (River of Stone, start 7001: 23 s before), and the big ones together lie there for at most 6 s a battle, counted from 5 s on (1.9 now, 15.6 before;
     // Two Lamps, starts 7001 to 7004)
