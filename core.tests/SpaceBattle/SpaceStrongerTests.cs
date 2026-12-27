@@ -194,15 +194,17 @@ public class SpaceStrongerTests
         Assert.True(big <= 60 * starts, $"{id}: the big ones lie there for {big / 10.0 / starts:F1} s a battle");
     }
 
-    // m7-space-battle T690 (§30.3, All at once): the Collective comes to a player who lies still, What the Hand Left, twelve starts, straight in and round the side, and straight in while the player sends his Writ ahead to look (small ships do
-    // not break them up, also when the toughest of them comes from another battle with nine tenths of its hull): 40 s after the first of its seven big ships has one of his in reach, at least 5.5 of them have on average, and one more than when each comes as fast as it can
-    // That is their fleet of the morning of 2026-12-27, seven big ships and a Wasp, and it stays in the test as it was. As the fight is since that noon, six big ones first and six ships later, the same share of the six is asked
-    [Theory, InlineData(AdmiralPlan.Press, false, true), InlineData(AdmiralPlan.Flank, false, true), InlineData(AdmiralPlan.Press, true, true), InlineData(AdmiralPlan.Press, false, false), InlineData(AdmiralPlan.Flank, false, false), InlineData(AdmiralPlan.Press, true, false)]
-    public void WhoComesArrivesTogether(AdmiralPlan plan, bool scout, bool seven)
+    // m7-space-battle T690 (§30.3, All at once): the Collective comes to a player who lies still, What the Hand Left as it is in the table, twelve starts, straight in and round the side, and straight in while the player sends his Writ ahead to
+    // look (small ships do not break them up, also when the toughest of them comes from another battle with nine tenths of its hull): 40 s after the first of its big ships has one of his in reach, at least five of its first six are there on
+    // average, and one more than when each comes as fast as it can.
+    // Until the noon of 2026-12-27 it was 5.5 of seven, 79 of 100, for the fleet of that morning. The fight has six big ships first since then, and the same share rounded up to whole ships is five, 83 of 100 (the Admiral). Counted that day:
+    // 5.6 with the rule and 3.4 without straight in, 5.3 and 1.3 from the side, 5.7 and 3.2 with the scout. The seven of the morning came 6.0 and 5.5 from the side: since small ships are not in the way any more they are nearly together
+    // without any rule
+    [Theory, InlineData(AdmiralPlan.Press, false), InlineData(AdmiralPlan.Flank, false), InlineData(AdmiralPlan.Press, true)]
+    public void WhoComesArrivesTogether(AdmiralPlan plan, bool scout)
     {
         var fight = SpaceFight.All(Design).Single(f => f.Id == "what-the-hand-left"); int me = fight.Side;
-        if (seven) fight = fight with { Fleets = fight.Fleets.SetItem(1 - me, SpaceFleet.Parse("Barricade(Fang*4 Swift*2 Breaker*4)+Rake*2+Shiv+Ark(Fang Ox*2)*3+Wasp")), Later = fight.Later.SetItem(1 - me, ImmutableArray<FleetShip>.Empty) };
-        int all = fight.Fleets[1 - me].Ships.Count(s => !Real[s.Class].Small); Assert.Equal(seven ? 7 : 6, all);
+        Assert.Equal(6, fight.Fleets[1 - me].Ships.Count(s => !Real[s.Class].Small));
         double There(bool together)
         {
             int there = 0;
@@ -228,7 +230,7 @@ public class SpaceStrongerTests
             return there / 12.0;
         }
         double with = There(true), without = There(false);
-        Assert.True(with >= 5.5 * all / 7 && with >= without + 1, $"{with:F1} of {all} there with it, {without:F1} without");
+        Assert.True(with >= 5 && with >= without + 1, $"{with:F1} of six there with it, {without:F1} without");
     }
 
     // m7-space-battle T691 (§30.3, All at once): with a slow Hauler among two Rakes nobody of the attacking Collective stands at the line or stops on the way: six starts, the player lies still. From the first second until the fight one

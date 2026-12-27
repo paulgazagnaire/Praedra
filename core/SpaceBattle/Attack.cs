@@ -60,7 +60,7 @@ internal sealed class AttackFlights
         var t = q.To(target);
         var s = new Search { Q = q, Rooms = _planner.Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Target = t, OnlyClear = onlyClear };
         s.Attack.PassSide = side; s.Attack.Flow = flow;
-        s.Work = _planner.NotInside(s, () => _planner.RoundTheGas(s, () => Ways(s))).GetEnumerator();
+        s.Work = _planner.NotInside(s, () => GetsAway(s, _planner.RoundTheGas(s, () => Ways(s)))).GetEnumerator();
         return s;
     }
 
@@ -70,8 +70,21 @@ internal sealed class AttackFlights
         var s = new Search { Q = q, Rooms = _planner.Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Target = q.Movers.First(m => m.Id == order.Target) };
         s.Attack.Threat = q.Threat;
         s.Attack.Post = post;
-        s.Work = _planner.NotInside(s, () => Beside(s)).GetEnumerator();
+        s.Work = _planner.NotInside(s, () => GetsAway(s, Beside(s))).GetEnumerator();
         return s;
+    }
+
+    /// <summary>
+    /// A small ship that is being struck and finds nothing but to lie still flies a lively flight instead, whatever it was looking for: a place to fire from, a way to its target or the place beside its friend.
+    /// Not a guard, which would lose its place at the stern. rule: m7-space-battle §10.7
+    /// </summary>
+    private IEnumerable<bool> GetsAway(Search s, IEnumerable<bool> ways)
+    {
+        foreach (var w in ways) yield return w;
+        if (s.OnlyClear || !s.Q.UnderFire || !_planner.NeverStands(s.Q.Class) || s.Attack.Post.Kind is PostKind.Guard or PostKind.Astern or PostKind.Waiting) yield break;
+        if (s.Best == null ? s.Kept && !s.Q.Stands : !_planner.StandsUnderFire(s.Q, s.Best.Plan.Frames)) yield break;
+        foreach (var w in _planner.Nimble(s)) yield return w;
+        s.TheyBrake = false;
     }
 
     private IEnumerable<bool> Beside(Search s)
