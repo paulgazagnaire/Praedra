@@ -139,6 +139,10 @@ public static partial class SpaceChart
     static float Line(float d, float at, float wide) => 1 - Step(wide * 0.6f, wide, MathF.Abs(d - at));
     /// <summary>A planet below the field (its middle and radius, in radii of the field): how much light a point of it has, from the upper left as everything on a chart; below 0 beside it.</summary>
     static float Ball(float u, float v, float x, float y, float r) { float dx = (u - x) / r, dy = (v - y) / r, up = 1 - dx * dx - dy * dy; return up <= 0 ? -1 : Math.Clamp(-0.70f * dx - 0.58f * dy + 0.42f * MathF.Sqrt(up), 0, 1); }
+    /// <summary>A place in a ring (RingGround): how far out from the planet a point lies, in radii of the field from its middle. side: where the planet stands, degrees east of north. The ring is sixteen fields wide to its middle: its bands run nearly straight.</summary>
+    static float OnRing(float u, float v, float side) { float e = MathF.Sin(Mathf.DegToRad(side)), n = MathF.Cos(Mathf.DegToRad(side)); return MathF.Sqrt((u - 16 * e) * (u - 16 * e) + (v + 16 * n) * (v + 16 * n)) - 16; }
+    /// <summary>What the planet's shadow leaves of the ring's light: it falls aslant from the north, so many degrees off south, and its edge passes the middle of the field at this distance.</summary>
+    static float Lit(float u, float v, float aslant, float past, float soft) => 0.34f + 0.66f * Step(soft, -soft, u * MathF.Cos(Mathf.DegToRad(aslant)) - v * MathF.Sin(Mathf.DegToRad(aslant)) - past);
     static float Ridge(float x, float y, int turns) { float f = Fbm(x, y, turns); return 1 - Math.Abs(2 * f - 1); }
 
     // ---------------------------------------------------------------- what lies below each place
@@ -161,11 +165,11 @@ public static partial class SpaceChart
     {
         float mix = ((SpaceIcons.Sieve(cx, cy) + 0.5f) / 64 - 0.5f) * 0.12f; switch (place)
         {
-            case "rings": // the pale bands of a giant to the north, the dark gap with the river of stones in it and two shadows across it, thin bright bands to the south; the giant's own shadow lies on the bands
+            case "rings": // one ring from edge to edge, level but for the bend that so wide a ring has; the black way of the stones through its middle, one band of straw to the south; its striped giant at the top, and from the giant's foot its shadow, aslant over the north-east
             {
-                float d = MathF.Sqrt((u - 0.5f) * (u - 0.5f) + (v + 5) * (v + 5)) - 5, band = Noise(d * 9, 3) * 0.4f + Noise(d * 31, 9) * 0.35f + Noise(d * 83, 5) * 0.25f; if (d < -0.33f) { float night = 1 - Step(0.72f, 1.08f, MathF.Sqrt((u - 0.2f) * (u - 0.2f) / 0.62f + (v + 1.2f) * (v + 1.2f) / 0.58f)); return ((0.30f + 0.62f * MathF.Pow(band, 1.2f)) * (1 - 0.72f * night), false); } if (d < -0.25f) return (0, false);
-                if (d < 0.20f) { float shade = Math.Min(MathF.Abs(u + 0.34f) - 0.10f * (1 - Step(0.0f, 0.24f, d)), MathF.Abs(u - 0.26f) - 0.06f * (1 - Step(0.0f, 0.20f, d))); return shade < 0 ? (0, false) : (0.12f + 0.34f * band, true); }
-                float bright = Math.Max(Math.Max(Line(d, 0.42f, 0.030f), Line(d, 0.62f, 0.022f)), Math.Max(Line(d, 0.70f, 0.012f), Line(d, 0.95f, 0.040f))); return (0.06f + 0.16f * band + 0.55f * bright, false);
+                if (Ball(u, v, -0.20f, -1.30f, 0.66f) >= 0) { float sun = Step(0.50f, -0.36f, (u + 0.20f) / 0.66f), stripe = Noise(3, v * 24 + 0.9f * Fbm(u * 2.4f + 1, v * 5, 3)); return ((0.07f + 0.78f * sun) * (0.38f + 0.95f * stripe), true); }
+                float off = OnRing(u, v, -9), band = Noise(off * 9 + 40, 3) * 0.36f + Noise(off * 27 + 40, 9) * 0.36f + Noise(off * 75 + 90, 5) * 0.28f, way = 1 - Step(0.13f, 0.27f, MathF.Abs(off + 0.02f + 0.10f * (Fbm(u * 2.3f + 4, 6, 3) - 0.5f))), gap = Math.Max(way * (0.99f - 0.35f * Noise(off * 60 + 9, 2)), Math.Max(Line(off, 0.56f, 0.07f), Line(off, -0.83f, 0.06f)));
+                return ((0.16f + 0.72f * MathF.Pow(band, 1.3f)) * (1 - 0.95f * gap) * Lit(u, v, 27.7f, 0.463f, 0.07f), off > 0.24f && off < 0.50f);
             }
             case "dustring": // the sandy world to the north-west and its ring, that bends round it: broad bands of dust under the three banks, next to nothing in the lanes between them
             {
@@ -181,11 +185,11 @@ public static partial class SpaceChart
                 foreach (var (x, y, ends) in new[] { (0.92f, 0.40f, 0.62f), (0.28f, 0.96f, 0.55f), (-0.80f, 0.60f, 0.34f) }) { float out_ = hu * x + hv * y; if (out_ > 0 && out_ < ends && MathF.Abs(hv * x - hu * y + 0.10f * (Noise(out_ * 11 + x * 9, y * 7) - 0.5f)) < 0.012f * (1 - 0.6f * out_ / ends)) return (0.04f, false); }
                 return (0.15f + 0.60f * Math.Clamp(0.34f - wu * 0.66f - wv * 0.72f, 0, 1) * (0.65f + 0.7f * ice) + (far > 0.965f ? 0.16f : 0) + (wound < 1.12f && away < -0.1f ? 0.16f : 0), false);
             }
-            case "icering": // the pale world stands whole in the north-west; its ring comes past it on one side and leaves on the other: few broad bands of grains, each of another width, with clean dark between them
+            case "icering": // the same ring in ice: bands of grains with clean black between them, wide and narrow; its pale world at the top, and from the world's foot its shadow, aslant over the north-west
             {
-                float ball = Ball(u, v, -0.66f, -0.70f, 0.60f); if (ball >= 0) return (0.16f + 0.62f * ball * (0.75f + 0.5f * Fbm(u * 3 + 2, v * 7 + 1, 4)), true);
-                float d = MathF.Sqrt((u + 1.10f) * (u + 1.10f) + (v + 1.30f) * (v + 1.30f)) + 0.03f * (Fbm(u * 1.4f, v * 1.4f + 6, 3) - 0.5f), bands = Math.Max(Math.Max(Line(d, 1.16f, 0.07f) * 0.6f, Line(d, 1.33f, 0.03f) * 0.5f), Math.Max(Line(d, 1.98f, 0.40f), Line(d, 2.66f, 0.12f) * 0.7f)), clumps = Fbm(d * 7 + 3, MathF.Atan2(v + 1.30f, u + 1.10f) * 5, 4);
-                return (0.03f + bands * (0.22f + 0.62f * clumps) + (bands > 0.5f && Some(cx * 5, cy * 3) > 0.94f ? 0.30f : 0), false);
+                if (Ball(u, v, 0.26f, -1.28f, 0.62f) >= 0) { float sun = Step(-0.55f, 0.34f, (u - 0.26f) / 0.62f); return ((0.10f + 0.62f * sun) * (0.72f + 0.5f * Fbm(u * 3 + 2, v * 7 + 1, 4)), true); }
+                float off = OnRing(u, v, 12) + 0.02f * (Fbm(u * 1.6f + 2, v * 5, 3) - 0.5f), band = Noise(off * 13 + 40, 7) * 0.42f + Noise(off * 37 + 40, 2) * 0.33f + Noise(off * 90 + 90, 5) * 0.25f, gap = 0; foreach (var (at, wide) in new[] { (-0.92f, 0.05f), (-0.60f, 0.09f), (-0.30f, 0.12f), (0.05f, 0.10f), (0.45f, 0.10f), (0.80f, 0.05f) }) gap = Math.Max(gap, Line(off + 0.06f * (Noise(u * 1.7f + at * 9, 4) - 0.5f), at, wide));
+                return ((0.26f + 0.92f * MathF.Pow(band, 1.3f)) * (1 - 0.95f * gap) * Lit(-u, v, 30.8f, 0.460f, 0.05f) + (gap < 0.3f && Some(cx * 5, cy * 3) > 0.975f ? 0.30f : 0), false);
             }
             case "belt": // a stream of gold dust on one side, and far below on the other the small world it came from, broken to its core
             {
