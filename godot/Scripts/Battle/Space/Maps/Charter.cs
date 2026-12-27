@@ -46,7 +46,7 @@ public sealed class Charter : SpaceMap
     }
     static readonly Vector3 Cold = Ink.Of("#7f9ad6"), Warm = Ink.Of("#f3dbc0"), Rose = Ink.Of("#e3c3c6");
 
-    static readonly BuiltLook Steel = new() { Mix = 0.9f, RustB = new(0.12f, 0.085f, 0.055f), Dust = new(0.30f, 0.28f, 0.24f), Dusty = 0.12f, Fill = 0.12f, Sun = 5.0f }; static readonly Func<ShaderMaterial> Skin = Steel.Material;
+    static readonly BuiltLook Steel = new() { Mix = 0.9f, RustB = new(0.12f, 0.085f, 0.055f), Dust = new(0.30f, 0.28f, 0.24f), Dusty = 0.12f, Fill = 0.12f, Sun = 5.0f }; static readonly Func<ShaderMaterial> Skin = Steel.Material, Books = (Steel with { Rests = 0.2f }).Material; // the shelves must not outshine the ships in front of the gate while the clock stands
     static readonly Lazy<SpaceForm[]> Shapes = new(() => SpaceBuilt.Forms(() => SpaceBuilt.Form(3, k => CharterParts.Tabularium(k)), () => SpaceBuilt.Form(5, k => CharterParts.Station(k, 1)), () => SpaceBuilt.Form(8, CharterParts.Platform), () => SpaceBuilt.Form(11, CharterParts.RingPiece), () => SpaceBuilt.Form(12, CharterParts.RingPiece), () => SpaceBuilt.Form(13, CharterParts.RingPiece), () => SpaceBuilt.Form(21, CharterParts.Mast), () => SpaceBuilt.Form(31, k => CharterParts.Freighter(k, 1)), () => SpaceBuilt.Form(32, k => CharterParts.Freighter(k, 2)), () => SpaceBuilt.Form(41, CharterParts.RingHead), () => SpaceBuilt.Form(51, CharterParts.Dock), () => SpaceBuilt.Form(52, CharterParts.GunYard)));
 
     // The ground. South, in the defender's part: the moon with its forts, open to the north. West: the four stations, two and two, a street between them 2.2 km wide. The middle is empty. East: the other moons, small rocks with the
@@ -72,7 +72,7 @@ public sealed class Charter : SpaceMap
     }
     static IEnumerable<SpaceBody> Built()
     {
-        var f = Shapes.Value; yield return SpaceBuilt.Body(f[0], Skin, Moon.X, Moon.Y, 0, 0, 0, CharterParts.Lean, false, "large"); foreach (var (e, n, t) in Lifts) yield return SpaceBuilt.Body(f[1], Skin, e, n, t, 0, 0, 0, false, "large");
+        var f = Shapes.Value; yield return SpaceBuilt.Body(f[0], Books, Moon.X, Moon.Y, 0, 0, 0, CharterParts.Lean, false, "large"); foreach (var (e, n, t) in Lifts) yield return SpaceBuilt.Body(f[1], Skin, e, n, t, 0, 0, 0, false, "large");
         foreach (var (w, far) in Guards) { float a = Mathf.DegToRad(w); yield return SpaceBuilt.Body(f[2], Skin, Moon.X + far * MathF.Sin(a), Moon.Y + far * MathF.Cos(a), w, 0, 0, 0, false, "medium"); }
     }
 
