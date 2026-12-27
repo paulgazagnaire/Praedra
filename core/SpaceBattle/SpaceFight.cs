@@ -12,8 +12,12 @@ namespace Praedra.Core.SpaceBattle;
 public sealed partial record SpaceFight(string Id, string Name, string Line, string Ground, int Side, int Attacker, ImmutableArray<SpaceFleet> Fleets, ulong Number)
 {
     public const string File = "space-fights.csv";
+    private const string Then = " then ";
+    private static readonly ImmutableArray<ImmutableArray<FleetShip>> Nobody = ImmutableArray.Create(ImmutableArray<FleetShip>.Empty, ImmutableArray<FleetShip>.Empty);
     /// <summary>What it is about, as the file says it: `escort: Bond+Bond II after 210 s`; empty = who holds the field. rule: m7-space-battle §31.7</summary>
     public string Task { get; init; } = "";
+    /// <summary>Those of the Hand and of the Collective that wait in the Deep and come for the ones that are lost: in the file behind the word `then`. rule: m7-space-battle §31.1, §32</summary>
+    public ImmutableArray<ImmutableArray<FleetShip>> Later { get; init; } = Nobody;
     /// <summary>Plans that the enemy does not draw in this fight, because nobody could stand up to them there. rule: m7-space-battle §31.1 (board order 154)</summary>
     public ImmutableArray<AdmiralPlan> Undrawn { get; init; } = ImmutableArray<AdmiralPlan>.Empty;
 
@@ -34,6 +38,7 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
             fleets = ImmutableArray.Create(leaders.Lead(fleets[0], hand, data.Params), leaders.Lead(fleets[1], collective, data.Params));
         }
         var scene = SpaceScene.Of(SpaceGround.Load(designDir, Ground), fleets[Side], fleets[1 - Side], Attacker, number ?? Number, data); // the player's fleet at start 0
+        foreach (int side in new[] { Side, 1 - Side }) if (!Later[side].IsEmpty) scene = scene.WithReserve(side, Later[side], data);
         return scene with { Task = SpaceTask.Of(Task, scene, data, Id), Undrawn = Undrawn, EasyGapS = EasyGapS, FleetsGiven = true };
     }
 
@@ -56,9 +61,12 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
             if (!ulong.TryParse(t.Get(r, "number"), NumberStyles.None, CultureInfo.InvariantCulture, out ulong number)) throw new DataLoadException($"{at}: '{id}' has no number.");
             string gap = t.Get(r, "easy_gap_s").Trim(); if (!int.TryParse(gap.Length == 0 ? "0" : gap, NumberStyles.None, CultureInfo.InvariantCulture, out int easyGap) || gap.Length > 0 && easyGap is < SpaceScene.LeastGapS or > SpaceScene.MostGapS) throw new DataLoadException($"{at}: '{gap}' is no time between two ships of a beginner ({SpaceScene.LeastGapS} to {SpaceScene.MostGapS} s).");
             // rule: m7-space-battle §31.11
+            // rule: m7-space-battle §31.1, §32: `Mandate+Writ*7 then Writ*2`: the last two come for the first that are lost
+            var fleets = new[] { hand, collective }.Where(f => f.Length > 0).Select(f => f.Split(Then).Select(SpaceFleet.Parse).ToArray()).ToArray();
+            if (fleets.Any(f => f.Length > 2 || f.Length == 2 && f[0].Ships.Length < SpaceFleet.MostShips)) throw new DataLoadException($"{at}: '{id}' has ships that wait although there is room for them.");
             var counted = new[] { "counted_easy", "counted", "counted_hard" }.Select(c => int.TryParse(t.Get(r, c), NumberStyles.None, CultureInfo.InvariantCulture, out int won) && won <= 100 ? won : throw new DataLoadException($"{at}: nobody has counted how hard '{id}' is ({c}), 0 to 100.")).ToImmutableArray();
             all.Add(new SpaceFight(id, t.Get(r, "name").Trim(), t.Get(r, "line").Trim(), t.Get(r, "ground").Trim(), SideOf(t.Get(r, "side").Trim(), at), t.Get(r, "attacker").Trim() is "" ? -1 : SideOf(t.Get(r, "attacker").Trim(), at),
-                hand.Length == 0 ? ImmutableArray<SpaceFleet>.Empty : ImmutableArray.Create(SpaceFleet.Parse(hand), SpaceFleet.Parse(collective)), number) { Task = t.Get(r, "task").Trim(), Undrawn = PlansOf(t.Get(r, "undrawn"), at), EasyGapS = easyGap, Counted = counted, CountedOn = t.Get(r, "counted_on").Trim(), CountedFor = t.Get(r, "counted_for").Trim() });
+                fleets.Select(f => f[0]).ToImmutableArray(), number) { Later = fleets.Length == 0 ? Nobody : fleets.Select(f => f.Length < 2 ? ImmutableArray<FleetShip>.Empty : f[1].Ships).ToImmutableArray(), Task = t.Get(r, "task").Trim(), Undrawn = PlansOf(t.Get(r, "undrawn"), at), EasyGapS = easyGap, Counted = counted, CountedOn = t.Get(r, "counted_on").Trim(), CountedFor = t.Get(r, "counted_for").Trim() });
         }
         return all.ToImmutableArray();
     }

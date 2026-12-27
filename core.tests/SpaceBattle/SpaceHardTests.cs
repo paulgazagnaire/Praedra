@@ -18,12 +18,12 @@ public class SpaceHardTests(ITestOutputHelper output)
         return SB.Create(fight.Scene(Design, Real, n), Real, n, false, true);
     }
 
-    // m7-space-battle T695: Hard mostly charges, and not always, where it is come to, and where it attacks with three big ships or more that are about equally fast. Where three attack that are not it mostly comes from the side.
-    // Where it hunts certain ships or came for a place with unlike ships it does neither; nor do Normal and Easy ever charge
+    // m7-space-battle T695: Hard mostly charges, and not always, where it is come to, and where it attacks with three big ships or more that are about equally fast.
+    // Where it hunts certain ships, or came for a place with unlike ones, it only presses; nor do Normal and Easy ever charge
     [Theory]
     [InlineData("the-canyon", AdmiralPlan.Charge), InlineData("no-cover", AdmiralPlan.Charge), InlineData("rose-weather", AdmiralPlan.Charge)]
     [InlineData("burn-the-books", AdmiralPlan.Charge), InlineData("no-way-out", AdmiralPlan.Charge), InlineData("thunderheads", AdmiralPlan.Charge)]
-    [InlineData("what-the-hand-left", AdmiralPlan.Flank), InlineData("the-convoy", AdmiralPlan.Press), InlineData("among-the-dead", AdmiralPlan.Press)]
+    [InlineData("the-convoy", AdmiralPlan.Press), InlineData("among-the-dead", AdmiralPlan.Press)]
     public void HowItComes(string id, AdmiralPlan mostly)
     {
         const int Numbers = 40;
@@ -33,6 +33,27 @@ public class SpaceHardTests(ITestOutputHelper output)
         output.WriteLine($"{hard} of {Numbers}");
         if (mostly == AdmiralPlan.Press) Assert.Equal(Numbers, hard); else Assert.InRange(hard, Numbers * 65 / 100, Numbers - 1);
         Assert.Equal(0, Takes(AdmiralGrade.Normal, AdmiralPlan.Charge)); Assert.Equal(0, Takes(AdmiralGrade.Easy, AdmiralPlan.Charge));
+    }
+
+    // m7-space-battle T695 (§30.3, All at once): with unlike ships and nothing to hunt it is no riddle either: in the ruined town of What the Hand Left, where the usual corner is never free, it comes straight in and from the side,
+    // each in a fifth of 40 numbers at least, and round the side every big ship has a corner of its own with room for it
+    [Theory, InlineData(AdmiralGrade.Normal), InlineData(AdmiralGrade.Hard)]
+    public void ItComesTwoWaysThroughTheTown(AdmiralGrade grade)
+    {
+        const int Numbers = 40; var plans = new SortedDictionary<AdmiralPlan, int>();
+        for (int n = 1; n <= Numbers; n++)
+        {
+            var b = Start("what-the-hand-left", (ulong)n, out var fight); int side = 1 - fight.Side; var a = new ComputerAdmiral(side, grade, (ulong)n); var told = a.Think(b.View(side));
+            plans[a.Plan] = plans.GetValueOrDefault(a.Plan) + 1; if (a.Plan != AdmiralPlan.Flank) continue;
+            var corners = told.Where(o => o.Kind == SpaceOrderKind.Move && !b.Ships[o.Ship].Class.Small).Select(o => (Ship: b.Ships[o.Ship], At: o.Points[0], o.Points.Length)).ToList();
+            Assert.Equal(b.Ships.Count(s => s.Side == side && !s.Gone && !s.Class.Small), corners.Count); Assert.All(corners, c => Assert.Equal(2, c.Length));
+            foreach (var c in corners)
+            {
+                Assert.DoesNotContain(b.Scene.InTheWay(c.Ship.Class), r => SpaceMath.Length(r.X - c.At.X, r.Y - c.At.Y) < r.R + c.Ship.Class.RockRoomMm);
+                Assert.All(corners.Where(d => d.Ship != c.Ship), d => Assert.True(SpaceMath.Length(d.At.X - c.At.X, d.At.Y - c.At.Y) > 500_000, $"{n}: {c.Ship.Class.Name} and {d.Ship.Class.Name} at one corner"));
+            }
+        }
+        output.WriteLine($"{grade}: {string.Join(", ", plans)}"); Assert.InRange(plans[AdmiralPlan.Press], Numbers / 5, Numbers * 4 / 5); Assert.InRange(plans[AdmiralPlan.Flank], Numbers / 5, Numbers * 4 / 5);
     }
 
     /// <summary>One charge against whoever leads the other side; what it did a tick.</summary>

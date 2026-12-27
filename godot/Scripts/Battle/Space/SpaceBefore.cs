@@ -63,7 +63,19 @@ public partial class SpaceBefore : Control
     void Systems()
     {
         var known = PlanetLook.Names(); var of = _views = Rules.SystemPlaces.Load(_design);
-        foreach (var (id, _) in _places) _systems[id] = SpaceMap.Of(id).KeepsWorld ? [] : known.Where(s => of.TryGetValue(s, out var at) && at.Place == id).ToArray();
+        foreach (var (id, _) in _places) { _systems[id] = SpaceMap.Of(id).KeepsWorld ? [] : known.Where(s => of.TryGetValue(s, out var at) && at.Place == id).ToArray(); _worlds[id] = Many(_systems[id], known); }
+    }
+    /// <summary>The kinds of world a place stands for ("lava worlds"), by place: the place goes by the kind of the planet (82-a-map-for-every-planet), and nothing on the page said so.</summary>
+    readonly Dictionary<string, string> _worlds = new(StringComparer.Ordinal); const int Counts = 20, Shares = 15; // a kind is named when so many of 100 of the place's systems are of it and so many of 100 of that kind's worlds have the place; what is here for its own story (a graveyard, a harvested world) says nothing
+    static readonly Dictionary<string, (string One, string Many)> Kinds = new(StringComparer.Ordinal) { ["gas"] = ("a gas giant", "gas giants"), ["terran"] = ("a green world", "green worlds"), ["desert"] = ("a desert world", "desert worlds"), ["rock"] = ("a rocky world", "rocky worlds"), ["ice"] = ("an ice world", "ice worlds"), ["ocean"] = ("an ocean world", "ocean worlds"), ["swamp"] = ("a swamp world", "swamp worlds"), ["locked"] = ("a half-dark world", "half-dark worlds"), ["lava"] = ("a lava world", "lava worlds"), ["city"] = ("a city world", "city worlds"), ["ring"] = ("a built world", "built worlds"), ["shell"] = ("a built world", "built worlds") };
+    /// <summary>"a lava world", "a gas giant with a ring".</summary>
+    static string One(string system) => PlanetLook.Of(system) is { } p && Kinds.TryGetValue(p.Kind, out var k) ? k.One + (p.R.On ? " with a ring" : "") : "";
+    static string Many(string[] systems, IReadOnlyList<string> known)
+    {
+        static PlanetLook[] Worlds(IEnumerable<string> of) => of.Select(PlanetLook.Of).Where(p => p != null && Kinds.ContainsKey(p.Kind)).ToArray(); var all = Worlds(systems); var everywhere = Worlds(known).ToLookup(p => Kinds[p.Kind].Many);
+        var most = all.GroupBy(p => Kinds[p.Kind].Many).Where(g => g.Count() * 100 >= Counts * all.Length && g.Count() * 100 >= Shares * everywhere[g.Key].Count()).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => g.Key).ToArray();
+        const string Of = " worlds"; for (int i = 0; i + 1 < most.Length; i++) if (most[i].EndsWith(Of) && most[^1].EndsWith(Of)) most[i] = most[i][..^Of.Length]; // "green and ocean worlds"
+        return most.Length == 0 ? "" : (most.Length == 1 ? most[0] : string.Join(", ", most[..^1]) + " and " + most[^1]) + (all.All(p => p.R.On) ? " with a ring" : "");
     }
     public string[] Homes => _systems[_now.Place];
     /// <summary>Any of the systems that have this place.</summary>
@@ -71,7 +83,9 @@ public partial class SpaceBefore : Control
     /// <summary>The next system of this place by name; before the first one stands the place's own world. A fight of the list stays that fight, for it this is only the picture; the player's own battle finds the place as it is turned at that system.</summary>
     void Next(int step) { var all = Homes; int n = all.Length + 1, i = Array.IndexOf(all, _now.Over) + 1; Home((i + step + n) % n is > 0 and var k ? all[k - 1] : ""); }
     void Home(string system) { if (_now.Kept != 0) { Change(_now with { Over = system }); return; } _now = _now with { Over = system }; if (_now.Fight == SpaceChoice.Own) _own = _now; Keep(); }
-    void Lead(int side) { if (_now.Kept != 0) { Change(side > 1 ? _now with { Watch = true } : _now with { Side = side, Watch = false }); return; } if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) Change(_now with { Side = side, Watch = false }); else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
+    (SpaceChoice Was, SpaceChoice Now) _turned; /// <summary>He took the other side of a fight with a task: the task is the first side's, so this is a battle without one, and the page says so. A click back brings the fight itself back.</summary>
+    internal bool Plain => Turned && !_now.Watch; bool Turned => _turned.Now is { } to && to with { Watch = _now.Watch, Grade = _now.Grade, Over = _now.Over } == _now; public const string PlainSays = "From this side it is a plain battle.";
+    void Lead(int side) { if (_now.Kept != 0) { Change(side > 1 ? _now with { Watch = true } : _now with { Side = side, Watch = false }); return; } if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) { var was = _now; if (_turned.Was is { } first && Turned && side == first.Side) { Show(first with { Watch = false, Grade = _now.Grade, Over = _now.Over }); return; } Change(_now with { Side = side, Watch = false }); _turned = _fights.Any(f => f.Id == was.Fight && f.Task != "") ? (was, _now) : default; } else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
     void Comes(SpaceChoice.Role role) { if (role != _now.Comes) Change(_now with { Comes = role }); }
     void Grade(Rules.AdmiralGrade grade) { if (_now.Kept != 0) { Change(_now with { Grade = grade }); return; } _now = _now with { Grade = grade }; _own = _own with { Grade = grade }; Keep(); }
 
