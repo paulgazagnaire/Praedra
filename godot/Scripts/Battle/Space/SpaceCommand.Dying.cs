@@ -43,6 +43,8 @@ public partial class SpaceCommand
     }
     /// <summary>Who hurts it, the worst first; only those the player's side sees now.</summary>
     int[] Tormentors(int ship) => _blows1.GetValueOrDefault(ship)?.Where(b => _view.Tick - b.Tick <= StaysOn && b.By >= 0 && _view.Ship(b.By) is { } who).GroupBy(b => b.By).OrderByDescending(g => g.Sum(b => b.Harm)).ThenBy(g => g.Key).Select(g => g.Key).ToArray() ?? [];
+    /// <summary>A squadron that the player sees has struck it in the last seconds (QA-242).</summary>
+    bool Bombed(int ship) => _blows1.GetValueOrDefault(ship)?.Any(b => _view.Tick - b.Tick <= StaysOn && _view.Fighters.Any(f => f.Id == b.By && f.Side != Side)) == true;
     /// <summary>Whom it has to get away from: who hurts it most, else the nearest enemy in sight that can shoot; -1: nobody.</summary>
     public int Worst(int ship) => Tormentors(ship) is { Length: > 0 } on ? on[0] : _view.Ships.Where(s => s.Side != Side && !s.Class.Batteries.IsDefaultOrEmpty).OrderBy(s => Apart(s.Id, ship)).ThenBy(s => s.Id).Select(s => s.Id).FirstOrDefault(-1);
 
@@ -96,7 +98,7 @@ public partial class SpaceCommand
     string DyingWords(Rules.ShipView s)
     {
         int left = (int)(s.Hull * 100 / s.Class.HullMilli); var on = Tormentors(s.Id); string share = left >= 72 ? "three quarters" : left >= 60 ? "two thirds" : left >= 45 ? "half" : left >= 38 ? "40%" : left >= 29 ? "a third" : left >= 22 ? "a quarter" : left >= 17 ? "a fifth" : left >= 5 ? $"{left}%" : "next to nothing"; bool one = on.Length == 1;
-        return $"Your {s.Class.Name} has {share} of its hull left. " + (on.Length == 0 ? "Nobody sees who fires at it." : on.Length <= 3 ? $"{Listed(on)} {(one ? "is" : "are")} on it." : $"{on.Length} are on it, the {_log.Ships[on[0]].Class} most of all.");
+        return $"Your {s.Class.Name} has {share} of its hull left. " + (on.Length == 0 ? Bombed(s.Id) ? "Bombers are on it." : "Nobody sees who fires at it." : on.Length <= 3 ? $"{Listed(on)} {(one ? "is" : "are")} on it." : $"{on.Length} are on it, the {_log.Ships[on[0]].Class} most of all.");
     }
 
     /// <summary>The view goes there softly: the ship and whoever is on it, as wide as it is now or wider, never farther than a first sight; when they do not all go into one picture, the worst one, and then the ship alone.</summary>
@@ -108,7 +110,9 @@ public partial class SpaceCommand
             int[] others = [.. _view.Ships.Where(s => Fires(s.Id) && !ships.Contains(s.Id)).Select(s => s.Id)]; if (Meeting(ships, from, most, others) is not { } a) return null; int under = Hidden(a); if (under > 0 && Meeting(ships, (from.Look, a.Across), Math.Min(Math.Max(_screen.CameraWidestBig, from.Across), _eye.Whole.Across), others) is { } b && Hidden(b) is var less && less < under) return (b.Look, b.Across, less); return (a.Look, a.Across, under);
             int Hidden((Vector3 Look, float Across) p) => Covered(Circles(others), Blocks(), From(p.Across, _eye.Turn), p.Look, p.Across);
         }
-        var all = Shown([.. _dying.Union(on)]); if (worst >= 0 && all is null or { Under: > 0 } && Shown(one, worst) is { } two && (all == null || two.Under < all.Value.Under)) all = two; all ??= Shown(one); (Vector3 Look, float Across) to = all is { } found ? (found.Look, found.Across) : (_s.Ships[one].Flight.Place(_clock) with { Y = 0 }, Math.Min(from.Across, _screen.CameraWidest));
+        int big = Own().OrderByDescending(s => _log.Ships[s.Id].Length).ThenBy(s => s.Id).First().Id; int[] need = [.. _dying.Union(on)], fire = [.. _view.Ships.Where(s => Fires(s.Id) && !need.Contains(s.Id)).Select(s => s.Id)]; var now = From(from.Across, _eye.Turn);
+        if (Spare(Circles(need), Blocks(), now, from.Look, from.Across, 0, hulls: true, names: false) >= 0 && Covered(Circles(fire), Blocks(), now, from.Look, from.Across) == 0) { _panels = false; _restsAt = _mouse; _goal = null; _width = 0; return; } // the dying ship and whoever is on it stand free in the picture already: it stays. In What the Hand Left it went from the Edict to a Decree right before its bow, the Edict lay under the list, and three seconds later the view came back
+        var all = Shown([.. need.Union([big])]) ?? Shown(need); /* with the player's biggest ship when there is room for it */ if (worst >= 0 && all is null or { Under: > 0 } && Shown(one, worst) is { } two && (all == null || two.Under < all.Value.Under)) all = two; all ??= Shown(one); (Vector3 Look, float Across) to = all is { } found ? (found.Look, found.Across) : (_s.Ships[one].Flight.Place(_clock) with { Y = 0 }, Math.Min(from.Across, _screen.CameraWidest));
         _panels = false; _restsAt = _mouse; _goal = null; _width = 0; if (to.Look != _eye.Look || to.Across != _eye.Across) _eye.Go(look: to.Look, across: to.Across);
     }
 

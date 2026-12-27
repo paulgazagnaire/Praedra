@@ -113,7 +113,7 @@ public partial class SpaceCommand
         var foes = _view.Ships.Where(s => s.Side != Side).Select(s => s.Id).ToArray(); var own = Own().Select(s => s.Id).ToArray(); if (own.Length == 0) return; /* the last one went down between the sight and this picture */ int one = _chosen.FirstOrDefault(i => _view.Ship(i) != null, own[0]); var from = (_eye.Look, _eye.Across); if (_home?.Across == _eye.Wanted) from.Across = Math.Min(from.Across, SpaceEye.Fighting); float most = Math.Min(Math.Max(_screen.CameraWidestBig, from.Across), _eye.Whole.Across);
         int big = own.MaxBy(i => _log.Ships[i].Length); int[] all = [.. own, .. foes];
         bool Roomy1(int[] those) => Stands(Gather(those), most, LeastRoom * Tall, true) != null; bool Tight1(int[] those) => Tight(those, most, true) != null; bool tight = false;
-        (Vector3 Look, float Across)? Some(int[] with) { var party = Party(foe, with, big, all, tight ? Tight1 : Roomy1); return tight ? Tight(party, most) : Meeting(party, from, most, [.. all.Except(party)], 1); }
+        (Vector3 Look, float Across)? Some(int[] with) { var party = Party(foe, with, big, all, tight ? Tight1 : Roomy1); return tight ? Tight(party, most) : Meeting(party, from, most, [.. all.Except(party)], 1, party.Contains(big) ? -1 : big); }
         var found = Meeting(all, from, most) ?? (Stands(Gather(all) with { Names = false }, most, 3 * Tall) is { } at ? (at.Look, most) : null); /* rather no room for names than one of them left out */ if (found == null) { tight = !Roomy1([foe, big]) && Tight1([foe, big]); found = Some(_eye.Follows ? [one] : own); } bool stays = _eye.Follows; if (found == null && stays) { found = Some(own); stays = found == null; } /* the followed one is too far from that enemy for one picture: the fight goes first */ var to = found ?? Frame([one, foe], from, most) ?? Frame([one, foe], from, _eye.Whole.Across) ?? _eye.Whole; if (to.Look == _eye.Look && to.Across == _eye.Across) return;
         if (stays && Middle() is Vector3 mid) { _lean = _leanHome = to.Look - mid; _leanSpeed = Vector3.Zero; _eye.Go(across: to.Across, follow: Followed); } else _eye.Go(look: to.Look, across: to.Across);
     }
@@ -124,9 +124,9 @@ public partial class SpaceCommand
     /// A picture in which a stranger sees who stands against whom (order 140): everybody whole and free, nobody beside the clock, and the fight in the middle. The closest view that just holds everybody has its best place in a gap between the panels, with half of the picture
     /// empty; so it goes a few steps wider when that brings the fight nearer to the middle, and it does not take a place where the fight is more than a fifth of the width off. Nothing: there is no such picture.
     /// </summary>
-    (Vector3 Look, float Across)? Meeting(int[] ships, (Vector3 Look, float Across) from, float most, int[] free = null, float beyond = Beyond) // free: they need not be in the picture, but not under a panel either
+    (Vector3 Look, float Across)? Meeting(int[] ships, (Vector3 Look, float Across) from, float most, int[] free = null, float beyond = Beyond, int never = -1) // free: they need not be in the picture, but better not under a panel either; never: this one least of all, his biggest ship when it does not go into one picture with that enemy: outside of the picture it has a mark at the edge, under the list it has nothing (What the Hand Left, 27 December: the Barricade 7 km north of the Edict)
     {
-        var those = Gather(ships) with { Free = Circles(free ?? []) }; var beside = those with { Blocks = [.. those.Blocks, .. Shades()] }; foreach (var (room, all) in new[] { (LeastRoom, beside), (10, beside), (10, those) })
+        var those = Gather(ships) with { Free = Circles(free ?? []), Never = never < 0 ? [] : Circles([never]) }; var beside = those with { Blocks = [.. those.Blocks, .. Shades()] }; foreach (var (room, all) in new[] { (LeastRoom, beside), (10, beside), (10, those) })
         {
             float enough = room * Tall; if (Stands(all, most, enough, true) == null) continue; /* not even in the widest picture: no search for a nearer one */ if (Stand(all, From(from.Across, _eye.Turn), from.Look, from.Across, enough) <= Settled1) return from; (float Price, Vector3 Look, float Across) best = (float.PositiveInfinity, default, 0); float first = 0;
             float widest = most; for (float across = Math.Min(from.Across, most); ; across = Math.Min(widest, across * 1.06f))
@@ -146,7 +146,7 @@ public partial class SpaceCommand
     (Vector3 Look, float Across)? Tight(int[] ships, float most, bool any = false) => Stands(Gather(ships) with { Tight = true, Names = false }, most, 3 * Tall, any) is { } at ? (at.Look, most) : null;
 
     /// <summary>Ships that are to be in one picture: their circles, what is written over the field, the middle of them all, and half way between those who are farthest apart.</summary>
-    readonly record struct Gathered((Vector3 At, float Reach)[] All, Rect2[] Blocks, Vector3 Middle, Vector3 Halfway, Vector3 Right, Vector3 Away) { public (Vector3 At, float Reach)[] Free { get; init; } = []; public bool Tight { get; init; } public bool Names { get; init; } = true; }
+    readonly record struct Gathered((Vector3 At, float Reach)[] All, Rect2[] Blocks, Vector3 Middle, Vector3 Halfway, Vector3 Right, Vector3 Away) { public (Vector3 At, float Reach)[] Free { get; init; } = []; public (Vector3 At, float Reach)[] Never { get; init; } = []; public bool Tight { get; init; } public bool Names { get; init; } = true; }
     Gathered Gather(int[] ships)
     {
         var all = Circles(ships); var right = From(1, _eye.Turn).Right; var away = new Vector3(right.Z, 0, -right.X); float Half(Vector3 along) => (all.Min(c => c.At.Dot(along)) + all.Max(c => c.At.Dot(along))) / 2;
@@ -164,7 +164,7 @@ public partial class SpaceCommand
     /// <summary>How far the fight is off the picture's middle, as a share of its width; endless when somebody is not free or stands beside the clock, when most of them are in a corner, and when it is no better than that.</summary>
     float Stand(Gathered all, Lens lens, Vector3 look, float across, float enough, float than = float.PositiveInfinity)
     {
-        float Off(Vector3 of) => lens.See(look, of).DistanceTo(lens.Size / 2) / lens.Size.X; float off = Off(all.Halfway); return off >= than || Off(all.Middle) > OffMiddle || Spare(all.All, all.Blocks, lens, look, across, enough, all.Tight, all.Names) < enough ? float.PositiveInfinity : off + (all.Free.Length > 0 ? 0.25f * Covered(all.Free, all.Blocks, lens, look, across) : 0);
+        float Off(Vector3 of) => lens.See(look, of).DistanceTo(lens.Size / 2) / lens.Size.X; float off = Off(all.Halfway); return off >= than || Off(all.Middle) > OffMiddle || Spare(all.All, all.Blocks, lens, look, across, enough, all.Tight, all.Names) < enough ? float.PositiveInfinity : off + (all.Free.Length > 0 ? 0.25f * Covered(all.Free, all.Blocks, lens, look, across) : 0) + (all.Never.Length > 0 ? 2 * Covered(all.Never, all.Blocks, lens, look, across) : 0);
     }
 
     // ---------------------------------------------------------------- the last ship

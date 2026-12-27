@@ -71,6 +71,9 @@ public sealed partial record SpaceTask(SpaceTaskKind Kind, int Side, ImmutableAr
     [GeneratedRegex(@"^raid: (?<ships>.+) home (?<n>[0-9]{1,2})$")]
     private static partial Regex Raid();
 
+    /// <summary>This ship lies cold in its dock, and a raid has come for it: it leaves neither during the battle nor after it, for a chase. rule: m7-space-battle §31.8</summary>
+    public bool Docks(int ship) => Kind == SpaceTaskKind.Raid && Ships.Contains(ship);
+
     /// <summary>How many of its ships are still on the field, and how many have got away.</summary>
     public (int There, int Away) Count(IReadOnlyList<SpaceShip> ships) =>
         (Ships.Count(i => ships[i].Fate == ShipFate.OnField), Ships.Count(i => ships[i].Fate is ShipFate.Left or ShipFate.GotAway));
