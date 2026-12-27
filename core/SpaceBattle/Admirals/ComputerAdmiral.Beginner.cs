@@ -10,18 +10,7 @@ public sealed partial class ComputerAdmiral
     private const int LooseS = 10;                // the time between two ships is drawn, so much more or less than OneByOneS. DEFAULT. rule: m7-space-battle §30.12
     private const int LastS = 75;                 // the last ones set out then at the latest: nobody stands at home for half the battle. DEFAULT. rule: m7-space-battle §30.12
 
-    private const int WingsAfterS = 90;           // so long after he has seen the first enemy he thinks of his bombers. DEFAULT. rule: m7-space-battle §30.12
-    private int _firstSeen = -1;                  // the tick of that
-
     private bool Beginner => _d.OneByOneS > 0;
-
-    /// <summary>His bombers are still on their decks: a beginner has his hands full with the first ships and thinks of them late.</summary>
-    private bool ForgetsWings()
-    {
-        if (!Beginner) return false;
-        if (_firstSeen < 0 && _p.Seen.Count > 0) _firstSeen = _p.Tick;
-        return _firstSeen < 0 || _p.Tick < _firstSeen + WingsAfterS * 10;
-    }
 
     /// <summary>It is not this ship's turn yet. Whoever has an enemy nearly in reach waits for nothing.</summary>
     private bool Later(ShipView s)
