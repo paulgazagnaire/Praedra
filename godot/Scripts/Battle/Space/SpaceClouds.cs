@@ -57,6 +57,8 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
     public float Rim { get; init; }
     /// <summary>How much of the sun its windward end keeps for itself: 0 its heads are as bright from end to end, 1 behind the first third it lies in its own shade. A thick bank is one body with one light edge, not many balls with a light each.</summary>
     public float Shades { get; init; }
+    /// <summary>What colour is left of it where no sun gets: golden dust in a planet's shadow would be olive, so it turns brown violet there as the ring under it does.</summary>
+    public Vector3 InShade { get; init; } = Vector3.One;
     /// <summary>How far its outline is torn into tongues along its wind: 0 round heads, 1 gaps between them of 100 m. Only with a wind.</summary>
     public float Ragged { get; init; }
     /// <summary>In full sun where it is thick, and where it is thin; the body in its own shade; what is left in the deepest folds.</summary>
@@ -82,6 +84,8 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
     public float Haze { get; init; } = 1;
     /// <summary>Another number, other bulges.</summary>
     public int Seed { get; init; }
+    /// <summary>It lies outside the field, where no ship gets, and the rules know nothing of it: what a cloud of the field runs on in, or the field would lie on its ground as a patch. In the field of an Edict it grows as its ground does.</summary>
+    public bool Beyond { get; init; }
 
     /// <summary>The same cloud, whatever its colours: what is worked out for one is right for the other.</summary>
     public bool SameShape(CloudLook o) => (this with { Lit = o.Lit, Edge = o.Edge, Body = o.Body, Deep = o.Deep, Pale = o.Pale }).Same(o);
@@ -89,7 +93,7 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
     /// <summary>The same cloud in the field of an Edict: the middle of its rounds goes farther out and it grows as one body round that, as the rules move it. rule: m7-space-battle §20.2</summary>
     public CloudLook Wide()
     {
-        const float P = SpaceMap.WidePlaces, S = SpaceMap.WideSizes; float x = (Rounds.Min(r => r.X - r.R) + Rounds.Max(r => r.X + r.R)) / 2, z = (Rounds.Min(r => r.Z - r.R) + Rounds.Max(r => r.Z + r.R)) / 2; float X(float v) => x * P + (v - x) * S; float Z(float v) => z * P + (v - z) * S;
+        const float P = SpaceMap.WidePlaces; float S = Beyond ? P : SpaceMap.WideSizes, x = (Rounds.Min(r => r.X - r.R) + Rounds.Max(r => r.X + r.R)) / 2, z = (Rounds.Min(r => r.Z - r.R) + Rounds.Max(r => r.Z + r.R)) / 2; float X(float v) => x * P + (v - x) * S; float Z(float v) => z * P + (v - z) * S;
         (float, float, float)[] Out((float X, float Z, float R)[] all) => all.Select(r => (X(r.X), Z(r.Z), r.R * S)).ToArray(); return this with { Rounds = Out(Rounds), Heads = Out(Heads), Stars = Stars.Select(s => s with { X = X(s.X), Z = Z(s.Z), Reach = s.Reach * S }).ToArray() };
     }
     /// <summary>With the colours it does not name taken from the gas it stands in.</summary>
@@ -327,7 +331,7 @@ public partial class SpaceClouds : Node3D
     static void Dye(ShaderMaterial m, Block b)
     {
         var l = b.Look; m.Put("block", b.Fog); m.Put("fine_map", SkyNoise.Fine); m.Put("at", b.At); m.Put("half_size", b.Half); m.Put("hard", l.Hard); m.Put("grain", l.Grain); m.Put("wind", l.Wind); m.Put("thick", l.Thick); m.Put("thin", Thin(l));
-        m.Put("lit", l.Lit!.Value); m.Put("edge", l.Edge!.Value); m.Put("body", l.Body!.Value); m.Put("deep", l.Deep!.Value); m.Put("bolt", l.Bolt); m.Put("pale", l.Pale); m.Put("threads", l.Form is CloudLook.Shape.Wisp or CloudLook.Shape.Dust ? 1f : 0f);
+        m.Put("lit", l.Lit!.Value); m.Put("edge", l.Edge!.Value); m.Put("body", l.Body!.Value); m.Put("deep", l.Deep!.Value); m.Put("in_shade", l.InShade); m.Put("bolt", l.Bolt); m.Put("pale", l.Pale); m.Put("threads", l.Form is CloudLook.Shape.Wisp or CloudLook.Shape.Dust ? 1f : 0f);
         var glow = l.Stars.Length == 0 ? Vector3.Zero : l.Stars.Aggregate(Vector3.Zero, (a, s) => a + s.Colour) / l.Stars.Length; m.Put("glow", glow); m.Put("up", l.High / U); m.Put("loose", l.Loose); m.Put("sky", l.Stars.Length == 0 ? l.Sky : 0f); m.Put("down", Math.Min(l.Down / U, -Gas + 3));
     }
 

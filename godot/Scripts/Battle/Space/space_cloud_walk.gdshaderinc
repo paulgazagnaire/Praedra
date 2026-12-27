@@ -16,6 +16,7 @@ uniform float loose = 0.0; // how far its foot dissolves into the haze under the
 uniform vec3 lit = vec3(0.24, 0.38, 0.30);
 uniform vec3 body = vec3(0.030, 0.066, 0.056);
 uniform vec3 deep = vec3(0.006, 0.017, 0.016);
+uniform vec3 in_shade = vec3(1.0); // what colour is left of it where no sun gets (CloudLook.InShade)
 uniform vec3 edge = vec3(0.10, 0.36, 0.33); // where it is thin
 uniform vec3 glow = vec3(0.0);
 uniform vec3 bolt = vec3(0.85, 0.80, 1.0);
@@ -97,6 +98,7 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 		float g = sky > 0.0 ? 0.0 : v.b * v.b, open = mix(1.0, 0.12 + 1.75 * v.b * v.b, sky);
 		vec3 hue = mix(edge, lit, smoothstep(0.05, 0.75, q));
 		vec3 li = sun_c * hue * s + mix(deep, body, clamp(0.25 + 0.55 * high + 0.9 * (fine - 0.5) + 1.2 * tiny, 0.0, 1.0)) * open + glow * g * (0.30 + 1.2 * fine) * (0.7 + 2.2 * g);
+		li *= mix(in_shade, vec3(1.0), smoothstep(0.10, 0.34, v.g));
 		if (flash.w > 0.0) { // lit from inside: its heads stand dark before the light, the clefts between them glow
 			float most = max(max(lit.r, lit.g), lit.b); vec3 own = mix(vec3(1.0), lit / most, 0.95 * smoothstep(0.35, 0.65, 1.0 - min(min(lit.r, lit.g), lit.b) / most)); // light that comes out through a coloured cloud has the cloud's colour; in a white one it stays blue
 			vec3 e = (p - flash.xyz) * 0.066; float r2 = dot(e, e), cleft = mix(1.25, 0.40, smoothstep(0.25, 0.70, raw));

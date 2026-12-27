@@ -95,7 +95,8 @@ void ring_ground(vec3 from, vec3 d, vec3 d_x, vec3 d_y, bool shaded, out vec3 in
 		}
 	}
 	float wander = 0.22 * (textureGrad(gas_map, rg_fold(vec2(run / 47.0, off / 11.0)), vec2(a_x.x / 47.0, a_x.y / 11.0), vec2(a_y.x / 47.0, a_y.y / 11.0)).x - 0.5), span = rg_from.y - rg_from.x; if (rg_swing > 0.0) wander -= rg_swing * rg_swings(vec2(round_it, off));
-	float even = mix(1.0, mix(1.35, 3.4, smoothstep(0.08, 0.60, dot_off)), rg_grainy) * mix(1.0, 2.2, rg_lines * smoothstep(0.10, 0.45, dot_off)); vec4 b = textureGrad(rg_bands, vec2((rg_far + off + wander - rg_from.x) / span, 0.5), vec2(a_x.y * even / span, 0.0), vec2(a_y.y * even / span, 0.0)); // a line narrower than two dots would be a row of dashes
+	lane = mix(1.0, lane, 1.0 - 0.45 * rg_dust); // dust drifts back into a lane as soon as it is swept
+	float even = mix(1.0, mix(1.35, 3.4, smoothstep(0.08, 0.60, dot_off)), rg_grainy) * mix(1.0, 2.2, rg_lines * smoothstep(0.10, 0.45, dot_off)) * mix(1.0, 3.0, rg_dust * (1.0 - rg_grainy) * smoothstep(0.015, 0.030, dot_off)); /* dust shows its finest lines only close up: from far they would be planed wood */ vec4 b = textureGrad(rg_bands, vec2((rg_far + off + wander - rg_from.x) / span, 0.5), vec2(a_x.y * even / span, 0.0), vec2(a_y.y * even / span, 0.0)); // a line narrower than two dots would be a row of dashes
 	// its shores are torn, its fine lines are not: so the shore comes from the ring as one sees it half blind, where no line is left
 	vec2 blind = vec2(max(0.25, dot_off) / span, 0.0); float plain = textureGrad(rg_bands, vec2((rg_far + off + wander - rg_from.x) / span, 0.5), blind, vec2(0.0)).r, body = rg_dust < 1.0 ? textureGrad(rg_bands, vec2((rg_far + off + wander + torn - rg_from.x) / span, 0.5), blind, vec2(0.0)).r : plain;
 	b.r = max(b.r * clamp(body / max(plain, 0.05), 0.0, 1.0), body * smoothstep(0.30, 0.05, plain)) * lane; body *= lane;
