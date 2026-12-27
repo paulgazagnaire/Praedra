@@ -19,7 +19,7 @@ public partial class SpaceCommand
     public bool? StopsForBombs; bool _stopsBombs = true;
 
     /// <summary>A shot was fired: whom each ship fires at, and which bomber has let go of its torpedoes.</summary>
-    void NoteShot(Rules.TurnFired f) { if (f.Ship < 0) return; if (_log.Units[f.Ship].Hand) { if (f.Gun != Rules.GunKind.Ciws && f.Target >= 0 && !_log.IsCraft(f.Target)) _firstAt.TryAdd(f.Target, _view.Tick); return; } if (_log.IsCraft(f.Ship)) { if (f.Gun == Rules.GunKind.Torpedo) _bombsGone[f.Ship] = (_view.Tick, f.Target); } else if (f.Target >= 0 && !_log.IsCraft(f.Target)) _aimsAt[(f.Ship, f.Target)] = _view.Tick; }
+    void NoteShot(Rules.TurnFired f) { if (f.Ship < 0) return; if (_log.Units[f.Ship].Hand) { if (f.Gun != Rules.GunKind.Ciws && f.Target >= 0 && !_log.IsCraft(f.Target)) { if (!_shotsAt.TryGetValue(f.Target, out var at)) _shotsAt[f.Target] = at = new(); at.Add(_view.Tick); } return; } if (_log.IsCraft(f.Ship)) { if (f.Gun == Rules.GunKind.Torpedo) _bombsGone[f.Ship] = (_view.Tick, f.Target); } else if (f.Target >= 0 && !_log.IsCraft(f.Target)) _aimsAt[(f.Ship, f.Target)] = _view.Tick; }
 
     /// <summary>After every tick: who waits for whose shield. A ship that has been told about stays in it until its shield is half back.</summary>
     void CountBombs()
