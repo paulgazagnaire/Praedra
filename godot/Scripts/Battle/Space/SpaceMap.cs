@@ -93,6 +93,8 @@ public sealed record SunLook
     public float Strength { get; init; } = 1;
     /// <summary>The weak light on what the sun does not reach: from the open sky, and from the gas below.</summary>
     public Vector3 Above { get; init; } = new(0.08f, 0.108f, 0.12f); public Vector3 Below { get; init; } = new(0.056f, 0.136f, 0.116f);
+    /// <summary>What a ground the sun lights throws back at the ships from below; rocks keep their dark sides. None unless a place names it: only over a wide bright ground a hull would be darker than all round it.</summary>
+    public Vector3 Back { get; init; }
     /// <summary>A second weak light on rocks, from the side that lies away from the sun: the glow of a nebula, of an aurora. None unless a place names it.</summary>
     public Vector3 Fill { get; init; }
     /// <summary>From how high that light comes: 0.30 a little from above; less than 0 from below, where a lit world lies: then it draws the lower edge of a dark side and leaves the rest dark.</summary>
