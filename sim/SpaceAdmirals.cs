@@ -38,6 +38,7 @@ internal static partial class SpaceCmd
             "once" => new OnceHead(side),
             "tap" => new OnceHead(side, AttackManner.Close),
             "tapaway" => new OnceHead(side, AttackManner.KeepAway),
+            "flee" => new FleeHead(side),
             _ when head.StartsWith("click", StringComparison.Ordinal) => new ClickHead(side, head[5..]),
             _ => throw new ArgumentException($"Unknown leader '{who}'."),
         };
@@ -155,6 +156,32 @@ internal static partial class SpaceCmd
             var dear = v.Ships.Where(s => s.Side == side && v.Scene.Task is { } t && t.Side == side && t.Ships.Contains(s.Id)).ToList();
             var orders = (ships?.Think(v) ?? Array.Empty<SpaceOrder>()).Where(o => v.Tick < after * 10 || dear.All(s => s.Id != o.Ship)).ToList();
             if (v.Tick >= after * 10) foreach (var s in dear) if (s.Order?.Kind != SpaceOrderKind.Retreat) orders.Add(SpaceOrder.Retreat(s.Id));
+            return orders;
+        }
+    }
+
+    /// <summary>
+    /// Everybody runs with the ships of the task: these fly straight to the edge that lies farthest from where the enemy came out, all others stay beside them, and they jump as soon as their drives may count. That must not be the easy
+    /// way out of a fight about a transport. rule: m7-space-battle §31.2 (the Admiral, board 2026-12-27 19:12)
+    /// </summary>
+    private sealed class FleeHead(int side) : ISpaceCommander
+    {
+        private const int EdgePercent = 90;
+        private bool _off;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            if (v.Scene.Task is not { Kind: SpaceTaskKind.Escort } task || task.Side != side) return [];
+            var own = v.Ships.Where(s => s.Side == side).ToList(); var dear = own.Where(s => task.Ships.Contains(s.Id)).ToList();
+            if (dear.Count == 0) return [];
+            var orders = new List<SpaceOrder>();
+            if (!_off && v.Marks.FirstOrDefault() is { } from && SpaceMath.Length(from.Motion.Xmm, from.Motion.Ymm) is var far and > 0)
+            {
+                _off = true; long edge = v.Scene.RadiusMm * EdgePercent / 100;
+                foreach (var s in dear) orders.Add(SpaceOrder.Move(s.Id, (-from.Motion.Xmm * edge / far, -from.Motion.Ymm * edge / far)));
+                foreach (var s in own.Except(dear)) orders.Add(SpaceOrder.Escort(s.Id, dear[0].Id));
+            }
+            if (v.Tick >= task.Ready) foreach (var s in dear) if (s.Order?.Kind != SpaceOrderKind.Retreat) orders.Add(SpaceOrder.Retreat(s.Id));
             return orders;
         }
     }
