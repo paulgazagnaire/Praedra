@@ -117,7 +117,7 @@ public partial class SpaceCommand
     }
     bool StillLoaded(int u) => _view.Data[_log.Units[u].Class].Fighter is { Torpedoes: > 0 } && !_log.Downs.Any(d => d.Unit == u) && !_bombsGone.ContainsKey(u) && !_view.Fighters.Any(f => f.Id == u && f.Motion != null);
     /// <summary>Half the length of its hull on the screen.</summary>
-    float Rim1(int ship) => Math.Max(16, _log.Ships[ship].Length * 0.5f / Pixel());
+    float Rim1(int ship) => Math.Max(16, _log.Ships[ship].Length * 0.5f / Pixel(_s.Ships[ship].Node.Position));
     bool OnField(Vector2 p) => GetViewportRect().HasPoint(p) && !_panes.Any(q => q.Holds && q.On && q.Box.HasPoint(p));
     void Dashes(Overlay on, Vector2 from, Vector2 to, float leaves, float stops, float strong, bool runs)
     {

@@ -16,7 +16,6 @@ public static class SpaceLook
 {
     public const float Unit = 45f;              // metres in one unit of the target pictures
     public const float White = 4.266f;          // white point of the picture's tone curve; its square is WHITE2 in space_common.gdshaderinc
-    public const float Slant = 52f, Fov = 30f;  // the camera (check C1; the lens of the target pictures)
     public const float FieldRadius = 7500f;     // a normal field: 15 km across. A battle's own is SpaceScene.Radius
 
     // What follows belongs to the place of the battle that is worked out or drawn now. It is set before anything is worked out: read it there, never keep it in a static field.
@@ -24,11 +23,18 @@ public static class SpaceLook
     public static Vector3 Sun { get; private set; } = new SunLook().Way;
     /// <summary>The height of the gas sheet: 150 m below the ships (check L3).</summary>
     public static float GasY { get; private set; } = -150f;
+    /// <summary>The view of this place (order 208): degrees the camera looks down and how wide its lens is, 52 and 30 nearly everywhere (check C1; the lens of the target pictures); and how far down in the picture the place stands that it looks at, a share of its height: over a half, so that ground behind it and the sky come in.</summary>
+    public static float Slant { get; private set; } = new ViewLook().Slant; public static float Fov { get; private set; } = new ViewLook().Lens; public static float Low { get; private set; } = new ViewLook().Low;
+    /// <summary>A camera so far from the place it looks at: where it stands, seen from there, and the way back along its axis. The axis goes past the place, above it.</summary>
+    public static (Vector3 Stand, Vector3 Back) Stands(float turn, float slant, float far)
+    {
+        float a = Mathf.DegToRad(turn), s = Mathf.DegToRad(slant), under = s + MathF.Atan((2 * Low - 1) * MathF.Tan(Mathf.DegToRad(Fov / 2))); Vector3 To(float up) => new(MathF.Sin(a) * MathF.Cos(up), MathF.Sin(up), MathF.Cos(a) * MathF.Cos(up)); return (To(under) * far, To(s));
+    }
     /// <summary>Metres across the pictures of the field from above (shadows, fire light, wakes): 20 km for a field of 15.</summary>
     public static float Span { get; private set; } = 20000;
     public static float SpanOf(float radius) => Math.Max(20000, radius * 8 / 3);
     /// <summary>From here on this place's sun, gas and size count.</summary>
-    public static void Under(SunLook sun, GasLook gas, float radius) { Sun = sun.Way; GasY = -(gas?.Low ?? 150); Span = SpanOf(radius); SpaceBake.From(Sun); }
+    public static void Under(SunLook sun, GasLook gas, float radius, ViewLook view) { (Slant, Fov, Low) = (view.Slant, view.Lens, view.Low); if (System.Environment.GetEnvironmentVariable("TRY_VIEW") is { Length: > 0 } tried) { var n = tried.Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); (Slant, Fov, Low) = (n[0], n[1], n[2]); } /* TRY */ Sun = sun.Way; GasY = -(gas?.Low ?? 150); Span = SpanOf(radius); SpaceBake.From(Sun); }
 
     // the side colours of the whole game (Ui.You, Ui.Enemy), as light; fire is white, cream and yellow, never orange (check L17)
     public static readonly Vector3 You = new(0.10f, 0.40f, 0.87f), Foe = new(0.87f, 0.22f, 0.062f), Engine = new(0.16f, 0.62f, 1.35f);

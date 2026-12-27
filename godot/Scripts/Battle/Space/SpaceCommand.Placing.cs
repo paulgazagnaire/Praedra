@@ -20,7 +20,7 @@ public partial class SpaceCommand
     void PlaceShips()
     {
         bool holds = CanPlace && _left && _drawn && _grip == Grip.Ship; if (!holds) { if (_puts >= 0 && (!CanPlace || _grip != Grip.Ship)) Back1(_puts); if (!CanPlace) return; }
-        if (_view.Scene.Third is { } own) { float k = Mathf.DegToRad(Deg(own.Heading)); var mid = Place(own.X, own.Y); var along = new Vector3(MathF.Cos(k), 0, MathF.Sin(k)) * (own.HalfMm / 1000f); float px = Pixel(); _over.Dashes(mid - along, mid + along, Way * (holds ? 1 : 0.55f), 1.2f, 3 * px, 6 * px); }
+        if (_view.Scene.Third is { } own) { float k = Mathf.DegToRad(Deg(own.Heading)); var mid = Place(own.X, own.Y); var along = new Vector3(MathF.Cos(k), 0, MathF.Sin(k)) * (own.HalfMm / 1000f); float px = Pixel(mid); _over.Dashes(mid - along, mid + along, Way * (holds ? 1 : 0.55f), 1.2f, 3 * px, 6 * px); }
         if (!holds) return; if (_puts >= 0 && _puts != _gripShip) Back1(_puts); _puts = _gripShip; Hang(); Stands(_puts, _putAt ?? PointedMm, Heading1(_puts)); _s.Ships[_puts].Thin = _putAt == null ? 0.42f : 1;
     }
     (long X, long Y) PointedMm => SpaceLog.Mm(Ground(_mouse) + _gripOff);

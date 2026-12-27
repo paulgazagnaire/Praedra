@@ -54,10 +54,10 @@ public partial class SpaceCommand
         int best = -1; float least = Near + 0.01f, size = 1e9f;
         foreach (var s in _s.Ships)
         {
-            if (!Here(s)) continue; var pose = s.Node.Transform; if (Screen(pose.Origin).DistanceTo(p) > Near + s.Long / Pixel()) continue;
+            if (!Here(s)) continue; var pose = s.Node.Transform; if (Screen(pose.Origin).DistanceTo(p) > Near + s.Long / Pixel(pose.Origin)) continue;
             float off = SpaceOutline.Off(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin)).Select(Screen).ToArray(), p); if (off < least - 0.5f || off <= least + 0.5f && s.Long < size && off <= Near) { least = off; size = s.Long; best = s.Index; }
         }
-        if (best >= 0) return best; foreach (var (ship, spots, half, _) in _s.Names()) if (Here(_s.Ships[ship]) && spots.Any(q => Screen(new Vector3(q.X, 0, q.Y)).DistanceTo(p) < half / Pixel() + 6)) return ship; return -1;
+        if (best >= 0) return best; foreach (var (ship, spots, half, _) in _s.Names()) if (Here(_s.Ships[ship]) && spots.Any(q => Screen(new Vector3(q.X, 0, q.Y)).DistanceTo(p) < half / Pixel(new Vector3(q.X, 0, q.Y)) + 6)) return ship; return -1;
     }
 
     /// <summary>For the checks: whom a click there is for, how far beside a hull it is, and whether a contact lies there.</summary>
@@ -69,13 +69,15 @@ public partial class SpaceCommand
     int Aims(Vector2 p)
     {
         int on = Under(p); if (on >= 0 || Nobody || Watching || _backing || _turns || _puts >= 0 || Input.IsKeyPressed(Key.Shift) || Unknown(p) != null || Hold(p).Grip != Grip.Box) return on;
-        int best = -1; float most = MeantWithin, least = most; foreach (var s in _s.Ships) { if (!Here(s)) continue; var pose = s.Node.Transform; if (Screen(pose.Origin).DistanceTo(p) > most + s.Long / Pixel()) continue; float off = SpaceOutline.Off(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin)).Select(Screen).ToArray(), p); if (off < least) (least, best) = (off, s.Index); }
-        if (best < 0 || Mine(best)) return -1; var at = Ground(p); foreach (var r in _view.Scene.RockCircles) { var mid = SpaceLog.Place(r.X, r.Y) with { Y = 0 }; float far = mid.DistanceTo(at), wide = r.R / 1000f; if (far <= wide || (far - wide) / Pixel() < 2 * most && Screen(mid + (at - mid) * (wide / far)).DistanceTo(p) < least) return -1; }
+        int best = -1; float most = MeantWithin, least = most; foreach (var s in _s.Ships) { if (!Here(s)) continue; var pose = s.Node.Transform; if (Screen(pose.Origin).DistanceTo(p) > most + s.Long / Pixel(pose.Origin)) continue; float off = SpaceOutline.Off(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin)).Select(Screen).ToArray(), p); if (off < least) (least, best) = (off, s.Index); }
+        if (best < 0 || Mine(best)) return -1; var at = Ground(p); foreach (var r in _view.Scene.RockCircles) { var mid = SpaceLog.Place(r.X, r.Y) with { Y = 0 }; float far = mid.DistanceTo(at), wide = r.R / 1000f; if (far <= wide || (far - wide) / Pixel(at) < 2 * most && Screen(mid + (at - mid) * (wide / far)).DistanceTo(p) < least) return -1; }
         return best;
     }
 
     /// <summary>Metres on the field in a point of the window, in the middle of the picture.</summary>
     float Pixel() => _s.Across / Math.Max(1, GetViewportRect().Size.X);
+    /// <summary>Metres in a pixel at this very place, and how high a circle on the field shows there as a share of its width: seen from low down neither is the same all over the picture (order 208).</summary>
+    float Pixel(Vector3 at) => 2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)) * _s.Deep(at) / Math.Max(1, GetViewportRect().Size.Y); float FlatAt(Vector3 at) => _s.Lying(at);
 
     /// <summary>What the pointer says a right click would do: a shield over a ship of yours, a cross-hair over an enemy.</summary>
     public TacticalLook.Cursor Hand { get; private set; }
@@ -109,7 +111,7 @@ public partial class SpaceCommand
     public Vector2 Pointer { get; private set; } = new(-1, -1);
     InputEventMouseButton _up; // a button came up: the field hears of it before the next picture, or, when something else has taken it (a panel that has come under the pointer), it is told here. Without that a box stayed at the pointer for the rest of the battle
     public override void _Input(InputEvent e) { if (FilmRuns) return; if (e is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left or MouseButton.Right }) _up = MakeInputLocal(e) as InputEventMouseButton; if (e is not InputEventMouseMotion { Relative: var by } || by.LengthSquared() > 1) _handAt = _real; if (e is InputEventMouse && MakeInputLocal(e) is InputEventMouse m) { if (m.Position != Pointer) _movedAt = _real; Pointer = m.Position; } }
-    void Slide(Vector2 metres) => _eye.Slide(metres.X, -metres.Y / Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)));
+    void Slide(Vector2 metres) => _eye.Slide(metres.X, -metres.Y / FlatAt(_eye.Look));
 
     void Button(InputEventMouseButton b)
     {

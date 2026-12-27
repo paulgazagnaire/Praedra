@@ -86,10 +86,10 @@ public partial class SpaceCommand
     /// <summary>At the start it stands beside the ship itself, and stays on the side of it where it came up.</summary>
     (Rect2 At, int Round)? BesideOf(Window1 w)
     {
-        var size = SizeOf(_admirals[w.Side], w.Line); var (mid, high) = Ring(_s.Ships[w.Beside]); float wide = high / Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)) + 18; high += 40; // its name stands over the ring, or under it
+        var size = SizeOf(_admirals[w.Side], w.Line); var (mid, high) = Ring(_s.Ships[w.Beside]); float wide = high / FlatAt(_s.Ships[w.Beside].Node.Position) + 18; high += 40; // its name stands over the ring, or under it
         Vector2[] round = [new(wide, -size.Y / 2), new(-wide - size.X, -size.Y / 2), new(-size.X / 2, -high - size.Y), new(wide * 0.6f, -high - size.Y), new(-wide * 0.6f - size.X, -high - size.Y), new(-size.X / 2, high)];
         foreach (bool clear in w.Round < 0 ? new[] { true, false } : [false]) for (int i = w.Round < 0 ? 0 : w.Round; i < (w.Round < 0 ? round.Length * 4 : w.Round + 1); i++) { var at = round[i % round.Length]; var box = new Rect2((mid + at + (at + size / 2).Normalized() * (i / round.Length * 40)).Round(), size); if (Clear(box, 0, true) && !(clear && Shaded(box))) return (box, i); } return null; // nor over another ship of his with its shade, if there is such a place: a Writ of The Canyon was half gone beside the words
-        bool Shaded(Rect2 at) => _view.Ships.Where(s => s.Side == Side && s.Id != w.Beside).Any(s => { var (mid1, up) = Ring(_s.Ships[s.Id]); var half = new Vector2(up / Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), up); return at.Grow(FaceShade).Intersects(new Rect2(mid1 - half, half * 2)); });
+        bool Shaded(Rect2 at) => _view.Ships.Where(s => s.Side == Side && s.Id != w.Beside).Any(s => { var (mid1, up) = Ring(_s.Ships[s.Id]); var half = new Vector2(up / FlatAt(_s.Ships[s.Id].Node.Position), up); return at.Grow(FaceShade).Intersects(new Rect2(mid1 - half, half * 2)); });
     }
     /// <summary>Nothing lies there that the player needs: none of his ships, not the pointer, nothing that is written, not the middle of the picture. more: so much more room than when it already stands.</summary>
     bool Clear(Rect2 at, float more, bool beside)
@@ -100,7 +100,7 @@ public partial class SpaceCommand
     /// <summary>A ship lies there, with the ring it stands in: one of the player's, or one of the enemy's.</summary>
     bool Lies(Rect2 at, bool own)
     {
-        float flat = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)); foreach (var s in _view.Ships) if (s.Side == Side == own) { var (mid, high) = Ring(_s.Ships[s.Id]); var half = new Vector2(high / flat, high); if (at.Intersects(new Rect2(mid - half, half * 2))) return true; } return false;
+        foreach (var s in _view.Ships) if (s.Side == Side == own) { var (mid, high) = Ring(_s.Ships[s.Id]); var half = new Vector2(high / FlatAt(_s.Ships[s.Id].Node.Position), high); if (at.Intersects(new Rect2(mid - half, half * 2))) return true; } return false;
     }
 
     /// <summary>The face, and beside it the name and the line; the enemy's the other way round, at the right edge.</summary>
@@ -122,7 +122,7 @@ public partial class SpaceCommand
         foreach (var (ship, box) in _starAt) { var at = new Vector2(box.Position.X - 9, box.GetCenter().Y - 4).Round(); var ink = Yours(ship) ? Blue : Orange; if (HasStar(ship)) { Stamp(on, Star5, at, ink); at.X -= 11; } if (IsAbout(ship)) Stamp(on, About, at, ink); }
     }
     readonly List<(int Ship, Rect2 Box)> _starAt = new();
-    void Stars() { _starAt.Clear(); if (Over || Opening) return; foreach (var n in _s.Names()) if (n.Lit > 0.5f && (HasStar(n.Ship) || IsAbout(n.Ship)) && n.Spots.All(q => InFront(new Vector3(q.X, 0, q.Y))) && n.Spots.Any(q => Legible(new Vector3(q.X, 0, q.Y))) /* no star and no mark alone in the line under the clock or on a button, over a name that lies under it */) { var p = n.Spots.Select(q => Screen(new Vector3(q.X, 0, q.Y))).ToArray(); var box = new Rect2(p[0], Vector2.Zero); foreach (var q in p) box = box.Expand(q); _starAt.Add((n.Ship, box.Grow(n.Half / Pixel()))); } }
+    void Stars() { _starAt.Clear(); if (Over || Opening) return; foreach (var n in _s.Names()) if (n.Lit > 0.5f && (HasStar(n.Ship) || IsAbout(n.Ship)) && n.Spots.All(q => InFront(new Vector3(q.X, 0, q.Y))) && n.Spots.Any(q => Legible(new Vector3(q.X, 0, q.Y))) /* no star and no mark alone in the line under the clock or on a button, over a name that lies under it */) { var p = n.Spots.Select(q => Screen(new Vector3(q.X, 0, q.Y))).ToArray(); var box = new Rect2(p[0], Vector2.Zero); foreach (var q in p) box = box.Expand(q); _starAt.Add((n.Ship, box.Grow(n.Half / Pixel(_s.Ships[n.Ship].Node.Position)))); } }
 
     /// <summary>On the card at the end: the Admiral of the side that has won, with a line.</summary>
     (string Name, string Line)? VictorOf(Rules.SpaceBattle ended) => _faces && Rules.SpaceLeaders.AtTheEnd(ended) is { } moment && _leaders[_admirals[ended.Result.Winner]] is { } who ? (who.Name, who.Says(moment)) : null;

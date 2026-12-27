@@ -17,11 +17,11 @@ public partial class SpaceCommand
     SpaceSquadron FighterAt(Vector2 p)
     {
         SpaceSquadron best = null; float least = 1e9f;
-        foreach (var q in _s.Wing.All) { if (!q.Flies(_clock)) continue; float off = Screen(q.Way(_clock)).DistanceTo(p); if (off < least && off <= Math.Max(FighterRoom, q.Drawn * 0.5f / Pixel())) (best, least) = (q, off); }
+        foreach (var q in _s.Wing.All) { if (!q.Flies(_clock)) continue; float off = Screen(q.Way(_clock)).DistanceTo(p); if (off < least && off <= Math.Max(FighterRoom, q.Drawn * 0.5f / Pixel(q.Way(_clock)))) (best, least) = (q, off); }
         return best;
     }
 
-    float FighterRing(SpaceSquadron q) => Math.Max(q.Drawn * 0.8f, FighterRoom * 1.15f * Pixel());
+    float FighterRing(SpaceSquadron q) => Math.Max(q.Drawn * 0.8f, FighterRoom * 1.15f * Pixel(q.Way(_clock)));
     /// <summary>The ring of a ship, smaller: four broken quarters that turn with it.</summary>
     void DrawFighterRing()
     {

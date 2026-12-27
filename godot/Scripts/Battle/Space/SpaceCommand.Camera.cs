@@ -12,17 +12,19 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- what a camera would see
 
     /// <summary>A camera that looks at a place from so many metres across, turned as it is now: its three axes, how far away it stands, and what a unit away from its middle is worth.</summary>
-    readonly record struct Lens(Vector3 Right, Vector3 Up, Vector3 Back, float Away, float Half, float Aspect, Vector2 Size)
+    readonly record struct Lens(Vector3 Right, Vector3 Up, Vector3 Back, Vector3 Stand, float Half, float Aspect, Vector2 Size)
     {
-        /// <summary>Where a place shows. from: the camera's place less the one it looks at is always Back × Away, so only the difference to that one counts.</summary>
-        public Vector2 See(Vector3 look, Vector3 at) { var d = at - look; float deep = Math.Max(1, Away - d.Dot(Back)); return Size / 2 * new Vector2(1 + d.Dot(Right) / (deep * Half * Aspect), 1 - d.Dot(Up) / (deep * Half)); }
+        /// <summary>Where a place shows. The camera's place less the one it looks at is always the same, so only the difference to that one counts.</summary>
+        public Vector2 See(Vector3 look, Vector3 at) { var d = at - look - Stand; float deep = Math.Max(1, -d.Dot(Back)); return Size / 2 * new Vector2(1 + d.Dot(Right) / (deep * Half * Aspect), 1 - d.Dot(Up) / (deep * Half)); }
+        /// <summary>Pixels in a metre there, and how high a circle on the field shows as a share of its width.</summary>
+        public (float Metre, float Lying) There(Vector3 look, Vector3 at) { var d = at - look - Stand; float deep = Math.Max(1, -d.Dot(Back)); return (Size.Y / (2 * Half * deep), Math.Clamp(-d.Y / deep, 0.05f, 1)); }
         /// <summary>The place on the field that shows there, less the one the camera looks at.</summary>
-        public Vector3 On(Vector2 p) { var n = p / (Size / 2) - Vector2.One; var way = Right * (n.X * Half * Aspect) - Up * (n.Y * Half) - Back; var from = Back * Away; return from + way * (from.Y / Math.Max(1e-3f, -way.Y)); }
+        public Vector3 On(Vector2 p) { var n = p / (Size / 2) - Vector2.One; var way = Right * (n.X * Half * Aspect) - Up * (n.Y * Half) - Back; var from = Stand; return from + way * (from.Y / Math.Max(1e-3f, -way.Y)); }
     }
-    Lens From(float across, float turn, float slant = SpaceLook.Slant)
+    Lens From(float across, float turn, float? slant = null)
     {
-        var size = GetViewportRect().Size; float aspect = size.X / Math.Max(1, size.Y), half = Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)), s = Mathf.DegToRad(slant), a = Mathf.DegToRad(turn); var back = new Vector3(Mathf.Sin(a) * Mathf.Cos(s), Mathf.Sin(s), Mathf.Cos(a) * Mathf.Cos(s)); var right = new Vector3(Mathf.Cos(a), 0, -Mathf.Sin(a));
-        return new Lens(right, back.Cross(right), back, across / (2 * half * aspect), half, aspect, size);
+        var size = GetViewportRect().Size; float aspect = size.X / Math.Max(1, size.Y), half = Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)), a = Mathf.DegToRad(turn); var (stand, back) = SpaceLook.Stands(turn, slant ?? SpaceLook.Slant, across / (2 * half * aspect)); var right = new Vector3(Mathf.Cos(a), 0, -Mathf.Sin(a));
+        return new Lens(right, back.Cross(right), back, stand, half, aspect, size);
     }
 
     /// <summary>The camera that has all these ships in the free part of the picture, circle and name, no nearer than now and no farther than most, with a good margin if there can be one; nothing when there is none.</summary>
@@ -39,10 +41,10 @@ public partial class SpaceCommand
     /// <summary>The best place to look at from so wide, with all of them in the free part; nothing when there is none.</summary>
     Vector3? Best((Vector3 At, float Reach)[] all, Rect2[] blocks, float across, float enough, (Vector3 At, float Reach)[] free = null) // free: they need not be in the picture, but not under a panel either
     {
-        var size = GetViewportRect().Size; var mid = all.Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / all.Length; const float Good = 60; var lens = From(across, _eye.Turn); (float Worth, Vector3 Look) best = (float.NegativeInfinity, default); var away = new Vector3(-lens.Right.Z, 0, lens.Right.X) * -1;
+        var size = GetViewportRect().Size; var mid = all.Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / all.Length; const float Good = 60; var lens = From(across, _eye.Turn); (float Worth, Vector3 Look) best = (float.NegativeInfinity, default); var away = new Vector3(-lens.Right.Z, 0, lens.Right.X) * -1; float deep = Math.Max(1, 0.788f / lens.There(mid, mid).Lying); // from lower down the picture reaches so much farther over the field
         for (int x = -12; x <= 12; x++) for (int z = -12; z <= 12; z++)
         {
-            var look = _eye.Within(mid + lens.Right * (across * 0.035f * x) + away * (across * 0.03f * z), across); float room = Spare(all, blocks, lens, look, across, enough); if (room < enough) continue;
+            var look = _eye.Within(mid + lens.Right * (across * 0.035f * x) + away * (across * 0.03f * deep * z), across); float room = Spare(all, blocks, lens, look, across, enough); if (room < enough) continue;
             float worth = Math.Min(room, Good * Tall) - 0.2f * lens.See(look, mid).DistanceTo(size / 2) - (free is { Length: > 0 } ? size.X * Covered(free, blocks, lens, look, across) : 0); if (worth > best.Worth) best = (worth, look);
         }
         return best.Worth > float.NegativeInfinity ? best.Look : null;
@@ -50,9 +52,9 @@ public partial class SpaceCommand
     /// <summary>The least distance of any circle with its name to the picture's edge or to something that is written; below nothing: it lies under it. Once it is less than enough nobody needs it exactly.</summary>
     float Spare((Vector3 At, float Reach)[] all, Rect2[] blocks, Lens lens, Vector3 look, float across, float enough, bool hulls = false, bool names = true) // hulls: not the rings; names: with room for them under the rings
     {
-        var size = lens.Size; float k = Tall, flat = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), least = 1e9f, metre = size.X / across; foreach (var (at, reach) in all)
+        var size = lens.Size; float k = Tall, least = 1e9f; foreach (var (at, reach) in all)
         {
-            var p = lens.See(look, at); float r = reach * metre * (hulls ? 0.5f / RingWide : 1); var box = new Rect2(p.X - r, p.Y - r * flat, 2 * r, 2 * r * flat).GrowSide(Godot.Side.Bottom, names ? 34 * k : 0); least = Math.Min(least, Math.Min(Math.Min(box.Position.X, box.Position.Y), Math.Min(size.X - box.End.X, size.Y - box.End.Y)));
+            var p = lens.See(look, at); var (metre, flat) = lens.There(look, at); float r = reach * metre * (hulls ? 0.5f / RingWide : 1); var box = new Rect2(p.X - r, p.Y - r * flat, 2 * r, 2 * r * flat).GrowSide(Godot.Side.Bottom, names ? 34 * k : 0); least = Math.Min(least, Math.Min(Math.Min(box.Position.X, box.Position.Y), Math.Min(size.X - box.End.X, size.Y - box.End.Y)));
             foreach (var b in blocks) least = Math.Min(least, Math.Max(Math.Max(b.Position.X - box.End.X, box.Position.X - b.End.X), Math.Max(b.Position.Y - box.End.Y, box.Position.Y - b.End.Y))); if (least < enough) return least;
         }
         return least;

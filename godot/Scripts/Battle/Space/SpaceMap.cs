@@ -25,6 +25,8 @@ public abstract class SpaceMap
     public virtual Color ChartGas => new("#6f8f88"); public virtual Color ChartSolid => new("#a9a69c");
     /// <summary>Where the light comes from, how high, its colour and strength, and the weak light on the dark sides.</summary>
     public virtual SunLook Sun => new();
+    /// <summary>How the camera stands here: nearly everywhere like in the others.</summary>
+    public virtual ViewLook View => new();
     /// <summary>The gas sheet and the veils under it; null: this place has none.</summary>
     public virtual GasLook Gas => new();
     /// <summary>Stars, far clouds, planets, moons, rings, suns.</summary>
@@ -79,6 +81,9 @@ public abstract class SpaceMap
     /// <summary>In a wide field (22 km, for an Edict) the same place lies farther apart and its things are a little bigger (order 77 A).</summary>
     public const float WidePlaces = 22f / 15, WideSizes = 1.2f; // the rules' own numbers (SpaceGround)
 }
+
+/// <summary>The camera of a place (order 208): degrees it looks down, degrees its lens is high, and how far down in the picture the place stands that it looks at (a share of its height).</summary>
+public sealed record ViewLook(float Slant = 52, float Lens = 30, float Low = 0.5f);
 
 /// <summary>The one sun of a place. The defaults are the target pictures'.</summary>
 public sealed record SunLook

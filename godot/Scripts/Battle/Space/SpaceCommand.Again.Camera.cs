@@ -41,7 +41,7 @@ public partial class SpaceCommand
     {
         if (Filmed == null) return false; float way = Mathf.Wrap(turn - _eye.Turn, -180, 180); foreach (float t in new[] { 0.2f, 0.35f, 0.5f, 0.65f, 0.8f })
         {
-            float wide = Mathf.Lerp(_eye.Across, across, t); var lens = From(wide, _eye.Turn + way * t, Mathf.Lerp(_eye.Slant, slant, t)); var at = _eye.Look.Lerp(look, t); var cam = at + lens.Back * lens.Away;
+            float wide = Mathf.Lerp(_eye.Across, across, t); var lens = From(wide, _eye.Turn + way * t, Mathf.Lerp(_eye.Slant, slant, t)); var at = _eye.Look.Lerp(look, t); var cam = at + lens.Stand;
             foreach (var r in _view.Scene.RockCircles) { var rock = SpaceLog.Place(r.X, r.Y) with { Y = 0 }; float round = r.R / 1000f; var d = at - cam; float near = Math.Clamp((rock - cam).Dot(d) / d.LengthSquared(), 0, 1); if (cam.DistanceTo(rock) < round * 1.2f + 100 || near < 0.9f && (cam + d * near).DistanceTo(rock) < round * 0.8f || at.DistanceTo(rock) < round && round > wide * 0.15f) return true; }
         }
         return false;
@@ -55,7 +55,7 @@ public partial class SpaceCommand
             if (s.Id == what.Ship || s.Id == what.With || !Great(s.Id)) continue; float r = _s.Ships[s.Id].Long * 0.5f / across * size.X; var p = lens.See(look, Unit1(s.Id)); bool some = p.X > -r && p.X < size.X + r && p.Y > -r && p.Y < size.Y + r, all = p.X > r && p.X < size.X - r && p.Y > r * 0.6f && p.Y < size.Y - r * 0.6f;
             if (some && !all) cost += Math.Min(1, r / (size.X * 0.15f)) * 0.6f;
         }
-        var cam = look + lens.Back * lens.Away; foreach (var (at, reach) in Bursts1()) if (cam.DistanceTo(at) < reach) cost += 4;
+        var cam = look + lens.Stand; foreach (var (at, reach) in Bursts1()) if (cam.DistanceTo(at) < reach) cost += 4;
         // nor another hull or a great wreck between it and the ship it shows, nor right before the lens
         var d = Unit1(what.Ship) - cam; for (int i = 0; i < _log.Ships.Length; i++) if (i != what.Ship && i != what.With && Great(i) && (Broke(i) || _s.Ships[i].Flight.There(_clock))) { var p = Unit1(i); /* a wreck is not "there" any more, but it flies on and stands in the way */ float l = Long1(i), near = Math.Clamp((p - cam).Dot(d) / d.LengthSquared(), 0, 1); if (cam.DistanceTo(p) < l * 0.8f) cost += 1.5f; else if (near < 0.95f && (cam + d * near).DistanceTo(p) < l * 0.35f) cost += 1.5f; }
         return cost;

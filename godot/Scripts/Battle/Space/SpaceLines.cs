@@ -13,7 +13,7 @@ public partial class SpaceLines : Node3D
     readonly Dictionary<Node3D, float> _shown = new(); // ships of a battle: how much of them is in sight
 
     /// <summary>A word on its circle. at: where on the circle, in radians from the camera's side, to the right positive. fade 0 to 1.</summary>
-    sealed class Title { public MeshInstance3D Node; public Node3D Ship; public ShaderMaterial Mat; public float R, Round, High, Wide, Best, At = float.NaN, Next, Fade = 1, Grow = 1, Aside, Room; public bool Near; public readonly Vector2[] Spots = new Vector2[7]; }
+    sealed class Title { public MeshInstance3D Node; public Node3D Ship; public ShaderMaterial Mat; public float R, Round, High, Wide, Best, At = float.NaN, Next, Fade = 1, Grow = 1, Aside, Room, Up = 1, Long = 1, Lying = 1; public bool Near; public readonly Vector2[] Spots = new Vector2[7]; }
     /// <summary>A hull as the names see it: middle, way, half length and half width on the field, with room for its height as seen from the camera.</summary>
     readonly record struct Body(Vector2 At, Vector2 Way, float Long, float Wide, float Ring, Node3D Ship, float Half, float Beam, float Rise); // Half, Beam: without that room; Rise: how far its height reaches along the view
 
@@ -98,21 +98,21 @@ public partial class SpaceLines : Node3D
     {
         foreach (var (ring, ship, round) in _rings) { ring.Position = ship.Position; ring.Rotation = new Vector3(0, ship.Rotation.Y, 0); ring.Visible = ship.Visible; if (round > 0) ring.Scale = Vector3.One * (Drawn(round) / round); }
         foreach (var w in _words) if (w.Round > 0) w.R = Drawn(w.Round) * 1.1f + 47 + w.High * 0.45f;
-        _below.Clear(); foreach (var s in all) if (s.Index >= 0) { _shown[s.Node] = s.Shown * Strong; if (Under != null) _below[s.Node] = s.InSight ? Under(s.Index) * scale / (metre * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant))) : -1; }
+        _below.Clear(); foreach (var s in all) if (s.Index >= 0) { _shown[s.Node] = s.Shown * Strong; if (Under != null) _below[s.Node] = s.InSight ? Under(s.Index) * scale / (Eye.Metre(s.Node.Position) * Eye.Lying(s.Node.Position)) : -1; }
         for (int i = 0; i < _rings.Count; i++) if (_shown.TryGetValue(_rings[i].ship, out float shown)) { _rings[i].ring.Visible &= shown > 0; _mats[i].Put("fade", shown); }
         if (Full != null) { _full.Clear(); foreach (var s in all) if (s.Index >= 0) _full[s.Node] = Full(s.Index); for (int i = 0; i < _rings.Count; i++) if (_full.TryGetValue(_rings[i].ship, out float full)) _mats[i].Put("full", full); }
         foreach (var m in _mats) m.Put("screen_scale", scale);
         _bodies.Clear(); var from = _toCamera = new Vector2(Mathf.Sin(cameraYaw), Mathf.Cos(cameraYaw));
         foreach (var s in all)
         {
-            if (!s.Node.Visible) continue; var f = s.Forward; var way = new Vector2(f.X, f.Z).Normalized(); float big = s.Flight?.Scale ?? 1, rise = s.Kind.Size.Y * big * 0.5f / Mathf.Tan(Mathf.DegToRad(SpaceLook.Slant)), along = Math.Abs(way.Dot(from));
+            if (!s.Node.Visible) continue; var f = s.Forward; var way = new Vector2(f.X, f.Z).Normalized(); float big = s.Flight?.Scale ?? 1, rise = s.Kind.Size.Y * big * 0.5f * Eye.Leans(s.Node.Position), along = Math.Abs(way.Dot(from));
             _bodies.Add(new Body(Flat(s.Node), way, s.Long * 0.5f + rise * along, s.Kind.Size.X * big * 0.5f + rise, SpaceScene.SideRing(s), s.Node, s.Long * 0.5f, s.Kind.Size.X * big * 0.5f, rise));
         }
         _laid.Clear(); if (first != null) foreach (var w in first._words) if (w.Node.Visible) _laid.Add(w);
         foreach (var w in _words)
         {
             float seen = _shown.TryGetValue(w.Ship, out float some) ? some : 1; w.Room = _below.GetValueOrDefault(w.Ship); if (w.Room < 0) seen = 0; /* on the player's screen the name of a lost ship goes at once: a mark with words of its own takes its place */ if (!w.Ship.Visible || seen <= 0) { w.Node.Visible = false; w.At = float.NaN; continue; }
-            w.Grow = Math.Max(MathF.Pow(Math.Max(1, metre / (Playing * scale)), 0.54f - 1), Math.Max(Least * scale, 21) / Math.Max(1e-6f, w.High * metre)); // closer than at the playing distance it grows more slowly than the ship, 1.6 times from 10 km to 4.2 km as in the target pictures; in the widest view, and in a small window, it stays large enough to read
+            (metre, w.Lying) = (Eye.Metre(w.Ship.Position), Eye.Lying(w.Ship.Position)); w.Grow = Math.Max(MathF.Pow(Math.Max(1, metre / (Playing * scale)), 0.54f - 1), Math.Max(Least * scale, 21) / Math.Max(1e-6f, w.High * metre)); // closer than at the playing distance it grows more slowly than the ship, 1.6 times from 10 km to 4.2 km as in the target pictures; in the widest view, and in a small window, it stays large enough to read
             if (float.IsNaN(w.At) || dt <= 0 && !Free(w, w.At, cameraYaw, 20, out _)) { w.At = w.Next = Pick(w, cameraYaw); w.Fade = 1; }
             else if (w.Next == w.At)
             {
@@ -122,7 +122,7 @@ public partial class SpaceLines : Node3D
             if (w.Next != w.At) { w.Fade -= dt / 0.12f; if (w.Fade <= 0) { w.At = w.Next = Pick(w, cameraYaw); w.Fade = 0; } } else w.Fade = Math.Min(1, w.Fade + dt / 0.2f);
             bool shown = w.At != Nowhere && Free(w, w.At, cameraYaw, 0, out _); w.Node.Visible = shown; if (!shown) continue; _laid.Add(w);
             w.Node.Position = w.Ship.Position; w.Node.Rotation = new Vector3(0, cameraYaw, 0); bool near = Math.Abs(w.At) < Mathf.Pi / 2;
-            w.Mat.Put("place", new Vector4(w.R + (w.Grow - 1) * w.High * 0.5f, w.At, w.High * w.Grow, w.Wide * w.Grow)); w.Mat.Put("near", near ? 1f : -1f); w.Mat.Put("fade", w.Fade * seen);
+            (w.Up, w.Long) = Lifts(w.Lying, w.At); w.Mat.Put("place", new Vector4(w.R + (w.Grow * w.Up - 1) * w.High * 0.5f, w.At, w.High * w.Grow * w.Up, w.Wide * w.Grow * w.Long)); w.Mat.Put("near", near ? 1f : -1f); w.Mat.Put("fade", w.Fade * seen);
         }
     }
 
@@ -161,18 +161,36 @@ public partial class SpaceLines : Node3D
     public Func<Vector3, bool> Stands;
     /// <summary>How much room the bars of this ship take beyond its name, in pixels of a picture 1,920 wide. Nothing: there are none.</summary>
     public Func<int, float> Under; readonly Dictionary<Node3D, float> _below = new();
+    /// <summary>Where the camera stands and which way is back from what it looks at; Pixels: what a thing as big as it is far off takes of the picture. Set before <see cref="Follow"/>.</summary>
+    public readonly record struct Seen(Vector3 At, Vector3 Back, float Pixels)
+    {
+        float Deep(Vector3 at) => Math.Max(1, (At - at).Dot(Back));
+        /// <summary>Screen pixels in a metre there.</summary>
+        public float Metre(Vector3 at) => Pixels / Deep(at);
+        /// <summary>How high a circle on the field shows there, as a share of its width.</summary>
+        public float Lying(Vector3 at) => Math.Clamp((At.Y - at.Y) / Deep(at), 0.05f, 1);
+        /// <summary>How many metres behind it the point of the field lies that a thing one metre over the field covers.</summary>
+        public float Leans(Vector3 at) => new Vector2(At.X - at.X, At.Z - at.Z).Length() / Math.Max(1, At.Y - at.Y);
+    }
+    public Seen Eye;
+    /// <summary>Seen from low down (order 208) all that lies on the field is foreshortened, and a name before the bow would be a smear: it is made so much higher and longer that its letters show as they do from the common height. On the field's common view: 1 and 1.</summary>
+    static (float Up, float Long) Lifts(float lying, float at)
+    {
+        if (lying >= Common) return (1, 1); float s = Mathf.Sin(at), c = Mathf.Cos(at); s *= s; c *= c; float was = Common * Common, now = lying * lying; return (Mathf.Sqrt((s + was * c) / (s + now * c)), Mathf.Sqrt((c + was * s) / (c + now * s)));
+    }
+    const float Common = 0.66f; // the least there is of it in the picture from 52 degrees: at its far edge
     Vector2 _toCamera; /// <summary>The point of the plane that lies behind a ship for the camera: the ship's own place, but for one that has risen over a friend (SpaceLevels).</summary>
-    Vector2 Flat(Node3D ship) => new Vector2(ship.Position.X, ship.Position.Z) - _toCamera * (ship.Position.Y / Mathf.Tan(Mathf.DegToRad(SpaceLook.Slant)));
-    bool Hidden(Title w) { if (Open == null || !(Stands ?? Open)(w.Ship.Position)) return false; var o = Flat(w.Ship); foreach (var q in w.Spots) { var high = (q - o).Normalized() * (w.High * w.Grow * 0.36f); if (!Open(new Vector3(q.X + high.X, 0, q.Y + high.Y)) || !Open(new Vector3(q.X - high.X, 0, q.Y - high.Y))) return true; } return false; } // where Free last looked; a ship that is out of the picture keeps its name where it is
+    Vector2 Flat(Node3D ship) => new Vector2(ship.Position.X, ship.Position.Z) - _toCamera * (ship.Position.Y * Eye.Leans(ship.Position));
+    bool Hidden(Title w) { if (Open == null || !(Stands ?? Open)(w.Ship.Position)) return false; var o = Flat(w.Ship); foreach (var q in w.Spots) { var high = (q - o).Normalized() * (w.High * w.Grow * w.Up * 0.36f); if (!Open(new Vector3(q.X + high.X, 0, q.Y + high.Y)) || !Open(new Vector3(q.X - high.X, 0, q.Y - high.Y))) return true; } return false; } // where Free last looked; a ship that is out of the picture keeps its name where it is
 
     const float Crowds = 0.3f, BarsWide = 1.2f; // what each spot inside another ship's ring costs: with half of them there the other side is better; half the bars' width against their room
     /// <summary>Whether a name could lie there with this much room (metres) to every hull and every name laid out before it. crowded: how much of it would lie inside another ship's ring.</summary>
     const float Deck = 0.6f; // a name over the deck of a friend its ship is just passing over: only when there is no place beside the hulls, but better than none
     static bool Above(Title w, Body b) => w.Ship.Position.Y > b.Ship.Position.Y + 40;
     /// <summary>From a point of the field to a hull as it looks in the picture: what lies along the view is foreshortened there. In metres across the picture; nothing: over it.</summary>
-    static float Beside(Body b, Vector2 p, float yaw)
+    float Beside(Body b, Vector2 p, float yaw)
     {
-        var right = new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw)); var near = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw)) * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)); Vector2 Seen(Vector2 v) => new(v.Dot(right), v.Dot(near)); var l = Seen(b.Way * b.Half); var w = Seen(b.Way.Orthogonal() * b.Beam); float least = 1e9f; Span<Vector2> c = [l + w, l - w, -l - w, -l + w];
+        var right = new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw)); var near = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw)) * Eye.Lying(b.Ship.Position); Vector2 Seen(Vector2 v) => new(v.Dot(right), v.Dot(near)); var l = Seen(b.Way * b.Half); var w = Seen(b.Way.Orthogonal() * b.Beam); float least = 1e9f; Span<Vector2> c = [l + w, l - w, -l - w, -l + w];
         for (int k = -2; k <= 2; k++) // its deck, its keel and what lies between them
         {
             var e = p - b.At + new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw)) * (b.Rise * k / 2f); if (Math.Abs(e.Dot(b.Way)) < b.Half && Math.Abs(e.Cross(b.Way)) < b.Beam) return 0; var at = Seen(e); for (int i = 0; i < 4; i++) { var a = c[i]; var side = c[(i + 1) % 4] - a; least = Math.Min(least, (a + side * Math.Clamp((at - a).Dot(side) / Math.Max(1e-3f, side.LengthSquared()), 0, 1)).DistanceTo(at)); }
@@ -181,7 +199,7 @@ public partial class SpaceLines : Node3D
     }
     bool Free(Title w, float at, float yaw, float room, out float crowded)
     {
-        crowded = 0; float high = w.High * w.Grow, r = w.R + (w.Grow - 1) * w.High * 0.5f, half = high * 0.36f, wide = w.Wide * w.Grow * 0.5f; var o = Flat(w.Ship);
+        crowded = 0; var (up, along) = Lifts(w.Lying, at); float high = w.High * w.Grow * up, r = w.R + (w.Grow * up - 1) * w.High * 0.5f, half = high * 0.36f, wide = w.Wide * w.Grow * along * 0.5f; var o = Flat(w.Ship);
         Body? own = null; foreach (var b in _bodies) if (b.Ship == w.Ship) own = b; float gap = own is { } me ? r - me.Ring : 0, mine = own is { } hull && hull.Ring > 0 ? Beside(hull, o + new Vector2(Mathf.Sin(yaw + at), Mathf.Cos(yaw + at)) * r, yaw) : -1;
         for (int i = 0; i < 7; i++)
         {
@@ -192,7 +210,7 @@ public partial class SpaceLines : Node3D
                 if (b.Ship == w.Ship) continue; float off = e.Length() - b.Ring; if (off < 0) crowded += Crowds; else if (off < gap * 2 && mine >= 0) crowded += Crowds * 0.6f; // just outside another ship's ring it reads as the name of that one
                 if (i == 3 && mine >= 0 && off < mine * 2 && Beside(b, p, yaw) < mine * (room > 0 ? 1.15f : 1) && Beside(b, own.Value.At, yaw) > 0) return false; // two hulls over one another have no side of their own. Never nearer to another ship than to its own, rather no name at all (the Admiral, 26 December, 14:08)
             }
-            foreach (var n in _laid) { if (n == w) continue; float far = half + n.High * n.Grow * 0.36f + room; foreach (var q in n.Spots) if ((p - q).LengthSquared() < far * far) return false; }
+            foreach (var n in _laid) { if (n == w) continue; float far = half + n.High * n.Grow * n.Up * 0.36f + room; foreach (var q in n.Spots) if ((p - q).LengthSquared() < far * far) return false; }
         }
         // the bars beyond the name, as wide as they are drawn: three spots are enough
         if (w.Room > 0) for (int i = -1; i <= 1; i++)
@@ -204,8 +222,8 @@ public partial class SpaceLines : Node3D
     }
 
     /// <summary>How far a ship's ring and its name reach from its middle, wherever on the ring the name lies: metres.</summary>
-    public float Round(Node3D ship) { float far = 0; foreach (var w in _words) if (w.Ship == ship && w.Near) far = Math.Max(far, w.R + (w.Grow - 1) * w.High * 0.5f + w.High * w.Grow * 0.36f); return far; }
+    public float Round(Node3D ship) { float far = 0; foreach (var w in _words) if (w.Ship == ship && w.Near) far = Math.Max(far, w.R + (w.Grow * w.Up - 1) * w.High * 0.5f + w.High * w.Grow * w.Up * 0.36f); return far; }
 
     /// <summary>The names as they lie now, for the checks: the corners of each on the field, and the ship it belongs to.</summary>
-    public IEnumerable<(Node3D ship, Vector2[] spots, float half, float lit)> Laid() { foreach (var w in _words) if (w.Node.Visible) yield return (w.Ship, w.Spots, w.High * w.Grow * 0.36f, w.Fade); }
+    public IEnumerable<(Node3D ship, Vector2[] spots, float half, float lit)> Laid() { foreach (var w in _words) if (w.Node.Visible) yield return (w.Ship, w.Spots, w.High * w.Grow * w.Up * 0.36f, w.Fade); }
 }

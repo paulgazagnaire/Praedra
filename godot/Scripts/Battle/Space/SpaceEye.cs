@@ -27,7 +27,7 @@ public sealed class SpaceEye
     Vector3 Right => new(Mathf.Cos(Mathf.DegToRad(_turn)), 0, -Mathf.Sin(Mathf.DegToRad(_turn)));
 
     /// <summary>There at once: the first picture of a battle.</summary>
-    public void Set(Vector3 look, float across, float turn, float slant = SpaceLook.Slant) { _look = look; _across = across; _turn = turn; Keep(); Look = _look; Across = _across; Turn = _turn; _t = 1; _follow = null; Slant = _slant = slant; }
+    public void Set(Vector3 look, float across, float turn, float? slant = null) { _look = look; _across = across; _turn = turn; Keep(); Look = _look; Across = _across; Turn = _turn; _t = 1; _follow = null; Slant = _slant = slant ?? SpaceLook.Slant; }
 
     /// <summary>Slides the view: metres to the right and away, as the picture lies. The player has taken over: it follows nobody any more.</summary>
     public void Slide(float right, float away) { Take(); _follow = null; _look += Right * right + Ahead * away; Keep(); }
@@ -36,9 +36,9 @@ public sealed class SpaceEye
     public void Spin(float degrees) { Grab(); _turn += degrees; }
 
     /// <summary>A move by key, button or double click. follow: it ends at a place that itself moves, and stays with it. near: the end of a battle may be looked at from nearer than a hand can go. arc: on the way it goes back by such a share, for a long way over the field.</summary>
-    public void Go(Vector3? look = null, float? across = null, float turn = 0, Func<Vector3?> follow = null, float takes = Takes, bool near = false, float arc = 0, float slant = SpaceLook.Slant)
+    public void Go(Vector3? look = null, float? across = null, float turn = 0, Func<Vector3?> follow = null, float takes = Takes, bool near = false, float arc = 0, float? slant = null)
     {
-        _slant = slant; _fromSlant = Slant; _takes = takes; _arc = arc; _drift = default; _widens = 0; _fromLook = Look; _fromAcross = Across; _fromTurn = Turn; _t = 0; if (follow != null) _follow = follow; else if (look != null) _follow = null; if (look is Vector3 l) _look = l; if (across is float a) _across = Math.Clamp(a, near ? Closest : Math.Min(Nearest, _across), Whole.Across); _turn += turn; if (follow == null) Keep();
+        _slant = slant ?? SpaceLook.Slant; _fromSlant = Slant; _takes = takes; _arc = arc; _drift = default; _widens = 0; _fromLook = Look; _fromAcross = Across; _fromTurn = Turn; _t = 0; if (follow != null) _follow = follow; else if (look != null) _follow = null; if (look is Vector3 l) _look = l; if (across is float a) _across = Math.Clamp(a, near ? Closest : Math.Min(Nearest, _across), Whole.Across); _turn += turn; if (follow == null) Keep();
     }
     /// <summary>It drifts there by itself, soft at both ends, for as long as this is called: quick is how fast, in 1 a second; it never goes faster than fastest, a share of the picture a second, coming nearer included. Nowhere to go: it comes to rest at once, but without a jerk.</summary>
     public void Drift((Vector3 Look, float Across)? to, float quick, float fastest, float dt)

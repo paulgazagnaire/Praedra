@@ -26,7 +26,7 @@ public partial class SpaceCommand
     void DrawBeaten()
     {
         if (Over || _view.Broken != 1 - Side) return; float x = Beat, far = 1 - (1 - x) * (1 - x), light = (1 - x) * Math.Min(1, x * 8);
-        foreach (var v in _view.Ships) if (IsBeaten(v.Id) && Here(_s.Ships[v.Id])) { float r = SpaceScene.SideRing(_s.Ships[v.Id]); _over.Circle(Lifted(v.Id), r + far * Math.Max(r * BeatFar, BeatLeast * Pixel()), Foe * (1.8f * light), 2.6f); }
+        foreach (var v in _view.Ships) if (IsBeaten(v.Id) && Here(_s.Ships[v.Id])) { float r = SpaceScene.SideRing(_s.Ships[v.Id]); _over.Circle(Lifted(v.Id), r + far * Math.Max(r * BeatFar, BeatLeast * Pixel(Lifted(v.Id))), Foe * (1.8f * light), 2.6f); }
     }
     /// <summary>The same at the edge: the arrowhead runs outward from itself.</summary>
     void BeatAt(Overlay on, Vector2 at, Vector2 way, float h, Color ink)

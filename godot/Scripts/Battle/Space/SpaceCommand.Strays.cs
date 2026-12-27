@@ -156,7 +156,7 @@ public partial class SpaceCommand
             if (target >= 0) way.Add(target >= _log.Ships.Length ? Vector3.Inf : _view.Ship(target) != null ? Lifted(target) : LostAt(target) is { } mark ? Place(mark.Motion) : Vector3.Inf); else foreach (var (px, py) in Ahead1(g.First())) way.Add(SpaceLog.Place(px, py)); if (way.Count < 2 || !way[^1].IsFinite()) continue;
             if (target < 0) _ink.Circle(way[^1], ring, Way * (strong * 0.6f), 1); for (int i = 1; i < way.Count; i++) if (i > 1 || way[0].DistanceTo(way[1]) > ring * 1.5f) _ink.Line(way[i - 1], way[i], Way * strong, 1.1f); // a straight line, not the way they will fly: that one changes with every turn of an enemy. rule: m7-space-battle §14.2
         }
-        foreach (var q in Flying()) if (q != _fighter && _loose.Contains(q.Id)) { var at = q.Way(_clock); var nose = q.Nose(_clock); float turn = MathF.Atan2(nose.X, -nose.Z), r = Math.Max(q.Drawn * 0.65f, 11 * Pixel()); for (int i = 0; i < 4; i++) { float mid = turn + i * Mathf.Pi / 2; _over.Circle(at, r, White * (_host.Paused ? 1 : 0.6f), 1.3f, mid - 0.35f, mid + 0.35f); } }
+        foreach (var q in Flying()) if (q != _fighter && _loose.Contains(q.Id)) { var at = q.Way(_clock); var nose = q.Nose(_clock); float turn = MathF.Atan2(nose.X, -nose.Z), r = Math.Max(q.Drawn * 0.65f, 11 * Pixel(at)); for (int i = 0; i < 4; i++) { float mid = turn + i * Mathf.Pi / 2; _over.Circle(at, r, White * (_host.Paused ? 1 : 0.6f), 1.3f, mid - 0.35f, mid + 0.35f); } }
     }
 
     /// <summary>What an order leads to: a ship, or a place; null: nowhere that a line could show.</summary>

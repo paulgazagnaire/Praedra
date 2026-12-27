@@ -16,7 +16,7 @@ public partial class SpaceCommand
     {
         CraftMarks = 0; foreach (var q in _s.Wing.All)
         {
-            float strong = Math.Clamp((CraftFar1 - q.Drawn / Pixel()) / (CraftFar1 - CraftFar0), 0, 1); if (strong <= 0) continue; var ink = q.You ? Ui.You : Ui.Enemy;
+            float strong = Math.Clamp((CraftFar1 - q.Drawn / Pixel(q.Way(_clock))) / (CraftFar1 - CraftFar0), 0, 1); if (strong <= 0) continue; var ink = q.You ? Ui.You : Ui.Enemy;
             if (_clock >= q.Dead) // shot down: four short lines that run apart
             {
                 float gone = (_clock - q.Dead) / CraftDies; if (gone >= 1 || !q.Seen(q.Dead - 0.1f)) continue; var there = Screen(q.Way(q.Dead)); for (int i = 0; i < 4; i++) { var way = Vector2.FromAngle(Mathf.Pi / 4 + i * Mathf.Pi / 2); on.DrawLine(there + way * (3 + 7 * gone), there + way * (6 + 10 * gone), new Color(ink.Lightened(0.35f), strong * (1 - gone)), 1.5f, true); }

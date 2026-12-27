@@ -27,9 +27,9 @@ public sealed partial class SpaceCommand
             else { var d = (to - from).Normalized(); from += d * SpaceOutline.Reach(SpaceOutline.Of(_s.Ships[i].Kind, me, Towards(me.Origin)), me.Origin, d); }
             var way = to - from; way.Y = 0; float far = way.Length(); if (far < 1) continue; way /= far; float stops = far; var f = _log.Ships[h.Friend];
             for (float x = 0; x < far; x += 25) { var q = friend.Basis.Orthonormalized().Transposed() * (from + way * x - friend.Origin); if (Math.Abs(q.X) < f.Width / 2 + 40 && Math.Abs(q.Z) < f.Length / 2 + 40) { stops = x; break; } } // 40 m: the room a gun wants beside a friend
-            var end = from + way * stops; var bar = new Vector3(-way.Z, 0, way.X) * (9 * Pixel()); if (stops > 6 * Pixel()) _over.Dashes(from, end, YourWay * (1.2f * lit), 2, 7, 6); _over.Line(end - bar, end + bar, YourWay * (1.6f * lit), 2.6f);
+            var end = from + way * stops; var bar = new Vector3(-way.Z, 0, way.X) * (9 * Pixel(end)); if (stops > 6 * Pixel(end)) _over.Dashes(from, end, YourWay * (1.2f * lit), 2, 7, 6); _over.Line(end - bar, end + bar, YourWay * (1.6f * lit), 2.6f);
             // the words once for a crowd, and only where there is a line to read: beside a friend hull to hull they would lie on the names, and the ship's own line in the list says it anyway
-            var at = Screen(end) + new Vector2(0, -14); if (stops < 50 * Pixel() || said.Any(q => Math.Abs(q.X - at.X) < 130 && Math.Abs(q.Y - at.Y) < 18)) continue; said.Add(at); Say(at, "Friend in the way", Blue with { A = lit });
+            var at = Screen(end) + new Vector2(0, -14); if (stops < 50 * Pixel(end) || said.Any(q => Math.Abs(q.X - at.X) < 130 && Math.Abs(q.Y - at.Y) < 18)) continue; said.Add(at); Say(at, "Friend in the way", Blue with { A = lit });
         }
     }
 }

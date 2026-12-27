@@ -130,7 +130,7 @@ public partial class SpaceScene : Node3D
         lock (OneBake) // what every battle shares is kept, and one bake at a time fills it
         {
             var clock = System.Diagnostics.Stopwatch.StartNew(); var said = new System.Text.StringBuilder(place.Map.Title + " ready after"); Baking = 0; void Say(string what) { said.Append($" {what} {clock.ElapsedMilliseconds}"); Baking = what switch { "gas" => 0.2f, "sky" => 0.3f, "ships" => 0.4f, "rocks" => 0.9f, "clouds" => 0.97f, _ => 1 }; }
-            SpaceLook.Under(place.Sun, place.Gas, place.Radius); _ = SpaceLook.GasMap; _ = SpaceLook.Noise; _ = SpaceBurst.Billows; Say("gas"); var kept = _last != null && _last.Place.Same(place) ? _last : null;
+            SpaceLook.Under(place.Sun, place.Gas, place.Radius, place.Map.View); _ = SpaceLook.GasMap; _ = SpaceLook.Noise; _ = SpaceBurst.Billows; Say("gas"); var kept = _last != null && _last.Place.Same(place) ? _last : null;
             if (kept == null)
             {
                 var back = Sky(null); Say("sky"); SpaceRocks.Prepare(place.Rocks); SpaceBake.Shade shade; SpaceBake.Skin[] skins = []; SpaceBodies.Prepared bodies = null;
@@ -354,7 +354,7 @@ public partial class SpaceScene : Node3D
         if (Parts.Step >= 6) { _clouds.Uncover(Ships.Where(s => s.Node.Visible).Select(s => (s.Node.Position, s.Long * 0.6f + 70))); if (_war != null) _clouds.Tear(Blasts(t)); _clouds.Show(t, (at, colour, reach) => { Field.Light(at, colour, reach); Lamp(at, colour, 1, reach); }); } Wing.Draw(this, t); Hang();
         Fx.End(); Bursts.End(Cam.GlobalPosition, 1080 / (2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)))); Field.End();
         float scale = Wide / 1920f * Parts.Sharp; float metre = Size().Y * Parts.Sharp / (2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)) * _far);
-        _lines.Strong = _linesAll.Strong = NamedBy; _lines.Follow(Mathf.DegToRad(Turn), scale, metre, eye, Ships); if (Parts.Step >= 7) _linesAll.Follow(Mathf.DegToRad(Turn), scale, metre, eye, Ships, _lines);
+        _lines.Strong = _linesAll.Strong = NamedBy; _lines.Eye = _linesAll.Eye = new SpaceLines.Seen(_camAt, _camBack, Size().Y * Parts.Sharp / (2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)))); _lines.Follow(Mathf.DegToRad(Turn), scale, metre, eye, Ships); if (Parts.Step >= 7) _linesAll.Follow(Mathf.DegToRad(Turn), scale, metre, eye, Ships, _lines);
         foreach (var p in _pebbles) p.See(metre); if (_place.Map.High != null) KeepClear();
     }
 
@@ -380,8 +380,8 @@ public partial class SpaceScene : Node3D
     void Place()
     {
         var size = Size(); float aspect = size.X / Math.Max(1, size.Y), half = Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)), dist = Across > 0 ? Across / (2 * half * aspect) : WholeField(aspect, half);
-        float s = Mathf.DegToRad(Slant), a = Mathf.DegToRad(Turn);
-        Cam.Near = dist * (Slant < 40 ? 0.15f : 0.42f); /* from low down things stand close before the eye: cut open there a rock is a shell */ Cam.Far = Math.Max(dist * 3.2f, 240000); _far = dist; var aim = Across > 0 ? Look : new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * WholeFieldNearer; Cam.Position = aim + new Vector3(Mathf.Sin(a) * Mathf.Cos(s), Mathf.Sin(s), Mathf.Cos(a) * Mathf.Cos(s)) * dist; Cam.LookAt(aim, Vector3.Up);
+        float a = Mathf.DegToRad(Turn); var (stand, back) = SpaceLook.Stands(Turn, Slant, dist);
+        Cam.Near = dist * (Slant < 40 ? 0.12f : 0.42f); /* from low down things stand close before the eye: cut open there a rock is a shell */ Cam.Far = Math.Max(dist * 3.2f, 240000); _far = dist; var aim = Across > 0 ? Look : new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * WholeFieldNearer; Cam.Position = aim + stand; Cam.LookAt(Cam.Position - back, Vector3.Up); (_camAt, _camBack) = (Cam.Position, back);
         _sun.DirectionalShadowMaxDistance = dist * (Across > 0 ? 1.55f : 1.5f);
         float unit = dist / SpaceLook.Unit; // haze: what is far away fades a little (scene.js "composite")
         if (Mathf.Abs(unit - _hazeFor) > 0.5f)
@@ -389,7 +389,11 @@ public partial class SpaceScene : Node3D
             _hazeFor = unit; foreach (var m in _rockMats.Concat(_bodies?.Mats ?? []).Concat(Hulls)) { m.Put("fog_from", unit * 0.72f); m.Put("fog_far", 0.42f / unit); }
         }
     }
-    float _hazeFor = -1;
+    float _hazeFor = -1; Vector3 _camAt, _camBack = Vector3.Up;
+    /// <summary>How far before the camera a place lies, along the way it looks: all that is drawn at that place is so much smaller (order 208: seen from low down through a wide lens the far end of the picture is twice as far off as the near one, and nothing may be reckoned with one size for the whole picture).</summary>
+    public float Deep(Vector3 at) => Math.Max(1, (_camAt - at).Dot(_camBack));
+    /// <summary>How high a circle that lies on the field shows there, as a share of its width.</summary>
+    public float Lying(Vector3 at) => Math.Clamp((_camAt.Y - at.Y) / Deep(at), 0.05f, 1);
     /// <summary>The near half of the field takes more of the picture than the far half: seen whole, the camera looks this many metres nearer than its middle, so that its edge shows all round.</summary>
     float WholeFieldNearer => Radius / 6;
 
@@ -402,13 +406,13 @@ public partial class SpaceScene : Node3D
     /// <summary>How far away the camera has to be for the whole field to fit into the picture.</summary>
     float WholeField(float aspect, float half)
     {
-        float s = Mathf.DegToRad(SpaceLook.Slant), lo = 8000, hi = 90000;
+        float lo = 8000, hi = 90000;
         for (int i = 0; i < 24; i++)
         {
-            float d = (lo + hi) / 2; bool fits = true;
+            float d = (lo + hi) / 2; bool fits = true; var (stand, back) = SpaceLook.Stands(0, SpaceLook.Slant, d);
             for (int k = 0; k < 36 && fits; k++)
             {
-                float a = Mathf.Tau * k / 36, x = Mathf.Sin(a) * Radius, z = Mathf.Cos(a) * Radius, deep = d - z * Mathf.Cos(s), up = -z * Mathf.Sin(s);
+                float a = Mathf.Tau * k / 36, x = Mathf.Sin(a) * Radius; var p = new Vector3(x, 0, Mathf.Cos(a) * Radius) - stand; float deep = -p.Dot(back), up = p.Dot(back.Cross(Vector3.Right));
                 fits = Math.Abs(x) < deep * half * aspect * 0.97f && Math.Abs(up) < deep * half * 0.97f;
             }
             if (fits) hi = d; else lo = d;
