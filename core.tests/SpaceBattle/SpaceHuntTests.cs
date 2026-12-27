@@ -367,6 +367,34 @@ public class SpaceHuntTests
         Assert.Null(b.Result);
     }
 
+    // m7-space-battle T653, QA-238: whoever is being shot to pieces has not got away. A Writ far from its enemy can hurt nobody; it loses a little hull every two seconds up to a given tick. The battle is over 5 s after the
+    // last loss, after 45 s in any case, and as before when nothing strikes it or with the rule off
+    [Theory]
+    [InlineData(0, 50, 150)]
+    [InlineData(80, 50, 150)]
+    [InlineData(141, 50, 191)]
+    [InlineData(301, 50, 351)]
+    [InlineData(1000, 50, 450)]
+    [InlineData(1000, 0, 150)]
+    public void WhoeverIsBeingShotHasNotGotAway(int until, int dial, int over)
+    {
+        var data = With(p => p with { Fog = false, HelplessTicks = 150, ShotToEndTicks = dial, HelplessMostTicks = 450 });
+        var b = Fight(data, 1, Open, At("Writ", 0, 0, 0), At("Rake", 0, 6500, 0));
+        var all = Run(b, 1000, () =>
+        {
+            b.Ships[1].Shield = b.Ships[1].Class.ShieldMilli; b.Ships[0].Hull = b.Ships[0].Class.HullMilli;
+            if (b.Tick < until && b.Tick % 20 == 0) b.Ships[0].HullLost = 1000; // counted in the next tick
+            // it says a number only when it knows: with the last hit longer ago than the 15 s last, or nobody hit at all
+            var told = b.View(0); int by = b.Ships[0].LostHullAt + dial;
+            if (b.Result != null || b.Tick < 2) return;
+            Assert.Equal(Math.Min(by, 450) > Math.Max(b.Tick, 150), told.HelplessShot);
+            Assert.Equal(told.HelplessShot ? -1 : 150 - b.Tick, told.HelplessIn);
+        });
+        var end = Assert.Single(all.OfType<BattleEnded>());
+        Assert.Equal((over, 1, SpaceEndReason.Helpless), (end.Tick, end.Winner, end.Reason));
+        Assert.Equal(0, Assert.Single(all.OfType<ShipGotAway>()).Ship);
+    }
+
     // m7-space-battle T142: in the tick in which a side has nothing left that could hurt an enemy both sides are told, and the enemy's leader sends every ship that can still fly away
     // from the nearest enemy to an edge of the field, at once. The 15 s and the ending stay as they are. When the side can hurt somebody again, that is told too
     [Fact]
