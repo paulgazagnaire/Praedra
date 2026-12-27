@@ -11,6 +11,7 @@ public sealed partial class SpaceBattle
 {
     // the numbers of this file that are not in data/design/space-battle.csv. rule: m7-space-battle §23
     private const int KeepAtPercent = 94, GiveWayPercent = 86; // of the reach of its longest gun: it goes on to the one and backs away below the other
+    private const int OutOfReachPercent = 105;                 // of the reach of another enemy: out of it and a little more
     private const int InSightPercent = 92;                     // of its own sight: no further off when nobody else sees the target
     private const int BehindDegrees = 45, NotBehindDegrees = 75; // off the stern of its target: so near to it the ship goes in, and so far off it has to go round again
     private const int NearerDegrees = 10, RimPercent = 120;     // it gets on when it has come so much nearer to the stern, or is still so much further off than it goes round
@@ -43,13 +44,38 @@ public sealed partial class SpaceBattle
     private SpaceClass FarOff(SpaceShip s, SpaceShip t)
     {
         long reach = s.Class.LongReachMm, near = reach * KeepAtPercent / 100, band = reach * (KeepAtPercent - GiveWayPercent) / 100;
-        if (Data.Params.Fog && !SeenByAnother(s, t)) near = Math.Min(near, s.Class.SightMm * (long)InSightPercent / 100);
+        long eyes = Data.Params.Fog && !SeenByAnother(s, t) ? s.Class.SightMm * (long)InSightPercent / 100 : long.MaxValue; near = Math.Min(near, eyes);
+        if (Data.Params.KeepsFromAll) near = Math.Max(near, Math.Min(ClearOfOthers(s, t, near - band) + band, eyes));
         return Ranged(s.Class, near, near - band);
+    }
+
+    /// <summary>
+    /// So far off its target, on the line on which it stands from it, a ship that keeps away is out of the reach of the other big enemies too, of all whose guns reach less far than its own; the
+    /// distance that was asked about when it is so there already. It follows from where the enemies are, not from how near the ship is just now, or it would swing in and out. Not from one that lies
+    /// further off than that place: backing away would lead past it. rule: m7-space-battle §23.2
+    /// </summary>
+    private long ClearOfOthers(SpaceShip s, SpaceShip t, long off)
+    {
+        long dx = s.M.Xmm - t.M.Xmm, dy = s.M.Ymm - t.M.Ymm, length = Math.Max(1, SpaceMath.Length(dx, dy)), reach = s.Class.LongReachMm;
+        for (bool further = true; further;)
+        {
+            further = false;
+            foreach (var e in _ships)
+            {
+                if (e.Side == s.Side || e.Id == t.Id || e.Gone || e.Adrift || e.Class.Small || e.Class.LongReachMm <= e.Class.CiwsReachMm || !Remembered(s.Side, e)) continue;
+                long keep = e.Class.LongReachMm * (long)OutOfReachPercent / 100; if (keep > reach) continue;
+                var at = WhereNow(s.Side, e); long wx = at.Xmm - t.M.Xmm, wy = at.Ymm - t.M.Ymm, along = (wx * dx + wy * dy) / length, across = Math.Abs(wx * dy - wy * dx) / length;
+                if (across >= keep || along > off) continue;
+                long clear = along + SpaceMath.Root(keep * keep - across * across);
+                if (clear > off) { off = clear; further = true; }
+            }
+        }
+        return off;
     }
 
     private bool SeenByAnother(SpaceShip s, SpaceShip t)
     {
-        foreach (var f in _ships) if (f.Id != s.Id && f.Side == s.Side && !f.Gone && Sight.Sees(ToSee(t, Sight.From(f.Class, f.M.Xmm, f.M.Ymm)), t.Class, t.M)) return true;
+        foreach (var f in _units) if (f.Id != s.Id && f.Side == s.Side && f.Out && (Data.Params.KeepsFromAll || f.Squadron == null) && Sight.Sees(ToSee(t, Sight.From(f.Class, f.M.Xmm, f.M.Ymm)), t.Class, t.M)) return true;
         return false;
     }
 

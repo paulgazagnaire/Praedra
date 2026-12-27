@@ -45,12 +45,12 @@ public partial class SpaceCommand
     void AskTooLate()
     {
         if (_lateAsk is { IsCompleted: true } told) { _lateAsk = null; if (told.IsCompletedSuccessfully) Take(told.Result); } if (!OnRetreat && !Pleads) { _tooLate.Clear(); _lateAt = -9; return; } if (_lateAsk != null || _real - _lateAt < 1) return;
-        _lateAt = _real; var view = _view; int[] ships = _chosen.Where(i => view.Ship(i) is { CannotLeave: null } s && Hurt(s) && !Retreats(i)).ToArray(); (int, bool)[] Asks() => [.. ships.Select(i => (i, Rules.WayOut.TooLate(view, i)))]; if (ByHand > 0) Take(Asks()); else _lateAsk = System.Threading.Tasks.Task.Run(Asks);
-        void Take((int Ship, bool Late)[] all) { _tooLate.Clear(); foreach (var (ship, late) in all) if (late) _tooLate.Add(ship); }
+        _lateAt = _real; var view = _view; int[] ships = _chosen.Where(i => view.Ship(i) is { CannotLeave: null } s && (Hurt(s) || _dying.Contains(i)) && !Retreats(i)).ToArray(); (int, bool)[] Asks() => [.. ships.Select(i => (i, Rules.WayOut.TooLate(view, i)))]; if (ByHand > 0) Take(Asks()); else _lateAsk = System.Threading.Tasks.Task.Run(Asks);
+        void Take((int Ship, bool Late)[] all) { _tooLate.Clear(); foreach (var (ship, late) in all) if (late) _tooLate.Add(ship); _lateTold = _lateAt; }
     }
     /// <summary>Only of a ship that has lost a quarter of its hull: 155 retreats played out to the end, "too late" was right 15 times of 18 about those and 3 times of 10 about the others (order 87). Of 49 big ships that were dying when it said so, 8 got away all the same (69-the-big-night/records/time-to-decide.txt): so "hardly", not "not".</summary>
     public static bool Hurt(Rules.ShipView s) => s.Hull * 4L <= s.Class.HullMilli * 3L;
-    readonly HashSet<int> _tooLate = new(); float _lateAt = -9; System.Threading.Tasks.Task<(int, bool)[]> _lateAsk;
+    readonly HashSet<int> _tooLate = new(); float _lateAt = -9, _lateTold = -9; /* when it was asked last, and when that was whose answer is here */ System.Threading.Tasks.Task<(int, bool)[]> _lateAsk;
     /// <summary>"It will hardly live that long.", in amber after the line about the button.</summary>
     string Doomed()
     {
