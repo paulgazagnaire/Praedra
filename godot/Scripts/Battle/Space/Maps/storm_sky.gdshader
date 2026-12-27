@@ -38,7 +38,7 @@ vec3 cloud(vec2 p, float h, vec2 wa, vec2 wb, float k, float lod, float fine, fl
 	deep = smoothstep(0.62, 0.10, soft.r) * (1.0 - out_); float bottom = smoothstep(0.34, 0.08, soft.r) * (1.0 - out_);
 	c *= mix(vec3(1.0), vec3(1.02, 0.50, 0.82), last) * mix(vec3(1.0), vec3(0.80, 0.55, 0.80), smoothstep(0.45, 0.95, gone) * out_); c *= mix(0.92, 0.62, out_); c *= mix(1.0, 0.42, out_ * smoothstep(0.66, 0.48, soft.r)); // what lies low between the arms lies in the dusk
 	// down in the eye, and on its floor
-	{ vec3 water = mix(floor_0, floor_1, smoothstep(0.10, 0.75, tone) * (0.35 + 0.9 * f.y)); c = mix(c * mix(vec3(1.0), vec3(0.36, 0.60, 0.92), deep), water * (1.9 + 1.2 * sun) * mix(0.10, 1.0, smoothstep(0.8, 7.5, length(p - eye_at))), max(deep * 0.62, bottom)); }
+	{ vec3 water = mix(floor_0, floor_1, smoothstep(0.10, 0.75, tone) * (0.35 + 0.9 * f.y)); c = mix(c * mix(vec3(1.0), vec3(0.36, 0.60, 0.92), deep), water * (1.9 + 1.2 * sun) * mix(0.16, 1.0, smoothstep(0.8, 7.5, length(vec2(0.42, 1.25) * (mat2(vec2(0.90, -0.44), vec2(0.44, 0.90)) * (p - eye_at)) + 7.0 * (textureLod(gas_map, p * 0.030 + vec2(0.17, 0.43), 2.0).xy - 0.5)))), max(deep * 0.62, bottom)); }
 	c *= mix(mix(0.34, 0.95, bottom), 1.0, smoothstep(0.02, 0.40, m.b)); // the side of the eye the sun does not reach
 	{ float lit_side = smoothstep(0.10, 0.60, sun); c *= mix(vec3(1.0), vec3(0.36, 0.38, 0.50), field * lit_side * (0.75 + 0.5 * f.x)) * (1.0 - 0.30 * field); } // the walls throw their shadow under the field: where ships fly nothing is as bright as their rings
 	float heads = flashes[0].z + flashes[1].z + flashes[2].z > 0.0 ? smoothstep(-0.035, 0.045, textureLod(deck_map, ua, fine + 0.5).r - textureLod(deck_map, ua, lod + 2.5).r) : 0.0;
@@ -81,6 +81,6 @@ void fragment() {
 	c = mix(c, vec3(0.095, 0.078, 0.105), mist);
 	// the thick clouds are the heads of towers: under the ships one sees them go down into the eye, wider and wider, as shadow and not as cloud, for the ships fly over it
 	float shade = 0.0; for (int i = 0; i < 2; i++) { float under = 1.0 + 2.2 * float(i); shade += 2.0 * smoothstep(1.2, -1.0, textureLod(walls_map, (eye.xz + slant * (eye.y + under)) / walls_span + 0.5, 0.0).r - 0.22 * under + 1.1 * (t2.x - 0.5)); }
-	c = c * exp(-mix(0.16, 0.42, smoothstep(0.85, 1.40, length(slant))) * shade) + vec3(0.0012, 0.0010, 0.0030) * shade; // from low down they lie behind the ships and have to be dark; from above one looks down into the eye beside them
+	c = c * exp(-mix(0.36, 0.42, smoothstep(0.85, 1.40, length(slant))) * shade) + vec3(0.0012, 0.0010, 0.0030) * shade; // from low down they lie behind the ships and have to be dark; from above one looks down into the eye beside them
 	COLOR = sky_out(c);
 }
