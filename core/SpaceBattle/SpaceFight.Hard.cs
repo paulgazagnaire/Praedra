@@ -28,7 +28,7 @@ public sealed partial record SpaceFight
         get
         {
             uint h = 2166136261; // FNV-1a, 32 bits
-            foreach (char c in $"{Ground}|{Side}|{Attacker}|{string.Join("/", Fleets.Select(f => f.Line))}|{Task}{(Undrawn.IsEmpty ? "" : $"|{string.Join("+", Undrawn)}")}") h = unchecked((h ^ c) * 16777619);
+            foreach (char c in $"{Ground}|{Side}|{Attacker}|{string.Join("/", Fleets.Select(f => f.Line))}|{Task}{(Undrawn.IsEmpty ? "" : $"|{string.Join("+", Undrawn)}")}{(EasyGapS == 0 ? "" : $"|gap {EasyGapS}")}") h = unchecked((h ^ c) * 16777619);
             return h.ToString("x8", CultureInfo.InvariantCulture);
         }
     }

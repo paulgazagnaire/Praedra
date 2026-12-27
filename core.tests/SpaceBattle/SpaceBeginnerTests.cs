@@ -28,7 +28,7 @@ public class SpaceBeginnerTests(ITestOutputHelper output)
 
     private static long Far(in Motion a, in Motion b) => SpaceMath.Length(a.Xmm - b.Xmm, a.Ymm - b.Ymm);
 
-    // m7-space-battle T655: his best ship sets out at once, the other big ones one after another, 15 to 35 s apart, in a big fleet closer together, so that the last is off at 75 s; never two at once, and nobody stands at home for longer. Who has an enemy nearly in reach waits for nothing
+    // m7-space-battle T655: his best ship sets out at once, the other big ones one after another, 15 to 35 s apart (or as the fight says), in a big fleet closer together, so that the last is off at 75 s; never two at once, and nobody stands at home for longer. Who has an enemy nearly in reach waits for nothing
     [Fact]
     public void TheBeginnersShipsComeOneAfterAnother()
     {
@@ -68,6 +68,24 @@ public class SpaceBeginnerTests(ITestOutputHelper output)
         output.WriteLine(string.Join("; ", rows));
         Assert.True(rows.Distinct().Count() >= 3, string.Join("; ", rows));
         Assert.Equal(rows[0], Row(1));
+    }
+
+    // m7-space-battle T655 (column easy_gap_s): a fight can have its own time between two of his ships; it counts for nobody else than the beginner, the print of the fight changes with it, and the record keeps it
+    [Fact]
+    public void AFightCanHaveItsOwnGap()
+    {
+        var fight = Led.Single(f => f.Id == "burn-the-books"); // two that follow, no shrinking up to 75 s
+        int Second(int gap, ulong n)
+        {
+            var first = new SortedDictionary<int, int>();
+            Fight(fight with { EasyGapS = gap }, n, 600, (b, _, o) => { if (o.Ship < b.Ships.Count && !b.Ships[o.Ship].Class.Small && o.Kind is SpaceOrderKind.Move or SpaceOrderKind.Attack) first.TryAdd(o.Ship, b.Tick); });
+            return first.Values.Order().ElementAt(1);
+        }
+        for (ulong n = 1; n <= 4; n++) { Assert.InRange(Second(12, n), 20, 230); Assert.InRange(Second(45, n), 300, 560); } // 2 to 22 s, 35 to 55 s, and a second to think; the last of three at 75 s pulls it nearer
+        Assert.NotEqual((fight with { EasyGapS = 12 }).Print, (fight with { EasyGapS = 45 }).Print);
+        IReadOnlyList<string> Kept(int gap) { var b = SB.Create((fight with { EasyGapS = gap }).Scene(Design, Real, 1), Real, 1, false, true); b.Step(); return b.Record.Lines(); }
+        Assert.Contains("gap 45", Kept(45)); Assert.DoesNotContain(Kept(0), l => l.StartsWith("gap", StringComparison.Ordinal));
+        Assert.Equal(Kept(45), SpaceRecord.Of(Kept(45)).Lines());
     }
 
     // m7-space-battle T656: each of its ships takes the nearest enemy that it sees and keeps at it until that one is gone or out of sight; no fighting ship guards another one

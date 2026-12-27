@@ -50,7 +50,8 @@ public sealed partial class ComputerAdmiral
         var big = _p.Big.Where(s => !s.Docked && !Precious(s)).OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).ToList();
         for (int i = 1; i < big.Count - 1; i++) { int k = _rng.NextInt(i, big.Count - 1); (big[i], big[k]) = (big[k], big[i]); }
         var at = new int[Math.Max(1, big.Count > 0 ? big.Count : (_p.Small.Count + 1) / 2)]; // without big ones the small ones come in pairs
-        for (int i = 1; i < at.Length; i++) at[i] = at[i - 1] + _rng.NextInt(_d.OneByOneS - LooseS, _d.OneByOneS + LooseS) * 10;
+        int gap = _p.View.Scene.EasyGapS > 0 ? _p.View.Scene.EasyGapS : _d.OneByOneS; // a fight may have its own
+        for (int i = 1; i < at.Length; i++) at[i] = at[i - 1] + _rng.NextInt(Math.Max(1, gap - LooseS), gap + LooseS) * 10;
         int last = at[^1]; if (last > LastS * 10) for (int i = 1; i < at.Length; i++) at[i] = at[i] * LastS * 10 / last;
         for (int i = 0; i < big.Count; i++) _setsOut[big[i].Id] = at[i];
         for (int k = 0; k < _p.Small.Count; k++) _setsOut[_p.Small[k].Id] = at[big.Count > 0 ? k % at.Length : k / 2];
