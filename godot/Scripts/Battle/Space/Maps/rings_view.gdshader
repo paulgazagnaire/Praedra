@@ -33,19 +33,30 @@ vec2 stones(vec2 at, float size, float much, vec2 sunny) {
 	return vec2(step(1.0 - clamp(much, 0.0, 0.85), dice(c + 91.0)) * smoothstep(r, r * 0.72, length(f)), (0.30 + 0.45 * b) * clamp(0.55 + 0.95 * dot(e / r, sunny), 0.12, 1.4) + 1.5 * step(0.985, b));
 }
 
+// how far along the line of sight d the sheet lies: flat under the field, sinking to the north: the farther of the two planes
+float hits(vec3 from, vec3 d, vec3 n, float over) { float flat_part = (low - from.y) / d.y; return max(flat_part, over < 0.0 ? over / min(dot(d, n), -1e-4) : flat_part); }
+
 float tuft(float v) { float c = floor(v), f = v - c; return mix(dice(vec2(c, 7.0)), dice(vec2(c + 1.0, 7.0)), f * f * (3.0 - 2.0 * f)); }
 
 void fragment() {
 	const float KM = 0.045; vec2 at_dot = FRAGCOORD.xy; bool sunny_one = at_dot.x > half_wide; if (sunny_one) at_dot.x -= half_wide;
 	vec3 from = eye * KM, d = normalize(ray_0 + ray_x * at_dot.x + ray_y * at_dot.y), to = -normalize(giant), n = normalize(cross(along, to)); if (n.y < 0.0) n = -n;
-	float over = dot(vec3(0.0, low, 0.0) - from, n), t0 = (low - from.y) / d.y, t = max(t0, over < 0.0 ? over / min(dot(d, n), -1e-4) : t0); // flat under the field, sinking to the north: the farther of the two planes
+	float over = dot(vec3(0.0, low, 0.0) - from, n), t0 = (low - from.y) / d.y, t = hits(from, d, n, over);
 	vec3 p = from + d * t, q = p - giant; float r = length(q), x = dot(q, along), s = atan(x, dot(q, to)) * length(giant); // how far from the giant, how far along the river
+	// how much farther from the giant the next dot to the right and the next one down lie. Asked for each dot by itself: dFdx knows it only for a block of four, and seen flat along the sheet its far edge became a staircase
+	vec3 d_x = normalize(ray_0 + ray_x * (at_dot.x + 1.0) + ray_y * at_dot.y), d_y = normalize(ray_0 + ray_x * at_dot.x + ray_y * (at_dot.y + 1.0));
+	float r_x = length(from + d_x * hits(from, d_x, n, over) - giant) - r, r_y = length(from + d_y * hits(from, d_y, n, over) - giant) - r, wide = abs(r_x) + abs(r_y);
 	float away = dot(vec3(moon.x, 0.0, moon.z), along) - s; // behind the moon, or before it: it overtakes what lies outside, what lies inside overtakes it, and so its waves run both ways, over the field from whichever side it is seen
 	float at = away / 1.15 + 0.35 * sin(away * 1.9), crest = floor(at), high = mix(0.35, 1.35, mix(dice(vec2(crest, 3.0)), dice(vec2(crest + 1.0, 3.0)), smoothstep(0.0, 1.0, at - crest)));
 	float wave = 0.27 * high * exp(-pow(away / 3.6, 2.0)) * sin(at * 6.2832) * smoothstep(0.6, 1.9, abs(away)); // strong next to the moon, gone after a few kilometres, no crest like the other
-	float shore = abs(r - gap + wave * sign(r - gap)) - gap_half + 0.10 * (texture(gas_map, vec2(s / 3.1, r / 0.37)).x - 0.5) + 0.05 * (texture(gas_map, vec2(s / 0.9 + 0.3, r / 0.13)).y - 0.5), open = smoothstep(-0.012, 0.03 + fwidth(r), shore);
-	vec2 dx = vec2(dFdx(r), 0.0) / (bands_from.y - bands_from.x), dy = vec2(dFdy(r), 0.0) / (bands_from.y - bands_from.x);
-	vec4 b = textureGrad(bands, vec2((r + wave * smoothstep(2.4, 0.4, abs(shore)) - bands_from.x) / (bands_from.y - bands_from.x), 0.5), dx, dy);
+	float shore = abs(r - gap + wave * sign(r - gap)) - gap_half + 0.10 * (texture(gas_map, vec2(s / 3.1, r / 0.37)).x - 0.5) + 0.05 * (texture(gas_map, vec2(s / 0.9 + 0.3, r / 0.13)).y - 0.5), open = smoothstep(-0.012, 0.03 + wide, shore);
+	float slant = clamp(-dot(d, n), 0.12, 1.0), span = bands_from.y - bands_from.x, bent = r + wave * smoothstep(2.4, 0.4, abs(shore)) - bands_from.x;
+	vec2 dx = vec2(r_x / span, 0.0), dy = vec2(r_y / span, 0.0); vec4 b = textureGrad(bands, vec2(bent / span, 0.5), dx, dy);
+	if (wide > 0.12) { // far away many thin rings and the gaps between them fall into one dot: four looks into it, and what they cover is what counts, not how much lies there, or one thin ring fills the dot and the next one stays empty
+		vec4 sum = vec4(0.0); float covers = 0.0;
+		for (int i = 0; i < 4; i++) { vec4 one = textureGrad(bands, vec2((bent + (float(i) - 1.5) * 0.25 * wide) / span, 0.5), dx * 0.25, dy * 0.25); float c = 1.0 - exp(-one.r * 2.6 / slant); sum += one * c; covers += c; }
+		vec4 far_off = sum / max(covers, 1e-4); far_off.r = -log(max(1.0 - 0.25 * covers, 1e-3)) * slant / 2.6; b = mix(b, far_off, smoothstep(0.12, 0.30, wide));
+	}
 	float run = s + drift * 0.006; // everything goes the same way round
 	vec4 c1 = texture(gas_map, vec2(run / 23.0, r / 3.1)), c2 = texture(gas_map, vec2(run / 5.3 + 0.37, r / 0.83));
 	float river = smoothstep(gap + 0.30, gap + 0.60, r) * smoothstep(93.7, 93.2, r), clump = mix(1.0, 0.25 + 1.5 * smoothstep(0.25, 0.75, 0.6 * c1.x + 0.4 * c2.x), b.a * (1.0 - river)), fine = 0.82 + 0.36 * c2.y;
@@ -73,7 +84,7 @@ void fragment() {
 			road.g *= 0.30 + 0.80 * smoothstep(0.34, 0.60, 0.55 * torn + 0.45 * texture(gas_map, vec2(0.13 + s0 / 2.9, r0 / 0.083)).x);
 		}
 	}
-	float slant = clamp(-dot(d, n), 0.12, 1.0), much = mix(b.r * clump, b.r * (0.10 + 1.20 * thread) * gaps, river) * open * smoothstep(moon.w * 1.15, moon.w * 1.9, length(p.xz - moon.xz));
+	float much = mix(b.r * clump, b.r * (0.10 + 1.20 * thread) * gaps, river) * open * smoothstep(moon.w * 1.15, moon.w * 1.9, length(p.xz - moon.xz));
 	much *= mix(1.0, 0.30 + 1.80 * silk, south); float strand = mix(thread * gaps, 0.10 + 0.50 * silk, south);
 	float lay = smoothstep(0.004, 0.05, much); road.g *= lay; beside_it *= lay; // where nothing lay nothing was pushed aside
 	much = (much + 0.05 * road.g) * (1.0 + 1.1 * road.g) * (1.0 - 0.985 * road.r);
@@ -92,7 +103,7 @@ void fragment() {
 	float inner = smoothstep(0.0, -0.2, r - gap) * smoothstep(3.0, 1.0, abs(p.y)) * smoothstep(0.060, 0.022, px);
 	if (inner > 0.0) { // the bright shore on this side of the moon's gap is the thickest ice there is: a scree of stones, not sand; and crumbs of it hang out in the gap
 		vec2 on = vec2(run, (r - gap) * 0.84) + 2.9, sunny = normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q)))); float crumbs = 0.55 * exp(min(shore, 0.0) / 0.075) * (1.0 - open);
-		float bent = r + wave * smoothstep(2.4, 0.4, abs(shore)), line = 0.6 * texture(gas_map, vec2(run / 41.0, bent / 0.21)).x + 0.4 * texture(gas_map, vec2(run / 23.0 + 0.6, bent / 0.083)).y; col *= mix(1.0, 0.66 + 0.60 * smoothstep(0.34, 0.62, line), inner); // hairlines that bend with the moon's waves
+		float line = 0.6 * texture(gas_map, vec2(run / 41.0, (bent + bands_from.x) / 0.21)).x + 0.4 * texture(gas_map, vec2(run / 23.0 + 0.6, (bent + bands_from.x) / 0.083)).y; col *= mix(1.0, 0.66 + 0.60 * smoothstep(0.34, 0.62, line), inner); // hairlines that bend with the moon's waves
 		vec2 g1 = stones(on, 0.098, 0.50 * open + crumbs, sunny), g2 = stones(on * 1.09 + 6.7, 0.040, 0.85 * open + crumbs, sunny); float solid = max(g1.x, g2.x * 0.9) * (1.0 - road.r), lightness = mix(g2.y, g1.y, step(g2.x * 0.9, g1.x));
 		col = mix(col, mix(col * mix(1.0, mix(0.70, 0.36 + 1.45 * lightness, solid), open), pale * (0.20 + 0.66 * lightness), solid * (1.0 - open)), inner); v_cover = max(v_cover, solid * inner * (1.0 - open));
 	}
