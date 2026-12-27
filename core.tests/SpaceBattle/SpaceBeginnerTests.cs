@@ -28,11 +28,11 @@ public class SpaceBeginnerTests(ITestOutputHelper output)
 
     private static long Far(in Motion a, in Motion b) => SpaceMath.Length(a.Xmm - b.Xmm, a.Ymm - b.Ymm);
 
-    // m7-space-battle T655: his best ship sets out at once, the other big ones one after another, 15 to 35 s apart, and the last at 75 s: nobody stands at home for longer. Who has an enemy nearly in reach waits for nothing
+    // m7-space-battle T655: his best ship sets out at once, the other big ones one after another, 15 to 35 s apart, in a big fleet closer together, so that the last is off at 75 s; never two at once, and nobody stands at home for longer. Who has an enemy nearly in reach waits for nothing
     [Fact]
     public void TheBeginnersShipsComeOneAfterAnother()
     {
-        const int Least = 15, Last = 75, Second = 10; // of time to think, too
+        const int Least = 5, Last = 75, Second = 10; // seven big ships, the shortest wait after the longest ones: 5.9 s. A second is its time to think, too
         int apart = 0;
         Parallel.ForEach(Led, fight =>
         {
@@ -49,7 +49,7 @@ public class SpaceBeginnerTests(ITestOutputHelper output)
             var times = big.Where(s => first.ContainsKey(s.Id) && first[s.Id].Waited).Select(s => first[s.Id].At).Order().ToList();
             for (int i = 1; i < times.Count; i++)
             {
-                Assert.True(times[i] - times[i - 1] >= (Least - 1) * Second || times[i] >= (Last - 1) * Second, $"{fight.Id}: two set out at {times[i - 1] / Second} and {times[i] / Second} s");
+                Assert.True(times[i] - times[i - 1] >= (Least - 1) * Second, $"{fight.Id}: two set out at {times[i - 1] / Second} and {times[i] / Second} s");
                 Interlocked.Increment(ref apart);
             }
             Assert.All(big.Where(s => !s.Gone), s => Assert.True(told.Contains(s.Id), $"{fight.Id}: {s.Class.Name} stands at home after {Last} s"));

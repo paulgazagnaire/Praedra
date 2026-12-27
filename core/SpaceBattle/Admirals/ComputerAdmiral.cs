@@ -82,7 +82,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     /// <summary>One that does not lead squadrons keeps the bombers aboard: from their deck they would strike without it. rule: m7-space-battle §14.17, §30.7</summary>
     private void LeadWings(SpaceView v)
     {
-        if (_d.Wings) _wings.Think(v, _orders);
+        if (_d.Wings && !ForgetsWings()) _wings.Think(v, _orders);
         else foreach (var f in v.Fighters) if (f.Side == _side && f.Ready) _orders.Add(SpaceOrder.Recall(f.Id));
     }
 

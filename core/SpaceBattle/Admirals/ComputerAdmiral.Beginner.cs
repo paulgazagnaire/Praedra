@@ -10,7 +10,18 @@ public sealed partial class ComputerAdmiral
     private const int LooseS = 10;                // the time between two ships is drawn, so much more or less than OneByOneS. DEFAULT. rule: m7-space-battle §30.12
     private const int LastS = 75;                 // the last ones set out then at the latest: nobody stands at home for half the battle. DEFAULT. rule: m7-space-battle §30.12
 
+    private const int WingsAfterS = 90;           // so long after he has seen the first enemy he thinks of his bombers. DEFAULT. rule: m7-space-battle §30.12
+    private int _firstSeen = -1;                  // the tick of that
+
     private bool Beginner => _d.OneByOneS > 0;
+
+    /// <summary>His bombers are still on their decks: a beginner has his hands full with the first ships and thinks of them late.</summary>
+    private bool ForgetsWings()
+    {
+        if (!Beginner) return false;
+        if (_firstSeen < 0 && _p.Seen.Count > 0) _firstSeen = _p.Tick;
+        return _firstSeen < 0 || _p.Tick < _firstSeen + WingsAfterS * 10;
+    }
 
     /// <summary>It is not this ship's turn yet. Whoever has an enemy nearly in reach waits for nothing.</summary>
     private bool Later(ShipView s)
@@ -35,23 +46,26 @@ public sealed partial class ComputerAdmiral
             first = Math.Max(first, Along(s));
             if (Later(s) || AtOne(s)) continue;
             if (_p.Seen.OrderBy(f => Picture.Far(s.Motion, f.M)).ThenBy(f => f.Id).FirstOrDefault() is { } near) Give(SpaceOrder.Attack(s.Id, near.Id));
-            else if (_stage == Stage.Approach) Send(s, Spot(s, _theirs), null);
+            else if (_stage == Stage.Approach || s.Order == null && !_sentTo.ContainsKey(s.Id)) Send(s, Spot(s, _theirs), null); // also whose turn comes while the others fight and see nobody for a moment
         }
         if (_stage == Stage.Approach && first > _way - ThereMm) { _stage = Stage.Search; _quietSince = Math.Max(1, _seenAt); } // it stands where they stood
     }
 
-    /// <summary>The best one rushes ahead. Who follows, and when, is drawn: whoever has fought him twice does not know the third time who comes next.</summary>
+    /// <summary>
+    /// The best one rushes ahead. Who follows, and when, is drawn: whoever has fought him twice does not know the third time who comes next. In a big fleet all draw closer together, so that the last one is off in time. The ship that must not
+    /// be lost, or must get away, leads nobody: it is the last.
+    /// </summary>
     private void LineUp()
     {
-        var big = _p.Big.Where(s => !s.Docked && !(Cause is { } task && Kept(task, s))).OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).ToList(); // the one that must get away leads nobody
+        bool Precious(ShipView s) => Cause is { } task && Kept(task, s);
+        var big = _p.Big.Where(s => !s.Docked && !Precious(s)).OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).ToList();
         for (int i = 1; i < big.Count - 1; i++) { int k = _rng.NextInt(i, big.Count - 1); (big[i], big[k]) = (big[k], big[i]); }
-        int turns = big.Count > 0 ? big.Count : (_p.Small.Count + 1) / 2, at = 0; // without big ones the small ones come in pairs
-        for (int i = 0; i < turns; i++)
-        {
-            if (big.Count > 0) _setsOut[big[i].Id] = at;
-            for (int k = 0; k < _p.Small.Count; k++) if ((big.Count > 0 ? k % turns : k / 2) == i) _setsOut[_p.Small[k].Id] = at;
-            at = Math.Min(LastS * 10, at + _rng.NextInt(_d.OneByOneS - LooseS, _d.OneByOneS + LooseS) * 10);
-        }
+        var at = new int[Math.Max(1, big.Count > 0 ? big.Count : (_p.Small.Count + 1) / 2)]; // without big ones the small ones come in pairs
+        for (int i = 1; i < at.Length; i++) at[i] = at[i - 1] + _rng.NextInt(_d.OneByOneS - LooseS, _d.OneByOneS + LooseS) * 10;
+        int last = at[^1]; if (last > LastS * 10) for (int i = 1; i < at.Length; i++) at[i] = at[i] * LastS * 10 / last;
+        for (int i = 0; i < big.Count; i++) _setsOut[big[i].Id] = at[i];
+        for (int k = 0; k < _p.Small.Count; k++) _setsOut[_p.Small[k].Id] = at[big.Count > 0 ? k % at.Length : k / 2];
+        foreach (var s in _p.Own.Where(Precious)) _setsOut[s.Id] = at[^1];
     }
 
     /// <summary>It is at an enemy that somebody still sees.</summary>
