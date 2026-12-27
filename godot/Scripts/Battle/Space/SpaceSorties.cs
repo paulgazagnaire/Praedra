@@ -15,8 +15,8 @@ public sealed class SpaceSorties
     /// <summary>Seconds from the door to the way of the rules; metres of the last stretch home (m7-space-battle §14.3).</summary>
     const float Out = 2.5f, Stretch = 600;
 
-    /// <summary>Dock: when it turned into its last stretch; Off: when it turned away from it again. Spot: where the rules let it land, metres astern of the middle; Pulls: how much of the way from there to its door it swings before it is in, and Turns: the moment from which it does. In: the last moment the rules had it out there, as it was then (Last); Heard: the moment from which the picture flies it into its door (Then).</summary>
-    sealed class Sortie { public int Unit, Carrier, On = -1; public SpaceSquadron Q; public float Dock = float.PositiveInfinity, Off = float.PositiveInfinity, In = float.PositiveInfinity, Heard, Takes, Spot, Pulls, Turns; public Lies Last, Then; public (Vector3 At, Vector3 Way)? Door, Lands; public readonly List<SpaceSquadron.Burst> Bursts = []; }
+    /// <summary>Dock: when it turned into its last stretch; Off: when it turned away from it again. Spot: where the rules let it land, metres astern of the middle; Pulls: how much of the way from there to its door it swings before it is in, and Turns: the moment from which it does. In: the last moment the rules had it out there, as it was then (Last); Heard: the moment from which the picture flies it into its door (Then); Climbs: metres it goes higher on that way; Late: seconds it left its door after the rules let it out; Over: how high it flies on its last stretch, over the plates of its ship.</summary>
+    sealed class Sortie { public int Unit, Carrier, On = -1; public SpaceSquadron Q; public float Dock = float.PositiveInfinity, Off = float.PositiveInfinity, In = float.PositiveInfinity, Heard, Takes, Climbs, Late, Over, Spot, Pulls, Turns; public Lies Last, Then; public (Vector3 At, Vector3 Way)? Door, Lands; public readonly List<SpaceSquadron.Burst> Bursts = []; }
     /// <summary>A squadron at a moment, in the axes of the ship on which it lands: where it is, how it moves over that ship in a second, and which way it points.</summary>
     readonly record struct Lies(float T, Vector3 At, Vector3 Speed, Vector3 Nose);
 
@@ -49,7 +49,7 @@ public sealed class SpaceSorties
     {
         var u = _log.Units[unit]; var f = _f[unit]; var o = new Sortie { Unit = unit, Carrier = u.Carrier }; if (door && u.Carrier >= 0 && _k[u.Carrier].Doors is { Length: > 0 } doors) o.Door = doors[_nth[unit - _ships] % doors.Length];
         f.High = 90 + 16 * (unit % 3); // over the decks and the turrets of ships, and not all in one sheet
-        if (_in[unit - _ships] is { } before) at = Math.Max(at, before.Q.Home); // sent out again at once: first it is in, then it comes out, and it is never in the picture twice
+        if (_in[unit - _ships] is { } before && before.Q.Home > at) { o.Late = before.Q.Home - at; at = before.Q.Home; } // sent out again at once: first it is in, then it comes out, and it is never in the picture twice
         o.Q = new SpaceSquadron(u.Class, u.Hand, unit) { Since = at, Way = t => Way(o, t), Health = t => f.Hull(Math.Min(t, o.In)), Shield = t => f.Shield(Math.Min(t, o.In)), Seen = t => t > o.In ? (_f[o.On].There(t) || t >= _f[o.On].Dead /* its ship dies right then: it flies on into the burning hull */) && (u.Hand || _f[o.On].Seen(t)) : u.Hand || f.There(t) && f.Seen(t), Points = t => Points(o, t), Heads = t => f.Heading(Math.Min(t, o.In)), Fired = t => o.Bursts.Where(b => t >= b.At && t < b.At + 1.6f) };
         _out[unit - _ships] = o; _all.Add(o); _enters(o.Q);
     }
@@ -65,7 +65,19 @@ public sealed class SpaceSorties
     {
         o.Q.Home = at; float last = at - _log.Tick; if (last <= o.Q.Since) return; if (o.Lands == null) Docks(o, last); if (o.Lands is not { } lands || !_f[o.On].There(last)) return;
         o.Last = o.Then = Sees(o, last); o.In = last; if (o.Q.Shown.T > last && o.Q.Shown.T < at + 1) { var ship = _f[o.On].Pose(o.Q.Shown.T); o.Then = new(o.Q.Shown.T, ship.AffineInverse() * o.Q.Shown.At, o.Last.Speed, (ship.Basis.Inverse() * o.Q.Shown.Nose).Normalized()); } o.Heard = o.Then.T; // the picture runs ahead of the battle: it goes on from what was drawn, not from what the rules had
-        o.Takes = Math.Clamp(1.1f * o.Then.At.DistanceTo(lands.At) * SpaceShipSize.Share / Math.Max(Glides, o.Then.Speed.Length() * SpaceShipSize.Share), Least, Most); o.Q.Home = o.Heard + o.Takes; o.Q.Shrinks = Math.Min(0.6f, o.Takes);
+        o.Takes = Math.Clamp(1.1f * o.Then.At.DistanceTo(lands.At) * SpaceShipSize.Share / Math.Max(Glides, o.Then.Speed.Length() * SpaceShipSize.Share), Least, Most); Clears(o); o.Q.Home = o.Heard + o.Takes; o.Q.Shrinks = Math.Min(0.6f, o.Takes);
+    }
+
+    /// <summary>Over what lies before its door, not through it: an Edict's dock is between two arms higher than the way of a squadron. It climbs just so much that whoever goes under the plates of the ship does not come out of them again.</summary>
+    void Clears(Sortie o)
+    {
+        const int N = 40; const float Rises = 400; var k = _k[o.On]; o.Climbs = 0;
+        for (int again = 0; again < 3; again++)
+        {
+            float more = 0, so = 0; for (int i = N / 8; i <= N - 2; i++) { float x = i / (float)N; var p = Into(o, o.Heard + o.Takes * x).At; float top = k.Above(p.X, p.Z).Y; if (top == 0 || top < p.Y) more = so; else so = Math.Max(so, (top + 15 - p.Y) / (4 * x * (1 - x))); } // so: for all up to here; more: up to the last place where it is in the open
+            if (o.Lands.Value.At.Y >= k.Above(o.Lands.Value.At.X, o.Lands.Value.At.Z).Y) more = so; // down to the deck: it is in the open to the end
+            if (more <= 0) return; o.Climbs = Math.Min(Highest, o.Climbs + more); o.Takes = Math.Min(Most, Math.Max(o.Takes, 4 * o.Climbs / Rises)); // no faster up than so many metres a second
+        }
     }
 
     Lies Sees(Sortie o, float t) { Vector3 On(float t) => _f[o.On].Pose(t).AffineInverse() * Way(o, t); var p = On(t); return new(t, p, (p - On(t - 0.05f)) / 0.05f, (_f[o.On].Pose(t).Basis.Inverse() * o.Q.Nose(t)).Normalized()); }
@@ -74,14 +86,14 @@ public sealed class SpaceSorties
     static (Vector3 At, Vector3 Speed) Into(Sortie o, float t)
     {
         if (t < o.Heard) return Curve(o.Last.At, o.Last.Speed, o.Then.At, o.Then.Speed, o.Heard - o.In, t - o.In);
-        var (at, way) = o.Lands.Value; float far = o.Then.At.DistanceTo(at); return Curve(o.Then.At, o.Then.Speed.LimitLength(1.5f * far / o.Takes), at, -way * (0.7f * far / o.Takes), o.Takes, Math.Min(t - o.Heard, o.Takes));
+        var (at, way) = o.Lands.Value; float far = o.Then.At.DistanceTo(at); return Curve(o.Then.At, o.Then.Speed.LimitLength(1.5f * far / o.Takes), at, -way * (0.7f * far / o.Takes), o.Takes, Math.Min(t - o.Heard, o.Takes), o.Climbs);
     }
 
-    /// <summary>The smooth way from a place and a speed to another place and speed in so many seconds, at a moment of it.</summary>
-    static (Vector3, Vector3) Curve(Vector3 a, Vector3 u, Vector3 b, Vector3 v, float takes, float t)
+    /// <summary>The smooth way from a place and a speed to another place and speed in so many seconds, at a moment of it; climbs: so much higher in the middle.</summary>
+    static (Vector3, Vector3) Curve(Vector3 a, Vector3 u, Vector3 b, Vector3 v, float takes, float t, float climbs = 0)
     {
         float x = t / takes, y = 1 - x; u *= takes; v *= takes;
-        return (a * (y * y * (1 + 2 * x)) + u * (x * y * y) + b * (x * x * (3 - 2 * x)) - v * (x * x * y), ((b - a) * (6 * x * y) + u * (y * (1 - 3 * x)) + v * (x * (3 * x - 2))) / takes);
+        return (a * (y * y * (1 + 2 * x)) + u * (x * y * y) + b * (x * x * (3 - 2 * x)) - v * (x * x * y) + Vector3.Up * (4 * climbs * x * y), ((b - a) * (6 * x * y) + u * (y * (1 - 3 * x)) + v * (x * (3 * x - 2)) + Vector3.Up * (4 * climbs * (y - x))) / takes);
     }
 
     /// <summary>
@@ -91,18 +103,26 @@ public sealed class SpaceSorties
     Vector3? Points(Sortie o, float t)
     {
         if (t <= o.In && (o.Lands == null || t <= o.Dock || t >= o.Off + Off)) return null;
-        if (t <= o.In) { var on = (Way(o, t) - Way(o, t - 0.05f)) / 0.05f; on.Y = 0; float fast = on.Length() / Creeps; return fast >= 1 ? null : (on / Creeps + _f[o.Unit].Heading(t) * (1 - fast)).Normalized(); }
+        if (t <= o.In)
+        {
+            // slow, or drawn sideways over the deck: from where the rules have its nose towards where it moves, the more the faster it is, and not at all when it drifts backwards
+            var on = (Way(o, t) - Way(o, t - 0.05f)) / 0.05f; var nose = _f[o.Unit].Heading(t); float fast = new Vector2(on.X, on.Z).Length() / Creeps, off = Mathf.Wrap(MathF.Atan2(on.X, on.Z) - MathF.Atan2(nose.X, nose.Z), -Mathf.Pi, Mathf.Pi), back = Mathf.SmoothStep(1, 2, MathF.Abs(off));
+            return fast >= 2 || fast >= 1 && back == 0 ? null : nose.Rotated(Vector3.Up, off * Mathf.SmoothStep(0.4f, 1, fast) * (1 - back * (1 - Mathf.SmoothStep(1, 2, fast))));
+        }
         var ship = _f[o.On].Pose(t).Basis; if (t < o.Heard) return (ship * o.Last.Nose.Lerp(o.Then.Nose, (t - o.In) / (o.Heard - o.In))).Normalized();
         var way = Into(o, t).Speed; float flat = new Vector2(way.X, way.Z).Length(); var from = o.Then.Nose; if (flat < 1) return (ship * from).Normalized(); way.Y = Math.Clamp(way.Y, -0.47f * flat, 0.47f * flat);
-        float turns = Mathf.Wrap(MathF.Atan2(way.X, way.Z) - MathF.Atan2(from.X, from.Z), -Mathf.Pi, Mathf.Pi), part = Mathf.SmoothStep(0, Math.Min(o.Takes, 0.8f), t - o.Heard); return (ship * (from.Rotated(Vector3.Up, turns * part) with { Y = Mathf.Lerp(from.Y, way.Normalized().Y, part) })).Normalized();
+        float turns = Mathf.Wrap(MathF.Atan2(way.X, way.Z) - MathF.Atan2(from.X, from.Z), -Mathf.Pi, Mathf.Pi), part = Mathf.SmoothStep(0, Math.Min(o.Takes, 0.8f), t - o.Heard), goes = flat * SpaceShipSize.Share / Creeps;
+        turns *= Mathf.SmoothStep(0.4f, 1, goes) * (1 - Mathf.SmoothStep(1, 2, MathF.Abs(turns)) * (1 - Mathf.SmoothStep(1, 2, goes))); // the last metres it drifts onto its place, and drifting is no way to point
+        return (ship * (from.Rotated(Vector3.Up, turns * part) with { Y = Mathf.Lerp(from.Y, way.Normalized().Y, part) })).Normalized();
     }
 
     Vector3 Way(Sortie o, float t)
     {
         if (t > o.In) return _f[o.On].Pose(t) * Into(o, t).At;
         var p = _f[o.Unit].Place(t); float age = t - o.Q.Since;
-        if (o.Door is { } door && age < Out) { var ship = _f[o.Carrier].Pose(t); p = (ship * (door.At + door.Way * (_f[o.Unit].Speed(o.Q.Since + 0.1f).Length() * Math.Max(0, age)))).Lerp(p, Mathf.SmoothStep(0, Out, age)); }
-        if (t > o.Dock && t < o.Off + Off && o.Lands is { } lands) { var ship = _f[o.On].Pose(t); float left = Left(o, ship, p); p = p.Lerp(ship * (lands.At + lands.Way * left * Stretch * 0.8f), o.Pulls * Mathf.SmoothStep(0, 0.8f, t - o.Turns) * (1 - Mathf.SmoothStep(0.12f, 0.9f, left)) * (1 - Mathf.SmoothStep(0, Off, t - o.Off))); }
+        float takes = Out + 2 * o.Late; /* the rules are that much ahead of it: it does not race after them */ if (o.Door is { } door && age < takes) { var ship = _f[o.Carrier].Pose(t); p = (ship * (door.At + door.Way * (_f[o.Unit].Speed(o.Q.Since + 0.1f).Length() * Math.Max(0, age)))).Lerp(p, Mathf.SmoothStep(0, takes, age)); }
+        if (t > o.Dock && t < o.Off + Off && o.Lands is { } lands) { var ship = _f[o.On].Pose(t); float left = Left(o, ship, p); p = p.Lerp(ship * (lands.At + lands.Way * left * Stretch * 0.8f), o.Pulls * Mathf.SmoothStep(0, 0.8f, t - o.Turns) * (1 - Mathf.SmoothStep(0.12f, 0.9f, left)) * (1 - Mathf.SmoothStep(0, Off, t - o.Off)));
+            var over = ship.AffineInverse() * p; if (over.Y < o.Over) p = ship * (over with { Y = Mathf.Lerp(over.Y, o.Over, Mathf.SmoothStep(0, 0.8f, t - o.Turns) * (1 - Mathf.SmoothStep(0, Off, t - o.Off))) }); }
         return p;
     }
 
@@ -115,7 +135,13 @@ public sealed class SpaceSorties
         var k = _k[o.On]; var p = Real(o.On, at, place); o.Spot = 0; for (int i = 0; i < 4; i++) o.Spot = k.Length * LandsAt * (p.Z - o.Spot) / Math.Max(1, new Vector2(p.X, p.Z - o.Spot).Length()); // as the rules have it: the nearer to an end, the more it comes from there
         var from = new Vector3(p.X, 0, p.Z - o.Spot).Normalized(); var before = new Vector3(0, 100, o.Spot) + from * 120; float best = 0.35f; int nth = _nth[o.Unit - _ships];
         for (int i = 0; i < k.Doors.Length; i++) { var d = k.Doors[(i + nth) % k.Doors.Length]; float looks = d.Way.Dot(from); if (looks > best + 0.01f && Free(k, before, d.At)) { best = looks; o.Lands = d; } }
-        if (o.Lands == null) { float side = Mathf.Round(Mathf.RadToDeg(MathF.Atan2(from.X, from.Z)) / 45) * Mathf.Pi / 4; var way = new Vector3(MathF.Sin(side), 0, MathF.Cos(side)); o.Lands = (Deck(k, Mathf.Round(o.Spot / 40) * 40) + Vector3.Up * 4, (way + Vector3.Up * 0.25f).Normalized()); }
+        if (o.Lands == null) { float side = Mathf.Round(Mathf.RadToDeg(MathF.Atan2(from.X, from.Z)) / 45) * Mathf.Pi / 4; var way = new Vector3(MathF.Sin(side), 0, MathF.Cos(side)); o.Lands = (Deck(k, Mathf.Round(o.Spot / 40) * 40 + (nth % 3 - 1) * 70) + Vector3.Up * 4, (way + Vector3.Up * 0.25f).Normalized()); }
+        // it comes down onto the deck and over the arms of a ship, never out of its plates
+        o.Over = 0; foreach (var start in new[] { p, before + from * (Stretch - 120) }) for (int i = 0; i <= 24; i++)
+        {
+            var q = start.Lerp(o.Lands.Value.At, i / 24f); if (o.Lands.Value.Way.Y < 0.2f && new Vector2(q.X - o.Lands.Value.At.X, q.Z - o.Lands.Value.At.Z).Length() < Mouth) break;
+            for (int aside = -1; aside <= 1; aside++) o.Over = Math.Max(o.Over, Math.Min(Highest, k.Above(q.X + aside * 60 * from.Z, q.Z - aside * 60 * from.X).Y + 12));
+        }
         o.Pulls = Math.Min(1, Swing / Math.Max(1, new Vector2(o.Lands.Value.At.X, o.Lands.Value.At.Z - o.Spot).Length()));
     }
 
@@ -124,12 +150,12 @@ public sealed class SpaceSorties
 
     /// <summary>Whether it gets from here to a door without flying through the ship: an Edict's dock lies between its two arms. The last metres before the door may lie under its roof.</summary>
     static bool Free(SpaceShips.Kind k, Vector3 from, Vector3 door) { for (int i = 0; i < 12; i++) { var p = from.Lerp(door, i / 12f); if (new Vector2(p.X - door.X, p.Z - door.Z).Length() < Mouth) break; if (k.Above(p.X, p.Z).Y is not 0 and var top && top > p.Y) return false; } return true; }
-    const float Mouth = 90;
+    const float Mouth = 90, Highest = 260;
 
-    /// <summary>The place on the deck nearest to this one on the middle line: some ships have a gap there, or nothing.</summary>
+    /// <summary>The place on the deck nearest to this one on the middle line: some ships have a gap there, or nothing. Then the middle of what lies there, not its edge.</summary>
     static Vector3 Deck(SpaceShips.Kind k, float z)
     {
-        for (float r = 0; r <= 240; r += 12) for (int i = 0, n = r == 0 ? 1 : 16; i < n; i++) { var p = k.Above(r * MathF.Sin(i * Mathf.Tau / n), z - r * MathF.Sign(z) * MathF.Cos(i * Mathf.Tau / n)); if (p.Y != 0) return p; }
+        for (float r = 0; r <= 240; r += 12) for (int i = 0, n = r == 0 ? 1 : 16; i < n; i++) { var p = k.Above(r * MathF.Sin(i * Mathf.Tau / n), z - r * MathF.Sign(z) * MathF.Cos(i * Mathf.Tau / n)); if (p.Y == 0) continue; if (r == 0) return p; float to = r; while (to < r + 240 && At(to + 12).Y != 0) to += 12; return At((r + to) / 2) is { Y: not 0 } middle ? middle : p; Vector3 At(float r) => k.Above(r * MathF.Sin(i * Mathf.Tau / n), z - r * MathF.Sign(z) * MathF.Cos(i * Mathf.Tau / n)); }
         return k.Above(0, z);
     }
 

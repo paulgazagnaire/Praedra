@@ -50,6 +50,7 @@ public partial class SpaceFilm
                 }
                 if (round == 0 && seen.Count > 0 && t >= shot && n < 12) { shot = t + F("every", 0.8f); n++; if (Opt("shots", "") != "") foreach (int i in Keep($"home-{name.ToLowerInvariant().Replace(' ', '-')}-{n:00}")) yield return i; }
             }
+            eye.Home += flew.Count(i => View.Fighters.Any(f => f.Id == i && f.Motion == null)); // aboard, for the rules
             if (again.Count == 0 && View.Result == null) Check($"{name}: all of them are home", Out().Length == 0, $"{Out().Length} still out after {_c.Clock - called:0} s: {string.Join("; ", View.Fighters.Where(f => f.Side == View.Side && f.Motion != null).Select(f => $"{f.Class.Name} {f.Id} {f.State}, told {f.Order?.Kind}, {Km(f.Motion.Value, View.Ship(big)?.Motion ?? default):0.0} km"))}"); if (again.Count == 0) Check($"{name}: none flies through the engine flames", burnt.Count == 0, $"{burnt.Count} pictures: {string.Join("; ", burnt.Take(4))}"); GD.Print($"{name}: {flew.Length} squadrons home in {_c.Clock - called:0.0} s, from {string.Join(", ", sides)} degrees off the enemy");
             }
             eye.Told(name, Check);
@@ -64,9 +65,11 @@ public partial class SpaceFilm
     /// </summary>
     sealed class Landings(SpaceScene scene)
     {
-        readonly record struct Was(float T, Vector3 At, Vector3 Nose, bool Lands); readonly Dictionary<SpaceSquadron, Was> _was = new(); readonly HashSet<(int, float)> _pairs = new(); readonly List<string> _open = new(), _jumps = new(), _snaps = new(), _twice = new(); readonly List<float> _off = new(); float _jump, _snap, _fast;
+        readonly record struct Was(float T, Vector3 At, Vector3 Nose, bool Lands, float Under); readonly Dictionary<SpaceSquadron, Was> _was = new(); readonly HashSet<(int, float)> _pairs = new(); readonly List<string> _open = new(), _jumps = new(), _snaps = new(), _twice = new(), _through = new(); readonly List<float> _off = new(); float _jump, _snap, _fast; int _lost;
         /// <summary>One of them is on its last metres still.</summary>
         public bool Busy { get; private set; }
+        /// <summary>So many came home, as the battle says.</summary>
+        public int Home;
 
         public void Look(float t)
         {
@@ -76,7 +79,7 @@ public partial class SpaceFilm
                 if (seen && t <= was.T) continue;
                 if (!flies)
                 {
-                    _was.Remove(q); if (t >= q.Dead || !lands && !q.You) continue; // shot down; or an enemy that nobody sees any more
+                    _was.Remove(q); if (t >= q.Dead) continue; if (!lands && !q.You) { _lost++; continue; } // shot down; or an enemy that nobody sees any more
                     float off = scene.Ships.Where(s => s.You == q.You && s.Flight.There(t)).Select(s => Hull(s, was.At, was.T)).DefaultIfEmpty(999).Min(); _off.Add(off); if (off > 30 || q.Size(was.T) > 0.6f) _open.Add($"{who}: {off:0} m from the hull, {q.Size(was.T):0.00} of its size"); continue;
                 }
                 var at = q.Way(t); var nose = q.Nose(t); if (lands) Busy = true;
@@ -86,7 +89,9 @@ public partial class SpaceFilm
                     if (jump > 3 || fast > 750) _jumps.Add($"{who}: {jump:0} m, {fast:0} m/s, {q.Home - t:0.0} s before it is in"); if (snap > 25) _snaps.Add($"{who}: {snap:0} degrees");
                 }
                 else if (seen && q.Way(was.T).DistanceTo(was.At) is > 30 and var off) _jumps.Add($"{who}: {off:0} m, out there still"); // a guess of the next tenth of a second is never quite right: up to 19 m
-                _was[q] = new(t, at, nose, lands);
+                // under the plates of the ship that takes it in: whoever goes in there does not come out again
+                float under = 0; if (lands && q.Size(t) > 0.4f && scene.Ships.Where(s => s.You == q.You && s.Flight.There(t)).OrderBy(s => s.Flight.Place(t).DistanceTo(at)).FirstOrDefault() is { } into) { var on = into.Flight.Pose(t).AffineInverse() * at; under = into.Kind.Above(on.X, on.Z).Y is not 0 and var top && top > on.Y + 5 ? was.Under + (seen ? t - was.T : 0) + 1e-4f : 0; if (under == 0 && was.Under > 0.09f) _through.Add($"{who}: {was.Under:0.0} s inside the hull and out again"); }
+                _was[q] = new(t, at, nose, lands, under);
             }
             foreach (var g in scene.Wing.All.Where(q => q.Flies(t)).GroupBy(q => q.Id).Where(g => g.Count() > 1)) if (_pairs.Add((g.Key, g.Max(q => q.Since)))) _twice.Add($"{g.Key} at {t:0.0} s, {g.First().Way(t).DistanceTo(g.Last().Way(t)):0} m apart");
         }
@@ -100,8 +105,8 @@ public partial class SpaceFilm
 
         public void Told(string name, System.Action<string, bool, string> check)
         {
-            string Few(List<string> l) => $"{l.Count}: {string.Join("; ", l.Take(5))}"; GD.Print($"{name}: {_off.Count} vanished, metres from the plates: {string.Join(", ", _off.Select(o => $"{o:0}"))}; the greatest jump {_jump:0.0} m, turn between two pictures {_snap:0} degrees, speed {_fast:0} m/s");
-            check($"{name}: each one is at the plates of its ship and small when it vanishes", _off.Count > 0 && _open.Count == 0, Few(_open)); check($"{name}: none jumps when it is in", _jumps.Count == 0, Few(_jumps)); check($"{name}: none snaps round", _snaps.Count == 0, Few(_snaps)); check($"{name}: none is there twice", _twice.Count == 0, Few(_twice));
+            string Few(List<string> l) => $"{l.Count}: {string.Join("; ", l.Take(5))}"; GD.Print($"{name}: {_off.Count} vanished, metres from the plates: {string.Join(", ", _off.Select(o => $"{o:0}"))}; {_lost} of the enemy lost from sight elsewhere; the greatest jump {_jump:0.0} m, turn between two pictures {_snap:0} degrees, speed {_fast:0} m/s");
+            check($"{name}: each one is at the plates of its ship and small when it vanishes", _off.Count >= System.Math.Max(1, Home) && _open.Count == 0, $"{_off.Count} seen to land, {Home} are home; {Few(_open)}"); check($"{name}: none flies through its ship", _through.Count == 0, Few(_through)); check($"{name}: none jumps when it is in", _jumps.Count == 0, Few(_jumps)); check($"{name}: none snaps round", _snaps.Count == 0, Few(_snaps)); check($"{name}: none is there twice", _twice.Count == 0, Few(_twice));
         }
     }
 
