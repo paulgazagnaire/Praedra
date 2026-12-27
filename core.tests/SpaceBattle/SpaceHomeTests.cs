@@ -51,18 +51,67 @@ public class SpaceHomeTests
         Assert.InRange(stretch, 5, 60);
     }
 
-    // m7-space-battle T659: with nobody near it comes in from where it is, and is aboard within 20 s
+    // m7-space-battle T659: with nobody near they come in over the bow, tick for tick as with the switch off
     [Theory, InlineData(0), InlineData(60), InlineData(120), InlineData(180), InlineData(240), InlineData(300)]
-    public void WithNobodyNearTheyTakeTheShortestWay(int at)
+    public void WithNobodyNearNothingChanges(int at)
     {
         double sin = Math.Sin(at * Math.PI / 180), cos = Math.Cos(at * Math.PI / 180);
-        var b = SB.Create(Open with { Ships = [At("Decree", 0, -3500, 0), At("Wasp", 0, 6500, 180)], Squadrons = [Out((long)(2500 * sin), (long)(2500 * cos) - 3500)] }, Quiet(), 1, false, true);
+        var both = new[] { true, false }.Select(lee =>
+        {
+            var b = SB.Create(Open with { Ships = [At("Decree", 0, -3500, 0), At("Wasp", 0, 6500, 180)], Squadrons = [Out((long)(2500 * sin), (long)(2500 * cos) - 3500)] }, Quiet(lee), 1, false, true);
+            foreach (var s in b.Ships) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
+            b.Submit(SpaceOrder.Recall(b.Fighters.Single().Id));
+            return b;
+        }).ToArray();
+        for (int k = 0; k < 600; k++)
+        {
+            foreach (var b in both) b.Step();
+            Assert.Equal(both[1].StateHash(), both[0].StateHash());
+        }
+        Assert.False(both[0].Fighters.Single().Out);
+    }
+
+    // m7-space-battle T661: an enemy comes into reach while a squadron flies in over the bow: it ends its way as it began it. Before it turned in, it takes the side away from the enemy
+    [Theory, InlineData(true), InlineData(false)]
+    public void WhoHasTurnedInDoesNotTurnRound(bool turnedIn)
+    {
+        var b = SB.Create(Open with { Ships = [At("Decree", 0, -3500, 0), At("Wasp", 0, 6500, 180)], Squadrons = [Out(0, -6000)] }, Quiet(), 1, false, true);
         foreach (var s in b.Ships) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
+        var f = b.Fighters.Single();
+        b.Submit(SpaceOrder.Recall(f.Id));
+        b.Step();
+        for (int k = 0; turnedIn && k < 600 && !f.Squadron!.Lined; k++) b.Step();
+        Assert.Equal(turnedIn, f.Squadron!.Lined);
+        var foe = b.Ships[1];
+        foe.M = foe.M with { X = 0, Y = 0 };
         double? came = null;
-        int? landed = Lands(b, (f, s) => came ??= Bearing(s, f));
-        Assert.NotNull(landed);
-        Assert.InRange(landed.Value, 20, 200);
-        Assert.InRange(Math.Abs(Off(at, came!.Value)), 0, 70);
+        for (int k = 0; k < 600 && f.Out; k++)
+        {
+            b.Step();
+            if (f.Out && f.Squadron!.State == FighterState.Docking) came ??= Math.Abs(Bearing(b.Ships[0].M, f.M));
+        }
+        Assert.False(f.Out);
+        if (turnedIn) Assert.InRange(came!.Value, 0, 25); else Assert.InRange(came!.Value, 90, 180);
+    }
+
+    // m7-space-battle T662: a rock or the edge lies where the ship covers them from the enemy: they take the next free side, and all are in within 90 s
+    [Theory, InlineData(0, 0, 1800, 0), InlineData(0, 0, 1500, -1500), InlineData(0, 0, 0, -1900), InlineData(6300, 0, 0, 0), InlineData(0, -6200, 0, 0)]
+    public void WhereTheirSideIsNotFreeTheyTakeTheNext(int x, int y, int rockX, int rockY)
+    {
+        bool rock = rockX != 0 || rockY != 0; double far = rock ? Math.Sqrt(rockX * rockX + rockY * rockY) : Math.Sqrt(x * x + y * y);
+        // the enemy opposite the rock or the edge
+        var (ex, ey) = rock ? (-rockX * 3500 / far, -rockY * 3500 / far) : (x - x * 3500 / far, y - y * 3500 / far);
+        var b = SB.Create(Open with
+        {
+            Ships = [At("Decree", x, y, 0), At("Wasp", (long)ex, (long)ey, 180)],
+            Rocks = rock ? [new SpaceShape(0, "", [new Circle(rockX * M, rockY * M, 800 * M)])] : [],
+            Squadrons = [Out(x - 2600, y), Out(x - 1200, y + 2300)]
+        }, Quiet(), 1, false, true);
+        foreach (var s in b.Ships) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
+        Assert.Equal(b.Fighters.Count, b.Ships[0].Class.Hangar);
+        foreach (var f in b.Fighters) b.Submit(SpaceOrder.Recall(f.Id));
+        for (int k = 0; k < 900 && b.Fighters.Any(f => f.Out); k++) b.Step();
+        Assert.All(b.Fighters, f => Assert.False(f.Out || f.Gone));
     }
 
     // m7-space-battle T660: switched off, they come in over the bow as before

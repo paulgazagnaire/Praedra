@@ -52,6 +52,7 @@ public sealed partial class SpaceBattle
     private const int Flames = 45 * SpaceMath.Degree; // so far from straight astern it keeps out of the flames of the engines
     private const int WayStep = 45 * SpaceMath.Degree; // it chooses another side only when that one lies so far from the one it has
     private const long LeeReachMm = 3_000_000;      // an enemy whose CIWS ends farther than this from the hull does not count
+    private const long HuntersMm = 3_000_000;       // an enemy squadron so near to it or to its ship can fire at it on its way in
     private const int WayTry = 15 * SpaceMath.Degree; // it looks for a free side so many degrees apart
     private const int TriesTicks = 300, NextWay = 75 * SpaceMath.Degree; // near its ship for so long and not in: another side
     private const long NearGateMm = 5_000_000;      // so near to the place where it turns in that time counts
@@ -576,8 +577,8 @@ public sealed partial class SpaceBattle
     private Motion FlyHome(SpaceShip f, SpaceShip home, List<HullLine> hulls)
     {
         var w = f.Squadron!;
-        if (Data.Params.HomeInTheLee) return FlyToTheLee(f, home, hulls);
-        w.Way = SquadronState.NoWay;
+        // with nobody near over the bow; whoever has begun one way in ends it that way
+        if (Data.Params.HomeInTheLee && (w.Way != SquadronState.NoWay || !w.Lined && UnderFire(f, home))) return FlyToTheLee(f, home, hulls);
         long least = _helm.Least(f.Class), turns = FighterHelm.Radius(f.Class, least), lead = Math.Max(LeadMm, turns * 3 / 2);
         var (ahead, beside) = FromBowLine(f.M, home.Class, home.M);
         long far = w.Lined ? lead : SpaceMath.Length(ahead - InboundMm, Math.Abs(beside) - 2 * turns), ticks = far * 1000 / Math.Max(least, f.M.Speed);
@@ -586,6 +587,18 @@ public sealed partial class SpaceBattle
         var (bx, by) = Sight.OnHull(home.Class, then, 500);
         long sin = SpaceMath.Sin(then.H), cos = SpaceMath.Cos(then.H), on = w.Lined ? Math.Max(0, ahead - lead) : InboundMm, off = w.Lined ? 0 : beside < 0 ? -2 * turns : 2 * turns;
         return Fly(f, bx + SpaceMath.Scale(on, sin) + SpaceMath.Scale(off, cos), by + SpaceMath.Scale(on, cos) - SpaceMath.Scale(off, sin), w.Lined || far < 2 * LinedUpMm ? least : f.Class.TopSpeed, hulls, w.Lined ? home.Id : -1, careful: !w.Lined);
+    }
+
+    /// <summary>
+    /// An enemy its side sees can fire at it on its way in, or at the ship on which it lands: a ship whose guns reach that one or whose CIWS ends within 3 km of it, or a squadron within 3 km of either. rule: m7-space-battle §14.3 (Recall)
+    /// </summary>
+    private bool UnderFire(SpaceShip f, SpaceShip home)
+    {
+        foreach (var e in _ships)
+            if (e.Side != f.Side && !e.Gone && Seen(f.Side, e) && Gap(e.Class, e.M, home.Class, home.M) <= Math.Max(e.Class.LongReachMm, e.Class.CiwsReachMm > 0 ? e.Class.CiwsReachMm + LeeReachMm : 0)) return true;
+        foreach (var e in _fighters)
+            if (e.Side != f.Side && e.Out && Seen(f.Side, e) && Math.Min(Gap(e.Class, e.M, home.Class, home.M), SpaceMath.Length(e.M.Xmm - f.M.Xmm, e.M.Ymm - f.M.Ymm)) <= HuntersMm) return true;
+        return false;
     }
 
     /// <summary>
