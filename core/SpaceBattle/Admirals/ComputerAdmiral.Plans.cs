@@ -37,6 +37,11 @@ public sealed partial class ComputerAdmiral
     // how much speaks for a plan: points, none of them a promise; the number of the battle adds up to Whim. rule: m7-space-battle §30.3
     private const int Whim = 60;
     private const int AtHome = 75;                 // who defends has no reason to fly out: the others have to come (Admiral, 2026-12-26). Above everything else but a strike of many bombers. rule: m7-space-battle §30.3
+    private const int ChargeAhead = 25;            // where a charge makes sense it has so many points more than the best of the others: it is taken about five times of six. DEFAULT. rule: m7-space-battle §30.13
+    private const long ChargeAsideMm = 3_000_000;  // so far aside. DEFAULT. rule: m7-space-battle §30.13
+    private const int SplitTicks = 250;            // between the first and the last of them, as reckoned: with more it is no charge from that side. In the open it is 8 to 21 s, round the ice of No Way Out 43 to 113. DEFAULT. rule: m7-space-battle §30.13
+    private const int WornPercent = 95;            // of hull and shield of all of them: with less somebody shells them from further off than they reach, and lying still is over. DEFAULT. rule: m7-space-battle §30.13
+    private const int AlikePercent = 120;          // the fastest of its big ships is no faster than so many percent of the slowest: then they arrive together without a line. DEFAULT
     private const int StrikeFrom = 2;              // squadrons of bombers make a plan of their own
 
     private (long X, long Y) _home, _theirs;       // the middle of its ships at the start, and of theirs
@@ -49,6 +54,7 @@ public sealed partial class ComputerAdmiral
     private RaidEnemy? _raid;
     private readonly SortedDictionary<int, int> _pace = new(); // by big ship: how fast it comes, millimetres a tick
     private readonly SortedDictionary<int, (long X, long Y)> _bend = new(); // by big ship: where it turns in when they come from the side
+    private SimpleEnemy? _charge;                  // who leads the charge: the simple head, from the first order to the last. rule: m7-space-battle §30.13
     private long _gotTo; private int _gotAt;       // how far along the last ship of the line has come, and when it had
 
     /// <summary>They came to it: whoever defends can wait for them, for the clock is on its side. Not when it is to stop certain ships: those do not come to it. rule: m7-space-battle §27, §30.3, §30.9</summary>
@@ -128,8 +134,74 @@ public sealed partial class ComputerAdmiral
         int bombers = _p.View.Fighters.Count(f => f.Side == _side && f.Class.Fighter!.Bomber);
         if (bombers >= StrikeFrom && bigFoes > 0 && _p.Big.Count > 0) all.Add((AdmiralPlan.StripAndStrike, 45 + Math.Min(30, bombers * 6)));
         if (_d.Specials && bigFoes == 1 && escorts * 4 < lone && _p.Small.Count >= 4 && _p.Big.Count > 0 && _p.Foes.Exists(f => !f.Class.Small && f.Class.Armoured)) all.Add((AdmiralPlan.Raid, 60 + (Hand ? 0 : 20) - stronger));
+        // the last one, so that every draw before it stays the same; who attacks with three big ships or more of unlike speed comes from the side instead, all together. rule: m7-space-battle §30.13
+        if (_d.Charge && Charges) all.Add((AdmiralPlan.Charge, all.Max(a => a.Item2) + ChargeAhead));
+        else if (_d.Charge && attacks && _p.Big.Count > 2 && all[1].Item2 > Never) all[1] = (AdmiralPlan.Flank, all.Max(a => a.Item2) + ChargeAhead);
         return all;
     }
+
+    /// <summary>
+    /// Everybody together, without a line. Who is come to lies still at home until a big enemy is in reach of its guns: the others arrive one after the other, and the longer their way, the further apart. Whoever only shows himself and stops lures nobody out. Who attacks has to come and sails at
+    /// once, but only when it has three big ships or more and all are about equally fast, so that they arrive together. Never when it hunts certain ships, in a chase, or when nobody came to anybody. rule: m7-space-battle §30.13
+    /// </summary>
+    private bool Charges =>
+        !Hunts && _p.Big.Count > 0 && _p.View.Scene is { HotSide: < 0, Runs: < 0 } && (Defends || Attacks && _p.Big.Count > 2 && _p.Big.Max(s => s.Class.TopSpeed) * 100L <= _p.Big.Min(s => s.Class.TopSpeed) * (long)AlikePercent);
+
+    /// <summary>
+    /// The charge goes on. There is nothing to weigh, only: do they come, does it still hurt anybody, may the ship that it guards go, and is there still somebody. Whoever has lost sight of them all after the first fight
+    /// searches, holds and guards as in every other plan. False = it is over. rule: m7-space-battle §30.13
+    /// </summary>
+    private bool Charging(SpaceView v)
+    {
+        if (_p.Seen.Count > 0) _seenAt = v.Tick;
+        long left = _p.Own.Sum(s => (long)s.Hull + s.Shield); _full = Math.Max(_full, left);
+        _off |= Attacks || Prey || left * 100 < _full * WornPercent || _p.Seen.Exists(f => !f.Class.Small && _p.Big.Exists(s => Picture.Far(s.Motion, f.M) < s.Class.LongReachMm));
+        if (_off && _stage != Stage.Fight && Contact()) { _stage = Stage.Fight; _foughtAt = v.Tick; } // a scout that comes and goes lures nobody out
+        Hurts();
+        Slip();
+        if (_stage != Stage.Fight || v.Tick - _seenAt <= LostTicks) return true;
+        Change(AdmiralPlan.Press);
+        return false;
+    }
+
+    private bool _off; private long _full;         // the charge: they sail; hull and shield of all of them while they still lie at home
+
+    /// <summary>
+    /// The orders of the charge: the simple head's, but not for a ship that has just been told something else or is on its way out. Who attacks comes straight, from the left or from the right, as the number says, and always
+    /// all together: each big ship as far aside as the others, and from there straight on. rule: m7-space-battle §30.13
+    /// </summary>
+    private SpaceOrder[] Together(SpaceView v)
+    {
+        if (!_off) return _orders.ToArray();
+        _slant ??= Attacks ? Slant() : 0;
+        var told = (_charge ??= new SimpleEnemy(_side)).Think(v).Where(o => _orders.TrueForAll(x => x.Ship != o.Ship) && v.Ship(o.Ship)?.Order?.Kind != SpaceOrderKind.Retreat);
+        return _orders.Concat(told.Select(Slanted)).ToArray();
+
+        SpaceOrder Slanted(SpaceOrder o) // only its first way, and only while there is nobody to shoot at
+        {
+            if (_slant == 0 || _p.Seen.Count > 0 || o.Kind != SpaceOrderKind.Move || o.Points.Length != 1 || v.Ship(o.Ship) is not { Class.Small: false } s || !_slanted.Add(o.Ship)) return o;
+            return o with { Points = o.Points.Insert(0, Aside(s, _slant.Value)) };
+        }
+    }
+
+    /// <summary>The side that the number draws. Where rocks would send one ship round alone, so that it comes <see cref="SplitTicks"/> after the others, it is the other side, and if that is no better straight on. rule: m7-space-battle §30.13</summary>
+    private int Slant()
+    {
+        int side = _rng.NextInt(-1, 1);
+        return side == 0 || AsOne(side) ? side : AsOne(-side) ? -side : 0;
+
+        bool AsOne(int to)
+        {
+            var needs = _p.Big.Where(s => !Picture.Drifts(s)).Select(s => Needs(s, WayIn(s, Aside(s, to)))).ToList();
+            return needs.Count > 0 && needs.Max() - needs.Min() <= SplitTicks;
+        }
+    }
+
+    /// <summary>Where a big ship turns in when the charge comes from this side.</summary>
+    private (long X, long Y) Aside(ShipView s, int to) => Spot(s, Off(_way * SlantPercent / 100, Where((s.Motion.Xmm, s.Motion.Ymm)).Aside + to * ChargeAsideMm));
+
+    private int? _slant;                           // the side from which a charge comes: -1 port, 0 straight, 1 starboard
+    private readonly HashSet<int> _slanted = new(); // the ships that have been told so; asked, never walked through
 
     private static long Reach(IEnumerable<SpaceClass> all)
     {
