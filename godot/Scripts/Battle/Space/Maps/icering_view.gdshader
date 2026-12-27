@@ -40,12 +40,14 @@ void fragment() {
 	{ // the ring itself
 		float t = (world.y - from.y) / d.y; vec2 q = from.xz + d.xz * t - world.xz; float r = length(q) / world_r;
 		float r_x = length(from.xz + d_x.xz * ((world.y - from.y) / d_x.y) - world.xz) / world_r - r, r_y = length(from.xz + d_y.xz * ((world.y - from.y) / d_y.y) - world.xz) / world_r - r, span = bands_from.y - bands_from.x;
-		vec4 b = textureGrad(bands, vec2((r - bands_from.x) / span, 0.5), vec2(r_x / span, 0.0), vec2(r_y / span, 0.0)); float s = atan(q.y, q.x) * r; // how far along it
+		vec4 b = textureGrad(bands, vec2((r - bands_from.x) / span, 0.5), vec2(r_x / span, 0.0), vec2(r_y / span, 0.0)); 
+		// how far round the world, once round is 1.0: every pattern goes a whole number of times into it, or there is a cut where the circle closes; and there the angle leaps, and the picture card would take its coarsest map: a flat line from the world outward
+		float turn = atan(q.y, q.x) / 6.2832, other_way = fract(turn), round_it = fwidth(other_way) < fwidth(turn) - 0.5 ? other_way : turn;
 		// it is ice by the thousand million, in clumps the size of mountains that trail behind; from here one sees the clumps, and of the ice only the greatest pieces
-		float under = smoothstep(1.84, 1.96, r) * smoothstep(2.98, 2.84, r), dot_r = length(d_y - d) * t / world_r; vec2 on_it = vec2(s + 1.7 * r, r);
-		float clumps = 0.45 * texture(gas_map, on_it / vec2(1.45, 0.80)).x + 0.33 * texture(gas_map, on_it / vec2(0.47, 0.27) + 0.4).y + 0.22 * texture(gas_map, on_it / vec2(0.16, 0.10) + 0.1).x;
-		float clump = mix(mix(1.0, 0.35 + 1.3 * smoothstep(0.25, 0.75, texture(gas_map, vec2(s / 1.2 + drift * 0.0004, r / 0.17)).x), b.a), 0.10 + 1.7 * smoothstep(0.36, 0.68, clumps), under);
-		float arcs = mix(1.0, smoothstep(0.34, 0.60, texture(gas_map, vec2(s / 6.3 + 0.3, r / 0.95)).x), 0.75 * smoothstep(2.9, 3.1, r) * smoothstep(6.2, 5.8, r)), thick = b.r * clump * arcs, covers = (1.0 - exp(-thick * 2.2)) * smoothstep(bands_from.y, bands_from.y - 0.4, r);
+		float under = smoothstep(1.84, 1.96, r) * smoothstep(2.98, 2.84, r), dot_r = length(d_y - d) * t / world_r; vec2 on_it = vec2(turn * 14.77 + 2.8 * r, r);
+		float clumps = 0.45 * texture(gas_map, vec2(round_it * 10.0 + 1.9 * r, r / 0.80)).x + 0.33 * texture(gas_map, vec2(round_it * 31.0 + 6.0 * r, r / 0.27) + 0.4).y + 0.22 * texture(gas_map, vec2(round_it * 92.0 + 17.5 * r, r / 0.10) + 0.1).x;
+		float clump = mix(mix(1.0, 0.35 + 1.3 * smoothstep(0.25, 0.75, texture(gas_map, vec2(round_it * 12.0 + drift * 0.0004, r / 0.17)).x), b.a), 0.10 + 1.7 * smoothstep(0.36, 0.68, clumps), under);
+		float arcs = mix(1.0, smoothstep(0.34, 0.60, texture(gas_map, vec2(round_it * 4.0 + 0.3, r / 0.95)).x), 0.75 * smoothstep(2.9, 3.1, r) * smoothstep(6.2, 5.8, r)), thick = b.r * clump * arcs, covers = (1.0 - exp(-thick * 2.2)) * smoothstep(bands_from.y, bands_from.y - 0.4, r);
 		vec2 far1 = glints(on_it, 0.034, 1.3 * thick, dot_r), far2 = glints(on_it * 1.13 + 3.7, 0.016, 1.6 * thick, dot_r); float glint = (far1.x * far1.y + 0.7 * far2.x * far2.y) * under;
 		vec3 c = mix(dim, pale, b.g) * mix(vec3(1.0), green / 0.17, 0.55 * b.b);
 		// the world's own shadow: does the line from here to the sun pass through the ball?
