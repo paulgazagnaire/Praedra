@@ -34,7 +34,7 @@ public static class SpaceShips
         public Vector3[] Wells = []; public Vector4 Coil; public bool Flat;
         public SpaceGuns.Gun[] Turrets;
         /// <summary>Where fighters leave and land, and the way out of there.</summary>
-        public (Vector3 At, Vector3 Way)[] Doors = [];
+        public (Vector3 At, Vector3 Way)[] Doors = []; public (Vector3 From, Vector3 To)[] Blind = []; public Vector4[] Drives = []; // and where nobody lives (SpaceLamps)
         public ShaderMaterial Hull, Lit;
         public float SunStrength; public Color Mean; public int Triangles;
         /// <summary>The hull's faces, three corners each, in metres from its middle, without its smallest parts: to find where a shell strikes it.</summary>
@@ -101,7 +101,7 @@ public static class SpaceShips
             k.RingAt = ring[0].Pivot - mid; k.Ring = new ArrayMesh[Math.Min(far, ring.Min(p => p.Lods.Length)) + 1];
             for (int l = 0; l < k.Ring.Length; l++) { k.Ring[l] = new ArrayMesh(); foreach (var p in ring) Add(k.Ring[l], Cut(p, l == 0 ? p.Idx : p.Lods[l - 1], mid, null, false)); }
         }
-        k.Doors = SpaceHangars.Doors(cls, G);
+        k.Doors = SpaceHangars.Doors(cls, G); k.Blind = SpaceLamps.Blind(cls, G);
         if (cls is "Subpoena" or "Snare") FindWells(k, cls == "Subpoena" ? ring : parts, mid);
         k.Skin = parts.Where(p => p.Kind == 0).SelectMany(p => (p.Lods.Length > 0 ? p.Lods[0] : p.Idx).Select(i => p.V[i] - mid)).ToArray();
         k.Mean = MeanTop(parts.First(p => p.Kind == 0));
@@ -113,6 +113,7 @@ public static class SpaceShips
             var light = o.GetProperty("light");
             k.Engines = light.GetProperty("engines").EnumerateArray().Select(G3).ToArray(); var bells = light.GetProperty("engines").EnumerateArray().Select(a => a.GetArrayLength() > 3 ? (float)a[3].GetDouble() : 0).ToArray();
             if (bells.Length > 0 && bells.All(b => b > 0)) { float big = bells.Max(); k.Wide = bells.Select(b => Math.Min(b * 0.62f, 40) / SpaceLook.Unit).ToArray(); k.Reach = bells.Select(b => MathF.Pow(b / big, 0.7f)).ToArray(); } // a flame is as wide as its engine; the small ones burn shorter
+            k.Drives = k.Engines.Zip(bells, (at, wide) => new Vector4(at.X, at.Y, at.Z, wide) / SpaceLook.Unit).Where(d => d.W > 0).ToArray();
             if (light.TryGetProperty("jets", out var jets)) k.Jets = jets.EnumerateArray().Select(a => (G3(a), (float)a[3].GetDouble())).ToArray();
             foreach (var b in light.GetProperty("dark").EnumerateArray()) { var d = D(b); Vector3 p = G(d[1], d[2], d[4]) / SpaceLook.Unit, q = G(d[0], d[3], d[5]) / SpaceLook.Unit; k.DarkFrom[dark] = new Vector4(p.X, p.Y, p.Z, (float)d[6]); k.DarkTo[dark++] = new Vector4(q.X, q.Y, q.Z, 0); }
             if (light.GetProperty("hot").ValueKind == JsonValueKind.Array) { var h = D(light.GetProperty("hot")); k.Hot = new Vector2(-(float)h[0] - mid.Z, -(float)h[1] - mid.Z) / SpaceLook.Unit; }
@@ -149,22 +150,22 @@ public static class SpaceShips
     /// <summary>The corners of one surface, ready for the graphics card.</summary>
     sealed record Faces(string Name, Vector3[] V, Vector3[] N, Color[] C, byte[] Edges, int[] Ix);
 
-    /// <summary>Cuts a part into faces: corners are split where faces meet at an angle, so every face stays flat. lined: a triangle's corners also know how far the hull's edges are (SpaceRelief.Edges).</summary>
+    /// <summary>Cuts a part into faces: corners are split where faces meet at an angle, so every face stays flat. lined: a triangle's corners also know how far the hull's edges are, and whether its face has room for a window (SpaceRelief.Edges).</summary>
     static Faces Cut(ShipModels.Part p, int[] ix, Vector3 mid, byte[] marks, bool lined, float grown = 1)
     {
-        if (ix.Length == 0) return null; lined &= (p.Kind & 1) == 0; var far = lined ? SpaceRelief.Edges(p.V, ix, grown) : null; var own = lined ? new List<Half>(ix.Length * 4) : null;
-        var v = new List<Vector3>(ix.Length); var n = new List<Vector3>(ix.Length); var c = new List<Color>(ix.Length); var idx = new int[ix.Length]; var at = new Dictionary<(int, int, Vector3), int>(ix.Length);
+        if (ix.Length == 0) return null; lined &= (p.Kind & 1) == 0; bool[] slim = null; var far = lined ? SpaceRelief.Edges(p.V, ix, out slim, grown) : null; var own = lined ? new List<Half>(ix.Length * 4) : null;
+        var v = new List<Vector3>(ix.Length); var n = new List<Vector3>(ix.Length); var c = new List<Color>(ix.Length); var idx = new int[ix.Length]; var at = new Dictionary<(int, int, Vector4), int>(ix.Length);
         for (int t = 0; t < ix.Length; t += 3)
         {
             Vector3 a = p.V[ix[t]], b = p.V[ix[t + 1]], d = p.V[ix[t + 2]]; var nor = (b - a).Cross(d - a); float len = nor.Length(); nor = len > 1e-9f ? nor / len : Vector3.Up;
             int key = ((int)MathF.Round(nor.X * 200) + 256) * 1048576 + ((int)MathF.Round(nor.Y * 200) + 256) * 1024 + (int)MathF.Round(nor.Z * 200) + 256;
             for (int i = 0; i < 3; i++)
             {
-                int o = t + (i == 0 ? 0 : 3 - i), corner = ix[o]; var edges = lined ? new Vector3(far[o * 3], far[o * 3 + 1], far[o * 3 + 2]) : default; // Godot's front faces run clockwise
+                int o = t + (i == 0 ? 0 : 3 - i), corner = ix[o]; var edges = lined ? new Vector4(far[o * 3], far[o * 3 + 1], far[o * 3 + 2], slim[t / 3] ? 2 : 1) : default; // Godot's front faces run clockwise
                 if (!at.TryGetValue((corner, key, edges), out int k))
                 {
                     at[(corner, key, edges)] = k = v.Count; v.Add(p.V[corner] - mid); n.Add(nor); c.Add(p.C[corner].SrgbToLinear() with { A = marks == null ? 1 : marks[corner] / 255f });
-                    if (lined) { own.Add((Half)edges.X); own.Add((Half)edges.Y); own.Add((Half)edges.Z); own.Add(Half.One); }
+                    if (lined) { own.Add((Half)edges.X); own.Add((Half)edges.Y); own.Add((Half)edges.Z); own.Add((Half)edges.W); }
                 }
                 idx[t + i] = k;
             }
