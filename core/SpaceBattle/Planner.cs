@@ -1175,12 +1175,14 @@ internal sealed partial class Planner
     /// small ship a bigger enemy too that is not its target, and one without engines cannot brake. A small ship that hunts leaves the hunted one to the safe stop too: no way at it would be clear of it for long.
     /// The bigger enemy is taken to fly straight on: a way that counts on its brakes ends before its bow, and the small ship stands there (T472). rule: m7-space-battle §7.5, §7.10, §10.7
     /// </summary>
-    private static IReadOnlyList<Mover> Movers(Search s)
+    private IReadOnlyList<Mover> Movers(Search s)
     {
         IEnumerable<Mover> all = s.Q.Movers;
         if (s.Q.Stern.Kind == PostKind.Closing && s.Target is { } hunted) all = all.Where(o => o.Id != hunted.Id);
         else if (!s.Bold) return s.Q.Movers;
-        return (s.Bold ? all.Where(o => o.Standing || o.Drifts || Bigger(o, s)).Select(o => o.Standing || !o.Friend ? o : o.Braked()) : all).ToList();
+        // a small one flies past its big friend as that one flies: taken for a wall that stops where it is, the friend ahead sent it off on a loop. rule: m7-space-battle §7.5 (order 183)
+        bool past = _p.RealShells && s.Q.Class.Small;
+        return (s.Bold ? all.Where(o => o.Standing || o.Drifts || Bigger(o, s)).Select(o => o.Standing || !o.Friend || past ? o : o.Braked()) : all).ToList();
     }
     private static bool Bigger(Mover o, Search s) => s.Q.KeepsWay && (o.Friend || s.Q.Class.Small && o.Id != s.Target?.Id) && o.Class.LengthMm > s.Q.Class.LengthMm;
 

@@ -954,7 +954,7 @@ public sealed partial class SpaceBattle
     /// </summary>
     private Mover AsSeenBy(SpaceShip s, SpaceShip x, SpaceOrder o)
     {
-        if (!Data.Params.RealShells || x.Side == s.Side || s.Class.Small || x.Class.Small || x.Caught || x.EnginesOut || x.Plan == null || x.M.Speed == 0 || !(o.Goes || o.Kind == SpaceOrderKind.Attack && o.Target == x.Id)) return AsSeenBy(s, x);
+        if (!Data.Params.RealShells || x.Side == s.Side || s.Class.Small || x.Class.Small || x.Caught || x.EnginesOut || x.M.Speed == 0 || !(o.Goes || o.Kind == SpaceOrderKind.Attack && o.Target == x.Id)) return AsSeenBy(s, x);
         long dx = x.M.X - s.M.X, dy = x.M.Y - s.M.Y, vx = x.M.VX - s.M.VX, vy = x.M.VY - s.M.VY;
         int k = 0;
         while (k < Data.Params.PredictTicks && SpaceMath.Length((dx + vx * k) / 1000, (dy + vy * k) / 1000) > x.Class.GoodRangeMm) k += ComesStep;
