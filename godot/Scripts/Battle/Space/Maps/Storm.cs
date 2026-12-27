@@ -16,7 +16,7 @@ public sealed class Storm : SkyPlace
     public override GasLook Gas => null; // the sky under it says it all; the sheet cost a third of the picture
     public override bool Pebbles => false;
 
-    static CloudLook Head(int seed, float high, params (float X, float Z, float R)[] rounds) => new(rounds) { Form = CloudLook.Shape.Heap, Heads = CloudLook.Filled(rounds).Select(r => (r.X, r.Z, r.R * 1.05f)).ToArray(), Seed = seed, High = high, Hard = 2.5f, Coarse = 0.78f, Grain = 0.42f, Thick = 1.5f, Uneven = 0.55f, Sky = 1, Facing = 0.85f, Wind = new(0.24f, 0.30f), Loose = 1, Lightning = 4, Bolt = new(0.66f, 0.72f, 1.20f), Lit = new(1.66f, 1.36f, 1.10f), Edge = new(0.22f, 0.19f, 0.42f), Body = new(0.036f, 0.030f, 0.105f), Deep = new(0.0050f, 0.0048f, 0.0220f) };
+    static CloudLook Head(int seed, float high, params (float X, float Z, float R)[] rounds) => new(rounds) { Form = CloudLook.Shape.Heap, Heads = CloudLook.Filled(rounds).Select(r => (r.X, r.Z, r.R * 1.05f)).ToArray(), Seed = seed, High = high, Hard = 2.5f, Coarse = 0.78f, Grain = 0.42f, Thick = 1.5f, Uneven = 0.55f, Sky = 1, Facing = 0.85f, Wind = new(0.24f, 0.30f), Loose = 1, Lightning = 4, Bolt = new(0.66f, 0.72f, 1.20f), Lit = new(0.80f, 0.67f, 0.58f), Edge = new(0.22f, 0.19f, 0.42f), Body = new(0.036f, 0.030f, 0.105f), Deep = new(0.0050f, 0.0048f, 0.0220f) };
     /// <summary>The west wall breaks up into thunderheads of every height; the east wall is one long bank that bends round the eye.</summary>
     public override IEnumerable<CloudLook> Clouds() =>
     [
@@ -27,7 +27,7 @@ public sealed class Storm : SkyPlace
     /// <summary>The two walls are the thick spots of the storm round them: two arms of its inner ring wind inwards side by side, with the clock as the storm turns, through one wall and on to the other, and out into the ring again.</summary>
     public override IEnumerable<VeilLook> Veils() =>
     [
-        Arm(1, 0, 0.2f, (-10500, 900, 1900), (-7300, -2300, 1500), (-3700, -3500, 1150), (-900, -4000, 950), (1000, -2900, 900)) with { From = 0.7f, To = 1.8f }, // from the west past the head of the west wall into the east one
+        Arm(1, 0, 0.2f, (-10500, 900, 1900), (-7300, -2300, 1500), (-3700, -3200, 1150), (-1000, -4600, 900), (1000, -2900, 900)) with { From = 0.7f, To = 1.8f }, // from the west past the head of the west wall into the east one
         Arm(2, 0.3f, 0, (2300, 2000, 900), (1300, 3600, 900), (-900, 4500, 950), (-3500, 4500, 1200), (-6900, 2900, 1600), (-10500, -1500, 1900)) with { From = 1.8f, To = 0.7f }, // out of its foot and back to the west
         Arm(3, 1, 0.1f, (10500, 1200, 1900), (7300, 5000, 1600), (2600, 6200, 1250), (-700, 5200, 1000), (-1900, 2900, 900)) with { From = 0.7f, To = 1.8f }, // from the east into the foot of the west wall
         Arm(4, 0, 1, (-3300, -2700, 900), (-3000, -4600, 950), (-400, -5900, 1100), (3400, -6100, 1400), (7400, -4600, 1700), (10500, -900, 1900)) with { From = 1.8f, To = 0.7f }, // off its head and back to the east
@@ -125,9 +125,18 @@ public sealed class Storm : SkyPlace
     public override void More(Node3D root, SpaceSeen seen)
     {
         var sky = Whole(root, seen, "Maps/storm_sky"); sky.Put("deck_map", Pictures[0]); sky.Put("flow_map", Pictures[1]); sky.Put("span", Span); sky.Put("tall", Tall); sky.Put("dusk", Dusk); sky.Put("deck_at", Under);
-        var walls = Clouds().SelectMany(c => (seen.Wide ? c.Wide() : c).Rounds).Select(c => { var at = seen.Sky.Transposed() * new Vector3(c.X, 0, c.Z); return new Vector3(at.X, at.Z, c.R) / 1000; }).ToArray(); sky.Put("walls", walls); sky.Put("wall_count", walls.Length); if (seen.Over is { } giant) Deck(sky, giant);
+        var walls = Clouds().SelectMany(c => (seen.Wide ? c.Wide() : c).Rounds).Select(c => { var at = seen.Sky.Transposed() * new Vector3(c.X, 0, c.Z); return new Vector3(at.X, at.Z, c.R) / 1000; }).ToArray(); sky.Put("walls_map", Around(walls)); sky.Put("walls_span", Round); if (seen.Over is { } giant) Deck(sky, giant);
         Flashes(sky, seen, Deep);
     }
+
+    const float Round = 24;
+    /// <summary>How far every place under the field lies outside the thick clouds, in kilometres: their towers' shadow goes down into the eye by it.</summary>
+    static ImageTexture Around(Vector3[] walls) => SkyNoise.Paint(192, 192, true, (u, v) =>
+    {
+        var p = new Vector2(u - 0.5f, v - 0.5f) * Round; float best = 1e3f;
+        foreach (var w in walls) { float e = (p - new Vector2(w.X, w.Y)).Length() - 0.86f * w.Z, k = Math.Clamp(0.5f + (best - e) * 2, 0, 1); best += (e - best) * k - k * (1 - k) * 0.25f; }
+        return new(best, 0, 0, 0);
+    });
 
     /// <summary>Lightning far down in the clouds: up to three places that light up from below at a moment (kilometres, brightness).</summary>
     public static Vector3 Deep(int k, float t)

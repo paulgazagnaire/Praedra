@@ -89,11 +89,11 @@ public sealed class SpaceChase
         return Hunted(ended, hunter).Where(t => t.Hull * 100 < t.Class.HullMilli * CrippledPercent || Flight.TopSpeed(t.Class, t.Hits(SpaceSystem.Engines)) * 100 < Fast(t) * TooFastPercent);
     }
 
-    /// <summary>The own ships that go along: still there, with engines and a jump drive that work. rule: m7-pursuit §C2</summary>
+    /// <summary>The own ships that go along: still there, with engines and a jump drive that work, and not in a dock. rule: m7-pursuit §C2, m7-space-battle §31.8</summary>
     public static IEnumerable<SpaceShip> Hunters(SpaceBattle ended, int hunter) =>
-        ended.Ships.Where(s => s.Side == hunter && s.Fate == ShipFate.OnField && !s.EnginesOut && s.Hits(SpaceSystem.Jump) < SpaceDamage.Broken);
+        ended.Ships.Where(s => s.Side == hunter && s.Fate == ShipFate.OnField && !s.EnginesOut && s.Hits(SpaceSystem.Jump) < SpaceDamage.Broken && ended.Scene.Task?.Docks(s.Id) != true);
 
-    /// <summary>The own ships on the field that cannot go along: without engines, or with a broken jump drive. The end card says so before anybody presses the button. rule: m7-pursuit §C2</summary>
+    /// <summary>The own ships on the field that cannot go along: without engines, with a broken jump drive, or in a dock. The end card says so before anybody presses the button. rule: m7-pursuit §C2</summary>
     public static IEnumerable<SpaceShip> StayBehind(SpaceBattle ended, int hunter) => ended.Ships.Where(s => s.Side == hunter && s.Fate == ShipFate.OnField).Except(Hunters(ended, hunter));
 
     /// <summary>Where they fled to: one of the other places, always the same for the same battle and number. rule: m7-pursuit §C3</summary>

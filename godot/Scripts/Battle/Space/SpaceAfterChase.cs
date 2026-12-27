@@ -133,6 +133,11 @@ public partial class SpaceCommand
     {
         var stay = Rules.SpaceChase.StayBehind(ended, Side).ToList(); var go = Rules.SpaceChase.Hunters(ended, Side).ToList(); if (stay.Count == 0) return ""; bool twins = go.Any(s => stay.Any(t => t.Class == s.Class)); // of the same class: "your Mandate" could be either of them
         string lead = go.Count == 1 ? $"Only {(twins ? "one" : "your")} {go[0].Class.Name} can follow" : stay.Count == 1 ? $"{(twins ? "One" : "Your")} {stay[0].Class.Name} stays behind" : $"{Capital(Said(go.Count))} of your {Said(go.Count + stay.Count)} ships can follow";
+        if (stay.Find(s => ended.Scene.Task?.Docks(s.Id) == true) is { } docked) // rule: m7-space-battle §31.8
+        {
+            stay.Remove(docked); string lies = $"{docked.Class.Name} lies in its dock";
+            return stay.Count > 1 ? $"{lead}. The {lies}. Of the others, {Plural(stay)}." : stay.Count == 1 ? $"{lead}. The {lies}, and the {stay[0].Class.Name}'s {Broke(stay)}." : go.Count > 1 ? $"{lead}: it lies in its dock." : $"{lead}: the {lies}.";
+        }
         return stay.Count > 1 ? $"{lead}. Of the others, {Plural(stay)}." : $"{lead}: {(go.Count > 1 ? "its" : twins ? "the other's" : $"the {stay[0].Class.Name}'s")} {Broke(stay)}.";
     }
     static string Broke(IReadOnlyList<Rules.SpaceShip> one) => one[0].EnginesOut ? "engines are dead" : "jump drive is broken";
