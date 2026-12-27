@@ -51,16 +51,17 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- in words
 
     /// <summary>"from Navalia"; "without a carrier".</summary>
-    string From(Flock kind, bool mine = true) => kind == Flock.Orphans ? "without a carrier" : CameFrom(Enumerable.Range(0, _log.Crafts.Length).Where(i => _log.Crafts[i].Carrier < 0 && _log.Crafts[i].Hand == mine));
-    /// <summary>Where these came up from, by their numbers among the squadrons of the scene: the world below, or a harvester, which stays behind the field and is no ship of the battle. A film and a battle of the test mode do not know. rule: m7-campaign-battles §Who stands where</summary>
-    string CameFrom(IEnumerable<int> squadrons)
+    string From(Flock kind, bool mine = true) => kind == Flock.Orphans ? "without a carrier" : CameFrom(mine ? Side : 1 - Side);
+    /// <summary>Where the squadrons of this side came from that belong to no ship of the battle: the world below, or a harvester, which stays behind the field. A film and a battle of the test mode do not know. rule: m7-campaign-battles §Who stands where</summary>
+    string CameFrom(int side)
     {
-        if (Campaign == null) return "without a ship"; var harvesters = squadrons.Select(i => Campaign.Squadrons[i].Carrier > 0).Distinct().ToArray(); return $"from {string.Join(" and ", new[] { harvesters.Contains(false) ? Campaign.Force.System : "", harvesters.Contains(true) ? "the harvester" : "" }.Where(w => w != ""))}";
+        if (Campaign == null) return "without a ship"; var none = Campaign.Squadrons.Where(q => (int)q.Side == side && Campaign.Ships.All(s => s.ObjectId != q.Carrier)).ToArray(); bool world = none.Any(q => q.Carrier == 0), harvester = none.Any(q => q.Carrier != 0);
+        return world && harvester ? $"from {Campaign.Force.System} and the harvester" : harvester ? "from the harvester" : $"from {Campaign.Force.System}";
     }
     /// <summary>"5 Gleaners, 2 Threshers from Navalia"; when that is too long for the line, "11 squadrons from Navalia".</summary>
     string TitleOf(Flock kind, Rules.FighterView[] all, float room)
     {
-        var came = _log.Crafts.Where(c => c.Hand && c.Carrier < 0 == (kind == Flock.Planet)).GroupBy(c => c.Class).ToDictionary(g => g.Key, g => g.Count()); string named = KindsOf(all.Select(f => f.Class.Name), came) + " " + From(kind); return SpacePane.Wide(named) <= room ? named : $"{all.Length} squadrons {From(kind)}";
+        var came = _log.Crafts.Where(c => c.Hand && c.Carrier < 0 == (kind == Flock.Planet)).GroupBy(c => c.Class).ToDictionary(g => g.Key, g => g.Count()); string named = KindsOf(all.Select(f => f.Class.Name), came) + " " + From(kind); string many = $"{all.Length} squadrons "; return SpacePane.Wide(named) <= room ? named : SpacePane.Wide(many + From(kind)) <= room ? many + From(kind) : many + "without a ship";
     }
     /// <summary>"5 Gleaners, 2 Threshers"; with those that came, in their order, so that no name changes its place when one is shot down.</summary>
     public static string KindsOf(IEnumerable<string> classes, IReadOnlyDictionary<string, int> came = null) => string.Join(", ", classes.GroupBy(c => c).OrderByDescending(g => came?.GetValueOrDefault(g.Key) ?? g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Count()} {(g.Count() == 1 ? g.Key : g.Key == "Ox" ? "Oxen" : g.Key + "s")}"));
