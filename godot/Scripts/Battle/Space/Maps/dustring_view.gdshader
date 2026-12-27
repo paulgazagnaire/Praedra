@@ -65,9 +65,9 @@ void fragment() {
 
 	// the ring itself, and on it the shadows of the streams, the banks and the boulders
 	vec3 lit; float all; ring_ground(from, d, d_x, d_y, false, lit, all); vec2 hit = rg_hits(from, d); vec3 p = from + d * hit.x; vec2 a;
-	float near = smoothstep(17.0, 9.0, length(p.xz)) * hit.y; if (near > 0.0) {
+	float near = smoothstep(17.0, 9.0, length(p.xz)) * hit.y, sunny = near > 0.0 ? rg_sun(rg_laid(p)) : 0.0; if (sunny > 0.01) { // in the planet's shadow there is no other
 		vec3 q = p + sun_dir * ((high - p.y) / sun_dir.y); a = as_banks(in_ring(laid(q, north)) / places, q, left);
-		float lee = 1.0 - 0.75 * streams(a, own_sunny, 0.0).x * left, shade = mix(1.0, shade_on_gas(p.xz / KM + sun_dir.xz / sun_dir.y * (gas_y - p.y / KM)), stone_dark); lit *= mix(1.0, mix(0.34, 1.0, lee * mix(1.0, shade, rg_sun(rg_laid(p)))), near); // in the planet's shadow there is no other
+		float lee = 1.0 - 0.75 * streams(a, own_sunny, 0.0).x * left, shade = mix(1.0, shade_on_gas(p.xz / KM + sun_dir.xz / sun_dir.y * (gas_y - p.y / KM)), stone_dark); lit *= mix(1.0, mix(0.34, 1.0, lee * mix(1.0, shade, sunny)), near * smoothstep(0.01, 0.20, sunny));
 	}
 	lit *= all;
 
