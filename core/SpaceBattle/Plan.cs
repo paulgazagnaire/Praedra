@@ -161,11 +161,11 @@ internal sealed class Mover
     /// <summary>The same friend for a small ship after the same enemy. rule: m7-space-battle §6.1</summary>
     public Mover Hunting(int percent) { var m = (Mover)MemberwiseClone(); m.Hunts = percent; m._braked = null; return m; }
 
-    /// <summary>A big friend, for another big ship: for so long their hulls lie over one another already, in ticks. -1 = this one is no such friend. rule: m7-space-battle §6.1 (order 184)</summary>
-    public int Over { get; private set; } = -1;
-    /// <summary>It attacks the same enemy.</summary>
+    /// <summary>A big friend, for another big ship: for so many ticks their hulls lie over one another already; the other one makes way for it; and both attack the same enemy. rule: m7-space-battle §6.1 (order 184)</summary>
+    public int Over { get; private set; }
+    public bool First { get; private set; }
     public bool Together { get; private set; }
-    public Mover Abreast(int over, bool together) { var m = (Mover)MemberwiseClone(); m.Over = over; m.Together = together; m._braked = null; return m; }
+    public Mover Beside(int over, bool first, bool together) { var m = (Mover)MemberwiseClone(); m.Over = over; m.First = first; m.Together = together; m._braked = null; return m; }
 
     /// <summary>The same ship for a flight that starts so many ticks from now.</summary>
     public Mover Later(int ticks) { if (ticks == 0) return this; var m = (Mover)MemberwiseClone(); m._ahead += ticks; m._braked = null; return m; }
@@ -347,8 +347,12 @@ internal sealed class Search
     /// <summary>It takes no flight on which it would stand. rule: m7-space-battle §10.7 (order 174)</summary>
     public bool NoStand { get; set; }
     /// <summary>A trial flight of it ended because it lay over a big friend for too long; and now it looks for a flight without minding that. rule: m7-space-battle §6.1 (order 184)</summary>
-    public bool Inside { get; set; }
+    public (Mover Friend, Motion At)? Inside { get; set; }
     public bool Through { get; set; }
+    /// <summary>It has a flight, and looks for another one only because that one leads through a big friend.</summary>
+    public bool ForFriend { get; init; }
+    /// <summary>The big friends it does not fly inside.</summary>
+    public IReadOnlyList<Mover> Friends => Through ? Array.Empty<Mover>() : Q.Friends;
     /// <summary>The ship that lies still and shuts off the way: it goes up to that one. -1: nobody. rule: m7-space-battle §7.5</summary>
     public int ShutBy { get; set; } = -1;
     /// <summary>Attack: the target as the ship sees it now, and what the ship remembers of the attack.</summary>

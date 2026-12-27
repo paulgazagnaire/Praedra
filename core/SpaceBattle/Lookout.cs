@@ -22,23 +22,26 @@ internal struct Lookout
     private readonly int[]? _fine; // the last tick at which there was room without that
 
     // rule: m7-space-battle §6.1 (order 184): two big friends may pass over one another; they do not fly inside one another
-    internal const int InsideTicks = 50, OutTicks = 150; // for so long their hulls may lie over one another in one go; and so soon two get out of one another that do so already
+    private const int OutTicks = 150;                   // so soon two get out of one another that lie so already
+    private readonly int _insideTicks;                  // for so long their hulls may lie over one another in one go
     private const int InsideEvery = 3;                  // ticks between two looks
-    private readonly List<(Mover M, long Far)>? _big;
-    private readonly int[]? _over, _nextBig;            // the tick since which the hulls lie over one another, 0 = they do not; the tick of the next look
-    /// <summary>It lay over a big friend for too long.</summary>
-    public bool Inside { get; private set; }
+    private readonly List<(Mover M, long Far)>? _friends;
+    private readonly int[]? _over, _nextFriend;            // the tick since which the hulls lie over one another, 0 = they do not; the tick of the next look
+    /// <summary>The big friend it lay over for too long, and where that one was then.</summary>
+    public (Mover Friend, Motion At)? Inside { get; private set; }
 
     /// <summary>The place of the ship it met.</summary>
     public (long X, long Y)? Met { get; private set; }
 
-    public Lookout(SpaceClass c, List<Circle> rooms, IReadOnlyList<Mover> movers, in Motion from, long field, SpaceParams p, long spare = Planner.KeepOffMm, bool theyBrake = false, IReadOnlyList<Mover>? abreast = null)
+    public Lookout(SpaceClass c, List<Circle> rooms, IReadOnlyList<Mover> movers, in Motion from, long field, SpaceParams p, long spare = Planner.KeepOffMm, bool theyBrake = false, IReadOnlyList<Mover>? friends = null)
     {
         _c = c; _rooms = rooms; _field = field;
         foreach (var o in movers) if (!(o.Standing && o.Settled)) _movers.Add(o);
-        foreach (var o in abreast ?? Array.Empty<Mover>())
-            if (o.Over >= 0 && !Try184.NoLook) (_big ??= new()).Add((o, (SpaceMath.Length(c.LengthMm, c.WidthMm) + SpaceMath.Length(o.Class.LengthMm, o.Class.WidthMm)) / 2));
-        if (_big != null) { _over = new int[_big.Count]; _nextBig = new int[_big.Count]; }
+        if (friends is { Count: > 0 })
+        {
+            _friends = friends.Select(o => (o, (SpaceMath.Length(c.LengthMm, c.WidthMm) + SpaceMath.Length(o.Class.LengthMm, o.Class.WidthMm)) / 2)).ToList();
+            _over = new int[_friends.Count]; _nextFriend = new int[_friends.Count]; _insideTicks = p.InsideTicks;
+        }
         _next = new int[rooms.Count + _movers.Count + 1];
         var end = from;
         while (end.VX != 0 || end.VY != 0) Flight.Move(ref end, Flight.Brake(c, end), c.TopSpeed);
@@ -105,23 +108,23 @@ internal struct Lookout
             if (!StayApart(m, _c.Push, o, _movers[j].Class.Push, _apart[j] + Math.Min(_keep[j], LookSpareMm))) { Met = (o.Xmm, o.Ymm); return false; }
             _next[n] = tick + (_brakes != null ? 1 : JointEvery);
         }
-        return _big == null || !TooLongInside(m, tick);
+        return _friends == null || !TooLongInside(m, tick);
     }
 
     /// <summary>Its hull lies over that of a big friend for too long in one go.</summary>
     private bool TooLongInside(in Motion m, int tick)
     {
-        for (int j = 0; j < _big!.Count; j++)
+        for (int j = 0; j < _friends!.Count; j++)
         {
-            if (tick < _nextBig![j]) continue;
-            var (o, far) = _big[j];
+            if (tick < _nextFriend![j]) continue;
+            var (o, far) = _friends[j];
             var at = o.At(tick);
             long dx = m.Xmm - at.Xmm, dy = m.Ymm - at.Ymm, d = SpaceMath.Length(dx, dy);
-            _nextBig[j] = tick + Math.Max(InsideEvery, (int)((d - far) * 1000 / (_c.TopSpeed + o.Class.TopSpeed)));
+            _nextFriend[j] = tick + Math.Max(InsideEvery, (int)((d - far) * 1000 / (_c.TopSpeed + o.Class.TopSpeed)));
             if (d >= far || new Hulls(_c, m.H, o.Class, at.H).Air(dx, dy) >= 0) { _over![j] = 0; continue; }
             if (_over![j] == 0) _over[j] = tick;
-            if (tick - _over[j] <= (o.Over > 0 && _over[j] <= InsideEvery ? OutTicks : InsideTicks)) continue;
-            Met = (at.Xmm, at.Ymm); Inside = true;
+            if (tick - _over[j] <= (o.Over > 0 && _over[j] <= InsideEvery ? OutTicks : _insideTicks)) continue;
+            Met = (at.Xmm, at.Ymm); Inside = (o, at);
             return true;
         }
         return false;
