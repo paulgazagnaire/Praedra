@@ -113,6 +113,7 @@ public sealed partial class ComputerAdmiral
     private void Approach()
     {
         if (_p.Tick % StepTicks != 1 && _p.Tick > 1) return;
+        if (Beginner) { OneByOne(); return; }
         int since = (_p.Tick - _planAt) / 10;
         switch (Plan)
         {

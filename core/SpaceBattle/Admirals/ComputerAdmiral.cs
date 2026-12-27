@@ -159,7 +159,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     private void Told()
     {
         foreach (var s in _p.Own)
-            if (s.Order == null || s.Order.Kind == SpaceOrderKind.Stop)
+            if ((s.Order == null || s.Order.Kind == SpaceOrderKind.Stop) && !Later(s))
                 if (Nearest(s) is { Seen: true } f) Give(SpaceOrder.Attack(s.Id, f.Id));
     }
 
@@ -168,7 +168,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         Known? best = null; long near = long.MaxValue;
         foreach (var f in _p.Seen)
         {
-            if (f.Class.Small && !s.Class.Small && _p.Seen.Exists(x => !x.Class.Small)) continue;
+            if (!Beginner && f.Class.Small && !s.Class.Small && _p.Seen.Exists(x => !x.Class.Small)) continue;
             long d = Picture.Far(s.Motion, f.M);
             if (d < near) (best, near) = (f, d);
         }

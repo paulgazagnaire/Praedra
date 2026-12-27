@@ -33,7 +33,7 @@ public sealed partial class ComputerAdmiral
         int nth = 0;
         foreach (var s in middle ? _p.Big.Concat(_p.Small) : _p.Small.Concat(_p.Big))
         {
-            if (Picture.Drifts(s)) continue;
+            if (Picture.Drifts(s) || Later(s)) continue;
             if (middle && !_middleDone && !s.Class.Small)
             {
                 int h = SpaceMath.Wrap(_axis + (long)SpaceMath.Turn / Math.Max(1, _p.Big.Count) * nth++);
@@ -60,7 +60,7 @@ public sealed partial class ComputerAdmiral
         _square.Clear(); _middleDone = false;
         foreach (var s in _p.Own)
         {
-            if (Picture.Drifts(s) || s.Order?.Kind == SpaceOrderKind.Attack && _p.Foe(s.Order.Target) is { Seen: true }) continue;
+            if (Picture.Drifts(s) || Later(s) || s.Order?.Kind == SpaceOrderKind.Attack && _p.Foe(s.Order.Target) is { Seen: true }) continue;
             if (Nearest(s) is { } f) { _sentTo.Remove(s.Id); Give(SpaceOrder.Attack(s.Id, f.Id)); }
         }
     }
