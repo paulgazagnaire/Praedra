@@ -209,12 +209,15 @@ public class SpaceGroundTests
         Assert.True(one[0].Right is >= -700 and <= -500 && one[1].Right is >= 500 and <= 700);
     }
 
+    /// <summary>The named fights, and with who comes on Hard only (31.1) once more.</summary>
+    private static IEnumerable<SpaceFight> Named => SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).SelectMany(f => f.HardAlso.IsEmpty ? new[] { f } : new[] { f, f.On(AdmiralGrade.Hard) });
+
     // m7-space-battle T391: nobody of a fleet of three and more stands where its biggest ship turns or in its way for 3 km straight ahead of its bow, random shift, rocks and all: every named fight from
     // twelve starts, drawn fleets, and the biggest ones on every place. Before, the Edict of What the Hand Left had a Mandate beside its stern and three ships before its bow, and lost three minutes
     [Fact]
     public void TheBiggestHasItsWayFree()
     {
-        var scenes = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).SelectMany(f => Enumerable.Range(0, 12).Select(n => (Name: $"{f.Id} {n}", Scene: f.Scene(Design, Real, (ulong)n)))).ToList();
+        var scenes = Named.SelectMany(f => Enumerable.Range(0, 12).Select(n => (Name: $"{f.Id} {n}", Scene: f.Scene(Design, Real, (ulong)n)))).ToList();
         var places = SpaceGround.All(Design);
         SpaceFleet hand = SpaceFleet.Parse("Edict+Mandate*2+Decree+Injunction+Writ*3"), collective = SpaceFleet.Parse("Barricade+Ark+Shiv+Rake+Dodger*2+Wasp*2");
         foreach (var g in places) for (ulong n = 0; n < 6; n++) scenes.Add(($"{g.Id} {n}", SpaceScene.Of(g, hand, collective, -1, n, Real)));
@@ -244,7 +247,7 @@ public class SpaceGroundTests
     [Fact]
     public void NobodyIsShutIn()
     {
-        var scenes = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).SelectMany(f => Enumerable.Range(0, 12).Select(n => (Name: $"{f.Id} {n}", Scene: f.Scene(Design, Real, (ulong)n)))).ToList();
+        var scenes = Named.SelectMany(f => Enumerable.Range(0, 12).Select(n => (Name: $"{f.Id} {n}", Scene: f.Scene(Design, Real, (ulong)n)))).ToList();
         foreach (var g in SpaceGround.All(Design)) for (ulong n = 0; n < 6; n++) scenes.Add(($"{g.Id} {n}", SpaceScene.Of(g, Hand, Collective, -1, n, Real)));
         foreach (var (name, scene) in scenes)
             foreach (var s in scene.Ships)
@@ -261,7 +264,7 @@ public class SpaceGroundTests
     [Fact]
     public void NoSquadronIsShutIn()
     {
-        var fights = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).ToList();
+        var fights = Named.ToList();
         var scenes = fights.SelectMany(f => Enumerable.Range(0, 12).Select(n => (Name: $"{f.Id} {n}", Scene: f.Scene(Design, Real, (ulong)n)))).ToList();
         var grounds = SpaceGround.All(Design);
         scenes.AddRange(grounds.SelectMany((g, k) => fights.Select((f, n) => ($"{f.Id} on {g.Id}", SpaceScene.Of(g, f.Fleets[0], f.Fleets[1], -1, (ulong)(k + n), Real)))));
@@ -317,6 +320,32 @@ public class SpaceGroundTests
                     Assert.Equal(g.Sides.Select(s => s.Heading), near.Sides.Select(s => s.Heading));
                     Assert.Equal(near.Sides, near.For(Hand, Collective, attacker, Real).Sides); // from another start of the same battle
                 }
+    }
+
+    // m7-space-battle T208: a place may say where both sides start when the one of start 1 attacks (rows `comes`): 7.5 km apart and more; only then, never with an Edict, never when nobody was there first; turned halfway round it is start 0, a quarter round there is none.
+    // Whoever defends stands in its own third all the same
+    [Fact]
+    public void WhereTheyComeOutOfTheDeepAmongTheRocks()
+    {
+        var ice = SpaceGround.Load(Design, "icering");
+        (long X, long Y)[] At(SpaceGround g, SpaceFleet first, SpaceFleet second, int attacker) => SpaceScene.Of(g, first, second, attacker, 1, Real).Ground!.Sides.Select(s => (s.X / M, s.Y / M)).ToArray();
+        Assert.Equal(new[] { (0L, -5_300L), (700L, 2_200L) }, At(ice, Hand, Collective, 1));
+        Assert.Equal(new[] { (0L, -5_300L), (700L, 2_200L) }, At(ice, Collective, Hand, 0));
+        Assert.Equal(new[] { (-700L, -2_200L), (0L, 5_300L) }, At(ice.Turned(180, false), Hand, Collective, 0));
+        Assert.Equal(new[] { (0L, -5_300L), (-700L, 2_200L) }, At(ice.Turned(0, true), Hand, Collective, 1));
+        foreach (var (g, attacker) in new[] { (ice, 0), (ice, -1), (ice.Turned(180, false), 1), (ice.Turned(90, false), 1) })
+            Assert.Equal(g.For(Hand, Collective, attacker, Real).Sides.Select(s => (s.X / M, s.Y / M)), At(g, Hand, Collective, attacker));
+        Assert.Equal(ice.For(SpaceFleet.Of("Edict"), Collective, 1, Real).Sides.AsEnumerable(), SpaceScene.Of(ice, SpaceFleet.Of("Edict"), Collective, 1, 1, Real).Ground!.Sides);
+        foreach (var g in SpaceGround.All(Design).Where(g => !g.Comes.IsEmpty)) Assert.InRange(SpaceMath.Length(g.Comes[0].X - g.Comes[1].X, g.Comes[0].Y - g.Comes[1].Y) / M, 7_500, 2 * g.RadiusMm / M);
+        for (ulong n = 0; n < 8; n++) foreach (var (first, second, attacker) in new[] { (Hand, Collective, 1), (Collective, Hand, 0) })
+            {
+                var s = SpaceScene.Of(ice, first, second, attacker, n, Real);
+                Assert.Null(SB.NoStart(s, Real));
+                Assert.All(Enumerable.Range(0, first.Ships.Length), i => Assert.Equal(NoPlace.None, s.Why(i, s.Ships[i].X, s.Ships[i].Y, Real)));
+            }
+        string file = File.ReadAllText(Path.Combine(Design, SpaceGround.Folder, "shallows.csv")).TrimEnd() + "\n";
+        foreach (string wrong in new[] { "shallows,comes,1,,0,3000,,180,test\n", "shallows,comes,0,,0,-5000,,0,test\nshallows,comes,1,,0,9000,,180,test\n" })
+            Assert.Throws<DataLoadException>(() => SpaceGround.Load(CsvTable.Parse(file + wrong, "test"), "shallows"));
     }
 
     // m7-space-battle T208: every named fight nine times, two Normal admirals: the first shell in the median between 30 and 70 s, never before 20

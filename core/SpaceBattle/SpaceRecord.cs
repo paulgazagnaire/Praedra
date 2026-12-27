@@ -26,7 +26,7 @@ public sealed class SpaceRecord
     private int _at;
     private List<string>? _read; // the lines of a record from a file
 
-    private SpaceRecord(SpaceScene scene, ulong dice, ulong numbers) { Scene = scene.Name; Start = scene.Number; Dice = dice; Numbers = numbers; Ships = scene.Ships; Squadrons = scene.Squadrons; Set = scene.Ground == null ? null : (scene.IsWide, scene.Attacker, scene.FirstSide); if (scene.Ground is { } place) (Turn, Mirrored, Wrecks) = (place.Turn, place.Mirrored, place.Wrecks); Admirals = scene.Admirals; Hot = scene.HotSide; Runs = scene.Runs; Charges = scene.Charges; Person = scene.Person; MostSquadrons = scene.MostSquadrons; Task = scene.Task; Undrawn = scene.Undrawn; EasyGapS = scene.EasyGapS; }
+    private SpaceRecord(SpaceScene scene, ulong dice, ulong numbers) { Scene = scene.Name; Start = scene.Number; Dice = dice; Numbers = numbers; Ships = scene.Ships; Squadrons = scene.Squadrons; Set = scene.Ground == null ? null : (scene.IsWide, scene.Attacker, scene.FirstSide); if (scene.Ground is { } place) (Turn, Mirrored, Wrecks) = (place.Turn, place.Mirrored, place.Wrecks); Admirals = scene.Admirals; Hot = scene.HotSide; Runs = scene.Runs; Charges = scene.Charges; Person = scene.Person; MostSquadrons = scene.MostSquadrons; Task = scene.Task; Undrawn = scene.Undrawn; ChargeOneIn = scene.ChargeOneIn; EasyGapS = scene.EasyGapS; }
 
     public string Scene { get; private init; }
     /// <summary>Which start of the scene, see <see cref="SpaceScene.Start"/>; only for whoever reads it: the places themselves are written down.</summary>
@@ -60,6 +60,7 @@ public sealed class SpaceRecord
     /// <summary>rule: m7-space-battle §31.7</summary>
     public SpaceTask? Task { get; private init; }
     public ImmutableArray<AdmiralPlan> Undrawn { get; private init; } = ImmutableArray<AdmiralPlan>.Empty;
+    public int ChargeOneIn { get; private init; }
     public int EasyGapS { get; private init; }
     /// <summary>Which game wrote it, in the words of the caller, on one line.</summary>
     public string Version { get; set; } = "";
@@ -112,6 +113,7 @@ public sealed class SpaceRecord
         if (Person >= 0) lines.Add($"person {Person}");
         if (Task is { } task) lines.Add($"task {task.Kind} {task.Side} {task.Ready} {task.Ships.Length}{string.Concat(task.Ships.Select(i => $" {i}"))}{(task.Home > 0 || task.Place != null ? $" {task.Home}" : "")}{(task.Place is { } p ? $" {p.X} {p.Y} {p.ReachMm} {Joined(p.Name)}" : "")}");
         if (!Undrawn.IsEmpty) lines.Add($"undrawn {string.Join(' ', Undrawn)}");
+        if (ChargeOneIn > 0) lines.Add($"rarecharge {ChargeOneIn}");
         if (EasyGapS > 0) lines.Add($"gap {EasyGapS}");
         foreach (var s in Ships)
             lines.Add($"ship {Joined(s.Class)} {s.X} {s.Y} {s.Heading} {(s.FullSpeed ? 1 : 0)} {s.Escorts}"
@@ -169,7 +171,7 @@ public sealed class SpaceRecord
         bool mirrored = false;
         SpaceTask? task = null;
         var wrecks = ImmutableArray.CreateBuilder<OldWreck>();
-        var undrawn = ImmutableArray.CreateBuilder<AdmiralPlan>();
+        var undrawn = ImmutableArray.CreateBuilder<AdmiralPlan>(); int oneIn = 0;
         var ships = ImmutableArray.CreateBuilder<SpaceStart>();
         var squadrons = ImmutableArray.CreateBuilder<SquadronStart>();
         for (int i = 1; i < lines.Count; i++)
@@ -186,6 +188,7 @@ public sealed class SpaceRecord
                 case "runs": runs = w.Int(); break;
                 case "charges": charges = true; break;
                 case "person": person = w.Int(); break;
+                case "rarecharge": oneIn = w.Int(); break;
                 case "gap": gap = w.Int(); break;
                 case "undrawn": while (w.More) undrawn.Add(Enum.Parse<AdmiralPlan>(w.Next())); break;
                 case "task": var kind = Enum.Parse<SpaceTaskKind>(w.Next()); int guard = w.Int(), ready = w.Int(); task = new SpaceTask(kind, guard, w.Many(w.Int(), (ref Words x) => x.Int()), ready, w.More ? w.Int() : 0); if (w.More) task = task with { Place = new GroundMark(X: w.Long(), Y: w.Long(), ReachMm: w.Long(), Name: w.Next().Replace('_', ' ')) }; break;
@@ -205,7 +208,7 @@ public sealed class SpaceRecord
             }
         }
         return new SpaceRecord(new SpaceScene(scene, 1, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceShape>.Empty, ships.ToImmutable()) { Number = start, Squadrons = squadrons.ToImmutable() }, dice, numbers)
-            { Version = version, Ticks = end, Whole = whole, Set = set, Turn = turn, Mirrored = mirrored, Wrecks = wrecks.ToImmutable(), Admirals = admirals, Hot = hot, Runs = runs, Charges = charges, Person = person, MostSquadrons = most, Task = task, Undrawn = undrawn.ToImmutable(), EasyGapS = gap, _read = lines.ToList() };
+            { Version = version, Ticks = end, Whole = whole, Set = set, Turn = turn, Mirrored = mirrored, Wrecks = wrecks.ToImmutable(), Admirals = admirals, Hot = hot, Runs = runs, Charges = charges, Person = person, MostSquadrons = most, Task = task, Undrawn = undrawn.ToImmutable(), ChargeOneIn = oneIn, EasyGapS = gap, _read = lines.ToList() };
     }
 
     // ---- fought again
@@ -262,13 +265,15 @@ public sealed class SpaceRecord
 
     /// <summary>The same battle before its first tick.</summary>
     public SpaceBattle Begin(string designDir, SpaceData data, bool log = false, bool events = false) =>
-        SpaceBattle.Create(Field(designDir, data) with { Ships = Ships, Squadrons = Squadrons, Number = Start, Admirals = Admirals, HotSide = Hot, Runs = Runs, Charges = Charges, Person = Person, MostSquadrons = MostSquadrons, Task = Task, Undrawn = Undrawn, EasyGapS = EasyGapS }, data, Dice, log, events);
+        SpaceBattle.Create(Field(designDir, data) with { Ships = Ships, Squadrons = Squadrons, Number = Start, Admirals = Admirals, HotSide = Hot, Runs = Runs, Charges = Charges, Person = Person, MostSquadrons = MostSquadrons, Task = Task, Undrawn = Undrawn, ChargeOneIn = ChargeOneIn, EasyGapS = EasyGapS }, data, Dice, log, events);
 
     private SpaceScene Field(string designDir, SpaceData data)
     {
         if (Set is not { } set) return SpaceScene.Load(designDir, Scene);
         var g = SpaceGround.Load(designDir, Scene).Turned(Turn, Mirrored) with { Wrecks = Wrecks };
-        return SpaceScene.In(set.Wide ? g.Wide : g, set.Attacker, set.FirstSide, data);
+        // with the starts of this battle, not those of the file: the defender's front, and so the edge that closes, lies across the way between them. Who came later had no part in that. rule: m7-space-battle §20.3, §26.1
+        SpaceFleet Fleet(int side) => new(Ships.Where(s => !s.Waits && data[s.Class].Side == side).Select(s => new FleetShip(s.Class) { Hits = s.Hits }).ToImmutableArray());
+        return SpaceScene.In((set.Wide ? g.Wide : g).Between(Fleet(set.FirstSide), Fleet(1 - set.FirstSide), set.Attacker, data), set.Attacker, set.FirstSide, data);
     }
 
     private static SpaceOrder Order(ref Words w)

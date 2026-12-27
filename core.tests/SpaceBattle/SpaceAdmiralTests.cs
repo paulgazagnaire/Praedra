@@ -412,13 +412,13 @@ public class SpaceFightTests(ITestOutputHelper output)
         Assert.Equal(two.Print, (two with { Name = "Three Lamps", Line = "", Number = 9 }).Print);
     }
 
-    // m7-space-battle T314: a fight for every place, nine for the Hand and three for the Collective, every class and every squadron in one of them at least; no ship has more aboard than it can hold
+    // m7-space-battle T314: a fight for every place, eleven for the Hand and four for the Collective, every class and every squadron in one of them at least; no ship has more aboard than it can hold
     [Fact]
     public void TheTwelveFightsShowEverything()
     {
         var all = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).ToArray();
         Assert.Equal(SpaceGround.All(Design).Select(g => g.Id).Order(StringComparer.Ordinal), all.Select(f => f.Ground).Distinct().Order(StringComparer.Ordinal)); // the ice has two
-        Assert.Equal(3, all.Count(f => f.Side == 1));
+        Assert.Equal(4, all.Count(f => f.Side == 1)); // order 202: Out of the Dust is the fourth
         var ships = all.SelectMany(f => f.Fleets).SelectMany(f => f.Ships).ToArray();
         Assert.All(ships, s => Assert.InRange(s.Squadrons.Length, 0, Real[s.Class].Hangar));
         var there = ships.Select(s => s.Class).Concat(ships.SelectMany(s => s.Squadrons)).ToHashSet();

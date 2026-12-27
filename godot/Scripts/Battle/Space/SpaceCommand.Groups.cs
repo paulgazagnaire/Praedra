@@ -32,6 +32,8 @@ public partial class SpaceCommand
             // whoever presses the number of a ship that has just gone means that ship and nobody else: the next order must not go to those who were chosen before
             var gone = _groups[n] ?? (n < _numbered.Length ? [_numbered[n]] : []); if (gone.Length == 0) return false; if (!add) Choose([]); bool lost = gone.Any(i => _log.Deaths.Any(d => d.Ship == i)); Refuse(gone.Length == 1 ? $"The {_log.Units[gone[0]].Class} {(lost ? "is lost" : "has left")}" : $"Nobody of number {n + 1} is left", Pointer); return true;
         }
+        // whoever he has sent away is on his way out: the next click for the group turned the dying Rake round again without a word, and it was lost (the critic of 27 December). By its row, by a click on it, or by Ctrl and A, which means all of them, it can be called back.
+        if (crew.Where(i => i >= _log.Ships.Length || !Retreats(i)).ToArray() is { Length: > 0 } stay) crew = stay;
         Restores(true); if (add) Choose(crew, true); else if (_chosen.Count + _loose.Count == crew.Length && crew.All(i => _chosen.Contains(i) || _loose.Contains(i))) { if (_chosen.Count > 0) Follow(); else LookAtLoose(); } else Choose(crew); return true;
     }
 

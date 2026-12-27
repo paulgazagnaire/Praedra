@@ -121,6 +121,7 @@ public class SystemPlaceTests
     [InlineData("Overgrowth", "shallows")] // "At night almost nothing: a few faint village lights"
     [InlineData("Four Lamps", "storm")] // a giant with lit moons is no city-world
     [InlineData("The Shoal", "veil")] // "very little weather: no great storms"
+    [InlineData("Aubrine", "veil")] // "A violet gas giant": the rose nebula keeps a home (the Skies lead, 27 December)
     public void WhatThePageSays(string system, string place) => Assert.Equal(place, Places[system].Place);
 
     // orders 98 and 113: a place is turned and never mirrored (the picture cannot draw that, SpaceLive says no to it), a quarter round only where no rock comes to lie in a start, and one that only one system has stands as it was drawn

@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Praedra.Core.Clock;
 using Praedra.Core.SpaceBattle;
 using Xunit.Abstractions;
@@ -11,6 +12,7 @@ namespace Praedra.Core.Tests.SpaceBattle;
 public class SpaceInsideTests(ITestOutputHelper output)
 {
     private const int Long = 80; // ticks: the Admiral's 8 s
+    private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
 
     /// <summary>For how long, stretch by stretch, the hulls of two big friends lay over one another.</summary>
     private sealed class Stretches(SB b)
@@ -82,22 +84,35 @@ public class SpaceInsideTests(ITestOutputHelper output)
         Assert.All(now.Zip(before), x => Assert.True(x.First > 0 && x.First <= x.Second + 20, $"{x.First} for {x.Second}"));
     }
 
+    /// <summary>The four fights of T652 with the fleets that they had when it was written, in the morning of 2026-12-27 and whoever attacked in them (the Admiral, 17:57: other fleets are another question).</summary>
+    private static readonly (string Id, int Attacker, string Hand, string Collective)[] ThatMorning =
+    {
+        ("among-the-dead", 0, "Mandate(Sickle*3 Thresher*3)+Decree II(Sickle Thresher)+Statute(Sickle)+Warrant*2+Writ*2", "Jubilee(Swift*2 Fang*2 Ox*2)+Rake+Shiv+Grudge(Fang)+Dodger*2"),
+        ("what-the-hand-left", 1, "Edict(Winnower*4 Sickle*2 Thresher*6)+Mandate(Sickle*3 Thresher*3)+Decree(Sickle Thresher)*2+Injunction(Sickle)+Writ*3", "Barricade(Fang*4 Swift*2 Breaker*4)+Rake*2+Shiv+Ark(Fang Ox*2)*3+Wasp"),
+        ("no-cover", 0, "Decree II(Sickle Thresher)+Injunction(Sickle)+Writ*2", "Ark(Fang Ox)*2+Wasp"),
+        ("the-canyon", 0, "Mandate(Sickle*3 Thresher*3)+Decree(Sickle Thresher)+Decree II(Sickle Thresher)+Warrant+Writ*2", "Ark(Fang Ox*2)*2+Rake+Mender(Fang)+Wasp*3"),
+    };
+
     // m7-space-battle T652: the fleets of four named fights are sent 6 km ahead with left and right changed, so that their big ships cross one another while they all fly, four starts each, nobody shoots. A big ship that has a
     // flight does not give it up for a friend's sake for one that comes later and leads stern first or stops half way: no more often than without the rule (8 times of 50 there, 25 of 106 before that was so)
     [Fact]
-    public void ForAFriendNobodyTurnsRound()
+    public void ForAFriendNobodyTurnsRound() => NobodyTurnsRound(ThatMorning.Select(f => SpaceFight.Load(Design, f.Id) with { Attacker = f.Attacker, Fleets = ImmutableArray.Create(SpaceFleet.Parse(f.Hand), SpaceFleet.Parse(f.Collective)) }).ToArray(), 4);
+
+    // m7-space-battle T673: the same question, with the same marks, to the fleets that these fights have in the file, whichever that are, 24 starts each: with four they answer 29 against 36, with 24 279 against 233
+    [Fact, Trait("Category", "Play")]
+    public void ForAFriendNobodyTurnsRoundToday() => NobodyTurnsRound(ThatMorning.Select(f => SpaceFight.Load(Design, f.Id)).ToArray(), 24);
+
+    private void NobodyTurnsRound(SpaceFight[] fights, int starts)
     {
-        string design = Path.Combine(TestData.RepoRoot, "data", "design");
-        string[] fights = { "among-the-dead", "what-the-hand-left", "no-cover", "the-canyon" };
         (int Taken, int Worse) Fly(int insideTicks)
         {
-            var data = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(design) with { Guns = false, InsideTicks = insideTicks });
-            var said = new (int Taken, int Worse)[fights.Length * 4];
+            var data = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { Guns = false, InsideTicks = insideTicks });
+            var said = new (int Taken, int Worse)[fights.Length * starts];
             Parallel.For(0, said.Length, k =>
             {
-                var f = SpaceFight.Load(design, fights[k / 4]);
-                ulong start = 7000 + (ulong)(k % 4);
-                var b = SB.Create(f.Scene(design, data, start), data, start, false, true);
+                var f = fights[k / starts];
+                ulong start = 7000 + (ulong)(k % starts);
+                var b = SB.Create(f.Scene(Design, data, start), data, start, false, true);
                 var own = b.Ships.Where(s => s.Side == f.Side && !s.Gone && !s.InDeep).ToList();
                 long x = (long)own.Average(s => s.M.Xmm), ahead = (f.Side == 0 ? 6000 : -6000) * M;
                 foreach (var s in own) b.Submit(SpaceOrder.Move(s.Id, (2 * x - s.M.Xmm, s.M.Ymm + ahead)));
@@ -149,15 +164,14 @@ public class SpaceInsideTests(ITestOutputHelper output)
     [Fact, Trait("Category", "Play")]
     public void InTheNamedFights()
     {
-        string design = Path.Combine(TestData.RepoRoot, "data", "design");
-        var real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(design));
-        var fights = SpaceFight.All(design).ToArray();
+        var real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design));
+        var fights = SpaceFight.All(Design).ToArray();
         var said = new (string What, int Long)[fights.Length * 4];
         Parallel.For(0, said.Length, k =>
         {
             var f = fights[k / 4];
             ulong start = 649 + (ulong)(k % 4);
-            var scene = f.Scene(design, real, start);
+            var scene = f.Scene(Design, real, start);
             var b = SB.Create(scene, real, start, false, true);
             var (mine, foe) = (new SimpleEnemy(f.Side), SpaceFight.Enemy(scene, 1 - f.Side, AdmiralGrade.Normal, start));
             var seen = new Stretches(b);
