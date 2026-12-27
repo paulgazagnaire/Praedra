@@ -164,17 +164,21 @@ public class SpaceTogetherTests
         Assert.Equal(new[] { -1, -1 }, passed);
     }
 
-    // m7-space-battle T571: but it does not wait for ever: a Grudge comes to rest at the mouth of the street, and for ten seconds the Decree finds no way at all with the Mandate on the left: it takes the one on the right
-    [Fact]
-    public void ABlockedShipLeavesTheOthersWhenTheirSideIsShut()
+    // m7-space-battle T571: but it does not wait for ever: a Grudge comes to rest at the mouth of the street, and for ten seconds the Decree finds no way at all with the Mandate on the left: it takes the one on the right.
+    // That scene needs two big friends that may fly inside one another (InsideTicks -1): since order 184 both find room on the left there, 50 s sooner. So a second one, with the rule as the game has it: the Grudge comes to rest on
+    // the left as soon as the Mandate is past
+    [Theory]
+    [InlineData(-1, 310, 200, -600)]
+    [InlineData(50, 0, -3300, 0)]
+    public void ABlockedShipLeavesTheOthersWhenTheirSideIsShut(int insideTicks, int at, int x, int y)
     {
         var street = ImmutableArray.Create(new SpaceShape(1, "large", ImmutableArray.Create(new Circle(-1200 * M, 0, 800 * M))), new SpaceShape(2, "large", ImmutableArray.Create(new Circle(2900 * M, 0, 2500 * M))));
-        var b = Fight(Clear, 1, Open with { Person = 0, RadiusMm = 40_000 * M, Rocks = street }, At("Mandate", 500, -3500, 0), At("Decree", -200, -5900, 0), At("Grudge", 200, 1800, 180), At("Ark", 0, 6000, 180));
+        var b = Fight(With(p => p with { Guns = false, Fog = false, InsideTicks = insideTicks }), 1, Open with { Person = 0, RadiusMm = 40_000 * M, Rocks = street }, At("Mandate", 500, -3500, 0), At("Decree", -200, -5900, 0), At("Grudge", 200, 1800, 180), At("Ark", 0, 6000, 180));
         b.Submit(SpaceOrder.Attack(0, 3)); b.Submit(SpaceOrder.Attack(1, 3));
         var passed = new int[2];
         for (int k = 0; k < 4000 && passed.Contains(0); k++)
         {
-            if (k == 310) b.Submit(SpaceOrder.Move(2, (200 * M, -600 * M)));
+            if (k == at) b.Submit(SpaceOrder.Move(2, (x * M, y * M)));
             b.Step();
             for (int i = 0; i < 2; i++) if (passed[i] == 0 && b.Ships[i].Motion.Ymm > 0) passed[i] = Math.Sign(b.Ships[i].Motion.Xmm + 1200 * M);
         }
