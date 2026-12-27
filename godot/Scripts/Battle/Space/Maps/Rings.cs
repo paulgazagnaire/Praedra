@@ -21,11 +21,11 @@ public sealed class Rings : SpaceMap
     static readonly Vector3 Moon = new(5750, -60, -650); const float MoonSize = 1250;
 
     /// <summary>The giant, in kilometres, and the plane of its ring: level, through its middle, and so deep below that one sees all of it bend. From within a ring's own plane its bands are straight lines. The river is a stray thread that runs high above it.</summary>
-    static readonly RingGround Ground = new() { Side = -9, Far = 120, Large = 25, Shade = 13.7f, Soft = 0.6f, Cut = new(0.50f, 4.5f) };
-    const float RingFrom = 31, RingTill = 300;
+    static readonly RingGround Ground = new() { Side = -9, Far = 120, Large = 35, Shade = 18.7f, Soft = 0.6f, Cut = new(0.50f, 4.5f) };
+    const float RingFrom = 42, RingTill = 300;
     // pale: single bright streams; the bluish ones lie beside the river, so that the stones and the ships stand before cold ground
     static ImageTexture GroundBands(float from, float till) => RingGround.Bands(from, till, 57, 0.04f, 1,
-        new(32.5f, 37, 0.35f, 0.40f, 0.2f), new(38, 45, 0.60f, 0.46f, 0.6f), new(45.8f, 55.5f, 0.85f, 0.50f, 0.3f), new(57, 62, 1, 0.46f, 0.15f), new(62, 66, 1, 0.70f, 0.75f), new(66, 71, 1, 0.52f, 0.35f), new(72.2f, 72.8f, 0.6f, 0.6f, 0.4f), new(74.6f, 80, 1, 0.42f, 0.08f), new(80, 83.5f, 1, 0.64f, 0.85f), new(83.5f, 85, 1, 0.88f, 0.5f), new(85, 88, 1, 0.50f, 0.3f),
+        new(44, 55.5f, 0.85f, 0.50f, 0.3f), new(57, 62, 1, 0.46f, 0.15f), new(62, 66, 1, 0.70f, 0.75f), new(66, 71, 1, 0.52f, 0.35f), new(72.2f, 72.8f, 0.6f, 0.6f, 0.4f), new(74.6f, 80, 1, 0.42f, 0.08f), new(80, 83.5f, 1, 0.64f, 0.85f), new(83.5f, 85, 1, 0.88f, 0.5f), new(85, 88, 1, 0.50f, 0.3f),
         new(89.4f, 96, 1, 0.45f, 0.18f), new(96, 99, 0.95f, 0.60f, 0.85f), new(99, 100.4f, 1, 0.90f, 0.5f), new(100.4f, 102.6f, 0.95f, 0.50f, 0.6f), new(104, 104.25f, 0.6f, 0.6f, 0.4f),
         new(105.2f, 108.5f, 0.95f, 0.42f, 0.08f), new(108.5f, 109.6f, 0.95f, 0.82f, 0.5f), new(109.6f, 112.4f, 0.95f, 0.50f, 0.75f), new(113.1f, 113.25f, 0.6f, 0.6f, 0.4f), new(114.2f, 117.8f, 0.95f, 0.47f, 0.12f), new(117.7f, 121.9f, 0.80f, 0.30f, 0.35f),
         new(121.8f, 123.9f, 0.95f, 0.46f, 0.75f), new(124.4f, 126.7f, 0.95f, 0.50f, 0.10f), new(127.3f, 129.6f, 0.95f, 0.52f, 0.85f), new(129.6f, 130.3f, 0.95f, 0.78f, 0.5f), new(130.3f, 134, 0.95f, 0.42f, 0.15f), new(135, 135.12f, 0.5f, 0.6f, 0.4f),
