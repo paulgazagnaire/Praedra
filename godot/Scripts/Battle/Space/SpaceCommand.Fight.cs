@@ -113,13 +113,12 @@ public partial class SpaceCommand
         bool Meets(int ship, int foe) { float soon = SoonBoth * (_nearing == (ship, foe) ? StaysNear : 1); return Best([.. Circles([ship, foe]).Zip(new[] { ship, foe }, (c, i) => (c.At + _s.Ships[i].Flight.Speed(_clock) * soon, c.Reach))], Blocks(), _screen.CameraWidestBig, LeastRoom * Tall) != null; }
         bool Comes(int ship, int foe) // one picture holds both, or will within fifteen seconds: until then the picture stays with the player's ship and reaches as far towards the enemy as it can. It had closed in on his own ships alone, and eight enemies were marks at the edge when the first shield went down (What the Hand Left, 0:57 to 1:11, one order for all)
         {
-            _coming = -1; if (Fits([ship, foe], _screen.CameraWidestBig)) return true; if (Mode != 1 && !Meets(ship, foe)) return false;
-            (_coming, _towards) = (foe, ship); for (_pull = 1 - PullStep; _pull > PullLeast; _pull -= PullStep) if (Fits([ship, foe], _screen.CameraWidestBig)) return true; _coming = -1; return Meets(ship, foe);
+            _coming = -1; if (Fits([ship, foe], _screen.CameraWidestBig)) return true; if (!Meets(ship, foe)) return false;
+            (_coming, _towards) = (foe, ship); for (_pull = 1 - PullStep; _pull > PullLeast; _pull -= PullStep) if (Fits([ship, foe], _screen.CameraWidestBig)) return true; _coming = -1; return true;
         }
         bool Astray() { var size = GetViewportRect().Size; return From(_eye.Across, _eye.Turn).See(_eye.Look, Circles(own).Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / own.Length).DistanceTo(size / 2) > 0.2f * size.X; } // alone, and all of them in a corner
         bool Holds(int[] all) => Fits(all, _reaches * (all.All(_fitted.Contains) ? 1 : Roomy)); bool Fits(int[] all, float across) => Best(Held(all), Blocks(), across, LeastRoom * Tall) != null;
     }
-    public static int Mode = 2;
     const float PullStep = 0.05f, PullLeast = 0.58f; int _coming = -1, _towards = -1; float _pull = 1; (int, int) _nearing = (-1, -1); // an enemy whom no picture holds yet together with the player's biggest ship, that ship, and how much of the way between them one picture does hold; the two of them at the last look
     /// <summary>Where the camera takes them to be: as long as an enemy is too far off for one picture with the player's biggest ship, the enemies count as so much nearer to it. The picture is as wide as it may be then, his ship at one rim, and they come in over the other.</summary>
     (Vector3 At, float Reach)[] Held(int[] ships) { var all = Circles(ships); if (_coming < 0 || _view.Ship(_coming) == null || _view.Ship(_towards) == null) return all; var to = Circles([_towards])[0].At; return [.. all.Zip(ships, (c, i) => Yours(i) ? c : (to + (c.At - to) * _pull, c.Reach))]; }

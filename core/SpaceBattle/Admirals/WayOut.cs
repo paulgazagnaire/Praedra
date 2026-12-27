@@ -23,6 +23,9 @@ public static class WayOut
         return !Lives(table, v, own.Select(x => ComputerAdmiral.JobOf(x, own, foes)).ToArray(), own.FindIndex(x => x.Id == ship), s, foes);
     }
 
+    /// <summary>How many seconds a retreat ordered now takes, with its count at the edge, without the spare time that <see cref="TooLate"/> is played with; -1: it cannot leave. For the player's screen.</summary>
+    public static int Takes(SpaceView v, int ship) => v.Ship(ship) is { CannotLeave: null } s ? Of(v, s).Seconds * 100 / SparePercent : -1;
+
     /// <summary>It lives to jump when it goes now and everybody else does what he does; whoever will be held does not get away.</summary>
     internal static bool Lives(SandTable table, SpaceView v, Job[] jobs, int i, ShipView s, IEnumerable<Known> foes)
     {
