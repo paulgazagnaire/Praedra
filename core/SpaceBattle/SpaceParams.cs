@@ -239,6 +239,10 @@ public sealed record SpaceParams
     public int EngineBitePoints { get; init; } = 100;
     /// <summary>One side could not hurt any enemy for this long, and the other one could: it has lost; 0 = it fights to the last ship. Admiral (63). rule: m7-space-battle §15.3</summary>
     public int HelplessTicks { get; init; } = 150;
+    /// <summary>... but not while a ship of that side has lost hull within so many ticks: whoever is being shot to pieces has not got away; 0 = at once. rule: m7-space-battle §15.3 (QA-238)</summary>
+    public int ShotToEndTicks { get; init; } = 100;
+    /// <summary>And no longer than this after it could hurt somebody last. rule: m7-space-battle §15.3 (QA-238)</summary>
+    public int HelplessMostTicks { get; init; } = 900;
     /// <summary>A side is broken when less than this share is left of what it brought, and of what stands against it: whoever of it leaves is seen from everywhere, and the computer hides no more; 0 = never. Admiral (order 154). rule: m7-space-battle §19.10, §30.6</summary>
     public int BrokenPercent { get; init; } = 20;
     /// <summary>So near to the edge of the field, metres, a ship that retreats begins to count down. Admiral (67). rule: m7-space-battle §19.2</summary>
@@ -297,6 +301,8 @@ public sealed record SpaceParams
     public int BeamArmM { get; init; } = 250;
     /// <summary>A ship that attacks from behind and gets no nearer to the stern of its target for so long goes in from where it is. DEFAULT. rule: m7-space-battle §23.4</summary>
     public int BehindTicks { get; init; } = 300;
+    /// <summary>A ship that keeps away gives way to every big enemy whose guns reach less far than its own, not only to its target, and its side's squadrons are eyes for it as ships are; false = as before. rule: m7-space-battle §23.2</summary>
+    public bool KeepsFromAll { get; init; } = true;
     /// <summary>Burning engines show a ship from so much further off than it could be seen, per cent. Admiral. rule: m7-space-battle §24.1</summary>
     public int ContactPercent { get; init; } = 150;
     /// <summary>A contact is drawn no further than this from where the ship is. Admiral. rule: m7-space-battle §24.2</summary>
@@ -343,6 +349,8 @@ public sealed record SpaceParams
     public int DockRepairPerSecond { get; init; } = 1;
     /// <summary>A squadron that docks without all its torpedoes takes on new ones, in so many ticks. Admiral (62 B8). rule: m7-space-battle §14.3</summary>
     public bool DockRearms { get; init; } = true;
+    /// <summary>Under fire, or when they have been 30 s before their ship without getting in, squadrons come home on the side of it that lies away from the enemy; else, and with this off, over the bow. rule: m7-space-battle §14.3 (Recall)</summary>
+    public bool HomeInTheLee { get; init; } = true;
     public int RearmTicks { get; init; } = 300;
     /// <summary>A squadron goes in when the shield of its target is no higher than this, per cent; 100 = it never waits. And turns back when it is higher than that again. rule: m7-space-battle §14.7</summary>
     public int WingGoInPercent { get; init; } = 10;
