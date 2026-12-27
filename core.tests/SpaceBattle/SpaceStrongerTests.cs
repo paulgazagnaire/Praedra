@@ -141,8 +141,8 @@ public class SpaceStrongerTests
     }
 
     // m7-space-battle T645 (§30.5, board order 182): nobody of the computer admiral's lies where it was sent and lets itself be shot. The simple leader against Normal: a small ship that has come to where it was
-    // sent, and was hit in the last 5 s, keeps that order for no longer than 5 s (River of Stone, start 7001: 23 s before), and the big ones together lie there for at most 10 s a battle, counted from 5 s on
-    // (Two Lamps, starts 7001 to 7004: 49 s before)
+    // sent, and was hit in the last 5 s, keeps that order for no longer than 5 s (River of Stone, start 7001: 23 s before), and the big ones together lie there for at most 6 s a battle, counted from 5 s on (1.9 now, 15.6 before;
+    // Two Lamps, starts 7001 to 7004)
     [Theory, InlineData("river-of-stone", 7001UL, 2, 1500), InlineData("two-lamps", 7001UL, 4, 6000)]
     public void NobodyLiesWhereItWasSentAndIsShot(string id, ulong first, int starts, int ticks)
     {
@@ -169,7 +169,7 @@ public class SpaceStrongerTests
             }
         });
         Assert.True(sent > 0, "nobody was sent anywhere");
-        Assert.True(big <= 100 * starts, $"{id}: the big ones lie there for {big / 10.0 / starts:F1} s a battle");
+        Assert.True(big <= 60 * starts, $"{id}: the big ones lie there for {big / 10.0 / starts:F1} s a battle");
     }
 
     // m7-space-battle T646 (§31.1): a fight can leave a plan of the enemy out (column undrawn): it never draws that one there, draws the same as before whenever it would have drawn another, and still has one when
