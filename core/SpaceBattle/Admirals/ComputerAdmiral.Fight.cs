@@ -43,8 +43,8 @@ public sealed partial class ComputerAdmiral
     private IEnumerable<bool>? Next()
     {
         int tick = _p.Tick;
-        if (_p.Foes.Count == 0) return null;
-        if (!Beginner && Quarry is { } quarry)
+        if (_p.Foes.Count == 0 || Beginner) return null; // a beginner reckons nothing ahead. rule: m7-space-battle §30.12
+        if (Quarry is { } quarry)
         {
             _strong = true; _at = quarry.Id; // nobody turns aside for another one
             if (tick - _togetherAt >= TogetherTicks) { _togetherAt = tick; Join(); }
@@ -55,11 +55,11 @@ public sealed partial class ComputerAdmiral
             if (_at < 0 && _p.Foes.Exists(f => f.Seen)) return Choose();
             if (tick - _togetherAt >= TogetherTicks) { _togetherAt = tick; Join(); }
         }
-        else if (!Beginner && _p.Big.Count > 1 && _d.Targets > 0 && tick - _togetherAt >= Math.Max(TogetherTicks, _d.ThinkTicks)) { _togetherAt = tick; return Together(); }
+        else if (_p.Big.Count > 1 && _d.Targets > 0 && tick - _togetherAt >= Math.Max(TogetherTicks, _d.ThinkTicks)) { _togetherAt = tick; return Together(); }
         ShipView? next = null; int since = int.MaxValue;
         foreach (var s in _p.Own)
         {
-            if (Bound(s) || _hunters.Contains(s.Id) || Later(s)) continue;
+            if (Bound(s) || _hunters.Contains(s.Id)) continue;
             int at = _weighedAt.TryGetValue(s.Id, out int t) ? t : -1_000;
             if (tick - at >= _d.ThinkTicks && at < since) (next, since) = (s, at);
         }
@@ -75,7 +75,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>What it has left is worth clearly more than what it knows of the enemy: then nobody flies about. rule: m7-space-battle §30.4 (board order 130)</summary>
     private bool Strong()
     {
-        if (Beginner) return false;
+        if (Beginner) return false; // he does not see that he is the stronger one
         long own = _p.Own.Sum(x => Left(x.Class, x.Hull)) * 100, foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
         return _strong = _p.Big.Count > 0 && foes > 0 && own >= foes * (_strong ? StillStrongPercent : StrongPercent);
     }
@@ -246,7 +246,6 @@ public sealed partial class ComputerAdmiral
         }
         if (s.Class.Small)
         {
-            if (Beginner) yield break; // no small ship guards a big one
             for (int j = 0; j < own.Count; j++) if (!own[j].Class.Small) yield return (new Job(Errand.Follow, j), SpaceOrder.Escort(s.Id, own[j].Id, Place(s, own[j])));
             yield break;
         }
