@@ -127,6 +127,37 @@ public class SpaceHomeTests
         Assert.All(b.Fighters, f => Assert.Equal(!lee, f.Out));
     }
 
+    // m7-space-battle T664: the view says of a squadron in sight, an enemy's too, that it is on its last stretch, in those ticks and no others; of one out of sight it says nothing
+    [Theory, InlineData(false), InlineData(true)]
+    public void WhoSeesItSeesThatItLands(bool fog)
+    {
+        var b = SB.Create(Open with { Ships = [At("Decree", 0, -3500, 0), At("Wasp", 0, fog ? 7000 : 0, 180)], Squadrons = [Out(0, -6000)] }, fog ? With(p => p with { DamagePercent = 0, NoFightTicks = 100_000, HelplessTicks = 0 }) : Quiet(), 1, false, true);
+        foreach (var s in b.Ships) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
+        var f = b.Fighters.Single();
+        b.Submit(SpaceOrder.Recall(f.Id));
+        int docks = 0;
+        for (int k = 0; k < 600 && f.Out; k++)
+        {
+            b.Step();
+            bool now = f.Out && f.Squadron!.State == FighterState.Docking;
+            if (now) docks++;
+            Assert.Equal(now, b.View(f.Side).Fighters.Single().Docks);
+            var seen = b.View(1 - f.Side).Fighters;
+            if (fog) Assert.Empty(seen); else if (f.Out) Assert.Equal(now, seen.Single().Docks);
+        }
+        Assert.True(docks > 0 && !f.Out);
+    }
+
+    // m7-space-battle T664: what the screen is told of an enemy's landing, no computer admiral reads
+    [Fact]
+    public void NoAdmiralReadsThatTheyLand()
+    {
+        var files = Directory.GetFiles(Path.Combine(TestData.RepoRoot, "core", "SpaceBattle", "Admirals"), "*.cs");
+        Assert.NotEmpty(files);
+        Assert.All(files, q => Assert.DoesNotContain(".Docks", File.ReadAllText(q)));
+        Assert.DoesNotContain(".Docks", File.ReadAllText(Path.Combine(TestData.RepoRoot, "core", "SpaceBattle", "WingHead.cs")));
+    }
+
     // m7-space-battle T660: switched off, they come in over the bow as before
     [Fact]
     public void SwitchedOffTheyComeInOverTheBow()

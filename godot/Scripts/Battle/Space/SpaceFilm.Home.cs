@@ -52,11 +52,27 @@ public partial class SpaceFilm
     IEnumerable<int> FoeHome()
     {
         var led = new Caller(); RemoveChild(_c); _c.QueueFree();
-        AddChild(_c = new SpaceCommand { Setup = "home", Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Against = led, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse(Opt("own", "Decree+Writ")), Rules.SpaceFleet.Parse(Opt("foe", "Barricade(Fang*3 Ox*3)"))] } }); MoveChild(_c, 0);
+        AddChild(_c = new SpaceCommand { Setup = "home", Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Against = F("stay", 0) > 0 ? new Rules.ComputerAdmiral(1, Rules.AdmiralGrade.Normal, 501) : led, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse(Opt("own", "Decree+Writ")), Rules.SpaceFleet.Parse(Opt("foe", "Barricade(Fang*3 Ox*3)"))] } }); MoveChild(_c, 0);
         while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
         int big = _c.Log.Ships.Where(s => !s.Hand).OrderByDescending(s => s.Length).First().Id, me = Mine().First();
         foreach (int s in Mine().ToArray()) { _c.Host.Give(Rules.SpaceOrder.Behave(s, Rules.SpaceBehaviour.Passive)); _c.Host.Give(Rules.SpaceOrder.Move(s, (0, 0))); }
         bool sent = false; int seen = 0; while (seen < 25 && _c.Clock < 200 && View.Result == null) { if (_c.Paused) Hit(Key.Space); if (View.Ship(big) is { } e) { if (!sent) { sent = true; foreach (int s in Mine().ToArray()) _c.Host.Give(Rules.SpaceOrder.Move(s, (e.Motion.Xmm, e.Motion.Ymm))); } if (View.Fighters.Any(f => f.Side != View.Side && f.Motion != null) && Far(e.Motion) < F("km", 4)) seen++; } yield return 0; }
+        if (F("stay", 0) > 0)
+        {
+            // nobody is called home: is an enemy squadron ever drawn away from where it is? The drawn place against the place of the rules, tick for tick
+            float until = _c.Clock + F("stay", 60), worst = 0; int jumps = 0, off = 0, of = 0; var last = new Dictionary<int, Vector3>(); var seenAt = new Dictionary<int, float>(); int shots = 0; var big2 = _c.Scene.Ships[big];
+            while (_c.Clock < until && View.Ship(big) != null)
+            {
+                if (_c.Paused) Hit(Key.Space); Over(big2.Flight.Place(_c.Clock), F("across", 8500), 0); yield return 0; float t = _c.Clock; bool shows = false;
+                foreach (var u in _c.Log.Units.Select((u, i) => (u, i)).Where(x => x.i >= _c.Log.Ships.Length && !x.u.Hand))
+                {
+                    if (_c.Scene.Squadron(u.i) is not { } q || !q.Flies(t)) { last.Remove(u.i); continue; } var at = q.Way(t); var real = _c.Scene.Flights[u.i].Place(t); float away = new Vector2(at.X - real.X, at.Z - real.Z).Length(); of++; if (away > 40 && t - q.Since > 3) { off++; shows = true; } worst = Mathf.Max(worst, away);
+                    if (last.TryGetValue(u.i, out var was) && at.DistanceTo(was) > u.u.TopSpeed * Dt * 1.5f + 25) { jumps++; GD.Print($"squadron {u.i} jumps {at.DistanceTo(was):0} m at {t:0.0} s, drawn {away:0} m from where it is, {t - q.Since:0.0} s after it came out"); } last[u.i] = at;
+                }
+                if (shows && shots < 6 && Opt("shots", "") != "") { shots++; foreach (int i in Keep($"stay-{shots:00}")) yield return i; }
+            }
+            GD.Print($"drawn {of} times, {off} of them more than 40 m from where it is, at most {worst:0} m, {jumps} jumps"); Check("nobody lands, so nobody is drawn away from its place", off == 0, $"{off} of {of} pictures, at most {worst:0} m, {jumps} jumps"); yield break;
+        }
         led.Home = true; float called = _c.Clock, shot = 0; int n = 0; GD.Print($"called home at {called:0}, seen {seen}, the battle {(View.Result == null ? "goes on" : $"is over: {View.Result}")}"); var deep = new Dictionary<int, float>();
         var ship = _c.Scene.Ships[big]; var k = ship.Kind; float half = View.Ship(big)?.Class.WidthMm / 2000f ?? 100;
         while (_c.Clock < called + 45 && View.Ship(big) != null)

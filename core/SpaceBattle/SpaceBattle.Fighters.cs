@@ -55,6 +55,7 @@ public sealed partial class SpaceBattle
     private const long HuntersMm = 3_000_000;       // an enemy squadron so near to it or to its ship can fire at it on its way in
     private const int WayTry = 15 * SpaceMath.Degree; // it looks for a free side so many degrees apart
     private const int TriesTicks = 300, NextWay = 75 * SpaceMath.Degree; // near its ship for so long and not in: another side
+    private const long FromFarMm = 8_000_000;       // who has begun the way round the hull counts from farther out: an enemy ship between it and that side holds it off there
     private const long NearGateMm = 5_000_000;      // so near to its ship, or to the place where it turns in, that time counts
     private const long BesideLineMm = 250_000;      // from so far beside the line it goes round once more
     private const long LeadMm = 400_000;            // it flies to a point so far before it on the line, and on a ring at least
@@ -342,7 +343,14 @@ public sealed partial class SpaceBattle
             if (w.Way == SquadronState.NoWay ? Math.Abs(beside) > BesideLineMm : Math.Abs(beside) > DockingMm || !TurnsTo(f, home)) w.Lined = false; else Turn(f, FighterState.Docking);
             return;
         }
-        if (w.State != FighterState.Docking || ahead > _helm.Least(f.Class) / 1000 && (w.Way == SquadronState.NoWay || Gap(f.Class, f.M, home.Class, home.M) > OnDeckMm)) return;
+        if (w.State == FighterState.Docking && w.Way != SquadronState.NoWay && FliesPast(f, home))
+        {
+            // past the hull in a circle that never meets it: out, and round once more. Else it would circle there for ever, and whoever is docking takes no order
+            w.Lined = false; Turn(f, FighterState.Flying);
+            if (w.Then is { } waits) { w.Then = null; TakeFighter(f, waits); }
+            return;
+        }
+        if (w.State != FighterState.Docking || (w.Way == SquadronState.NoWay ? ahead > _helm.Least(f.Class) / 1000 : Gap(f.Class, f.M, home.Class, home.M) is var gap && gap > OnDeckMm && (ahead > _helm.Least(f.Class) / 1000 || gap > PastMm))) return;
         // in. rule: m7-space-battle §14.3
         w.Carrier = home.Id; w.Berth = -1; w.Way = SquadronState.NoWay; w.Tries = 0; w.Lined = false; w.Prey = -1; f.Order = null; f.M = home.M;
         var then = w.Then;
@@ -624,7 +632,7 @@ public sealed partial class SpaceBattle
         // where the ship will be by then
         var (gx, gy) = LeeOf(home.Class, home.M, w.Way, GateMm);
         long far = w.Lined ? ahead : SpaceMath.Length(f.M.Xmm - gx, f.M.Ymm - gy), ticks = far * 1000 / Math.Max(least, f.M.Speed);
-        if (!w.Lined && far < NearGateMm) w.Tries++;
+        if (far < FromFarMm && ++w.Tries % TriesTicks == 0 && w.State == FighterState.Flying) w.Lined = false; // who has turned in and does not get on circles too
         var then = home.M;
         then.X += then.VX * ticks; then.Y += then.VY * ticks; then.H = SpaceMath.Wrap(then.H + then.W * ticks);
         var (x, y) = LeeOf(home.Class, then, w.Way, w.Lined ? Math.Max(0, ahead) / 2 : GateMm);
@@ -699,6 +707,15 @@ public sealed partial class SpaceBattle
         long ahead = SpaceMath.Scale(dx, sin) + SpaceMath.Scale(dy, cos), beside = Math.Abs(SpaceMath.Scale(dx, cos) - SpaceMath.Scale(dy, sin));
         return SpaceMath.Length(ahead, beside - ring) >= ring;
     }
+    /// <summary>On its last stretch: beside the hull, clear of it, away from it, and it can not turn to its place any more. rule: m7-space-battle §14.3 (Recall)</summary>
+    private bool FliesPast(SpaceShip f, SpaceShip home)
+    {
+        long gap = Gap(f.Class, f.M, home.Class, home.M);
+        if (gap <= PastMm || f.Squadron!.Tries < TriesTicks && TurnsTo(f, home)) return false;
+        var on = f.M; on.X += on.VX; on.Y += on.VY;
+        return Gap(f.Class, on, home.Class, home.M) > gap;
+    }
+    private const long PastMm = 150_000;            // nearer than this it can not turn off any more without touching the hull
     private const long OnDeckMm = 60_000;           // on its last stretch it is in when it is so near to the hull line, wherever that is
     private const int LandsAt = 400; // thousandths of the length ahead of the middle, for one that comes from right ahead
 
@@ -723,7 +740,7 @@ public sealed partial class SpaceBattle
 
     private FighterView FighterOf(SpaceShip f, bool own)
     {
-        var v = new FighterView(f.Id, f.Class, f.Hull, f.Shield, f.SeenBy) { Motion = f.Out ? f.M : null, Group = f.Id };
+        var v = new FighterView(f.Id, f.Class, f.Hull, f.Shield, f.SeenBy) { Motion = f.Out ? f.M : null, Group = f.Id, Docks = f.Out && f.Squadron!.State == FighterState.Docking };
         var w = f.Squadron!;
         return !own ? v : v with
         {
@@ -782,7 +799,7 @@ public sealed partial class SpaceBattle
         foreach (var f in _fighters)
         {
             var w = f.Squadron!;
-            h.Add(f.M); h.Add(f.Order); h.Add(w.Then); h.Add(w.Carrier); h.Add((int)w.State); h.Add(w.Torpedoes); h.Add(w.ReadyAt); h.Add((w.Leaves ? 1 : 0) + (w.Lined ? 2 : 0) + (w.Own ? 4 : 0) + (w.Told ? 8 : 0) + (w.Stays ? 16 : 0) + (w.Free ? 32 : 0)); h.Add(w.Side); h.Add(w.Round); if (w.Holds || w.Now) h.Add(w.Now ? 2 : 1); h.Add(w.Leg); h.Add((int)w.Run); h.Add(w.From); h.Add(w.End); h.Add(w.DroppedAt); h.Add(w.Prey); h.Add(w.Turned); h.Add(w.ApartUntil); h.Add(w.LostSince); if (w.Berth >= 0) h.Add(w.Berth); if (w.Way != SquadronState.NoWay) h.Add(w.Way); if (w.Tries > 0) h.Add(w.Tries);
+            h.Add(f.M); h.Add(f.Order); h.Add(w.Then); h.Add(w.Carrier); h.Add((int)w.State); h.Add(w.Torpedoes); h.Add(w.ReadyAt); h.Add((w.Leaves ? 1 : 0) + (w.Lined ? 2 : 0) + (w.Own ? 4 : 0) + (w.Told ? 8 : 0) + (w.Stays ? 16 : 0) + (w.Free ? 32 : 0)); h.Add(w.Side); h.Add(w.Round); if (w.Holds || w.Now) h.Add(w.Now ? 2 : 1); h.Add(w.Leg); h.Add((int)w.Run); h.Add(w.From); h.Add(w.End); h.Add(w.DroppedAt); h.Add(w.Prey); h.Add(w.Turned); h.Add(w.ApartUntil); h.Add(w.LostSince); if (w.Berth >= 0) h.Add(w.Berth); if (w.Way != SquadronState.NoWay || w.Tries > 0) { h.Add(w.Way); h.Add(w.Tries); }
             AddFight(ref h, f);
         }
         if (_fighters.Length > 0) foreach (var s in _ships) h.Add(s.BayFreeAt);

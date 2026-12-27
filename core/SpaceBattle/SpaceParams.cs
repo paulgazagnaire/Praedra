@@ -343,7 +343,7 @@ public sealed record SpaceParams
     public int DockRepairPerSecond { get; init; } = 1;
     /// <summary>A squadron that docks without all its torpedoes takes on new ones, in so many ticks. Admiral (62 B8). rule: m7-space-battle §14.3</summary>
     public bool DockRearms { get; init; } = true;
-    /// <summary>Squadrons come home on the side of their ship that lies away from the nearest enemy who can fire at them, with none near from where they are; off = always over the bow. rule: m7-space-battle §14.3 (Recall)</summary>
+    /// <summary>Under fire, or when they have been 30 s before their ship without getting in, squadrons come home on the side of it that lies away from the enemy; else, and with this off, over the bow. rule: m7-space-battle §14.3 (Recall)</summary>
     public bool HomeInTheLee { get; init; } = true;
     public int RearmTicks { get; init; } = 300;
     /// <summary>A squadron goes in when the shield of its target is no higher than this, per cent; 100 = it never waits. And turns back when it is higher than that again. rule: m7-space-battle §14.7</summary>
