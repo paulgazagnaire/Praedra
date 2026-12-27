@@ -1,5 +1,7 @@
 key,value,tag,source
 StopAtFirstContact,on,Admiral,"m7-space-battle §17 (57-played-by-hand §2: the battle stops once by itself when the first enemy comes into sight; 65-first-fight-without-fighters C8: once more for the first one that can break a shield)"
+SightApartMs,5000,DEFAULT,"m7-space-battle §17 (65-first-fight-without-fighters C8, and the critic of build 30: a Wasp in sight, space bar, an Ark in sight one second later. Within so many thousandths of a second of the battle after a stop for an enemy in sight the next one is news and a ring, no stop)"
+ReturnWorth,25,DEFAULT,"m7-space-battle §17 (order 143, and the critic of build 30: it stopped for a Hauler that came back. The battle stops for an enemy that has been out of sight and is near again only when it is worth this much, space-worth.csv: a Statute 27, a Hauler 12)"
 CiwsSlugsPerSecond,30,Admiral,"m7-space-battle §17 (60-work-order-ciws: how many slugs a second leave each close-in gun in the picture. Paul may want fewer: 16 still holds together, 10 does not)"
 CameraNearest,5000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: from the first contact on the camera stays with the fight, this many metres across at the nearest)"
 CameraWidest,12000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: and this many at the widest)"
@@ -25,6 +27,7 @@ DyingPercent,33,Admiral,"m7-space-battle §17 (69-the-big-night board, order 152
 DyingSeconds,30,DEFAULT,"m7-space-battle §17 (order 152: or when it loses the rest within this many seconds, as fast as it goes now. Counted, 69-the-big-night/records/time-to-decide.txt: with 15 seconds one in five can still get out in time, with 30 almost half)"
 DyingBelowPercent,80,DEFAULT,"m7-space-battle §17 (order 152: but only when it has less than this many hundredths of its hull left: the first broadside is no death yet)"
 DyingStops,3,Admiral,"m7-space-battle §17 (order 152: so many times in one battle at most, and once for each ship)"
-DyingApartMs,20000,Admiral,"m7-space-battle §17 (order 152, 13:38: not twice within this time, in thousandths of a second of the battle: in a rout the second ship gets only its line of news)"
+DyingApartMs,20000,Admiral,"m7-space-battle §17 (order 152, 13:38: not twice within this time, in thousandths of a second of the battle: in a rout the second ship first gets only its line of news and is asked about when the time is over and it is still dying, order 176)"
 DyingLostMs,4000,Admiral,"m7-space-battle §17 (order 152, 13:38: a big ship that has less than this left, in thousandths of a second, as fast as it goes now, dies without a stop: nothing can be done for it)"
 BackAwayM,3000,Admiral,"m7-space-battle §17 (order 152: Back up pressed twice, or while the battle stands for a dying ship: so many metres straight away from whoever hurts it most)"
+StandsLitPercent,120,Admiral,"m7-space-battle §17 (order 180: so much more light, in percent, falls on the dark plates of the longest ships while the battle stands still, up to two and a half times as much on the smallest, 0 for none; it comes and goes with the grey, and while the battle runs nothing changes)"

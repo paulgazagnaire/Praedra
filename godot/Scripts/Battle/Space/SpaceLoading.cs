@@ -33,6 +33,8 @@ public sealed partial class SpaceLoading : Control
 
     /// <summary>What he knows of the enemy before he comes there, nobody at all perhaps; null: he sees who comes. rule: m7-campaign-battles §What the card says</summary>
     public Rules.SpaceFleet Known;
+    /// <summary>By side: the squadrons that come up from the planet, which belong to no ship; "": none. rule: m7-campaign-battles §Who stands where</summary>
+    public string[] Without = ["", ""];
     /// <summary>What the fight is about, as space-fights.csv says it; "" = who holds the field.</summary>
     public string About = "";
 
@@ -84,6 +86,7 @@ public sealed partial class SpaceLoading : Control
             var icon = SpaceIcons.Class(ship.Class, you ? "you" : "enemy"); float x = you ? Edge : Size.X - Edge - icon.GetWidth(); DrawTextureRect(icon, new Rect2(x, y + 4, you ? icon.GetWidth() : -icon.GetWidth(), icon.GetHeight()), false); Put(ship.Class, you ? Edge + 42 : Size.X - Edge - 42 - Wide(ship.Class), y, waits ? Look.Muted : Look.Text);
             if (ship.Squadrons.Length > 0) { string aboard = ship.Squadrons.Length == 1 ? "1 squadron" : $"{ship.Squadrons.Length} squadrons"; Put(aboard, you ? Edge + 150 : Size.X - Edge - 150 - Wide(aboard), y, Look.Muted); } y += 24;
         }
+        if (Without[side] is { Length: > 0 } up && (you || Known == null)) Put(up, you ? Edge + 42 : Size.X - Edge - 42 - Wide(up), y + 6, Look.Muted); // in the quieter ink of the squadrons, below the ships as in the battle's own list
     }
 
     /// <summary>The Admiral at the head of the fleet, twice as large as on the page before, both looking into the picture, with the ship and one line; what comes below begins there. rule: 79-the-admiral-has-a-face 1</summary>

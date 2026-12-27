@@ -15,7 +15,7 @@ public sealed partial class ComputerAdmiral
 
     private SandTable? _table;
     private IEnumerator<bool>? _thought;
-    private long _allowed;
+    private long _allowed, _before; // the work it may have done by the end of this tick, and what it had done before this thought
     private int _togetherAt;
     private readonly SortedDictionary<int, int> _weighedAt = new(); // by ship: when it was thought about last
 
@@ -31,6 +31,9 @@ public sealed partial class ComputerAdmiral
         while (_table.Work < _allowed)
         {
             if (_thought != null && _thought.MoveNext()) continue;
+            // a thought that has cost nothing would be thought again and again, without end: that is enough for this tick
+            if (_thought != null && _table.Work == _before) { _thought = null; _allowed = _table.Work; return; }
+            _before = _table.Work;
             _thought = Next()?.GetEnumerator();
             if (_thought == null) { _allowed = _table.Work; return; }
         }
@@ -83,9 +86,8 @@ public sealed partial class ComputerAdmiral
         long best = long.MinValue; int on = -1;
         var free = own.Select(s => !s.Class.Small).ToArray();
         bool any = foes.Exists(f => f.Seen && !f.Class.Small);
-        foreach (var f in Near(_p.Big[0], foes))
+        foreach (var f in Near(_p.Big[0], any ? foes.FindAll(f => !f.Class.Small) : foes)) // the small ones are left out first: else on Easy the three nearest were all small, and nobody was chosen
         {
-            if (any && f.Class.Small) continue;
             var trial = (Job[])jobs.Clone();
             for (int i = 0; i < own.Count; i++) if (free[i]) trial[i] = new Job(Errand.Attack, own.Count + foes.IndexOf(f));
             long v = _table!.Play(trial, _d.AheadS);
@@ -110,7 +112,7 @@ public sealed partial class ComputerAdmiral
         if (!_toldAt.TryGetValue(s.Id, out int at) || _p.Tick - at >= KeepTicks) return false;
         return o.Kind switch
         {
-            SpaceOrderKind.Move => !Dry && Picture.Far(s.Motion, o.Points[^1]) > DoneMm,
+            SpaceOrderKind.Move => !Dry && (!s.Class.Small || Looks(s)) && Picture.Far(s.Motion, o.Points[^1]) > DoneMm,
             SpaceOrderKind.Attack => _p.Foe(o.Target) != null,
             SpaceOrderKind.Escort => _p.Mine(o.Target) != null,
             _ => false,
@@ -146,6 +148,22 @@ public sealed partial class ComputerAdmiral
 
     internal static Job Goes((long X, long Y) p, int? facing) => new(Errand.Go, -1, (int)(p.X / 100), (int)(p.Y / 100), facing is int f ? SandTable.Part(f) : -1);
 
+    private const int LiesTicks = 50;             // so long after a hit it counts as being hit. DEFAULT. rule: m7-space-battle §30.5 (board order 182)
+    private readonly SortedDictionary<int, (long Left, int HitAt)> _felt = new(); // by own ship: hull and shield at the last look, and when they fell last
+
+    /// <summary>Which of its ships were hit since the last look.</summary>
+    private void Feel()
+    {
+        foreach (var s in _p.Own)
+        {
+            long left = s.Hull + s.Shield;
+            _felt[s.Id] = (left, !_felt.TryGetValue(s.Id, out var had) ? -LiesTicks - 1 : left < had.Left ? _p.Tick : had.HitAt);
+        }
+    }
+
+    /// <summary>It is where it was sent, and is being hit there: that order is no longer worth more than another one. rule: m7-space-battle §30.5 (board order 182)</summary>
+    private bool Lies(ShipView s) => s.Order is { Kind: SpaceOrderKind.Move } o && Picture.Far(s.Motion, o.Points[^1]) <= DoneMm && _felt.TryGetValue(s.Id, out var had) && _p.Tick - had.HitAt <= LiesTicks;
+
     private long Margin => _d.Margin * 10L;       // the table counts in thousandths of a point of cost
 
     /// <summary>All big ships at one enemy, or as it is. rule: m7-space-battle §30.4</summary>
@@ -180,7 +198,8 @@ public sealed partial class ComputerAdmiral
         if (i < 0) yield break;
         var ship = own[i];
         var had = jobs[i];
-        long now = _table!.Play(jobs, _d.AheadS), best = Dry && ship.Order?.Kind == SpaceOrderKind.Move ? long.MinValue : now + (ship.Order == null ? 0 : Margin);
+        bool idle = ship.Order?.Kind == SpaceOrderKind.Move && (Dry || ship.Class.Small && !Looks(ship)); // a small one was sent there to look, before the fight: that errand is over. rule: m7-space-battle §30.5 (board order 182)
+        long now = _table!.Play(jobs, _d.AheadS), best = idle ? long.MinValue : now + (ship.Order == null || Lies(ship) ? 0 : Margin);
         SpaceOrder? pick = null;
         yield return true;
         if (Hurt(ship))

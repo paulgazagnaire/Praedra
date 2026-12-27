@@ -56,7 +56,7 @@ varying vec3 v_sky;    // light that does not come from the sun, already times t
 varying vec3 v_gas_dark;
 varying vec3 v_gas_lit;
 varying vec4 v_fire;   // what burns near by, on this corner, and how much of the open distance lies before it (PLAIN: how much sun it sees)
-varying vec3 v_rest;   // how much sun it sees, how deep it lies in the gas, how thin it is (in packs: a shader may have 32)
+varying vec4 v_rest;   // how much sun it sees, how deep it lies in the gas, how thin it is, ICE: how bare and clear (in packs: a shader may have 32)
 
 vec3 fire_at(vec3 p, vec3 n) { // a burning ship lights the stone that faces it
 #ifdef NO_FIRE_LIGHT
@@ -151,13 +151,19 @@ void fragment() {
 	float kind = fract(sin(which * 12.9898) * 43758.5453); c *= mix(vec3(0.60, 0.58, 0.62), vec3(1.50, 1.36, 1.24), kind); c *= mix(0.40, 1.0, smoothstep(0.0, 0.20, in_bed)); // each bed its own tone, a dark joint under it
 	c *= mix(0.17, 1.0, smoothstep(10.5, 18.8, bed)); // the deeper, the darker: only the skin is pale
 #endif
-#ifdef ICE
-	float swept = v_kind.a; c = mix(c, inside * (0.05 + 0.32 * tone) + tone_dark * 0.12, swept * smoothstep(0.30, 0.55, low)); // clear old ice where no snow lies: dark, deep, it mirrors
+#if defined(ICE) && !defined(PLAIN)
+	// v_kind.a: how far, in kilometres, it is from here to where the ice broke. It is white there, a thin torn line and here and there a splash; the rest is old clear ice, swept bare: dark and deep, and one looks down into it, on cracks that lie farther in and slide under the top as one flies past
+	float far = v_kind.a, runs = mix(0.004, 0.085, smoothstep(0.50, 0.80, 0.7 * wide.y + 0.3 * deep.y)), fine = max(fwidth(far), 0.004), swept = smoothstep(runs - fine, runs + fine, far) * smoothstep(0.75, 0.95, wide_n.y);
+	vec3 eye = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz) * v_turn; vec2 within = texture(grain, (v_own.xz - eye.xz / max(eye.y, 0.3) * 60.0) / (tile * 2.3)).ba;
+	c = mix(c, inside * (0.018 + 0.17 * within.y * within.y + 0.22 * smoothstep(0.30, 0.12, within.x) * smoothstep(0.46, 0.66, wide.y) + 0.10 * smoothstep(0.16, 0.0, far)), swept);
 #else
 	const float swept = 0.0;
 #endif
-	c = mix(c, tone_dust * (0.8 + 0.4 * tone), (1.0 - 0.85 * swept) * dusty * smoothstep(0.45, 0.95, wn.y) * smoothstep(0.35, 0.75, v_kind.r) * smoothstep(0.75, 0.40, low)); // dust lies on what is flat and open
+	c = mix(c, tone_dust * (0.8 + 0.4 * tone), (1.0 - swept) * dusty * smoothstep(0.45, 0.95, wn.y) * smoothstep(0.35, 0.75, v_kind.r) * smoothstep(0.75, 0.40, low)); // dust lies on what is flat and open
 	c *= mix(0.42, 1.0, crack) * mix(0.55, 1.0, open);
+#ifdef ICE
+	c *= mix(0.55, 1.0, smoothstep(0.10, 0.60, wide_n.y)); // the walls lie back: what is bright is the edge between wall and top
+#endif
 	c += tone_pale * edge_light * v_kind.g * smoothstep(0.45, 0.75, low) * 0.6;
 #ifdef SCAR
 	float off = length(v_scar); vec3 out_of = v_scar / max(off, 0.05); // a pit with torn sides, bare stone round it, and splashes of dust that run out, some far
@@ -173,6 +179,9 @@ void fragment() {
 	wn = normalize(wn + out_of * (0.7 * smoothstep(0.70, 0.50, r) * smoothstep(0.28, 0.42, r) - 1.3 * smoothstep(0.34, 0.24, r) * smoothstep(0.03, 0.12, off)));
 #endif
 	v_albedo = c; v_rest.z = v_kind.b;
+#ifdef ICE
+	v_rest.w = swept;
+#endif
 #ifdef PLAIN
 	v_rest.x = v_fire.w;
 #else
@@ -191,7 +200,16 @@ void fragment() {
 #endif
 #endif
 #ifdef ICE
-	v_sky += inside * (sky * 0.55 * (0.35 + 0.65 * v_rest.z) + sun_colour * sun_strength * 0.050 * v_rest.z * (0.35 + 0.65 * v_rest.x)) * mix(0.35, 1.0, crack) * (1.0 - 0.5 * swept); // light that wanders about in it
+	v_sky += inside * (sky * 0.55 * (0.35 + 0.65 * v_rest.z) + sun_colour * sun_strength * 0.050 * v_rest.z * (0.35 + 0.65 * v_rest.x)) * mix(0.35, 1.0, crack) * (1.0 - 0.82 * swept); // light that wanders about in it
+#endif
+#if defined(ICE) && !defined(PLAIN)
+	// the broken sides: cold light comes out of them, a band under the floe's own edge (a floe may lean) with long streaks down from it, and gone where a ship can stand in front of it. What the sun lights already gets hardly any
+	float own_y = v_own.y - fract(MODEL_MATRIX[3].y * 0.00137) * 700.0, high = own_y / (tile * 9.0), runs_down = w.x * texture(grain, vec2(v_own.z / (tile * 0.9), high)).a + (1.0 - w.x) * texture(grain, vec2(v_own.x / (tile * 0.9) + 0.37, high)).a; runs_down = smoothstep(0.45, 0.85, runs_down);
+	float band = smoothstep(-170.0 - 230.0 * runs_down, 70.0, own_y); band *= band * smoothstep(-200.0, 40.0, v_world.y * UNIT) * (0.70 + 0.55 * runs_down) * (1.0 - smoothstep(130.0, 170.0, own_y)); // the peaks that stand on top get none
+#ifdef SCAR
+	band *= 1.0 - max(pit, 0.8 * bare);
+#endif
+	v_sky += vec3(0.056, 0.202, 0.308) * smoothstep(0.62, 0.20, wide_n.y) * v_kind.a * band * mix(0.35, 1.0, crack) * (1.0 - 0.8 * v_rest.x * smoothstep(0.0, 0.5, dot(wide_n, sun_dir)));
 #endif
 #ifdef GLOW
 	float hot = v_form.w * mix(1.0, 0.45, smoothstep(0.28, 0.60, low)); hot *= hot * hot; v_sky += glow * hot + vec3(1.6, 0.95, 0.42) * glow.r * 0.60 * hot * hot; // dark red, and nearly white where a crack is deepest
@@ -219,13 +237,18 @@ void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
 		float nl = dot(NORMAL, LIGHT), sun = ATTENUATION * v_rest.x; vec3 ray = sun_colour * sun_strength;
 #ifdef ICE
-		vec3 c = v_albedo * ray * max(nl, 0.0) * sun + inside * ray * 0.16 * smoothstep(-0.55, 0.65, nl) * mix(0.25, 1.0, sun);
+		vec3 c = v_albedo * ray * max(nl, 0.0) * sun + inside * ray * 0.16 * (1.0 - 0.92 * v_rest.w) * smoothstep(-0.55, 0.65, nl) * mix(0.25, 1.0, sun);
 #else
 		vec3 c = v_albedo * ray * max(nl, 0.0) * sun;
 #endif
 #ifdef SHINE
 		float nh = max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0), rim = 1.0 - max(dot(NORMAL, VIEW), 0.0);
-		c += ray * shine * sun * step(0.0, nl) * (0.10 * pow(nh, 22.0) + 0.30 * pow(nh, 160.0)) * (0.35 + 2.0 * dot(v_albedo, vec3(1.0)));
+#ifdef ICE
+		float broad = 0.10 * (1.0 - 0.9 * v_rest.w); ray *= mix(vec3(1.0), vec3(0.55, 0.92, 1.08), v_rest.w); // what clear ice throws back is cold: the sun's own cream lies on it like brown dirt
+#else
+		const float broad = 0.10;
+#endif
+		c += ray * shine * sun * step(0.0, nl) * (broad * pow(nh, 22.0) + 0.30 * pow(nh, 160.0)) * (0.35 + 2.0 * dot(v_albedo, vec3(1.0)));
 		c += v_sky * shine * 1.6 * rim * rim * rim;
 #endif
 		c += v_sky;

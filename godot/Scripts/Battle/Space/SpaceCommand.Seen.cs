@@ -117,7 +117,7 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- the first contact
 
-    readonly Dictionary<int, float> _lastSeen = new(); readonly List<int> _justSeen = new(); float _justAt = -9; string _sightLine; bool _contact;
+    readonly Dictionary<int, float> _lastSeen = new(); readonly List<int> _justSeen = new(); float _justAt = -9; string _sightLine; readonly HashSet<string> _sighted = new(); /* every line that says who came into sight, not only the newest: the Barricade two seconds later had cut the reading of five others short (the critic of 27 December) */ bool _contact;
     /// <summary>The battle stops once by itself when the first enemy comes into sight. The checks and the films that know what comes switch it off.</summary>
     public bool StopsAtContact = true;
 
@@ -126,9 +126,11 @@ public partial class SpaceCommand
     {
         if (!seen) { _lastSeen[ship] = _clock; return; } bool before = _lastSeen.TryGetValue(ship, out float last), news = !before || _clock - last > NewsAgain; _lastSeen[ship] = float.MaxValue; if (!before) _closing[ship] = -1; if (!news) return; if (before && _breaker && _view.Ship(ship)?.Class.Small == false) { ComesBack(ship, last); return; }
         if (_clock - _justAt > 1.5f) _justSeen.Clear(); if (!_justSeen.Contains(ship)) _justSeen.Add(ship); _justAt = _clock; if (_sightLine != null) _news.RemoveAll(n => n.Text == _sightLine && _justSeen.Count > 1);
-        Put(ship, _sightLine = InSight(_justSeen.Select(i => _log.Ships[i].Class)), false); bool breaks = _view.Ship(ship)?.Class.Small == false; if (_meets >= 0) { _meetsAt = _clock + Appears; if (breaks && !_breaker) _meets = ship; } // one more just before it stops: he is to stand there as well
+        _sighted.Add(_sightLine = InSight(_justSeen.Select(i => _log.Ships[i].Class))); Put(ship, _sightLine, false); bool breaks = _view.Ship(ship)?.Class.Small == false; if (_meets >= 0) { _meetsAt = _clock + Appears; if (breaks && !_breaker) _meets = ship; } // one more just before it stops: he is to stand there as well
         else if (!_contact) Contact(ship); else if (breaks && !_breaker) { Contact(ship); _again = true; } _breaker |= breaks;
     }
+    /// <summary>It was gone again before the battle stopped for it: the line names those who stay, or it would name this one twice when it comes back a moment later.</summary>
+    void Unsay(int ship) { int at = _sightLine == null ? -1 : _news.FindIndex(n => n.Text == _sightLine); _justSeen.Remove(ship); if (at < 0 || Reads >= 0) return; /* a line under the pointer stays */ if (_justSeen.Count == 0) { _news.RemoveAt(at); _sightLine = null; } else _news[at] = _news[at] with { Ship = _news[at].Ship == ship ? _justSeen[^1] : _news[at].Ship, Text = _sightLine = InSight(_justSeen.Select(i => _log.Ships[i].Class)) }; if (_sightLine != null) _sighted.Add(_sightLine); }
     /// <summary>"Enemy Rake in sight", "2 enemy Wasps in sight", "Enemy Rake and 2 Wasps in sight": one alone comes first.</summary>
     static string InSight(IEnumerable<string> names) { string all = Counted(names.GroupBy(n => n).OrderBy(g => g.Count() > 1).SelectMany(g => g)); int gap = all.IndexOf(' '); return (char.IsDigit(all[0]) ? $"{all[..gap]} enemy{all[gap..]}" : "Enemy " + all) + " in sight"; }
 
@@ -150,9 +152,10 @@ public partial class SpaceCommand
     float _metAt = -9; const float AfterDying = 3; // when it stopped for an enemy in sight, in seconds of the picture; seconds of the battle after a stop for a dying ship
     void Meet()
     {
-        if (_meets < 0 || _clock < _meetsAt) return; int ship = _meets; _meets = -1; bool back = _back.Ship == ship; float saw = _back.Last; _back = (-1, 0); if (back && _view.Ship(ship) == null) { _lastSeen[ship] = saw; return; } /* gone again: the next time counts as its return */ if (_view.Ship(ship) == null) { _contact = _again; _breaker = false; _lastSeen.Remove(ship); return; } // it is gone again: the next time counts as the first
+        if (_meets < 0 || _clock < _meetsAt) return; int ship = _meets; _meets = -1; bool back = _back.Ship == ship; float saw = _back.Last; _back = (-1, 0); if (back && _view.Ship(ship) == null) { _lastSeen[ship] = saw; return; } /* gone again: the next time counts as its return */ if (_view.Ship(ship) == null) { _contact = _again; _breaker = false; _lastSeen.Remove(ship); Unsay(ship); return; } // it is gone again: the next time counts as the first
         if (_dyingStops > 0 && _clock - _dyingAt < AfterDying) { _closing.TryAdd(ship, -1); return; } // it has just stopped for a dying ship: the news line and the ring are enough
-        if (!_host.Paused) { _metAt = _stoppedAt = _real; _host.Paused = true; _stopFor = $"The {_log.Ships[ship].Class} is {(back ? "back" : "in sight")}. "; }
+        if (_again && !back && _clock - _sightStop < _screen.SightApartMs / 1000f) { _closing.TryAdd(ship, -1); return; } // it has just stopped for another one, and he has pressed the space bar: news and a ring, and no second stop a second later (the critic of build 30, What the Hand Left at 0:51 and 0:52)
+        if (!_host.Paused) { _metAt = _stoppedAt = _real; _host.Paused = true; _stopFor = $"The {_log.Ships[back ? ship : _justSeen.Append(ship).Where(i => _view.Ship(i) != null).OrderByDescending(i => _view.Ship(i).Class.Worth).First()].Class} is {(back ? "back" : "in sight")}. "; /* of several the one that is worth most: "The Warrant is in sight", and a Mandate II stood beside it (the critic of 27 December) */ }
         _closing.TryAdd(ship, -1); /* whom the clock names has a ring close onto it, also when it was seen for a moment before */ if (!_again && !back) foreach (var s in _view.Ships) if (s.Side != Side) _closing.TryAdd(s.Id, -1); /* and at the first sight everybody who stands there: a Wasp of Thunderheads had its ring a moment before the stop, while nobody was looking */ _sightStop = _clock; double began = _host.Seconds; ShowAll(ship); MeetMs = (float)(_host.Seconds - began) * 1000; _restsAt = _mouse; _arrives = _real + SpaceEye.Takes * 0.8f; if (!Chased) _ours = !_eye.Follows; _goal = null; _width = 0; // from here on it is the game's, unless it goes with a ship already
     }
 
@@ -206,7 +209,8 @@ public partial class SpaceCommand
     /// <summary>The two bars: hull or health, and below it, thinner, the shield in the colour of the side.</summary>
     void Bars(Overlay on, Vector2 at, float wide, float hull, float shield, float lit, bool you)
     {
-        float k = Tall; on.DrawRect(new Rect2(at - Vector2.One * 2, new Vector2(wide + 4, 10 * k + 4)), new Color(0, 0.01f, 0.02f, 0.75f * lit)); on.DrawRect(new Rect2(at, new Vector2(wide, 5 * k)), new Color(Look.Line, lit)); on.DrawRect(new Rect2(at, new Vector2(wide * hull, 5 * k)), new Color(hull < Weak1 ? Red : Look.Text, lit));
-        on.DrawRect(new Rect2(at + new Vector2(0, 7 * k), new Vector2(wide, 3 * k)), new Color(Look.Line, lit)); on.DrawRect(new Rect2(at + new Vector2(0, 7 * k), new Vector2(wide * shield, 3 * k)), new Color(you ? Ui.You : Ui.Enemy, lit));
+        float k = Tall, point = GetWindow().Size.X / GetViewportRect().Size.X; float Half(float h) => MathF.Max(1, MathF.Round(h * k / 2 * point)) / point; float first = Half(5), gap = Half(4), second = Half(3); at.Y = MathF.Round((at.Y + (10 * k - first - gap - second) / 2) * point) / point; // half as thick, on whole pixels of the screen (Paul, 26 December, 21:15)
+        on.DrawRect(new Rect2(at - Vector2.One * 2, new Vector2(wide + 4, first + gap + second + 4)), new Color(0, 0.01f, 0.02f, 0.75f * lit)); on.DrawRect(new Rect2(at, new Vector2(wide, first)), new Color(Look.Line, lit)); on.DrawRect(new Rect2(at, new Vector2(wide * hull, first)), new Color(hull < Weak1 ? Red : Look.Text, lit));
+        var below = at + new Vector2(0, first + gap); on.DrawRect(new Rect2(below, new Vector2(wide, second)), new Color(Look.Line, lit)); on.DrawRect(new Rect2(below, new Vector2(wide * shield, second)), new Color(you ? Ui.You : Ui.Enemy, lit));
     }
 }

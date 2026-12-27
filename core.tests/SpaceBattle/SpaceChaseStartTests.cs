@@ -186,4 +186,78 @@ public class SpaceChaseStartTests(ITestOutputHelper output)
         Left(percent - 2);
         Assert.False(SpaceChase.Comes(b, hunter, AdmiralGrade.Hard));
     }
+
+    // m7-pursuit C13: whoever is much faster than the fastest hunter that could hurt it and has most of its hull cannot be caught; a crippled one can, and one that is hardly faster. The computer does not come after ships it cannot catch
+    [Fact]
+    public void WhoCanBeCaught()
+    {
+        var b = SB.Create(SpaceScene.Of(SpaceGround.Load(Design, "shallows"), SpaceFleet.Parse("Mandate*3"), SpaceFleet.Parse("Rake+Dodger+Wasp"), 0, 1, Real), Real, 1);
+        SpaceShip Of(string name) => b.Ships.Single(s => s.Class.Name == name);
+        foreach (var s in b.Ships.Where(s => s.Side == 1)) b.Submit(SpaceOrder.Retreat(s.Id));
+        while (b.Result == null) b.Step();
+        Assert.Equal(0, b.Result.Winner);
+        Assert.Equal(3, SpaceChase.Hunted(b, 0).Count());
+        string Prey() => string.Join(" ", SpaceChase.Prey(b, 0).Select(s => s.Class.Name).Order(StringComparer.Ordinal));
+        Assert.Equal("Dodger Rake", Prey());
+        Assert.True(SpaceChase.Comes(b, 0, AdmiralGrade.Normal));
+        var wasp = Of("Wasp");
+        wasp.Hull = wasp.Class.HullMilli / 4;
+        Assert.Equal("Dodger Rake Wasp", Prey());
+        wasp.Hull = wasp.Class.HullMilli;
+        Of("Rake").Left = Of("Dodger").Left = false; // now these two are among the dead, and only the Wasp is left
+        Assert.Equal("", Prey());
+        Assert.True(SpaceChase.Can(b, 0));
+        Assert.False(SpaceChase.Comes(b, 0, AdmiralGrade.Hard));
+    }
+
+    // m7-pursuit C13: a fast hunter that can hurt nobody makes nobody catchable
+    [Fact]
+    public void WhoCannotHurtThemCatchesNobody()
+    {
+        var b = Fled("Mandate*3+Indenture", "Dodger+Wasp");
+        Assert.Contains(SpaceChase.Hunters(b, 0), s => s.Class.Name == "Indenture");
+        long Speed(string name) => Flight.TopSpeed(Real[name], 0);
+        Assert.True(Speed("Indenture") > Speed("Mandate") && Speed("Wasp") * 100 < Speed("Indenture") * 130, "the Indenture is no longer fast enough for this test");
+        Assert.Equal(new[] { "Dodger" }, SpaceChase.Prey(b, 0).Select(s => s.Class.Name));
+    }
+
+    // m7-pursuit C13: what will come of a chase is asked of the chase itself: who is caught by every head, by some, by none; the ids are those of the battle before it, and the same question gets the same answer
+    [Theory]
+    [InlineData("Mandate*2+Writ*2", "Rake+Wasp*2", "Rake", 20)]
+    [InlineData("Decree+Writ", "Nest+Dodger", "Nest", 25)]
+    public void TheChaseItselfSaysWhoIsCaught(string hand, string collective, string hurt, int percent)
+    {
+        var b = Fled(hand, collective); var lame = b.Ships.Single(s => s.Class.Name == hurt); lame.Hull = lame.Class.HullMilli * percent / 100;
+        var chase = SpaceChase.Start(b, 0, SpaceChase.Refuge(SpaceGround.All(Design), b, 1), 1);
+        ChaseOutlook Ask() => chase.Expect([() => new ComputerAdmiral(0, AdmiralGrade.Normal, chase.Dice), () => new SimpleEnemy(0)], () => new ComputerAdmiral(1, AdmiralGrade.Normal, chase.Dice));
+        var o = Ask(); string Names(IEnumerable<int> ids) => string.Join(" ", ids.Select(i => b.Ships[i].Class.Name));
+        output.WriteLine($"caught {Names(o.Sure)}; perhaps {Names(o.Maybe)}; gone {Names(o.Gone)}; may be lost {Names(o.Lost)}; they turn: {o.Turn}");
+        Assert.Equal(SpaceChase.Hunted(b, 0).Select(s => s.Id), o.Sure.Concat(o.Maybe).Concat(o.Gone).Order());
+        Assert.Contains(lame.Id, o.Sure);
+        Assert.NotEmpty(o.Gone);
+        Assert.False(o.Turn || o.Beaten);
+        var again = Ask();
+        Assert.Equal((Names(o.Sure), Names(o.Maybe), Names(o.Lost)), (Names(again.Sure), Names(again.Maybe), Names(again.Lost)));
+    }
+
+    // m7-pursuit C13, C4b: those who ran are the stronger ones now: they turn round and win, and the outlook says so
+    [Fact]
+    public void WhoIsStrongerTurnsRound()
+    {
+        var b = Fled("Mandate*2", "Rake*2+Wasp"); foreach (var s in b.Ships.Where(s => s.Side == 0)) s.Hull = s.Class.HullMilli / 5;
+        var chase = SpaceChase.Start(b, 0, SpaceChase.Refuge(SpaceGround.All(Design), b, 1), 1);
+        var o = chase.Expect([() => new SimpleEnemy(0)], () => new SimpleEnemy(1));
+        Assert.True(o.Turn && o.Beaten);
+        Assert.Equal(SpaceChase.Hunters(b, 0).Select(s => s.Id), o.Lost);
+    }
+
+    /// <summary>A battle from which the whole Collective ran before anybody was hurt.</summary>
+    private static SB Fled(string hand, string collective)
+    {
+        var b = SB.Create(SpaceScene.Of(SpaceGround.Load(Design, "shallows"), SpaceFleet.Parse(hand), SpaceFleet.Parse(collective), 0, 1, Real), Real, 1);
+        foreach (var s in b.Ships.Where(s => s.Side == 1)) b.Submit(SpaceOrder.Retreat(s.Id));
+        while (b.Result == null) b.Step();
+        Assert.Equal(0, b.Result.Winner);
+        return b;
+    }
 }

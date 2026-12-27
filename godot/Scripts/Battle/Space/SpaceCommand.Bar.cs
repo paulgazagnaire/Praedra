@@ -15,7 +15,7 @@ public partial class SpaceCommand
 
     IEnumerable<Can> Orders()
     {
-        var ships = _chosen.Select(i => _view.Ship(i)).Where(s => s != null).ToArray(); if (ships.Length == 0) yield break; bool moves = ships.Any(s => (s.State & 4) == 0);
+        var ships = _chosen.Select(i => _view.Ship(i)).Where(s => s != null).ToArray(); if (ships.Length == 0) { foreach (var c in LooseButtons()) yield return c; yield break; } bool moves = ships.Any(s => (s.State & 4) == 0);
         yield return new("Stop", Key.X, SpaceIcons.Stop, Not: !moves || ships.All(s => OrderOf(s.Id) == null && s.Motion.Speed == 0));
         yield return new("Back up", Key.B, SpaceIcons.Back, On: _backing || ships.All(s => OrderOf(s.Id)?.Kind == Rules.SpaceOrderKind.Back), Not: !moves);
         yield return new("Turn", Key.T, SpaceIcons.Turn, On: _turns);
@@ -35,14 +35,14 @@ public partial class SpaceCommand
             if (c.Own && !own) { own = true; x += Apart; } var box = new Rect2(x, y, Side1, Side1); bool hot = _overPanel && box.HasPoint(Pointer); if (hot) over = c.Name; else if (over == null && c.Name == spoken) over = c.Name; p.Fill(x, y, Side1, Side1, c.On ? new Color(0.106f, 0.192f, 0.286f, 0.8f) : new Color(0.035f, 0.043f, 0.067f, 0.62f)); if (c.Works >= 0) p.Picture(x, y, SpaceIcons.Dots(c.Works));
             bool lit = !c.Not && !c.On && Lights(c.Name); p.Frame(box, c.On ? Ui.You : lit ? Amber : hot ? Look.Muted : Line1); p.Picture(x + 8, y + 6, SpaceIcons.Of(c.Icon, c.On ? "you" : lit ? "idle" : "words"), 2, c.Not ? 0.4f : 1); p.Words(x + 48, y + 32, TacticalLook.KeyLabel(c.Key), c.Not ? Look.Dim : c.On ? Pulse1 : lit ? Amber : Look.Muted, right: true); p.Spots.Add(new(box, c.Name, 0)); x += Step;
         }
-        _barSays = over != null ? over == spoken && _barOff != null ? _barOff : HelpWords(over) ?? BarWords(over) : _side is { } arc ? SideWords(arc) : Pleads ? Lights("Retreat") ? "Get it out of there. Retreat, or back up out of their fire." : "Too late to jump out. Back up out of their fire." : ""; string late = over == "Retreat" ? Doomed() : ""; float to = x - 4; BarLine = default; if (_barSays != "") { int dot = _barSays.IndexOf('.') is >= 0 and var d ? d + 1 : _barSays.Length; float wide = SpacePane.Wide(_barSays) + (late == "" ? 0 : 10 + SpacePane.Wide(late)), from = Math.Min(x0, MathF.Round(Wide.X / 2 - wide / 2)), begins = from; from += p.Words(from, high - 100, _barSays[..dot], Bright); if (dot < _barSays.Length) from += p.Words(from, high - 100, _barSays[dot..], Look.Muted); if (late != "") p.Words(from + 10, high - 100, late, Amber); to = Math.Max(to, begins + wide); BarLine = new Rect2(begins, high - 100, wide, 18); if (late != "") _barSays += " " + late; }
+        _barSays = over != null ? over == spoken && _barOff != null ? _barOff : HelpWords(over) ?? BarWords(over) : _side is { } arc ? SideWords(arc) : Pleads ? Lights("Retreat") ? "Get it out of there. No other order saves more ships." : "It cannot leave now. Turn a fresh side to them, or back up." : ""; string late = over == "Retreat" ? Doomed() : ""; float to = x - 4; BarLine = default; if (_barSays != "") { int dot = _barSays.IndexOf('.') is >= 0 and var d ? d + 1 : _barSays.Length; float wide = SpacePane.Wide(_barSays) + (late == "" ? 0 : 10 + SpacePane.Wide(late)), from = Math.Min(x0, MathF.Round(Wide.X / 2 - wide / 2)), begins = from; from += p.Words(from, high - 100, _barSays[..dot], Bright); if (dot < _barSays.Length) from += p.Words(from, high - 100, _barSays[dot..], Look.Muted); if (late != "") p.Words(from + 10, high - 100, late, Amber); to = Math.Max(to, begins + wide); BarLine = new Rect2(begins, high - 100, wide, 18); if (late != "") _barSays += " " + late; }
         p.Box = new Rect2(x0 - 12, high - 78, x - 4 - x0 + 24, 78); p.Dark = new Rect2(x0 + 10, _barSays != "" ? high - 98 : high - 72, to - x0 - 10, 120); p.Fades = new Vector4(110, _barSays != "" ? 48 : 40, 110, 0);
     }
 
     /// <summary>What a button does, in one line: its name, then what comes of it now.</summary>
     string BarWords(string name)
     {
-        var s = _view.Ship(_chosen[0]); switch (name)
+        if (_chosen.Count == 0) return WingWords(name); var s = _view.Ship(_chosen[0]); switch (name)
         {
             case "Stop": { float brakes = _chosen.Select(i => _view.Ship(i)).Max(q => q.Motion.Speed / (float)q.Class.Push * SpaceLog.Tenth); return brakes < 1 ? "Stop. It holds its place." : $"Stop. {(_chosen.Count > 1 ? "They stand" : "It stands")} in {Mathf.CeilToInt(brakes)} s, and {(_chosen.Count > 1 ? "hold their places" : "holds its place")}."; }
             case "Back up" when !_backing && _chosen.All(i => OrderOf(i)?.Kind == Rules.SpaceOrderKind.Back): return "Back up. It is on its way, stern first. Press again to say where to.";
@@ -67,7 +67,7 @@ public partial class SpaceCommand
     /// <summary>A button is pressed, with the mouse or by its key.</summary>
     void Do(string name)
     {
-        if (Watching) return; var pressed = Orders().FirstOrDefault(c => c.Name == name || c.Key == Key.L && name is "Launch" or "Come home"); int held = name == "Hold beam" ? _chosen.Select(HoldsBy).FirstOrDefault(i => i >= 0, -1) : -1; if (name is not "Hold beam") _holds = false; if (name is not "Strike") _strikes = false; switch (name)
+        if (Watching) return; if (LooseAlone && name is not ("Launch" or "Come home" or "Strike")) { Refuse(name == "Retreat" ? $"They cannot jump: {TacticalLook.KeyLabel(Key.L)} sends them to a ship" : NoShip, Pointer); return; } var pressed = Orders().FirstOrDefault(c => c.Name == name || c.Key == Key.L && name is "Launch" or "Come home"); int held = name == "Hold beam" ? _chosen.Select(HoldsBy).FirstOrDefault(i => i >= 0, -1) : -1; if (name is not "Hold beam") _holds = false; if (name is not "Strike") _strikes = false; switch (name)
         {
             case "Attack": NextManner(); break; case "Formation": _form = _form switch { null => Rules.FormationKind.Wedge, Rules.FormationKind.Wedge => Rules.FormationKind.Line, Rules.FormationKind.Line => Rules.FormationKind.Column, _ => null }; break; case "Quiet": Hush(); break; case "Field": SwitchField(); break; case "Hold beam": Holds1(); break; case "Launch": case "Come home": LaunchOrHome(); break; case "Strike": Strike1(); break;
             case "Stop": _turns = false; Give(_chosen.Select(Rules.SpaceOrder.Stop).ToArray()); break;

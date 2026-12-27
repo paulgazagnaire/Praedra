@@ -61,25 +61,149 @@ public class SpaceStrongerTests
         });
     }
 
-    // m7-space-battle T459: when one part goes round, most of them hold the enemy: 35 s into six starts of each side the big ships that are sent straight to their place in the line are worth at least 60 of 100 of all big ones, and one at least is on its way round, by a place beside it
-    [Theory, InlineData(0), InlineData(1)]
-    public void MostOfThemHoldWhenOneGoesRound(int side)
+    // m7-space-battle T607, T608: where the big ships are sent in the first look, six starts of each side: straight at them (T607) the line forms at an eighth of the way and the first scout more than 2.5 km ahead of it. Then the
+    // Hand's rolls on, 40 s in to between a sixth and a third of the way and with less than 1.5 km between its first ship and its last, and the Collective's goes all the way at 46 s; to the side (T608) all of them stand together 3.2 to 4.8 km
+    // beside the way, none of them more than 2.4 km from their middle: nobody goes round alone
+    [Theory, InlineData(0, AdmiralPlan.Press), InlineData(1, AdmiralPlan.Press), InlineData(0, AdmiralPlan.Flank), InlineData(1, AdmiralPlan.Flank)]
+    public void TheLineStandsBeforeTheyAreThere(int side, AdmiralPlan plan)
     {
-        var dials = Real.Admirals[(int)AdmiralGrade.Normal] with { OnlyPlan = (int)AdmiralPlan.Flank + 1 };
         for (ulong n = 1; n <= 6; n++)
         {
-            var b = SB.Create(Meet("shallows", "Decree+Decree II+Statute+Warrant*2+Writ", "Rake*2+Grudge+Hauler+Wasp*3", n), Real, n, false, false);
-            var head = new ComputerAdmiral(side, dials, n);
-            while (b.Tick < 350)
+            var (b, until) = With(side, plan, n);
+            (long X, long Y) Middle(int of) { var all = b.Ships.Where(s => s.Side == of).ToList(); return (all.Sum(s => s.M.Xmm) / all.Count, all.Sum(s => s.M.Ymm) / all.Count); }
+            var (from, to) = (Middle(side), Middle(1 - side));
+            long way = SpaceMath.Length(to.X - from.X, to.Y - from.Y), ux = (to.X - from.X) / 1000, uy = (to.Y - from.Y) / 1000, u = SpaceMath.Length(ux, uy);
+            (long Along, long Aside) At((long X, long Y) p) { long dx = p.X - from.X, dy = p.Y - from.Y; return ((dx * ux + dy * uy) / u, (dx * uy - dy * ux) / u); }
+            (long Along, long Aside) Place(SpaceShip s) => At(s.CurrentOrder?.Points[^1] ?? (s.M.Xmm, s.M.Ymm)); // whoever is there already gets no order
+            until(3);
+            var big = b.Ships.Where(s => s.Side == side && !s.Class.Small).ToList();
+            long Line() => big.Sum(s => Place(s).Along) / big.Count;
+            long line = Line(), aside = big.Sum(s => Place(s).Aside) / big.Count;
+            Assert.InRange(line, way * 6 / 100, way * 16 / 100); // a place that is taken: the next free one, behind it first
+            Assert.True(b.Ships.Where(s => s.Side == side && s.Class.Small && s.CurrentOrder is { Kind: SpaceOrderKind.Move }).Max(s => Place(s).Along) > line + 2_500_000, $"start {n}: no scout ahead");
+            if (plan == AdmiralPlan.Flank)
+            {
+                Assert.InRange(Math.Abs(aside), 3_200_000, 4_800_000);
+                Assert.All(big, s => Assert.InRange(Math.Abs(Place(s).Aside - aside), 0, 2_400_000)); // each of them, not only their middle
+                continue;
+            }
+            Assert.InRange(aside, -600_000, 600_000);
+            until(side == 0 ? 400 : 460);
+            Assert.All(big, s => Assert.Equal(SpaceOrderKind.Move, s.CurrentOrder?.Kind));
+            if (side == 1) { Assert.All(big, s => Assert.True(Place(s).Along > way * 80 / 100, $"start {n}: the {s.Class.Name} still stands")); continue; }
+            Assert.InRange(Line(), way * 16 / 100, way * 34 / 100);
+            var now = big.Select(s => At((s.M.Xmm, s.M.Ymm)).Along).ToList();
+            Assert.InRange(now.Max() - now.Min(), 0, 1_500_000);
+        }
+    }
+
+    // m7-space-battle T609: no two plans are alike in the first half minute: 30 s into six starts of each side the middle of the big ships is, on average, more than 400 m from where it is with each of the other plans it can draw,
+    // when nobody attacks and when it does itself (then it never stands off). Who stands off while nobody attacks lies where it was: no big ship moves
+    [Theory, InlineData(0, false), InlineData(1, false), InlineData(0, true), InlineData(1, true)]
+    public void NoTwoPlansAreAlike(int side, bool attacks)
+    {
+        AdmiralPlan[] plans = attacks ? [AdmiralPlan.Press, AdmiralPlan.Flank] : [AdmiralPlan.Press, AdmiralPlan.Flank, AdmiralPlan.StandOff];
+        var apart = new long[plans.Length];
+        for (ulong n = 1; n <= 6; n++)
+        {
+            var at = plans.Select(plan =>
+            {
+                var (b, until) = With(side, plan, n, attacks ? side : -1);
+                var big = b.Ships.Where(s => s.Side == side && !s.Class.Small).ToList(); var from = big.Select(s => s.M).ToList();
+                until(300);
+                if (plan == AdmiralPlan.StandOff) Assert.All(big.Zip(from), z => Assert.InRange(SpaceMath.Length(z.First.M.Xmm - z.Second.Xmm, z.First.M.Ymm - z.Second.Ymm), 0, 100_000));
+                return (X: big.Sum(s => s.M.Xmm) / big.Count, Y: big.Sum(s => s.M.Ymm) / big.Count);
+            }).ToList();
+            for (int k = 0; k < plans.Length; k++) { var (a, z) = (at[k], at[(k + 1) % plans.Length]); apart[k] += SpaceMath.Length(a.X - z.X, a.Y - z.Y) / 6; }
+        }
+        for (int k = 0; k < plans.Length; k++) Assert.True(apart[k] > 400_000, $"{plans[k]} and {plans[(k + 1) % plans.Length]}: {apart[k] / 1000} m");
+    }
+
+    // m7-space-battle T625: who attacks from the side goes straight in from there: 46 s into six starts of each side every big ship is on its way to where they stood, no more than 25 degrees beside the straight line, and not back to the old way
+    [Theory, InlineData(0), InlineData(1)]
+    public void WhoComesFromTheSideDoesNotTurnBack(int side)
+    {
+        int went = 0;
+        for (ulong n = 1; n <= 6; n++)
+        {
+            var (b, until) = With(side, AdmiralPlan.Flank, n, side);
+            var foes = b.Ships.Where(s => s.Side != side).ToList(); var (x, y) = (foes.Sum(s => s.M.Xmm) / foes.Count, foes.Sum(s => s.M.Ymm) / foes.Count);
+            until(463);
+            Assert.All(b.Ships.Where(s => s.Side == side && !s.Class.Small), s =>
+            {
+                if (s.CurrentOrder is not { Kind: SpaceOrderKind.Move } o) return; // it has met somebody already
+                var to = o.Points[^1]; went++;
+                int off = SpaceMath.Delta(SpaceMath.Direction(x - s.M.Xmm, y - s.M.Ymm), SpaceMath.Direction(to.X - s.M.Xmm, to.Y - s.M.Ymm));
+                Assert.True(Math.Abs((long)off) * 360 < 25L * SpaceMath.Turn, $"start {n}: the {s.Class.Name} goes {(long)off * 360 / SpaceMath.Turn} degrees beside it");
+            });
+        }
+        Assert.True(went >= 12, $"only {went} on their way");
+    }
+
+    // m7-space-battle T645 (§30.5, board order 182): nobody of the computer admiral's lies where it was sent and lets itself be shot. The simple leader against Normal: a small ship that has come to where it was
+    // sent, and was hit in the last 5 s, keeps that order for no longer than 5 s (River of Stone, start 7001: 23 s before), and the big ones together lie there for at most 6 s a battle, counted from 5 s on (1.9 now, 15.6 before;
+    // Two Lamps, starts 7001 to 7004)
+    [Theory, InlineData("river-of-stone", 7001UL, 2, 1500), InlineData("two-lamps", 7001UL, 4, 6000)]
+    public void NobodyLiesWhereItWasSentAndIsShot(string id, ulong first, int starts, int ticks)
+    {
+        var fight = SpaceFight.All(Design).Single(f => f.Id == id); int big = 0, sent = 0;
+        Parallel.For(0, starts, k =>
+        {
+            ulong n = first + (ulong)k; var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, true);
+            ISpaceCommander mine = new SimpleEnemy(fight.Side), foe = SpaceFight.Enemy(scene, 1 - fight.Side, AdmiralGrade.Normal, n);
+            var hit = new Dictionary<int, int>(); var lies = new Dictionary<int, int>();
+            while (b.Result == null && b.Tick < ticks)
             {
                 b.Step();
-                foreach (var o in head.Think(b.View(side))) b.Submit(o);
+                foreach (var e in b.DrainEvents().OfType<TurnLanded>()) if (e.Hits > 0 && e.Target >= 0) hit[e.Target] = b.Tick;
+                foreach (var s in b.Ships.Where(s => s.Side != fight.Side && !s.Gone))
+                {
+                    if (s.CurrentOrder is { Kind: SpaceOrderKind.Move }) Interlocked.Increment(ref sent);
+                    bool there = s.CurrentOrder is { Kind: SpaceOrderKind.Move } o && SpaceMath.Length(o.Points[^1].X - s.Motion.Xmm, o.Points[^1].Y - s.Motion.Ymm) < 500_000 && b.Tick - hit.GetValueOrDefault(s.Id, -1000) <= 50;
+                    int now = lies[s.Id] = there ? lies.GetValueOrDefault(s.Id) + 1 : 0;
+                    if (s.Class.Small) Assert.True(now <= 50, $"{id} {n}, {b.Tick / 10} s: {s.Class.Name} {s.Id} lies where it was sent and is hit");
+                    else if (now > 50) Interlocked.Increment(ref big);
+                }
+                foreach (var o in mine.Think(b.View(fight.Side))) b.Submit(o);
+                foreach (var o in foe.Think(b.View(1 - fight.Side))) b.Submit(o);
             }
-            Assert.Contains("Flank", head.Story);
-            var big = b.Ships.Where(s => s.Side == side && !s.Class.Small).ToList();
-            long all = big.Sum(s => (long)s.Class.Cost), hold = big.Where(s => s.CurrentOrder is { Kind: SpaceOrderKind.Move, Points.Length: 1 }).Sum(s => (long)s.Class.Cost);
-            Assert.True(hold * 100 >= all * 60 && hold < all, $"start {n}: {hold} of {all} hold");
+        });
+        Assert.True(sent > 0, "nobody was sent anywhere");
+        Assert.True(big <= 60 * starts, $"{id}: the big ones lie there for {big / 10.0 / starts:F1} s a battle");
+    }
+
+    // m7-space-battle T646 (§31.1): a fight can leave a plan of the enemy out (column undrawn): it never draws that one there, draws the same as before whenever it would have drawn another, and still has one when
+    // everything is left out; the record of the battle keeps it, and the fight has to be counted anew
+    [Fact]
+    public void AFightCanLeaveAPlanOut()
+    {
+        var fight = SpaceFight.All(Design).Single(f => f.Id == "thunderheads") with { Undrawn = ImmutableArray<AdmiralPlan>.Empty };
+        AdmiralPlan Draws(SpaceFight f, ulong n)
+        {
+            var b = SB.Create(f.Scene(Design, Real, n), Real, n, false, false); var foe = new ComputerAdmiral(1 - f.Side, AdmiralGrade.Normal, n);
+            b.Step(); foe.Think(b.View(1 - f.Side)); return foe.Plan;
         }
+        var free = Enumerable.Range(1, 24).Select(n => Draws(fight, (ulong)n)).ToList();
+        foreach (var plan in new[] { AdmiralPlan.Press, AdmiralPlan.Flank })
+        {
+            Assert.Contains(plan, free);
+            var without = Enumerable.Range(1, 24).Select(n => Draws(fight with { Undrawn = ImmutableArray.Create(plan) }, (ulong)n)).ToList();
+            Assert.DoesNotContain(plan, without);
+            Assert.All(free.Zip(without), d => Assert.True(d.First == plan || d.First == d.Second, $"{d.First} became {d.Second}"));
+        }
+        var none = fight with { Undrawn = Enum.GetValues<AdmiralPlan>().ToImmutableArray() };
+        Assert.Equal(AdmiralPlan.Press, Draws(none, 1));
+        Assert.NotEqual(fight.Print, none.Print);
+        var battle = SB.Create(none.Scene(Design, Real, 1), Real, 1, false, true); battle.Step();
+        Assert.Equal(none.Undrawn.ToArray(), SpaceRecord.Of(battle.Record.Lines()).Undrawn.ToArray());
+        Assert.Equal(battle.Record.Lines(), SpaceRecord.Of(battle.Record.Lines()).Lines());
+    }
+
+    private static (SB Battle, Action<int> Until) With(int side, AdmiralPlan plan, ulong n, int attacker = -1)
+    {
+        var b = SB.Create(Meet("shallows", "Decree+Decree II+Statute+Warrant*2+Writ*2", "Rake*2+Grudge+Hauler+Wasp*3", n) with { Attacker = attacker }, Real, n, false, false);
+        var head = new ComputerAdmiral(side, Real.Admirals[(int)AdmiralGrade.Normal] with { OnlyPlan = (int)plan + 1 }, n);
+        return (b, tick => { while (b.Tick < tick) { b.Step(); foreach (var o in head.Think(b.View(side))) b.Submit(o); } });
     }
 
     // m7-space-battle T458: when they have fought for four minutes nobody dances any more: in eight even battles from 270 s after the first order to attack on, no big ship is sent to a place while a big enemy is in sight

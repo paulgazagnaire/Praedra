@@ -36,6 +36,8 @@ public abstract class SpaceMap
     /// <summary>The torn veils that tie them to one another and to the edge of the field, and their colours; they hide nothing.</summary>
     public virtual IEnumerable<VeilLook> Veils() { yield break; }
     public virtual VeilInk Veiled => null;
+    /// <summary>How much of what lies deep under its thick clouds their shadow hides (0: it falls on their loose haze alone), and where the light stands that shines through it (units, as the sky was painted).</summary>
+    public virtual (float Much, Vector3 Shines) Under => default;
     /// <summary>Stones, ice, dust, glints: below, at and above the ships.</summary>
     public virtual IEnumerable<StrewnLook> Strewn() { yield break; }
     /// <summary>Something huge in the sky stands before the sun: how much of it a spot at the height of the ships still gets (metres, 0 to 1). Ships, rocks and what lies under them go dark there, and the ships light their windows. Nothing: the sun is everywhere.</summary>

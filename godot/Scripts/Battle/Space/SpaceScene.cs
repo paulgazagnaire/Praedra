@@ -50,7 +50,7 @@ public partial class SpaceScene : Node3D
     public SpaceField Field { get; private set; }
     public SpaceFight Fight { get; private set; }
     /// <summary>The fighters of a battle.</summary>
-    public SpaceWing Wing { get; } = new(); SpaceSorties _sorties; SpaceFlight[] _flights;
+    public SpaceWing Wing { get; } = new(); SpaceSorties _sorties; SpaceFlight[] _flights; public SpaceFlight[] Flights => _flights;
     public SpaceParts Parts { get; private set; } = new();
     /// <summary>Camera: degrees round the field (0 = as in the target pictures), and metres across the picture at its middle; 0 = the whole field in the picture.</summary>
     public float Turn, Across = 10000;
@@ -174,7 +174,7 @@ public partial class SpaceScene : Node3D
         AddChild(_rockRoot = new Node3D()); var rocks = place.Rocks; var skins = baked.Skins; _shade = baked.Shade; _banks = baked.Banks; _open = baked.Open; _bankMap = baked.BankMap; _bankSpan = baked.BankSpan;
         for (int i = 0; i < rocks.Count; i++)
         {
-            var m = new ShaderMaterial(); _rockMats.Add(m); m.Put("stone_map", skins[i].Stone); m.Put("stone_light", skins[i].Light); m.Put("stone_px", skins[i].Stone.GetWidth()); m.Put("middle", rocks[i].At);
+            var m = new ShaderMaterial(); _rockMats.Add(m); m.Put("stone_map", skins[i].Stone); m.Put("stone_light", skins[i].Light); m.Put("stone_px", skins[i].Stone.GetWidth()); m.Put("middle", rocks[i].At); m.Put("stone", SpaceRocks.Tone(rocks[i].Size));
             _rockRoot.AddChild(new MeshInstance3D { Mesh = SpaceRocks.Mesh(rocks[i]), Transform = SpaceRocks.Place(rocks[i]), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); // its shadows are finished
             yield return "a rock";
         }
@@ -198,7 +198,7 @@ public partial class SpaceScene : Node3D
         _speckRoot.AddChild(new SpaceDust(_dustMat = new ShaderMaterial { RenderPriority = 2 }, place.Radius, place.Map.Dust));
         yield return "specks";
 
-        AddChild(_cloudRoot = _clouds = new SpaceClouds(baked.Clouds, Cam, _behind)); _clouds.Over.ToArray().CopyTo(_cloudAt, 0); yield return "clouds";
+        AddChild(_cloudRoot = _clouds = new SpaceClouds(baked.Clouds, Cam, _behind, (place.Map.Under.Much, place.Sky * place.Map.Under.Shines))); _clouds.Over.ToArray().CopyTo(_cloudAt, 0); yield return "clouds";
         AddChild(_rim = new SpaceRim(place.Radius)); AddChild(Bursts = new SpaceBurst(place.Sun)); AddChild(Fx = new SpaceFx(place.Sun)); if (_clouds.Mats.Count > 0) Bursts.Deep = Fx.Deep = p => _clouds.Deep(p, Cam.GlobalPosition); yield return "fire";
         for (int i = 0; i < 8; i++) { var l = new OmniLight3D { Visible = false, ShadowEnabled = false, OmniAttenuation = 0, LightCullMask = 1 }; _lamps.Add(l); AddChild(l); } // without a fall-off of their own (lamp_falls makes it); they do not reach the gas (layer 2): it hears of fire through SpaceField, and asking every spot of it about eight lamps costs time
         _seen = new SpaceSeen { Cam = Cam, Sky = place.Sky, Sun = place.Sun, Gas = place.Gas, Radius = place.Radius, Wide = place.Wide, Small = _behind, Ball = _back.Ball, Bodies = place.Bodies, Over = PlanetLook.Of(place.Over) }; AddChild(_more = new Node3D()); place.Map.More(_more, _seen); if (_behind.Used) _behind.TakeLow(_more); if (log == null) Fight = new SpaceFight(this, _moreShips);
@@ -242,11 +242,13 @@ public partial class SpaceScene : Node3D
 
     /// <summary>In the order view yours are blue, enemies orange (check O3).</summary>
     static Vector3 GreyAs(bool you) => you ? new(0.50f, 0.95f, 1.75f) : new(1.85f, 0.72f, 0.36f);
+    /// <summary>How much lighter a hull is while the battle stands still: so much for the longest, up to two and a half times as much for the smallest, which cover the fewest dots.</summary>
+    public float StandsLit; float Lighter(SpaceShips.Kind k) => StandsLit * (1 + 1.5f * Math.Clamp(MathF.Log(Big / k.Length) / MathF.Log(Big / Little), 0, 1)); const float Big = 1500, Little = 200; // metres; the biggest ships are longer than that and count as if they were not
     /// <summary>A ship of a log. Its engines burn by themselves, so it needs materials of its own.</summary>
     void Enter(SpaceLog log, int i, SpaceFlight flight)
     {
         var s = log.Ships[i]; var k = SpaceShips.Get(s.Class); var hull = (ShaderMaterial)k.Hull.Duplicate(); var lit = (ShaderMaterial)k.Lit.Duplicate();
-        lit.Put("long_half", k.Length / SpaceLook.Unit / 2); SpaceLamps.Fit(k, hull); hull.Put("coil", k.Coil); hull.Put("coil_flat", k.Flat ? 1f : 0f); foreach (var m in new[] { hull, lit }) { m.Put("grey_as", GreyAs(s.Hand)); m.Put("of_ship", 1f); }
+        lit.Put("long_half", k.Length / SpaceLook.Unit / 2); SpaceLamps.Fit(k, hull); hull.Put("coil", k.Coil); hull.Put("coil_flat", k.Flat ? 1f : 0f); foreach (var m in new[] { hull, lit }) { m.Put("grey_as", GreyAs(s.Hand)); m.Put("of_ship", 1f); } hull.Put("stands_lit", Lighter(k));
         var ship = new SpaceShip { Kind = k, You = s.Hand, Hull = hull, Lit = lit, Node = SpaceShips.Spawn(k, hull, lit), Flight = flight, Index = i, Phase = i * 1.7f }; Join(ship, _firstShips, _lines); MakeWreckage(ship);
     }
 
@@ -514,7 +516,7 @@ public partial class SpaceScene : Node3D
         Shell(muz, On(-2.2f, -3), 0.17f, you, 0.21f); Shell(At(m, 8.3f, 1.96f, 0.8f), On(2.6f, -3), 0.46f, you, 0.53f); Shell(At(m, 5.5f, 1.8f, -2), On(1.2f, -3.4f), 0.72f, you, 0.87f);
         Shell(At(rk, 3.77f, 0.9f, -2.9f), At(m, 4, 1.6f, 0.6f), 0.36f, foe, 0.36f); Shell(At(rk, -0.25f, 0.9f, -2.9f), At(m, -2, 1.6f, 2), 0.62f, foe, 0.64f);
         { var a = At(rk, 1.76f, 0.9f, -2.9f); Shell(a, a.Lerp(At(m, 9.5f, 0.5f, -6.5f), 1.26f), 0.93f, foe, 0.12f, 0.8f); }
-        Muzzle(muz, (On(0, 0) - muz).Normalized(), 1, 1);
+        Muzzle(muz, (On(0, 0) - muz).Normalized(), 0.03f);
         { // the Writ's CIWS at the Wasp running past
             var to = ws.Node.Position; float[][] guns = { new[] { 1.9f, 0.7f, 0.6f }, new[] { -1.9f, 0.7f, 0.6f }, new[] { 1.9f, 0.7f, -0.6f } };
             foreach (var g in guns)
@@ -542,19 +544,17 @@ public partial class SpaceScene : Node3D
     /// <summary>A CIWS slug in flight (check K1): p is its tip.</summary>
     public void Slug(Vector3 p, Vector3 d, float length = SpaceWar.SlugLong, float light = 1) => Fx.Streak(p - d * length, p, 1.4f, 2.8f, new Vector3(3.6f, 3.7f, 3.4f) * light);
 
-    /// <summary>A heavy gun has just fired (check G3): a blue-white flash of 0.15 seconds that lights gun, hull and gas, then torn grey smoke along the shot that is gone after half a second. flash 1 to 0, puff 1 to 0; size: 1 for the guns of the first four ships.</summary>
-    public void Muzzle(Vector3 at, Vector3 d, float flash, float puff, float size = 1)
+    /// <summary>How long the smoke of a heavy gun stands before its muzzle, and how long its fire lasts.</summary>
+    public const float MuzzleSmokes = 1.9f, MuzzleBurns = 0.22f;
+    /// <summary>A heavy gun has fired so long ago (check G3): a tongue of white-gold fire out of the barrels, half as long again as the shell, that lights gun, hull and gas; then grey smoke that stays where the gun was and tears.
+    /// It was a round blue flash of a tenth of a second: from the usual view the same as that of a pulse gun, and nothing was left of it. fast: how the ship flies, its fire goes with it and the smoke does not. size: 1 for the guns of the first four ships.</summary>
+    public void Muzzle(Vector3 at, Vector3 d, float age, float size = 1, Vector3 fast = default)
     {
-        float U = SpaceLook.Unit * size; var p = at + d * 0.35f * U;
-        if (flash > 0)
-        {
-            Fx.Glow(p, 2.3f * U, new Vector3(1.6f, 2.3f, 3.2f) * flash, 2.2f, 36); Fx.Streak(p, p + d * 3 * U * (0.4f + 0.6f * flash), 0.55f * U, 0.10f * U, new Vector3(5, 6, 7.5f) * flash);
-            if (Parts.FireLight) Field.Light(p, new Vector3(0.62f, 0.8f, 1.0f) * 4 * flash, 6.5f * U); Lamp(p, new(0.62f, 0.8f, 1.0f), 9 * flash, 8.5f * U);
-        }
-        for (int i = 0; i < 5 && puff > 0; i++) // smoke, torn and drawn out along the shot, lit by the flash at first
-        {
-            float x = 1 - puff, run = (0.4f + 0.62f * i) * U * (0.5f + 0.8f * MathF.Sqrt(x)); int seed = (int)(at.X * 3 + at.Z * 7); var o = p + d * run + HV(seed, i) * (0.5f * U * (0.3f + x)); float r = (0.86f - 0.11f * i) * U * (0.55f + 0.6f * MathF.Sqrt(x));
-            Bursts.Ball(o, r, new Vector3(0.13f, 0.135f, 0.14f) + new Vector3(0.5f, 0.68f, 0.9f) * flash, 0.8f * puff, 0, H(seed, i + 7), 0.16f + 0.55f * x, x * 0.3f);
-        }
+        if (age < 0 || age >= MuzzleSmokes) return; float U = SpaceLook.Unit * size, burns = Math.Max(0, 1 - age / MuzzleBurns), x = age / MuzzleSmokes, drives = 1 - MathF.Exp(-age * 3.2f); int seed = (int)(at.X * 3 + at.Z * 7);
+        // the smoke: one pale puff that grows out of the barrels behind the shell, torn into points; a little larger from far, or it is lost there
+        float seen = Math.Clamp(Across / 5500, 1, 1.5f), far = U * (0.5f + 3.4f * drives) * (0.6f + 0.4f * seen); Fx.Smoke(at + d * far * 0.55f + Vector3.Up * (0.4f * U * x), d * (0.55f * far + 0.3f * U), (0.42f + 0.90f * MathF.Sqrt(x)) * U * seen, new Vector3(0.150f, 0.147f, 0.143f), 1.15f * MathF.Pow(1 - x, 1.1f), H(seed, 7), 1 / (200 * size * seen) /* fine enough to tear so small a cloud: at 420 it was a smooth pebble that hung there */, burns);
+        if (burns <= 0) return; var p = at + fast * age; for (int i = 0; i < 3; i++) Bursts.Ball(p + d * ((0.5f + 1.1f * i) * U), (0.95f - 0.2f * i) * U * (0.7f + 0.3f * burns), Ash, 1, burns * (1.7f - 0.25f * i), H(seed, i + 17), 0.35f * (1 - burns)); float whole = 7 * U * (0.6f + 0.4f * Soft(0, 0.05f, age)); var gold = new Vector3(1, 0.88f, 0.66f);
+        Fx.Leak(p, p + d * whole, whole * 0.24f, Ash, 1, H(seed, 3), 1.5f * MathF.Sqrt(burns), Soft(0.07f, MuzzleBurns, age)); Fx.Glow(p + d * 0.7f * U, 1.7f * U, new Vector3(3.2f, 2.8f, 2.1f) * burns, 2.4f, 30);
+        if (Parts.FireLight) Field.Light(p + d * U, gold * 4 * burns, 7 * U); Lamp(p + d * 0.6f * U + Vector3.Up * 0.4f * U, FireLit, 14 * burns, 9 * U);
     }
 }

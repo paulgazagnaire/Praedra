@@ -47,10 +47,12 @@ public partial class SpaceFx : MultiMeshInstance3D
     public void Trail(Vector3 end, Vector3 shell, float w0, float w1, Vector3 c, float a, float seed, float waver) => Put(end, shell - end, w0, w1, c, a, 3, seed, waver, 0);
     /// <summary>One piece of such a trail, from this part of it to that (0 at its end, 1 at the shell).</summary>
     public void TrailPiece(Vector3 end, Vector3 shell, float w0, float w1, Vector3 c, float a, float seed, float from, float until) => Put(end, shell - end, w0, w1, c, a, 3.25f, seed, from, until);
-    /// <summary>Gas that shoots out of a hole and spreads until it is gone; fire: how much of it burns.</summary>
-    public void Leak(Vector3 hole, Vector3 end, float half, Vector3 c, float a, float seed, float fire) => Put(hole, end - hole, half, half, c, a, 5, seed, fire, 0);
+    /// <summary>Gas that shoots out of a hole and spreads until it is gone; fire: how much of it burns; spent: 0 while the hole blows, 1 when the last of it is rags.</summary>
+    public void Leak(Vector3 hole, Vector3 end, float half, Vector3 c, float a, float seed, float fire, float spent = 0) => Put(hole, end - hole, half, half, c, a, 5, seed, fire, spent);
+    /// <summary>The blow on a shield: a bow of light round the place where it was struck, bulging towards the gun; its light runs out to both sides. radius: of the bow; run: 0 to 1.</summary>
+    public void Brunt(Vector3 at, Vector3 back, float radius, Vector3 c, float a, float seed, float run) { float half = radius / 0.85f; Put(at - back * (radius + half), back * 2 * half, half, half, c, a, 9, seed, run, 0); }
     /// <summary>One cloud of a trail of smoke: its middle, half its length along the trail, half its width. fine: how fine its pattern is (1 over metres).</summary>
-    public void Smoke(Vector3 at, Vector3 along, float wide, Vector3 c, float a, float seed, float fine) => Put(at, along, wide, 0, c, a * Seen(at, 0), 7, seed, 0, fine);
+    public void Smoke(Vector3 at, Vector3 along, float wide, Vector3 c, float a, float seed, float fine, float fire = 0) => Put(at, along, wide, 0, c, a * Seen(at, 0), 7, seed, fire, fine);
     /// <summary>A strand of a cloud that a ship has dragged along: torn threads from its tail to its head, lit from the side of the sun.</summary>
     public void Wisp(Vector3 tail, Vector3 head, float w0, float w1, Vector3 c, float a, float seed) => Put(tail, head - tail, w0, w1, c, a, 8, seed, 0, 40);
     /// <summary>A piece of hull that tumbles: its middle and its two half sides, as they lie in space at this moment; hot: how much its torn edge still glows.</summary>

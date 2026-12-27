@@ -94,6 +94,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     {
         _p.Look(v); _placed.Clear();
         if (_p.Own.Count == 0) return;
+        Feel();
         Rear();
         if (_p.Seen.Count > 0) _seenAt = v.Tick;
         Hurts();
@@ -177,6 +178,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
 
     private void Give(SpaceOrder o)
     {
+        if (_p.View.Ship(o.Ship) is { Docked: true }) return; // it lies in its dock, nobody sends it anywhere. rule: m7-space-battle §31.8
         if (_p.Mine(o.Ship) is { } s)
         {
             if (s.Order?.Kind == SpaceOrderKind.Retreat && o.Kind is (SpaceOrderKind.Move or SpaceOrderKind.Attack or SpaceOrderKind.Escort)) return; // whoever goes home goes home: only Stop calls it back

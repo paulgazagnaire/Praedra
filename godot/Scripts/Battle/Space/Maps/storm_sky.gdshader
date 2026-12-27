@@ -12,8 +12,8 @@ uniform float low = 16.8;     // how far below the ships its deepest places lie,
 uniform vec2 deck_at = vec2(0.0, -4.5); // where the middle of the deck lies under the field
 uniform vec2 eye_at = vec2(1.2, -0.9); // the middle of the eye, kilometres
 uniform vec3 flashes[3];      // kilometres, brightness
-uniform vec3 walls[24];       // the circles of the thick clouds, kilometres
-uniform int wall_count = 0;
+uniform sampler2D walls_map : repeat_disable, filter_linear; // how far a place lies outside the thick clouds, kilometres (Storm.Around)
+uniform float walls_span = 24.0;
 // the deck from its shade to its crests, on the warm and on the cold side of the storm, and the floor of the eye: a giant's own colours when one fights at its system (Storm.Deck)
 uniform vec3 warm_0 = vec3(0.024, 0.017, 0.058); uniform vec3 warm_1 = vec3(0.120, 0.078, 0.190); uniform vec3 warm_2 = vec3(0.42, 0.29, 0.36); uniform vec3 warm_3 = vec3(1.02, 0.86, 0.66);
 uniform vec3 cold_0 = vec3(0.010, 0.014, 0.046); uniform vec3 cold_1 = vec3(0.052, 0.062, 0.160); uniform vec3 cold_2 = vec3(0.22, 0.24, 0.40); uniform vec3 cold_3 = vec3(0.80, 0.80, 0.82);
@@ -77,8 +77,10 @@ void fragment() {
 	vec4 t1 = texture(gas_map, vec2(q1.x * 0.022 - now * 0.0016, q1.y * 0.10 + 0.02 * sin(q1.x * 0.5))); float streak = smoothstep(0.46, 0.80, t1.x * 0.6 + t1.z * 0.5) * 0.05;
 	float flat_ = smoothstep(2.6, FLAT, length(slant)); streak *= flat_; // they are drawn out along the wind: seen flat along it they would stand up like scratches
 	c = mix(c, vec3(0.17, 0.14, 0.17), streak);
-	float wall = 0.0; for (int i = 0; i < wall_count; i++) wall = max(wall, 1.0 - length(q2 - walls[i].xy) / (walls[i].z * 1.9));
-	vec4 t2 = texture(gas_map, vec2(q2.x * 0.060 - now * 0.012, q2.y * 0.15)); float mist = smoothstep(0.50, 0.95, t2.x * 0.7 + t2.y * 0.4) * 0.20 * (1.0 - 0.7 * deep) * flat_, foot = smoothstep(0.0, 0.85, wall + 0.5 * (t2.x - 0.5));
-	c = mix(c, vec3(0.095, 0.078, 0.105), mist); c = mix(c, vec3(0.024, 0.018, 0.036) * (0.5 + t2.y), foot * 0.85);
+	vec4 t2 = texture(gas_map, vec2(q2.x * 0.060 - now * 0.012, q2.y * 0.15)); float mist = smoothstep(0.50, 0.95, t2.x * 0.7 + t2.y * 0.4) * 0.20 * (1.0 - 0.7 * deep) * flat_;
+	c = mix(c, vec3(0.095, 0.078, 0.105), mist);
+	// the thick clouds are the heads of towers: under the ships one sees them go down into the eye, wider and wider, as shadow and not as cloud, for the ships fly over it
+	float shade = 0.0; for (int i = 0; i < 2; i++) { float under = 1.0 + 2.2 * float(i); shade += 2.0 * smoothstep(1.2, -1.0, textureLod(walls_map, (eye.xz + slant * (eye.y + under)) / walls_span + 0.5, 0.0).r - 0.22 * under + 1.1 * (t2.x - 0.5)); }
+	c = c * exp(-mix(0.16, 0.42, smoothstep(0.85, 1.40, length(slant))) * shade) + vec3(0.0012, 0.0010, 0.0030) * shade; // from low down they lie behind the ships and have to be dark; from above one looks down into the eye beside them
 	COLOR = sky_out(c);
 }

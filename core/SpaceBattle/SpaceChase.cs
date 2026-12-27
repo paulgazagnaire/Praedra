@@ -15,6 +15,17 @@ public sealed record ChaseEnd(int Hunter, int Battles, int Hunted, int Destroyed
 }
 
 /// <summary>
+/// What will come of a chase, as far as one can know: ships by their id in the battle before it. rule: m7-pursuit §C13
+/// </summary>
+/// <param name="Sure">Caught whoever leads the hunters.</param>
+/// <param name="Maybe">Caught by one head and not by another.</param>
+/// <param name="Gone">Caught by nobody.</param>
+/// <param name="Lost">Ships of the hunter that one of them lost.</param>
+/// <param name="Turn">Nobody runs: they all turn round and fight.</param>
+/// <param name="Beaten">One of them lost the chase itself.</param>
+public sealed record ChaseOutlook(ImmutableArray<int> Sure, ImmutableArray<int> Maybe, ImmutableArray<int> Gone, ImmutableArray<int> Lost, bool Turn, bool Beaten);
+
+/// <summary>
 /// The chase: the enemy got away, and the side that held the field goes after it to another place, with the ships as they are now. The hunted start with hot jump drives: nobody of them can
 /// jump before they are cold. One chase, then it is over. It is made of the end of the first battle, a place and a number and nothing else, so the same chase can be fought again.
 /// rule: m7-pursuit §C
@@ -55,20 +66,34 @@ public sealed class SpaceChase
 
     // so much of what the hunted are worth its own ships must be worth before the computer goes after them: as in the campaign. rule: m7-pursuit §7, §C7
     private const int HandOddsPercent = 130, CollectiveOddsPercent = 200;
-    /// <summary>The computer that leads this side goes after those who ran: it may, and it is clearly the stronger one. Never on Easy. rule: m7-pursuit §C7</summary>
+    /// <summary>The computer that leads this side goes after those who ran: it may, it is clearly the stronger one, and somebody there can be caught. Never on Easy. rule: m7-pursuit §C7, §C13</summary>
     public static bool Comes(SpaceBattle ended, int hunter, AdmiralGrade grade)
     {
         static long Worth(IEnumerable<SpaceShip> ships) => ships.Sum(s => s.Class.Worth * 100L * s.Hull / Math.Max(1, s.Class.HullMilli));
-        return grade != AdmiralGrade.Easy && Can(ended, hunter) && Worth(Hunters(ended, hunter)) * 100 >= Worth(Hunted(ended, hunter)) * (hunter == 0 ? HandOddsPercent : CollectiveOddsPercent);
+        return grade != AdmiralGrade.Easy && Can(ended, hunter) && Prey(ended, hunter).Any() && Worth(Hunters(ended, hunter)) * 100 >= Worth(Hunted(ended, hunter)) * (hunter == 0 ? HandOddsPercent : CollectiveOddsPercent);
     }
 
     /// <summary>The enemy ships that got away, by id. rule: m7-pursuit §C2</summary>
     public static IEnumerable<SpaceShip> Hunted(SpaceBattle ended, int hunter) => ended.Ships.Where(s => s.Side != hunter && s.Fate is (ShipFate.Left or ShipFate.GotAway));
-    /// <summary>The own ships that go along: still there, with engines and a jump drive that work. rule: m7-pursuit §C2</summary>
-    public static IEnumerable<SpaceShip> Hunters(SpaceBattle ended, int hunter) =>
-        ended.Ships.Where(s => s.Side == hunter && s.Fate == ShipFate.OnField && !s.EnginesOut && s.Hits(SpaceSystem.Jump) < SpaceDamage.Broken);
+    // who is so much faster than the fastest ship that could hurt it, and has so much of its hull left, gets away: of 119 such ships 7 were caught, of the 219 others 160 (197 chases after the
+    // named fights, 2026-12-26). In percent. DEFAULT. rule: m7-pursuit §C13
+    private const int TooFastPercent = 130, CrippledPercent = 30;
+    /// <summary>
+    /// Those of the hunted that can be caught, at a glance: by speed and hull, against the fastest hunter that could hurt them. None: the computer does not go after them. The player's end card
+    /// knows better, it asks the chase itself (<see cref="Expect"/>). rule: m7-pursuit §C7, §C13
+    /// </summary>
+    public static IEnumerable<SpaceShip> Prey(SpaceBattle ended, int hunter)
+    {
+        var hunters = Hunters(ended, hunter).ToList(); bool wings = Aboard(ended, hunters).Any(a => a.Length > 0); // squadrons can hurt anybody, and their carrier must keep up
+        long Fast(SpaceShip t) => hunters.Where(h => ended.CanHurtRested(h, t) || wings && h.Class.Hangar > 0).Select(h => Flight.TopSpeed(h.Class, Hits(h, SpaceSystem.Engines, true, ended.Data.Params))).DefaultIfEmpty(0).Max();
+        return Hunted(ended, hunter).Where(t => t.Hull * 100 < t.Class.HullMilli * CrippledPercent || Flight.TopSpeed(t.Class, t.Hits(SpaceSystem.Engines)) * 100 < Fast(t) * TooFastPercent);
+    }
 
-    /// <summary>The own ships on the field that cannot go along: without engines, or with a broken jump drive. The end card says so before anybody presses the button. rule: m7-pursuit §C2</summary>
+    /// <summary>The own ships that go along: still there, with engines and a jump drive that work, and not in a dock. rule: m7-pursuit §C2, m7-space-battle §31.8</summary>
+    public static IEnumerable<SpaceShip> Hunters(SpaceBattle ended, int hunter) =>
+        ended.Ships.Where(s => s.Side == hunter && s.Fate == ShipFate.OnField && !s.EnginesOut && s.Hits(SpaceSystem.Jump) < SpaceDamage.Broken && ended.Scene.Task?.Docks(s.Id) != true);
+
+    /// <summary>The own ships on the field that cannot go along: without engines, with a broken jump drive, or in a dock. The end card says so before anybody presses the button. rule: m7-pursuit §C2</summary>
     public static IEnumerable<SpaceShip> StayBehind(SpaceBattle ended, int hunter) => ended.Ships.Where(s => s.Side == hunter && s.Fate == ShipFate.OnField).Except(Hunters(ended, hunter));
 
     /// <summary>Where they fled to: one of the other places, always the same for the same battle and number. rule: m7-pursuit §C3</summary>
@@ -148,6 +173,29 @@ public sealed class SpaceChase
             for (int side = 0; side < 2; side++) foreach (var o in led[side].Think(b.View(side))) b.Submit(o);
         }
         return b.Result != null && b.Ships.All(s => s.Side == Hunter || s.Fate == ShipFate.Destroyed) ? b : null;
+    }
+
+    /// <summary>
+    /// What will come of this chase, asked of the chase itself: it is fought to its end once by each of these heads, with the place, the ships and the dice it will have when a person leads the hunters. The end card says it before
+    /// anybody presses the button. rule: m7-pursuit §C13
+    /// </summary>
+    /// <param name="hunts">The heads that lead the hunters, one chase for each; the first is the one that would fight a chase that is over at once (<see cref="Quick"/>).</param>
+    /// <param name="head">Who leads the hunted.</param>
+    public ChaseOutlook Expect(IReadOnlyList<Func<ISpaceCommander>> hunts, Func<ISpaceCommander> head)
+    {
+        var ran = Hunted(First, Hunter).Select(s => s.Id).ToArray(); var went = Hunters(First, Hunter).Select(s => s.Id).ToArray();
+        var ends = new (bool[] Caught, bool[] Lost, bool Turn, bool Beaten, bool Quick)[hunts.Count];
+        Parallel.For(0, hunts.Count, i =>
+        {
+            var b = SpaceBattle.Create(Scene with { Person = Hunter }, First.Data, Dice); var hunted = new HuntedEnemy(1 - Hunter, head()); var led = Hunter == 0 ? new[] { hunts[i](), hunted } : new[] { hunted, hunts[i]() };
+            while (b.Result == null) { b.Step(); for (int side = 0; side < 2; side++) foreach (var o in led[side].Think(b.View(side))) b.Submit(o); }
+            bool[] Gone(int side) => b.Ships.Where(s => s.Side == side).Select(s => s.Fate == ShipFate.Destroyed).ToArray();
+            ends[i] = (Gone(1 - Hunter), Gone(Hunter), hunted.Stands?.Count == ran.Length, b.Result.Winner == 1 - Hunter, b.Tick <= First.Data.Params.QuickChaseTicks);
+        });
+        if (ends[0].Quick && ends[0].Caught.All(c => c)) ends = [ends[0]]; // that one is not guessed, it is what the player will be shown. rule: m7-pursuit §C11
+        ImmutableArray<int> Of(int[] ids, Func<int, bool> which) => ids.Where((_, n) => which(n)).ToImmutableArray();
+        return new ChaseOutlook(Of(ran, n => ends.All(e => e.Caught[n])), Of(ran, n => ends.Any(e => e.Caught[n]) && !ends.All(e => e.Caught[n])), Of(ran, n => !ends.Any(e => e.Caught[n])),
+            Of(went, n => ends.Any(e => e.Lost[n])), ends.All(e => e.Turn), ends.Any(e => e.Beaten));
     }
 
     /// <summary>What the hunt came to, once the second battle is over; <paramref name="second"/> null: there was none. rule: m7-pursuit §C5</summary>

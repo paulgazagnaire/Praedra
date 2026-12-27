@@ -16,7 +16,7 @@ public partial class SpaceCommand
     /// <summary>The enemy whose mark lies under this point, or whose words do ("Ark, seen 50 s ago"); -1: none. It may have come into sight in this very moment.</summary>
     int MarkAt(Vector2 p)
     {
-        if (_asPlace || Watching || Over || _chosen.Count == 0 || _backing || _turns || _puts >= 0) return -1; float least = float.MaxValue; int best = -1; foreach (var (ship, (at, half, when)) in _marked) { if (_real - when > MarkMeant || Yours(ship) || LostAt(ship) == null && _view.Ship(ship) == null /* its place has been seen empty */) continue; float off = Screen(at).DistanceTo(p); if (off < Math.Max(16 * Tall, half / Pixel()) && off < least) (least, best) = (off, ship); }
+        if (_asPlace || Watching || Over || Nobody || _backing || _turns || _puts >= 0) return -1; float least = float.MaxValue; int best = -1; foreach (var (ship, (at, half, when)) in _marked) { if (_real - when > MarkMeant || Yours(ship) || LostAt(ship) == null && _view.Ship(ship) == null /* its place has been seen empty */) continue; float off = Screen(at).DistanceTo(p); if (off < Math.Max(16 * Tall, half / Pixel()) && off < least) (least, best) = (off, ship); }
         if (best >= 0) return best; foreach (var (ships, _, box) in _lost) if (box.HasPoint(p) && ships.Where(s => LostAt(s) != null).OrderByDescending(s => _log.Ships[s].Length).ThenBy(s => s).Select(s => (int?)s).FirstOrDefault() is int said) return said; return -1; // words for several of them mean the biggest
     }
     void KeepMarks() { foreach (var m in _view.Marks) _marked[m.Id] = (Place(m.Motion), m.Class.LengthMm / 2000f, _real); }
@@ -55,7 +55,7 @@ public partial class SpaceCommand
     /// <summary>It has been out of sight for twenty seconds or more, and it can break a shield: where it is, and near a ship of the player the battle stops, by the same switch as at the first sight.</summary>
     void ComesBack(int ship, float last)
     {
-        if (_view.Ship(ship) is not { } foe || Own().MinBy(s => Gap(s, foe)) is not { } near) return; float far = Gap(near, foe) / 1e6f; Put(ship, $"The {_log.Ships[ship].Class} again, {(far < 0.95f ? $"{Math.Max(100, Mathf.RoundToInt(far * 10) * 100)} m" : $"{Mathf.RoundToInt(far)} km")} off your {near.Class.Name}", false);
-        if (far < NearAgain && _meets < 0 && _clock - _sightStop >= StopsAgain && StopsAtContact && _stopsSight && _screen.StopAtFirstContact && _ready) { (_meets, _meetsAt) = (ship, _clock + Appears); _back = (ship, last); }
+        if (_view.Ship(ship) is not { } foe || Own().MinBy(s => Gap(s, foe)) is not { } near) return; float far = Gap(near, foe) / 1e6f; string says = $"The {_log.Ships[ship].Class} again, {(far < 0.95f ? $"{Math.Max(100, Mathf.RoundToInt(far * 10) * 100)} m" : $"{Mathf.RoundToInt(far)} km")} off your {near.Class.Name}"; _sighted.Add(says); Put(ship, says, false); _closing.TryAdd(ship, -1); // a ring and time to read, also when the battle does not stop for it
+        if (far < NearAgain && foe.Class.Worth >= _screen.ReturnWorth /* not for a Hauler */ && _meets < 0 && _clock - _sightStop >= StopsAgain && StopsAtContact && _stopsSight && _screen.StopAtFirstContact && _ready) { (_meets, _meetsAt) = (ship, _clock + Appears); _back = (ship, last); }
     }
 }
