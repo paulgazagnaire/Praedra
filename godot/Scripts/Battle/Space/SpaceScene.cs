@@ -50,7 +50,7 @@ public partial class SpaceScene : Node3D
     public SpaceField Field { get; private set; }
     public SpaceFight Fight { get; private set; }
     /// <summary>The fighters of a battle.</summary>
-    public SpaceWing Wing { get; } = new(); SpaceSorties _sorties; SpaceFlight[] _flights;
+    public SpaceWing Wing { get; } = new(); SpaceSorties _sorties; SpaceFlight[] _flights; public SpaceFlight[] Flights => _flights;
     public SpaceParts Parts { get; private set; } = new();
     /// <summary>Camera: degrees round the field (0 = as in the target pictures), and metres across the picture at its middle; 0 = the whole field in the picture.</summary>
     public float Turn, Across = 10000;
@@ -200,7 +200,7 @@ public partial class SpaceScene : Node3D
         _speckRoot.AddChild(new SpaceDust(_dustMat = new ShaderMaterial { RenderPriority = 2 }, place.Radius, place.Map.Dust));
         yield return "specks";
 
-        AddChild(_cloudRoot = _clouds = new SpaceClouds(baked.Clouds, Cam, _behind)); _clouds.Over.ToArray().CopyTo(_cloudAt, 0); yield return "clouds";
+        AddChild(_cloudRoot = _clouds = new SpaceClouds(baked.Clouds, Cam, _behind, (place.Map.Under.Much, place.Sky * place.Map.Under.Shines))); _clouds.Over.ToArray().CopyTo(_cloudAt, 0); yield return "clouds";
         AddChild(_rim = new SpaceRim(place.Radius)); AddChild(Bursts = new SpaceBurst(place.Sun)); AddChild(Fx = new SpaceFx(place.Sun)); if (_clouds.Mats.Count > 0) Bursts.Deep = Fx.Deep = p => _clouds.Deep(p, Cam.GlobalPosition); yield return "fire";
         for (int i = 0; i < 8; i++) { var l = new OmniLight3D { Visible = false, ShadowEnabled = false, OmniAttenuation = 0, LightCullMask = 1 }; _lamps.Add(l); AddChild(l); } // without a fall-off of their own (lamp_falls makes it); they do not reach the gas (layer 2): it hears of fire through SpaceField, and asking every spot of it about eight lamps costs time
         _seen = new SpaceSeen { Cam = Cam, Sky = place.Sky, Sun = place.Sun, Gas = place.Gas, Radius = place.Radius, Wide = place.Wide, Small = _behind, Ball = _back.Ball, Bodies = place.Bodies, Over = PlanetLook.Of(place.Over) }; AddChild(_more = new Node3D()); place.Map.More(_more, _seen); if (_behind.Used) _behind.TakeLow(_more); if (log == null) Fight = new SpaceFight(this, _moreShips);
@@ -465,7 +465,7 @@ public partial class SpaceScene : Node3D
         static float Off(Vector2[] hull, Vector2 p) { if (Geometry2D.IsPointInPolygon(p, hull)) return 0; float d = 1e9f; for (int i = 1; i < hull.Length; i++) d = Math.Min(d, Geometry2D.GetClosestPointToSegment(p, hull[i - 1], hull[i]).DistanceTo(p)); return d; }
     }
     /// <summary>For the player's screen: how high a name is at least (see SpaceLines.Least), and which places on the field he can see.</summary>
-    public void Readable(float least, Func<Vector3, bool> open, Func<int, float> under) { _lines.Least = _linesAll.Least = least; _lines.Open = _linesAll.Open = open; _lines.Under = _linesAll.Under = under; }
+    public void Readable(float least, Func<Vector3, bool> open, Func<int, float> under, Func<Vector3, bool> stands = null) { _lines.Least = _linesAll.Least = least; _lines.Open = _linesAll.Open = open; _lines.Stands = _linesAll.Stands = stands; _lines.Under = _linesAll.Under = under; }
     /// <summary>The ring of a ship is its shield (70-the-battle-screen, C2): how full it is, 0 to 1, of the ship with this number. Nothing: whole.</summary>
     public void Rings(Func<int, float> full) => _lines.Full = _linesAll.Full = full;
     /// <summary>The names in this picture: whose, where they lie on the field (x, z), with half their height, and how far they have faded in (0 to 1).</summary>

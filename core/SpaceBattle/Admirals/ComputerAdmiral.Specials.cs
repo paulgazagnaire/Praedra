@@ -115,7 +115,7 @@ public sealed partial class ComputerAdmiral
         foreach (var c in _p.View.Contacts)
         {
             if (_p.Own.Exists(s => s.Order?.Contact == c.Number)) continue;
-            var s = (_stage == Stage.Search ? _p.Own : _p.Small).Where(s => !sent.Contains(s.Id) && !_hunters.Contains(s.Id) && !Picture.Drifts(s) && s.Order?.Kind != SpaceOrderKind.Retreat && (s.Order?.Contact ?? 0) <= 0)
+            var s = (_stage == Stage.Search ? _p.Own : _p.Small).Where(s => !sent.Contains(s.Id) && !_hunters.Contains(s.Id) && !Later(s) && !Picture.Drifts(s) && s.Order?.Kind != SpaceOrderKind.Retreat && (s.Order?.Contact ?? 0) <= 0)
                 .OrderBy(s => !s.Class.Small).ThenBy(s => Picture.Far(s.Motion, (c.X, c.Y))).ThenBy(s => s.Id).FirstOrDefault();
             if (s == null) return;
             _sentTo.Remove(s.Id); _square.Remove(s.Id); sent.Add(s.Id);

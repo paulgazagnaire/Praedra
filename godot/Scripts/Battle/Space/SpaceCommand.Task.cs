@@ -100,8 +100,8 @@ public sealed partial class SpaceCommand
 
     // ---------------------------------------------------------------- the mark of whatever the fight is about
 
-    /// <summary>The same small shield everywhere: at its name on the field and at the edge, in the list, on the card of an enemy, at the place, and before the line under the clock that says what it is about. In The Convoy a stranger did not find the two Bonds (order 187).</summary>
-    static readonly string[] About = ["#######", "#.....#", "#.###.#", "#.###.#", "#..#..#", ".#...#.", "..###.."]; const float AboutWide = 12;
+    /// <summary>The same small pennant everywhere (a shield looked like the button that says Defensive, the critic of 27 December): at its name on the field and at the edge, in the list, on the card of an enemy, at the place, and before the line under the clock that says what it is about. In The Convoy a stranger did not find the two Bonds (order 187).</summary>
+    static readonly string[] About = ["##.....", "####...", "######.", "####...", "##.....", "#......", "#......"]; const float AboutWide = 12;
     /// <summary>The fight hangs on this ship: it has to get away, or it is what the raiders came for.</summary>
     public bool IsAbout(int ship) => Duty != null && !Over && Duty.Ships.Contains(ship) && !Lost(ship);
     static void Stamp(Overlay on, string[] of, Vector2 at, Color ink, bool ground = true) { if (ground) on.DrawRect(new Rect2(at - Vector2.One * 2, new Vector2(11, 11)), new Color(Look.Bg, 0.6f)); for (int r = 0; r < of.Length; r++) for (int c = 0; c < of[r].Length; c++) if (of[r][c] == '#') on.DrawRect(new Rect2(at + new Vector2(c, r), Vector2.One), ink); }
