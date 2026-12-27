@@ -62,7 +62,7 @@ public partial class SpaceCommand
             (title, ink) = Caught(Hunter, ended); more = ""; /* "it died alone, nobody could help it" is no lesson for who is hunted */ if (left == null && r.Reason is not (Rules.SpaceEndReason.Cap or Rules.SpaceEndReason.Losses or Rules.SpaceEndReason.Helpless or Rules.SpaceEndReason.Left) && HotLeft is > 0 and <= Close) why = $"{(HuntsMe ? "None of your ships" : "No enemy ship")} is left, {Mathf.CeilToInt(HotLeft)} s before {(HuntsMe ? "your" : "their")} drives were cold.";
         }
         bool can = !Watching && Campaign == null && Rules.SpaceChase.Can(ended, Side), comes = !Watching && Campaign == null && Rules.SpaceChase.Comes(ended, 1 - Side, Choice?.Grade ?? Rules.AdmiralGrade.Normal); int fled = Rules.SpaceChase.Hunted(ended, Side).Count(), ran = can ? fled : 0; string hot = Long(ended.Data.Params.HotDriveTicks * SpaceLog.Tenth).Replace(" 0 s", "");
-        Put(new SpaceAfter { Title = title, Ink = ink, Why = $"{why} {took}", More = more, Lesson = Chase == null && more != "", Film = Filmed == null && Filmable(ended, Chase), Kept = KeptName(), Side = Side, Sides = !Watching ? ("You", "Enemy") : Side == 0 ? ("The Hand", "The Collective") : ("The Collective", "The Hand"), Visible = false, Victor = VictorOf(ended), Account = Chase == null ? new SpaceAccount(ended, Side, began: FirstShot) : new SpaceAccount(Chase.First, Side, Chase, ended), Go = comes ? "Fight on" : "Pursue", Runs = comes ? $"They come after you: they will be right behind you, and for {hot} your ships cannot jump." : !can ? "" : $"{Capital(Said(ran))} ran. You come out right behind {(ran == 1 ? "it" : "them")}, and for {hot} {(ran == 1 ? "it" : "they")} cannot jump.", Map = Arena != null, Follow = can ? WhoFollows(ended) : "", Stays = can || Watching || Arena != null ? "" : WhyNot(ended, Capital(Said(fled)), fled == 1 ? "it" : "them") });
+        Put(new SpaceAfter { Title = title, Ink = ink, Why = $"{why} {took}", More = more, Lesson = Chase == null && more != "", Film = Filmed == null && Filmable(ended, Chase), Kept = KeptName(), Side = Side, Sides = !Watching ? ("You", "Enemy") : Side == 0 ? ("The Hand", "The Collective") : ("The Collective", "The Hand"), Visible = false, Victor = VictorOf(ended), Account = Chase == null ? new SpaceAccount(ended, Side, began: FirstShot) : new SpaceAccount(Chase.First, Side, Chase, ended), Go = comes ? "Fight on" : "Pursue", Runs = comes ? $"They come after you: they will be right behind you, and for {hot} your ships cannot jump." : !can ? "" : $"{Capital(Said(ran))} ran. You come out right behind {(ran == 1 ? "it" : "them")}, and for {hot} {(ran == 1 ? "it" : "they")} cannot jump.", Map = Arena != null, Foretells = can, Follow = can ? WhoFollows(ended) : "", Stays = can || Watching || Arena != null ? "" : WhyNot(ended, Capital(Said(fled)), fled == 1 ? "it" : "them") });
         if (can || comes) Foresee(ended, ended.Result.Winner);
     }
 
@@ -89,10 +89,13 @@ public partial class SpaceCommand
     {
         string design = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data", "design"); ulong number = Seed % 999_999 + 1; var next = _next = Rules.SpaceChase.Start(ended, hunter, Rules.SpaceChase.Refuge(Rules.SpaceGround.All(design), ended, number), number);
         var grade = Choice?.Grade ?? Rules.AdmiralGrade.Normal; int side = Side; _quick = System.Threading.Tasks.Task.Run(() => next.Quick(k => Rules.SpaceFight.Enemy(next.Scene, k, k == side ? Rules.AdmiralGrade.Normal : grade, next.Dice)));
+        // led once as the computer leads and once as one click for the whole fleet does: what both catch he will catch. rule: m7-pursuit §C13
+        _outlook = hunter != side ? null : System.Threading.Tasks.Task.Run(() => next.Expect([() => Rules.SpaceFight.Enemy(next.Scene, side, Rules.AdmiralGrade.Normal, next.Dice), () => new Rules.SimpleEnemy(side)], () => Rules.SpaceFight.Enemy(next.Scene, 1 - side, grade, next.Dice)));
     }
     /// <summary>That chase is not shown: the card turns over to what came of it. rule: m7-pursuit §C11</summary>
     void TurnCard(Rules.SpaceBattle ended)
     {
+        _outlook = null; // what would come of it has come: an answer that is late must not be written on this card
         var (title, ink, more) = Hunted(_next, ended); bool mine = _next.Hunter == Side; int seconds = Mathf.CeilToInt(ended.Tick * SpaceLog.Tenth), ran = ended.Ships.Count(s => s.Side != _next.Hunter); var old = _card;
         Put(new SpaceAfter { Title = title, Ink = ink, Why = mine ? $"You came out right behind {(ran == 1 ? "it" : "them")}. It took {seconds} s." : $"They came out right behind you. It took {seconds} s.", More = more, Film = Filmable(ended, _next), Seen = false, Kept = KeptName(), Side = Side, Victor = VictorOf(ended), Account = new SpaceAccount(_next.First, Side, _next, ended) }); old.QueueFree();
     }
@@ -101,6 +104,27 @@ public partial class SpaceCommand
     /// <summary>Somebody ran and there is no chase: without this line the player looks for the button. rule: m7-pursuit §C1</summary>
     string WhyNot(Rules.SpaceBattle ended, string ran, string them) => Rules.SpaceChase.WhyNot(ended, Side) is not { } stay ? "" : stay.Count == 0 ? $"{ran} ran, but nothing you have left can hurt {them}."
         : stay.Count == 1 ? $"{ran} ran. Your {stay[0].Class.Name} could hurt {them}, but its {Broke(stay)}." : $"{ran} ran. Of your ships that could hurt {them}, {Plural(stay)}.";
+
+    System.Threading.Tasks.Task<Rules.ChaseOutlook> _outlook;
+    /// <summary>What will come of the chase stands on the card as soon as it has been fought to its end in the background: long before the card itself can be seen, on a slow machine a moment later. rule: m7-pursuit §C13</summary>
+    void TellOutlook()
+    {
+        if (_outlook is not { IsCompleted: true } task) return; _outlook = null; if (!task.IsCompletedSuccessfully) { GD.PushError($"the chase could not be foretold: {task.Exception}"); return; }
+        _card.Outlook = task.Result; string says = WorthIt(_host.Ended, task.Result), who = _card.Follow; if (SpacePane.Wide($"{says} {who}") > GetViewportRect().Size.X - 40 && who.IndexOf(" Of the others") is > 0 and int more) who = who[..more]; /* else it would be cut off at both ends */ _card.Follow = $"{says} {who}".TrimEnd();
+    }
+    /// <summary>For the checks: the card says all it has to say.</summary>
+    public bool Foretold => _card != null && _outlook == null;
+
+    /// <summary>Whether it is worth it, before he presses the button: "You will probably catch one of them, perhaps two. It may cost you the Writ." rule: m7-pursuit §C13</summary>
+    static string WorthIt(Rules.SpaceBattle ended, Rules.ChaseOutlook o)
+    {
+        int sure = o.Sure.Length, most = sure + o.Maybe.Length, ran = most + o.Gone.Length, lost = o.Lost.Length; string they = ran == 1 ? "It" : "They", get = o.Turn ? "destroy" : "catch"; string All(int n) => n < ran ? Said(n) : n == 2 ? "both" : $"all {Said(n)}";
+        var first = lost > 0 ? ended.Ships[o.Lost[0]] : null; string price = lost == 0 ? "" : lost > 1 ? $" It may cost you {Said(lost)} ships." : $" It may cost you {(ended.Ships.Count(s => s.Class == first.Class && s.Fate == Rules.ShipFate.OnField) > 1 ? SpaceDeed.Many([first.Class.Name]) : $"the {first.Class.Name}")}.";
+        if (o.Turn && o.Beaten) return $"{they} will not run: {(ran == 1 ? "it is" : "they are")} strong enough to turn round and beat you.{price}"; // rule: m7-pursuit §C4b
+        string turn = o.Turn ? $"{they} will not run but turn round and fight. " : "";
+        return turn + (most == 0 ? $"You will hardly {get} {(ran == 1 ? "it" : ran == 2 ? "either of them" : "any of them")}{(o.Turn ? "" : " in that time")}." : ran == 1 ? sure == 1 ? $"You will probably {get} it." : $"You may {get} it, but it will be close."
+            : sure == 0 ? $"You may {get} {(most == 1 ? "one" : most == 2 ? "one or two" : "some")} of them." : $"You will probably {get} {All(sure)}{(sure < ran ? " of them" : "")}{(most > sure ? $", perhaps {All(most)}" : "")}.") + price;
+    }
 
     /// <summary>
     /// When not all of the player's ships go along: who does, and why the others do not. "Only your Writ can follow: the Mandate's engines are dead." Empty: everybody goes. rule: m7-pursuit §C2 (order 119)

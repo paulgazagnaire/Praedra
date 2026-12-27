@@ -10,25 +10,29 @@ namespace PraedraViewer.Battle.Space;
 // its way follows it and gets exact a moment later. Whatever an answer changes, bow, way, wedges, lines of fire, glides there. What needs a quiet hand to be read, the reach of the guns and what the ship sees, steps back while the pointer runs.
 public partial class SpaceCommand
 {
-    const int Samples = 128; const float Waits1 = 0.3f, Eases = 15, MostTurn = 400, MostHop = 5, Fast = 700, Slow1 = 250; // points of a way that is drawn; seconds a ghost waits for its first answer; how fast things glide (a fifth of a second); degrees a second; ship's lengths a second; pixels a second at which the pointer runs, and below which it is quiet
+    const int Samples = 128; const float Waits1 = 0.3f, Waits2 = 1, Keeps0 = 0.4f, Eases = 15, MostTurn = 400, MostHop = 5, Returns = 30, Fast = 700, Slow1 = 250, Tenth1 = 0.1f, Quiet1 = 0.12f; // points of a way that is drawn; seconds a ghost stays with the pointer when the answer has no place for it, and when there is no answer yet; so long one that was gone is still the same; how fast things glide (a fifth of a second); degrees a second; ship's lengths a second; how fast it comes back from beside a ship to the pointer; pixels a second at which the pointer runs, and below which it is quiet; over so many seconds
     sealed class Flow
     {
-        public long Picture = -9; public Vector3 Off, Push, At, Hand; public float Nose, Sees, Waits; public bool Nosed, Laid, Bound; public IReadOnlyList<(long X, long Y)> Sight; public Vector3 SightFrom;
+        public long Picture = -9; public Vector3 Off, Push, At, Hand; public float Nose, Sees, Waits; public bool Nosed, Laid, Bound, Left, Comes; public float Seen = -9; public IReadOnlyList<(long X, long Y)> Sight; public Vector3 SightFrom;
         public readonly Vector3[] Bows = new Vector3[Samples], Drawn = new Vector3[Samples], Want = new Vector3[Samples]; public readonly float[] Burns = new float[Samples], Burnt = new float[Samples]; public Rules.Plan Of; public int From; // how far the way swings out from the straight line, at so many places; where its engines burn
         public readonly float[] Arcs = new float[4]; public readonly Dictionary<int, (Rules.FireLine Line, float Lit)> Lines = new();
     }
-    readonly Dictionary<int, Flow> _flows = new(); float _calm = 1; Vector2 _wasAt = new(-1, -1); Vector3 _snugBy;
+    readonly Dictionary<int, Flow> _flows = new(); float _calm = 1, _calmTo = 1, _slowFor; readonly Queue<(float Far, float Dt)> _trail = new(); Vector2 _wasAt = new(-1, -1); Vector3 _snugBy;
+    static float Along(Vector3 way) => Mathf.RadToDeg(MathF.Atan2(way.X, -way.Z));
     float Glide(float by = Eases) => 1 - MathF.Exp(-_step * by);
 
     /// <summary>For the checks: how the way of that ship runs in this picture, from the ship to its ghost.</summary>
     public IReadOnlyList<Vector3> WayDrawn(int ship) => _flows.TryGetValue(ship, out var f) && f.Laid && Engine.GetFramesDrawn() - f.Picture < 3 ? f.Drawn : [];
     /// <summary>For the checks: 1 while the pointer is quiet, 0 while it runs.</summary>
     public float Calm => _calm;
+    /// <summary>For the checks: every ghost of this picture; and how bright its way is.</summary>
+    public IReadOnlyList<(int Ship, Vector3 At, float Nose)> GhostsNow => _ghosts; public float WayLit => _lit;
 
     /// <summary>How fast the pointer goes. It counts as running at once and as quiet a moment later.</summary>
     void Calms(float dt)
     {
-        if (dt <= 0) return; float v = _wasAt.X < 0 ? 0 : _mouse.DistanceTo(_wasAt) / dt / Tall; _wasAt = _mouse; float to = 1 - Mathf.SmoothStep(Slow1, Fast, v); _calm = Mathf.MoveToward(_calm, to, dt * (to < _calm ? 10 : 5));
+        if (dt <= 0) return; _trail.Enqueue((_wasAt.X < 0 ? 0 : _mouse.DistanceTo(_wasAt) / Tall, dt)); _wasAt = _mouse; while (_trail.Count > 1 && _trail.Sum(s => s.Dt) - _trail.Peek().Dt > Tenth1 - dt / 2) _trail.Dequeue(); // a trackpad does not move the pointer in every picture: the way of a tenth of a second counts, and a little faster or slower changes nothing, else the rings flicker (the critic, 26 December)
+        float to = 1 - Mathf.SmoothStep(Slow1, Fast, _trail.Sum(s => s.Far) / _trail.Sum(s => s.Dt)); if (to < _calmTo && (to <= 0 || _calmTo - to > 0.15f)) (_calmTo, _slowFor) = (to, 0); else if (to > _calmTo && (to >= 1 || to - _calmTo > 0.15f)) { if ((_slowFor += dt) > Quiet1) _calmTo = to; } else _slowFor = 0; /* they step back at once and come up when the hand has been slower for a moment: one stroke of an uneven hand is one stepping back, not three */ _calm = Mathf.MoveToward(_calm, _calmTo, dt * (_calmTo < _calm ? 10 : 5));
     }
 
     /// <summary>
@@ -37,18 +41,19 @@ public partial class SpaceCommand
     (int, Vector3, float)? Ghost(Rules.SpaceOrder o)
     {
         var way = _shown?.Ways.FirstOrDefault(w => w.Order.Ship == o.Ship && w.Plan != null); if (o.Kind == Rules.SpaceOrderKind.Retreat && way is not { Ahead: 0 }) return null; bool bound = !o.Points.IsEmpty && o.Kind != Rules.SpaceOrderKind.Retreat;
-        if (!_flows.TryGetValue(o.Ship, out var f)) _flows[o.Ship] = f = new Flow(); long now = Engine.GetFramesDrawn(); bool fresh = now - f.Picture > 3; if (!bound && way == null && (fresh || (f.Waits += _step) > Waits1)) return null; f.Picture = now; var pointer = Ground(_mouse); float most = _s.Ships[o.Ship].Long * MostHop * _step;
+        if (!_flows.TryGetValue(o.Ship, out var f)) _flows[o.Ship] = f = new Flow(); bool fresh = _real - f.Seen > Keeps0; if (!bound && way == null && (fresh || (f.Waits += _calm < 0.5f ? 0 : _step) > (_shown == null ? Waits2 : Waits1))) return null; /* while the pointer runs it only crosses that ship */ f.Picture = Engine.GetFramesDrawn(); f.Seen = _real; var pointer = Ground(_mouse); float most = _s.Ships[o.Ship].Long * MostHop * _step;
         if (bound)
         {
-            var goal = SpaceLog.Place(o.Points[^1].X, o.Points[^1].Y); var snug = _want.Length == 1 ? _snugBy : Vector3.Zero; var hand = goal - snug; if (!fresh && !f.Bound) f.Off = f.At - hand;
+            var goal = SpaceLog.Place(o.Points[^1].X, o.Points[^1].Y); var snug = _want.Length == 1 ? _snugBy : Vector3.Zero; var hand = goal - snug; if (!fresh && !f.Bound) { f.Off = f.At - hand; f.Comes = f.Left; } f.Left = false; f.Waits = 0;
             if (way is { Ahead: 0 } && Same(way.Order, o)) f.Push = Place(way.Plan.Rest) - goal; else if (fresh || Free(o.Ship, goal)) f.Push = Vector3.Zero; // how far the rules move the end; for a place that they have not answered yet: not at all when nothing lies there, else as far as beside it
-            f.Off = fresh ? snug + f.Push : Towards1(f.Off, snug + f.Push, most); f.At = hand + f.Off;
+            var rests = (snug + f.Push) * Mathf.SmoothStep(0.2f, 0.5f, _calm); /* while the pointer runs the ghost is under it and nowhere else; beside a rock or a hull it lies when he slows down there */ if (f.Comes && !fresh) { f.Off += ((rests - f.Off) * Glide(Returns)).LimitLength(Math.Max(most * 4, f.Off.DistanceTo(rests) * 0.25f)); f.Comes = f.Off.DistanceTo(rests) > most; } /* it lay beside a ship that the pointer has left: back under the pointer in a tenth of a second */ else { f.Off = fresh ? rests : Towards1(f.Off, rests, most); f.Comes = false; } f.At = hand + f.Off;
         }
-        else if (way == null) f.At += pointer - f.Hand; // the pointer has just come upon a ship, and nobody has said yet where this one would lie: a moment longer it goes with him
-        else { f.At = fresh ? Place(way.Plan.Rest) : Towards1(f.At, Place(way.Plan.Rest), most); f.Waits = 0; }
+        else if (way == null || !fresh && !f.Left && _calm < 0.5f) f.At += pointer - f.Hand; // the pointer only runs across that ship: the ghost stays with it, and goes to its place beside the ship when he slows down there.
+        // the pointer has just come upon a ship, and nobody has said yet where this one would lie: a moment longer it goes with him
+        else { f.At = fresh ? Place(way.Plan.Rest) : Towards1(f.At, Place(way.Plan.Rest), most); f.Waits = 0; f.Left = true; }
         (f.Hand, f.Bound) = (pointer, bound);
-        float to = o.Facing is int look ? Deg(look) : way is { Ahead: 0 } ? Deg(way.Plan.Rest.H) : fresh || !f.Nosed ? _s.Ships[o.Ship].Flight.Nose(_clock) : f.Nose; bool knows = o.Facing != null || way is { Ahead: 0 };
-        if (fresh || !f.Nosed) f.Nose = to; else { float left = Mathf.RadToDeg(Mathf.AngleDifference(Mathf.DegToRad(f.Nose), Mathf.DegToRad(to))), turn = Math.Abs(left) < 0.5f ? left : Math.Sign(left) * Math.Min(Math.Abs(left) * Glide(), MostTurn * _step); f.Nose += turn; } // only a way from the rules engine, or the player himself, turns the bow
+        float to = o.Facing is int look ? Deg(look) : way is { Ahead: 0 } ? Deg(way.Plan.Rest.H) : fresh ? Along(f.At - _s.Ships[o.Ship].Flight.Place(_clock)) : f.Nose; bool knows = (bound || f.Left) && (o.Facing != null || way is { Ahead: 0 }); if (!bound && !f.Left && !fresh) to = f.Nose;
+        if (fresh) f.Nose = to; /* nobody has said yet which way it will lie: along its way is the best guess, and from there it turns */ else { float left = Mathf.RadToDeg(Mathf.AngleDifference(Mathf.DegToRad(f.Nose), Mathf.DegToRad(to))), turn = Math.Abs(left) < 0.5f ? left : Math.Sign(left) * Math.Min(Math.Abs(left) * Glide(), MostTurn * _step); f.Nose += turn; } // only a way from the rules engine, or the player himself, turns the bow
         f.Nosed = knows || !fresh && f.Nosed; if (f.Nosed) _noses[o.Ship] = f.Nose; if (fresh) { f.Laid = false; f.Sees = 0; f.Sight = null; f.Lines.Clear(); Array.Clear(f.Arcs); } return (o.Ship, f.At, f.Nose);
     }
     /// <summary>The outline at the end of a way that has been given: it lies as the ghost lay when he clicked, and goes on from there to where the exact way ends. The ghost at the pointer goes its own way meanwhile.</summary>

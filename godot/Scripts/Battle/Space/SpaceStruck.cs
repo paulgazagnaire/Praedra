@@ -72,9 +72,9 @@ public partial class SpaceStruck : Node3D
             if (m.Node == null)
             {
                 if (!m.Piece.IsCompleted && t - s.At < 0.3f || m.Piece.Result is not { } made) continue; var grain = _bodies?.Grain(s.Stone); m.Told = new(-1, -1);
-                AddChild(m.Node = new MeshInstance3D { Mesh = made.Mesh(), Transform = grain?.Place ?? new Transform3D(Basis.Identity, s.Middle), MaterialOverride = grain?.Mark ?? _over[_of[s.Stone].What], CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); m.Node.SetInstanceShaderParameter("mark_face", s.Face);
+                AddChild(m.Node = new MeshInstance3D { Mesh = made.Mesh(), Transform = grain?.Place ?? new Transform3D(Basis.Identity, s.Middle), MaterialOverride = grain?.Mark ?? _over[_of[s.Stone].What], CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); m.Node.SetInstanceShaderParameter(SpaceNames.Of("mark_face"), s.Face);
             }
-            m.Node.Visible = true; var now = new Vector2(Hot(_of[s.Stone].What, s.Since(t)), there); if (now.DistanceTo(m.Told) < 0.004f) continue; m.Told = now; m.Node.SetInstanceShaderParameter("mark_now", now);
+            m.Node.Visible = true; var now = new Vector2(Hot(_of[s.Stone].What, s.Since(t)), there); if (now.DistanceTo(m.Told) < 0.004f) continue; m.Told = now; m.Node.SetInstanceShaderParameter(SpaceNames.Of("mark_now"), now);
         }
     }
 
