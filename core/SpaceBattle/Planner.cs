@@ -1620,7 +1620,7 @@ internal sealed partial class Planner
         {
             var helm = new Presser(c, _p, s.Q.EngineHits, WayOf(s.Q), off * SpaceMath.Degree, mode, s.Q.Burners);
             var (free, under, _) = FlySlow(s, helm, atIt ? target : null, far, false);
-            bool lively = _still <= _p.SmallStandTicks;
+            bool lively = _still <= _p.SmallStandTicks, soon = _late <= _p.SmallStandTicks; // read now: while this search waits for its next turn, one for a preview flies its own (T140)
             int gone = Gone(s), score = under - (s.Q.UnderFire ? LateCosts * _late : 0) - gone;
             if (lively && under > 0 && free >= ShortestPress && score > best)
             {
@@ -1630,7 +1630,7 @@ internal sealed partial class Planner
                 s.Fresh = true; s.Hemmed = false;
             }
             yield return true;
-            if (lively && free >= RunLook && _late <= _p.SmallStandTicks && gone <= AwayTicks) yield break;
+            if (lively && soon && free >= RunLook && gone <= AwayTicks) yield break;
         }
         s.TheyBrake = false;
     }

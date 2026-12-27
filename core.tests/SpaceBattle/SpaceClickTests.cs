@@ -20,7 +20,7 @@ public class SpaceClickTests
     /// <summary>Where a click so far to the right and ahead of the middle of the fleet sends each ship: they keep their places to one another, as the battle screen does it.</summary>
     private static ImmutableArray<SpaceOrder> Click(SB b, int side, long right, long ahead)
     {
-        var mine = b.Ships.Where(s => s.Side == side).ToList();
+        var mine = b.Ships.Where(s => s.Side == side && !s.InDeep).ToList(); // whoever still waits in the Deep cannot be sent anywhere (§32)
         long x = mine.Sum(s => s.Motion.Xmm) / mine.Count, y = mine.Sum(s => s.Motion.Ymm) / mine.Count;
         int to = SpaceMath.Direction(-x, -y);
         long dx = SpaceMath.Scale(ahead * M, SpaceMath.Sin(to)) + SpaceMath.Scale(right * M, SpaceMath.Cos(to)), dy = SpaceMath.Scale(ahead * M, SpaceMath.Cos(to)) - SpaceMath.Scale(right * M, SpaceMath.Sin(to));

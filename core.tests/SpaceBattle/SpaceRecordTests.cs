@@ -64,7 +64,7 @@ public class SpaceRecordTests
     // m7-space-battle T140: a person with a pointer: previews that move, wait, take in several ships and several points, orders with the way that was shown, at once, late or
     // after a look elsewhere, with the clock stopped or running. What was only looked at leaves nothing in the record
     [Theory]
-    [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)] [InlineData(5)] [InlineData(6)]
+    [InlineData(1)] [InlineData(2)] [InlineData(3)] [InlineData(4)] [InlineData(5)] [InlineData(6)] [InlineData(22)]
     public void WithTheWaysThatWereShown(int seed) => Person(seed);
 
     // m7-space-battle T140: the same for forty people. In one of the six above a look had changed the battle: a search that waited for its next turn read what the search for a
