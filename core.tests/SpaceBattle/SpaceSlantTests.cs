@@ -108,7 +108,7 @@ public class SpaceSlantTests(ITestOutputHelper output)
         Assert.Equal((SpaceOrderKind.Escort, 0, -1), (b.Ships[1].CurrentOrder!.Kind, b.Ships[1].CurrentOrder!.Target, b.Ships[1].CurrentOrder!.Until));
     }
 
-    // m7-space-battle T631 (§35.5): nobody is at the mark, and the Mandate takes a Grudge that is in sight. Then the Rake it was sent at shows itself: within a second the Mandate goes at that one, as long as
+    // m7-space-battle T637 (§35.5): nobody is at the mark, and the Mandate takes a Grudge that is in sight. Then the Rake it was sent at shows itself: within a second the Mandate goes at that one, as long as
     // a ship looks for a lost target (30 s). Later it stays with the Grudge: it is in another fight by then
     [Theory]
     [InlineData(20, 2)]
