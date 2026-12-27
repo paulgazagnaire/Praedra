@@ -7,6 +7,7 @@ uniform sampler2D haze_map : repeat_disable, filter_linear_mipmap; // colour as 
 uniform sampler2D glow_map : repeat_disable, filter_linear_mipmap; // light of the stars, halved
 uniform sampler2D gas_map : repeat_enable, filter_linear_mipmap;
 uniform sampler2D field_map : repeat_disable, filter_linear;       // SpaceField: left half light of fire
+uniform float pale = 0.0;                                          // how much of its colour that light loses on it (CloudLook.Pale)
 uniform float drift = 0.0;
 uniform float rough = 0.0;                                         // 1: only its broad shapes (SpaceClouds.Thinner)
 uniform vec3 shines = vec3(0.0);                                   // a light far below that shines through it, units (SpaceMap.Under); none: it lies as a flat sheet
@@ -27,7 +28,7 @@ void fragment() {
 	vec3 hue = h.rgb * h.rgb, light = texture(glow_map, bent).rgb * 2.0;
 	vec3 c = hue * (sun_colour * 0.85 * sun * (0.45 + 0.9 * f.y) + dim) + light * (0.02 + 0.8 * hue) * (0.35 + 1.1 * f.x);
 #ifndef NO_FIRE_LIGHT
-	vec3 fire = textureLod(field_map, vec2(uv.x * 0.5, uv.y), 0.0).rgb; c += hue * 1.6 * fire / (1.0 + max(fire.r, max(fire.g, fire.b)) * 0.5); // held back like the light on the clouds: the flash of a ship that breaks is no sheet of ice
+	vec3 fire = textureLod(field_map, vec2(uv.x * 0.5, uv.y), 0.0).rgb; fire = mix(fire, vec3(dot(fire, vec3(0.3, 0.6, 0.1))), pale); c += hue * 1.6 * fire / (1.0 + max(fire.r, max(fire.g, fire.b)) * 0.5); // held back like the light on the clouds: the flash of a ship that breaks is no sheet of ice
 #endif
 #ifndef NO_DOTS
 	c = dots(c, FRAGCOORD.xy, dot_size, dot_levels);

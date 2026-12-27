@@ -54,7 +54,7 @@ public partial class SpaceBefore
 
     public override void _Draw()
     {
-        _spots.Clear(); var place = _page.Of(_now.Place); _shade.Put("page", Size); _shade.Put("dot", (float)Dots); _shade.Put("per", Per); _shade.Put("gas", new Vector3(place.Ground.R, place.Ground.G, place.Ground.B)); _shade.Put("solid", new Vector3(place.Solid.R, place.Solid.G, place.Solid.B));
+        _spots.Clear(); var place = _page.Of(_now.Place).Over(_now.Over); _shade.Put("page", Size); _shade.Put("dot", (float)Dots); _shade.Put("per", Per); _shade.Put("gas", new Vector3(place.Ground.R, place.Ground.G, place.Ground.B)); _shade.Put("solid", new Vector3(place.Solid.R, place.Solid.G, place.Solid.B));
         Plan(); Fights(); Middle(place); float room = Size.Y - 92 - 44 - 14 - 2 * FleetHigh, gap = Math.Clamp(room, 8, 48), second = 14 + FleetHigh + gap; One(14, _now.Side); One(second, 1 - _now.Side); Enemy(second + FleetHigh + 12); Below(); Tip(); List(_list == _now.Side ? 14 : second);
     }
 
@@ -104,11 +104,18 @@ public partial class SpaceBefore
 
     // ---------------------------------------------------------------- the middle: the place
 
+    /// <summary>A chart of this place in the colours of the world it lies over (<see cref="SpaceDye"/>): the painted one is only coloured anew, so the next system is there at once. Those of the world before are thrown away.</summary>
+    ImageTexture InItsColours(ImageTexture chart)
+    {
+        if (PlanetLook.Of(_now.Over) is not { } world || SpaceMap.Of(_now.Place).Dye(world) is var dye && dye == Basis.Identity) return chart; if (_dye != dye) { _dye = dye; _dyed.Clear(); }
+        if (!_dyed.TryGetValue(chart, out var its)) _dyed[chart] = its = ImageTexture.CreateFromImage(chart.GetImage().Dyed(dye, Ui.You, Ui.Enemy)); return its;
+    }
+    Basis _dye = Basis.Identity; readonly Dictionary<ImageTexture, ImageTexture> _dyed = new();
     void Middle(SpacePage.Place place)
     {
         bool vast = Vast; int which = Array.FindIndex(_places, p => p.Id == _now.Place); var map = _places[which]; float size = ChartSize; int lies = Lies;
         var hung = _charts.Keys.Where(k => k.Big && k.Id == map.Id).OrderBy(k => k.Wide == vast ? 0 : 1).ThenBy(k => k.Turn == lies ? 0 : 1).ThenBy(k => k.Turn).FirstOrDefault(); // until the right one is painted another one stands in for it, turned to where it has to look
-        if (hung.Id != null) { var chart = _charts[hung]; var wide = chart.GetSize() / Fine; DrawSetTransform(Whole(ChartMid), Mathf.DegToRad(lies - hung.Turn)); DrawTextureRect(chart, new Rect2(Whole(-wide / 2), wide), false); DrawSetTransform(Vector2.Zero); }
+        if (hung.Id != null) { var chart = InItsColours(_charts[hung]); var wide = chart.GetSize() / Fine; DrawSetTransform(Whole(ChartMid), Mathf.DegToRad(lies - hung.Turn)); DrawTextureRect(chart, new Rect2(Whole(-wide / 2), wide), false); DrawSetTransform(Vector2.Zero); }
         Centred(map.Title, Mid, 8, White, 48); var stuck = Stuck; if (stuck.Length == 0) Centred(place.Words == "" ? SpaceMap.Of(map.Id).Words : place.Words, Mid, 62, Look.Text); else Centred($"The {string.Join(" and the ", stuck)} {(stuck.Length == 1 ? "is" : "are")} too long for the lanes in here.", Mid, 62, Ui.Warn); Above();
         float aside = Math.Max(184, _places.Max(p => Wide(p.Title, 48)) / 2 + 24); /* the same for all places: the next click hits the arrow again */ foreach (var (name, x, pic, step) in new[] { ("before", MathF.Round(Mid - aside - 16), _left, -1), ("next", MathF.Round(Mid + aside), _right, 1) }) { DrawTextureRect(pic, new Rect2(x, 26, 16, 28), false, Over(name) ? White : Look.Text); Take(name, new Rect2(x - 22, 10, 60, 60), () => Place(step)); }
         
@@ -116,7 +123,7 @@ public partial class SpaceBefore
         int row1 = Math.Max(6, (_places.Length + 1) / 2); for (int i = 0; i < _places.Length; i++)
         {
             int down = i / row1, many = Math.Min(row1, _places.Length - down * row1); var box = new Rect2(MathF.Round(Mid - many * TinyStep / 2) + i % row1 * TinyStep, TinyTop + down * TinyStep, TinyStep, TinyStep); string name = $"place {_places[i].Id}", id = _places[i].Id; bool on = i == which, over = Over(name);
-            if (_charts.TryGetValue((id, false, false, 0), out var tiny)) { var wide = tiny.GetSize() / Fine; DrawTextureRect(tiny, new Rect2(Whole(box.GetCenter() - wide / 2), wide), false, on || over ? Colors.White : new Color(0.74f, 0.74f, 0.8f)); }
+            if (_charts.TryGetValue((id, false, false, 0), out var tiny)) { var wide = tiny.GetSize() / Fine; DrawTextureRect(on ? InItsColours(tiny) : tiny, new Rect2(Whole(box.GetCenter() - wide / 2), wide), false, on || over ? Colors.White : new Color(0.74f, 0.74f, 0.8f)); }
             if (on || over) DrawArc(box.GetCenter(), Tiny / 2 + 2, 0, MathF.Tau, 72, on ? Ui.You : Look.Muted, on ? 2 : 1, true); Take(name, box, () => Go(id)); if (over && !on) Centred(_places[i].Title, Mid, TinyTop - 24, White);
         }
     }
