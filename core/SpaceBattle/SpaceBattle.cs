@@ -136,6 +136,7 @@ public sealed partial class SpaceShip
     internal bool OwnWill;          // the order is the ship's own: an aggressive ship picks its targets. rule: m7-space-battle §9
     internal int GhostAt, BiggerAt; // not before this tick does it leave a target of its own again, for one it sees, and for a big one. rule: m7-space-battle §9 (order 147)
     internal int Meant = -1;        // the enemy that the player's contact turned out to be: his order, although the ship took it. rule: m7-space-battle §24.4
+    internal int Hunted = -1, HuntedTill; // the enemy that it was sent to hunt and that was not at its mark, and until when it goes at that one first. rule: m7-space-battle §35.5
     public bool FightsOn { get; internal set; } // it had an attack or escort order that ended by itself: it goes on fighting until it is told something else. rule: m7-space-battle §9
     internal bool Returned;         // it has fought, found nobody it could hurt and went back to a big friend: it escorts that one, and strikes from there. rule: m7-space-battle §9
     internal int? Guarded;          // it escorted a friend that is gone, on this bearing: the next big friend gets the escort. rule: m7-space-battle §9
@@ -498,6 +499,7 @@ public sealed partial class SpaceBattle
         {
             if (s.Gone || s.EnginesOut || s.Told) continue;
             if (s.Order is { Contact: > 0 }) Follow(s);
+            else if (GoesBackToIt(s)) continue;
             else if (Turns(s)) continue;
             else if (s.FightsOn) FightOn(s);
             else if (Free(s) && s.Behaviour == SpaceBehaviour.Aggressive && Prey(s) is { } t) Take(s, AsBefore(s, t.Id), true);
@@ -505,6 +507,23 @@ public sealed partial class SpaceBattle
     }
 
     private static bool Free(SpaceShip s) => s.Order == null || GoesHome(s);
+
+    /// <summary>
+    /// The one it was sent to hunt was not at its mark, and now it is in sight: the ship leaves whom it took by itself meanwhile and goes at it. For as long as a ship looks for a lost target, not for the
+    /// rest of the battle: by then it is in another fight. rule: m7-space-battle §35.5
+    /// </summary>
+    private bool GoesBackToIt(SpaceShip s)
+    {
+        if (s.Hunted < 0) return false;
+        var t = _ships[s.Hunted];
+        if (t.Gone || !s.FightsOn || Tick > s.HuntedTill) { s.Hunted = -1; return false; }
+        if (!Seen(s.Side, t) || !CanHurt(s, t)) return false;
+        int at = s.OwnWill && s.Order is { Kind: SpaceOrderKind.Attack } now ? now.Target : -1;
+        s.Meant = t.Id; s.Hunted = -1; // the order it had: it does not turn away from this one by itself
+        if (at == t.Id) return false;
+        Take(s, AsBefore(s, t.Id), true, leaves: at);
+        return true;
+    }
 
     /// <summary>
     /// A ship that has fought gives itself the next order. In a battle about certain ships one that a person leads takes those first, when they are in sight (<see cref="Cause"/>). A big one takes the enemy that hurts its side the most, of those its guns reach or soon will; else, and a small ship always, it is the
@@ -569,7 +588,7 @@ public sealed partial class SpaceBattle
 
     private void Take(SpaceShip s, SpaceOrder order, bool ownWill, SpacePreview? shown = null, bool passesBy = false, int leaves = -1, bool cause = false)
     {
-        if (!ownWill) s.Meant = -1;
+        if (!ownWill) s.Meant = s.Hunted = -1;
         Tell(new OrderTaken(Tick, order, order.Kind == SpaceOrderKind.Attack && !order.Hunts && !CanHurt(s, _ships[order.Target])) { OwnWill = ownWill, HurtsMost = passesBy, Leaves = leaves, Cause = cause }, Own(s));
         if (order.Kind == SpaceOrderKind.Behaviour)
         {
@@ -628,6 +647,7 @@ public sealed partial class SpaceBattle
         if (Data.Params.FightsOn && (order.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort || order.HuntsOn) && s.Behaviour != SpaceBehaviour.Passive)
         {
             s.FightsOn = true;
+            if (why == "lost" && (order.Hunts || order.HuntsOn)) (s.Hunted, s.HuntedTill) = (order.Target, Tick + Data.Params.LostTargetTicks); // rule: m7-space-battle §35.5
             s.Guarded = order.Kind == SpaceOrderKind.Escort ? order.Bearing : null;
         }
         Tell(new OrderEnded(Tick, order, why), Own(s));
