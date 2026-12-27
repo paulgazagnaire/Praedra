@@ -106,12 +106,12 @@ public sealed partial class SpaceCommand
     public bool IsAbout(int ship) => Duty != null && !Over && Duty.Ships.Contains(ship) && !Lost(ship);
     static void Stamp(Overlay on, string[] of, Vector2 at, Color ink, bool ground = true) { if (ground) on.DrawRect(new Rect2(at - Vector2.One * 2, new Vector2(11, 11)), new Color(Look.Bg, 0.6f)); for (int r = 0; r < of.Length; r++) for (int c = 0; c < of[r].Length; c++) if (of[r][c] == '#') on.DrawRect(new Rect2(at + new Vector2(c, r), Vector2.One), ink); }
 
-    int _holder = -1;
+    int _holder = -1; string _aboutPlace = ""; // what is written at the place the fight is about: it carries the small shield too
     /// <summary>The place gets a dotted ring like the edge of the field; it fills up while somebody holds it.</summary>
     void MarkPlace() { if (Duty?.Place is { } at) _s.Rim.Mark(SpaceLog.Place(at.X, at.Y), at.ReachMm / 1000f); }
     void DrawPlace()
     {
-        if (Duty?.Place is not { } at) return; var mid = SpaceLog.Place(at.X, at.Y); bool held = _view.TaskHeld.Ship >= 0; var there = Screen(mid); Say(there, held ? $"{at.Name} {Clocked(HoldLeft)}" : at.Name, held ? _view.TaskStops ? Amber : Yours(_view.TaskHeld.Ship) ? Blue : Orange : Grey1); if (!held) return;
+        if (Duty?.Place is not { } at) return; var mid = SpaceLog.Place(at.X, at.Y); bool held = _view.TaskHeld.Ship >= 0; var there = Screen(mid); _aboutPlace = held ? $"{at.Name} {Clocked(HoldLeft)}" : at.Name; Say(there, _aboutPlace, held ? _view.TaskStops ? Amber : Yours(_view.TaskHeld.Ship) ? Blue : Orange : Grey1); if (!held) return;
         _over.Circle(mid, at.ReachMm / 1000f, (Yours(_view.TaskHeld.Ship) ? YourWay * 1.3f : Foe) * (_view.TaskStops ? 0.5f : 1), 2.4f, 0, Mathf.Tau * Math.Clamp(1 - HoldLeft / (Duty.Ready * SpaceLog.Tenth), 0.002f, 1));
     }
     /// <summary>One line of news when somebody comes there, and one when he is out again.</summary>

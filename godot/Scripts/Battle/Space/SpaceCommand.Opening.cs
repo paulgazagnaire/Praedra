@@ -50,15 +50,15 @@ public partial class SpaceCommand
         var way = Mid(false) - Mid(true); return way with { Y = 0 } == Vector3.Zero ? Faces : Mathf.RadToDeg(MathF.Atan2(-way.X, -way.Z));
     }
 
-    const float Outlined = 0.5f / RingWide, Farther = 1.12f; // the share of its ring that the hull alone takes; so many times as wide as the whole field the opening may end
+    const float Outlined = 0.5f / RingWide, Farther = 1.12f; float _wider = 1; // the share of its ring that the hull alone takes; so many times as wide as the whole field the opening may end
     /// <summary>The nearest picture, from ten kilometres on, that holds the player's ships and every place where an enemy came out of the Deep, free of everything that is written; the whole field at most.</summary>
     (Vector3 Look, float Across) Opened()
     {
         var own = Own().Select(s => (At: _s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, Reach: _s.Ships[s.Id].Long * RingWide)).ToArray(); var theirs = _comes.Select(m => (At: Place(m.Motion) with { Y = 0 }, Reach: m.Class.LengthMm / 1000f * RingWide))
             .Concat(_view.Ships.Where(s => s.Side != Side).Select(s => (At: _s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, Reach: _s.Ships[s.Id].Long * RingWide))).ToArray(); // in a chase they are in sight from the start
-        var whole = _eye.Whole; var from = (whole.Look.Lerp(own[0].At, 0.5f), SpaceEye.Fighting); var blocks = Places(true).ToArray(); var found = Holds1(1, LeastRoom, 1) ?? Holds1(Outlined, LeastRoom, 1) ?? Holds1(1, LeastRoom, Farther) ?? Holds1(Outlined, 20, Farther) ?? Holds1(1, 10, 1) ?? whole; _eye.Whole = whole; return found;
-        // the outline of an enemy who has come out of the Deep needs no room for a ring; and before a ship of the player's stands ten pixels from the buttons, in their shade, the picture is a little wider than the whole field (Burn the Books: his Tender; The Convoy: the names of the two Bonds)
-        (Vector3 Look, float Across)? Holds1(float theirs1, float enough, float wider) { _eye.Whole = (whole.Look, whole.Across * wider); return Frame([.. own, .. theirs.Select(t => (t.At, t.Reach * theirs1))], from, _eye.Whole.Across, blocks, enough); }
+        var whole = _eye.Whole; var from = (whole.Look.Lerp(own[0].At, 0.5f), SpaceEye.Fighting); var blocks = Places(true).ToArray(); var found = Holds1(1, LeastRoom, 1) ?? Holds1(1, LeastRoom, Farther) ?? Holds1(Outlined, LeastRoom, 1) ?? Holds1(Outlined, 20, Farther) ?? Holds1(1, 10, 1) ?? whole; _eye.Whole = whole; if (found == whole) _wider = 1; return found;
+        // a ship of the player's that would stand ten pixels from the buttons, in their shade, makes the picture a little wider than the whole field first; only then the outlines of the enemies who have come out of the Deep give up the room for their rings (Burn the Books: his Tender; The Convoy: the names of the two Bonds)
+        (Vector3 Look, float Across)? Holds1(float theirs1, float enough, float wider) { _wider = wider; _eye.Whole = (whole.Look, whole.Across * wider); return Frame([.. own, .. theirs.Select(t => (t.At, t.Reach * theirs1))], from, _eye.Whole.Across, blocks, enough); }
     }
 
     // ---------------------------------------------------------------- a place shows itself first (order 188)
@@ -94,7 +94,7 @@ public partial class SpaceCommand
     void Say() { var of = _places[_saidPlaces++].Of; Put(of[0].Id, $"{Capital(Counted(of.Select(m => m.Class.Name), true))} {(of.All(InDock) ? of.Length == 1 ? "lies in the docks." : "lie in the docks." : of.Length == 1 ? "has come out of the Deep." : "have come out of the Deep.")}", false); }
     void Homewards(float takes) { _homewards = true; _leaves = _open + takes - Home; _home ??= Opened(); Turns1(_home.Value, takes); }
     /// <summary>Back to the way the opening looks. How far the camera may go is counted from the way it looks: from the one it will have, or a player who skips the place's side ends up beside the view that the fight opens with.</summary>
-    void Turns1((Vector3 Look, float Across) to, float takes) { var (turn, slant) = (_s.Turn, _s.Slant); (_s.Turn, _s.Slant) = (_eye.Turns + Faced, SpaceLook.Slant); _eye.Whole = _s.WholeView(); if (to.Across > _eye.Whole.Across) _eye.Whole = (_eye.Whole.Look, _eye.Whole.Across * Farther); (_s.Turn, _s.Slant) = (turn, slant); _eye.Go(look: to.Look, across: to.Across, turn: Faced, takes: takes); }
+    void Turns1((Vector3 Look, float Across) to, float takes) { var (turn, slant) = (_s.Turn, _s.Slant); (_s.Turn, _s.Slant) = (_eye.Turns + Faced, SpaceLook.Slant); _eye.Whole = _s.WholeView(); _eye.Whole = (_eye.Whole.Look, _eye.Whole.Across * _wider); /* the same freedom the view was looked for with, or the camera does not get there */ (_s.Turn, _s.Slant) = (turn, slant); _eye.Go(look: to.Look, across: to.Across, turn: Faced, takes: takes); }
     float Faced => _bare1 > 0 || _toOurs != null ? Mathf.Wrap(_faces1 - _eye.Turns, -180, 180) : 0; // from the place's side to the player's
 
     Key _skippedBy; readonly List<InputEventKey> _early = new(); /// <summary>It flies to its last view.</summary>
