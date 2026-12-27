@@ -105,7 +105,7 @@ public partial class SpaceScene
             float sight = InSight(foe, t); if (sight <= 0) continue; Fade(sight); var now = Spot(foe, r.Local, r.Lands); if (hang < 0.2f) Say("impact", turn, now(hang), shell);
             if (s.Glances(shell)) Glance(now(hang), now(0), r.Off, big * MathF.Sqrt(foe.Flight.Scale), hang, r.Seed);
             else if (s.End is SpaceLog.End.Hull or SpaceLog.End.Armour || s.End == SpaceLog.End.Gone && s.Way != null /* a hulk that burns in one piece */) HullHit(now, -d, BurstWide(foe.Kind.Length) * foe.Flight.Scale * BurstOf(big), hang, r.Seed, sight / (s.Way != null ? MathF.Pow(s.With.All, 0.75f) /* they strike side by side, and their light adds up */ : MathF.Sqrt(Math.Max(1, s.Shells.Count(q => q.Hit) - s.Glanced))), foe.Kind.Name);
-            else if (s.End == SpaceLog.End.Shield) ShieldHit(now(hang), -d, hang, r.Seed, sight, (s.Way != null ? s.With.Of : shell) == 0 ? BurstWide(foe.Kind.Length) * foe.Flight.Scale * BurstOf(big) : 0);
+            else if (s.End == SpaceLog.End.Shield) ShieldHit(now(hang), -d, hang, r.Seed, sight, (s.Way != null ? s.With.Of == 0 : Array.FindIndex(s.Shells, q => q.Hit) == shell) ? BurstWide(foe.Kind.Length) * foe.Flight.Scale * BurstOf(big) : 0, foe, t);
             else Bounce(now(hang), d, (now(0) - foe.Flight.Place(r.Lands)).Normalized(), hang, r.Seed);
             Fade(1);
         }
@@ -202,11 +202,18 @@ public partial class SpaceScene
 
     /// <summary>A shell on a shield (check H2): no fire, no smoke. The shield takes the blow: a pale bow of light, facing the gun, that runs out to both sides; the shell breaks into sparks that fly back, and the ripple runs over the hull (State).
     /// wide: as for a hit on that hull; 0 for all but the first of the shells that strike together: they share one bow, or it would be a solid white one.</summary>
-    void ShieldHit(Vector3 at, Vector3 back, float age, int seed, float strong, float wide)
+    void ShieldHit(Vector3 at, Vector3 back, float age, int seed, float strong, float wide, SpaceShip on, float t)
     {
         if (age > 1.1f) return; if (age < 0.14f) { float k = 1 - age / 0.14f; Fx.Glow(at + back * 8, 70 * strong, PaleShield * 2.0f * k, 1.6f, 14); Fx.Glow(at + back * 20, 210 * strong, PaleShield * 0.30f * k, 0, 50); }
         float light = Math.Max(0, 1 - age / 0.4f); if (light > 0) { if (Parts.FireLight) Field.Light(at, PaleShield * 5 * light * strong, 300); Lamp(at + back * 40 + Vector3.Up * 30, PaleShield, 9 * light * strong, 420); }
-        if (age < 0.6f && wide > 0) Fx.Brunt(at + back * 34 + Vector3.Up * 36, back, Math.Clamp(wide * 0.80f, Math.Clamp(Across * 0.022f, 110, 190) /* never so small that it is a spot from the usual view */, 290), new Vector3(2.6f, 3.1f, 3.4f), strong, H(seed, 8), age / 0.6f);
+        if (age < 0.6f && wide > 0)
+        {
+            // as wide as the hull it stands before: one width in metres for all was a spark on an Edict. Never so small that it is a spot from the usual view
+            float round = Math.Max(Math.Clamp(wide * 0.80f, Math.Clamp(Across * 0.022f, 110, 190), 290), Math.Min(0.60f * on.Kind.Size.X * on.Flight.Scale, 430));
+            // and before the hull, not across it: from the spot that is struck to the hull's edge on that side
+            var pose = on.Flight.Pose(t); var p = pose.AffineInverse() * at; var way = pose.Basis.Inverse() * back; float Edge(float half, float from, float goes) => Math.Abs(goes) < 1e-3f ? 1e6f : (half - from * Math.Sign(goes)) / Math.Abs(goes); float clear = Math.Clamp(Math.Min(Edge(on.Kind.Size.X * 0.5f, p.X, way.X), Edge(on.Kind.Size.Z * 0.5f, p.Z, way.Z)), 0, 0.8f * round);
+            Fx.Brunt(at + back * (34 + clear) + Vector3.Up * 36, back, round, new Vector3(2.6f, 3.1f, 3.4f), strong, H(seed, 8), age / 0.6f);
+        }
         for (int i = 0; i < 24; i++)
         {
             float life = 0.25f + 0.7f * H(seed, i + 400); if (age > life) continue; var d = (back * 1.2f + HV(seed, i + 500) * 1.7f).Normalized(); float v = 160 + 480 * H(seed, i + 800) * H(seed, i + 900), far = 6 + v * (1 - MathF.Exp(-age * 3)) / 3, len = Math.Clamp(v * MathF.Exp(-age * 3) * 0.13f, 6, 70);
