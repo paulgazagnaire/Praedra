@@ -30,7 +30,7 @@ public static partial class SpaceChart
                 float dx = x + 0.5f - cx, dy = y + 0.5f - cy, d = r * r - dx * dx - dy * dy; if (d <= 0) continue; float v = MathF.Sqrt(d) * Rise + 0.5f; int i = y * w + x; if (v > high[i]) high[i] = v;
             }
         }
-        Fill(high, w, h, Math.Max(1, (int)MathF.Round(radius / 62))); var smooth = Smooth(high, w, h, Math.Max(1, (int)MathF.Round(radius / 110))); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int i = y * w + x; if (high[i] <= 0) continue; float g = Fbm(x * 0.13f + 7, y * 0.13f + 3, 4) - 0.5f; high[i] = Math.Max(0.4f, smooth[i] * (1 + 0.55f * g) + g * 2.2f); if (look.Id == "ice") high[i] = Plate(high[i], (x - mid.X) / radius, (y - mid.Y) / radius, radius); most = Math.Max(most, high[i]); }
+        Fill(high, w, h, Math.Max(1, (int)MathF.Round(radius / 62))); var smooth = Smooth(high, w, h, Math.Max(1, (int)MathF.Round(radius / 110))); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int i = y * w + x; if (high[i] <= 0) continue; float g = Fbm(x * 0.13f + 7, y * 0.13f + 3, 4) - 0.5f; high[i] = Math.Max(0.4f, smooth[i] * (1 + 0.55f * g) + g * 2.2f); if (look.Id is "ice" or "icering") high[i] = Plate(high[i], (x - mid.X) / radius, (y - mid.Y) / radius, radius); most = Math.Max(most, high[i]); }
         var built = Lay(high, w, h, mid, k, hulks ?? []); if (hulks is { Length: > 0 }) most = Math.Max(most, high.Max());
         int across = (w + dot - 1) / dot; var clouds = Clouds(ground.Gas, across, (h + dot - 1) / dot, mid / dot, k / dot);
         var back = new Color("07080d"); var none = beyond > 0 ? Colors.Transparent : back; var groundInk = Ramp(look.Ground, [0.10f, 0.24f, 0.46f, 0.78f, 1.05f]); var against = Ramp(look.Against, [0.12f, 0.28f, 0.52f, 0.85f, 1.15f]); var gasInk = Ramp(look.Gas, [0.16f, 0.32f, 0.56f, 0.84f, 1.12f]); var stone = Ramp(look.Solid, [0.07f, 0.15f, 0.29f, 0.48f, 0.72f, 0.95f, 1.2f]);
@@ -45,7 +45,7 @@ public static partial class SpaceChart
             if (clouds.Body[cy * across + cx] > sieve) ink = Tone(gasInk, Math.Clamp(clouds.Tone[cy * across + cx] * (shadow ? 0.45f : 1), 0.21f, 0.99f), Turned(sieve), back);
             Put(cx, cy, ink);
         }
-        Light(sheet, high, built, most, stone, back, look.Id == "ice" ? 1.25f : 0.92f); // the stones and the wrecks, as fine as the picture is
+        Light(sheet, high, built, most, stone, back, look.Id is "ice" or "icering" ? 1.25f : 0.92f); // the stones and the wrecks, as fine as the picture is
         // where the field ends: dots, as on the field itself
         int marks = beyond > 0 ? 180 : 48; for (int i = 0; i < marks; i++) { float a = i * Mathf.Tau / marks; int x = (int)(mid.X + MathF.Cos(a) * radius), y = (int)(mid.Y + MathF.Sin(a) * radius), big = beyond > 0 && i % 15 == 0 ? 2 : 1; for (int dy = 0; dy < big; dy++) for (int dx = 0; dx < big; dx++) if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h) Set(x + dx, y + dy, big > 1 ? Look.Muted : new Color("45557f")); }
         return sheet;
@@ -162,6 +162,12 @@ public static partial class SpaceChart
                 if (wound < 1) return (away < 0.2f && wound > 0.62f + 0.3f * away ? 0.04f : away > 0 && wound > 0.70f ? 0.40f + 0.30f * away : 0.24f + 0.16f * ice, false);
                 foreach (var (x, y, ends) in new[] { (0.92f, 0.40f, 0.62f), (0.28f, 0.96f, 0.55f), (-0.80f, 0.60f, 0.34f) }) { float out_ = hu * x + hv * y; if (out_ > 0 && out_ < ends && MathF.Abs(hv * x - hu * y + 0.10f * (Noise(out_ * 11 + x * 9, y * 7) - 0.5f)) < 0.012f * (1 - 0.6f * out_ / ends)) return (0.04f, false); }
                 return (0.15f + 0.60f * Math.Clamp(0.34f - wu * 0.66f - wv * 0.72f, 0, 1) * (0.65f + 0.7f * ice) + (far > 0.965f ? 0.16f : 0) + (wound < 1.12f && away < -0.1f ? 0.16f : 0), false);
+            }
+            case "icering": // the pale world stands whole in the north-west; its ring comes past it on one side and leaves on the other: few broad bands of grains, each of another width, with clean dark between them
+            {
+                float ball = Ball(u, v, -0.66f, -0.70f, 0.60f); if (ball >= 0) return (0.16f + 0.62f * ball * (0.75f + 0.5f * Fbm(u * 3 + 2, v * 7 + 1, 4)), true);
+                float d = MathF.Sqrt((u + 1.10f) * (u + 1.10f) + (v + 1.30f) * (v + 1.30f)) + 0.03f * (Fbm(u * 1.4f, v * 1.4f + 6, 3) - 0.5f), bands = Math.Max(Math.Max(Line(d, 1.16f, 0.07f) * 0.6f, Line(d, 1.33f, 0.03f) * 0.5f), Math.Max(Line(d, 1.98f, 0.40f), Line(d, 2.66f, 0.12f) * 0.7f)), clumps = Fbm(d * 7 + 3, MathF.Atan2(v + 1.30f, u + 1.10f) * 5, 4);
+                return (0.03f + bands * (0.22f + 0.62f * clumps) + (bands > 0.5f && Some(cx * 5, cy * 3) > 0.94f ? 0.30f : 0), false);
             }
             case "belt": // a stream of gold dust on one side, and far below on the other the small world it came from, broken to its core
             {

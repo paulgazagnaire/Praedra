@@ -58,4 +58,39 @@ public static class IceForms
         }
         return Make(F, long3 * 1.15f, 1 / fine, 0.30f, 0.32f, (p, n) => (0, 0));
     }
+
+    /// <summary>
+    /// A giant of the ring: a block as long as a mountain that broke along flat faces. Half its length and breadth at the height of the ships (about it 0), how high it stands over that and how far down it goes, in kilometres. Tip: so many radians it lies over on its side, about its length; it is as broad and as high
+    /// for all that. Part: 0 all of it; -1 and 1 the two halves of one that broke across, so far apart. Sun: where the light comes from, as the block lies: it comes through where the ice is thin.
+    /// </summary>
+    public static SpaceForm Giant(int seed, float half, float broad, float high, float deep, Vector3 sun, float fine, float tip = 0, int part = 0, float apart = 0)
+    {
+        int s = seed * 37 + 900; var r = SpaceLook.Rng(seed * 13 + 5); float R() => (float)r(); int many = 7 + seed % 3; float first = R() * MathF.Tau, ct = MathF.Cos(tip), st = MathF.Sin(tip), lies = MathF.Abs(st);
+        // as it was when it still lay flat: its old top and foot are two level faces, everything else is broken
+        float old = lies < 0.1f ? high : broad * lies, wide = lies < 0.1f ? broad : Math.Max((high - old * MathF.Abs(ct)) / lies, broad * MathF.Abs(ct) * 1.12f); var sides = new (Vector3 N, float D)[many];
+        for (int i = 0; i < many; i++)
+        {
+            float a = first + (i + 0.55f * (R() - 0.5f)) * MathF.Tau / many, c = MathF.Cos(a), t = MathF.Sin(a), far = MathF.Pow(MathF.Pow(MathF.Abs(c) * half, 1.7f) + MathF.Pow(MathF.Abs(t) * wide, 1.7f), 1 / 1.7f) * (0.90f + 0.10f * R()), up = lies < 0.1f ? 0.06f + 0.34f * R() * R() + (i % 3 == 0 ? 0.16f : 0) : 0.24f * (R() - 0.5f); // no wall is upright, one in three lies far back
+            var n = new Vector3(c, up, t).Normalized(); sides[i] = (n, far * n.X * c + far * n.Z * t);
+        }
+        // the old top: one great face, a little aslant; a second one that takes a shoulder off; a step where a slab came away
+        float b1 = R() * MathF.Tau, b2 = b1 + 2.2f + R(), b3 = R() * MathF.Tau; var top = new Vector3(0.13f * MathF.Cos(b1), 1, 0.13f * MathF.Sin(b1)).Normalized(); var shoulder = new Vector3(0.55f * MathF.Cos(b2), 1, 0.55f * MathF.Sin(b2)).Normalized(); float cut = old * 0.96f + 0.20f * wide; var step = new Vector2(MathF.Cos(b3), MathF.Sin(b3)); float from = (0.10f + 0.25f * R()) * wide, fall = old * (0.22f + 0.2f * R());
+        (float D, float Edge, float Step, uint Plate, float Up) At(Vector3 at)
+        {
+            var p = new Vector3(at.X, at.Y * ct + at.Z * st, at.Z * ct - at.Y * st); var bent = p + 0.045f * new Vector3(Wave(p * 1.6f, s), Wave(p * 1.6f, s + 1), Wave(p * 1.6f, s + 2)); var (a, b, who) = Cells(bent * new Vector3(2.6f, 1.7f, 2.6f) + Vector3.One * seed, s + 3); var (a2, b2_, who2) = Cells(bent * new Vector3(8, 5, 8) + Vector3.One * seed, s + 4);
+            float chip = 0.075f * ((who & 255) / 255f - 0.5f) + 0.022f * ((who2 & 255) / 255f - 0.5f), side = -9; foreach (var (n, d) in sides) side = Math.Max(side, bent.Dot(n) - d); side += chip; // flat pieces have come off the walls
+            if (part != 0) side = Math.Max(side, -part * (bent.X + 0.16f * Wave(new Vector3(2, p.Y * 1.1f, p.Z * 1.5f), s + 15) + 0.05f * Wave(new Vector3(5, p.Y * 4, p.Z * 4.6f), s + 16)) + apart + 0.5f * chip); // both halves ask the same break, so they would still fit
+            float cleft = new Vector2(bent.X, bent.Z).Dot(step) - from + 0.10f * Wave(p * 1.3f, s + 7), steps = Soft(-0.012f, 0.012f, cleft + 0.03f * ((who2 >> 8 & 255) / 255f - 0.5f)), over = Math.Max(bent.Dot(top) - old + fall * steps, bent.Dot(shoulder) - cut) + 0.018f * ((who2 >> 16 & 255) / 255f - 0.5f) * Soft(0, 0.05f, b2_ - a2) + 0.010f * Waves(p * 3, 3, s + 9);
+            if (lies >= 0.1f) over = Math.Max(over, -bent.Y - old + 0.5f * chip); // lying over, its foot is a wall like the others
+            float under = -deep - at.Y + 0.12f * Wave(p * 1.7f, s + 11); return (Most(Most(side, over, 0.010f), under, 0.05f) * 0.75f, Math.Min(-side, MathF.Abs(cleft) + 0.02f), Soft(-0.06f, 0.06f, cleft) * 2 - 1, who2, over);
+        }
+        float reach = Math.Max(broad * 1.2f, half * 0.75f) + (lies < 0.1f ? 0 : 0.35f);
+        return Make(p => At(p).D, new Vector3(half * 1.08f, Math.Max(high + 0.35f, deep + 0.15f), reach), 1 / fine, 0.35f, 0.12f, (p, n) =>
+        {
+            var a = At(p); float on = 0.34f * a.Step + 0.34f * Waves(new Vector3(p.X * 0.8f, 3, p.Z * 0.8f) + Vector3.One * seed, 2, s + 13) + 0.06f * ((a.Plate & 255) / 255f - 0.5f), frost = Soft(-0.06f, 0.10f, on); // it lies on whole broken plates and mostly on one side of the step: with an even edge it was a map with coasts
+            float through = 0, turned = Soft(0.25f, -0.10f, n.Dot(sun)); if (turned > 0 && p.Y > -0.3f) { float thick = 0.5f; foreach (float t in Looks) if (At(p - n * 0.012f + sun * t).D > 0) { thick = t; break; } through = turned * MathF.Exp(-thick / 0.13f); } // the light that has come through from the other side
+            return (n.Y > 0.6f ? Math.Clamp(a.Edge, 0, 1) * (1 - frost) : 0, MathF.Cbrt(through));
+        }, p => p.Y > -deep + 0.03f);
+    }
+    static readonly float[] Looks = [0.03f, 0.06f, 0.10f, 0.15f, 0.22f, 0.31f, 0.42f];
 }
