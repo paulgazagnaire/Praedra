@@ -72,6 +72,7 @@ public sealed class Shallows : SpaceMap
         float dust = body * SpaceNoise.Step(0.50f, 0.78f, SpaceNoise.Ridge(d * 6 + Vector3.One * 45, 4)); return (body * (0.20f + 0.80f * SpaceNoise.Step(0.30f, 0.80f, SpaceNoise.Cloud(d * 11 + Vector3.One * 25, 6))) * (1 - 0.8f * dust), dust);
     }
 
+    static readonly Vector3 Sunward = new(-0.564f, 0.342f, -0.752f); // the way to this place's sun
     public override void Sky(SpaceSky sky)
     {
         _torn ??= SpaceStreams.Paint(Torn, Wind, From);
@@ -83,20 +84,21 @@ public sealed class Shallows : SpaceMap
         sky.Add(new SpaceMoon { Home = true, At = new Vector3(-41000, -70000, -78000), Radius = 4600, Seed = 7, Relief = true, Fullest = -0.2f, Craters = 1.7f, Bright = 1.1f, Colours = [Ink.Of("#33353a"), Ink.Of("#6f7274"), Ink.Of("#b0b1ae")] }); // far away, across from the planet: seen from the attacker's side it hangs in the open water on the left, clear of the rocks
         sky.Add(new SpaceMoon { At = new Vector3(-52000, -78000, 40000), Radius = 5200, Seed = 5, Relief = true, Fullest = -0.2f, Craters = 1.7f, Bright = 1.1f, Colours = [Ink.Of("#33353a"), Ink.Of("#6f7274"), Ink.Of("#b0b1ae")] });
         sky.Add(new SpaceMoon { At = new Vector3(118000, -128000, 34000), Radius = 5000, Seed = 9, Relief = true, Fullest = -0.2f, Craters = 1.7f, Bright = 1.1f, Colours = [Ink.Of("#35363a"), Ink.Of("#737474"), Ink.Of("#b4b2ac")] });
-        // across from the planet, to the south-east: a warm cloud far away with dark lanes in it, and three smaller ones under the open water to the west, to the north-west and to the east, so that every side has a second colour
-        var (plain, seen) = SpaceSky.Plain(Gas.Middle * 0.55f, new Vector3(0.020f, 0.012f, 0.017f), 3, 0.5f); Vector3 deep = Ink.Of("#5a2c46"), pale = Ink.Of("#dcb8b4");
-        (Vector3 At, float Wide, float Bright, float Seed, float Lanes)[] warm = [(new Vector3(0.40f, -0.80f, 0.45f).Normalized(), 0.17f, 1, 51, 71), (new Vector3(-0.60f, -0.79f, 0.10f).Normalized(), 0.10f, 0.55f, 83, 71), (new Vector3(-0.44f, -0.66f, -0.60f).Normalized(), 0.12f, 0.26f, 29, 131), (new Vector3(0.64f, -0.76f, 0.06f).Normalized(), 0.13f, 0.6f, 97, 131)];
+        // across from the planet, to the south-east: a violet cloud far away with dark lanes in it, of the colour of the far band, and three smaller ones under the open water to the west, to the north-west and to the east, so that every side has a second colour
+        var (plain, seen) = SpaceSky.Plain(Gas.Middle * 0.55f, new Vector3(0.020f, 0.012f, 0.017f), 3, 0.5f); Vector3 deep = Ink.Of("#2b2150"), pale = Ink.Of("#9684cf");
+        (Vector3 At, float Wide, float Bright, float Seed, float Lanes)[] far = [(new Vector3(0.40f, -0.80f, 0.45f).Normalized(), 0.17f, 1, 51, 71), (new Vector3(-0.60f, -0.79f, 0.10f).Normalized(), 0.10f, 0.55f, 83, 71), (new Vector3(-0.44f, -0.66f, -0.60f).Normalized(), 0.12f, 0.26f, 29, 131), (new Vector3(0.64f, -0.76f, 0.06f).Normalized(), 0.13f, 0.6f, 97, 131)];
         float Dark(Vector3 d, float lanes) => SpaceNoise.Step(0.50f, 0.66f, SpaceNoise.Cloud(d * 5.2f + Vector3.One * lanes, 5)); // the lanes
         sky.Far = d =>
         {
             var c = plain(d);
-            foreach (var w in warm)
+            foreach (var w in far)
             {
                 float off = 1 - d.Dot(w.At); if (off > w.Wide + 0.13f) continue; float bent = SpaceNoise.Cloud(d * 2.6f + Vector3.One * w.Seed, 4) - 0.5f, body = SpaceNoise.Step(w.Wide, 0.0f, off + 0.32f * bent); if (body <= 0) continue;
-                float folds = SpaceNoise.Cloud(d * 7.5f + Vector3.One * (w.Seed + 10 + 2 * bent), 6), bright = w.Bright * body * (0.20f + 1.5f * SpaceNoise.Step(0.40f, 0.72f, folds)); c = c * (1 - 0.6f * body) + deep.Lerp(pale, SpaceNoise.Step(0.25f, 1.1f, bright)) * (0.16f * bright * (1 - 0.88f * Dark(d, w.Lanes)));
+                var at = d * 7.5f + Vector3.One * (w.Seed + 10 + 2 * bent); float folds = SpaceNoise.Cloud(at, 6), side = SpaceNoise.Step(-0.15f, 0.15f, SpaceNoise.Cloud(at, 3) - SpaceNoise.Cloud(at + Sunward * 0.45f, 3)); // the side of each fold that looks at the sun is bright, the other dark: without it the cloud was a brown stain right behind the ships
+                float bright = w.Bright * body * (0.20f + 1.5f * SpaceNoise.Step(0.34f, 0.9f, folds)) * (0.45f + 0.95f * side); c = c * (1 - 0.6f * body) + deep.Lerp(pale, SpaceNoise.Step(0.25f, 1.1f, bright)) * (0.10f * bright * (1 - 0.88f * Dark(d, w.Lanes)));
             }
             var band = Band(d); return c * (1 - 0.7f * band.Dust) + new Vector3(0.032f, 0.036f, 0.056f) * band.Light;
         };
-        sky.StarsSeen = d => { foreach (var w in warm) if (1 - d.Dot(w.At) < w.Wide - 0.01f) return seen(d) * (1 - 0.8f * Dark(d, w.Lanes)); return seen(d); };
+        sky.StarsSeen = d => { foreach (var w in far) if (1 - d.Dot(w.At) < w.Wide - 0.01f) return seen(d) * (1 - 0.8f * Dark(d, w.Lanes)); return seen(d); };
     }
 }
