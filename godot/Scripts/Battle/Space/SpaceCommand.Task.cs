@@ -91,7 +91,21 @@ public sealed partial class SpaceCommand
     (string Text, Color Ink) HoldSays()
     {
         if (_view.TaskHeld.Ship < 0) return (Watching ? "" : OnGuard ? $"Keep them off {Place1}" : $"Bring {Takers} to {Place1}", Bright); string who = $"{(OnGuard || Watching ? "The" : "Your")} {_log.Ships[_view.TaskHeld.Ship].Class}";
+        if (!_view.TaskStops && LeavesPlace(_view.TaskHeld.Ship) is var off && off <= Leaves0) return ($"{who} flies out of {Place1} in {Mathf.CeilToInt(off)} s, {Clocked(HoldLeft)} short{(_view.TaskThere > 1 ? $", {_view.TaskThere - 1} more there" : "")}", Amber);
         return _view.TaskStops ? ($"{who} is at {Place1}, a ship of {(OnGuard ? "yours" : "the guard")} stops it", Amber) : ($"{who} takes {Place1}: {Clocked(HoldLeft)}{(_view.TaskThere > 1 ? $", {_view.TaskThere - 1} more there" : "")}", OnGuard ? Orange : Watching ? Amber : Blue);
+    }
+
+    readonly Dictionary<int, (int Tick, float In)> _flysOut = new(); const float Leaves0 = 10; int _toldOut = -1; float _heldFor; // seconds ahead that he is told; the ship he has been told of, and how long the one that holds the place had stood there
+    /// <summary>
+    /// His own ship stands at the place he came to take and flies out of it on the way it has now: in so many seconds. An attack goes round its target and asks nobody for the place, and then its count begins again. NaN: it stays, or it has a new order that has no way yet.
+    /// The Jubilee flew out after 1:18 of its 2:00, and nothing had said so (The Roll Call's critic, start 4177, 2:04). rule: m7-space-battle §31.9
+    /// </summary>
+    float LeavesPlace(int ship)
+    {
+        if (DutyIs != Rules.SpaceTaskKind.Hold || OnGuard || Watching || Over || Duty.Place is not { } at || !Yours(ship) || _newest.ContainsKey(ship) || _view.Ship(ship) is not { Class.Small: false } s || !at.Has(s.Motion.Xmm, s.Motion.Ymm)) return float.NaN;
+        if (_flysOut.TryGetValue(ship, out var known) && known.Tick == _view.Tick) return known.In;
+        float leaves = float.NaN; int k = 0; foreach (var (m, _) in s.FliesOn(_view.Tick)) { if (!at.Has(m.Xmm, m.Ymm)) { leaves = k * SpaceLog.Tenth; break; } if (++k > Leaves0 / SpaceLog.Tenth) break; }
+        _flysOut[ship] = (_view.Tick, leaves); return leaves;
     }
 
     float WriteTask(SpacePane p, float mid, float y)
@@ -120,10 +134,13 @@ public sealed partial class SpaceCommand
     /// <summary>One line of news when somebody comes there, and one when he is out again.</summary>
     void TellPlace()
     {
-        if (DutyIs != Rules.SpaceTaskKind.Hold || Over || _view.TaskHeld.Ship == _holder) return; int was = _holder; _holder = _view.TaskHeld.Ship; if (_holder >= 0)
+        if (DutyIs != Rules.SpaceTaskKind.Hold || Over) return; float before = _heldFor; _heldFor = _view.TaskHeld.Ship >= 0 ? _view.TaskHeld.Ticks * SpaceLog.Tenth : 0;
+        if (_view.TaskHeld.Ship == _holder) { if (_holder >= 0 && _toldOut != _holder && _heldFor >= 15 && LeavesPlace(_holder) <= Leaves0) { _toldOut = _holder; Put(_holder, $"Your {_log.Ships[_holder].Class} is leaving {Place1}: its count, {Clocked(_heldFor)}, begins again. A right click on the place keeps it there.", true); } return; }
+        int was = _holder; _toldOut = -1; _holder = _view.TaskHeld.Ship; if (_holder >= 0)
         {
             // who came in beside the one that is gone has his own time behind him: said as his own, or it reads as if one clock went on for all (QA-234)
             string who = $"{(Yours(_holder) ? "Your" : "The")} {_log.Ships[_holder].Class}", then = $"and it is {(OnGuard ? "lost" : "taken")}."; int stood = (int)(Duty.Ready * SpaceLog.Tenth - MathF.Ceiling(HoldLeft)); // whole seconds, so that both numbers add up
+            if (was >= 0 && !Lost(was) && stood >= 5) { Put(_holder, $"{(Yours(was) ? "Your" : "The")} {_log.Ships[was].Class} is out of {Place1}, its {Clocked(before)} are gone. {who} has been there for {Clocked(stood)}: {Clocked(HoldLeft)} more, {then}", OnGuard); return; }
             Put(_holder, stood < 5 ? $"{who} is at {Place1}: {HoldsFor}, {then}{(OnGuard && !_view.Data.Params.HoldGuardStops ? " A ship of yours beside it does not stop that: destroy it." : "")}" : $"{who} has been at {Place1} for {Clocked(stood)} already: {Clocked(HoldLeft)} more, {then}", OnGuard); return;
         }
         if (!Lost(was)) Put(was, $"{(Yours(was) ? "Your" : "The")} {_log.Ships[was].Class} is away from {Place1}. The count begins again.", false);
