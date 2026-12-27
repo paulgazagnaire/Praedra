@@ -39,7 +39,7 @@ public partial class SpaceCommand
         return $"Retreat. To the edge of the field, and out of the battle.{gone}{(can.Any(i => !Set(i).IsEmpty) ? " Shift: after its waypoints." : "")}";
     }
     /// <summary>The pointer is on the button: what it would order is shown before the click, as everything else is.</summary>
-    bool OnRetreat => _ready && !Over && _overPanel && _orderBar.At(Pointer) is { Name: "Retreat" };
+    bool OnRetreat => _ready && !Over && _overPanel && _orderBar.At(Pointer) is { Name: "Retreat" or "home" };
 
     /// <summary>With the pointer on the button, or while the battle stands because the ship is dying, once a second: the rules play the way out ahead with what the player sees, and say whether the ship lives until it jumps. It takes a moment, so it is worked out beside the picture. rule: m7-space-battle §30.6 (order 87)</summary>
     void AskTooLate()
@@ -84,13 +84,16 @@ public partial class SpaceCommand
     /// <summary>What wants to leave cannot: a beam holds it, or a field that this side knows of. rule: m7-space-battle §21.1, §22.4</summary>
     bool KeptHere(Rules.ShipView s) => s.HeldBy != null || s.JumpHeld != Rules.JumpHold.None || (s.Side == Side ? _view.Trapped != null : s.LeavesAt < 0 /* its count runs: nobody has caught it, §21.8 */ && _view.Ships.Any(o => o.Side == Side && o.Field is { Power: >= 1000 } && !ShotOut(o)));
 
+    /// <summary>What is measured in this picture, before it is told: for the checks.</summary>
+    public float MeasuredNow(int ship) => _measured.TryGetValue(ship, out var m) ? m.At - _clock : float.NaN;
+    readonly Dictionary<int, float> _saidGone = new(); /* the moment that is told: it stays, so that the seconds run down like a clock, until the measured one is really another; "leaves in about 35, 25, 30, 35 s" stood there */
     readonly Dictionary<int, (float At, float When)> _measured = new(); const int Ways = 36; const float Settles = 4, TurnCosts = 0.3f; // directions that are tried; seconds in which the measured moment follows what is seen; how much of the time of a turn is lost: most of it the ship gathers speed as well. Measured over 23 ships that left, 2026-12-24: 95 in 100 right to a fifth
     /// <summary>In how many seconds an enemy that leaves will have come to the edge and jumped, as a player with a ruler and a watch would find it: by the soonest way out from where it is, how it lies and how fast it flies.</summary>
     float Measured(Rules.ShipView s)
     {
         float top = Rules.Flight.TopSpeed(s.Class, s.Systems[(int)Rules.SpaceSystem.Engines]) / 1e5f, bow = Mathf.DegToRad(Degrees(s.Motion.H)), edge = (_view.Scene.RadiusMm - _view.Data.Params.EdgeM * 1000L) / 1000f; if (top <= 0) return float.NaN;
         var at = new Vector2(s.Motion.Xmm, s.Motion.Ymm) / 1000; var goes = new Vector2(s.Motion.VX, s.Motion.VY) / 1e5f; float quarter = s.Class.QuarterTicks * SpaceLog.Tenth, burn = s.Class.BurnTicks * SpaceLog.Tenth;
-        float gone = _clock + CountsFor + (at.Length() >= edge ? 0 : Enumerable.Range(0, Ways).Min(Takes)); if (_measured.TryGetValue(s.Id, out var before)) gone = Mathf.Lerp(before.At, gone, 1 - MathF.Exp((before.When - _clock) / Settles)); _measured[s.Id] = (gone, _clock); return Math.Max(CountsFor + Math.Max(0, _view.Scene.HotUntil(s, _view.Data.Params) * SpaceLog.Tenth - _clock), gone - _clock); // no jump drive counts while it is hot. rule: m7-pursuit §C4
+        float gone = _clock + CountsFor + (at.Length() >= edge ? 0 : Enumerable.Range(0, Ways).Min(Takes)); if (_measured.TryGetValue(s.Id, out var before)) gone = Mathf.Lerp(before.At, gone, 1 - MathF.Exp((before.When - _clock) / Settles)); _measured[s.Id] = (gone, _clock); if (!_saidGone.TryGetValue(s.Id, out float said) || Math.Abs(said - gone) > Math.Max(3, 0.15f * (gone - _clock))) _saidGone[s.Id] = said = gone; gone = said; return Math.Max(CountsFor + Math.Max(0, _view.Scene.HotUntil(s, _view.Data.Params) * SpaceLog.Tenth - _clock), gone - _clock); // no jump drive counts while it is hot. rule: m7-pursuit §C4
         float Takes(int i) // to the edge that way at top speed, and what it loses until it has turned there and is as fast
         {
             float turn = i * Mathf.Tau / Ways; var way = new Vector2(MathF.Sin(bow + turn), MathF.Cos(bow + turn)); float along = at.Dot(way);
@@ -136,7 +139,7 @@ public partial class SpaceCommand
     /// <summary>"The Rake is leaving.", "The Rake and 2 Wasps are leaving.": enemies in sight that have begun to. A side that can hurt nobody any more has its own line already.</summary>
     void BeginsTo(int ship, bool on)
     {
-        if (!on) _measured.Remove(ship); if (Yours(ship) || _view.Helpless == 1 - Side) return; bool goesOn = _leaveLine != null && _clock - _leaveSaid < Together; if (!goesOn && on) _leavers.Clear(); if (on) { if (!_leavers.Contains(ship)) _leavers.Add(ship); _leaveSaid = _clock; } else if (!_leavers.Remove(ship)) return;
+        if (!on) { _measured.Remove(ship); _saidGone.Remove(ship); } if (Yours(ship) || _view.Helpless == 1 - Side) return; bool goesOn = _leaveLine != null && _clock - _leaveSaid < Together; if (!goesOn && on) _leavers.Clear(); if (on) { if (!_leavers.Contains(ship)) _leavers.Add(ship); _leaveSaid = _clock; } else if (!_leavers.Remove(ship)) return;
         _news.RemoveAll(n => n.Text == _leaveLine); if (_leavers.Count == 0) { _leaveLine = null; return; } var all = _leavers.OrderByDescending(i => _log.Ships[i].Length).ToArray(); Put(all[0], _leaveLine = $"{Listed(all)} {(all.Length == 1 ? "is" : "are")} leaving.", true);
     }
     /// <summary>It has jumped. The scene draws how; whoever saw it reads it.</summary>
@@ -180,7 +183,7 @@ public partial class SpaceCommand
         bool won = r.Winner == Side; int[] Of(bool hand, bool dead) => _log.Ships.Where(s => s.Hand == hand && !StillWaits(s.Id) && _log.Deaths.Any(d => d.Ship == s.Id) == dead).Select(s => s.Id).ToArray(); var fled = Of(!won, false); bool saved = Saved(won ? 1 - Side : Side);
         string dead = won && _view.Ships.Where(s => s.Side == Side && s.Class.Armoured && (s.State & 4) != 0).Select(s => s.Id).ToArray() is { Length: > 0 } lame ? $" Your {_log.Ships[lame[0]].Class}'s engines are dead." : "";
         if (!won && r.Winner >= 0 && r.Reason == Rules.SpaceEndReason.Helpless && _away.Any(Yours) && _view.Ships.Where(s => s.Side == Side).All(s => Retreats(s.Id))) return saved ? ("You left the field", Look.Text, null) : ("You lost", Orange, null); // the rules end it when only small ones are still on their way out
-        if (won && r.Reason == Rules.SpaceEndReason.Helpless && saved && fled.Length > 0) return ("You drove them off", Ui.You, null); // the same for them
+        if (won && r.Reason == Rules.SpaceEndReason.Helpless && saved && fled.Length > 0) return dead != "" ? ("Crippled", Orange, $"{Listed(fled)} got away.{dead}") : ("You drove them off", Ui.You, null); // the same for them
         if (r.Reason is not (Rules.SpaceEndReason.Left or Rules.SpaceEndReason.Destroyed) || r.Winner < 0 || fled.Length == 0) return (won ? "You won" : r.Winner < 0 ? "Nobody won" : "You lost", won ? Ui.You : r.Winner < 0 ? Look.Text : Orange, null); foreach (int i in fled) _away.Add(i); // nobody of that side is on the field any more: whoever is not destroyed has left, seen or not
         if (!won) { var lost = Of(true, true); string gone = lost.Length == 0 ? "" : $"{Listed(lost)} {(lost.Length == 1 ? "is" : "are")} lost."; return saved ? ("You left the field", Look.Text, $"{Listed(fled)} got away. {gone}".TrimEnd()) : ("You lost", Orange, $"{gone} {Listed(fled)} got away."); }
         if (!saved) return ("You won", Ui.You, GotAway(false) + dead);
