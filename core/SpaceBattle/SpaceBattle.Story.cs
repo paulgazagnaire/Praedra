@@ -58,7 +58,7 @@ public sealed partial class SpaceBattle
     private const int NextTicks = 50;               // a player needs so long to say who is next (order 179)
     private const int KeptPercent = 200;            // small ships do little damage: what they keep away counts double
 
-    /// <summary>A turn of shells that took hull. Arc: where the shooter stood, from the ship that was hit; Helped: a friend of that ship had the shooter in reach; Answered: one that could hurt it, and was not flying off with its shield down, was
+    /// <summary>A turn of shells that took hull. Arc: where the shooter stood, from the ship that was hit; Helped: a friend of that ship had the shooter in reach; Answered: one that could hurt it, and was neither flying off with its shield down nor adrift out of its reach, was
     /// still there, saw it, and nobody had the order to attack it; Near: the friend that counts, and how far off; Prey: at whom the ship that was hit fired last; Shield: of a squadron that was hit, it was
     /// at a target whose shield was up; Told: a squadron that was told to go in, shield or not, or a ship that was told to fly away from the shooter; Stuck: its engines are out; Faces: it attacks this enemy; Kept: see <see cref="IsKept"/>; All: the one enemy
     /// that all who could have answered had the order to attack, -1 = no such one.</summary>
@@ -117,7 +117,7 @@ public sealed partial class SpaceBattle
             if (f.Side != t.Side || f.Gone) continue;
             int on = f.Order is { Kind: SpaceOrderKind.Attack } a ? a.Target : -1;
             chased |= on == by.Id; // it cannot get at it, but it was not forgotten
-            if (by.Squadron == null && CanHurt(f, by) && !Saved(f)) { answered = true; one &= on >= 0 && (all < 0 || all == on); all = on; }
+            if (by.Squadron == null && CanHurt(f, by) && !Saved(f) && !(f.EnginesOut && Apart(f.M, by.M) > f.Class.LongReachMm)) /* one that drifts cannot go for it */ { answered = true; one &= on >= 0 && (all < 0 || all == on); all = on; }
             if (f == t || f.Class.LongReachMm == 0) continue;
             helped |= Apart(f.M, by.M) <= f.Class.LongReachMm;
             if (f.Class.Small) continue; // "7 km from your Wasp" is no lesson: only a big friend could have saved it. rule: m7-space-battle §15.7 (Alone); QA-228
