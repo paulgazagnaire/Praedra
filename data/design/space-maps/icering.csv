@@ -1,9 +1,9 @@
 scene,kind,id,name,x_m,y_m,radius_m,heading_deg,source
 icering,field,0,,0,0,7500,,"72-space-itself.md B"
-icering,side,0,,0,-5300,,0,"T208: the first shell within 70 s; nine starts 63 s, 48 starts 64 s (2026-12-27)"
-icering,side,1,,700,2200,,180,"T208: the first shell within 70 s; nine starts 63 s, 48 starts 64 s (2026-12-27)"
-icering,wideside,0,,0,-9240,,,"where it stood before: an Edict finds no way out of the lane between the blocks"
-icering,wideside,1,,0,9240,,,"where it stood before: an Edict finds no way out of the lane between the blocks"
+icering,side,0,,0,-6300,,0,"72-space-itself.md B (as in the first battle)"
+icering,side,1,,0,6300,,180,"72-space-itself.md B (as in the first battle)"
+icering,comes,0,,0,-5300,,0,"T208: when the north attacks the first shell falls within 70 s; nine starts 63 s, 48 starts 64 s (2026-12-27)"
+icering,comes,1,,700,2200,,180,"T208: when the north attacks the first shell falls within 70 s; nine starts 63 s, 48 starts 64 s (2026-12-27)"
 icering,rock,0,large,-2080,-290,690,,"drawn: IceRing.cs, cut at the height of the ships, circles fitted within 110 m"
 icering,rock,0,large,-1926,482,628,,"drawn: IceRing.cs, cut at the height of the ships, circles fitted within 110 m"
 icering,rock,0,large,-2131,-573,557,,"drawn: IceRing.cs, cut at the height of the ships, circles fitted within 110 m"

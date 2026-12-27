@@ -97,21 +97,6 @@ public class SpaceGroundTests
         Assert.False(Shallows.For(Collective, Hand, -1, Real).IsWide);
     }
 
-    // m7-space-battle T207: a row `wideside` puts a start elsewhere with an Edict, and only then, turned halfway round and mirrored too: between the blocks of The Ice Ring an Edict finds no way out
-    [Fact]
-    public void AStartOfItsOwnInTheWideField()
-    {
-        static string File(string more) => System.IO.File.ReadAllText(Path.Combine(Design, SpaceGround.Folder, "shallows.csv")).TrimEnd() + "\n" + more;
-        var g = SpaceGround.Load(CsvTable.Parse(File("shallows,wideside,1,,400,9000,,,test\n"), "test"), "shallows");
-        Assert.Equal(Shallows.Sides.Select(s => (s.X, s.Y)), g.Sides.Select(s => (s.X, s.Y)));
-        Assert.Equal((Shallows.Wide.Sides[0], new SideStart(400 * M, 9_000 * M, Shallows.Sides[1].Heading)), (g.Wide.Sides[0], g.Wide.Sides[1]));
-        Assert.Equal((400 * M, -9_000 * M), g.Turned(180, true).Wide.Sides[0] is var s ? (s.X, s.Y) : default);
-        Assert.Equal((0L, 9_000 * M), g.Turned(90, false).Wide.Sides[1] is var q ? (q.X, q.Y) : default);
-        foreach (string wrong in new[] { "shallows,wideside,2,,0,9000,,,test\n", "shallows,wideside,1,,0,11000,,,test\n", "shallows,wideside,1,,0,9000,,,test\nshallows,wideside,1,,0,9000,,,test\n" })
-            Assert.Throws<DataLoadException>(() => SpaceGround.Load(CsvTable.Parse(File(wrong), "test"), "shallows"));
-        Assert.InRange(SpaceGround.Load(Design, "icering").Wide.Sides is var w ? SpaceMath.Length(w[0].X - w[1].X, w[0].Y - w[1].Y) / M : 0, 16_000, 19_000);
-    }
-
     // m7-space-battle T207: sent at a place in the far half it takes the street, not the way round the field: after 155 s it was 10 km away and more, now less than 8
     [Fact]
     public void AnEdictTakesTheStreetOfTheShallows()
@@ -332,6 +317,32 @@ public class SpaceGroundTests
                     Assert.Equal(g.Sides.Select(s => s.Heading), near.Sides.Select(s => s.Heading));
                     Assert.Equal(near.Sides, near.For(Hand, Collective, attacker, Real).Sides); // from another start of the same battle
                 }
+    }
+
+    // m7-space-battle T208: a place may say where both sides start when the one of start 1 attacks (rows `comes`): 7.5 km apart and more; only then, never with an Edict, never when nobody was there first; turned halfway round it is start 0, a quarter round there is none.
+    // Whoever defends stands in its own third all the same
+    [Fact]
+    public void WhereTheyComeOutOfTheDeepAmongTheRocks()
+    {
+        var ice = SpaceGround.Load(Design, "icering");
+        (long X, long Y)[] At(SpaceGround g, SpaceFleet first, SpaceFleet second, int attacker) => SpaceScene.Of(g, first, second, attacker, 1, Real).Ground!.Sides.Select(s => (s.X / M, s.Y / M)).ToArray();
+        Assert.Equal(new[] { (0L, -5_300L), (700L, 2_200L) }, At(ice, Hand, Collective, 1));
+        Assert.Equal(new[] { (0L, -5_300L), (700L, 2_200L) }, At(ice, Collective, Hand, 0));
+        Assert.Equal(new[] { (-700L, -2_200L), (0L, 5_300L) }, At(ice.Turned(180, false), Hand, Collective, 0));
+        Assert.Equal(new[] { (0L, -5_300L), (-700L, 2_200L) }, At(ice.Turned(0, true), Hand, Collective, 1));
+        foreach (var (g, attacker) in new[] { (ice, 0), (ice, -1), (ice.Turned(180, false), 1), (ice.Turned(90, false), 1) })
+            Assert.Equal(g.For(Hand, Collective, attacker, Real).Sides.Select(s => (s.X / M, s.Y / M)), At(g, Hand, Collective, attacker));
+        Assert.Equal(ice.For(SpaceFleet.Of("Edict"), Collective, 1, Real).Sides.AsEnumerable(), SpaceScene.Of(ice, SpaceFleet.Of("Edict"), Collective, 1, 1, Real).Ground!.Sides);
+        foreach (var g in SpaceGround.All(Design).Where(g => !g.Comes.IsEmpty)) Assert.InRange(SpaceMath.Length(g.Comes[0].X - g.Comes[1].X, g.Comes[0].Y - g.Comes[1].Y) / M, 7_500, 2 * g.RadiusMm / M);
+        for (ulong n = 0; n < 8; n++) foreach (var (first, second, attacker) in new[] { (Hand, Collective, 1), (Collective, Hand, 0) })
+            {
+                var s = SpaceScene.Of(ice, first, second, attacker, n, Real);
+                Assert.Null(SB.NoStart(s, Real));
+                Assert.All(Enumerable.Range(0, first.Ships.Length), i => Assert.Equal(NoPlace.None, s.Why(i, s.Ships[i].X, s.Ships[i].Y, Real)));
+            }
+        string file = File.ReadAllText(Path.Combine(Design, SpaceGround.Folder, "shallows.csv")).TrimEnd() + "\n";
+        foreach (string wrong in new[] { "shallows,comes,1,,0,3000,,180,test\n", "shallows,comes,0,,0,-5000,,0,test\nshallows,comes,1,,0,9000,,180,test\n" })
+            Assert.Throws<DataLoadException>(() => SpaceGround.Load(CsvTable.Parse(file + wrong, "test"), "shallows"));
     }
 
     // m7-space-battle T208: every named fight nine times, two Normal admirals: the first shell in the median between 30 and 70 s, never before 20
