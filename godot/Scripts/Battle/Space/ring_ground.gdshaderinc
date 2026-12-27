@@ -12,6 +12,9 @@ uniform vec3 rg_pale = vec3(0.80, 0.625, 0.435);
 uniform vec3 rg_dim = vec3(0.118, 0.094, 0.082);
 uniform vec3 rg_night = vec3(0.0085, 0.0098, 0.0138); // what light still reaches the ring in the planet's shadow
 uniform float rg_day = 0.58;
+uniform float rg_aside = 0.0;                   // how far along the ring the planet stands aside from the middle its bands run round: so that it is cut off by the picture's side
+uniform float rg_calm = 0.62;                   // how light the ring is right under the fight: it must never be lighter than the ships
+uniform vec4 rg_blocks[16]; uniform int rg_block_n = 0; // the largest stones: where they stand (along the ring, outward), half as broad across it, half as long along it. Each has swept its own gap, and the streams part before it and close behind it
 uniform vec2 rg_stony = vec2(1.0, 1.0);         // how many single stones one sees close under the ships, and how much it glitters far off: a ring of dust has little of either
 
 float rg_dice(vec2 c) { vec3 p = fract(vec3(c.xyx) * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
@@ -27,7 +30,7 @@ vec2 rg_hits(vec3 from, vec3 d) {
 // a place on it, laid flat: x along it, y outward from the planet's middle
 vec2 rg_laid(vec3 p) { return vec2(dot(p, rg_along), rg_far - rg_way(dot(p, rg_to))); }
 // how much sun gets past the planet to a place on the ring (laid flat). The shadow is as wide as the planet and hardly narrower out here
-float rg_sun(vec2 l) { vec2 axis = vec2(sin(rg_shade.x), cos(rg_shade.x)); float out_ = dot(l, axis), aside = l.x * axis.y - l.y * axis.x, soft = rg_shade.y * (0.20 + 0.010 * out_); return mix(1.0, smoothstep(-soft, soft, abs(aside) - rg_world.w), smoothstep(-0.3, 0.3, out_ / rg_world.w)); }
+float rg_sun(vec2 l) { l.x -= rg_aside; vec2 axis = vec2(sin(rg_shade.x), cos(rg_shade.x)); float out_ = dot(l, axis), aside = l.x * axis.y - l.y * axis.x, soft = rg_shade.y * (0.20 + 0.010 * out_); return mix(1.0, smoothstep(-soft, soft, abs(aside) - rg_world.w), smoothstep(-0.3, 0.3, out_ / rg_world.w)); }
 
 // single stones: one in every cell or none, each with a sunny side, a dark one and a long shadow. x how much of the spot it covers, y how light it is, z how dark its shadow
 vec3 rg_stones(vec2 at, float size, float much, vec2 sunny, float least, float dot_wide) {
@@ -56,24 +59,32 @@ void ring_ground(vec3 from, vec3 d, vec3 d_x, vec3 d_y, bool shaded, out vec3 in
 	float r = length(l), off = r - rg_far, run = atan(l.x, l.y) * rg_far; vec2 out_way = l / r, on_way = vec2(out_way.y, -out_way.x);
 	vec2 a_x = vec2(dot(l_x, on_way) * rg_far / r, dot(l_x, out_way)), a_y = vec2(dot(l_y, on_way) * rg_far / r, dot(l_y, out_way)); float dot_run = max(abs(a_x.x), abs(a_y.x)), dot_off = max(abs(a_x.y), abs(a_y.y)); // how much of the ring lies in one dot
 	float slant = clamp(-(d.y + rg_slope(dot(p, rg_to)) * dot(d, rg_to)) / sqrt(1.0 + pow(rg_slope(dot(p, rg_to)), 2.0)), 0.02, 1.0); run += drift * 0.006;
+	vec3 e = rg_world.xyz - from; float mid = dot(e, d), past = sqrt(max(dot(e, e) - mid * mid, 0.0)), wide = length(d_y - d) * mid; bool on_ball = mid > 0.0 && past < rg_world.w * 1.07;
+	float swept = 9.0, heaped = 0.0, round_it = atan(l.x, l.y) * rg_far; // from the edge of the nearest swept gap; what lies piled up beside it
+	for (int i = 0; i < rg_block_n; i++) {
+		vec4 k = rg_blocks[i]; vec2 at_it = vec2(round_it, off) - k.xy; float along_it = max(abs(at_it.x) - 0.8 * k.w, 0.0) / (1.7 * k.z), shut = max(1.0 - along_it * along_it / 9.0, 0.0), w = 1.25 * k.z * shut * shut, side = abs(at_it.y), there = side - w; if (side > 6.0 * k.z || shut <= 0.0) continue;
+		float push = min(w * exp(-max(there, 0.0) / (1.6 * k.z)), side); off -= sign(at_it.y) * push; swept = min(swept, there + 0.25 * smoothstep(0.55, 0.15, shut)); heaped = max(heaped, exp(-pow(max(there, 0.0) / (0.7 * k.z), 2.0)) * w / (1.45 * k.z));
+	}
 	float wander = 0.22 * (textureGrad(gas_map, vec2(run / 47.0, off / 11.0), vec2(a_x.x / 47.0, a_x.y / 11.0), vec2(a_y.x / 47.0, a_y.y / 11.0)).x - 0.5), span = rg_from.y - rg_from.x;
-	vec4 b = textureGrad(rg_bands, vec2((r + wander - rg_from.x) / span, 0.5), vec2(a_x.y / span, 0.0), vec2(a_y.y / span, 0.0));
+	vec4 b = textureGrad(rg_bands, vec2((rg_far + off + wander - rg_from.x) / span, 0.5), vec2(a_x.y / span, 0.0), vec2(a_y.y / span, 0.0));
+	float torn = 0.34 * (textureGrad(gas_map, vec2(run / 9.1, off / 5.3), vec2(a_x.x / 9.1, a_x.y / 5.3), vec2(a_y.x / 9.1, a_y.y / 5.3)).y - 0.5) + 0.20 * (textureGrad(gas_map, vec2(run / 2.7 + 0.3, off / 2.1), vec2(a_x.x / 2.7, a_x.y / 2.1), vec2(a_y.x / 2.7, a_y.y / 2.1)).x - 0.5) + 0.05 * (textureGrad(gas_map, vec2(run / 0.9 + 0.7, off / 0.8), vec2(a_x.x / 0.9, a_x.y / 0.8), vec2(a_y.x / 0.9, a_y.y / 0.8)).y - 0.5); // no gap has a shore as straight as a ruler
+	b.r = textureGrad(rg_bands, vec2((rg_far + off + wander + torn - rg_from.x) / span, 0.5), vec2(a_x.y / span, 0.0), vec2(a_y.y / span, 0.0)).r * smoothstep(-0.05, 0.12, swept + 0.8 * torn);
 	// along the ring it is not the same everywhere: long banks, and in them clumps that trail behind; the finer ones only close by. Where a dot holds more than a clump is wide it fades into its middle by itself (the coarser maps)
 	#define RG_THREAD(L, W, S, C) textureGrad(gas_map, vec2(run / L + S + 0.35 * (off + wander) / L, (off + wander) / W + S * 3.7), vec2(a_x.x / L, a_x.y / W), vec2(a_y.x / L, a_y.y / W)).C
 	float t1 = RG_THREAD(61.0, 5.3, 0.13, x), t2 = RG_THREAD(29.0, 0.43, 0.41, y), t3 = RG_THREAD(17.0, 0.15, 0.77, x);
 	float thread = 0.34 * t1 + 0.34 * t2 + 0.32 * t3, open = smoothstep(0.34, 0.62, thread);
-	float much = b.r * mix(1.0, 0.45 + 0.95 * open, b.a), light_ = clamp(b.g + 0.50 * (thread - 0.5), 0.0, 1.0);
+	float much = b.r * mix(1.0, 0.45 + 0.95 * open, b.a), light_ = clamp(b.g + 0.50 * (thread - 0.5) + 0.30 * heaped, 0.0, 1.0);
 	vec2 sun_on = vec2(-sin(rg_shade.x), -cos(rg_shade.x)), sunny = normalize(vec2(dot(sun_on, on_way), dot(sun_on, out_way)) + vec2(-0.55, 0.0)); // along the ring, outward: where its sun stands
 	vec3 col = mix(rg_dim, rg_pale, light_) * mix(vec3(0.92, 0.95, 1.02), vec3(1.05, 1.0, 0.90), b.b); covers = 1.0 - exp(-much * 6.0 / max(slant, 0.10));
 	// Close up it is no sheet but ice and stones by the million: from hills to boulders, each size as long as one can tell it apart, close together where a strand is thick; between them one looks down into the dark of the ring. From far they run into one another and are its bands
 	float px = max(dot_run, dot_off), dark = 0.0, near = smoothstep(0.026, 0.005, px); vec2 at = vec2(run, off + wander);
 	if (px < 0.045) {
-		float strand = 0.5 * RG_THREAD(9.0, 0.105, 0.53, x) + 0.5 * RG_THREAD(4.1, 0.041, 0.17, y); strand = smoothstep(0.30, 0.64, strand) * smoothstep(0.02, 0.50, much); float floor_ = smoothstep(0.35, 0.75, b.r);
-		covers *= mix(1.0, mix(0.42 + 0.45 * strand, 1.0, floor_), smoothstep(0.045, 0.022, px)); col *= mix(1.0, 0.34 + 0.40 * strand, near);
+		float strand = 0.5 * RG_THREAD(9.0, 0.105, 0.53, x) + 0.5 * RG_THREAD(4.1, 0.041, 0.17, y); strand = smoothstep(0.30, 0.64, strand) * smoothstep(0.0, 0.40, much); float shore = smoothstep(0.30, 0.15, much) * smoothstep(0.0, 0.10, much), floor_ = smoothstep(0.35, 0.75, b.r);
+		covers *= mix(1.0, on_ball ? mix(0.42 + 0.45 * strand, 1.0, floor_) : smoothstep(0.02, 0.22 + 0.10 * (1.0 - light_), strand + 0.10 * floor_ + 0.3 * heaped), smoothstep(0.045, 0.022, px)) * mix(1.0, smoothstep(0.13, 0.24, much + 0.12 * (strand - 0.5)), smoothstep(0.024, 0.012, px)); // close up a shore is no soft edge: the sheet stops, and single stones lie beyond it // true holes, but none through which the planet would shine col *= mix(1.0, 0.30 + 0.36 * strand, near);
 		for (int k = 0; k < 5; k++) {
 			float size = k == 0 ? 0.43 : k == 1 ? 0.17 : k == 2 ? 0.074 : k == 3 ? 0.033 : 0.015, sees = smoothstep(0.26 * size, 0.10 * size, px); if (sees <= 0.0) break;
-			vec3 s = rg_stones(at * (1.0 + 0.07 * float(k)) + float(k) * 5.3, size, (k == 0 ? 0.05 : k == 1 ? 0.16 : k == 2 ? 0.45 : 0.75) * rg_stony.x * (0.25 + 0.75 * strand) * smoothstep(0.02, 0.35, much), sunny, k == 0 ? 0.07 : k == 1 ? 0.12 : 0.17, 0.5 * px) * sees;
-			dark = max(dark * (1.0 - s.x), s.z * 0.55); covers = mix(covers, 1.0, s.x); col = mix(col, mix(rg_dim, rg_pale, 0.25 + 0.75 * light_) * (0.10 + 1.35 * s.y / sees), s.x);
+			vec3 s = rg_stones(at * (1.0 + 0.07 * float(k)) + float(k) * 5.3, size, (k == 0 ? 0.05 : k == 1 ? 0.16 : k == 2 ? 0.45 : 0.75) * rg_stony.x * max((0.25 + 0.75 * strand) * smoothstep(0.0, 0.30, much), k > 1 ? 0.55 * shore : 0.0), sunny, k == 0 ? 0.07 : k == 1 ? 0.12 : 0.20, 0.5 * px) * sees;
+			dark = max(dark * (1.0 - s.x), s.z * 0.55); covers = mix(covers, 1.0, s.x); col = mix(col, mix(rg_dim, rg_pale, 0.35 + 0.65 * light_) * (0.12 + 1.75 * s.y / sees), s.x);
 		}
 	}
 	vec2 g1 = rg_glints(at, 1.03, 1.2 * much, px), g2 = rg_glints(at * 1.13 + 3.7, 0.41, 1.4 * much, px); float glint = g1.x * g1.y + 0.7 * g2.x * g2.y;
@@ -84,7 +95,9 @@ void ring_ground(vec3 from, vec3 d, vec3 d_x, vec3 d_y, bool shaded, out vec3 in
 		float stands = max(rg_spikes(run, -away, rg_torn.w, rg_torn.z, dot_run), rg_spikes(run + 5.7, -away, 0.37 * rg_torn.w, 0.42 * rg_torn.z, dot_run)), crest = smoothstep(0.16, 0.02, abs(away - 0.05)) * b.r;
 		covers = max(covers, stands); col = mix(col, rg_pale * 0.20, stands); col = mix(col, rg_pale * 1.25, crest * (1.0 - dark));
 	}
-	ink = rg_pale * sun_colour * (0.45 * rg_stony.y * glint * sun) + col * mix(rg_night * 9.0, sun_colour * rg_day * (1.0 - dark), sun); // in the shadow it is no hole: the planet and the bright part of the ring still light it
+	float calm = mix(rg_calm, 1.0, smoothstep(6.0, 18.0, length(p.xz)));
+	ink = rg_pale * sun_colour * (0.45 * rg_stony.y * glint * sun) + col * mix(rg_night * 9.0, sun_colour * rg_day * calm * (1.0 - dark), sun); // in the shadow it is no hole: the planet and the bright part of the ring still light it
 	covers *= hit.y * smoothstep(rg_from.y, rg_from.y - 12.0, r);
-	vec3 e = rg_world.xyz - from; float mid = dot(e, d), past = sqrt(max(dot(e, e) - mid * mid, 0.0)), wide = length(d_y - d) * mid; if (mid > 0.0 && hit.x > mid) covers *= smoothstep(-0.6 * wide, 0.6 * wide, past - rg_world.w); // the ball hides what lies behind it
+	if (on_ball) { float below = smoothstep(-9.5, -6.5, off) * hit.y; ink = mix(vec3(0.0036, 0.0038, 0.0074), ink, covers); covers = mix(covers, 1.0, below); } // under the fight one looks down into the depth of the ring and never on the planet
+	if (mid > 0.0 && hit.x > mid) covers *= smoothstep(-0.6 * wide, 0.6 * wide, past - rg_world.w); // the ball hides what lies behind it
 }

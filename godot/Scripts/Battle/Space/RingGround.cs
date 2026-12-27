@@ -12,6 +12,8 @@ public sealed record RingGround
 {
     /// <summary>Degrees the ring runs aslant under the field; from the planet's middle to the middle of the field along the ring; the planet's radius.</summary>
     public float Side { get; init; } = -18; public float Far { get; init; } = 70; public float Large { get; init; } = 14;
+    /// <summary>How far along the ring the planet stands aside from the middle its bands run round, in kilometres (minus: to the left): so that the picture's side cuts it off.</summary>
+    public float Aside { get; init; }
     /// <summary>How deep under the ships it lies; from where northward it leans away, till where ever steeper, how steep then.</summary>
     public float Low { get; init; } = 0.35f; public float From { get; init; } = -1; public float Till { get; init; } = 7; public float Steep { get; init; } = 0.75f;
     /// <summary>The shadow: how many degrees its axis is turned from the line between the planet and the field; how soft its edge is.</summary>
@@ -21,7 +23,7 @@ public sealed record RingGround
     float Sink(float n) { float each = Steep / (Till - From), u = Math.Clamp(n - From, 0, Till - From); return each * u * u / 2 + Steep * Math.Max(n - Till, 0); }
     float Way(float n) { float each = Steep / (Till - From), u = Math.Clamp(n - From, 0, Till - From); return Math.Min(n, Till) + each * each * u * u * u / 6 + Math.Max(n - Till, 0) * MathF.Sqrt(1 + Steep * Steep); }
     /// <summary>The planet's middle: in the ring's own face, so many kilometres along it.</summary>
-    public Vector3 World { get { float n = Till + (Far - Way(Till)) / MathF.Sqrt(1 + Steep * Steep); return To * n + Vector3.Down * (Low + Sink(n)); } }
+    public Vector3 World { get { float n = Till + (Far - Way(Till)) / MathF.Sqrt(1 + Steep * Steep); return To * n + Along * Aside + Vector3.Down * (Low + Sink(n)); } }
     /// <summary>Straight up from the ring where it holds the planet: the planet's axis.</summary>
     public Vector3 Pole => (Vector3.Up + To * Steep).Normalized();
     /// <summary>Where the planet's day comes from. True to its shadow one would see nearly all of its night, a black disc with a bright rim, and that is a hole and no planet: so its sun stands farther to the side.</summary>
@@ -33,7 +35,7 @@ public sealed record RingGround
     /// <summary>How much of the sun gets past the planet to a spot of the field (metres), as the ring under it has it (rg_sun): for <see cref="SpaceMap.Night"/> (ships too) or <see cref="SpaceMap.Dusk"/> (only stones). Never less than <paramref name="least"/>: rocks in the shadow keep their shape.</summary>
     public Func<Vector3, float> Night(Basis sky, float least)
     {
-        var along = sky * Along; var to = sky * To; float a = Mathf.DegToRad(Shade); return p => { float x = p.Dot(along) / 1000, y = Far - Way(p.Dot(to) / 1000), beyond = x * MathF.Sin(a) + y * MathF.Cos(a), aside = x * MathF.Cos(a) - y * MathF.Sin(a), soft = Soft * (0.20f + 0.010f * beyond); return Mathf.Lerp(least, 1, SpaceForm.Soft(-soft, soft, MathF.Abs(aside) - Large)); };
+        var along = sky * Along; var to = sky * To; float a = Mathf.DegToRad(Shade); return p => { float x = p.Dot(along) / 1000 - Aside, y = Far - Way(p.Dot(to) / 1000), beyond = x * MathF.Sin(a) + y * MathF.Cos(a), aside = x * MathF.Cos(a) - y * MathF.Sin(a), soft = Soft * (0.20f + 0.010f * beyond); return Mathf.Lerp(least, 1, SpaceForm.Soft(-soft, soft, MathF.Abs(aside) - Large)); };
     }
 
     /// <summary>One piece of the ring, in kilometres outward from the planet's middle: how dense (1 hides what lies behind it), how light, how warm (0 to 1).</summary>
@@ -56,8 +58,16 @@ public sealed record RingGround
     }
 
     /// <summary>All of it for a shader that draws it.</summary>
-    public void Put(ShaderMaterial m, SpaceSeen seen, ImageTexture bands, float from, float till)
+    public void Put(ShaderMaterial m, SpaceSeen seen, ImageTexture bands, float from, float till, params SpaceBody[] blocks)
     {
-        var w = seen.Sky * World; m.Put("rg_along", seen.Sky * Along); m.Put("rg_to", seen.Sky * To); m.Put("rg_bend", new Vector4(-Low, From, Till, Steep)); m.Put("rg_far", Far); m.Put("rg_world", new Vector4(w.X, w.Y, w.Z, Large)); m.Put("rg_shade", new Vector2(Mathf.DegToRad(Shade), Soft)); m.Put("rg_bands", bands); m.Put("rg_from", new Vector2(from, till));
+        var w = seen.Sky * World; m.Put("rg_along", seen.Sky * Along); m.Put("rg_to", seen.Sky * To); m.Put("rg_bend", new Vector4(-Low, From, Till, Steep)); m.Put("rg_far", Far); m.Put("rg_world", new Vector4(w.X, w.Y, w.Z, Large)); m.Put("rg_shade", new Vector2(Mathf.DegToRad(Shade), Soft)); m.Put("rg_bands", bands); m.Put("rg_from", new Vector2(from, till)); m.Put("rg_aside", Aside);
+        var at = new Vector4[16]; int n = Math.Min(16, blocks.Length); var along = seen.Sky * Along; var to = seen.Sky * To;
+        for (int i = 0; i < n; i++)
+        {
+            var p = blocks[i].At / 1000; var l = new Vector2(p.Dot(along), Far - Way(p.Dot(to))); float broad = 0, wide = 0; var turn = Basis.FromEuler(blocks[i].Turn);
+            foreach (var v in blocks[i].Form.V) { var q = turn * v * blocks[i].Size / 1000; broad = Math.Max(broad, MathF.Abs(q.Dot(to))); wide = Math.Max(wide, MathF.Abs(q.Dot(along))); }
+            at[i] = new(MathF.Atan2(l.X, l.Y) * Far, l.Length() - Far, broad, wide);
+        }
+        m.SetShaderParameter("rg_blocks", Variant.From(at)); m.Put("rg_block_n", n);
     }
 }
