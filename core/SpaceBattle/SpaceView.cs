@@ -109,6 +109,8 @@ public sealed record ShipView(int Id, SpaceClass Class, Motion Motion, Thrust Th
 /// </summary>
 public sealed record FighterView(int Id, SpaceClass Class, long Hull, long Shield, int SeenBy)
 {
+    /// <summary>It is on its last stretch home, less than 600 m from the hull and straight at it: whoever sees it sees that, an enemy's too. For the picture alone: no computer admiral may read it. rule: m7-space-battle §14.13</summary>
+    public bool Docks { get; init; }
     public int Side => Class.Side;
     /// <summary>Null while it is aboard.</summary>
     public Motion? Motion { get; init; }

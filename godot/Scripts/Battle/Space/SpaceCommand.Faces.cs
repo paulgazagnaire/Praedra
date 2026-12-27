@@ -121,7 +121,7 @@ public partial class SpaceCommand
         foreach (var (ship, box) in _starAt) { var at = new Vector2(box.Position.X - 9, box.GetCenter().Y - 4).Round(); var ink = Yours(ship) ? Blue : Orange; if (HasStar(ship)) { Stamp(on, Star5, at, ink); at.X -= 11; } if (IsAbout(ship)) Stamp(on, About, at, ink); }
     }
     readonly List<(int Ship, Rect2 Box)> _starAt = new();
-    void Stars() { _starAt.Clear(); if (Over || Opening) return; foreach (var n in _s.Names()) if (n.Lit > 0.5f && (HasStar(n.Ship) || IsAbout(n.Ship)) && n.Spots.All(q => InFront(new Vector3(q.X, 0, q.Y)))) { var p = n.Spots.Select(q => Screen(new Vector3(q.X, 0, q.Y))).ToArray(); var box = new Rect2(p[0], Vector2.Zero); foreach (var q in p) box = box.Expand(q); _starAt.Add((n.Ship, box.Grow(n.Half / Pixel()))); } }
+    void Stars() { _starAt.Clear(); if (Over || Opening) return; foreach (var n in _s.Names()) if (n.Lit > 0.5f && (HasStar(n.Ship) || IsAbout(n.Ship)) && n.Spots.All(q => InFront(new Vector3(q.X, 0, q.Y))) && n.Spots.Any(q => Legible(new Vector3(q.X, 0, q.Y))) /* no star and no mark alone in the line under the clock or on a button, over a name that lies under it */) { var p = n.Spots.Select(q => Screen(new Vector3(q.X, 0, q.Y))).ToArray(); var box = new Rect2(p[0], Vector2.Zero); foreach (var q in p) box = box.Expand(q); _starAt.Add((n.Ship, box.Grow(n.Half / Pixel()))); } }
 
     /// <summary>On the card at the end: the Admiral of the side that has won, with a line.</summary>
     (string Name, string Line)? VictorOf(Rules.SpaceBattle ended) => _faces && Rules.SpaceLeaders.AtTheEnd(ended) is { } moment && _leaders[_admirals[ended.Result.Winner]] is { } who ? (who.Name, who.Says(moment)) : null;
