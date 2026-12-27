@@ -40,6 +40,8 @@ internal static partial class SpaceCmd
             "once" => new OnceHead(side),
             "tap" => new OnceHead(side, AttackManner.Close),
             "tapaway" => new OnceHead(side, AttackManner.KeepAway),
+            "tapbig" => new OnceHead(side, AttackManner.Close, big: true),
+            "taptwice" => new OnceHead(side, AttackManner.Close, big: true, meanwhile: new OnceHead(side, AttackManner.Close)),
             "flee" => new FleeHead(side),
             _ when head.StartsWith("click", StringComparison.Ordinal) => new ClickHead(side, head[5..]),
             _ => throw new ArgumentException($"Unknown leader '{who}'."),
@@ -337,7 +339,9 @@ internal static partial class SpaceCmd
     /// themselves. rule: m7-space-battle §9 (order 147)
     /// </summary>
     /// <param name="tap">In this manner, as the game gives that order: all at the enemy nearest to the biggest ship, the small ones beside it until the shield is down, the squadrons by themselves. rule: m7-space-battle §19.6</param>
-    private sealed class OnceHead(int side, AttackManner? tap = null) : ISpaceCommander
+    /// <param name="big">The click is for the first enemy that is not small: whoever plays without thinking clicks the biggest ship he sees, and the small ones come into sight first. Until then he looks for it as if nobody were there.</param>
+    /// <param name="meanwhile">Or he does what this one does until then: a click at whoever is there, and one more at the big one when it comes.</param>
+    private sealed class OnceHead(int side, AttackManner? tap = null, bool big = false, ISpaceCommander? meanwhile = null) : ISpaceCommander
     {
         private readonly NearestHead _looks = new(side);
         private bool _told;
@@ -346,6 +350,8 @@ internal static partial class SpaceCmd
         {
             if (v.Helpless == side) return v.Tick % 10 == 0 ? v.Ships.Where(s => s.Side == side && s.Order?.Kind != SpaceOrderKind.Retreat).Select(s => SpaceOrder.Retreat(s.Id)).ToList() : [];
             if (_told) return [];
+            if (big && !v.Ships.Any(e => e.Side != side && !e.Class.Small) && meanwhile != null) return meanwhile.Think(v);
+            if (big) v = v with { Ships = v.Ships.RemoveAll(e => e.Side != side && e.Class.Small), Marks = v.Marks.RemoveAll(m => m.Class.Small) };
             if (v.Ships.All(e => e.Side == side)) return _looks.Think(v);
             _told = true;
             SpaceOrder At(int id, Motion m) => SpaceOrder.Attack(id, v.Ships.Where(e => e.Side != side).OrderBy(e => SpaceMath.Length(e.Motion.Xmm - m.Xmm, e.Motion.Ymm - m.Ymm)).ThenBy(e => e.Id).First().Id);
