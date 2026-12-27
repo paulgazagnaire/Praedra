@@ -15,9 +15,11 @@ public static class SpaceDye
     static Vector3? Dyed(this Vector3? ink, Basis dye) => ink is { } i ? i.Dyed(dye) : null;
     public static CloudLook Dyed(this CloudLook c, Basis dye, float sunny) => dye == Basis.Identity ? c : c with { Lit = c.Lit is { } lit ? Sunny(lit.Dyed(dye), sunny) : null, Edge = c.Edge.Dyed(dye), Body = c.Body.Dyed(dye), Deep = c.Deep.Dyed(dye), Pale = Pale, Stars = Array.ConvertAll(c.Stars, s => s with { Colour = s.Colour.Dyed(dye) }) };
     /// <summary>The same light with more colour in it (more 0 to 1), up to half as much again and never stronger than 0.64: a desert has to be one in the first picture (<see cref="SpaceMap.Sunny"/>).</summary>
-    static Vector3 Sunny(Vector3 c, float more)
+    static Vector3 Sunny(Vector3 c, float more) { float strong = Strong(c); return Stronger(c, Mathf.Lerp(strong, Math.Max(strong, Math.Min(0.64f, strong * 1.5f)), more)); }
+    /// <summary>The same light, as strong a colour as asked for; never weaker than it was.</summary>
+    public static Vector3 Stronger(Vector3 c, float to)
     {
-        float strong = Strong(c), to = Mathf.Lerp(strong, Math.Max(strong, Math.Min(0.64f, strong * 1.5f)), more); if (to <= strong) return c; static float Light(Vector3 v) => v.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f));
+        float strong = Strong(c); if (to <= strong || strong < 1e-4f) return c; static float Light(Vector3 v) => v.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f));
         var full = Vector3.One * Most(c); full -= (full - c) * (to / strong); return full * (Light(c) / Light(full));
     }
     static float Most(Vector3 c) => Math.Max(c.X, Math.Max(c.Y, c.Z));

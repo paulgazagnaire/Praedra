@@ -131,21 +131,36 @@ public sealed class Veil : SkyPlace
     /// <summary>Over a system its planet stands far down in the hollow, before the wall of cloud, its day on the side of the star.</summary>
     protected override void Far(SpaceSky sky) { if (sky.Over != null) sky.Add(new SpacePlanet { Home = true, HomeBright = 0.32f, At = new Vector3(22500, -70000, -35000), Radius = 12500, NightLost = 1, Drowned = 0.25f }); }
     static readonly Vector3 Rosiest = new(1.02f, 0.235f, 0.500f), Violets = new(0.0250f, 0.0075f, 0.0380f), Teals = new(0.034f, 0.235f, 0.225f);
-    /// <summary>Over a desert world its rosy clouds are sand and its violet ones bone, and what the sun does not reach is slate: with a brown shade light and dark were one brown and every cloud flat. Over a swamp world all of it is grey-green haze, over a gas giant the giant's own haze, paler; over every other world it stays as it was drawn.
-    /// The colour is the haze of that very world, never strong and never lighter than it was: the ships have to win. A world whose own haze is violet or rose keeps the clouds as they were drawn; a desert under a cold one takes its ground instead, and none comes nearer to orange than sand does.</summary>
+    /// <summary>Over a desert world its rosy clouds are sand and its violet ones bone, and what the sun does not reach is slate: with a brown shade light and dark were one brown and every cloud flat. Over a swamp world all of it is grey-green haze, over a warm gas giant the giant's own haze, paler, over a cool one the same haze, stronger.
+    /// The colour is the haze of that very world and never lighter than it was drawn: the ships have to win. A world whose own haze is violet or rose (Needlepeak, Lowlight, Kunavari) keeps the clouds as they were drawn, for they are of that colour already, and so does every other kind of world.</summary>
     public override Basis Dye(PlanetLook world)
     {
-        if (world.Kind is not ("desert" or "swamp" or "gas")) return Basis.Identity; static float Light(Vector3 c) => c.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f)); static Vector3 To(Vector3 was, float much, float r, float g, float b) => SpaceHome.Tone(new Vector3(r, g, b), much * Light(was), 0.5f);
-        static Vector3 Held(Vector3 c) => c with { Y = c.Z + Math.Clamp(c.Y - c.Z, 0.50f * (c.X - c.Z), 0.74f * (c.X - c.Z)) }; // the hue of a warm one: nearer to red it is the enemy's, nearer to green a swamp's
-        var haze = Ink.Of(world.HazeCol); bool warm = haze.X >= haze.Y && haze.Y >= haze.Z; Vector3 slate = To(Violets, 1.15f, 0.37f, 0.388f, 0.435f), cold = SpaceHome.Tone(new Vector3(0.34f, 0.72f, 0.88f), 0.72f * Light(Teals), 0.60f);
-        Basis All(Vector3 lit, Vector3 shade, Vector3 star, float dim = 1) => SpaceDye.Of((Rosiest, lit * (dim * (0.72f + 0.40f * Math.Min(1, Light(haze) / 0.70f)) * Light(Rosiest) / Light(lit))), (Violets, shade), (Teals, star));
-        if (world.Kind == "swamp") return SpaceDye.Of((Rosiest, SpaceHome.Tone(haze, 1, 0.5f).Lerp(SpaceHome.Tone(new Vector3(0.52f, 0.80f, 0.50f), 1, 0.58f), 0.6f) * 0.76f * Light(Rosiest)), (Violets, To(Violets, 1.05f, 0.22f, 0.40f, 0.36f)), (Teals, To(Teals, 0.55f, 0.80f, 0.86f, 0.50f)));
-        if (haze.Y < Math.Min(haze.X, haze.Z)) return Basis.Identity; // violet or rose dust of its own, as over Needlepeak: these clouds are of that colour already
-        if (world.Kind == "gas") return warm ? All(Held(SpaceHome.Tone(haze, 1, 0.44f)), slate, cold) : All(SpaceHome.Tone(haze, 1, 0.44f), SpaceHome.Tone(Ink.Of(world.Pal[2]), 1.05f * Light(Violets), 0.5f), SpaceHome.Tone(new Vector3(0.95f, 0.72f, 0.40f), 0.70f * Light(Teals), 0.60f), 0.85f); // a cool one has a warm star in it
-        if (!warm) haze = Ink.Of(world.Pal[1]); var plain = new Vector3(1, 0.80f, 0.42f); var own = SpaceHome.Calm(haze, 0.66f); /* not Tone: it lets no warm colour be stronger than 0.5 */ return All(Held((plain / Light(plain)).Lerp(own / Light(own), 0.72f)), slate, cold);
+        var haze = Ink.Of(world.HazeCol); if (world.Kind is not ("desert" or "swamp" or "gas") || haze.Y < Math.Min(haze.X, haze.Z)) return Basis.Identity;
+        return world.Kind == "swamp" ? Swamp(haze) : world.Kind == "desert" ? Sand(Warm(haze) ? haze : Ink.Of(world.Pal[1])) : Warm(haze) ? Cream(haze) : Cool(haze, Ink.Of(world.Pal[2]), SpaceDye.Strong(Ink.Of(world.Pal[0])));
     }
+    static bool Warm(Vector3 c) => c.X >= c.Y && c.Y >= c.Z;
+    static float Light(Vector3 c) => c.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f));
+    static Vector3 To(Vector3 was, float much, float r, float g, float b, float top = 0.5f) => SpaceHome.Tone(new Vector3(r, g, b), much * Light(was), top);
+    /// <summary>The hue of a warm one is held between two others: nearer to red it is the enemy's, nearer to green a swamp's.</summary>
+    static Vector3 Held(Vector3 c) => c with { Y = c.Z + Math.Clamp(c.Y - c.Z, 0.50f * (c.X - c.Z), 0.74f * (c.X - c.Z)) };
+    /// <summary>What the sun falls on, what it does not reach, and the gas round the star. A darker haze gives darker clouds.</summary>
+    static Basis Clouds(Vector3 haze, Vector3 lit, Vector3 shade, Vector3 star, float dim = 1) => SpaceDye.Of((Rosiest, lit * (dim * (0.72f + 0.40f * Math.Min(1, Light(haze) / 0.70f)) * Light(Rosiest) / Light(lit))), (Violets, shade), (Teals, star));
+    static Basis Warmly(Vector3 haze, Vector3 lit) => Clouds(haze, Held(lit), To(Violets, 1.15f, 0.37f, 0.388f, 0.435f), To(Teals, 0.55f, 0.62f, 0.80f, 0.78f)); // slate in the shade
+    static Basis Cream(Vector3 haze) => Warmly(haze, SpaceHome.Tone(haze, 1, 0.44f));
+    static Basis Sand(Vector3 haze) { var plain = new Vector3(1, 0.80f, 0.42f); var own = SpaceHome.Calm(haze, 0.66f); /* not Tone: it lets no warm colour be stronger than 0.5 */ return Warmly(haze, (plain / Light(plain)).Lerp(own / Light(own), 0.72f)); }
+    static Basis Swamp(Vector3 haze) => SpaceDye.Of((Rosiest, SpaceHome.Tone(haze, 1, 0.5f).Lerp(SpaceHome.Tone(new Vector3(0.52f, 0.80f, 0.50f), 1, 0.58f), 0.6f) * 0.76f * Light(Rosiest)), (Violets, To(Violets, 1.05f, 0.22f, 0.40f, 0.36f)), (Teals, To(Teals, 0.55f, 0.80f, 0.86f, 0.50f)));
+    /// <summary>A cool giant stays a coloured nebula. It needs two hues, as the first drawing has rose and violet, or lit and shaded cloud are one grey: the lit side is the giant's own haze with a little of its bands, made stronger; the shade is petrol under a green one or a pale blue one and indigo under a deep blue one, so that no two of them look alike. The star is a dusty rose: gas is dark, and every dark yellow is brown.</summary>
+    static Basis Cool(Vector3 haze, Vector3 bands, float deep)
+    {
+        float blue = Mathf.SmoothStep(-0.10f, 0.20f, (haze.Z - haze.Y) / Math.Max(haze.X, Math.Max(haze.Y, haze.Z))), indigo = blue * Mathf.SmoothStep(0.40f, 0.78f, deep);
+        var own = (haze / Light(haze)).Lerp(bands / Light(bands), 0.35f); own = SpaceHome.Tone(SpaceDye.Stronger(own, 1.3f * SpaceDye.Strong(own)), 1, Mathf.Lerp(0.44f, 0.58f, blue)); // a green as strong as the blue is lime
+        var shade = new Vector3(0.10f, 0.34f, 0.36f).Lerp(new Vector3(0.28f, 0.25f, 0.85f), indigo);
+        return Clouds(haze, own, SpaceHome.Tone(shade, 1.10f * Light(Violets), 0.68f), To(Teals, 0.85f, 0.80f, 0.42f, 0.78f, Mathf.Lerp(0.28f, 0.50f, blue)), 0.85f);
+    }
+    /// <summary>What the gas round the star has more of its own over sand and over a cream giant: it is blue there. It must not go through <see cref="Dye"/>: the sun, the skin of the walls and the pale clouds all hold a share of the star's ink, and a blue one takes the warmth out of the sand.</summary>
+    static Vector3 Bluer(PlanetLook world, Basis dye) => dye != Basis.Identity && (world.Kind == "desert" || world.Kind == "gas" && Warm(Ink.Of(world.HazeCol))) ? To(Teals, 0.72f, 0.34f, 0.72f, 0.88f, 0.60f) - dye * Teals : Vector3.Zero;
     /// <summary>Sand looks like sand where the sun falls on it; a world of ash stays ash.</summary>
     public override float Sunny(PlanetLook world) => world.Kind == "desert" ? Mathf.SmoothStep(0.28f, 0.46f, SpaceDye.Strong(Dye(world) * Rosiest)) : 0;
     protected override ImageTexture[] Paint() => [SkyNoise.Paint(1536, 1536, false, Behind), Cloud()];
-    public override void More(Node3D root, SpaceSeen seen) { var sky = Whole(root, seen, "Maps/veil_sky"); sky.Put("paint_map", Pictures[0]); sky.Put("wall_map", Pictures[1]); sky.Put("reach", Reach); sky.Put("born", Born); if (seen.Over is { } world) sky.Put("dye", Dye(world)); }
+    public override void More(Node3D root, SpaceSeen seen) { var sky = Whole(root, seen, "Maps/veil_sky"); sky.Put("paint_map", Pictures[0]); sky.Put("wall_map", Pictures[1]); sky.Put("reach", Reach); sky.Put("born", Born); if (seen.Over is { } world) { var dye = Dye(world); sky.Put("dye", dye); sky.Put("bluer", Bluer(world, dye)); } }
 }
