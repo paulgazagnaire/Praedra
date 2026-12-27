@@ -40,6 +40,7 @@ public sealed partial class ComputerAdmiral
     private const int Whim = 60;
     private const int AtHome = 75;                 // who defends has no reason to fly out: the others have to come (Admiral, 2026-12-26). Above everything else but a strike of many bombers. rule: m7-space-battle §30.3
     private const int ChargeAhead = 25;            // where a charge makes sense it has so many points more than the best of the others: it is taken about five times of six. DEFAULT. rule: m7-space-battle §30.13
+    private const int ChargeBehind = 11;          // in a fight whose row says `Charge/3` so many less than the best of the others: with one other plan, and a whim of 0 to 60 for each, it is taken every third time (49 x 50 / 2 of 61 x 61). DEFAULT. rule: m7-space-battle §31.1
     private const long ChargeAsideMm = 3_000_000;  // so far aside. DEFAULT. rule: m7-space-battle §30.13
     private const int SplitTicks = 250;            // between the first and the last of them, as reckoned: with more it is no charge from that side. In the open it is 8 to 21 s, round the ice of No Way Out 43 to 113. DEFAULT. rule: m7-space-battle §30.13
     private const int WornPercent = 95;            // of hull and shield of all of them: with less somebody shells them from further off than they reach, and lying still is over. DEFAULT. rule: m7-space-battle §30.13
@@ -139,7 +140,7 @@ public sealed partial class ComputerAdmiral
         if (bombers >= StrikeFrom && bigFoes > 0 && _p.Big.Count > 0) all.Add((AdmiralPlan.StripAndStrike, 45 + Math.Min(30, bombers * 6)));
         if (_d.Specials && bigFoes == 1 && escorts * 4 < lone && _p.Small.Count >= 4 && _p.Big.Count > 0 && _p.Foes.Exists(f => !f.Class.Small && f.Class.Armoured)) all.Add((AdmiralPlan.Raid, 60 + (Hand ? 0 : 20) - stronger));
         // the last one, so that every draw before it stays the same. rule: m7-space-battle §30.13
-        if (_d.Charge && Charges) all.Add((AdmiralPlan.Charge, all.Max(a => a.Item2) + (_p.View.Scene.ChargeEven ? 0 : ChargeAhead)));
+        if (_d.Charge && Charges) all.Add((AdmiralPlan.Charge, all.Max(a => a.Item2) + (_p.View.Scene.ChargeOneIn switch { 0 => ChargeAhead, 2 => 0, _ => -ChargeBehind })));
         return all;
     }
 
