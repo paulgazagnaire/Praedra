@@ -4,6 +4,7 @@ public sealed partial class SpaceShip
 {
     internal AttackManner Habit;  // how it was told to attack last: what it takes on by itself afterwards it attacks the same way. rule: m7-space-battle §23.5
     internal int KeptOff;         // keeping away: the distance below which it backs off, as its way was laid out for. rule: m7-space-battle §23.2
+    internal int EyesUntil;       // keeping away: until then it counts on a friend who saw its target just now. rule: m7-space-battle §23.2
     internal int RoundOff, RoundSince; // from behind: the nearest to the stern that it has come, degrees off it, and since when it has got no nearer. rule: m7-space-battle §23.4
 }
 
@@ -45,7 +46,7 @@ public sealed partial class SpaceBattle
     private SpaceClass FarOff(SpaceShip s, SpaceShip t)
     {
         long reach = s.Class.LongReachMm, near = reach * KeepAtPercent / 100, band = reach * (KeepAtPercent - GiveWayPercent) / 100;
-        long eyes = Data.Params.Fog && !SeenByAnother(s, t) ? s.Class.SightMm * (long)InSightPercent / 100 : long.MaxValue; near = Math.Min(near, eyes);
+        long eyes = Data.Params.Fog && !(s.Order?.Target == t.Id && Tick < s.EyesUntil) && !SeenByAnother(s, t) ? s.Class.SightMm * (long)InSightPercent / 100 : long.MaxValue; near = Math.Min(near, eyes);
         if (Data.Params.KeepsFromAll) near = Math.Max(near, Math.Min(ClearOfOthers(s, t, near - band) + band, eyes));
         return Ranged(s.Class, near, near - band);
     }
@@ -76,12 +77,19 @@ public sealed partial class SpaceBattle
 
     private bool SeenByAnother(SpaceShip s, SpaceShip t)
     {
-        foreach (var f in _ships) if (f.Id != s.Id && f.Side == s.Side && !f.Gone && Sight.Sees(ToSee(t, Sight.From(f.Class, f.M.Xmm, f.M.Ymm)), t.Class, t.M)) return true;
+        foreach (var f in _units) if (f.Id != s.Id && f.Side == s.Side && f.Out && (Data.Params.KeepsFromAll || f.Squadron == null) && Sight.Sees(ToSee(t, Sight.From(f.Class, f.M.Xmm, f.M.Ymm)), t.Class, t.M)) return true;
         return false;
     }
 
     /// <summary>Who sees the target changes all the time, and with it the distance it keeps; so does the way in which the hull of a held ship lies.</summary>
-    private void KeepRange(SpaceShip s) { if (s.Order is { Manner: AttackManner.KeepAway or AttackManner.Hold } o) s.Helm = HelmOf(s, o); }
+    private void KeepRange(SpaceShip s)
+    {
+        if (s.Order is not { Manner: AttackManner.KeepAway or AttackManner.Hold } o) return;
+        if (Data.Params.KeepsFromAll && o.Manner == AttackManner.KeepAway && SeenByAnother(s, _ships[o.Target])) s.EyesUntil = Tick + EyesLastTicks;
+        s.Helm = HelmOf(s, o);
+    }
+
+    private const int EyesLastTicks = 100; // a squadron that circles sees its target now and then: the ship does not go to and fro with it. rule: m7-space-battle §23.2
 
     private const long OtherRangeMm = 300_000; // it lays its way out anew when the distance to keep has changed by so much since it did
 
