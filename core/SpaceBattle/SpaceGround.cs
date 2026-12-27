@@ -7,7 +7,11 @@ using Praedra.Core.Data;
 namespace Praedra.Core.SpaceBattle;
 
 /// <summary>Where one side of a place starts: the middle of its fleet in millimetres, and where its bows point, in millionths of a degree. rule: m7-space-battle §20.1</summary>
-public readonly record struct SideStart(long X, long Y, int Heading);
+public readonly record struct SideStart(long X, long Y, int Heading)
+{
+    /// <summary>Where it starts in the wide field, millimetres, when it does not simply go out with the rocks: an Edict needs three kilometres to come about, and a start between two rocks has no room for it. rule: m7-space-battle §20.2</summary>
+    public (long X, long Y)? InWide { get; init; }
+}
 
 /// <summary>A named place of the ground that a fight can be about: its middle, and how near to it one has to be, in millimetres. rule: m7-space-battle §31.9</summary>
 public readonly record struct GroundMark(string Name, long X, long Y, long ReachMm)
@@ -33,12 +37,12 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
 
     /// <summary>
     /// The same place for a fight with an Edict. A rock or a cloud goes further out as one body round its <see cref="SpaceShape.Middle"/> and grows as one body, so what is drawn round that middle
-    /// stays what is there. A row `wide` of the file puts one rock elsewhere in this field only (<see cref="SpaceShape.InWide"/>). rule: m7-space-battle §20.2
+    /// stays what is there. A row `wide` of the file puts one rock elsewhere in this field only (<see cref="SpaceShape.InWide"/>), a row `wideside` one start (<see cref="SideStart.InWide"/>). rule: m7-space-battle §20.2
     /// </summary>
     public SpaceGround Wide => IsWide ? this : this with
     {
         IsWide = true, RadiusMm = Out(RadiusMm), NearMm = Out(NearMm), Rocks = Rocks.Select(Out).ToImmutableArray(), Gas = Gas.Select(Out).ToImmutableArray(),
-        Sides = Sides.Select(s => s with { X = Out(s.X), Y = Out(s.Y) }).ToImmutableArray(),
+        Sides = Sides.Select(s => s.InWide is var (x, y) ? new SideStart(x, y, s.Heading) : s with { X = Out(s.X), Y = Out(s.Y) }).ToImmutableArray(),
         Marks = Marks.Select(m => m with { X = Out(m.X), Y = Out(m.Y) }).ToImmutableArray(), // it goes out with its body; guns reach no further there
     };
 
@@ -67,8 +71,9 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
         SideStart Start(int k)
         {
             var own = Sides[degrees == 180 ? 1 - k : k];
-            var (x, y) = degrees is 0 or 180 ? To(own.X, own.Y) : (0, own.Y);
-            return new SideStart(x, y, Sides[k].Heading);
+            (long X, long Y) At(long x, long y) => degrees is 0 or 180 ? To(x, y) : (0, y);
+            var (x, y) = At(own.X, own.Y);
+            return new SideStart(x, y, Sides[k].Heading) { InWide = own.InWide is var (farX, farY) ? At(farX, farY) : null };
         }
         return this with
         {
@@ -173,6 +178,7 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
         var looks = new SortedDictionary<int, string>();
         var inWide = new SortedDictionary<int, (long X, long Y)>();
         var sides = new SideStart?[2];
+        var wideSides = new (long X, long Y)?[2];
         var marks = new List<GroundMark>();
         for (int r = 0; r < t.RowCount; r++)
         {
@@ -196,6 +202,10 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
                     if (n is < 0 or > 1 || sides[n] != null) throw new DataLoadException($"{t.Where(r)}: a place has one side 0 and one side 1.");
                     sides[n] = new SideStart(x, y, SpaceMath.Wrap(t.GetInt(r, "heading_deg") * (long)SpaceMath.Degree));
                     break;
+                case "wideside": // rule: m7-space-battle §20.2
+                    if (n is < 0 or > 1 || wideSides[n] != null) throw new DataLoadException($"{t.Where(r)}: a place has one side 0 and one side 1 in the wide field.");
+                    wideSides[n] = (x, y);
+                    break;
                 default: throw new DataLoadException($"{t.Where(r)}: a place has no '{kind}'.");
             }
             long Size() => t.GetInt(r, "radius_m") is > 0 and int m ? m * 1000L : throw new DataLoadException($"{t.Where(r)}: a radius must be above 0.");
@@ -208,6 +218,7 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
         if (radius <= 0) throw new DataLoadException($"{t.Source}: '{id}' has no field.");
         if (sides[0] is not { } one || sides[1] is not { } two) throw new DataLoadException($"{t.Source}: '{id}' needs a side 0 and a side 1.");
         foreach (var s in new[] { one, two }) if (SpaceMath.Length(s.X, s.Y) >= radius) throw new DataLoadException($"{t.Source}: a side of '{id}' starts off the field.");
+        foreach (var s in wideSides) if (s is var (x, y) && SpaceMath.Length(x, y) >= Out(radius)) throw new DataLoadException($"{t.Source}: a side of '{id}' starts off the wide field.");
         foreach (int n in looks.Keys) if (!rocks.ContainsKey(n)) throw new DataLoadException($"{t.Source}: '{id}' has a look for rock {n}, but no such rock.");
         foreach (var (n, at) in inWide)
         {
@@ -215,6 +226,6 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
             if (SpaceMath.Length(at.X, at.Y) >= Out(radius)) throw new DataLoadException($"{t.Source}: rock {n} of '{id}' stands off the wide field.");
         }
         ImmutableArray<SpaceShape> Shapes(SortedDictionary<int, (string Size, List<Circle> C)> d) => d.Select(k => new SpaceShape(k.Key, k.Value.Size, k.Value.C.ToImmutableArray())).ToImmutableArray();
-        return new SpaceGround(id, radius, Shapes(rocks).Select(s => s with { Look = looks.GetValueOrDefault(s.Id), InWide = inWide.TryGetValue(s.Id, out var at) ? at : null }).ToImmutableArray(), Shapes(gas), ImmutableArray.Create(one, two)) { NearMm = near, Marks = marks.ToImmutableArray() };
+        return new SpaceGround(id, radius, Shapes(rocks).Select(s => s with { Look = looks.GetValueOrDefault(s.Id), InWide = inWide.TryGetValue(s.Id, out var at) ? at : null }).ToImmutableArray(), Shapes(gas), ImmutableArray.Create(one with { InWide = wideSides[0] }, two with { InWide = wideSides[1] })) { NearMm = near, Marks = marks.ToImmutableArray() };
     }
 }
