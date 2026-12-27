@@ -62,11 +62,14 @@ public sealed partial class SpaceCommand
     /// <summary>What stands under the clock. Empty when there is nothing to say any more.</summary>
     public string TaskSays => Duty == null || Over ? "" : DutyIs switch { Rules.SpaceTaskKind.Raid => RaidSays().Text, Rules.SpaceTaskKind.Hold => HoldSays().Text, _ => EscortSays().Text };
 
+    /// <summary>Four hits on its engines, and the player has seen them: it cannot jump any more, whatever the clock says. rule: m7-space-battle §19.3 (T147)</summary>
+    bool Grounded(int ship) => _log.Engines.Any(e => e.Ship == ship && e.Hits >= Rules.Flight.EnginesOut);
+
     (string Text, Color Ink) EscortSays()
     {
         bool own = OnGuard || Watching; float left = Duty.Ready * SpaceLog.Tenth - _clock; string who = IsConvoy ? own ? "The convoy" : "Their convoy" : OnGuard ? $"Your {_log.Ships[Duty.Ships[0]].Class}" : Listed(Duty.Ships);
         if (!own && Jailer is { } j) return ($"Your {j.Class.Name} holds {(IsConvoy ? "their convoy" : Them)} here", Bright); if (OnGuard && _view.Trapped != null) return ("", Bright); // the line above says who keeps him here
-        if (!own && Opener is { } shut) return ($"{who} can jump {(left > 0 ? $"in {Clocked(left)}" : "now")}: your {shut.Class.Name}'s field is off", left > 0 ? Amber : Ui.Enemy); if (left > 0) return ($"{who} can jump in {Clocked(left)}", Bright); if (!own || Watching) return (left > -6 || !IsConvoy ? $"{who} can jump now" : "", own ? Amber : Ui.Enemy);
+        if (!own && Opener is { } shut) return ($"{who} can jump {(left > 0 ? $"in {Clocked(left)}" : "now")}: your {shut.Class.Name}'s field is off", left > 0 ? Amber : Ui.Enemy); if (!own && One && Grounded(Duty.Ships[0])) return ($"{who} cannot jump, its engines are dead{(_view.Helpless == Side ? "" : ": finish it")}", Bright); if (left > 0) return ($"{who} can jump in {Clocked(left)}", Bright); if (!own || Watching) return (left > -6 || !IsConvoy ? $"{who} can jump now" : "", own ? Amber : Ui.Enemy);
         return (Duty.Ships.Any(i => _view.Ship(i) != null && !Retreats(i)) ? $"{who} can jump now: send it off" : "", Amber);
     }
 

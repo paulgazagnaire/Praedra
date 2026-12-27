@@ -1,5 +1,5 @@
 // Something solid (SpaceBodies): stone, metal, rubble, ice, crust. Its light is worked out live; its shape, its grain and the picture of the field as the sun sees it come finished.
-// STREWN: far below, the deep swallows it. PLAIN: many small ones: one look at the grain, the sun once per corner. ICE: light goes in and comes out again. SHINE: it mirrors the sun. GLOW: it shines by itself where the shape says so. LAYERS: beds of stone show where it is broken. SCAR: a piece of it that a shell has struck (SpaceScars).
+// STREWN: far below, the deep swallows it. PLAIN: many small ones: one look at the grain, the sun once per corner. ICE: light goes in and comes out again. BURST: ice in plates (SpaceGrain). SHINE: it mirrors the sun. GLOW: it shines by itself where the shape says so. LAYERS: beds of stone show where it is broken. SCAR: a piece of it that a shell has struck (SpaceScars).
 shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
@@ -28,6 +28,11 @@ instance uniform vec3 mark_face = vec3(0.0, 1.0, 0.0); // which way the wall loo
 #endif
 uniform float sun_strength = 4.8;
 uniform float fire_strength = 1.0;
+#ifdef BURST
+const float thin_light = 0.30; // hard clear ice: the sun comes through where it is thin
+#else
+const float thin_light = 0.050;
+#endif
 uniform float dot_size = 2.0;
 uniform float dot_levels = 15.0;
 uniform float fog_far = 0.0018;
@@ -186,6 +191,12 @@ void fragment() {
 	v_rest.x = v_fire.w;
 #else
 	v_rest.x = sun_at(v_world, wide_n, length(VERTEX) / UNIT * 2.0 * dot_size / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)); // one dot of the picture, there (SpaceBodies.Dots)
+#ifdef BURST
+	{ // read at every corner of the net the edge of a shadow is a saw: the mean of five spots, 60 m apart
+		vec3 side_1 = normalize(cross(wide_n, abs(wide_n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))) * 60.0 / UNIT, side_2 = cross(wide_n, side_1); float off = 20.0 / UNIT;
+		v_rest.x = 0.2 * (v_rest.x + sun_at(v_world + side_1, wide_n, off) + sun_at(v_world - side_1, wide_n, off) + sun_at(v_world + side_2, wide_n, off) + sun_at(v_world - side_2, wide_n, off));
+	}
+#endif
 #endif
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	float shut = open * mix(0.6, 1.0, crack); vec3 sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) + fill_light * pow(max(dot(wn, normalize(vec3(-sun_dir.x, fill_up, -sun_dir.z))), 0.0), 1.4);
@@ -200,7 +211,7 @@ void fragment() {
 #endif
 #endif
 #ifdef ICE
-	v_sky += inside * (sky * 0.55 * (0.35 + 0.65 * v_rest.z) + sun_colour * sun_strength * 0.050 * v_rest.z * (0.35 + 0.65 * v_rest.x)) * mix(0.35, 1.0, crack) * (1.0 - 0.82 * swept); // light that wanders about in it
+	v_sky += inside * (sky * 0.55 * (0.35 + 0.65 * v_rest.z) + sun_colour * sun_strength * thin_light * v_rest.z * (0.35 + 0.65 * v_rest.x)) * mix(0.35, 1.0, crack) * (1.0 - 0.82 * swept); // light that wanders about in it
 #endif
 #if defined(ICE) && !defined(PLAIN)
 	// the broken sides: cold light comes out of them, a band under the floe's own edge (a floe may lean) with long streaks down from it, and gone where a ship can stand in front of it. What the sun lights already gets hardly any
@@ -237,7 +248,12 @@ void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
 		float nl = dot(NORMAL, LIGHT), sun = ATTENUATION * v_rest.x; vec3 ray = sun_colour * sun_strength;
 #ifdef ICE
-		vec3 c = v_albedo * ray * max(nl, 0.0) * sun + inside * ray * 0.16 * (1.0 - 0.92 * v_rest.w) * smoothstep(-0.55, 0.65, nl) * mix(0.25, 1.0, sun);
+#ifdef BURST
+		float through = mix(clamp(1.6 * dot(v_albedo, vec3(1.0)) / dot(tone_pale, vec3(1.0)) - 0.2, 0.10, 1.6), 1.0, sun); // where no sun falls every plate still shows how clear it is
+#else
+		const float through = 1.0;
+#endif
+		vec3 c = v_albedo * ray * max(nl, 0.0) * sun + inside * ray * 0.16 * (1.0 - 0.92 * v_rest.w) * smoothstep(-0.55, 0.65, nl) * mix(0.25, 1.0, sun) * through;
 #else
 		vec3 c = v_albedo * ray * max(nl, 0.0) * sun;
 #endif

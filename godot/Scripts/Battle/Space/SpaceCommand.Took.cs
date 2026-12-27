@@ -14,20 +14,49 @@ public partial class SpaceCommand
     void Took(Rules.TurnLanded l, int by, Rules.GunKind gun)
     {
         if (l.Hull <= 0 || l.Target < 0 || _log.IsCraft(l.Target) || !Yours(l.Target)) return; if (!_took.TryGetValue(l.Target, out var all)) _took[l.Target] = all = new(); all.RemoveAll(t => l.Tick - t.Tick > TookTicks);
-        string who = gun == Rules.GunKind.Torpedo ? "bombers" : by < 0 ? "somebody out of sight" : _log.IsCraft(by) ? "squadrons" : _log.Ships.Count(o => !o.Hand && o.Class == _log.Units[by].Class) == 1 ? $"the {_log.Units[by].Class}" : SpaceDeed.Many([_log.Units[by].Class]); all.Add((l.Tick, who, l.Hull)); var key = (l.Target, gun == Rules.GunKind.Torpedo ? "torpedoes" : by < 0 ? "" : _log.IsCraft(by) ? "squadrons" : _log.Units[by].Class); var (sum, those) = _tookAll.GetValueOrDefault(key); if (those == null) those = new(); those.Add(by); _tookAll[key] = (sum + l.Hull, those);
+        string who = gun == Rules.GunKind.Torpedo ? "bombers" : by < 0 ? "somebody out of sight" : _log.IsCraft(by) ? "squadrons" : _log.Ships.Count(o => !o.Hand && o.Class == _log.Units[by].Class) == 1 ? $"the {_log.Units[by].Class}" : SpaceDeed.Many([_log.Units[by].Class]); all.Add((l.Tick, who, l.Hull)); var key = (l.Target, gun == Rules.GunKind.Torpedo ? "torpedoes" : by < 0 ? "" : _log.IsCraft(by) ? "squadrons" : _log.Units[by].Class); var (sum, those) = _tookAll.GetValueOrDefault(key); if (those == null) those = new(); those.Add(by); _tookAll[key] = (sum + l.Hull, those); if (by >= 0 && (_log.IsCraft(by) ? BelongsTo(by) : by) is >= 0 and var foe) { _hurtFrom.TryAdd(foe, l.Tick); _tookBy[(l.Target, foe, _log.IsCraft(by))] = _tookBy.GetValueOrDefault((l.Target, foe, _log.IsCraft(by))) + l.Hull; }
     }
     readonly Dictionary<(int Ship, string Who), (long Hull, HashSet<int> By)> _tookAll = new(); // the same over the whole battle, by class of the shooter, and which ones
     /// <summary>The end card of a lost battle always says why (the Admiral, order 200): when nothing stands out, what killed the ship that was worth most, with its share of the hull: "Torpedoes took 48 of 100 of your Edict." Null: no ship of his was lost, then the task says it.</summary>
-    public string WhatKilled()
+    public string WhatKilled() => _log.Deaths.Where(d => !_log.IsCraft(d.Ship) && Yours(d.Ship)).Select(d => d.Ship).Distinct().OrderByDescending(i => _view.Data[_log.Ships[i].Class].Worth).ThenBy(i => i).Select(i => Killed(i).Says).FirstOrDefault(s => s != null);
+    /// <summary>
+    /// One enemy, with its squadrons, did half or more of all the damage to his ships, and for a minute or longer after its first hit nothing of his, or hardly anything, fired at it: "Nothing of yours fired at the Decree II until 5:26. It destroyed five of your ships." (the Admiral, 27 December, 14:13; and the critic, whose card said "The guns of the Decree II took 53 of 100 of your Ark": a number and no reason). Null: it was not so.
+    /// </summary>
+    public string LeftAlone()
     {
-        var dead = _log.Deaths.Where(d => !_log.IsCraft(d.Ship) && Yours(d.Ship)).Select(d => d.Ship).Distinct().OrderByDescending(i => _view.Data[_log.Ships[i].Class].Worth).ThenBy(i => i).ToArray(); foreach (int i in dead)
-        {
-            var by = _tookAll.Where(t => t.Key.Ship == i).OrderByDescending(t => t.Value.Hull).ThenBy(t => t.Key.Who, System.StringComparer.Ordinal).ToArray(); if (by.Length == 0) continue; long share = System.Math.Clamp(by[0].Value.Hull * 100 / _view.Data[_log.Ships[i].Class].HullMilli, 1, 100);
-int many = by[0].Value.By.Count; bool only = _log.Ships.Count(o => !o.Hand && o.Class == by[0].Key.Who) == 1;
-            string who = by[0].Key.Who switch { "torpedoes" => "Torpedoes", "squadrons" => "The guns of their squadrons", "" => "Guns that nobody saw", var guns => $"The guns of {(only ? $"the {guns}" : many == 1 ? $"one {guns}" : $"{Said(many)} {guns}s")}" }; return $"{who} took {share} of 100 of your {Which(i)}.";
-        }
-        return null;
+        var foe = _tookBy.GroupBy(t => t.Key.By).Select(g => (By: g.Key, Hull: g.Sum(t => t.Value))).OrderByDescending(g => g.Hull).ThenBy(g => g.By).FirstOrDefault(); if (foe.Hull == 0 || foe.Hull * 2 < _tookAll.Values.Sum(t => t.Hull) || !_hurtFrom.TryGetValue(foe.By, out int since)) return null;
+        var shots = _shotsAt.SelectMany(s => s.Value.Select(t => (Tick: t, At: s.Key == foe.By))).OrderBy(s => s.Tick).ToArray(); int until = -1; // the first time that in 20 seconds a quarter of his shots went at it: before that it was left alone
+        for (int i = 0; i < shots.Length && until < 0; i++) if (shots[i].At) { int end = i, at = 0; for (; end < shots.Length && shots[end].Tick <= shots[i].Tick + AtItTicks; end++) if (shots[end].At) at++; if (at * 4 >= end - i) until = shots[i].Tick; }
+        int to = until < 0 ? _view.Tick : until, before = shots.Count(s => s.At && s.Tick < to), all = shots.Count(s => s.Tick < to); if (to - since < AloneTicks || before * 100 > all * HardlyPercent) return null;
+        int[] dead = [.. _log.Deaths.Where(d => !_log.IsCraft(d.Ship) && Yours(d.Ship)).Select(d => d.Ship).Distinct()], its = [.. dead.Where(i => _host.Ended is { } b ? b.Ships.FirstOrDefault(x => x.Id == i)?.DestroyedBy is >= 0 and var by && (by == foe.By || _log.IsCraft(by) && BelongsTo(by) == foe.By) /* as the list of its deeds on the same card counts */ : _tookBy.Where(t => t.Key.Ship == i).GroupBy(t => t.Key.By).Select(g => (By: g.Key, Hull: g.Sum(t => t.Value))).OrderByDescending(g => g.Hull).ThenBy(g => g.By).FirstOrDefault().By == foe.By && _tookBy.Keys.Any(t => t.Ship == i))]; int had = _log.Ships.Count(s => s.Hand);
+        string one = _log.Ships.Count(o => !o.Hand && o.Class == _log.Ships[foe.By].Class) == 1 ? $"the {_log.Ships[foe.By].Class}" : $"one {_log.Ships[foe.By].Class}";
+        return $"{(before == 0 ? "Nothing" : "Hardly anything")} of yours fired at {one}{(until < 0 ? "" : $" until {until / 600}:{until / 10 % 60:00}")}. It {(its.Length == 0 ? "did most of the damage to your ships" : its.Length == 1 ? $"destroyed your {Which(its[0])}" : its.Length == had ? had == 2 ? "destroyed both of your ships" : $"destroyed all {Said(had)} of your ships" : $"destroyed {Said(its.Length)} of your ships")}.";
     }
+    /// <summary>
+    /// Why he lost, when no single mistake stands out: whom he left alone; what killed his dearest ship when that is the reason; whoever did the most damage and got few of his shots: "The Homeward did 47 of 100 of the damage to your ships. Only 29 of 100 of your shots went at it."; and only then the bare number, which gives no reason (the critic of 27 December).
+    /// </summary>
+    public string WhyLost()
+    {
+        if (LeftAlone() is { } alone) return alone; int dearest = _log.Deaths.Where(d => !_log.IsCraft(d.Ship) && Yours(d.Ship)).Select(d => d.Ship).OrderByDescending(i => _view.Data[_log.Ships[i].Class].Worth).ThenBy(i => i).DefaultIfEmpty(-1).First(); if (dearest >= 0 && Killed(dearest) is { First: true } killed) return killed.Says; return Unfought() ?? WhatKilled();
+    }
+    /// <summary>One enemy did a third of all the damage or more, and few of his shots went at it. Null: it was not so.</summary>
+    string Unfought()
+    {
+        var foe = _tookBy.GroupBy(t => t.Key.By).Select(g => (By: g.Key, Hull: g.Sum(t => t.Value))).OrderByDescending(g => g.Hull).ThenBy(g => g.By).FirstOrDefault(); long all = _tookAll.Values.Sum(t => t.Hull), hull = all == 0 ? 0 : foe.Hull * 100 / all; int shots = _shotsAt.Values.Sum(s => s.Count), at = shots == 0 ? 100 : (_shotsAt.GetValueOrDefault(foe.By)?.Count ?? 0) * 100 / shots;
+        if (hull < MostHull || at >= hull || at >= FewShots) return null; string who = _log.Ships.Count(o => !o.Hand && o.Class == _log.Ships[foe.By].Class) == 1 ? $"The {_log.Ships[foe.By].Class}" : $"One {_log.Ships[foe.By].Class}"; return $"{who} did {hull} of 100 of the damage to your ships. {(at < 1 ? "Hardly one" : $"Only {at} of 100")} of your shots went at it.";
+    }
+    const int MostHull = 35, FewShots = 40; // of 100: so much of all the damage and one enemy stands out; so many of his shots at it and he did fight it
+    readonly Dictionary<int, int> _hurtFrom = new(); const int AtItTicks = 200, AloneTicks = 600; // by enemy ship: the tick in which it or a squadron of its took hull from one of his ships for the first time
+    /// <summary>What killed this ship of his, and whether that is the reason to name before "four of them fired at it together" (the Admiral, 27 December, 14:13: a Homeward that nobody had fired at destroyed all three of his ships, and the card said "together"): one enemy with its squadrons did half of it or more and nothing of his, or hardly anything, had fired at it before; or torpedoes did half of it.</summary>
+    (string Says, bool First) Killed(int ship)
+    {
+        long whole = _view.Data[_log.Ships[ship].Class].HullMilli; long Share(long hull) => System.Math.Clamp(hull * 100 / whole, 1, 100); string One(int foe, string a) => _log.Ships.Count(o => !o.Hand && o.Class == _log.Ships[foe].Class) == 1 ? $"the {_log.Ships[foe].Class}" : $"{a} {_log.Ships[foe].Class}";
+        var from = _tookBy.Where(t => t.Key.Ship == ship).GroupBy(t => t.Key.By).Select(g => (Foe: g.Key, Hull: g.Sum(t => t.Value), Wing: g.Where(t => t.Key.Wing).Sum(t => t.Value))).OrderByDescending(g => g.Hull).ThenBy(g => g.Foe).FirstOrDefault(); int died = _log.Deaths.Where(d => d.Ship == ship).Select(d => (int)(d.At / SpaceLog.Tenth)).DefaultIfEmpty(int.MaxValue).First();
+        int Shots(IEnumerable<int> at) => at.Count(t => t < died); int atIt = from.Hull * 2 < whole ? 0 : Shots(_shotsAt.GetValueOrDefault(from.Foe) ?? []), all = Shots(_shotsAt.Values.SelectMany(s => s)); if (from.Hull * 2 >= whole && atIt * 100 <= all * HardlyPercent) return ($"{(from.Wing * 2 > from.Hull ? "The squadrons of" : "The guns of")} {One(from.Foe, "one")} took {Share(from.Hull)} of 100 of your {Which(ship)}. {(atIt == 0 ? "Nothing" : "Hardly anything")} of yours had fired at {(One(from.Foe, "one").StartsWith("the ") ? "it" : $"that {_log.Ships[from.Foe].Class}")}.", true);
+        var by = _tookAll.Where(t => t.Key.Ship == ship).OrderByDescending(t => t.Value.Hull).ThenBy(t => t.Key.Who, System.StringComparer.Ordinal).ToArray(); if (by.Length == 0) return (null, false); long share = Share(by[0].Value.Hull); int many = by[0].Value.By.Count; bool only = _log.Ships.Count(o => !o.Hand && o.Class == by[0].Key.Who) == 1;
+        string who = by[0].Key.Who switch { "torpedoes" => "Torpedoes", "squadrons" => "The guns of their squadrons", "" => "Guns that nobody saw", var guns => $"The guns of {(only ? $"the {guns}" : many == 1 ? $"one {guns}" : $"{Said(many)} {guns}s")}" }; return ($"{who} took {share} of 100 of your {Which(ship)}.", by[0].Key.Who == "torpedoes" && share >= 50);
+    }
+    readonly Dictionary<(int Ship, int By, bool Wing), long> _tookBy = new(); readonly Dictionary<int, List<int>> _shotsAt = new(); const int HardlyPercent = 10; // hull taken from each of his ships by each enemy ship, with its guns or by its squadrons; when something of his fired at each enemy ship, CIWS left out; and of 100 shots so many at one of them are hardly any
     /// <summary>"bombers and the Decree": who took most of its hull, and the next one when that one did at least half as much; empty: nobody knows.</summary>
     string TakenBy(int ship)
     {
@@ -37,6 +66,6 @@ int many = by[0].Value.By.Count; bool only = _log.Ships.Count(o => !o.Hand && o.
     /// <summary>How many enemy bombers the player sees near this ship. Whether they have torpedoes left nobody knows of an enemy's.</summary>
     int BombersBy(int ship) => _view.Ship(ship) is not { } s ? 0 : _view.Fighters.Count(f => f.Side != s.Side && f.Motion is { } m && _view.Data[f.Class.Name].Fighter is { Torpedoes: > 0 } && Place(m).DistanceTo(Place(s.Motion)) < BombersNear);
     /// <summary>Behind "shield down": the bombers that are near then. They come at once, that is what they waited for.</summary>
-    string AndBombers(int ship) { int near = Yours(ship) && !Watching ? BombersBy(ship) : 0; if (near < BombersMany || BombsTold(ship)) return ""; _said[(ship, OnIt)] = _clock; return $", {near} bombers near"; }
+    string AndBombers(int ship) { int near = Yours(ship) && !Watching && !_bombs.Any(b => b.Go) /* they go for one ship then, and the red line says so: beside "Ten bombers go for your Edict" stood "Your Decree: shield down, 10 bombers near" */ ? BombersBy(ship) : 0; if (near < BombersMany || BombsTold(ship)) return ""; _said[(ship, OnIt)] = _clock; return $", {near} bombers near"; }
     const string OnIt = "bombers on it";
 }
