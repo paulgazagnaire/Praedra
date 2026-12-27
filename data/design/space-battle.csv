@@ -100,7 +100,7 @@ CiwsAtSquadronPercent,60,DEFAULT,"m7-space-battle §12.6 (order 192: CIWS at a s
 CiwsAtTorpedoes,off,DEFAULT,"m7-space-battle §14.19 (order 201: CIWS shoots at torpedoes in the air before anything else)"
 CiwsAtTorpedoPercent,90,DEFAULT,"m7-space-battle §14.19 (3) (order 201: so many of 100 turns take a pair down. Counted, 48 waves of four Breakers at a Mandate, hull lost: alone 62 of 100, one Writ beside it 46, two 31, four 18; one Writ on the side they come from 26, on the far side 58)"
 CiwsAtTorpedoM,1700,DEFAULT,"m7-space-battle §14.19 (2) (order 201: no CIWS strikes a torpedo farther off than this)"
-CiwsAtTorpedoGuards,off,DEFAULT,"m7-space-battle §14.19 (5) (order 201, a trial: only a ship with an escort order shoots at torpedoes, those that fly at the ship it escorts, and every ship at those that fly at itself)"
+CiwsAtTorpedoGuards,off,DEFAULT,"m7-space-battle §14.19 (7) (order 201, a trial: only a ship with an escort order shoots at torpedoes, those that fly at the ship it escorts, and every ship at those that fly at itself)"
 HullWeakensFirePercent,100,Today,"m7-space-battle §12.3 (100 as today, 50 and 0 measured in step 3)"
 LeastFirePercent,33,DEFAULT,"m7-space-battle §12.3 (2026-12-26: no ship hits weaker than with a third of its hull; 0 = off)"
 ShieldPauseTicks,50,Today,"m7-space-battle §12.7 (old sheet 10.9)"
