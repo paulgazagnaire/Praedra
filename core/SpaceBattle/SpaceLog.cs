@@ -97,6 +97,7 @@ public sealed class SpaceLog
         TurnFired e => $"\"fire\",\"n\":{e.N},\"id\":{e.Ship},\"gun\":\"{Low(e.Gun)}\",\"arc\":\"{Low(e.Arc)}\",\"mount\":\"{e.Mount}\",\"target\":{e.Target},\"land\":{e.Land},\"to\":[{e.ToX},{e.ToY}],"
             + $"\"shots\":[{string.Join(',', e.Shots.Select(q => $"[{(q.Hit ? 1 : 0)},{q.Along},{q.MissM}{(q.Glances ? ",1" : "")}]"))}]{(e.Ways.IsEmpty ? "" : $",\"from\":{e.FromTick},\"ways\":[{string.Join(',', e.Ways.Select(w => $"[{w.X},{w.Y},{w.VX},{w.VY},{w.Last}]"))}]")}}}",
         TurnLanded e => $"\"land\",\"n\":{e.N},\"target\":{e.Target},\"end\":\"{Low(e.End)}\",\"hits\":{e.Hits},\"shield\":{e.Shield},\"hull\":{e.Hull},\"bounced\":{e.Bounced}{(e.Glanced > 0 ? $",\"glanced\":{e.Glanced}" : "")}{(e.Rock >= 0 ? $",\"at\":[{e.AtX},{e.AtY}],\"rock\":{e.Rock}" : "")}{(e.Strikes.IsEmpty ? "" : $",\"strikes\":[{string.Join(',', e.Strikes.Select(k => $"[{k.Shell},{k.X},{k.Y},{k.Part},{k.Along},{k.Across}]"))}]")}}}",
+        TorpedoesShotAt e => $"\"shotat\",\"n\":{e.N},\"id\":{e.Ship},\"mount\":\"{e.Mount}\",\"from\":[{e.FromX},{e.FromY}],\"at\":[{e.X},{e.Y}],\"down\":{(e.Down ? 1 : 0)}}}",
         ShieldChanged e => $"\"shield\",\"id\":{e.Ship},\"up\":{(e.Up ? 1 : 0)}}}",
         SystemHit e => $"\"system\",\"id\":{e.Ship},\"what\":\"{Low(e.What)}\",\"hits\":{e.Hits},\"by\":{e.By}}}",
         SightChanged e => $"\"{(e.Seen ? "seen" : "lost")}\",\"side\":\"{Side(e.Side)}\",\"id\":{e.Ship}}}",
