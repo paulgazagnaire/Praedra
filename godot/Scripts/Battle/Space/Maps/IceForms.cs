@@ -19,8 +19,8 @@ public static class IceForms
     }
 
     /// <summary>
-    /// A floe: a piece of the plate, its middle, half its size, its top and its foot, all in kilometres. One great crack goes through all of it, a few smaller ones leave that, and hair cracks lie in patches. Snow has drifted over a part of it (snow: 1 over all of it, -1 none)
-    /// and buried them; elsewhere the wind has swept the old clear ice bare.
+    /// A floe: a piece of the plate, its middle, half its size, its top and its foot, all in kilometres. One great crack goes through all of it, a few smaller ones leave that, and hair cracks lie in patches. Drifts, frozen hard and as clear as the rest, lie over a part of it (snow: 1 over all of it, -1 none)
+    /// and have buried the cracks. White is only where it broke (space_body.gdshader, ICE).
     /// </summary>
     public static SpaceForm Floe(int seed, Outline piece, Vector2 middle, Vector2 half, float top, float foot, float fine, float peaks = 0, float snow = 0)
     {

@@ -28,7 +28,7 @@ public sealed class Ice : SpaceMap
 
     // ---------------------------------------------------------------- the plate
 
-    /// <summary>A piece lies between two cracks (degrees from the east over the north). Peaks: towers of ice pushed up on it, kilometres high. Shift: how far it has gone from its place, kilometres east and north; Turn: degrees; Snow: 1 all under snow, -1 swept bare; Lean: degrees it is tilted, about which side.</summary>
+    /// <summary>A piece lies between two cracks (degrees from the east over the north). Peaks: towers of ice pushed up on it, kilometres high. Shift: how far it has gone from its place, kilometres east and north; Turn: degrees; Snow: 1 all under frozen drifts, -1 none; Lean: degrees it is tilted, about which side.</summary>
     sealed record Piece(float From, float To, float East, float North, float Turn = 0, float Lean = 0, float About = 0, float Peaks = 0, float Snow = 0);
     // An Edict (2,964 m) turns only where 1.6 km are free on each side of its middle. In its 22 km field the street from start to start and one branch to each side, south of the west and of the east floe, have that: nothing may stand in the square. In the 15 km field every street is at least 1.3 km wide: at 1.02 km a Mandate (900 m) went in and could not turn any more.
     static readonly Piece[] Pieces = [new(0, 90, 1.15f, 0.90f, -2, Peaks: 0.13f), new(90, 150, -1.15f, 1.49f, 3, Snow: 1), new(150, 210, -1.54f, 0, -1.5f, Peaks: 0.20f), new(210, 270, -1.13f, -1.40f, -3, 6.5f, 200, Snow: -1), new(270, 318, 1.18f, -1.26f, 2), new(318, 360, 1.56f, -0.50f, -1)];

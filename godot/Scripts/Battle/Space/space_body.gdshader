@@ -235,12 +235,9 @@ void light() {
 #ifdef SHINE
 		float nh = max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0), rim = 1.0 - max(dot(NORMAL, VIEW), 0.0);
 #ifdef ICE
-		float broad = 0.10 * (1.0 - 0.9 * v_rest.w);
+		float broad = 0.10 * (1.0 - 0.9 * v_rest.w); ray *= mix(vec3(1.0), vec3(0.55, 0.92, 1.08), v_rest.w); // what clear ice throws back is cold: the sun's own cream lies on it like brown dirt
 #else
 		const float broad = 0.10;
-#endif
-#ifdef ICE
-		ray *= mix(vec3(1.0), vec3(0.55, 0.92, 1.08), v_rest.w); // what clear ice throws back is cold: the sun's own cream lies on it like brown dirt
 #endif
 		c += ray * shine * sun * step(0.0, nl) * (broad * pow(nh, 22.0) + 0.30 * pow(nh, 160.0)) * (0.35 + 2.0 * dot(v_albedo, vec3(1.0)));
 		c += v_sky * shine * 1.6 * rim * rim * rim;
