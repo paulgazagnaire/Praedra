@@ -53,7 +53,7 @@ public sealed partial class SpaceBattle
 
     /// <summary>A turn of shells that took hull. Arc: where the shooter stood, from the ship that was hit; Helped: a friend of that ship had the shooter in reach; Answered: one that could hurt it, and was not flying off with its shield down, was
     /// still there, saw it, and nobody had the order to attack it; Near: the friend that counts, and how far off; Prey: at whom the ship that was hit fired last; Shield: of a squadron that was hit, it was
-    /// at a target whose shield was up; Told: a squadron that was told to go in, shield or not, or a ship that was told to fly somewhere; Stuck: its engines are out; Faces: it attacks this enemy; Kept: see <see cref="IsKept"/>; All: the one enemy
+    /// at a target whose shield was up; Told: a squadron that was told to go in, shield or not, or a ship that was told to fly away from the shooter; Stuck: its engines are out; Faces: it attacks this enemy; Kept: see <see cref="IsKept"/>; All: the one enemy
     /// that all who could have answered had the order to attack, -1 = no such one.</summary>
     private readonly record struct Blow(int Tick, int By, int At, long Hull, GunArc Arc, bool Helped, bool Answered, int Near, long Apart, int Prey, int Target, bool Shield, bool Told, bool Stuck, bool Faces, bool Kept, int All)
     {
@@ -89,14 +89,16 @@ public sealed partial class SpaceBattle
     private bool Aims(SpaceShip by, SpaceShip t, GunKind gun) =>
         by.Squadron == null && !by.Class.Small && !(by.OwnWill && Tick - by.ToldAt < NextTicks) && (by.Order is { Kind: SpaceOrderKind.Attack } o ? o.Target == t.Id : gun != GunKind.Ciws && !Saved(by));
 
-    /// <summary>It does what it was told: it flies somewhere, or home.</summary>
-    private static bool FliesOff(SpaceShip s) => !s.OwnWill && s.Order is { Kind: SpaceOrderKind.Move or SpaceOrderKind.Back or SpaceOrderKind.Retreat };
+    /// <summary>It does what it was told, and flies away from this enemy: home, or to a place that is further from it. A ship that was sent at it is not being saved: whether it goes there alone, or with
+    /// its weak side to the guns, is its player's doing. rule: m7-space-battle §15.7 (order 179)</summary>
+    private bool FliesOff(SpaceShip s, int from) => !s.OwnWill && (s.Order is { Kind: SpaceOrderKind.Retreat }
+        || s.Order is { Kind: SpaceOrderKind.Move or SpaceOrderKind.Back, Points: { IsDefaultOrEmpty: false } way } && _units[from].M is var m && SpaceMath.Length(way[^1].X - m.Xmm, way[^1].Y - m.Ymm) > Apart(s.M, m));
 
-    /// <summary>It was told to fly off with its shield down, as the card asks for: whom it shoots at on the way, or does not, is nobody's choice. rule: m7-space-battle §15.7 (order 179)</summary>
-    private static bool Saved(SpaceShip s) => s.Shield == 0 && FliesOff(s);
+    /// <summary>It was told to fly somewhere with its shield down, or not yet half back: whom it shoots at on the way, or does not, is nobody's choice. rule: m7-space-battle §15.7 (order 179)</summary>
+    private static bool Saved(SpaceShip s) => s.Shield * 2 < s.Class.ShieldMilli && !s.OwnWill && s.Order is { Kind: SpaceOrderKind.Move or SpaceOrderKind.Back or SpaceOrderKind.Retreat };
 
-    /// <summary>Which side it shows to this enemy is its own affair: it was told to fly off with its shield down, it cannot turn, or it attacks that very enemy and picks its heading itself. rule: m7-space-battle §15.7 (Few guns)</summary>
-    private static bool TurnsAsItMust(SpaceShip s, int enemy) => s.EnginesOut || FliesOff(s) || Attacks(s, enemy);
+    /// <summary>Which side it shows to this enemy is its own affair: it was told to fly away from it, it cannot turn, or it attacks that very enemy and picks its heading itself. rule: m7-space-battle §15.7 (Few guns)</summary>
+    private bool TurnsAsItMust(SpaceShip s, int enemy) => s.EnginesOut || FliesOff(s, enemy) || Attacks(s, enemy);
     private static bool Attacks(SpaceShip s, int enemy) => s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == enemy;
 
     private void NoteBlow(SpaceShip by, SpaceShip t, long hull)
@@ -116,7 +118,7 @@ public sealed partial class SpaceBattle
         }
         int target = t.Squadron != null && t.Order is { Kind: SpaceOrderKind.Attack } o && o.Target < _ships.Length ? o.Target : -1;
         bool shield = target >= 0 && !t.Squadron!.Holds && _ships[target] is var e && e.Shield * 100 > e.Class.ShieldMilli * Data.Params.WingGoInPercent; // those that wait for it, or went in when it was as good as down, did it right
-        bool told = t.Squadron?.Now ?? FliesOff(t);
+        bool told = t.Squadron?.Now ?? FliesOff(t, by.Id);
         _blows.Add(new Blow(Tick, by.Id, t.Id, hull, ArcTo(t.Fighting, t.M, by.Fighting, by.M), helped, answered && !chased && Seen(t.Side, by), near, apart, _prey.GetValueOrDefault(t.Id, -1), target, shield, told, t.EnginesOut, Attacks(t, by.Id), IsKept(t), one ? all : -1));
     }
 
@@ -136,7 +138,11 @@ public sealed partial class SpaceBattle
         return !any;
     }
 
-    private void NoteEngineHit(SpaceShip by, SpaceShip t) => _engineHits.Add((Tick, by.Id, t.Id, IsKept(t)));
+    /// <summary>Only what a small ship at its stern could have kept off: small enemies and squadrons, from behind. A hull that breaks open breaks engines too, whoever shot at it and from wherever (§12.8). rule: m7-space-battle §15.7 (Engines)</summary>
+    private void NoteEngineHit(SpaceShip by, SpaceShip t)
+    {
+        if ((by.Squadron != null || by.Class.Small) && ArcTo(t.Fighting, t.M, by.Fighting, by.M) == GunArc.Stern) _engineHits.Add((Tick, by.Id, t.Id, IsKept(t)));
+    }
 
     /// <summary>A ship was told to leave the enemy it had been told to attack. Next: whom it was told to attack instead, -1 = nobody. Open: a big ship, that enemy in its reach and without a shield.</summary>
     private readonly record struct LetGo(int Tick, int Ship, int Enemy, int Next, bool Open);
@@ -207,10 +213,14 @@ public sealed partial class SpaceBattle
                 // all of them at one other enemy, until that one was gone: that is how it is done, and no reproach. rule: m7-space-battle §15.7 (order 179)
                 var quiet = hits.Where(b => b.Tick > from && b.Tick < to && b.Answered && !(b.All >= 0 && b.All < _ships.Length && _ships[b.All].Fate == ShipFate.Destroyed)).ToList();
                 if (quiet.Count == 0 || quiet[^1].Tick - quiet[0].Tick < IgnoredLeastTicks) continue;
+                int on = quiet[0].All >= 0 && quiet.All(b => b.All == quiet[0].All) ? quiet[0].All : -1;
+                // the one they were at did as much to them in that time: then they were at the right one. rule: m7-space-battle §15.7 (order 179)
+                if (on >= 0 && Done(on) >= Done(e.Id)) continue;
+                long Done(int by) => _blows.Where(b => Ship(b.By) == by && _units[b.At].Side == side && _units[b.At].Squadron == null && b.Tick >= quiet[0].Tick && b.Tick <= quiet[^1].Tick).Sum(b => Worth(b));
                 int at = hits.GroupBy(b => b.At).OrderByDescending(g => g.Sum(b => b.Hull)).ThenBy(g => g.Key).First().Key;
                 yield return new SpaceStory(StoryKind.Ignored, at, e.Id, quiet.Sum(b => Worth(b)), 0)
                 {
-                    From = quiet[0].Tick, To = quiet[^1].Tick, Friend = quiet[0].All >= 0 && quiet.All(b => b.All == quiet[0].All) ? quiet[0].All : -1,
+                    From = quiet[0].Tick, To = quiet[^1].Tick, Friend = on,
                     Share = (int)(100 * hits.Where(b => b.At == at).Sum(b => b.Hull) / Math.Max(1, _blows.Where(b => b.At == at).Sum(b => b.Hull))),
                 };
             }
@@ -292,6 +302,6 @@ public sealed partial class SpaceBattle
         .Select(g => new SpaceStory(StoryKind.Struck, Ship(g.First().By), g.Key, g.Sum(b => Worth(b)), 0)
         {
             Friend = _shieldBy.TryGetValue(g.Key, out int who) && _units[who].Side == side ? Ship(who) : -1, Count = g.Select(b => b.By).Distinct().Count(),
-            Share = (int)(100 * g.Sum(b => b.Hull) / Math.Max(1, _units[g.Key].Class.HullMilli)),
+            Share = (int)Math.Min(100, 100 * g.Sum(b => b.Hull) / Math.Max(1, _units[g.Key].Class.HullMilli)), // the last torpedoes strike a hull that is as good as gone
         });
 }

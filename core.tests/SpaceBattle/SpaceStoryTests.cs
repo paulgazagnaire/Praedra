@@ -49,6 +49,19 @@ public class SpaceStoryTests(ITestOutputHelper output)
         if (alone) { Assert.Equal((1, 0), (s!.Own, s.Friend)); Assert.InRange(s.ApartMm, 7_000_000, 8_000_000); }
     }
 
+    // m7-space-battle T639 (order 179): the Statute of T361 is sent by a move, alone, into the two that shoot it down. That is what "died alone" was written for; sent the other way it was saved, and that is not
+    [Theory]
+    [InlineData(4500, true)]
+    [InlineData(-6000, false)]
+    public void SentAheadAlone(int to, bool alone)
+    {
+        var b = Fight(Clear, 1, Open, At("Mandate", 0, -6500, 180), At("Statute", 0, 1500, 0), At("Mender", 0, 4000, 180), At("Rake", 1500, 4000, 180));
+        b.Submit(SpaceOrder.Behave(0, SpaceBehaviour.Passive)); b.Submit(SpaceOrder.Move(1, (0, to * M)));
+        for (int k = 0; k < 60 && !b.Ships[1].Gone; k++) Nailed(b, 100);
+        Assert.True(b.Ships[1].Gone);
+        Assert.Equal(alone, b.MistakesOf(0).Any(s => s.Kind == StoryKind.Alone));
+    }
+
     // m7-space-battle T361, QA-228: the only friend it has left is a small one 8 km away. It could not have saved it, so the card does not send the player to it
     [Fact]
     public void AWritIsNoHelp()
@@ -229,16 +242,18 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
     }
 
     // m7-space-battle T638 (order 179): two Decrees shoot one Rake down while another one, out of their reach, shoots at them. That one was not forgotten: it was its turn next. When each has an enemy of its
-    // own nobody dealt with the other one; when the one they went for lives, the card names both, and says which to take first
+    // own nobody dealt with the other one. When the one they went for lives, and holds its fire, the card names both, and says which to take first; when that one did as much to them, they were at the right one
     [Theory]
-    [InlineData(true, true, false)]
-    [InlineData(true, false, true)]
-    [InlineData(false, true, true)]
-    public void OneAfterTheOther(bool together, bool dies, bool told)
+    [InlineData(true, true, false, false)]
+    [InlineData(true, false, true, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, false, true)]
+    public void OneAfterTheOther(bool together, bool dies, bool quiet, bool told)
     {
         var far = Clear["Rake"].LongReachMm / M - 100;
-        var b = Fight(Clear, 1, Open, At("Decree", 0, 0, 90), At("Decree", 3500, 0, 90), At("Rake", 0, far, 90), At("Rake", 0, -2500, 90), At("Rake", 3500, -2500, 90));
+        var b = Fight(With(p => p with { Fog = false, QuietEnds = false }), 1, Open, At("Decree", 0, 0, 90), At("Decree", 3500, 0, 90), At("Rake", 0, far, 90), At("Rake", 0, -2500, 90), At("Rake", 3500, -2500, 90));
         b.Submit(SpaceOrder.Attack(0, 3)); b.Submit(SpaceOrder.Attack(1, together ? 3 : 4));
+        if (quiet) b.Submit(SpaceOrder.Behave(3, SpaceBehaviour.Passive));
         Nailed(b, 900, () => { foreach (var s in b.Ships) if (s.Id != 2) (s.Shield, s.Hull) = (s.Id < 2 ? 0 : s.Class.ShieldMilli, s.Class.HullMilli); });
         if (dies) b.Ships[3].Hull = 1; if (dies) b.Ships[3].Shield = 0;
         Nailed(b, 200, () => { foreach (var s in b.Ships) if (s.Id is 0 or 1 or 4 || !dies && s.Id == 3) (s.Shield, s.Hull) = (s.Id < 2 ? 0 : s.Class.ShieldMilli, s.Class.HullMilli); });
@@ -343,18 +358,20 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
     // m7-space-battle T635 (order 179): somebody who does what the card asks for, in every named fight: all ships at one enemy until it is gone, then at the next; and once more, with big ships that fly away
     // when their shield is down and a third of the hull is gone. None of their mistakes, dear or cheap, may be that they aimed at several at once, let go of a broken shield, or forgot an enemy
     [Theory, Trait("Category", "Play")]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void WhoeverDoesItIsNotToldTo(bool saves)
+    [InlineData(false, 7000UL)]
+    [InlineData(false, 8000UL)]
+    [InlineData(true, 7000UL)]
+    [InlineData(true, 8000UL)]
+    public void WhoeverDoesItIsNotToldTo(bool saves, ulong start)
     {
         var fights = SpaceFight.All(Design).ToArray();
         var wrong = new string[fights.Length];
         Parallel.For(0, fights.Length, k =>
         {
-            var f = fights[k]; const ulong Start = 7000;
-            var scene = f.Scene(Design, Real, Start);
-            var b = SB.Create(scene, Real, Start, false, true);
-            var (hand, foe) = (new OneAtATimePlayer(f.Side, saves), SpaceFight.Enemy(scene, 1 - f.Side, AdmiralGrade.Normal, Start));
+            var f = fights[k];
+            var scene = f.Scene(Design, Real, start);
+            var b = SB.Create(scene, Real, start, false, true);
+            var (hand, foe) = (new OneAtATimePlayer(f.Side, saves), SpaceFight.Enemy(scene, 1 - f.Side, AdmiralGrade.Normal, start));
             while (b.Result == null && b.Tick < 9000)
             {
                 b.Step(); b.DrainEvents();
