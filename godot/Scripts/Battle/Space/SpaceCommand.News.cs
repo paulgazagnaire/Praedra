@@ -145,7 +145,7 @@ public partial class SpaceCommand
     {
         foreach (var (n, (_, row)) in _news.Zip(_newsRows))
         {
-            float left = Math.Clamp((Stays(n) - (_clock - n.At)) / 0.4f, 0, 1); bool over = n.Ship >= 0 && n.Ship == _edgeOver, own = n.Ship >= 0 && Yours(n.Ship); var ink = over || _clock - n.At < 2.5f || n.Lost || n.Text == _still || n.Text == _helpless && _view.Helpless == Side ? Bright : Look.Muted; if (n.Ship >= 0) Icon(p, 16, row.Position.Y + 4, _log.Ships[n.Ship].Class, own ? "you" : "enemy", left);
+            float left = Math.Clamp((Stays(n) - (_clock - n.At)) / 0.4f, 0, 1); bool over = n.Ship >= 0 && n.Ship == _edgeOver, own = n.Ship >= 0 && Yours(n.Ship); var ink = over || _clock - n.At < 2.5f || n.Lost || n.Text == _still || n.Text == _helpless && _view.Helpless == Side ? Bright : Look.Muted; if (n.Text == _bombSays && !over) ink = Red; if (n.Ship >= 0) Icon(p, 16, row.Position.Y + 4, _log.Ships[n.Ship].Class, own ? "you" : "enemy", left);
             var lines = LinesOf(n.Text).ToArray(); float y = row.Position.Y + 2 + (n.Text == _still ? _fireRows - lines.Length : 0) * 20; /* right above their button */ foreach (string line in lines) { p.Words(n.Ship >= 0 ? 56 : 16, y, line, new Color(ink, left)); y += 20; } if (over) p.Fill(row.Position.X, row.Position.Y, 2, row.Size.Y, own ? Ui.You : Ui.Enemy);
         }
         if (_fireBox.HasArea()) { bool on = _fireBox.HasPoint(Pointer); if (on) p.Fill(_fireBox.Position.X, _fireBox.Position.Y, FireWide, FireHigh, new Color(Ui.You, 0.25f)); p.Frame(_fireBox, on ? Ui.You : Look.Line); p.Words(_fireBox.GetCenter().X, _fireBox.Position.Y + 2, "Fire", on ? Bright : Look.Text, middle: true); p.Spots.Add(new(_fireBox, "fire", 0)); }

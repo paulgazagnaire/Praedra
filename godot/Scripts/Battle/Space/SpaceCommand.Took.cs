@@ -14,16 +14,17 @@ public partial class SpaceCommand
     void Took(Rules.TurnLanded l, int by, Rules.GunKind gun)
     {
         if (l.Hull <= 0 || l.Target < 0 || _log.IsCraft(l.Target) || !Yours(l.Target)) return; if (!_took.TryGetValue(l.Target, out var all)) _took[l.Target] = all = new(); all.RemoveAll(t => l.Tick - t.Tick > TookTicks);
-        string who = gun == Rules.GunKind.Torpedo ? "bombers" : by < 0 ? "somebody out of sight" : _log.IsCraft(by) ? "squadrons" : _log.Ships.Count(o => !o.Hand && o.Class == _log.Units[by].Class) == 1 ? $"the {_log.Units[by].Class}" : SpaceDeed.Many([_log.Units[by].Class]); all.Add((l.Tick, who, l.Hull)); _tookAll[(l.Target, who)] = _tookAll.GetValueOrDefault((l.Target, who)) + l.Hull;
+        string who = gun == Rules.GunKind.Torpedo ? "bombers" : by < 0 ? "somebody out of sight" : _log.IsCraft(by) ? "squadrons" : _log.Ships.Count(o => !o.Hand && o.Class == _log.Units[by].Class) == 1 ? $"the {_log.Units[by].Class}" : SpaceDeed.Many([_log.Units[by].Class]); all.Add((l.Tick, who, l.Hull)); var key = (l.Target, gun == Rules.GunKind.Torpedo ? "torpedoes" : by < 0 ? "" : _log.IsCraft(by) ? "squadrons" : _log.Units[by].Class); var (sum, those) = _tookAll.GetValueOrDefault(key); if (those == null) those = new(); those.Add(by); _tookAll[key] = (sum + l.Hull, those);
     }
-    readonly Dictionary<(int Ship, string Who), long> _tookAll = new(); // the same over the whole battle
+    readonly Dictionary<(int Ship, string Who), (long Hull, HashSet<int> By)> _tookAll = new(); // the same over the whole battle, by class of the shooter, and which ones
     /// <summary>The end card of a lost battle always says why (the Admiral, order 200): when nothing stands out, what killed the ship that was worth most, with its share of the hull: "Torpedoes took 48 of 100 of your Edict." Null: no ship of his was lost, then the task says it.</summary>
     public string WhatKilled()
     {
         var dead = _log.Deaths.Where(d => !_log.IsCraft(d.Ship) && Yours(d.Ship)).Select(d => d.Ship).Distinct().OrderByDescending(i => _view.Data[_log.Ships[i].Class].Worth).ThenBy(i => i).ToArray(); foreach (int i in dead)
         {
-            var by = _tookAll.Where(t => t.Key.Ship == i).OrderByDescending(t => t.Value).ThenBy(t => t.Key.Who, System.StringComparer.Ordinal).ToArray(); if (by.Length == 0) continue; long share = System.Math.Clamp(by[0].Value * 100 / _view.Data[_log.Ships[i].Class].HullMilli, 1, 100);
-            string who = by[0].Key.Who switch { "bombers" => "Torpedoes", "squadrons" => "The guns of their squadrons", "somebody out of sight" => "Guns you could not see", var guns => $"The guns of {guns}" }; return $"{who} took {share} of 100 of your {Which(i)}.";
+            var by = _tookAll.Where(t => t.Key.Ship == i).OrderByDescending(t => t.Value.Hull).ThenBy(t => t.Key.Who, System.StringComparer.Ordinal).ToArray(); if (by.Length == 0) continue; long share = System.Math.Clamp(by[0].Value.Hull * 100 / _view.Data[_log.Ships[i].Class].HullMilli, 1, 100);
+int many = by[0].Value.By.Count; bool only = _log.Ships.Count(o => !o.Hand && o.Class == by[0].Key.Who) == 1;
+            string who = by[0].Key.Who switch { "torpedoes" => "Torpedoes", "squadrons" => "The guns of their squadrons", "" => "Guns that nobody saw", var guns => $"The guns of {(only ? $"the {guns}" : many == 1 ? $"one {guns}" : $"{Said(many)} {guns}s")}" }; return $"{who} took {share} of 100 of your {Which(i)}.";
         }
         return null;
     }
