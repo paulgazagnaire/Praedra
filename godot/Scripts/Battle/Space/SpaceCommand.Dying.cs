@@ -43,6 +43,8 @@ public partial class SpaceCommand
     }
     /// <summary>Who hurts it, the worst first; only those the player's side sees now.</summary>
     int[] Tormentors(int ship) => _blows1.GetValueOrDefault(ship)?.Where(b => _view.Tick - b.Tick <= StaysOn && b.By >= 0 && _view.Ship(b.By) is { } who).GroupBy(b => b.By).OrderByDescending(g => g.Sum(b => b.Harm)).ThenBy(g => g.Key).Select(g => g.Key).ToArray() ?? [];
+    /// <summary>A squadron that the player sees has struck it in the last seconds (QA-242).</summary>
+    bool Bombed(int ship) => _blows1.GetValueOrDefault(ship)?.Any(b => _view.Tick - b.Tick <= StaysOn && _view.Fighters.Any(f => f.Id == b.By && f.Side != Side)) == true;
     /// <summary>Whom it has to get away from: who hurts it most, else the nearest enemy in sight that can shoot; -1: nobody.</summary>
     public int Worst(int ship) => Tormentors(ship) is { Length: > 0 } on ? on[0] : _view.Ships.Where(s => s.Side != Side && !s.Class.Batteries.IsDefaultOrEmpty).OrderBy(s => Apart(s.Id, ship)).ThenBy(s => s.Id).Select(s => s.Id).FirstOrDefault(-1);
 
@@ -96,7 +98,7 @@ public partial class SpaceCommand
     string DyingWords(Rules.ShipView s)
     {
         int left = (int)(s.Hull * 100 / s.Class.HullMilli); var on = Tormentors(s.Id); string share = left >= 72 ? "three quarters" : left >= 60 ? "two thirds" : left >= 45 ? "half" : left >= 38 ? "40%" : left >= 29 ? "a third" : left >= 22 ? "a quarter" : left >= 17 ? "a fifth" : left >= 5 ? $"{left}%" : "next to nothing"; bool one = on.Length == 1;
-        return $"Your {s.Class.Name} has {share} of its hull left. " + (on.Length == 0 ? "Nobody sees who fires at it." : on.Length <= 3 ? $"{Listed(on)} {(one ? "is" : "are")} on it." : $"{on.Length} are on it, the {_log.Ships[on[0]].Class} most of all.");
+        return $"Your {s.Class.Name} has {share} of its hull left. " + (on.Length == 0 ? Bombed(s.Id) ? "Bombers are on it." : "Nobody sees who fires at it." : on.Length <= 3 ? $"{Listed(on)} {(one ? "is" : "are")} on it." : $"{on.Length} are on it, the {_log.Ships[on[0]].Class} most of all.");
     }
 
     /// <summary>The view goes there softly: the ship and whoever is on it, as wide as it is now or wider, never farther than a first sight; when they do not all go into one picture, the worst one, and then the ship alone.</summary>

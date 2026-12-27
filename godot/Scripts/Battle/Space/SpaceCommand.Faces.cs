@@ -114,14 +114,14 @@ public partial class SpaceCommand
 
     /// <summary>The ship an Admiral with a name is aboard, as far as the player knows.</summary>
     public bool HasStar(int ship) => _view.Ship(ship) is { Flagship: true } s && _admirals[s.Side] != "";
-    static void Star(SpacePane p, float x, float y, Color ink) { for (int r = 0; r < Star5.Length; r++) for (int c = 0; c < Star5[r].Length; c++) if (Star5[r][c] == '#' && (c == 0 || Star5[r][c - 1] != '#')) { int long1 = 1; while (c + long1 < Star5[r].Length && Star5[r][c + long1] == '#') long1++; p.Fill(x + c, y + r, long1, 1, ink); } }
+    static void Star(SpacePane p, float x, float y, Color ink, string[] of = null) { of ??= Star5; for (int r = 0; r < of.Length; r++) for (int c = 0; c < of[r].Length; c++) if (of[r][c] == '#' && (c == 0 || of[r][c - 1] != '#')) { int long1 = 1; while (c + long1 < of[r].Length && of[r][c + long1] == '#') long1++; p.Fill(x + c, y + r, long1, 1, ink); } }
     /// <summary>Before the name on the field.</summary>
     void DrawStars(Overlay on)
     {
-        foreach (var (ship, box) in _starAt) { var at = new Vector2(box.Position.X - 9, box.GetCenter().Y - 4).Round(); var ink = Yours(ship) ? Blue : Orange; on.DrawRect(new Rect2(at - Vector2.One * 2, new Vector2(11, 11)), new Color(Look.Bg, 0.6f)); for (int r = 0; r < Star5.Length; r++) for (int c = 0; c < Star5[r].Length; c++) if (Star5[r][c] == '#') on.DrawRect(new Rect2(at + new Vector2(c, r), Vector2.One), ink); }
+        foreach (var (ship, box) in _starAt) { var at = new Vector2(box.Position.X - 9, box.GetCenter().Y - 4).Round(); var ink = Yours(ship) ? Blue : Orange; if (HasStar(ship)) { Stamp(on, Star5, at, ink); at.X -= 11; } if (IsAbout(ship)) Stamp(on, About, at, ink); }
     }
     readonly List<(int Ship, Rect2 Box)> _starAt = new();
-    void Stars() { _starAt.Clear(); if (Over || Opening) return; foreach (var n in _s.Names()) if (n.Lit > 0.5f && HasStar(n.Ship) && n.Spots.All(q => InFront(new Vector3(q.X, 0, q.Y)))) { var p = n.Spots.Select(q => Screen(new Vector3(q.X, 0, q.Y))).ToArray(); var box = new Rect2(p[0], Vector2.Zero); foreach (var q in p) box = box.Expand(q); _starAt.Add((n.Ship, box.Grow(n.Half / Pixel()))); } }
+    void Stars() { _starAt.Clear(); if (Over || Opening) return; foreach (var n in _s.Names()) if (n.Lit > 0.5f && (HasStar(n.Ship) || IsAbout(n.Ship)) && n.Spots.All(q => InFront(new Vector3(q.X, 0, q.Y)))) { var p = n.Spots.Select(q => Screen(new Vector3(q.X, 0, q.Y))).ToArray(); var box = new Rect2(p[0], Vector2.Zero); foreach (var q in p) box = box.Expand(q); _starAt.Add((n.Ship, box.Grow(n.Half / Pixel()))); } }
 
     /// <summary>On the card at the end: the Admiral of the side that has won, with a line.</summary>
     (string Name, string Line)? VictorOf(Rules.SpaceBattle ended) => _faces && Rules.SpaceLeaders.AtTheEnd(ended) is { } moment && _leaders[_admirals[ended.Result.Winner]] is { } who ? (who.Name, who.Says(moment)) : null;
