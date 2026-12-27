@@ -7,17 +7,17 @@ namespace PraedraViewer.Battle.Space;
 /// <summary>The outline of a hull as the camera sees it, laid on the field: for the white edge of a chosen ship, the thin one of a ship under the pointer, a ship at its goal, and to find out what a click hits.</summary>
 public static class SpaceOutline
 {
-    const int Cuts = 136, Round = 10; // cuts across the hull from bow to stern, and how many of its outermost points each keeps. With 34 a cut every 30 m of the Ark: the drums of its engines begin between two of them, and the line ran straight across their corners (the critic, QA-251)
-    static readonly Dictionary<string, Vector3[]> _ribs = new(StringComparer.Ordinal);
+    const int Fine = 136, Rough = 34, Round = 10; // cuts across the hull from bow to stern, and how many of its outermost points each keeps. Fine for the line round a ship that is large in the picture: with 34 there is a cut every 30 m of the Ark, the drums of its engines begin between two of them, and the line ran straight across their corners (the critic, QA-251). Everything else, a click above all, is rough: fine takes four times as long (450 against 110 millionths of a second on the cloud machine)
+    static readonly Dictionary<(string, int), Vector3[]> _ribs = new();
 
     /// <summary>Worked out beside the window, before the ship is seen for the first time.</summary>
-    public static void Prepare(SpaceShips.Kind k) => Ribs(k);
+    public static void Prepare(SpaceShips.Kind k) { Ribs(k, Rough); Ribs(k, Fine); }
 
-    static Vector3[] Ribs(SpaceShips.Kind k)
+    static Vector3[] Ribs(SpaceShips.Kind k, int Cuts)
     {
         lock (_ribs)
         {
-            if (_ribs.TryGetValue(k.Name, out var known)) return known; var all = new Vector3[Cuts * Round]; var best = new float[Cuts * Round]; Array.Fill(best, float.NegativeInfinity); float low = -k.Length * 0.498f, step = k.Length * 0.996f / (Cuts - 1); var ways = new Vector2[Round];
+            if (_ribs.TryGetValue((k.Name, Cuts), out var known)) return known; var all = new Vector3[Cuts * Round]; var best = new float[Cuts * Round]; Array.Fill(best, float.NegativeInfinity); float low = -k.Length * 0.498f, step = k.Length * 0.996f / (Cuts - 1); var ways = new Vector2[Round];
             for (int i = 0; i < Round; i++) ways[i] = Vector2.FromAngle(i * Mathf.Tau / Round);
             void Put(int cut, Vector3 p) { for (int i = 0; i < Round; i++) { float far = ways[i].X * p.X + ways[i].Y * p.Y; if (far > best[cut * Round + i]) { best[cut * Round + i] = far; all[cut * Round + i] = p; } } }
             for (int t = 0; t < k.Skin.Length; t += 3) for (int e = 0; e < 3; e++)
@@ -26,15 +26,15 @@ public static class SpaceOutline
                 for (int c = from; c <= to; c++) { float z = low + c * step; Put(c, b.Z - a.Z < 1e-3f ? a : a.Lerp(b, (z - a.Z) / (b.Z - a.Z))); }
             }
             for (int c = 0; c < Cuts; c++) if (best[c * Round] == float.NegativeInfinity) for (int i = 0; i < Round; i++) all[c * Round + i] = new Vector3(0, 0, low + c * step); // a gap in the hull: it hangs together there
-            return _ribs[k.Name] = all;
+            return _ribs[(k.Name, Cuts)] = all;
         }
     }
 
     /// <summary>A closed line around the hull in this pose, on the field, as a camera there (metres from the ship) sees it. grow: metres wider all round.
     /// Not cut by cut: from close by the deck of a cut stands further along the ship than its keel, and a line from one to the other ran across the bow (QA-251). So all edges of the ribs are laid on the field first, and then it is asked at each place along the ship how far out they reach.</summary>
-    public static Vector3[] Of(SpaceShips.Kind k, Transform3D pose, Vector3 camera, float grow = 0)
+    public static Vector3[] Of(SpaceShips.Kind k, Transform3D pose, Vector3 camera, float grow = 0, bool fine = false)
     {
-        var ribs = Ribs(k); var line = new Vector3[Cuts * 2]; var bow = -pose.Basis.Z; bow.Y = 0; bow = bow.Normalized(); var side = new Vector3(-bow.Z, 0, bow.X); camera += pose.Origin;
+        int Cuts = fine ? Fine : Rough; var ribs = Ribs(k, Cuts); var line = new Vector3[Cuts * 2]; var bow = -pose.Basis.Z; bow.Y = 0; bow = bow.Normalized(); var side = new Vector3(-bow.Z, 0, bow.X); camera += pose.Origin;
         Span<Vector2> laid = stackalloc Vector2[Cuts * Round]; float front = float.MinValue, back = float.MaxValue; // x along the ship, y to its side
         for (int n = 0; n < laid.Length; n++) { var p = pose * ribs[n]; p = camera + (p - camera) * (camera.Y / Math.Max(1, camera.Y - p.Y)); float u = p.Dot(bow); laid[n] = new(u, p.Dot(side)); front = Math.Max(front, u); back = Math.Min(back, u); }
         Span<float> least = stackalloc float[Cuts], most = stackalloc float[Cuts]; least.Fill(float.MaxValue); most.Fill(float.MinValue); float hair = (front - back) * 1e-3f, step = (front - back - 2 * hair) / (Cuts - 1); front -= hair;
