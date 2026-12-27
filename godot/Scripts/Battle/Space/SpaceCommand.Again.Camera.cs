@@ -55,7 +55,19 @@ public partial class SpaceCommand
             if (s.Id == what.Ship || s.Id == what.With || !Great(s.Id)) continue; float r = _s.Ships[s.Id].Long * 0.5f / across * size.X; var p = lens.See(look, Unit1(s.Id)); bool some = p.X > -r && p.X < size.X + r && p.Y > -r && p.Y < size.Y + r, all = p.X > r && p.X < size.X - r && p.Y > r * 0.6f && p.Y < size.Y - r * 0.6f;
             if (some && !all) cost += Math.Min(1, r / (size.X * 0.15f)) * 0.6f;
         }
+        var cam = look + lens.Back * lens.Away; foreach (var (at, reach) in Bursts1()) if (cam.DistanceTo(at) < reach) cost += 4;
+        // nor another hull or a great wreck between it and the ship it shows, nor right before the lens
+        var d = Unit1(what.Ship) - cam; for (int i = 0; i < _log.Ships.Length; i++) if (i != what.Ship && i != what.With && Great(i) && _s.Ships[i].Flight is var f && f.There(_clock)) { var p = f.Place(_clock) with { Y = 0 }; float l = Long1(i), near = Math.Clamp((p - cam).Dot(d) / d.LengthSquared(), 0, 1); if (cam.DistanceTo(p) < l * 0.8f) cost += 1.5f; else if (near < 0.95f && (cam + d * near).DistanceTo(p) < l * 0.35f) cost += 1.5f; }
         return cost;
+    }
+    float Long1(int ship) => _log.Ships[ship].Length;
+    /// <summary>Where a great ship bursts while the camera would stand there, and how far its fire and its plates fly: from inside of it one sees neither the ship nor the fire. It knows them all beforehand; a live battle does not.</summary>
+    IEnumerable<(Vector3 At, float Reach)> Bursts1()
+    {
+        const float Stands = 10, Hangs = 3; // seconds: so long it stays at one place, about, and so long after the burst there is still so much fire that it must not go there (the way there takes some time too)
+        (Vector3, float) At(int ship) => (_s.Ships[ship].Flight.Place(_clock) with { Y = 0 }, Long1(ship) * 1.1f + 250);
+        foreach (var d in _log.Deaths) if (Great(d.Ship) && d.At + SpaceWar.Burns(Long1(d.Ship)) is var bursts && _clock > bursts - Stands && _clock < bursts + Hangs) yield return At(d.Ship);
+        foreach (var m in _host.Rerun.Between(_view.Tick, _view.Tick + (int)(Stands / SpaceLog.Tenth))) if (m.What == "breaks" && Great(m.Ship) && _log.Deaths.All(d => d.Ship != m.Ship) && m.Tick * SpaceLog.Tenth + SpaceWar.Burns(Long1(m.Ship)) < _clock + Stands) yield return At(m.Ship);
     }
 
     /// <summary>How fast a film runs: as it was while somebody fires or a ship breaks, faster in the pauses, and much faster on a long march. It never changes at once.</summary>
