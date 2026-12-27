@@ -37,7 +37,7 @@ public static class SpaceTurnCheck
                 var stones = scene.Rocks.Where(r => r.Size != "wreck").ToArray(); var rounds = stones.SelectMany(r => r.Circles).Select(c => (At: Told(c.X, c.Y), R: c.R / 1000f)).ToArray(); float stone = 0, round = 0; Vector2 worst = default;
                 foreach (var (a, b) in lines.SelectMany(c => c)) if (rounds.Min(c => a.DistanceTo(c.At) - c.R) is var out_ && out_ > stone) { stone = out_; worst = a; } // everything solid lies in a circle
                 foreach (var (at, r) in rounds) round = Math.Max(round, lines.Min(c => Inside(at, c) ? 0 : c.Min(l => at.DistanceTo(Geometry2D.GetClosestPointToSegment(at, l.A, l.B)) - r))); // and every circle has something solid in it
-                float cloud = Clouds(place.Clouds.Select(c => c.Rounds.Select(q => (Seen(new Vector3(q.X, 0, q.Z)), q.R)).ToArray()).ToArray(), scene.Gas.Select(g => g.Circles.Select(c => (Told(c.X, c.Y), c.R / 1000f)).ToArray()).ToArray());
+                float cloud = Clouds(place.Clouds.Where(c => !c.Beyond).Select(c => c.Rounds.Select(q => (Seen(new Vector3(q.X, 0, q.Z)), q.R)).ToArray()).ToArray(), scene.Gas.Select(g => g.Circles.Select(c => (Told(c.X, c.Y), c.R / 1000f)).ToArray()).ToArray());
                 // both halves of an old wreck: where the rules have them, and 100 m further along their noses
                 float wreck = 0; var halves = place.Wrecks.SelectMany(w => new[] { w.One, w.Other }).ToArray(); int half = 0;
                 foreach (var r in scene.Rocks.Where(r => r.Size == "wreck"))
