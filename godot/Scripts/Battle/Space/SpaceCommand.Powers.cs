@@ -157,7 +157,7 @@ public partial class SpaceCommand
     readonly HashSet<(int, int)> _held1 = new(); // who holds whom: a beam that was still on its way when it was called back is no news
     void Beamed(Rules.BeamChanged q)
     {
-        string holder = _log.Ships[q.Ship].Class, held = _log.Ships[q.Target].Class; bool ours = Yours(q.Ship), had = q.What == Rules.BeamStep.Lost && _held1.Remove((q.Ship, q.Target)); switch (q.What)
+        string holder = Which(q.Ship), held = Which(q.Target); bool ours = Yours(q.Ship), had = q.What == Rules.BeamStep.Lost && _held1.Remove((q.Ship, q.Target)); switch (q.What)
         {
             case Rules.BeamStep.Lost when had && q.Why == Rules.BeamBlock.Order && _view.Ship(q.Target) != null: Put(q.Target, ours ? $"Your {holder} lets the {held} go." : $"Your {held} is free again.", false); break; // told to do something else, by its player
             case Rules.BeamStep.Holds: _held1.Add((q.Ship, q.Target)); Put(q.Target, ours ? $"Your {holder} holds the {held}: it cannot fly or jump." : $"The {holder}'s beam holds your {held}{(FarOff(q) ? $" too far off to hit back. {(Own().Count > 1 ? "Let another ship break its shield." : "It lets go when its shield breaks.")}" : ". Break its shield and it lets go.")}", false); break;

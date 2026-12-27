@@ -23,7 +23,7 @@ for r in $(seq $runs); do
   beside "blink-$r" blink from=86 "dice=$r"
   beside "way-$r" way "dice=$r"
   beside "flow-$r" flow fps=60 seconds=6 place=$(echo graveyard yard graveyard | cut -d' ' -f$r) from=$(echo 0 20 30 | cut -d' ' -f$r) "dice=$r"; beside "flow-$r-b" flow part=hand fps=60 "dice=$r"
-  beside "back-$r" back setup=$(echo no-cover thunderheads no-cover | cut -d' ' -f$r) seeds=$(echo 4,11 3,10 4,11 | cut -d' ' -f$r) goes=$((r < 3)); beside "first-$r" first setup=$(echo five-wasps two-lamps no-way-out | cut -d' ' -f$r) "dice=$r"; beside "helpless-$r" helpless "own=$(echo Writ*2 Writ+Bond Bond*2 | cut -d' ' -f$r)" "foe=$(echo Rake Homeward Grudge | cut -d' ' -f$r)" "seed=$r"; beside "first-$r-b" first part=tag fps=60 setup=five-wasps "dice=$r"
+  beside "back-$r" back setup=river-of-stone seeds=8,15 goes=$((r < 3)); beside "first-$r" first setup=$(echo five-wasps two-lamps no-way-out | cut -d' ' -f$r) "dice=$r"; beside "helpless-$r" helpless "own=$(echo Writ*2 Writ+Bond Bond*2 | cut -d' ' -f$r)" "foe=$(echo Rake Homeward Grudge | cut -d' ' -f$r)" "seed=$r"; beside "first-$r-b" first part=tag fps=60 setup=five-wasps "dice=$r"
   beside "unseen-$r" unseen from=60 "seed=$r"
   beside "seen-$r" seen "seed=$r" "dice=$r"; beside "seen-$r-b" seen "setup=$fight" "seed=$r" "dice=$r"
   beside "contact-$r" contact "seeds=$((r * 2)),$((r * 2 + 1))"; beside "contact-$r-b" contact "setup=$fight" "seeds=$((r * 3)),$((r * 3 + 2))"; beside "contact-$r-c" contact setup=$(echo the-convoy among-the-dead no-cover | cut -d' ' -f$r) "seeds=$((r * 2 - 1)),$((r * 2))"

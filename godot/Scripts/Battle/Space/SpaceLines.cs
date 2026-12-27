@@ -155,12 +155,13 @@ public partial class SpaceLines : Node3D
     /// <summary>The height of a name's line at least, in pixels of a picture 1,920 wide: the letters are not quite half of it. On the player's screen no letter is smaller than a sixtieth of the picture (review 53).</summary>
     public float Least = 17;
     /// <summary>Whether that place on the field can be seen: in the picture and not under a panel. Nothing: every place can.</summary>
-    public Func<Vector3, bool> Open;
+    public Func<Vector3, bool> Open; /// <summary>Whether the ship itself stands in the picture and under no panel; one in the mere shade of a panel gets the side on which its name can be read.</summary>
+    public Func<Vector3, bool> Stands;
     /// <summary>How much room the bars of this ship take beyond its name, in pixels of a picture 1,920 wide. Nothing: there are none.</summary>
     public Func<int, float> Under; readonly Dictionary<Node3D, float> _below = new();
     Vector2 _toCamera; /// <summary>The point of the plane that lies behind a ship for the camera: the ship's own place, but for one that has risen over a friend (SpaceLevels).</summary>
     Vector2 Flat(Node3D ship) => new Vector2(ship.Position.X, ship.Position.Z) - _toCamera * (ship.Position.Y / Mathf.Tan(Mathf.DegToRad(SpaceLook.Slant)));
-    bool Hidden(Title w) { if (Open == null || !Open(w.Ship.Position)) return false; var o = Flat(w.Ship); foreach (var q in w.Spots) { var high = (q - o).Normalized() * (w.High * w.Grow * 0.36f); if (!Open(new Vector3(q.X + high.X, 0, q.Y + high.Y)) || !Open(new Vector3(q.X - high.X, 0, q.Y - high.Y))) return true; } return false; } // where Free last looked; a ship that is out of the picture keeps its name where it is
+    bool Hidden(Title w) { if (Open == null || !(Stands ?? Open)(w.Ship.Position)) return false; var o = Flat(w.Ship); foreach (var q in w.Spots) { var high = (q - o).Normalized() * (w.High * w.Grow * 0.36f); if (!Open(new Vector3(q.X + high.X, 0, q.Y + high.Y)) || !Open(new Vector3(q.X - high.X, 0, q.Y - high.Y))) return true; } return false; } // where Free last looked; a ship that is out of the picture keeps its name where it is
 
     const float Crowds = 0.3f, BarsWide = 1.2f; // what each spot inside another ship's ring costs: with half of them there the other side is better; half the bars' width against their room
     /// <summary>Whether a name could lie there with this much room (metres) to every hull and every name laid out before it. crowded: how much of it would lie inside another ship's ring.</summary>
