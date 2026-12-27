@@ -104,7 +104,7 @@ public sealed partial record SpaceScene
         var g = Cleared(contact != null ? ground.For(fleets, data) : ground.For(first, second, attacker, data), fleets, data); // rule: m7-space-battle §20.2, §20.3, §32
         var scene = In(g, attacker, firstSide, data) with { Number = number, Contact = contact, Admirals = default(Admirals).With(firstSide, first.Leadership).With(1 - firstSide, second.Leadership) };
         var rng = new GameRng(number);
-        var sides = contact is { } apart ? scene.InContact(apart, HasRear(first), HasRear(second), rng) : g.Sides;
+        var sides = contact is { } apart ? scene.InContact(apart, HasRear(first), HasRear(second), Stands(first, false), Stands(second, true), rng) : g.Sides;
         if (contact != null) scene = scene with { Ground = g with { Sides = sides } }; // whoever draws the place shows them where they are
         // a place that is too narrow for that distance: the scouts stand so much less far ahead, down to a kilometre, or they run into the guns after 20 seconds
         long scouts = contact != null ? 0 : Math.Max(ScoutLeastM * 1000, ScoutAheadM * 1000 - Math.Max(0, Meet(first, second, attacker, data) - SpaceMath.Length(sides[1].X - sides[0].X, sides[1].Y - sides[0].Y)));
@@ -136,6 +136,8 @@ public sealed partial record SpaceScene
         ships = stand;
         return scene with { Ships = ships.ToImmutableArray() };
 
+        // where each ship of a fleet stands in a chase, seen from its middle, and how much room it wants there with the shift the dice give it
+        (long Right, long Ahead, long Room)[] Stands(SpaceFleet f, bool hunted) { var c = f.Ships.Select(s => data[s.Class]).ToArray(); return LineUp(c, 0, hunted).Zip(c, (w, k) => (w.Right, w.Ahead, k.LengthMm / 2 + StartShiftM * 1000L)).ToArray(); }
         bool HasRear(SpaceFleet f) => f.Ships.Any(s => Part(data[s.Class]) == FleetPart.Rear);
         int Of(int i) => i < first.Ships.Length ? 0 : 1;
         // the longest ones first: they have the fewest places where they fit
