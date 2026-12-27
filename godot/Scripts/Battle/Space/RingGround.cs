@@ -77,12 +77,29 @@ public sealed record RingGround
         float Groove(float r, float each, float many, int k) { float x = r / each; int i = (int)MathF.Floor(x); float a = SpaceForm.Hash(i, 2, 0, seed + k), wide = 0.10f + 0.22f * a * a, off = MathF.Abs(x - i - 0.25f - 0.5f * SpaceForm.Hash(i, 3, 0, seed + k)); return SpaceForm.Hash(i, 4, 0, seed + k) > many ? 0 : S(wide + 0.03f, wide - 0.03f, off) * (0.6f + 0.4f * SpaceForm.Hash(i, 5, 0, seed + k)); }
         for (int i = 0; i < N; i++)
         {
-            float r = from + (till - from) * (i + 0.5f) / N, mix = 0.14f * Line(r, 2.1f, 1) + 0.13f * Step(r, 0.43f, 2) + 0.21f * Step(r, 0.12f, 3) + 0.27f * Step(r, 0.055f, 4) + 0.25f * Step(r, 0.033f, 5), many = grooved * (0.35f + 0.60f * S(0.3f, 0.7f, Line(r, 1.7f, 6))), much = 0, light = 0.5f, warm = 0.5f, clump = 0.25f + 0.35f * Line(r, 3.1f, 10); mix = Mathf.Lerp(0.5f, mix, grooved);
+            float r = from + (till - from) * (i + 0.5f) / N, mix = 0.14f * Line(r, 2.1f, 1) + 0.13f * Step(r, 0.43f, 2) + 0.21f * Step(r, 0.12f, 3) + 0.27f * Step(r, 0.055f, 4) + 0.25f * Step(r, 0.033f, 5), many = grooved * (0.35f + 0.60f * S(0.3f, 0.7f, Line(r, 1.7f, 6))), much = 0, light = 0.5f, warm = 0.5f, clump = 0.25f + 0.35f * Line(r, 3.1f, 10); float lined = 0.18f + 0.82f * S(0.32f, 0.60f, Line(r, 1.5f, 12)); mix = Mathf.Lerp(0.5f, mix, grooved * lined); many *= lined; // broad calm streams beside finely lined ones: lines of the same fineness everywhere are a gramophone record again
             foreach (var p in all) { float here = S(p.From - soft, p.From + soft, r) * S(p.Till + soft, p.Till - soft, r); if (p.Dense * here > much) much = p.Dense * here; light = Mathf.Lerp(light, p.Light, here); warm = Mathf.Lerp(warm, p.Warm, here); if (p.Till - p.From < 1) clump = Mathf.Lerp(clump, 1, here); }
             float open = (1 - 0.85f * Groove(r, 0.19f, many, 7)) * (1 - 0.6f * Groove(r, 0.075f, many, 8));
             d[i * 4] = B(much * (0.40f + 0.60f * S(0.30f, 0.55f, mix)) * open); d[i * 4 + 1] = B(Math.Clamp(light + 3.0f * (mix - 0.5f) + 0.45f * grooved * (Line(r, 5.3f, 11) - 0.5f), 0.02f, 1) * (0.3f + 0.7f * open)); d[i * 4 + 2] = B(warm + 0.6f * (Line(r, 3.7f, 9) - 0.5f) + 0.25f * (Step(r, 0.43f, 2) - 0.5f)); d[i * 4 + 3] = B(clump);
         }
         var im = Image.CreateFromData(N, 1, false, Image.Format.Rgba8, d); im.GenerateMipmaps(); return ImageTexture.CreateFromImage(im);
+    }
+
+    /// <summary>The long shadows of the stones past the field's edge: what is worked out for the field (SpaceBake.Span) ends ten kilometres from its middle, and stones without a shadow out there would be a painted edge. One coarse picture of the ring from above, a stroke for every stone.
+    /// stones: where they stand (metres, as the place draws them), their half breadth and half height.</summary>
+    public void Beyond(ShaderMaterial m, SpaceSeen seen, IEnumerable<(Vector3 At, float Broad, float High)> stones)
+    {
+        const int N = 1024; float wide = 48000 * Grown, dot = wide / N; var light = new byte[N * N]; Array.Fill(light, (byte)255); var sun = seen.Sun.Way; var away = -new Vector2(sun.X, sun.Z).Normalized(); float flat = new Vector2(sun.X, sun.Z).Length() / sun.Y;
+        foreach (var (at, broad, high) in stones)
+        {
+            var mid = new Vector2(at.X, at.Z) + away * (at.Y + Low * 1000) * flat; float half = MathF.Sqrt(broad * broad + high * high * flat * flat); int x0 = (int)((mid.X - half) / dot) + N / 2 - 1, x1 = (int)((mid.X + half) / dot) + N / 2 + 2, y0 = (int)((mid.Y - half) / dot) + N / 2 - 1, y1 = (int)((mid.Y + half) / dot) + N / 2 + 2;
+            for (int y = Math.Max(0, y0); y < Math.Min(N, y1); y++) for (int x = Math.Max(0, x0); x < Math.Min(N, x1); x++)
+            {
+                var q = new Vector2((x + 0.5f - N / 2) * dot, (y + 0.5f - N / 2) * dot) - mid; float a = q.Dot(away) / half, b = (q.X * away.Y - q.Y * away.X) / broad, off = (MathF.Sqrt(a * a + b * b) - 1) * broad / dot; // in dots from its edge
+                byte here = (byte)(255 * Math.Clamp(0.5f + off * 0.7f, 0, 1)); if (here < light[y * N + x]) light[y * N + x] = here;
+            }
+        }
+        m.Put("rg_beyond", ImageTexture.CreateFromImage(Image.CreateFromData(N, N, false, Image.Format.R8, light))); m.Put("rg_beyond_wide", wide / 1000);
     }
 
     /// <summary>All of it for a shader that draws it. blocks: the great stones of the field; more: others far off, where they stand (along the ring, outward), half as broad across it, half as long along it.</summary>

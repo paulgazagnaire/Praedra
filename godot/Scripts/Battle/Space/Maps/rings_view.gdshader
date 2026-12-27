@@ -46,7 +46,7 @@ void fragment() {
 	vec3 d_x = normalize(ray_0 + ray_x * (at_dot.x + 1.0) + ray_y * at_dot.y), d_y = normalize(ray_0 + ray_x * at_dot.x + ray_y * (at_dot.y + 1.0)), sun_way = normalize(sun_dir);
 	vec3 far_ink = vec3(0.0); far_ink = mix(far_ink, dot(far_ink, vec3(0.3, 0.6, 0.1)) * vec3(0.96, 0.99, 1.07), 1.5 - 1.5 * quiet); float far_all = 0.0;
 	ring_ground(from, d, d_x, d_y, false, far_ink, far_all);
-	far_ink *= mix(1.0 - 0.70 * rg_sun(rg_laid(from + d * ((rg_low - from.y) / d.y))), 1.0, shade_on_gas((from + d * ((rg_low - from.y) / d.y)).xz / KM + sun_dir.xz / sun_dir.y * (gas_y - rg_low / KM))); // the long shadows of the moon and the stones lie across the ring
+	far_ink *= mix(1.0 - 0.70 * rg_sun(rg_laid(from + d * ((rg_low - from.y) / d.y))), 1.0, rg_cast((from + d * ((rg_low - from.y) / d.y)).xz, (from + d * ((rg_low - from.y) / d.y)).xz / KM + sun_dir.xz / sun_dir.y * (gas_y - rg_low / KM))); // the long shadows of the moon and the stones lie across the ring
 	vec3 p = from + d * ((low - from.y) / d.y), q = p - giant; q.y = 0.0; float r = length(q) + inland, x = dot(q, along), s = atan(x, -dot(q, to)) * length(giant); // how far from the giant, how far along the river
 	float r_x = length((from + d_x * ((low - from.y) / d_x.y) - giant).xz) + inland - r, r_y = length((from + d_y * ((low - from.y) / d_y.y) - giant).xz) + inland - r;
 	float away = dot(vec3(moon.x, 0.0, moon.z), along) - s; // behind the moon, or before it: it overtakes what lies outside, what lies inside overtakes it, and so its waves run both ways, over the field from whichever side it is seen

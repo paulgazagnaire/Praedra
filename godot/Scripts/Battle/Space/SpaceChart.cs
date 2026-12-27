@@ -45,7 +45,7 @@ public static partial class SpaceChart
             if (clouds.Body[cy * across + cx] > sieve) ink = Tone(gasInk, Math.Clamp(clouds.Tone[cy * across + cx] * (shadow ? 0.45f : 1), 0.21f, 0.99f), Turned(sieve), back);
             Put(cx, cy, ink);
         }
-        Light(sheet, high, built, most, stone, back, look.Id is "ice" or "icering" or "harvested" ? 1.25f : 0.92f); // the stones and the wrecks, as fine as the picture is
+        Light(sheet, high, built, most, stone, back, look.Id is "ice" or "icering" or "harvested" ? 1.25f : 0.92f, look.Id is "rings" or "icering" ? (x, y) => { float u = (x - mid.X) / radius * 7.5f, v = (y - mid.Y) / radius * 7.5f; return 0.30f + 0.70f * (look.Id == "rings" ? Rings.OnChart(u, v).Sun : IceRing.OnChart(u, v).Sun); } : null); // the stones and the wrecks, as fine as the picture is
         // where the field ends: dots, as on the field itself
         int marks = beyond > 0 ? 180 : 48; for (int i = 0; i < marks; i++) { float a = i * Mathf.Tau / marks; int x = (int)(mid.X + MathF.Cos(a) * radius), y = (int)(mid.Y + MathF.Sin(a) * radius), big = beyond > 0 && i % 15 == 0 ? 2 : 1; for (int dy = 0; dy < big; dy++) for (int dx = 0; dx < big; dx++) if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h) Set(x + dx, y + dy, big > 1 ? Look.Muted : new Color("45557f")); }
         return sheet;
@@ -100,12 +100,12 @@ public static partial class SpaceChart
     /// <summary>Something higher stands between this point and the sun.</summary>
     static bool Dark(float[] high, int w, int h, float most, int x, int y, float from) { for (float s = 1.5f; s * Slope + from < most; s += 1.5f) { int qx = (int)(x + SunX * s), qy = (int)(y + SunY * s); if (qx < 0 || qy < 0 || qx >= w || qy >= h) return false; if (high[qy * w + qx] > from + s * Slope) return true; } return false; }
     /// <summary>What stands up, in the sun: stones in the ink of the place, wrecks in their own.</summary>
-    static void Light(Sheet sheet, float[] high, byte[] built, float most, Color[] stone, Color back, float sun = 0.92f)
+    static void Light(Sheet sheet, float[] high, byte[] built, float most, Color[] stone, Color back, float sun = 0.92f, Func<int, int, float>? planet = null)
     {
         int w = sheet.Wide, h = sheet.High; for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++)
         {
             int i = y * w + x; float here = high[i]; if (here <= 0) continue; float gx = Slant(high[i - 1], high[i + 1], here), gy = Slant(high[i - w], high[i + w], here); var n = new Vector3(-gx, -gy, 1.15f).Normalized(); float lit = Math.Max(0, n.Dot(new Vector3(SunX * 0.84f, SunY * 0.84f, 0.54f).Normalized()));
-            if (Dark(high, w, h, most, x, y, here)) lit *= 0.22f; float tone = 0.08f + lit * sun; if (high[i - 1] <= 0 || high[i - w] <= 0) tone = Math.Max(tone, 0.66f); else if (high[i + 1] <= 0 || high[i + w] <= 0) tone *= 0.55f; else if (built[i] == Rib) tone *= 0.55f; sheet.Set(x, y, Tone(built[i] == 0 ? stone : Burnt, tone, (SpaceIcons.Sieve(x, y) + 0.5f) / 64, back));
+            if (Dark(high, w, h, most, x, y, here)) lit *= 0.22f; float tone = 0.08f + lit * sun; if (high[i - 1] <= 0 || high[i - w] <= 0) tone = Math.Max(tone, 0.66f); else if (high[i + 1] <= 0 || high[i + w] <= 0) tone *= 0.55f; else if (built[i] == Rib) tone *= 0.55f; if (planet is not null) tone *= planet(x, y); sheet.Set(x, y, Tone(built[i] == 0 ? stone : Burnt, tone, (SpaceIcons.Sieve(x, y) + 0.5f) / 64, back));
         }
         static float Slant(float a, float b, float here) => (Math.Max(b, here * 0.4f) - Math.Max(a, here * 0.4f)) / 2;
     }
@@ -140,9 +140,7 @@ public static partial class SpaceChart
     /// <summary>A planet below the field (its middle and radius, in radii of the field): how much light a point of it has, from the upper left as everything on a chart; below 0 beside it.</summary>
     static float Ball(float u, float v, float x, float y, float r) { float dx = (u - x) / r, dy = (v - y) / r, up = 1 - dx * dx - dy * dy; return up <= 0 ? -1 : Math.Clamp(-0.70f * dx - 0.58f * dy + 0.42f * MathF.Sqrt(up), 0, 1); }
     /// <summary>A place in a ring (RingGround): how far out from the planet a point lies, in radii of the field from its middle. side: where the planet stands, degrees east of north. The ring is sixteen fields wide to its middle: its bands run nearly straight.</summary>
-    static float OnRing(float u, float v, float side) { float e = MathF.Sin(Mathf.DegToRad(side)), n = MathF.Cos(Mathf.DegToRad(side)); return MathF.Sqrt((u - 16 * e) * (u - 16 * e) + (v + 16 * n) * (v + 16 * n)) - 16; }
     /// <summary>What the planet's shadow leaves of the ring's light: it falls aslant from the north, so many degrees off south, and its edge passes the middle of the field at this distance.</summary>
-    static float Lit(float u, float v, float aslant, float past, float soft) => 0.34f + 0.66f * Step(soft, -soft, u * MathF.Cos(Mathf.DegToRad(aslant)) - v * MathF.Sin(Mathf.DegToRad(aslant)) - past);
     static float Ridge(float x, float y, int turns) { float f = Fbm(x, y, turns); return 1 - Math.Abs(2 * f - 1); }
 
     // ---------------------------------------------------------------- what lies below each place
@@ -187,7 +185,7 @@ public static partial class SpaceChart
             }
             case "icering": // the same in ice: white streams, each giant in black water that it has cut open itself; and the world's shadow from the other side
             {
-                var (from, lane, sun) = IceRing.OnChart(u * 7.5f, v * 7.5f); float fine = Noise(from * 1.7f + 40, 7) * 0.5f + Noise(from * 4.7f + 40, 2) * 0.5f, gap = Math.Max(0.72f * (1 - lane), Math.Max(Line(from, 22.8f, 0.3f), Line(from, 29.85f, 0.35f)));
+                var (from, lane, sun) = IceRing.OnChart(u * 7.5f, v * 7.5f); float fine = Noise(from * 1.7f + 40, 7) * 0.5f + Noise(from * 4.7f + 40, 2) * 0.5f, gap = Math.Max(0.72f * (1 - lane), Math.Max(Line(from, 22.58f, 0.5f), Line(from, 30.1f, 0.65f)));
                 return ((0.34f + 0.66f * fine) * (1 - 0.95f * gap) * (0.52f + 0.48f * sun) + (gap < 0.3f && Some(cx * 5, cy * 3) > 0.975f ? 0.10f + 0.25f * sun : 0), false);
             }
             case "belt": // a stream of gold dust on one side, and far below on the other the small world it came from, broken to its core
