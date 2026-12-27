@@ -13,7 +13,16 @@ public static class SpaceDye
     public static Basis Of((Vector3 Was, Vector3 Is) a, (Vector3 Was, Vector3 Is) b, (Vector3 Was, Vector3 Is) c) => new Basis(a.Is, b.Is, c.Is) * new Basis(a.Was, b.Was, c.Was).Inverse();
     public static Vector3 Dyed(this Vector3 ink, Basis dye) => dye == Basis.Identity ? ink : (dye * ink).Max(Vector3.Zero);
     static Vector3? Dyed(this Vector3? ink, Basis dye) => ink is { } i ? i.Dyed(dye) : null;
-    public static CloudLook Dyed(this CloudLook c, Basis dye) => dye == Basis.Identity ? c : c with { Lit = c.Lit.Dyed(dye), Edge = c.Edge.Dyed(dye), Body = c.Body.Dyed(dye), Deep = c.Deep.Dyed(dye), Pale = Pale, Stars = Array.ConvertAll(c.Stars, s => s with { Colour = s.Colour.Dyed(dye) }) };
+    public static CloudLook Dyed(this CloudLook c, Basis dye, float sunny) => dye == Basis.Identity ? c : c with { Lit = c.Lit is { } lit ? Sunny(lit.Dyed(dye), sunny) : null, Edge = c.Edge.Dyed(dye), Body = c.Body.Dyed(dye), Deep = c.Deep.Dyed(dye), Pale = Pale, Stars = Array.ConvertAll(c.Stars, s => s with { Colour = s.Colour.Dyed(dye) }) };
+    /// <summary>The same light with more colour in it (more 0 to 1), up to half as much again and never stronger than 0.64: a desert has to be one in the first picture (<see cref="SpaceMap.Sunny"/>).</summary>
+    static Vector3 Sunny(Vector3 c, float more)
+    {
+        float strong = Strong(c), to = Mathf.Lerp(strong, Math.Max(strong, Math.Min(0.64f, strong * 1.5f)), more); if (to <= strong) return c; static float Light(Vector3 v) => v.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f));
+        var full = Vector3.One * Most(c); full -= (full - c) * (to / strong); return full * (Light(c) / Light(full));
+    }
+    static float Most(Vector3 c) => Math.Max(c.X, Math.Max(c.Y, c.Z));
+    /// <summary>How strong a colour is: 0 grey, 1 pure.</summary>
+    public static float Strong(Vector3 c) => 1 - Math.Min(c.X, Math.Min(c.Y, c.Z)) / Math.Max(1e-5f, Most(c));
     /// <summary>An ink of a screen, not a light.</summary>
     public static Color Dyed(this Color c, Basis dye) { var l = c.SrgbToLinear(); var d = new Vector3(l.R, l.G, l.B).Dyed(dye); return new Color(d.X, d.Y, d.Z, l.A).LinearToSrgb(); }
     /// <summary>A finished picture of a few inks (a chart); kept: inks that mean something and stay, as blue and orange do.</summary>
