@@ -297,7 +297,7 @@ public sealed record SpaceParams
     public int BeamArmM { get; init; } = 250;
     /// <summary>A ship that attacks from behind and gets no nearer to the stern of its target for so long goes in from where it is. DEFAULT. rule: m7-space-battle §23.4</summary>
     public int BehindTicks { get; init; } = 300;
-    /// <summary>A ship that keeps away gives way to every big enemy in whose reach it would stand, not only to its target, and its side's squadrons are eyes for it as ships are; false = as before. rule: m7-space-battle §23.2</summary>
+    /// <summary>A ship that keeps away gives way to every big enemy whose guns reach less far than its own, not only to its target, and its side's squadrons are eyes for it as ships are; false = as before. rule: m7-space-battle §23.2</summary>
     public bool KeepsFromAll { get; init; } = true;
     /// <summary>Burning engines show a ship from so much further off than it could be seen, per cent. Admiral. rule: m7-space-battle §24.1</summary>
     public int ContactPercent { get; init; } = 150;
