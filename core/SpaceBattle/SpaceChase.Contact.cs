@@ -13,7 +13,7 @@ public sealed partial record SpaceScene
     private static readonly int[] ContactRingsM = { 2_000, 3_500, 5_000 };
     private const int ContactPlaces = 8, ContactWays = 24;                     // so many places on a ring, and so many directions, are tried
     private const long ContactLaneM = 700;                                     // so much room beside the line between the two: nothing stands in the way of the first shells
-    private const long ContactNarrowM = 250;                                   // or so much, where there is no such line on the whole field (5 km at The Ice Ring)
+    private const long ContactNarrowM = 250;                                   // or so much, where none of the lines tried has that (5 km at The Ice Ring): else all meet at one spot. DEFAULT, Pursuit lead 2026-12-27
     private const long ContactLeastM = 2_000;                                  // no ship that has to make room for a rock or a cloud comes nearer than this to one of the others
     private const long ContactEdgeM = 1_500;                                   // the hunters' middle is so far inside the edge
 
@@ -24,8 +24,8 @@ public sealed partial record SpaceScene
     internal static SpaceScene InChase(SpaceGround ground, SpaceFleet hunters, SpaceFleet hunted, int hunter, long apart, ulong number, SpaceData data) => Of(ground, hunters, hunted, hunter, number, data, apart);
 
     /// <summary>
-    /// Where the two middles are: the first place and direction in the order of the dice with a clear line between them; where there is none, the first with a third of the room, and only then the one with the
-    /// most, which is the same spot every time. The line goes on behind the hunters and ahead of the hunted when they have a troop ship or a carrier there.
+    /// Where the two middles are: the first place and direction in the order of the dice with a clear line between them; where there is none, the first with <see cref="ContactNarrowM"/>, and only then the
+    /// one with the most, which is the same spot every time. The line goes on behind the hunters and ahead of the hunted when they have a troop ship or a carrier there.
     /// </summary>
     private ImmutableArray<SideStart> InContact(long apart, bool rearBehind, bool rearAhead, GameRng rng)
     {
