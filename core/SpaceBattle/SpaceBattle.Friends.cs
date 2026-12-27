@@ -63,6 +63,7 @@ public sealed partial class SpaceBattle
             if (!BigFriends(s, x) || x.Adrift || !GoesFirst(x, s)) continue;
             var flies = AsSeenBy(s, x);
             int over = OverFor(s, x), most = 0;
+            if (over > 0 && Data.Params.StepAsidePercent > 0) (over, most) = (1, Lookout.StepAsideTicks); // it is coming apart from it: whoever asks it again every few seconds only keeps it from getting under way
             for (int n = 0, k = _done - p.Start; n < InsideAheadTicks && k + n < p.Frames.Length; n += InsideStep)
             {
                 var (at, other) = (n == 0 ? s.M : p.Frames[k + n - 1].M, flies.At(n));

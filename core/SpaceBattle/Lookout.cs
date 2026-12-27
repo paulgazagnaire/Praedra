@@ -24,6 +24,12 @@ internal struct Lookout
 
     // rule: m7-space-battle §6.1 (order 184): two big friends may pass over one another; they do not fly inside one another
     private const int OutTicks = 150;                   // so soon two get out of one another that lie so already
+    /// <summary>One that steps aside has so long for it: from deep inside a long friend it takes that. rule: m7-space-battle §6.1 (order 184)</summary>
+    public const int StepAsideTicks = 300;
+    private readonly bool _stepsAside, _once;           // this flight steps aside; the time to come apart runs from when they began to lie over one another, not from every new flight
+    private int _liesAt, _outAt;                        // the last tick at which it lay over a friend, and at which it came out
+    /// <summary>So soon it is out from over its friends on this flight; <see cref="int.MaxValue"/> = it lies over one of them to the end.</summary>
+    public int Apart => _liesAt > _outAt ? int.MaxValue : _outAt;
     private readonly int _insideTicks;                  // for so long their hulls may lie over one another in one go
     private const int InsideEvery = 3;                  // ticks between two looks
     private readonly List<(Mover M, long Far)>? _friends;
@@ -34,14 +40,14 @@ internal struct Lookout
     /// <summary>The place of the ship it met.</summary>
     public (long X, long Y)? Met { get; private set; }
 
-    public Lookout(SpaceClass c, List<Circle> rooms, IReadOnlyList<Mover> movers, in Motion from, long field, SpaceParams p, long spare = Planner.KeepOffMm, bool theyBrake = false, IReadOnlyList<Mover>? friends = null)
+    public Lookout(SpaceClass c, List<Circle> rooms, IReadOnlyList<Mover> movers, in Motion from, long field, SpaceParams p, long spare = Planner.KeepOffMm, bool theyBrake = false, IReadOnlyList<Mover>? friends = null, bool stepsAside = false)
     {
         _c = c; _rooms = rooms; _field = field;
         foreach (var o in movers) if (!(o.Standing && o.Settled)) _movers.Add(o);
         if (friends is { Count: > 0 })
         {
             _friends = friends.Select(o => (o, (SpaceMath.Length(c.LengthMm, c.WidthMm) + SpaceMath.Length(o.Class.LengthMm, o.Class.WidthMm)) / 2)).ToList();
-            _over = new int[_friends.Count]; _nextFriend = new int[_friends.Count]; _most = new int[_friends.Count]; _insideTicks = p.InsideTicks;
+            _over = new int[_friends.Count]; _nextFriend = new int[_friends.Count]; _most = new int[_friends.Count]; _insideTicks = p.InsideTicks; _stepsAside = stepsAside; _once = p.StepAsidePercent > 0;
         }
         _next = new int[rooms.Count + _movers.Count + 1];
         var end = from;
@@ -139,14 +145,20 @@ internal struct Lookout
             var at = o.At(tick);
             long dx = m.Xmm - at.Xmm, dy = m.Ymm - at.Ymm, d = SpaceMath.Length(dx, dy);
             _nextFriend[j] = tick + Math.Max(InsideEvery, (int)((d - far) * 1000 / (_c.TopSpeed + o.Class.TopSpeed)));
-            if (d >= far || new Hulls(_c, m.H, o.Class, at.H).Air(dx, dy) >= 0) { _over![j] = 0; continue; }
-            if (_over![j] == 0) { _over[j] = tick; _most![j] = Math.Max(MostInside(_c, m, o.Class, at, _insideTicks), o.Over > 0 && tick <= InsideEvery ? OutTicks : 0); }
+            if (d >= far || new Hulls(_c, m.H, o.Class, at.H).Air(dx, dy) >= 0) { if (_over![j] > 0) _outAt = tick; _over[j] = 0; continue; }
+            _liesAt = tick;
+            if (_over![j] == 0) { _over[j] = tick; _most![j] = Math.Max(MostInside(_c, m, o.Class, at, _insideTicks), o.Over > 0 && tick <= InsideEvery ? ComesApartIn(o) : 0); }
             if (tick - _over[j] <= _most![j]) continue;
             Met = (at.Xmm, at.Ymm); Inside = (o, at);
             return true;
         }
         return false;
     }
+
+    /// <summary>
+    /// So long it may still lie over a friend over which it lies already. Whoever goes first has the whole time in every flight: the other one makes way. rule: m7-space-battle §6.1 (order 184)
+    /// </summary>
+    private int ComesApartIn(Mover o) => !_once || !o.First ? OutTicks : _stepsAside ? StepAsideTicks : Math.Max(_insideTicks, OutTicks - o.Over);
 
     /// <summary>
     /// For so many ticks the hulls of two big friends may lie over one another in one go: whoever crosses over the other one, more across it than along it and fast, as long as that takes, for passing over

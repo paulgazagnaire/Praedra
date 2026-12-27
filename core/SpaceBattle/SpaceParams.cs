@@ -70,6 +70,8 @@ public sealed record SpaceParams
     public int OverStonePercent { get; init; } = 20;
     /// <summary>For so long the hulls of two big friends may lie over one another in one go while they fly; they lay out their flights so, and nobody waits for it. -1: as long as they like. rule: m7-space-battle §6.1 (order 184)</summary>
     public int InsideTicks { get; init; } = 50;
+    /// <summary>In a slow fight a big ship steps aside at so many hundredths of its top speed when a big friend that goes first would sweep over it, or lies over it already. 0 = at the speed of the slow fight, as anywhere else. rule: m7-space-battle §6.1 (order 184)</summary>
+    public int StepAsidePercent { get; init; } = 50;
     /// <summary>1 = big ships that get one order together pass every rock on the same side; 2 = only those that a person leads (<see cref="SpaceScene.Person"/>); 0 = each looks for its own way. rule: m7-space-battle §7.11 (order 146)</summary>
     public int OneSideOfRocks { get; init; } = 2;
     /// <summary>Big ships that hunt one enemy together come abreast, each at its own place beside the mark; off: all to the one mark. rule: m7-space-battle §35.2 (order 184)</summary>

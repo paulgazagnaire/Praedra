@@ -1726,10 +1726,12 @@ internal sealed partial class Planner
         }
         long best = 0;
         bool atRock = false;
+        int steps = 0;
         foreach (var (aside, mode, share) in ways)
         {
             if (mode >= SlowMode.BackFirst && (s.Best != null && !atRock || s.OnlyClear)) yield break; // on the spot only when nothing else is free at all, or every other way soon ends at a rock
             var (free, under, rock) = FlySlow(s, new Presser(s.Q.Class, _p, s.Q.EngineHits, share, lead + aside * SpaceMath.Degree, mode, s.Q.Burners, s.Q.Follows), target, place, mode == SlowMode.BackFirst);
+            bool swept = _swept;
             bool goesOn = aside == 0 && (mode == SlowMode.Astern ? along < -on : along > on);
             long score = under * (goesOn && !rock ? GoesOnWeight : TurnsWeight);
             bool enough = mode == SlowMode.BackFirst ? under >= SpinLook && free >= NoseOnLook : mode == SlowMode.TurnFirst ? under >= SpinLook : free >= (mode == SlowMode.Run ? RunLook : first == SlowMode.Press && aside == 0 && !rock ? goesOn ? NoseOnLook : NoseLook : goesOn || mode == SlowMode.Press && aside != 0 ? GoesOnLook : PressLook);
@@ -1742,19 +1744,50 @@ internal sealed partial class Planner
             }
             yield return true;
             if (enough) yield break;
+            if (_p.StepAsidePercent == 0 || s.Q.Class.Small || s.Through || steps++ > 0) continue;
+            bool lies = s.Friends.Any(f => f.First && f.Over > 0);
+            if (!lies && !swept) continue;
+            var before = s.Best;
+            foreach (var w in StepsAside(s, target, place, lead, lies)) yield return w;
+            if (s.Best != before) yield break;
         }
     }
 
+    /// <summary>
+    /// A big friend that goes first would sweep over it, or lies over it already: it steps aside, ahead along its nose, astern, or turning off to a side, faster than it fights. Before it is swept over
+    /// the first way that is free of the friend will do, from under it the one that is out the soonest. rule: m7-space-battle §6.1 (order 184)
+    /// </summary>
+    private IEnumerable<bool> StepsAside(Search s, Mover? target, Motion place, int lead, bool lies)
+    {
+        int soonest = int.MaxValue;
+        foreach (var (aside, mode) in Asides.Select(a => (a, SlowMode.Ahead)).Prepend((0, SlowMode.Astern)).Prepend((0, SlowMode.Ahead)))
+        {
+            int free = FlySlow(s, new Presser(s.Q.Class, _p, s.Q.EngineHits, _p.StepAsidePercent, lead + aside * SpaceMath.Degree, mode, s.Q.Burners, s.Q.Follows), target, place, false, stepsAside: true).Free;
+            if (free >= PressTicks && _apart < soonest)
+            {
+                soonest = _apart; s.Hemmed = false; s.Fresh = true;
+                s.Best = new Found(Flown(s, PressTicks, PressTicks - 1), PressTicks, 0, 0, 0) { Side = s.Attack.PassSide, Score = free };
+            }
+            yield return true;
+            if (!lies && soonest < int.MaxValue) yield break;
+        }
+    }
+
+    // of the last slow way flown ahead: it ended because it lay over a big friend that goes first; so soon it was out from over its friends. rule: m7-space-battle §6.1 (order 184)
+    private bool _swept;
+    private int _apart;
+
     /// <summary>Flies one slow way ahead, by a target or by a place far away. How many ticks it is free, and how many of them it is under way.</summary>
-    private (int Free, int UnderWay, bool Rock) FlySlow(Search s, Presser helm, Mover? target, Motion place, bool mayLeave)
+    private (int Free, int UnderWay, bool Rock) FlySlow(Search s, Presser helm, Mover? target, Motion place, bool mayLeave, bool stepsAside = false)
     {
         Trials++;
         var q = s.Q;
         long top = Flight.TopSpeed(q.Class, q.EngineHits), topAstern = top * _p.BackSpeedPercent / 100;
         var m = q.From;
         // A big ship does not turn back for a small enemy either: that one gives way to it. (The Rake of T64 went astern for a Writ that was just letting it pass. Rare: 800 duels show no difference.)
-        var look = new Lookout(q.Class, s.Rooms, q.Movers, q.From, _scene.RadiusMm, _p, theyBrake: s.TheyBrake || !q.Class.Small && _p.SmallStandTicks > 0, friends: s.Friends);
+        var look = new Lookout(q.Class, s.Rooms, q.Movers, q.From, _scene.RadiusMm, _p, theyBrake: s.TheyBrake || !q.Class.Small && _p.SmallStandTicks > 0, friends: s.Friends, stepsAside: stepsAside);
         _frames.Clear(); _burners.Clear();
+        _swept = false; _apart = int.MaxValue;
         int k = 0, under = 0, away = 0;
         long least = top * UnderWayPercent / 100;
         int before = 0, still = 0, looks = s.TheyBrake ? RunLook : PressLook; // a small ship turns fast: half a minute is enough
@@ -1772,7 +1805,7 @@ internal sealed partial class Planner
             Flight.Swing(q.Class, ref m, nose);
             if (!look.Safe(m, k + 1))
             {
-                rock = look.Met == null; s.Inside ??= look.Inside;
+                rock = look.Met == null; s.Inside ??= look.Inside; _swept = look.Inside is { Friend.First: true };
                 if (!s.TheyBrake || rock) break;
                 // what the safe stop does in the battle: it brakes for this tick, and its nose goes on turning
                 m = was; thrust = Flight.Brake(q.Class, m); helm.Brakes();
@@ -1790,6 +1823,7 @@ internal sealed partial class Planner
             if (s.TheyBrake && (_still > _p.SmallStandTicks || _late > (Hunts(s) ? HunterGetsAwayTicks : GetsAwayTicks))) break;
             _frames.Add(new Frame(m, thrust)); _burners.Add(helm.B);
         }
+        _apart = look.Apart;
         return (k, under, rock);
     }
 
