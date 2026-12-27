@@ -1754,6 +1754,7 @@ internal sealed partial class Planner
             if (!o.First) continue;
             var at = o.At(k);
             long dx = m.Xmm - at.Xmm, dy = m.Ymm - at.Ymm;
+            if (Math.Abs(SpaceMath.Scale(dx, SpaceMath.Sin(m.H)) + SpaceMath.Scale(dy, SpaceMath.Cos(m.H))) * 2 > c.LengthMm + o.Class.LengthMm) continue; // ahead of it or astern: sliding aside is no help
             if (SpaceMath.Length(dx, dy) > (c.LengthMm + c.WidthMm + o.Class.LengthMm + o.Class.WidthMm) / 2 + BesideMm || new Hulls(c, m.H, o.Class, at.H).Air(dx, dy) > BesideMm) continue;
             to += SpaceMath.Scale(dx, SpaceMath.Cos(m.H)) - SpaceMath.Scale(dy, SpaceMath.Sin(m.H)) >= 0 ? 1 : -1;
         }

@@ -62,11 +62,13 @@ public sealed partial class SpaceBattle
         {
             if (!BigFriends(s, x) || x.Adrift || !GoesFirst(x, s)) continue;
             var flies = AsSeenBy(s, x);
-            int over = OverFor(s, x);
+            int over = OverFor(s, x), most = 0;
             for (int n = 0, k = _done - p.Start; n < InsideAheadTicks && k + n < p.Frames.Length; n += InsideStep)
             {
-                over = LieOver(s.Class, n == 0 ? s.M : p.Frames[k + n - 1].M, x.Class, flies.At(n)) ? over + InsideStep : 0;
-                if (over <= Data.Params.InsideTicks) continue;
+                var (at, other) = (n == 0 ? s.M : p.Frames[k + n - 1].M, flies.At(n));
+                over = LieOver(s.Class, at, x.Class, other) ? over + InsideStep : 0;
+                if (over == 0) most = 0; else if (most == 0) most = Lookout.MostInside(s.Class, at, x.Class, other, Data.Params.InsideTicks);
+                if (over <= most) continue;
                 s.MeetsAt = _done + n; _insideAt[s.Id] = Tick + DodgeTicks;
                 return true;
             }

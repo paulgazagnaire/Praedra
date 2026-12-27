@@ -56,18 +56,44 @@ public class SpaceInsideTests(ITestOutputHelper output)
         Assert.True(now.Middle * 100 <= before.Middle * 110, $"there after {now.Middle / 10} s, without the rule {before.Middle / 10} s");
     }
 
-    // m7-space-battle T644: all fourteen named fights, two starts each, both sides led: less than one stretch of more than 8 s a battle (2.2 a battle without the rule)
+    // m7-space-battle T650: passing over is no travelling: a big ship whose straight way leads right across a big friend that lies there flies over it, 24 starts each, and comes there as soon as without the rule. That takes
+    // it longer than 5 s, and longer than 8 for the long ones
+    [Theory]
+    [InlineData("Mandate", "Mandate")]
+    [InlineData("Decree", "Edict")]
+    [InlineData("Ark", "Barricade")]
+    public void StraightAcrossAFriendThatLies(string flies, string lies)
+    {
+        int[] There(int insideTicks)
+        {
+            var data = With(p => p with { Fog = false, DamagePercent = 0, InsideTicks = insideTicks });
+            var there = new int[24];
+            Parallel.For(0, there.Length, k =>
+            {
+                var rng = new GameRng((ulong)k + 650);
+                var b = Fight(data, 1, Open, At(flies, 0, -5000, 0), At(lies, rng.NextInt(-300, 300), 0, 90 + rng.NextInt(-30, 30)), At(lies == "Barricade" ? "Writ" : "Rake", 7300, 0, 270));
+                b.Submit(SpaceOrder.Move(0, (0, 5000 * M)));
+                for (int t = 1; t <= 2400 && there[k] == 0; t++) { b.Step(); if (t > 10 && b.Ships[0].Motion.Speed == 0) there[k] = t; }
+            });
+            return there;
+        }
+        var (now, before) = (There(50), There(-1));
+        output.WriteLine($"{flies} over the {lies}: there after {string.Join(" ", now)}; without the rule {string.Join(" ", before)}");
+        Assert.All(now.Zip(before), x => Assert.True(x.First > 0 && x.First <= x.Second + 20, $"{x.First} for {x.Second}"));
+    }
+
+    // m7-space-battle T644: all fourteen named fights, four starts each, both sides led: less than one stretch of more than 8 s a battle (2.4 a battle without the rule)
     [Fact, Trait("Category", "Play")]
     public void InTheNamedFights()
     {
         string design = Path.Combine(TestData.RepoRoot, "data", "design");
         var real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(design));
         var fights = SpaceFight.All(design).ToArray();
-        var said = new (string What, int Long)[fights.Length * 2];
+        var said = new (string What, int Long)[fights.Length * 4];
         Parallel.For(0, said.Length, k =>
         {
-            var f = fights[k / 2];
-            ulong start = 649 + (ulong)(k % 2);
+            var f = fights[k / 4];
+            ulong start = 649 + (ulong)(k % 4);
             var scene = f.Scene(design, real, start);
             var b = SB.Create(scene, real, start, false, true);
             var (mine, foe) = (new SimpleEnemy(f.Side), SpaceFight.Enemy(scene, 1 - f.Side, AdmiralGrade.Normal, start));

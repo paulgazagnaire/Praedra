@@ -26,7 +26,7 @@ internal struct Lookout
     private readonly int _insideTicks;                  // for so long their hulls may lie over one another in one go
     private const int InsideEvery = 3;                  // ticks between two looks
     private readonly List<(Mover M, long Far)>? _friends;
-    private readonly int[]? _over, _nextFriend;            // the tick since which the hulls lie over one another, 0 = they do not; the tick of the next look
+    private readonly int[]? _over, _nextFriend, _most;     // the tick since which the hulls lie over one another, 0 = they do not; the tick of the next look; for how long they may
     /// <summary>The big friend it lay over for too long, and where that one was then.</summary>
     public (Mover Friend, Motion At)? Inside { get; private set; }
 
@@ -40,7 +40,7 @@ internal struct Lookout
         if (friends is { Count: > 0 })
         {
             _friends = friends.Select(o => (o, (SpaceMath.Length(c.LengthMm, c.WidthMm) + SpaceMath.Length(o.Class.LengthMm, o.Class.WidthMm)) / 2)).ToList();
-            _over = new int[_friends.Count]; _nextFriend = new int[_friends.Count]; _insideTicks = p.InsideTicks;
+            _over = new int[_friends.Count]; _nextFriend = new int[_friends.Count]; _most = new int[_friends.Count]; _insideTicks = p.InsideTicks;
         }
         _next = new int[rooms.Count + _movers.Count + 1];
         var end = from;
@@ -122,13 +122,30 @@ internal struct Lookout
             long dx = m.Xmm - at.Xmm, dy = m.Ymm - at.Ymm, d = SpaceMath.Length(dx, dy);
             _nextFriend[j] = tick + Math.Max(InsideEvery, (int)((d - far) * 1000 / (_c.TopSpeed + o.Class.TopSpeed)));
             if (d >= far || new Hulls(_c, m.H, o.Class, at.H).Air(dx, dy) >= 0) { _over![j] = 0; continue; }
-            if (_over![j] == 0) _over[j] = tick;
-            if (tick - _over[j] <= (o.Over > 0 && _over[j] <= InsideEvery ? OutTicks : _insideTicks)) continue;
+            if (_over![j] == 0) { _over[j] = tick; _most![j] = Math.Max(MostInside(_c, m, o.Class, at, _insideTicks), o.Over > 0 && tick <= InsideEvery ? OutTicks : 0); }
+            if (tick - _over[j] <= _most![j]) continue;
             Met = (at.Xmm, at.Ymm); Inside = (o, at);
             return true;
         }
         return false;
     }
+
+    /// <summary>
+    /// For so many ticks the hulls of two big friends may lie over one another in one go: whoever crosses over the other one, more across it than along it and fast, as long as that takes, for passing over
+    /// is allowed; whoever flies along it the least, for that is travelling inside it. rule: m7-space-battle §6.1 (order 184)
+    /// </summary>
+    public static int MostInside(SpaceClass c, in Motion m, SpaceClass o, in Motion at, int least)
+    {
+        long vx = m.VX - at.VX, vy = m.VY - at.VY, v = SpaceMath.Length(vx, vy);
+        if (v * 100 < c.TopSpeed * (long)CrossSpeedPercent) return least;
+        int way = SpaceMath.Direction(vx, vy), off = SpaceMath.Wrap((long)way - at.H);
+        if (Math.Abs(SpaceMath.Cos(off)) > Math.Abs(SpaceMath.Sin(off))) return least;
+        return Math.Max(least, (int)((Extent(c, SpaceMath.Wrap((long)way - m.H)) + Extent(o, off)) * 1000 * CrossPercent / 100 / v));
+    }
+
+    private const int CrossSpeedPercent = 75; // of its top speed, against the friend: slower than that is no crossing
+    private const int CrossPercent = 110;     // a little more than straight across
+    private static long Extent(SpaceClass c, int off) => SpaceMath.Scale(c.LengthMm, Math.Abs(SpaceMath.Cos(off))) + SpaceMath.Scale(c.WidthMm, Math.Abs(SpaceMath.Sin(off)));
 
     /// <summary>Where an enemy is that brakes, looked at tick by tick.</summary>
     private readonly Motion Braking(int j, int tick)
