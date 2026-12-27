@@ -13,14 +13,14 @@ public partial class SpaceDoorCheck
     void Wheel(Vector2 where, bool down) { var at = Main.GetViewport().GetScreenTransform() * where; foreach (bool on in new[] { true, false }) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = down ? MouseButton.WheelDown : MouseButton.WheelUp, Pressed = on, Position = at, GlobalPosition = at }); }
     IEnumerable<bool> Rest(double seconds) { _until = seconds; yield return true; }
 
-    /// <summary>Every fight of the list says in one word how hard it is, and beside "Another fair enemy" stands the same; an Easy and a Hard enemy move it a step, only Five Wasps has one enemy for all; a changed fight compares the ships again, and where nobody is led there is no word. 69-the-big-night board, order 159</summary>
+    /// <summary>Every fight of the list says in one word how hard it is, and beside "Another fair enemy" stands the same; for every enemy from its own count, and only Five Wasps has one enemy for all; a changed fight compares the ships again, and where nobody is led there is no word. 69-the-big-night board, orders 159 and 177</summary>
     IEnumerable<bool> HowHard()
     {
-        string[] scale = ["very easy", "easy", "even", "hard", "very hard"]; string first = Page.Now.Fight; int grade = (int)Page.Now.Grade, side; var normal = new Dictionary<string, int>(); foreach (int g in new[] { 1, 0, 2 })
+        string[] scale = ["very easy", "easy", "even", "hard", "very hard"]; string first = Page.Now.Fight; int grade = (int)Page.Now.Grade, side; var normal = new Dictionary<string, int>(); var counted = Praedra.Core.SpaceBattle.SpaceFight.All(SpaceRecords.Design).ToDictionary(f => f.Id); foreach (int g in new[] { 1, 0, 2 })
         {
             foreach (bool b in On("fight no-cover")) yield return b; foreach (bool b in On($"enemy {g}")) yield return b; foreach (string f in Page.Names.Where(n => n.StartsWith("fight ")).ToArray())
             {
-                string id = f[6..]; foreach (bool b in On(f)) yield return b; int is1 = Array.IndexOf(scale, Page.HardOf(id)); if (g == 1) normal[id] = is1; int due = normal[id] + (id == "five-wasps" ? 0 : g - 1); if (is1 < 0 || is1 != due) Check($"{f} against enemy {g}: '{Page.HardOf(id)}'", false); if (Page.Bites(Page.Now) == null && Page.OddsSay.ToLowerInvariant() is var says && says != $"a {Page.HardOf(id)} fight." && says != $"an {Page.HardOf(id)} fight.") Check($"the page of {f} says the same: '{Page.OddsSay}'", false);
+                string id = f[6..]; foreach (bool b in On(f)) yield return b; int is1 = Array.IndexOf(scale, Page.HardOf(id)); if (g == 1) normal[id] = is1; int due = id == "five-wasps" ? normal[id] : (int)counted[id].Against((Praedra.Core.SpaceBattle.AdmiralGrade)g); if (is1 < 0 || is1 != due) Check($"{f} against enemy {g}: '{Page.HardOf(id)}'", false); if (Page.Bites(Page.Now) == null && Page.OddsSay.ToLowerInvariant() is var says && says != $"a {Page.HardOf(id)} fight." && says != $"an {Page.HardOf(id)} fight.") Check($"the page of {f} says the same: '{Page.OddsSay}'", false);
             }
             Check($"{normal.Count} fights have their word against enemy {g}", normal.Count >= 14); foreach (bool b in Shot($"how hard they are against enemy {g}")) yield return b;
         }

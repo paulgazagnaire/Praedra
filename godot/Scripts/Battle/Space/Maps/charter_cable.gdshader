@@ -8,6 +8,7 @@ uniform float now = 0.0;
 uniform float wide = 96.0;    // metres
 uniform float seed = 0.0;
 uniform float hidden = 0.0;   // 1: may stand behind the world (the lifts of the ring)
+uniform float lost = 0.0;     // metres: so far down it goes into the dust and is gone; 0: there is none
 uniform vec3 middle = vec3(0.0, -60.0, 0.0); // kilometres
 uniform float radius = 45.0;
 uniform vec3 day_from = vec3(-0.6, 0.2, -0.7);
@@ -36,5 +37,5 @@ void fragment() {
 		float at = s * 13.0 * v_thin, in_y = clamp((46.0 + sy * 0.5 - abs(m)) / sy, 0.0, 1.0) * min(1.0, 92.0 / sy), in_x = clamp((12.0 + sx * 0.5 - abs(x - at)) / sx, 0.0, 1.0) * min(1.0, 24.0 / sx);
 		float cabin = in_y * in_x, windows = clamp(0.5 + 0.5 * sin(m * 0.55), 0.0, 1.0); c = mix(c, vec3(0.5, 0.48, 0.44) * 0.7, cabin); shine += vec3(1.0, 0.90, 0.68) * cabin * mix(1.2, 2.2 * windows, clamp(6.0 / sy, 0.0, 1.0)) + vec3(1.0, 0.9, 0.7) * in_y * in_x * 1.4 * (1.0 - v_thin); a = max(a, cabin);
 	}
-	float gone = max(smoothstep(9000.0, 62000.0, y), hidden * 0.7); ALBEDO = stored(c + shine); ALPHA = clamp(a, 0.0, 1.0) * mix(1.0, 0.45, gone) * mix(1.0, v_thin, 0.35) * (1.0 - veil);
+	float gone = max(smoothstep(9000.0, 62000.0, y), hidden * 0.7); ALBEDO = stored(c + shine); ALPHA = clamp(a, 0.0, 1.0) * mix(1.0, 0.45, gone) * mix(1.0, v_thin, 0.35) * (1.0 - veil) * (lost > 0.0 ? 0.70 * smoothstep(lost, lost * 0.15, y) : 1.0);
 }
