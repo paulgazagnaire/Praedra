@@ -145,6 +145,7 @@ public sealed partial class SpaceShip
     internal int Struck = -1;       // engine hits from the next tick on, -1 = no change
     internal int ShownUntil = -1, FiredUntil = -1; // both sides see it until then: held back by an unseen ship; fired. rule: m7-space-battle §6.5, §13.5
     internal int LastHit = int.MinValue / 2;
+    internal int Soon, SoonAt = int.MinValue / 2; // it was held back by an enemy then, and looked for a way again so many ticks later. rule: m7-space-battle §7.6 (order 174)
     /// <summary>Passive, and told so under fire: no hit ends that. rule: m7-space-battle §24.7</summary>
     internal bool StaysQuiet;
     internal int LastWound, Wound;  // where a shell went into its hull, in thousandths of its length ahead of the middle: the last one, and the one that took it below two thirds. rule: m7-space-battle §33.5
@@ -250,6 +251,7 @@ public sealed partial class SpaceBattle
     private const int ThinkTicks = 10; // an attack looks at its flight once a second. rule: m7-space-battle §7.6
     private const int ClosedInPercent = 85, FarOffPercent = 115; // of the reach of its guns: so near a small ship stops flying straight at a target that is faster, and so far off one that is slower begins it. rule: m7-space-battle §10.7
     private const int RunsPercent = 60;    // of the small ship's top speed: an armoured target that flies faster cannot be held at its stern. rule: m7-space-battle §10.7
+    private const int SmallRetryTicks = 2; // a small ship that an enemy held back looks for a way again so soon. rule: m7-space-battle §7.6 (order 174)
     /// <summary>How far ahead a ship without engines is looked at. rule: m7-space-battle §6.3</summary>
     private const int DriftLookTicks = 600;
     private const int PressedTicks = 150;  // an attacker that a rock beside it holds back waits only so long until it turns on the spot. rule: m7-space-battle §10.6
@@ -868,7 +870,7 @@ public sealed partial class SpaceBattle
         {
             PlansTo = to, Plain = o.Goes, Hint = s.Hint, Side = o == s.Order ? SideFor(s) : null, NoWayFor = noWayFor, Lately = Scene.RockCircles.Length > Routes.Crowd ? s.Lately ??= new WaysLately() : null,
             Facing = FacingAt(o, to) ?? (o == s.Order && to == o.Points.Length - 1 ? s.LiesAs : null), Astern = SternFirst(s, o), Movers = movers, TurnsMeanwhile = o.Turn > 0, KeepsSide = o == s.Order && _done - s.SideAt < KeepsSideTicks,
-            Fights = HasJustFired(s), TurnsAtMost = !HasJustFired(s) ? 0 : _done - s.MovedAt >= RestsTicks ? 2 * LongTurnTicks : LongTurnTicks,
+            Fights = HasJustFired(s), UnderFire = IsUnderFire(s), TurnsAtMost = !HasJustFired(s) ? 0 : _done - s.MovedAt >= RestsTicks ? 2 * LongTurnTicks : LongTurnTicks,
             MaySpin = waited || chases && s.M.Speed * 50 < s.Class.TopSpeed || o.Goes || o.Hunts, Attacks = o.Kind == SpaceOrderKind.Attack, Follows = !o.Hunts && Follows(s, o), KeepsWay = o.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort && !o.Hunts, WayPercent = WayOf(s, o),
             Threat = o.Kind == SpaceOrderKind.Escort ? ThreatTo(s) : null,
             ToPost = behind != null,
@@ -1425,6 +1427,7 @@ public sealed partial class SpaceBattle
     /// <summary>A flight beside another ship is laid out on in good time, and anew when the place is not where it was expected. rule: m7-space-battle §8 (Escort), §10.10</summary>
     private void KeepPost(SpaceShip s, SpaceShip f, Post post, Mover? threat)
     {
+        if (post.Kind is PostKind.Astern or PostKind.Waiting && s.Search == null && StandsUnderFire(s)) { MakePlan(s, PlanReason.Target); return; }
         if (s.Plan == null || s.Plan == s.Waits || s.Plan.Arrive - Tick < EscortOnTicks) { MakePlan(s, PlanReason.Target); return; }
         var place = post.At(AsSeenBy(s, f), threat, 0);
         var was = s.Attack.Expected == null ? place : s.Attack.Post.At(s.Attack.Expected, s.Attack.Threat, _done - s.Attack.ExpectedFrom);
@@ -1432,6 +1435,14 @@ public sealed partial class SpaceBattle
         long off = post.Kind == PostKind.Waiting ? Math.Max(EscortOffMm, SpaceMath.Length(place.X - s.M.Xmm, place.Y - s.M.Ymm) / WaitOffShare) : EscortOffMm;
         if (SpaceMath.Length(place.X - was.X, place.Y - was.Y) > off || post.Kind == PostKind.Closing && HoldsOnTooLong(s, f)) MakePlan(s, PlanReason.Target);
     }
+
+    /// <summary>It has been struck in the last few seconds: a small ship does not lie still then. rule: m7-space-battle §10.7</summary>
+    private bool IsUnderFire(SpaceShip s) => Tick - s.LastHit <= UnderFireTicks;
+    private const int UnderFireTicks = 50; // rule: m7-space-battle §10.7 (order 174)
+
+    /// <summary>A small ship that is being struck, hardly moves and will not for a while. rule: m7-space-battle §10.7</summary>
+    private bool StandsUnderFire(SpaceShip s) => _planner.NeverStands(s.Class) && IsUnderFire(s) && s.M.Speed * 10 < s.Class.TopSpeed
+        && (s.Plan is not { } p || p.Frames[Math.Min(Math.Max(0, Tick - p.Start) + Data.Params.SmallStandTicks, p.Frames.Length - 1)].M.Speed * 10 < s.Class.TopSpeed);
 
     /// <summary>The place that an escort takes to be its own right now; null for any other ship, and while it has not made up its mind. rule: m7-space-battle §8 (Escort)</summary>
     public (long X, long Y)? EscortPlace(int ship) => _ships[ship] is { Gone: false, Order.Kind: SpaceOrderKind.Escort, Attack: { Expected: { } friend } a } ? a.Post.At(friend, a.Threat, _done - a.ExpectedFrom) : null;
@@ -1795,7 +1806,10 @@ public sealed partial class SpaceBattle
             // no brake without a reason: a ship it does not see is shown, and so is this one. rule: m7-space-battle §6.5
             if (s.HeldBy >= 0 && !Seen(s.Side, _ships[by])) s.ShownUntil = _ships[by].ShownUntil = Tick + Data.Params.RevealTicks;
             s.Plan = null; s.Search = null;
-            s.RetryAt = Tick + Data.Params.RetryTicks; // rule: m7-space-battle §6.4, §7.6
+            bool nimble = s.HeldBy >= 0 && _ships[by].Side != s.Side && s.Class.Small && Data.Params.SmallStandTicks > 0; // rule: m7-space-battle §7.6 (order 174)
+            // the first look comes at once; when what it finds is taken away again too, the next one waits twice as long, up to the usual wait
+            if (nimble) (s.Soon, s.SoonAt) = (Tick - s.SoonAt <= Data.Params.RetryTicks + SmallRetryTicks ? Math.Min(2 * s.Soon, Data.Params.RetryTicks) : SmallRetryTicks, Tick);
+            s.RetryAt = Tick + (nimble ? s.Soon : Data.Params.RetryTicks); // rule: m7-space-battle §6.4, §7.6
             if (s.HeldBy >= 0) WaitFor(s, s.HeldBy);
             bool again = s.HeldBy >= 0 && s.HeldBy == s.MetBy && Tick - s.MetAt < Data.Params.YieldTicks;
             if (s.HeldBy >= 0) { (s.MetBy, s.MetAt) = (s.HeldBy, Tick); s.FoeMet |= _ships[by].Side != s.Side; }
