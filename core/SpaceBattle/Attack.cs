@@ -95,6 +95,12 @@ internal sealed class AttackFlights
         }
         foreach (var w in _planner.Escort(s)) yield return w;
         if (s.Best == null && s.Kept) yield break; // there is one, but not worth a turn-about: no worse one instead. rule: m7-space-battle §10.12
+        if (s.Attack.Post.Kind is PostKind.Astern or PostKind.Waiting && !s.OnlyClear && (s.Best == null ? s.Q.UnderFire && _planner.NeverStands(s.Q.Class) : _planner.StandsUnderFire(s.Q, s.Best.Plan.Frames)))
+        {
+            // nothing at its place but to lie still in the fire: a lively flight, until there is room again. rule: m7-space-battle §10.7 (order 174)
+            foreach (var w in _planner.Nimble(s)) yield return w;
+            s.TheyBrake = false;
+        }
         if (s.Best is { } b && (s.Attack.Fights || b.Plan.Frames.Length >= Planner.EscortTicks(s.Attack))) yield break;
         // a rock or a ship cuts it short: it is flown until a whole way round turns up. In a fight it does not come to rest for that
         if (s.Best != null) s.Best = s.Best with { Cost = Planner.LongestFlight };
@@ -151,7 +157,16 @@ internal sealed class AttackFlights
     private IEnumerable<bool> Chase(Search s)
     {
         var t = UpToRock(s.Target!, Meets(s.Q.From, Flight.TopSpeed(s.Q.Class, s.Q.EngineHits), s.Target!, _p.ClearMm(s.Q.Class, s.Target!.Class)) ?? ChaseTicks);
+        s.NoStand = _planner.NeverStands(s.Q.Class);
         foreach (var w in _planner.To(s, new[] { new[] { (t.Xmm, t.Ymm) } })) yield return w;
+        if (s.NoStand && s.Best == null && !s.OnlyClear)
+        {
+            // no way but to stop and turn: rather a lively one, whatever it leads to. rule: m7-space-battle §10.7 (order 174)
+            foreach (var w in _planner.Nimble(s)) yield return w;
+            s.NoStand = false;
+            if (s.Best != null) yield break;
+            foreach (var w in _planner.To(s, new[] { new[] { (t.Xmm, t.Ymm) } })) yield return w;
+        }
         if (s.Best == null) foreach (var w in Hold(s, HoldMm(s.Q.Class))) yield return w;
         if (s.Best != null || s.Kept || s.OnlyClear) yield break;
         var others = Spots(s, HoldMm(s.Q.Class)).Skip(PointsFlown).Select(p => new[] { (p.X, p.Y) }).ToArray();
@@ -246,6 +261,17 @@ internal sealed class AttackFlights
         bool stands = _planner.Reaches(s.Q.Class, s.Q.From, s.Target!.Class, s.Target.At(0));
         foreach (var w in _planner.Round(s, stands && Planner.Crawls(s.Q))) yield return w;
         if (s.Best != null) yield break;
+        if (_planner.NeverStands(s.Q.Class) && !s.OnlyClear)
+        {
+            // an enemy that flies at it brakes as well: the safe stop sees to that. With that in mind there is mostly a way round, and else a lively flight. rule: m7-space-battle §10.7 (order 174)
+            s.TheyBrake = true;
+            foreach (var w in _planner.Round(s, false)) yield return w;
+            if (s.Best != null) yield break;
+            s.Attack.Holding = s.Attack.Pressing = true;
+            foreach (var w in _planner.Nimble(s)) yield return w;
+            if (s.Best != null) yield break;
+            s.TheyBrake = s.Attack.Pressing = false;
+        }
         s.Attack.Holding = true;
         if (stands)
         {
