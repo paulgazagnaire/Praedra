@@ -7,7 +7,7 @@ uniform float rg_far = 70.0;                   // from the planet's middle to th
 uniform vec4 rg_world = vec4(0.0, -0.25, -70.0, 14.0); // the planet's middle and radius
 uniform vec2 rg_shade = vec2(0.24, 1.0);       // the shadow: how far its axis is turned from the line between the planet and the field (radians), how soft its edge is
 uniform sampler2D rg_bands : repeat_disable, filter_linear_mipmap; // from the planet outward: how much there is, how light it is, how warm, how clumped (RingGround.Bands)
-uniform vec2 rg_from = vec2(17.0, 110.0);
+uniform vec2 rg_from = vec2(17.0, 110.0); uniform float rg_rim = 12.0; // from its inner to its outer edge, and over how many kilometres it thins out there
 uniform sampler2D rg_near : repeat_disable, filter_linear_mipmap; uniform vec2 rg_near_from = vec2(0.0, 0.0); // the same close to the field, four times as fine
 uniform vec3 rg_pale = vec3(0.76, 0.665, 0.545);
 uniform vec3 rg_dim = vec3(0.114, 0.098, 0.090);
@@ -28,6 +28,8 @@ uniform float rg_dust = 0.0;                    // a ring of dust (The Dust Ring
 uniform sampler2D rg_noise : repeat_enable, filter_linear_mipmap; // SpaceLook.Noise, for those threads
 uniform vec3 rg_glow = vec3(0.0);              // dust glows once more just before the dark, where the sun comes to it through the planet's air
 
+uniform float rg_swing = 0.0;                   // 1: near the field its streams swing in and out with the banks that lie in them
+float rg_swings(vec2 a) { return (0.26 * sin(a.x * 0.50 + a.y * 0.42 + 0.6) + 0.11 * sin(a.x * 1.13 - a.y * 0.70 + 2.1)) * smoothstep(5.2, 3.6, abs(a.y)) * smoothstep(11.0, 5.5, abs(a.x)); } // DustRing.Swing, dying away outside the field
 uniform float rg_lines = 0.0;                   // how strong the fine lines are that run on to the far edge (0: none)
 vec2 rg_fold(vec2 u) { return 1.0 - abs(1.0 - mod(u, 2.0)); } // the gas picture does not tile: laid back and forth it has no seam
 
@@ -81,7 +83,7 @@ void ring_ground(vec3 from, vec3 d, vec3 d_x, vec3 d_y, bool shaded, out vec3 in
 		vec4 k = rg_blocks[i]; vec2 at_it = vec2(round_it, off) - k.xy; float along_it = max(abs(at_it.x) - 0.8 * k.w, 0.0) / (rg_cut.y * k.z), shut = max(1.0 - along_it * along_it / 9.0, 0.0), w = rg_cut.x * k.z * shut * shut, side = abs(at_it.y), there = side - w; if (side > 6.0 * k.z || shut <= 0.0) continue;
 		float push = min(w * exp(-max(there, 0.0) / (1.6 * k.z)), side); off -= sign(at_it.y) * push; swept = min(swept, there + 0.25 * smoothstep(0.55, 0.15, shut)); heaped = max(heaped, exp(-pow(max(there, 0.0) / (0.7 * k.z), 2.0)) * w / (1.16 * rg_cut.x * k.z));
 	}
-	float wander = 0.22 * (textureGrad(gas_map, rg_fold(vec2(run / 47.0, off / 11.0)), vec2(a_x.x / 47.0, a_x.y / 11.0), vec2(a_y.x / 47.0, a_y.y / 11.0)).x - 0.5), span = rg_from.y - rg_from.x;
+	float wander = 0.22 * (textureGrad(gas_map, rg_fold(vec2(run / 47.0, off / 11.0)), vec2(a_x.x / 47.0, a_x.y / 11.0), vec2(a_y.x / 47.0, a_y.y / 11.0)).x - 0.5), span = rg_from.y - rg_from.x; if (rg_swing > 0.0) wander -= rg_swing * rg_swings(vec2(round_it, off));
 	float even = mix(1.0, mix(1.35, 3.4, smoothstep(0.08, 0.60, dot_off)), rg_grainy) * mix(1.0, 2.2, rg_lines * smoothstep(0.10, 0.45, dot_off)); vec4 b; float near_by = smoothstep(rg_near_from.y, rg_near_from.y - 4.0, abs(off + wander) + rg_far); // under the fight a second, finer picture of the same ring
 	if (near_by < 1.0) b = textureGrad(rg_bands, vec2((rg_far + off + wander - rg_from.x) / span, 0.5), vec2(a_x.y * even / span, 0.0), vec2(a_y.y * even / span, 0.0));
 	if (near_by > 0.0) { float wide_ = rg_near_from.y - rg_near_from.x; vec4 fine = textureGrad(rg_near, vec2((rg_far + off + wander - rg_near_from.x) / wide_, 0.5), vec2(a_x.y * even / wide_, 0.0), vec2(a_y.y * even / wide_, 0.0)); b = near_by < 1.0 ? mix(b, fine, near_by) : fine; }; // a line narrower than two dots would be a row of dashes
@@ -138,7 +140,7 @@ void ring_ground(vec3 from, vec3 d, vec3 d_x, vec3 d_y, bool shaded, out vec3 in
 	}
 	float calm = mix(rg_calm, 1.0, smoothstep(rg_quiet.x, rg_quiet.y, length(p.xz))) * mix(1.0, 0.65, rg_dust * smoothstep(38.0, 70.0, length(p.xz))); // and dust far off fades
 	ink = rg_pale * sun_colour * (0.70 * rg_stony.y * glint * sun) + col * mix(rg_night * 9.0, sun_colour * rg_day * calm * (1.0 - dark), sun) + col * rg_glow * (shaded ? 0.0 : 4.0 * sun * (1.0 - sun)); // in the shadow it is no hole: the planet and the bright part of the ring still light it
-	covers *= hit.y * inside * smoothstep(rg_from.y, rg_from.y - 12.0, r);
+	covers *= hit.y * inside * smoothstep(rg_from.y, rg_from.y - rg_rim, r);
 	if (on_ball && rg_dust > 0.0 && hit.x < mid && r > rg_world.w) { float hidden = max(covers, 0.99 * smoothstep(0.004, 0.020, b.r) * smoothstep(1.07, 1.03, past / rg_world.w)); ink *= covers / max(hidden, 1e-4); covers = hidden; } // before the bright planet the thinnest dust still counts: it shows through true gaps alone
 	if (on_ball) { float below = max(smoothstep(1.5, 1.8, r / rg_world.w), rg_dust * step(rg_world.w, r)) * hit.y; ink = mix(rg_depth, ink, covers); covers = mix(covers, 1.0, below); } // under the fight one looks down into the depth of the ring and never on the planet
 	if (mid > 0.0 && hit.x > mid) covers *= smoothstep(-0.6 * wide, 0.6 * wide, past - rg_world.w); // the ball hides what lies behind it

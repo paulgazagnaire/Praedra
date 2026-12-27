@@ -13,11 +13,16 @@ public sealed record RingGround
     /// <summary>Degrees the ring runs aslant under the field; from the planet's middle to the middle of the field along the ring; the planet's radius.</summary>
     public float Side { get; init; } = -18; public float Far { get; init; } = 70; public float Large { get; init; } = 14;
     /// <summary>So far to both sides of the middle of the field the ring has a finer picture of its own (kilometres).</summary>
-    const float Near = 32;
+    public float Near { get; init; } = 32;
+    /// <summary>Over how many kilometres it thins out at its outer edge.</summary>
+    public float Rim { get; init; } = 12;
     /// <summary>How deep under the ships it lies.</summary>
     public float Low { get; init; } = 0.25f;
     /// <summary>The shadow: how many degrees its axis is turned from the way from the planet to the field; how soft its edge is.</summary>
     public float Shade { get; init; } = 14; public float Soft { get; init; } = 1;
+
+    /// <summary>1: near the field its streams swing in and out as the banks of The Dust Ring do that lie in them (DustRing.Swing). 0: clean circles.</summary>
+    public float Swing { get; init; }
 
     /// <summary>The gap a great stone has swept: how broad, in halves of its own breadth, and how long it takes to close behind it.</summary>
     public Vector2 Cut { get; init; } = new(1.25f, 1.7f);
@@ -69,6 +74,6 @@ public sealed record RingGround
             at[i] = new(MathF.Atan2(l.X, l.Y) * Far, l.Length() - Far, broad, wide);
         }
         for (int i = 0; i < more.Length && n < 16; i++) at[n++] = more[i];
-        m.SetShaderParameter("rg_blocks", Variant.From(at)); m.Put("rg_block_n", n); m.Put("rg_cut", Cut);
+        m.SetShaderParameter("rg_blocks", Variant.From(at)); m.Put("rg_block_n", n); m.Put("rg_rim", Rim); m.Put("rg_swing", Swing); m.Put("rg_cut", Cut);
     }
 }
