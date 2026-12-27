@@ -279,8 +279,13 @@ public partial class SpaceDoorCheck : Node
             foreach (bool b in On("fight " + f.Id)) yield return b; int comes = Page.Now.Attacker; foreach (bool b in On($"lead {1 - f.Side}")) yield return b; if (Page.Now.Side != 1 - f.Side || Page.Now.Attacker != comes) other.Add(f.Id); turned++;
         }
         Check($"in {turned} fights the same side attacks, whichever he leads{(other.Count > 0 ? ", but not in " + string.Join(", ", other) : "")}", turned > 10 && other.Count == 0);
-        foreach (bool b in On("fight between-the-floes")) yield return b; int first = Page.Now.Side; foreach (bool b in All(On($"lead {1 - first}"), Shot("the other side of Between the Floes"), On("comes 0"), On($"lead {first}"))) yield return b;
-        Check("a row he has touched stays as he has set it", Page.Now.Side == first && Page.Now.Comes == SpaceChoice.Role.Defend); foreach (bool b in On($"lead {1 - first}")) yield return b; Check("also when he goes back once more", Page.Now.Side == 1 - first && Page.Now.Comes == SpaceChoice.Role.Defend);
+        const string Floes = "fight between-the-floes"; foreach (bool b in On(Floes)) yield return b; int first = Page.Now.Side, other1 = 1 - first; string more = $"add {first} {(first == 0 ? "Writ" : "Wasp")}"; bool Stands(int side, SpaceChoice.Role role) => Page.Now.Side == side && Page.Now.Comes == role;
+        foreach (bool b in All(On($"lead {other1}"), Shot("the other side of Between the Floes"), On(more), On($"lead {first}"))) yield return b; Check("a ship more on the other side and back: he defends as before", Page.Now.Fight == SpaceChoice.Own && Stands(first, SpaceChoice.Role.Defend));
+        foreach (bool b in All(On(Floes), On(more), On($"lead {other1}"))) yield return b; Check("a ship more first and then the other side: that one attacks", Stands(other1, SpaceChoice.Role.Attack));
+        var (shown, _, _) = SpaceChoice.Read(Page.Data, SpaceMap.All.Select(m => m.Id).ToHashSet(), new HashSet<string>()); Check("the game closed and opened again knows it", shown.Side == other1 && shown.Theirs.Line == Page.Now.Theirs.Line && shown.From(first).Comes == SpaceChoice.Role.Defend);
+        var leaders = Praedra.Core.SpaceBattle.SpaceLeaders.Load(System.IO.Path.GetDirectoryName(SpaceRecords.Design)); var kept = new SpaceKept { Id = 1, Name = "", Says = SpaceKept.Words(Page.Now, 1, leaders) }.Open(Page.Data, SpaceMap.All.Select(m => m.Id).ToHashSet(), leaders).Battle; Check("a battle that was kept knows it too", kept.Side == other1 && kept.Comes == SpaceChoice.Role.Attack && kept.From(first).Comes == SpaceChoice.Role.Defend);
+        foreach (bool b in All(On(Floes), On($"lead {other1}"), On("comes 0"), On($"lead {first}"))) yield return b; Check("a row he has set himself stays as he has set it", Stands(first, SpaceChoice.Role.Defend)); foreach (bool b in On($"lead {other1}")) yield return b; Check("also when he goes back once more", Stands(other1, SpaceChoice.Role.Defend));
+        foreach (bool b in On("fight what-the-hand-left")) yield return b; // where the next check begins
     }
 
     IEnumerable<bool> Steps()

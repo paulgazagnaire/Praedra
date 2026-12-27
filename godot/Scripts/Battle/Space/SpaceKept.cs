@@ -27,7 +27,7 @@ public sealed class SpaceKept
     {
         var none = new List<string>(); string place = Of("place"), over = Of("over"); bool known = places.Contains(place); int side = Of("side") == "collective" ? 1 : 0; var fleets = ImmutableArray.Create(Fleet(0), Fleet(1));
         string Leads(int of, string key, string usual) { string who = Of(key); return who == "" || leaders[who]?.Side == of ? who : usual; } var (hand, collective) = new SpaceChoice().Pair(leaders);
-        var battle = new SpaceChoice { Kept = Id, Start = Start, Place = known ? place : SpaceMap.First, Over = known && over != "" && PlanetLook.Of(over) != null ? over : "", Side = side, Watch = Of("watch") == "yes", Comes = Enum.TryParse(Of("comes"), out SpaceChoice.Role role) && Enum.IsDefined(role) ? role : SpaceChoice.Role.Defend, Grade = Enum.TryParse(Of("enemy"), out Rules.AdmiralGrade grade) && Enum.IsDefined(grade) ? grade : Rules.AdmiralGrade.Normal, Fleets = fleets, Admirals = (Leads(0, "hand-admiral", hand), Leads(1, "collective-admiral", collective)) };
+        var battle = new SpaceChoice { Kept = Id, Start = Start, Place = known ? place : SpaceMap.First, Over = known && over != "" && PlanetLook.Of(over) != null ? over : "", Side = side, Watch = Of("watch") == "yes", Comes = Enum.TryParse(Of("comes"), out SpaceChoice.Role role) && Enum.IsDefined(role) ? role : SpaceChoice.Role.Defend, Given = Of("given") == "yes", Grade = Enum.TryParse(Of("enemy"), out Rules.AdmiralGrade grade) && Enum.IsDefined(grade) ? grade : Rules.AdmiralGrade.Normal, Fleets = fleets, Admirals = (Leads(0, "hand-admiral", hand), Leads(1, "collective-admiral", collective)) };
         string ships = none.Count == 0 ? "" : $"Without {string.Join(" and ", none.Distinct())}: this game has no such ship."; return (battle, known ? ships : ships == "" ? $"Its place is gone. Now at {SpaceMap.Of(SpaceMap.First).Title}." : "Its place and some ships are gone.");
         Rules.SpaceFleet Fleet(int of)
         {
@@ -50,7 +50,7 @@ public sealed class SpaceKept
     /// <summary>The words for a battle that is kept now.</summary>
     public static SortedDictionary<string, string> Words(SpaceChoice of, ulong start, Rules.SpaceLeaders leaders)
     {
-        var (hand, collective) = of.Pair(leaders); return new(StringComparer.Ordinal) { ["place"] = of.Place, ["over"] = of.Over, ["side"] = of.Side == 0 ? "hand" : "collective", ["watch"] = of.Watch ? "yes" : "no", ["comes"] = of.Comes.ToString(), ["enemy"] = of.Grade.ToString(), ["hand"] = of.Fleets[0].Line, ["collective"] = of.Fleets[1].Line, ["hand-admiral"] = hand, ["collective-admiral"] = collective, ["start"] = start.ToString(CultureInfo.InvariantCulture) };
+        var (hand, collective) = of.Pair(leaders); return new(StringComparer.Ordinal) { ["place"] = of.Place, ["over"] = of.Over, ["side"] = of.Side == 0 ? "hand" : "collective", ["watch"] = of.Watch ? "yes" : "no", ["comes"] = of.Comes.ToString(), ["given"] = of.Given ? "yes" : "no", ["enemy"] = of.Grade.ToString(), ["hand"] = of.Fleets[0].Line, ["collective"] = of.Fleets[1].Line, ["hand-admiral"] = hand, ["collective-admiral"] = collective, ["start"] = start.ToString(CultureInfo.InvariantCulture) };
     }
     /// <summary>The name the game gives it: the biggest ship of each side, his own first, and the place. "Edict against Barricade, The Rings".</summary>
     public static string Called(SpaceChoice of, Rules.SpaceData data)
