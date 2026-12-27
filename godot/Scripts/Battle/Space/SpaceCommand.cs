@@ -152,7 +152,7 @@ public partial class SpaceCommand : Control
     void Happened(IReadOnlyList<Rules.SpaceEvent> events)
     {
         foreach (int i in _given.Where(g => g.Value < _view.Tick).Select(g => g.Key).ToArray()) { _given.Remove(i); _newest.Remove(i); } foreach (var (i, b) in _behaves.ToArray()) if (_view.Ship(i) is not { } s || s.Behaviour == b.Now || b.Tick + 5 < _view.Tick) _behaves.Remove(i); foreach (int i in _winged.Where(w => w.Value.Tick < _view.Tick).Select(w => w.Key).ToArray()) _winged.Remove(i); foreach (var (i, b) in _switched.ToArray()) if (_view.Ship(i)?.Field is not { } f || f.Switch == b.Now || b.Tick + 5 < _view.Tick) _switched.Remove(i);
-        _chosen.RemoveAll(i => _view.Ship(i) == null); ShutIns();
+        _chosen.RemoveAll(i => _view.Ship(i) == null); _loose.RemoveAll(i => StrayOf(i) == null); ShutIns();
         foreach (var e in events) switch (e)
             {
                 case Rules.OrderRefused r when r.Order.Ship >= 0: _held.Remove(r.Order.Ship); if (!Watching) Refuse(Why(r.Why), Vector2.Inf); /* what an Admiral was refused is not the watcher's business */ break;
@@ -163,7 +163,7 @@ public partial class SpaceCommand : Control
                 case Rules.ShieldChanged or Rules.ShipDestroyed or Rules.ShipLeft: Listen(e); break;
                 case Rules.PlanMade p: _awaits.Remove(p.Ship); if (!_newest.ContainsKey(p.Ship)) _held.Remove(p.Ship); break;
             }
-        foreach (var e in events) if (!_log.AboutCraft(e)) Tell(e); else TellCraft(e); TellBeaten(); Leavers(); Behind(); if (!Watching && !Over) { TellWaits(); TellHeld(); } Moments(events);
+        foreach (var e in events) if (!_log.AboutCraft(e)) Tell(e); else TellCraft(e); TellBeaten(); Leavers(); Behind(); if (!Watching && !Over) { TellWaits(); TellHeld(); } Moments(events); MindStrays();
         foreach (int i in _awaits.Where(i => _view.Ship(i)?.Order == null).ToArray()) { _awaits.Remove(i); if (!_newest.ContainsKey(i)) _held.Remove(i); }
     }
 
@@ -208,7 +208,7 @@ public partial class SpaceCommand : Control
     public SpaceLoading Loading()
     {
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"), design = System.IO.Path.Combine(data, "design"); var rules = Rules.SpaceData.Load(data);
-        var all = Rules.SpaceLeaders.Load(data); var led = Choice?.Pair(all) ?? all.Pair(Setup); if (Scouted != null) led = Side == 0 ? (led.Hand, "") : ("", led.Collective); var hulks = SpaceChart.Hulks(Arena ?? (Setup.Contains('+') ? SpaceGroundFile.Scene(design, Setup, rules) : null), rules); if (!Chased) { string fight = Choice?.Fight ?? Setup; var bar = SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, rules, all, led, over: Choice?.Over, found: Choice == null || Rules.SpaceFight.All(design).Any(f => f.Id == Choice.Fight && f.Fleets.IsEmpty) ? null : g => Choice.On(g, rules), lies: Filmed?.Turn ?? Arena?.Ground?.Turn ?? Choice?.Lies(Rules.SystemPlaces.Load(design)) ?? (Setup.StartsWith("map:", StringComparison.Ordinal) ? SpaceGroundFile.Named(Setup).Lies : 0), hulks: hulks, battles: OldBattles, known: Scouted); bar.About = Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == fight)?.Task ?? ""; return bar; }
+        var all = Rules.SpaceLeaders.Load(data); var led = Choice?.Pair(all) ?? all.Pair(Setup); if (Scouted != null) led = Side == 0 ? (led.Hand, "") : ("", led.Collective); var hulks = SpaceChart.Hulks(Arena ?? (Setup.Contains('+') ? SpaceGroundFile.Scene(design, Setup, rules) : null), rules); if (!Chased) { string fight = Choice?.Fight ?? Setup; var bar = SpaceLoading.Of(design, PlaceOf(design), Side, Choice?.Fleets ?? default, rules, all, led, over: Choice?.Over, found: Choice == null || Rules.SpaceFight.All(design).Any(f => f.Id == Choice.Fight && f.Fleets.IsEmpty) ? null : g => Choice.On(g, rules), lies: Filmed?.Turn ?? Arena?.Ground?.Turn ?? Choice?.Lies(Rules.SystemPlaces.Load(design)) ?? (Setup.StartsWith("map:", StringComparison.Ordinal) ? SpaceGroundFile.Named(Setup).Lies : 0), hulks: hulks, battles: OldBattles, known: Scouted); bar.About = Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == fight)?.Task ?? ""; if (Arena is { } over) bar.Without = [.. new[] { 0, 1 }.Select(side => over.Squadrons.Where(q => q.Carrier < 0 && rules[q.Class].Side == side).Select(q => q.Class).ToArray() is { Length: > 0 } those ? $"{KindsOf(those)} from {Choice?.Over}" : "")]; return bar; }
         var met = Chase?.Scene ?? Arena; return SpaceLoading.Of(design, PlaceOf(design), Side, [met.Fleet(0, rules), met.Fleet(1, rules)], rules, all, led, HuntsMe ? "They came after you, and your jump drives are still hot." : "They fled here. You come out right behind them.",
             chase: met.Ground with { Sides = HuntsMe ? [met.Ground.Sides[1], met.Ground.Sides[0]] : met.Ground.Sides }, hunts: !HuntsMe, hulks: hulks, battles: OldBattles);
     }

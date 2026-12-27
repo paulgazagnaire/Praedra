@@ -26,7 +26,7 @@ public partial class SpaceCommand
     /// <summary>Everything that is written on the card at the end.</summary>
     public string CardSays => _card?.Says ?? "";
     public int Pointed => _under; public Vector3 FieldAt(Vector2 p) => Ground(p); public Vector2 ShipAt(int ship) => Screen(_s.Ships[ship].Flight.Place(_clock)); public Vector2 EndAt(int ship) => Screen(End(ship).Value.At); public Vector2 ChevronAt(int ship) => Screen(Chevron(ship, End(ship).Value)); public Vector2[] PointsAt(int ship) => Left(ship).Select(p => Screen(SpaceLog.Place(p.X, p.Y))).ToArray(); public Rules.Plan WayOf(int ship) => PlanOf(ship); public int Ghosts => _ghosts.Count; public float GhostNose => _ghosts.Count > 0 ? _ghosts[0].Nose : 0; public bool WayShown => _shown != null && _shown.Ways.Any(w => w.Plan != null); public Vector2[] OutlineOf(int ship) { var e = End(ship).Value; return SpaceOutline.Of(_s.Ships[ship].Kind, Pose(e.At, e.Nose), Towards(e.At)).Select(Screen).ToArray(); } public float Metres => Pixel(); public string Refused => _no.Text != null && _real < _no.Until ? _no.Text : null; public int Nearest(Vector2 p) => Under(p);
-    void Choose(IEnumerable<int> ids, bool add = false) { if (Over) return; if (!add) _chosen.Clear(); foreach (int i in ids) if (!_chosen.Contains(i) && Choosable(i)) _chosen.Add(i); _backing = _turns = _holds = _strikes = false; _no = default; _barUntil = -99; /* what was said was said to the ship chosen before */ }
+    void Choose(IEnumerable<int> ids, bool add = false) { if (Over) return; var those = ids.ToArray(); if (!add) { _chosen.Clear(); _loose.Clear(); } foreach (int i in those) if (i >= _log.Ships.Length) { if (!_loose.Contains(i) && StrayOf(i) != null) _loose.Add(i); } else if (!_chosen.Contains(i) && Choosable(i)) _chosen.Add(i); _backing = _turns = _holds = _strikes = false; _no = default; _barUntil = -99; /* what was said was said to the ship chosen before */ }
     /// <summary>Of the side the player leads, also when it is gone.</summary>
     bool Yours(int ship) => _log.Ships[ship].Hand;
     bool Mine(int ship) => Yours(ship) && _view.Ship(ship) != null;
@@ -66,7 +66,7 @@ public partial class SpaceCommand
     /// <summary>What a click there is for: what lies under it, else the enemy close beside it, when no rock, no friend and no other enemy lies nearer (order 100). A fast ship has flown on by the time the finger comes down.</summary>
     int Aims(Vector2 p)
     {
-        int on = Under(p); if (on >= 0 || _chosen.Count == 0 || Watching || _backing || _turns || _puts >= 0 || Input.IsKeyPressed(Key.Shift) || Unknown(p) != null || Hold(p).Grip != Grip.Box) return on;
+        int on = Under(p); if (on >= 0 || Nobody || Watching || _backing || _turns || _puts >= 0 || Input.IsKeyPressed(Key.Shift) || Unknown(p) != null || Hold(p).Grip != Grip.Box) return on;
         int best = -1; float most = MeantWithin, least = most; foreach (var s in _s.Ships) { if (!Here(s)) continue; var pose = s.Node.Transform; if (Screen(pose.Origin).DistanceTo(p) > most + s.Long / Pixel()) continue; float off = SpaceOutline.Off(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin)).Select(Screen).ToArray(), p); if (off < least) (least, best) = (off, s.Index); }
         if (best < 0 || Mine(best)) return -1; var at = Ground(p); foreach (var r in _view.Scene.RockCircles) { var mid = SpaceLog.Place(r.X, r.Y) with { Y = 0 }; float far = mid.DistanceTo(at), wide = r.R / 1000f; if (far <= wide || (far - wide) / Pixel() < 2 * most && Screen(mid + (at - mid) * (wide / far)).DistanceTo(p) < least) return -1; }
         return best;
@@ -81,7 +81,7 @@ public partial class SpaceCommand
     {
         if (_up is { } up) { _up = null; if (up.ButtonIndex == MouseButton.Left ? _left : _right) Button(up); } Menus(); _overPanel = !_left && !_right && OnPane(Pointer) && Beneath(Pointer) < 0;
         _edgeOver = _overPanel || _left || _right ? -1 : EdgeAt(_mouse); int now = _grip != Grip.None && _drawn || _overPanel || _edgeOver >= 0 ? -1 : _onTop || FighterAt(_mouse) != null ? Under(_mouse) : Aims(_mouse); if (now != _under) { if (_under >= 0) _s.Ships[_under].Hull.Put("picked", 0f); _under = now; _underFor = 0; } else _underFor += dt; _fighter = now >= 0 || _edgeOver >= 0 || _overPanel || _grip != Grip.None && _drawn ? null : FighterAt(_mouse); // a ship under the pointer goes first
-        int on1 = _edgeOver >= 0 ? _view.Ship(_edgeOver) == null && LostAt(_edgeOver) == null ? -1 : _edgeOver : _backing || _turns ? -1 : _under >= 0 || _overPanel ? _under : MarkAt(_mouse); Hand = on1 < 0 || Watching || _chosen.Count == 0 || _chosen.Count == 1 && _chosen[0] == on1 ? TacticalLook.Cursor.Arrow : Mine(on1) ? TacticalLook.Cursor.Defend : TacticalLook.Cursor.Attack; TacticalLook.SetCursor(Hand);
+        int on1 = _edgeOver >= 0 ? _view.Ship(_edgeOver) == null && LostAt(_edgeOver) == null ? -1 : _edgeOver : _backing || _turns ? -1 : _under >= 0 || _overPanel ? _under : MarkAt(_mouse); Hand = on1 < 0 || Watching || Nobody || _chosen.Count == 1 && _loose.Count == 0 && _chosen[0] == on1 ? TacticalLook.Cursor.Arrow : Mine(on1) ? TacticalLook.Cursor.Defend : TacticalLook.Cursor.Attack; TacticalLook.SetCursor(Hand);
         if (_under >= 0) _s.Ships[_under].Hull.Put("picked", Mathf.SmoothStep(0, 0.15f, _underFor) * (1 - Mathf.SmoothStep(0.8f, 1.2f, _underFor))); // the hull tints for a second, then the thin outline stays (check O5)
     }
 
@@ -118,14 +118,14 @@ public partial class SpaceCommand
             case MouseButton.WheelUp or MouseButton.WheelDown when b.Pressed && _puts >= 0: TurnPut(b.ButtonIndex == MouseButton.WheelUp ? 1 : -1); return;
             case MouseButton.WheelUp when b.Pressed: if (Touches()) _eye.Zoom(MathF.Pow(0.87f, Math.Max(1, b.Factor)), Ground(b.Position)); return;
             case MouseButton.WheelDown when b.Pressed: if (Touches()) _eye.Zoom(MathF.Pow(1 / 0.87f, Math.Max(1, b.Factor)), Ground(b.Position)); return;
-            case MouseButton.Left when b.Pressed && b.DoubleClick: { int s = Under(b.Position); if (s >= 0 && Mine(s)) Choose(_view.Ships.Where(o => o.Side == Side && o.Class.Name == _log.Ships[s].Class).Select(o => o.Id), b.ShiftPressed); return; }
+            case MouseButton.Left when b.Pressed && b.DoubleClick: { int s = Under(b.Position); if (s >= 0 && Mine(s)) Choose(_view.Ships.Where(o => o.Side == Side && o.Class.Name == _log.Ships[s].Class).Select(o => o.Id), b.ShiftPressed); else if (s < 0 && StrayOf(StrayAt(b.Position)) is { } one) Choose(Strays().Where(f => f.Class.Name == one.Class.Name).Select(f => f.Id), b.ShiftPressed); return; }
             case MouseButton.Left when b.Pressed && _balance.At(b.Position) is { Name: "clock" or "help" or "follow" } top: if (top.Name == "help") ToggleControls(); else if (top.Name == "follow") FollowAgain(); else TogglePause(); return;
             case MouseButton.Left when b.Pressed && _wire.At(b.Position) is { Name: "fire" }: Wake(); return;
             case MouseButton.Left when b.Pressed && EdgeAt(b.Position) is >= 0 and int far: Did("edge"); Sends(); _eye.Go(look: Known(far)); return; // a ship outside the picture, or a line of news
             case MouseButton.Left when b.Pressed: if (_wreck < 0) _eye.Rest(); _left = true; _drawn = false; _pressed = b.Position; (_grip, _gripShip, _gripPoint) = Hold(b.Position); _gripOff = _grip == Grip.Ship ? _s.Ships[_gripShip].Flight.Place(_clock) with { Y = 0 } - Ground(b.Position) : _grip == Grip.End && End(_gripShip) is { } end ? end.At - Ground(b.Position) : default; return; // it does not jump to the pointer
             case MouseButton.Left when _left: _left = false; Let(b); _grip = Grip.None; return;
             case MouseButton.Right when b.Pressed: _rightMark = EdgeAt(b.Position) is >= 0 and int mark ? mark : _eye.Rides && Under(b.Position) is >= 0 and int meant ? meant : -1; if (_wreck < 0) _eye.Rest(); _right = true; _heldSince = _real; _drawn = false; _pressed = b.Position; _drop = b.ShiftPressed ? null : PointAt(b.Position); return;
-            case MouseButton.Right when _right: _right = false; if (TakeMenu()) { _rightMark = -2; return; } if (_drop is var (ship, point)) Drop(ship, point); else if (_strikes) TakeStrike(_rightMark >= 0 ? _rightMark : Aims(_pressed), _pressed); else if (_holds) TakeHold(_rightMark >= 0 ? _rightMark : Aims(_pressed), _pressed); else Give(OrdersAt(_pressed, b.ShiftPressed, _drawn ? b.Position : null)); _drop = null; _rightMark = -2; if (_real - _heldSince > 0.7f && !_host.Paused) Did("hold"); return;
+            case MouseButton.Right when _right: _right = false; if (TakeMenu()) { _rightMark = -2; return; } if (_drop is var (ship, point)) Drop(ship, point); else if (_strikes) TakeStrike(_rightMark >= 0 ? _rightMark : Aims(_pressed), _pressed); else if (_holds) TakeHold(_rightMark >= 0 ? _rightMark : Aims(_pressed), _pressed); else if (!SendLoose(_pressed, b.ShiftPressed) || _chosen.Count > 0) Give(OrdersAt(_pressed, b.ShiftPressed, _drawn ? b.Position : null)); _drop = null; _rightMark = -2; if (_real - _heldSince > 0.7f && !_host.Paused) Did("hold"); return;
         }
     }
     int _rightMark = -2; // the mark at the edge the right button went down on; -1: on none, -2: it is not down
@@ -159,8 +159,8 @@ public partial class SpaceCommand
         if (_holds && !_drawn) { TakeHold(Aims(b.Position), b.Position); return; }
         if (JustStruck && !_drawn && Aims(b.Position) is >= 0 and int late && !Mine(late)) { StrikeAt(late); return; }
         if ((_backing || _turns) && !_drawn) { Give(OrdersAt(b.Position, false, null)); return; }
-        if (_drawn) { var box = new Rect2(_pressed, b.Position - _pressed).Abs(); Choose(_s.Ships.Where(s => Here(s) && box.HasPoint(Screen(s.Node.Position))).Select(s => s.Index), b.ShiftPressed); return; }
-        int on = Under(b.Position); if (on >= 0 && Choosable(on)) { if (b.ShiftPressed && _chosen.Contains(on)) _chosen.Remove(on); else { Choose([on], b.ShiftPressed); Did("choose"); } } else if (on < 0 && !b.ShiftPressed && Aims(b.Position) < 0) { string those = string.Join(" ", _chosen); if (Learns && _chosen.Count > 0 && _toldTap != those) { _toldTap = those; Refuse(OneTap, b.Position); return; } _toldTap = ""; /* whoever has never sent a ship tries it with the left button first: the ship stays chosen and he hears how; once more, and it is let go (QA-244) */ Choose([]); } // a click at an enemy never drops the chosen ship
+        if (_drawn) { var box = new Rect2(_pressed, b.Position - _pressed).Abs(); Choose(_s.Ships.Where(s => Here(s) && box.HasPoint(Screen(s.Node.Position))).Select(s => s.Index).Concat(StraysIn(box)), b.ShiftPressed); return; }
+        int on = Under(b.Position); if (on >= 0 && Choosable(on)) { if (b.ShiftPressed && _chosen.Contains(on)) _chosen.Remove(on); else { Choose([on], b.ShiftPressed); Did("choose"); } } else if (on < 0 && StrayAt(b.Position) is >= 0 and int craft) { if (b.ShiftPressed && _loose.Contains(craft)) _loose.Remove(craft); else { Choose([craft], b.ShiftPressed); Did("choose"); } } else if (on < 0 && !b.ShiftPressed && Aims(b.Position) < 0) { string those = string.Join(" ", _chosen.Concat(_loose)); if (Learns && !Nobody && _toldTap != those) { _toldTap = those; Refuse(OneTap, b.Position); return; } _toldTap = ""; /* whoever has never sent a ship tries it with the left button first: the ship stays chosen and he hears how; once more, and it is let go (QA-244) */ Choose([]); } // a click at an enemy never drops the chosen ship
     }
 
     // ---------------------------------------------------------------- keys, by their place on the keyboard
@@ -178,7 +178,7 @@ public partial class SpaceCommand
         if (FilmRuns) { FilmHears(e); GetViewport().SetInputAsHandled(); return; } if (!_ready || e is not InputEventKey { Pressed: true, Echo: false } k) return; if (Opening || TooLate) Early(k); else if (!Does(k)) return; GetViewport().SetInputAsHandled();
     }
     /// <summary>The keys that choose ships: Tab the next idle one (else the engine takes it to go from button to button), Ctrl or Cmd + A all of them.</summary>
-    bool Picks(InputEventKey k) { bool all = k.Keycode == Key.A && (k.CtrlPressed || k.MetaPressed); if (!all && k.Keycode != Key.Tab) return false; if (_page != null) return true; if (all) Choose(Own().Select(s => s.Id)); else Idle1(); return true; }
+    bool Picks(InputEventKey k) { bool all = k.Keycode == Key.A && (k.CtrlPressed || k.MetaPressed); if (!all && k.Keycode != Key.Tab) return false; if (_page != null) return true; if (all) Choose(Own().Select(s => s.Id).Concat(Strays().Select(f => f.Id))); else Idle1(); return true; }
     bool Does(InputEventKey k) => (_page == null || k.Keycode is Key.Escape or Key.Space) && (Picks(k) || Sign(k.Keycode) || Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed, k.CtrlPressed || k.MetaPressed));
 
     /// <summary>The zoom keys and the one for the sound go by the sign that is printed on them: on a French Mac the minus lies where an American keyboard has the equals sign.</summary>
@@ -211,7 +211,7 @@ public partial class SpaceCommand
             case Key.G: if (_chosen.Count > 1) Do("Formation"); else Refuse("Choose several ships first", Pointer); return true;
             case Key.K: Do("Strike"); return true;
             case Key.Escape when MenuUp: _menu = []; _right = false; _rightMark = -2; return true;
-            case Key.Escape: if (_page != null || !_backing && !_turns && !_holds && !_strikes && _chosen.Count == 0) ToggleControls(); else if (_backing || _turns || _holds || _strikes) _backing = _turns = _holds = _strikes = false; else Choose([]); return true;
+            case Key.Escape: if (_page != null || !_backing && !_turns && !_holds && !_strikes && Nobody) ToggleControls(); else if (_backing || _turns || _holds || _strikes) _backing = _turns = _holds = _strikes = false; else Choose([]); return true;
             case >= Key.Key1 and <= Key.Key9: return Numbered((int)(k - Key.Key1), keep, shift);
         }
         return false;

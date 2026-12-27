@@ -572,7 +572,7 @@ public sealed partial class SpaceBattle
         return !own ? v : v with
         {
             Carrier = w.Carrier, State = w.State, Torpedoes = w.Torpedoes, ReadyAt = w.ReadyAt, Leaves = w.Leaves, Order = w.Then is { Kind: not SpaceOrderKind.Launch } then ? then : f.Order, Behaviour = f.Behaviour, Waits = w.Holds, GoesIn = w.Now, Ready = Ready(f), OnCall = OnCall(f),
-            Prey = w.Prey >= 0 && Seen(f.Side, _units[w.Prey]) ? w.Prey : -1,
+            Prey = w.Prey >= 0 && Seen(f.Side, _units[w.Prey]) ? w.Prey : -1, Guards = f.Out && w.State == FighterState.Flying ? (f.Order is { Kind: SpaceOrderKind.Recall } && Haven(f) == null ? Ward(f) : Guards(f))?.Id ?? -1 : -1, /* called home, and nobody has room for it: it goes on as if nobody had told it anything */ Leg = w.Leg,
             Group = _fighters.First(q => !q.Gone && q.Side == f.Side && q.Squadron!.Carrier == w.Carrier && SameOrder(q, f)).Id,
         };
     }
