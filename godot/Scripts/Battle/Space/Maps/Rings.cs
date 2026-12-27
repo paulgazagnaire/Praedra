@@ -76,7 +76,7 @@ new(8.8f, 13.7f, 0.80f, 0.44f, 0.22f), new(13.7f, 13.95f, 0.95f, 0.76f, 0.5f), n
     public override void More(Node3D root, SpaceSeen seen)
     {
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_view") };
-        m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; m.Put("giant", seen.Sky * new Vector3(Along.Z, 0, -Along.X) * Far * P); m.Put("inland", 92 - Far * P); m.Put("rg_grain", RingGrain.Ice); m.Put("rg_grainy", 1); m.Put("rg_lines", 0); m.Put("rg_cold", new Vector3(0.74f, 0.92f, 1.16f)); m.Put("rg_warm", new Vector3(1.05f, 1, 0.85f)); m.Put("rg_calm", 0.80f); m.Put("rg_night", new Vector3(0.0080f, 0.0086f, 0.0100f)); m.Put("rg_quiet", new Vector2(9, 30)); m.Put("rg_depth", new Vector3(0.0020f, 0.0024f, 0.0040f)); Ground.In(seen.Wide).Put(m, seen, GroundBands, RingFrom, RingTill, [.. seen.Bodies.OrderByDescending(b => b.Size).Take(4)]); m.Put("along", seen.Sky * Along); m.Put("moon", new Vector4(Moon.X * P, 0, Moon.Z * P, MoonSize * S) / 1000);
+        m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; m.Put("giant", seen.Sky * new Vector3(Along.Z, 0, -Along.X) * Far * P); m.Put("inland", 92 - Far * P); m.Put("rg_grain", RingGrain.Ice); m.Put("rg_grainy", 1); m.Put("rg_cold", new Vector3(0.74f, 0.92f, 1.16f)); m.Put("rg_warm", new Vector3(1.05f, 1, 0.85f)); m.Put("rg_calm", 0.80f); m.Put("rg_night", new Vector3(0.0080f, 0.0086f, 0.0100f)); m.Put("rg_quiet", new Vector2(9, 30)); m.Put("rg_depth", new Vector3(0.0020f, 0.0024f, 0.0040f)); Ground.In(seen.Wide).Put(m, seen, GroundBands, RingFrom, RingTill, [.. seen.Bodies.OrderByDescending(b => b.Size).Take(4)]); m.Put("along", seen.Sky * Along); m.Put("moon", new Vector4(Moon.X * P, 0, Moon.Z * P, MoonSize * S) / 1000);
         float way = seen.Sky.X.X; m.Put("grown", P); m.Put("fords", new Vector4(way * West * P, way * (seen.Wide ? WideEast : East), WideFord * P + 40, seen.Wide ? WideRoom : Ford + 20) / 1000); // the dust is open where the stones leave room
         seen.Dress(m); if (seen.Over is { } l) Stuff(m, l);
         var dots = new SpaceDots(seen, m); root.AddChild(dots); var sheet = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_sheet"), RenderPriority = -69 }); sheet.Put("seen", dots.GetTexture()); sheet.Put("in_shade", 0.24f);
@@ -133,7 +133,7 @@ new(8.8f, 13.7f, 0.80f, 0.44f, 0.22f), new(13.7f, 13.95f, 0.95f, 0.76f, 0.5f), n
                 yield return new SpaceBody(few[size > 110 ? f : f + 10], Pale(f) ? BodyStuff.Rubble : BodyStuff.Stone, at, size, new Vector3(k * 1.1f, k * 2.3f, k * 0.8f)) { Kind = size > 180 ? "medium" : "small", Look = Pale(f) ? Stone : Hard, InWide = Back(at, size) }; k++; break;
             }
     }
-    /// <summary>The river does not end where the field ends: the same stones go on in it on both sides, as large and as close together, as far as a picture reaches. Nothing flies there. Form: which of the ten.</summary>
+    /// <summary>The river does not end where the field ends: the same stones go on in it on both sides, as large and as close together, as far as a picture reaches. Nothing flies there, so four shapes of each size are enough.</summary>
     static readonly Lazy<(int Form, Transform3D At)[]> Onward = new(() =>
     {
         var r = SpaceLook.Rng(2028); var all = new List<(int, Transform3D)>(); var taken = new List<(Vector2 At, float R)>(); const float From = 7000, Till = 21000; int k = 0;
@@ -142,10 +142,17 @@ new(8.8f, 13.7f, 0.80f, 0.44f, 0.22f), new(13.7f, 13.95f, 0.95f, 0.76f, 0.5f), n
             {
                 float s = Mathf.Lerp(From, Till, (float)r()) * (r() < 0.5 ? -1 : 1), off = (float)(r() + r() - 1) * 1250, size = Mathf.Lerp(low, high, (float)Math.Pow(r(), 1.5)); var p = River(s, off); var q = new Vector2(p.X, p.Z);
                 if (q.Length() < 7560 + size * 1.6f || taken.Any(t => (t.At - q).Length() < t.R + size + room)) continue; taken.Add((q, size)); int f = (k * 3 + i) % 10; k++;
-                all.Add((size > 110 ? f : f + 10, new Transform3D(Basis.FromEuler(new Vector3(k * 1.1f, k * 2.3f, k * 0.8f)) * Basis.FromScale(Vector3.One * size), p with { Y = -0.1f * size }))); break;
+                all.Add((size > 110 ? f % 4 : 10 + f % 4, new Transform3D(Basis.FromEuler(new Vector3(k * 1.1f, k * 2.3f, k * 0.8f)) * Basis.FromScale(Vector3.One * size), p with { Y = -0.1f * size }))); break;
             }
         return [.. all];
     });
+
+    /// <summary>Whether a spot of the river lies in the lane that the moon has swept (ring_ground.gdshaderinc, `lane`): no loose stones there but the few that come off it again.</summary>
+    static bool Swept(float s, float off)
+    {
+        const float Run = 5780, Off = 435, Half = 1.15f * MoonSize; float x = s - Run, y = off - Off, blade = SpaceForm.Soft(-0.9f, 0.9f, MathF.Sign(x) * y / Half), past = Math.Max(MathF.Abs(x) - 0.6f * MoonSize, 0) / Half / Mathf.Lerp(Ground.Lane.Z, Ground.Lane.Y, blade), shut = Math.Max(1 - past * past, 0);
+        return MathF.Abs(y) < Half * Ground.Lane.X * shut * shut && SpaceForm.Hash((int)s, (int)off, 0, 5) > 0.12f;
+    }
 
     const float InShade = 0.07f; public override Func<Vector3, float> Dusk(Basis sky) => Here.Night(sky, InShade);
     public override bool Mixed => true;
@@ -155,7 +162,7 @@ new(8.8f, 13.7f, 0.80f, 0.44f, 0.22f), new(13.7f, 13.95f, 0.95f, 0.76f, 0.5f), n
     public override IEnumerable<StrewnLook> Strewn()
     {
         BodyLook Dim(BodyLook l, float by) => l with { Dark = l.Dark * by, Pale = l.Pale * by, Dust = l.Dust * by }; var drift = -Along * 6; SpaceForm a = SpaceForms.Rubble(61, 3.2f), b = SpaceForms.Rock(62, 3, null, 0.8f), c = SpaceForms.Rock(63, 1.4f), d = SpaceForms.Rock(64, 1.8f);
-        (Vector3, float) In(Func<double> r, float deep, float low, float high, float spread) { float s, off; do { s = (float)(r() * 2 - 1) * 17000 + 1500; off = (float)(r() + r() + r() - 1.5) / 1.5f * spread; } while (Open(s, 0)); var p = River(s, off); float size = low + (high - low) * (float)Math.Pow(r(), 3.4); return (new Vector3(p.X, -deep - size * 0.8f - (float)(r() * r()) * 260, p.Z), size); }
+        (Vector3, float) In(Func<double> r, float deep, float low, float high, float spread) { float s, off; do { s = (float)(r() * 2 - 1) * 17000 + 1500; off = (float)(r() + r() + r() - 1.5) / 1.5f * spread; } while (Open(s, 0) || Swept(s, off)); var p = River(s, off); float size = low + (high - low) * (float)Math.Pow(r(), 3.4); return (new Vector3(p.X, -deep - size * 0.8f - (float)(r() * r()) * 260, p.Z), size); }
         yield return new StrewnLook(a, BodyStuff.Rubble, StrewnLook.Strew(300, 71, r => In(r, 100, 20, 110, 1500))) { Look = Dim(Stone, 0.6f), Drift = drift, Haze = (900, 9000), InWide = at => Back(at, 0) };
         yield return new StrewnLook(b, BodyStuff.Stone, StrewnLook.Strew(420, 72, r => In(r, 100, 16, 95, 1600))) { Look = Dim(Hard, 0.7f), Drift = drift, Haze = (900, 9000), InWide = at => Back(at, 0) };
         yield return new StrewnLook(c, BodyStuff.Rubble, StrewnLook.Strew(6500, 73, r => In(r, 60, 4, 22, 1900))) { Look = Dim(Stone, 0.8f), Drift = drift, Haze = (900, 9000), InWide = at => Back(at, 0) };
