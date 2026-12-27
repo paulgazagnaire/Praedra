@@ -111,10 +111,10 @@ public sealed partial class ComputerAdmiral
 
     /// <summary>
     /// Everybody together, without a line. Who is come to lies still at home until it sees a big enemy: the others arrive one after the other, and the longer their way, the further apart. Who attacks has to come and sails at
-    /// once, but only when it has three big ships or more and all are about equally fast, so that they arrive together. Never when it hunts certain ships. rule: m7-space-battle §30.13
+    /// once, but only when it has three big ships or more and all are about equally fast, so that they arrive together. Never when it hunts certain ships, in a chase, or when nobody came to anybody. rule: m7-space-battle §30.13
     /// </summary>
     private bool Charges =>
-        !Hunts && _p.Big.Count > 0 && (!Attacks || _p.Big.Count > 2 && _p.Big.Max(s => s.Class.TopSpeed) * 100L <= _p.Big.Min(s => s.Class.TopSpeed) * (long)AlikePercent);
+        !Hunts && _p.Big.Count > 0 && _p.View.Scene is { HotSide: < 0, Runs: < 0 } && (Defends || Attacks && _p.Big.Count > 2 && _p.Big.Max(s => s.Class.TopSpeed) * 100L <= _p.Big.Min(s => s.Class.TopSpeed) * (long)AlikePercent);
 
     /// <summary>
     /// The charge goes on. There is nothing to weigh, only: do they come, does it still hurt anybody, may the ship that it guards go, and is there still somebody. Whoever has lost sight of them all after the first fight
@@ -124,7 +124,7 @@ public sealed partial class ComputerAdmiral
     {
         if (_p.Seen.Count > 0) _seenAt = v.Tick;
         long hull = _p.Own.Sum(s => s.Hull); if (_lies < 0) _lies = hull;
-        _off |= Attacks || Prey || hull < _lies || !Defends && v.Tick - _planAt > StandWaitS * 10 || _p.Seen.Exists(f => !f.Class.Small);
+        _off |= Attacks || Prey || hull < _lies || _p.Seen.Exists(f => !f.Class.Small);
         if (_off && _stage != Stage.Fight && Contact()) { _stage = Stage.Fight; _foughtAt = v.Tick; } // a scout that comes and goes lures nobody out
         Hurts();
         Slip();
