@@ -506,6 +506,7 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
         var won = Fought("Mandate", "Mule");
         Assert.Equal(new[] { "Mandate", "Mule" }, won.Fight.Scene.Ships.Select(s => s.Class));
         Assert.Equal(-1, Assert.Single(won.Fight.Scene.Squadrons).Carrier);
+        Assert.Equal(won.Harvester.ObjectId, Assert.Single(won.Fight.Squadrons).Carrier); // by this the screen calls it "from the harvester" and not "from" the world below
         UnitAfter Of(CampaignOutcome o, BattleUnit u) => o.Units.Items.Single(a => a.Unit == u.ObjectId);
         Assert.Equal((25_000, false, null), (Of(won.Outcome, won.Harvester).Hull, Of(won.Outcome, won.Harvester).Left, Of(won.Outcome, won.Harvester).Loss));
         Assert.Equal(won.Harvester.ObjectId, Of(won.Outcome, won.Aboard).Carrier);
