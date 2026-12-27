@@ -11,6 +11,8 @@ public sealed class DustRing : SpaceMap
     public override string Id => "dustring";
     public override string Title => "The Dust Ring";
     public override string Words => "Three banks of dust. Who leaves them first is seen first.";
+    /// <summary>One stands in the ring, not over it (order 208): so low that its far side and the planet behind it are in every picture, and no lower, for orders come before the planet.</summary>
+    public override ViewLook View => ViewLook.InTheRing;
     public override Color ChartGas => new("#c9b083"); public override Color ChartSolid => new("#b5a88f");
     public override SunLook Sun => new() { From = 318, Up = 16, Colour = new(1.0f, 0.945f, 0.855f), Strength = 1.30f, Above = new(0.070f, 0.076f, 0.098f), Below = new(0.092f, 0.074f, 0.052f), Back = new(0.80f, 0.68f, 0.52f) };
     public override GasLook Gas => null;

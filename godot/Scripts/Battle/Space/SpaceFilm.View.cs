@@ -26,7 +26,7 @@ public partial class SpaceFilm
         var sky = new Vector2(Size.X * 0.42f, Size.Y * 0.15f); if (View.Result == null && _c.Scene.Cam.ProjectRayNormal(sky).Y > -0.05f) // over the horizon: a click there means the edge of the field straight under it
         {
             if (!_c.Paused) Hit(Key.Space); yield return 0; foreach (int i in Choose(Mine().OrderByDescending(s => _c.Log.Ships[s].Length).First())) yield return i; foreach (int i in Go(() => sky, 0.3f)) yield return i; foreach (int i in Wait(1)) yield return i; var at = _c.FieldAt(sky); float beside = Math.Abs(_c.Scene.Cam.UnprojectPosition(at).X - sky.X); int given = _c.Given; foreach (int i in Keep($"view-{_c.Setup}-sky")) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; foreach (int i in Wait(0.5f)) yield return i;
-            Check("a click over the horizon means the edge of the field under it", beside < 3 && at.Length() < View.Scene.RadiusMm / 1000f + 1 && _c.Given > given, $"{at.Length():0} m from the middle, {beside:0.0} points beside, {_c.Given - given} orders");
+            Check("a click over the horizon means the edge of the field under it", beside < Size.X / 100 /* the camera looks down, so the line on the field under a point of the sky does not run quite upright in the picture */ && at.Length() < View.Scene.RadiusMm / 1000f + 1 && _c.Given > given, $"{at.Length():0} m from the middle, {beside:0.0} points beside, {_c.Given - given} orders");
         }
         GD.Print($"     {near} in the picture, {found} of {asked} found by the pointer, {pairs} pairs over one another, a click lands at most {off:0.0} m off"); Check("the battle has such moments", moment > 0, ""); Check("the pointer finds the ships", found == asked, $"{found} of {asked}");
     }
