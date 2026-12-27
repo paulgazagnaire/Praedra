@@ -39,7 +39,7 @@ public partial class SpaceCommand
     /// <summary>Nobody has been seen yet, so there is nothing to fly to: ten kilometres as ever, and as much more as it takes for every ship of the player to stand clear of what is written, with its ring and its name (the stones lead's stranger, 27 December: "the right-hand ship fades under the panel of the chosen ship").</summary>
     void FirstLook()
     {
-        _panels = true; var at = Frame(Own().Select(s => s.Id).ToArray(), (_eye.Look, _eye.Across), FirstMost); _panels = false; if (at is not { } to) return; _eye.Set(to.Look, to.Across, _eye.Turn); _s.Look = _eye.Look; _s.Across = _eye.Across;
+        _panels = true; var own = Circles(Own().Select(s => s.Id).ToArray()); var at = Goal1.Length > 0 ? Frame([.. own, .. Goal1], (_eye.Look, _eye.Across), FirstMost, Blocks()) : null; at ??= Frame(own, (_eye.Look, _eye.Across), FirstMost, Blocks()); _panels = false; if (at is not { } to) return; _eye.Set(to.Look, to.Across, _eye.Turn); _s.Look = _eye.Look; _s.Across = _eye.Across;
     }
     const float FirstMost = 15500; // metres across: farther out nobody can tell the ships apart (the Admiral, 26 December, 19:51)
 
@@ -50,15 +50,18 @@ public partial class SpaceCommand
         var way = Mid(false) - Mid(true); return way with { Y = 0 } == Vector3.Zero ? Faces : Mathf.RadToDeg(MathF.Atan2(-way.X, -way.Z));
     }
 
+    /// <summary>The place that the fight is about, as big as what stands there: the first view shows it, free of what is written, when there is such a view. The Tabularium lay under the order buttons as Burn the Books opened (the Admiral, 27 December, 08:37).</summary>
+    (Vector3 At, float Reach)[] Goal1 => Duty?.Place is { } p ? [(SpaceLog.Place(p.X, p.Y), p.ReachMm / 1000f * 0.3f)] : []; // three tenths of its reach: 840 m at the Tabularium, whose rock measures 811; 660 at the big wreck of Roll Call
     const float Outlined = 0.5f / RingWide, Farther = 1.12f; float _wider = 1; // the share of its ring that the hull alone takes; so many times as wide as the whole field the opening may end
     /// <summary>The nearest picture, from ten kilometres on, that holds the player's ships and every place where an enemy came out of the Deep, free of everything that is written; the whole field at most.</summary>
     (Vector3 Look, float Across) Opened()
     {
         var own = Own().Select(s => (At: _s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, Reach: _s.Ships[s.Id].Long * RingWide)).ToArray(); var theirs = _comes.Select(m => (At: Place(m.Motion) with { Y = 0 }, Reach: m.Class.LengthMm / 1000f * RingWide))
             .Concat(_view.Ships.Where(s => s.Side != Side).Select(s => (At: _s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, Reach: _s.Ships[s.Id].Long * RingWide))).ToArray(); // in a chase they are in sight from the start
-        var whole = _eye.Whole; var from = (whole.Look.Lerp(own[0].At, 0.5f), SpaceEye.Fighting); var blocks = Places(true).ToArray(); var found = Holds1(1, LeastRoom, 1) ?? Holds1(1, LeastRoom, Farther) ?? Holds1(Outlined, LeastRoom, 1) ?? Holds1(Outlined, 20, Farther) ?? Holds1(1, 10, 1) ?? whole; _eye.Whole = whole; if (found == whole) _wider = 1; return found;
+        var whole = _eye.Whole; var from = (whole.Look.Lerp(own[0].At, 0.5f), SpaceEye.Fighting); var blocks = Places(true).ToArray(); var goal = Goal1; var found = (goal.Length > 0 ? Holds() : null); if (found == null) { goal = []; found = Holds(); } found ??= whole; _eye.Whole = whole; if (found == whole) _wider = 1; return found.Value;
+        (Vector3 Look, float Across)? Holds() => Holds1(1, LeastRoom, 1) ?? Holds1(1, LeastRoom, Farther) ?? Holds1(Outlined, LeastRoom, 1) ?? Holds1(Outlined, 20, Farther) ?? Holds1(1, 10, 1);
         // a ship of the player's that would stand ten pixels from the buttons, in their shade, makes the picture a little wider than the whole field first; only then the outlines of the enemies who have come out of the Deep give up the room for their rings (Burn the Books: his Tender; The Convoy: the names of the two Bonds)
-        (Vector3 Look, float Across)? Holds1(float theirs1, float enough, float wider) { _wider = wider; _eye.Whole = (whole.Look, whole.Across * wider); return Frame([.. own, .. theirs.Select(t => (t.At, t.Reach * theirs1))], from, _eye.Whole.Across, blocks, enough); }
+        (Vector3 Look, float Across)? Holds1(float theirs1, float enough, float wider) { _wider = wider; _eye.Whole = (whole.Look, whole.Across * wider); return Frame([.. own, .. goal, .. theirs.Select(t => (t.At, t.Reach * theirs1))], from, _eye.Whole.Across, blocks, enough); }
     }
 
     // ---------------------------------------------------------------- a place shows itself first (order 188)

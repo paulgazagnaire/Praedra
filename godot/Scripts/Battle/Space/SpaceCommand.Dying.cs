@@ -78,10 +78,10 @@ public partial class SpaceCommand
         _dying = [.. asks.Select(s => s.Id)]; _takes.Clear(); _dyingStops++; _dyingAt = _clock; _dyingSince = _stoppedAt = _real; _host.Paused = true; _stopFor = asks.Length > 1 ? $"{Few1(asks.Length)} of your ships {(asks.All(Third) ? "are" : "may be")} dying. " : DyingSays(asks[0]); _wasChosen ??= [.. _chosen]; _askedFor = _dying; Choose(_dying); ShowDying();
     }
 
-    /// <summary>Why it stops for one ship. The seconds are what its hull lasts at the rate of the last six, no promise: over 104 battles of the named fights, Normal against Normal, 97 of 211 ships that were told a number lived more than twice as long, 43 of those to the end. So it says "at this rate", and a ship with more than a third of its hull "may be" dying.</summary>
+    /// <summary>Why it stops for one ship. The seconds are what its hull lasts at the rate of the last six, no promise: over 104 battles of the named fights, Normal against Normal, 97 of 211 ships that were told a number lived more than twice as long, 43 of those to the end. So it says "at this rate", a ship with more than a third of its hull "may be" dying, and one with more than half of it is not called dying at all: "may be dying" stood over a Mandate with 65 of 100 (the Admiral, 27 December, 08:37).</summary>
     string DyingSays(Rules.ShipView s)
     {
-        string rate = StillFor(s.Id) is <= Tells1 and var secs ? $": {Math.Max(1, Mathf.RoundToInt(secs))} s at this rate" : ""; return $"Your {s.Class.Name} {(Third(s) ? "is" : "may be")} dying{rate}. ";
+        string rate = StillFor(s.Id) is <= Tells1 and var secs ? $"{Math.Max(1, Mathf.RoundToInt(secs))} s at this rate" : ""; if (rate != "" && s.Hull * 2 >= s.Class.HullMilli) return $"Your {Which(s.Id)} is under heavy fire: gone in {rate}. "; return $"Your {Which(s.Id)} {(Third(s) ? "is" : "may be")} dying{(rate == "" ? "" : ": " + rate)}. ";
     }
     bool Third(Rules.ShipView s) => s.Hull * 100 < s.Class.HullMilli * _screen.DyingPercent;
 
@@ -100,7 +100,7 @@ public partial class SpaceCommand
     string DyingWords(Rules.ShipView s)
     {
         int left = (int)(s.Hull * 100 / s.Class.HullMilli); var on = Tormentors(s.Id); string share = left >= 72 ? "three quarters" : left >= 60 ? "two thirds" : left >= 45 ? "half" : left >= 38 ? "40%" : left >= 29 ? "a third" : left >= 22 ? "a quarter" : left >= 17 ? "a fifth" : left >= 5 ? $"{left}%" : "next to nothing"; bool one = on.Length == 1;
-        return $"Your {s.Class.Name} has {share} of its hull left. " + (on.Length == 0 ? Bombed(s.Id) ? "Bombers are on it." : "Nobody sees who fires at it." : on.Length <= 3 ? $"{Listed(on)} {(one ? "is" : "are")} on it." : $"{on.Length} are on it, the {_log.Ships[on[0]].Class} most of all.");
+        return $"Your {Which(s.Id)} has {share} of its hull left. " + (on.Length == 0 ? Bombed(s.Id) ? "Bombers are on it." : "Nobody sees who fires at it." : on.Length <= 3 ? $"{Listed(on)} {(one ? "is" : "are")} on it." : $"{on.Length} are on it, the {_log.Ships[on[0]].Class} most of all.");
     }
 
     /// <summary>The view goes there softly: the ship and whoever is on it, as wide as it is now or wider, never farther than a first sight; when they do not all go into one picture, the worst one, and then the ship alone.</summary>
