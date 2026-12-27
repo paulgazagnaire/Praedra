@@ -42,6 +42,8 @@ public abstract class SpaceMap
     public virtual IEnumerable<StrewnLook> Strewn() { yield break; }
     /// <summary>Something huge in the sky stands before the sun: how much of it a spot at the height of the ships still gets (metres, 0 to 1). Ships, rocks and what lies under them go dark there, and the ships light their windows. Nothing: the sun is everywhere.</summary>
     public virtual Func<Vector3, float> Night(Basis sky) => null;
+    /// <summary>A shadow like that, but thinner, of a planet far away on a place without clouds: only stones get darker in it (<see cref="SpaceBake.Dusk"/>). The place draws its ground itself and lays the same shadow there.</summary>
+    public virtual Func<Vector3, float> Dusk(Basis sky) => null;
     /// <summary>Fine dust between the ships and a few flecks over them: 1 as in the first place, 0 none. Over a dark planet close below it reads as stars, so a place has to ask for it.</summary>
     public virtual float Dust => 0;
     /// <summary>A weak light on what is dead and lies in the shadow, and where it comes from in the sky as the player sees it: without it a wreck is black on black there.</summary>
@@ -52,6 +54,8 @@ public abstract class SpaceMap
     public virtual (Vector3 Colour, float Dense)? High => null;
     /// <summary>The small stones are a third fewer and of all sizes, many very small and a few big ones. false: nearly all of one size, which reads as confetti from a camera near the ships.</summary>
     public virtual bool Mixed => false;
+    /// <summary>How light the planet and what lies round it still are once the names are drawn, against the first look at the place: it is to be seen, but the fight comes first (Paul on Charter: "I just don't want it to be the main attraction").</summary>
+    public virtual float Quieter => 1;
     /// <summary>A place that strews nothing gets the pebbles of the first place; false: not even those.</summary>
     public virtual bool Pebbles => true;
     /// <summary>What hangs behind this field belongs to the place and to no other system: Charter, the world the harvesters left. It never takes a system's planet.</summary>

@@ -16,7 +16,7 @@ sealed class SpaceGlobe
         _p = p; var r = SpaceLook.Rng(p.Seed * 31 + 7); float R() => (float)r(); _off = new Vector3(R(), R(), R()) * 40;
         Vector3 Any() { float y = R() * 2 - 1, a = R() * Mathf.Tau, s = MathF.Sqrt(1 - y * y); return new Vector3(s * MathF.Cos(a), y, s * MathF.Sin(a)); }
         _craters = Enumerable.Range(0, (int)(p.Craters * 150)).Select(_ => { float q = R(); return (Any(), 0.012f + 0.15f * q * q * q * q, 0.5f + 0.5f * R()); }).ToArray();
-        _storms = Enumerable.Range(0, Math.Clamp(p.Storms, 0, 8)).Select(i => ((R() * 2 - 1) * 0.55f, R() * Mathf.Tau, (i == 0 ? 0.20f : 0.08f) * (0.7f + 0.6f * R()))).ToArray();
+        _storms = Enumerable.Range(0, p.Oval != null ? 0 : Math.Clamp(p.Storms, 0, 8)).Select(i => ((R() * 2 - 1) * 0.55f, R() * Mathf.Tau, (i == 0 ? 0.20f : 0.08f) * (0.7f + 0.6f * R()))).ToArray();
         if (p.Sea > 0) { var some = Enumerable.Range(0, 4000).Select(_ => Land(Any())).OrderBy(v => v).ToArray(); _coast = some[(int)Math.Clamp(p.Sea * some.Length, 0, some.Length - 1)]; }
     }
 
@@ -65,9 +65,19 @@ sealed class SpaceGlobe
             float k = MathF.Sqrt(Math.Max(1 - lat * lat, 0.05f)), dl = Mathf.Wrap(MathF.Atan2(q.Z, q.X) - lon, -MathF.PI, MathF.PI) * k; var d2 = new Vector2(dl / (size * 1.9f), (q.Y - lat) / size); float d = d2.Length(); if (d > 2.3f) continue;
             float a = (lat > 0 ? 1 : -1) * 3.4f * MathF.Exp(-d * d * 1.35f); var t = d2.Rotated(a) - d2; float y2 = Math.Clamp(q.Y + t.Y * size, -0.995f, 0.995f), s = MathF.Sqrt(1 - y2 * y2) / MathF.Sqrt(Math.Max(1 - q.Y * q.Y, 0.01f)); q = new Vector3(q.X * s, y2, q.Z * s).Rotated(Vector3.Up, t.X * size * 1.9f / k); storm += MathF.Exp(-d * d * 0.35f); eye = Math.Max(eye, SpaceNoise.Step(1.0f, 0.5f, d));
         }
-        float la = MathF.Asin(Math.Clamp(q.Y, -0.999f, 0.999f)) * 0.63662f, s0 = Belt(la), edge = MathF.Exp(-s0 * s0 * 9), st = _p.Stirred; var p = q * new Vector3(3.4f, 6.5f, 3.4f) + _off; float amp = st * (0.02f + 0.26f * edge) * (1 + 1.6f * storm), wy = SpaceNoise.Cloud(p, 5) - 0.5f, wz = SpaceNoise.Cloud(p * 2.7f + Vector3.One * 17.3f, 5) - 0.5f;
+        float calm = 1; if (_p.Oval is { } o) // the belts part before it and close behind it
+        {
+            float k = MathF.Sqrt(Math.Max(1 - o.Up * o.Up, 0.05f)), along = Mathf.Wrap(MathF.Atan2(q.Z, q.X) - o.Round, -MathF.PI, MathF.PI) * k / (o.Size * o.Long), up = (q.Y - o.Up) / o.Size, d = MathF.Sqrt(along * along + up * up);
+            if (d < 3.2f)
+            {
+                float turn = MathF.Atan2(up, along) + 2.2f * d, arms = SpaceNoise.Cloud(new Vector3(MathF.Cos(turn) * 1.5f, MathF.Sin(turn) * 1.5f, d * 2.4f) + _off, 4) - 0.5f, torn = SpaceNoise.Cloud(q * new Vector3(16, 34, 16) + _off, 4) - 0.5f; // it turns: threads wound into it, a torn edge
+                float push = 0.85f * MathF.Exp(-d * d * 0.55f); q = new Vector3(q.X, Math.Clamp(q.Y - up * o.Size * push, -0.995f, 0.995f), q.Z).Normalized();
+                eye = SpaceNoise.Step(1.10f, 0.50f, d + 0.55f * torn + 0.35f * arms) * Math.Clamp(0.86f + 0.9f * arms, 0.45f, 1); calm = 1 - 0.7f * SpaceNoise.Step(1.2f, 0.4f, d);
+            }
+        }
+        float la = MathF.Asin(Math.Clamp(q.Y, -0.999f, 0.999f)) * 0.63662f, s0 = Belt(la), edge = MathF.Exp(-s0 * s0 * 9), st = _p.Stirred * calm; var p = q * new Vector3(3.4f, 6.5f, 3.4f) + _off; float amp = st * (0.02f + 0.26f * edge) * (1 + 1.6f * storm), wy = SpaceNoise.Cloud(p, 5) - 0.5f, wz = SpaceNoise.Cloud(p * 2.7f + Vector3.One * 17.3f, 5) - 0.5f;
         float t0 = 0.06f + 0.88f * SpaceNoise.Step(-0.62f, 0.62f, Belt(la + amp * (wy * 1.6f + wz * 0.7f))); t0 += (SpaceNoise.Cloud(q * new Vector3(4, 18, 4) + _off + Vector3.One * 11, 5) - 0.5f) * st * (0.16f + 0.18f * edge) * (1 + storm) + (SpaceNoise.Cloud(q * new Vector3(5, 14, 5) + _off + Vector3.One * 97, 5) - 0.5f) * (0.22f + 0.2f * st) * (1 - 0.6f * edge) + (SpaceNoise.Cloud(q * new Vector3(13, 70, 13) + _off, 3) - 0.5f) * 0.10f * st;
-        var c = Ramp(t0); high = t0; return c.Lerp(_p.Colours[4], eye * 0.55f);
+        var c = Ramp(t0); high = t0; return c.Lerp(_p.Colours[4], eye * (_p.Oval != null ? 0.85f : 0.55f));
     }
 
     /// <summary>How thick the clouds are over a place: belts of weather, storms with arms, small heaps at their edges.</summary>

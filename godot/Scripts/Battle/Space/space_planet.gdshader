@@ -12,7 +12,7 @@ uniform vec3 cloud_ink = vec3(0.8, 0.75, 0.7);
 uniform vec3 air = vec3(0.4, 0.55, 0.52);
 uniform float air_wide = 1.0;
 uniform vec3 dusk = vec3(0.37, 0.06, 0.045);
-uniform float bright = 1.0;
+uniform float bright = 1.0; uniform float quiet = 1.0; // quiet: SpaceMap.Quieter
 uniform float dusk_wide = 0.32;
 uniform float towns = 0.0;
 uniform float lost = 0.0; // how far its night side runs out into the sky towards its edge: a dark disc with a clean edge reads as a circle drawn round the field
@@ -145,7 +145,7 @@ void fragment() {
 	vec2 cl = texture(cover, u).rg;
 #endif
 	float nl = dot(n, sun_dir), day = smoothstep(-0.05, dusk_wide, nl) * (0.30 + 0.70 * clamp(nl * 1.15, 0.0, 1.0));
-	vec3 light = sun_colour * 2.3 * bright;
+	vec3 light = sun_colour * 2.3 * bright * quiet;
 	vec3 c = g.rgb * g.rgb; float slope = mix(1.0, g.a * 2.0, 0.9);
 #ifdef HOME
 	if (torn > 0.0) c /= 1.0 + 1.6 * dot(c, vec3(0.3, 0.6, 0.1)); // pale land and ice under a fight: about half as bright, green and sea stay
@@ -246,6 +246,7 @@ void fragment() {
 	if (drowned > 0.0) { vec2 q = d.xz / -d.y; vec4 m = texture(wisps, q * 0.80 + 0.11), k = texture(wisps, q * 2.3 + m.xy * 0.35); a *= 1.0 - drowned * smoothstep(0.34, 0.64, m.x * 0.6 + k.x * 0.4); }
 #endif
 	if (a < 0.004) discard;
+	if (quiet < 1.0) c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))), 0.9 - 0.9 * quiet); // and greyer: the enemy's orange is to be the warmest thing in the picture
 #ifndef NO_DOTS
 	ALBEDO = dots_stored(c, FRAGCOORD.xy, dot_size, 15.0);
 #else
