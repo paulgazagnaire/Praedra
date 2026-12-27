@@ -14,7 +14,7 @@ public sealed partial class SpaceBackdrop : Node3D
 {
     /// <summary>A planet's finished skin: its colours with the shadows of its mountains, and its clouds. Both show the half that the field sees (equal areas, <see cref="Span"/> radii of a flat map across).</summary>
     public sealed record Globe(SpacePlanet Planet, ImageTexture Ground, ImageTexture Cover, Basis Seen, Vector3 Axis);
-    public sealed record Prepared(ImageTexture Far, ArrayMesh Stars, Globe[] Globes, SpaceShine[] Shines, Vector3 Sun);
+    public sealed record Prepared(ImageTexture Far, ArrayMesh Stars, Globe[] Globes, SpaceShine[] Shines, Vector3 Sun, float Reach = 0.84f);
 
     const float Reach = 0.84f;    // the far sky's picture: a direction's x and z through 1 - y, from -this to this: straight down is its middle, 1 would be the horizon. The film's camera, 28 degrees low, sees 0.80 in a corner of its picture, the player's own 0.63
     const float FarMost = 0.5f;   // the brightest light it can hold (stored as a root, so that the dark keeps its steps)
@@ -29,13 +29,14 @@ public sealed partial class SpaceBackdrop : Node3D
         var globes = sky.Planets.Select(p => Ball(p, p.Day ?? Side(p, sky.Sun.Way))).ToArray(); if (had != null) return had with { Globes = globes };
         if (sky.Own) return new Prepared(null, null, globes, [], sky.Sun.Way);
         var (plain, seen) = SpaceSky.Plain((sky.Gas ?? new GasLook()).Middle * 0.55f, new Vector3(0.030f, 0.016f, 0.020f), 3, 0.8f); var far = sky.Far ?? plain; var through = sky.StarsSeen ?? (sky.Far == null ? seen : null);
-        return new Prepared(FarSky(far), StarField(sky.Stars, through), globes, sky.Shines.ToArray(), sky.Sun.Way);
+        return new Prepared(FarSky(far, ReachOf(sky)), StarField(sky.Stars, through, sky.Horizon), globes, sky.Shines.ToArray(), sky.Sun.Way, ReachOf(sky));
     }
 
     static ImageTexture Finish(int n, Image.Format f, byte[] d) { var im = Image.CreateFromData(n, n, false, f, d); im.GenerateMipmaps(); return ImageTexture.CreateFromImage(im); }
     static byte Root(float v) => (byte)Math.Clamp(MathF.Sqrt(Math.Max(v, 0)) * 255 + 0.5f, 0, 255);
 
-    static ImageTexture FarSky(Func<Vector3, Vector3> far)
+    static float ReachOf(SpaceSky sky) => sky.Horizon ? 1.45f : Reach; // 1.45: twenty degrees above the horizon
+    static ImageTexture FarSky(Func<Vector3, Vector3> far, float Reach)
     {
         const int N = 2048; var d = new byte[N * N * 3];
         Parallel.For(0, N, y => { for (int x = 0; x < N; x++) { float u = ((x + 0.5f) / N * 2 - 1) * Reach, v = ((y + 0.5f) / N * 2 - 1) * Reach, r = u * u + v * v; if (r < 0.02f || r > Reach * Reach) continue; var c = far(new Vector3(2 * u, r - 1, 2 * v) / (1 + r)) / FarMost; int i = (y * N + x) * 3; d[i] = Root(c.X); d[i + 1] = Root(c.Y); d[i + 2] = Root(c.Z); } });
@@ -43,10 +44,10 @@ public sealed partial class SpaceBackdrop : Node3D
     }
 
     /// <summary>The stars as one mesh: four corners each, its direction as their place. Most lie in a band; the bright ones are few.</summary>
-    static ArrayMesh StarField(StarsLook look, Func<Vector3, float> through)
+    static ArrayMesh StarField(StarsLook look, Func<Vector3, float> through, bool horizon)
     {
-        int most = Math.Max(1, look.Many), n = most + most * 3 / 7; var pole = look.Pole.Normalized(); var v = new Vector3[n * 4]; var uv = new Vector2[n * 4]; var c = new Color[n * 4]; var ix = new int[n * 6]; int k = 0;
-        foreach (var b in new (int Seed, int Many, double From, double High)[] { (13, most, 0.42, 0.56), (14, most * 3 / 7, 0.18, 0.24) }) // as many on each piece of sky; the second lot stands so near the horizon that only the film's low camera sees it
+        int most = Math.Max(1, look.Many), n = most + most * 3 / 7 + (horizon ? most : 0); var pole = look.Pole.Normalized(); var v = new Vector3[n * 4]; var uv = new Vector2[n * 4]; var c = new Color[n * 4]; var ix = new int[n * 6]; int k = 0;
+        foreach (var b in new (int Seed, int Many, double From, double High)[] { (13, most, 0.42, 0.56), (14, most * 3 / 7, 0.18, 0.24), (15, horizon ? most : 0, -0.38, 0.56) }) // as many on each piece of sky; the second lot stands so near the horizon that only the film's low camera sees it
         {
             var r = SpaceLook.Rng(look.Seed * 7919 + b.Seed); int end = k + b.Many;
             for (int tries = 0; k < end && tries < b.Many * 40; tries++)
@@ -67,7 +68,7 @@ public sealed partial class SpaceBackdrop : Node3D
     /// <summary>The map's axes: z from the planet to the middle of the field; and the planet's own axis, leaning as one sees it.</summary>
     static (Basis Seen, Vector3 Axis) Turned(SpacePlanet p)
     {
-        var z = (-p.At).Normalized(); var up = (Vector3.Up - z * z.Y).Normalized(); if (z.Y > 0.999f) up = Vector3.Forward; var x = up.Cross(z); float lean = Mathf.DegToRad(p.Lean), tip = Mathf.DegToRad(p.Ring?.Tip ?? 24);
+        var z = (-p.At).Normalized(); var up = (Vector3.Up - z * z.Y).Normalized(); if (z.Y > 0.999f) up = Vector3.Forward; var x = up.Cross(z); float lean = Mathf.DegToRad(p.Lean), tip = Mathf.DegToRad(p.Ring?.Tip ?? p.Tip);
         return (new Basis(x, up, z), ((up * Mathf.Cos(lean) + x * Mathf.Sin(lean)) * Mathf.Cos(tip) + z * Mathf.Sin(tip)).Normalized());
     }
 
@@ -126,7 +127,7 @@ public sealed partial class SpaceBackdrop : Node3D
         _globeAt = p.Globes.Where(g => g.Planet.Look == null || !SpaceHome.Whole(g.Planet.Look)).Select(g => (g.Planet.At, g.Planet.Radius)).ToArray();
         if (p.Far != null) // else the place draws its own
         {
-            var sky = Piece(_far, whole, "space_sky", -100); sky.Put("far_map", p.Far); sky.Put("reach", Reach); sky.Put("most", FarMost);
+            var sky = Piece(_far, whole, "space_sky", -100); sky.Put("far_map", p.Far); sky.Put("reach", p.Reach); sky.Put("most", FarMost);
             _starMat = Piece(_stars, p.Stars, "space_star", -60); // over the gas and the planets, sharp
         }
         foreach (var s in p.Shines) { var m = Piece(_shines, whole, "space_shine", -92); m.Put("way", s.Way.Normalized()); m.Put("size", Mathf.Tan(Mathf.DegToRad(s.Size / 2))); m.Put("colour", s.Colour); m.Put("glow_wide", s.Reach); m.Put("glow", s.Glow); m.Put("beams", s.Beams); }

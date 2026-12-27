@@ -38,6 +38,8 @@ public sealed record SpacePlanet
     public float DuskWide { get; init; } = 0.32f;
     /// <summary>Degrees its axis leans, as one sees it.</summary>
     public float Lean { get; init; } = 18;
+    /// <summary>How far the planet's north pole leans towards the field, in degrees, where it has no ring drawn with it.</summary>
+    public float Tip { get; init; } = 24;
     /// <summary>Lights of towns on its night side, 0 to 1.</summary>
     public float Towns { get; init; }
     /// <summary>0 to 1: how far its night side runs out into the sky towards the edge. With a clean edge the dark half reads as a circle drawn round the field, seen from far up.</summary>
@@ -107,6 +109,8 @@ public sealed class SpaceSky
     /// <summary>The place's sun and gas, for whoever wants to match them.</summary>
     public SunLook Sun { get; private set; } = new(); public GasLook Gas { get; init; }
     public StarsLook Stars { get; set; } = new();
+    /// <summary>One sees the horizon of this place and the sky above it (the ring places): far sky and stars go on up there.</summary>
+    public bool Horizon { get; set; }
     /// <summary>The place draws its whole sky itself (<see cref="SkyPlace"/>): no far sky, no stars, no planets of the common kind.</summary>
     public bool Own { get; set; }
     /// <summary>The system one fights at, as the map calls it; null: just this place, with the planet its class gave it.</summary>

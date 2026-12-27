@@ -13,6 +13,6 @@ void fragment() {
 	const float KM = 0.045; vec2 at_dot = FRAGCOORD.xy;
 	vec3 from = eye * KM, d = normalize(ray_0 + ray_x * at_dot.x + ray_y * at_dot.y), d_x = normalize(ray_0 + ray_x * (at_dot.x + 1.0) + ray_y * at_dot.y), d_y = normalize(ray_0 + ray_x * at_dot.x + ray_y * (at_dot.y + 1.0));
 	vec3 ink; float covers; ring_ground(from, d, d_x, d_y, false, ink, covers);
-	vec2 g = (from + d * ((rg_bend.x - from.y) / d.y)).xz / KM; ink += rg_pale * field_light(g).rgb * 0.35;
+	vec2 g = (from + d * ((rg_low - from.y) / d.y)).xz / KM; ink += rg_pale * field_light(g).rgb * 0.35;
 	COLOR = vec4(ink, covers);
 }
