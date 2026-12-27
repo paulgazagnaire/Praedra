@@ -17,20 +17,22 @@ public sealed class Storm : SkyPlace
     public override bool Pebbles => false;
 
     static CloudLook Head(int seed, float high, params (float X, float Z, float R)[] rounds) => new(rounds) { Form = CloudLook.Shape.Heap, Heads = CloudLook.Filled(rounds).Select(r => (r.X, r.Z, r.R * 1.05f)).ToArray(), Seed = seed, High = high, Hard = 2.5f, Coarse = 0.78f, Grain = 0.42f, Thick = 1.5f, Uneven = 0.55f, Sky = 1, Facing = 0.85f, Wind = new(0.24f, 0.30f), Loose = 1, Lightning = 4, Bolt = new(0.66f, 0.72f, 1.20f), Lit = new(0.80f, 0.67f, 0.58f), Edge = new(0.22f, 0.19f, 0.42f), Body = new(0.036f, 0.030f, 0.105f), Deep = new(0.0050f, 0.0048f, 0.0220f) };
-    /// <summary>The west wall breaks up into thunderheads of every height; the east wall is one long bank that bends round the eye.</summary>
+    /// <summary>No pair: the west wall stands in the last sun, broken up into thunderheads of every height; the east wall lies behind it in the dusk, one long low bank that bends round the eye, dark, with a thin rose edge where some of that light still comes over. Each is torn the way the storm turns there.</summary>
     public override IEnumerable<CloudLook> Clouds() =>
     [
-        Head(11, 620, (-3500, -3000, 480), (-2950, -2350, 760)), Head(19, 1050, (-2350, -1250, 900), (-2700, -500, 520)), Head(23, 360, (-2350, 150, 430), (-1850, 650, 560), (-1500, 1250, 400)), Head(31, 800, (-1500, 2250, 660), (-1950, 2850, 380)),
-        Head(12, 480, (900, -2900, 380), (1500, -2350, 560), (2150, -1700, 640), (2600, -850, 700), (2800, 100, 640), (2700, 1000, 720), (2350, 1850, 560), (1950, 2600, 430)) with { Tops = [1.4f, 1.9f, 1.0f, 0.75f, 1.35f, 1.05f, 0.65f, 0.45f], Uneven = 0.35f, Lightning = 3 },
+        Day(11, 620, (-3500, -3000, 480), (-2950, -2350, 760)), Day(19, 1050, (-2350, -1250, 900), (-2700, -500, 520)), Day(23, 360, (-2350, 150, 430), (-1850, 650, 560), (-1500, 1250, 400)), Day(31, 800, (-1500, 2250, 660), (-1950, 2850, 380)),
+        Dusky(12, 400, (900, -2900, 380), (1500, -2350, 560), (2150, -1700, 640), (2600, -850, 700), (2800, 100, 640), (2700, 1000, 720), (2350, 1850, 560), (1950, 2600, 430)) with { Tops = [1.4f, 1.7f, 0.9f, 0.6f, 1.1f, 0.8f, 0.55f, 0.4f], Uneven = 0.35f, Lightning = 5 },
     ];
+    static CloudLook Day(int seed, float high, params (float X, float Z, float R)[] rounds) => Head(seed, high, rounds) with { Lit = new(1.10f, 0.84f, 0.62f), Edge = new(0.255f, 0.180f, 0.300f), Body = new(0.0300f, 0.0265f, 0.0950f), Deep = new(0.0042f, 0.0042f, 0.0200f), Coarse = 0.82f, Hard = 1.9f, Rim = 0.45f, Ragged = 2.0f, Wind = new(0.60f, -0.62f) };
+    static CloudLook Dusky(int seed, float high, params (float X, float Z, float R)[] rounds) => Head(seed, high, rounds) with { Lit = new(0.56f, 0.27f, 0.46f), Edge = new(0.060f, 0.046f, 0.145f), Body = new(0.0150f, 0.0180f, 0.0660f), Deep = new(0.0022f, 0.0028f, 0.0140f), Coarse = 0.95f, Hard = 1.9f, Rim = 1, Ragged = 2.4f, Sky = 0.7f, Wind = new(-0.50f, 0.70f) };
 
-    /// <summary>The two walls are the thick spots of the storm round them: two arms of its inner ring wind inwards side by side, with the clock as the storm turns, through one wall and on to the other, and out into the ring again.</summary>
+    /// <summary>The two walls are the thick spots of the storm round them: from the outer side of each, two arms wind out into the ring, as the storm turns. None crosses the channel: under the ships lies only the dark of the eye.</summary>
     public override IEnumerable<VeilLook> Veils() =>
     [
-        Arm(1, 0, 0.2f, (-10500, 900, 1900), (-7300, -2300, 1500), (-3700, -3200, 1150), (-1000, -4600, 900), (1000, -2900, 900)) with { From = 0.7f, To = 1.8f }, // from the west past the head of the west wall into the east one
-        Arm(2, 0.3f, 0, (2300, 2000, 900), (1300, 3600, 900), (-900, 4500, 950), (-3500, 4500, 1200), (-6900, 2900, 1600), (-10500, -1500, 1900)) with { From = 1.8f, To = 0.7f }, // out of its foot and back to the west
-        Arm(3, 1, 0.1f, (10500, 1200, 1900), (7300, 5000, 1600), (2600, 6200, 1250), (-700, 5200, 1000), (-1900, 2900, 900)) with { From = 0.7f, To = 1.8f }, // from the east into the foot of the west wall
-        Arm(4, 0, 1, (-3300, -2700, 900), (-3000, -4600, 950), (-400, -5900, 1100), (3400, -6100, 1400), (7400, -4600, 1700), (10500, -900, 1900)) with { From = 1.8f, To = 0.7f }, // off its head and back to the east
+        Arm(1, 0, 0.2f, (-10500, 1500, 1900), (-7600, -2100, 1500), (-4700, -3500, 1150), (-2900, -3300, 800)) with { From = 0.7f, To = 1.8f }, // from the west to the head of the west wall
+        Arm(2, 0.2f, 0, (-1900, 2500, 800), (-3300, 3600, 1000), (-5600, 3900, 1300), (-8200, 2400, 1700), (-10500, -1500, 1900)) with { From = 1.8f, To = 0.7f }, // out of its foot and back to the west
+        Arm(3, 1, 0.3f, (10500, 1200, 1900), (7600, 4400, 1600), (4900, 4500, 1200), (2500, 2300, 850)) with { From = 0.7f, To = 1.8f }, // from the east into the foot of the east wall
+        Arm(4, 0.4f, 1, (1500, -2700, 800), (2700, -4600, 1000), (5000, -5200, 1300), (7800, -4000, 1700), (10500, -900, 1900)) with { From = 1.8f, To = 0.7f }, // off its head and back to the east
     ];
     static VeilLook Arm(int seed, float hue, float hueTo, params (float X, float Z, float Wide)[] way) => new(way) { Seed = seed, HueFrom = hue, HueTo = hueTo, Folds = 0.22f, Torn = 0.45f };
     public override VeilInk Veiled => new(new(0.54f, 0.51f, 0.64f), new(0.42f, 0.27f, 0.50f), new(0.014f, 0.018f, 0.058f), 0.54f, 0.05f, 1);
