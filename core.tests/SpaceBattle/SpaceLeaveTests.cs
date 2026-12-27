@@ -14,6 +14,18 @@ public class SpaceLeaveTests(ITestOutputHelper output)
     private static readonly SpaceData Peace = With(p => p with { Guns = false, Fog = false });
     private static bool AtEdge(SB b, int i) => SpaceMath.Length(b.Ships[i].M.Xmm, b.Ships[i].M.Ymm) >= b.Scene.RadiusMm - 300 * M;
 
+    // m7-space-battle §30.6: whoever weighs a ship that has no engines left is told that its way out takes as long as he ever looks ahead, from every place: its thousands of millions of seconds ran over and came back below nothing
+    [Fact]
+    public void AShipWithoutEnginesTakesTheLongestWayOut()
+    {
+        foreach (int x in new[] { -6000, -3000, 0, 2000, 5000 })
+        {
+            var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Mandate", x, 0, 0), At("Rake", 0, -6000, 0)) }, Peace, 1, false, true); b.SetEngineHits(0, Flight.EnginesOut); b.Step();
+            var v = b.View(0);
+            Assert.Equal("engines", v.Ship(0)!.CannotLeave); Assert.Equal(WayOut.LongestS, WayOut.Of(v, v.Ship(0)!).Seconds); Assert.Equal(-1, WayOut.Takes(v, 0));
+        }
+    }
+
     // m7-space-battle T146: from 60 places among the rocks each of the four ships leaves: the way ends at the edge, the count begins in the tick in which it is within 300 m of it,
     // 15 s later it is gone, and that is the tick that the preview showed: never later, and sooner only when it found a sooner way in flight. With a waypoint it passes that one first
     [Fact]
