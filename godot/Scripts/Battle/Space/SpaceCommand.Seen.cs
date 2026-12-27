@@ -181,6 +181,8 @@ public partial class SpaceCommand
     bool Hurt(int ship) => !Yours(ship) && _view.Ship(ship) is { } s && (s.Hull < s.Class.HullMilli || s.Shield < s.Class.ShieldMilli);
     /// <summary>How full the shield of a ship is: its ring closes and breaks up with it (70-the-battle-screen, C2).</summary>
     float FullShield(int ship) => _view?.Ship(ship) is { } s ? s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli : 1;
+    /// <summary>1 while it is news that this one came out of the Deep there, then it fades: like the words about it.</summary>
+    float JustCame(Rules.MarkView m) => CameOutHere(m) && !InDock(m) ? Math.Clamp((ArrivalStays + m.Tick * SpaceLog.Tenth - _clock) / 3, 0, 1) : 0;
     const float Far1 = 30, Far0 = 24; // points a hull is long on the screen: from here on its icon fades in over the ring, there it is whole (70, C1)
     /// <summary>Far out the class icon stands over each ring: the whole battle can still be read when the hulls are a few points long.</summary>
     void DrawFar(Overlay on)
@@ -191,6 +193,12 @@ public partial class SpaceCommand
             // over the ring; where a name lies there, its own or another ship's, beside the ring or under it: the name was there first
             var half = of.GetSize() / 2; float wide = SpaceScene.SideRing(s) / Pixel(); var spots = new[] { new Vector2(0, -up - half.Y - 3), new Vector2(wide + half.X + 4, 0), new Vector2(-wide - half.X - 4, 0), new Vector2(0, up + half.Y + 3) }; Rect2 At(int i) => new Rect2((at + spots[i] - half).Round(), of.GetSize()); bool Free(int i) => !_nameBoxes.Any(o => o.Intersects(At(i))); int was = _farAt.GetValueOrDefault(s.Index), n = Free(was) && (was == 0 || !Free(0)) ? was : Array.FindIndex([0, 1, 2, 3], Free); if (n < 0) continue; _farAt[s.Index] = n;
             var box = At(n); if (Taken().Any(t => t.Intersects(box))) continue; on.DrawTextureRect(of, s.You ? box : new Rect2(box.Position, new Vector2(-box.Size.X, box.Size.Y)), false, new Color(1, 1, 1, strong));
+        }
+        // and where a small enemy came out of the Deep, as long as that is news: the outline of a Wasp is eight points long, a stranger called it "tiny, dim" (the Skies lead's sheet of 27 December)
+        foreach (var m in _view.Marks)
+        {
+            float strong = Math.Clamp((Far1 - m.Class.LengthMm / 1000f / Pixel()) / (Far1 - Far0), 0, 1) * JustCame(m) * 0.85f; if (strong <= 0 || _s.Ships[m.Id].Node.Visible) continue; var of = SpaceIcons.Class(m.Class.Name, "enemy"); var half = of.GetSize() / 2; var at = Screen(Place(m.Motion)); float up = m.Class.LengthMm / 2000f / Pixel() + half.Y + 4;
+            foreach (var spot in new[] { new Vector2(0, -up), new Vector2(0, up), new Vector2(half.X + 10, 0), new Vector2(-half.X - 10, 0) }) { var box = new Rect2((at + spot - half).Round(), of.GetSize()); if (_nameBoxes.Any(o => o.Intersects(box)) || _texts.Any(t => Covers(t.At, t.Text, t.Middle).Intersects(box)) || Taken().Any(t => t.Intersects(box))) continue; on.DrawTextureRect(of, new Rect2(box.Position, new Vector2(-box.Size.X, box.Size.Y)), false, new Color(1, 1, 1, strong)); break; }
         }
     }
     readonly Dictionary<int, int> _farAt = new(); // on which side of its ring the icon of a ship stands
