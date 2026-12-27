@@ -24,7 +24,7 @@ public static class WayOut
     }
 
     /// <summary>How many seconds a retreat ordered now takes, with its count at the edge, without the spare time that <see cref="TooLate"/> is played with; -1: it cannot leave. For the player's screen.</summary>
-    public static int Takes(SpaceView v, int ship) => v.Ship(ship) is { CannotLeave: null } s ? Of(v, s).Seconds * 100 / SparePercent : -1;
+    public static int Takes(SpaceView v, int ship) => v.Ship(ship) is { CannotLeave: null } s ? Way(v, s).Seconds : -1;
 
     /// <summary>It lives to jump when it goes now and everybody else does what he does; whoever will be held does not get away.</summary>
     internal static bool Lives(SandTable table, SpaceView v, Job[] jobs, int i, ShipView s, IEnumerable<Known> foes)
@@ -45,11 +45,17 @@ public static class WayOut
     /// <summary>Where it would leave the field, and how long that takes with its count at the edge: the turn, then straight there at the speed that its engines still give.</summary>
     internal static ((long X, long Y) To, int Seconds) Of(SpaceView v, ShipView s)
     {
+        var (to, seconds) = Way(v, s);
+        return (to, Math.Min(LongestS, seconds * SparePercent / 100)); // the sand table is not played for longer; what the player reads has no such end
+    }
+
+    private static ((long X, long Y) To, int Seconds) Way(SpaceView v, ShipView s)
+    {
         var away = SimpleEnemy.Away(v, s);
         (long X, long Y) to = away.Points.IsEmpty ? (s.Motion.Xmm, s.Motion.Ymm) : away.Points[^1];
         long dx = to.X - s.Motion.Xmm, dy = to.Y - s.Motion.Ymm;
         int turn = Math.Abs(SpaceMath.Delta(s.Motion.H, SpaceMath.Direction(dx, dy))) / SpaceMath.Degree, cold = v.Scene.HotUntil(s, v.Data.Params) - v.Tick;
         long flight = SpaceMath.Length(dx, dy) * 1000 / Math.Max(1, Flight.TopSpeed(s.Class, s.Systems[(int)SpaceSystem.Engines])) + s.Class.QuarterTicks * turn / 90;
-        return (to, (int)Math.Min(LongestS, (Math.Max(cold, flight) + v.Data.Params.JumpTicks) / 10 * SparePercent / 100));
+        return (to, (int)((Math.Max(cold, flight) + v.Data.Params.JumpTicks) / 10));
     }
 }

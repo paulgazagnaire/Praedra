@@ -106,16 +106,19 @@ public partial class SpaceCommand
     }
 
     /// <summary>Only Retreat lights up while the battle stands for a dying ship, until it has been told something, and also when it may be too late. Counted over 86 such ships (69-the-big-night/records/when-to-ask.txt): alive at the end are 27 of 100 that are told nothing, 32 that back up and 48 that retreat; of those for whom it is too late by the forecast 9, 14 and 24. Turning saves no more than no order at all.</summary>
-    bool Lights(string button) => Pleads && button == "Retreat" && _chosen.Any(i => _dying.Contains(i) && _view.Ship(i) is { CannotLeave: null }); bool Pleads => _dying.Length > 0 && _host.Paused && _chosen.Any(i => _dying.Contains(i) && _sent.GetValueOrDefault(i, -99) < _dyingSince);
+    bool Lights(string button) => Pleads && button == "Retreat" && _chosen.Any(i => _dying.Contains(i) && CanGo(i)); bool Pleads => _dying.Length > 0 && _host.Paused && _chosen.Any(i => _dying.Contains(i) && _sent.GetValueOrDefault(i, -99) < _dyingSince);
 
     readonly Dictionary<int, int> _takes = new(); // seconds that a retreat of each of them takes, asked once when it stops
-    /// <summary>The second line under the clock while it stands for a dying ship: "Retreat takes 32 s: it may not make it."</summary>
+    /// <summary>The second line under the clock while it stands for a dying ship: "Retreat takes more than 2 min: it may not make it." The rules' forecast is a straight way at full speed, and a big ship is slower than that (an Edict: 150 s said, 221 needed, the critic of 27 December). So from a minute on it says only what is sure.</summary>
     string RetreatTakes()
     {
-        if (!Pleads) return ""; int[] go = [.. _dying.Where(i => _chosen.Contains(i) && _view.Ship(i) is { CannotLeave: null })]; if (go.Length == 0) return _dying.Length == 1 && _view.Ship(_dying[0])?.CannotLeave is { } why ? $"{Why(why)}: it cannot leave." : ""; int longest = 0, late = 0;
+        if (!Pleads) return ""; int[] go = [.. _dying.Where(i => _chosen.Contains(i) && CanGo(i))]; if (go.Length == 0) return _dying.Length != 1 || _view.Ship(_dying[0]) is not { } s ? "" : s.HeldBy is int by ? $"Held by the {_log.Ships[by].Class}: break its shield." : s.CannotLeave is { } why ? $"{Why(why)}: it cannot leave." : "It is held here and cannot jump."; int longest = 0, late = 0;
         foreach (int i in go) { if (!_takes.TryGetValue(i, out int takes)) _takes[i] = takes = Rules.WayOut.Takes(_view, i); longest = Math.Max(longest, takes); if (takes > StillFor(i) || _tooLate.Contains(i)) late++; }
-        return $"Retreat takes {(go.Length > 1 ? "up to " : "")}{longest} s{(late == 0 ? "." : go.Length == 1 ? ": it may not make it." : late == go.Length ? ": they may not make it." : ": not all may make it.")}";
+        return $"Retreat takes {AboutTime(longest)}{(late == 0 ? "." : go.Length == 1 ? ": it may not make it." : late == go.Length ? ": they may not make it." : ": not all may make it.")}";
     }
+    public static string AboutTime(int seconds) => seconds >= 120 ? "more than 2 min" : seconds >= 60 ? "more than 1 min" : $"about {Math.Max(5, (seconds + 2) / 5 * 5)} s";
+    /// <summary>Its jump drive works and nobody holds it.</summary>
+    public bool CanGo(int ship) => _view.Ship(ship) is { CannotLeave: null } s && !KeptHere(s);
 
     // ---------------------------------------------------------------- straight away from whoever hurts it
 

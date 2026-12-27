@@ -107,7 +107,7 @@ public partial class SpaceCommand
     }
     void Put(int ship, string text, bool lost)
     {
-        _news.Add((ship, text, _clock, lost)); if (_news.Count <= NewsMost) return; int from = Reads + 1, k = _news.FindIndex(from, n => !n.Lost && n.Text != _helpless && n.Text != _still && !_sighted.Contains(n.Text)); if (k < 0) k = from; if (from == 0 || k < _news.Count - 1) _news.RemoveAt(k); // the oldest goes; a lost ship last, and the word that one side can hurt nobody any more; but none from there up to where the pointer is
+        _news.Add((ship, text, _clock, lost)); if (_news.Count <= NewsMost) return; int from = Reads + 1, last = _news.Count - 1; if (!lost && ship >= 0 && Yours(ship) && _view.Ship(ship) is { Class.Small: false }) { int old = _news.FindIndex(from, n => n.Text != _helpless && n.Text != _still && _clock - n.At >= NewsStays); if (old < 0) old = _news.FindIndex(from, n => n.Text != _helpless && n.Text != _still); if (old >= 0 && old < last && _news.FindIndex(from, n => !n.Lost && n.Text != _helpless && n.Text != _still && !_sighted.Contains(n.Text)) == last) { _news.RemoveAt(old); return; } } /* three lines that are kept longer stood there, and "Your Edict: shield down" was gone before anybody could read it */ int k = _news.FindIndex(from, n => !n.Lost && n.Text != _helpless && n.Text != _still && !_sighted.Contains(n.Text)); if (k < 0) k = from; if (from == 0 || k < _news.Count - 1) _news.RemoveAt(k); // the oldest goes; a lost ship last, and the word that one side can hurt nobody any more; but none from there up to where the pointer is
     }
     /// <summary>For the checks: how the news calls these ships.</summary>
     public string Called(params int[] ships) => Listed(ships);
