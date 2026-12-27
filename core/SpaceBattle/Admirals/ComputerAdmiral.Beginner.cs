@@ -43,7 +43,7 @@ public sealed partial class ComputerAdmiral
 
     /// <summary>
     /// The best one rushes ahead. Who follows, and when, is drawn: whoever has fought him twice does not know the third time who comes next. In a big fleet all draw closer together, so that the last one is off in time. The ship that must not
-    /// be lost, or must get away, leads nobody: it is the last. Unless it is his best one: that one he cannot leave at home, it comes in the middle of the row, neither first nor last, as is drawn, and hides behind nobody. Kept back it came fresh against a fleet that was already hurt, and Easy was harder than Normal; ahead of all it was dead, and the battle over, a minute and a half after the start, before his other big ships were there.
+    /// be lost, or must get away, leads nobody: it is the last. Unless it is his best one: that one he cannot leave at home, it comes in the middle of the row, neither first nor last, as is drawn, and hides behind nobody. Kept back it came fresh against a fleet that was already hurt, and Easy was harder than Normal; ahead of all it was dead, and the battle over, a minute and a half after the start, before the last of his big ships was in the fight.
     /// </summary>
     private void LineUp()
     {
@@ -53,7 +53,7 @@ public sealed partial class ComputerAdmiral
         var best = big.Count > 1 && Cause is { } about && Kept(about, big[0]) ? big[0] : null; // the battle ends with it
         if (best != null) big.RemoveAt(0);
         for (int i = 1; i < big.Count - 1; i++) { int k = _rng.NextInt(i, big.Count - 1); (big[i], big[k]) = (big[k], big[i]); }
-        if (best != null) big.Insert(_rng.NextInt(1, Math.Max(1, big.Count - 1)), best); // in the middle of the row: neither first nor last
+        if (best != null) big.Insert(_rng.NextInt(1, Math.Max(1, big.Count - 1)), best); // in the middle of the row: neither first nor, of three or more, last
         var at = new int[Math.Max(1, big.Count > 0 ? big.Count : (_p.Small.Count + 1) / 2)]; // without big ones the small ones come in pairs
         int gap = _p.View.Scene.EasyGapS > 0 ? _p.View.Scene.EasyGapS : _d.OneByOneS; // a fight may have its own
         for (int i = 1; i < at.Length; i++) at[i] = at[i - 1] + _rng.NextInt(Math.Max(1, gap - LooseS), gap + LooseS) * 10;

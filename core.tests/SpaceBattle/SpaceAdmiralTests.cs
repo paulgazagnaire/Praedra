@@ -412,11 +412,11 @@ public class SpaceFightTests(ITestOutputHelper output)
         Assert.Equal(two.Print, (two with { Name = "Three Lamps", Line = "", Number = 9 }).Print);
     }
 
-    // m7-space-battle T705 (§30.12, §31.8): no fight is harder on Easy than on Normal, and none harder on Normal than on Hard, as somebody counted them. No Way Out stood at 45 on Easy and 56 on Normal until 2026-12-27
+    // m7-space-battle T705 (§30.12, §31.11): no fight is harder on Easy than on Normal, and none harder on Normal than on Hard, as somebody counted them. No Way Out stood at 45 on Easy and 56 on Normal until 2026-12-27
     [Fact]
     public void NoFightIsHarderOnAnEasierGrade() =>
         Assert.All(SpaceFight.All(Design), f => Assert.True(f.Counted[(int)AdmiralGrade.Easy] >= f.Counted[(int)AdmiralGrade.Normal] && f.Counted[(int)AdmiralGrade.Normal] >= f.Counted[(int)AdmiralGrade.Hard],
-            $"{f.Id}: the simple leader wins {string.Join(", ", f.Counted)} of 100 on Easy, Normal and Hard"));
+            $"{f.Id}: the simple leader wins {string.Join(", ", f.Counted)} of 100 on Easy, Normal and Hard. Where they stand close to one another chance can turn them round: count both grades again, 96 battles from other starts, before you change the fight"));
 
     // m7-space-battle T314: a fight for every place, eleven for the Hand and four for the Collective, every class and every squadron in one of them at least; no ship has more aboard than it can hold
     [Fact]
