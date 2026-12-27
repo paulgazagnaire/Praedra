@@ -12,11 +12,10 @@ uniform vec4 upright = vec4(0.0, 1.0, 50.0, 200.0);   // from low down (SpaceLin
 void vertex() {
 	float a = place.y + near * (UV.x - 0.5) * place.w / place.x, r = place.x - near * (0.5 - UV.y) * place.z;
 	VERTEX = vec3(sin(a), 0.0, cos(a)) * r;
-	if (upright.x > 0.0) {
-		float round1 = place.x - 0.5 * place.z, b = place.y, step1 = near * (UV.x - 0.5) * upright.w / round1 / 8.0; // along the circle as it shows, so that every letter gets the same width
-		for (int i = 0; i < 8; i++) { float s = sin(b), c = cos(b); b += step1 / sqrt(c * c + upright.y * upright.y * s * s); }
-		vec2 up = normalize(vec2(sin(b) * upright.y, cos(b))) * (0.5 + near * (UV.y - 0.5)) * upright.z; // square to it in the picture, not on the field
-		VERTEX = mix(VERTEX, vec3(sin(b) * round1 + up.x, 0.0, cos(b) * round1 + up.y / upright.y), upright.x);
+	if (upright.x > 0.0) { // in the picture: x to the right, y towards the camera. The line leaves its circle where that would bend it by more than Bent (SpaceLines.Standing says the same)
+		float f = upright.y, s = sin(place.y), c = cos(place.y), runs = sqrt(c * c + f * f * s * s), round1 = place.x - 0.5 * place.z, from = atan(f * s, c), bend = min(f / (round1 * runs * runs * runs), 0.9 / upright.w), to = from + bend * near * (UV.x - 0.5) * upright.w;
+		vec2 at = vec2(s, f * c) * round1 + vec2(sin(to) - sin(from), cos(to) - cos(from)) / bend + vec2(sin(to), cos(to)) * (0.5 + near * (UV.y - 0.5)) * upright.z;
+		VERTEX = mix(VERTEX, vec3(at.x, 0.0, at.y / f), upright.x);
 	}
 }
 void fragment() {

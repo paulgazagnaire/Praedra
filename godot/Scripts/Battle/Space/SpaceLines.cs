@@ -183,9 +183,10 @@ public partial class SpaceLines : Node3D
     /// <summary>The same as in space_word.gdshader: the middle of the word's line, so far along it (-0.5 to 0.5), seen from the ship: to the right and towards the camera, in metres on the field; and which way its letters stand there, as long as half a line is high.</summary>
     static (Vector2 At, Vector2 Up) Standing(Title w, float at, float along)
     {
-        float f = w.Lying, round = w.R - w.High * 0.5f, b = at, near = Math.Abs(at) < Mathf.Pi / 2 ? 1 : -1, step = near * along * w.Wide * w.Grow / round / 8; for (int i = 0; i < 8; i++) { float s = Mathf.Sin(b), c = Mathf.Cos(b); b += step / Mathf.Sqrt(c * c + f * f * s * s); }
-        var up = new Vector2(Mathf.Sin(b) * f, Mathf.Cos(b)).Normalized() * (w.High * w.Grow * Common * 0.5f); up.Y /= f; return (new Vector2(Mathf.Sin(b), Mathf.Cos(b)) * round + up, up);
+        float f = w.Lying, round = w.R - w.High * 0.5f, s = Mathf.Sin(at), c = Mathf.Cos(at), runs = Mathf.Sqrt(c * c + f * f * s * s), wide = w.Wide * w.Grow, from = Mathf.Atan2(f * s, c), bend = Math.Min(f / (round * runs * runs * runs), Bent / wide), to = from + bend * (c > 0 ? 1 : -1) * along * wide;
+        var up = new Vector2(Mathf.Sin(to), Mathf.Cos(to)) * (w.High * w.Grow * Common * 0.5f); var p = new Vector2(s, f * c) * round + new Vector2(Mathf.Sin(to) - Mathf.Sin(from), Mathf.Cos(to) - Mathf.Cos(from)) / bend + up; return (new Vector2(p.X, p.Y / f), new Vector2(up.X, up.Y / f));
     }
+    const float Bent = 0.9f; // radians, from the first letter to the last: round the flat end of a small circle a long name was bent like a hook
     const float Common = 0.66f; // the least there is of it in the picture from 52 degrees: at its far edge
     Vector2 _toCamera; /// <summary>The point of the plane that lies behind a ship for the camera: the ship's own place, but for one that has risen over a friend (SpaceLevels).</summary>
     Vector2 Flat(Node3D ship) => new Vector2(ship.Position.X, ship.Position.Z) - _toCamera * (ship.Position.Y * Eye.Leans(ship.Position));
