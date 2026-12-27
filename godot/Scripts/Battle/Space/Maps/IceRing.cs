@@ -20,7 +20,7 @@ public sealed class IceRing : SpaceMap
     const float RingFrom = 29, RingTill = 280;
     /// <summary>Few pieces, broad and bright, and clean black gaps between them.</summary>
     static ImageTexture Bands(float from, float till) => RingGround.Bands(from, till, 91, 0.10f, 0.75f, new(30.5f, 36.5f, 0.45f, 0.36f, 0.4f), new(37.6f, 46.4f, 0.9f, 0.52f, 0.7f), new(48, 53, 1, 0.60f, 0.8f), new(53, 56, 1, 0.30f, 0.4f), new(56, 62, 1, 0.64f, 0.8f), new(65, 70, 1, 0.36f, 0.5f), new(70, 78, 1, 0.60f, 0.7f), new(80, 80.6f, 0.6f, 0.6f, 0.8f), new(82.6f, 86, 1, 0.30f, 0.5f), new(86, 94, 1, 0.56f, 0.7f),
-        new(95.6f, 98.2f, 1, 0.32f, 0.5f), new(98.2f, 103.4f, 1, 0.52f, 0.65f), new(104.4f, 108.3f, 0.95f, 0.45f, 0.75f), new(108.2f, 111.6f, 0.80f, 0.34f, 0.30f), new(111.5f, 117.9f, 0.95f, 0.48f, 0.80f), new(118.6f, 118.9f, 0.6f, 0.5f, 0.6f), new(119.5f, 120.4f, 1, 0.30f, 0.5f), new(120.4f, 126, 1, 0.50f, 0.7f),
+        new(95.6f, 98.2f, 1, 0.32f, 0.5f), new(98.2f, 103.4f, 1, 0.52f, 0.65f), new(104.4f, 108.3f, 1, 0.50f, 0.75f), new(108.2f, 111.6f, 1, 0.52f, 0.30f), new(111.5f, 117.9f, 0.95f, 0.48f, 0.80f), new(118.6f, 118.9f, 0.6f, 0.5f, 0.6f), new(119.5f, 120.4f, 1, 0.30f, 0.5f), new(120.4f, 126, 1, 0.50f, 0.7f),
         new(128, 137, 1, 0.58f, 0.8f), new(137, 142, 1, 0.28f, 0.4f), new(142, 158, 1, 0.54f, 0.8f), new(163, 180, 1, 0.58f, 0.8f), new(180, 190, 1, 0.34f, 0.5f), new(190, 214, 0.95f, 0.56f, 0.7f), new(222, 278, 0.9f, 0.50f, 0.7f));
 
     public override void Sky(SpaceSky sky)
