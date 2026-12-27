@@ -122,13 +122,23 @@ public partial class SpaceCommand
     bool Lights(string button) => Pleads && button == "Retreat" && _chosen.Any(i => _dying.Contains(i) && CanGo(i)); bool Pleads => _dying.Length > 0 && _host.Paused && _chosen.Any(i => _dying.Contains(i) && _sent.GetValueOrDefault(i, -99) < _dyingSince);
 
     readonly Dictionary<int, int> _takes = new(); // seconds that a retreat of each of them takes, asked once when it stops
+    int Takes1(int i) { if (!_takes.TryGetValue(i, out int takes)) _takes[i] = takes = Rules.WayOut.Takes(_view, i); return takes; } /* its way out is longer than the time it has left */ bool Late1(int i) => Takes1(i) > StillFor(i) || _tooLate.Contains(i);
     /// <summary>The second line under the clock while it stands for a dying ship: "Retreat takes more than 2 min: it may not make it." The rules' forecast is a straight way at full speed, and a big ship is slower than that (an Edict: 150 s said, 221 needed, the critic of 27 December). So from a minute on it says only what is sure.</summary>
     string RetreatTakes()
     {
         if (!Pleads) return ""; int[] go = [.. _dying.Where(i => _chosen.Contains(i) && CanGo(i))]; if (go.Length == 0) return _dying.Length != 1 || _view.Ship(_dying[0]) is not { } s ? "" : s.HeldBy is int by ? $"Held by the {_log.Ships[by].Class}: break its shield." : s.CannotLeave is { } why ? $"{Why(why)}: it cannot leave." : "It is held here and cannot jump."; int longest = 0, late = 0;
-        foreach (int i in go) { if (!_takes.TryGetValue(i, out int takes)) _takes[i] = takes = Rules.WayOut.Takes(_view, i); longest = Math.Max(longest, takes); if (takes > StillFor(i) || _tooLate.Contains(i)) late++; }
+        foreach (int i in go) { longest = Math.Max(longest, Takes1(i)); if (Late1(i)) late++; }
         return $"Retreat takes {AboutTime(longest)}{(late == 0 ? "." : go.Length == 1 ? ": it may not make it." : late == go.Length ? ": they may not make it." : ": not all may make it.")}";
     }
+    /// <summary>What the lit button says while the battle stands for a dying ship: how many such ships lived to the end when they were sent away at that moment, and how many when they were told nothing. Counted (69-the-big-night/records/when-to-ask.txt), one pair of numbers for those whose way out is shorter than the time they have left and one for the others: "No other order saves more ships" beside "it may not make it" read like a contradiction (the critic of 27 December; the Admiral, 06:38). The numbers lie in space-screen.csv: whoever changes what saves a ship counts them again.</summary>
+    string WayOutOdds()
+    {
+        int[] go = [.. _dying.Where(i => _chosen.Contains(i) && CanGo(i))]; bool late = go.Any(Late1); string sent = InTen(late ? _screen.DyingLateSentPercent : _screen.DyingSentPercent), left = InTen(late ? _screen.DyingLateLeftPercent : _screen.DyingLeftPercent);
+        return $"Get {(go.Length == 1 ? "it" : "them")} out of there: {sent} {(sent.StartsWith("one ") ? "makes" : "make")} it. {(go.Length == 1 ? "If it stays" : "If they stay")}, {left}.";
+    }
+    public SpaceScreen Numbers => _screen;
+    /// <summary>24 of 100 are "one in four": a share as one says it.</summary>
+    public static string InTen(int percent) => new[] { (10, "one in ten"), (20, "one in five"), (25, "one in four"), (33, "one in three"), (40, "four in ten"), (50, "half"), (60, "six in ten"), (70, "seven in ten"), (80, "eight in ten"), (90, "nine in ten") }.MinBy(q => Math.Abs(q.Item1 - percent)).Item2;
     public static string AboutTime(int seconds) => seconds >= 120 ? "more than 2 min" : seconds >= 60 ? "more than 1 min" : $"about {Math.Max(5, (seconds + 2) / 5 * 5)} s";
     /// <summary>Its jump drive works and nobody holds it.</summary>
     public bool CanGo(int ship) => _view.Ship(ship) is { CannotLeave: null } s && !KeptHere(s);
