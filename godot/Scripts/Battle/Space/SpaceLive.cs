@@ -74,18 +74,20 @@ public sealed partial class SpaceLog
         foreach (var f in view.Fighters) if (f.Motion is { } m) { var l = Rows[f.Id]; l.Add(new(true, Place(m.Xmm, m.Ymm), Back(m.VX / 1e5f, m.VY / 1e5f), Turned(l.Count > 0 ? l[^1].Nose : 0, m), m.W / 1e5f, 1, 0, 0, f.Hull / 1000f, f.Shield / 1000f, f.SeenBy | all)); _gone[f.Id] = 0; }
         for (int i = Ships.Length; i < Rows.Length; i++)
         {
-            var l = Rows[i]; if (l.Count == Rows[0].Count) { if (!Units[i].Hand && (l.Count < 2 || !l[^2].There)) Berths.Add((view.Tick * Tick, i, AtHome(i) ? Berth.Launching : Berth.Flying)); continue; }
-            bool was = l.Count > 0 && l[^1].There; if (was && !Units[i].Hand && AtHome(i)) Berths.Add((view.Tick * Tick, i, Berth.Aboard)); else if (was && !Units[i].Hand && ++_gone[i] <= Fades / Tick && !Downs.Any(d => d.Unit == i)) { l.Add(On(l[^1]) with { Seen = 0 }); continue; }
+            var l = Rows[i]; if (l.Count == Rows[0].Count) { if (!Units[i].Hand && (l.Count < 2 || !l[^2].There)) { Berths.Add((view.Tick * Tick, i, AtHome(i, true) ? Berth.Launching : Berth.Flying)); _landing.Remove(i); } else if (!Units[i].Hand && view.Fighters.Any(f => f.Id == i && f.Docks) is var lands && lands != _landing.Contains(i)) { if (lands) _landing.Add(i); else _landing.Remove(i); Berths.Add((view.Tick * Tick, i, lands ? Berth.Docking : Berth.Flying)); } continue; }
+            bool was = l.Count > 0 && l[^1].There; if (was && !Units[i].Hand && (_landing.Contains(i) || AtHome(i, false)) && !events.Any(e => e is Rules.ShipDestroyed d && d.Ship == i)) Berths.Add((view.Tick * Tick, i, Berth.Aboard)); else if (was && !Units[i].Hand && ++_gone[i] <= Fades / Tick && !Downs.Any(d => d.Unit == i)) { l.Add(On(l[^1]) with { Seen = 0 }); continue; }
             l.Add(default);
         }
         Last = Rows[0].Count - 1; foreach (var e in events) Happened(e); Passed();
         for (int i = 0; i < Units.Length; i++) if (_gone[i] == 1 && (Deaths.Any(d => d.Ship == i) || Lefts.Any(l => l.Ship == i) || Downs.Any(d => d.Unit == i))) Rows[i][^1] = default;
     }
-    /// <summary>Nobody tells the player what an enemy squadron does. But one that appears or vanishes right before the bow of its own ship, in sight, has just left it or come home, and that is what the picture shows.</summary>
-    bool AtHome(int craft)
+    /// <summary>Nobody tells the player what an enemy squadron does. But one that appears right before the bow of its own ship, in sight, has just left it, and one that vanishes over its hull has come home: that is what the picture shows.</summary>
+    bool AtHome(int craft, bool leaves)
     {
-        int c = Units[craft].Carrier; if (c < 0 || !Rows[c][^1].There) return false; var ship = Rows[c][^1]; float nose = Mathf.DegToRad(ship.Nose); var bow = ship.At + new Vector3(MathF.Sin(nose), 0, -MathF.Cos(nose)) * Ships[c].Length / 2; return bow.DistanceTo(Rows[craft][^1].At) < 250;
+        int c = Units[craft].Carrier; if (c < 0 || !Rows[c][^1].There) return false; var ship = Rows[c][^1]; float nose = Mathf.DegToRad(ship.Nose), half = Ships[c].Length / 2; var ahead = new Vector3(MathF.Sin(nose), 0, -MathF.Cos(nose)); var at = Rows[craft][^1].At;
+        return (ship.At + ahead * (leaves ? half : Math.Clamp(ahead.Dot(at - ship.At), -half, half))).DistanceTo(at) < 250;
     }
+    readonly HashSet<int> _landing = []; // enemy squadrons on their last stretch home, as the rules say it (FighterView.Docks)
     static float Turned(float before, in Rules.Motion m) => before + Mathf.PosMod(Nose(m.H) - before + 180, 360) - 180;
     Row On(Row r) => r with { At = r.At + r.Speed * Tick, Nose = r.Nose + r.Swing * Tick, Main = 0, Jet = 0 };
 
