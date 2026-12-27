@@ -191,6 +191,12 @@ void fragment() {
 	v_rest.x = v_fire.w;
 #else
 	v_rest.x = sun_at(v_world, wide_n, length(VERTEX) / UNIT * 2.0 * dot_size / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)); // one dot of the picture, there (SpaceBodies.Dots)
+#ifdef BURST
+	{ // read at every corner of the net the edge of a shadow is a saw: the mean of five spots, 60 m apart
+		vec3 side_1 = normalize(cross(wide_n, abs(wide_n.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))) * 60.0 / UNIT, side_2 = cross(wide_n, side_1); float off = 20.0 / UNIT;
+		v_rest.x = 0.2 * (v_rest.x + sun_at(v_world + side_1, wide_n, off) + sun_at(v_world - side_1, wide_n, off) + sun_at(v_world + side_2, wide_n, off) + sun_at(v_world - side_2, wide_n, off));
+	}
+#endif
 #endif
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	float shut = open * mix(0.6, 1.0, crack); vec3 sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) + fill_light * pow(max(dot(wn, normalize(vec3(-sun_dir.x, fill_up, -sun_dir.z))), 0.0), 1.4);
