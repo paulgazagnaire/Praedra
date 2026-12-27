@@ -352,7 +352,19 @@ internal sealed class AttackFlights
             }
         }
         spots.Sort();
-        return spots;
+        return s.Friends.Count > 0 && spots.Where(p => !Taken(s, p.D, p.X, p.Y)).ToList() is { Count: > 0 } free ? free : spots;
+    }
+
+    /// <summary>A big friend that goes first will be there when this ship arrives, as it flies now: it takes another place, as long as there is one. rule: m7-space-battle §6.1, §10.3 (order 184)</summary>
+    private static bool Taken(Search s, long d, long x, long y)
+    {
+        var c = s.Q.Class;
+        int k = (int)Math.Min(MostAhead, d * 1000 / c.TopSpeed);
+        var t = s.Target!.At(k);
+        int nose = SpaceMath.Wrap((long)SpaceMath.Direction(t.Xmm - x, t.Ymm - y) + (c.SideOn ? SpaceMath.Turn / 4 : 0)); // its bow on the target, or its flank
+        foreach (var f in s.Friends)
+            if (f.First && f.At(k) is var m && new Hulls(c, nose, f.Class, m.H).Air(x - m.Xmm, y - m.Ymm) < 0) return true;
+        return false;
     }
 
     /// <summary>Straight away from the target to the holding range, stern first; when there is no room behind, to any place at that range.</summary>
