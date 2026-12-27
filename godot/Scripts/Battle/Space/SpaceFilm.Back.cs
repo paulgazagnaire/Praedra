@@ -41,7 +41,7 @@ public partial class SpaceFilm
         Check("it was seen", pictures > 100 && rows, $"{pictures}, a mark to hunt: {hunts}"); Check("lost in the second it told", View.Result != null && (hit > 0 || View.Result.Reason == Rules.SpaceEndReason.Helpless && before == 1), $"{View.Result?.Reason} at {_c.Clock:0.0} s, \"{last}\", helpless from {first / 10f:0.0} s");
     }
 
-    /// <summary>--space-trial taking [setup=burn-the-books]: he sends his ships away from the place he guards, and one of theirs begins to take it. Once, with a minute or less to go, the battle stops: the clock says why and what ends it, the place stands free in the picture and so does the ship that takes it, if it is in sight. part=count many=24: without pictures, in how many battles that the script leads for him it would speak, and how long before the end.</summary>
+    /// <summary>--space-trial taking [setup=burn-the-books]: he sends his ships away from the place he guards, and one of theirs begins to take it. Once, as it begins, the battle stops: the clock says why and what ends it, the place stands free in the picture and so does the ship that takes it, if it is in sight. part=count many=24: without pictures, in how many battles that the script leads for him it would speak, and how long before the end.</summary>
     IEnumerable<int> Takings()
     {
         string setup = Opt("setup", "burn-the-books"); if (Opt("part", "") == "count")
@@ -51,9 +51,9 @@ public partial class SpaceFilm
         }
         foreach (int i in Fresh(setup, (ulong)F("seed", 1), false, true)) yield return i; var place = View.Scene.Task.Place.Value; var mid = SpaceLog.Place(place.X, place.Y) with { Y = 0 }; if (_c.Paused) Hit(Key.Space); yield return 0;
         foreach (int i in All1()) yield return i; var far = Mine().Select(i => _c.Scene.Ships[i].Flight.Place(_c.Clock)).Aggregate((a, b) => a + b) / Mine().Count(); var off = (far - mid) with { Y = 0 }; var to = far + (off.Length() > 100 ? off.Normalized() : Vector3.Right) * F("away", 9000); foreach (int i in Mine().ToArray()) _c.Host.Give(Rules.SpaceOrder.Move(i, ((long)(to.X * 1000), (long)(-to.Z * 1000))));
-        int stops = 0, was = 0; float left = 999; while (View.Result == null && _c.Clock < F("for", 420))
+        int stops = 0, was = 0; float left = 999, whole = View.Scene.Task.Ready * SpaceLog.Tenth; bool minute = false; while (View.Result == null && _c.Clock < F("for", 420))
         {
-            yield return 0; int now = _c.PlaceStops; if (now == was) { if (_c.Paused) Hit(Key.Space); continue; }
+            yield return 0; minute |= _c.News.Any(n => n.StartsWith($"The {place.Name} is lost in 60 s.")); int now = _c.PlaceStops; if (now == was) { if (_c.Paused) Hit(Key.Space); continue; }
             was = now; stops++; int who = View.TaskHeld.Ship; left = (View.Scene.Task.Ready - View.TaskHeld.Ticks) * SpaceLog.Tenth; Check("the battle stands", _c.Paused, $"{_c.Clock:0.0} s"); Check("nobody of his stops it there", !View.TaskStops && who >= 0 && !Mine().Contains(who), $"{who}, stops {View.TaskStops}"); foreach (int i in Wait(1.8f)) yield return i; Check("the clock says why", (_c.WaitsSays.Contains($"They are taking the {place.Name}.") || _c.WaitsSays.Contains($"The {place.Name} is lost in ")) && _c.TakesSays != "", $"{_c.WaitsSays} / {_c.TakesSays}");
             var at = _c.Scene.Cam.UnprojectPosition(mid); var frame = new Rect2(Vector2.Zero, Size); Check("the place stands free in the picture", frame.HasPoint(at) && !_c.Shades().Any(b => b.HasPoint(at)), $"{at:0}, {_c.Eye.Wanted:0} m across"); if (View.Ship(who) != null) { var hull = HullBox(who); Check("and so does the ship that takes it", frame.Encloses(hull) && !_c.Shades().Any(b => b.Intersects(hull)), $"{_c.Log.Ships[who].Class} at {hull}"); }
             Check("no bar of a damaged ship runs through the words under the clock", _c.ClockWords.HasArea() && !_c.Barred.Values.Any(b => b.Intersects(_c.ClockWords)), $"{_c.ClockWords}: {string.Join(", ", _c.Barred.Where(b => b.Value.Intersects(_c.ClockWords)).Select(b => $"{_c.Log.Ships[b.Key].Class} at {b.Value}"))}");
@@ -63,7 +63,7 @@ public partial class SpaceFilm
             foreach (int i in said.Keys) _c.Host.Give(Rules.SpaceOrder.Attack(i, who)); yield return 0; yield return 0; Hit(Key.Space); var there = new Dictionary<int, float>(); while (View.Result == null && _c.Clock < stood + 120 && View.Ship(who) is { } foe) { yield return 0; if (_c.Paused) Hit(Key.Space); foreach (int i in said.Keys) if (!there.ContainsKey(i) && View.Ship(i) is { } s && View.Ship(who) != null && _c.InReachNow(i, who)) there[i] = _c.Clock - stood; }
             foreach (var (i, after) in there) { var number = System.Text.RegularExpressions.Regex.Match(said[i], @"(\d+) s"); int told = number.Success ? int.Parse(number.Groups[1].Value) : 0; GD.Print($"     {_c.Log.Ships[i].Class}: said {told} s, was there after {after:0} s"); Check("nobody is there much sooner than it said", after >= told * 0.8f - 3, $"{_c.Log.Ships[i].Class}: said {told} s, {after:0} s"); }
         }
-        Check("one stop, and only one", stops == 1, $"{stops} stops, {View.Result?.Reason} at {_c.Clock:0} s"); Check("in the last minute", left is > 55 and <= 60, $"{left:0} s to go");
+        Check("one stop, and only one", stops == 1, $"{stops} stops, {View.Result?.Reason} at {_c.Clock:0} s"); Check("as soon as it begins, but not right after another stop", left >= whole - 12.5f, $"{left:0} of {whole:0} s to go"); if (whole > 60) Check("a line of news in the last minute", minute, setup);
     }
 
     /// <summary>--space-trial first: whoever has never sent a ship. At every stop the words at the pointer say how (QA-244); a click with one finger does not let the ship go but says it again, the second one does; after three orders the words are short. And no words at the pointer over a ship, a ring or a name as long as one of the four sides is free.</summary>
