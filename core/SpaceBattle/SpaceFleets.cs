@@ -297,7 +297,7 @@ public sealed partial record SpaceScene
     /// The same battle with squadrons that belong to no ship, those of the planet: in rows behind the middle of their fleet, on the wing; in a chase beside it, for behind it are the others (<paramref name="near"/>). A
     /// place in a rock is left out. rule: m7-campaign-battles §Who stands where
     /// </summary>
-    internal SpaceScene WithBased(int side, IReadOnlyList<string> squadrons, SpaceData data, bool near)
+    public SpaceScene WithBased(int side, IReadOnlyList<string> squadrons, SpaceData data, bool near)
     {
         if (squadrons.Count == 0) return this;
         var own = Ships.Where(s => data[s.Class].Side == side).ToList();

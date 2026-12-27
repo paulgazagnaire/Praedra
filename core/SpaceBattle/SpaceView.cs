@@ -131,6 +131,12 @@ public sealed record FighterView(int Id, SpaceClass Class, long Hull, long Shiel
     public bool OnCall { get; init; }
     /// <summary>The enemy squadron it is after without an order for it; -1 = none, and for an enemy's.</summary>
     public int Prey { get; init; } = -1;
+    /// <summary>The friend round which it flies now: its carrier, the biggest ship of its side when it has none, the one it was told to guard, or the one beside which it waits; also when it was called home and no ship has room for it; -1 = none, and for an enemy's. rule: m7-space-battle §14.13</summary>
+    public int Guards { get; init; } = -1;
+    /// <summary>Of the places of its order the next one.</summary>
+    public int Leg { get; init; }
+    /// <summary>It is out and flies to this ship to land there, called or by itself, -1 = to none: a bomber that was sent at an enemy whose shield holds waits on a deck, when there is one with room. What it was told (Order) it does from there. rule: m7-space-battle §14.13, §14.17</summary>
+    public int LandsOn { get; init; } = -1;
 }
 
 /// <summary>
@@ -146,6 +152,8 @@ public sealed record MarkView(int Id, SpaceClass Class, Motion Motion, int Tick)
 /// <summary>What one side knows after a tick; side null = everything, for the film and the log. It is a copy: a battle that goes on does not change it. rule: m7-space-battle §17.2</summary>
 public sealed record SpaceView(int Tick, int? Side, SpaceData Data, SpaceScene Scene, ImmutableArray<ShipView> Ships, ImmutableArray<MarkView> Marks, SpaceResult? Result)
 {
+    /// <summary>So many more squadrons this ship of one's own can take aboard: those without a ship land there. rule: m7-space-battle §14.3, §14.18</summary>
+    public int FreePlaces(ShipView s) => Math.Max(0, s.Class.Hangar - Fighters.Count(f => f.Side == s.Side && (f.Carrier == s.Id || f.LandsOn == s.Id)));
     /// <summary>The side that has nothing left that could hurt an enemy, while the other side has: it is about to have lost. Null = none. rule: m7-space-battle §15.3</summary>
     public int? Helpless { get; init; }
     /// <summary>In so many ticks that side has lost, when nothing changes; -1 = nobody is helpless, or its time does not run: it is kept by a field, or it is one that is hunted, runs or guards. Both sides know it. rule: m7-space-battle §15.3</summary>

@@ -115,7 +115,7 @@ public sealed class SpaceHost : IDisposable
         bool took = false; while (_orders.TryDequeue(out var o))
         {
             if (_b.WhyNot(o) is string why) { _taken.Enqueue(new Way(o, null, [], [], _b.Tick) { Why = why }); continue; }
-            if (!Aside(o)) _waits.RemoveAll(w => w.Order.Ship == o.Ship && !Aside(w.Order)); int k = Array.FindIndex(_asked, a => Same(a, o)); _waits.Add((o, k < 0 ? Aside(o) || Before(o) is not { } near ? null : _b.Preview(o, near) : _shown[k], null)); took |= k >= 0 || Array.Exists(_asked, a => Akin(a, o)); // what the pointer was looking for goes on being looked for; the click came before its place was asked about: the same way as for the place beside it
+            if (!Aside(o)) { int before = o.Kind == SpaceOrderKind.Attack && o.Ship >= _b.Ships.Count ? Waiting(o.Ship) : -1; for (int i = _waits.Count - 1; i >= 0; i--) if (i != before && _waits[i].Order.Ship == o.Ship && !Aside(_waits[i].Order)) _waits.RemoveAt(i); } int k = Array.FindIndex(_asked, a => Same(a, o)); _waits.Add((o, k < 0 ? Aside(o) || Before(o) is not { } near ? null : _b.Preview(o, near) : _shown[k], null)); took |= k >= 0 || Array.Exists(_asked, a => Akin(a, o)); // what the pointer was looking for goes on being looked for; the click came before its place was asked about: the same way as for the place beside it
         }
         if (took) (_asked, _shown, _ways) = ([], [], []);
         if (step && _b.Result == null)
@@ -154,6 +154,8 @@ public sealed class SpaceHost : IDisposable
     }
 
     /// <summary>The same ship, the same thing to do: only the place is another one.</summary>
+    /// <summary>Which of the orders that wait is the last one for this squadron, -1: none. It stays when the squadron is sent at an enemy after it: the same enemy told twice means go in now, shield or not, and while the battle stands it has to hear both. rule: m7-space-battle §14.7</summary>
+    int Waiting(int squadron) => _waits.FindLastIndex(w => w.Order.Ship == squadron && !Aside(w.Order));
     static bool Akin(SpaceOrder a, SpaceOrder b) => a.Ship == b.Ship && a.Kind == b.Kind && a.Target == b.Target && a.Manner == b.Manner && a.Hunts == b.Hunts && a.Leader == b.Leader && a.Points.Length == b.Points.Length;
     SpacePreview Before(SpaceOrder o) => Array.FindIndex(_asked, a => Akin(a, o)) is int k and >= 0 ? _shown[k] : null;
     int Takes() => _ways.Where(w => w?.Plan != null).Select(w => w.Plan.Arrive - _b.Tick).DefaultIfEmpty(-1).Max();
