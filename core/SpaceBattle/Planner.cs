@@ -1281,7 +1281,7 @@ internal sealed partial class Planner
             if (away > (k == away - 1 ? turns : AwayTicks)) return true;
             _frames.Add(new Frame(m, thrust)); _burners.Add(pilot.B);
         }
-        if (_frames.Count == 0 && lead == 0) { _frames.Add(new Frame(m, Thrust.None)); _burners.Add(pilot.B); }
+        if (_frames.Count == 0 && lead == 0) { Flight.StopSwing(c, ref m); _frames.Add(new Frame(m, Thrust.None)); _burners.Add(pilot.B); } // it is there already, and its nose swings out as ever: it does not stand still for a tick. rule: m7-space-battle §5.2
         int arrive = lead + _frames.Count, last = lastBurn >= 0 ? lead + lastBurn : style.TurnsTo != null ? lead - 1 : -1; // the first turn may have been the last burn
         if (q.Facing is int facing) arrive = Math.Max(arrive, lead + lastBurn + 1 + SwingTicks(c, lastBurn >= 0 ? _frames[lastBurn].M : m, facing));
         if (s.NoseAlong)

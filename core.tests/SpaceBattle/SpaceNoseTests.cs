@@ -65,4 +65,26 @@ public class SpaceNoseTests(ITestOutputHelper output)
         });
         foreach (string s in said) output.WriteLine(s);
     }
+
+    // m7-space-battle T651: a big ship turns on the spot, and in mid-swing it is told twice a second to go where it lies, as a commander does who holds his line. Its nose swings out in one go: in every tick it turns as
+    // far as its turn rate says (found by T619: it stood still for one tick at every such order)
+    [Theory]
+    [InlineData("Mandate")]
+    [InlineData("Edict")]
+    public void ToldToStayWhereItLiesItSwingsOut(string name)
+    {
+        var b = In(Open, new SpaceStart(name, 0, 0, 0));
+        b.Submit(SpaceOrder.Move(0, (0, 0)) with { Facing = 180 * Deg });
+        for (int t = 0; t < 100; t++) b.Step();
+        Assert.NotEqual(0, b.Ships[0].Motion.W);
+        for (int t = 0; t < 200; t++)
+        {
+            if (t % 5 == 0) b.Submit(SpaceOrder.Move(0, (0, 0)));
+            var was = b.Ships[0].Motion;
+            b.Step();
+            var now = b.Ships[0].Motion;
+            Assert.True(SpaceMath.Delta(was.H, now.H) == now.W, $"{t / 10.0:0.0} s: its turn rate says {now.W / (double)Deg:0.000} degrees, and it turned by {SpaceMath.Delta(was.H, now.H) / (double)Deg:0.000}");
+        }
+        Assert.Equal(0, b.Ships[0].Motion.W);
+    }
 }
