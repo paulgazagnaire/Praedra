@@ -7,6 +7,7 @@ render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabl
 uniform sampler2D veil_map : repeat_disable, filter_linear_mipmap; // r how much, g sun on it, b hue, a how much of the sheet that lies deeper
 uniform sampler2D gas_map : repeat_enable, filter_linear_mipmap;
 uniform sampler2D field_map : repeat_disable, filter_linear;       // SpaceField: left half light of fire
+uniform float pale = 0.0;                                          // how much of its colour that light loses on it (CloudLook.Pale)
 uniform bool deeper = true;                                       // whether there is a deeper sheet at all
 uniform float veils = 0.5;                                         // how much they may hide of what lies under them
 uniform vec3 lit; uniform vec3 other; uniform vec3 shade;          // the two ends of their hue in the sun, and their own shade
@@ -31,7 +32,7 @@ void fragment() {
 	vec3 c = mix(lit, other, near.b) * mix(0.10, 1.0, near.g * near.g * mix(0.25 + 1.0 * f.y, 1.0, wide)) * (0.40 + 1.3 * near.r * near.r) * mix(1.0, 0.45, clamp(two - one, 0.0, 1.0)) + shade;
 	c *= (0.30 + 0.70 * sun) * mix(0.70 + 0.6 * f.y, 0.97, wide);
 #ifndef NO_FIRE_LIGHT
-	vec3 fire = textureLod(field_map, vec2(uv.x * 0.5, uv.y), 0.0).rgb; c += c * 1.2 * fire / (1.0 + max(fire.r, max(fire.g, fire.b)) * 0.5); // held back like the light on the clouds
+	vec3 fire = textureLod(field_map, vec2(uv.x * 0.5, uv.y), 0.0).rgb; fire = mix(fire, vec3(dot(fire, vec3(0.3, 0.6, 0.1))), pale); c += c * 1.2 * fire / (1.0 + max(fire.r, max(fire.g, fire.b)) * 0.5); // held back like the light on the clouds
 #endif
 	if (dusk > 0.0) { float both = all + dusk * (1.0 - all); c = mix(c, mix(lit, other, near.b) * 0.012 + shade, dusk / both); all = both; }
 	ALBEDO = stored(c); ALPHA = all;

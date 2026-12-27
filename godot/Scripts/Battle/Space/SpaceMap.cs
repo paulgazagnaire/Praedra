@@ -56,6 +56,8 @@ public abstract class SpaceMap
     public virtual bool Pebbles => true;
     /// <summary>What hangs behind this field belongs to the place and to no other system: Charter, the world the harvesters left. It never takes a system's planet.</summary>
     public virtual bool KeepsWorld => false;
+    /// <summary>What becomes of its colours over a system's world (<see cref="SpaceDye"/>). Nothing: they stay as they are.</summary>
+    public virtual Basis Dye(PlanetLook world) => Basis.Identity;
     /// <summary>What only this place has. Asked once when the scene is built; <see cref="SpaceSeen.Each"/> comes with every picture.</summary>
     public virtual void More(Node3D root, SpaceSeen seen) { }
     /// <summary>The worn stones of the target pictures, with their finished skins: only the first place has them.</summary>
