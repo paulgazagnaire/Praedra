@@ -29,6 +29,7 @@ internal static partial class SpaceCmd
         if (who.StartsWith("guards+", StringComparison.Ordinal)) return new Guards(side, Lead(who[7..], side, seed, data)!);
         if (who.StartsWith("round+", StringComparison.Ordinal)) return new Rounds(side, Lead(who[6..], side, seed, data)!);
         if (who.StartsWith("keep+", StringComparison.Ordinal)) return new Keeps(side, Lead(who[5..], side, seed, data)!);
+        if (who.StartsWith("hold+", StringComparison.Ordinal)) return new Keeps(side, Lead(who[5..], side, seed, data)!, field: true);
         if (who.StartsWith("focus+", StringComparison.Ordinal)) return new Focused(side, Lead(who[6..], side, seed, data)!, small: false);
         if (who.StartsWith("small+", StringComparison.Ordinal)) return new Focused(side, Lead(who[6..], side, seed, data)!, small: true);
         if (who.StartsWith("off+", StringComparison.Ordinal)) return new Mannered(side, Lead(who[4..], side, seed, data)!, AttackManner.KeepAway);
@@ -405,16 +406,16 @@ internal static partial class SpaceCmd
     }
 
     /// <summary>
-    /// Leads as the other one does, but his small ships with CIWS never leave his biggest ship: they escort it to the end, one on each side. rule: m7-space-battle §14.19 (order 201), §9
+    /// Leads as the other one does, but his small ships with CIWS never leave his biggest ship: they escort it to the end, one on each side. Or, with <c>hold+</c>, the ship whose field keeps the others here. rule: m7-space-battle §14.19 (order 201), §9
     /// </summary>
-    private sealed class Keeps(int side, ISpaceCommander then) : ISpaceCommander
+    private sealed class Keeps(int side, ISpaceCommander then, bool field = false) : ISpaceCommander
     {
         public IReadOnlyList<SpaceOrder> Think(SpaceView v)
         {
             var orders = then.Think(v);
             if (v.Helpless == side || v.Tick > 0 && v.Tick % 10 != 0) return orders;
             var own = v.Ships.Where(s => s.Side == side).OrderBy(s => s.Id).ToList();
-            if (own.Where(s => !s.Class.Small).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault() is not { } ward) return orders;
+            if (own.Where(s => !s.Class.Small).OrderByDescending(s => field && s.Class.HasField).ThenByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault() is not { } ward) return orders;
             var guards = own.Where(s => s.Class.Small && s.Class.CiwsReachMm > 0 && s.Order?.Kind != SpaceOrderKind.Retreat).ToList();
             var mine = new List<SpaceOrder>();
             for (int i = 0; i < guards.Count; i++)
