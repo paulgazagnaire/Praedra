@@ -19,7 +19,7 @@ THE RULES (order 98 on the board of the big night, 78-the-campaign-fights.md, ru
  6. A map of another kind stands only where the lore says so in so many words, by the table WORDS: a sign is a word of the lore (data/design/system-lore.csv) or something the planet's picture has
     (godot/art/planets/planets-live.json). 10 points: the lore says that this very thing is there. 8: it says so in other words. Less: it goes with that kind of world. From 8 points on wrecks, docks, broken moons and belts of rock
     come before the kind, and nothing else does: a map of another kind is no way out when a neighbour has the same map (order 197), the place is turned then.
-    What the lore denies does not count: no Night Side for its lights where they are few or faint (the Lore Master, 2026-12-25), and a giant without storms has its coloured clouds, The Veil, instead of The Storm.
+    What the lore denies does not count: no Night Side for its lights where they are few or faint (the Lore Master, 2026-12-25), and a giant without storms, or a violet one, has its coloured clouds, The Veil, instead of The Storm.
  7. A world that starts with an Orbital Shipyard is not The Yard here: it is The Yard as long as its owner holds the shipyard, and this file says what it is without one. Where a moon was its dockyard, the
     moon went with the yard: The Broken Moon (the Lore Master, 2026-12-25).
  8. Neighbours have different places where their own kind or their lore has two for them; else they see the same place turned. Neighbours are two systems with a lane between them, and each system and the three nearest to it.
@@ -88,6 +88,7 @@ WORDS = [
 ]
 
 NO_STORMS = r"\bno great storms\b|\b(almost no|very little) (weather|storms)\b"
+ROSE = r"\b(violet|lilac|mauve|rose) gas giant\b" # the coloured nebula as Paul knows it, rose and violet, keeps a home or two (the Skies lead, 2026-12-27)
 FEW_LIGHTS = r"\b(faint|few|small|tiny|thin|dim|dimmer)\b[a-z, -]{0,30}\b(lights?|lit|villages?|lamps?|chain|line|sprinkle|towns|clusters)\b|lights are faint|almost dark|nearly black|it is dark|sea is black"
 
 
@@ -167,9 +168,9 @@ def maps_of(planet, lore, signs, grounds):
     if ring == "wreck" and says("moon") == 10 and kind not in RINGED and kind != "gas": return {"moon": (FIRST, signs["moon"][1])}
     if ring: return {there([RINGED.get(kind, "rings")])[0]: (FIRST, f"{KINDS[kind]} with a ring round it" + (f" ({ring})" if ring != "wreck" else " (broken pieces)"))}
     maps = {}
-    calm = kind == "gas" and re.search(NO_STORMS, lore["world"] + " " + lore["from_space"], re.I)
-    if calm: maps["veil"] = (OWN_MAP, f"a gas giant without storms; the lore: \"{around(lore['world'] + ' ' + lore['from_space'], calm)}\"")
-    for place in there(OWN[kind]) if not calm else []:
+    told = lore["world"] + " " + lore["from_space"]; calm, rose = (kind == "gas" and re.search(what, told, re.I) for what in (NO_STORMS, ROSE))
+    if calm or rose: maps["veil"] = (OWN_MAP, f"a gas giant {'without storms' if calm else 'in violet'}; the lore: \"{around(told, calm or rose)}\"")
+    for place in there(OWN[kind]) if not (calm or rose) else []:
         points, why = signs.get(place, (0, ""))
         if kind == "terran" and place == "night":
             if points >= CITIES or points >= LIGHTS and planet.get("cities", 0) >= TOWNS: maps[place] = (OWN_MAP + points if points >= CITIES else WAY_OUT, why)

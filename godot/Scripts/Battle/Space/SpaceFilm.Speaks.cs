@@ -12,8 +12,20 @@ public partial class SpaceFilm
     /// <summary>
     /// What was silent when What the Hand Left was played by hand: a key says what it changed, a refusal goes with the ship it was meant for, a strike is confirmed at the click, and the Hold beam neither lets go nor stays away without a word.
     /// </summary>
+    /// <summary>N for small ships alone: from behind comes first, because the pointer over a big one says so with this very key; with a big ship among them the old round (the Admiral, 27 December, 16:03).</summary>
+    IEnumerable<int> SpeaksSmall()
+    {
+        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "speaks small", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "belt"), Fleets = [Rules.SpaceFleet.Of("Mandate", "Writ", "Writ"), Rules.SpaceFleet.Of("Rake", "Ark")] } }); MoveChild(_c, 0);
+        while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (!_c.Paused) Hit(Key.Space); yield return 0; var small = _c.Log.Ships.Where(s => s.Class == "Writ").Select(s => s.Id).ToArray(); int big = _c.Log.Ships.First(s => s.Class == "Mandate").Id; var free = FreeSpot(); foreach (int i in Go(() => free, 0.2f)) yield return i;
+        foreach (var (who, words) in new[] { (small, new[] { "Attack from behind", "Attack from afar", "Attack close in" }), (small.Append(big).ToArray(), new[] { "Attack from afar", "Attack from behind", "Attack close in" }) })
+        {
+            foreach (int i in Choose(who[0])) yield return i; foreach (int more in who.Skip(1)) { Shift(true); Hit(_c.KeyOf(more)); Shift(false); yield return 0; } Check("they are chosen", _c.Chosen.Count == who.Length, $"{_c.Chosen.Count} of {who.Length}");
+            foreach (string says in words) { string click = _c.PowerWords("Attack", View.Ship(_c.Chosen[0])); Hit(Key.N); yield return 0; yield return 0; Check("N says what it changed, in the order for these ships", _c.Helps.StartsWith(says), $"{who.Length} chosen: \"{_c.Helps}\", wanted \"{says}\""); Check("and the button had said before what a click gives", click.EndsWith($"Click: {says[(says.StartsWith("Attack ") ? 7 : 0)..]}."), $"{click} / {says}"); }
+        }
+    }
     IEnumerable<int> Speaks()
     {
+        if (Opt("part", "") == "small") { foreach (int i in SpeaksSmall()) yield return i; yield break; }
         RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "speaks", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "belt"), Fleets = [Rules.SpaceFleet.Parse("Edict(Sickle*2)+Mandate(Sickle*3)"), Rules.SpaceFleet.Of("Rake", "Ark")] } }); MoveChild(_c, 0);
         while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (!_c.Paused) Hit(Key.Space); yield return 0; int Id(string cls) => _c.Log.Ships.First(s => s.Class == cls).Id; int edict = Id("Edict"), mandate = Id("Mandate"), rake = Id("Rake"), ark = Id("Ark");
         // the keys: the pointer is far from the buttons

@@ -43,6 +43,25 @@ public class SpaceChaseStartTests(ITestOutputHelper output)
         Assert.True(late * 20 <= all && hidden * 10 <= all, $"{all} chases, {late} without a shell in 20 s, {hidden} with somebody out of sight at the start");
     }
 
+    // m7-pursuit C7: a ship that would start in a cloud or on a rock makes room, but not right in front of the others: at 1.8 km the first broadside is the last. Before this rule half of the chases of
+    // four ships after four in The Dust Ring began so, and 63 of 100 in The Plume
+    [Theory]
+    [InlineData("Mandate+Writ*2", "Rake+Wasp*2")]
+    [InlineData("Mandate+Decree+Writ*2", "Ark+Rake*2+Mule")]
+    [InlineData("Rake*2+Ark+Wasp", "Mandate+Bond+Writ")]
+    public void NobodyMakesRoomInFrontOfTheOthers(string hunters, string hunted)
+    {
+        var (one, other) = (SpaceFleet.Parse(hunters), SpaceFleet.Parse(hunted)); int n = one.Ships.Length;
+        var near = SpaceGround.All(Design).SelectMany(g => Enumerable.Range(1, 100).Select(k => (Ground: g, Number: (ulong)k))).AsParallel().AsOrdered().Select(k =>
+        {
+            var at = SpaceScene.InChase(k.Ground, one, other, Real[one.Ships[0].Class].Side, 2_600_000, k.Number, Real).Ships;
+            return (k.Ground.Id, k.Number, Apart: at.Take(n).SelectMany(a => at.Skip(n).Select(b => SpaceMath.Length(a.X - b.X, a.Y - b.Y))).Min() / 1000);
+        }).ToList();
+        foreach (var place in near.GroupBy(k => k.Id)) output.WriteLine($"{place.Key}: nearest {place.Min(k => k.Apart)} m, {place.Count(k => k.Apart < 1_800)} of {place.Count()} nearer than 1800 m");
+        Assert.All(near, k => Assert.True(k.Apart >= 1_500, $"{k.Id} {k.Number}: {k.Apart} m between two of them"));
+        Assert.True(near.Count(k => k.Apart < 1_800) * 10 <= near.Count, $"{near.Count(k => k.Apart < 1_800)} of {near.Count} chases begin nearer than 1800 m");
+    }
+
     // m7-pursuit C7: a troop ship and a carrier start on the side of their big guns that is turned away from the enemy: the hunters' behind the line, those of the hunted in front of it; and the
     // fleets stand as far apart as ever, however the rocks lie
     [Theory]
