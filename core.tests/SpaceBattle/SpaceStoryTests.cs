@@ -257,7 +257,7 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
         return b;
     }
 
-    // m7-space-battle T649: a fight that has its fleets tells nobody that he had no escort: he could not bring one. The named fights are such, a battle with
+    // m7-space-battle T649: a fight that has its fleets tells nobody that a ship had no escort: there was none to bring. The named fights are such, a battle with
     // fleets of one's own is not
     [Fact]
     public void WhoeverCouldNotBringOneIsNotToldTo()

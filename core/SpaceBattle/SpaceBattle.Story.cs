@@ -39,13 +39,13 @@ public sealed record SpaceStory(StoryKind Kind, int Own, int Enemy, long Worth, 
     public int Count { get; init; }
 }
 
-// What decided a battle, for the card. Everything here is written down and read by nobody in the battle. rule: m7-space-battle §15.7
 public sealed partial record SpaceScene
 {
     /// <summary>The fleets belong to the fight and nobody chose them: the card names no ship that somebody should have brought. rule: m7-space-battle §15.7 (No escort)</summary>
     public bool FleetsGiven { get; init; }
 }
 
+// What decided a battle, for the card. Everything here is written down and read by nobody in the battle. rule: m7-space-battle §15.7
 public sealed partial class SpaceBattle
 {
     // DEFAULT. rule: m7-space-battle §15.7
