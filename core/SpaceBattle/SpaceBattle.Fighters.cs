@@ -22,7 +22,7 @@ internal sealed class SquadronState
     public SpaceOrder? Then;   // the order it got while it flew in: it comes out again for that one
     public int Way = NoWay;     // on its way home: from which side it comes in, an angle from the heading of the ship on which it lands. rule: §14.3
     public const int NoWay = int.MinValue;
-    public int Tries;           // on its way home: so many ticks near the place where it turns in without having turned in
+    public int Tries;           // on its way home: so many ticks near its ship, or near the place where it turns in, without being in. rule: §14.3
     public int Berth = -1;      // without a carrier of its own: the ship on which it is going to land, that place is kept for it. rule: §14.18
     public bool Lined;          // on its way home: it has been ahead of the bow and flies in now
     public Run Run;             // where it is in its attack on a ship. rule: §14.7
@@ -55,7 +55,7 @@ public sealed partial class SpaceBattle
     private const long HuntersMm = 3_000_000;       // an enemy squadron so near to it or to its ship can fire at it on its way in
     private const int WayTry = 15 * SpaceMath.Degree; // it looks for a free side so many degrees apart
     private const int TriesTicks = 300, NextWay = 75 * SpaceMath.Degree; // near its ship for so long and not in: another side
-    private const long NearGateMm = 5_000_000;      // so near to the place where it turns in that time counts
+    private const long NearGateMm = 5_000_000;      // so near to its ship, or to the place where it turns in, that time counts
     private const long BesideLineMm = 250_000;      // from so far beside the line it goes round once more
     private const long LeadMm = 400_000;            // it flies to a point so far before it on the line, and on a ring at least
     private const long BigHullMm = 1_000_000, BigRingMm = 1_600_000; // the ring round a hull longer than this. rule: m7-space-battle §14.6
@@ -577,8 +577,13 @@ public sealed partial class SpaceBattle
     private Motion FlyHome(SpaceShip f, SpaceShip home, List<HullLine> hulls)
     {
         var w = f.Squadron!;
-        // with nobody near over the bow; whoever has begun one way in ends it that way
-        if (Data.Params.HomeInTheLee && (w.Way != SquadronState.NoWay || !w.Lined && UnderFire(f, home))) return FlyToTheLee(f, home, hulls);
+        // with nobody near over the bow; whoever has begun one way in ends it that way. Who is 30 s near its ship and not in circles there for ever, there is no full circle free before that bow: it takes the other way too
+        if (w.Way == SquadronState.NoWay && w.State == FighterState.Flying && SpaceMath.Length(f.M.Xmm - home.M.Xmm, f.M.Ymm - home.M.Ymm) < NearGateMm) w.Tries++;
+        if (Data.Params.HomeInTheLee && (w.Way != SquadronState.NoWay || !w.Lined && UnderFire(f, home) || w.Tries >= TriesTicks))
+        {
+            if (w.Way == SquadronState.NoWay) { w.Tries = 0; w.Lined = false; }
+            return FlyToTheLee(f, home, hulls);
+        }
         long least = _helm.Least(f.Class), turns = FighterHelm.Radius(f.Class, least), lead = Math.Max(LeadMm, turns * 3 / 2);
         var (ahead, beside) = FromBowLine(f.M, home.Class, home.M);
         long far = w.Lined ? lead : SpaceMath.Length(ahead - InboundMm, Math.Abs(beside) - 2 * turns), ticks = far * 1000 / Math.Max(least, f.M.Speed);
@@ -777,7 +782,7 @@ public sealed partial class SpaceBattle
         foreach (var f in _fighters)
         {
             var w = f.Squadron!;
-            h.Add(f.M); h.Add(f.Order); h.Add(w.Then); h.Add(w.Carrier); h.Add((int)w.State); h.Add(w.Torpedoes); h.Add(w.ReadyAt); h.Add((w.Leaves ? 1 : 0) + (w.Lined ? 2 : 0) + (w.Own ? 4 : 0) + (w.Told ? 8 : 0) + (w.Stays ? 16 : 0) + (w.Free ? 32 : 0)); h.Add(w.Side); h.Add(w.Round); if (w.Holds || w.Now) h.Add(w.Now ? 2 : 1); h.Add(w.Leg); h.Add((int)w.Run); h.Add(w.From); h.Add(w.End); h.Add(w.DroppedAt); h.Add(w.Prey); h.Add(w.Turned); h.Add(w.ApartUntil); h.Add(w.LostSince); if (w.Berth >= 0) h.Add(w.Berth); if (w.Way != SquadronState.NoWay) { h.Add(w.Way); h.Add(w.Tries); }
+            h.Add(f.M); h.Add(f.Order); h.Add(w.Then); h.Add(w.Carrier); h.Add((int)w.State); h.Add(w.Torpedoes); h.Add(w.ReadyAt); h.Add((w.Leaves ? 1 : 0) + (w.Lined ? 2 : 0) + (w.Own ? 4 : 0) + (w.Told ? 8 : 0) + (w.Stays ? 16 : 0) + (w.Free ? 32 : 0)); h.Add(w.Side); h.Add(w.Round); if (w.Holds || w.Now) h.Add(w.Now ? 2 : 1); h.Add(w.Leg); h.Add((int)w.Run); h.Add(w.From); h.Add(w.End); h.Add(w.DroppedAt); h.Add(w.Prey); h.Add(w.Turned); h.Add(w.ApartUntil); h.Add(w.LostSince); if (w.Berth >= 0) h.Add(w.Berth); if (w.Way != SquadronState.NoWay) h.Add(w.Way); if (w.Tries > 0) h.Add(w.Tries);
             AddFight(ref h, f);
         }
         if (_fighters.Length > 0) foreach (var s in _ships) h.Add(s.BayFreeAt);

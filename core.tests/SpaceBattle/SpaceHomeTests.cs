@@ -114,6 +114,19 @@ public class SpaceHomeTests
         Assert.All(b.Fighters, f => Assert.False(f.Out || f.Gone));
     }
 
+    // m7-space-battle T663: nobody near, and before the bow no full circle is free: over the bow they never get in; after 30 s near their ship they take the other way
+    [Theory, InlineData(true), InlineData(false)]
+    public void WhoIsLongBeforeItsShipComesInFromAnotherSide(bool lee)
+    {
+        var b = SB.Create(Open with { Ships = [At("Decree", 0, 6300, 0), At("Wasp", 0, -6500, 0)], Squadrons = [Out(1500, 4500), Out(-1500, 4500)] }, Quiet(lee), 1, false, true);
+        foreach (var s in b.Ships) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
+        foreach (var f in b.Fighters) b.Submit(SpaceOrder.Recall(f.Id));
+        for (int k = 0; k < 300; k++) b.Step();
+        Assert.All(b.Fighters, f => Assert.True(f.Out));
+        for (int k = 0; k < 600; k++) b.Step();
+        Assert.All(b.Fighters, f => Assert.Equal(!lee, f.Out));
+    }
+
     // m7-space-battle T660: switched off, they come in over the bow as before
     [Fact]
     public void SwitchedOffTheyComeInOverTheBow()
