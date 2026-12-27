@@ -93,6 +93,33 @@ public class SpaceStoryTests(ITestOutputHelper output)
         Assert.Equal(2, fired.Where(f => f.Ship == 2 && f.Tick >= s.From && f.Tick <= s.To).Select(f => f.Target).Distinct().Count());
     }
 
+    // m7-space-battle T633 (order 179): a ship among three that shoot it down goes at one of them until that one is gone, then at the next, and then at the last. That is one at a time: the card does not say
+    // that its guns went at different ones, not even when it takes two seconds to tell it who is next, and it goes for the last one by itself meanwhile
+    [Theory]
+    [InlineData(0)]
+    [InlineData(20)]
+    public void OneAtATime(int pause)
+    {
+        var b = Fight(Clear, 1, Open, At("Mandate", 0, 0, 0), At("Mandate", 2000, 0, 0), At("Mandate", 1000, 4600, 180), At("Rake", 1000, 2300, 180));
+        b.Submit(SpaceOrder.Attack(3, 0));
+        while (b.Ships[3].Hull * 10 > b.Ships[3].Class.HullMilli * 8) b.Step();
+        int last = Down(0) ?? 2, next = 3 - last; // the one it goes for by itself comes last
+        b.Submit(SpaceOrder.Attack(3, next));
+        for (int k = 0; k < 100; k++) b.Step();
+        Down(next); b.Submit(SpaceOrder.Attack(3, last));
+        for (int k = 0; k < 3000 && !b.Ships[3].Gone; k++) b.Step();
+        Assert.Equal((3, 1), b.MistakesOf(1).Where(s => s.Kind == StoryKind.Swarmed).Select(s => (s.Own, s.Share)).Single());
+
+        int? Down(int ship)
+        {
+            (b.Ships[ship].Shield, b.Ships[ship].Hull) = (0, 1);
+            for (int k = 0; k < 600 && !b.Ships[ship].Gone; k++) b.Step();
+            Assert.True(b.Ships[ship].Gone);
+            for (int k = 0; k < pause; k++) b.Step();
+            return b.Ships[3].Order?.Target;
+        }
+    }
+
     // m7-space-battle T363: whoever comes out of the Deep and waits loses its ships to the edge, unhurt, and that is what the card tells
     [Fact]
     public void TheyWaited()
@@ -130,29 +157,38 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
     }
 
     // m7-space-battle T626 (order 179): a Mandate breaks the shield of a Rake, that one gets away, and its shield mends. It is a mistake only when the Mandate had been told to attack this Rake and was told to leave
-    // it: not when it was sent home, when it never had that order, when it still has it, and when the enemy it went for instead was destroyed
+    // it: not when it was sent home, or away with its own shield down, when it never had that order, still has it or got it back after a slip, and when the enemy it went for instead was destroyed
     [Theory]
     [InlineData("the other", 1)]
     [InlineData("away", 1)]
+    [InlineData("away, beaten", 0)]
     [InlineData("the other, and it dies", 0)]
     [InlineData("home", 0)]
+    [InlineData("a slip, then home", 0)]
     [InlineData("still at it", 0)]
     [InlineData("never told", 0)]
     public void ItLetGo(string told, int stories)
     {
         var b = Fight(Clear, 1, Open, At("Mandate", 0, 0, 45), At("Rake", 0, 2500, 90), At("Rake", 2500, 0, 0));
+        bool dies = told.EndsWith("dies"), beaten = told.EndsWith("beaten");
+        void Whole() { var m = b.Ships[0]; (m.Hull, m.Shield) = (m.Class.HullMilli, beaten ? 0 : m.Class.ShieldMilli); if (!dies) b.Ships[2].Hull = b.Ships[2].Class.HullMilli; }
         if (told != "never told") b.Submit(SpaceOrder.Attack(0, 1));
-        for (int k = 0; k < 40 && b.Ships[1].Shield > 0; k++) Nailed(b, 50, () => b.Ships[0].Hull = b.Ships[0].Class.HullMilli);
+        for (int k = 0; k < 40 && b.Ships[1].Shield > 0; k++) Nailed(b, 50, Whole);
         Assert.Equal(0, b.Ships[1].Shield);
         int at = b.Tick;
-        if (told.StartsWith("the other")) b.Submit(SpaceOrder.Attack(0, 2));
-        if (told == "away") b.Submit(SpaceOrder.Move(0, (0, -3000 * M)));
+        if (told.StartsWith("the other") || told.StartsWith("a slip")) b.Submit(SpaceOrder.Attack(0, 2));
+        if (told.StartsWith("away")) b.Submit(SpaceOrder.Move(0, (0, -3000 * M)));
         if (told == "home") b.Submit(SpaceOrder.Retreat(0, (0, -14000 * M)));
-        Nailed(b, 1);
+        Nailed(b, 1, Whole);
+        if (told.StartsWith("a slip"))
+        {
+            Nailed(b, 20, Whole); b.Submit(SpaceOrder.Attack(0, 1));
+            Nailed(b, 100, Whole); b.Submit(SpaceOrder.Retreat(0, (0, -14000 * M)));
+            Nailed(b, 1, Whole);
+        }
         b.Ships[1].M = b.Ships[1].M with { Y = 13_000 * M * 1000 };
-        if (told.EndsWith("dies")) b.Ships[2].Hull = 1;
-        bool dies = told.EndsWith("dies");
-        Nailed(b, 1200, () => { b.Ships[0].Hull = b.Ships[0].Class.HullMilli; if (!dies) b.Ships[2].Hull = b.Ships[2].Class.HullMilli; });
+        if (dies) b.Ships[2].Hull = 1;
+        Nailed(b, 1200, Whole);
         Assert.True(b.Ships[1].Shield > 0);
         Assert.Equal(dies, b.Ships[2].Gone);
         var s = b.MistakesOf(0).Where(s => s.Kind == StoryKind.CameBack).ToList();
@@ -192,8 +228,8 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
         Assert.Equal(told, b.MistakesOf(0).Any(s => s.Kind == StoryKind.Ignored));
     }
 
-    // m7-space-battle T632 (order 179): two Decrees shoot one Rake down while another one, out of their reach, shoots at them. That one was not forgotten: it was its turn next. When each has an enemy of its
-    // own, or the one they went for lives, nobody dealt with the other one
+    // m7-space-battle T638 (order 179): two Decrees shoot one Rake down while another one, out of their reach, shoots at them. That one was not forgotten: it was its turn next. When each has an enemy of its
+    // own nobody dealt with the other one; when the one they went for lives, the card names both, and says which to take first
     [Theory]
     [InlineData(true, true, false)]
     [InlineData(true, false, true)]
@@ -207,7 +243,44 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
         if (dies) b.Ships[3].Hull = 1; if (dies) b.Ships[3].Shield = 0;
         Nailed(b, 200, () => { foreach (var s in b.Ships) if (s.Id is 0 or 1 or 4 || !dies && s.Id == 3) (s.Shield, s.Hull) = (s.Id < 2 ? 0 : s.Class.ShieldMilli, s.Class.HullMilli); });
         Assert.Equal(dies, b.Ships[3].Gone);
-        Assert.Equal(told, b.MistakesOf(0).Any(s => s.Kind == StoryKind.Ignored && s.Enemy == 2));
+        var s = b.MistakesOf(0).SingleOrDefault(s => s.Kind == StoryKind.Ignored && s.Enemy == 2);
+        Assert.Equal(told, s != null);
+        if (told) Assert.Equal(together ? 3 : -1, s!.Friend);
+    }
+
+    // m7-space-battle T634 (order 179): a Rake behind a Mandate without a shield. "Let nobody get behind it" is said when the Mandate went at another one or had no order; not when it was told to fly away from
+    // there, a ship that turns away shows its stern, and not when it attacks that very Rake and turns as it likes
+    [Theory]
+    [InlineData("nothing", true)]
+    [InlineData("the other", true)]
+    [InlineData("away", false)]
+    [InlineData("this one", false)]
+    public void ItsWeakSide(string order, bool told)
+    {
+        var b = Fight(Clear, 1, Open, At("Mandate", 0, 0, 0), At("Rake", 0, -2500, 90), At("Rake", 0, 2500, 90));
+        if (order == "the other") b.Submit(SpaceOrder.Attack(0, 2));
+        if (order == "this one") b.Submit(SpaceOrder.Attack(0, 1));
+        if (order == "away") b.Submit(SpaceOrder.Move(0, (0, 9000 * M)));
+        Nailed(b, 600, () => { foreach (var s in b.Ships) (s.Shield, s.Hull) = (s.Id == 0 ? 0 : s.Class.ShieldMilli, s.Class.HullMilli); });
+        Assert.True(b.WeakSidesOf(0).Single(w => w.Enemy == 1).Ticks > 200);
+        Assert.Equal(told, b.MistakesOf(0).Any(s => s.Kind == StoryKind.FewGuns && s.Enemy == 1));
+    }
+
+    // m7-space-battle T636 (order 179): a lone Decree without a shield flies away from a Rake that shoots at it all the time. "Turn a ship away as soon as its shield is down" is what the card asks for, so it
+    // does not say afterwards that nobody fired at the Rake; with a Mandate, unhurt, that is sent somewhere else it does
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WhoeverFliesOffCannotAnswer(bool friend)
+    {
+        var ships = new List<(string, long, long, int)> { ("Decree", 0, 0, 0), ("Rake", 0, -2500, 90) };
+        if (friend) ships.Add(("Mandate", 5000, 0, 0));
+        var b = Fight(Clear, 1, Open, ships.Select(s => At(s.Item1, s.Item2, s.Item3, s.Item4)).ToArray());
+        b.Submit(SpaceOrder.Move(0, (0, 6000 * M))); b.Submit(SpaceOrder.Attack(1, 0));
+        if (friend) b.Submit(SpaceOrder.Move(2, (5000 * M, 3000 * M)));
+        Nailed(b, 900, () => { foreach (var s in b.Ships) (s.Shield, s.Hull) = (s.Id == 0 ? 0 : s.Class.ShieldMilli, s.Class.HullMilli); });
+        Assert.True(b.HullShot(1, 0) > 0);
+        Assert.Equal(friend, b.MistakesOf(0).Any(s => s.Kind == StoryKind.Ignored && s.Enemy == 1));
     }
 
     // m7-space-battle T629 (order 179): the ship of T366 is told to get away before it dies: the card knows that, and does not tell the player to do so
@@ -265,5 +338,65 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
                 }
             }
         });
+    }
+
+    // m7-space-battle T635 (order 179): somebody who does what the card asks for, in every named fight: all ships at one enemy until it is gone, then at the next; and once more, with big ships that fly away
+    // when their shield is down and a third of the hull is gone. None of their mistakes, dear or cheap, may be that they aimed at several at once, let go of a broken shield, or forgot an enemy
+    [Theory, Trait("Category", "Play")]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WhoeverDoesItIsNotToldTo(bool saves)
+    {
+        var fights = SpaceFight.All(Design).ToArray();
+        var wrong = new string[fights.Length];
+        Parallel.For(0, fights.Length, k =>
+        {
+            var f = fights[k]; const ulong Start = 7000;
+            var scene = f.Scene(Design, Real, Start);
+            var b = SB.Create(scene, Real, Start, false, true);
+            var (hand, foe) = (new OneAtATimePlayer(f.Side, saves), SpaceFight.Enemy(scene, 1 - f.Side, AdmiralGrade.Normal, Start));
+            while (b.Result == null && b.Tick < 9000)
+            {
+                b.Step(); b.DrainEvents();
+                foreach (var o in hand.Think(b.View(f.Side)).Concat(foe.Think(b.View(1 - f.Side)))) b.Submit(o);
+            }
+            wrong[k] = string.Join("; ", b.MistakesOf(f.Side).Where(s => s is { Kind: StoryKind.CameBack } or { Kind: StoryKind.Swarmed, Share: > 1 } or { Kind: StoryKind.Ignored, Friend: < 0 }).Select(s => $"{f.Id} {s}"));
+        });
+        foreach (string w in wrong.Where(w => w != "")) output.WriteLine(w);
+        Assert.All(wrong, w => Assert.Equal("", w));
+    }
+
+    /// <summary>All at the nearest enemy, big ones first, until it is gone. Saves: a big ship whose shield is down and that has lost a third of its hull flies away from it, and comes back when its shield is.</summary>
+    private sealed class OneAtATimePlayer(int side, bool saves) : ISpaceCommander
+    {
+        private int _target = -1;
+        private readonly HashSet<int> _away = new();
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = new List<SpaceOrder>();
+            if (v.Tick % 20 != 0) return orders;
+            var own = v.Ships.Where(s => s.Side == side).ToList();
+            var foes = v.Ships.Where(s => s.Side != side).ToList();
+            if (own.Count == 0) return orders;
+            if (foes.All(x => x.Id != _target))
+            {
+                if (own.Any(s => s.Order is { Kind: SpaceOrderKind.Attack } a && a.Target == _target)) return orders; // out of sight for a moment: they look for it
+                if (foes.Count == 0) return v.Tick % 100 == 0 ? own.Where(s => s.Order == null).Select(s => SpaceOrder.Move(s.Id, (0, 0))).ToList() : orders;
+                _target = foes.OrderBy(x => x.Class.Small).ThenBy(x => own.Min(s => SpaceMath.Length(x.Motion.Xmm - s.Motion.Xmm, x.Motion.Ymm - s.Motion.Ymm))).ThenBy(x => x.Id).First().Id;
+            }
+            var t = foes.First(x => x.Id == _target).Motion;
+            foreach (var s in own)
+            {
+                if (saves && !s.Class.Small && s.Shield == 0 && s.Hull * 3 < s.Class.HullMilli * 2 && _away.Add(s.Id))
+                {
+                    long dx = s.Motion.Xmm - t.Xmm, dy = s.Motion.Ymm - t.Ymm, far = Math.Max(1, SpaceMath.Length(dx, dy));
+                    orders.Add(SpaceOrder.Move(s.Id, (s.Motion.Xmm + dx * 6000 / far * M, s.Motion.Ymm + dy * 6000 / far * M)));
+                }
+                if (s.Shield > 0) _away.Remove(s.Id);
+                if (!_away.Contains(s.Id) && !(s.Order is { Kind: SpaceOrderKind.Attack } a && a.Target == _target)) orders.Add(SpaceOrder.Attack(s.Id, _target));
+            }
+            return orders;
+        }
     }
 }
