@@ -127,7 +127,7 @@ public partial class SpaceCommand
     }
 
     /// <summary>It stands for a dying ship that has not been told anything yet.</summary>
-    bool Pleads => _dying.Length > 0 && _host.Paused && _chosen.Any(i => _dying.Contains(i) && _sent.GetValueOrDefault(i, -99) < _dyingSince);
+    public bool Pleads => _dying.Length > 0 && _host.Paused && _chosen.Any(i => _dying.Contains(i) && _sent.GetValueOrDefault(i, -99) < _dyingSince);
 
     /// <summary>What can be done then, both halves of it and no advice: "Retreat: about half of them get away." and "Stay: one in five lives, but the battle is won more often." No button is lit, for neither answer is the right one (the Admiral, 27 December 07:32). Counted by the Rules lead: 647 such stops, the very same battle played on both ways (69-the-big-night/reports/rules.md, 07:40); the numbers stand in space-screen.csv. A ship that the rules' own forecast gives up has a pair of its own: "about half" stood there, and with the pointer on the button "It will hardly live that long." (the critic). Empty when none of them can leave: then StuckSays.</summary>
     public string[] Halves()
@@ -135,11 +135,14 @@ public partial class SpaceCommand
         int[] go = Pleads ? [.. _dying.Where(i => _chosen.Contains(i) && CanGo(i))] : []; if (go.Length == 0) return [];
         if (go.All(Gone1)) return ["Retreat: with so little time left hardly one gets away.", "Stay: hardly one lives either."];
         if (_lateTold < _dyingSince) return ["Retreat.", "Stay."]; // the forecast is worked out beside the picture and comes in a moment: no number that changes under his eyes
-        var q = _screen; var (away, lives, lost, won) = go.All(_tooLate.Contains) ? (q.DyingDoomedLeavesLives, q.DyingDoomedStaysLives, q.DyingDoomedLeavesWon, q.DyingDoomedStaysWon) : FewLeft(go) ? (q.DyingLeavesLives, q.DyingStaysLives, q.DyingFewLeavesWon, q.DyingFewStaysWon) : (q.DyingLeavesLives, q.DyingStaysLives, q.DyingLeavesWon, q.DyingStaysWon); string get = OutOf100(away), live = OutOf100(lives);
+        var q = _screen; var (away, lives, lost, won) = go.All(_tooLate.Contains) ? (q.DyingDoomedLeavesLives, q.DyingDoomedStaysLives, q.DyingDoomedLeavesWon, q.DyingDoomedStaysWon) : FewLeft(go) ? (q.DyingLeavesLives, q.DyingStaysLives, q.DyingFewLeavesWon, q.DyingFewStaysWon) : (q.DyingLeavesLives, q.DyingStaysLives, q.DyingLeavesWon, q.DyingStaysWon); string jailer = go.All(_tooLate.Contains) ? null : Jailers(); if (jailer != null) away = q.DyingFieldLeavesLives; string get = OutOf100(away), live = OutOf100(lives);
         if (!Own().Any(s => !go.Contains(s.Id) && !Retreats(s.Id) && !StillFlees(s.Id))) return [$"Retreat: {get} of them {(get.StartsWith("one ") ? "gets" : "get")} away, but nobody of yours is left to fight then.", $"Stay: {live} {(live.StartsWith("one ") ? "lives" : "live")}."]; // "the battle is won as often" over his last ship was nonsense (the critic): without it the battle is over
+        if (jailer != null) return [$"Retreat: {get} {(get.StartsWith("one ") ? "gets" : "get")} away, their {jailer} stops the others.", $"Stay: {live} {(live.StartsWith("one ") ? "lives" : "live")}."]; // how the battle ends was not counted with such a ship there
         string battle = lost == 0 || won == 0 ? "" : won - lost >= Even ? ", but the battle is won more often" : lost - won >= Even ? ", and the battle is won less often" : ", and the battle is won as often"; // 0: not counted, then nothing is said about it
         return [$"Retreat: {get} of them {(get.StartsWith("one ") ? "gets" : "get")} away.", $"Stay: {live} {(live.StartsWith("one ") ? "lives" : "live")}{battle}."];
     }
+    /// <summary>One of theirs that he knows of can shut everybody in, but its field is not on: it goes on by itself as soon as somebody leaves (rule: m7-space-battle §21.2). "Retreat takes about 25 s" and "about half of them get away" stood there, and nine seconds later nobody could jump (QA-252: with such a ship 34 of 100 jump, without one 68). A Subpoena or a Snare; null: none.</summary>
+    public string Jailers() => Watching ? null : _view.Ships.Where(s => s.Side != Side && s.Class.HasField && !ShotOut(s)).Select(s => s.Class.Name).Concat(_view.Marks.Where(m => !Yours(m.Id) && m.Class.HasField).Select(m => m.Class.Name)).FirstOrDefault();
     const int Even = 6; // of 100: nearer to each other than that, two counts are the same: 37 and 32 of 100 won were 10 battles against 5, of 95
     /// <summary>One more big ship at the most goes on fighting without these: then sending them away costs battles, with two or more it does not. Of 44 such stops 20 battles were won with the ship and 9 without it, never one the other way round; of 54 others 30 and 28 (the count of 27 December, 16:07, records/dying-build-32.txt). The critic: "let each stop say what is different this time".</summary>
     public bool FewLeft(int[] go) => Own().Count(s => !s.Class.Small && !go.Contains(s.Id) && !Retreats(s.Id) && !StillFlees(s.Id) && !(Third(s) && WillNotLast(s.Id))) <= 1;
@@ -161,11 +164,11 @@ public partial class SpaceCommand
     /// <summary>The rules' forecast gives it up, or it is gone in a moment: the very question that the numbers over the buttons were counted by. "It may not make it", said by the rate of the last six seconds, stood over "about half of them get away" (the critics of build 31).</summary>
     bool Late1(int i) => Gone1(i) || _tooLate.Contains(i);
     /// <summary>The second line under the clock while it stands for a dying ship: "Retreat takes more than 2 min: it may not make it." The rules' forecast is a straight way at full speed, and a big ship is slower than that (an Edict: 150 s said, 221 needed, the critic of 27 December). So from a minute on it says only what is sure.</summary>
-    string RetreatTakes()
+    public string RetreatTakes()
     {
         if (!Pleads) return ""; int[] go = [.. _dying.Where(i => _chosen.Contains(i) && CanGo(i))]; if (go.Length == 0) return _dying.Length != 1 || _view.Ship(_dying[0]) is not { } s ? "" : s.HeldBy is int by ? $"Held by the {_log.Ships[by].Class}: break its shield." : s.CannotLeave is { } why ? $"{Why(why)}: it cannot leave." : "It is held here and cannot jump."; int longest = 0, late = 0;
         foreach (int i in go) { longest = Math.Max(longest, Takes1(i)); if (Late1(i)) late++; }
-        return $"Retreat takes {AboutTime(longest)}{(late == 0 ? "." : go.Length == 1 ? ": it may not make it." : late == go.Length ? ": they may not make it." : ": not all may make it.")}{(_dying.Where(i => _chosen.Contains(i) && _view.Ship(i) != null && !CanGo(i)).ToArray() is [var stays, ..] ? $" Your {Which(stays)} cannot leave." : "")}"; // two are dying and one of them is held: which one, for "Retreat" sends only the other
+        return $"Retreat takes {AboutTime(longest)}{(late == 0 ? Jailers() is { } jailer ? $", if their {jailer} lets {(go.Length == 1 ? "it" : "them")} go." : "." : go.Length == 1 ? ": it may not make it." : late == go.Length ? ": they may not make it." : ": not all may make it.")}{(_dying.Where(i => _chosen.Contains(i) && _view.Ship(i) != null && !CanGo(i)).ToArray() is [var stays, ..] ? $" Your {Which(stays)} cannot leave." : "")}"; // two are dying and one of them is held: which one, for "Retreat" sends only the other
     }
     public static string AboutTime(int seconds) => seconds >= 120 ? "more than 2 min" : seconds >= 60 ? "more than 1 min" : $"about {Math.Max(5, (seconds + 2) / 5 * 5)} s";
     /// <summary>Its jump drive works and nobody holds it.</summary>

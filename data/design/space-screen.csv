@@ -41,6 +41,7 @@ DyingLeavesWon,52,DEFAULT,"m7-space-battle §17 (the same count, the 42 stops at
 DyingStaysWon,57,DEFAULT,"m7-space-battle §17 (the same 42 stops: and so many when it stays; 4 battles were won only with it, 2 only without it)"
 DyingFewLeavesWon,26,DEFAULT,"m7-space-battle §17 (the same count, the 35 stops at which one other big ship of his or none went on fighting: of 100 battles so many are won when the dying ship is sent away)"
 DyingFewStaysWon,46,DEFAULT,"m7-space-battle §17 (the same 35 stops: and so many when it stays; 7 battles were won only with it, 0 only without it)"
+DyingFieldLeavesLives,34,DEFAULT,"m7-space-battle §17 (QA-252, qa/findings.md, 27 December: 62 campaign starts, both sides, Normal against Normal: while a living Snare or Subpoena of the other side is there, 19 of 56 ships jump that the forecast lets go and that are sent away; without one 89 of 131)"
 DyingDoomedLeavesLives,22,DEFAULT,"m7-space-battle §17 (as DyingLeavesLives, but only of ships that the red line gives up: by the rules' own forecast, WayOut.TooLate, they do not live until they jump, or they have less than ten seconds: 93 moments of the same count)"
 DyingDoomedStaysLives,9,DEFAULT,"m7-space-battle §17 (as DyingStaysLives, the same 93 ships)"
 DyingDoomedLeavesWon,28,DEFAULT,"m7-space-battle §17 (as DyingLeavesWon, of those ships; 0: not counted, then the stop says nothing about the battle)"

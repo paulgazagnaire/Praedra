@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The checks of order 152, time to decide: --space-trial dying setup=what-the-hand-left seeds=1,2 [part=stops|lastcall|off|twice|watched|told|both|space|undone|half|orders [hand=quick] [moves=0.5] [click=0.2]] [shots=DIR]
+// The checks of order 152, time to decide: --space-trial dying setup=what-the-hand-left seeds=1,2 [part=stops|lastcall|off|twice|watched|told|both|space|undone|half|orders|field [hand=quick] [moves=0.5] [click=0.2]] [shots=DIR]
 public partial class SpaceFilm
 {
     int _asked1, _late1, _quiet1, _spared; // stops; stops that came later because of an order; none because of one; ships that nothing could be done for
@@ -14,12 +14,13 @@ public partial class SpaceFilm
     {
         string part = Opt("part", ""), setup = _c.Setup; var seeds = Opt("seeds", "1").Split(',').Select(ulong.Parse).ToArray(); foreach (ulong seed in seeds)
         {
-            if (part is "" or "stops") foreach (int i in StopsFor(setup, seed)) yield return i; if (part is "off") foreach (int i in NeverStops(setup, seed, true)) yield return i; if (part is "both") foreach (int i in OneForBoth(setup, seed)) yield return i; if (part is "space") foreach (int i in SpaceStops(setup, seed)) yield return i; if (part is "orders") foreach (string fight in Opt("fights", setup).Split(',')) foreach (int i in Orders1(fight, seed)) yield return i; if (part is "half") foreach (int i in Half1(setup, seed)) yield return i; if (part is "undone") foreach (string fight in Opt("fights", setup).Split(',')) foreach (int i in Undone1(fight, seed)) yield return i; if (part is "lastcall") foreach (string fight in Opt("fights", setup).Split(',')) foreach (int i in LastCalls(fight, seed)) yield return i; if (part is "watched") foreach (int i in NeverStops(setup, seed, false)) yield return i; if (part is "" or "twice") foreach (int i in Twice(setup, seed)) yield return i; if (part is "told" && (_late1 == 0 || _quiet1 == 0)) foreach (int i in Told1(setup, seed)) yield return i; // as many battles as it takes
+            if (part is "field") foreach (int i in Jailed(seed)) yield return i; if (part is "" or "stops") foreach (int i in StopsFor(setup, seed)) yield return i; if (part is "off") foreach (int i in NeverStops(setup, seed, true)) yield return i; if (part is "both") foreach (int i in OneForBoth(setup, seed)) yield return i; if (part is "space") foreach (int i in SpaceStops(setup, seed)) yield return i; if (part is "orders") foreach (string fight in Opt("fights", setup).Split(',')) foreach (int i in Orders1(fight, seed)) yield return i; if (part is "half") foreach (int i in Half1(setup, seed)) yield return i; if (part is "undone") foreach (string fight in Opt("fights", setup).Split(',')) foreach (int i in Undone1(fight, seed)) yield return i; if (part is "lastcall") foreach (string fight in Opt("fights", setup).Split(',')) foreach (int i in LastCalls(fight, seed)) yield return i; if (part is "watched") foreach (int i in NeverStops(setup, seed, false)) yield return i; if (part is "" or "twice") foreach (int i in Twice(setup, seed)) yield return i; if (part is "told" && (_late1 == 0 || _quiet1 == 0)) foreach (int i in Told1(setup, seed)) yield return i; // as many battles as it takes
         }
         if (part is "orders") GD.Print($"DIED {_lostBig}: {string.Join(", ", _whys.OrderByDescending(w => w.Value).Select(w => $"{w.Key} {w.Value}"))}");
         if (part is "both") Check("it stopped for both, an enemy in sight and a dying ship", _asked1 > 0 && _spared > 0, $"{setup}: {_asked1}, {_spared}");
         if (part is "space") { foreach (string kind in Opt("kinds", "in sight,dying").Split(',')) Check("each kind of stop was tried", _kinds1.Contains(kind), $"{setup}: {string.Join(", ", _kinds1)}"); foreach (string way in Afters1) Check("each way to go on after a dying ship was tried", _kinds1.Contains(way), $"{setup}: {string.Join(", ", _kinds1)}"); }
         if (part is "lastcall") Check("a ship was given up, and one was sent away all the same", _spared > 0 && (_late1 > 0 || Opt("hand", "") == "never" /* to see how long the line stands when nobody does anything */), $"{_spared}, {_late1}");
+        if (part is "field") Check("both were tried, with a Snare that can shut him in and without", _asked1 > 0 && _spared > 0, $"{_asked1}, {_spared}");
         if (part is "told") Check("both were tried", _late1 > 0 && _quiet1 > 0, $"{setup}: {_late1}, {_quiet1}");
         if (part is "" or "stops") Check("a big ship was dying and the battle stopped for it", _asked1 > 0, $"{setup}: {_asked1}"); // a trial in which nothing happens has tried nothing
     }
@@ -134,6 +135,17 @@ public partial class SpaceFilm
     bool Dies1() => _c.WaitsSays.Contains(" dying") || _c.WaitsSays.Contains(" under heavy fire"); // why it stopped: a ship with more than half of its hull is not called dying
     bool Lower(int i) => View.Ship(i) is { } s && s.Hull * 100 < s.Class.HullMilli * _c.Screen1.DyingPercent; float told1 = -99; // below a third of its hull; the moment of the last stop
     /// <summary>A battle that the simple leader fights for the player, until somebody is dying: then a hand helps with one of the three buttons, and it goes on.</summary>
+    /// <summary>With a living Snare of theirs that he knows of, both lines for "Retreat" say that its field can keep the ship here; once it is shot down or its field is broken, neither does (QA-252).</summary>
+    IEnumerable<int> Jailed(ulong seed)
+    {
+        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "field", Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Seed = seed, Choice = new SpaceChoice { Place = "storm", Fleets = [Rules.SpaceFleet.Of("Mandate", "Decree", "Decree", "Injunction", "Writ"), Rules.SpaceFleet.Of("Ark", "Ark", "Rake", "Rake", seed % 2 == 0 ? "Snare" : "Grudge" /* and without one the lines are as ever */)] } }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
+        _c.StopsForDying = true; if (_c.Paused) Hit(Key.Space); while (View.Result == null && _c.Clock < 420)
+        {
+            yield return 0; if (!_c.Pleads) continue; foreach (int i in Wait(1.5f)) yield return i; /* the forecast comes in a moment */ string[] halves = _c.Halves(); string takes = _c.RetreatTakes(); bool alive = _c.Log.Ships.Any(s => s.Class == "Snare" && View.Ships.FirstOrDefault(v => v.Id == s.Id) is { } v && v.Systems[(int)Rules.SpaceSystem.HoldBeam] < Rules.SpaceDamage.Broken || s.Class == "Snare" && View.Marks.Any(m => m.Id == s.Id)); string where = $"seed {seed}, {_c.Clock:0.0} s: \"{takes}\" \"{string.Join("\" \"", halves)}\"";
+            if (halves.Length == 2 && !takes.Contains("may not make it")) { bool says = halves[0].Contains("their Snare") && takes.Contains("if their Snare lets"), none = !halves[0].Contains("Snare") && !takes.Contains("Snare"); Check(alive ? "a Snare that can shut him in: both lines for Retreat say so" : "no such ship is left: neither line speaks of one", alive ? says : none, where); if (alive) _asked1++; else _spared++; if (Opt("shots", "") != "") foreach (int i in Keep($"field-{seed}-{_c.Clock:0}")) yield return i; }
+            Hit(Key.Space); foreach (int i in Wait(1)) yield return i; if (_c.Paused) Hit(Key.Space);
+        }
+    }
     IEnumerable<int> StopsFor(string setup, ulong seed)
     {
         foreach (int i in Fresh(setup, seed, true, false)) yield return i; _left1.Clear(); _c.StopsForDying = true; if (_c.Paused) Hit(Key.Space); var told = new HashSet<int>(); var put = new HashSet<int>(); /* fell within the 20 seconds after a stop: asked about when they are over (order 176) */ bool flagged = false, fourth = false; int stops = 0; float last = -99; var early = new HashSet<int>(); var twice = new HashSet<int>(); var ripe = new Dictionary<int, float>(); var asked = new Dictionary<int, int>(); /* asked about with half of its hull or more; of those, who has fallen below a third since: asked about once more (the Admiral, 27 December, 08:46) */ while (View.Result == null && _c.Clock < 330)
