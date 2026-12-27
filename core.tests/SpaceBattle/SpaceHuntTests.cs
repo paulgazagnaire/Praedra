@@ -378,13 +378,17 @@ public class SpaceHuntTests
     [InlineData(1000, 0, 150)]
     public void WhoeverIsBeingShotHasNotGotAway(int until, int dial, int over)
     {
-        var data = With(p => p with { Fog = false, HelplessTicks = 150, ShotToEndTicks = dial });
+        var data = With(p => p with { Fog = false, HelplessTicks = 150, ShotToEndTicks = dial, HelplessMostTicks = 450 });
         var b = Fight(data, 1, Open, At("Writ", 0, 0, 0), At("Rake", 0, 6500, 0));
         var all = Run(b, 1000, () =>
         {
             b.Ships[1].Shield = b.Ships[1].Class.ShieldMilli; b.Ships[0].Hull = b.Ships[0].Class.HullMilli;
             if (b.Tick < until && b.Tick % 20 == 0) b.Ships[0].HullLost = 1000; // counted in the next tick
-            Assert.True(b.View(0).HelplessIn is >= -1 and <= 150);
+            // it says a number only when it knows: with the last hit longer ago than the 15 s last, or nobody hit at all
+            var told = b.View(0); int by = b.Ships[0].LostHullAt + dial;
+            if (b.Result != null || b.Tick < 2) return;
+            Assert.Equal(Math.Min(by, 450) > Math.Max(b.Tick, 150), told.HelplessShot);
+            Assert.Equal(told.HelplessShot ? -1 : 150 - b.Tick, told.HelplessIn);
         });
         var end = Assert.Single(all.OfType<BattleEnded>());
         Assert.Equal((over, 1, SpaceEndReason.Helpless), (end.Tick, end.Winner, end.Reason));
