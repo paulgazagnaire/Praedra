@@ -18,7 +18,7 @@ public partial class SpaceCommand
     readonly Dictionary<int, (string Words, int Tick)> _looseSays = new(); Flock[] _flocks = []; Flock? _flockOver; // what each of them says it does until the view knows the order; the lines that stand now, from above; the one under the pointer
 
     /// <summary>For the checks: the chosen squadrons without a ship; what the line of the planet's, or of those without a carrier, says above and below.</summary>
-    public IReadOnlyList<int> ChosenLoose => _loose; public string FlockLine(bool planet) => _flockLines.GetValueOrDefault(planet ? Flock.Planet : Flock.Orphans) ?? ""; readonly Dictionary<Flock, string> _flockLines = new();
+    public IReadOnlyList<int> ChosenLoose => _loose; public Vector2 FlockAt(bool planet) => _fleet.Named("flock", planet ? 0 : 1)?.Box.GetCenter() ?? new Vector2(-1, -1); public Key KeyOfFlock(bool planet) => Key.Key1 + KeyFor(planet ? Flock.Planet : Flock.Orphans); public Vector2 CraftAt(int unit) => Flying().FirstOrDefault(q => q.Id == unit) is { } q ? Screen(q.Way(_clock)) : new Vector2(-1, -1); public string FlockLine(bool planet) => _flockLines.GetValueOrDefault(planet ? Flock.Planet : Flock.Orphans) ?? ""; readonly Dictionary<Flock, string> _flockLines = new();
     bool Nobody => _chosen.Count == 0 && _loose.Count == 0; /// <summary>Only squadrons are chosen: a click means them.</summary>
     bool LooseAlone => _chosen.Count == 0 && _loose.Count > 0;
     string NoShip => _loose.Count > 0 ? "Squadrons cannot do that" : "Choose a ship first";
@@ -31,8 +31,8 @@ public partial class SpaceCommand
     Rules.FighterView[] Of(Flock kind) => Strays().Where(f => KindOf(f) == kind).OrderBy(f => f.Id).ToArray();
     /// <summary>What it was told last, also while the battle stands.</summary>
     Rules.SpaceOrder ToldTo(Rules.FighterView f) => _looseTold.TryGetValue(f.Id, out var o) ? o.Order : f.Order;
-    /// <summary>On its way to a ship that has room for it: when there is none any more it flies on, and the view says round whom.</summary>
-    bool HomeBound(Rules.FighterView f) => ToldTo(f)?.Kind == Rules.SpaceOrderKind.Recall && (_looseTold.ContainsKey(f.Id) || f.Guards < 0);
+    /// <summary>On its way to a ship that has room for it, called or by itself.</summary>
+    bool HomeBound(Rules.FighterView f) => _looseTold.TryGetValue(f.Id, out var o) ? o.Order.Kind == Rules.SpaceOrderKind.Recall : f.Lands;
     /// <summary>The number key of a line, after those of the ships, so that no ship ever gets another one, and the same for the whole battle; below 0: there is none left for it.</summary>
     int KeyFor(Flock kind) => _numbered.Length + (kind == Flock.Orphans && _log.Crafts.Any(c => c.Hand && c.Carrier < 0) ? 1 : 0) is var n && n < 9 && Group(n).Length == 0 ? n : -1;
     /// <summary>Who has this number, when no ship has it and nobody is kept under it.</summary>
@@ -42,6 +42,7 @@ public partial class SpaceCommand
     void MindStrays()
     {
         foreach (int i in _looseTold.Where(t => t.Value.Tick < _view.Tick).Select(t => t.Key).ToArray()) _looseTold.Remove(i); foreach (int i in _looseSays.Where(t => t.Value.Tick < _view.Tick).Select(t => t.Key).ToArray()) _looseSays.Remove(i);
+        foreach (var g in _view.Fighters.Where(f => f.Side == Side && _shipless.Contains(f.Id) && f.Carrier >= 0 && _view.Ship(f.Carrier) != null).GroupBy(f => f.Carrier).ToArray()) TellLanded(g.Key, g.ToArray());
         _shipless.Clear(); foreach (var f in _view.Fighters) if (f.Side == Side || Watching) { _belongs[f.Id] = f.Carrier; if (f.Carrier < 0 || _view.Ship(f.Carrier) == null) _shipless.Add(f.Id); }
     }
     readonly HashSet<int> _shipless = new(); // who had no ship a tick ago
@@ -61,22 +62,29 @@ public partial class SpaceCommand
     /// <summary>What they do, the most of them first: "5 guard the Decree, 2 at the Barge".</summary>
     string FlockDoes(Flock kind, Rules.FighterView[] all, float room)
     {
-        var does = all.GroupBy(DoesOne).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => Do1(g.Count(), g.Key)).ToArray();
-        for (int n = does.Length; n > 0; n--) { string line = string.Join(", ", does[..n]); if (n == 1 || SpacePane.Wide(line) <= room) return line; } return "";
+        var does = all.GroupBy(DoesOne).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).ToArray();
+        for (int n = does.Length; n > 0; n--) { int rest = does.Skip(n).Sum(g => g.Count()); string line = string.Join(", ", does.Take(n).Select(g => Do1(g.Count(), g.Key))) + (rest > 0 ? $", +{rest}" : ""); if (n == 1 || SpacePane.Wide(line) <= room) return line; } return "";
     }
     string DoesOne(Rules.FighterView f)
     {
-        string The(int unit) => unit < _log.Ships.Length ? $"the {_log.Ships[unit].Class}" : "squadrons"; if (_looseSays.TryGetValue(f.Id, out var said) && said.Tick >= _view.Tick) return said.Words; if (f.Prey >= 0) return "fight squadrons"; switch (ToldTo(f))
+        string The(int unit) => unit < _log.Ships.Length ? $"the {_log.Ships[unit].Class}" : "squadrons"; if (_looseSays.TryGetValue(f.Id, out var said) && said.Tick >= _view.Tick) return said.Words; if (f.Prey >= 0) return "fight squadrons"; if (HomeBound(f)) return ToldTo(f)?.Kind == Rules.SpaceOrderKind.Recall ? "coming home" : "land"; /* a bomber that waits on a deck for the shield of its target */ switch (ToldTo(f))
         {
-            case { Kind: Rules.SpaceOrderKind.Recall } when HomeBound(f): return "coming home";
             case { Kind: Rules.SpaceOrderKind.Attack } o: return f.Waits ? $"wait for {The(o.Target)}'s shield" : $"at {The(o.Target)}";
-            case { Kind: Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back or Rules.SpaceOrderKind.Stop, Points: { IsDefaultOrEmpty: false } to }: return f.Motion is { } m && Rules.SpaceMath.Length(m.Xmm - to[^1].X, m.Ymm - to[^1].Y) > 2_000L * _view.Data.Params.FighterRingM ? "on their way" : "circle there"; // two of its rings from the middle it is not there yet
+            case { Kind: Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back or Rules.SpaceOrderKind.Stop, Points: { IsDefaultOrEmpty: false } to }: return f.Motion is { } m && Rules.SpaceMath.Length(m.Xmm - to[^1].X, m.Ymm - to[^1].Y) > 3_000L * _view.Data.Params.FighterRingM ? "on their way" : "circle there"; // three of its rings from the middle it is not there yet: they come in on wide curves
             case { Kind: Rules.SpaceOrderKind.Escort } o: return $"guard {The(o.Target)}";
         }
         return f.Guards >= 0 ? $"guard {The(f.Guards)}" : "circle";
     }
     /// <summary>": 7 of its squadrons fly on", for the line of news about a lost carrier.</summary>
     string FlyOn(int carrier) => _view.Fighters.Count(f => f.Side == Side && f.Carrier == carrier) is > 0 and int n ? $". {(n == 1 ? "One of its squadrons flies" : $"{n} of its squadrons fly")} on" : "";
+
+    /// <summary>"4 Threshers from Navalia are aboard your Decree now": they stand in the line of that ship from then on, and nobody should look for them in the one below. One line of news for all that land there within a while.</summary>
+    void TellLanded(int ship, Rules.FighterView[] those)
+    {
+        if (!_landed.TryGetValue(ship, out var all) || _clock - all.At > 30) all = (new(), _clock); all.Who.AddRange(those.Select(f => f.Class.Name)); _landed[ship] = (all.Who, _clock); if (Watching) return; string ends = $"aboard your {_log.Ships[ship].Class} now", text = $"{KindsOf(all.Who)} {(all.Who.Count == 1 ? "is" : "are")} {ends}.";
+        int at = _news.FindLastIndex(n => n.Ship == ship && n.Text.Contains(ends)); if (at >= 0) _news[at] = _news[at] with { Text = text, At = _clock }; else Put(ship, text, false);
+    }
+    readonly Dictionary<int, (List<string> Who, float At)> _landed = new();
 
     /// <summary>A squadron is lost: whose it was, how many of those are left, and by which words the line of news is found that tells it already; null: it went down aboard its ship, and that ship's own line is enough.</summary>
     (int Ship, string Text, string About)? LostCraft(int unit)
@@ -89,7 +97,7 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- their lines, below the ships
 
     const float FlockWide = FleetWide - 84; static readonly Color Low = new("8b93ad");
-    float FlocksHigh => _flocks.Length * (RowTwo + RowGap);
+    const float FlockAir = 14; float FlocksHigh => _flocks.Length == 0 ? 0 : _flocks.Length * (RowTwo + RowGap) + FlockAir; // a little air: they are no ships of the list above
     /// <summary>Which lines there are: while the pointer rests on the list none comes and none goes, or the ships would jump away from under it.</summary>
     void LayFlocks(bool inside) { if (inside && _flocks.Any(k => Of(k).Length > 0)) return; _flocks = [.. new[] { Flock.Planet, Flock.Orphans }.Where(k => Of(k).Length > 0)]; }
     float WriteFlocks(SpacePane p, float y, float gap, bool tight)
@@ -100,7 +108,7 @@ public partial class SpaceCommand
             if (mine > 0) p.Fill(0, y - 3, p.Half(3), high + 2, chosen ? Ui.You : new Color(Ui.You, 0.4f)); if (KeyFor(kind) is >= 0 and int key) p.Words(16, y, (key + 1).ToString(), chosen ? Bright : Low); FlockMarks(p, kind, 34, y + 2); string title = all.Length == 0 ? $"No squadron {From(kind)} is left" : TitleOf(kind, all, FlockWide); p.Words(76, y, title, chosen || over ? Bright : Low);
             string does = all.Length == 0 ? "" : FlockDoes(kind, all, FlockWide); _flockLines[kind] = $"{title}. {does}"; if (two && does != "") p.Words(76, y + 18, does, chosen || over ? Look.Muted : new Color(Look.Muted, 0.7f));
         }
-        return y;
+        return _flocks.Length == 0 ? y : y - (gap > 0 ? FlockAir : FlockAir / 2);
     }
     /// <summary>One mark for each, where a ship has its picture: a bomber with torpedoes is a point taller, a dot is one that is lost.</summary>
     void FlockMarks(SpacePane p, Flock kind, float x, float y)
@@ -128,7 +136,7 @@ public partial class SpaceCommand
     int[] StraysIn(Rect2 box) => [.. Flying().Where(q => q.You && box.HasPoint(Screen(q.Way(_clock))) && StrayOf(q.Id) != null).Select(q => q.Id)];
     void DrawLoose()
     {
-        if (!Watching) foreach (var g in Strays().Where(f => f.Motion != null && (_host.Paused || Shows1 || _loose.Contains(f.Id))).GroupBy(f => (Goal: LeadsTo(ToldTo(f)), Chosen: _loose.Contains(f.Id))).ToArray())
+        if (!Watching) foreach (var g in Strays().Where(f => f.Motion != null && (_host.Paused || Shows1 || _loose.Contains(f.Id))).GroupBy(f => (Goal: HomeBound(f) ? null : LeadsTo(ToldTo(f)), Chosen: _loose.Contains(f.Id))).ToArray())
         {
             if (g.Key.Goal is not var (kind, target, x, y)) continue; var from = Flying().Where(q => g.Any(f => f.Id == q.Id)).Select(q => q.Way(_clock)).ToArray(); if (from.Length == 0) continue; var way = new List<Vector3> { from.Aggregate(Vector3.Zero, (a, b) => a + b) / from.Length }; float strong = g.Key.Chosen ? 0.75f : 0.3f, ring = _view.Data.Params.FighterRingM;
             if (target >= 0) way.Add(target >= _log.Ships.Length ? Vector3.Inf : _view.Ship(target) != null ? Lifted(target) : LostAt(target) is { } mark ? Place(mark.Motion) : Vector3.Inf); else foreach (var (px, py) in Ahead1(g.First())) way.Add(SpaceLog.Place(px, py)); if (way.Count < 2 || !way[^1].IsFinite()) continue;
@@ -188,7 +196,7 @@ public partial class SpaceCommand
     }
     string LooseHomeWords()
     {
-        var all = Loose(); var to = Berths(); int home = all.Count(HomeBound), lands = Landing(all).Length; bool one = all.Length == 1; string where = to.Length == 1 ? $"the {to[0].Ship.Class.Name}" : one ? "one of your ships" : "your ships";
+        var all = Loose(); var to = Berths(); int lands = Landing(all).Length, home = Math.Min(all.Count(HomeBound), to.Sum(b => b.Free)); bool one = all.Length == 1; string where = to.Length == 1 ? $"the {to[0].Ship.Class.Name}" : one ? "one of your ships" : "your ships";
         if (home > 0 && lands == 0) return home == all.Length ? $"Come home. {(one ? "It lands" : "They land")} on {where}. Click: {(one ? "it stays" : "they stay")} out." : $"Come home. {home} of {all.Length} land{(home == 1 ? "s" : "")} on {where}, there is no room for more. Click: {(home == 1 ? "it stays" : "they stay")} out.";
         if (lands == 0) return "Come home. No ship of yours has a free place."; return lands < all.Length - home ? $"Come home. There is room for {lands} of them on {where}. The others go on." : $"Come home. {(one ? "It lands" : "They land")} on {where} and {(one ? "belongs" : "belong")} to {(to.Length == 1 ? "it" : "them")} from then on.";
     }

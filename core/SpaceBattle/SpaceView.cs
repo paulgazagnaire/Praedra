@@ -135,6 +135,8 @@ public sealed record FighterView(int Id, SpaceClass Class, long Hull, long Shiel
     public int Guards { get; init; } = -1;
     /// <summary>Of the places of its order the next one.</summary>
     public int Leg { get; init; }
+    /// <summary>It is out and flies to a ship to land there, called or by itself: a bomber that was sent at an enemy whose shield holds waits on a deck, when there is one with room. What it was told (Order) it does from there. rule: m7-space-battle §14.13, §14.17</summary>
+    public bool Lands { get; init; }
 }
 
 /// <summary>
