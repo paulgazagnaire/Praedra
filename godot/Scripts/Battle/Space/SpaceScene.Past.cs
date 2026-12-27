@@ -10,7 +10,7 @@ public partial class SpaceScene
 {
     const float Air = 14, Slope = 120; // metres between the shell and the highest mast; and how long before and behind the friend it takes to get there
     /// <summary>For the check: how high every heavy shell is drawn over its line in this picture, how much smaller for it, whether a friend lies there, whether it is drawn over that one, and whether it is right at its gun or at its end, or the gun lies over or under the friend.</summary>
-    public List<(int Shot, float Up, float Near, bool On, bool Over, bool Ends)> Lifted;
+    public List<(int Shot, float Up, float Near, bool On, bool Over, bool Ends, bool AsItIs)> Lifted;
 
     /// <summary>The ships of its own side a line passes right now: from where to where they hide it from the camera, and how far up it is drawn there.</summary>
     readonly List<(float From, float Until, float Up)> _passed = new(); float _passes, _leaves; // _leaves: where the line leaves the ship that fired; nothing is lifted before that
@@ -24,10 +24,10 @@ public partial class SpaceScene
         {
             if (s.Index < 0 || s == gun || s.Index == shot.At || s.You != gun.You || !s.Node.Visible || !s.Flight.There(t)) continue; var pose = s.Flight.Pose(t); var to = pose.Origin - from; float near = to.X * flat.X + to.Z * flat.Y, wide = (s.Kind.Size.X + s.Kind.Length) / 2 * s.Flight.Scale;
             if (near < -wide || near > far + wide || Math.Abs(to.X * flat.Y - to.Z * flat.X) > wide) continue; var (a, b) = Cuts(s, pose, from, d); a = Math.Max(a, 0); b = Math.Min(b, far); if (a >= b) continue;
-            // a gun that lies over or under the friend: its shell comes out from there as it is
-            if (own < 0) own = Math.Max(0, Cuts(gun, gun.Flight.Pose(shot.Fired), from, d).Until); if (a <= own) { _asItIs.Add(s.Index); continue; } _leaves = own;
+            // a gun that lay over or under the friend when it fired: its shell comes out from there as it is, all the way. Asked once for good: a friend that comes out from under the gun meanwhile must not push the shell up through its deck
+            if (own < 0) own = Math.Max(0, Cuts(gun, gun.Flight.Pose(shot.Fired), from, d).Until); var (then, gone) = Cuts(s, s.Flight.Pose(shot.Fired), from, d); if (then < gone && gone > 0 && then <= own) { _asItIs.Add(s.Index); continue; } _leaves = own;
             // how far its deck and its keel are from the line, lean and all
-            var x = pose.Basis; float half = (Math.Abs(x.X.Y) * s.Kind.Size.X + Math.Abs(x.Y.Y) * s.Kind.Size.Y + Math.Abs(x.Z.Y) * s.Kind.Length) / 2, high = pose.Origin.Y - (from.Y + d.Y * (a + b) / 2), up = (high + half + Air) * Math.Min(1, (a - own) / 40); if (up <= 0) continue; // not all at once when the friend comes out from under the gun
+            var x = pose.Basis; float half = (Math.Abs(x.X.Y) * s.Kind.Size.X + Math.Abs(x.Y.Y) * s.Kind.Size.Y + Math.Abs(x.Z.Y) * s.Kind.Length) / 2, high = pose.Origin.Y - (from.Y + d.Y * (a + b) / 2), up = high + half + Air; if (up <= 0) continue;
             // seen aslant the ship hides more of the line than what lies under it: the same line as the eye sees it, once at the height of the deck and once at that of the keel
             foreach (float h in (Span<float>)[high + half, high - half]) { var f = Lift(from, h); var e = Lift(from + d * far, h) - f; float k = e.Length() / far; if (k < 1e-3f) continue; var (c, g) = Cuts(s, pose, f, e / (k * far)); if (c >= g) continue; a = Math.Min(a, c / k); b = Math.Max(b, g / k); }
             _passed.Add((Math.Max(a, own), Math.Min(b, far), up));
@@ -56,12 +56,12 @@ public partial class SpaceScene
     /// <summary>For the check: whether a shell that is on the field where a friend lies is drawn over that friend. Not: the gun lies there too, or the way ends there.</summary>
     void Judge(SpaceLog.Shot shot, Vector3 p, float up, float along, float t)
     {
-        if (Lifted == null || shot.From < 0 || _log.IsCraft(shot.From)) return; float near = Nearer(p, up); bool over = true, on = false, ends = along < _leaves + Slope || along > _passes - Slope; foreach (var s in Ships)
+        if (Lifted == null || shot.From < 0 || _log.IsCraft(shot.From)) return; float near = Nearer(p, up); bool over = true, on = false, asItIs = false, ends = along < _leaves + Slope || along > _passes - Slope; foreach (var s in Ships)
         {
             if (s.Index < 0 || s.Index == shot.From || s.Index == shot.At || s.You != Ships[shot.From].You || !s.Flight.There(t)) continue; var pose = s.Flight.Pose(t); var q = pose.Basis.Orthonormalized().Transposed() * (p - pose.Origin); if (Math.Abs(q.X) > s.Kind.Size.X / 2 * s.Flight.Scale || Math.Abs(q.Z) > s.Kind.Length / 2 * s.Flight.Scale) continue;
-            if (_asItIs.Contains(s.Index)) { on = true; ends = true; over = false; continue; } on = true; over &= Lift(p, up).Y > pose.Origin.Y + s.Kind.Size.Y / 2 * s.Flight.Scale;
+            if (_asItIs.Contains(s.Index)) { on = asItIs = true; over = false; continue; } on = true; over &= Lift(p, up).Y > pose.Origin.Y + s.Kind.Size.Y / 2 * s.Flight.Scale;
         }
-        Lifted.Add((shot.N, up, near, on, over, ends));
+        Lifted.Add((shot.N, up, near, on, over, ends, asItIs));
     }
 
     /// <summary>The trail of a heavy shell from one place on its line to another; where it passes a friend, in pieces, each as high as it has to be there. It is straight, whole or in pieces: one that swayed would move aside as soon as a friend touched its line.</summary>
