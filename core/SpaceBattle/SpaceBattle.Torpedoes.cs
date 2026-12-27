@@ -73,7 +73,7 @@ public sealed partial class SpaceBattle
         var (x, y) = Mount(s.Class.Turrets[mount], s.M);
         _fired = true; s.FiredUntil = Tick + Data.Params.RevealTicks; // rule: m7-space-battle §13.5
         if (FirstShot[s.Side] < 0) FirstShot[s.Side] = Tick;
-        if (down) { _coming[s.Side].RemoveAt(i); _inAir.Remove(pair.Of); }
+        if (down) { s.Tally.Torpedoes += 2; _coming[s.Side].RemoveAt(i); _inAir.Remove(pair.Of); }
         var e = new TorpedoesShotAt(Tick, pair.Of.N, s.Id, s.Class.Turrets[mount].Id, x, y, pair.X, pair.Y, down);
         int seers = Seers(s), other = Bit(1 - s.Side);
         Tell(e, seers);

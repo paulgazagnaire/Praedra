@@ -57,7 +57,7 @@ public partial class SpaceScene
 
     /// <summary>A battle that is being fought: the log has one tick more.</summary>
     /// <summary>A squadron as it is drawn now (unit: its number behind the ships); null while it is aboard.</summary>
-    public SpaceSquadron Squadron(int unit) => _sorties?.Of(unit);
+    public SpaceSquadron Squadron(int unit) => _sorties?.Of(unit); public SpaceSorties Sorties => _sorties; public SpaceWar War1 => _war;
     public void Grow() { for (int i = _log.Ships.Length; i < _log.Units.Length; i++) _flights[i].Grow(_log.Rows[i][^1], _log.Ahead(i)); _war.Grow(_log); _sorties?.Grow(); }
 
     void War(float t)

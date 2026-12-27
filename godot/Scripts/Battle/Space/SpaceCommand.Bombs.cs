@@ -19,7 +19,7 @@ public partial class SpaceCommand
     public bool? StopsForBombs; bool _stopsBombs = true;
 
     /// <summary>A shot was fired: whom each ship fires at, and which bomber has let go of its torpedoes.</summary>
-    void NoteShot(Rules.TurnFired f) { if (f.Ship < 0 || _log.Units[f.Ship].Hand) return; if (_log.IsCraft(f.Ship)) { if (f.Gun == Rules.GunKind.Torpedo) _bombsGone[f.Ship] = (_view.Tick, f.Target); } else if (f.Target >= 0 && !_log.IsCraft(f.Target)) _aimsAt[(f.Ship, f.Target)] = _view.Tick; }
+    void NoteShot(Rules.TurnFired f) { if (f.Ship < 0 || _log.Units[f.Ship].Hand) return; if (_log.IsCraft(f.Ship)) { if (f.Gun == Rules.GunKind.Torpedo) { _bombsGone[f.Ship] = (_view.Tick, f.Target); if (f.Target >= 0) { _pairs.Add(f.N); _lastPair = _clock; } } } else if (f.Target >= 0 && !_log.IsCraft(f.Target)) _aimsAt[(f.Ship, f.Target)] = _view.Tick; }
 
     /// <summary>After every tick: who waits for whose shield. A ship that has been told about stays in it until its shield is half back.</summary>
     void CountBombs()
@@ -72,9 +72,17 @@ public partial class SpaceCommand
     /// <summary>The line about the wave stands already: "bombers near" and "bombers on it" would say the same once more.</summary>
     bool BombsTold(int ship) => _bombSays != null && _bombFor == ship;
 
+    readonly HashSet<int> _pairs = new(); float _lastPair; const float WaveOver = 4.5f; const int WaveLeast = 4; // the pairs of torpedoes let go at his ships since the last word about them, and when the last one was; seconds after it until all of them have struck or fallen; pairs that are worth a line
+    /// <summary>"Your Writs shot down 12 of 18 torpedoes." when a wave is over: what close-in guns are worth, as it was in this battle, and no advice (the Admiral, 27 December, 18:12): counted on 48 battles they take the torpedoes' share of the dearest ship from 34 to 16 of 100, and where he puts the small ships makes no difference that one can count (69-the-big-night/records/torpedo-warning.txt). rule: m7-space-battle §14.19</summary>
+    void TellSaved()
+    {
+        if (_pairs.Count == 0 || Over || _clock - _lastPair < WaveOver) return; var by = _log.PairShots.Where(s => s.Down && s.Ship >= 0 && _pairs.Contains(s.N)).Select(s => s.Ship).ToArray(); int all = _pairs.Count; _pairs.Clear(); if (Watching || by.Length == 0 || all < WaveLeast) return;
+        var who = by.Distinct().ToArray(); var classes = who.Select(i => _log.Ships[i].Class).Distinct().ToArray(); Put(who.Length == 1 ? who[0] : -1, $"Your {(who.Length == 1 ? Which(who[0]) : classes.Length == 1 ? classes[0] + "s" : "ships")} shot down {by.Length * 2} of {all * 2} torpedoes.", false);
+    }
+
     string _bombStop = "";
     /// <summary>
-    /// OFF (BombsStops 0; the Admiral, 27 December, 13:33): nothing that the player can do then helps, neither Writs beside the ship nor his own fighters nor flying away (Rules lead, 13:29, reports/rules.md), and a stop that asks a question without an answer is worse than none. It comes when CIWS shoots at torpedoes (order 201).
+    /// OFF (BombsStops 0; the Admiral, 27 December, 13:33): nothing that the player can do then helps, neither Writs beside the ship nor his own fighters nor flying away (Rules lead, 13:29, reports/rules.md), and a stop that asks a question without an answer is worse than none. It stays off now that CIWS shoots at torpedoes (order 201; the Admiral, 18:12): a Writ on the right side saves a ship that stands alone, but in 48 whole battles it made no difference where he put them; they are near enough by themselves.
     /// Once in a battle, the first time, for the ship that is worth most; it is one of the three stops, and it comes before the one for a dying ship. Counted on 24 battles of What the Hand Left and Thunderheads, Normal against Normal: it speaks in 22 of them, in all 22 the
     /// torpedoes struck within a minute, half of the time within 13 s, and took 14 to 77 of 100 of the hull, 45 in the middle (69-the-big-night/records/torpedo-warning.txt).
     /// </summary>

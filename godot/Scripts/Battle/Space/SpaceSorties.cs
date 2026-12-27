@@ -20,7 +20,7 @@ public sealed class SpaceSorties
     /// <summary>A squadron at a moment, in the axes of the ship on which it lands: where it is, how it moves over that ship in a second, and which way it points.</summary>
     readonly record struct Lies(float T, Vector3 At, Vector3 Speed, Vector3 Nose);
 
-    readonly SpaceLog _log; readonly SpaceFlight[] _f; readonly SpaceShips.Kind[] _k; readonly SpaceWar _war; readonly int _ships; readonly int[] _nth; readonly Sortie[] _out, _in; readonly List<Sortie> _all = []; readonly Action<SpaceSquadron> _enters; int _berths, _shots, _downs;
+    readonly SpaceLog _log; readonly SpaceFlight[] _f; readonly SpaceShips.Kind[] _k; readonly SpaceWar _war; readonly int _ships; readonly int[] _nth; readonly Sortie[] _out, _in; readonly List<Sortie> _all = []; readonly Action<SpaceSquadron> _enters; int _berths, _shots, _downs, _pairs;
 
     /// <summary>flights and kinds: of all units. enters: is told about every new sortie.</summary>
     public SpaceSorties(SpaceLog log, SpaceFlight[] flights, SpaceShips.Kind[] kinds, SpaceWar war, Action<SpaceSquadron> enters)
@@ -40,6 +40,7 @@ public sealed class SpaceSorties
         }
         for (; _shots < _log.WingShots.Count; _shots++) if (_log.WingShots[_shots] is { From: >= 0 } s && _log.IsCraft(s.From)) Fires(s);
         for (; _downs < _log.Downs.Count; _downs++) { var (at, unit) = _log.Downs[_downs]; if (_out[unit - _ships] is { } now) { now.Q.Dead = at; _out[unit - _ships] = null; } }
+        for (; _pairs < _log.PairShots.Count; _pairs++) MetBy(_log.PairShots[_pairs]);
     }
 
     /// <summary>The squadron as it is drawn now, null while it is aboard: where it is in the picture (Way) is not where the rules have it while it leaves a door or comes home.</summary>
@@ -170,7 +171,17 @@ public sealed class SpaceSorties
         if (_all.LastOrDefault(q => q.Unit == s.From && q.Q.Since <= s.Fired) is not { } o) return;
         if (s.Gun != SpaceLog.Gun.Torpedo) { var from = o.Q.Way(s.Fired); o.Bursts.Add(new(s.Fired, s.Shells.Length, Math.Max(60, from.DistanceTo(_f[s.At].Place(s.Lands)) - (_log.IsCraft(s.At) ? 40 : 70)), s.Shells.Any(q => q.Hit))); return; }
         if (_log.IsCraft(s.At)) return; var spots = _war.Spots(s); var foe = _f[s.At]; float wide = SpaceScene.BurstWide(_k[s.At].Length) * 0.62f;
-        for (int k = 0; k < spots.Length; k++) { var spot = spots[k]; bool hits = s.Shells[k].Hit; float lands = s.Lands; o.Q.Torpedoes.Add(new(s.Fired, k % 2 == 0 ? -1 : 1, lands, age => foe.Pose(lands + age) * spot + (hits ? default : new Vector3(0, 60, 0)), wide) { Misses = !hits, On = _k[s.At].Name }); }
+        for (int k = 0; k < spots.Length; k++) { var spot = spots[k]; bool hits = s.Shells[k].Hit; float lands = s.Lands; o.Q.Torpedoes.Add(new(s.Fired, k % 2 == 0 ? -1 : 1, lands, age => foe.Pose(lands + age) * spot + (hits ? default : new Vector3(0, 60, 0)), wide) { Misses = !hits, On = _k[s.At].Name, N = s.N }); }
+    }
+
+    /// <summary>A close-in gun fires at a pair of torpedoes on its way (rule: m7-space-battle §14.19). The stream goes at the pair as it is drawn here, and one that is shot down ends where the slugs meet it: for the rules it was gone when the gun fired, for the eye it takes the time the slugs fly.</summary>
+    /// <summary>For the check: every such turn, when its slugs meet the pair, and the way of that pair.</summary>
+    public readonly List<(SpaceLog.PairShot Shot, float Meets, float Lands, Func<float, Vector3> Pair)> Met = [];
+    void MetBy(SpaceLog.PairShot met)
+    {
+        SpaceSquadron q = null; for (int i = _all.Count - 1; i >= 0 && q == null; i--) if (_all[i].Q.Torpedoes.Any(o => o.N == met.N)) q = _all[i].Q; if (q == null) return; var pair = q.Torpedoes.Where(o => o.N == met.N).ToArray(); var ways = pair.Select(q.Runs).ToArray(); float lands = pair[0].Lands, drops = pair[0].At;
+        Vector3 Pair(float t) { float age = Math.Clamp(t, drops, lands) - drops; var sum = Vector3.Zero; foreach (var w in ways) sum += w.At(age); return sum / ways.Length; }
+        float at = met.At; if (met.Ship >= 0 && _log.Live) at = _war.At(met, q.Id, Pair); if (met.Down) at = Math.Clamp(at, met.At, Math.Max(met.At, lands - 0.1f)); Met.Add((met, at, lands, Pair)); if (!met.Down) return; for (int k = 0; k < q.Torpedoes.Count; k++) if (q.Torpedoes[k].N == met.N) q.Torpedoes[k] = q.Torpedoes[k] with { Down = at };
     }
 
     /// <summary>The doors that somebody uses now: lights run out along the deck to them, and light falls out of them.</summary>

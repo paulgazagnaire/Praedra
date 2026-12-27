@@ -43,6 +43,7 @@ for r in $(seq $runs); do
   beside "kept-$r" kept "seed=$r"
   beside "taking-$r" taking setup=$(echo burn-the-books among-the-dead burn-the-books | cut -d' ' -f$r) own=$((r == 2)) for=600 "seed=$r"
   beside "bombs-$r" bombs setup=$(echo what-the-hand-left thunderheads what-the-hand-left | cut -d' ' -f$r) "seed=$r" stop=$((r == 3))
+  beside "pairs-$r" pairs "seed=$r" # close-in guns shoot at torpedoes on their way (order 201)
   beside "speaks-$r" speaks "place=$(echo belt rings ice | cut -d' ' -f$r)" "seed=$r"
   beside "taken-$r" taken "seed=$r"; beside "taken-$r-b" taken part=field "seed=$r"; beside "taken-$r-c" taken part=held "seed=$r"; beside "taken-$r-d" taken part=lets "seed=$r" "own=Subpoena+Decree*3"; beside "taken-$r-e" taken part=bombers "seed=$r"; beside "taken-$r-f" taken part=asks "seed=$r"; beside "taken-$r-g" taken part=decks "seed=$r"; beside "taken-$r-h" taken part=shot "seed=$r"
   beside "hunt-$r" hunt setup=no-cover part=lost "seeds=$r"; beside "hunt-$r-b" hunt setup=no-cover part=back "seeds=$r"; beside "hunt-$r-c" hunt setup=the-convoy part=start "seeds=$r"

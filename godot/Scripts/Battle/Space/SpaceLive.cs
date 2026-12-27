@@ -131,6 +131,7 @@ public sealed partial class SpaceLog
                 _open[s.N] = s; (s.From >= 0 && IsCraft(s.From) || IsCraft(s.At) ? WingShots : Shots).Add(s); break;
             case Rules.TurnLanded e:
                 if (!_open.Remove(e.N, out var l)) break; l.Lands = t; l.End = Ended(e.End.ToString()); l.HullLost = e.Hull / 1000f; l.ShieldLost = e.Shield / 1000f; l.Glanced = e.Glanced; if (l.End == End.Rock) { l.Rock = e.Rock; l.RockAt = Place(e.AtX, e.AtY); } break;
+            case Rules.TorpedoesShotAt e: PairShots.Add(new(t, e.N, e.Ship, e.Mount, Place(e.X, e.Y), e.Down)); if (e.Down && _open.Remove(e.N, out var fell)) fell.End = End.Gone; break;
             case Rules.ShieldChanged e when !IsCraft(e.Ship): Shields.Add((t, e.Ship, e.Up)); break;
             case Rules.SystemHit { What: Rules.SpaceSystem.Engines } e when !IsCraft(e.Ship): Engines.Add((t, e.Ship, e.Hits)); break;
             case Rules.ShipDestroyed e: if (IsCraft(e.Ship)) Downs.Add((t, e.Ship)); else Deaths.Add((t, e.Ship, e.BreakM)); break;
