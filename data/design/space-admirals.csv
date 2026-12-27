@@ -16,3 +16,5 @@ OneByOneS,25,0,0,DEFAULT,"m7-space-battle §30.12 (board order 177: a beginner i
 TaskPercent,100,100,100,DEFAULT,"m7-space-battle §30.9 (75-computer-admiral; board order 81: Easy does not know what it came for)"
 AllAtOnce,off,on,on,DEFAULT,"m7-space-battle §30.3 (All at once; Specials lead, 2026-12-27: only the attacking Collective, only when its first and last big ship would arrive more than 15 s apart; whoever lay still and tapped once when the first big one came in sight won What the Hand Left 79 of 100, now 56)"
 BehindS,0,20,20,DEFAULT,"m7-space-battle §30.3 (All at once)"
+Charge,off,off,on,DEFAULT,"m7-space-battle §30.13 (Hard must be hard, the Admiral, 2026-12-27: who is come to waits at home, who attacks with equally fast ships goes straight in, all together)"
+PlaceLater,off,off,on,DEFAULT,"m7-space-battle §30.13 (in a battle about a place it wins the fight first and then stands there)"

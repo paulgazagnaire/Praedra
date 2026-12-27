@@ -7,6 +7,8 @@ public sealed partial class ComputerAdmiral
     private const int AlarmPercent = 15;          // of the time it takes: then every big ship of the guard goes for whoever stands there. DEFAULT. rule: m7-space-battle §30.10
     private const long NearPlaceMm = 4_000_000;   // on the way in the fleet stays together until it is so near to the place
     private const long InsideMm = 400_000;        // it stands so far inside the ring at least
+    private const int MostPercent = 60, DecidedPercent = 250; // it goes to the place when it has stood there for so much of the time, or its big ships are worth so much of theirs. DEFAULT. rule: m7-space-battle §30.13
+    private const int NobodyNewTicks = 900;       // DEFAULT. rule: m7-space-battle §30.13
     private const int Berths = 16;                // headings round the middle of the place that it looks at
     private readonly SortedDictionary<int, (long X, long Y)> _berth = new(); // by ship: where it stands
 
@@ -31,6 +33,7 @@ public sealed partial class ComputerAdmiral
         if (Goal is not { } place) return;
         if (Beginner && _p.Seen.Count > 0) { _berth.Clear(); return; } // he forgets what he came for as long as there is somebody to shoot at. rule: m7-space-battle §30.12
         bool guards = Guards(Cause!);
+        if (_d.PlaceLater && !guards && _stage == Stage.Fight && !Won()) { _berth.Clear(); return; }
         if (guards) Alarm();
         if (guards && !_p.View.Data.Params.HoldGuardStops) return;
         var fit = _p.Big.Where(s => !Picture.Drifts(s) && !Later(s) && s.Order?.Kind != SpaceOrderKind.Retreat).ToList();
@@ -44,6 +47,27 @@ public sealed partial class ComputerAdmiral
             _hunters.Add(s.Id); _orders.RemoveAll(o => o.Ship == s.Id && o.Kind != SpaceOrderKind.Behaviour);
             if (s.Order is not { Kind: SpaceOrderKind.Move } o || o.Points.IsEmpty || o.Points[^1] != at) Give(SpaceOrder.Move(s.Id, at));
         }
+    }
+
+    /// <summary>
+    /// The fight is as good as decided, or one of its ships has stood at the place for most of the time. Whoever parks its best ship there while the others still shoot fights with one ship less. rule: m7-space-battle §30.13
+    /// </summary>
+    private bool Won()
+    {
+        var (ship, ticks) = _p.View.TaskHeld;
+        if (ship >= 0 && ticks * 100 >= Cause!.Ready * MostPercent && _p.Mine(ship) != null) return true;
+        long own = _p.Big.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Where(f => !f.Class.Small).Sum(f => Left(f.Class, f.Hull)) + Hidden();
+        return own * 100 >= foes * DecidedPercent;
+    }
+
+    private readonly SortedDictionary<int, long> _met = new(); private long _came = -1; private int _metAt = -1; // every enemy it has met and its cost; its own when it came; when it met the last new one
+
+    /// <summary>What it has not met yet, reckoned as if they had brought as much as it did itself. When nobody new has come for a minute and a half, nobody else comes. rule: m7-space-battle §30.13</summary>
+    private long Hidden()
+    {
+        if (_came < 0) _came = _p.Own.Concat(_p.Spent).Sum(s => (long)s.Class.Cost);
+        foreach (var f in _p.Foes) if (_met.TryAdd(f.Id, f.Class.Cost)) _metAt = _p.Tick;
+        return _metAt >= 0 && _p.Tick - _metAt > NobodyNewTicks ? 0 : Math.Max(0, _came - _met.Values.Sum()) * 1000;
     }
 
     /// <summary>How long it lives there, by how long it takes until it has done it.</summary>
