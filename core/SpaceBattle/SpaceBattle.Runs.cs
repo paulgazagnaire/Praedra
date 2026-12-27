@@ -29,9 +29,11 @@ public sealed partial class SpaceBattle
         bool early = !there && Holder(s) != JumpHold.Field; // on its way, and only its hot drive holds it there: it has the time to turn in long before
         bool stuck = there && (s.Plan is { } plan ? plan.Kind == PlanKind.LastWay && s.M.Speed == 0 || LiesIn(plan) : s.RetryAt >= 0);
         int turn = s.Class.BurnTicks + s.Class.QuarterTicks; // so long it takes to slow down and turn once
+        bool steep = early && s.Plan != null && ComesIn(s.Plan);
+        if (early && !steep && s.Class.Small && s.Plan != null && s.TurnsIn >= 0) s.TurnsIn = Tick; // a small one has swung in: when a stone sends it outwards again later, it has the time to do it once more. rule: m7-pursuit §C12
         bool waits = stuck ? Tick % RunStuckTicks != 0
             : there ? s.Plan != null && Left(s.Plan) > s.Class.BurnTicks + RunsOnTicks
-            : early ? s.Plan == null || !ComesIn(s.Plan) || s.TurnsIn >= 0 && Tick > s.TurnsIn + turn * TurnsInPercent / 100
+            : early ? !steep || s.TurnsIn >= 0 && Tick > s.TurnsIn + turn * TurnsInPercent / 100
             : s.Plan == null || Left(s.Plan) > turn || !BowOut(s.Plan.Frames[^1].M);
         if (waits) return;
         long radius = Scene.RadiusMm - EdgeRestMm, top = Math.Max(1000, Flight.TopSpeed(s.Class, s.EngineHits));
