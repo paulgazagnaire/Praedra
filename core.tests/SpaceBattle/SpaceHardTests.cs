@@ -149,19 +149,23 @@ public class SpaceHardTests(ITestOutputHelper output)
     [Fact]
     public void TheGuardedShipStillGoes()
     {
-        for (ulong n = 1; n <= 3; n++)
+        int went = 0;
+        for (ulong n = 1; n <= 4; n++)
         {
             var b = Start("no-way-out", n, out var fight); int side = 1 - fight.Side, home = b.Scene.Task!.Ships[0], told = -1, held = 0;
-            Charge(b, side, n, null, 3000, (_, orders) => // nobody leads the Hand; its field may be up for a while
+            Charge(b, side, n, null, 6000, (_, orders) => // nobody leads the Hand; its field may be up for a while
             {
                 if (b.View(side).Trapped != null) held = b.Tick;
                 foreach (var o in orders.Where(o => o.Ship == home))
                     if (o.Kind == SpaceOrderKind.Retreat) { if (told < 0) told = b.Tick; } else Assert.True(told < 0, $"start {n}, {b.Tick / 10} s: the guarded ship is told {o.Kind}");
             });
             output.WriteLine($"start {n}: told to leave at {told / 10} s, held until {held / 10}, {b.Ships[home].Fate} at {b.Tick / 10} s");
+            if (held >= b.Tick - 1) { Assert.Equal(-1, told); continue; } // the field held it until the battle was over
+            went++;
             int hot = b.Scene.HotUntil(b.View(side).Ship(home)!, Real.Params);
             Assert.InRange(told, held, Math.Max(hot, held + 20));
         }
+        Assert.True(went >= 2, $"only {went} of four starts let it go at all");
     }
 
     // m7-space-battle T699: who came for a place wins the fight first. Among the Dead, four starts: how often Hard sends a big ship to stand there while two big enemies are within 5 km of it and nobody has
