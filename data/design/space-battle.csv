@@ -99,6 +99,8 @@ CiwsThinPercent,100,Paul,"m7-space-battle §12.10 (Paul's card 2026-12-24; 61-wo
 EngineBitePoints,100,Paul,"m7-space-battle §12.10 (Paul's card 2026-12-24; 61-work-order-armour 3)"
 NoFightTicks,300,Today,"m7-space-battle §15.2 (old sheet 17.3)"
 HelplessTicks,150,Admiral,"m7-space-battle §15.3 (63-attack-orders 5; 0 = to the last ship)"
+ShotToEndTicks,50,DEFAULT,"m7-space-battle §15.3 (QA-238; 0 = it ends at once)"
+HelplessMostTicks,450,DEFAULT,"m7-space-battle §15.3 (QA-238)"
 BrokenPercent,20,Admiral,"m7-space-battle §19.10 (board order 154, 2026-12-26: less than a fifth of what it brought and of what stands against it: it hides no more; 0 = never)"
 EdgeM,300,Admiral,"m7-space-battle §19.2 (67-the-raid C1)"
 JumpTicks,150,Brief,"m7-space-battle §19.2 (67-the-raid C1; brief: about 15 s)"

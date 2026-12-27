@@ -161,7 +161,7 @@ public sealed record SpaceView(int Tick, int? Side, SpaceData Data, SpaceScene S
     public int FreePlaces(ShipView s) => Math.Max(0, s.Class.Hangar - Fighters.Count(f => f.Side == s.Side && (f.Carrier == s.Id || f.LandsOn == s.Id)));
     /// <summary>The side that has nothing left that could hurt an enemy, while the other side has: it is about to have lost. Null = none. rule: m7-space-battle §15.3</summary>
     public int? Helpless { get; init; }
-    /// <summary>In so many ticks that side has lost, when nothing changes; -1 = nobody is helpless, or its time does not run: it is kept by a field, or it is one that is hunted, runs or guards. Both sides know it. rule: m7-space-battle §15.3</summary>
+    /// <summary>In so many ticks that side has lost, when nothing changes; -1 = nobody is helpless, or its time does not run: it is kept by a field, or it is one that is hunted, runs or guards; or it is over, and one of its ships is still being shot to pieces. Both sides know it. rule: m7-space-battle §15.3</summary>
     public int HelplessIn { get; init; } = -1;
     /// <summary>The side of which next to nothing is left: both know it. A ship of it that leaves is seen from everywhere, with the tick in which it will be gone. Null = none. rule: m7-space-battle §19.10</summary>
     public int? Broken { get; init; }
@@ -213,7 +213,7 @@ public sealed partial class SpaceBattle
         {
             Reserve = side is int mine ? Reserve(mine).Select(s => s.Id).ToImmutableArray() : ImmutableArray<int>.Empty, NextAt = side is int me && _due[me].Count > 0 && !GaveUp(me) ? _due[me][0] : -1, Shut = Shut,
             KnownGone = side is int told ? _ships.Where(s => s.Side != told && (s.GoneFor & Bit(told)) != 0).Select(s => s.Id).ToImmutableArray() : ImmutableArray<int>.Empty,
-            Helpless = Helpless, HelplessIn = Helpless is int lost && HelplessCounts(lost) && !IsKept(lost) ? Data.Params.HelplessTicks - (Tick - _couldHurt[lost] - _helplessHeld[lost]) : -1, Broken = Broken, TaskLeft = Scene.Task is { Kind: not SpaceTaskKind.Hold } about ? about.Count(_ships).There : -1, TaskHeld = LongestThere, TaskThere = _ships.Count(s => s.Holds > 0), TaskStops = GuardStops, AdmiralPercent = side is int led ? AdmiralPercent(led) : 0, Front = Front, FreeAt = side is int runs ? LetsGoAt(runs) : -1, LetsGoAt = side is int hunts ? LetsGoAt(1 - hunts) : -1, Trapped = side is int kept ? TrapOf(kept) : null, Contacts = side is int far ? ContactsOf(far) : ImmutableArray<Contact>.Empty,
+            Helpless = Helpless, HelplessIn = Helpless is int lost && HelplessCounts(lost) && !IsKept(lost) ? Math.Max(-1, Data.Params.HelplessTicks - (Tick - _couldHurt[lost] - _helplessHeld[lost])) : -1, Broken = Broken, TaskLeft = Scene.Task is { Kind: not SpaceTaskKind.Hold } about ? about.Count(_ships).There : -1, TaskHeld = LongestThere, TaskThere = _ships.Count(s => s.Holds > 0), TaskStops = GuardStops, AdmiralPercent = side is int led ? AdmiralPercent(led) : 0, Front = Front, FreeAt = side is int runs ? LetsGoAt(runs) : -1, LetsGoAt = side is int hunts ? LetsGoAt(1 - hunts) : -1, Trapped = side is int kept ? TrapOf(kept) : null, Contacts = side is int far ? ContactsOf(far) : ImmutableArray<Contact>.Empty,
             Fighters = _fighters.Where(f => side is int k ? Seen(k, f) : !f.Gone).Select(f => FighterOf(f, side == null || f.Side == side)).ToImmutableArray(),
         };
     }
