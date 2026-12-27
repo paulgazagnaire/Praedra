@@ -45,6 +45,8 @@ public partial class SpaceFx : MultiMeshInstance3D
     public void Piece(Vector3 tail, Vector3 head, float w0, float w1, Vector3 c, float a = 1) => Put(tail, head - tail, w0, w1, c, a, 2, 0, 1, 0);
     /// <summary>The thin wavering trail of a shell; it is brightest at the shell.</summary>
     public void Trail(Vector3 end, Vector3 shell, float w0, float w1, Vector3 c, float a, float seed, float waver) => Put(end, shell - end, w0, w1, c, a, 3, seed, waver, 0);
+    /// <summary>One piece of such a trail, from this part of it to that (0 at its end, 1 at the shell).</summary>
+    public void TrailPiece(Vector3 end, Vector3 shell, float w0, float w1, Vector3 c, float a, float seed, float from, float until) => Put(end, shell - end, w0, w1, c, a, 3.25f, seed, from, until);
     /// <summary>Gas that shoots out of a hole and spreads until it is gone; fire: how much of it burns; spent: 0 while the hole blows, 1 when the last of it is rags.</summary>
     public void Leak(Vector3 hole, Vector3 end, float half, Vector3 c, float a, float seed, float fire, float spent = 0) => Put(hole, end - hole, half, half, c, a, 5, seed, fire, spent);
     /// <summary>The blow on a shield: a bow of light round the place where it was struck, bulging towards the gun; its light runs out to both sides. radius: of the bow; run: 0 to 1.</summary>

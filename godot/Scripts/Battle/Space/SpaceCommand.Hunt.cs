@@ -56,6 +56,6 @@ public partial class SpaceCommand
     void ComesBack(int ship, float last)
     {
         if (_view.Ship(ship) is not { } foe || Own().MinBy(s => Gap(s, foe)) is not { } near) return; float far = Gap(near, foe) / 1e6f; string says = $"The {_log.Ships[ship].Class} again, {(far < 0.95f ? $"{Math.Max(100, Mathf.RoundToInt(far * 10) * 100)} m" : $"{Mathf.RoundToInt(far)} km")} off your {near.Class.Name}"; _sighted.Add(says); Put(ship, says, false); _closing.TryAdd(ship, -1); // a ring and time to read, also when the battle does not stop for it
-        if (far < NearAgain && foe.Class.Worth >= _screen.ReturnWorth /* not for a Hauler */ && _meets < 0 && _clock - _sightStop >= StopsAgain && StopsAtContact && _stopsSight && _screen.StopAtFirstContact && _ready) { (_meets, _meetsAt) = (ship, _clock + Appears); _back = (ship, last); }
+        if (far < NearAgain && foe.Class.Worth >= _screen.ReturnWorth /* not for a Hauler */ && !foe.Leaving /* nor for one that is on its way out: it stood for an Ark with 7% of its hull left, two seconds after the space bar (the critic of build 31, Nowhere to Hide at 3:36) */ && _meets < 0 && _clock - _sightStop >= StopsAgain && StopsAtContact && _stopsSight && _screen.StopAtFirstContact && _ready) { (_meets, _meetsAt) = (ship, _clock + Appears); _back = (ship, last); }
     }
 }

@@ -180,7 +180,7 @@ public sealed partial class SpaceBattle
             if (!HelplessCounts(side)) continue;
             // whoever is kept here has not got away. rule: m7-space-battle §21.5
             _helplessHeld[side] = _couldHurt[side] == Tick ? 0 : _helplessHeld[side] + (IsKept(side) ? 1 : 0);
-            if (Tick - _couldHurt[side] - _helplessHeld[side] < Data.Params.HelplessTicks || _couldHurt[1 - side] != Tick) continue;
+            if (HelplessFor(side) < Data.Params.HelplessTicks || _couldHurt[1 - side] != Tick || IsKept(side) || ShotToTheEnd(side)) continue; // IsKept: it can also be caught in the added time (QA-238)
             foreach (var s in _units) if (!s.Gone && s.Side == side) { s.GotAway = true; Tell(new ShipGotAway(Tick, s.Id), AllSides); }
             Finish(Scene.Task?.Stands(_ships) ?? 1 - side, SpaceEndReason.Helpless);
             return;
@@ -236,6 +236,23 @@ public sealed partial class SpaceBattle
     private bool SankTheLast(int side) => _fighters.Any(f => !f.Gone && f.Side == side) && LastShip(side) < LastShip(1 - side);
 
     private int LastShip(int side) => _ships.Where(s => s.Side == side).Select(s => s.Tally.GoneAt).DefaultIfEmpty(-1).Max();
+
+    /// <summary>It can hurt nobody any more, but one of its ships is being shot to pieces: that is seen to its end first, for a while. rule: m7-space-battle §15.3 (QA-238)</summary>
+    private bool ShotToTheEnd(int side) => ShotFor(side) > 0;
+
+    /// <summary>For so many ticks more it goes on because of the last hit on this side; 0 or less = no hit keeps it going. rule: m7-space-battle §15.3 (QA-238)</summary>
+    private int ShotFor(int side) => Math.Min(Data.Params.HelplessMostTicks - HelplessFor(side), Data.Params.ShotToEndTicks - (Tick - _ships.Where(s => !s.Gone && s.Side == side).Select(s => s.LostHullAt).DefaultIfEmpty(int.MinValue / 2).Max()));
+
+    /// <summary>So long it could hurt nobody, without the time in which it was kept. rule: m7-space-battle §15.3, §21.5</summary>
+    private int HelplessFor(int side) => Tick - _couldHurt[side] - _helplessHeld[side];
+
+    /// <summary>What both sides are told: the ticks until that side has lost, or that it is over when the hits stop. rule: m7-space-battle §15.3</summary>
+    private (int In, bool WithTheHits) HelplessEnds()
+    {
+        if (Helpless is not int side || !HelplessCounts(side) || IsKept(side)) return (-1, false);
+        int left = Data.Params.HelplessTicks - HelplessFor(side);
+        return Result == null && ShotFor(side) > Math.Max(left, 0) ? (-1, true) : (Math.Max(-1, left), false);
+    }
 
     private bool HasShip(int side) => _ships.Any(s => !s.Gone && s.Side == side);
 
