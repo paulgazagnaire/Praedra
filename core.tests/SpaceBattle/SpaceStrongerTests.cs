@@ -140,6 +140,32 @@ public class SpaceStrongerTests
         Assert.True(went >= 12, $"only {went} on their way");
     }
 
+    // m7-space-battle T645 (§30.5, board order 182): who was sent ahead to look does not lie there and let itself be shot. River of Stone, the simple leader against Normal: from the first hits on no small ship of
+    // the enemy that has come to where it was sent, and is hit there, keeps that order for longer than 5 s (the Dodger did for 130 s)
+    [Theory, InlineData(7001UL), InlineData(7002UL), InlineData(7003UL)]
+    public void TheScoutDoesNotLieUnderFire(ulong n)
+    {
+        var fight = SpaceFight.All(Design).Single(f => f.Id == "river-of-stone");
+        var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, true);
+        ISpaceCommander mine = new SimpleEnemy(fight.Side), foe = SpaceFight.Enemy(scene, 1 - fight.Side, AdmiralGrade.Normal, n);
+        var hit = new Dictionary<int, int>(); var lies = new Dictionary<int, int>(); int looked = 0;
+        while (b.Result == null && b.Tick < 1500)
+        {
+            b.Step();
+            foreach (var e in b.DrainEvents().OfType<TurnLanded>()) if (e.Hits > 0 && e.Target >= 0) hit[e.Target] = b.Tick;
+            foreach (var s in b.Ships.Where(s => s.Side != fight.Side && s.Class.Small && !s.Gone))
+            {
+                if (s.CurrentOrder is { Kind: SpaceOrderKind.Move }) looked++;
+                bool there = s.CurrentOrder is { Kind: SpaceOrderKind.Move } o && SpaceMath.Length(o.Points[^1].X - s.Motion.Xmm, o.Points[^1].Y - s.Motion.Ymm) < 500_000 && b.Tick - hit.GetValueOrDefault(s.Id, -1000) <= 50;
+                lies[s.Id] = there ? lies.GetValueOrDefault(s.Id) + 1 : 0;
+                Assert.True(lies[s.Id] <= 50, $"start {n}, {b.Tick / 10} s: {s.Class.Name} {s.Id} lies where it was sent and is hit");
+            }
+            foreach (var o in mine.Think(b.View(fight.Side))) b.Submit(o);
+            foreach (var o in foe.Think(b.View(1 - fight.Side))) b.Submit(o);
+        }
+        Assert.True(looked > 0 && hit.Count > 0, "nobody was sent ahead, or nobody was hit");
+    }
+
     private static (SB Battle, Action<int> Until) With(int side, AdmiralPlan plan, ulong n, int attacker = -1)
     {
         var b = SB.Create(Meet("shallows", "Decree+Decree II+Statute+Warrant*2+Writ*2", "Rake*2+Grudge+Hauler+Wasp*3", n) with { Attacker = attacker }, Real, n, false, false);
