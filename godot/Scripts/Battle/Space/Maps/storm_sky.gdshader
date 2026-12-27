@@ -78,8 +78,8 @@ vec4 tower(vec2 from, vec2 slant, float away, vec3 to_sun, float near, float fir
 	float sun = smoothstep(-0.55, 1.45, (dot(way, to_sun.xz) + 0.15 * to_sun.y - to_it) * n), cleft = smoothstep(-0.50, 0.55, here);
 	float broad = smoothstep(-0.15, 0.95, dot(way, normalize(to_sun.xz))), light = 1.38 * mix(broad, sun, 0.65) * before * (0.40 + 0.60 * cleft); // a tower has a bright and a dark side first of all, and heads only on it
 	float flat_on = smoothstep(0.40, -0.30, dot(slant, normalize(to_sun.xz)) / run) * broad; // with the sun in one's back a whole flank is bright at once: there it is held back, or it lies under the ships like paper
-	vec3 own = mix(vec3(0.0060, 0.0058, 0.0250), vec3(0.052, 0.045, 0.120), (0.35 + 0.65 * (0.15 - up) * n) * (0.20 + 0.80 * cleft)) + vec3(0.56, 0.49, 0.51) * light * light / (1.0 + mix(0.35, 2.2, flat_on) * light * light) * exp(-0.14 * down); // the colours of the heads above
-	return vec4(mix(own, vec3(0.034, 0.034, 0.072), mix(0.80, 0.90, flat_on) * smoothstep(0.5, mix(4.2, 3.0, flat_on), down)), hides); // the deeper, the more air lies before it
+	vec3 own = mix(vec3(0.0060, 0.0058, 0.0250), vec3(0.036, 0.031, 0.088), (0.35 + 0.65 * (0.15 - up) * n) * (0.20 + 0.80 * cleft)) + mix(0.42, 0.24, flat_on) * vec3(1.0, 0.875, 0.91) * light * light / (1.0 + mix(0.35, 2.2, flat_on) * light * light) * exp(-0.14 * down); // the colours of the heads above
+	return vec4(mix(own * 0.85, vec3(0.0125, 0.0125, 0.032), mix(0.80, 0.90, flat_on) * smoothstep(0.5, mix(4.2, 3.0, flat_on), down)), hides); // the deeper, the more air lies before it
 }
 // The floor round their feet: a carpet of small clouds, dark between them, that breaks up over the eye.
 float carpet(vec2 q) { return 0.62 * textureLod(fine_map, vec3(q.x, 7.0, q.y) * vec3(0.150, 0.05, 0.170), 0.0).r + 0.38 * textureLod(fine_map, vec3(q.x, 5.0, q.y) * vec3(0.50, 0.05, 0.56), 0.0).r; }
@@ -90,7 +90,7 @@ vec4 ground(vec2 q, vec3 to_sun, float away) {
 	float much = smoothstep(0.0, 0.55, 1.1 * broad + mix(0.9, 0.0, far) * (here - 0.45) - mix(0.27, 0.46, far) * max(off, 0.0)) * smoothstep(ends, ends - 1.1, off); if (much < 0.02) return vec4(0.0);
 	float shade = 1.0; for (int k = 1; k <= 2; k++) { float d = 1.3 * float(k * k); shade = min(shade, smoothstep(-0.7, 0.6, outside(q + sunward * d, FEET - 0.38 * d, way))); }
 	float light = clamp(0.32 + mix(2.3, 0.3, far) * lean, 0.0, 1.0) * (0.25 + 0.75 * shade), up = mix(smoothstep(0.25, 0.70, here), 0.50, 0.9 * far);
-	return vec4(mix(vec3(0.0080, 0.0085, 0.0260), vec3(0.040, 0.039, 0.088), up) + vec3(0.125, 0.112, 0.124) * light * light, much * mix(1.0, 0.55, far));
+	return vec4(mix(vec3(0.0080, 0.0085, 0.0260), vec3(0.019, 0.0185, 0.047), up) + vec3(0.090, 0.081, 0.090) * light * light, much * mix(1.0, 0.55, far));
 }
 // Both together, floor and towers.
 vec4 stand(vec2 from, vec2 slant, float away, vec3 to_sun) {
