@@ -155,6 +155,7 @@ FighterRoomM,100,DEFAULT,"m7-space-battle §14.2 (a squadron is drawn 60 m to ea
 LaunchGapTicks,5,Admiral,"m7-space-battle §14.3 (62-work-order-one-fighter B4)"
 DockRepairPerSecond,1,Today,"m7-space-battle §14.3 (m7-battle-tactical: docked squadrons repair)"
 DockRearms,on,Admiral,"m7-space-battle §14.3 (62-work-order-one-fighter B8)"
+HomeInTheLee,on,Admiral,"m7-space-battle §14.3 (order 186, 2026-12-27: squadrons come home on the side away from the enemy; off = always over the bow)"
 RearmTicks,300,Admiral,"m7-space-battle §14.3 (62-work-order-one-fighter B8)"
 WingGoInPercent,10,DEFAULT,"m7-space-battle §14.7 (the Admiral 2026-12-25: twelve squadrons are gone after 25 seconds; 100 = they never wait)"
 WingTurnBackPercent,50,Admiral,"m7-space-battle §14.7 (the Admiral 2026-12-25: they break off when the shield is back above half)"
