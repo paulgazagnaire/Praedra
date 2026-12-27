@@ -31,6 +31,8 @@ internal static partial class SpaceCmd
         if (who.StartsWith("keep+", StringComparison.Ordinal)) return new Keeps(side, Lead(who[5..], side, seed, data)!);
         if (who.StartsWith("hold+", StringComparison.Ordinal)) return new Keeps(side, Lead(who[5..], side, seed, data)!, field: true);
         if (who.StartsWith("back+", StringComparison.Ordinal)) return new Backs(side, Lead(who[5..], side, seed, data)!);
+        if (who.StartsWith("prey+", StringComparison.Ordinal)) return new Preys(side, Lead(who[5..], side, seed, data)!, guns: true);
+        if (who.StartsWith("strike+", StringComparison.Ordinal)) return new Preys(side, Lead(who[7..], side, seed, data)!, guns: false);
         if (who.StartsWith("focus+", StringComparison.Ordinal)) return new Focused(side, Lead(who[6..], side, seed, data)!, small: false);
         if (who.StartsWith("small+", StringComparison.Ordinal)) return new Focused(side, Lead(who[6..], side, seed, data)!, small: true);
         if (who.StartsWith("off+", StringComparison.Ordinal)) return new Mannered(side, Lead(who[4..], side, seed, data)!, AttackManner.KeepAway);
@@ -417,6 +419,24 @@ internal static partial class SpaceCmd
             if (v.Ships.Where(e => e.Side != side && e.Class.Small).OrderBy(e => SpaceMath.Length(e.Motion.Xmm - first.Motion.Xmm, e.Motion.Ymm - first.Motion.Ymm)).ThenBy(e => e.Id).FirstOrDefault() is not { } prey) return orders;
             var mine = orders.Where(o => v.Fighters.All(f => f.Id != o.Ship)).ToList();
             if (v.Tick % 10 == 0) foreach (var f in v.Fighters.Where(f => f.Side == side && f.State != FighterState.Rearming)) if (f.Order is not { Kind: SpaceOrderKind.Attack } o || v.Ships.All(s => s.Id != o.Target)) mine.Add(SpaceOrder.Attack(f.Id, prey.Id));
+            return mine;
+        }
+    }
+
+    /// <summary>
+    /// Leads as the other one does, but his squadrons go for the ship that the battle is about as soon as it is in sight, wherever it lies, and with <c>prey+</c> the big guns too, past everybody who guards it. rule: m7-space-battle §31.7, §14.10
+    /// </summary>
+    private sealed class Preys(int side, ISpaceCommander then, bool guns) : ISpaceCommander
+    {
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = then.Think(v);
+            if (v.Helpless == side || v.Scene.Task is not { } task || task.Side == side || v.Ships.Where(e => e.Side != side && task.Ships.Contains(e.Id)).OrderBy(e => e.Id).FirstOrDefault() is not { } prey) return orders;
+            var big = guns ? v.Ships.Where(s => s.Side == side && !s.Class.Small && s.Order?.Kind != SpaceOrderKind.Retreat).ToList() : [];
+            var mine = orders.Where(o => v.Fighters.All(f => f.Id != o.Ship) && !big.Exists(s => s.Id == o.Ship)).ToList();
+            if (v.Tick % 10 != 0) return mine;
+            foreach (var f in v.Fighters.Where(f => f.Side == side && f.State != FighterState.Rearming)) if (f.Order is not { Kind: SpaceOrderKind.Attack } o || o.Target != prey.Id) mine.Add(SpaceOrder.Attack(f.Id, prey.Id));
+            foreach (var s in big) if (s.Order is not { Kind: SpaceOrderKind.Attack } o || o.Target != prey.Id) mine.Add(SpaceOrder.Attack(s.Id, prey.Id));
             return mine;
         }
     }
