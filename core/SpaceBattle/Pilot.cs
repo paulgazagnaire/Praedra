@@ -48,6 +48,8 @@ internal readonly record struct Style(bool Astern, int BendPercent, int SpeedPer
     public int TurnPercent { get; init; }
     /// <summary>It lets a friend pass before it, but goes on slowly that way meanwhile, at the pace of the first turn: so many ticks from the start. rule: m7-space-battle §7.5</summary>
     public int CreepTicks { get; init; }
+    /// <summary>So many ticks from the start it flies at its share of top speed and lets a bigger friend draw ahead, then at full speed. 0: all the way. rule: m7-space-battle §6.1 (order 184)</summary>
+    public int BehindTicks { get; init; }
     /// <summary>A big ship turned well away from its way brakes on while its nose comes round, and does not glide on at its bend speed; a small one under way never stops to turn (§10.7). rule: m7-space-battle §7.3</summary>
     public bool BrakesOn { get; init; }
 }
@@ -86,6 +88,7 @@ internal struct Pilot
     private int _next;      // the corner the ship is on its way to
     private bool _braking;  // the last brake to rest
     private bool _straight; // corner by corner: the nose is on the line
+    private int _ticks;     // since the start, while it falls behind a friend
     public Burners B;
     /// <summary>The last brake to rest has begun.</summary>
     public readonly bool Braking => _braking;
@@ -207,7 +210,7 @@ internal struct Pilot
         int way = SpaceMath.Direction(dx, dy);
         nose = _s.Astern ? SpaceMath.Wrap((long)way + SpaceMath.HalfTurn) : way;
         // damaged engines: a ship that is faster than they could make it keeps its speed. rule: m7-space-battle §4.7, §4.8
-        long wish = v > _top && !_s.Astern && _s.SpeedPercent == 100 ? Math.Min(v, _c.TopSpeed) : _s.SlowBends ? _top : _cruise;
+        long wish = v > _top && !_s.Astern && _s.SpeedPercent == 100 ? Math.Min(v, _c.TopSpeed) : _s.SlowBends || _s.BehindTicks > 0 && _ticks++ >= _s.BehindTicks ? _top : _cruise;
         // a tight bend: ask for less speed while the way is far off. rule: m7-space-battle §7.3
         bool bend = v > _top / 50 && along * 1000 < v * 866;
         // with the nose less than a quarter turn off its way a curve brings it nearer: before that it would only carry it away. rule: m7-space-battle §10.6 (order 183)

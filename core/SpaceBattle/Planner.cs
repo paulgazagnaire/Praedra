@@ -52,10 +52,10 @@ internal sealed partial class Planner
     }
 
     /// <summary>The same for an attack whose target is out of sight: to the place where it looks for it. rule: m7-space-battle §10.5, §10.9</summary>
-    public Search Look(PlanRequest q, PlanReason why)
+    public Search Look(PlanRequest q, PlanReason why, bool forFriend = false)
     {
-        var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why };
-        s.Work = RoundTheGas(s, () => ToTheMark(s)).GetEnumerator();
+        var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, ForFriend = forFriend };
+        s.Work = NotInside(s, () => RoundTheGas(s, () => ToTheMark(s))).GetEnumerator();
         return s;
     }
 
@@ -63,10 +63,28 @@ internal sealed partial class Planner
     private IEnumerable<bool> ToTheMark(Search s)
     {
         foreach (var w in To(s, new[] { s.Q.Points })) yield return w;
-        if (s.Best != null || s.OnlyClear || s.AsMove || s.Q.Fights) yield break; // in the thick of the fight it does not turn its back for that
+        if (s.Best == null && MindsFriend(s)) foreach (var w in FallsBehind(s)) yield return w;
+        if (s.Best != null || s.OnlyClear || s.AsMove || s.Q.Fights || s.ForFriend || MindsFriend(s)) yield break; // in the thick of the fight it does not turn its back for that
         s.AsMove = true; s.Q = AsMove(s.Q);
         foreach (var w in To(s, new[] { s.Q.Points })) yield return w;
         if (s.Best == null) s.AsMove = false;
+    }
+
+    private static readonly (int Percent, int Ticks)[] Behinds = { (60, 150), (50, 200), (50, 300), (35, 300) }; // DEFAULT
+
+    /// <summary>It lets the bigger friend draw ahead: slower for a while on the same way, then behind that one's stern. The first that is free is the soonest. rule: m7-space-battle §6.1 (order 184)</summary>
+    private IEnumerable<bool> FallsBehind(Search s)
+    {
+        foreach (var r in AllRoutes(s, s.Q.From, s.Q.Points.ToList(), s.Rooms).Take(1))
+            foreach (var (percent, ticks) in Behinds)
+                foreach (bool bold in ClearThenBold)
+                {
+                    if (s.Best != null) yield break;
+                    s.Bold = bold;
+                    bool flown = Trial(s, r, new Style(false, OneBend[0], percent, _p.LightUpDegrees) { Rolls = _p.WayPercent > 0, BehindTicks = ticks }, NoStop, PlanKind.Normal);
+                    s.Bold = false;
+                    if (flown) yield return true;
+                }
     }
 
     /// <summary>
@@ -79,6 +97,18 @@ internal sealed partial class Planner
         s.Through = true;
         foreach (var w in ways()) yield return w;
         s.Through = false;
+    }
+
+    private const int LoopDegrees = 90;
+
+    /// <summary>So far it looks for a flight that does not lie inside the big friend it has met: then nothing counts but a plain flight on, no loop, no wait, no stop. rule: m7-space-battle §6.1 (order 184)</summary>
+    private static bool MindsFriend(Search s) => s.Inside != null && !s.Through;
+
+    /// <summary>Somewhere on this flight its nose points further away from where it is going than it does now, and more than <see cref="LoopDegrees"/>. rule: m7-space-battle §6.1 (order 184)</summary>
+    private static bool Loops(Search s, Route route, Frame[]? before, List<Frame> frames)
+    {
+        var from = s.Q.From; int way = SpaceMath.Direction(route.X[^1] - from.Xmm, route.Y[^1] - from.Ymm), now = Math.Max(LoopDegrees * SpaceMath.Degree, Math.Abs(SpaceMath.Delta(from.H, way)));
+        return (before ?? Enumerable.Empty<Frame>()).Concat(frames).Any(f => Math.Abs(SpaceMath.Delta(f.M.H, way)) > now);
     }
 
     /// <summary>The rocks, and the hull of a big friend as three circles along it, so wide that two hulls pass side by side. rule: m7-space-battle §6.1 (order 184)</summary>
@@ -1254,6 +1284,7 @@ internal sealed partial class Planner
         long most = Limit(s), limit = Math.Min(most, style.CornerByCorner ? LongestFlight : Math.Min(LongestFlight, lead + far * 3 / 2 + 4 * c.BurnTicks + 3 * c.QuarterTicks));
         int margin = style.Astern && s.SternFirst == null ? 100 + _p.BackwardMarginPercent : 100;
         if (s.Best != null && (lead + far * ShortestPercent / 100) * margin / 100 > most) return false;
+        if (kind != PlanKind.Normal && (s.ForFriend || MindsFriend(s))) return false; // nobody waits, stops or creeps for that. rule: m7-space-battle §6.1 (order 184)
         Trials++;
         var burners = lead > 0 ? before!.Value.B[^1] : q.Burners;
         var pilot = new Pilot(c, _p, q.EngineHits, route, style, m, burners);
@@ -1301,6 +1332,7 @@ internal sealed partial class Planner
         }
         int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c, before?.F) / StandPart); // also what it waits for a friend before it sets off (T269)
         if (cost > s.CostsAtMost || !Better(s, cost, burns, slowest, way) || GoesInside(s, before?.F) || ForLittle(s, before?.F, style.Astern, true)) return true;
+        if ((s.ForFriend || MindsFriend(s)) && Loops(s, route, before?.F, _frames)) return true;
         if (q.TurnsAtMost > 0 && (s.Target != null || s.Yields) && TurnTicks(c, q.From, (before?.F ?? Enumerable.Empty<Frame>()).Concat(_frames)) > q.TurnsAtMost) return true;
         if (q.TurnsAtMost > 0 && s.Target != null && Stands(c, style.TurnsTo == null ? before?.F : null) > LongStandTicks) return true;
         var frames = new Frame[lead + _frames.Count];

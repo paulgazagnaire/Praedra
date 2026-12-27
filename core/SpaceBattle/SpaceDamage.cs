@@ -72,11 +72,12 @@ public static class SpaceDamage
     public static long Regain(SpaceClass c, long hull, int generatorHits) => c.RegenMilli * HullRatio(hull, c) / Milli.One * (Broken - Math.Min(generatorHits, Broken)) / Broken;
 
     /// <summary>What the dial for all damage leaves of it: whoever reckons how long a ship lasts reckons with this. With shells that hurt nobody (0, tests) everybody reckons as if they did. rule: m7-space-battle §12.6</summary>
-    public static long Dialled(SpaceData data, long milli, GunKind gun = GunKind.Heavy) => Percent(data.Params, gun) is > 0 and var percent ? milli * percent / 100 : milli;
+    public static long Dialled(SpaceData data, long milli, GunKind gun = GunKind.Heavy, bool atSquadron = false) => Percent(data.Params, gun, atSquadron) is > 0 and var percent ? milli * percent / 100 : milli;
 
     /// <summary>The dial for what this kind of gun does: a squadron strikes once and flies home, so its torpedoes have one of their own, and so have its guns at another squadron, for a dogfight is over in half a minute. Shells that fly straight strike more often than the dice did, and do so much less each. Where nobody hurts anybody (0, tests) they do not either. rule: m7-space-battle §12.6</summary>
     public static int Percent(SpaceParams p, GunKind gun, bool atSquadron = false) =>
         p.DamagePercent == 0 ? 0 : gun == GunKind.Torpedo ? p.TorpedoPercent : gun == GunKind.Cannon && atSquadron ? p.DogfightPercent
+        : gun == GunKind.Ciws && atSquadron ? Math.Max(p.DamagePercent, p.CiwsAtSquadronPercent)
         : p.RealShells && gun is GunKind.Heavy or GunKind.Pulse ? p.ShellDamagePercent : p.DamagePercent;
 
     /// <summary>How many of a thousand of its shells strike this target: heavy and pulse shells of a ship fly straight on, so by how it lies; else what the dice say for its size. rule: m7-space-battle §12.3, §12.16</summary>
