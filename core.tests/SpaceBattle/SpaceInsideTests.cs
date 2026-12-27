@@ -122,6 +122,29 @@ public class SpaceInsideTests(ITestOutputHelper output)
         Assert.True(now.Taken > before.Taken && now.Worse <= before.Worse + 5, $"{now}, without the rule {before}");
     }
 
+    // m7-space-battle T666: three big ships one behind the other are sent at one enemy that lies there: each takes a place of its own to fire from, not the one where a friend that
+    // goes first will be, 24 starts each: their hulls lie over one another for less than 1 s a fight (3 to 5 s without that)
+    [Theory]
+    [InlineData("Mandate", "Barricade")]
+    [InlineData("Decree", "Barricade")]
+    public void EachItsOwnPlaceToFireFrom(string three, string enemy)
+    {
+        var data = With(p => p with { Fog = false, DamagePercent = 0, ShellDamagePercent = 0 });
+        var said = new (int Ticks, int Fire)[24];
+        Parallel.For(0, said.Length, k =>
+        {
+            var rng = new GameRng((ulong)k + 666);
+            var b = Fight(data, 1, Open, At(three, rng.NextInt(-100, 100), -3300, 0), At(three, rng.NextInt(-100, 100), -4800, 0), At(three, rng.NextInt(-100, 100), -6300, 0), At(enemy, 0, 3000, 180));
+            for (int id = 0; id < 3; id++) b.Submit(SpaceOrder.Attack(id, 3));
+            var seen = new Stretches(b);
+            for (int t = 1; t <= 1800; t++) { b.Step(); seen.Look(); }
+            seen.Look(true);
+            said[k] = (seen.All.Sum(), Enumerable.Range(0, 3).Count(id => Away(b.Ships[id].Motion, b.Ships[3].Motion) < b.Ships[id].Class.LongReachMm));
+        });
+        output.WriteLine($"three {three}: {said.Sum(s => s.Ticks) / 240.0:0.0} s a fight inside one another, {said.Sum(s => s.Fire)} of 72 in reach");
+        Assert.True(said.Sum(s => s.Ticks) < 240 && said.All(s => s.Fire == 3), string.Join(" ", said));
+    }
+
     // m7-space-battle T644: all fourteen named fights, four starts each, both sides led: less than one stretch of more than 8 s a battle (2.4 a battle without the rule)
     [Fact, Trait("Category", "Play")]
     public void InTheNamedFights()

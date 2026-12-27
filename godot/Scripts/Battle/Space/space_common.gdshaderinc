@@ -114,10 +114,14 @@ float lamp_falls(float given_attenuation) {
 	float near = 1.0 - sqrt(sqrt(max(1.0 - sqrt(clamp(given_attenuation, 0.0, 1.0)), 0.0))), root = sqrt(near);
 	return near * near * root; // near to the power of 2.5, without a pow for every lamp
 }
+float lamp_beside(float given_attenuation) { float falls = lamp_falls(given_attenuation); return falls * falls; } // on stone (lamp_joins)
 // The light of fire on stone and steel is cream: with less blue a grey rock turns mustard yellow. Orange is the enemy's colour. Blue light (engines, guns) stays as it is.
 vec3 fire_on_stone(vec3 l) { return vec3(l.r, max(l.gb, l.r * vec2(0.88, 0.59))); }
 // The same for the engine's lamps, which are a pale yellow (SpaceScene.FireLit).
 vec3 lamp_on_stone(vec3 l) { return l.r > l.b ? vec3(l.r, min(l.g, l.r * 0.88), max(l.b, l.r * 0.59)) : l; }
+// On stone the lamp counts only close by, and what is lit already takes little more: a lamp for every hit, up to eight of them, all reaching over the whole rock and
+// all added up, made it flash white from edge to edge, brighter than the ships that fought beside it. there: what light() has gathered so far (DIFFUSE_LIGHT).
+vec3 lamp_joins(vec3 light, vec3 there) { return light * clamp(1.0 - 1.3 * dot(there, vec3(0.3, 0.6, 0.1)), 0.0, 1.0); }
 // And on a hull. Pale yellow light on dark grey steel is OLIVE, and a dozen hits painted a whole giant with it from end to end. Steel therefore gets a warm white that
 // is redder than it is green (red as strong as green, with less blue, IS olive), and what comes further along the hull is a plain grey light, and little of it.
 // Blue light (engines, guns) stays as it is.
@@ -129,6 +133,8 @@ vec3 lamp_on_steel(vec3 l, float falls) {
 vec3 burnt_out(vec3 c) { float m = max(c.r, max(c.g, c.b)); return mix(c, vec3(m), 0.45 * smoothstep(0.05, 0.6, m)) / (1.0 + 1.6 * m); }
 // The gas lies flat and far fire only grazes it; a wall that stands up takes the same light full in the face.
 vec3 fire_on_wall(vec3 l) { l = fire_on_stone(l); return l * mix(3.6, 1.0, smoothstep(0.0, 0.7, l.r)); }
+// How much of it a stone takes, already burnt out: with all of it a rock beside a fire was pale and flat all over, its sunny and its dark side gone, and the lightest thing in the picture. Blue light (engines) stays as it is.
+vec3 fire_beside(vec3 c) { return c * mix(1.0, 0.45, smoothstep(0.8, 1.3, c.r / max(c.b, 1e-4))); }
 // The glow of something that a shell has struck, from 1 (just now) to 0 (cold): white, a little yellow, deep red, and out. Hardly any orange: that is the enemy's.
 vec3 heat_ink(float hot) { float h = hot * hot; return vec3(0.95, 0.050, 0.014) * smoothstep(0.02, 0.45, hot) * (0.35 + hot) + vec3(3.4, 2.5, 1.15) * h * h + vec3(3.0, 3.1, 2.7) * h * h * h * h; }
 // Where a spot of a mark lies as seen from in front of it: along the wall, not from above, else the pattern is pulled into strings on a steep one.
