@@ -19,8 +19,9 @@ public sealed class DustRing : SpaceMap
     public override (Vector3 Colour, float Dense)? High => (new(0.082f, 0.066f, 0.048f), 20);
 
     /// <summary>The ring one fights in: flat, close under the ships, and so wide that one never sees round it.</summary>
-    static readonly RingGround Ground = new() { Side = -10, Low = 0.30f, Far = 120, Large = 35, Shade = 17.26f, Soft = 0.65f };
-    const float RingFrom = 35.2f, RingTill = 300;
+    static readonly RingGround Ground = new() { Side = -19, Low = 0.30f, Far = 21, Large = 10, Shade = 29.5f, Soft = 1.4f, Ball = 4.6f, Rim = 1.2f, Swing = 0.4f };
+    public override bool Stands => true;
+    const float RingFrom = 9.9f, RingTill = 34;
     static readonly float Side = Mathf.DegToRad(-19); static readonly Vector3 Along = new(Mathf.Cos(Side), 0, Mathf.Sin(Side)), North = new(Mathf.Sin(Side), 0, -Mathf.Cos(Side));
     const float Bend = 21; // kilometres: the banks swing round a middle that is much nearer than the planet, or they would lie there as straight walls
     public override Func<Vector3, float> Dusk(Basis sky) => Ground.Night(sky, 0.07f);
@@ -29,16 +30,16 @@ public sealed class DustRing : SpaceMap
     {
         sky.Add(new SpacePlanet // over a system that system's own; over none a desert without a town: two sands, highlands of bone, one long storm of dust
         {
-            Home = true, NoRing = true, HomeBright = 0.52f, Shone = new(0.015f, 0.0105f, 0.0115f), ShoneFrom = new Vector3(0.10f, 0.30f, 0.95f).Normalized(), Day = Ground.Day, At = Ground.World * 1000, Radius = Ground.Large * 1000, Lean = 0, Tip = 0, Bright = 0.34f, DuskWide = 0.34f, AirWide = 0.9f, Dusk = Ink.Of("#4c3c34"), Air = Ink.Of("#e8cfa6"),
+            Home = true, NoRing = true, HomeBright = 0.52f, Shone = new(0.015f, 0.0105f, 0.0115f), ShoneFrom = new Vector3(0.10f, 0.30f, 0.95f).Normalized(), Day = Ground.Day, At = Ground.World * 1000, Radius = Ground.Ball * 1000, Lean = 0, Tip = 0, Bright = 0.34f, DuskWide = 0.34f, AirWide = 0.9f, Dusk = Ink.Of("#4c3c34"), Air = Ink.Of("#e8cfa6"),
             Kind = PlanetKind.Dry, Seed = 4, Scale = 1, Mountains = 0.3f, Clouds = 0, Blown = (0.16f, MathF.PI + 0.1f, 1.25f, 0.085f, 0.10f), Colours = [Ink.Of("#5a4a3c"), Ink.Of("#9d8263"), Ink.Of("#cbb088"), Ink.Of("#e2d8c4"), Ink.Of("#eedfc0")],
         });
-        sky.Horizon = true; sky.Far = SpaceSky.Plain(new Vector3(0.0070f, 0.0052f, 0.0092f), new Vector3(0.0088f, 0.0060f, 0.0070f), 33, 1.2f).Far; sky.Stars = new StarsLook { Bright = 1.3f, Many = 9000 };
+        sky.Far = SpaceSky.Plain(new Vector3(0.0070f, 0.0052f, 0.0092f), new Vector3(0.0088f, 0.0060f, 0.0070f), 33, 1.2f).Far; sky.Stars = new StarsLook { Bright = 1.3f, Many = 3000 };
     }
 
     // ---------------------------------------------------------------- the three banks
 
     /// <summary>The banks swing in and out of the clean circles of the ring (metres; the same places along it for all three, but not the same way).</summary>
-    static float Swing(float s, float off) => 260 * MathF.Sin(s * 0.00050f + off * 0.00042f + 0.6f) + 110 * MathF.Sin(s * 0.00113f - off * 0.00070f + 2.1f);
+    static float Swing(float s, float off) => (260 * MathF.Sin(s * 0.00050f + off * 0.00042f + 0.6f) + 110 * MathF.Sin(s * 0.00113f - off * 0.00070f + 2.1f));
     /// <summary>A place in the ring: metres along it, and outward (away from the world, so to the south) from the circle that runs through the middle of the field.</summary>
     static Vector3 At(float s, float off, bool swings = true) { float a = s / (Bend * 1000), r = Bend * 1000 + off + (swings ? Swing(s, off) : 0); return Along * r * MathF.Sin(a) - North * (r * MathF.Cos(a) - Bend * 1000); }
 
@@ -59,7 +60,7 @@ public sealed class DustRing : SpaceMap
     static CloudLook Dusty(Bank b, bool east) { var rounds = Rounds(b, east).ToArray(); int seed = b.Seed * 2 + (east ? 1 : 0); return new(rounds)
     {
         Form = CloudLook.Shape.Dust, Heads = Strands(rounds, seed), Frays = Frays(rounds), Tops = Tops(rounds), Seed = seed, High = b.High, Down = 40 + b.High, Uneven = 0.25f, Long = 0.95f, Hard = 1.05f, Coarse = 0.70f, Grain = 1.0f, Thick = b.Thick, Wind = new Vector2(Along.X, Along.Z) * 0.95f, Loose = 0.8f, Haze = 0.28f, Sky = 0.7f, Facing = 0.8f,
-        Lit = new(1.04f, 0.655f, 0.291f), Edge = new(0.215f, 0.134f, 0.058f), Body = new(0.030f, 0.020f, 0.012f), Deep = new(0.0075f, 0.0052f, 0.0036f),
+        Lit = new(0.99f, 0.690f, 0.360f), Edge = new(0.205f, 0.138f, 0.068f), Body = new(0.030f, 0.020f, 0.012f), Deep = new(0.0075f, 0.0052f, 0.0036f),
     }; }
     /// <summary>A bank lies highest in its middle and runs out low at both ends.</summary>
     static float[] Tops((float X, float Z, float R)[] rounds) => [.. Enumerable.Range(0, rounds.Length).Select(i => 0.42f + 0.68f * MathF.Pow(MathF.Sin(Mathf.Pi * (i + 0.5f) / rounds.Length), 0.7f))];
@@ -96,37 +97,35 @@ public sealed class DustRing : SpaceMap
     public override IEnumerable<StrewnLook> Strewn()
     {
         BodyLook Dim(BodyLook l, float by) => l with { Dark = l.Dark * by, Pale = l.Pale * by, Dust = l.Dust * by }; var drift = -Along * 6; SpaceForm a = SpaceForms.Rubble(341, 3), b = SpaceForms.Rock(342, 3, null, 0.8f), c = SpaceForms.Rock(343, 1.5f), d = SpaceForms.Rock(344, 1.8f);
-        // swarms: dense along both sides of every bank, thin in the middle of a lane, and here and there knotted
+        // they lie in streams along the ring, as its own lines do: thickest beside the banks, and past the ends of the field they run on and thin out evenly
         (float S, float Off) Swarm(Func<double> r, float spread)
         {
-            const float Each = 2300; float s = (float)(r() * 2 - 1) * 13000; int k = (int)(r() * Sides.Length * 1.10f); bool stray = r() > 0.84;
-            for (int tries = 0; !stray && tries < 8; tries++) // a third of the knots is missing and the others are very unlike in number and size, or they stand in a row like lamp posts
+            for (int tries = 0; ; tries++)
             {
-                int n = (int)MathF.Floor(s / Each + k * 0.37f); float many = SpaceLook.Hash(n, k, 932); if (many < 0.34f || r() > many * many) { s = (float)(r() * 2 - 1) * 13000; continue; }
-                s = Mathf.Lerp(s, (n + SpaceLook.Hash(n, k, 931) - k * 0.37f) * Each, 0.35f + 0.50f * SpaceLook.Hash(n, k, 933)); break;
+                float s = (float)(r() * 2 - 1) * 26000; int k = (int)(r() * Sides.Length); float knot = SpaceLook.Hash((int)MathF.Floor(s / 3100 + k * 0.37f), k, 932); if (tries < 20 && r() > (0.30f + 0.70f * knot) * Mathf.SmoothStep(27000, 5000, MathF.Abs(s))) continue;
+                bool stray = r() > 0.72; return (s, stray ? (float)(r() * 2 - 1) * 9500 : Sides[k] + spread * (0.25f + 0.55f * knot) * (float)(r() + r() + r() - 1.5));
             }
-            return (s, k < Sides.Length ? Sides[k] + spread * (float)(r() + r() + r() - 1.5) : (float)(r() * 2 - 1) * 6500);
         }
-        (Vector3, float) In(Func<double> r, float deep, float low, float high, float spread) { var (s, off) = Swarm(r, spread); float size = low + (high - low) * (float)Math.Pow(r(), 2.4); var p = At(s, off); return (new Vector3(p.X, -deep - size - (float)(r() * r()) * 260, p.Z), size); }
-        yield return new StrewnLook(a, BodyStuff.Rubble, StrewnLook.Strew(1700, 81, r => In(r, 80, 17, 50, 420))) { Look = Dim(Loose, 0.95f), Drift = drift, Haze = (1500, 9000) };
-        yield return new StrewnLook(b, BodyStuff.Stone, StrewnLook.Strew(2100, 82, r => In(r, 80, 13, 42, 480))) { Look = Dim(Stone, 1.10f), Drift = drift, Haze = (1500, 9000) };
-        yield return new StrewnLook(c, BodyStuff.Rubble, StrewnLook.Strew(6500, 83, r => In(r, 45, 4, 14, 560))) { Look = Dim(Loose, 0.95f), Drift = drift, Haze = (1500, 9000) };
-        yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(1800, 84, r => { var (p, size) = In(r, 0, 3, 12, 520); return (p with { Y = (float)(r() * 2 - 1) * 70 }, size); })) { Look = Loose, Drift = drift, Haze = (1500, 9000) };
+        (Vector3, float) In(Func<double> r, float deep, float low, float high, float spread) { var (s, off) = Swarm(r, spread); float size = low + (high - low) * (float)Math.Pow(r(), 2.4); var p = At(s, off, MathF.Abs(off) < 4300 && MathF.Abs(s) < 8500); return (new Vector3(p.X, -deep - size - (float)(r() * r()) * 260, p.Z), size); }
+        // in the planet's shadow they are dark: the finished shadows reach over the field and no farther
+        var sun = Ground.Night(Basis.Identity, 0); IEnumerable<StrewnLook> Both(SpaceForm form, BodyStuff stuff, BodyLook look, Transform3D[] all) { foreach (bool lit in new[] { true, false }) yield return new StrewnLook(form, stuff, all.Where(t => sun(t.Origin) > 0.5f == lit).ToArray()) { Look = lit ? look : Dim(look, 0.22f), Drift = drift }; }
+        StrewnLook[] all = [.. Both(a, BodyStuff.Rubble, Dim(Loose, 0.95f), StrewnLook.Strew(1700, 81, r => In(r, 80, 17, 50, 420))), .. Both(b, BodyStuff.Stone, Dim(Stone, 1.10f), StrewnLook.Strew(2100, 82, r => In(r, 80, 13, 42, 480))),
+            .. Both(c, BodyStuff.Rubble, Dim(Loose, 0.95f), StrewnLook.Strew(6500, 83, r => In(r, 45, 4, 14, 560))), .. Both(d, BodyStuff.Stone, Loose, StrewnLook.Strew(1800, 84, r => { var (p, size) = In(r, 0, 3, 12, 520); return (p with { Y = (float)(r() * 2 - 1) * 70 }, size); }))];
+        foreach (var s in all) yield return s;
         yield return new StrewnLook(b, BodyStuff.Stone, StrewnLook.Strew(260, 85, r => (new Vector3((float)(r() * 2 - 1) * 9500, 700 + 5200 * (float)(r() * r()), (float)(r() * 2 - 1) * 9500 + 2500), 5 + 9 * (float)(r() * r())))) { Look = Dim(Stone, 0.8f), Drift = drift }; // between the camera and the field: they slide past when it moves
     }
     /// <summary>Where the swarms run: metres outward, just off both sides of each bank.</summary>
-    static readonly float[] Sides = [.. Banks.SelectMany(b => new[] { b.Off - b.Half - 60, b.Off + b.Half + 60 }), 5300, -4300];
+    static readonly float[] Sides = [.. Banks.SelectMany(b => new[] { b.Off - b.Half - 60, b.Off + b.Half + 60 }), 5500, 7300, -4500, -6200];
 
     // ---------------------------------------------------------------- the ring itself
 
     /// <summary>The ring's sheets from the planet outward, sand and bone and between them darker ones of brown violet, no two of one width; the narrow gaps of the field lie where the lanes run.</summary>
-    static ImageTexture Bands(float from, float till) => RingGround.Bands(from, till, 77, 0.05f, 1, new(35.2f, 41, 0.8f, 0.36f, 0.4f), new(41.6f, 66, 0.9f, 0.46f, 0.5f), new(66, 67, 0.45f, 0.30f, 0.3f), new(79.5f, 82.5f, 0.45f, 0.28f, 0.3f), new(100, 101.3f, 0.45f, 0.30f, 0.3f), new(67, 75, 1, 0.66f, 0.6f), new(75, 79.5f, 1, 0.38f, 0.3f), new(81, 81.4f, 0.5f, 0.6f, 0.4f), new(82.5f, 91, 1, 0.58f, 0.7f), new(91, 95.5f, 1, 0.34f, 0.3f), new(95.5f, 100, 1, 0.70f, 0.5f), new(101.3f, 109, 1, 0.52f, 0.7f), new(109, 112.2f, 0.95f, 0.36f, 0.35f),
-        new(113.6f, 113.8f, 0.5f, 0.6f, 0.4f), new(114.6f, 118.2f, 1, 0.60f, 0.6f), new(118.2f, 121.2f, 1, 0.50f, 0.7f), new(121.45f, 124.6f, 0.95f, 0.46f, 0.5f), new(125.6f, 125.75f, 0.5f, 0.5f, 0.4f), new(126.6f, 132, 1, 0.58f, 0.65f), new(132, 134.5f, 1, 0.36f, 0.3f), new(135.4f, 144, 1, 0.62f, 0.55f), new(144, 148, 1, 0.42f, 0.35f), new(150.5f, 165, 1, 0.60f, 0.7f), new(165, 177, 1, 0.44f, 0.4f), new(180, 205, 1, 0.62f, 0.6f), new(205, 219, 0.9f, 0.40f, 0.35f), new(223, 293, 0.85f, 0.56f, 0.6f));
+    static ImageTexture Bands(float from, float till) => RingGround.Bands(from, till, 77, 0.05f, 1, new(9.9f, 11.6f, 0.55f, 0.34f, 0.4f), new(11.6f, 13.0f, 0.8f, 0.40f, 0.4f), new(13.15f, 14.8f, 0.95f, 0.58f, 0.6f), new(14.8f, 16.3f, 1, 0.36f, 0.3f), new(16.5f, 17.7f, 1, 0.50f, 0.5f), new(17.7f, 18.9f, 1, 0.70f, 0.85f), new(18.9f, 20.25f, 0.9f, 0.38f, 0.3f), new(20.25f, 22.4f, 1, 0.66f, 0.85f), new(22.4f, 23.65f, 0.9f, 0.36f, 0.3f), new(23.65f, 25.1f, 1, 0.70f, 0.85f), new(25.1f, 25.9f, 0.9f, 0.42f, 0.4f), new(26.3f, 26.4f, 0.5f, 0.5f, 0.4f), new(26.8f, 29.6f, 1, 0.56f, 0.6f), new(29.6f, 30.7f, 0.9f, 0.34f, 0.3f), new(31.1f, 34, 0.8f, 0.52f, 0.5f));
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/dustring_view") }); Ground.Put(m, seen, Bands, RingFrom, RingTill, []); m.Put("rg_stony", new Vector2(1, 0)); m.Put("rg_dust", 1f); m.Put("rg_lines", 0.8f); m.Put("rg_depth", new Vector3(0.0005f, 0.0005f, 0.0009f)); /* a gap is as dark before the planet as beside it */ m.Put("along", seen.Sky * Along); m.Put("rg_noise", SpaceLook.Noise); m.Put("rg_calm", 0.50f); m.Put("rg_night", new Vector3(0.0066f, 0.0055f, 0.0078f)); m.Put("rg_pale", new Vector3(0.700f, 0.570f, 0.415f)); m.Put("rg_cold", new Vector3(0.95f, 0.97f, 1.02f)); m.Put("rg_warm", new Vector3(1.05f, 1, 0.88f)); m.Put("rg_dim", new Vector3(0.108f, 0.086f, 0.072f)); m.Put("rg_day", 0.45f); m.Put("rg_glow", new Vector3(0.15f, 0.092f, 0.040f)); m.Put("own_along", Along); m.Put("stone_dark", 0.35f); m.Put("veil_light", 0.45f); { float same = (seen.Sky * Along).Dot(Along); m.Put("turned", same > 0.9f ? 0f : same < -0.9f ? 1f : 2f); } m.Put("far", Bend); m.Put("grain", SpaceLook.Noise); m.Put("places", seen.Wide ? WidePlaces : 1f); m.Put("banks", Banks.Select(b => new Vector4(b.Off, b.Half, b.Thin, b.Room) / 1000).ToArray()); m.Put("ends", Banks.Select(b => new Vector2(b.West, b.East) / 1000).ToArray());
+        var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/dustring_view") }); Ground.Put(m, seen, Bands, RingFrom, RingTill, []); m.Put("rg_stony", new Vector2(1, 0)); m.Put("rg_dust", 1f); m.Put("rg_depth", new Vector3(0.0005f, 0.0005f, 0.0009f)); /* a gap is as dark before the planet as beside it */ m.Put("along", seen.Sky * Along); m.Put("rg_noise", SpaceLook.Noise); m.Put("rg_calm", 0.50f); m.Put("rg_night", new Vector3(0.0066f, 0.0055f, 0.0078f)); m.Put("rg_pale", new Vector3(0.715f, 0.550f, 0.360f)); m.Put("rg_cold", new Vector3(0.95f, 0.97f, 1.02f)); m.Put("rg_warm", new Vector3(1.05f, 1, 0.88f)); m.Put("rg_dim", new Vector3(0.108f, 0.086f, 0.072f)); m.Put("rg_day", 0.45f); m.Put("rg_glow", new Vector3(0.15f, 0.092f, 0.040f)); m.Put("own_along", Along); m.Put("stone_dark", 0.35f); m.Put("veil_light", 0.45f); { float same = (seen.Sky * Along).Dot(Along); m.Put("turned", same > 0.9f ? 0f : same < -0.9f ? 1f : 2f); } m.Put("far", Bend); m.Put("grain", SpaceLook.Noise); m.Put("places", seen.Wide ? WidePlaces : 1f); m.Put("banks", Banks.Select(b => new Vector4(b.Off, b.Half, b.Thin, b.Room) / 1000).ToArray()); m.Put("ends", Banks.Select(b => new Vector2(b.West, b.East) / 1000).ToArray());
         var dots = new SpaceDots(seen, m); root.AddChild(dots); var sheet = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_sheet"), RenderPriority = -69 }); sheet.Put("seen", dots.GetTexture()); sheet.Put("in_shade", 0.30f);
-        root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(1400000, 1400000), SubdivideDepth = 24, SubdivideWidth = 24 }, Layers = 2, MaterialOverride = sheet, Position = new Vector3(0, -160, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
+        root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(120000, 120000), SubdivideDepth = 24, SubdivideWidth = 24 }, Layers = 2, MaterialOverride = sheet, Position = new Vector3(0, -160, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
         SpaceBuilt.Motes(root, seen, 900, 19, new Vector3(0.50f, 0.40f, 0.24f), Along * 9, (-400, 360), (2.2f, 8));
     }
 }

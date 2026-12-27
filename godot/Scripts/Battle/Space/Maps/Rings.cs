@@ -12,7 +12,7 @@ public sealed class Rings : SpaceMap
     public override string Id => "rings";
     public override string Title => "The Rings";
     public override string Words => "Two fords through a river of stones. Hold one.";
-    public override SunLook Sun => new() { From = 300, Up = 19, Colour = new(1.0f, 0.955f, 0.88f), Strength = 1.35f, Above = new(0.080f, 0.082f, 0.105f), Below = new(0.115f, 0.092f, 0.078f), Back = new(0.80f, 0.75f, 0.68f) };
+    public override SunLook Sun => new() { From = 325, Up = 19, Colour = new(1.0f, 0.955f, 0.88f), Strength = 1.35f, Above = new(0.080f, 0.082f, 0.105f), Below = new(0.115f, 0.092f, 0.078f), Back = new(0.80f, 0.75f, 0.68f) };
     public override GasLook Gas => null;
 
     // the river: the way it runs, and how far from its middle it lies, in kilometres (the stones stand on that bow; the rules know their places). River, dust, ring and shadow all go round this ONE middle: with a middle for each the stones were a patch
@@ -22,11 +22,11 @@ public sealed class Rings : SpaceMap
     static readonly Vector3 Moon = River(5780, 435) + Vector3.Down * 60; const float MoonSize = 1250;
 
     /// <summary>The giant and its ring, in kilometres: small enough that one sees it bend, and no larger than a picture shows (Paul, 21:13: "reduce the overall size of the rings around the planet, so we display less").</summary>
-    static readonly RingGround Ground = new() { Side = -9, Far = Far, Large = 12, Shade = 26, Soft = 0.6f, Cut = new(0.42f, 2.6f) };
-    const float RingFrom = 13.4f, RingTill = 46;
+    static readonly RingGround Ground = new() { Side = -9, Far = Far, Large = 12, Shade = 26, Soft = 0.6f, Lane = new(1.22f, 5.5f, 1.3f) };
+    const float RingFrom = 8.7f, RingTill = 46;
     // pale: single bright streams; the bluish ones lie beside the river, so that the stones and the ships stand before cold ground. Towards the giant it thins out into gauze, and outward too: no edge is cut
     static ImageTexture GroundBands(float from, float till) => RingGround.Bands(from, till, 57, 0.025f, 1,
-        new(13.6f, 14.9f, 0.16f, 0.40f, 0.3f), new(15.0f, 16.3f, 0.34f, 0.44f, 0.5f), new(16.5f, 18.6f, 0.95f, 0.46f, 0.08f), new(18.6f, 19.5f, 0.95f, 0.82f, 0.5f), new(19.5f, 21.3f, 0.95f, 0.52f, 0.80f), new(21.7f, 21.8f, 0.6f, 0.6f, 0.4f),
+        new(8.8f, 10.4f, 0.50f, 0.42f, 0.4f), new(10.4f, 12.1f, 0.90f, 0.50f, 0.15f), new(12.4f, 14.2f, 0.95f, 0.46f, 0.75f), new(14.2f, 14.7f, 0.95f, 0.72f, 0.5f), new(14.7f, 16.1f, 0.90f, 0.50f, 0.70f), new(16.5f, 18.6f, 0.95f, 0.46f, 0.08f), new(18.6f, 19.5f, 0.95f, 0.82f, 0.5f), new(19.5f, 21.3f, 0.95f, 0.52f, 0.80f), new(21.7f, 21.8f, 0.6f, 0.6f, 0.4f),
         new(22.3f, 24.6f, 0.95f, 0.50f, 0.12f), new(24.5f, 27.4f, 0.95f, 0.46f, 0.60f), new(27.3f, 28.5f, 0.95f, 0.50f, 0.80f), new(28.8f, 30.3f, 0.95f, 0.54f, 0.10f), new(30.6f, 32.0f, 0.95f, 0.55f, 0.85f), new(32.0f, 32.6f, 0.95f, 0.80f, 0.5f), new(32.6f, 34.8f, 0.95f, 0.46f, 0.15f),
         new(35.3f, 35.4f, 0.5f, 0.6f, 0.4f), new(36.2f, 38.6f, 0.95f, 0.56f, 0.85f), new(38.6f, 41.6f, 0.85f, 0.48f, 0.12f), new(42.3f, 44.2f, 0.45f, 0.46f, 0.5f), new(44.5f, 45.6f, 0.18f, 0.44f, 0.3f));
 
@@ -37,7 +37,7 @@ public sealed class Rings : SpaceMap
     {
         sky.Add(new SpacePlanet
         {
-            Home = true, NoRing = true, HomeBright = 0.36f, Shone = new(0.0085f, 0.0130f, 0.0230f), ShoneFrom = new Vector3(0.10f, 0.30f, 0.95f).Normalized(), Day = Here.Day, At = Here.World * 1000, Radius = Here.Large * 1000, Lean = 0, Tip = 0, Kind = PlanetKind.Gas, Seed = 57, Belts = 17, Stirred = 0.58f, Oval = (0.53f, 2.55f, 0.062f, 3.4f), Clouds = 0, Bright = 0.32f, DuskWide = 0.20f, AirWide = 0.8f,
+            Home = true, NoRing = true, HomeBright = 0.36f, Shone = new(0.0085f, 0.0130f, 0.0230f), ShoneFrom = new Vector3(0.10f, 0.30f, 0.95f).Normalized(), Day = Here.Day, At = Here.World * 1000, Radius = Here.Ball * 1000, Lean = 0, Tip = 0, Kind = PlanetKind.Gas, Seed = 57, Belts = 17, Stirred = 0.58f, Oval = (0.53f, 2.55f, 0.062f, 3.4f), Clouds = 0, Bright = 0.32f, DuskWide = 0.20f, AirWide = 0.8f,
             Colours = [Ink.Of("#6e4f4c"), Ink.Of("#a07c68"), Ink.Of("#cdb291"), Ink.Of("#efe0c4"), Ink.Of("#f3e8d2")], Air = Ink.Of("#f0cdb8"), Dusk = Ink.Of("#5c4348"),
         });
         sky.Horizon = true; sky.Far = SpaceSky.Plain(new Vector3(0.004f, 0.004f, 0.009f), new Vector3(0.0038f, 0.0046f, 0.0085f), 21, 1.2f).Far; sky.Stars = new StarsLook { Bright = 1.4f, Many = 18000 };
@@ -74,7 +74,7 @@ public sealed class Rings : SpaceMap
     public override void More(Node3D root, SpaceSeen seen)
     {
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_view") };
-        m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; m.Put("giant", seen.Sky * new Vector3(Along.Z, 0, -Along.X) * Far * P); m.Put("inland", 92 - Far * P); m.Put("rg_grain", RingGrain.Ice); m.Put("rg_grainy", 1); m.Put("rg_lines", 1); m.Put("rg_cold", new Vector3(0.72f, 0.91f, 1.20f)); m.Put("rg_warm", new Vector3(1.05f, 1, 0.85f)); m.Put("rg_calm", 0.80f); m.Put("rg_night", new Vector3(0.0062f, 0.0078f, 0.0125f)); m.Put("rg_quiet", new Vector2(9, 30)); m.Put("rg_depth", new Vector3(0.0024f, 0.0035f, 0.0085f)); Ground.In(seen.Wide).Put(m, seen, GroundBands, RingFrom, RingTill, [.. seen.Bodies.Take(1)]); m.Put("along", seen.Sky * Along); m.Put("moon", new Vector4(Moon.X * P, 0, Moon.Z * P, MoonSize * S) / 1000);
+        m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; m.Put("giant", seen.Sky * new Vector3(Along.Z, 0, -Along.X) * Far * P); m.Put("inland", 92 - Far * P); m.Put("rg_grain", RingGrain.Ice); m.Put("rg_grainy", 1); m.Put("rg_lines", 1); m.Put("rg_cold", new Vector3(0.72f, 0.91f, 1.20f)); m.Put("rg_warm", new Vector3(1.05f, 1, 0.85f)); m.Put("rg_calm", 0.80f); m.Put("rg_night", new Vector3(0.0062f, 0.0078f, 0.0125f)); m.Put("rg_quiet", new Vector2(9, 30)); m.Put("rg_depth", new Vector3(0.0024f, 0.0035f, 0.0085f)); Ground.In(seen.Wide).Put(m, seen, GroundBands, RingFrom, RingTill, [.. seen.Bodies.OrderByDescending(b => b.Size).Take(13)]); m.Put("along", seen.Sky * Along); m.Put("moon", new Vector4(Moon.X * P, 0, Moon.Z * P, MoonSize * S) / 1000);
         float way = seen.Sky.X.X; m.Put("grown", P); m.Put("fords", new Vector4(way * West * P, way * (seen.Wide ? WideEast : East), WideFord * P + 40, seen.Wide ? WideRoom : Ford + 20) / 1000); // the dust is open where the stones leave room
         seen.Dress(m); if (seen.Over is { } l) Stuff(m, l);
         var dots = new SpaceDots(seen, m); root.AddChild(dots); var sheet = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_sheet"), RenderPriority = -69 }); sheet.Put("seen", dots.GetTexture()); sheet.Put("in_shade", 0.24f);

@@ -80,7 +80,7 @@ public sealed partial class SpaceBackdrop : Node3D
 
     static Globe Ball(SpacePlanet p, Vector3 sun)
     {
-        if (p.Look != null) { var (lies, across) = Turned(p); return new Globe(p, null, null, lies, across); } // the graphics chip paints it (SpaceHome)
+        if (p.Look != null) { var (lies, across) = Turned(p); return new Globe(p, p.Blown != null && !SpaceHome.Whole(p.Look) ? Dust(p, sun, lies, across) : null, null, lies, across); } // the graphics chip paints it (SpaceHome), but not the storm of dust that a place lays over it
         float big = p.Radius / p.At.Length(); int n = big > 0.16f ? 2048 : big > 0.07f ? 1024 : 512; var (seen, axis) = Turned(p); var e1 = axis.Cross(Math.Abs(axis.Y) < 0.9f ? Vector3.Up : Vector3.Right).Normalized(); var e2 = axis.Cross(e1); var skin = new SpaceGlobe(p); bool byNight = p.Towns > 0 || p.Shone != Vector3.Zero || p.Kind == PlanetKind.Lava; // else nobody sees more of the night side than that it is there
         var high = new float[n * n]; var cloud = p.Clouds > 0.01f ? new float[n * n] : null; var way = new Vector3[n * n]; var colour = new byte[n * n * 4];
         Parallel.For(0, n, y =>
@@ -102,6 +102,30 @@ public sealed partial class SpaceBackdrop : Node3D
         var cover = cloud == null ? null : new byte[n * n * 2];
         Parallel.For(0, n, y => { for (int x = 0; x < n; x++) { int i = y * n + x; if (way[i] == default || !byNight && way[i].Dot(sun) < -0.16f) continue; colour[i * 4 + 3] = (byte)(Relief(high, x, y, skin.Tall) * 127.5f); if (cover != null) { cover[i * 2] = (byte)Math.Clamp(cloud[i] * 255, 0, 255); cover[i * 2 + 1] = (byte)(Relief(cloud, x, y, 0.010f) * 127.5f); } } });
         return new Globe(p, Finish(n, Image.Format.Rgba8, colour), cover == null ? null : Finish(n, Image.Format.Rg8, cover), seen, axis);
+    }
+
+    /// <summary>A storm of dust for a planet that the graphics chip paints (<see cref="SpacePlanet.Blown"/> over a system): r how thick, g the light on its heaps, b how light it is itself, a the thin dust over all of the world. It lies on the same map as the planet's own pictures.</summary>
+    static ImageTexture Dust(SpacePlanet p, Vector3 sun, Basis seen, Vector3 axis)
+    {
+        const int n = 1536; float span = SpanOf(p), tall = 0.010f; var e1 = axis.Cross(Math.Abs(axis.Y) < 0.9f ? Vector3.Up : Vector3.Right).Normalized(); var e2 = axis.Cross(e1); var skin = new SpaceGlobe(p); var way = new Vector3[n * n]; var storm = new (float Dust, float Tone, float High, float Veil)[n * n]; var d = new byte[n * n * 4];
+        Parallel.For(0, n, y =>
+        {
+            for (int x = 0; x < n; x++)
+            {
+                float u = ((x + 0.5f) / n * 2 - 1) * span / 2, v = -((y + 0.5f) / n * 2 - 1) * span / 2, r2 = u * u + v * v; if (r2 > 2.24f) continue; float k = MathF.Sqrt(1 - r2 / 4); var to = seen.X * (u * k) + seen.Y * (v * k) + seen.Z * (1 - r2 / 2); if (to.Dot(sun) < -0.16f) continue; // nobody sees it at night
+                way[y * n + x] = to; storm[y * n + x] = skin.Over(new Vector3(to.Dot(e1), to.Dot(axis), to.Dot(e2)));
+            }
+        });
+        Parallel.For(0, n, y =>
+        {
+            for (int x = 0; x < n; x++)
+            {
+                int i = y * n + x; var s = storm[i]; int x0 = Math.Max(x - 1, 0), x1 = Math.Min(x + 1, n - 1), y0 = Math.Max(y - 1, 0), y1 = Math.Min(y + 1, n - 1); float slope = 1; Vector3 P(int j) => way[j] * (1 + storm[j].High * tall);
+                if (way[y * n + x0] != default && way[y * n + x1] != default && way[y0 * n + x] != default && way[y1 * n + x] != default) { var m = (P(y * n + x1) - P(y * n + x0)).Cross(P(y0 * n + x) - P(y1 * n + x)); if (m.LengthSquared() > 1e-14f) slope = Math.Clamp((Math.Max(m.Normalized().Dot(sun), 0) + 0.06f) / (Math.Max(way[i].Dot(sun), 0) + 0.06f), 0, 2); }
+                byte B(float v) => (byte)Math.Clamp(v * 255 + 0.5f, 0, 255); d[i * 4] = B(s.Dust); d[i * 4 + 1] = B(slope / 2); d[i * 4 + 2] = B(s.Tone / 2); d[i * 4 + 3] = B(s.Veil);
+            }
+        });
+        return Finish(n, Image.Format.Rgba8, d);
     }
 
     // ---------------------------------------------------------------- in the scene
@@ -138,12 +162,12 @@ public sealed partial class SpaceBackdrop : Node3D
             {
                 var flat = Piece(_globes, whole, "space_whole", -90 + Math.Min(nth++, 8)); flat.Put("ball", new Vector4(l.At.X / U, l.At.Y / U, l.At.Z / U, l.Radius / U)); flat.Put("map_x", g.Seen.X); flat.Put("map_y", g.Seen.Y); AddChild(new SpaceHome(flat, l, g.Seen, l.Day ?? p.Sun, Span)); continue;
             }
-            if (l.Look is { OOn: true } or { EOn: true }) with.Add("BAND"); if (l.Look == null && l.Day != null) with.Add("OWN_DAY"); if (l.Shone != Vector3.Zero) with.Add("SHONE"); if (l.Struck != null) with.Add("STRUCK");
+            if (l.Look is { OOn: true } or { EOn: true }) with.Add("BAND"); if (l.Look == null && l.Day != null) with.Add("OWN_DAY"); if (l.Shone != Vector3.Zero) with.Add("SHONE"); if (l.Struck != null) with.Add("STRUCK"); if (l.Look != null && g.Ground != null) with.Add("BLOWN");
             var m = Piece(_globes, whole, "space_planet", -90 + Math.Min(nth++, 8), [.. with]); m.Put("ball", new Vector4(l.At.X / U, l.At.Y / U, l.At.Z / U, l.Radius / U)); m.Put("map_x", g.Seen.X); m.Put("map_y", g.Seen.Y); m.Put("map_z", g.Seen.Z); float span = l.Look == null ? Span : SpanOf(l); m.Put("span", span);
             if (l.Look == null) m.Put("ground", g.Ground); if (g.Cover != null) m.Put("cover", g.Cover); m.Put("cloud_ink", l.CloudColour); m.Put("air", l.Air); m.Put("air_wide", l.AirWide); m.Put("dusk", l.Dusk); m.Put("dusk_wide", l.DuskWide); m.Put("bright", l.Bright); m.Put("towns", l.Towns); m.Put("lost", l.NightLost); m.Put("axis", g.Axis);
             if (l.Ring is { } ring) { m.Put("ring", new Vector4(ring.From, ring.To, ring.Thick, ring.Seed * 0.37f)); m.Put("ring_light", ring.Light); m.Put("ring_dark", ring.Dark); m.Put("noise", SpaceLook.Noise); }
             if (l.Look == null && l.Day is { } own) m.Put("day_from", own); if (l.Shone != Vector3.Zero) { m.Put("shone", l.Shone); m.Put("shone_from", l.ShoneFrom); } if (l.Struck is { } hit) { m.Put("struck_at", hit.At); m.Put("struck_wide", hit.Wide); m.Put("ripples", SpaceLook.GasMap); }
-            if (l.Look != null) { var day = l.Day ?? p.Sun; m.Put("day_from", day); m.Put("torn", l.Torn); m.Put("drowned", l.Drowned); if (l.Torn > 0 || l.Drowned > 0) m.Put("wisps", SpaceLook.GasMap); AddChild(new SpaceHome(m, l, g.Seen, day, span)); }
+            if (l.Look != null) { var day = l.Day ?? p.Sun; m.Put("day_from", day); m.Put("torn", l.Torn); m.Put("drowned", l.Drowned); if (l.Torn > 0 || l.Drowned > 0) m.Put("wisps", SpaceLook.GasMap); if (g.Ground != null) { m.Put("storm", g.Ground); m.Put("sand", l.Colours[4]); m.Put("sand_thin", l.Colours[2]); } AddChild(new SpaceHome(m, l, g.Seen, day, span)); }
         }
     }
 }

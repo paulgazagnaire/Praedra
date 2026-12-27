@@ -1,29 +1,37 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 
 namespace PraedraViewer.Battle.Space;
 
 /// <summary>
-/// The ring one fights in (Paul, 2026-12-27: "the fight should happen here, not above the planet ... I want to feel the HUGE scale of the rings. And in the background, the planet"): the ground of every place in a ring. One flat ring close below the ships,
-/// and its planet stands in the middle of it, in the same plane (Paul, 18:25: "make sure it's on the same plane"). The planet's shadow lies across the field as one long edge. Looks only: rocks and starts know nothing of it.
+/// The ring one fights in (Paul, 2026-12-27: "the fight should happen here, not above the planet"): the ground of every place in a ring. One flat ring close below the ships, small enough that a picture shows it bend; everything in a place goes round its ONE middle,
+/// or the stones are a patch of things to play with on top of a picture. The planet is out of sight, its shadow lies across the field as one long edge (Paul, 21:16: "the main thing I want to keep is the planet's shadow").
+/// The great stones do in it what they would do in a real one (Paul, 21:31: "pay attention to accretion"): each sweeps a lane that closes behind it, and wears what it has swept. Looks only: rocks and starts know nothing of it.
 /// What differs from place to place are numbers: which way it runs, its pieces, its colours. ring_ground.gdshaderinc draws it. Kilometres in here.
 /// </summary>
 public sealed record RingGround
 {
-    /// <summary>Degrees the ring runs aslant under the field; from the planet's middle to the middle of the field along the ring; the planet's radius.</summary>
-    public float Side { get; init; } = -18; public float Far { get; init; } = 70; public float Large { get; init; } = 14;
-    /// <summary>So far to both sides of the middle of the field the ring has a finer picture of its own (kilometres).</summary>
-    const float Near = 32; bool Small => Far < Near + 14; // a small ring's own picture is fine enough
+    /// <summary>Degrees the ring runs aslant under the field; from the planet's middle to the middle of the field along the ring.</summary>
+    public float Side { get; init; } = -18; public float Far { get; init; } = 26;
+    /// <summary>The radius of the planet as its shadow has it, and as its ball is drawn: smaller, or a pale lid lies at the upper edge of the widest picture.</summary>
+    public float Large { get; init; } = 12; public float Ball { get; init; } = 7.6f;
+    /// <summary>Over how many kilometres it thins out at its outer edge.</summary>
+    public float Rim { get; init; } = 2;
     /// <summary>How deep under the ships it lies.</summary>
     public float Low { get; init; } = 0.25f;
     /// <summary>The shadow: how many degrees its axis is turned from the way from the planet to the field; how soft its edge is.</summary>
     public float Shade { get; init; } = 14; public float Soft { get; init; } = 1;
+    /// <summary>1: near the field its streams swing in and out as the banks of The Dust Ring do that lie in them (DustRing.Swing). 0: clean circles.</summary>
+    public float Swing { get; init; }
 
-    /// <summary>The gap a great stone has swept: how broad, in halves of its own breadth, and how long it takes to close behind it.</summary>
-    public Vector2 Cut { get; init; } = new(1.25f, 1.7f);
+    /// <summary>The lane a great stone has swept: how broad beside it, in halves of its own breadth, and how many of those it takes to close, on the side where it reaches far and on the other. Nearer to the planet the ring runs faster than the stone: there the lane reaches ahead of it, on the outer side it trails behind.</summary>
+    public Vector3 Lane { get; init; } = new(1.25f, 6, 1.5f);
+    /// <summary>Which way everything goes round: 1 with <see cref="Side"/>, -1 against it.</summary>
+    public float Goes { get; init; } = -1;
 
     /// <summary>The same in the field of an Edict, where everything stands 22/15 farther out.</summary>
-    public RingGround In(bool wide) => wide ? this with { Grown = SpaceMap.WidePlaces, Far = Far * SpaceMap.WidePlaces, Large = Large * SpaceMap.WidePlaces } : this;
+    public RingGround In(bool wide) => wide ? this with { Grown = SpaceMap.WidePlaces, Far = Far * SpaceMap.WidePlaces, Large = Large * SpaceMap.WidePlaces, Ball = Ball * SpaceMap.WidePlaces } : this;
     float Grown { get; init; } = 1;
 
     Vector3 Along => new(MathF.Cos(Mathf.DegToRad(Side)), 0, MathF.Sin(Mathf.DegToRad(Side))); Vector3 To => new(MathF.Sin(Mathf.DegToRad(Side)), 0, -MathF.Cos(Mathf.DegToRad(Side)));
@@ -64,15 +72,19 @@ public sealed record RingGround
     /// <summary>All of it for a shader that draws it. blocks: the great stones of the field; more: others far off, where they stand (along the ring, outward), half as broad across it, half as long along it.</summary>
     public void Put(ShaderMaterial m, SpaceSeen seen, Func<float, float, ImageTexture> bands, float from, float till, SpaceBody[] blocks, params Vector4[] more)
     {
-        var w = seen.Sky * World; m.Put("rg_along", seen.Sky * Along); m.Put("rg_to", seen.Sky * To); m.Put("rg_low", -Low); m.Put("rg_far", Far); m.Put("rg_world", new Vector4(w.X, w.Y, w.Z, Large)); m.Put("rg_shade", new Vector2(Mathf.DegToRad(Shade), Soft)); m.Put("rg_bands", bands(from, till)); m.Put("rg_from", new Vector2(from, till) * Grown); m.Put("rg_near", Small ? m.GetShaderParameter("rg_bands").As<ImageTexture>() : bands(Far - Near, Far + Near)); m.Put("rg_near_from", Small ? new Vector2(from, till) * Grown : new Vector2(Far - Near, Far + Near));
-        var at = new Vector4[16]; int n = Math.Min(16, blocks.Length); var along = seen.Sky * Along; var to = seen.Sky * To;
+        var w = seen.Sky * World; m.Put("rg_along", seen.Sky * Along); m.Put("rg_to", seen.Sky * To); m.Put("rg_low", -Low); m.Put("rg_far", Far); m.Put("rg_world", new Vector4(w.X, w.Y, w.Z, Ball)); m.Put("rg_shade", new Vector3(Mathf.DegToRad(Shade), Soft, Large)); m.Put("rg_bands", bands(from, till)); m.Put("rg_from", new Vector2(from, till) * Grown);
+        var at = new Vector4[16]; var foot = new Vector4[16]; int n = Math.Min(16, blocks.Length); var along = seen.Sky * Along; var to = seen.Sky * To;
         for (int i = 0; i < n; i++)
         {
-            var p = blocks[i].At / 1000; var l = new Vector2(p.Dot(along), Far - p.Dot(to)); float broad = 0, wide = 0; var turn = Basis.FromEuler(blocks[i].Turn);
-            foreach (var v in blocks[i].Form.V) { var q = turn * v * blocks[i].Size / 1000; broad = Math.Max(broad, MathF.Abs(q.Dot(to))); wide = Math.Max(wide, MathF.Abs(q.Dot(along))); }
-            at[i] = new(MathF.Atan2(l.X, l.Y) * Far, l.Length() - Far, broad, wide);
+            // its breadth across the ring and its length along it; and where it goes through the ring the ellipse that it fills there: half its length, half its breadth, the way it lies
+            var all = new List<Vector2>(); var feet = new List<Vector2>(); var turn = blocks[i].Place;
+            foreach (var v in blocks[i].Form.V) { var q = turn * v / 1000; float x = q.Dot(along), y = Far - q.Dot(to); var l = new Vector2(MathF.Atan2(x, y) * Far, MathF.Sqrt(x * x + y * y) - Far); all.Add(l); if (MathF.Abs(q.Y + Low) < 0.10f) feet.Add(l); }
+            var (low, high) = Box(all, Vector2.Right); at[i] = new((low.X + high.X) / 2, (low.Y + high.Y) / 2, (high.Y - low.Y) / 2, (high.X - low.X) / 2); if (feet.Count < 8) continue;
+            var best = Vector2.Right; float least = float.MaxValue; for (int k = 0; k < 24; k++) { var way = Vector2.Right.Rotated(Mathf.Pi * k / 24); var (a, b) = Box(feet, way); float area = (b.X - a.X) * (b.Y - a.Y); if (area < least) { least = area; best = way; } }
+            var (from1, till1) = Box(feet, best); foot[i] = new((till1.X - from1.X) / 2, (till1.Y - from1.Y) / 2, best.X, best.Y);
         }
-        for (int i = 0; i < more.Length && n < 16; i++) at[n++] = more[i];
-        m.SetShaderParameter("rg_blocks", Variant.From(at)); m.Put("rg_block_n", n); m.Put("rg_cut", Cut);
+        static (Vector2, Vector2) Box(List<Vector2> all, Vector2 way) { var low = Vector2.One * 1e9f; var high = -low; var aside = new Vector2(-way.Y, way.X); foreach (var p in all) { var q = new Vector2(p.Dot(way), p.Dot(aside)); low = low.Min(q); high = high.Max(q); } return (low, high); }
+        for (int i = 0; i < more.Length && n < 16; i++) { foot[n] = new(more[i].W * 0.9f, more[i].Z * 0.9f, 1, 0); at[n++] = more[i]; }
+        m.SetShaderParameter("rg_blocks", Variant.From(at)); m.SetShaderParameter("rg_feet", Variant.From(foot)); m.Put("rg_block_n", n); m.Put("rg_rim", Rim); m.Put("rg_swing", Swing); m.Put("rg_lane", Lane); m.Put("rg_goes", Goes);
     }
 }
