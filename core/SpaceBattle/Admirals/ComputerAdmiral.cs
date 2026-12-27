@@ -148,6 +148,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (Goal == null && Strong() && _p.Seen.Exists(f => !f.Class.Small)) return true; // the stronger side waits for nothing: straight in, together. rule: m7-space-battle §30.4 (board order 130)
         if (_stage == Stage.Approach && Springs() is { } now) return now;
         bool onlySmall = _p.Seen.All(f => f.Class.Small);
+        if (onlySmall && KeepsTogether) return false;
         foreach (var f in _p.Seen)
         {
             if (f.Class.Small && !onlySmall) continue;
