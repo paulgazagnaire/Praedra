@@ -42,7 +42,7 @@ public partial class SpaceCommand
     }
     /// <summary>Where the ship is drawn: over the point the rules mean when it passes over a friend (order 124). Its ring, its marks and its lines are there too; goals stay on the plane.</summary>
     Vector3 Lifted(int ship) => _s.Ships[ship].Flight.Place(_clock) with { Y = _s.Ships[ship].Node.Position.Y };
-    const float RingWide = 0.6f; // of a ship's length: how far its ring stands from its middle
+    public const float RingWide = 0.6f; // of a ship's length: how far its ring stands from its middle
     bool Shown(Vector2 p) => new Rect2(Vector2.Zero, GetViewportRect().Size).HasPoint(p) && !Hides(p);
     /// <summary>The list or the panel lies over this place.</summary>
     bool Hides(Vector2 p) => OnPane(p);
