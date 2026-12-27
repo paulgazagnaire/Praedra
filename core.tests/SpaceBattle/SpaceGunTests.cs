@@ -339,9 +339,9 @@ public class SpaceGunTests
         foreach (var gun in new[] { GunKind.Heavy, GunKind.Pulse, GunKind.Ciws, GunKind.Cannon }) Assert.Equal(45, SpaceDamage.Percent(Drawn.Params, gun));
         // shells that fly straight on have a dial of their own (order 162), and then nothing else changes
         foreach (var (gun, percent) in new[] { (GunKind.Heavy, 39), (GunKind.Pulse, 39), (GunKind.Ciws, 45), (GunKind.Cannon, 45) }) Assert.Equal(percent, SpaceDamage.Percent(SpaceData.Default.Params, gun));
-        Assert.Equal(75, SpaceDamage.Percent(SpaceData.Default.Params, GunKind.Torpedo));
+        Assert.Equal(85, SpaceDamage.Percent(SpaceData.Default.Params, GunKind.Torpedo));
         Assert.Equal(100, SpaceDamage.Percent(SpaceData.Default.Params, GunKind.Cannon, true)); // squadron against squadron
-        Assert.Equal((390L, 450L, 750L), (SpaceDamage.Dialled(SpaceData.Default, 1_000), SpaceDamage.Dialled(Drawn, 1_000), SpaceDamage.Dialled(SpaceData.Default, 1_000, GunKind.Torpedo)));
+        Assert.Equal((390L, 450L, 850L), (SpaceDamage.Dialled(SpaceData.Default, 1_000), SpaceDamage.Dialled(Drawn, 1_000), SpaceDamage.Dialled(SpaceData.Default, 1_000, GunKind.Torpedo)));
         Assert.Equal(0, SpaceDamage.Percent(Harmless.Params, GunKind.Torpedo));
     }
 
