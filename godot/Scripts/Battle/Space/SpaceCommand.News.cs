@@ -34,7 +34,7 @@ public partial class SpaceCommand
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Attack } o } go when Mine(o.Ship): GoesOn(o.Ship, o.Target, go.Cause ? _cause : go.HurtsMost ? _worst : ""); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Behaviour } o } when Mine(o.Ship): Put(o.Ship, $"Your {_log.Ships[o.Ship].Class} is found. It fires back.", false); TellStill(o.Ship); break; // rule: m7-space-battle §24.7
             case Rules.SideHelpless h: // rule: m7-space-battle §15.3
-                _news.RemoveAll(n => n.Text == _helpless); if (h.Side != Side) { _harmless = h.On; if (h.On) Decided(); else { _decides = (-1, 0); Restores(true); } } if (h.On && Own().Count > 0) Put(-1, _helpless = h.Side == Side ? "You have nothing left that can hurt them." : $"Nothing they have left can hurt you. {Runs()}{(KeptBy is { } by ? $" Your {by.Class.Name}'s field does not let {(StillHere().Length == 1 ? "it" : "them")} go." : "")}", false); break;
+                _news.RemoveAll(n => n.Text == _helpless); if (h.Side != Side) { _harmless = h.On; if (h.On) Decided(); else { _decides = (-1, 0); Restores(true); } } if (h.On && Own().Count > 0) Put(-1, _helpless = h.Side == Side ? HelplessWords() : $"Nothing they have left can hurt you. {Runs()}{(KeptBy is { } by ? $" Your {by.Class.Name}'s field does not let {(StillHere().Length == 1 ? "it" : "them")} go." : "")}", false); break;
             case Rules.ShipArrived a: Arrived(a); break;
             case Rules.ShipGotAway gone: _away.Add(gone.Ship); break;
             case Rules.ShipLeft l: HasLeft(l.Ship); break;
@@ -51,20 +51,25 @@ public partial class SpaceCommand
     }
     // ---- the ones that still hold their fire while another one is shot at (order 102)
 
-    string _still; Rect2 _fireBox; const float FireWide = 56, FireHigh = 24;
+    string _still; int _fireRows; /* of words above the button, from the moment the line came: it never gets more of them and leaves the place of those it lost free, or the button would slide from under the hand */ Rect2 _fireBox; const float FireWide = 56, FireHigh = 24;
     /// <summary>The player's ships that hold their fire and have guns to end that with.</summary>
     int[] Still1() => Own().Where(s => BehaviourOf(s) == Rules.SpaceBehaviour.Passive && s.Class.LongReachMm > 0).Select(s => s.Id).ToArray();
     /// <summary>One of them was hit. Whoever stays quiet does so by himself, that may be a trap: but nobody forgets him. rule: m7-space-battle §24.7</summary>
-    void TellStill(int hit) { if (_still != null) _news.RemoveAll(n => n.Text == _still); _still = null; if (Still1().Where(i => i != hit).ToArray() is { Length: > 0 } those) Put(-1, _still = StillWords(those), false); }
+    void TellStill(int hit) { if (_still != null) _news.RemoveAll(n => n.Text == _still); else _fireRows = 0; _still = null; if (Still1().Where(i => i != hit).ToArray() is { Length: > 0 } those) Put(-1, SayStill(those), false); }
+    /// <summary>What the line says now. Three of seven are lost and their names would fit: but on two rows instead of one, so they stay "4 of your ships".</summary>
+    string SayStill(int[] those) { _still = StillWords(those, false); int rows = LinesOf(_still).Count(); if (_fireRows == 0) _fireRows = rows; else if (rows > _fireRows) _still = StillWords(those, true); return _still; }
     /// <summary>"Your Statute and your Warrant still hold their fire."</summary>
-    string StillWords(int[] those) { var all = those.Select(i => _log.Ships[i]).OrderByDescending(s => s.Length).GroupBy(s => s.Class).Select(g => g.Count() == 1 ? $"your {g.Key}" : $"your {g.Count()} {g.Key}s").ToArray(); return $"{Capital(all.Length > 3 ? $"{those.Length} of your ships" : all.Length == 1 ? all[0] : string.Join(", ", all[..^1]) + " and " + all[^1])} still {(those.Length == 1 ? "holds its" : "hold their")} fire."; }
+    string StillWords(int[] those, bool counted) { var all = those.Select(i => _log.Ships[i]).OrderByDescending(s => s.Length).GroupBy(s => s.Class).Select(g => g.Count() == 1 ? $"your {g.Key}" : $"your {g.Count()} {g.Key}s").ToArray(); return $"{Capital(all.Length > 3 || counted ? $"{those.Length} of your ships" : all.Length == 1 ? all[0] : string.Join(", ", all[..^1]) + " and " + all[^1])} still {(those.Length == 1 ? "holds its" : "hold their")} fire."; }
     /// <summary>In every picture: the line names those who are quiet now, and goes with the last of them. It stands above the others: a button must not move away from the hand when an older line goes.</summary>
-    void LayStill() { int at = _still == null ? -1 : _news.FindIndex(n => n.Text == _still); if (at < 0) { _still = null; return; } var those = Still1(); if (those.Length == 0) { _news.RemoveAt(at); _still = null; } else { var line = _news[at] with { Text = _still = StillWords(those) }; _news.RemoveAt(at); _news.Insert(0, line); } }
+    void LayStill() { int at = _still == null ? -1 : _news.FindIndex(n => n.Text == _still); if (at < 0) { _still = null; return; } var those = Still1(); if (those.Length == 0) { _news.RemoveAt(at); _still = null; } else { var line = _news[at] with { Text = SayStill(those) }; _news.RemoveAt(at); _news.Insert(0, line); } }
     /// <summary>The button on that line: exactly those fire again.</summary>
     void Wake() { var those = Still1(); _news.RemoveAll(n => n.Text == _still); _still = null; if (those.Length > 0) Give(those.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Defensive)).ToArray()); }
 
     /// <summary>The enemies that are neither destroyed nor away as far as he knows, and do not wait any more, the longest first.</summary>
     SpaceLog.Ship[] StillHere() => _log.Ships.Where(s => !s.Hand && !StillWaits(s.Id) && !_away.Contains(s.Id) && !_log.Deaths.Any(d => d.Ship == s.Id)).OrderByDescending(s => s.Length).ToArray();
+    /// <summary>It stands until it is over and counts the seconds: the line was gone after six, the list went on with "Attacking the Rake", and out of nothing came "You lost" (the critic of build 29).</summary>
+    void TellHelpless() { if (_view.Helpless != Side || _news.FindIndex(n => n.Text == _helpless) is not (>= 0 and var k)) return; _helpless = HelplessWords(); _news[k] = _news[k] with { Text = _helpless, At = _clock }; }
+    string HelplessWords() => "You have nothing left that can hurt them." + (_view.HelplessIn > 0 ? $" You lose in {(_view.HelplessIn + 9) / 10} s." : "");
     string _helpless; string Runs() { var left = StillHere(); return left.Length == 0 ? "" : $"The {string.Join(" and the ", left.GroupBy(s => s.Class).Select(g => g.Key + (g.Count() > 1 ? "s" : "")))} {(left.Length == 1 ? "runs" : "run")}."; }
     readonly HashSet<int> _away = new(); readonly List<(int Ship, int Target, string Why)> _goOn = new(); (int Ship, string Text, float At) _kill = (-1, "", -99);
     /// <summary>A ship of the player's whose enemy is gone takes the next one by itself: the line about the kill says so (64-played-a-third-time, point 9). rule: m7-space-battle §9</summary>
@@ -119,22 +124,22 @@ public partial class SpaceCommand
     /// <summary>In every picture, before anything is put beside the lines: which of them stand, and where.</summary>
     void LayNews()
     {
-        TellDoor(); TellRuns(); TellPlace(); if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, Duty != null ? TaskAim() : Chased ? ChaseAim() : Watching ? "Two Admirals fight. You watch." : _view.Scene.Attacker == Side ? "You attack. Find them." : _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships and destroy them.", _clock, false)); if (_view.Tick == 0 && Watching) _news.Add((-1, "Move the mouse to look where you like.", _clock, false)); } if (Reads >= 0) for (int i = 0; i < _news.Count; i++) _news[i] = _news[i] with { At = Math.Max(_news[i].At, _clock - Stays(_news[i]) + 1) }; _news.RemoveAll(n => _clock - n.At > Stays(n)); var before = _newsRows.ToArray(); _newsRows.Clear(); float y = 12, most = 0;
-        LayStill(); _fireBox = default; foreach (var n in _news) { var lines = LinesOf(n.Text).ToArray(); float wide = lines.Max(l => SpacePane.Wide(l)) + 48, high = 4 + lines.Length * 20; if (n.Text == _still) { _fireBox = new Rect2(16, y + high + 2, FireWide, FireHigh); high += FireHigh + 8; } _newsRows.Add((n.Ship, new Rect2(12, y, wide, high))); y += high; most = Math.Max(most, wide); }
+        TellDoor(); TellRuns(); TellPlace(); TellHelpless(); if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, Duty != null ? TaskAim() : Chased ? ChaseAim() : Watching ? "Two Admirals fight. You watch." : _view.Scene.Attacker == Side ? "You attack. Find them." : _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships and destroy them.", _clock, false)); if (_view.Tick == 0 && Watching) _news.Add((-1, "Move the mouse to look where you like.", _clock, false)); } if (Reads >= 0) for (int i = 0; i < _news.Count; i++) _news[i] = _news[i] with { At = Math.Max(_news[i].At, _clock - Stays(_news[i]) + 1) }; _news.RemoveAll(n => _clock - n.At > Stays(n)); var before = _newsRows.ToArray(); _newsRows.Clear(); float y = 12, most = 0;
+        LayStill(); _fireBox = default; foreach (var n in _news) { var lines = LinesOf(n.Text).ToArray(); float wide = lines.Max(l => SpacePane.Wide(l)) + 48, high = 4 + (n.Text == _still ? _fireRows : lines.Length) * 20; if (n.Text == _still) { _fireBox = new Rect2(16, y + high + 2, FireWide, FireHigh); high += FireHigh + 8; } _newsRows.Add((n.Ship, new Rect2(12, y, wide, high))); y += high; most = Math.Max(most, wide); }
         _wentAway.RemoveAll(g => _real - g.At > 1); _wentAway.AddRange(before.Where(r => !_newsRows.Any(n => n.Ship == r.Ship && n.Box.Position == r.Box.Position)).Select(r => (r.Box, _real))); _newsBox = _news.Count == 0 ? default : new Rect2(12, 12, most, y - 12);
     }
     float Stays((int, string Text, float, bool Lost) n) => n.Lost || n.Text == _still ? LostStays : NewsStays;
 
     /// <summary>The names on one line and what they do on the next, when it is too long for one.</summary>
-    IEnumerable<string> LinesOf(string text) => text == _still && SpacePane.Wide(text) > NewsWide && text.LastIndexOf(" still ", StringComparison.Ordinal) is var cut and > 0 ? Broken(text[..cut], NewsWide).Append(text[(cut + 1)..]) : Broken(Neutral(text), NewsWide);
+    IEnumerable<string> LinesOf(string text) => text == _still && SpacePane.Wide(text) > NewsWide && text.LastIndexOf(" still ", StringComparison.Ordinal) is var cut and > 0 ? Broken(text[..cut], NewsWide).Append(text[(cut + 1)..]) : text == _helpless && text.IndexOf(". You lose", StringComparison.Ordinal) is var end and > 0 ? Broken(text[..(end + 1)], NewsWide).Append(text[(end + 2)..]) : Broken(Neutral(text), NewsWide);
     const float NewsWide = 296; // points a line of news may be wide before it breaks: the icons of the fleets begin beside it
     /// <summary>The icon of the ship it is about, and what happened to it: the newest and the gravest bright, the others quiet.</summary>
     void WriteNews(SpacePane p)
     {
         foreach (var (n, (_, row)) in _news.Zip(_newsRows))
         {
-            float left = Math.Clamp((Stays(n) - (_clock - n.At)) / 0.4f, 0, 1); bool over = n.Ship >= 0 && n.Ship == _edgeOver, own = n.Ship >= 0 && Yours(n.Ship); var ink = over || _clock - n.At < 2.5f || n.Lost || n.Text == _still ? Bright : Look.Muted; if (n.Ship >= 0) Icon(p, 16, row.Position.Y + 4, _log.Ships[n.Ship].Class, own ? "you" : "enemy", left);
-            float y = row.Position.Y + 2; foreach (string line in LinesOf(n.Text)) { p.Words(n.Ship >= 0 ? 56 : 16, y, line, new Color(ink, left)); y += 20; } if (over) p.Fill(row.Position.X, row.Position.Y, 2, row.Size.Y, own ? Ui.You : Ui.Enemy);
+            float left = Math.Clamp((Stays(n) - (_clock - n.At)) / 0.4f, 0, 1); bool over = n.Ship >= 0 && n.Ship == _edgeOver, own = n.Ship >= 0 && Yours(n.Ship); var ink = over || _clock - n.At < 2.5f || n.Lost || n.Text == _still || n.Text == _helpless && _view.Helpless == Side ? Bright : Look.Muted; if (n.Ship >= 0) Icon(p, 16, row.Position.Y + 4, _log.Ships[n.Ship].Class, own ? "you" : "enemy", left);
+            var lines = LinesOf(n.Text).ToArray(); float y = row.Position.Y + 2 + (n.Text == _still ? _fireRows - lines.Length : 0) * 20; /* right above their button */ foreach (string line in lines) { p.Words(n.Ship >= 0 ? 56 : 16, y, line, new Color(ink, left)); y += 20; } if (over) p.Fill(row.Position.X, row.Position.Y, 2, row.Size.Y, own ? Ui.You : Ui.Enemy);
         }
         if (_fireBox.HasArea()) { bool on = _fireBox.HasPoint(Pointer); if (on) p.Fill(_fireBox.Position.X, _fireBox.Position.Y, FireWide, FireHigh, new Color(Ui.You, 0.25f)); p.Frame(_fireBox, on ? Ui.You : Look.Line); p.Words(_fireBox.GetCenter().X, _fireBox.Position.Y + 2, "Fire", on ? Bright : Look.Text, middle: true); p.Spots.Add(new(_fireBox, "fire", 0)); }
         p.Box = _newsBox; p.Dark = new Rect2(-10, -10, Math.Max(280, _newsBox.End.X + 4), _newsBox.End.Y + 8); p.Fades = new Vector4(0, 0, 130, 46);

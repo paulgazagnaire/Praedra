@@ -177,9 +177,7 @@ public sealed partial class SpaceBattle
         }
         for (int side = 0; side < 2 && Data.Params.HelplessTicks > 0; side++)
         {
-            if (side == Scene.HotSide) continue; // the hunted have not got away before they have jumped. rule: m7-pursuit §C4
-            if (side == Scene.Runs && _ships.Any(s => !s.Gone && s.Side == side && s.Hits(SpaceSystem.Jump) < SpaceDamage.Broken)) continue; // nor has whoever had no weapon to begin with, as long as one of them can jump. rule: m7-campaign-battles §Alone among enemies
-            if (side == Scene.Task?.Side) continue; // nor have the ships that are guarded. rule: m7-space-battle §31.7
+            if (!HelplessCounts(side)) continue;
             // whoever is kept here has not got away. rule: m7-space-battle §21.5
             _helplessHeld[side] = _couldHurt[side] == Tick ? 0 : _helplessHeld[side] + (IsKept(side) ? 1 : 0);
             if (Tick - _couldHurt[side] - _helplessHeld[side] < Data.Params.HelplessTicks || _couldHurt[1 - side] != Tick) continue;
@@ -242,6 +240,14 @@ public sealed partial class SpaceBattle
     /// <summary>The tick in which it lost its last ship, or in which a squadron of it dropped torpedoes after that. Now, when it never had a ship.</summary>
     private int LastBlow(int side) => _ships.Any(s => s.Side == side)
         ? Math.Max(LastShip(side), _fighters.Where(f => f.Side == side).Max(f => f.Squadron!.DroppedAt)) : Tick;
+
+    /// <summary>Whether a side has lost once it could hurt nobody for long enough. rule: m7-space-battle §15.3</summary>
+    private bool HelplessCounts(int side)
+    {
+        if (side == Scene.HotSide) return false; // the hunted have not got away before they have jumped. rule: m7-pursuit §C4
+        if (side == Scene.Runs && _ships.Any(s => !s.Gone && s.Side == side && s.Hits(SpaceSystem.Jump) < SpaceDamage.Broken)) return false; // nor has whoever had no weapon to begin with, as long as one of them can jump. rule: m7-campaign-battles §Alone among enemies
+        return side != Scene.Task?.Side && Data.Params.HelplessTicks > 0; // nor have the ships that are guarded. rule: m7-space-battle §31.7
+    }
 
     /// <summary>Nothing this side has can do anything to any enemy as they are now; bare engines alone never win a battle. rule: m7-space-battle §15.3, m7-campaign-battles §Alone among enemies</summary>
     public bool IsHelpless(int side) => !Strikes(side) && !_ships.Any(s => !s.Gone && s.Side == side && _ships.Any(t => !t.Gone && t.Side != side && CanHurt(s, t, false)));
