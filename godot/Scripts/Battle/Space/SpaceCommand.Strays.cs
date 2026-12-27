@@ -55,15 +55,15 @@ public partial class SpaceCommand
     /// <summary>"5 Gleaners, 2 Threshers from Navalia"; when that is too long for the line, "11 squadrons from Navalia".</summary>
     string TitleOf(Flock kind, Rules.FighterView[] all, float room)
     {
-        string named = KindsOf(all.Select(f => f.Class.Name)) + " " + From(kind); return SpacePane.Wide(named) <= room ? named : $"{all.Length} squadrons {From(kind)}";
+        var came = _log.Crafts.Where(c => c.Hand && c.Carrier < 0 == (kind == Flock.Planet)).GroupBy(c => c.Class).ToDictionary(g => g.Key, g => g.Count()); string named = KindsOf(all.Select(f => f.Class.Name), came) + " " + From(kind); return SpacePane.Wide(named) <= room ? named : $"{all.Length} squadrons {From(kind)}";
     }
-    /// <summary>"5 Gleaners, 2 Threshers".</summary>
-    public static string KindsOf(IEnumerable<string> classes) => string.Join(", ", classes.GroupBy(c => c).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Count()} {(g.Count() == 1 ? g.Key : g.Key == "Ox" ? "Oxen" : g.Key + "s")}"));
+    /// <summary>"5 Gleaners, 2 Threshers"; with those that came, in their order, so that no name changes its place when one is shot down.</summary>
+    public static string KindsOf(IEnumerable<string> classes, IReadOnlyDictionary<string, int> came = null) => string.Join(", ", classes.GroupBy(c => c).OrderByDescending(g => came?.GetValueOrDefault(g.Key) ?? g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Select(g => $"{g.Count()} {(g.Count() == 1 ? g.Key : g.Key == "Ox" ? "Oxen" : g.Key + "s")}"));
     /// <summary>What they do, the most of them first: "5 guard the Decree, 2 at the Barge".</summary>
     string FlockDoes(Flock kind, Rules.FighterView[] all, float room)
     {
         var does = all.GroupBy(DoesOne).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).ToArray();
-        for (int n = does.Length; n > 0; n--) { int rest = does.Skip(n).Sum(g => g.Count()); string line = string.Join(", ", does.Take(n).Select(g => Do1(g.Count(), g.Key))) + (rest > 0 ? $", +{rest}" : ""); if (n == 1 || SpacePane.Wide(line) <= room) return line; } return "";
+        for (int n = does.Length; n > 0; n--) { int rest = does.Skip(n).Sum(g => g.Count()); string line = string.Join(", ", does.Take(n).Select(g => Do1(g.Count(), g.Key))) + (rest > 0 ? $", {rest} other{(rest == 1 ? "" : "s")}" : ""); if (n == 1 || SpacePane.Wide(line) <= room) return line; } return "";
     }
     readonly Dictionary<int, (long X, long Y)> _there = new(); // the place that a squadron was sent to and has reached
     string DoesOne(Rules.FighterView f)
@@ -213,7 +213,7 @@ public partial class SpaceCommand
     /// <summary>What a right click does while only squadrons without a ship are chosen.</summary>
     (string, string, bool)? OnLoose()
     {
-        bool learns = Learns && !_right; if (_under >= 0 && !Mine(_under) && _view.Ship(_under) is { Shield: > 0, Uncovered: false }) { int told = Loose().Count(f => ToldTo(f) is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == _under); if (told == _loose.Count) return ("Go in now", "shield or not", false); if (told > 0) return ("Strike", "they wait for its shield", false); } /* what this click does, also in the pause, when the view does not know the first one yet: SendLoose */ if (_under >= 0) return learns && _host.Paused && !Mine(_under) ? ("Two-finger tap", $"strike the {_log.Ships[_under].Class}", false) : OnStrike(); if (FoeCraftAt(_mouse) is { } craft) return ("Strike", $"the {craft.Kind.Name} squadron", false);
+        if (!_right && _under < 0 && FighterAt(_mouse) is { You: true }) return null; /* its name stands there */ bool learns = Learns && !_right; if (_under >= 0 && !Mine(_under) && _view.Ship(_under) is { Shield: > 0, Uncovered: false }) { int told = Loose().Count(f => ToldTo(f) is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == _under); if (told == _loose.Count) return ("Go in now", "shield or not", false); if (told > 0) return ("Strike", "they wait for its shield", false); } /* what this click does, also in the pause, when the view does not know the first one yet: SendLoose */ if (_under >= 0) return learns && _host.Paused && !Mine(_under) ? ("Two-finger tap", $"strike the {_log.Ships[_under].Class}", false) : OnStrike(); if (FoeCraftAt(_mouse) is { } craft) return ("Strike", $"the {craft.Kind.Name} squadron", false);
         if (MarkAt(_right ? _pressed : _mouse) is >= 0 and int lost) return ("Look for it", $"the {_log.Ships[lost].Class}", false); if (Unknown(_mouse) is { } heard) return ("Go and look", Big(heard.Size), false); string go = Input.IsKeyPressed(Key.Shift) ? "Then go there" : "Go there";
         return learns && (_host.Paused || !_ordered) ? ("Two-finger tap", $"{They} there", false) : _right || _host.Paused ? (go, _loose.Count == 1 ? "and circle" : "and circle together", false) : null;
     }
