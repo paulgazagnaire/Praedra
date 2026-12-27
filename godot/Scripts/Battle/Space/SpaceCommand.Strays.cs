@@ -51,7 +51,12 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- in words
 
     /// <summary>"from Navalia"; "without a carrier".</summary>
-    string From(Flock kind) => kind == Flock.Orphans ? "without a carrier" : _log.Home is { Length: > 0 } world ? $"from {world}" : "without a ship";
+    string From(Flock kind, bool mine = true) => kind == Flock.Orphans ? "without a carrier" : CameFrom(Enumerable.Range(0, _log.Crafts.Length).Where(i => _log.Crafts[i].Carrier < 0 && _log.Crafts[i].Hand == mine));
+    /// <summary>Where these came up from, by their numbers among the squadrons of the scene: the world below, or a harvester, which stays behind the field and is no ship of the battle. A film and a battle of the test mode do not know. rule: m7-campaign-battles §Who stands where</summary>
+    string CameFrom(IEnumerable<int> squadrons)
+    {
+        if (Campaign == null) return "without a ship"; var harvesters = squadrons.Select(i => Campaign.Squadrons[i].Carrier > 0).Distinct().ToArray(); return $"from {string.Join(" and ", new[] { harvesters.Contains(false) ? Campaign.Force.System : "", harvesters.Contains(true) ? "the harvester" : "" }.Where(w => w != ""))}";
+    }
     /// <summary>"5 Gleaners, 2 Threshers from Navalia"; when that is too long for the line, "11 squadrons from Navalia".</summary>
     string TitleOf(Flock kind, Rules.FighterView[] all, float room)
     {
@@ -62,9 +67,15 @@ public partial class SpaceCommand
     /// <summary>What they do, the most of them first: "5 guard the Decree, 2 at the Barge".</summary>
     string FlockDoes(Flock kind, Rules.FighterView[] all, float room)
     {
-        var does = all.GroupBy(DoesOne).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).ToArray();
-        for (int n = does.Length; n > 0; n--) { int rest = does.Skip(n).Sum(g => g.Count()); string line = string.Join(", ", does.Take(n).Select(g => Do1(g.Count(), g.Key))) + (rest > 0 ? $", {rest} other{(rest == 1 ? "" : "s")}" : ""); if (n == 1 || SpacePane.Wide(line) <= room) return line; } return "";
+        string Line(Func<string, string> say, bool all1)
+        {
+            var does = all.GroupBy(f => say(DoesOne(f))).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).ToArray();
+            for (int n = does.Length; n > 0; n--) { int rest = does.Skip(n).Sum(g => g.Count()); string line = string.Join(", ", does.Take(n).Select(g => Do1(g.Count(), g.Key))) + (rest > 0 ? $", {rest} other{(rest == 1 ? "" : "s")}" : ""); if (SpacePane.Wide(line) <= room || n == 1 && !all1) return line; if (all1) return ""; } return "";
+        }
+        return Line(w => w, true) is { Length: > 0 } whole ? whole : Line(Short, false);
     }
+    /// <summary>The same in a word or two, for a line that must name several groups: "5 wait, 4 land, 2 at the Ark" tells more than "5 wait for the Ark's shield, 6 others".</summary>
+    static string Short(string does) => does switch { "coming home" or "land and wait" => "land", "circle there" => "circle", "fight squadrons" => "fight", _ when does.StartsWith("wait for ", StringComparison.Ordinal) => "wait", _ => does };
     readonly Dictionary<int, (long X, long Y)> _there = new(); // the place that a squadron was sent to and has reached
     string DoesOne(Rules.FighterView f)
     {
@@ -92,7 +103,7 @@ public partial class SpaceCommand
     {
         int c = BelongsTo(unit), side = _log.Units[unit].Hand ? Side : 1 - Side; var those = _view.Fighters.Where(f => f.Side == side).ToArray();
         if (c >= 0 && !_shipless.Contains(unit)) { if (_view.Ship(c) == null) return null; int aboard = those.Count(f => f.Carrier == c); return (c, aboard == 0 ? $"Your {_log.Ships[c].Class}: the last squadron is lost" : $"Your {_log.Ships[c].Class}: squadron lost, {aboard} left", "squadron lost"); }
-        var kind = c < 0 ? Flock.Planet : Flock.Orphans; if (c >= 0) _fellAlone.Add(unit); int left = those.Count(f => KindOf(f) == kind && (c < 0 || _view.Ship(f.Carrier) == null)); string about = $"squadron {From(kind)}"; bool landed = c < 0 && left == 0 && those.Any(f => f.Carrier >= 0 && _log.Crafts[f.Id - _log.Ships.Length].Carrier < 0);
+        var kind = c < 0 ? Flock.Planet : Flock.Orphans; if (c >= 0) _fellAlone.Add(unit); int left = those.Count(f => KindOf(f) == kind && (c < 0 || _view.Ship(f.Carrier) == null)); string about = $"squadron {From(kind, _log.Units[unit].Hand)}"; bool landed = c < 0 && left == 0 && those.Any(f => f.Carrier >= 0 && _log.Crafts[f.Id - _log.Ships.Length].Carrier < 0);
         return (-1, landed ? $"A {about} lost. The others are aboard your ships" : left == 0 ? $"The last {about} is lost" : $"A {about} lost, {left} left", about);
     }
 
@@ -168,7 +179,7 @@ public partial class SpaceCommand
         }
         else if (!add && mark < 0 && FoeCraftAt(p) is { } craft) { Tell(all, f => Rules.SpaceOrder.Attack(f.Id, craft.Id)); FlocksSay(all, $"go for the {craft.Kind.Name}s"); _rings.Add((craft.Way(_clock), _real, true, -1)); }
         else if (!add && Unknown(p) is { } heard) { Tell(all, f => Rules.SpaceOrder.Towards(f.Id, heard.Number)); FlocksSay(all, "go and look"); _rings.Add((Ground(p), _real, false, -1)); }
-        else if (Lead() is { } lead) { var go = all.Where(f => ToldTo(f)?.Kind != Rules.SpaceOrderKind.Recall).ToArray(); Tell(go, f => Rules.SpaceOrder.Escort(f.Id, lead.Id)); FlocksSay(go, $"go along with the {lead.Class.Name}"); } // chosen together with ships they go along with them, as the squadrons of a carrier do: sent to the place alone they are there a minute before the first ship, and nobody covers them
+        else if (Lead() is { } lead) { var go = all.Where(f => !HomeBound(f)).ToArray(); Tell(go, f => Rules.SpaceOrder.Escort(f.Id, lead.Id)); FlocksSay(go, $"go along with the {lead.Class.Name}"); } // chosen together with ships they go along with them, as the squadrons of a carrier do: sent to the place alone they are there a minute before the first ship, and nobody covers them
         else { var to = SpaceLog.Mm(Ground(p)); Tell(all, f => Rules.SpaceOrder.Move(f.Id, [.. add ? Ahead1(f) : [], to])); FlocksSay(all, add ? "go there after that" : "go there"); _rings.Add((Ground(p), _real, false, -1)); }
         if (_chosen.Count == 0) { Did(on < 0 ? "move" : Mine(on) ? "escort" : "attack"); Sent(); } else _ordered = true; return true;
     }

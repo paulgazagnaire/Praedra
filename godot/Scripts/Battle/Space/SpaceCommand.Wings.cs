@@ -63,7 +63,9 @@ public partial class SpaceCommand
     /// <summary>The key, pressed twice, has just sent them. Whoever clicks an enemy now means that one (the Admiral, 25 December, 11:18).</summary>
     bool JustStruck => _real - _struckAt < StrikeAsks && Wings().Length > 0;
     /// <summary>The enemy whose shield these squadrons wait for, beside a friend; -1: none does. rule: m7-space-battle §14.7</summary>
-    int WaitAt(IEnumerable<Rules.FighterView> wing) => StruckBy(wing.Where(f => WaitsFor(f) && _view.Ship(f.Order?.Target ?? -1) != null));
+    int WaitAt(IEnumerable<Rules.FighterView> wing) => wing.Where(f => WaitsAt(f) >= 0).GroupBy(WaitsAt).OrderByDescending(g => g.Count(IsOut)).ThenByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).DefaultIfEmpty(-1).First();
+    /// <summary>The same for one squadron. While the battle stands its view does not know yet at whom it has just been sent: then it will wait if it has torpedoes and that shield is up.</summary>
+    int WaitsAt(Rules.FighterView f) => ToldTo(f) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) is { } foe && (_looseTold.ContainsKey(f.Id) ? f.Torpedoes > 0 && foe is { Shield: > 0, Uncovered: false } : WaitsFor(f)) ? o.Target : -1;
     /// <summary>The same for the chosen ships, unless one was sent at another target after its squadrons: then the key means that one.</summary>
     int GoInAt(Rules.FighterView[] all) => WaitAt(all) is >= 0 and int on && !_chosen.Any(i => ShipsAim(i) is >= 0 and int to && to != on && _sent.GetValueOrDefault(i, -1) > _struck.GetValueOrDefault(i, 0)) ? on : -1;
     /// <summary>What this ship attacks, as far as anybody sees it; -1: nothing.</summary>
@@ -77,7 +79,7 @@ public partial class SpaceCommand
     string _struckSays; // the last strike in words: in the pause the battle's view does not know of it yet
     void StrikeAt(int on)
     {
-        bool now = Wings().Any(f => f.Order is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == on && WaitsFor(f)); string cls = _log.Units[on].Class; _struckSays = now ? $"Strike. They go in at the {cls} now, shield or not." : $"Strike. They go for the {cls}{TorpedoWord(on)}."; Told(now ? $"go in at the {cls} now" : $"go for the {cls}"); foreach (int i in _chosen) _struck[i] = _real; foreach (var f in Wings()) Send(Rules.SpaceOrder.Attack(f.Id, on)); _rings.Add((default, _real, true, on)); foreach (int i in _chosen.Where(i => Wing(i).Any())) _winged[i] = (true, _view.Tick); Sent();
+        bool now = Wings().Any(f => WaitsAt(f) == on); string cls = _log.Units[on].Class; _struckSays = now ? $"Strike. They go in at the {cls} now, shield or not." : $"Strike. They go for the {cls}{TorpedoWord(on)}."; Told(now ? $"go in at the {cls} now" : $"go for the {cls}"); foreach (int i in _chosen) _struck[i] = _real; foreach (var f in Wings()) Send(Rules.SpaceOrder.Attack(f.Id, on)); _rings.Add((default, _real, true, on)); foreach (int i in _chosen.Where(i => Wing(i).Any())) _winged[i] = (true, _view.Tick); Sent();
     }
     /// <summary>A click while the squadrons wait for a word.</summary>
     void TakeStrike(int on, Vector2 at)
@@ -118,7 +120,7 @@ public partial class SpaceCommand
     (string, string, bool)? OnStrike()
     {
         int on = _edgeOver >= 0 ? _edgeOver : _under; if (on < 0) return ("Circle here", "or click an enemy", false); if (Mine(on)) return ("Guard", $"the {_log.Ships[on].Class}", false); if (_shown?.Strikes is not { } s || s.On != on || s.List.Count == 0) return ("Strike", $"the {_log.Ships[on].Class}", false);
-        if (Wings().Any(f => WaitsFor(f) && f.Order?.Target == on)) return ("Go in now", "shield or not", false); if (s.List.Any(q => q.Now)) return ("Strike", _view.Ship(on)?.Uncovered == true ? "nobody covers it: torpedoes now" : "torpedoes now", false); if (s.List.All(q => q.Glances && (q.Empty || !Wings().Any(f => f.Class.Name == q.Class && f.Torpedoes > 0)))) return ("Strike", "no torpedoes: no harm to it", true); if (Guards(on) is > 1 and int guns) return ("Strike", $"{guns} ships guard it with CIWS", true); int lives = s.List.Where(q => q.LivesTicks >= 0).Select(q => q.LivesTicks).DefaultIfEmpty(-1).Min();
+        if (Wings().Any(f => WaitsAt(f) == on)) return ("Go in now", "shield or not", false); if (s.List.Any(q => q.Now)) return ("Strike", _view.Ship(on)?.Uncovered == true ? "nobody covers it: torpedoes now" : "torpedoes now", false); if (s.List.All(q => q.Glances && (q.Empty || !Wings().Any(f => f.Class.Name == q.Class && f.Torpedoes > 0)))) return ("Strike", "no torpedoes: no harm to it", true); if (Guards(on) is > 1 and int guns) return ("Strike", $"{guns} ships guard it with CIWS", true); int lives = s.List.Where(q => q.LivesTicks >= 0).Select(q => q.LivesTicks).DefaultIfEmpty(-1).Min();
         if (s.List.Any(q => q.ShieldUp)) return ("Strike", "they wait for its shield", false); return lives is >= 0 and < 80 ? ("Strike", $"its CIWS kills in {(lives + 9) / 10} s", true) : ("Strike", "with guns", false);
     }
 
