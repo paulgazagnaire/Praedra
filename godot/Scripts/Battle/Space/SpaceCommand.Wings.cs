@@ -73,7 +73,7 @@ public partial class SpaceCommand
     /// <summary>The line in the list answers in the moment of the click, also while the battle stands.</summary>
     void Told(string words) { foreach (int i in _chosen) if (Wing(i).Count() is > 0 and int n) { _toldWing[i] = _real; _wingNews[i] = (Do1(n, words), _view.Tick); } FlocksSay(Loose(), words); }
     /// <summary>"6 go for the Rake", "1 goes for the Rake".</summary>
-    static string Do1(int n, string words) { string verb = words.Split(' ')[0]; return $"{n} {(n != 1 ? words : (verb is "go" ? "goes" : verb is "come" or "wait" or "stay" or "guard" or "circle" or "fight" or "land" ? verb + "s" : verb) + words[verb.Length..])}"; }
+    static string Do1(int n, string words) { string verb = words.Split(' ')[0]; return $"{n} {(n != 1 ? words : words == "on their way" ? "on its way" : words == "land and wait" ? "lands and waits" : (verb is "go" ? "goes" : verb is "come" or "wait" or "stay" or "guard" or "circle" or "fight" or "land" ? verb + "s" : verb) + words[verb.Length..])}"; }
     string _struckSays; // the last strike in words: in the pause the battle's view does not know of it yet
     void StrikeAt(int on)
     {

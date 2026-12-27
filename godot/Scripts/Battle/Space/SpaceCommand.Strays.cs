@@ -65,12 +65,13 @@ public partial class SpaceCommand
         var does = all.GroupBy(DoesOne).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).ToArray();
         for (int n = does.Length; n > 0; n--) { int rest = does.Skip(n).Sum(g => g.Count()); string line = string.Join(", ", does.Take(n).Select(g => Do1(g.Count(), g.Key))) + (rest > 0 ? $", +{rest}" : ""); if (n == 1 || SpacePane.Wide(line) <= room) return line; } return "";
     }
+    readonly Dictionary<int, (long X, long Y)> _there = new(); // the place that a squadron was sent to and has reached
     string DoesOne(Rules.FighterView f)
     {
-        string The(int unit) => unit < _log.Ships.Length ? $"the {_log.Ships[unit].Class}" : "squadrons"; if (_looseSays.TryGetValue(f.Id, out var said) && said.Tick >= _view.Tick) return said.Words; if (f.Prey >= 0) return "fight squadrons"; if (HomeBound(f)) return ToldTo(f)?.Kind == Rules.SpaceOrderKind.Recall ? "coming home" : "land"; /* a bomber that waits on a deck for the shield of its target */ switch (ToldTo(f))
+        string The(int unit) => unit < _log.Ships.Length ? $"the {_log.Ships[unit].Class}" : "squadrons"; if (_looseSays.TryGetValue(f.Id, out var said) && said.Tick >= _view.Tick) return said.Words; if (f.Prey >= 0) return "fight squadrons"; if (HomeBound(f)) return ToldTo(f)?.Kind == Rules.SpaceOrderKind.Recall ? "coming home" : "land and wait"; /* a bomber, told to strike a ship whose shield still holds, waits for that aboard */ switch (ToldTo(f))
         {
             case { Kind: Rules.SpaceOrderKind.Attack } o: return f.Waits ? $"wait for {The(o.Target)}'s shield" : $"at {The(o.Target)}";
-            case { Kind: Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back or Rules.SpaceOrderKind.Stop, Points: { IsDefaultOrEmpty: false } to }: return f.Motion is { } m && Rules.SpaceMath.Length(m.Xmm - to[^1].X, m.Ymm - to[^1].Y) > 3_000L * _view.Data.Params.FighterRingM ? "on their way" : "circle there"; // three of its rings from the middle it is not there yet: they come in on wide curves
+            case { Kind: Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back or Rules.SpaceOrderKind.Stop, Points: { IsDefaultOrEmpty: false } to }: if (f.Motion is not { } m || Rules.SpaceMath.Length(m.Xmm - to[^1].X, m.Ymm - to[^1].Y) <= 2_000L * _view.Data.Params.FighterRingM) _there[f.Id] = to[^1]; return _there.TryGetValue(f.Id, out var at) && at == to[^1] ? "circle there" : "on their way"; // who was there once is there: they circle on wide curves
             case { Kind: Rules.SpaceOrderKind.Escort } o: return $"guard {The(o.Target)}";
         }
         return f.Guards >= 0 ? $"guard {The(f.Guards)}" : "circle";
@@ -91,7 +92,8 @@ public partial class SpaceCommand
     {
         int c = BelongsTo(unit), side = _log.Units[unit].Hand ? Side : 1 - Side; var those = _view.Fighters.Where(f => f.Side == side).ToArray();
         if (c >= 0 && !_shipless.Contains(unit)) { if (_view.Ship(c) == null) return null; int aboard = those.Count(f => f.Carrier == c); return (c, aboard == 0 ? $"Your {_log.Ships[c].Class}: the last squadron is lost" : $"Your {_log.Ships[c].Class}: squadron lost, {aboard} left", "squadron lost"); }
-        var kind = c < 0 ? Flock.Planet : Flock.Orphans; if (c >= 0) _fellAlone.Add(unit); int left = those.Count(f => KindOf(f) == kind && (c < 0 || _view.Ship(f.Carrier) == null)); string about = $"squadron {From(kind)}"; return (-1, left == 0 ? $"The last {about} is lost" : $"A {about} lost, {left} left", about);
+        var kind = c < 0 ? Flock.Planet : Flock.Orphans; if (c >= 0) _fellAlone.Add(unit); int left = those.Count(f => KindOf(f) == kind && (c < 0 || _view.Ship(f.Carrier) == null)); string about = $"squadron {From(kind)}"; bool landed = c < 0 && left == 0 && those.Any(f => f.Carrier >= 0 && _log.Crafts[f.Id - _log.Ships.Length].Carrier < 0);
+        return (-1, landed ? $"A {about} lost. The others are aboard your ships" : left == 0 ? $"The last {about} is lost" : $"A {about} lost, {left} left", about);
     }
 
     // ---------------------------------------------------------------- their lines, below the ships
