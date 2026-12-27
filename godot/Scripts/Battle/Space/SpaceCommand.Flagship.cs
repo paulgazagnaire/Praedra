@@ -39,7 +39,7 @@ public partial class SpaceCommand
     /// <summary>What this battle's own forecast says of going home: "four of your five can still get out"; null: it is not there yet, and the line says what was counted in others.</summary>
     string CanStill()
     {
-        int all = _rest1.Length, get = Math.Min(_homeGets, all); if (get < 0) return null; if (all == 1) return get == 1 ? "it can still get out" : "it will hardly get out"; if (get == 0) return "hardly one of them gets out";
+        int all = _rest1.Length, get = Math.Min(_homeGets, all); if (get < 0) return null; if (all == 1) return get == 1 ? "it can still get out" : "it may not get out"; if (get == 0) return all == 2 ? "perhaps one of them gets out" : "few of them get out"; // whom it gives up gets away in half of the cases
         return get == all ? $"{(all == 2 ? "both" : $"all {Said(all)}")} can still get out" : $"{Said(get)} of your {Said(all)} can still get out";
     }
     /// <summary>What comes of either, as it was counted: two lines, and both are buttons. How many such battles are still won is no number: ten of 44, but four of them are won as well when everybody goes home (No Way Out), so "one in four" promised too much (the critic).</summary>
