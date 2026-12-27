@@ -1484,8 +1484,10 @@ public sealed partial class SpaceBattle
     private const int UnderFireTicks = 50; // rule: m7-space-battle §10.7 (order 174)
 
     /// <summary>A small ship that is being struck, hardly moves and will not for a while. rule: m7-space-battle §10.7</summary>
-    private bool StandsUnderFire(SpaceShip s) => _planner.NeverStands(s.Class) && IsUnderFire(s) && s.M.Speed * 10 < s.Class.TopSpeed
-        && (s.Plan is not { } p || p.Frames[Math.Min(Math.Max(0, Tick - p.Start) + Data.Params.SmallStandTicks, p.Frames.Length - 1)].M.Speed * 10 < s.Class.TopSpeed);
+    private bool StandsUnderFire(SpaceShip s) => _planner.NeverStands(s.Class) && IsUnderFire(s) && Slow(s, s.M)
+        && (s.Plan is not { } p || Slow(s, p.Frames[Math.Min(Math.Max(0, Tick - p.Start) + Data.Params.SmallStandTicks, p.Frames.Length - 1)].M));
+
+    private static bool Slow(SpaceShip s, in Motion m) => m.Speed * 100 < s.Class.TopSpeed * (long)Planner.LeastPercent(s.Order is { Kind: SpaceOrderKind.Attack } ? s.Attack.Post : default, true);
 
     /// <summary>The place that an escort takes to be its own right now; null for any other ship, and while it has not made up its mind. rule: m7-space-battle §8 (Escort)</summary>
     public (long X, long Y)? EscortPlace(int ship) => _ships[ship] is { Gone: false, Order.Kind: SpaceOrderKind.Escort, Attack: { Expected: { } friend } a } ? a.Post.At(friend, a.Threat, _done - a.ExpectedFrom) : null;
