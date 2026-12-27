@@ -113,14 +113,14 @@ public partial class SpaceFilm
 
     /// <summary>
     /// The last ships of a beaten fleet (board order 154): battles led by the script, `seeds=1,4`, from ten seconds before one side has next to nothing left. The player looks at an empty corner. Every enemy that is left then has its mark at the edge at once, one click on it
-    /// brings the view there, the seconds that stand at one that leaves are right, and one line says what has happened: to him, or to them. idle=1: battles he loses
+    /// brings the view there, the seconds that stand at one that leaves are right, and one line says what has happened: to him, or to them. idle=1: battles he loses; own=Mandate*2+Decree*2 foe=Rake*3+Dodger*3+Hauler*2: a battle of its own
     /// </summary>
     IEnumerable<int> Beatens()
     {
-        string setup = _c.Setup; var seeds = Opt("seeds", "1,4").Split(',').Select(int.Parse).ToArray(); int theirs = 0, ours = 0, told = 0; for (int seed = seeds[0]; seed <= seeds[1]; seed++)
+        var made = Opt("foe", "") is { Length: > 0 } foe ? new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse(Opt("own", "Mandate+Decree*2")), Rules.SpaceFleet.Parse(foe)] } : null; /* a battle of its own: who beats whom in the fights of the game changes whenever they are weighed anew */ string setup = made == null ? _c.Setup : "beaten"; var seeds = Opt("seeds", "1,4").Split(',').Select(int.Parse).ToArray(); int theirs = 0, ours = 0, told = 0; for (int seed = seeds[0]; seed <= seeds[1]; seed++)
         {
-            var (_, _, end) = Foretold(setup, (ulong)seed); var at = _beatenAt.Where(t => t >= 0).DefaultIfEmpty(-1).Min(); if (at < 0) { GD.Print($"     {setup}, seed {seed}: nobody was beaten so far before the end"); continue; }
-            RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Led = true, Idle = Idles, Fought = Math.Max(1, at * SpaceLog.Tenth - 10), Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
+            var (_, _, end) = Foretold(setup, (ulong)seed, made: made); var at = _beatenAt.Where(t => t >= 0).DefaultIfEmpty(-1).Min(); if (at < 0) { GD.Print($"     {setup}, seed {seed}: nobody was beaten so far before the end"); continue; }
+            RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Choice = made, Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Led = true, Idle = Idles, Fought = Math.Max(1, at * SpaceLog.Tenth - 10), Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
             string what = $"{setup}, seed {seed}"; var middle = View.Ships.Aggregate(Vector3.Zero, (a, s) => a + _c.Scene.Ships[s.Id].Flight.Place(_c.Clock)) / Math.Max(1, View.Ships.Length); Over(-middle.Normalized() * 9000, 4000, 0); _at = Size * new Vector2(0.7f, 0.96f); Hit(Key.Space); yield return 0;
             var lines = new int[2]; var stood = new bool[2]; float since = -1, bare = 0, all = 0; string whom = "", off = ""; bool mine = false, clicked = false, shot = false; var gone = new Dictionary<int, (float At, float Says)>(); var last = new HashSet<int>();
             while (View.Result == null && _c.Clock < 900)

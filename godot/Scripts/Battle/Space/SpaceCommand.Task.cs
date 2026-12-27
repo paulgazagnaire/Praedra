@@ -126,6 +126,24 @@ public sealed partial class SpaceCommand
         if (!Lost(was)) Put(was, $"{(Yours(was) ? "Your" : "The")} {_log.Ships[was].Class} is away from {Place1}. The count begins again.", false);
     }
 
+    bool _placeStop; const float NotJustNow = 3; /* seconds of the battle after another stop */ /// <summary>For the check: it has stopped because they take the place.</summary>
+    public bool PlaceStopped => _placeStop;
+    /// <summary>
+    /// Once in a battle: one of their big ships stands where he is to keep them off, and none of his own stops its clock there. Then the battle stops and the place is in the picture, with whoever stands there and as many of the player's ships as there is room for, the nearest first.
+    /// The Ark had stood at the Tabularium for its 60 seconds and the battle was lost without one stop (the critic of 27 December). Whoever switched off the stops for enemies in sight has none here either.
+    /// </summary>
+    void StopForPlace()
+    {
+        if (_placeStop || DutyIs != Rules.SpaceTaskKind.Hold || !OnGuard || Watching || Over || Opening || _host.Paused || !_ready || !StopsAtContact || !_stopsSight || _view.TaskStops || _view.TaskHeld.Ship is not (>= 0 and int who) || Yours(who)) return;
+        if (_meets >= 0 || _clock - _sightStop < NotJustNow || _dyingStops > 0 && _clock - _dyingAt < NotJustNow) return; // it has just stopped, or is about to: a moment later, the clock at the place runs on meanwhile and says so
+        _placeStop = true; _sightStop = _clock; _stoppedAt = _real; _host.Paused = true; _stopFor = $"They are taking {Place1}. "; _closing[who] = -1; _restsAt = _mouse; _arrives = _real + SpaceEye.Takes * 0.8f; if (ShowPlace(who) is { } to) _eye.Go(look: to.Look, across: to.Across); if (!Chased) _ours = !_eye.Follows; _goal = null; _width = 0;
+    }
+    (Vector3 Look, float Across)? ShowPlace(int who)
+    {
+        var mid = SpaceLog.Place(Duty.Place.Value.X, Duty.Place.Value.Y); var own = Own().Select(s => s.Id).OrderBy(i => _s.Ships[i].Flight.Place(_clock).DistanceTo(mid)).ToArray(); int[] there = _view.Ship(who) != null ? [who] : []; var from = (_eye.Look, _eye.Across); var blocks = Blocks();
+        foreach (int n in new[] { own.Length, own.Length / 2, 1, 0 }.Where(n => n <= own.Length).Distinct()) if (Frame([.. Goal1, .. Circles([.. there, .. own[..n]])], from, _screen.CameraWidestBig, blocks, LeastRoom) is { } to) return to; return Frame(Goal1, from, _screen.CameraWidestBig, blocks);
+    }
+
     // ---------------------------------------------------------------- the card
 
     /// <summary>The title of a battle that ended with its task, and what became of the ships or the place.</summary>
