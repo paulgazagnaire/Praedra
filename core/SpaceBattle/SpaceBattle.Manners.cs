@@ -3,6 +3,7 @@ namespace Praedra.Core.SpaceBattle;
 public sealed partial class SpaceShip
 {
     internal AttackManner Habit;  // how it was told to attack last: what it takes on by itself afterwards it attacks the same way. rule: m7-space-battle §23.5
+    internal int KeptOff;         // keeping away: the distance below which it backs off, as its way was laid out for. rule: m7-space-battle §23.2
     internal int RoundOff, RoundSince; // from behind: the nearest to the stern that it has come, degrees off it, and since when it has got no nearer. rule: m7-space-battle §23.4
 }
 
@@ -11,6 +12,7 @@ public sealed partial class SpaceBattle
 {
     // the numbers of this file that are not in data/design/space-battle.csv. rule: m7-space-battle §23
     private const int KeepAtPercent = 94, GiveWayPercent = 86; // of the reach of its longest gun: it goes on to the one and backs away below the other
+    private const int OutOfReachPercent = 105, AheadDegrees = 75; // of the reach of another enemy: out of it and a little more; so far off its nose backing away still leads away from that one
     private const int InSightPercent = 92;                     // of its own sight: no further off when nobody else sees the target
     private const int BehindDegrees = 45, NotBehindDegrees = 75; // off the stern of its target: so near to it the ship goes in, and so far off it has to go round again
     private const int NearerDegrees = 10, RimPercent = 120;     // it gets on when it has come so much nearer to the stern, or is still so much further off than it goes round
@@ -44,7 +46,26 @@ public sealed partial class SpaceBattle
     {
         long reach = s.Class.LongReachMm, near = reach * KeepAtPercent / 100, band = reach * (KeepAtPercent - GiveWayPercent) / 100;
         if (Data.Params.Fog && !SeenByAnother(s, t)) near = Math.Min(near, s.Class.SightMm * (long)InSightPercent / 100);
+        long lacks = Data.Params.KeepsFromAll ? TooNear(s, t, near) : 0;
+        if (lacks > 0) near = Math.Max(near, Apart(s.M, t.M) + lacks + band);
         return Ranged(s.Class, near, near - band);
+    }
+
+    /// <summary>
+    /// So much further off a ship that keeps away has to be from the big enemies beside its target, to stand out of the reach of all whose guns reach less far than its own; 0 = it does. Only
+    /// from those ahead of it: it backs away with its nose on its target, and does not come nearer to anybody by that. rule: m7-space-battle §23.2
+    /// </summary>
+    private long TooNear(SpaceShip s, SpaceShip t, long near)
+    {
+        long most = 0; int nose = SpaceMath.Direction(t.M.Xmm - s.M.Xmm, t.M.Ymm - s.M.Ymm);
+        foreach (var e in _ships)
+        {
+            if (e.Side == s.Side || e.Id == t.Id || e.Gone || e.Adrift || e.Class.Small || !Remembered(s.Side, e)) continue;
+            long keep = e.Class.LongReachMm * (long)OutOfReachPercent / 100; var at = WhereNow(s.Side, e);
+            if (e.Class.LongReachMm <= e.Class.CiwsReachMm || keep > near || Math.Abs(SpaceMath.Delta(nose, SpaceMath.Direction(at.Xmm - s.M.Xmm, at.Ymm - s.M.Ymm))) > AheadDegrees * SpaceMath.Degree) continue;
+            most = Math.Max(most, keep - Apart(s.M, at));
+        }
+        return most;
     }
 
     private bool SeenByAnother(SpaceShip s, SpaceShip t)
@@ -55,6 +76,16 @@ public sealed partial class SpaceBattle
 
     /// <summary>Who sees the target changes all the time, and with it the distance it keeps; so does the way in which the hull of a held ship lies.</summary>
     private void KeepRange(SpaceShip s) { if (s.Order is { Manner: AttackManner.KeepAway or AttackManner.Hold } o) s.Helm = HelmOf(s, o); }
+
+    private const long OtherRangeMm = 300_000; // it lays its way out anew when the distance to keep has changed by so much since it did
+
+    /// <summary>Somebody else has come too near, or is gone again: the way it flies was laid out for another distance. rule: m7-space-battle §23.2</summary>
+    private bool OtherRange(SpaceShip s)
+    {
+        if (!Data.Params.KeepsFromAll || s.Order?.Manner != AttackManner.KeepAway) return false;
+        if (Math.Abs(s.Flies.BackOffMm - s.KeptOff) <= OtherRangeMm) return false;
+        s.KeptOff = s.Flies.BackOffMm; return true;
+    }
 
     /// <summary>
     /// The place that a ship which attacks from behind flies to. Not behind its target yet: round it, outside the reach of its guns, to its stern. Behind it: a small ship and one that
