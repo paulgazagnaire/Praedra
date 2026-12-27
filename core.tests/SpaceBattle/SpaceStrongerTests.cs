@@ -332,6 +332,12 @@ public class SpaceStrongerTests
         var battle = SB.Create(none.Scene(Design, Real, 1), Real, 1, false, true); battle.Step();
         Assert.Equal(none.Undrawn.ToArray(), SpaceRecord.Of(battle.Record.Lines()).Undrawn.ToArray());
         Assert.Equal(battle.Record.Lines(), SpaceRecord.Of(battle.Record.Lines()).Lines());
+        // and `Charge/2`: nothing is left out, but it is another fight, and its record says so
+        var even = fight with { ChargeEven = true };
+        Assert.NotEqual(fight.Print, even.Print);
+        battle = SB.Create(even.Scene(Design, Real, 1), Real, 1, false, true); battle.Step();
+        Assert.True(battle.Scene.ChargeEven); Assert.True(SpaceRecord.Of(battle.Record.Lines()).ChargeEven); Assert.Equal(battle.Record.Lines(), SpaceRecord.Of(battle.Record.Lines()).Lines());
+        Assert.True(battle.Scene.Start(2, Real).ChargeEven); // another start of the same fight
     }
 
     private const string Slow = "Rake*2+Grudge+Hauler+Wasp*3";
