@@ -11,7 +11,7 @@ public partial class SpaceCommand
 {
     const float AsksAgain = 1, Holds2 = 2.5f, Hopes = 3; // seconds of the battle: how often the rules are asked about a ship; so long their answer counts; so long they have to say that it can get away before the red line goes: with every salvo the answer may change for a moment
     readonly Dictionary<int, (bool Late, float At)> _foreseen = new(); System.Threading.Tasks.Task<(int, bool)[]> _foreAsk; int[] _foreFor = []; float _foreAt;
-    readonly Dictionary<int, float> _givenUp = new(), _hopes1 = new(); string _lastCall; // who has the line, and since when on the player's clock; since when the answer is a better one; the line as it stands in the corner
+    readonly Dictionary<int, float> _givenUp = new(), _hopes1 = new(); readonly HashSet<int> _canAgain = new(); /* had the line and could get away after all: when the battle stops for it now, that is the news */ string _lastCall; // who has the line, and since when on the player's clock; since when the answer is a better one; the line as it stands in the corner
 
     /// <summary>For the checks: the ships the red line is about.</summary>
     public IReadOnlyCollection<int> GivenUp => _givenUp.Keys; /// <summary>And the line itself, null: there is none.</summary>
@@ -47,7 +47,7 @@ public partial class SpaceCommand
         foreach (int id in _givenUp.Keys.ToArray())
         {
             if (Over || Watching || _view.Ship(id) is not { CannotLeave: null } || Retreats(id) || StillFlees(id) || Stays1(id, _givenUp[id])) { _givenUp.Remove(id); _hopes1.Remove(id); continue; }
-            if (_foreseen.GetValueOrDefault(id).Late) _hopes1.Remove(id); else if (!_hopes1.TryAdd(id, _clock) && _clock - _hopes1[id] >= Hopes) { _givenUp.Remove(id); _hopes1.Remove(id); }
+            if (_foreseen.GetValueOrDefault(id).Late) _hopes1.Remove(id); else if (!_hopes1.TryAdd(id, _clock) && _clock - _hopes1[id] >= Hopes) { _givenUp.Remove(id); _hopes1.Remove(id); _canAgain.Add(id); }
         }
         int at = _lastCall == null ? -1 : _news.FindIndex(n => n.Text == _lastCall); string says = LastCallSays(); if (says == null) { if (at >= 0) _news.RemoveAt(at); _lastCall = null; return; }
         int ship = _givenUp.Keys.OrderByDescending(i => _log.Ships[i].Length).ThenBy(i => i).First(); _lastCall = says; if (at >= 0) _news[at] = (ship, says, at < _news.Count ? _news[at].At : _clock, true); else { if (Reads < 0) _news.RemoveAll(n => n.Ship == ship && !Pinned(n.Text) && n.Text.Contains("hull left")); /* "Your Edict has three quarters of its hull left" stood right over it */ Put(ship, says, true); }

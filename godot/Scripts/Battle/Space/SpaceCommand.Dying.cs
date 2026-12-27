@@ -82,7 +82,7 @@ public partial class SpaceCommand
     /// <summary>Why it stops for one ship. The seconds are what its hull lasts at the rate of the last six, no promise: over 104 battles of the named fights, Normal against Normal, 97 of 211 ships that were told a number lived more than twice as long, 43 of those to the end. So it says "at this rate", and only below a third of the hull: "5 s at this rate" stood over a Mandate with 40 of 100 that lived another minute. Above that it "may be" dying, and with half of its hull or more it is not called dying at all: "may be dying" stood over one with 65 of 100 (the Admiral, 27 December, 08:37 and 09:14).</summary>
     string DyingSays(Rules.ShipView s)
     {
-        if (Half2(s)) return $"Your {Which(s.Id)} is under heavy fire. "; string rate = Third(s) && StillFor(s.Id) is <= Tells1 and var secs ? $": {Math.Max(1, Mathf.RoundToInt(secs))} s at this rate" : ""; return $"Your {Which(s.Id)} {(Third(s) ? "is" : "may be")} dying{rate}. ";
+        string can = _canAgain.Contains(s.Id) ? ", but it can get away now" : ""; /* "will not last" stood there a moment ago */ if (Half2(s)) return $"Your {Which(s.Id)} is under heavy fire{can}. "; string rate = Third(s) && StillFor(s.Id) is <= Tells1 and var secs ? $": {Math.Max(1, Mathf.RoundToInt(secs))} s at this rate" : ""; return $"Your {Which(s.Id)} {(Third(s) ? "is" : "may be")} dying{(can != "" ? can : rate)}. ";
     }
     bool Third(Rules.ShipView s) => s.Hull * 100 < s.Class.HullMilli * _screen.DyingPercent; static bool Half2(Rules.ShipView s) => s.Hull * 2 >= s.Class.HullMilli; // half of its hull or more is left
 
