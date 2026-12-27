@@ -162,7 +162,7 @@ public partial class SpaceCommand
         if (_holds && !_drawn) { TakeHold(Aims(b.Position), b.Position); return; }
         if (JustStruck && !_drawn && Aims(b.Position) is >= 0 and int late && !Mine(late)) { StrikeAt(late); return; }
         if ((_backing || _turns) && !_drawn) { Give(OrdersAt(b.Position, false, null)); return; }
-        if (_drawn) { var box = new Rect2(_pressed, b.Position - _pressed).Abs(); Choose(_s.Ships.Where(s => Here(s) && box.HasPoint(Screen(s.Node.Position))).Select(s => s.Index).Concat(StraysIn(box)), b.ShiftPressed); return; }
+        if (_drawn) { var box = new Rect2(_pressed, b.Position - _pressed).Abs(); Choose(Free(_s.Ships.Where(s => Here(s) && box.HasPoint(Screen(s.Node.Position))).Select(s => s.Index)).Concat(StraysIn(box)), b.ShiftPressed); return; }
         int on = Under(b.Position); if (on >= 0 && Choosable(on)) { if (b.ShiftPressed && _chosen.Contains(on)) _chosen.Remove(on); else { Choose([on], b.ShiftPressed); Did("choose"); } } else if (on < 0 && StrayAt(b.Position) is >= 0 and int craft) { if (b.ShiftPressed && _loose.Contains(craft)) _loose.Remove(craft); else { Choose([craft], b.ShiftPressed); Did("choose"); } } else if (on < 0 && !b.ShiftPressed && Aims(b.Position) < 0) { string those = string.Join(" ", _chosen.Concat(_loose)); if (Learns && !Nobody && _toldTap != those) { _toldTap = those; Refuse(OneTap, b.Position); return; } _toldTap = ""; /* whoever has never sent a ship tries it with the left button first: the ship stays chosen and he hears how; once more, and it is let go (QA-244) */ Choose([]); } // a click at an enemy never drops the chosen ship
     }
 
@@ -181,7 +181,7 @@ public partial class SpaceCommand
         if (FilmRuns) { FilmHears(e); GetViewport().SetInputAsHandled(); return; } if (!_ready || e is not InputEventKey { Pressed: true, Echo: false } k) return; if (Opening || TooLate) Early(k); else if (!Does(k)) return; GetViewport().SetInputAsHandled();
     }
     /// <summary>The keys that choose ships: Tab the next idle one (else the engine takes it to go from button to button), Ctrl or Cmd + A all of them.</summary>
-    bool Picks(InputEventKey k) { bool all = k.Keycode == Key.A && (k.CtrlPressed || k.MetaPressed); if (!all && k.Keycode != Key.Tab) return false; if (_page != null) return true; if (all) Choose(Own().Select(s => s.Id).Concat(Strays().Select(f => f.Id))); else Idle1(); return true; }
+    bool Picks(InputEventKey k) { bool all = k.Keycode == Key.A && (k.CtrlPressed || k.MetaPressed); if (!all && k.Keycode != Key.Tab) return false; if (_page != null) return true; if (all) Choose(Free(Own().Select(s => s.Id)).Concat(Strays().Select(f => f.Id))); else Idle1(); return true; }
     bool Does(InputEventKey k) => (_page == null || k.Keycode is Key.Escape or Key.Space) && (Picks(k) || Sign(k.Keycode) || Key1(k.PhysicalKeycode == Key.None ? k.Keycode : k.PhysicalKeycode, k.ShiftPressed, k.CtrlPressed || k.MetaPressed));
 
     /// <summary>The zoom keys and the one for the sound go by the sign that is printed on them: on a French Mac the minus lies where an American keyboard has the equals sign.</summary>
@@ -225,7 +225,7 @@ public partial class SpaceCommand
     /// <summary>Tab: the next ship that has nothing to do, else the next one.</summary>
     void Idle1()
     {
-        var own = _numbered.Where(Mine).ToArray(); if (own.Length == 0) return; int at = _chosen.Count == 0 ? -1 : Array.IndexOf(own, _chosen[0]); var next = Enumerable.Range(1, own.Length).Select(i => own[(at + i + own.Length) % own.Length]).ToArray(); int idle = next.FirstOrDefault(i => OrderOf(i) == null && (_view.Ship(i).State & 4) == 0, next[0]); Restores(true); Choose([idle]);
+        var own = _numbered.Where(Mine).ToArray(); if (own.Length == 0) return; int at = _chosen.Count == 0 ? -1 : Array.IndexOf(own, _chosen[0]); var next = Enumerable.Range(1, own.Length).Select(i => own[(at + i + own.Length) % own.Length]).ToArray(); int idle = next.FirstOrDefault(i => OrderOf(i) == null && (_view.Ship(i).State & 4) == 0 && !Docked(i), next[0]); Restores(true); Choose([idle]);
     }
 
     Rules.SpaceBehaviour NextBehaviour() => BehaviourOf(_view.Ship(_chosen[0])) switch { Rules.SpaceBehaviour.Defensive => Rules.SpaceBehaviour.Aggressive, Rules.SpaceBehaviour.Aggressive => Rules.SpaceBehaviour.Passive, _ => Rules.SpaceBehaviour.Defensive };
