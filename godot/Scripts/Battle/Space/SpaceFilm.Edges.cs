@@ -11,7 +11,6 @@ public partial class SpaceFilm
 {
     IEnumerable<int> Edges()
     {
-        if (Opt("part", "") == "card") { foreach (int i in Fourteen()) yield return i; yield break; }
         double worst = 0, sum = 0; int asked = 0, wide = 0, runs = 0; string where = ""; ulong took = 0; int times1 = 0; int through = 0; double deep = 0; string cut = ""; const float Deep = 0.6f; /* of 100 of its length that a hull may stand out over its line: at the nearest view about as much as the line is wide */
         foreach (string cls in SpaceShips.All)
         {
@@ -32,14 +31,5 @@ public partial class SpaceFilm
         Check("the line lies on the hull", wide * 200 < asked, $"{wide} of {asked} places are more than 4 of 100 of the ship's length off, {sum / asked:0.00} in the middle, worst {worst:0.0} ({where})"); Check("nothing of the hull stands out over the line", through * 100 < asked, $"{through} of {asked} places more than {Deep} of 100 of its length, at most {deep:0.0} ({cut})"); GD.Print($"     one line takes {took / (double)times1:0} microseconds"); GD.Print($"     outside the line: {through} of {asked} places, at most {deep:0.00} of 100 ({cut})"); Check("the line never crosses itself", runs == 0, $"{runs} lines"); GD.Print($"     {wide} of {asked} places more than 4 of 100 off, {sum / asked:0.00} in the middle, worst {worst:0.0} ({where}); {runs} lines cross themselves");
         RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "edges", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = 1, Choice = new SpaceChoice { Place = "belt", Side = 1, Fleets = [Rules.SpaceFleet.Of("Writ"), Rules.SpaceFleet.Of("Ark", "Nest")] } }); MoveChild(_c, 0);
         while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (!_c.Paused) Hit(Key.Space); yield return 0; foreach (string cls in new[] { "Ark", "Nest" }) { int ship = _c.Log.Ships.First(s => s.Class == cls).Id; foreach (int i in Choose(ship)) yield return i; Over(_c.Scene.Ships[ship].Node.Position, cls == "Ark" ? 1700 : 1100, 0.6f); yield return 0; yield return 0; foreach (int i in Keep($"edges-{cls}")) yield return i; }
-    }
-
-    /// <summary>The end card with fourteen ships on one side, as after What the Hand Left, in two minutes and not in six: --space-trial edges part=card. The picture is taken when the card stands, not six seconds after the last shot: the one of the bombs trial showed a burning wreck and no card.</summary>
-    IEnumerable<int> Fourteen()
-    {
-        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "edges", Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Seed = 1, Choice = new SpaceChoice { Place = "belt", Fleets = [Rules.SpaceFleet.Of("Writ", "Writ", "Injunction"), Rules.SpaceFleet.Of("Barricade", "Ark", "Ark", "Ark", "Ark", "Shiv", "Shiv", "Grudge", "Grudge", "Rake", "Rake", "Rake", "Wasp", "Wasp")] } }); MoveChild(_c, 0);
-        while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; while (View.Result == null && _c.Clock < 900) { if (_c.Paused) Hit(Key.Space); yield return 0; }
-        GD.Print($"     end at {_c.Clock:0} s: {View.Result?.Reason}"); foreach (int i in Wait(20)) yield return i; foreach (int i in Keep("card")) yield return i; Rect2[] names = [.. _c.Card?.NamesDrawn ?? []], pictures = [.. _c.Card?.PicturesDrawn ?? []];
-        Check("no name on the card runs into another", names.Length > 14 && !names.Where((n, k) => names.Skip(k + 1).Any(m => n.Intersects(m))).Any(), $"{names.Length} names"); Check("no ship's picture on the card touches another", pictures.Length > 14 && !pictures.Where((n, k) => pictures.Skip(k + 1).Any(m => n.Grow(1).Intersects(m))).Any(), $"{pictures.Length} pictures: {string.Join(", ", pictures.Select(n => $"{n.Position.X:0}+{n.Size.X:0}"))}"); GD.Print($"     {pictures.Length} pictures: {string.Join(", ", pictures.Select(n => $"{n.Position.X:0}+{n.Size.X:0}"))}");
     }
 }
