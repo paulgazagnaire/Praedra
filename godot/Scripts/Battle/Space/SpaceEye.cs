@@ -20,12 +20,14 @@ public sealed class SpaceEye
     public bool Follows => _follow != null;
     /// <summary>How wide the picture will be when the camera has arrived: three quick presses of + are three steps, not one.</summary>
     public float Wanted => _across; /* for the checks: the place it glides to */ public Vector3 Aims => _look;
+    /// <summary>The way it will look when it has arrived, degrees.</summary>
+    public float Turns => _turn;
     public bool Still => _t >= 1 && _follow == null && Look.DistanceTo(_look) < Across * 1e-4f && Math.Abs(Across - _across) < _across * 1e-4f && Math.Abs(Turn - _turn) < 0.01f;
     Vector3 Ahead => new(-Mathf.Sin(Mathf.DegToRad(_turn)), 0, -Mathf.Cos(Mathf.DegToRad(_turn)));
     Vector3 Right => new(Mathf.Cos(Mathf.DegToRad(_turn)), 0, -Mathf.Sin(Mathf.DegToRad(_turn)));
 
     /// <summary>There at once: the first picture of a battle.</summary>
-    public void Set(Vector3 look, float across, float turn) { _look = look; _across = across; _turn = turn; Keep(); Look = _look; Across = _across; Turn = _turn; _t = 1; _follow = null; Slant = _slant = SpaceLook.Slant; }
+    public void Set(Vector3 look, float across, float turn, float slant = SpaceLook.Slant) { _look = look; _across = across; _turn = turn; Keep(); Look = _look; Across = _across; Turn = _turn; _t = 1; _follow = null; Slant = _slant = slant; }
 
     /// <summary>Slides the view: metres to the right and away, as the picture lies. The player has taken over: it follows nobody any more.</summary>
     public void Slide(float right, float away) { Take(); _follow = null; _look += Right * right + Ahead * away; Keep(); }
