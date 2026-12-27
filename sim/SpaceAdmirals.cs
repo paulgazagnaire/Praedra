@@ -34,6 +34,8 @@ internal static partial class SpaceCmd
             "raid" => new RaidEnemy(side),
             "nearest" => new NearestHead(side),
             "once" => new OnceHead(side),
+            "tap" => new OnceHead(side, AttackManner.Close),
+            "tapaway" => new OnceHead(side, AttackManner.KeepAway),
             _ when head.StartsWith("click", StringComparison.Ordinal) => new ClickHead(side, head[5..]),
             _ => throw new ArgumentException($"Unknown leader '{who}'."),
         };
@@ -236,7 +238,8 @@ internal static partial class SpaceCmd
     /// One click and not one order more: they go and look, every ship and squadron gets one attack order on the enemy nearest to it when the first one comes into sight, and from then on they go on by
     /// themselves. rule: m7-space-battle §9 (order 147)
     /// </summary>
-    private sealed class OnceHead(int side) : ISpaceCommander
+    /// <param name="tap">In this manner, as the game gives that order: all at the enemy nearest to the biggest ship, the small ones beside it until the shield is down, the squadrons by themselves. rule: m7-space-battle §19.6</param>
+    private sealed class OnceHead(int side, AttackManner? tap = null) : ISpaceCommander
     {
         private readonly NearestHead _looks = new(side);
         private bool _told;
@@ -248,6 +251,11 @@ internal static partial class SpaceCmd
             if (v.Ships.All(e => e.Side == side)) return _looks.Think(v);
             _told = true;
             SpaceOrder At(int id, Motion m) => SpaceOrder.Attack(id, v.Ships.Where(e => e.Side != side).OrderBy(e => SpaceMath.Length(e.Motion.Xmm - m.Xmm, e.Motion.Ymm - m.Ymm)).ThenBy(e => e.Id).First().Id);
+            if (tap is { } how)
+            {
+                var own = v.Ships.Where(s => s.Side == side).ToList(); var first = own.OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).First();
+                return SpaceBattle.AttackTogether(v, own.Select(s => s.Id), At(first.Id, first.Motion).Target, _ => how);
+            }
             return v.Ships.Where(s => s.Side == side).Select(s => At(s.Id, s.Motion)).Concat(v.Fighters.Where(f => f.Side == side).Select(f => At(f.Id, f.Motion ?? v.Ship(f.Carrier)?.Motion ?? default))).ToList();
         }
     }
