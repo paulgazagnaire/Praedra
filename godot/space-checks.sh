@@ -22,7 +22,8 @@ for r in $(seq $runs); do
   beside "grab-$r-a" grab from=60 first=0 last=34 "dice=${r}1"; beside "grab-$r-b" grab from=60 first=34 last=67 "dice=${r}2"; beside "grab-$r-c" grab from=60 first=67 last=100 "dice=${r}3"
   beside "blink-$r" blink from=86 "dice=$r"
   beside "way-$r" way "dice=$r"
-  beside "flow-$r" flow fps=60 seconds=6 place=$(echo graveyard yard graveyard | cut -d' ' -f$r) from=$(echo 0 20 30 | cut -d' ' -f$r) "dice=$r"
+  beside "flow-$r" flow fps=60 seconds=6 place=$(echo graveyard yard graveyard | cut -d' ' -f$r) from=$(echo 0 20 30 | cut -d' ' -f$r) "dice=$r"; beside "flow-$r-b" flow part=hand fps=60 "dice=$r"
+  beside "back-$r" back setup=$(echo no-cover thunderheads no-cover | cut -d' ' -f$r) seeds=$(echo 4,11 3,10 4,11 | cut -d' ' -f$r) goes=$((r < 3)); beside "first-$r" first setup=$(echo five-wasps two-lamps no-way-out | cut -d' ' -f$r) "dice=$r"; beside "first-$r-b" first part=tag fps=60 setup=five-wasps "dice=$r"
   beside "unseen-$r" unseen from=60 "seed=$r"
   beside "seen-$r" seen "seed=$r" "dice=$r"; beside "seen-$r-b" seen "setup=$fight" "seed=$r" "dice=$r"
   beside "contact-$r" contact "seeds=$((r * 2)),$((r * 2 + 1))"; beside "contact-$r-b" contact "setup=$fight" "seeds=$((r * 3)),$((r * 3 + 2))"; beside "contact-$r-c" contact setup=$(echo the-convoy among-the-dead no-cover | cut -d' ' -f$r) "seeds=$((r * 2 - 1)),$((r * 2))"
@@ -40,7 +41,7 @@ for r in $(seq $runs); do
   beside "shut-$r" shut setup=burn-the-books "seed=$r"; beside "shut-$r-b" shut setup=thunderheads free=1 "seed=$r"
   beside "kept-$r" kept "seed=$r"
   beside "speaks-$r" speaks "place=$(echo belt rings ice | cut -d' ' -f$r)" "seed=$r"
-  beside "taken-$r" taken "seed=$r"; beside "taken-$r-b" taken part=field "seed=$r"; beside "taken-$r-c" taken part=held "seed=$r"; beside "taken-$r-d" taken part=lets "seed=$r" "own=Subpoena+Decree*3"; beside "taken-$r-e" taken part=bombers "seed=$r"; beside "taken-$r-f" taken part=asks "seed=$r"; beside "taken-$r-g" taken part=decks "seed=$r"
+  beside "taken-$r" taken "seed=$r"; beside "taken-$r-b" taken part=field "seed=$r"; beside "taken-$r-c" taken part=held "seed=$r"; beside "taken-$r-d" taken part=lets "seed=$r" "own=Subpoena+Decree*3"; beside "taken-$r-e" taken part=bombers "seed=$r"; beside "taken-$r-f" taken part=asks "seed=$r"; beside "taken-$r-g" taken part=decks "seed=$r"; beside "taken-$r-h" taken part=shot "seed=$r"
   beside "hunt-$r" hunt setup=no-cover part=lost "seeds=$r"; beside "hunt-$r-b" hunt setup=no-cover part=back "seeds=$r"; beside "hunt-$r-c" hunt setup=the-convoy part=start "seeds=$r"
   beside "late-$r" leave part=late led=1 setup=$(echo among-the-dead rose-weather among-the-dead | cut -d' ' -f$r) from=$((r == 2 ? 170 : 110)) times=30 "dice=$r"; beside "escort-$r" leave part=escort many=1 "seed=$((r * 10 - 9))"; beside "title-$r" leave part=title setup=$(echo what-the-hand-left two-lamps thunderheads | cut -d' ' -f$r)
   beside "sound-$r" sound setup=what-the-hand-left led=1 from=$((r * 30 + 90)) for=20 fps=60 "seed=$r"

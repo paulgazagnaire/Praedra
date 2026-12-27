@@ -17,6 +17,9 @@ void vertex() {
 void fragment() {
 	float off = length(v_scar); if (off > 1.45) discard;
 	vec2 p = along_wall(v_scar, mark_face), way = p / max(length(p), 0.04);
+#if !defined(STEEL) && !defined(SOIL)
+	p += dot(v_scar, mark_face) * vec2(0.71, -0.53); // slanted by how far the wall falls away: else the pattern is pulled into strings over a round shoulder
+#endif
 	vec4 torn = texture(steel, p * 0.23 + v_seed.xz); float ray = 0.6 * texture(steel, way * 0.17 + v_seed.zx).r + 0.4 * texture(steel, way * 0.41 + v_seed.xy).g, fine = texture(steel, p * 0.9 + v_seed.yz).b;
 	float r = off * (0.72 + 0.56 * torn.r) + 0.22 * (0.5 - torn.g), px = fwidth(off) + 0.02;
 #ifdef STEEL
@@ -29,7 +32,11 @@ void fragment() {
 	float hole = 1.0 - smoothstep(0.16, 0.34, r), soot = 0.80 * (1.0 - smoothstep(0.30, 0.50 + 1.05 * smoothstep(0.40, 0.70, ray), off)) * (0.55 + 0.8 * fine), a = max(hole * 0.95, soot), hot = clamp(1.25 * mark_now.x - 1.5 * r, 0.0, 1.0);
 	vec3 shines = vec3(0.016, 0.011, 0.006) * soot * (1.0 - hole);
 #else
-	float hole = 1.0 - smoothstep(0.17, 0.31, r), soot = 0.84 * (1.0 - smoothstep(0.30, 0.55 + 0.90 * smoothstep(0.40, 0.70, ray), off)) * (0.62 + 0.65 * fine), a = max(hole * 0.94, soot), hot = clamp(1.35 * mark_now.x - 1.25 * r + 0.3 * (torn.g - 0.5), 0.0, 1.0);
+	// stone: white where it is hottest; from the rim inwards it cools to dark plates, and only the cracks between them still glow. What was hot once stays burnt, less and less towards the edge
+	float hole = 1.0 - smoothstep(0.17, 0.31, r), soot = 0.84 * (1.0 - smoothstep(0.30, 0.55 + 0.90 * smoothstep(0.40, 0.70, ray), off)) * (0.62 + 0.65 * fine), a = max(hole * 0.94, soot), most = 1.35 - 1.45 * r + 0.24 * (torn.g - 0.5), lies = smoothstep(0.15, 0.65, a) * smoothstep(1.10, 0.62, off); // most: how hot this spot was when the shell came
+	float cold = 1.0 - mark_now.x, heat = clamp(most - cold - 0.45 * smoothstep(0.94, 1.0, cold), 0.0, 1.2) * lies, plates = 0.55 * texture(steel, p * 0.34 + v_seed.yx).g + 0.45 * texture(steel, p * 0.83 + v_seed.zy).g;
+	float wide = 0.024 + 0.26 * smoothstep(0.25, 0.95, heat) * (1.0 - 0.85 * smoothstep(0.15, 0.50, cold)), crack = 1.0 - smoothstep(0.5 * wide, wide + fwidth(plates), abs(plates - 0.5));
+	float hot = clamp(mix(heat * crack, heat * 1.15, smoothstep(0.70, 0.95, heat)), 0.0, 1.0); hot *= smoothstep(0.06, 0.60, hot); a = max(a, lies * smoothstep(0.0, 0.70, most) * mix(0.97, 0.80 + 0.16 * fine, cold));
 	vec3 shines = vec3(0.020, 0.0195, 0.0185) * soot * (1.0 - hole) * fine * 2.0;
 #endif
 	a = clamp(a, 0.0, 1.0); hot *= smoothstep(0.15, 0.65, a); // what glows is black already: red light on a pale wall would be orange, the enemy's colour

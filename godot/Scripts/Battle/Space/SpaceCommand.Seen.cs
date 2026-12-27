@@ -206,7 +206,8 @@ public partial class SpaceCommand
     /// <summary>The two bars: hull or health, and below it, thinner, the shield in the colour of the side.</summary>
     void Bars(Overlay on, Vector2 at, float wide, float hull, float shield, float lit, bool you)
     {
-        float k = Tall; on.DrawRect(new Rect2(at - Vector2.One * 2, new Vector2(wide + 4, 10 * k + 4)), new Color(0, 0.01f, 0.02f, 0.75f * lit)); on.DrawRect(new Rect2(at, new Vector2(wide, 5 * k)), new Color(Look.Line, lit)); on.DrawRect(new Rect2(at, new Vector2(wide * hull, 5 * k)), new Color(hull < Weak1 ? Red : Look.Text, lit));
-        on.DrawRect(new Rect2(at + new Vector2(0, 7 * k), new Vector2(wide, 3 * k)), new Color(Look.Line, lit)); on.DrawRect(new Rect2(at + new Vector2(0, 7 * k), new Vector2(wide * shield, 3 * k)), new Color(you ? Ui.You : Ui.Enemy, lit));
+        float k = Tall, point = GetWindow().Size.X / GetViewportRect().Size.X; float Half(float h) => MathF.Max(1, MathF.Round(h * k / 2 * point)) / point; float first = Half(5), gap = Half(4), second = Half(3); at.Y = MathF.Round((at.Y + (10 * k - first - gap - second) / 2) * point) / point; // half as thick, on whole pixels of the screen (Paul, 26 December, 21:15)
+        on.DrawRect(new Rect2(at - Vector2.One * 2, new Vector2(wide + 4, first + gap + second + 4)), new Color(0, 0.01f, 0.02f, 0.75f * lit)); on.DrawRect(new Rect2(at, new Vector2(wide, first)), new Color(Look.Line, lit)); on.DrawRect(new Rect2(at, new Vector2(wide * hull, first)), new Color(hull < Weak1 ? Red : Look.Text, lit));
+        var below = at + new Vector2(0, first + gap); on.DrawRect(new Rect2(below, new Vector2(wide, second)), new Color(Look.Line, lit)); on.DrawRect(new Rect2(below, new Vector2(wide * shield, second)), new Color(you ? Ui.You : Ui.Enemy, lit));
     }
 }
