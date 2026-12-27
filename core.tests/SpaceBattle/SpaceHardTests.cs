@@ -18,7 +18,7 @@ public class SpaceHardTests(ITestOutputHelper output)
         return SB.Create(fight.Scene(Design, Real, n), Real, n, false, true);
     }
 
-    // m7-space-battle T690: Hard mostly charges, and not always, where it is come to, and where it attacks with three big ships or more that are about equally fast. Where three attack that are not it mostly comes from the side.
+    // m7-space-battle T695: Hard mostly charges, and not always, where it is come to, and where it attacks with three big ships or more that are about equally fast. Where three attack that are not it mostly comes from the side.
     // Where it hunts certain ships or came for a place with unlike ships it does neither; nor do Normal and Easy ever charge
     [Theory]
     [InlineData("the-canyon", AdmiralPlan.Charge), InlineData("no-cover", AdmiralPlan.Charge), InlineData("rose-weather", AdmiralPlan.Charge)]
@@ -38,7 +38,7 @@ public class SpaceHardTests(ITestOutputHelper output)
     /// <summary>One charge against whoever leads the other side; what it did a tick.</summary>
     private static ComputerAdmiral Charge(SB b, int side, ulong n, ISpaceCommander? you, int ticks, Action<ComputerAdmiral, IReadOnlyList<SpaceOrder>> each)
     {
-        var hard = new ComputerAdmiral(side, Charging, n); hard.Think(b.View(side)); Assert.Equal(AdmiralPlan.Charge, hard.Plan); // else the trial dial has quietly given another plan
+        var hard = new ComputerAdmiral(side, Charging, n); foreach (var o in hard.Think(b.View(side))) b.Submit(o); Assert.Equal(AdmiralPlan.Charge, hard.Plan); // else the trial dial has quietly given another plan
         while (b.Result == null && b.Tick < ticks)
         {
             b.Step();
@@ -49,7 +49,7 @@ public class SpaceHardTests(ITestOutputHelper output)
         return hard;
     }
 
-    // m7-space-battle T691: who attacks sails at once, all together: after three seconds every big ship has an order, and after a minute none of them is still where it began
+    // m7-space-battle T696: who attacks sails at once, all together: after three seconds every big ship has an order, and after a minute none of them is still where it began
     [Theory]
     [InlineData("burn-the-books"), InlineData("no-way-out"), InlineData("thunderheads")]
     public void WhoAttacksSailsAtOnce(string id)
@@ -67,7 +67,34 @@ public class SpaceHardTests(ITestOutputHelper output)
         }
     }
 
-    // m7-space-battle T691: who is come to lies still and tells nobody anything until a big enemy is in reach of its big guns or it is worn down; three seconds later all its big ships are on their way. Whoever sails until he sees
+    // m7-space-battle T700: an attacker's charge comes straight, from the left or from the right, and always as one fleet. Burn the Books, twelve starts: all three occur. There, in Thunderheads and in No Way Out, where rocks would
+    // send one ship round alone (the critic of this rule: the last one there 35 to 132 s after the first in 12 of 12 starts from the side): in at least five of six starts the last big ship has a big enemy within 5.5 km no later
+    // than 25 s after the first
+    [Theory]
+    [InlineData("burn-the-books", 12, 3), InlineData("thunderheads", 6, 1), InlineData("no-way-out", 6, 1)]
+    public void FromTheSideOrStraightAlwaysTogether(string id, int starts, int ways)
+    {
+        var from = new int[starts]; var apart = new int[starts];
+        Parallel.For(0, starts, k =>
+        {
+            ulong n = 21 + (ulong)k; var b = Start(id, n, out var fight); int side = 1 - fight.Side;
+            var big = b.Ships.Where(s => s.Side == side && !s.Class.Small).ToList(); var there = new Dictionary<int, int>();
+            Charge(b, side, n, new SimpleEnemy(fight.Side), 2000, (_, _) =>
+            {
+                if (b.Tick == 1 && big[0].CurrentOrder is { Kind: SpaceOrderKind.Move, Points.Length: 2 } o) from[k] = Starboard(big[0].Motion, o.Points[0], o.Points[1]) ? 1 : -1;
+                foreach (var s in big) if (!s.Gone && !there.ContainsKey(s.Id) && b.Ships.Any(e => e.Side != side && !e.Gone && !e.Class.Small && SpaceMath.Length(e.Motion.Xmm - s.Motion.Xmm, e.Motion.Ymm - s.Motion.Ymm) < 5_500_000)) there[s.Id] = b.Tick;
+            });
+            apart[k] = there.Count == 0 ? int.MaxValue : there.Values.Max() - there.Values.Min();
+        });
+        output.WriteLine($"from {string.Join(' ', from)}, apart {string.Join(' ', apart.Select(a => a / 10))} s");
+        Assert.True(from.Distinct().Count() >= ways, $"{id}: always the same way in");
+        Assert.True(apart.Count(a => a <= 250) * 6 >= starts * 5, $"{id}: the last one comes {string.Join(' ', apart.Select(a => a / 10))} s after the first");
+
+        // the bend lies to the right of the straight line from the ship to where it goes
+        static bool Starboard(Motion m, (long X, long Y) by, (long X, long Y) to) => (double)(to.Y - m.Ymm) * (by.X - m.Xmm) - (double)(to.X - m.Xmm) * (by.Y - m.Ymm) > 0;
+    }
+
+    // m7-space-battle T696: who is come to lies still and tells nobody anything until a big enemy is in reach of its big guns or it is worn down; three seconds later all its big ships are on their way. Whoever sails until he sees
     // them and then stops does not lure it out (the critic of this rule: he won 28 of 40 that way), and nor does somebody who never comes
     [Theory]
     [InlineData("no-cover"), InlineData("night-shift"), InlineData("the-canyon")]
@@ -78,7 +105,8 @@ public class SpaceHardTests(ITestOutputHelper output)
             var b = Start(id, n, out var fight); int side = 1 - fight.Side, near = -1, sails = -1;
             var big = b.Ships.Where(s => s.Side == side && !s.Class.Small && !s.Class.Batteries.IsEmpty && b.View(side).Ship(s.Id) is { Docked: false }).ToList();
             bool InReach() => b.View(side).Ships.Any(f => f.Side != side && !f.Class.Small && big.Any(s => !s.Gone && SpaceMath.Length(f.Motion.Xmm - s.Motion.Xmm, f.Motion.Ymm - s.Motion.Ymm) < s.Class.LongReachMm));
-            bool Worn() => b.Ships.Any(s => s.Side == side && (s.Gone || s.Hull < s.Class.HullMilli || s.Shield < s.Class.ShieldMilli)); // the small ones lie a little ahead
+            long Left() => b.Ships.Where(s => s.Side == side && !s.Gone).Sum(s => s.Hull + s.Shield);
+            long full = Left(); bool Worn() => Left() * 100 < full * 95; // all of them: the small ones lie a little ahead and are shot at first
             Charge(b, side, n, new SimpleEnemy(fight.Side), 2400, (_, told) =>
             {
                 if (near < 0 && (InReach() || Worn() || b.View(side).Helpless == fight.Side)) near = b.Tick;
@@ -87,11 +115,12 @@ public class SpaceHardTests(ITestOutputHelper output)
             });
             Assert.True(sails > 0, $"{id} {n}: nobody came in four minutes");
 
-            b = Start(id, n, out _); int stopped = -1, orders = 0;
+            b = Start(id, n, out _); int stopped = -1, orders = 0; bool off = false;
             Charge(b, side, n, new Halts(fight.Side), 1800, (_, told) =>
             {
                 if (stopped < 0 && b.View(fight.Side).Ships.Any(s => s.Side == side && !s.Class.Small)) stopped = b.Tick;
-                if (!InReach() && !Worn()) orders += told.Count;
+                off |= InReach() || Worn();
+                if (!off) orders += told.Count;
             });
             output.WriteLine($"{id} {n}: sails at {sails / 10} s; the other stops at {stopped / 10} s");
             Assert.True(stopped > 0); Assert.Equal(0, orders);
@@ -116,7 +145,7 @@ public class SpaceHardTests(ITestOutputHelper output)
         }
     }
 
-    // m7-space-battle T692: the ship that a charge guards goes as soon as it may, and nobody calls it back into the fight; the others fight on
+    // m7-space-battle T697: the ship that a charge guards goes as soon as it may, and nobody calls it back into the fight; the others fight on
     [Fact]
     public void TheGuardedShipStillGoes()
     {
@@ -135,7 +164,7 @@ public class SpaceHardTests(ITestOutputHelper output)
         }
     }
 
-    // m7-space-battle T694: who came for a place wins the fight first. Among the Dead, four starts: how often Hard sends a big ship to stand there while two big enemies are within 5 km of it and nobody has
+    // m7-space-battle T699: who came for a place wins the fight first. Among the Dead, four starts: how often Hard sends a big ship to stand there while two big enemies are within 5 km of it and nobody has
     // stood there for most of the time yet, and how often without the rule
     [Fact]
     public void FirstTheFightThenThePlace()
@@ -167,7 +196,7 @@ public class SpaceHardTests(ITestOutputHelper output)
         Assert.True(atOnce >= 40); Assert.True(later * 3 <= atOnce);
     }
 
-    // m7-space-battle T693: hard is hard (board, 2026-12-27 07:59): over all named fights that have fleets, eight starts each, the simple leader wins 35 to 45 of 100. 104 battles are worth plus or minus 5 of 100, so this asks for 31 to
+    // m7-space-battle T698: hard is hard (board, 2026-12-27 07:59): over all named fights that have fleets, eight starts each, the simple leader wins 35 to 45 of 100. 104 battles are worth plus or minus 5 of 100, so this asks for 31 to
     // 52 of them; the Hard before the rule lost 58 of 100, 60 of them
     [Fact, Trait("Category", "Play")]
     public void HardIsHard()

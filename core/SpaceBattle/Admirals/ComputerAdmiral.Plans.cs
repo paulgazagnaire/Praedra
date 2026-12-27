@@ -39,6 +39,7 @@ public sealed partial class ComputerAdmiral
     private const int AtHome = 75;                 // who defends has no reason to fly out: the others have to come (Admiral, 2026-12-26). Above everything else but a strike of many bombers. rule: m7-space-battle §30.3
     private const int ChargeAhead = 25;            // where a charge makes sense it has so many points more than the best of the others: it is taken about five times of six. DEFAULT. rule: m7-space-battle §30.13
     private const long ChargeAsideMm = 3_000_000;  // so far aside. DEFAULT. rule: m7-space-battle §30.13
+    private const int SplitTicks = 250;            // between the first and the last of them, as reckoned: with more it is no charge from that side. In the open it is 8 to 21 s, round the ice of No Way Out 43 to 113. DEFAULT. rule: m7-space-battle §30.13
     private const int WornPercent = 95;            // of hull and shield of all of them: with less somebody shells them from further off than they reach, and lying still is over. DEFAULT. rule: m7-space-battle §30.13
     private const int AlikePercent = 120;          // the fastest of its big ships is no faster than so many percent of the slowest: then they arrive together without a line. DEFAULT
     private const int StrikeFrom = 2;              // squadrons of bombers make a plan of their own
@@ -153,8 +154,8 @@ public sealed partial class ComputerAdmiral
     private bool Charging(SpaceView v)
     {
         if (_p.Seen.Count > 0) _seenAt = v.Tick;
-        long left = _p.Own.Sum(s => (long)s.Hull + s.Shield); _whole = Math.Max(_whole, left);
-        _off |= Attacks || Prey || left * 100 < _whole * WornPercent || _p.Seen.Exists(f => !f.Class.Small && _p.Big.Exists(s => Picture.Far(s.Motion, f.M) < s.Class.LongReachMm));
+        long left = _p.Own.Sum(s => (long)s.Hull + s.Shield); _full = Math.Max(_full, left);
+        _off |= Attacks || Prey || left * 100 < _full * WornPercent || _p.Seen.Exists(f => !f.Class.Small && _p.Big.Exists(s => Picture.Far(s.Motion, f.M) < s.Class.LongReachMm));
         if (_off && _stage != Stage.Fight && Contact()) { _stage = Stage.Fight; _foughtAt = v.Tick; } // a scout that comes and goes lures nobody out
         Hurts();
         Slip();
@@ -163,7 +164,7 @@ public sealed partial class ComputerAdmiral
         return false;
     }
 
-    private bool _off; private long _whole;        // the charge: they sail; hull and shield of all of them while they still lie at home
+    private bool _off; private long _full;         // the charge: they sail; hull and shield of all of them while they still lie at home
 
     /// <summary>
     /// The orders of the charge: the simple head's, but not for a ship that has just been told something else or is on its way out. Who attacks comes straight, from the left or from the right, as the number says, and always
@@ -172,16 +173,32 @@ public sealed partial class ComputerAdmiral
     private SpaceOrder[] Together(SpaceView v)
     {
         if (!_off) return _orders.ToArray();
-        _slant ??= Attacks ? _rng.NextInt(-1, 1) : 0;
+        _slant ??= Attacks ? Slant() : 0;
         var told = (_charge ??= new SimpleEnemy(_side)).Think(v).Where(o => _orders.TrueForAll(x => x.Ship != o.Ship) && v.Ship(o.Ship)?.Order?.Kind != SpaceOrderKind.Retreat);
         return _orders.Concat(told.Select(Slanted)).ToArray();
 
         SpaceOrder Slanted(SpaceOrder o) // only its first way, and only while there is nobody to shoot at
         {
             if (_slant == 0 || _p.Seen.Count > 0 || o.Kind != SpaceOrderKind.Move || o.Points.Length != 1 || v.Ship(o.Ship) is not { Class.Small: false } s || !_slanted.Add(o.Ship)) return o;
-            return o with { Points = o.Points.Insert(0, Spot(s, Off(_way * SlantPercent / 100, Where((s.Motion.Xmm, s.Motion.Ymm)).Aside + _slant.Value * ChargeAsideMm))) };
+            return o with { Points = o.Points.Insert(0, Aside(s, _slant.Value)) };
         }
     }
+
+    /// <summary>The side that the number draws. Where rocks would send one ship round alone, so that it comes <see cref="SplitTicks"/> after the others, it is the other side, and if that is no better straight on. rule: m7-space-battle §30.13</summary>
+    private int Slant()
+    {
+        int side = _rng.NextInt(-1, 1);
+        return side == 0 || AsOne(side) ? side : AsOne(-side) ? -side : 0;
+
+        bool AsOne(int to)
+        {
+            var needs = _p.Big.Where(s => !Picture.Drifts(s)).Select(s => Needs(s, WayIn(s, Aside(s, to)))).ToList();
+            return needs.Count > 0 && needs.Max() - needs.Min() <= SplitTicks;
+        }
+    }
+
+    /// <summary>Where a big ship turns in when the charge comes from this side.</summary>
+    private (long X, long Y) Aside(ShipView s, int to) => Spot(s, Off(_way * SlantPercent / 100, Where((s.Motion.Xmm, s.Motion.Ymm)).Aside + to * ChargeAsideMm));
 
     private int? _slant;                           // the side from which a charge comes: -1 port, 0 straight, 1 starboard
     private readonly HashSet<int> _slanted = new(); // the ships that have been told so; asked, never walked through
