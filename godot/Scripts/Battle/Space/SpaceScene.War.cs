@@ -87,17 +87,17 @@ public partial class SpaceScene
             var at = s.Way != null ? Ships[s.From].Flight.Pose(s.Fired) * turn.Muzzle : turn.Rounds.Aggregate(Vector3.Zero, (a, r) => a + r.From) / turn.Rounds.Length; float flash = age < 0.15f ? 1 - age / 0.15f : 0; if (flash > 0) Say("flash", turn, at);
             Muzzle(at + (flash > 0 ? Ships[s.From].Flight.Speed(s.Fired) * age : default), turn.Way, flash, Math.Max(0, 1 - age / 0.55f), turn.Size);
         }
-        for (int shell = 0; shell < turn.Rounds.Length; shell++)
+        float clock = t; for (int shell = 0; shell < turn.Rounds.Length; shell++)
         {
-            float big = turn.Size; var r = turn.Rounds[shell]; if (s.End == SpaceLog.End.Flying && !r.Fades && t > r.Lands && t < r.Lands + 0.4f) t = r.Lands; // the battle has not said yet what it does
+            float big = turn.Size; var r = turn.Rounds[shell]; t = clock; if (s.End == SpaceLog.End.Flying && !r.Fades && t > r.Lands && t < r.Lands + 0.4f) t = r.Lands; // the battle has not said yet what it does
             else if (s.End == SpaceLog.End.Flying && !r.Fades && t >= r.Lands + 0.4f) continue; // the battle ended while it was in the air: nobody knows what it did
             var d = r.To - r.From; float far = d.Length(), run = Math.Max(0.05f, r.Lands - r.Leaves), speed = far / run; d /= far; float gone = Math.Min(t, r.Ends) - r.Leaves, at = speed * gone; var p = r.From + d * at;
-            float hang = t - r.Lands, dim = t <= r.Ends ? 1 : 0, left = hang < 0 ? 1 : MathF.Pow(Math.Max(0, 1 - hang / 3.4f), 1.4f), fade = r.Strikes || r.Blow != null || hang < 0 ? 1 : Math.Clamp((r.Ends - t) / 0.7f, 0, 1);
+            float hang = t - r.Lands, dim = t <= r.Ends ? 1 : 0, left = hang < 0 ? 1 : MathF.Pow(Math.Max(0, 1 - hang / 3.4f), 1.4f), waits = hang == 0 ? clock - t : 0, fade = r.Strikes || r.Blow != null || hang <= 0 ? 1 : Math.Clamp((r.Ends - t) / 0.7f, 0, 1);
             // the barrels of one turret do not fire in the same instant: the shells come one behind the other on their lines, and are level again where they strike
             var (which, many) = s.Way != null ? s.Barrel : (shell, turn.Rounds.Length); float back = Math.Min(Behind * (which * 0.62f % 1), 0.3f * Math.Min(at, Math.Max(0, far - at))); var q = p - d * back;
             // the trail is as straight as the shell flew: one that sways looks like a shell that bends (order 162)
             if (left > 0) { float w = 1 + Math.Max(0, hang) * 0.7f; Fx.Trail(s.Way == null ? r.From : r.From + d * Math.Max(0, at - speed * Hangs), q, 15 * w * big, 6 * w * big, tint, 0.85f * left, H(r.Seed, 3), 0.08f + 0.06f * Math.Max(0, hang)); }
-            if (dim > 0 && fade > 0) { Say("shell", turn, p, shell); Fx.Shell(q - d * Math.Min(SpaceWar.ShellLong * (0.6f + 0.4f * big), at - back), q, 1.2f * big, 3.8f * big, Hot * fade); Fx.Glow(q - d * 9 * big, 34 * big, new Vector3(0.55f, 0.55f, 0.50f) * (1.8f * fade / (0.8f + many)), 0.5f, 0); }
+            if (dim > 0 && fade > 0) { Say("shell", turn, p, shell); float runs = Math.Min(SpaceWar.ShellLong * (0.6f + 0.4f * big), at - back) - speed * waits; /* it stands at the plate until the battle has said what it does there, up to 0.15 s, and its light runs in. It used to go out there, just before every strike */ if (runs > 0) Fx.Shell(q - d * runs, q, 1.2f * big, 3.8f * big, Hot * fade); Fx.Glow(q - d * 9 * big, 34 * big, new Vector3(0.55f, 0.55f, 0.50f) * (1.8f * fade / (0.8f + many)), 0.5f, 0); }
             if (hang < 0) continue; if (r.Strikes && s.End != SpaceLog.End.Rock && _log.IsCraft(s.At)) { Struck(turn, r, d, hang, 9); continue; } var foe = _log.IsCraft(s.At) ? null : Ships[s.At];
             if (r.Deep) { Dull(r.To, hang, r.Seed); continue; }
             if (!r.Strikes) { if (hang < 0.2f) Say("pass", turn, p, shell); if (r.Blow != null && t >= r.Ends) RockHit(r.Blow.Spot, -d, t - r.Ends, r.Seed, r.Blow); continue; }
