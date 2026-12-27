@@ -21,7 +21,7 @@ public sealed class Shallows : SpaceMap
         {
             Heads = [(-4139, 2099, 600), (-2902, 1379, 600), (-4667, 970, 600), (-3617, 2212, 600), (-3906, 1385, 480), (-4644, 2052, 480), (-2779, 1894, 480), (-4163, 2567, 480), (-4868, 1356, 480), (-3218, 1135, 430), (-2626, 1686, 480), (-4510, 2499, 380), (-3686, 2592, 380), (-4220, 924, 330), (-5097, 1124, 330), (-2537, 1385, 380), (-3000, 1038, 380), (-2711, 1088, 330), (-4998, 879, 330), (-4005, 2735, 330)],
             Form = CloudLook.Shape.Heap, Sky = 0.85f, Seed = 4, Wind = new(0.73f, 0.35f), Coarse = 0.95f, Grain = 0.45f, High = 430, Uneven = 0.6f, Hard = 2.6f, Facing = 0.85f,
-            Lit = new(0.275f, 0.372f, 0.268f), Edge = new(0.070f, 0.190f, 0.150f), Body = new(0.0153f, 0.0486f, 0.0441f), Deep = new(0.0018f, 0.0063f, 0.0072f),
+            Lit = new(0.165f, 0.223f, 0.161f), Edge = new(0.042f, 0.114f, 0.090f), Body = new(0.0153f, 0.0486f, 0.0441f), Deep = new(0.0018f, 0.0063f, 0.0072f),
         };
     }
 
@@ -61,7 +61,7 @@ public sealed class Shallows : SpaceMap
     {
         sky.Add(SpaceHome.Over("Fathom", new SpacePlanet
         {
-            Home = true, HomeBright = 0.35f, Torn = 0.7f, At = new Vector3(37500, -64000, -31000), Radius = 33000, Kind = PlanetKind.Dry, Seed = 11, Scale = 1.5f, Mountains = 0.8f, Clouds = 0.42f, Craters = 0.2f,
+            Home = true, HomeBright = 0.35f, Torn = 1.4f, At = new Vector3(37500, -64000, -31000), Radius = 33000, Kind = PlanetKind.Dry, Seed = 11, Scale = 1.5f, Mountains = 0.8f, Clouds = 0.42f, Craters = 0.2f,
             Colours = [Ink.Of("#33272b"), Ink.Of("#694a42"), Ink.Of("#957364"), Ink.Of("#bca796"), Ink.Of("#ddd4cb")], CloudColour = Ink.Of("#d2c8c0"), Air = Ink.Of("#e2b8b0", 1.5f), Dusk = Ink.Of("#76434e"), Bright = 0.62f, NightLost = 0.35f, // ground under a fight: calm and dark, only its edge is bright
         }));
         sky.Add(new SpaceMoon { Home = true, At = new Vector3(-41000, -70000, -78000), Radius = 4600, Seed = 7, Relief = true, Fullest = -0.2f, Craters = 1.7f, Bright = 1.1f, Colours = [Ink.Of("#33353a"), Ink.Of("#6f7274"), Ink.Of("#b0b1ae")] }); // far away, across from the planet: seen from the attacker's side it hangs in the open water on the left, clear of the rocks
