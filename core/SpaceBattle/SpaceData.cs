@@ -294,7 +294,7 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
         if (Ground != null)
         {
             // a chase stays a chase, and the same ships in the same order have the same task. rule: m7-pursuit §C3, m7-space-battle §31
-            var again = Of(Ground, Starts(FirstSide), Starts(1 - FirstSide), Attacker, n, data, Contact) with { HotSide = HotSide, Task = Task, Undrawn = Undrawn, EasyGapS = EasyGapS };
+            var again = Of(Ground, Starts(FirstSide), Starts(1 - FirstSide), Attacker, n, data, Contact) with { HotSide = HotSide, Task = Task, Undrawn = Undrawn, ChargeOneIn = ChargeOneIn, EasyGapS = EasyGapS };
             SpaceFleet Starts(int side) => Fleet(side, data) with { Ships = Of(side, false, data) };
             foreach (int side in new[] { FirstSide, 1 - FirstSide }) if (Of(side, true, data) is { IsEmpty: false } later) again = again.WithReserve(side, later, data); // rule: m7-space-battle §32.1
             return again;

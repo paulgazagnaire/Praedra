@@ -18,6 +18,9 @@ public static class SpaceGrain
     static readonly Dictionary<BodyStuff, Lazy<ImageTexture>> _of = new();
     static SpaceGrain() { foreach (var s in Enum.GetValues<BodyStuff>()) _of[s] = new(() => Picture(s)); }
     public static ImageTexture Of(BodyStuff s) => _of[s].Value;
+    /// <summary>The grain of what looks so: ice that has burst has one of its own.</summary>
+    public static ImageTexture Of(BodyStuff s, BodyLook l) => l.Burst ? _burst.Value : Of(s);
+    static readonly Lazy<ImageTexture> _burst = new(Burst);
 
     static float V(float u, float v, int n, int seed) => SpaceLook.Value(u * n, v * n, n, n, seed);
     static float Vs(float u, float v, int n, int layers, int seed) { float a = 0.5f, s = 0, w = 0; for (int i = 0; i < layers; i++) { s += a * V(u, v, n << i, seed + i); w += a; a *= 0.55f; } return s / w; }
@@ -73,6 +76,11 @@ public static class SpaceGrain
                 h[y * N + x] = up; c[y * N + x] = light;
             }
         });
+        return Laid(h, c, steep);
+    }
+
+    static ImageTexture Laid(float[] h, float[] c, float steep, Vector2[] tilt = null)
+    {
         // how deep a spot lies: beside the mean of what is round it
         var mean = Blurred(h, 14); var d = new byte[N * N * 4];
         Parallel.For(0, N, y =>
@@ -80,11 +88,35 @@ public static class SpaceGrain
             for (int x = 0; x < N; x++)
             {
                 int i = y * N + x; float gx = h[y * N + (x + 1 & N - 1)] - h[y * N + (x - 1 & N - 1)], gy = h[(y + 1 & N - 1) * N + x] - h[(y - 1 & N - 1) * N + x];
+                if (tilt != null) { gx += tilt[i].X / steep; gy += tilt[i].Y / steep; }
                 d[i * 4] = B(0.5f + gx * steep * 0.5f); d[i * 4 + 1] = B(0.5f + gy * steep * 0.5f); d[i * 4 + 2] = B(0.5f + (h[i] - mean[i]) * 3.2f); d[i * 4 + 3] = B(c[i]);
             }
         });
         var im = Image.CreateFromData(N, N, false, Image.Format.Rgba8, d); im.GenerateMipmaps(); return ImageTexture.CreateFromImage(im);
         static byte B(float q) => (byte)Math.Clamp((int)(q * 255 + 0.5f), 0, 255);
+    }
+
+    /// <summary>Ice that has burst: flat plates in two sizes, each tilted its own way and as clear or as white as it broke, with a hard edge where two meet; long straight cracks that begin and end; frost on some plates.</summary>
+    static ImageTexture Burst()
+    {
+        const int seed = 1300; var h = new float[N * N]; var c = new float[N * N]; var tilt = new Vector2[N * N];
+        (int A, int B, float At, float Wide)[] cracks = [(1, 2, 0.13f, 0.0022f), (2, -1, 0.61f, 0.0018f), (3, 1, 0.37f, 0.0028f), (-1, 3, 0.83f, 0.0024f), (2, 3, 0.05f, 0.0030f), (1, 0, 0.44f, 0.0012f), (3, -2, 0.71f, 0.0030f)]; // whole numbers: such a line meets itself where the picture repeats
+        Parallel.For(0, N, y =>
+        {
+            float v = (y + 0.5f) / N;
+            for (int x = 0; x < N; x++)
+            {
+                float u = (x + 0.5f) / N, wu = u + 0.012f * (V(u, v, 5, seed) - 0.5f), wv = v + 0.012f * (V(u, v, 5, seed + 1) - 0.5f);
+                var (a, b, who) = Cells(wu, wv, 5, seed + 2); var (a2, b2, who2) = Cells(wu, wv, 14, seed + 5); float whole = Soft(0.35f, 0.60f, who2); // half of the great plates' pieces still hang together
+                static Vector2 Way(float w) => new(MathF.Cos(w * 97.3f), MathF.Sin(w * 97.3f)); var way = Way(who) * (0.16f + 0.20f * (who * 7.7f % 1)) + Way(who2) * (0.14f + 0.16f * (who2 * 5.3f % 1)) * whole;
+                float split = 0; foreach (var (A, B, at, wide) in cracks) { float q = A * u + B * v - at; q = MathF.Abs(q - MathF.Round(q)) / MathF.Sqrt(A * A + B * B); split = Math.Max(split, Soft(wide, wide * 0.3f, q) * Soft(0.50f, 0.60f, V(u, v, 4, seed + 20 + A * 5 + B))); }
+                float seam = Soft(0.030f, 0.004f, b - a), small = Soft(0.030f, 0.006f, b2 - a2) * whole, frost = Vs(u, v, 30, 5, seed + 10), snow = Soft(0.45f, 0.75f, 0.6f * V(u, v, 6, seed + 12) + 0.4f * frost);
+                h[y * N + x] = 0.45f + 0.05f * (who - 0.5f) + 0.05f * (who2 - 0.5f) * whole - 0.10f * seam - 0.06f * small - 0.22f * split + 0.05f * frost * snow; tilt[y * N + x] = way * (1 - 0.5f * snow);
+                float clear = Soft(0.42f, 0.62f, V(u, v, 3, seed + 14) + 0.10f * (who2 - 0.5f)); // whole stretches are old clear ice, dark, and the rest burst white
+                c[y * N + x] = 0.14f + 0.34f * who * who + 0.20f * who2 * whole + 0.24f * snow + 0.12f * (frost - 0.5f) - 0.18f * clear;
+            }
+        });
+        return Laid(h, c, 7, tilt);
     }
 
     static float[] Blurred(float[] h, int r)
