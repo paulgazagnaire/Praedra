@@ -26,13 +26,53 @@ public class SystemPlaceTests
         Assert.Equal(SpaceGround.All(Design).Select(g => g.Id), Places.Values.Select(p => p.Place).Distinct().Order(StringComparer.Ordinal));
     }
 
-    // order 98: every place at 20 systems or more, but for the one that the lore gives and a place with a system's own name; the harvested worlds of the start are The Harvested World and nobody else is
+    // the harvested worlds of the start are The Harvested World and nobody else is
     [Fact]
-    public void EnoughSystemsForEveryPlace()
+    public void TheHarvestedWorldsOfTheStart()
     {
         var harvested = CsvTable.Load(Path.Combine(Design, "harvested-before-game.csv"));
         Assert.Equal(Enumerable.Range(0, harvested.RowCount).Select(r => harvested.Get(r, "system")).Order(StringComparer.Ordinal), Places.Where(p => p.Value.Place == "harvested").Select(p => p.Key));
-        Assert.All(Places.Values.GroupBy(p => p.Place).Where(g => g.Key != "harvested" && !Places.Keys.Any(n => n.Equals(g.Key, StringComparison.OrdinalIgnoreCase))), g => Assert.InRange(g.Count(), 20, 80));
+    }
+
+    /// <summary>The kind of every system's planet, and its ring ("" for none), as its picture has them (planets-live.json: what a system does not say stands in `base`).</summary>
+    private static ImmutableSortedDictionary<string, (string Kind, string Ring)> Planets()
+    {
+        using var file = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "godot", "art", "planets", "planets-live.json")));
+        var usual = file.RootElement.GetProperty("base");
+        System.Text.Json.JsonElement Of(System.Text.Json.JsonElement planet, string what) => planet.TryGetProperty(what, out var own) ? own : usual.GetProperty(what);
+        return file.RootElement.GetProperty("systems").EnumerateObject().ToImmutableSortedDictionary(p => p.Name, p =>
+        {
+            var ring = Of(p.Value, "ring");
+            return (Of(p.Value, "kind").GetString()!, ring.TryGetProperty("on", out var on) && on.ValueKind == System.Text.Json.JsonValueKind.True ? ring.GetProperty("type").GetString()! : "");
+        }, StringComparer.Ordinal);
+    }
+
+    // 82-a-map-for-every-planet, order 197: a world with a ring is fought over in a ring, and no other world is. Only a ring of wrecks is The Graveyard, and one that the lore calls an asteroid belt is The Belt
+    [Fact]
+    public void ARingWhereThereIsARing()
+    {
+        var planets = Planets(); string[] rings = { "rings", "icering", "dustring" };
+        Assert.All(Places.Where(p => p.Value.Place != "harvested"), p => Assert.True(rings.Contains(p.Value.Place) == (planets[p.Key].Ring != "") || (planets[p.Key].Ring == "wreck" && p.Value.Place is "graveyard" or "belt"), $"{p.Key}: {p.Value.Place}, its ring: {planets[p.Key].Ring}"));
+    }
+
+    // 82-a-map-for-every-planet, the table told to Paul on 2026-12-27: every kind of planet has a map of its own, and most of its worlds have it. A place whose ground is not there yet is not asked for
+    [Theory]
+    [InlineData("gas", "storm rings")]
+    [InlineData("terran", "shallows night")]
+    [InlineData("desert", "veil belt dustring rings")]
+    [InlineData("rock", "moon belt rings")]
+    [InlineData("ice", "ice icering rings")]
+    [InlineData("ocean", "shallows rings")]
+    [InlineData("swamp", "veil rings")]
+    [InlineData("locked", "night")]
+    [InlineData("lava", "plume")]
+    [InlineData("city", "night")]
+    [InlineData("ring", "yard")]
+    public void EveryKindOfPlanetHasItsMap(string kind, string maps)
+    {
+        if (!maps.Split(' ').Any(m => File.Exists(Path.Combine(Design, "space-maps", m + ".csv")))) return;
+        var worlds = Planets().Where(p => p.Value.Kind == kind && Places[p.Key].Place is not ("harvested" or "charter")).Select(p => Places[p.Key].Place).ToList();
+        Assert.True(worlds.Count(p => maps.Split(' ').Contains(p)) * 100 >= worlds.Count * 80, $"{kind}: {string.Join(", ", worlds.GroupBy(p => p).Select(g => $"{g.Count()} {g.Key}"))}");
     }
 
     // orders 98 and 113: a place is turned and never mirrored (the picture cannot draw that, SpaceLive says no to it), a quarter round only where no rock comes to lie in a start, and one that only one system has stands as it was drawn
@@ -44,14 +84,13 @@ public class SystemPlaceTests
         Assert.All(Places.Values.GroupBy(p => p.Place).Where(g => g.Count() == 1), g => Assert.Equal((0, false), (g.First().Turned, g.First().Mirrored)));
     }
 
-    // order 98: neighbours do not have the same place where it can be avoided, and two that a lane joins never see the same
+    // orders 98 and 197: two systems that a lane joins never see the same: where both have the map of their kind it is turned
     [Fact]
     public void NeighboursDiffer()
     {
         var lanes = CsvTable.Load(Path.Combine(Design, "extended-galaxy-v6-lanes.csv"));
         var pairs = Enumerable.Range(0, lanes.RowCount).Select(r => (A: Places[lanes.Get(r, "from")], B: Places[lanes.Get(r, "to")])).ToList();
         Assert.All(pairs, p => Assert.NotEqual(p.A, p.B));
-        Assert.InRange(pairs.Count(p => p.A.Place == p.B.Place), 0, 2);
     }
 
     // order 98: turned and mirrored, a place is the same place: what stands before start 0 stands there from the other side, nothing changes its size, and each fleet still looks at the other

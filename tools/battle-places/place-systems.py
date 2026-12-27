@@ -3,29 +3,33 @@
 
     python3 tools/battle-places/place-systems.py          writes the file and says how it came out
     python3 tools/battle-places/place-systems.py --look   says it only
+    python3 tools/battle-places/place-systems.py --page   the same list for reading, sorted by place (78-which-system-has-which-place.md in the project folder)
 
 Run it again when the lore, the planets or the places change. It starts from the file as it stands, so that a change moves as few systems as possible; there is no chance in it.
 
-THE RULES (order 98 on the board of the big night, and 78-the-campaign-fights.md, rule 10)
+THE RULES (order 98 on the board of the big night, 78-the-campaign-fights.md, rule 10, and 82-a-map-for-every-planet.md, order 197)
 
  1. A place that has the name of a system belongs to that system and to no other (Charter).
  2. A world harvested before the game is The Harvested World, and no other world is. A world harvested during a game becomes one then; that is the game's business, not this file's.
  3. (No black holes: there are none in Praedra. Paul, 2026-12-26.)
- 4. Everything else goes by signs, the table SIGNS: each sign gives a place points at a system. A sign is a word of the lore (data/design/system-lore.csv) or something the planet's picture has
-    (godot/art/planets/planets-live.json). 10 points: the lore says that this very thing is there. 6 to 8: it says so in other words. 1 to 5: it goes with that kind of world, or (1 and 2) it can be anywhere. Of the signs for one place
-    the strongest counts, and it stands in the column `why`. A place without any sign at a system is never given to it.
-    What the lore denies does not count: no ring where it says "no rings", no Night Side for its lights where they are few or faint (the Lore Master, 2026-12-25).
- 5. A world that starts with an Orbital Shipyard is not The Yard here: it is The Yard as long as its owner holds the shipyard, and this file says what it is without one. Where a moon was its dockyard, the
+ 4. A world with a ring has a place in a ring, and no other world has one: ice worlds The Ice Ring, desert worlds The Dust Ring, all others The Rings. Only a ring of wrecks is The Graveyard, and a ring that the lore calls an asteroid
+    belt is The Belt.
+ 5. Otherwise THE KIND OF THE PLANET COMES FIRST: the table OWN says which maps are a kind's own (Paul, 2026-12-27: "We need at least one type of map per type of planet").
+    A kind with two maps of its own has the one that its signs speak for.
+ 6. A map of another kind stands only where the lore says so in so many words, by the table WORDS: a sign is a word of the lore (data/design/system-lore.csv) or something the planet's picture has
+    (godot/art/planets/planets-live.json). 10 points: the lore says that this very thing is there. 8: it says so in other words. Less: it goes with that kind of world. From 8 points on wrecks, docks, broken moons and belts of rock
+    come before the kind; any other sign of the lore of 8 points and more is only the way out when a neighbour has the same map.
+    What the lore denies does not count: no Night Side for its lights where they are few or faint (the Lore Master, 2026-12-25).
+ 7. A world that starts with an Orbital Shipyard is not The Yard here: it is The Yard as long as its owner holds the shipyard, and this file says what it is without one. Where a moon was its dockyard, the
     moon went with the yard: The Broken Moon (the Lore Master, 2026-12-25).
- 6. Neighbours have different places. Neighbours are two systems with a lane between them, and each system and the three nearest to it. Two neighbours with the same place cost 12 points,
-    more than any sign gives: it happens only where nothing else fits. But two worlds with rings side by side both have The Rings (the Lore Master, 2026-12-25): the ring hangs in the sky of both.
- 7. A place has 20 systems at least and 72 at most (The Harvested World and a place with a system's name: as many as rules 1 and 2 give).
- 8. The best sum of points under rules 6 and 7 wins. It is looked for by moving one system at a time, one together with the neighbours in its way, or two in exchange, in the order of their names, until no such move makes the sum better.
+ 8. Neighbours have different places where their own kind or their lore has two for them; else they see the same place turned. Neighbours are two systems with a lane between them, and each system and the three nearest to it.
+    The best sum of points wins. It is looked for by moving one system at a time, one together with the neighbours in its way, or two in exchange, in the order of their names, until no such move makes the sum better.
+    A place whose ground is not in data/design/space-maps yet is given to nobody: its worlds have the next best until then (LATER). Run this again when it is there.
  9. TURNS says how each place may be turned (to the right, seen from above). The fleets keep their edges, the place turns under them. Half round everywhere. A quarter
     round only in Night Side, The Storm and The Veil: everywhere else rock lies where a fleet would start, eight ships stand scattered over up to 6 km instead of 4, an Edict gets no nearer to the enemy's
     start than 0.2 to 1.7 km, and in The Ice Field it cannot move at all (measured with the game's own way finder, 2026-12-25; the test EveryViewCanBeFought holds it). Nothing is mirrored any more (the Admiral, 2026-12-25; the column says no).
     A place that only one system has stays as it was drawn.
-10. Two systems with the same place that lie less than 100 apart on the map (a lane is 29 in the middle) see it in different ways where that is possible, the nearest two first. Which way a system would
+10. Two systems with the same place that lie less than 100 apart on the map (a lane is 29 in the middle) see it in different ways where that is possible, those at the two ends of a lane first, then the nearest two. Which way a system would
     like best hangs on its name alone, and it takes another only for the sake of those near to it, so that a change at one end of the galaxy turns nothing round at the other.
 """
 import csv, json, math, os, re, sys, zlib
@@ -33,15 +37,26 @@ import csv, json, math, os, re, sys, zlib
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 DESIGN = os.path.join(ROOT, "data", "design")
 OUT = os.path.join(DESIGN, "system-battle-place.csv")
-LEAST, MOST, SAME_NEIGHBOUR = 20, 72, 12
+SAME_NEIGHBOUR, SAME_LANE = 20, 30 # a system on the other end of a lane is more of a neighbour than one that is only near
 NEAREST, APART = 3, 100
 
 HALF, QUARTERS = [0, 180], [0, 90, 180, 270]
 TURNS = {"night": QUARTERS, "storm": QUARTERS, "veil": QUARTERS}
 
+# the kind of a planet, and the maps of its own (82-a-map-for-every-planet.md, the table told to Paul 2026-12-27 08:43)
+OWN = {"gas": ["storm"], "terran": ["shallows", "night"], "desert": ["veil", "belt"], "rock": ["moon", "belt"], "ice": ["ice"], "ocean": ["shallows"], "swamp": ["veil"], "locked": ["night"], "lava": ["plume"], "city": ["night"],
+       "ring": ["yard"], "shell": ["yard"]}
+KINDS = {"gas": "a gas giant", "terran": "a green world", "desert": "a desert world", "rock": "a world of bare rock", "ice": "a world of ice", "ocean": "an ocean world", "swamp": "a swamp world", "locked": "one side of it never sees the sun",
+         "lava": "a world of fire", "city": "a city-world", "ring": "built, not grown", "shell": "built, not grown"}
+RINGED = {"ice": "icering", "desert": "dustring"}
+LATER = {"plume": ["moon", "belt"], "icering": ["rings"], "dustring": ["rings"]} # as long as the ground is not there
+STORY = ("graveyard", "yard", "moon", "belt")
+CITIES, LIGHTS = 6, 4 # a green world is full of cities from so many points for its nights on; from so many it has some, enough for Night Side where a neighbour has The Shallows
+FIRST, OWN_MAP, WAY_OUT = 120, 90, 75 # points of a map in tenths of a sign: a ring; a map of its own kind; what is taken only for a neighbour's sake. A sign of the STORY has its points and 20 on top: 100 to 120
+
 # place, points, where to look (w world, f from_space, m moons, s story, h history, r resources), words
 WORDS = [
-    ("graveyard", 10, "wfm", r"ring of (wrecked ships|fresh wreckage|dumped|wreckage)|wreck fields|wrecks of the last war|ring of (?!satellite)[a-z ]*wreckage|hulls? lie broken|breakers' yards|dead hulls"),
+    ("graveyard", 10, "wfm", r"ring of (wrecked ships|fresh wreckage|dumped|wreckage)|wreck fields|wrecks of the last war|ring of [a-z ]*wreckage|hulls? lie broken|breakers' yards|dead hulls"),
     ("graveyard", 9, "f", r"orbit of dark hulls"),
     ("graveyard", 8, "wfm", r"\bwrecks?\b|wreckage|\bhulks?\b|breakers?\b"),
     ("graveyard", 7, "wsr", r"breaking yard|old hulls|salvage camps|ship salvage|hull salvage"),
@@ -50,8 +65,8 @@ WORDS = [
     ("moon", 10, "wm", r"shattered moon|broken moon|broken stump of rock|half shot away|half mined away|mined to rubble|cracked moon"),
     ("moon", 7, "m", r"volcanic moon|lava moon|cut into pits|vast open pit|old open pits|stepped pits|scarred by|hollowed|quarries|all mined|cut by (dark|brown|black) cracks|cracked"),
     ("belt", 10, "wmfs", r"asteroid belt|belt of (grey )?rocks?\b|hollow (airless )?asteroid|hundreds of moonlets|drawn in from the belt|\basteroids?\b"),
-    ("belt", 8, "wfm", r"band of (grey )?rubble|ring of rubble|debris ring|moonlets"),
-    ("belt", 6, "m", r"captured rocks|captured lumps|(three|four|five) more small"),
+    ("belt", 8, "wfm", r"band of (grey )?rubble|ring of rubble|debris ring"),
+    ("belt", 6, "m", r"moonlets|captured rocks|captured lumps|(three|four|five) more small"),
     ("belt", 5, "m", r"captured (rock|lump)"),
     ("ice", 8, "wfm", r"\bcomet\b|icebergs?|pack ice|ice sheets?|glaciers?|drifting ice"),
     ("ice", 6, "m", r"ice moons|dark ice-rocks|two [a-z ]*ice"),
@@ -138,6 +153,30 @@ def signs_of(lore, planet, shipyard):
     return best
 
 
+def ringed(planet): return planet["ring"].get("type") if planet["ring"].get("on") else None
+
+
+def maps_of(planet, signs, grounds):
+    """Rules 4 to 6: the maps a system may have: {place: (points, why)}."""
+    kind, ring = planet["kind"], ringed(planet)
+    def there(places): return [p for q in places for p in ([q] if q in grounds else LATER.get(q, []))]
+    def lore(place): return signs[place][0] if signs.get(place, (0, ""))[1].startswith(("the lore", "its moon was", "a built ring")) else 0
+    if ring == "wreck" and lore("graveyard") >= 9: return {"graveyard": (FIRST, signs["graveyard"][1])}
+    if ring == "wreck" and lore("belt") == 10: return {"belt": (FIRST, signs["belt"][1])}
+    if ring: return {there([RINGED.get(kind, "rings")])[0]: (FIRST, f"{KINDS[kind]} with a ring round it" + (f" ({ring})" if ring != "wreck" else " (broken pieces)"))}
+    maps = {}
+    for place in there(OWN[kind]):
+        points, why = signs.get(place, (0, ""))
+        if kind == "terran" and place == "night":
+            if points >= LIGHTS: maps[place] = (OWN_MAP + points if points >= CITIES else WAY_OUT, why)
+        else: maps[place] = (OWN_MAP + points // 2, KINDS[kind] + (f"; {why}" if points >= 4 and lore(place) else ""))
+    for place, (points, why) in signs.items():
+        if place == "rings" or lore(place) < 8: continue
+        if place in STORY: maps[place] = (10 * points + 20, why)
+        elif place not in maps: maps[place] = (WAY_OUT, why)
+    return maps
+
+
 def neighbours(names):
     at = {r["name"]: (float(r["map_x"]), float(r["map_y"])) for r in read("extended-galaxy-v6-planets.csv")}
     near = {n: set() for n in names}
@@ -148,16 +187,13 @@ def neighbours(names):
     return at, near, lanes
 
 
-def share_out(free, signs, near, given, stands):
-    """Rules 6 to 8: a place for every system of `free`. stands: the place each has now."""
-    places = sorted({p for n in free for p in signs[n]})
-    has = dict(given); count = {p: 0 for p in places}
-    def crowd(p, more): return -1000 * max(0, LEAST - count[p] - more) - 1000 * max(0, count[p] + more - MOST)
-    def ringed(n): return signs[n].get("rings", (0,))[0] == 10
-    def alone(n, p, but=None): return signs[n][p][0] - SAME_NEIGHBOUR * sum(1 for o in near[n] if o != but and has.get(o) == p and not (p == "rings" and ringed(n) and ringed(o)))
-    def gain(n, p): return alone(n, p) - alone(n, has[n]) + crowd(p, 1) - crowd(p, 0) + crowd(has[n], -1) - crowd(has[n], 0)
-    def move(n, p): count[has[n]] -= 1; count[p] += 1; has[n] = p
-    for n in free: has[n] = stands[n] if stands.get(n) in signs[n] else max(sorted(signs[n]), key=lambda p: signs[n][p][0]); count[has[n]] += 1
+def share_out(free, signs, near, lanes, given, stands):
+    """Rule 8: a place for every system of `free`. stands: the place each has now."""
+    has = dict(given)
+    def alone(n, p, but=None): return signs[n][p][0] - sum(SAME_LANE if o in lanes[n] else SAME_NEIGHBOUR for o in near[n] if o != but and has.get(o) == p)
+    def gain(n, p): return alone(n, p) - alone(n, has[n])
+    def move(n, p): has[n] = p
+    for n in free: has[n] = stands[n] if stands.get(n) in signs[n] else max(sorted(signs[n]), key=lambda p: signs[n][p][0])
     better = True
     while better:
         better = False
@@ -184,11 +220,11 @@ def share_out(free, signs, near, given, stands):
     return has
 
 
-def turn(names, has, at):
+def turn(names, has, at, lanes):
     """Rules 9 and 10: how each system sees its place."""
     alone = {n for n in names if list(has.values()).count(has[n]) == 1}
     ways = {n: [0] if n in alone else sorted(TURNS.get(has[n], HALF), key=lambda w: zlib.crc32(f"{n} {w} 0".encode())) for n in names}
-    close = {n: [(o, APART - math.dist(at[n], at[o])) for o in names if o != n and has[o] == has[n] and math.dist(at[n], at[o]) < APART] for n in names}
+    close = {n: [(o, max(APART - math.dist(at[n], at[o]), 0) + (2 * APART if o in lanes[n] else 0)) for o in names if o != n and has[o] == has[n] and (o in lanes[n] or math.dist(at[n], at[o]) < APART)] for n in names}
     view = {n: ways[n][0] for n in names}
     def alike(n, w): return sum(near ** 4 for o, near in close[n] if view[o] == w)
     better = True
@@ -199,6 +235,23 @@ def turn(names, has, at):
     return view
 
 
+def page(names, has, why, planets):
+    print("# Which system has which place\n\nWritten by `tools/battle-places/place-systems.py --page` in the repository (its rules stand in its head); the game's file is `data/design/system-battle-place.csv`. This page is the same list, sorted by place, for reading. "
+          "Never correct it here: say what is wrong on the board, the rule gets changed and the list is made again.\n\nThe kind of the planet decides. Where the lore decided, its words stand behind the system.")
+    maps = os.path.join(ROOT, "godot", "Scripts", "Battle", "Space", "Maps"); title = {}
+    for name in sorted(os.listdir(maps)): # a place says its own name (SpaceMap.Id and Title)
+        if not name.endswith(".cs"): continue
+        with open(os.path.join(maps, name), encoding="utf-8") as f: text = f.read()
+        if t := re.search(r'override string Title => "([^"]+)"', text): title[i[1] if (i := re.search(r'override string Id => "(\w+)"', text)) else name[:-3].lower()] = t[1]
+    for p in sorted(set(has.values())):
+        those = [n for n in names if has[n] == p]; groups = {}
+        for n in those: groups.setdefault(why[n] if "the lore" not in why[n] and "its moon was" not in why[n] else "", []).append(n)
+        print(f"\n## {title.get(p, p)}: {len(those)}\n")
+        for w in sorted(groups):
+            if w: print(f"- *{w}* ({len(groups[w])}): {', '.join(groups[w])}")
+        for n in groups.get("", []): print(f"- **{n}** ({KINDS[planets[n]['kind']]}): {why[n]}")
+
+
 def main():
     lore = {r["system"]: r for r in read("system-lore.csv")}
     with open(os.path.join(ROOT, "godot", "art", "planets", "planets-live.json"), encoding="utf-8") as f: live = json.load(f)
@@ -206,7 +259,7 @@ def main():
     planets = {n: {**live["base"], **live["systems"][n]} for n in names}
     grounds = {f[:-4] for f in os.listdir(os.path.join(DESIGN, "space-maps")) if f.endswith(".csv")}
     shipyards = {r["system"] for r in read("starting-facilities.csv") if r["facility"] == "Orbital Shipyard"}
-    signs = {n: signs_of(lore[n], planets[n], n in shipyards) for n in names}
+    signs = {n: maps_of(planets[n], signs_of(lore[n], planets[n], n in shipyards), grounds) for n in names}
     at, near, lanes = neighbours(names)
 
     given, why = {}, {}
@@ -214,24 +267,29 @@ def main():
     for n in names:
         if n.lower() in grounds: given[n], why[n] = n.lower(), "its own place"
     free = [n for n in names if n not in given]
-    has = share_out(free, signs, near, given, {r["system"]: r["place"] for r in read("system-battle-place.csv")} if os.path.exists(OUT) else {})
+    has = share_out(free, signs, near, lanes, given, {r["system"]: r["place"] for r in read("system-battle-place.csv")} if os.path.exists(OUT) else {})
     for n in free: why[n] = signs[n][has[n]][1]
-    view = turn(names, has, at)
+    view = turn(names, has, at, lanes)
     if missing := sorted(set(has.values()) - grounds): sys.exit(f"no such place in space-maps: {missing}")
 
+    if "--page" in sys.argv: return page(names, has, why, planets)
     if "--look" not in sys.argv:
         with open(OUT, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f, lineterminator="\n")
             w.writerow(["system", "place", "turned", "mirrored", "why", "source"])
             for n in names: w.writerow([n, has[n], view[n], "no", why[n], "78-the-campaign-fights.md 10 (rules: tools/battle-places/place-systems.py)"])
 
-    pairs = [(a, b) for a in names for b in sorted(near[a]) if a < b]
-    same = [(a, b) for a, b in pairs if has[a] == has[b]]
-    print(f"{len(names)} systems; {len(pairs)} pairs of neighbours, {len(same)} with the same place" + "".join(f"\n  {a} and {b}: {has[a]}" for a, b in same))
+    pairs = [(a, b) for a in names for b in sorted(near[a]) if a < b and has[a] == has[b]]; joined = [(a, b) for a, b in pairs if b in lanes[a]]; twice = [(a, b) for a, b in pairs if view[a] == view[b]]
+    print(f"{len(names)} systems. Neighbours with the same map: {len(joined)} at the two ends of a lane, {len(pairs) - len(joined)} that are only near; not even turned: {', '.join(f'{a} and {b} ({has[a]}' + (', A LANE' if b in lanes[a] else '') + ')' for a, b in twice) or 'none'}")
     for p in sorted(set(has.values())):
-        those = [n for n in names if has[n] == p]; points = [10 if n in given else signs[n][p][0] for n in those]
-        alike = min(((math.dist(at[a], at[b]), a, b) for i, a in enumerate(those) for b in those[i + 1:] if view[a] == view[b]), default=None)
-        print(f"{p:10}{len(those):4} systems; the lore or the picture says so (6 points or more) at {sum(x >= 6 for x in points)}; nearest two that see the same: " + (f"{alike[1]} and {alike[2]}, {alike[0]:.0f} apart" if alike else "none"))
+        those = [n for n in names if has[n] == p]; kinds = [planets[n]["kind"] for n in those]
+        print(f"{p:10}{len(those):4}  " + ", ".join(f"{kinds.count(k)} {k}" for k in sorted(set(kinds), key=lambda k: (-kinds.count(k), k))))
+    print("Kind by kind, how many have a map of their own:"); good = 0
+    for k in OWN:
+        those = [n for n in names if planets[n]["kind"] == k and n not in given]; own = [n for n in those if has[n] in (OWN[k] if not ringed(planets[n]) else [RINGED.get(k, "rings")])]; good += len(own)
+        others = [f"{n} {has[n]}" for n in those if n not in own]
+        print(f"{k:9}{len(own):4} of {len(those):3}" + (f"; others: {', '.join(others)}" if others else ""))
+    print(f"together {good} of {len(names) - len(given)}, {100 * good // (len(names) - len(given))} of 100")
 
 
 if __name__ == "__main__": main()
