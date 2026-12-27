@@ -82,6 +82,46 @@ public class SpaceInsideTests(ITestOutputHelper output)
         Assert.All(now.Zip(before), x => Assert.True(x.First > 0 && x.First <= x.Second + 20, $"{x.First} for {x.Second}"));
     }
 
+    // m7-space-battle T652: the fleets of four named fights are sent 6 km ahead with left and right changed, so that their big ships cross one another while they all fly, four starts each, nobody shoots. A big ship that has a
+    // flight does not give it up for a friend's sake for one that comes later and leads stern first or stops half way: no more often than without the rule (8 times of 50 there, 25 of 106 before that was so)
+    [Fact]
+    public void ForAFriendNobodyTurnsRound()
+    {
+        string design = Path.Combine(TestData.RepoRoot, "data", "design");
+        string[] fights = { "among-the-dead", "what-the-hand-left", "no-cover", "the-canyon" };
+        (int Taken, int Worse) Fly(int insideTicks)
+        {
+            var data = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(design) with { Guns = false, InsideTicks = insideTicks });
+            var said = new (int Taken, int Worse)[fights.Length * 4];
+            Parallel.For(0, said.Length, k =>
+            {
+                var f = SpaceFight.Load(design, fights[k / 4]);
+                ulong start = 7000 + (ulong)(k % 4);
+                var b = SB.Create(f.Scene(design, data, start), data, start, false, true);
+                var own = b.Ships.Where(s => s.Side == f.Side && !s.Gone && !s.InDeep).ToList();
+                long x = (long)own.Average(s => s.M.Xmm), ahead = (f.Side == 0 ? 6000 : -6000) * M;
+                foreach (var s in own) b.Submit(SpaceOrder.Move(s.Id, (2 * x - s.M.Xmm, s.M.Ymm + ahead)));
+                for (int t = 0; t < 1000; t++)
+                {
+                    var was = b.Ships.Select(s => s.CurrentPlan).ToArray();
+                    b.Step();
+                    foreach (var made in b.DrainEvents().OfType<PlanMade>().Where(e => e.Why == PlanReason.Blocked && was[e.Ship] != null && own.Any(s => s.Id == e.Ship && !s.Class.Small)))
+                    {
+                        said[k].Taken++;
+                        if (made.Plan.Arrive <= was[made.Ship]!.Arrive + 50) continue; // at most 5 s later: that is no loss
+                        var speeds = made.Plan.Frames.Select(x => x.M.Speed * 100 / b.Ships[made.Ship].Class.TopSpeed).ToList();
+                        int slow = speeds.FindIndex(Math.Max(0, speeds.FindIndex(v => v > 40)), v => v < 10);
+                        if (made.Plan.Astern || slow >= 0 && speeds.Skip(slow).Any(v => v > 40)) said[k].Worse++;
+                    }
+                }
+            });
+            return (said.Sum(s => s.Taken), said.Sum(s => s.Worse));
+        }
+        var (now, before) = (Fly(50), Fly(-1));
+        output.WriteLine($"another way {now.Taken} times, {now.Worse} of them later and stern first or with a stop; without the rule {before.Taken} and {before.Worse}");
+        Assert.True(now.Taken > before.Taken && now.Worse <= before.Worse + 5, $"{now}, without the rule {before}");
+    }
+
     // m7-space-battle T644: all fourteen named fights, four starts each, both sides led: less than one stretch of more than 8 s a battle (2.4 a battle without the rule)
     [Fact, Trait("Category", "Play")]
     public void InTheNamedFights()

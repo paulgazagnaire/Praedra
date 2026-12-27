@@ -255,6 +255,7 @@ internal sealed partial class Planner
                 s.Rolls = false; s.End = null; s.MostWay = long.MaxValue;
                 if (s.Best == null && !s.ForFriend) { s.Through = true; foreach (var w in Plain(s, all[0])) yield return w; }
             }
+            if (s.ForFriend) yield break; // it has a flight already: only for a friend it does not turn round, stop on its way or fly stern first. rule: m7-space-battle §6.1 (order 184)
             if (s.Best != null || s.NoLonger || s.On != null && !s.Rests && !s.Later) yield break; // past a waypoint only on a plain way: else it stops there and flies on
         }
         bool looked = false;
@@ -302,7 +303,7 @@ internal sealed partial class Planner
         foreach (var (kind, bold, strict) in Phases)
         {
             if (bold && alone || !strict && (s.Best != null || s.NoLonger)) continue;
-            if (s.Best == null && s.Inside != null && !s.Through && (kind, bold) != (Phase.Main, false)) break; // only a big friend is in the way: for that it does not creep, stop or fly stern first. rule: m7-space-battle §6.1 (order 184)
+            if (s.Best == null && (s.ForFriend || s.Inside != null && !s.Through) && (kind, bold) != (Phase.Main, false)) break; // only a big friend is in the way: for that it does not creep, stop or fly stern first. rule: m7-space-battle §6.1 (order 184)
             if (kind == Phase.OtherSide) { if (!SlowToRound(s)) continue; }
             else if (!Halting(s) && !Poor(s)) break;
             s.Bold = bold;

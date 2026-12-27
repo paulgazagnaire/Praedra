@@ -752,7 +752,7 @@ public sealed partial class SpaceBattle
         while (s.Leg < o.Points.Length - 1 && Passes(s, s.Leg, s.M, Tick)) s.Leg++;
         if (s.Leg != leg && o.JoinPace > 0) { s.Helm = HelmOf(s, o); if (s.YieldsTo < 0) MakePlan(s, PlanReason.Onward); return; } // from here on at the pace of all. rule: m7-space-battle §25.3
         // a search for the way to the waypoint that is behind it now begins anew
-        if (s.Leg != leg && s.YieldsTo < 0 && s.Search is { On: null } w) s.Search = _planner.Begin(Request(s, o), w.Why, w.OnlyClear);
+        if (s.Leg != leg && s.YieldsTo < 0 && s.Search is { On: null } w) s.Search = _planner.Begin(Request(s, o), w.Why, w.OnlyClear, w.ForFriend);
     }
 
     private bool Passes(SpaceShip s, int leg, in Motion m, int tick) => SpaceMath.Length(s.Order!.Points[leg].X - m.Xmm, s.Order.Points[leg].Y - m.Ymm) <= Data.Params.WaypointM * 1000L
