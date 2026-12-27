@@ -47,15 +47,15 @@ public partial class SpaceCommand
         var way = Mid(false) - Mid(true); return way with { Y = 0 } == Vector3.Zero ? Faces : Mathf.RadToDeg(MathF.Atan2(-way.X, -way.Z));
     }
 
-    const float Outlined = 0.6f; // the share of its ring that the hull alone takes
+    const float Outlined = 0.5f / RingWide, Farther = 1.12f; // the share of its ring that the hull alone takes; so many times as wide as the whole field the opening may end
     /// <summary>The nearest picture, from ten kilometres on, that holds the player's ships and every place where an enemy came out of the Deep, free of everything that is written; the whole field at most.</summary>
     (Vector3 Look, float Across) Opened()
     {
         var own = Own().Select(s => (At: _s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, Reach: _s.Ships[s.Id].Long * RingWide)).ToArray(); var theirs = _comes.Select(m => (At: Place(m.Motion) with { Y = 0 }, Reach: m.Class.LengthMm / 1000f * RingWide))
             .Concat(_view.Ships.Where(s => s.Side != Side).Select(s => (At: _s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, Reach: _s.Ships[s.Id].Long * RingWide))).ToArray(); // in a chase they are in sight from the start
-        var from = (_eye.Whole.Look.Lerp(own[0].At, 0.5f), SpaceEye.Fighting); var blocks = Places(true).ToArray(); (Vector3 Look, float Across)? Holds1(float theirs1, float enough) => Frame([.. own, .. theirs.Select(t => (t.At, t.Reach * theirs1))], from, _eye.Whole.Across, blocks, enough);
-        // the outline of an enemy who has come out of the Deep needs no room for a ring: before a ship of the player's stands ten pixels from the buttons, in their shade, the outlines move together (Burn the Books: his Tender; The Convoy: the names of the two Bonds)
-        return Holds1(1, LeastRoom) ?? Holds1(Outlined, LeastRoom) ?? Holds1(Outlined, 20) ?? Holds1(1, 10) ?? _eye.Whole;
+        var whole = _eye.Whole; var from = (whole.Look.Lerp(own[0].At, 0.5f), SpaceEye.Fighting); var blocks = Places(true).ToArray(); var found = Holds1(1, LeastRoom, 1) ?? Holds1(Outlined, LeastRoom, 1) ?? Holds1(1, LeastRoom, Farther) ?? Holds1(Outlined, 20, Farther) ?? Holds1(1, 10, 1) ?? whole; _eye.Whole = whole; return found;
+        // the outline of an enemy who has come out of the Deep needs no room for a ring; and before a ship of the player's stands ten pixels from the buttons, in their shade, the picture is a little wider than the whole field (Burn the Books: his Tender; The Convoy: the names of the two Bonds)
+        (Vector3 Look, float Across)? Holds1(float theirs1, float enough, float wider) { _eye.Whole = (whole.Look, whole.Across * wider); return Frame([.. own, .. theirs.Select(t => (t.At, t.Reach * theirs1))], from, _eye.Whole.Across, blocks, enough); }
     }
 
     /// <summary>In every picture until the camera has come to its last view.</summary>
@@ -70,7 +70,7 @@ public partial class SpaceCommand
     }
     /// <summary>One line of news for each place.</summary>
     void Say() { var of = _places[_saidPlaces++].Of; Put(of[0].Id, $"{Capital(Counted(of.Select(m => m.Class.Name), true))} {(of.All(InDock) ? of.Length == 1 ? "lies in the docks." : "lie in the docks." : of.Length == 1 ? "has come out of the Deep." : "have come out of the Deep.")}", false); }
-    void Homewards(float takes) { _homewards = true; _leaves = _open + takes - Home; _home ??= Opened(); _eye.Go(look: _home.Value.Look, across: _home.Value.Across, takes: takes); }
+    void Homewards(float takes) { _homewards = true; _leaves = _open + takes - Home; _home ??= Opened(); var to = _home.Value; if (to.Across > _eye.Whole.Across) _eye.Whole = (_eye.Whole.Look, _eye.Whole.Across * Farther); _eye.Go(look: to.Look, across: to.Across, takes: takes); }
 
     Key _skippedBy; readonly List<InputEventKey> _early = new(); /// <summary>It flies to its last view.</summary>
     public bool FliesHome => Opening && _homewards;
