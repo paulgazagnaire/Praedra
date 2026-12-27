@@ -63,34 +63,14 @@ public sealed class Rings : SpaceMap
     static byte B(float v) => (byte)Math.Clamp((int)(v * 255 + 0.5f), 0, 255);
     static ImageTexture Strip(byte[] d) { var im = Image.CreateFromData(d.Length / 4, 1, false, Image.Format.Rgba8, d); im.GenerateMipmaps(); return ImageTexture.CreateFromImage(im); }
 
-    const float DeepFrom = 1.1f, DeepTill = 4.6f; // in radii of the giant
-    /// <summary>The broad pieces of the ring round the giant, by the kind of ring its system has: from, to, how dense. No two of one width, and black between them. The one under the fight (2.1 to 2.7) lies in all of them.</summary>
-    static (float A, float B, float Dense)[] Pieces(string kind) => kind switch
-    {
-        "narrow" => [(1.31f, 1.35f, 0.45f), (1.47f, 1.49f, 0.60f), (1.58f, 1.67f, 0.95f), (1.80f, 1.82f, 0.50f), (1.93f, 1.955f, 0.60f), (2.20f, 2.52f, 0.42f), (2.60f, 2.66f, 0.75f), (3.02f, 3.06f, 0.35f), (3.44f, 3.47f, 0.25f)], // a few thin hoops far apart
-        "dusty" or "moonfed" => [(1.26f, 1.38f, 0.16f), (1.42f, 1.84f, 0.60f), (2.14f, 2.62f, 0.34f)], // two broad soft sheets and black round them: reaching over the whole picture it is a gramophone record
-        _ => [(1.17f, 1.27f, 0.14f), (1.31f, 1.36f, 0.50f), (1.42f, 1.78f, 1.00f), (1.793f, 1.83f, 0.55f), (1.945f, 1.96f, 0.45f), (2.08f, 2.66f, 0.42f), (2.62f, 2.68f, 0.70f), (3.30f, 3.95f, 0.05f)],
-    };
-    /// <summary>The ring round the giant, deep below, from it outward: red how much there is, green how light, blue how warm, alpha how clumped.</summary>
-    static ImageTexture Deep(string kind)
-    {
-        const int N = 4096; var d = new byte[N * 4]; float S(float a, float b, float v) => SpaceForm.Soft(a, b, v);
-        var all = Pieces(kind); float soft = kind is "dusty" or "moonfed" ? 0.07f : 0.004f;
-        for (int i = 0; i < N; i++)
-        {
-            float r = DeepFrom + (DeepTill - DeepFrom) * (i + 0.5f) / N, broad = Line(r, 0.13f, 31), mid = Line(r, 0.026f, 32), fine = Line(r, 0.009f, 33), mix = 0.66f * broad + 0.27f * mid + 0.07f * fine, much = 0;
-            foreach (var (a, b, dense) in all) much = Math.Max(much, dense * S(a - soft, a + soft, r) * S(b + soft, b - soft, r)); much *= kind is "dusty" or "moonfed" ? 0.75f + 0.45f * S(0.15f, 0.80f, mix) : 0.35f + 0.95f * S(0.25f, 0.70f, mix); // dust has no grooves
-            d[i * 4] = B(much); d[i * 4 + 1] = B(0.20f + 0.75f * S(0.2f, 0.8f, 0.4f * mid + 0.6f * broad)); d[i * 4 + 2] = B(S(0.2f, 0.8f, Line(r, 0.21f, 34))); d[i * 4 + 3] = B(0.3f + 0.6f * Line(r, 0.3f, 39));
-        }
-        return Strip(d);
-    }
-
     static readonly Vector3 Cold = new(0.0030f, 0.0046f, 0.0090f); // what still reaches the ring in the giant's night
     /// <summary>The ring of a system's own planet: its two colours, how light it is, and in the planet's shadow the planet's own light.</summary>
     static void Stuff(ShaderMaterial m, PlanetLook l)
     {
         static float Light(Vector3 c) => c.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f)); Vector3 pale = Ink.Of(l.R.On ? l.R.C1 : l.Pal[1]), dim = Ink.Of(l.R.On ? l.R.C2 : l.Pal[2]), own = Ink.Of(l.Pal[l.Kind is "gas" or "ocean" ? 0 : 2]);
-        m.Put("pale", SpaceHome.Tone(pale, 0.22f + 0.40f * Math.Min(1, Light(pale) / 0.55f), 0.5f)); m.Put("dim", SpaceHome.Tone(dim, 0.06f + 0.06f * Math.Min(1, Light(dim) / 0.16f), 0.45f)); m.Put("shine", Cold.Lerp(SpaceHome.Tone(own, 0.0060f, 0.5f), 0.25f));
+        // hardly more than a tinge: a blue ground is the player's colour, an orange one the enemy's
+        Vector3 light = SpaceHome.Tone(pale, 0.42f + 0.25f * Math.Min(1, Light(pale) / 0.55f), 0.28f), dark = SpaceHome.Tone(dim, 0.085f + 0.025f * Math.Min(1, Light(dim) / 0.16f), 0.16f);
+        m.Put("pale", light); m.Put("dim", dark); m.Put("rg_pale", light); m.Put("rg_dim", dark); m.Put("rg_cold", new Vector3(0.82f, 0.94f, 1.09f)); m.Put("shine", Cold.Lerp(SpaceHome.Tone(own, 0.0060f, 0.5f), 0.25f));
     }
     public override void More(Node3D root, SpaceSeen seen)
     {
