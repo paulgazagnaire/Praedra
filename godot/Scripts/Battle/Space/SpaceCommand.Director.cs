@@ -73,8 +73,8 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- where the camera stands for it
 
-    static readonly float[] Slants = [28, 34, 40], FromAbove = [45], OverTheCut = [44, 50]; // below 28 degrees the gas ends in a straight line at the horizon
-    int _scenes1; float[] Heights => _log.Map == "harvested" ? OverTheCut : _log.Map == "night" && _scenes1 % 3 == 2 ? FromAbove : Slants; // over Night Side every third scene is seen from higher up: its ground tells a story too, and from below 40 degrees one sees only the sky. The Harvested World is a ball so near that its edge lies 50 degrees down: from any lower the camera sees slabs in the dark, and not what they were cut out of
+    static readonly float[] Slants = [28, 34, 40], FromAbove = [45]; // below 28 degrees the gas ends in a straight line at the horizon
+    int _scenes1; float[] Heights => _log.Map == "night" && _scenes1 % 3 == 2 ? FromAbove : Slants; // over Night Side every third scene is seen from higher up: its ground tells a story too, and from below 40 degrees one sees only the sky
     /// <summary>So near no camera stands to a ship that it does not show: beside one that breaks, or may break soon, it stood in the middle of the blast, with the wreck across half of the picture (the critic of build 30, "Watch it again").</summary>
     public float Room1(int ship) => _s.Ships[ship].Long * (Broke(ship) || _view.Ship(ship) is { } s && s.Hull < s.Class.HullMilli * 0.4f ? 2.2f : 1.1f) + 150; const float FromBlast = 3.2f; // times its length: so wide is the picture of one that breaks
     /// <summary>Of all sides and three heights the best: nothing in the way, both in the picture, over the one that counts at the other one, near, the planet in the picture, and no long way round from where the camera is.</summary>
