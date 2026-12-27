@@ -103,7 +103,7 @@ public partial class SpaceCommand
     (int Ship, string Text, string About)? LostCraft(int unit)
     {
         int c = BelongsTo(unit), side = _log.Units[unit].Hand ? Side : 1 - Side; var those = _view.Fighters.Where(f => f.Side == side).ToArray();
-        if (c >= 0 && !_shipless.Contains(unit)) { if (_view.Ship(c) == null) return null; int aboard = those.Count(f => f.Carrier == c); return (c, aboard == 0 ? $"Your {_log.Ships[c].Class}: the last squadron is lost" : $"Your {_log.Ships[c].Class}: squadron lost, {aboard} left", "squadron lost"); }
+        if (c >= 0 && !_shipless.Contains(unit)) { if (_view.Ship(c) == null) return null; int aboard = those.Count(f => f.Carrier == c); return (c, aboard == 0 ? $"Your {Which(c)}: the last squadron is lost" : $"Your {Which(c)}: squadron lost, {aboard} left", "squadron lost"); }
         var kind = c < 0 ? Flock.Planet : Flock.Orphans; if (c >= 0) _fellAlone.Add(unit); int left = those.Count(f => KindOf(f) == kind && (c < 0 || _view.Ship(f.Carrier) == null)); string about = $"squadron {From(kind, _log.Units[unit].Hand)}"; bool landed = c < 0 && left == 0 && those.Any(f => f.Carrier >= 0 && _log.Crafts[f.Id - _log.Ships.Length].Carrier < 0);
         return (-1, landed ? $"A {about} lost. The others are aboard your ships" : left == 0 ? $"The last {about} is lost" : $"A {about} lost, {left} left", about);
     }

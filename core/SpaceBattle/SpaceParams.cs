@@ -226,8 +226,8 @@ public sealed record SpaceParams
     public int DamagePercent { get; init; } = 45;
     /// <summary>The same for the heavy and pulse shells of ships that fly straight on: they strike 75 of 100 times where the dice struck 67, so they do as much less each. rule: m7-space-battle §12.6, §12.15</summary>
     public int ShellDamagePercent { get; init; } = 39;
-    /// <summary>The same for torpedoes: guns make a battle short, not a squadron that strikes once. rule: m7-space-battle §12.6</summary>
-    public int TorpedoPercent { get; init; } = 100;
+    /// <summary>The same for torpedoes: less than before, but not as much less as guns; a squadron strikes once and flies home. Admiral, order 192. rule: m7-space-battle §12.6</summary>
+    public int TorpedoPercent { get; init; } = 75;
     /// <summary>And for the guns of a squadron at another one: a dogfight is over in half a minute. rule: m7-space-battle §12.6, §14.8</summary>
     public int DogfightPercent { get; init; } = 100;
     /// <summary>CIWS at a squadron never does less than this, percent: order 192 made battles longer, not bombers safer. rule: m7-space-battle §12.6 (order 192, T130)</summary>
@@ -278,7 +278,7 @@ public sealed record SpaceParams
     /// <summary>The crews of the hunters mend their engines on the way until at most so many hits are left; 4 = they mend nothing. DEFAULT. rule: m7-pursuit §C2</summary>
     public int ChaseEngineHits { get; init; } = 1;
     /// <summary>A chase in which two heads kill everybody who ran within this time is not shown: the card says at once what came of it. 0 = every chase is a battle. DEFAULT. rule: m7-pursuit §C11</summary>
-    public int QuickChaseTicks { get; init; } = 300;
+    public int QuickChaseTicks { get; init; } = 400;
     /// <summary>In a battle about a place a big ship of the guard that is there stops the count. DEFAULT off: he has to destroy or drive out whoever stands there. rule: m7-space-battle §31.9</summary>
     public bool HoldGuardStops { get; init; }
     /// <summary>A field generator holds after so long. Admiral (77). rule: m7-space-battle §21.2</summary>

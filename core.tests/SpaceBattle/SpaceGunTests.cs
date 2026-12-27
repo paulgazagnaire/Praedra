@@ -332,16 +332,16 @@ public class SpaceGunTests
     public void CiwsDoesNothingToAShield() =>
         Assert.Equal((0L, 0L, true), SpaceDamage.Strike(SpaceData.Default.Weapon(GunKind.Ciws), 1_000_000, 100, SpaceData.Default["Wasp"], 1));
 
-    // m7-space-battle T520: what guns do is turned down (order 149), what a torpedo does is not; whoever reckons with it knows both; and where nothing hurts anybody no torpedo does either
+    // m7-space-battle T520: what guns do is turned down (orders 149 and 192), what a torpedo does not as far; whoever reckons with it knows both; and where nothing hurts anybody no torpedo does either
     [Fact]
     public void ATorpedoKeepsItsPunch()
     {
-        foreach (var gun in new[] { GunKind.Heavy, GunKind.Pulse, GunKind.Ciws, GunKind.Cannon }) Assert.Equal(60, SpaceDamage.Percent(Drawn.Params, gun));
+        foreach (var gun in new[] { GunKind.Heavy, GunKind.Pulse, GunKind.Ciws, GunKind.Cannon }) Assert.Equal(45, SpaceDamage.Percent(Drawn.Params, gun));
         // shells that fly straight on have a dial of their own (order 162), and then nothing else changes
-        foreach (var (gun, percent) in new[] { (GunKind.Heavy, 52), (GunKind.Pulse, 52), (GunKind.Ciws, 60), (GunKind.Cannon, 60) }) Assert.Equal(percent, SpaceDamage.Percent(SpaceData.Default.Params, gun));
-        Assert.Equal(100, SpaceDamage.Percent(SpaceData.Default.Params, GunKind.Torpedo));
+        foreach (var (gun, percent) in new[] { (GunKind.Heavy, 39), (GunKind.Pulse, 39), (GunKind.Ciws, 45), (GunKind.Cannon, 45) }) Assert.Equal(percent, SpaceDamage.Percent(SpaceData.Default.Params, gun));
+        Assert.Equal(75, SpaceDamage.Percent(SpaceData.Default.Params, GunKind.Torpedo));
         Assert.Equal(100, SpaceDamage.Percent(SpaceData.Default.Params, GunKind.Cannon, true)); // squadron against squadron
-        Assert.Equal((520L, 600L, 1_000L), (SpaceDamage.Dialled(SpaceData.Default, 1_000), SpaceDamage.Dialled(Drawn, 1_000), SpaceDamage.Dialled(SpaceData.Default, 1_000, GunKind.Torpedo)));
+        Assert.Equal((390L, 450L, 750L), (SpaceDamage.Dialled(SpaceData.Default, 1_000), SpaceDamage.Dialled(Drawn, 1_000), SpaceDamage.Dialled(SpaceData.Default, 1_000, GunKind.Torpedo)));
         Assert.Equal(0, SpaceDamage.Percent(Harmless.Params, GunKind.Torpedo));
     }
 
