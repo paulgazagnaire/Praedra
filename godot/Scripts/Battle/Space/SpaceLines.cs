@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Godot;
 
 namespace PraedraViewer.Battle.Space;
@@ -14,7 +13,7 @@ public partial class SpaceLines : Node3D
     readonly Dictionary<Node3D, float> _shown = new(); // ships of a battle: how much of them is in sight
 
     /// <summary>A word on its circle. at: where on the circle, in radians from the camera's side, to the right positive. fade 0 to 1.</summary>
-    sealed class Title { public MeshInstance3D Node; public Node3D Ship; public ShaderMaterial Mat; public float R, Round, High, Wide, Best, At = float.NaN, Next, Fade = 1, Grow = 1, Aside, Room; public int Signs; public readonly Vector2[] Before = new Vector2[3]; public bool Near; public readonly Vector2[] Spots = new Vector2[7]; }
+    sealed class Title { public MeshInstance3D Node; public Node3D Ship; public ShaderMaterial Mat; public float R, Round, High, Wide, Best, At = float.NaN, Next, Fade = 1, Grow = 1, Aside, Room; public bool Near; public readonly Vector2[] Spots = new Vector2[7]; }
     /// <summary>A hull as the names see it: middle, way, half length and half width on the field, with room for its height as seen from the camera.</summary>
     readonly record struct Body(Vector2 At, Vector2 Way, float Long, float Wide, float Ring, Node3D Ship, float Half, float Beam, float Rise); // Half, Beam: without that room; Rise: how far its height reaches along the view
 
@@ -110,10 +109,9 @@ public partial class SpaceLines : Node3D
             _bodies.Add(new Body(Flat(s.Node), way, s.Long * 0.5f + rise * along, s.Kind.Size.X * big * 0.5f + rise, SpaceScene.SideRing(s), s.Node, s.Long * 0.5f, s.Kind.Size.X * big * 0.5f, rise));
         }
         _laid.Clear(); if (first != null) foreach (var w in first._words) if (w.Node.Visible) _laid.Add(w);
-        _carries.Clear(); if (Signs != null) foreach (var s in all) if (s.Index >= 0 && Signs(s.Index) is > 0 and var many) _carries[s.Node] = Math.Min(many, 3);
-        foreach (var w in _carries.Count == 0 ? _words : _words.OrderBy(x => !_carries.ContainsKey(x.Ship)).ToList()) // whoever carries the skull is named first
+        foreach (var w in _words)
         {
-            w.Signs = _carries.GetValueOrDefault(w.Ship); float seen = _shown.TryGetValue(w.Ship, out float some) ? some : 1; w.Room = _below.GetValueOrDefault(w.Ship); if (w.Room < 0) seen = 0; /* on the player's screen the name of a lost ship goes at once: a mark with words of its own takes its place */ if (!w.Ship.Visible || seen <= 0) { w.Node.Visible = false; w.At = float.NaN; continue; }
+            float seen = _shown.TryGetValue(w.Ship, out float some) ? some : 1; w.Room = _below.GetValueOrDefault(w.Ship); if (w.Room < 0) seen = 0; /* on the player's screen the name of a lost ship goes at once: a mark with words of its own takes its place */ if (!w.Ship.Visible || seen <= 0) { w.Node.Visible = false; w.At = float.NaN; continue; }
             w.Grow = Math.Max(MathF.Pow(Math.Max(1, metre / (Playing * scale)), 0.54f - 1), Math.Max(Least * scale, 21) / Math.Max(1e-6f, w.High * metre)); // closer than at the playing distance it grows more slowly than the ship, 1.6 times from 10 km to 4.2 km as in the target pictures; in the widest view, and in a small window, it stays large enough to read
             if (float.IsNaN(w.At) || dt <= 0 && !Free(w, w.At, cameraYaw, 20, out _)) { w.At = w.Next = Pick(w, cameraYaw); w.Fade = 1; }
             else if (w.Next == w.At)
@@ -162,10 +160,8 @@ public partial class SpaceLines : Node3D
     public Func<Vector3, bool> Open; /// <summary>Whether the ship itself stands in the picture and under no panel; one in the mere shade of a panel gets the side on which its name can be read.</summary>
     public Func<Vector3, bool> Stands;
     /// <summary>How much room the bars of this ship take beyond its name, in pixels of a picture 1,920 wide. Nothing: there are none.</summary>
-    public Func<int, float> Under; /// <summary>How many small signs stand before the name of the ship that carries the skull; 0 for all others. They need room like letters: "EDICT", skull, star, "ARK" stood in one row, and the skull was read as his own Edict's (the critic of 27 December).</summary>
-    public Func<int, int> Signs; /// <summary>Metres of the field in one point of the screen.</summary>
-    public float Point; readonly Dictionary<Node3D, int> _carries = new(); const float SignWide = 12; // points from one sign to the next
-    readonly Dictionary<Node3D, float> _below = new();
+    public Func<int, float> Under; /// <summary>A place where something else is written: no name lies over it.</summary>
+    public (Vector2 At, float Reach)? Clear1; readonly Dictionary<Node3D, float> _below = new();
     Vector2 _toCamera; /// <summary>The point of the plane that lies behind a ship for the camera: the ship's own place, but for one that has risen over a friend (SpaceLevels).</summary>
     Vector2 Flat(Node3D ship) => new Vector2(ship.Position.X, ship.Position.Z) - _toCamera * (ship.Position.Y / Mathf.Tan(Mathf.DegToRad(SpaceLook.Slant)));
     bool Hidden(Title w) { if (Open == null || !(Stands ?? Open)(w.Ship.Position)) return false; var o = Flat(w.Ship); foreach (var q in w.Spots) { var high = (q - o).Normalized() * (w.High * w.Grow * 0.36f); if (!Open(new Vector3(q.X + high.X, 0, q.Y + high.Y)) || !Open(new Vector3(q.X - high.X, 0, q.Y - high.Y))) return true; } return false; } // where Free last looked; a ship that is out of the picture keeps its name where it is
@@ -197,12 +193,8 @@ public partial class SpaceLines : Node3D
                 if (b.Ship == w.Ship) continue; float off = e.Length() - b.Ring; if (off < 0) crowded += Crowds; else if (off < gap * 2 && mine >= 0) crowded += Crowds * 0.6f; // just outside another ship's ring it reads as the name of that one
                 if (i == 3 && mine >= 0 && off < mine * 2 && Beside(b, p, yaw) < mine * (room > 0 ? 1.15f : 1) && Beside(b, own.Value.At, yaw) > 0) return false; // two hulls over one another have no side of their own. Never nearer to another ship than to its own, rather no name at all (the Admiral, 26 December, 14:08)
             }
-            foreach (var n in _laid) { if (n == w) continue; float far = half + n.High * n.Grow * 0.36f + room; foreach (var q in n.Spots) if ((p - q).LengthSquared() < far * far) return false; float by = half + SignWide / 2 * Point + room; for (int k = 0; k < n.Signs; k++) if ((p - n.Before[k]).LengthSquared() < by * by) return false; }
-        }
-        if (w.Signs > 0)
-        {
-            var right = new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw)); var near = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw)); float left = 1e9f, low = 1e9f, top = -1e9f; foreach (var p in w.Spots) { left = Math.Min(left, p.Dot(right)); low = Math.Min(low, p.Dot(near)); top = Math.Max(top, p.Dot(near)); }
-            for (int k = 0; k < w.Signs; k++) { var p = w.Before[k] = right * (left - half - (k + 0.5f) * SignWide * Point) + near * ((low + top) / 2); foreach (var n in _laid) { if (n == w) continue; float far = SignWide * Point + n.High * n.Grow * 0.36f + room; foreach (var q in n.Spots) if ((p - q).LengthSquared() < far * far) return false; } }
+            if (Clear1 is { } c && (p - c.At).LengthSquared() < (half + c.Reach) * (half + c.Reach)) return false;
+            foreach (var n in _laid) { if (n == w) continue; float far = half + n.High * n.Grow * 0.36f + room; foreach (var q in n.Spots) if ((p - q).LengthSquared() < far * far) return false; }
         }
         // the bars beyond the name, as wide as they are drawn: three spots are enough
         if (w.Room > 0) for (int i = -1; i <= 1; i++)

@@ -22,7 +22,7 @@ public partial class SpaceCommand
         AddChild(_shade = new SpaceShade(_panes)); MoveChild(_shade, _words.GetIndex()); foreach (var p in _panes) AddChild(p); AddChild(_tag = Pane(false)); AddChild(_ringPane = Pane(false)); Resized += Fit; Fit(); Lists();
         SpacePane Pane(bool holds) => new() { Holds = holds, Pressed = Press, Drawn = Drag, Else = Through };
     }
-    void Fit() { var w = GetWindow().Size; _s.Readable(73f * Tall * w.Y / w.X, Legible, BarRoom, Open); _s.Rings(FullShield); _s.Signs(SignsOf); }
+    void Fit() { var w = GetWindow().Size; _s.Readable(73f * Tall * w.Y / w.X, Legible, BarRoom, Open); _s.Rings(FullShield); }
     Vector2 Wide => GetViewportRect().Size;
 
     /// <summary>In every picture: what stands on each of them now.</summary>

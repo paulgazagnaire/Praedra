@@ -1,35 +1,34 @@
+using System;
 using System.Linq;
 using Godot;
 using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The enemy that does the most harm (order 209): "it is not five at one shield, it is which one they shoot at", and nobody could see which one. A small skull says it without a word: before its name on the field and at the edge, and on its card with two words. One quiet sign, no glow, no arrow, and it says what the ship does, never what to do (the Admiral, 21:46). Which one it is the rules say (View.Worst), and only what a good eye on this side could have seen. rule: m7-space-battle §17.7
+// The enemy that does the most harm (order 209): "it is not five at one shield, it is which one they shoot at", and nobody could see which one. A small skull says it without a word: in its ring on the field, before its name at the edge, and on its card with two words. One quiet sign, no glow, no arrow, and it says what the ship does, never what to do (the Admiral, 21:46). Which one it is the rules say (View.Worst), and only what a good eye on this side could have seen. rule: m7-space-battle §17.7
 public partial class SpaceCommand
 {
     static readonly string[] Skull = ["..#####..", ".#######.", "#########", "#..###..#", "#..###..#", "####.####", ".#######.", "..#.#.#..", "..#.#.#.."]; const float SkullWide = 13;
     /// <summary>This is the enemy that carries the skull now.</summary>
     public bool MostHarm(int ship) => ship >= 0 && !Watching && !Over && _view.Worst == ship;
 
-    /// <summary>What stands before its name, as far as it carries the skull: that much room the name needs beside other names.</summary>
-    int SignsOf(int ship) => !MostHarm(ship) ? 0 : 1 + (HasStar(ship) ? 1 : 0) + (IsAbout(ship) ? 1 : 0);
-    Vector2? _skullAlone; int _skullCorner;
-    /// <summary>In the thick of a fight there is no room for its name (squadrons, a Wasp at its bow), and the skull went with it, just while all of his were at that ship (the critic of 27 December, What the Hand Left, 2:08 to 2:35). Then it stands alone in its ring, beside the hull.</summary>
-    void SkullAlone()
+    Vector2? _skullAt; int _skullOf = -1, _skullCorner; float _skullWorse, _skullReal; const float SkullOut = 0.55f, SkullKeeps = 1.5f; // where it stands on the screen, for whom, at which of the four corners; since when another corner is better, seconds; how far from the middle of the ring, each way; so long a better corner has to be better
+    /// <summary>It has a place of its own: inside the ring of its ship, at a corner beside the hull. Before the name it went whenever the name had no room (404 of 4243 pictures, just while all of his were at that ship), and with a place for that case beside it it jumped between the two 50 times in 200 seconds (the critic and the count of 27 December, What the Hand Left). A corner that lies on the hull or in somebody else's ring is left for a better one, but not at once; one under a panel at once. Names keep clear of it.</summary>
+    void LaySkull()
     {
-        _skullAlone = null; if (Over || Opening || Watching || _view.Worst is not (>= 0 and var ship) || _view.Ship(ship) == null || _starAt.Any(s => s.Ship == ship)) return; var node = _s.Ships[ship].Node.Position; if (!InFront(node) || !Legible(node)) return;
-        Vector2 Ring(int of) { float w = _s.Ships[of].Long * RingWide / Pixel(); return new(w, w * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant))); }
-        var mid = Screen(node); var half = (Ring(ship) * 0.5f).Max(new Vector2(14, 12)); var names = _s.Names().Where(n => n.Lit > 0.1f).SelectMany(n => n.Spots).Select(q => Screen(new Vector3(q.X, 0, q.Y))).ToArray(); var others = _view.Ships.Where(o => o.Id != ship).Select(o => (At: Screen(_s.Ships[o.Id].Node.Position), Ring: Ring(o.Id))).ToArray();
-        foreach (bool lonely in new[] { true, false }) for (int k = 0; k < 5; k++) // inside its own ring and in nobody else's, if that can be: at a corner outside of it the skull stood between the Barricade and the Ark
+        float passed = Math.Clamp(_real - _skullReal, 0, 0.2f); _skullReal = _real; _skullAt = null; _s.KeepsClear(null, 0); if (Over || Opening || Watching || _view.Worst is not (>= 0 and var ship) || _view.Ship(ship) == null || !_s.Ships[ship].Node.Visible) return;
+        var it = _s.Ships[ship]; var mid = it.Node.Position with { Y = 0 }; if (!InFront(mid)) return; float metre = Pixel(), ring = it.Long * RingWide, half = Math.Max(ring * SkullOut, 13 * metre), turn = Mathf.DegToRad(_s.Turn); var way = new Vector2(it.Forward.X, it.Forward.Z).Normalized(); float beam = it.Kind.Size.X * (it.Flight?.Scale ?? 1) * 0.5f + 8 * metre;
+        Vector3 Spot(int corner) => mid + new Vector3(corner % 2 == 0 ? -half : half, 0, corner < 2 ? -half : half).Rotated(Vector3.Up, turn);
+        float Worse(int corner)
         {
-            int corner = k == 0 ? _skullCorner : k - 1; var at = mid + new Vector2(corner % 2 == 0 ? -half.X : half.X, corner < 2 ? -half.Y : half.Y); if (at.X < 20 || at.Y < 20 || at.X > Wide.X - 20 || at.Y > Wide.Y - 20 || Taken().Any(t => t.HasPoint(at)) || names.Any(q => q.DistanceTo(at) < 14)) continue; if (lonely && others.Any(o => ((at - o.At) / o.Ring).Length() < 1)) continue;
-            _skullAlone = at; _skullCorner = corner; return;
+            var at = Spot(corner); if (!Open(at)) return 99; var off = new Vector2(at.X - mid.X, at.Z - mid.Z); float bad = Math.Abs(off.Cross(way)) < beam && Math.Abs(off.Dot(way)) < it.Long * 0.5f + 8 * metre ? 2 : 0; if (_view.Contacts.Any(c => Screen(At(c)).DistanceTo(Screen(at)) < 26)) bad++; /* a "?" */ float near = 0; foreach (var o in _view.Ships) if (o.Id != ship && _s.Ships[o.Id].Node.Visible) { float far = (_s.Ships[o.Id].Node.Position with { Y = 0 }).DistanceTo(at) - 14 * metre, its = _s.Ships[o.Id].Long * RingWide; if (far < its) near = Math.Max(near, 2 - far / its); } return bad + near; /* in somebody else's ring, the nearer to that one the worse: beside the Rake it reads as the Rake's */
         }
+        float now = Worse(_skullCorner); int best = Enumerable.Range(0, 4).MinBy(c => (Worse(c), c)); float least = Worse(best); if (least >= 99) return; _skullWorse = least < now - 0.3f ? _skullWorse + passed : 0; if (_skullOf != ship || now >= 99 || _skullWorse >= SkullKeeps) { (_skullCorner, _skullWorse, _skullOf) = (best, 0, ship); }
+        var there = Spot(_skullCorner); _skullAt = Screen(there); _s.KeepsClear(new Vector2(there.X, there.Z), 9 * metre);
     }
 
-    public bool SkullLone => _skullAlone != null;
-    /// <summary>For the check: where the skull stands now, besides the card. "" : nowhere.</summary>
-    public string SkullStands => _starAt.Any(s => MostHarm(s.Ship)) || _skullAlone != null ? "field" : _edge.Any(e => MostHarm(e.Ship)) ? "edge" : "";
+    /// <summary>For the check: where the skull stands now, besides the card. "" : nowhere. And at which corner of the ring.</summary>
+    public string SkullStands => _skullAt != null ? "field" : _edge.Any(e => MostHarm(e.Ship)) ? "edge" : ""; public int SkullCorner => _skullAt != null ? _skullCorner : -1; public Vector2 SkullSpot => _skullAt ?? default;
 
     bool _worstTold, _skullTold; string _worstSays = ""; /// <summary>For the check: what the stop says about it.</summary>
     public string WorstSays => _host.Paused ? _worstSays : "";
