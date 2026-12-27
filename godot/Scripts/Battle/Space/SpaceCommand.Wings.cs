@@ -158,9 +158,17 @@ public partial class SpaceCommand
         {
             var wing = Wing(c).ToArray(); int on = WaitAt(wing); if (_shutBy.TryGetValue(c, out int was) && on < 0 && _view.Ship(was) != null && wing.Where(f => (IsOut(f) || f.Leaves && f.State == Rules.FighterState.Aboard) /* one that takes torpedoes aboard comes later */ && !WaitsFor(f) && !f.GoesIn && f.Order is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == was).ToArray() is { Length: > 0 } go) Put(was, $"The {_log.Ships[was].Class}'s shield is down: {Counts1(go)} go{(go.Length == 1 ? "es" : "")} in.", false);
             if (on >= 0) _shutBy[c] = on; else _shutBy.Remove(c);
-            if (_stood.TryGetValue(c, out var stood)) foreach (var g in wing.Where(f => (f.Leaves || IsOut(f)) && !f.Ready && f.Order is { Kind: Rules.SpaceOrderKind.Attack } && f.Order.Target < _log.Ships.Length && stood.Contains(f.Id)).GroupBy(f => f.Order.Target)) Put(g.Key, $"{(_view.Ship(g.Key) is { Uncovered: true } ? $"Nobody covers the {_log.Ships[g.Key].Class}" : $"The {_log.Ships[g.Key].Class}'s shield falls")}: {Counts1(g)} start{(g.Count() == 1 ? "s" : "")}.", false); // by their own will. rule: m7-space-battle §14.17
+            if (_stood.TryGetValue(c, out var stood)) foreach (var g in wing.Where(f => (f.Leaves || IsOut(f)) && !f.Ready && f.Order is { Kind: Rules.SpaceOrderKind.Attack } && f.Order.Target < _log.Ships.Length && stood.Contains(f.Id)).GroupBy(f => f.Order.Target)) StartAt(g.Key, [.. g]); // by their own will. rule: m7-space-battle §14.17
             _stood[c] = wing.Where(f => f.Ready && f.Order == null).Select(f => f.Id).ToArray();
         }
+    }
+
+    readonly Dictionary<int, (float At, Rules.FighterView[] Who, string Line)> _starts = new(); const float StartTogether = 5; // by enemy ship: who started at it just now, and the line that says so; seconds
+    /// <summary>"The Ark's shield falls: 6 Threshers start.": one line for all of his carriers. "3 Threshers start." stood there twice (the Admiral, 27 December, 14:13).</summary>
+    void StartAt(int on, Rules.FighterView[] go)
+    {
+        var was = _starts.TryGetValue(on, out var before) && _clock - before.At <= StartTogether ? before : (At: _clock, Who: [], Line: null); Rules.FighterView[] all = [.. was.Who, .. go]; string line = $"{(_view.Ship(on) is { Uncovered: true } ? $"Nobody covers the {_log.Ships[on].Class}" : $"The {_log.Ships[on].Class}'s shield falls")}: {Counts1(all)} start{(all.Length == 1 ? "s" : "")}.";
+        int at = was.Line == null ? -1 : _news.FindIndex(n => n.Text == was.Line); if (at >= 0) _news[at] = _news[at] with { Text = line }; else Put(on, line, false); _starts[on] = (was.At, all, line);
     }
 
     readonly Dictionary<int, float> _openAt = new(); // by own ship: when the player was told last that nobody covers it
