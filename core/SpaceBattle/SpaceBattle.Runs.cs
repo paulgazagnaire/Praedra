@@ -30,7 +30,8 @@ public sealed partial class SpaceBattle
         bool stuck = there && (s.Plan is { } plan ? plan.Kind == PlanKind.LastWay && s.M.Speed == 0 || LiesIn(plan) : s.RetryAt >= 0);
         int turn = s.Class.BurnTicks + s.Class.QuarterTicks; // so long it takes to slow down and turn once
         bool steep = early && s.Plan != null && ComesIn(s.Plan);
-        if (early && !steep && s.Class.Small && s.Plan != null && s.TurnsIn >= 0) s.TurnsIn = Tick; // a small one has swung in: when a stone sends it outwards again later, it has the time to do it once more. rule: m7-pursuit §C12
+        // a small one flies along the edge now: when a stone sends it outwards again later, it has the time to turn in anew. rule: m7-pursuit §C12
+        if (early && !steep && s.Class.Small && s.TurnsIn >= 0 && Math.Abs(SpaceMath.Delta(SpaceMath.Direction(s.M.Xmm, s.M.Ymm), s.M.H)) >= TurnsInFrom) s.TurnsIn = Tick;
         bool waits = stuck ? Tick % RunStuckTicks != 0
             : there ? s.Plan != null && Left(s.Plan) > s.Class.BurnTicks + RunsOnTicks
             : early ? !steep || s.TurnsIn >= 0 && Tick > s.TurnsIn + turn * TurnsInPercent / 100
