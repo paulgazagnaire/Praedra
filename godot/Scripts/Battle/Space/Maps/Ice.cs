@@ -56,7 +56,8 @@ public sealed class Ice : SpaceMap
         });
         foreach (var f in floes) yield return f;
         (float x, float z, float size, int f)[] few = [(-6500, -2900, 380, 0), (-6400, 3100, 340, 1), (6700, -2300, 330, 2), (6650, 2100, 360, 0), (-4500, -5500, 300, 3), (-4600, 5300, 320, 2), (4700, -5400, 340, 1), (5600, 4750, 300, 3), (-2300, -6000, 130, 1), (-2500, 5900, 130, 0), (2900, -6100, 120, 2), (2800, 6200, 130, 1), (-6050, -3500, 95, 2), (6250, -2900, 110, 0), (-6000, 3750, 70, 1)]; int n = 0;
-        foreach (var (x, z, size, f) in few) { yield return new SpaceBody(bergs[size > 180 ? f : f + 4], BodyStuff.Ice, new Vector3(x, -0.1f * size, z), size, new Vector3(0.25f * MathF.Sin(n * 1.7f), n * 2.1f, 0.25f * MathF.Cos(n * 2.3f))) { Kind = size > 180 ? "medium" : "small", Look = Look }; n++; }
+        var lump = Look with { Dark = Look.Dark * 0.3f, Pale = Look.Pale * 0.3f, Dust = Look.Dust * 0.3f, Inside = Look.Inside * 0.6f, Shine = 0.4f }; // broken all round, so white all round: beside the dark floes they were the brightest things of all
+        foreach (var (x, z, size, f) in few) { yield return new SpaceBody(bergs[size > 180 ? f : f + 4], BodyStuff.Ice, new Vector3(x, -0.1f * size, z), size, new Vector3(0.25f * MathF.Sin(n * 1.7f), n * 2.1f, 0.25f * MathF.Cos(n * 2.3f))) { Kind = size > 180 ? "medium" : "small", Look = lump }; n++; }
     }
 
     public override bool Mixed => true;

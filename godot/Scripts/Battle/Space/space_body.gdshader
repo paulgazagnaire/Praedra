@@ -155,7 +155,7 @@ void fragment() {
 	// v_kind.a: how far, in kilometres, it is from here to where the ice broke. It is white there, a thin torn line and here and there a splash; the rest is old clear ice, swept bare: dark and deep, and one looks down into it, on cracks that lie farther in and slide under the top as one flies past
 	float far = v_kind.a, runs = mix(0.004, 0.085, smoothstep(0.50, 0.80, 0.7 * wide.y + 0.3 * deep.y)), fine = max(fwidth(far), 0.004), swept = smoothstep(runs - fine, runs + fine, far) * smoothstep(0.75, 0.95, wide_n.y);
 	vec3 eye = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz) * v_turn; vec2 within = texture(grain, (v_own.xz - eye.xz / max(eye.y, 0.3) * 60.0) / (tile * 2.3)).ba;
-	c = mix(c, inside * (0.018 + 0.17 * within.y * within.y + 0.22 * smoothstep(0.34, 0.16, within.x) + 0.10 * smoothstep(0.16, 0.0, far)), swept);
+	c = mix(c, inside * (0.018 + 0.17 * within.y * within.y + 0.22 * smoothstep(0.30, 0.12, within.x) * smoothstep(0.46, 0.66, wide.y) + 0.10 * smoothstep(0.16, 0.0, far)), swept);
 #else
 	const float swept = 0.0;
 #endif
