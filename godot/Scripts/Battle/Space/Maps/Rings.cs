@@ -21,10 +21,10 @@ public sealed class Rings : SpaceMap
     static readonly Vector3 Moon = new(5750, -60, -650); const float MoonSize = 1250;
 
     /// <summary>The giant, in kilometres, and the plane of its ring: level, through its middle, and so deep below that one sees all of it bend. From within a ring's own plane its bands are straight lines. The river is a stray thread that runs high above it.</summary>
-    static readonly RingGround Ground = new() { Side = -9, Large = 19, Aside = -5, Steep = 0.88f, Till = 10, Shade = 21.3f };
-    const float RingFrom = 17, RingTill = 112;
-    static ImageTexture GroundBands(string kind) => RingGround.Bands(RingFrom, RingTill, 57, 0.05f, 1, new(21, 24.5f, 0.35f, 0.30f, 0.4f), new(25.2f, 27, 0.6f, 0.4f, 0.6f), new(27.6f, 35.8f, 1.0f, 0.58f, 0.7f), new(37.0f, 44.6f, 1.0f, 0.55f, 0.6f), new(45.6f, 45.8f, 0.5f, 0.6f, 0.4f), new(47.0f, 52.6f, 0.95f, 0.50f, 0.5f), new(53.4f, 57.4f, 0.90f, 0.55f, 0.35f), new(58.4f, 62.0f, 0.95f, 0.55f, 0.6f), new(63.0f, 63.15f, 0.6f, 0.6f, 0.4f),
-        new(64.9f, 67.8f, 0.95f, 0.50f, 0.6f), new(67.7f, 71.9f, 0.80f, 0.27f, 0.5f), new(71.8f, 73.9f, 0.95f, 0.46f, 0.65f), new(74.4f, 76.7f, 0.95f, 0.50f, 0.6f), new(77.3f, 83, 0.95f, 0.52f, 0.6f), new(84.0f, 84.12f, 0.5f, 0.6f, 0.4f), new(85.6f, 107, 1.0f, 0.56f, 0.75f));
+    static readonly RingGround Ground = new() { Side = -9, Leans = -5, Far = 40, Large = 10, Steep = 0.88f, Shade = 19.9f };
+    const float RingFrom = 11, RingTill = 78;
+    static ImageTexture GroundBands(string kind) => RingGround.Bands(RingFrom, RingTill, 57, 0.04f, 1, new(12.2f, 13.4f, 0.35f, 0.40f, 0.4f), new(14.0f, 18.6f, 1, 0.58f, 0.7f), new(19.0f, 19.2f, 0.5f, 0.6f, 0.4f), new(20.1f, 26.2f, 1, 0.56f, 0.6f), new(26.9f, 32.0f, 0.95f, 0.52f, 0.5f), new(33.0f, 33.15f, 0.6f, 0.6f, 0.4f),
+        new(34.9f, 37.8f, 0.95f, 0.50f, 0.6f), new(37.7f, 41.9f, 0.80f, 0.30f, 0.5f), new(41.8f, 43.9f, 0.95f, 0.46f, 0.65f), new(44.4f, 46.7f, 0.95f, 0.50f, 0.6f), new(47.3f, 53, 0.95f, 0.52f, 0.6f), new(54.0f, 54.12f, 0.5f, 0.6f, 0.4f), new(55.6f, 76, 1, 0.56f, 0.75f));
     /// <summary>The middle that the river's dust runs round in the picture, so many kilometres off: much nearer than the giant, or its threads would be straight.</summary>
     const float Bend = 70;
 
