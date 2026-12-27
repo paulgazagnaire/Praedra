@@ -15,8 +15,12 @@ public sealed class SpaceSquadron(string cls, bool you, int id)
     public Func<float, Vector3> Way;
     /// <summary>When it left its carrier, when it was shot down, and when it was back aboard.</summary>
     public float Since = float.NegativeInfinity, Dead = float.PositiveInfinity, Home = float.PositiveInfinity;
+    /// <summary>For so long before it is in it grows smaller: into the door. Its size then, and while it comes out of its carrier, 0.3 to 1.</summary>
+    public float Shrinks = 0.6f; public float Size(float t) => Mathf.Lerp(0.3f, 1, Mathf.SmoothStep(0, 0.9f, t - Since) * (float.IsFinite(Home) && Shrinks > 0 ? Mathf.SmoothStep(0, Shrinks, Home - t) : 1));
     /// <summary>How much of its health and of its shield is left at a moment, 0 to 1.</summary>
     public Func<float, float> Health = _ => 1, Shield = _ => 1;
+    /// <summary>When it was drawn last, where, and which way it pointed: the picture runs a little ahead of the battle, and whoever flies it goes on from there when he hears something new.</summary>
+    public (float T, Vector3 At, Vector3 Nose) Shown = (float.NegativeInfinity, default, default);
     /// <summary>What it has fired and what is still to be seen at that moment.</summary>
     public Func<float, IEnumerable<Burst>> Fired = _ => []; public readonly List<Torpedo> Torpedoes = [];
 
@@ -26,11 +30,12 @@ public sealed class SpaceSquadron(string cls, bool you, int id)
     public readonly record struct Torpedo(float At, int Side, float Lands, Func<float, Vector3> Hits, float Wide) { public bool Misses { get; init; } public string On { get; init; } }
 
     /// <summary>Whether the player sees it at a moment; which way it points where it does not move.</summary>
-    public Func<float, bool> Seen = _ => true; public Func<float, Vector3> Heads = _ => Vector3.Forward;
+    public Func<float, bool> Seen = _ => true; public Func<float, Vector3> Heads = _ => Vector3.Forward; /// <summary>Which way it points when that is not the way it flies: on its way into its door it flies with its ship.</summary>
+    public Func<float, Vector3?> Points = _ => null;
 
     public bool Flies(float t) => t >= Since && t < Dead && t < Home && Seen(t);
     /// <summary>Which way it points: the way it flies. Where it stands still on the field and only its height changes it keeps its heading: no fighter climbs steeper than some 20 degrees on its way, and a nose that points straight up has no top: Godot refuses it and the rest of the picture with it (QA-239).</summary>
-    public Vector3 Nose(float t) { t = Math.Max(t, Since + 0.05f); var d = Way(t) - Way(t - 0.05f); float flat = d.X * d.X + d.Z * d.Z; return flat > 1e-4f && flat > 0.5f * d.LengthSquared() ? d.Normalized() : Heads(t); }
+    public Vector3 Nose(float t) { t = Math.Max(t, Since + 0.05f); if (Points(t) is { } way) return way; var d = Way(t) - Way(t - 0.05f); float flat = d.X * d.X + d.Z * d.Z; return flat > 1e-4f && flat > 0.5f * d.LengthSquared() ? d.Normalized() : Heads(t); }
     public float Speed(float t) { t = Math.Max(t, Since + 0.05f); return Way(t).DistanceTo(Way(t - 0.05f)) / 0.05f; }
 }
 
@@ -73,19 +78,19 @@ public partial class SpaceWing : Node3D
             AddChild(new MultiMeshInstance3D { Multimesh = c.Mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-20000, -3000, -20000), new Vector3(40000, 6000, 40000)) }); // a fighter is too small to throw one (check L5: from the Wasp up)
         }
         if (c.Many * 12 == c.Buffer.Length) { c.Mesh.InstanceCount = All.Count(o => o.Kind == q.Kind); Array.Resize(ref c.Buffer, c.Mesh.InstanceCount * 12); }
-        var nose = q.Nose(t); var before = q.Nose(t - 0.2f); float turns = new Vector2(before.X, before.Z).AngleTo(new Vector2(nose.X, nose.Z)) / 0.2f; if (t - q.Since < 0.3f) turns = 0; float big = q.Kind.Grown * Mathf.Lerp(0.3f, 1, Mathf.SmoothStep(0, 0.9f, t - q.Since) * (float.IsFinite(q.Home) ? Mathf.SmoothStep(0, 0.6f, q.Home - t) : 1));
-        var b = (Basis.LookingAt(nose, Vector3.Up) * new Basis(Vector3.Back, -Math.Clamp(turns * 1.6f, -1.15f, 1.15f))).Scaled(Vector3.One * big); var p = q.Way(t); int k = c.Many++ * 12; var f = c.Buffer;
+        var nose = q.Nose(t); var before = q.Nose(t - 0.2f); float turns = new Vector2(before.X, before.Z).AngleTo(new Vector2(nose.X, nose.Z)) / 0.2f; if (t - q.Since < 0.3f) turns = 0; float big = q.Kind.Grown * q.Size(t);
+        var b = (Basis.LookingAt(nose, Vector3.Up) * new Basis(Vector3.Back, -Math.Clamp(turns * 1.6f, -1.15f, 1.15f))).Scaled(Vector3.One * big); var p = q.Way(t); q.Shown = (t, p, nose); int k = c.Many++ * 12; var f = c.Buffer;
         f[k] = b.X.X; f[k + 1] = b.Y.X; f[k + 2] = b.Z.X; f[k + 3] = p.X; f[k + 4] = b.X.Y; f[k + 5] = b.Y.Y; f[k + 6] = b.Z.Y; f[k + 7] = p.Y; f[k + 8] = b.X.Z; f[k + 9] = b.Y.Z; f[k + 10] = b.Z.Z; f[k + 11] = p.Z;
     }
 
-    static Vector3 Stern(SpaceSquadron q, float t) => q.Way(t) - q.Nose(t) * q.Drawn * 0.42f;
+    static Vector3 Stern(SpaceSquadron q, float t) => q.Way(t) - q.Nose(t) * q.Drawn * q.Size(t) * 0.42f;
 
     /// <summary>The flame, and the trail along the way it really flew: every point of it is where the stern was at that moment, so it bends where the fighter bent. After its end the trail stays where it is and fades from its tail on.
     /// metre: metres in a pixel of a picture 1,080 high; from far away the trail stays as wide as a thin line needs to be seen.</summary>
     static void Behind(SpaceFx fx, SpaceSquadron q, float t, float metre)
     {
         float seed = SpaceScene.H(q.Id, 2), drawn = q.Drawn, now = Math.Min(t, Math.Min(q.Dead, q.Home)), from = Math.Max(t - TrailLasts, q.Since); if (now <= from) return; var head = Stern(q, now);
-        if (q.Flies(t)) { var nose = q.Nose(t); fx.Flame(head, head - nose * drawn * 0.9f, drawn * 0.085f, SpaceLook.Engine * 1.5f, seed); fx.Glow(head, drawn * 0.17f, SpaceLook.Engine, 1, 0); }
+        if (q.Flies(t)) { var nose = q.Nose(t); float big = drawn * q.Size(t); fx.Flame(head, head - nose * big * 0.9f, big * 0.085f, SpaceLook.Engine * 1.5f, seed); fx.Glow(head, big * 0.17f, SpaceLook.Engine, 1, 0); }
         var ink = (q.You ? SpaceLook.You : SpaceLook.Foe) * 2.1f; float wide = Math.Max(drawn / 14, 4.0f * metre), thin = 0.9f * metre, step = (now - from) / Pieces, was = 1 - (t - now) / TrailLasts;
         for (int i = 1; i <= Pieces; i++)
         {
