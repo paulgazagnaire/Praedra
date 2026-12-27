@@ -136,10 +136,12 @@ public class SpaceFrontTests(ITestOutputHelper output)
 
     // m7-space-battle T277: the same after the first shot, in Two Lamps as a player has it who gives no order: a scout of the enemy looks in and is shot at. The edge comes 3 minutes after the last blow between them and a bigger ship,
     // the next one takes it away, and nobody wins asleep. Before, all of these went on for the whole 20 minutes
-    [Fact]
-    public void WhoSleepsLoses()
+    // Two Lamps has bombers since 2026-12-27 (order 201): they do not lie and wait, they come for whoever sleeps, and the edge has nothing to do in it any more. So the fight for which this was written stands here with its old
+    // fleets and its old marks, and beside it the row as it is: nobody wins asleep, and it is over just as soon
+    [Theory, InlineData("Decree(Winnower*2)+Writ", "Rake+Wasp*3", 3), InlineData("", "", 0)]
+    public void WhoSleepsLoses(string hand, string collective, int edges)
     {
-        var fight = SpaceFight.Load(Design, "two-lamps");
+        var fight = SpaceFight.Load(Design, "two-lamps"); if (hand != "") fight = fight with { Fleets = [SpaceFleet.Parse(hand), SpaceFleet.Parse(collective)] };
         int ended = 0, again = 0;
         Parallel.For(102, 108, n =>
         {
@@ -160,7 +162,7 @@ public class SpaceFrontTests(ITestOutputHelper output)
         });
         output.WriteLine($"{ended} of 6 were over before the 20 minutes, the edge came {again} times after a shot");
         Assert.InRange(ended, 4, 6);
-        Assert.InRange(again, 3, int.MaxValue);
+        Assert.InRange(again, edges, int.MaxValue);
     }
 
     // m7-space-battle T278: a ship that comes out of the reserve is measured from where it came out: the 3 minutes begin anew with its arrival and with every 500 m that it goes forward. Before, it counted only past the middle of the field
