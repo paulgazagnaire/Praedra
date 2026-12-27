@@ -16,7 +16,7 @@ public partial class SpaceCommand
     public IEnumerable<(int Ship, Vector2 At, Rect2 Box)> EdgeMarks => _edge.Select(e => (e.Ship, e.At, e.Box)); public bool Shows(Vector3 at) => Open(at);
     /// <summary>For the checks: the circle of a ship so long at this place is in the picture and under nothing that is written.</summary>
     public bool Holds(Vector3 at, float length) { float slant = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), w = length * RingWide / Pixel(); var half = new Vector2(w, w * slant); var box = new Rect2(Screen(at) - half, half * 2); return new Rect2(Vector2.Zero, GetViewportRect().Size).Encloses(box) && !Taken().Any(t => t.Intersects(box)); }
-    public bool Whole(int ship) => Holds(_s.Ships[ship].Node.Position, _s.Ships[ship].Long); /* the hull without its ring */ public bool HullFree(int ship) => Holds(_s.Ships[ship].Node.Position, _s.Ships[ship].Long * 0.5f / RingWide);
+    public bool Whole(int ship) => Holds(_s.Ships[ship].Node.Position, _s.Ships[ship].Long); /* the hull without its ring */ public bool HullFree(int ship) => Holds(_s.Ships[ship].Node.Position, _s.Ships[ship].Long * 0.5f / RingWide); /* four fifths of it */ public bool MostlyFree(int ship) => Holds(_s.Ships[ship].Node.Position, _s.Ships[ship].Long * 0.5f / RingWide * MostOfIt);
 
     /// <summary>Where the picture is free: what is written or pressed lies over the rest.</summary>
     IEnumerable<Rect2> Taken() => Places(false);
@@ -42,7 +42,7 @@ public partial class SpaceCommand
     }
     /// <summary>Where the ship is drawn: over the point the rules mean when it passes over a friend (order 124). Its ring, its marks and its lines are there too; goals stay on the plane.</summary>
     Vector3 Lifted(int ship) => _s.Ships[ship].Flight.Place(_clock) with { Y = _s.Ships[ship].Node.Position.Y };
-    const float RingWide = 0.6f; // of a ship's length: how far its ring stands from its middle
+    public const float RingWide = 0.6f; // of a ship's length: how far its ring stands from its middle
     bool Shown(Vector2 p) => new Rect2(Vector2.Zero, GetViewportRect().Size).HasPoint(p) && !Hides(p);
     /// <summary>The list or the panel lies over this place.</summary>
     bool Hides(Vector2 p) => OnPane(p);
@@ -68,7 +68,7 @@ public partial class SpaceCommand
         foreach (int id in _view.Ships.OrderByDescending(s => s.Id == held).ThenByDescending(s => s.Side != Side && s.Leaving).ThenByDescending(s => IsBeaten(s.Id)).Select(s => s.Id).Concat(_view.Marks.Where(InDock).Select(m => m.Id)).Concat(_fell.Where(g => _clock - g.Value < FellStays && _view.Ship(g.Key) == null && LostAt(g.Key) == null).Select(g => g.Key)))
         {
             var place = Known(id); var on = OnScreen(place); if (_view.Ship(id) == null && LostAt(id) != null ? Shown(on) : InPicture(id) || _goWith.ContainsKey(id)) continue; var (ideal, way) = Ideal(id);
-            Vector2 best = ideal; float least = 1e9f; Rect2 box = default; var name = MarkWords(id); float text = SpacePane.Wide(name, letters);
+            Vector2 best = ideal; float least = 1e9f; Rect2 box = default; var name = MarkWords(id); float text = SpacePane.Wide(name, letters) + (IsAbout(id) ? AboutWide : 0);
             bool stays = id == held && lay.At.DistanceTo(ideal) < 300 * k; foreach (var p in stays ? Round(ideal).Prepend(lay.At) : Round(ideal)) { float off = stays && p == lay.At ? -1 : p.DistanceTo(ideal); if (off >= least) continue; var b = Box(p, text); if (off >= 0 && _nameBoxes.Any(o => o.Intersects(b))) off += 4000; if (off >= 0 && hulls.Any(o => o.Intersects(b))) off += 300 * k; /* further along the edge rather than on somebody's hull, as long as the battle stands: while the ships move the marks would jump from under the hand */ if (off >= least) continue; if (taken.Any(r => r.HasPoint(p)) || blocks.Any(r => r.Intersects(b)) || _edge.Any(e => e.Box.Grow(4 * k).Intersects(b))) continue; (best, least, box) = (p, off, b); }
             if (least < 1e9f) _edge.Add((id, best, (on - best).LengthSquared() > 4 ? (on - best).Normalized() : way, box));
         }
@@ -111,7 +111,7 @@ public partial class SpaceCommand
         {
             bool you = Yours(ship), over = ship == _edgeOver; var ink = you ? Ui.You : Orange; float h = Head * k; var side = new Vector2(-way.Y, way.X); on.DrawRect(box, new Color(Look.Bg, over ? 0.95f : 0.72f)); if (over) on.DrawRect(box, ink, false, 1);
             var tip = at + way * h * 1.05f; on.DrawColoredPolygon([tip, at - way * h * 0.95f + side * h * 0.5f, at - way * h * 0.45f], ink); on.DrawColoredPolygon([tip, at - way * h * 0.45f, at - way * h * 0.95f - side * h * 0.5f], ink); // twice as long as wide, with a notch in its back: it cannot be read as pointing sideways
-            if (IsBeaten(ship)) BeatAt(on, at, way, h, ink); bool left = Math.Abs(box.Position.X - at.X + h) < 1; on.DrawString(Ui.WinFace, new Vector2(left ? at.X + 1.5f * h : box.Position.X + 0.5f * h, at.Y + 8 * k).Round(), MarkWords(ship), HorizontalAlignment.Left, -1, letters, over ? Colors.White : you ? Blue : ink);
+            if (IsBeaten(ship)) BeatAt(on, at, way, h, ink); bool left = Math.Abs(box.Position.X - at.X + h) < 1; float from = left ? at.X + 1.5f * h : box.Position.X + 0.5f * h; if (IsAbout(ship)) { Stamp(on, About, new Vector2(from, at.Y - 4).Round(), ink, false); from += AboutWide; } on.DrawString(Ui.WinFace, new Vector2(from, at.Y + 8 * k).Round(), MarkWords(ship), HorizontalAlignment.Left, -1, letters, over ? Colors.White : you ? Blue : ink);
         }
     }
 
@@ -125,10 +125,13 @@ public partial class SpaceCommand
     void Sighted(int ship, bool seen)
     {
         if (!seen) { _lastSeen[ship] = _clock; return; } bool before = _lastSeen.TryGetValue(ship, out float last), news = !before || _clock - last > NewsAgain; _lastSeen[ship] = float.MaxValue; if (!before) _closing[ship] = -1; if (!news) return; if (before && _breaker && _view.Ship(ship)?.Class.Small == false) { ComesBack(ship, last); return; }
-        if (_clock - _justAt > 1.5f) _justSeen.Clear(); if (!_justSeen.Contains(ship)) _justSeen.Add(ship); _justAt = _clock; if (_sightLine != null) _news.RemoveAll(n => n.Text == _sightLine && _justSeen.Count > 1);
+        bool dearer = Dearer(ship); if (_clock - _justAt > 1.5f) _justSeen.Clear(); if (!_justSeen.Contains(ship)) _justSeen.Add(ship); _justAt = _clock; if (_sightLine != null) _news.RemoveAll(n => n.Text == _sightLine && _justSeen.Count > 1);
         _sighted.Add(_sightLine = InSight(_justSeen.Select(i => _log.Ships[i].Class))); Put(ship, _sightLine, false); bool breaks = _view.Ship(ship)?.Class.Small == false; if (_meets >= 0) { _meetsAt = _clock + Appears; if (breaks && !_breaker) _meets = ship; } // one more just before it stops: he is to stand there as well
-        else if (!_contact) Contact(ship); else if (breaks && !_breaker) { Contact(ship); _again = true; } _breaker |= breaks;
+        else if (!_contact) Contact(ship); else if (breaks && !_breaker) { Contact(ship); _again = true; } else if (dearer) { Contact(ship); _again = _dearer = _forWorth = true; } _breaker |= breaks;
     }
+    bool _dearer, _forWorth; readonly Dictionary<int, int> _worths = new(); // it has stopped for one that is worth much more than those before; it is about to; what every enemy is worth who was seen
+    /// <summary>Once in a battle: worth at least half as much again as the dearest one seen before. The Barricade came into sight eight seconds after the stop for a Wasp, and only a line of news said so (the critic of 27 December; the Admiral, 04:49). rule: data SightDearerPercent</summary>
+    bool Dearer(int ship) { if (_view.Ship(ship) is not { } s) return false; int before = _worths.Where(w => w.Key != ship).Select(w => w.Value).DefaultIfEmpty(0).Max(); _worths[ship] = s.Class.Worth; return !_dearer && _screen.SightDearerPercent > 0 && before > 0 && s.Class.Worth * 100 >= before * _screen.SightDearerPercent; }
     /// <summary>It was gone again before the battle stopped for it: the line names those who stay, or it would name this one twice when it comes back a moment later.</summary>
     void Unsay(int ship) { int at = _sightLine == null ? -1 : _news.FindIndex(n => n.Text == _sightLine); _justSeen.Remove(ship); if (at < 0 || Reads >= 0) return; /* a line under the pointer stays */ if (_justSeen.Count == 0) { _news.RemoveAt(at); _sightLine = null; } else _news[at] = _news[at] with { Ship = _news[at].Ship == ship ? _justSeen[^1] : _news[at].Ship, Text = _sightLine = InSight(_justSeen.Select(i => _log.Ships[i].Class)) }; if (_sightLine != null) _sighted.Add(_sightLine); }
     /// <summary>"Enemy Rake in sight", "2 enemy Wasps in sight", "Enemy Rake and 2 Wasps in sight": one alone comes first.</summary>
@@ -152,9 +155,9 @@ public partial class SpaceCommand
     float _metAt = -9; const float AfterDying = 3; // when it stopped for an enemy in sight, in seconds of the picture; seconds of the battle after a stop for a dying ship
     void Meet()
     {
-        if (_meets < 0 || _clock < _meetsAt) return; int ship = _meets; _meets = -1; bool back = _back.Ship == ship; float saw = _back.Last; _back = (-1, 0); if (back && _view.Ship(ship) == null) { _lastSeen[ship] = saw; return; } /* gone again: the next time counts as its return */ if (_view.Ship(ship) == null) { _contact = _again; _breaker = false; _lastSeen.Remove(ship); Unsay(ship); return; } // it is gone again: the next time counts as the first
-        if (_dyingStops > 0 && _clock - _dyingAt < AfterDying) { _closing.TryAdd(ship, -1); return; } // it has just stopped for a dying ship: the news line and the ring are enough
-        if (_again && !back && _clock - _sightStop < _screen.SightApartMs / 1000f) { _closing.TryAdd(ship, -1); return; } // it has just stopped for another one, and he has pressed the space bar: news and a ring, and no second stop a second later (the critic of build 30, What the Hand Left at 0:51 and 0:52)
+        if (_meets < 0 || _clock < _meetsAt) return; int ship = _meets; _meets = -1; bool worth = _forWorth; _forWorth = false; bool back = _back.Ship == ship; float saw = _back.Last; _back = (-1, 0); if (back && _view.Ship(ship) == null) { _lastSeen[ship] = saw; return; } /* gone again: the next time counts as its return */ if (_view.Ship(ship) == null) { if (worth) _dearer = false; else { _contact = _again; _breaker = false; } _lastSeen.Remove(ship); Unsay(ship); return; } // it is gone again: the next time counts as the first
+        if (_dyingStops > 0 && _clock - _dyingAt < AfterDying) { _dearer &= !worth; _closing.TryAdd(ship, -1); return; } // it has just stopped for a dying ship: the news line and the ring are enough
+        if (_again && !back && _clock - _sightStop < _screen.SightApartMs / 1000f) { _dearer &= !worth; _closing.TryAdd(ship, -1); return; } // it has just stopped for another one, and he has pressed the space bar: news and a ring, and no second stop a second later (the critic of build 30, What the Hand Left at 0:51 and 0:52)
         if (!_host.Paused) { _metAt = _stoppedAt = _real; _host.Paused = true; _stopFor = $"The {_log.Ships[back ? ship : _justSeen.Append(ship).Where(i => _view.Ship(i) != null).OrderByDescending(i => _view.Ship(i).Class.Worth).First()].Class} is {(back ? "back" : "in sight")}. "; /* of several the one that is worth most: "The Warrant is in sight", and a Mandate II stood beside it (the critic of 27 December) */ }
         _closing.TryAdd(ship, -1); /* whom the clock names has a ring close onto it, also when it was seen for a moment before */ if (!_again && !back) foreach (var s in _view.Ships) if (s.Side != Side) _closing.TryAdd(s.Id, -1); /* and at the first sight everybody who stands there: a Wasp of Thunderheads had its ring a moment before the stop, while nobody was looking */ _sightStop = _clock; double began = _host.Seconds; ShowAll(ship); MeetMs = (float)(_host.Seconds - began) * 1000; _restsAt = _mouse; _arrives = _real + SpaceEye.Takes * 0.8f; if (!Chased) _ours = !_eye.Follows; _goal = null; _width = 0; // from here on it is the game's, unless it goes with a ship already
     }
@@ -178,6 +181,8 @@ public partial class SpaceCommand
     bool Hurt(int ship) => !Yours(ship) && _view.Ship(ship) is { } s && (s.Hull < s.Class.HullMilli || s.Shield < s.Class.ShieldMilli);
     /// <summary>How full the shield of a ship is: its ring closes and breaks up with it (70-the-battle-screen, C2).</summary>
     float FullShield(int ship) => _view?.Ship(ship) is { } s ? s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli : 1;
+    /// <summary>1 while it is news that this one came out of the Deep there, then it fades: like the words about it.</summary>
+    float JustCame(Rules.MarkView m) => CameOutHere(m) && !InDock(m) ? Math.Clamp((ArrivalStays + m.Tick * SpaceLog.Tenth - _clock) / 3, 0, 1) : 0;
     const float Far1 = 30, Far0 = 24; // points a hull is long on the screen: from here on its icon fades in over the ring, there it is whole (70, C1)
     /// <summary>Far out the class icon stands over each ring: the whole battle can still be read when the hulls are a few points long.</summary>
     void DrawFar(Overlay on)
@@ -188,6 +193,12 @@ public partial class SpaceCommand
             // over the ring; where a name lies there, its own or another ship's, beside the ring or under it: the name was there first
             var half = of.GetSize() / 2; float wide = SpaceScene.SideRing(s) / Pixel(); var spots = new[] { new Vector2(0, -up - half.Y - 3), new Vector2(wide + half.X + 4, 0), new Vector2(-wide - half.X - 4, 0), new Vector2(0, up + half.Y + 3) }; Rect2 At(int i) => new Rect2((at + spots[i] - half).Round(), of.GetSize()); bool Free(int i) => !_nameBoxes.Any(o => o.Intersects(At(i))); int was = _farAt.GetValueOrDefault(s.Index), n = Free(was) && (was == 0 || !Free(0)) ? was : Array.FindIndex([0, 1, 2, 3], Free); if (n < 0) continue; _farAt[s.Index] = n;
             var box = At(n); if (Taken().Any(t => t.Intersects(box))) continue; on.DrawTextureRect(of, s.You ? box : new Rect2(box.Position, new Vector2(-box.Size.X, box.Size.Y)), false, new Color(1, 1, 1, strong));
+        }
+        // and where a small enemy came out of the Deep, as long as that is news: the outline of a Wasp is eight points long, a stranger called it "tiny, dim" (the Skies lead's sheet of 27 December)
+        foreach (var m in _view.Marks)
+        {
+            float strong = Math.Clamp((Far1 - m.Class.LengthMm / 1000f / Pixel()) / (Far1 - Far0), 0, 1) * JustCame(m) * 0.85f; if (strong <= 0 || _s.Ships[m.Id].Node.Visible) continue; var of = SpaceIcons.Class(m.Class.Name, "enemy"); var half = of.GetSize() / 2; var at = Screen(Place(m.Motion)); float up = m.Class.LengthMm / 2000f / Pixel() + half.Y + 4;
+            foreach (var spot in new[] { new Vector2(0, -up), new Vector2(0, up), new Vector2(half.X + 10, 0), new Vector2(-half.X - 10, 0) }) { var box = new Rect2((at + spot - half).Round(), of.GetSize()); if (_nameBoxes.Any(o => o.Intersects(box)) || _texts.Any(t => Covers(t.At, t.Text, t.Middle).Intersects(box)) || Taken().Any(t => t.Intersects(box))) continue; on.DrawTextureRect(of, new Rect2(box.Position, new Vector2(-box.Size.X, box.Size.Y)), false, new Color(1, 1, 1, strong)); break; }
         }
     }
     readonly Dictionary<int, int> _farAt = new(); // on which side of its ring the icon of a ship stands
@@ -201,7 +212,7 @@ public partial class SpaceCommand
         _hurt.Clear(); BarsUnder.Clear(); float k = Tall, wide = 62 * k; foreach (var (ship, spots, half, lit) in _s.Names())
         {
             if (!Hurt(ship) || _edge.Any(e => e.Ship == ship)) continue; var s = _view.Ship(ship); var mid = Screen(Mid(spots)); var ring = Screen(_s.Ships[ship].Flight.Place(_clock)); float to = half / Pixel() * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)) + 6 * k; bool below = mid.Y > ring.Y; float lowest = spots.Max(p => Screen(new Vector3(p.X, 0, p.Y)).Y), highest = spots.Min(p => Screen(new Vector3(p.X, 0, p.Y)).Y); var at = new Vector2(mid.X - wide / 2, below ? lowest + to : highest - to - 10 * k).Round();
-            if (_panes.Any(q => q.Holds && q.On && q.Box.Intersects(new Rect2(at, new Vector2(wide, 10 * k))))) { BarsUnder.Add(ship); continue; } // under a part of the screen nothing of it can be read
+            if (_panes.Any(q => q.Holds && q.On && q.Box.Intersects(new Rect2(at, new Vector2(wide, 10 * k)))) || ClockWords.Grow(4 * k).Intersects(new Rect2(at, new Vector2(wide, 10 * k)))) { BarsUnder.Add(ship); continue; } // under a part of the screen nothing of it can be read, and across the words under the clock it strikes them out (the critic of 27 December)
             _hurt[ship] = new Rect2(at, new Vector2(wide, 10 * k)); Bars(on, at, wide, s.Hull / (float)s.Class.HullMilli, s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli, lit, false); // they come and go with the name
         }
         static Vector3 Mid(Vector2[] spots) { var p = spots[spots.Length / 2]; return new Vector3(p.X, 0, p.Y); }

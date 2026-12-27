@@ -21,7 +21,7 @@ public partial class SpaceCommand
     {
         var size = Wide; float x0 = size.X - ShipWide, high = size.Y; var ships = _chosen.Select(i => _view.Ship(i)).Where(s => s != null).ToArray(); p.Box = new Rect2(x0, high - ShipHigh, ShipWide, ShipHigh); p.Dark = new Rect2(x0 + 34, high - 254, ShipWide, 270); p.Fades = new Vector4(90, 80, 0, 0);
         if (ships.Length > 1) { Several(p, ships, x0, high); return; } var s = ships[0]; var c = s.Class; var mid = new Vector2(size.X - 178, high - 162); int Of(Rules.SpaceSystem w) => Math.Min(4, s.Systems[(int)w]); int gunsOut = Of(Rules.SpaceSystem.Weapons), enginesOut = (s.State & 4) != 0 ? 4 : Of(Rules.SpaceSystem.Engines);
-        p.Words(x0, high - 300, c.Name, Bright, 32); var icon = SpaceIcons.Class(c.Name, "you"); p.Picture(size.X - 20 - icon.GetWidth(), high - 294, icon);
+        p.Words(x0, high - 300, Which(s.Id), Bright, 32); var icon = SpaceIcons.Class(c.Name, "you"); p.Picture(size.X - 20 - icon.GetWidth(), high - 294, icon);
         // the ship, and what flames at its stern
         var kind = SpaceShips.Get(c.Name); var plan = SpaceIcons.From(kind, PlanLong, PlanWide); p.Picture(mid.X - plan.Of.GetWidth() / 2f, mid.Y - plan.Of.GetHeight() / 2f, plan.Of);
         var engines = kind.Engines.Select(e => MathF.Round(mid.Y + e.X * plan.Scale)).Distinct().Order().ToList(); for (int i = engines.Count - 1; i > 0; i--) if (engines[i] - engines[i - 1] < 6) engines.RemoveAt(i); int dead = (int)MathF.Ceiling(engines.Count * enginesOut / 4f); float stern = mid.X - plan.Of.GetWidth() / 2f; bool burns = s.Thrust.Main != 0;

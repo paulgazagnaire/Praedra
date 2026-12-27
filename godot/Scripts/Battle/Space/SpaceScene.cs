@@ -58,6 +58,8 @@ public partial class SpaceScene : Node3D
     public float Calm;
     /// <summary>How steep it looks down, in degrees: always the same in a battle, straight down only for measuring.</summary>
     public float Slant = SpaceLook.Slant;
+    /// <summary>How strongly the names and the rings of the ships stand there, 0 to 1.</summary>
+    public float NamedBy = 1;
     /// <summary>The place on the field the camera looks at (metres; the middle at first).</summary>
     public Vector3 Look;
     public bool Painted { get; private set; }
@@ -350,7 +352,7 @@ public partial class SpaceScene : Node3D
         if (Parts.Step >= 6) { _clouds.Uncover(Ships.Where(s => s.Node.Visible).Select(s => (s.Node.Position, s.Long * 0.6f + 70))); if (_war != null) _clouds.Tear(Blasts(t)); _clouds.Show(t, (at, colour, reach) => { Field.Light(at, colour, reach); Lamp(at, colour, 1, reach); }); } Wing.Draw(this, t); Hang();
         Fx.End(); Bursts.End(Cam.GlobalPosition, 1080 / (2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)))); Field.End();
         float scale = Wide / 1920f * Parts.Sharp; float metre = Size().Y * Parts.Sharp / (2 * Mathf.Tan(Mathf.DegToRad(SpaceLook.Fov / 2)) * _far);
-        _lines.Follow(Mathf.DegToRad(Turn), scale, metre, eye, Ships); if (Parts.Step >= 7) _linesAll.Follow(Mathf.DegToRad(Turn), scale, metre, eye, Ships, _lines);
+        _lines.Strong = _linesAll.Strong = NamedBy; _lines.Follow(Mathf.DegToRad(Turn), scale, metre, eye, Ships); if (Parts.Step >= 7) _linesAll.Follow(Mathf.DegToRad(Turn), scale, metre, eye, Ships, _lines);
         foreach (var p in _pebbles) p.See(metre); if (_place.Map.High != null) KeepClear();
     }
 
@@ -463,7 +465,7 @@ public partial class SpaceScene : Node3D
         static float Off(Vector2[] hull, Vector2 p) { if (Geometry2D.IsPointInPolygon(p, hull)) return 0; float d = 1e9f; for (int i = 1; i < hull.Length; i++) d = Math.Min(d, Geometry2D.GetClosestPointToSegment(p, hull[i - 1], hull[i]).DistanceTo(p)); return d; }
     }
     /// <summary>For the player's screen: how high a name is at least (see SpaceLines.Least), and which places on the field he can see.</summary>
-    public void Readable(float least, Func<Vector3, bool> open, Func<int, float> under) { _lines.Least = _linesAll.Least = least; _lines.Open = _linesAll.Open = open; _lines.Under = _linesAll.Under = under; }
+    public void Readable(float least, Func<Vector3, bool> open, Func<int, float> under, Func<Vector3, bool> stands = null) { _lines.Least = _linesAll.Least = least; _lines.Open = _linesAll.Open = open; _lines.Stands = _linesAll.Stands = stands; _lines.Under = _linesAll.Under = under; }
     /// <summary>The ring of a ship is its shield (70-the-battle-screen, C2): how full it is, 0 to 1, of the ship with this number. Nothing: whole.</summary>
     public void Rings(Func<int, float> full) => _lines.Full = _linesAll.Full = full;
     /// <summary>The names in this picture: whose, where they lie on the field (x, z), with half their height, and how far they have faded in (0 to 1).</summary>
