@@ -37,6 +37,8 @@ public sealed partial class SpaceLoading : Control
     public string[] Without = ["", ""];
     /// <summary>What the fight is about, as space-fights.csv says it; "" = who holds the field.</summary>
     public string About = "";
+    /// <summary>What helps in this fight, before the tips for all of them (the Admiral, 27 December, 14:26): data/design/space-fight-tips.csv; What null: nothing.</summary>
+    public (string What, string How) Own;
 
     /// <summary>What the battle will be, as far as it is known before it is laid out. hulks: the old wrecks that lie there, left by so many battles.</summary>
     public static SpaceLoading Of(string design, string place, int side, ImmutableArray<Rules.SpaceFleet> fleets, Rules.SpaceData rules, Rules.SpaceLeaders leaders, (string Hand, string Collective) led, string line = null, string over = null, Rules.SpaceGround chase = null, bool hunts = false, Func<Rules.SpaceGround, Rules.SpaceGround> found = null, int lies = 0, SpaceChart.Hulk[] hulks = null, int battles = 1, Rules.SpaceFleet known = null)
@@ -70,7 +72,7 @@ public sealed partial class SpaceLoading : Control
             if (_chase) SpaceChart.Hunt(this, _ground, at, _points, quarters); else SpaceChart.Marks(this, _ground, at, _points, Rules.SpaceTask.Prize(About, _ground));
         }
         Middle(_title, mid, 8, White, 48); Middle(_line, mid, 62, Look.Text); if (_lying != "") { _sign ??= SpaceChart.Sign().Texture(); float all = _sign.GetWidth() + 10 + Wide(_lying), x = MathF.Round(mid - all / 2); DrawTextureRect(_sign, new Rect2(x, 85, _sign.GetSize()), false); Put(_lying, x + _sign.GetWidth() + 10, 82, Look.Text); } for (int k = 0; k < 2; k++) Fleet(k == 0 ? _side : 1 - _side, k == 0);
-        if (_tips.Length > 0) { float turn = Now / Each; _nextTip = _tip + (int)turn + 1; var (what, how) = _tips[(_tip + (int)turn) % _tips.Length]; float rest = turn - MathF.Floor(turn), alpha = Math.Clamp(Math.Min(rest, 1 - rest) * 8, 0, 1), wide = Wide(what) + 14 + Wide(how), x = mid - wide / 2; Put(what, x, Size.Y - 112, Look.Muted with { A = alpha }); Put(how, x + Wide(what) + 14, Size.Y - 112, White with { A = alpha }); }
+        if (_tips.Length > 0) { float turn = Now / Each; bool own = false; if (Own.What != null) { int round = (int)(turn / 4); float into = turn - round * 4; own = into < 2; turn = own ? into / 2 : round * 2 + into - 2; } /* what helps in this very fight comes first and stays twice as long, and it comes back after every two of the others: it was gone after 5 s of a minute (the critic) */ if (!own) _nextTip = _tip + (int)turn + 1; var (what, how) = own ? Own : _tips[(_tip + (int)turn) % _tips.Length]; float rest = turn - MathF.Floor(turn), alpha = Math.Clamp(Math.Min(rest, 1 - rest) * 8, 0, 1), wide = Wide(what) + 14 + Wide(how), x = mid - wide / 2; Put(what, x, Size.Y - 112, Look.Muted with { A = alpha }); Put(how, x + Wide(what) + 14, Size.Y - 112, White with { A = alpha }); }
         float left = MathF.Round(mid - Long / 2), low = Size.Y - 70; DrawRect(new Rect2(left, low, Long, 2), Look.Line); DrawRect(new Rect2(left, low, MathF.Round(Long * Math.Clamp(Done, 0, 1)), 2), Ui.You); Put("Making the battle ready", left, low + 10, Look.Muted);
         for (int i = 0; i < 5; i++) DrawRect(new Rect2(left + Long - 72 + i * 16, low + 17, 8, 8), new Color(Ui.You, 0.2f + 0.8f * MathF.Pow(0.5f + 0.5f * MathF.Sin(Now * 5 - i * 0.9f), 3))); // these move until the battle is there
     }
