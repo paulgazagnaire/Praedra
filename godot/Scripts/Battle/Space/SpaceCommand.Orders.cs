@@ -136,9 +136,10 @@ public partial class SpaceCommand
     Rules.SpaceOrder[] Wanted()
     {
         if (Watching || Rests) return []; if (OnRetreat) return LeaveOrders(Input.IsKeyPressed(Key.Shift)); if (OnPower() is { } would) return would; if (_strikes) return []; if (_overPanel || _onTop || _drop != null || _mouse.X < 0) return []; if (_left) return _drawn && _grip is Grip.End or Grip.Look or Grip.Point ? Dragged(_mouse) : []; bool add = Input.IsKeyPressed(Key.Shift);
-        if (_right) return MenuUp && _menuOver >= 0 ? _menu[_menuOver].Orders : OrdersAt(_pressed, add, _drawn ? _mouse : null); return !_backing && !_turns && !_holds && !_strikes && (!_host.Paused || _calm > 0.5f /* while the pointer runs it only crosses it, and the ghost stays with it */ && Kept(_mouse)) ? [] : OrdersAt(_mouse, add, null);
+        if (_right) return MenuUp && _menuOver >= 0 ? _menu[_menuOver].Orders : OrdersAt(_pressed, add, _drawn ? _mouse : null); return !_backing && !_turns && !_holds && !_strikes && (!_host.Paused || (_onEnd = (_onEnd || _calm > 0.5f) && Kept(_mouse))) ? [] : OrdersAt(_mouse, add, null);
     }
 
+    bool _onEnd; // the pointer rested on the end of a given way and has not left it since. One that runs across it takes its ghost along, or that would flicker; but on the way from the tap to the arrow no second outline goes with it (review 56, seen again after order 171)
     const float Room = 15; // pixels round a thing on the field that still count as the thing
     /// <summary>On the end of a way that has been given, on its arrow, between the two, or on a waypoint: the player wants to take hold of it, so no new order is shown over it (review 56). A two-finger tap there still gives one.</summary>
     bool Kept(Vector2 p) => (_under < 0 || _chosen.Contains(_under)) && (PointAt(p) != null || _chosen.Any(s => !Retreats(s) && End(s) is { } e && (OnEnd(s, e, p) || Between(Screen(e.At), Screen(Chevron(s, e)), p) < Room)));

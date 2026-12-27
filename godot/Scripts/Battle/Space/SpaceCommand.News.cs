@@ -51,17 +51,17 @@ public partial class SpaceCommand
     }
     // ---- the ones that still hold their fire while another one is shot at (order 102)
 
-    string _still; int _fireRows; /* of words above the button, from the moment the line came: it never gets more of them and leaves the place of those it lost free, or the button would slide from under the hand */ Rect2 _fireBox; const float FireWide = 56, FireHigh = 24;
+    string _still; int _fireRows; /* of words above the button, from the moment the line came: it never gets more of them and leaves the place of those it lost free, or the button would slide from under the hand. So too when it went and comes again soon: a hand may be on its way there */ float _stoodAt = -99; const float RowsKept = 10; Rect2 _fireBox; const float FireWide = 56, FireHigh = 24;
     /// <summary>The player's ships that hold their fire and have guns to end that with.</summary>
     int[] Still1() => Own().Where(s => BehaviourOf(s) == Rules.SpaceBehaviour.Passive && s.Class.LongReachMm > 0).Select(s => s.Id).ToArray();
     /// <summary>One of them was hit. Whoever stays quiet does so by himself, that may be a trap: but nobody forgets him. rule: m7-space-battle §24.7</summary>
-    void TellStill(int hit) { if (_still != null) _news.RemoveAll(n => n.Text == _still); else _fireRows = 0; _still = null; if (Still1().Where(i => i != hit).ToArray() is { Length: > 0 } those) Put(-1, SayStill(those), false); }
+    void TellStill(int hit) { if (_still != null) _news.RemoveAll(n => n.Text == _still); else if (_real - _stoodAt > RowsKept) _fireRows = 0; _still = null; if (Still1().Where(i => i != hit).ToArray() is { Length: > 0 } those) Put(-1, SayStill(those), false); }
     /// <summary>What the line says now. Three of seven are lost and their names would fit: but on two rows instead of one, so they stay "4 of your ships".</summary>
     string SayStill(int[] those) { _still = StillWords(those, false); int rows = LinesOf(_still).Count(); if (_fireRows == 0) _fireRows = rows; else if (rows > _fireRows) _still = StillWords(those, true); return _still; }
     /// <summary>"Your Statute and your Warrant still hold their fire."</summary>
     string StillWords(int[] those, bool counted) { var all = those.Select(i => _log.Ships[i]).OrderByDescending(s => s.Length).GroupBy(s => s.Class).Select(g => g.Count() == 1 ? $"your {g.Key}" : $"your {g.Count()} {g.Key}s").ToArray(); return $"{Capital(all.Length > 3 || counted ? $"{those.Length} of your ships" : all.Length == 1 ? all[0] : string.Join(", ", all[..^1]) + " and " + all[^1])} still {(those.Length == 1 ? "holds its" : "hold their")} fire."; }
     /// <summary>In every picture: the line names those who are quiet now, and goes with the last of them. It stands above the others: a button must not move away from the hand when an older line goes.</summary>
-    void LayStill() { int at = _still == null ? -1 : _news.FindIndex(n => n.Text == _still); if (at < 0) { _still = null; return; } var those = Still1(); if (those.Length == 0) { _news.RemoveAt(at); _still = null; } else { var line = _news[at] with { Text = SayStill(those) }; _news.RemoveAt(at); _news.Insert(0, line); } }
+    void LayStill() { int at = _still == null ? -1 : _news.FindIndex(n => n.Text == _still); if (at < 0) { _still = null; return; } var those = Still1(); if (those.Length == 0) { _news.RemoveAt(at); _still = null; } else { var line = _news[at] with { Text = SayStill(those) }; _news.RemoveAt(at); _news.Insert(0, line); _stoodAt = _real; } }
     /// <summary>The button on that line: exactly those fire again.</summary>
     void Wake() { var those = Still1(); _news.RemoveAll(n => n.Text == _still); _still = null; if (those.Length > 0) Give(those.Select(i => Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Defensive)).ToArray()); }
 
