@@ -11,9 +11,9 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceCommand
 {
     /// <summary>Enemy bombers that mean one big ship of the player's: those still waiting, aboard or beside their carriers, and those on their way with their torpedoes; the carriers; seconds until the first one is there, 0: none is on its way.</summary>
-    public sealed record BombWave(int Ship, int Waiting, int[] Coming, int[] From, float Secs) { public int All => Waiting + Coming.Length; }
+    public sealed record BombWave(int Ship, int Waiting, int[] Coming, int[] From, float Secs) { public int All => Waiting + Coming.Length; /* since when the first one is on its way, in ticks; and whether they go: from the first half of them on, or a second after the first, for they leave the deck one after the other, and "One bomber goes, seven wait" was no news */ public int Came { get; init; } = -1; public bool Go { get; init; } }
     readonly List<BombWave> _bombs = new(); int _bombTick = -1; readonly Dictionary<(int By, int At), int> _aimsAt = new(); readonly Dictionary<int, (int Tick, int At)> _bombsGone = new(); // the last tick in which one ship fired at another; by squadron: when it let go of its torpedoes, and at whom
-    const int AimsFor = 100, BombsBack = 500; const float Heads = 0.9f, LetsGoM = 2600, TorpedoFast = 700; // ticks: a carrier that has fired at a ship so lately means it; ticks: so long after its torpedoes a bomber has none, the way home and thirty seconds aboard; how straight at the ship it flies, the cosine; metres from the hull at which they let go, in the middle (the Rules lead, 27 December: 2.9 to 2.3 km), and metres a second of a torpedo
+    readonly Dictionary<int, (bool Out, int Since)> _deck1 = new(); /* by squadron: whether he sees it outside, and since when that is so */ const int AimsFor = 100, BombsBack = 300, RunsIn = 200; const float Heads = 0.9f, LetsGoM = 2600, StrikesIn = 3.5f, DeckToHit = 12, AimsS = 4.5f; // ticks: a carrier that has fired at a ship so lately means it; so long aboard and a bomber has torpedoes again; whoever is out longer than that and has not let go of them is on no run, unless it flies straight at the ship; the cosine for that; metres from the hull at which they let go in the middle, and seconds from there to the hit; and as counted over 104 runs in What the Hand Left and Thunderheads (records/torpedo-warning.txt): seconds from the deck to the hit, from however near (they fly out to aim), and what is added to the way to where they let go: right to 2 s in 64 of 100, to 3 s in 78
     /// <summary>For the checks: the waves the player is told about now, the dearest ship first; how often the battle has stopped for one; whom it stopped for.</summary>
     public IReadOnlyList<BombWave> BombWaves => _bombs; public int BombStops { get; private set; } public int BombStopFor { get; private set; } = -1; /// <summary>For the checks and the films, which know what comes: no such stop unless they ask for it.</summary>
     public bool? StopsForBombs; bool _stopsBombs = true;
@@ -27,6 +27,7 @@ public partial class SpaceCommand
         if (_bombTick == _view.Tick) return; _bombTick = _view.Tick; var before = _bombs.ToArray(); _bombs.Clear(); if (Watching || Over || !_ready) return;
         var bombers = Enumerable.Range(_log.Ships.Length, _log.Crafts.Length).Where(u => !_log.Units[u].Hand && _view.Data[_log.Units[u].Class].Fighter is { Torpedoes: > 0 } && !_log.Downs.Any(d => d.Unit == u)).ToArray(); if (bombers.Length < _screen.BombsLeast && before.Length == 0) return;
         var outside = new Dictionary<int, Rules.Motion>(); foreach (var f in _view.Fighters) if (f.Side != Side && f.Motion is { } m) outside[f.Id] = m; var taken = new HashSet<int>();
+        foreach (int u in bombers) { bool isOut = outside.ContainsKey(u); if (!_deck1.TryGetValue(u, out var deck) || deck.Out != isOut) _deck1[u] = deck = (isOut, _view.Tick); if (!isOut && _bombsGone.ContainsKey(u) && _view.Tick - deck.Since >= BombsBack) _bombsGone.Remove(u); }
         var low = Own().Where(s => !s.Class.Small && s.Class.ShieldMilli > 0 && s.Shield * 100 <= s.Class.ShieldMilli * (before.Any(b => b.Ship == s.Id) ? 50 : _screen.BombsShieldPercent)).OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).ToArray();
         foreach (var s in low)
         {
@@ -34,15 +35,15 @@ public partial class SpaceCommand
             foreach (int u in bombers)
             {
                 if (taken.Contains(u)) continue; int c = BelongsTo(u); bool means = c >= 0 && Means(c, s.Id, old, low);
-                if (_bombsGone.TryGetValue(u, out var gone) && _view.Tick - gone.Tick < BombsBack) { float flies = LetsGoM / TorpedoFast - (_view.Tick - gone.Tick) * SpaceLog.Tenth; if (gone.At != s.Id || flies <= 0) continue; coming.Add(u); taken.Add(u); secs = Math.Min(secs, flies); continue; } // its torpedoes are on their way
+                if (_bombsGone.TryGetValue(u, out var gone)) { float flies = StrikesIn - (_view.Tick - gone.Tick) * SpaceLog.Tenth; if (gone.At != s.Id || flies <= 0) continue; coming.Add(u); taken.Add(u); secs = Math.Min(secs, flies); continue; } // its torpedoes are on their way
                 if (outside.TryGetValue(u, out var m))
                 {
-                    var off = it - Place(m); float far = off.Length(); if (far > _screen.BombsNearM || !(means || Heads < Straight(s, m) && !low.Any(o => o != s && Straight(o, m) > Straight(s, m)))) continue;
-                    coming.Add(u); taken.Add(u); secs = Math.Min(secs, Math.Max(0, far - LetsGoM) / _log.Units[u].TopSpeed + Math.Min(far, LetsGoM) / TorpedoFast);
+                    var off = it - Place(m); float far = off.Length(), since = (_view.Tick - _deck1[u].Since) * SpaceLog.Tenth; if (far > _screen.BombsNearM || !(means && since * 10 <= RunsIn || Heads < Straight(s, m) && !low.Any(o => o != s && Straight(o, m) > Straight(s, m)))) continue;
+                    coming.Add(u); taken.Add(u); secs = Math.Min(secs, Math.Max(DeckToHit - since, Math.Max(0, far - LetsGoM) / _log.Units[u].TopSpeed + AimsS));
                 }
                 else if (means && Place(_view.Ship(c).Motion).DistanceTo(it) <= _screen.BombsNearM) { waiting++; from.Add(c); taken.Add(u); }
             }
-            if (coming.Count + waiting >= _screen.BombsLeast || old != null && coming.Count > 0) _bombs.Add(new(s.Id, waiting, [.. coming], [.. from.Order()], coming.Count == 0 ? 0 : secs));
+            if (coming.Count + waiting >= _screen.BombsLeast || old != null && coming.Count > 0) { int came = coming.Count == 0 ? -1 : old is { Came: >= 0 } ? old.Came : _view.Tick; _bombs.Add(new(s.Id, waiting, [.. coming], [.. from.Order()], coming.Count == 0 ? 0 : secs) { Came = came, Go = came >= 0 && (coming.Count >= waiting || _view.Tick - came >= 10) }); }
         }
         float Straight(Rules.ShipView s, Rules.Motion m) => (Place(s.Motion) - Place(m)).Normalized().Dot(SpaceLog.Place(m.VX, m.VY).Normalized());
     }
@@ -57,13 +58,13 @@ public partial class SpaceCommand
     void TellBombs()
     {
         CountBombs(); int at = _bombSays == null ? -1 : _news.FindIndex(n => n.Text == _bombSays); if (_bombs.Count == 0 || Opening) { if (at >= 0 && _clock - _news[at].At > 1) _news.RemoveAt(at); _bombSays = null; _bombFor = -1; return; }
-        var w = _bombs[0]; string says = BombWords(w); bool comes = w.Coming.Length > 0, anew = w.Ship != _bombFor || comes && !_bombCame; if (at >= 0) _news[at] = (w.Ship, says, _clock, true); else if (anew) { _bombSays = says; Put(w.Ship, says, true); } _bombSays = says; _bombFor = w.Ship; _bombCame = comes;
+        var w = _bombs[0]; string says = BombWords(w); bool comes = w.Go, anew = w.Ship != _bombFor || comes && !_bombCame; if (at >= 0) _news[at] = (w.Ship, says, _clock, true); else if (anew) { _bombSays = says; Put(w.Ship, says, true); } _bombSays = says; _bombFor = w.Ship; _bombCame = comes;
         StopForBombs(w);
     }
     /// <summary>"Nine bombers wait for your Edict's shield." and "Four bombers go for your Edict, five wait. 12 s."</summary>
-    string BombWords(BombWave w) => w.Coming.Length == 0 ? $"{Capital(Said(w.Waiting))} bombers wait for your {Which(w.Ship)}'s shield." : $"{Capital(Said(w.Coming.Length))} {(w.Coming.Length == 1 ? "bomber goes" : "bombers go")} for your {Which(w.Ship)}{(w.Waiting > 0 ? $", {Said(w.Waiting)} {(w.Waiting == 1 ? "waits" : "wait")}" : "")}. {Math.Max(1, Mathf.CeilToInt(w.Secs))} s.";
+    string BombWords(BombWave w) => !w.Go ? $"{Capital(Said(w.All))} bombers wait for your {Which(w.Ship)}'s shield." : $"{Capital(Said(w.Coming.Length))} {(w.Coming.Length == 1 ? "bomber goes" : "bombers go")} for your {Which(w.Ship)}{(w.Waiting > 0 ? $", {Said(w.Waiting)} {(w.Waiting == 1 ? "waits" : "wait")}" : "")}. {Math.Max(1, Mathf.CeilToInt(w.Secs))} s.";
     /// <summary>The same in the ship's row.</summary>
-    string BombRow(int ship) => _bombs.FirstOrDefault(b => b.Ship == ship) is not { } w ? null : w.Coming.Length == 0 ? $"{w.Waiting} bombers wait for its shield" : $"{w.Coming.Length} {(w.Coming.Length == 1 ? "bomber comes" : "bombers come")}: {Math.Max(1, Mathf.CeilToInt(w.Secs))} s";
+    string BombRow(int ship) => _bombs.FirstOrDefault(b => b.Ship == ship) is not { } w ? null : !w.Go ? $"{w.All} bombers wait for its shield" : $"{w.Coming.Length} {(w.Coming.Length == 1 ? "bomber comes" : "bombers come")}: {Math.Max(1, Mathf.CeilToInt(w.Secs))} s";
     /// <summary>The line about the wave stands already: "bombers near" and "bombers on it" would say the same once more.</summary>
     bool BombsTold(int ship) => _bombSays != null && _bombFor == ship;
 
@@ -109,7 +110,7 @@ public partial class SpaceCommand
         }
         BombMarks = (marks, lines);
     }
-    bool StillLoaded(int u) => _view.Data[_log.Units[u].Class].Fighter is { Torpedoes: > 0 } && !_log.Downs.Any(d => d.Unit == u) && (!_bombsGone.TryGetValue(u, out var gone) || _view.Tick - gone.Tick >= BombsBack) && !_view.Fighters.Any(f => f.Id == u && f.Motion != null);
+    bool StillLoaded(int u) => _view.Data[_log.Units[u].Class].Fighter is { Torpedoes: > 0 } && !_log.Downs.Any(d => d.Unit == u) && !_bombsGone.ContainsKey(u) && !_view.Fighters.Any(f => f.Id == u && f.Motion != null);
     /// <summary>Half the length of its hull on the screen.</summary>
     float Rim1(int ship) => Math.Max(16, _log.Ships[ship].Length * 0.5f / Pixel());
     bool OnField(Vector2 p) => GetViewportRect().HasPoint(p) && !_panes.Any(q => q.Holds && q.On && q.Box.HasPoint(p));
