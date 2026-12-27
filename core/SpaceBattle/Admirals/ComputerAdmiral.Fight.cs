@@ -44,7 +44,7 @@ public sealed partial class ComputerAdmiral
     {
         int tick = _p.Tick;
         if (_p.Foes.Count == 0) return null;
-        if (_d.AllAtOne && Quarry is { } quarry)
+        if (!Beginner && Quarry is { } quarry)
         {
             _strong = true; _at = quarry.Id; // nobody turns aside for another one
             if (tick - _togetherAt >= TogetherTicks) { _togetherAt = tick; Join(); }
@@ -55,7 +55,7 @@ public sealed partial class ComputerAdmiral
             if (_at < 0 && _p.Foes.Exists(f => f.Seen)) return Choose();
             if (tick - _togetherAt >= TogetherTicks) { _togetherAt = tick; Join(); }
         }
-        else if (_d.AllAtOne && _p.Big.Count > 1 && _d.Targets > 0 && tick - _togetherAt >= Math.Max(TogetherTicks, _d.ThinkTicks)) { _togetherAt = tick; return Together(); }
+        else if (!Beginner && _p.Big.Count > 1 && _d.Targets > 0 && tick - _togetherAt >= Math.Max(TogetherTicks, _d.ThinkTicks)) { _togetherAt = tick; return Together(); }
         ShipView? next = null; int since = int.MaxValue;
         foreach (var s in _p.Own)
         {
@@ -75,7 +75,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>What it has left is worth clearly more than what it knows of the enemy: then nobody flies about. rule: m7-space-battle §30.4 (board order 130)</summary>
     private bool Strong()
     {
-        if (!_d.AllAtOne) return false;
+        if (Beginner) return false;
         long own = _p.Own.Sum(x => Left(x.Class, x.Hull)) * 100, foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
         return _strong = _p.Big.Count > 0 && foes > 0 && own >= foes * (_strong ? StillStrongPercent : StrongPercent);
     }

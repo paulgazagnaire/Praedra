@@ -38,4 +38,22 @@ public sealed partial class ComputerAdmiral
         }
         if (first > _way - ThereMm) { _stage = Stage.Search; _quietSince = Math.Max(1, _seenAt); } // it stands where they stood
     }
+
+    private const long BlindMm = 6_000_000;       // an enemy so near to their ship: the bombers start
+
+    /// <summary>
+    /// Its bombers do not wait for a shield to fall: they fly at the ship that is nearest to their own, and most of their torpedoes strike the shield. A player can send them like that, too: the same order twice.
+    /// rule: m7-space-battle §14.7, §14.17, §30.12
+    /// </summary>
+    private void BlindWings(SpaceView v)
+    {
+        if (v.Tick % LookTicks != 1) return;
+        foreach (var f in v.Fighters)
+        {
+            if (f.Side != _side || !f.Class.Fighter!.Bomber || f.State != FighterState.Aboard || f.Torpedoes == 0 || f.Leaves || f.Order != null || v.Ship(f.Carrier) is not { } home) continue;
+            var at = v.Ships.Where(s => s.Side != _side && SpaceMath.Length(s.Motion.Xmm - home.Motion.Xmm, s.Motion.Ymm - home.Motion.Ymm) < BlindMm)
+                .OrderBy(s => SpaceMath.Length(s.Motion.Xmm - home.Motion.Xmm, s.Motion.Ymm - home.Motion.Ymm)).ThenBy(s => s.Id).FirstOrDefault();
+            if (at != null) { _orders.Add(SpaceOrder.Attack(f.Id, at.Id)); _orders.Add(SpaceOrder.Attack(f.Id, at.Id)); }
+        }
+    }
 }
