@@ -120,21 +120,20 @@ public partial class SpaceScene
     /// <summary>Where a spot of a hull is so many seconds after a moment; on a wreck it stays with its half.</summary>
     Func<float, Vector3> Spot(SpaceShip s, Vector3 local, float from) => age => { float t = from + age; var die = _war.Dies[s.Index]; return die != null && t > die.Bursts ? HalfAt(s, die, (die.Aside ? local.X : local.Z) < die.Cut ? 0 : 1, t) * local : s.Flight.Pose(t) * local; };
 
-    /// <summary>A pulse gun (check P1): a hard blue-white flash at the gun, the bigger the gun; the lamps of the target go out section by section (State) and its shield crackles.</summary>
+    /// <summary>A pulse gun (check P1): a hard blue-white needle out of its barrels, the bigger the gun; the lamps of the target go out section by section (State) and its shield crackles.</summary>
     void Pulse(SpaceWar.Turn turn, float t)
     {
         var s = turn.Shot; float big = turn.Size, age = t - s.Fired; var ship = s.From < 0 || !_war.Known(s.From, s.Fired) ? null : Ships[s.From]; var p = ship?.World(turn.Muzzle) ?? s.Out;
         if (ship == null || !s.First) { }
         else if (age < 0.1f)
         {
-            float k = 1 - 0.5f * age / 0.1f; Fx.Glow(p, 85 * big, new Vector3(2.4f, 3.1f, 4.4f) * k, 2.4f, 16); Fx.Glow(p, 240 * big, new Vector3(0.30f, 0.44f, 0.66f) * k, 0, 60);
+            float k = 1 - 0.5f * age / 0.1f; Needle(p, turn.Way, big, age, H(turn.Rounds[0].Seed, 6));
             if (turn.Muzzle.Y < 0) // a gun under the belly: from above the hull hides its flash, so its light shows where it comes out from under the hull, on the side the gun fires to
             {
-                p += turn.Way * (ship.Kind.Clear(turn.Muzzle, ship.Node.Basis.Inverse() * turn.Way) + 26); p.Y = ship.Node.Position.Y + ship.Kind.Size.Y * 0.36f; Fx.Glow(p, 85 * big, new Vector3(2.4f, 3.1f, 4.4f) * k, 2.4f, 0); Fx.Glow(p, 240 * big, new Vector3(0.30f, 0.44f, 0.66f) * k, 0, 60);
+                p += turn.Way * (ship.Kind.Clear(turn.Muzzle, ship.Node.Basis.Inverse() * turn.Way) + 26); p.Y = ship.Node.Position.Y + ship.Kind.Size.Y * 0.36f; Needle(p, turn.Way, big, age, H(turn.Rounds[0].Seed, 6));
             }
             Say("flash", turn, p); if (Parts.FireLight) Field.Light(p, PulseLight * 9 * k * big, 330 * big); Lamp(p + turn.Way * 20 - Vector3.Up * 12, PulseLight, 10 * k, 380);
         }
-        else if (age < 0.35f) Fx.Glow(p, 40 * big, new Vector3(0.5f, 0.75f, 1.2f) * (1 - (age - 0.1f) / 0.25f), 1, 16);
         for (int shell = 0; shell < turn.Rounds.Length; shell++)
         {
             var r = turn.Rounds[shell]; if (ship != null) Bolt(r, turn.Way, age, big);
@@ -150,14 +149,21 @@ public partial class SpaceScene
         }
     }
 
-    /// <summary>A pulse bolt between flash and sparks (the Admiral on order 162): one short broken streak, cream white, on the straight line from barrel to hull, there for two or three pictures. Never one unbroken line: it is no laser.</summary>
+    /// <summary>The shot at a pulse gun's barrels: a hard blue-white dart in the direction of the shot, broad at the barrels and pointed ahead, gone in a tenth of a second. No glow round it: a ball of light has no direction, was larger than its turret, and from far the same as a lamp or an engine. No smoke and no fire: that is the heavy gun (Muzzle).</summary>
+    void Needle(Vector3 p, Vector3 way, float big, float age, float dice)
+    {
+        float x = age / 0.1f, light = 1 - 0.45f * x, far = 1 + 0.25f * Math.Clamp((Across - 4000) / 4000, 0, 1), whole = (150 + 40 * dice) * big * far, tail = whole * 0.7f * x * x, wide = big * far * (1 - 0.35f * x); // it leaves the barrels: its tail follows its point
+        Fx.Streak(p + way * (tail - 6), p + way * whole, 21 * wide, 3 * wide, new Vector3(0.45f, 1.25f, 3.6f) * light); Fx.Streak(p + way * (tail - 2), p + way * (whole * 0.8f), 11 * wide, 2 * wide, new Vector3(5.5f, 6.5f, 8.0f) * light);
+    }
+
+    /// <summary>A pulse bolt between flash and sparks (the Admiral on order 162): one short broken streak, a cold white, on the straight line from barrel to hull, there for two or three pictures. Never one unbroken line: it is no laser.</summary>
     void Bolt(in SpaceWar.Round r, Vector3 way, float age, float big)
     {
         const float Lasts = 0.09f, Most = 850; if (age < 0 || age >= Lasts) return; var to = r.Strikes || r.Own ? r.To : r.To + way * 700; var d = to - r.From; float far = d.Length(); if (far < 1) return; d /= far;
         float x = age / Lasts, head = far * Math.Min(1, 0.30f + 0.12f * H(r.Seed, 1) + 0.75f * x), whole = Math.Min(Most, far * 0.36f), light = 1 - 0.55f * x; if (!r.Strikes) light *= 1 - 0.6f * x;
         foreach (var (from, until) in Broken) { float a = head - whole * (until + 0.05f * H(r.Seed, 2)), b = head - whole * from; a = Math.Max(0, a); if (b - a > 4) Fx.Streak(r.From + d * a, r.From + d * b, 0.9f * big, 2.0f * big, BoltLight * (light * (1 - 0.6f * from))); }
     }
-    static readonly (float From, float Until)[] Broken = [(0, 0.38f), (0.50f, 0.72f), (0.84f, 0.95f)]; static readonly Vector3 BoltLight = new(4.2f, 4.0f, 3.4f);
+    static readonly (float From, float Until)[] Broken = [(0, 0.32f), (0.50f, 0.68f), (0.84f, 0.93f)]; static readonly Vector3 BoltLight = new(3.5f, 4.0f, 4.6f);
 
     /// <summary>One turn of a CIWS gun (check K1, order 60): a tight stream of white slugs, each on its straight line (SpaceWar.Ciws.cs); some of those that meet the hull make small sparks on it.</summary>
     void Ciws(SpaceWar.Turn turn, float t)
