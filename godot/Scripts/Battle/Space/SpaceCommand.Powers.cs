@@ -80,7 +80,7 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- in words
 
     static string Km(int metres) => (metres / 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
-    string PowerWords(string name, Rules.ShipView s)
+    public string PowerWords(string name, Rules.ShipView s)
     {
         switch (name)
         {
