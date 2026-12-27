@@ -20,7 +20,7 @@ uniform sampler3D fine_map : repeat_enable, filter_linear; // SkyNoise.Fine: the
 // the deck from its shade to its crests, on the warm and on the cold side of the storm, and the floor of the eye: a giant's own colours when one fights at its system (Storm.Deck)
 uniform vec3 warm_0 = vec3(0.024, 0.017, 0.058); uniform vec3 warm_1 = vec3(0.120, 0.078, 0.190); uniform vec3 warm_2 = vec3(0.42, 0.29, 0.36); uniform vec3 warm_3 = vec3(1.02, 0.86, 0.66);
 uniform vec3 cold_0 = vec3(0.010, 0.014, 0.046); uniform vec3 cold_1 = vec3(0.052, 0.062, 0.160); uniform vec3 cold_2 = vec3(0.22, 0.24, 0.40); uniform vec3 cold_3 = vec3(0.80, 0.80, 0.82);
-uniform vec3 floor_0 = vec3(0.0010, 0.0060, 0.0095); uniform vec3 floor_1 = vec3(0.014, 0.090, 0.104);
+uniform vec3 floor_0 = vec3(0.0011, 0.0038, 0.0115); uniform vec3 floor_1 = vec3(0.016, 0.054, 0.122);
 const float KM = 22.2222;     // units
 const float LONG = 70.0, PACE = 0.030; // seconds, kilometres a second
 // The cloud as one sees it at a place of the deck (kilometres) whose height is h: its sun, its shade, its colour, the lightning in it. deep: how far down in the eye.
@@ -72,27 +72,29 @@ vec4 tower(vec2 from, vec2 slant, float away, vec3 to_sun, float near, float fir
 	float thin = 1.0; if (!hit) { if (least > 0.22) return vec4(0.0); down = at; thin = smoothstep(0.22, 0.0, least); } // its edge is no cut
 	p = vec3(from.x + slant.x * down, -down, from.y + slant.y * down); outside(p.xz, down, way); float far = smoothstep(17.0, 27.0, away), next = mix(0.22, 0.32, far), small = mix(0.16, 0.08, far); // seen from far its smallest heads would only be spots
 	float here = heads(p, small, 0.0), hides = thin * (1.0 - smoothstep(FEET - 1.7, FEET + 0.3, down - 0.5 * here)); if (hides < 0.02) return vec4(0.0);
-	vec3 n = normalize(vec3(way.x, 0.15, way.y) - 0.80 / next * (vec3(heads(p + vec3(next, 0.0, 0.0), small, 0.0), heads(p + vec3(0.0, next, 0.0), small, 0.0), heads(p + vec3(0.0, 0.0, next), small, 0.0)) - here));
+	float to_it = 0.80 / next * (heads(p + to_sun * next, small, 0.0) - here), up = 0.80 / next * (heads(p + vec3(0.0, next, 0.0), small, 0.0) - here), n = 1.0 / sqrt(1.0 + to_it * to_it + up * up); // how it leans towards the sun and upwards
 	vec3 b = p + to_sun * 1.2; float before = b.y > 0.0 ? 0.55 : smoothstep(-0.9, 0.35, outside(b.xz, -b.y, w_) - heads(b, 0.0, 0.0)); // what stands between it and the sun: a neighbour, or its own head
-	float sun = smoothstep(-0.35, 1.0, dot(n, to_sun)), cleft = smoothstep(-0.45, 0.30, here);
+	float sun = smoothstep(-0.35, 1.0, (dot(way, to_sun.xz) + 0.15 * to_sun.y - to_it) * n), cleft = smoothstep(-0.45, 0.30, here);
 	float broad = smoothstep(-0.15, 0.95, dot(way, normalize(to_sun.xz))), light = mix(broad, sun, 0.45) * before * (0.45 + 0.55 * cleft); // a tower has a bright and a dark side first of all, and heads only on it
-	vec3 own = mix(vec3(0.0060, 0.0058, 0.0250), vec3(0.052, 0.045, 0.120), (0.35 + 0.65 * n.y) * (0.20 + 0.80 * cleft)) + vec3(0.46, 0.405, 0.415) * light * light * exp(-0.14 * down); // the colours of the heads above
+	vec3 own = mix(vec3(0.0060, 0.0058, 0.0250), vec3(0.052, 0.045, 0.120), (0.35 + 0.65 * (0.15 - up) * n) * (0.20 + 0.80 * cleft)) + vec3(0.46, 0.405, 0.415) * light * light * exp(-0.14 * down); // the colours of the heads above
 	return vec4(mix(own, vec3(0.034, 0.034, 0.072), 0.80 * smoothstep(0.6, 4.2, down)), hides); // the deeper, the more air lies before it
 }
 // The floor round their feet: a carpet of small clouds, dark between them, that breaks up over the eye.
-float carpet(vec2 q, float small) { return (1.0 - small) * textureLod(fine_map, vec3(q.x, 7.0, q.y) * vec3(0.21, 0.05, 0.27), 0.0).r + small * textureLod(fine_map, vec3(q.x, 5.0, q.y) * vec3(0.62, 0.05, 0.74), 0.0).r; }
+float carpet(vec2 q) { return 0.62 * textureLod(fine_map, vec3(q.x, 7.0, q.y) * vec3(0.150, 0.05, 0.170), 0.0).r + 0.38 * textureLod(fine_map, vec3(q.x, 5.0, q.y) * vec3(0.50, 0.05, 0.56), 0.0).r; }
 vec4 ground(vec2 q, vec3 to_sun, float away) {
-	vec2 way, sunward = normalize(to_sun.xz); float off = outside(q, FEET, way); if (off > 3.0) return vec4(0.0);
-	float broad = textureLod(deck_map, (q * 1.7 + vec2(-27.0, 6.0)) / span + 0.5, 4.0).r, far = smoothstep(17.0, 27.0, away), small = mix(0.36, 0.10, far), here = carpet(q, small), much = smoothstep(0.0, 0.55, 1.1 * broad + mix(0.9, 0.2, far) * (here - 0.45) - mix(0.27, 0.46, far) * max(off, 0.0)); if (much < 0.02) return vec4(0.0);
+	vec2 way, sunward = normalize(to_sun.xz); float off = outside(q, FEET, way), far = smoothstep(17.0, 27.0, away); if (off > mix(3.0, 1.8, far)) return vec4(0.0);
+	float broad = textureLod(deck_map, (q * 1.7 + vec2(-27.0, 6.0)) / span + 0.5, 4.0).r, here = 0.45, lean = 0.0;
+	if (far < 0.98) { here = carpet(q); lean = here - carpet(q + sunward * 0.45); } // seen from far it is only haze
+	float much = smoothstep(0.0, 0.55, 1.1 * broad + mix(0.9, 0.0, far) * (here - 0.45) - mix(0.27, 0.46, far) * max(off, 0.0)); if (much < 0.02) return vec4(0.0);
 	float shade = 1.0; for (int k = 1; k <= 2; k++) { float d = 1.3 * float(k * k); shade = min(shade, smoothstep(-0.7, 0.6, outside(q + sunward * d, FEET - 0.38 * d, way))); }
-	float light = clamp(0.32 + mix(2.4, 0.9, far) * (here - carpet(q + sunward * 0.34, small)), 0.0, 1.0) * (0.25 + 0.75 * shade), up = mix(smoothstep(0.25, 0.70, here), 0.55, 0.7 * far);
-	return vec4(mix(vec3(0.0080, 0.0085, 0.0260), vec3(0.040, 0.039, 0.088), up) + vec3(0.17, 0.152, 0.165) * light * light, much * 0.92);
+	float light = clamp(0.32 + mix(2.3, 0.3, far) * lean, 0.0, 1.0) * (0.25 + 0.75 * shade), up = mix(smoothstep(0.25, 0.70, here), 0.50, 0.9 * far);
+	return vec4(mix(vec3(0.0080, 0.0085, 0.0260), vec3(0.040, 0.039, 0.088), up) + vec3(0.125, 0.112, 0.124) * light * light, much * mix(1.0, 0.55, far));
 }
 // Both together, floor and towers.
 vec4 stand(vec2 from, vec2 slant, float away, vec3 to_sun) {
 	float near = 1e3, steep = dot(slant, slant), run = sqrt(steep), first = FEET;
 	for (int i = 0; i < wall_count; i++) { vec2 o = walls[i].xy - from; float s = dot(o, slant) / steep, by = length(o - slant * s), wide = 0.86 * walls[i].z; if (by < wide + 1.6) first = min(first, s - sqrt((wide + 1.6) * (wide + 1.6) - by * by) / run); near = min(near, length(o - slant * clamp(s, 0.0, FEET)) - wide); }
-	if (near > 4.2) return vec4(0.0); // most lines of sight go by all of it
+	if (near > (away < 27.0 ? 4.2 : 3.0)) return vec4(0.0); // most lines of sight go by all of it
 	vec4 t = tower(from, slant, away, to_sun, near, first); if (t.a > 0.97) return vec4(t.rgb, 1.0);
 	vec4 g = ground(from + slant * FEET, to_sun, away); float a = 1.0 - (1.0 - t.a) * (1.0 - g.a); return vec4((t.rgb * t.a + g.rgb * g.a * (1.0 - t.a)) / max(a, 1e-3), a);
 }
@@ -108,15 +110,15 @@ void fragment() {
 	float fine = max(0.0, 0.3 + log2(px / span * float(textureSize(deck_map, 0).x))), lod = max(fine, log2(float(textureSize(deck_map, 0).x) / 900.0)); // its body is soft, only its colours are fine
 	vec3 to_sun = sky_from * sun_dir; float field = 1.0 - smoothstep(6.0, 10.5, length(eye.xz + slant * eye.y)), deep = 0.0; vec3 c = vec3(0.0);
 	vec4 on = stand(eye.xz + slant * eye.y, slant, eye.y * sqrt(1.0 + dot(slant, slant)), to_sun);
-	if (on.a < 0.99) { // behind a tower nobody sees the deck
+	if (on.a < 0.96) { // behind a tower nobody sees the deck
 		// down through the height of the deck until the line of sight is under the cloud
 		// long steps while it is far over the cloud, short ones close to it: with even steps thin ridges are jumped over and leave dark slits
-		float s = 0.0, h = 0.0, last_gap = 1.0, last_s = 0.0;
+		float less = on.a < 0.5 ? 1.0 : 1.8, s = 0.0, h = 0.0, last_gap = 1.0, last_s = 0.0;
 		vec4 edge = vec4(0.0), late = vec4(0.0); // the thin edges of cloud the line goes through on its way: how much, the same as far as one still sees through what lies before it, where, how high; and what of all this lies right before the place where it is now
 		for (int i = 0; i < 28; i++) {
 			vec2 q = p0 + step_p * s; vec2 at = mix(textureLod(deck_map, (q - wa) / span + 0.5, lod).rg, textureLod(deck_map, (q - wb) / span + 0.5, lod).rg, k); h = at.x;
 			float gap = 1.0 - s - h; if (gap <= 0.0) { s = mix(last_s, s, last_gap / max(last_gap - gap, 1e-4)); break; }
-			if (s >= 1.0) break; float thin = max(0.0, 1.0 - gap / (0.030 + 0.085 * at.y)), step_ = min(clamp(gap * 0.45, 0.022, 0.14), 1.0 - s);
+			if (s >= 1.0) break; float thin = max(0.0, 1.0 - gap / (0.030 + 0.085 * at.y)), step_ = min(clamp(gap * 0.45, 0.022, 0.14) * less, 1.0 - s);
 			float w = thin * step_, seen = w * exp(-58.0 * edge.x); vec4 here = vec4(w, seen * vec3(1.0, s, h)); edge += here; late = late * exp(-step_ / 0.06) + here;
 			last_gap = gap; last_s = s; s += step_;
 		}
@@ -132,6 +134,6 @@ void fragment() {
 	float flat_ = smoothstep(2.6, FLAT, length(slant)); streak *= flat_; // they are drawn out along the wind: seen flat along it they would stand up like scratches
 	c = mix(c, vec3(0.17, 0.14, 0.17), streak);
 	vec4 t2 = texture(gas_map, vec2(q2.x * 0.060 - now * 0.012, q2.y * 0.095)); float mist = smoothstep(0.50, 0.95, t2.x * 0.7 + t2.y * 0.4) * 0.12 * (1.0 - 0.7 * deep) * flat_;
-	c = mix(c, vec3(0.095, 0.078, 0.105), mist); c = mix(c, on.rgb, on.a);
+	c = mix(c, vec3(0.095, 0.078, 0.105), mist); c = mix(c, on.rgb, on.a < 0.96 ? on.a : 1.0);
 	COLOR = sky_out(c);
 }
