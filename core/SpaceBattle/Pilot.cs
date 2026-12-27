@@ -46,7 +46,7 @@ internal readonly record struct Style(bool Astern, int BendPercent, int SpeedPer
     public int TurnPercent { get; init; }
     /// <summary>It lets a friend pass before it, but goes on slowly that way meanwhile, at the pace of the first turn: so many ticks from the start. rule: m7-space-battle §7.5</summary>
     public int CreepTicks { get; init; }
-    /// <summary>Turned well away from its way it brakes on while its nose comes round, and does not glide on at its bend speed. rule: m7-space-battle §7.3</summary>
+    /// <summary>A big ship turned well away from its way brakes on while its nose comes round, and does not glide on at its bend speed; a small one under way never stops to turn (§10.7). rule: m7-space-battle §7.3</summary>
     public bool BrakesOn { get; init; }
 }
 

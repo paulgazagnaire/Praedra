@@ -1064,7 +1064,7 @@ internal sealed partial class Planner
                     foreach (int bend in bends)
                     {
                         if (astern && Flight.TopSpeed(s.Q.Class, s.Q.EngineHits) == 0) continue;
-                        if (Trial(s, r, new Style(astern, bend, speed, lightUp) { Rolls = s.Rolls, SlowBends = slowBends, BrakesOn = _p.RealShells && s.Q.KeepsWay }, wait, kind, round)) yield return true;
+                        if (Trial(s, r, new Style(astern, bend, speed, lightUp) { Rolls = s.Rolls, SlowBends = slowBends, BrakesOn = _p.RealShells && s.Q.KeepsWay && !s.Q.Class.Small }, wait, kind, round)) yield return true;
                     }
     }
 

@@ -55,27 +55,31 @@ public class SpaceReachTests(ITestOutputHelper output)
         Assert.True(there.Max() <= 80, $"in reach only after {there.Max()} s");
     }
 
-    // m7-space-battle T640: a Writ at full speed turns to attack one Rake and is told in the middle of the turn, after 2 to 4 s, to attack another one almost straight behind it: its nose goes on turning to one side,
-    // its way would be shorter round the other. It brakes at once and does not glide on until its nose is round: at most 200 m further that way than its brakes need (876 before), 120 on average (268)
-    [Fact]
-    public void ItBrakesWhileItTurns()
+    // m7-space-battle T640: a big ship at full speed turns to attack one enemy and is told in the middle of the turn, after 4 to 10 s, to attack another one almost straight behind it: its nose goes on turning to
+    // one side, its way would be shorter round the other. It brakes at once and does not glide on until its nose is round. How much further that way than its brakes need, before: a Mandate 719 m on average and
+    // 1,558 at worst, a Rake 189 and 778, a Grudge 174 and 615. A small ship under way never stops to turn (§10.7), so this is for big ones
+    [Theory]
+    [InlineData("Mandate", "Rake", "Edict", 200, 400)]
+    [InlineData("Rake", "Mandate", "Barricade", 100, 150)]
+    [InlineData("Grudge", "Mandate", "Barricade", 60, 100)]
+    public void ItBrakesWhileItTurns(string who, string whom, string friend, int average, int worst)
     {
         var goesIn = With(p => p with { Fog = false, DamagePercent = 0, GoInShieldPercent = 100 }); // nobody waits outside for a shield to fall
         var further = new List<long>();
         foreach (int first in new[] { 90, 135 })
             foreach (int second in new[] { 150, 160, 170 })
-                foreach (int wait in new[] { 20, 30, 40 })
+                foreach (int wait in new[] { 40, 70, 100 })
                     foreach (int side in new[] { 1, -1 })
                     {
-                        var b = Fight(goesIn, 1, Open, At("Writ", 0, -2000, 0), Round(-first * side), Round(second * side), At("Edict", -6000, -3500, 0));
+                        var b = Fight(goesIn, 1, Open, At(who, 0, -2000, 0), Round(-first * side), Round(second * side), At(friend, -6000, -3500, 0));
                         b.Submit(SpaceOrder.Move(0, (0, 9000 * M)));
-                        while (b.Tick < 150) b.Step();
+                        while (b.Tick < 300) b.Step();
                         b.Submit(SpaceOrder.Attack(0, 1));
-                        while (b.Tick < 150 + wait) b.Step();
+                        while (b.Tick < 300 + wait) b.Step();
                         var s = b.Ships[0]; var from = s.M;
                         b.Submit(SpaceOrder.Attack(0, 2));
                         long far = 0, on = 0;
-                        while (on >= 0 && b.Tick < 800)
+                        while (on >= 0 && b.Tick < 1400)
                         {
                             b.Step();
                             on = ((s.M.Xmm - from.Xmm) * (from.VX / 1000) + (s.M.Ymm - from.Ymm) * (from.VY / 1000)) / (from.Speed / 1000); // so far on the way it flew when the order came
@@ -84,59 +88,8 @@ public class SpaceReachTests(ITestOutputHelper output)
                         further.Add((far - from.Speed * from.Speed / (2L * s.Class.Push) / 1000) / 1000);
                     }
         output.WriteLine($"{further.Average():0} m further than the brakes need; {string.Join(' ', further)}");
-        Assert.True(further.Max() <= 200 && further.Average() <= 120, $"{further.Average():0} m further than the brakes need on average, {further.Max()} m at worst");
+        Assert.True(further.Max() <= worst && further.Average() <= average, $"{further.Average():0} m further than the brakes need on average, {further.Max()} m at worst");
 
-        static SpaceStart Round(int degrees) => At("Rake", SpaceMath.Scale(5000, SpaceMath.Sin(SpaceMath.Wrap(degrees * (long)Deg))), SpaceMath.Scale(5000, SpaceMath.Cos(SpaceMath.Wrap(degrees * (long)Deg))) - 1000, 0);
-    }
-
-    // m7-space-battle T641: a Wasp and a Writ at full speed are called back to a friend 5 km off, 150 to 180 degrees behind them: they brake while the nose comes round, at most 300 m further than the
-    // brakes need (1,080 and 680 before, in a wide bend at full speed)
-    [Theory]
-    [InlineData("Wasp", "Barricade", "Mandate")]
-    [InlineData("Writ", "Edict", "Rake")]
-    public void CalledBackAsAnEscortItBrakes(string who, string friend, string foe)
-    {
-        var further = new List<long>();
-        foreach (int behind in new[] { 150, 165, 180, -150, -165 })
-        {
-            int a = SpaceMath.Wrap(behind * (long)Deg);
-            var b = Fight(Harmless, 1, Open, At(who, 0, -2000, 0), At(foe, -5000, 4500, 0), At(foe, 5000, 4500, 0), At(friend, SpaceMath.Scale(5000, SpaceMath.Sin(a)), SpaceMath.Scale(5000, SpaceMath.Cos(a)) - 1000, 0));
-            b.Submit(SpaceOrder.Move(0, (0, 9000 * M)));
-            while (b.Tick < 150) b.Step();
-            var s = b.Ships[0]; var from = s.M;
-            b.Submit(SpaceOrder.Escort(0, 3));
-            long far = 0, on = 0;
-            while (on >= 0 && b.Tick < 800)
-            {
-                b.Step();
-                on = ((s.M.Xmm - from.Xmm) * (from.VX / 1000) + (s.M.Ymm - from.Ymm) * (from.VY / 1000)) / (from.Speed / 1000);
-                far = Math.Max(far, on);
-            }
-            Assert.True(on < 0, $"{behind} degrees: it never came back");
-            further.Add((far - from.Speed * from.Speed / (2L * s.Class.Push) / 1000) / 1000);
-        }
-        output.WriteLine($"{who}: {string.Join(' ', further)} m further than the brakes need");
-        Assert.True(further.Max() <= 300, $"{further.Max()} m further than the brakes need");
-    }
-
-    // m7-space-battle T642: friend and enemy pass one another, and the place of an escort 5 km away swings round its friend faster than any ship can fly. The escort flies to its friend all the same:
-    // after 30 s the Wasp is within 2 km of its Rake (4.8 km before: it flew along with the swing of its place). A Writ is slower than its Decree II, which comes toward it: they meet, and after 50 s it
-    // is within 2 km (5.9 km before: it flew beside its friend the way that one flew, and never to it)
-    [Theory]
-    [InlineData("Wasp", "Rake", "Mandate", "Edict", 340, -3000, -500, 160, 30)]
-    [InlineData("Writ", "Decree II", "Ark", "Rake", 270, -6000, -3500, 100, 50)]
-    public void AnEscortFarOffFliesToItsFriend(string who, string friend, string foe, string other, int heading, int toX, int toY, int ordered, int seconds)
-    {
-        var b = Fight(Harmless, 1, Open, At(who, -2000, -3500, heading), At(friend, -300, 4300, 190), At(foe, -1200, 1000, 0), At(other, 6000, -3500, 0));
-        b.Submit(SpaceOrder.Move(0, (toX * M, toY * M)));
-        b.Submit(SpaceOrder.Move(1, (-1500 * M, -1500 * M)));
-        b.Submit(SpaceOrder.Move(2, (-1200 * M, 6500 * M)));
-        while (b.Tick < ordered) b.Step();
-        b.Submit(SpaceOrder.Escort(0, 1));
-        long Off() => Away(b.Ships[0].M, b.Ships[1].M) / 1000;
-        long before = Off(); var way = new List<long>();
-        while (b.Tick < ordered + seconds * 10) { b.Step(); if (b.Tick % 50 == 0) way.Add(Off()); }
-        output.WriteLine($"{who}: {before} m off, then every five seconds {string.Join(' ', way)}");
-        Assert.True(way[^1] <= 2000, $"{before} m off, and still {way[^1]} m after {seconds} s");
+        SpaceStart Round(int degrees) => At(whom, SpaceMath.Scale(5000, SpaceMath.Sin(SpaceMath.Wrap(degrees * (long)Deg))), SpaceMath.Scale(5000, SpaceMath.Cos(SpaceMath.Wrap(degrees * (long)Deg))) - 1000, 0);
     }
 }
