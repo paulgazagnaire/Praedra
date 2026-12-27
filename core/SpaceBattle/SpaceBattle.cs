@@ -1645,6 +1645,7 @@ public sealed partial class SpaceBattle
             var (x, y) = ((last.X + LostAheadTicks * last.VX) / 1000, (last.Y + LostAheadTicks * last.VY) / 1000);
             // it does not wait in the gas, where it sees nothing: it stops outside, where it saw the target last. rule: m7-space-battle §10.9
             if (Data.Params.Fog && Sight.CloudsAt(x, y) != 0) (x, y) = _planner.OutOfGas(s.Class, last.Xmm, last.Ymm);
+            else if (o.Hunts) (x, y) = Abreast(s, o, x, y);
             (x, y) = _planner.Reachable(s.Class, (x, y), s.M); // ten seconds on it may be inside a rock or off the field: no way leads there
             s.Attack = new AttackState { PassSide = s.Attack.PassSide, Lost = true, LastX = x, LastY = y };
         }

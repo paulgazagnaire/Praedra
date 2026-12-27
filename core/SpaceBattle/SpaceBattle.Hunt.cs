@@ -46,6 +46,35 @@ public sealed partial class SpaceBattle
         return pace <= 0 || pace >= top ? null : s.Class with { TopSpeed = s.Class.TopSpeed * pace / top };
     }
 
+    private const long AbreastGapMm = 200_000; // between two that hunt side by side, a hull and this. rule: m7-space-battle §6.1 (order 184)
+
+    /// <summary>
+    /// Big ships that hunt the same enemy do not all fly to the one mark, where they would lie in one another when it comes into sight: they come abreast, each at a place of its own beside the
+    /// mark, in the order in which they lie now, so that no two ways cross. rule: m7-space-battle §35.2 (order 184)
+    /// </summary>
+    private (long X, long Y) Abreast(SpaceShip s, SpaceOrder o, long x, long y)
+    {
+        if (s.Class.Small) return (x, y);
+        var line = _ships.Where(f => f.Id == s.Id || f.Side == s.Side && !f.Class.Small && !f.Gone && !f.EnginesOut && NewestOrder(s, f) is { Kind: SpaceOrderKind.Attack, Hunts: true } a && a.Target == o.Target).ToList();
+        if (line.Count < 2) return (x, y);
+        long mx = line.Sum(f => f.M.Xmm) / line.Count, my = line.Sum(f => f.M.Ymm) / line.Count, far = SpaceMath.Length(x - mx, y - my);
+        if (far == 0) return (x, y);
+        long Aside(SpaceShip f) => ((f.M.Xmm - mx) * (y - my) - (f.M.Ymm - my) * (x - mx)) / far; // to the right of the line from their middle to the mark
+        line = line.OrderBy(Aside).ThenBy(f => f.Id).ToList();
+        long at = 0, own = 0;
+        for (int i = 0; i < line.Count; i++)
+        {
+            if (i > 0) at += (line[i - 1].Class.LengthMm + line[i].Class.LengthMm) / 2 + AbreastGapMm;
+            if (line[i].Id == s.Id) own = at; // in a preview it is a copy
+        }
+        own -= at / 2;
+        var place = (X: x + own * (y - my) / far, Y: y - own * (x - mx) / far);
+        return Data.Params.Fog && Sight.CloudsAt(place.X, place.Y) != 0 ? (x, y) : place;
+    }
+
+    /// <summary>What this friend is told last, also in this very tick, or in the preview of a click for all of them.</summary>
+    private SpaceOrder? NewestOrder(SpaceShip s, SpaceShip f) => (s.OnlyShown ? _asked : _inbox).LastOrDefault(o => o.Ship == f.Id) ?? f.Order;
+
     // ---- nobody is at the mark, but something is near it. rule: m7-space-battle §35.5
 
     private const long GoesOnMm = 3_000_000; // so far from the mark a hunt goes on to a "?", and never further: nobody is led across the field by his own ships
