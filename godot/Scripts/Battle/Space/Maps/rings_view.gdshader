@@ -98,6 +98,7 @@ void fragment() {
 	if (beside_it > 0.02) { // what was pushed aside: lumps with fresh sides
 		vec2 heap = stones(vec2(run, r * 1.2) + 5.3, 0.050, 0.60 * beside_it, normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q))))) * vec2(smoothstep(0.050, 0.022, px), 1.0); col = mix(col, pale * 0.85, 0.22 * road.g); v_cover = max(v_cover, heap.x); col = mix(col, pale * (0.16 + 0.60 * heap.y), heap.x);
 	}
+	vec3 ball = rg_world.xyz - from; if (length(p - from) > dot(ball, d) && length(ball - d * dot(ball, d)) < rg_world.w) v_cover = 0.0; // the river goes all the way round, and the giant stands before its far side
 	vec3 light = sun_colour * 0.78 * mix(0.13, 1.0, rg_sun(rg_laid(p)));
 	vec3 v_dark = col * (shine * 2.2 + light * 0.16), v_lit = col * (shine * 2.2 + light);
 	vec3 fire = field_light(here).rgb; v_dark += col * fire * 0.8; v_lit += col * fire * 0.8;
