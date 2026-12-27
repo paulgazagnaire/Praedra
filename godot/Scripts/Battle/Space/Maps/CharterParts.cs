@@ -4,54 +4,97 @@ using Paint = PraedraViewer.Battle.Space.SpaceKit.Paint;
 
 namespace PraedraViewer.Battle.Space;
 
-/// <summary>What the Hand has built over its capital: the Tabularium, the lift stations, the guard platforms. Ivory hull, slate, one red band, pale gold light in the windows. Metres; screens only.</summary>
+/// <summary>What the Hand has built over its capital: the Tabularium, the lift stations, the guard platforms. Ivory hull, slate, pale gold light in the windows; one red band, but not round the Tabularium. Metres; screens only.</summary>
 static class CharterParts
 {
     public static readonly Paint Ivory = new(0.34f, 0.325f, 0.295f, 0.06f), Pale = new(0.44f, 0.43f, 0.40f, 0.04f), Slate = new(0.105f, 0.125f, 0.150f, 0.08f), Dark = new(0.045f, 0.052f, 0.062f, 0.05f), Red = new(0.33f, 0.030f, 0.022f, 0.08f), Rock = new(0.120f, 0.112f, 0.100f, 0), Brass = new(0.30f, 0.21f, 0.09f, 0.10f);
     static readonly Color Gold = new(1f, 0.84f, 0.56f), White = new(0.92f, 0.96f, 1f), Signal = new(1f, 0.10f, 0.05f); static readonly Vector3 Y = Vector3.Up;
     static Paint Lit(Color c, float strong) => new(c, 0, 0, strong, 0);
 
-    /// <summary>The first moon: hollowed out, plated over in rows, a lit window behind every gap. At its top the great well one looks down into: gallery under gallery of sealed books. radius: 800 m.</summary>
+    /// <summary>The library in the first moon, a lantern in the dark: what was rock is hollowed out and built round, and the rest of the moon still hangs on its foot and up one flank (MoonCut). Ribs of dark stone run from its crown down into the rock, every fourth a spine that stands over both; between them tall windows, shelf over shelf behind them. At its top the great well one looks down into: gallery under gallery of sealed books.
+    /// No band runs round it and no row of lights, or it is a battle station; no pale ribs and no round belly, or it is a gourd (strangers were asked, order 188). radius: 800 m at the height of the ships.</summary>
     public static void Tabularium(SpaceKit k, float radius = 800)
     {
-        Vector3 On(float down, float round, float r) { float a = Mathf.DegToRad(down), b = Mathf.DegToRad(round); return new Vector3(MathF.Sin(a) * MathF.Sin(b), MathF.Cos(a), MathF.Sin(a) * MathF.Cos(b)) * r; }
-        const float Mouth = 21; // degrees from its pole to the rim of the well
-        // the old rock: it still shows where a plate is missing
-        for (int i = 0; i < 26; i++) for (int j = 0; j < 60; j++)
+        const float Mouth = 24, Foot = 146, High = 1.24f, Square = 3.1f; const int Ribs = 24; // degrees from its pole to the rim of the well and to where it goes into the rock; how much higher than wide; 2 is an egg, more is a drum
+        float Swell(float down) { float a = Mathf.DegToRad(down); return MathF.Pow(MathF.Pow(MathF.Max(MathF.Sin(a), 0), Square) + MathF.Pow(MathF.Abs(MathF.Cos(a)) / High, Square), -1 / Square); }
+        float Flat(float down, float round) { float off = Mathf.PosMod(round, 60) - 30; return Mathf.Lerp(1, 0.866f / MathF.Cos(Mathf.DegToRad(off)), 0.36f * SpaceNoise.Step(Mouth + 2, 52, down) * SpaceNoise.Step(Foot - 2, 128, down)); } // six sides, a spine at each corner; round at the well and at the foot
+        Vector3 On(float down, float round, float r) { float a = Mathf.DegToRad(down), b = Mathf.DegToRad(round); return new Vector3(MathF.Sin(a) * MathF.Sin(b) * Flat(down, round), MathF.Cos(a), MathF.Sin(a) * MathF.Cos(b) * Flat(down, round)) * (r * Swell(down)); }
+        const float GateTop = 50, GateLow = 115; bool Gate(float down, float round) => down > GateTop && down < GateLow && Mathf.PosMod(round + 45, 120) < 30; // three great gates into the reading halls, in every second side: from 75, 195 and 315 degrees, 30 wide
+        float Turn(float metres, float down) => Mathf.RadToDeg(metres / (radius * Swell(down) * MathF.Max(MathF.Sin(Mathf.DegToRad(down)), 0.05f))); // so many metres to the side, in degrees round
+        var stone = new Paint(0.104f, 0.099f, 0.090f, 0.12f); Paint Under(Paint p, float y0) { float under = Mathf.Lerp(1, 0.07f, SpaceNoise.Step(330, 470, -y0)); return p with { Colour = p.Colour * under, Rust = p.Rust * under, Burnt = 1 - under }; } // deep under the gas no shadow is kept (space_sun_at), and the sun would lie on its foot
+        // the old rock, dark behind the glass
+        for (int i = 0; i < 24; i++) for (int j = 0; j < 48; j++)
         {
-            float d0 = Mouth + (180 - Mouth) * i / 26f, d1 = Mouth + (180 - Mouth) * (i + 1) / 26f, r0 = j * 6, r1 = r0 + 6; float Bump(float d, float r) => radius - 26 + 13 * (SpaceNoise.Cloud(On(d, r % 360, 5.5f), 4) - 0.5f) * 2; Vector3 V(float d, float r) => On(d, r, Bump(d, r));
-            k.Part(); k.Face(V(d0, r0), V(d0, r1), V(d1, r1), V(d1, r0), On((d0 + d1) / 2, r0 + 3, 1), Rock, false);
+            float d0 = Mouth + (180 - Mouth) * i / 24f, d1 = Mouth + (180 - Mouth) * (i + 1) / 24f, r0 = j * 7.5f, r1 = r0 + 7.5f; float Bump(float d, float r) => radius - 66 + 9 * (SpaceNoise.Cloud(On(d, r % 360, 5.5f), 4) - 0.5f) * 2; Vector3 V(float d, float r) => On(d, r, Bump(d, r)); if (Gate((d0 + d1) / 2, r0 + 3.75f) || Buried(V(d0, r0)) && Buried(V(d0, r1))) continue;
+            k.Part(); k.Face(V(d0, r0), V(d0, r1), V(d1, r1), V(d1, r0), On((d0 + d1) / 2, r0 + 3.75f, 1), Under(Dark, On(d0, 0, radius).Y), false);
         }
-        // the plates, row under row, and the windows in the gaps between the rows
-        const float High = 104, Gap = 20; float step = Mathf.RadToDeg(High / radius); int rows = (int)((176 - Mouth) / step); for (int i = 0; i < rows; i++)
+        for (int j = 0; j < Ribs; j++)
         {
-            float top = Mouth + 1.5f + i * step, low = top + Mathf.RadToDeg((High - Gap) / radius), mid = (top + low) / 2, wide = Mathf.Tau * radius * MathF.Sin(Mathf.DegToRad(mid)); int n = Math.Max(6, (int)(wide / 148)); bool belt = MathF.Abs(mid - 72) < step * 0.5f, waist = MathF.Abs(mid - 72 - step) < step * 0.5f; float shift = k.R(0, 360f / n), lift = waist ? -30 : 0;
-            for (int j = 0; j < n; j++)
+            const float Each = 360f / Ribs; float a = j * Each; bool spine = j % 4 == 0;
+            for (float d = Mouth - 1; d < Foot; d += 5.8f) // a rib, and the crest on it
             {
-                if (!belt && !waist && k.Chance(0.045f)) continue; float a = shift + j * 360f / n, b = shift + (j + 1) * 360f / n - Mathf.RadToDeg(5 / radius) / MathF.Sin(Mathf.DegToRad(mid)); bool half = k.Chance(0.4f); float cut = half ? Mathf.Lerp(a, b, k.R(0.3f, 0.7f)) : b;
-                foreach (var (s, e) in half ? new[] { (a, cut - 0.35f), (cut, b) } : [(a, b)]) { var p = belt ? Red : waist ? Dark : k.Chance(0.13f) ? Slate : k.Chance(0.3f) ? Pale : Ivory; Plate(top, low, s, e, radius + lift + k.R(-3, 5) - 12, radius + lift + k.R(0, 7), p with { Colour = p.Colour * k.R(0.82f, 1.12f) }); }
+                float d1 = MathF.Min(d + 5.75f, Foot), mid = (d + d1) / 2; if (Gate(mid, a - 1) || Gate(mid, a + 1) || Deep(On(d, a, radius))) continue; float broad = spine ? 17 : 6 + 6 * MathF.Sin(Mathf.DegToRad(mid)); var p = Under(stone with { Colour = stone.Colour * k.R(0.92f, 1.08f) }, On(mid, a, radius).Y);
+                Plate(d, d1, a - Turn(broad, mid), a + Turn(broad, mid), radius - 70, radius - (spine ? 0 : 8), p); if (spine) Plate(d, d1, a - Turn(broad * 0.4f, mid), a + Turn(broad * 0.4f, mid), radius - 8, radius + 22, p with { Colour = p.Colour * 1.3f });
             }
-            float sill = low + step * 0.5f * Gap / High; int lamps = (int)(wide / 17); if (i < rows - 1) for (int j = 0; j < lamps; j++) { if (k.Chance(0.16f)) continue; float r = j * 360f / lamps, half2 = 180f / lamps * 0.62f, tall = step * Gap / High * 0.26f; k.Part(); k.Face(On(sill - tall, r - half2, radius - 9), On(sill - tall, r + half2, radius - 9), On(sill + tall, r + half2, radius - 9), On(sill + tall, r - half2, radius - 9), On(sill, r, 1), Lit(k.Chance(0.14f) ? White : Gold, k.R(0.10f, 0.42f)), false); }
+            if (spine)
+            { // it runs on over the crown
+                var o = On(90, a, 1).Normalized(); var x = Y.Cross(o); var head = On(Mouth, a, radius - 14); k.Beam(head - Y * 30, head + Y * 215 - o * 18, 34, 46, o, stone); k.Beam(head + Y * 205 - o * 18, head + Y * 330 - o * 26, 13, 18, o, stone with { Colour = stone.Colour * 1.3f }); k.Lamp(head + Y * 336 - o * 26, Y, 15, Gold, 1);
+            }
+            // between two ribs: three windows side by side, shelves of books behind glass, one over the other; every bay begins at a height of its own, so that no row runs round; whole wings are walled up or lie dark
+            float down = Mouth + 2.5f + 3 * k.R(); while (down < Foot - 3)
+            {
+                float end = MathF.Min(down + 3.5f + 1.5f * k.R(), Foot - 1), mid = (down + end) / 2, free = Each / 2 - Turn(13 + (spine ? 4 : 0), mid), c = a + Each / 2; if (free < 0.8f || Buried(On(down, c, radius))) { down = end; continue; }
+                if (Gate(mid, c)) { down = MathF.Max(end, GateLow + 0.6f); continue; } if (Gate(end, c)) end = GateTop - 0.4f; float y0 = On(mid, c, radius).Y, wing = SpaceNoise.Cloud(On(mid, c, 1.7f) + Vector3.One * 9, 3), awake = Math.Clamp((wing - 0.42f) * 7, 0.16f, 1);
+                void Front(float d0, float d1, float a0, float a1, float far, Paint p, bool worn) { k.Part(); k.Face(On(d0, a0, far), On(d0, a1, far), On(d1, a1, far), On(d1, a0, far), On((d0 + d1) / 2, (a0 + a1) / 2, 1), p, worn); }
+                if (wing < 0.40f) { Front(down, end, c - free, c + free, radius - 40, Under(stone with { Colour = stone.Colour * k.R(0.55f, 0.75f) }, y0), true); down = end; continue; }
+                for (int w = -1; w <= 1; w++)
+                {
+                    float m = c + w * free * 0.66f, half = free * 0.28f; bool dark = k.Chance(0.12f); for (int s = 0; s < 3; s++)
+                    {
+                        var tone = k.Chance(0.25f) ? new Color(1f, 0.36f, 0.12f) : k.Chance(0.12f) ? Gold : new Color(1f, 0.58f, 0.22f); float strong = (dark ? 0.15f : 1) * awake * k.R(0.05f, 0.22f);
+                        Front(Mathf.Lerp(down, end - 0.45f, s / 3f), Mathf.Lerp(down, end - 0.45f, (s + 0.80f) / 3f), m - half, m + half, radius - 52, Lit(tone * 0.36f, MathF.Min(strong * 2.8f, 1)), false); // dark glass that glows: in the sun it stays a window
+                    }
+                }
+                var bar = Under(stone with { Colour = stone.Colour * 0.7f }, y0); foreach (int w in new[] { -1, 1 }) Front(down, end - 0.05f, c + (w * 0.33f - 0.035f) * free, c + (w * 0.33f + 0.035f) * free, radius - 40, bar, true); Front(end - 0.40f, end - 0.05f, c - free, c + free, radius - 44, bar, true); down = end;
+            }
         }
-        // pilasters from pole to pole
-        for (int j = 0; j < 12; j++) for (int i = 0; i < 26; i++) { float a = j * 30 + 9, d0 = Mouth + 2 + i * 5.9f, half2 = Mathf.RadToDeg(13 / radius) / MathF.Sin(Mathf.DegToRad(d0 + 3)); if (d0 > 172) break; Plate(d0, d0 + 5.7f, a - half2, a + half2, radius - 6, radius + 19, j % 3 == 0 ? Pale : Ivory with { Colour = Ivory.Colour * 0.86f }); }
-        // houses, masts and guns between them
-        for (int i = 0; i < 230; i++)
+        for (float a = Flank - 44; a < Flank + 44; a += 2) { if (Math.Min(Crest(a), Crest(a + 2)) < 40) continue; Vector3 S(float round, float y) => Leans.Transposed() * (Way(round) * 780 + Y * y); k.Part(); k.Face(S(a, Seam + 6), S(a + 2, Seam + 6), S(a + 2, -Seam - 6), S(a, -Seam - 6), Way(a + 1), Rock, false); } // where the two pieces of its rock meet (MoonCut)
+        // the gates: a pale frame, and deep inside gallery over gallery of a reading hall, the light of it falling out
+        foreach (float side in new[] { 75f, 195f, 315f })
         {
-            float d = Mouth + 6 + 120 * MathF.Pow(k.R(), 0.8f), a = k.R(0, 360); if (MathF.Abs(d - 76) < 9) continue; var up = On(d, a, 1); var x = Y.Cross(up).Normalized(); var z = up.Cross(x); float w = k.R(14, 44), l = k.R(14, 60), h = k.R(8, 34); k.Block(up * (radius + h / 2 - 2), x, up, z, new Vector3(w / 2, h / 2 + 3, l / 2), k.Chance(0.3f) ? Slate : k.Chance(0.4f) ? Pale : Ivory);
-            if (k.Chance(0.35f)) for (int q = 0; q < 4; q++) k.Block(up * (radius + h * 0.55f) + x * (w * 0.51f) + z * (l * (q - 1.5f) * 0.22f), x, up, z, new Vector3(0.8f, 2.2f, l * 0.07f), Lit(Gold, 0.3f)); if (k.Chance(0.10f)) { k.Pipe(up * (radius + h), up * (radius + h + k.R(40, 110)), 2.2f, Pale, 5, 0.8f, false); k.Lamp(up * (radius + h + 40), up, 8, Signal, 0.7f); }
+            const float Wide = 30, Back = 615; var frame = Pale with { Colour = Pale.Colour * 0.55f, Rust = 0 }; var inside = stone with { Rust = 0 };
+            for (int q = 0; q < 13; q++) { float d0 = Mathf.Lerp(GateTop, GateLow, q / 13f), d1 = Mathf.Lerp(GateTop, GateLow, (q + 1) / 13f); foreach (float e in new[] { 0f, Wide }) { var x = On(90, side + Wide / 2 + (e > 0 ? -90 : 90), 1); k.Part(); k.Face(On(d0, side + e, radius - 60), On(d0, side + e, Back), On(d1, side + e, Back), On(d1, side + e, radius - 60), x, inside); Plate(d0, d1 - 0.05f, side + e - 1.1f, side + e + 1.1f, radius - 72, radius + 12, frame); } }
+            for (int q = 0; q < 6; q++) { float a0 = side + Wide * q / 6, a1 = side + Wide * (q + 1) / 6; k.Part(); k.Face(On(GateTop, a0, radius - 60), On(GateTop, a1, radius - 60), On(GateTop, a1, Back), On(GateTop, a0, Back), -Y, inside); k.Part(); k.Face(On(GateLow, a0, radius - 60), On(GateLow, a1, radius - 60), On(GateLow, a1, Back), On(GateLow, a0, Back), Y, inside); Plate(GateTop - 1.6f, GateTop + 0.8f, a0, a1 - 0.05f, radius - 72, radius + 12, frame); Plate(GateLow - 0.8f, GateLow + 1.8f, a0, a1 - 0.05f, radius - 72, radius + 12, frame); }
+            const int Floors = 8; for (int g = 0; g < Floors; g++)
+            {
+                float d0 = Mathf.Lerp(GateTop, GateLow, g / (float)Floors), d1 = Mathf.Lerp(GateTop, GateLow, (g + 1f) / Floors); for (int q = 0; q < 6; q++) { float a0 = side + Wide * q / 6, a1 = side + Wide * (q + 1) / 6; k.Part(); k.Face(On(d1 - 0.7f, a0, Back + 46), On(d1 - 0.7f, a1, Back + 46), On(d1, a1, Back), On(d1, a0, Back), Y, Brass); k.Part(); k.Face(On(d1 - 1.5f, a0, Back + 47), On(d1 - 1.5f, a1, Back + 47), On(d1 - 0.5f, a1, Back + 47), On(d1 - 0.5f, a0, Back + 47), On(d1, (a0 + a1) / 2, 1), Lit(Gold * 0.5f, 0.75f), false); }
+                for (int q = 0; q < 20; q++) for (int s = 0; s < 4; s++) { float a0 = side + Wide * (q + 0.10f) / 20, a1 = side + Wide * (q + 0.90f) / 20, s0 = Mathf.Lerp(d0 + 0.4f, d1 - 1.9f, s / 4f), s1 = Mathf.Lerp(d0 + 0.4f, d1 - 1.9f, (s + 0.8f) / 4f); if (q % 5 == 4) { if (s == 0) { k.Part(); k.Face(On(d0, a0, Back + 6), On(d0, a1, Back + 6), On(d1, a1, Back + 6), On(d1, a0, Back + 6), On(d1, a0, 1), frame, false); } continue; } var tone = k.Chance(0.4f) ? new Color(0.50f, 0.075f, 0.035f) : k.Chance(0.5f) ? new Color(0.50f, 0.25f, 0.08f) : new Color(0.38f, 0.17f, 0.06f); k.Part(); k.Face(On(s0, a0, Back + 2), On(s0, a1, Back + 2), On(s1, a1, Back + 2), On(s1, a0, Back + 2), On(s0, a0, 1), Lit(tone, k.R(0.20f, 0.60f)), false); }
+            }
+            foreach (float d in new[] { 64f, 90f }) k.Shine(On(d, side + Wide / 2, radius - 130), Vector3.Zero, Gold, 3, 420); for (int q = 0; q < 5; q++) k.Lamp(On(GateLow - 1, side + Wide * (q + 0.5f) / 5, radius + 14), Y, 8, White, 0.8f);
+            for (int q = 0; q < 6; q++) foreach (float far in new[] { 628f, 658f }) { var at = On(GateLow - 0.6f, side + Wide * (q + 0.5f) / 6, far); var o = On(90, side + Wide / 2, 1).Normalized(); k.Block(at, Y.Cross(o), Y, o, new Vector3(19, 7, 7), Brass with { Colour = Brass.Colour * 0.5f }); k.Block(at + Y * 9, Y.Cross(o), Y, o, new Vector3(13, 2, 2.5f), Lit(Gold * 0.6f, 0.7f)); } // rows of desks, a lamp on each
+            { var o = On(90, side + Wide / 2, 1).Normalized(); var was = k.At; k.At = new Transform3D(new Basis(-Y.Cross(o), Y, -o), On(GateLow, side + Wide * 0.56f, 760) + Y * 42); Freighter(k, (int)side); k.At = was; } // new books come in
         }
+        // where the moon was cut for it: lamps along the benches, the mouths of old galleries, blocks that were never fetched
+        foreach (var quarry in Quarries)
+        {
+            var o = Way(quarry.Round); var x = Y.Cross(o); for (int b = 0; b < quarry.Benches; b++)
+            {
+                float Bench = quarry.Bench, y0 = quarry.Top - Bench * b, far = quarry.Face + quarry.Tread * b, half = quarry.Half * (0.80f - 0.13f * b); for (int q = 0; q < 7; q++) if (k.Chance(!quarry.Lived ? 0.3f : b == 0 ? 1 : 0.6f)) k.Lamp(o * (far - 8) + x * ((q - 3) / 3f * half - 30 + k.R(-20, 20)) + Y * (y0 + 9), Y, 9, Gold, 0.9f);
+                for (int q = 0; q < (quarry.Lived ? 2 : 0); q++) { float to = k.R(-half, half * 0.7f) - 30; k.Block(o * (far + 3) + x * to + Y * (y0 - Bench + 24), x, Y, o, new Vector3(9, 18, 5), Lit(new Color(1f, 0.46f, 0.14f) * 0.35f, 0.55f)); if (k.Chance(0.7f)) k.Block(o * (far + quarry.Tread * 0.5f) + x * (to + k.R(60, 120)) + Y * (y0 - Bench + 12), x, Y, o, new Vector3(k.R(14, 26), 13, 13), Rock with { Colour = Rock.Colour * 1.3f }); }
+            }
+        }
+
         // the well: its rim, then gallery under gallery
-        float rim = radius * MathF.Sin(Mathf.DegToRad(Mouth)), edge = radius * MathF.Cos(Mathf.DegToRad(Mouth)); const int Sides = 48; Vector3 C(float r, float y, float a) => new(r * MathF.Sin(a), y, r * MathF.Cos(a));
+        float rim = radius * Swell(Mouth) * MathF.Sin(Mathf.DegToRad(Mouth)), edge = radius * Swell(Mouth) * MathF.Cos(Mathf.DegToRad(Mouth)); const int Sides = 48; Vector3 C(float r, float y, float a) => new(r * MathF.Sin(a), y, r * MathF.Cos(a));
         void Ring(float r0, float y0, float r1, float y1, Vector3 to, Paint p, int each = 1, float share = 1) { for (int j = 0; j < Sides; j += each) { float a = j * Mathf.Tau / Sides, b = a + each * Mathf.Tau / Sides * share; k.Part(); var m = C(1, 0, (a + b) / 2); k.Face(C(r0, y0, a), C(r0, y0, b), C(r1, y1, b), C(r1, y1, a), to == Vector3.Zero ? -m : to == Vector3.One ? m : to, p with { Colour = p.Colour * k.R(0.88f, 1.08f) }); } }
         Ring(rim + 26, edge - 14, rim + 26, edge + 26, Vector3.One, Pale); Ring(rim + 26, edge + 26, rim - 16, edge + 26, Y, Pale); Ring(rim - 16, edge + 26, rim - 16, edge - 34, Vector3.Zero, Red); for (int j = 0; j < 24; j++) { float a = j * Mathf.Tau / 24; k.Wedge(C(rim + 6, edge + 22, a), new Vector3(20, 34, 20), new(0.6f, 0.6f), Ivory); k.Lamp(C(rim - 2, edge + 60, a), Y - C(0.8f, 0, a), 9, White, 0.9f); }
         float y = edge - 34, r2 = rim - 16; for (int g = 0; g < 9; g++)
         {
-            const float Tall = 62; float inner = r2 - 19; for (int j = 0; j < 96; j++) { float a = (j + 0.5f) * Mathf.Tau / 96; if (j % 8 == 0) { k.Block(C(r2 - 3, y - Tall / 2, a), new Vector3(MathF.Cos(a), 0, -MathF.Sin(a)), Y, C(1, 0, a), new Vector3(4, Tall / 2, 7), Pale); continue; } for (int q = 0; q < 4; q++) { float w = Mathf.Tau * r2 / 96 * 0.42f; var tone = k.Chance(0.30f) ? new Paint(0.26f, 0.045f, 0.030f, 0) : k.Chance(0.4f) ? new Paint(0.30f, 0.20f, 0.09f, 0) : new Paint(0.17f, 0.10f, 0.055f, 0); k.Block(C(r2, y - 9 - q * 14.5f, a), new Vector3(MathF.Cos(a), 0, -MathF.Sin(a)), Y, C(1, 0, a), new Vector3(w, 5.4f, 5), tone with { Colour = tone.Colour * k.R(0.7f, 1.3f) }, 16); } }
+            const float Tall = 62; float inner = r2 - 19; for (int j = 0; j < 96; j++) { float a = (j + 0.5f) * Mathf.Tau / 96; if (j % 8 == 0) { k.Block(C(r2 - 3, y - Tall / 2, a), new Vector3(MathF.Cos(a), 0, -MathF.Sin(a)), Y, C(1, 0, a), new Vector3(4, Tall / 2, 7), Pale); continue; } for (int q = 0; q < 4; q++) { float w = Mathf.Tau * r2 / 96 * 0.42f; var tone = k.Chance(0.30f) ? new Paint(0.26f, 0.045f, 0.030f, 0) : k.Chance(0.4f) ? new Paint(0.30f, 0.20f, 0.09f, 0) : new Paint(0.17f, 0.10f, 0.055f, 0); k.Block(C(r2, y - 9 - q * 14.5f, a), new Vector3(MathF.Cos(a), 0, -MathF.Sin(a)), Y, C(1, 0, a), new Vector3(w, 5.4f, 5), tone with { Colour = tone.Colour * k.R(0.7f, 1.3f) }, 1 | 2 | 8 | 16); } }
             Ring(r2 + 5, y, r2 + 5, y - Tall, Vector3.Zero, Dark); Ring(r2 - 4, y - 1, r2 - 7, y - 4, Vector3.Zero, Lit(Gold, 0.55f), 1, 0.8f); Ring(r2 + 5, y - Tall, inner, y - Tall, Y, Brass); Ring(inner, y - Tall, inner, y - Tall - 5, Vector3.Zero, Pale); for (int j = 0; j < 8; j++) k.Shine(C(r2 - 60, y - 8, j * Mathf.Tau / 8), Vector3.Zero, Gold, 3.2f, 210);
             y -= Tall; r2 = inner - 4;
         }
-        Ring(r2, y, 0.1f, y, Y, Dark); k.Pipe(new Vector3(0, y, 0), new Vector3(0, y + 300, 0), 9, Brass, 12); for (int q = 0; q < 6; q++) { k.Pipe(new Vector3(0, y + 24 + q * 50, 0), new Vector3(0, y + 30 + q * 50, 0), 26 - q * 2, Lit(Gold, 0.8f), 16); } k.Shine(new Vector3(0, y + 240, 0), Vector3.Zero, Gold, 9, 420); k.Burn(new Vector3(0, y + 200, 0), 150, new Color(0.20f, 0.15f, 0.075f));
+        Ring(r2, y, 0.1f, y, Y, Dark); k.Pipe(new Vector3(0, y, 0), new Vector3(0, y + 300, 0), 9, Brass, 12); k.Pipe(new Vector3(0, y + 60, 0), new Vector3(0, y + 285, 0), 13, Lit(Gold * 0.5f, 0.5f), 12); k.Shine(new Vector3(0, y + 240, 0), Vector3.Zero, Gold, 9, 420); k.Burn(new Vector3(0, y + 200, 0), 150, new Color(0.20f, 0.15f, 0.075f));
 
         void Plate(float d0, float d1, float a0, float a1, float r0, float r1, Paint p)
         {
@@ -59,6 +102,42 @@ static class CharterParts
             k.Face(a, b, b2, a2, a - d, p); k.Face(d, c, c2, e2, d - a, p); k.Face(a, d, e2, a2, a - b, p); k.Face(b, c, c2, b2, b - a, p);
         }
     }
+
+    // What is left of the first moon under and beside the Tabularium, metres from the middle of the library, as it leans. Where ships fly it stays within the library's own wall, and it is made in two pieces that end just over and just under that height, with a strip of the library's own shape between them: so the wall a ship finds there is the library's, and its circle in the rules is the whole truth.
+    public const float Lean = -13; public static readonly Basis Leans = new(Vector3.Right, Mathf.DegToRad(Lean)); // the library leans to the player, so that one looks down its well; its rock leans with it
+    public const float MoonSize = 980; public static readonly Vector3 MoonAt = new(-190, -750, 110);
+    const float Flank = 270, Sill = -372, Seam = 6; // the side up which the rock stands, degrees round it (0 is south, 90 east); the sill of the gates; so far over and under the height of the ships its two pieces end
+    static readonly (float Round, float Top, float Face, float Tread, float Half, float Bench, int Benches, bool Lived)[] Quarries = [(330, Sill, 870, 52, 430, 92, 5, true), (256, -190, 850, 95, 300, 140, 3, false)]; // where the rock was cut, under a gate and on the flank in the sun: from what height, how far out the first wall stands, how deep a bench is, half its width, how high a bench is and how many; whether anybody still works in it
+    static readonly (Vector3 At, float Wide)[] Shoulders = [(Way(330) * 600 - Y * 700, 500), (Way(256) * 620 - Y * 500, 450)]; // and the shoulders of rock that they were cut into
+    static Vector3 Way(float round) => new(MathF.Sin(Mathf.DegToRad(round)), 0, MathF.Cos(Mathf.DegToRad(round)));
+    static float Aside(float round, float from) => Mathf.PosMod(round - from + 180, 360) - 180;
+    /// <summary>How high the rock stands at the library's wall there: highest on its flank, broken off towards the gates.</summary>
+    static float Crest(float round) { float off = MathF.Abs(Aside(round, Flank)); return off > 44 ? -2000 : 330 - 700 * SpaceNoise.Step(4, 46, off) - 260 * MathF.Abs(SpaceForm.Wave(new Vector3(round * 0.085f, 0.5f, 0.5f), 77)) - 90 * SpaceForm.Hash((int)MathF.Floor(round / 6.5f), 3, 5, 9); }
+    /// <summary>Whatever of the library lies so deep in the rock that nobody sees it.</summary>
+    static bool Buried(Vector3 p) => p.Y < Crest(Mathf.RadToDeg(MathF.Atan2(p.X, p.Z))) - 60 || Deep(p);
+    static bool Deep(Vector3 p) => ((p - MoonAt) / new Vector3(1.05f, 0.92f, 1)).Length() < MoonSize * 0.70f;
+    /// <summary>What is cut out of the rock for the library, and what of it stands up its flank (shape measure, the distance to the bare rock there).</summary>
+    public static float MoonCut(Vector3 q, float d, bool upper)
+    {
+        var p = q * MoonSize + MoonAt; var level = Leans * p; d *= MoonSize; float far = new Vector2(p.X, p.Z).Length(), round = Mathf.RadToDeg(MathF.Atan2(p.X, p.Z));
+        if (far > 300 && far < 1300)
+        {
+            var (first, second, who) = SpaceForm.Cells(p / 170, 41); float chunk = ((who & 255) / 255f - 0.5f) * SpaceForm.Soft(0, 0.14f, second - first), rough = SpaceForm.Crests(p / 210, 4, 43) - 0.45f;
+            d = Math.Min(d, SpaceForm.Most(far - 796 - 44 * chunk - 34 * rough, (p.Y - Crest(round) - 60 * chunk - 30 * rough) * 0.7f, 14) * 0.7f);
+            foreach (var (at, wide) in Shoulders) d = Math.Min(d, (((p - at) / new Vector3(1, 0.9f, 1)).Length() - wide - 70 * chunk - 60 * rough) * 0.7f);
+        }
+        d = Math.Max(d, Math.Max((new Vector2(level.X, level.Z).Length() - 808 - Math.Max(0, -level.Y - 170) * 1.5f - Math.Max(0, level.Y - 150) * 0.25f) * 0.55f, upper ? Seam - level.Y : level.Y + Seam)); // where ships fly it stays within the library's own wall
+        for (int g = 0; g < 3; g++) d = Math.Max(d, -Math.Max(Math.Max(MathF.Abs(p.Dot(Way(90 + g * 120 + 90))) - 236, Sill - p.Y), 560 - p.Dot(Way(90 + g * 120)))); // before each gate a landing cut flat
+        foreach (var (at, top, face, tread, half, high, many, _) in Quarries) // and the quarries, bench under bench
+        {
+            float cut = 1e9f, out_ = p.Dot(Way(at)); for (int b = 0; b < many; b++) cut = Math.Min(cut, Math.Max(top - high * (b + 1) - p.Y, face + tread * b - out_)); d = Math.Max(d, -Math.Max(cut, MathF.Abs(p.Dot(Way(at + 90)) + 40) - half));
+        }
+        return d / MoonSize;
+    }
+    /// <summary>The lamps of the quarry on the dark side, on the rock round them: a line of light before its benches (shape measure).</summary>
+    public static readonly (Vector3, Vector3, Vector3, float) QuarryLight = ((Way(330) * 1040 + Way(60) * 330 - Y * 520 - MoonAt) / MoonSize, (Way(330) * 1040 - Way(60) * 330 - Y * 520 - MoonAt) / MoonSize, new Vector3(4.2f, 3.1f, 1.7f), 0.30f);
+    /// <summary>False for what of the rock lies inside the library's walls.</summary>
+    public static bool MoonSeen(Vector3 q) { var p = q * MoonSize + MoonAt; return p.Y < -860 || new Vector2(p.X, p.Z).Length() > 800 * MathF.Pow(1 - MathF.Pow(Math.Min(MathF.Abs(p.Y) / 992, 1), 3.1f), 1 / 3.1f) * 0.93f - 120; }
 
     /// <summary>A lift station: the drum the cable hangs from, a deck of docks with a red edge, cargo waiting on it, a crown with a beacon. 860 m across, 700 m high; the ships fly at its deck.</summary>
     public static void Station(SpaceKit k, int seed)
