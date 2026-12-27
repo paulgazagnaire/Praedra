@@ -84,7 +84,7 @@ public partial class SpaceBodies : Node3D
     /// <summary>The skin of a stuff with this look, still without the light of the place.</summary>
     public static ShaderMaterial Paint(BodyStuff stuff, BodyLook l, params string[] also)
     {
-        var how = also.ToList(); if (stuff == BodyStuff.Ice) how.Add("ICE"); if (l.Shine > 0) how.Add("SHINE"); if (l.Glow != Vector3.Zero) how.Add("GLOW"); if (l.Layers > 0) how.Add("LAYERS");
+        var how = also.ToList(); if (stuff == BodyStuff.Ice) how.Add("ICE"); if (l.Shine > 0) how.Add("SHINE"); if (l.Glow != Vector3.Zero || l.Ember != null) how.Add("GLOW"); if (l.Layers > 0) how.Add("LAYERS");
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_body", how.ToArray()) };
         m.Put("grain", SpaceGrain.Of(stuff)); m.Put("tone_dark", l.Dark); m.Put("tone_pale", l.Pale); m.Put("tone_dust", l.Dust); m.Put("dusty", l.Dusty); m.Put("edge_light", l.Edge); m.Put("bump", l.Bump);
         m.Put("shine", l.Shine); m.Put("tile", l.Tile); m.Put("glow", l.Glow); m.Put("inside", l.Inside); m.Put("layers", l.Layers);
