@@ -173,7 +173,7 @@ public class SpaceStrongerTests
     }
 
     // m7-space-battle T690 (§30.3, All at once): the Collective comes to a player who lies still, What the Hand Left, twelve starts, straight in and round the side, and straight in while the player sends his Writ ahead to look (small ships do
-    // not break them up): 40 s after the first of its seven big ships has one of his in reach, at least 5.5 of them have on average (6.5, 6.5, 6.2), and one more than when each comes as fast as it can (3.6, 5.0, 4.1)
+    // not break them up, also when the toughest of them comes from another battle with nine tenths of its hull): 40 s after the first of its seven big ships has one of his in reach, at least 5.5 of them have on average, and one more than when each comes as fast as it can
     [Theory, InlineData(AdmiralPlan.Press, false), InlineData(AdmiralPlan.Flank, false), InlineData(AdmiralPlan.Press, true)]
     public void WhoComesArrivesTogether(AdmiralPlan plan, bool scout)
     {
@@ -183,7 +183,10 @@ public class SpaceStrongerTests
             int there = 0;
             Parallel.For(1, 13, k =>
             {
-                ulong n = (ulong)k; var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, false);
+                ulong n = (ulong)k; var scene = fight.Scene(Design, Real, n);
+                int hurt = scene.Ships.Select((s, i) => (s, i)).Where(a => Real[a.s.Class].Side != me).MaxBy(a => Real[a.s.Class].HullMilli + Real[a.s.Class].ShieldMilli).i;
+                if (scout) scene = scene with { Ships = scene.Ships.SetItem(hurt, scene.Ships[hurt] with { HullMilli = Real[scene.Ships[hurt].Class].HullMilli * 9 / 10 }) };
+                var b = SB.Create(scene, Real, n, false, false);
                 var foe = new ComputerAdmiral(1 - me, Real.Admirals[(int)AdmiralGrade.Normal] with { AllAtOnce = together, OnlyPlan = (int)plan + 1 }, n);
                 var own = b.Ships.Where(s => s.Side == me && !s.Class.Small).ToList(); var big = b.Ships.Where(s => s.Side != me && !s.Class.Small).ToList();
                 var inReach = new HashSet<int>(); int first = -1;
@@ -234,6 +237,28 @@ public class SpaceStrongerTests
             for (int t = 10; t <= 470; t += 20) { until(t); Assert.All(b.Ships.Where(s => s.Side == side), s => Assert.Equal(0, s.CurrentOrder?.Pace ?? 0)); }
         }
         Assert.False(Real.Admirals[(int)AdmiralGrade.Easy].AllAtOnce);
+    }
+
+    // m7-space-battle T693 (§30.3, All at once): their own scouts do not bring them into the fight before the big ones are there. River of Stone, the Collective comes round the side, ten starts, the player lies still: its last big ship has one
+    // of his in reach no later than 40 s after its first (106 s at worst when the scouts flew ahead of the bend)
+    [Fact]
+    public void TheirScoutsDoNotStartItAlone()
+    {
+        var fight = SpaceFight.All(Design).Single(f => f.Id == "river-of-stone"); int me = fight.Side;
+        Parallel.For(1, 11, k =>
+        {
+            ulong n = (ulong)k; var b = SB.Create(fight.Scene(Design, Real, n), Real, n, false, false);
+            var foe = new ComputerAdmiral(1 - me, Real.Admirals[(int)AdmiralGrade.Normal] with { OnlyPlan = (int)AdmiralPlan.Flank + 1 }, n);
+            var own = b.Ships.Where(s => s.Side == me && !s.Class.Small).ToList(); var big = b.Ships.Where(s => s.Side != me && !s.Class.Small).ToList();
+            var at = new SortedDictionary<int, int>();
+            while (b.Tick < 3000 && at.Count < big.Count)
+            {
+                b.Step();
+                foreach (var o in foe.Think(b.View(1 - me))) b.Submit(o);
+                foreach (var s in big) if (!at.ContainsKey(s.Id) && own.Any(o => SpaceMath.Length(o.M.Xmm - s.M.Xmm, o.M.Ymm - s.M.Ymm) < s.Class.LongReachMm)) at[s.Id] = b.Tick;
+            }
+            Assert.True(big.Count > 1 && at.Count == big.Count && at.Values.Max() - at.Values.Min() <= 400, $"start {n}: {string.Join(", ", at.Select(a => $"{b.Ships[a.Key].Class.Name} {a.Value / 10} s"))}");
+        });
     }
 
     // m7-space-battle T692 (§25.3, §16.12): a pace that a single ship is told belongs to the state of the battle and to its record
