@@ -130,7 +130,7 @@ public sealed partial class SpaceCommand
     public int PlaceStops { get; private set; }
     /// <summary>The second line under the clock while the battle stands for the place: what ends it, as the rules are now. A ship of his beside it does not, and whoever reads only "They are taking the Tabularium" sends one there to stand (the critic of 27 December). None of theirs goes home from there by itself. rule: m7-space-battle §31.9, §30.4</summary>
     string PlaceHelps() => _placeWords == "" || _stopFor != _placeWords || _view.TaskHeld.Ship is not (>= 0 and int who) || Yours(who) ? "" : PlaceEnds(who);
-    string PlaceEnds(int who) => _view.Data.Params.HoldGuardStops ? "A big ship of yours there stops the count." : _view.TaskThere > 1 ? $"Only destroying all {Said(_view.TaskThere)} there stops it." /* each has its own clock: the next one goes on */ : $"Only destroying the {_log.Ships[who].Class} stops it.";
+    string PlaceEnds(int who) => _view.Data.Params.HoldGuardStops ? "A big ship of yours there stops the count." : _view.TaskThere > 1 ? $"Only destroying {(_view.TaskThere == 2 ? "both" : $"all {Said(_view.TaskThere)}")} there stops it." /* each has its own clock: the next one goes on */ : $"Only destroying the {_log.Ships[who].Class} stops it.";
     /// <summary>
     /// Whether this ship can be there in time (the critic of 27 December: "say who can"): the seconds until it has the one who takes the place in reach of its guns. It stands in the ship's row as long as the battle stands for the place and the ship has no other order from this stop. Null: it is about something else, or the ship has nothing but CIWS, or no engine.
     /// </summary>
