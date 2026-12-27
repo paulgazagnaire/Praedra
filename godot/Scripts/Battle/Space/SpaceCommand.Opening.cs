@@ -71,7 +71,7 @@ public partial class SpaceCommand
     const float ShowsPlace = 2, ComesHome = 1.6f, TurnsBy = 60; (Vector3 Look, float Across)? _toOurs; float _bare1, _faces1; // seconds: at the place's best side; from there to where the opening stands, and degrees that take one second more; then the view goes to the player's ships; 1: no names, no rings, nothing written; the way the opening looks
     float Comes1(float from) => ComesHome + Math.Abs(Mathf.Wrap(_faces1 - from, -180, 180)) / TurnsBy;
     /// <summary>For the check: the place shows itself, without a name, a ring or a line over it.</summary>
-    public bool PlaceStands => Opening && !_homewards && _bare1 >= 1 && _open < ShowsPlace; public float Bareness => _bare1; /* for the check: what is drawn over the field in this picture */ public string Overlaid => string.Join(", ", new[] { (_ink.Visible, "lines"), (_over.Visible, "outlines"), (_words.Visible, "words"), (_panes.Any(q => q.On && q.Lit > 0), "a panel"), (_s.NamedBy > 0, "names") }.Where(q => q.Item1).Select(q => q.Item2));
+    public bool PlaceStands => Opening && !_homewards && _bare1 >= 1 && _open < ShowsPlace; public float Bareness => _bare1; /* for the check: what is drawn over the field in this picture */ public string Overlaid => string.Join(", ", new[] { (_ink.Visible, "lines"), (_over.Visible, "outlines"), (_words.Visible, "words"), (_s.Rim.Visible, "dotted rings"), (_panes.Any(q => q.On && q.Lit > 0), "a panel"), (_s.NamedBy > 0, "names") }.Where(q => q.Item1).Select(q => q.Item2));
     /// <summary>The one side that says best where one is: data/design/space-first-looks.csv, one line for each place; a place without a line opens as ever. Counted from the player's side, for what hangs in the sky, or from stones of the place, for what is built there: in the wide field they lie farther out.</summary>
     (Vector3 Look, float Across, float Turn, float Slant)? PlaceShows()
     {
@@ -81,7 +81,7 @@ public partial class SpaceCommand
         return (mid + new Vector3(at.X * side, 0, wide ? at.ZWide : at.Z), wide ? at.AcrossWide : at.Across, at.Turn * side, at.Slant);
     }
     /// <summary>Names, rings and whatever else is drawn over the field come in while the view goes to where the opening stands.</summary>
-    void Unveil(float dt) { if (_bare1 <= 0) return; if (!Opening || _homewards || _open >= ShowsPlace + 0.5f) _bare1 = Mathf.MoveToward(_bare1, 0, dt / (Opening && !_homewards ? 0.8f : 0.4f)); _s.NamedBy = 1 - _bare1; _ink.Hides = _over.Hides = _bare1 >= 1; _words.Visible = _bare1 < 1; }
+    void Unveil(float dt) { if (_bare1 <= 0) return; if (!Opening || _homewards || _open >= ShowsPlace + 0.5f) _bare1 = Mathf.MoveToward(_bare1, 0, dt / (Opening && !_homewards ? 0.8f : 0.4f)); _s.NamedBy = 1 - _bare1; _ink.Hides = _over.Hides = _bare1 >= 1; _words.Visible = _s.Rim.Visible = _bare1 < 1; /* the dotted ring of the place and that of the edge too: they ran right behind the Tabularium (the critic of 27 December) */ }
 
     /// <summary>In every picture until the camera has come to its last view.</summary>
     void OpenOn(float dt)
