@@ -43,7 +43,7 @@ public sealed partial class ComputerAdmiral
     private IEnumerable<bool>? Next()
     {
         int tick = _p.Tick;
-        if (_p.Foes.Count == 0) return null;
+        if (_p.Foes.Count == 0 || Beginner) return null; // a beginner reckons nothing ahead. rule: m7-space-battle §30.12
         if (Quarry is { } quarry)
         {
             _strong = true; _at = quarry.Id; // nobody turns aside for another one
@@ -75,6 +75,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>What it has left is worth clearly more than what it knows of the enemy: then nobody flies about. rule: m7-space-battle §30.4 (board order 130)</summary>
     private bool Strong()
     {
+        if (Beginner) return false; // he does not see that he is the stronger one
         long own = _p.Own.Sum(x => Left(x.Class, x.Hull)) * 100, foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
         return _strong = _p.Big.Count > 0 && foes > 0 && own >= foes * (_strong ? StillStrongPercent : StrongPercent);
     }
