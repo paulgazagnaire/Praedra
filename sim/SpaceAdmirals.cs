@@ -26,6 +26,13 @@ internal static partial class SpaceCmd
         if (who.StartsWith("wait+", StringComparison.Ordinal)) return new Waits(side, Lead(who[5..], side, seed, data)!);
         if (who.StartsWith("inside+", StringComparison.Ordinal)) return new Inside(side, Lead(who[7..], side, seed, data)!);
         if (who.StartsWith("aim+", StringComparison.Ordinal)) return new Aims(side, Lead(who[4..], side, seed, data)!);
+        if (who.StartsWith("guards+", StringComparison.Ordinal)) return new Guards(side, Lead(who[7..], side, seed, data)!);
+        if (who.StartsWith("round+", StringComparison.Ordinal)) return new Rounds(side, Lead(who[6..], side, seed, data)!);
+        if (who.StartsWith("keep+", StringComparison.Ordinal)) return new Keeps(side, Lead(who[5..], side, seed, data)!);
+        if (who.StartsWith("focus+", StringComparison.Ordinal)) return new Focused(side, Lead(who[6..], side, seed, data)!, small: false);
+        if (who.StartsWith("small+", StringComparison.Ordinal)) return new Focused(side, Lead(who[6..], side, seed, data)!, small: true);
+        if (who.StartsWith("off+", StringComparison.Ordinal)) return new Mannered(side, Lead(who[4..], side, seed, data)!, AttackManner.KeepAway);
+        if (who.StartsWith("behind+", StringComparison.Ordinal)) return new Mannered(side, Lead(who[7..], side, seed, data)!, AttackManner.FromBehind);
         if (who.StartsWith("scout+", StringComparison.Ordinal)) return new Scouts(side, Lead(who[6..], side, seed, data)!);
         if (who.StartsWith("rush+", StringComparison.Ordinal)) return new Rushed(side, Lead(who[5..], side, seed, data)!);
         if (who.StartsWith("quit", StringComparison.Ordinal) && who.IndexOf('+') is > 4 and var join) return new Quits(side, Lead(who[(join + 1)..], side, seed, data)!, int.Parse(who[4..join]));
@@ -332,6 +339,119 @@ internal static partial class SpaceCmd
             var big = v.Ships.Where(s => s.Side == side && !s.Class.Small).ToList();
             return orders.Where(o => !big.Exists(s => s.Id == o.Ship)).Concat(big.Where(s => !(s.Order is { Kind: SpaceOrderKind.Attack } now && now.Target == prey)).Select(s => SpaceOrder.Attack(s.Id, prey))).ToList();
         }
+    }
+
+    /// <summary>
+    /// Leads as the other one does, but thinks of his bombers: as long as a small ship with CIWS flies beside the biggest enemy he sees, every big ship of his shoots at that guard, the nearest one first, and only then at the big one.
+    /// With CIWS that shoots at torpedoes this is what the torpedoes need. rule: m7-space-battle §14.19 (order 201), §9
+    /// </summary>
+    private sealed class Guards(int side, ISpaceCommander then) : ISpaceCommander
+    {
+        private const long BesideMm = 3_000_000; // so near to the big one its CIWS can still be in the way of a torpedo when it turns up on that side
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = then.Think(v);
+            if (v.Helpless == side || v.Tick % 10 != 0) return orders;
+            var foes = v.Ships.Where(s => s.Side != side).ToList();
+            if (foes.Where(s => !s.Class.Small).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault() is not { } prize) return orders;
+            var guards = foes.Where(s => s.Class.Small && s.Class.CiwsReachMm > 0 && Far(s, prize) <= BesideMm).ToList();
+            if (guards.Count == 0) return orders;
+            var big = v.Ships.Where(s => s.Side == side && !s.Class.Small && s.Order?.Kind != SpaceOrderKind.Retreat).ToList();
+            var mine = big.Select(s => (Ship: s, At: guards.OrderByDescending(g => s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == g.Id).ThenBy(g => Far(s, g)).ThenBy(g => g.Id).First())).ToList();
+            return orders.Where(o => !big.Exists(s => s.Id == o.Ship)).Concat(mine.Where(m => !(m.Ship.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == m.At.Id)).Select(m => SpaceOrder.Attack(m.Ship.Id, m.At.Id))).ToList();
+        }
+
+        private static long Far(ShipView a, ShipView b) => SpaceMath.Length(a.Motion.Xmm - b.Motion.Xmm, a.Motion.Ymm - b.Motion.Ymm);
+    }
+
+    /// <summary>
+    /// Leads as the other one does, but sends his bombers round: those on their way to a ship with a guard beside it fly first to a place 3 km from it on the side away from that guard, and go in from there. One such way for each time
+    /// they leave their deck. rule: m7-space-battle §14.19 (order 201), §9
+    /// </summary>
+    private sealed class Rounds(int side, ISpaceCommander then) : ISpaceCommander
+    {
+        private const long BesideMm = 3_000_000, OffMm = 3_000_000, ThereMm = 700_000;
+        private readonly SortedDictionary<int, (int Target, long X, long Y, bool There)> _way = new();
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = then.Think(v).ToList();
+            if (v.Helpless == side || v.Tick % 10 != 0) return orders;
+            foreach (var f in v.Fighters.Where(f => f.Side == side && f.Class.Fighter!.Bomber).OrderBy(f => f.Id))
+            {
+                if (f.Motion is not { } m || f.Torpedoes == 0) { _way.Remove(f.Id); continue; }
+                if (_way.TryGetValue(f.Id, out var w))
+                {
+                    orders.RemoveAll(o => o.Ship == f.Id);
+                    if (w.There) continue;
+                    if (v.Ships.FirstOrDefault(s => s.Id == w.Target) is not { } goal) { _way.Remove(f.Id); continue; }
+                    if (SpaceMath.Length(m.Xmm - w.X, m.Ymm - w.Y) > ThereMm) continue;
+                    _way[f.Id] = w with { There = true }; orders.Add(SpaceOrder.Attack(f.Id, goal.Id));
+                    continue;
+                }
+                if (f.Order is not { Kind: SpaceOrderKind.Attack } at || v.Ships.FirstOrDefault(s => s.Id == at.Target && !s.Class.Small) is not { } t) continue;
+                long tx = t.Motion.Xmm, ty = t.Motion.Ymm;
+                if (v.Ships.Where(g => g.Side != side && g.Id != t.Id && g.Class.CiwsReachMm > 0 && SpaceMath.Length(g.Motion.Xmm - tx, g.Motion.Ymm - ty) <= BesideMm).OrderBy(g => SpaceMath.Length(g.Motion.Xmm - m.Xmm, g.Motion.Ymm - m.Ymm)).ThenBy(g => g.Id).FirstOrDefault() is not { } guard) continue;
+                long dx = tx - guard.Motion.Xmm, dy = ty - guard.Motion.Ymm, far = Math.Max(1, SpaceMath.Length(dx, dy));
+                var p = (X: tx + dx * (OffMm / 1000) / (far / 1000 + 1), Y: ty + dy * (OffMm / 1000) / (far / 1000 + 1));
+                if (SpaceMath.Length(m.Xmm - p.X, m.Ymm - p.Y) <= SpaceMath.Length(m.Xmm - guard.Motion.Xmm, m.Ymm - guard.Motion.Ymm)) continue; // he comes from the open side anyway
+                orders.RemoveAll(o => o.Ship == f.Id);
+                _way[f.Id] = (t.Id, p.X, p.Y, false); orders.Add(SpaceOrder.Move(f.Id, (p.X, p.Y)));
+            }
+            return orders;
+        }
+    }
+
+    /// <summary>
+    /// Leads as the other one does, but his small ships with CIWS never leave his biggest ship: they escort it to the end, one on each side. rule: m7-space-battle §14.19 (order 201), §9
+    /// </summary>
+    private sealed class Keeps(int side, ISpaceCommander then) : ISpaceCommander
+    {
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = then.Think(v);
+            if (v.Helpless == side || v.Tick > 0 && v.Tick % 10 != 0) return orders;
+            var own = v.Ships.Where(s => s.Side == side).OrderBy(s => s.Id).ToList();
+            if (own.Where(s => !s.Class.Small).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault() is not { } ward) return orders;
+            var guards = own.Where(s => s.Class.Small && s.Class.CiwsReachMm > 0 && s.Order?.Kind != SpaceOrderKind.Retreat).ToList();
+            var mine = new List<SpaceOrder>();
+            for (int i = 0; i < guards.Count; i++)
+            {
+                int place = (i % 2 == 0 ? 60 : -60) * SpaceMath.Degree;
+                if (guards[i].Order is not { Kind: SpaceOrderKind.Escort } o || o.Target != ward.Id || o.Bearing != place) mine.Add(SpaceOrder.Escort(guards[i].Id, ward.Id, place));
+            }
+            return orders.Where(o => !guards.Exists(g => g.Id == o.Ship)).Concat(mine).ToList();
+        }
+    }
+
+    /// <summary>
+    /// Leads as the other one does, but all his big ships shoot at one enemy, the big one that is hurt most, until it is gone. Or first at the small ones, the nearest to his biggest ship, as long as one is within 5 km of it.
+    /// One idea against the plain leader, for whom every ship chooses for itself. rule: m7-space-battle §31.8
+    /// </summary>
+    private sealed class Focused(int side, ISpaceCommander then, bool small) : ISpaceCommander
+    {
+        private const long NearMm = 5_000_000;
+        private int _at = -1;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = then.Think(v);
+            if (v.Helpless == side || v.Tick % 10 != 0) return orders;
+            var big = v.Ships.Where(s => s.Side == side && !s.Class.Small && s.Order?.Kind != SpaceOrderKind.Retreat).ToList();
+            if (big.OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault() is not { } first) return orders;
+            long Far(ShipView e) => SpaceMath.Length(e.Motion.Xmm - first.Motion.Xmm, e.Motion.Ymm - first.Motion.Ymm);
+            var foes = v.Ships.Where(s => s.Side != side && s.Class.Small == small && (!small || Far(s) <= NearMm)).ToList();
+            if (foes.Count == 0) { _at = -1; return orders; }
+            if (!foes.Exists(s => s.Id == _at)) _at = (small ? foes.OrderBy(Far) : foes.OrderBy(s => (s.Hull + s.Shield) * 1000 / (s.Class.HullMilli + s.Class.ShieldMilli)).ThenBy(Far)).ThenBy(s => s.Id).First().Id;
+            return orders.Where(o => !big.Exists(s => s.Id == o.Ship)).Concat(big.Where(s => !(s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == _at)).Select(s => SpaceOrder.Attack(s.Id, _at))).ToList();
+        }
+    }
+
+    /// <summary>Leads as the other one does, but his big ships fight in this manner: at the end of their own reach, or from behind. rule: m7-space-battle §23</summary>
+    private sealed class Mannered(int side, ISpaceCommander then, AttackManner how) : ISpaceCommander
+    {
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v) => then.Think(v).Select(o => o.Kind == SpaceOrderKind.Attack && v.Ship(o.Ship) is { } s && s.Side == side && !s.Class.Small ? o with { Manner = how } : o).ToList();
     }
 
     /// <summary>
