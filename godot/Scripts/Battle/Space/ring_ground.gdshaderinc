@@ -12,6 +12,7 @@ uniform vec3 rg_pale = vec3(0.80, 0.625, 0.435);
 uniform vec3 rg_dim = vec3(0.118, 0.094, 0.082);
 uniform vec3 rg_night = vec3(0.0085, 0.0098, 0.0138); // what light still reaches the ring in the planet's shadow
 uniform float rg_day = 0.58;
+uniform vec2 rg_stony = vec2(1.0, 1.0);         // how many single stones one sees close under the ships, and how much it glitters far off: a ring of dust has little of either
 
 float rg_dice(vec2 c) { vec3 p = fract(vec3(c.xyx) * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 float rg_sink(float n) { float u = clamp(n - rg_bend.y, 0.0, rg_bend.z - rg_bend.y), each = rg_bend.w / (rg_bend.z - rg_bend.y); return each * u * u * 0.5 + rg_bend.w * max(n - rg_bend.z, 0.0); }
@@ -29,17 +30,24 @@ vec2 rg_laid(vec3 p) { return vec2(dot(p, rg_along), rg_far - rg_way(dot(p, rg_t
 float rg_sun(vec2 l) { vec2 axis = vec2(sin(rg_shade.x), cos(rg_shade.x)); float out_ = dot(l, axis), aside = l.x * axis.y - l.y * axis.x, soft = rg_shade.y * (0.20 + 0.010 * out_); return mix(1.0, smoothstep(-soft, soft, abs(aside) - rg_world.w), smoothstep(-0.3, 0.3, out_ / rg_world.w)); }
 
 // single stones: one in every cell or none, each with a sunny side, a dark one and a long shadow. x how much of the spot it covers, y how light it is, z how dark its shadow
-vec3 rg_stones(vec2 at, float size, float much, vec2 sunny, float dot_wide) {
-	vec2 u = at / size, c = floor(u); float a = rg_dice(c), b = rg_dice(c + 57.0), r = max(0.04 + 0.16 * a * a * a, 0.6 * dot_wide / size); vec2 o = vec2(0.5) + (vec2(rg_dice(c + 11.0), rg_dice(c + 23.0)) - 0.5) * (0.9 - 2.0 * r) + 0.10 * sunny, e = u - c - o;
-	float there = step(1.0 - clamp(much, 0.0, 0.9), rg_dice(c + 91.0)), turn = b * 6.28; vec2 f = vec2(cos(turn) * e.x - sin(turn) * e.y, sin(turn) * e.x + cos(turn) * e.y) * vec2(0.80, 1.0 + 0.5 * a); f += 0.14 * r * sin(e.yx / r * 4.0 + turn);
+vec3 rg_stones(vec2 at, float size, float much, vec2 sunny, float least, float dot_wide) {
+	vec2 u = at / size, c = floor(u); float a = rg_dice(c), b = rg_dice(c + 57.0), r = max(least + 0.22 * a * a, 0.6 * dot_wide / size); vec2 o = vec2(0.5) + (vec2(rg_dice(c + 11.0), rg_dice(c + 23.0)) - 0.5) * (0.96 - 2.0 * r), e = u - c - o;
+	float there = step(1.0 - clamp(much, 0.0, 0.95), rg_dice(c + 91.0)), turn = b * 6.28; vec2 f = vec2(cos(turn) * e.x - sin(turn) * e.y, sin(turn) * e.x + cos(turn) * e.y) * vec2(0.82, 1.0 + 0.6 * a); f += 0.13 * r * sin(e.yx / r * 4.0 + turn);
 	float behind = -dot(e, sunny), beside = abs(e.x * sunny.y - e.y * sunny.x);
-	return vec3(there * smoothstep(r, 0.65 * r, length(f)), (0.30 + 0.50 * b) * clamp(0.60 + 1.0 * dot(e / r, sunny), 0.10, 1.5) + 0.8 * step(0.97, b), there * smoothstep(0.0, r, behind) * smoothstep(r * 5.0, r * 2.0, behind) * smoothstep(r, 0.5 * r, beside));
+	return vec3(there * smoothstep(r, 0.72 * r, length(f)), (0.28 + 0.42 * b) * clamp(0.62 + 1.15 * dot(e / r, sunny), 0.08, 1.6) + 0.5 * step(0.97, b), there * smoothstep(0.0, r, behind) * smoothstep(r * 3.6, r * 1.4, behind) * smoothstep(r, 0.5 * r, beside));
 }
 
 // the glitter of it: one great piece in every cell or none, never smaller than a dot of the picture. x how much of the spot, y how light it is
 vec2 rg_glints(vec2 at, float size, float much, float dot_wide) {
 	vec2 u = at / size, c = floor(u); float a = rg_dice(c), b = rg_dice(c + 31.0), r = max(0.012 + 0.045 * a * a * a, 0.70 * dot_wide / size); vec2 e = u - c - (vec2(rg_dice(c + 7.0), rg_dice(c + 19.0)) * (1.0 - 2.2 * r) + 1.1 * r);
 	return vec2(step(1.0 - clamp(much, 0.0, 0.9), rg_dice(c + 71.0)) * smoothstep(r, 0.6 * r, length(e)), 0.25 + 0.9 * b * b * b + 1.6 * step(0.97, b));
+}
+
+// The torn edge of a gap (rg_torn): moonlets pull its stuff up into peaks, and the low sun lays their shadows over the ring as long thin spikes. at: along the edge, away: from the edge, both in kilometres. How much of a spot such a spike covers
+uniform vec4 rg_torn = vec4(0.0, 3.0, 0.9, 1.0); // from the planet's middle to the edge (0: none), the longest shadow, how far the peaks stand up over the gap as one sees them, how wide a piece of the edge is that has one peak
+float rg_spikes(float at, float away, float size, float long_, float px) {
+	float u = at / size, c = floor(u), a = rg_dice(vec2(c, 3.0)), b = rg_dice(vec2(c, 17.0)), len = long_ * (0.16 + 0.84 * b * b), w = size * (0.12 + 0.20 * a) * (1.0 - away / len), e = abs(u - c - 0.5 - 0.36 * (rg_dice(vec2(c, 41.0)) - 0.5)) * size;
+	return step(0.0, away) * step(away, len) * smoothstep(w + 0.6 * px, w - 0.6 * px, e) * smoothstep(0.0, px, w);
 }
 
 // what one sees of the ring in one dot: its light, and how much it covers. shaded: the same place in the shadow of a rock or a ship (the sheet that lays it on has the light's own shadows and mixes both)
@@ -52,25 +60,31 @@ void ring_ground(vec3 from, vec3 d, vec3 d_x, vec3 d_y, bool shaded, out vec3 in
 	vec4 b = textureGrad(rg_bands, vec2((r + wander - rg_from.x) / span, 0.5), vec2(a_x.y / span, 0.0), vec2(a_y.y / span, 0.0));
 	// along the ring it is not the same everywhere: long banks, and in them clumps that trail behind; the finer ones only close by. Where a dot holds more than a clump is wide it fades into its middle by itself (the coarser maps)
 	#define RG_THREAD(L, W, S, C) textureGrad(gas_map, vec2(run / L + S + 0.35 * (off + wander) / L, (off + wander) / W + S * 3.7), vec2(a_x.x / L, a_x.y / W), vec2(a_y.x / L, a_y.y / W)).C
-	float t1 = RG_THREAD(61.0, 5.3, 0.13, x), t2 = RG_THREAD(23.0, 0.71, 0.41, y), t3 = RG_THREAD(3.1, 0.62, 0.77, x), t4 = RG_THREAD(0.83, 0.27, 0.29, y);
-	float thread = 0.36 * t1 + 0.24 * t2 + 0.24 * t3 + 0.16 * t4, open = smoothstep(0.34, 0.62, thread);
-	float much = b.r * mix(1.0, 0.45 + 0.95 * open, b.a), light_ = clamp(b.g + 0.22 * (thread - 0.5), 0.0, 1.0);
+	float t1 = RG_THREAD(61.0, 5.3, 0.13, x), t2 = RG_THREAD(29.0, 0.43, 0.41, y), t3 = RG_THREAD(17.0, 0.15, 0.77, x);
+	float thread = 0.34 * t1 + 0.34 * t2 + 0.32 * t3, open = smoothstep(0.34, 0.62, thread);
+	float much = b.r * mix(1.0, 0.45 + 0.95 * open, b.a), light_ = clamp(b.g + 0.50 * (thread - 0.5), 0.0, 1.0);
 	vec2 sun_on = vec2(-sin(rg_shade.x), -cos(rg_shade.x)), sunny = normalize(vec2(dot(sun_on, on_way), dot(sun_on, out_way)) + vec2(-0.55, 0.0)); // along the ring, outward: where its sun stands
 	vec3 col = mix(rg_dim, rg_pale, light_) * mix(vec3(0.92, 0.95, 1.02), vec3(1.05, 1.0, 0.90), b.b); covers = 1.0 - exp(-much * 6.0 / max(slant, 0.10));
-	// single stones, from mountains to boulders, each size as long as one can tell it apart
-	float px = max(dot_run, dot_off), dark = 0.0; vec2 at = vec2(run, off + wander);
-	for (int k = 0; k < 2; k++) {
-		float size = k == 0 ? 0.43 : 0.17, sees = smoothstep(0.34 * size, 0.12 * size, px); if (sees <= 0.0) continue;
-		vec3 s = rg_stones(at + float(k) * 5.3, size, (k == 0 ? 0.07 : 0.30) * smoothstep(0.03, 0.55, much * (0.4 + 0.9 * open)), sunny, px); dark = max(dark, s.z * sees * (k < 2 ? 0.6 : 0.35)); covers = mix(covers, 1.0, s.x * sees); col = mix(col, rg_pale * (0.10 + 1.35 * s.y), s.x * sees);
-	}
-	float grainy = smoothstep(0.060, 0.022, px);
-	if (grainy > 0.0) { // close under the ships it is no sheet but ice and stones by the million: grains one can just tell apart, close together where a strand is thick, and between them one sees down
-		float strand = 0.55 * RG_THREAD(2.6, 0.17, 0.53, x) + 0.45 * RG_THREAD(1.1, 0.066, 0.17, y); strand = smoothstep(0.30, 0.64, strand) * smoothstep(0.02, 0.50, much);
-		vec3 s1 = rg_stones(at + 1.3, 0.066, 0.08 + 0.85 * strand, sunny, px * 0.5), s2 = rg_stones(at * 1.07 + 8.1, 0.036, 0.05 + 0.90 * strand, sunny, px * 0.5); float solid = max(s1.x, s2.x * 0.9), bright = mix(s2.y, s1.y, step(s2.x * 0.9, s1.x));
-		float floor_ = smoothstep(0.35, 0.75, b.r); covers = mix(covers, max(covers * mix(0.42 + 0.45 * strand, 1.0, floor_), solid * clamp(much * 5.0, 0.0, 1.0)), grainy); col = mix(col, mix(col * (0.45 + 0.60 * strand), rg_pale * (0.16 + 0.80 * bright) * (0.55 + 0.6 * light_), solid), grainy);
+	// Close up it is no sheet but ice and stones by the million: from hills to boulders, each size as long as one can tell it apart, close together where a strand is thick; between them one looks down into the dark of the ring. From far they run into one another and are its bands
+	float px = max(dot_run, dot_off), dark = 0.0, near = smoothstep(0.026, 0.005, px); vec2 at = vec2(run, off + wander);
+	if (px < 0.045) {
+		float strand = 0.5 * RG_THREAD(9.0, 0.105, 0.53, x) + 0.5 * RG_THREAD(4.1, 0.041, 0.17, y); strand = smoothstep(0.30, 0.64, strand) * smoothstep(0.02, 0.50, much); float floor_ = smoothstep(0.35, 0.75, b.r);
+		covers *= mix(1.0, mix(0.42 + 0.45 * strand, 1.0, floor_), smoothstep(0.045, 0.022, px)); col *= mix(1.0, 0.34 + 0.40 * strand, near);
+		for (int k = 0; k < 5; k++) {
+			float size = k == 0 ? 0.43 : k == 1 ? 0.17 : k == 2 ? 0.074 : k == 3 ? 0.033 : 0.015, sees = smoothstep(0.26 * size, 0.10 * size, px); if (sees <= 0.0) break;
+			vec3 s = rg_stones(at * (1.0 + 0.07 * float(k)) + float(k) * 5.3, size, (k == 0 ? 0.05 : k == 1 ? 0.16 : k == 2 ? 0.45 : 0.75) * rg_stony.x * (0.25 + 0.75 * strand) * smoothstep(0.02, 0.35, much), sunny, k == 0 ? 0.07 : k == 1 ? 0.12 : 0.17, 0.5 * px) * sees;
+			dark = max(dark * (1.0 - s.x), s.z * 0.55); covers = mix(covers, 1.0, s.x); col = mix(col, mix(rg_dim, rg_pale, 0.25 + 0.75 * light_) * (0.10 + 1.35 * s.y / sees), s.x);
+		}
 	}
 	vec2 g1 = rg_glints(at, 1.03, 1.2 * much, px), g2 = rg_glints(at * 1.13 + 3.7, 0.41, 1.4 * much, px); float glint = g1.x * g1.y + 0.7 * g2.x * g2.y;
-	float sun = rg_sun(l) * (shaded ? 0.22 : 1.0); ink = rg_pale * sun_colour * (0.45 * glint * sun) + col * mix(rg_night * 9.0, sun_colour * rg_day * (1.0 - dark), sun); // in the shadow it is no hole: the planet and the bright part of the ring still light it
+	float sun = rg_sun(l) * (shaded ? 0.22 : 1.0);
+	if (rg_torn.x > 0.0) {
+		float away = r - rg_torn.x + 0.10 * (textureGrad(gas_map, vec2(run / 7.0, 0.3), vec2(a_x.x / 7.0, 0.0), vec2(a_y.x / 7.0, 0.0)).y - 0.5), base = run + away * tan(rg_shade.x + 0.35); // the shadows run aslant, as the sun stands
+		float falls = max(rg_spikes(base, away, rg_torn.w, rg_torn.y, dot_run), 0.8 * rg_spikes(base + 5.7, away, 0.37 * rg_torn.w, 0.42 * rg_torn.y, dot_run)); dark = max(dark, falls);
+		float stands = max(rg_spikes(run, -away, rg_torn.w, rg_torn.z, dot_run), rg_spikes(run + 5.7, -away, 0.37 * rg_torn.w, 0.42 * rg_torn.z, dot_run)), crest = smoothstep(0.16, 0.02, abs(away - 0.05)) * b.r;
+		covers = max(covers, stands); col = mix(col, rg_pale * 0.20, stands); col = mix(col, rg_pale * 1.25, crest * (1.0 - dark));
+	}
+	ink = rg_pale * sun_colour * (0.45 * rg_stony.y * glint * sun) + col * mix(rg_night * 9.0, sun_colour * rg_day * (1.0 - dark), sun); // in the shadow it is no hole: the planet and the bright part of the ring still light it
 	covers *= hit.y * smoothstep(rg_from.y, rg_from.y - 12.0, r);
 	vec3 e = rg_world.xyz - from; float mid = dot(e, d), past = sqrt(max(dot(e, e) - mid * mid, 0.0)), wide = length(d_y - d) * mid; if (mid > 0.0 && hit.x > mid) covers *= smoothstep(-0.6 * wide, 0.6 * wide, past - rg_world.w); // the ball hides what lies behind it
 }

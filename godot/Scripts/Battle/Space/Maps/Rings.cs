@@ -138,7 +138,7 @@ public sealed class Rings : SpaceMap
             }
     }
 
-    public override Func<Vector3, float> Dusk(Basis sky) => Ground.Lit(sky, 0.26f);
+    public override Func<Vector3, float> Dusk(Basis sky) => Ground.Night(sky, 0.26f);
     public override bool Mixed => true;
     public override float Quieter => 0.67f; // the Admiral, order 198
     public override float Furrow => 20;

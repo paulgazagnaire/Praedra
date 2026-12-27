@@ -30,8 +30,8 @@ public sealed record RingGround
     /// <summary>How the planet's axis leans as one sees it, in degrees (<see cref="SpacePlanet.Lean"/>): so that its belts lie as the ring does.</summary>
     public float Lean { get { var z = (-World).Normalized(); var up = (Vector3.Up - z * z.Y).Normalized(); return Mathf.RadToDeg(MathF.Atan2(Pole.Dot(up.Cross(z)), Pole.Dot(up))); } }
 
-    /// <summary>How much of the sun gets past the planet to a spot of the field (metres), as the ring under it has it (rg_sun): for <see cref="SpaceMap.Dusk"/>. Never less than <paramref name="least"/>: rocks in the shadow keep their shape.</summary>
-    public Func<Vector3, float> Lit(Basis sky, float least)
+    /// <summary>How much of the sun gets past the planet to a spot of the field (metres), as the ring under it has it (rg_sun): for <see cref="SpaceMap.Night"/> (ships too) or <see cref="SpaceMap.Dusk"/> (only stones). Never less than <paramref name="least"/>: rocks in the shadow keep their shape.</summary>
+    public Func<Vector3, float> Night(Basis sky, float least)
     {
         var along = sky * Along; var to = sky * To; float a = Mathf.DegToRad(Shade); return p => { float x = p.Dot(along) / 1000, y = Far - Way(p.Dot(to) / 1000), beyond = x * MathF.Sin(a) + y * MathF.Cos(a), aside = x * MathF.Cos(a) - y * MathF.Sin(a), soft = Soft * (0.20f + 0.010f * beyond); return Mathf.Lerp(least, 1, SpaceForm.Soft(-soft, soft, MathF.Abs(aside) - Large)); };
     }
