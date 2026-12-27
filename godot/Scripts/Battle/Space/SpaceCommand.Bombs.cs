@@ -73,11 +73,26 @@ public partial class SpaceCommand
     bool BombsTold(int ship) => _bombSays != null && _bombFor == ship;
 
     readonly HashSet<int> _pairs = new(); float _lastPair; const float WaveOver = 4.5f; const int WaveLeast = 4; // the pairs of torpedoes let go at his ships since the last word about them, and when the last one was; seconds after it until all of them have struck or fallen; pairs that are worth a line
-    /// <summary>"Your Writs shot down 12 of 18 torpedoes." when a wave is over: what close-in guns are worth, as it was in this battle, and no advice (the Admiral, 27 December, 18:12): counted on 48 battles they take the torpedoes' share of the dearest ship from 34 to 16 of 100, and where he puts the small ships makes no difference that one can count (69-the-big-night/records/torpedo-warning.txt). rule: m7-space-battle §14.19</summary>
+    /// <summary>"Your Writs shot down 12 of 18 torpedoes." when a wave is over: what close-in guns are worth, as it was in this battle, and no advice (the Admiral, 27 December, 18:12): counted on 48 battles they took the torpedoes' share of the dearest ship from 34 to 16 of 100 when all of them shot (69-the-big-night/records/torpedo-warning.txt); now only who escorts it does. rule: m7-space-battle §14.19 (7)</summary>
     void TellSaved()
     {
-        if (_pairs.Count == 0 || Over || _clock - _lastPair < WaveOver) return; var by = _log.PairShots.Where(s => s.Down && s.Ship >= 0 && _pairs.Contains(s.N)).Select(s => s.Ship).ToArray(); int all = _pairs.Count; _pairs.Clear(); if (Watching || by.Length == 0 || all < WaveLeast) return;
+        if (_pairs.Count == 0 || Over || _clock - _lastPair < WaveOver) return; TellAlone(); var by = _log.PairShots.Where(s => s.Down && s.Ship >= 0 && _pairs.Contains(s.N)).Select(s => s.Ship).ToArray(); int all = _pairs.Count; _pairs.Clear(); if (Watching || by.Length == 0 || all < WaveLeast) return;
         var who = by.Distinct().ToArray(); var classes = who.Select(i => _log.Ships[i].Class).Distinct().ToArray(); Put(who.Length == 1 ? who[0] : -1, $"Your {(who.Length == 1 ? Which(who[0]) : classes.Length == 1 ? classes[0] + "s" : "ships")} shot down {by.Length * 2} of {all * 2} torpedoes.", false);
+    }
+
+    /// <summary>Only who escorts a ship shoots at the torpedoes that fly at it, and every ship at those that fly at itself. rule: m7-space-battle §14.19 (7)</summary>
+    bool OnlyGuards => _view.Data.Params is { CiwsAtTorpedoes: true, CiwsAtTorpedoGuards: true }; static bool HasCiws(Rules.ShipView s) => s.Guns.Any(g => g.Gun == Rules.GunKind.Ciws);
+    /// <summary>The word at the order: somebody who is chosen would shoot torpedoes down for that ship.</summary>
+    bool ShieldsIt(int ship) => OnlyGuards && !_view.Data[_log.Ships[ship].Class].Small && _chosen.Any(i => i != ship && _view.Ship(i) is { } s && HasCiws(s));
+    bool _toldAlone; /// <summary>Once in a battle, after the first wave that has struck a big ship nobody escorts, while he has a small ship that could: whoever does not know the rule finds it out here (the Admiral, 27 December, 21:46).</summary>
+    void TellAlone()
+    {
+        if (_toldAlone || Watching || !OnlyGuards) return; var struck = _log.WingShots.Where(s => s.Gun == SpaceLog.Gun.Torpedo && _pairs.Contains(s.N) && Yours(s.At) && _log.PairShots.All(p => p.N != s.N || !p.Down) && s.Shells.Any(q => q.Hit)).GroupBy(s => s.At).OrderByDescending(g => g.Count()).Select(g => g.Key).ToArray();
+        foreach (int ship in struck)
+        {
+            if (_view.Ship(ship) is not { Class.Small: false } hit || _view.Ships.Any(s => s.Side == Side && s.Id != ship && HasCiws(s) && s.Order is { Kind: Rules.SpaceOrderKind.Escort } o && o.Target == ship)) continue; var could = Own().Where(s => s.Class.Small && s.Id != ship && HasCiws(s) && !Retreats(s.Id)).OrderBy(s => Place(s.Motion).DistanceTo(Place(hit.Motion))).ThenBy(s => s.Id).FirstOrDefault(); if (could == null) continue;
+            _toldAlone = true; string cls = could.Class.Name; Put(ship, $"Torpedoes hit your {Which(ship)}. {("AEIOU".Contains(cls[0]) ? "An" : "A")} {cls} that escorts it shoots them down.", true); return;
+        }
     }
 
     string _bombStop = "";
