@@ -29,7 +29,7 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
             fleets = ImmutableArray.Create(leaders.Lead(fleets[0], hand, data.Params), leaders.Lead(fleets[1], collective, data.Params));
         }
         var scene = SpaceScene.Of(SpaceGround.Load(designDir, Ground), fleets[Side], fleets[1 - Side], Attacker, number ?? Number, data); // the player's fleet at start 0
-        return scene with { Task = SpaceTask.Of(Task, scene, data, Id) };
+        return scene with { Task = SpaceTask.Of(Task, scene, data, Id), FleetsGiven = true };
     }
 
     /// <summary>
