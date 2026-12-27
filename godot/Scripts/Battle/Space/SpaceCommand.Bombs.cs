@@ -12,20 +12,20 @@ public partial class SpaceCommand
 {
     /// <summary>Enemy bombers that mean one big ship of the player's: those still waiting, aboard or beside their carriers, and those on their way with their torpedoes; the carriers; seconds until the first one is there, 0: none is on its way.</summary>
     public sealed record BombWave(int Ship, int Waiting, int[] Coming, int[] From, float Secs) { public int All => Waiting + Coming.Length; /* since when the first one is on its way, in ticks; and whether they go: from the first half of them on, or a second after the first, for they leave the deck one after the other, and "One bomber goes, seven wait" was no news */ public int Came { get; init; } = -1; public bool Go { get; init; } /* all that belong to it: the number that is told. Once they go it is everybody from the carriers that have begun to let them go (all of a carrier come at once), those still on deck too, and only one that is shot down leaves it; a carrier that keeps its own is not in it: "Eight bombers wait", then "Two bombers go", then three, four, three, six, five, nine in five seconds read as good news while ten came */ public IReadOnlySet<int> Who { get; init; } = new HashSet<int>(); public bool Strikes { get; init; } /* its first torpedoes have hit: no seconds any more */ public bool Bare { get; init; } /* the shield is as good as down: nobody waits for it any more, they may come at any moment, and "wait for your Rake's shield" stood for 20 s over a Rake without one */ }
-    readonly List<BombWave> _bombs = new(); int _bombTick = -1; readonly Dictionary<(int By, int At), int> _aimsAt = new(); readonly Dictionary<int, (int Tick, int At)> _bombsGone = new(); // the last tick in which one ship fired at another; by squadron: when it let go of its torpedoes, and at whom
+    readonly List<BombWave> _bombs = new(); int _bombTick = -1; readonly Dictionary<(int By, int At), int> _aimsAt = new(); readonly Dictionary<int, (int Tick, int At, List<int> Pairs)> _bombsGone = new(); // the last tick in which one ship fired at another; by squadron: when it let go of its torpedoes, at whom, and all the pairs of this run: a squadron lets go of several, one after the other
     readonly Dictionary<int, (bool Out, int Since)> _deck1 = new(); /* by squadron: whether he sees it outside, and since when that is so */ const int AimsFor = 100, BombsBack = 300, RunsIn = 200; const int BombsBare = 10; /* of 100 of the shield: below it they set out (rule: m7-space-battle §14.17) */ const float Heads = 0.9f, LetsGoM = 2600, StrikesIn = 3.5f, DeckToHit = 12, AimsS = 4.5f; // ticks: a carrier that has fired at a ship so lately means it; so long aboard and a bomber has torpedoes again; whoever is out longer than that and has not let go of them is on no run, unless it flies straight at the ship; the cosine for that; metres from the hull at which they let go in the middle, and seconds from there to the hit; and as counted over 104 runs in What the Hand Left and Thunderheads (records/torpedo-warning.txt): seconds from the deck to the hit, from however near (they fly out to aim), and what is added to the way to where they let go: right to 2 s in 64 of 100, to 3 s in 78
     /// <summary>For the checks: the waves the player is told about now, the dearest ship first; how often the battle has stopped for one; whom it stopped for.</summary>
     public IReadOnlyList<BombWave> BombWaves => _bombs; public int BombStops { get; private set; } public int BombStopFor { get; private set; } = -1; /// <summary>For the checks and the films, which know what comes: no such stop unless they ask for it.</summary>
     public bool? StopsForBombs; bool _stopsBombs = true;
 
     /// <summary>A shot was fired: whom each ship fires at, and which bomber has let go of its torpedoes.</summary>
-    void NoteShot(Rules.TurnFired f) { if (f.Ship < 0) return; if (_log.Units[f.Ship].Hand) { if (f.Gun != Rules.GunKind.Ciws && f.Target >= 0 && !_log.IsCraft(f.Target)) { if (!_shotsAt.TryGetValue(f.Target, out var at)) _shotsAt[f.Target] = at = new(); at.Add(_view.Tick); } return; } if (_log.IsCraft(f.Ship)) { if (f.Gun == Rules.GunKind.Torpedo) { _bombsGone[f.Ship] = (_view.Tick, f.Target); if (f.Target >= 0) { _pairs.Add(f.N); _lastPair = _clock; } } } else if (f.Target >= 0 && !_log.IsCraft(f.Target)) _aimsAt[(f.Ship, f.Target)] = _view.Tick; }
+    void NoteShot(Rules.TurnFired f) { if (f.Ship < 0) return; if (_log.Units[f.Ship].Hand) { if (f.Gun != Rules.GunKind.Ciws && f.Target >= 0 && !_log.IsCraft(f.Target)) { if (!_shotsAt.TryGetValue(f.Target, out var at)) _shotsAt[f.Target] = at = new(); at.Add(_view.Tick); } return; } if (_log.IsCraft(f.Ship)) { if (f.Gun == Rules.GunKind.Torpedo) { var run = _bombsGone.TryGetValue(f.Ship, out var let) && let.At == f.Target ? let.Pairs : new List<int>(); run.Add(f.N); _bombsGone[f.Ship] = (_view.Tick, f.Target, run); if (f.Target >= 0) { _pairs.Add(f.N); _lastPair = _clock; } } } else if (f.Target >= 0 && !_log.IsCraft(f.Target)) _aimsAt[(f.Ship, f.Target)] = _view.Tick; }
 
     /// <summary>After every tick: who waits for whose shield. A ship that has been told about stays in it until its shield is half back.</summary>
     void CountBombs()
     {
         if (_bombTick == _view.Tick) return; _bombTick = _view.Tick; var before = _bombs.ToArray(); _bombs.Clear(); if (Watching || Over || !_ready) return;
-        var bombers = Enumerable.Range(_log.Ships.Length, _log.Crafts.Length).Where(u => !_log.Units[u].Hand && _view.Data[_log.Units[u].Class].Fighter is { Torpedoes: > 0 } && !_log.Downs.Any(d => d.Unit == u)).ToArray(); if (bombers.Length < _screen.BombsLeast && before.Length == 0) return;
+        var bombers = Enumerable.Range(_log.Ships.Length, _log.Crafts.Length).Where(u => !_log.Units[u].Hand && _view.Data[_log.Units[u].Class].Fighter is { Torpedoes: > 0 } && !_log.Downs.Any(d => d.Unit == u)).ToArray(); TellBare(bombers); if (bombers.Length < _screen.BombsLeast && before.Length == 0) return;
         var outside = new Dictionary<int, Rules.Motion>(); foreach (var f in _view.Fighters) if (f.Side != Side && f.Motion is { } m) outside[f.Id] = m; var taken = new HashSet<int>();
         foreach (int u in bombers) { bool isOut = outside.ContainsKey(u); if (!_deck1.TryGetValue(u, out var deck) || deck.Out != isOut) _deck1[u] = deck = (isOut, _view.Tick); if (!isOut && _bombsGone.ContainsKey(u) && _view.Tick - deck.Since >= BombsBack) _bombsGone.Remove(u); }
         var low = Own().Where(s => !s.Class.Small && s.Class.ShieldMilli > 0 && s.Shield * 100 <= s.Class.ShieldMilli * (before.Any(b => b.Ship == s.Id) ? 50 : _screen.BombsShieldPercent)).OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).ToArray();
@@ -35,7 +35,12 @@ public partial class SpaceCommand
             foreach (int u in bombers)
             {
                 if (taken.Contains(u)) continue; int c = BelongsTo(u); bool means = c >= 0 && Means(c, s.Id, old, low);
-                if (_bombsGone.TryGetValue(u, out var gone)) { float flies = StrikesIn - (_view.Tick - gone.Tick) * SpaceLog.Tenth; if (gone.At == s.Id && flies <= 0 && old?.Who.Contains(u) == true) struck = true; if (gone.At != s.Id || flies <= 0) continue; coming.Add(u); taken.Add(u); secs = Math.Min(secs, flies); continue; } // its torpedoes are on their way
+                if (_bombsGone.TryGetValue(u, out var gone))
+                {
+                    // its torpedoes are on their way, until they land or an escort has shot them down: the wave strikes only when a pair has hit. By the clock alone "Five bombers strike your Mandate" stood over "Your Writs shot down 12 of 12 torpedoes."
+                    if (gone.At != s.Id) continue; float now = _view.Tick * SpaceLog.Tenth, flies = StrikesIn - (_view.Tick - gone.Tick) * SpaceLog.Tenth; if (flies < -StrikesIn * 2) continue; var left = _log.WingShots.Where(q => q.End != SpaceLog.End.Gone && gone.Pairs.Contains(q.N)).ToArray(); if (old?.Who.Contains(u) == true && left.Any(q => q.Lands <= now && q.Shells.Any(h => h.Hit))) struck = true; if (!left.Any(q => q.Lands > now)) continue;
+                    coming.Add(u); taken.Add(u); secs = Math.Min(secs, Math.Max(0.1f, flies)); continue;
+                }
                 if (outside.TryGetValue(u, out var m))
                 {
                     var off = it - Place(m); float far = off.Length(), since = (_view.Tick - _deck1[u].Since) * SpaceLog.Tenth; if (far > _screen.BombsNearM || !(means && since * 10 <= RunsIn || Heads < Straight(s, m) && !low.Any(o => o != s && Straight(o, m) > Straight(s, m)))) continue;
@@ -84,13 +89,25 @@ public partial class SpaceCommand
     bool OnlyGuards => _view.Data.Params.CiwsAtTorpedoes; static bool HasCiws(Rules.ShipView s) => s.Guns.Any(g => g.Gun == Rules.GunKind.Ciws);
     /// <summary>The word at the order: somebody who is chosen would shoot torpedoes down for that ship.</summary>
     bool ShieldsIt(int ship) => OnlyGuards && !_view.Data[_log.Ships[ship].Class].Small && _chosen.Any(i => i != ship && _view.Ship(i) is { } s && HasCiws(s));
+    static bool Escorts(Rules.ShipView s, int ship) => s.Id != ship && s.Class.Small && HasCiws(s) && s.Order is { Kind: Rules.SpaceOrderKind.Escort } o && o.Target == ship; int _bombersLeft;
+    /// <summary>For the list: what this escort does as long as their bombers are about.</summary>
+    bool StopsPairs(Rules.ShipView s, int ship) => OnlyGuards && _bombersLeft > 0 && !_view.Data[_log.Ships[ship].Class].Small && Escorts(s, ship);
+    readonly HashSet<int> _escorted = new(); bool _toldBare; int _bareSince = -1; const int BareFor = 10; // big ones that somebody has escorted in this battle; ticks
+    /// <summary>"Nobody escorts your Decree II now: torpedoes get through." The first order for everybody, and the moment in which a big enemy's shield is down, end the escort without a word (the critic of 27 December). Once in a battle, when a carrier with loaded bombers is in sight and he still has a small ship that could.</summary>
+    void TellBare(int[] bombers)
+    {
+        _bombersLeft = bombers.Length; if (!OnlyGuards) return; var own = Own().ToArray(); var bare = new List<Rules.ShipView>(); foreach (var s in own) if (!s.Class.Small) { if (own.Any(e => Escorts(e, s.Id))) _escorted.Add(s.Id); else if (_escorted.Contains(s.Id) && !Retreats(s.Id)) bare.Add(s); }
+        if (_toldBare || bare.Count == 0 || !own.Any(e => e.Class.Small && HasCiws(e) && !Retreats(e.Id)) || !bombers.Any(u => BelongsTo(u) is >= 0 and var c && _view.Ship(c) != null)) { _bareSince = -1; return; }
+        if (_bareSince < 0) _bareSince = _view.Tick; if (_view.Tick - _bareSince < BareFor) return; _toldBare = true; int ship = bare.OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).First().Id; Put(ship, $"Nobody escorts your {Which(ship)} now: torpedoes get through.", false);
+    }
+
     bool _toldAlone; const int PairsHome = 2; /// <summary>Once in a battle, as soon as two pairs have struck a big ship that nobody escorts, while he has a small ship that could: whoever does not know the rule finds it out here (the Admiral, 27 December, 21:46). Not when the wave is over: by then the Mandate of the check was gone, and the line never came. Also over a ship that it cost: he has others.</summary>
     void TellAlone()
     {
         if (_toldAlone || Watching || !OnlyGuards) return; var struck = _log.WingShots.Where(s => s.Gun == SpaceLog.Gun.Torpedo && s.Lands <= _clock && _pairs.Contains(s.N) && Yours(s.At) && !_view.Data[_log.Ships[s.At].Class].Small && s.Shells.Any(q => q.Hit) && _log.PairShots.All(p => p.N != s.N || !p.Down)).GroupBy(s => s.At).Where(g => g.Count() >= PairsHome).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).ToArray();
         foreach (int ship in struck)
         {
-            if (_view.Ships.Any(s => s.Side == Side && s.Id != ship && HasCiws(s) && s.Order is { Kind: Rules.SpaceOrderKind.Escort } o && o.Target == ship)) continue; var there = _s.Ships[ship].Node.Position; var could = Own().Where(s => s.Class.Small && s.Id != ship && HasCiws(s) && !Retreats(s.Id)).OrderBy(s => Place(s.Motion).DistanceTo(there)).ThenBy(s => s.Id).FirstOrDefault(); if (could == null) continue;
+            if (_view.Ships.Any(s => s.Side == Side && Escorts(s, ship))) continue; var there = _s.Ships[ship].Node.Position; var could = Own().Where(s => s.Class.Small && s.Id != ship && HasCiws(s) && !Retreats(s.Id)).OrderBy(s => Place(s.Motion).DistanceTo(there)).ThenBy(s => s.Id).FirstOrDefault(); if (could == null) continue;
             _toldAlone = true; string cls = could.Class.Name; Put(_view.Ship(ship) == null ? -1 : ship, $"Torpedoes hit your {Which(ship)}. {("AEIOU".Contains(cls[0]) ? "An" : "A")} {cls} that escorts it shoots them down.", true); return;
         }
     }
