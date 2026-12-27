@@ -1449,7 +1449,7 @@ internal sealed partial class Planner
 
     private const int PressTicks = 300;        // laid out this far ahead: half a minute
     private const int PressLook = 600;         // and looked ahead this far: with a rock, the edge or a ship nearer than a minute the way turns aside
-    private const int GoesOnLook = 300;        // a way it is on already is given up only when something is nearer than this
+    private const int GoesOnLook = 200;        // a way it is on already is given up only when something is nearer than this: what is further off has often gone when it gets there
     private const int NoseLook = 400, NoseOnLook = 200; // the same for a bow-on ship while its nose is on the target: it can go astern as well as ahead
     private const int RockLook = 100;          // a rock nearer than this: better turn on the spot now than there
     private const int UnderWayPercent = 10;    // of top speed: slower than this it hardly moves
@@ -1667,7 +1667,8 @@ internal sealed partial class Planner
         var q = s.Q;
         long top = Flight.TopSpeed(q.Class, q.EngineHits), topAstern = top * _p.BackSpeedPercent / 100;
         var m = q.From;
-        var look = new Lookout(q.Class, s.Rooms, q.Movers, q.From, _scene.RadiusMm, _p, theyBrake: s.TheyBrake);
+        // A big ship does not turn back for a small enemy either: that one gives way to it. (The Rake of T64 went astern for a Writ that was just letting it pass. Rare: 800 duels show no difference.)
+        var look = new Lookout(q.Class, s.Rooms, q.Movers, q.From, _scene.RadiusMm, _p, theyBrake: s.TheyBrake || !q.Class.Small && _p.SmallStandTicks > 0);
         _frames.Clear(); _burners.Clear();
         int k = 0, under = 0, away = 0;
         long least = top * UnderWayPercent / 100;

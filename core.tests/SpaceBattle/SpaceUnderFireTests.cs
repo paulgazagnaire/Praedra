@@ -12,13 +12,16 @@ public class SpaceUnderFireTests(ITestOutputHelper output)
     private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"));
 
     // m7-space-battle T624 (§10.7, order 174): the fourteen named fights, two starts each, with the guns, the simple leader against the Normal admiral. A small ship on an attack or an escort that has been struck
-    // in the last five seconds does not lie there: slower than a tenth of its top speed for longer than a second for at most 9 s a battle, all small ships together (6 now over 56 battles, 12 without the rule)
+    // in the last five seconds does not lie there: slower than a tenth of its top speed for longer than a second for at most 9 s a battle, all small ships together (7 with the rule, 14 without). And it does
+    // not get there by running away: they are under fire for at least two and a half minutes a battle (3.8), and of the time of their attacks they fly away from a target that they had in reach, out of reach
+    // again, for at most 5.5 of 100 (3.1; 3.0 without the rule)
     [Fact, Trait("Category", "Play")]
     public void NoSmallShipLiesInTheFire()
     {
         var fights = SpaceFight.All(Design);
-        int all = 0; long slow = 0, stands = 0;
-        Parallel.For(0, 2 * fights.Length, i =>
+        int battles = 2 * fights.Length;
+        long slow = 0, stands = 0, fire = 0, attacks = 0, flees = 0;
+        Parallel.For(0, battles, i =>
         {
             var fight = fights[i % fights.Length];
             ulong start = 201 + (ulong)(i / fights.Length);
@@ -29,24 +32,32 @@ public class SpaceUnderFireTests(ITestOutputHelper output)
             var foe = SpaceFight.Enemy(scene, 1 - me, AdmiralGrade.Normal, start);
             var hit = new Dictionary<int, int>();
             var still = new Dictionary<int, int>();
+            var had = new Dictionary<int, int>(); // the target that a ship has had in reach
             while (b.Result == null && b.Tick < 9000)
             {
                 b.Step();
                 foreach (var e in b.DrainEvents().OfType<TurnLanded>().Where(e => e is { Hits: > 0, Target: >= 0 })) hit[e.Target] = b.Tick;
                 foreach (var s in b.Ships.Where(s => s.Class.Small))
                 {
-                    bool lies = !s.Gone && !s.Adrift && !s.EnginesOut && !s.Caught && s.CurrentOrder is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort }
-                        && s.Motion.Speed * 10 < s.Class.TopSpeed && b.Tick - hit.GetValueOrDefault(s.Id, -1000) <= 50;
+                    bool fights1 = !s.Gone && !s.Adrift && !s.EnginesOut && !s.Caught && s.CurrentOrder is { Kind: SpaceOrderKind.Attack or SpaceOrderKind.Escort };
+                    bool struck = fights1 && b.Tick - hit.GetValueOrDefault(s.Id, -1000) <= 50, lies = struck && s.Motion.Speed * 10 < s.Class.TopSpeed;
+                    if (struck) Interlocked.Increment(ref fire);
                     int n = still.GetValueOrDefault(s.Id);
                     if (!lies && n > 10) { Interlocked.Add(ref slow, n); Interlocked.Increment(ref stands); }
                     still[s.Id] = lies ? n + 1 : 0;
+                    if (!fights1 || s.CurrentOrder is not { Kind: SpaceOrderKind.Attack, Target: >= 0 } o) { had.Remove(s.Id); continue; }
+                    var t = b.Ships[o.Target].Motion;
+                    long dx = s.Motion.Xmm - t.Xmm, dy = s.Motion.Ymm - t.Ymm, d = Math.Max(1, SpaceMath.Length(dx, dy));
+                    Interlocked.Increment(ref attacks);
+                    if (d <= s.Class.LongReachMm) had[s.Id] = o.Target;
+                    else if (had.GetValueOrDefault(s.Id, -1) == o.Target && !s.Waiting && (dx * s.Motion.VX + dy * s.Motion.VY) / d * 10 > s.Class.TopSpeed) Interlocked.Increment(ref flees);
                 }
                 foreach (var o in mine.Think(b.View(me))) b.Submit(o);
                 foreach (var o in foe.Think(b.View(1 - me))) b.Submit(o);
             }
-            Interlocked.Increment(ref all);
         });
-        output.WriteLine($"{all} battles: {stands * 1.0 / all:F1} stands and {slow / 10.0 / all:F1} s a battle");
-        Assert.True(slow <= 90 * all, $"{stands * 1.0 / all:F1} stands and {slow / 10.0 / all:F1} s a battle");
+        string said = $"a battle: {stands * 1.0 / battles:F1} stands, {slow / 10.0 / battles:F1} s of them, {fire / 600.0 / battles:F1} min under fire; {flees * 100.0 / attacks:F1} of 100 of the attacks flying away";
+        output.WriteLine(said);
+        Assert.True(slow <= 90 * battles && fire >= 1500 * battles && flees * 1000 <= attacks * 55, said);
     }
 }

@@ -223,8 +223,8 @@ public class SpaceAttackTests
     }
 
     // m7-space-battle T622 (§10.7, order 174): the same duel from 80 other starts than those the rule was made with. From its first pass on the Writ and the Wasp hardly ever lie still without an order to:
-    // slower than a tenth of their top speed for longer than a second at most 14 times in all 80 duels (3 to 10 over five times eighty starts; without the rule about 64), and 0.6 s a duel together
-    // (0.15 to 0.36; 1.5 to 2.1 without). Not never: about once in a hundred duels the two lock one another up for eight to ten seconds
+    // slower than a tenth of their top speed for longer than a second at most 14 times in all 80 duels (3 to 12 over eleven times eighty starts, 10 here; without the rule 79), and 0.6 s a duel
+    // together (0.17 to 0.57, 0.44 here; 2.2 without). Not never: about once in a hundred duels the two lock one another up for five to fourteen seconds
     [Fact]
     public void UnderFireNoSmallShipLiesStill()
     {
