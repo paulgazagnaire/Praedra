@@ -129,6 +129,84 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
         Assert.Equal((shield ? StoryKind.IntoGuns : StoryKind.Struck, -1, 1), (s!.Kind, s.Own, s.Enemy));
     }
 
+    // m7-space-battle T626 (order 179): a Mandate breaks the shield of a Rake, that one gets away, and its shield mends. It is a mistake only when the Mandate had been told to attack this Rake and was told to leave
+    // it: not when it was sent home, when it never had that order, when it still has it, and when the enemy it went for instead was destroyed
+    [Theory]
+    [InlineData("the other", 1)]
+    [InlineData("away", 1)]
+    [InlineData("the other, and it dies", 0)]
+    [InlineData("home", 0)]
+    [InlineData("still at it", 0)]
+    [InlineData("never told", 0)]
+    public void ItLetGo(string told, int stories)
+    {
+        var b = Fight(Clear, 1, Open, At("Mandate", 0, 0, 45), At("Rake", 0, 2500, 90), At("Rake", 2500, 0, 0));
+        if (told != "never told") b.Submit(SpaceOrder.Attack(0, 1));
+        for (int k = 0; k < 40 && b.Ships[1].Shield > 0; k++) Nailed(b, 50, () => b.Ships[0].Hull = b.Ships[0].Class.HullMilli);
+        Assert.Equal(0, b.Ships[1].Shield);
+        int at = b.Tick;
+        if (told.StartsWith("the other")) b.Submit(SpaceOrder.Attack(0, 2));
+        if (told == "away") b.Submit(SpaceOrder.Move(0, (0, -3000 * M)));
+        if (told == "home") b.Submit(SpaceOrder.Retreat(0, (0, -14000 * M)));
+        Nailed(b, 1);
+        b.Ships[1].M = b.Ships[1].M with { Y = 13_000 * M * 1000 };
+        if (told.EndsWith("dies")) b.Ships[2].Hull = 1;
+        bool dies = told.EndsWith("dies");
+        Nailed(b, 1200, () => { b.Ships[0].Hull = b.Ships[0].Class.HullMilli; if (!dies) b.Ships[2].Hull = b.Ships[2].Class.HullMilli; });
+        Assert.True(b.Ships[1].Shield > 0);
+        Assert.Equal(dies, b.Ships[2].Gone);
+        var s = b.MistakesOf(0).Where(s => s.Kind == StoryKind.CameBack).ToList();
+        output.WriteLine($"{told}: {string.Join(" ", s)}");
+        Assert.Equal(stories, s.Count);
+        foreach (var x in s) Assert.Equal((0, 1, 1, false, at + 1), (x.Own, x.Enemy, x.Count, x.Told, x.From));
+    }
+
+    // m7-space-battle T627 (order 179): a Wasp behind a Mandate shoots at its engines. "Keep a small ship at its stern" is said to a player who had a Writ and used it elsewhere, not to one whose Writ was
+    // there, and not to one who had none
+    [Theory]
+    [InlineData("elsewhere", true)]
+    [InlineData("there", false)]
+    [InlineData("none", false)]
+    public void KeepASmallShipAtItsStern(string writ, bool told)
+    {
+        var two = new[] { At("Mandate", 0, 0, 0), At("Wasp", 0, -1300, 0) };
+        var b = Fight(Clear, 1, Open, writ == "none" ? two : two.Append(At("Writ", 0, 3000, 0)).ToArray());
+        if (writ == "there") b.Submit(SpaceOrder.Escort(2, 0, SpaceMath.HalfTurn));
+        int hits = 0;
+        for (int k = 0; k < 40 && hits < 3; k++) hits += Nailed(b, 50, () => { foreach (var s in b.Ships) (s.Shield, s.Hull) = (s.Id == 0 ? 0 : s.Class.ShieldMilli, s.Class.HullMilli); }).OfType<SystemHit>().Count(h => h.Ship == 0 && h.What == SpaceSystem.Engines);
+        Assert.True(hits > 1);
+        Assert.Equal(told, b.MistakesOf(0).Any(s => s.Kind == StoryKind.Engines));
+    }
+
+    // m7-space-battle T628 (order 179): an enemy that shoots from farther off than the ship it shoots at can fire back. Nobody fired at it, but whoever had the order to attack it has not forgotten it
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void ItCouldNotGetAtIt(bool ordered, bool told)
+    {
+        var (far, near) = (Clear["Rake"], Clear["Decree"]);
+        Assert.True(far.LongReachMm > near.LongReachMm + 300 * M);
+        var b = Fight(Clear, 1, Open, At("Decree", 0, 0, 90), At("Rake", 0, far.LongReachMm / M - 100, 90));
+        if (ordered) b.Submit(SpaceOrder.Attack(0, 1));
+        Nailed(b, 1200, () => { b.Ships[0].Shield = 0; b.Ships[0].Hull = near.HullMilli; });
+        Assert.Equal(told, b.MistakesOf(0).Any(s => s.Kind == StoryKind.Ignored));
+    }
+
+    // m7-space-battle T629 (order 179): the ship of T366 is told to get away before it dies: the card knows that, and does not tell the player to do so
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ItWasOnItsWay(bool told)
+    {
+        var b = Fight(Clear, 1, Open, At("Mandate", 0, 0, 0), At("Mandate", 2000, 0, 0), At("Rake", 1000, 2300, 180));
+        b.Submit(SpaceOrder.Attack(2, 0));
+        while (b.Ships[2].Hull * 4 > b.Ships[2].Class.HullMilli) b.Step();
+        if (told) b.Submit(SpaceOrder.Move(2, (1000 * M, 9000 * M)));
+        for (int k = 0; k < 3000 && !b.Ships[2].Gone; k++) b.Step();
+        Assert.True(b.Ships[2].Gone);
+        Assert.Equal(told, b.MistakesOf(1).Single(s => s.Kind == StoryKind.Swarmed).Told);
+    }
+
     // m7-space-battle T364: eight battles of two computers: what the sentence says is what the shells did. Who was ignored was not fired at in that time, who was gone together was hit by so many
     // ships in that time and died at its end, who died alone died; it is about the right sides, and it cost something
     [Theory]
