@@ -1,8 +1,8 @@
 namespace Praedra.Core.SpaceBattle;
 
 /// <summary>
-/// This part: a beginner in command, the grade Easy. It has the guns, the hulls and the eyes of anybody and makes mistakes that one can see and punish: its ships come one after another, each goes for whoever is nearest,
-/// and no small one guards a big one. rule: m7-space-battle §30.12 (board order 177)
+/// This part: a beginner in command, the grade Easy. It has the guns, the hulls and the eyes of anybody and makes mistakes that one can see and punish: its best ship rushes ahead and the others follow one after another, each goes for
+/// whoever is nearest, and nobody guards anybody. rule: m7-space-battle §30.12 (board order 177)
 /// </summary>
 public sealed partial class ComputerAdmiral
 {
@@ -19,7 +19,7 @@ public sealed partial class ComputerAdmiral
     }
 
     /// <summary>
-    /// The whole of what it does with its ships, on the way in and in the fight: one after another, the least one first and the best one last, with each big ship its share of the small ones. Everybody flies straight to where
+    /// The whole of what it does with its ships, on the way in and in the fight: one after another, the best one first and the least one last, with each big ship its share of the small ones. Everybody flies straight to where
     /// they stood; whoever sees somebody takes the nearest one and keeps at it until it is gone.
     /// </summary>
     private void OneByOne()
@@ -27,7 +27,7 @@ public sealed partial class ComputerAdmiral
         if (_p.Tick % StepTicks != 1 && _p.Tick > 1) return;
         if (_turn.Count == 0)
         {
-            var big = _p.Big.OrderBy(s => s.Class.Worth).ThenBy(s => s.Id).ToList();
+            var big = _p.Big.OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).ToList();
             for (int i = 0; i < big.Count; i++) _turn[big[i].Id] = i;
             for (int i = 0; i < _p.Small.Count; i++) _turn[_p.Small[i].Id] = big.Count > 0 ? i % big.Count : i / 2; // without big ones they come in pairs
         }

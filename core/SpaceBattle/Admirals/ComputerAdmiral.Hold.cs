@@ -29,6 +29,7 @@ public sealed partial class ComputerAdmiral
     private void Stand()
     {
         if (Goal is not { } place) return;
+        if (Beginner && _p.Seen.Count > 0) { _berth.Clear(); return; } // he forgets what he came for as long as there is somebody to shoot at. rule: m7-space-battle §30.12
         bool guards = Guards(Cause!);
         if (guards) Alarm();
         if (guards && !_p.View.Data.Params.HoldGuardStops) return;
