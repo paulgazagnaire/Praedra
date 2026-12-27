@@ -56,7 +56,10 @@ public static class GameBoot
                 if (!file.EndsWith(".txt", StringComparison.Ordinal)) continue;
                 using var f = FileAccess.Open($"res://data/{sub}/{file}", FileAccess.ModeFlags.Read);
                 if (f == null) throw new InvalidOperationException($"Cannot read res://data/{sub}/{file}: {FileAccess.GetOpenError()}");
-                File.WriteAllText(Path.Combine(dir, file[..^4] + ".csv"), f.GetAsText());
+                // only what has changed, and in one piece: a second window of the game that reads this folder meanwhile must never find a table half written
+                string text = f.GetAsText(), table = Path.Combine(dir, file[..^4] + ".csv"), fresh = $"{table}.{System.Environment.ProcessId}";
+                if (File.Exists(table) && File.ReadAllText(table) == text) continue;
+                File.WriteAllText(fresh, text); File.Move(fresh, table, overwrite: true);
             }
         }
         _newGameData = NewGameData.Load(root);
