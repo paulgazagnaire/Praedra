@@ -24,9 +24,11 @@ public partial class SpaceInk : MeshInstance3D
     readonly Godot.Collections.Array _lists = HeldLists.New(); // filled anew in every picture
     public void Begin(float scale, float pixel) { _v.Clear(); _n.Clear(); _uv.Clear(); _c.Clear(); _ix.Clear(); Pixel = pixel; _mat.Put("screen_scale", scale); }
 
+    /// <summary>Nothing of it is shown, whatever is drawn into it: while a place shows itself before the fight (order 188).</summary>
+    public bool Hides { get; set; }
     public void End()
     {
-        _mesh.ClearSurfaces(); Visible = _ix.Count > 0; if (!Visible) return; var a = _lists;
+        _mesh.ClearSurfaces(); Visible = _ix.Count > 0 && !Hides; if (!Visible) return; var a = _lists;
         a[(int)Mesh.ArrayType.Vertex] = _v.ToArray(); a[(int)Mesh.ArrayType.Normal] = _n.ToArray(); a[(int)Mesh.ArrayType.TexUV] = _uv.ToArray(); a[(int)Mesh.ArrayType.Color] = _c.ToArray(); a[(int)Mesh.ArrayType.Index] = _ix.ToArray();
         _mesh.Fill(Mesh.PrimitiveType.Triangles, a); _mesh.SurfaceSetMaterial(0, _mat);
     }
