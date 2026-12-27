@@ -8,7 +8,7 @@ using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 namespace Praedra.Core.Tests.SpaceBattle;
 
 /// <summary>Three manners of attack: close, keep away, from behind. rule: m7-space-battle §23 (77-ground-and-specials part H)</summary>
-public class SpaceMannerTests
+public class SpaceMannerTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly SpaceData Foggy = SpaceSpecials.With(p => p with { Guns = false });
     private static readonly SpaceData Seen = SpaceSpecials.With(p => p with { Guns = false, Fog = false, GoInShieldPercent = 100 }); // no shield falls: no small ship waits for that
@@ -58,6 +58,29 @@ public class SpaceMannerTests
         Assert.True(Nearest(AttackManner.KeepAway) > Nearest(AttackManner.Close) + 300 * M);
     }
 
+    // m7-space-battle T670: a second Ark lies two kilometres beside the way to the first one, or comes there while the Decree II already stands at the end of its reach. A Decree II that keeps away from the
+    // first stands out of the reach of both, and still has one of them in its own; before (`KeepsFromAll` off) it stood in the reach of the second one for good
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ItGivesWayToTheOtherOneToo(bool comes)
+    {
+        (long First, long Second) Stands(bool all)
+        {
+            var data = SpaceSpecials.With(p => p with { Guns = false, Fog = false, GoInShieldPercent = 100, KeepsFromAll = all });
+            var b = Of(data, At("Decree II", 0, -3000, 0), At("Ark", 0, 2500, 90), comes ? At("Ark", 5000, 5000, 180) : At("Ark", 2000, 1000, 90));
+            b.Submit(SpaceOrder.Attack(0, 1, AttackManner.KeepAway)); b.Submit(SpaceOrder.Stop(1)); b.Submit(comes ? SpaceOrder.Move(2, (2000 * M, 1000 * M)) : SpaceOrder.Stop(2));
+            Steps(b, comes ? 1500 : 600);
+            long first = long.MaxValue, second = long.MaxValue;
+            for (int k = 0; k < 900; k++) { b.Step(); first = Math.Min(first, Apart(b)); second = Math.Min(second, Away(b.Ships[0].Motion, b.Ships[2].Motion)); }
+            return (first, second);
+        }
+        var before = Stands(false); var now = Stands(true); long reach = Seen["Ark"].LongReachMm, own = Seen["Decree II"].LongReachMm;
+        output.WriteLine($"before {before}, now {now}, the Ark reaches {reach}, the Decree II {own}");
+        Assert.True(before.Second < reach, $"before {before}");
+        Assert.True(now.First > reach && now.Second > reach && now.Second < own, $"now {now}, the Ark reaches {reach}, the Decree II {own}");
+    }
+
     // m7-space-battle T232: alone in the fog it stays as near as it can see, and does not lose its target; as soon as a friend sees it as well it goes out to the end of its reach
     [Fact]
     public void GunsReachFurtherThanEyes()
@@ -72,6 +95,34 @@ public class SpaceMannerTests
         b.Submit(SpaceOrder.Move(2, (2000 * M, 0)));
         Steps(b, 1200);
         Assert.InRange(Apart(b), b.Ships[0].Class.LongReachMm * 84L / 100, b.Ships[0].Class.LongReachMm * 96L / 100);
+    }
+
+    // m7-space-battle T671: a squadron of its own that fights its target sees it for the ship: that goes out to the end of its reach and stays there.
+    // Before (`KeepsFromAll` off) only ships were eyes, and it went in to look
+    [Fact]
+    public void ItsSquadronsAreEyes()
+    {
+        (long Least, long Most, int Lost, int Plans) Stands(bool all)
+        {
+            var data = SpaceSpecials.With(p => p with { Guns = false, KeepsFromAll = all });
+            var scene = Empty with { Ships = [At("Mandate", 0, -2000, 0), At("Barricade", 0, 0, 90)], Squadrons = [new SquadronStart("Sickle", 0)] };
+            var b = SB.Create(scene, data, 1, true, true); int wing = b.View(0).Fighters.Single().Id;
+            b.Submit(SpaceOrder.Attack(0, 1, AttackManner.KeepAway)); b.Submit(SpaceOrder.Stop(1)); b.Submit(SpaceOrder.Launch(0)); b.Submit(SpaceOrder.Attack(wing, 1));
+            Steps(b, 900);
+            long least = long.MaxValue, most = 0; int lost = 0, plans = 0; b.DrainEvents();
+            for (int k = 0; k < 900; k++)
+            {
+                b.Step(); plans += b.DrainEvents().Count(e => e is PlanMade { Ship: 0 });
+                least = Math.Min(least, Apart(b)); most = Math.Max(most, Apart(b)); if (b.View(0).Ship(1) == null) lost++;
+            }
+            return (least, most, lost, plans);
+        }
+        var before = Stands(false); var now = Stands(true); long reach = Seen["Mandate"].LongReachMm;
+        output.WriteLine($"before {before}, now {now}, reach {reach}");
+        Assert.True(before.Most < reach * 84 / 100, $"before {before}");
+        Assert.True(now.Least >= reach * 84 / 100 && now.Most <= reach * 96 / 100, $"now {now}, reach {reach}");
+        Assert.Equal(0, now.Lost);
+        Assert.InRange(now.Plans, 0, 9); // a new way every ten seconds at most
     }
 
     // m7-space-battle T233: from behind: a ship that starts before the bow of a target which is busy with a friend goes round it, out of the reach of its guns until it is off its bow and flanks, and then stays behind it
