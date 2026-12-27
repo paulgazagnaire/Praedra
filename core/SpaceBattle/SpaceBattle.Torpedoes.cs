@@ -35,7 +35,7 @@ public sealed partial class SpaceBattle
         int any = -1;
         foreach (var pair in _coming[s.Side])
         {
-            if (Data.Params.CiwsAtTorpedoGuards && pair.Of.Target != s.Id && !(s.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == pair.Of.Target)) continue; // only who was told to guard that ship. rule: m7-space-battle §14.19 (5)
+            if (Data.Params.CiwsAtTorpedoGuards && pair.Of.Target != s.Id && !(s.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == pair.Of.Target)) continue; // only who was told to guard that ship. rule: m7-space-battle §14.19 (7)
             int number = _units.Length + pair.Of.N;
             bool taken = Array.Exists(s.Guns, g => g.Booked.Exists(q => q.Target == number));
             if (taken && any >= 0 || !Reaches(s, b, mount, pair)) continue;
