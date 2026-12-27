@@ -43,7 +43,7 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
     public static ImmutableArray<SpaceFight> All(string designDir)
     {
         var t = CsvTable.Load(Path.Combine(designDir, File));
-        t.Require("id", "name", "line", "ground", "side", "attacker", "hand", "collective", "number", "task", "undrawn", "counted", "counted_on", "counted_for", "source");
+        t.Require("id", "name", "line", "ground", "side", "attacker", "hand", "collective", "number", "task", "undrawn", "counted_easy", "counted", "counted_hard", "counted_on", "counted_for", "source");
         var all = new List<SpaceFight>();
         for (int r = 0; r < t.RowCount; r++)
         {
@@ -52,7 +52,7 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
             if (hand.Length == 0 != (collective.Length == 0)) throw new DataLoadException($"{at}: '{id}' has only one fleet.");
             if (!ulong.TryParse(t.Get(r, "number"), NumberStyles.None, CultureInfo.InvariantCulture, out ulong number)) throw new DataLoadException($"{at}: '{id}' has no number.");
             // rule: m7-space-battle §31.11
-            if (!int.TryParse(t.Get(r, "counted"), NumberStyles.None, CultureInfo.InvariantCulture, out int counted) || counted > 100) throw new DataLoadException($"{at}: nobody has counted how hard '{id}' is, 0 to 100.");
+            var counted = new[] { "counted_easy", "counted", "counted_hard" }.Select(c => int.TryParse(t.Get(r, c), NumberStyles.None, CultureInfo.InvariantCulture, out int won) && won <= 100 ? won : throw new DataLoadException($"{at}: nobody has counted how hard '{id}' is ({c}), 0 to 100.")).ToImmutableArray();
             all.Add(new SpaceFight(id, t.Get(r, "name").Trim(), t.Get(r, "line").Trim(), t.Get(r, "ground").Trim(), SideOf(t.Get(r, "side").Trim(), at), t.Get(r, "attacker").Trim() is "" ? -1 : SideOf(t.Get(r, "attacker").Trim(), at),
                 hand.Length == 0 ? ImmutableArray<SpaceFleet>.Empty : ImmutableArray.Create(SpaceFleet.Parse(hand), SpaceFleet.Parse(collective)), number) { Task = t.Get(r, "task").Trim(), Undrawn = PlansOf(t.Get(r, "undrawn"), at), Counted = counted, CountedOn = t.Get(r, "counted_on").Trim(), CountedFor = t.Get(r, "counted_for").Trim() });
         }

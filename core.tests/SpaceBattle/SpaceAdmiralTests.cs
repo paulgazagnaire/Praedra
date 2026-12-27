@@ -387,23 +387,24 @@ public class SpaceFightTests(ITestOutputHelper output)
         }
     }
 
-    // m7-space-battle T523 (order 159): somebody has counted how hard each fight is, and has counted the fight that stands there today; one word says it, and an Easy or a Hard enemy moves the word one step
+    // m7-space-battle T523 (order 159): somebody has counted how hard each fight is, and has counted the fight that stands there today; one word says it, for each grade from its
+    // own count. Until board order 177 (the Admiral, 2026-12-27) only Normal was counted and an Easy or a Hard enemy moved the word one step: it said "very easy" where the simple leader won 55 of 100. The ends 70 and 50 stand
+    // as they were; over 85 is very easy and under 30 very hard now, whatever the grade
     [Fact]
     public void HowHardAFightIsWasCounted()
     {
         var all = SpaceFight.All(Design);
         foreach (var f in all)
         {
-            Assert.True(f.CountedFor == f.Print, $"{f.Id} has changed since somebody counted how hard it is. Count it again and write the three numbers it prints into data/design/space-fights.csv: "
-                + $"dotnet run -c Release --project sim -- space admirals --fights {f.Id} --leads simple:normal --battles 96. (Its print today is {f.Print}; when nothing but a name has changed, that is all there is to write.)");
+            Assert.True(f.CountedFor == f.Print, $"{f.Id} has changed since somebody counted how hard it is. Count it again and write what it prints into data/design/space-fights.csv: "
+                + $"dotnet run -c Release --project sim -- space admirals --fights {f.Id} --leads simple:normal --battles 96, and the same with simple:easy and simple:hard. (Its print today is {f.Print}; when nothing but a name has changed, that is all there is to write.)");
             Assert.True(DateOnly.TryParseExact(f.CountedOn, "yyyy-MM-dd", out _), $"{f.Id}: counted on '{f.CountedOn}'");
         }
         var two = all.First(f => !f.Fleets.IsEmpty);
-        foreach (var (wins, word) in new[] { (100, HowHard.Easy), (71, HowHard.Easy), (70, HowHard.Even), (50, HowHard.Even), (49, HowHard.Hard), (0, HowHard.Hard) })
-        {
-            Assert.Equal((word - 1, word, word + 1), ((two with { Counted = wins }).Against(AdmiralGrade.Easy), (two with { Counted = wins }).Against(AdmiralGrade.Normal), (two with { Counted = wins }).Against(AdmiralGrade.Hard)));
-            Assert.All(new[] { AdmiralGrade.Easy, AdmiralGrade.Normal, AdmiralGrade.Hard }, g => Assert.Equal(word, (all[0] with { Counted = wins }).Against(g))); // five-wasps has one enemy only
-        }
+        foreach (var (wins, word) in new[] { (100, HowHard.VeryEasy), (86, HowHard.VeryEasy), (85, HowHard.Easy), (71, HowHard.Easy), (70, HowHard.Even), (50, HowHard.Even), (49, HowHard.Hard), (30, HowHard.Hard), (29, HowHard.VeryHard), (0, HowHard.VeryHard) })
+            foreach (var grade in Enum.GetValues<AdmiralGrade>())
+                Assert.Equal(word, (two with { Counted = Enum.GetValues<AdmiralGrade>().Select(g => g == grade ? wins : 60).ToImmutableArray() }).Against(grade));
+        Assert.All(all.Where(f => f.Fleets.IsEmpty), f => Assert.Single(f.Counted.Distinct())); // five-wasps has one enemy only
         // whatever makes it another fight makes it another print; its name, its line and the number of its start do not
         Assert.All(new[] { two with { Ground = "ice" }, two with { Side = 1 - two.Side }, two with { Attacker = -1 }, two with { Fleets = two.Fleets.Reverse().ToImmutableArray() }, two with { Task = "hold: Moon for 60 s" } }, f => Assert.NotEqual(two.Print, f.Print));
         Assert.Equal(two.Print, (two with { Name = "Three Lamps", Line = "", Number = 9 }).Print);

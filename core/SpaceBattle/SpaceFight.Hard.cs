@@ -1,20 +1,23 @@
+using System.Collections.Immutable;
 using System.Globalization;
 
 namespace Praedra.Core.SpaceBattle;
 
-/// <summary>How hard a battle is for whoever leads the player's side. The two ends are only reached with an enemy of another grade than Normal. rule: m7-space-battle §31.11</summary>
+/// <summary>How hard a battle is for whoever leads the player's side. rule: m7-space-battle §31.11</summary>
 public enum HowHard { VeryEasy, Easy, Even, Hard, VeryHard }
 
 public sealed partial record SpaceFight
 {
     /// <summary>Over this many wins of 100 a fight is easy; under <see cref="EvenFrom"/> it is hard, between them even. rule: m7-space-battle §31.11 (order 159)</summary>
     public const int EasyOver = 70, EvenFrom = 50;
+    /// <summary>Over this many it is very easy, and under <see cref="HardFrom"/> very hard. DEFAULT. rule: m7-space-battle §31.11 (order 177)</summary>
+    public const int VeryEasyOver = 85, HardFrom = 30;
 
     /// <summary>
-    /// What was counted: how many battles of 100 the simple leader (18) wins on the player's side against Normal, and on which day. The worth of two fleets says nothing about a fight for a place.
-    /// `sim space admirals --fights &lt;id&gt; --leads simple:normal --battles 96` counts it and prints the three columns. rule: m7-space-battle §31.11
+    /// What was counted: how many battles of 100 the simple leader (18) wins on the player's side against each grade, and on which day. The worth of two fleets says nothing about a fight for a place.
+    /// `sim space admirals --fights &lt;id&gt; --leads simple:easy --battles 96`, and the same with normal and hard, counts it and prints the columns. rule: m7-space-battle §31.11
     /// </summary>
-    public int Counted { get; init; }
+    public ImmutableArray<int> Counted { get; init; } = ImmutableArray<int>.Empty; // by grade
     public string CountedOn { get; init; } = "";
     /// <summary>The <see cref="Print"/> of the fight that was counted: another one means that the fight has changed since, and the number is an old one.</summary>
     public string CountedFor { get; init; } = "";
@@ -30,7 +33,7 @@ public sealed partial record SpaceFight
         }
     }
 
-    /// <summary>One word for the player, one step further when the enemy is Easy or Hard. A scene (five-wasps) has one enemy, whatever grade is chosen. rule: m7-space-battle §31.11, §31.1</summary>
+    /// <summary>One word for the player, from what was counted against this grade. A scene (five-wasps) has one enemy and one number, whatever grade is chosen. rule: m7-space-battle §31.11, §31.1</summary>
     public HowHard Against(AdmiralGrade grade) =>
-        (Counted > EasyOver ? HowHard.Easy : Counted >= EvenFrom ? HowHard.Even : HowHard.Hard) + (Fleets.IsEmpty ? 0 : (int)grade - (int)AdmiralGrade.Normal);
+        Counted[(int)grade] switch { > VeryEasyOver => HowHard.VeryEasy, > EasyOver => HowHard.Easy, >= EvenFrom => HowHard.Even, >= HardFrom => HowHard.Hard, _ => HowHard.VeryHard };
 }
