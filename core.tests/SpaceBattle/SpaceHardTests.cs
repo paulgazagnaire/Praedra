@@ -221,16 +221,24 @@ public class SpaceHardTests(ITestOutputHelper output)
         Assert.True(atOnce >= 40); Assert.True(later * 3 <= atOnce);
     }
 
-    // m7-space-battle T698: hard is hard (board, 2026-12-27 07:59): over all named fights that have fleets, eight starts each, the simple leader wins 35 to 45 of 100. 104 battles are worth plus or minus 5 of 100, so this asks for 31 to
-    // 52 of them; the Hard before the rule lost 58 of 100, 60 of them
+    // the fights T698 was written for, 104 battles together. A fight that came later answers for itself (HardIsHardInTheFightsThatCameSince)
+    private static readonly string[] Thirteen = { "two-lamps", "no-cover", "river-of-stone", "the-convoy", "rose-weather", "between-the-floes", "no-way-out", "thunderheads", "the-canyon", "among-the-dead", "night-shift", "what-the-hand-left", "burn-the-books" };
+
+    // m7-space-battle T698: hard is hard (board, 2026-12-27 07:59): over the thirteen named fights that had fleets then, eight starts each, the simple leader wins 35 to 45 of 100. 104 battles are worth plus or minus 5 of 100, so this
+    // asks for 31 to 52 of them; the Hard before the rule lost 58 of 100, 60 of them
     [Fact, Trait("Category", "Play")]
-    public void HardIsHard()
+    public void HardIsHard() => Hard(Thirteen.Select(id => Led.Single(f => f.Id == id)).ToArray());
+
+    // m7-space-battle T698: the same question, with the same marks, to the fights that have come since: 104 battles together again, shared out evenly among them (the Admiral, 2026-12-27 15:58, as in T658)
+    [Fact, Trait("Category", "Play")]
+    public void HardIsHardInTheFightsThatCameSince() => Hard(Led.Where(f => !Thirteen.Contains(f.Id)).ToArray());
+
+    private void Hard(SpaceFight[] fights)
     {
-        const int Starts = 8;
-        var ends = new (bool Won, SpaceEndReason Why)[Led.Length * Starts];
+        var ends = new (bool Won, SpaceEndReason Why)[104];
         Parallel.For(0, ends.Length, k => // every battle has its own numbers: the order in which they are fought changes nothing
         {
-            var fight = Led[k / Starts]; ulong n = 400 + (ulong)(k % Starts); var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, true); int side = 1 - fight.Side;
+            var fight = fights[k % fights.Length]; ulong n = 400 + (ulong)(k / fights.Length); var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, true); int side = 1 - fight.Side;
             ISpaceCommander you = new SimpleEnemy(fight.Side), foe = SpaceFight.Enemy(scene, side, AdmiralGrade.Hard, n);
             while (b.Result == null)
             {
@@ -241,7 +249,7 @@ public class SpaceHardTests(ITestOutputHelper output)
             ends[k] = (b.Result.Winner == fight.Side, b.Result.Reason);
         });
         int won = ends.Count(e => e.Won);
-        output.WriteLine($"{won} of {ends.Length}: " + string.Join(", ", Led.Select((f, i) => $"{f.Id} {ends.Skip(i * Starts).Take(Starts).Count(e => e.Won)}")));
+        output.WriteLine($"{won} of {ends.Length}: " + string.Join(", ", fights.Select((f, i) => $"{f.Id} {ends.Where((_, k) => k % fights.Length == i).Count(e => e.Won)}")));
         Assert.InRange(won, 31, 52);
         Assert.DoesNotContain(ends, e => e.Why == SpaceEndReason.Cap);
     }
