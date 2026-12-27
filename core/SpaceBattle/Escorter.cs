@@ -89,6 +89,7 @@ internal struct Escorter
     private const int WeavePercent = 5;         // of that speed: when its place moves faster than this it does not circle, it flies with it and weaves,
     private const int WithPercent = 45;         // and with a place faster than this part of its top speed it flies straight
     private const int TurnBackPercent = 200;    // of a quarter turn of its nose: so long before it is abeam of its place it turns back
+    private const int WellAwayCos1000 = -500;   // more than 120 degrees off the way it wants it flies well away from it, as in Pilot: it brakes, and brakes on until it is less than 90 off
     private const int DartTurnPercent = 80;     // of the room that its nose needs for a turn at that speed: the circle
 
     private readonly SpaceClass _c;
@@ -142,7 +143,7 @@ internal struct Escorter
         bool rests = Rests(_way, escorted, k), lies = rests && !_c.Small && threat == null;
         if (lies && far == _post.FarMm && d < CircleMm) { Lie(m, friend, out thrust, out nose); return; }
         if (_aside != 0 && LetsPass(m, escorted, k, out wx, out wy)) { }
-        else if (_darts && threat != null) Dart(m, _post.At(escorted, threat, k), _post.At(escorted, threat, k + PaceTicks), far == _post.FarMm, dx, dy, d, out wx, out wy);
+        else if (_darts && threat != null) Dart(m, _post.At(escorted, threat, k), _post.At(escorted, threat, k + PaceTicks), friend, far == _post.FarMm, dx, dy, d, out wx, out wy);
         else if (rests && !lies && far == _post.FarMm && d < 2 * CircleMm)
         {
             // clockwise round its place, and out or in to the circle
@@ -167,8 +168,11 @@ internal struct Escorter
             wx = (bx - ax) * 1000 / PaceTicks + (d == 0 ? 0 : dx * close / d); wy = (by - ay) * 1000 / PaceTicks + (d == 0 ? 0 : dy * close / d);
         }
         Past(_c, m, near, ref wx, ref wy);
-        if (_darts && threat != null) Bend(m, _way, _top, ref wx, ref wy);
         long w = SpaceMath.Length(wx, wy);
+        // called back from afar: it brakes with its jets while its nose comes round, and does not swing out in a wide bend at full speed. rule: m7-space-battle §8 (Escort), order 175
+        bool back = _p.RealShells && d > 2 * _circle && m.Speed * 100 > _top * _p.SlideFloorPercent && (wx * m.VX + wy * m.VY) / Math.Max(1, w) * 1000 < m.Speed * (B.Jets ? 0 : WellAwayCos1000);
+        if (_darts && threat != null && !back) Bend(m, _way, _top, ref wx, ref wy);
+        w = SpaceMath.Length(wx, wy);
         if (w > _top) { wx = wx * _top / w; wy = wy * _top / w; }
         long ex = wx - m.VX, ey = wy - m.VY, off = SpaceMath.Length(ex, ey), v = m.Speed;
         nose = off * 100 > _top * OnPercent || B.Main ? SpaceMath.Direction(ex, ey) : w * 100 > _top * OnPercent ? SpaceMath.Direction(wx, wy) : m.H;
@@ -177,7 +181,7 @@ internal struct Escorter
         bool brakes = B.Jets ? backV > 0 : backV * 100 > _top * OnPercent; // a little too much is no reason to leave the engines dark
         int wish = w * 100 > _top * OnPercent ? SpaceMath.Direction(wx, wy) : m.H;
         // slow and with the nose not there yet: some way along the nose while it turns. rule: m7-space-battle §10.6
-        if (v < _way && w >= _way / 2 && Math.Abs(SpaceMath.Delta(m.H, brakes ? wish : nose)) > _p.LightUpDegrees * SpaceMath.Degree)
+        if (!back && v < _way && w >= _way / 2 && Math.Abs(SpaceMath.Delta(m.H, brakes ? wish : nose)) > _p.LightUpDegrees * SpaceMath.Degree)
         {
             if (brakes) nose = wish;
             if (B.Jets && B.JetTicks >= _p.MinBurnTicks) Pilot.Dark(ref B.Jets, ref B.JetTicks);
@@ -223,9 +227,14 @@ internal struct Escorter
     /// The speed a small ship wants in a fight: toward its place as fast as it can, and once there round it in a circle that moves with the place. It never asks
     /// for less than its least speed: what the place itself does not need goes into the circle. rule: m7-space-battle §8 (Escort), §10.7
     /// </summary>
-    private readonly void Dart(in Motion m, (long X, long Y) a, (long X, long Y) b, bool there, long dx, long dy, long d, out long wx, out long wy)
+    private readonly void Dart(in Motion m, (long X, long Y) a, (long X, long Y) b, in Motion friend, bool there, long dx, long dy, long d, out long wx, out long wy)
     {
-        long px = (b.X - a.X) * 1000 / PaceTicks, py = (b.Y - a.Y) * 1000 / PaceTicks, p = SpaceMath.Length(px, py), v = _way * DartOverPercent / 100;
+        long px = (b.X - a.X) * 1000 / PaceTicks, py = (b.Y - a.Y) * 1000 / PaceTicks, v = _way * DartOverPercent / 100;
+        // far off, its place counts as if it flew along with the friend, and it goes there at full speed. Where friend and enemy pass one another the place swings round the friend faster than any ship can
+        // fly: whoever copies that from kilometres away flies off to somewhere else. rule: m7-space-battle §8 (Escort), order 175
+        bool afar = _p.RealShells && d >= 2 * _circle;
+        if (afar) (px, py) = (friend.VX, friend.VY);
+        long p = SpaceMath.Length(px, py);
         d = Math.Max(1, d);
         // p, the speed of the place, is above 0 in here: the weaving divides by it
         if (there && d < 2 * _circle && p * 100 > v * WeavePercent)
@@ -249,9 +258,16 @@ internal struct Escorter
             long g = Math.Max(1, SpaceMath.Length(gx, gy));
             gx = gx * 1000 / g; gy = gy * 1000 / g;
         }
-        else v = Math.Max(v, Math.Min(_top, SpaceMath.Length(px + gx * _top / 1000, py + gy * _top / 1000)));
+        else v = afar ? _top : Math.Max(v, Math.Min(_top, SpaceMath.Length(px + gx * _top / 1000, py + gy * _top / 1000)));
         // so much along the way round that the whole is as fast as wanted
-        long with = (px * gx + py * gy) / 1000, more = p >= v ? 0 : SpaceMath.Root(with * with + v * v - p * p) - with;
+        long with = (px * gx + py * gy) / 1000, meets = with * with + v * v - p * p;
+        if (afar && p >= v)
+        {
+            // its friend is the faster one: where it comes toward the escort they meet, else straight after it
+            if (with >= 0 || meets < 0) (px, py, with, meets) = (0, 0, 0, v * v);
+            p = 0;
+        }
+        long more = p >= v ? 0 : SpaceMath.Root(meets) - with;
         wx = px + gx * more / 1000; wy = py + gy * more / 1000;
     }
 
