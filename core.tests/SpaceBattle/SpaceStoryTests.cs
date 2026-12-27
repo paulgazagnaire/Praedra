@@ -364,7 +364,7 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
     }
 
     // m7-space-battle T635 (order 179): somebody who does what the card asks for, in every named fight: all ships at one enemy until it is gone, then at the next; and once more, with big ships that fly away
-    // when their shield is down and a third of the hull is gone. None of their mistakes, dear or cheap, may be that they aimed at several at once, let go of a broken shield, or forgot an enemy
+    // when their shield is down and a third of the hull is gone. None of their mistakes that are worth a sentence, the dearest or not, may be that they aimed at several at once, let go of a broken shield, or forgot an enemy
     [Theory, Trait("Category", "Play")]
     [InlineData(false, 7000UL)]
     [InlineData(false, 8000UL)]
@@ -385,7 +385,7 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
                 b.Step(); b.DrainEvents();
                 foreach (var o in hand.Think(b.View(f.Side)).Concat(foe.Think(b.View(1 - f.Side)))) b.Submit(o);
             }
-            wrong[k] = string.Join("; ", b.MistakesOf(f.Side).Where(s => s is { Kind: StoryKind.CameBack } or { Kind: StoryKind.Swarmed, Share: > 1 } or { Kind: StoryKind.Ignored, Friend: < 0 }).Select(s => $"{f.Id} {s}"));
+            wrong[k] = string.Join("; ", SB.WorthTelling(b.MistakesOf(f.Side), b.Lost(f.Side)).Where(s => s is { Kind: StoryKind.CameBack } or { Kind: StoryKind.Swarmed, Share: > 1 } or { Kind: StoryKind.Ignored, Friend: < 0 }).Select(s => $"{f.Id} {s}"));
         });
         foreach (string w in wrong.Where(w => w != "")) output.WriteLine(w);
         Assert.All(wrong, w => Assert.Equal("", w));

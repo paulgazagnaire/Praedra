@@ -67,6 +67,7 @@ public sealed partial class SpaceBattle
     private readonly SortedDictionary<int, List<int>> _shotAt = new();          // by ship: the ticks in which somebody fired at it
     private readonly SortedDictionary<int, List<int>> _aimedAt = new();         // the same, only what a big ship meant to hit
     private readonly SortedDictionary<int, int> _prey = new(), _shieldBy = new(); // by unit: at whom it fired last; by ship: who broke its shield last
+    private readonly SortedDictionary<int, int> _freeAt = new();                // by ship: when it was done with its last order
 
     private void NoteShot(SpaceShip by, SpaceShip t, GunKind gun)
     {
@@ -84,11 +85,11 @@ public sealed partial class SpaceBattle
 
     /// <summary>
     /// A big ship means to hit this one: the target of its attack, or without an attack whoever its main guns fire at. What the other guns and the CIWS take on the way is no choice of anybody's,
-    /// nor what a ship without a shield fires at while it is told to get away, nor whom it goes for by itself in the moment after its enemy is gone, before it is told who is next; and small ships break
+    /// nor what a ship without a shield fires at while it is told to get away, nor whom it shoots at by itself in the moment after its order is done, before it is told who is next; and small ships break
     /// no shield. rule: m7-space-battle §15.7 (Swarmed)
     /// </summary>
     private bool Aims(SpaceShip by, SpaceShip t, GunKind gun) =>
-        by.Squadron == null && !by.Class.Small && !(by.OwnWill && Tick - by.ToldAt < NextTicks) && (by.Order is { Kind: SpaceOrderKind.Attack } o ? o.Target == t.Id : gun != GunKind.Ciws && !Saved(by));
+        by.Squadron == null && !by.Class.Small && !((by.OwnWill || by.Order == null) && Tick - _freeAt.GetValueOrDefault(by.Id, -NextTicks) < NextTicks) && (by.Order is { Kind: SpaceOrderKind.Attack } o ? o.Target == t.Id : gun != GunKind.Ciws && !Saved(by));
 
     /// <summary>It does what it was told, and flies away from this enemy: home, or to a place that is further from it. A ship that was sent at it is not being saved: whether it goes there alone, or with
     /// its weak side to the guns, is its player's doing. rule: m7-space-battle §15.7 (order 179)</summary>
@@ -176,7 +177,7 @@ public sealed partial class SpaceBattle
     private long Worth(in Blow b) => Worth(b.At, b.Hull);
     private long Worth(int unit, long hull) => hull * 1000 * _units[unit].Class.Cost / Math.Max(1, _units[unit].Class.HullMilli);
     private int Ship(int unit) => _units[unit].Squadron is { } q ? q.Carrier : unit;
-    private long Lost(int side) => _blows.Where(b => _units[b.At].Side == side).Sum(b => Worth(b)) + _swept.Where(s => _units[s.At].Side == side).Sum(s => Worth(s.At, s.Hull));
+    internal long Lost(int side) => _blows.Where(b => _units[b.At].Side == side).Sum(b => Worth(b)) + _swept.Where(s => _units[s.At].Side == side).Sum(s => Worth(s.At, s.Hull));
 
     /// <summary>The mistake this side paid most for, a missing escort before all others; null when none of them is worth a sentence. rule: m7-space-battle §15.7</summary>
     public SpaceStory? MistakeOf(int side) => Best(Unguarded(side), Lost(side)) ?? Best(MistakesOf(side), Lost(side));
@@ -193,8 +194,9 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>The dearest one; of two that cost the same the one that comes first.</summary>
-    private static SpaceStory? Best(IEnumerable<SpaceStory> all, long lost) =>
-        lost <= 0 ? null : all.Select(s => s with { Percent = (int)Math.Min(100, 100 * s.Worth / lost) }).Where(s => s.Percent >= TellsPercent).MaxBy(s => s.Worth);
+    private static SpaceStory? Best(IEnumerable<SpaceStory> all, long lost) => WorthTelling(all, lost).MaxBy(s => s.Worth);
+    internal static IEnumerable<SpaceStory> WorthTelling(IEnumerable<SpaceStory> all, long lost) =>
+        lost <= 0 ? [] : all.Select(s => s with { Percent = (int)Math.Min(100, 100 * s.Worth / lost) }).Where(s => s.Percent >= TellsPercent);
 
     private IEnumerable<SpaceStory> Ignored(int side)
     {

@@ -626,6 +626,7 @@ public sealed partial class SpaceBattle
     {
         var order = s.Order!;
         if (order.Until >= 0 && !_ships[order.Until].Gone) { Take(s, GoesIn(order), s.OwnWill); return; } // whom it covered is gone: the attack goes on, or it covers the next one
+        _freeAt[s.Id] = Tick; // for the card (§15.7)
         DropOrder(s);
         if (Data.Params.FightsOn && (order.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort || order.HuntsOn) && s.Behaviour != SpaceBehaviour.Passive)
         {
