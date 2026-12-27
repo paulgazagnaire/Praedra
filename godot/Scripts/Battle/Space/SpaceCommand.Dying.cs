@@ -71,8 +71,15 @@ public partial class SpaceCommand
             if (!waits) _third.Add(s.Id); else if (!_asksLater.Add(s.Id)) continue; /* the second one within 20 seconds has its line of news and is asked about when they are over, if it is still dying then (the Admiral, order 176: before, it was never asked about again, and the flagship went that way) */ _dyingWhy.Add((s.Id, why, _clock)); if (first || why == "asked") Put(s.Id, DyingWords(s), true);
         }
         if (!stops) return;
-        _dying = [.. asks.Select(s => s.Id)]; _dyingStops++; _dyingAt = _clock; _dyingSince = _stoppedAt = _real; _host.Paused = true; _stopFor = asks.Length > 1 ? $"{Few1(asks.Length)} of your ships are dying. " : $"Your {asks[0].Class.Name} is dying{(StillFor(asks[0].Id) is <= Tells1 and var secs ? $", {Math.Max(1, Mathf.RoundToInt(secs))} s left" : "")}. "; _wasChosen ??= [.. _chosen]; _askedFor = _dying; Choose(_dying); ShowDying();
+        _dying = [.. asks.Select(s => s.Id)]; _takes.Clear(); _dyingStops++; _dyingAt = _clock; _dyingSince = _stoppedAt = _real; _host.Paused = true; _stopFor = asks.Length > 1 ? $"{Few1(asks.Length)} of your ships {(asks.All(Third) ? "are" : "may be")} dying. " : DyingSays(asks[0]); _wasChosen ??= [.. _chosen]; _askedFor = _dying; Choose(_dying); ShowDying();
     }
+
+    /// <summary>Why it stops for one ship. The seconds are what its hull lasts at the rate of the last six, no promise: over 104 battles of the named fights, Normal against Normal, 97 of 211 ships that were told a number lived more than twice as long, 43 of those to the end. So it says "at this rate", and a ship with more than a third of its hull "may be" dying.</summary>
+    string DyingSays(Rules.ShipView s)
+    {
+        string rate = StillFor(s.Id) is <= Tells1 and var secs ? $": {Math.Max(1, Mathf.RoundToInt(secs))} s at this rate" : ""; return $"Your {s.Class.Name} {(Third(s) ? "is" : "may be")} dying{rate}. ";
+    }
+    bool Third(Rules.ShipView s) => s.Hull * 100 < s.Class.HullMilli * _screen.DyingPercent;
 
     int[] _wasChosen, _askedFor = []; // who was chosen when it stopped for a dying ship, null: nothing to bring back; the ships it stopped for
     public bool HalfOrder => _backing || _turns || _holds || _strikes; float _halfAt; // the key is pressed, the place is not said yet; and the last moment when that was not so
@@ -105,9 +112,20 @@ public partial class SpaceCommand
         _panels = false; _restsAt = _mouse; _goal = null; _width = 0; if (to.Look != _eye.Look || to.Across != _eye.Across) _eye.Go(look: to.Look, across: to.Across);
     }
 
-    /// <summary>The buttons that can help are lit while the battle stands for a dying ship and until it has been told something. Counted over 90 such ships (69-the-big-night/records/time-to-decide.txt): of those that can still get out in time 61 of 100 that retreat live to the end, 38 that back up, 29 that are told nothing; of the others 16, 18 and 10, so there only the button lights that buys a minute.
-    /// Turning is not one of them: a fresh side to the enemy saves no more than no order at all.</summary>
-    bool Lights(string button) => Pleads && (button == "Back up" || button == "Retreat" && _chosen.Any(i => _dying.Contains(i) && InTime(i))); bool Pleads => _dying.Length > 0 && _host.Paused && _chosen.Any(i => _dying.Contains(i) && _sent.GetValueOrDefault(i, -99) < _dyingSince);
+    /// <summary>Only Retreat lights up while the battle stands for a dying ship, until it has been told something, and also when it may be too late. Counted over 86 such ships (69-the-big-night/records/when-to-ask.txt): alive at the end are 27 of 100 that are told nothing, 32 that back up and 48 that retreat; of those for whom it is too late by the forecast 9, 14 and 24. Turning saves no more than no order at all.</summary>
+    bool Lights(string button) => Pleads && button == "Retreat" && _chosen.Any(i => _dying.Contains(i) && CanGo(i)); bool Pleads => _dying.Length > 0 && _host.Paused && _chosen.Any(i => _dying.Contains(i) && _sent.GetValueOrDefault(i, -99) < _dyingSince);
+
+    readonly Dictionary<int, int> _takes = new(); // seconds that a retreat of each of them takes, asked once when it stops
+    /// <summary>The second line under the clock while it stands for a dying ship: "Retreat takes more than 2 min: it may not make it." The rules' forecast is a straight way at full speed, and a big ship is slower than that (an Edict: 150 s said, 221 needed, the critic of 27 December). So from a minute on it says only what is sure.</summary>
+    string RetreatTakes()
+    {
+        if (!Pleads) return ""; int[] go = [.. _dying.Where(i => _chosen.Contains(i) && CanGo(i))]; if (go.Length == 0) return _dying.Length != 1 || _view.Ship(_dying[0]) is not { } s ? "" : s.HeldBy is int by ? $"Held by the {_log.Ships[by].Class}: break its shield." : s.CannotLeave is { } why ? $"{Why(why)}: it cannot leave." : "It is held here and cannot jump."; int longest = 0, late = 0;
+        foreach (int i in go) { if (!_takes.TryGetValue(i, out int takes)) _takes[i] = takes = Rules.WayOut.Takes(_view, i); longest = Math.Max(longest, takes); if (takes > StillFor(i) || _tooLate.Contains(i)) late++; }
+        return $"Retreat takes {AboutTime(longest)}{(late == 0 ? "." : go.Length == 1 ? ": it may not make it." : late == go.Length ? ": they may not make it." : ": not all may make it.")}";
+    }
+    public static string AboutTime(int seconds) => seconds >= 120 ? "more than 2 min" : seconds >= 60 ? "more than 1 min" : $"about {Math.Max(5, (seconds + 2) / 5 * 5)} s";
+    /// <summary>Its jump drive works and nobody holds it.</summary>
+    public bool CanGo(int ship) => _view.Ship(ship) is { CannotLeave: null } s && !KeptHere(s);
 
     // ---------------------------------------------------------------- straight away from whoever hurts it
 

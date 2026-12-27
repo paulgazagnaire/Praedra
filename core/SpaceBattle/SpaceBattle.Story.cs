@@ -39,6 +39,12 @@ public sealed record SpaceStory(StoryKind Kind, int Own, int Enemy, long Worth, 
     public int Count { get; init; }
 }
 
+public sealed partial record SpaceScene
+{
+    /// <summary>The fleets belong to the fight and nobody chose them: the card names no ship that somebody should have brought. rule: m7-space-battle §15.7 (No escort)</summary>
+    public bool FleetsGiven { get; init; }
+}
+
 // What decided a battle, for the card. Everything here is written down and read by nobody in the battle. rule: m7-space-battle §15.7
 public sealed partial class SpaceBattle
 {
@@ -266,11 +272,11 @@ public sealed partial class SpaceBattle
 
     /// <summary>
     /// The engines of a big ship were hit twice or more, most of it by small ships from behind, and its side never had an armed small ship to keep them off: that is the lesson, whatever else cost more (the
-    /// Admiral, 26 December, 19:01). In 60 raids of five Wasps and a Rake the engines of a lone Mandate were out in 48, with one Writ beside it in 19. rule: m7-space-battle §15.7 (No escort)
+    /// Admiral, 26 December, 19:01). In 60 raids of five Wasps and a Rake the engines of a lone Mandate were out in 48, with one Writ beside it in 19. Nobody is told so who could not bring one, because the fight has its fleets. rule: m7-space-battle §15.7 (No escort)
     /// </summary>
     private IEnumerable<SpaceStory> Unguarded(int side)
     {
-        if (_ships.Any(s => s.Side == side && Guards(s))) yield break;
+        if (Scene.FleetsGiven || _ships.Any(s => s.Side == side && Guards(s))) yield break;
         foreach (var g in _engineHits.Where(h => _units[h.At].Side == side && !_units[h.At].Class.Small).GroupBy(h => h.At).OrderBy(g => g.Key))
         {
             var small = g.Where(h => h.Small && _units[h.By].Squadron == null).GroupBy(h => _units[h.By].Class.Name).OrderByDescending(q => q.Count()).ThenBy(q => q.Key, StringComparer.Ordinal).ToList();
