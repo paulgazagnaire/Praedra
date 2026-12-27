@@ -166,7 +166,7 @@ public partial class SpaceScene
         for (int i = Hull; i < N; i++)
         {
             float old = closes * (i - Hull) / (N - 1 - Hull), then = Math.Max(0, t - old); var pose = fl.Pose(then); var stern = pose * new Vector3(0, 0, k.Length * 0.5f); var step = band[i - 1].at - stern; step.Y = 0; if (step.Length() > 1) way = step.Normalized();
-            band[i] = (stern, way, old / closes, then > 0 ? sight * InSight(s, then) : 0);
+            band[i] = (stern, way, old / closes, then > 0 ? sight * InSight(s, then) : 0); if (band[i].strong > 0.01f) _clouds?.Cut(stern, half * 3);
         }
         Field.Band(band, half * Roads, (int)MathF.Round(half / SpaceLook.Unit * 10));
     }
