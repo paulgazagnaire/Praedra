@@ -312,6 +312,9 @@ public static class SpaceShips
     }
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Plan> _plans = new();
 
+    /// <summary>Whether a plate of the hull stands on this line: whether the place it begins at is hidden from an eye on that side. In the ship's own axes.</summary>
+    public static bool Behind(this Kind k, Vector3 at, Vector3 way) => First(k, at, way) != null;
+
     /// <summary>How far off the first plate on a line is.</summary>
     static float? First(Kind k, Vector3 at, Vector3 way)
     {

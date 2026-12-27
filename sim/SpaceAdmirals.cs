@@ -323,7 +323,7 @@ internal static partial class SpaceCmd
             Console.WriteLine($"   {players[i % players.Length],-8} wins {b.Count(x => x.Winner == f.Side) * 100 / battles,3}%, lost {b.Average(x => x.CostLost[f.Side]):F0} v {b.Average(x => x.CostLost[1 - f.Side]):F0}, {t[0] / 10}/{t[t.Count / 2] / 10}/{t[^1] / 10} s, "
                 + $"{string.Join(" ", b.GroupBy(x => x.Why).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}; stands over 25 s {b.Count(x => x.LongestStand > StandTicks)}; enemy {string.Join(" ", b.SelectMany(x => x.Plans[1 - f.Side].Split('>')).Where(p => p != "").GroupBy(p => p).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}"))}; refused {b.Sum(x => x.Refused[f.Side])}/{b.Sum(x => x.Refused[1 - f.Side])}; "
                 + $"after one it does not see {b.Sum(x => x.Ghosts[f.Side * 2])}/{b.Sum(x => x.Ghosts[2 - f.Side * 2])} s in {b.Count(x => x.Ghosts[0] + x.Ghosts[2] > 0)}, after a small one {b.Sum(x => x.Ghosts[f.Side * 2 + 1])}/{b.Sum(x => x.Ghosts[3 - f.Side * 2])} s");
-            if (players[i % players.Length] == "simple" && enemy == "normal") Console.WriteLine($"   space-fights.csv, counted: {f.Id} {b.Count(x => x.Winner == f.Side) * 100 / battles},{DateTime.Today:yyyy-MM-dd},{f.Print}");
+            if (players[i % players.Length] == "simple" && (enemy is "easy" or "normal" or "hard")) Console.WriteLine($"   space-fights.csv, {(enemy == "normal" ? "counted" : $"counted_{enemy}")}: {f.Id} {b.Count(x => x.Winner == f.Side) * 100 / battles},{DateTime.Today:yyyy-MM-dd},{f.Print}");
         }
     }
 

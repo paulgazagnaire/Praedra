@@ -26,7 +26,7 @@ public sealed class SpaceRecord
     private int _at;
     private List<string>? _read; // the lines of a record from a file
 
-    private SpaceRecord(SpaceScene scene, ulong dice, ulong numbers) { Scene = scene.Name; Start = scene.Number; Dice = dice; Numbers = numbers; Ships = scene.Ships; Squadrons = scene.Squadrons; Set = scene.Ground == null ? null : (scene.IsWide, scene.Attacker, scene.FirstSide); if (scene.Ground is { } place) (Turn, Mirrored, Wrecks) = (place.Turn, place.Mirrored, place.Wrecks); Admirals = scene.Admirals; Hot = scene.HotSide; Runs = scene.Runs; Charges = scene.Charges; Person = scene.Person; MostSquadrons = scene.MostSquadrons; Task = scene.Task; }
+    private SpaceRecord(SpaceScene scene, ulong dice, ulong numbers) { Scene = scene.Name; Start = scene.Number; Dice = dice; Numbers = numbers; Ships = scene.Ships; Squadrons = scene.Squadrons; Set = scene.Ground == null ? null : (scene.IsWide, scene.Attacker, scene.FirstSide); if (scene.Ground is { } place) (Turn, Mirrored, Wrecks) = (place.Turn, place.Mirrored, place.Wrecks); Admirals = scene.Admirals; Hot = scene.HotSide; Runs = scene.Runs; Charges = scene.Charges; Person = scene.Person; MostSquadrons = scene.MostSquadrons; Task = scene.Task; Undrawn = scene.Undrawn; EasyGapS = scene.EasyGapS; }
 
     public string Scene { get; private init; }
     /// <summary>Which start of the scene, see <see cref="SpaceScene.Start"/>; only for whoever reads it: the places themselves are written down.</summary>
@@ -59,6 +59,8 @@ public sealed class SpaceRecord
     public int Person { get; private init; } = -1;
     /// <summary>rule: m7-space-battle §31.7</summary>
     public SpaceTask? Task { get; private init; }
+    public ImmutableArray<AdmiralPlan> Undrawn { get; private init; } = ImmutableArray<AdmiralPlan>.Empty;
+    public int EasyGapS { get; private init; }
     /// <summary>Which game wrote it, in the words of the caller, on one line.</summary>
     public string Version { get; set; } = "";
     /// <summary>The last tick written down.</summary>
@@ -109,6 +111,8 @@ public sealed class SpaceRecord
         if (Charges) lines.Add("charges");
         if (Person >= 0) lines.Add($"person {Person}");
         if (Task is { } task) lines.Add($"task {task.Kind} {task.Side} {task.Ready} {task.Ships.Length}{string.Concat(task.Ships.Select(i => $" {i}"))}{(task.Home > 0 || task.Place != null ? $" {task.Home}" : "")}{(task.Place is { } p ? $" {p.X} {p.Y} {p.ReachMm} {Joined(p.Name)}" : "")}");
+        if (!Undrawn.IsEmpty) lines.Add($"undrawn {string.Join(' ', Undrawn)}");
+        if (EasyGapS > 0) lines.Add($"gap {EasyGapS}");
         foreach (var s in Ships)
             lines.Add($"ship {Joined(s.Class)} {s.X} {s.Y} {s.Heading} {(s.FullSpeed ? 1 : 0)} {s.Escorts}"
                 + (Set == null && s.Bearing == 0 && s.HullMilli < 0 && s.Hits.IsEmpty && s.Squadrons.IsEmpty && !s.Waits ? "" // as a record always was
@@ -161,10 +165,11 @@ public sealed class SpaceRecord
         bool whole = false;
         (bool, int, int)? set = null;
         Admirals admirals = default;
-        int hot = -1, runs = -1, person = -1, turn = 0, most = 0; bool charges = false;
+        int hot = -1, runs = -1, person = -1, turn = 0, most = 0, gap = 0; bool charges = false;
         bool mirrored = false;
         SpaceTask? task = null;
         var wrecks = ImmutableArray.CreateBuilder<OldWreck>();
+        var undrawn = ImmutableArray.CreateBuilder<AdmiralPlan>();
         var ships = ImmutableArray.CreateBuilder<SpaceStart>();
         var squadrons = ImmutableArray.CreateBuilder<SquadronStart>();
         for (int i = 1; i < lines.Count; i++)
@@ -181,6 +186,8 @@ public sealed class SpaceRecord
                 case "runs": runs = w.Int(); break;
                 case "charges": charges = true; break;
                 case "person": person = w.Int(); break;
+                case "gap": gap = w.Int(); break;
+                case "undrawn": while (w.More) undrawn.Add(Enum.Parse<AdmiralPlan>(w.Next())); break;
                 case "task": var kind = Enum.Parse<SpaceTaskKind>(w.Next()); int guard = w.Int(), ready = w.Int(); task = new SpaceTask(kind, guard, w.Many(w.Int(), (ref Words x) => x.Int()), ready, w.More ? w.Int() : 0); if (w.More) task = task with { Place = new GroundMark(X: w.Long(), Y: w.Long(), ReachMm: w.Long(), Name: w.Next().Replace('_', ' ')) }; break;
                 case "ground": set = (w.Int() == 1, w.Int(), w.Int()); if (w.More) (turn, mirrored) = (w.Int(), w.Int() == 1); break;
                 case "wrecks": while (w.More) wrecks.Add(OldWreck.Parse(w.Next())); break;
@@ -198,7 +205,7 @@ public sealed class SpaceRecord
             }
         }
         return new SpaceRecord(new SpaceScene(scene, 1, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceShape>.Empty, ships.ToImmutable()) { Number = start, Squadrons = squadrons.ToImmutable() }, dice, numbers)
-            { Version = version, Ticks = end, Whole = whole, Set = set, Turn = turn, Mirrored = mirrored, Wrecks = wrecks.ToImmutable(), Admirals = admirals, Hot = hot, Runs = runs, Charges = charges, Person = person, MostSquadrons = most, Task = task, _read = lines.ToList() };
+            { Version = version, Ticks = end, Whole = whole, Set = set, Turn = turn, Mirrored = mirrored, Wrecks = wrecks.ToImmutable(), Admirals = admirals, Hot = hot, Runs = runs, Charges = charges, Person = person, MostSquadrons = most, Task = task, Undrawn = undrawn.ToImmutable(), EasyGapS = gap, _read = lines.ToList() };
     }
 
     // ---- fought again
@@ -255,7 +262,7 @@ public sealed class SpaceRecord
 
     /// <summary>The same battle before its first tick.</summary>
     public SpaceBattle Begin(string designDir, SpaceData data, bool log = false, bool events = false) =>
-        SpaceBattle.Create(Field(designDir, data) with { Ships = Ships, Squadrons = Squadrons, Number = Start, Admirals = Admirals, HotSide = Hot, Runs = Runs, Charges = Charges, Person = Person, MostSquadrons = MostSquadrons, Task = Task }, data, Dice, log, events);
+        SpaceBattle.Create(Field(designDir, data) with { Ships = Ships, Squadrons = Squadrons, Number = Start, Admirals = Admirals, HotSide = Hot, Runs = Runs, Charges = Charges, Person = Person, MostSquadrons = MostSquadrons, Task = Task, Undrawn = Undrawn, EasyGapS = EasyGapS }, data, Dice, log, events);
 
     private SpaceScene Field(string designDir, SpaceData data)
     {

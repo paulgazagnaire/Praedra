@@ -94,6 +94,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     {
         _p.Look(v); _placed.Clear();
         if (_p.Own.Count == 0) return;
+        Feel();
         Rear();
         if (_p.Seen.Count > 0) _seenAt = v.Tick;
         Hurts();
@@ -105,6 +106,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         Seek();
         if (_stage == Stage.Approach) Approach();
         else if (_stage == Stage.Search) Search();
+        else if (Beginner) OneByOne();
         else Told();
         Hunt();
         Shelter();

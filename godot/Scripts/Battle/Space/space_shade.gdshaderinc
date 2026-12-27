@@ -15,6 +15,8 @@ float shade_on_gas(vec2 p) {
 }
 // What the thick clouds leave of the sun, with a soft edge. u: the spot of gas behind it, seen from the sun, 0 to 1; up: how high over the gas it is.
 float under_clouds(vec2 u, float up) { vec2 c = textureLod(shade_clouds, u, 0.0).rg; return 1.0 - c.r * smoothstep(-2.0, 2.0, c.g * shade_high - up); }
+// How much of the sun is gone down in the depth of the gas, for what lies flat under the battle: all that a cloud takes; a rock is small beside that depth, so its shadow is half filled and soft.
+float gone_below(vec2 u) { return max(textureLod(shade_clouds, u, 0.0).r, 0.45 * (1.0 - textureLod(shade_map, u, 5.0).r)); }
 float shade_at(vec3 p) { // units
 #ifdef NO_SHADE
 	return 1.0;

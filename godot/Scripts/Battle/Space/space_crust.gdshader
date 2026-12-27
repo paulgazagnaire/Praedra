@@ -93,8 +93,13 @@ void fragment() {
 	vec3 hot = vec3(0.0); if (top < 0.5) { float seam = step(0.60, h1(vec2(id, 23.0))) * smoothstep(0.10, 0.42, deep) * smoothstep(0.44, 0.62, texture(steel, vec2(UV.x * 0.05, id * 0.37)).r) * (0.45 + 0.55 * cut), at = abs(f - 0.06) * 0.46, wide = max(0.028, px * 0.7);
 	hot = ember * (seam * (exp(-at * at / (wide * wide)) * clamp(0.040 / px, 0.25, 1.0) * 2.4 + exp(-at * 9.0) * 0.16) + 0.05 * smoothstep(0.75, 1.0, deep) * (0.25 + 1.3 * smoothstep(0.35, 0.70, B.r))) * glows; }
 	v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0;
+	float above = smoothstep(0.55, 0.74, INV_VIEW_MATRIX[2].y); v_sky *= mix(1.0 - 0.80 * (1.0 - top) * smoothstep(0.35, 0.75, deep), 1.0, above); // seen low from the side, as a fight opens, there is no gas under it: it is solid down to its keel, and darker than the sky behind it
+#ifndef DEEP
+	v_shade *= mix(1.0 - (1.0 - top) * smoothstep(0.55, 0.80, deep), 1.0, above); // no shadow is kept for what lies so deep under the gas (sun_at)
+#endif
 #ifdef DEEP
 	float gone = mix(deep_least, 1.0, smoothstep(deep_from, deep_gone, -v_world.y)); gone = mix(gone, 1.0, 0.92 * (1.0 - top) * smoothstep(0.10, 0.80, deep)); // the haze stands in front of its lower half
+	gone *= mix(0.55, 1.0, above);
 	vec3 ink = deep_ink;
 	if (deep_world.w > 0.0) { vec3 d = normalize(v_world - CAMERA_POSITION_WORLD / UNIT), to = deep_world.xyz - CAMERA_POSITION_WORLD / UNIT; float past = length(to - d * dot(to, d)) - deep_world.w; ink *= mix(0.16, 1.0, exp(-max(past, 0.0) * 0.016)); }
 	v_albedo *= 0.55;
@@ -109,7 +114,7 @@ void fragment() {
 #ifdef DEEP
 		v_gas_dark = mix(ink, dark, cover); v_gas_lit = mix(ink, lit, cover); v_sunk = gone + (1.0 - gone) * cover;
 #else
-		v_sunk = max(1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * sink), far_off) * cover;
+		v_sunk = max((1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * sink)) * above, far_off) * cover;
 #endif
 	}
 	ALBEDO = vec3(1.0); EMISSION = given(hot * (1.0 - v_sunk));
