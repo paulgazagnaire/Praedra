@@ -43,7 +43,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>The best one rushes ahead. Who follows, and when, is drawn: whoever has fought him twice does not know the third time who comes next.</summary>
     private void LineUp()
     {
-        var big = _p.Big.OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).ToList();
+        var big = _p.Big.Where(s => !s.Docked && !(Cause is { } task && Kept(task, s))).OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).ToList(); // the one that must get away leads nobody
         for (int i = 1; i < big.Count - 1; i++) { int k = _rng.NextInt(i, big.Count - 1); (big[i], big[k]) = (big[k], big[i]); }
         int turns = big.Count > 0 ? big.Count : (_p.Small.Count + 1) / 2, at = 0; // without big ones the small ones come in pairs
         for (int i = 0; i < turns; i++)
