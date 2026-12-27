@@ -226,8 +226,8 @@ public sealed record SpaceParams
     public int DamagePercent { get; init; } = 45;
     /// <summary>The same for the heavy and pulse shells of ships that fly straight on: they strike 75 of 100 times where the dice struck 67, so they do as much less each. rule: m7-space-battle §12.6, §12.15</summary>
     public int ShellDamagePercent { get; init; } = 39;
-    /// <summary>The same for torpedoes: guns make a battle short, not a squadron that strikes once. rule: m7-space-battle §12.6</summary>
-    public int TorpedoPercent { get; init; } = 100;
+    /// <summary>The same for torpedoes: less than before, but not as much less as guns; a squadron strikes once and flies home. Admiral, order 192. rule: m7-space-battle §12.6</summary>
+    public int TorpedoPercent { get; init; } = 75;
     /// <summary>And for the guns of a squadron at another one: a dogfight is over in half a minute. rule: m7-space-battle §12.6, §14.8</summary>
     public int DogfightPercent { get; init; } = 100;
     /// <summary>CIWS at a squadron never does less than this, percent: order 192 made battles longer, not bombers safer. rule: m7-space-battle §12.6 (order 192, T130)</summary>
