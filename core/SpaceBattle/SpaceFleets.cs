@@ -153,11 +153,15 @@ public sealed partial record SpaceScene
                 Lane? lane = big[Of(i)] is >= 0 and var b && b != i ? new Lane(data[at[b].Class], at[b].X, at[b].Y, at[b].Heading) : null;
                 var side = sides[Of(i)]; var (mx, my) = Off(side.X, side.Y, side.Heading, 0, (Of(i) == 0 ? moreFirst : moreSecond) * 1000L);
                 var (x, y) = scene.Nearest(data[at[i].Class], at[i], side with { X = mx, Y = my }, placed.Select(j => (data[at[j].Class], at[j].X, at[j].Y)).ToList(), (data.Params.ClearSpaceM + RoomToTurnM) * 1000, contact != null && Of(i) == 1, lane, sides[1 - Of(i)],
-                    (x, y) => scene.AllLeave(placed.Select(j => at[j]).Append(at[i] with { X = x, Y = y }).ToList(), data));
+                    (x, y) => (contact == null || KeepsOff(i, x, y)) && scene.AllLeave(placed.Select(j => at[j]).Append(at[i] with { X = x, Y = y }).ToList(), data));
                 at[i] = at[i] with { X = x, Y = y };
                 placed.Add(i);
             }
             return at;
+
+            // in a chase nobody is moved out of a cloud or off a rock right in front of the others, nor of the place where one of them is still to stand: no nearer than so much, or than the two would have stood. rule: m7-pursuit §C3
+            bool KeepsOff(int i, long x, long y) => Enumerable.Range(0, at.Count).Where(j => Of(j) != Of(i)).All(j =>
+                SpaceMath.Length(x - at[j].X, y - at[j].Y) >= Math.Min(ContactLeastM * 1000, SpaceMath.Length(ships[i].X - ships[j].X, ships[i].Y - ships[j].Y)));
         }
         // no troop ship and no carrier of this fleet stands in front of its nearest big gun; well covered: well behind it, and near
         bool Covered(List<SpaceStart> at, int k, bool well)
