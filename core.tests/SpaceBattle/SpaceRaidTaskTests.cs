@@ -119,7 +119,7 @@ public class SpaceRaidTaskTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void ItGoesForNobodyByItself()
     {
-        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Mandate", 0, 3000, 0), At("Tender", 0, 5000, 0) with { Squadrons = ImmutableArray.Create("Gleaner") }, At("Homeward", 0, 0, 180)), Task = new SpaceTask(SpaceTaskKind.Raid, 0, ImmutableArray.Create(1), 100_000_000, 50) }, Real, 1, true, true);
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Mandate", 0, 3000, 0), At("Tender", 0, 5000, 0) with { Squadrons = ImmutableArray.Create("Gleaner") }, At("Snare", 0, 0, 180)), Task = new SpaceTask(SpaceTaskKind.Raid, 0, ImmutableArray.Create(1), 100_000_000, 50) }, Real, 1, true, true);
         var dock = b.Ships[1].Motion;
         b.Submit(SpaceOrder.Behave(1, SpaceBehaviour.Aggressive)); b.Submit(SpaceOrder.Launch(3));
         for (int i = 0; i < 600 && b.Result == null; i++) { b.Step(); if (i == 20) Assert.NotNull(b.View(0).Ship(2)); } // it could go for that one
@@ -140,6 +140,21 @@ public class SpaceRaidTaskTests(Xunit.Abstractions.ITestOutputHelper output)
             if (i % 300 == 0) output.WriteLine($"{b.Tick}: Mandate {b.Ships[0].Motion.X / 1000}, {b.Ships[0].Motion.Y / 1000}");
         }
         Assert.True(SpaceMath.Length(b.Ships[0].Motion.Xmm, b.Ships[0].Motion.Ymm - to * 1000L) < 500_000, $"the Mandate stands at {b.Ships[0].Motion.Xmm / 1000}, {b.Ships[0].Motion.Ymm / 1000}");
+    }
+
+    // m7-space-battle T657 (§31.8, §26.2): nor is it put elsewhere or turned before the clock starts; the others of Night Shift are
+    [Fact]
+    public void NobodyPutsItElsewhere()
+    {
+        var s = SpaceFight.Load(Design, "night-shift").Scene(Design, Real, 1); int docked = s.Task!.Ships[0], other = Enumerable.Range(0, s.Ships.Length).First(i => i != docked && Real[s.Ships[i].Class].Side == s.Places);
+        var (x, y) = (s.Ships[docked].X, s.Ships[docked].Y);
+        Assert.Equal(NoPlace.None, s.Why(docked, x, y, Real)); Assert.Equal(s, s.Put(docked, x, y, s.Ships[docked].Heading + SpaceMath.Degree * 90, Real));
+        foreach (int d in new[] { -400, -50, 50, 400 })
+        {
+            Assert.Equal((NoPlace.InItsDock, -1), s.WhyNot(docked, x + d * 1000L, y, Real)); Assert.Null(s.NearestPlace(docked, x + d * 1000L, y, Real));
+            Assert.NotNull(s.NearestPlace(other, s.Ships[other].X + d * 1000L, s.Ships[other].Y, Real));
+        }
+        Assert.Throws<ArgumentException>(() => s.Put(docked, x + 50_000, y, 0, Real));
     }
 
     // m7-space-battle T657 (§31.8, m7-pursuit §C2): the guard has held its yard and goes after those who ran; the ship in its dock does not go along

@@ -57,11 +57,11 @@ public partial class SpaceCommand
         bool lost = on >= 0 && _view.Ship(on) == null; if (_holds) return on >= 0 && !Mine(on) && !lost ? HoldOrders(on) : []; if (on >= 0 && !lost) return Mine(on) ? _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray() : Attacks(on, MannerOf); // whoever holds it goes on holding it: only H lets go
         if (lost && !add && !_backing && look == null && HuntOrders(on) is { } hunt) return hunt; // it is after the ship, not the place (order 143)
         if (!lost && !add && !_backing && look == null && Unknown(p) is { } heard) return _chosen.Select(i => Rules.SpaceOrder.Towards(i, heard.Number, MannerOf(i))).ToArray();
-        int? hides = null; var goal = lost ? Known(on) with { Y = 0 } /* an enemy nobody sees: to where it was seen last. rule: 69-the-big-night board, order 128 */ : _chosen.Count == 1 ? Snug(_chosen[0], Ground(p), out hides) : Ground(p); var mid = _chosen.Select(From).Aggregate(Vector3.Zero, (a, b) => a + b) / _chosen.Count; int? facing = look is Vector2 l ? Facing(goal, Ground(l)) : hides;
-        if (_form is { } form && _chosen.Count > 1 && !_backing && !add) { var to = SpaceLog.Mm(goal); return [.. Rules.Formation.Orders(_view, _chosen, form, to.X, to.Y, facing)]; }
-        var moves = _chosen.Select(i =>
+        int? hides = null; var goal = lost ? Known(on) with { Y = 0 } /* an enemy nobody sees: to where it was seen last. rule: 69-the-big-night board, order 128 */ : _chosen.Count == 1 ? Snug(_chosen[0], Ground(p), out hides) : Ground(p); int[] who = [.. Free(_chosen)]; var mid = who.Select(From).Aggregate(Vector3.Zero, (a, b) => a + b) / who.Length; int? facing = look is Vector2 l ? Facing(goal, Ground(l)) : hides;
+        if (_form is { } form && who.Length > 1 && !_backing && !add) { var to = SpaceLog.Mm(goal); return [.. Rules.Formation.Orders(_view, who, form, to.X, to.Y, facing)]; }
+        var moves = who.Select(i =>
         {
-            var at = SpaceLog.Mm(_chosen.Count == 1 ? goal : goal + From(i) - mid); if (_backing) return Rules.SpaceOrder.Back(i, at.X, at.Y) with { Facing = facing };
+            var at = SpaceLog.Mm(who.Length == 1 ? goal : goal + From(i) - mid); if (_backing) return Rules.SpaceOrder.Back(i, at.X, at.Y) with { Facing = facing };
             var before = add ? Set(i) : []; if (add && Retreats(i)) return Rules.SpaceOrder.Retreat(i, [.. before, at]); return Rules.SpaceOrder.Move(i, [.. before, at]) with { Facing = facing };
         }).ToArray();
         return add ? moves : [.. Rules.Formation.InTurn(_view, moves)]; // one after the other, so that nobody shuts another one in
@@ -99,8 +99,8 @@ public partial class SpaceCommand
     void Give(Rules.SpaceOrder[] orders)
     {
         if (Over || Watching) return;
-        _ordered |= orders.Length > 0; if (orders.Length == 0) { if (_chosen.Count == 0) Refuse(NoShip, _mouse); return; } if (_stealthy.Count > 0) orders = Loud(orders);
-        if (Flown(orders) is var fly && fly.Length < orders.Length) { if (fly.Length == 0) { Refuse(CannotFly, Pointer); return; } orders = fly; } // told with others it stays silent, alone it says why
+        _ordered |= orders.Length > 0; if (orders.Length == 0) { if (_chosen.Count == 0) Refuse(NoShip, _mouse); return; } if (Flown(orders) is var fly && fly.Length < orders.Length) { if (fly.All(o => Docked(o.Ship))) { Refuse(CannotFly, Pointer); _backing = _turns = _holds = _strikes = false; _barUntil = -99; return; } orders = fly; } // told with others it stays silent, alone it says why, and the next click chooses again
+        if (_stealthy.Count > 0) orders = Loud(orders);
         var did = new HashSet<string>(StringComparer.Ordinal); // one tap is one thing learnt, for however many ships
         foreach (var o in orders.Any(o => o.Leader >= 0) ? orders : orders.OrderByDescending(o => _log.Ships[o.Ship].Length).ThenBy(o => o.Ship).ToArray()) // the biggest first: the others lay their ways round it
         {

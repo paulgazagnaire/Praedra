@@ -15,10 +15,10 @@ public partial class SpaceCommand
 
     IEnumerable<Can> Orders()
     {
-        var ships = _chosen.Select(i => _view.Ship(i)).Where(s => s != null).ToArray(); if (ships.Length == 0) { foreach (var c in LooseButtons()) yield return c; yield break; } bool moves = ships.Any(s => (s.State & 4) == 0);
+        var ships = _chosen.Select(i => _view.Ship(i)).Where(s => s != null).ToArray(); if (ships.Length == 0) { foreach (var c in LooseButtons()) yield return c; yield break; } bool moves = ships.Any(s => (s.State & 4) == 0), docked = ships.All(s => Docked(s.Id));
         yield return new("Stop", Key.X, SpaceIcons.Stop, Not: !moves || ships.All(s => OrderOf(s.Id) == null && s.Motion.Speed == 0));
-        yield return new("Back up", Key.B, SpaceIcons.Back, On: _backing || ships.All(s => OrderOf(s.Id)?.Kind == Rules.SpaceOrderKind.Back), Not: !moves);
-        yield return new("Turn", Key.T, SpaceIcons.Turn, On: _turns);
+        yield return new("Back up", Key.B, SpaceIcons.Back, On: _backing || ships.All(s => OrderOf(s.Id)?.Kind == Rules.SpaceOrderKind.Back), Not: !moves || docked);
+        yield return new("Turn", Key.T, SpaceIcons.Turn, On: _turns, Not: docked);
         yield return AttackButton(ships); yield return new("Defensive", Key.V, BehaviourOf(ships[0]) switch { Rules.SpaceBehaviour.Aggressive => SpaceIcons.Aggressive, Rules.SpaceBehaviour.Passive => SpaceIcons.Passive, _ => SpaceIcons.Defensive });
         yield return QuietButton(ships); bool leaves = ships.All(s => Retreats(s.Id)); float counts = leaves ? ships.Max(s => Goes(s.Id) is { Counts: true } g ? g.Share(CountsFor) : 0) : -1; yield return new("Retreat", Key.R, SpaceIcons.Retreat, On: leaves, Not: ships.All(s => s.CannotLeave != null), Works: counts);
         if (ships.Length > 1) yield return new("Formation", Key.G, _form switch { Rules.FormationKind.Column => SpaceIcons.Column, Rules.FormationKind.Line => SpaceIcons.Line, _ => SpaceIcons.Formation }, On: _form != null, Not: !moves);
@@ -69,7 +69,7 @@ public partial class SpaceCommand
     /// <summary>A button is pressed, with the mouse or by its key.</summary>
     void Do(string name)
     {
-        if (Watching) return; if (LooseAlone && name is not ("Launch" or "Come home" or "Strike")) { Refuse(name == "Retreat" ? $"They cannot jump: {TacticalLook.KeyLabel(Key.L)} sends them to a ship" : NoShip, Pointer); return; } var pressed = Orders().FirstOrDefault(c => c.Name == name || c.Key == Key.L && name is "Launch" or "Come home"); int held = name == "Hold beam" ? _chosen.Select(HoldsBy).FirstOrDefault(i => i >= 0, -1) : -1; if (name is not "Hold beam") _holds = false; if (name is not "Strike") _strikes = false; switch (name)
+        if (Watching) return; if (LooseAlone && name is not ("Launch" or "Come home" or "Strike")) { Refuse(name == "Retreat" ? $"They cannot jump: {TacticalLook.KeyLabel(Key.L)} sends them to a ship" : NoShip, Pointer); return; } var pressed = Orders().FirstOrDefault(c => c.Name == name || c.Key == Key.L && name is "Launch" or "Come home"); if (name is "Back up" or "Turn" && _chosen.Count > 0 && _chosen.All(Docked)) { Refuse(CannotFly, Pointer); return; } int held = name == "Hold beam" ? _chosen.Select(HoldsBy).FirstOrDefault(i => i >= 0, -1) : -1; if (name is not "Hold beam") _holds = false; if (name is not "Strike") _strikes = false; switch (name)
         {
             case "Attack": NextManner(); break; case "Formation": _form = _form switch { null => Rules.FormationKind.Wedge, Rules.FormationKind.Wedge => Rules.FormationKind.Line, Rules.FormationKind.Line => Rules.FormationKind.Column, _ => null }; break; case "Quiet": Hush(); break; case "Field": SwitchField(); break; case "Hold beam": Holds1(); break; case "Launch": case "Come home": LaunchOrHome(); break; case "Strike": Strike1(); break;
             case "Stop": _turns = false; Give(_chosen.Select(Rules.SpaceOrder.Stop).ToArray()); break;
