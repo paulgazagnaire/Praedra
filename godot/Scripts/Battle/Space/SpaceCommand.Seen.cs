@@ -63,7 +63,7 @@ public partial class SpaceCommand
     /// <summary>Every ship in sight that lies outside the picture, or under the list or the panel, and for a while every one that died there, has an arrowhead with its name at the nearest free place of the edge.</summary>
     void EdgeOf()
     {
-        var stood = _edge.ToArray(); _edge.Clear(); if (Over || _page != null || Opening || _films) { _goWith.Clear(); return; } var size = GetViewportRect().Size; float k = Tall, wide = Inset * k; var frame = new Rect2(Vector2.Zero, size).Grow(-wide); var blocks = Taken().Append(FoeRoom).Concat(_face is { On: true } ? [_face.Box] : Array.Empty<Rect2>()).ToArray(); var taken = blocks.Select(r => r.Grow(wide * 0.8f)).ToArray(); var mid = size / 2; var f = Ui.WinFace; int letters = Mathf.RoundToInt(Letters * k); GoTogether(id => Ideal(id).At); var hulls = !_host.Paused ? [] : _view.Ships.Where(s => InPicture(s.Id)).Select(s => { var p = OnScreen(Lifted(s.Id)); float half = _s.Ships[s.Id].Long * 0.4f / Pixel(); return new Rect2(p.X - half, p.Y - half * 0.7f, half * 2, half * 1.4f); }).ToArray();
+        var stood = _edge.ToArray(); _edge.Clear(); _placeMark = default; if (Over || _page != null || Opening || _films) { _goWith.Clear(); return; } var size = GetViewportRect().Size; float k = Tall, wide = Inset * k; var frame = new Rect2(Vector2.Zero, size).Grow(-wide); var blocks = Taken().Append(FoeRoom).Concat(_face is { On: true } ? [_face.Box] : Array.Empty<Rect2>()).ToArray(); var taken = blocks.Select(r => r.Grow(wide * 0.8f)).ToArray(); var mid = size / 2; var f = Ui.WinFace; int letters = Mathf.RoundToInt(Letters * k); GoTogether(id => Ideal(id).At); var hulls = !_host.Paused ? [] : _view.Ships.Where(s => InPicture(s.Id)).Select(s => { var p = OnScreen(Lifted(s.Id)); float half = _s.Ships[s.Id].Long * 0.4f / Pixel(); return new Rect2(p.X - half, p.Y - half * 0.7f, half * 2, half * 1.4f); }).ToArray();
         var lay = Array.Find(stood, e => _rightMark >= 0 ? e.Ship == _rightMark : e.Box.HasPoint(_mouse)); int held = lay.Box.HasArea() ? lay.Ship : -1; /* the one under the pointer stands still as long as it lies there, unless its ship has gone far round: nobody clicks at what jumps, and no other one takes its place */
         foreach (int id in _view.Ships.OrderByDescending(s => s.Id == held).ThenByDescending(s => s.Side != Side && s.Leaving).ThenByDescending(s => IsBeaten(s.Id)).Select(s => s.Id).Concat(_view.Marks.Where(InDock).Select(m => m.Id)).Concat(_fell.Where(g => _clock - g.Value < FellStays && _view.Ship(g.Key) == null && LostAt(g.Key) == null).Select(g => g.Key)))
         {
@@ -72,12 +72,18 @@ public partial class SpaceCommand
             bool stays = id == held && lay.At.DistanceTo(ideal) < 300 * k; foreach (var p in stays ? Round(ideal).Prepend(lay.At) : Round(ideal)) { float off = stays && p == lay.At ? -1 : p.DistanceTo(ideal); if (off >= least) continue; var b = Box(p, text); if (off >= 0 && _nameBoxes.Any(o => o.Intersects(b))) off += 4000; if (off >= 0 && hulls.Any(o => o.Intersects(b))) off += 300 * k; /* further along the edge rather than on somebody's hull, as long as the battle stands: while the ships move the marks would jump from under the hand */ if (off >= least) continue; if (taken.Any(r => r.HasPoint(p)) || blocks.Any(r => r.Intersects(b)) || _edge.Any(e => e.Box.Grow(4 * k).Intersects(b))) continue; (best, least, box) = (p, off, b); }
             if (least < 1e9f) _edge.Add((id, best, (on - best).LengthSquared() > 4 ? (on - best).Normalized() : way, box));
         }
+        // the place the fight is about, while its name lies outside the picture or under a list
+        if (Duty?.Place is { } goal && OnScreen(SpaceLog.Place(goal.X, goal.Y)) is var there && (!Shown(there) || Taken().Any(r => r.HasPoint(there))))
+        {
+            var (ideal, way) = IdealOf(there); float text = SpacePane.Wide(_aboutPlace, letters) + AboutWide, least = 1e9f; foreach (var p in Round(ideal)) { float off = p.DistanceTo(ideal); if (off >= least) continue; var b = Box(p, text); if (_nameBoxes.Any(o => o.Intersects(b))) off += 4000; if (off >= least || taken.Any(r => r.HasPoint(p)) || blocks.Any(r => r.Intersects(b)) || _edge.Any(e => e.Box.Grow(4 * k).Intersects(b))) continue; least = off; _placeMark = (p, (there - p).LengthSquared() > 4 ? (there - p).Normalized() : way, b); }
+        }
         // a mark that has made way for a picture or a list still counts for a moment where it stood: somebody may be about to click it
         _moved.RemoveAll(m => _real - m.At > MarkStays); foreach (var e in stood) if (_edge.FindIndex(n => n.Ship == e.Ship) is var now && (now < 0 || !_edge[now].Box.Intersects(e.Box))) _moved.Add((e.Ship, e.Box.Grow(MarkRoom), _real));
         // along the line from the middle of the picture to the ship, as far out as the edge
-        (Vector2 At, Vector2 Way) Ideal(int id)
+        (Vector2 At, Vector2 Way) Ideal(int id) => IdealOf(OnScreen(Known(id)));
+        (Vector2 At, Vector2 Way) IdealOf(Vector2 on)
         {
-            var on = OnScreen(Known(id)); var way = (on - mid).Normalized(); float far = Math.Min(Math.Abs(way.X) < 1e-4f ? 1e9f : (way.X > 0 ? frame.End.X - mid.X : mid.X - frame.Position.X) / Math.Abs(way.X), Math.Abs(way.Y) < 1e-4f ? 1e9f : (way.Y > 0 ? frame.End.Y - mid.Y : mid.Y - frame.Position.Y) / Math.Abs(way.Y));
+            var way = (on - mid).Normalized(); float far = Math.Min(Math.Abs(way.X) < 1e-4f ? 1e9f : (way.X > 0 ? frame.End.X - mid.X : mid.X - frame.Position.X) / Math.Abs(way.X), Math.Abs(way.Y) < 1e-4f ? 1e9f : (way.Y > 0 ? frame.End.Y - mid.Y : mid.Y - frame.Position.Y) / Math.Abs(way.Y));
             return (frame.HasPoint(on) ? on : mid + way * far, way);
         }
         // the place itself, the picture's edge all round, and the edges of whatever lies in the way
@@ -89,6 +95,11 @@ public partial class SpaceCommand
         // arrowhead and name together: the name lies on the inner side
         Rect2 Box(Vector2 p, float text) { float h = Head * k; bool left = p.X < size.X * 0.5f; return new Rect2(left ? p.X - h : p.X + h - text - 3 * h, p.Y - h * 1.1f, text + 3 * h, 2.2f * h); }
     }
+
+    (Vector2 At, Vector2 Way, Rect2 Box) _placeMark; /// <summary>For the check: the mark at the edge of the picture that shows the way to the place the fight is about; empty while its name is in the picture.</summary>
+    public Rect2 PlaceMark => _placeMark.Box;
+    /// <summary>The pointer is on it: a click brings the camera there, and an order given there goes to the place itself, not to what lies behind the mark.</summary>
+    bool OnPlaceMark(Vector2 p) => _placeMark.Box.HasArea() && !Over && _page == null && _placeMark.Box.Grow(MarkRoom).HasPoint(p);
 
     /// <summary>In front of the camera: only of such a place the lens can say where it shows.</summary>
     bool InFront(Vector3 at) { var local = _s.Cam.GlobalTransform.AffineInverse() * at; return local.Z < local.Length() * -0.2f; }
@@ -107,11 +118,20 @@ public partial class SpaceCommand
 
     void DrawEdge(Overlay on)
     {
-        float k = Tall; int letters = Mathf.RoundToInt(Letters * k); foreach (var (ship, at, way, box) in _edge)
+        float k = Tall, h = Head * k; int letters = Mathf.RoundToInt(Letters * k); foreach (var (ship, at, way, box) in _edge)
         {
-            bool you = Yours(ship), over = ship == _edgeOver; var ink = you ? Ui.You : Orange; float h = Head * k; var side = new Vector2(-way.Y, way.X); on.DrawRect(box, new Color(Look.Bg, over ? 0.95f : 0.72f)); if (over) on.DrawRect(box, ink, false, 1);
-            var tip = at + way * h * 1.05f; on.DrawColoredPolygon([tip, at - way * h * 0.95f + side * h * 0.5f, at - way * h * 0.45f], ink); on.DrawColoredPolygon([tip, at - way * h * 0.45f, at - way * h * 0.95f - side * h * 0.5f], ink); // twice as long as wide, with a notch in its back: it cannot be read as pointing sideways
+            bool you = Yours(ship), over = ship == _edgeOver; var ink = you ? Ui.You : Orange; Arrow(at, way, box, ink, over);
             if (IsBeaten(ship)) BeatAt(on, at, way, h, ink); bool left = Math.Abs(box.Position.X - at.X + h) < 1; float from = left ? at.X + 1.5f * h : box.Position.X + 0.5f * h; if (IsAbout(ship)) { Stamp(on, About, new Vector2(from, at.Y - 4).Round(), ink, false); from += AboutWide; } on.DrawString(Ui.WinFace, new Vector2(from, at.Y + 8 * k).Round(), MarkWords(ship), HorizontalAlignment.Left, -1, letters, over ? Colors.White : you ? Blue : ink);
+        }
+        if (_placeMark.Box.HasArea())
+        {
+            var (at, way, box) = _placeMark; bool over = !_overPanel && OnPlaceMark(_mouse), held = _view.TaskHeld.Ship >= 0; var ink = !held ? Grey1 : Yours(_view.TaskHeld.Ship) ? Blue : Orange; Arrow(at, way, box, ink, over); float from = Math.Abs(box.Position.X - at.X + h) < 1 ? at.X + 1.5f * h : box.Position.X + 0.5f * h;
+            Stamp(on, About, new Vector2(from, at.Y - 4).Round(), ink, false); on.DrawString(Ui.WinFace, new Vector2(from + AboutWide, at.Y + 8 * k).Round(), _aboutPlace, HorizontalAlignment.Left, -1, letters, over ? Colors.White : ink);
+        }
+        void Arrow(Vector2 at, Vector2 way, Rect2 box, Color ink, bool over)
+        {
+            var side = new Vector2(-way.Y, way.X); on.DrawRect(box, new Color(Look.Bg, over ? 0.95f : 0.72f)); if (over) on.DrawRect(box, ink, false, 1);
+            var tip = at + way * h * 1.05f; on.DrawColoredPolygon([tip, at - way * h * 0.95f + side * h * 0.5f, at - way * h * 0.45f], ink); on.DrawColoredPolygon([tip, at - way * h * 0.45f, at - way * h * 0.95f - side * h * 0.5f], ink); // twice as long as wide, with a notch in its back: it cannot be read as pointing sideways
         }
     }
 

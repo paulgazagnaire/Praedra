@@ -418,7 +418,7 @@ public class SpaceFightTests(ITestOutputHelper output)
     {
         var all = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).ToArray();
         Assert.Equal(SpaceGround.All(Design).Select(g => g.Id).Order(StringComparer.Ordinal), all.Select(f => f.Ground).Distinct().Order(StringComparer.Ordinal)); // the ice has two
-        Assert.Equal(4, all.Count(f => f.Side == 1)); // order 202: Out of the Dust is the fourth
+        Assert.Equal(5, all.Count(f => f.Side == 1)); // order 202: Out of the Dust is the fourth; The Roll Call the fifth
         var ships = all.SelectMany(f => f.Fleets).SelectMany(f => f.Ships).ToArray();
         Assert.All(ships, s => Assert.InRange(s.Squadrons.Length, 0, Real[s.Class].Hangar));
         var there = ships.Select(s => s.Class).Concat(ships.SelectMany(s => s.Squadrons)).ToHashSet();

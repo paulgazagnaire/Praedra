@@ -44,6 +44,7 @@ internal static partial class SpaceCmd
             "tapbig" => new OnceHead(side, AttackManner.Close, big: true),
             "taptwice" => new OnceHead(side, AttackManner.Close, big: true, meanwhile: new OnceHead(side, AttackManner.Close)),
             "flee" => new FleeHead(side),
+            "there" => new AllThere(side),
             _ when head.StartsWith("click", StringComparison.Ordinal) => new ClickHead(side, head[5..]),
             _ => throw new ArgumentException($"Unknown leader '{who}'."),
         };
@@ -336,6 +337,23 @@ internal static partial class SpaceCmd
             bool goes = one.Order is { Kind: SpaceOrderKind.Move } now && !now.Points.IsEmpty && now.Points[^1] == (place.X, place.Y), there = place.Has(one.Motion.Xmm, one.Motion.Ymm) && one.Order is null or { Kind: SpaceOrderKind.Move };
             var rest = orders.Where(o => o.Ship != _who);
             return (goes || there ? rest : rest.Append(SpaceOrder.Move(_who, (place.X, place.Y)))).ToList();
+        }
+    }
+
+    /// <summary>
+    /// One box round the whole fleet and one click on the place that the battle is about, as they stand; then he looks on. The laziest player who has read the line.
+    /// rule: m7-space-battle §25.7, §31.9
+    /// </summary>
+    private sealed class AllThere(int side) : ISpaceCommander
+    {
+        private bool _done;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            if (_done || v.Scene.Task is not { Kind: SpaceTaskKind.Hold, Place: { } place }) return Array.Empty<SpaceOrder>();
+            _done = true;
+            var own = v.Ships.Where(s => s.Side == side).ToList(); long x = own.Sum(s => s.Motion.Xmm) / own.Count, y = own.Sum(s => s.Motion.Ymm) / own.Count;
+            return Formation.InTurn(v, own.Select(s => SpaceOrder.Move(s.Id, (s.Motion.Xmm - x + place.X, s.Motion.Ymm - y + place.Y))).ToList());
         }
     }
 
