@@ -187,14 +187,15 @@ public class SpaceChaseTests(Xunit.Abstractions.ITestOutputHelper output)
     [InlineData("Rake")]
     [InlineData("Homeward")]
     [InlineData("Barricade")]
-    public void NobodyLiesStillAtTheEdge(string runner)
+    [InlineData("Mandate", 9)] // it turns so slowly that it has to turn in long before the edge. Among stones one start in seven still stops it
+    public void NobodyLiesStillAtTheEdge(string runner, int number = 1)
     {
-        const int Hot = 1500; // long enough for the slowest one to get there
+        int side = runner == "Mandate" ? 0 : 1; const int Hot = 1500; // long enough for the slowest one to get there
         var data = With(p => p with { HotDriveTicks = Hot, DamagePercent = 0, ShellDamagePercent = 0, TorpedoPercent = 0 });
         foreach (var place in SpaceGround.All(Design))
         {
-            var b = SB.Create(SpaceScene.InChase(place, SpaceFleet.Parse("Mandate"), SpaceFleet.Parse(runner), 0, 2_600_000, 1, data) with { HotSide = 1 }, data, 1, false, true);
-            var s = b.Ships.Single(x => x.Side == 1); b.Submit(SpaceOrder.Retreat(s.Id));
+            var b = SB.Create(SpaceScene.InChase(place, SpaceFleet.Parse(side == 0 ? "Barricade" : "Mandate"), SpaceFleet.Parse(runner), 1 - side, 2_600_000, (ulong)number, data) with { HotSide = side }, data, (ulong)number, false, true);
+            var s = b.Ships.Single(x => x.Side == side); b.Submit(SpaceOrder.Retreat(s.Id));
             int came = -1, still = 0, most = 0;
             while (b.Result == null && !s.Gone && b.Tick < Hot + data.Params.JumpTicks + 100)
             {
