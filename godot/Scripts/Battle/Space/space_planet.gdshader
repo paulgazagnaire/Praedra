@@ -9,6 +9,9 @@ uniform float span = 3.0;
 uniform sampler2D ground : repeat_disable, filter_linear_mipmap; // the root of its colour, and the light on its slopes
 uniform sampler2D cover : repeat_disable, filter_linear_mipmap;  // clouds: how thick, and the light on them
 uniform vec3 cloud_ink = vec3(0.8, 0.75, 0.7);
+#ifdef BLOWN // a storm of dust over a system's own planet (SpaceBackdrop.Dust): how thick, the light on its heaps, how light it is itself, the thin dust over all of the world
+uniform sampler2D storm : repeat_disable, filter_linear_mipmap; uniform vec3 sand; uniform vec3 sand_thin; uniform float sand_light = 1.0;
+#endif
 uniform vec3 air = vec3(0.4, 0.55, 0.52);
 uniform float air_wide = 1.0;
 uniform vec3 dusk = vec3(0.37, 0.06, 0.045);
@@ -168,9 +171,16 @@ void fragment() {
 #ifdef BARE // a moon without air: its light and its shadows are painted (SpaceMoonSkin)
 	day = g.a * g.a; slope = 1.0;
 #endif
+#ifdef BLOWN
+	vec4 blown = texture(storm, u); float ground_light = dot(c, vec3(0.2126, 0.7152, 0.0722)); // thin dust takes a world's strong colours and leaves its light and its dark
+	c = mix(c, sand_thin * (0.20 * sand_light + 1.3 * ground_light / (1.0 + 1.5 * ground_light)), max(blown.a, smoothstep(0.25, 0.6, ground_light)));
+#endif
 	c *= light * day * slope;
 #if defined(CLOUDS) || defined(HOME)
 	c = mix(c, cloud_ink * light * day * mix(1.0, cl.g * 2.0, 0.75), cl.r * 0.92);
+#endif
+#ifdef BLOWN
+	c = mix(c, sand * sand_light * blown.b * 2.0 * light * day * mix(1.0, blown.g * 2.0, 0.9), blown.r);
 #endif
 	float rim = 1.0 - h; // 0 in the middle of the disc, 1 at its edge
 #ifndef BARE
