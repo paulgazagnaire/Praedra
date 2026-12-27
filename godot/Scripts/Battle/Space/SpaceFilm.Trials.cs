@@ -139,7 +139,7 @@ public partial class SpaceFilm
     {
         Hit(Key.O); foreach (int i in Wait(1.5f)) yield return i; Lost(); Check("before the start the marks say what they are", _c.LostWords.Any() && _c.LostWords.All(l => l.Text.EndsWith("came out of the Deep here") || l.Text.EndsWith("lies here")), string.Join(" / ", _c.LostWords.Select(l => l.Text))); // (64-played-a-third-time, point 1)
         foreach (var m in View.Marks) { foreach (int i in Go(() => _c.Scene.Cam.UnprojectPosition(SpaceLog.Place(m.Motion.Xmm, m.Motion.Ymm)), 0.4f)) yield return i; foreach (int i in Wait(1.2f)) yield return i; Check("the way to a mark shows its seconds", _c.Others.Select(o => o.Text).Append(_c.Helps).Any(s => System.Text.RegularExpressions.Regex.IsMatch(s, @"\d s\b")), string.Join(" / ", _c.Others.Select(o => o.Text).Append(_c.Helps))); Lost(); }
-        Hit(Key.Space); yield return 0; for (int n = 0; n < 60; n++)
+        Hit(Key.Space); yield return 0; int windows = 0; for (int n = 0; n < 60; n++)
         {
             foreach (int i in Wait(Any(0.2f, 1.2f))) yield return i; if (View.Result != null || Mine().Count() < 2) break; Over(Middle() + new Vector3(Any(-3000, 3000), 0, Any(-3000, 3000)), Any(2000, 14000), Any(-180, 180)); foreach (int i in Wait(0.4f)) yield return i;
             var marks = _c.EdgeMarks.ToArray(); foreach (int s in View.Ships.Select(s => s.Id))
@@ -147,6 +147,7 @@ public partial class SpaceFilm
                 // a ship is in the picture while any part of its ring is (64-played-a-third-time, point 4); rings that only a panel covers are left out here
                 int here = marks.Count(m => m.Ship == s); var ring = Ringed(s).Where(new Rect2(Vector2.Zero, Size).HasPoint).ToArray(); bool far = ring.Length == 0, near = ring.Any(q => Rim(q) > 4 && !_c.Panelled.Any(r => r.Grow(4).HasPoint(q))); if (far || near) Check("marks at the edge", (_c.MarkOf(s) is var one && one != s ? marks.Count(m => m.Ship == one) : here) == (far ? 1 : 0), $"{View.Ship(s).Class.Name} at {Spot(s)}: {here} marks");
             }
+            if (_c.FoeWords.HasArea()) { windows++; Check("no mark lies on the words of the enemy's window", !marks.Any(m => m.Box.Intersects(_c.FoeWords)), $"{_c.FoeSays} {_c.FoeWords}: {string.Join(" ", marks.Where(m => m.Box.Intersects(_c.FoeWords)).Select(m => $"{_c.WordsOn(m.Ship)} {m.Box}"))}"); }
             foreach (var m in marks) Check("nothing lies on a mark", !_c.Panelled.Any(r => r.Intersects(m.Box)) && marks.All(o => o.Ship == m.Ship || !o.Box.Intersects(m.Box)) && new Rect2(Vector2.Zero, Size).Encloses(m.Box), $"{m.Box}: under {string.Join(" ", _c.Panelled.Concat(marks.Where(o => o.Ship != m.Ship).Select(o => o.Box)).Where(r => r.Intersects(m.Box)))}, help: {_c.Helps}");
             foreach (int s in Foes().Where(_c.NamesSeen.Contains)) { var v = View.Ship(s); bool hurt = v.Hull < v.Class.HullMilli || v.Shield < v.Class.ShieldMilli; bool marked = _c.EdgeMarks.Any(e => e.Ship == s); Check(marked ? "a marked enemy has its mark and nothing else" : "bars of a hurt enemy", _c.Barred.ContainsKey(s) == (hurt && !marked && !_c.BarsUnder.Contains(s)), $"{v.Class.Name}, hull {v.Hull} of {v.Class.HullMilli}, shield {v.Shield}: bars {_c.Barred.ContainsKey(s)}"); if (_c.Barred.TryGetValue(s, out var bars)) Check("bars cover no other ship", View.Ships.Where(o => o.Id != s).All(o => !Spots(o.Id).Any(bars.HasPoint)), $"{v.Class.Name}: {bars}"); }
             Lost();
@@ -159,6 +160,7 @@ public partial class SpaceFilm
                 float off = 0; for (int i = 0; i < 40; i++) { yield return 0; if (View.Result != null) break; var (who, at) = _c.Following; off = Math.Max(off, who.Length != 1 || who[0] != a || at == null ? 1e6f : _c.Eye.Look.DistanceTo(at.Value with { Y = 0 })); } if (View.Result == null && View.Ship(a) != null && View.Ship(b) != null) Check("choosing leaves the camera", _c.Chosen.Count == 1 && _c.Chosen[0] == b && off < 60, $"{(row ? "in the list" : "by number")}: chosen {string.Join(",", _c.Chosen)}, the camera went {off:0} m away from the ship it follows and whom that one fights");
             }
         }
+        Check("the enemy's window was up in some of them", windows >= 5, $"{windows}");
         GD.Print($"     {_wordless} of {_lostOnes} lost ones without words"); Check("the words for a lost one find room, but for one time in ten", _lostOnes > 0 && _wordless * 10 <= _lostOnes, $"{_wordless} of {_lostOnes}");
     }
     int _lostOnes, _wordless;

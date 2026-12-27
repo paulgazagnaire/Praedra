@@ -15,7 +15,10 @@ public partial class SpaceCommand
         int on = _under >= 0 ? _under : _edgeOver; if (on >= 0 && !Yours(on) && _view.Ship(on) != null) return on; if (_overPanel && _fleet.At(Pointer) is { Name: "ship" } row && Target(row.Of) is >= 0 and int his) return his; return _chosen.Count > 0 ? Target(_chosen[0]) : -1;
         int Target(int ship) => OrderOf(ship) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null ? o.Target : -1;
     }
-    public Rect2 FoeBox => _foe.Box; /// <summary>What stands in the pane of the enemy: his class, his line, what is happening to him.</summary>
+    /// <summary>The room of that pane with its three lines, also while fewer stand there or none: the arrows of the player's ships lay on "It kills what has lost its shield" (the Admiral, 27 December).</summary>
+    Rect2 FoeRoom => new(Wide.X - 440, 8, 432, 128);
+    public Rect2 FoeBox => _foe.Box; /// <summary>For the check: what his words, his picture and his bars really cover.</summary>
+    public Rect2 FoeWords => _foe.On ? _foeWords : default; Rect2 _foeWords; /// <summary>What stands in the pane of the enemy: his class, his line, what is happening to him.</summary>
     public string FoeSays { get; private set; } = ""; public string AboutClass(string name) => _screen.ClassWords.GetValueOrDefault(name, "?");
 
     void WriteFoe(SpacePane p)
@@ -23,7 +26,7 @@ public partial class SpaceCommand
         var s = _view.Ship(_foeShown); var c = s.Class; float right = Wide.X - 40, wide = Math.Max(156, SpacePane.Wide(c.Name, 32)), x = right - wide; var icon = SpaceIcons.Class(c.Name, "enemy"); p.Picture(x - 14 - icon.GetWidth() * 2, 20, icon, 2, 1, true); p.Words(x, 12, c.Name, Bright, 32); if (HasStar(s.Id)) Star(p, x - 26 - icon.GetWidth() * 2, 26, Ui.Enemy); if (IsAbout(s.Id)) Star(p, x - (HasStar(s.Id) ? 39 : 26) - icon.GetWidth() * 2, 26, Ui.Enemy, About);
         p.Bar(x, 52, wide, 4, s.Hull / (float)c.HullMilli, s.Hull < c.HullMilli * Weak1 ? Red : Look.Text); if (c.ShieldMilli > 0) p.Bar(x, 58, wide, 3, s.Shield / (float)c.ShieldMilli, Ui.Enemy); string good = _screen.ClassWords.GetValueOrDefault(c.Name, ""), now = Now(s); float y = 72;
         float widest = wide; foreach (string line in Broken(good, 396)) { widest = Math.Max(widest, SpacePane.Wide(line)); p.Words(right, y, line, Look.Muted, right: true); y += High1; } if (now != null) { p.Words(right, y, now, Amber, right: true); y += High1; } FoeSays = $"{c.Name}. {good} {now}".Trim();
-        p.Box = new Rect2(right - 400, 8, 408, 112); p.Dark = new Rect2(right - widest - 16, -10, widest + 76, y + 14); p.Fades = new Vector4(130, 0, 0, 50); // dark to the foot of the last line: a blast behind it is as white as the letters
+        p.Box = FoeRoom; _foeWords = new Rect2(right - widest, 12, widest, y - 12 - (High1 - 16)); p.Dark = new Rect2(right - widest - 16, -10, widest + 76, y + 14); p.Fades = new Vector4(130, 0, 0, 50); // dark to the foot of the last line: a blast behind it is as white as the letters
     }
     const float High1 = 20;
     /// <summary>What is happening to an enemy at this moment, the gravest first.</summary>
