@@ -54,16 +54,16 @@ public partial class SpaceCommand
             Closes();
         }
         else if (_width >= (_found == null ? _reaches : Most()) || _found != null && !Hides() && _width * Step > Most()) Closes(); else _width = Math.Min(_found == null ? _reaches : Most(), _width * Step);
-        bool Hides() => Covers(_found.Value.Look, _found.Value.Across) > 0; float Most() => Hides() ? _screen.CameraWidestBig : Math.Min(_reaches, _found.Value.First * Widened); // as wide as it takes when somebody who fires is under a panel: what that costs is weighed against it
+        bool Hides() => Covers(_found.Value.Look, _found.Value.Across) > 0; float Most() => Hides() ? _screen.CameraWidestBig : Math.Min(_reaches, _found.Value.First * (FromLow ? LowWidened : Widened)); // as wide as it takes when somebody who fires is under a panel: what that costs is weighed against it
         void Closes()
         {
             if (_found is { } now) { int under = Covers(now.Look, now.Across); if (_least is not { } had || under < had.Under) _least = (now.Look, now.Across, under); if (under > 0 && Smaller()) { _found = null; _width = Math.Clamp(now.First, _screen.CameraNearest, _reaches); return; } }
             _width = 0; _found = null; if (_least is not { } f) return; _least = null; NoneFree = f.Under > 0;
-            if (_goal is not { } g || g.Across > f.Across * (_shoots.Length > 0 ? Widened : Worth) || _coming >= 0 && g.Across < f.Across * 0.98f || Spare(all, blocks, From(g.Across, _eye.Turn), g.Look, g.Across, room) < room || Aside(g.Look, g.Across) - Aside(f.Look, f.Across) > Cornered || Covers(g.Look, g.Across) > Covers(f.Look, f.Across)) _goal = (f.Look, f.Across);
+            if (_goal is not { } g || (FromLow ? Drawn(g.Look, g.Across) / Drawn(f.Look, f.Across) : g.Across / f.Across) > (_shoots.Length > 0 ? Widened : Worth) || _coming >= 0 && g.Across < f.Across * 0.98f || Spare(all, blocks, From(g.Across, _eye.Turn), g.Look, g.Across, room) < room || Aside(g.Look, g.Across) - Aside(f.Look, f.Across) > Cornered || Covers(g.Look, g.Across) > Covers(f.Look, f.Across)) _goal = (f.Look, f.Across);
         }
         float Aside(Vector3 look, float across) => From(across, _eye.Turn).Off(look, all.Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / all.Length) / GetViewportRect().Size.X; // how far the middle of the fight is off the middle of the picture, as a share of its width
         int Covers(Vector3 look, float across) => _shoots.Length == 0 ? 0 : Covered(_shoots, blocks, From(across, _eye.Turn), look, across);
-        float Price(Vector3 look, float across, float first) => Aside(look, across) + 0.5f * MathF.Log(across / first) + 0.25f * Covers(look, across); // one that is free is worth a picture wider by more than a third
+        float Price(Vector3 look, float across, float first) => Aside(look, across) + 0.5f * MathF.Log(FromLow ? Drawn(look, across) : across / first) + 0.25f * Covers(look, across); float Drawn(Vector3 look, float across) => From(across, _eye.Turn).Metres(look, all); // from low down a wider picture that has the fight in its middle draws it no smaller: there the metres in a pixel count, where they are // one that is free is worth a picture wider by more than a third
     }
     /// <summary>Somebody fires from under a panel in every picture that holds them all. Small enemies whom nobody attacks need not be in it, first the last one, then all of them: they may stand outside, there is a mark for them at the edge. The last thing it tries is to go nearer to the rim with the others.</summary>
     bool Smaller()
@@ -75,7 +75,7 @@ public partial class SpaceCommand
         return _spares == 3;
     }
     (Vector3 Look, float Across, int Under)? _least; int _spares; // of the pictures of this search: the one with the fewest under a panel; how much was given up for it: 1 and 2 small enemies, 3 room at the rim
-    (Vector3 Look, float Across, float First)? _found; const float Middling = 0.13f, Widened = 1.35f; // the best picture of this search so far, and the first width that held them all; nearer to the middle than this is good enough; so much wider than needed a picture may be when that brings the fight nearer to the middle
+    (Vector3 Look, float Across, float First)? _found; const float Middling = 0.13f, Widened = 1.35f, LowWidened = 2; // the best picture of this search so far, and the first width that held them all; nearer to the middle than this is good enough; so much wider than needed a picture may be when that brings the fight nearer to the middle
     /// <summary>For the check: the last search found no picture in which nobody who fires lies under a panel.</summary>
     public bool NoneFree { get; private set; }
     /// <summary>For the check, when something is wrong with the view: whom it holds together, where it is going, how many of those who fire would lie under a panel there and do now, and what this search has given up.</summary>
@@ -137,6 +137,8 @@ public partial class SpaceCommand
 
     /// <summary>Nobody stands in the middle of the picture: no ship of his, no enemy in sight, no wreck that has just broken.</summary>
     public bool Empty { get { var size = GetViewportRect().Size; var mid = new Rect2(size * new Vector2(0.2f, 0.14f), size * new Vector2(0.6f, 0.66f)); return !_view.Ships.Any(s => mid.HasPoint(OnScreen(Lifted(s.Id)))) && !_log.Deaths.Any(d => _clock - d.At is >= 0 and < 8 && mid.HasPoint(OnScreen(Lifted(d.Ship)))); } }
+    /// <summary>For the checks: where the game's own camera wants to be, and what of it the picture lacks now.</summary>
+    public string HeadsFor => _goal is { } g ? $"{g.Look:0}, across {g.Across:0}, {(g.Look - _eye.Look).Length():0} m to go; the fight is {From(g.Across, _eye.Turn).Off(g.Look, Circles(_fighters).Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / Math.Max(1, _fighters.Length)) / GetViewportRect().Size.X * 100:0} of 100 off its middle, {_fighters.Length} in it" : _ours ? "nowhere yet" : "nowhere: the picture is the player's";
     /// <summary>All his ships are so far behind the middle of the picture that they are drawn a quarter smaller than there. From 52 degrees nothing in the picture ever is; from low down the fight can go away from the player and stay in the picture, and grows small there (order 208). Not in the picture of the whole field: that is what he asked for.</summary>
     public bool GrowsSmall => _eye.Wanted < _eye.Whole.Across * 0.95f && Own() is { Count: > 0 } own && own.All(s => Pixel(_s.Ships[s.Id].Flight.Place(_clock)) > FarFrom * Pixel()); const float FarFrom = 1.25f;
     float _empty; // seconds of the battle for which that has been so

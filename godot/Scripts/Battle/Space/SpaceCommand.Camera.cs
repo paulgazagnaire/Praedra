@@ -20,6 +20,8 @@ public partial class SpaceCommand
         public float Off(Vector3 look, Vector3 at) { var d = See(look, at) - Size * new Vector2(0.5f, SpaceLook.Low); return new Vector2(d.X, d.Y * Math.Max(1, 0.788f / There(look, look).Lying)).Length(); }
         /// <summary>Pixels in a metre there, and how high a circle on the field shows as a share of its width.</summary>
         public (float Metre, float Lying) There(Vector3 look, Vector3 at) { var d = at - look - Stand; float deep = Math.Max(1, -d.Dot(Back)); return (Size.Y / (2 * Half * deep), Math.Clamp(-d.Y / deep, 0.05f, 1)); }
+        /// <summary>How small they are all together: metres in a pixel, the middle of them all.</summary>
+        public float Metres(Vector3 look, (Vector3 At, float Reach)[] all) { float sum = 0; foreach (var s in all) sum -= MathF.Log(There(look, s.At).Metre); return MathF.Exp(sum / Math.Max(1, all.Length)); }
         /// <summary>The place on the field that shows there, less the one the camera looks at.</summary>
         public Vector3 On(Vector2 p) { var n = p / (Size / 2) - Vector2.One; var way = Right * (n.X * Half * Aspect) - Up * (n.Y * Half) - Back; var from = Stand; return from + way * (from.Y / Math.Max(1e-3f, -way.Y)); }
     }
@@ -33,12 +35,19 @@ public partial class SpaceCommand
     (Vector3 Look, float Across)? Frame(IReadOnlyCollection<int> ships, (Vector3 Look, float Across) from, float most) => Frame(Circles(ships), from, most, Blocks());
     (Vector3 At, float Reach)[] Circles(IReadOnlyCollection<int> ships) => ships.Select(i => (_s.Ships[i].Flight.Place(_clock) with { Y = 0 }, _s.Ships[i].Long * RingWide)).ToArray(); bool _panels; /* a ship is about to be chosen: the panels that come with it count already */ Rect2[] Blocks() { var taken = Places(_panels).ToArray(); return taken.Length == 0 ? taken : [.. taken, new Rect2(0, 0, GetViewportRect().Size.X, TopRow * GetViewportRect().Size.Y / 810)]; } /* all that is written over the field, and nobody stands beside the clock either */ /// <summary>The list, the panel, the enemy's card, the news and the face that speaks, as far as their shade is more than half dark: it reaches farther than they do, and a Rake that stood just beside the panel was half gone in it (the critic of build 28).</summary>
     public IEnumerable<Rect2> Shades() => new[] { _fleet, _ship, _foe, _wire, _face }.Where(p => p != null).Where(p => p.On && p.Dark.HasArea()).Select(p => p.Dark.GrowIndividual(p.Fades.X / 2, p.Fades.Y / 2, p.Fades.Z / 2, p.Fades.W / 2).Intersection(new Rect2(Vector2.Zero, GetViewportRect().Size)));
+    /// <summary>In a place whose view comes from low down (order 208) the same metres are worth very different pixels near and far.</summary>
+    static bool FromLow => SpaceLook.Slant < 40;
     const float LeastRoom = 32; // pixels at 810 high
     (Vector3 Look, float Across)? Frame((Vector3 At, float Reach)[] all, (Vector3 Look, float Across) from, float most, Rect2[] blocks) => Frame(all, from, most, blocks, LeastRoom) ?? Frame(all, from, most, blocks, 10);
     (Vector3 Look, float Across)? Frame((Vector3 At, float Reach)[] all, (Vector3 Look, float Across) from, float most, Rect2[] blocks, float enough) // enough: pixels at 810 high between a circle with its name and the picture's edge or whatever is written
     {
         if (all.Length == 0) return null; if (Spare(all, blocks, From(from.Across, _eye.Turn), from.Look, from.Across, enough * Tall) >= enough * Tall) return from;
-        for (float across = Math.Min(from.Across, most); ; across = Math.Min(most, across * 1.06f)) { if (Best(all, blocks, across, enough * Tall) is { } look) return (look, across); if (across >= most) return null; }
+        for (float across = Math.Min(from.Across, most); ; across = Math.Min(most, across * 1.06f)) { if (Best(all, blocks, across, enough * Tall) is { } look) return FromLow ? Lower(look, across) : (look, across); if (across >= most) return null; }
+        (Vector3 Look, float Across) Lower(Vector3 look, float first) // from low down the narrowest picture has the fight far up in it, small and flat: a wider one shows it as large, and in the middle
+        {
+            var mid = all.Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / all.Length; float Price(Vector3 l, float a) { var lens = From(a, _eye.Turn); return lens.Off(l, mid) / lens.Size.X + 0.5f * MathF.Log(lens.Metres(l, all)); }
+            var best = (Look: look, Across: first); float least = Price(look, first); for (float a = first * 1.06f; a <= Math.Min(most, first * LowWidened); a *= 1.06f) if (Best(all, blocks, a, enough * Tall) is { } l && Price(l, a) is var price && price < least) (best, least) = ((l, a), price); return best;
+        }
     }
     /// <summary>The best place to look at from so wide, with all of them in the free part; nothing when there is none.</summary>
     Vector3? Best((Vector3 At, float Reach)[] all, Rect2[] blocks, float across, float enough, (Vector3 At, float Reach)[] free = null) // free: they need not be in the picture, but not under a panel either
