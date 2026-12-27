@@ -16,7 +16,8 @@ public sealed class Ice : SpaceMap
     public override SunLook Sun => new() { From = 318, Up = 23, Colour = new(1.0f, 0.965f, 0.915f), Strength = 1.30f, Above = new(0.080f, 0.105f, 0.125f), Below = new(0.050f, 0.105f, 0.115f) };
     public override GasLook Gas => new() { Deep = new(0.0004f, 0.0022f, 0.0034f), Middle = new(0.0030f, 0.0170f, 0.0220f), Bright = new(0.120f, 0.215f, 0.235f), Open = 0.97f, Banks = 0.70f, Shore = 0.16f, Low = 520, Amount = 0.30f, Seed = 3, Veils = 0.12f, VeilColour = new(0.010f, 0.018f, 0.024f), Fade = 0.0050f };
 
-    static readonly BodyLook Look = BodyLook.Of(BodyStuff.Ice) with { Glow = new Vector3(0.03f, 0.27f, 0.29f) };
+    // The ice is dark and clear and only white where it broke (IceForms.Floe): white all over it took the eye away from the ships (order 180).
+    static readonly BodyLook Look = BodyLook.Of(BodyStuff.Ice) with { Glow = new Vector3(0.03f, 0.27f, 0.29f), Pale = new Vector3(0.50f, 0.58f, 0.62f), Dust = new Vector3(0.60f, 0.68f, 0.72f), Inside = new Vector3(0.06f, 0.28f, 0.38f), Shine = 0.6f };
 
     public override void Sky(SpaceSky sky)
     {

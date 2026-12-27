@@ -152,11 +152,11 @@ void fragment() {
 	c *= mix(0.17, 1.0, smoothstep(10.5, 18.8, bed)); // the deeper, the darker: only the skin is pale
 #endif
 #ifdef ICE
-	float swept = v_kind.a; c = mix(c, inside * (0.05 + 0.32 * tone) + tone_dark * 0.12, swept * smoothstep(0.30, 0.55, low)); // clear old ice where no snow lies: dark, deep, it mirrors
+	float swept = v_kind.a; c = mix(c, inside * (0.02 + 0.14 * tone), swept * smoothstep(0.12, 0.40, low)); // clear old ice where no snow lies: dark, deep, it mirrors
 #else
 	const float swept = 0.0;
 #endif
-	c = mix(c, tone_dust * (0.8 + 0.4 * tone), (1.0 - 0.85 * swept) * dusty * smoothstep(0.45, 0.95, wn.y) * smoothstep(0.35, 0.75, v_kind.r) * smoothstep(0.75, 0.40, low)); // dust lies on what is flat and open
+	c = mix(c, tone_dust * (0.8 + 0.4 * tone), (1.0 - swept) * dusty * smoothstep(0.45, 0.95, wn.y) * smoothstep(0.35, 0.75, v_kind.r) * smoothstep(0.75, 0.40, low)); // dust lies on what is flat and open
 	c *= mix(0.42, 1.0, crack) * mix(0.55, 1.0, open);
 	c += tone_pale * edge_light * v_kind.g * smoothstep(0.45, 0.75, low) * 0.6;
 #ifdef SCAR
@@ -219,13 +219,18 @@ void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
 		float nl = dot(NORMAL, LIGHT), sun = ATTENUATION * v_rest.x; vec3 ray = sun_colour * sun_strength;
 #ifdef ICE
-		vec3 c = v_albedo * ray * max(nl, 0.0) * sun + inside * ray * 0.16 * smoothstep(-0.55, 0.65, nl) * mix(0.25, 1.0, sun);
+		vec3 c = v_albedo * ray * max(nl, 0.0) * sun + inside * ray * 0.16 * (1.0 - 0.75 * v_kind.a) * smoothstep(-0.55, 0.65, nl) * mix(0.25, 1.0, sun);
 #else
 		vec3 c = v_albedo * ray * max(nl, 0.0) * sun;
 #endif
 #ifdef SHINE
 		float nh = max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0), rim = 1.0 - max(dot(NORMAL, VIEW), 0.0);
-		c += ray * shine * sun * step(0.0, nl) * (0.10 * pow(nh, 22.0) + 0.30 * pow(nh, 160.0)) * (0.35 + 2.0 * dot(v_albedo, vec3(1.0)));
+#ifdef ICE
+		float broad = 0.10 * (1.0 - 0.9 * v_kind.a);
+#else
+		const float broad = 0.10;
+#endif
+		c += ray * shine * sun * step(0.0, nl) * (broad * pow(nh, 22.0) + 0.30 * pow(nh, 160.0)) * (0.35 + 2.0 * dot(v_albedo, vec3(1.0)));
 		c += v_sky * shine * 1.6 * rim * rim * rim;
 #endif
 		c += v_sky;

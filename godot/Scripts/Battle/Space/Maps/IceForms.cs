@@ -25,7 +25,7 @@ public static class IceForms
     public static SpaceForm Floe(int seed, Outline piece, Vector2 middle, Vector2 half, float top, float foot, float fine, float peaks = 0, float snow = 0)
     {
         int s = seed * 23; var off = new Vector3(seed * 1.31f, 0, seed * 0.77f); float lies = (half.X > half.Y ? 0 : MathF.PI / 2) + (Hash(seed, 3, 0, 9) - 0.5f) * 0.9f; var way = new Vector2(MathF.Cos(lies), MathF.Sin(lies)); // the great crack runs along the floe
-        (float D, float Crack, float Up, float In, float Snow) At(Vector3 p)
+        (float D, float Crack, float Up, float In, float Snow, float Rim) At(Vector3 p)
         {
             var here = new Vector3(p.X, 0, p.Z); var bent = new Vector2(p.X + 0.09f * Wave(here * 1.7f + off, s), p.Z + 0.09f * Wave(here * 1.7f + off, s + 1)); var flat = new Vector3(bent.X, 0.5f, bent.Y);
             var (a, b, who) = Cells(new Vector3(flat.X * 0.58f + 0.10f * Wave(here * 3.7f + off, s + 22), 0.5f, flat.Z * 0.80f + 0.10f * Wave(here * 3.7f + off, s + 23)) + off, s + 2); var (a2, b2, who2) = Cells(new Vector3(flat.X * 5.2f, 0.5f, flat.Z * 5.2f) + off, s + 3); float gap = (b - a) / 0.69f, gap2 = (b2 - a2) / 5.2f;
@@ -37,11 +37,13 @@ public static class IceForms
             float open = Math.Max(great * (1 - 0.35f * drift), 0.62f * middling), ridge = Soft(0.10f, 0.0f, gap) * Soft(0.30f, 0.14f, some), wave = p.X * 0.83f + p.Z * 0.56f + 0.16f * Wave(here * 1.3f + off, s + 20), dune = Wave(new Vector3(wave * 4.4f, 7, (p.Z * 0.83f - p.X * 0.56f) * 1.1f), s + 21); // dunes lie across the wind, one side long, the other steep
             float up = top + 0.050f * ((who >> 9 & 255) / 255f - 0.5f) + 0.012f * ((who2 >> 17 & 255) / 255f - 0.5f) * Soft(0, 0.02f, gap2) * ((who2 >> 5 & 3) == 0 ? 2.5f : 0.2f) * (1 - drift) + 0.075f * ridge * (0.4f + Crests(new Vector3(p.X * 8, 0, p.Z * 8), 2, s + 8)) * (1 - 0.6f * drift) + 0.016f * Waves(new Vector3(p.X * 1.7f, 0, p.Z * 3.6f), 4, s + 9) + drift * (0.022f + 0.034f * (dune + 0.35f * MathF.Abs(dune)));
             up += peaks * Soft(0.10f, 0.45f, Waves(new Vector3(p.X * 0.8f + 0.5f * p.Z, 0, p.Z * 0.8f) + off, 3, s + 18)) * (0.25f + Crests(new Vector3(p.X * 3.1f, 0, p.Z * 3.1f), 3, s + 19) + 0.6f * ((who2 >> 21 & 255) / 255f - 0.5f)) * Soft(0.0f, -0.25f, edge) - 0.30f * open - 0.014f * hair - 0.05f * Soft(-0.07f, 0.02f, edge);
-            return (Most(Most(wall, p.Y - up, 0.008f), foot + 0.10f * Wave(p * 2 + off, s + 12) - p.Y, 0.03f) * 0.7f, open, up, -edge, drift);
+            return (Most(Most(wall, p.Y - up, 0.008f), foot + 0.10f * Wave(p * 2 + off, s + 12) - p.Y, 0.03f) * 0.7f, open, up, -edge, drift, Math.Max(Soft(0.20f, 0.09f, beside), Soft(0.075f, 0.030f, gap) * Soft(0.38f, 0.62f, some)));
         }
         return Make(p => At(p).D, new Vector3(half.X + 0.1f, Math.Max(top + peaks * 1.6f, -foot) + 0.14f, half.Y + 0.1f), 1 / fine, 0.12f, 0.09f, (p, n) =>
         {
-            var a = At(p); float deep = Soft(0.02f, 0.16f, a.Up + 0.24f * a.Crack - p.Y), swept = Soft(0.0f - 0.22f * Math.Max(0, -snow), 0.20f, Waves(new Vector3(p.X * 0.9f, 0, p.Z * 2.1f) + off, 4, s + 15) - 0.6f * a.Snow) * Soft(0.75f, 0.95f, n.Y);
+            var a = At(p); float deep = Soft(0.02f, 0.16f, a.Up + 0.24f * a.Crack - p.Y), torn = Waves(new Vector3(p.X * 2.3f, 0, p.Z * 2.9f) + off, 4, s + 15);
+            float white = Math.Max(Soft(0.12f, 0.05f, a.In - 0.07f * torn), 0.85f * a.Rim * Soft(-0.35f, 0.15f, torn)); white = Math.Max(white, 0.3f * a.Snow * Soft(-0.25f, 0.25f, torn)); // what broke is white, and here and there snow lies; between them the wind has swept the old ice bare
+            float swept = (1 - white) * Soft(0.75f, 0.95f, n.Y);
             return (swept, Math.Max(a.Crack * deep, deep * 0.45f * Soft(0.4f, 0.0f, MathF.Abs(n.Y))));
         }, p => p.Y > foot + 0.10f * Wave(p * 2 + off, s + 12) + 0.02f); // nobody ever sees it from below
     }

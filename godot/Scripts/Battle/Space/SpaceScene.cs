@@ -174,7 +174,7 @@ public partial class SpaceScene : Node3D
         AddChild(_rockRoot = new Node3D()); var rocks = place.Rocks; var skins = baked.Skins; _shade = baked.Shade; _banks = baked.Banks; _open = baked.Open; _bankMap = baked.BankMap; _bankSpan = baked.BankSpan;
         for (int i = 0; i < rocks.Count; i++)
         {
-            var m = new ShaderMaterial(); _rockMats.Add(m); m.Put("stone_map", skins[i].Stone); m.Put("stone_light", skins[i].Light); m.Put("stone_px", skins[i].Stone.GetWidth()); m.Put("middle", rocks[i].At);
+            var m = new ShaderMaterial(); _rockMats.Add(m); m.Put("stone_map", skins[i].Stone); m.Put("stone_light", skins[i].Light); m.Put("stone_px", skins[i].Stone.GetWidth()); m.Put("middle", rocks[i].At); m.Put("stone", SpaceRocks.Tone(rocks[i].Size));
             _rockRoot.AddChild(new MeshInstance3D { Mesh = SpaceRocks.Mesh(rocks[i]), Transform = SpaceRocks.Place(rocks[i]), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); // its shadows are finished
             yield return "a rock";
         }
