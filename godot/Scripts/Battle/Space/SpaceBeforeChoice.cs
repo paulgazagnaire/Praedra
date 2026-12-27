@@ -78,12 +78,12 @@ public sealed record SpaceChoice
     public ImmutableArray<string> Based { get; init; } = [];
     /// <summary>The ships at their places; the player's fleet always stands at the near end.</summary>
     public Rules.SpaceScene Scene(string design, Rules.SpaceData data, ulong start) => Fleets1(design, data, start).WithBased(Side, Based, data, false);
-    Rules.SpaceScene Fleets1(string design, Rules.SpaceData data, ulong start) => Fight != Own && Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == Fight) is { } fight ? fight.Scene(design, data, start, Admirals)
+    Rules.SpaceScene Fleets1(string design, Rules.SpaceData data, ulong start) => Fight != Own && Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == Fight) is { } fight ? fight.On(Grade).Scene(design, data, start, Admirals)
         : Rules.SpaceScene.Of(Ground(design), Led(design, data, Side), Led(design, data, 1 - Side), Attacker, start, data);
     /// <summary>A fleet with its Admiral aboard. rule: m7-space-battle §28.5</summary>
     Rules.SpaceFleet Led(string design, Rules.SpaceData data, int side) { if (!data.Params.FightAdmirals) return Fleets[side]; var all = Rules.SpaceLeaders.Load(System.IO.Path.GetDirectoryName(design)); var (hand, collective) = Pair(all); return all.Lead(Fleets[side], side == 0 ? hand : collective, data.Params); }
     /// <summary>The place as this battle finds it: the wide field with an Edict, and the starts as far apart as both fleets ask for. rule: m7-space-battle §20.2, §20.3</summary>
-    public Rules.SpaceGround On(Rules.SpaceGround place, Rules.SpaceData data) => place.For(Mine, Theirs, Attacker, data);
+    public Rules.SpaceGround On(Rules.SpaceGround place, Rules.SpaceData data) => place.Between(Mine, Theirs, Attacker, data);
     /// <summary>Who has nothing that could hurt an enemy as they stand there, whatever it is worth: alone it has lost within seconds, without a shot. rule: m7-space-battle §15.3</summary>
     public (bool Mine, bool Theirs) Helpless(string design, Rules.SpaceData data) { if (Fight != Own || !Ready) return default; var b = Rules.SpaceBattle.Create(Scene(design, data, 0), data, 1); return (b.IsHelpless(Side), b.IsHelpless(1 - Side)); }
     public Rules.ISpaceCommander Enemy(Rules.SpaceScene scene, ulong seed) => Rules.SpaceFight.Enemy(scene, 1 - Side, Grade, seed);
