@@ -54,6 +54,8 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
     public float Facing { get; init; }
     /// <summary>How little of the sun gets over the edge that faces it: 0 its tops are light too, 1 they lie in the dusk, and what light there is comes in broad streaks along the wind, through the gas that stands before the sun.</summary>
     public float Rim { get; init; }
+    /// <summary>How much of the sun its windward end keeps for itself: 0 its heads are as bright from end to end, 1 behind the first third it lies in its own shade. A thick bank is one body with one light edge, not many balls with a light each.</summary>
+    public float Shades { get; init; }
     /// <summary>How far its outline is torn into tongues along its wind: 0 round heads, 1 gaps between them of 100 m. Only with a wind.</summary>
     public float Ragged { get; init; }
     /// <summary>In full sun where it is thick, and where it is thin; the body in its own shade; what is left in the deepest folds.</summary>
@@ -148,6 +150,8 @@ public partial class SpaceClouds : Node3D
             float all = 0; for (int k = 0; k < 2; k++) { float e = k == 0 ? 3.6f : 1.3f; var out1 = new Vector3(Raw(p - new Vector3(e, 0, 0)) - Raw(p + new Vector3(e, 0, 0)), Raw(p - new Vector3(0, e, 0)) - Raw(p + new Vector3(0, e, 0)), Raw(p - new Vector3(0, 0, e)) - Raw(p + new Vector3(0, 0, e))); all += out1.Normalized().Dot(sun) * (k == 0 ? 0.6f : 0.4f); }
             return (0.10f - 0.05f * look.Rim + 1.35f * SkyNoise.Step(0.05f + 0.25f * look.Rim, 0.90f, all)) * (look.Rim > 0 ? Mathf.Lerp(Streak(p), 1.25f, SkyNoise.Step(0.62f, 0.95f, all)) : 1); // the edge itself is always light
         }
+        var down1 = look.Wind.Normalized(); float first = balls.Min(b => b.At.Dot(down1) - b.R), length = balls.Max(b => b.At.Dot(down1) + b.R) - first;
+        float Behind(Vector3 p) => 1 - look.Shades * SkyNoise.Step(0.04f, 0.30f, (p.X * down1.X + p.Z * down1.Y - first) / length + 0.16f * (SkyNoise.N3(new Vector3(p.X * 0.045f, look.Seed * 1.9f, p.Z * 0.045f)) - 0.5f));
         float Streak(Vector3 p) { var w = look.Wind.Normalized(); return 1 + look.Rim * (1.05f * SkyNoise.Step(0.36f, 0.62f, SkyNoise.N3(new Vector3((p.X * w.X + p.Z * w.Y) * 0.030f, look.Seed * 2.3f, (p.X * w.Y - p.Z * w.X) * 0.075f))) - 0.75f); }
         var skip = Skip(d, nx, ny, nz, cell, Thin(look)); var slices = new byte[nz][];
         Parallel.For(0, nz, z =>
@@ -157,7 +161,7 @@ public partial class SpaceClouds : Node3D
             {
                 int i = (z * ny + y) * nx + x, o = (y * nx + x) * 4; b[o] = (byte)Math.Clamp((d[i] * 0.4f + 0.5f) * 255 + 0.5f, 0, 255); b[o + 3] = (byte)Math.Clamp(skip[i] / SkipMost * 255, 0, 255); if (d[i] < -0.5f) continue;
                 var p = Spot(x, y, z); float od = 0; for (int k = 0; k < 10; k++) { var q = p + sun * (0.4f + 0.95f * k); od += (k < 5 && d[i] < 0.8f ? Between(q) : Read(q)) * 0.95f; }
-                float sees = MathF.Exp(-od * 0.95f) * 0.78f + MathF.Exp(-od * 0.24f) * 0.22f; if (look.Facing > 0 && d[i] < 0.8f) sees *= 1 + look.Facing * (Faces(p) - 1); else if (look.Rim > 0) sees *= Streak(p); b[o + 1] = (byte)Math.Clamp(sees * 255, 0, 255);
+                float sees = MathF.Exp(-od * 0.95f) * 0.78f + MathF.Exp(-od * 0.24f) * 0.22f; if (look.Facing > 0 && d[i] < 0.8f) sees *= 1 + look.Facing * (Faces(p) - 1); else if (look.Rim > 0) sees *= Streak(p); if (look.Shades > 0) sees *= Behind(p); b[o + 1] = (byte)Math.Clamp(sees * 255, 0, 255);
                 if (look.Sky > 0 && stars.Length == 0) { if (d[i] > 0.75f) continue; float open = 0; foreach (var way in Ways) { float o2 = 0; for (int k = 0; k < 5; k++) o2 += Read(p + way * (1.9f + 2.1f * k)) * 2.1f; open += MathF.Exp(-o2 * 0.30f); } b[o + 2] = (byte)Math.Clamp(open / Ways.Length * 255 + 0.5f, 0, 255); continue; }
                 float glow = 0; foreach (var s in stars)
                 {
