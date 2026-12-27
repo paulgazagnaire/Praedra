@@ -65,7 +65,7 @@ vec3 fire_at(vec3 p, vec3 n) { // a burning ship lights the stone that faces it
 	vec3 light = field_light(p.xz + n.xz * 5.0).rgb; float full = 0.25 + 0.75 * clamp(0.75 - 0.5 * n.y, 0.0, 1.0);
 	if (light.r > 0.004) { // the fire is where the light grows: what looks away from it stays dark, else the whole rock glows like a lamp
 		float here = field_light(p.xz).r; vec2 way = vec2(field_light(p.xz + vec2(5.0, 0.0)).r, field_light(p.xz + vec2(0.0, 5.0)).r) - here; float steep = length(way);
-		full = mix(full, 1.25 * clamp(dot(n, normalize(vec3(way.x, 0.35 * steep + 1e-5, way.y))) * 0.8 + 0.2, 0.0, 1.0), smoothstep(0.03, 0.15, steep / max(here, light.r)));
+		float faces = clamp(dot(n, normalize(vec3(way.x, 0.35 * steep + 1e-5, way.y))) * 0.75 + 0.25, 0.0, 1.0); full = mix(full, 1.25 * faces * faces, smoothstep(0.03, 0.15, steep / max(here, light.r)));
 	}
 	light = fire_on_wall(light) * (fire_strength * full * smoothstep(16.0, 2.0, p.y));
 	for (int i = 0; i < flame_n; i++) { // order 144: soft cold blue on the side that looks at the flame
@@ -190,7 +190,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	float shut = open * mix(0.6, 1.0, crack); vec3 sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) + fill_light * pow(max(dot(wn, normalize(vec3(-sun_dir.x, fill_up, -sun_dir.z))), 0.0), 1.4);
 	v_sky = sky * shut * clamp(1.0 + 1.3 * dot(wn - wide_n, sun_dir), 0.4, 2.0); // the haze on the sun's side glows a little: it draws the folds of the dark side
-	v_sky += burnt_out(v_albedo * v_fire.rgb * mix(0.5, 1.0, shut)) / max(v_albedo, vec3(0.001));
+	v_sky += fire_beside(burnt_out(v_albedo * v_fire.rgb * mix(0.5, 1.0, shut))) / max(v_albedo, vec3(0.001));
 	v_sky *= c;
 #ifdef SCAR
 #ifdef ICE
