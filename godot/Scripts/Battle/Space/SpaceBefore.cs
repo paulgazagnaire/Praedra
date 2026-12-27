@@ -36,8 +36,10 @@ public partial class SpaceBefore : Control
     // ---------------------------------------------------------------- what a click changes
 
     /// <summary>Everything the player changes himself makes the battle his own.</summary>
-    void Change(SpaceChoice to) { if (_now.Kept != 0 && to == _now) return; _now = _own = to with { Fight = SpaceChoice.Own, Kept = 0, Start = null, Admirals = to.Pair(_leaders) }; Keep(); }
-    void Show(SpaceChoice to) { _now = to; _surprise = false; _list = -1; Keep(); }
+    void Change(SpaceChoice to) { if (_now.Kept != 0 && to == _now) return; _alone |= !Later(0).IsEmpty || !Later(1).IsEmpty; _now = _own = to with { Fight = SpaceChoice.Own, Kept = 0, Start = null, Admirals = to.Pair(_leaders) }; Keep(); }
+    /// <summary>He has changed a fight in which some come later: in a battle of his own nobody does, and the page says so until he shows another one.</summary>
+    internal bool Alone => _alone && _now is { Fight: SpaceChoice.Own, Kept: 0 }; bool _alone; public const string AloneSays = "In your own battle nobody comes later.";
+    void Show(SpaceChoice to) { _now = to; _surprise = _alone = false; _list = -1; Keep(); }
     void Keep() { SpaceChoice.Write(_now, _own, _last); Charts(); QueueRedraw(); }
 
     /// <summary>A fight of the file, as it stands there. One without fleets of its own is a scene of the rules' tests: its ships are asked, and its rocks are those of the first place.</summary>
@@ -83,16 +85,16 @@ public partial class SpaceBefore : Control
     /// <summary>The next system of this place by name; before the first one stands the place's own world. A fight of the list stays that fight, for it this is only the picture; the player's own battle finds the place as it is turned at that system.</summary>
     void Next(int step) { var all = Homes; int n = all.Length + 1, i = Array.IndexOf(all, _now.Over) + 1; Home((i + step + n) % n is > 0 and var k ? all[k - 1] : ""); }
     void Home(string system) { if (_now.Kept != 0) { Change(_now with { Over = system }); return; } _now = _now with { Over = system }; if (_now.Fight == SpaceChoice.Own) _own = _now; Keep(); }
-    (SpaceChoice Was, SpaceChoice Now) _turned; /// <summary>He took the other side of a fight with a task: the task is the first side's, so this is a battle without one, and the page says so. A click back brings the fight itself back.</summary>
-    internal bool Plain => Turned && !_now.Watch; bool Turned => _turned.Now is { } to && to with { Watch = _now.Watch, Grade = _now.Grade, Over = _now.Over } == _now; public const string PlainSays = "From this side it is a plain battle.";
-    /// <summary>A fight of the file with the ships of its grade: whoever comes on Hard only stands there as soon as Hard is chosen, and is gone again with it. rule: m7-space-battle §31.1</summary>
+    (SpaceChoice Was, SpaceChoice Now) _turned; /// <summary>He took the other side of a fight that has more to it than the ships that start: a task, some who come later, one who comes on Hard only. All that is the first side's, so this is a battle without it, and the page says so. A click back brings the fight itself back, whichever it was.</summary>
+    internal bool Plain => Turned && !_now.Watch && _fights.First(f => f.Id == _turned.Was.Fight) is var f && (f.Task != "" || f.Later.Any(l => !l.IsEmpty) || _now.Grade == Rules.AdmiralGrade.Hard && !f.HardAlso.IsEmpty); bool Turned => _turned.Now is { } to && to with { Watch = _now.Watch, Grade = _now.Grade, Over = _now.Over } == _now; public const string PlainSays = "From this side it is a plain battle.";
+    /// <summary>A fight of the file with the ships of its grade: whoever comes on Hard only stands there as soon as Hard is chosen, and is gone again with it. A battle of his own keeps the ships that stand there. rule: m7-space-battle §31.1</summary>
     /// <param name="like">With the ships of this grade instead: who takes the other side of a fight does not get the ship that was to make it harder for him.</param>
     SpaceChoice Graded(SpaceChoice c, Rules.AdmiralGrade? like = null) => Listed(c with { Grade = like ?? c.Grade }) is { Fleets.IsEmpty: false } f ? c with { Fleets = f.Fleets } : c;
     /// <summary>The fight of the file that this is, as its grade brings it; null for a battle of his own.</summary>
     Rules.SpaceFight Listed(SpaceChoice c) => _fights.FirstOrDefault(f => f.Id == c.Fight)?.On(c.Grade);
     /// <summary>Those of this side that are not there at the start: they wait in the Deep and come for the ones that are lost. rule: m7-space-battle §32</summary>
     internal ImmutableArray<Rules.FleetShip> Later(int side) => Listed(_now)?.Later[side] ?? [];
-    void Lead(int side) { if (_now.Kept != 0) { Change(side > 1 ? _now with { Watch = true } : _now with { Side = side, Watch = false }); return; } if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) { var was = _now; if (_turned.Was is { } first && Turned && side == first.Side) { Show(Graded(first with { Watch = false, Grade = _now.Grade, Over = _now.Over })); return; } Change(Graded(_now, Rules.AdmiralGrade.Normal) with { Side = side, Watch = false }); _turned = _fights.Any(f => f.Id == was.Fight && f.Task != "") ? (was, _now) : default; } else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
+    void Lead(int side) { if (_now.Kept != 0) { Change(side > 1 ? _now with { Watch = true } : _now with { Side = side, Watch = false }); return; } if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) { var was = _now; if (_turned.Was is { } first && Turned && side == first.Side) { Show(Graded(first with { Watch = false, Grade = _now.Grade, Over = _now.Over })); return; } Change(Graded(_now, Rules.AdmiralGrade.Normal) with { Side = side, Watch = false }); _turned = was.Fight != SpaceChoice.Own ? (was, _now) : default; } else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
     void Comes(SpaceChoice.Role role) { if (role != _now.Comes) Change(_now with { Comes = role }); }
     void Grade(Rules.AdmiralGrade grade) { if (_now.Kept != 0) { Change(_now with { Grade = grade }); return; } _now = Graded(_now with { Grade = grade }); _own = _own with { Grade = grade }; Keep(); }
 
@@ -110,7 +112,7 @@ public partial class SpaceBefore : Control
     void Surprise()
     {
         var free = _places.Select(p => p.Id).Where(p => p != _now.Place && !_last.Contains(p)).ToArray(); if (free.Length == 0) free = _places.Select(p => p.Id).Where(p => p != _now.Place).DefaultIfEmpty(_now.Place).ToArray();
-        var mine = SpaceChoice.Drawn(_now.Side, _dice, _data); var theirs = SpaceChoice.Fair(mine, 1 - _now.Side, (ulong)_dice.NextInt64(1, 1L << 40), _data, 3); var fleets = _now.Side == 0 ? ImmutableArray.Create(mine, theirs) : [theirs, mine]; string where = free[_dice.Next(free.Length)]; Change(_now with { Place = where, Over = Any(where), Comes = (SpaceChoice.Role)_dice.Next(2), Fleets = fleets, Admirals = ByChance() }); _surprise = true; QueueRedraw();
+        var mine = SpaceChoice.Drawn(_now.Side, _dice, _data); var theirs = SpaceChoice.Fair(mine, 1 - _now.Side, (ulong)_dice.NextInt64(1, 1L << 40), _data, 3); var fleets = _now.Side == 0 ? ImmutableArray.Create(mine, theirs) : [theirs, mine]; string where = free[_dice.Next(free.Length)]; Change(_now with { Place = where, Over = Any(where), Comes = (SpaceChoice.Role)_dice.Next(2), Fleets = fleets, Admirals = ByChance() }); _surprise = true; _alone = false; QueueRedraw();
     }
 
     void Start()
@@ -171,7 +173,7 @@ public partial class SpaceBefore : Control
     public override void _GuiInput(InputEvent e)
     {
         if (Scrolls(e)) { AcceptEvent(); return; }
-        if (e is InputEventMouseMotion m) { _hand = m.Position; string over = At(m.Position)?.Name ?? ""; if (over != _over) { _over = over; MouseDefaultCursorShape = over == "" ? CursorShape.Arrow : CursorShape.PointingHand; QueueRedraw(); } }
+        if (e is InputEventMouseMotion m) { _hand = m.Position; string over = At(m.Position)?.Name ?? ""; if (over != _over) { _over = over; MouseDefaultCursorShape = At(m.Position)?.Press == null ? CursorShape.Arrow : CursorShape.PointingHand; QueueRedraw(); } }
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } b && At(b.Position) is { } s) { AcceptEvent(); if (b.DoubleClick && s.Twice != null) s.Twice(); else s.Press?.Invoke(); }
     }
     public override void _UnhandledKeyInput(InputEvent e)
