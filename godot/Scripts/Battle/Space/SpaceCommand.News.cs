@@ -69,7 +69,7 @@ public partial class SpaceCommand
     SpaceLog.Ship[] StillHere() => _log.Ships.Where(s => !s.Hand && !StillWaits(s.Id) && !_away.Contains(s.Id) && !_log.Deaths.Any(d => d.Ship == s.Id)).OrderByDescending(s => s.Length).ToArray();
     /// <summary>It stands until it is over and counts the seconds: the line was gone after six, the list went on with "Attacking the Rake", and out of nothing came "You lost" (the critic of build 29).</summary>
     void TellHelpless() { if (_view.Helpless != Side || _news.FindIndex(n => n.Text == _helpless) is not (>= 0 and var k)) return; _helpless = HelplessWords(); _news[k] = _news[k] with { Text = _helpless, At = _clock }; }
-    string HelplessWords() => "You have nothing left that can hurt them." + (_view.HelplessIn > 0 ? $" You lose in {(_view.HelplessIn + 9) / 10} s." : _view.HelplessShot ? " It is over when they stop hitting you." : "");
+    string HelplessWords() => "You have nothing left that can hurt them." + (_view.HelplessIn > 0 ? $" You lose in {(_view.HelplessIn + 9) / 10} s." : _view.HelplessShot ? $" You lose {_view.Data.Params.ShotToEndTicks / 10} s after their last hit." : "");
     string _helpless; string Runs() { var left = StillHere(); return left.Length == 0 ? "" : $"The {string.Join(" and the ", left.GroupBy(s => s.Class).Select(g => g.Key + (g.Count() > 1 ? "s" : "")))} {(left.Length == 1 ? "runs" : "run")}."; }
     readonly HashSet<int> _away = new(); readonly List<(int Ship, int Target, string Why)> _goOn = new(); (int Ship, string Text, float At) _kill = (-1, "", -99);
     /// <summary>A ship of the player's whose enemy is gone takes the next one by itself: the line about the kill says so (64-played-a-third-time, point 9). rule: m7-space-battle §9</summary>

@@ -180,7 +180,7 @@ public sealed partial class SpaceBattle
             if (!HelplessCounts(side)) continue;
             // whoever is kept here has not got away. rule: m7-space-battle §21.5
             _helplessHeld[side] = _couldHurt[side] == Tick ? 0 : _helplessHeld[side] + (IsKept(side) ? 1 : 0);
-            if (HelplessFor(side) < Data.Params.HelplessTicks || _couldHurt[1 - side] != Tick || ShotToTheEnd(side)) continue;
+            if (HelplessFor(side) < Data.Params.HelplessTicks || _couldHurt[1 - side] != Tick || IsKept(side) || ShotToTheEnd(side)) continue; // IsKept: it can also be caught in the added time (QA-238)
             foreach (var s in _units) if (!s.Gone && s.Side == side) { s.GotAway = true; Tell(new ShipGotAway(Tick, s.Id), AllSides); }
             Finish(Scene.Task?.Stands(_ships) ?? 1 - side, SpaceEndReason.Helpless);
             return;
