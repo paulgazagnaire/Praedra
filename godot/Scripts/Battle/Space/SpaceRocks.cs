@@ -11,6 +11,8 @@ namespace PraedraViewer.Battle.Space;
 public static class SpaceRocks
 {
     public enum Size { Small, Medium, Large }
+    /// <summary>The colour of a rock: the bigger, the darker. The great ones are cover and stand near the camera; pale, they were the first thing one saw, before the planet and before the ships (order 180).</summary>
+    public static Vector3 Tone(Size s) => new Vector3(0.115f, 0.125f, 0.118f) * (s switch { Size.Large => 0.30f, Size.Medium => 0.58f, _ => 0.8f });
     /// <summary>One rock: the number that gives its shape, its middle and radius in units, its stretch and its turn.</summary>
     public sealed record Rock(int Shape, Vector3 At, float R, Vector3 Stretch, Vector3 Turn, Size Size);
 
