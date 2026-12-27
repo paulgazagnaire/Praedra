@@ -639,7 +639,7 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(-1, CampaignFight.Of(Force(Unit("Mandate"), Unit("Rake")), Places).Scene.Runs);
     }
 
-    /// <summary>Seven meetings of an unarmed fleet with an armed one at each of the twelve places.</summary>
+    /// <summary>Seven meetings of an unarmed fleet with an armed one at each of the places there are.</summary>
     private static List<CampaignForce> Lone()
     {
         var places = SystemPlaces.Load(Path.Combine(TestData.RepoRoot, "data", "design")).GroupBy(p => p.Value.Place).Select(g => g.First().Key).ToList();
@@ -651,23 +651,23 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void CB35_TwoInThreeAreCaught()
     {
-        int lost = Lone().Sum(f => Enumerable.Range(1, 10).Count(n => CampaignFight.Of(f with { Seed = f.Seed + 1_000UL * (ulong)n }, Places).AtOnce().Units.Items.Any(u => u.Loss != null)));
-        Assert.InRange(lost * 100 / 840, 55, 78);
+        var met = Lone(); int lost = met.Sum(f => Enumerable.Range(1, 10).Count(n => CampaignFight.Of(f with { Seed = f.Seed + 1_000UL * (ulong)n }, Places).AtOnce().Units.Items.Any(u => u.Loss != null)));
+        Assert.InRange(lost * 100 / (10 * met.Count), 55, 78);
     }
 
-    // m7-campaign-battles CB35: and in earnest, each of the eighty-four once
+    // m7-campaign-battles CB35: and in earnest, each of them once
     [Fact, Trait("Category", "Play")]
     public void CB35_TwoInThreeAreCaughtInEarnest()
     {
-        int lost = 0; var endless = new System.Collections.Concurrent.ConcurrentBag<string>();
-        Parallel.ForEach(Lone(), f =>
+        int lost = 0; var endless = new System.Collections.Concurrent.ConcurrentBag<string>(); var met = Lone();
+        Parallel.ForEach(met, f =>
         {
             var fight = CampaignFight.Of(f, Places); var b = fight.Fight(AdmiralGrade.Normal);
             if (b.Ships.Any(s => s.Fate == ShipFate.Destroyed)) Interlocked.Increment(ref lost);
             if (b.Result!.Reason == SpaceEndReason.Cap) endless.Add(f.System);
         });
         Assert.Empty(endless);
-        Assert.InRange(lost, 47, 66); // the same share as when there were ninety-one: 55 to 78 of 100
+        Assert.InRange(lost * 100 / met.Count, 55, 78); // a share, so that a new place moves nothing: of eighty-four it is 47 to 66, as it stood here
     }
 
     private static CampaignBrief Brief(CampaignForce force, Side side, CampaignKnows? knows = null) => CampaignBrief.Of(CampaignFight.Of(force, Places), Places, side, knows ?? CampaignKnows.Nothing, c => Fleets.World.Ships.Value.TryGetValue(c, out var k) ? k : null);
