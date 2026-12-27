@@ -94,7 +94,7 @@ public partial class SpaceBefore : Control
 
     void Start()
     {
-        if (!_now.Ready) return; _last = _last.Where(p => p != _now.Place).Prepend(_now.Place).Take(SpaceChoice.Remembered).ToArray(); SpaceChoice.Write(_now, _own, _last); if (_charts.TryGetValue((_now.Place, true, Vast, Lies), out var chart)) SpaceLoading.Painted = (_now.Place, Lies, ChartSize, chart); Fight?.Invoke(_now);
+        if (!_now.Ready) return; _last = _last.Where(p => p != _now.Place).Prepend(_now.Place).Take(SpaceChoice.Remembered).ToArray(); SpaceChoice.Write(_now, _own, _last); if (_charts.TryGetValue((_now.Place, true, Vast, Lies), out var chart)) SpaceLoading.Painted = (_page.Of(_now.Place).Over(_now.Over), Lies, ChartSize, InItsColours(chart)); Fight?.Invoke(_now);
     }
 
     // ---------------------------------------------------------------- the charts
@@ -112,7 +112,7 @@ public partial class SpaceBefore : Control
     /// <summary>Whatever chart is missing for this size of the window: the big one of the place first, then the small ones, then the other big ones.</summary>
     void Charts()
     {
-        int want = Mathf.RoundToInt(ChartSize * Per); if (want != _chartsFor) { _chartsFor = want; _charts.Clear(); } if (_drawing || _grounds.Count == 0) return;
+        int want = Mathf.RoundToInt(ChartSize * Per); if (want != _chartsFor) { _chartsFor = want; _charts.Clear(); _dyed.Clear(); } if (_drawing || _grounds.Count == 0) return;
         bool vast = Vast; var todo = new[] { (Id: _now.Place, Big: true, Wide: vast, Turn: Lies) }.Concat(_places.Select(p => (p.Id, Big: false, Wide: false, Turn: 0))).Concat(Near().Select(p => (Id: p, Big: true, Wide: vast, Turn: 0))).Where(q => !_charts.ContainsKey(q)).Distinct().ToArray(); if (todo.Length == 0) { foreach (string cls in _now.Fleets.SelectMany(f => f.Ships.Select(s => s.Class)).Concat(_data.Classes.Where(c => c.Size != Praedra.Core.Battle.SizeClass.Fighter).Select(c => c.Name))) Sketch(cls); return; }
         _drawing = true; float fine = Fine, radius = ChartSize / 2 * fine; int side = Mathf.CeilToInt(ChartSize * Spread * fine), small = Mathf.CeilToInt(Tiny * fine), dot = Math.Max(1, Mathf.RoundToInt(2 * fine)); var corner = ChartMid - Vector2.One * (ChartSize * Spread / 2);
         SpaceChart.Quiet[] quiet = Still().Select(q => new SpaceChart.Quiet(new Rect2((q.At.Position - corner) * fine, q.At.Size * fine), q.Fade * fine)).ToArray();

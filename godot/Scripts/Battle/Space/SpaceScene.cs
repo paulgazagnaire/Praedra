@@ -86,7 +86,7 @@ public partial class SpaceScene : Node3D
     /// <summary>closeUp: the place of the zoomed-in target picture (stills only).</summary>
     public void Build(bool closeUp = false) => Build(Bake(closeUp ? SpacePlace.CloseUp() : SpacePlace.Field(), null), closeUp ? FirstClose : First);
     /// <summary>One of the places as its class describes it (<see cref="SpaceMap"/>), with the four ships of the target picture.</summary>
-    public void Build(string map, bool wide, string over = null, int lies = 0, string wrecks = null) => Build(Bake(SpacePlace.Field(map, wide, lies) with { Over = over, Wrecks = string.IsNullOrEmpty(wrecks) ? [] : WreckLook.In(map, wide, wrecks) }, null), Lying(First, lies));
+    public void Build(string map, bool wide, string over = null, int lies = 0, string wrecks = null) => Build(Bake(SpacePlace.Field(map, wide, lies, over) with { Wrecks = string.IsNullOrEmpty(wrecks) ? [] : WreckLook.In(map, wide, wrecks) }, null), Lying(First, lies));
     /// <summary>The ships of a still where the player sees them, whichever side he comes from (<see cref="SpacePlace.Lies"/>).</summary>
     static (string, bool, float, float, float, float)[] Lying((string cls, bool you, float x, float z, float yaw, float bank)[] all, int lies) { var on = new Basis(Vector3.Up, Mathf.DegToRad(lies)); return lies == 0 ? all : all.Select(s => on * new Vector3(s.x, 0, s.z) is var at ? (s.cls, s.you, at.X, at.Z, s.yaw + lies, s.bank) : default).ToArray(); }
     /// <summary>The light test's battle, from what was worked out before.</summary>
@@ -136,7 +136,8 @@ public partial class SpaceScene : Node3D
                 var back = Sky(null); Say("sky"); SpaceRocks.Prepare(place.Rocks); SpaceBake.Shade shade; SpaceBake.Skin[] skins = []; SpaceBodies.Prepared bodies = null;
                 if (place.Rocks.Count > 0) (shade, skins) = SpaceBake.Rocks(place.Rocks); else shade = null; if (shade == null || place.Strewn.Any()) { bodies = SpaceBodies.Prepare(place.Bodies, place.Strewn); shade ??= bodies.Shade; } Say("rocks");
                 var gas = place.Gas ?? new GasLook { Open = 1 }; float size = 0.0014f / Math.Max(0.1f, gas.Banks); var piece = new Vector2(gas.Seed * 0.377f % 1, gas.Seed * 0.713f % 1);
-                var clouds = SpaceClouds.Prepare(place.Clouds, place.Sun.Way, place.Gas, SpaceVeils.Paint([.. place.Map.Veils()], place.Map.Veiled, place.Sun.Way, place.Wide)); shade = SpaceBake.Night(SpaceClouds.Shadows(clouds, place.Sun.Way, shade), place.Map.Night(place.Sky), place.Sun.Way);
+                var had = _last is { } l && l.Place.Map.Id == place.Map.Id && l.Place.Wide == place.Wide && l.Place.Sun.Way == place.Sun.Way ? l.Clouds : null; var ink = place.Map.Veiled.Dyed(place.Dye); // the same place over another world: only its colours are new
+                var clouds = SpaceClouds.Prepare(place.Clouds, place.Sun.Way, place.Gas, had?.Veils is { } veils ? veils with { Ink = ink } : SpaceVeils.Paint([.. place.Map.Veils()], ink, place.Sun.Way, place.Wide), had); shade = SpaceBake.Night(SpaceClouds.Shadows(clouds, place.Sun.Way, shade), place.Map.Night(place.Sky), place.Sun.Way);
                 var lies = SpaceLook.Banks(gas, size, piece, place.Radius); kept = new Baked(place, null, shade, skins, bodies, clouds, back, new Vector4(size, piece.X, piece.Y, 0), new Vector2(lies.Open, Math.Max(0.01f, gas.Shore)), lies.Map, lies.Span, null, null); Say("clouds"); _last = kept;
             }
             else if (kept.Place.Over != place.Over) { _last = kept = kept with { Place = place, Back = Sky(kept.Back) }; Say("sky"); }

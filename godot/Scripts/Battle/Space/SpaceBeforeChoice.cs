@@ -12,7 +12,15 @@ namespace PraedraViewer.Battle.Space;
 public sealed class SpacePage
 {
     /// <summary>A place: one line for the player, and its colours on the chart: the ground's, the one against it, the clouds' and the stones'.</summary>
-    public sealed record Place(string Id, string Words, Color Ground, Color Against, Color Gas, Color Solid);
+    public sealed record Place(string Id, string Words, Color Ground, Color Against, Color Gas, Color Solid)
+    {
+        /// <summary>Its chart over a system whose world gives the place its colours (<see cref="SpaceDye"/>): the chart shows what the battle will show.</summary>
+        public Place Over(string system)
+        {
+            if (PlanetLook.Of(system) is not { } world || SpaceMap.Of(Id).Dye(world) is var dye && dye == Basis.Identity) return this;
+            return this with { Ground = Ground.Dyed(dye), Against = Against.Dyed(dye), Gas = Gas.Dyed(dye), Solid = Solid.Dyed(dye) };
+        }
+    }
     readonly Dictionary<string, Place> _places = new(StringComparer.Ordinal); readonly Dictionary<string, string> _classes = new(StringComparer.Ordinal), _narrow = new(StringComparer.Ordinal);
     public static SpacePage Load(string design)
     {
