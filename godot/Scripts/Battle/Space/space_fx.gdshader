@@ -1,7 +1,7 @@
 // Fire, sparks, shells, trails, engine flames and muzzle light: flat pieces that turn towards the camera, all in one draw (scene.js "effects").
 // What each piece is stands in INSTANCE_CUSTOM: kind, number for its own pattern, heat or waver, softness against solid things (metres).
 //   0 engine flame   1 soft light   2 hard streak (or, with 1 in its third number, a piece of a longer line)   3 thin trail   4 fire and smoke
-//   5 gas out of a hole; its third number: how much of it burns   6 a torn plate that tumbles: the only piece that does not turn towards the camera; how hot its edge still is
+//   5 gas out of a hole; its third number: how much of it burns, its fourth: how far it is spent   6 a torn plate that tumbles: the only piece that does not turn towards the camera; how hot its edge still is
 //   7 a cloud of a trail of smoke, longer along its way than wide; its third number: how much it still glows, its fourth: how fine its clouds are
 //   8 a strand of a cloud that a ship drags along
 shader_type spatial;
@@ -82,11 +82,12 @@ void fragment() {
 		a = (1.0 - smoothstep(0.62 - thin, 0.62 + thin, d)) * v_c.a; float line = smoothstep(0.03, 0.06, abs(q.y - 0.18)) * 0.5 + 0.5;
 		o = (v_c.rgb * line * (0.6 + 0.8 * cloudy(q * 0.5 + v_d.y)) + vec3(4.2, 3.2, 1.6) * v_d.z * smoothstep(0.30, 0.62, d) * smoothstep(0.42, 0.62, cloudy(q * 0.16 + v_d.y * 9.0))) * a; // here and there its edge still glows
 	} else if (k > 4.5) {
-		// a spray on a piece of even width: hard and white at the hole, threads that fly apart along their own rays, torn into points long before its end. A soft cone with a wide pale end was a white feather stuck into the ship
-		float t = q.x * 0.5 + 0.5, wide = mix(0.10, 0.95, pow(t, 0.8)), y = q.y / wide, w = abs(y), n = cloudy(vec2(t * 0.30 - clock * 0.55 - v_d.y * 7.0, y * 0.16 + v_d.y * 3.1)), n2 = cloudy(vec2(t * 0.75 - clock * 1.30 - v_d.y * 3.0, y * 0.42 + v_d.y * 5.3));
-		float edge = 1.0 - smoothstep(0.25, 1.0, w + (n - 0.5) * 0.9), core = exp(-w * w * 5.0) * pow(1.0 - t, 3.0), full = edge * pow(1.0 - t, 1.6) * (0.25 + 1.5 * n2) + core;
-		a = 0.92 * smoothstep(-0.20, 0.20, full * v_c.a * 1.5 - 0.06 - bayer4(FRAGCOORD.xy)); float hot = clamp((full * 1.2) * v_d.z, 0.0, 1.0);
-		o = v_c.rgb * (0.20 + 0.35 * n2 + 0.75 * smoothstep(0.1, 0.9, full)) * a + mix(vec3(1.10, 0.80, 0.40), vec3(6.0, 5.0, 3.0), hot) * hot * a;
+		// a spray on a piece of even width: hard and white at the hole, threads that fly apart along their own rays. v_d.w, how far it is spent (0 to 1): the hole runs dry first, and what is out flies on and tears into rags. It never thins out evenly: single points of the dither in rows were a net hung beside the ship
+		float t = q.x * 0.5 + 0.5, spent = v_d.w, wide = mix(0.12, 0.95, pow(t, 0.8)), y = q.y / wide, w = abs(y), n = cloudy(vec2(t * 0.30 - clock * 0.30 - v_d.y * 7.0, y * 0.16 + v_d.y * 3.1)), thread = smoothstep(0.30, 0.70, cloudy(vec2(t * 0.22 - clock * 0.20 - v_d.y * 3.0, y * 0.55 + v_d.y * 5.3)));
+		float core = exp(-w * w * 5.0) * pow(1.0 - t, 3.0) * (1.0 - smoothstep(0.0, 0.35, spent)), full = (1.0 - smoothstep(0.30, 1.0, w + (n - 0.5) * 0.9)) * mix(pow(1.0 - t, 1.1), (1.0 - t) * smoothstep(0.0, 0.5, t) * 1.6, spent) * (0.40 + 0.75 * thread) + core;
+		float there = smoothstep(mix(0.08, 0.60, spent), mix(0.65, 1.25, spent), full);
+		a = 0.92 * smoothstep(-0.12, 0.12, there * 1.2 - 0.22 - bayer4(FRAGCOORD.xy) * 0.9) * v_c.a; float hot = clamp((full * 1.2) * v_d.z, 0.0, 1.0);
+		o = v_c.rgb * (0.18 + 0.45 * thread + 0.60 * smoothstep(0.2, 1.0, full)) * mix(1.0, 0.45, spent) * a + mix(vec3(1.10, 0.80, 0.40), vec3(6.0, 5.0, 3.0), hot) * hot * a;
 	} else {
 		float r = length(q), n = cloudy(q * 0.17 + v_d.y * 1.7), n2 = cloudy(q * 0.41 + v_d.y * 0.7 + n * 0.10), n3 = cloudy(q * 1.15 + v_d.y * 2.3 + n2 * 0.12);
 		float s = smoothstep(1.0, 0.12, r + (n - 0.5) * 0.85 + (n3 - 0.5) * 0.5) * smoothstep(1.0, 0.85, max(abs(q.x), abs(q.y))), h = clamp(v_d.z * s * (0.30 + 0.95 * n2 + 0.55 * n3) - 0.12, 0.0, 2.0);
@@ -96,7 +97,7 @@ void fragment() {
 		a = clamp(s * 1.5 * v_c.a * (0.5 + n2), 0.0, 1.0);
 		o = mix(v_c.rgb * (0.55 + 0.9 * n2), fire, smoothstep(0.03, 0.16, h)) * a;
 	}
-	float soft = 1.0, near = k > 6.5 && k < 7.5 ? 24.0 : v_d.w;
+	float soft = 1.0, near = k > 6.5 && k < 7.5 ? 24.0 : k > 4.5 && k < 5.5 ? 0.0 : v_d.w;
 	if (near > 0.0) {
 		float z = textureLod(depth_map, SCREEN_UV, 0.0).x;
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY

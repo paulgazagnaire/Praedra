@@ -349,11 +349,12 @@ public partial class SpaceScene
         const float Blows = 2; var leaks = _war.Leaks(s.Index); float len = s.Kind.Length, first = dying >= 0 ? 1 : 0.6f + 0.4f * Soft(0.40f, 0.15f, hull), far = Math.Min(Math.Clamp(len * 0.29f, 115, 410) * first * Math.Clamp(Across / 3600, 1, 2.1f), len * 0.25f + 75) * s.Flight.Scale; int newest = leaks.Count - 1; while (newest > 0 && leaks[newest].From > t) newest--;
         for (int k = 0; k < leaks.Count; k++)
         {
-            float old = t - leaks[k].From, again = dying - 0.45f * (newest - k); if (dying >= 0 && k > newest - 4 && k <= newest && again >= 0 && old > Blows) old = again; if (old < 0 || old >= Blows) continue; float left = Soft(Blows, 0.35f, old);
-            int seed = s.Index * 17 + k * 5; float own = Own[k % 4] * (0.8f + 0.4f * H(seed, 12)) /* one blows hard, the others weaker: three alike side by side looked like the lamps of a car */, burns = t >= _war.Lost[s.Index] && H(seed, 4) < 0.55f ? Soft(0, 0.10f, old) * Soft(1.1f, 0.3f, old) : 0, length = far * own * (0.45f + 0.55f * left) * Soft(0, 0.22f, old); if (length < 5) continue;
+            float old = t - leaks[k].From, again = dying - 0.45f * (newest - k); if (dying >= 0 && k > newest - 4 && k <= newest && again >= 0 && old > Blows) old = again; if (old < 0 || old >= Blows) continue;
+            int seed = s.Index * 17 + k * 5; float own = Own[k % 4] * (0.8f + 0.4f * H(seed, 12)) /* one blows hard, the others weaker: three alike side by side looked like the lamps of a car */, burns = t >= _war.Lost[s.Index] && H(seed, 4) < 0.55f ? Soft(0, 0.10f, old) * Soft(1.1f, 0.3f, old) : 0;
             var way = (s.Node.Basis * leaks[k].Way).Normalized(); var hole = s.World(leaks[k].Local);
-            Fx.Leak(hole, hole + way * length, Math.Max(length * 0.14f, Across * 0.0022f), Gas * 0.62f, shown * left, H(seed, 9), burns);
-            if (burns > 0.05f) Fx.Glow(hole + way * length * 0.2f, length * 0.30f, new Vector3(0.44f, 0.38f, 0.28f) * burns, 0.4f, 20);
+            float whole = far * own, spent = Soft(0.45f, Blows, old), tip = whole * Soft(0, 0.22f, old) * (0.72f + 0.28f * MathF.Sqrt(old / Blows)), dry = whole * 0.35f * Soft(0.9f, Blows, old); if (tip < 5) continue; // it never draws back into its hole: the hole runs dry, and the gas that is out flies on
+            Fx.Leak(hole + way * dry, hole + way * tip, Math.Max(tip * 0.19f, Across * 0.0024f), Gas * 0.46f, shown, H(seed, 9), burns, spent);
+            if (burns > 0.05f) Fx.Glow(hole + way * tip * 0.2f, tip * 0.30f, new Vector3(0.44f, 0.38f, 0.28f) * burns, 0.4f, 20);
         }
     }
 
