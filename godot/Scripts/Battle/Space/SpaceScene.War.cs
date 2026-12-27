@@ -87,17 +87,17 @@ public partial class SpaceScene
             var at = s.Way != null ? Ships[s.From].Flight.Pose(s.Fired) * turn.Muzzle : turn.Rounds.Aggregate(Vector3.Zero, (a, r) => a + r.From) / turn.Rounds.Length; float flash = age < 0.15f ? 1 - age / 0.15f : 0; if (flash > 0) Say("flash", turn, at);
             Muzzle(at + (flash > 0 ? Ships[s.From].Flight.Speed(s.Fired) * age : default), turn.Way, flash, Math.Max(0, 1 - age / 0.55f), turn.Size);
         }
-        for (int shell = 0; shell < turn.Rounds.Length; shell++)
+        float clock = t; for (int shell = 0; shell < turn.Rounds.Length; shell++)
         {
-            float big = turn.Size; var r = turn.Rounds[shell]; if (s.End == SpaceLog.End.Flying && !r.Fades && t > r.Lands && t < r.Lands + 0.4f) t = r.Lands; // the battle has not said yet what it does
+            float big = turn.Size; var r = turn.Rounds[shell]; t = clock; if (s.End == SpaceLog.End.Flying && !r.Fades && t > r.Lands && t < r.Lands + 0.4f) t = r.Lands; // the battle has not said yet what it does
             else if (s.End == SpaceLog.End.Flying && !r.Fades && t >= r.Lands + 0.4f) continue; // the battle ended while it was in the air: nobody knows what it did
             var d = r.To - r.From; float far = d.Length(), run = Math.Max(0.05f, r.Lands - r.Leaves), speed = far / run; d /= far; float gone = Math.Min(t, r.Ends) - r.Leaves, at = speed * gone; var p = r.From + d * at;
-            float hang = t - r.Lands, dim = t <= r.Ends ? 1 : 0, left = hang < 0 ? 1 : MathF.Pow(Math.Max(0, 1 - hang / 3.4f), 1.4f), fade = r.Strikes || r.Blow != null || hang < 0 ? 1 : Math.Clamp((r.Ends - t) / 0.7f, 0, 1);
+            float hang = t - r.Lands, dim = t <= r.Ends ? 1 : 0, left = hang < 0 ? 1 : MathF.Pow(Math.Max(0, 1 - hang / 3.4f), 1.4f), waits = hang == 0 ? clock - t : 0, fade = r.Strikes || r.Blow != null || hang <= 0 ? 1 : Math.Clamp((r.Ends - t) / 0.7f, 0, 1);
             // the barrels of one turret do not fire in the same instant: the shells come one behind the other on their lines, and are level again where they strike
             var (which, many) = s.Way != null ? s.Barrel : (shell, turn.Rounds.Length); float back = Math.Min(Behind * (which * 0.62f % 1), 0.3f * Math.Min(at, Math.Max(0, far - at))); var q = p - d * back;
             // the trail is as straight as the shell flew: one that sways looks like a shell that bends (order 162)
             if (left > 0) { float w = 1 + Math.Max(0, hang) * 0.7f; Fx.Trail(s.Way == null ? r.From : r.From + d * Math.Max(0, at - speed * Hangs), q, 15 * w * big, 6 * w * big, tint, 0.85f * left, H(r.Seed, 3), 0.08f + 0.06f * Math.Max(0, hang)); }
-            if (dim > 0 && fade > 0) { Say("shell", turn, p, shell); Fx.Shell(q - d * Math.Min(SpaceWar.ShellLong * (0.6f + 0.4f * big), at - back), q, 1.2f * big, 3.8f * big, Hot * fade); Fx.Glow(q - d * 9 * big, 34 * big, new Vector3(0.55f, 0.55f, 0.50f) * (1.8f * fade / (0.8f + many)), 0.5f, 0); }
+            if (dim > 0 && fade > 0) { Say("shell", turn, p, shell); float runs = Math.Min(SpaceWar.ShellLong * (0.6f + 0.4f * big), at - back) - speed * waits; /* it stands at the plate until the battle has said what it does there, up to 0.15 s, and its light runs in. It used to go out there, just before every strike */ if (runs > 0) Fx.Shell(q - d * runs, q, 1.2f * big, 3.8f * big, Hot * fade); Fx.Glow(q - d * 9 * big, 34 * big, new Vector3(0.55f, 0.55f, 0.50f) * (1.8f * fade / (0.8f + many)), 0.5f, 0); }
             if (hang < 0) continue; if (r.Strikes && s.End != SpaceLog.End.Rock && _log.IsCraft(s.At)) { Struck(turn, r, d, hang, 9); continue; } var foe = _log.IsCraft(s.At) ? null : Ships[s.At];
             if (r.Deep) { Dull(r.To, hang, r.Seed); continue; }
             if (!r.Strikes) { if (hang < 0.2f) Say("pass", turn, p, shell); if (r.Blow != null && t >= r.Ends) RockHit(r.Blow.Spot, -d, t - r.Ends, r.Seed, r.Blow); continue; }
@@ -342,18 +342,19 @@ public partial class SpaceScene
     }
 
     static readonly Vector3 Gas = new(1.00f, 1.12f, 1.18f); static readonly float[] Own = [1.2f, 0.72f, 1, 0.5f];
-    /// <summary>From half its hull on a ship leaks (order 141): air shoots out of its widest holes, thin and short at first, below a quarter far enough to be seen with the whole field in the picture; below a sixth some of it catches fire. Whoever blows long white jets is about to die, and the player sees it without reading a bar.
-    /// A jet spends itself: within 25 seconds it is a thin wisp, and the next hit opens a new one somewhere else. Not hit for a minute, the ship only smoulders. A ship that dies blows out of its last holes once more.</summary>
+    /// <summary>From half its hull on a ship leaks (order 141): every hole that a heavy hit tears open blows out its air, straight away from the plate, and is empty two seconds later (Admiral 2026-12-27, 03:27: half as bright, half as long). Below a sixth some of it catches fire. A ship that dies blows out of its last holes once more, one after the other.
+    /// Long white cones that stood there for half a minute, five at once and at every angle, were feathers stuck into the ship. Who is about to die is told by the smoke now (Drags).</summary>
     void Leaking(SpaceShip s, float t, float hull, float shown, float dying)
     {
-        var leaks = _war.Leaks(s.Index); float len = s.Kind.Length, worse = Soft(1 / 4f, 0.06f, hull), first = dying >= 0 ? 1 : 0.5f + 0.5f * Soft(0.36f, 0.24f, hull), far = Math.Min(Math.Clamp(len * 0.58f, 230, 820) * first * (0.75f + 0.25f * worse) * Math.Clamp(Across / 3600, 1, 2.1f), len * 0.5f + 150) * s.Flight.Scale, quiet = _war.Quiet(s.Index, t), calm = Soft(62, 48, quiet); var lag = s.Flight.Speed(Math.Min(t, s.Flight.Dead - 0.1f)) * -1.1f; int newest = leaks.Count - 1; while (newest > 0 && leaks[newest].From > t) newest--;
+        const float Blows = 2; var leaks = _war.Leaks(s.Index); float len = s.Kind.Length, first = dying >= 0 ? 1 : 0.6f + 0.4f * Soft(0.40f, 0.15f, hull), far = Math.Min(Math.Clamp(len * 0.29f, 115, 410) * first * Math.Clamp(Across / 3600, 1, 2.1f), len * 0.25f + 75) * s.Flight.Scale; int newest = leaks.Count - 1; while (newest > 0 && leaks[newest].From > t) newest--;
         for (int k = 0; k < leaks.Count; k++)
         {
-            float old = t - leaks[k].From; if (old < 0) continue; float left = 0.13f + 0.87f * Soft(25, 2, old) * Soft(25, 2, old); if (dying >= 0 && k > newest - 3) left = Math.Max(left, 0.85f * Soft(0, 0.8f, dying - 0.3f * (newest - k))); else left *= calm * Soft(75, 60, old); if (left < 0.02f) continue;
-            int seed = s.Index * 17 + k * 5; float sputter = Frac(t * (0.23f + 0.11f * (k % 3)) + H(seed, 11)), own = Mathf.Lerp(Own[k % 4], 1.15f, dying >= 0 ? 0.75f * Soft(0, 0.8f, dying) : 0) * (0.8f + 0.4f * H(seed, 12)) /* a ship that dies blows out of all of them; one blows hard, the others weaker, and each its own way: three alike side by side looked like the lamps of a car */, gust = (0.80f + 0.20f * MathF.Sin(t * (2.1f + k % 4 * 0.7f) + seed)) * (k % 4 == 0 ? 1 : 1 - 0.55f * Soft(0.62f, 0.68f, sputter) * Soft(0.98f, 0.90f, sputter)), beat = t / (1.9f + 0.5f * (k % 4)) + H(seed, 3), x = Frac(beat), burns = t >= _war.Lost[s.Index] && left > 0.4f && H(seed, (int)beat) < 0.55f ? Soft(0, 0.08f, x) * Soft(0.55f, 0.15f, x) : 0;
-            var way = (leaks[k].Way + new Vector3(0, 0.12f * MathF.Sin(t * 0.37f + seed), 0.20f * MathF.Sin(t * 0.23f + seed * 2))).Normalized(); way = (s.Node.Basis * way.Rotated(Vector3.Up, (H(seed, 13) - 0.5f) * 1.3f)).Normalized(); var hole = s.World(leaks[k].Local); float length = far * own * gust * MathF.Pow(left, 0.75f) * Soft(0, 0.5f, old); if (length < 5) continue;
-            Fx.Leak(hole, hole + way * length + lag * left, length * (0.18f - 0.07f * (1 - left)), Gas * Math.Clamp(Across / 6000, 1, 1.4f), 0.95f * shown * (0.35f + 0.65f * left) * (0.4f + 0.6f * first), H(seed, 9), burns);
-            if (burns > 0.05f) Fx.Glow(hole + way * length * 0.2f, length * 0.30f, new Vector3(0.44f, 0.38f, 0.28f) * burns, 0.4f, 20);
+            float old = t - leaks[k].From, again = dying - 0.45f * (newest - k); if (dying >= 0 && k > newest - 4 && k <= newest && again >= 0 && old > Blows) old = again; if (old < 0 || old >= Blows) continue;
+            int seed = s.Index * 17 + k * 5; float own = Own[k % 4] * (0.8f + 0.4f * H(seed, 12)) /* one blows hard, the others weaker: three alike side by side looked like the lamps of a car */, burns = t >= _war.Lost[s.Index] && H(seed, 4) < 0.55f ? Soft(0, 0.10f, old) * Soft(1.1f, 0.3f, old) : 0;
+            var way = (s.Node.Basis * leaks[k].Way).Normalized(); var hole = s.World(leaks[k].Local);
+            float whole = far * own, spent = Soft(0.45f, Blows, old), tip = whole * Soft(0, 0.22f, old) * (0.72f + 0.28f * MathF.Sqrt(old / Blows)), dry = whole * 0.35f * Soft(0.9f, Blows, old); if (tip < 5) continue; // it never draws back into its hole: the hole runs dry, and the gas that is out flies on
+            Fx.Leak(hole + way * dry, hole + way * tip, Math.Max(tip * 0.19f, Across * 0.0024f), Gas * 0.46f, shown, H(seed, 9), burns, spent);
+            if (burns > 0.05f) Fx.Glow(hole + way * tip * 0.2f, tip * 0.30f, new Vector3(0.44f, 0.38f, 0.28f) * burns, 0.4f, 20);
         }
     }
 
