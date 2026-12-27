@@ -6,13 +6,14 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// His flagship never goes without a question (the Admiral, 27 December, 18:39): --space-trial dying part=flag fights=what-the-hand-left,black-morning seeds=1,2,3. When it dies in a battle he has been asked about it, or the battle has stood for it when it could not be saved any more; then both answers do what they say.
+// His flagship never goes without a question (the Admiral, 27 December, 18:39): --space-trial dying part=flag fights=made,black-morning seeds=1,2,3 (made: a battle in which an Edict is nearly always lost). When it dies in a battle he has been asked about it, or the battle has stood for it when it could not be saved any more; then both answers do what they say.
 public partial class SpaceFilm
 {
     int _flags1; // stops for a lost flagship so far: each answer gets its turn
     IEnumerable<int> LostFlags(string setup, ulong seed)
     {
-        foreach (int i in Fresh(setup, seed, true, false)) yield return i; _c.StopsForDying = true; if (_c.Paused) Hit(Key.Space); yield return 0; int star = View.Ships.First(s => s.Side == View.Side && s.Flagship).Id, lost = 0; bool asked = false, alone = false; string name = _c.Log.Ships[star].Class; foreach (int i in All1()) yield return i;
+        if (setup == "made") { RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "flagship", Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Seed = seed, Choice = new SpaceChoice { Place = "storm", Fleets = [Rules.SpaceFleet.Of("Edict", "Decree", "Decree", "Writ"), Rules.SpaceFleet.Of("Barricade", "Barricade", "Ark", "Rake")] } }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; } // a battle made for it: an Edict is the slowest to leave, and against two Barricades it does not last
+        else foreach (int i in Fresh(setup, seed, true, false)) yield return i; _c.StopsForDying = true; if (_c.Paused) Hit(Key.Space); yield return 0; int star = View.Ships.First(s => s.Side == View.Side && s.Flagship).Id, lost = 0; bool asked = false, alone = false; string name = _c.Log.Ships[star].Class; foreach (int i in All1()) yield return i;
         while (View.Result == null && _c.Clock < F("for", 500) && Mine().Any())
         {
             var before = _c.Chosen.ToArray(); yield return 0; float died = _c.Log.Deaths.Where(d => d.Ship == star).Select(d => d.At).DefaultIfEmpty(9999).First(); if (died < 9000 && lost == 0) alone |= !Mine().Any(i => i != star && _c.CanGo(i) && View.Ship(i)?.Order?.Kind != Rules.SpaceOrderKind.Retreat); if (!_c.Paused) { if (_c.Clock > died + 12) break; continue; }
