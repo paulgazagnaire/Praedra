@@ -14,7 +14,7 @@ public sealed partial class ComputerAdmiral
         bool held = _p.View.Trapped != null;
         foreach (var s in _p.Own.Concat(_p.Spent).OrderBy(s => s.Id).ToList())
         {
-            if (Picture.Drifts(s)) continue;
+            if (Picture.Drifts(s) || s.Docked) continue; // that one lies in its dock. rule: m7-space-battle §31.8
             if (held) _stands.Add(s.Id);
             if (s.Order?.Kind == SpaceOrderKind.Retreat) { if (held) Give(SpaceOrder.Stop(s.Id)); continue; } // whoever goes home goes home, unless it can not
             var prey = _p.Foes.Where(f => Hurts(s, f)).ToList();
