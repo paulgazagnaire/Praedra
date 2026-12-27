@@ -10,6 +10,7 @@ public sealed partial class ComputerAdmiral
 
     private void Cover()
     {
+        if (Beginner) return; // nobody guards anybody. rule: m7-space-battle §30.12
         _squadrons |= _p.View.Fighters.Any(f => f.Side != _side);
         int number = _p.View.Data.Params.CoverGuns;
         var ward = !_squadrons ? null : _p.Own.Concat(_p.Spent).Where(s => s.Class.Small && Ciws(s) < number).OrderByDescending(s => s.Class.Cost).ThenBy(s => s.Id).FirstOrDefault();

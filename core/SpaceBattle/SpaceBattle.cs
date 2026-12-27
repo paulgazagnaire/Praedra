@@ -145,7 +145,7 @@ public sealed partial class SpaceShip
     internal bool Told;             // it was told to stop: an aggressive ship then waits for a new order
     internal int Struck = -1;       // engine hits from the next tick on, -1 = no change
     internal int ShownUntil = -1, FiredUntil = -1; // both sides see it until then: held back by an unseen ship; fired. rule: m7-space-battle §6.5, §13.5
-    internal int LastHit = int.MinValue / 2;
+    internal int LastHit = int.MinValue / 2, LostHullAt = int.MinValue / 2;
     internal int Soon, SoonAt = int.MinValue / 2; // it was held back by an enemy then, and looked for a way again so many ticks later. rule: m7-space-battle §7.6 (order 174)
     /// <summary>Passive, and told so under fire: no hit ends that. rule: m7-space-battle §24.7</summary>
     internal bool StaysQuiet;

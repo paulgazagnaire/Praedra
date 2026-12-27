@@ -191,7 +191,7 @@ public partial class SpaceCommand
         _before = _leftAt ?? (_eye.Look, _eye.Wanted, _eye.Follows, _ours); _leftAt = null; _wreck = _decides.Ship; _wreckSince = _clock; _decides = (-1, 0); ToWreck(_wreck);
     }
     /// <summary>So long the camera stays with it while the battle goes on, in seconds: until the end, which comes by itself soon after (then the card finds the wreck in the picture). While a field of the player keeps the last enemies there it does not come: then until it has burst, and back to the fight (QA-221).</summary>
-    float WreckStays => KeptBy != null ? 7 : _view.Data.Params.HelplessTicks * SpaceLog.Tenth + 10; float _wreckSince; // the time in which a field or a beam held them does not count for the end
+    float WreckStays => KeptBy != null ? 7 : _view.Data.Params.HelplessTicks * SpaceLog.Tenth + (_view.HelplessShot ? 0 : 10); /* another one is being shot to pieces: that is what the battle goes on for (QA-238) */ float _wreckSince; // the time in which a field or a beam held them does not count for the end
     /// <summary>The picture of before comes back, and the camera belongs to whoever had it, or to the hand that asked for it.</summary>
     void Restores(bool same)
     {
