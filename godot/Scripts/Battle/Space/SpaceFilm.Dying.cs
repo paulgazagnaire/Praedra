@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The checks of order 152, time to decide: --space-trial dying setup=what-the-hand-left seeds=1,2 [part=stops|off|twice|watched|told|both|space] [shots=DIR]
+// The checks of order 152, time to decide: --space-trial dying setup=what-the-hand-left seeds=1,2 [part=stops|off|twice|watched|told|both|space|undone|orders] [shots=DIR]
 public partial class SpaceFilm
 {
     int _asked1, _late1, _quiet1, _spared; // stops; stops that came later because of an order; none because of one; ships that nothing could be done for
@@ -66,7 +66,7 @@ public partial class SpaceFilm
             int due = back.Where(b => !undone.ContainsKey(b.Key) && _c.Clock - b.Value >= 3 && View.Ship(b.Key) != null).Select(b => b.Key).DefaultIfEmpty(-1).First(); if (due < 0) continue; undone[due] = _c.Clock;
             foreach (int i in All1()) yield return i; Hit(Key.O); yield return 0; yield return 0; int foe = Foes().OrderBy(f => _c.Scene.Ships[f].Node.Position.DistanceTo(_c.Scene.Ships[due].Node.Position)).DefaultIfEmpty(-1).First(); if (foe < 0) continue; foreach (int i in Go(() => View.Ship(foe) != null ? Spot(foe) : _at, 0.1f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; yield return 0; last[due] = _c.NewestOf(due)?.Kind.ToString() ?? "none";
         }
-        foreach (int m in back.Keys) { var died = _c.Log.Deaths.Where(d => d.Ship == m).Select(d => d.At).DefaultIfEmpty(-1).First(); GD.Print($"     UNDONE {setup} {seed} {_c.Log.Ships[m].Class}: dying at {back[m]:0.0} s with {hull[m]} of 100, told at once, sent back in at {(undone.TryGetValue(m, out float u) ? u : -1):0.0} s ({last.GetValueOrDefault(m, "-")}), asked at {(asked.TryGetValue(m, out float q) ? q : -1):0.0}, dead at {died:0.0}; written down: {string.Join(", ", _c.DyingWhy.Where(w => w.Ship == m).Select(w => $"{w.Why} {w.At:0.0}"))}"); }
+        int sentBack = 0; foreach (int m in back.Keys) { float u1 = undone.GetValueOrDefault(m, -1), d1 = _c.Log.Deaths.Where(d => d.Ship == m).Select(d => d.At).DefaultIfEmpty(9999).First(); if (u1 >= 0 && last.GetValueOrDefault(m) == "Attack" && _c.DyingWhy.Where(w => w.Ship == m && w.Why != "decided").Select(w => w.Why).FirstOrDefault() is var why && (why != null || d1 < 9000 && d1 > u1 + 8)) { sentBack++; Check("sent back in, the battle asks about it", why is "asked" or "another one just before" or "three stops", $"{setup}, seed {seed}, {_c.Log.Ships[m].Class}: sent back at {u1:0.0} s, {why ?? "not a word"}, dead at {d1:0.0} s"); } } Check("a dying ship was sent back in", sentBack > 0, $"{setup}, seed {seed}"); foreach (int m in back.Keys) { var died = _c.Log.Deaths.Where(d => d.Ship == m).Select(d => d.At).DefaultIfEmpty(-1).First(); GD.Print($"     UNDONE {setup} {seed} {_c.Log.Ships[m].Class}: dying at {back[m]:0.0} s with {hull[m]} of 100, told at once, sent back in at {(undone.TryGetValue(m, out float u) ? u : -1):0.0} s ({last.GetValueOrDefault(m, "-")}), asked at {(asked.TryGetValue(m, out float q) ? q : -1):0.0}, dead at {died:0.0}; written down: {string.Join(", ", _c.DyingWhy.Where(w => w.Ship == m).Select(w => $"{w.Why} {w.At:0.0}"))}"); }
     }
 
     static readonly string[] Afters1 = ["nothing", "back up", "somebody else"]; readonly HashSet<string> _kinds1 = new();
