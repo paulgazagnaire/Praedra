@@ -97,28 +97,52 @@ public class SpaceStrongerTests
         }
     }
 
-    // m7-space-battle T609: the player sees in the first half minute that this is another plan: 30 s into six starts of each side the middle of the big ships is, on average, more than 400 m from where it is with each of the other two
-    [Theory, InlineData(0), InlineData(1)]
-    public void NoTwoPlansLookAlike(int side)
+    // m7-space-battle T609: no two plans are alike in the first half minute: 30 s into six starts of each side the middle of the big ships is, on average, more than 400 m from where it is with each of the other plans it can draw,
+    // when nobody attacks and when it does itself (then it never stands off). Who stands off while nobody attacks lies where it was: no big ship moves
+    [Theory, InlineData(0, false), InlineData(1, false), InlineData(0, true), InlineData(1, true)]
+    public void NoTwoPlansAreAlike(int side, bool attacks)
     {
-        AdmiralPlan[] plans = [AdmiralPlan.Press, AdmiralPlan.Flank, AdmiralPlan.StandOff];
-        var apart = new long[3];
+        AdmiralPlan[] plans = attacks ? [AdmiralPlan.Press, AdmiralPlan.Flank] : [AdmiralPlan.Press, AdmiralPlan.Flank, AdmiralPlan.StandOff];
+        var apart = new long[plans.Length];
         for (ulong n = 1; n <= 6; n++)
         {
             var at = plans.Select(plan =>
             {
-                var (b, until) = With(side, plan, n); until(300);
-                var big = b.Ships.Where(s => s.Side == side && !s.Class.Small).ToList();
+                var (b, until) = With(side, plan, n, attacks ? side : -1);
+                var big = b.Ships.Where(s => s.Side == side && !s.Class.Small).ToList(); var from = big.Select(s => s.M).ToList();
+                until(300);
+                if (plan == AdmiralPlan.StandOff) Assert.All(big.Zip(from), z => Assert.InRange(SpaceMath.Length(z.First.M.Xmm - z.Second.Xmm, z.First.M.Ymm - z.Second.Ymm), 0, 100_000));
                 return (X: big.Sum(s => s.M.Xmm) / big.Count, Y: big.Sum(s => s.M.Ymm) / big.Count);
             }).ToList();
-            for (int k = 0; k < 3; k++) apart[k] += SpaceMath.Length(at[k].X - at[(k + 1) % 3].X, at[k].Y - at[(k + 1) % 3].Y) / 6;
+            for (int k = 0; k < plans.Length; k++) { var (a, z) = (at[k], at[(k + 1) % plans.Length]); apart[k] += SpaceMath.Length(a.X - z.X, a.Y - z.Y) / 6; }
         }
-        for (int k = 0; k < 3; k++) Assert.True(apart[k] > 400_000, $"{plans[k]} and {plans[(k + 1) % 3]}: {apart[k] / 1000} m");
+        for (int k = 0; k < plans.Length; k++) Assert.True(apart[k] > 400_000, $"{plans[k]} and {plans[(k + 1) % plans.Length]}: {apart[k] / 1000} m");
     }
 
-    private static (SB Battle, Action<int> Until) With(int side, AdmiralPlan plan, ulong n)
+    // m7-space-battle T625: who attacks from the side goes straight in from there: 46 s into six starts of each side every big ship is on its way to where they stood, no more than 25 degrees beside the straight line, and not back to the old way
+    [Theory, InlineData(0), InlineData(1)]
+    public void WhoComesFromTheSideDoesNotTurnBack(int side)
     {
-        var b = SB.Create(Meet("shallows", "Decree+Decree II+Statute+Warrant*2+Writ*2", "Rake*2+Grudge+Hauler+Wasp*3", n), Real, n, false, false);
+        int went = 0;
+        for (ulong n = 1; n <= 6; n++)
+        {
+            var (b, until) = With(side, AdmiralPlan.Flank, n, side);
+            var foes = b.Ships.Where(s => s.Side != side).ToList(); var (x, y) = (foes.Sum(s => s.M.Xmm) / foes.Count, foes.Sum(s => s.M.Ymm) / foes.Count);
+            until(463);
+            Assert.All(b.Ships.Where(s => s.Side == side && !s.Class.Small), s =>
+            {
+                if (s.CurrentOrder is not { Kind: SpaceOrderKind.Move } o) return; // it has met somebody already
+                var to = o.Points[^1]; went++;
+                int off = SpaceMath.Delta(SpaceMath.Direction(x - s.M.Xmm, y - s.M.Ymm), SpaceMath.Direction(to.X - s.M.Xmm, to.Y - s.M.Ymm));
+                Assert.True(Math.Abs((long)off) * 360 < 25L * SpaceMath.Turn, $"start {n}: the {s.Class.Name} goes {(long)off * 360 / SpaceMath.Turn} degrees beside it");
+            });
+        }
+        Assert.True(went >= 12, $"only {went} on their way");
+    }
+
+    private static (SB Battle, Action<int> Until) With(int side, AdmiralPlan plan, ulong n, int attacker = -1)
+    {
+        var b = SB.Create(Meet("shallows", "Decree+Decree II+Statute+Warrant*2+Writ*2", "Rake*2+Grudge+Hauler+Wasp*3", n) with { Attacker = attacker }, Real, n, false, false);
         var head = new ComputerAdmiral(side, Real.Admirals[(int)AdmiralGrade.Normal] with { OnlyPlan = (int)plan + 1 }, n);
         return (b, tick => { while (b.Tick < tick) { b.Step(); foreach (var o in head.Think(b.View(side))) b.Submit(o); } });
     }
