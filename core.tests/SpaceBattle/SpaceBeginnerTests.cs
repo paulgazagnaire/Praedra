@@ -126,20 +126,32 @@ public class SpaceBeginnerTests(ITestOutputHelper output)
         }
     }
 
-    // m7-space-battle T658: easy is easy (board order 177): over all named fights that have fleets, four starts each, the simple leader wins 75 to 85 of 100 and one single tap at least 50. Counted with 96 starts each
+    // the fights T658 was counted with, 52 battles together. A fight that came later answers for itself (EasyIsEasyInTheFightsThatCameSince)
+    private static readonly string[] Thirteen = { "two-lamps", "no-cover", "river-of-stone", "the-convoy", "rose-weather", "between-the-floes", "no-way-out", "thunderheads", "the-canyon", "among-the-dead", "night-shift", "what-the-hand-left", "burn-the-books" };
+
+    // m7-space-battle T658: easy is easy (board order 177): over the thirteen named fights that had fleets then, four starts each, the simple leader wins 75 to 85 of 100 and one single tap at least 50. Counted with 96 starts each
     // (space-fights.csv, counted_easy); 52 battles are worth plus or minus 6 of 100, so this asks for 33 to 50 of them, and for 23
     [Theory, InlineData(true, 33, 50), InlineData(false, 23, 52), Trait("Category", "Play")]
     public void EasyIsEasy(bool led, int least, int most)
     {
-        const int Starts = 4;
-        var ends = new (bool Won, SpaceEndReason Why)[Led.Length * Starts];
+        var fights = Thirteen.Select(id => Led.Single(f => f.Id == id)).ToArray();
+        Easy(fights, 4 * fights.Length, led, least, most);
+    }
+
+    // m7-space-battle T658: the same question, with the same marks, to the fights that have come since: 52 battles together again, shared out evenly among them
+    [Theory, InlineData(true, 33, 50), InlineData(false, 23, 52), Trait("Category", "Play")]
+    public void EasyIsEasyInTheFightsThatCameSince(bool led, int least, int most) => Easy(Led.Where(f => !Thirteen.Contains(f.Id)).ToArray(), 52, led, least, most);
+
+    private void Easy(SpaceFight[] fights, int battles, bool led, int least, int most)
+    {
+        var ends = new (bool Won, SpaceEndReason Why)[battles];
         Parallel.For(0, ends.Length, k => // every battle has its own numbers: the order in which they are fought changes nothing
         {
-            var fight = Led[k / Starts]; var b = Fight(fight, 300 + (ulong)(k % Starts), int.MaxValue, null, led ? null : new OneTap(fight.Side));
+            var fight = fights[k % fights.Length]; var b = Fight(fight, 300 + (ulong)(k / fights.Length), int.MaxValue, null, led ? null : new OneTap(fight.Side));
             ends[k] = (b.Result!.Winner == fight.Side, b.Result.Reason);
         });
         int won = ends.Count(e => e.Won);
-        output.WriteLine($"{won} of {ends.Length}: " + string.Join(", ", Led.Select((f, i) => $"{f.Id} {ends.Skip(i * Starts).Take(Starts).Count(e => e.Won)}")));
+        output.WriteLine($"{won} of {ends.Length}: " + string.Join(", ", fights.Select((f, i) => $"{f.Id} {ends.Where((_, k) => k % fights.Length == i).Count(e => e.Won)}")));
         Assert.InRange(won, least, most);
         if (led) Assert.DoesNotContain(ends, e => e.Why == SpaceEndReason.Cap);
     }

@@ -19,7 +19,7 @@ public partial class SpaceCommand
     public bool? StopsForBombs; bool _stopsBombs = true;
 
     /// <summary>A shot was fired: whom each ship fires at, and which bomber has let go of its torpedoes.</summary>
-    void NoteShot(Rules.TurnFired f) { if (f.Ship < 0 || _log.Units[f.Ship].Hand) return; if (_log.IsCraft(f.Ship)) { if (f.Gun == Rules.GunKind.Torpedo) _bombsGone[f.Ship] = (_view.Tick, f.Target); } else if (f.Target >= 0 && !_log.IsCraft(f.Target)) _aimsAt[(f.Ship, f.Target)] = _view.Tick; }
+    void NoteShot(Rules.TurnFired f) { if (f.Ship < 0) return; if (_log.Units[f.Ship].Hand) { if (f.Gun != Rules.GunKind.Ciws && f.Target >= 0 && !_log.IsCraft(f.Target)) { if (!_shotsAt.TryGetValue(f.Target, out var at)) _shotsAt[f.Target] = at = new(); at.Add(_view.Tick); } return; } if (_log.IsCraft(f.Ship)) { if (f.Gun == Rules.GunKind.Torpedo) _bombsGone[f.Ship] = (_view.Tick, f.Target); } else if (f.Target >= 0 && !_log.IsCraft(f.Target)) _aimsAt[(f.Ship, f.Target)] = _view.Tick; }
 
     /// <summary>After every tick: who waits for whose shield. A ship that has been told about stays in it until its shield is half back.</summary>
     void CountBombs()
@@ -65,7 +65,7 @@ public partial class SpaceCommand
     /// <summary>"Nine bombers wait for your Edict's shield." and "Four bombers go for your Edict. 12 s."; those still aboard stand over their carrier</summary>
     string BombWords(BombWave w) => !w.Go ? w.Bare ? $"{Capital(Many(w.Who.Count))} bombers are ready to strike your {Which(w.Ship)}." : $"{Capital(Many(w.Who.Count))} bombers wait for your {Which(w.Ship)}'s shield." : w.Strikes ? $"{Capital(Many(w.Who.Count))} {(w.Who.Count == 1 ? "bomber strikes" : "bombers strike")} your {Which(w.Ship)}." : $"{Capital(Many(w.Who.Count))} {(w.Who.Count == 1 ? "bomber goes" : "bombers go")} for your {Which(w.Ship)}. {Math.Max(1, Mathf.CeilToInt(w.Secs))} s.";
     /// <summary>The ink of that line: a brighter red than elsewhere, for the white news beside it outshone it, and three blinks when it is new.</summary>
-    Color BombInk => _real - _bombAnew is >= 0 and < 1.5 and var s && s % 0.5 < 0.25 ? Bright : Alarm; static readonly Color Alarm = new("ff9a90");
+    Color BombInk => _real - _bombAnew is >= 0 and < 1.5 and var s && s % 0.5 >= 0.25 ? Bright : Alarm; static readonly Color Alarm = new("ff9a90");
     static string Many(int n) => n switch { 9 => "nine", 10 => "ten", 11 => "eleven", 12 => "twelve", _ => Said(n) };
     /// <summary>The same in the ship's row.</summary>
     string BombRow(int ship) => _bombs.FirstOrDefault(b => b.Ship == ship) is not { } w ? null : !w.Go ? w.Bare ? $"{w.Who.Count} bombers ready to strike it" : $"{w.Who.Count} bombers wait for its shield" : w.Strikes ? $"{w.Who.Count} {(w.Who.Count == 1 ? "bomber strikes" : "bombers strike")} it" : $"{w.Who.Count} {(w.Who.Count == 1 ? "bomber comes" : "bombers come")}: {Math.Max(1, Mathf.CeilToInt(w.Secs))} s";
