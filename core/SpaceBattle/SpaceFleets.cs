@@ -78,9 +78,11 @@ public sealed partial record SpaceScene
     /// <summary>What the battle is about; null = who holds the field. rule: m7-space-battle §31.7</summary>
     public SpaceTask? Task { get; init; }
 
-    /// <summary>The fleet of this side as it goes into the battle. rule: m7-space-battle §20.5</summary>
-    public SpaceFleet Fleet(int side, SpaceData data) => new(Ships.Where(s => data[s.Class].Side == side)
-        .Select(s => new FleetShip(s.Class) { Squadrons = s.Squadrons, HullMilli = s.HullMilli, Hits = s.Hits }).ToImmutableArray()) { Leadership = Admirals[side] };
+    /// <summary>The fleet of this side as it goes into the battle, those that wait in the Deep last. rule: m7-space-battle §20.5, §32.1</summary>
+    public SpaceFleet Fleet(int side, SpaceData data) => new(Of(side, false, data).AddRange(Of(side, true, data))) { Leadership = Admirals[side] };
+
+    private ImmutableArray<FleetShip> Of(int side, bool waits, SpaceData data) => Ships.Where(s => s.Waits == waits && data[s.Class].Side == side)
+        .Select(s => new FleetShip(s.Class) { Squadrons = s.Squadrons, HullMilli = s.HullMilli, Hits = s.Hits }).ToImmutableArray();
 
     /// <summary>
     /// A battle from a place and two fleets. The first fleet stands at start 0 of the place, the other at start 1; either may be the Hand. Number 0 is the plain line-up, any other number moves every

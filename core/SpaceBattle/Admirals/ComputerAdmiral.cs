@@ -101,8 +101,10 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (_p.Seen.Count > 0) _seenAt = v.Tick;
         Hurts();
         if (!_planned) { _planned = true; ChoosePlan(); if (Plan == AdmiralPlan.Charge) { _orders.Clear(); Charging(v); return; } }
-        if (_stage != Stage.Fight && Contact()) { _stage = Stage.Fight; if (_foughtAt < 0) _foughtAt = v.Tick; Loud(); }
-        else if (_stage == Stage.Approach && Plan != AdmiralPlan.Press && (Prey || Goal == null && Strong() && _p.Seen.Exists(f => !f.Class.Small))) Change(AdmiralPlan.Press); // one scout in sight makes nobody the stronger one
+        bool together = KeepsTogether && LieStill;
+        if (together && !_anew) Anew();
+        if (_stage != Stage.Fight && Contact()) { if (together) Onward(); _stage = Stage.Fight; if (_foughtAt < 0) _foughtAt = v.Tick; Loud(); }
+        else if (_stage == Stage.Approach && Plan != AdmiralPlan.Press && (Prey || Goal == null && !(KeepsTogether && LieStill) && Strong() && _p.Seen.Exists(f => !f.Class.Small))) Change(AdmiralPlan.Press); // one scout in sight makes nobody the stronger one
         else if (_stage == Stage.Fight && v.Tick - _seenAt > LostTicks) { _stage = Stage.Search; _quietSince = v.Tick; _sentTo.Clear(); _square.Clear(); } // where it was sent before the fight counts no more: else a ship that the fight has sent elsewhere stands there for the rest of the battle (T453)
         if (Plan == AdmiralPlan.Raid) return;
         Seek();
@@ -147,7 +149,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     private bool Contact()
     {
         if (Prey && _p.Seen.Count > 0) return true;
-        if (Goal == null && Strong() && _p.Seen.Exists(f => !f.Class.Small)) return true; // the stronger side waits for nothing: straight in, together. rule: m7-space-battle §30.4 (board order 130)
+        if (Goal == null && !(KeepsTogether && LieStill) && Strong() && _p.Seen.Exists(f => !f.Class.Small)) return true; // the stronger side waits for nothing: straight in, together. rule: m7-space-battle §30.4 (board order 130)
         if (_stage == Stage.Approach && Springs() is { } now) return now;
         bool onlySmall = _p.Seen.All(f => f.Class.Small);
         if (onlySmall && KeepsTogether) return false;
