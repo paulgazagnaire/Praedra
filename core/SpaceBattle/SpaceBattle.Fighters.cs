@@ -22,6 +22,7 @@ internal sealed class SquadronState
     public SpaceOrder? Then;   // the order it got while it flew in: it comes out again for that one
     public int Way = NoWay;     // on its way home: from which side it comes in, an angle from the heading of the ship on which it lands. rule: §14.3
     public const int NoWay = int.MinValue;
+    public int Tries;           // on its way home: so many ticks near the place where it turns in without having turned in
     public int Berth = -1;      // without a carrier of its own: the ship on which it is going to land, that place is kept for it. rule: §14.18
     public bool Lined;          // on its way home: it has been ahead of the bow and flies in now
     public Run Run;             // where it is in its attack on a ship. rule: §14.7
@@ -51,6 +52,9 @@ public sealed partial class SpaceBattle
     private const int Flames = 45 * SpaceMath.Degree; // so far from straight astern it keeps out of the flames of the engines
     private const int WayStep = 45 * SpaceMath.Degree; // it chooses another side only when that one lies so far from the one it has
     private const long LeeReachMm = 3_000_000;      // an enemy whose CIWS ends farther than this from the hull does not count
+    private const int WayTry = 15 * SpaceMath.Degree; // it looks for a free side so many degrees apart
+    private const int TriesTicks = 300, NextWay = 75 * SpaceMath.Degree; // near its ship for so long and not in: another side
+    private const long NearGateMm = 5_000_000;      // so near to the place where it turns in that time counts
     private const long BesideLineMm = 250_000;      // from so far beside the line it goes round once more
     private const long LeadMm = 400_000;            // it flies to a point so far before it on the line, and on a ring at least
     private const long BigHullMm = 1_000_000, BigRingMm = 1_600_000; // the ring round a hull longer than this. rule: m7-space-battle §14.6
@@ -156,7 +160,7 @@ public sealed partial class SpaceBattle
         if (!f.Out) w.Leaves = true; // one that rearms comes out when it is ready. rule: m7-space-battle §14.5
         // the same strike once more: do not wait for its shield, go in now. rule: m7-space-battle §14.7
         w.Now = again;
-        w.Leg = 0; w.Lined = false;
+        w.Leg = 0; w.Lined = false; w.Way = SquadronState.NoWay; w.Tries = 0;
         f.Order = o.Kind switch
         {
             SpaceOrderKind.Launch => null,
@@ -329,17 +333,17 @@ public sealed partial class SpaceBattle
         if (!w.Lined)
         {
             w.Lined = w.Way == SquadronState.NoWay ? ahead >= InboundMm - LinedUpMm && Math.Abs(beside) <= 2 * FighterHelm.Radius(f.Class, _helm.Least(f.Class)) + LinedUpMm
-                : ahead >= DockingMm && ahead <= GateMm + LinedUpMm && (Astern(w.Way, beside) ? Math.Abs(beside) <= ahead / 5 : Math.Abs(beside) <= ahead * 2 / 3);
+                : ahead >= DockingMm && ahead <= GateMm + LinedUpMm && Math.Abs(beside) <= (Astern(w.Way, beside) ? ahead / 5 : ahead * 2 / 3) && TurnsTo(f, home);
             return;
         }
         if (w.State == FighterState.Flying && ahead <= DockingMm)
         {
-            if (Math.Abs(beside) > (w.Way == SquadronState.NoWay ? BesideLineMm : DockingMm * 2 / 3)) w.Lined = false; else Turn(f, FighterState.Docking);
+            if (w.Way == SquadronState.NoWay ? Math.Abs(beside) > BesideLineMm : Math.Abs(beside) > DockingMm || !TurnsTo(f, home)) w.Lined = false; else Turn(f, FighterState.Docking);
             return;
         }
-        if (w.State != FighterState.Docking || ahead > _helm.Least(f.Class) / 1000) return;
+        if (w.State != FighterState.Docking || ahead > _helm.Least(f.Class) / 1000 && (w.Way == SquadronState.NoWay || Gap(f.Class, f.M, home.Class, home.M) > OnDeckMm)) return;
         // in. rule: m7-space-battle §14.3
-        w.Carrier = home.Id; w.Berth = -1; w.Way = SquadronState.NoWay; w.Lined = false; w.Prey = -1; f.Order = null; f.M = home.M;
+        w.Carrier = home.Id; w.Berth = -1; w.Way = SquadronState.NoWay; w.Tries = 0; w.Lined = false; w.Prey = -1; f.Order = null; f.M = home.M;
         var then = w.Then;
         bool rearms = Data.Params.DockRearms && w.Torpedoes < f.Class.Fighter!.Torpedoes;
         w.ReadyAt = rearms ? Tick + Data.Params.RearmTicks : -1;
@@ -591,12 +595,18 @@ public sealed partial class SpaceBattle
     private Motion FlyToTheLee(SpaceShip f, SpaceShip home, List<HullLine> hulls)
     {
         var w = f.Squadron!;
-        if (!w.Lined && WayIn(f, home) is var way && (w.Way == SquadronState.NoWay || Math.Abs(SpaceMath.Delta(w.Way, way)) >= WayStep)) w.Way = way;
+        if (!w.Lined && (w.Way == SquadronState.NoWay || (Tick + f.Id) % ThinkTicks == 0))
+        {
+            // too long before its ship: something it does not see keeps it from that side. From where it is, then from the next side, and the next
+            int wish = w.Tries < TriesTicks ? WayIn(f, home) : SpaceMath.Wrap(SideOf(f, home) + (w.Tries / TriesTicks - 1) * (long)NextWay), way = FreeWay(f, home, wish, hulls);
+            if (w.Way == SquadronState.NoWay || Math.Abs(SpaceMath.Delta(w.Way, way)) >= WayStep || way != w.Way && !OpenWay(f, home, w.Way, hulls)) w.Way = way;
+        }
         long least = _helm.Least(f.Class);
         var (ahead, _) = FromLee(f.M, home.Class, home.M, w.Way);
         // where the ship will be by then
         var (gx, gy) = LeeOf(home.Class, home.M, w.Way, GateMm);
         long far = w.Lined ? ahead : SpaceMath.Length(f.M.Xmm - gx, f.M.Ymm - gy), ticks = far * 1000 / Math.Max(least, f.M.Speed);
+        if (!w.Lined && far < NearGateMm) w.Tries++;
         var then = home.M;
         then.X += then.VX * ticks; then.Y += then.VY * ticks; then.H = SpaceMath.Wrap(then.H + then.W * ticks);
         var (x, y) = LeeOf(home.Class, then, w.Way, w.Lined ? Math.Max(0, ahead) / 2 : GateMm);
@@ -616,9 +626,41 @@ public sealed partial class SpaceBattle
             long gap = Gap(e.Class, e.M, home.Class, home.M) - e.Class.CiwsReachMm;
             if (gap < near) { near = gap; foe = e; }
         }
-        int own = SpaceMath.Delta(home.M.H, SpaceMath.Direction(f.M.Xmm - home.M.Xmm, f.M.Ymm - home.M.Ymm)); // where it is itself
+        int own = SideOf(f, home);
         int way = foe == null ? own : SpaceMath.Delta(home.M.H, SpaceMath.Direction(home.M.Xmm - foe.M.Xmm, home.M.Ymm - foe.M.Ymm));
         return Math.Abs(way) <= SpaceMath.HalfTurn - Flames ? way : (Math.Abs(way) > SpaceMath.HalfTurn - Flames / 3 ? own : way) < 0 ? Flames - SpaceMath.HalfTurn : SpaceMath.HalfTurn - Flames;
+    }
+
+    /// <summary>On which side of this ship it is now, as an angle from the heading of the ship.</summary>
+    private static int SideOf(SpaceShip f, SpaceShip home) => SpaceMath.Delta(home.M.H, SpaceMath.Direction(f.M.Xmm - home.M.Xmm, f.M.Ymm - home.M.Ymm));
+
+    /// <summary>The side nearest to this one from which it can come in: a rock, the edge or another ship may lie right there, and who can not reach its place circles before it for ever. The side it wants when none is free. rule: m7-space-battle §14.3 (Recall)</summary>
+    private int FreeWay(SpaceShip f, SpaceShip home, int want, List<HullLine> hulls)
+    {
+        for (int off = 0; off <= SpaceMath.HalfTurn; off += WayTry)
+            for (int s = 1; s >= -1; s -= 2)
+                if (SpaceMath.Delta(0, SpaceMath.Wrap((long)want + s * (long)off)) is var way && Math.Abs(way) <= SpaceMath.HalfTurn - Flames && OpenWay(f, home, way, hulls)) return way;
+        return want;
+    }
+
+    /// <summary>All the way in from this side it has a full circle free to port or to starboard, as the helm asks for it (2).</summary>
+    private bool OpenWay(SpaceShip f, SpaceShip home, int way, List<HullLine> hulls)
+    {
+        long ring = FighterHelm.Radius(f.Class, _helm.Least(f.Class)), room = Data.Params.FighterRoomM * 1000L;
+        int across = SpaceMath.Wrap((long)home.M.H + way + SpaceMath.QuarterTurn);
+        for (long out2 = GateMm; out2 >= 0; out2 -= GateMm / 4)
+        {
+            var (x, y) = LeeOf(home.Class, home.M, way, out2);
+            bool open = false;
+            for (int s = -1; s <= 1 && !open; s += 2)
+            {
+                long cx = x + s * SpaceMath.Scale(ring, SpaceMath.Sin(across)), cy = y + s * SpaceMath.Scale(ring, SpaceMath.Cos(across));
+                open = SpaceMath.Length(cx, cy) < Scene.RadiusMm - ring - room && Scene.RockCircles.All(r => SpaceMath.Length(r.X - cx, r.Y - cy) > r.R + ring + room)
+                    && hulls.All(h => h.Id == home.Id || Routes.Near(h.AX, h.AY, h.BX, h.BY, cx, cy) > ring + room);
+            }
+            if (!open) return false;
+        }
+        return true;
     }
 
     /// <summary>It is on that side of its way in on which the flames of the engines are.</summary>
@@ -631,6 +673,15 @@ public sealed partial class SpaceBattle
         var (x, y) = Sight.OnHull(c, ship, (int)SpaceMath.Scale(LandsAt, SpaceMath.Cos(SpaceMath.Wrap(way))));
         return (x + SpaceMath.Scale(out2, SpaceMath.Sin(h)), y + SpaceMath.Scale(out2, SpaceMath.Cos(h)));
     }
+    /// <summary>It can still turn to the place where it lands: that one lies in neither of the two circles it would fly. Else it flew past, out and round once more. rule: m7-space-battle §14.3 (Recall)</summary>
+    private bool TurnsTo(SpaceShip f, SpaceShip home)
+    {
+        var (x, y) = LeeOf(home.Class, home.M, f.Squadron!.Way, 0);
+        long dx = x - f.M.Xmm, dy = y - f.M.Ymm, sin = SpaceMath.Sin(f.M.H), cos = SpaceMath.Cos(f.M.H), ring = FighterHelm.Radius(f.Class, (f.M.Speed + _helm.Least(f.Class)) / 2);
+        long ahead = SpaceMath.Scale(dx, sin) + SpaceMath.Scale(dy, cos), beside = Math.Abs(SpaceMath.Scale(dx, cos) - SpaceMath.Scale(dy, sin));
+        return SpaceMath.Length(ahead, beside - ring) >= ring;
+    }
+    private const long OnDeckMm = 60_000;           // on its last stretch it is in when it is so near to the hull line, wherever that is
     private const int LandsAt = 400; // thousandths of the length ahead of the middle, for one that comes from right ahead
 
     /// <summary>How far it is out on this side, and how far beside the line that leads in.</summary>
@@ -713,7 +764,7 @@ public sealed partial class SpaceBattle
         foreach (var f in _fighters)
         {
             var w = f.Squadron!;
-            h.Add(f.M); h.Add(f.Order); h.Add(w.Then); h.Add(w.Carrier); h.Add((int)w.State); h.Add(w.Torpedoes); h.Add(w.ReadyAt); h.Add((w.Leaves ? 1 : 0) + (w.Lined ? 2 : 0) + (w.Own ? 4 : 0) + (w.Told ? 8 : 0) + (w.Stays ? 16 : 0) + (w.Free ? 32 : 0)); h.Add(w.Side); h.Add(w.Round); if (w.Holds || w.Now) h.Add(w.Now ? 2 : 1); h.Add(w.Leg); h.Add((int)w.Run); h.Add(w.From); h.Add(w.End); h.Add(w.DroppedAt); h.Add(w.Prey); h.Add(w.Turned); h.Add(w.ApartUntil); h.Add(w.LostSince); if (w.Berth >= 0) h.Add(w.Berth); if (w.Way != SquadronState.NoWay) h.Add(w.Way);
+            h.Add(f.M); h.Add(f.Order); h.Add(w.Then); h.Add(w.Carrier); h.Add((int)w.State); h.Add(w.Torpedoes); h.Add(w.ReadyAt); h.Add((w.Leaves ? 1 : 0) + (w.Lined ? 2 : 0) + (w.Own ? 4 : 0) + (w.Told ? 8 : 0) + (w.Stays ? 16 : 0) + (w.Free ? 32 : 0)); h.Add(w.Side); h.Add(w.Round); if (w.Holds || w.Now) h.Add(w.Now ? 2 : 1); h.Add(w.Leg); h.Add((int)w.Run); h.Add(w.From); h.Add(w.End); h.Add(w.DroppedAt); h.Add(w.Prey); h.Add(w.Turned); h.Add(w.ApartUntil); h.Add(w.LostSince); if (w.Berth >= 0) h.Add(w.Berth); if (w.Way != SquadronState.NoWay) { h.Add(w.Way); h.Add(w.Tries); }
             AddFight(ref h, f);
         }
         if (_fighters.Length > 0) foreach (var s in _ships) h.Add(s.BayFreeAt);
