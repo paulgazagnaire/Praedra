@@ -32,9 +32,9 @@ public partial class SpaceCommand
             case Rules.ShipDestroyed d: if (_ready && !InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, Yours(d.Ship) ? "lost" : "destroyed", true, Yours(d.Ship) && TakenBy(d.Ship) is { Length: > 0 } who ? $" to {who}" + FlyOn(d.Ship) : Yours(d.Ship) ? FlyOn(d.Ship) : ""); if (Own().Count == 0) _news.RemoveAll(n => n.Text == _helpless); break;
             case Rules.OrderTaken { OwnWill: true, Leaves: >= 0, Order: var o } turn when Mine(o.Ship): TurnsTo(o.Ship, turn.Leaves, o.Target); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Attack } o } go when Mine(o.Ship): GoesOn(o.Ship, o.Target, go.Cause ? _cause : go.HurtsMost ? _worst : ""); break;
-            case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Behaviour } o } when Mine(o.Ship): Put(o.Ship, $"Your {_log.Ships[o.Ship].Class} is found. It fires back.", false); TellStill(o.Ship); break; // rule: m7-space-battle §24.7
+            case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Behaviour } o } when Mine(o.Ship): Put(o.Ship, $"Your {Which(o.Ship)} is found. It fires back.", false); TellStill(o.Ship); break; // rule: m7-space-battle §24.7
             case Rules.SideHelpless h: // rule: m7-space-battle §15.3
-                _news.RemoveAll(n => n.Text == _helpless); if (h.Side != Side) { _harmless = h.On; if (h.On) Decided(); else { _decides = (-1, 0); Restores(true); } } if (h.On && Own().Count > 0) Put(-1, _helpless = h.Side == Side ? HelplessWords() : $"Nothing they have left can hurt you. {Runs()}{(KeptBy is { } by ? $" Your {by.Class.Name}'s field does not let {(StillHere().Length == 1 ? "it" : "them")} go." : "")}", false); break;
+                _news.RemoveAll(n => n.Text == _helpless); if (h.Side != Side) { _harmless = h.On; if (h.On) Decided(); else { _decides = (-1, 0); Restores(true); } } if (h.On && Own().Count > 0) Put(-1, _helpless = HelplessWords(h.Side == Side), false); break;
             case Rules.ShipArrived a: Arrived(a); break;
             case Rules.ShipGotAway gone: _away.Add(gone.Ship); break;
             case Rules.ShipLeft l: HasLeft(l.Ship); break;
@@ -46,7 +46,7 @@ public partial class SpaceCommand
         void Say(int ship, string what, bool lost = false, string also = "")
         {
             if (_said.TryGetValue((ship, what), out float before) && _clock - before < NewsAgain) return; _said[(ship, what)] = _clock; if (lost && Reads < 0) _news.RemoveAll(n => n.Ship == ship);
-            Put(ship, $"{(Yours(ship) ? "Your" : "Enemy")} {_log.Ships[ship].Class}: {what}{also}", lost);
+            Put(ship, $"{(Yours(ship) ? "Your" : "Enemy")} {Which(ship)}: {what}{also}", lost);
         }
     }
     // ---- the ones that still hold their fire while another one is shot at (order 102)
@@ -68,8 +68,13 @@ public partial class SpaceCommand
     /// <summary>The enemies that are neither destroyed nor away as far as he knows, and do not wait any more, the longest first.</summary>
     SpaceLog.Ship[] StillHere() => _log.Ships.Where(s => !s.Hand && !StillWaits(s.Id) && !_away.Contains(s.Id) && !_log.Deaths.Any(d => d.Ship == s.Id)).OrderByDescending(s => s.Length).ToArray();
     /// <summary>It stands until it is over and counts the seconds: the line was gone after six, the list went on with "Attacking the Rake", and out of nothing came "You lost" (the critic of build 29).</summary>
-    void TellHelpless() { if (_view.Helpless != Side || _news.FindIndex(n => n.Text == _helpless) is not (>= 0 and var k)) return; _helpless = HelplessWords(); _news[k] = _news[k] with { Text = _helpless, At = _clock }; }
-    string HelplessWords() => "You have nothing left that can hurt them." + (_view.HelplessIn > 0 ? $" You lose in {(_view.HelplessIn + 9) / 10} s." : _view.HelplessShot ? $" You lose {_view.Data.Params.ShotToEndTicks / 10} s after their last hit." : "");
+    void TellHelpless() { if (_view.Helpless is not int side || _news.FindIndex(n => n.Text == _helpless) is not (>= 0 and var k)) return; _helpless = HelplessWords(side == Side); _news[k] = _news[k] with { Text = _helpless, At = _clock }; }
+    /// <summary>Who can hurt nobody any more, and when it is over, for both of them: only the loser was told (the critic of build 31; the Admiral, 27 December, 09:14). rule: m7-space-battle §15.3</summary>
+    string HelplessWords(bool ours)
+    {
+        string end = ours ? "You lose" : "You win", when = _view.HelplessIn > 0 ? $" {end} in {(_view.HelplessIn + 9) / 10} s." : _view.HelplessShot ? $" {end} {_view.Data.Params.ShotToEndTicks / 10} s after {(ours ? "their" : "your")} last hit." : ""; if (ours) return "You have nothing left that can hurt them." + when;
+        string runs = Runs(); return "Nothing they have left can hurt you." + when + (runs == "" ? "" : " " + runs) + (KeptBy is { } by ? $" Your {by.Class.Name}'s field does not let {(StillHere().Length == 1 ? "it" : "them")} go." : "");
+    }
     string _helpless; string Runs() { var left = StillHere(); return left.Length == 0 ? "" : $"The {string.Join(" and the ", left.GroupBy(s => s.Class).Select(g => g.Key + (g.Count() > 1 ? "s" : "")))} {(left.Length == 1 ? "runs" : "run")}."; }
     readonly HashSet<int> _away = new(); readonly List<(int Ship, int Target, string Why)> _goOn = new(); (int Ship, string Text, float At) _kill = (-1, "", -99);
     /// <summary>A ship of the player's whose enemy is gone takes the next one by itself: the line about the kill says so (64-played-a-third-time, point 9). rule: m7-space-battle §9</summary>
@@ -95,6 +100,8 @@ public partial class SpaceCommand
         _turned.RemoveAll(t => _clock - t.At >= 3 || t.From != from || t.To != to); int at = _turned.Count == 0 ? -1 : _news.FindIndex(n => n.Text == Line());
         _turned.Add((ship, from, to, _clock)); if (at >= 0) _news[at] = _news[at] with { Text = Line() }; else Put(ship, Line(), false);
     }
+    /// <summary>"Mandate", and one of two that the player has "Mandate (2)": the number before it in the list, and its key. "Your Mandate has half of its hull left" came twice in one battle, for two Mandates (the Admiral, 27 December, 08:37).</summary>
+    public string Which(int ship) => _log.Ships[ship].Class + (Yours(ship) && Array.IndexOf(_numbered, ship) is >= 0 and < 9 and var n && _log.Ships.Count(s => s.Hand && s.Class == _log.Ships[ship].Class) > 1 ? $" ({n + 1})" : "");
     /// <summary>"The Mandate and the Writ", "The Rake and 2 Wasps", and one of several: "A Wasp", "An Ark".</summary>
     string Listed(IEnumerable<int> ships)
     {

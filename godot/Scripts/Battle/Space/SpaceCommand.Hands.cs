@@ -43,6 +43,8 @@ public partial class SpaceCommand
     {
         var size = Wide; var p = Screen(at); return p.X > 20 && p.Y > 20 && p.X < size.X - 20 && p.Y < size.Y - 20 && !Taken().Any(r => r.HasPoint(p));
     }
+    /// <summary>Where a name can be read: not in the shade that stands around anything written either, the list's, the card's and the clock's as well as the buttons'. In the first picture of The Convoy the names of the two Bonds were half gone above the buttons; in What the Hand Left the battle stopped for the Barricade, and its name lay black in the shade of the clock, the Mandate's and a Decree's in that of the card.</summary>
+    bool Legible(Vector3 at) => Open(at) && Screen(at) is var p && !_panes.Any(q => q.On && q.Dark.HasArea() && q.Dark.GrowIndividual(q.Fades.X * 0.5f, q.Fades.Y * (q == _orderBar ? 0.75f : 0.5f), q.Fades.Z * 0.5f, q.Fades.W * 0.5f).HasPoint(p));
     Vector3 Towards(Vector3 at) => _s.Cam.Position - at;
     /// <summary>A ship can be touched while the player's side sees it, and not longer: a fading picture of a lost enemy is no ship.</summary>
     bool Here(SpaceShip s) => s.Node.Visible && _view.Ship(s.Index) != null;

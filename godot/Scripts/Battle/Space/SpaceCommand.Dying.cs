@@ -6,14 +6,14 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// Time to decide (the Admiral's order 152): when a big ship of the player falls below a third of its hull while somebody fires at it, or loses the rest so fast that it is gone in half a minute, the battle stops, once for each ship and at most three times. The ship is chosen, the view goes there, the news says who is on it, and the buttons that can help light up.
+// Time to decide (the Admiral's order 152): when a big ship of the player falls below a third of its hull while somebody fires at it, or loses the rest so fast that it is gone in half a minute, the battle stops, once for each ship (once more below a third for one that had more than half of its hull the first time, or that was sent back in) and at most three times. The ship is chosen, the view goes there, the news says who is on it, and the buttons that can help light up.
 public partial class SpaceCommand
 {
     /// <summary>The switches on the "?" page: what the battle stops for by itself.</summary>
     bool _stopsSight = true, _stopsDying = true; /// <summary>For the checks and the films, which know what comes: they have no such stop unless they ask for it.</summary>
     public bool? StopsForDying;
 
-    readonly HashSet<int> _third = new(), _onceMore = new(), _asksLater = new(); int _dyingStops; float _dyingAt = -999, _dyingSince; int[] _dying = []; // whose third was told; who may be asked about once more; who has waited for the 20 seconds to be over; how often it has stopped; the moment of the last stop, on the battle's clock and on the player's; the ships it stands for now
+    readonly HashSet<int> _third = new(), _onceMore = new(), _asksLater = new(), _early1 = new(); int _dyingStops; float _dyingAt = -999, _dyingSince; int[] _dying = []; // whose third was told; who has been, or may be, asked about once more; who has waited for the 20 seconds to be over; how often it has stopped; the moment of the last stop, on the battle's clock and on the player's; the ships it stands for now
     readonly Dictionary<int, List<(int Tick, int By, long Harm)>> _blows1 = new(); // what each ship took from whom, as far as the player's side saw who fired
     const int StaysOn = 100, Lately1 = 50; const float Minds = 5; readonly Dictionary<int, float> _lowAt = new(), _toldAt = new(), _fledAt = new(), _calmAt = new(), _diesAt = new(); readonly HashSet<int> _line = new(); // ticks: whoever hit it within them is on it; so fresh a hit counts as being under fire; seconds of the battle: whoever has just ordered this ship is looking at it already; when a ship was first seen to be dying, when it was given its last order, when the last one that takes it away from there, until when it was on that way, and when it was last seen to be dying; whose line of news was written while it stood
 
@@ -45,6 +45,8 @@ public partial class SpaceCommand
     }
     /// <summary>Who hurts it, the worst first; only those the player's side sees now.</summary>
     int[] Tormentors(int ship) => _blows1.GetValueOrDefault(ship)?.Where(b => _view.Tick - b.Tick <= StaysOn && b.By >= 0 && _view.Ship(b.By) is { } who).GroupBy(b => b.By).OrderByDescending(g => g.Sum(b => b.Harm)).ThenBy(g => g.Key).Select(g => g.Key).ToArray() ?? [];
+    /// <summary>A squadron that the player sees has struck it in the last seconds (QA-242).</summary>
+    bool Bombed(int ship) => _blows1.GetValueOrDefault(ship)?.Any(b => _view.Tick - b.Tick <= StaysOn && _view.Fighters.Any(f => f.Id == b.By && f.Side != Side)) == true;
     /// <summary>Whom it has to get away from: who hurts it most, else the nearest enemy in sight that can shoot; -1: nobody.</summary>
     public int Worst(int ship) => Tormentors(ship) is { Length: > 0 } on ? on[0] : _view.Ships.Where(s => s.Side != Side && !s.Class.Batteries.IsDefaultOrEmpty).OrderBy(s => Apart(s.Id, ship)).ThenBy(s => s.Id).Select(s => s.Id).FirstOrDefault(-1);
 
@@ -61,6 +63,7 @@ public partial class SpaceCommand
     {
         ChoiceBack(); if (_dying.Length > 0 && (!_host.Paused || Over)) _dying = []; bool met = _host.Paused && _dying.Length == 0 && _metAt >= 0 && _real - _metAt < 0.3f && _newest.Count == 0; /* it has just stopped by itself because an enemy came into sight: one stop for both, or the next one would come right after the space bar (played on 26 December: twice within a second) */ if (Watching || Over || Opening || !_begun || !_ready || _host.Paused && !met) return; foreach (var s in Own()) if (!s.Class.Small) Keeps1(s); float soon = met ? 1.3f : 1;
         bool dies(Rules.ShipView s) => s.Hull * 100 < s.Class.HullMilli * _screen.DyingPercent * soon || s.Hull * 100 < s.Class.HullMilli * _screen.DyingBelowPercent && StillFor(s.Id) <= _screen.DyingSeconds * soon; foreach (int id in _lowAt.Keys.ToArray()) if (_view.Ship(id) is not { } s) _lowAt.Remove(id); else if (dies(s)) _diesAt[id] = _clock; else if (_clock - _diesAt.GetValueOrDefault(id, -99) >= Minds) _lowAt.Remove(id); // it holds again, and has for five seconds: the next time is a new one. Between two heavy shells it loses nothing for a moment, and that is no rescue: the hold began anew every time
+        foreach (var s in Own()) if (_early1.Contains(s.Id) && Third(s) && _onceMore.Add(s.Id)) _third.Remove(s.Id); // asked about while it had more than half of its hull: below a third the question is another one, and comes once more, never a third time (the Admiral, 27 December, 08:46)
         var low = Own().Where(s => !s.Class.Small && !_third.Contains(s.Id) && dies(s) && _blows1.GetValueOrDefault(s.Id)?.Any(b => _view.Tick - b.Tick <= Lately1) == true).OrderByDescending(s => _log.Ships[s.Id].Length).ThenBy(s => s.Id).ToArray(); if (low.Length == 0) return;
         foreach (var s in low) _lowAt.TryAdd(s.Id, _clock); float told(Rules.ShipView s) => _toldAt.GetValueOrDefault(s.Id, -99); bool decided(Rules.ShipView s) => Retreats(s.Id) || StillFlees(s.Id) && (OrderOf(s.Id)?.Kind == Rules.SpaceOrderKind.Back || _fledAt[s.Id] >= _lowAt[s.Id] || _calmAt.GetValueOrDefault(s.Id, -99) >= _fledAt[s.Id]); /* a move from before it began to die is a move like any other: nobody had told the player anything yet */ // decided is only what is on its way out of there on the player's word: an attack for the whole fleet half a second after it began to die was no decision, and the flagship died without a word (order 176); nor is a way back that the next click for all has undone, or that ended somewhere where it is still being shot at (its critic)
         foreach (var s in low.Where(decided)) { _calmAt[s.Id] = _clock; if (!_line.Add(s.Id)) continue; _dyingWhy.Add((s.Id, "decided", _clock)); Put(s.Id, DyingWords(s), true); } // its line of news, once; it has not been asked about yet, and is when that order is taken back
@@ -69,19 +72,19 @@ public partial class SpaceCommand
         if (stops) { low = open.Where(s => low.Contains(s) || _clock - told(s) >= 1 && really(s) && StillFor(s.Id) * 1000 >= _screen.DyingLostMs).ToArray(); asks = low.Where(s => StillFor(s.Id) * 1000 >= _screen.DyingLostMs).ToArray(); } // it stops anyway: whoever is dying too and would only have been asked a little later comes along. Three seconds later the question would fall into the 20 seconds after this one, and the ship be lost by then
         foreach (var s in low.Reverse())
         {
-            string why = !asks.Contains(s) ? "too late" : stops ? "asked" : !_stopsDying ? "switched off" : _dyingStops >= _screen.DyingStops ? "three stops" : "another one just before"; bool waits = why == "another one just before", first = _line.Add(s.Id);
-            if (!waits) _third.Add(s.Id); else if (!_asksLater.Add(s.Id)) continue; /* the second one within 20 seconds has its line of news and is asked about when they are over, if it is still dying then (the Admiral, order 176: before, it was never asked about again, and the flagship went that way) */ _dyingWhy.Add((s.Id, why, _clock)); if (first || why == "asked") Put(s.Id, DyingWords(s), true);
+            string why = !asks.Contains(s) ? "too late" : stops ? "asked" : !_stopsDying ? "switched off" : _dyingStops >= _screen.DyingStops ? "three stops" : "another one just before"; bool waits = why is "another one just before" or "too late", first = _line.Add(s.Id);
+            if (!waits) _third.Add(s.Id); else if (!_asksLater.Add(s.Id)) continue; /* the second one within 20 seconds has its line of news and is asked about when they are over, if it is still dying then (the Admiral, order 176: before, it was never asked about again, and the flagship went that way); and a ship is not crossed off by a guess: one that seemed to have less than four seconds left, below a fifth of its hull, was still there 71 seconds later and had got no stop (the critic of 27 December) */ _dyingWhy.Add((s.Id, why, _clock)); if (first || why == "asked") Put(s.Id, DyingWords(s), true);
         }
         if (!stops) return;
-        _dying = [.. asks.Select(s => s.Id)]; _takes.Clear(); _dyingStops++; _dyingAt = _clock; _dyingSince = _stoppedAt = _real; _host.Paused = true; _stopFor = asks.Length > 1 ? $"{Few1(asks.Length)} of your ships {(asks.All(Third) ? "are" : "may be")} dying. " : DyingSays(asks[0]); _wasChosen ??= [.. _chosen]; _askedFor = _dying; Choose(_dying); ShowDying();
+        _dying = [.. asks.Select(s => s.Id)]; foreach (var s in asks) if (Half2(s)) _early1.Add(s.Id); _takes.Clear(); _dyingStops++; _dyingAt = _clock; _dyingSince = _stoppedAt = _real; _host.Paused = true; _stopFor = asks.Length > 1 ? $"{Few1(asks.Length)} of your ships {(asks.All(Third) ? "are dying" : asks.Any(Half2) ? "are under heavy fire" : "may be dying")}. " : DyingSays(asks[0]); _wasChosen ??= [.. _chosen]; _askedFor = _dying; Choose(_dying); ShowDying();
     }
 
-    /// <summary>Why it stops for one ship. The seconds are what its hull lasts at the rate of the last six, no promise: over 104 battles of the named fights, Normal against Normal, 97 of 211 ships that were told a number lived more than twice as long, 43 of those to the end. So it says "at this rate", and a ship with more than a third of its hull "may be" dying, without a number: "5 s at this rate" stood over a Mandate with 40 of 100 that lived another minute (the Admiral, 27 December, 09:14).</summary>
+    /// <summary>Why it stops for one ship. The seconds are what its hull lasts at the rate of the last six, no promise: over 104 battles of the named fights, Normal against Normal, 97 of 211 ships that were told a number lived more than twice as long, 43 of those to the end. So it says "at this rate", and only below a third of the hull: "5 s at this rate" stood over a Mandate with 40 of 100 that lived another minute. Above that it "may be" dying, and with half of its hull or more it is not called dying at all: "may be dying" stood over one with 65 of 100 (the Admiral, 27 December, 08:37 and 09:14).</summary>
     string DyingSays(Rules.ShipView s)
     {
-        string rate = Third(s) && StillFor(s.Id) is <= Tells1 and var secs ? $": {Math.Max(1, Mathf.RoundToInt(secs))} s at this rate" : ""; return $"Your {s.Class.Name} {(Third(s) ? "is" : "may be")} dying{rate}. ";
+        if (Half2(s)) return $"Your {Which(s.Id)} is under heavy fire. "; string rate = Third(s) && StillFor(s.Id) is <= Tells1 and var secs ? $": {Math.Max(1, Mathf.RoundToInt(secs))} s at this rate" : ""; return $"Your {Which(s.Id)} {(Third(s) ? "is" : "may be")} dying{rate}. ";
     }
-    bool Third(Rules.ShipView s) => s.Hull * 100 < s.Class.HullMilli * _screen.DyingPercent;
+    bool Third(Rules.ShipView s) => s.Hull * 100 < s.Class.HullMilli * _screen.DyingPercent; static bool Half2(Rules.ShipView s) => s.Hull * 2 >= s.Class.HullMilli; // half of its hull or more is left
 
     int[] _wasChosen, _askedFor = []; // who was chosen when it stopped for a dying ship, null: nothing to bring back; the ships it stopped for
     public bool HalfOrder => _backing || _turns || _holds || _strikes; float _halfAt; // the key is pressed, the place is not said yet; and the last moment when that was not so
@@ -98,21 +101,25 @@ public partial class SpaceCommand
     string DyingWords(Rules.ShipView s)
     {
         int left = (int)(s.Hull * 100 / s.Class.HullMilli); var on = Tormentors(s.Id); string share = left >= 72 ? "three quarters" : left >= 60 ? "two thirds" : left >= 45 ? "half" : left >= 38 ? "40%" : left >= 29 ? "a third" : left >= 22 ? "a quarter" : left >= 17 ? "a fifth" : left >= 5 ? $"{left}%" : "next to nothing"; bool one = on.Length == 1;
-        return $"Your {s.Class.Name} has {share} of its hull left. " + (on.Length == 0 ? "Nobody sees who fires at it." : on.Length <= 3 ? $"{Listed(on)} {(one ? "is" : "are")} on it." : $"{on.Length} are on it, the {_log.Ships[on[0]].Class} most of all.");
+        return $"Your {Which(s.Id)} has {share} of its hull left. " + (on.Length == 0 ? Bombed(s.Id) ? "Bombers are on it." : "Nobody sees who fires at it." : on.Length <= 3 ? $"{Listed(on)} {(one ? "is" : "are")} on it." : $"{on.Length} are on it, the {_log.Ships[on[0]].Class} most of all.");
     }
 
     /// <summary>The view goes there softly: the ship and whoever is on it, as wide as it is now or wider, never farther than a first sight; when they do not all go into one picture, the worst one, and then the ship alone.</summary>
     void ShowDying()
     {
         StoodFree = false; var from = (_eye.Look, _eye.Across); float most = Math.Min(Math.Max(_screen.CameraWidest, from.Across), _eye.Whole.Across); var on = _dying.SelectMany(i => Tormentors(i)).Distinct().ToArray(); int one = _dying[0], worst = Worst(one); _panels = true;
-        (Vector3 Look, float Across, int Under)? Shown(params int[] ships) // whoever else fires may stand outside, not under a panel: rather a wider picture
+        (Vector3 Look, float Across, int Under)? Shown(int[] ships, float part = 1) // part: from nearer than now, and no wider; whoever else fires may stand outside, not under a panel: rather a wider picture
         {
-            int[] others = [.. _view.Ships.Where(s => Fires(s.Id) && !ships.Contains(s.Id)).Select(s => s.Id)]; if (Meeting(ships, from, most, others) is not { } a) return null; int under = Hidden(a); if (under > 0 && Meeting(ships, (from.Look, a.Across), Math.Min(Math.Max(_screen.CameraWidestBig, from.Across), _eye.Whole.Across), others) is { } b && Hidden(b) is var less && less < under) return (b.Look, b.Across, less); return (a.Look, a.Across, under);
+            int[] others = [.. _view.Ships.Where(s => Fires(s.Id) && !ships.Contains(s.Id)).Select(s => s.Id)]; if (Meeting(ships, (from.Look, from.Across * part), part < 1 ? from.Across * part : most, others) is not { } a) return null; int under = Hidden(a); if (part == 1 && under > 0 && Meeting(ships, (from.Look, a.Across), Math.Min(Math.Max(_screen.CameraWidestBig, from.Across), _eye.Whole.Across), others) is { } b && Hidden(b) is var less && less < under) return (b.Look, b.Across, less); return (a.Look, a.Across, under);
             int Hidden((Vector3 Look, float Across) p) => Covered(Circles(others), Blocks(), From(p.Across, _eye.Turn), p.Look, p.Across);
+        }
+        (Vector3 Look, float Across, int Under)? Aside(int[] ships) // the last resort: these ships free and nobody who fires under a panel, wherever in the picture the fight lies then
+        {
+            var others = Circles([.. _view.Ships.Where(s => Fires(s.Id) && !ships.Contains(s.Id)).Select(s => s.Id)]); for (float across = most; across > most * 0.5f; across *= 0.92f) if (Best(Circles(ships), Blocks(), across, 10 * Tall, others) is { } look && Covered(others, Blocks(), From(across, _eye.Turn), look, across) == 0) return (look, across, 0); return null;
         }
         int big = Own().OrderByDescending(s => _log.Ships[s.Id].Length).ThenBy(s => s.Id).First().Id; int[] need = [.. _dying.Union(on)], fire = [.. _view.Ships.Where(s => Fires(s.Id) && !need.Contains(s.Id)).Select(s => s.Id)]; var now = From(from.Across, _eye.Turn);
         if (Spare(Circles(need), Blocks(), now, from.Look, from.Across, 0, hulls: true, names: false) >= 0 && Covered(Circles(fire), Blocks(), now, from.Look, from.Across) == 0) { StoodFree = true; _panels = false; _restsAt = _mouse; _goal = null; _width = 0; return; } // the dying ship and whoever is on it stand free in the picture already: it stays. In What the Hand Left it went from the Edict to a Decree right before its bow, the Edict lay under the list, and three seconds later the view came back
-        var all = Shown([.. need.Union([big])]); if (all is null or { Under: > 0 } && Shown(need) is { } less1 && (all == null || less1.Under < all.Value.Under)) all = less1; /* with the player's biggest ship when there is room for it and nobody who fires goes under a panel for it */ if (worst >= 0 && all is null or { Under: > 0 } && Shown(one, worst) is { } two && (all == null || two.Under < all.Value.Under)) all = two; all ??= Shown(one); (Vector3 Look, float Across) to = all is { } found ? (found.Look, found.Across) : (_s.Ships[one].Flight.Place(_clock) with { Y = 0 }, Math.Min(from.Across, _screen.CameraWidest));
+        var all = Shown([.. need.Union([big])]); if (all is null or { Under: > 0 } && Shown(need) is { } less1 && (all == null || less1.Under < all.Value.Under)) all = less1; /* with the player's biggest ship when there is room for it and nobody who fires goes under a panel for it */ if (worst >= 0 && all is null or { Under: > 0 } && Shown([one, worst]) is { } two && (all == null || two.Under < all.Value.Under)) all = two; for (float part = 0.85f; all is { Under: > 0 } && part > 0.5f; part -= 0.15f) if ((Shown(need, part) ?? (worst >= 0 ? Shown([one, worst], part) : null)) is { } near && near.Under < all.Value.Under) all = near; /* no picture is wide enough for all of them: then nearer, and whoever fires at somebody else stands outside it and not under a panel (What the Hand Left, 126 s: an Ark under the card of the dying Injunction) */ if (all is { Under: > 0 } && (Aside(need) ?? (worst >= 0 ? Aside([one, worst]) : null)) is { } aside) all = aside; all ??= Shown([one]); (Vector3 Look, float Across) to = all is { } found ? (found.Look, found.Across) : (_s.Ships[one].Flight.Place(_clock) with { Y = 0 }, Math.Min(from.Across, _screen.CameraWidest));
         _panels = false; _restsAt = _mouse; _goal = null; _width = 0; if (to.Look != _eye.Look || to.Across != _eye.Across) _eye.Go(look: to.Look, across: to.Across);
     }
 
@@ -137,11 +144,12 @@ public partial class SpaceCommand
     {
         var stuck = _dying.Where(_chosen.Contains).Select(i => _view.Ship(i)).Where(s => s != null).ToArray(); if (stuck.Length == 0) return ""; bool one = stuck.Length == 1; string it = one ? "It" : "They", them = one ? "it" : "them";
         if (stuck.All(s => s.CannotLeave == "engines")) return $"{it} can neither leave nor turn. Send the others at {(Worst(stuck[0].Id) is >= 0 and var foe ? $"the {_log.Ships[foe].Class}" : $"whoever is on {them}")}.";
-        if (stuck.FirstOrDefault(s => s.HeldBy != null)?.HeldBy is int by) return $"The {_log.Ships[by].Class} holds {(stuck.All(s => s.HeldBy != null) ? them : "one of them")}: no way out, and no backing up. Turn a fresh side to them.";
+        if (stuck.FirstOrDefault(s => s.HeldBy != null) is { HeldBy: int by } held) return $"The {_log.Ships[by].Class} holds {(stuck.All(s => s.HeldBy != null) ? them : $"your {Which(held.Id)}")}: no way out, and no backing up. Turn a fresh side to them.";
         return $"{it} cannot leave now. Turn a fresh side to them, or back up.";
     }
 
     readonly Dictionary<int, int> _takes = new(); // seconds that a retreat of each of them takes, asked once when it stops
+    int Takes1(int i) { if (!_takes.TryGetValue(i, out int takes)) _takes[i] = takes = Rules.WayOut.Takes(_view, i); return takes; }
     /// <summary>Below a third of its hull, and with so little time left that no way out is short enough.</summary>
     bool Gone1(int i) => _view.Ship(i) is { } s && Third(s) && StillFor(i) * 1000 < _screen.DyingHopelessMs;
     /// <summary>The rules' forecast gives it up, or it is gone in a moment: the very question that the numbers over the buttons were counted by. "It may not make it", said by the rate of the last six seconds, stood over "about half of them get away" (the critics of build 31).</summary>
@@ -150,8 +158,8 @@ public partial class SpaceCommand
     string RetreatTakes()
     {
         if (!Pleads) return ""; int[] go = [.. _dying.Where(i => _chosen.Contains(i) && CanGo(i))]; if (go.Length == 0) return _dying.Length != 1 || _view.Ship(_dying[0]) is not { } s ? "" : s.HeldBy is int by ? $"Held by the {_log.Ships[by].Class}: break its shield." : s.CannotLeave is { } why ? $"{Why(why)}: it cannot leave." : "It is held here and cannot jump."; int longest = 0, late = 0;
-        foreach (int i in go) { if (!_takes.TryGetValue(i, out int takes)) _takes[i] = takes = Rules.WayOut.Takes(_view, i); longest = Math.Max(longest, takes); if (Late1(i)) late++; }
-        return $"Retreat takes {AboutTime(longest)}{(late == 0 ? "." : go.Length == 1 ? ": it may not make it." : late == go.Length ? ": they may not make it." : ": not all may make it.")}";
+        foreach (int i in go) { longest = Math.Max(longest, Takes1(i)); if (Late1(i)) late++; }
+        return $"Retreat takes {AboutTime(longest)}{(late == 0 ? "." : go.Length == 1 ? ": it may not make it." : late == go.Length ? ": they may not make it." : ": not all may make it.")}{(_dying.Where(i => _chosen.Contains(i) && _view.Ship(i) != null && !CanGo(i)).ToArray() is [var stays, ..] ? $" Your {Which(stays)} cannot leave." : "")}"; // two are dying and one of them is held: which one, for "Retreat" sends only the other
     }
     public static string AboutTime(int seconds) => seconds >= 120 ? "more than 2 min" : seconds >= 60 ? "more than 1 min" : $"about {Math.Max(5, (seconds + 2) / 5 * 5)} s";
     /// <summary>Its jump drive works and nobody holds it.</summary>
