@@ -22,14 +22,17 @@ public partial class SpaceCommand
 
     void OpenUp()
     {
-        if (!Opens || Fought > 0 || _view.Tick > 0) return; if (_view.Marks.IsEmpty && !Chased) { FirstLook(); return; } _comes = _view.Marks.OrderByDescending(m => m.Class.LengthMm).ThenBy(m => m.Id).ToArray(); _open = 0; _homewards = false; _skippedBy = Key.None; _early.Clear(); _places.Clear(); _place = _saidPlaces = 0;
-        float turn = Faces; foreach (var m in _comes) { var s = _s.Ships[m.Id]; s.Stands = Pose(Place(m.Motion), Deg(m.Motion.H)); s.Comes = -1; s.Goes = 1; }
-        var left = _comes.ToList(); float at = SeesOurs; while (left.Count > 0)
+        if (!Opens || Fought > 0 || _view.Tick > 0) return; var shows = PlaceShows(); if (_view.Marks.IsEmpty && !Chased) { FirstLook(); if (shows == null) return; }
+        _comes = _view.Marks.OrderByDescending(m => m.Class.LengthMm).ThenBy(m => m.Id).ToArray(); _open = 0; _homewards = false; _skippedBy = Key.None; _early.Clear(); _places.Clear(); _place = _saidPlaces = 0;
+        _toOurs = null; float turn = Faces; if (_comes.Length == 0 && !Chased) { _home = (_eye.Look, _eye.Across); _leaves = ShowsPlace; Shows(shows.Value); return; }
+        foreach (var m in _comes) { var s = _s.Ships[m.Id]; s.Stands = Pose(Place(m.Motion), Deg(m.Motion.H)); s.Comes = -1; s.Goes = 1; }
+        var left = _comes.ToList(); float at = SeesOurs + (shows is { } s0 ? ShowsPlace + Comes1(s0.Turn) : 0); while (left.Count > 0)
         {
             var of = new List<Rules.MarkView> { left[0] }; left.RemoveAt(0); for (int i = 0; i < left.Count; i++) if (of.Any(m => Place(m.Motion).DistanceTo(Place(left[i].Motion)) < OnePlace)) { of.Add(left[i]); left.RemoveAt(i); i = -1; }
             var (look, across) = Around(of.Select(m => Place(m.Motion)).ToArray()); at += Crosses; _places.Add((of.ToArray(), look, across, at, at += _places.Count == 0 && left.Count == 0 ? SeesOnly : SeesPlace));
         }
-        _leaves = at; turn = Hunts(); var ours = Around(Own().Select(s => _s.Ships[s.Id].Flight.Place(_clock)).ToArray()); _eye.Set(ours.Look, ours.Across, turn); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn;
+        _leaves = at; turn = Hunts(); var ours = Around(Own().Select(s => _s.Ships[s.Id].Flight.Place(_clock)).ToArray()); _eye.Set(ours.Look, ours.Across, turn); if (shows is { } to) { _home = Opened(); _toOurs = ours; Shows(to); } _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn;
+        void Shows((Vector3 Look, float Across, float Turn, float Slant) p) { _bare1 = 1; _faces1 = _eye.Turns; _eye.Set(p.Look, p.Across, p.Turn, p.Slant); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn; _s.Slant = _eye.Slant; Unveil(0); }
         (Vector3 Look, float Across) Around(Vector3[] all) { var mid = all.Aggregate(Vector3.Zero, (a, b) => a + b) / all.Length; float across = Math.Clamp(all.Max(p => p.DistanceTo(mid)) * 3.8f + 2200, 4200, SpaceEye.Fighting); return (mid + new Vector3(0, 0, across * 0.05f).Rotated(Vector3.Up, Mathf.DegToRad(turn)), across); } // a little above the middle: names keep off the line at the lower edge
     }
 
@@ -55,19 +58,41 @@ public partial class SpaceCommand
         return Frame(all, (_eye.Whole.Look.Lerp(all[0].Item1, 0.5f), SpaceEye.Fighting), _eye.Whole.Across, Places(true).ToArray()) ?? _eye.Whole;
     }
 
+    // ---------------------------------------------------------------- a place shows itself first (order 188)
+
+    /// <summary>The checks and films that know what comes do without it unless they ask; nothing: only in the game itself.</summary>
+    public bool? ShowsPlaces; static readonly HashSet<string> _showed = new(); // the fights whose place has shown itself since the game was started: not when one of them is fought again
+    const float ShowsPlace = 2, ComesHome = 1.6f, TurnsBy = 60; (Vector3 Look, float Across)? _toOurs; float _bare1, _faces1; // seconds: at the place's best side; from there to where the opening stands, and degrees that take one second more; then the view goes to the player's ships; 1: no names, no rings, nothing written; the way the opening looks
+    float Comes1(float from) => ComesHome + Math.Abs(Mathf.Wrap(_faces1 - from, -180, 180)) / TurnsBy;
+    /// <summary>For the check: the place shows itself, without a name, a ring or a line over it.</summary>
+    public bool PlaceStands => Opening && !_homewards && _bare1 >= 1 && _open < ShowsPlace; public float Bareness => _bare1;
+    /// <summary>The one side that says best where one is: data/design/space-first-looks.csv, one line for each place; a place without a line opens as ever. Counted from the player's side, for what hangs in the sky, or from stones of the place, for what is built there: in the wide field they lie farther out.</summary>
+    (Vector3 Look, float Across, float Turn, float Slant)? PlaceShows()
+    {
+        if (!(ShowsPlaces ?? ByHand <= 0) || Chased || !_screen.FirstLooks.TryGetValue(_s.Map.Id, out var at) || !_showed.Add($"{Setup} {Choice?.Fight} {_s.Map.Id}") && ByHand <= 0) return null; _faces1 = Hunts();
+        if (at.Stones.Length == 0) return (new Vector3(at.X, 0, at.Z).Rotated(Vector3.Up, Mathf.DegToRad(Faces)), at.Across, Faces + at.Turn, at.Slant);
+        var ground = _view.Scene.Ground; bool wide = ground?.IsWide == true; float side = ground?.Mirrored == true ? -1 : 1; var mid = Vector3.Zero; foreach (int k in at.Stones) if (_view.Scene.Rocks.FirstOrDefault(r => r.Id == k) is { } stone) mid += SpaceLog.Place((long)stone.Circles.Average(c => c.X), (long)stone.Circles.Average(c => c.Y)) / at.Stones.Length; else return null;
+        return (mid + new Vector3(at.X * side, 0, wide ? at.ZWide : at.Z), wide ? at.AcrossWide : at.Across, at.Turn * side, at.Slant);
+    }
+    /// <summary>Names, rings and whatever else is drawn over the field come in while the view goes to where the opening stands.</summary>
+    void Unveil(float dt) { if (_bare1 <= 0) return; if (!Opening || _homewards || _open >= ShowsPlace + 0.5f) _bare1 = Mathf.MoveToward(_bare1, 0, dt / (Opening && !_homewards ? 0.8f : 0.4f)); _s.NamedBy = 1 - _bare1; _ink.Visible = _over.Visible = _words.Visible = _bare1 < 1; }
+
     /// <summary>In every picture until the camera has come to its last view.</summary>
     void OpenOn(float dt)
     {
-        if (!Opening) { if (_early.Count > 0) { var keys = _early.ToArray(); _early.Clear(); foreach (var k in keys) Does(k); } return; } _open += dt; if (_open > 0.2f) _home ??= Opened();
+        if (!Opening) { if (_early.Count > 0) { var keys = _early.ToArray(); _early.Clear(); foreach (var k in keys) Does(k); } Unveil(dt); return; } _open += dt; Unveil(dt); if (_toOurs is { } ours && !_homewards && _open >= ShowsPlace) { _toOurs = null; Turns1(ours, Comes1(_eye.Turns)); } if (_open > 0.2f) _home ??= Opened();
         for (int p = 0; p < _places.Count; p++) { var (of, _, _, there, leaves) = _places[p]; for (int i = 0; i < of.Length; i++) { var s = _s.Ships[of[i].Id]; s.Comes = _open - there + RingsFrom - i * Staggers; s.Goes = 1 - Mathf.SmoothStep(leaves + 0.5f, leaves + 1.1f, _open); } }
         if (_saidPlaces < _places.Count && _open >= _places[_saidPlaces].There + 0.3f) Say();
         if (!_homewards && _place < _places.Count && _open >= _places[_place].There - Crosses) { _eye.Go(look: _places[_place].Look, across: _places[_place].Across, takes: Crosses, arc: 0.35f); _place++; }
-        if (!_homewards && _open >= _leaves) Homewards(Home); if (_homewards && _open >= _leaves + Home) Stop();
+        if (!_homewards && _open >= _leaves) Homewards(_comes.Length > 0 ? Home : Comes1(_eye.Turns)); if (_homewards && _open >= _leaves + Home) Stop();
         void Stop() { _open = -1; _opened = _real; foreach (var m in _comes) _s.Ships[m.Id].Stands = null; }
     }
     /// <summary>One line of news for each place.</summary>
     void Say() { var of = _places[_saidPlaces++].Of; Put(of[0].Id, $"{Capital(Counted(of.Select(m => m.Class.Name), true))} {(of.All(InDock) ? of.Length == 1 ? "lies in the docks." : "lie in the docks." : of.Length == 1 ? "has come out of the Deep." : "have come out of the Deep.")}", false); }
-    void Homewards(float takes) { _homewards = true; _leaves = _open + takes - Home; _home ??= Opened(); _eye.Go(look: _home.Value.Look, across: _home.Value.Across, takes: takes); }
+    void Homewards(float takes) { _homewards = true; _leaves = _open + takes - Home; _home ??= Opened(); Turns1(_home.Value, takes); }
+    /// <summary>Back to the way the opening looks. How far the camera may go is counted from the way it looks: from the one it will have, or a player who skips the place's side ends up beside the view that the fight opens with.</summary>
+    void Turns1((Vector3 Look, float Across) to, float takes) { var (turn, slant) = (_s.Turn, _s.Slant); (_s.Turn, _s.Slant) = (_eye.Turns + Faced, SpaceLook.Slant); _eye.Whole = _s.WholeView(); (_s.Turn, _s.Slant) = (turn, slant); _eye.Go(look: to.Look, across: to.Across, turn: Faced, takes: takes); }
+    float Faced => _bare1 > 0 || _toOurs != null ? Mathf.Wrap(_faces1 - _eye.Turns, -180, 180) : 0; // from the place's side to the player's
 
     Key _skippedBy; readonly List<InputEventKey> _early = new(); /// <summary>It flies to its last view.</summary>
     public bool FliesHome => Opening && _homewards;
