@@ -6,12 +6,12 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The second sight: --space-trial back [setup=no-cover seeds=4,11 goes=0|1 for=500 shots=DIR]: from the first of the starts on, until one has a second sight. "The Rake is back" stops the battle: then that Rake stands in the free part of the picture, whole, not under the ship's panel (the critic of build 28, 26 December, 22:50)
+// The second sight: --space-trial back [setup=river-of-stone seeds=8,15 goes=0|1 for=500 shots=DIR]: from the first of the starts on, until one has a second sight. "The Rake is back" stops the battle: then that Rake stands in the free part of the picture, whole, not under the ship's panel (the critic of build 28, 26 December, 22:50)
 public partial class SpaceFilm
 {
     IEnumerable<int> Backs()
     {
-        string setup = Opt("setup", "no-cover"); var seeds = Opt("seeds", "4,11").Split(',').Select(int.Parse).ToArray(); int backs = 0; for (int seed = seeds[0]; seed <= seeds[1] && backs == 0; seed++)
+        string setup = Opt("setup", "river-of-stone"); var seeds = Opt("seeds", "8,15").Split(',').Select(int.Parse).ToArray(); int backs = 0; for (int seed = seeds[0]; seed <= seeds[1] && backs == 0; seed++)
         {
             RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { ByHand = Dt, Led = true, Setup = setup, Seed = (ulong)seed, StopsForDying = false }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 20; i++) yield return 0; Hit(Key.Space); while (_c.Opening) yield return 0; foreach (int i in Wait(0.5f)) yield return i; if (_c.Paused) Hit(Key.Space);
             float until = F("for", 500); int asked = -1; while (View.Result == null && _c.Clock < until && Mine().Any())
