@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 namespace Praedra.Core.SpaceBattle;
 
 /// <summary>This part: which plan, and the way in by it, until the guns speak. rule: m7-space-battle §30.3</summary>
@@ -18,13 +19,14 @@ public sealed partial class ComputerAdmiral
     private const int Scouts = 2;
     private const long FlankAsideMm = 4_000_000;   // so far beside the straight way the whole fleet stands. DEFAULT. rule: m7-space-battle §30.3 (Flank)
     private const long BendAsideMm = 3_000_000;    // so far beside it their way bends when nobody stands there: with 4 km whoever lies still waited longer for the first shell. DEFAULT. rule: m7-space-battle §30.3 (All at once)
-    private const int BendPercent = 45;            // of the way: there it bends. At 35 the turn was so sharp that the innermost ship stood for half a minute. DEFAULT
+    private static readonly ImmutableArray<int> BendsAt = ImmutableArray.Create(45, 42, 48, 39, 51, 36, 54, 33, 30, 27); // of the way: there it bends, the first of these with room for all of them. At 35 the turn is so sharp that the innermost ship stands for half a minute, so the near ones come last. DEFAULT
     private const int SlantPercent = 35;           // the Hand, when it attacks, does not stand there: it flies out on a slant to so far along the way, and from there straight in. The Collective loses with that. DEFAULT
     private const int FlankLooksPercent = 50;      // its bows point to the straight way there: that is where they come by. DEFAULT
     private const long CoverMm = 5_200_000;        // rocks and gas so near to the straight way speak for one side of it
     private const int FlankWaitS = 75, AmbushWaitS = 100, StandWaitS = 90; // nobody came: another plan
     private const int ApartTicks = 150;            // between the first and the last of its big ships, each as fast as it can: whoever is further apart comes all at once. DEFAULT. rule: m7-space-battle §30.3 (All at once)
     private const long LaneMm = 300_000;           // so near beside the way of a friend ahead it flies in its lane. DEFAULT. rule: m7-space-battle §30.3 (All at once)
+    private const long PassMm = 50_000;            // so far from hull to hull it may pass that friend. DEFAULT. rule: m7-space-battle §30.3 (All at once)
     private const int LeastPacePercent = 30;       // of its top speed: nobody cruises slower. DEFAULT
     private const int RoundRocksPercent = 3;       // how far outside a rock's room its way goes when it is only reckoned
     private const int HomePercent = 30;            // of the way it goes out before it lets them come when it defends: then the guns speak after 30 to 60 s, and its line stands
@@ -47,7 +49,7 @@ public sealed partial class ComputerAdmiral
     private (long X, long Y) _home, _theirs;       // the middle of its ships at the start, and of theirs
     private long _way;                             // from one to the other
     private int _axis;                             // and the heading
-    private int _planAt, _round;                   // since when; Flank stands to starboard (+1) or to port (-1)
+    private int _planAt, _round, _bendAt = BendsAt[0]; // since when; Flank stands to starboard (+1) or to port (-1); its way bends there, percent
     private bool _blocked;                         // on neither side is there room for all of them where their way would bend: nobody goes round
     private bool _changed;                         // this is no longer its first plan
     private readonly SortedDictionary<int, (long X, long Y)> _sentTo = new();
@@ -101,7 +103,7 @@ public sealed partial class ComputerAdmiral
         var foes = _p.Foes.Count > 0 ? Picture.Middle(_p.Foes.Select(f => f.M)) : (-from.X, -from.Y);
         Aim(from, foes); AimAtGoal(from, foes);
         _round = BetterSide();
-        if (AllAtOnce && !Roomy(_round)) { if (Roomy(-_round)) _round = -_round; else _blocked = true; }
+        if (AllAtOnce) FindCorner();
         _planAt = _p.Tick;
         if (!_d.Plans) { Take(AdmiralPlan.Press); return; }
         var points = Points();
@@ -277,14 +279,36 @@ public sealed partial class ComputerAdmiral
         if (all.Count == 0) return;
         int first = all.OrderByDescending(a => a.Ship.Hull + a.Ship.Shield).ThenBy(a => a.Ship.Id).First().Ship.Id;
         long Behind(ShipView s) => s.Id == first ? 0 : _d.BehindS * 10L;
-        long there = all.Max(a => Needs(a.Ship, a.Way) - Behind(a.Ship)); // when the first one is
+        // when the first one is. Whoever comes at its top speed brakes into the bend and picks up speed behind it: the turn costs it as much again (a Barricade 233 to 255 s where 199 had been reckoned)
+        long there = all.Max(a => Needs(a.Ship, a.Way) + (_bend.ContainsKey(a.Ship.Id) ? a.Way.Turn : 0) - Behind(a.Ship));
         foreach (var (s, _) in all) _whole[s.Id] = s.Hull;
         foreach (var (s, way) in all) _pace[s.Id] = (int)Math.Clamp(way.Far / Math.Max(1, there + Behind(s) - way.Turn), s.Class.TopSpeed * LeastPacePercent / 100_000, s.Class.TopSpeed / 1000);
-        // whoever sets out behind a friend does not overtake it on the way: a tenth faster it would fly inside its hull for a minute. rule: m7-space-battle §6.1 (order 184)
+        // whoever sets out in the lane of a friend ahead does not overtake it there: a tenth faster it would fly inside its hull for a minute. Where their ways part before it is beside the friend it may:
+        // else a whole Ark came 45 s after everybody because a Shiv ahead of it had the shorter way. rule: m7-space-battle §6.1 (order 184), §30.3 (All at once)
         var ahead = all.Select(a => (a.Ship, At: Where((a.Ship.Motion.Xmm, a.Ship.Motion.Ymm)))).OrderByDescending(a => a.At.Along).ThenBy(a => a.Ship.Id).ToList();
+        var line = ahead.OrderBy(a => a.At.Aside).ThenBy(a => a.Ship.Id).Select(a => a.Ship.Id).ToList();
+        (long X, long Y) To(ShipView s) => _bend.TryGetValue(s.Id, out var by) ? by : Off(_way, (2 * line.IndexOf(s.Id) - line.Count + 1) * BesideMm / 2);
         for (int i = 1; i < ahead.Count; i++)
             for (int k = 0; k < i; k++)
-                if (Math.Abs(ahead[i].At.Aside - ahead[k].At.Aside) < (ahead[i].Ship.Class.WidthMm + ahead[k].Ship.Class.WidthMm) / 2 + LaneMm) _pace[ahead[i].Ship.Id] = Math.Min(_pace[ahead[i].Ship.Id], _pace[ahead[k].Ship.Id]);
+            {
+                var (one, friend) = (ahead[i], ahead[k]);
+                long hulls = (one.Ship.Class.WidthMm + friend.Ship.Class.WidthMm) / 2;
+                if (Math.Abs(one.At.Aside - friend.At.Aside) < hulls + LaneMm && Passes(one.Ship, To(one.Ship), friend.Ship, To(friend.Ship)) < hulls + PassMm) _pace[one.Ship.Id] = Math.Min(_pace[one.Ship.Id], _pace[friend.Ship.Id]);
+            }
+    }
+
+    /// <summary>How near two ships come to each other on their ways, each straight on at its pace.</summary>
+    private long Passes(ShipView a, (long X, long Y) toA, ShipView b, (long X, long Y) toB)
+    {
+        (long X, long Y) Speed(ShipView s, (long X, long Y) to)
+        {
+            long far = Math.Max(1, SpaceMath.Length(to.X - s.Motion.Xmm, to.Y - s.Motion.Ymm));
+            return ((to.X - s.Motion.Xmm) * _pace[s.Id] / far, (to.Y - s.Motion.Ymm) * _pace[s.Id] / far);
+        }
+        var (u, v) = (Speed(a, toA), Speed(b, toB));
+        long dx = b.Motion.Xmm - a.Motion.Xmm, dy = b.Motion.Ymm - a.Motion.Ymm, vx = v.X - u.X, vy = v.Y - u.Y;
+        long ticks = Math.Clamp(-(dx * vx + dy * vy) / Math.Max(1, vx * vx + vy * vy), 0, SpaceMath.Length(toA.X - a.Motion.Xmm, toA.Y - a.Motion.Ymm) / Math.Max(1, _pace[a.Id]));
+        return SpaceMath.Length(dx + vx * ticks, dy + vy * ticks);
     }
 
     /// <summary>So far it has to fly until it can fire at where they stood, and so many ticks it needs to turn into that way.</summary>
@@ -334,7 +358,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>Where the way round this side bends, the heading from there, and the big ships from port to starboard of it.</summary>
     private (List<ShipView> Line, (long X, long Y) At, int Look) Corner(int side)
     {
-        var bend = Off(Math.Max(FormsAt, _way * BendPercent / 100), side * BendAsideMm);
+        var bend = Off(Math.Max(FormsAt, _way * _bendAt / 100), side * BendAsideMm);
         int look = SpaceMath.Direction(_theirs.X - bend.X, _theirs.Y - bend.Y); long sin = SpaceMath.Sin(look), cos = SpaceMath.Cos(look);
         return (_p.Big.Where(s => !Picture.Drifts(s)).OrderBy(s => SpaceMath.Scale(s.Motion.Xmm - _home.X, cos) - SpaceMath.Scale(s.Motion.Ymm - _home.Y, sin)).ThenBy(s => s.Id).ToList(), bend, look);
     }
@@ -344,6 +368,21 @@ public sealed partial class ComputerAdmiral
     {
         long a = (2 * i - of + 1) * BesideMm / 2;
         return (p.X + SpaceMath.Scale(a, SpaceMath.Cos(look)), p.Y - SpaceMath.Scale(a, SpaceMath.Sin(look)));
+    }
+
+    /// <summary>
+    /// The usual corner on the better side, then on the other, then those a little nearer or further along the way: the first with room for all of them. In a ruined town the usual one alone is never free, and they would come the
+    /// same way every time. None: nobody goes round. rule: m7-space-battle §30.3 (All at once)
+    /// </summary>
+    private void FindCorner()
+    {
+        foreach (int at in BendsAt)
+            foreach (int side in new[] { _round, -_round })
+            {
+                _bendAt = at;
+                if (Roomy(side)) { _round = side; return; }
+            }
+        _blocked = true;
     }
 
     /// <summary>There is room at that corner for every one of them where it belongs in the line. rule: m7-space-battle §30.3 (All at once)</summary>

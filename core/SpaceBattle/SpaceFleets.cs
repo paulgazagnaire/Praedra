@@ -78,8 +78,8 @@ public sealed partial record SpaceScene
     /// <summary>What the battle is about; null = who holds the field. rule: m7-space-battle §31.7</summary>
     public SpaceTask? Task { get; init; }
 
-    /// <summary>The fleet of this side as it goes into the battle, without those that wait in the Deep. rule: m7-space-battle §20.5</summary>
-    public SpaceFleet Fleet(int side, SpaceData data) => new(Of(side, false, data)) { Leadership = Admirals[side] };
+    /// <summary>The fleet of this side as it goes into the battle, those that wait in the Deep last. rule: m7-space-battle §20.5, §32.1</summary>
+    public SpaceFleet Fleet(int side, SpaceData data) => new(Of(side, false, data).AddRange(Of(side, true, data))) { Leadership = Admirals[side] };
 
     private ImmutableArray<FleetShip> Of(int side, bool waits, SpaceData data) => Ships.Where(s => s.Waits == waits && data[s.Class].Side == side)
         .Select(s => new FleetShip(s.Class) { Squadrons = s.Squadrons, HullMilli = s.HullMilli, Hits = s.Hits }).ToImmutableArray();
