@@ -32,6 +32,16 @@ public partial class SpaceCommand
         string one = _log.Ships.Count(o => !o.Hand && o.Class == _log.Ships[foe.By].Class) == 1 ? $"the {_log.Ships[foe.By].Class}" : $"one {_log.Ships[foe.By].Class}";
         return $"{(before == 0 ? "Nothing" : "Hardly anything")} of yours fired at {one}{(until < 0 ? "" : $" until {until / 600}:{until / 10 % 60:00}")}. It {(its.Length == 0 ? "did most of the damage to your ships" : its.Length == 1 ? $"destroyed your {Which(its[0])}" : its.Length == had ? $"destroyed all {Said(had)} of your ships" : $"destroyed {Said(its.Length)} of your ships")}.";
     }
+    /// <summary>
+    /// Why he lost, when no single mistake stands out: whom he left alone; what killed his dearest ship when that is the reason; whoever did the most damage and got few of his shots: "The Homeward did 47 of 100 of the damage to your ships. Only 29 of 100 of your shots went at it."; and only then the bare number, which gives no reason (the critic of 27 December).
+    /// </summary>
+    public string WhyLost()
+    {
+        if (LeftAlone() is { } alone) return alone; int dearest = _log.Deaths.Where(d => !_log.IsCraft(d.Ship) && Yours(d.Ship)).Select(d => d.Ship).OrderByDescending(i => _view.Data[_log.Ships[i].Class].Worth).ThenBy(i => i).DefaultIfEmpty(-1).First(); if (dearest >= 0 && Killed(dearest) is { First: true } killed) return killed.Says;
+        var foe = _tookBy.GroupBy(t => t.Key.By).Select(g => (By: g.Key, Hull: g.Sum(t => t.Value))).OrderByDescending(g => g.Hull).ThenBy(g => g.By).FirstOrDefault(); long all = _tookAll.Values.Sum(t => t.Hull), hull = all == 0 ? 0 : foe.Hull * 100 / all; int shots = _shotsAt.Values.Sum(s => s.Count), at = shots == 0 ? 100 : (_shotsAt.GetValueOrDefault(foe.By)?.Count ?? 0) * 100 / shots;
+        if (hull < MostHull || at >= hull || at >= FewShots) return WhatKilled(); string who = _log.Ships.Count(o => !o.Hand && o.Class == _log.Ships[foe.By].Class) == 1 ? $"The {_log.Ships[foe.By].Class}" : $"One {_log.Ships[foe.By].Class}"; return $"{who} did {hull} of 100 of the damage to your ships. {(at < 1 ? "Hardly one" : $"Only {at} of 100")} of your shots went at it.";
+    }
+    const int MostHull = 35, FewShots = 40; // of 100: so much of all the damage and one enemy stands out; so many of his shots at it and he did fight it
     readonly Dictionary<int, int> _hurtFrom = new(); const int AtItTicks = 200, AloneTicks = 600; // by enemy ship: the tick in which it or a squadron of its took hull from one of his ships for the first time
     /// <summary>What killed this ship of his, and whether that is the reason to name before "four of them fired at it together" (the Admiral, 27 December, 14:13: a Homeward that nobody had fired at destroyed all three of his ships, and the card said "together"): one enemy with its squadrons did half of it or more and nothing of his, or hardly anything, had fired at it before; or torpedoes did half of it.</summary>
     (string Says, bool First) Killed(int ship)

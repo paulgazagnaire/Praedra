@@ -51,7 +51,7 @@ public partial class SpaceCommand
     {
         var r = _view.Result; bool won = r.Winner == Side; _page?.QueueFree(); _page = null; var ended = _host.Ended; var (title, ink, left) = Ends(r);
         string why = left ?? r.Reason switch { Rules.SpaceEndReason.Cap => "The time is up.", Rules.SpaceEndReason.Losses => r.Winner < 0 ? "Nobody could hurt the other any more." : won ? "Nobody could hurt the other any more. You lost less." : "Nobody could hurt the other any more. You lost more.", Rules.SpaceEndReason.Helpless => GotAway(!won), Rules.SpaceEndReason.Left => "Everybody has left the field.", _ => won ? "No enemy ship is left." : r.Winner < 0 ? "No ship is left." : "None of your ships is left." };
-        string took = $"It took {Long(r.Tick * SpaceLog.Tenth)}.", more = WhatDecided(r) ?? (!Watching && r.Winner == 1 - Side ? LeftAlone() ?? WhatKilled() : null) ?? ""; if (Chase != null && r.Winner == Chase.Hunter)
+        string took = $"It took {Long(r.Tick * SpaceLog.Tenth)}.", more = WhatDecided(r) ?? (!Watching && r.Winner == 1 - Side ? WhyLost() : null) ?? ""; if (Chase != null && r.Winner == Chase.Hunter)
         {
             // the chase and the battle before it are one story. rule: m7-pursuit §C5
             (title, ink, more) = Hunted(Chase, ended);
