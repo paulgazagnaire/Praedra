@@ -42,24 +42,24 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
                 Assert.False(bad.IsMatch(line), $"{Path.GetFileName(f)}: {line.Trim()}");
     }
 
-    // m7-space-battle T630: the stronger side sees three small enemies near by and a big one further off. On Easy it weighs only the three nearest: it takes the big one all the same, and it comes to an
-    // end with its thoughts in every tick. Before, it left the small ones out only after it had taken the nearest, chose nobody, had done no work, and thought the same thought for ever (QA-245:
+    // m7-space-battle T630: the stronger side sees three small enemies near by and a big one further off. Normal, Hard, and whoever weighs only the three nearest (Easy's column without the beginner): it takes the big one all the
+    // same, and it comes to an end with its thoughts in every tick. The Easy that is in the game, a beginner (T656), from the same start: its thoughts come to an end too, and it takes somebody. Before, it left the small ones out only after it had taken the nearest, chose nobody, had done no work, and thought the same thought for ever (QA-245:
     // 2 of 168 battles on Easy)
-    [Theory, InlineData(AdmiralGrade.Easy), InlineData(AdmiralGrade.Normal), InlineData(AdmiralGrade.Hard)]
-    public void ThreeSmallOnesInFrontDoNotStopItsThoughts(AdmiralGrade grade)
+    [Theory, InlineData(AdmiralGrade.Easy, false), InlineData(AdmiralGrade.Easy, true), InlineData(AdmiralGrade.Normal, true), InlineData(AdmiralGrade.Hard, true)]
+    public void ThreeSmallOnesInFrontDoNotStopItsThoughts(AdmiralGrade grade, bool asInTheGame)
     {
         var b = SpaceFights.Fight(SpaceFights.Harmless, 1, SpaceRuns.Open, SpaceFights.At("Mandate", 0, -6000, 0), SpaceFights.At("Decree II", 2500, -6000, 0),
             SpaceFights.At("Wasp", -1500, 0, 180), SpaceFights.At("Wasp", 0, 0, 180), SpaceFights.At("Wasp", 1500, 0, 180), SpaceFights.At("Rake", 0, 3000, 180));
-        // Easy as it is with OneByOneS 0: since board order 177 a beginner commands it, who weighs nobody and takes the nearest (T656); whoever does weigh three only must still come to an end
-        var dials = SpaceFights.Harmless.Admirals[(int)grade] with { OneByOneS = 0 };
+        var dials = SpaceFights.Harmless.Admirals[(int)grade]; if (!asInTheGame) dials = dials with { OneByOneS = 0 }; // since board order 177 a beginner commands Easy, who weighs nobody; whoever does weigh three only must still come to an end
         var head = new ComputerAdmiral(0, dials, 1);
         int targets = dials.Targets;
-        if (grade == AdmiralGrade.Easy) Assert.Equal(3, targets); // else this start does not test it
+        if (!asInTheGame) Assert.Equal(3, targets); // else this start does not test it
         var play = Task.Run(() =>
         {
             for (int k = 0; k < 100; k++) { b.Step(); foreach (var o in head.Think(b.View(0))) b.Submit(o); }
         });
         Assert.True(play.Wait(TimeSpan.FromSeconds(60)), $"tick {b.Tick}: it thinks for ever");
+        if (dials.OneByOneS > 0) { Assert.True(b.Ships[0].CurrentOrder is { Kind: SpaceOrderKind.Attack }, $"{b.Ships[0].CurrentOrder}"); return; } // the best one goes first and takes the nearest
         Assert.All(b.Ships.Take(2), s => Assert.True(s.CurrentOrder is { Kind: SpaceOrderKind.Attack, Target: 5 }, $"{s.Class.Name}: {s.CurrentOrder}"));
     }
 
