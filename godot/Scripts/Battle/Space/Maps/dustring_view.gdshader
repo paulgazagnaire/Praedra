@@ -57,8 +57,8 @@ vec2 streams(vec2 a, vec2 sunny, float fine) {
 
 // 1 where one of the three banks lies; in their thin places, past their ends and in the streams beside them 0: only dust that hides a ship is golden
 float hides(vec2 a) {
-	float off = a.y - swing(a), m = 0.0;
-	for (int i = 0; i < 3; i++) m = max(m, smoothstep(banks[i].y + 0.45, banks[i].y + 0.05, abs(off - banks[i].x)) * smoothstep(banks[i].w - 0.45, banks[i].w + 0.25, abs(a.x - banks[i].z)) * smoothstep(ends[i].x - 0.1, ends[i].x + 0.9, a.x) * smoothstep(ends[i].y + 0.1, ends[i].y - 0.9, a.x));
+	float off = a.y - swing(a), m = 0.0, along_it = a.x + 1.5 * (texture(grain, vec2(a.x / 5.5 + 0.2, off / 0.55)).r - 0.5); // gold and violet run into one another in long threads, not along a line across the stream
+	for (int i = 0; i < 3; i++) m = max(m, smoothstep(banks[i].y + 0.45, banks[i].y + 0.05, abs(off - banks[i].x)) * smoothstep(banks[i].w - 0.45, banks[i].w + 0.25, abs(along_it - banks[i].z)) * smoothstep(ends[i].x - 0.1, ends[i].x + 0.9, along_it) * smoothstep(ends[i].y + 0.1, ends[i].y - 0.9, along_it));
 	return m;
 }
 
