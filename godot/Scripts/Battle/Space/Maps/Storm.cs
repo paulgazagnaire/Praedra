@@ -125,7 +125,7 @@ public sealed class Storm : SkyPlace
     public override void More(Node3D root, SpaceSeen seen)
     {
         var sky = Whole(root, seen, "Maps/storm_sky"); sky.Put("deck_map", Pictures[0]); sky.Put("flow_map", Pictures[1]); sky.Put("span", Span); sky.Put("tall", Tall); sky.Put("dusk", Dusk); sky.Put("deck_at", Under); sky.Put("fine_map", SkyNoise.Fine);
-        var walls = Clouds().SelectMany(c => (seen.Wide ? c.Wide() : c).Rounds).Select(c => { var at = seen.Sky.Transposed() * new Vector3(c.X, 0, c.Z); return new Vector3(at.X, at.Z, c.R) / 1000; }).ToArray(); sky.Put("walls", walls); sky.Put("wall_count", walls.Length); sky.Put("walls_map", Around(walls)); sky.Put("walls_span", Around_); if (seen.Over is { } giant) Deck(sky, giant);
+        var walls = Clouds().SelectMany(c => (seen.Wide ? c.Wide() : c).Rounds).Select(c => { var at = seen.Sky.Transposed() * new Vector3(c.X, 0, c.Z); return new Vector3(at.X, at.Z, c.R) / 1000; }).ToArray(); sky.Put("walls", walls); sky.Put("wall_count", walls.Length); sky.Put("walls_map", Around(walls)); sky.Put("walls_span", Around_); sky.Put("walls_far", walls.Max(w => new Vector2(w.X, w.Y).Length() + w.Z)); if (seen.Over is { } giant) Deck(sky, giant);
         Flashes(sky, seen, Deep);
     }
 
