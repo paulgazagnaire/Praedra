@@ -203,7 +203,7 @@ public class SpaceRaidTests(ITestOutputHelper output)
                 b.Step(); b.DrainEvents();
                 foreach (var o in hand.Think(b.View(0))) b.Submit(o);
                 foreach (var o in raid.Think(b.View(1))) b.Submit(o);
-                if (rake.Gone || b.Ships[0].EnginesOut || b.Ships[0].Gone || rake.Class.HullMilli * 30 > rake.Hull * 100) continue;
+                if (rake.Gone || b.Ships[0].EnginesOut || b.Ships[0].Gone || rake.Class.HullMilli * Real.Params.RaidHoldPercent > rake.Hull * 100) continue;
                 bool leave = b.Ships.Any(s => s is { Side: 1, Class.Small: true, Gone: false, EnginesOut: false, Order.Kind: SpaceOrderKind.Retreat }), stay = b.Ships.Any(s => s is { Side: 1, Class.Small: true, Gone: false, EnginesOut: false });
                 if (rake.Order?.Kind == SpaceOrderKind.Retreat) Assert.False(stay && b.Tick % 10 == 0, $"{k}, tick {b.Tick}: it runs before its small ships");
                 else if (leave && rake.Order?.Kind == SpaceOrderKind.Attack) holds++;
@@ -217,10 +217,10 @@ public class SpaceRaidTests(ITestOutputHelper output)
 
     // m7-space-battle T524: a rock or a cloud hides the Mandate for a moment while the big raider holds it: it stays in the fight. Before, it was told to leave, ahead of its small ships, and three
     // to eleven seconds later to attack again. The first two starts, counted from 1, in which it is hidden while the big raider holds (`hidden` below is not 0), whatever comes out there. When ships
-    // fly in another way they are found anew like that, and never picked for their result (the Admiral, 2026-12-26). Since small ships do not lie still any more (order 174): 12 s and 5 s
+    // fly in another way they are found anew like that, and never picked for their result (the Admiral, 2026-12-26). Since small ships do not lie still any more (order 174): 0.4 s and 10.7 s
     [Theory]
-    [InlineData(23)]
-    [InlineData(25)]
+    [InlineData(11)]
+    [InlineData(21)]
     public void OutOfSightForAMomentItHoldsOn(ulong start)
     {
         var scene = Scene(RaidEnemy.Scene).Start(start, Real);
@@ -245,7 +245,7 @@ public class SpaceRaidTests(ITestOutputHelper output)
         Assert.True(hidden > 0);
     }
 
-    // m7-space-battle T605: the moment of T524, built and not looked for: the raid is given up, then its side has only a mark of the Mandate for ten seconds; below 30 of 100 of its hull it leaves, and then it gets no order to attack any more
+    // m7-space-battle T605: the moment of T524, built and not looked for: the raid is given up, then its side has only a mark of the Mandate for ten seconds; below `RaidHoldPercent` of its hull it leaves, and then it gets no order to attack any more
     [Fact]
     public void OutOfSightForTenSecondsItHoldsOn()
     {
@@ -265,11 +265,11 @@ public class SpaceRaidTests(ITestOutputHelper output)
             return given.ToArray();
         }
         Assert.All(Led(50, false), o => Assert.Equal(SpaceOrderKind.Attack, o.Kind));
-        rake.Hull = rake.Class.HullMilli * 36 / 100; // below the 37 at which it gives up, above the 30 to which it holds
+        rake.Hull = rake.Class.HullMilli * 36 / 100; // below the 37 at which it gives up, above the 20 to which it holds (30 until the guns of order 192)
         Assert.Equal(new[] { 2, 3 }, Led(10, false).Where(o => o.Kind == SpaceOrderKind.Retreat).Select(o => o.Ship).Order());
         Assert.DoesNotContain(Led(100, true), o => o.Ship == 1 && o.Kind == SpaceOrderKind.Retreat);
         Assert.DoesNotContain(Led(50, false), o => o.Ship == 1);
-        rake.Hull = rake.Class.HullMilli * 29 / 100;
+        rake.Hull = rake.Class.HullMilli * (Harmless.Params.RaidHoldPercent - 1) / 100;
         Assert.Contains(Led(20, false), o => o is { Ship: 1, Kind: SpaceOrderKind.Retreat });
         Assert.DoesNotContain(Led(100, false), o => o is { Ship: 1, Kind: SpaceOrderKind.Attack });
     }

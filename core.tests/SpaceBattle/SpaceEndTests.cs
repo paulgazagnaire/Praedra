@@ -109,7 +109,7 @@ public class SpaceEndTests
         Assert.Equal(first.Result, again.Result);
         Assert.Equal(hash, again.StateHash()); // Linux x64; other processors are compared against this number
     }
-    private const ulong BattleHash = 16550254062658774972, ShellsHash = 2998873019876373513; // both anew with QA-238, for the tick of the last lost hull is in the number (with `ShotToEndTicks` 0 they are the old ones); ShellsHash anew with order 168: a big ship comes well into its reach and sees the enemy brake
+    private const ulong BattleHash = 13243621816459686259, ShellsHash = 625071073578764142; // both anew with QA-238, for the tick of the last lost hull is in the number (with `ShotToEndTicks` 0 they are the old ones); ShellsHash anew with order 168: a big ship comes well into its reach and sees the enemy brake
 
     // m7-space-battle T63: with an enemy in sight a Wasp keeps to its place beside a Rake that flies and turns, without falling below its least speed for it. Eight flights with other starts together:
     // in one of them the Rake may turn right across its escort's way

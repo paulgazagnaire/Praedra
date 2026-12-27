@@ -610,6 +610,17 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
         static Praedra.Core.SpaceBattle.SpaceBattle Ticked(Praedra.Core.SpaceBattle.SpaceBattle b) { b.Step(); return b; }
     }
 
+    // m7-campaign-battles CB59: the number draws where a lone ship is met, also where no line tried has room enough: at The Ice Ring 35 of 40 were met at the same two spots, now 9
+    [Fact]
+    public void CB59_NotAllAtOneSpot()
+    {
+        string there = SystemPlaces.Load(Path.Combine(TestData.RepoRoot, "data", "design")).First(p => p.Value.Place == "icering").Key;
+        var meet = Enumerable.Range(1, 40).Select(n => CampaignFight.Of(Force(Unit("Mule"), Unit("Mandate")) with { System = there, Defender = 1, Seed = (ulong)n }, Places).Scene.Ships)
+            .Select(s => (Lone: s.Single(x => x.Class == "Mule"), Armed: s.Single(x => x.Class == "Mandate"))).ToList();
+        static bool Near(SpaceStart a, SpaceStart b) => SpaceMath.Length(a.X - b.X, a.Y - b.Y) < 1_000_000;
+        Assert.InRange(meet.Max(a => meet.Count(b => Near(a.Lone, b.Lone) && Near(a.Armed, b.Armed))), 1, 15);
+    }
+
     // m7-campaign-battles CB45: any two ships make a battle, whole, without a generator or without a gun, with squadrons and without, also where nothing but the squadrons of one can hurt the other
     [Fact]
     public void CB45_AnyTwoShipsMakeABattle()

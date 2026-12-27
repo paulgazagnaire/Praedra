@@ -21,10 +21,14 @@ public partial class SpaceCommand
     {
         var m = MannerOf(ships[0].Id); return new("Attack", Key.N, m switch { Rules.AttackManner.KeepAway => SpaceIcons.Afar, Rules.AttackManner.FromBehind => SpaceIcons.Behind, _ => SpaceIcons.Close }, On: m != Rules.AttackManner.Close, Not: ships.All(s => s.Class.Batteries.IsDefaultOrEmpty));
     }
+    /// <summary>What comes after this one. For small ships alone "from behind" comes first: with CIWS they do no harm to a big hull but to the engines, the pointer says so with this key beside it, and the first press gave "from afar" (the Admiral, 27 December, 16:03).</summary>
+    Rules.AttackManner AfterThat(Rules.AttackManner m) => _chosen.All(i => _view.Ship(i) is not { Class.Small: false })
+        ? m switch { Rules.AttackManner.Close => Rules.AttackManner.FromBehind, Rules.AttackManner.FromBehind => Rules.AttackManner.KeepAway, _ => Rules.AttackManner.Close }
+        : m switch { Rules.AttackManner.Close => Rules.AttackManner.KeepAway, Rules.AttackManner.KeepAway => Rules.AttackManner.FromBehind, _ => Rules.AttackManner.Close };
     /// <summary>Close in, from afar, from behind, and round again: for what the ships attack now and for whatever they attack next.</summary>
     void NextManner()
     {
-        if (_chosen.Count == 0) { Refuse("Choose a ship first", Pointer); return; } var next = MannerOf(_chosen[0]) switch { Rules.AttackManner.Close => Rules.AttackManner.KeepAway, Rules.AttackManner.KeepAway => Rules.AttackManner.FromBehind, _ => Rules.AttackManner.Close };
+        if (_chosen.Count == 0) { Refuse("Choose a ship first", Pointer); return; } var next = AfterThat(MannerOf(_chosen[0]));
         foreach (int i in _chosen) _manner[i] = next; var now = _chosen.Where(i => OrderOf(i) is { Kind: Rules.SpaceOrderKind.Attack, Manner: not Rules.AttackManner.Hold } o && o.Manner != next && _view.Ship(o.Target) != null).Select(i => Rules.SpaceOrder.Attack(i, OrderOf(i).Target, next)).ToArray(); if (now.Length > 0) Give(now);
     }
 
@@ -76,11 +80,11 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- in words
 
     static string Km(int metres) => (metres / 1000f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
-    string PowerWords(string name, Rules.ShipView s)
+    public string PowerWords(string name, Rules.ShipView s)
     {
         switch (name)
         {
-            case "Attack": return MannerOf(s.Id) switch { Rules.AttackManner.KeepAway => "Attack from afar. It stays at the end of its reach, but backs off at half speed. Click: from behind.", Rules.AttackManner.FromBehind => "Attack from behind. It goes round to the stern. Click: close in.", _ => "Attack close in. It goes where its guns hit best. Click: from afar." };
+            case "Attack": return MannerOf(s.Id) switch { Rules.AttackManner.KeepAway => "Attack from afar. It stays at the end of its reach, but backs off at half speed.", Rules.AttackManner.FromBehind => "Attack from behind. It goes round to the stern.", _ => "Attack close in. It goes where its guns hit best." } + $" Click: {AfterThat(MannerOf(s.Id)) switch { Rules.AttackManner.KeepAway => "from afar", Rules.AttackManner.FromBehind => "from behind", _ => "close in" }}.";
             case "Quiet":
                 if (_chosen.All(i => Hushed(_view.Ship(i)))) return (s.StaysQuiet ? "Quiet under fire. It shoots only when you order an attack" : "Quiet. It holds its fire until it is hit or you order an attack") + (s.Showing is { Quiet: true } dark ? $"; seen from {Km(dark.SeenM)} km" : "") + ". Click: Defensive.";
                 return "Quiet. It stops and holds its fire until it is hit or you order an attack" + (_shown?.Ways.FirstOrDefault(w => w.Showing != null)?.Showing is { } will && s.Showing is { } is1 && will.SeenM < is1.SeenM ? $"; seen from {Km(will.SeenM)} km, not {Km(is1.SeenM)}." : ".");
