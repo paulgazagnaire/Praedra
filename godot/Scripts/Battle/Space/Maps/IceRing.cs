@@ -65,8 +65,8 @@ public sealed class IceRing : SpaceMap
     /// <summary>The same from north and south, as in a mirror, so that the tight way is the tight way for both sides. Across the middle: one giant, the tight way, one that broke in two (a Writ gets through, a Mandate does not), and east of it, round the two smaller ones that stand too near to it for a Mandate, a quarter farther, open water where everybody sees whoever comes. No two pieces are the same shape.</summary>
     static readonly Giant[] Giants =
     [
-        new(-2.05f, 0, 1.16f, 0.72f, 1.42f, 0.58f, 2, AsideEast: -0.30f), new(2.34f, 0, 1.95f, 0.95f, 0.03f, 0.52f, 3, 0, -1, 0.30f, Broke: IceForms.Broke.Whole), new(2.34f, 0, 1.95f, 0.95f, -0.04f, 0.46f, 3, 0, 1, 0.30f, Broke: IceForms.Broke.Whole),
-        new(-4.95f, 2.33f, 1.69f, 1.10f, 0.55f, 0.66f, 6, -0.50f, Broke: IceForms.Broke.Corner), new(-5.05f, -2.30f, 1.45f, 0.98f, -1.45f, 0.50f, 7, 0.30f, Broke: IceForms.Broke.Stairs), new(-0.50f, 3.80f, 1.35f, 0.74f, 0.45f, 0.55f, 1, Broke: IceForms.Broke.Corner), new(-0.55f, -3.80f, 1.35f, 0.74f, -0.45f, 0.66f, 8, 1.05f),
+        new(-2.05f, 0, 1.16f, 0.64f, 1.42f, 0.58f, 2, AsideEast: -0.30f), new(2.44f, 0, 1.95f, 0.95f, 0.03f, 0.52f, 3, 0, -1, 0.30f, Broke: IceForms.Broke.Whole), new(2.44f, 0, 1.95f, 0.95f, -0.04f, 0.46f, 3, 0, 1, 0.30f, Broke: IceForms.Broke.Whole),
+        new(-4.95f, 2.33f, 1.69f, 1.10f, 0.55f, 0.66f, 6, -0.50f, Broke: IceForms.Broke.Corner), new(-5.20f, -2.40f, 1.45f, 0.98f, -1.45f, 0.50f, 7, 0.30f, Broke: IceForms.Broke.Stairs), new(-0.50f, 3.80f, 1.35f, 0.74f, 0.45f, 0.55f, 1, Broke: IceForms.Broke.Corner), new(-0.55f, -3.80f, 1.35f, 0.74f, -0.45f, 0.66f, 8, 1.05f),
         new(4.04f, 2.56f, 1.08f, 0.78f, -0.60f, 0.42f, 9, 0.45f, Broke: IceForms.Broke.Whole), new(4.10f, -2.64f, 1.08f, 0.78f, 0.60f, 0.54f, 10, -0.95f, Broke: IceForms.Broke.Stairs),
     ];
     const float Crack = 0.33f; // half of what lies between the two halves
