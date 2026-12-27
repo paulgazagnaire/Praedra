@@ -131,6 +131,18 @@ public sealed partial class SpaceCommand
     /// <summary>The second line under the clock while the battle stands for the place: what ends it, as the rules are now. A ship of his beside it does not, and whoever reads only "They are taking the Tabularium" sends one there to stand (the critic of 27 December). None of theirs goes home from there by itself. rule: m7-space-battle §31.9, §30.4</summary>
     string PlaceHelps() => _placeWords == "" || _stopFor != _placeWords || _view.TaskHeld.Ship is not (>= 0 and int who) || Yours(who) ? "" : _view.Data.Params.HoldGuardStops ? "A big ship of yours there stops the count." : _view.TaskThere > 1 ? $"Only destroying all {Said(_view.TaskThere)} there stops it." /* each has its own clock: the next one goes on */ : $"Only destroying the {_log.Ships[who].Class} stops it.";
     /// <summary>
+    /// Whether this ship can be there in time (the critic of 27 December: "say who can"): the seconds until it has the one who takes the place in reach of its guns. It stands in the ship's row as long as the battle stands for the place and the ship has no other order from this stop. Null: it is about something else, or the ship has nothing but CIWS, or no engine.
+    /// </summary>
+    string HelpsIn(Rules.ShipView s)
+    {
+        if (_placeWords == "" || _stopFor != _placeWords || (s.State & 4) != 0 || Retreats(s.Id) || _newest.TryGetValue(s.Id, out var given) && given.Target != _view.TaskHeld.Ship || Takes2(s) is not { } takes) return null;
+        string whom = _log.Ships[_view.TaskHeld.Ship].Class; return takes.Seconds <= 0 ? $"The {whom} is in reach" : takes.Late ? $"{takes.Seconds} s to the {whom}: too late" : $"In reach of the {whom} in {takes.Seconds} s";
+    }
+    /// <summary>For the check: the enemy is in reach of its longest gun.</summary>
+    public bool InReachNow(int ship, int foe) => _view.Ship(ship) is { } s && _view.Ship(foe) is { } f && InReach(s, f, 1, true) == 0;
+    /// <summary>In how many seconds it has the enemy who takes the place he guards in reach, and whether the place is lost by then. Null: nobody takes it, or he is out of sight, or this ship can never reach or hurt him.</summary>
+    (int Seconds, bool Late)? Takes2(Rules.ShipView s) => DutyIs == Rules.SpaceTaskKind.Hold && OnGuard && _view.TaskHeld.Ship is >= 0 and int who && !Yours(who) && _view.Ship(who) is { } foe && s.Guns.Any(g => g.Gun != Rules.GunKind.Ciws) /* a Tender cannot help there */ && InReach(s, foe, 600, true) is var takes && !float.IsNaN(takes) ? (Mathf.CeilToInt(takes), takes > HoldLeft) : null;
+    /// <summary>
     /// Once in a battle (the Admiral, 27 December 10:58), when it gets serious: one of their big ships stands where he is to keep them off, has a minute or less to go, and none of his own stops its clock there. At a place that takes a minute that is when it begins. Then the battle stops and the place is in the picture, with whoever stands there and as many of the player's ships as there is room for, the nearest first.
     /// The Ark had stood at the Tabularium for its 60 seconds and the battle was lost without one stop (the critic of 27 December). Whoever switched off the stops for enemies in sight has none here either.
     /// At the wreck of Roll Call it takes four minutes: there the stop came at 0:38, three seconds after the one for the same Warrant in sight, with 3:55 to go, and none in the last minute (the critic of 27 December). That it begins there the news and the clock say.
