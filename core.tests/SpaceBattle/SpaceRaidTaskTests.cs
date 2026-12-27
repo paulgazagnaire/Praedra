@@ -7,7 +7,7 @@ using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 namespace Praedra.Core.Tests.SpaceBattle;
 
 /// <summary>Burn it and get home, and nobody leaves this place: the two other tasks. rule: m7-space-battle §31.7, §31.8</summary>
-public class SpaceRaidTaskTests
+public class SpaceRaidTaskTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly string Data = Path.Combine(TestData.RepoRoot, "data"), Design = Path.Combine(Data, "design");
     private static readonly SpaceData Real = SpaceData.Load(Data, SpaceParams.Load(Design));
@@ -73,6 +73,58 @@ public class SpaceRaidTaskTests
         b.Ships[1].Hull = 0; foreach (int i in new[] { 2, 3, 4 }) b.Ships[i].Hull = 0;
         Until(b, () => b.Result != null, 5);
         Assert.Equal((0, SpaceEndReason.Destroyed), (b.Result!.Winner, b.Result.Reason));
+    }
+
+    // m7-space-battle T657 (§31.8, QA-247): the ship in its dock takes no order to leave, from nobody, and the view says why; and when nothing but it and a small ship is left of the guard, whoever commands there sends the
+    // small one away and gives the other one no order at all. Before, the computer sent it off, and it flew round the edge for minutes: in 22 of 96 battles of Night Shift, twice until the time was up
+    [Theory, InlineData(-1), InlineData((int)AdmiralGrade.Easy), InlineData((int)AdmiralGrade.Normal), InlineData((int)AdmiralGrade.Hard)]
+    public void NobodySendsItOutOfItsDock(int grade)
+    {
+        var b = SB.Create(Open with
+        {
+            Ships = ImmutableArray.Create(At("Mandate", 0, 4500, 0), At("Tender", 0, 6000, 0), At("Writ", 1500, 5000, 0), At("Homeward", -2000, -7050, 180), At("Rake", 0, -7350, 180), At("Rake", 2000, -7050, 180)),
+            Task = new SpaceTask(SpaceTaskKind.Raid, 0, ImmutableArray.Create(1), 100_000_000, 50),
+        }, Real, 1, true, true);
+        ISpaceCommander guard = grade < 0 ? new SimpleEnemy(0) : new ComputerAdmiral(0, (AdmiralGrade)grade, 1);
+        var told = new SortedDictionary<int, SpaceOrderKind>();
+        void Go(int ticks) { for (int end = b.Tick + ticks; b.Tick < end && b.Result == null;) { b.Step(); foreach (var o in guard.Think(b.View(0))) { if (o.Kind != SpaceOrderKind.Behaviour) told[o.Ship] = o.Kind; b.Submit(o); } } }
+        Go(20);
+        Assert.Equal("dock", b.View(0).Ship(1)!.CannotLeave); Assert.Null(b.View(0).Ship(0)!.CannotLeave);
+        b.DrainEvents(); b.Submit(SpaceOrder.Retreat(1)); b.Step();
+        Assert.Contains(b.DrainEvents(), e => e is OrderRefused { Order.Ship: 1, Why: "dock" });
+        var dock = b.Ships[1].Motion; b.Ships[0].Hull = 0; b.Ships[2].Hull = 1;
+        told.Clear(); Go(900);
+        Assert.True(b.Broken == 0 || b.Helpless == 0 || b.Result != null, "the guard still has something to fight with: this start does not test it");
+        Assert.False(b.Ships[1].Gone);
+        Assert.True(SpaceMath.Length(b.Ships[1].Motion.Xmm - dock.Xmm, b.Ships[1].Motion.Ymm - dock.Ymm) < 300_000, $"it has left its dock, {SpaceMath.Length(b.Ships[1].Motion.Xmm - dock.Xmm, b.Ships[1].Motion.Ymm - dock.Ymm) / 1000} m");
+        Assert.Contains(2, told.Keys); Assert.DoesNotContain(1, told.Keys);
+    }
+
+    // m7-space-battle T657 (§31.8, §19.7): the same when the last one can hurt nobody any more and all are sent home, and while a healthy guard waits for them; also when the head of a raid leads the guard
+    [Theory]
+    [InlineData(-2, true), InlineData(-1, true), InlineData((int)AdmiralGrade.Easy, true), InlineData((int)AdmiralGrade.Normal, true), InlineData((int)AdmiralGrade.Hard, true)]
+    [InlineData(-2, false), InlineData(-1, false), InlineData((int)AdmiralGrade.Easy, false), InlineData((int)AdmiralGrade.Normal, false), InlineData((int)AdmiralGrade.Hard, false)]
+    public void NobodyCallsItOut(int grade, bool helpless)
+    {
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At(helpless ? "Writ" : "Mandate", 0, 1000, 0), At("Tender", 0, 5000, 0), At("Homeward", 0, helpless ? -2000 : -7000, 180)), Task = new SpaceTask(SpaceTaskKind.Raid, 0, ImmutableArray.Create(1), 100_000_000, 50) }, Real, 1, true, true);
+        ISpaceCommander guard = grade == -2 ? new RaidEnemy(0) : grade < 0 ? new SimpleEnemy(0) : new ComputerAdmiral(0, (AdmiralGrade)grade, 1);
+        var told = new SortedDictionary<int, string>(); var dock = b.Ships[1].Motion; if (helpless) b.Ships[0].Hull = 1;
+        for (int i = 0; i < 1200 && b.Result == null; i++) { b.Step(); foreach (var o in guard.Think(b.View(0))) { if (o.Kind != SpaceOrderKind.Behaviour) told.TryAdd(o.Ship, $"{o.Kind} at {b.Tick}"); b.Submit(o); } }
+        output.WriteLine($"told {string.Join(" ", told)}, helpless {b.Helpless}, broken {b.Broken}, tick {b.Tick}");
+        Assert.Contains(0, told.Keys); Assert.DoesNotContain(1, told.Keys);
+        Assert.True(SpaceMath.Length(b.Ships[1].Motion.Xmm - dock.Xmm, b.Ships[1].Motion.Ymm - dock.Ymm) < 300_000, "it has left its dock");
+    }
+
+    // m7-space-battle T657 (§31.8, m7-pursuit §C2): the guard has held its yard and goes after those who ran; the ship in its dock does not go along
+    [Fact]
+    public void ItHuntsNobodyEither()
+    {
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Mandate", 0, 4500, 0), At("Tender", 0, 6000, 0), At("Rake", 0, -7050, 180), At("Barge", 2000, -7050, 180)), Task = new SpaceTask(SpaceTaskKind.Raid, 0, ImmutableArray.Create(1), 100_000_000, 50) }, Real, 1, true, true);
+        b.Step(); b.Ships[2].Hull = 0;
+        for (int i = 0; i < 2000 && b.Result == null; i++) b.Step();
+        Assert.Equal((0, SpaceEndReason.Helpless), (b.Result!.Winner, b.Result.Reason));
+        Assert.True(SpaceChase.Can(b, 0));
+        Assert.Equal(0, Assert.Single(SpaceChase.Hunters(b, 0)).Id); Assert.Equal(1, Assert.Single(SpaceChase.StayBehind(b, 0)).Id);
     }
 
     // m7-space-battle T348: who came to stop an escort keeps everybody here from the first tick on with his field, nobody has to switch it on; in a battle without such a task it is by itself
