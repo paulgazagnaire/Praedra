@@ -32,7 +32,7 @@ public sealed class RaidEnemy(int side = 1) : ISpaceCommander
         if (v.Helpless == side) return _first.Think(v);
         var orders = new List<SpaceOrder>();
         if (v.Tick % ThinkTicks != 0) return orders;
-        var own = v.Ships.Where(s => s.Side == side).ToList();
+        var own = v.Ships.Where(s => s.Side == side && !s.Docked).ToList(); // that one lies in its dock. rule: m7-space-battle §31.8
         if (!_over) _over = Over(v, own);
         if (!_over && _target < 0) return _first.Think(v);
         // given up: the big one leaves last, it holds the target until its small ones are away, also while a cloud or a rock hides that one for a moment. When the engines are dead nobody

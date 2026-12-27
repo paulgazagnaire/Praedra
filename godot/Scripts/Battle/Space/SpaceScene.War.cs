@@ -77,27 +77,27 @@ public partial class SpaceScene
     // ---------------------------------------------------------------- guns
 
     const float Behind = 70; // metres
-    const float Hangs = 4; // seconds: a shell that flies past everybody (order 162) draws no line over the whole field, its trail is as long as that of one that strikes
-    /// <summary>A heavy gun (checks G2 to G8): flash and puff at the muzzle, one white-hot streak for every shell, a thin tinted trail that hangs, and what the shell does at its end.</summary>
+    const float Hangs = 3, Tail = 0.5f; // seconds of its flight: a thin line, nearly grey, hangs behind a shell and goes out from the gun's end; right behind it burns a tail in its side's colour. One line in full colour from ship to ship read as a laser
+    /// <summary>A heavy gun (checks G2 to G8): fire and smoke at the muzzle, one white-hot streak for every shell, a tail in its side's colour and a thin line that hangs, and what the shell does at its end.</summary>
     void Heavy(SpaceWar.Turn turn, float t)
     {
         var s = turn.Shot; float age = t - s.Fired; bool unseen = s.From < 0 || !_war.Known(s.From, s.Fired); var tint = (!unseen && Ships[s.From].You ? SpaceLook.You : SpaceLook.Foe) * 0.55f + Vector3.One * 0.05f;
-        if (age < 0.6f && !unseen && s.First) // whoever fires is seen from then on; a shell without a shooter comes from somewhere out of sight, and nothing may flash there
+        if (age < MuzzleSmokes && !unseen && s.First) // whoever fires is seen from then on; a shell without a shooter comes from somewhere out of sight, and nothing may flash there
         {
-            var at = s.Way != null ? Ships[s.From].Flight.Pose(s.Fired) * turn.Muzzle : turn.Rounds.Aggregate(Vector3.Zero, (a, r) => a + r.From) / turn.Rounds.Length; float flash = age < 0.15f ? 1 - age / 0.15f : 0; if (flash > 0) Say("flash", turn, at);
-            Muzzle(at + (flash > 0 ? Ships[s.From].Flight.Speed(s.Fired) * age : default), turn.Way, flash, Math.Max(0, 1 - age / 0.55f), turn.Size);
+            var at = s.Way != null ? Ships[s.From].Flight.Pose(s.Fired) * turn.Muzzle : turn.Rounds.Aggregate(Vector3.Zero, (a, r) => a + r.From) / turn.Rounds.Length; if (age < MuzzleBurns) Say("flash", turn, at); Muzzle(at, turn.Way, age, turn.Size, Ships[s.From].Flight.Speed(s.Fired));
         }
         float clock = t; for (int shell = 0; shell < turn.Rounds.Length; shell++)
         {
             float big = turn.Size; var r = turn.Rounds[shell]; t = clock; if (s.End == SpaceLog.End.Flying && !r.Fades && t > r.Lands && t < r.Lands + 0.4f) t = r.Lands; // the battle has not said yet what it does
             else if (s.End == SpaceLog.End.Flying && !r.Fades && t >= r.Lands + 0.4f) continue; // the battle ended while it was in the air: nobody knows what it did
             var d = r.To - r.From; float far = d.Length(), run = Math.Max(0.05f, r.Lands - r.Leaves), speed = far / run; d /= far; float gone = Math.Min(t, r.Ends) - r.Leaves, at = speed * gone; var p = r.From + d * at;
-            float hang = t - r.Lands, dim = t <= r.Ends ? 1 : 0, left = hang < 0 ? 1 : MathF.Pow(Math.Max(0, 1 - hang / 3.4f), 1.4f), waits = hang == 0 ? clock - t : 0, fade = r.Strikes || r.Blow != null || hang <= 0 ? 1 : Math.Clamp((r.Ends - t) / 0.7f, 0, 1);
+            float hang = t - r.Lands, dim = t <= r.Ends ? 1 : 0, waits = hang == 0 ? clock - t : 0, flown = speed * (clock - r.Leaves), left = hang < 0 ? 1 : MathF.Pow(Math.Max(0, 1 - hang / 3.4f), 1.4f), fade = r.Strikes || r.Blow != null || hang <= 0 ? 1 : Math.Clamp((r.Ends - t) / 0.7f, 0, 1);
             // the barrels of one turret do not fire in the same instant: the shells come one behind the other on their lines, and are level again where they strike
             var (which, many) = s.Way != null ? s.Barrel : (shell, turn.Rounds.Length); float back = Math.Min(Behind * (which * 0.62f % 1), 0.3f * Math.Min(at, Math.Max(0, far - at))); var q = p - d * back;
-            // the trail is as straight as the shell flew: one that sways looks like a shell that bends (order 162)
-            if (left > 0) { float w = 1 + Math.Max(0, hang) * 0.7f; Fx.Trail(s.Way == null ? r.From : r.From + d * Math.Max(0, at - speed * Hangs), q, 15 * w * big, 6 * w * big, tint, 0.85f * left, H(r.Seed, 3), 0.08f + 0.06f * Math.Max(0, hang)); }
-            if (dim > 0 && fade > 0) { Say("shell", turn, p, shell); float runs = Math.Min(SpaceWar.ShellLong * (0.6f + 0.4f * big), at - back) - speed * waits; /* it stands at the plate until the battle has said what it does there, up to 0.15 s, and its light runs in. It used to go out there, just before every strike */ if (runs > 0) Fx.Shell(q - d * runs, q, 1.2f * big, 3.8f * big, Hot * fade); Fx.Glow(q - d * 9 * big, 34 * big, new Vector3(0.55f, 0.55f, 0.50f) * (1.8f * fade / (0.8f + many)), 0.5f, 0); }
+            // both are as straight as the shell flew: a line that sways looks like a shell that bends (order 162). The line goes out from the gun's end, the tail runs in after the shell when that has struck
+            if (left > 0 && Math.Max(0, flown - speed * Hangs) is var old && old < at - back) Fx.Trail(r.From + d * old, q, 7 * big, 5 * big, new Vector3(0.20f, 0.20f, 0.20f) + tint * 0.45f, 0.8f * left, H(r.Seed, 3), 0.08f + 0.06f * Math.Max(0, hang));
+            if (Math.Max(0, flown - speed * Tail) is var tail && tail < at - back) Fx.Trail(r.From + d * tail, q, 5 * big, 15 * big, tint * 1.7f, fade, H(r.Seed, 4), 0);
+            if (dim > 0 && fade > 0) { Say("shell", turn, p, shell); float runs = Math.Min(SpaceWar.ShellLong * (0.6f + 0.4f * big), at - back) - speed * waits; /* it stands at the plate until the battle has said what it does, up to 0.15 s: it used to go out there, just before every strike. Now its light runs in */ if (runs > 0) Fx.Shell(q - d * runs, q, 1.2f * big, 3.8f * big, Hot * fade); Fx.Glow(q - d * 9 * big, 34 * big, new Vector3(0.55f, 0.55f, 0.50f) * (1.8f * fade / (0.8f + many)), 0.5f, 0); }
             if (hang < 0) continue; if (r.Strikes && s.End != SpaceLog.End.Rock && _log.IsCraft(s.At)) { Struck(turn, r, d, hang, 9); continue; } var foe = _log.IsCraft(s.At) ? null : Ships[s.At];
             if (r.Deep) { Dull(r.To, hang, r.Seed); continue; }
             if (!r.Strikes) { if (hang < 0.2f) Say("pass", turn, p, shell); if (r.Blow != null && t >= r.Ends) RockHit(r.Blow.Spot, -d, t - r.Ends, r.Seed, r.Blow); continue; }
@@ -105,7 +105,7 @@ public partial class SpaceScene
             float sight = InSight(foe, t); if (sight <= 0) continue; Fade(sight); var now = Spot(foe, r.Local, r.Lands); if (hang < 0.2f) Say("impact", turn, now(hang), shell);
             if (s.Glances(shell)) Glance(now(hang), now(0), r.Off, big * MathF.Sqrt(foe.Flight.Scale), hang, r.Seed);
             else if (s.End is SpaceLog.End.Hull or SpaceLog.End.Armour || s.End == SpaceLog.End.Gone && s.Way != null /* a hulk that burns in one piece */) HullHit(now, -d, BurstWide(foe.Kind.Length) * foe.Flight.Scale * BurstOf(big), hang, r.Seed, sight / (s.Way != null ? MathF.Pow(s.With.All, 0.75f) /* they strike side by side, and their light adds up */ : MathF.Sqrt(Math.Max(1, s.Shells.Count(q => q.Hit) - s.Glanced))), foe.Kind.Name);
-            else if (s.End == SpaceLog.End.Shield) ShieldHit(now(hang), -d, hang, r.Seed, sight);
+            else if (s.End == SpaceLog.End.Shield) ShieldHit(now(hang), -d, hang, r.Seed, sight, (s.Way != null ? s.With.Of : shell) == 0 ? BurstWide(foe.Kind.Length) * foe.Flight.Scale * BurstOf(big) : 0);
             else Bounce(now(hang), d, (now(0) - foe.Flight.Place(r.Lands)).Normalized(), hang, r.Seed);
             Fade(1);
         }
@@ -200,15 +200,17 @@ public partial class SpaceScene
 
     // ---------------------------------------------------------------- what a shell does
 
-    /// <summary>A shell on a shield (check H2): no fire, no smoke. It breaks into pale sparks; the ripple runs over the hull (State).</summary>
-    void ShieldHit(Vector3 at, Vector3 back, float age, int seed, float strong)
+    /// <summary>A shell on a shield (check H2): no fire, no smoke. The shield takes the blow: a pale bow of light, facing the gun, that runs out to both sides; the shell breaks into sparks that fly back, and the ripple runs over the hull (State).
+    /// wide: as for a hit on that hull; 0 for all but the first of the shells that strike together: they share one bow, or it would be a solid white one.</summary>
+    void ShieldHit(Vector3 at, Vector3 back, float age, int seed, float strong, float wide)
     {
         if (age > 1.1f) return; if (age < 0.14f) { float k = 1 - age / 0.14f; Fx.Glow(at + back * 8, 70 * strong, PaleShield * 2.0f * k, 1.6f, 14); Fx.Glow(at + back * 20, 210 * strong, PaleShield * 0.30f * k, 0, 50); }
         float light = Math.Max(0, 1 - age / 0.4f); if (light > 0) { if (Parts.FireLight) Field.Light(at, PaleShield * 5 * light * strong, 300); Lamp(at + back * 40 + Vector3.Up * 30, PaleShield, 9 * light * strong, 420); }
-        for (int i = 0; i < 40; i++)
+        if (age < 0.6f && wide > 0) Fx.Brunt(at + back * 34 + Vector3.Up * 36, back, Math.Clamp(wide * 0.80f, Math.Clamp(Across * 0.022f, 110, 190) /* never so small that it is a spot from the usual view */, 290), new Vector3(2.6f, 3.1f, 3.4f), strong, H(seed, 8), age / 0.6f);
+        for (int i = 0; i < 24; i++)
         {
-            float life = 0.25f + 0.7f * H(seed, i + 400); if (age > life) continue; var d = (back * 0.55f + HV(seed, i + 500) * 1.9f).Normalized(); float v = 160 + 480 * H(seed, i + 800) * H(seed, i + 900), far = 6 + v * (1 - MathF.Exp(-age * 3)) / 3, len = Math.Clamp(v * MathF.Exp(-age * 3) * 0.07f, 4, 40);
-            var p = at + d * far; Fx.Streak(p, p + d * len, 0.5f, 1.0f, new Vector3(3.4f, 4.6f, 5.4f) * strong, Math.Min(1, 1.6f * (1 - age / life)));
+            float life = 0.25f + 0.7f * H(seed, i + 400); if (age > life) continue; var d = (back * 1.2f + HV(seed, i + 500) * 1.7f).Normalized(); float v = 160 + 480 * H(seed, i + 800) * H(seed, i + 900), far = 6 + v * (1 - MathF.Exp(-age * 3)) / 3, len = Math.Clamp(v * MathF.Exp(-age * 3) * 0.13f, 6, 70);
+            var p = at + d * far; Fx.Streak(p, p + d * len, 0.6f, 1.4f, new Vector3(3.4f, 4.6f, 5.4f) * strong, Math.Min(1, 1.6f * (1 - age / life)));
         }
     }
 

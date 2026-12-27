@@ -74,8 +74,11 @@ public sealed record ShipView(int Id, SpaceClass Class, Motion Motion, Thrust Th
     public int LeavesAt { get; init; } = -1;
     /// <summary>The tick in which the front takes an own ship out of the battle when it flies on as it does now; -1 = never, as things stand. rule: m7-space-battle §27.3</summary>
     public int FrontAt { get; init; } = -1;
-    /// <summary>Why an own ship can never leave this battle: "engines" or "jump"; null when it can. rule: m7-space-battle §19.3</summary>
+    /// <summary>Why an own ship can never leave this battle: "dock", "engines" or "jump"; null when it can. rule: m7-space-battle §19.3, §31.8</summary>
     public string? CannotLeave { get; init; }
+    internal const string Dock = "dock";
+    /// <summary>An own ship that lies in its dock, and a raid has come for it: nobody sends it away. rule: m7-space-battle §31.8</summary>
+    internal bool Docked => CannotLeave == Dock;
     public SpaceBehaviour? Behaviour { get; init; }
     /// <summary>Own ships only: Passive, and told so under fire: no hit ends that. rule: m7-space-battle §24.7</summary>
     public bool StaysQuiet { get; init; }
