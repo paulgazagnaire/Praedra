@@ -169,8 +169,10 @@ internal struct Escorter
         }
         Past(_c, m, near, ref wx, ref wy);
         long w = SpaceMath.Length(wx, wy);
-        // called back from afar: it brakes with its jets while its nose comes round, and does not swing out in a wide bend at full speed. rule: m7-space-battle §8 (Escort), order 175
-        bool back = _p.RealShells && d > 2 * _circle && m.Speed * 100 > _top * _p.SlideFloorPercent && (wx * m.VX + wy * m.VY) / Math.Max(1, w) * 1000 < m.Speed * (B.Jets ? 0 : WellAwayCos1000);
+        // called back from afar, more than twice the distance that it keeps from its friend: it brakes with its jets while its nose comes round, and does not swing out in a wide bend at full speed.
+        // Nearer than that it goes round its friend as before: who brakes there falls back behind it. rule: m7-space-battle §8 (Escort), order 175
+        long apart = SpaceMath.Length(m.Xmm - friend.Xmm, m.Ymm - friend.Ymm);
+        bool back = _p.RealShells && apart > 2 * _post.FarMm && m.Speed * 100 > _top * _p.SlideFloorPercent && (wx * m.VX + wy * m.VY) / Math.Max(1, w) * 1000 < m.Speed * (B.Jets ? 0 : WellAwayCos1000);
         if (_darts && threat != null && !back) Bend(m, _way, _top, ref wx, ref wy);
         w = SpaceMath.Length(wx, wy);
         if (w > _top) { wx = wx * _top / w; wy = wy * _top / w; }
