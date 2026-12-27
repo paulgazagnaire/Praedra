@@ -113,7 +113,7 @@ public sealed partial class SpaceCommand
 
     float WriteTask(SpacePane p, float mid, float y)
     {
-        if (Duty == null || Over) return 0; var (says, ink) = DutyIs switch { Rules.SpaceTaskKind.Raid => RaidSays(), Rules.SpaceTaskKind.Hold => HoldSays(), _ => EscortSays() }; if (says == "") return 0; p.Words(mid, y, says, ink, middle: true); if (Duty.Ships.Any(IsAbout) || Duty.Place != null) Star(p, MathF.Round(mid - SpacePane.Wide(says) / 2) - 14, y + 7, ink, About); /* what the mark means stands behind it */ var (name, lit) = Called(); if (name == "" || !_placeMark.Box.HasArea()) return 20; p.Words(mid, y + 20, name, new Color(Bright, lit), middle: true); return 40;
+        if (Duty == null || Over) return 0; var (says, ink) = DutyIs switch { Rules.SpaceTaskKind.Raid => RaidSays(), Rules.SpaceTaskKind.Hold => HoldSays(), _ => EscortSays() }; if (says == "") return 0; p.Words(mid, y, says, ink, middle: true); if (Duty.Ships.Any(IsAbout) || Duty.Place != null) Star(p, MathF.Round(mid - SpacePane.Wide(says) / 2) - 14, y + 7, ink, About); /* what the mark means stands behind it */ var (name, lit) = Called(); if (name == "" || !_placeMark.Box.HasArea()) return 20; p.Words(mid, y + 20, name, new Color(Look.Muted, lit), middle: true); /* quieter than the line above it: orders and stops are written here, and "Ruk, first through the hatch" in white read like news of a boarding (its critic) */ return 40;
     }
 
     // ---------------------------------------------------------------- the place on the field
@@ -146,8 +146,15 @@ public sealed partial class SpaceCommand
     (string Name, float Lit) Called()
     {
         if (_called == null || DutyIs != Rules.SpaceTaskKind.Hold || Over || _view.TaskHeld.Ship < 0) return ("", 0); float each = Duty.Ready * SpaceLog.Tenth / _called.Names.Length, stood = Duty.Ready * SpaceLog.Tenth - HoldLeft; int n = Math.Clamp((int)(stood / each), 0, _called.Names.Length - 1); float into = stood - n * each;
-        return (_called.Names[n], Math.Clamp(Math.Min(into / NameComes, n == _called.Names.Length - 1 ? 1 : (each - into) / NameGoes), 0, 1));
+        return (_called.Names[n], _host.Paused ? 1 : Math.Clamp(Math.Min(into / NameComes, n == _called.Names.Length - 1 ? 1 : (each - into) / NameGoes), 0, 1));
     }
+    /// <summary>He has it: the camera goes to the wreck, where all the lamps burn now, and to no ship that has fallen meanwhile; the card comes up below it.</summary>
+    void ToRoll()
+    {
+        var at = Duty.Place.Value; var mid = SpaceLog.Place(at.X, at.Y); float across = at.ReachMm / 1000f * RollWide; var size = GetViewportRect().Size;
+        _eye.Go(across: across, takes: Glides, near: true, follow: () => mid - From(across, _eye.Turn).On(size * new Vector2(0.5f, 0) + Vector2.Down * Mathf.Lerp(size.Y * Bursts, _card == null ? 0 : CardFrom / 2, Mathf.SmoothStep(0, 1, (_clock - _cardAt) / Rises + 1))));
+    }
+    const float RollWide = 1.7f; bool Called1(Rules.SpaceResult r) => _called != null && DutyIs == Rules.SpaceTaskKind.Hold && r is { Winner: >= 0, Reason: Rules.SpaceEndReason.Task } && r.Winner != Duty.Side;
     /// <summary>For the check: the name that is being read, and "" while nobody stands there.</summary>
     public string CalledNow => Called().Name;
     /// <summary>On the card: how far whoever stood there longest has got. No praise beside it (the Lore Master).</summary>
