@@ -60,11 +60,19 @@ public sealed class Charter : SpaceMap
     ];
     static readonly BodyLook Grey = new() { Dark = new(0.040f, 0.041f, 0.045f), Pale = new(0.165f, 0.160f, 0.150f), Dust = new(0.14f, 0.135f, 0.125f), Dusty = 0.30f, Edge = 1.0f, Bump = 1.1f };
     static readonly BodyLook Lamplit = Grey with { Ember = (new Vector3(0, 0.02f, -0.2f), new Vector3(0, 0.02f, 0.45f), new Vector3(9f, 6.6f, 3.6f), 0.34f) }; // the light of the hall on its walls
-    static readonly Lazy<Dictionary<int, SpaceForm>> Stones = new(() => new() { [1] = SpaceForms.Rock(61, 80, new(1.12f, 0.74f, 0.96f), carve: CharterParts.DockCut), [2] = SpaceForms.Rock(23, 80, new(0.98f, 0.62f, 1.10f), carve: CharterParts.GunCut), [95] = SpaceForms.Rock(95, 56), [183] = SpaceForms.Rock(183, 36), [52] = SpaceForms.Rock(52, 36) });
-    SpaceBody[] _solid; public override IEnumerable<SpaceBody> Bodies() => _solid ??= [.. Built(), .. Beacons.Select(b => new SpaceBody(Stones.Value[b.Seed], BodyStuff.Stone, new Vector3(b.East, b.Lift, -b.North), b.Size, b.Turn) { Stretch = b.Long, Kind = b.Kind, Look = b.Seed == 1 ? Lamplit : Grey })];
+    static readonly BodyLook Quarried = Grey with { Ember = CharterParts.QuarryLight };
+    static SpaceForm Broken(bool upper) => SpaceForms.Rock(7, 30, new(1.05f, 0.92f, 1), carve: (q, d) => CharterParts.MoonCut(q, d, upper), seen: CharterParts.MoonSeen);
+    static readonly Lazy<Dictionary<int, SpaceForm>> Stones = new(() => new() { [1] = SpaceForms.Rock(61, 80, new(1.12f, 0.74f, 0.96f), carve: CharterParts.DockCut), [2] = SpaceForms.Rock(23, 80, new(0.98f, 0.62f, 1.10f), carve: CharterParts.GunCut), [95] = SpaceForms.Rock(95, 56), [183] = SpaceForms.Rock(183, 36), [52] = SpaceForms.Rock(52, 36), [7] = Broken(false), [9] = Broken(true), [8] = SpaceForms.Rock(8, 15) });
+    SpaceBody[] _solid; public override IEnumerable<SpaceBody> Bodies() => _solid ??= [.. Built(), .. Beacons.Select(b => new SpaceBody(Stones.Value[b.Seed], BodyStuff.Stone, new Vector3(b.East, b.Lift, -b.North), b.Size, b.Turn) { Stretch = b.Long, Kind = b.Kind, Look = b.Seed == 1 ? Lamplit : Grey }), .. Remains()];
+    /// <summary>What is left of the first moon round the library. None of it cuts the height of the ships (CharterParts.MoonCut), so it is no stone of the rules; it stands last, or every number after it would shift.</summary>
+    static IEnumerable<SpaceBody> Remains()
+    {
+        SpaceBody Stone(int seed, Vector3 off, float size, Vector3 turn, BodyLook look) => new(Stones.Value[seed], BodyStuff.Stone, new Vector3(Moon.X, 0, -Moon.Y) + off, size, turn) { Kind = "large", Look = look, InWide = new Vector3(Moon.X * WidePlaces, 0, -Moon.Y * WidePlaces) + off * WideSizes };
+        foreach (int half in new[] { 7, 9 }) yield return Stone(half, CharterParts.Leans * CharterParts.MoonAt, CharterParts.MoonSize, CharterParts.Leans.GetEuler(EulerOrder.Xyz), Quarried); yield return Stone(8, new(-1256, -350, 336), 165, new(0.35f, 0.6f, -0.25f), Grey);
+    }
     static IEnumerable<SpaceBody> Built()
     {
-        var f = Shapes.Value; yield return SpaceBuilt.Body(f[0], Skin, Moon.X, Moon.Y, 0, 0, 0, -13, false, "large"); foreach (var (e, n, t) in Lifts) yield return SpaceBuilt.Body(f[1], Skin, e, n, t, 0, 0, 0, false, "large");
+        var f = Shapes.Value; yield return SpaceBuilt.Body(f[0], Skin, Moon.X, Moon.Y, 0, 0, 0, CharterParts.Lean, false, "large"); foreach (var (e, n, t) in Lifts) yield return SpaceBuilt.Body(f[1], Skin, e, n, t, 0, 0, 0, false, "large");
         foreach (var (w, far) in Guards) { float a = Mathf.DegToRad(w); yield return SpaceBuilt.Body(f[2], Skin, Moon.X + far * MathF.Sin(a), Moon.Y + far * MathF.Cos(a), w, 0, 0, 0, false, "medium"); }
     }
 
