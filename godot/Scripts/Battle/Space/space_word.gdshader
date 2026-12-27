@@ -9,13 +9,14 @@ uniform vec4 place = vec4(500.0, 0.0, 120.0, 400.0); // radius of the circle, wh
 uniform float near = 1.0;                            // 1: read from inside the circle's near half, -1: from its far half
 uniform float fade = 1.0;
 uniform vec4 upright = vec4(0.0, 1.0, 50.0, 200.0);   // from low down (SpaceLines.Lying): how much it stands up, how flat its circle lies there, height and width of the word as they show in the picture: metres
+uniform float aside = 0.0;                            // how far the lines that run towards the camera lean to the side there
 void vertex() {
 	float a = place.y + near * (UV.x - 0.5) * place.w / place.x, r = place.x - near * (0.5 - UV.y) * place.z;
 	VERTEX = vec3(sin(a), 0.0, cos(a)) * r;
 	if (upright.x > 0.0) { // in the picture: x to the right, y towards the camera. The line leaves its circle where that would bend it by more than Bent (SpaceLines.Standing says the same)
-		float f = upright.y, s = sin(place.y), c = cos(place.y), runs = sqrt(c * c + f * f * s * s), round1 = place.x - 0.5 * place.z, from = atan(f * s, c), bend = min(f / (round1 * runs * runs * runs), 0.9 / upright.w), to = from + bend * near * (UV.x - 0.5) * upright.w;
-		vec2 at = vec2(s, f * c) * round1 + vec2(sin(to) - sin(from), cos(to) - cos(from)) / bend + vec2(sin(to), cos(to)) * (0.5 + near * (UV.y - 0.5)) * upright.z;
-		VERTEX = mix(VERTEX, vec3(at.x, 0.0, at.y / f), upright.x);
+		float f = upright.y, s = sin(place.y), c = cos(place.y), e = c - f * aside * s, runs = sqrt(e * e + f * f * s * s), round1 = place.x - 0.5 * place.z, from = atan(f * s, e), bend = min(f / (round1 * runs * runs * runs), 0.9 / upright.w), to = from + bend * near * (UV.x - 0.5) * upright.w;
+		vec2 at = vec2(s + f * aside * c, f * c) * round1 + vec2(sin(to) - sin(from), cos(to) - cos(from)) / bend + vec2(sin(to), cos(to)) * (0.5 + near * (UV.y - 0.5)) * upright.z;
+		VERTEX = mix(VERTEX, vec3(at.x - at.y * aside, 0.0, at.y / f), upright.x);
 	}
 }
 void fragment() {
