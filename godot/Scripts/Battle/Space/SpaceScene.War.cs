@@ -154,7 +154,7 @@ public partial class SpaceScene
     {
         const float Under = 15, Step = 20, Most = 900; /* metres: so far its tail begins under the edge; the search */ var turned = ship.Node.Basis.Inverse(); var own = turned * way; var eye = turned * (Cam.GlobalPosition - p); float flat = Math.Max(1, new Vector2(eye.X, eye.Z).Length()), rises = Math.Max(0.3f, eye.Y / flat), x = eye.X / flat, z = eye.Z / flat; var k = ship.Kind;
         int Of(float a, float b) => Mathf.PosMod((int)MathF.Round(Mathf.Atan2(a, b) / Mathf.Tau * 48), 48); var key = (k.Name, (int)MathF.Round(muzzle.X), (int)MathF.Round(muzzle.Z), Of(own.X, own.Z), Of(x, z), (int)MathF.Round(rises * 8)); if (_emerges.TryGetValue(key, out float at)) return p + way * at;
-        bool Hidden(Vector3 q) { for (float s = 0; q.Y + rises * s < k.Size.Y * 0.6f; s += Step) { float high = k.Above(q.X + x * s, q.Z + z * s).Y; if (high != 0 && high > q.Y + rises * s) return true; } return false; }
+        var sight = new Vector3(x, rises, z).Normalized(); bool Hidden(Vector3 q) => k.Behind(q, sight);
         float past = k.Clear(muzzle, own); at = past; while (at < past + Most && Hidden(muzzle + own * at)) at += Step; at = Math.Max(0, at - Under); _emerges[key] = at; return p + way * at;
     }
     static readonly Dictionary<(string, int, int, int, int, int), float> _emerges = new(); // worked out once for each gun, each of 48 directions of shot and of eye
