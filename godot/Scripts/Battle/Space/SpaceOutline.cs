@@ -7,7 +7,7 @@ namespace PraedraViewer.Battle.Space;
 /// <summary>The outline of a hull as the camera sees it, laid on the field: for the white edge of a chosen ship, the thin one of a ship under the pointer, a ship at its goal, and to find out what a click hits.</summary>
 public static class SpaceOutline
 {
-    const int Cuts = 34, Round = 10; // cuts across the hull from bow to stern, and how many of its outermost points each keeps
+    const int Cuts = 136, Round = 10; // cuts across the hull from bow to stern, and how many of its outermost points each keeps. With 34 a cut every 30 m of the Ark: the drums of its engines begin between two of them, and the line ran straight across their corners (the critic, QA-251)
     static readonly Dictionary<string, Vector3[]> _ribs = new(StringComparer.Ordinal);
 
     /// <summary>Worked out beside the window, before the ship is seen for the first time.</summary>
