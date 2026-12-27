@@ -38,7 +38,7 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
             fleets = ImmutableArray.Create(leaders.Lead(fleets[0], hand, data.Params), leaders.Lead(fleets[1], collective, data.Params));
         }
         var scene = SpaceScene.Of(SpaceGround.Load(designDir, Ground), fleets[Side], fleets[1 - Side], Attacker, number ?? Number, data); // the player's fleet at start 0
-        for (int side = 0; side < 2; side++) if (!Later[side].IsEmpty) scene = scene.WithReserve(side, Later[side], data);
+        foreach (int side in new[] { Side, 1 - Side }) if (!Later[side].IsEmpty) scene = scene.WithReserve(side, Later[side], data);
         return scene with { Task = SpaceTask.Of(Task, scene, data, Id), Undrawn = Undrawn, EasyGapS = EasyGapS, FleetsGiven = true };
     }
 

@@ -211,6 +211,8 @@ public class SpaceReserveTests
         var scene = fight.Scene(design, Real); int all = plain.Fleets[0].Ships.Length + plain.Fleets[1].Ships.Length;
         Assert.Equal(8, plain.Fleets[1].Ships.Length); Assert.Equal((all, all + 2), (plain.Scene(design, Real).Ships.Length, scene.Ships.Length));
         Assert.Equal(new[] { ("Ark", true), ("Shiv", true) }, scene.Ships.Skip(all).Select(s => (s.Class, s.Waits))); Assert.All(scene.Ships.Take(all), s => Assert.False(s.Waits));
+        var again = scene.Start(5, Real); Assert.Equal(scene.Ships.Select(s => (s.Class, s.Waits)), again.Ships.Select(s => (s.Class, s.Waits))); Assert.NotEqual(scene.Ships[0], again.Ships[0]); // the same ones from another start
+        Assert.Equal((8, 8), (scene.Fleet(0, Real).Ships.Length, scene.Fleet(1, Real).Ships.Length)); // what the picture before the battle shows
 
         var b = SB.Create(scene, Real, 1, true, true); b.Step(); Assert.Equal((2, 0), (b.View(1).Reserve.Length, b.View(0).Reserve.Length)); Assert.Equal(2, b.Fighters.Count(f => f.Squadron!.Carrier == all));
         int lost = b.Ships.First(s => s.Side == 1 && s.Class.Small).Id; b.Ships[lost].Hull = 0; Until(b, () => b.Ships[lost].Gone, 5); int gone = b.Tick;
