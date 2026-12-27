@@ -76,7 +76,7 @@ void fragment() {
 		a = 0.92 * smoothstep(-0.22, 0.22, full * 1.9 - 0.10 - bayer4(FRAGCOORD.xy)); float lit = smoothstep(-0.7, 0.7, v_run + (n - 0.5) * 0.9 + (n2 - 0.5) * 1.1 + (n3 - 0.5) * 0.9);
 		vec3 hue = sun_colour / max(max(sun_colour.r, sun_colour.g), sun_colour.b); hue = mix(vec3(dot(hue, vec3(0.30, 0.59, 0.11))), hue, 0.4);
 		o = v_c.rgb * mix(vec3(0.22), 2.3 * hue, lit) * a; // dark on the side away from the sun and pale on the other: so it has a body. Its hue only half the sun's: over a yellow world smoke in full yellow light is not to be seen
-		float ember = v_d.z * smoothstep(0.44, 0.72, 0.55 * n3 + 0.45 * n2 + 0.20 * (1.0 - r)); o = mix(o, mix(vec3(0.85, 0.66, 0.36), vec3(3.4, 2.65, 1.45), ember) * a, ember); // a ship in its last quarter burns inside: its smoke glows where it comes out
+		float ember = v_d.z * smoothstep(0.44, 0.72, 0.55 * n3 + 0.45 * n2 + 0.20 * (1.0 - r)); o = mix(o, mix(vec3(0.30, 0.22, 0.13), vec3(4.6, 3.7, 2.1), ember * ember) * a, smoothstep(-0.18, 0.18, ember * 1.1 - 0.06 - bayer4(FRAGCOORD.xy))); // a ship in its last quarter burns inside: its smoke glows where it comes out
 	} else if (k > 5.5) {
 		float d = max(abs(q.x), abs(q.y)) + 0.95 * cloudy(q * 0.13 + v_d.y * 5.0) - 0.30, thin = max(fwidth(d), 0.02);
 		a = (1.0 - smoothstep(0.62 - thin, 0.62 + thin, d)) * v_c.a; float line = smoothstep(0.03, 0.06, abs(q.y - 0.18)) * 0.5 + 0.5;
