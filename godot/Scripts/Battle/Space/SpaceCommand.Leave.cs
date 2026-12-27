@@ -39,7 +39,7 @@ public partial class SpaceCommand
         return $"Retreat. To the edge of the field, and out of the battle.{gone}{(can.Any(i => !Set(i).IsEmpty) ? " Shift: after its waypoints." : "")}";
     }
     /// <summary>The pointer is on the button: what it would order is shown before the click, as everything else is.</summary>
-    bool OnRetreat => _ready && !Over && _overPanel && _orderBar.At(Pointer) is { Name: "Retreat" };
+    bool OnRetreat => _ready && !Over && _overPanel && _orderBar.At(Pointer) is { Name: "Retreat" or "home" };
 
     /// <summary>With the pointer on the button, or while the battle stands because the ship is dying, once a second: the rules play the way out ahead with what the player sees, and say whether the ship lives until it jumps. It takes a moment, so it is worked out beside the picture. rule: m7-space-battle §30.6 (order 87)</summary>
     void AskTooLate()
