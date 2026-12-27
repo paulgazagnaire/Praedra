@@ -385,6 +385,8 @@ internal sealed class Search
     public bool Astern { get; set; }
     /// <summary>The trials keep some way in a turn. rule: m7-space-battle §10.6</summary>
     public bool Rolls { get; set; }
+    /// <summary>The trials fly their turns as curves. rule: m7-space-battle §10.6 (order 183)</summary>
+    public bool Curves { get; set; }
 
     /// <summary>For a plain way: the longest flight that still is one, in thousandths of a millimetre; and the nose has to come to rest along the last stretch. rule: m7-space-battle §7.10</summary>
     public long MostWay { get; set; } = long.MaxValue;

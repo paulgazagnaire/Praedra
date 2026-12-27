@@ -225,9 +225,14 @@ internal sealed partial class Planner
             if (s.Best != null || s.NoLonger || s.On != null && !s.Rests && !s.Later) yield break; // past a waypoint only on a plain way: else it stops there and flies on
         }
         bool looked = false;
-        // first under way all the time, then turning on the spot where the ship may; each time past the others, then boldly
-        foreach (bool rolls in _p.WayPercent > 0 ? s.Q.MaySpin ? RollsThenSpins : RollsOnly : SpinsOnly)
+        // a big ship that attacks or escorts comes about in a curve where there is room for one. rule: m7-space-battle §10.6 (order 183)
+        bool curves = _p.RealShells && _p.CurvePercent > _p.WayPercent && _p.WayPercent > 0 && s.Q.KeepsWay && !s.Q.Class.Small && !s.Yields && !s.OnlyClear;
+        var turns = (_p.WayPercent > 0 ? s.Q.MaySpin ? RollsThenSpins : RollsOnly : SpinsOnly).Select(r => (Rolls: r, Curves: false));
+        // then under way all the time, then turning on the spot where the ship may; each time past the others, then boldly
+        foreach (var (rolls, curve) in curves ? turns.Prepend((true, true)) : turns)
         {
+            s.Curves = curve;
+            if (curves && rolls && !curve && s.Best != null && !Poor(s)) continue;
             if (!rolls && s.Best != null && (s.Q.KeepsWay || !s.Yields && !Poor(s))) yield break;
             s.Rolls = rolls;
             foreach (var w in Ways(s, all))
@@ -1064,7 +1069,7 @@ internal sealed partial class Planner
                     foreach (int bend in bends)
                     {
                         if (astern && Flight.TopSpeed(s.Q.Class, s.Q.EngineHits) == 0) continue;
-                        if (Trial(s, r, new Style(astern, bend, speed, lightUp) { Rolls = s.Rolls, SlowBends = slowBends }, wait, kind, round)) yield return true;
+                        if (Trial(s, r, new Style(astern, bend, speed, lightUp) { Rolls = s.Rolls, Curves = s.Curves && s.Rolls && !astern, SlowBends = slowBends }, wait, kind, round)) yield return true;
                     }
     }
 
