@@ -27,7 +27,11 @@ public sealed class SpaceSquadron(string cls, bool you, int id)
     /// <summary>One string of dots (check S1): when, how many, how far they fly in metres, and whether something stops them there.</summary>
     public readonly record struct Burst(float At, int Dots, float Far, bool Hits);
     /// <summary>One torpedo (check S2): when it drops off, on which side (-1, 1), when it arrives, and the place it arrives at so many seconds after that (it moves on with the ship it hits).</summary>
-    public readonly record struct Torpedo(float At, int Side, float Lands, Func<float, Vector3> Hits, float Wide) { public bool Misses { get; init; } public string On { get; init; } }
+    public readonly record struct Torpedo(float At, int Side, float Lands, Func<float, Vector3> Hits, float Wide) { public bool Misses { get; init; } public string On { get; init; } /// <summary>The number of the turn that dropped it, and when a close-in gun shot it down.</summary>
+        public int N { get; init; } = -1; public float Down { get; init; } = float.PositiveInfinity; }
+    /// <summary>The way of a torpedo: it falls, lights, and runs faster and faster to the place it ends at.</summary>
+    public readonly record struct Run(Vector3 From, Vector3 Lit, Vector3 Nose, float Speed, Vector3 End, float For) { public Vector3 At(float age) => age < SpaceWing.Dark ? From.Lerp(Lit, age / SpaceWing.Dark) : (Lit + Nose * Speed * (age - SpaceWing.Dark)).Lerp(End, MathF.Pow((age - SpaceWing.Dark) / For, 2)); }
+    public Run Runs(Torpedo o) { var nose = Nose(o.At); float speed = Speed(o.At); var from = Way(o.At) + nose.Cross(Vector3.Up).Normalized() * (o.Side * Drawn * 0.24f) - Vector3.Up * 6; return new(from, from + nose * speed * SpaceWing.Dark - Vector3.Up * 5, nose, speed, o.Hits(0), o.Lands - o.At - SpaceWing.Dark); }
 
     /// <summary>Whether the player sees it at a moment; which way it points where it does not move.</summary>
     public Func<float, bool> Seen = _ => true; public Func<float, Vector3> Heads = _ => Vector3.Forward; /// <summary>Which way it points when that is not the way it flies: on its way into its door it flies with its ship.</summary>
@@ -135,8 +139,8 @@ public partial class SpaceWing : Node3D
     /// <summary>A torpedo (check S2) drops off dark, lights a tenth of a second later and runs faster and faster; its trail hangs for a while. What it does to the ship it hits is the fire of a shell.</summary>
     static void Torpedo(SpaceScene s, SpaceSquadron q, SpaceSquadron.Torpedo o, float t)
     {
-        float hit = t - o.Lands, run = o.Lands - o.At - Dark; if (hit > 6) return; var nose = q.Nose(o.At); float speed = q.Speed(o.At); var from = q.Way(o.At) + nose.Cross(Vector3.Up).Normalized() * (o.Side * q.Drawn * 0.24f) - Vector3.Up * 6; var lit = from + nose * speed * Dark - Vector3.Up * 5; var end = o.Hits(0);
-        Vector3 At(float age) => age < Dark ? from.Lerp(lit, age / Dark) : (lit + nose * speed * (age - Dark)).Lerp(end, MathF.Pow((age - Dark) / run, 2)); float now = Math.Min(t, o.Lands) - o.At; var p = At(now); var d = (p - At(Math.Max(0, now - 0.02f))).Normalized();
+        bool down = o.Down < o.Lands; float ends = Math.Min(o.Lands, o.Down), hit = t - ends; if (hit > 6) return; var run = q.Runs(o);
+        Vector3 At(float age) => run.At(age); float now = Math.Min(t, ends) - o.At; var p = At(now); var d = (p - At(Math.Max(0, now - 0.02f))).Normalized();
         if (hit < 0) { s.Fx.Puff(p - d * 9, 7, new Vector3(0.02f, 0.022f, 0.025f), 1, 0.3f, 0, 0, 0); if (now >= Dark) { s.Fx.Flame(p - d * 14, p - d * (14 + 60), 6, new Vector3(3.0f, 2.8f, 2.2f), SpaceScene.H(q.Id, (int)(o.At * 10))); s.Fx.Glow(p - d * 14, 26, new Vector3(1.9f, 1.8f, 1.5f), 1.4f, 0); } }
         float away = Math.Max(1, s.Metre / 2.6f), flash = Math.Min(0.09f * away, 0.18f), since = now - Dark;
         if (since >= 0 && since < flash && hit < 0)
@@ -147,7 +151,19 @@ public partial class SpaceWing : Node3D
         }
         const int Parts = 12; var ink = (q.You ? SpaceLook.You : SpaceLook.Foe) * 0.30f + Vector3.One * 0.22f; var head = p; float was = Fresh(now), thin = 1.125f * s.Metre; /* never thinner than 1.5 points of a picture 1,280 wide */
         for (int i = 1; i <= Parts && now > Dark; i++) { float then = Mathf.Lerp(now, Dark, i / (float)Parts), left = Fresh(then); var tail = At(then); if (left > 0 || was > 0) s.Fx.Piece(tail, head, Math.Max(thin, 3 + 9 * (1 - left)), Math.Max(thin, 3 + 9 * (1 - was)), ink, 0.8f * (left + was) / 2); head = tail; was = left; }
-        if (hit >= 0 && !o.Misses) s.HullHit(o.Hits, -d, o.Wide, hit, q.Id * 53 + (int)(o.At * 100) + o.Side, 0.6f, o.On);
+        if (hit >= 0 && down) ShotDown(s, p, d, hit, q.Id * 53 + (int)(o.At * 100) + o.Side);
+        else if (hit >= 0 && !o.Misses) s.HullHit(o.Hits, -d, o.Wide, hit, q.Id * 53 + (int)(o.At * 100) + o.Side, 0.6f, o.On);
         float Fresh(float then) => MathF.Pow(Math.Max(0, 1 - (t - o.At - then) / Hangs), 1.3f);
+    }
+
+    /// <summary>A torpedo that a close-in gun has met (rule: m7-space-battle §14.19): a short flash, sparks that fly on the way it flew, and a little smoke. No wreck: nobody shall look for one.</summary>
+    static void ShotDown(SpaceScene s, Vector3 p, Vector3 d, float since, int seed)
+    {
+        const float Flash = 0.4f, Smoke = 1.8f; float away = Math.Clamp(s.Metre / 2.6f, 1, 2.5f); if (since < Flash)
+        {
+            float k = 1 - since / Flash; var hot = new Vector3(2.8f, 2.2f, 1.3f) * k; s.Fx.Glow(p, (30 + 26 * (1 - k)) * away, hot, 2, 0);
+            for (int i = 0; i < 9; i++) { var way = (d * 0.7f + SpaceScene.HV(seed, i + 2)).Normalized(); float far = (18 + 150 * (1 - k * k) * (0.4f + 0.6f * SpaceScene.H(seed, i + 20))) * away; s.Fx.Streak(p + way * Math.Max(0, far - 34 * away), p + way * far, 0.8f * away, 0.5f * away, hot * 1.5f, k); }
+        }
+        if (since < Smoke) for (int i = 0; i < 3; i++) { float old = since / Smoke; s.Fx.Puff(p + d * (40 * MathF.Sqrt(old)) + SpaceScene.HV(seed, i + 40) * (8 + 26 * old), (9 + 20 * MathF.Sqrt(old)) * away, new Vector3(0.10f, 0.10f, 0.11f), 0.75f * (1 - old), SpaceScene.H(seed, i + 50), 0.4f * Math.Max(0, 1 - since / 0.3f), 0, 0); }
     }
 }

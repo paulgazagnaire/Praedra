@@ -25,7 +25,7 @@ public sealed partial class SpaceLog
     /// Marked: on the bare plates of an Edict this one would glance off (order 112).</summary>
     public readonly record struct Shell(bool Hit, float Along, float Miss, bool Marked = false);
     /// <summary>One turn of one turret and how it ended. Moments in seconds. From, At: which ships (places in Ships). Turned: when the turret began to swing to this target, or less than 0. From is Nobody (-1) when the Hand does not see who fired: then the shell comes into sight at Out.</summary>
-    public sealed class Shot { public int N, From, At, Rock = -1; public float Fired, Lands, Turned = -1, HullLost, ShieldLost; public Gun Gun; public string Mount, Arc; public Vector3 To, RockAt, Out; public Shell[] Shells; public End End; public int Glanced;
+    public sealed class Shot { public int N, From, At, Rock = -1; public float Fired, Lands, Turned = -1, HullLost, ShieldLost; public Gun Gun; public string Mount, Arc; public Vector3 To, RockAt, Out; public Shell[] Shells; public End End; public int Glanced; /* aims at a place and not at a unit: at a pair of torpedoes (SpaceWar.Pairs) */ public Func<float, Vector3> Toward; public int Aims => Toward != null ? -2 - N : At;
         /// <summary>A shell that flies straight on and belongs to nobody (order 162) is a shot of its own: where the rules have it at the moment Since, metres a second, and when it is gone if nothing stops it. Met: where they say that it came to its end; Along, Across: and on which spot of the hull, parts of its length ahead of the middle and of its width to starboard.
         /// Barrel: which shell of its turn, of how many; the first one shows the flash. With: how many shells of the turn struck the same thing together, and With.Of which of them this is.</summary>
         public (Vector3 From, Vector3 Speed, float Since, float Gone)? Way; public Vector3? Met; public (int Of, int All) Barrel = (0, 1), With = (0, 1); public bool First => Barrel.Of == 0;
@@ -150,6 +150,7 @@ public sealed partial class SpaceLog
             case "leaving": if (Who("id") is >= 0 and int stays && e.GetProperty("on").GetInt32() == 0) Jumps.Remove(stays); break;
             case "jump": if (Who("id") is >= 0 and int counts) Jumps[counts] = e.GetProperty("at").GetInt32() * Tick; break;
             case "left": if (Who("id") is >= 0 and int left) Lefts.Add((t, left)); break;
+            case "shotat": { var at1 = e.GetProperty("at"); PairShots.Add(new(t, e.GetProperty("n").GetInt32(), Who("id"), e.GetProperty("mount").GetString(), new Vector3(M(at1[0]), 0, -M(at1[1])), e.GetProperty("down").GetInt32() == 1)); break; }
             case "arrived": if (Who("id") is >= 0 and int comes) { var here = e.GetProperty("at"); Arrivals.Add((t, comes, new Vector3(M(here[0]), 0, -M(here[1])), M(e.GetProperty("h")))); } break;
         }
     }
