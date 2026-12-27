@@ -2,14 +2,15 @@ namespace Praedra.Core.SpaceBattle;
 
 /// <summary>
 /// What a side paid most for, or what brought it most. Mistakes: Ignored = nobody fired at an enemy that did damage all the time; Alone = a ship died with no friend near enough to help; FewGuns =
-/// an enemy stood where a big ship has few guns; IntoGuns = squadrons shot down while the shield of their target was up; Engines = the engines of a big ship were shot at from behind; CameBack = a shield was
+/// an enemy stood where a big ship has few guns; IntoGuns = squadrons shot down while the shield of their target was up; Engines = small ones shot at the engines of a big ship from behind; NoEscort = the same in a fleet that had no
+/// small ship to keep them off; CameBack = a shield was
 /// broken, the ship that was told to attack was told to leave it, and it mended; Swarmed = several enemies on one ship, and it was gone; Bombed = squadrons
 /// at a ship whose shield was down; Swept = the closing
 /// edge took ships that waited. Good
 /// moves: Together = several ships on one enemy, and it was gone; Kept = a small ship kept small enemies off a big friend; Struck = squadrons at a ship without a shield; WhereFewGuns = a big
 /// ship stood where the enemy has few guns. rule: m7-space-battle §15.7
 /// </summary>
-public enum StoryKind { Ignored, Alone, FewGuns, IntoGuns, Engines, CameBack, Swarmed, Bombed, Swept, Together, Kept, Struck, WhereFewGuns }
+public enum StoryKind { Ignored, Alone, FewGuns, IntoGuns, Engines, NoEscort, CameBack, Swarmed, Bombed, Swept, Together, Kept, Struck, WhereFewGuns }
 
 /// <summary>One sentence of the card at the end, in numbers. rule: m7-space-battle §15.7</summary>
 /// <param name="Own">The ship of the side that is told: who paid for it, or who did it. For squadrons their carrier, -1 when they have none.</param>
@@ -23,7 +24,7 @@ public sealed record SpaceStory(StoryKind Kind, int Own, int Enemy, long Worth, 
     public int To { get; init; }
     /// <summary>Ignored: how much of the damage to <see cref="Own"/> was the work of this enemy, in the whole battle. Swarmed: at how many enemies the big ships of this side aimed meanwhile. Swept: 1 = shots had fallen before.</summary>
     public int Share { get; init; }
-    /// <summary>Alone: the nearest big friend, and how far away it was. Kept: the big friend. Struck and Bombed: who broke the shield, -1 = nobody of theirs. Ignored: the other enemy that all of this side's guns were on meanwhile, -1 = no such one.</summary>
+    /// <summary>Alone: the nearest big friend, and how far away it was. Kept: the big friend. NoEscort: the big enemy that shot most off its hull, when it is gone, -1 = none. Struck and Bombed: who broke the shield, -1 = nobody of theirs. Ignored: the other enemy that all of this side's guns were on meanwhile, -1 = no such one.</summary>
     public int Friend { get; init; } = -1;
     /// <summary>What the player did himself, so that no advice tells him to do it. IntoGuns: most of them were told to go in, shield or not. CameBack: more than one ship let go.</summary>
     public bool Told { get; init; }
@@ -34,7 +35,7 @@ public sealed record SpaceStory(StoryKind Kind, int Own, int Enemy, long Worth, 
     public int Ticks { get; init; }
     public int Guns { get; init; }
     public int Of { get; init; }
-    /// <summary>CameBack: times, <see cref="From"/> the first time it was let go. IntoGuns, Struck and Bombed: squadrons. Engines: hits. Together, Swarmed and Swept: ships. Kept: 1 = most of them were squadrons, 0 = small ships.</summary>
+    /// <summary>CameBack: times, <see cref="From"/> the first time it was let go. IntoGuns, Struck and Bombed: squadrons. Engines: hits. NoEscort: so many of that class. Together, Swarmed and Swept: ships. Kept: 1 = most of them were squadrons, 0 = small ships.</summary>
     public int Count { get; init; }
 }
 
@@ -61,7 +62,7 @@ public sealed partial class SpaceBattle
         public bool Must => Told || Stuck || Faces;
     }
     private readonly List<Blow> _blows = new();
-    private readonly List<(int Tick, int By, int At, bool Kept)> _engineHits = new();
+    private readonly List<(int By, int At, bool Kept, bool Small)> _engineHits = new(); // Small: by a small ship or a squadron, from behind
     private readonly List<(int Tick, int At, long Hull)> _swept = new();
     private readonly SortedDictionary<int, List<int>> _shotAt = new();          // by ship: the ticks in which somebody fired at it
     private readonly SortedDictionary<int, List<int>> _aimedAt = new();         // the same, only what a big ship meant to hit
@@ -138,11 +139,7 @@ public sealed partial class SpaceBattle
         return !any;
     }
 
-    /// <summary>Only what a small ship at its stern could have kept off: small enemies and squadrons, from behind. A hull that breaks open breaks engines too, whoever shot at it and from wherever (§12.8). rule: m7-space-battle §15.7 (Engines)</summary>
-    private void NoteEngineHit(SpaceShip by, SpaceShip t)
-    {
-        if ((by.Squadron != null || by.Class.Small) && ArcTo(t.Fighting, t.M, by.Fighting, by.M) == GunArc.Stern) _engineHits.Add((Tick, by.Id, t.Id, IsKept(t)));
-    }
+    private void NoteEngineHit(SpaceShip by, SpaceShip t) => _engineHits.Add((by.Id, t.Id, IsKept(t), (by.Squadron != null || by.Class.Small) && ArcTo(t.Fighting, t.M, by.Fighting, by.M) == GunArc.Stern));
 
     /// <summary>A ship was told to leave the enemy it had been told to attack. Next: whom it was told to attack instead, -1 = nobody. Open: a big ship, that enemy in its reach and without a shield.</summary>
     private readonly record struct LetGo(int Tick, int Ship, int Enemy, int Next, bool Open);
@@ -181,8 +178,8 @@ public sealed partial class SpaceBattle
     private int Ship(int unit) => _units[unit].Squadron is { } q ? q.Carrier : unit;
     private long Lost(int side) => _blows.Where(b => _units[b.At].Side == side).Sum(b => Worth(b)) + _swept.Where(s => _units[s.At].Side == side).Sum(s => Worth(s.At, s.Hull));
 
-    /// <summary>The mistake this side paid most for; null when none of them is worth a sentence. rule: m7-space-battle §15.7</summary>
-    public SpaceStory? MistakeOf(int side) => Best(MistakesOf(side), Lost(side));
+    /// <summary>The mistake this side paid most for, a missing escort before all others; null when none of them is worth a sentence. rule: m7-space-battle §15.7</summary>
+    public SpaceStory? MistakeOf(int side) => Best(Unguarded(side), Lost(side)) ?? Best(MistakesOf(side), Lost(side));
 
     /// <summary>All of them, dear or not. Each one is something that side did or left undone, and that its ships could have done: the card blames nobody for what was not in their hands. rule: m7-space-battle §15.7 (order 179)</summary>
     internal IEnumerable<SpaceStory> MistakesOf(int side) =>
@@ -249,8 +246,28 @@ public sealed partial class SpaceBattle
     private IEnumerable<SpaceStory> Wasted(int side) => _blows.Where(b => b.Shield && _units[b.At].Side == side && _units[b.At].Fate == ShipFate.Destroyed && _blows.FindLast(q => q.At == b.At).Shield).GroupBy(b => b.Target).OrderBy(g => g.Key)
         .Select(g => new SpaceStory(StoryKind.IntoGuns, Ship(g.First().At), g.Key, g.Sum(b => Worth(b)), 0) { Count = g.Select(b => b.At).Distinct().Count(), Told = g.Where(b => b.Told).Sum(b => Worth(b)) * 2 >= g.Sum(b => Worth(b)) });
 
-    private IEnumerable<SpaceStory> Lamed(int side) => _engineHits.Where(h => !h.Kept && _units[h.At].Side == side && !_units[h.At].Class.Small).GroupBy(h => h.At).OrderBy(g => g.Key).Where(g => g.Count() > 1)
+    /// <summary>Only what a small ship at its stern could have kept off. A hull that breaks open breaks engines too, whoever shot at it and from wherever (§12.8). rule: m7-space-battle §15.7 (Engines)</summary>
+    private IEnumerable<SpaceStory> Lamed(int side) => _engineHits.Where(h => h.Small && !h.Kept && _units[h.At].Side == side && !_units[h.At].Class.Small).GroupBy(h => h.At).OrderBy(g => g.Key).Where(g => g.Count() > 1)
         .Select(g => new SpaceStory(StoryKind.Engines, g.Key, Ship(g.GroupBy(h => h.By).OrderByDescending(q => q.Count()).ThenBy(q => q.Key).First().Key), g.Count() * 1000L * _units[g.Key].Class.Cost * EngineHitPercent / 100, 0) { Count = g.Count() });
+
+    /// <summary>
+    /// The engines of a big ship were hit twice or more, most of it by small ships from behind, and its side never had an armed small ship to keep them off: that is the lesson, whatever else cost more (the
+    /// Admiral, 26 December, 19:01). In 60 raids of five Wasps and a Rake the engines of a lone Mandate were out in 48, with one Writ beside it in 19. rule: m7-space-battle §15.7 (No escort)
+    /// </summary>
+    private IEnumerable<SpaceStory> Unguarded(int side)
+    {
+        if (_ships.Any(s => s.Side == side && Guards(s))) yield break;
+        foreach (var g in _engineHits.Where(h => _units[h.At].Side == side && !_units[h.At].Class.Small).GroupBy(h => h.At).OrderBy(g => g.Key))
+        {
+            var small = g.Where(h => h.Small && _units[h.By].Squadron == null).GroupBy(h => _units[h.By].Class.Name).OrderByDescending(q => q.Count()).ThenBy(q => q.Key, StringComparer.Ordinal).ToList();
+            if (g.Count() < 2 || small.Sum(q => q.Count()) * 2 <= g.Count()) continue;
+            var hull = _blows.Where(b => b.At == g.Key).ToList();
+            int most = _units[g.Key].Fate == ShipFate.Destroyed && hull.Count > 0 ? hull.GroupBy(b => Ship(b.By)).OrderByDescending(q => q.Sum(b => b.Hull)).ThenBy(q => q.Key).First().Key : -1;
+            yield return new SpaceStory(StoryKind.NoEscort, g.Key, small[0].First().By, hull.Sum(b => Worth(b)), 0) { Friend = most >= 0 && !_units[most].Class.Small ? most : -1, Count = small[0].Select(h => h.By).Distinct().Count() };
+        }
+
+        static bool Guards(SpaceShip s) => s.Class.Small && s.Class.Troops == 0;
+    }
 
     /// <summary>
     /// Work for nothing, measured by what it would have done to a ship that has only a hull and a shield. It counts when a big ship had been told to attack this enemy, was told to leave it while its shield

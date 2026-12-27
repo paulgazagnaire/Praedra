@@ -59,7 +59,7 @@ public sealed partial class SpaceLog
     public readonly List<(float At, int Ship)> Lefts = new(); public readonly Dictionary<int, float> Jumps = new(); /// <summary>The ships that came out of the Deep in the middle of the battle: when, where, and which way the bow was. rule: m7-space-battle §32</summary>
     public readonly List<(float At, int Ship, Vector3 Place, float Nose)> Arrivals = new();
     /// <summary>By ship: when its engines were hit and how many hits they have then; with four they are out.</summary>
-    public readonly List<(float At, int Ship, int Hits)> Engines = new(); public readonly List<(int Ship, int By)> EnginesBy = new(); // who shot at them; -1 = nobody saw it
+    public readonly List<(float At, int Ship, int Hits)> Engines = new();
     /// <summary>A Hold beam on its way to a ship, or holding it, or gone.</summary>
     public enum Grip { Reaches, Holds, Lost }
     /// <summary>When a ship switched the field on that lets nobody leave, or off; when a Hold beam reached for a ship, held it and lost it (77-ground-and-specials).</summary>
@@ -142,7 +142,7 @@ public sealed partial class SpaceLog
                 if (!shots.TryGetValue(e.GetProperty("n").GetInt32(), out var l)) break; l.Lands = t; l.End = Ended(e.GetProperty("end").GetString()); l.HullLost = M(e.GetProperty("hull")); l.ShieldLost = M(e.GetProperty("shield")); l.Glanced = e.TryGetProperty("glanced", out var off) ? off.GetInt32() : 0;
                 if (l.End == End.Rock) { l.Rock = e.GetProperty("rock").GetInt32(); var p = e.GetProperty("at"); l.RockAt = Back(M(p[0]), M(p[1])); } break;
             case "shield": if (Who("id") is >= 0 and int up && !IsCraft(up)) Shields.Add((t, up, e.GetProperty("up").GetInt32() == 1)); break;
-            case "system": if (Who("id") is >= 0 and int lame && !IsCraft(lame) && e.GetProperty("what").GetString() == "engines") { Engines.Add((t, lame, e.GetProperty("hits").GetInt32())); EnginesBy.Add((lame, Who("by"))); } break;
+            case "system": if (Who("id") is >= 0 and int lame && !IsCraft(lame) && e.GetProperty("what").GetString() == "engines") Engines.Add((t, lame, e.GetProperty("hits").GetInt32())); break;
             case "destroyed": if (Who("id") is >= 0 and int dead) { if (IsCraft(dead)) Downs.Add((t, dead)); else Deaths.Add((t, dead, e.TryGetProperty("break", out var broke) ? broke.GetInt32() : 0)); } break;
             case "wing": if (Who("id") is >= 0 and int craft) Berths.Add((t, craft, Enum.Parse<Berth>(e.GetProperty("state").GetString(), true))); break;
             case "field": if (Who("id") is >= 0 and int snare) Fields.Add((t, snare, e.GetProperty("on").GetInt32() == 1)); break;

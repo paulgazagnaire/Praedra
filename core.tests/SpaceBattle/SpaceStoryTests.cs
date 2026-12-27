@@ -227,6 +227,29 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
         Assert.Equal(told, b.MistakesOf(0).Any(s => s.Kind == StoryKind.Engines));
     }
 
+    // m7-space-battle T639 (order 179): the same Mandate without a Writ, and then a Rake shoots it down: "had no escort", with who shot at its engines and who did the rest, whatever else cost more. Not when
+    // there was a Writ, wherever it was; and an Indenture is no escort
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("Indenture", true)]
+    [InlineData("Writ", false)]
+    public void ItHadNoEscort(string small, bool told)
+    {
+        var ships = new List<SpaceStart> { At("Mandate", 0, 0, 0), At("Wasp", 0, -1300, 0), At("Rake", 0, 6900, 90) };
+        if (small != "") ships.Add(At(small, -6500, 0, 0));
+        var b = Fight(Clear, 1, Open, ships.ToArray());
+        int hits = 0;
+        for (int k = 0; k < 40 && hits < 3; k++) hits += Nailed(b, 50, () => { foreach (var s in b.Ships) (s.Shield, s.Hull) = (s.Id == 0 ? 0 : s.Class.ShieldMilli, s.Class.HullMilli); }).OfType<SystemHit>().Count(h => h.Ship == 0 && h.What == SpaceSystem.Engines);
+        Assert.True(hits > 1);
+        Put(b.Ships[2], 1500, 2000);
+        for (int k = 0; k < 100 && !b.Ships[0].Gone; k++) Nailed(b, 100, () => { b.Ships[0].Shield = 0; b.Ships[2].Shield = b.Ships[2].Class.ShieldMilli; });
+        Assert.True(b.Ships[0].Gone);
+        var s = b.MistakeOf(0);
+        output.WriteLine($"{b.Tick}: {s}");
+        if (told) Assert.Equal((StoryKind.NoEscort, 0, 1, 2, 1), (s!.Kind, s.Own, s.Enemy, s.Friend, s.Count));
+        else Assert.NotEqual(StoryKind.NoEscort, s?.Kind);
+    }
+
     // m7-space-battle T628 (order 179): an enemy that shoots from farther off than the ship it shoots at can fire back. Nobody fired at it, but whoever had the order to attack it has not forgotten it
     [Theory]
     [InlineData(false, true)]

@@ -149,7 +149,7 @@ public partial class SpaceCommand
     string WhatDecided(Rules.SpaceResult r)
     {
         if (Watching || r.Winner < 0 || (r.Winner == Side ? _host.GoodMove : _host.Mistake) is not { } s) return null; string own = Name(s.Own), foe = Name(s.Enemy), friend = Name(s.Friend), a = own != "" && "AEIOU".Contains(own[0]) ? "An" : "A"; string Guns(string only) => s.Guns * 2 == s.Of ? only + "half its guns" : s.Guns == 0 ? "none of its guns" : $"{only}{s.Guns} of its {s.Of} guns"; string where = s.Behind ? "behind" : s.Ahead ? "in front of" : "beside";
-        if (r.Winner != Side && NoEscort(s.Own, s.Enemy) is { } alone) return alone; return s.Kind switch
+        return s.Kind switch
         {
             Rules.StoryKind.Ignored when s.Friend >= 0 => $"All your guns were on {(friend == foe ? "one" : "the")} {friend} from {At(s.From)} to {At(s.To)}, and {(friend == foe ? "another one" : $"the {foe}")} {(s.Share >= 50 ? $"did {(s.Share >= 98 ? "all" : "most of")} the damage to your {own}" : $"did {s.Share}% of the damage to your {own}")}. Take that one first.",
             Rules.StoryKind.Ignored => $"Nobody fired at the {foe} from {At(s.From)} to {At(s.To)}. {(s.Share >= 50 ? $"It did {(s.Share >= 98 ? "all" : "most of")} the damage to your {own}." : $"It did {s.Share}% of the damage to your {own}.")}",
@@ -157,6 +157,7 @@ public partial class SpaceCommand
             Rules.StoryKind.FewGuns => $"The {foe} stood {where} your {own} for {Long(s.Ticks * SpaceLog.Tenth)}. {a} {own} has {Guns("only ")} {(s.Behind ? "astern" : s.Ahead ? "ahead" : "to the side")}: {(s.Behind && !_view.Data[own].SideOn ? "let nobody get behind it" : $"keep its {(_view.Data[own].SideOn ? "side to" : "bow on")} the enemy")}.",
             Rules.StoryKind.IntoGuns => $"{(s.Count == 1 ? "A squadron of yours was" : $"{Capital(Few(s.Count))} of your squadrons were")} shot down at the {foe} while its shield was up. {(s.Told ? "Do not send them in before it is down." : "It had come back before they were there.")}",
             Rules.StoryKind.Engines => $"The engines of your {own} were hit {s.Count} times from behind, most of all by the {foe}. Keep a small ship at its stern.",
+            Rules.StoryKind.NoEscort => $"Your {own} had no escort: the {foe}{(s.Count > 1 ? "s" : "")} shot up its engines{(friend == "" ? "" : $" and the {friend} did the rest")}. {(own == "Mandate" ? "One Writ beside it halves the danger." : "Keep a small ship at its stern.")}", // counted in 60 raids: its engines are out in 48, with one Writ beside it in 19
             Rules.StoryKind.CameBack => $"The shield of the {foe} was down when {(s.Told ? "your ships" : $"your {own}")} let go of it at {At(s.From)}, and it came back{(s.Count == 1 ? "" : $". That happened {(s.Count == 2 ? "twice" : $"{Few(s.Count)} times")}")}. Stay on one ship until it is gone.",
             Rules.StoryKind.Swarmed => $"{(s.Count > 2 || foe == friend ? $"{Capital(Few(s.Count))} of them" : $"The {foe} and the {friend}")} fired at your {own} together: it was gone in {Long(Math.Max(1, (s.To - s.From) * SpaceLog.Tenth))}.{(s.Share > 1 ? $" Your big guns went at {Few(s.Share)} different ones meanwhile: do the same to them." : "")}", // no "turn it away": whoever did won 13 of 42 fights, whoever stayed 16 (order 179)
             Rules.StoryKind.Bombed => $"Their squadrons shot {s.Share}% of the hull off your {own} once its shield was down. Let a small ship escort it: its CIWS shoots them down.",
@@ -167,13 +168,6 @@ public partial class SpaceCommand
             _ => $"Your {own} stood {where} the {foe} for {Long(s.Ticks * SpaceLog.Tenth)}, where that one has {Guns("only ")}.",
         };
         string Name(int ship) => ship < 0 ? "" : _log.Ships[ship].Class; static string At(int tick) => $"{tick / 600}:{tick / 10 % 60:00}"; static string Few(int n) => n is > 0 and <= 8 ? new[] { "one", "two", "three", "four", "five", "six", "seven", "eight" }[n - 1] : n.ToString();
-    }
-    /// <summary>A big ship whose engines small enemies have shot up, in a fleet that had no small ship to keep them off: that is the lesson, whatever cost most (the Admiral, 26 December, 19:01). Counted in 60 raids of five Wasps and a Rake with real shells: the engines of a lone Mandate are out in 48, with one Writ beside it in 19.</summary>
-    string NoEscort(int ship, int foe)
-    {
-        if (ship < 0 || !Yours(ship) || Guards(ship) || _log.Ships.Any(s => Yours(s.Id) && Guards(s.Id))) return null; var hits = _log.EnginesBy.Where(e => e.Ship == ship).ToList(); // only what small ones did: no escort keeps the shells of a big ship off
-        var small = hits.Where(e => e.By >= 0 && !_log.IsCraft(e.By) && !Yours(e.By) && Guards(e.By)).GroupBy(e => _log.Ships[e.By].Class).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).ToList(); if (hits.Count < 2 || small.Sum(g => g.Count()) * 2 <= hits.Count) return null; string own = _log.Ships[ship].Class, them = small[0].Select(e => e.By).Distinct().Count() > 1 ? $"the {small[0].Key}s" : $"the {small[0].Key}";
-        return $"Your {own} had no escort: {them} shot up its engines{(foe >= 0 && !Guards(foe) ? $" and the {_log.Ships[foe].Class} did the rest" : "")}. {(own == "Mandate" ? "One Writ beside it halves the danger." : "Keep a small ship at its stern.")}"; bool Guards(int i) => _view.Data[_log.Ships[i].Class] is { Small: true, Troops: 0 };
     }
     static string Long(float seconds) { int s = (int)seconds; return s < 60 ? $"{s} s" : $"{s / 60} min {s % 60} s"; }
 

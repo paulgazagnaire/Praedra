@@ -124,7 +124,7 @@ public sealed partial class SpaceLog
             case Rules.TurnLanded e:
                 if (!_open.Remove(e.N, out var l)) break; l.Lands = t; l.End = Ended(e.End.ToString()); l.HullLost = e.Hull / 1000f; l.ShieldLost = e.Shield / 1000f; l.Glanced = e.Glanced; if (l.End == End.Rock) { l.Rock = e.Rock; l.RockAt = Place(e.AtX, e.AtY); } break;
             case Rules.ShieldChanged e when !IsCraft(e.Ship): Shields.Add((t, e.Ship, e.Up)); break;
-            case Rules.SystemHit { What: Rules.SpaceSystem.Engines } e when !IsCraft(e.Ship): Engines.Add((t, e.Ship, e.Hits)); EnginesBy.Add((e.Ship, e.By)); break;
+            case Rules.SystemHit { What: Rules.SpaceSystem.Engines } e when !IsCraft(e.Ship): Engines.Add((t, e.Ship, e.Hits)); break;
             case Rules.ShipDestroyed e: if (IsCraft(e.Ship)) Downs.Add((t, e.Ship)); else Deaths.Add((t, e.Ship, e.BreakM)); break;
             case Rules.WingChanged e: Berths.Add((t, e.Unit, Enum.Parse<Berth>(e.State.ToString()))); break;
             case Rules.FieldChanged e: Fields.Add((t, e.Ship, e.On)); break;
