@@ -42,22 +42,24 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
                 Assert.False(bad.IsMatch(line), $"{Path.GetFileName(f)}: {line.Trim()}");
     }
 
-    // m7-space-battle T630: the stronger side sees three small enemies near by and a big one further off. On Easy it weighs only the three nearest: it takes the big one all the same, and it comes to an
-    // end with its thoughts in every tick. Before, it left the small ones out only after it had taken the nearest, chose nobody, had done no work, and thought the same thought for ever (QA-245:
+    // m7-space-battle T630: the stronger side sees three small enemies near by and a big one further off. Normal, Hard, and whoever weighs only the three nearest (Easy's column without the beginner): it takes the big one all the
+    // same, and it comes to an end with its thoughts in every tick. The Easy that is in the game, a beginner (T656), from the same start: its thoughts come to an end too, and it takes somebody. Before, it left the small ones out only after it had taken the nearest, chose nobody, had done no work, and thought the same thought for ever (QA-245:
     // 2 of 168 battles on Easy)
-    [Theory, InlineData(AdmiralGrade.Easy), InlineData(AdmiralGrade.Normal), InlineData(AdmiralGrade.Hard)]
-    public void ThreeSmallOnesInFrontDoNotStopItsThoughts(AdmiralGrade grade)
+    [Theory, InlineData(AdmiralGrade.Easy, false), InlineData(AdmiralGrade.Easy, true), InlineData(AdmiralGrade.Normal, true), InlineData(AdmiralGrade.Hard, true)]
+    public void ThreeSmallOnesInFrontDoNotStopItsThoughts(AdmiralGrade grade, bool asInTheGame)
     {
         var b = SpaceFights.Fight(SpaceFights.Harmless, 1, SpaceRuns.Open, SpaceFights.At("Mandate", 0, -6000, 0), SpaceFights.At("Decree II", 2500, -6000, 0),
             SpaceFights.At("Wasp", -1500, 0, 180), SpaceFights.At("Wasp", 0, 0, 180), SpaceFights.At("Wasp", 1500, 0, 180), SpaceFights.At("Rake", 0, 3000, 180));
-        var head = new ComputerAdmiral(0, grade, 1);
-        int targets = SpaceFights.Harmless.Admirals[(int)grade].Targets;
-        if (grade == AdmiralGrade.Easy) Assert.Equal(3, targets); // else this start does not test it
+        var dials = SpaceFights.Harmless.Admirals[(int)grade]; if (!asInTheGame) dials = dials with { OneByOneS = 0 }; // since board order 177 a beginner commands Easy, who weighs nobody; whoever does weigh three only must still come to an end
+        var head = new ComputerAdmiral(0, dials, 1);
+        int targets = dials.Targets;
+        if (!asInTheGame) Assert.Equal(3, targets); // else this start does not test it
         var play = Task.Run(() =>
         {
             for (int k = 0; k < 100; k++) { b.Step(); foreach (var o in head.Think(b.View(0))) b.Submit(o); }
         });
         Assert.True(play.Wait(TimeSpan.FromSeconds(60)), $"tick {b.Tick}: it thinks for ever");
+        if (dials.OneByOneS > 0) { Assert.True(b.Ships[0].CurrentOrder is { Kind: SpaceOrderKind.Attack }, $"{b.Ships[0].CurrentOrder}"); return; } // the best one goes first and takes the nearest
         Assert.All(b.Ships.Take(2), s => Assert.True(s.CurrentOrder is { Kind: SpaceOrderKind.Attack, Target: 5 }, $"{s.Class.Name}: {s.CurrentOrder}"));
     }
 
@@ -387,23 +389,24 @@ public class SpaceFightTests(ITestOutputHelper output)
         }
     }
 
-    // m7-space-battle T523 (order 159): somebody has counted how hard each fight is, and has counted the fight that stands there today; one word says it, and an Easy or a Hard enemy moves the word one step
+    // m7-space-battle T523 (order 159): somebody has counted how hard each fight is, and has counted the fight that stands there today; one word says it, for each grade from its
+    // own count. Until board order 177 (the Admiral, 2026-12-27) only Normal was counted and an Easy or a Hard enemy moved the word one step: it said "very easy" where the simple leader won 55 of 100. The ends 70 and 50 stand
+    // as they were; over 85 is very easy and under 30 very hard now, whatever the grade
     [Fact]
     public void HowHardAFightIsWasCounted()
     {
         var all = SpaceFight.All(Design);
         foreach (var f in all)
         {
-            Assert.True(f.CountedFor == f.Print, $"{f.Id} has changed since somebody counted how hard it is. Count it again and write the three numbers it prints into data/design/space-fights.csv: "
-                + $"dotnet run -c Release --project sim -- space admirals --fights {f.Id} --leads simple:normal --battles 96. (Its print today is {f.Print}; when nothing but a name has changed, that is all there is to write.)");
+            Assert.True(f.CountedFor == f.Print, $"{f.Id} has changed since somebody counted how hard it is. Count it again and write what it prints into data/design/space-fights.csv: "
+                + $"dotnet run -c Release --project sim -- space admirals --fights {f.Id} --leads simple:normal --battles 96, and the same with simple:easy and simple:hard. (Its print today is {f.Print}; when nothing but a name has changed, that is all there is to write.)");
             Assert.True(DateOnly.TryParseExact(f.CountedOn, "yyyy-MM-dd", out _), $"{f.Id}: counted on '{f.CountedOn}'");
         }
         var two = all.First(f => !f.Fleets.IsEmpty);
-        foreach (var (wins, word) in new[] { (100, HowHard.Easy), (71, HowHard.Easy), (70, HowHard.Even), (50, HowHard.Even), (49, HowHard.Hard), (0, HowHard.Hard) })
-        {
-            Assert.Equal((word - 1, word, word + 1), ((two with { Counted = wins }).Against(AdmiralGrade.Easy), (two with { Counted = wins }).Against(AdmiralGrade.Normal), (two with { Counted = wins }).Against(AdmiralGrade.Hard)));
-            Assert.All(new[] { AdmiralGrade.Easy, AdmiralGrade.Normal, AdmiralGrade.Hard }, g => Assert.Equal(word, (all[0] with { Counted = wins }).Against(g))); // five-wasps has one enemy only
-        }
+        foreach (var (wins, word) in new[] { (100, HowHard.VeryEasy), (86, HowHard.VeryEasy), (85, HowHard.Easy), (71, HowHard.Easy), (70, HowHard.Even), (50, HowHard.Even), (49, HowHard.Hard), (30, HowHard.Hard), (29, HowHard.VeryHard), (0, HowHard.VeryHard) })
+            foreach (var grade in Enum.GetValues<AdmiralGrade>())
+                Assert.Equal(word, (two with { Counted = Enum.GetValues<AdmiralGrade>().Select(g => g == grade ? wins : 60).ToImmutableArray() }).Against(grade));
+        Assert.All(all.Where(f => f.Fleets.IsEmpty), f => Assert.Single(f.Counted.Distinct())); // five-wasps has one enemy only
         // whatever makes it another fight makes it another print; its name, its line and the number of its start do not
         Assert.All(new[] { two with { Ground = "ice" }, two with { Side = 1 - two.Side }, two with { Attacker = -1 }, two with { Fleets = two.Fleets.Reverse().ToImmutableArray() }, two with { Task = "hold: Moon for 60 s" } }, f => Assert.NotEqual(two.Print, f.Print));
         Assert.Equal(two.Print, (two with { Name = "Three Lamps", Line = "", Number = 9 }).Print);
