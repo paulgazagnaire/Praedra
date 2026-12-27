@@ -90,7 +90,7 @@ public partial class SpaceCommand
 
     // ---------------------------------------------------------------- on the field
 
-    readonly List<Vector2> _bombDots = new(); const float BombDash = 5, BombGap = 6; // points
+    readonly List<Vector2> _bombDots = new(), _bombFirst = new(); const float BombDash = 5, BombGap = 6, BombFlock = 90; // points
     /// <summary>For the check: how many bombers carried a mark in the last picture, and how many thin lines were drawn.</summary>
     public (int Marks, int Lines) BombMarks { get; private set; }
     /// <summary>Each bomber that means one of his ships carries a mark, those aboard as a row over their carrier, and a thin broken line shows whom they mean; it runs when they come. Nothing of it lies on a panel.</summary>
@@ -100,7 +100,7 @@ public partial class SpaceCommand
         {
             if (_s.Ships[w.Ship] is not { } ship) continue; Vector2 goal = Screen(ship.Flight.Place(_clock)); float stop = Rim1(w.Ship); var flying = _s.Wing.All.Where(q => w.Coming.Contains(q.Id) && q.Flies(_clock)).Select(q => Screen(q.Way(_clock))).ToArray();
             foreach (var at in flying) if (OnField(at)) { on.DrawArc(at, 11, 0, Mathf.Tau, 24, new Color(Red, 0.95f), 1, true); marks++; }
-            if (flying.Length > 0) { var mid = flying.Aggregate(Vector2.Zero, (a, b) => a + b) / flying.Length; Dashes(on, mid, goal, 14, stop, 0.95f, true); lines++; }
+            _bombFirst.Clear(); foreach (var at in flying.OrderBy(p => p.DistanceSquaredTo(goal))) if (_bombFirst.All(f => f.DistanceTo(at) > BombFlock)) { _bombFirst.Add(at); Dashes(on, at, goal, 14, stop, 0.95f, true); lines++; } // one line for those that fly close together, from the first of them
             foreach (int c in w.From)
             {
                 if (_view.Ship(c) == null) continue; int n = Enumerable.Range(_log.Ships.Length, _log.Crafts.Length).Count(u => !_log.Units[u].Hand && BelongsTo(u) == c && StillLoaded(u)); if (n == 0) continue; Vector2 at = Screen(_s.Ships[c].Flight.Place(_clock)); float rim = Rim1(c); Dashes(on, at, goal, rim, stop, 0.6f, false); lines++;
