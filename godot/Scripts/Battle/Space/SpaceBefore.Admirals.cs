@@ -26,7 +26,13 @@ public partial class SpaceBefore
     void Head(float top, int side)
     {
         bool mine = side == _now.Side; float left = Size.X - Edge - RightWide, x = left + LeaderArt.W + FaceGap; string name = AdmiralOf(side), spot = $"admiral {side}"; var fleet = _now.Fleets[side]; bool over = Over(spot) || _list == side; var box = new Rect2(left, top, LeaderArt.W, LeaderArt.H); Portrait(name, box, over);
-        Put(side == 0 ? "The Hand" : "The Collective", x, top - 4, mine ? Ui.You : Ui.Enemy, 32); Put(name, x, top + 32, over ? White : Look.Text); Put(Worth(name, side), x, top + 52, Look.Muted); ToRight(N(fleet.Worth(_data)), Size.X - Edge, top + 52, Look.Text); Take(spot, new Rect2(left, top, x - left + Math.Max(180, Wide(name)), LeaderArt.H), () => { _list = _list == side ? -1 : side; QueueRedraw(); });
+        Put(side == 0 ? "The Hand" : "The Collective", x, top - 4, mine ? Ui.You : Ui.Enemy, 32); Put(name, x, top + 32, over ? White : Look.Text); Put(Worth(name, side), x, top + 52, Look.Muted); ToRight(N(fleet.Worth(_data)), Size.X - Edge, top + 52, Look.Text); Take(spot, new Rect2(left, top, x - left + Math.Max(180, Wide(name)), LeaderArt.H), () => { _list = _list == side ? -1 : side; QueueRedraw(); }); OnTheWay(top, side);
+    }
+    /// <summary>How many of this side are still on their way, beside the name of its Admiral; the pointer on it says who, in the order in which they come. rule: m7-space-battle §31.1, §32</summary>
+    void OnTheWay(float top, int side)
+    {
+        var all = Later(side); if (all.IsEmpty) return; string words = $"{all.Length} to come", name = $"later {side}"; var box = new Rect2(Size.X - Edge - Wide(words), top + 32, Wide(words), 20); bool over = Over(name);
+        Put(words, box.Position.X, box.Position.Y, over ? White : side == _now.Side ? Ui.You : Ui.Enemy); Take(name, box, null); if (over) Say($"One for each that is lost: {string.Join(", ", all.Select(s => s.Class))}.", box.Position.Y);
     }
     /// <summary>For the checks: what stands under the name.</summary>
     public string WorthOf(int side) => Worth(AdmiralOf(side), side);
