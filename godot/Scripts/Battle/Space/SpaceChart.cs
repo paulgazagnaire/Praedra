@@ -154,6 +154,11 @@ public static partial class SpaceChart
                 if (d < 0.20f) { float shade = Math.Min(MathF.Abs(u + 0.34f) - 0.10f * (1 - Step(0.0f, 0.24f, d)), MathF.Abs(u - 0.26f) - 0.06f * (1 - Step(0.0f, 0.20f, d))); return shade < 0 ? (0, false) : (0.12f + 0.34f * band, true); }
                 float bright = Math.Max(Math.Max(Line(d, 0.42f, 0.030f), Line(d, 0.62f, 0.022f)), Math.Max(Line(d, 0.70f, 0.012f), Line(d, 0.95f, 0.040f))); return (0.06f + 0.16f * band + 0.55f * bright, false);
             }
+            case "dustring": // the sandy world to the north-west and its ring, that bends round it: broad bands of dust under the three banks, next to nothing in the lanes between them
+            {
+                float far = MathF.Sqrt((u + 0.42f) * (u + 0.42f) + (v + 1.70f) * (v + 1.70f)), d = far - 1.75f, sun = Ball(u, v, -0.42f, -1.38f, 0.86f); if (sun >= 0) return (0.30f + 0.75f * sun * (0.72f + 0.5f * Fbm(u * 2.1f + 5, v * 5.5f, 4)), true); if (d < -0.56f) return (0, false);
+                float band = Noise(d * 13, 3) * 0.45f + Noise(d * 37, 9) * 0.33f + Noise(d * 90, 5) * 0.22f, lane = Math.Max(Line(d, -0.17f, 0.13f), Line(d, 0.25f, 0.13f)); return ((0.10f + 0.95f * MathF.Pow(band, 1.5f)) * (1 - 0.92f * lane), false);
+            }
             case "ice": // the small world the floes broke out of: a shell of ice with a ragged wound, one wall in the shade and the other in the sun, and three cracks that run out of it; streams of vapour elsewhere
             {
                 float along = u * 0.64f + v * 0.77f, across = v * 0.64f - u * 0.77f, stream = Fbm(along * 0.9f + 3, across * 5.2f, 4); if (Some(cx * 7, cy * 3) > 0.9965f) return (0.95f, true);
