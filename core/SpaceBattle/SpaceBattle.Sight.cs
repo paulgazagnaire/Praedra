@@ -329,5 +329,7 @@ public sealed class SpaceTally
     public int ShieldsBroken { get; internal set; }
     /// <summary>Hits on the engines of others.</summary>
     public int EngineHits { get; internal set; }
+    /// <summary>Torpedoes that its CIWS shot down on their way. rule: m7-space-battle §14.19</summary>
+    public int Torpedoes { get; internal set; }
     public int GoneAt { get; internal set; } = -1;
 }
