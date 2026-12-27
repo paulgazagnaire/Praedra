@@ -70,9 +70,11 @@ void fragment() {
 		a = clamp(smoothstep(0.98, 1.48, s + rag) * smoothstep(0.0, 0.12, s) * smoothstep(1.0, 0.8, abs(q.y)) * v_c.a, 0.0, 1.0); // threads where it ends, one body in the middle
 		o = v_c.rgb * clamp(0.62 + 0.75 * y * v_d.z + 1.3 * (n2 - 0.45), 0.12, 1.6) * a;
 	} else if (k > 6.5) {
-		float n = cloudy(v_smoke * 0.9 + v_d.y * vec2(5.0, 3.7)), n2 = cloudy(v_smoke * 2.3 + v_d.y * vec2(2.0, 8.3)), r = length(q);
-		float body = smoothstep(0.95, 0.10, r + (n - 0.5) * 0.9 + (n2 - 0.5) * 0.4) * smoothstep(1.0, 0.75, r);
-		a = clamp(body * v_c.a * (0.7 + 1.2 * n2), 0.0, 1.0); o = v_c.rgb * mix(0.30, 1.45, smoothstep(-0.75, 0.75, v_run + (n2 - 0.5) * 1.3 + (n - 0.5) * 0.8)) * a; // dark on the side away from the sun and pale on the other: so it has a body
+		// torn into points at its edge and where it thins out, like the smoke over a hull: a soft even sheet was a woollen sausage beside everything else that is drawn in points
+		float n = cloudy(v_smoke * 0.9 + v_d.y * vec2(5.0, 3.7)), n2 = cloudy(v_smoke * 2.3 + v_d.y * vec2(2.0, 8.3)), n3 = cloudy(v_smoke * 5.9 + v_d.y * vec2(6.1, 1.3)), r = length(q);
+		float full = smoothstep(1.0, 0.0, r + (n - 0.5) * 1.3 + (n2 - 0.5) * 1.0) * mix(1.0, smoothstep(0.12, 0.55, 0.45 * n2 + 0.55 * n3 + 0.34 * v_c.a - 0.10), smoothstep(0.10, 0.60, r + 0.5 - 0.5 * v_c.a)) * smoothstep(1.0, 0.8, r) * v_c.a;
+		a = 0.92 * smoothstep(-0.22, 0.22, full * 1.9 - 0.10 - bayer4(FRAGCOORD.xy)); float lit = smoothstep(-0.7, 0.7, v_run + (n - 0.5) * 0.9 + (n2 - 0.5) * 1.1 + (n3 - 0.5) * 0.9);
+		o = v_c.rgb * mix(vec3(0.32), 1.70 * sun_colour / max(max(sun_colour.r, sun_colour.g), sun_colour.b), lit) * a; // dark on the side away from the sun and pale on the other: so it has a body
 	} else if (k > 5.5) {
 		float d = max(abs(q.x), abs(q.y)) + 0.95 * cloudy(q * 0.13 + v_d.y * 5.0) - 0.30, thin = max(fwidth(d), 0.02);
 		a = (1.0 - smoothstep(0.62 - thin, 0.62 + thin, d)) * v_c.a; float line = smoothstep(0.03, 0.06, abs(q.y - 0.18)) * 0.5 + 0.5;
