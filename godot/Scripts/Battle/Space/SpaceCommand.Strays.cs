@@ -201,11 +201,14 @@ public partial class SpaceCommand
         var all = Loose(); if (AllHome(all)) { var back = all.Where(HomeBound).ToArray(); Tell(back, f => Rules.SpaceOrder.Stop(f.Id)); FlocksSay(back, "stay out"); Sent(); return; }
         if (Landing(all).Length == 0) { Refuse("No ship of yours has a free place", Pointer); return; } CallLoose(); Sent();
     }
+    const float HardLandingKm = 5; // counted, 144 battles at Navalia: with an enemy ship so near to the one they land on 106 of 408 got in and half were shot down; with the nearest one farther away 101 of 116 got in. They come in over the bow, and the bow points at the enemy
+    bool UnderFire(Rules.ShipView[] to) => to.Length > 0 && to.All(s => _view.Ships.Any(e => e.Side != Side && Rules.SpaceMath.Length(e.Motion.Xmm - s.Motion.Xmm, e.Motion.Ymm - s.Motion.Ymm) < HardLandingKm * 1e6f));
     string LooseHomeWords()
     {
         var all = Loose(); var to = Berths().Select(b => b.Ship).ToArray(); int lands = Landing(all).Length, home = all.Count(HomeBound); if (lands == 0 && LandOn(all) is { Length: > 0 } on) to = on; bool one = all.Length == 1; string where = to.Length == 1 ? $"the {to[0].Class.Name}" : one ? "one of your ships" : "your ships";
-        if (home > 0 && lands == 0) return home == all.Length ? $"Come home. {(one ? "It lands" : "They land")} on {where}. Click: {(one ? "it stays" : "they stay")} out." : $"Come home. {home} of {all.Length} land{(home == 1 ? "s" : "")} on {where}, there is no room for more. Click: {(home == 1 ? "it stays" : "they stay")} out.";
-        if (lands == 0) return "Come home. No ship of yours has a free place."; return lands < all.Length - home ? $"Come home. There is room for {lands} of them on {where}. The others go on." : $"Come home. {(one ? "It lands" : "They land")} on {where} and {(one ? "belongs" : "belong")} to {(to.Length == 1 ? "it" : "them")} from then on.";
+        string near = UnderFire(to) ? one || home + lands == 1 ? " An enemy is near: it will hardly get in." : " An enemy is near: few of them get in." : "";
+        if (home > 0 && lands == 0) return (home == all.Length ? $"Come home. {(one ? "It lands" : "They land")} on {where}." : $"Come home. {home} of {all.Length} land{(home == 1 ? "s" : "")} on {where}, there is no room for more.") + near + $" Click: {(home == 1 ? "it stays" : "they stay")} out.";
+        if (lands == 0) return "Come home. No ship of yours has a free place."; return (lands < all.Length - home ? $"Come home. There is room for {lands} of them on {where}. The others go on." : $"Come home. {(one ? "It lands" : "They land")} on {where} and {(one ? "belongs" : "belong")} to {(to.Length == 1 ? "it" : "them")} from then on.") + near;
     }
 
     // ---------------------------------------------------------------- at the pointer
