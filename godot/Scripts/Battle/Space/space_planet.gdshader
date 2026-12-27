@@ -137,9 +137,9 @@ void fragment() {
 #ifdef HOME
 	vec4 cl;
 	if (torn > 0.0) { // the thin sheets go; a front is broad and soft and thins out towards its rim, where land and sea shine through: an even sheet with a sharp torn edge looks like paper
-		vec2 broad = texture(wisps, u * 2.6 + 0.31, 1.0).xy, fine = texture(wisps, u * 7.0 + broad * 0.15, 1.0).xy, at = u + ((broad - 0.5) * 0.07 + (fine - 0.5) * 0.035) * torn;
-		cl = texture(cover, at, 1.5); float wide = texture(cover, at, 4.5).r, thick = 0.45 * cl.r + 0.55 * wide + 0.9 * (broad.x - 0.5) + 0.45 * (fine.x - 0.5);
-		cl.r = 0.86 * smoothstep(0.50 * torn, 1.25, thick); cl.g *= 0.62 + 0.55 * thick;
+		vec2 broad = texture(wisps, u * 2.6 + 0.31, 2.6).xy, fine = texture(wisps, u * 7.0 + broad * 0.15, 1.8).xy, at = u + ((broad - 0.5) * 0.07 + (fine - 0.5) * 0.012) * torn; // read blurred: sharp, one point of it is three dots wide, and the rims became brown crumbs
+		cl = texture(cover, at, 1.5); float wide = texture(cover, at, 4.5).r, thick = 0.30 * cl.r + 0.70 * wide + 0.9 * (broad.x - 0.5) + 0.55 * (fine.x - 0.5);
+		cl.r = 0.60 * smoothstep(0.50 * torn, 1.45, thick); cl.g *= 0.62 + 0.55 * thick;
 	} else cl = texture(cover, u);
 #elif defined(CLOUDS)
 	vec2 cl = texture(cover, u).rg;
@@ -147,6 +147,9 @@ void fragment() {
 	float nl = dot(n, sun_dir), day = smoothstep(-0.05, dusk_wide, nl) * (0.30 + 0.70 * clamp(nl * 1.15, 0.0, 1.0));
 	vec3 light = sun_colour * 2.3 * bright;
 	vec3 c = g.rgb * g.rgb; float slope = mix(1.0, g.a * 2.0, 0.9);
+#ifdef HOME
+	if (torn > 0.0) c /= 1.0 + 1.6 * dot(c, vec3(0.3, 0.6, 0.1)); // pale land and ice under a fight: about half as bright, green and sea stay
+#endif
 #ifdef STRUCK
 #if defined(CLOUDS) || defined(HOME)
 	struck(n, sun_dir, c, cl.r, slope);
