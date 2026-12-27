@@ -17,9 +17,9 @@ public sealed class IceRing : SpaceMap
 
     /// <summary>The ring one fights in: it runs up to the left, its world stands to the right behind it, and the world's shadow falls over it as sharp as a cut.</summary>
     static readonly RingGround Ground = new() { Side = 12, Far = 110, Large = 36, Low = 0.35f, Shade = -21.0f, Soft = 0.08f, Cut = new(0.52f, 2.4f) };
-    const float RingFrom = 42, RingTill = 280;
+    const float RingFrom = 46, RingTill = 280;
     /// <summary>Few pieces, broad and bright, and clean black gaps between them.</summary>
-    static ImageTexture Bands(float from, float till) => RingGround.Bands(from, till, 91, 0.10f, 0.75f, new(43.6f, 46, 0.5f, 0.30f, 0.4f), new(48, 53, 1, 0.60f, 0.8f), new(53, 56, 1, 0.30f, 0.4f), new(56, 62, 1, 0.64f, 0.8f), new(65, 70, 1, 0.36f, 0.5f), new(70, 78, 1, 0.60f, 0.7f), new(80, 80.6f, 0.6f, 0.6f, 0.8f), new(82.6f, 86, 1, 0.30f, 0.5f), new(86, 94, 1, 0.56f, 0.7f),
+    static ImageTexture Bands(float from, float till) => RingGround.Bands(from, till, 91, 0.10f, 0.75f, new(48, 53, 1, 0.60f, 0.8f), new(53, 56, 1, 0.30f, 0.4f), new(56, 62, 1, 0.64f, 0.8f), new(65, 70, 1, 0.36f, 0.5f), new(70, 78, 1, 0.60f, 0.7f), new(80, 80.6f, 0.6f, 0.6f, 0.8f), new(82.6f, 86, 1, 0.30f, 0.5f), new(86, 94, 1, 0.56f, 0.7f),
         new(95.6f, 98.2f, 1, 0.32f, 0.5f), new(98.2f, 103.4f, 1, 0.52f, 0.65f), new(104.4f, 108.3f, 0.95f, 0.45f, 0.75f), new(108.2f, 111.6f, 0.80f, 0.34f, 0.30f), new(111.5f, 114.9f, 0.95f, 0.48f, 0.80f), new(116.6f, 117.0f, 0.6f, 0.5f, 0.6f), new(117.8f, 120.4f, 1, 0.30f, 0.5f), new(120.4f, 126, 1, 0.50f, 0.7f),
         new(128, 137, 1, 0.58f, 0.8f), new(137, 142, 1, 0.28f, 0.4f), new(142, 158, 1, 0.54f, 0.8f), new(163, 180, 1, 0.58f, 0.8f), new(180, 190, 1, 0.34f, 0.5f), new(190, 214, 0.95f, 0.56f, 0.7f), new(222, 278, 0.9f, 0.50f, 0.7f));
 
@@ -51,13 +51,15 @@ public sealed class IceRing : SpaceMap
         new(-4.95f, 2.33f, 1.69f, 1.10f, 0.55f, 0.66f, 6, -0.50f, Broke: IceForms.Broke.Corner), new(-5.20f, -2.40f, 1.45f, 0.98f, -1.45f, 0.50f, 7, 0.30f, Broke: IceForms.Broke.Stairs), new(-0.50f, 3.80f, 1.35f, 0.74f, 0.45f, 0.55f, 1, Broke: IceForms.Broke.Corner), new(-0.55f, -3.80f, 1.35f, 0.74f, -0.45f, 0.66f, 8, 1.05f),
         new(4.04f, 2.56f, 1.08f, 0.78f, -0.60f, 0.42f, 9, 0.45f, Broke: IceForms.Broke.Whole), new(4.10f, -2.81f, 1.08f, 0.78f, 0.60f, 0.54f, 10, -0.95f, Broke: IceForms.Broke.Stairs),
     ];
-    static readonly float LowDial = float.Parse(System.Environment.GetEnvironmentVariable("LOW") ?? "1", System.Globalization.CultureInfo.InvariantCulture);
+    static readonly float LowDial = float.Parse(System.Environment.GetEnvironmentVariable("LOW") ?? "0.45", System.Globalization.CultureInfo.InvariantCulture);
     const float Crack = 0.33f; // half of what lies between the two halves
     static readonly BodyLook Look = BodyLook.Of(BodyStuff.Ice) with { Burst = true, Dark = new Vector3(0.054f, 0.106f, 0.144f), Pale = new Vector3(0.255f, 0.387f, 0.484f), Dust = new Vector3(0.395f, 0.541f, 0.640f), Dusty = 0.7f, Edge = 1.1f, Inside = new Vector3(0.029f, 0.112f, 0.155f), Glow = new(0.05f, 0.30f, 0.42f), Shine = 1.4f, Bump = 0.8f, Tile = 640 };
 
     /// <summary>No two neighbours are the same ice: some lie white with frost, some are old clear ice one looks down into, deep blue green, and one is dirty.</summary>
     static readonly BodyLook Clear = Look with { Dark = new Vector3(0.018f, 0.062f, 0.082f), Pale = new Vector3(0.085f, 0.215f, 0.262f), Dust = Look.Dust * 0.9f, Dusty = 0.30f, Inside = new Vector3(0.029f, 0.204f, 0.269f) }, Old = Look with { Dark = Look.Dark * 0.55f, Pale = Look.Pale * 0.55f, Dust = Look.Dust * 0.6f };
-    static BodyLook Of(int seed) => seed is 2 or 7 or 1 or 10 ? Clear : seed is 9 ? Old : Look;
+    /// <summary>The one before the player's own start: old, dark and clear, for the brightest thing in the picture must not be a block of ice.</summary>
+    static readonly BodyLook Quiet = Clear with { Dust = Look.Dust * 0.30f, Dusty = 0.16f, Pale = new Vector3(0.036f, 0.092f, 0.113f), Dark = new Vector3(0.012f, 0.040f, 0.052f), Inside = new Vector3(0.016f, 0.112f, 0.148f), Shine = 0.8f };
+    static BodyLook Of(int seed) => seed is 8 ? Quiet : seed is 2 or 7 or 1 or 10 ? Clear : seed is 9 ? Old : Look;
 
     public override IEnumerable<SpaceBody> Bodies()
     {
