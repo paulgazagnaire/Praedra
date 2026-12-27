@@ -46,6 +46,7 @@ void fragment() {
 	vec3 d_x = normalize(ray_0 + ray_x * (at_dot.x + 1.0) + ray_y * at_dot.y), d_y = normalize(ray_0 + ray_x * at_dot.x + ray_y * (at_dot.y + 1.0)), sun_way = normalize(sun_dir);
 	vec3 far_ink = vec3(0.0); far_ink = mix(far_ink, dot(far_ink, vec3(0.3, 0.6, 0.1)) * vec3(0.96, 0.99, 1.07), 1.5 - 1.5 * quiet); float far_all = 0.0;
 	ring_ground(from, d, d_x, d_y, false, far_ink, far_all);
+	far_ink *= mix(0.30, 1.0, shade_on_gas((from + d * ((rg_low - from.y) / d.y)).xz / KM + sun_dir.xz / sun_dir.y * (gas_y - rg_low / KM))); // the long shadows of the moon and the stones lie across the ring
 	vec3 p = from + d * ((low - from.y) / d.y), q = p - giant; q.y = 0.0; float r = length(q) + inland, x = dot(q, along), s = atan(x, -dot(q, to)) * length(giant); // how far from the giant, how far along the river
 	float r_x = length((from + d_x * ((low - from.y) / d_x.y) - giant).xz) + inland - r, r_y = length((from + d_y * ((low - from.y) / d_y.y) - giant).xz) + inland - r;
 	float away = dot(vec3(moon.x, 0.0, moon.z), along) - s; // behind the moon, or before it: it overtakes what lies outside, what lies inside overtakes it, and so its waves run both ways, over the field from whichever side it is seen
@@ -79,7 +80,7 @@ void fragment() {
 	float lay = smoothstep(0.004, 0.05, much); road.g *= lay; beside_it *= lay; // where nothing lay nothing was pushed aside
 	much = (much + 0.05 * road.g) * (1.0 + 1.1 * road.g) * (1.0 - 0.985 * road.r);
 	float v_cover = 1.0 - exp(-much * 3.4 / slant);
-	vec3 col = mix(dim, pale, 0.10 + 0.62 * thread) * 0.62;
+	vec3 col = mix(dim, pale, 0.10 + 0.62 * thread) * 0.62 * mix(rg_cold, rg_warm, 0.35); // of the same stuff as the ring it lies in
 	float rim = road.g * 0.60; col = mix(col, mix(col, pale, 0.35) * mix(1.45, 1.26, smoothstep(0.25, 0.55, dot(col, vec3(0.3, 0.6, 0.1)))), rim); v_cover = mix(v_cover, sqrt(v_cover), 0.5 * rim); // a bright rim on both sides: without it the road is taken for the ship's shadow
 	{ // and here and there a single lump in it
 		vec2 lump = stones(vec2(run * 0.62, r), 0.095, 0.20 * smoothstep(0.03, 0.14, b.r), normalize(vec2(dot(sun_dir, along), dot(sun_dir, normalize(q))))) * vec2(open * (1.0 - road.r) * lay, 1.0); v_cover = max(v_cover, lump.x); col = mix(col, pale * 0.80 * lump.y, lump.x);

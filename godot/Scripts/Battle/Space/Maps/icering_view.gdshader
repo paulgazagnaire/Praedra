@@ -14,5 +14,6 @@ void fragment() {
 	vec3 from = eye * KM, d = normalize(ray_0 + ray_x * at_dot.x + ray_y * at_dot.y), d_x = normalize(ray_0 + ray_x * (at_dot.x + 1.0) + ray_y * at_dot.y), d_y = normalize(ray_0 + ray_x * at_dot.x + ray_y * (at_dot.y + 1.0));
 	vec3 ink; float covers; ring_ground(from, d, d_x, d_y, false, ink, covers);
 	vec2 g = (from + d * ((rg_low - from.y) / d.y)).xz / KM; ink += rg_pale * field_light(g).rgb * 0.35;
+	ink *= mix(0.26, 1.0, shade_on_gas(g + sun_dir.xz / sun_dir.y * (gas_y - rg_low / KM))); // the long shadows of the giants lie across the ring
 	COLOR = vec4(ink, covers);
 }

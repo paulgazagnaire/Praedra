@@ -86,7 +86,7 @@ public static class IceForms
             if (lies >= 0.1f) over = Math.Max(over, -bent.Y - old + 0.5f * chip); // lying over, its foot is a wall like the others
             float under = -deep - at.Y + 0.12f * Wave(p * 1.7f, s + 11); return (Most(Most(side, over, 0.010f), under, 0.05f) * 0.75f, Math.Min(-side, MathF.Abs(cleft) + 0.02f), Soft(-0.06f, 0.06f, cleft) * 2 - 1, who2, over);
         }
-        float reach = Math.Max(broad * 1.2f, half * 0.75f) + (lies < 0.1f ? 0 : 0.35f);
+        float reach = Math.Max(Math.Max(broad * 1.2f, half * 0.75f) + (lies < 0.1f ? 0 : 0.35f), wide * 1.12f);
         Vector3 Raised(Vector3 p) => p.Y > 0 ? new Vector3(p.X, p.Y / low, p.Z) : p; // pressed flat from the height of the ships on: how it is cut there, and so the way round it, stays what it was
         return Make(p => At(Raised(p)).D * low, new Vector3(half * 1.08f, Math.Max(high * low + 0.35f, deep + 0.15f), reach), 1 / fine, 0.35f, 0.12f, (p, n) =>
         {

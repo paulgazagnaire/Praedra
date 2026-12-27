@@ -16,23 +16,23 @@ public sealed class IceRing : SpaceMap
     public override GasLook Gas => null;
 
     /// <summary>The ring one fights in: it runs up to the left, its world stands to the right behind it, and the world's shadow falls over it as sharp as a cut.</summary>
-    static readonly RingGround Ground = new() { Side = 12, Far = 110, Large = 36, Low = 0.35f, Shade = -21.0f, Soft = 0.08f, Cut = new(0.52f, 2.4f) };
-    const float RingFrom = 46, RingTill = 280;
+    static readonly RingGround Ground = new() { Side = 12, Far = 110, Large = 23, Low = 0.35f, Shade = -13.9f, Soft = 0.08f, Cut = new(0.26f, 2.4f) };
+    const float RingFrom = 29, RingTill = 280;
     /// <summary>Few pieces, broad and bright, and clean black gaps between them.</summary>
-    static ImageTexture Bands(float from, float till) => RingGround.Bands(from, till, 91, 0.10f, 0.75f, new(48, 53, 1, 0.60f, 0.8f), new(53, 56, 1, 0.30f, 0.4f), new(56, 62, 1, 0.64f, 0.8f), new(65, 70, 1, 0.36f, 0.5f), new(70, 78, 1, 0.60f, 0.7f), new(80, 80.6f, 0.6f, 0.6f, 0.8f), new(82.6f, 86, 1, 0.30f, 0.5f), new(86, 94, 1, 0.56f, 0.7f),
-        new(95.6f, 98.2f, 1, 0.32f, 0.5f), new(98.2f, 103.4f, 1, 0.52f, 0.65f), new(104.4f, 108.3f, 0.95f, 0.45f, 0.75f), new(108.2f, 111.6f, 0.80f, 0.34f, 0.30f), new(111.5f, 114.9f, 0.95f, 0.48f, 0.80f), new(116.6f, 117.0f, 0.6f, 0.5f, 0.6f), new(117.8f, 120.4f, 1, 0.30f, 0.5f), new(120.4f, 126, 1, 0.50f, 0.7f),
+    static ImageTexture Bands(float from, float till) => RingGround.Bands(from, till, 91, 0.10f, 0.75f, new(30.5f, 36.5f, 0.45f, 0.36f, 0.4f), new(37.6f, 46.4f, 0.9f, 0.52f, 0.7f), new(48, 53, 1, 0.60f, 0.8f), new(53, 56, 1, 0.30f, 0.4f), new(56, 62, 1, 0.64f, 0.8f), new(65, 70, 1, 0.36f, 0.5f), new(70, 78, 1, 0.60f, 0.7f), new(80, 80.6f, 0.6f, 0.6f, 0.8f), new(82.6f, 86, 1, 0.30f, 0.5f), new(86, 94, 1, 0.56f, 0.7f),
+        new(95.6f, 98.2f, 1, 0.32f, 0.5f), new(98.2f, 103.4f, 1, 0.52f, 0.65f), new(104.4f, 108.3f, 0.95f, 0.45f, 0.75f), new(108.2f, 111.6f, 0.80f, 0.34f, 0.30f), new(111.5f, 117.9f, 0.95f, 0.48f, 0.80f), new(118.6f, 118.9f, 0.6f, 0.5f, 0.6f), new(119.5f, 120.4f, 1, 0.30f, 0.5f), new(120.4f, 126, 1, 0.50f, 0.7f),
         new(128, 137, 1, 0.58f, 0.8f), new(137, 142, 1, 0.28f, 0.4f), new(142, 158, 1, 0.54f, 0.8f), new(163, 180, 1, 0.58f, 0.8f), new(180, 190, 1, 0.34f, 0.5f), new(190, 214, 0.95f, 0.56f, 0.7f), new(222, 278, 0.9f, 0.50f, 0.7f));
 
     public override void Sky(SpaceSky sky)
     {
-        sky.Add(new SpacePlanet { Home = true, NoRing = true, HomeBright = 0.28f, Shone = new Vector3(0.010f, 0.022f, 0.026f), ShoneFrom = new Vector3(0.10f, 0.30f, 0.95f).Normalized(), Day = Ground.Day, At = Ground.World * 1000, Radius = Ground.Large * 1000, Lean = 0, Tip = 0, Kind = PlanetKind.Ice, Ice = 0.45f, Scale = 1.4f, Bright = 0.28f, Colours = [Ink.Of("#5a7480"), Ink.Of("#8ba4b0"), Ink.Of("#b9ccd6"), Ink.Of("#ccdbe4"), Ink.Of("#dfeaf1")], Air = Ink.Of("#b4ccd6"), CloudColour = Ink.Of("#d0dfe8"), Dusk = Ink.Of("#4a6068"), Clouds = 0.3f, DuskWide = 0.2f });
+        sky.Add(new SpacePlanet { Home = true, NoRing = true, HomeBright = 0.21f, Shone = new Vector3(0.010f, 0.022f, 0.026f), ShoneFrom = new Vector3(0.10f, 0.30f, 0.95f).Normalized(), Day = Ground.Day, At = Ground.World * 1000, Radius = Ground.Large * 1000, Lean = 0, Tip = 0, Kind = PlanetKind.Ice, Ice = 0.45f, Scale = 1.4f, Bright = 0.21f, Colours = [Ink.Of("#5a7480"), Ink.Of("#8ba4b0"), Ink.Of("#b9ccd6"), Ink.Of("#ccdbe4"), Ink.Of("#dfeaf1")], Air = Ink.Of("#b4ccd6"), CloudColour = Ink.Of("#d0dfe8"), Dusk = Ink.Of("#4a6068"), Clouds = 0.3f, DuskWide = 0.2f, AirWide = 1.5f });
         sky.Horizon = true; sky.Far = _ => new Vector3(0.0004f, 0.0006f, 0.0009f); sky.Stars = new StarsLook { Bright = 1.3f, Many = 16000 }; sky.StarsSeen = _ => 1;
     }
 
     public override void More(Node3D root, SpaceSeen seen)
     {
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/icering_view") }; Ground.Put(m, seen, Bands, RingFrom, RingTill, seen.Bodies.ToArray(), Far.Select(f => new Vector4(f.Run, f.Off, f.Size * 0.85f, f.Size)).ToArray());
-        m.Put("rg_pale", new Vector3(0.84f, 1.08f, 1.20f)); m.Put("rg_dim", new Vector3(0.026f, 0.082f, 0.084f)); m.Put("rg_night", new Vector3(0.0042f, 0.0100f, 0.0098f)); m.Put("rg_cold", new Vector3(0.66f, 0.95f, 0.90f)); m.Put("rg_warm", new Vector3(1, 1, 1)); m.Put("rg_stony", new Vector2(1, 1.4f)); m.Put("rg_depth", new Vector3(0.0004f, 0.0006f, 0.0009f)); m.Put("rg_calm", 0.32f); m.Put("rg_day", 0.72f); m.Put("rg_grain", RingGrain.Ice); m.Put("rg_grainy", 1); m.Put("rg_hair", 0.3f);
+        m.Put("rg_pale", new Vector3(0.84f, 1.08f, 1.20f)); m.Put("rg_dim", new Vector3(0.026f, 0.082f, 0.084f)); m.Put("rg_night", new Vector3(0.0042f, 0.0100f, 0.0098f)); m.Put("rg_cold", new Vector3(0.66f, 0.95f, 0.90f)); m.Put("rg_warm", new Vector3(1, 1, 1)); m.Put("rg_stony", new Vector2(1, 1.4f)); m.Put("rg_depth", new Vector3(0.0004f, 0.0006f, 0.0009f)); m.Put("rg_calm", 0.17f); m.Put("rg_quiet", new Vector2(9, 30)); m.Put("rg_lines", 0.6f); m.Put("rg_day", 0.72f); m.Put("rg_grain", RingGrain.Ice); m.Put("rg_grainy", 1); m.Put("rg_hair", 0.3f);
         seen.Dress(m); var dots = new SpaceDots(seen, m); root.AddChild(dots); var sheet = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_sheet"), RenderPriority = -69 }); sheet.Put("seen", dots.GetTexture()); sheet.Put("in_shade", 0.30f);
         root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(240000, 240000), SubdivideDepth = 24, SubdivideWidth = 24 }, Layers = 2, MaterialOverride = sheet, Position = new Vector3(0, -220, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
     }
