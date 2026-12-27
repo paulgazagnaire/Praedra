@@ -20,6 +20,8 @@ public sealed record StreamLook(float Deep, params (float Across, float Wide, fl
     public Vector2 At { get; init; }
     /// <summary>How far it bows aside, in kilometres, 50 km before and behind its middle (0: straight along the wind), and how much of it holes and rents take away (0: a whole stream, 1: they go right through).</summary>
     public float Bow { get; init; } public float Holes { get; init; }
+    /// <summary>Where it begins, in kilometres down the wind from its middle; it comes up torn, over some eight of them. Null: it runs in from the sheet's edge.</summary>
+    public float? Begins { get; init; }
 }
 
 /// <summary>
@@ -61,6 +63,7 @@ public static class SpaceStreams
                     float wisps = Math.Clamp(0.55f + 2.9f * (Cloud(x * 0.16f, y * 0.36f, z + 13, 6) - 0.5f), 0, 1.5f), lane = SpaceNoise.Ridge(new Vector3(x * 0.055f, y * 0.24f, z + 17), 4); all += body * (0.15f + 1.35f * wisps); dark = Math.Max(dark, body * SpaceNoise.Step(0.52f, 0.80f, lane));
                 }
                 if (l.Holes > 0 && all > 0) all *= 1 - l.Holes * SpaceNoise.Step(0.49f, 0.60f, Cloud(x * 0.13f + 0.09f * y, y * 0.20f, z + 23, 5));
+                if (l.Begins is { } first && all > 0) all *= SpaceNoise.Step(first, first + 8, x + 9 * (Cloud(x * 0.08f, y * 0.22f, z + 29, 4) - 0.5f));
                 float rim = SpaceNoise.Step(1, 0.35f, new Vector2(x / Long, y / Broad).Length() * 2); much[j * N + i] = SpaceNoise.Step(0, 1.25f, all) * rim; lanes[j * N + i] = 1 - 0.75f * dark;
             }
         });

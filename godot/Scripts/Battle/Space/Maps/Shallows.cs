@@ -56,11 +56,11 @@ public sealed class Shallows : SpaceMap
     static readonly BodyLook Pebble = BodyLook.Of(BodyStuff.Stone) with { Dark = new(0.030f, 0.040f, 0.036f), Pale = new(0.100f, 0.118f, 0.104f), Dust = new(0.085f, 0.105f, 0.092f), Tile = 210 };
 
     /// <summary>
-    /// What is left of the gas behind the black round the ships (Paul: "I love the layering of space stuff"): one thin torn sheet of it 48 km down, which swings round the planet in a bow, dives under its edge and comes out on the other side, and, in the far sky, one long
+    /// What is left of the gas behind the black round the ships (Paul: "I love the layering of space stuff"): one thin torn sheet of it 48 km down, which begins past the cloud (with an arm on both sides of it the cloud was the middle of a pinwheel), swings round the planet in a bow, dives under its edge and comes out on the other side, and, in the far sky, one long
     /// quiet band past the dark moon. Both at most half as bright as the gas was when it lay everywhere, both with holes that stars shine through, so that the cloud bank stays the one thing here to hide in.
     /// </summary>
     static readonly Vector2 Wind = new(0.829f, -0.559f), From = new(-0.60f, -0.80f);
-    static readonly StreamLook Torn = new(48000, (0, 4.4f, 1.2f)) { Seed = 24, At = new(5.9f, -48.1f), Bow = 12.3f, Holes = 0.6f, Lit = new(0.045f, 0.112f, 0.098f), Shade = new(0.0012f, 0.0050f, 0.0050f), Most = 0.7f, Pace = 5, Shadow = 3 }; // colder than the bank of the cloud, so that nobody takes it for a place to hide
+    static readonly StreamLook Torn = new(48000, (0, 4.4f, 1.2f)) { Seed = 24, At = new(5.9f, -48.1f), Bow = 12.3f, Holes = 0.6f, Begins = -22, Lit = new(0.045f, 0.112f, 0.098f), Shade = new(0.0012f, 0.0050f, 0.0050f), Most = 0.7f, Pace = 5, Shadow = 3 }; // colder than the bank of the cloud, so that nobody takes it for a place to hide
     ImageTexture _torn;
     public override void More(Node3D root, SpaceSeen seen) => SpaceStreams.Behind(root, seen, Wind, From, (Torn, _torn));
 
