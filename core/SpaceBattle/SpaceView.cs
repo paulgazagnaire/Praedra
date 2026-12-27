@@ -238,7 +238,7 @@ public sealed partial class SpaceBattle
     private GunView GunOf(SpaceShip s, int i, GunState g)
     {
         var b = s.Class.Batteries[i];
-        return new GunView(b.Arc, b.Gun, SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)), g.Booked.Count > 0 ? g.Booked[0].Target : -1, g.Turns.Length == 0 ? -1 : Math.Max(Tick, Due(g, b, 0)));
+        return new GunView(b.Arc, b.Gun, SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)), g.Booked.Count > 0 && !IsPair(g.Booked[0].Target) ? g.Booked[0].Target : -1, g.Turns.Length == 0 ? -1 : Math.Max(Tick, Due(g, b, 0)));
     }
 
     /// <summary>What a ship sees now. rule: m7-space-battle §13.2, §17.4</summary>
