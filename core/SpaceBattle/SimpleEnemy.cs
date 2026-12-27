@@ -37,7 +37,7 @@ public sealed class SimpleEnemy : ISpaceCommander
         if (v.Helpless == _side) { if (!_leaves) Leave(v, orders); _leaves = true; return orders; }
         _leaves = false;
         if (v.Tick % ThinkTicks != 0) return orders;
-        var own = v.Ships.Where(s => s.Side == _side && Armed(s)).ToList();
+        var own = v.Ships.Where(s => s.Side == _side && Armed(s) && !s.Docked).ToList(); // that one lies in its dock. rule: m7-space-battle §31.8
         var enemies = v.Ships.Where(s => s.Side != _side).ToList();
         if (enemies.Count > 0) _seen = v.Tick;
         var big = own.Where(s => Heavy(s.Class)).ToList();

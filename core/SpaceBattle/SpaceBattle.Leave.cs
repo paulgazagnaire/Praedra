@@ -90,7 +90,7 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>Why this ship can never leave this battle, as things stand: "dock" (a raid came for it, it lies there cold), "engines", "jump"; null when it can. rule: m7-space-battle §19.3, §31.8</summary>
-    private string? CannotLeave(SpaceShip s) => Scene.Task is { Kind: SpaceTaskKind.Raid } raid && raid.Ships.Contains(s.Id) ? ShipView.Dock : s.EnginesOut ? "engines" : s.Hits(SpaceSystem.Jump) >= SpaceDamage.Broken ? "jump" : null;
+    private string? CannotLeave(SpaceShip s) => Scene.Task?.Docks(s.Id) == true ? ShipView.Dock : s.EnginesOut ? "engines" : s.Hits(SpaceSystem.Jump) >= SpaceDamage.Broken ? "jump" : null;
 
     /// <summary>Its jump drive can count down now: nothing holds it, and it is not hot from a flight. rule: m7-space-battle §19.2, §21.1, m7-pursuit §C4</summary>
     private bool CountsDown(SpaceShip s) => s.JumpHeld == JumpHold.None && Tick >= Scene.HotUntil(s.Id, s.Side, Data.Params);

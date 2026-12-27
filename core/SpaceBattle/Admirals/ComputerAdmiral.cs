@@ -177,6 +177,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
 
     private void Give(SpaceOrder o)
     {
+        if (_p.View.Ship(o.Ship) is { Docked: true }) return; // it lies in its dock, nobody sends it anywhere. rule: m7-space-battle §31.8
         if (_p.Mine(o.Ship) is { } s)
         {
             if (s.Order?.Kind == SpaceOrderKind.Retreat && o.Kind is (SpaceOrderKind.Move or SpaceOrderKind.Attack or SpaceOrderKind.Escort)) return; // whoever goes home goes home: only Stop calls it back
@@ -188,7 +189,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
 
     private void Away(ShipView s)
     {
-        if (Picture.Drifts(s) || s.Docked || s.CannotLeave != null && s.Order?.Kind == SpaceOrderKind.Move) return;
+        if (Picture.Drifts(s) || s.CannotLeave != null && s.Order?.Kind == SpaceOrderKind.Move) return;
         Give(SimpleEnemy.Away(_p.View, s));
     }
 
