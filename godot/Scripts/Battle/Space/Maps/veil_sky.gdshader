@@ -24,15 +24,15 @@ void fragment() {
 	float many = far.z * crowd(qs); vec3 s = stars(qs * 26.0, px * 26.0, 0.55, 0.9, 1.0, many) + stars(qs * 61.0 + 7.3, px * 61.0, 0.5, 0.35, 0.8, many) + stars(qs * 9.0 + 3.1, px * 9.0, 0.35, 5.0, 1.5, many);
 	// the hollow: black, with stars, a breath of violet and thin dark threads that all run away from the star
 	vec3 c = vec3(0.0012, 0.0008, 0.0026) + vec3(0.012, 0.005, 0.028) * a.a * a.a * a.a + vec3(0.048, 0.008, 0.024) * a.r * a.r * a.r + s;
-	c += vec3(0.043, 0.30, 0.29) * a.g * a.g * (0.35 + 1.3 * g0.y);
+	c += vec3(0.034, 0.235, 0.225) * a.g * a.g * (0.35 + 1.3 * g0.y);
 	// the star itself, and those that were born with it
 	vec3 to = normalize(vec3(born.x * 2600.0 - eye.x, -(2600.0 + eye.y), born.y * 2600.0 - eye.z)); vec3 look = normalize(sky_from * half_ray(SCREEN_UV)); vec3 e1 = normalize(cross(to, vec3(0.0, 0.0, 1.0))), e2 = cross(e1, to); vec2 at = vec2(dot(look, e1), dot(look, e2)) / max(dot(look, to), 0.05); float one = length(fwidth(at)) * 0.7071;
-	for (int k = 0; k < 6; k++) { vec3 h = hash3(vec2(float(k), 3.0)); vec2 p = k == 0 ? vec2(0.0) : (h.xy - 0.5) * vec2(0.085, 0.060); float big = k == 0 ? 1.0 : 0.10 + 0.22 * h.z, r = length(at - p); c += mix(vec3(0.72, 0.88, 1.0), vec3(1.0), big) * big * (5.0 * exp(-r * r / (one * one * (1.5 + 5.0 * big))) + 0.000018 / (r * r + 0.00003)); }
+	for (int k = 0; k < 6; k++) { vec3 h = hash3(vec2(float(k), 3.0)); vec2 p = k == 0 ? vec2(0.0) : (h.xy - 0.5) * vec2(0.085, 0.060); float big = k == 0 ? 1.0 : 0.10 + 0.22 * h.z, r = length(at - p); c += mix(vec3(0.72, 0.88, 1.0), vec3(1.0), big) * big * (3.0 * exp(-r * r / (one * one * (1.5 + 5.0 * big))) + 0.000012 / (r * r + 0.00003)); }
 	// the cloud round it: a thin hot skin where the light hits it, rose behind, violet and then dark deeper in
 	vec2 lit = w.gb / max(w.r, 0.04); float away = smoothstep(0.35, 1.25, length(q1 - born)); // rose near the star, violet far from it
 	vec3 skin = mix(vec3(1.9, 0.95, 0.88), vec3(0.95, 0.42, 0.95), away), folds = mix(mix(vec3(0.075, 0.014, 0.050), vec3(0.80, 0.12, 0.23), smoothstep(0.10, 0.60, lit.y)), mix(vec3(0.030, 0.013, 0.075), vec3(0.36, 0.09, 0.36), smoothstep(0.10, 0.60, lit.y)), away);
 	vec3 cloud = vec3(0.0045, 0.0018, 0.0070) + folds * lit.y * (0.10 + lit.y) * (0.45 + 1.3 * g1.y) + skin * lit.x * lit.x * (0.5 + 1.0 * g1.z);
-	cloud = mix(cloud, vec3(dot(cloud, vec3(0.30, 0.45, 0.25))), 0.16) * mix(1.0, 0.80, away); // paler and darker than the clouds in the fight, or the eye goes to the edge of the picture
+	cloud = mix(cloud, vec3(dot(cloud, vec3(0.30, 0.45, 0.25))), 0.16) * mix(0.72, 0.62, away); // paler and darker than the clouds in the fight, or the eye goes to the edge of the picture
 	cloud *= 1.0 - 0.80 * smoothstep(FLAT, 2.0, out_far); // from low down the wall stands behind the ships: dark there
 	if (out_far > 1.3 && w.r > 0.05) { // and where the light of its edges ends it is not simply black: broad faint folds, each a little lighter on the side of the star
 		float n = banks(q1), face = clamp(0.36 + 2.6 * (n - banks(q1 + normalize(born - q1) * 0.060)), 0.0, 1.0);
