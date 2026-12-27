@@ -13,6 +13,7 @@ public sealed partial record SpaceScene
     private static readonly int[] ContactRingsM = { 2_000, 3_500, 5_000 };
     private const int ContactPlaces = 8, ContactWays = 24;                     // so many places on a ring, and so many directions, are tried
     private const long ContactLaneM = 700;                                     // so much room beside the line between the two: nothing stands in the way of the first shells
+    private const long ContactLeastM = 2_000;                                  // no ship that has to make room for a rock or a cloud comes nearer than this to one of the others
     private const long ContactEdgeM = 1_500;                                   // the hunters' middle is so far inside the edge
 
     /// <summary>
