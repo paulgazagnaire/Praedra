@@ -60,7 +60,7 @@ public sealed class Charter : SpaceMap
     ];
     static readonly BodyLook Grey = new() { Dark = new(0.040f, 0.041f, 0.045f), Pale = new(0.165f, 0.160f, 0.150f), Dust = new(0.14f, 0.135f, 0.125f), Dusty = 0.30f, Edge = 1.0f, Bump = 1.1f };
     static readonly BodyLook Lamplit = Grey with { Ember = (new Vector3(0, 0.02f, -0.2f), new Vector3(0, 0.02f, 0.45f), new Vector3(9f, 6.6f, 3.6f), 0.34f) }; // the light of the hall on its walls
-    static readonly BodyLook Quarried = Grey with { Ember = CharterParts.QuarryLight };
+    static readonly BodyLook Quarried = Grey with { Ember = CharterParts.QuarryLight, Tile = 330, Bump = 1.7f, Dusty = 0.12f };
     static SpaceForm Broken(bool upper) => SpaceForms.Rock(7, 30, new(1.05f, 0.92f, 1), carve: (q, d) => CharterParts.MoonCut(q, d, upper), seen: CharterParts.MoonSeen);
     static readonly Lazy<Dictionary<int, SpaceForm>> Stones = new(() => new() { [1] = SpaceForms.Rock(61, 80, new(1.12f, 0.74f, 0.96f), carve: CharterParts.DockCut), [2] = SpaceForms.Rock(23, 80, new(0.98f, 0.62f, 1.10f), carve: CharterParts.GunCut), [95] = SpaceForms.Rock(95, 56), [183] = SpaceForms.Rock(183, 36), [52] = SpaceForms.Rock(52, 36), [7] = Broken(false), [9] = Broken(true), [8] = SpaceForms.Rock(8, 15) });
     SpaceBody[] _solid; public override IEnumerable<SpaceBody> Bodies() => _solid ??= [.. Built(), .. Beacons.Select(b => new SpaceBody(Stones.Value[b.Seed], BodyStuff.Stone, new Vector3(b.East, b.Lift, -b.North), b.Size, b.Turn) { Stretch = b.Long, Kind = b.Kind, Look = b.Seed == 1 ? Lamplit : Grey }), .. Remains()];

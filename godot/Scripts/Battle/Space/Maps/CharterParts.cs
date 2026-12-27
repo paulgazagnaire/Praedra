@@ -58,6 +58,7 @@ static class CharterParts
                 var bar = Under(stone with { Colour = stone.Colour * 0.7f }, y0); foreach (int w in new[] { -1, 1 }) Front(down, end - 0.05f, c + (w * 0.33f - 0.035f) * free, c + (w * 0.33f + 0.035f) * free, radius - 40, bar, true); Front(end - 0.40f, end - 0.05f, c - free, c + free, radius - 44, bar, true); down = end;
             }
         }
+        for (float a = Flank - 44; a < Flank + 44; a += 2) { if (Math.Min(Crest(a), Crest(a + 2)) < 40) continue; Vector3 S(float round, float y) => Leans.Transposed() * (Way(round) * 780 + Y * y); k.Part(); k.Face(S(a, Seam + 6), S(a + 2, Seam + 6), S(a + 2, -Seam - 6), S(a, -Seam - 6), Way(a + 1), Rock, false); } // where the two pieces of its rock meet (MoonCut)
         // the gates: a pale frame, and deep inside gallery over gallery of a reading hall, the light of it falling out
         foreach (float side in new[] { 75f, 195f, 315f })
         {
@@ -102,10 +103,10 @@ static class CharterParts
         }
     }
 
-    // What is left of the first moon under and beside the Tabularium, metres from the middle of the library, as it leans. Where ships fly it stays within the library's own wall, and it is made in two pieces that part two metres over and under that height: so the wall a ship finds there is the library's own, and its circle in the rules is the whole truth.
+    // What is left of the first moon under and beside the Tabularium, metres from the middle of the library, as it leans. Where ships fly it stays within the library's own wall, and it is made in two pieces that end just over and just under that height, with a strip of the library's own shape between them: so the wall a ship finds there is the library's, and its circle in the rules is the whole truth.
     public const float Lean = -13; public static readonly Basis Leans = new(Vector3.Right, Mathf.DegToRad(Lean)); // the library leans to the player, so that one looks down its well; its rock leans with it
     public const float MoonSize = 980; public static readonly Vector3 MoonAt = new(-190, -750, 110);
-    const float Flank = 270, Sill = -372; // the side up which the rock stands, degrees round it (0 is south, 90 east); the sill of the gates
+    const float Flank = 270, Sill = -372, Seam = 6; // the side up which the rock stands, degrees round it (0 is south, 90 east); the sill of the gates; so far over and under the height of the ships its two pieces end
     static readonly (float Round, float Top, float Face, float Tread, float Half, float Bench, int Benches, bool Lived)[] Quarries = [(330, Sill, 870, 52, 430, 92, 5, true), (256, -190, 850, 95, 300, 140, 3, false)]; // where the rock was cut, under a gate and on the flank in the sun: from what height, how far out the first wall stands, how deep a bench is, half its width, how high a bench is and how many; whether anybody still works in it
     static readonly (Vector3 At, float Wide)[] Shoulders = [(Way(330) * 600 - Y * 700, 500), (Way(256) * 620 - Y * 500, 450)]; // and the shoulders of rock that they were cut into
     static Vector3 Way(float round) => new(MathF.Sin(Mathf.DegToRad(round)), 0, MathF.Cos(Mathf.DegToRad(round)));
@@ -125,7 +126,7 @@ static class CharterParts
             d = Math.Min(d, SpaceForm.Most(far - 796 - 44 * chunk - 34 * rough, (p.Y - Crest(round) - 60 * chunk - 30 * rough) * 0.7f, 14) * 0.7f);
             foreach (var (at, wide) in Shoulders) d = Math.Min(d, (((p - at) / new Vector3(1, 0.9f, 1)).Length() - wide - 70 * chunk - 60 * rough) * 0.7f);
         }
-        d = Math.Max(d, Math.Max((new Vector2(level.X, level.Z).Length() - 808 - Math.Max(0, -level.Y - 170) * 1.5f - Math.Max(0, level.Y - 150) * 0.25f) * 0.55f, upper ? 2 - level.Y : level.Y + 2)); // where ships fly it stays within the library's own wall
+        d = Math.Max(d, Math.Max((new Vector2(level.X, level.Z).Length() - 808 - Math.Max(0, -level.Y - 170) * 1.5f - Math.Max(0, level.Y - 150) * 0.25f) * 0.55f, upper ? Seam - level.Y : level.Y + Seam)); // where ships fly it stays within the library's own wall
         for (int g = 0; g < 3; g++) d = Math.Max(d, -Math.Max(Math.Max(MathF.Abs(p.Dot(Way(90 + g * 120 + 90))) - 236, Sill - p.Y), 560 - p.Dot(Way(90 + g * 120)))); // before each gate a landing cut flat
         foreach (var (at, top, face, tread, half, high, many, _) in Quarries) // and the quarries, bench under bench
         {
