@@ -103,7 +103,12 @@ public sealed class DustRing : SpaceMap
         // swarms: dense along both sides of every bank, thin in the middle of a lane, and here and there knotted
         (float S, float Off) Swarm(Func<double> r, float spread)
         {
-            float s = (float)(r() * 2 - 1) * 13000; int k = (int)(r() * Sides.Length * 1.10f); if (r() < 0.84) { const float Each = 2700; float knot = (MathF.Floor(s / Each + k * 0.37f) + SpaceLook.Hash((int)MathF.Floor(s / Each + k * 0.37f), k, 931)) * Each; s = Mathf.Lerp(s, knot, 0.72f); }
+            const float Each = 2300; float s = (float)(r() * 2 - 1) * 13000; int k = (int)(r() * Sides.Length * 1.10f); bool stray = r() > 0.84;
+            for (int tries = 0; !stray && tries < 8; tries++) // a third of the knots is missing and the others are very unlike in number and size, or they stand in a row like lamp posts
+            {
+                int n = (int)MathF.Floor(s / Each + k * 0.37f); float many = SpaceLook.Hash(n, k, 932); if (many < 0.34f || r() > many * many) { s = (float)(r() * 2 - 1) * 13000; continue; }
+                s = Mathf.Lerp(s, (n + SpaceLook.Hash(n, k, 931) - k * 0.37f) * Each, 0.35f + 0.50f * SpaceLook.Hash(n, k, 933)); break;
+            }
             return (s, k < Sides.Length ? Sides[k] + spread * (float)(r() + r() + r() - 1.5) : (float)(r() * 2 - 1) * 6500);
         }
         (Vector3, float) In(Func<double> r, float deep, float low, float high, float spread) { var (s, off) = Swarm(r, spread); float size = low + (high - low) * (float)Math.Pow(r(), 2.4); var p = At(s, off); return (new Vector3(p.X, -deep - size - (float)(r() * r()) * 260, p.Z), size); }
