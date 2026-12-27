@@ -61,6 +61,23 @@ public class SpaceRecordTests(Xunit.Abstractions.ITestOutputHelper output)
         finally { Directory.Delete(dir, true); }
     }
 
+    // m7-space-battle §26.1 (QA-256): fought again, the defender's front lies where it lay, and with it the edge that closes: at every place, whoever attacks from whichever start, turned round as well, in the
+    // wide field as well. It lies across the way between the two starts, and The Ice Ring has starts of its own for an attacker from the north: its records had the other ones
+    [Fact]
+    public void TheFrontLiesWhereItLay()
+    {
+        var (hand, collective, huge) = (SpaceFleet.Parse("Mandate+Writ*2"), SpaceFleet.Parse("Rake+Wasp*2"), SpaceFleet.Parse("Edict+Writ"));
+        int own = 0;
+        foreach (var place in SpaceGround.All(Design)) foreach (int turn in new[] { 0, 90, 180, 270 }) foreach (var (first, second) in new[] { (hand, collective), (collective, hand), (huge, collective), (collective, huge) })
+            for (int attacker = 0; attacker < 2; attacker++)
+            {
+                var ground = place.Turned(turn, false); var b = SB.Create(SpaceScene.Of(ground, first, second, attacker, 1, Real), Real, 1);
+                Assert.Equal((place.Id, turn, attacker, b.Scene.Third), (place.Id, turn, attacker, SpaceRecord.Of(b.Record.Lines()).Begin(Design, Real).Scene.Third));
+                if (ground.Between(first, second, attacker, Real).Sides.SequenceEqual(ground.Comes)) own++;
+            }
+        Assert.True(own > 0, "no place has starts of its own for its attackers: this test looks at nothing");
+    }
+
     // m7-space-battle T140: a person with a pointer: previews that move, wait, take in several ships and several points, orders with the way that was shown, at once, late or
     // after a look elsewhere, with the clock stopped or running. What was only looked at leaves nothing in the record
     [Theory]
