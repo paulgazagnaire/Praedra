@@ -306,7 +306,7 @@ public sealed partial class ComputerAdmiral
     }
 
     /// <summary>
-    /// One badly hurt big ship may go while the others fight on: they are enough without it, and nothing holds it here. It goes when it would not live half as long again as its way out takes if it stayed, and does
+    /// One badly hurt big ship may go while the others fight on: they are enough without it, and nothing holds it here. It goes when it would not live twice as long as its way out takes if it stayed, and does
     /// when it goes now; when that is too late it stays and fires. rule: m7-space-battle §30.6 (board order 87)
     /// </summary>
     private bool Hurt(ShipView s)

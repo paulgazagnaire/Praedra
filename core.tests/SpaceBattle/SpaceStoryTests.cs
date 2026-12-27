@@ -376,7 +376,7 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
                     Assert.True(s.Worth > 0 && s.Percent is >= 8 and <= 100, $"{s}");
                     if (s.Own >= 0) Assert.Equal(side, b.Ships[s.Own].Side);
                     if (s.Enemy >= 0) Assert.Equal(1 - side, b.Ships[s.Enemy].Side);
-                    if (s.Friend >= 0) Assert.Equal(s.Kind is StoryKind.Swarmed or StoryKind.Bombed ? 1 - side : side, b.Ships[s.Friend].Side);
+                    if (s.Friend >= 0) Assert.Equal(s.Kind is StoryKind.Swarmed or StoryKind.Bombed or StoryKind.Ignored ? 1 - side : side, b.Ships[s.Friend].Side); // Ignored: the other enemy that all guns were on
                     int dead = s.Kind switch { StoryKind.Together => s.Enemy, StoryKind.Swarmed or StoryKind.Alone => s.Own, _ => -1 };
                     if (dead >= 0) Assert.Equal(ShipFate.Destroyed, b.Ships[dead].Fate);
                     if (s.Kind == StoryKind.Ignored) Assert.DoesNotContain(fired, f => f.Target == s.Enemy && f.Tick > s.From && f.Tick < s.To);
