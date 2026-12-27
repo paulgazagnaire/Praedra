@@ -55,7 +55,7 @@ public class SpaceReachTests(ITestOutputHelper output)
         Assert.True(there.Max() <= 80, $"in reach only after {there.Max()} s");
     }
 
-    // m7-space-battle T622: a Writ at full speed turns to attack one Rake and is told in the middle of the turn, after 2 to 4 s, to attack another one almost straight behind it: its nose goes on turning to one side,
+    // m7-space-battle T640: a Writ at full speed turns to attack one Rake and is told in the middle of the turn, after 2 to 4 s, to attack another one almost straight behind it: its nose goes on turning to one side,
     // its way would be shorter round the other. It brakes at once and does not glide on until its nose is round: at most 200 m further that way than its brakes need (876 before), 120 on average (268)
     [Fact]
     public void ItBrakesWhileItTurns()
@@ -89,7 +89,7 @@ public class SpaceReachTests(ITestOutputHelper output)
         static SpaceStart Round(int degrees) => At("Rake", SpaceMath.Scale(5000, SpaceMath.Sin(SpaceMath.Wrap(degrees * (long)Deg))), SpaceMath.Scale(5000, SpaceMath.Cos(SpaceMath.Wrap(degrees * (long)Deg))) - 1000, 0);
     }
 
-    // m7-space-battle T623: a Wasp and a Writ at full speed are called back to a friend 5 km off, 150 to 180 degrees behind them: they brake while the nose comes round, at most 300 m further than the
+    // m7-space-battle T641: a Wasp and a Writ at full speed are called back to a friend 5 km off, 150 to 180 degrees behind them: they brake while the nose comes round, at most 300 m further than the
     // brakes need (1,080 and 680 before, in a wide bend at full speed)
     [Theory]
     [InlineData("Wasp", "Barricade", "Mandate")]
@@ -119,7 +119,7 @@ public class SpaceReachTests(ITestOutputHelper output)
         Assert.True(further.Max() <= 300, $"{further.Max()} m further than the brakes need");
     }
 
-    // m7-space-battle T624: friend and enemy pass one another, and the place of an escort 5 km away swings round its friend faster than any ship can fly. The escort flies to its friend all the same:
+    // m7-space-battle T642: friend and enemy pass one another, and the place of an escort 5 km away swings round its friend faster than any ship can fly. The escort flies to its friend all the same:
     // after 30 s the Wasp is within 2 km of its Rake (4.8 km before: it flew along with the swing of its place). A Writ is slower than its Decree II, which comes toward it: they meet, and after 50 s it
     // is within 2 km (5.9 km before: it flew beside its friend the way that one flew, and never to it)
     [Theory]

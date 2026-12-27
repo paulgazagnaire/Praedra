@@ -232,7 +232,7 @@ internal struct Escorter
     private readonly void Dart(in Motion m, (long X, long Y) a, (long X, long Y) b, in Motion friend, bool there, long dx, long dy, long d, out long wx, out long wy)
     {
         long px = (b.X - a.X) * 1000 / PaceTicks, py = (b.Y - a.Y) * 1000 / PaceTicks, v = _way * DartOverPercent / 100;
-        // far off, its place counts as if it flew along with the friend, and it goes there at full speed. Where friend and enemy pass one another the place swings round the friend faster than any ship can
+        // far off, its place counts as if it flew along with the friend. Where friend and enemy pass one another the place swings round the friend faster than any ship can
         // fly: whoever copies that from kilometres away flies off to somewhere else. rule: m7-space-battle §8 (Escort), order 175
         bool afar = _p.RealShells && d >= 2 * _circle;
         if (afar) (px, py) = (friend.VX, friend.VY);
@@ -260,7 +260,7 @@ internal struct Escorter
             long g = Math.Max(1, SpaceMath.Length(gx, gy));
             gx = gx * 1000 / g; gy = gy * 1000 / g;
         }
-        else v = afar ? _top : Math.Max(v, Math.Min(_top, SpaceMath.Length(px + gx * _top / 1000, py + gy * _top / 1000)));
+        else v = Math.Max(v, Math.Min(_top, SpaceMath.Length(px + gx * _top / 1000, py + gy * _top / 1000)));
         // so much along the way round that the whole is as fast as wanted
         long with = (px * gx + py * gy) / 1000, meets = with * with + v * v - p * p;
         if (afar && p >= v)
