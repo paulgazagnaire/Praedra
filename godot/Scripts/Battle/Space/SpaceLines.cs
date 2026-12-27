@@ -160,7 +160,8 @@ public partial class SpaceLines : Node3D
     public Func<Vector3, bool> Open; /// <summary>Whether the ship itself stands in the picture and under no panel; one in the mere shade of a panel gets the side on which its name can be read.</summary>
     public Func<Vector3, bool> Stands;
     /// <summary>How much room the bars of this ship take beyond its name, in pixels of a picture 1,920 wide. Nothing: there are none.</summary>
-    public Func<int, float> Under; readonly Dictionary<Node3D, float> _below = new();
+    public Func<int, float> Under; /// <summary>A place where something else is written: no name lies over it.</summary>
+    public (Vector2 At, float Reach)? Clear1; readonly Dictionary<Node3D, float> _below = new();
     Vector2 _toCamera; /// <summary>The point of the plane that lies behind a ship for the camera: the ship's own place, but for one that has risen over a friend (SpaceLevels).</summary>
     Vector2 Flat(Node3D ship) => new Vector2(ship.Position.X, ship.Position.Z) - _toCamera * (ship.Position.Y / Mathf.Tan(Mathf.DegToRad(SpaceLook.Slant)));
     bool Hidden(Title w) { if (Open == null || !(Stands ?? Open)(w.Ship.Position)) return false; var o = Flat(w.Ship); foreach (var q in w.Spots) { var high = (q - o).Normalized() * (w.High * w.Grow * 0.36f); if (!Open(new Vector3(q.X + high.X, 0, q.Y + high.Y)) || !Open(new Vector3(q.X - high.X, 0, q.Y - high.Y))) return true; } return false; } // where Free last looked; a ship that is out of the picture keeps its name where it is
@@ -192,6 +193,7 @@ public partial class SpaceLines : Node3D
                 if (b.Ship == w.Ship) continue; float off = e.Length() - b.Ring; if (off < 0) crowded += Crowds; else if (off < gap * 2 && mine >= 0) crowded += Crowds * 0.6f; // just outside another ship's ring it reads as the name of that one
                 if (i == 3 && mine >= 0 && off < mine * 2 && Beside(b, p, yaw) < mine * (room > 0 ? 1.15f : 1) && Beside(b, own.Value.At, yaw) > 0) return false; // two hulls over one another have no side of their own. Never nearer to another ship than to its own, rather no name at all (the Admiral, 26 December, 14:08)
             }
+            if (Clear1 is { } c && (p - c.At).LengthSquared() < (half + c.Reach) * (half + c.Reach)) return false;
             foreach (var n in _laid) { if (n == w) continue; float far = half + n.High * n.Grow * 0.36f + room; foreach (var q in n.Spots) if ((p - q).LengthSquared() < far * far) return false; }
         }
         // the bars beyond the name, as wide as they are drawn: three spots are enough
