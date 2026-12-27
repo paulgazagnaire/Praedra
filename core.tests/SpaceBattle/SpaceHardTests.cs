@@ -189,8 +189,9 @@ public class SpaceHardTests(ITestOutputHelper output)
         Assert.True(went >= 2, $"only {went} of four starts let it go at all");
     }
 
-    // m7-space-battle T699: who came for a place wins the fight first. Among the Dead, four starts: how often Hard sends a big ship to stand there while two big enemies are within 5 km of it and nobody has
-    // stood there for most of the time yet, and how often without the rule
+    // m7-space-battle T699: who came for a place wins the fight first. Among the Dead, four starts: for how many seconds a big ship of Hard is told to stand there while two big enemies are within 5 km of it and nobody has
+    // stood there for most of the time yet, and for how many without the rule. The order to stand there is the one without a heading: every move of the fight has one, and some of them end at the place because the fight is there.
+    // Until 2026-12-27 it counted how often a move to the place was ordered, whatever it was for: 286 of 307 were one Mandate, told again twice a second, and a third Dodger in the row ended that
     [Fact]
     public void FirstTheFightThenThePlace()
     {
@@ -204,20 +205,18 @@ public class SpaceHardTests(ITestOutputHelper output)
                 while (b.Result == null && b.Tick < 2400)
                 {
                     b.Step();
-                    foreach (var o in a.Think(b.View(side)))
-                    {
-                        if (o is { Kind: SpaceOrderKind.Move, Points: { IsEmpty: false } way } && o.Ship < b.Ships.Count && b.Ships[o.Ship] is { Class.Small: false } s && place.Has(way[^1].X, way[^1].Y)
-                            && b.Ships.Count(f => f.Side != side && !f.Gone && !f.Class.Small && SpaceMath.Length(f.Motion.Xmm - s.Motion.Xmm, f.Motion.Ymm - s.Motion.Ymm) < 5_000_000) > 1
-                            && b.View(side).TaskHeld.Ticks * 100 < b.Scene.Task.Ready * 60) Interlocked.Increment(ref parked);
-                        b.Submit(o);
-                    }
+                    if (b.Tick % 10 == 0 && b.View(side).TaskHeld.Ticks * 100 < b.Scene.Task.Ready * 60)
+                        foreach (var s in b.Ships.Where(s => s.Side == side && !s.Gone && !s.Class.Small))
+                            if (s.CurrentOrder is { Kind: SpaceOrderKind.Move, Facing: null, Points: { IsEmpty: false } way } && place.Has(way[^1].X, way[^1].Y)
+                                && b.Ships.Count(f => f.Side != side && !f.Gone && !f.Class.Small && SpaceMath.Length(f.Motion.Xmm - s.Motion.Xmm, f.Motion.Ymm - s.Motion.Ymm) < 5_000_000) > 1) Interlocked.Increment(ref parked);
+                    foreach (var o in a.Think(b.View(side))) b.Submit(o);
                     foreach (var o in you.Think(b.View(fight.Side))) b.Submit(o);
                 }
             });
             return parked;
         }
         var hard = Real.Admirals[(int)AdmiralGrade.Hard]; int later = Parked(hard), atOnce = Parked(hard with { PlaceLater = false });
-        output.WriteLine($"sent to the place under fire: {later}, without the rule {atOnce}");
+        output.WriteLine($"told to stand at the place under fire: {later} s, without the rule {atOnce} s");
         Assert.True(atOnce >= 40); Assert.True(later * 3 <= atOnce);
     }
 
