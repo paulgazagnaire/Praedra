@@ -35,6 +35,9 @@ new(8.8f, 13.7f, 0.80f, 0.44f, 0.22f), new(13.7f, 13.95f, 0.95f, 0.76f, 0.5f), n
     /// <summary>The same in the field that is worked out now: an Edict's is wider.</summary>
     static RingGround Here => Ground.In(SpaceLook.Span > 20000);
 
+    /// <summary>For the small chart: the streams, the moon's lane and the shadow (RingGround.OnChart).</summary>
+    internal static (float From, float Lane, float Sun) OnChart(float east, float south) => Ground.OnChart(east, south, [new(5.78f, 0.435f, 1.35f, 1.25f)]);
+
     public override void Sky(SpaceSky sky)
     {
         sky.Add(new SpacePlanet
@@ -137,7 +140,7 @@ new(8.8f, 13.7f, 0.80f, 0.44f, 0.22f), new(13.7f, 13.95f, 0.95f, 0.76f, 0.5f), n
     static readonly Lazy<(int Form, Transform3D At)[]> Onward = new(() =>
     {
         var r = SpaceLook.Rng(2028); var all = new List<(int, Transform3D)>(); var taken = new List<(Vector2 At, float R)>(); const float From = 7000, Till = 21000; int k = 0;
-        foreach (var (many, low, high, room) in new[] { (34, 190f, 340f, 260f), (58, 90f, 175f, 150f), (110, 32f, 75f, 110f) }) // for every kilometre of river as many as in the field
+        foreach (var (many, low, high, room) in new[] { (34, 190f, 340f, 260f), (58, 90f, 175f, 150f), (80, 32f, 75f, 110f) }) // for every kilometre of river about as many as in the field
             for (int i = 0; i < many; i++) for (int tries = 0; tries < 200; tries++)
             {
                 float s = Mathf.Lerp(From, Till, (float)r()) * (r() < 0.5 ? -1 : 1), off = (float)(r() + r() - 1) * 1250, size = Mathf.Lerp(low, high, (float)Math.Pow(r(), 1.5)); var p = River(s, off); var q = new Vector2(p.X, p.Z);
@@ -154,7 +157,7 @@ new(8.8f, 13.7f, 0.80f, 0.44f, 0.22f), new(13.7f, 13.95f, 0.95f, 0.76f, 0.5f), n
         return MathF.Abs(y) < Half * Ground.Lane.X * shut * shut && SpaceForm.Hash((int)s, (int)off, 0, 5) > 0.12f;
     }
 
-    const float InShade = 0.07f; public override Func<Vector3, float> Dusk(Basis sky) => Here.Night(sky, InShade);
+    const float InShade = 0.10f; public override Func<Vector3, float> Dusk(Basis sky) => Here.Night(sky, InShade);
     public override bool Mixed => true;
     public override float Quieter => 0.67f; // the Admiral, order 198
     public override float Furrow => 20;
@@ -169,7 +172,7 @@ new(8.8f, 13.7f, 0.80f, 0.44f, 0.22f), new(13.7f, 13.95f, 0.95f, 0.76f, 0.5f), n
         yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(1400, 74, r => { var (p, size) = In(r, 0, 3, 14, 1800); return (p with { Y = (float)(r() * 2 - 1) * 60 }, size); })) { Look = Stone, Drift = drift, Haze = (900, 9000), InWide = at => Back(at, 0) };
         foreach (var kind in Onward.Value.GroupBy(o => o.Form).OrderBy(g => g.Key)) yield return new StrewnLook(Forms.Value[kind.Key], Pale(kind.Key % 10) ? BodyStuff.Rubble : BodyStuff.Stone, [.. kind.Select(o => o.At)]) { Look = Pale(kind.Key % 10) ? Stone : Hard, Haze = (900, 9000), Shades = true };
         // and it is not the only one: two thinner streams of small stones, in the ring itself and so deep under everything that flies
-        foreach (var (off, wide, many, seed) in new[] { (-5300f, 500f, 420, 77), (7300f, 700f, 620, 78) })
+        foreach (var (off, wide, many, seed) in new[] { (-5300f, 500f, 320, 77), (7300f, 700f, 460, 78) })
             yield return new StrewnLook(b, BodyStuff.Stone, StrewnLook.Strew(many, seed, r => { float size = 9 + 62 * (float)Math.Pow(r(), 4.0); var p = River((float)(r() * 2 - 1) * 19000, off + (float)(r() + r() + r() - 1.5) / 1.5f * wide); return (new Vector3(p.X, -190 - size - 60 * (float)r(), p.Z), size); })) { Look = Dim(Hard, 0.8f), Drift = drift, Haze = (900, 9000), Shades = true };
         // the ring itself: single stones over all of it, under the ships and a little above them
         yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(3600, 75, r => { float s = (float)(r() * 2 - 1) * 17000, off = -8500 + (float)r() * 22000; var p = River(s, off); return (new Vector3(p.X, 60 - 400 * (float)r(), p.Z), 6 + 60 * (float)Math.Pow(r(), 7)); })) { Look = Dim(Stone, 0.9f), Drift = drift, Haze = (900, 9000) };

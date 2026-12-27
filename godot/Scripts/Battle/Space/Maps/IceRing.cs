@@ -25,6 +25,13 @@ public sealed class IceRing : SpaceMap
         new(30.8f, 31.6f, 1, 0.32f, 0.5f), new(31.6f, 34.8f, 1, 0.52f, 0.7f), new(35.4f, 38.5f, 1, 0.56f, 0.8f), new(38.5f, 39.9f, 1, 0.30f, 0.4f), new(39.9f, 43.2f, 0.9f, 0.52f, 0.8f), new(43.7f, 45.6f, 0.45f, 0.48f, 0.7f));
     static RingGround Here => Ground.In(SpaceLook.Span > 20000);
 
+    /// <summary>For the small chart: the streams, the lanes of the giants and the shadow (RingGround.OnChart).</summary>
+    internal static (float From, float Lane, float Sun) OnChart(float east, float south) => Ground.OnChart(east, south, Swept.Value);
+    static readonly Lazy<Vector4[]> Swept = new(() => [.. Giants.Select(g =>
+    {
+        var at = Ground.Lies(g.East, -g.North); float a = g.Turn + Mathf.DegToRad(Ground.Side) + at.X / Ground.Far, c = MathF.Cos(a), s = MathF.Sin(a); return new Vector4(at.X, at.Y, MathF.Sqrt(g.Long * g.Long * s * s + g.Broad * g.Broad * c * c), MathF.Sqrt(g.Long * g.Long * c * c + g.Broad * g.Broad * s * s));
+    })]);
+
     public override void Sky(SpaceSky sky)
     {
         sky.Add(new SpacePlanet { Home = true, NoRing = true, HomeBright = 0.21f, Shone = new Vector3(0.010f, 0.022f, 0.026f), ShoneFrom = new Vector3(0.10f, 0.30f, 0.95f).Normalized(), Day = Here.Day, At = Here.World * 1000, Radius = Here.Ball * 1000, Lean = 0, Tip = 0, Kind = PlanetKind.Ice, Ice = 0.45f, Scale = 1.4f, Bright = 0.21f, Colours = [Ink.Of("#5a7480"), Ink.Of("#8ba4b0"), Ink.Of("#b9ccd6"), Ink.Of("#ccdbe4"), Ink.Of("#dfeaf1")], Air = Ink.Of("#b4ccd6"), CloudColour = Ink.Of("#d0dfe8"), Dusk = Ink.Of("#4a6068"), Clouds = 0.3f, DuskWide = 0.2f, AirWide = 1.5f });

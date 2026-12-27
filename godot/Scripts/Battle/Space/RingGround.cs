@@ -51,6 +51,20 @@ public sealed record RingGround
         var along = sky * Along; var to = sky * To; float a = Mathf.DegToRad(Shade); return p => { float x = p.Dot(along) / 1000, y = Far - p.Dot(to) / 1000, beyond = x * MathF.Sin(a) + y * MathF.Cos(a), aside = x * MathF.Cos(a) - y * MathF.Sin(a), soft = Soft * (0.20f + 0.010f * beyond); return Mathf.Lerp(least, 1, SpaceForm.Soft(-soft, soft, MathF.Abs(aside) - Large)); };
     }
 
+    /// <summary>Where a spot of the field (kilometres east and south) lies along the ring and outward from the field's middle.</summary>
+    public Vector2 Lies(float east, float south) { float x = east * Along.X + south * Along.Z, y = Far - (east * To.X + south * To.Z); return new(MathF.Atan2(x, y) * Far, MathF.Sqrt(x * x + y * y) - Far); }
+    /// <summary>The same picture for the small chart, coarser: how far from the planet's middle the stream comes from that lies there, whether a great stone has swept the spot (0) or not (1), and how much sun it has. stones: along the ring, outward, half as broad across it, half as long along it.</summary>
+    public (float From, float Lane, float Sun) OnChart(float east, float south, Vector4[] stones)
+    {
+        var at = Lies(east, south); float off = at.Y, lane = 1; static float S(float a, float b, float v) => SpaceForm.Soft(a, b, v);
+        foreach (var k in stones)
+        {
+            float x = (at.X - k.X) * (Far + at.Y) / Far, y = at.Y - k.Y, z = k.Z, blade = S(-0.9f, 0.9f, -MathF.Sign(x * Goes) * y / z), past = Math.Max(MathF.Abs(x) - 0.6f * k.W, 0) / z / Mathf.Lerp(Lane.Z, Lane.Y, blade), shut = Math.Max(1 - past * past, 0), w = z * Lane.X * shut * shut;
+            off -= MathF.Sign(y) * Bends * Math.Min(w * MathF.Exp(-Math.Max(MathF.Abs(y) - w, 0) / (1.3f * z)), MathF.Abs(y)); lane = Math.Min(lane, S(-0.1f, 0.2f, (MathF.Abs(y) - w) / z + 0.6f * S(0.45f, 0, shut)));
+        }
+        return (Far + off, lane, Night(Basis.Identity, 0)(new Vector3(east, 0, south) * 1000));
+    }
+
     /// <summary>One piece of the ring, in kilometres outward from the planet's middle: how dense (1 hides what lies behind it), how light, how warm (0 to 1).</summary>
     public readonly record struct Piece(float From, float Till, float Dense, float Light, float Warm);
     /// <summary>The ring from its inner edge outward: its pieces, laid from streams of every width down to thirty metres, and dark clean cuts between them. The many fine lines that run into one another towards the edge are what says how large it is; evenly spaced they would be a gramophone record. Red how much there is, green how light, blue how warm, alpha how clumped. soft: how soft a piece's own edge is; grooved: how unlike its streams are, 0 not at all.</summary>

@@ -21,7 +21,7 @@ uniform vec3 rg_depth = vec3(0.0036, 0.0038, 0.0074); // what one sees through a
 uniform vec3 rg_cold = vec3(0.80, 0.90, 1.08); uniform vec3 rg_warm = vec3(1.07, 1.0, 0.89); // the ring's two stuffs, laid over its light and its dark
 uniform vec2 rg_stony = vec2(1.0, 1.0);         // how many single stones one sees close under the ships, and how much it glitters far off: a ring of dust has little of either
 
-uniform sampler2D rg_grain : repeat_enable, filter_linear_mipmap_anisotropic; uniform float rg_grainy = 0.0; // what it is made of close up (RingGrain), and whether this place has such a picture
+uniform sampler2D rg_grain : repeat_enable, filter_linear_mipmap; uniform float rg_grainy = 0.0; // what it is made of close up (RingGrain), and whether this place has such a picture
 uniform float rg_hair = 1.0;                    // how much of it lies in fine threads
 uniform float rg_dust = 0.0;                    // a ring of dust (The Dust Ring): as finely drawn as the others, and close below blown into threads with the dark between them (0 to 1)
 uniform sampler2D rg_noise : repeat_enable, filter_linear_mipmap; // SpaceLook.Noise, for those threads
@@ -79,17 +79,17 @@ void ring_ground(vec3 from, vec3 d, vec3 d_x, vec3 d_y, bool shaded, out vec3 in
 			worn = max(worn, smoothstep(0.10, 0.07, out_of)); clings = max(clings, max(smoothstep(0.42, 0.08, out_of), 0.70 * tail));
 		}
 	}
-	float wander = 0.22 * (textureGrad(gas_map, rg_fold(vec2(run / 47.0, off / 11.0)), vec2(a_x.x / 47.0, a_x.y / 11.0), vec2(a_y.x / 47.0, a_y.y / 11.0)).x - 0.5), span = rg_from.y - rg_from.x; if (rg_swing > 0.0) wander -= rg_swing * rg_swings(vec2(round_it, off));
+	vec4 broad = textureGrad(gas_map, rg_fold(vec2(run / 47.0, off / 11.0)), vec2(a_x.x / 47.0, a_x.y / 11.0), vec2(a_y.x / 47.0, a_y.y / 11.0)); float wander = 0.22 * (broad.x - 0.5), span = rg_from.y - rg_from.x; if (rg_swing > 0.0) wander -= rg_swing * rg_swings(vec2(round_it, off));
 	float even = mix(1.0, mix(1.0, 2.4, smoothstep(0.012, 0.034, dot_off)), rg_grainy); vec4 b = textureGrad(rg_bands, vec2((rg_far + off + wander - rg_from.x) / span, 0.5), vec2(a_x.y * even / span, 0.0), vec2(a_y.y * even / span, 0.0)); // the finest lines are for whoever looks close: from farther off they would be a gramophone record
 	// its shores are torn, its fine lines are not: so the shore comes from the ring as one sees it half blind, where no line is left
 	vec2 blind = vec2(max(0.25, dot_off) / span, 0.0); float plain = textureGrad(rg_bands, vec2((rg_far + off + wander - rg_from.x) / span, 0.5), blind, vec2(0.0)).r, body = rg_dust < 1.0 ? textureGrad(rg_bands, vec2((rg_far + off + wander + torn - rg_from.x) / span, 0.5), blind, vec2(0.0)).r : plain;
 	b.r = max(b.r * clamp(body / max(plain, 0.05), 0.0, 1.0), body * smoothstep(0.30, 0.05, plain)) * lane; body *= lane;
-	if (clings > 0.0) { // loose rubble, thinner and thinner until only single pieces are left; the skirt lies close and is as pale as fresh dust
-		vec2 lump = vec2(run, r - rg_far); float rubble = 0.6 * textureGrad(rg_noise, lump / 2.3, a_x / 2.3, a_y / 2.3).r + 0.4 * textureGrad(rg_noise, lump / 0.7 + 0.3, a_x / 0.7, a_y / 0.7).r; rubble = 0.55 * clings * clings * smoothstep(0.25, 0.70, rubble + 0.25 * clings); b.r = max(b.r, max(0.85 * rubble, worn)); body = max(body, max(0.85 * rubble, worn)); b.g = mix(b.g, 0.62, max(rubble, worn)); b.a *= 1.0 - max(rubble, worn);
+	if (clings > 0.0) { // loose rubble, thinner and thinner until only single pieces are left; the skirt lies close and is no lighter than the streams, or a dark moon in it is a hole with a bright rim
+		vec2 lump = vec2(run, r - rg_far); float rubble = 0.6 * textureGrad(rg_noise, lump / 2.3, a_x / 2.3, a_y / 2.3).r + 0.4 * textureGrad(rg_noise, lump / 0.7 + 0.3, a_x / 0.7, a_y / 0.7).r; rubble = 0.55 * clings * clings * smoothstep(0.25, 0.70, rubble + 0.25 * clings); b.r = max(b.r, max(0.85 * rubble, worn)); body = max(body, max(0.85 * rubble, worn)); b.g = mix(b.g, 0.46, max(rubble, worn)); b.a *= 1.0 - max(rubble, worn);
 	}
 	// along the ring it is not the same everywhere: long banks, and in them clumps that trail behind; the finer ones only close by. Where a dot holds more than a clump is wide it fades into its middle by itself (the coarser maps)
 	#define RG_THREAD(L, W, S, C) textureGrad(gas_map, rg_fold(vec2(run / L + S + 0.35 * (off + wander) / L, (off + wander) / W + S * 3.7)), vec2(a_x.x / L, a_x.y / W), vec2(a_y.x / L, a_y.y / W)).C
-	float t1 = 0.5, t2 = RG_THREAD(29.0, 0.43, 0.41, y), t3 = 0.5; if (rg_dust < 1.0) { t1 = RG_THREAD(61.0, 5.3, 0.13, x); t3 = RG_THREAD(17.0, 0.15, 0.77, x); } // a ring of dust has threads of its own, below
+	float t1 = 0.5, t2 = RG_THREAD(29.0, 0.43, 0.41, y), t3 = 0.5; if (rg_dust < 1.0) { t1 = broad.y; t3 = RG_THREAD(17.0, 0.15, 0.77, x); } // a ring of dust has threads of its own, below
 	t2 = mix(0.5, t2, rg_hair); t3 = mix(0.5, t3, rg_hair); float thread = 0.34 * t1 + 0.34 * t2 + 0.32 * t3, open = smoothstep(0.34, 0.62, thread);
 	float much = b.r * mix(1.0, 0.45 + 0.95 * open, b.a), light_ = clamp(b.g + 0.50 * (thread - 0.5) + 0.30 * heaped, 0.0, 1.0);
 	if (rg_dust > 0.0) {
