@@ -97,7 +97,7 @@ public class SpaceHardTests(ITestOutputHelper output)
     // m7-space-battle T696: who is come to lies still and tells nobody anything until a big enemy is in reach of its big guns or it is worn down; three seconds later all its big ships are on their way. Whoever sails until he sees
     // them and then stops does not lure it out (the critic of this rule: he won 28 of 40 that way), and nor does somebody who never comes
     [Theory]
-    [InlineData("no-cover"), InlineData("night-shift"), InlineData("the-canyon")]
+    [InlineData("no-cover"), InlineData("night-shift"), InlineData("two-lamps")]
     public void WhoIsComeToWaitsForThem(string id)
     {
         for (ulong n = 1; n <= 3; n++)
