@@ -34,9 +34,11 @@ public partial class SpaceCommand
     Rules.ShipView[] StillCan(Rules.ShipView[] low)
     {
         if (low.Any(s => Asks1(s) && !(_foreseen.TryGetValue(s.Id, out var f) && _clock - f.At < Holds2))) return [];
-        foreach (var s in low) if (WillNotLast(s.Id) && !_givenUp.ContainsKey(s.Id) && StillFor(s.Id) * 1000 >= _screen.DyingLostMs && _sent.GetValueOrDefault(s.Id, -99) < _lowSince1.GetValueOrDefault(s.Id, -98)) { _givenUp[s.Id] = _real; _dyingWhy.Add((s.Id, "will not last", _clock)); }
+        foreach (var s in low) if (WillNotLast(s.Id) && !_givenUp.ContainsKey(s.Id) && StillFor(s.Id) * 1000 >= _screen.DyingLostMs && !Stays1(s.Id, _lowSince1.GetValueOrDefault(s.Id, -98))) { _givenUp[s.Id] = _real; _dyingWhy.Add((s.Id, "will not last", _clock)); }
         return [.. low.Where(s => !WillNotLast(s.Id) && !_givenUp.ContainsKey(s.Id))];
     }
+    /// <summary>Its order: it has been told to get away, or the player had this one ship in his hand and gave it another order: then he knows. An order for several ships is none: a click for the whole fleet half a second after the line had come took it away for good, and the ship died without a word (as in order 176).</summary>
+    bool Stays1(int ship, float since) => _alone1.GetValueOrDefault(ship, -99) >= since; readonly Dictionary<int, float> _alone1 = new(); // when a ship was last given an order by itself that does not take it away, on the player's clock
     readonly Dictionary<int, float> _lowSince1 = new(); // since when it is dying, on the player's clock: an order from before that is no answer
 
     /// <summary>In every picture: the line stays until the ship is dead or has been given an order, or until for three seconds it could get away after all; then the battle may still stop for it like for any other.</summary>
@@ -44,7 +46,7 @@ public partial class SpaceCommand
     {
         foreach (int id in _givenUp.Keys.ToArray())
         {
-            if (Over || Watching || _view.Ship(id) is not { CannotLeave: null } || Retreats(id) || _sent.GetValueOrDefault(id, -99) >= _givenUp[id]) { _givenUp.Remove(id); _hopes1.Remove(id); continue; }
+            if (Over || Watching || _view.Ship(id) is not { CannotLeave: null } || Retreats(id) || StillFlees(id) || Stays1(id, _givenUp[id])) { _givenUp.Remove(id); _hopes1.Remove(id); continue; }
             if (_foreseen.GetValueOrDefault(id).Late) _hopes1.Remove(id); else if (!_hopes1.TryAdd(id, _clock) && _clock - _hopes1[id] >= Hopes) { _givenUp.Remove(id); _hopes1.Remove(id); }
         }
         int at = _lastCall == null ? -1 : _news.FindIndex(n => n.Text == _lastCall); string says = LastCallSays(); if (says == null) { if (at >= 0) _news.RemoveAt(at); _lastCall = null; return; }
@@ -54,12 +56,14 @@ public partial class SpaceCommand
     /// <summary>"one in five": so many of those get away all the same. rule: the count in space-screen.csv</summary>
     string OneIn => OutOf100(_screen.DyingDoomedLeavesLives);
     /// <summary>The keys that send this one ship away and no other: "Press 2, then R". R alone sends away whoever is chosen, and that is mostly all of them.</summary>
-    string SendsAway(int ship, bool brief = false) { string r = TacticalLook.KeyLabel(Key.R); return _chosen.Count == 1 && _chosen[0] == ship ? brief ? r : $"Press {r}" : Array.IndexOf(_numbered, ship) is >= 0 and < 9 and var n ? brief ? $"{n + 1}, {r}" : $"Press {n + 1}, then {r}" : brief ? r : $"Choose it, then press {r}"; }
+    string SendsAway(int ship, bool brief = false) { string r = TacticalLook.KeyLabel(Key.R); return _chosen.Count == 1 && _chosen[0] == ship ? brief ? r : $"Press {r}" : Array.IndexOf(_numbered, ship) is >= 0 and var n && Answers(n) /* not when he keeps other ships under that number */ ? brief ? $"{n + 1}, {r}" : $"Press {n + 1}, then {r}" : brief ? $"Click, {r}" /* never the key alone: that sends away whoever is chosen */ : $"Click its row, then press {r}"; }
     string LastCallSays()
     {
         int[] all = [.. _givenUp.Keys.OrderByDescending(i => _log.Ships[i].Length).ThenBy(i => i)]; if (all.Length == 0) return null; string gets = $"{OneIn} still {(OneIn.StartsWith("one ") ? "gets" : "get")} away.";
-        return all.Length == 1 ? $"Your {Which(all[0])} will not last. {SendsAway(all[0])}: {gets}" : $"Your {string.Join(" and your ", all.Select(Which))} will not last. Choose one, then press {TacticalLook.KeyLabel(Key.R)}: {gets}";
+        return $"Your {Which(all[0])} will not last. {SendsAway(all[0])}: {gets}" + (all.Length == 1 ? "" : $" Nor will your {string.Join(" and your ", all[1..].Select(Which))}."); // the biggest with its keys; the others have theirs in their rows
     }
+    /// <summary>And at the ship itself, for whoever watches the fight and not the corner (its critic); null: it is not about this ship.</summary>
+    string ShipCall(int ship) => _givenUp.ContainsKey(ship) ? $"Will not last. {SendsAway(ship, true)}" : null;
     /// <summary>The same in its row of the list; null: it is not about this ship.</summary>
     string RowCall(int ship) => _givenUp.ContainsKey(ship) ? $"Will not last. {SendsAway(ship, true)}: {OneIn}" : null;
 }
