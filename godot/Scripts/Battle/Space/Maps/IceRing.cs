@@ -12,6 +12,8 @@ public sealed class IceRing : SpaceMap
     public override string Id => "icering";
     public override string Title => "The Ice Ring";
     public override string Words => "Every chunk hides a whole fleet. You meet at the corners.";
+    /// <summary>One stands in the ring, not over it (order 208): so low that its far side and the planet behind it are in every picture, and no lower, for orders come before the planet.</summary>
+    public override ViewLook View => ViewLook.InTheRing;
     public override SunLook Sun => new() { From = 60, Up = 17, Colour = new(0.95f, 0.985f, 1.02f), Strength = 1.48f, Above = new(0.070f, 0.122f, 0.150f), Below = new(0.018f, 0.038f, 0.048f) };
     public override GasLook Gas => null;
 

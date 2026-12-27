@@ -34,7 +34,7 @@ public static class SpaceLook
     public static float Span { get; private set; } = 20000;
     public static float SpanOf(float radius) => Math.Max(20000, radius * 8 / 3);
     /// <summary>From here on this place's sun, gas and size count.</summary>
-    public static void Under(SunLook sun, GasLook gas, float radius, ViewLook view) { (Slant, Fov, Low) = (view.Slant, view.Lens, view.Low); if (System.Environment.GetEnvironmentVariable("TRY_VIEW") is { Length: > 0 } tried) { var n = tried.Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); (Slant, Fov, Low) = (n[0], n[1], n[2]); } /* TRY */ Sun = sun.Way; GasY = -(gas?.Low ?? 150); Span = SpanOf(radius); SpaceBake.From(Sun); }
+    public static void Under(SunLook sun, GasLook gas, float radius, ViewLook view) { (Slant, Fov, Low) = (view.Slant, view.Lens, view.Low); Sun = sun.Way; GasY = -(gas?.Low ?? 150); Span = SpanOf(radius); SpaceBake.From(Sun); }
 
     // the side colours of the whole game (Ui.You, Ui.Enemy), as light; fire is white, cream and yellow, never orange (check L17)
     public static readonly Vector3 You = new(0.10f, 0.40f, 0.87f), Foe = new(0.87f, 0.22f, 0.062f), Engine = new(0.16f, 0.62f, 1.35f);

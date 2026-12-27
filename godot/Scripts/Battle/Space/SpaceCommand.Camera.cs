@@ -16,6 +16,8 @@ public partial class SpaceCommand
     {
         /// <summary>Where a place shows. The camera's place less the one it looks at is always the same, so only the difference to that one counts.</summary>
         public Vector2 See(Vector3 look, Vector3 at) { var d = at - look - Stand; float deep = Math.Max(1, -d.Dot(Back)); return Size / 2 * new Vector2(1 + d.Dot(Right) / (deep * Half * Aspect), 1 - d.Dot(Up) / (deep * Half)); }
+        /// <summary>How far from where the fight should lie a place shows, in pixels: from low down a step away over the field is a short one in the picture, and counts for so much more.</summary>
+        public float Off(Vector3 look, Vector3 at) { var d = See(look, at) - Size * new Vector2(0.5f, SpaceLook.Low); return new Vector2(d.X, d.Y * Math.Max(1, 0.788f / There(look, look).Lying)).Length(); }
         /// <summary>Pixels in a metre there, and how high a circle on the field shows as a share of its width.</summary>
         public (float Metre, float Lying) There(Vector3 look, Vector3 at) { var d = at - look - Stand; float deep = Math.Max(1, -d.Dot(Back)); return (Size.Y / (2 * Half * deep), Math.Clamp(-d.Y / deep, 0.05f, 1)); }
         /// <summary>The place on the field that shows there, less the one the camera looks at.</summary>
@@ -45,7 +47,7 @@ public partial class SpaceCommand
         for (int x = -12; x <= 12; x++) for (int z = -12; z <= 12; z++)
         {
             var look = _eye.Within(mid + lens.Right * (across * 0.035f * x) + away * (across * 0.03f * deep * z), across); float room = Spare(all, blocks, lens, look, across, enough); if (room < enough) continue;
-            float worth = Math.Min(room, Good * Tall) - 0.2f * lens.See(look, mid).DistanceTo(size / 2) - (free is { Length: > 0 } ? size.X * Covered(free, blocks, lens, look, across) : 0); if (worth > best.Worth) best = (worth, look);
+            float worth = Math.Min(room, Good * Tall) - 0.2f * lens.Off(look, mid) - (free is { Length: > 0 } ? size.X * Covered(free, blocks, lens, look, across) : 0); if (worth > best.Worth) best = (worth, look);
         }
         return best.Worth > float.NegativeInfinity ? best.Look : null;
     }

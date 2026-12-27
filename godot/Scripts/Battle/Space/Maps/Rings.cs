@@ -12,6 +12,8 @@ public sealed class Rings : SpaceMap
     public override string Id => "rings";
     public override string Title => "The Rings";
     public override string Words => "Two fords through a river of stones. Hold one.";
+    /// <summary>One stands in the ring, not over it (order 208): so low that its far side and the planet behind it are in every picture, and no lower, for orders come before the planet.</summary>
+    public override ViewLook View => ViewLook.InTheRing;
     public override SunLook Sun => new() { From = 300, Up = 19, Colour = new(1.0f, 0.955f, 0.88f), Strength = 1.35f, Above = new(0.080f, 0.082f, 0.105f), Below = new(0.115f, 0.092f, 0.078f) };
     public override GasLook Gas => null;
 

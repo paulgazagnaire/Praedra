@@ -61,7 +61,7 @@ public partial class SpaceCommand
             _width = 0; _found = null; if (_least is not { } f) return; _least = null; NoneFree = f.Under > 0;
             if (_goal is not { } g || g.Across > f.Across * (_shoots.Length > 0 ? Widened : Worth) || _coming >= 0 && g.Across < f.Across * 0.98f || Spare(all, blocks, From(g.Across, _eye.Turn), g.Look, g.Across, room) < room || Aside(g.Look, g.Across) - Aside(f.Look, f.Across) > Cornered || Covers(g.Look, g.Across) > Covers(f.Look, f.Across)) _goal = (f.Look, f.Across);
         }
-        float Aside(Vector3 look, float across) => From(across, _eye.Turn).See(look, all.Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / all.Length).DistanceTo(GetViewportRect().Size / 2) / GetViewportRect().Size.X; // how far the middle of the fight is off the middle of the picture, as a share of its width
+        float Aside(Vector3 look, float across) => From(across, _eye.Turn).Off(look, all.Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / all.Length) / GetViewportRect().Size.X; // how far the middle of the fight is off the middle of the picture, as a share of its width
         int Covers(Vector3 look, float across) => _shoots.Length == 0 ? 0 : Covered(_shoots, blocks, From(across, _eye.Turn), look, across);
         float Price(Vector3 look, float across, float first) => Aside(look, across) + 0.5f * MathF.Log(across / first) + 0.25f * Covers(look, across); // one that is free is worth a picture wider by more than a third
     }
@@ -137,11 +137,13 @@ public partial class SpaceCommand
 
     /// <summary>Nobody stands in the middle of the picture: no ship of his, no enemy in sight, no wreck that has just broken.</summary>
     public bool Empty { get { var size = GetViewportRect().Size; var mid = new Rect2(size * new Vector2(0.2f, 0.14f), size * new Vector2(0.6f, 0.66f)); return !_view.Ships.Any(s => mid.HasPoint(OnScreen(Lifted(s.Id)))) && !_log.Deaths.Any(d => _clock - d.At is >= 0 and < 8 && mid.HasPoint(OnScreen(Lifted(d.Ship)))); } }
+    /// <summary>All his ships are so far behind the middle of the picture that they are drawn a quarter smaller than there. From 52 degrees nothing in the picture ever is; from low down the fight can go away from the player and stay in the picture, and grows small there (order 208). Not in the picture of the whole field: that is what he asked for.</summary>
+    public bool GrowsSmall => _eye.Wanted < _eye.Whole.Across * 0.95f && Own() is { Count: > 0 } own && own.All(s => Pixel(_s.Ships[s.Id].Flight.Place(_clock)) > FarFrom * Pixel()); const float FarFrom = 1.25f;
     float _empty; // seconds of the battle for which that has been so
     /// <summary>In every picture of the running battle (the Admiral, 26 December, 15:21). A picture that the player has placed is his, but the fight moves on, and then he looks at empty space: over one whole battle for 170 of 270 s. When nobody stands in its middle any more and a ship of his is out of it, and his hand has been off it for a few seconds, the game has the camera again: that goes to the ship he chose last and to whom it fights. The whole field, with all of his in it, stays as he left it.</summary>
     void LeavesEmpty(float dt)
     {
-        if (_ours || dt <= 0 || _wreck >= 0 || _burns >= 0 || _decides.Ship >= 0 || Over || Opening || Watching || Chased || MenuUp || _left || _right || _eye.Follows || _eye.Rides || _host.Paused || _real - _touchedAt < _screen.LastRestsMs / 1000f || _real - Math.Max(_gaveAt, _movedAt) < _screen.HandRestsMs / 1000f || !Empty || Own().All(s => InPicture(s.Id))) { _empty = 0; return; }
+        if (_ours || dt <= 0 || _wreck >= 0 || _burns >= 0 || _decides.Ship >= 0 || Over || Opening || Watching || Chased || MenuUp || _left || _right || _eye.Follows || _eye.Rides || _host.Paused || _real - _touchedAt < _screen.LastRestsMs / 1000f || _real - Math.Max(_gaveAt, _movedAt) < _screen.HandRestsMs / 1000f || !GrowsSmall && (!Empty || Own().All(s => InPicture(s.Id)))) { _empty = 0; return; }
         if ((_empty += dt) * 1000 < _screen.EmptyMs) return; _empty = 0; _ours = true; _goal = null; _width = 0; _soughtAt = -99;
     }
 

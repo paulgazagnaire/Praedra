@@ -83,7 +83,11 @@ public abstract class SpaceMap
 }
 
 /// <summary>The camera of a place (order 208): degrees it looks down, degrees its lens is high, and how far down in the picture the place stands that it looks at (a share of its height).</summary>
-public sealed record ViewLook(float Slant = 52, float Lens = 30, float Low = 0.5f);
+public sealed record ViewLook(float Slant = 52, float Lens = 30, float Low = 0.5f)
+{
+    /// <summary>For a fight between the rings of a planet: the far rim lies at 18 of 100 of the picture's height, under the clock and the news, and the planet stands on it. Counted in two whole battles: every ship is found by the pointer, the smallest nine pixels long (69-the-big-night, 27 December 2026).</summary>
+    public static readonly ViewLook InTheRing = new(21, 60, 0.57f);
+}
 
 /// <summary>The one sun of a place. The defaults are the target pictures'.</summary>
 public sealed record SunLook
