@@ -55,7 +55,7 @@ public partial class SpaceCommand
     void Strike1()
     {
         var all = Wings(); if (all.Length == 0) { _strikes = false; Refuse(_chosen.Count == 0 ? "Choose a ship first" : "It carries no squadrons", Pointer); return; } _backing = _turns = _holds = false;
-        if (_strikes && Twice(all) is >= 0 and int on) { StrikeAt(on); _struckAt = _real; } else _strikes = !_strikes;
+        if (_strikes && Twice(all) is >= 0 and int on) { StrikeAt(on); _struckAt = _real; } else if (_strikes && _chosen.Select(ShipsAim).FirstOrDefault(t => t >= 0, -1) is >= 0 and int same && all.All(f => f.Order is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == same)) { _strikes = false; _struckAt = _real; _struckSays = $"They go for the {_log.Units[same].Class} already."; } /* nothing to send, but pressed twice it is all the same: whoever clicks another enemy now means that one */ else _strikes = !_strikes;
     }
     /// <summary>Whom the button means when it is pressed twice: the one whose shield they wait for (told a second time they go in, shield or not), else the one that their carrier attacks and they do not yet; -1: nobody.</summary>
     int Twice(Rules.FighterView[] all) => GoInAt(all) is >= 0 and int shut ? shut : _chosen.Select(ShipsAim).FirstOrDefault(t => t >= 0, -1) is >= 0 and int on && all.Any(f => f.Order is not { Kind: Rules.SpaceOrderKind.Attack } o || o.Target != on) ? on : -1;

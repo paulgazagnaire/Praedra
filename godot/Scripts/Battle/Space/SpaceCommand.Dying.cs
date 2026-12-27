@@ -75,7 +75,7 @@ public partial class SpaceCommand
         if (stops) { low = open.Where(s => low.Contains(s) || _clock - told(s) >= 1 && really(s) && StillFor(s.Id) * 1000 >= _screen.DyingLostMs).ToArray(); asks = low.Where(s => StillFor(s.Id) * 1000 >= _screen.DyingLostMs).ToArray(); } // it stops anyway: whoever is dying too and would only have been asked a little later comes along. Three seconds later the question would fall into the 20 seconds after this one, and the ship be lost by then
         foreach (var s in low.Reverse())
         {
-            string why = !asks.Contains(s) ? "too late" : stops ? "asked" : !_stopsDying ? "switched off" : _dyingStops >= _screen.DyingStops ? "three stops" : "another one just before"; bool waits = why is "another one just before" or "too late", first = _line.Add(s.Id);
+            string why = !asks.Contains(s) ? "too late" : stops ? "asked" : !_stopsDying ? "switched off" : _dyingStops >= _screen.DyingStops && !(flag && s.Flagship) /* the flagship within the 20 seconds after the third stop waits like any other: it was crossed off here and never asked about (the critic) */ ? "three stops" : "another one just before"; bool waits = why is "another one just before" or "too late", first = _line.Add(s.Id);
             if (!waits) _third.Add(s.Id); else if (!_asksLater.Add(s.Id)) continue; /* the second one within 20 seconds has its line of news and is asked about when they are over, if it is still dying then (the Admiral, order 176: before, it was never asked about again, and the flagship went that way); and a ship is not crossed off by a guess: one that seemed to have less than four seconds left, below a fifth of its hull, was still there 71 seconds later and had got no stop (the critic of 27 December) */ _dyingWhy.Add((s.Id, why, _clock)); if (first || why == "asked") Put(s.Id, DyingWords(s), true);
         }
         if (!stops) return;
@@ -85,7 +85,7 @@ public partial class SpaceCommand
     /// <summary>Why it stops for one ship. No seconds: "a number that is four times wrong is worse than none" (the Admiral, 27 December, 14:57). "26 s at this rate" stood over a Grudge that lived 99, and beside "Retreat takes about 55 s" and "seven in ten of them get away" it kept the critic from pressing R for a Mandate that would live. Counted before: 97 of 211 ships lived more than twice as long as the rate of their last six seconds said, 43 of them to the end. Below a third of the hull it "is" dying, above that it "may be", and with half of its hull or more it is not called dying at all: "may be dying" stood over one with 65 of 100 (08:37 and 09:14).</summary>
     string DyingSays(Rules.ShipView s)
     {
-        string can = _canAgain.Contains(s.Id) ? ", but it can get away now" : ""; /* "will not last" stood there a moment ago */ if (Half2(s)) return $"Your {Which(s.Id)} is under heavy fire{can}. "; return $"Your {Which(s.Id)} {(Third(s) ? "is" : "may be")} dying{can}. ";
+        string can = _canAgain.Contains(s.Id) && !Gone1(s.Id) && !WillNotLast(s.Id) ? ", but it can get away now" : ""; /* "will not last" stood there a moment ago */ if (Half2(s)) return $"Your {Which(s.Id)} is under heavy fire{can}. "; return $"Your {Which(s.Id)} {(Third(s) ? "is" : "may be")} dying{can}. ";
     }
     bool Third(Rules.ShipView s) => s.Hull * 100 < s.Class.HullMilli * _screen.DyingPercent; static bool Half2(Rules.ShipView s) => s.Hull * 2 >= s.Class.HullMilli; // half of its hull or more is left
 
