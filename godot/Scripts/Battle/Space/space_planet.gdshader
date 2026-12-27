@@ -246,6 +246,7 @@ void fragment() {
 	if (drowned > 0.0) { vec2 q = d.xz / -d.y; vec4 m = texture(wisps, q * 0.80 + 0.11), k = texture(wisps, q * 2.3 + m.xy * 0.35); a *= 1.0 - drowned * smoothstep(0.34, 0.64, m.x * 0.6 + k.x * 0.4); }
 #endif
 	if (a < 0.004) discard;
+	if (quiet < 1.0) c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))), 0.9 - 0.9 * quiet); // and greyer: the enemy's orange is to be the warmest thing in the picture
 #ifndef NO_DOTS
 	ALBEDO = dots_stored(c, FRAGCOORD.xy, dot_size, 15.0);
 #else

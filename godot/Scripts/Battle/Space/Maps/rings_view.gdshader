@@ -48,7 +48,7 @@ void fragment() {
 	vec3 from = eye * KM, d = normalize(ray_0 + ray_x * at_dot.x + ray_y * at_dot.y), to = normalize(giant), n = vec3(0.0, 1.0, 0.0);
 	// how much farther from the giant the next dot to the right and the next one down lie. Asked for each dot by itself: dFdx knows it only for a block of four, and seen flat along the sheet its far edge became a staircase
 	vec3 d_x = normalize(ray_0 + ray_x * (at_dot.x + 1.0) + ray_y * at_dot.y), d_y = normalize(ray_0 + ray_x * at_dot.x + ray_y * (at_dot.y + 1.0)), sun_way = normalize(sun_dir);
-	vec3 far_ink = vec3(0.0); float far_all = 0.0;
+	vec3 far_ink = vec3(0.0); far_ink = mix(far_ink, dot(far_ink, vec3(0.3, 0.6, 0.1)) * vec3(0.96, 0.99, 1.07), 1.5 - 1.5 * quiet); float far_all = 0.0;
 	{ // the giant's own ring, far below: whole and round
 		float t_far = (world.y - from.y) / d.y; vec2 w = from.xz + d.xz * t_far - world.xz; float r = length(w) / world_r;
 		float r_x = length(from.xz + d_x.xz * ((world.y - from.y) / d_x.y) - world.xz) / world_r - r, r_y = length(from.xz + d_y.xz * ((world.y - from.y) / d_y.y) - world.xz) / world_r - r, span = deep_from.y - deep_from.x;
