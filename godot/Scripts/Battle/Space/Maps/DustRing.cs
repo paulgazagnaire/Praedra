@@ -62,8 +62,8 @@ public sealed class DustRing : SpaceMap
     }
     static CloudLook Dusty(Bank b, bool east) { var rounds = Rounds(b, east).ToArray(); int seed = b.Seed * 2 + (east ? 1 : 0); return new(rounds)
     {
-        Form = CloudLook.Shape.Dust, Heads = Strands(rounds, seed), Frays = Frays(rounds), Tops = Tops(rounds), Seed = seed, High = b.High, Down = 40 + b.High, Uneven = 0.25f, Long = 0.95f, Hard = 1.05f, Coarse = 0.70f, Grain = 1.0f, Thick = b.Thick, Wind = new Vector2(Along.X, Along.Z) * 0.95f, Loose = 0.8f, Haze = 0.45f, Sky = 0.7f, Facing = 0.8f,
-        Lit = new(0.66f, 0.408f, 0.172f), Edge = new(0.215f, 0.134f, 0.058f), Body = new(0.030f, 0.020f, 0.012f), Deep = new(0.0075f, 0.0052f, 0.0036f),
+        Form = CloudLook.Shape.Dust, Heads = Strands(rounds, seed), Frays = Frays(rounds), Tops = Tops(rounds), Seed = seed, High = b.High, Down = 40 + b.High, Uneven = 0.25f, Long = 0.95f, Hard = 1.05f, Coarse = 0.70f, Grain = 1.0f, Thick = b.Thick, Wind = new Vector2(Along.X, Along.Z) * 0.95f, Loose = 0.8f, Haze = 0.28f, Sky = 0.7f, Facing = 0.8f,
+        Lit = new(0.83f, 0.520f, 0.228f), Edge = new(0.215f, 0.134f, 0.058f), Body = new(0.030f, 0.020f, 0.012f), Deep = new(0.0075f, 0.0052f, 0.0036f),
     }; }
     /// <summary>A bank lies highest in its middle and runs out low at both ends.</summary>
     static float[] Tops((float X, float Z, float R)[] rounds) => [.. Enumerable.Range(0, rounds.Length).Select(i => 0.42f + 0.68f * MathF.Pow(MathF.Sin(Mathf.Pi * (i + 0.5f) / rounds.Length), 0.7f))];
@@ -133,7 +133,7 @@ public sealed class DustRing : SpaceMap
         for (int i = 0; i < N; i++)
         {
             float r = From + (Till - From) * (i + 0.5f) / N, off = r - Far, mid = Line(r, 0.62f, 2), fine = Line(r, 0.19f, 3), hair = Line(r, 0.06f, 4), all = 0.45f * mid + 0.33f * fine + 0.22f * hair, under = Math.Max(Hill(off, 3.35f, 0.60f), Math.Max(Hill(off, 0.33f, 0.80f), Hill(off, -2.7f, 0.55f)));
-            float much = 0.010f + 0.08f * under * (0.15f + 1.2f * all), gold = 0.75f, most = 0; foreach (var b in broad) { float h = S(1.25f, 0.85f, MathF.Abs(off - b.At) / b.Half); much += h * b.Much * (0.25f + 1.2f * all); if (h > most) { most = h; gold = b.Gold; } }
+            float much = 0.004f + 0.06f * under * (0.15f + 1.2f * all), gold = 0.75f, most = 0; foreach (var b in broad) { float h = S(1.25f, 0.85f, MathF.Abs(off - b.At) / b.Half); much += h * b.Much * (0.25f + 1.2f * all); if (h > most) { most = h; gold = b.Gold; } }
             much *= S(Wide + 0.1f, Wide + 1.0f, r); /* it begins close over the world: a wide empty gap there looks like a black hole */ d[i * 4] = B(much / 1.2f); d[i * 4 + 1] = B(0.25f + 0.70f * all); d[i * 4 + 2] = B(gold); d[i * 4 + 3] = B(0.30f + 0.65f * under);
         }
         var im = Image.CreateFromData(N, 1, false, Image.Format.Rgba8, d); im.GenerateMipmaps(); return ImageTexture.CreateFromImage(im); static byte B(float v) => (byte)Math.Clamp((int)(v * 255 + 0.5f), 0, 255);
