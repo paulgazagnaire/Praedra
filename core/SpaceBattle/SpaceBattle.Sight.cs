@@ -196,7 +196,7 @@ public sealed partial class SpaceBattle
         else if (Tick >= Data.Params.TickCap) Finish(Scene.Task?.Stands(_ships) ?? -1, SpaceEndReason.Cap);
     }
 
-    private readonly SortedDictionary<(int Ship, int Enemy, bool Behind), int> _weak = new();
+    private readonly SortedDictionary<(int Ship, int Enemy, bool Behind), (int All, int Chosen)> _weak = new();
 
     /// <summary>Counts the big enemies that stand where a ship has few guns. Nothing in the battle asks for it. rule: m7-space-battle §15.6</summary>
     private void CountWeakSides()
@@ -209,7 +209,9 @@ public sealed partial class SpaceBattle
             {
                 if (x.Side == s.Side || x.Gone || x.Class.Small || Apart(s.M, x.M) > x.Class.LongReachMm) continue;
                 var arc = ArcTo(s.Fighting, s.M, x.Fighting, x.M);
-                if (GunsOn(s.Class, arc) < most) _weak[(s.Id, x.Id, arc == GunArc.Stern)] = _weak.GetValueOrDefault((s.Id, x.Id, arc == GunArc.Stern)) + 1;
+                if (GunsOn(s.Class, arc) >= most) continue;
+                var n = _weak.GetValueOrDefault((s.Id, x.Id, arc == GunArc.Stern));
+                _weak[(s.Id, x.Id, arc == GunArc.Stern)] = (n.All + 1, n.Chosen + (TurnsAsItMust(s, x.Id) ? 0 : 1));
             }
         }
     }
@@ -224,7 +226,7 @@ public sealed partial class SpaceBattle
             var c = _ships[at.Ship].Class;
             int most = Enum.GetValues<GunArc>().Max(a => GunsOn(c, a)), beside = Math.Max(GunsOn(c, GunArc.Port), GunsOn(c, GunArc.Starboard));
             bool ahead = !at.Behind && beside == most; // a ship that fights side on is weak at the bow
-            yield return new WeakSide(at.Ship, at.Enemy, at.Behind, ticks, GunsOn(c, at.Behind ? GunArc.Stern : ahead ? GunArc.Bow : GunArc.Port), most) { Ahead = ahead };
+            yield return new WeakSide(at.Ship, at.Enemy, at.Behind, ticks.All, GunsOn(c, at.Behind ? GunArc.Stern : ahead ? GunArc.Bow : GunArc.Port), most) { Ahead = ahead, Chosen = ticks.Chosen };
         }
     }
 
@@ -274,6 +276,8 @@ public sealed record SpaceResult(int Winner, SpaceEndReason Reason, int Tick)
 public sealed record WeakSide(int Ship, int Enemy, bool Behind, int Ticks, int Guns, int Of)
 {
     public bool Ahead { get; init; }
+    /// <summary>Of these ticks those in which the ship was free to turn: not told to fly off, not without engines, not at that very enemy. rule: m7-space-battle §15.7 (Few guns)</summary>
+    public int Chosen { get; init; }
 }
 
 /// <summary>What one ship did and took. Shells are counted, damage is in thousandths of a point. rule: m7-space-battle §15.3</summary>

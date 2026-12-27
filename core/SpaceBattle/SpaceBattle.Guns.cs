@@ -559,7 +559,7 @@ public sealed partial class SpaceBattle
         if (now >= SpaceDamage.Broken) return;
         now++;
         if (what == SpaceSystem.Engines) s.Struck = now; else s.Systems[(int)what] = now;
-        if (what == SpaceSystem.Engines) { by.Tally.EngineHits++; _engineHits.Add((Tick, by.Id, s.Id)); }
+        if (what == SpaceSystem.Engines) { by.Tally.EngineHits++; NoteEngineHit(by, s); }
         for (int side = 0; side < 2; side++) if (Seen(side, s)) Tell(new SystemHit(Tick, s.Id, what, now, Seen(side, by) ? by.Id : -1), Bit(side));
         Tell(new SystemHit(Tick, s.Id, what, now, by.Id), TruthOnly);
     }
