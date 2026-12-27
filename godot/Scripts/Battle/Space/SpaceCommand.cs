@@ -62,7 +62,7 @@ public partial class SpaceCommand : Control
     /// <summary>The battle's scene, one piece between two pictures, so that the loading picture never stands still (order 38, part 3).</summary>
     IEnumerable<string> Begin()
     {
-        (var baked, _host, _log) = _making.Result; _view = _host.First; AddChild(_sounds = SpaceSounds.Load(System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data", "design"))); AddChild(_s = new SpaceScene { Visible = false }); MoveChild(_s, 0); foreach (string p in _s.Raise(baked, new SpaceParts(6))) yield return p; yield return "what is on"; _s.AddChild(_ink = new SpaceInk(false)); _s.AddChild(_over = new SpaceInk(true));
+        (var baked, _host, _log) = _making.Result; _view = _host.First; AddChild(_sounds = SpaceSounds.Load(System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data", "design"))); AddChild(_s = new SpaceScene { Visible = false, StandsLit = _screen.StandsLitPercent / 100f }); MoveChild(_s, 0); foreach (string p in _s.Raise(baked, new SpaceParts(6))) yield return p; yield return "what is on"; _s.AddChild(_ink = new SpaceInk(false)); _s.AddChild(_over = new SpaceInk(true));
         AddChild(_words = new Overlay { MouseFilter = MouseFilterEnum.Ignore, Paint = Write }); _words.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MarkPlace();
         for (int i = 0; i < _log.Ships.Length; i++) _s.Ships[i].Flight.Guess(_log.Ahead(i, _view));
         if (ByHand > 0 && Fought > 0) { _host.Paused = false; while (_view.Tick * SpaceLog.Tenth < Fought && _view.Result == null) { Script(); _host.Work(true); Take(); } _host.Paused = true; _clock = _s.Now = Fought; _begun = true; }
@@ -167,11 +167,11 @@ public partial class SpaceCommand : Control
         foreach (int i in _awaits.Where(i => _view.Ship(i)?.Order == null).ToArray()) { _awaits.Remove(i); if (!_newest.ContainsKey(i)) _held.Remove(i); }
     }
 
-    /// <summary>The order view (check O3): the picture turns grey while the battle stands still, within 0.3 seconds. Until it starts for the first time only the ships do: the place keeps two thirds of its colours, for this is the first picture anybody sees of it, and it stands for a minute.</summary>
+    /// <summary>The order view (check O3): the picture turns grey and the ships light while the battle stands still, within 0.3 seconds, and back within 0.2. Until it starts for the first time only the ships do: the place keeps two thirds of its colours, for this is the first picture anybody sees of it, and it stands for a minute.</summary>
     void Grey(float dt)
     {
         if (_begun && _grey <= 0) _placeGrey = 1; // not with the key itself: the grey has to be gone first, or the place would flash grey
-        _grey = Mathf.MoveToward(_grey, _host.Paused && (!Opening || _homewards && _open > _leaves + Home - 0.5f) ? 1 : 0, dt / 0.3f); _s.Calm = Mathf.SmoothStep(0, 1, _grey); _s.Field.Dim = 1 - _s.Calm; RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey"), _s.Calm); RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey_place"), _s.Calm * _placeGrey);
+        bool stands = _host.Paused && (!Opening || _homewards && _open > _leaves + Home - 0.5f); _grey = Mathf.MoveToward(_grey, stands ? 1 : 0, dt / (stands ? 0.3f : 0.2f)); _s.Calm = Mathf.SmoothStep(0, 1, _grey); _s.Field.Dim = 1 - _s.Calm; RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey"), _s.Calm); RenderingServer.GlobalShaderParameterSet(SpaceNames.Of("space_grey_place"), _s.Calm * _placeGrey);
     }
     const float FirstGrey = 0.34f; float _placeGrey = FirstGrey;
 
