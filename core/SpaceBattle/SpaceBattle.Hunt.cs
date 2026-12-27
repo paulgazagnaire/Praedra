@@ -54,7 +54,7 @@ public sealed partial class SpaceBattle
     /// </summary>
     private (long X, long Y) Abreast(SpaceShip s, SpaceOrder o, long x, long y)
     {
-        if (s.Class.Small) return (x, y);
+        if (s.Class.Small || !Data.Params.HuntsAbreast) return (x, y);
         var line = _ships.Where(f => f.Id == s.Id || f.Side == s.Side && !f.Class.Small && !f.Gone && !f.EnginesOut && NewestOrder(s, f) is { Kind: SpaceOrderKind.Attack, Hunts: true } a && a.Target == o.Target).ToList();
         if (line.Count < 2) return (x, y);
         long mx = line.Sum(f => f.M.Xmm) / line.Count, my = line.Sum(f => f.M.Ymm) / line.Count, far = SpaceMath.Length(x - mx, y - my);

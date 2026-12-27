@@ -72,6 +72,8 @@ public sealed record SpaceParams
     public int InsideTicks { get; init; } = 50;
     /// <summary>1 = big ships that get one order together pass every rock on the same side; 2 = only those that a person leads (<see cref="SpaceScene.Person"/>); 0 = each looks for its own way. rule: m7-space-battle §7.11 (order 146)</summary>
     public int OneSideOfRocks { get; init; } = 2;
+    /// <summary>Big ships that hunt one enemy together come abreast, each at its own place beside the mark; off: all to the one mark. rule: m7-space-battle §35.2 (order 184)</summary>
+    public bool HuntsAbreast { get; init; } = true;
 
     /// <summary>The work on plans in one tick, in ticks flown ahead, the ships of one side together; the rest of a search goes on in the next tick. Admiral (33). rule: m7-space-battle §7.4</summary>
     public int PlanStepsPerTick { get; init; } = 6000;
