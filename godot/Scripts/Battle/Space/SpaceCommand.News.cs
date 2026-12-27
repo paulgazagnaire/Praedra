@@ -159,6 +159,8 @@ public partial class SpaceCommand
     /// <summary>When a side has nothing left the camera goes to its last ship; four seconds after that one has broken up the card comes, at the lower edge.</summary>
     void End() { SayKeys(_step); if (!Over) return; if (_host.Paused) _host.Paused = false; /* stopped in the very picture in which it ended: nobody could start it any more */ TellOutlook(); if (_from != null) CloseFilm(); else if (_card == null) Finale(); else if (!_card.Visible && _clock >= _cardAt) { _card.Visible = true; _s.NoNames(); } }
 
+    /// <summary>Nobody is told to keep a small ship at a stern who had none: a troop transport is no escort (Specials lead, 27 December, 19:55).</summary>
+    string AtStern => _log.Ships.Any(s => Yours(s.Id) && _view.Data[s.Class] is { Small: true, Troops: 0 }) ? " Keep a small ship at its stern." : "";
     /// <summary>What decided the battle, in one or two sentences on the card: of a lost one the mistake that cost the most, of a won one the move that brought the most, by damage (order 85b). Null when nothing stands out. rule: m7-space-battle §15.7</summary>
     string WhatDecided(Rules.SpaceResult r)
     {
@@ -170,8 +172,8 @@ public partial class SpaceCommand
             Rules.StoryKind.Alone => $"Your {own} died alone, {s.ApartMm / 1e6:0.#} km from your {(friend == own ? "other " : "")}{friend}: nobody could help it.",
             Rules.StoryKind.FewGuns => $"The {foe} stood {where} your {own} for {Long(s.Ticks * SpaceLog.Tenth)}. {a} {own} has {Guns("only ")} {(s.Behind ? "astern" : s.Ahead ? "ahead" : "to the side")}: {(s.Behind && !_view.Data[own].SideOn ? "let nobody get behind it" : $"keep its {(_view.Data[own].SideOn ? "side to" : "bow on")} the enemy")}.",
             Rules.StoryKind.IntoGuns => $"{(s.Count == 1 ? "A squadron of yours was" : $"{Capital(Few(s.Count))} of your squadrons were")} shot down at the {foe} while its shield was up. {(s.Told ? "Do not send them in before it is down." : "It had come back before they were there.")}",
-            Rules.StoryKind.Engines => $"The engines of your {own} were hit {s.Count} times from behind, most of all by the {foe}. Keep a small ship at its stern.",
-            Rules.StoryKind.NoEscort => $"Your {own} had no escort: the {foe}{(s.Count > 1 ? "s" : "")} shot up its engines{(friend == "" ? "" : $" and the {friend} did the rest")}. {(own == "Mandate" ? "One Writ beside it halves the danger." : "Keep a small ship at its stern.")}", // counted in 60 raids: its engines are out in 48, with one Writ beside it in 19
+            Rules.StoryKind.Engines => $"The engines of your {own} were hit {s.Count} times from behind, most of all by the {foe}.{AtStern}",
+            Rules.StoryKind.NoEscort => $"Your {own} had no escort: the {foe}{(s.Count > 1 ? "s" : "")} shot up its engines{(friend == "" ? "" : $" and the {friend} did the rest")}.{(own == "Mandate" ? " One Writ beside it halves the danger." : AtStern)}", // counted in 60 raids: its engines are out in 48, with one Writ beside it in 19
             Rules.StoryKind.CameBack => $"The shield of the {foe} was down when {(s.Told ? "your ships" : $"your {own}")} let go of it at {At(s.From)}, and it came back{(s.Count == 1 ? "" : $". That happened {(s.Count == 2 ? "twice" : $"{Few(s.Count)} times")}")}. Stay on one ship until it is gone.",
             Rules.StoryKind.Swarmed => $"{(s.Count > 2 || foe == friend ? $"{Capital(Few(s.Count))} of them" : $"The {foe} and the {friend}")} fired at your {own} together: it was gone in {Long(Math.Max(1, (s.To - s.From) * SpaceLog.Tenth))}.{(s.Share > 1 ? $" Your big guns went at {Few(s.Share)} different ones meanwhile: do the same to them." : "")}", // no "turn it away": whoever did won 13 of 42 fights, whoever stayed 16 (order 179)
             Rules.StoryKind.Bombed => $"Their squadrons shot {s.Share}% of the hull off your {own} once its shield was down. Let a small ship escort it: its CIWS shoots them down.",
