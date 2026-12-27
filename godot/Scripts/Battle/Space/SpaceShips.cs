@@ -241,8 +241,8 @@ public static class SpaceShips
     /// <summary>The highest place of the hull over a spot of its plan; beside the hull its middle height.</summary>
     public static Vector3 Above(this Kind k, float x, float z)
     {
-        float high = float.NegativeInfinity; var s = k.Skin;
-        for (int t = 0; t < s.Length; t += 3)
+        float high = float.NegativeInfinity; var s = k.Skin; // only the plates in its cell of the plan: an Edict has 37,000
+        foreach (int t in _plans.GetOrAdd(k.Name, _ => new Plan(s)).Over(x, z))
         {
             Vector3 a = s[t], b = s[t + 1], c = s[t + 2]; float area = (b.X - a.X) * (c.Z - a.Z) - (c.X - a.X) * (b.Z - a.Z); if (Math.Abs(area) < 1e-3f) continue;
             float u = ((x - a.X) * (c.Z - a.Z) - (c.X - a.X) * (z - a.Z)) / area, v = ((b.X - a.X) * (z - a.Z) - (x - a.X) * (b.Z - a.Z)) / area; if (u >= 0 && v >= 0 && u + v <= 1) high = Math.Max(high, a.Y + u * (b.Y - a.Y) + v * (c.Y - a.Y));
@@ -309,6 +309,8 @@ public static class SpaceShips
             int last = -1; for (float f = begin; f <= end + step; f += step) { int x = (int)((at.X + way.X * f - _x) / _cell), z = (int)((at.Z + way.Z * f - _z) / _cell), n = x + z * _wide; if (x < 0 || z < 0 || x >= _wide || z >= _long || n == last) continue; last = n; if (_in[n] is { } l) yield return (l, f); }
         }
         public float Cell => _cell;
+        /// <summary>The plates over or under a spot of the plan.</summary>
+        public int[] Over(float x, float z) { float i = (x - _x) / _cell, j = (z - _z) / _cell; return i >= 0 && j >= 0 && i < _wide && j < _long && _in[(int)i + (int)j * _wide] is { } l ? l : []; }
     }
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Plan> _plans = new();
 
