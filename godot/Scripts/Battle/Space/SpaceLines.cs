@@ -122,7 +122,7 @@ public partial class SpaceLines : Node3D
             if (w.Next != w.At) { w.Fade -= dt / 0.12f; if (w.Fade <= 0) { w.At = w.Next = Pick(w, cameraYaw); w.Fade = 0; } } else w.Fade = Math.Min(1, w.Fade + dt / 0.2f);
             bool shown = w.At != Nowhere && Free(w, w.At, cameraYaw, 0, out _); w.Node.Visible = shown; if (!shown) continue; _laid.Add(w);
             w.Node.Position = w.Ship.Position; w.Node.Rotation = new Vector3(0, cameraYaw, 0); bool near = Math.Abs(w.At) < Mathf.Pi / 2;
-            (w.Up, w.Long) = Lifts(w.Lying, w.At); w.Mat.Put("place", new Vector4(w.R + (w.Grow * w.Up - 1) * w.High * 0.5f, w.At, w.High * w.Grow * w.Up, w.Wide * w.Grow * w.Long)); w.Mat.Put("near", near ? 1f : -1f); w.Mat.Put("fade", w.Fade * seen);
+            (w.Up, w.Long) = Lifts(w.Lying, w.At); w.Mat.Put("place", new Vector4(w.R + (w.Grow * w.Up - 1) * w.High * 0.5f, w.At, w.High * w.Grow * w.Up, w.Wide * w.Grow * w.Long)); w.Mat.Put("near", near ? 1f : -1f); w.Mat.Put("upright", new Vector4(Stood(w.Lying), w.Lying, w.High * w.Grow * Common, w.Wide * w.Grow)); w.Mat.Put("fade", w.Fade * seen);
         }
     }
 
@@ -178,10 +178,18 @@ public partial class SpaceLines : Node3D
     {
         if (lying >= Common) return (1, 1); float s = Mathf.Sin(at), c = Mathf.Cos(at); s *= s; c *= c; float was = Common * Common, now = lying * lying; return (Mathf.Sqrt((s + was * c) / (s + now * c)), Mathf.Sqrt((c + was * s) / (c + now * s)));
     }
+    /// <summary>From low down a name that lies flat on the field is a smear as soon as it slides away from the middle of its circle: "MANDATE" on its side, "RAKE" pulled apart (The Dust Ring, 27 December). There it keeps to its circle, but its letters stand up in the picture, square to the line they stand on. 0: it lies as on the field's common view; 1: it stands.</summary>
+    static float Stood(float lying) => Math.Clamp((Common - lying) / 0.12f, 0, 1);
+    /// <summary>The same as in space_word.gdshader: the middle of the word's line, so far along it (-0.5 to 0.5), seen from the ship: to the right and towards the camera, in metres on the field; and which way its letters stand there, as long as half a line is high.</summary>
+    static (Vector2 At, Vector2 Up) Standing(Title w, float at, float along)
+    {
+        float f = w.Lying, round = w.R - w.High * 0.5f, b = at, near = Math.Abs(at) < Mathf.Pi / 2 ? 1 : -1, step = near * along * w.Wide * w.Grow / round / 8; for (int i = 0; i < 8; i++) { float s = Mathf.Sin(b), c = Mathf.Cos(b); b += step / Mathf.Sqrt(c * c + f * f * s * s); }
+        var up = new Vector2(Mathf.Sin(b) * f, Mathf.Cos(b)).Normalized() * (w.High * w.Grow * Common * 0.5f); up.Y /= f; return (new Vector2(Mathf.Sin(b), Mathf.Cos(b)) * round + up, up);
+    }
     const float Common = 0.66f; // the least there is of it in the picture from 52 degrees: at its far edge
     Vector2 _toCamera; /// <summary>The point of the plane that lies behind a ship for the camera: the ship's own place, but for one that has risen over a friend (SpaceLevels).</summary>
     Vector2 Flat(Node3D ship) => new Vector2(ship.Position.X, ship.Position.Z) - _toCamera * (ship.Position.Y * Eye.Leans(ship.Position));
-    bool Hidden(Title w) { if (Open == null || !(Stands ?? Open)(w.Ship.Position)) return false; var o = Flat(w.Ship); foreach (var q in w.Spots) { var high = (q - o).Normalized() * (w.High * w.Grow * w.Up * 0.36f); if (!Open(new Vector3(q.X + high.X, 0, q.Y + high.Y)) || !Open(new Vector3(q.X - high.X, 0, q.Y - high.Y))) return true; } return false; } // where Free last looked; a ship that is out of the picture keeps its name where it is
+    bool Hidden(Title w) { if (Open == null || !(Stands ?? Open)(w.Ship.Position)) return false; var o = Flat(w.Ship); bool stands = Stood(w.Lying) > 0.5f; foreach (var q in w.Spots) { var high = (stands ? _toCamera : (q - o).Normalized()) * (w.High * w.Grow * w.Up * 0.36f); if (!Open(new Vector3(q.X + high.X, 0, q.Y + high.Y)) || !Open(new Vector3(q.X - high.X, 0, q.Y - high.Y))) return true; } return false; } // where Free last looked; a ship that is out of the picture keeps its name where it is
 
     const float Crowds = 0.3f, BarsWide = 1.2f; // what each spot inside another ship's ring costs: with half of them there the other side is better; half the bars' width against their room
     /// <summary>Whether a name could lie there with this much room (metres) to every hull and every name laid out before it. crowded: how much of it would lie inside another ship's ring.</summary>
@@ -200,10 +208,12 @@ public partial class SpaceLines : Node3D
     bool Free(Title w, float at, float yaw, float room, out float crowded)
     {
         crowded = 0; var (up, along) = Lifts(w.Lying, at); float high = w.High * w.Grow * up, r = w.R + (w.Grow * up - 1) * w.High * 0.5f, half = high * 0.36f, wide = w.Wide * w.Grow * along * 0.5f; var o = Flat(w.Ship);
-        Body? own = null; foreach (var b in _bodies) if (b.Ship == w.Ship) own = b; float gap = own is { } me ? r - me.Ring : 0, mine = own is { } hull && hull.Ring > 0 ? Beside(hull, o + new Vector2(Mathf.Sin(yaw + at), Mathf.Cos(yaw + at)) * r, yaw) : -1;
+        Body? own = null; foreach (var b in _bodies) if (b.Ship == w.Ship) own = b; float gap = own is { } me ? r - me.Ring : 0, mine = -1;
+        if (own is { } hull && hull.Ring > 0) { var middle = new Vector2(Mathf.Sin(yaw + at), Mathf.Cos(yaw + at)) * r; if (Stood(w.Lying) is > 0 and var some) { var (m, _) = Standing(w, at, 0); middle = middle.Lerp(new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw)) * m.X + new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw)) * m.Y, some); } mine = Beside(hull, o + middle, yaw); }
+        float stood = Stood(w.Lying); var right = new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw)); var back = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw)); Vector2 On(Vector2 v) => right * v.X + back * v.Y;
         for (int i = 0; i < 7; i++)
         {
-            float a = yaw + at + (i / 3f - 1) * (wide - half) / r; var p = w.Spots[i] = o + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * r;
+            float a = yaw + at + (i / 3f - 1) * (wide - half) / r; var p = o + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * r; if (stood > 0) p = p.Lerp(o + On(Standing(w, at, (i / 3f - 1) * 0.42f).At), stood); w.Spots[i] = p;
             foreach (var b in _bodies)
             {
                 var e = p - b.At; float x = Math.Max(0, Math.Abs(e.Dot(b.Way)) - b.Long), y = Math.Max(0, Math.Abs(e.Cross(b.Way)) - b.Wide), far = half + room; if (x * x + y * y < far * far) { if (!Above(w, b)) return false; crowded += Deck; }
@@ -215,7 +225,7 @@ public partial class SpaceLines : Node3D
         // the bars beyond the name, as wide as they are drawn: three spots are enough
         if (w.Room > 0) for (int i = -1; i <= 1; i++)
         {
-            float a = yaw + at, far = r + half + w.Room * 0.5f; var p = o + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * far + new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw)) * (i * w.Room * BarsWide);
+            float a = yaw + at, far = r + half + w.Room * 0.5f; var p = (o + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * far).Lerp(w.Spots[3] + back * ((Mathf.Cos(at) > 0 ? 1 : -1) * (half + w.Room * 0.5f)), stood) + new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw)) * (i * w.Room * BarsWide);
             foreach (var b in _bodies) if (b.Ship != w.Ship) { var e = p - b.At; if (Math.Abs(e.Dot(b.Way)) < b.Long + w.Room * 0.5f && Math.Abs(e.Cross(b.Way)) < b.Wide + w.Room * 0.5f) { if (!Above(w, b)) return false; crowded += Deck; } if (e.LengthSquared() < b.Ring * b.Ring) crowded += Crowds; }
         }
         return true;
