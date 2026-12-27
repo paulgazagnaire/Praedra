@@ -379,6 +379,7 @@ public class SpaceHuntTests
         Go(55, () => b.Ships[0].Shield = b.Ships[0].Class.ShieldMilli);
         Assert.Empty(all.OfType<SideHelpless>());
         Assert.Null(b.View(0).Helpless);
+        Assert.Equal(-1, b.View(0).HelplessIn);
         Kill(b.Ships[4]);
         int from = b.Tick + 1;
         long[] before = Enumerable.Range(0, 5).Select(i => Away(b.Ships[i].M, b.Ships[0].M)).ToArray();
@@ -386,6 +387,7 @@ public class SpaceHuntTests
         Go(1);
         Assert.Equal((from, 1, true), all.OfType<SideHelpless>().Select(e => (e.Tick, e.Side, e.On)).Single());
         Assert.Equal((1, 1), (b.View(0).Helpless, b.View(1).Helpless)); // both sides know
+        Assert.Equal((149, 149), (b.View(0).HelplessIn, b.View(1).HelplessIn)); // and how long it still has
         Go(2);
         foreach (int i in new[] { 1, 2 })
         {
