@@ -6,56 +6,36 @@ using PraedraViewer.Battle.Space.Maps;
 
 namespace PraedraViewer.Battle.Space;
 
-/// <summary>In the ring of an ice world: eight giants of ice, one of them broken in two, each large enough to hide a fleet. The ring itself runs round the world far below; round the giants lies a thin sheet of its grains, and each of them has swept its own dark gap into it.</summary>
+/// <summary>In the ring of an ice world: eight giants of ice, one of them broken in two, each large enough to hide a fleet. The ring is the ground: white bands of splinters and grains, and each giant has cut open water of its own into them.</summary>
 public sealed class IceRing : SpaceMap
 {
     public override string Id => "icering";
     public override string Title => "The Ice Ring";
     public override string Words => "Every chunk hides a whole fleet. You meet at the corners.";
-    public override SunLook Sun => new() { From = 250, Up = 17, Colour = new(0.95f, 0.985f, 1.02f), Strength = 1.48f, Above = new(0.070f, 0.122f, 0.150f), Below = new(0.018f, 0.038f, 0.048f) };
+    public override SunLook Sun => new() { From = 60, Up = 17, Colour = new(0.95f, 0.985f, 1.02f), Strength = 1.48f, Above = new(0.070f, 0.122f, 0.150f), Below = new(0.018f, 0.038f, 0.048f) };
     public override GasLook Gas => null;
 
-    /// <summary>The world, in kilometres, and the plane its ring lies in: level, through its middle.</summary>
-    static readonly Vector3 World = new(-41, -78, -87); static readonly float Wide = 23;
+    /// <summary>The ring one fights in: it runs up to the left, its world stands to the right behind it, and the world's shadow falls over it as sharp as a cut.</summary>
+    static readonly RingGround Ground = new() { Side = 11, Large = 19, Aside = 5, Steep = 0.88f, Till = 10, Shade = -21.3f, Soft = 0.12f, Cut = new(0.93f, 0.55f) };
+    const float RingFrom = 17, RingTill = 112;
+    /// <summary>Few pieces, broad and bright, and clean black gaps between them.</summary>
+    static ImageTexture Bands() => RingGround.Bands(RingFrom, RingTill, 91, 0.03f, 0.5f, new(21, 25, 0.5f, 0.45f, 0.4f), new(26.5f, 38.5f, 1.0f, 0.80f, 0.8f), new(40.6f, 53.6f, 1.0f, 0.70f, 0.7f), new(55.0f, 55.3f, 0.6f, 0.7f, 0.8f), new(57.4f, 63.6f, 1.0f, 0.66f, 0.65f), new(64.4f, 68.3f, 0.95f, 0.56f, 0.75f), new(68.2f, 71.6f, 0.80f, 0.34f, 0.30f), new(71.5f, 74.9f, 0.95f, 0.58f, 0.80f), new(76.6f, 77.0f, 0.6f, 0.6f, 0.6f), new(77.8f, 86.0f, 1.0f, 0.66f, 0.7f), new(88.0f, 107, 1.0f, 0.74f, 0.8f));
 
     public override void Sky(SpaceSky sky)
     {
-        sky.Add(new SpacePlanet { Home = true, NoRing = true, HomeBright = 0.30f, Shone = new Vector3(0.014f, 0.027f, 0.044f), ShoneFrom = new Vector3(0.10f, 0.30f, 0.95f).Normalized(), At = World * 1000, Radius = Wide * 1000, Kind = PlanetKind.Ice, Ice = 0.45f, Scale = 1.4f, Bright = 0.30f, Colours = [Ink.Of("#4c7088"), Ink.Of("#7fa6bb"), Ink.Of("#b0cfdd"), Ink.Of("#c6deec"), Ink.Of("#dcedf8")], Air = Ink.Of("#a5cbd8"), CloudColour = Ink.Of("#c8e0ee"), Dusk = Ink.Of("#4a6270"), Clouds = 0.3f, DuskWide = 0.2f });
+        sky.Add(new SpacePlanet { Home = true, NoRing = true, HomeBright = 0.28f, Shone = new Vector3(0.010f, 0.022f, 0.026f), ShoneFrom = new Vector3(0.10f, 0.30f, 0.95f).Normalized(), Day = Ground.Day, At = Ground.World * 1000, Radius = Ground.Large * 1000, Lean = Ground.Lean, Kind = PlanetKind.Ice, Ice = 0.45f, Scale = 1.4f, Bright = 0.28f, Colours = [Ink.Of("#5a7480"), Ink.Of("#8ba4b0"), Ink.Of("#b9ccd6"), Ink.Of("#ccdbe4"), Ink.Of("#dfeaf1")], Air = Ink.Of("#b4ccd6"), CloudColour = Ink.Of("#d0dfe8"), Dusk = Ink.Of("#4a6068"), Clouds = 0.3f, DuskWide = 0.2f });
         sky.Far = _ => new Vector3(0.0004f, 0.0006f, 0.0009f); sky.Stars = new StarsLook { Bright = 1.3f, Many = 16000 }; sky.StarsSeen = _ => 1;
-    }
-
-    // ---------------------------------------------------------------- the ring
-
-    const float From = 1.1f, Till = 7.1f; // in radii of the world
-    /// <summary>From the world outward: red how much there is, green how light, blue how green its ice, alpha how clumped.</summary>
-    static ImageTexture Bands()
-    {
-        const int N = 4096; var d = new byte[N * 4];
-        float Line(float r, float each, int seed) { float x = r / each; int i = (int)MathF.Floor(x); float f = x - i; f = f * f * (3 - 2 * f); return Mathf.Lerp(SpaceForm.Hash(i, 0, 0, seed), SpaceForm.Hash(i + 1, 0, 0, seed), f); }
-        float S(float a, float b, float v) => SpaceForm.Soft(a, b, v);
-        // the broad pieces, from the world outward: from, to, how dense. No two of one width, and black between them
-        (float A, float B, float Dense)[] all = [(1.20f, 1.29f, 0.12f), (1.32f, 1.60f, 0.95f), (1.612f, 1.655f, 0.60f), (1.76f, 1.775f, 0.40f), (1.90f, 2.86f, 0.30f), (2.80f, 2.90f, 0.55f), (3.70f, 4.30f, 0.045f), (6.46f, 6.60f, 0.40f), (6.635f, 6.65f, 0.80f)];
-        for (int i = 0; i < N; i++)
-        {
-            float r = From + (Till - From) * (i + 0.5f) / N, broad = Line(r, 0.075f, 1), mid = Line(r, 0.024f, 2), fine = Line(r, 0.008f, 3), mix = 0.68f * broad + 0.26f * mid + 0.06f * fine, much = 0;
-            foreach (var (a, b, dense) in all) much = Math.Max(much, dense * S(a - 0.003f, a + 0.006f, r) * S(b + 0.005f, b - 0.003f, r)); much *= r is > 1.85f and < 2.95f ? 0.30f + 1.0f * S(0.30f, 0.72f, 0.80f * Line(r, 0.24f, 6) + 0.20f * broad) : 0.35f + 0.95f * S(0.25f, 0.70f, mix); // under the fight broad and soft, or it is a record
-            d[i * 4] = B(much); d[i * 4 + 1] = B(r is > 1.85f and < 2.95f ? 0.35f + 0.5f * S(0.25f, 0.75f, Line(r, 0.23f, 12)) : 0.25f + 0.75f * S(0.2f, 0.8f, 0.6f * mid + 0.4f * broad)); d[i * 4 + 2] = B(S(1.75f, 1.2f, r)); d[i * 4 + 3] = B(0.3f + 0.6f * Line(r, 0.3f, 9));
-        }
-        var im = Image.CreateFromData(N, 1, false, Image.Format.Rgba8, d); im.GenerateMipmaps(); return ImageTexture.CreateFromImage(im);
-        static byte B(float v) => (byte)Math.Clamp((int)(v * 255 + 0.5f), 0, 255);
     }
 
     public override void More(Node3D root, SpaceSeen seen)
     {
-        var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/icering_view") }; float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1;
-        m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); m.Put("world", seen.Sky * World); m.Put("world_r", Wide); m.Put("day", 0.12f); m.Put("sheet_day", 0.42f); m.Put("glint_day", 1.3f); m.Put("mist_much", 0.42f); m.Put("ribbon_at", 2.1f); m.Put("ribbon_much", 0.2f); m.Put("glare", 6.0f); m.Put("around", seen.Sky * Round);
-        var at = new Vector4[Giants.Length]; var way = new Vector4[Giants.Length]; float A = seen.Wide ? 1 : 0; for (int i = 0; i < at.Length; i++) { var g = Giants[i]; var p = seen.Sky * new Vector3(g.East * P + A * g.AsideEast, 0, -g.North * P - A * g.AsideNorth); var w = seen.Sky * new Vector3(MathF.Cos(g.Turn), 0, -MathF.Sin(g.Turn)); at[i] = new(p.X, p.Z, g.Long * S, g.Broad * S); way[i] = new(w.X, w.Z, 0, 0); }
-        m.SetShaderParameter("giants", Variant.From(at)); m.SetShaderParameter("ways", Variant.From(way)); seen.Dress(m);
-        var dots = new SpaceDots(seen, m, 2); root.AddChild(dots); var sheet = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_sheet"), RenderPriority = -69 }); sheet.Put("seen", dots.GetTexture());
+        var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/icering_view") }; Ground.Put(m, seen, Bands(), RingFrom, RingTill, seen.Bodies.ToArray(), Far.Select(f => new Vector4(f.Run, f.Off, f.Size * 0.85f, f.Size)).ToArray());
+        m.Put("rg_pale", new Vector3(0.84f, 1.08f, 1.20f)); m.Put("rg_dim", new Vector3(0.026f, 0.082f, 0.084f)); m.Put("rg_night", new Vector3(0.0042f, 0.0100f, 0.0098f)); m.Put("rg_cold", new Vector3(0.66f, 0.95f, 0.90f)); m.Put("rg_warm", new Vector3(1, 1, 1)); m.Put("rg_stony", new Vector2(1, 1.4f)); m.Put("rg_depth", new Vector3(0.0004f, 0.0006f, 0.0009f)); m.Put("rg_calm", 0.60f); m.Put("rg_day", 0.72f); m.Put("rg_grain", RingGrain.Ice); m.Put("rg_grainy", 1); m.Put("rg_hair", 0.3f);
+        seen.Dress(m); var dots = new SpaceDots(seen, m, 2); root.AddChild(dots); var sheet = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_sheet"), RenderPriority = -69 }); sheet.Put("seen", dots.GetTexture());
         root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(240000, 240000), SubdivideDepth = 24, SubdivideWidth = 24 }, Layers = 2, MaterialOverride = sheet, Position = new Vector3(0, -220, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
     }
-    /// <summary>The middle the sheet's grains run round, in kilometres: on the world's side, much nearer than the world, or its lines would be straight.</summary>
-    static readonly Vector3 Round = new(-30, 0, -20);
+    /// <summary>Only stones and ice lie in the world's shadow, never the ships.</summary>
+    public override Func<Vector3, float> Dusk(Basis sky) => Ground.Night(sky, 0.30f);
 
     // ---------------------------------------------------------------- the giants
 
@@ -99,18 +79,12 @@ public sealed class IceRing : SpaceMap
         var dark = Look with { Glow = Vector3.Zero, Dark = Look.Dark * 0.8f, Pale = Look.Pale * 0.8f, Dust = Look.Dust * 0.7f }; var ink = new Vector3(0.004f, 0.006f, 0.008f);
         yield return new StrewnLook(IceForms.Berg(21, 3.2f, new Vector3(1.5f, 0.5f, 0.7f)), BodyStuff.Ice, StrewnLook.Strew(260, 81, r => Near(r, 22, 95, 0.45f))) { Look = dark, Haze = (900, 9000), HazeInk = ink, InWide = Beside };
         yield return new StrewnLook(IceForms.Berg(22, 1.7f), BodyStuff.Ice, StrewnLook.Strew(5200, 82, r => Near(r, 5, 26, 0.38f))) { Look = dark, Haze = (900, 9000), HazeInk = ink, InWide = Beside };
-        // what drifts far below, in heaps with nothing between them: smaller bergs, so deep that nobody takes them for walls. They break the even row of the giants
-        yield return new StrewnLook(IceForms.Berg(23, 4.2f, new Vector3(1.4f, 0.8f, 0.9f)), BodyStuff.Ice, StrewnLook.Strew(64, 83, Below)) { Look = Look with { Glow = Vector3.Zero, Dark = Look.Dark * 0.45f, Pale = Look.Pale * 0.45f, Dust = Look.Dust * 0.4f }, Haze = (600, 7500), HazeInk = ink };
-        // and two that are larger than all of them, kilometres down in the blue: whoever sees them past the giants knows that the ring goes on, and no longer counts nine stones on a table. They stand on the diagonals: so they are outside the circle of the field however the view is turned, and nobody takes them for walls in the open way
-        yield return new StrewnLook(IceForms.Giant(31, 1, 0.66f, 0.45f, 0.35f, new Vector3(-0.6f, 0.3f, 0.7f).Normalized(), 34, 0.22f), BodyStuff.Ice, Deep.Select(d => new Transform3D(new Basis(new Vector3(0.2f, 1, 0.1f).Normalized(), d.Turn).Scaled(Vector3.One * d.Size * 1000), new Vector3(d.East, -d.Down, -d.North) * 1000)).ToArray()) { Look = Clear with { Glow = Vector3.Zero, Dark = Clear.Dark * 0.5f, Pale = Clear.Pale * 0.5f, Dust = Clear.Dust * 0.4f, Inside = Clear.Inside * 0.8f, Shine = Clear.Shine * 0.5f }, Haze = (1500, 10500), HazeInk = new Vector3(0.007f, 0.013f, 0.019f) };
+        // the ring goes on: more giants, far outside the field, each in open water of its own, and single bergs over all of it
+        yield return new StrewnLook(IceForms.Giant(31, 1, 0.66f, 0.45f, 0.35f, new Vector3(0.6f, 0.3f, 0.7f).Normalized(), 34, 0.22f), BodyStuff.Ice, Far.Select(f => new Transform3D(new Basis(Vector3.Up, f.Turn).Scaled(Vector3.One * f.Size * 1000), Ground.On(f.Run, f.Off) * 1000)).ToArray()) { InSky = true, Look = Clear with { Glow = Vector3.Zero, Shine = Clear.Shine * 0.5f }, Haze = (9000, 60000), HazeInk = ink };
+        yield return new StrewnLook(IceForms.Berg(23, 3.0f, new Vector3(1.4f, 0.8f, 0.9f)), BodyStuff.Ice, StrewnLook.Strew(2600, 83, r => { float run = (float)(r() * 2 - 1) * 20, off = 13 - 40 * (float)r(); return ((Ground.On(run, off) + Vector3.Up * 0.25f * (float)r()) * 1000, 8 + 130 * MathF.Pow((float)r(), 7)); })) { InSky = true, Look = Look with { Glow = Vector3.Zero, Dark = Look.Dark * 0.8f, Pale = Look.Pale * 0.8f, Dust = Look.Dust * 0.8f }, Haze = (9000, 60000), HazeInk = ink };
     }
-    static readonly (float East, float North, float Down, float Size, float Turn)[] Deep = [(14.0f, 15.0f, 10.5f, 2.6f, 4.0f), (-15.0f, -15.0f, 8.5f, 2.2f, 2.1f)];
-    static readonly (float East, float North, float Wide)[] Heaps = [(-3.3f, -1.2f, 0.9f), (0.9f, -2.0f, 0.8f), (1.6f, 2.1f, 1.0f), (6.0f, 0.2f, 1.3f), (-2.2f, -5.9f, 1.2f), (3.2f, -5.6f, 0.9f), (-7.5f, 0.3f, 1.4f)];
-    static (Vector3, float) Below(Func<double> r)
-    {
-        var (east, north, wide) = Heaps[(int)(r() * Heaps.Length)]; float a = (float)(r() * Math.Tau), off = wide * MathF.Sqrt((float)r()), size = 60 + 260 * MathF.Pow((float)r(), 3);
-        return (new Vector3((east + off * MathF.Cos(a) * 1.4f) * 1000, -1900 - size - 3800 * (float)r(), -(north + off * MathF.Sin(a) * 0.8f) * 1000), size);
-    }
+    /// <summary>Giants outside the field: kilometres along the ring, outward (minus: towards the world), half their length. On the diagonals, so nobody takes them for walls.</summary>
+    static readonly (float Run, float Off, float Size, float Turn)[] Far = [(-13.5f, -9.5f, 2.1f, 0.7f), (9.0f, -13.0f, 1.5f, 2.1f), (-6.0f, -22.0f, 2.6f, 1.2f), (24.0f, -24.0f, 2.4f, 0.3f), (12.5f, 9.5f, 1.9f, 2.6f)];
     public override bool Mixed => true;
     public override (Vector3 Colour, float Dense)? High => (new(0.070f, 0.080f, 0.080f), 24);
 }
