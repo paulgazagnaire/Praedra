@@ -38,12 +38,12 @@ public partial class SpaceCommand
     Rules.ShipView[] StillCan(Rules.ShipView[] low)
     {
         if (low.Any(s => Asks1(s) && !(_foreseen.TryGetValue(s.Id, out var f) && _clock - f.At < Holds2))) return [];
-        foreach (var s in low) if (Lost1(s) && !_givenUp.ContainsKey(s.Id) && StillFor(s.Id) * 1000 >= _screen.DyingLostMs && !Stays1(s.Id, _lowSince1.GetValueOrDefault(s.Id, -98)) && (!_outlived.TryGetValue(s.Id, out long had) || s.Hull * 2 < had) && _clock - _hoped.GetValueOrDefault(s.Id, -99) >= StaysOff) { _givenUp[s.Id] = _real; _saidAt[s.Id] = (_clock, Rules.WayOut.Takes(_view, s.Id)); _dyingWhy.Add((s.Id, "will not last", _clock)); }
+        foreach (var s in low) if (Lost1(s) && !_givenUp.ContainsKey(s.Id) && StillFor(s.Id) * 1000 >= _screen.DyingLostMs && !Stays1(s.Id, _real - JustTold) && (!_outlived.TryGetValue(s.Id, out long had) || s.Hull * 2 < had) && _clock - _hoped.GetValueOrDefault(s.Id, -99) >= StaysOff) { _givenUp[s.Id] = _real; _saidAt[s.Id] = (_clock, Rules.WayOut.Takes(_view, s.Id)); _dyingWhy.Add((s.Id, "will not last", _clock)); }
         return [.. low.Where(s => !Lost1(s) && !_givenUp.ContainsKey(s.Id))]; // Lost1, not only the forecast: a third of its hull or less and gone in ten seconds. The forecast of a moment ago may still let it go: "Your Shiv is dying, but it can get away now" stood over "Retreat: with so little time left hardly one gets away", and it was lost within seven seconds (the critic, What the Hand Left, 2:03)
     }
     /// <summary>Its order: it has been told to get away, or the player had this one ship in his hand and gave it another order: then he knows. An order for several ships is none: a click for the whole fleet half a second after the line had come took it away for good, and the ship died without a word (as in order 176).</summary>
     bool Stays1(int ship, float since) => _alone1.GetValueOrDefault(ship, -99) >= since; readonly Dictionary<int, float> _alone1 = new(); // when a ship was last given an order by itself that does not take it away, on the player's clock
-    readonly Dictionary<int, float> _lowSince1 = new(); // since when it is dying, on the player's clock: an order from before that is no answer
+    const float JustTold = 2; // seconds of the player's: after an order for this ship the line waits so long. An order from before it came is no answer to it: a Mandate that had just been told to stop died without a line and without a stop (River of Stone, start 1)
 
     /// <summary>In every picture: the line stays until the ship is dead or has been given an order, or until for three seconds it could get away after all; then the battle may still stop for it like for any other.</summary>
     void LayLastCall()
