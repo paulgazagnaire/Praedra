@@ -43,6 +43,10 @@ public sealed record AdmiralDials
     public int TaskPercent { get; init; } = 100;
     /// <summary>The beginner: so many seconds after one ship the next one sets out. 0 = they come together. rule: m7-space-battle §30.12</summary>
     public int OneByOneS { get; init; }
+    /// <summary>It knows the charge: straight in, everybody at once, no line. rule: m7-space-battle §30.13</summary>
+    public bool Charge { get; init; }
+    /// <summary>In a battle about a place it wins the fight first and then stands there. rule: m7-space-battle §30.13</summary>
+    public bool PlaceLater { get; init; }
     /// <summary>For trials.</summary>
     public bool Onward { get; init; } = true;
     /// <summary>For trials: 0 = it chooses its plan, else the number of the plan it takes, counted from 1.</summary>
