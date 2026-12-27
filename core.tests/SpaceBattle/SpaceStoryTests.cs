@@ -235,19 +235,42 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
     [InlineData("Writ", false)]
     public void ItHadNoEscort(string small, bool told)
     {
+        var b = Unescorted(small, Open);
+        var s = b.MistakeOf(0);
+        output.WriteLine($"{b.Tick}: {s}");
+        if (told) Assert.Equal((StoryKind.NoEscort, 0, 1, 2, 1), (s!.Kind, s.Own, s.Enemy, s.Friend, s.Count));
+        else Assert.NotEqual(StoryKind.NoEscort, s?.Kind);
+    }
+
+    /// <summary>A Wasp shoots at the engines of a Mandate, and a Rake shoots it down.</summary>
+    private static SB Unescorted(string small, SpaceScene scene)
+    {
         var ships = new List<SpaceStart> { At("Mandate", 0, 0, 0), At("Wasp", 0, -1300, 0), At("Rake", 0, 6900, 90) };
         if (small != "") ships.Add(At(small, -6500, 0, 0));
-        var b = Fight(Clear, 1, Open, ships.ToArray());
+        var b = Fight(Clear, 1, scene, ships.ToArray());
         int hits = 0;
         for (int k = 0; k < 40 && hits < 3; k++) hits += Nailed(b, 50, () => { foreach (var s in b.Ships) (s.Shield, s.Hull) = (s.Id == 0 ? 0 : s.Class.ShieldMilli, s.Class.HullMilli); }).OfType<SystemHit>().Count(h => h.Ship == 0 && h.What == SpaceSystem.Engines);
         Assert.True(hits > 1);
         Put(b.Ships[2], 1500, 2000);
         for (int k = 0; k < 100 && !b.Ships[0].Gone; k++) Nailed(b, 100, () => { b.Ships[0].Shield = 0; b.Ships[2].Shield = b.Ships[2].Class.ShieldMilli; });
         Assert.True(b.Ships[0].Gone);
-        var s = b.MistakeOf(0);
-        output.WriteLine($"{b.Tick}: {s}");
-        if (told) Assert.Equal((StoryKind.NoEscort, 0, 1, 2, 1), (s!.Kind, s.Own, s.Enemy, s.Friend, s.Count));
-        else Assert.NotEqual(StoryKind.NoEscort, s?.Kind);
+        return b;
+    }
+
+    // m7-space-battle T649: a fight that has its fleets tells nobody that a ship had no escort: there was none to bring. The named fights are such, a battle with
+    // fleets of one's own is not
+    [Fact]
+    public void WhoeverCouldNotBringOneIsNotToldTo()
+    {
+        Assert.All(SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty), f => Assert.True(f.Scene(Design, Real).FleetsGiven, f.Id));
+        Assert.False(SpaceScene.Of(SpaceGround.Load(Design, "rings"), SpaceFleet.Parse("Mandate"), SpaceFleet.Parse("Wasp+Rake"), 1, 1, Real).FleetsGiven);
+        foreach (bool given in new[] { false, true })
+        {
+            var b = Unescorted("", Open with { FleetsGiven = given });
+            var s = b.MistakeOf(0);
+            output.WriteLine($"{given}: {s}");
+            Assert.Equal(!given, s?.Kind == StoryKind.NoEscort);
+        }
     }
 
     // m7-space-battle T628 (order 179): an enemy that shoots from farther off than the ship it shoots at can fire back. Nobody fired at it, but whoever had the order to attack it has not forgotten it
