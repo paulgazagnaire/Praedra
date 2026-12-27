@@ -112,7 +112,7 @@ public sealed partial class ComputerAdmiral
         if (!_toldAt.TryGetValue(s.Id, out int at) || _p.Tick - at >= KeepTicks) return false;
         return o.Kind switch
         {
-            SpaceOrderKind.Move => !Dry && Picture.Far(s.Motion, o.Points[^1]) > DoneMm,
+            SpaceOrderKind.Move => !Dry && !s.Class.Small && Picture.Far(s.Motion, o.Points[^1]) > DoneMm,
             SpaceOrderKind.Attack => _p.Foe(o.Target) != null,
             SpaceOrderKind.Escort => _p.Mine(o.Target) != null,
             _ => false,
@@ -182,7 +182,8 @@ public sealed partial class ComputerAdmiral
         if (i < 0) yield break;
         var ship = own[i];
         var had = jobs[i];
-        long now = _table!.Play(jobs, _d.AheadS), best = Dry && ship.Order?.Kind == SpaceOrderKind.Move ? long.MinValue : now + (ship.Order == null ? 0 : Margin);
+        bool idle = ship.Order?.Kind == SpaceOrderKind.Move && (Dry || ship.Class.Small); // a small one was sent there to look, before the fight: that errand is over. rule: m7-space-battle §30.5 (board order 182)
+        long now = _table!.Play(jobs, _d.AheadS), best = idle ? long.MinValue : now + (ship.Order == null ? 0 : Margin);
         SpaceOrder? pick = null;
         yield return true;
         if (Hurt(ship))
