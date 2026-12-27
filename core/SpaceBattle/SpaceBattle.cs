@@ -121,6 +121,7 @@ public sealed partial class SpaceShip
     internal int LookAt;            // attack: the next tick it thinks about its flight
     internal int ShownAt = -1_000;  // since when it flies a way that was shown under the pointer. rule: m7-space-battle §10.11
     internal int TurnedAt = -1_000; // when it last took a way that turns it about. rule: m7-space-battle §10.12
+    internal NoseSwing Swung;       // of a big ship. rule: m7-space-battle §10.11
     internal int MeetsAt;           // its way leads into somebody at this tick, and it looks for another one; 0 = nothing of the kind. rule: m7-space-battle §10.12
     internal int WarnedAt = -1_000; // when it last saw somebody in its way. rule: m7-space-battle §10.12
     internal SpaceOrder? PlanFor;   // the order for which its way was laid out. rule: m7-space-battle §10.12
@@ -1758,13 +1759,15 @@ public sealed partial class SpaceBattle
 
     /// <summary>
     /// A side-on ship that attacks does not change its mind for little: a new way that nothing forces on it has to bring clearly more fire in the next two minutes, the sooner the more, than
-    /// the one it is on, with the target where it goes now. rule: m7-space-battle §10.11
+    /// the one it is on, with the target where it goes now. The same for one that creeps, whose flights are never longer than half a minute, and a flight that turns the nose of a big ship back again
+    /// has to bring much more. rule: m7-space-battle §10.11
     /// </summary>
     private bool KeepsItsWay(SpaceShip s, Search w)
     {
-        if (w.Why != PlanReason.Target || w.Target == null || !s.Class.SideOn || s.Attack.Lost || w.Yields || s.Waiting || w.Q.ToPost || w.Attack.Post.Kind != PostKind.Beside || w.Attack.Fights || !HasWay(s) || s.Plan!.Arrive - Tick < RoundOnTicks || AttackFlights.Hounds(s.Class, w.Target.Class)) return false;
+        bool calm = Data.Params is { RealShells: true, SwingBackPercent: > 0 } && !s.Class.Small;
+        if (w.Why != PlanReason.Target || w.Target == null || !s.Class.SideOn || s.Attack.Lost || w.Yields || s.Waiting || w.Q.ToPost || w.Attack.Post.Kind != PostKind.Beside || w.Attack.Fights || !HasWay(s) || s.Plan!.Arrive - Tick < (calm && s.Attack.Holding ? OnTicks : RoundOnTicks) || AttackFlights.Hounds(s.Class, w.Target.Class)) return false;
         long now = _planner.Shells(s.Class, s.Plan, _done - s.Plan.Start, w.Target);
-        return now > 0 && _planner.Shells(s.Class, w.Best!.Plan, 0, w.Target) * 100 < now * WorthAChange;
+        return now > 0 && _planner.Shells(s.Class, w.Best!.Plan, 0, w.Target) * 100 < now * (calm && s.Swung.Back(s.M.H, w.Best.Plan) ? Data.Params.SwingBackPercent : WorthAChange);
     }
 
     /// <summary>
@@ -1860,7 +1863,7 @@ public sealed partial class SpaceBattle
             AskForWay(s, s.HeldBy, again);
         }
         StopDead(next, thrust);
-        for (int i = 0; i < n; i++) if (!_ships[i].Gone) { var s = _ships[i]; (s.WasVX, s.WasVY) = (s.M.VX, s.M.VY); s.M = next[i]; s.Thrust = thrust[i]; s.B = burn[i]; }
+        for (int i = 0; i < n; i++) if (!_ships[i].Gone) { var s = _ships[i]; (s.WasVX, s.WasVY) = (s.M.VX, s.M.VY); if (!s.Class.Small) s.Swung.Turned(s.M.H, next[i].H, Tick); s.M = next[i]; s.Thrust = thrust[i]; s.B = burn[i]; }
     }
 
     private static Burners Braked(SpaceShip s)
@@ -1980,6 +1983,7 @@ public sealed partial class SpaceBattle
             h.Add(a.ExpectedFrom); h.Add(a.UnseenSince); a.Expected?.AddTo(ref h);
             if (s.Search is { } w) { h.Add(w.Since); h.Add(w.Trials); h.Add((int)w.Why); h.Add(w.Best?.Plan.Mark ?? 0); }
             if (Data.Params.Fog || Data.Params.Guns) AddFight(ref h, s);
+            if (Data.Params.RealShells) s.Swung.AddTo(ref h);
         }
         AddFriends(ref h);
         AddFighters(ref h);
