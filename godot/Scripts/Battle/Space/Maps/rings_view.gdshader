@@ -6,6 +6,7 @@ render_mode blend_disabled, unshaded;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_gas_colour.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_shade.gdshaderinc"
+#include "res://Scripts/Battle/Space/ring_ground.gdshaderinc"
 uniform vec3 eye = vec3(0.0, 200.0, 150.0);   // units
 uniform vec3 ray_0; uniform vec3 ray_x; uniform vec3 ray_y; // the line of sight of the picture's upper left corner, and how it changes to the right and down, for a dot
 uniform float half_wide = 960.0;              // dots across one of the two pictures
@@ -13,11 +14,7 @@ uniform sampler2D bands : repeat_disable, filter_linear_mipmap; // the river: ho
 uniform vec2 bands_from = vec2(89.0, 96.0);
 uniform vec3 giant = vec3(0.0, 0.0, -38.0);    // the middle that the river runs round, and what is added to the way from there: the bands, the moon's waves and the fords count from 90 kilometres on
 uniform float inland = 54.0;
-uniform sampler2D deep : repeat_disable, filter_linear_mipmap; // the ring round the giant itself, far below: how much there is, how light it is, how warm, how clumped
-uniform vec2 deep_from = vec2(1.1, 4.6);       // in radii of the giant
-uniform vec3 world = vec3(47.0, -76.0, -88.0); uniform float world_r = 30.0;
 uniform float quiet = 1.0;
-uniform float deep_day = 0.142;                // the ring lies far below the fight: darker and colder than the river, or the river and its two fords are lost on it
 uniform vec3 along = vec3(1.0, 0.0, 0.0);      // the way the river runs, eastward
 uniform float low = -0.16;                     // the river's height
 uniform vec4 moon = vec4(5.6, 0.0, -0.3, 1.3);  // place and size
@@ -49,20 +46,7 @@ void fragment() {
 	// how much farther from the giant the next dot to the right and the next one down lie. Asked for each dot by itself: dFdx knows it only for a block of four, and seen flat along the sheet its far edge became a staircase
 	vec3 d_x = normalize(ray_0 + ray_x * (at_dot.x + 1.0) + ray_y * at_dot.y), d_y = normalize(ray_0 + ray_x * at_dot.x + ray_y * (at_dot.y + 1.0)), sun_way = normalize(sun_dir);
 	vec3 far_ink = vec3(0.0); far_ink = mix(far_ink, dot(far_ink, vec3(0.3, 0.6, 0.1)) * vec3(0.96, 0.99, 1.07), 1.5 - 1.5 * quiet); float far_all = 0.0;
-	{ // the giant's own ring, far below: whole and round
-		float t_far = (world.y - from.y) / d.y; vec2 w = from.xz + d.xz * t_far - world.xz; float r = length(w) / world_r;
-		float r_x = length(from.xz + d_x.xz * ((world.y - from.y) / d_x.y) - world.xz) / world_r - r, r_y = length(from.xz + d_y.xz * ((world.y - from.y) / d_y.y) - world.xz) / world_r - r, span = deep_from.y - deep_from.x;
-		vec4 b = textureGrad(deep, vec2((r - deep_from.x) / span, 0.5), vec2(r_x / span, 0.0), vec2(r_y / span, 0.0)); float round_it = atan(w.y, w.x) / 6.2832, s = round_it * 14.77; // once round the giant is 1.0: every pattern goes a whole number of times into it, or there is a cut where the circle closes
-		float other_way = fract(round_it), turn_it = fwidth(other_way) < fwidth(round_it) - 0.5 ? other_way : round_it; // where the circle closes the angle leaps from one half to minus one half, and the picture card would take its coarsest map there: one flat line from the giant outward
-		float under = smoothstep(2.02, 2.16, r) * smoothstep(2.70, 2.52, r), dot_r = length(d_y - d) * t_far / world_r; vec2 on_it = vec2(s + 2.2 * r, r); // under the fight it is no stripes but clumps the size of mountains that trail behind
-		float clumps = 0.45 * texture(gas_map, vec2(turn_it * 10.0 + 1.5 * r, r / 0.80)).x + 0.33 * texture(gas_map, vec2(turn_it * 31.0 + 4.7 * r, r / 0.27) + 0.4).y + 0.22 * texture(gas_map, vec2(turn_it * 92.0 + 13.8 * r, r / 0.10) + 0.1).x;
-		float clump = mix(1.0, 0.35 + 1.3 * smoothstep(0.25, 0.75, texture(gas_map, vec2(turn_it * 12.0 + drift * 0.0004, r / 0.17)).x), b.a); clump = mix(clump, 0.45 + 1.0 * smoothstep(0.30, 0.74, clumps), under); float thick = b.r * clump * (0.55 + 0.9 * texture(gas_map, vec2(turn_it * 3.0 + 0.2, r / 1.9)).y), covers = (1.0 - exp(-thick * 2.2)) * smoothstep(deep_from.y, deep_from.y - 0.4, r);
-		vec3 c = mix(dim, pale, b.g) * mix(vec3(0.84, 0.92, 1.16), vec3(0.98, 0.98, 1.00), b.b);
-		vec2 far1 = glints(on_it, 0.034, 1.3 * thick, dot_r), far2 = glints(on_it * 1.13 + 3.7, 0.016, 1.6 * thick, dot_r); float glint = (far1.x * far1.y + 0.7 * far2.x * far2.y) * max(under, 0.35);
-		vec3 on = vec3(w.x, 0.0, w.y); float to_it = -dot(on, sun_way), off = length(on + sun_way * to_it), lit = to_it > 0.0 ? smoothstep(-0.05, 0.06, off / world_r - 1.0) : 1.0; // the giant's shadow: does the line from here to the sun pass through the ball?
-		vec3 e = world - from; float mid = dot(e, d), past = sqrt(max(dot(e, e) - mid * mid, 0.0)), dot_wide = length(d_y - d) * mid; if (t_far > mid) covers *= smoothstep(-0.6 * dot_wide, 0.6 * dot_wide, past - world_r); // and the ball hides what lies behind it
-		far_ink = c * mix(shine * 2.0, sun_colour * deep_day * quiet, lit) + pale * sun_colour * (0.45 * quiet * glint * lit); far_all = max(covers, 0.0);
-	}
+	ring_ground(from, d, d_x, d_y, !sunny_one, far_ink, far_all);
 	vec3 p = from + d * ((low - from.y) / d.y), q = p - giant; q.y = 0.0; float r = length(q) + inland, x = dot(q, along), s = atan(x, -dot(q, to)) * length(giant); // how far from the giant, how far along the river
 	float r_x = length((from + d_x * ((low - from.y) / d_x.y) - giant).xz) + inland - r, r_y = length((from + d_y * ((low - from.y) / d_y.y) - giant).xz) + inland - r;
 	float away = dot(vec3(moon.x, 0.0, moon.z), along) - s; // behind the moon, or before it: it overtakes what lies outside, what lies inside overtakes it, and so its waves run both ways, over the field from whichever side it is seen

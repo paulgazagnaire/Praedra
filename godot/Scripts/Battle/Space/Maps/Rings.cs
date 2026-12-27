@@ -21,18 +21,20 @@ public sealed class Rings : SpaceMap
     static readonly Vector3 Moon = new(5750, -60, -650); const float MoonSize = 1250;
 
     /// <summary>The giant, in kilometres, and the plane of its ring: level, through its middle, and so deep below that one sees all of it bend. From within a ring's own plane its bands are straight lines. The river is a stray thread that runs high above it.</summary>
-    static readonly Vector3 World = new(47, -76, -88); const float Large = 30;
+    static readonly RingGround Ground = new() { Side = -9, Large = 17, Steep = 0.90f, Till = 10, Shade = 15.5f };
+    const float RingFrom = 17, RingTill = 112;
+    static ImageTexture GroundBands(string kind) => RingGround.Bands(RingFrom, RingTill, 57, 0.05f, new(21, 24.5f, 0.35f, 0.30f, 0.4f), new(25.2f, 27, 0.6f, 0.4f, 0.6f), new(27.6f, 35.8f, 1.0f, 0.58f, 0.7f), new(37.0f, 44.6f, 1.0f, 0.55f, 0.6f), new(45.6f, 45.8f, 0.5f, 0.6f, 0.4f), new(47.0f, 52.6f, 0.95f, 0.50f, 0.5f), new(53.4f, 57.4f, 0.90f, 0.55f, 0.35f), new(58.4f, 62.0f, 0.95f, 0.55f, 0.6f), new(62.75f, 62.90f, 0.6f, 0.6f, 0.4f), new(63.4f, 63.75f, 0.7f, 0.5f, 0.6f),
+        new(64.7f, 67.4f, 0.95f, 0.50f, 0.6f), new(67.3f, 71.4f, 0.85f, 0.14f, 0.45f), new(71.3f, 76.6f, 0.95f, 0.46f, 0.65f), new(77.1f, 83, 0.95f, 0.52f, 0.6f), new(84.0f, 84.12f, 0.5f, 0.6f, 0.4f), new(85.6f, 107, 1.0f, 0.56f, 0.75f));
     /// <summary>The middle that the river's dust runs round in the picture, so many kilometres off: much nearer than the giant, or its threads would be straight.</summary>
-    const float Bend = 38;
+    const float Bend = 70;
 
     public override void Sky(SpaceSky sky)
     {
         sky.Add(new SpacePlanet
         {
-            Home = true, NoRing = true, HomeBright = 0.36f, Shone = new(0.0085f, 0.0130f, 0.0230f), ShoneFrom = new Vector3(0.10f, 0.30f, 0.95f).Normalized(), At = World * 1000, Radius = Large * 1000, Kind = PlanetKind.Gas, Seed = 57, Belts = 17, Stirred = 0.58f, Oval = (0.53f, 2.55f, 0.062f, 3.4f), Clouds = 0, Lean = -9, Bright = 0.32f, DuskWide = 0.20f, AirWide = 0.8f,
+            Home = true, NoRing = true, HomeBright = 0.36f, Shone = new(0.0085f, 0.0130f, 0.0230f), ShoneFrom = new Vector3(0.10f, 0.30f, 0.95f).Normalized(), Day = Ground.Day, At = Ground.World * 1000, Radius = Ground.Large * 1000, Kind = PlanetKind.Gas, Seed = 57, Belts = 17, Stirred = 0.58f, Oval = (0.53f, 2.55f, 0.062f, 3.4f), Clouds = 0, Lean = Ground.Lean, Bright = 0.32f, DuskWide = 0.20f, AirWide = 0.8f,
             Colours = [Ink.Of("#6e4f4c"), Ink.Of("#a07c68"), Ink.Of("#cdb291"), Ink.Of("#efe0c4"), Ink.Of("#f3e8d2")], Air = Ink.Of("#f0cdb8"), Dusk = Ink.Of("#5c4348"),
         });
-        sky.Add(new SpaceMoon { At = new Vector3(-15000, -62000, 55000), Radius = 6400, Seed = 12, Colours = [Ink.Of("#4a4650"), Ink.Of("#8a8288"), Ink.Of("#c2b6ae")] });
         sky.Far = SpaceSky.Plain(new Vector3(0.004f, 0.004f, 0.009f), new Vector3(0.0038f, 0.0046f, 0.0085f), 21, 1.2f).Far; sky.Stars = new StarsLook { Bright = 1.4f, Many = 18000 };
     }
 
@@ -87,7 +89,7 @@ public sealed class Rings : SpaceMap
     public override void More(Node3D root, SpaceSeen seen)
     {
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_view") };
-        m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); m.Put("giant", seen.Sky * new Vector3(Along.Z, 0, -Along.X) * Bend); m.Put("inland", Far - Bend); m.Put("deep", Deep(seen.Over?.R is { On: true } ring ? ring.Type : "")); m.Put("deep_from", new Vector2(DeepFrom, DeepTill)); m.Put("world", seen.Sky * World); m.Put("world_r", Large); m.Put("along", seen.Sky * Along); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; m.Put("moon", new Vector4(Moon.X * P, 0, Moon.Z * P, MoonSize * S) / 1000);
+        m.Put("bands", Bands()); m.Put("bands_from", new Vector2(From, Till)); m.Put("giant", seen.Sky * new Vector3(Along.Z, 0, -Along.X) * Bend); m.Put("inland", Far - Bend); Ground.Put(m, seen, GroundBands(seen.Over?.R is { On: true } ring ? ring.Type : ""), RingFrom, RingTill); m.Put("along", seen.Sky * Along); float P = seen.Wide ? WidePlaces : 1, S = seen.Wide ? WideSizes : 1; m.Put("moon", new Vector4(Moon.X * P, 0, Moon.Z * P, MoonSize * S) / 1000);
         float way = seen.Sky.X.X; m.Put("grown", P); m.Put("fords", new Vector4(way * West * P, way * (seen.Wide ? WideEast : East), WideFord * P + 40, seen.Wide ? WideRoom : Ford + 20) / 1000); // the dust is open where the stones leave room
         seen.Dress(m); if (seen.Over is { } l) Stuff(m, l);
         var dots = new SpaceDots(seen, m, 2); root.AddChild(dots); var sheet = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_sheet"), RenderPriority = -69 }); sheet.Put("seen", dots.GetTexture());
@@ -136,6 +138,7 @@ public sealed class Rings : SpaceMap
             }
     }
 
+    public override Func<Vector3, float> Dusk(Basis sky) => Ground.Lit(sky, 0.26f);
     public override bool Mixed => true;
     public override float Quieter => 0.67f; // the Admiral, order 198
     public override float Furrow => 20;
@@ -148,7 +151,7 @@ public sealed class Rings : SpaceMap
         yield return new StrewnLook(b, BodyStuff.Stone, StrewnLook.Strew(420, 72, r => In(r, 100, 16, 95, 1600))) { Look = Dim(Hard, 0.7f), Drift = drift, Haze = (900, 9000), InWide = at => Back(at, 0) };
         yield return new StrewnLook(c, BodyStuff.Rubble, StrewnLook.Strew(6500, 73, r => In(r, 60, 4, 22, 1900))) { Look = Dim(Stone, 0.8f), Drift = drift, Haze = (900, 9000), InWide = at => Back(at, 0) };
         yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(1400, 74, r => { var (p, size) = In(r, 0, 3, 14, 1800); return (p with { Y = (float)(r() * 2 - 1) * 60 }, size); })) { Look = Stone, Drift = drift, Haze = (900, 9000), InWide = at => Back(at, 0) };
-        // farther out: single stones in the slope of the ring and in the veil south of the river
-        yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(1500, 75, r => { float s = (float)(r() * 2 - 1) * 16000, off = -(float)(r() * 13000) - 1500; var p = River(s, off); return (new Vector3(p.X, -170 - 500 * (float)(r() * r()), p.Z), 5 + 45 * (float)Math.Pow(r(), 6)); })) { Look = Dim(Hard, 0.8f), Drift = drift, Haze = (900, 9000) };
+        // the ring itself: single stones over all of it, under the ships and a little above them
+        yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(3600, 75, r => { float s = (float)(r() * 2 - 1) * 17000, off = (float)(r() * 2 - 1) * 13000; var p = River(s, off); return (new Vector3(p.X, 60 - 400 * (float)r(), p.Z), 6 + 60 * (float)Math.Pow(r(), 7)); })) { Look = Dim(Stone, 0.9f), Drift = drift, Haze = (900, 9000) };
     }
 }
