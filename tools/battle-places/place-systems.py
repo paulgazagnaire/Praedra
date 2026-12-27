@@ -12,14 +12,14 @@ THE RULES (order 98 on the board of the big night, 78-the-campaign-fights.md, ru
  1. A place that has the name of a system belongs to that system and to no other (Charter).
  2. A world harvested before the game is The Harvested World, and no other world is. A world harvested during a game becomes one then; that is the game's business, not this file's.
  3. (No black holes: there are none in Praedra. Paul, 2026-12-26.)
- 4. A world with a ring has a place in a ring, and no other world has one: ice worlds The Ice Ring, desert worlds The Dust Ring, all others The Rings. Only a ring of wrecks is The Graveyard, and a ring that the lore calls an asteroid
-    belt is The Belt.
+ 4. A world with a ring has a place in a ring, and no other world has one: ice worlds The Ice Ring, desert worlds The Dust Ring, all others The Rings. Only a ring of wrecks is The Graveyard, a ring that the lore calls an asteroid
+    belt is The Belt, and the ring that a broken moon has left on a world without a ring map of its own kind is The Broken Moon.
  5. Otherwise THE KIND OF THE PLANET COMES FIRST: the table OWN says which maps are a kind's own (Paul, 2026-12-27: "We need at least one type of map per type of planet").
-    A kind with two maps of its own has the one that its signs speak for.
+    A kind with two maps of its own has the one that its signs speak for. A green world has Night Side where it is full of cities.
  6. A map of another kind stands only where the lore says so in so many words, by the table WORDS: a sign is a word of the lore (data/design/system-lore.csv) or something the planet's picture has
     (godot/art/planets/planets-live.json). 10 points: the lore says that this very thing is there. 8: it says so in other words. Less: it goes with that kind of world. From 8 points on wrecks, docks, broken moons and belts of rock
-    come before the kind; any other sign of the lore of 8 points and more is only the way out when a neighbour has the same map.
-    What the lore denies does not count: no Night Side for its lights where they are few or faint (the Lore Master, 2026-12-25).
+    come before the kind, and nothing else does: a map of another kind is no way out when a neighbour has the same map (order 197), the place is turned then.
+    What the lore denies does not count: no Night Side for its lights where they are few or faint (the Lore Master, 2026-12-25), and a giant without storms has its coloured clouds, The Veil, instead of The Storm.
  7. A world that starts with an Orbital Shipyard is not The Yard here: it is The Yard as long as its owner holds the shipyard, and this file says what it is without one. Where a moon was its dockyard, the
     moon went with the yard: The Broken Moon (the Lore Master, 2026-12-25).
  8. Neighbours have different places where their own kind or their lore has two for them; else they see the same place turned. Neighbours are two systems with a lane between them, and each system and the three nearest to it.
@@ -51,20 +51,20 @@ KINDS = {"gas": "a gas giant", "terran": "a green world", "desert": "a desert wo
 RINGED = {"ice": "icering", "desert": "dustring"}
 LATER = {"plume": ["moon", "belt"], "icering": ["rings"], "dustring": ["rings"]} # as long as the ground is not there
 STORY = ("graveyard", "yard", "moon", "belt")
-CITIES, LIGHTS = 6, 4 # a green world is full of cities from so many points for its nights on; from so many it has some, enough for Night Side where a neighbour has The Shallows
-FIRST, OWN_MAP, WAY_OUT = 120, 90, 75 # points of a map in tenths of a sign: a ring; a map of its own kind; what is taken only for a neighbour's sake. A sign of the STORY has its points and 20 on top: 100 to 120
+CITIES, LIGHTS, TOWNS = 6, 4, 0.6 # a green world is full of cities from so many points for its nights on; from so many, and with so many towns in its picture, it has enough for Night Side where a neighbour has The Shallows
+FIRST, OWN_MAP, WAY_OUT = 120, 90, 75 # points of a map in tenths of a sign: a ring; a map of its own kind; a green world's Night Side that is taken only for a neighbour's sake. A sign of the STORY has its points and 20 on top: 100 to 120
 
 # place, points, where to look (w world, f from_space, m moons, s story, h history, r resources), words
 WORDS = [
     ("graveyard", 10, "wfm", r"ring of (wrecked ships|fresh wreckage|dumped|wreckage)|wreck fields|wrecks of the last war|ring of [a-z ]*wreckage|hulls? lie broken|breakers' yards|dead hulls"),
     ("graveyard", 9, "f", r"orbit of dark hulls"),
-    ("graveyard", 8, "wfm", r"\bwrecks?\b|wreckage|\bhulks?\b|breakers?\b"),
+    ("graveyard", 8, "wfm", r"\bwrecks?\b|wreckage|\bhulks\b|breakers?\b"),
     ("graveyard", 7, "wsr", r"breaking yard|old hulls|salvage camps|ship salvage|hull salvage"),
     ("graveyard", 5, "wsr", r"\bsalvage[a-z]*\b|\bscrap\b|\bwrecks\b|wreckage"),
     ("graveyard", 4, "h", r"\bwrecks\b|wreckage"),
     ("moon", 10, "wm", r"shattered moon|broken moon|broken stump of rock|half shot away|half mined away|mined to rubble|cracked moon"),
     ("moon", 7, "m", r"volcanic moon|lava moon|cut into pits|vast open pit|old open pits|stepped pits|scarred by|hollowed|quarries|all mined|cut by (dark|brown|black) cracks|cracked"),
-    ("belt", 10, "wmfs", r"asteroid belt|belt of (grey )?rocks?\b|hollow (airless )?asteroid|hundreds of moonlets|drawn in from the belt|\basteroids?\b"),
+    ("belt", 10, "wmfs", r"asteroid belt|belt of (grey |smaller )?(rocks?|claims)\b|hollow (airless )?asteroid|hundreds of moonlets|drawn in from the belt|\basteroids?\b"),
     ("belt", 8, "wfm", r"band of (grey )?rubble|ring of rubble|debris ring"),
     ("belt", 6, "m", r"moonlets|captured rocks|captured lumps|(three|four|five) more small"),
     ("belt", 5, "m", r"captured (rock|lump)"),
@@ -81,12 +81,13 @@ WORDS = [
     ("veil", 8, "wf", r"\bfog\b|\bmists?\b|\bsmog\b|aurora"),
     ("veil", 7, "f", r"\b(violet|mauve|purple|pink|rose|magenta|lilac|crimson|plum)\b"),
     ("veil", 5, "wf", r"\bhaz[ey]\b|dust storms?"),
-    ("yard", 8, "wfms", r"dry ?docks?|refit|repair docks|dock frames|docking ring|dock ring|toll ring|orbital ring|slipways|ring of docks|parking rows?"),
+    ("yard", 8, "wfms", r"dry ?docks?|refit|repair docks|dock frames|docking ring|dock ring|toll ring|docking towers|orbital ring|slipways|ring of docks|parking rows?"),
     ("yard", 5, "wfm", r"\bdocks\b|toll stations?|\bslips\b|shipyards?"),
     ("shallows", 7, "wf", r"\blagoons?\b|\breefs?\b|\bshallows\b"),
     ("shallows", 5, "wf", r"scattered (white )?cloud|light cloud|clear skies|blue sea|green and gold"),
 ]
 
+NO_STORMS = r"\bno great storms\b|\b(almost no|very little) (weather|storms)\b"
 FEW_LIGHTS = r"\b(faint|few|small|tiny|thin|dim|dimmer)\b[a-z, -]{0,30}\b(lights?|lit|villages?|lamps?|chain|line|sprinkle|towns|clusters)\b|lights are faint|almost dark|nearly black|it is dark|sea is black"
 
 
@@ -144,7 +145,7 @@ def signs_of(lore, planet, shipyard):
         for c in where:
             if found := re.search(words, lore[column[c]] or "", re.I): add(place, points, f"the lore: \"{around(lore[column[c]], found)}\" ({column[c]})"); break
     for place, points, why in picture(planet): add(place, points, why)
-    if best.get("night", (9,))[0] < 7 and any(re.search(r"\bnights?\b", x, re.I) and re.search(FEW_LIGHTS, x, re.I) for x in re.split(r"[.;:]\s", lore["from_space"])): best.pop("night")
+    if best.get("night", (9,))[0] < 7 and any(re.search(r"\bnights?\b", x, re.I) and re.search(FEW_LIGHTS, x, re.I) for x in re.split(r"[.;]\s", lore["from_space"])): best.pop("night")
     if planet["kind"] == "ocean" and best.get("yard", (0,))[0] == 5: best.pop("yard") # docks for boats
     if re.search(r"\bno (natural )?rings?\b|\b(n?or) rings", lore["moons"] + " " + lore["from_space"], re.I) and best.get("rings", (0,))[0] < 10: best.pop("rings", None)
     if shipyard:
@@ -156,24 +157,26 @@ def signs_of(lore, planet, shipyard):
 def ringed(planet): return planet["ring"].get("type") if planet["ring"].get("on") else None
 
 
-def maps_of(planet, signs, grounds):
+def maps_of(planet, lore, signs, grounds):
     """Rules 4 to 6: the maps a system may have: {place: (points, why)}."""
     kind, ring = planet["kind"], ringed(planet)
     def there(places): return [p for q in places for p in ([q] if q in grounds else LATER.get(q, []))]
-    def lore(place): return signs[place][0] if signs.get(place, (0, ""))[1].startswith(("the lore", "its moon was", "a built ring")) else 0
-    if ring == "wreck" and lore("graveyard") >= 9: return {"graveyard": (FIRST, signs["graveyard"][1])}
-    if ring == "wreck" and lore("belt") == 10: return {"belt": (FIRST, signs["belt"][1])}
+    def says(place): return signs[place][0] if signs.get(place, (0, ""))[1].startswith(("the lore", "its moon was", "a built ring")) else 0
+    if ring == "wreck" and says("graveyard") >= 9: return {"graveyard": (FIRST, signs["graveyard"][1])}
+    if ring == "wreck" and says("belt") == 10: return {"belt": (FIRST, signs["belt"][1])}
+    if ring == "wreck" and says("moon") == 10 and kind not in RINGED and kind != "gas": return {"moon": (FIRST, signs["moon"][1])}
     if ring: return {there([RINGED.get(kind, "rings")])[0]: (FIRST, f"{KINDS[kind]} with a ring round it" + (f" ({ring})" if ring != "wreck" else " (broken pieces)"))}
     maps = {}
-    for place in there(OWN[kind]):
+    calm = kind == "gas" and re.search(NO_STORMS, lore["world"] + " " + lore["from_space"], re.I)
+    if calm: maps["veil"] = (OWN_MAP, f"a gas giant without storms; the lore: \"{around(lore['world'] + ' ' + lore['from_space'], calm)}\"")
+    for place in there(OWN[kind]) if not calm else []:
         points, why = signs.get(place, (0, ""))
         if kind == "terran" and place == "night":
-            if points >= LIGHTS: maps[place] = (OWN_MAP + points if points >= CITIES else WAY_OUT, why)
-        else: maps[place] = (OWN_MAP + points // 2, KINDS[kind] + (f"; {why}" if points >= 4 and lore(place) else ""))
+            if points >= CITIES or points >= LIGHTS and planet.get("cities", 0) >= TOWNS: maps[place] = (OWN_MAP + points if points >= CITIES else WAY_OUT, why)
+        else: maps[place] = (OWN_MAP + points // 2, KINDS[kind] + (f"; {why}" if points >= 4 and says(place) else ""))
     for place, (points, why) in signs.items():
-        if place == "rings" or lore(place) < 8: continue
+        if place == "rings" or says(place) < 8: continue
         if place in STORY: maps[place] = (10 * points + 20, why)
-        elif place not in maps: maps[place] = (WAY_OUT, why)
     return maps
 
 
@@ -259,7 +262,7 @@ def main():
     planets = {n: {**live["base"], **live["systems"][n]} for n in names}
     grounds = {f[:-4] for f in os.listdir(os.path.join(DESIGN, "space-maps")) if f.endswith(".csv")}
     shipyards = {r["system"] for r in read("starting-facilities.csv") if r["facility"] == "Orbital Shipyard"}
-    signs = {n: maps_of(planets[n], signs_of(lore[n], planets[n], n in shipyards), grounds) for n in names}
+    signs = {n: maps_of(planets[n], lore[n], signs_of(lore[n], planets[n], n in shipyards), grounds) for n in names}
     at, near, lanes = neighbours(names)
 
     given, why = {}, {}

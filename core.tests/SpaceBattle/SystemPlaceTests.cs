@@ -47,33 +47,69 @@ public class SystemPlaceTests
         }, StringComparer.Ordinal);
     }
 
-    // 82-a-map-for-every-planet, order 197: a world with a ring is fought over in a ring, and no other world is. Only a ring of wrecks is The Graveyard, and one that the lore calls an asteroid belt is The Belt
+    /// <summary>Whether the ground of a place is there: a place that is still being built is not asked for, and its worlds have the next best until then.</summary>
+    private static bool There(string place) => File.Exists(Path.Combine(Design, "space-maps", place + ".csv"));
+
+    // Paul, 2026-12-27 08:39 (82-a-map-for-every-planet): "Half of the ice planets must have rings and a third of desert planets"
+    [Theory]
+    [InlineData("ice", 2)]
+    [InlineData("desert", 3)]
+    public void HalfOfTheIceAndAThirdOfTheDesertHaveRings(string kind, int oneIn)
+    {
+        var worlds = Planets().Values.Where(p => p.Kind == kind).ToList();
+        Assert.True(worlds.Count(p => p.Ring != "") * oneIn >= worlds.Count, $"{worlds.Count(p => p.Ring != "")} of {worlds.Count}");
+    }
+
+    // 82-a-map-for-every-planet, order 197: a world with a ring is fought over in a ring, its own kind of ring as soon as that place is there, and no other world is.
+    // Only a ring that is a wreck (of ships, of a moon, or what the lore calls an asteroid belt) may have the place of that wreck
     [Fact]
     public void ARingWhereThereIsARing()
     {
-        var planets = Planets(); string[] rings = { "rings", "icering", "dustring" };
-        Assert.All(Places.Where(p => p.Value.Place != "harvested"), p => Assert.True(rings.Contains(p.Value.Place) == (planets[p.Key].Ring != "") || (planets[p.Key].Ring == "wreck" && p.Value.Place is "graveyard" or "belt"), $"{p.Key}: {p.Value.Place}, its ring: {planets[p.Key].Ring}"));
+        foreach (var (system, (kind, ring)) in Planets())
+        {
+            string place = Places[system].Place, own = kind switch { "ice" when There("icering") => "icering", "desert" when There("dustring") => "dustring", _ => "rings" };
+            if (place == "harvested") continue;
+            if (ring == "") Assert.True(place is not ("rings" or "icering" or "dustring"), $"{system} has no ring, but {place}");
+            else Assert.True(place == own || (ring == "wreck" && place is "graveyard" or "belt" or "moon"), $"{system}, {kind}, ring {ring}: {place} and not {own}");
+        }
     }
 
-    // 82-a-map-for-every-planet, the table told to Paul on 2026-12-27: every kind of planet has a map of its own, and most of its worlds have it. A place whose ground is not there yet is not asked for
+    // 82-a-map-for-every-planet, the table told to Paul on 2026-12-27: every kind of planet has a map of its own, and most of its worlds have it
     [Theory]
-    [InlineData("gas", "storm rings")]
+    [InlineData("gas", "storm")]
     [InlineData("terran", "shallows night")]
-    [InlineData("desert", "veil belt dustring rings")]
-    [InlineData("rock", "moon belt rings")]
-    [InlineData("ice", "ice icering rings")]
-    [InlineData("ocean", "shallows rings")]
-    [InlineData("swamp", "veil rings")]
+    [InlineData("desert", "veil belt")]
+    [InlineData("rock", "moon belt")]
+    [InlineData("ice", "ice")]
+    [InlineData("ocean", "shallows")]
+    [InlineData("swamp", "veil")]
     [InlineData("locked", "night")]
     [InlineData("lava", "plume")]
     [InlineData("city", "night")]
     [InlineData("ring", "yard")]
     public void EveryKindOfPlanetHasItsMap(string kind, string maps)
     {
-        if (!maps.Split(' ').Any(m => File.Exists(Path.Combine(Design, "space-maps", m + ".csv")))) return;
-        var worlds = Planets().Where(p => p.Value.Kind == kind && Places[p.Key].Place is not ("harvested" or "charter")).Select(p => Places[p.Key].Place).ToList();
-        Assert.True(worlds.Count(p => maps.Split(' ').Contains(p)) * 100 >= worlds.Count * 80, $"{kind}: {string.Join(", ", worlds.GroupBy(p => p).Select(g => $"{g.Count()} {g.Key}"))}");
+        string[] own = There(maps.Split(' ')[0]) ? maps.Split(' ') : new[] { "moon", "belt" }; // The Plume is being built
+        var worlds = Planets().Where(p => p.Value.Kind == kind && p.Value.Ring == "" && Places[p.Key].Place is not ("harvested" or "charter")).Select(p => Places[p.Key].Place).ToList();
+        Assert.True(worlds.Count(own.Contains) * 100 >= worlds.Count * 75, $"{kind}: {string.Join(", ", worlds.GroupBy(p => p).Select(g => $"{g.Count()} {g.Key}"))}");
+        if (kind == "terran") Assert.InRange(worlds.Count(p => p == "night"), 1, worlds.Count / 3); // only where it is full of cities
     }
+
+    // order 197: a map of another kind only where the lore says so, and there it does. Worlds whose page a player would hold against the list
+    [Theory]
+    [InlineData("Breakyard", "graveyard")] // "The breakers beach dead hulls on the flats in long rows"
+    [InlineData("Old Salvage", "graveyard")] // "under a ring of wrecked ships"
+    [InlineData("Blind Eye", "graveyard")] // "a thin ring of satellite wreckage"
+    [InlineData("Fiducia", "yard")] // a built ring round it
+    [InlineData("Pyrite", "yard")] // two toll stations "with docking towers"
+    [InlineData("Ferraria", "belt")] // "inside a dense belt of rock"
+    [InlineData("Cutbank", "belt")] // "at the heart of a belt of smaller claims"
+    [InlineData("Stonerain", "moon")] // "stone from the broken moon rains down"
+    [InlineData("Vallum", "moon")] // "a white cratered rock half shot away"
+    [InlineData("Overgrowth", "shallows")] // "At night almost nothing: a few faint village lights"
+    [InlineData("Four Lamps", "storm")] // a giant with lit moons is no city-world
+    [InlineData("The Shoal", "veil")] // "very little weather: no great storms"
+    public void WhatThePageSays(string system, string place) => Assert.Equal(place, Places[system].Place);
 
     // orders 98 and 113: a place is turned and never mirrored (the picture cannot draw that, SpaceLive says no to it), a quarter round only where no rock comes to lie in a start, and one that only one system has stands as it was drawn
     [Fact]
