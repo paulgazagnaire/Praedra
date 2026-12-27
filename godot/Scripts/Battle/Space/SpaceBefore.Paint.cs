@@ -107,7 +107,7 @@ public partial class SpaceBefore
     /// <summary>A chart of this place in the colours of the world it lies over (<see cref="SpaceDye"/>): the painted one is only coloured anew, so the next system is there at once. Those of the world before are thrown away.</summary>
     ImageTexture InItsColours(ImageTexture chart)
     {
-        if (PlanetLook.Of(_now.Over) is not { } world || SpaceMap.Of(_now.Place).Dye(world) is var dye && dye == Basis.Identity) return chart; if (_dye != dye) { _dye = dye; _dyed.Clear(); }
+        if (PlanetLook.Of(_now.Over) is not { } world || SpaceMap.Of(_now.Place).ChartDye(world) is var dye && dye == Basis.Identity) return chart; if (_dye != dye) { _dye = dye; _dyed.Clear(); }
         if (!_dyed.TryGetValue(chart, out var its)) _dyed[chart] = its = ImageTexture.CreateFromImage(chart.GetImage().Dyed(dye, Ui.You, Ui.Enemy)); return its;
     }
     Basis _dye = Basis.Identity; readonly Dictionary<ImageTexture, ImageTexture> _dyed = new();
@@ -124,15 +124,16 @@ public partial class SpaceBefore
         {
             int down = i / row1, many = Math.Min(row1, _places.Length - down * row1); var box = new Rect2(MathF.Round(Mid - many * TinyStep / 2) + i % row1 * TinyStep, TinyTop + down * TinyStep, TinyStep, TinyStep); string name = $"place {_places[i].Id}", id = _places[i].Id; bool on = i == which, over = Over(name);
             if (_charts.TryGetValue((id, false, false, 0), out var tiny)) { var wide = tiny.GetSize() / Fine; DrawTextureRect(on ? InItsColours(tiny) : tiny, new Rect2(Whole(box.GetCenter() - wide / 2), wide), false, on || over ? Colors.White : new Color(0.74f, 0.74f, 0.8f)); }
-            if (on || over) DrawArc(box.GetCenter(), Tiny / 2 + 2, 0, MathF.Tau, 72, on ? Ui.You : Look.Muted, on ? 2 : 1, true); Take(name, box, () => Go(id)); if (over && !on) Centred(_places[i].Title, Mid, TinyTop - 24, White);
+            if (on || over) DrawArc(box.GetCenter(), Tiny / 2 + 2, 0, MathF.Tau, 72, on ? Ui.You : Look.Muted, on ? 2 : 1, true); Take(name, box, () => Go(id)); if (over && !on) Centred(_worlds[id] == "" ? _places[i].Title : $"{_places[i].Title}: {_worlds[id]}", Mid, TinyTop - 24, White);
         }
     }
 
-    /// <summary>"Over Charter": the system whose planet hangs behind the field, with a small live picture of it, and an arrow to each side. A click on the name draws another one. The arrows stand still whatever the name is.</summary>
+    /// <summary>"Over Charter": the system whose planet hangs behind the field, with a small live picture of it, what kind of world it is, and an arrow to each side. A click on the name draws another one. The arrows stand still whatever the name is.</summary>
     void Above()
     {
         _ball.Visible = Homes.Length > 0 && _now.Over != ""; if (Homes.Length == 0) return; const float Y = 88, Aside = 118; bool own = _now.Over == ""; string name = own ? "a world of its own" : _now.Over; float wide = Wide("Over ") + Wide(name) + (own ? 0 : Ball + 8), x = MathF.Round(Mid - wide / 2); bool over = Over("over");
         Put("Over ", x, Y, Look.Muted); x += Wide("Over "); if (!own && _planets.Of(_now.Over, false) is { } ball) { _ball.Texture = ball; _ball.Position = new Vector2(x, Y + 11 - Ball / 2); x += Ball + 8; } Put(name, x, Y, over ? White : own ? Look.Text : White); _planets.KeepOnly(own ? [] : [PlanetLiveSet.Key(_now.Over, false)]);
+        if ((own ? _worlds[_now.Place] is { Length: > 0 } many ? "the place of " + many : "" : One(_now.Over)) is { Length: > 0 } kind) Centred(kind, Mid, Y + 25, Look.Muted); // under the small planet; the place goes by the kind of the planet
         Take("over", new Rect2(Mid - Aside + 14, Y - 4, 2 * Aside - 28, 28), () => Home(Homes[_dice.Next(Homes.Length)]));
         foreach (var (what, at, pic, step) in new[] { ("over before", Mid - Aside - 8, _left, -1), ("over next", Mid + Aside, _right, 1) }) { DrawTextureRect(pic, new Rect2(MathF.Round(at), Y + 3, 8, 14), false, Over(what) ? White : Look.Muted); Take(what, new Rect2(MathF.Round(at) - 10, Y - 5, 28, 30), () => Next(step)); }
     }

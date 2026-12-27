@@ -8,6 +8,7 @@ uniform vec2 born = vec2(-0.28, -1.13);                             // where the
 uniform sampler2D gas_map : repeat_enable, filter_linear_mipmap;    // SpaceLook.GasMap
 uniform float reach = 1.9;
 uniform mat3 dye = mat3(1.0);                                       // over a system: this place in the colours of its world (SpaceDye)
+uniform vec3 star_own = vec3(0.0);                                    // what the gas round the star has of its own then, beside the dye (Veil.Star)
 void vertex() { VERTEX = half_place(UV); }
 vec2 uv(vec2 q) { q += max(abs(q.yx) - reach, vec2(0.0)) * 0.7; vec2 p = q / reach * 0.5 + 0.5; return 1.0 - abs(1.0 - mod(p, 2.0)); } // over the edge of what is painted it goes back, but slantwise, or one sees the mirror
 // Banks of cloud that lie level from wherever one looks at them: our noise is drawn out one way, so it is laid round the field like a ring (whole turns of it, or one sees where it closes).
@@ -25,7 +26,7 @@ void fragment() {
 	float many = far.z * crowd(qs); vec3 s = stars(qs * 26.0, px * 26.0, 0.55, 0.9, 1.0, many) + stars(qs * 61.0 + 7.3, px * 61.0, 0.5, 0.35, 0.8, many) + stars(qs * 9.0 + 3.1, px * 9.0, 0.35, 5.0, 1.5, many);
 	// the hollow: black, with stars, a breath of violet and thin dark threads that all run away from the star
 	vec3 c = vec3(0.0012, 0.0008, 0.0026) + vec3(0.012, 0.005, 0.028) * a.a * a.a * a.a + vec3(0.048, 0.008, 0.024) * a.r * a.r * a.r;
-	c += vec3(0.034, 0.235, 0.225) * a.g * a.g * (0.35 + 1.3 * g0.y); c = max(dye * c, vec3(0.0)) + s; // the stars keep their own light
+	c += vec3(0.034, 0.235, 0.225) * a.g * a.g * (0.35 + 1.3 * g0.y); c = max(dye * c + star_own * a.g * a.g * (0.35 + 1.3 * g0.y), vec3(0.0)) + s; // the stars keep their own light
 	// the star itself, and those that were born with it
 	vec3 to = normalize(vec3(born.x * 2600.0 - eye.x, -(2600.0 + eye.y), born.y * 2600.0 - eye.z)); vec3 look = normalize(sky_from * half_ray(SCREEN_UV)); vec3 e1 = normalize(cross(to, vec3(0.0, 0.0, 1.0))), e2 = cross(e1, to); vec2 at = vec2(dot(look, e1), dot(look, e2)) / max(dot(look, to), 0.05); float one = length(fwidth(at)) * 0.7071;
 	for (int k = 0; k < 6; k++) { vec3 h = hash3(vec2(float(k), 3.0)); vec2 p = k == 0 ? vec2(0.0) : (h.xy - 0.5) * vec2(0.085, 0.060); float big = k == 0 ? 1.0 : 0.10 + 0.22 * h.z, r = length(at - p); c += mix(vec3(0.72, 0.88, 1.0), vec3(1.0), big) * big * (3.0 * exp(-r * r / (one * one * (1.5 + 5.0 * big))) + 0.000012 / (r * r + 0.00003)); }
@@ -39,6 +40,6 @@ void fragment() {
 		float n = banks(q1), face = clamp(0.36 + 2.6 * (n - banks(q1 + normalize(born - q1) * 0.060)), 0.0, 1.0);
 		cloud += mix(vec3(0.080, 0.019, 0.046), vec3(0.036, 0.013, 0.052), away) * face * face * (0.35 + 0.65 * smoothstep(0.45, 0.80, n)) * smoothstep(1.3, 1.9, out_far);
 	}
-	c = mix(c, max(dye * cloud, vec3(0.0)), w.r) + max(dye * vec3(0.026, 0.19, 0.185), vec3(0.0)) * w.a * w.a * (0.35 + 1.2 * g1.y) * (1.0 - w.r);
+	c = mix(c, max(dye * cloud, vec3(0.0)), w.r) + max(dye * vec3(0.026, 0.19, 0.185) + star_own * 0.81, vec3(0.0)) * w.a * w.a * (0.35 + 1.2 * g1.y) * (1.0 - w.r);
 	COLOR = sky_out(c);
 }
