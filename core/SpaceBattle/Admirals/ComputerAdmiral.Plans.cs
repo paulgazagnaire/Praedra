@@ -17,6 +17,8 @@ public sealed partial class ComputerAdmiral
     private const long ScoutAheadMm = 3_000_000, ScoutBesideMm = 2_200_000;
     private const int Scouts = 2;
     private const long FlankAsideMm = 4_000_000;   // so far beside the straight way the whole fleet stands. DEFAULT. rule: m7-space-battle §30.3 (Flank)
+    private const long BendAsideMm = 3_000_000;    // so far beside it their way bends when nobody stands there: with 4 km whoever lies still waited longer for the first shell. DEFAULT. rule: m7-space-battle §30.3 (All at once)
+    private const int BendPercent = 45;            // of the way: there it bends. At 35 the turn was so sharp that the innermost ship stood for half a minute. DEFAULT
     private const int SlantPercent = 35;           // the Hand, when it attacks, does not stand there: it flies out on a slant to so far along the way, and from there straight in. The Collective loses with that. DEFAULT
     private const int FlankLooksPercent = 50;      // its bows point to the straight way there: that is where they come by. DEFAULT
     private const long CoverMm = 5_200_000;        // rocks and gas so near to the straight way speak for one side of it
@@ -78,7 +80,8 @@ public sealed partial class ComputerAdmiral
     }
 
     /// <summary>They are on their way at their paces: small ships that come to look do not break them up, the guns fire at those in passing. Until one of them is hurt, or a big enemy is near. rule: m7-space-battle §30.3 (All at once)</summary>
-    private bool KeepsTogether => _stage == Stage.Approach && !_changed && _pace.Count > 0 && AllAtOnce && !_p.Big.Exists(s => s.Hull < s.Class.HullMilli);
+    private bool KeepsTogether => _stage == Stage.Approach && !_changed && _pace.Count > 0 && AllAtOnce && !_p.Big.Exists(s => _whole.TryGetValue(s.Id, out long was) && s.Hull < was);
+    private readonly SortedDictionary<int, long> _whole = new(); // by big ship: its hull when they set out: one that came hurt from another battle does not count as hit
 
     private static long Needs(ShipView s, (long Far, long Turn) way) => way.Turn + way.Far * 1000 / s.Class.TopSpeed;
 
@@ -257,6 +260,7 @@ public sealed partial class ComputerAdmiral
         int first = all.OrderByDescending(a => a.Ship.Hull + a.Ship.Shield).ThenBy(a => a.Ship.Id).First().Ship.Id;
         long Behind(ShipView s) => s.Id == first ? 0 : _d.BehindS * 10L;
         long there = all.Max(a => Needs(a.Ship, a.Way) - Behind(a.Ship)); // when the first one is
+        foreach (var (s, _) in all) _whole[s.Id] = s.Hull;
         foreach (var (s, way) in all) _pace[s.Id] = (int)Math.Clamp(way.Far / Math.Max(1, there + Behind(s) - way.Turn), s.Class.TopSpeed * LeastPacePercent / 100_000, s.Class.TopSpeed / 1000);
         // whoever sets out behind a friend does not overtake it on the way: a tenth faster it would fly inside its hull for a minute. rule: m7-space-battle §6.1 (order 184)
         var ahead = all.Select(a => (a.Ship, At: Where((a.Ship.Motion.Xmm, a.Ship.Motion.Ymm)))).OrderByDescending(a => a.At.Along).ThenBy(a => a.Ship.Id).ToList();
@@ -297,7 +301,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>All of them round the side without a stop: one way with a bend in it, at the paces with which they arrive together, side by side in the order they have when they set out. rule: m7-space-battle §30.3 (All at once)</summary>
     private void Bend()
     {
-        long along = Math.Max(FormsAt, _way * SlantPercent / 100), aside = _round * FlankAsideMm;
+        long along = Math.Max(FormsAt, _way * BendPercent / 100), aside = _round * BendAsideMm;
         if (_pace.Count == 0)
         {
             var bend = Off(along, aside);
@@ -309,7 +313,7 @@ public sealed partial class ComputerAdmiral
             for (int i = 0; i < line.Count; i++) Send(line[i], Spot(line[i], Beside(_theirs, i)), line[i].Class.SideOn ? null : look, _bend[line[i].Id]);
         }
         long back = _p.Big.Where(s => !Picture.Drifts(s)).Select(Along).DefaultIfEmpty(_way).Min();
-        Screen(Math.Max(along, back)); // the scouts stay on the straight way
+        Screen(back); // the scouts look ahead on the straight way, no further than the big ones have come: else they are there half a minute before anybody else
         if (back > _way - ThereMm || _p.Big.TrueForAll(s => s.Order == null) && _p.Tick - _planAt > GatherS * 10) Change(AdmiralPlan.Press); // nobody there: on from here
     }
 
