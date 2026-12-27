@@ -159,8 +159,8 @@ public sealed partial record SpaceScene
             }
             return at;
 
-            // in a chase nobody is moved out of a cloud or off a rock right in front of the others: no nearer than this, or than the two would have stood. rule: m7-pursuit §C3
-            bool KeepsOff(int i, long x, long y) => placed.Where(j => Of(j) != Of(i)).All(j =>
+            // in a chase nobody is moved out of a cloud or off a rock right in front of the others, nor of the place where one of them is still to stand: no nearer than so much, or than the two would have stood. rule: m7-pursuit §C3
+            bool KeepsOff(int i, long x, long y) => Enumerable.Range(0, at.Count).Where(j => Of(j) != Of(i)).All(j =>
                 SpaceMath.Length(x - at[j].X, y - at[j].Y) >= Math.Min(ContactLeastM * 1000, SpaceMath.Length(ships[i].X - ships[j].X, ships[i].Y - ships[j].Y)));
         }
         // no troop ship and no carrier of this fleet stands in front of its nearest big gun; well covered: well behind it, and near
