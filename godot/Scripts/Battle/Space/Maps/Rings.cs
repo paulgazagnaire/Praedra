@@ -60,18 +60,18 @@ public sealed class Rings : SpaceMap
     static (float A, float B, float Dense)[] Pieces(string kind) => kind switch
     {
         "narrow" => [(1.31f, 1.35f, 0.45f), (1.47f, 1.49f, 0.60f), (1.58f, 1.67f, 0.95f), (1.80f, 1.82f, 0.50f), (1.93f, 1.955f, 0.60f), (2.20f, 2.52f, 0.42f), (2.60f, 2.66f, 0.75f), (3.02f, 3.06f, 0.35f), (3.44f, 3.47f, 0.25f)], // a few thin hoops far apart
-        "dusty" or "moonfed" => [(1.24f, 1.40f, 0.22f), (1.40f, 1.88f, 0.62f), (1.99f, 2.02f, 0.40f), (2.08f, 2.72f, 0.36f), (2.72f, 3.30f, 0.13f), (3.30f, 4.10f, 0.05f)], // broad and thin, and it runs out softly
+        "dusty" or "moonfed" => [(1.26f, 1.38f, 0.16f), (1.42f, 1.84f, 0.60f), (2.14f, 2.62f, 0.34f)], // two broad soft sheets and black round them: reaching over the whole picture it is a gramophone record
         _ => [(1.17f, 1.27f, 0.14f), (1.31f, 1.36f, 0.50f), (1.42f, 1.78f, 1.00f), (1.793f, 1.83f, 0.55f), (1.945f, 1.96f, 0.45f), (2.08f, 2.66f, 0.42f), (2.62f, 2.68f, 0.70f), (3.30f, 3.95f, 0.05f)],
     };
     /// <summary>The ring round the giant, deep below, from it outward: red how much there is, green how light, blue how warm, alpha how clumped.</summary>
     static ImageTexture Deep(string kind)
     {
         const int N = 4096; var d = new byte[N * 4]; float S(float a, float b, float v) => SpaceForm.Soft(a, b, v);
-        var all = Pieces(kind); float soft = kind is "dusty" or "moonfed" ? 0.05f : 0.004f;
+        var all = Pieces(kind); float soft = kind is "dusty" or "moonfed" ? 0.07f : 0.004f;
         for (int i = 0; i < N; i++)
         {
             float r = DeepFrom + (DeepTill - DeepFrom) * (i + 0.5f) / N, broad = Line(r, 0.13f, 31), mid = Line(r, 0.026f, 32), fine = Line(r, 0.009f, 33), mix = 0.66f * broad + 0.27f * mid + 0.07f * fine, much = 0;
-            foreach (var (a, b, dense) in all) much = Math.Max(much, dense * S(a - soft, a + soft, r) * S(b + soft, b - soft, r)); much *= 0.35f + 0.95f * S(0.25f, 0.70f, mix);
+            foreach (var (a, b, dense) in all) much = Math.Max(much, dense * S(a - soft, a + soft, r) * S(b + soft, b - soft, r)); much *= kind is "dusty" or "moonfed" ? 0.75f + 0.45f * S(0.15f, 0.80f, mix) : 0.35f + 0.95f * S(0.25f, 0.70f, mix); // dust has no grooves
             d[i * 4] = B(much); d[i * 4 + 1] = B(0.20f + 0.75f * S(0.2f, 0.8f, 0.4f * mid + 0.6f * broad)); d[i * 4 + 2] = B(S(0.2f, 0.8f, Line(r, 0.21f, 34))); d[i * 4 + 3] = B(0.3f + 0.6f * Line(r, 0.3f, 39));
         }
         return Strip(d);
