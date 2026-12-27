@@ -57,11 +57,11 @@ public partial class SpaceCommand
         bool lost = on >= 0 && _view.Ship(on) == null; if (_holds) return on >= 0 && !Mine(on) && !lost ? HoldOrders(on) : []; if (on >= 0 && !lost) return Mine(on) ? _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray() : Attacks(on, MannerOf); // whoever holds it goes on holding it: only H lets go
         if (lost && !add && !_backing && look == null && HuntOrders(on) is { } hunt) return hunt; // it is after the ship, not the place (order 143)
         if (!lost && !add && !_backing && look == null && Unknown(p) is { } heard) return _chosen.Select(i => Rules.SpaceOrder.Towards(i, heard.Number, MannerOf(i))).ToArray();
-        int? hides = null; var goal = lost ? Known(on) with { Y = 0 } /* an enemy nobody sees: to where it was seen last. rule: 69-the-big-night board, order 128 */ : _chosen.Count == 1 ? Snug(_chosen[0], Ground(p), out hides) : Ground(p); var mid = _chosen.Select(From).Aggregate(Vector3.Zero, (a, b) => a + b) / _chosen.Count; int? facing = look is Vector2 l ? Facing(goal, Ground(l)) : hides;
-        if (_form is { } form && _chosen.Count > 1 && !_backing && !add) { var to = SpaceLog.Mm(goal); return [.. Rules.Formation.Orders(_view, _chosen, form, to.X, to.Y, facing)]; }
-        var moves = _chosen.Select(i =>
+        int? hides = null; var goal = lost ? Known(on) with { Y = 0 } /* an enemy nobody sees: to where it was seen last. rule: 69-the-big-night board, order 128 */ : _chosen.Count == 1 ? Snug(_chosen[0], Ground(p), out hides) : Ground(p); int[] who = [.. Free(_chosen)]; var mid = who.Select(From).Aggregate(Vector3.Zero, (a, b) => a + b) / who.Length; int? facing = look is Vector2 l ? Facing(goal, Ground(l)) : hides;
+        if (_form is { } form && who.Length > 1 && !_backing && !add) { var to = SpaceLog.Mm(goal); return [.. Rules.Formation.Orders(_view, who, form, to.X, to.Y, facing)]; }
+        var moves = who.Select(i =>
         {
-            var at = SpaceLog.Mm(_chosen.Count == 1 ? goal : goal + From(i) - mid); if (_backing) return Rules.SpaceOrder.Back(i, at.X, at.Y) with { Facing = facing };
+            var at = SpaceLog.Mm(who.Length == 1 ? goal : goal + From(i) - mid); if (_backing) return Rules.SpaceOrder.Back(i, at.X, at.Y) with { Facing = facing };
             var before = add ? Set(i) : []; if (add && Retreats(i)) return Rules.SpaceOrder.Retreat(i, [.. before, at]); return Rules.SpaceOrder.Move(i, [.. before, at]) with { Facing = facing };
         }).ToArray();
         return add ? moves : [.. Rules.Formation.InTurn(_view, moves)]; // one after the other, so that nobody shuts another one in
@@ -91,10 +91,16 @@ public partial class SpaceCommand
 
     /// <summary>For the checks: how many orders the player has given.</summary>
     public int Given { get; private set; }
+    /// <summary>The ship that a raid came for lies in its dock and flies for nobody (its guns, its field and its squadrons are free): a tap there is answered with a sentence, no outline of it lies at the pointer, and whoever takes all ships takes the others. rule: m7-space-battle §31.8</summary>
+    bool Docked(int ship) => _view.Ship(ship)?.CannotLeave == "dock";
+    string CannotFly => $"The {_log.Ships[_chosen.Find(Docked)].Class} lies in its dock and cannot fly";
+    IEnumerable<int> Free(IEnumerable<int> ids) { var all = ids.ToArray(); return all.Any(i => i < _log.Ships.Length && !Docked(i)) ? all.Where(i => i >= _log.Ships.Length || !Docked(i)) : all; }
+    Rules.SpaceOrder[] Flown(Rules.SpaceOrder[] orders) => orders.Any(o => Docked(o.Ship)) ? [.. orders.Where(o => o.Kind is Rules.SpaceOrderKind.Behaviour or Rules.SpaceOrderKind.Field or Rules.SpaceOrderKind.Stop || !Docked(o.Ship))] : orders;
     void Give(Rules.SpaceOrder[] orders)
     {
         if (Over || Watching) return;
-        _ordered |= orders.Length > 0; if (orders.Length == 0) { if (_chosen.Count == 0) Refuse(NoShip, _mouse); return; } if (_stealthy.Count > 0) orders = Loud(orders);
+        _ordered |= orders.Length > 0; if (orders.Length == 0) { if (_chosen.Count == 0) Refuse(NoShip, _mouse); return; } if (Flown(orders) is var fly && fly.Length < orders.Length) { if (fly.All(o => Docked(o.Ship))) { Refuse(CannotFly, Pointer); _backing = _turns = _holds = _strikes = false; _barUntil = -99; return; } orders = fly; } // told with others it stays silent, alone it says why, and the next click chooses again
+        if (_stealthy.Count > 0) orders = Loud(orders);
         var did = new HashSet<string>(StringComparer.Ordinal); // one tap is one thing learnt, for however many ships
         foreach (var o in orders.Any(o => o.Leader >= 0) ? orders : orders.OrderByDescending(o => _log.Ships[o.Ship].Length).ThenBy(o => o.Ship).ToArray()) // the biggest first: the others lay their ways round it
         {
@@ -150,7 +156,7 @@ public partial class SpaceCommand
 
     void Ask()
     {
-        _snugBy = Vector3.Zero; KeepMarks(); /* the marks of this picture: at under two pictures a second those of the last one count as gone, and the way of a flight to the place was shown under the words "Hunt the Rake" (the critic of build 29) */ _want = Wanted(); _ghosts.Clear(); _late = false; int aim = Aim; if (_want.Length == 0) _noses.Clear(); if (_want.Length == 0 && aim < 0) { _shown = null; _last = default; _wantKind = 0; _lit = Math.Max(0, _lit - _step * 2); /* the pointer only passes over the end of a way that he has given: what comes back within half a second has its way at once */ return; }
+        _snugBy = Vector3.Zero; KeepMarks(); /* the marks of this picture: at under two pictures a second those of the last one count as gone, and the way of a flight to the place was shown under the words "Hunt the Rake" (the critic of build 29) */ _want = Flown(Wanted()); _ghosts.Clear(); _late = false; int aim = Aim; if (_want.Length == 0) _noses.Clear(); if (_want.Length == 0 && aim < 0) { _shown = null; _last = default; _wantKind = 0; _lit = Math.Max(0, _lit - _step * 2); /* the pointer only passes over the end of a way that he has given: what comes back within half a second has its way at once */ return; }
         int kind = HashCode.Combine(_want.Length, aim, _want.Length == 0 ? -1 : HashCode.Combine(_want[0].Ship, _want[0].Kind, _want[0].Target, _want[0].Points.Length, _want[0].Manner, _want[0].Switch), HashCode.Combine(_chosen.Count, _loose.Count), _right && _drawn, _left ? _grip : Grip.None); var on = Ground(_mouse); var now = (new Vector2(MathF.Round(on.X), MathF.Round(on.Z)), kind, _view.Tick); if (kind != _wantKind) { _wantKind = kind; _wantSince = _real; }
         if (now != _last) { _last = now; _asks[++_asked] = (Ground(_mouse), kind, _real); _host.Ask(_asked, _want, aim >= 0 ? _chosen.ToArray() : [], aim >= 0 && (_strikes || LooseAlone) ? Wings().Select(f => f.Id).ToArray() : null, aim); foreach (int old in _asks.Keys.Where(k => k < _asked - 200).ToArray()) _asks.Remove(old); }
         // the newest answer to this kind of question whose ways are worth showing; the ghost and the end of its way are led to the pointer meanwhile (Ghost, Flows). One that is flown only until a better one is found turns the ship round for a moment and is not shown,
