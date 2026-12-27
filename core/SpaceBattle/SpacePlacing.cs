@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 namespace Praedra.Core.SpaceBattle;
 
 /// <summary>Why a ship may not be put down there. rule: m7-space-battle §26.2</summary>
-public enum NoPlace { None, NotYours, OffTheField, InTheRock, TooNear }
+public enum NoPlace { None, NotYours, OffTheField, InTheRock, TooNear, InItsDock }
 
 /// <summary>
 /// The defender's part of the field: everything behind a straight front, seen in the direction in which its ships look. The middle of the front in millimetres, the direction from there to the
@@ -52,6 +52,7 @@ public sealed partial record SpaceScene
     {
         if (ship < 0 || ship >= Ships.Length || Third is not { } own || data[Ships[ship].Class].Side != Places) return NoPlace.NotYours;
         if (x == Ships[ship].X && y == Ships[ship].Y) return NoPlace.None;
+        if (Task?.Docks(ship) == true) return NoPlace.InItsDock; // rule: m7-space-battle §31.8
         if (own.Behind(x, y) < 0) return NoPlace.NotYours;
         return Why(data[Ships[ship].Class], x, y, Friends(ship, data), (data.Params.ClearSpaceM + RoomToTurnM) * 1000);
     }
@@ -76,7 +77,7 @@ public sealed partial record SpaceScene
     public (long X, long Y)? NearestPlace(int ship, long x, long y, SpaceData data)
     {
         if (Why(ship, x, y, data) == NoPlace.None) return (x, y);
-        if (Third is not { } own || ship < 0 || ship >= Ships.Length || data[Ships[ship].Class].Side != Places) return null;
+        if (Third is not { } own || ship < 0 || ship >= Ships.Length || data[Ships[ship].Class].Side != Places || Task?.Docks(ship) == true) return null;
         var (c, friends, clear) = (data[Ships[ship].Class], Friends(ship, data), (data.Params.ClearSpaceM + RoomToTurnM) * 1000);
         var (atX, atY) = (x, y);
         // a pointer in front of the front or off the field: from the nearest place that is not
@@ -104,6 +105,7 @@ public sealed partial record SpaceScene
     public SpaceScene Put(int ship, long x, long y, int heading, SpaceData data)
     {
         if (Why(ship, x, y, data) is not NoPlace.None and var why) throw new ArgumentException($"{Name}: ship {ship} may not stand at {x / 1000}, {y / 1000}: {why}.");
+        if (Task?.Docks(ship) == true) return this; // nor is it turned there
         var put = Ships[ship] with { X = x, Y = y, Heading = SpaceMath.Wrap(heading) };
         if (Part(data[put.Class]) is FleetPart.Escort or FleetPart.Scout)
         {

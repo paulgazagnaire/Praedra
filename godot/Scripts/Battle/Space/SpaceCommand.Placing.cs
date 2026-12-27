@@ -27,7 +27,7 @@ public partial class SpaceCommand
     void Hang()
     {
         var (x, y) = PointedMm; _putAt = _view.Scene.NearestPlace(_puts, x, y, _view.Data); if (_putAt != null) { _putNot = ""; return; } var (why, friend) = _view.Scene.WhyNot(_puts, x, y, _view.Data);
-        _putNot = why switch { Rules.NoPlace.OffTheField => "Outside the field", Rules.NoPlace.InTheRock => "In the rock", Rules.NoPlace.NotYours => "Beyond your line", Rules.NoPlace.TooNear when friend >= 0 => $"Too close to the {_log.Ships[friend].Class}", _ => "No room here" };
+        _putNot = why switch { Rules.NoPlace.OffTheField => "Outside the field", Rules.NoPlace.InTheRock => "In the rock", Rules.NoPlace.InItsDock => "It lies in its dock", Rules.NoPlace.NotYours => "Beyond your line", Rules.NoPlace.TooNear when friend >= 0 => $"Too close to the {_log.Ships[friend].Class}", _ => "No room here" };
     }
     static Vector3 Place(long x, long y) => SpaceLog.Place(x, y);
     int Heading1(int ship) => Rules.SpaceMath.Wrap(_view.Scene.Ships[ship].Heading + (long)_putTurn * Rules.SpaceMath.Degree);
@@ -47,6 +47,6 @@ public partial class SpaceCommand
     (string, string, bool)? OnPlace()
     {
         if (!CanPlace) return null; if (_puts >= 0) return _putAt == null ? (_putNot, "it goes back", true) : ("Put it here", $"wheel or {TacticalLook.TurnKeys}: turn it", false);
-        return !_left && _under >= 0 && Mine(_under) && !_hasPut ? ("Drag it", "where it is to begin", false) : null;
+        return !_left && _under >= 0 && Mine(_under) && !_hasPut && !Docked(_under) ? ("Drag it", "where it is to begin", false) : null;
     }
 }
