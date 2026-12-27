@@ -18,9 +18,9 @@ uniform vec4 bend = vec4(-1.10, -1.0, 6.0, 0.62); // the height of the flat part
 uniform float far = 19.0;                      // from the world's middle to the middle of the field, along the ring's face
 uniform float high = -0.22;                    // the flat part of the streams over it
 uniform float places = 1.0;                    // in the wide field the banks lie so many times as far apart
-uniform vec3 shade_ink = vec3(0.016, 0.011, 0.007); // what lies in its own shadow; brown and gold: as over Charter, never orange, that is the enemy
-uniform vec3 brown = vec3(0.140, 0.098, 0.052);
-uniform vec3 gold = vec3(0.580, 0.400, 0.165);
+uniform vec3 shade_ink = vec3(0.012, 0.008, 0.005); // what lies in its own shadow; brown and gold: as over Charter, never orange, that is the enemy
+uniform vec3 brown = vec3(0.128, 0.080, 0.044);
+uniform vec3 gold = vec3(0.620, 0.398, 0.178);
 uniform vec3 bone = vec3(0.440, 0.360, 0.245);
 
 float dice(vec2 c) { vec3 p = fract(vec3(c.xyx) * 0.1031); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
@@ -48,8 +48,8 @@ vec3 ink(float light, float golden) { return mix(mix(shade_ink, brown, smoothste
 // The streams: how thick they are here (x), and how light (y). a: place in the ring; they swing with the banks
 vec2 streams(vec2 a, vec2 sunny, float fine) {
 	float off = a.y - swing(a) * smoothstep(7.0, 5.0, abs(a.y)) * smoothstep(13.0, 6.0, abs(a.x)), run = a.x + drift * 0.007; vec2 u = vec2(run / 26.0, off / 3.1), v = vec2(run / 11.0 + 0.37, off / 1.15); float n1 = texture(grain, u).r; v.y += 0.25 * (n1 - 0.5); float n2 = texture(grain, v).r, n3 = fine > 0.0 ? texture(grain, vec2(run / 4.6 + 0.71, off / 0.42 + 0.5 * n2)).r : 0.5;
-	float lies = max(max(hill(off, 3.35, 0.75), hill(off, 0.33, 0.95)), max(hill(off, -2.7, 0.75), 0.75 * max(hill(off, 6.6, 0.55), hill(off, -5.3, 0.6)))), torn = 0.52 * n1 + 0.33 * n2 + 0.15 * n3, much = smoothstep(0.70 - 0.42 * lies, 1.10 - 0.42 * lies, torn + 0.10) * smoothstep(0.04, 0.35, lies);
-	float up = 0.52 * texture(grain, u + sunny * vec2(0.012, 0.060)).r + 0.33 * texture(grain, v + sunny * vec2(0.014, 0.090)).r + 0.15 * n3; return vec2(much, clamp(0.40 + 0.35 * much + 3.0 * (torn - up) + 0.5 * (n3 - 0.5), 0.0, 1.0));
+	float lies = max(max(hill(off, 3.35, 0.70), hill(off, 0.33, 1.05)), max(hill(off, -2.7, 0.62), 0.70 * max(hill(off, 6.6, 0.50), hill(off, -5.3, 0.5)))), torn = 0.52 * n1 + 0.33 * n2 + 0.15 * n3, much = smoothstep(0.70 - 0.42 * lies, 1.10 - 0.42 * lies, torn + 0.10) * smoothstep(0.04, 0.35, lies);
+	float up = 0.52 * texture(grain, u + sunny * vec2(0.012, 0.060)).r + 0.33 * texture(grain, v + sunny * vec2(0.014, 0.090)).r + 0.15 * n3; return vec2(much, clamp(0.20 + 0.20 * much + 3.4 * (torn - up) + 0.5 * (n3 - 0.5), 0.0, 1.0));
 }
 
 void fragment() {
@@ -64,7 +64,7 @@ void fragment() {
 	float slant = clamp(-dot(d, normalize(vec3(0.0, 1.0, 0.0) + north * slope(dot(p, north)))), 0.10, 1.0), run = a.x + drift * 0.006, quiet = smoothstep(0.38, 0.62, texture(grain, vec2(run / 90.0, a.y / 11.0)).g); // here it is busy, there it lies still
 	vec4 n1 = texture(grain, vec2(run / 60.0, a.y / 2.9)), n2 = texture(grain, vec2(run / 34.0 + 0.37, a.y / 0.95)); float bent = a.y + near * 0.16 * (n1.r - 0.5);
 	vec4 b = textureGrad(bands, vec2((far + bent - bands_from.x) / span, 0.5), vec2(r_x / span, 0.0), vec2(r_y / span, 0.0)); float thread = 0.6 * n1.r + 0.4 * n2.r, strand = smoothstep(0.34, 0.66, thread), busy = near * b.a * (1.0 - 0.75 * quiet);
-	float much = b.r * 1.2 * mix(0.85, 0.15 + 1.5 * strand, busy), cover = 1.0 - exp(-much * 2.4 / slant), light = clamp(0.10 + 0.72 * b.g * mix(0.9, 0.45 + 0.85 * strand, busy), 0.0, 1.0); vec3 col = ink(light, b.b) * 0.60;
+	float much = b.r * 1.2 * mix(0.85, 0.15 + 1.5 * strand, busy), cover = 1.0 - exp(-much * 2.4 / slant), light = clamp(0.10 + 0.72 * b.g * mix(0.9, 0.45 + 0.85 * strand, busy), 0.0, 1.0); vec3 col = ink(light, b.b) * mix(0.42, 0.30, smoothstep(4.0, 6.0, abs(a.y))); float dim = 0.90 * smoothstep(1.06, 1.02, miss / world_wide) * step(hit.x, mid) * smoothstep(9.6, 10.1, length(l)); col = mix(vec3(0.030, 0.021, 0.013), col, clamp(cover / max(dim, cover), 0.0, 1.0)); cover = max(cover, dim); // before the bright world the thinnest dust still counts: of the world there is a hint behind it
 	float behind = dot(q, sun_dir), aside = length(q - sun_dir * behind) - world_wide, night = smoothstep(1.2, -1.2, aside) * smoothstep(0.0, -2.0, behind); // the world's shadow on its ring, away from the sun, with a soft edge
 	float lee = 1.0 - 0.75 * streams(in_ring(l + sunny * (high - bend.x) * length(sun_dir.xz) / sun_dir.y) / vec2(1.0, places), sunny, 0.0).x, shade = mix(1.0, shade_on_gas(p.xz / KM + sun_dir.xz / sun_dir.y * (gas_y - p.y / KM)), smoothstep(5.0, 2.0, abs(p.y))); // the streams' shadow on it, and that of the banks
 	vec3 lit = col * light_in * mix(1.0, 0.05, night) * mix(0.14, 1.0, shade * lee) + col * faint, dark = lit * 0.45; float all = clamp(cover, 0.0, 1.0) * front; lit *= all; dark *= all;

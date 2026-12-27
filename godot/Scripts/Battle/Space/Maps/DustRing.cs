@@ -33,7 +33,7 @@ public sealed class DustRing : SpaceMap
     {
         sky.Add(new SpacePlanet
         {
-            Home = true, NoRing = true, HomeBright = 0.40f, Day = SeenFrom(-0.80f, -0.05f, 0.58f), At = World * 1000, Radius = Wide * 1000, Kind = PlanetKind.Dry, Seed = 77, Scale = 1.5f, Mountains = 0.5f, Clouds = 0.30f, CloudColour = Ink.Of("#cdb68e"), Lean = -13, Bright = 0.38f, DuskWide = 0.26f, AirWide = 0.9f,
+            Home = true, NoRing = true, HomeBright = 0.25f, Day = SeenFrom(-0.80f, -0.05f, 0.58f), At = World * 1000, Radius = Wide * 1000, Kind = PlanetKind.Dry, Seed = 77, Scale = 1.5f, Mountains = 0.8f, Clouds = 0.52f, CloudColour = Ink.Of("#cdb68e"), Lean = -13, Bright = 0.21f, DuskWide = 0.26f, AirWide = 0.9f,
             Colours = [Ink.Of("#5a4a38"), Ink.Of("#8f7a5c"), Ink.Of("#b49e78"), Ink.Of("#cfbf9c"), Ink.Of("#e6dcc6")], Air = Ink.Of("#e6cfa2"), Dusk = Ink.Of("#4c3c34"),
         });
         sky.Far = SpaceSky.Plain(new Vector3(0.0058f, 0.0050f, 0.0062f), new Vector3(0.0074f, 0.0058f, 0.0046f), 33, 1.2f).Far; sky.Stars = new StarsLook { Bright = 1.3f, Many = 16000 };
@@ -46,25 +46,25 @@ public sealed class DustRing : SpaceMap
     /// <summary>A place in the ring: metres along it, and outward (away from the world, so to the south) from the circle that runs through the middle of the field.</summary>
     static Vector3 At(float s, float off, bool swings = true) { float a = s / (Far * 1000), r = Far * 1000 + off + (swings ? Swing(s, off) : 0); return Along * r * MathF.Sin(a) - North * (r * MathF.Cos(a) - Far * 1000); }
 
-    /// <summary>One bank: how far outward its middle lies, how broad half of it is, where along it its thin place is and half its length, where its two ends are. The three thin places never lie opposite one another. rule: order 194</summary>
-    readonly record struct Bank(float Off, float Half, float Thin, float Room, float West, float East, int Seed);
-    static readonly Bank[] Banks = [new(3350, 470, 2250, 620, -6500, 6200, 1), new(330, 640, -2350, 660, -7000, 7100, 2), new(-2700, 480, 1500, 620, -6900, 7300, 3)];
+    /// <summary>One bank: how far outward its middle lies, how broad half of it is, where along it its thin place is and half its length, where its two ends are. High, Thick: how high it stands and how much of a ship behind it shows; the middle one is a wall, the northern one a veil. The three thin places never lie opposite one another. rule: order 194</summary>
+    readonly record struct Bank(float Off, float Half, float Thin, float Room, float West, float East, int Seed, float High, float Thick);
+    static readonly Bank[] Banks = [new(3350, 460, 2250, 620, -6500, 6200, 1, 120, 0.9f), new(330, 860, -1500, 700, -6500, 6500, 2, 190, 1.2f), new(-2700, 330, 1500, 620, -6600, 6900, 3, 75, 0.40f)];
     /// <summary>The circles of one half of a bank, close together: the rules know these.</summary>
     static IEnumerable<(float X, float Z, float R)> Rounds(Bank b, bool east)
     {
         float from = east ? b.Thin + b.Room : b.West, to = east ? b.East : b.Thin - b.Room; float s = from; int k = 0;
         while (true)
         {
-            float end = Math.Min(s - b.West, b.East - s), h = SpaceLook.Hash(k, b.Seed, 911), r = b.Half * (0.80f + 0.42f * h) * (0.42f + 0.58f * Mathf.SmoothStep(0, 2300, end)); // towards its ends it frays out
+            float end = Math.Min(s - b.West, b.East - s), h = SpaceLook.Hash(k, b.Seed, 911), r = b.Half * (0.80f + 0.42f * h) * (0.42f + 0.58f * Mathf.SmoothStep(0, 2300, end)) * (0.62f + 0.38f * Mathf.SmoothStep(0, 1300, east ? s - from : to - s)); // towards its ends it frays out
             if (s == from) s += r; if (s + r > to + 1) { if (to - s > 90) r = to - s; else break; }
             float aside = b.Half * 0.55f * (SpaceLook.Hash(k, b.Seed, 912) - 0.5f); var p = At(s, b.Off + aside); if (new Vector2(p.X, p.Z).Length() < 7300 - r * 0.4f) yield return (p.X, p.Z, r); s += r * 0.98f; k++;
         }
     }
-    static CloudLook Dusty((float X, float Z, float R)[] rounds, int seed) => new(rounds)
+    static CloudLook Dusty(Bank b, bool east) { var rounds = Rounds(b, east).ToArray(); int seed = b.Seed * 2 + (east ? 1 : 0); return new(rounds)
     {
-        Form = CloudLook.Shape.Dust, Heads = Strands(rounds, seed), Tops = Tops(rounds), Seed = seed, High = 135, Down = 170, Uneven = 0.25f, Long = 0.95f, Hard = 1.05f, Coarse = 0.70f, Grain = 1.0f, Thick = 0.9f, Wind = new Vector2(Along.X, Along.Z) * 0.95f, Loose = 0.8f, Haze = 1, Sky = 0.7f, Facing = 0.8f,
-        Lit = new(0.60f, 0.405f, 0.165f), Edge = new(0.240f, 0.156f, 0.062f), Body = new(0.040f, 0.028f, 0.016f), Deep = new(0.0075f, 0.0052f, 0.0036f),
-    };
+        Form = CloudLook.Shape.Dust, Heads = Strands(rounds, seed), Tops = Tops(rounds), Seed = seed, High = b.High, Down = 40 + b.High, Uneven = 0.25f, Long = 0.95f, Hard = 1.05f, Coarse = 0.70f, Grain = 1.0f, Thick = b.Thick, Wind = new Vector2(Along.X, Along.Z) * 0.95f, Loose = 0.8f, Haze = 0.45f, Sky = 0.7f, Facing = 0.8f,
+        Lit = new(0.62f, 0.400f, 0.175f), Edge = new(0.215f, 0.134f, 0.058f), Body = new(0.030f, 0.020f, 0.012f), Deep = new(0.0075f, 0.0052f, 0.0036f),
+    }; }
     /// <summary>A bank lies highest in its middle and runs out low at both ends.</summary>
     static float[] Tops((float X, float Z, float R)[] rounds) => [.. Enumerable.Range(0, rounds.Length).Select(i => 0.42f + 0.68f * MathF.Pow(MathF.Sin(Mathf.Pi * (i + 0.5f) / rounds.Length), 0.7f))];
     /// <summary>What a bank is drawn from: three strands that wind about one another through its circles, thick here and thin there, so that it reads as drawn-out dust and not as balls on a string. None reaches more than 90 m out of the circles.</summary>
@@ -72,12 +72,12 @@ public sealed class DustRing : SpaceMap
     {
         const int Steps = 6; var all = new List<(float, float, float)>(); for (int n = 0; n <= (rounds.Length - 1) * Steps; n++) for (int strand = 0; strand < 3; strand++)
         {
-            int i = Math.Min(n / Steps, Math.Max(rounds.Length - 2, 0)), j = Math.Min(i + 1, rounds.Length - 1); float t = n / (float)Steps - i, at = i + t, x = Mathf.Lerp(rounds[i].X, rounds[j].X, t), z = Mathf.Lerp(rounds[i].Z, rounds[j].Z, t), r = Mathf.Lerp(rounds[i].R, rounds[j].R, t) * (1 - 0.52f * t * (1 - t)), own = strand * Mathf.Tau / 3 + seed * 1.7f;
-            float size = (0.46f + 0.14f * MathF.Sin(at * 1.3f + own * 2)) * r, most = Math.Max(r + 60 - size, 0), across = Math.Clamp(0.62f * MathF.Sin(at * 0.55f + own) * r, -most, most); all.Add((x - North.X * across, z - North.Z * across, size));
+            int i = Math.Min(n / Steps, Math.Max(rounds.Length - 2, 0)), j = Math.Min(i + 1, rounds.Length - 1); float t = n / (float)Steps - i, at = i + t, x = Mathf.Lerp(rounds[i].X, rounds[j].X, t), z = Mathf.Lerp(rounds[i].Z, rounds[j].Z, t), r = Mathf.Lerp(rounds[i].R, rounds[j].R, t) * (1 - 0.52f * t * (1 - t)), own = strand * Mathf.Tau / 3 + seed * 1.7f, end = Mathf.SmoothStep(0, 1.8f, Math.Min(at, rounds.Length - 1 - at)); // at both ends the three run together
+            float size = Mathf.Lerp(0.74f, 0.46f + 0.14f * MathF.Sin(at * 1.3f + own * 2), end) * r, most = Math.Max(r + 60 - size, 0), across = Math.Clamp(0.62f * end * MathF.Sin(at * 0.55f + own) * r, -most, most); all.Add((x - North.X * across, z - North.Z * across, size));
         }
         return all.ToArray();
     }
-    public override IEnumerable<CloudLook> Clouds() => Banks.SelectMany(b => new[] { Dusty([.. Rounds(b, false)], b.Seed * 2), Dusty([.. Rounds(b, true)], b.Seed * 2 + 1) });
+    public override IEnumerable<CloudLook> Clouds() => Banks.SelectMany(b => new[] { Dusty(b, false), Dusty(b, true) });
 
     // ---------------------------------------------------------------- stones
 
@@ -93,18 +93,21 @@ public sealed class DustRing : SpaceMap
     public override IEnumerable<StrewnLook> Strewn()
     {
         BodyLook Dim(BodyLook l, float by) => l with { Dark = l.Dark * by, Pale = l.Pale * by, Dust = l.Dust * by }; var drift = -Along * 6; SpaceForm a = SpaceForms.Rubble(341, 3), b = SpaceForms.Rock(342, 3, null, 0.8f), c = SpaceForms.Rock(343, 1.5f), d = SpaceForms.Rock(344, 1.8f);
-        // streams: they lie along the banks' sides and in thin rows between them, and here and there they are knotted
-        (float S, float Off) Stream(Func<double> r, float spread)
+        // swarms: dense along both sides of every bank, thin in the middle of a lane, and here and there knotted
+        (float S, float Off) Swarm(Func<double> r, float spread)
         {
-            float s = (float)(r() * 2 - 1) * 15000; int k = (int)(r() * 9); float row = k switch { 0 => 3700, 1 => 2300, 2 => 1150, 3 => -950, 4 => -2150, 5 => -3750, 6 => 5200, 7 => -5600, _ => 1500 } + 1; if (r() < 0.45) { float knot = MathF.Floor(s / 1700 + k * 0.37f) * 1700 + 1700 * SpaceLook.Hash((int)MathF.Floor(s / 1700), k, 931); s = Mathf.Lerp(s, knot, 0.72f); }
-            return (s, row + spread * (float)(r() + r() + r() - 1.5));
+            float s = (float)(r() * 2 - 1) * 13000; int k = (int)(r() * Sides.Length * 1.18f); if (r() < 0.55) { float knot = (MathF.Floor(s / 1500 + k * 0.37f) + SpaceLook.Hash((int)MathF.Floor(s / 1500 + k * 0.37f), k, 931)) * 1500; s = Mathf.Lerp(s, knot, 0.70f); }
+            return (s, k < Sides.Length ? Sides[k] + spread * (float)(r() + r() + r() - 1.5) : (float)(r() * 2 - 1) * 6500);
         }
-        (Vector3, float) In(Func<double> r, float deep, float low, float high, float spread) { var (s, off) = Stream(r, spread); float size = low + (high - low) * (float)Math.Pow(r(), 3.2); var p = At(s, off); return (new Vector3(p.X, -deep - size - (float)(r() * r()) * 240, p.Z), size); }
-        yield return new StrewnLook(a, BodyStuff.Rubble, StrewnLook.Strew(420, 81, r => In(r, 90, 12, 30, 420))) { Look = Dim(Loose, 0.62f), Drift = drift, Haze = (700, 6000) };
-        yield return new StrewnLook(b, BodyStuff.Stone, StrewnLook.Strew(620, 82, r => In(r, 90, 9, 28, 460))) { Look = Dim(Stone, 0.72f), Drift = drift, Haze = (700, 6000) };
-        yield return new StrewnLook(c, BodyStuff.Rubble, StrewnLook.Strew(7000, 83, r => In(r, 50, 2.5f, 13, 520))) { Look = Dim(Loose, 0.80f), Drift = drift, Haze = (700, 6000) };
-        yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(2200, 84, r => { var (p, size) = In(r, 0, 2.5f, 11, 480); return (p with { Y = (float)(r() * 2 - 1) * 70 }, size); })) { Look = Loose, Drift = drift, Haze = (700, 6000) };
+        (Vector3, float) In(Func<double> r, float deep, float low, float high, float spread) { var (s, off) = Swarm(r, spread); float size = low + (high - low) * (float)Math.Pow(r(), 2.4); var p = At(s, off); return (new Vector3(p.X, -deep - size - (float)(r() * r()) * 260, p.Z), size); }
+        yield return new StrewnLook(a, BodyStuff.Rubble, StrewnLook.Strew(1700, 81, r => In(r, 80, 17, 50, 420))) { Look = Dim(Loose, 1.25f), Drift = drift, Haze = (1500, 9000) };
+        yield return new StrewnLook(b, BodyStuff.Stone, StrewnLook.Strew(2100, 82, r => In(r, 80, 13, 42, 480))) { Look = Dim(Stone, 1.45f), Drift = drift, Haze = (1500, 9000) };
+        yield return new StrewnLook(c, BodyStuff.Rubble, StrewnLook.Strew(6500, 83, r => In(r, 45, 4, 14, 560))) { Look = Dim(Loose, 1.25f), Drift = drift, Haze = (1500, 9000) };
+        yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(1800, 84, r => { var (p, size) = In(r, 0, 3, 12, 520); return (p with { Y = (float)(r() * 2 - 1) * 70 }, size); })) { Look = Loose, Drift = drift, Haze = (1500, 9000) };
+        yield return new StrewnLook(b, BodyStuff.Stone, StrewnLook.Strew(260, 85, r => (new Vector3((float)(r() * 2 - 1) * 9500, 700 + 5200 * (float)(r() * r()), (float)(r() * 2 - 1) * 9500 + 2500), 5 + 9 * (float)(r() * r())))) { Look = Dim(Stone, 0.8f), Drift = drift }; // between the camera and the field: they slide past when it moves
     }
+    /// <summary>Where the swarms run: metres outward, just off both sides of each bank.</summary>
+    static readonly float[] Sides = [.. Banks.SelectMany(b => new[] { b.Off - b.Half - 60, b.Off + b.Half + 60 }), 5300, -4300];
 
     // ---------------------------------------------------------------- the ring itself
 
