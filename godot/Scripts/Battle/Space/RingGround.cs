@@ -66,7 +66,7 @@ public sealed record RingGround
         {
             float r = from + (till - from) * (i + 0.5f) / N, mix = 0.14f * Line(r, 2.1f, 1) + 0.13f * Step(r, 0.43f, 2) + 0.21f * Step(r, 0.12f, 3) + 0.27f * Step(r, 0.055f, 4) + 0.25f * Step(r, 0.033f, 5), many = grooved * (0.35f + 0.60f * S(0.3f, 0.7f, Line(r, 1.7f, 6))), much = 0, light = 0.5f, warm = 0.5f, clump = 0.25f + 0.35f * Line(r, 3.1f, 10); mix = Mathf.Lerp(0.5f, mix, grooved);
             foreach (var p in all) { float here = S(p.From - soft, p.From + soft, r) * S(p.Till + soft, p.Till - soft, r); if (p.Dense * here > much) much = p.Dense * here; light = Mathf.Lerp(light, p.Light, here); warm = Mathf.Lerp(warm, p.Warm, here); if (p.Till - p.From < 1) clump = Mathf.Lerp(clump, 1, here); }
-            float open = (1 - Groove(r, 0.19f, many, 7)) * (1 - 0.9f * Groove(r, 0.075f, many, 8));
+            float open = (1 - 0.85f * Groove(r, 0.19f, many, 7)) * (1 - 0.6f * Groove(r, 0.075f, many, 8));
             d[i * 4] = B(much * (0.40f + 0.60f * S(0.30f, 0.55f, mix)) * open); d[i * 4 + 1] = B(Math.Clamp(light + 3.0f * (mix - 0.5f), 0.02f, 1) * (0.3f + 0.7f * open)); d[i * 4 + 2] = B(warm + 0.6f * (Line(r, 3.7f, 9) - 0.5f) + 0.25f * (Step(r, 0.43f, 2) - 0.5f)); d[i * 4 + 3] = B(clump);
         }
         var im = Image.CreateFromData(N, 1, false, Image.Format.Rgba8, d); im.GenerateMipmaps(); return ImageTexture.CreateFromImage(im);

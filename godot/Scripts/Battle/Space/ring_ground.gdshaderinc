@@ -81,10 +81,10 @@ void ring_ground(vec3 from, vec3 d, vec3 d_x, vec3 d_y, bool shaded, out vec3 in
 		float push = min(w * exp(-max(there, 0.0) / (1.6 * k.z)), side); off -= sign(at_it.y) * push; swept = min(swept, there + 0.25 * smoothstep(0.55, 0.15, shut)); heaped = max(heaped, exp(-pow(max(there, 0.0) / (0.7 * k.z), 2.0)) * w / (1.16 * rg_cut.x * k.z));
 	}
 	float wander = 0.22 * (textureGrad(gas_map, rg_fold(vec2(run / 47.0, off / 11.0)), vec2(a_x.x / 47.0, a_x.y / 11.0), vec2(a_y.x / 47.0, a_y.y / 11.0)).x - 0.5), span = rg_from.y - rg_from.x;
-	vec4 b = textureGrad(rg_bands, vec2((rg_far + off + wander - rg_from.x) / span, 0.5), vec2(a_x.y / span, 0.0), vec2(a_y.y / span, 0.0));
+	float even = mix(1.0, 1.35, rg_grainy); vec4 b = textureGrad(rg_bands, vec2((rg_far + off + wander - rg_from.x) / span, 0.5), vec2(a_x.y * even / span, 0.0), vec2(a_y.y * even / span, 0.0)); // a line narrower than two dots would be a row of dashes
 	float torn = 0.34 * (textureGrad(gas_map, rg_fold(vec2(run / 9.1, off / 5.3)), vec2(a_x.x / 9.1, a_x.y / 5.3), vec2(a_y.x / 9.1, a_y.y / 5.3)).y - 0.5) + 0.20 * (textureGrad(gas_map, rg_fold(vec2(run / 2.7 + 0.3, off / 2.1)), vec2(a_x.x / 2.7, a_x.y / 2.1), vec2(a_y.x / 2.7, a_y.y / 2.1)).x - 0.5) + 0.05 * (textureGrad(gas_map, rg_fold(vec2(run / 0.9 + 0.7, off / 0.8)), vec2(a_x.x / 0.9, a_x.y / 0.8), vec2(a_y.x / 0.9, a_y.y / 0.8)).y - 0.5); torn *= 1.0 - rg_dust; // no gap has a shore as straight as a ruler
 	// its shores are torn, its fine lines are not: so the shore comes from the ring as one sees it half blind, where no line is left
-	vec2 blind = vec2(max(0.25, dot_off) / span, 0.0); float plain = textureGrad(rg_bands, vec2((rg_far + off + wander - rg_from.x) / span, 0.5), blind, vec2(0.0)).r, body = textureGrad(rg_bands, vec2((rg_far + off + wander + torn - rg_from.x) / span, 0.5), blind, vec2(0.0)).r, open_water = smoothstep(-0.05, 0.12, swept + 0.8 * torn);
+	vec2 blind = vec2(max(0.25, dot_off) / span, 0.0); float plain = textureGrad(rg_bands, vec2((rg_far + off + wander - rg_from.x) / span, 0.5), blind, vec2(0.0)).r, body = textureGrad(rg_bands, vec2((rg_far + off + wander + torn - rg_from.x) / span, 0.5), blind, vec2(0.0)).r, open_water = mix(smoothstep(-0.05, 0.12, swept + 0.8 * torn), mix(0.004, 1.0, smoothstep(-0.10, 0.42, swept + 0.8 * torn)), rg_grainy);
 	b.r = max(b.r * clamp(body / max(plain, 0.05), 0.0, 1.0), body * smoothstep(0.30, 0.05, plain)) * open_water; body *= open_water;
 	// along the ring it is not the same everywhere: long banks, and in them clumps that trail behind; the finer ones only close by. Where a dot holds more than a clump is wide it fades into its middle by itself (the coarser maps)
 	#define RG_THREAD(L, W, S, C) textureGrad(gas_map, rg_fold(vec2(run / L + S + 0.35 * (off + wander) / L, (off + wander) / W + S * 3.7)), vec2(a_x.x / L, a_x.y / W), vec2(a_y.x / L, a_y.y / W)).C
@@ -100,16 +100,18 @@ void ring_ground(vec3 from, vec3 d, vec3 d_x, vec3 d_y, bool shaded, out vec3 in
 	vec3 col = mix(rg_dim, rg_pale, light_) * mix(rg_cold, rg_warm, smoothstep(0.25, 0.75, b.b + 0.7 * (t2 - 0.5))); covers = 1.0 - exp(-much * 6.0 / max(slant, 0.10));
 	// Close up it is no sheet but ice and stones by the million: from hills to boulders, each size as long as one can tell it apart, close together where a strand is thick; between them one looks down into the dark of the ring. From far they run into one another and are its bands
 	float px = max(dot_run, dot_off), dark = 0.0; vec2 at = vec2(run, off + wander);
-	if (rg_grainy > 0.0) { // three sizes of the same picture, the greatest pieces on top. A dot that holds many of them shows their middle, and that is the ring from far off
-		vec2 lies = vec2(-sign(rg_shade.x) * run, r - rg_far), flow = vec2(run, off), way = vec2(-sign(rg_shade.x), 1.0); 
-		#define RG_PACK(L, W, S, C) textureGrad(gas_map, rg_fold(flow / vec2(L, W) + S), vec2(max(dot_run, 0.16), 0.0) / vec2(L, W), vec2(0.0, max(dot_off, 0.12)) / vec2(L, W)).C
-		float packs = 0.44 * RG_PACK(27.0, 1.3, 0.0, x) + 0.36 * RG_PACK(9.1, 0.7, 0.4, y) + 0.20 * RG_PACK(2.3, 0.6, 0.7, x); open_water = smoothstep(-0.30, 0.55, swept + 2.2 * torn); body = textureGrad(rg_bands, vec2((rg_far + off + wander + torn - rg_from.x) / span, 0.5), blind, vec2(0.0)).r; // no thread finer than a slab: it would cut the slab in two
-		float dense = clamp((body * (0.12 + 1.55 * smoothstep(0.38, 0.58, packs)) + 0.35 * heaped) * mix(0.07, 1.0, open_water), 0.0, 1.0); // packs with open water between them, drawn out along the ring
-		vec3 lit = rg_pale * mix(rg_cold, vec3(1.0), smoothstep(0.2, 0.6, b.b)) * (0.50 + 0.85 * light_); col = mix(rg_dim * 0.6, mix(rg_dim * 1.3, lit, 0.20), smoothstep(0.35, 0.95, dense)); covers = 1.0 - exp(-dense * 2.0);
-		for (int k = 0; k < 3; k++) {
-			float L = k == 0 ? 1.1 : k == 1 ? 3.3 : 9.7, w = mix(0.03, 0.45, smoothstep(0.8, 7.0, px * 1024.0 / L)), here = dense * (k == 0 ? 0.95 : k == 1 ? 0.80 : 0.45); vec2 q = lies / L + float(k) * vec2(0.37, 0.71), g_x = a_x * way / L, g_y = a_y * way / L;
-			vec4 g = textureGrad(rg_grain, q, g_x, g_y); float there = g.r * smoothstep(-w, w, here - g.a); col *= 1.0 - 0.75 * g.b * here; col = mix(col, mix(rg_dim * 1.5, lit, smoothstep(0.12, 0.75, g.g)) * (0.45 + 0.95 * g.g), there); covers = max(covers, there);
+	if (rg_grainy > 0.0) { // what lies in the ring is never longer than a tenth of a Writ: from far it is a shimmer, close by single pieces, and where a stream ends they thin out, single ones, nothing. No edge is cut
+		#define RG_CLUMP(L, W, S, C) textureGrad(gas_map, rg_fold(vec2(run / L + S - sign(rg_shade.x) * 0.9 * off / L, off / W + S * 2.3)), vec2(max(dot_run, 0.03) / L, 0.0), vec2(0.0, max(dot_off, 0.03) / W)).C
+		float clump = 0.55 * RG_CLUMP(5.3, 1.9, 0.29, y) + 0.45 * RG_CLUMP(1.9, 0.83, 0.61, x); clump = smoothstep(0.30, 0.70, clump); // its own weight draws it together, aslant, for a while
+		float near_ = smoothstep(0.075, 0.020, px), sees = smoothstep(0.034, 0.012, px); much *= mix(1.0, 0.86 + 0.24 * clump, near_);
+		vec2 lies = vec2(-sign(rg_shade.x) * run, r - rg_far); float dense = clamp(0.86 * smoothstep(0.0, 0.75, much) + 0.30 * heaped, 0.0, 1.0), sheet = mix(covers, 0.85 * smoothstep(0.06, 0.60, much), near_), fine = 0.0, lie = 0.0, shade_ = 0.0;
+		col = mix(rg_dim, rg_pale, light_) * mix(rg_cold, rg_warm, smoothstep(0.25, 0.75, b.b + 0.7 * (t2 - 0.5))) * mix(1.0, 0.89 + 0.20 * clump, near_);
+		if (sees > 0.0) for (int k = 0; k < 2; k++) {
+			float L = k == 0 ? 0.23 : 0.37; vec2 c = k == 0 ? vec2(0.829, 0.559) : vec2(1.0, 0.0), w = vec2(-sign(rg_shade.x), 1.0); mat2 turn = mat2(vec2(c.x, c.y), vec2(-c.y, c.x));
+			vec4 g = textureGrad(rg_grain, turn * lies / L, 0.6 * turn * (a_x * w) / L, 0.6 * turn * (a_y * w) / L); float soft = mix(0.04, 0.16, smoothstep(0.8, 20.0, px * 1024.0 / L)), there = g.r * smoothstep(-soft, soft, dense * (k == 0 ? 0.90 : 0.50) - g.a);
+			lie = mix(lie * (1.0 - 0.7 * g.b * dense), 0.10 + 2.0 * g.g * g.g * (k == 0 ? 1.0 : 1.25), there); fine = max(fine, there); shade_ = max(shade_, g.b * dense);
 		}
+		col = mix(col, mix(col * (0.60 - 0.40 * shade_) * sheet, col * lie, fine) / max(max(sheet, fine), 1e-3), sees); covers = mix(covers, max(sheet, fine), near_);
 	}
 	else if (px < 0.045) {
 		float strand = 0.5 * RG_THREAD(9.0, 0.105, 0.53, x) + 0.5 * RG_THREAD(4.1, 0.041, 0.17, y); strand = smoothstep(0.30, 0.64, strand) * smoothstep(0.0, 0.40, much); float shore = smoothstep(0.30, 0.15, much) * smoothstep(0.0, 0.10, much), floor_ = smoothstep(0.35, 0.75, b.r);
@@ -121,7 +123,7 @@ void ring_ground(vec3 from, vec3 d, vec3 d_x, vec3 d_y, bool shaded, out vec3 in
 			dark = max(dark * (1.0 - s.x), s.z * 0.55); covers = mix(covers, 1.0, s.x); col = mix(col, mix(rg_dim, rg_pale, 0.35 + 0.65 * light_) * rg_split.z * (0.12 + 1.75 * s.y / sees), s.x);
 		}
 	}
-	vec2 g1 = rg_glints(at, 0.61, 1.2 * much, px), g2 = rg_glints(at * 1.13 + 3.7, 0.23, 1.4 * much, px); float glint = (g1.x * g1.y + 0.7 * g2.x * g2.y) * smoothstep(0.11, 0.035, px);
+	vec2 g1 = rg_glints(at, 0.61, 1.2 * much, px), g2 = rg_glints(at * 1.13 + 3.7, 0.23, 1.4 * much, px); float glint = (g1.x * g1.y + 0.7 * g2.x * g2.y) * smoothstep(0.11, 0.035, px); if (rg_grainy > 0.0) { vec2 g3 = rg_glints(at * 1.31 + 9.1, 0.097, 0.9 * much, 0.8 * px); glint = max(glint, 0.55 * g3.x * g3.y * smoothstep(0.045, 0.018, px)); }
 	float sun = rg_sun(l) * (shaded ? 0.22 : 1.0);
 	if (rg_torn.x > 0.0) {
 		float away = r - rg_torn.x + 0.10 * (textureGrad(gas_map, rg_fold(vec2(run / 7.0, 0.3)), vec2(a_x.x / 7.0, 0.0), vec2(a_y.x / 7.0, 0.0)).y - 0.5), base = run + away * tan(rg_shade.x + 0.35); // the shadows run aslant, as the sun stands
