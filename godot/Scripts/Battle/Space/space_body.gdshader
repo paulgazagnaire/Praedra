@@ -202,6 +202,15 @@ void fragment() {
 #ifdef ICE
 	v_sky += inside * (sky * 0.55 * (0.35 + 0.65 * v_rest.z) + sun_colour * sun_strength * 0.050 * v_rest.z * (0.35 + 0.65 * v_rest.x)) * mix(0.35, 1.0, crack) * (1.0 - 0.82 * swept); // light that wanders about in it
 #endif
+#if defined(ICE) && !defined(PLAIN)
+	// the broken sides: cold light comes out of them, a band under the floe's own edge (a floe may lean) with long streaks down from it, and gone where a ship can stand in front of it. What the sun lights already gets hardly any
+	float own_y = v_own.y - fract(MODEL_MATRIX[3].y * 0.00137) * 700.0, high = own_y / (tile * 9.0), runs_down = w.x * texture(grain, vec2(v_own.z / (tile * 0.9), high)).a + (1.0 - w.x) * texture(grain, vec2(v_own.x / (tile * 0.9) + 0.37, high)).a; runs_down = smoothstep(0.45, 0.85, runs_down);
+	float band = smoothstep(-170.0 - 230.0 * runs_down, 70.0, own_y); band *= band * smoothstep(-200.0, 40.0, v_world.y * UNIT) * (0.70 + 0.55 * runs_down) * (1.0 - smoothstep(130.0, 170.0, own_y)); // the peaks that stand on top get none
+#ifdef SCAR
+	band *= 1.0 - max(pit, 0.8 * bare);
+#endif
+	v_sky += vec3(0.056, 0.202, 0.308) * smoothstep(0.62, 0.20, wide_n.y) * v_kind.a * band * mix(0.35, 1.0, crack) * (1.0 - 0.8 * v_rest.x * smoothstep(0.0, 0.5, dot(wide_n, sun_dir)));
+#endif
 #ifdef GLOW
 	float hot = v_form.w * mix(1.0, 0.45, smoothstep(0.28, 0.60, low)); hot *= hot * hot; v_sky += glow * hot + vec3(1.6, 0.95, 0.42) * glow.r * 0.60 * hot * hot; // dark red, and nearly white where a crack is deepest
 	vec3 on_line = ember_b - ember_a; on_line = ember_a + on_line * clamp(dot(v_form.xyz - ember_a, on_line) / max(dot(on_line, on_line), 1e-4), 0.0, 1.0); vec3 to = on_line - v_form.xyz; float away = length(to);
