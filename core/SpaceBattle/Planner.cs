@@ -1587,6 +1587,7 @@ internal sealed partial class Planner
     private const int DeepCosts = 4;          // so much each tick nearer to the guns of an enemy whose shield is up
     private const int LateCosts = 4;          // under fire a tick sooner under way is worth four ticks more on the way
     private const int GetsAwayTicks = 100, HunterGetsAwayTicks = 30; // one that lies still already may take so long to get under way: a turn on the spot. A hunter flies at its target instead
+    private const int WorthFlyingTicks = 100; // a flight that leads to a stand is worth so much of it at least
     private const int HunterAwayTicks = 30;   // nor does a hunter take a way on which it gets away for so long from a target out of its reach, as long as there is another one
     private int _late, _still; // of the last slow flight: so long until it is under way, and the longest stretch after that on which it hardly moves
 
@@ -1756,7 +1757,7 @@ internal sealed partial class Planner
         _frames.Clear(); _burners.Clear();
         int k = 0, under = 0, away = 0;
         long least = top * UnderWayPercent / 100;
-        int still = 0, looks = s.TheyBrake ? RunLook : PressLook; // a small ship turns fast: half a minute is enough
+        int before = 0, still = 0, looks = s.TheyBrake ? RunLook : PressLook; // a small ship turns fast: half a minute is enough
         (_late, _still) = (0, 0);
         var holds = mayLeave ? null : Holds(s);
         int turns = StartsAwayTicks + Brakes(q);
@@ -1783,7 +1784,9 @@ internal sealed partial class Planner
             if (away > (k == away - 1 ? turns : AwayTicks)) return (Math.Max(0, k - AwayTicks), Math.Max(0, under - AwayTicks), rock);
             if (m.Speed >= least) { under++; still = 0; }
             else if (under == 0) _late++;
-            else _still = Math.Max(_still, ++still);
+            else { if (++still == 1) before = _still; _still = Math.Max(_still, still); }
+            // it would come to rest later on: up to there it is a good flight, and long before that it lays out the next one. rule: m7-space-battle §10.7
+            if (s.TheyBrake && _still > _p.SmallStandTicks && k + 1 - still >= WorthFlyingTicks) { k -= still - 1; _still = before; break; }
             if (s.TheyBrake && (_still > _p.SmallStandTicks || _late > (Hunts(s) ? HunterGetsAwayTicks : GetsAwayTicks))) break;
             _frames.Add(new Frame(m, thrust)); _burners.Add(helm.B);
         }

@@ -8,6 +8,7 @@ internal struct Lookout
 {
     // the numbers of this file that are not in data/design/space-battle.csv. rule: m7-space-battle §Numbers (in the code)
     private const int JointEvery = 3;       // ticks between two looks at "what if both brake now", and between two places in such a look
+    private const int ComesTicks = 100;     // so far ahead it sees a friend come that it keeps the clear space to of its own choice
     private const int LookSpareMm = 2000;   // two ships that pass come at most this much nearer between two such places
 
     private readonly SpaceClass _c;
@@ -51,9 +52,26 @@ internal struct Lookout
         {
             var now = _movers[j].At(0); var rest = _movers[j].Rest;
             long d = Math.Min(SpaceMath.Length(now.Xmm - from.Xmm, now.Ymm - from.Ymm), SpaceMath.Length(rest.Xmm - end.Xmm, rest.Ymm - end.Ymm));
+            if (_movers[j].Hunts > 0) d = Math.Min(d, Comes(c, from, _movers[j]));
             _apart[j] = p.PassMm(c, _movers[j].Class);
             _keep[j] = Math.Clamp(d - _apart[j], 0, _movers[j].Hunts > 0 ? Math.Max(spare, p.ClearMm(c, _movers[j].Class) * _movers[j].Hunts / 100 - _apart[j]) : spare);
         }
+    }
+
+    /// <summary>
+    /// So near a friend after the same enemy comes by itself while this ship only brakes. The room between two such friends is a choice and no wall: what the other one takes of it anyway
+    /// shuts no way. Else a ship that lies still would find none at all, not even straight away from him, until he is past. rule: m7-space-battle §6.1, §10.7
+    /// </summary>
+    private static long Comes(SpaceClass c, in Motion from, Mover friend)
+    {
+        long near = long.MaxValue;
+        var m = from;
+        for (int k = 0; k <= ComesTicks; k++)
+        {
+            if (k % JointEvery == 0 && friend.At(k) is var f) near = Math.Min(near, SpaceMath.Length(f.Xmm - m.Xmm, f.Ymm - m.Ymm));
+            if (m.Speed > 0) Flight.Move(ref m, Flight.Brake(c, m), c.TopSpeed);
+        }
+        return near;
     }
 
     public bool Safe(in Motion m, int tick)
