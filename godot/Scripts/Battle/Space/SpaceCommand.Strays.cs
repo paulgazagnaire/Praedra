@@ -213,22 +213,11 @@ public partial class SpaceCommand
         var all = Loose(); if (AllHome(all)) { var back = all.Where(HomeBound).ToArray(); Tell(back, f => Rules.SpaceOrder.Stop(f.Id)); FlocksSay(back, "stay out"); Sent(); return; }
         if (Landing(all).Length == 0) { Refuse("No ship of yours has a free place", Pointer); return; } CallLoose(); Sent();
     }
-    const float HuntersKm = 3; // as the rules have it (SpaceBattle.HuntersMm): an enemy squadron so near to one of them or to the hull of its ship can fire at it on its way in
-    /// <summary>Enemy squadrons are what shoots them down on the way home, hardly ever a ship (order 186, counted): so those are what the button warns of, as far as the player sees them. How many of them are so near.</summary>
-    int Hunters(Rules.FighterView[] all, Rules.ShipView[] to) => _view.Fighters.Count(e => e.Side != Side && e.Motion is { } m && (to.Any(s => ToHull(m, s) < HuntersKm) || all.Any(f => f.Motion is { } at && Apart(m, at) < HuntersKm)));
-    static float Apart(in Rules.Motion a, in Rules.Motion b) => Rules.SpaceMath.Length(a.Xmm - b.Xmm, a.Ymm - b.Ymm) / 1e6f;
-    /// <summary>From there to the line along the middle of this ship, km.</summary>
-    static float ToHull(in Rules.Motion m, Rules.ShipView s)
-    {
-        float turn = s.Motion.H / 1e6f * Mathf.Pi / 180, half = s.Class.LengthMm / 2e6f; var bow = new Vector2(MathF.Sin(turn), MathF.Cos(turn)); var off = new Vector2((m.Xmm - s.Motion.Xmm) / 1e6f, (m.Ymm - s.Motion.Ymm) / 1e6f);
-        return off.DistanceTo(bow * Math.Clamp(off.Dot(bow), -half, half));
-    }
     string LooseHomeWords()
     {
         var all = Loose(); var to = Berths().Select(b => b.Ship).ToArray(); int lands = Landing(all).Length, home = all.Count(HomeBound); if (lands == 0 && LandOn(all) is { Length: > 0 } on) to = on; bool one = all.Length == 1; string where = to.Length == 1 ? $"the {to[0].Class.Name}" : one ? "one of your ships" : "your ships";
-        string near = Hunters(all, to) is > 0 and var foes ? $" {(foes == 1 ? "An enemy squadron is" : "Enemy squadrons are")} near: {(one || home + lands == 1 ? "it" : "some")} may be shot down on the way." : "";
-        if (home > 0 && lands == 0) return (home == all.Length ? $"Come home. {(one ? "It lands" : "They land")} on {where}." : $"Come home. {home} of {all.Length} land{(home == 1 ? "s" : "")} on {where}, there is no room for more.") + near + $" Click: {(home == 1 ? "it stays" : "they stay")} out.";
-        if (lands == 0) return "Come home. No ship of yours has a free place."; return (lands < all.Length - home ? $"Come home. There is room for {lands} of them on {where}. The others go on." : $"Come home. {(one ? "It lands" : "They land")} on {where} and {(one ? "belongs" : "belong")} to {(to.Length == 1 ? "it" : "them")} from then on.") + near;
+        if (home > 0 && lands == 0) return (home == all.Length ? $"Come home. {(one ? "It lands" : "They land")} on {where}." : $"Come home. {home} of {all.Length} land{(home == 1 ? "s" : "")} on {where}, there is no room for more.") + $" Click: {(home == 1 ? "it stays" : "they stay")} out.";
+        if (lands == 0) return "Come home. No ship of yours has a free place."; return (lands < all.Length - home ? $"Come home. There is room for {lands} of them on {where}. The others go on." : $"Come home. {(one ? "It lands" : "They land")} on {where} and {(one ? "belongs" : "belong")} to {(to.Length == 1 ? "it" : "them")} from then on.");
     }
 
     // ---------------------------------------------------------------- at the pointer
