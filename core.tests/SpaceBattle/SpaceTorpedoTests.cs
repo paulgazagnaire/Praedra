@@ -123,17 +123,19 @@ public class SpaceTorpedoTests(ITestOutputHelper output)
         Assert.All(shots, s => Assert.Equal(s.Ship < 0, s.Mount == ""));
     }
 
-    // m7-space-battle T689: with CiwsAtTorpedoGuards only a ship that was told to escort shoots at the torpedoes that fly at the ship it escorts; the same two Writs told to lie beside it let them by. Whoever is
-    // their target and has CIWS himself defends himself, told or not
+    // m7-space-battle T689: only a ship that was told to escort shoots at the torpedoes that fly at the ship it escorts; the same two Writs told to lie beside it, just as near, let them by. Whoever is their target
+    // and has CIWS himself defends himself, told or not
     [Fact]
     public void OnlyAGuardShootsThemDown()
     {
-        var strict = With(p => p with { Fog = false, CiwsAtTorpedoes = true, CiwsAtTorpedoGuards = true, QuietEnds = false });
         static List<TorpedoesShotAt> Shots((SB Battle, List<(SpaceEvent E, Motion[] Ships)> Told) one) => one.Told.Select(t => t.E).OfType<TorpedoesShotAt>().ToList();
-        Assert.Contains(Shots(One(On, guard: false)), s => s.Ship is 1 or 2); // they lie where they could
-        Assert.Empty(Shots(One(strict, guard: false)));
-        Assert.Contains(Shots(One(strict)), s => s.Ship is 1 or 2);
-        var own = Shots(One(strict, guard: false, ward: "Subpoena"));
+        Assert.Contains(Shots(One(On)), s => s.Ship is 1 or 2);
+        var (lying, told) = One(On, guard: false);
+        Assert.DoesNotContain(told, t => t.E is TorpedoesShotAt);
+        var pairs = told.Select(t => t.E).OfType<TurnFired>().Where(f => f.Gun == GunKind.Torpedo).Select(f => f.N).ToHashSet();
+        var landed = told.Where(t => t.E is TurnLanded l && pairs.Contains(l.N)).ToList(); long near = lying.Data.Params.CiwsAtTorpedoM * M;
+        Assert.True(landed.Count > 0 && landed.TrueForAll(t => Enumerable.Range(1, 2).Any(w => SpaceMath.Length(t.Ships[w].Xmm - t.Ships[0].Xmm, t.Ships[w].Ymm - t.Ships[0].Ymm) < near)), "one of them lay where it could have");
+        var own = Shots(One(On, guard: false, ward: "Subpoena"));
         Assert.True(own.Count > 0 && own.All(s => s.Ship == 0), string.Join(" ", own));
     }
 }
