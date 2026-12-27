@@ -76,10 +76,10 @@ public partial class SpaceCommand
         _dying = [.. asks.Select(s => s.Id)]; _takes.Clear(); _dyingStops++; _dyingAt = _clock; _dyingSince = _stoppedAt = _real; _host.Paused = true; _stopFor = asks.Length > 1 ? $"{Few1(asks.Length)} of your ships {(asks.All(Third) ? "are" : "may be")} dying. " : DyingSays(asks[0]); _wasChosen ??= [.. _chosen]; _askedFor = _dying; Choose(_dying); ShowDying();
     }
 
-    /// <summary>Why it stops for one ship. The seconds are what its hull lasts at the rate of the last six, no promise: over 104 battles of the named fights, Normal against Normal, 97 of 211 ships that were told a number lived more than twice as long, 43 of those to the end. So it says "at this rate", and a ship with more than a third of its hull "may be" dying.</summary>
+    /// <summary>Why it stops for one ship. The seconds are what its hull lasts at the rate of the last six, no promise: over 104 battles of the named fights, Normal against Normal, 97 of 211 ships that were told a number lived more than twice as long, 43 of those to the end. So it says "at this rate", and a ship with more than a third of its hull "may be" dying, without a number: "5 s at this rate" stood over a Mandate with 40 of 100 that lived another minute (the Admiral, 27 December, 09:14).</summary>
     string DyingSays(Rules.ShipView s)
     {
-        string rate = StillFor(s.Id) is <= Tells1 and var secs ? $": {Math.Max(1, Mathf.RoundToInt(secs))} s at this rate" : ""; return $"Your {s.Class.Name} {(Third(s) ? "is" : "may be")} dying{rate}. ";
+        string rate = Third(s) && StillFor(s.Id) is <= Tells1 and var secs ? $": {Math.Max(1, Mathf.RoundToInt(secs))} s at this rate" : ""; return $"Your {s.Class.Name} {(Third(s) ? "is" : "may be")} dying{rate}. ";
     }
     bool Third(Rules.ShipView s) => s.Hull * 100 < s.Class.HullMilli * _screen.DyingPercent;
 
@@ -123,7 +123,7 @@ public partial class SpaceCommand
     public string[] Halves()
     {
         int[] go = Pleads ? [.. _dying.Where(i => _chosen.Contains(i) && CanGo(i))] : []; if (go.Length == 0) return [];
-        if (go.All(i => StillFor(i) * 1000 < _screen.DyingHopelessMs)) return ["Retreat: with so little time left hardly one gets away.", "Stay: hardly one lives either."];
+        if (go.All(Gone1)) return ["Retreat: with so little time left hardly one gets away.", "Stay: hardly one lives either."];
         if (_lateTold < _dyingSince) return ["Retreat.", "Stay."]; // the forecast is worked out beside the picture and comes in a moment: no number that changes under his eyes
         var q = _screen; var (away, lives, lost, won) = go.All(_tooLate.Contains) ? (q.DyingDoomedLeavesLives, q.DyingDoomedStaysLives, q.DyingDoomedLeavesWon, q.DyingDoomedStaysWon) : (q.DyingLeavesLives, q.DyingStaysLives, q.DyingLeavesWon, q.DyingStaysWon); string get = OutOf100(away), live = OutOf100(lives);
         string battle = lost == 0 || won == 0 ? "" : won - lost >= Even ? ", but the battle is won more often" : lost - won >= Even ? ", and the battle is won less often" : ", and the battle is won as often"; // 0: not counted, then nothing is said about it
@@ -131,7 +131,7 @@ public partial class SpaceCommand
     }
     const int Even = 5; // of 100: nearer to each other than that, two counts are the same
     /// <summary>46 of 100 are "about half", 20 "one in five": a share as one says it.</summary>
-    public static string OutOf100(int percent) => new[] { (10, "one in ten"), (20, "one in five"), (25, "one in four"), (33, "one in three"), (40, "four in ten"), (50, "about half"), (60, "six in ten"), (70, "seven in ten"), (80, "eight in ten"), (90, "nine in ten") }.MinBy(s => Math.Abs(s.Item1 - percent)).Item2;
+    public static string OutOf100(int percent) => new[] { (5, "one in twenty"), (10, "one in ten"), (20, "one in five"), (25, "one in four"), (33, "one in three"), (40, "four in ten"), (50, "about half"), (60, "six in ten"), (70, "seven in ten"), (80, "eight in ten"), (90, "nine in ten") }.MinBy(s => Math.Abs(s.Item1 - percent)).Item2;
     /// <summary>One line instead when none of them can leave: only what can be done now. A held ship turns, but it lays out no way before it is free (rule: m7-space-battle §22.3), and one without engines takes no order but an attack (§8: "engines").</summary>
     string StuckSays()
     {
@@ -142,11 +142,15 @@ public partial class SpaceCommand
     }
 
     readonly Dictionary<int, int> _takes = new(); // seconds that a retreat of each of them takes, asked once when it stops
+    /// <summary>Below a third of its hull, and with so little time left that no way out is short enough.</summary>
+    bool Gone1(int i) => _view.Ship(i) is { } s && Third(s) && StillFor(i) * 1000 < _screen.DyingHopelessMs;
+    /// <summary>The rules' forecast gives it up, or it is gone in a moment: the very question that the numbers over the buttons were counted by. "It may not make it", said by the rate of the last six seconds, stood over "about half of them get away" (the critics of build 31).</summary>
+    bool Late1(int i) => Gone1(i) || _tooLate.Contains(i);
     /// <summary>The second line under the clock while it stands for a dying ship: "Retreat takes more than 2 min: it may not make it." The rules' forecast is a straight way at full speed, and a big ship is slower than that (an Edict: 150 s said, 221 needed, the critic of 27 December). So from a minute on it says only what is sure.</summary>
     string RetreatTakes()
     {
         if (!Pleads) return ""; int[] go = [.. _dying.Where(i => _chosen.Contains(i) && CanGo(i))]; if (go.Length == 0) return _dying.Length != 1 || _view.Ship(_dying[0]) is not { } s ? "" : s.HeldBy is int by ? $"Held by the {_log.Ships[by].Class}: break its shield." : s.CannotLeave is { } why ? $"{Why(why)}: it cannot leave." : "It is held here and cannot jump."; int longest = 0, late = 0;
-        foreach (int i in go) { if (!_takes.TryGetValue(i, out int takes)) _takes[i] = takes = Rules.WayOut.Takes(_view, i); longest = Math.Max(longest, takes); if (takes > StillFor(i) || _tooLate.Contains(i)) late++; }
+        foreach (int i in go) { if (!_takes.TryGetValue(i, out int takes)) _takes[i] = takes = Rules.WayOut.Takes(_view, i); longest = Math.Max(longest, takes); if (Late1(i)) late++; }
         return $"Retreat takes {AboutTime(longest)}{(late == 0 ? "." : go.Length == 1 ? ": it may not make it." : late == go.Length ? ": they may not make it." : ": not all may make it.")}";
     }
     public static string AboutTime(int seconds) => seconds >= 120 ? "more than 2 min" : seconds >= 60 ? "more than 1 min" : $"about {Math.Max(5, (seconds + 2) / 5 * 5)} s";
