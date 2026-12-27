@@ -242,8 +242,8 @@ public partial class SpaceScene : Node3D
 
     /// <summary>In the order view yours are blue, enemies orange (check O3).</summary>
     static Vector3 GreyAs(bool you) => you ? new(0.50f, 0.95f, 1.75f) : new(1.85f, 0.72f, 0.36f);
-    /// <summary>How much lighter a hull is while the battle stands still: so much for the longest, up to twice as much for the smallest, which cover the fewest dots.</summary>
-    public float StandsLit; float Lighter(SpaceShips.Kind k) => StandsLit * (1 + Math.Clamp(MathF.Log(Big / (k.Length / SpaceLook.Unit)) / MathF.Log(Big / Little), 0, 1)); const float Big = 1500, Little = 200; // metres; the biggest ships are longer than that and count as if they were not
+    /// <summary>How much lighter a hull is while the battle stands still: so much for the longest, up to two and a half times as much for the smallest, which cover the fewest dots.</summary>
+    public float StandsLit; float Lighter(SpaceShips.Kind k) => StandsLit * (1 + 1.5f * Math.Clamp(MathF.Log(Big / k.Length) / MathF.Log(Big / Little), 0, 1)); const float Big = 1500, Little = 200; // metres; the biggest ships are longer than that and count as if they were not
     /// <summary>A ship of a log. Its engines burn by themselves, so it needs materials of its own.</summary>
     void Enter(SpaceLog log, int i, SpaceFlight flight)
     {

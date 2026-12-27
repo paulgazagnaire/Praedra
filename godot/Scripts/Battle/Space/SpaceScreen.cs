@@ -19,7 +19,7 @@ public sealed record SpaceScreen(bool StopAtFirstContact, int CiwsSlugsPerSecond
     public int KillJustNowMs { get; private init; } public int HandRestsMs { get; private init; } public int KillWaitsMs { get; private init; } public int KillLastsMs { get; private init; } public int LastRestsMs { get; private init; } public int EmptyMs { get; private init; }
     // the stop for a dying ship (order 152)
     public int DyingPercent { get; private init; } public int DyingSeconds { get; private init; } public int DyingBelowPercent { get; private init; } public int DyingStops { get; private init; } public int DyingApartMs { get; private init; } public int DyingLostMs { get; private init; } public int BackAwayM { get; private init; }
-    /// <summary>So much more light, in percent, falls on a big ship while the battle stands still (order 180).</summary>
+    /// <summary>So much more light, in percent, falls on the longest ships while the battle stands still, up to two and a half times as much on the smallest; 0: none (order 180).</summary>
     public int StandsLitPercent { get; private init; }
 
     /// <summary>One line for each class: what it is good at and where it is weak (70-the-battle-screen, B6), from data/design/space-class-words.csv.</summary>
@@ -39,9 +39,9 @@ public sealed record SpaceScreen(bool StopAtFirstContact, int CiwsSlugsPerSecond
             ClassWords = Lines(designDir), CameraNearest = Number(nameof(CameraNearest)), CameraWidest = Number(nameof(CameraWidest)), CameraWidestOwn = Number(nameof(CameraWidestOwn)), CameraWidestBig = Number(nameof(CameraWidestBig)), CameraReach = Number(nameof(CameraReach)), CameraReachBig = Number(nameof(CameraReachBig)), CameraDriftMs = Number(nameof(CameraDriftMs)), CameraFastestPercent = Number(nameof(CameraFastestPercent)), CameraLooksMs = Number(nameof(CameraLooksMs)), CameraRestsMs = Number(nameof(CameraRestsMs)), TouchPercent = Number(nameof(TouchPercent)), WatcherRestsMs = Number(nameof(WatcherRestsMs)), ShotLeastMs = Number(nameof(ShotLeastMs)), ShotMostMs = Number(nameof(ShotMostMs)),
             KillJustNowMs = Number(nameof(KillJustNowMs)), HandRestsMs = Number(nameof(HandRestsMs)), KillWaitsMs = Number(nameof(KillWaitsMs)), KillLastsMs = Number(nameof(KillLastsMs)), LastRestsMs = Number(nameof(LastRestsMs)), EmptyMs = Number(nameof(EmptyMs)),
             DyingPercent = Number(nameof(DyingPercent)), DyingSeconds = Number(nameof(DyingSeconds)), DyingBelowPercent = Number(nameof(DyingBelowPercent)), DyingStops = Number(nameof(DyingStops)), DyingApartMs = Number(nameof(DyingApartMs)), DyingLostMs = Number(nameof(DyingLostMs)), BackAwayM = Number(nameof(BackAwayM)),
-            StandsLitPercent = Number(nameof(StandsLitPercent)),
+            StandsLitPercent = Number(nameof(StandsLitPercent), 0),
         };
-        int Number(string key) => int.TryParse(Of(key), NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n > 0 ? n : throw new DataLoadException($"{File}: '{key}' must be a whole number above 0.");
+        int Number(string key, int least = 1) => int.TryParse(Of(key), NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n >= least ? n : throw new DataLoadException($"{File}: '{key}' must be a whole number from {least} on.");
         if (s.CameraWidest < s.CameraNearest) throw new DataLoadException($"{File}: '{nameof(CameraWidest)}' is nearer than '{nameof(CameraNearest)}'.");
         return rows.Count == 0 ? s : throw new DataLoadException($"{File}: unknown key '{rows.Keys.Order(StringComparer.Ordinal).First()}'.");
     }
