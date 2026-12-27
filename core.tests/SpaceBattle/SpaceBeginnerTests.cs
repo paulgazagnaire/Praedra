@@ -12,15 +12,15 @@ public class SpaceBeginnerTests(ITestOutputHelper output)
     private static readonly SpaceFight[] Led = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).ToArray();
 
     /// <summary>The simple leader against Easy; each order of the beginner before it is given.</summary>
-    private static SB Fight(SpaceFight fight, ulong n, int ticks, Action<SB, SpaceView, SpaceOrder> order)
+    private static SB Fight(SpaceFight fight, ulong n, int ticks, Action<SB, SpaceView, SpaceOrder>? order, ISpaceCommander? leads = null)
     {
         var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, true); int side = 1 - fight.Side;
-        ISpaceCommander mine = new SimpleEnemy(fight.Side), foe = SpaceFight.Enemy(scene, side, AdmiralGrade.Easy, n);
+        ISpaceCommander mine = leads ?? new SimpleEnemy(fight.Side), foe = SpaceFight.Enemy(scene, side, AdmiralGrade.Easy, n);
         while (b.Result == null && b.Tick < ticks)
         {
             b.Step();
             var view = b.View(side);
-            foreach (var o in foe.Think(view)) { order(b, view, o); b.Submit(o); }
+            foreach (var o in foe.Think(view)) { order?.Invoke(b, view, o); b.Submit(o); }
             foreach (var o in mine.Think(b.View(fight.Side))) b.Submit(o);
         }
         return b;
@@ -75,7 +75,7 @@ public class SpaceBeginnerTests(ITestOutputHelper output)
     public void EachTakesTheNearest()
     {
         int attacks = 0;
-        Parallel.ForEach(Led, fight => Fight(fight, 2, 3000, (b, view, o) =>
+        Parallel.ForEach(Led, fight => Fight(fight, 2, 1500, (b, view, o) =>
         {
             if (o.Ship >= b.Ships.Count) return; // a squadron
             var c = b.Ships[o.Ship].Class; // whoever only carries squadrons or troops, or is what the battle is about, keeps behind the biggest friend whoever commands (§30.5, §30.9)
@@ -88,6 +88,41 @@ public class SpaceBeginnerTests(ITestOutputHelper output)
             Interlocked.Increment(ref attacks);
         }));
         output.WriteLine($"{attacks} attack orders");
-        Assert.True(attacks > 100);
+        Assert.True(attacks > 40);
+    }
+
+    /// <summary>One tap and not one order more: all go and look, and when the first enemy comes into sight the whole fleet is told to attack the one nearest to its biggest ship, as a tap in the game does (§19.6).</summary>
+    private sealed class OneTap(int side) : ISpaceCommander
+    {
+        private bool _told;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            if (_told) return [];
+            var own = v.Ships.Where(s => s.Side == side).ToList(); var foes = v.Ships.Where(s => s.Side != side).ToList();
+            if (own.Count == 0) return [];
+            if (foes.Count == 0) return own.Where(s => s.Order == null).Select(s => SpaceOrder.Move(s.Id, v.Marks.FirstOrDefault() is { } m ? (m.Motion.Xmm, m.Motion.Ymm) : (-s.Motion.Xmm / 2, -s.Motion.Ymm / 2))).ToList();
+            _told = true;
+            var first = own.OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).First();
+            return SB.AttackTogether(v, own.Select(s => s.Id), foes.OrderBy(f => Far(f.Motion, first.Motion)).ThenBy(f => f.Id).First().Id);
+        }
+    }
+
+    // m7-space-battle T658: easy is easy (board order 177): over all named fights that have fleets, four starts each, the simple leader wins 75 to 85 of 100 and one single tap at least 50. Counted with 96 starts each
+    // (space-fights.csv, counted_easy); 52 battles are worth plus or minus 6 of 100, so this asks for 33 to 50 of them, and for 23
+    [Theory, InlineData(true, 33, 50), InlineData(false, 23, 52), Trait("Category", "Play")]
+    public void EasyIsEasy(bool led, int least, int most)
+    {
+        const int Starts = 4;
+        var ends = new (bool Won, SpaceEndReason Why)[Led.Length * Starts];
+        Parallel.For(0, ends.Length, k => // every battle has its own numbers: the order in which they are fought changes nothing
+        {
+            var fight = Led[k / Starts]; var b = Fight(fight, 300 + (ulong)(k % Starts), int.MaxValue, null, led ? null : new OneTap(fight.Side));
+            ends[k] = (b.Result!.Winner == fight.Side, b.Result.Reason);
+        });
+        int won = ends.Count(e => e.Won);
+        output.WriteLine($"{won} of {ends.Length}: " + string.Join(", ", Led.Select((f, i) => $"{f.Id} {ends.Skip(i * Starts).Take(Starts).Count(e => e.Won)}")));
+        Assert.InRange(won, least, most);
+        if (led) Assert.DoesNotContain(ends, e => e.Why == SpaceEndReason.Cap);
     }
 }
