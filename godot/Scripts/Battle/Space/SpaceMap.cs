@@ -52,6 +52,8 @@ public abstract class SpaceMap
     public virtual (Vector3 Colour, float Dense)? High => null;
     /// <summary>The small stones are a third fewer and of all sizes, many very small and a few big ones. false: nearly all of one size, which reads as confetti from a camera near the ships.</summary>
     public virtual bool Mixed => false;
+    /// <summary>How light the planet and what lies round it still are once the names are drawn, against the first look at the place: it is to be seen, but the fight comes first (Paul on Charter: "I just don't want it to be the main attraction").</summary>
+    public virtual float Quieter => 1;
     /// <summary>A place that strews nothing gets the pebbles of the first place; false: not even those.</summary>
     public virtual bool Pebbles => true;
     /// <summary>What hangs behind this field belongs to the place and to no other system: Charter, the world the harvesters left. It never takes a system's planet.</summary>

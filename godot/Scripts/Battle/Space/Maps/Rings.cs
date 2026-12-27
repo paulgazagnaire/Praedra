@@ -29,7 +29,7 @@ public sealed class Rings : SpaceMap
     {
         sky.Add(new SpacePlanet
         {
-            Home = true, NoRing = true, HomeBright = 0.36f, Shone = new(0.0085f, 0.0130f, 0.0230f), ShoneFrom = new Vector3(0.10f, 0.30f, 0.95f).Normalized(), At = World * 1000, Radius = Large * 1000, Kind = PlanetKind.Gas, Seed = 31, Belts = 24, Stirred = 0.24f, Storms = 1, Clouds = 0, Lean = -9, Bright = 0.32f, DuskWide = 0.20f, AirWide = 0.8f,
+            Home = true, NoRing = true, HomeBright = 0.36f, Shone = new(0.0085f, 0.0130f, 0.0230f), ShoneFrom = new Vector3(0.10f, 0.30f, 0.95f).Normalized(), At = World * 1000, Radius = Large * 1000, Kind = PlanetKind.Gas, Seed = 57, Belts = 17, Stirred = 0.42f, Storms = 1, Clouds = 0, Lean = -9, Bright = 0.32f, DuskWide = 0.20f, AirWide = 0.8f,
             Colours = [Ink.Of("#6e4f4c"), Ink.Of("#a07c68"), Ink.Of("#cdb291"), Ink.Of("#efe0c4"), Ink.Of("#b0675a")], Air = Ink.Of("#f0cdb8"), Dusk = Ink.Of("#5c4348"),
         });
         sky.Add(new SpaceMoon { At = new Vector3(-15000, -62000, 55000), Radius = 6400, Seed = 12, Colours = [Ink.Of("#4a4650"), Ink.Of("#8a8288"), Ink.Of("#c2b6ae")] });
@@ -137,6 +137,7 @@ public sealed class Rings : SpaceMap
     }
 
     public override bool Mixed => true;
+    public override float Quieter => 0.67f; // the Admiral, order 198
     public override float Furrow => 20;
     public override (Vector3 Colour, float Dense)? High => (new(0.072f, 0.060f, 0.050f), 26);
     public override IEnumerable<StrewnLook> Strewn()

@@ -16,7 +16,8 @@ uniform float inland = 54.0;
 uniform sampler2D deep : repeat_disable, filter_linear_mipmap; // the ring round the giant itself, far below: how much there is, how light it is, how warm, how clumped
 uniform vec2 deep_from = vec2(1.1, 4.6);       // in radii of the giant
 uniform vec3 world = vec3(47.0, -76.0, -88.0); uniform float world_r = 30.0;
-uniform float deep_day = 0.095;                // the ring lies far below the fight: darker and colder than the river, or the river and its two fords are lost on it
+uniform float quiet = 1.0;
+uniform float deep_day = 0.142;                // the ring lies far below the fight: darker and colder than the river, or the river and its two fords are lost on it
 uniform vec3 along = vec3(1.0, 0.0, 0.0);      // the way the river runs, eastward
 uniform float low = -0.16;                     // the river's height
 uniform vec4 moon = vec4(5.6, 0.0, -0.3, 1.3);  // place and size
@@ -60,7 +61,7 @@ void fragment() {
 		vec2 far1 = glints(on_it, 0.034, 1.3 * thick, dot_r), far2 = glints(on_it * 1.13 + 3.7, 0.016, 1.6 * thick, dot_r); float glint = (far1.x * far1.y + 0.7 * far2.x * far2.y) * max(under, 0.35);
 		vec3 on = vec3(w.x, 0.0, w.y); float to_it = -dot(on, sun_way), off = length(on + sun_way * to_it), lit = to_it > 0.0 ? smoothstep(-0.05, 0.06, off / world_r - 1.0) : 1.0; // the giant's shadow: does the line from here to the sun pass through the ball?
 		vec3 e = world - from; float mid = dot(e, d), past = sqrt(max(dot(e, e) - mid * mid, 0.0)), dot_wide = length(d_y - d) * mid; if (t_far > mid) covers *= smoothstep(-0.6 * dot_wide, 0.6 * dot_wide, past - world_r); // and the ball hides what lies behind it
-		far_ink = c * mix(shine * 2.0, sun_colour * deep_day, lit) + pale * sun_colour * (0.45 * glint * lit); far_all = max(covers, 0.0);
+		far_ink = c * mix(shine * 2.0, sun_colour * deep_day * quiet, lit) + pale * sun_colour * (0.45 * quiet * glint * lit); far_all = max(covers, 0.0);
 	}
 	vec3 p = from + d * ((low - from.y) / d.y), q = p - giant; q.y = 0.0; float r = length(q) + inland, x = dot(q, along), s = atan(x, -dot(q, to)) * length(giant); // how far from the giant, how far along the river
 	float r_x = length((from + d_x * ((low - from.y) / d_x.y) - giant).xz) + inland - r, r_y = length((from + d_y * ((low - from.y) / d_y.y) - giant).xz) + inland - r;
