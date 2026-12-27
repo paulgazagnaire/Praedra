@@ -61,9 +61,9 @@ public static class IceForms
 
     /// <summary>
     /// A giant of the ring: a block as long as a mountain that broke along flat faces. Half its length and breadth at the height of the ships (about it 0), how high it stands over that and how far down it goes, in kilometres. Tip: so many radians it lies over on its side, about its length; it is as broad and as high
-    /// for all that. Part: 0 all of it; -1 and 1 the two halves of one that broke across, so far apart. Sun: where the light comes from, as the block lies: it comes through where the ice is thin.
+    /// for all that. Low: of that height so much stays, for one that would hide ships from a low view. Part: 0 all of it; -1 and 1 the two halves of one that broke across, so far apart. Sun: where the light comes from, as the block lies: it comes through where the ice is thin.
     /// </summary>
-    public static SpaceForm Giant(int seed, float half, float broad, float high, float deep, Vector3 sun, float fine, float tip = 0, int part = 0, float apart = 0, Broke broke = Broke.Slab)
+    public static SpaceForm Giant(int seed, float half, float broad, float high, float deep, Vector3 sun, float fine, float tip = 0, int part = 0, float apart = 0, Broke broke = Broke.Slab, float low = 1)
     {
         int s = seed * 37 + 900; var r = SpaceLook.Rng(seed * 13 + 5); float R() => (float)r(); int many = 7 + seed % 3; float first = R() * MathF.Tau, ct = MathF.Cos(tip), st = MathF.Sin(tip), lies = MathF.Abs(st);
         // as it was when it still lay flat: its old top and foot are two level faces, everything else is broken
@@ -87,10 +87,11 @@ public static class IceForms
             float under = -deep - at.Y + 0.12f * Wave(p * 1.7f, s + 11); return (Most(Most(side, over, 0.010f), under, 0.05f) * 0.75f, Math.Min(-side, MathF.Abs(cleft) + 0.02f), Soft(-0.06f, 0.06f, cleft) * 2 - 1, who2, over);
         }
         float reach = Math.Max(broad * 1.2f, half * 0.75f) + (lies < 0.1f ? 0 : 0.35f);
-        return Make(p => At(p).D, new Vector3(half * 1.08f, Math.Max(high + 0.35f, deep + 0.15f), reach), 1 / fine, 0.35f, 0.12f, (p, n) =>
+        Vector3 Raised(Vector3 p) => p.Y > 0 ? new Vector3(p.X, p.Y / low, p.Z) : p; // pressed flat from the height of the ships on: how it is cut there, and so the way round it, stays what it was
+        return Make(p => At(Raised(p)).D * low, new Vector3(half * 1.08f, Math.Max(high * low + 0.35f, deep + 0.15f), reach), 1 / fine, 0.35f, 0.12f, (p, n) =>
         {
-            var a = At(p); float on = (broke switch { Broke.Whole => 0.05f, Broke.Corner => -0.34f, Broke.Stairs => 0.2f, _ => 0.34f }) * a.Step + 0.34f * Waves(new Vector3(p.X * 0.8f, 3, p.Z * 0.8f) + Vector3.One * seed, 2, s + 13) + 0.06f * ((a.Plate & 255) / 255f - 0.5f), frost = Soft(-0.06f, 0.10f, on); // it lies on whole broken plates and mostly on one side of the step: with an even edge it was a map with coasts
-            float through = 0, turned = Soft(0.25f, -0.10f, n.Dot(sun)); if (turned > 0 && p.Y > -0.3f) { float thick = 0.5f; foreach (float t in Looks) if (At(p - n * 0.012f + sun * t).D > 0) { thick = t; break; } through = turned * MathF.Exp(-thick / 0.13f); } // the light that has come through from the other side
+            var a = At(Raised(p)); float on = (broke switch { Broke.Whole => 0.05f, Broke.Corner => -0.34f, Broke.Stairs => 0.2f, _ => 0.34f }) * a.Step + 0.34f * Waves(new Vector3(p.X * 0.8f, 3, p.Z * 0.8f) + Vector3.One * seed, 2, s + 13) + 0.06f * ((a.Plate & 255) / 255f - 0.5f), frost = Soft(-0.06f, 0.10f, on); // it lies on whole broken plates and mostly on one side of the step: with an even edge it was a map with coasts
+            float through = 0, turned = Soft(0.25f, -0.10f, n.Dot(sun)); if (turned > 0 && p.Y > -0.3f) { float thick = 0.5f; foreach (float t in Looks) if (At(Raised(p - n * 0.012f + sun * t)).D > 0) { thick = t; break; } through = turned * MathF.Exp(-thick / 0.13f); } // the light that has come through from the other side
             return (n.Y > 0.6f ? Math.Clamp(a.Edge, 0, 1) * (1 - frost) : 0, MathF.Cbrt(through));
         }, p => p.Y > -deep + 0.03f);
     }

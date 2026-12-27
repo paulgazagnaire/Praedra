@@ -43,7 +43,7 @@ public sealed class IceRing : SpaceMap
 
     /// <summary>In kilometres: where it stands (east, north), half its length and half its breadth at the height of the ships, the way it lies (radians from the east over the north), how high it stands over the ships, how far it lies over on its side (radians); Aside: how far it stands aside in the wide field, so that an
     /// Edict finds its two ways (east, north).</summary>
-    sealed record Giant(float East, float North, float Long, float Broad, float Turn, float High, int Seed, float Tip = 0, int Part = 0, float AsideEast = 0, float AsideNorth = 0, IceForms.Broke Broke = IceForms.Broke.Slab);
+    sealed record Giant(float East, float North, float Long, float Broad, float Turn, float High, int Seed, float Tip = 0, int Part = 0, float AsideEast = 0, float AsideNorth = 0, IceForms.Broke Broke = IceForms.Broke.Slab, float Low = 1);
     /// <summary>The same from north and south, as in a mirror, so that the tight way is the tight way for both sides. Across the middle: one giant, the tight way, one that broke in two (a Writ gets through, a Mandate does not), and east of it, round the two smaller ones that stand too near to it for a Mandate, a quarter farther, open water where everybody sees whoever comes. No two pieces are the same shape.</summary>
     static readonly Giant[] Giants =
     [
@@ -51,6 +51,7 @@ public sealed class IceRing : SpaceMap
         new(-4.95f, 2.33f, 1.69f, 1.10f, 0.55f, 0.66f, 6, -0.50f, Broke: IceForms.Broke.Corner), new(-5.20f, -2.40f, 1.45f, 0.98f, -1.45f, 0.50f, 7, 0.30f, Broke: IceForms.Broke.Stairs), new(-0.50f, 3.80f, 1.35f, 0.74f, 0.45f, 0.55f, 1, Broke: IceForms.Broke.Corner), new(-0.55f, -3.80f, 1.35f, 0.74f, -0.45f, 0.66f, 8, 1.05f),
         new(4.04f, 2.56f, 1.08f, 0.78f, -0.60f, 0.42f, 9, 0.45f, Broke: IceForms.Broke.Whole), new(4.10f, -2.81f, 1.08f, 0.78f, 0.60f, 0.54f, 10, -0.95f, Broke: IceForms.Broke.Stairs),
     ];
+    static readonly float LowDial = float.Parse(System.Environment.GetEnvironmentVariable("LOW") ?? "1", System.Globalization.CultureInfo.InvariantCulture);
     const float Crack = 0.33f; // half of what lies between the two halves
     static readonly BodyLook Look = BodyLook.Of(BodyStuff.Ice) with { Burst = true, Dark = new Vector3(0.054f, 0.106f, 0.144f), Pale = new Vector3(0.255f, 0.387f, 0.484f), Dust = new Vector3(0.395f, 0.541f, 0.640f), Dusty = 0.7f, Edge = 1.1f, Inside = new Vector3(0.029f, 0.112f, 0.155f), Glow = new(0.05f, 0.30f, 0.42f), Shine = 1.4f, Bump = 0.8f, Tile = 640 };
 
@@ -61,7 +62,7 @@ public sealed class IceRing : SpaceMap
     public override IEnumerable<SpaceBody> Bodies()
     {
         float from = Mathf.DegToRad(Sun.From), up = Mathf.DegToRad(Sun.Up); var sun = new Vector3(MathF.Sin(from) * MathF.Cos(up), MathF.Sin(up), -MathF.Cos(from) * MathF.Cos(up));
-        var forms = new SpaceForm[Giants.Length]; System.Threading.Tasks.Parallel.For(0, forms.Length, i => { var g = Giants[i]; forms[i] = IceForms.Giant(g.Seed, g.Long, g.Broad, g.High, 0.55f, sun.Rotated(Vector3.Up, -g.Turn), 26, g.Tip, g.Part, Crack, g.Broke); });
+        var forms = new SpaceForm[Giants.Length]; System.Threading.Tasks.Parallel.For(0, forms.Length, i => { var g = Giants[i]; forms[i] = IceForms.Giant(g.Seed, g.Long, g.Broad, g.High, 0.55f, sun.Rotated(Vector3.Up, -g.Turn), 26, g.Tip, g.Part, Crack, g.Broke, g.Seed is 2 or 3 or 8 ? LowDial : g.Low); });
         for (int i = 0; i < forms.Length; i++) { var g = Giants[i]; var at = new Vector3(g.East, 0, -g.North) * 1000; yield return new SpaceBody(forms[i], BodyStuff.Ice, at, 1000, new Vector3(0, g.Turn, 0)) { Kind = "large", Look = Of(g.Seed), InWide = g.AsideEast == 0 && g.AsideNorth == 0 ? null : at * WidePlaces + new Vector3(g.AsideEast, 0, -g.AsideNorth) * 1000 }; }
     }
     // what came off them: a handful of splinters round each and in the break, and crumbs by the thousand close to the walls. Between the giants nothing: a crumb says how big the wall behind it is
