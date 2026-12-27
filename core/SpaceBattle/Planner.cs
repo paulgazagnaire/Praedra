@@ -1967,8 +1967,9 @@ internal sealed partial class Planner
         // a small ship behind an armoured one never lies still, and is not slow either unless somebody guards that stern, where it waits for its chance: the time that it rests is no flight
         long slow = top * (_p.RealShells && post.Kind == PostKind.Astern && !Guarded(q, friend, post) ? SternRestPercent : RestPercent) / 100;
         int rests = hounds ? _frames.Count(f => f.M.Speed < slow) : 0;
-        // where it would lie still in the fire it looks on, and flies this only when there is nothing else. rule: m7-space-battle §10.7
-        bool stands = post.Kind is PostKind.Astern or PostKind.Waiting && StandsUnderFire(q, _frames);
+        // a small ship in a fight that would come to a stand on this flight looks on, and flies it only when there is nothing else: a guard as well as a hunter, and before the first shell strikes it,
+        // for then the stand is laid out already. rule: m7-space-battle §10.7
+        bool stands = (s.Attack.Fights || q.UnderFire) && NeverStands(q.Class) && Rests(q.Class, _frames) > _p.SmallStandTicks;
         if (stands) rests = Math.Min(k, rests + 2 * Rests(q.Class, _frames));
         return (Keep(s, k - rests, all, all, _frames.FindLastIndex(f => f.T.Main != 0), MostOffM - (int)off, rests) || k == all && rests <= RestTicks) && !stands;
     }

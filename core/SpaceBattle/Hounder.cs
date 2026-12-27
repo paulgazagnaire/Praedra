@@ -117,6 +117,8 @@ internal struct Hounder
 
         // ---- jets: what does not lie along the keel, as far as they can brake it away
         long v0 = m.Speed, qx = ex - SpaceMath.Scale(lack, sin), qy = ey - SpaceMath.Scale(lack, cos);
+        // for a way behind it, a small ship brakes with all it has, the bow jets as well: each time that it turns back it is through the stand so much sooner. rule: m7-space-battle §10.7
+        if (_c.Small && wx * m.VX + wy * m.VY < 0) { qx = ex; qy = ey; }
         long backV = v0 == 0 ? 0 : -(qx * m.VX + qy * m.VY) / v0, sideV = v0 == 0 ? 0 : (qx * m.VY - qy * m.VX) / v0;
         if (B.Jets) { if (B.JetTicks >= _p.MinBurnTicks && backV * 100 < _top * OffPercent) Pilot.Dark(ref B.Jets, ref B.JetTicks); }
         else if (backV * 100 > _top * OnPercent && B.JetTicks >= _p.MinDarkTicks) Pilot.Light(ref B.Jets, ref B.JetTicks);
