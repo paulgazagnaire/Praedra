@@ -61,15 +61,17 @@ public partial class SpaceBefore
     // ---------------------------------------------------------------- left: the fights
 
     const float LinesWide = 372; // points: up to the big chart
+    /// <summary>The line of the fight under the pointer, over the chart and not under it: 8 of 14 could not be read to their end (QA-253).</summary>
+    (string Text, Vector2 At, Color Ink) _read;
     void Fights()
     {
         Put("The new battle", Edge, 10, White, 32); var rows = new List<(string Name, string Title, (string Word, bool Warn) Hard, string Words, bool On, Action Press, Action Twice)>();
-        foreach (var f in _fights) rows.Add(($"fight {f.Id}", f.Name, HowHard(f), f.Line.TrimEnd('.'), _now.Fight == f.Id, () => Show(Of(f)), () => { Show(Of(f)); Start(); }));
+        foreach (var f in _fights) rows.Add(($"fight {f.Id}", f.Name, HowHard(f), f.Line.TrimEnd('.').Contains('.') ? f.Line : f.Line.TrimEnd('.') /* two sentences keep their last full stop */, _now.Fight == f.Id, () => Show(Of(f)), () => { Show(Of(f)); Start(); }));
         rows.Add(("surprise", "Surprise me", default, _surprise ? "Click again for another one" : "A place and a fair enemy you do not expect", _surprise, Surprise, null)); rows.Add(("own", "Your own battle", default, Plain ? PlainSays : "Your ships, their ships, your place", _now is { Fight: SpaceChoice.Own, Kept: 0 } && !_surprise, () => Show(_own), null));
         float hardAt = Edge + _fights.Max(f => Wide(f.Name)) + 22; const float Two = 40; float y = 70, room = Size.Y - 176 - y - 14, high = Math.Min(56, MathF.Floor(room / (rows.Count + _kept.All.Count))); bool all = high >= Two; if (!all) high = Math.Max(KeptLeast, MathF.Floor((room - Two) / (rows.Count + _kept.All.Count - 1))); // no room for two lines each: only the chosen one has both, and the one under the pointer says its line beside its name
         for (int i = 0; i < rows.Count; i++)
         {
-            var r = rows[i]; bool two = all || r.On; float tall = all ? high : two ? Two : high; if (_plan != null && y + tall > PlanTop - 6) break; bool over = Over(r.Name); var box = new Rect2(0, y, LinesWide + Edge, tall); if (r.On) DrawRect(new Rect2(0, y, 3, two ? 38 : 22), Ui.You); Put(r.Title, Edge, y + 2, r.On || over ? White : Look.Text); float ends = Edge + Wide(r.Title); if (r.Hard.Word != null) { Put(r.Hard.Word, hardAt, y + 2, r.Hard.Warn ? Ui.Warn : Look.Muted); ends = hardAt + Wide(r.Hard.Word); } if (two && over && Wide(r.Words) > LinesWide) { Cloud(new Rect2(Edge, y + 20, Wide(r.Words) + 4, 20)); Put(r.Words, Edge, y + 20, White); } else if (two) Put(Short(r.Words, LinesWide), Edge, y + 20, over || r.Words == PlainSays ? Look.Text : Look.Muted); else if (over) { float x = ends + 14; Cloud(new Rect2(x, y + 2, Wide(r.Words) + 4, 20)); Put(r.Words, x, y + 2, White); } Take(r.Name, box, r.Press, r.Twice); if (r.On && two && CanKeep) Push("keep", "Keep it", new Rect2(LinesWide - 70, y + 5, 78, 28), false, KeepIt); y += tall; if (i == _fights.Length - 1) { DrawRect(new Rect2(Edge, y + 5, 300, 1), Look.Line); y += 14; }
+            var r = rows[i]; bool two = all || r.On; float tall = all ? high : two ? Two : high; if (_plan != null && y + tall > PlanTop - 6) break; bool over = Over(r.Name); var box = new Rect2(0, y, LinesWide + Edge, tall); if (r.On) DrawRect(new Rect2(0, y, 3, two ? 38 : 22), Ui.You); Put(r.Title, Edge, y + 2, r.On || over ? White : Look.Text); float ends = Edge + Wide(r.Title); if (r.Hard.Word != null) { Put(r.Hard.Word, hardAt, y + 2, r.Hard.Warn ? Ui.Warn : Look.Muted); ends = hardAt + Wide(r.Hard.Word); } if (two && over && Wide(r.Words) > LinesWide) _read = (r.Words, new Vector2(Edge, y + 20), White); else if (two) Put(Short(r.Words, LinesWide), Edge, y + 20, over || r.Words == PlainSays ? Look.Text : Look.Muted); else if (over) _read = (r.Words, new Vector2(ends + 14, y + 2), White); Take(r.Name, box, r.Press, r.Twice); if (r.On && two && CanKeep) Push("keep", "Keep it", new Rect2(LinesWide - 70, y + 5, 78, 28), false, KeepIt); y += tall; if (i == _fights.Length - 1) { DrawRect(new Rect2(Edge, y + 5, 300, 1), Look.Line); y += 14; }
         }
         KeptRows(y, high, all);
     }
@@ -165,6 +167,7 @@ public partial class SpaceBefore
     void Say(string text, float y) { _tip = text; _tipAt = new Vector2(Size.X - Edge - RightWide - 16, y); }
     void Tip()
     {
+        if (_read.Text != null) { Cloud(new Rect2(_read.At, Wide(_read.Text) + 4, 20)); Put(_read.Text, _read.At.X, _read.At.Y, _read.Ink); _read = default; }
         if (_tip == "") return; float wide = Wide(_tip) + 24, x = _tipAt.X - wide, y = _tipAt.Y - 2; Cloud(new Rect2(x, y, wide, 26)); Put(_tip, x + 12, y + 3, White); _tip = "";
     }
     /// <summary>A shade behind words that ends in dots, not in a line.</summary>
