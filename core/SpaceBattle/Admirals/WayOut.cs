@@ -7,6 +7,7 @@ namespace Praedra.Core.SpaceBattle;
 public static class WayOut
 {
     internal const int LongestS = 150;
+    private const int MostS = 9999;             // what the player is told at most
     private const long HeldSpareMm = 1_000_000; // an enemy whose hold beam is so far short of it still comes and takes hold. rule: m7-space-battle §30.6
     private const int SparePercent = 110; // it is played so long at most, and a little longer than the way takes. DEFAULT. rule: m7-space-battle §30.6
 
@@ -22,6 +23,9 @@ public static class WayOut
         table.Set(own, foes, p.Waits); table.Bombers(v);
         return !Lives(table, v, own.Select(x => ComputerAdmiral.JobOf(x, own, foes)).ToArray(), own.FindIndex(x => x.Id == ship), s, foes);
     }
+
+    /// <summary>How many seconds a retreat ordered now takes, with its count at the edge, without the spare time that <see cref="TooLate"/> is played with; -1: it cannot leave. For the player's screen.</summary>
+    public static int Takes(SpaceView v, int ship) => v.Ship(ship) is { CannotLeave: null } s ? (int)Math.Min(MostS, Way(v, s).Seconds) : -1;
 
     /// <summary>It lives to jump when it goes now and everybody else does what he does; whoever will be held does not get away.</summary>
     internal static bool Lives(SandTable table, SpaceView v, Job[] jobs, int i, ShipView s, IEnumerable<Known> foes)
@@ -42,11 +46,17 @@ public static class WayOut
     /// <summary>Where it would leave the field, and how long that takes with its count at the edge: the turn, then straight there at the speed that its engines still give.</summary>
     internal static ((long X, long Y) To, int Seconds) Of(SpaceView v, ShipView s)
     {
+        var (to, seconds) = Way(v, s);
+        return (to, (int)Math.Min(LongestS, seconds * SparePercent / 100)); // the sand table is not played for longer; what the player reads has no such end
+    }
+
+    private static ((long X, long Y) To, long Seconds) Way(SpaceView v, ShipView s)
+    {
         var away = SimpleEnemy.Away(v, s);
         (long X, long Y) to = away.Points.IsEmpty ? (s.Motion.Xmm, s.Motion.Ymm) : away.Points[^1];
         long dx = to.X - s.Motion.Xmm, dy = to.Y - s.Motion.Ymm;
         int turn = Math.Abs(SpaceMath.Delta(s.Motion.H, SpaceMath.Direction(dx, dy))) / SpaceMath.Degree, cold = v.Scene.HotUntil(s, v.Data.Params) - v.Tick;
         long flight = SpaceMath.Length(dx, dy) * 1000 / Math.Max(1, Flight.TopSpeed(s.Class, s.Systems[(int)SpaceSystem.Engines])) + s.Class.QuarterTicks * turn / 90;
-        return (to, (int)Math.Min(LongestS, (Math.Max(cold, flight) + v.Data.Params.JumpTicks) / 10 * SparePercent / 100));
+        return (to, (Math.Max(cold, flight) + v.Data.Params.JumpTicks) / 10); // long: a ship without engines would take thousands of millions of seconds
     }
 }

@@ -81,7 +81,7 @@ public sealed class SpaceFight
             var foe = g.Foes[(int)(H(seed) * g.Foes.Count) % g.Foes.Count]; if (!foe.Node.Visible) continue;
             var from = g.S.World(g.Heavy[k % g.Heavy.Length]); var aim = new Vector3((H(seed, 1) - 0.5f) * foe.Kind.Size.X * 0.7f, foe.Kind.Size.Y * 0.22f, (H(seed, 2) - 0.5f) * foe.Kind.Length * 0.8f);
             var to = foe.World(aim); var line = to - from; float far = line.Length(), flight = far / ShellSpeed; var d = line / far; if (since > flight + 2.6f) continue;
-            if (since < 1) _s.Muzzle(from, d, since < 0.15f ? 1 - since / 0.15f : 0, 1 - since);
+            _s.Muzzle(from, d, since);
             var side = d.Cross(Vector3.Up).Normalized() * 22;
             for (int two = -1; two <= 1; two += 2)
             {

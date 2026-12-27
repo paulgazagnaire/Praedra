@@ -22,7 +22,7 @@ public partial class SpaceCommand
 
     void OpenUp()
     {
-        if (!Opens || Fought > 0 || _view.Tick > 0 || _view.Marks.IsEmpty && !Chased) return; _comes = _view.Marks.OrderByDescending(m => m.Class.LengthMm).ThenBy(m => m.Id).ToArray(); _open = 0; _homewards = false; _skippedBy = Key.None; _early.Clear(); _places.Clear(); _place = _saidPlaces = 0;
+        if (!Opens || Fought > 0 || _view.Tick > 0) return; if (_view.Marks.IsEmpty && !Chased) { FirstLook(); return; } _comes = _view.Marks.OrderByDescending(m => m.Class.LengthMm).ThenBy(m => m.Id).ToArray(); _open = 0; _homewards = false; _skippedBy = Key.None; _early.Clear(); _places.Clear(); _place = _saidPlaces = 0;
         float turn = Faces; foreach (var m in _comes) { var s = _s.Ships[m.Id]; s.Stands = Pose(Place(m.Motion), Deg(m.Motion.H)); s.Comes = -1; s.Goes = 1; }
         var left = _comes.ToList(); float at = SeesOurs; while (left.Count > 0)
         {
@@ -32,6 +32,13 @@ public partial class SpaceCommand
         _leaves = at; turn = Hunts(); var ours = Around(Own().Select(s => _s.Ships[s.Id].Flight.Place(_clock)).ToArray()); _eye.Set(ours.Look, ours.Across, turn); _s.Look = _eye.Look; _s.Across = _eye.Across; _s.Turn = _eye.Turn;
         (Vector3 Look, float Across) Around(Vector3[] all) { var mid = all.Aggregate(Vector3.Zero, (a, b) => a + b) / all.Length; float across = Math.Clamp(all.Max(p => p.DistanceTo(mid)) * 3.8f + 2200, 4200, SpaceEye.Fighting); return (mid + new Vector3(0, 0, across * 0.05f).Rotated(Vector3.Up, Mathf.DegToRad(turn)), across); } // a little above the middle: names keep off the line at the lower edge
     }
+
+    /// <summary>Nobody has been seen yet, so there is nothing to fly to: ten kilometres as ever, and as much more as it takes for every ship of the player to stand clear of what is written, with its ring and its name (the stones lead's stranger, 27 December: "the right-hand ship fades under the panel of the chosen ship").</summary>
+    void FirstLook()
+    {
+        _panels = true; var at = Frame(Own().Select(s => s.Id).ToArray(), (_eye.Look, _eye.Across), FirstMost); _panels = false; if (at is not { } to) return; _eye.Set(to.Look, to.Across, _eye.Turn); _s.Look = _eye.Look; _s.Across = _eye.Across;
+    }
+    const float FirstMost = 15500; // metres across: farther out nobody can tell the ships apart (the Admiral, 26 December, 19:51)
 
     /// <summary>Who hunts stands at the lower edge of the picture and sees them run away upwards: so many degrees the view is turned for that. Everybody else looks as the place lies. rule: 69-the-big-night board, order 83, 11:18</summary>
     float Hunts()
