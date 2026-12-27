@@ -92,10 +92,12 @@ public sealed record RingGround
         const int N = 1024; float wide = 48000 * Grown, dot = wide / N; var light = new byte[N * N]; Array.Fill(light, (byte)255); var sun = seen.Sun.Way; var away = -new Vector2(sun.X, sun.Z).Normalized(); float flat = new Vector2(sun.X, sun.Z).Length() / sun.Y;
         foreach (var (at, broad, high) in stones)
         {
-            var mid = new Vector2(at.X, at.Z) + away * (at.Y + Low * 1000) * flat; float half = MathF.Sqrt(broad * broad + high * high * flat * flat); int x0 = (int)((mid.X - half) / dot) + N / 2 - 1, x1 = (int)((mid.X + half) / dot) + N / 2 + 2, y0 = (int)((mid.Y - half) / dot) + N / 2 - 1, y1 = (int)((mid.Y + half) / dot) + N / 2 + 2;
+            // a stone that goes through the ring throws no shadow with what lies below it: on the sunny side of its middle only its own foot is dark, or it stands on a grey plate
+            float over = at.Y + Low * 1000, foot = over < high ? broad * MathF.Sqrt(1 - over * over / (high * high)) : -1; var mid = new Vector2(at.X, at.Z) + away * over * flat; float half = MathF.Sqrt(broad * broad + high * high * flat * flat); int x0 = (int)((mid.X - half) / dot) + N / 2 - 1, x1 = (int)((mid.X + half) / dot) + N / 2 + 2, y0 = (int)((mid.Y - half) / dot) + N / 2 - 1, y1 = (int)((mid.Y + half) / dot) + N / 2 + 2;
             for (int y = Math.Max(0, y0); y < Math.Min(N, y1); y++) for (int x = Math.Max(0, x0); x < Math.Min(N, x1); x++)
             {
                 var q = new Vector2((x + 0.5f - N / 2) * dot, (y + 0.5f - N / 2) * dot) - mid; float a = q.Dot(away) / half, b = (q.X * away.Y - q.Y * away.X) / broad, off = (MathF.Sqrt(a * a + b * b) - 1) * broad / dot; // in dots from its edge
+                if (foot >= 0 && q.Dot(away) + over * flat < 0) off = ((q + away * over * flat).Length() - foot) / dot;
                 byte here = (byte)(255 * Math.Clamp(0.5f + off * 0.7f, 0, 1)); if (here < light[y * N + x]) light[y * N + x] = here;
             }
         }

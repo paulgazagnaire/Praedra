@@ -45,7 +45,7 @@ public static partial class SpaceChart
             if (clouds.Body[cy * across + cx] > sieve) ink = Tone(gasInk, Math.Clamp(clouds.Tone[cy * across + cx] * (shadow ? 0.45f : 1), 0.21f, 0.99f), Turned(sieve), back);
             Put(cx, cy, ink);
         }
-        Light(sheet, high, built, most, stone, back, look.Id is "ice" or "icering" or "harvested" ? 1.25f : 0.92f, look.Id is "rings" or "icering" ? (x, y) => { float u = (x - mid.X) / radius * 7.5f, v = (y - mid.Y) / radius * 7.5f; return 0.30f + 0.70f * (look.Id == "rings" ? Rings.OnChart(u, v).Sun : IceRing.OnChart(u, v).Sun); } : null); // the stones and the wrecks, as fine as the picture is
+        Light(sheet, high, built, most, stone, back, look.Id is "ice" or "icering" or "harvested" ? 1.25f : 0.92f, look.Id is "rings" or "icering" ? (x, y) => { float u = (x - mid.X) / radius * 7.5f, v = (y - mid.Y) / radius * 7.5f; return 0.55f + 0.45f * (look.Id == "rings" ? Rings.OnChart(u, v).Sun : IceRing.OnChart(u, v).Sun); } : null); // the stones and the wrecks, as fine as the picture is
         // where the field ends: dots, as on the field itself
         int marks = beyond > 0 ? 180 : 48; for (int i = 0; i < marks; i++) { float a = i * Mathf.Tau / marks; int x = (int)(mid.X + MathF.Cos(a) * radius), y = (int)(mid.Y + MathF.Sin(a) * radius), big = beyond > 0 && i % 15 == 0 ? 2 : 1; for (int dy = 0; dy < big; dy++) for (int dx = 0; dx < big; dx++) if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h) Set(x + dx, y + dy, big > 1 ? Look.Muted : new Color("45557f")); }
         return sheet;

@@ -145,7 +145,7 @@ new(8.8f, 13.7f, 0.80f, 0.44f, 0.22f), new(13.7f, 13.95f, 0.95f, 0.76f, 0.5f), n
             {
                 float s = Mathf.Lerp(From, Till, (float)r()) * (r() < 0.5 ? -1 : 1), off = (float)(r() + r() - 1) * 1250, size = Mathf.Lerp(low, high, (float)Math.Pow(r(), 1.5)); var p = River(s, off); var q = new Vector2(p.X, p.Z);
                 if (q.Length() < 7560 + size * 1.6f || taken.Any(t => (t.At - q).Length() < t.R + size + room)) continue; taken.Add((q, size)); int f = (k * 3 + i) % 10; k++;
-                all.Add((size > 110 ? f % 4 : 10 + f % 4, new Transform3D(Basis.FromEuler(new Vector3(k * 1.1f, k * 2.3f, k * 0.8f)) * Basis.FromScale(Vector3.One * size), p with { Y = -0.1f * size }))); break;
+                all.Add((size > 185 ? f % 4 : 10 + f % 4, new Transform3D(Basis.FromEuler(new Vector3(k * 1.1f, k * 2.3f, k * 0.8f)) * Basis.FromScale(Vector3.One * size), p with { Y = -0.1f * size }))); break;
             }
         return [.. all];
     });

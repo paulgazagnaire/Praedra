@@ -46,7 +46,7 @@ float rg_sun(vec2 l) { return rg_sun_over(l, 0.0); }
 
 // The shadows of the stones on the ring at a place p (kilometres), 0 to 1. on: the same place as the sun sees it on the field's own picture of shadows (units); that one ends ten kilometres out, and from there on a coarser one has the stones beyond (RingGround.Beyond)
 uniform sampler2D rg_beyond : repeat_disable, filter_linear, hint_default_white; uniform float rg_beyond_wide = 48.0;
-float rg_cast(vec2 p, vec2 on) { float out_ = max(abs(on.x), abs(on.y)) / shade_span, far = smoothstep(0.480, 0.495, out_); return min(mix(shade_on_gas(on), 1.0, far), mix(1.0, textureLod(rg_beyond, p / rg_beyond_wide + 0.5, 0.0).r, far)); }
+float rg_cast(vec2 p, vec2 on) { float out_ = max(abs(on.x), abs(on.y)) / shade_span, far = smoothstep(0.480, 0.495, out_); return far <= 0.0 ? shade_on_gas(on) : min(mix(shade_on_gas(on), 1.0, far), mix(1.0, textureLod(rg_beyond, p / rg_beyond_wide + 0.5, 0.0).r, far)); }
 
 // single stones: one in every cell or none, each with a sunny side, a dark one and a long shadow. x how much of the spot it covers, y how light it is, z how dark its shadow
 vec3 rg_stones(vec2 at, float size, float much, vec2 sunny, float least, float dot_wide) {
