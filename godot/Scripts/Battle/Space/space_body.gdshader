@@ -156,9 +156,6 @@ void fragment() {
 	float far = v_kind.a, runs = mix(0.004, 0.085, smoothstep(0.50, 0.80, 0.7 * wide.y + 0.3 * deep.y)), fine = max(fwidth(far), 0.004), swept = smoothstep(runs - fine, runs + fine, far) * smoothstep(0.75, 0.95, wide_n.y);
 	vec3 eye = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz) * v_turn; vec2 within = texture(grain, (v_own.xz - eye.xz / max(eye.y, 0.3) * 60.0) / (tile * 2.3)).ba;
 	c = mix(c, inside * (0.018 + 0.17 * within.y * within.y + 0.22 * smoothstep(0.30, 0.12, within.x) * smoothstep(0.46, 0.66, wide.y) + 0.10 * smoothstep(0.16, 0.0, far)), swept);
-	// frost, thin and torn, along the edge that looks towards the sun: the way out over the edge is where the ice gets nearer to its break
-	vec2 ax = dFdx(v_world.xz), ay = dFdy(v_world.xz), out_over = vec2(dFdy(far) * ax.y - dFdx(far) * ay.y, dFdx(far) * ay.x - dFdy(far) * ax.x) * sign(ax.x * ay.y - ax.y * ay.x);
-	float frost = 0.55 * smoothstep(0.25, 0.80, dot(out_over / max(length(out_over), 1e-9), normalize(sun_dir.xz))) * smoothstep(0.13, 0.01, far) * smoothstep(0.30, 0.62, 0.6 * deep.y + 0.4 * wide.y) * smoothstep(0.75, 0.95, wide_n.y); c = mix(c, tone_pale * vec3(0.72, 1.0, 1.16), frost);
 #else
 	const float swept = 0.0;
 #endif
@@ -206,7 +203,13 @@ void fragment() {
 	v_sky += inside * (sky * 0.55 * (0.35 + 0.65 * v_rest.z) + sun_colour * sun_strength * 0.050 * v_rest.z * (0.35 + 0.65 * v_rest.x)) * mix(0.35, 1.0, crack) * (1.0 - 0.82 * swept); // light that wanders about in it
 #endif
 #if defined(ICE) && !defined(PLAIN)
-	v_sky += vec3(0.060, 0.175, 0.255) * smoothstep(0.62, 0.20, wide_n.y) * v_kind.a * pow(smoothstep(-300.0, 90.0, v_world.y * UNIT), 1.6) * (0.25 + 1.5 * smoothstep(0.25, 0.75, tone)) * mix(0.35, 1.0, crack); // the broken sides: cold light comes out of them under the edge. No ship stands in front of what lies higher than it flies; below that it sinks into the dark
+	// the broken sides: cold light comes out of them, a band under the floe's own edge (a floe may lean) with long streaks down from it, and gone where a ship can stand in front of it. What the sun lights already gets hardly any
+	float own_y = v_own.y - fract(MODEL_MATRIX[3].y * 0.00137) * 700.0, high = own_y / (tile * 9.0), runs_down = w.x * texture(grain, vec2(v_own.z / (tile * 0.9), high)).a + (1.0 - w.x) * texture(grain, vec2(v_own.x / (tile * 0.9) + 0.37, high)).a; runs_down = smoothstep(0.45, 0.85, runs_down);
+	float band = smoothstep(-170.0 - 230.0 * runs_down, 70.0, own_y); band *= band * smoothstep(-200.0, 40.0, v_world.y * UNIT) * (0.70 + 0.55 * runs_down);
+#ifdef SCAR
+	band *= 1.0 - max(pit, 0.8 * bare);
+#endif
+	v_sky += vec3(0.066, 0.238, 0.363) * smoothstep(0.62, 0.20, wide_n.y) * v_kind.a * band * mix(0.35, 1.0, crack) * (1.0 - 0.8 * v_rest.x * smoothstep(0.0, 0.5, dot(wide_n, sun_dir)));
 #endif
 #ifdef GLOW
 	float hot = v_form.w * mix(1.0, 0.45, smoothstep(0.28, 0.60, low)); hot *= hot * hot; v_sky += glow * hot + vec3(1.6, 0.95, 0.42) * glow.r * 0.60 * hot * hot; // dark red, and nearly white where a crack is deepest

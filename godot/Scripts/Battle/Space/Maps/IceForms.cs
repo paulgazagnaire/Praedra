@@ -42,8 +42,8 @@ public static class IceForms
         return Make(p => At(p).D, new Vector3(half.X + 0.1f, Math.Max(top + peaks * 1.6f, -foot) + 0.14f, half.Y + 0.1f), 1 / fine, 0.12f, 0.09f, (p, n) =>
         {
             var a = At(p); float deep = Soft(0.02f, 0.16f, a.Up + 0.24f * a.Crack - p.Y);
-            float side = Soft(0.60f, 0.30f, n.Y); // on the floe's own sides, not in its cracks, the same number says where cold light comes out
-            return (Mathf.Lerp(Math.Clamp(a.Broke, 0, 1), Soft(-0.26f, -0.12f, a.Edge), side) /* how far it is from where the ice broke: the drawing makes the white rim of it, dot by dot. As white on the corners it had teeth */, Math.Max(a.Crack * deep, deep * 0.45f * Soft(0.4f, 0.0f, MathF.Abs(n.Y))));
+            float side = Soft(0.60f, 0.30f, n.Y) * Soft(-0.26f, -0.12f, a.Edge); // on the floe's own sides, not in its cracks, the same number says where cold light comes out
+            return (Math.Max(Math.Clamp(a.Broke, 0, 1), side) /* how far it is from where the ice broke: the drawing makes the white rim of it, dot by dot. As white on the corners it had teeth */, Math.Max(a.Crack * deep, deep * 0.45f * Soft(0.4f, 0.0f, MathF.Abs(n.Y))));
         }, p => p.Y > foot + 0.10f * Wave(p * 2 + off, s + 12) + 0.02f); // nobody ever sees it from below
     }
 
