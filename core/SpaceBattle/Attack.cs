@@ -60,7 +60,7 @@ internal sealed class AttackFlights
         var t = q.To(target);
         var s = new Search { Q = q, Rooms = _planner.Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Target = t, OnlyClear = onlyClear };
         s.Attack.PassSide = side; s.Attack.Flow = flow;
-        s.Work = _planner.RoundTheGas(s, () => Ways(s)).GetEnumerator();
+        s.Work = _planner.NotInside(s, () => _planner.RoundTheGas(s, () => Ways(s))).GetEnumerator();
         return s;
     }
 
@@ -70,7 +70,7 @@ internal sealed class AttackFlights
         var s = new Search { Q = q, Rooms = _planner.Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Target = q.Movers.First(m => m.Id == order.Target) };
         s.Attack.Threat = q.Threat;
         s.Attack.Post = post;
-        s.Work = Beside(s).GetEnumerator();
+        s.Work = _planner.NotInside(s, () => Beside(s)).GetEnumerator();
         return s;
     }
 
@@ -340,7 +340,7 @@ internal sealed class AttackFlights
             long range = ranges[n];
             var t = Expected(q, s.Target!, range);
             long tx = t.Xmm, ty = t.Ymm;
-            int toMe = SpaceMath.Direction(q.From.Xmm - tx, q.From.Ymm - ty);
+            int toMe = Abreast(q, s.Target!.Class, tx, ty, SpaceMath.Direction(q.From.Xmm - tx, q.From.Ymm - ty));
             for (int k = 0; k < PointsRound; k++)
             {
                 int a = SpaceMath.Wrap(toMe + (long)k * SpaceMath.Turn / PointsRound);
@@ -356,6 +356,44 @@ internal sealed class AttackFlights
     }
 
     /// <summary>Straight away from the target to the holding range, stern first; when there is no room behind, to any place at that range.</summary>
+    // two big friends at one enemy lie side by side. rule: m7-space-battle §6.1 (order 184)
+    private const long AbreastMm = 200_000;     // the air between the two hulls, bow on at their enemy
+    private const int AbreastStep = 5, AbreastMost = 90, AbreastLooks = 6; // degrees; and so many friends one after the other
+
+    /// <summary>
+    /// From which side of the enemy a big ship comes when a friend that goes first attacks the same one: from its own, but so far beside that friend that the two hulls lie side by side there.
+    /// </summary>
+    private int Abreast(in PlanRequest q, SpaceClass target, long tx, long ty, int from)
+    {
+        if (Try184.NoBear) return from;
+        for (int n = 0; n < AbreastLooks; n++)
+        {
+            bool moved = false;
+            foreach (var o in q.Movers)
+            {
+                if (!o.Together) continue;
+                var at = o.Rest;
+                int his = SpaceMath.Direction(at.Xmm - tx, at.Ymm - ty), off = SpaceMath.Delta(his, from), apart = Apart(q.Class, o.Class);
+                if (Math.Abs(off) >= apart) continue;
+                from = SpaceMath.Wrap((long)his + (off < 0 ? -apart : apart)); moved = true;
+            }
+            if (!moved) break;
+        }
+        return from;
+    }
+
+    /// <summary>So far apart round their enemy two ships lie side by side when both have come as near as they go.</summary>
+    private int Apart(SpaceClass a, SpaceClass b)
+    {
+        long ra = a.PressTo100(_p) / 100, rb = b.PressTo100(_p) / 100;
+        for (int g = AbreastStep; g < AbreastMost; g += AbreastStep)
+        {
+            int at = g * SpaceMath.Degree;
+            if (new Hulls(a, SpaceMath.HalfTurn, b, SpaceMath.Wrap((long)at + SpaceMath.HalfTurn)).Air(-SpaceMath.Scale(rb, SpaceMath.Sin(at)), ra - SpaceMath.Scale(rb, SpaceMath.Cos(at))) >= AbreastMm) return at;
+        }
+        return AbreastMost * SpaceMath.Degree;
+    }
+
     private IEnumerable<bool> BackOff(Search s)
     {
         var q = s.Q;
