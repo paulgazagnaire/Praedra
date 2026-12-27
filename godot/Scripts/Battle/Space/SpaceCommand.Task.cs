@@ -17,8 +17,8 @@ public sealed partial class SpaceCommand
     static string Lowered(string s) => s == "" ? s : char.ToLowerInvariant(s[0]) + s[1..];
     /// <summary>The ships it is about, as a part of a sentence: "the Bond and the Bond II".</summary>
     string Them => Lowered(Listed(Duty.Ships)); bool One => Duty.Ships.Length == 1;
-    /// <summary>Troop ships are a convoy; anybody else has a name.</summary>
-    bool IsConvoy => Duty.Ships.All(i => _view.Data[_log.Ships[i].Class] is { Small: true, Troops: > 0 });
+    /// <summary>Two troop ships and more are a convoy; one alone, and anybody else, has a name: "Get the Bond out" stood on the page of White Lie, and in the battle nobody spoke of a Bond any more, only of a convoy (the critic of build 33).</summary>
+    bool IsConvoy => !One && Duty.Ships.All(i => _view.Data[_log.Ships[i].Class] is { Small: true, Troops: > 0 });
     bool Lost(int ship) => _log.Deaths.Any(d => d.Ship == ship);
     /// <summary>The place it is about, with its article: "the Tabularium".</summary>
     string Place1 => $"the {Duty.Place?.Name}";
@@ -70,7 +70,7 @@ public sealed partial class SpaceCommand
         bool own = OnGuard || Watching; float left = Duty.Ready * SpaceLog.Tenth - _clock; string who = IsConvoy ? own ? "The convoy" : "Their convoy" : OnGuard ? $"Your {_log.Ships[Duty.Ships[0]].Class}" : Listed(Duty.Ships);
         if (!own && Jailer is { } j) return ($"Your {j.Class.Name} holds {(IsConvoy ? "their convoy" : Them)} here", Bright); if (OnGuard && _view.Trapped != null) return ("", Bright); // the line above says who keeps him here
         if (!own && Opener is { } shut) return ($"{who} can jump {(left > 0 ? $"in {Clocked(left)}" : "now")}: your {shut.Class.Name}'s field is off", left > 0 ? Amber : Ui.Enemy); if (!own && One && Grounded(Duty.Ships[0])) return ($"{who} cannot jump, its engines are dead{(_view.Helpless == Side ? "" : ": finish it")}", Bright); if (left > 0) return ($"{who} can jump in {Clocked(left)}", Bright); if (!own || Watching) return (left > -6 || !IsConvoy ? $"{who} can jump now" : "", own ? Amber : Ui.Enemy);
-        return (Duty.Ships.Any(i => _view.Ship(i) != null && !Retreats(i)) ? $"{who} can jump now: send it off" : "", Amber);
+        return (Duty.Ships.Any(i => _view.Ship(i) != null && !Retreats(i)) ? $"{who} can jump now: choose {(One ? "it" : "them")} and press R" : "", Amber);
     }
 
     /// <summary>So many percent of what the raiders came with are not destroyed: both sides can count the wrecks.</summary>

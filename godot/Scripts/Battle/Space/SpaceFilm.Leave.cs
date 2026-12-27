@@ -41,7 +41,21 @@ public partial class SpaceFilm
 
     IEnumerable<int> Leaving()
     {
-        string part = Opt("part", ""); if (part is "" or "own") foreach (int i in Own1()) yield return i; if (part is "" or "theirs") foreach (int i in Theirs()) yield return i; if (part is "" or "count") foreach (int i in Counted()) yield return i; if (part is "" or "behind") foreach (int i in Astern()) yield return i; if (part is "" or "lame") foreach (int i in Lamed()) yield return i; if (part is "" or "why") foreach (int i in Told1()) yield return i; if (part is "late") foreach (int i in Lates()) yield return i; if (part is "title") foreach (int i in Titles()) yield return i; if (part is "escort") foreach (int i in NoEscorts()) yield return i;
+        string part = Opt("part", ""); if (part is "" or "own") foreach (int i in Own1()) yield return i; if (part is "" or "theirs") foreach (int i in Theirs()) yield return i; if (part is "" or "count") foreach (int i in Counted()) yield return i; if (part is "" or "behind") foreach (int i in Astern()) yield return i; if (part is "" or "lame") foreach (int i in Lamed()) yield return i; if (part is "" or "why") foreach (int i in Told1()) yield return i; if (part is "late") foreach (int i in Lates()) yield return i; if (part is "title") foreach (int i in Titles()) yield return i; if (part is "named") foreach (int i in Named()) yield return i; if (part is "escort") foreach (int i in NoEscorts()) yield return i;
+    }
+
+    /// <summary>A fight about one ship calls it by its name from the first word to the card, never a convoy, and a ship without guns has none that can be hit (the critic of build 33): a whole battle, `setup=white-lie seed=`. When its drive is ready it is sent off with the very key that the line names.</summary>
+    IEnumerable<int> Named()
+    {
+        int ship = View.Scene.Task.Ships.Single(); string name = _c.Log.Ships[ship].Class; var said = new SortedSet<string>(StringComparer.Ordinal); bool ready = false, bare = View.Data[name].Batteries.IsDefaultOrEmpty;
+        void Hears() { foreach (string line in _c.Corner.Append(_c.TaskSays)) if (line != "") said.Add(System.Text.RegularExpressions.Regex.Replace(line, "[0-9]+", "0")); }
+        Hears(); foreach (int i in Keep("named-start")) yield return i; while (!_c.Ended && _c.Clock < 900)
+        {
+            if (_c.Paused) Hit(Key.Space); yield return 0; Hears(); if (ready || !_c.TaskSays.Contains("can jump now")) continue; ready = true; GD.Print($"     seed {_c.Seed}: at {_c.Clock:0} s \"{_c.TaskSays}\""); Check("when it can jump the line names the ship and the key", _c.TaskSays.Contains(name) && _c.TaskSays.Contains("press R"), _c.TaskSays); foreach (int i in Keep("named-ready")) yield return i;
+            _c.Led = false; if (!_c.Paused) Hit(Key.Space); foreach (int i in Choose(ship)) yield return i; Hit(Key.R); yield return 0; if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(1)) yield return i; Check("the key does what the line says", View.Ship(ship) is null or { Leaving: true }, $"{View.Ship(ship)?.Order?.Kind}"); Check("then the line is gone", !_c.TaskSays.Contains("press R"), _c.TaskSays); _c.Led = true;
+        }
+        foreach (int i in Wait(2)) yield return i; string card = _c.CardSays; GD.Print($"     seed {_c.Seed}: {View.Result?.Reason}, {card}"); foreach (string line in said) GD.Print("       " + line); foreach (int i in Keep("named-card")) yield return i;
+        Check("nobody speaks of a convoy", !card.Contains("onvoy") && !said.Any(l => l.Contains("onvoy")), string.Join(" | ", said.Append(card).Where(l => l.Contains("onvoy")))); Check("the card names it", card.Contains(name), card); if (bare) Check("no word about guns that it does not have", !said.Any(l => l.Contains(name) && l.Contains("guns")), string.Join(" | ", said.Where(l => l.Contains("guns"))));
     }
 
     /// <summary>The card names what decided the battle: after a defeat the dearest mistake, after a victory the best move, and is silent when nothing stands out (order 85b). `each=N` battles, `seed=`; the sentences stand in the log to be read.</summary>
