@@ -30,7 +30,7 @@ public static partial class SpaceChart
                 float dx = x + 0.5f - cx, dy = y + 0.5f - cy, d = r * r - dx * dx - dy * dy; if (d <= 0) continue; float v = MathF.Sqrt(d) * Rise + 0.5f; int i = y * w + x; if (v > high[i]) high[i] = v;
             }
         }
-        Fill(high, w, h, Math.Max(1, (int)MathF.Round(radius / 62))); var smooth = Smooth(high, w, h, Math.Max(1, (int)MathF.Round(radius / 110))); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int i = y * w + x; if (high[i] <= 0) continue; float g = Fbm(x * 0.13f + 7, y * 0.13f + 3, 4) - 0.5f; high[i] = Math.Max(0.4f, smooth[i] * (1 + 0.55f * g) + g * 2.2f); if (look.Id == "ice") high[i] = Plate(high[i], (x - mid.X) / radius, (y - mid.Y) / radius, radius); most = Math.Max(most, high[i]); }
+        Fill(high, w, h, Math.Max(1, (int)MathF.Round(radius / 62))); var smooth = Smooth(high, w, h, Math.Max(1, (int)MathF.Round(radius / 110))); for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int i = y * w + x; if (high[i] <= 0) continue; float g = Fbm(x * 0.13f + 7, y * 0.13f + 3, 4) - 0.5f; high[i] = Math.Max(0.4f, smooth[i] * (1 + 0.55f * g) + g * 2.2f); if (look.Id is "ice" or "harvested") high[i] = Plate(high[i], (x - mid.X) / radius, (y - mid.Y) / radius, look.Id == "ice" ? radius : radius * 0.40f); most = Math.Max(most, high[i]); }
         var built = Lay(high, w, h, mid, k, hulks ?? []); if (hulks is { Length: > 0 }) most = Math.Max(most, high.Max());
         int across = (w + dot - 1) / dot; var clouds = Clouds(ground.Gas, across, (h + dot - 1) / dot, mid / dot, k / dot);
         var back = new Color("07080d"); var none = beyond > 0 ? Colors.Transparent : back; var groundInk = Ramp(look.Ground, [0.10f, 0.24f, 0.46f, 0.78f, 1.05f]); var against = Ramp(look.Against, [0.12f, 0.28f, 0.52f, 0.85f, 1.15f]); var gasInk = Ramp(look.Gas, [0.16f, 0.32f, 0.56f, 0.84f, 1.12f]); var stone = Ramp(look.Solid, [0.07f, 0.15f, 0.29f, 0.48f, 0.72f, 0.95f, 1.2f]);
@@ -45,7 +45,7 @@ public static partial class SpaceChart
             if (clouds.Body[cy * across + cx] > sieve) ink = Tone(gasInk, Math.Clamp(clouds.Tone[cy * across + cx] * (shadow ? 0.45f : 1), 0.21f, 0.99f), Turned(sieve), back);
             Put(cx, cy, ink);
         }
-        Light(sheet, high, built, most, stone, back, look.Id == "ice" ? 1.25f : 0.92f); // the stones and the wrecks, as fine as the picture is
+        Light(sheet, high, built, most, stone, back, look.Id is "ice" or "harvested" ? 1.25f : 0.92f); // the stones and the wrecks, as fine as the picture is
         // where the field ends: dots, as on the field itself
         int marks = beyond > 0 ? 180 : 48; for (int i = 0; i < marks; i++) { float a = i * Mathf.Tau / marks; int x = (int)(mid.X + MathF.Cos(a) * radius), y = (int)(mid.Y + MathF.Sin(a) * radius), big = beyond > 0 && i % 15 == 0 ? 2 : 1; for (int dy = 0; dy < big; dy++) for (int dx = 0; dx < big; dx++) if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h) Set(x + dx, y + dy, big > 1 ? Look.Muted : new Color("45557f")); }
         return sheet;
@@ -143,6 +143,8 @@ public static partial class SpaceChart
 
     // ---------------------------------------------------------------- what lies below each place
 
+    /// <summary>The stair the machine has cut into The Harvested World: where each step begins across the cut and along it (Harvested.Cuts, as a sign), and where its sheer wall stands.</summary>
+    static readonly (float Across, float On)[] Stair = [(-0.70f, -0.16f), (-0.47f, -0.20f), (-0.27f, -0.08f), (-0.01f, -0.12f), (0.24f, 0.02f)]; const float StairWall = 0.56f;
     /// <summary>How bright the ground is at a point of the chart (u, v in radii from the middle, down is positive), and whether it is in the place's second colour. one: how wide a dot is, in radii. A sign of the place, not a map of it: the battle has its own picture of each.</summary>
     static (float Tone, bool Second) Below(string place, float u, float v, float r, int cx, int cy, float one)
     {
@@ -213,10 +215,12 @@ public static partial class SpaceChart
                 float land = Fbm(u * 1.25f + 8, v * 1.25f + 3, 5) + 0.10f * u, gx = MathF.Abs((u * 7.5f + 50) % 1 - 0.5f), gy = MathF.Abs((v * 7.5f + 50) % 1 - 0.5f); int bx = (int)MathF.Floor(u * 7.5f), by = (int)MathF.Floor(v * 7.5f); if (land < 0.50f) return (land > 0.485f ? 0.34f : 0.05f + 0.22f * Fbm(u * 2 + 3, v * 6 + 30, 4), false);
                 bool lamp = gx < 0.06f && gy < 0.06f && Some(bx * 3 + 5, by * 5 + 1) > 0.25f, line = Math.Min(gx, gy) < 0.030f; return lamp ? (0.95f, true) : Some(cx * 3 + 1, cy * 7 + 5) < 0.16f * Step(0.50f, 0.62f, land) ? (0.40f + 0.30f * Some(cx, cy), true) : (line ? 0.30f : 0.10f + 0.16f * Step(0.50f, 0.70f, land), false);
             }
-            case "harvested": // the cuts of the machine: wide ditches side by side, still red at the bottom, with sulphur dust between them
+            case "harvested": // the edge of the world runs across the north, and a stair of long straight steps is cut out of it, right through that edge
             {
-                float across = u * 0.86f - v * 0.51f, along = u * 0.51f + v * 0.86f, ash = Fbm(along * 1.3f, across * 4.2f + 8, 5), lane = MathF.Abs((across * 1.9f + 40.30f) % 1 - 0.5f), wob = 0.05f * (Noise(along * 9, MathF.Floor(across * 1.9f + 40.3f)) - 0.5f); lane += wob;
-                if (lane < Math.Max(0.036f, 0.8f * one * 1.9f)) return (0.20f + 0.42f * Noise(along * 5 + 60, across * 2), true); if (lane < 0.19f) return (0.10f + 0.22f * (MathF.Floor(lane * 40) % 2), false); return (0.05f + 0.52f * Step(0.38f, 0.85f, ash), false);
+                float across = u * 0.951f + v * 0.309f, on = u * 0.309f - v * 0.951f, rim = 1.02f - MathF.Sqrt((u + 0.10f) * (u + 0.10f) + (v - 0.40f) * (v - 0.40f)), ash = Fbm(u * 2.6f + 4, v * 2.6f + 8, 5); int step = -1; for (int i = 0; i < Stair.Length; i++) if (across > Stair[i].Across && across < StairWall && on > Stair[i].On) step = i;
+                float off = across - Stair[0].Across; if (on is > -0.02f and < 0.40f && (off is > -0.085f and < -0.030f || off is >= -0.030f and < 0.030f && (on + 0.02f) % 0.060f < 0.022f)) return (off < -0.066f ? 0.80f : off < -0.030f ? (on + 0.02f) % 0.084f < 0.03f ? 0.36f : 0.60f : 0.52f, true); if (off is > -0.12f and < 0.030f && on is > -0.05f and < 0.43f) return (0.06f, false); // the machine that cut it, on the uppermost step, with its teeth in it
+                if (rim < 0.16f * step + 0.10f && step >= 0 || rim < 0) return (step >= 0 ? 0 : 0.55f * MathF.Exp(rim * 9), false); if (step < 0) return (rim < 0.03f ? 0.75f : 0.05f + 0.34f * Step(0.42f, 0.80f, ash), false);
+                float wall = across - Stair[step].Across; return wall < Math.Max(0.040f, 1.5f * one) ? (0.72f - 0.06f * step, false) : (0.38f - 0.075f * step, false); // each wall lies in the sun, each floor is darker than the one above it
             }
             case "charter": // the city: rays out of its middles, single lamps, a dark sea to the south-west, quiet in the middle where one fights; the ring crosses it
             {
