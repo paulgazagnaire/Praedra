@@ -152,6 +152,9 @@ public sealed partial class ComputerAdmiral
     private const int LiesTicks = 50;             // so long after a hit it counts as being hit. DEFAULT. rule: m7-space-battle §30.5 (board order 182)
     private readonly SortedDictionary<int, (long Left, int HitAt)> _felt = new(); // by own ship: hull and shield at the last look, and when they fell last
 
+    private const int LainTicks = 100;            // it lies there and is hit for so long: whatever it hoped for there does not come. DEFAULT. rule: m7-space-battle §30.5 (T645)
+    private readonly SortedDictionary<int, (int Since, long Left)> _lain = new(); // by own ship: since when it lies where it was sent in vain, and hull and shield at the last look
+
     /// <summary>Which of its ships were hit since the last look.</summary>
     private void Feel()
     {
@@ -159,11 +162,22 @@ public sealed partial class ComputerAdmiral
         {
             long left = s.Hull + s.Shield;
             _felt[s.Id] = (left, !_felt.TryGetValue(s.Id, out var had) ? -LiesTicks - 1 : left < had.Left ? _p.Tick : had.HitAt);
+            if (!Scratched(s)) _lain.Remove(s.Id);
+            else _lain[s.Id] = _lain.TryGetValue(s.Id, out var lay) && left <= lay.Left ? (lay.Since, left) : (_p.Tick, left); // it has risen: the time counts anew
         }
     }
 
     /// <summary>It is where it was sent, and is being hit there: that order is no longer worth more than another one. rule: m7-space-battle §30.5 (board order 182)</summary>
     private bool Lies(ShipView s) => s.Order is { Kind: SpaceOrderKind.Move } o && Picture.Far(s.Motion, o.Points[^1]) <= DoneMm && _felt.TryGetValue(s.Id, out var had) && _p.Tick - had.HitAt <= LiesTicks;
+
+    /// <summary>
+    /// It lies where it was sent, its shield is not whole or is being hit, and an enemy reaches it: small guns may do no harm at all to the shield of a big ship, but every shell stops its mending. rule: m7-space-battle §30.5 (T645), §12.7
+    /// </summary>
+    private bool Scratched(ShipView s) => s.Order is { Kind: SpaceOrderKind.Move } o && Picture.Far(s.Motion, o.Points[^1]) <= DoneMm && (s.Shield < SpaceDamage.ShieldCap(s.Class, s.Hull) || Lies(s))
+        && _p.Seen.Exists(f => Picture.Far(s.Motion, f.M) < f.Class.LongReachMm);
+
+    /// <summary>For ten seconds nothing has come back: whoever lay down there to mend goes elsewhere or turns on somebody. rule: m7-space-battle §30.5 (T645)</summary>
+    private bool InVain(ShipView s) => _lain.TryGetValue(s.Id, out var lay) && _p.Tick - lay.Since >= LainTicks;
 
     private long Margin => _d.Margin * 10L;       // the table counts in thousandths of a point of cost
 
@@ -199,7 +213,7 @@ public sealed partial class ComputerAdmiral
         if (i < 0) yield break;
         var ship = own[i];
         var had = jobs[i];
-        bool idle = ship.Order?.Kind == SpaceOrderKind.Move && (Dry || ship.Class.Small && !Looks(ship)); // a small one was sent there to look, before the fight: that errand is over. rule: m7-space-battle §30.5 (board order 182)
+        bool vain = InVain(ship), idle = vain || ship.Order?.Kind == SpaceOrderKind.Move && (Dry || ship.Class.Small && !Looks(ship)); // a small one was sent there to look, before the fight: that errand is over. rule: m7-space-battle §30.5 (board order 182)
         long now = _table!.Play(jobs, _d.AheadS), best = idle ? long.MinValue : now + (ship.Order == null || Lies(ship) ? 0 : Margin);
         SpaceOrder? pick = null;
         yield return true;
@@ -218,7 +232,7 @@ public sealed partial class ComputerAdmiral
         if (_strong && !ship.Class.Small) yield break; // they are all at one
         foreach (var (job, order) in Options(ship, own, foes))
         {
-            if (job == had) continue;
+            if (job == had || vain && order.Kind == SpaceOrderKind.Move && Picture.Far(ship.Motion, order.Points[^1]) <= DoneMm) continue; // not to the same place again
             jobs[i] = job;
             long v = _table.Play(jobs, _d.AheadS);
             if (v > best) (best, pick) = (v, order);
