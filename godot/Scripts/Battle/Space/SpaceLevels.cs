@@ -37,7 +37,7 @@ public sealed class SpaceLevels
     }
 
     /// <summary>The guess of how they fly on has changed; anew: the battle begins from other places.</summary>
-    public void Changed(bool anew) { _guess.Clear(); if (anew) _known.Clear(); }
+    public void Changed(bool anew) { _guess.Clear(); if (anew) { _known.Clear(); _soonAt = -1; } }
 
     /// <summary>Metres over its usual height at a tick.</summary>
     public float Of(int unit, int tick)
@@ -49,10 +49,18 @@ public sealed class SpaceLevels
         while (_known.Count + _guess.Count <= tick) _guess.Add(Next(_known.Count + _guess.Count, _guess.Count > 0 ? _guess[^1] : _known.Count > 0 ? _known[^1] : null)); return _guess[tick - _known.Count][unit];
     }
 
-    readonly record struct Hull(bool There, bool Dead, Vector2 At, Vector2 Speed, float Nose, float Swing);
-    float[] Next(int tick, float[] before)
+    const int Coarse = 5; readonly List<float[]> _soon = new(); int _soonAt = -1;
+    /// <summary>About how high a unit will be at a tick to come, for shells that are laid on it (order 162): in steps of half a second, and worked out again only every half second. Tick by tick it took 15 to 20 ms for every turn that was fired.</summary>
+    public float Soon(int unit, int tick)
     {
-        Span<Hull> h = stackalloc Hull[_ships]; for (int i = 0; i < _ships; i++) h[i] = Lies(_f[i], tick); float[] now = null; float most = Climbs * _dt;
+        int now = Math.Max(0, _f.Min(f => f.Known) - 1); if (tick <= now) return Of(unit, tick); Of(unit, now); if (_soonAt < 0 || now < _soonAt || now >= _soonAt + Coarse) { _soon.Clear(); _soonAt = now; }
+        int step = (tick - _soonAt + Coarse - 1) / Coarse; while (_soon.Count < step) _soon.Add(Next(_soonAt + (_soon.Count + 1) * Coarse, _soon.Count > 0 ? _soon[^1] : _known[_soonAt], Coarse)); return _soon[step - 1][unit];
+    }
+
+    readonly record struct Hull(bool There, bool Dead, Vector2 At, Vector2 Speed, float Nose, float Swing);
+    float[] Next(int tick, float[] before, int steps = 1)
+    {
+        Span<Hull> h = stackalloc Hull[_ships]; for (int i = 0; i < _ships; i++) h[i] = Lies(_f[i], tick); float[] now = null; float most = Climbs * _dt * steps;
         for (int a = 0; a < _ships; a++)
         {
             int i = _order[a]; float goal = 0, was = before?[i] ?? 0;

@@ -34,7 +34,7 @@ void fragment() {
 	vec3 cloud = vec3(0.0045, 0.0018, 0.0070) + folds * lit.y * (0.10 + lit.y) * (0.45 + 1.3 * g1.y) + skin * lit.x * lit.x * (0.5 + 1.0 * g1.z);
 	cloud = mix(cloud, vec3(dot(cloud, vec3(0.30, 0.45, 0.25))), 0.16) * mix(1.0, 0.80, away); // paler and darker than the clouds in the fight, or the eye goes to the edge of the picture
 	cloud *= 1.0 - 0.80 * smoothstep(FLAT, 2.0, out_far); // from low down the wall stands behind the ships: dark there
-	if (out_far > 1.3 && w.r > 0.05) { // and where the light of its edges ends it is not a black hole: broad faint folds, each a little lighter on the side of the star
+	if (out_far > 1.3 && w.r > 0.05) { // and where the light of its edges ends it is not simply black: broad faint folds, each a little lighter on the side of the star
 		float n = banks(q1), face = clamp(0.36 + 2.6 * (n - banks(q1 + normalize(born - q1) * 0.060)), 0.0, 1.0);
 		cloud += mix(vec3(0.080, 0.019, 0.046), vec3(0.036, 0.013, 0.052), away) * face * face * (0.35 + 0.65 * smoothstep(0.45, 0.80, n)) * smoothstep(1.3, 1.9, out_far);
 	}

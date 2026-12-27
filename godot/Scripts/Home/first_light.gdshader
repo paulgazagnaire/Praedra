@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
+#include "res://Scripts/Home/first_air.gdshaderinc"
 // CharterGlobe, unrolled: how bright the streets are; and the ground: r how much light a district burns, g how deep in an old sea (0.5: the shore), b gold (0) to white (1), alpha how near the middle of its district
 uniform sampler2D avenue_map : repeat_enable, filter_linear_mipmap;
 uniform sampler2D ground_map : repeat_enable, filter_linear_mipmap;
@@ -22,7 +23,6 @@ void vertex() {
 	POSITION = vec4(VERTEX.xy, 0.000005, 1.0);
 #endif
 }
-vec3 hash3(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
 vec2 on_belt(vec3 q) { return vec2(atan(q.z, q.x) / TAU + 0.5, 0.5 - asin(clamp(q.y, -1.0, 1.0)) / (2.0 * belt)); }
 // the same without a seam where the belt closes: of two ways to count, the one that does not jump here
 vec2 seamless(vec2 u) { float v = fract(u.x + 0.5) - 0.5; return vec2(fwidth(u.x) <= fwidth(v) + 1e-6 ? u.x : v, u.y); }
@@ -38,13 +38,12 @@ void fragment() {
 	vec3 to = middle; float along = dot(to, d), near2 = dot(to, to) - along * along, near = sqrt(max(near2, 0.0)), over = near - radius;
 	float to_sun = max(dot(d, sun_at), 0.0);
 	// where along the edge the dawn stands
-	vec3 out_way = normalize(d * along - to), s_out = normalize(sun_at * dot(to, sun_at) - to); float side = dot(out_way, s_out), sun_side = exp(-(1.0 - side) * 26.0) + 0.35 * exp(-(1.0 - side) * 7.0);
+	vec3 out_way = normalize(d * along - to), s_out = normalize(sun_at * dot(to, sun_at) - to); float side = dot(out_way, s_out), sun_side = dawn(side);
 	vec3 c = vec3(0.0);
 	if (over >= 0.0) {
-		vec3 h = hash3(floor(FRAGCOORD.xy)); float star = step(0.9965, h.x), big = h.y * h.y * h.y * h.y;
 		vec4 g1 = texture(gas_map, d.xy * 0.55 + 0.21), g2 = texture(gas_map, d.xy * 1.3 + 0.57); float band = exp(-pow(dot(d, normalize(vec3(0.35, 0.92, 0.12))) - 0.10, 2.0) * 30.0);
 		c += vec3(0.0010, 0.0016, 0.0045) * (0.5 + g1.x) + vec3(0.016, 0.022, 0.060) * band * pow(g1.x, 1.8) * (0.3 + g2.x) * 1.6;
-		c += star * mix(vec3(1.0, 0.90, 0.80), vec3(0.75, 0.86, 1.0), h.z) * (0.16 + 3.0 * big) * smoothstep(2.0, 14.0, over);
+		c += stars(floor(FRAGCOORD.xy), over);
 	} else {
 		float t = along - sqrt(radius * radius - near2); vec3 n = (d * t - middle) / radius, q = turn * n; float slant = max(-dot(n, d), 0.02), fine = min(length(dFdx(q)), length(dFdy(q))) * radius;
 		vec2 uv = seamless(on_belt(q)), p = uv * vec2(TAU, 2.0 * belt) * radius; vec4 g = texture(ground_map, uv), soil = round_map(gas_map, q, 4.3); float line = texture(avenue_map, uv, -0.5).r, deep = g.g, dry = 1.0 - smoothstep(0.495, 0.505, deep);
@@ -62,8 +61,7 @@ void fragment() {
 		float air = 1.0 - exp(-0.10 / slant); c = mix(c, vec3(0.018, 0.022, 0.038) + GOLD * 0.02 + vec3(0.62, 0.34, 0.20) * sun_side * smoothstep(0.45, 0.03, slant), air);
 	}
 	float up = max(over, 0.0), down = max(-over, 0.0);
-	vec3 rim = (vec3(6.0, 4.9, 3.5) * exp(-up * 1.1) + vec3(0.128, 0.069, 0.035) * exp(-up * 0.36) + vec3(0.192, 0.128, 0.218) * exp(-up * 0.13)) * sun_side * exp(-down * 1.1);
-	rim += (vec3(0.20, 0.17, 0.12) * exp(-up * 1.2) + vec3(0.050, 0.085, 0.150) * exp(-up * 0.35)) * exp(-down * 0.5) * (0.6 + 0.9 * exp(-(1.0 - side) * 3.0)); // the thin line of the night air: ivory, slate blue over it
+	vec3 rim = air(up, down, side);
 	c += rim + vec3(1.0, 0.88, 0.70) * pow(to_sun, 900.0) * 5.0 + vec3(0.273, 0.176, 0.097) * pow(to_sun, 90.0) + vec3(0.038, 0.027, 0.045) * pow(to_sun, 14.0);
 	ALBEDO = stored(c);
 	ivec2 q = ivec2(FRAGCOORD.xy) - name_at.xy;

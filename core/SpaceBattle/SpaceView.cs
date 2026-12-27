@@ -22,6 +22,36 @@ public sealed record ShipView(int Id, SpaceClass Class, Motion Motion, Thrust Th
     public int? WaitsFor { get; init; }
     /// <summary>It turns on the spot, or nearly, as its way asks for. rule: m7-space-battle §7.9</summary>
     public bool Turning { get; init; }
+    /// <summary>Own ships only: where its nose turns when nothing burns that needs it. rule: m7-space-battle §5.3, §10.4</summary>
+    public FreeNose Nose { get; init; }
+
+    /// <summary>
+    /// How an own ship flies on, tick after tick, the first one the tick after this view: along its plan, or braking without one, and with its nose where the battle itself will turn it, worked
+    /// out by the same lines. Exact for the next tick as long as nothing new happens in it. For the picture, which runs a moment ahead of the battle (order 170). It never ends. rule: m7-space-battle §5.3
+    /// </summary>
+    public IEnumerable<(Motion M, Thrust T)> FliesOn(int tick)
+    {
+        var m = Motion;
+        for (int k = Plan == null ? 0 : tick - Plan.Start; ; k++)
+        {
+            Thrust t;
+            if (Plan != null && k < Plan.Frames.Length)
+            {
+                var step = Plan.Frames[k].M;
+                t = Plan.Frames[k].T;
+                Nose.Turn(Class, Plan, k, m, ref step);
+                m = step;
+            }
+            else
+            {
+                t = SimpleEnemy.Drifts(this) || HeldBy != null ? Thrust.None : Flight.Brake(Class, m);
+                Flight.Move(ref m, t, Class.TopSpeed);
+                Nose.Turn(Class, ref m);
+            }
+            yield return (m, t);
+        }
+    }
+
     /// <summary>It is after an armoured ship whose shield is up, can do nothing to it with its guns, and waits out of its reach until the shield has fallen. rule: m7-space-battle §19.6</summary>
     public bool Waits { get; init; }
     /// <summary>It leaves its order or its place for a while to clear the way of this friend. rule: m7-space-battle §7.10, §10.8</summary>
@@ -47,6 +77,10 @@ public sealed record ShipView(int Id, SpaceClass Class, Motion Motion, Thrust Th
     public SpaceBehaviour? Behaviour { get; init; }
     /// <summary>Own ships only: Passive, and told so under fire: no hit ends that. rule: m7-space-battle §24.7</summary>
     public bool StaysQuiet { get; init; }
+    /// <summary>Own ships only: this friend has stood for two seconds before at least half of the turrets that could fire at its target, and they fire at nobody else; -1 = nobody. rule: m7-space-battle §11.9</summary>
+    public int FriendInTheWay { get; init; } = -1;
+    /// <summary>Those turrets; none as long as <see cref="FriendInTheWay"/> is nobody. rule: m7-space-battle §11.9</summary>
+    public ImmutableArray<string> Waiting { get; init; } = ImmutableArray<string>.Empty;
     /// <summary>The Admiral of its side is aboard; of an enemy too, as soon as it is seen. rule: m7-space-battle §28.4</summary>
     public bool Flagship { get; init; }
     /// <summary>Its field generator; null when its class has none, and for an enemy whose field is off. rule: m7-space-battle §21.2</summary>
@@ -157,7 +191,7 @@ public sealed partial class SpaceBattle
             var v = new ShipView(s.Id, s.Class, s.M, s.Thrust, s.Hull, s.Shield, s.SeenBy, s.State, s.Systems.ToImmutableArray()) 
                 { Flagship = _flag[s.Side] == s.Id, Uncovered = Uncovered(s, side), Leaving = s.Leaving, LeavesAt = s.JumpHeld != JumpHold.None ? -1 : Exposed(s) && Retreats(s) && CannotLeave(s) == null ? LeavesAt(s) : s.JumpAt, JumpHeld = s.JumpHeld, JumpLeft = s.JumpAt >= 0 ? s.JumpAt - Tick : s.JumpHeld != JumpHold.None ? Data.Params.JumpTicks : -1, Field = FieldOf(s, side == null || s.Side == side), Beam = BeamOf(s, side == null || s.Side == side), HeldBy = s.Caught ? s.CaughtBy : null };
             return side == null || s.Side == side
-                ? v with { Order = s.Order, Plan = s.Plan, Leg = s.Leg, InStep = InStep(s), FrontAt = FrontAt(s), WayAhead = Ahead(s), WaitsFor = HeldUp(s), Turning = TurnsOnTheSpot(s), Waits = s.Waiting, GoesRound = s.Order?.Manner == AttackManner.FromBehind && !s.Waiting && s.Attack.Post.Kind == PostKind.Waiting, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, TooSlow = TooSlow(s, s.Order), ShieldBackAt = ShieldBackAt(s), LeavesAt = LeavesAt(s), CannotLeave = CannotLeave(s), Behaviour = s.Behaviour, StaysQuiet = s.StaysQuiet, Showing = ShowingOf(s, IsQuiet(s), Burns(s)), Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray() } : v;
+                ? v with { Order = s.Order, Plan = s.Plan, Leg = s.Leg, InStep = InStep(s), FrontAt = FrontAt(s), WayAhead = Ahead(s), WaitsFor = HeldUp(s), Turning = TurnsOnTheSpot(s), Nose = NoseOf(s), Waits = s.Waiting, GoesRound = s.Order?.Manner == AttackManner.FromBehind && !s.Waiting && s.Attack.Post.Kind == PostKind.Waiting, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, TooSlow = TooSlow(s, s.Order), ShieldBackAt = ShieldBackAt(s), LeavesAt = LeavesAt(s), CannotLeave = CannotLeave(s), Behaviour = s.Behaviour, StaysQuiet = s.StaysQuiet, Showing = ShowingOf(s, IsQuiet(s), Burns(s)), Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray(), FriendInTheWay = SilencedBy(s), Waiting = WaitingTurrets(s) } : v;
         });
         var marks = side is int own ? _marks[own].Select((m, i) => (m, i)).Where(x => x.m.Shown).Select(x => new MarkView(x.i, _ships[x.i].Class, x.m.M, x.m.Tick)) : Array.Empty<MarkView>();
         return new SpaceView(Tick, side, Data, Scene, ships.ToImmutableArray(), marks.ToImmutableArray(), Result)

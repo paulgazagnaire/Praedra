@@ -126,7 +126,7 @@ internal sealed partial class Planner
     public void Renew(Search s, PlanRequest q)
     {
         s.Q = s.AsMove ? AsMove(q) : q; s.Fresh = false;
-        if (s.Target is { } t) s.Target = q.Movers.First(m => m.Id == t.Id);
+        if (s.Target is { } t) s.Target = q.To(t.Id);
         LayRooms(s);
         if (q.Threat != null || s.Attack.Threat != null) s.Attack.Threat = q.Threat;
     }
@@ -194,9 +194,16 @@ internal sealed partial class Planner
         // not one way with the first of those that got this order together: its place was shut meanwhile, by one of them who comes to rest there. It looks once more
         if (!s.SideFound) foreach (var w in ToThem(s, goals)) yield return w;
         if (!s.SideFound || Good(s)) yield break;
-        s.OwnSide = true; // there are ways with them, but no good flight along one: then its own. rule: m7-space-battle §7.11
+        // there are ways with them, but no good flight along one: then its own. A ship that is on its way already does not leave the others for little: its own way has to be sooner by a third than the
+        // best with them, one that counts on a friend to brake too; and when a friend shuts them all, it waits a while for that to end. rule: m7-space-battle §7.11
+        if (s.Why != PlanReason.Order)
+        {
+            if (s.Best == null && s.Q.NoWayFor < WaitsWithThemTicks) yield break;
+            if (s.Best != null) s.CostsAtMost = Cost(s) * 100 / LeavesThemPercent;
+        }
+        s.OwnSide = true;
         foreach (var w in ToThem(s, goals)) yield return w;
-        s.OwnSide = false;
+        s.OwnSide = false; s.CostsAtMost = long.MaxValue;
 
         static bool Good(Search s) => s.Best is { Plan.Kind: not PlanKind.LastWay } && !Poor(s);
     }
@@ -978,6 +985,7 @@ internal sealed partial class Planner
     }
 
     private const int SamePercent = 110; // ships of one order pass the rocks on the same side as the first of them, unless that is so much longer for them. rule: m7-space-battle §7.11
+    private const int LeavesThemPercent = 150, WaitsWithThemTicks = 100; // on its way one leaves them only when the way with them takes so much longer, or has been shut for so long
 
     /// <summary>
     /// Only the ways that pass the rocks with the first of the ships that got this order together, when one of them is not much longer than the shortest; when there is none among them, it is looked for.
@@ -1124,14 +1132,15 @@ internal sealed partial class Planner
 
     /// <summary>
     /// The ships a flight keeps clear of. A bold one leaves the moving ones to the safe stop, but a bigger friend is there even when it has to brake for it, for a
-    /// small ship a bigger enemy too that is not its target, and one without engines cannot brake. A small ship that hunts leaves the hunted one to the safe stop too: no way at it would be clear of it for long. rule: m7-space-battle §7.5, §7.10, §10.7
+    /// small ship a bigger enemy too that is not its target, and one without engines cannot brake. A small ship that hunts leaves the hunted one to the safe stop too: no way at it would be clear of it for long.
+    /// The bigger enemy is taken to fly straight on: a way that counts on its brakes ends before its bow, and the small ship stands there (T472). rule: m7-space-battle §7.5, §7.10, §10.7
     /// </summary>
     private static IReadOnlyList<Mover> Movers(Search s)
     {
         IEnumerable<Mover> all = s.Q.Movers;
         if (s.Q.Stern.Kind == PostKind.Closing && s.Target is { } hunted) all = all.Where(o => o.Id != hunted.Id);
         else if (!s.Bold) return s.Q.Movers;
-        return (s.Bold ? all.Where(o => o.Standing || o.Drifts || Bigger(o, s)).Select(o => o.Standing ? o : o.Braked()) : all).ToList();
+        return (s.Bold ? all.Where(o => o.Standing || o.Drifts || Bigger(o, s)).Select(o => o.Standing || !o.Friend ? o : o.Braked()) : all).ToList();
     }
     private static bool Bigger(Mover o, Search s) => s.Q.KeepsWay && (o.Friend || s.Q.Class.Small && o.Id != s.Target?.Id) && o.Class.LengthMm > s.Q.Class.LengthMm;
 
@@ -1247,7 +1256,7 @@ internal sealed partial class Planner
             if (!NoseIsAlong(m.H, style.Astern, route, start)) { _trouble = route.Last - 1; return true; }
         }
         int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c, before?.F) / StandPart); // also what it waits for a friend before it sets off (T269)
-        if (!Better(s, cost, burns, slowest, way) || GoesInside(s, before?.F) || ForLittle(s, before?.F, style.Astern, true)) return true;
+        if (cost > s.CostsAtMost || !Better(s, cost, burns, slowest, way) || GoesInside(s, before?.F) || ForLittle(s, before?.F, style.Astern, true)) return true;
         if (q.TurnsAtMost > 0 && (s.Target != null || s.Yields) && TurnTicks(c, q.From, (before?.F ?? Enumerable.Empty<Frame>()).Concat(_frames)) > q.TurnsAtMost) return true;
         if (q.TurnsAtMost > 0 && s.Target != null && Stands(c, style.TurnsTo == null ? before?.F : null) > LongStandTicks) return true;
         var frames = new Frame[lead + _frames.Count];
@@ -1614,7 +1623,8 @@ internal sealed partial class Planner
     private const int LoopTicks = 180;         // a flight behind a stern that is free for so long is flown: it is laid out on in good time
     private const int AsideTicks = 150;        // a helm flies round the place where another ship is so much later at most
     private const int OvertakePercent = 115;   // of the clear space: that near is too near
-    private const int RestPercent = 5, RestTicks = 50; // of top speed: slower than this it lies still, and five seconds of that are too long behind an armoured ship
+    private const int RestPercent = 5, SternRestPercent = 25, RestTicks = 50; // of top speed: slower than this a ship lies still, and behind an armoured enemy it is easy prey (order 165); five seconds of that are too long
+    private const int GuardedPercent = 170; // of the distance of its place: a small enemy so near to its target guards it
     private const int MostOffM = 9_999;        // metres off its place count up to here
     private static readonly int[][] Places = { new[] { 0 }, new[] { 30, -30 }, new[] { 60, -60 }, new[] { 90, -90 }, new[] { 135, -135 }, new[] { 180 } }; // degrees round the friend from its place
 
@@ -1710,9 +1720,17 @@ internal sealed partial class Planner
         }
         var place = s.Attack.Post.At(friend, threat, k);
         long off = Math.Min(MostOffM, SpaceMath.Length(m.Xmm - place.X, m.Ymm - place.Y) / 1000);
-        // a small ship behind an armoured one never lies still: the time that it rests is no flight
-        int rests = hounds ? _frames.Count(f => f.M.Speed * 100 < top * RestPercent) : 0;
+        // a small ship behind an armoured one never lies still, and is not slow either unless somebody guards that stern, where it waits for its chance: the time that it rests is no flight
+        long slow = top * (_p.RealShells && post.Kind == PostKind.Astern && !Guarded(q, friend, post) ? SternRestPercent : RestPercent) / 100;
+        int rests = hounds ? _frames.Count(f => f.M.Speed < slow) : 0;
         return Keep(s, k - rests, all, all, _frames.FindLastIndex(f => f.T.Main != 0), MostOffM - (int)off, rests) || k == all && rests <= RestTicks;
+    }
+
+    /// <summary>A small enemy flies near this ship, nearly as close as the place behind its stern. rule: m7-space-battle §10.10</summary>
+    private static bool Guarded(PlanRequest q, Mover target, in Post post)
+    {
+        var t = target.At(0); long near = post.FarMm * GuardedPercent / 100;
+        return q.Movers.Any(o => o is { Friend: false, Drifts: false, Class.Small: true } && o != target && o.At(0) is var g && SpaceMath.Length(g.Xmm - t.Xmm, g.Ymm - t.Ymm) < near);
     }
 
     public static int SwingTicks(SpaceClass c, Motion m, int to)

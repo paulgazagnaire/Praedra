@@ -146,11 +146,11 @@ internal sealed class Mover
         return g.ToArray();
     }
 
-    /// <summary>The same friend as if it braked now, as the safe stop would make it do.</summary>
+    /// <summary>The same ship as if it braked now, as the safe stop would make it do: a friend, whatever its plan is, and an enemy that was taken to fly on. rule: m7-space-battle §7.5</summary>
     public Mover Braked()
     {
-        if (_plan == null) return this;
-        if (_braked == null) { _braked = Known(Id, Class, _now, null, _tick); _braked._ahead = _ahead; }
+        if (_plan == null && (Friend || Drifts || _now.Speed == 0)) return this;
+        if (_braked == null) { _braked = Friend ? Known(Id, Class, _now, null, _tick) : new(Id, Class, _now, null, _tick, false, Braking(Class, _now)); _braked._ahead = _ahead; }
         return _braked;
     }
     private Mover? _braked;
@@ -274,6 +274,10 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     public Mover? Threat { get; init; }
     /// <summary>A small ship that attacks an armoured one: its place behind it. rule: m7-space-battle §10.10</summary>
     public Post Stern { get; init; }
+    /// <summary>The ship it attacks is seen to slow down: it is taken to brake to rest from here. rule: m7-space-battle §7.5</summary>
+    public bool TargetBrakes { get; init; }
+    /// <summary>The ship this flight goes to.</summary>
+    public Mover To(int target) => Movers.First(m => m.Id == target) is var t && TargetBrakes ? t.Braked() : t;
     /// <summary>It flies to that place whatever the two ships are. rule: m7-space-battle §23.3</summary>
     public bool ToPost { get; init; }
     /// <summary>The plain way wins, not the soonest: straight, else the short way round, bow first. rule: m7-space-battle §7.10</summary>
@@ -282,6 +286,8 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     public Hint? Hint { get; init; }
     /// <summary>The way of the first of several ships that got this order together: the others pass the rocks on its side. rule: m7-space-battle §7.11</summary>
     public OneSide? Side { get; init; }
+    /// <summary>For so long it has found no way under way, in ticks. rule: m7-space-battle §7.11, §10.6</summary>
+    public int NoWayFor { get; init; }
     /// <summary>The ways round the rocks this ship has found lately; null when there are few rocks. rule: m7-space-battle §7.4 (The work is shared out)</summary>
     public WaysLately? Lately { get; init; }
     /// <summary>Only the last way, for the test of its own (T60).</summary>
@@ -354,6 +360,8 @@ internal sealed class Search
     public Dictionary<(long, long, long, long, long), List<Route>> WithFirst { get; } = new();
     /// <summary>With the first of them it found no good way: it looks for its own. rule: m7-space-battle §7.11</summary>
     public bool OwnSide { get; set; }
+    /// <summary>Its own way counts only when it takes no longer than this. rule: m7-space-battle §7.11</summary>
+    public long CostsAtMost { get; set; } = long.MaxValue;
     /// <summary>There is a way with the first of them.</summary>
     public bool SideFound { get; set; }
     // The search's own and not the planner's: a search goes on over several ticks, and what another one leaves behind, one for a preview even, must not change what this one has to

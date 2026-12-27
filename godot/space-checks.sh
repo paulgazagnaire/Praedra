@@ -11,6 +11,8 @@ cp -r "$root/godot" "$root/core" "$root/data" "$work/"
 screen() { if command -v xvfb-run > /dev/null && [ -z "${DISPLAY:-}" ]; then xvfb-run -a -s "-screen 0 ${XRES:-1280x720}x24" "$@"; else "$@"; fi; }
 # trial NAME options...: one run, its log in $work/NAME.log
 trial() { local name=$1; shift; (cd "$work/godot" && screen timeout 900 "$godot" --path . --rendering-method mobile --resolution 1280x720 -- --space-trial "$@" > "$work/$name.log" 2>&1; echo "left with $?" >> "$work/$name.log"); }
+# the same without a window: only so does it draw as many pictures a second as asked for, with the game's own clock, which runs a little ahead of the battle
+ahead() { local name=$1; shift; (cd "$work/godot" && timeout 900 "$godot" --headless --path . -- --space-trial "$@" > "$work/$name.log" 2>&1; echo "left with $?" >> "$work/$name.log"); }
 # up to three at a time, five seconds apart: two copies of Godot that start in the same second get in each other's way
 beside() { while [ "$(jobs -rp | wc -l)" -ge 3 ]; do wait -n; done; trial "$@" & sleep 5; }
 fight=$(sed -n 2p "$root/data/design/space-fights.csv" | cut -d, -f1) # the first fight a player is offered
@@ -20,6 +22,8 @@ for r in $(seq $runs); do
   beside "grab-$r-a" grab from=60 first=0 last=34 "dice=${r}1"; beside "grab-$r-b" grab from=60 first=34 last=67 "dice=${r}2"; beside "grab-$r-c" grab from=60 first=67 last=100 "dice=${r}3"
   beside "blink-$r" blink from=86 "dice=$r"
   beside "way-$r" way "dice=$r"
+  beside "flow-$r" flow fps=60 seconds=6 place=$(echo graveyard yard graveyard | cut -d' ' -f$r) from=$(echo 0 20 30 | cut -d' ' -f$r) "dice=$r"; beside "flow-$r-b" flow part=hand fps=60 "dice=$r"
+  beside "back-$r" back setup=$(echo no-cover thunderheads no-cover | cut -d' ' -f$r) seeds=$(echo 4,11 3,10 4,11 | cut -d' ' -f$r) goes=$((r < 3)); beside "first-$r" first setup=$(echo five-wasps two-lamps no-way-out | cut -d' ' -f$r) "dice=$r"; beside "first-$r-b" first part=tag fps=60 setup=five-wasps "dice=$r"
   beside "unseen-$r" unseen from=60 "seed=$r"
   beside "seen-$r" seen "seed=$r" "dice=$r"; beside "seen-$r-b" seen "setup=$fight" "seed=$r" "dice=$r"
   beside "contact-$r" contact "seeds=$((r * 2)),$((r * 2 + 1))"; beside "contact-$r-b" contact "setup=$fight" "seeds=$((r * 3)),$((r * 3 + 2))"; beside "contact-$r-c" contact setup=$(echo the-convoy among-the-dead no-cover | cut -d' ' -f$r) "seeds=$((r * 2 - 1)),$((r * 2))"
@@ -29,7 +33,7 @@ for r in $(seq $runs); do
   beside "fell-$r" fell "seed=$((r * 10 - 9))"
   beside "last-$r-a" last "seeds=$((r * 2 + 10)),$((r * 2 + 11))" "dice=$r"; beside "last-$r-b" last idle=1 "seeds=$((r * 2 + 20)),$((r * 2 + 21))" "dice=$r"; beside "last-$r-c" last "setup=$fight" "seeds=$((r * 4 + 3)),$((r * 4 + 6))" "dice=$r"
   beside "ciws-$r" ciws "seed=$r" from=$((r * 40 + 80)) for=60
-  beside "ring-$r" ring setup=the-long-fall from=60 "dice=$r"; beside "groups-$r" groups setup=what-the-hand-left "dice=$r"; beside "groups-$r-b" groups part=lost setup=what-the-hand-left led=1 "dice=$r"; beside "cover-$r" cover setup=the-convoy "dice=$r"; beside "cover-$r-b" cover setup=$(echo first what-the-hand-left first | cut -d' ' -f$r) from=$((r == 2 ? 130 : 70)) led=1 heavy=1 "dice=$r"; beside "place-$r" place setup=the-convoy "dice=$r"; beside "leave-$r" leave part=own setup=two-lamps "dice=$r"
+  beside "ring-$r" ring setup=no-way-out from=60 "dice=$r"; beside "groups-$r" groups setup=what-the-hand-left "dice=$r"; beside "groups-$r-b" groups part=lost setup=what-the-hand-left led=1 "dice=$r"; beside "cover-$r" cover setup=the-convoy "dice=$r"; beside "cover-$r-c" cover setup=what-the-hand-left part=friend from=110 "dice=$r"; beside "cover-$r-b" cover setup=$(echo first what-the-hand-left first | cut -d' ' -f$r) from=$((r == 2 ? 130 : 70)) led=1 heavy=1 "dice=$r"; beside "place-$r" place setup=the-convoy "dice=$r"; beside "leave-$r" leave part=own setup=two-lamps "dice=$r"
   beside "behind-$r-a" behind part=panel setup=what-the-hand-left "dice=$r"; beside "behind-$r-b" behind part=ride setup=two-lamps from=100 "dice=$r"; beside "behind-$r-c" behind part=rest setup=what-the-hand-left "dice=$r"
   beside "along-$r-a" along first=$((r * 4 - 4)) last=$((r * 4 - 2)); beside "along-$r-b" along first=$((r * 4 - 2)) last=$((r * 4)) hand=1
   beside "director-$r" director setup=$(echo what-the-hand-left no-cover night-shift | cut -d' ' -f$r) from=40 "dice=$r"
@@ -37,15 +41,15 @@ for r in $(seq $runs); do
   beside "shut-$r" shut setup=burn-the-books "seed=$r"; beside "shut-$r-b" shut setup=thunderheads free=1 "seed=$r"
   beside "kept-$r" kept "seed=$r"
   beside "speaks-$r" speaks "place=$(echo belt rings ice | cut -d' ' -f$r)" "seed=$r"
-  beside "taken-$r" taken "seed=$r"; beside "taken-$r-b" taken part=field "seed=$r"; beside "taken-$r-c" taken part=held "seed=$r"; beside "taken-$r-d" taken part=lets "seed=$r" "own=Subpoena+Decree*3"; beside "taken-$r-e" taken part=bombers "seed=$r"; beside "taken-$r-f" taken part=asks "seed=$r"; beside "taken-$r-g" taken part=decks "seed=$r"
+  beside "taken-$r" taken "seed=$r"; beside "taken-$r-b" taken part=field "seed=$r"; beside "taken-$r-c" taken part=held "seed=$r"; beside "taken-$r-d" taken part=lets "seed=$r" "own=Subpoena+Decree*3"; beside "taken-$r-e" taken part=bombers "seed=$r"; beside "taken-$r-f" taken part=asks "seed=$r"; beside "taken-$r-g" taken part=decks "seed=$r"; beside "taken-$r-h" taken part=shot "seed=$r"
   beside "hunt-$r" hunt setup=no-cover part=lost "seeds=$r"; beside "hunt-$r-b" hunt setup=no-cover part=back "seeds=$r"; beside "hunt-$r-c" hunt setup=the-convoy part=start "seeds=$r"
-  beside "late-$r" leave part=late led=1 setup=$(echo among-the-dead rose-weather among-the-dead | cut -d' ' -f$r) from=$((r == 2 ? 170 : 110)) times=30 "dice=$r"; beside "title-$r" leave part=title setup=$(echo what-the-hand-left two-lamps thunderheads | cut -d' ' -f$r)
+  beside "late-$r" leave part=late led=1 setup=$(echo among-the-dead rose-weather among-the-dead | cut -d' ' -f$r) from=$((r == 2 ? 170 : 110)) times=30 "dice=$r"; beside "escort-$r" leave part=escort many=1 "seed=$((r * 10 - 9))"; beside "title-$r" leave part=title setup=$(echo what-the-hand-left two-lamps thunderheads | cut -d' ' -f$r)
   beside "sound-$r" sound setup=what-the-hand-left led=1 from=$((r * 30 + 90)) for=20 fps=60 "seed=$r"
-  beside "speed-$r" speed "seed=$r"; beside "dying-$r" dying setup=$(echo what-the-hand-left among-the-dead the-canyon | cut -d" " -f$r) part=stops own=1 "seeds=$r"; beside "dying-$r-c" dying setup=$(echo what-the-hand-left among-the-dead the-canyon | cut -d" " -f$r) part=told own=1 "seeds=$r,$((r + 3)),$((r + 6))"; beside "dying-$r-d" dying setup=what-the-hand-left part=both "seeds=$r,$((r + 1))"; beside "dying-$r-b" dying setup=what-the-hand-left part=$(echo twice off watched | cut -d" " -f$r) "seeds=$r"
+  beside "speed-$r" speed "seed=$r"; beside "dying-$r" dying setup=$(echo what-the-hand-left among-the-dead the-canyon | cut -d" " -f$r) part=stops own=1 "seeds=$r"; beside "dying-$r-c" dying setup=$(echo what-the-hand-left among-the-dead the-canyon | cut -d" " -f$r) part=told own=1 "seeds=$r,$((r + 3)),$((r + 6))"; beside "dying-$r-d" dying setup=what-the-hand-left part=both "seeds=$r,$((r + 1))"; beside "dying-$r-e" dying setup=what-the-hand-left part=space "seeds=$((r * 2 - 1)),$((r * 2))"; beside "dying-$r-b" dying setup=what-the-hand-left part=$(echo twice off watched | cut -d" " -f$r) "seeds=$r"
   beside "quick-$r" quick "seed=$r" "dice=$r"
   beside "faces-$r" faces setup=what-the-hand-left "seeds=$r,$r"
   beside "wing-$r" wing from=60 "dice=$r"
-  beside "close-$r-a" close "setup=$fight" part=battle "seeds=$((r * 2 - 1)),$((r * 2))"; beside "close-$r-b" close "setup=$fight" part=hand "dice=$r"; beside "close-$r-c" close setup=burn-the-books part=kill ways=0,2 "seed=$((r * 40 - 39))"; beside "close-$r-g" close setup=burn-the-books part=kill ways=3,5 "seed=$((r * 40 - 19))"; beside "close-$r-h" close own=1 setup=$(echo what-the-hand-left among-the-dead the-canyon | cut -d" " -f$r) part=middle "seeds=$r,$r"; beside "close-$r-i" close setup=$(echo burn-the-books the-canyon no-cover | cut -d" " -f$r) part=beaten seeds=1,3 idle=$((r == 3)); beside "close-$r-d" close "setup=$fight" part=apart "seed=$r"; beside "close-$r-f" close setup=$(echo five-wasps burn-the-books the-canyon | cut -d" " -f$r) part=last many=1 "seed=$r"
+  beside "close-$r-a" close "setup=$fight" part=battle "seeds=$((r * 2 - 1)),$((r * 2))"; beside "close-$r-b" close "setup=$fight" part=hand "dice=$r"; beside "close-$r-c" close setup=burn-the-books part=kill ways=0,2 "seed=$((r * 40 - 39))"; beside "close-$r-g" close setup=burn-the-books part=kill ways=3,5 "seed=$((r * 40 - 19))"; beside "close-$r-h" close own=1 setup=$(echo what-the-hand-left among-the-dead the-canyon | cut -d" " -f$r) part=middle "seeds=$r,$r"; beside "close-$r-i" close setup=$(echo burn-the-books the-canyon no-cover | cut -d" " -f$r) part=beaten seeds=1,3 idle=$((r == 3)); beside "close-$r-d" close "setup=$fight" part=apart "seed=$r"; beside "close-$r-f" close part=last many=1 "foe=$(echo Rake+Hauler Homeward+Hauler Ark+Rake | cut -d" " -f$r)" "seed=$r"
 done
 # the six stills of the order view, to be looked at: before the first contact and in the middle of the fight, 2, 10 and 15 km across
 still() { local name=$1; shift; (cd "$work/godot" && XRES=1920x1080 screen timeout 900 "$godot" --path . --rendering-method mobile --resolution 1920x1080 -- --space-film "$work/$name.png" play=view stills=60 "$@" > "$work/$name.txt" 2>&1); [ -f "$work/$name-60.png" ] && echo "left with 0" > "$work/$name.log" || echo "no   still $name is not there" > "$work/$name.log"; }
@@ -54,7 +58,8 @@ shot still-before-02km from=25 across=2000 ship=0 x=-1400 y=-1500; shot still-be
 shot still-fight-02km from=86 across=2000 ship=1 x=-330 y=-1000; shot still-fight-10km from=86 across=10000 ship=0 on=2; shot still-fight-15km from=86 across=15000 ship=0 x=1500 y=-2500
 wait
 # what is measured in real time runs alone
-for r in $(seq $runs); do trial "real-$r" real "seed=$r"; trial "live-$r" live "setup=$fight" "start=$r" "dice=$r"; trial "bare-$r" live for=60 bare=1; trial "lines-$r" live for=60 bare=0; done
+for r in $(seq $runs); do trial "real-$r" real "seed=$r"; trial "live-$r" live "setup=$fight" "start=$r" "dice=$r"; trial "bare-$r" live for=60 bare=1; trial "lines-$r" live for=60 bare=0
+  ahead "steady-$r" steady rate=60 for=110 setup=$(echo what-the-hand-left burn-the-books thunderheads | cut -d' ' -f$r); done
 bad=0; for f in "$work"/*.log; do
   name=$(basename "$f" .log); if grep -q "left with 0" "$f" && ! grep -q "Exception:" "$f"; then said="passed"; else said="FAILED"; bad=1; fi
   printf '%-12s %s  %s\n' "$name" "$said" "$(grep -E '^[0-9]+ of [0-9]+\.' "$f" | sed 's/\. .*//')"; grep '^no \|Exception:' "$f" | head -3 | cut -c1-240

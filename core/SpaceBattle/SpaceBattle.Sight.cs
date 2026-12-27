@@ -281,6 +281,12 @@ public sealed class SpaceTally
 {
     public int Fired { get; internal set; }
     public int Hit { get; internal set; }
+    /// <summary>Of its hits, those that struck an enemy they were not meant for; and besides, those that struck its own side. rule: m7-space-battle §12.15</summary>
+    public int Strays { get; internal set; }
+    /// <summary>Shells of it that a ship of its own side stopped: they do nothing (order 169), they are only lost. rule: m7-space-battle §12.17</summary>
+    public int OwnHits { get; internal set; }
+    /// <summary>Ticks in which a turret of it was ready and a friend stood in its line. rule: m7-space-battle §11.9</summary>
+    public int Held { get; internal set; }
     public int Bounced { get; internal set; }
     public int TakenByRock { get; internal set; }
     public int OnWreck { get; internal set; }

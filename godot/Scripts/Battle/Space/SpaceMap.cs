@@ -38,8 +38,6 @@ public abstract class SpaceMap
     public virtual VeilInk Veiled => null;
     /// <summary>Stones, ice, dust, glints: below, at and above the ships.</summary>
     public virtual IEnumerable<StrewnLook> Strewn() { yield break; }
-    /// <summary>The same in a place that is turned for its system, where some of it goes by what hangs in the sky (<see cref="SpaceSeen.Sky"/>).</summary>
-    public virtual IEnumerable<StrewnLook> Strewn(Basis sky) => Strewn();
     /// <summary>Something huge in the sky stands before the sun: how much of it a spot at the height of the ships still gets (metres, 0 to 1). Ships, rocks and what lies under them go dark there, and the ships light their windows. Nothing: the sun is everywhere.</summary>
     public virtual Func<Vector3, float> Night(Basis sky) => null;
     /// <summary>Fine dust between the ships and a few flecks over them: 1 as in the first place, 0 none. Over a dark planet close below it reads as stars, so a place has to ask for it.</summary>
@@ -54,7 +52,7 @@ public abstract class SpaceMap
     public virtual bool Mixed => false;
     /// <summary>A place that strews nothing gets the pebbles of the first place; false: not even those.</summary>
     public virtual bool Pebbles => true;
-    /// <summary>What hangs behind this field belongs to the place and to no system: a black hole, the world the harvesters left. It never takes a system's planet.</summary>
+    /// <summary>What hangs behind this field belongs to the place and to no other system: Charter, the world the harvesters left. It never takes a system's planet.</summary>
     public virtual bool KeepsWorld => false;
     /// <summary>What only this place has. Asked once when the scene is built; <see cref="SpaceSeen.Each"/> comes with every picture.</summary>
     public virtual void More(Node3D root, SpaceSeen seen) { }
@@ -85,6 +83,8 @@ public sealed record SunLook
     public Vector3 Above { get; init; } = new(0.08f, 0.108f, 0.12f); public Vector3 Below { get; init; } = new(0.056f, 0.136f, 0.116f);
     /// <summary>A second weak light on rocks, from the side that lies away from the sun: the glow of a nebula, of an aurora. None unless a place names it.</summary>
     public Vector3 Fill { get; init; }
+    /// <summary>From how high that light comes: 0.30 a little from above; less than 0 from below, where a lit world lies: then it draws the lower edge of a dark side and leaves the rest dark.</summary>
+    public float FillUp { get; init; } = 0.30f;
     /// <summary>The same sun over a place that lies turned by so many degrees to the right (<see cref="SpacePlace.Lies"/>): it stands where the player sees it, whichever side he comes from.</summary>
     public SunLook Over(int lies) => lies == 0 ? this : this with { From = From - lies };
     /// <summary>Towards the sun.</summary>

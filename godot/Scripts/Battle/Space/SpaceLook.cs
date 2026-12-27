@@ -210,7 +210,7 @@ public static class SpaceLook
     /// <summary>What every material of the scene that knows the gas needs.</summary>
     public static void Common(ShaderMaterial m, SunLook sun, GasLook gas)
     {
-        m.Put("sun_dir", sun.Way); m.Put("sun_colour", sun.Colour * sun.Strength); m.Put("sky_light", sun.Above); m.Put("gas_light", sun.Below); m.Put("fill_light", sun.Fill); m.Put("gas_map", GasMap);
+        m.Put("sun_dir", sun.Way); m.Put("sun_colour", sun.Colour * sun.Strength); m.Put("sky_light", sun.Above); m.Put("gas_light", sun.Below); m.Put("fill_light", sun.Fill); m.Put("fill_up", sun.FillUp); m.Put("gas_map", GasMap);
         gas ??= new GasLook { Amount = 0, Open = 1 }; m.Put("gas_deep", gas.Deep); m.Put("gas_mid", gas.Middle); m.Put("gas_hi", gas.Bright); m.Put("gas_y", -gas.Low / Unit); m.Put("gas_amount", gas.Amount);
         m.Put("sunlight", gas.Sunlight); m.Put("haze", gas.Haze); m.Put("sun_fade", gas.Fade);
     }

@@ -136,10 +136,10 @@ void fragment() {
 	vec4 g = texture(ground, u);
 #ifdef HOME
 	vec4 cl;
-	if (torn > 0.0) { // pulled apart by a fine wind first, or the small round heaps lie there like eggs; then the thin sheets go and the thick ones keep their threads
-		vec2 fine = texture(wisps, u * 5.0).xy, thread = texture(wisps, u * 17.0 + fine * 0.1).xy;
-		cl = texture(cover, u + ((fine - 0.5) * 0.06 + (thread - 0.5) * 0.11) * torn);
-		cl.r = smoothstep(0.75 * torn, 1.1, cl.r + 0.9 * (fine.x - 0.5) + 0.7 * (thread.y - 0.5)) * 0.9; cl.g *= 0.45 + 0.7 * fine.x + 0.4 * thread.y;
+	if (torn > 0.0) { // the thin sheets go; a front is broad and soft and thins out towards its rim, where land and sea shine through: an even sheet with a sharp torn edge looks like paper
+		vec2 broad = texture(wisps, u * 2.6 + 0.31, 1.0).xy, fine = texture(wisps, u * 7.0 + broad * 0.15, 1.0).xy, at = u + ((broad - 0.5) * 0.07 + (fine - 0.5) * 0.035) * torn;
+		cl = texture(cover, at, 1.5); float wide = texture(cover, at, 4.5).r, thick = 0.45 * cl.r + 0.55 * wide + 0.9 * (broad.x - 0.5) + 0.45 * (fine.x - 0.5);
+		cl.r = 0.86 * smoothstep(0.50 * torn, 1.25, thick); cl.g *= 0.62 + 0.55 * thick;
 	} else cl = texture(cover, u);
 #elif defined(CLOUDS)
 	vec2 cl = texture(cover, u).rg;
