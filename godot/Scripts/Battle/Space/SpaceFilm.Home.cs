@@ -5,7 +5,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The check of how squadrons come home (board order 186): --space-trial home [own="Decree(Sickle*2)+Writ" foe=... from=degrees]
+// The check of how squadrons come home (board order 186): --space-trial home [own="Decree(Sickle*2)+Writ" foe=... | whose=foe own=... foe="Barricade(Fang*3 Ox*3)"]
 public partial class SpaceFilm
 {
     /// <summary>
@@ -13,6 +13,7 @@ public partial class SpaceFilm
     /// </summary>
     IEnumerable<int> ComesHome()
     {
+        if (Opt("whose", "") == "foe") { foreach (int i in FoeHome()) yield return i; yield break; }
         foreach (string own in Opt("own", "Decree(Sickle*2)+Writ|Mandate(Sickle*3 Thresher*3)+Writ").Split('|'))
         {
             RemoveChild(_c); _c.QueueFree();
@@ -45,5 +46,42 @@ public partial class SpaceFilm
         }
         Rules.Motion Now(int f) => View.Fighters.First(x => x.Id == f).Motion ?? default;
         static float Km(Rules.Motion a, Rules.Motion b) => new Vector2(a.Xmm / 1e6f - b.Xmm / 1e6f, a.Ymm / 1e6f - b.Ymm / 1e6f).Length();
+    }
+
+    /// <summary>The same for the enemy's squadrons (whose=foe): nobody tells the player that they land, the picture has to see it, and none of them may be drawn inside its own ship. rule: m7-space-battle §14.3 (Recall)</summary>
+    IEnumerable<int> FoeHome()
+    {
+        var led = new Caller(); RemoveChild(_c); _c.QueueFree();
+        AddChild(_c = new SpaceCommand { Setup = "home", Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Against = led, Seed = (ulong)F("seed", 1), Choice = new SpaceChoice { Place = Opt("place", "shallows"), Fleets = [Rules.SpaceFleet.Parse(Opt("own", "Decree+Writ")), Rules.SpaceFleet.Parse(Opt("foe", "Barricade(Fang*3 Ox*3)"))] } }); MoveChild(_c, 0);
+        while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
+        int big = _c.Log.Ships.Where(s => !s.Hand).OrderByDescending(s => s.Length).First().Id, me = Mine().First();
+        foreach (int s in Mine().ToArray()) { _c.Host.Give(Rules.SpaceOrder.Behave(s, Rules.SpaceBehaviour.Passive)); _c.Host.Give(Rules.SpaceOrder.Move(s, (0, 0))); }
+        bool sent = false; int seen = 0; while (seen < 25 && _c.Clock < 200 && View.Result == null) { if (_c.Paused) Hit(Key.Space); if (View.Ship(big) is { } e) { if (!sent) { sent = true; foreach (int s in Mine().ToArray()) _c.Host.Give(Rules.SpaceOrder.Move(s, (e.Motion.Xmm, e.Motion.Ymm))); } if (View.Fighters.Any(f => f.Side != View.Side && f.Motion != null) && Far(e.Motion) < F("km", 4)) seen++; } yield return 0; }
+        led.Home = true; float called = _c.Clock, shot = 0; int n = 0; GD.Print($"called home at {called:0}, seen {seen}, the battle {(View.Result == null ? "goes on" : $"is over: {View.Result}")}"); var deep = new Dictionary<int, float>();
+        var ship = _c.Scene.Ships[big]; var k = ship.Kind; float half = View.Ship(big)?.Class.WidthMm / 2000f ?? 100;
+        while (_c.Clock < called + 45 && View.Ship(big) != null)
+        {
+            if (_c.Paused) Hit(Key.Space); Over(ship.Flight.Place(_c.Clock), F("across", 3500), 0); yield return 0; float t = _c.Clock; var back = ship.Flight.Pose(t).AffineInverse(); bool near = false;
+            foreach (var u in _c.Log.Units.Select((u, i) => (u, i)).Where(x => x.i >= _c.Log.Ships.Length && !x.u.Hand))
+            {
+                if (_c.Scene.Squadron(u.i) is not { } q || !q.Flies(t)) continue; var p = back * q.Way(t); if (Mathf.Abs(p.X) < half + 500 && Mathf.Abs(p.Z) < k.Length / 2 + 200) near = true;
+                if (Mathf.Abs(p.X) < half * 0.9f && Mathf.Abs(p.Z) < k.Length / 2 * 0.9f && k.Above(p.X, p.Z).Y - p.Y is > 5 and var under) { deep[u.i] = Mathf.Max(deep.GetValueOrDefault(u.i), under); GD.Print($"squadron {u.i} at {t - called:0.0} s: {p.X:0} from the middle, {p.Z:0} along, {under:0} m under the deck, half the width is {half:0}"); }
+            }
+            if (near && t >= shot && n < 24) { shot = t + F("every", 0.2f); n++; if (Opt("shots", "") != "") foreach (int i in Keep($"foe-{n:00}")) yield return i; }
+        }
+        Check("enemy squadrons were in sight when they were called home", seen > 0, $"{seen}"); Check("no enemy squadron flies into the hull", deep.Count == 0, $"{deep.Count}: {string.Join(", ", deep.Select(d => $"{d.Key} {d.Value:0} m"))}");
+        float Far(Rules.Motion e) => View.Ships.Where(s => s.Side == View.Side).Select(s => new Vector2(s.Motion.Xmm / 1e6f - e.Xmm / 1e6f, s.Motion.Ymm / 1e6f - e.Ymm / 1e6f).Length()).DefaultIfEmpty(99).Min();
+    }
+    /// <summary>The enemy here: passive, sends its squadrons out, and calls them home when the check says so.</summary>
+    sealed class Caller : Rules.ISpaceCommander
+    {
+        public bool Home; int _step;
+        public IReadOnlyList<Rules.SpaceOrder> Think(Rules.SpaceView v)
+        {
+            var l = v.Ships.Where(s => s.Side == 1 && s.Behaviour != Rules.SpaceBehaviour.Passive).Select(s => Rules.SpaceOrder.Behave(s.Id, Rules.SpaceBehaviour.Passive)).ToList();
+            if (_step == 0 && v.Tick > 5) { _step = 1; foreach (var s in v.Ships.Where(s => s.Side == 1)) { l.Add(Rules.SpaceOrder.Launch(s.Id)); l.Add(Rules.SpaceOrder.Move(s.Id, (0, 0))); } } // both sides to the middle: they have to see one another
+            if (_step == 1 && Home) { _step = 2; foreach (var s in v.Ships.Where(s => s.Side == 1)) l.Add(Rules.SpaceOrder.Recall(s.Id)); }
+            return l;
+        }
     }
 }
