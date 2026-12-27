@@ -20,7 +20,7 @@ public partial class SpaceFilm
 
     IEnumerable<int> Closely()
     {
-        string part = Opt("part", ""); if (part is "" or "battle") foreach (int i in Battles()) yield return i; if (part is "" or "hand") foreach (int i in Handled()) yield return i; if (part is "" or "kill") foreach (int i in Kills()) yield return i; if (part is "" or "apart") foreach (int i in Parted()) yield return i; if (part is "last") foreach (int i in LastOnes()) yield return i; if (part is "middle") foreach (int i in Middles()) yield return i; if (part is "beaten") foreach (int i in Beatens()) yield return i;
+        string part = Opt("part", ""); if (part is "" or "battle") foreach (int i in Battles()) yield return i; if (part is "" or "hand") foreach (int i in Handled()) yield return i; if (part is "" or "kill") foreach (int i in Kills()) yield return i; if (part is "" or "apart") foreach (int i in Parted()) yield return i; if (part is "last") foreach (int i in LastOnes()) yield return i; if (part is "middle") foreach (int i in Middles()) yield return i; if (part is "beaten") foreach (int i in Beatens()) yield return i; if (part is "front") foreach (int i in Fronts()) yield return i;
     }
 
     /// <summary>
@@ -165,6 +165,28 @@ public partial class SpaceFilm
             }
         }
         Check("somebody burnt out last", found > 0, $"{found}");
+    }
+
+    /// <summary>
+    /// The player's biggest ship stays in the picture when the shooting starts (the critic of build 30: What the Hand Left at 1:08, three Writs and the whole enemy, his Edict and his Mandate below the edge). `fights=a,b seeds=1,2`: all ships chosen, the script gives the orders, the
+    /// camera is the game's; the two minutes (`for=`) after the first enemy came into sight. `order=one`: one right click for all of them instead, up the middle, with the stops a player has: the fleets meet in another way (the critic of 27 December). `trace=1` prints every second who is in the picture. The biggest ship counts as in the picture when its hull is whole and under no panel; its ring may be cut.
+    /// </summary>
+    IEnumerable<int> Fronts()
+    {
+        bool one = Opt("order", "") == "one"; foreach (string fight in Opt("fights", _c.Setup).Split(',')) foreach (ulong seed in Opt("seeds", "1").Split(',').Select(ulong.Parse))
+        {
+            float none = 0, noneMost = 0; string noneAt = "";
+            SpaceCommand.AsListed = true; foreach (int i in Fresh(fight, seed, !one, one)) yield return i; foreach (int i in All1()) yield return i;
+            if (one) { Vector3 Mid(IEnumerable<Vector3> all) => all.Aggregate(Vector3.Zero, (a, b) => a + b) / Math.Max(1, all.Count()); var to = Mid(Mine().Select(i => _c.Scene.Ships[i].Flight.Place(_c.Clock))).Lerp(Mid(View.Marks.Select(m => SpaceLog.Place(m.Motion.Xmm, m.Motion.Ymm))), 0.62f); Over(to, 14000, _c.Eye.Turn); yield return 0; foreach (int i in Go(() => _c.Scene.Cam.UnprojectPosition(to), 0.3f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; foreach (int i in Wait(0.3f)) yield return i; GD.Print($"T orders {string.Join(" ", Mine().Select(i => _c.NewestOf(i)?.Kind.ToString() ?? "-"))}"); }
+            Lend(true); if (_c.Paused) Hit(Key.Space); float met = -1, away = 0, longest = 0, all = 0, seen = 0, foes = 0, time = 0; string worst = ""; bool shot = false; int traced = -2; float at = F("at", -1);
+            while (View.Result == null && _c.Clock < (met < 0 ? 240 : met + F("for", 120)))
+            {
+                if (one && _c.Paused) { if (Opt("trace", "") != "") GD.Print($"T {_c.Clock:0.0} stop: {_c.WaitsSays}"); foreach (int i in Wait(1.5f)) yield return i; if (_c.Paused) Hit(Key.Space); }
+                float then = _c.Clock; yield return 0; float dt = _c.Clock - then; if (met < 0 && Foes().Any()) met = _c.Clock; if (met < 0 || !Mine().Any()) continue; int big = Mine().OrderByDescending(i => _c.Log.Ships[i].Length).ThenBy(i => i).First(); if (Opt("trace", "") != "" && ((int)_c.Clock != (int)then || _c.FightOf != traced)) { traced = _c.FightOf; string Of(int i) => i < 0 ? "-" : _c.Log.Ships[i].Class + i; float Gap1(int x, int y) => _c.Scene.Ships[x].Flight.Place(_c.Clock).DistanceTo(_c.Scene.Ships[y].Flight.Place(_c.Clock)) / 1000; GD.Print($"T {_c.Clock:0.0} keeps {_c.Keeps} wreck {_c.Wreck} fight {Of(_c.FightOf)} big {Of(big)} {(_c.HullFree(big) ? "free" : _c.InPicture(big) ? "UNDER" : "OUT")} {_c.Eye.Across:0} m, mine {string.Join(" ", Mine().Select(i => Of(i) + (_c.HullFree(i) ? "" : _c.InPicture(i) ? "~" : "!")))} | foes {string.Join(" ", Foes().OrderBy(f => Gap1(big, f)).Select(f => $"{Of(f)}{(_c.HullFree(f) ? "" : _c.InPicture(f) ? "~" : "!")}@{Gap1(big, f):0.0}"))}"); } if (!_c.Keeps || _c.Wreck >= 0 || _c.LeansTo >= 0) { away = 0; continue; }
+                if (at >= 0 && _c.Clock >= at) { at = -1; foreach (int i in Keep($"{fight}-{seed}-at-{_c.Clock:000}")) yield return i; } time += dt; if (Foes().Any() && !Foes().Any(_c.InPicture)) { if ((none += dt) > noneMost) (noneMost, noneAt) = (none, $"{_c.Clock:0} s, {Foes().Count()} enemies in sight, {_c.Eye.Across:0} m across"); if (none > 3 && none - dt <= 3) foreach (int i in Keep($"{fight}-{seed}-none-{_c.Clock:000}")) yield return i; } else none = 0; foes += dt * Foes().Count(_c.InPicture) / Math.Max(1, Foes().Count()); if (_c.HullFree(big)) { away = 0; shot = false; continue; } all += dt; if ((away += dt) > longest) { longest = away; worst = $"{_c.Clock:0} s, the {_c.Log.Ships[big].Class}, {Mine().Count(_c.Free)} of {Mine().Count()} his and {Foes().Count(_c.Free)} of {Foes().Count()} theirs free, {_c.Eye.Across:0} m across, {_c.Seeks}"; } if (away > 3 && !shot) { shot = true; foreach (int i in Keep($"{fight}-{seed}-{_c.Clock:000}")) yield return i; }
+            }
+            Check("and of the enemies in sight at least one", noneMost < 4, $"{fight}, start {seed}: none for {noneMost:0.0} s until {noneAt}"); Check("his biggest ship is in the picture", longest < 4, $"{fight}, start {seed}: away for {longest:0.0} s until {worst}"); GD.Print($"     FRONT {fight} {seed}: first sight {met:0} s; of {time:0} s his biggest ship away {all:0.0}, at a stretch {longest:0.0}; {100 * foes / Math.Max(1, time):0} of 100 enemies in the picture");
+        }
     }
 
     /// <summary>
