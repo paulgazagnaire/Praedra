@@ -82,11 +82,11 @@ void fragment() {
 		a = (1.0 - smoothstep(0.62 - thin, 0.62 + thin, d)) * v_c.a; float line = smoothstep(0.03, 0.06, abs(q.y - 0.18)) * 0.5 + 0.5;
 		o = (v_c.rgb * line * (0.6 + 0.8 * cloudy(q * 0.5 + v_d.y)) + vec3(4.2, 3.2, 1.6) * v_d.z * smoothstep(0.30, 0.62, d) * smoothstep(0.42, 0.62, cloudy(q * 0.16 + v_d.y * 9.0))) * a; // here and there its edge still glows
 	} else if (k > 4.5) {
-		// a cone on a piece of even width; it streams outwards, fast at the hole, and tears into rags where it is thin
-		float t = q.x * 0.5 + 0.5, wide = mix(0.07, 0.95, t), y = q.y / wide, w = abs(y), n = cloudy(vec2(t * 0.55 - clock * 0.62 - v_d.y * 7.0, q.y * 0.20 + v_d.y * 3.1)), n2 = cloudy(vec2(t * 1.5 - clock * 1.45 - v_d.y * 3.0, q.y * 0.55 + v_d.y * 5.3));
-		float edge = (1.0 - smoothstep(0.10, 0.90, w + (n - 0.5) * 1.2 * t)) * smoothstep(1.0, 0.75, abs(q.y)), body = edge * pow(1.0 - t, 1.1) * (0.20 + 1.5 * n2), core = exp(-w * w * 9.0) * pow(1.0 - t, 2.6);
-		a = clamp(body + core * 0.8, 0.0, 1.0) * v_c.a; float hot = clamp((body * 1.3 + core) * v_d.z, 0.0, 1.0);
-		o = v_c.rgb * (0.55 + 0.75 * n2 + 0.5 * core) * a + mix(vec3(1.10, 0.80, 0.40), vec3(6.0, 5.0, 3.0), hot) * hot * v_c.a;
+		// a spray on a piece of even width: hard and white at the hole, threads that fly apart along their own rays, torn into points long before its end. A soft cone with a wide pale end was a white feather stuck into the ship
+		float t = q.x * 0.5 + 0.5, wide = mix(0.10, 0.95, pow(t, 0.8)), y = q.y / wide, w = abs(y), n = cloudy(vec2(t * 0.30 - clock * 0.55 - v_d.y * 7.0, y * 0.16 + v_d.y * 3.1)), n2 = cloudy(vec2(t * 0.75 - clock * 1.30 - v_d.y * 3.0, y * 0.42 + v_d.y * 5.3));
+		float edge = 1.0 - smoothstep(0.25, 1.0, w + (n - 0.5) * 0.9), core = exp(-w * w * 5.0) * pow(1.0 - t, 3.0), full = edge * pow(1.0 - t, 1.6) * (0.25 + 1.5 * n2) + core;
+		a = 0.92 * smoothstep(-0.20, 0.20, full * v_c.a * 1.5 - 0.06 - bayer4(FRAGCOORD.xy)); float hot = clamp((full * 1.2) * v_d.z, 0.0, 1.0);
+		o = v_c.rgb * (0.20 + 0.35 * n2 + 0.75 * smoothstep(0.1, 0.9, full)) * a + mix(vec3(1.10, 0.80, 0.40), vec3(6.0, 5.0, 3.0), hot) * hot * a;
 	} else {
 		float r = length(q), n = cloudy(q * 0.17 + v_d.y * 1.7), n2 = cloudy(q * 0.41 + v_d.y * 0.7 + n * 0.10), n3 = cloudy(q * 1.15 + v_d.y * 2.3 + n2 * 0.12);
 		float s = smoothstep(1.0, 0.12, r + (n - 0.5) * 0.85 + (n3 - 0.5) * 0.5) * smoothstep(1.0, 0.85, max(abs(q.x), abs(q.y))), h = clamp(v_d.z * s * (0.30 + 0.95 * n2 + 0.55 * n3) - 0.12, 0.0, 2.0);
