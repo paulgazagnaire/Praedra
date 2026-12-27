@@ -29,13 +29,17 @@ global uniform float space_grey;
 global uniform float space_grey_place; // the same for everything that is not a ship: until the battle starts for the first time the place keeps most of its colours
 uniform float of_ship = 0.0;
 uniform vec3 grey_as = vec3(0.70, 0.74, 0.78);
-vec3 grey(vec3 c) {
+uniform float stands_lit = 0.0; // a hull is lighter while the battle stands still (order 180): one finds one's ships by themselves and not by the rings round them. 1 = a dark plate twice as light; what is light already hardly changes, so no enemy turns from orange to cream. It comes and goes with the grey
+float stands(float how) { return how * (1.0 + stands_lit) / (1.0 + stands_lit * how); }
+vec3 grey_on(vec3 c, vec3 there) { // c is added to what is there already: only the step from the one to the other counts. Each lamp lifted by itself, as if it fell on a black plate, makes a burning ship glare as soon as the battle stands
 #ifdef KEEPS_COLOUR
 	return c;
 #else
-	return mix(c, dot(c, vec3(0.30, 0.55, 0.15)) * grey_as, mix(space_grey_place, space_grey, of_ship));
+	float under = dot(there, vec3(0.30, 0.55, 0.15));
+	return mix(c, (stands(under + dot(c, vec3(0.30, 0.55, 0.15))) - stands(under)) * grey_as, mix(space_grey_place, space_grey, of_ship));
 #endif
 }
+vec3 grey(vec3 c) { return grey_on(c, vec3(0.0)); }
 vec3 stored(vec3 c) { // what light() adds up
 #ifdef BEHIND // drawn into the small picture of what is behind the battle (SpaceBehind): the light as it is; curve, grey and dots come when that is laid under the ships
 	return c;
@@ -92,7 +96,7 @@ vec3 stored_on_toned(vec3 c, vec3 b, vec3 toned) { // b: the light that is there
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	return grey(untone(to_linear(to_srgb(tone(b + c)) - to_srgb(toned))));
 #else
-	return grey(tone(b + c) - toned) * STORE;
+	return grey_on(tone(b + c) - toned, toned) * STORE;
 #endif
 }
 vec3 stored_on(vec3 c, vec3 b) { return stored_on_toned(c, b, tone(b)); }

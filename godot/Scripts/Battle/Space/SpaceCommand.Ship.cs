@@ -58,7 +58,7 @@ public partial class SpaceCommand
     /// <summary>All that are chosen, four in a row, each with its hull and its shield; a click picks one of them.</summary>
     void Several(SpacePane p, Rules.ShipView[] ships, float x0, float high)
     {
-        const float CellWide = 84, CellHigh = 62; int rows = (ships.Length + 3) / 4; float top = high - 26 - rows * CellHigh, y0 = top - 44; p.Box = new Rect2(x0, y0, ShipWide, high - y0); p.Dark = new Rect2(x0 + 34, y0 + 40, ShipWide, high - y0); p.Words(x0, y0, $"{ships.Length} ships", Bright, 32);
+        const float CellWide = 84, CellHigh = 62; int rows = (ships.Length + 3) / 4; float top = high - 26 - rows * CellHigh, y0 = top - 44; p.Box = new Rect2(x0, y0, ShipWide, high - y0); p.Dark = new Rect2(x0 + 34, y0 + 40, ShipWide, high - y0); p.Words(x0, y0, $"{ships.Length} ships", Bright, 32); if (_loose.Count > 0) p.Words(x0 + SpacePane.Wide($"{ships.Length} ships", 32) + 12, y0 + 14, $"and {_loose.Count} squadron{(_loose.Count == 1 ? "" : "s")}", Look.Soft);
         for (int i = 0; i < ships.Length; i++)
         {
             var s = ships[i]; var box = new Rect2(x0 + i % 4 * CellWide, top + i / 4 * CellHigh, CellWide - 6, CellHigh - 6); bool hot = _overPanel && box.HasPoint(Pointer), hurt = s.Hull < s.Class.HullMilli * Weak1; if (hot) p.Fill(box.Position.X, box.Position.Y, box.Size.X, box.Size.Y, Look.Line);
