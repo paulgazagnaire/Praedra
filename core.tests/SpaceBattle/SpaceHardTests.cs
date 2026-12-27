@@ -19,10 +19,11 @@ public class SpaceHardTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T695: Hard mostly charges, and not always, where it is come to, and where it attacks with three big ships or more that are about equally fast.
-    // Where it hunts certain ships, or came for a place with unlike ones, it only presses; nor do Normal and Easy ever charge
+    // In a fight whose row says `Charge/2` about every second time. Where it hunts certain ships, or came for a place with unlike ones, it only presses; nor do Normal and Easy ever charge
     [Theory]
     [InlineData("the-canyon", AdmiralPlan.Charge), InlineData("no-cover", AdmiralPlan.Charge), InlineData("rose-weather", AdmiralPlan.Charge)]
     [InlineData("burn-the-books", AdmiralPlan.Charge), InlineData("no-way-out", AdmiralPlan.Charge), InlineData("thunderheads", AdmiralPlan.Charge)]
+    [InlineData("night-shift", AdmiralPlan.Charge)]
     [InlineData("the-convoy", AdmiralPlan.Press), InlineData("among-the-dead", AdmiralPlan.Press)]
     public void HowItComes(string id, AdmiralPlan mostly)
     {
@@ -31,7 +32,9 @@ public class SpaceHardTests(ITestOutputHelper output)
         int Takes(AdmiralGrade grade, AdmiralPlan plan) => Enumerable.Range(1, Numbers).Count(n => { var a = new ComputerAdmiral(1 - fight.Side, grade, (ulong)n); a.Think(view); return a.Plan == plan; });
         int hard = Takes(AdmiralGrade.Hard, mostly);
         output.WriteLine($"{hard} of {Numbers}");
-        if (mostly == AdmiralPlan.Press) Assert.Equal(Numbers, hard); else Assert.InRange(hard, Numbers * 65 / 100, Numbers - 1);
+        if (mostly == AdmiralPlan.Press) Assert.Equal(Numbers, hard);
+        else if (fight.ChargeEven) Assert.InRange(hard, Numbers * 30 / 100, Numbers * 70 / 100); // `Charge/2` in the row: two ways to come, neither of them the rule
+        else Assert.InRange(hard, Numbers * 65 / 100, Numbers - 1);
         Assert.Equal(0, Takes(AdmiralGrade.Normal, AdmiralPlan.Charge)); Assert.Equal(0, Takes(AdmiralGrade.Easy, AdmiralPlan.Charge));
     }
 
