@@ -251,7 +251,8 @@ internal struct Pilot
             if (across > 0) lead = -lead; // plus = the nose is on the side the way must go
             long most = lead <= 0 ? 0 : SpaceMath.Scale(v, SpaceMath.Sin(Math.Min(lead, SpaceMath.QuarterTurn)));
             sideV = Math.Clamp(sideV, -most, most);
-            if (bend && v <= _top * Math.Min(_s.BendPercent, _next > 0 ? BendSteps[_s.Step(_next - 1)] : 100) / 100)
+            // in a curve it keeps the speed of the curve: jets that brake below it burn against the engines. rule: m7-space-battle §10.6 (order 183)
+            if (bend && v <= Math.Max(curve ? keeps : 0, _top * Math.Min(_s.BendPercent, _next > 0 ? BendSteps[_s.Step(_next - 1)] : 100) / 100))
             {
                 // the jets lean only while the nose is ahead on the side to which the way must turn. A new order in the middle of a turn often needs the other side, and for a way right astern
                 // there is no side: nothing would slow it down any more, it would glide the wrong way until its nose is round. rule: m7-space-battle §7.3
