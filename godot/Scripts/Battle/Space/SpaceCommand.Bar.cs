@@ -15,7 +15,7 @@ public partial class SpaceCommand
 
     IEnumerable<Can> Orders()
     {
-        var ships = _chosen.Select(i => _view.Ship(i)).Where(s => s != null).ToArray(); if (ships.Length == 0) yield break; bool moves = ships.Any(s => (s.State & 4) == 0);
+        var ships = _chosen.Select(i => _view.Ship(i)).Where(s => s != null).ToArray(); if (ships.Length == 0) { foreach (var c in LooseButtons()) yield return c; yield break; } bool moves = ships.Any(s => (s.State & 4) == 0);
         yield return new("Stop", Key.X, SpaceIcons.Stop, Not: !moves || ships.All(s => OrderOf(s.Id) == null && s.Motion.Speed == 0));
         yield return new("Back up", Key.B, SpaceIcons.Back, On: _backing || ships.All(s => OrderOf(s.Id)?.Kind == Rules.SpaceOrderKind.Back), Not: !moves);
         yield return new("Turn", Key.T, SpaceIcons.Turn, On: _turns);
@@ -42,7 +42,7 @@ public partial class SpaceCommand
     /// <summary>What a button does, in one line: its name, then what comes of it now.</summary>
     string BarWords(string name)
     {
-        var s = _view.Ship(_chosen[0]); switch (name)
+        if (_chosen.Count == 0) return WingWords(name); var s = _view.Ship(_chosen[0]); switch (name)
         {
             case "Stop": { float brakes = _chosen.Select(i => _view.Ship(i)).Max(q => q.Motion.Speed / (float)q.Class.Push * SpaceLog.Tenth); return brakes < 1 ? "Stop. It holds its place." : $"Stop. {(_chosen.Count > 1 ? "They stand" : "It stands")} in {Mathf.CeilToInt(brakes)} s, and {(_chosen.Count > 1 ? "hold their places" : "holds its place")}."; }
             case "Back up" when !_backing && _chosen.All(i => OrderOf(i)?.Kind == Rules.SpaceOrderKind.Back): return "Back up. It is on its way, stern first. Press again to say where to.";
@@ -67,7 +67,7 @@ public partial class SpaceCommand
     /// <summary>A button is pressed, with the mouse or by its key.</summary>
     void Do(string name)
     {
-        if (Watching) return; var pressed = Orders().FirstOrDefault(c => c.Name == name || c.Key == Key.L && name is "Launch" or "Come home"); int held = name == "Hold beam" ? _chosen.Select(HoldsBy).FirstOrDefault(i => i >= 0, -1) : -1; if (name is not "Hold beam") _holds = false; if (name is not "Strike") _strikes = false; switch (name)
+        if (Watching) return; if (LooseAlone && name is not ("Launch" or "Come home" or "Strike")) { Refuse(name == "Retreat" ? $"They cannot jump: {TacticalLook.KeyLabel(Key.L)} sends them to a ship" : NoShip, Pointer); return; } var pressed = Orders().FirstOrDefault(c => c.Name == name || c.Key == Key.L && name is "Launch" or "Come home"); int held = name == "Hold beam" ? _chosen.Select(HoldsBy).FirstOrDefault(i => i >= 0, -1) : -1; if (name is not "Hold beam") _holds = false; if (name is not "Strike") _strikes = false; switch (name)
         {
             case "Attack": NextManner(); break; case "Formation": _form = _form switch { null => Rules.FormationKind.Wedge, Rules.FormationKind.Wedge => Rules.FormationKind.Line, Rules.FormationKind.Line => Rules.FormationKind.Column, _ => null }; break; case "Quiet": Hush(); break; case "Field": SwitchField(); break; case "Hold beam": Holds1(); break; case "Launch": case "Come home": LaunchOrHome(); break; case "Strike": Strike1(); break;
             case "Stop": _turns = false; Give(_chosen.Select(Rules.SpaceOrder.Stop).ToArray()); break;

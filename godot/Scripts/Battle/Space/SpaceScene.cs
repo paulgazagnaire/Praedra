@@ -174,7 +174,7 @@ public partial class SpaceScene : Node3D
         AddChild(_rockRoot = new Node3D()); var rocks = place.Rocks; var skins = baked.Skins; _shade = baked.Shade; _banks = baked.Banks; _open = baked.Open; _bankMap = baked.BankMap; _bankSpan = baked.BankSpan;
         for (int i = 0; i < rocks.Count; i++)
         {
-            var m = new ShaderMaterial(); _rockMats.Add(m); m.Put("stone_map", skins[i].Stone); m.Put("stone_light", skins[i].Light); m.Put("stone_px", skins[i].Stone.GetWidth()); m.Put("middle", rocks[i].At);
+            var m = new ShaderMaterial(); _rockMats.Add(m); m.Put("stone_map", skins[i].Stone); m.Put("stone_light", skins[i].Light); m.Put("stone_px", skins[i].Stone.GetWidth()); m.Put("middle", rocks[i].At); m.Put("stone", SpaceRocks.Tone(rocks[i].Size));
             _rockRoot.AddChild(new MeshInstance3D { Mesh = SpaceRocks.Mesh(rocks[i]), Transform = SpaceRocks.Place(rocks[i]), MaterialOverride = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); // its shadows are finished
             yield return "a rock";
         }
@@ -242,11 +242,13 @@ public partial class SpaceScene : Node3D
 
     /// <summary>In the order view yours are blue, enemies orange (check O3).</summary>
     static Vector3 GreyAs(bool you) => you ? new(0.50f, 0.95f, 1.75f) : new(1.85f, 0.72f, 0.36f);
+    /// <summary>How much lighter a hull is while the battle stands still: so much for the longest, up to two and a half times as much for the smallest, which cover the fewest dots.</summary>
+    public float StandsLit; float Lighter(SpaceShips.Kind k) => StandsLit * (1 + 1.5f * Math.Clamp(MathF.Log(Big / k.Length) / MathF.Log(Big / Little), 0, 1)); const float Big = 1500, Little = 200; // metres; the biggest ships are longer than that and count as if they were not
     /// <summary>A ship of a log. Its engines burn by themselves, so it needs materials of its own.</summary>
     void Enter(SpaceLog log, int i, SpaceFlight flight)
     {
         var s = log.Ships[i]; var k = SpaceShips.Get(s.Class); var hull = (ShaderMaterial)k.Hull.Duplicate(); var lit = (ShaderMaterial)k.Lit.Duplicate();
-        lit.Put("long_half", k.Length / SpaceLook.Unit / 2); SpaceLamps.Fit(k, hull); hull.Put("coil", k.Coil); hull.Put("coil_flat", k.Flat ? 1f : 0f); foreach (var m in new[] { hull, lit }) { m.Put("grey_as", GreyAs(s.Hand)); m.Put("of_ship", 1f); }
+        lit.Put("long_half", k.Length / SpaceLook.Unit / 2); SpaceLamps.Fit(k, hull); hull.Put("coil", k.Coil); hull.Put("coil_flat", k.Flat ? 1f : 0f); foreach (var m in new[] { hull, lit }) { m.Put("grey_as", GreyAs(s.Hand)); m.Put("of_ship", 1f); } hull.Put("stands_lit", Lighter(k));
         var ship = new SpaceShip { Kind = k, You = s.Hand, Hull = hull, Lit = lit, Node = SpaceShips.Spawn(k, hull, lit), Flight = flight, Index = i, Phase = i * 1.7f }; Join(ship, _firstShips, _lines); MakeWreckage(ship);
     }
 

@@ -16,7 +16,8 @@ public sealed class Ice : SpaceMap
     public override SunLook Sun => new() { From = 318, Up = 23, Colour = new(1.0f, 0.965f, 0.915f), Strength = 1.30f, Above = new(0.080f, 0.105f, 0.125f), Below = new(0.050f, 0.105f, 0.115f) };
     public override GasLook Gas => new() { Deep = new(0.0004f, 0.0022f, 0.0034f), Middle = new(0.0030f, 0.0170f, 0.0220f), Bright = new(0.120f, 0.215f, 0.235f), Open = 0.97f, Banks = 0.70f, Shore = 0.16f, Low = 520, Amount = 0.30f, Seed = 3, Veils = 0.12f, VeilColour = new(0.010f, 0.018f, 0.024f), Fade = 0.0050f };
 
-    static readonly BodyLook Look = BodyLook.Of(BodyStuff.Ice) with { Glow = new Vector3(0.03f, 0.27f, 0.29f) };
+    // The ice is dark and clear and only white where it broke (IceForms.Floe): white all over it took the eye away from the ships (order 180).
+    static readonly BodyLook Look = BodyLook.Of(BodyStuff.Ice) with { Glow = new Vector3(0.03f, 0.27f, 0.29f), Pale = new Vector3(0.50f, 0.58f, 0.62f), Dust = new Vector3(0.60f, 0.68f, 0.72f), Inside = new Vector3(0.06f, 0.28f, 0.38f), Shine = 0.6f };
 
     public override void Sky(SpaceSky sky)
     {
@@ -27,7 +28,7 @@ public sealed class Ice : SpaceMap
 
     // ---------------------------------------------------------------- the plate
 
-    /// <summary>A piece lies between two cracks (degrees from the east over the north). Peaks: towers of ice pushed up on it, kilometres high. Shift: how far it has gone from its place, kilometres east and north; Turn: degrees; Snow: 1 all under snow, -1 swept bare; Lean: degrees it is tilted, about which side.</summary>
+    /// <summary>A piece lies between two cracks (degrees from the east over the north). Peaks: towers of ice pushed up on it, kilometres high. Shift: how far it has gone from its place, kilometres east and north; Turn: degrees; Snow: 1 all under frozen drifts, -1 none; Lean: degrees it is tilted, about which side.</summary>
     sealed record Piece(float From, float To, float East, float North, float Turn = 0, float Lean = 0, float About = 0, float Peaks = 0, float Snow = 0);
     // An Edict (2,964 m) turns only where 1.6 km are free on each side of its middle. In its 22 km field the street from start to start and one branch to each side, south of the west and of the east floe, have that: nothing may stand in the square. In the 15 km field every street is at least 1.3 km wide: at 1.02 km a Mandate (900 m) went in and could not turn any more.
     static readonly Piece[] Pieces = [new(0, 90, 1.15f, 0.90f, -2, Peaks: 0.13f), new(90, 150, -1.15f, 1.49f, 3, Snow: 1), new(150, 210, -1.54f, 0, -1.5f, Peaks: 0.20f), new(210, 270, -1.13f, -1.40f, -3, 6.5f, 200, Snow: -1), new(270, 318, 1.18f, -1.26f, 2), new(318, 360, 1.56f, -0.50f, -1)];
@@ -55,7 +56,8 @@ public sealed class Ice : SpaceMap
         });
         foreach (var f in floes) yield return f;
         (float x, float z, float size, int f)[] few = [(-6500, -2900, 380, 0), (-6400, 3100, 340, 1), (6700, -2300, 330, 2), (6650, 2100, 360, 0), (-4500, -5500, 300, 3), (-4600, 5300, 320, 2), (4700, -5400, 340, 1), (5600, 4750, 300, 3), (-2300, -6000, 130, 1), (-2500, 5900, 130, 0), (2900, -6100, 120, 2), (2800, 6200, 130, 1), (-6050, -3500, 95, 2), (6250, -2900, 110, 0), (-6000, 3750, 70, 1)]; int n = 0;
-        foreach (var (x, z, size, f) in few) { yield return new SpaceBody(bergs[size > 180 ? f : f + 4], BodyStuff.Ice, new Vector3(x, -0.1f * size, z), size, new Vector3(0.25f * MathF.Sin(n * 1.7f), n * 2.1f, 0.25f * MathF.Cos(n * 2.3f))) { Kind = size > 180 ? "medium" : "small", Look = Look }; n++; }
+        var lump = Look with { Dark = Look.Dark * 0.3f, Pale = Look.Pale * 0.3f, Dust = Look.Dust * 0.3f, Inside = Look.Inside * 0.6f, Shine = 0.4f }; // broken all round, so white all round: beside the dark floes they were the brightest things of all
+        foreach (var (x, z, size, f) in few) { yield return new SpaceBody(bergs[size > 180 ? f : f + 4], BodyStuff.Ice, new Vector3(x, -0.1f * size, z), size, new Vector3(0.25f * MathF.Sin(n * 1.7f), n * 2.1f, 0.25f * MathF.Cos(n * 2.3f))) { Kind = size > 180 ? "medium" : "small", Look = lump }; n++; }
     }
 
     public override bool Mixed => true;
