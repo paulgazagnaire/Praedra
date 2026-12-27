@@ -199,4 +199,36 @@ public class SpaceReserveTests
         Assert.Equal(shuts, b.View(0).Shut);
         if (ownWaits) Assert.Equal(FieldSwitch.Off, b.View(0).Ship(9)!.Field!.Switch);
     }
+
+    // m7-space-battle T701 (§31.1, §32): what stands behind `then` in a fleet of space-fights.csv waits in the Deep: it is in none of the two fleets that meet, it comes 20 s after the first of its side is lost, the enemy
+    // is told of nobody, and it makes another fight of it for the count (31.11). While there is room for them among the eight nobody waits: that row is refused
+    [Fact]
+    public void SomeOfANamedFightComeLater()
+    {
+        string design = Path.Combine(TestData.RepoRoot, "data", "design"); var plain = SpaceFight.Load(design, "what-the-hand-left") with { Later = Behind("") }; var fight = plain with { Later = Behind("Ark(Fang Ox)+Shiv") };
+        static ImmutableArray<ImmutableArray<FleetShip>> Behind(string line) => ImmutableArray.Create(ImmutableArray<FleetShip>.Empty, line.Length == 0 ? ImmutableArray<FleetShip>.Empty : SpaceFleet.Parse(line).Ships);
+        Assert.NotEqual(plain.Print, fight.Print);
+        var scene = fight.Scene(design, Real); int all = plain.Fleets[0].Ships.Length + plain.Fleets[1].Ships.Length;
+        Assert.Equal(8, plain.Fleets[1].Ships.Length); Assert.Equal((all, all + 2), (plain.Scene(design, Real).Ships.Length, scene.Ships.Length));
+        Assert.Equal(new[] { ("Ark", true), ("Shiv", true) }, scene.Ships.Skip(all).Select(s => (s.Class, s.Waits))); Assert.All(scene.Ships.Take(all), s => Assert.False(s.Waits));
+
+        var b = SB.Create(scene, Real, 1, true, true); b.Step(); Assert.Equal((2, 0), (b.View(1).Reserve.Length, b.View(0).Reserve.Length)); Assert.Equal(2, b.Fighters.Count(f => f.Squadron!.Carrier == all));
+        int lost = b.Ships.First(s => s.Side == 1 && s.Class.Small).Id; b.Ships[lost].Hull = 0; Until(b, () => b.Ships[lost].Gone, 5); int gone = b.Tick;
+        Until(b, () => !b.Ships[all].Gone, 210); Assert.InRange(b.Tick - gone, 199, 201); Assert.True(b.Ships[all + 1].Gone);
+    }
+
+    // m7-space-battle T701: the file itself
+    [Theory, InlineData("Barricade+Rake*7 then Ark*2", 2), InlineData("Barricade+Rake*7", 0), InlineData("Barricade+Rake*6 then Ark", -1), InlineData("Barricade+Rake*7 then Ark then Ark", -1)]
+    public void TheWordForItInTheFile(string fleet, int later)
+    {
+        string dir = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            string[] rows = File.ReadAllLines(Path.Combine(TestData.RepoRoot, "data", "design", SpaceFight.File)); string row = rows.Single(r => r.StartsWith("what-the-hand-left,", StringComparison.Ordinal)); int from = row.IndexOf("Barricade", StringComparison.Ordinal);
+            File.WriteAllLines(Path.Combine(dir, SpaceFight.File), [rows[0], row[..from] + fleet + row[row.IndexOf(',', from)..]]);
+            if (later < 0) { Assert.Throws<Praedra.Core.Data.DataLoadException>(() => SpaceFight.All(dir)); return; }
+            var fight = Assert.Single(SpaceFight.All(dir)); Assert.Equal((8, later, 0), (fight.Fleets[1].Ships.Length, fight.Later[1].Length, fight.Later[0].Length));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

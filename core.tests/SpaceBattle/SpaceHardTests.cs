@@ -18,12 +18,12 @@ public class SpaceHardTests(ITestOutputHelper output)
         return SB.Create(fight.Scene(Design, Real, n), Real, n, false, true);
     }
 
-    // m7-space-battle T695: Hard mostly charges, and not always, where it is come to, and where it attacks with three big ships or more that are about equally fast. Where three attack that are not it mostly comes from the side.
-    // Where it hunts certain ships or came for a place with unlike ships it does neither; nor do Normal and Easy ever charge
+    // m7-space-battle T695: Hard mostly charges, and not always, where it is come to, and where it attacks with three big ships or more that are about equally fast.
+    // Where it hunts certain ships, or came with unlike ones, it only presses; nor do Normal and Easy ever charge
     [Theory]
     [InlineData("the-canyon", AdmiralPlan.Charge), InlineData("no-cover", AdmiralPlan.Charge), InlineData("rose-weather", AdmiralPlan.Charge)]
     [InlineData("burn-the-books", AdmiralPlan.Charge), InlineData("no-way-out", AdmiralPlan.Charge), InlineData("thunderheads", AdmiralPlan.Charge)]
-    [InlineData("what-the-hand-left", AdmiralPlan.Flank), InlineData("the-convoy", AdmiralPlan.Press), InlineData("among-the-dead", AdmiralPlan.Press)]
+    [InlineData("what-the-hand-left", AdmiralPlan.Press), InlineData("the-convoy", AdmiralPlan.Press), InlineData("among-the-dead", AdmiralPlan.Press)]
     public void HowItComes(string id, AdmiralPlan mostly)
     {
         const int Numbers = 40;

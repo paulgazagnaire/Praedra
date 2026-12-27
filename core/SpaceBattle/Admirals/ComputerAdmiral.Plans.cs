@@ -48,6 +48,7 @@ public sealed partial class ComputerAdmiral
     private long _way;                             // from one to the other
     private int _axis;                             // and the heading
     private int _planAt, _round;                   // since when; Flank stands to starboard (+1) or to port (-1)
+    private bool _blocked;                         // on neither side is there room for all of them where their way would bend: nobody goes round
     private bool _changed;                         // this is no longer its first plan
     private readonly SortedDictionary<int, (long X, long Y)> _sentTo = new();
     private readonly List<(ShipView Ship, (long X, long Y) At)> _placed = new(); // where its ships are sent in this look
@@ -100,6 +101,7 @@ public sealed partial class ComputerAdmiral
         var foes = _p.Foes.Count > 0 ? Picture.Middle(_p.Foes.Select(f => f.M)) : (-from.X, -from.Y);
         Aim(from, foes); AimAtGoal(from, foes);
         _round = BetterSide();
+        if (AllAtOnce && !Roomy(_round)) { if (Roomy(-_round)) _round = -_round; else _blocked = true; }
         _planAt = _p.Tick;
         if (!_d.Plans) { Take(AdmiralPlan.Press); return; }
         var points = Points();
@@ -126,7 +128,7 @@ public sealed partial class ComputerAdmiral
         var all = new List<(AdmiralPlan, int)>
         {
             (AdmiralPlan.Press, 45 + stronger / 4 + (Hand ? 12 : 0) + (attacks ? 5 : defends ? -20 : 0) - cover * 2),
-            (AdmiralPlan.Flank, takes || Hunts || _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? Never : 35 + cover * 2 + (attacks ? 15 : defends ? -15 : 0)),
+            (AdmiralPlan.Flank, takes || Hunts || _blocked || _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? Never : 35 + cover * 2 + (attacks ? 15 : defends ? -15 : 0)),
             // worth nothing in its hands, so it leaves that to the player; a trial can still ask for it. It keeps its place in the list, or every draw after it would be another one. rule: m7-space-battle §30.3, §30.11
             (AdmiralPlan.Ambush, Never),
             (AdmiralPlan.StandOff, attacks || Hunts ? Never : 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? AtHome : 0)),
@@ -134,9 +136,8 @@ public sealed partial class ComputerAdmiral
         int bombers = _p.View.Fighters.Count(f => f.Side == _side && f.Class.Fighter!.Bomber);
         if (bombers >= StrikeFrom && bigFoes > 0 && _p.Big.Count > 0) all.Add((AdmiralPlan.StripAndStrike, 45 + Math.Min(30, bombers * 6)));
         if (_d.Specials && bigFoes == 1 && escorts * 4 < lone && _p.Small.Count >= 4 && _p.Big.Count > 0 && _p.Foes.Exists(f => !f.Class.Small && f.Class.Armoured)) all.Add((AdmiralPlan.Raid, 60 + (Hand ? 0 : 20) - stronger));
-        // the last one, so that every draw before it stays the same; who attacks with three big ships or more of unlike speed comes from the side instead, all together. rule: m7-space-battle §30.13
+        // the last one, so that every draw before it stays the same. rule: m7-space-battle §30.13
         if (_d.Charge && Charges) all.Add((AdmiralPlan.Charge, all.Max(a => a.Item2) + ChargeAhead));
-        else if (_d.Charge && attacks && _p.Big.Count > 2 && all[1].Item2 > Never) all[1] = (AdmiralPlan.Flank, all.Max(a => a.Item2) + ChargeAhead);
         return all;
     }
 
@@ -318,20 +319,38 @@ public sealed partial class ComputerAdmiral
     /// <summary>All of them round the side without a stop: one way with a bend in it, at the paces with which they arrive together, side by side in the order they have when they set out. rule: m7-space-battle §30.3 (All at once)</summary>
     private void Bend()
     {
-        long along = Math.Max(FormsAt, _way * BendPercent / 100), aside = _round * BendAsideMm;
         if (_pace.Count == 0)
         {
-            var bend = Off(along, aside);
-            int look = SpaceMath.Direction(_theirs.X - bend.X, _theirs.Y - bend.Y); long sin = SpaceMath.Sin(look), cos = SpaceMath.Cos(look);
-            var line = _p.Big.Where(s => !Picture.Drifts(s)).OrderBy(s => SpaceMath.Scale(s.Motion.Xmm - _home.X, cos) - SpaceMath.Scale(s.Motion.Ymm - _home.Y, sin)).ThenBy(s => s.Id).ToList();
-            (long X, long Y) Beside((long X, long Y) p, int i) { long a = (2 * i - line.Count + 1) * BesideMm / 2; return (p.X + SpaceMath.Scale(a, cos), p.Y - SpaceMath.Scale(a, sin)); }
-            for (int i = 0; i < line.Count; i++) _bend[line[i].Id] = Spot(line[i], Beside(bend, i));
+            var (line, bend, look) = Corner(_round);
+            for (int i = 0; i < line.Count; i++) { _bend[line[i].Id] = Spot(line[i], Beside(bend, look, i, line.Count)); _placed.Add((line[i], _bend[line[i].Id])); } // two of them never turn at the same corner
             Paces();
-            for (int i = 0; i < line.Count; i++) Send(line[i], Spot(line[i], Beside(_theirs, i)), line[i].Class.SideOn ? null : look, _bend[line[i].Id]);
+            for (int i = 0; i < line.Count; i++) Send(line[i], Spot(line[i], Beside(_theirs, look, i, line.Count)), line[i].Class.SideOn ? null : look, _bend[line[i].Id]);
         }
         long back = _p.Big.Where(s => !Picture.Drifts(s)).Select(Along).DefaultIfEmpty(_way).Min();
         Screen(back); // the scouts look ahead on the straight way, no further than the big ones have come: else they are there half a minute before anybody else
         if (back > _way - ThereMm || _p.Big.TrueForAll(s => s.Order == null) && _p.Tick - _planAt > GatherS * 10) Change(AdmiralPlan.Press); // nobody there: on from here
+    }
+
+    /// <summary>Where the way round this side bends, the heading from there, and the big ships from port to starboard of it.</summary>
+    private (List<ShipView> Line, (long X, long Y) At, int Look) Corner(int side)
+    {
+        var bend = Off(Math.Max(FormsAt, _way * BendPercent / 100), side * BendAsideMm);
+        int look = SpaceMath.Direction(_theirs.X - bend.X, _theirs.Y - bend.Y); long sin = SpaceMath.Sin(look), cos = SpaceMath.Cos(look);
+        return (_p.Big.Where(s => !Picture.Drifts(s)).OrderBy(s => SpaceMath.Scale(s.Motion.Xmm - _home.X, cos) - SpaceMath.Scale(s.Motion.Ymm - _home.Y, sin)).ThenBy(s => s.Id).ToList(), bend, look);
+    }
+
+    /// <summary>The place of the ship with this number in a line of so many, across this heading.</summary>
+    private static (long X, long Y) Beside((long X, long Y) p, int look, int i, int of)
+    {
+        long a = (2 * i - of + 1) * BesideMm / 2;
+        return (p.X + SpaceMath.Scale(a, SpaceMath.Cos(look)), p.Y - SpaceMath.Scale(a, SpaceMath.Sin(look)));
+    }
+
+    /// <summary>There is room at that corner for every one of them where it belongs in the line. rule: m7-space-battle §30.3 (All at once)</summary>
+    private bool Roomy(int side)
+    {
+        var (line, bend, look) = Corner(side);
+        return Enumerable.Range(0, line.Count).All(i => Free(line[i].Class, Beside(bend, look, i, line.Count)));
     }
 
     /// <summary>To starboard or to port of the straight way: where more rocks and clouds hide the ships. rule: m7-space-battle §30.3 (Flank)</summary>
