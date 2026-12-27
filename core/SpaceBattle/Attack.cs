@@ -94,6 +94,7 @@ internal sealed class AttackFlights
             if (s.Best != null) yield break;
         }
         foreach (var w in _planner.Escort(s)) yield return w;
+        if (s.Best == null && s.Kept && s.Q.Stands && s.Attack.Post.Kind is PostKind.Astern or PostKind.Waiting) s.Kept = false; // under fire a slow way is not kept for being nearly as good. rule: m7-space-battle §10.7
         if (s.Best == null && s.Kept) yield break; // there is one, but not worth a turn-about: no worse one instead. rule: m7-space-battle §10.12
         if (s.Attack.Post.Kind is PostKind.Astern or PostKind.Waiting && !s.OnlyClear && (s.Best == null ? s.Q.UnderFire && _planner.NeverStands(s.Q.Class) : _planner.StandsUnderFire(s.Q, s.Best.Plan.Frames)))
         {
