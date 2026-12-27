@@ -19,13 +19,13 @@ public sealed partial record SpaceFight
     /// <summary>The <see cref="Print"/> of the fight that was counted: another one means that the fight has changed since, and the number is an old one.</summary>
     public string CountedFor { get; init; } = "";
 
-    /// <summary>Eight letters that change when the place, a fleet, the player's side, who attacks or the task does. rule: m7-space-battle §31.11</summary>
+    /// <summary>Eight letters that change when the place, a fleet, the player's side, who attacks, the task or the plans of the enemy do. rule: m7-space-battle §31.11</summary>
     public string Print
     {
         get
         {
             uint h = 2166136261; // FNV-1a, 32 bits
-            foreach (char c in $"{Ground}|{Side}|{Attacker}|{string.Join("/", Fleets.Select(f => f.Line))}|{Task}") h = unchecked((h ^ c) * 16777619);
+            foreach (char c in $"{Ground}|{Side}|{Attacker}|{string.Join("/", Fleets.Select(f => f.Line))}|{Task}{(Undrawn.IsEmpty ? "" : $"|{string.Join("+", Undrawn)}")}") h = unchecked((h ^ c) * 16777619);
             return h.ToString("x8", CultureInfo.InvariantCulture);
         }
     }
