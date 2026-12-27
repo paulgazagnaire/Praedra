@@ -19,10 +19,11 @@ public class SpaceHardTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T695: Hard mostly charges, and not always, where it is come to, and where it attacks with three big ships or more that are about equally fast.
-    // Where it hunts certain ships, or came for a place with unlike ones, it only presses; nor do Normal and Easy ever charge
+    // In a fight whose row says `Charge/2` or `Charge/3` about every second or third time. Where it hunts certain ships, or came for a place with unlike ones, it only presses; nor do Normal and Easy ever charge
     [Theory]
     [InlineData("the-canyon", AdmiralPlan.Charge), InlineData("no-cover", AdmiralPlan.Charge), InlineData("rose-weather", AdmiralPlan.Charge)]
     [InlineData("burn-the-books", AdmiralPlan.Charge), InlineData("no-way-out", AdmiralPlan.Charge), InlineData("thunderheads", AdmiralPlan.Charge)]
+    [InlineData("night-shift", AdmiralPlan.Charge), InlineData("black-morning", AdmiralPlan.Charge)]
     [InlineData("the-convoy", AdmiralPlan.Press), InlineData("among-the-dead", AdmiralPlan.Press)]
     public void HowItComes(string id, AdmiralPlan mostly)
     {
@@ -31,7 +32,9 @@ public class SpaceHardTests(ITestOutputHelper output)
         int Takes(AdmiralGrade grade, AdmiralPlan plan) => Enumerable.Range(1, Numbers).Count(n => { var a = new ComputerAdmiral(1 - fight.Side, grade, (ulong)n); a.Think(view); return a.Plan == plan; });
         int hard = Takes(AdmiralGrade.Hard, mostly);
         output.WriteLine($"{hard} of {Numbers}");
-        if (mostly == AdmiralPlan.Press) Assert.Equal(Numbers, hard); else Assert.InRange(hard, Numbers * 65 / 100, Numbers - 1);
+        if (mostly == AdmiralPlan.Press) Assert.Equal(Numbers, hard);
+        else if (fight.ChargeOneIn > 0) Assert.InRange(hard, Numbers * 60 / 100 / fight.ChargeOneIn, Numbers * 140 / 100 / fight.ChargeOneIn); // two ways to come, neither of them the rule
+        else Assert.InRange(hard, Numbers * 65 / 100, Numbers - 1);
         Assert.Equal(0, Takes(AdmiralGrade.Normal, AdmiralPlan.Charge)); Assert.Equal(0, Takes(AdmiralGrade.Easy, AdmiralPlan.Charge));
     }
 
@@ -189,35 +192,36 @@ public class SpaceHardTests(ITestOutputHelper output)
         Assert.True(went >= 2, $"only {went} of four starts let it go at all");
     }
 
-    // m7-space-battle T699: who came for a place wins the fight first. Among the Dead, four starts: how often Hard sends a big ship to stand there while two big enemies are within 5 km of it and nobody has
-    // stood there for most of the time yet, and how often without the rule
-    [Fact]
-    public void FirstTheFightThenThePlace()
+    // m7-space-battle T699: who came for a place wins the fight first. Among the Dead, four starts: for how many seconds a big ship of Hard is told to stand there while two big enemies are within 5 km of it and nobody has
+    // stood there for most of the time yet, and for how many without the rule. The order to stand there is the one without a heading: every move of the fight has one, and some of them end at the place because the fight is there.
+    // Until 2026-12-27 it counted how often a move to the place was ordered, whatever it was for: 286 of 307 were one Mandate, told again twice a second, and a third Dodger in the row ended that
+    // So it asks both: the row as it is, and the fight for which the rule was written, with its old fleet and its old time
+    [Theory, InlineData("", ""), InlineData("Jubilee(Swift*2 Fang*2 Ox*2)+Rake+Shiv+Grudge(Fang)+Dodger*2", "hold: Roll Call for 240 s")]
+    public void FirstTheFightThenThePlace(string old, string task)
     {
+        var row = Led.Single(f => f.Id == "among-the-dead"); if (old != "") row = row with { Fleets = row.Fleets.SetItem(1, SpaceFleet.Parse(old)), Task = task };
         int Parked(AdmiralDials dials)
         {
             int parked = 0;
             Parallel.For(1, 5, n =>
             {
-                var b = Start("among-the-dead", (ulong)n, out var fight); int side = 1 - fight.Side; var place = b.Scene.Task!.Place!.Value;
-                var a = new ComputerAdmiral(side, dials with { OnlyPlan = 1 + (int)AdmiralPlan.Press }, (ulong)n); var you = new SimpleEnemy(fight.Side);
+                var b = SB.Create(row.Scene(Design, Real, (ulong)n), Real, (ulong)n, false, true); int side = 1 - row.Side; var place = b.Scene.Task!.Place!.Value;
+                var a = new ComputerAdmiral(side, dials with { OnlyPlan = 1 + (int)AdmiralPlan.Press }, (ulong)n); var you = new SimpleEnemy(row.Side);
                 while (b.Result == null && b.Tick < 2400)
                 {
                     b.Step();
-                    foreach (var o in a.Think(b.View(side)))
-                    {
-                        if (o is { Kind: SpaceOrderKind.Move, Points: { IsEmpty: false } way } && o.Ship < b.Ships.Count && b.Ships[o.Ship] is { Class.Small: false } s && place.Has(way[^1].X, way[^1].Y)
-                            && b.Ships.Count(f => f.Side != side && !f.Gone && !f.Class.Small && SpaceMath.Length(f.Motion.Xmm - s.Motion.Xmm, f.Motion.Ymm - s.Motion.Ymm) < 5_000_000) > 1
-                            && b.View(side).TaskHeld.Ticks * 100 < b.Scene.Task.Ready * 60) Interlocked.Increment(ref parked);
-                        b.Submit(o);
-                    }
-                    foreach (var o in you.Think(b.View(fight.Side))) b.Submit(o);
+                    if (b.Tick % 10 == 0 && b.View(side).TaskHeld.Ticks * 100 < b.Scene.Task.Ready * 60)
+                        foreach (var s in b.Ships.Where(s => s.Side == side && !s.Gone && !s.Class.Small))
+                            if (s.CurrentOrder is { Kind: SpaceOrderKind.Move, Facing: null, Points: { IsEmpty: false } way } && place.Has(way[^1].X, way[^1].Y)
+                                && b.Ships.Count(f => f.Side != side && !f.Gone && !f.Class.Small && SpaceMath.Length(f.Motion.Xmm - s.Motion.Xmm, f.Motion.Ymm - s.Motion.Ymm) < 5_000_000) > 1) Interlocked.Increment(ref parked);
+                    foreach (var o in a.Think(b.View(side))) b.Submit(o);
+                    foreach (var o in you.Think(b.View(row.Side))) b.Submit(o);
                 }
             });
             return parked;
         }
         var hard = Real.Admirals[(int)AdmiralGrade.Hard]; int later = Parked(hard), atOnce = Parked(hard with { PlaceLater = false });
-        output.WriteLine($"sent to the place under fire: {later}, without the rule {atOnce}");
+        output.WriteLine($"told to stand at the place under fire: {later} s, without the rule {atOnce} s");
         Assert.True(atOnce >= 40); Assert.True(later * 3 <= atOnce);
     }
 
