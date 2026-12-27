@@ -40,6 +40,7 @@ void vertex() {
 		float grown = max(half_w, pixel * (v_d.x == 0.0 ? 1.0 : shell ? 1.7 : 0.75)); // never thinner than a pixel and a half, or it would flicker; dimmer instead
 		v_c.rgb *= half_w > 0.0 ? mix(1.0, half_w / grown, shell ? 0.2 : 0.6) : 1.0;
 		if (v_d.x > 7.5 && v_d.x < 8.5) v_d.z = dot(s, sun_dir); // its lit side
+		if (MODEL_MATRIX[2].z > 1.5) { float way = mix(MODEL_MATRIX[2].x, MODEL_MATRIX[2].y, step(0.5, t)); s = normalize(cross(vec3(cos(way), 0.0, sin(way)), eye - a - along * t)); } // a piece of a band that bends: its edge stands across the band, not across the piece
 		at = a + along * t + s * v_q.y * grown; v_side = vec2(v_q.y * grown, grown);
 	}
 	VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz; if (v_d.x > 8.5) VERTEX *= max(0.3, 1.0 - 350.0 / length(VERTEX)); // nearer along the line of sight: the hull it stands round does not cut it off, and it stays where it is on the screen
@@ -60,7 +61,7 @@ void fragment() {
 	} else if (k < 2.5) {
 		float w = abs(q.y), t = q.x * 0.5 + 0.5;
 		if (v_d.z < 0.0) o = v_c.rgb * mix(vec3(1.0, 0.90, 0.72), vec3(1.0), t * t) * exp(-w * w * (5.0 + 60.0 * smoothstep(0.90, 1.0, t))) * (0.05 + 0.95 * t * t) * smoothstep(0.0, 0.15, t) * smoothstep(1.0, 0.97, t) * v_c.a; // a shell: pointed head, dying tail
-		else o = v_c.rgb * exp(-w * w * 3.0) * max(v_d.z, smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.93, t)) * v_c.a; // 1: a piece of a longer line, its ends do not fade
+		else o = v_c.rgb * exp(-w * w * 3.0) * max(v_d.z, smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.93, t)) * (1.0 - max(v_d.y, 0.0) * (1.0 - t) + min(v_d.y, 0.0) * t) * v_c.a; // 1: a piece of a longer line, its ends do not fade; its second number: how much darker the one end is (above 0: where it begins)
 	} else if (k < 3.5) {
 		bool piece = k > 3.1; float t = q.x * 0.5 + 0.5; if (piece) t = mix(v_d.z, v_d.w, t); // one piece of a trail: from which part of it to which
 		float wob = (cloudy(vec2(t * 0.9, v_d.y * 5.0)) - 0.5) * (piece ? 0.0 : v_d.z) * smoothstep(0.0, 0.75, 1.0 - t);
