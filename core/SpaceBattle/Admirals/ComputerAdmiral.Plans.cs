@@ -4,6 +4,7 @@ namespace Praedra.Core.SpaceBattle;
 public sealed partial class ComputerAdmiral
 {
     // the way in. rule: m7-space-battle §30.3
+    private const int Never = -1000;              // the points of a plan that makes no sense here
     private const int StepTicks = 10;              // so often it looks at the ships on their way
     private const int GatherS = 45, GatherPercent = 12; // so long into the battle a line stands so far along the way: whoever is fast over there runs into all of it; then it goes on, and nobody waits for the last one. At 30 it was still turning when they came. DEFAULT
     private const long FromThemMm = 10_500_000;    // but no further from where they stood than this: in a wide field the line of whoever comes was left behind, and the first shell fell after 75 s (T208). DEFAULT
@@ -72,6 +73,7 @@ public sealed partial class ComputerAdmiral
         foreach (var (plan, p) in points)
         {
             int with = p + _rng.NextInt(0, Whim); // drawn for each plan, so that one more plan changes nothing for the others
+            if (_d.OnlyPlan == 0 && (p <= Never || _p.View.Scene.Undrawn.Contains(plan))) continue; // it makes no sense here, or the fight leaves it out. rule: m7-space-battle §31.1
             if (_d.OnlyPlan > 0 ? (int)plan == _d.OnlyPlan - 1 : with > most) (best, most) = (plan, with);
         }
         Take(best);
@@ -90,10 +92,10 @@ public sealed partial class ComputerAdmiral
         var all = new List<(AdmiralPlan, int)>
         {
             (AdmiralPlan.Press, 45 + stronger / 4 + (Hand ? 12 : 0) + (attacks ? 5 : defends ? -20 : 0) - cover * 2),
-            (AdmiralPlan.Flank, takes || Hunts || _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? -1000 : 35 + cover * 2 + (attacks ? 15 : defends ? -15 : 0)),
+            (AdmiralPlan.Flank, takes || Hunts || _p.Big.Count + _p.Small.Count / 3 < 2 || _p.Big.Count == 0 ? Never : 35 + cover * 2 + (attacks ? 15 : defends ? -15 : 0)),
             // worth nothing in its hands, so it leaves that to the player; a trial can still ask for it. It keeps its place in the list, or every draw after it would be another one. rule: m7-space-battle §30.3, §30.11
-            (AdmiralPlan.Ambush, -1000),
-            (AdmiralPlan.StandOff, attacks || Hunts ? -1000 : 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? AtHome : 0)),
+            (AdmiralPlan.Ambush, Never),
+            (AdmiralPlan.StandOff, attacks || Hunts ? Never : 45 + reach / 2 + (Hand ? 5 : -5) + (defends ? AtHome : 0)),
         };
         int bombers = _p.View.Fighters.Count(f => f.Side == _side && f.Class.Fighter!.Bomber);
         if (bombers >= StrikeFrom && bigFoes > 0 && _p.Big.Count > 0) all.Add((AdmiralPlan.StripAndStrike, 45 + Math.Min(30, bombers * 6)));

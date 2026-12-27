@@ -140,6 +140,33 @@ public class SpaceStrongerTests
         Assert.True(went >= 12, $"only {went} on their way");
     }
 
+    // m7-space-battle T646 (§31.1): a fight can leave a plan of the enemy out (column undrawn): it never draws that one there, draws the same as before whenever it would have drawn another, and still has one when
+    // everything is left out; the record of the battle keeps it, and the fight has to be counted anew
+    [Fact]
+    public void AFightCanLeaveAPlanOut()
+    {
+        var fight = SpaceFight.All(Design).Single(f => f.Id == "thunderheads") with { Undrawn = ImmutableArray<AdmiralPlan>.Empty };
+        AdmiralPlan Draws(SpaceFight f, ulong n)
+        {
+            var b = SB.Create(f.Scene(Design, Real, n), Real, n, false, false); var foe = new ComputerAdmiral(1 - f.Side, AdmiralGrade.Normal, n);
+            b.Step(); foe.Think(b.View(1 - f.Side)); return foe.Plan;
+        }
+        var free = Enumerable.Range(1, 24).Select(n => Draws(fight, (ulong)n)).ToList();
+        foreach (var plan in new[] { AdmiralPlan.Press, AdmiralPlan.Flank })
+        {
+            Assert.Contains(plan, free);
+            var without = Enumerable.Range(1, 24).Select(n => Draws(fight with { Undrawn = ImmutableArray.Create(plan) }, (ulong)n)).ToList();
+            Assert.DoesNotContain(plan, without);
+            Assert.All(free.Zip(without), d => Assert.True(d.First == plan || d.First == d.Second, $"{d.First} became {d.Second}"));
+        }
+        var none = fight with { Undrawn = Enum.GetValues<AdmiralPlan>().ToImmutableArray() };
+        Assert.Equal(AdmiralPlan.Press, Draws(none, 1));
+        Assert.NotEqual(fight.Print, none.Print);
+        var battle = SB.Create(none.Scene(Design, Real, 1), Real, 1, false, true); battle.Step();
+        Assert.Equal(none.Undrawn.ToArray(), SpaceRecord.Of(battle.Record.Lines()).Undrawn.ToArray());
+        Assert.Equal(battle.Record.Lines(), SpaceRecord.Of(battle.Record.Lines()).Lines());
+    }
+
     private static (SB Battle, Action<int> Until) With(int side, AdmiralPlan plan, ulong n, int attacker = -1)
     {
         var b = SB.Create(Meet("shallows", "Decree+Decree II+Statute+Warrant*2+Writ*2", "Rake*2+Grudge+Hauler+Wasp*3", n) with { Attacker = attacker }, Real, n, false, false);
