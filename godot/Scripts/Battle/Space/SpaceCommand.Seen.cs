@@ -16,7 +16,7 @@ public partial class SpaceCommand
     public IEnumerable<(int Ship, Vector2 At, Rect2 Box)> EdgeMarks => _edge.Select(e => (e.Ship, e.At, e.Box)); public bool Shows(Vector3 at) => Open(at);
     /// <summary>For the checks: the circle of a ship so long at this place is in the picture and under nothing that is written.</summary>
     public bool Holds(Vector3 at, float length) { float slant = Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)), w = length * RingWide / Pixel(); var half = new Vector2(w, w * slant); var box = new Rect2(Screen(at) - half, half * 2); return new Rect2(Vector2.Zero, GetViewportRect().Size).Encloses(box) && !Taken().Any(t => t.Intersects(box)); }
-    public bool Whole(int ship) => Holds(_s.Ships[ship].Node.Position, _s.Ships[ship].Long); /* the hull without its ring */ public bool HullFree(int ship) => Holds(_s.Ships[ship].Node.Position, _s.Ships[ship].Long * 0.5f / RingWide);
+    public bool Whole(int ship) => Holds(_s.Ships[ship].Node.Position, _s.Ships[ship].Long); /* the hull without its ring */ public bool HullFree(int ship) => Holds(_s.Ships[ship].Node.Position, _s.Ships[ship].Long * 0.5f / RingWide); /* four fifths of it */ public bool MostlyFree(int ship) => Holds(_s.Ships[ship].Node.Position, _s.Ships[ship].Long * 0.5f / RingWide * MostOfIt);
 
     /// <summary>Where the picture is free: what is written or pressed lies over the rest.</summary>
     IEnumerable<Rect2> Taken() => Places(false);
