@@ -3,7 +3,7 @@
 //   0 engine flame   1 soft light   2 hard streak (or, with 1 in its third number, a piece of a longer line)   3 thin trail   4 fire and smoke
 //   5 gas out of a hole; its third number: how much of it burns, its fourth: how far it is spent   6 a torn plate that tumbles: the only piece that does not turn towards the camera; how hot its edge still is
 //   7 a cloud of a trail of smoke, longer along its way than wide; its third number: how much it still glows, its fourth: how fine its clouds are
-//   8 a strand of a cloud that a ship drags along
+//   8 a strand of a cloud that a ship drags along   9 the blow on a shield: a bow of light; its third number: how far it has run, 0 to 1
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
@@ -38,10 +38,10 @@ void vertex() {
 		bool shell = v_d.x == 2.0 && v_d.z < 0.0;
 		float grown = max(half_w, pixel * (v_d.x == 0.0 ? 1.0 : shell ? 1.7 : 0.75)); // never thinner than a pixel and a half, or it would flicker; dimmer instead
 		v_c.rgb *= half_w > 0.0 ? mix(1.0, half_w / grown, shell ? 0.2 : 0.6) : 1.0;
-		if (v_d.x > 7.5) v_d.z = dot(s, sun_dir); // its lit side
+		if (v_d.x > 7.5 && v_d.x < 8.5) v_d.z = dot(s, sun_dir); // its lit side
 		at = a + along * t + s * v_q.y * grown; v_side = vec2(v_q.y * grown, grown);
 	}
-	VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz;
+	VERTEX = (VIEW_MATRIX * vec4(at, 1.0)).xyz; if (v_d.x > 8.5) VERTEX *= max(0.3, 1.0 - 350.0 / length(VERTEX)); // nearer along the line of sight: the hull it stands round does not cut it off, and it stays where it is on the screen
 }
 
 float cloudy(vec2 p) { return texture(noise, p).r; }
@@ -64,6 +64,11 @@ void fragment() {
 		float t = q.x * 0.5 + 0.5, wob = (cloudy(vec2(t * 0.9, v_d.y * 5.0)) - 0.5) * v_d.z * smoothstep(0.0, 0.75, 1.0 - t);
 		float w = abs(q.y - wob * 2.0) * (1.6 + 2.6 * t), n = 0.65 + 0.7 * cloudy(vec2(t * 2.2, v_d.y * 0.9 + 0.3));
 		o = v_c.rgb * exp(-w * w * 9.0) * pow(t, 1.5) * n * v_c.a;
+	} else if (k > 8.5) {
+		// the shield is a dome round the middle of the piece, seen from above: bright at its rim, where the shell struck, and thinning out inwards in points. It stays one bow, thick in its middle and thin at its ends, that runs apart to both sides and then goes out as a whole: with a gap in its middle it was two loose scraps, a gull over the ship
+		float turn = atan(q.y, q.x), th = abs(turn), run = v_d.z, reach = mix(0.55, 1.40, 1.0 - pow(1.0 - run, 2.2)), n = cloudy(vec2(turn * 0.30 + v_d.y * 7.0, length(q) * 0.35 + v_d.y * 3.1)), off = length(q) - 0.85, arc = smoothstep(reach, reach * 0.30, th);
+		float full = (off > 0.0 ? exp(-off * off * 900.0) : exp(off / (mix(0.20, 0.09, run) * (0.35 + 0.65 * arc)))) * sqrt(arc) * (1.0 - smoothstep(0.25, 1.0, run)) * (0.75 + 0.5 * n);
+		o = v_c.rgb * (0.22 + 1.2 * full * full) * smoothstep(-0.12, 0.12, full * v_c.a * 1.35 - 0.26 - bayer4(FRAGCOORD.xy));
 	} else if (k > 7.5) {
 		float t = q.x * 0.5 + 0.5, sway = (cloudy(vec2(t * 0.35 + v_d.y * 3.0, v_d.y * 5.0)) - 0.5) * 0.9, y = q.y - sway, n = cloudy(vec2(t * 0.30 + v_d.y * 7.0, y * 0.17 + v_d.y * 3.1)), n2 = cloudy(vec2(t * 0.85 + v_d.y * 2.0, y * 0.55 + v_d.y * 5.3 + n * 0.1));
 		float s = smoothstep(0.0, 0.50, t) * smoothstep(1.0, 0.72, t) * (1.0 - smoothstep(0.10, 0.85, abs(y))), rag = 0.6 * n + 0.75 * n2;
