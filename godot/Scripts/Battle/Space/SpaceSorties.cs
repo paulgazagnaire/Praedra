@@ -15,7 +15,7 @@ public sealed class SpaceSorties
     /// <summary>Seconds from the door to the way of the rules; metres of the last stretch home (m7-space-battle §14.3).</summary>
     const float Out = 2.5f, Stretch = 600;
 
-    sealed class Sortie { public int Unit, Carrier, On = -1; public SpaceSquadron Q; public float Dock = float.PositiveInfinity; public (Vector3 At, Vector3 Way)? Door, Lands; public float Spot; public readonly List<SpaceSquadron.Burst> Bursts = []; }
+    sealed class Sortie { public int Unit, Carrier, On = -1; public SpaceSquadron Q; public float Dock = float.PositiveInfinity, In = float.PositiveInfinity, Takes; public Vector3 From; public (Vector3 At, Vector3 Way)? Door, Lands; public float Spot; public readonly List<SpaceSquadron.Burst> Bursts = []; }
 
     readonly SpaceLog _log; readonly SpaceFlight[] _f; readonly SpaceShips.Kind[] _k; readonly SpaceWar _war; readonly int _ships; readonly int[] _nth; readonly Sortie[] _out; readonly List<Sortie> _all = []; readonly Action<SpaceSquadron> _enters; int _berths, _shots, _downs;
 
@@ -33,7 +33,7 @@ public sealed class SpaceSorties
         for (; _berths < _log.Berths.Count; _berths++)
         {
             var (at, unit, state) = _log.Berths[_berths]; ref var now = ref _out[unit - _ships];
-            if (state == SpaceLog.Berth.Launching || state == SpaceLog.Berth.Flying && now == null) { if (now == null) Leaves(unit, at, state == SpaceLog.Berth.Launching); } else if (now == null) continue; else if (state == SpaceLog.Berth.Docking) Docks(now, at); else if (state == SpaceLog.Berth.Flying) now.Dock = float.PositiveInfinity; else { now.Q.Home = at; now = null; }
+            if (state == SpaceLog.Berth.Launching || state == SpaceLog.Berth.Flying && now == null) { if (now == null) Leaves(unit, at, state == SpaceLog.Berth.Launching); } else if (now == null) continue; else if (state == SpaceLog.Berth.Docking) Docks(now, at); else if (state == SpaceLog.Berth.Flying) now.Dock = float.PositiveInfinity; else { Enters(now, at); now = null; }
         }
         for (; _shots < _log.WingShots.Count; _shots++) if (_log.WingShots[_shots] is { From: >= 0 } s && _log.IsCraft(s.From)) Fires(s);
         for (; _downs < _log.Downs.Count; _downs++) { var (at, unit) = _log.Downs[_downs]; if (_out[unit - _ships] is { } now) { now.Q.Dead = at; _out[unit - _ships] = null; } }
@@ -46,12 +46,23 @@ public sealed class SpaceSorties
     {
         var u = _log.Units[unit]; var f = _f[unit]; var o = new Sortie { Unit = unit, Carrier = u.Carrier }; if (door && u.Carrier >= 0 && _k[u.Carrier].Doors is { Length: > 0 } doors) o.Door = doors[_nth[unit - _ships] % doors.Length];
         f.High = 90 + 16 * (unit % 3); // over the decks and the turrets of ships, and not all in one sheet
-        o.Q = new SpaceSquadron(u.Class, u.Hand, unit) { Since = at, Way = t => Way(o, t), Health = f.Hull, Shield = f.Shield, Seen = t => u.Hand || f.There(t) && f.Seen(t), Heads = f.Heading, Fired = t => o.Bursts.Where(b => t >= b.At && t < b.At + 1.6f) };
+        o.Q = new SpaceSquadron(u.Class, u.Hand, unit) { Since = at, Way = t => Way(o, t), Health = t => f.Hull(Math.Min(t, o.In)), Shield = t => f.Shield(Math.Min(t, o.In)), Seen = t => u.Hand || t > o.In || f.There(t) && f.Seen(t), Heads = t => f.Heading(Math.Min(t, o.In)), Fired = t => o.Bursts.Where(b => t >= b.At && t < b.At + 1.6f) };
         _out[unit - _ships] = o; _all.Add(o); _enters(o.Q);
+    }
+
+    /// <summary>
+    /// For the rules it is in as soon as it is near enough to the hull, and that can be 150 metres before the bow or beside the ship. It does not vanish there: at the speed it has it flies on to its door or its place on the deck. Nobody can hit it any more, and it is
+    /// a second at most. rule: m7-space-battle §14.3 (Recall)
+    /// </summary>
+    void Enters(Sortie o, float at)
+    {
+        o.Q.Home = at; float last = at - _log.Tick; if (o.Lands is not { } lands || !_f[o.On].There(last) || last <= o.Q.Since) return;
+        o.From = _f[o.On].Pose(last).AffineInverse() * Way(o, last); o.Takes = Math.Min(o.From.DistanceTo(lands.At) * SpaceShipSize.Share / Math.Max(120, o.Q.Speed(last)), 1); o.In = last; o.Q.Home = Math.Max(at, last + o.Takes);
     }
 
     Vector3 Way(Sortie o, float t)
     {
+        if (t > o.In && o.Lands is { } at) return _f[o.On].Pose(t) * o.From.Lerp(at.At, o.Takes > 0 ? Math.Min(1, (t - o.In) / o.Takes) : 1);
         var p = _f[o.Unit].Place(t); float age = t - o.Q.Since;
         if (o.Door is { } door && age < Out) { var ship = _f[o.Carrier].Pose(t); p = (ship * (door.At + door.Way * (_f[o.Unit].Speed(o.Q.Since + 0.1f).Length() * Math.Max(0, age)))).Lerp(p, Mathf.SmoothStep(0, Out, age)); }
         if (t > o.Dock && o.Lands is { } lands) { var ship = _f[o.On].Pose(t); float left = Left(o, ship, p); p = p.Lerp(ship * (lands.At + lands.Way * left * Stretch * 0.8f), 1 - Mathf.SmoothStep(0.12f, 0.9f, left)); }

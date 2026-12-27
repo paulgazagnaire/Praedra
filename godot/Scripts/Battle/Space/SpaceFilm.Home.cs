@@ -5,7 +5,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The check of how squadrons come home (board order 186): --space-trial home [own="Decree(Sickle*2)+Writ" foe=... | whose=foe own=... foe="Barricade(Fang*3 Ox*3)"]
+// The check of how squadrons come home (board order 186): --space-trial home [own="Decree(Sickle*2)+Writ" rounds=6 foe=... | whose=foe own=... foe="Barricade(Fang*3 Ox*3)"]
 public partial class SpaceFilm
 {
     /// <summary>
@@ -27,22 +27,33 @@ public partial class SpaceFilm
             if (near < 0 || Far() > wish + 1) { Check($"{name}: an enemy is near", false, $"{Far():0.0} km after {_c.Clock:0} s"); continue; }
             // it flies on past the enemy, so that its engines burn
             var foe = View.Ship(near).Motion; var at = View.Ship(big).Motion; var past = new Vector2(foe.Xmm - at.Xmm, foe.Ymm - at.Ymm).Normalized().Rotated(Mathf.DegToRad(F("turn", 60))) * 9e6f; _c.Host.Give(Rules.SpaceOrder.Move(big, (at.Xmm + (long)past.X, at.Ymm + (long)past.Y))); foreach (int i in Wait(F("wait", 6))) yield return i; if (View.Ship(near) is { } there) foe = there.Motion;
-            int[] flew = Out(); Check($"{name}: its squadrons are out", flew.Length > 0, $"{flew.Length}"); _c.Host.Give(Rules.SpaceOrder.Recall(big)); var ship = _c.Scene.Ships[big]; var k = ship.Kind; float len = System.Math.Min(0.6f * k.Length, 500) / 0.93f; float called = _c.Clock; int n = 0; var burnt = new List<string>(); var sides = new List<string>(); var seen = new HashSet<int>(); float shot = 0;
-            for (float until = called + 60; _c.Clock < until && Out().Length > 0 && View.Ship(big) != null;)
+            // again and again (rounds): the first time with the enemy ahead, later wherever they fly by then, for how they vanish into their ship
+            var gone = new List<float>(); int landed = 0; for (int round = 0; round < (int)F("rounds", 1) && View.Ship(big) != null && View.Result == null; round++)
+            {
+            if (round > 0) { _c.Host.Give(Rules.SpaceOrder.Launch(big)); foreach (int i in Wait(F("wait", 6) + round)) yield return i; }
+            int[] flew = Out(); landed += flew.Length; if (round > 0 && flew.Length == 0) continue; // they take torpedoes aboard
+                Check($"{name}: its squadrons are out", flew.Length > 0, $"{flew.Length}"); _c.Host.Give(Rules.SpaceOrder.Recall(big)); var ship = _c.Scene.Ships[big]; var k = ship.Kind; float len = System.Math.Min(0.6f * k.Length, 500) / 0.93f; float called = _c.Clock; int n = 0; var burnt = new List<string>(); var sides = new List<string>(); var seen = new HashSet<int>(); float shot = 0; var drawn = new Dictionary<SpaceSquadron, Vector3>();
+            for (float until = called + 60; _c.Clock < until && (Out().Length > 0 || drawn.Count > 0) && View.Ship(big) != null;)
             {
                 if (_c.Paused) Hit(Key.Space); Over(ship.Flight.Place(_c.Clock), F("across", 8500), 0); yield return 0; float t = _c.Clock; var pose = ship.Flight.Pose(t); var back = pose.AffineInverse();
+                foreach (var q in _c.Scene.Wing.All.Where(q => q.You && q.Since < t && (q.Flies(t) || drawn.ContainsKey(q))).ToArray())
+                {
+                    if (q.Flies(t)) { drawn[q] = back * q.Way(t); continue; } var was = drawn[q]; drawn.Remove(q); if (t >= q.Home) gone.Add(new Vector2(Mathf.Max(0, Mathf.Abs(was.X) - View.Ship(big).Class.WidthMm / 2000f), Mathf.Max(0, Mathf.Abs(was.Z) - k.Length / 2)).Length());
+                }
                 foreach (int f in Out())
                 {
                     if (_c.Scene.Squadron(f) is not { } q || !q.Flies(t)) continue; var p = back * q.Way(t); // the ship's own axes: +Z is astern
-                    if (ship.Flight.Fire(t).Flame > 0.05f) for (int e = 0; e < k.Engines.Length; e++) if (Mathf.Abs(p.X - k.Engines[e].X) < k.Wide[e] * SpaceLook.Unit * 1.6f + 40 && p.Z > k.Length / 2 && p.Z < k.Length / 2 + len) { burnt.Add($"{View.Fighters.First(x => x.Id == f).Class.Name} {f} at {t - called:0.0} s: {p.X:0} beside, {p.Z - k.Length / 2:0} m behind the stern"); break; }
-                    if (View.Fighters.First(x => x.Id == f).State == Rules.FighterState.Docking && seen.Add(f))
+                    if (round == 0 && ship.Flight.Fire(t).Flame > 0.05f) for (int e = 0; e < k.Engines.Length; e++) if (Mathf.Abs(p.X - k.Engines[e].X) < k.Wide[e] * SpaceLook.Unit * 1.6f + 40 && p.Z > k.Length / 2 && p.Z < k.Length / 2 + len) { burnt.Add($"{View.Fighters.First(x => x.Id == f).Class.Name} {f} at {t - called:0.0} s: {p.X:0} beside, {p.Z - k.Length / 2:0} m behind the stern"); break; }
+                    if (View.Fighters.First(x => x.Id == f).State == Rules.FighterState.Docking && seen.Add(f) && round == 0) // later it has flown past the enemy, and with nobody near they come in over the bow
                     {
                         var mine = View.Ship(big).Motion; float to = Mathf.RadToDeg(Mathf.Abs(new Vector2(foe.Xmm - mine.Xmm, foe.Ymm - mine.Ymm).AngleTo(new Vector2(Now(f).Xmm - mine.Xmm, Now(f).Ymm - mine.Ymm)))); sides.Add($"{to:0}"); Check($"{name}: it comes in on the side away from the enemy", to > 90, $"{to:0} degrees from the enemy");
                     }
                 }
-                if (seen.Count > 0 && t >= shot && n < 12) { shot = t + F("every", 0.8f); n++; if (Opt("shots", "") != "") foreach (int i in Keep($"home-{name.ToLowerInvariant().Replace(' ', '-')}-{n:00}")) yield return i; }
+                if (round == 0 && seen.Count > 0 && t >= shot && n < 12) { shot = t + F("every", 0.8f); n++; if (Opt("shots", "") != "") foreach (int i in Keep($"home-{name.ToLowerInvariant().Replace(' ', '-')}-{n:00}")) yield return i; }
             }
             Check($"{name}: all of them are home", Out().Length == 0, $"{Out().Length} still out after {_c.Clock - called:0} s"); Check($"{name}: none flies through the engine flames", burnt.Count == 0, $"{burnt.Count} pictures: {string.Join("; ", burnt.Take(4))}"); GD.Print($"{name}: {flew.Length} squadrons home in {_c.Clock - called:0.0} s, from {string.Join(", ", sides)} degrees off the enemy");
+            }
+            Check($"{name}: each one is drawn at its ship when it vanishes", gone.Count >= landed && gone.All(g => g < 40), $"{gone.Count} of {landed}, metres from the hull: {string.Join(", ", gone.Select(g => $"{g:0}"))}"); GD.Print($"{name}: metres from the hull when they vanish: {string.Join(", ", gone.Select(g => $"{g:0}"))}");
         }
         Rules.Motion Now(int f) => View.Fighters.First(x => x.Id == f).Motion ?? default;
         static float Km(Rules.Motion a, Rules.Motion b) => new Vector2(a.Xmm / 1e6f - b.Xmm / 1e6f, a.Ymm / 1e6f - b.Ymm / 1e6f).Length();
