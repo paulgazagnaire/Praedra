@@ -260,7 +260,7 @@ internal sealed partial class Planner
         }
         bool looked = false;
         // a big ship that attacks or escorts comes about in a curve where there is room for one. rule: m7-space-battle §10.6 (order 183)
-        bool curves = _p.RealShells && _p.CurvePercent > _p.WayPercent && _p.WayPercent > 0 && s.Q.KeepsWay && !s.Q.Class.Small && !s.Yields && !s.OnlyClear;
+        bool curves = Curves(s.Q) && !s.Yields && !s.OnlyClear;
         var turns = (_p.WayPercent > 0 ? s.Q.MaySpin ? RollsThenSpins : RollsOnly : SpinsOnly).Select(r => (Rolls: r, Curves: false));
         // then under way all the time, then turning on the spot where the ship may; each time past the others, then boldly
         foreach (var (rolls, curve) in curves ? turns.Prepend((true, true)) : turns)
@@ -1507,6 +1507,8 @@ internal sealed partial class Planner
     /// <summary>A small ship in a fight: it flies fast. rule: m7-space-battle §10.7</summary>
     private bool Darts(PlanRequest q) => WayOf(q) > _p.WayPercent;
     private int WayOf(PlanRequest q) => q.WayPercent ?? _p.WayPercent;
+    /// <summary>A big ship that attacks or escorts comes about in a curve. rule: m7-space-battle §10.6 (order 183)</summary>
+    private bool Curves(PlanRequest q) => _p.RealShells && _p.CurvePercent > _p.WayPercent && _p.WayPercent > 0 && q.KeepsWay && !q.Class.Small;
     private const int AfterDegrees = 45;       // so far it turns aside at speed after a target that runs away
     private const int ShortestPress = 40;      // blocked sooner than this it is no flight
     private static readonly int[] Asides = { 15, -15, 30, -30, 45, -45, 60, -60, 90, -90, 120, -120, 180 }; // degrees the way turns aside, the least that is free wins
@@ -1533,6 +1535,12 @@ internal sealed partial class Planner
         LayRooms(w);
         // one that attacks and has its enemy near shows it its strong side meanwhile. rule: m7-space-battle §10.12
         if (s.Q.Attacks && s.Target is { } foe && foe.At(0) is var f && SpaceMath.Length(f.Xmm - from.Xmm, f.Ymm - from.Ymm) * 100 <= s.Q.Class.LongReachMm * (long)_p.ThreatPercent) { w.Q = s.Q with { Begun = null }; foreach (var _ in Press(w)) { } }
+        // a big one whose enemy is far off turns to it meanwhile, in the curve of its ways: it needs that turn in any case. rule: m7-space-battle §10.6 (order 183)
+        else if (Curves(s.Q) && s.Q.Attacks && s.Target is { } seen)
+        {
+            w.Q = s.Q with { Begun = null, WayPercent = _p.CurvePercent };
+            foreach (var _ in Slowly(w, null, seen.At(0), 0, SlowMode.Ahead)) { }
+        }
         else foreach (var _ in Slowly(w, null, far, 0, SlowMode.Ahead)) { }
         return w.Best?.Plan;
     }
