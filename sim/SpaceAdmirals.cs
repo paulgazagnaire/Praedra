@@ -24,6 +24,7 @@ internal static partial class SpaceCmd
     {
         if (who.StartsWith("away", StringComparison.Ordinal) && who.IndexOf('+') is > 3 and var plus) return new Escorting(side, Lead(who[(plus + 1)..], side, seed, data), int.Parse(who[4..plus]));
         if (who.StartsWith("wait+", StringComparison.Ordinal)) return new Waits(side, Lead(who[5..], side, seed, data)!);
+        if (who.StartsWith("stand+", StringComparison.Ordinal)) return new Stands(side, Lead(who[6..], side, seed, data)!);
         if (who.StartsWith("inside+", StringComparison.Ordinal)) return new Inside(side, Lead(who[7..], side, seed, data)!);
         if (who.StartsWith("aim+", StringComparison.Ordinal)) return new Aims(side, Lead(who[4..], side, seed, data)!);
         if (who.StartsWith("scout+", StringComparison.Ordinal)) return new Scouts(side, Lead(who[6..], side, seed, data)!);
@@ -314,6 +315,27 @@ internal static partial class SpaceCmd
             if (_sent) return [];
             _sent = true;
             return v.Ships.Where(s => s.Side == side).Select(s => SpaceOrder.Move(s.Id, (s.Motion.Xmm, s.Motion.Ymm + (side == 0 ? 1 : -1) * 1_800_000))).ToList();
+        }
+    }
+
+    /// <summary>
+    /// Leads as the other one does, but one big ship flies to the place that the battle is about and stays there: the Hauler, "a wall of rock", else the one with the most hull left. When it is gone the next one goes.
+    /// The player who came to take a place and has read what for. rule: m7-space-battle §31.9
+    /// </summary>
+    private sealed class Stands(int side, ISpaceCommander then) : ISpaceCommander
+    {
+        private int _who = -1;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = then.Think(v);
+            if (v.Helpless == side || v.Scene.Task is not { Kind: SpaceTaskKind.Hold, Place: { } place }) return orders;
+            var big = v.Ships.Where(s => s.Side == side && !s.Class.Small).ToList();
+            if (!big.Exists(s => s.Id == _who)) _who = big.OrderByDescending(s => s.Class.Name == "Hauler").ThenByDescending(s => s.Hull).ThenBy(s => s.Id).Select(s => s.Id).DefaultIfEmpty(-1).First();
+            if (big.Find(s => s.Id == _who) is not { } one) return orders;
+            bool goes = one.Order is { Kind: SpaceOrderKind.Move } now && !now.Points.IsEmpty && now.Points[^1] == (place.X, place.Y), there = place.Has(one.Motion.Xmm, one.Motion.Ymm) && one.Order is null or { Kind: SpaceOrderKind.Move };
+            var rest = orders.Where(o => o.Ship != _who);
+            return (goes || there ? rest : rest.Append(SpaceOrder.Move(_who, (place.X, place.Y)))).ToList();
         }
     }
 
