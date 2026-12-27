@@ -52,18 +52,25 @@ public partial class SpaceScene
     {
         const float Lasts = 7, Step = 0.35f; const int Most = (int)(Lasts / Step) + 3; var fl = s.Flight; var engines = s.Kind.Engines; float sight = InSight(s, t), top = Math.Max(1, fl.Ship.TopSpeed); bright *= sight; if (bright <= 0 || engines.Length == 0) return;
         // the places where it bends stand still in time, only its newest end goes with the ship
-        Span<float> when = stackalloc float[Most], wide = stackalloc float[Most], glows = stackalloc float[Most], lit = stackalloc float[Most], way = stackalloc float[Most]; Span<Transform3D> was = stackalloc Transform3D[Most]; Span<Vector3> at = stackalloc Vector3[Most]; int newest = (int)MathF.Ceiling(t / Step) - 1, many = 0;
+        Span<float> when = stackalloc float[Most], wide = stackalloc float[Most], glows = stackalloc float[Most], lit = stackalloc float[Most], way = stackalloc float[Most]; Span<Transform3D> was = stackalloc Transform3D[Most]; Span<Vector3> at = stackalloc Vector3[Most]; Span<float> broad = stackalloc float[Most]; int newest = (int)MathF.Ceiling(t / Step) - 1, many = 0;
         for (float then = t; many < Most && then >= 0 && (many == 0 || t - when[many - 1] < Lasts); then = (newest - many + 1) * Step)
         {
             if (!fl.There(then) && then < fl.Dead) break; when[many] = then; was[many] = Stood(fl, then); was[many].Origin += was[many].Basis.Z * (s.Kind.Length * 0.12f * (1 - MathF.Exp(-(t - then) * 1.4f))); float left = Math.Max(0, 1 - (t - then) / Lasts); float blows = fl.Fire(then).Flame;
-            wide[many] = (1 + (t - then) * 0.40f) * (0.2f + 0.8f * blows) * SpaceLook.Unit * fl.Scale * 1.2f; glows[many] = 0.17f * blows * left * left * InSight(s, then) * Math.Clamp(fl.Speed(then).Length() / top, 0.4f, 1); many++; // a slow ship blows as much, but not far; where a burn begins and ends the band runs out to a point
+            float grows = 1 + (t - then) * 0.40f; wide[many] = grows * (0.45f + 0.55f * blows) * SpaceLook.Unit * fl.Scale * 1.2f; glows[many] = 0.17f * blows * left * left / MathF.Sqrt(grows) * InSight(s, then) * Math.Clamp(fl.Speed(then).Length() / top, 0.4f, 1); many++; // a slow ship blows as much, but not far; the gas gets thinner as it spreads, and a low burn is a weak one more than a narrow one: five threads that swelled to five bright broad bands were a blue balloon behind the Edict
         }
         if (many > 2) s.Burns.Trail = (newest - 1, fl.Fire((when[1] + when[2]) / 2).Flame * bright); if (many < 2) return; var gas = SpaceLook.Engine.Lerp(new Vector3(0.75f, 0.85f, 1), 0.35f) * bright; glows[many - 1] = 0; // it has run out where it ends, also where the ship came into the field
+        // a ship rises hundreds of metres within two seconds to let a friend pass below it (SpaceLevels), for the eye only: its gas goes along with it. Left where it was, the band stood upright there and ended cut off flat
+        for (int n = 1; n < many; n++) { var o = was[n].Origin; var next = was[n - 1].Origin; float most = 0.3f * new Vector2(o.X - next.X, o.Z - next.Z).Length(); o.Y = Math.Clamp(o.Y, next.Y - most, next.Y + most); was[n].Origin = o; }
         for (int e = 0; e < engines.Length; e++)
         {
             for (int n = 0; n < many; n++) { at[n] = was[n] * (engines[e] * fl.Scale); lit[n] = glows[n] <= 0 ? 0 : glows[n] * Nozzle(s, e, when[n]); }
             for (int n = 0; n < many; n++) { var along = at[n == 0 ? 0 : n - 1] - at[Math.Min(n == 0 ? 2 : n + 1, many - 1)]; way[n] = MathF.Atan2(along.Z, along.X); if (n > 0 && n < many - 1) { var after = at[n - 1] - at[n]; var before = at[n] - at[n + 1]; lit[n] *= Soft(-0.2f, 0.6f, after.Dot(before) / Math.Max(1, after.Length() * before.Length())); } /* a hulk that is thrown back: the band would fold there, with a hard edge */ } // across the band where two pieces meet: each across itself, they stood in one another like paper cups wherever a ship turned
-            for (int n = 1; n < many; n++) if (at[n].DistanceSquaredTo(at[n - 1]) > 1) Fx.Bend(at[n], at[n - 1], wide[n] * s.Kind.Wide[e], wide[n - 1] * s.Kind.Wide[e], gas, lit[n], lit[n - 1], way[n], way[n - 1]);
+            // old gas slows down and lies close together: behind a slow ship half a second of flight is ten metres of a band that is a hundred wide. What changes that fast is an edge: the end cut off flat, a full burn behind a low one a blue balloon on threads. So width and light change only with the way along the band, from both its ends
+            const float Opens = 0.25f, Kindles = 0.17f / 3; for (int n = 0; n < many; n++) broad[n] = wide[n] * s.Kind.Wide[e];
+            for (int n = 1; n < many; n++) { float far = at[n].DistanceTo(at[n - 1]); broad[n] = Math.Min(broad[n], broad[n - 1] + far * Opens); }
+            for (int n = 1; n < many; n++) lit[n] = Math.Min(lit[n], lit[n - 1] + Kindles * at[n].DistanceTo(at[n - 1]) / Math.Max(1, broad[n]));
+            for (int n = many - 1; n > 0; n--) lit[n - 1] = Math.Min(lit[n - 1], lit[n] + Kindles * at[n].DistanceTo(at[n - 1]) / Math.Max(1, broad[n]));
+            for (int n = 1; n < many; n++) if (at[n].DistanceSquaredTo(at[n - 1]) > 1) Fx.Bend(at[n], at[n - 1], broad[n], broad[n - 1], gas, lit[n], lit[n - 1], way[n], way[n - 1]);
         }
     }
 
