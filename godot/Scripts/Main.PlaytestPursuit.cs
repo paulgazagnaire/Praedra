@@ -90,18 +90,23 @@ public partial class Main
         s.OpponentIdle = false;
         gs.PlayRefresh();
 
-        // QA-257: one ship of theirs with a leader aboard flies into Hold beams, cannot jump and is destroyed: the report and the log say who was aboard and that they got away. rule: m5-characters-and-talent §Riding
+        // QA-257: one ship of theirs with leaders aboard flies into Hold beams, cannot jump and is destroyed: half of them are taken; the report and the log say who was aboard and what became of each. rule: m5-characters-and-talent §Riding (Aboard a destroyed fleet)
         void AboardALostFleet()
         {
-            var rider = s.Game.State.Characters.Characters.Values.Where(c => c.Side == foe && c.Placed && c.Status == Praedra.Core.Characters.CharacterStatus.Free && c.AttachedFleet == 0 && c.Transit == null).OrderBy(c => c.Id).FirstOrDefault();
-            Expect(rider != null, "a free enemy leader for the courier"); if (rider == null) return;
+            var riders = s.Game.State.Characters.Characters.Values.Where(c => c.Side == foe && c.Placed && c.Status == Praedra.Core.Characters.CharacterStatus.Free && c.AttachedFleet == 0 && c.Transit == null).OrderBy(c => c.Id).Take(4).ToList();
+            Expect(riders.Count > 0, "free enemy leaders for the courier");
             fm.AddFleet(me, "Net", Enumerable.Repeat(me == Side.Hand ? "Edict" : "Barricade", 2).ToArray(), pair.Home); int courier = fm.AddFleet(foe, "Courier", [foe == Side.Collective ? "Dodger" : "Writ"], pair.Near), from = s.Messages.Count;
-            s.Host.Characters.PlaceInFleet(rider.Id, courier); fm.SubmitMove(foe, courier, pair.Home);
+            foreach (var r in riders) s.Host.Characters.PlaceInFleet(r.Id, courier); fm.SubmitMove(foe, courier, pair.Home);
             for (int i = 0; i < pair.Days + 4 && at.ContainsKey(courier); i++) { gs.PlayDay(); if (gs.ReportVisible) gs.Click("Close"); }
-            string name = s.CharName(rider.Id), report = s.Messages.Skip(from).LastOrDefault(m => m.Detail?.StartsWith($"Battle of {pair.Home}", StringComparison.Ordinal) == true)?.Detail ?? "no report";
-            Expect(!at.ContainsKey(courier), $"the courier with {name} aboard was destroyed at {pair.Home}");
-            Expect(report.Contains($"{name} was aboard and got away, free at {pair.Home}."), "the report says who was aboard: " + report.Replace("\n", " / "));
-            Expect(s.Messages.Skip(from).Any(m => m.Text == $"Enemy leader {name} was aboard a fleet destroyed at {pair.Home}, and got away."), "and so does the log");
+            string report = s.Messages.Skip(from).LastOrDefault(m => m.Detail?.StartsWith($"Battle of {pair.Home}", StringComparison.Ordinal) == true)?.Detail ?? "no report";
+            Expect(!at.ContainsKey(courier), $"the courier with {riders.Count} leaders aboard was destroyed at {pair.Home}");
+            foreach (var r in riders)
+            {
+                string name = s.CharName(r.Id); bool held = r.Status == Praedra.Core.Characters.CharacterStatus.Captured;
+                string line = held ? $"You captured {name} of the {s.NameOf(foe)}, aboard a fleet destroyed at {pair.Home}." : $"Enemy leader {name} was aboard a fleet destroyed at {pair.Home}, and got away.";
+                Expect(report.Split('.').Any(w => w.Contains(name) && w.Contains(held ? "now a prisoner" : "got away") || w.Contains(name) && held && w.Contains("now prisoners")), $"the report says what became of {name}: " + report.Replace("\n", " / "));
+                Expect(s.Messages.Skip(from).Count(m => m.Text.Contains(name) && m.Text.Contains("aboard a fleet")) == 1 && s.Messages.Skip(from).Any(m => m.Text == line), $"and the log says it once: {line}");
+            }
         }
     }
 }

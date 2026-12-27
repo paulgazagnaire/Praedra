@@ -826,6 +826,63 @@ public class CharacterTests
         Assert.All(w.Events<CharacterDetached>(), e => Assert.Equal(CharacterCause.FleetDissolved, e.Cause));
     }
 
+    // m5-characters-and-talent CH53 (Aboard a destroyed fleet, Paul 2026-12-27, card "Half get away"): Forty-One, Keth and Oti ride a lone Dodger
+    // into three Mandates and it is destroyed. One draw each, by id: 49 is taken, 50 gets away. Switch at 0: no draw, everybody free, as in Classic.
+    [Theory]
+    [InlineData(50)]
+    [InlineData(0)]
+    public void CH53_HalfOfTheLeadersAboardADestroyedFleetAreTaken(int percent)
+    {
+        var w = new CharWorld(percent == 50 ? null : new CharacterParams { LostFleetCapturePercent = percent });
+        int net = w.Fleet(Side.Hand, Thaw, "Mandate", 3), second = w.Fleet(Side.Hand, Thaw, "Mandate"), lost = w.Fleet(Side.Collective, Thaw, "Dodger");
+        foreach (var id in new[] { Oti, Keth, FortyOne }) { w.Add(id, Thaw); w.Ch.PlaceInFleet(id, lost); }
+        w.Stub!.Expect(0, 99, 49, 50, 0); // Keth 832, Forty-One 833, Oti 835
+        w.Game.Step();
+        Assert.False(w.Game.State.Fleets.ContainsKey(lost));
+        Assert.Single(w.Events<Praedra.Core.Battle.BattleEnded>());
+        Assert.Equal(3, w.Events<CharacterDetached>().Count(e => e.Cause == CharacterCause.FleetDissolved));
+        var taken = w.Events<CharacterCaptured>();
+        if (percent == 0) Assert.Empty(taken);
+        else
+        {
+            Assert.Equal(new[] { Keth, Oti }, taken.Select(e => e.Character));
+            Assert.All(taken, e => Assert.Equal((CharacterCause.FleetLost, Side.Hand, net), (e.Cause, e.Captor, e.HeldAboard)));
+            Assert.NotEqual(second, w.C(Keth).HeldAboard);
+        }
+        foreach (var id in new[] { Keth, FortyOne, Oti })
+        {
+            var c = w.C(id);
+            bool held = percent != 0 && id != FortyOne;
+            Assert.Equal((held ? CharacterStatus.Captured : CharacterStatus.Free, held ? net : 0, 0), (c.Status, c.HeldAboard, c.AttachedFleet));
+        }
+    }
+
+    // m5-characters-and-talent CH53: nobody is asked about, and no die is thrown, when an armed fleet of his own side still stands there, when
+    // the winner has no armed fleet there, or when his fleet did not end in that battle (scrapped the same day).
+    [Theory]
+    [InlineData("taken")]
+    [InlineData("own fleet")]
+    [InlineData("nobody armed")]
+    [InlineData("scrapped")]
+    public void CH53_OnlyAnArmedWinnerTakesThem(string kind)
+    {
+        var w = new CharWorld();
+        int lost = w.Fleet(Side.Collective, Thaw);
+        w.Add(Keth, Thaw); w.Ch.PlaceInFleet(Keth, lost);
+        int ship = w.Game.State.Fleets[lost].Ships[0], net = 0, dice = 0;
+        w.StepWith("5", ctx =>
+        {
+            net = w.Fleet(Side.Hand, Thaw, kind == "nobody armed" ? "Bond" : Mandate); // here after the day's battles, so none is fought
+            if (kind == "own fleet") w.Fleet(Side.Collective, Thaw);
+            w.Host.Economy.DestroyUnit(ctx, ctx.Day + 1, w.Host.Economy.Find(ship)!);
+            int before = w.Stub!.Count(0, 99);
+            w.Ch.OnFought(ctx, new Praedra.Core.Battle.BattleAftermath(Thaw, [], kind == "scrapped" ? [net] : [lost, net], [false, false], []));
+            dice = w.Stub.Count(0, 99) - before;
+        });
+        var c = w.C(Keth);
+        Assert.Equal(kind == "taken" ? (CharacterStatus.Captured, net, 1) : (CharacterStatus.Free, 0, 0), (c.Status, c.HeldAboard, dice));
+    }
+
     // m5-characters-and-talent CH31
     [Fact]
     public void CH31_MissingRulesAreRefused()
