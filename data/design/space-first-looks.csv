@@ -2,7 +2,7 @@ place,seen_from,turn_deg,slant_deg,across_m,across_wide_m,stones,x_m,z_m,z_wide_
 storm,player,30,31,11800,11800,,0,3500,3500,Admiral,"69-the-big-night board, order 188, 27 December 05:45; reports/skies.md 05:44: rolls of cloud to the horizon, two walls stand up out of them. Never lower than 28 there: the painted sky shows streaks"
 veil,player,12,30,9800,9800,,0,4200,4200,Admiral,"order 188, 05:45; reports/skies.md 05:44: the hole the young star has blown, bank behind bank"
 yard,stones,285,28,5200,5200,3,1356,-508,-508,Admiral,"order 188, 05:31 and 05:45; reports/built.md 05:31: the dock with the unfinished ship"
-harvested,stones,55,28,6000,7600,0 7,0,900,1150,Admiral,"order 188, 05:31; reports/built.md 05:31: torn-off chunks of land with towns, from the side"
+harvested,player,50,40,8300,12000,,-1400,1300,1900,Admiral,"order 188, 05:31; order 199, 11:10: the stair the machine has cut out of the world, through the horizon, with the machine on its edge and the torn-off land above it"
 graveyard,stones,50,27,5000,5000,3,-769,-523,-523,Admiral,"order 188, 05:31; reports/built.md 05:31: the broken hull with the lamps"
 charter,stones,345,38,7000,7000,0,-191,-1258,-1258,Admiral,"order 188, 05:31; reports/built.md 05:31: the ball whole and in front"
 ice,player,0,27,11800,11800,,0,2900,2900,Admiral,"69-the-big-night board, order 188; reports/stones.md 06:38: a circle of floes over a moon full of craters"
