@@ -1064,7 +1064,7 @@ internal sealed partial class Planner
                     foreach (int bend in bends)
                     {
                         if (astern && Flight.TopSpeed(s.Q.Class, s.Q.EngineHits) == 0) continue;
-                        if (Trial(s, r, new Style(astern, bend, speed, lightUp) { Rolls = s.Rolls, SlowBends = slowBends, BrakesOn = _p.RealShells && s.Q.KeepsWay && !s.Q.Class.Small }, wait, kind, round)) yield return true;
+                        if (Trial(s, r, new Style(astern, bend, speed, lightUp) { Rolls = s.Rolls, SlowBends = slowBends }, wait, kind, round)) yield return true;
                     }
     }
 
@@ -1201,6 +1201,8 @@ internal sealed partial class Planner
     {
         var q = s.Q;
         var c = q.Class;
+        // a big ship on every way that is tried, whatever it was ordered to do. rule: m7-space-battle §7.3 (order 175)
+        if (_p.RealShells && !c.Small) style = style with { BrakesOn = true };
         (Frame[] F, Burners[] B)? before = style.TurnsTo != null ? Turn(s, style) : wait == NoStop || style.CornerByCorner && q.From.Speed == 0 && q.From.W == 0 ? null : Halt(s, wait, wait > 0 && q.TurnsMeanwhile ? Along(route, style, Rest(s)) : null);
         int lead = before?.F.Length ?? 0;
         var m = lead > 0 ? before!.Value.F[^1].M : q.From;

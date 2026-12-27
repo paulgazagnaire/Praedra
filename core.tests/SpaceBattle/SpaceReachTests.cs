@@ -55,14 +55,18 @@ public class SpaceReachTests(ITestOutputHelper output)
         Assert.True(there.Max() <= 80, $"in reach only after {there.Max()} s");
     }
 
-    // m7-space-battle T640: a big ship at full speed turns to attack one enemy and is told in the middle of the turn, after 4 to 10 s, to attack another one almost straight behind it: its nose goes on turning to
+    // m7-space-battle T640: a big ship at full speed turns to attack one enemy and is told in the middle of the turn, after 4 to 10 s, to attack another one almost straight behind it, or to go there: its nose goes on turning to
     // one side, its way would be shorter round the other. It brakes at once and does not glide on until its nose is round. How much further that way than its brakes need, before: a Mandate 719 m on average and
-    // 1,558 at worst, a Rake 189 and 778, a Grudge 174 and 615. A small ship under way never stops to turn (§10.7), so this is for big ones
+    // 1,558 at worst, a Rake 189 and 778, a Grudge 174 and 615. With a Move as the second order a
+    // Rake 138 and 293, a Grudge 99 and 234, an Edict 342 and 653. A small ship under way never stops to turn (§10.7), so this is for big ones
     [Theory]
-    [InlineData("Mandate", "Rake", "Edict", 200, 400)]
-    [InlineData("Rake", "Mandate", "Barricade", 100, 150)]
-    [InlineData("Grudge", "Mandate", "Barricade", 60, 100)]
-    public void ItBrakesWhileItTurns(string who, string whom, string friend, int average, int worst)
+    [InlineData("Mandate", "Rake", "Edict", false, 200, 400)]
+    [InlineData("Rake", "Mandate", "Barricade", false, 100, 150)]
+    [InlineData("Rake", "Mandate", "Barricade", true, 100, 250)]
+    [InlineData("Grudge", "Mandate", "Barricade", false, 60, 100)]
+    [InlineData("Grudge", "Mandate", "Barricade", true, 75, 200)]
+    [InlineData("Edict", "Rake", "Mandate", true, 300, 600)]
+    public void ItBrakesWhileItTurns(string who, string whom, string friend, bool moves, int average, int worst)
     {
         var goesIn = With(p => p with { Fog = false, DamagePercent = 0, GoInShieldPercent = 100 }); // nobody waits outside for a shield to fall
         var further = new List<long>();
@@ -71,13 +75,14 @@ public class SpaceReachTests(ITestOutputHelper output)
                 foreach (int wait in new[] { 40, 70, 100 })
                     foreach (int side in new[] { 1, -1 })
                     {
-                        var b = Fight(goesIn, 1, Open, At(who, 0, -2000, 0), Round(-first * side), Round(second * side), At(friend, -6000, -3500, 0));
+                        var behind = Round(second * side);
+                        var b = Fight(goesIn, 1, Open, At(who, 0, -2000, 0), Round(-first * side), moves ? At(whom, -6800, 1500, 0) : Round(second * side), At(friend, -6000, -3500, 0));
                         b.Submit(SpaceOrder.Move(0, (0, 9000 * M)));
                         while (b.Tick < 300) b.Step();
                         b.Submit(SpaceOrder.Attack(0, 1));
                         while (b.Tick < 300 + wait) b.Step();
                         var s = b.Ships[0]; var from = s.M;
-                        b.Submit(SpaceOrder.Attack(0, 2));
+                        b.Submit(moves ? SpaceOrder.Move(0, (behind.X, behind.Y)) : SpaceOrder.Attack(0, 2));
                         long far = 0, on = 0;
                         while (on >= 0 && b.Tick < 1400)
                         {
