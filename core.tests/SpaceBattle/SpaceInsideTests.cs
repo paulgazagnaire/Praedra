@@ -56,46 +56,7 @@ public class SpaceInsideTests(ITestOutputHelper output)
         Assert.True(now.Middle * 100 <= before.Middle * 110, $"there after {now.Middle / 10} s, without the rule {before.Middle / 10} s");
     }
 
-    // m7-space-battle T644: a ship that slides aside is never faster than it can, asks no more of its jets than they give and half as much again, keeps its nose, and still ends at the place of its order
-    [Theory]
-    [InlineData("Ark")]
-    [InlineData("Decree")]
-    [InlineData("Mandate")]
-    [InlineData("Edict")]
-    public void ASlide(string name)
-    {
-        var b = Fight(Harmless, 1, Open, At(name, 0, -5000, 0), At("Mandate", 4500, 4500, 0), At("Rake", -4500, 4500, 0));
-        b.Submit(SpaceOrder.Move(0, (1500 * M, 4000 * M)));
-        int slid = 0;
-        for (int t = 1; t <= 900; t++)
-        {
-            b.Step();
-            if (t % 50 != 0 || b.Ships[0].Plan is not { } p) continue;
-            foreach (int side in new[] { 90, 270 })
-                foreach (long aside in new[] { 150, 450, 900 })
-                {
-                    if (b.Slid(b.Ships[0], p, b.Tick - p.Start, SpaceMath.Wrap(b.Ships[0].M.H + (long)side * Deg), aside * M * 1000) is not { } plan) continue;
-                    slid++;
-                    var was = b.Ships[0].M;
-                    long far = 0;
-                    foreach (var (m, _) in plan.Frames)
-                    {
-                        Assert.InRange(m.Speed, 0, b.Ships[0].Class.TopSpeed + 10);
-                        Assert.Equal((m.X, m.Y), (was.X + m.VX, was.Y + m.VY));
-                        far = Math.Max(far, p.Frames.Min(f => Away(f.M, m)));
-                        was = m;
-                    }
-                    Assert.True(plan.Frames.All(f => f.T.Jet * 2 <= b.Ships[0].Class.Push * 3));
-                    Assert.InRange(far, aside * M / 2, aside * M * 11 / 10); // from the nearest point of the plan, which may bend after it
-                    Assert.Equal(0, was.Speed);
-                    Assert.True(Away(was, p.Rest) <= M, $"{Away(was, p.Rest) / M} m from the place of its order");
-                }
-        }
-        output.WriteLine($"{name}: {slid} slides");
-        Assert.True(slid >= 20, $"only {slid} slides");
-    }
-
-    // m7-space-battle T649: all fourteen named fights, two starts each, both sides led: less than one stretch of more than 8 s a battle (2.2 a battle without the rule)
+    // m7-space-battle T644: all fourteen named fights, two starts each, both sides led: less than one stretch of more than 8 s a battle (2.2 a battle without the rule)
     [Fact, Trait("Category", "Play")]
     public void InTheNamedFights()
     {

@@ -308,9 +308,9 @@ public sealed partial class SpaceBattle
         _apart = data.Params.ClearSpaceM * 1000L;
         Sight = new Sight(scene, data.Params);
         _ships = scene.Ships.Select((s, i) => Whole(i, data[s.Class], new Motion { X = s.X * 1000, Y = s.Y * 1000, H = s.Heading })).ToArray();
-        _abreast = data.Params.InsideTicks >= 0 && _ships.GroupBy(s => s.Side).Any(side => side.Count(s => !s.Class.Small) > 1);
-        _overSince = new int[_abreast ? _ships.Length * _ships.Length : 0];
-        _insideAt = new int[_ships.Length]; _slideAt = new int[_ships.Length]; _slideTill = new int[_ships.Length]; _gaveUpAt = new int[_ships.Length];
+        _bigPairs = data.Params.InsideTicks >= 0 && _ships.GroupBy(s => s.Side).Any(side => side.Count(s => !s.Class.Small) > 1);
+        _overSince = new int[_bigPairs ? _ships.Length * _ships.Length : 0];
+        _insideAt = new int[_ships.Length];
         _instead = new SpaceShip?[_ships.Length];
         for (int i = 0; i < _ships.Length; i++)
         {
@@ -429,7 +429,6 @@ public sealed partial class SpaceBattle
             else if (s.Order?.Kind == SpaceOrderKind.Escort && Tick >= s.LookAt && s.RetryAt < 0) ThinkEscort(s);
         }
         PlanAhead();
-        foreach (var s in _ships) SlideAside(s);
         KeepMoving();
         FlyAsOne();
         foreach (var s in _ships) KeepWatch(s);
@@ -896,7 +895,7 @@ public sealed partial class SpaceBattle
         return new PlanRequest(o == s.Order ? s.Flies : HelmOf(s, o) ?? s.Class, s.EngineHits, s.M, s.B, _done, points)
         {
             PlansTo = to, Plain = o.Goes, Hint = s.Hint, Side = o == s.Order ? SideFor(s) : null, NoWayFor = noWayFor, Lately = Scene.RockCircles.Length > Routes.Crowd ? s.Lately ??= new WaysLately() : null,
-            Facing = FacingAt(o, to) ?? (o == s.Order && to == o.Points.Length - 1 ? s.LiesAs : null), Astern = SternFirst(s, o), Movers = movers, Friends = FriendsOf(s, o), TurnsMeanwhile = o.Turn > 0, KeepsSide = o == s.Order && _done - s.SideAt < KeepsSideTicks,
+            Facing = FacingAt(o, to) ?? (o == s.Order && to == o.Points.Length - 1 ? s.LiesAs : null), Astern = SternFirst(s, o), Movers = movers, Friends = FriendsOf(s), TurnsMeanwhile = o.Turn > 0, KeepsSide = o == s.Order && _done - s.SideAt < KeepsSideTicks,
             Fights = HasJustFired(s), UnderFire = IsUnderFire(s), TurnsAtMost = !HasJustFired(s) ? 0 : _done - s.MovedAt >= RestsTicks ? 2 * LongTurnTicks : LongTurnTicks,
             MaySpin = waited || chases && s.M.Speed * 50 < s.Class.TopSpeed || o.Goes || o.Hunts, Attacks = o.Kind == SpaceOrderKind.Attack, Follows = !o.Hunts && Follows(s, o), KeepsWay = o.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort && !o.Hunts, WayPercent = WayOf(s, o),
             Threat = o.Kind == SpaceOrderKind.Escort ? ThreatTo(s) : null,
@@ -1110,7 +1109,7 @@ public sealed partial class SpaceBattle
         foreach (var f in _ships)
         {
             if (f.Id == s.Id || f.YieldsTo >= 0 || !Clears(f, s) || !Meets(s, s.Plan!, f)) continue;
-            if (HasWay(f)) { if (f.Plan!.Start < _done && !Slides(f)) MakePlan(f, PlanReason.Blocked); continue; } // one that it has laid out just now reckons with this one
+            if (HasWay(f)) { if (f.Plan!.Start < _done) MakePlan(f, PlanReason.Blocked); continue; } // one that it has laid out just now reckons with this one
             if (f.Search != null) continue; // it is laying out its way: it reckons with this one
             if (f.Order == null)
             {

@@ -1743,7 +1743,7 @@ internal sealed partial class Planner
     // rule: m7-space-battle §6.1 (order 184): of two big friends side by side the one that makes way slides aside, with its nose where it is
     private const int DriftEvery = 5;           // ticks between two looks
     private const int DriftPercent = 15;        // of top speed: so fast it slides
-    internal const long BesideMm = 200_000;     // with less air than this between the two hulls
+    private const long BesideMm = 200_000;     // with less air than this between the two hulls
 
     /// <summary>To which side a big ship slides, away from the friends beside it: 1 = to starboard, -1 = to port, 0 = nobody is that near, or there is one on either side.</summary>
     private static int Drift(SpaceClass c, in Motion m, IReadOnlyList<Mover> friends, int k)

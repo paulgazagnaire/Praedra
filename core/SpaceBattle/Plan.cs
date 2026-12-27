@@ -161,11 +161,10 @@ internal sealed class Mover
     /// <summary>The same friend for a small ship after the same enemy. rule: m7-space-battle §6.1</summary>
     public Mover Hunting(int percent) { var m = (Mover)MemberwiseClone(); m.Hunts = percent; m._braked = null; return m; }
 
-    /// <summary>A big friend, for another big ship: for so many ticks their hulls lie over one another already; the other one makes way for it; and both attack the same enemy. rule: m7-space-battle §6.1 (order 184)</summary>
+    /// <summary>A big friend, for another big ship: for so many ticks their hulls lie over one another already; and the other one makes way for it. rule: m7-space-battle §6.1 (order 184)</summary>
     public int Over { get; private set; }
     public bool First { get; private set; }
-    public bool Together { get; private set; }
-    public Mover Beside(int over, bool first, bool together) { var m = (Mover)MemberwiseClone(); m.Over = over; m.First = first; m.Together = together; m._braked = null; return m; }
+    public Mover Beside(int over, bool first) { var m = (Mover)MemberwiseClone(); m.Over = over; m.First = first; m._braked = null; return m; }
 
     /// <summary>The same ship for a flight that starts so many ticks from now.</summary>
     public Mover Later(int ticks) { if (ticks == 0) return this; var m = (Mover)MemberwiseClone(); m._ahead += ticks; m._braked = null; return m; }

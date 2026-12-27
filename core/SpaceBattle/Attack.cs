@@ -340,7 +340,7 @@ internal sealed class AttackFlights
             long range = ranges[n];
             var t = Expected(q, s.Target!, range);
             long tx = t.Xmm, ty = t.Ymm;
-            int toMe = Abreast(q, tx, ty, SpaceMath.Direction(q.From.Xmm - tx, q.From.Ymm - ty));
+            int toMe = SpaceMath.Direction(q.From.Xmm - tx, q.From.Ymm - ty);
             for (int k = 0; k < PointsRound; k++)
             {
                 int a = SpaceMath.Wrap(toMe + (long)k * SpaceMath.Turn / PointsRound);
@@ -353,42 +353,6 @@ internal sealed class AttackFlights
         }
         spots.Sort();
         return spots;
-    }
-
-    // two big friends at one enemy lie side by side. rule: m7-space-battle §6.1 (order 184)
-    private const int AbreastStep = 5, AbreastMost = 90, AbreastLooks = 6; // degrees; and so often it looks whether somebody else lies there
-
-    /// <summary>
-    /// From which side of the enemy a big ship comes when a friend that goes first attacks the same one: from its own, but so far beside that friend that the two hulls lie side by side there.
-    /// </summary>
-    private int Abreast(PlanRequest q, long tx, long ty, int from)
-    {
-        for (int n = 0; n < AbreastLooks; n++)
-        {
-            bool moved = false;
-            foreach (var o in q.Friends)
-            {
-                if (!o.First || !o.Together) continue;
-                var at = o.Rest;
-                int his = SpaceMath.Direction(at.Xmm - tx, at.Ymm - ty), off = SpaceMath.Delta(his, from), apart = Apart(q.Class, o.Class);
-                if (Math.Abs(off) >= apart) continue;
-                from = SpaceMath.Wrap((long)his + (off < 0 ? -apart : apart)); moved = true;
-            }
-            if (!moved) break;
-        }
-        return from;
-    }
-
-    /// <summary>So far apart round their enemy two ships lie side by side when both have come as near as they go.</summary>
-    private int Apart(SpaceClass a, SpaceClass b)
-    {
-        long ra = a.PressTo100(_p) / 100, rb = b.PressTo100(_p) / 100;
-        for (int g = AbreastStep; g < AbreastMost; g += AbreastStep)
-        {
-            int at = g * SpaceMath.Degree;
-            if (new Hulls(a, SpaceMath.HalfTurn, b, SpaceMath.Wrap((long)at + SpaceMath.HalfTurn)).Air(-SpaceMath.Scale(rb, SpaceMath.Sin(at)), ra - SpaceMath.Scale(rb, SpaceMath.Cos(at))) >= Planner.BesideMm) return at;
-        }
-        return AbreastMost * SpaceMath.Degree;
     }
 
     /// <summary>Straight away from the target to the holding range, stern first; when there is no room behind, to any place at that range.</summary>
