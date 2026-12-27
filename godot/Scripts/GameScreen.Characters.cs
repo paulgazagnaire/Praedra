@@ -47,7 +47,7 @@ public partial class GameScreen
                     var c = Cm.Get(id);
                     bool caught = c is { Status: CharacterStatus.Captured };
                     Stat(S.CharName(id), c == null ? "?" : caught ? "PRISONER" : GameSession.StatusWords(c), caught ? Bad : c?.Status == CharacterStatus.Dead ? Dim : Good,
-                        caught ? $"Held{(c.HeldAt != null ? $" at {c.HeldAt}" : "")}. Send a team on a Rescue mission." : "If the enemy captures this leader it is one step from winning.");
+                        caught ? $"Held{S.HeldWords(c)}. {S.RescueWords(c)}" : "If the enemy captures this leader it is one step from winning.");
                 }
         }
 
@@ -86,7 +86,7 @@ public partial class GameScreen
                 bool key = keys.Contains(id);
                 string name = S.CharName(id) + (key ? "  (you must capture)" : "");
                 string where; Color color; string sys = null;
-                if (prisoners.Contains(id)) { where = $"in your prison{(Cm.Get(id)?.HeldAt is string at ? $" at {at}" : "")}"; color = Good; sys = Cm.Get(id)?.HeldAt; }
+                if (prisoners.Contains(id)) { var held = Cm.Get(id); where = "in your prison" + S.HeldWords(held); color = Good; sys = Cm.LocationOf(held); }
                 else if (KeyDead(id) && key) { where = "dead"; color = Dim; }
                 else if (seen.TryGetValue(id, out var s)) { where = $"seen at {s.System}, day {s.Stamp}"; color = Ui.Enemy; sys = s.System; }
                 else { where = "not seen yet"; color = Dim; }

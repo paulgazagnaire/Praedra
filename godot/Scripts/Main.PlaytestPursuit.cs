@@ -97,7 +97,8 @@ public partial class Main
             Expect(riders.Count > 0, "free enemy leaders for the courier");
             fm.AddFleet(me, "Net", Enumerable.Repeat(me == Side.Hand ? "Edict" : "Barricade", 2).ToArray(), pair.Home); int courier = fm.AddFleet(foe, "Courier", [foe == Side.Collective ? "Dodger" : "Writ"], pair.Near), from = s.Messages.Count;
             foreach (var r in riders) s.Host.Characters.PlaceInFleet(r.Id, courier); fm.SubmitMove(foe, courier, pair.Home);
-            for (int i = 0; i < pair.Days + 4 && at.ContainsKey(courier); i++) { gs.PlayDay(); if (gs.ReportVisible) gs.Click("Close"); }
+            for (int i = 0; i < pair.Days + 4 && at.ContainsKey(courier); i++) { LearnSomething(); gs.PlayDay(); if (gs.ReportVisible) gs.Click("Close"); }
+            Expect(s.Game.Events.OfType<Praedra.Core.Research.ResearchLevelReached>().LastOrDefault() is { } rl && rl.Side == me && rl.Day == s.Game.Day - 1, "a research level came in the evening of that battle, dated the day before (slot 6.9)");
             string report = s.Messages.Skip(from).LastOrDefault(m => m.Detail?.StartsWith($"Battle of {pair.Home}", StringComparison.Ordinal) == true)?.Detail ?? "no report";
             Expect(!at.ContainsKey(courier), $"the courier with {riders.Count} leaders aboard was destroyed at {pair.Home}");
             foreach (var r in riders)
@@ -105,8 +106,16 @@ public partial class Main
                 string name = s.CharName(r.Id); bool held = r.Status == Praedra.Core.Characters.CharacterStatus.Captured;
                 string line = held ? $"You captured {name} of the {s.NameOf(foe)}, aboard a fleet destroyed at {pair.Home}." : $"Enemy leader {name} was aboard a fleet destroyed at {pair.Home}, and got away.";
                 Expect(report.Split('.').Any(w => w.Contains(name) && w.Contains(held ? "now a prisoner" : "got away") || w.Contains(name) && held && w.Contains("now prisoners")), $"the report says what became of {name}: " + report.Replace("\n", " / "));
-                Expect(s.Messages.Skip(from).Count(m => m.Text.Contains(name) && m.Text.Contains("aboard a fleet")) == 1 && s.Messages.Skip(from).Any(m => m.Text == line), $"and the log says it once: {line}");
+                Expect(s.Messages.Skip(from).Count(m => m.Text.Contains(name) && m.Text.Contains("aboard a fleet")) == 1 && s.Messages.Skip(from).Any(m => m.Text == line), $"and the log says it once: {line} (it says: " + string.Join(" | ", s.Messages.Skip(from).Where(m => m.Text.Contains(name)).Select(m => m.Text)) + ")");
             }
+        }
+
+        // every evening of the trip one research level is due: its event carries the day before, after the battle's own events (m5-research, slot 6.9)
+        void LearnSomething()
+        {
+            var lab = s.Host.Research; var yards = lab.CountYards(me); var mine = s.Game.State.Research.Of(me);
+            foreach (var kind in Enum.GetValues<Praedra.Core.Research.ResearchKind>())
+                if (yards[(int)kind] > 0 && lab.NextRung(me, kind) is { } next) { mine.Points[(int)kind] = next.Cost; mine.TickDue = s.Game.Day + 1; return; }
         }
     }
 }

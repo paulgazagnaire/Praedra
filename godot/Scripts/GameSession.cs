@@ -602,11 +602,25 @@ public sealed partial class GameSession
         _ => "free",
     };
 
+    /// <summary>
+    /// Where a prisoner is held, to follow "is a prisoner": on a world, or aboard a fleet, and then where that fleet stands; empty when nobody can say
+    /// (with an enemy team). The place is the one a Rescue goes to. rule: m5-missions §Targets (Rescue, prisoner aboard a fleet, QA-7)
+    /// </summary>
+    public string HeldWords(CharacterRecord c)
+    {
+        string aboard = c.HeldAboard == 0 ? "" : c.Captor == Player ? " aboard your fleet" : " aboard an enemy fleet";
+        return Chars.LocationOf(c) is string at ? $"{aboard} at {at}" : aboard == "" ? "" : aboard + " on its way";
+    }
+
+    /// <summary>What to do about one of the player's leaders in prison: no team can reach one whose prison is under way.</summary>
+    public string RescueWords(CharacterRecord c) => Chars.LocationOf(c) != null ? "Send a team on a Rescue mission to get this leader back."
+        : "No team can reach this leader until they are brought to a world; then a Rescue mission can.";
+
     /// <summary>Where one of the player's characters is, in words (system, fleet, or travelling with the arrival day).</summary>
     public string WhereIsCharacter(CharacterRecord c)
     {
         if (c.Status == CharacterStatus.Dead) return c.System != null ? $"fell at {c.System}" : "dead";
-        if (c.Status == CharacterStatus.Captured) return $"held prisoner at {c.HeldAt ?? "an unknown place"} by the {(c.Captor is Side cap ? NameOf(cap) : "enemy")}";
+        if (c.Status == CharacterStatus.Captured) return $"held prisoner{(HeldWords(c) is { Length: > 0 } held ? held : " at an unknown place")} by the {(c.Captor is Side cap ? NameOf(cap) : "enemy")}";
         if (MissionOf(c.Id) is { } mg) return MissionWhere(mg);
         if (c.AttachedFleet != 0 && Game.State.Fleets.TryGetValue(c.AttachedFleet, out var f))
         {

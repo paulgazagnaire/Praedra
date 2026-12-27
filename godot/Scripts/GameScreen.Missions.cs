@@ -267,7 +267,8 @@ public partial class GameScreen
     {
         if (S.KindBlockedReason(k) is string blocked) return blocked;
         // rule: m5-missions §Targets (Rescue: a character of the side held prisoner): said before the team, as the wireframe's list does
-        if (k == MissionKind.Rescue && !S.MyCharacters.Any(c => c.Status == CharacterStatus.Captured && c.HeldAt != null)) return "none of your leaders is a prisoner";
+        if (k == MissionKind.Rescue && !S.MyCharacters.Any(c => c.Status == CharacterStatus.Captured)) return "none of your leaders is a prisoner";
+        if (k == MissionKind.Rescue && !S.MyCharacters.Any(c => c.Status == CharacterStatus.Captured && Cm.LocationOf(c) != null)) return "your prisoners are under way: no team can reach them";
         if (_plan.Chars.Count + _plan.Sfs.Count == 0) return "pick at least one team member first";
         if (k == MissionKind.TrainTalent && TrainRefusal() is string train) return train; // who is missing and where (design piece 2)
         var r = Mm.CheckStart(PlanOrder(k, null, null)).Reason;

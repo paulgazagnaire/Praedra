@@ -828,15 +828,21 @@ public class CharacterTests
 
     // m5-characters-and-talent CH53 (Aboard a destroyed fleet, Paul 2026-12-27, card "Half get away"): Forty-One, Keth and Oti ride a lone Dodger
     // into three Mandates and it is destroyed. One draw each, by id: 49 is taken, 50 gets away. Switch at 0: no draw, everybody free, as in Classic.
+    // And the other way round: three leaders of the Hand on a lone Writ into three Barricades. The one who gets away is injured before, and stays so.
     [Theory]
-    [InlineData(50)]
-    [InlineData(0)]
-    public void CH53_HalfOfTheLeadersAboardADestroyedFleetAreTaken(int percent)
+    [InlineData(50, Side.Collective)]
+    [InlineData(0, Side.Collective)]
+    [InlineData(50, Side.Hand)]
+    [InlineData(0, Side.Hand)]
+    public void CH53_HalfOfTheLeadersAboardADestroyedFleetAreTaken(int percent, Side side)
     {
         var w = new CharWorld(percent == 50 ? null : new CharacterParams { LostFleetCapturePercent = percent });
-        int net = w.Fleet(Side.Hand, Thaw, "Mandate", 3), second = w.Fleet(Side.Hand, Thaw, "Mandate"), lost = w.Fleet(Side.Collective, Thaw, "Dodger");
-        foreach (var id in new[] { Oti, Keth, FortyOne }) { w.Add(id, Thaw); w.Ch.PlaceInFleet(id, lost); }
-        w.Stub!.Expect(0, 99, 49, 50, 0); // Keth 832, Forty-One 833, Oti 835
+        var captor = side == Side.Hand ? Side.Collective : Side.Hand; string big = captor == Side.Hand ? "Mandate" : "Barricade";
+        var (first, middle, last) = side == Side.Hand ? (Chair, Varo, EightyEight) : (Keth, FortyOne, Oti); // by id: 640, 898, 899 and 832, 833, 835
+        int net = w.Fleet(captor, Thaw, big, 3), second = w.Fleet(captor, Thaw, big), lost = w.Fleet(side, Thaw, side == Side.Hand ? "Writ" : "Dodger");
+        foreach (var id in new[] { last, first, middle }) { w.Add(id, Thaw); w.Ch.PlaceInFleet(id, lost); }
+        w.C(middle).Status = CharacterStatus.Injured; w.C(middle).Injury = 40; w.C(last).Status = CharacterStatus.Injured; w.C(last).Injury = 40;
+        w.Stub!.Expect(0, 99, 49, 50, 0);
         w.Game.Step();
         Assert.False(w.Game.State.Fleets.ContainsKey(lost));
         Assert.Single(w.Events<Praedra.Core.Battle.BattleEnded>());
@@ -845,15 +851,15 @@ public class CharacterTests
         if (percent == 0) Assert.Empty(taken);
         else
         {
-            Assert.Equal(new[] { Keth, Oti }, taken.Select(e => e.Character));
-            Assert.All(taken, e => Assert.Equal((CharacterCause.FleetLost, Side.Hand, net), (e.Cause, e.Captor, e.HeldAboard)));
-            Assert.NotEqual(second, w.C(Keth).HeldAboard);
+            Assert.Equal(new[] { first, last }, taken.Select(e => e.Character));
+            Assert.All(taken, e => Assert.Equal((CharacterCause.FleetLost, captor, net), (e.Cause, e.Captor, e.HeldAboard)));
+            Assert.NotEqual(second, w.C(first).HeldAboard);
         }
-        foreach (var id in new[] { Keth, FortyOne, Oti })
+        foreach (var id in new[] { first, middle, last })
         {
             var c = w.C(id);
-            bool held = percent != 0 && id != FortyOne;
-            Assert.Equal((held ? CharacterStatus.Captured : CharacterStatus.Free, held ? net : 0, 0), (c.Status, c.HeldAboard, c.AttachedFleet));
+            bool held = percent != 0 && id != middle;
+            Assert.Equal((held ? CharacterStatus.Captured : id == first ? CharacterStatus.Free : CharacterStatus.Injured, held ? net : 0, 0), (c.Status, c.HeldAboard, c.AttachedFleet));
         }
     }
 
