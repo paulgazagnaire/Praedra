@@ -67,6 +67,8 @@ public sealed record SpaceChoice
     public enum Role { Defend, Attack, Both }
     public Rules.SpaceFleet Mine => Fleets[Side]; public Rules.SpaceFleet Theirs => Fleets[1 - Side];
     public int Attacker => Comes switch { Role.Defend => 1 - Side, Role.Attack => Side, _ => -1 };
+    /// <summary>The same battle as the other side calls it: where this one defends, that one attacks.</summary>
+    public Role Across => Comes switch { Role.Defend => Role.Attack, Role.Attack => Role.Defend, _ => Role.Both };
     public bool Ready => Fleets.All(f => f.Ships.Length > 0);
 
     /// <summary>How the place is turned for the player at this battle's system: as the list says for who defends there, and from the other side when he attacks. A place's own world and a fight of the list stay as they were made. rule: 78-the-campaign-fights §The rules 10 and 11</summary>
