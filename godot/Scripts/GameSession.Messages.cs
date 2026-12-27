@@ -277,6 +277,9 @@ public sealed partial class GameSession
             case CharacterDetached c when Mine(c.Side) && c.Cause is not (CharacterCause.Injured or CharacterCause.Captured or CharacterCause.Killed):
                 yield return new Message(d, $"{CharName(c.Character)} left {FleetName(c.Fleet)}{At(c.System)}{CauseWords(c.Cause)}.", c.System, c.Cause == CharacterCause.Order ? MsgKind.Info : MsgKind.Warn);
                 break;
+            case CharacterDetached c when c.Cause == CharacterCause.FleetDissolved: // QA-257: theirs, and nobody said a word
+                yield return new Message(d, $"Enemy leader {CharName(c.Character)} was aboard a fleet destroyed{At(c.System)}, and got away.", c.System, MsgKind.Warn);
+                break;
             case PostVacated p when Mine(p.Side) && (p.Post == PostKind.SystemGeneral || p.Cause is not (CharacterCause.Order or CharacterCause.Injured or CharacterCause.Captured or CharacterCause.Killed)):
                 // a detach by order, an injury, a capture and a death have their own line; this tells the rest (a release, a merge, a lost system)
                 yield return new Message(d, $"{CharName(p.Character)} is no longer {PostKindWords(p.Post)}{CauseWords(p.Cause)}.", null, p.Cause == CharacterCause.Order ? MsgKind.Info : MsgKind.Warn);
@@ -565,12 +568,27 @@ public sealed partial class GameSession
             Fate(Side.Collective, r.Collective, r.CollectiveSurvivors) + "\n" +
             Fate(Side.Hand, r.Hand, r.HandSurvivors);
         if (draft.Retreats.Count > 0) detail += "\n\n" + string.Join("\n", draft.Retreats) + ".";
+        string aboard = string.Join("\n", new[] { Side.Collective, Side.Hand }.Select(side => AboardWords(side, r.System, e.Day)).Where(w => w != null));
+        if (aboard.Length > 0) detail += "\n\n" + aboard;
         if (_keptBy.TryGetValue(r.System, out var kept)) detail += "\n\n" + kept;
         string line = $"Battle at {r.System}: {(youWon ? "you won" : youLost ? "you lost" : verdict.TrimEnd('.').ToLowerInvariant())}. " +
                       $"Collective losses {r.CollectiveLosses}, Hand losses {r.HandLosses}. (click for the report)";
         var m = new Message(e.Day, line, r.System, MsgKind.Battle, $"Battle at {r.System}", detail) { Watch = _records.GetValueOrDefault(r.System) };
         if (o.PauseReason != "destroyed" && !_seen.Contains(r.System)) { o.Popup = m; o.PauseReason = "battle"; } // QA-98: a harvest the same day keeps the popup
         return m;
+    }
+
+    /// <summary>
+    /// The leaders of a side who rode a fleet that was destroyed here, and what became of them; null when there were none (QA-257). Read from
+    /// all of that day's events: a fleet leaves the state now before the battle's own event, now after it. rule: m5-characters-and-talent §Riding (a destroyed fleet leaves its leaders free at the system)
+    /// </summary>
+    string AboardWords(Side side, string system, int day)
+    {
+        var names = Fog.EventsFor(Player).Reverse().TakeWhile(e => e.Day == day).OfType<CharacterDetached>().Where(c => c.Side == side && c.System == system && c.Cause == CharacterCause.FleetDissolved)
+            .Select(c => CharName(c.Character)).Reverse().ToList();
+        if (names.Count == 0) return null;
+        string who = names.Count == 1 ? names[0] : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1];
+        return $"{You(side)}: {who} {(names.Count == 1 ? "was" : "were")} aboard and got away, free at {system}.";
     }
 
     /// <summary>The log line for a capture, as the player reads it (the playtest matches hidden captures against it, m5-fog-and-hq §N8).</summary>

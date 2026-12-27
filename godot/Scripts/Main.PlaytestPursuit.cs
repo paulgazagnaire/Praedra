@@ -85,8 +85,23 @@ public partial class Main
         Expect(gs.ReportVisible && gs.ReportText.Contains("The chase is over: you caught"), "the battle's report opens with how the chase ended: " + gs.ReportText.Replace("\n", " / "));
         Expect(gs.ReportText.Contains("jump drives were still hot") && !gs.ReportText.Contains("could not retreat"), "and says once why they did not all get away");
         gs.Click("Close");
+        AboardALostFleet();
         gs.View.SelectedFleet = -1; gs.View.Select(-1);
         s.OpponentIdle = false;
         gs.PlayRefresh();
+
+        // QA-257: one ship of theirs with a leader aboard flies into Hold beams, cannot jump and is destroyed: the report and the log say who was aboard and that they got away. rule: m5-characters-and-talent §Riding
+        void AboardALostFleet()
+        {
+            var rider = s.Game.State.Characters.Characters.Values.Where(c => c.Side == foe && c.Placed && c.Status == Praedra.Core.Characters.CharacterStatus.Free && c.AttachedFleet == 0 && c.Transit == null).OrderBy(c => c.Id).FirstOrDefault();
+            Expect(rider != null, "a free enemy leader for the courier"); if (rider == null) return;
+            fm.AddFleet(me, "Net", Enumerable.Repeat(me == Side.Hand ? "Edict" : "Barricade", 2).ToArray(), pair.Home); int courier = fm.AddFleet(foe, "Courier", [foe == Side.Collective ? "Dodger" : "Writ"], pair.Near), from = s.Messages.Count;
+            s.Host.Characters.PlaceInFleet(rider.Id, courier); fm.SubmitMove(foe, courier, pair.Home);
+            for (int i = 0; i < pair.Days + 4 && at.ContainsKey(courier); i++) { gs.PlayDay(); if (gs.ReportVisible) gs.Click("Close"); }
+            string name = s.CharName(rider.Id), report = s.Messages.Skip(from).LastOrDefault(m => m.Detail?.StartsWith($"Battle of {pair.Home}", StringComparison.Ordinal) == true)?.Detail ?? "no report";
+            Expect(!at.ContainsKey(courier), $"the courier with {name} aboard was destroyed at {pair.Home}");
+            Expect(report.Contains($"{name} was aboard and got away, free at {pair.Home}."), "the report says who was aboard: " + report.Replace("\n", " / "));
+            Expect(s.Messages.Skip(from).Any(m => m.Text == $"Enemy leader {name} was aboard a fleet destroyed at {pair.Home}, and got away."), "and so does the log");
+        }
     }
 }
