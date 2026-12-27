@@ -56,11 +56,11 @@ public sealed class Shallows : SpaceMap
     static readonly BodyLook Pebble = BodyLook.Of(BodyStuff.Stone) with { Dark = new(0.030f, 0.040f, 0.036f), Pale = new(0.100f, 0.118f, 0.104f), Dust = new(0.085f, 0.105f, 0.092f), Tile = 210 };
 
     /// <summary>
-    /// What is left of the gas behind the black round the ships (Paul: "I love the layering of space stuff"): one thin torn sheet of it 48 km down, which passes under the planet's edge and comes out on the other side, and, in the far sky, one long
+    /// What is left of the gas behind the black round the ships (Paul: "I love the layering of space stuff"): one thin torn sheet of it 48 km down, which swings round the planet in a bow, dives under its edge and comes out on the other side, and, in the far sky, one long
     /// quiet band past the dark moon. Both at most half as bright as the gas was when it lay everywhere, both with holes that stars shine through, so that the cloud bank stays the one thing here to hide in.
     /// </summary>
-    static readonly Vector2 Wind = new(0.70f, -0.714f), From = new(-0.60f, -0.80f);
-    static readonly StreamLook Torn = new(48000, (0, 4.5f, 1)) { Seed = 9, At = new(0, -40), Lit = new(0.062f, 0.130f, 0.096f), Shade = new(0.0012f, 0.0050f, 0.0050f), Most = 0.7f, Pace = 5, Shadow = 3 };
+    static readonly Vector2 Wind = new(0.829f, -0.559f), From = new(-0.60f, -0.80f);
+    static readonly StreamLook Torn = new(48000, (0, 4.4f, 1.2f)) { Seed = 24, At = new(5.9f, -48.1f), Bow = 12.3f, Holes = 0.6f, Lit = new(0.053f, 0.132f, 0.115f), Shade = new(0.0012f, 0.0050f, 0.0050f), Most = 0.7f, Pace = 5, Shadow = 3 }; // colder than the bank of the cloud, so that nobody takes it for a place to hide
     ImageTexture _torn;
     public override void More(Node3D root, SpaceSeen seen) => SpaceStreams.Behind(root, seen, Wind, From, (Torn, _torn));
 
@@ -68,8 +68,8 @@ public sealed class Shallows : SpaceMap
     static (float Light, float Dust) Band(Vector3 d)
     {
         var across = new Vector3(0.2701f, -0.7658f, 0.5836f); float off = d.Dot(across); if (Math.Abs(off) > 0.22f) return (0, 0); // the way that lies square to it
-        off += 0.10f * (SpaceNoise.Cloud(d * 3.1f + Vector3.One * 5, 4) - 0.5f); float wide = 0.050f * (0.55f + 0.9f * SpaceNoise.Cloud(d * 2.5f + Vector3.One * 11, 2)), body = MathF.Exp(-off * off / (wide * wide)); if (body < 0.02f) return (0, 0);
-        float dust = body * SpaceNoise.Step(0.50f, 0.78f, SpaceNoise.Ridge(d * 6 + Vector3.One * 45, 4)); return (body * SpaceNoise.Step(0.34f, 0.74f, SpaceNoise.Cloud(d * 11 + Vector3.One * 25, 6)) * (1 - 0.8f * dust), dust);
+        off += 0.085f * (SpaceNoise.Cloud(d * 3.1f + Vector3.One * 5, 4) - 0.5f); float wide = 0.042f * (0.55f + 0.9f * SpaceNoise.Cloud(d * 2.5f + Vector3.One * 11, 2)), body = MathF.Exp(-off * off / (wide * wide)); if (body < 0.02f) return (0, 0);
+        float dust = body * SpaceNoise.Step(0.50f, 0.78f, SpaceNoise.Ridge(d * 6 + Vector3.One * 45, 4)); return (body * (0.20f + 0.80f * SpaceNoise.Step(0.30f, 0.80f, SpaceNoise.Cloud(d * 11 + Vector3.One * 25, 6))) * (1 - 0.8f * dust), dust);
     }
 
     public override void Sky(SpaceSky sky)
@@ -95,7 +95,7 @@ public sealed class Shallows : SpaceMap
                 float off = 1 - d.Dot(w.At); if (off > w.Wide + 0.13f) continue; float bent = SpaceNoise.Cloud(d * 2.6f + Vector3.One * w.Seed, 4) - 0.5f, body = SpaceNoise.Step(w.Wide, 0.0f, off + 0.32f * bent); if (body <= 0) continue;
                 float folds = SpaceNoise.Cloud(d * 7.5f + Vector3.One * (w.Seed + 10 + 2 * bent), 6), bright = w.Bright * body * (0.20f + 1.5f * SpaceNoise.Step(0.40f, 0.72f, folds)); c = c * (1 - 0.6f * body) + deep.Lerp(pale, SpaceNoise.Step(0.25f, 1.1f, bright)) * (0.16f * bright * (1 - 0.88f * Dark(d, w.Lanes)));
             }
-            var band = Band(d); return c * (1 - 0.7f * band.Dust) + new Vector3(0.066f, 0.062f, 0.086f) * band.Light;
+            var band = Band(d); return c * (1 - 0.7f * band.Dust) + new Vector3(0.040f, 0.045f, 0.070f) * band.Light;
         };
         sky.StarsSeen = d => { foreach (var w in warm) if (1 - d.Dot(w.At) < w.Wide - 0.01f) return seen(d) * (1 - 0.8f * Dark(d, w.Lanes)); return seen(d); };
     }
