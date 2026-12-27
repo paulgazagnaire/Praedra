@@ -1,8 +1,9 @@
-// The ring of the pale giant (The Rings), out of its finished picture (rings_view.gdshader): here only the ships' shadows and the dots come on.
+// A ring under the ships, out of its finished picture (The Rings: rings_view.gdshader; The Dust Ring: dustring_view.gdshader): here only the ships' shadows and the dots come on.
 shader_type spatial;
 render_mode blend_mix, cull_disabled, ambient_light_disabled, specular_disabled, fog_disabled, depth_draw_never;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 uniform sampler2D seen : repeat_disable, filter_nearest;
+uniform float in_shade = 0.0; // 0: the picture has two halves, left in the shadow of the ships, right in the sun. Over 0: it has one, in the sun, and a shadow leaves so much of it
 uniform float dot_size = 2.0;
 uniform float dot_levels = 15.0;
 varying vec3 v_dark;
@@ -18,8 +19,8 @@ void vertex() {
 }
 
 void fragment() {
-	ivec2 all = textureSize(seen, 0), at = min(ivec2(FRAGCOORD.xy / dot_size), ivec2(all.x / 2, all.y) - 1); vec4 dark = texelFetch(seen, at, 0);
-	v_dark = dark.rgb; v_lit = texelFetch(seen, at + ivec2(all.x / 2, 0), 0).rgb; ALBEDO = vec3(1.0); ALPHA = dark.a;
+	ivec2 all = textureSize(seen, 0), at = min(ivec2(FRAGCOORD.xy / dot_size), ivec2(in_shade > 0.0 ? all.x : all.x / 2, all.y) - 1); vec4 dark = texelFetch(seen, at, 0);
+	v_dark = dark.rgb; if (in_shade > 0.0) { v_lit = v_dark; v_dark *= in_shade; } else v_lit = texelFetch(seen, at + ivec2(all.x / 2, 0), 0).rgb; ALBEDO = vec3(1.0); ALPHA = dark.a;
 }
 
 void light() {
