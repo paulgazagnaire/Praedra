@@ -1,0 +1,35 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using Rules = Praedra.Core.SpaceBattle;
+
+namespace PraedraViewer.Battle.Space;
+
+/// <summary>The white line round a chosen ship fits its hull, also from close by (QA-251): every hull there is, seen from eight sides, from near and from far, against all its faces laid on the field. Then two pictures from the battle.</summary>
+public partial class SpaceFilm
+{
+    IEnumerable<int> Edges()
+    {
+        double worst = 0, sum = 0; int asked = 0, wide = 0, runs = 0; string where = "";
+        foreach (string cls in SpaceShips.All)
+        {
+            var k = SpaceShips.Get(cls); if (k.Fighter) continue; float bad = 0; int before = wide;
+            foreach (float times in new[] { 1.1f, 2.5f, 12f }) for (int turn = 0; turn < 8; turn++)
+            {
+                float way = turn * Mathf.Tau / 8 + 0.2f, down = 52 * Mathf.Pi / 180, far = Math.Max(k.Length, 260) * times; var camera = new Vector3(MathF.Cos(way) * MathF.Cos(down), MathF.Sin(down), MathF.Sin(way) * MathF.Cos(down)) * far;
+                var line = SpaceOutline.Of(k, Transform3D.Identity, camera, k.Length * 0.004f); /* as wide as it is drawn, so that a thin stern does not count as a crossing */ Vector2 Laid(Vector3 p) { p = camera + (p - camera) * (camera.Y / Math.Max(1, camera.Y - p.Y)); return new(-p.Z, p.X); } // the bow points to -Z
+                var skin = new Vector2[k.Skin.Length]; float front = float.MinValue, back = float.MaxValue; for (int i = 0; i < skin.Length; i++) { skin[i] = Laid(k.Skin[i]); front = Math.Max(front, skin[i].X); back = Math.Min(back, skin[i].X); }
+                const int At = 60; var hull = new (float Least, float Most)[At]; Array.Fill(hull, (float.MaxValue, float.MinValue)); float step = (front - back) / At;
+                void Put(Vector2 a, Vector2 b) { if (a.X > b.X) (a, b) = (b, a); int from = Math.Max(0, (int)MathF.Ceiling((a.X - back) / step - 0.5f)), to = Math.Min(At - 1, (int)MathF.Floor((b.X - back) / step - 0.5f)); for (int n = from; n <= to; n++) { float x = b.X - a.X < 1e-4f ? a.Y : a.Y + (back + (n + 0.5f) * step - a.X) / (b.X - a.X) * (b.Y - a.Y); hull[n] = (Math.Min(hull[n].Least, x), Math.Max(hull[n].Most, x)); } }
+                for (int t = 0; t < skin.Length; t += 3) for (int e = 0; e < 3; e++) Put(skin[t + e], skin[t + (e + 1) % 3]); var drawn = line.Select(p => new Vector2(-p.Z, p.X)).ToArray();
+                for (int n = 0; n < At; n++) if (hull[n].Most > hull[n].Least) foreach (float y in new[] { hull[n].Least, hull[n].Most }) { var at = new Vector2(back + (n + 0.5f) * step, y); float off = float.MaxValue; for (int i = 0; i < drawn.Length; i++) off = Math.Min(off, at.DistanceTo(Geometry2D.GetClosestPointToSegment(at, drawn[i], drawn[(i + 1) % drawn.Length]))); float share = off / k.Length * 100; asked++; sum += share; bad = Math.Max(bad, share); if (share > 4) wide++; if (share > worst) { worst = share; where = $"{cls} from {times} of its length, side {turn}"; } }
+                for (int i = 0; i < line.Length; i++) for (int j = i + 2; j < line.Length; j++) if ((i != 0 || j != line.Length - 1) && Geometry2D.SegmentIntersectsSegment(new(line[i].X, line[i].Z), new(line[i + 1].X, line[i + 1].Z), new(line[j].X, line[j].Z), new(line[(j + 1) % line.Length].X, line[(j + 1) % line.Length].Z)).VariantType != Variant.Type.Nil) { runs++; i = line.Length; break; }
+            }
+            GD.Print($"     {cls}: at most {bad:0.0} of 100 of its length off, {wide - before} places more than 4"); yield return 0;
+        }
+        Check("the line lies on the hull", wide * 200 < asked, $"{wide} of {asked} places are more than 4 of 100 of the ship's length off, {sum / asked:0.00} in the middle, worst {worst:0.0} ({where})"); Check("the line never crosses itself", runs == 0, $"{runs} lines"); GD.Print($"     {wide} of {asked} places more than 4 of 100 off, {sum / asked:0.00} in the middle, worst {worst:0.0} ({where}); {runs} lines cross themselves");
+        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "edges", Opens = false, StopsAtContact = false, ByHand = Dt, Seed = 1, Choice = new SpaceChoice { Place = "belt", Side = 1, Fleets = [Rules.SpaceFleet.Of("Writ"), Rules.SpaceFleet.Of("Ark", "Nest")] } }); MoveChild(_c, 0);
+        while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (!_c.Paused) Hit(Key.Space); yield return 0; foreach (string cls in new[] { "Ark", "Nest" }) { int ship = _c.Log.Ships.First(s => s.Class == cls).Id; foreach (int i in Choose(ship)) yield return i; Over(_c.Scene.Ships[ship].Node.Position, cls == "Ark" ? 1700 : 1100, 0.6f); yield return 0; yield return 0; foreach (int i in Keep($"edges-{cls}")) yield return i; }
+    }
+}
