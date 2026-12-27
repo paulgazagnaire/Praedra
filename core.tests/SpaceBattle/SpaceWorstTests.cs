@@ -10,18 +10,18 @@ public class SpaceWorstTests(ITestOutputHelper output)
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
     private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"));
 
-    // m7-space-battle T703 (§17.7, the Admiral's order 209): two named fights to their end, both sides, every tick. The mark is on an enemy in sight or nowhere, and it moves only once a second or when an enemy comes into
+    // m7-space-battle T703 (§17.7, the Admiral's order 209): two named fights to their end, both sides, every tick. The mark is on an enemy in sight or nowhere, and it moves only once a second, and until they have done harm also when an enemy comes into
     // sight. As long as they have done next to nothing it is on the big one whose guns threaten most, never on a small one, from the first look on. From then on nobody in sight has done half as much again in the last
     // twenty seconds, unless the mark came less than five seconds ago, and it is never on one that has hit nobody for ten. All counted here from the books of every ship and squadron, and only what that side can know:
     // nothing by a shooter out of its sight, and nothing for a ship by a squadron that it did not see start there
-    [Theory, InlineData("what-the-hand-left", 2), InlineData("rose-weather", 1), InlineData("thunderheads", 1)]
+    [Theory, InlineData("what-the-hand-left", 2), InlineData("rose-weather", 1), InlineData("thunderheads", 1), InlineData("night-shift", 1)]
     public void TheMarkIsOnTheOneThatDoesTheMostHarm(string id, int n)
     {
         var fight = SpaceFight.All(Design).Single(f => f.Id == id); var b = SB.Create(fight.Scene(Design, Real, (ulong)n), Real, (ulong)n, false, true);
         ISpaceCommander[] lead = { new SimpleEnemy(0), new SimpleEnemy(1) };
         var units = b.Ships.Concat(b.Fighters).ToList(); var done = new long[units.Count]; var known = new bool[units.Count]; var aboard = units.Select(u => u.Squadron?.State != FighterState.Launching).ToArray();
         var harm = b.Ships.Select(_ => new List<(int Tick, long By)>()).ToArray(); var doubt = b.Ships.Select(_ => -1000).ToArray();
-        var before = new[] { new HashSet<int>(), new HashSet<int>() }; var was = new[] { -1, -1 }; var since = new int[2]; int byGuns = 0, byHarm = 0, moved = 0, atOnce = 0, unseen = 0, strange = 0;
+        var before = new[] { new HashSet<int>(), new HashSet<int>() }; var was = new[] { -1, -1 }; var since = new int[2]; var met = new bool[2]; int byGuns = 0, byHarm = 0, moved = 0, atOnce = 0, unseen = 0, strange = 0;
         while (b.Result == null)
         {
             b.Step();
@@ -39,16 +39,16 @@ public class SpaceWorstTests(ITestOutputHelper output)
                     else if (u.Squadron != null && !known[u.Id]) strange++;
                     else harm[from].Add((b.Tick, more));
                 }
-                var seen = v.Ships.Where(s => s.Side != side).ToList(); bool came = seen.Exists(s => !before[side].Contains(s.Id)); before[side] = now;
+                var seen = v.Ships.Where(s => s.Side != side).ToList(); bool came = seen.Exists(s => !before[side].Contains(s.Id)); before[side] = now; if (met[side]) came = false; // in a lull ships blink in the fog
                 if (v.Worst >= 0) Assert.Contains(seen, s => s.Id == v.Worst); else Assert.Equal(0, v.WorstHarm);
                 if (b.Tick % 10 != 0 && !came) { Assert.True(v.Worst == was[side] || v.Worst < 0 && !now.Contains(was[side]), $"{b.Tick}: it moves between two looks"); continue; }
                 long Since(int ship, int s) => harm[ship].Where(h => h.Tick > ((b.Tick + 9) / 10 - s) * 10).Sum(h => h.By);
                 long Lately(int ship) => Since(ship, 10) > 0 ? Since(ship, 20) : 0;
-                long sum = seen.Sum(s => Lately(s.Id)); bool shot = sum >= 100_000, sure = seen.All(s => b.Tick - doubt[s.Id] > 200);
+                long sum = seen.Sum(s => Lately(s.Id)); bool shot = sum >= 100_000, sure = seen.All(s => b.Tick - doubt[s.Id] > 200); met[side] |= shot;
                 var own = v.Ships.Where(s => s.Side == side).Select(s => s.Fighting).ToList(); long Of(ShipView s) => shot ? Lately(s.Id) : s.Class.Small ? 0 : SpaceDamage.Threat(Real, s.Fighting, own);
                 if (v.Worst != was[side])
                 {
-                    if (sure && seen.Find(s => s.Id == was[side]) is { } old && Of(old) > 0) { moved++; Assert.True(!shot || b.Tick - since[side] >= 50, $"{b.Tick}: it jumps"); if (b.Tick % 10 != 0) atOnce++; }
+                    if (sure && seen.Find(s => s.Id == was[side]) is { } old && Of(old) > 0) { moved++; Assert.True(!met[side] || b.Tick - since[side] >= 50, $"{b.Tick}: it jumps"); if (b.Tick % 10 != 0) atOnce++; }
                     (was[side], since[side]) = (v.Worst, b.Tick);
                 }
                 if (!sure) continue;
@@ -56,7 +56,7 @@ public class SpaceWorstTests(ITestOutputHelper output)
                 Assert.True(Of(marked) > 0, $"{b.Tick}: {marked.Class.Name} is marked and {(shot ? "has hit nobody for ten seconds" : "is small or unarmed")}");
                 Assert.Equal(shot ? Lately(v.Worst) : 0, v.WorstHarm);
                 if (shot) byHarm++; else byGuns++;
-                if (shot && b.Tick - since[side] < 50) continue;
+                if (met[side] && b.Tick - since[side] < 50) continue;
                 Assert.All(seen, s => Assert.True(Of(s) * 100 < Of(marked) * 150 || s == marked, $"{b.Tick}: {s.Class.Name} {Of(s)}, the marked {marked.Class.Name} {Of(marked)}, {(shot ? "harm" : "guns")}"));
             }
         }
