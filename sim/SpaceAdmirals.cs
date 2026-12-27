@@ -24,6 +24,7 @@ internal static partial class SpaceCmd
     {
         if (who.StartsWith("away", StringComparison.Ordinal) && who.IndexOf('+') is > 3 and var plus) return new Escorting(side, Lead(who[(plus + 1)..], side, seed, data), int.Parse(who[4..plus]));
         if (who.StartsWith("wait+", StringComparison.Ordinal)) return new Waits(side, Lead(who[5..], side, seed, data)!);
+        if (who.StartsWith("scout+", StringComparison.Ordinal)) return new Scouts(side, Lead(who[6..], side, seed, data)!);
         if (who.StartsWith("rush+", StringComparison.Ordinal)) return new Rushed(side, Lead(who[5..], side, seed, data)!);
         if (who.StartsWith("quit", StringComparison.Ordinal) && who.IndexOf('+') is > 4 and var join) return new Quits(side, Lead(who[(join + 1)..], side, seed, data)!, int.Parse(who[4..join]));
         string head = who.Split(';')[0];
@@ -235,6 +236,26 @@ internal static partial class SpaceCmd
         }
     }
 
+    /// <summary>Who is attacked sends one small ship to where they come from, lies still with all others, and leads from the moment in which a big enemy is within 9 km of a big ship of his. rule: m7-space-battle §31.2</summary>
+    private sealed class Scouts(int side, ISpaceCommander then) : ISpaceCommander
+    {
+        private const long NearMm = 9_000_000;
+        private bool _on, _sent;
+
+        /// <summary>Who leads once they are near.</summary>
+        public ISpaceCommander Then => then;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var big = v.Ships.Where(s => s.Side == side && !s.Class.Small).ToList();
+            _on |= v.Helpless == side || v.Ships.Any(e => e.Side != side && !e.Class.Small && big.Any(o => SpaceMath.Length(o.Motion.Xmm - e.Motion.Xmm, o.Motion.Ymm - e.Motion.Ymm) < NearMm));
+            if (_on) return then.Think(v);
+            if (_sent || big.Count == 0 || v.Ships.FirstOrDefault(s => s.Side == side && s.Class.Small) is not { } scout) return [];
+            _sent = true;
+            return [SpaceOrder.Move(scout.Id, (-big.Sum(s => s.Motion.Xmm) / big.Count, -big.Sum(s => s.Motion.Ymm) / big.Count))];
+        }
+    }
+
     /// <summary>Who is attacked lies still, and leads from the moment in which a big enemy is in sight. rule: m7-space-battle §31.2</summary>
     private sealed class Waits(int side, ISpaceCommander then) : ISpaceCommander
     {
@@ -323,7 +344,7 @@ internal static partial class SpaceCmd
             var f = fights[i / players.Length]; ulong n = seed + (ulong)k;
             ISpaceCommander? player = Lead(players[i % players.Length], f.Side, n, data), foe = Lead(enemy, 1 - f.Side, n + 1_000_003, data); var scene = f.Scene(design, data, n);
             if (f.Fleets.IsEmpty) foe = SpaceFight.Enemy(scene, 1 - f.Side, AdmiralGrade.Normal, n + 1_000_003); // a scene has an enemy of its own
-            all[i][k] = BoutOf(scene with { Person = (player is Waits waits ? waits.Then : player) is OnceHead or ClickHead ? f.Side : -1 }, data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player, null, $"{f.Id},{players[i % players.Length]}");
+            all[i][k] = BoutOf(scene with { Person = (player is Waits waits ? waits.Then : player is Scouts scouts ? scouts.Then : player) is OnceHead or ClickHead ? f.Side : -1 }, data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player, null, $"{f.Id},{players[i % players.Length]}");
             var one = all[i][k];
             Console.Error.WriteLine($"{f.Id} {players[i % players.Length]} {k} {(one.Winner == f.Side ? "won" : "lost")} {one.Why} {one.Ticks / 10} s, lost {one.CostLost[f.Side]} v {one.CostLost[1 - f.Side]}; {one.Plans[1 - f.Side]}; squadrons {one.WingsLost[f.Side]} of {one.Wings[f.Side]} v {one.WingsLost[1 - f.Side]} of {one.Wings[1 - f.Side]}; ghosts {string.Join(" ", one.Ghosts)}; ships {one.ShipsLost[f.Side]} v {one.ShipsLost[1 - f.Side]}; big ones lost {string.Join(' ', one.Ships.Where(q => q.Gone >= 0 && !data[q.Class].Small).Select(q => $"{q.Class.Replace(' ', '_')}:{q.Gone}"))}; first shots {one.FirstShots[f.Side]}{one.Task}; first shell {one.First / 10}");
         });

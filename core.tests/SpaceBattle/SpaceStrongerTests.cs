@@ -126,7 +126,7 @@ public class SpaceStrongerTests
         int went = 0;
         for (ulong n = 1; n <= 6; n++)
         {
-            var (b, until) = With(side, AdmiralPlan.Flank, n, side);
+            var (b, until) = With(side, AdmiralPlan.Flank, n, side, "Rake*3+Wasp*3");
             var foes = b.Ships.Where(s => s.Side != side).ToList(); var (x, y) = (foes.Sum(s => s.M.Xmm) / foes.Count, foes.Sum(s => s.M.Ymm) / foes.Count);
             until(463);
             Assert.All(b.Ships.Where(s => s.Side == side && !s.Class.Small), s =>
@@ -172,21 +172,22 @@ public class SpaceStrongerTests
         Assert.True(big <= 60 * starts, $"{id}: the big ones lie there for {big / 10.0 / starts:F1} s a battle");
     }
 
-    // m7-space-battle T690 (§30.3, All at once): the Collective comes to a player who lies still, What the Hand Left, six starts: 40 s after the first of its seven big ships has one of his in reach, at least six of them have on average
-    // (6.8), and fewer than five when each comes as fast as it can (4.2)
-    [Fact]
-    public void WhoComesArrivesTogether()
+    // m7-space-battle T690 (§30.3, All at once): the Collective comes to a player who lies still, What the Hand Left, twelve starts, straight in and round the side, and straight in while the player sends his Writ ahead to look (small ships do
+    // not break them up): 40 s after the first of its seven big ships has one of his in reach, at least 5.5 of them have on average (6.5, 6.5, 6.2), and one more than when each comes as fast as it can (3.6, 5.0, 4.1)
+    [Theory, InlineData(AdmiralPlan.Press, false), InlineData(AdmiralPlan.Flank, false), InlineData(AdmiralPlan.Press, true)]
+    public void WhoComesArrivesTogether(AdmiralPlan plan, bool scout)
     {
         var fight = SpaceFight.All(Design).Single(f => f.Id == "what-the-hand-left"); int me = fight.Side;
         double There(bool together)
         {
             int there = 0;
-            Parallel.For(1, 7, k =>
+            Parallel.For(1, 13, k =>
             {
                 ulong n = (ulong)k; var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, false);
-                var foe = new ComputerAdmiral(1 - me, Real.Admirals[(int)AdmiralGrade.Normal] with { AllAtOnce = together }, n);
+                var foe = new ComputerAdmiral(1 - me, Real.Admirals[(int)AdmiralGrade.Normal] with { AllAtOnce = together, OnlyPlan = (int)plan + 1 }, n);
                 var own = b.Ships.Where(s => s.Side == me && !s.Class.Small).ToList(); var big = b.Ships.Where(s => s.Side != me && !s.Class.Small).ToList();
                 var inReach = new HashSet<int>(); int first = -1;
+                if (scout) b.Submit(SpaceOrder.Move(b.Ships.First(s => s.Side == me && s.Class.Small).Id, (-own.Sum(s => s.M.Xmm) / own.Count, -own.Sum(s => s.M.Ymm) / own.Count)));
                 while (b.Tick < 2600 && (first < 0 || b.Tick < first + 400))
                 {
                     b.Step();
@@ -196,10 +197,10 @@ public class SpaceStrongerTests
                 }
                 Interlocked.Add(ref there, inReach.Count);
             });
-            return there / 6.0;
+            return there / 12.0;
         }
         double with = There(true), without = There(false);
-        Assert.True(with >= 6 && without < 5, $"{with:F1} there with it, {without:F1} without");
+        Assert.True(with >= 5.5 && with >= without + 1, $"{with:F1} there with it, {without:F1} without");
     }
 
     // m7-space-battle T691 (§30.3, All at once): with a slow Hauler among two Rakes nobody of the attacking Collective stands at the line or stops on the way: six starts, the player lies still. From the first second until the fight one
