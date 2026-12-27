@@ -492,11 +492,14 @@ public sealed partial class ComputerAdmiral
         int nth = 0, scouts = _p.Small.Count > 1 ? Math.Min(most, (_p.Small.Count + 1) / 2) : 0;
         foreach (var s in _p.Small)
         {
-            if (nth < scouts) Send(s, Spot(s, Off(Math.Min(_way, along + ScoutAheadMm), (2 * nth - scouts + 1) * ScoutBesideMm)), null);
+            if (Lies(s)) _found.Add(s.Id); // it lies at its lookout and is shot at: it has found them, and goes back to the big ones. rule: m7-space-battle §30.5 (T645)
+            if (nth < scouts && !_found.Contains(s.Id)) Send(s, Spot(s, Off(Math.Min(_way, along + ScoutAheadMm), (2 * nth - scouts + 1) * ScoutBesideMm)), null);
             else if (_p.Big.Count > 0) Beside(s, _p.Big[nth % _p.Big.Count]);
             nth++;
         }
     }
+
+    private readonly SortedSet<int> _found = new(); // small ships that were shot at where they looked round a corner: nobody sends them there a second time
 
     private void Beside(ShipView s, ShipView friend)
     {
