@@ -44,13 +44,14 @@ public sealed class SpacePlate
 
     Vector2[] _rim; float[] _long; Vector2[] _in; (Side How, int Number)[] _of; int _u, _v; /// <summary>How fine it is: metres from one corner to the next.</summary>
     public float Cell = 20;
-    /// <summary>Its outline, once round, clockwise from its north west corner as one sees it from above.</summary>
+    /// <summary>Its outline, once round, clockwise from its north west corner as one sees it from above. Its ground, its ruins and its houses are built at the same time on several threads, and each asks for it: _rim is set last, so that whoever sees it finds all the rest there too.</summary>
     void Outline()
     {
-        if (_rim != null) return; _u = Math.Max(6, (int)(Wide / Cell)); _v = Math.Max(8, (int)(Length / Cell)); float w = Wide / 2, l = Length / 2; Vector2 nw = new Vector2(-w, -l) + Corners[0], ne = new Vector2(w, -l) + Corners[1], se = new Vector2(w, l) + Corners[2], sw = new Vector2(-w, l) + Corners[3]; var p = new List<Vector2>(); var of = new List<(Side, int)>();
+        if (System.Threading.Volatile.Read(ref _rim) != null) return; _u = Math.Max(6, (int)(Wide / Cell)); _v = Math.Max(8, (int)(Length / Cell)); float w = Wide / 2, l = Length / 2; Vector2 nw = new Vector2(-w, -l) + Corners[0], ne = new Vector2(w, -l) + Corners[1], se = new Vector2(w, l) + Corners[2], sw = new Vector2(-w, l) + Corners[3]; var p = new List<Vector2>(); var of = new List<(Side, int)>();
         void Run(Vector2 a, Vector2 b, int n, (Side How, int Number) how, bool back) { var way = (b - a).Normalized(); var out2 = new Vector2(-way.Y, way.X) * (back ? -1 : 1); if (MathF.Abs(out2.X) > MathF.Abs(out2.Y) ? out2.X < 0 : out2.Y < 0) out2 = -out2; float len = a.DistanceTo(b); for (int i = 0; i < n; i++) { float t = i / (float)n, at = (t - 0.5f) * len * (back ? -1 : 1), near = Math.Min(t, 1 - t) * len; p.Add(a.Lerp(b, t) + out2 * Jag(how, at) * Math.Clamp(near / 60, 0, 1)); of.Add(how); } }
-        Run(nw, ne, _u, North, false); Run(ne, se, _v, East, false); Run(se, sw, _u, South, true); Run(sw, nw, _v, West, true); _rim = p.ToArray(); _of = of.ToArray(); int m = _rim.Length; _long = new float[m]; for (int i = 1; i < m; i++) _long[i] = _long[i - 1] + _rim[i].DistanceTo(_rim[i - 1]);
-        _in = new Vector2[m]; for (int i = 0; i < m; i++) { var d = _rim[(i + 4) % m] - _rim[(i + m - 4) % m]; _in[i] = new Vector2(-d.Y, d.X).Normalized(); }
+        Run(nw, ne, _u, North, false); Run(ne, se, _v, East, false); Run(se, sw, _u, South, true); Run(sw, nw, _v, West, true); var rim = p.ToArray(); _of = of.ToArray(); int m = rim.Length; var far = new float[m]; for (int i = 1; i < m; i++) far[i] = far[i - 1] + rim[i].DistanceTo(rim[i - 1]);
+        var into = new Vector2[m]; for (int i = 0; i < m; i++) { var d = rim[(i + 4) % m] - rim[(i + m - 4) % m]; into[i] = new Vector2(-d.Y, d.X).Normalized(); }
+        _long = far; _in = into; System.Threading.Volatile.Write(ref _rim, rim);
     }
     /// <summary>The outline of the whole it was one half of, once round, metres from the middle of the line it split along: its south side is left out, and the other half is the same plate turned round.</summary>
     public Vector2[] Whole() { Outline(); int m = _rim.Length, from = 2 * _u + _v, n = m - _u; var half = Enumerable.Range(0, n).Select(i => _rim[(from + i) % m] - new Vector2(0, Length / 2)).ToArray(); return [.. half, .. half.Select(p => -p)]; }
