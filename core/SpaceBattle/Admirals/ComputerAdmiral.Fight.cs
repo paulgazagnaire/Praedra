@@ -102,14 +102,14 @@ public sealed partial class ComputerAdmiral
     {
         if (_p.Foe(_at) is not { Seen: true }) return;
         foreach (var s in _p.Big)
-            if (!_hunters.Contains(s.Id) && s.Order?.Kind != SpaceOrderKind.Retreat && !Grips(s) && !(s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == _at)) Give(SpaceOrder.Attack(s.Id, _at));
+            if (!_hunters.Contains(s.Id) && s.Order?.Kind != SpaceOrderKind.Retreat && !Grips(s) && !(s.Order is { } way && StillComes(s, way)) && !(s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == _at)) Give(SpaceOrder.Attack(s.Id, _at));
     }
 
     /// <summary>It flies an order that is too young to be changed, or it leaves.</summary>
     private bool Bound(ShipView s)
     {
         if (s.Order is not { } o) return false;
-        if (o.Kind == SpaceOrderKind.Retreat || Grips(s)) return true;
+        if (o.Kind == SpaceOrderKind.Retreat || Grips(s) || StillComes(s, o)) return true;
         if (!_toldAt.TryGetValue(s.Id, out int at) || _p.Tick - at >= KeepTicks) return false;
         return o.Kind switch
         {
@@ -118,6 +118,30 @@ public sealed partial class ComputerAdmiral
             SpaceOrderKind.Escort => _p.Mine(o.Target) != null,
             _ => false,
         };
+    }
+
+    private readonly SortedDictionary<int, (long X, long Y)> _comes = new(); // by big ship that is not there yet: where it flies to
+
+    /// <summary>The first of them has them in reach: nobody saves speed any more, all others go in as fast as they can. rule: m7-space-battle §30.3 (All at once)</summary>
+    private void Onward()
+    {
+        foreach (var s in _p.Big)
+            if (s.Order is { Kind: SpaceOrderKind.Move, Pace: > 0 } o && _pace.ContainsKey(s.Id) && !InReach(s))
+            {
+                _comes[s.Id] = o.Points[^1];
+                Give(SpaceOrder.Move(s.Id, _bend.TryGetValue(s.Id, out var by) && Along(s) < Where(by).Along - ThereMm ? new[] { by, o.Points[^1] } : new[] { o.Points[^1] }) with { Facing = o.Facing });
+            }
+    }
+
+    private bool InReach(ShipView s) => _p.Seen.Exists(f => !f.Class.Small && Picture.Far(s.Motion, f.M) < s.Class.LongReachMm);
+
+    /// <summary>It is not there yet: it flies on until its own guns reach a big one, or it is hit. Whoever was weighed short of it lay about there for half a minute. rule: m7-space-battle §30.3 (All at once)</summary>
+    private bool StillComes(ShipView s, SpaceOrder o)
+    {
+        if (!_comes.TryGetValue(s.Id, out var to)) return false;
+        if (o.Kind == SpaceOrderKind.Move && o.Points[^1] == to && s.Hull >= _whole[s.Id] && !InReach(s)) return true;
+        _comes.Remove(s.Id);
+        return false;
     }
 
     // ---- the orders as jobs on the table

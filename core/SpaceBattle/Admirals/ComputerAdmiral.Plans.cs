@@ -297,6 +297,28 @@ public sealed partial class ComputerAdmiral
             }
     }
 
+    private bool _anew; // reckoned a second time
+
+    /// <summary>
+    /// Big enemies are in sight, and none of them comes. Whoever comes to meet them is fought from the first moment as before: to fly on at their paces, or straight on until the guns reach, they lost 21 of 22 battles of
+    /// What the Hand Left instead of two of three. rule: m7-space-battle §30.3 (All at once)
+    /// </summary>
+    private bool LieStill => _p.Seen.Exists(f => !f.Class.Small) && _p.Seen.TrueForAll(f => f.Class.Small || f.M.Speed * 10 < f.Class.TopSpeed);
+
+    /// <summary>
+    /// The first big enemy is in sight: once more, from where each of them is by now, for the rocks and the turns on the way have cost one more and another less than was reckoned at home. Whoever is behind flies as fast as it can,
+    /// the others wait for it on the way, not at their guns. rule: m7-space-battle §30.3 (All at once)
+    /// </summary>
+    private void Anew()
+    {
+        _anew = true;
+        foreach (var s in _p.Big) if (_bend.TryGetValue(s.Id, out var by) && Along(s) >= Where(by).Along - ThereMm) _bend.Remove(s.Id);
+        Paces();
+        foreach (var s in _p.Big)
+            if (s.Order is { Kind: SpaceOrderKind.Move, Pace: > 0 } o && _pace.TryGetValue(s.Id, out int pace) && pace != o.Pace)
+                Give(SpaceOrder.Move(s.Id, _bend.TryGetValue(s.Id, out var by) ? new[] { by, o.Points[^1] } : new[] { o.Points[^1] }) with { Facing = o.Facing, Pace = pace });
+    }
+
     /// <summary>How near two ships come to each other on their ways, each straight on at its pace.</summary>
     private long Passes(ShipView a, (long X, long Y) toA, ShipView b, (long X, long Y) toB)
     {

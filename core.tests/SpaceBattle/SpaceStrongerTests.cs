@@ -196,7 +196,7 @@ public class SpaceStrongerTests
 
     // m7-space-battle T690 (§30.3, All at once): the Collective comes to a player who lies still, What the Hand Left, twelve starts, straight in and round the side, and straight in while the player sends his Writ ahead to look (small ships do
     // not break them up, also when the toughest of them comes from another battle with nine tenths of its hull): 40 s after the first of its seven big ships has one of his in reach, at least 5.5 of them have on average, and one more than when each comes as fast as it can
-    // That is their fleet of the morning of 2026-12-27, seven big ships and a Wasp, and it stays in the test as it was. As the fight is since that noon, six big ones first and four ships later, the same share of the six is asked
+    // That is their fleet of the morning of 2026-12-27, seven big ships and a Wasp, and it stays in the test as it was. As the fight is since that noon, six big ones first and five ships later, the same share of the six is asked
     [Theory, InlineData(AdmiralPlan.Press, false, true), InlineData(AdmiralPlan.Flank, false, true), InlineData(AdmiralPlan.Press, true, true), InlineData(AdmiralPlan.Press, false, false), InlineData(AdmiralPlan.Flank, false, false), InlineData(AdmiralPlan.Press, true, false)]
     public void WhoComesArrivesTogether(AdmiralPlan plan, bool scout, bool seven)
     {
