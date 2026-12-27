@@ -5,12 +5,25 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The check of three things a hand does while the picture is in its way (orders 83 to 85): --space-trial behind setup=two-lamps from=100 [part=panel|ride|rest]
+// The check of three things a hand does while the picture is in its way (orders 83 to 85): --space-trial behind setup=two-lamps from=100 [part=panel|ride|rest]; and of the arrow for one that comes out of the Deep outside the picture: setup=what-the-hand-left part=came
 public partial class SpaceFilm
 {
+    /// <summary>The late ships of the other side come out of the Deep while the picture shows another part of the field: an arrow at its edge names one of them within a second, is gone when its time is over, and a click on it brings the picture there.</summary>
+    IEnumerable<int> Came()
+    {
+        foreach (int i in Fresh(_c.Setup, (ulong)F("seed", 1), true, false)) yield return i; _c.StopsForDying = false; if (_c.Paused) Hit(Key.Space); float from = F("from", 0); while (View.Result == null && _c.Clock < 420 && !_c.Log.Arrivals.Any(a => a.At > from && !_c.Log.Ships[a.Ship].Hand)) { yield return 0; if (_c.Paused) Hit(Key.Space); }
+        var came = _c.Log.Arrivals.Where(a => a.At > from && !_c.Log.Ships[a.Ship].Hand).ToArray(); Check("late ships of theirs came", came.Length > 0, $"{_c.Clock:0.0} s"); if (came.Length == 0) yield break; var away = came[0].Place + (came[0].Place.Length() < 1 ? Vector3.Right : -came[0].Place.Normalized()) * 14000;
+        float told = -1, last = -1; bool looks = false, clicked = false; string says = ""; int ship = -1; float t0 = came[0].At; while (_c.Clock - t0 < SpaceCommand.CameStays + 3 && View.Result == null)
+        {
+            if (!clicked) Over(away, 8000, 0); yield return 0; if (_c.Paused) Hit(Key.Space); var marks = _c.EdgeMarks.Where(m => _c.Log.Arrivals.Any(a => a.Ship == m.Ship && a.At >= t0) && _c.WordsOn(m.Ship).Contains("out of the Deep")).ToArray();
+            if (marks.Length > 0) { if (told < 0) told = _c.Clock - t0; last = Mathf.Max(last, marks.Max(m => _c.Clock - _c.Log.Arrivals.Last(a => a.Ship == m.Ship).At)) /* each by its own time: they come one after the other */; ship = marks[0].Ship; if (!looks && _c.Clock - t0 > 1) { looks = true; foreach (int i in Go(() => _c.EdgeMarks.FirstOrDefault(m => m.Ship == ship).At, 0.2f)) yield return i; foreach (int i in Wait(0.3f)) yield return i; says = _c.WordsOn(ship) + " | " + _c.TagSays; if (Opt("shots", "") != "") foreach (int i in Keep("came")) yield return i; if (Opt("click", "") == "1") { foreach (int i in Click(MouseButton.Left)) yield return i; clicked = true; } } }
+        }
+        Check("an arrow at the edge within a second", told is >= 0 and <= 1, $"{told:0.0} s"); Check("its words name the ship and say where it comes from, those at the pointer what a click does", ship >= 0 && says.StartsWith(_c.Log.Ships[ship].Class) && says.Contains("out of the Deep |") && says.Contains("Look there"), says); if (clicked) { var at = _c.Log.Arrivals.First(a => a.Ship == ship).Place; Check("a click brings the picture there", _c.Shows(at), $"{_c.Eye.Look} for {at}"); } else Check("and gone when its time is over", last <= SpaceCommand.CameStays + 0.1f, $"{last:0.0} s");
+    }
     /// <summary>A ship under the panel takes the click; under the list the lines keep theirs. A click while the camera rides means the ship that was under the pointer, and the ride is over. The words at the pointer go after two seconds and come back with the next movement.</summary>
     IEnumerable<int> Behinds()
     {
+        if (Opt("part", "") == "came") { foreach (int i in Came()) yield return i; yield break; }
         while (!_c.Raised || _c.Opening) { if (_c.Raised) Hit(Key.Escape); foreach (int i in Wait(0.3f)) yield return i; } for (int k = 0; k < 40 && !Foes().Any(); k++) { if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(1)) yield return i; } if (!_c.Paused) Hit(Key.Space); yield return 0; string part = Opt("part", ""); bool Does(string p) => part is "" || part == p;
         for (int n = 0; Does("panel") && n < 24 && View.Result == null; n++)
         {
