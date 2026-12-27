@@ -95,6 +95,18 @@ public class SystemPlaceTests
         if (kind == "terran") Assert.InRange(worlds.Count(p => p == "night"), 1, worlds.Count / 3); // only where it is full of cities
     }
 
+    // order 197: a map of another kind stands only for wrecks, docks, a broken moon or a belt of rock; a giant without storms has The Veil. And no wreck and no dock is forgotten
+    [Fact]
+    public void AnotherKindOnlyForItsStory()
+    {
+        var own = new Dictionary<string, string> { ["gas"] = "storm veil", ["terran"] = "shallows night", ["desert"] = "veil belt", ["rock"] = "moon belt", ["ice"] = "ice", ["ocean"] = "shallows", ["swamp"] = "veil", ["locked"] = "night", ["lava"] = "plume", ["city"] = "night", ["ring"] = "yard", ["shell"] = "yard" };
+        foreach (var (system, (kind, ring)) in Planets())
+            if (ring == "" && Places[system].Place is not ("harvested" or "charter") and var place)
+                Assert.True(own[kind].Split(' ').Contains(place) || place is "graveyard" or "yard" or "moon" or "belt", $"{system}, {kind}: {place}");
+        Assert.InRange(Places.Values.Count(p => p.Place == "graveyard"), 13, 16);
+        Assert.InRange(Places.Values.Count(p => p.Place == "yard"), 21, 24);
+    }
+
     // order 197: a map of another kind only where the lore says so, and there it does. Worlds whose page a player would hold against the list
     [Theory]
     [InlineData("Breakyard", "graveyard")] // "The breakers beach dead hulls on the flats in long rows"
