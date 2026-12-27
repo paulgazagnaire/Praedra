@@ -540,6 +540,7 @@ public partial class SpaceScene
         }
     }
 
+    const float Stays = 0.30f; // how much of a great burst's light is left on gas, stone and hulls once its flash is out
     /// <summary>One great burst: white, then cream and yellow in its folds, then black smoke that thins out. along: the ship's length runs that way, and so does the fire at first.</summary>
     public void Blast(Vector3 mid, Vector3 along, float wide, float age, float closes, int seed, bool part = false)
     {
@@ -556,11 +557,13 @@ public partial class SpaceScene
             }
         }
         bool small = wide < 350; // a small ship: hardly any halo, or it hangs there like a lamp in fog; the gas under it takes the light instead
-        float white = Curve(age, [0, 0.10f, 0.5f, 1.0f], [1, 0.9f, 0.35f, 0]); if (white > 0) Fx.Glow(mid, r * 0.95f, new Vector3(1.5f, 1.25f, 0.85f) * white, 0.8f, r * 0.4f); if (age < 0.14f) Fx.Glow(mid, wide * (small ? 0.62f : 1.5f), new Vector3(3.2f, 2.8f, 2.1f) * (1 - age / 0.14f), 1.2f, r);
+        float white = Curve(age, [0, 0.10f, 0.5f, 1.0f], [1, 0.9f, 0.35f, 0]); if (white > 0) Fx.Glow(mid, r * 0.95f, new Vector3(1.5f, 1.25f, 0.85f) * white, 0.8f, r * 0.4f); float whites = small || great || part ? 0.14f : 0.22f; /* a whole ship of middling size is small from where one plays: a little longer, or one misses it */ if (age < whites) Fx.Glow(mid, wide * (small ? 0.62f : 1.5f), new Vector3(3.2f, 2.8f, 2.1f) * (1 - age / whites), 1.2f, r);
         float light = age < 0.06f ? 1 : MathF.Pow(Math.Max(0, 1 - age / 1.9f), 1.8f);
         if (great && age < 0.6f) // the biggest ships: for a moment every ship and stone within three kilometres stands in their light (order 91)
         { float k = age < 0.10f ? 1 : MathF.Pow(1 - (age - 0.10f) / 0.5f, 1.5f), all = Math.Clamp(wide * 1.25f, 2200, 3000); if (Parts.FireLight) Field.Light(mid, FlashLight * 20 * k, all); Lamp(mid + Vector3.Up * r * 0.5f, FlashLight, 90 * k, all * FieldReach); }
-        if (light > 0.003f) { if (!small) Fx.Glow(mid, wide * 1.7f, FlashLight * (0.75f * light), 0.1f, r); if (Parts.FireLight) Field.Light(mid, small ? FireLight * 62 * light : FlashLight * (34 * light), small ? wide * 1.35f + 180 : wide * 1.5f); Lamp(mid + Vector3.Up * r * 0.8f, small ? FireLit : FlashLight, 66 * light, (small ? wide * 1.35f + 180 : wide * 1.5f) * FieldReach); }
+        // the glow over everything is only the flash: for two seconds it lay as a grey veil over half the picture, black space grey, the fire pale before it.
+        // What the burst lights (gas, stone, hulls) stays lit longer, but then by the fire: warmer and much weaker, or the gas is a sheet of chalk and the stone plaster until it is over
+        if (light > 0.003f) { float flash = age < 0.06f ? 1 : MathF.Pow(Math.Max(0, 1 - (age - 0.06f) / 0.34f), 2); if (!small && flash > 0.003f) { Fx.Glow(mid, wide * 1.7f, FlashLight * (0.25f * flash), 0.1f, r); Fx.Glow(mid, wide * 1.05f, FlashLight * (0.60f * flash), 0.1f, r); } /* two, so that it is a glare that falls off: one wide one was a grey disc with a rim on black */ float falls = small ? light : Math.Max(flash, Stays * light); var by = small ? FireLit : FlashLight.Lerp(FireLit, 0.6f * Soft(0.10f, 0.45f, age)); if (Parts.FireLight) Field.Light(mid, small ? FireLight * 62 * falls : by * (34 * falls), small ? wide * 1.35f + 180 : wide * 1.5f); Lamp(mid + Vector3.Up * r * 0.8f, by, 66 * falls, (small ? wide * 1.35f + 180 : wide * 1.5f) * FieldReach); }
         // the hole in the gas: torn open at once, with hardly a rim (a bright one is a ring that runs out of an explosion, which we do not want), and closed again after its own time
         float open = Curve(age, [0, 0.25f, closes * 0.45f, closes], [0.2f, 1, 0.8f, 0]); // of four holes that run into one another, so that no clean ring is drawn
         for (int i = 0; i < (part ? 1 : 4) && open > 0; i++) { float a = i * 1.7f + H(seed, 300) * 6, far = i == 0 ? 0 : wide * (0.20f + 0.18f * H(seed, i + 310)); Field.Hole(mid + (along * MathF.Cos(a) + side * MathF.Sin(a)) * far, wide * (i == 0 ? 0.70f : 0.34f + 0.26f * H(seed, i + 320)) * Curve(age, [0, 0.5f, closes], [0.3f, 1, 1.12f]), open * (i == 0 ? 0.9f : 0.6f), i == 0 ? 0 : Curve(age, [0, 0.4f, closes * 0.3f, closes * 0.8f], [0, 0.14f, 0.12f, 0])); }

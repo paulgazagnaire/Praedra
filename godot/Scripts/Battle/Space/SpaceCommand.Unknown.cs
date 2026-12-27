@@ -21,8 +21,10 @@ public partial class SpaceCommand
             var there = Screen(at) + new Vector2(0, 6); if (c == on || !_lost.Any(l => l.Box.Grow(12).HasPoint(there))) Say(there, c == on ? "? " + Big(c.Size) : "?", Orange); // where it says already who was there it needs no question mark
         }
     }
+    /// <summary>A ship the player has seen and lost that may be the one that burns there: as big, and it could have got there since. The nearest one. "Nobody sees it yet" was said of a Hauler that had been in plain sight six seconds before (the critic of 27 December).</summary>
+    Rules.MarkView Perhaps(Rules.Contact c) => _view.Marks.Where(m => Rules.SpaceBattle.SizeOf(m.Class) == c.Size).Select(m => (m, Off: Place(m.Motion).DistanceTo(At(c)))).Where(q => q.Off < Blur + (_view.Tick - q.m.Tick) * (q.m.Class.TopSpeed / 1e6f)).OrderBy(q => q.Off).Select(q => q.m).FirstOrDefault();
     void TellUnknown(Rules.ContactChanged q)
     {
-        if (!q.On || _view.Contacts.FirstOrDefault(c => c.Number == q.Number) is not { } c) return; if (_said.TryGetValue((-2, "unknown"), out float before) && _clock - before < NewsAgain) return; _said[(-2, "unknown")] = _clock; Put(-1, $"Engines out there, at the \"?\": {Big(c.Size)}. Nobody sees it yet.", false);
+        if (!q.On || _view.Contacts.FirstOrDefault(c => c.Number == q.Number) is not { } c) return; if (_said.TryGetValue((-2, "unknown"), out float before) && _clock - before < NewsAgain) return; _said[(-2, "unknown")] = _clock; Put(-1, Perhaps(c) is { } m ? $"Engines at the \"?\": perhaps the {m.Class.Name}, out of sight for {Math.Max(1, (_view.Tick - m.Tick) / 10)} s." : $"Engines out there, at the \"?\": {Big(c.Size)}. Nobody sees it yet.", false);
     }
 }
