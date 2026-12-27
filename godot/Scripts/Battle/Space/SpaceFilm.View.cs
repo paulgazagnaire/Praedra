@@ -5,12 +5,12 @@ using Godot;
 
 namespace PraedraViewer.Battle.Space;
 
-// The view of a place (order 208): --space-trial view setup=white-lie at=2,sight,130,whole (sight: when the first enemy comes into sight; whole: the whole field at that moment) : the same battle at the same moments, led by the plain leader, the view as the game leads it; how large every ship is in it, how flat its circle lies, how many metres a pixel is worth there, and whether the pointer finds each ship.
+// The view of a place (order 208): --space-trial view setup=white-lie at=2,sight,130,whole (sight: when the first enemy comes into sight; whole: the whole field at that moment; turned=2: Q pressed twice first) : the same battle at the same moments, led by the plain leader, the view as the game leads it; how large every ship is in it, how flat its circle lies, how many metres a pixel is worth there, and whether the pointer finds each ship.
 public partial class SpaceFilm
 {
     IEnumerable<int> Views()
     {
-        foreach (int i in Fresh(_c.Setup, (ulong)F("seed", 1), true, false)) yield return i; _c.StopsForDying = false; int moment = 0, asked = 0, found = 0, near = 0, pairs = 0; double off = 0;
+        foreach (int i in Fresh(_c.Setup, (ulong)F("seed", 1), true, false)) yield return i; _c.StopsForDying = false; for (int n = 0; n < (int)F("turned", 0); n++) { Hit(Key.Q); foreach (int i in Wait(2)) yield return i; } int moment = 0, asked = 0, found = 0, near = 0, pairs = 0; double off = 0;
         foreach (string when in Opt("at", "70,130").Split(','))
         {
             bool whole = when == "whole", sight = when == "sight"; float at = whole || sight ? -1 : float.Parse(when, System.Globalization.CultureInfo.InvariantCulture); while (View.Result == null && (sight ? !View.Ships.Any(s => s.Side != View.Side) : _c.Clock < at)) { yield return 0; if (_c.Paused) Hit(Key.Space); } if (whole) { Hit(Key.O); foreach (int i in Wait(1.5f)) yield return i; } if (View.Result != null) break; if (!_c.Paused) Hit(Key.Space); yield return 0; foreach (int i in Choose(Mine().OrderByDescending(s => _c.Log.Ships[s].Length).First())) yield return i; foreach (int i in Wait(1.2f)) yield return i; moment++;
