@@ -24,7 +24,11 @@ public sealed record VeilLook(params (float X, float Z, float Wide)[] Way)
 }
 
 /// <summary>The colours of a place's veils in its sun, one for each end of the hue, and in their own shade (light, not picture colours); Most: how much they may hide of what lies under them; Sharp: how much of their threads one sees, 0 is mist and 1 is hair; Lumps: how much it bulges like a cloud, 0 is smooth cloth; Wind: which way its fine wisps are drawn out (length 1), none and they curl every way.</summary>
-public sealed record VeilInk(Vector3 Lit, Vector3 Other, Vector3 Shade, float Most = 0.5f, float Sharp = 0.3f, float Lumps = 0, Vector2 Wind = default);
+public sealed record VeilInk(Vector3 Lit, Vector3 Other, Vector3 Shade, float Most = 0.5f, float Sharp = 0.3f, float Lumps = 0, Vector2 Wind = default)
+{
+    /// <summary>As <see cref="CloudLook.Pale"/>.</summary>
+    public float Pale { get; init; }
+}
 
 /// <summary>
 /// Paints all veils of a place into one map as seen from above, once, while the battle loads. A veil is a thin sheet that hangs in the wind: thousands of threads side by side, each a little beside its neighbour. Where the sheet turns

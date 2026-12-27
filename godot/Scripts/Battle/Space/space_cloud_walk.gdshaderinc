@@ -2,6 +2,7 @@
 // next cloudy spot (a). Used twice: by the picture of all clouds that is drawn on its own (space_clouds_half), and by the clouds in the scene for the points where something solid stands in one (space_clouds).
 uniform sampler3D block : repeat_disable, filter_linear;
 uniform sampler3D fine_map : repeat_enable, filter_linear;            // SkyNoise.Fine: billows, threads
+uniform float pale = 0.0;                                                  // how much of its colour the light of fires loses on it (CloudLook.Pale)
 uniform sampler2D field_map : repeat_disable, filter_linear;          // SpaceField: left half light of fire, right half the furrows of ships
 uniform float field_span = 444.4;
 uniform vec3 at;        // middle of the block, units
@@ -104,7 +105,7 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 		}
 #ifndef NO_FIRE_LIGHT
 		if (through > 0.4) { // the light its own flash throws on the ships must not paint it flat, nor the flash of a ship that breaks: strong light is held back, and it falls on the heads and hardly between them
-			vec3 f = fire_light(p.xz); float strong = max(f.r, max(f.g, f.b)); f *= mix(1.0, 0.35 + 1.5 * smoothstep(0.30, 0.62, raw), smoothstep(1.0, 8.0, strong)) / (1.0 + strong * 0.16);
+			vec3 f = fire_light(p.xz); float strong = max(f.r, max(f.g, f.b)); f *= mix(1.0, 0.35 + 1.5 * smoothstep(0.30, 0.62, raw), smoothstep(1.0, 8.0, strong)) / (1.0 + strong * 0.16); f = mix(f, vec3(dot(f, vec3(0.3, 0.6, 0.1))), pale);
 			li += (body * 6.0 + lit) * f * (sky > 0.0 ? 0.40 * v.b * v.b * (1.0 - min(flash.w * 5.0, 1.0)) : 0.55 - 0.50 * min(flash.w, 1.0));
 		}
 #endif
