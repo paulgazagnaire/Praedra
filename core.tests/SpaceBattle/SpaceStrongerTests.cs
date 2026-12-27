@@ -140,6 +140,38 @@ public class SpaceStrongerTests
         Assert.True(went >= 12, $"only {went} on their way");
     }
 
+    // m7-space-battle T645 (§30.5, board order 182): nobody of the computer admiral's lies where it was sent and lets itself be shot. The simple leader against Normal: a small ship that has come to where it was
+    // sent, and was hit in the last 5 s, keeps that order for no longer than 5 s (River of Stone, start 7001: 23 s before), and the big ones together lie there for at most 6 s a battle, counted from 5 s on (1.9 now, 15.6 before;
+    // Two Lamps, starts 7001 to 7004)
+    [Theory, InlineData("river-of-stone", 7001UL, 2, 1500), InlineData("two-lamps", 7001UL, 4, 6000)]
+    public void NobodyLiesWhereItWasSentAndIsShot(string id, ulong first, int starts, int ticks)
+    {
+        var fight = SpaceFight.All(Design).Single(f => f.Id == id); int big = 0, sent = 0;
+        Parallel.For(0, starts, k =>
+        {
+            ulong n = first + (ulong)k; var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, true);
+            ISpaceCommander mine = new SimpleEnemy(fight.Side), foe = SpaceFight.Enemy(scene, 1 - fight.Side, AdmiralGrade.Normal, n);
+            var hit = new Dictionary<int, int>(); var lies = new Dictionary<int, int>();
+            while (b.Result == null && b.Tick < ticks)
+            {
+                b.Step();
+                foreach (var e in b.DrainEvents().OfType<TurnLanded>()) if (e.Hits > 0 && e.Target >= 0) hit[e.Target] = b.Tick;
+                foreach (var s in b.Ships.Where(s => s.Side != fight.Side && !s.Gone))
+                {
+                    if (s.CurrentOrder is { Kind: SpaceOrderKind.Move }) Interlocked.Increment(ref sent);
+                    bool there = s.CurrentOrder is { Kind: SpaceOrderKind.Move } o && SpaceMath.Length(o.Points[^1].X - s.Motion.Xmm, o.Points[^1].Y - s.Motion.Ymm) < 500_000 && b.Tick - hit.GetValueOrDefault(s.Id, -1000) <= 50;
+                    int now = lies[s.Id] = there ? lies.GetValueOrDefault(s.Id) + 1 : 0;
+                    if (s.Class.Small) Assert.True(now <= 50, $"{id} {n}, {b.Tick / 10} s: {s.Class.Name} {s.Id} lies where it was sent and is hit");
+                    else if (now > 50) Interlocked.Increment(ref big);
+                }
+                foreach (var o in mine.Think(b.View(fight.Side))) b.Submit(o);
+                foreach (var o in foe.Think(b.View(1 - fight.Side))) b.Submit(o);
+            }
+        });
+        Assert.True(sent > 0, "nobody was sent anywhere");
+        Assert.True(big <= 60 * starts, $"{id}: the big ones lie there for {big / 10.0 / starts:F1} s a battle");
+    }
+
     // m7-space-battle T646 (§31.1): a fight can leave a plan of the enemy out (column undrawn): it never draws that one there, draws the same as before whenever it would have drawn another, and still has one when
     // everything is left out; the record of the battle keeps it, and the fight has to be counted anew
     [Fact]
