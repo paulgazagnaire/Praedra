@@ -222,6 +222,70 @@ public class SpaceAttackTests
         Assert.True(slow <= 14 * Duels, $"{slow / 10.0 / Duels:F1} s a duel, {worst / 10.0} s in the worst");
     }
 
+    // m7-space-battle T622 (§10.7, order 174): the same duel from 80 other starts than those the rule was made with. From its first pass on the Writ and the Wasp hardly ever lie still without an order to:
+    // slower than a tenth of their top speed for longer than a second at most 14 times in all 80 duels (3 to 12 over eleven times eighty starts, 10 here; without the rule 79), and 0.6 s a duel
+    // together (0.17 to 0.57, 0.44 here; 2.2 without). Not never: about once in a hundred duels the two lock one another up for five to fourteen seconds
+    [Fact]
+    public void UnderFireNoSmallShipLiesStill()
+    {
+        const int Duels = 80, From = 201;
+        var stands = new System.Collections.Concurrent.ConcurrentBag<(int Start, string Ship, int At, int Ticks)>();
+        int slow = 0;
+        Parallel.For(From, From + Duels, k =>
+        {
+            var b = SB.Create(First.Start((ulong)k, Sheet), Sheet, (ulong)k);
+            foreach (var (s, t) in new[] { (0, 2), (1, 3), (2, 0), (3, 1) }) b.Submit(SpaceOrder.Attack(s, t));
+            var met = new bool[4];
+            var still = new int[4];
+            while (b.Tick < 1800)
+            {
+                b.Step();
+                foreach (var s in b.Ships.Where(s => s.Class.Small))
+                {
+                    met[s.Id] |= Away(s.Motion, b.Ships[s.CurrentOrder!.Target].Motion) < s.Class.GoodRangeMm;
+                    bool stands1 = met[s.Id] && s.Motion.Speed * 100 < s.Class.TopSpeed * 10L;
+                    if (stands1) { still[s.Id]++; Interlocked.Increment(ref slow); }
+                    if ((!stands1 || b.Tick == 1800) && still[s.Id] > 0)
+                    {
+                        if (still[s.Id] > 10) stands.Add((k, s.Class.Name, b.Tick - still[s.Id], still[s.Id]));
+                        still[s.Id] = 0;
+                    }
+                }
+            }
+        });
+        string all = string.Join(", ", stands.OrderBy(x => (x.Start, x.At)).Select(x => $"start {x.Start} {x.Ship} at tick {x.At} for {x.Ticks / 10.0} s"));
+        Assert.True(stands.Count <= 14, $"{stands.Count} stands: {all}");
+        Assert.True(slow <= 6 * Duels, $"{slow / 10.0 / Duels:F2} s a duel; {all}");
+    }
+
+    // m7-space-battle T623 (§7.5, §10.7, order 174): a Wasp and a Writ that hunt each other fly head on, from twelve places side by side. Each knows that the other one brakes as well before they
+    // come too near, so there is a way past and neither falls below a tenth of its top speed for longer than a second. With `SmallStandTicks` 0 they stop before one another
+    [Fact]
+    public void TwoSmallShipsThatFlyAtOneAnotherDoNotStop()
+    {
+        int[] Longest(SpaceData data) => Enumerable.Range(0, 12).AsParallel().AsOrdered().Select(i =>
+        {
+            var b = SB.Create(Open with { Ships = ImmutableArray.Create(new SpaceStart("Writ", 0, -4 * Km, 0), new SpaceStart("Wasp", (i - 6) * 100_000, 4 * Km, 180 * Deg)) }, data, 1, true);
+            b.Submit(SpaceOrder.Attack(0, 1));
+            b.Submit(SpaceOrder.Attack(1, 0));
+            var still = new int[2];
+            int longest = 0;
+            bool met = false;
+            while (b.Tick < 1800)
+            {
+                b.Step();
+                met |= Away(b.Ships[0].Motion, b.Ships[1].Motion) < b.Ships[1].Class.GoodRangeMm;
+                foreach (var s in b.Ships) longest = Math.Max(longest, still[s.Id] = met && s.Motion.Speed * 100 < s.Class.TopSpeed * 10L ? still[s.Id] + 1 : 0);
+            }
+            Assert.True(met);
+            return longest;
+        }).ToArray();
+        var now = Longest(Sheet);
+        var before = Longest(SpaceFights.With(p => p with { Fog = false, Guns = false, GoInShieldPercent = 100, SmallStandTicks = 0 }));
+        Assert.True(now.Max() <= 10, $"ticks almost at rest: {string.Join(" ", now)}, before: {string.Join(" ", before)}");
+        Assert.True(before.Max() >= 15, $"without the rule: {string.Join(" ", before)}");
+    }
+
     // m7-space-battle T49: told apart by the way they move, among the rocks of the first scene. A small ship flies at its target, breaks off and comes in again
     [Theory]
     [InlineData("Mandate", "Rake")]
