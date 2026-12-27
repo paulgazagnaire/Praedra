@@ -31,7 +31,7 @@ public partial class SpaceBefore : Control
         SpaceShipSize.AsKept(); Systems(); AddChild(_planets); Backdrop(); AddChild(_ball); Resized += () => { Charts(); QueueRedraw(); }; Charts(); GrabFocus();
     }
     /// <summary>The order in which the places are offered: from the simplest to the strangest (73-twelve-maps).</summary>
-    static readonly string[] Order = ["shallows", "rings", "dustring", "ice", "belt", "moon", "veil", "storm", "night", "graveyard", "yard", "harvested", "charter"];
+    static readonly string[] Order = ["shallows", "rings", "dustring", "ice", "belt", "moon", "plume", "veil", "storm", "night", "graveyard", "yard", "harvested", "charter"];
 
     // ---------------------------------------------------------------- what a click changes
 
@@ -71,7 +71,9 @@ public partial class SpaceBefore : Control
     /// <summary>The next system of this place by name; before the first one stands the place's own world. A fight of the list stays that fight, for it this is only the picture; the player's own battle finds the place as it is turned at that system.</summary>
     void Next(int step) { var all = Homes; int n = all.Length + 1, i = Array.IndexOf(all, _now.Over) + 1; Home((i + step + n) % n is > 0 and var k ? all[k - 1] : ""); }
     void Home(string system) { if (_now.Kept != 0) { Change(_now with { Over = system }); return; } _now = _now with { Over = system }; if (_now.Fight == SpaceChoice.Own) _own = _now; Keep(); }
-    void Lead(int side) { if (_now.Kept != 0) { Change(side > 1 ? _now with { Watch = true } : _now with { Side = side, Watch = false }); return; } if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) Change(_now with { Side = side, Watch = false }); else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
+    (SpaceChoice Was, SpaceChoice Now) _turned; /// <summary>He took the other side of a fight with a task: the task is the first side's, so this is a battle without one, and the page says so. A click back brings the fight itself back.</summary>
+    internal bool Plain => Turned && !_now.Watch; bool Turned => _turned.Now is { } to && to with { Watch = _now.Watch, Grade = _now.Grade, Over = _now.Over } == _now; public const string PlainSays = "From this side it is a plain battle.";
+    void Lead(int side) { if (_now.Kept != 0) { Change(side > 1 ? _now with { Watch = true } : _now with { Side = side, Watch = false }); return; } if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) { var was = _now; if (_turned.Was is { } first && Turned && side == first.Side) { Show(first with { Watch = false, Grade = _now.Grade, Over = _now.Over }); return; } Change(_now with { Side = side, Watch = false }); _turned = _fights.Any(f => f.Id == was.Fight && f.Task != "") ? (was, _now) : default; } else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
     void Comes(SpaceChoice.Role role) { if (role != _now.Comes) Change(_now with { Comes = role }); }
     void Grade(Rules.AdmiralGrade grade) { if (_now.Kept != 0) { Change(_now with { Grade = grade }); return; } _now = _now with { Grade = grade }; _own = _own with { Grade = grade }; Keep(); }
 
