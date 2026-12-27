@@ -514,7 +514,7 @@ public partial class SpaceScene : Node3D
         Shell(muz, On(-2.2f, -3), 0.17f, you, 0.21f); Shell(At(m, 8.3f, 1.96f, 0.8f), On(2.6f, -3), 0.46f, you, 0.53f); Shell(At(m, 5.5f, 1.8f, -2), On(1.2f, -3.4f), 0.72f, you, 0.87f);
         Shell(At(rk, 3.77f, 0.9f, -2.9f), At(m, 4, 1.6f, 0.6f), 0.36f, foe, 0.36f); Shell(At(rk, -0.25f, 0.9f, -2.9f), At(m, -2, 1.6f, 2), 0.62f, foe, 0.64f);
         { var a = At(rk, 1.76f, 0.9f, -2.9f); Shell(a, a.Lerp(At(m, 9.5f, 0.5f, -6.5f), 1.26f), 0.93f, foe, 0.12f, 0.8f); }
-        Muzzle(muz, (On(0, 0) - muz).Normalized(), 1, 1);
+        Muzzle(muz, (On(0, 0) - muz).Normalized(), 0.03f);
         { // the Writ's CIWS at the Wasp running past
             var to = ws.Node.Position; float[][] guns = { new[] { 1.9f, 0.7f, 0.6f }, new[] { -1.9f, 0.7f, 0.6f }, new[] { 1.9f, 0.7f, -0.6f } };
             foreach (var g in guns)
@@ -542,19 +542,17 @@ public partial class SpaceScene : Node3D
     /// <summary>A CIWS slug in flight (check K1): p is its tip.</summary>
     public void Slug(Vector3 p, Vector3 d, float length = SpaceWar.SlugLong, float light = 1) => Fx.Streak(p - d * length, p, 1.4f, 2.8f, new Vector3(3.6f, 3.7f, 3.4f) * light);
 
-    /// <summary>A heavy gun has just fired (check G3): a blue-white flash of 0.15 seconds that lights gun, hull and gas, then torn grey smoke along the shot that is gone after half a second. flash 1 to 0, puff 1 to 0; size: 1 for the guns of the first four ships.</summary>
-    public void Muzzle(Vector3 at, Vector3 d, float flash, float puff, float size = 1)
+    /// <summary>How long the smoke of a heavy gun stands before its muzzle, and how long its fire lasts.</summary>
+    public const float MuzzleSmokes = 1.9f, MuzzleBurns = 0.22f;
+    /// <summary>A heavy gun has fired so long ago (check G3): a tongue of white-gold fire out of the barrels, half as long again as the shell, that lights gun, hull and gas; then grey smoke that stays where the gun was and tears.
+    /// It was a round blue flash of a tenth of a second: from the usual view the same as that of a pulse gun, and nothing was left of it. fast: how the ship flies, its fire goes with it and the smoke does not. size: 1 for the guns of the first four ships.</summary>
+    public void Muzzle(Vector3 at, Vector3 d, float age, float size = 1, Vector3 fast = default)
     {
-        float U = SpaceLook.Unit * size; var p = at + d * 0.35f * U;
-        if (flash > 0)
-        {
-            Fx.Glow(p, 2.3f * U, new Vector3(1.6f, 2.3f, 3.2f) * flash, 2.2f, 36); Fx.Streak(p, p + d * 3 * U * (0.4f + 0.6f * flash), 0.55f * U, 0.10f * U, new Vector3(5, 6, 7.5f) * flash);
-            if (Parts.FireLight) Field.Light(p, new Vector3(0.62f, 0.8f, 1.0f) * 4 * flash, 6.5f * U); Lamp(p, new(0.62f, 0.8f, 1.0f), 9 * flash, 8.5f * U);
-        }
-        for (int i = 0; i < 5 && puff > 0; i++) // smoke, torn and drawn out along the shot, lit by the flash at first
-        {
-            float x = 1 - puff, run = (0.4f + 0.62f * i) * U * (0.5f + 0.8f * MathF.Sqrt(x)); int seed = (int)(at.X * 3 + at.Z * 7); var o = p + d * run + HV(seed, i) * (0.5f * U * (0.3f + x)); float r = (0.86f - 0.11f * i) * U * (0.55f + 0.6f * MathF.Sqrt(x));
-            Bursts.Ball(o, r, new Vector3(0.13f, 0.135f, 0.14f) + new Vector3(0.5f, 0.68f, 0.9f) * flash, 0.8f * puff, 0, H(seed, i + 7), 0.16f + 0.55f * x, x * 0.3f);
-        }
+        if (age < 0 || age >= MuzzleSmokes) return; float U = SpaceLook.Unit * size, burns = Math.Max(0, 1 - age / MuzzleBurns), x = age / MuzzleSmokes, drives = 1 - MathF.Exp(-age * 3.2f); int seed = (int)(at.X * 3 + at.Z * 7);
+        // the smoke: two clouds drawn out along the shot, torn into points; never smaller than one can see from the usual view
+        float seen = Math.Clamp(Across / 5200 / size, 1, 1.9f); for (int i = 0; i < 2; i++) { float grows = 0.7f + 0.8f * MathF.Sqrt(x), far = (0.9f + 1.5f * i + (0.8f + 1.3f * i) * drives) * U * (0.5f + 0.5f * seen); Fx.Smoke(at + d * far + Vector3.Up * (0.4f * U * x) + HV(seed, i) * (0.4f * U * x), d * ((1.5f - 0.2f * i) * U * grows * seen), (0.75f - 0.16f * i) * U * grows * seen, new Vector3(0.085f, 0.084f, 0.083f), (1.25f - 0.2f * i) * MathF.Pow(1 - x, 0.7f), H(seed, i + 7), 1 / (420 * size * seen), burns); }
+        if (burns <= 0) return; var p = at + fast * age; for (int i = 0; i < 3; i++) Bursts.Ball(p + d * ((0.5f + 1.1f * i) * U), (0.95f - 0.2f * i) * U * (0.7f + 0.3f * burns), Ash, 1, burns * (1.7f - 0.25f * i), H(seed, i + 17), 0.35f * (1 - burns)); float whole = 7 * U * (0.6f + 0.4f * Soft(0, 0.05f, age)); var gold = new Vector3(1, 0.88f, 0.66f);
+        Fx.Leak(p, p + d * whole, whole * 0.24f, Ash, 1, H(seed, 3), 1.5f * MathF.Sqrt(burns), Soft(0.07f, MuzzleBurns, age)); Fx.Glow(p + d * 0.7f * U, 1.7f * U, new Vector3(3.2f, 2.8f, 2.1f) * burns, 2.4f, 30);
+        if (Parts.FireLight) Field.Light(p + d * U, gold * 4 * burns, 7 * U); Lamp(p + d * 0.6f * U + Vector3.Up * 0.4f * U, FireLit, 14 * burns, 9 * U);
     }
 }
