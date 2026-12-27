@@ -150,14 +150,16 @@ public class SpaceRecordTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     }
 
-    // m7-space-battle T672 (the Admiral, 2026-12-27): three whole fights led to their end, and beside each the same one with a pointer that never rests and never clicks: in every tick it asks for the ways of one
+    // m7-space-battle T672 (the Admiral, 2026-12-27): five whole battles led to their end, and beside each the same one with a pointer that never rests and never clicks: in every tick it asks for the ways of one
     // to three units to a place, at an enemy, beside a friend, backwards or away. Not one state number differs from the first tick to the last. A small ship's search for a lively way read what such a look had left
     [Theory, Trait("Category", "Play")]
-    [InlineData("five-wasps", 22)] [InlineData("night-shift", 5)] [InlineData("thunderheads", 8)]
+    [InlineData("five-wasps", 9)] [InlineData("five-wasps", 10)] [InlineData("five-wasps", 20)] [InlineData("night-shift", 5)] [InlineData("thunderheads", 8)]
     public void APointerThatNeverRests(string fight, int seed)
     {
         var f = SpaceFight.Load(Design, fight);
-        SB[] two = Enumerable.Range(0, 2).Select(_ => SB.Create(f.Scene(Design, Real, (ulong)seed), Real, (ulong)seed)).ToArray();
+        // the searches get a sixth of their time a tick, so each waits for its next turn many times and a look comes in between: with all of it 72 whole battles did not find the fault, that is how seldom they wait; so the first three parted at once
+        var slow = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { PlanStepsPerTick = 1000 });
+        SB[] two = Enumerable.Range(0, 2).Select(_ => SB.Create(f.Scene(Design, slow, (ulong)seed), slow, (ulong)seed)).ToArray();
         var led = two.Select(_ => new ISpaceCommander[] { new SimpleEnemy(f.Side), new ComputerAdmiral(1 - f.Side, AdmiralGrade.Normal, (ulong)seed) }).ToArray();
         GameRng hand = new((ulong)seed + 100);
         var orders = new List<SpaceOrder>(); IReadOnlyList<SpacePreview?>? shown = null;
