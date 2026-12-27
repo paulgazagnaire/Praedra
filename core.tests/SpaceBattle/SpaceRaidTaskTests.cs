@@ -75,6 +75,29 @@ public class SpaceRaidTaskTests
         Assert.Equal((0, SpaceEndReason.Destroyed), (b.Result!.Winner, b.Result.Reason));
     }
 
+    // m7-space-battle T657 (§31.8, QA-247): the ship in its dock takes no order to leave, from nobody, and the view says why; and when nothing but it and a small ship is left of the guard, whoever commands there sends the
+    // small one where he likes and leaves the other one where it lies. Before, the computer sent it off, and it flew round the edge for minutes: in 22 of 96 battles of Night Shift, twice until the time was up
+    [Theory, InlineData(-1), InlineData((int)AdmiralGrade.Easy), InlineData((int)AdmiralGrade.Normal), InlineData((int)AdmiralGrade.Hard)]
+    public void NobodySendsItOutOfItsDock(int grade)
+    {
+        var b = SB.Create(Open with
+        {
+            Ships = ImmutableArray.Create(At("Mandate", 0, 4500, 0), At("Tender", 0, 6000, 0), At("Writ", 1500, 5000, 0), At("Homeward", -2000, -7050, 180), At("Rake", 0, -7350, 180), At("Rake", 2000, -7050, 180)),
+            Task = new SpaceTask(SpaceTaskKind.Raid, 0, ImmutableArray.Create(1), 100_000_000, 50),
+        }, Real, 1, true, true);
+        ISpaceCommander guard = grade < 0 ? new SimpleEnemy(0) : new ComputerAdmiral(0, (AdmiralGrade)grade, 1);
+        void Go(int ticks) { for (int end = b.Tick + ticks; b.Tick < end && b.Result == null;) { b.Step(); foreach (var o in guard.Think(b.View(0))) b.Submit(o); } }
+        Go(20);
+        Assert.Equal("dock", b.View(0).Ship(1)!.CannotLeave); Assert.Null(b.View(0).Ship(0)!.CannotLeave);
+        b.DrainEvents(); b.Submit(SpaceOrder.Retreat(1)); b.Step();
+        Assert.Contains(b.DrainEvents(), e => e is OrderRefused { Order.Ship: 1, Why: "dock" });
+        var dock = b.Ships[1].Motion; b.Ships[0].Hull = 0; b.Ships[2].Hull = 1;
+        Go(900);
+        Assert.True(b.Broken == 0 || b.Helpless == 0 || b.Result != null, "the guard still has something to fight with: this start does not test it");
+        Assert.False(b.Ships[1].Gone);
+        Assert.True(SpaceMath.Length(b.Ships[1].Motion.Xmm - dock.Xmm, b.Ships[1].Motion.Ymm - dock.Ymm) < 300_000, $"it has left its dock, {SpaceMath.Length(b.Ships[1].Motion.Xmm - dock.Xmm, b.Ships[1].Motion.Ymm - dock.Ymm) / 1000} m");
+    }
+
     // m7-space-battle T348: who came to stop an escort keeps everybody here from the first tick on with his field, nobody has to switch it on; in a battle without such a task it is by itself
     [Fact]
     public void NobodyLeavesFromTheStart()

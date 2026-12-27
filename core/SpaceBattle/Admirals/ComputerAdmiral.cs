@@ -188,7 +188,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
 
     private void Away(ShipView s)
     {
-        if (Picture.Drifts(s) || s.CannotLeave != null && s.Order?.Kind == SpaceOrderKind.Move) return;
+        if (Picture.Drifts(s) || s.Docked || s.CannotLeave != null && s.Order?.Kind == SpaceOrderKind.Move) return;
         Give(SimpleEnemy.Away(_p.View, s));
     }
 
