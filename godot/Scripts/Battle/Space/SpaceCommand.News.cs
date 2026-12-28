@@ -27,6 +27,7 @@ public partial class SpaceCommand
             case Rules.ShieldChanged { Up: false } s: Say(s.Ship, "shield down", also: AndBombers(s.Ship)); break;
             case Rules.TurnFired { Gun: Rules.GunKind.Torpedo } t when !Watching && t.Target >= 0 && !_log.IsCraft(t.Target) && Yours(t.Target): if (!BombsTold(t.Target)) Say(t.Target, OnIt); break; // the first torpedoes are on their way
             case Rules.SystemHit { What: Rules.SpaceSystem.Engines } s: Lame(s.Ship, s.Hits); break;
+            case Rules.SystemHit { What: Rules.SpaceSystem.Jump } s when Duty != null && DutyIs == Rules.SpaceTaskKind.Escort && Duty.Ships.Contains(s.Ship): Drive(s.Ship, s.Hits); break; // broken, it ends the fight, and nothing had said a word of it (order 224's critic, start 327)
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s when _view.Data[_log.Ships[s.Ship].Class].Batteries.IsDefaultOrEmpty: break; // "Your Bond: guns hit": it has none (the critic of build 33)
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s: Say(s.Ship, _view.Ship(s.Ship) is { Guns.IsDefaultOrEmpty: false } g && g.Guns.All(q => q.ShellsLeft == 0) ? "all guns out" : "guns hit"); break;
             case Rules.SightChanged s when s.Side == Side && !Yours(s.Ship): Sighted(s.Ship, s.Seen); break;

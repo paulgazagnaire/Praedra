@@ -148,8 +148,8 @@ public sealed partial class SpaceBattle
 
     private void NoteEngineHit(SpaceShip by, SpaceShip t) => _engineHits.Add((by.Id, t.Id, IsKept(t), (by.Squadron != null || by.Class.Small) && ArcTo(t.Fighting, t.M, by.Fighting, by.M) == GunArc.Stern));
 
-    /// <summary>Whose guns broke the engines of this ship, a carrier's squadrons counted with it, most hits first. For the card. rule: m7-space-battle §31.7</summary>
-    public IReadOnlyList<(int By, int Hits)> EnginesShotBy(int ship) => _engineHits.Where(h => h.At == ship).GroupBy(h => Ship(h.By)).Where(g => g.Key >= 0).Select(g => (g.Key, g.Count())).OrderByDescending(g => g.Item2).ThenBy(g => g.Key).ToList();
+    /// <summary>Whose guns broke the engines of this ship, hit by hit as they came, a carrier for its squadrons. For the card. rule: m7-space-battle §31.7</summary>
+    public IReadOnlyList<int> EnginesShotBy(int ship) => _engineHits.Where(h => h.At == ship).Select(h => Ship(h.By)).Where(by => by >= 0).ToList();
 
     /// <summary>A ship was told to leave the enemy it had been told to attack. Next: whom it was told to attack instead, -1 = nobody. Open: a big ship, that enemy in its reach and without a shield.</summary>
     private readonly record struct LetGo(int Tick, int Ship, int Enemy, int Next, bool Open);
@@ -199,7 +199,9 @@ public sealed partial class SpaceBattle
     public SpaceStory? GoodMoveOf(int side)
     {
         long lost = Lost(1 - side);
-        return Best(Together(side).Concat(Kept(side)).Concat(Struck(side)).Concat(Outgunned(1 - side, true)), lost);
+        // whoever came for certain ships is praised for what he did to these, and not for the guards he shot on the way: they are what kept him from it. rule: m7-space-battle §15.7, §31.7 (order 224)
+        var prey = Scene.Task is { Kind: SpaceTaskKind.Escort } t && t.Side != side ? t : null;
+        return Best(Together(side).Concat(Kept(side)).Concat(Struck(side)).Concat(Outgunned(1 - side, true)).Where(s => prey == null || s.Kind == StoryKind.Kept || prey.Ships.Contains(s.Enemy)), lost);
     }
 
     /// <summary>The dearest one; of two that cost the same the one that comes first.</summary>

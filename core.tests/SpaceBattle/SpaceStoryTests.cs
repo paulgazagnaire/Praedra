@@ -87,6 +87,20 @@ public class SpaceStoryTests(ITestOutputHelper output)
         Assert.Contains(bad.Enemy, new[] { 0, 1 });
     }
 
+    // m7-space-battle T797 (order 224): they came for a Mender and shot down the Rake that guards it: nobody is praised for that. When the Rake is what they came for he is
+    [Theory]
+    [InlineData(3, false)]
+    [InlineData(2, true)]
+    public void NobodyIsPraisedForTheBait(int prey, bool told)
+    {
+        var scene = Fight(Clear, 1, Open, At("Mandate", 0, 0, 0), At("Mandate", 2000, 0, 0), At("Rake", 1000, 2300, 180), At("Mender", 1000, 6800, 180)).Scene with { Task = new SpaceTask(SpaceTaskKind.Escort, 1, ImmutableArray.Create(prey), 100_000_000) };
+        var b = SB.Create(scene, Real, 1, true, true);
+        for (int k = 0; k < 3000 && !b.Ships[2].Gone; k++) b.Step();
+        Assert.True(b.Ships[2].Gone);
+        Assert.Equal(told, b.GoodMoveOf(0) is { Kind: StoryKind.Together, Enemy: 2 });
+        Assert.True(told || b.GoodMoveOf(0) is not { Enemy: 2 });
+    }
+
     // m7-space-battle T366: one ship between two that shoot it down together. Its attack went at one of them: its other guns and its CIWS fired at the second as well, and that is no second target.
     // Without an order its main guns took both: then the card may say so
     [Theory]
