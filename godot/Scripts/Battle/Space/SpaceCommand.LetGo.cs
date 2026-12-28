@@ -39,7 +39,7 @@ public partial class SpaceCommand
     /// <summary>He let them go, so they go: one after the other they jump, those in sight. On the card stood "2 Arks got away" and behind it one of them still hung in the picture (played, 28 December).</summary>
     void JumpsNow(Rules.ShipGotAway gone)
     {
-        if (_view.Result is not { LetGo: true } || _view.Ship(gone.Ship) == null || gone.Ship >= _log.Ships.Length) return; float now = gone.Tick * SpaceLog.Tenth, at = now + 0.6f + 0.25f * _goesNow++; if (!_log.Jumps.TryGetValue(gone.Ship, out float before) || before > at) _log.Jumps[gone.Ship] = at; if (_goesNow == 1) Listen(new Rules.ShipLeft(gone.Tick, gone.Ship));
+        if (_view.Result is not { LetGo: true }) return; float now = gone.Tick * SpaceLog.Tenth; _log.TheyLeave = Math.Min(_log.TheyLeave, now + 0.8f); if (_view.Ship(gone.Ship) == null || gone.Ship >= _log.Ships.Length) return; float at = now + 0.6f + 0.25f * _goesNow++; if (!_log.Jumps.TryGetValue(gone.Ship, out float before) || before > at) _log.Jumps[gone.Ship] = at; if (_goesNow == 1) Listen(new Rules.ShipLeft(gone.Tick, gone.Ship));
     }
     int _goesNow;
     /// <summary>It has just come: a click there was meant for what lay under it, and this one cannot be taken back.</summary>
