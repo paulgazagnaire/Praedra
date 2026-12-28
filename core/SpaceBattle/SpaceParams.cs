@@ -155,8 +155,8 @@ public sealed record SpaceParams
     /// <summary>And comes back when the target's shield is back to this percent. rule: m7-space-battle §19.7</summary>
     public int RaidBackPercent { get; init; } = 33;
     /// <summary>The raid is given up when a big ship of it is below this percent of its hull and fewer than three engines are dead. rule: m7-space-battle §19.7</summary>
-    public int RaidGiveUpPercent { get; init; } = 47;
-    public int RaidEscortPercent { get; init; } = 5;
+    public int RaidGiveUpPercent { get; init; } = 52;
+    public int RaidEscortPercent { get; init; } = 0;
     /// <summary>The small raiders set out for the stern of their target when its shield is below this percent, and are there when it falls; 0 = they wait until it has fallen. rule: m7-space-battle §19.7 (a)</summary>
     public int RaidGoPercent { get; init; } = 50;
     /// <summary>With one small ship left the raid goes on as long as its big ship has at least this percent of its hull; above 100 = it is given up. rule: m7-space-battle §19.7 (d)</summary>
