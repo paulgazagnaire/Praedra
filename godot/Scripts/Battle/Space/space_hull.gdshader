@@ -57,8 +57,8 @@ uniform float picked = 0.0;             // the pointer rests on it: it tints in 
 #include "res://Scripts/Battle/Space/space_lamps.gdshaderinc"
 #endif
 #endif
-#if defined(WAR) || defined(WRECK)
 uniform float from_ring = 0.0;          // in the wide shadow of a planet: so much more light from all round, off the ring that lies in the sun
+#if defined(WAR) || defined(WRECK)
 uniform vec3 moon_ink = vec3(0.0);     // a weak light on the side the sun does not reach, most of it along the edges, and where it comes from (as on built things, space_built)
 uniform vec3 moon_way = vec3(0.0, -1.0, 0.0);
 #endif
