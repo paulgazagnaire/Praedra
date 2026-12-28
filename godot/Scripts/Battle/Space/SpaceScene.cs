@@ -466,8 +466,6 @@ public partial class SpaceScene : Node3D
         static float Off(Vector2[] hull, Vector2 p) { if (Geometry2D.IsPointInPolygon(p, hull)) return 0; float d = 1e9f; for (int i = 1; i < hull.Length; i++) d = Math.Min(d, Geometry2D.GetClosestPointToSegment(p, hull[i - 1], hull[i]).DistanceTo(p)); return d; }
     }
     /// <summary>For the player's screen: how high a name is at least (see SpaceLines.Least), and which places on the field he can see.</summary>
-    /// <summary>No name lies there (on the field), so far round it: something else is written in that place.</summary>
-    public void KeepsClear(Vector2? at, float reach) => _lines.Clear1 = _linesAll.Clear1 = at is { } p ? (p, reach) : null;
     public void Readable(float least, Func<Vector3, bool> open, Func<int, float> under, Func<Vector3, bool> stands = null) { _lines.Least = _linesAll.Least = least; _lines.Open = _linesAll.Open = open; _lines.Stands = _linesAll.Stands = stands; _lines.Under = _linesAll.Under = under; }
     /// <summary>The ring of a ship is its shield (70-the-battle-screen, C2): how full it is, 0 to 1, of the ship with this number. Nothing: whole.</summary>
     public void Rings(Func<int, float> full) => _lines.Full = _linesAll.Full = full;

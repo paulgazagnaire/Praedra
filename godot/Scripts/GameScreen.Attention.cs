@@ -94,13 +94,13 @@ public partial class GameScreen
         var enemyWinKeys = S.Host.Victory.Keys.Where(k => k.Standard && k.Side == S.Enemy).Select(k => k.Character).OrderBy(id => id).ToList();
         foreach (int id in enemyWinKeys)
             if (Cm.Get(id) is { Status: CharacterStatus.Captured } c)
-                list.Add(new Item($"key-{c.Id}", Level.Danger, $"{S.CharName(c.Id)} is a prisoner{(c.HeldAt != null ? $" at {c.HeldAt}" : "")}",
-                    $"The {S.NameOf(S.Enemy)} needs this leader captive to win. Send a team on a Rescue mission.", c.HeldAt, new() { ("Leaders", () => ShowTab(DrawerTab.Leaders), null) }));
+                list.Add(new Item($"key-{c.Id}", Level.Danger, $"{S.CharName(c.Id)} is a prisoner{S.HeldWords(c)}",
+                    $"The {S.NameOf(S.Enemy)} needs this leader captive to win. {S.RescueWords(c)}", Cm.LocationOf(c), new() { ("Leaders", () => ShowTab(DrawerTab.Leaders), null) }));
 
         // ---- your own leaders in prison who are not a win target: amber (Paul 2026-11-24)
         foreach (var c in S.MyCharacters.Where(c => c.Status == CharacterStatus.Captured && !enemyWinKeys.Contains(c.Id)))
-            list.Add(new Item($"prisoner-{c.Id}", Level.Warn, $"{S.CharName(c.Id)} is a prisoner{(c.HeldAt != null ? $" at {c.HeldAt}" : "")}",
-                "Send a team on a Rescue mission to get this leader back.", c.HeldAt, new() { ("Leaders", () => ShowTab(DrawerTab.Leaders), null) }));
+            list.Add(new Item($"prisoner-{c.Id}", Level.Warn, $"{S.CharName(c.Id)} is a prisoner{S.HeldWords(c)}",
+                S.RescueWords(c), Cm.LocationOf(c), new() { ("Leaders", () => ShowTab(DrawerTab.Leaders), null) }));
 
         LostSystems(list);
         CapitalThreat(list);

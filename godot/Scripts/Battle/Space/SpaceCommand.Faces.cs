@@ -115,7 +115,7 @@ public partial class SpaceCommand
 
     /// <summary>The ship an Admiral with a name is aboard, as far as the player knows.</summary>
     public bool HasStar(int ship) => _view.Ship(ship) is { Flagship: true } s && _admirals[s.Side] != "";
-    static void Star(SpacePane p, float x, float y, Color ink, string[] of = null) { of ??= Star5; for (int r = 0; r < of.Length; r++) for (int c = 0; c < of[r].Length; c++) if (of[r][c] == '#' && (c == 0 || of[r][c - 1] != '#')) { int long1 = 1; while (c + long1 < of[r].Length && of[r][c + long1] == '#') long1++; p.Fill(x + c, y + r, long1, 1, ink); } }
+    internal static void Star(SpacePane p, float x, float y, Color ink, string[] of = null) { of ??= Star5; for (int r = 0; r < of.Length; r++) for (int c = 0; c < of[r].Length; c++) if (of[r][c] == '#' && (c == 0 || of[r][c - 1] != '#')) { int long1 = 1; while (c + long1 < of[r].Length && of[r][c + long1] == '#') long1++; p.Fill(x + c, y + r, long1, 1, ink); } }
     /// <summary>Before the name on the field.</summary>
     void DrawStars(Overlay on)
     {

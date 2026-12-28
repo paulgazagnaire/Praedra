@@ -46,7 +46,7 @@ public sealed partial class ComputerAdmiral
     private void Shelter()
     {
         if (Cause is not { } task || _p.Big.Concat(_p.Small).Where(s => !Kept(task, s) && !Picture.Drifts(s) && s.Id != _cover).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault() is not { } guard) return;
-        foreach (var s in _p.Own.Where(s => Kept(task, s) && (s.Class.Small || !Hunts) && !Picture.Drifts(s) && s.Order?.Kind != SpaceOrderKind.Retreat))
+        foreach (var s in _p.Own.Where(s => Kept(task, s) && (s.Class.Small || !Hunts) && s.Id != _rushes && !Picture.Drifts(s) && s.Order?.Kind != SpaceOrderKind.Retreat))
         {
             _hunters.Add(s.Id); _orders.RemoveAll(o => o.Ship == s.Id);
             if (!s.Class.Small && Guards(task) && !Beginner) // it is what they came for: it does not come along to the guns, it lies out of their reach until the way is free. rule: m7-space-battle §30.9

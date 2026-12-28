@@ -255,6 +255,7 @@ public sealed class GameHost
         Characters = Praedra.Core.Characters.CharacterModule.Attach(game, Fleets,
             settings.CharacterChanges ? data.Characters.WithChanges() : data.Characters, settings.Characters); // rule: m5-characters-and-talent §Rolling the stats
         Bombardment.AdmiralLeadership = Characters.AdmiralLeadership;
+        Battles.Fought += Characters.OnFought; // rule: m5-characters-and-talent §Riding (Aboard a destroyed fleet)
         Battles.AdmiralLeadership = Characters.AdmiralLeadership; // rule: m4-battle-new §8 step 4 (Admiral boosts fighters)
         // rule: m7-campaign-battles §What the card says: the picture this side has of the enemy's fleets there, its own leaders and its seat
         Battles.Knows = (system, side) =>

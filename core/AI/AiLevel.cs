@@ -15,7 +15,8 @@ public enum AiLevel
     /// Medium plus every upgrade that beat Medium in a seeded tournament (sim tourney). Same view, same rules, same costs. What Hard adds (the
     /// fields AiLevelTests.Hard_IsSmarterNotRicher pins; the values live in AiLevels.For): both sides review the military more often and the Hand
     /// hunts the Hearth with more speculators; the Collective keeps more agents and raids out (Cells counts, watch looks, raid strikes), reaches
-    /// farther, runs more campaigns at once, acts on older leader sightings and gathers to break Charter's walls (siege muster); the Hand walls
+    /// farther, runs more campaigns at once, acts on older leader sightings and gathers to break Charter's walls at any time (siege muster; Medium
+    /// only once it is far ahead); the Hand walls
     /// Charter thicker, scraps idle yards before warships in an upkeep crisis, never orders troops or transports it can't pay for, and builds its
     /// economy deeper (a shelled deep world counts as the front).
     /// </summary>
@@ -79,7 +80,10 @@ public static class AiLevels
             // 2 / 17 / 13 and 1 / 23 / 8; Medium Hand against the Hard Collective, 32 seeds, 2 / 19 / 11 and 0 / 23 / 9. Front-only (no
             // NeutraliseElsewherePercent) changed nothing (4 / 20 / 8 against 5 / 18 / 9). Notes: specs/engine/ai-notes/rooster-log.md.
             AiLevel.Medium => Neutralised(BestNavy(PlayToWin(p))) with { FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, CollectiveMilitaryEvery = MediumCollectiveMilitaryEvery, SafeHearth = true, Cells = true, Guerrilla = true, Campaign = true, StrandedAgentsHome = true, HarvesterYardValue = HarvesterYardHunt, InvasionReadyAtRally = true, BooksTalentWindow = true, FoundYardsBelow = FoundBelow, ShelledSitePenalty = ShelledSite, FoundYardSystems = FoundYards, DeepSitePenalty = MediumDeepSite,
-                InciteMinSupport = InciteFloor }, // the Collective incites only where its support is 41 or more, as Hard (2026-12-01)
+                InciteMinSupport = InciteFloor, // the Collective incites only where its support is 41 or more, as Hard (2026-12-01)
+                // far ahead, the Collective gathers one great fleet and ends the game (MediumFinishingSiege, Dev lead 2026-12-28)
+                SiegeMusterPercent = HardSiegeMuster, SiegeMusterCycleDays = HardSiegeMusterCycle, SiegeMusterMaxDays = HardSiegeMusterHold,
+                SiegeMusterCountAll = HardSiegeMusterCountAll, SiegeMusterStrike = HardSiegeMusterStrike, SiegeMusterFinishing = MediumFinishingSiege },
             // AI trainer 2026-10-17 (sim tourney, 16 seeds x both sides, Medium against Medium plus one change; a placebo change scored 55%, so
             // only a gap well above that counts): a military review every day (Medium every 3) took 63% of the systems, the one clear win of 15
             // tried. Probe speculators on the HQ hunt found the Hearth in 13 of 16 games against 8 for Medium without costing systems (51%); kept
@@ -377,7 +381,7 @@ public static class AiLevels
     /// 288 seeds, MedE, 2,000 days, Collective / Hand / open, Hearth lost: Hard mirror (main 6dbb939) 72 / 8 / 208, 30 off; 120 / 7 / 161, 32 at 70;
     /// 87 / 7 / 194 at 100; 78 / 8 / 202 at 130. (Counting every armed fleet instead, 130 gave 123 / 8 / 157, but a pile could then wait at the
     /// rally for fleets that never come: Ponytail #473.) The Medium Collective vs the Grinder Hand (two-shield Charter, which WinSiege alone
-    /// already breaks) lost 7 wins with the muster, so not at Medium. Notes: specs/engine/ai-notes/rooster-log.md.
+    /// already breaks) lost 7 wins with the muster always on, so at Medium only once it is far ahead (MediumFinishingSiege). Notes: specs/engine/ai-notes/rooster-log.md.
     /// </summary>
     private const int HardSiegeMuster = 70;
 
@@ -407,6 +411,15 @@ public static class AiLevels
     /// 98 / 5 / 185, 34. Both sets: +23 Collective wins (40 gained, 17 lost), -3 Hand wins, -6 Hearths lost; Charter taken in 432 games of 576 against 384.
     /// </summary>
     private const bool HardSiegeMusterStrike = true;
+
+    /// <summary>
+    /// SiegeMusterFinishing at Medium (Dev lead 2026-12-28): the gathering of Hard, but only once the Collective holds five times the worlds it
+    /// knows the Hand to hold. Medium mirror, MedE, fog, day 3000, on #1122 (half of the leaders aboard a lost fleet are taken), Collective / Hand /
+    /// open, Hearths lost: seeds 1-72 45 / 0 / 27, 7 -> 50 / 0 / 22, 7. Paired: seven games go another way at all, five open ones are won (days 2370
+    /// to 2896), none is lost, one is won 48 days later and one 440 days sooner. Against the Grinder Hand, seeds 1-48: 29 / 0 / 19 -> 30 / 0 / 18, none
+    /// lost (always on, the muster cost 7 wins there, see HardSiegeMuster). Counted before a threatened Hearth went first; with that: #1126.
+    /// </summary>
+    private const bool MediumFinishingSiege = true;
 
     /// <summary>
     /// RefusedWallsFloor at Hard (Rooster 2026-12-01): a landing refused for the shields since the last look means the shields seen are at least
