@@ -10,9 +10,11 @@ namespace PraedraViewer.Battle.Space;
 /// </summary>
 public sealed partial class SpaceRoll : Node3D
 {
-    static readonly Color Warm = new(1.00f, 0.60f, 0.24f); const float Wide = 32, Bright = 1.9f, Waits = 0.14f, Flares = 2.0f, Comes = 0.7f, Fades = 1.6f, Goes = 1.2f; // metres; how bright a lamp burns, how much of that while its name has not been read, and how much brighter it is in the moment it is lit; seconds of the battle: it is lit, it settles, it goes out
+    static readonly Color Warm = new(1.00f, 0.60f, 0.24f); const float Wide = 22, Bright = 1.9f, Waits = 0.12f, Unread = 0.015f, Flares = 2.0f, Comes = 0.7f, Fades = 1.6f, Goes = 1.2f; // metres; how bright a lamp burns, how much of that while nobody stands there: all of them glow a little, so that one sees which wreck it is; how much while others are being read: next to nothing, so that whoever counts the lamps counts the names; how much brighter it is in the moment it is lit; seconds of the battle: it is lit, it settles, it goes out
     const float Least = 7, PerMetre = 0.008f; // metres; of the way to the camera: close by a lamp of 32 m was a ball of fog as big as an engine, over the wreck and behind the words of the card
-    MultiMesh _lamps; Vector3[] _at; Func<int> _read; float[] _burns, _since; float _was = -1;
+    MultiMesh _lamps; Vector3[] _at; Func<int> _read; float[] _burns, _since; float _was = -1, _ember = Waits;
+    /// <summary>For the check: so many burn, and where they hang.</summary>
+    public int Lit => _burns.Count(b => b > 0.5f); public Vector3[] At => _at;
 
     /// <summary>The lamps on the wreck that lies nearest to this place. read: so many are to burn now.</summary>
     public static SpaceRoll On(SpaceSeen seen, Vector3 place, int names, Func<int> read)
@@ -23,20 +25,21 @@ public sealed partial class SpaceRoll : Node3D
         roll.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("space_glow"), RenderPriority = 3 }), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(wreck.Place.Origin - Vector3.One * 4000, Vector3.One * 8000) }); seen.Each += roll.Burn; return roll;
     }
 
-    /// <summary>Along its keel, by turns on the one side and on the other, each on the highest thing that stands there.</summary>
+    /// <summary>One row along its keel, evenly from the bow to the stern, each on the highest thing at that point: from above no hull hides one of them, and no two hang on the same mast (of 24 on two sides one could count 14).</summary>
     static Vector3[] Along(SpaceBody wreck, int names)
     {
-        var place = wreck.Place; float bow = wreck.Form.V.Min(v => v.Z), stern = wreck.Form.V.Max(v => v.Z), each = (stern - bow) * 0.94f / names, wide = wreck.Form.V.Max(v => MathF.Abs(v.X)); var all = wreck.Form.V.Select(v => (Own: v, At: place * v)).ToArray(); var over = place.Basis.Inverse() * Vector3.Up; float side = MathF.Sign(over.Y == 0 ? 1 : over.Y);
-        return [.. Enumerable.Range(0, names).Select(i => { float z = bow + (stern - bow) * 0.03f + (i + 0.5f) * each, x = (i % 2 == 0 ? 0.35f : -0.35f) * wide * side; return all.MaxBy(p => p.At.Y - 2.5f * wreck.Size * MathF.Max(0, MathF.Abs(p.Own.Z - z) - each * 0.3f) - 1.1f * wreck.Size * MathF.Abs(p.Own.X - x)).At + Vector3.Up * 7; })];
+        var place = wreck.Place; var along = wreck.Form.V.Select(v => v.Z).Order().ToArray(); var across = wreck.Form.V.Select(v => MathF.Abs(v.X)).Order().ToArray(); float bow = along[along.Length / 40], stern = along[along.Length - 1 - along.Length / 40], wide = across[across.Length * 3 / 4], each = (stern - bow) / names; // the hull itself, without the pieces that drift beside it: a lamp on one of those hung in empty space
+        var all = wreck.Form.V.Where(v => MathF.Abs(v.X) <= wide).Select(v => (Own: v, At: place * v)).ToArray();
+        return [.. Enumerable.Range(0, names).Select(i => { float z = bow + (i + 0.5f) * each; var here = all.Where(p => MathF.Abs(p.Own.Z - z) < each * 0.5f).ToArray(); var top = here.Length > 0 ? here.MaxBy(p => p.At.Y) : all.MinBy(p => MathF.Abs(p.Own.Z - z)); return top.At + place.Basis * new Vector3(0, 0, z - top.Own.Z) + Vector3.Up * 12; })];
     }
 
     void Burn(SpaceSeen seen)
     {
-        float dt = _was < 0 ? 0 : Math.Clamp(seen.Now - _was, 0, 5); _was = seen.Now; int read = _read();
+        float dt = _was < 0 ? 0 : Math.Clamp(seen.Now - _was, 0, 5); _was = seen.Now; int read = _read(); _ember = Mathf.MoveToward(_ember, read == 0 ? Waits : Unread, dt * (Waits - Unread) / Goes);
         for (int i = 0; i < _burns.Length; i++)
         {
             _lamps.SetInstanceTransform(i, new Transform3D(Basis.FromScale(Vector3.One * Math.Clamp(seen.Cam.GlobalPosition.DistanceTo(_at[i]) * PerMetre, Least, Wide)), _at[i]));
-            bool on = i < read; _burns[i] = Mathf.MoveToward(_burns[i], on ? 1 : 0, dt / (on ? Comes : Goes)); _since[i] = on ? _since[i] + dt : 0; float much = Bright * (Waits + (1 - Waits) * _burns[i]) * (1 + Flares * MathF.Exp(-_since[i] / Fades) * (on ? 1 : 0)); _lamps.SetInstanceColor(i, new Color(Warm.R * much, Warm.G * much, Warm.B * much, 0));
+            bool on = i < read; _burns[i] = Mathf.MoveToward(_burns[i], on ? 1 : 0, dt / (on ? Comes : Goes)); _since[i] = on ? _since[i] + dt : 0; float much = Bright * (_ember + (1 - _ember) * _burns[i]) * (1 + Flares * MathF.Exp(-_since[i] / Fades) * (on ? 1 : 0)); _lamps.SetInstanceColor(i, new Color(Warm.R * much, Warm.G * much, Warm.B * much, 0));
         }
     }
 }
