@@ -22,12 +22,12 @@ public partial class SpaceCommand
         int Worse(int corner)
         {
             var at = Spot(corner); var on = Screen(at); if (!Open(at)) return 9; var off = new Vector2(at.X - mid.X, at.Z - mid.Z); int bad = Math.Abs(off.Cross(way)) < beam && Math.Abs(off.Dot(way)) < it.Long * 0.5f + 8 * metre ? 2 : 0; if (_nameBoxes.Any(b => b.Grow(6).HasPoint(on))) bad += 2;
-            return bad + (_view.Ships.Any(o => o.Id != ship && _s.Ships[o.Id].Node.Visible && (_s.Ships[o.Id].Node.Position with { Y = 0 }).DistanceTo(at) < _s.Ships[o.Id].Long * RingWide + 14 * metre) ? 1 : 0);
+            return bad + (_view.Ships.Any(o => o.Id != ship && _s.Ships[o.Id].Node.Visible && (_s.Ships[o.Id].Node.Position with { Y = 0 }).DistanceTo(at) < _s.Ships[o.Id].Long * RingWide + 14 * metre) || _view.Contacts.Any(c => (At(c) with { Y = 0 }).DistanceTo(at) < Math.Max(Blur, 14 * metre) + 14 * metre) /* inside the broken ring of a "?" it was the "?" that hurt him most */ ? 1 : 0);
         }
         if (_skullOf != ship || Worse(_skullCorner) >= 9) (_skullOf, _skullCorner) = (ship, Enumerable.Range(0, 4).MinBy(c => (Worse(c), c))); if (Worse(_skullCorner) < 9) _skullAt = Screen(Spot(_skullCorner));
     }
     /// <summary>For the check: whether it stands on the field now.</summary>
     public bool SkullStands => _skullAt != null;
     /// <summary>On its card, before whatever is happening to it.</summary>
-    string WorstNow(int ship) => !MostHarm(ship) ? null : _view.WorstHarm > 0 ? "Hurts you most" : "Heaviest guns";
+    string WorstNow(int ship) => !MostHarm(ship) ? null : _view.WorstHarm > 0 ? "Hurts you most" : "Heaviest guns in sight"; // the rules know only who is seen: it stood on a Grudge with 7 shells to a side while their Barricade with 60 was still on its way
 }
