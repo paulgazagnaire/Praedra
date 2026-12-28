@@ -119,7 +119,7 @@ public class SpaceHardTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T696: who is come to lies still and tells nobody anything until a big enemy is in reach of its big guns or it is worn down; three seconds later all its big ships are on their way. Whoever sails until he sees
-    // them and then stops does not lure it out (the critic of this rule: he won 28 of 40 that way), and nor does somebody who never comes
+    // them and then stops does not lure it out (the critic of this rule: he won 28 of 40 that way), and nor does somebody who never comes. It lies at home, or aside from its first look on (order 218)
     [Theory]
     [InlineData("no-cover"), InlineData("night-shift"), InlineData("two-lamps")]
     public void WhoIsComeToWaitsForThem(string id)
@@ -127,7 +127,8 @@ public class SpaceHardTests(ITestOutputHelper output)
         for (ulong n = 1; n <= 3; n++)
         {
             var b = Start(id, n, out var fight); int side = 1 - fight.Side, near = -1, sails = -1;
-            var big = b.Ships.Where(s => s.Side == side && !s.Class.Small && !s.Class.Batteries.IsEmpty && b.View(side).Ship(s.Id) is { Docked: false }).ToList();
+            List<SpaceShip> Big() => b.Ships.Where(s => s.Side == side && !s.Class.Small && !s.Class.Batteries.IsEmpty && b.View(side).Ship(s.Id) is { Docked: false }).ToList();
+            var big = Big();
             bool InReach() => b.View(side).Ships.Any(f => f.Side != side && !f.Class.Small && big.Any(s => !s.Gone && SpaceMath.Length(f.Motion.Xmm - s.Motion.Xmm, f.Motion.Ymm - s.Motion.Ymm) < s.Class.LongReachMm));
             long Left() => b.Ships.Where(s => s.Side == side && !s.Gone).Sum(s => s.Hull + s.Shield);
             long full = Left(); bool Worn() => Left() * 100 < full * 95; // all of them: the small ones lie a little ahead and are shot at first
@@ -139,7 +140,7 @@ public class SpaceHardTests(ITestOutputHelper output)
             });
             Assert.True(sails > 0, $"{id} {n}: nobody came in four minutes");
 
-            b = Start(id, n, out _); int stopped = -1, orders = 0; bool off = false;
+            b = Start(id, n, out _); big = Big(); int stopped = -1, orders = 0; bool off = false; // the ships of this battle: those of the first one lie where it ended
             Charge(b, side, n, new Halts(fight.Side), 1800, (_, told) =>
             {
                 if (stopped < 0 && b.View(fight.Side).Ships.Any(s => s.Side == side && !s.Class.Small)) stopped = b.Tick;
@@ -195,7 +196,7 @@ public class SpaceHardTests(ITestOutputHelper output)
     // m7-space-battle T699: who came for a place wins the fight first. Among the Dead, four starts: how often Hard sends a big ship to stand there while two big enemies are within 5 km of it and nobody has
     // stood there for most of the time yet, and how often without the rule
     // The fight is the row for which the rule was written, as it stood before 5084a91b (2026-12-27): with a third Dodger the ships fly elsewhere, and what is counted here is every move that ends at the place, whatever it is for.
-    // The row as it is now answers in seconds, below
+    // The row as it is now answers in seconds, below, and so does the enemy that comes from one side (order 218): here it comes straight ahead, as it did then
     [Fact]
     public void FirstTheFightThenThePlace()
     {
@@ -222,7 +223,7 @@ public class SpaceHardTests(ITestOutputHelper output)
             });
             return parked;
         }
-        var hard = Real.Admirals[(int)AdmiralGrade.Hard]; int later = Parked(hard), atOnce = Parked(hard with { PlaceLater = false });
+        var hard = Real.Admirals[(int)AdmiralGrade.Hard] with { FromOneSide = false }; int later = Parked(hard), atOnce = Parked(hard with { PlaceLater = false });
         output.WriteLine($"sent to the place under fire: {later}, without the rule {atOnce}");
         Assert.True(atOnce >= 40); Assert.True(later * 3 <= atOnce);
     }
