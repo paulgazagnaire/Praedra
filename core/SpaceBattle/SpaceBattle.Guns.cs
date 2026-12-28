@@ -89,10 +89,11 @@ public sealed partial class SpaceBattle
         return SpaceDamage.PerSecond(Data, by, end, target) >= SpaceDamage.PerSecond(Data, by, flank, target) ? end : flank;
     }
 
+    /// <summary>Where its shells leave: the turret as it is drawn. rule: m7-space-battle §6.1 (order 217)</summary>
     private static (long X, long Y) Mount(SpaceTurret t, in Motion m)
     {
         long s = SpaceMath.Sin(m.H), c = SpaceMath.Cos(m.H);
-        return (m.Xmm + SpaceMath.Scale(t.AlongMm, s) + SpaceMath.Scale(t.AcrossMm, c), m.Ymm + SpaceMath.Scale(t.AlongMm, c) - SpaceMath.Scale(t.AcrossMm, s));
+        return (m.Xmm + SpaceMath.Scale(t.OutAlongMm, s) + SpaceMath.Scale(t.OutAcrossMm, c), m.Ymm + SpaceMath.Scale(t.OutAlongMm, c) - SpaceMath.Scale(t.OutAcrossMm, s));
     }
 
     /// <summary>The points of the target's hull line that no rock hides from this place, one bit each. Gas and ships never block a shot. rule: m7-space-battle §12.1</summary>
@@ -101,7 +102,7 @@ public sealed partial class SpaceBattle
         int clear = 0;
         for (int i = 0; i < Sight.HullPoints.Length; i++)
         {
-            var p = Sight.OnHull(c, t, Sight.HullPoints[i]);
+            var p = Sight.OnTarget(c, t, Sight.HullPoints[i]);
             if (Scene.Open(x, y, from.OverStoneMm, p.X, p.Y, c.OverStoneMm)) clear |= 1 << i;
         }
         return clear;
@@ -366,7 +367,7 @@ public sealed partial class SpaceBattle
                 int draw = _rng.NextInt(0, points * (2 * HitSpread + 1) - 1), nth = draw / (2 * HitSpread + 1), at = 0;
                 for (int i = 0; i < Sight.HullPoints.Length; i++) if ((clear >> i & 1) != 0 && nth-- == 0) at = Sight.HullPoints[i];
                 int along = at + draw % (2 * HitSpread + 1) - HitSpread;
-                var spot = Sight.OnHull(t.Class, t.M, along);
+                var spot = Sight.OnTarget(t.Class, t.M, along);
                 bool glances = SpaceDamage.CanGlance(Data.Weapon(b.Gun), t.Class) && _rng.NextInt(0, 99) < t.Class.GlancePercent; // drawn now: it does not matter in which order they land. rule: m7-space-battle §12.11
                 shots.Add(new SpaceShot(true, Scene.Open(x, y, s.Class.OverStoneMm, spot.X, spot.Y, t.Class.OverStoneMm) ? along : at, 0, glances));
                 s.Tally.Hit++;
@@ -437,7 +438,7 @@ public sealed partial class SpaceBattle
         foreach (var q in v.Shots)
         {
             if (!q.Hit) continue;
-            var spot = Sight.OnHull(t.Class, t.M, q.Along);
+            var spot = Sight.OnTarget(t.Class, t.M, q.Along);
             if (RockBetween(v.FromX, v.FromY, by.Class.OverStoneMm, spot.X, spot.Y, t.Class.OverStoneMm) is { } r) { rock = r.Rock; atX = r.X; atY = r.Y; by.Tally.TakenByRock++; continue; }
             Meets(by, t, v.Gun, v.Damage, q.Along, q.Glances, Behind(t.M, v.By), ref toll);
         }

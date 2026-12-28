@@ -34,7 +34,7 @@ public sealed partial class SpaceBattle
     private int Spot(SpaceShip s, int mount, SpaceShip t, long x, long y)
     {
         int spot = s.Turrets[mount].Target == t.Id ? s.Turrets[mount].Aim : 0, best = spot, off = int.MaxValue;
-        var (px, py) = Sight.OnHull(t.Class, t.M, spot);
+        var (px, py) = Sight.OnTarget(t.Class, t.M, spot);
         if (Scene.Open(x, y, s.Class.OverStoneMm, px, py, t.Class.OverStoneMm)) return spot;
         int clear = ClearPoints(s.Class, x, y, t.Class, t.M);
         for (int i = 0; i < Sight.HullPoints.Length; i++)
@@ -47,7 +47,7 @@ public sealed partial class SpaceBattle
     {
         if (!Data.Params.FriendsStopShells) return -1; // its shells fly through him, and there is nothing to wait for. rule: m7-space-battle §12.17
         var (x, y) = Mount(s.Class.Turrets[mount], s.M);
-        var (px, py) = Sight.OnHull(t.Class, t.M, Spot(s, mount, t, x, y));
+        var (px, py) = Sight.OnTarget(t.Class, t.M, Spot(s, mount, t, x, y));
         var (ticks, toX, toY) = Lead(x, y, px, py, t.M, SpeedOf(b.Gun));
         if (s.OverAt != Tick) (s.OverIt, s.OverAt) = (Boxes.Over(s, _units, tick: Tick), Tick);
         int friend = Before(toX, toY);
@@ -75,7 +75,8 @@ public sealed partial class SpaceBattle
     private long Nose(GunKind gun, SpaceShip t, long x, long y, long px, long py, long toX, long toY, int judged, long beside)
     {
         var (slipX, slipY) = gun == GunKind.Pulse ? (t.M.VX * Data.Params.PulseSwingTicks / 1000, t.M.VY * Data.Params.PulseSwingTicks / 1000) : (toX - px, toY - py);
-        return SpaceMath.Direction(toX - x + slipX * judged / 100, toY - y + slipY * judged / 100) + beside;
+        var (seen, of) = ShellOdds.Drawn(Data.Params, t.Class);
+        return SpaceMath.Direction(toX - x + slipX * judged / 100 * seen / of, toY - y + slipY * judged / 100 * seen / of) + beside * seen / of;
     }
 
     /// <summary>It can shoot at it, and no friend stands in the way.</summary>
@@ -94,7 +95,7 @@ public sealed partial class SpaceBattle
     {
         if (!Data.Params.HoldsBeforeRocks) return false;
         var (x, y) = Mount(s.Class.Turrets[mount], s.M);
-        var (px, py) = Sight.OnHull(t.Class, t.M, Spot(s, mount, t, x, y));
+        var (px, py) = Sight.OnTarget(t.Class, t.M, Spot(s, mount, t, x, y));
         var (_, toX, toY) = Lead(x, y, px, py, t.M, SpeedOf(b.Gun));
         if (alongTheBarrel)
         {
@@ -166,7 +167,7 @@ public sealed partial class SpaceBattle
     {
         var p = Data.Params;
         var (x, y) = Mount(s.Class.Turrets[mount], s.M);
-        var (px, py) = Sight.OnHull(t.Class, t.M, Spot(s, mount, t, x, y));
+        var (px, py) = Sight.OnTarget(t.Class, t.M, Spot(s, mount, t, x, y));
         long speed = SpeedOf(b.Gun), far = b.ReachMm * (long)p.ShellFliesPercent / 100;
         var (ticks, toX, toY) = Lead(x, y, px, py, t.M, speed);
         // rule: m7-space-battle §Random draws: the turret was laid before it looked for friends, and here comes one draw for each shell
