@@ -1,8 +1,9 @@
 // A word laid flat on the field, bent along a circle (check L22). Light only, like the lines.
 shader_type spatial;
-render_mode unshaded, blend_premul_alpha, depth_draw_never, depth_test_disabled, cull_disabled, shadows_disabled, fog_disabled;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 #define KEEPS_COLOUR // in the grey order view
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
+#include "res://Scripts/Battle/Space/space_behind_rock.gdshaderinc"
 uniform sampler2D word : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 colour = vec3(0.4, 0.6, 0.9);
 uniform vec4 place = vec4(500.0, 0.0, 120.0, 400.0); // radius of the circle, where on it (radians from the camera's side), height and width of the word: metres
@@ -11,6 +12,7 @@ uniform float fade = 1.0;
 void vertex() {
 	float a = place.y + near * (UV.x - 0.5) * place.w / place.x, r = place.x - near * (0.5 - UV.y) * place.z;
 	VERTEX = vec3(sin(a), 0.0, cos(a)) * r;
+	POSITION = nearer_by_tall(MODELVIEW_MATRIX, PROJECTION_MATRIX, VERTEX); // over a deck it can be read
 }
 void fragment() {
 	// a dark edge, so that it can be read over the bright planet
@@ -18,6 +20,6 @@ void fragment() {
 	// and a soft shade around the whole word, for a tower, ice or a cloud in the light behind it: over dark space nobody sees it
 	vec2 rim = min(UV, 1.0 - UV) * vec2(place.w / place.z, 1.0); float shade = smoothstep(0.02, 0.30, texture(word, UV, 3.0).r) * smoothstep(0.0, 0.18, min(rim.x, rim.y)) * 0.62;
 	dark = max(shade, max(dark, texture(word, UV).r) * 0.85) * fade;
-	ALBEDO = given_on(colour * texture(word, UV).r * 1.5 * fade, 1.0 - dark);
+	ALBEDO = given_on(colour * texture(word, UV).r * 1.5 * fade * HOW, 1.0 - dark);
 	ALPHA = dark;
 }

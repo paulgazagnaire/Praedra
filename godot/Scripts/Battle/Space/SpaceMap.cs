@@ -42,6 +42,14 @@ public abstract class SpaceMap
     public virtual IEnumerable<StrewnLook> Strewn() { yield break; }
     /// <summary>Something huge in the sky stands before the sun: how much of it a spot at the height of the ships still gets (metres, 0 to 1). Ships, rocks and what lies under them go dark there, and the ships light their windows. Nothing: the sun is everywhere.</summary>
     public virtual Func<Vector3, float> Night(Basis sky) => null;
+    /// <summary>A shadow like that, of a planet far away: only stones and thick clouds get darker in it (<see cref="SpaceBake.Dusk"/>), ships must stay to be seen. The place draws its ground itself and lays the same shadow there.</summary>
+    public virtual Func<Vector3, float> Dusk(Basis sky) => null;
+    /// <summary>What that shadow leaves of a stone's own colour, beside the sun it takes, and of the light that falls on it from all round. A stone turns dark where the ground under it does, and into the ground's own colour (Own; 1: nothing more), but one that turns its dark side to us keeps a shape (Sky) and is no hole.</summary>
+    public virtual (Vector3 Own, Vector3 Sky) StonesAtNight => (Vector3.One, new(0.17f, 0.20f, 0.25f));
+    /// <summary>The same for the thick clouds alone, where dust may lie darker in it than a stone that stops a ship and must be found.</summary>
+    public virtual Func<Vector3, float> DuskOnClouds(Basis sky) => Dusk(sky);
+    /// <summary>Sun, planet and ground belong to its rocks and clouds and do not go round with the player (<see cref="SpacePlace.Lies"/>): whoever comes from the other side sees them from the other side. For a place whose clouds are part of a ring: turned round, the ring would bend against them.</summary>
+    public virtual bool Stands => false;
     /// <summary>Fine dust between the ships and a few flecks over them: 1 as in the first place, 0 none. Over a dark planet close below it reads as stars, so a place has to ask for it.</summary>
     public virtual float Dust => 0;
     /// <summary>A weak light on what is dead and lies in the shadow, and where it comes from in the sky as the player sees it: without it a wreck is black on black there.</summary>
@@ -52,6 +60,8 @@ public abstract class SpaceMap
     public virtual (Vector3 Colour, float Dense)? High => null;
     /// <summary>The small stones are a third fewer and of all sizes, many very small and a few big ones. false: nearly all of one size, which reads as confetti from a camera near the ships.</summary>
     public virtual bool Mixed => false;
+    /// <summary>How light the planet and what lies round it still are once the names are drawn, against the first look at the place: it is to be seen, but the fight comes first (Paul on Charter: "I just don't want it to be the main attraction").</summary>
+    public virtual float Quieter => 1;
     /// <summary>A place that strews nothing gets the pebbles of the first place; false: not even those.</summary>
     public virtual bool Pebbles => true;
     /// <summary>What hangs behind this field belongs to the place and to no other system: Charter, the world the harvesters left. It never takes a system's planet.</summary>
@@ -89,6 +99,8 @@ public sealed record SunLook
     public float Strength { get; init; } = 1;
     /// <summary>The weak light on what the sun does not reach: from the open sky, and from the gas below.</summary>
     public Vector3 Above { get; init; } = new(0.08f, 0.108f, 0.12f); public Vector3 Below { get; init; } = new(0.056f, 0.136f, 0.116f);
+    /// <summary>What a ground the sun lights throws back at the ships from below; rocks keep their dark sides. None unless a place names it: only over a wide bright ground a hull would be darker than all round it.</summary>
+    public Vector3 Back { get; init; }
     /// <summary>A second weak light on rocks, from the side that lies away from the sun: the glow of a nebula, of an aurora. None unless a place names it.</summary>
     public Vector3 Fill { get; init; }
     /// <summary>From how high that light comes: 0.30 a little from above; less than 0 from below, where a lit world lies: then it draws the lower edge of a dark side and leaves the rest dark.</summary>

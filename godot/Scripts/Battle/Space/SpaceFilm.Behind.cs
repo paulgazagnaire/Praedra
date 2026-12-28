@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
@@ -20,10 +21,24 @@ public partial class SpaceFilm
         }
         Check("an arrow at the edge within a second", told is >= 0 and <= 1, $"{told:0.0} s"); Check("its words name the ship and say where it comes from, those at the pointer what a click does", ship >= 0 && says.StartsWith(_c.Log.Ships[ship].Class) && says.Contains("out of the Deep |") && says.Contains("Look there"), says); if (clicked) { var at = _c.Log.Arrivals.First(a => a.Ship == ship).Place; Check("a click brings the picture there", _c.Shows(at), $"{_c.Eye.Look} for {at}"); } else Check("and gone when its time is over", last <= SpaceCommand.CameStays + 0.1f, $"{last:0.0} s");
     }
+    /// <summary>`part=bow setup=what-the-hand-left`: what "from behind" is for and what it costs (the Admiral, 28 December, 19:43): the words at the pointer and at the button say it with and without a second big ship before that bow, and advise nothing; small ships have their own.</summary>
+    IEnumerable<int> ForEngines()
+    {
+        const string Says = "for its engines, out of reach on the way round"; foreach (int i in Fresh(Opt("setup", "what-the-hand-left"), (ulong)F("seed", 1), false, true)) yield return i; if (_c.Paused) Hit(Key.Space); yield return 0; bool Big(int i) => View.Ship(i) is { Class.Small: false }; IEnumerable<int> Bigs() => Mine().Where(Big); int foe = -1; foreach (int i in All1()) yield return i;
+        while (foe < 0 && View.Result == null && _c.Clock < 200) { yield return 0; if (_c.Paused) Hit(Key.Space); foe = Foes().Where(f => Big(f) && Clear(Spot(f))).DefaultIfEmpty(-1).First(); } if (foe < 0 || Bigs().Count() < 2) { Check("a big enemy in sight and two big ships", false, $"{foe}, {Bigs().Count()}"); yield break; } if (!_c.Paused) Hit(Key.Space); Draws(true); yield return 0; int one = Bigs().First(), two = Bigs().Skip(1).First(), small = Mine().Where(i => !Big(i)).DefaultIfEmpty(-1).First();
+        foreach (int i in Mine().ToArray()) _c.Host.Give(Rules.SpaceOrder.Stop(i)); yield return 0; string tag = ""; IEnumerable<int> Points() { foreach (int i in Go(FreeSpot, 0.1f)) yield return i; foreach (int i in Go(() => Spot(foe), 0.1f)) yield return i; for (int k = 0; k < 6; k++) yield return 0; tag = _c.TagSays; }
+        IEnumerable<int> Behind1() { for (int k = 0; k < 3 && _c.MannerNow(_c.Chosen[0]) != Rules.AttackManner.FromBehind; k++) { Hit(Key.N); yield return 0; yield return 0; } }
+        foreach (int i in Choose(one)) yield return i; foreach (int i in Points()) yield return i; Check("close in: not a word of it", !tag.Contains(Says), tag); foreach (int i in Behind1()) yield return i; foreach (int i in Points()) yield return i; Check("from behind: the pointer says what it is for and what it costs", tag.Contains("from behind") && tag.Contains(Says), tag); bool Button() => _c.PowerWords("Attack", View.Ship(one)) is var w && w.Contains("for the engines") && w.Contains("out of reach on the way round") && !w.Contains("another", StringComparison.OrdinalIgnoreCase); Check("and the button, without advice", Button(), _c.PowerWords("Attack", View.Ship(one))); foreach (int i in Keep("bow-alone")) yield return i;
+        foreach (int i in Click(MouseButton.Right)) yield return i; yield return 0; foreach (int i in Points()) yield return i; Check("on its way there: how far it is", tag.Contains("Attacking from behind") && !tag.Contains(Says), tag);
+        foreach (int i in Choose(two)) yield return i; foreach (int i in Points()) yield return i; Check("the second one, close in: not a word", !tag.Contains(Says), tag); foreach (int i in Click(MouseButton.Right)) yield return i; yield return 0; Check("it goes there", _c.NewestOf(two) is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == foe, $"{_c.NewestOf(two)?.Kind}");
+        foreach (int i in Choose(one)) yield return i; Hit(Key.X); yield return 0; yield return 0; foreach (int i in Points()) yield return i; Check("another one is at its bow: the same words", tag.Contains("Attack from behind") && tag.Contains(Says), tag); Check("the same at the button", Button(), _c.PowerWords("Attack", View.Ship(one))); foreach (int i in Keep("bow-held")) yield return i;
+        if (small >= 0) { foreach (int i in Choose(small)) yield return i; foreach (int i in Behind1()) yield return i; _c.Host.Give(Rules.SpaceOrder.Stop(two)); yield return 0; foreach (int i in Points()) yield return i; Check("a small one from behind: other business", !tag.Contains(Says), $"{View.Ship(small)?.Class.Name}: {tag}"); }
+    }
+
     /// <summary>A ship under the panel takes the click; under the list the lines keep theirs. A click while the camera rides means the ship that was under the pointer, and the ride is over. The words at the pointer go after two seconds and come back with the next movement.</summary>
     IEnumerable<int> Behinds()
     {
-        if (Opt("part", "") == "came") { foreach (int i in Came()) yield return i; yield break; }
+        if (Opt("part", "") == "came") { foreach (int i in Came()) yield return i; yield break; } if (Opt("part", "") == "bow") { foreach (int i in ForEngines()) yield return i; yield break; }
         while (!_c.Raised || _c.Opening) { if (_c.Raised) Hit(Key.Escape); foreach (int i in Wait(0.3f)) yield return i; } for (int k = 0; k < 40 && !Foes().Any(); k++) { if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(1)) yield return i; } if (!_c.Paused) Hit(Key.Space); yield return 0; string part = Opt("part", ""); bool Does(string p) => part is "" || part == p;
         for (int n = 0; Does("panel") && n < 24 && View.Result == null; n++)
         {

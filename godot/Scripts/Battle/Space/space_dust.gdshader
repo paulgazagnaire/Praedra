@@ -16,7 +16,7 @@ void vertex() {
 	float far = p.w / UNIT, px = PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y * 0.5 / max(p.w, 1.0); // pixels in a metre there
 	v_at = UV * 2.0 - 1.0; v_soft = step(CUSTOM0.y, 0.5);
 	vec2 q = (p.xy / p.w * 0.5 + 0.5) * VIEWPORT_SIZE;
-	if (v_soft < 0.5) { float s = CUSTOM0.y * point; q = floor(q) + UV * s; v_light = sun_colour * CUSTOM0.x * (0.12 + 0.88 * shade_at(at)) * mix(1.0, 0.10, smoothstep(170.0, 380.0, far)); } // from far away a grain is nothing: there it would read as a star in front of the planet
+	if (v_soft < 0.5) { float s = CUSTOM0.y * point; q = floor(q) + UV * s; v_light = sun_colour * CUSTOM0.x * (0.12 + 0.88 * shade_on_stone(at)) * mix(1.0, 0.10, smoothstep(170.0, 380.0, far)); } // from far away a grain is nothing: there it would read as a star in front of the planet
 	else {
 		float blur = 5.0 * point * abs(focus / max(far, 1.0) - 1.0) + 1.5 * point, r = CUSTOM0.z * px * 0.5; q += v_at * (r + blur);
 		v_light = sun_colour * CUSTOM0.x * (r * r / ((r + blur) * (r + blur))) * smoothstep(14.0, 60.0, far);
