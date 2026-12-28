@@ -17,11 +17,11 @@ public sealed partial class ComputerAdmiral
     /// <summary>
     /// Bombers strike the big ship whose shield is nearly down, and it has no gun against them. From the first bomber that it sees on a small ship with CIWS stays beside its dearest big ship, on the side the bombers come from, as
     /// long as bombers are out or a shield of its big ships is down: the player sees it there and can strike another one. On Hard two of them, and they go over to the one that is struck next. Those that hunt for the task go on
-    /// hunting. A beginner knows only this: one stays with the ship that rushes ahead.
+    /// hunting. A beginner sends nobody.
     /// </summary>
     private void Escort()
     {
-        var ward = _d.Escorts == 0 ? null : Beginner ? _p.Mine(_rushes) : Ward();
+        var ward = _d.Escorts == 0 ? null : Ward();
         if (ward == null || ward.Order?.Kind == SpaceOrderKind.Retreat) { _escorts.Clear(); _ward = -1; return; }
         if (ward.Id != _ward) { _ward = ward.Id; _escorts.Clear(); _sideAt = -NewSideTicks; }
         _escorts.RemoveWhere(i => _p.Mine(i) is not { } s || !Fit(s));
