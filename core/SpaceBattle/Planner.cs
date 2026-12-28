@@ -1699,7 +1699,7 @@ internal sealed partial class Planner
 
     /// <summary>
     /// Percent of its top speed: a small ship that is slower than this lies still. Behind an armoured enemy that shoots at it that is as much as where nobody guards the stern (§10.10): creeping along
-    /// there at an eighth of its speed it was shot to pieces as if it lay still. rule: m7-space-battle §10.7
+    /// there at an eighth of its speed it was shot to pieces as if it lay still (T745). rule: m7-space-battle §10.7
     /// </summary>
     public static int LeastPercent(in Post post, bool underFire) => underFire && post.Kind == PostKind.Astern ? SternRestPercent : UnderWayPercent;
 
