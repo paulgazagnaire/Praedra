@@ -39,6 +39,7 @@ public class SimpleAiCollectivePlansTests
         Assert.Equal(0, p.SiegeMusterCycleDays); // no bound
         Assert.False(p.SiegeMusterCountAll);
         Assert.False(p.SiegeMusterStrike);
+        Assert.False(p.SiegeMusterFinishing);
         Assert.False(p.RefusedWallsFloor);
         Assert.False(p.SiegeStrikeFirst);
         Assert.False(p.HearthRefugeStronger);
@@ -490,17 +491,16 @@ public class SimpleAiCollectivePlansTests
         Assert.Equal(before2, Foundings(host2));
     }
 
-    // SiegeMusterPercent at Hard only (Rooster 2026-11-30, rooster-log.md): the Medium Collective lost a little against the Grinder Hand.
+    // SiegeMusterPercent at Hard whenever the gate opens (Rooster 2026-11-30, rooster-log.md): the Medium Collective lost a little against the
+    // Grinder Hand with that. At Medium only once the Collective is far ahead (SiegeMusterFinishing, Dev lead 2026-12-28), gathered the same way.
     [Fact]
-    public void SiegeMuster_IsOnAtHardOnly()
+    public void SiegeMuster_IsOnAtHardAndAtMediumOnceFarAhead()
     {
         Assert.Equal(70, AiLevels.For(AiLevel.Hard).SiegeMusterPercent);
         Assert.Equal(240, AiLevels.For(AiLevel.Hard).SiegeMusterCycleDays); // #473: the muster holds piles 180 days of every 240, never for good
         Assert.Equal(180, AiLevels.For(AiLevel.Hard).SiegeMusterMaxDays);
         Assert.True(AiLevels.For(AiLevel.Hard).SiegeMusterCountAll); // Rooster 2026-12-01: the gate counts the whole fit navy (rooster-log.md)
-        Assert.False(AiLevels.For(AiLevel.Medium).SiegeMusterCountAll);
         Assert.True(AiLevels.For(AiLevel.Hard).SiegeMusterStrike); // Rooster 2026-12-01: a ready pile goes to Charter (rooster-log.md)
-        Assert.False(AiLevels.For(AiLevel.Medium).SiegeMusterStrike);
         Assert.True(AiLevels.For(AiLevel.Hard).RefusedWallsFloor); // Rooster 2026-12-01: a refused landing means two generators at least
         Assert.False(AiLevels.For(AiLevel.Medium).RefusedWallsFloor);
         Assert.True(AiLevels.For(AiLevel.Hard).SiegeStrikeFirst); // Rooster 2026-12-01: a ready pile strikes before it relieves, the Hearth apart
@@ -520,7 +520,8 @@ public class SimpleAiCollectivePlansTests
             var p = AiLevels.For(level);
             Assert.True(p.SiegeMusterCycleDays == 0 || p.SiegeMusterMaxDays < p.SiegeMusterCycleDays, $"{level}: hold {p.SiegeMusterMaxDays} of {p.SiegeMusterCycleDays}");
         }
-        Assert.Equal(0, AiLevels.For(AiLevel.Medium).SiegeMusterPercent);
+        Assert.False(AiLevels.For(AiLevel.Hard).SiegeMusterFinishing);
+        Assert.Equal((true, 70, 240, 180, true, true), AiLevels.For(AiLevel.Medium) is var m ? (m.SiegeMusterFinishing, m.SiegeMusterPercent, m.SiegeMusterCycleDays, m.SiegeMusterMaxDays, m.SiegeMusterCountAll, m.SiegeMusterStrike) : default);
         Assert.Equal(0, AiLevels.For(AiLevel.Easy).SiegeMusterPercent);
     }
 
