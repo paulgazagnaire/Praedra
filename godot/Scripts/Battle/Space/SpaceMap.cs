@@ -44,6 +44,8 @@ public abstract class SpaceMap
     public virtual Func<Vector3, float> Night(Basis sky) => null;
     /// <summary>A shadow like that, of a planet far away: only stones and thick clouds get darker in it (<see cref="SpaceBake.Dusk"/>), ships must stay to be seen. The place draws its ground itself and lays the same shadow there.</summary>
     public virtual Func<Vector3, float> Dusk(Basis sky) => null;
+    /// <summary>What that shadow leaves of a stone's own colour, beside the sun it takes: a stone turns dark where the ground under it does, and into the ground's own colour. 1: nothing more.</summary>
+    public virtual Vector3 StonesAtNight => Vector3.One;
     /// <summary>The same for the thick clouds alone, where dust may lie darker in it than a stone that stops a ship and must be found.</summary>
     public virtual Func<Vector3, float> DuskOnClouds(Basis sky) => Dusk(sky);
     /// <summary>Sun, planet and ground belong to its rocks and clouds and do not go round with the player (<see cref="SpacePlace.Lies"/>): whoever comes from the other side sees them from the other side. For a place whose clouds are part of a ring: turned round, the ring would bend against them.</summary>
