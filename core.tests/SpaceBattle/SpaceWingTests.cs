@@ -219,6 +219,15 @@ public class SpaceWingTests
     [Trait("Category", "Play")]
     public void ASquadronTouchesNothingInFiveHundredRuns() => TouchesNothing(100, 500);
 
+    // m7-space-battle T740: the four of those runs in which a squadron was caught between a rock and a friend that lay close beside it and turned, with ships at 65 of 100 (order 216): it came to 21 m of the hull line. Now it looks for a way
+    // out with a bend in it
+    [Theory]
+    [InlineData(266)]
+    [InlineData(396)]
+    [InlineData(478)]
+    [InlineData(556)]
+    public void CaughtBesideARockItFindsAWayOut(int run) => TouchesNothing(run, 1);
+
     private static void TouchesNothing(int from, int runs)
     {
         var near = new System.Collections.Concurrent.ConcurrentBag<string>();
