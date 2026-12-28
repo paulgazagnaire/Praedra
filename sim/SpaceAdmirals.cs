@@ -498,12 +498,25 @@ internal static partial class SpaceCmd
         }
     }
 
+    /// <summary>Whether this one plays with a click or two, whatever he does before that: then the battle is told that a person leads the side.</summary>
+    private static bool Clicks(ISpaceCommander? player) => player switch
+    {
+        Waits w => Clicks(w.Then),
+        Inside i => Clicks(i.Then),
+        Scouts s => Clicks(s.Then),
+        Relieves r => Clicks(r.Then),
+        _ => player is OnceHead or ClickHead or Again,
+    };
+
     /// <summary>
     /// Leads as the other one does, but knows that only eight ships of his are on the field at once: as long as somebody waits in the Deep he sends his ships without a gun home, all at the start, and each that goes makes room for one that
     /// waits. With a number, `relief40+simple`, later also a big ship that has less than that percent of its hull, one at a time. rule: m7-space-battle §31.8, §32.2
     /// </summary>
     private sealed class Relieves(int side, ISpaceCommander then, int percent) : ISpaceCommander
     {
+        /// <summary>Who leads the ships that stay.</summary>
+        public ISpaceCommander Then => then;
+
         public IReadOnlyList<SpaceOrder> Think(SpaceView v)
         {
             var own = v.Ships.Where(s => s.Side == side).OrderBy(s => s.Id).ToList();
@@ -524,7 +537,7 @@ internal static partial class SpaceCmd
         public IReadOnlyList<SpaceOrder> Think(SpaceView v)
         {
             var orders = then.Think(v); var own = v.Ships.Where(s => s.Side == side).OrderBy(s => s.Id).ToList();
-            if (v.Tick == 0) foreach (var s in own) _known.Add(s.Id);
+            if (_known.Count == 0) foreach (var s in own) _known.Add(s.Id); // whoever is there when he is asked for the first time
             if (v.Helpless == side || own.Find(s => !_known.Contains(s.Id)) is not { } one) return orders;
             if (v.Ships.Where(e => e.Side != side).OrderBy(e => e.Class.Small).ThenBy(e => SpaceMath.Length(e.Motion.Xmm - one.Motion.Xmm, e.Motion.Ymm - one.Motion.Ymm)).ThenBy(e => e.Id).FirstOrDefault() is not { } at) return orders;
             _known.Add(one.Id); return orders.Where(o => o.Ship != one.Id).Append(SpaceOrder.Attack(one.Id, at.Id)).ToList();
@@ -852,7 +865,7 @@ internal static partial class SpaceCmd
             var f = fights[i / players.Length].On(grade); ulong n = seed + (ulong)k;
             ISpaceCommander? player = Lead(players[i % players.Length], f.Side, n, data), foe = Lead(enemy, 1 - f.Side, n + 1_000_003, data); var scene = f.Scene(design, data, n);
             if (f.Fleets.IsEmpty) foe = SpaceFight.Enemy(scene, 1 - f.Side, AdmiralGrade.Normal, n + 1_000_003); // a scene has an enemy of its own
-            all[i][k] = BoutOf(scene with { Person = (player is Waits waits ? waits.Then : player is Inside inside ? inside.Then : player is Scouts scouts ? scouts.Then : player) is OnceHead or ClickHead or Again ? f.Side : -1 }, data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player, null, $"{f.Id},{players[i % players.Length]}");
+            all[i][k] = BoutOf(scene with { Person = Clicks(player) ? f.Side : -1 }, data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player, null, $"{f.Id},{players[i % players.Length]}");
             var one = all[i][k];
             Console.Error.WriteLine($"{f.Id} {players[i % players.Length]} {k} {(one.Winner == f.Side ? "won" : "lost")} {one.Why} {one.Ticks / 10} s, lost {one.CostLost[f.Side]} v {one.CostLost[1 - f.Side]}; {one.Plans[1 - f.Side]}; squadrons {one.WingsLost[f.Side]} of {one.Wings[f.Side]} v {one.WingsLost[1 - f.Side]} of {one.Wings[1 - f.Side]}; ghosts {string.Join(" ", one.Ghosts)}; ships {one.ShipsLost[f.Side]} v {one.ShipsLost[1 - f.Side]}; big ones lost {string.Join(' ', one.Ships.Where(q => q.Gone >= 0 && !data[q.Class].Small).Select(q => $"{q.Class.Replace(' ', '_')}:{q.Gone}"))}; first shots {one.FirstShots[f.Side]}{one.Task}; first shell {one.First / 10}");
         });
