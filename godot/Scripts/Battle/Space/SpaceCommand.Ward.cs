@@ -25,6 +25,7 @@ public partial class SpaceCommand
     /// <summary>The first moment at which anybody the fight is about can be gone: the drive is ready, and its count is over.</summary>
     float FirstJump => Duty.Ready * SpaceLog.Tenth + CountsFor;
 
+    float _costs = float.NaN; const float CostsFor = 5; // since when waiting costs time; so many seconds it has to stay so: a ship that swings round in a fight had the words come and go
     /// <summary>What stands under the clock for whom he brings home. It counts to the moment in which the ship is gone, whatever it does until then; and as soon as waiting costs time it names the key: from then on the clock stands until he presses it.</summary>
     (string Text, Color Ink) BringsHome(string who)
     {
@@ -32,7 +33,7 @@ public partial class SpaceCommand
         if (can.Length == 0) return ($"{who} cannot jump: {(left.All(i => _view.Ship(i).CannotLeave == "jump") ? $"{(One ? "its jump drive is" : "their jump drives are")} broken" : $"{(One ? "its" : "their")} engines are dead")}", Orange);
         int[] stay = [.. can.Where(i => !Retreats(i))]; _host.ToBringHome = stay; var gone = can.Select(GoneAt).ToArray(); bool known = !gone.Any(g => float.IsNaN(g.At)); float at = known ? gone.Max(g => g.At) : 0, later = known ? gone.Max(g => g.Later) : 0; // the last one of a convoy
         bool all = stay.Length == Duty.Ships.Length && !One; string send = $"Choose {(all ? "the convoy" : string.Join(" and ", stay.Select(i => $"your {Which(i)}")))} and press R"; // who is still to be sent, and nobody who is gone or on the way
-        if (!known) return (stay.Length == 0 ? $"{who} is on its way out" : send, stay.Length == 0 ? Bright : Amber); if (stay.Length == 0) return ($"{who} jumps in {Clocked(Math.Max(0, at - _clock))}", Bright); if (at - FirstJump < 0.5f) return ($"{who} can jump in {Clocked(Math.Max(0, at - _clock))}", Bright);
+        if (!known) return (stay.Length == 0 ? $"{who} is on its way out" : send, stay.Length == 0 ? Bright : Amber); if (stay.Length == 0) return ($"{who} jumps in {Clocked(Math.Max(0, at - _clock))}", Bright); if (at - FirstJump < 0.5f) _costs = float.NaN; else if (float.IsNaN(_costs)) _costs = _clock; if (!(_clock - _costs >= CostsFor)) return ($"{who} can jump in {Clocked(Math.Max(0, FirstJump - _clock))}", Bright);
         // "can jump in 0:55" stood there and did not run down: who believes a clock waits for its end, and this one has none before he presses R. So here it is no clock but what the key brings (the critic, order 223)
         return ($"{send}: {(all || stay.Length == 1 ? "it jumps" : "they jump")} {Clocked(later)} later", Amber);
     }

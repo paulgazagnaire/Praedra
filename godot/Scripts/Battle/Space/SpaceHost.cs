@@ -139,7 +139,9 @@ public sealed class SpaceHost : IDisposable
         if (_b.Result != null) return; foreach (int i in ToBringHome)
         {
             bool had = _home.TryGetValue(i, out var last); if (had && _b.Tick - last.Tick < HomeAgain && last.Shown is not { Searching: true }) continue;
-            var p = _b.Preview(SpaceOrder.Retreat(i), had ? last.Shown : null); _home[i] = (_b.Tick, p); if (p == null) _homeAt.TryRemove(i, out _); else if (p.LeavesAt >= 0) _homeAt[i] = (p.LeavesAt, _b.Tick);
+            var p = _b.Preview(SpaceOrder.Retreat(i), had ? last.Shown : null); _home[i] = (_b.Tick, p);
+            // only a way that is found counts: while it is still looking, a makeshift one that waits for a friend said 205 s where 177 were flown (The Convoy, order 223). One that finds none for ten seconds has no number
+            if (p is { Searching: false, LeavesAt: >= 0 }) _homeAt[i] = (p.LeavesAt, _b.Tick); else if (p == null || _homeAt.TryGetValue(i, out var old) && _b.Tick - old.Asked > HomeAgain * 10) _homeAt.TryRemove(i, out _);
         }
     }
 
