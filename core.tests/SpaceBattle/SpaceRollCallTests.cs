@@ -32,9 +32,9 @@ public class SpaceRollCallTests
     [Fact]
     public void TheDeadAreCalledWhileSomebodyStandsThere()
     {
-        var roll = SpaceRollCall.Load(Design, Fight.Id)!; var start = Fight.Scene(Design, Real, 1); var place = start.Task!.Place!.Value; int takes = start.Task.Ready;
+        var roll = SpaceRollCall.Load(Design, Fight.Id)!; var start = Fight.Scene(Design, Real, 1); var place = start.Task!.Place!.Value; int takes = start.Task.Ready; int Begins(int n) => (n * takes + 23) / 24 + 1; // the first tick of the name after so many others: 135 s are not 24 whole names of ticks
         Assert.Equal((24, 24), (roll.Names.Length, roll.Names.Distinct().Count()));
-        Assert.Equal((0, 1, 1, 2, 23, 24, 24), (roll.Read(0, takes), roll.Read(1, takes), roll.Read(takes / 24, takes), roll.Read(takes / 24 + 1, takes), roll.Read(takes * 23 / 24, takes), roll.Read(takes * 23 / 24 + 1, takes), roll.Read(takes, takes)));
+        Assert.Equal((0, 1, 1, 2, 23, 24, 24), (roll.Read(0, takes), roll.Read(1, takes), roll.Read(Begins(1) - 1, takes), roll.Read(Begins(1), takes), roll.Read(Begins(23) - 1, takes), roll.Read(Begins(23), takes), roll.Read(takes, takes)));
         Assert.Equal(SpaceLeaders.Load(Data).Pair(Fight.Id).Collective, roll.By); Assert.NotEmpty(roll.Last);
         Assert.All(SpaceFight.All(Design).Where(f => f.Id != Fight.Id), f => Assert.Null(SpaceRollCall.Load(Design, f.Id)));
 
