@@ -34,6 +34,12 @@ public partial class SpaceCommand
     string LetGoWords => Runners == 1 ? "Let it go" : "Let them go"; public string StillSays => StillGets is { } it ? $"Your {Which(it.Ship)} can still destroy the {_log.Ships[it.Foe].Class}" : "";
     float LetGoHigh => !CanLetGo ? 0 : FollowHigh + 6 + (StillGets == null ? 0 : High1);
     void LetThemGo() { if (!CanLetGo || Own().FirstOrDefault() is not { } any) return; _host.Give(Rules.SpaceOrder.LetGo(any.Id)); if (_host.Paused) TogglePause(); }
+    /// <summary>He let them go, so they go: one after the other they jump, those in sight. On the card stood "2 Arks got away" and behind it one of them still hung in the picture (played, 28 December).</summary>
+    void JumpsNow(Rules.ShipGotAway gone)
+    {
+        if (_view.Result is not { LetGo: true } || _view.Ship(gone.Ship) == null || gone.Ship >= _log.Ships.Length) return; float now = gone.Tick * SpaceLog.Tenth, at = now + 0.6f + 0.25f * _goesNow++; if (!_log.Jumps.TryGetValue(gone.Ship, out float before) || before > at) _log.Jumps[gone.Ship] = at; if (_goesNow == 1) Listen(new Rules.ShipLeft(gone.Tick, gone.Ship));
+    }
+    int _goesNow;
     /// <summary>Under the clock; returns how much room it took.</summary>
     float WriteLetGo(SpacePane p, float mid, float y)
     {

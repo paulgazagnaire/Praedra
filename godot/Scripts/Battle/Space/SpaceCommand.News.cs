@@ -37,7 +37,7 @@ public partial class SpaceCommand
             case Rules.SideHelpless h: // rule: m7-space-battle §15.3
                 _news.RemoveAll(n => n.Text == _helpless); if (h.Side != Side) { _harmless = h.On; if (h.On) Decided(); else { _decides = (-1, 0); Restores(true); } } if (h.On && Own().Count > 0) Put(-1, _helpless = HelplessWords(h.Side == Side), false); break;
             case Rules.ShipArrived a: Arrived(a); break;
-            case Rules.ShipGotAway gone: _away.Add(gone.Ship); break;
+            case Rules.ShipGotAway gone: _away.Add(gone.Ship); JumpsNow(gone); break;
             case Rules.ShipLeft l: HasLeft(l.Ship); break;
             case Rules.SideTrapped q when q.Side == Side: Trapped(q); break; case Rules.SideTrapped { Outrun: true }: Put(-1, $"Your field lets them go: nobody has hit them for {_view.Data.Params.FieldOutrunTicks / 10} seconds.", false); break;
             case Rules.ContactChanged q when q.Side == Side: TellUnknown(q); break;
