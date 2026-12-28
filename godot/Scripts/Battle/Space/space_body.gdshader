@@ -1,5 +1,5 @@
 // Something solid (SpaceBodies): stone, metal, rubble, ice, crust. Its light is worked out live; its shape, its grain and the picture of the field as the sun sees it come finished.
-// STREWN: far below, the deep swallows it. PLAIN: many small ones: one look at the grain, the sun once per corner. ICE: light goes in and comes out again. BURST: ice in plates (SpaceGrain). SHINE: it mirrors the sun. GLOW: it shines by itself where the shape says so. LAYERS: beds of stone show where it is broken. SCAR: a piece of it that a shell has struck (SpaceScars).
+// STREWN: far below, the deep swallows it. PLAIN: many small ones: one look at the grain, the sun once per corner. ICE: light goes in and comes out again. BURST: ice in plates (SpaceGrain). SHINE: it mirrors the sun. GLOW: it shines by itself where the shape says so. LAYERS: beds of stone show where it is broken. GLASS: black glass: it has no colour, one sees what it mirrors. SCAR: a piece of it that a shell has struck (SpaceScars).
 shader_type spatial;
 render_mode ambient_light_disabled, specular_disabled, fog_disabled;
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
@@ -24,6 +24,7 @@ uniform vec3 ember_ink = vec3(0.0);
 uniform float ember_reach = 0.3;
 uniform vec3 inside = vec3(0.10, 0.42, 0.44);
 uniform float layers = 0.0;       // metres
+uniform vec3 mirrored = vec3(0.0); // GLASS: the light along the edge of the world, that it mirrors (BodyLook.Mirrored)
 #ifdef SCAR
 instance uniform vec2 mark_now = vec2(0.0, 1.0); // how hot it still is, how much of the mark is there (SpaceStruck)
 instance uniform vec3 mark_face = vec3(0.0, 1.0, 0.0); // which way the wall looks there
@@ -152,6 +153,9 @@ void fragment() {
 	slope *= bump; vec3 worn = normalize(n - (slope - n * dot(slope, n)));
 	vec3 wn = normalize(v_turn * worn);
 	float open = v_kind.r * v_kind.r * (3.0 - 2.0 * v_kind.r), crack = smoothstep(0.12, 0.52, low); // dark in the cracks: the shape's own and the grain's
+#ifdef GLASS
+	crack = 1.0; low = 0.5; tone = 0.5; // smooth: no grain, no seams
+#endif
 	vec3 c = mix(tone_dark, tone_pale, smoothstep(0.12, 0.88, tone));
 #ifdef LAYERS
 	float bed = v_kind.a * 20.0, which = floor(bed), in_bed = bed - which; // the shape counts its beds from 0 to 20
@@ -209,6 +213,18 @@ void fragment() {
 	v_sky = sky * shut * clamp(1.0 + 1.3 * dot(wn - wide_n, sun_dir), 0.4, 2.0); // the haze on the sun's side glows a little: it draws the folds of the dark side
 	v_sky += fire_beside(burnt_out(v_albedo * v_fire.rgb * mix(0.5, 1.0, shut))) / max(v_albedo, vec3(0.001));
 	v_sky *= c;
+#ifdef GLASS
+	{ // black sky above, black ground below, and between them the light along the edge of the world, strongest under the sun; the ripples of the break bend it into streaks, and what one sees aslant mirrors most
+		vec3 eye = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz), back = reflect(-eye, wn); float aslant = 1.0 - max(dot(wn, eye), 0.0), under_sun = 0.5 + 0.5 * dot(normalize(back.xz + 1e-4), normalize(sun_dir.xz)), band = (back.y + 0.06) / (back.y > -0.06 ? 0.24 : 0.09);
+#ifdef STREWN
+		const float line = 0.03, shows = 0.0; // a chip is all edge, and nobody steers round it
+#else
+		const float line = 0.13, shows = 0.07;
+#endif
+		float veils = 0.5 + 0.5 * sin(back.x * 11.0 + 2.6 * sin(back.z * 6.0) + v_world.x * 0.13); // thin ash far above: a level face mirrors that, and is no dull lid
+		v_sky += open * (mirrored * (exp(-band * band) * mix(0.16, 1.0, under_sun * under_sun) * (0.06 + 0.94 * aslant * aslant) + shows * aslant * aslant * smoothstep(-0.1, 0.5, wide_n.y)) + (sky_light * 0.05 + mirrored * 0.05 * veils * veils * veils) * max(back.y, 0.0)) + mirrored * line * v_kind.g * v_kind.g * (0.25 + 0.75 * clamp(dot(wide_n, sun_dir) + 0.4, 0.0, 1.0)); // and a thin line of light on every edge
+	}
+#endif
 #ifdef SCAR
 #ifdef ICE
 	v_sky += inside * vec3(1.5, 1.9, 2.0) * mark_now.x * smoothstep(1.1, 0.1, off) * (0.5 + tone); // ice does not burn: for a moment the light stands in it
@@ -276,8 +292,12 @@ void light() {
 #else
 		const float broad = 0.10;
 #endif
+#ifdef GLASS
+		c += ray * shine * sun * step(0.0, nl) * (0.006 * pow(nh, 14.0) + 0.50 * pow(nh, 420.0)); // the sun itself, small and hard
+#else
 		c += ray * shine * sun * step(0.0, nl) * (broad * pow(nh, 22.0) + 0.30 * pow(nh, 160.0)) * (0.35 + 2.0 * dot(v_albedo, vec3(1.0)));
 		c += v_sky * shine * 1.6 * rim * rim * rim;
+#endif
 #endif
 		c += v_sky;
 		vec3 g = mix(v_gas_dark, v_gas_lit, ATTENUATION);
