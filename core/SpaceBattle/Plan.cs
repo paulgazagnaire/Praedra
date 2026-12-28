@@ -114,6 +114,8 @@ internal sealed class Mover
     public bool Standing { get; }
     /// <summary>One of our own: it tells where it goes.</summary>
     public bool Friend { get; private init; }
+    /// <summary>A shorter friend that lies still, waiting, with a place of its own to go to: a longer one does not look for another place because of it. rule: m7-space-battle §7.5</summary>
+    public bool Leaves { get; init; }
     /// <summary>Its engines are shot out: it flies straight on and cannot brake for anybody.</summary>
     public bool Drifts { get; private init; }
     /// <summary>A small friend after the same enemy: whoever plans a flight keeps this share of the clear space to it, as far as there is that much now; 0 = nobody of that kind. rule: m7-space-battle §6.1</summary>
@@ -126,7 +128,7 @@ internal sealed class Mover
     }
 
     /// <summary>A friend: its plan is known, and without one it lies still or brakes. A plan that does not end at rest will go on.</summary>
-    public static Mover Known(int id, SpaceClass c, in Motion now, Plan? plan, int tick) => new(id, c, now, plan, tick, plan == null || plan.Rest.Speed == 0, plan == null ? Braking(c, now) : null) { Friend = true };
+    public static Mover Known(int id, SpaceClass c, in Motion now, Plan? plan, int tick, bool leaves = false) => new(id, c, now, plan, tick, plan == null || plan.Rest.Speed == 0, plan == null ? Braking(c, now) : null) { Friend = true, Leaves = leaves };
 
     /// <summary>A seen enemy: it flies straight on for a while, then stands; one that brakes will stop.</summary>
     public static Mover Seen(int id, SpaceClass c, in Motion now, bool brakes, int straightTicks)
@@ -161,7 +163,7 @@ internal sealed class Mover
     private Mover? _braked;
 
     /// <summary>The same friend for a ship of its own formation: until it is there, the others may fly over the place where it will come to lie. rule: m7-space-battle §25.4</summary>
-    public Mover Underway() => new(Id, Class, _now, _plan, _tick, Settled && _now.Speed == 0, _guess.Length > 0 ? _guess : null) { Friend = Friend, Drifts = Drifts, _ahead = _ahead };
+    public Mover Underway() => new(Id, Class, _now, _plan, _tick, Settled && _now.Speed == 0, _guess.Length > 0 ? _guess : null) { Friend = Friend, Leaves = Leaves, Drifts = Drifts, _ahead = _ahead };
 
     /// <summary>The same friend for a small ship after the same enemy. rule: m7-space-battle §6.1</summary>
     public Mover Hunting(int percent) { var m = (Mover)MemberwiseClone(); m.Hunts = percent; m._braked = null; return m; }
@@ -421,6 +423,8 @@ internal sealed class Search
 
     /// <summary>Never stern first, unless the order says so.</summary>
     public bool BowFirst { get; set; }
+    /// <summary>It has a flight and looks for one that is some seconds sooner: not at the cost of a big friend's. rule: m7-space-battle §7.5</summary>
+    public bool Sooner { get; set; }
     /// <summary>There is a plain way already, only not a quick one: a longer one is none for the player. rule: m7-space-battle §7.10</summary>
     public bool NoLonger { get; set; }
     public bool? Told => Q.Astern ?? (BowFirst ? false : null);

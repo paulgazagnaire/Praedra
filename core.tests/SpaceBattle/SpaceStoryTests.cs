@@ -113,8 +113,8 @@ public class SpaceStoryTests(ITestOutputHelper output)
     [InlineData(20)]
     public void OneAtATime(int pause)
     {
-        // with the guns it was written for (before order 192): one Mandate alone still finishes a Rake within the window
-        var b = Fight(With(p => p with { Fog = false, DamagePercent = 60, ShellDamagePercent = 52 }), 1, Open, At("Mandate", 0, 0, 0), At("Mandate", 2000, 0, 0), At("Mandate", 1000, 4600, 180), At("Rake", 1000, 2300, 180));
+        // with the guns it was written for (before order 192) and the hulls (before order 217): one Mandate alone still finishes a Rake within the window. The one below has today's
+        var b = Fight(OldHulls(With(p => p with { Fog = false, DamagePercent = 60, ShellDamagePercent = 52 })), 1, Open, At("Mandate", 0, 0, 0), At("Mandate", 2000, 0, 0), At("Mandate", 1000, 4600, 180), At("Rake", 1000, 2300, 180));
         b.Submit(SpaceOrder.Attack(3, 0));
         while (b.Ships[3].Hull * 10 > b.Ships[3].Class.HullMilli * 8) b.Step();
         int last = Down(0) ?? 2, next = 3 - last; // the one it goes for by itself comes last
