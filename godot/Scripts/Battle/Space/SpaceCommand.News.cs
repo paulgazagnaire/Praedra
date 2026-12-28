@@ -122,7 +122,8 @@ public partial class SpaceCommand
     /// <summary>For the checks: how the news calls these ships.</summary>
     public string Called(params int[] ships) => Listed(ships);
     /// <summary>For the checks: what stands in the corner now.</summary>
-    public IEnumerable<string> Corner => _news.Select(n => n.Text);
+    public IEnumerable<string> Corner => _news.Select(n => n.Text); /// <summary>As many lines as may stand there, and each about a loss or about how the battle ends: a lesser word is not written (<see cref="Put"/>).</summary>
+    public bool NewsGrave => _news.Count >= NewsMost && _news.All(n => n.Lost || Pinned(n.Text));
     /// <summary>The line of news under the pointer, or -1. While there is one the lines stand still: none goes, none moves up (64-played-a-third-time, point 3).</summary>
     int Reads => _overPanel ? -1 : _newsRows.FindIndex(r => r.Box.HasPoint(_mouse)); readonly List<(Rect2 Box, float At)> _wentAway = new();
     /// <summary>A line that stood here has gone within the last second, or another one took its place a moment ago: a click was meant for that one.</summary>
