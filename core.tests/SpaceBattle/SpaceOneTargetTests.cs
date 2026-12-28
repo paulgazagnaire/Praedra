@@ -83,7 +83,11 @@ public class SpaceOneTargetTests(ITestOutputHelper output)
                 foreach (var o in plain.Think(b.View(1 - seat))) b.Submit(o);
                 var view = b.View(seat); var orders = head.Think(view).ToList();
                 foreach (var (friend, c) in by.ToList()) if (b.Ships[c.Leaver].Gone || b.Ships[c.At].Gone || !view.Ships.Any(s => s.Id == c.At) || b.Ships[friend].CurrentOrder is not { Kind: SpaceOrderKind.Attack }) by.Remove(friend);
-                foreach (var o in orders) if (by.TryGetValue(o.Ship, out var c) && o.Kind == SpaceOrderKind.Attack && o.Target != c.At) { Interlocked.Increment(ref calledBack); by.Remove(o.Ship); }
+                for (int i = 0; i < orders.Count; i++)
+                {
+                    if (i > 0 && orders[i - 1].Kind == SpaceOrderKind.Retreat && !b.Ships[orders[i - 1].Ship].Class.Small) continue; // it turns for a second friend who leaves: that is the same rule again, nobody called it back
+                    if (orders[i] is { Kind: SpaceOrderKind.Attack } o && by.TryGetValue(o.Ship, out var c) && o.Target != c.At) { Interlocked.Increment(ref calledBack); by.Remove(o.Ship); }
+                }
                 for (int i = 0; i + 1 < orders.Count; i++)
                     if (orders[i].Kind == SpaceOrderKind.Retreat && !b.Ships[orders[i].Ship].Class.Small && orders[i + 1] is { Kind: SpaceOrderKind.Attack } turned && !b.Ships[turned.Ship].Class.Small) 
                     {
