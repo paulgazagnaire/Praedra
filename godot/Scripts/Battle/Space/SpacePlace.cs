@@ -60,7 +60,7 @@ public sealed record SpacePlace
     /// <summary>With the things of its class, all of them farther apart in a wide field.</summary>
     SpacePlace Drawn(bool wide)
     {
-        const float P = SpaceMap.WidePlaces, S = SpaceMap.WideSizes; var bodies = Map.Bodies().ToArray(); var sky = Sky; var strewn = Map.Strewn().Select(s => s.InSky && Lies != 0 ? s with { At = s.At.Select(t => new Transform3D(sky * t.Basis, sky * t.Origin)).ToArray() } : s).ToArray(); var dye = Dye; float sunny = PlanetLook.Of(Over) is { } world ? Map.Sunny(world) : 0; var clouds = Map.Clouds().Select(c => c.Dyed(dye, sunny)).ToArray(); if (clouds.Length > 8) throw new ArgumentException($"{Map.Id} has {clouds.Length} thick clouds, the picture draws 8 at most");
+        const float P = SpaceMap.WidePlaces, S = SpaceMap.WideSizes; var dye = Dye; var bodies = Map.Bodies().Select(b => b.Dyed(dye)).ToArray(); var sky = Sky; var strewn = Map.Strewn().Select(s => s.InSky && Lies != 0 ? s with { At = s.At.Select(t => new Transform3D(sky * t.Basis, sky * t.Origin)).ToArray() } : s).ToArray(); float sunny = PlanetLook.Of(Over) is { } world ? Map.Sunny(world) : 0; var clouds = Map.Clouds().Select(c => c.Dyed(dye, sunny)).ToArray(); if (clouds.Length > 8) throw new ArgumentException($"{Map.Id} has {clouds.Length} thick clouds, the picture draws 8 at most");
         if (!wide) return this with { Sun = Sun.Dyed(dye), Bodies = bodies, Strewn = strewn, Clouds = clouds }; Vector3 Out(Vector3 v) => new(v.X * P, v.Y * S, v.Z * P);
         return this with
         {

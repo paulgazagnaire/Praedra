@@ -39,6 +39,8 @@ public sealed partial class SpaceLog
     /// <summary>The place it is fought in (<see cref="SpaceMap.Id"/>), and whether that is laid out for a wide field.</summary>
     /// <summary>The battle is over: nothing more will be told.</summary>
     public bool Over { get; set; }
+    /// <summary>He has let them go: from this moment on none of their squadrons is in the picture, they have left with their ships and do not circle on behind the end card (the critic, 28 December).</summary>
+    public float TheyLeave { get; set; } = float.PositiveInfinity;
     public string Map { get; set; } = SpaceMap.First; public bool Wide { get; set; }
     /// <summary>The system one fights at (<see cref="SpacePlace.Over"/>); null: just the place.</summary>
     public string Home { get; set; }

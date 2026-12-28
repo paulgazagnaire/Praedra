@@ -84,7 +84,7 @@ public partial class SpaceCommand
     {
         switch (name)
         {
-            case "Attack": return MannerOf(s.Id) switch { Rules.AttackManner.KeepAway => "Attack from afar. It stays at the end of its reach, but backs off at half speed.", Rules.AttackManner.FromBehind => "Attack from behind. It goes round to the stern.", _ => "Attack close in. It goes where its guns hit best." } + $" Click: {AfterThat(MannerOf(s.Id)) switch { Rules.AttackManner.KeepAway => "from afar", Rules.AttackManner.FromBehind => "from behind", _ => "close in" }}.";
+            case "Attack": return MannerOf(s.Id) switch { Rules.AttackManner.KeepAway => "Attack from afar. It stays at the end of its reach, but backs off at half speed.", Rules.AttackManner.FromBehind => "Attack from behind, for the engines. It is out of reach on the way round to the stern.", _ => "Attack close in. It goes where its guns hit best." } + $" Click: {AfterThat(MannerOf(s.Id)) switch { Rules.AttackManner.KeepAway => "from afar", Rules.AttackManner.FromBehind => "from behind", _ => "close in" }}.";
             case "Quiet":
                 if (_chosen.All(i => Hushed(_view.Ship(i)))) return (s.StaysQuiet ? "Quiet under fire. It shoots only when you order an attack" : "Quiet. It holds its fire until it is hit or you order an attack") + (s.Showing is { Quiet: true } dark ? $"; seen from {Km(dark.SeenM)} km" : "") + ". Click: Defensive.";
                 return "Quiet. It stops and holds its fire until it is hit or you order an attack" + (_shown?.Ways.FirstOrDefault(w => w.Showing != null)?.Showing is { } will && s.Showing is { } is1 && will.SeenM < is1.SeenM ? $"; seen from {Km(will.SeenM)} km, not {Km(is1.SeenM)}." : ".");

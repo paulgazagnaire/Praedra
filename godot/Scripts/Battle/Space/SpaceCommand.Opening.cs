@@ -69,7 +69,7 @@ public partial class SpaceCommand
 
     /// <summary>The checks and films that know what comes do without it unless they ask; nothing: only in the game itself.</summary>
     public bool? ShowsPlaces; static readonly HashSet<string> _showed = new(); // the fights whose place has shown itself since the game was started: not when one of them is fought again
-    const float ShowsPlace = 2, ComesHome = 1.6f, TurnsBy = 60; (Vector3 Look, float Across)? _toOurs; float _bare1, _faces1; // seconds: at the place's best side; from there to where the opening stands, and degrees that take one second more; then the view goes to the player's ships; 1: no names, no rings, nothing written; the way the opening looks
+    const float ShowsPlace = 2, ComesHome = 1.6f, TurnsBy = 55; /* at 60 the way half round, for whoever takes the other side of Charter, ran at 71 degrees a second; 70 is the mark */ (Vector3 Look, float Across)? _toOurs; float _bare1, _faces1; // seconds: at the place's best side; from there to where the opening stands, and degrees that take one second more; then the view goes to the player's ships; 1: no names, no rings, nothing written; the way the opening looks
     float Comes1(float from) => ComesHome + Math.Abs(Mathf.Wrap(_faces1 - from, -180, 180)) / TurnsBy;
     /// <summary>The player came to take a place: the first thing he sees is that place, with its ring and its name, instead of the best side of the ground (the Admiral, 2026-12-27, The Roll Call: "the place is seen from the first second").</summary>
     public bool Fetches => DutyIs == Rules.SpaceTaskKind.Hold && !OnGuard && !Watching && !Chased; const float FetchWide = 4.5f; // the picture is so many times as wide as the place's reach

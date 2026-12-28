@@ -35,7 +35,8 @@ public sealed class SpaceDeed
 /// <summary>The account of a battle that is over, for the card: every ship with what it did, and the one that decided it.</summary>
 public sealed class SpaceAccount
 {
-    public readonly List<SpaceDeed> Ships = new(); public SpaceDeed Best { get; private set; } public string Line { get; private set; } = "";
+    public readonly List<SpaceDeed> Ships = new(); public SpaceDeed Best { get; private set; } /// <summary>The enemy that took the most hull from this side's ships, its squadrons counted with it; null: nobody took any (order 209).</summary>
+    public SpaceDeed Worst { get; private set; } public string Line { get; private set; } = "";
 
     /// <summary>second: the chase after it, with <paramref name="chase"/>; whoever was in both is one ship here.</summary>
     public SpaceAccount(Rules.SpaceBattle first, int side, Rules.SpaceChase chase = null, Rules.SpaceBattle second = null, float began = 0)
@@ -45,25 +46,28 @@ public sealed class SpaceAccount
             var went = Rules.SpaceChase.Hunters(first, chase.Hunter).Concat(Rules.SpaceChase.Hunted(first, chase.Hunter)).Select(s => all[s.Id]).ToArray(); foreach (var d in all) d.Stayed = d.Side == chase.Hunter && !d.Gone && !d.Away && !went.Contains(d);
             for (int i = 0; i < went.Length; i++) { var (d, now) = (went[i], Of(second, second.Ships[i])); (d.Fate, d.Hull, d.WingsLeft) = (now.Fate, now.Hull, now.WingsLeft); d.Damage += now.Damage; d.HullDamage += now.HullDamage; d.Engines += now.Engines; d.Shields += now.Shields; d.Fighters += now.Fighters; d.Kills.AddRange(now.Kills); d.Broke.AddRange(now.Broke); }
         }
-        Ships.AddRange(all.Where(d => d.Fate != Rules.ShipFate.Waiting) /* they never came */.OrderByDescending(d => data[d.Class].LengthMm).ThenBy(d => d.Class, StringComparer.Ordinal).ThenBy(d => d.Id)); if (all.Length == 0) return;
+        Ships.AddRange(all.Where(d => d.Fate != Rules.ShipFate.Waiting) /* they never came */.OrderByDescending(d => data[d.Class].LengthMm).ThenBy(d => d.Class, StringComparer.Ordinal).ThenBy(d => d.Id)); if (all.Length == 0) return; Worst = Ships.Where(d => d.Side != side && d.HullDamage > 0).MaxBy(d => d.HullDamage);
         // whose battle it was: whose guns took most of what the other side has lost, and what a ship does that no gun shows: it shoots down who comes, and lames who wants to leave
-        long Score(SpaceDeed d) => d.HullDamage + d.Damage / 4 + d.Kills.Sum(k => (long)data[k].Cost) * 25 + d.Fighters * 220L + d.Engines * 260L + d.Shields * 120L; var task = first.Scene.Task; Best = Ships.Where(d => d.Side == (winner < 0 ? side : winner) && task?.Ships.Contains(d.Id) != true).MaxBy(Score); if (Best == null) return; if (Score(Best) == 0) { Best = null; return; }
+        long Score(SpaceDeed d) => d.HullDamage + d.Damage / 4 + d.Kills.Sum(k => (long)data[k].Cost) * 25 + d.Fighters * 220L + d.Engines * 260L + d.Shields * 120L; var task = first.Scene.Task; Best = Ships.Where(d => d.Side == (winner < 0 ? side : winner)).MaxBy(Score) /* the ships the task is about too, when they fought (QA-254) */; if (Best == null) return; if (Score(Best) == 0) { Best = null; return; }
         // a place that is taken was taken by the ship that stood there, whatever the others shot meanwhile ("It decided the battle: Jubilee, destroyed a Warrant" stood under "Your Hauler held it for 2 minutes"). rule: m7-space-battle §31.9
         if (second == null && first.Result?.Reason == Rules.SpaceEndReason.Task && task is { Kind: Rules.SpaceTaskKind.Hold, Place: { } place } && winner != task.Side && Ships.Where(d => d.Side == winner).MaxBy(d => first.Ships[d.Id].Holds) is { } stood) { Best = stood; int s = task.Ready / 10; Line = $"stood at the {place.Name} for {(s % 60 == 0 ? $"{s / 60} min" : s < 60 ? $"{s} s" : $"{s / 60} min {s % 60} s")}{(stood.Hull < 0.995f ? $", with {Math.Max(1, (int)(stood.Hull * 100))}% of its hull left" : "")}."; return; }
         string you = Best.Side == side ? "your" : "the", its = Best.Class; var b = Best; string foes = b.Side == side ? "their" : "your";
         // who held the enemy off until the convoy was away has decided it, and all the more when it paid for it. rule: m7-space-battle §31.7
-        if (task?.Side == winner && b.Gone) { int held = Math.Max(1, (int)(first.Ships[b.Id].Tally.GoneAt * SpaceLog.Tenth - began)); Line = $"held them for {(held < 60 ? $"{held} s" : $"{held / 60} min {held % 60} s")} and is lost."; return; }
+        if (task?.Side == winner && b.Gone && !task.Ships.Contains(b.Id)) { int held = Math.Max(1, (int)(first.Ships[b.Id].Tally.GoneAt * SpaceLog.Tenth - began)); Line = $"held them for {(held < 60 ? $"{held} s" : $"{held / 60} min {held % 60} s")} and is lost."; return; }
         // the biggest thing it did, also when somebody else fired the last shell: "took 92 of 100 of the Homeward's hull and destroyed a Grudge"
         if (b.Broke.OrderByDescending(x => data[x.Class].Cost).ThenByDescending(x => x.Of100).FirstOrDefault() is { Class: not null } most && b.Kills.All(k => data[k].Cost < data[most.Class].Cost)) { Line = $"took {most.Of100} of 100 of the {most.Class}'s hull{(b.Kills.Count > 0 ? $" and destroyed {SpaceDeed.Many(b.Kills)}" : "")}."; return; }
         Line = b.Kills.Count > 0 ? $"destroyed {SpaceDeed.Many(b.Kills)}{(b.Fighters > 1 ? $" and shot down {b.Fighters} squadrons" : "")}." : b.Fighters > 2 ? $"shot down {b.Fighters} squadrons." : b.Engines > 2 ? $"hit {foes} engines {b.Engines} times." : b.Shields > 1 ? $"broke {foes} shields {b.Shields} times." : $"did {b.Damage.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture)} damage, more than any other.";
     }
+
+    /// <summary>How many of a hundred of this ship's hull another one took, its squadrons counted with it: one number for the whole card (QA-258: 37 with its guns above, 63 with everything below).</summary>
+    public static int Took(Rules.SpaceBattle b, Rules.SpaceShip by, Rules.SpaceShip from) => (int)Math.Min(99, 100 * b.Fighters.Where(f => f.Carrier == by.Id).Select(f => f.Id).Append(by.Id).Sum(i => b.HullShot(i, from.Id)) / Math.Max(1, from.Class.HullMilli));
 
     static SpaceDeed Of(Rules.SpaceBattle b, Rules.SpaceShip s)
     {
         int ships = b.Ships.Count; var own = b.Fighters.Where(f => f.Carrier == s.Id).ToArray(); var ids = own.Select(f => f.Id).Append(s.Id).ToHashSet(); var d = new SpaceDeed { Class = s.Class.Name, Side = s.Side, Id = s.Id, Fate = s.Fate, Armoured = s.Class.Armoured, Hull = Math.Max(0, s.Hull) / (float)Math.Max(1, s.Class.HullMilli), Wings = own.Length, WingsLeft = own.Count(f => f.Fate != Rules.ShipFate.Destroyed) };
         foreach (var x in own.Append(s)) { d.Damage += (x.Tally.HullDone + x.Tally.ShieldDone) / 1000; d.HullDamage += x.Tally.HullDone / 1000; d.Engines += x.Tally.EngineHits; d.Shields += x.Tally.ShieldsBroken; }
         foreach (var dead in b.Ships.Concat(b.Fighters)) if (dead.Side != s.Side && ids.Contains(dead.DestroyedBy)) if (dead.Id < ships) d.Kills.Add(dead.Class.Name); else d.Fighters++;
-        foreach (var dead in b.Ships) if (dead.Side != s.Side && dead.Fate == Rules.ShipFate.Destroyed && !ids.Contains(dead.DestroyedBy) && (int)Math.Min(99, 100 * ids.Sum(i => b.HullShot(i, dead.Id)) / Math.Max(1, dead.Class.HullMilli)) is >= 50 and var share) d.Broke.Add((dead.Class.Name, share));
+        foreach (var dead in b.Ships) if (dead.Side != s.Side && dead.Fate == Rules.ShipFate.Destroyed && !ids.Contains(dead.DestroyedBy) && Took(b, s, dead) is >= 50 and var share) d.Broke.Add((dead.Class.Name, share));
         return d;
     }
 }
