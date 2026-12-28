@@ -52,9 +52,9 @@ internal sealed partial class Planner
     }
 
     /// <summary>The same for an attack whose target is out of sight: to the place where it looks for it. rule: m7-space-battle §10.5, §10.9</summary>
-    public Search Look(PlanRequest q, PlanReason why, bool forFriend = false)
+    public Search Look(PlanRequest q, PlanReason why, bool forFriend = false, bool onlyClear = false)
     {
-        var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, ForFriend = forFriend };
+        var s = new Search { Q = q, Rooms = Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, ForFriend = forFriend, OnlyClear = onlyClear };
         s.Work = NotInside(s, () => RoundTheGas(s, () => ToTheMark(s))).GetEnumerator();
         return s;
     }
@@ -696,12 +696,29 @@ internal sealed partial class Planner
 
     private static readonly bool[] RollsThenSpins = { true, false }, RollsOnly = { true }, SpinsOnly = { false };
 
+    private static readonly int[] AirShares = { 100, 50, 25 }; // of the little more room at the rocks, in percent, the widest first
+    private const int WithAirWays = 2000;                      // such ways are kept apart from the others
+
+    /// <summary>
+    /// The ways to a place. A ship that looks for a target it does not see keeps off the rocks on its way by the same little more room as one with a Move, where the gaps allow it and it is hardly longer:
+    /// a way that only just clears them is one that no curve can be flown on, only straight lines with a stop at every corner. rule: m7-space-battle §7.10, §10.5 (T749)
+    /// </summary>
+    private List<Route> WithAir(Search s, List<(long X, long Y)> goal)
+    {
+        var close = AllRoutes(s, s.Q.From, goal, s.Rooms);
+        if (!s.Q.Attacks || s.Target != null || close.Count == 0 || close[0].Last < goal.Count) return close;
+        long x = s.Q.From.Xmm, y = s.Q.From.Ymm, least = Routes.Length(x, y, close[0]);
+        foreach (int share in AirShares)
+            if (AllRoutes(s, s.Q.From, goal, Easy(s.Rooms, x, y, goal, share), WithAirWays + share) is { Count: > 0 } ways && Routes.Length(x, y, ways[0]) * 100 <= least * MuchSoonerPercent) return ways;
+        return close;
+    }
+
     private IEnumerable<bool> Ways(Search s, List<List<(long X, long Y)>> goals)
     {
         s.InTheWay = null; s.Poor = long.MaxValue;
         if (!s.Q.OnlyLastWay)
         {
-            var routes = goals.Select(g => AllRoutes(s, s.Q.From, g, s.Rooms)).ToList();
+            var routes = goals.Select(g => WithAir(s, g)).ToList();
             goals = goals.Where((_, i) => routes[i].Count > 0).ToList();
             routes.RemoveAll(r => r.Count == 0);
             if (goals.Count == 0) yield break;
