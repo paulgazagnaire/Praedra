@@ -60,7 +60,12 @@ public sealed class Plan
         };
     }
 
-    public Motion Rest => Frames[^1].M;
+    public Motion Rest => Lies ?? Frames[^1].M;
+    /// <summary>The flight ends outside a berth beside a rock: there the ship will lie in the end, straight beside it. rule: m7-space-battle §6.2 (order 216)</summary>
+    public Motion? Lies { get; internal set; }
+    /// <summary>The tick in which it lies where it is to lie: when its flight ends, and with the last stretch into its berth if it has one.</summary>
+    public int There => Arrive + Eases;
+    internal int Eases;
 
     /// <summary>The whole plan as one number, worked out once: a plan never changes. rule: m7-space-battle §17.1</summary>
     internal long Mark => _mark ??= WorkOutMark();
@@ -199,7 +204,7 @@ internal sealed class Mover
         return _guess.Length == 0 ? _now : _guess[Math.Min(k, _guess.Length) - 1];
     }
 
-    public Motion Rest => At(int.MaxValue / 2);
+    public Motion Rest => _plan is { Lies: { } lies } ? lies : At(int.MaxValue / 2);
 }
 
 /// <summary>A way that was shown before, and from where. rule: m7-space-battle §7.10</summary>

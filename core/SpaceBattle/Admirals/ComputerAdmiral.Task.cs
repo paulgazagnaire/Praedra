@@ -6,6 +6,8 @@ namespace Praedra.Core.SpaceBattle;
 public sealed partial class ComputerAdmiral
 {
     private const long BehindMm = 2_500_000;      // nobody has seen them yet: they are looked for so far behind the enemy's big ship that is nearest. DEFAULT. rule: m7-space-battle §30.9
+    private const long OutMm = 4_500_000;        // a guarded big ship lies so far behind the biggest of its guards, seen from the nearest big enemy. DEFAULT. rule: m7-space-battle §30.9
+    private const long AnewMm = 1_500_000;       // and goes to another place when that one has moved so far. DEFAULT
     private const long TrapMm = 6_000_000;        // and a ship whose field holds them so far in the direction that they are told
     private const int AnewTicks = 300;            // so often they take a new bearing on it while they see nobody
     private const int EarlyTicks = 200;           // the guarded ships set out so long before their drives are ready
@@ -44,9 +46,14 @@ public sealed partial class ComputerAdmiral
     private void Shelter()
     {
         if (Cause is not { } task || _p.Big.Concat(_p.Small).Where(s => !Kept(task, s) && !Picture.Drifts(s) && s.Id != _cover).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault() is not { } guard) return;
-        foreach (var s in _p.Own.Where(s => Kept(task, s) && (s.Class.Small || !Hunts) && !Picture.Drifts(s) && s.Order?.Kind != SpaceOrderKind.Retreat))
+        foreach (var s in _p.Own.Where(s => Kept(task, s) && (s.Class.Small || !Hunts) && s.Id != _rushes && !Picture.Drifts(s) && s.Order?.Kind != SpaceOrderKind.Retreat))
         {
             _hunters.Add(s.Id); _orders.RemoveAll(o => o.Ship == s.Id);
+            if (!s.Class.Small && Guards(task) && !Beginner) // it is what they came for: it does not come along to the guns, it lies out of their reach until the way is free. rule: m7-space-battle §30.9
+            {
+                if (OutOfReach(s, guard) is { } p && (s.Order is not { Kind: SpaceOrderKind.Move } m || SpaceMath.Length(m.Points[^1].X - p.Item1, m.Points[^1].Y - p.Item2) > AnewMm)) Give(SpaceOrder.Move(s.Id, p));
+                continue;
+            }
             if (s.Order is not { Kind: SpaceOrderKind.Escort } o || o.Target != guard.Id) Give(SpaceOrder.Escort(s.Id, guard.Id, SpaceMath.HalfTurn));
         }
     }
@@ -102,6 +109,14 @@ public sealed partial class ComputerAdmiral
 
     /// <summary>One of the big ones has an enemy nearly in reach: small ships that come before them come alone and die alone.</summary>
     private bool InTouch() => _p.Big.Count == 0 || _p.Big.Exists(s => !Picture.Drifts(s) && _p.Seen.Exists(f => Picture.Far(s.Motion, f.M) < s.Class.LongReachMm + ContactSpareMm));
+
+    /// <summary>So far behind the guard, on the line from the nearest big enemy that is known; before one is known it stays where it is.</summary>
+    private (long, long)? OutOfReach(ShipView s, ShipView guard)
+    {
+        if (_p.Foes.Where(f => !f.Class.Small).OrderBy(f => Picture.Far(guard.Motion, f.M)).ThenBy(f => f.Id).FirstOrDefault() is not { } gun) return null;
+        long dx = guard.Motion.Xmm - gun.M.Xmm, dy = guard.Motion.Ymm - gun.M.Ymm, d = Math.Max(1, SpaceMath.Length(dx, dy));
+        return Reach(s, guard.Motion.Xmm, guard.Motion.Ymm, dx, dy, d, OutMm);
+    }
 
     private (long, long)? BehindTheLine(ShipView s)
     {

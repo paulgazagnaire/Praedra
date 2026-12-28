@@ -15,6 +15,7 @@ internal sealed class SquadronState
     public FighterState State;
     public int Torpedoes;
     public int ReadyAt = -1;    // rearming: the tick in which it has its torpedoes again
+    public int SeenOff;         // the sides that saw its ship when it last started from there: they know whose it is. rule: §17.7
     public bool Leaves;         // it comes out as soon as it is ready and the bay is free
     public int Side = 1;        // to which side it can turn away. rule: §14.2
     public int Round;           // on which side it passes what stands in its way, 0 = nothing does
@@ -311,7 +312,7 @@ public sealed partial class SpaceBattle
         if (f == null) return;
         var m = _helm.OverTheBow(f.Class, s.Class, s.M);
         if (!_helm.Safe(f.Class, m, hulls, s.Id, ref f.Squadron!.Side)) return; // the way out is shut: it waits. rule: m7-space-battle §14.2
-        f.M = m; f.Squadron.Leaves = false; f.Squadron.Round = 0;
+        f.M = m; f.Squadron.Leaves = false; f.Squadron.Round = 0; f.Squadron.SeenOff = s.SeenBy;
         s.BayFreeAt = Tick + Data.Params.LaunchGapTicks;
         Turn(f, FighterState.Launching);
     }

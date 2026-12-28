@@ -41,7 +41,7 @@ public sealed partial class SpaceBattle
         var (x, y) = Mount(f.Class.Turrets[0], f.M);
         int clear = ClearPoints(f.Class, x, y, t.Class, t.M);
         for (int i = 0; i < Sight.HullPoints.Length; i++)
-            if ((clear >> i & 1) != 0 && Sight.OnHull(t.Class, t.M, Sight.HullPoints[i]) is var p && Math.Abs(SpaceMath.Delta(f.M.H, SpaceMath.Direction(p.X - x, p.Y - y))) <= Data.Params.FighterGunDegrees * SpaceMath.Degree) return true;
+            if ((clear >> i & 1) != 0 && Sight.OnTarget(t.Class, t.M, Sight.HullPoints[i]) is var p && Math.Abs(SpaceMath.Delta(f.M.H, SpaceMath.Direction(p.X - x, p.Y - y))) <= Data.Params.FighterGunDegrees * SpaceMath.Degree) return true;
         return false;
     }
 

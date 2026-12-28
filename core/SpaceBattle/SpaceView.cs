@@ -197,6 +197,10 @@ public sealed record SpaceView(int Tick, int? Side, SpaceData Data, SpaceScene S
     public bool Shut { get; init; }
     /// <summary>The enemy ships that this side knows to be gone, destroyed or away. rule: m7-space-battle §17.2</summary>
     public ImmutableArray<int> KnownGone { get; init; } = ImmutableArray<int>.Empty;
+    /// <summary>The enemy in sight that does this side the most harm now; -1 = none, or nobody asks for a side. rule: m7-space-battle §17.7</summary>
+    public int Worst { get; init; } = -1;
+    /// <summary>What that one has done to this side in the last twenty seconds, thousandths of a point; 0 = they have done next to nothing yet, and it is marked for its guns. rule: m7-space-battle §17.7</summary>
+    public long WorstHarm { get; init; }
     public ShipView? Ship(int id) => Ships.FirstOrDefault(s => s.Id == id);
 }
 
@@ -210,13 +214,14 @@ public sealed partial class SpaceBattle
             var v = new ShipView(s.Id, s.Class, s.M, s.Thrust, s.Hull, s.Shield, s.SeenBy, s.State, s.Systems.ToImmutableArray()) 
                 { Flagship = _flag[s.Side] == s.Id, Uncovered = Uncovered(s, side), Leaving = s.Leaving, LeavesAt = s.JumpHeld != JumpHold.None ? -1 : Exposed(s) && Retreats(s) && CannotLeave(s) == null ? LeavesAt(s) : s.JumpAt, JumpHeld = s.JumpHeld, JumpLeft = s.JumpAt >= 0 ? s.JumpAt - Tick : s.JumpHeld != JumpHold.None ? Data.Params.JumpTicks : -1, Field = FieldOf(s, side == null || s.Side == side), Beam = BeamOf(s, side == null || s.Side == side), HeldBy = s.Caught ? s.CaughtBy : null };
             return side == null || s.Side == side
-                ? v with { Order = s.Order, Plan = s.Plan, Leg = s.Leg, InStep = InStep(s), FrontAt = FrontAt(s), WayAhead = Ahead(s), WaitsFor = HeldUp(s), Turning = TurnsOnTheSpot(s), Nose = NoseOf(s), Waits = s.Waiting, GoesRound = s.Order?.Manner == AttackManner.FromBehind && !s.Waiting && s.Attack.Post.Kind == PostKind.Waiting, GuardsStern = s.Order?.Kind == SpaceOrderKind.Escort && s.Attack.Post.Kind == PostKind.Guard, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, TooSlow = TooSlow(s, s.Order), ShieldBackAt = ShieldBackAt(s), LeavesAt = LeavesAt(s), CannotLeave = CannotLeave(s), Behaviour = s.Behaviour, StaysQuiet = s.StaysQuiet, Showing = ShowingOf(s, IsQuiet(s), Burns(s)), Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray(), FriendInTheWay = SilencedBy(s), Waiting = WaitingTurrets(s) } : v;
+                ? v with { Order = s.Said, Plan = s.Plan, Leg = s.Leg, InStep = InStep(s), FrontAt = FrontAt(s), WayAhead = Ahead(s), WaitsFor = HeldUp(s), Turning = TurnsOnTheSpot(s), Nose = NoseOf(s), Waits = s.Waiting, GoesRound = s.Order?.Manner == AttackManner.FromBehind && !s.Waiting && s.Attack.Post.Kind == PostKind.Waiting, GuardsStern = s.Order?.Kind == SpaceOrderKind.Escort && s.Attack.Post.Kind == PostKind.Guard, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, TooSlow = TooSlow(s, s.Order), ShieldBackAt = ShieldBackAt(s), LeavesAt = LeavesAt(s), CannotLeave = CannotLeave(s), Behaviour = s.Behaviour, StaysQuiet = s.StaysQuiet, Showing = ShowingOf(s, IsQuiet(s), Burns(s)), Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray(), FriendInTheWay = SilencedBy(s), Waiting = WaitingTurrets(s) } : v;
         });
         var marks = side is int own ? _marks[own].Select((m, i) => (m, i)).Where(x => x.m.Shown).Select(x => new MarkView(x.i, _ships[x.i].Class, x.m.M, x.m.Tick)) : Array.Empty<MarkView>();
         return new SpaceView(Tick, side, Data, Scene, ships.ToImmutableArray(), marks.ToImmutableArray(), Result)
         {
             Reserve = side is int mine ? Reserve(mine).Select(s => s.Id).ToImmutableArray() : ImmutableArray<int>.Empty, NextAt = side is int me && _due[me].Count > 0 && !GaveUp(me) ? _due[me][0] : -1, Shut = Shut,
             KnownGone = side is int told ? _ships.Where(s => s.Side != told && (s.GoneFor & Bit(told)) != 0).Select(s => s.Id).ToImmutableArray() : ImmutableArray<int>.Empty,
+            Worst = side is int hurt ? WorstFor(hurt).Id : -1, WorstHarm = side is int hit ? WorstFor(hit).Harm : 0,
             Helpless = Helpless, HelplessIn = HelplessEnds().In, HelplessShot = HelplessEnds().WithTheHits, Broken = Broken, TaskLeft = Scene.Task is { Kind: not SpaceTaskKind.Hold } about ? about.Count(_ships).There : -1, TaskHeld = LongestThere, TaskThere = _ships.Count(s => s.Holds > 0), TaskStops = GuardStops, AdmiralPercent = side is int led ? AdmiralPercent(led) : 0, Front = Front, FreeAt = side is int runs ? LetsGoAt(runs) : -1, LetsGoAt = side is int hunts ? LetsGoAt(1 - hunts) : -1, Trapped = side is int kept ? TrapOf(kept) : null, Contacts = side is int far ? ContactsOf(far) : ImmutableArray<Contact>.Empty,
             Fighters = _fighters.Where(f => side is int k ? Seen(k, f) : !f.Gone).Select(f => FighterOf(f, side == null || f.Side == side)).ToImmutableArray(),
         };
@@ -238,7 +243,7 @@ public sealed partial class SpaceBattle
     private GunView GunOf(SpaceShip s, int i, GunState g)
     {
         var b = s.Class.Batteries[i];
-        return new GunView(b.Arc, b.Gun, SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)), g.Booked.Count > 0 ? g.Booked[0].Target : -1, g.Turns.Length == 0 ? -1 : Math.Max(Tick, Due(g, b, 0)));
+        return new GunView(b.Arc, b.Gun, SpaceDamage.ShellsLeft(b.Shells, s.Hits(SpaceSystem.Weapons)), g.Booked.Count > 0 && !IsPair(g.Booked[0].Target) ? g.Booked[0].Target : -1, g.Turns.Length == 0 ? -1 : Math.Max(Tick, Due(g, b, 0)));
     }
 
     /// <summary>What a ship sees now. rule: m7-space-battle §13.2, §17.4</summary>

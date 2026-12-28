@@ -59,11 +59,18 @@ public sealed record SpaceParams
     /// space, all round. Paul, 2026-12-25. rule: m7-space-battle §6.1
     /// </summary>
     public int HullGapM { get; init; } = 40;
+    /// <summary>The box of a hull, in hundredths of its true length and width: as big as the ship is drawn. Ships keep clear of it, shells, torpedoes and small guns strike it, and its own turrets fire from it. Paul, 2026-12-27: "It may have kept it's 100 size." rule: m7-space-battle §6.1 (orders 216, 217)</summary>
+    public int BoxPercent { get; init; } = 65;
+    /// <summary>
+    /// So much air between the hull of a ship and a rock where a person puts it or sends it: it lies alongside, nearer than it could turn, and moves in and out straight on its jets. -1 = never nearer than
+    /// it can turn, and at the start with the clear space round every friend. Paul, 2026-12-27. rule: m7-space-battle §6.2, §26.2 (order 216)
+    /// </summary>
+    public int BerthGapM { get; init; } = 40;
     /// <summary>Friends pass over and under one another: under way they keep only this far apart, or as far as their hulls side by side when that is less. -1 = the clear space. rule: m7-space-battle §6.1</summary>
     public int PassM { get; init; } = 300;
     /// <summary>How far apart the middles of two ships stay while one of them is under way, however they lie. rule: m7-space-battle §6.1</summary>
     internal long PassMm(SpaceClass a, SpaceClass b) => a.Side != b.Side || PassM < 0 ? ClearMm(a, b)
-        : Math.Min(PassM * 1000L, HullGapM < 0 ? ClearMm(a, b) : (a.WidthMm + b.WidthMm) / 2 + HullGapM * 1000L);
+        : Math.Min(PassM * 1000L, HullGapM < 0 ? ClearMm(a, b) : (a.BoxWidthMm + b.BoxWidthMm) / 2 + HullGapM * 1000L);
     /// <summary>Room to a rock beyond half the ship's length. DEFAULT. rule: m7-space-battle §6.2</summary>
     public int RockMarginM { get; init; } = 50;
     /// <summary>A big ship passes over a stone that is shorter than so many hundredths of its own length, as it passes a friend; it does not lie down over it. 0 = round every rock. rule: m7-space-battle §6.2</summary>
@@ -208,6 +215,9 @@ public sealed record SpaceParams
     public int PulseSwingTicks { get; init; } = 20;
     /// <summary>And one says by how much the gunner misjudges the target's speed, so many of 100 too much or too little at most: whoever lies still is easy to hit, whoever crosses fast is hard. rule: m7-space-battle §12.15</summary>
     public int LeadErrorPercent { get; init; } = 100;
+    /// <summary>The gunner aims at the ship he sees: when it is drawn a third smaller than its class is long, he errs a third less, in the angle and in its speed. So as many shells strike as before the target became the drawn ship, big ships and
+    /// small ones alike. Off: he errs as much as for the hull of the class, and small ships are struck a third less often, big ones as often as before. rule: m7-space-battle §12.15 (order 217)</summary>
+    public bool ErrorByDrawnSize { get; init; } = true;
     /// <summary>And one for each of its shells. rule: m7-space-battle §12.15</summary>
     public int BarrelErrorMilliDegrees { get; init; } = 28;
     /// <summary>The barrels of a turret lie so far apart. rule: m7-space-battle §12.15</summary>
@@ -232,6 +242,12 @@ public sealed record SpaceParams
     public int DogfightPercent { get; init; } = 100;
     /// <summary>CIWS at a squadron never does less than this, percent: order 192 made battles longer, not bombers safer. rule: m7-space-battle §12.6 (order 192, T130)</summary>
     public int CiwsAtSquadronPercent { get; init; } = 60;
+    /// <summary>CIWS shoots at torpedoes that fly at the ship it was told to escort, or at itself, before anything else. Off = they always get through. Admiral, order 201. rule: m7-space-battle §14.19</summary>
+    public bool CiwsAtTorpedoes { get; init; } = true;
+    /// <summary>One turn of CIWS takes a pair of torpedoes down in so many of 100. rule: m7-space-battle §14.19 (order 201)</summary>
+    public int CiwsAtTorpedoPercent { get; init; } = 90;
+    /// <summary>No CIWS strikes a torpedo farther off than this, however far it reaches at a ship: four Wasps, whose guns reach 2.5 km, stopped a whole wave. DEFAULT. rule: m7-space-battle §14.19 (2)</summary>
+    public int CiwsAtTorpedoM { get; init; } = 1700;
     /// <summary>How much of a ship's lost hull its guns feel: 100 = half the hull, half the damage (Today); 0 = only broken guns fall silent. Admiral (36). rule: m7-space-battle §12.3</summary>
     public int HullWeakensFirePercent { get; init; } = 100;
     /// <summary>But no ship hits weaker than with this percent of its hull: else two that are nearly dead need minutes to end it. rule: m7-space-battle §12.3</summary>

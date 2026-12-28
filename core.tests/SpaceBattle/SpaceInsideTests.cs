@@ -38,7 +38,7 @@ public class SpaceInsideTests(ITestOutputHelper output)
     {
         (int Long, int Middle) Fly(int insideTicks)
         {
-            var data = With(p => p with { Fog = false, DamagePercent = 0, InsideTicks = insideTicks });
+            var data = With(p => p with { Fog = false, DamagePercent = 0, InsideTicks = insideTicks, BoxPercent = 100 }); // the box of before order 216: with the smaller one these two pass beside one another anyway, and the rule is seen in T666
             var said = new (int Long, int There)[24];
             Parallel.For(0, said.Length, k =>
             {

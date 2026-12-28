@@ -173,7 +173,7 @@ public class SpaceGunTests
             foreach (var f in o.All.OfType<TurnFired>())
                 foreach (var shot in f.Shots.Where(q => q.Hit))
                 {
-                    var p = Sight.OnHull(o.B.Ships[f.Target].Class, o.Moments[f.Tick].Where[f.Target], shot.Along);
+                    var p = Sight.OnTarget(o.B.Ships[f.Target].Class, o.Moments[f.Tick].Where[f.Target], shot.Along);
                     Assert.InRange(shot.Along, -500, 500); // rule: m7-space-battle §12.3, T36
                     Assert.True(Routes.Clear(f.FromX, f.FromY, p.X, p.Y, rocks), $"turn {f.N} in tick {f.Tick}");
                 }
@@ -233,7 +233,7 @@ public class SpaceGunTests
         var c = b.Ships[Hand].Class;
         // so that the first turret stands 3.3 km from the Rake's middle
         var turret = c.Turrets[c.Batteries.Single(x => x.Arc == GunArc.Bow && x.Gun == GunKind.Heavy).Mounts[0]];
-        b.Ships[Foe].M.Y = (3_300_000L + turret.AlongMm) * 1000; b.Ships[Foe].M.X = turret.AcrossMm * 1000L;
+        b.Ships[Foe].M.Y = (3_300_000L + turret.OutAlongMm) * 1000; b.Ships[Foe].M.X = turret.OutAcrossMm * 1000L;
         TurnFired? first = null;
         TurnLanded? down = null;
         for (int k = 0; k < 400 && (down == null || down.Hits == 0); k++)

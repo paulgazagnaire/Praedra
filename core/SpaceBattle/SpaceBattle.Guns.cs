@@ -30,7 +30,13 @@ internal struct TurretState
 }
 
 /// <summary>One turn of shells on its way. By: where the shooter itself was when it fired.</summary>
-internal sealed record Salvo(int N, int Shooter, GunKind Gun, int Target, long FromX, long FromY, int Land, long Damage, ImmutableArray<SpaceShot> Shots, Motion By);
+internal sealed record Salvo(int N, int Shooter, GunKind Gun, int Target, long FromX, long FromY, int Land, long Damage, ImmutableArray<SpaceShot> Shots, Motion By)
+{
+    /// <summary>When it left, and where it is expected to land: a pair of torpedoes can be shot at on this line. rule: m7-space-battle §14.19</summary>
+    public int Fired { get; init; }
+    public long ToX { get; init; }
+    public long ToY { get; init; }
+}
 
 /// <summary>An enemy and what lies between: can this ship fire at it from there, with which side, and do its guns hurt it now; and the same back. rule: m7-space-battle §17.5</summary>
 public readonly record struct FireLine(int Enemy, GunArc? With, bool Hurts, GunArc? BackWith, bool HurtsBack)
@@ -89,10 +95,11 @@ public sealed partial class SpaceBattle
         return SpaceDamage.PerSecond(Data, by, end, target) >= SpaceDamage.PerSecond(Data, by, flank, target) ? end : flank;
     }
 
+    /// <summary>Where its shells leave: the turret as it is drawn. rule: m7-space-battle §6.1 (order 217)</summary>
     private static (long X, long Y) Mount(SpaceTurret t, in Motion m)
     {
         long s = SpaceMath.Sin(m.H), c = SpaceMath.Cos(m.H);
-        return (m.Xmm + SpaceMath.Scale(t.AlongMm, s) + SpaceMath.Scale(t.AcrossMm, c), m.Ymm + SpaceMath.Scale(t.AlongMm, c) - SpaceMath.Scale(t.AcrossMm, s));
+        return (m.Xmm + SpaceMath.Scale(t.OutAlongMm, s) + SpaceMath.Scale(t.OutAcrossMm, c), m.Ymm + SpaceMath.Scale(t.OutAlongMm, c) - SpaceMath.Scale(t.OutAcrossMm, s));
     }
 
     /// <summary>The points of the target's hull line that no rock hides from this place, one bit each. Gas and ships never block a shot. rule: m7-space-battle §12.1</summary>
@@ -101,7 +108,7 @@ public sealed partial class SpaceBattle
         int clear = 0;
         for (int i = 0; i < Sight.HullPoints.Length; i++)
         {
-            var p = Sight.OnHull(c, t, Sight.HullPoints[i]);
+            var p = Sight.OnTarget(c, t, Sight.HullPoints[i]);
             if (Scene.Open(x, y, from.OverStoneMm, p.X, p.Y, c.OverStoneMm)) clear |= 1 << i;
         }
         return clear;
@@ -194,6 +201,7 @@ public sealed partial class SpaceBattle
     {
         _fired = _inReach = false;
         if (Data.Params.RealShells) { GlideHulks(); Hulled.Fill(_units, Tick); }
+        SeeTorpedoes();
         foreach (var s in _ships)
         {
             if (s.Gone) continue;
@@ -227,7 +235,7 @@ public sealed partial class SpaceBattle
         }
         if (g.Turns.Length == 0) return;
         for (int k = 0; k < g.Booked.Count; k++)
-            if (!CanShoot(s, b, g.Booked[k].Mount, _units[g.Booked[k].Target])) { Release(s, g, k); break; }
+            if (!StillThere(s, b, g.Booked[k].Mount, g.Booked[k].Target)) { Release(s, g, k); break; }
         while (Due(g, b, g.Booked.Count) - aim <= Tick && Tick >= g.LookAt)
         {
             if (!Book(s, i, b, g)) { if (s.HeldAt == Tick && FliesFree(s, b)) g.LookAt = Tick + LooksAgainTicks; break; }
@@ -241,7 +249,7 @@ public sealed partial class SpaceBattle
             if (s.Turrets[mount].Since + aim > Tick) break;
             if (HoldsFire(s, b, g)) break;
             Shift(g, b, Tick);
-            Fire(s, b, mount, _units[target], g.Turns[g.Turn % g.Turns.Length]);
+            if (IsPair(target)) ShootDown(s, mount, target); else Fire(s, b, mount, _units[target], g.Turns[g.Turn % g.Turns.Length]);
             s.Turrets[mount].FiredAt = Tick;
             g.LastFired = Tick;
             g.Turn++;
@@ -276,11 +284,11 @@ public sealed partial class SpaceBattle
             {
                 if (t.Target != target && FliesFree(s, b)) t.Aim = _rng.NextInt(-AimsWithin, AimsWithin); // rule: m7-space-battle §12.15
                 t.Target = target; t.Since = Tick;
-                Tell(new TurretAims(Tick, s.Id, s.Class.Turrets[mount].Id, target), Seers(s));
+                if (!IsPair(target)) Tell(new TurretAims(Tick, s.Id, s.Class.Turrets[mount].Id, target), Seers(s));
             }
             t.For = i; t.Bookings++;
             g.Next = slot + 1;
-            if (g.Target != target) { g.Target = target; g.TargetSince = Tick; }
+            if (g.Target != target && !IsPair(target)) { g.Target = target; g.TargetSince = Tick; } // after the torpedoes it goes on with whom it had
             g.Booked.Add((mount, target));
             return true;
         }
@@ -293,6 +301,7 @@ public sealed partial class SpaceBattle
     /// </summary>
     private int Pick(SpaceShip s, SpaceBattery b, GunState g, int mount)
     {
+        if (b.Gun == GunKind.Ciws && s.Behaviour != SpaceBehaviour.Passive && Incoming(s, b, mount) is >= 0 and var pair) return pair; // rule: m7-space-battle §14.19
         if (b.Gun == GunKind.Ciws && s.Behaviour != SpaceBehaviour.Passive && Raider(s, b, g, mount) is >= 0 and var raider) return raider;
         int ordered = s.Order is { Kind: SpaceOrderKind.Attack } o && CanFire(s, b, mount, _ships[o.Target]) ? o.Target : -1;
         if (s.Behaviour == SpaceBehaviour.Passive || ordered >= 0 && Good(s, b, _ships[ordered]) > 1) return ordered;
@@ -366,7 +375,7 @@ public sealed partial class SpaceBattle
                 int draw = _rng.NextInt(0, points * (2 * HitSpread + 1) - 1), nth = draw / (2 * HitSpread + 1), at = 0;
                 for (int i = 0; i < Sight.HullPoints.Length; i++) if ((clear >> i & 1) != 0 && nth-- == 0) at = Sight.HullPoints[i];
                 int along = at + draw % (2 * HitSpread + 1) - HitSpread;
-                var spot = Sight.OnHull(t.Class, t.M, along);
+                var spot = Sight.OnTarget(t.Class, t.M, along);
                 bool glances = SpaceDamage.CanGlance(Data.Weapon(b.Gun), t.Class) && _rng.NextInt(0, 99) < t.Class.GlancePercent; // drawn now: it does not matter in which order they land. rule: m7-space-battle §12.11
                 shots.Add(new SpaceShot(true, Scene.Open(x, y, s.Class.OverStoneMm, spot.X, spot.Y, t.Class.OverStoneMm) ? along : at, 0, glances));
                 s.Tally.Hit++;
@@ -380,7 +389,7 @@ public sealed partial class SpaceBattle
         s.Tally.Fired += shells;
         // the damage is fixed now, from the shooter's hull. rule: m7-space-battle §12.3
         var (ticks, toX, toY) = Lead(x, y, t.M.Xmm, t.M.Ymm, t.M, SpeedOf(b.Gun));
-        var salvo = new Salvo(++_salvos, s.Id, b.Gun, t.Id, x, y, Tick + ticks, Shot(s, b), shots.ToImmutable(), s.M);
+        var salvo = new Salvo(++_salvos, s.Id, b.Gun, t.Id, x, y, Tick + ticks, Shot(s, b), shots.ToImmutable(), s.M) { Fired = Tick, ToX = toX, ToY = toY };
         (ticks > 0 ? _inAir : _atOnce).Add(salvo);
         TellFired(s, t, new TurnFired(Tick, salvo.N, s.Id, b.Gun, b.Arc, s.Class.Turrets[mount].Id, t.Id, Tick, x, y, salvo.Land, toX, toY, salvo.Shots));
     }
@@ -437,7 +446,7 @@ public sealed partial class SpaceBattle
         foreach (var q in v.Shots)
         {
             if (!q.Hit) continue;
-            var spot = Sight.OnHull(t.Class, t.M, q.Along);
+            var spot = Sight.OnTarget(t.Class, t.M, q.Along);
             if (RockBetween(v.FromX, v.FromY, by.Class.OverStoneMm, spot.X, spot.Y, t.Class.OverStoneMm) is { } r) { rock = r.Rock; atX = r.X; atY = r.Y; by.Tally.TakenByRock++; continue; }
             Meets(by, t, v.Gun, v.Damage, q.Along, q.Glances, Behind(t.M, v.By), ref toll);
         }
@@ -483,6 +492,7 @@ public sealed partial class SpaceBattle
         t.Tally.ShieldTaken += toll.Shield; t.Tally.HullTaken += toll.Hull;
         if (toll.Hull > 0) NoteBlow(by, t, toll.Hull);
         by.Tally.ShieldDone += toll.Shield; by.Tally.HullDone += toll.Hull;
+        if (by.Side != t.Side) NoteHarm(by, t.Side, toll.Shield + toll.Hull); // rule: m7-space-battle §17.7
     }
 
     /// <summary>How the shells that struck it ended; a hit too weak to count is still a hit.</summary>

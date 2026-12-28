@@ -91,10 +91,11 @@ internal sealed class AttackFlights
     {
         if (s.Attack.Post.Kind == PostKind.Waiting && FarRound(s) is { } shun)
         {
-            var rooms = s.Rooms;
+            var (rooms, since) = (s.Rooms, s.Q.Tick);
             s.Rooms = new List<Circle>(rooms) { shun }; s.StaysOutMm = shun.R - ShunSpareMm;
             foreach (var w in _planner.To(s, new[] { new[] { WhenItGetsThere(s) } })) yield return w;
-            s.Rooms = rooms; s.StaysOutMm = 0;
+            if (s.Q.Tick == since) s.Rooms = rooms; // a later tick has laid out its own already
+            s.StaysOutMm = 0;
             if (s.Best != null) yield break;
         }
         if (Escorter.Lies(s.Q.Class, _p, s.Attack.Threat, s.Target!) && s.Attack.Post.At(s.Target!, null, 0) is var rest && !Escorter.IsThere(s.Q.From, rest))
@@ -103,7 +104,7 @@ internal sealed class AttackFlights
             var asked = s.Q;
             s.Q = Planner.AsMove(asked) with { Facing = s.Target!.At(0).H };
             foreach (var w in _planner.To(s, new[] { new[] { rest } })) yield return w;
-            s.Q = asked;
+            if (s.Q.Tick == asked.Tick) s.Q = asked; // it may have looked for many ticks: the old request would lay out its next flight from where it was then. rule: m7-space-battle §17.2
             if (s.Best != null) yield break;
         }
         foreach (var w in _planner.Escort(s)) yield return w;

@@ -101,7 +101,7 @@ public partial class SpaceCommand
     /// <summary>The way that is on the screen, for a place beside the one it was worked out for: what the player saw when he clicked stays until the exact one is there.</summary>
     static Rules.Plan Bent(Rules.Plan p, (long X, long Y) to)
     {
-        long dx = (to.X - p.Rest.Xmm) * 1000, dy = (to.Y - p.Rest.Ymm) * 1000; int n = p.Frames.Length; var frames = new Rules.Frame[n]; for (int i = 0; i < n; i++) { var m = p.Frames[i].M; double x = (i + 1.0) / n; m.X += (long)(dx * x); m.Y += (long)(dy * x); frames[i] = new Rules.Frame(m, p.Frames[i].T); }
+        long dx = (to.X - p.Frames[^1].M.Xmm) * 1000, dy = (to.Y - p.Frames[^1].M.Ymm) * 1000; int n = p.Frames.Length; var frames = new Rules.Frame[n]; for (int i = 0; i < n; i++) { var m = p.Frames[i].M; double x = (i + 1.0) / n; m.X += (long)(dx * x); m.Y += (long)(dy * x); frames[i] = new Rules.Frame(m, p.Frames[i].T); }
         return new Rules.Plan { Frames = frames, Start = p.Start, LastBurn = p.LastBurn, Astern = p.Astern, Kind = p.Kind, GoalX = to.X, GoalY = to.Y, Bold = p.Bold };
     }
 
