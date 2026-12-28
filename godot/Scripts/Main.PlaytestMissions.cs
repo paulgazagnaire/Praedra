@@ -102,10 +102,35 @@ public partial class Main
             gs.Click("Close Mission"); gs.View.Select(-1); gs.PlayRefresh();
         }
 
+        // a leader held aboard an enemy fleet (that is where a leader taken in a battle is): the red line, the list of types and the list of targets say the
+        // same, that a team can go while the fleet stands at a world and cannot while it is under way. rule: m5-missions §Targets (Rescue, prisoner aboard a fleet, QA-7)
+        void RescueFromAFleet()
+        {
+            var two = s.MyCharacters.Where(Free).Where(c => cm.EffectiveSkill(c, Praedra.Core.Characters.Skill.Combat) > 0).OrderBy(c => c.Id).Take(2).ToList();
+            var prison = s.Game.State.Fleets.Values.Where(f => f.At != null).OrderBy(f => f.Side == me).ThenBy(f => f.Id).FirstOrDefault(); // with all of theirs under way one of yours plays the prison: only its place counts here
+            Expect(two.Count == 2 && prison != null, $"two free leaders ({two.Count}) and a fleet at a world"); if (two.Count < 2 || prison == null) return;
+            var (goes, held) = (two[0], two[1]); string name = s.CharName(held.Id), stood = held.System, key = s.Host.Victory.Keys.Any(k => k.Standard && k.Side != me && k.Character == held.Id) ? $"key-{held.Id}" : $"prisoner-{held.Id}";
+            held.Status = CharacterStatus.Captured; held.Captor = s.Enemy; held.HeldAboard = prison.Id; held.System = null; gs.PlayRefresh();
+            Expect(gs.AttentionTitles.Contains($"{name} is a prisoner aboard an enemy fleet at {prison.At}") && gs.AttentionWhy(key).Contains("Send a team on a Rescue mission"), "the red line says where the leader is held, and what to do: " + string.Join(" | ", gs.AttentionTitles) + " / " + gs.AttentionWhy(key));
+            string open = $"Send {s.CharName(goes.Id)} on a mission...";
+            if (!gs.Has(open)) { gs.ClickViaMenu("Leaders"); gs.PlayRefresh(); }
+            Expect(gs.Click(open) && gs.PlannerOpen, $"click '{open}'"); gs.PlayRefresh();
+            Expect(gs.MissionTypes().Any(t => t.Name == "Rescue" && t.Can) && gs.ChooseMissionType("Rescue"), "Rescue can be chosen: " + string.Join(" | ", gs.MissionTypes().Where(t => t.Name == "Rescue"))); gs.PlayRefresh();
+            string pick = $"Rescue {name} (held aboard an enemy fleet at {prison.At}, which may move on)";
+            Expect(gs.Click(pick), $"the target list offers it: " + string.Join(" | ", gs.ButtonTexts().Where(t => t.StartsWith("Rescue", StringComparison.Ordinal)))); gs.PlayRefresh();
+            Expect(gs.Enabled($"Send: Rescue on {prison.At}"), $"the planner offers Send: Rescue on {prison.At}: " + gs.MissionText().Replace("\n", " / "));
+            held.HeldAboard = -1; gs.PlayRefresh(); // a fleet that stands nowhere
+            Expect(gs.AttentionTitles.Contains($"{name} is a prisoner aboard an enemy fleet on its way") && gs.AttentionWhy(key).Contains("No team can reach this leader"), "under way: the red line sends nobody: " + gs.AttentionWhy(key));
+            Expect(gs.MissionTypes().Any(t => t.Name == "Rescue" && !t.Can && t.Said.Contains("under way")), "and so does the list of types: " + string.Join(" | ", gs.MissionTypes().Where(t => t.Name == "Rescue")));
+            held.Status = CharacterStatus.Free; held.Captor = null; held.HeldAboard = 0; held.System = stood;
+            gs.Click("Close Mission"); gs.View.Select(-1); gs.PlayRefresh();
+        }
+
         bool Free(CharacterRecord c) => cm.IsAvailable(c) && c.Transit == null && c.System != null;
         int Ticks(string a, string b) => fm.FindPath(a, b, 100) is { Ok: true } p ? p.TotalTicks : int.MaxValue;
 
         PlaytestTrainTalent(gs);
+        RescueFromAFleet();
 
         if (me == Side.Collective)
         {

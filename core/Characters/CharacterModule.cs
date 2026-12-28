@@ -626,6 +626,36 @@ public sealed partial class CharacterModule
             return;
         }
         foreach (var c in riders) Detach(ctx, day, c, CharacterCause.FleetDissolved);
+        if (Params.LostFleetCapturePercent > 0) _aboardLost.AddRange(riders.Select(c => (c.Id, f.Id))); // asked again once the battle is over, if it was one
+    }
+
+    // the leaders set free by a fleet's end and that fleet, until the battle that ended it is over (the same slot of the same Step, so never saved)
+    private readonly List<(int Character, int Fleet)> _aboardLost = new();
+
+    /// <summary>
+    /// After each battle: every leader who was aboard a fleet destroyed in it is captured with <see cref="CharacterParams.LostFleetCapturePercent"/>
+    /// (one draw each, by id), cause FleetLost, held aboard the lowest-id armed fleet of the other side standing there; with no such fleet, or with
+    /// an armed fleet of his own side still there, nobody takes him and no draw is made. A fleet that ends any other way (scrapped) is not asked.
+    /// rule: m5-characters-and-talent §Riding (Aboard a destroyed fleet, Paul 2026-12-27).
+    /// </summary>
+    internal void OnFought(StepContext ctx, Praedra.Core.Battle.BattleAftermath a)
+    {
+        var aboard = _aboardLost.Where(l => a.Fleets.Contains(l.Fleet)).Select(l => l.Character).OrderBy(id => id).ToList();
+        _aboardLost.Clear();
+        foreach (int id in aboard)
+        {
+            var c = S.Characters[id];
+            if (CaptorAt(a.System, c.Side) is not { } captor || ctx.Rng.NextInt(0, PercentDieMax) >= Params.LostFleetCapturePercent) continue;
+            Capture(ctx, c, captor.Side, null, CharacterCause.FleetLost, unit: new CaptorUnit(captor.Id, a.System, 0, MissionInvolved: true));
+        }
+    }
+
+    /// <summary>The lowest-id armed fleet standing at <paramref name="sys"/> that could take a leader of <paramref name="side"/>; null with an armed
+    /// fleet of his own side there, or none at all. Armed: the forced-stop test. rule: §Moving a character alone (Caught on arrival).</summary>
+    private Fleet? CaptorAt(string sys, Side side)
+    {
+        var armed = _fleets.FleetsAt(sys).Where(f => f.At == sys && f.Transit == null && Praedra.Core.Fleets.CombatStrength.IsArmed(_fleets.Classes(f))).OrderBy(f => f.Id).ToList();
+        return armed.Any(f => f.Side == side) ? null : armed.FirstOrDefault();
     }
 
     // ================================================================== orders (step 1)
@@ -777,15 +807,7 @@ public sealed partial class CharacterModule
     {
         if (!Params.FleetsCatchLoneLeaders) return;
         if (c.Status is not (CharacterStatus.Free or CharacterStatus.Injured)) return;
-        bool Armed(Fleet f) => f.At == sys && f.Transit == null && Praedra.Core.Fleets.CombatStrength.IsArmed(_fleets.Classes(f));
-        Fleet? captor = null;
-        foreach (var f in _fleets.FleetsAt(sys).OrderBy(f => f.Id))
-        {
-            if (!Armed(f)) continue;
-            if (f.Side == c.Side) return; // his side's armed fleet there: he is safe
-            captor ??= f;
-        }
-        if (captor == null) return;
+        if (CaptorAt(sys, c.Side) is not { } captor) return; // nobody there, or his side's armed fleet: he is safe
         // the captor unit moves him to its place (aboard), as a mission-involved capture does (§Capture 2 step 2 reads "moved there")
         Capture(ctx, c, captor.Side, null, CharacterCause.Intercept, unit: new CaptorUnit(captor.Id, sys, 0, MissionInvolved: true));
     }
