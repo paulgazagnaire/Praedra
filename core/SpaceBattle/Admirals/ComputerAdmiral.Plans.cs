@@ -121,7 +121,9 @@ public sealed partial class ComputerAdmiral
             if (_d.OnlyPlan > 0 ? (int)plan == _d.OnlyPlan - 1 : with > most) (best, most) = (plan, with);
         }
         Take(best);
-        if (_d.FromOneSide && best is AdmiralPlan.Press or AdmiralPlan.StandOff) _aside = OneSide();
+        if (!_d.FromOneSide) return;
+        if (best is AdmiralPlan.Press or AdmiralPlan.StandOff) _aside = OneSide();
+        if (best == AdmiralPlan.Flank) OtherSide();
     }
 
     private int _turnsAt = TurnsAt[0];             // there it turns in, percent of the way
@@ -144,8 +146,26 @@ public sealed partial class ComputerAdmiral
                     if (Enumerable.Range(0, line.Count).All(i => Room(line[i], Off(TurnsIn, to * m * 1000L + (2 * i - line.Count + 1) * BesideMm / 2)))) return to * m * 1000L;
                 }
         return 0;
+    }
 
-        bool Room(ShipView s, (long X, long Y) p) => Spot(s, p) is var q && Free(s.Class, q) && SpaceMath.Length(q.X - p.X, q.Y - p.Y) <= AboutMm;
+    /// <summary>It finds a free place there, or so near that the line is still a line.</summary>
+    private bool Room(ShipView s, (long X, long Y) p) => Spot(s, p) is var q && Free(s.Class, q) && SpaceMath.Length(q.X - p.X, q.Y - p.Y) <= AboutMm;
+
+    /// <summary>
+    /// Far out beside the way as well: every second time on the side with fewer rocks to hide them, if it has room for all of them. In Thunderheads they came from the same side 60 times of 100. rule: m7-space-battle §30.3 (From one side)
+    /// </summary>
+    private void OtherSide()
+    {
+        if (_rng.NextInt(0, 1) == 0) return;
+        if (AllAtOnce)
+        {
+            int had = _bendAt;
+            foreach (int at in BendsAt) { _bendAt = at; if (Roomy(-_round)) { _round = -_round; return; } }
+            _bendAt = had;
+            return;
+        }
+        var line = _p.Big.Where(s => !Picture.Drifts(s)).ToList();
+        if (Enumerable.Range(0, line.Count).All(i => Room(line[i], Off(FlankAlong, -_round * FlankAsideMm + (2 * i - line.Count + 1) * BesideMm / 2)))) _round = -_round;
     }
 
     /// <summary>On its way in it stands or rolls for a while, so that the fast ones over there come into its line first. rule: m7-space-battle §30.3</summary>
@@ -415,12 +435,15 @@ public sealed partial class ComputerAdmiral
         return (Math.Max(1, far - s.Class.LongReachMm), turn);
     }
 
+    /// <summary>So far along the way they stand there.</summary>
+    private long FlankAlong => Hand && Attacks ? Math.Max(FormsAt, _way * SlantPercent / 100) : FormsAt;
+
     /// <summary>All of them stand far out beside the straight way, bows on it, so that whoever comes flies past their guns; the scouts stay on it. Nobody goes round alone. rule: m7-space-battle §30.3 (Flank)</summary>
     private void Flank(int since)
     {
         if (AllAtOnce && !_changed) { Bend(); return; }
         if (Hunts || since > FlankWaitS || Attacks && _p.Tick >= GatherS * 10) { Change(AdmiralPlan.Press); return; } // who defends does not come to them: from there, all together
-        long along = Hand && Attacks ? Math.Max(FormsAt, _way * SlantPercent / 100) : FormsAt;
+        long along = FlankAlong;
         var (place, on) = (Off(along, _round * FlankAsideMm), Off(_way * FlankLooksPercent / 100, 0));
         Line(_p.Big, along, _round * FlankAsideMm, bows: SpaceMath.Direction(on.X - place.X, on.Y - place.Y)); Screen(along);
     }

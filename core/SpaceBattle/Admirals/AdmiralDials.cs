@@ -53,6 +53,8 @@ public sealed record AdmiralDials
     public bool Charge { get; init; }
     /// <summary>In a battle about a place it wins the fight first and then stands there. rule: m7-space-battle §30.13</summary>
     public bool PlaceLater { get; init; }
+    /// <summary>Trial of order 218.</summary>
+    public int Heap { get; init; }
     /// <summary>For trials.</summary>
     public bool Onward { get; init; } = true;
     /// <summary>For trials: 0 = it chooses its plan, else the number of the plan it takes, counted from 1.</summary>
@@ -67,7 +69,7 @@ public sealed record AdmiralDials
     public bool Wings { get; init; } = true;
     public bool MannersAlone { get; init; } = true;
 
-    private static readonly string[] Trials = { nameof(OnlyPlan), nameof(Onward), nameof(Field), nameof(Shuts), nameof(Beam), nameof(Grip), nameof(Quiet), nameof(Listens), nameof(Wings), nameof(MannersAlone) };
+    private static readonly string[] Trials = { nameof(OnlyPlan), nameof(Heap), nameof(Onward), nameof(Field), nameof(Shuts), nameof(Beam), nameof(Grip), nameof(Quiet), nameof(Listens), nameof(Wings), nameof(MannersAlone) };
 
     private static IReadOnlyList<PropertyInfo> Props() => typeof(AdmiralDials).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(x => x.CanWrite && !Trials.Contains(x.Name)).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
 
