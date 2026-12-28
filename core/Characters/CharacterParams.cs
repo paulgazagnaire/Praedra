@@ -211,6 +211,12 @@ public sealed record CharacterParams
     /// </summary>
     public bool FleetsCatchLoneLeaders { get; init; } = true;
     /// <summary>
+    /// New (Decided Paul 2026-12-27, card "Half get away"): the chance in percent that a leader aboard a fleet destroyed in a battle is captured by
+    /// the side whose armed fleet stands there afterwards, unless an armed fleet of his own side stands there too. One draw for each leader.
+    /// DEFAULT 50; 0 = Classic (he is left free at the system, no draw). rule: m5-characters-and-talent §Riding (Aboard a destroyed fleet).
+    /// </summary>
+    public int LostFleetCapturePercent { get; init; } = 50;
+    /// <summary>
     /// Autoroute step 3 first takes the nearest system his side holds, not blockaded, where an armed fleet of his side stands, then any such
     /// system (Rule New, Decided Paul 2026-11-28, Maverick's card "Guarded world"). DEFAULT true; false = Classic (the nearest held one).
     /// rule: m5-characters-and-talent §Capture, injury, death, freeing (Autoroute step 3).
