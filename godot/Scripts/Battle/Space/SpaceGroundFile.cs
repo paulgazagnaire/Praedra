@@ -60,7 +60,7 @@ public static class SpaceGroundFile
             float x = (rounds.Min(c => c.X - c.R) + rounds.Max(c => c.X + c.R)) / 2, z = (rounds.Min(c => c.Z - c.R) + rounds.Max(c => c.Z + c.R)) / 2;
             return string.Create(C, $"{id},wide,{n},,{to.X + (x - b.At.X) * SpaceMap.WideSizes:0},{-(to.Z + (z - b.At.Z) * SpaceMap.WideSizes):0},,,\"drawn: {map.GetType().Name}.cs: in the wide field it stands elsewhere\"");
         }
-        int g = 0; foreach (var c in place.Clouds) { foreach (var (x, z, r) in c.Rounds) rows.Add(string.Create(C, $"{id},gas,{g},,{x:0},{-z:0},{r:0},,\"drawn: {map.GetType().Name}.cs\"")); g++; }
+        int g = 0; foreach (var c in place.Clouds.Where(c => !c.Beyond)) { foreach (var (x, z, r) in c.Rounds) rows.Add(string.Create(C, $"{id},gas,{g},,{x:0},{-z:0},{r:0},,\"drawn: {map.GetType().Name}.cs\"")); g++; }
         Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.WriteAllText(to, string.Join("\n", rows) + "\n"); said.Add($"{map.Title}: {n} bodies in {all} circles{(all > 150 ? " (TOO MANY: 150 at most)" : "")}, {g} clouds, written to {to}"); return string.Join("\n", said);
     }
 
