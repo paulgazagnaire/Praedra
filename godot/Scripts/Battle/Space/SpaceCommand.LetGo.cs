@@ -43,12 +43,14 @@ public partial class SpaceCommand
     }
     int _goesNow;
     /// <summary>It has just come: a click there was meant for what lay under it, and this one cannot be taken back.</summary>
-    bool JustThere => _real - _letGoAt < MeansStop && (HoldsStop ?? ByHand <= 0); float _letGoAt = -1;
+    bool JustThere => _real - _letGoAt < MeansStop && (HoldsStop ?? ByHand <= 0); float _letGoAt = -1; (Rect2 Box, float At) _stoodGo, _stoodStill;
+    /// <summary>One of the two stood there a moment ago, and the click was on its way: it must not fall through on the field and let go of the ship he had chosen (its own check, 28 December: the Wasp was out of reach in the picture in which the line was clicked).</summary>
+    bool JustLeft(Vector2 at) => new[] { _stoodGo, _stoodStill }.Any(s => s.At > 0 && _real - s.At < 0.35f && s.Box.HasPoint(at));
     /// <summary>Under the clock; returns how much room it took.</summary>
     float WriteLetGo(SpacePane p, float mid, float y)
     {
         if (!CanLetGo) { _letGoAt = -1; return LetGoHigh; } if (_letGoAt < 0) _letGoAt = _real; var box = new Rect2(mid - LetGoWide / 2, y + 2, LetGoWide, FollowHigh); bool on = box.HasPoint(Pointer); p.Fill(box.Position.X, box.Position.Y, box.Size.X, box.Size.Y, new Color(Ui.You, on ? 0.30f : 0.14f)); p.Frame(box, on ? Ui.You : new Color(Ui.You, 0.7f)); string key = TacticalLook.KeyLabel(Key.Y); // the one thing to do in this moment: a frame of the quiet line was not seen (the critic)
-        float wide = SpacePane.Wide(LetGoWords), all = wide + 10 + SpacePane.Wide(key), x = MathF.Round(mid - all / 2); p.Words(x, box.Position.Y + 2, LetGoWords, Bright); p.Words(x + wide + 10, box.Position.Y + 2, key, on ? Look.Text : Look.Muted); p.Spots.Add(new(box, "letgo", 0));
-        if (StillSays is { Length: > 0 } says) { float half = SpacePane.Wide(says) / 2 + 6; var line = new Rect2(mid - half, y + FollowHigh + 5, 2 * half, High1); p.Words(mid, y + FollowHigh + 6, says, line.HasPoint(Pointer) ? Bright : Look.Text, middle: true); p.Spots.Add(new(line, "still", 0)); } return LetGoHigh;
+        float wide = SpacePane.Wide(LetGoWords), all = wide + 10 + SpacePane.Wide(key), x = MathF.Round(mid - all / 2); p.Words(x, box.Position.Y + 2, LetGoWords, Bright); p.Words(x + wide + 10, box.Position.Y + 2, key, on ? Look.Text : Look.Muted); p.Spots.Add(new(box, "letgo", 0)); _stoodGo = (box, _real);
+        if (StillSays is { Length: > 0 } says) { float half = SpacePane.Wide(says) / 2 + 6; var line = new Rect2(mid - half, y + FollowHigh + 5, 2 * half, High1); p.Words(mid, y + FollowHigh + 6, says, line.HasPoint(Pointer) ? Bright : Look.Text, middle: true); p.Spots.Add(new(line, "still", 0)); _stoodStill = (line, _real); } return LetGoHigh;
     }
 }
