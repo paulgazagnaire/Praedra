@@ -148,6 +148,9 @@ public sealed partial class SpaceBattle
 
     private void NoteEngineHit(SpaceShip by, SpaceShip t) => _engineHits.Add((by.Id, t.Id, IsKept(t), (by.Squadron != null || by.Class.Small) && ArcTo(t.Fighting, t.M, by.Fighting, by.M) == GunArc.Stern));
 
+    /// <summary>Whose guns broke the engines of this ship, a carrier's squadrons counted with it, most hits first. For the card. rule: m7-space-battle §31.7</summary>
+    public IReadOnlyList<(int By, int Hits)> EnginesShotBy(int ship) => _engineHits.Where(h => h.At == ship).GroupBy(h => Ship(h.By)).Where(g => g.Key >= 0).Select(g => (g.Key, g.Count())).OrderByDescending(g => g.Item2).ThenBy(g => g.Key).ToList();
+
     /// <summary>A ship was told to leave the enemy it had been told to attack. Next: whom it was told to attack instead, -1 = nobody. Open: a big ship, that enemy in its reach and without a shield.</summary>
     private readonly record struct LetGo(int Tick, int Ship, int Enemy, int Next, bool Open);
     private readonly List<LetGo> _letGo = new();
