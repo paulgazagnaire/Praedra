@@ -66,7 +66,7 @@ public static class SpaceTurnCheck
     }
 
     /// <summary>Everything solid as the picture gets it, in metres.</summary>
-    static IEnumerable<(Vector3[] V, int[] Ix)> Drawn(SpacePlace place)
+    internal static IEnumerable<(Vector3[] V, int[] Ix)> Drawn(SpacePlace place)
     {
         foreach (var b in place.Bodies) { var at = b.Place; yield return (b.Form.V.Select(v => at * v).ToArray(), b.Form.Ix); }
         foreach (var r in place.Rocks) { var at = SpaceRocks.Place(r); var mesh = SpaceRocks.Mesh(r).SurfaceGetArrays(0); var ix = (int[])mesh[(int)Mesh.ArrayType.Index]; var v = ((Vector3[])mesh[(int)Mesh.ArrayType.Vertex]).Select(q => at * q).ToArray(); yield return (v, ix is { Length: > 0 } ? ix : Enumerable.Range(0, v.Length).ToArray()); }

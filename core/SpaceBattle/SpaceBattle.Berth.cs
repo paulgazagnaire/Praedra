@@ -32,7 +32,16 @@ public sealed partial record SpaceScene
         return least;
     }
 
-    /// <summary>The rocks near a place, for all questions about a berth there.</summary>
+    /// <summary>The rocks near a place as they are seen from above, their rims with them: nobody lies on one of those.</summary>
+    internal List<Circle> SeenAt(SpaceClass c, long x, long y, long more)
+    {
+        long room = c.RockRoomMm + more;
+        var near = new List<Circle>();
+        foreach (var r in RockSeen) if (Math.Abs(r.X - x) < r.R + room && Math.Abs(r.Y - y) < r.R + room) near.Add(r);
+        return near;
+    }
+
+    /// <summary>The rocks near a place, as far as they are in the way there, for the question where a ship may turn.</summary>
     internal List<Circle> RocksAt(SpaceClass c, long x, long y, long more) => RockCircles.Where(r => SpaceMath.Length(r.X - x, r.Y - y) < Planner.Easy(r.R + c.RockRoomMm + Planner.RockSpareMm) + c.RockRoomMm + more).ToList();
 
     /// <summary>
@@ -41,8 +50,8 @@ public sealed partial record SpaceScene
     internal Berth? BerthAt(SpaceClass c, long x, long y, int heading, long airMm, Func<long, long, bool>? free = null)
     {
         if (SpaceMath.Length(x, y) > RadiusMm - c.RockRoomMm) return null;
-        var rocks = RocksAt(c, x, y, OutMostMm);
-        if (RockAir(c, x, y, heading, rocks) < airMm) return null;
+        if (RockAir(c, x, y, heading, SeenAt(c, x, y, airMm)) < airMm) return null;
+        List<Circle> rocks = RocksAt(c, x, y, OutMostMm), seen = SeenAt(c, x, y, c.RockRoomMm + OutMostMm);
         for (long d = SlideStepMm; d <= c.RockRoomMm + OutMostMm; d += SlideStepMm)
             for (int k = 0; k < 360 / OutTurnDegrees; k++)
             {
@@ -50,7 +59,7 @@ public sealed partial record SpaceScene
                 long sin = SpaceMath.Sin(way), cos = SpaceMath.Cos(way), px = x + SpaceMath.Scale(d, sin), py = y + SpaceMath.Scale(d, cos);
                 if (SpaceMath.Length(px, py) > RadiusMm - c.RockRoomMm || rocks.Any(r => SpaceMath.Length(px - r.X, py - r.Y) < Planner.Easy(r.R + c.RockRoomMm + Planner.RockSpareMm))) continue;
                 bool clear = true;
-                for (long at = SlideStepMm; at < d && clear; at += SlideStepMm) clear = RockAir(c, x + SpaceMath.Scale(at, sin), y + SpaceMath.Scale(at, cos), heading, rocks) >= airMm / 2 + 1;
+                for (long at = SlideStepMm; at < d && clear; at += SlideStepMm) clear = RockAir(c, x + SpaceMath.Scale(at, sin), y + SpaceMath.Scale(at, cos), heading, seen) >= airMm / 2 + 1;
                 if (clear && free?.Invoke(px, py) != false) return new Berth(x, y, heading, px, py);
             }
         return null;
@@ -83,7 +92,7 @@ public sealed partial class SpaceShip
         set
         {
             _plan = value;
-            if (value is { Lies: null } && Berth == null && Order is { Berth: { } b } && value.GoalX == b.OutX && value.GoalY == b.OutY) (value.Lies, value.Eases) = (b.Lies, SpaceBattle.EaseTicks(Class, SpaceMath.Length(b.X - b.OutX, b.Y - b.OutY)));
+            if (value is { Lies: null } && Berth == null && Order is { Berth: { } b } && value.GoalX == b.OutX && value.GoalY == b.OutY) (value.Lies, value.Eases) = (b.Lies, (int)(Math.Abs((long)SpaceMath.Delta(value.Rest.H, b.Heading)) * Class.QuarterTicks / SpaceMath.QuarterTurn) + SpaceBattle.EaseTicks(Class, SpaceMath.Length(b.X - b.OutX, b.Y - b.OutY))); // it turns its nose outside first
         }
     }
 }
@@ -96,27 +105,53 @@ public sealed partial class SpaceBattle
     private const int BerthTurnDegrees = 15;    // in so many directions, and
     private const int BerthTries = 4;           // of so many places the way out is asked for;
     private const long BerthWorthMm = 25_000;   // it has to be this much nearer than where the ship may turn,
+    private const long OffRimMm = 250_000;      // or no further off than this when it would lie over the rim of a rock there,
     private const long AlongWorthMm = 50_000;   // and this much more to turn the nose along the rock when nobody has said where it is to point
     private const int EasePercent = 25;         // of its top speed: no faster it moves in and out
     private const long AtOutMm = 60_000;        // so near the place outside its flight has to end, or somebody lies there
 
     /// <summary>From where its next flight begins: outside the berth.</summary>
-    private static Motion Starts(SpaceShip s) => s.Berth?.Out ?? s.M;
+    private Motion Starts(SpaceShip s) => s.Berth == null ? s.M : WayOut(s).Out;
+
+    /// <summary>Nobody lies in the way between a berth and the place outside it, or at its end. An enemy its side does not see is not known here.</summary>
+    private bool Slides(SpaceShip s, long x, long y, long toX, long toY) => _ships.All(f => f.Id == s.Id || f.Gone || f.Side != s.Side && !Seen(s.Side, f)
+        || (RestOf(f) ?? f.M) is var m && Routes.Near(x, y, toX, toY, m.Xmm, m.Ymm) >= Data.Params.PassMm(s.Class, f.Class));
+
+    /// <summary>The way out of its berth. Where it went in somebody may lie by now, or a person has put a friend beside it: then any other way out, along the rock too.</summary>
+    private Berth WayOut(SpaceShip s)
+    {
+        var b = s.Berth!;
+        long x = s.M.Xmm, y = s.M.Ymm;
+        return Slides(s, x, y, b.OutX, b.OutY) ? b : Scene.BerthAt(s.Class, x, y, s.M.H, 0, (ox, oy) => Slides(s, x, y, ox, oy)) ?? b;
+    }
 
     /// <summary>The same order of a person with a place alongside a rock, when it was sent nearer to one than it could turn; null: none that is worth it.</summary>
     private SpaceOrder? Alongside(SpaceShip s, SpaceOrder told, SpaceOrder to, SpacePreview? shown)
     {
         if (Data.Params.BerthGapM < 0 || told.Kind != SpaceOrderKind.Move || s.Side != Scene.Person || told.Contact > 0 || told.Leader >= 0 || s.EnginesOut) return null;
-        SpaceOrder At(Berth b) => to with { Points = to.Points.SetItem(to.Points.Length - 1, (b.OutX, b.OutY)), Facing = b.Heading, Berth = b };
-        if (shown != null && shown.Shows(told) && shown.Ship.Order is { } was) return was.Berth is { } known ? At(known) : null; // what was shown is what is flown. rule: m7-space-battle §17.3
         var c = s.Class;
+        var starts = Starts(s);
+        SpaceOrder To((long X, long Y) p) => to with { Points = to.Points.SetItem(to.Points.Length - 1, p) };
+        SpaceOrder At(Berth b)
+        {
+            // where it may turn it needs no berth: a place like any other, or a few metres beside it
+            var free = _planner.Reachable(c, (b.X, b.Y), starts);
+            return SpaceMath.Length(free.X - b.X, free.Y - b.Y) <= BerthWorthMm ? To(free) : In(b);
+        }
+        SpaceOrder In(Berth b) => To((b.OutX, b.OutY)) with { Facing = b.Heading, Berth = b };
+        if (shown != null && shown.Shows(told) && shown.Ship.Order is { Points.IsDefaultOrEmpty: false } was) return was.Berth is { } known ? In(known) : To(was.Points[^1]); // what was shown is what is flown. rule: m7-space-battle §17.3
         var want = _planner.OnField(told.Points[^1]);
         long room = c.RockRoomMm + Planner.RockSpareMm;
         var near = Scene.RockCircles.Where(r => SpaceMath.Length(want.X - r.X, want.Y - r.Y) < Planner.Easy(r.R + room)).ToList();
-        if (near.Count == 0) return null;
-        long most = SpaceMath.Length(to.Points[^1].X - want.X, to.Points[^1].Y - want.Y) - BerthWorthMm;
-        var from = told.Points.Length > 1 ? told.Points[^2] : (Starts(s).Xmm, Starts(s).Ymm);
-        int comes = SpaceMath.Length(want.X - from.Item1, want.Y - from.Item2) > Planner.ComesFromMm ? SpaceMath.Direction(want.X - from.Item1, want.Y - from.Item2) : Starts(s).H;
+        var goes = to.Points[^1];
+        var under = Scene.SeenAt(c, goes.X, goes.Y, 0);
+        if (near.Count == 0 && under.Count == 0) return null;
+        var from = told.Points.Length > 1 ? told.Points[^2] : (starts.Xmm, starts.Ymm);
+        int comes = SpaceMath.Length(want.X - from.Item1, want.Y - from.Item2) > Planner.ComesFromMm ? SpaceMath.Direction(want.X - from.Item1, want.Y - from.Item2) : starts.H;
+        // where it may turn it may still lie over what is seen of a rock below it: then a place beside that, even one that is a little further off
+        bool over = SpaceScene.RockAir(c, goes.X, goes.Y, told.Facing ?? comes, under) < 0;
+        if (near.Count == 0) { if (!over) return null; near = under; }
+        long most = SpaceMath.Length(goes.X - want.X, goes.Y - want.Y) + (over ? OffRimMm : -BerthWorthMm);
         Berth? best = null;
         if (told.Facing is int asked) best = Nearest(asked, most);
         else
@@ -133,7 +168,7 @@ public sealed partial class SpaceBattle
 
         Berth? Nearest(int nose, long within)
         {
-            var rocks = Scene.RocksAt(c, want.X, want.Y, Math.Max(0, within));
+            var rocks = Scene.SeenAt(c, want.X, want.Y, Math.Max(0, within) + Data.Params.BerthGapM * 1000L);
             var friends = _ships.Where(f => f != s && f.Side == s.Side && !f.Gone).Select(f => (Lies: RestOf(f) ?? f.M, f.Class)).Select(f => (f.Lies, Room: new Hulls(f.Class, f.Lies.H, c, nose))).ToList();
             int tries = 0;
             for (long r = 0; r <= within; r += BerthStepMm)
@@ -144,7 +179,7 @@ public sealed partial class SpaceBattle
                     if (SpaceMath.Length(x, y) <= Scene.RadiusMm - c.RockRoomMm && SpaceScene.RockAir(c, x, y, nose, rocks) >= Data.Params.BerthGapM * 1000L
                         && friends.All(f => f.Room.Air(x - f.Lies.Xmm, y - f.Lies.Ymm) >= Math.Max(0, Data.Params.HullGapM) * 1000L))
                     {
-                        if (Scene.BerthAt(c, x, y, nose, Data.Params.BerthGapM * 1000L, (ox, oy) => _planner.Reachable(c, (ox, oy), Starts(s)) == (ox, oy)) is { } b) return b;
+                        if (Scene.BerthAt(c, x, y, nose, Data.Params.BerthGapM * 1000L, (ox, oy) => Slides(s, x, y, ox, oy) && _planner.Reachable(c, (ox, oy), starts) == (ox, oy)) is { } b) return b;
                         if (++tries == BerthTries) return null;
                     }
                     if (r == 0) break;
@@ -158,9 +193,9 @@ public sealed partial class SpaceBattle
     {
         if (s.Order is not { Berth: { } b } o || s.Plan != null || s.Search != null || s.YieldsTo >= 0 || s.ShutBy >= 0 || s.RetryAt >= 0 || s.PlannedTo < o.Points.Length - 1 || Tick < s.EaseAt) return;
         if (s.M.Speed > 0 || s.M.W != 0 || s.M.H != b.Heading || SpaceMath.Length(s.M.Xmm - b.OutX, s.M.Ymm - b.OutY) > AtOutMm) return;
-        if (_ships.Any(f => f != s && f.Side == s.Side && !f.Gone && RestOf(f) is { } m && new Hulls(f.Class, m.H, s.Class, b.Heading).Air(b.X - m.Xmm, b.Y - m.Ymm) < 0))
+        if (_ships.Any(f => f != s && f.Side == s.Side && !f.Gone && RestOf(f) is { } m && new Hulls(f.Class, m.H, s.Class, b.Heading).Air(b.X - m.Xmm, b.Y - m.Ymm) < 0) || !Slides(s, b.OutX, b.OutY, b.X, b.Y))
         {
-            // a friend has come to lie there meanwhile: another berth beside it, or it stays outside
+            // a friend has come to lie there meanwhile, or in the way: another berth or another way in, or it stays outside
             var there = s.Said! with { Berth = null };
             s.Order = s.PlanFor = Alongside(s, there, o with { Berth = null }, null) ?? o with { Berth = null };
             if (s.Order.Berth != null) MakePlan(s, PlanReason.Order);
@@ -178,7 +213,7 @@ public sealed partial class SpaceBattle
         bool leaves = s.Order != null && s.Order != s.BerthFor && !s.EnginesOut;
         if (s.EasesIn && s.Order != s.BerthFor) { s.EasesIn = false; s.Plan = null; } // told anything else, or to stop: it brakes first
         if (s.Plan != null || s.M.Speed > 0) return;
-        if (!s.EasesIn && Clear(Scene, s.Class, s.M))
+        if (!s.EasesIn && s.Order != s.BerthFor && Clear(Scene, s.Class, s.M))
         {
             // out: it may turn here
             s.Berth = null; s.BerthFor = null;
@@ -189,11 +224,25 @@ public sealed partial class SpaceBattle
         if (s.EasesIn) { if (s.M.Xmm == b.X && s.M.Ymm == b.Y) s.EasesIn = false; else s.Plan = Ease(s, b.X, b.Y); }
         else if (leaves)
         {
-            // where it went in may be shut by now: any other way straight out
-            bool Free(long x, long y) => _ships.All(f => f == s || f.Gone || Data.Params.PassMm(s.Class, f.Class) is var room && SpaceMath.Length((RestOf(f) ?? f.M).Xmm - x, (RestOf(f) ?? f.M).Ymm - y) >= room);
-            if (!Free(b.OutX, b.OutY) && Scene.BerthAt(s.Class, s.M.Xmm, s.M.Ymm, s.M.H, 0, Free) is { } other) s.Berth = b = other;
+            s.Berth = b = WayOut(s);
+            if (!Slides(s, s.M.Xmm, s.M.Ymm, b.OutX, b.OutY)) { AsksOut(s, b); return; }
             s.Plan = Ease(s, b.OutX, b.OutY);
         }
+    }
+
+    /// <summary>No way out of its berth is free: it says who lies there, and a friend that has nothing to do there but lie in the way goes as far aside as the ship needs, and stays there. rule: m7-space-battle §6.2 (order 216)</summary>
+    private void AsksOut(SpaceShip s, Berth b)
+    {
+        s.EaseAt = Tick + Data.Params.RetryTicks;
+        long x = s.M.Xmm, y = s.M.Ymm, dx = b.OutX - x, dy = b.OutY - y, far = Math.Max(1, SpaceMath.Length(dx, dy));
+        var f = _ships.Where(f => f.Id != s.Id && !f.Gone && (f.Side == s.Side || Seen(s.Side, f))).MinBy(f => Routes.Near(x, y, b.OutX, b.OutY, f.M.Xmm, f.M.Ymm) - Clear(s, f));
+        if (f == null) return;
+        WaitFor(s, f.Id);
+        bool idle = f.Order == null || f.Order == f.BerthFor || f.Berth == null && f.Order is { Goes: true } o && f.PlannedTo >= o.Points.Length - 1 && f.RetryAt < 0 && f.ShutBy < 0;
+        if (f.Side != s.Side || !idle || f.Adrift || f.EnginesOut || f.Plan != null || f.Search != null || f.YieldsTo >= 0 || f.JumpAt >= 0) return;
+        bool told = f.Told; long off = far + 2 * NearMm;
+        f.OwnWill = true; Begins(f, SpaceOrder.Move(f.Id, _planner.Reachable(f.Class, (f.M.Xmm + dx * off / far, f.M.Ymm + dy * off / far), Starts(f))) with { Facing = f.M.H }); f.Told = told;
+        if (f.Berth == null) MakePlan(f, PlanReason.Blocked);
     }
 
     /// <summary>How fast it moves in and out, tick by tick: up on the jets, no faster than a part of its top speed, and down again to a full stop. left: what is still to go, in thousandths of a millimetre.</summary>

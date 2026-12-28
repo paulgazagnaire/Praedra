@@ -68,7 +68,9 @@ public sealed partial record SpaceScene
     {
         if (SpaceMath.Length(x, y) > RadiusMm - c.RockRoomMm - OffRockM * 1000) return NoPlace.OffTheField;
         foreach (var o in friends) if (o.Room.Air(x - o.X, y - o.Y) < Math.Max(0, p.HullGapM) * 1000L) return NoPlace.TooNear;
-        return RockCircles.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R + c.RockRoomMm) && BerthAt(c, x, y, heading, p.BerthGapM * 1000L) == null ? NoPlace.InTheRock : NoPlace.None;
+        // where it may turn it still does not stand over what is seen of a rock below it
+        bool turns = !RockCircles.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R + c.RockRoomMm);
+        return turns ? RockAir(c, x, y, heading, SeenAt(c, x, y, p.BerthGapM * 1000L)) < p.BerthGapM * 1000L ? NoPlace.InTheRock : NoPlace.None : BerthAt(c, x, y, heading, p.BerthGapM * 1000L) == null ? NoPlace.InTheRock : NoPlace.None;
     }
 
     /// <summary>Why it may not stand there, and when a friend is too near, which one: the one that is most in the way; else -1. For the word at the pointer. rule: m7-space-battle §26.2</summary>

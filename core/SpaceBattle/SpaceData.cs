@@ -248,6 +248,10 @@ public readonly record struct Circle(long X, long Y, long R);
 /// <summary>A rock or a gas cloud: all its circles together. rule: m7-space-battle §2.2</summary>
 public sealed record SpaceShape(int Id, string Size, ImmutableArray<Circle> Circles)
 {
+    /// <summary>The same rock as a player sees it from above, from 100 m below the ships to 100 m above them, in circles laid closer to it: <see cref="Circles"/> are its cut at the height of the ships, and below that a rock may be some hundred metres wider.
+    /// Only for whoever wants to lie right beside it. Empty: nobody has measured it. rule: m7-space-battle §6.1 (order 216)</summary>
+    public ImmutableArray<Circle> Rim { get; init; } = ImmutableArray<Circle>.Empty;
+
     /// <summary>How the screen draws this rock, as it stands in the data; no rule reads it. rule: m7-space-battle §16.3</summary>
     public string? Look { get; init; }
 
@@ -362,10 +366,14 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
 
     private readonly ImmutableArray<SpaceShape> _rocks = Rocks;
 
-    public ImmutableArray<SpaceShape> Rocks { get => _rocks; init { _rocks = value; RockCircles = Circles(value); RockLengths = Lengths(value); _inTheWay = new(); } }
+    public ImmutableArray<SpaceShape> Rocks { get => _rocks; init { _rocks = value; RockCircles = Circles(value); RockLengths = Lengths(value); _inTheWay = new(); RockSeen = Seen(value); } }
 
     /// <summary>All rock circles in order of rock and row.</summary>
     public ImmutableArray<Circle> RockCircles { get; private init; } = Circles(Rocks);
+
+    /// <summary>The same rocks as a player sees them from above, their rims with them. rule: m7-space-battle §6.1 (order 216)</summary>
+    public ImmutableArray<Circle> RockSeen { get; private init; } = Seen(Rocks);
+    private static ImmutableArray<Circle> Seen(ImmutableArray<SpaceShape> rocks) => rocks.SelectMany(r => r.Circles.Concat(r.Rim)).ToImmutableArray();
 
     /// <summary>By circle: how long the rock is that it belongs to.</summary>
     internal ImmutableArray<long> RockLengths { get; private init; } = Lengths(Rocks);

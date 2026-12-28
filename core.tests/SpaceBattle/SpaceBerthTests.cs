@@ -33,7 +33,7 @@ public class SpaceBerthTests(ITestOutputHelper output)
     [Fact]
     public void PutDownHullBesideHull()
     {
-        int beside = 0, rocks = 0, inRock = 0;
+        int beside = 0, rocks = 0, inRock = 0, wider = 0;
         foreach (var g in Grounds)
         {
             var s = Free(SpaceScene.Of(g, Hand, Collective, 1, 0, Data)) with { Person = 0 };
@@ -53,17 +53,21 @@ public class SpaceBerthTests(ITestOutputHelper output)
                 {
                     long off = r.R + a.BoxWidthMm / 2 + Data.Params.BerthGapM * M; int nose = SpaceMath.Wrap((long)way + SpaceMath.QuarterTurn);
                     (long X, long Y) At(long far) => (r.X + SpaceMath.Scale(far, SpaceMath.Sin(way)), r.Y + SpaceMath.Scale(far, SpaceMath.Cos(way)));
-                    if (s.Why(big, At(off + 10).X, At(off + 10).Y, Data, nose) != NoPlace.None) continue;
+                    // beside the rock as it is seen: below the ships it may be wider than its circles, so the first place that is allowed may lie further off
+                    var first = s.Why(big, At(off - 2 * M).X, At(off - 2 * M).Y, Data, nose); long most = off + 500 * M; while (off < most && s.Why(big, At(off + 10).X, At(off + 10).Y, Data, nose) != NoPlace.None) off += 5 * M;
+                    if (off >= most) continue;
+                    if (off > r.R + a.BoxWidthMm / 2 + Data.Params.BerthGapM * M) wider++;
+                    Assert.True(SpaceScene.RockAir(a, At(off + 10).X, At(off + 10).Y, nose, s.RockSeen) >= Data.Params.BerthGapM * M - 1 * M);
                     rocks++;
-                    foreach (var why in new[] { s.Why(big, At(off - 2 * M).X, At(off - 2 * M).Y, Data, nose), s.Why(big, At(off + 10).X, At(off + 10).Y, Data, way) /* stern in the rock */ })
+                    foreach (var why in off > r.R + a.BoxWidthMm / 2 + Data.Params.BerthGapM * M ? [first] : new[] { first, s.Why(big, At(off + 10).X, At(off + 10).Y, Data, way) /* stern in the rock */ })
                     {
-                        Assert.True(why is NoPlace.InTheRock or NoPlace.TooNear, $"{g.Id}: {why}");
+                        Assert.True(why is NoPlace.InTheRock or NoPlace.TooNear or NoPlace.OffTheField, $"{g.Id}: {why}");
                         if (why == NoPlace.InTheRock) inRock++;
                     }
                     LiesStill(s.Put(big, At(off + 10).X, At(off + 10).Y, nose, Data));
                 }
         }
-        output.WriteLine($"{beside} beside a friend, {rocks} beside a rock");
+        output.WriteLine($"{beside} beside a friend, {rocks} beside a rock, {wider} of them where it is seen to be wider than its circles");
         Assert.True(beside >= 10 && rocks >= 20 && inRock > rocks, $"{beside} beside a friend, {rocks} beside a rock, {inRock} times in it");
 
         void LiesStill(SpaceScene put)
@@ -91,8 +95,8 @@ public class SpaceBerthTests(ITestOutputHelper output)
             foreach (var r in s.RockCircles.Where(r => r.R > 150 * M && SpaceMath.Length(r.X, r.Y) < s.RadiusMm - 3 * Km).OrderBy(r => SpaceMath.Length(r.X - s.Ships[which].X, r.Y - s.Ships[which].Y)))
                 for (int way = 0; way < SpaceMath.Turn && spots.Count < 3; way += 30 * SpaceMath.Degree)
                 {
-                    long off = r.R + c.BoxWidthMm / 2 + Data.Params.BerthGapM * M + 5 * M;
-                    (long X, long Y) p = (r.X + SpaceMath.Scale(off, SpaceMath.Sin(way)), r.Y + SpaceMath.Scale(off, SpaceMath.Cos(way)));
+                    long off = r.R + c.BoxWidthMm / 2 + Data.Params.BerthGapM * M + 5 * M; (long X, long Y) p; int nose = SpaceMath.Wrap((long)way + SpaceMath.QuarterTurn);
+                    for (long far = 0; ; far += 10 * M) { p = (r.X + SpaceMath.Scale(off + far, SpaceMath.Sin(way)), r.Y + SpaceMath.Scale(off + far, SpaceMath.Cos(way))); if (far > 400 * M || SpaceScene.RockAir(c, p.X, p.Y, nose, s.RockSeen) >= Data.Params.BerthGapM * M) break; } // beside the rock as it is seen
                     if (spots.All(q => SpaceMath.Length(p.X - q.X, p.Y - q.Y) > 3 * Km) && s.Ships.All(q => SpaceMath.Length(p.X - q.X, p.Y - q.Y) > 2 * Km) && s.BerthAt(c, p.X, p.Y, SpaceMath.Wrap((long)way + SpaceMath.QuarterTurn), Data.Params.BerthGapM * M) != null) spots.Add(p);
                 }
             foreach (var want in spots)
@@ -114,9 +118,10 @@ public class SpaceBerthTests(ITestOutputHelper output)
                     if (t > 5 && Lies(x) && (x.Order is not { Berth: not null } || x.Berth != null && !x.EasesIn)) break;
                 }
                 if (t == 6000) { late.Add($"{g.Id}: still under way, {Away(x.Motion, want.X, want.Y) / M} m"); continue; }
-                long air = RockAir(s, x), miss = Away(x.Motion, want.X, want.Y);
+                long air = SpaceScene.RockAir(x.Class, x.Motion.Xmm, x.Motion.Ymm, x.Motion.H, s.RockSeen), miss = Away(x.Motion, want.X, want.Y);
                 worst = Math.Max(worst, miss);
-                if (air <= 120 * M && miss <= 100 * M) near++; else late.Add($"{g.Id}: {air / M} m from the rock, {miss / M} m from the place");
+                Assert.True(air >= 0 || x.Berth == null, $"{g.Id} {c.Name}: {air / M} m from the rock as it is seen");
+                if (air is >= 0 and <= 120 * M && miss <= 100 * M) near++; else late.Add($"{g.Id}: {air / M} m from the rock, {miss / M} m from the place");
                 if (told is { } there && x.Berth != null) Assert.True(Away(x.Motion, there.Xmm, there.Ymm) < 10 * M, $"{g.Id}: shown {Away(x.Motion, there.Xmm, there.Ymm) / M} m beside where it lies");
                 // and away again
                 (long X, long Y) home = (s.Ships[which].X, s.Ships[which].Y);
@@ -158,6 +163,7 @@ public class SpaceBerthTests(ITestOutputHelper output)
             foreach (var x in own)
             {
                 if (!Lies(x)) continue;
+                Assert.True(x.Berth == null || x.EasesIn || SpaceScene.RockAir(x.Class, x.Motion.Xmm, x.Motion.Ymm, x.Motion.H, s.RockSeen) >= 0, $"{g.Id} {seed}: {x.Class.Name} lies on a rock as it is seen; {How(x)}");
                 foreach (var f in own) if (f != x && Lies(f)) Assert.True(Air(x, f) >= -1 * M, $"{g.Id} {seed}: {x.Class.Name} and {f.Class.Name} {Air(x, f) / M} m; {How(x)}; {How(f)}");
             }
             foreach (var x in own) b.Submit(SpaceOrder.Move(x.Id, (s.Ships[x.Id].X, s.Ships[x.Id].Y)));
@@ -167,6 +173,68 @@ public class SpaceBerthTests(ITestOutputHelper output)
         }
         output.WriteLine($"{berths} times alongside");
         static string How(SpaceShip x) => $"{x.Class.Name} at {x.Motion.Xmm / M} {x.Motion.Ymm / M} {x.Motion.H / SpaceMath.Degree}, told {x.Order}, berth {x.Berth} {(x.EasesIn ? "goes in" : "")} {(x.BerthFor == x.Order ? "for this order" : "")}, yields {x.YieldsTo}, shut by {x.ShutBy}, again {x.RetryAt}, adrift {x.Adrift}";
-        Assert.True(berths > 20, $"{berths}");
+        Assert.InRange(berths, 20, 20 * Grounds.Count()); // of at most twenty orders on each ground: nobody goes in and out of one all the time
+    }
+
+    // m7-space-battle T733: the largest ship of a named fight between a rock and a friend, hull to hull on both sides, and sent beside another rock: it comes out along the rock, or the friend makes room, and it lies where it was shown
+    [Fact]
+    public void OutOfABerthWithAFriendInTheWay()
+    {
+        var data = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"));
+        int all = 0, shut = 0, shown = 0; var wrong = new List<string>();
+        foreach (var fight in SpaceFight.All(Design))
+        {
+            var s = fight.Scene(Design, data); if (s.Places < 0) continue;
+            s = s with { Person = s.Places };
+            var own = Enumerable.Range(0, s.Ships.Length).Where(i => data[s.Ships[i].Class] is var c && c.Side == s.Places && !c.Small && s.Task?.Docks(i) != true).OrderByDescending(i => data[s.Ships[i].Class].LengthMm).ToArray();
+            if (own.Length < 2) continue;
+            int big = own[0], friend = own[1], h = s.Ships[big].Heading, tried = 0; SpaceClass c = data[s.Ships[big].Class], cf = data[s.Ships[friend].Class];
+            foreach (var r in s.RockCircles.Where(r => r.R > 200 * M))
+                for (int k = -1; k <= 1 && tried < 4; k += 2)
+                {
+                    int way = SpaceMath.Wrap(h + k * (long)SpaceMath.QuarterTurn);
+                    if (Beside(r, way, (x, y) => s.Why(big, x, y, data, h) == NoPlace.None) is not { } a) continue;
+                    tried++;
+                    var put = s.Put(big, a.X, a.Y, h, data);
+                    long side = (c.BoxWidthMm + cf.BoxWidthMm) / 2 + 42 * M; var q = Off(a, way, side);
+                    if (put.Why(friend, q.X, q.Y, data, h) != NoPlace.None) continue;
+                    var b = SB.Create(put.Put(friend, q.X, q.Y, h, data), data, 1); var x = b.Ships[big];
+                    for (int t = 0; t < 50; t++) b.Step();
+                    // the nearest side of another rock, as it is seen
+                    (long X, long Y)? goal = null;
+                    foreach (var z in s.RockCircles.Where(z => z.R > 200 * M && SpaceMath.Length(z.X - a.X, z.Y - a.Y) is > 2500 * M and < 6 * Km).OrderBy(z => SpaceMath.Length(z.X - a.X, z.Y - a.Y)))
+                        goal ??= Beside(z, SpaceMath.Wrap((long)h - SpaceMath.QuarterTurn), Open) ?? Beside(z, SpaceMath.Wrap((long)h + SpaceMath.QuarterTurn), Open);
+                    if (goal is not { } to) continue;
+                    all++; if (x.Berth != null) shut++;
+                    var o = SpaceOrder.Move(big, to); Motion? said = null;
+                    if (all % 2 == 0)
+                    {
+                        var v = b.Preview(o)!; for (int n = 0; n < 400 && v.Searching; n++) v = b.Preview(o, v)!;
+                        if (v.Plan != null) { shown++; o = o with { Shown = v }; said = v.Plan.Rest; }
+                    }
+                    b.Submit(o);
+                    int still = 0, most = 0;
+                    for (int t = 0; t < 3000 && !x.Gone && b.Result == null; t++)
+                    {
+                        b.Step();
+                        if (t > 5 && Lies(x) && (x.Order?.Berth == null ? x.Berth == null : x.Berth != null && !x.EasesIn && x.BerthFor == x.Order)) break;
+                        most = Math.Max(most, still = x.Plan == null && x.Motion.Speed == 0 ? still + 1 : 0);
+                    }
+                    if (x.Gone || b.Result != null) continue; // the fight goes on meanwhile, and may be over
+                    // half a minute is the slowest turn on the spot
+                    if (most > 400 || Away(x.Motion, to.X, to.Y) > 60 * M || said is { } l && Away(x.Motion, l.Xmm, l.Ymm) > 20 * M) wrong.Add($"{fight.Id} {c.Name}: {Away(x.Motion, to.X, to.Y) / M} m from the place, still for {most} ticks, waits for {x.WaitsFor}");
+
+                    bool Open(long px, long py) => SpaceScene.RockAir(c, px, py, h, s.RockSeen) >= 40 * M && SpaceMath.Length(px, py) < s.RadiusMm - 1500 * M;
+                }
+            static (long X, long Y) Off((long X, long Y) p, int way, long far) => (p.X + SpaceMath.Scale(far, SpaceMath.Sin(way)), p.Y + SpaceMath.Scale(far, SpaceMath.Cos(way)));
+            (long X, long Y)? Beside(Circle r, int way, Func<long, long, bool> fits)
+            {
+                for (long off = r.R + c.BoxWidthMm / 2 + 41 * M; off < r.R + c.BoxWidthMm / 2 + 500 * M; off += 10 * M) if (Off((r.X, r.Y), way, off) is var p && fits(p.X, p.Y)) return p;
+                return null;
+            }
+        }
+        output.WriteLine($"{all} sent away, {shut} from between a rock and a friend, {shown} shown before; {string.Join("; ", wrong)}");
+        Assert.True(all >= 10 && shut >= 5 && shown >= 5, $"{all}, {shut}, {shown}");
+        Assert.True(wrong.Count == 0, string.Join("; ", wrong));
     }
 }
