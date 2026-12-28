@@ -284,9 +284,11 @@ public partial class SpaceCommand
         if (order.Kind == Rules.SpaceOrderKind.Attack && _view.Ship(order.Target) != null) { _aimed[order.Target] = _aimed.TryGetValue(order.Target, out var on) ? (-1, Math.Max(on.Strong, strong)) : (ship, strong); if (plan == null) _over.Dashes(here, Lifted(order.Target), Foe * 0.4f * strong, 1.3f, 8, 7); }
         if (order.Kind == Rules.SpaceOrderKind.Escort && _view.Ship(order.Target) != null) _over.Dashes(here, Lifted(order.Target), WayDim * strong, 1.3f, 5, 9);
     }
+    /// <summary>More than one of his attack it, chosen or not: with one of three chosen the mark said "1" in the running battle, and nothing at the next stop (the critic).</summary>
+    bool Several(int foe) => _view.Ships.Count(s => s.Side == _view.Ship(_aimed[foe].By)?.Side && OrderOf(s.Id) is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == foe) > 1;
     readonly SortedDictionary<int, (int By, float Strong)> _aimed = new(); // by enemy: the ship of his that attacks it, -1 for several
     /// <summary>One mark for each enemy that is attacked, with the number of the ship that does it. Where several do it stands empty: "2", "3" and "4" lay on top of one another, and a stranger took them for something of the enemy's (order 223). The number is blue, for it is his ship's.</summary>
-    void Aimed1() { foreach (var (foe, (by, strong)) in _aimed) if (_view.Ship(foe) != null) Diamond(Lifted(foe) + BesideNames(foe, _s.Ships[foe].Long * 0.35f + 26 * Pixel()), by < 0 ? "" : Number(by), Foe * (0.5f + 0.7f * strong), Yours(foe) ? Orange : Blue); }
+    void Aimed1() { foreach (var (foe, (by, strong)) in _aimed) if (_view.Ship(foe) != null) Diamond(Lifted(foe) + BesideNames(foe, _s.Ships[foe].Long * 0.35f + 26 * Pixel()), by < 0 || Several(foe) ? "" : Number(by), Foe * (0.5f + 0.7f * strong), Yours(foe) ? Orange : Blue); }
     /// <summary>Where the mark of the attackers stands: above the ship, else below it or at one of its sides, where it lies on no name, its own or another ship's.</summary>
     Vector3 BesideNames(int ship, float far)
     {
@@ -351,7 +353,7 @@ public partial class SpaceCommand
 
     void Diamond(Vector3 at, string number, Vector3 colour, Color ink)
     {
-        float r = 17 * Pixel(); var up = Up(r * 1.27f); var side = new Vector3(-up.Z, 0, up.X).Normalized() * r; Span<Vector3> d = [at + up, at + side, at - up, at - side]; _over.Line(d, colour, 1.8f, true); Say(Screen(at) + new Vector2(1, 8), number, ink.Lerp(Colors.White, 0.5f));
+        float r = 17 * Pixel(); var up = Up(r * 1.27f); var side = new Vector3(-up.Z, 0, up.X).Normalized() * r; Span<Vector3> d = [at + up, at + side, at - up, at - side]; _over.Line(d, colour, 1.8f, true); if (number != "") Say(Screen(at) + new Vector2(1, 8), number, ink.Lerp(Colors.White, 0.5f)); /* the dark ground of a number that is not there was a black box on the enemy's bow (the critic) */
     }
 
     /// <summary>One line for an enemy in sight, a paler one to where a lost enemy was seen last: blue when the ship could shoot it from there, orange when it could be shot there. Whole when the shots hurt, dotted when they reach and do nothing; when a rock stops them the line ends there with a short bar.</summary>
