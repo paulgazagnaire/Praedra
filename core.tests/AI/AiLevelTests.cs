@@ -45,7 +45,9 @@ public class AiLevelTests
     private static readonly string[] Commander = { nameof(SimpleAiParams.FortifyWorlds), nameof(SimpleAiParams.SiegeShields), nameof(SimpleAiParams.FrontPlans), nameof(SimpleAiParams.FrontMemory),
         nameof(SimpleAiParams.Neutralise), nameof(SimpleAiParams.NeutraliseElsewherePercent), nameof(SimpleAiParams.RefitAway),
         nameof(SimpleAiParams.ShieldsFeltDays), nameof(SimpleAiParams.RaidShieldsSeen), nameof(SimpleAiParams.WreckShields), nameof(SimpleAiParams.FighterWaitMax), nameof(SimpleAiParams.WinWallsForgetDays), nameof(SimpleAiParams.WinSiege), nameof(SimpleAiParams.GuardedOriginWait), nameof(SimpleAiParams.MissionRiskPercent),
-        nameof(SimpleAiParams.ShelledSitePenalty), nameof(SimpleAiParams.CampaignSkipWon), nameof(SimpleAiParams.DeepSitePenalty), nameof(SimpleAiParams.InciteMinSupport) }; // Rooster 2026-11-27, SimpleAiCollectivePlansTests; ShelledSiteTests (Maverick 2026-11-29); DeepSiteTests (Maverick 2026-11-30); InciteFloorTests (Maverick 2026-12-01)
+        nameof(SimpleAiParams.ShelledSitePenalty), nameof(SimpleAiParams.CampaignSkipWon), nameof(SimpleAiParams.DeepSitePenalty), nameof(SimpleAiParams.InciteMinSupport),
+        // far ahead, the Collective gathers one great fleet and ends the game (Dev lead 2026-12-28, CollectivePlansScenarioTests M9)
+        nameof(SimpleAiParams.SiegeMusterPercent), nameof(SimpleAiParams.SiegeMusterCycleDays), nameof(SimpleAiParams.SiegeMusterMaxDays), nameof(SimpleAiParams.SiegeMusterCountAll), nameof(SimpleAiParams.SiegeMusterStrike), nameof(SimpleAiParams.SiegeMusterFinishing) }; // Rooster 2026-11-27, SimpleAiCollectivePlansTests; ShelledSiteTests (Maverick 2026-11-29); DeepSiteTests (Maverick 2026-11-30); InciteFloorTests (Maverick 2026-12-01)
     private static readonly string[] GamePlan = { nameof(SimpleAiParams.PlanSectorSpreadPercent), nameof(SimpleAiParams.PlanSystemSpreadPercent) };
     private static readonly string[] PlayToWin = { nameof(SimpleAiParams.WinRushDefenders), nameof(SimpleAiParams.InvasionRegimentTarget), nameof(SimpleAiParams.TroopCapacityTarget), nameof(SimpleAiParams.AfterCharterDiplomats) };
 
@@ -104,9 +106,7 @@ public class AiLevelTests
                                             nameof(SimpleAiParams.CharterShields), // the Hard Hand walls Charter thicker, built and paid as any shield (AI trainer 2026-11-29, CharterShieldsTests)
                                             nameof(SimpleAiParams.CrisisScrapsSpareYards), nameof(SimpleAiParams.OptionalBuildsPaid), // the Hard Hand's upkeep crisis: idle yards before warships, no unpaid troops (AI trainer 2026-11-30, QA-140, CrisisSpareYardsTests)
                                             nameof(SimpleAiParams.DeepSitePenalty), nameof(SimpleAiParams.DeepSiteShelledFront), // the Hard Hand builds its economy deeper, 15 against Medium 5, and a deep world shelled lately counts as the front (AI trainer 2026-11-30, DeepSiteTests, QA-141)
-                                            nameof(SimpleAiParams.SiegeMusterPercent), nameof(SimpleAiParams.SiegeMusterCycleDays), nameof(SimpleAiParams.SiegeMusterMaxDays), // the Hard Collective gathers to break Charter's thick walls (Rooster 2026-11-30, SimpleAiCollectivePlansTests)
-                                            nameof(SimpleAiParams.SiegeMusterCountAll), // its gate counts the whole fit navy (Rooster 2026-12-01, CollectivePlansScenarioTests M5)
-                                            nameof(SimpleAiParams.SiegeMusterStrike), // a pile ready for Charter goes there (Rooster 2026-12-01, CollectivePlansScenarioTests M6)
+                                            nameof(SimpleAiParams.SiegeMusterFinishing), // the Hard Collective gathers to break Charter's thick walls whenever it can (Rooster 2026-11-30), Medium only once it is far ahead (Dev lead 2026-12-28, CollectivePlansScenarioTests M9); how is the same at both
                                             nameof(SimpleAiParams.RefusedWallsFloor), // a refused landing means two shield generators at least (Rooster 2026-12-01, CollectivePlansScenarioTests W3)
                                             nameof(SimpleAiParams.SiegeStrikeFirst), // a ready pile strikes before it relieves, the Hearth apart (Rooster 2026-12-01, CollectivePlansScenarioTests M8)
                                             nameof(SimpleAiParams.HearthRefugeStronger), nameof(SimpleAiParams.HearthGuardInTransit), nameof(SimpleAiParams.HearthBesiegedLeaves), // the Hearth's moves (Rooster 2026-12-02, HearthSafetyScenarioTests)
@@ -159,7 +159,8 @@ public class AiLevelTests
             WorldsPerConstructionYard = 5, MaxConstructionYards = 30, YardsFromMargin = true, ShipyardsPerSystem = 5, AdvancedShipyards = true,
             RefitBelowPercent = 50, ShipResearchMissions = 3, ShipResearchValue = 600, DesiredShipyards = 15, HoldShipPercent = 10, GarrisonsFirstHoldsNavy = true, Campaign = true, StrandedAgentsHome = true,
             FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, Neutralise = true, NeutraliseElsewherePercent = 100, RefitAway = true,
-            ShieldsFeltDays = 120, RaidShieldsSeen = true, WreckShields = true, FighterWaitMax = 2, WinWallsForgetDays = 365, WinSiege = true, GuardedOriginWait = true, MissionRiskPercent = 50, ShelledSitePenalty = 10, FoundYardSystems = 8, CampaignSkipWon = true, DeepSitePenalty = 5, InciteMinSupport = 41 }, AiLevels.For(AiLevel.Medium, b));
+            ShieldsFeltDays = 120, RaidShieldsSeen = true, WreckShields = true, FighterWaitMax = 2, WinWallsForgetDays = 365, WinSiege = true, GuardedOriginWait = true, MissionRiskPercent = 50, ShelledSitePenalty = 10, FoundYardSystems = 8, CampaignSkipWon = true, DeepSitePenalty = 5, InciteMinSupport = 41,
+            SiegeMusterPercent = 70, SiegeMusterCycleDays = 240, SiegeMusterMaxDays = 180, SiegeMusterCountAll = true, SiegeMusterStrike = true, SiegeMusterFinishing = true }, AiLevels.For(AiLevel.Medium, b));
     }
 
     [Theory]

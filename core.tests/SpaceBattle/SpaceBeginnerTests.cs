@@ -26,6 +26,9 @@ public class SpaceBeginnerTests(ITestOutputHelper output)
         return b;
     }
 
+    /// <summary>The time between two of his ships in this fight, in seconds: its own, or the dial.</summary>
+    private static int Gap(SpaceFight fight) => fight.EasyGapS > 0 ? fight.EasyGapS : Real.Admirals[(int)AdmiralGrade.Easy].OneByOneS;
+
     private static long Far(in Motion a, in Motion b) => SpaceMath.Length(a.Xmm - b.Xmm, a.Ymm - b.Ymm);
 
     // m7-space-battle T655: his best ship sets out at once, the other big ones one after another, 15 to 35 s apart (or as the fight says), in a big fleet closer together, so that the last is off at 75 s; never two at once, and nobody stands at home for longer. Who has an enemy nearly in reach waits for nothing
@@ -44,7 +47,7 @@ public class SpaceBeginnerTests(ITestOutputHelper output)
                 var s = b.Ships[o.Ship]; if (o.Kind is not (SpaceOrderKind.Move or SpaceOrderKind.Attack) || first.ContainsKey(o.Ship)) return;
                 first[o.Ship] = (b.Tick, !b.Ships.Any(f => f.Side == fight.Side && !f.Gone && Far(s.Motion, f.Motion) < Math.Max(s.Class.LongReachMm, f.Class.LongReachMm) + 1_000_000)); // 600 m, and it thinks for a second before it says so
             });
-            var big = b.Ships.Where(s => s.Side != fight.Side && !s.Class.Small && !Picture.Carrier(s.Class) && !(b.Scene.Task is { } task && task.Ships.Contains(s.Id))).ToList();
+            var big = b.Ships.Where(s => s.Side != fight.Side && !b.Scene.Ships[s.Id].Waits && !s.Class.Small && !Picture.Carrier(s.Class) && !(b.Scene.Task is { } task && task.Ships.Contains(s.Id))).ToList();
             Assert.True(first[big.OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).First().Id].At <= 2 * Second, $"{fight.Id}: the best one does not go first");
             var times = big.Where(s => first.ContainsKey(s.Id) && first[s.Id].Waited).Select(s => first[s.Id].At).Order().ToList();
             for (int i = 1; i < times.Count; i++)
@@ -56,6 +59,33 @@ public class SpaceBeginnerTests(ITestOutputHelper output)
         });
         output.WriteLine($"{apart} set out later than the first");
         Assert.True(apart >= 10, $"only {apart} set out later than the first");
+    }
+
+    // m7-space-battle T704 (§30.12): in the two fights where the ship that must get away is his best one, a beginner does not keep it back: it sets out in the middle of the row, as is drawn, never first, for the battle ends with it, and never last, and it flies at the enemy
+    // and hides behind nobody
+    [Theory, InlineData("no-way-out", "Homeward"), InlineData("out-of-the-dust", "Mandate")]
+    public void HisBestShipDoesNotHide(string id, string name)
+    {
+        var fight = Led.Single(f => f.Id == id);
+        var places = new SortedSet<int>();
+        for (ulong n = 1; n <= 8; n++)
+        {
+            var first = new SortedDictionary<int, int>(); var hid = 0; var fought = 0;
+            var b = Fight(fight, n, 800, (b, _, o) =>
+            {
+                if (o.Ship >= b.Ships.Count || b.Ships[o.Ship].Class.Small) return;
+                if (o.Kind is SpaceOrderKind.Move or SpaceOrderKind.Attack) first.TryAdd(o.Ship, b.Tick);
+                if (b.Ships[o.Ship].Class.Name != name) return;
+                if (o.Kind == SpaceOrderKind.Escort) hid++; else if (o.Kind == SpaceOrderKind.Attack) fought++;
+            });
+            int best = b.Ships.Single(s => s.Side != fight.Side && s.Class.Name == name).Id;
+            Assert.Contains(best, b.Scene.Task!.Ships);
+            Assert.Equal((0, true), (hid, fought > 0));
+            int place = first.OrderBy(f => f.Value).ThenBy(f => f.Key).ToList().FindIndex(f => f.Key == best);
+            Assert.InRange(place, 1, Math.Max(1, b.Ships.Count(s => s.Side != fight.Side && !s.Class.Small) - 2)); places.Add(place);
+            Assert.InRange(first[best], 50, place * (Gap(fight) + 10) * 10 + 20); // as much later as the fight says, up to 10 s more for each ship before it, and it thinks; sooner when an enemy was nearly in reach
+        }
+        Assert.Equal(id == "no-way-out" ? [1, 2] : [1], places); // four big ones: second or third; three: second
     }
 
     // m7-space-battle T655: another start, another one that follows first; the same start, the same

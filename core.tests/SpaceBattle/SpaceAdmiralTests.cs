@@ -384,7 +384,7 @@ public class SpaceFightTests(ITestOutputHelper output)
             {
                 var scene = f.Scene(Design, Real, n);
                 Assert.Null(SB.NoStart(scene, Real));
-                foreach (int side in new[] { 0, 1 }) Assert.InRange(scene.Ships.Count(s => Real[s.Class].Side == side), 1, SpaceFleet.MostShips);
+                foreach (int side in new[] { 0, 1 }) Assert.InRange(scene.Ships.Count(s => !s.Waits && Real[s.Class].Side == side), 1, SpaceFleet.MostShips); // the others wait in the Deep (§32)
             }
         }
     }
@@ -411,6 +411,12 @@ public class SpaceFightTests(ITestOutputHelper output)
         Assert.All(new[] { two with { Ground = "ice" }, two with { Side = 1 - two.Side }, two with { Attacker = -1 }, two with { Fleets = two.Fleets.Reverse().ToImmutableArray() }, two with { Task = "hold: Moon for 60 s" } }, f => Assert.NotEqual(two.Print, f.Print));
         Assert.Equal(two.Print, (two with { Name = "Three Lamps", Line = "", Number = 9 }).Print);
     }
+
+    // m7-space-battle T705 (§30.12, §31.11): no fight is harder on Easy than on Normal, and none harder on Normal than on Hard, as somebody counted them. No Way Out stood at 45 on Easy and 56 on Normal until 2026-12-27
+    [Fact]
+    public void NoFightIsHarderOnAnEasierGrade() =>
+        Assert.All(SpaceFight.All(Design), f => Assert.True(f.Counted[(int)AdmiralGrade.Easy] >= f.Counted[(int)AdmiralGrade.Normal] && f.Counted[(int)AdmiralGrade.Normal] >= f.Counted[(int)AdmiralGrade.Hard],
+            $"{f.Id}: the simple leader wins {string.Join(", ", f.Counted)} of 100 on Easy, Normal and Hard. Where they stand close to one another chance can turn them round: count both grades again, 96 battles from other starts, before you change the fight"));
 
     // m7-space-battle T314: a fight for every place, eleven for the Hand and four for the Collective, every class and every squadron in one of them at least; no ship has more aboard than it can hold
     [Fact]

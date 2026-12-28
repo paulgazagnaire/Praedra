@@ -34,6 +34,8 @@ internal struct Presser
     private readonly bool _follows;
     private bool _back, _begun;
     public Burners B;
+    /// <summary>So fast it slides to starboard, less than 0 to port, while its nose stays where it is: away from a friend that flies beside it. rule: m7-space-battle §6.1 (order 184)</summary>
+    public long Drift;
 
     /// <summary>Off: how far the nose is held from the direction of the target. Follows: it may go after a target that runs away.</summary>
     public Presser(SpaceClass c, SpaceParams p, int engineHits, int wayPercent, int off, SlowMode mode, Burners b, bool follows = false)
@@ -91,7 +93,7 @@ internal struct Presser
         long keep = along > 0 == wish > 0 ? Math.Sign(wish) * Math.Min(Math.Abs(along), Math.Abs(wish)) : 0, backV = 0, sideV = 0;
         if (v > 0)
         {
-            long gx = SpaceMath.Scale(keep, nx) - m.VX, gy = SpaceMath.Scale(keep, ny) - m.VY;
+            long gx = SpaceMath.Scale(keep, nx) + SpaceMath.Scale(Drift, ny) - m.VX, gy = SpaceMath.Scale(keep, ny) - SpaceMath.Scale(Drift, nx) - m.VY;
             backV = Math.Max(0, -(gx * m.VX + gy * m.VY) / v);
             sideV = (gx * m.VY - gy * m.VX) / v;
         }

@@ -358,7 +358,7 @@ public sealed partial class SpaceBattle
     {
         int catches = o == s.Order ? s.Catches : 0;
         long pace = catches > 0 ? 0 : leg == 0 && o.JoinPace > 0 ? o.JoinPace : catches < 0 ? o.Pace * AheadPercent[-catches - 1] / 100 : o.Pace;
-        if (o == s.Order && leg > 0 && catches == 0 && !s.Together) pace = pace * ComePercent / 100;
+        if (o == s.Order && o.Leader >= 0 && leg > 0 && catches == 0 && !s.Together) pace = pace * ComePercent / 100;
         return pace <= 0 || pace * 1000 >= s.Class.TopSpeed ? null : s.Class with { TopSpeed = pace * 1000 };
     }
 

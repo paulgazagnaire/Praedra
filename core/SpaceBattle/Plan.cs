@@ -161,6 +161,11 @@ internal sealed class Mover
     /// <summary>The same friend for a small ship after the same enemy. rule: m7-space-battle §6.1</summary>
     public Mover Hunting(int percent) { var m = (Mover)MemberwiseClone(); m.Hunts = percent; m._braked = null; return m; }
 
+    /// <summary>A big friend, for another big ship: for so many ticks their hulls lie over one another already; and the other one makes way for it. rule: m7-space-battle §6.1 (order 184)</summary>
+    public int Over { get; private set; }
+    public bool First { get; private set; }
+    public Mover Beside(int over, bool first) { var m = (Mover)MemberwiseClone(); m.Over = over; m.First = first; m._braked = null; return m; }
+
     /// <summary>The same ship for a flight that starts so many ticks from now.</summary>
     public Mover Later(int ticks) { if (ticks == 0) return this; var m = (Mover)MemberwiseClone(); m._ahead += ticks; m._braked = null; return m; }
 
@@ -254,12 +259,16 @@ internal sealed record PlanRequest(SpaceClass Class, int EngineHits, Motion From
     /// <summary>Null: whichever arrives sooner. rule: m7-space-battle §7.4, §8 (Back)</summary>
     public bool? Astern { get; init; }
     public IReadOnlyList<Mover> Movers { get; init; } = Array.Empty<Mover>();
+    /// <summary>For a big ship: its big friends. It passes over them, and does not fly inside them. rule: m7-space-battle §6.1 (order 184)</summary>
+    public IReadOnlyList<Mover> Friends { get; init; } = Array.Empty<Mover>();
     /// <summary>It may turn on the spot when there is no room to turn under way, and lie still to let another ship pass. rule: m7-space-battle §10.6</summary>
     public bool MaySpin { get; init; } = true;
     /// <summary>It has fired in the last half minute: it does not leave the fight for a way that a move would take. rule: m7-space-battle §10.12</summary>
     public bool Fights { get; init; }
     /// <summary>A shell or a round has struck it in the last few seconds. rule: m7-space-battle §10.7</summary>
     public bool UnderFire { get; init; }
+    /// <summary>And it hardly moves, nor will it for a while: the way it is on is no reason to stay. rule: m7-space-battle §10.7</summary>
+    public bool Stands { get; init; }
     /// <summary>No way to its target may keep it turning for longer in all, in ticks; 0: any may. rule: m7-space-battle §10.12</summary>
     public int TurnsAtMost { get; init; }
     /// <summary>It fights or escorts: it turns on the spot only when there is no other way at all; else also when that is much sooner. rule: m7-space-battle §10.6</summary>
@@ -338,6 +347,15 @@ internal sealed class Search
     public bool TheyBrake { get; set; }
     /// <summary>It takes no flight on which it would stand. rule: m7-space-battle §10.7 (order 174)</summary>
     public bool NoStand { get; set; }
+    /// <summary>A trial flight of it ended because it lay over a big friend for too long; and now it looks for a flight without minding that. rule: m7-space-battle §6.1 (order 184)</summary>
+    public (Mover Friend, Motion At)? Inside { get; set; }
+    public bool Through { get; set; }
+    /// <summary>It has a flight, and looks for another one only because that one leads through a big friend.</summary>
+    public bool ForFriend { get; init; }
+    /// <summary>It has a flight already, and that one stays when nothing is found.</summary>
+    public bool HasFlight => OnlyClear || ForFriend;
+    /// <summary>The big friends it does not fly inside.</summary>
+    public IReadOnlyList<Mover> Friends => Through ? Array.Empty<Mover>() : Q.Friends;
     /// <summary>The ship that lies still and shuts off the way: it goes up to that one. -1: nobody. rule: m7-space-battle §7.5</summary>
     public int ShutBy { get; set; } = -1;
     /// <summary>Attack: the target as the ship sees it now, and what the ship remembers of the attack.</summary>
@@ -385,6 +403,8 @@ internal sealed class Search
     public bool Astern { get; set; }
     /// <summary>The trials keep some way in a turn. rule: m7-space-battle §10.6</summary>
     public bool Rolls { get; set; }
+    /// <summary>The trials fly their turns as curves. rule: m7-space-battle §10.6 (order 183)</summary>
+    public bool Curves { get; set; }
 
     /// <summary>For a plain way: the longest flight that still is one, in thousandths of a millimetre; and the nose has to come to rest along the last stretch. rule: m7-space-battle §7.10</summary>
     public long MostWay { get; set; } = long.MaxValue;

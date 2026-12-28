@@ -164,20 +164,52 @@ public class SpaceTogetherTests
         Assert.Equal(new[] { -1, -1 }, passed);
     }
 
-    // m7-space-battle T571: but it does not wait for ever: a Grudge comes to rest at the mouth of the street, and for ten seconds the Decree finds no way at all with the Mandate on the left: it takes the one on the right
+    // m7-space-battle T571: but it does not wait for ever: a Grudge comes to rest at the mouth of the street, and for ten seconds the Decree finds no way at all with the Mandate on the left: it takes the one on the right.
+    // This scene hangs on one moment and on the flying of before orders 162, 183 and 184 (`RealShells` off, InsideTicks -1): since then both find room on the left there, 50 s sooner. The one below asks the same as the game has it
     [Fact]
     public void ABlockedShipLeavesTheOthersWhenTheirSideIsShut()
     {
-        var street = ImmutableArray.Create(new SpaceShape(1, "large", ImmutableArray.Create(new Circle(-1200 * M, 0, 800 * M))), new SpaceShape(2, "large", ImmutableArray.Create(new Circle(2900 * M, 0, 2500 * M))));
-        var b = Fight(Clear, 1, Open with { Person = 0, RadiusMm = 40_000 * M, Rocks = street }, At("Mandate", 500, -3500, 0), At("Decree", -200, -5900, 0), At("Grudge", 200, 1800, 180), At("Ark", 0, 6000, 180));
+        var b = Fight(With(p => p with { Guns = false, Fog = false, RealShells = false, InsideTicks = -1 }), 1, Open with { Person = 0, RadiusMm = 40_000 * M, Rocks = Street }, At("Mandate", 500, -3500, 0), At("Decree", -200, -5900, 0), At("Grudge", 200, 1800, 180), At("Ark", 0, 6000, 180));
         b.Submit(SpaceOrder.Attack(0, 3)); b.Submit(SpaceOrder.Attack(1, 3));
         var passed = new int[2];
         for (int k = 0; k < 4000 && passed.Contains(0); k++)
         {
             if (k == 310) b.Submit(SpaceOrder.Move(2, (200 * M, -600 * M)));
             b.Step();
-            for (int i = 0; i < 2; i++) if (passed[i] == 0 && b.Ships[i].Motion.Ymm > 0) passed[i] = Math.Sign(b.Ships[i].Motion.Xmm + 1200 * M);
+            for (int i = 0; i < 2; i++) if (passed[i] == 0 && b.Ships[i].Motion.Ymm > 0) passed[i] = Side(b.Ships[i].Motion);
         }
         Assert.Equal(new[] { -1, 1 }, passed);
     }
+
+    // m7-space-battle T571, as the game flies: a third rock makes the left side a gap of 1,800 m. The Mandate goes through it, the Decree comes 5 km behind and wants to go the same way. A Rake comes to rest in the gap between the
+    // two: the Decree finds no way for ten seconds, and then it goes round on the right. When the Rake stays where it was both go through on the left
+    [Theory]
+    [InlineData(500, 1)]
+    [InlineData(600, 1)]
+    [InlineData(700, 1)]
+    [InlineData(-1, -1)]
+    public void ItGoesRoundWhenTheGapIsShutBehindTheFirst(int shutAt, int side)
+    {
+        var rocks = Street.Add(new SpaceShape(3, "large", ImmutableArray.Create(new Circle(-6300 * M, 0, 2500 * M))));
+        var b = Fight(Clear, 1, Open with { Person = 0, RadiusMm = 40_000 * M, Rocks = rocks }, At("Mandate", 500, -3500, 0), At("Decree", -200, -8900, 0), At("Grudge", 200, 1800, 180), At("Ark", 0, 6000, 180), At("Rake", -2900, 2600, 180));
+        b.Submit(SpaceOrder.Attack(0, 3)); b.Submit(SpaceOrder.Attack(1, 3));
+        var passed = new int[2];
+        int first = 0, without = 0;
+        for (int k = 0; k < 4000 && passed[1] == 0; k++)
+        {
+            if (k == shutAt) b.Submit(SpaceOrder.Move(4, (-2900 * M, 0)));
+            b.Step();
+            for (int i = 0; i < 2; i++) if (passed[i] == 0 && b.Ships[i].Motion.Ymm > 0) passed[i] = Side(b.Ships[i].Motion);
+            if (b.Ships[1].CurrentPlan is not { } plan) { if (first != 0 && passed[1] == 0) without++; }
+            else if (first == 0) first = Side(plan.Frames.Select(f => f.M).First(m => m.Ymm > 0));
+        }
+        Assert.Equal(new[] { -1, side }, passed);
+        Assert.Equal(-1, first); // with the Mandate, as long as that side is open
+        Assert.True(side < 0 ? without < 10 : without >= 100, $"{without / 10} s without a way");
+    }
+
+    private static readonly ImmutableArray<SpaceShape> Street = ImmutableArray.Create(new SpaceShape(1, "large", ImmutableArray.Create(new Circle(-1200 * M, 0, 800 * M))), new SpaceShape(2, "large", ImmutableArray.Create(new Circle(2900 * M, 0, 2500 * M))));
+
+    /// <summary>-1: past the first rock of the street on its left, 1: on its right.</summary>
+    private static int Side(Motion m) => Math.Sign(m.Xmm + 1200 * M);
 }

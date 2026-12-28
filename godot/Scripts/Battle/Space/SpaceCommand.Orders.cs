@@ -272,7 +272,7 @@ public partial class SpaceCommand
     static HashSet<Rules.GunArc> Fires(IReadOnlyList<Rules.FireLine> lines) => lines == null ? [] : lines.Where(l => l.With != null).Select(l => l.With.Value).ToHashSet();
 
     static Transform3D Pose(Vector3 at, float nose) => new(new Basis(Vector3.Up, -Mathf.DegToRad(nose)), at);
-    void Edge(SpaceShip s, Vector3 colour, float wide) { var pose = s.Node.Transform; _over.Line(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin), 3 * Pixel()), colour, wide, true); }
+    void Edge(SpaceShip s, Vector3 colour, float wide) { var pose = s.Node.Transform; _over.Line(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin), 3 * Pixel(), s.Long > FineFrom * Pixel()), colour, wide, true); } const float FineFrom = 250; // pixels: a ship as long as that in the picture shows the corners of its hull
 
     /// <summary>What a ship is doing: the way it is on, its waypoints, its target. While the player looks for a new one, the old one steps back.</summary>
     void Told(int ship, bool chosen, bool asked, float strong)

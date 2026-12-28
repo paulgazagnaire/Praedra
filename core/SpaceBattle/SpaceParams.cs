@@ -68,8 +68,12 @@ public sealed record SpaceParams
     public int RockMarginM { get; init; } = 50;
     /// <summary>A big ship passes over a stone that is shorter than so many hundredths of its own length, as it passes a friend; it does not lie down over it. 0 = round every rock. rule: m7-space-battle §6.2</summary>
     public int OverStonePercent { get; init; } = 20;
+    /// <summary>For so long the hulls of two big friends may lie over one another in one go while they fly; they lay out their flights so, and nobody waits for it. -1: as long as they like. rule: m7-space-battle §6.1 (order 184)</summary>
+    public int InsideTicks { get; init; } = 50;
     /// <summary>1 = big ships that get one order together pass every rock on the same side; 2 = only those that a person leads (<see cref="SpaceScene.Person"/>); 0 = each looks for its own way. rule: m7-space-battle §7.11 (order 146)</summary>
     public int OneSideOfRocks { get; init; } = 2;
+    /// <summary>Big ships that hunt one enemy together come abreast, each at its own place beside the mark; off: all to the one mark. rule: m7-space-battle §35.2 (order 184)</summary>
+    public bool HuntsAbreast { get; init; } = true;
 
     /// <summary>The work on plans in one tick, in ticks flown ahead, the ships of one side together; the rest of a search goes on in the next tick. Admiral (33). rule: m7-space-battle §7.4</summary>
     public int PlanStepsPerTick { get; init; } = 6000;
@@ -114,6 +118,8 @@ public sealed record SpaceParams
     public int WatchM { get; init; } = 12_000;
     /// <summary>A ship on an attack that neither closes in nor backs away, or whose nose is not on its target yet, keeps this share of its top speed along its nose. Admiral (42). rule: m7-space-battle §10.6</summary>
     public int WayPercent { get; init; } = 20;
+    /// <summary>A big ship that attacks or escorts flies its turn as a curve at this share of its top speed where there is room, and turns nearly on the spot only where there is none; 0 = never. rule: m7-space-battle §10.6 (order 183)</summary>
+    public int CurvePercent { get; init; } = 50;
     /// <summary>The same for a ship without a gun that hurts a shield, once its side has seen an enemy: heavy ships glide, small ships dart. Admiral (47). rule: m7-space-battle §10.7</summary>
     public int DartPercent { get; init; } = 60;
     /// <summary>A small ship that fights takes no flight on which it is slower than a tenth of its top speed for longer than so many ticks, and reckons with enemies that brake for it. 0: it stops and turns as others do. rule: m7-space-battle §10.7 (order 174)</summary>
@@ -142,14 +148,14 @@ public sealed record SpaceParams
     /// <summary>And comes back when the target's shield is back to this percent. rule: m7-space-battle §19.7</summary>
     public int RaidBackPercent { get; init; } = 33;
     /// <summary>The raid is given up when a big ship of it is below this percent of its hull and fewer than three engines are dead. rule: m7-space-battle §19.7</summary>
-    public int RaidGiveUpPercent { get; init; } = 37;
-    public int RaidEscortPercent { get; init; } = 15;
+    public int RaidGiveUpPercent { get; init; } = 47;
+    public int RaidEscortPercent { get; init; } = 5;
     /// <summary>The small raiders set out for the stern of their target when its shield is below this percent, and are there when it falls; 0 = they wait until it has fallen. rule: m7-space-battle §19.7 (a)</summary>
     public int RaidGoPercent { get; init; } = 50;
     /// <summary>With one small ship left the raid goes on as long as its big ship has at least this percent of its hull; above 100 = it is given up. rule: m7-space-battle §19.7 (d)</summary>
     public int RaidStayPercent { get; init; } = 70;
     /// <summary>The big raider leaves last: when a raid is given up it stays at its target until its small ships are away, or until it has less than this percent of its hull; above 100 = it runs with the others. rule: m7-space-battle §19.7 (e)</summary>
-    public int RaidHoldPercent { get; init; } = 30;
+    public int RaidHoldPercent { get; init; } = 20;
     /// <summary>A small ship without a shield goes home alone below this percent of its hull. rule: m7-space-battle §19.7</summary>
     public int RaidLoneHullPercent { get; init; } = 60;
     /// <summary>A ship that has found no way under way for so long may turn on the spot, or lie still and let another pass. rule: m7-space-battle §10.6</summary>
@@ -216,14 +222,16 @@ public sealed record SpaceParams
     public int FriendWaitTicks { get; init; } = 20;
     /// <summary>A turret whose shell a rock would stop before it is where the turret aims does not fire: it takes the next target it can reach. Admiral. rule: m7-space-battle §11.10 (order 168)</summary>
     public bool HoldsBeforeRocks { get; init; } = true;
-    /// <summary>All damage of guns, after deflection. Admiral, order 149: time to think. 0 = nothing hurts anybody (tests). rule: m7-space-battle §12.6</summary>
-    public int DamagePercent { get; init; } = 60;
-    /// <summary>The same for the heavy and pulse shells of ships that fly straight on: they strike 75 of 100 times where the dice struck 67, and a battle shall last as long as before. rule: m7-space-battle §12.6, §12.15</summary>
-    public int ShellDamagePercent { get; init; } = 52;
-    /// <summary>The same for torpedoes: guns make a battle short, not a squadron that strikes once. rule: m7-space-battle §12.6</summary>
-    public int TorpedoPercent { get; init; } = 100;
+    /// <summary>All damage of guns, after deflection. Admiral, orders 149 and 192: time to think. 0 = nothing hurts anybody (tests). rule: m7-space-battle §12.6</summary>
+    public int DamagePercent { get; init; } = 45;
+    /// <summary>The same for the heavy and pulse shells of ships that fly straight on: they strike 75 of 100 times where the dice struck 67, so they do as much less each. rule: m7-space-battle §12.6, §12.15</summary>
+    public int ShellDamagePercent { get; init; } = 39;
+    /// <summary>The same for torpedoes: less than before, but not as much less as guns; a squadron strikes once and flies home. Admiral, order 192. rule: m7-space-battle §12.6</summary>
+    public int TorpedoPercent { get; init; } = 85;
     /// <summary>And for the guns of a squadron at another one: a dogfight is over in half a minute. rule: m7-space-battle §12.6, §14.8</summary>
     public int DogfightPercent { get; init; } = 100;
+    /// <summary>CIWS at a squadron never does less than this, percent: order 192 made battles longer, not bombers safer. rule: m7-space-battle §12.6 (order 192, T130)</summary>
+    public int CiwsAtSquadronPercent { get; init; } = 60;
     /// <summary>How much of a ship's lost hull its guns feel: 100 = half the hull, half the damage (Today); 0 = only broken guns fall silent. Admiral (36). rule: m7-space-battle §12.3</summary>
     public int HullWeakensFirePercent { get; init; } = 100;
     /// <summary>But no ship hits weaker than with this percent of its hull: else two that are nearly dead need minutes to end it. rule: m7-space-battle §12.3</summary>
@@ -270,7 +278,7 @@ public sealed record SpaceParams
     /// <summary>The crews of the hunters mend their engines on the way until at most so many hits are left; 4 = they mend nothing. DEFAULT. rule: m7-pursuit §C2</summary>
     public int ChaseEngineHits { get; init; } = 1;
     /// <summary>A chase in which two heads kill everybody who ran within this time is not shown: the card says at once what came of it. 0 = every chase is a battle. DEFAULT. rule: m7-pursuit §C11</summary>
-    public int QuickChaseTicks { get; init; } = 300;
+    public int QuickChaseTicks { get; init; } = 400;
     /// <summary>In a battle about a place a big ship of the guard that is there stops the count. DEFAULT off: he has to destroy or drive out whoever stands there. rule: m7-space-battle §31.9</summary>
     public bool HoldGuardStops { get; init; }
     /// <summary>A field generator holds after so long. Admiral (77). rule: m7-space-battle §21.2</summary>

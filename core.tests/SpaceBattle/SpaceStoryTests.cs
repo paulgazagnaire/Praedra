@@ -113,7 +113,8 @@ public class SpaceStoryTests(ITestOutputHelper output)
     [InlineData(20)]
     public void OneAtATime(int pause)
     {
-        var b = Fight(Clear, 1, Open, At("Mandate", 0, 0, 0), At("Mandate", 2000, 0, 0), At("Mandate", 1000, 4600, 180), At("Rake", 1000, 2300, 180));
+        // with the guns it was written for (before order 192): one Mandate alone still finishes a Rake within the window
+        var b = Fight(With(p => p with { Fog = false, DamagePercent = 60, ShellDamagePercent = 52 }), 1, Open, At("Mandate", 0, 0, 0), At("Mandate", 2000, 0, 0), At("Mandate", 1000, 4600, 180), At("Rake", 1000, 2300, 180));
         b.Submit(SpaceOrder.Attack(3, 0));
         while (b.Ships[3].Hull * 10 > b.Ships[3].Class.HullMilli * 8) b.Step();
         int last = Down(0) ?? 2, next = 3 - last; // the one it goes for by itself comes last
@@ -131,6 +132,25 @@ public class SpaceStoryTests(ITestOutputHelper output)
             for (int k = 0; k < pause; k++) b.Step();
             return b.Ships[3].Order?.Target;
         }
+    }
+
+    // m7-space-battle T633 with today's guns (order 192): one alone needs longer than the window, so two finish it while it goes at the second of the three
+    [Theory]
+    [InlineData(0)]
+    [InlineData(20)]
+    public void OneAtATimeAgainstTwo(int pause)
+    {
+        var b = Fight(Clear, 1, Open, At("Mandate", 0, 0, 0), At("Mandate", 2000, 0, 0), At("Mandate", 1000, 4600, 180), At("Rake", 1000, 2300, 180));
+        b.Submit(SpaceOrder.Attack(3, 0));
+        while (b.Ships[3].Hull * 10 > b.Ships[3].Class.HullMilli * 8) b.Step();
+        (b.Ships[0].Shield, b.Ships[0].Hull) = (0, 1);
+        for (int k = 0; k < 600 && !b.Ships[0].Gone; k++) b.Step();
+        Assert.True(b.Ships[0].Gone);
+        for (int k = 0; k < pause; k++) b.Step();
+        b.Submit(SpaceOrder.Attack(3, b.Ships[3].Order?.Target is 1 ? 2 : 1)); // not the one it goes for by itself
+        for (int k = 0; k < 3000 && !b.Ships[3].Gone; k++) b.Step();
+        Assert.True(b.Ships[3].Gone && !b.Ships[1].Gone && !b.Ships[2].Gone);
+        Assert.Equal((3, 1), b.MistakesOf(1).Where(s => s.Kind == StoryKind.Swarmed).Select(s => (s.Own, s.Share)).Single());
     }
 
     // m7-space-battle T363: whoever comes out of the Deep and waits loses its ships to the edge, unhurt, and that is what the card tells
@@ -376,7 +396,7 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
                     Assert.True(s.Worth > 0 && s.Percent is >= 8 and <= 100, $"{s}");
                     if (s.Own >= 0) Assert.Equal(side, b.Ships[s.Own].Side);
                     if (s.Enemy >= 0) Assert.Equal(1 - side, b.Ships[s.Enemy].Side);
-                    if (s.Friend >= 0) Assert.Equal(s.Kind is StoryKind.Swarmed or StoryKind.Bombed ? 1 - side : side, b.Ships[s.Friend].Side);
+                    if (s.Friend >= 0) Assert.Equal(s.Kind is StoryKind.Swarmed or StoryKind.Bombed or StoryKind.Ignored ? 1 - side : side, b.Ships[s.Friend].Side); // Ignored: the other enemy that all guns were on
                     int dead = s.Kind switch { StoryKind.Together => s.Enemy, StoryKind.Swarmed or StoryKind.Alone => s.Own, _ => -1 };
                     if (dead >= 0) Assert.Equal(ShipFate.Destroyed, b.Ships[dead].Fate);
                     if (s.Kind == StoryKind.Ignored) Assert.DoesNotContain(fired, f => f.Target == s.Enemy && f.Tick > s.From && f.Tick < s.To);

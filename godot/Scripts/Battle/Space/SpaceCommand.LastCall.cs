@@ -17,6 +17,8 @@ public partial class SpaceCommand
     /// <summary>For the checks: the ships the red line is about.</summary>
     public IReadOnlyCollection<int> GivenUp => _givenUp.Keys; /// <summary>And the line itself, null: there is none.</summary>
     public string LastCall => _lastCall;
+    /// <summary>His flagship has a question of its own (SpaceCommand.Flagship.cs), and with it the red line would say the same four times over (the critic); without anybody else to bring home there is no question, and it has the line like every other ship.</summary>
+    public bool Unsaid(int ship) => ship == _star && _stopsDying && (StopsForDying ?? ByHand <= 0) && !Watching && (_flagAsked || Own().Any(s => s.Id != _star && CanGo(s.Id) && !Retreats(s.Id)));
     /// <summary>The rules' own forecast of a moment ago: sent away now it does not live long enough. rule: m7-space-battle §30.6</summary>
     public bool WillNotLast(int ship) => _foreseen.TryGetValue(ship, out var f) && f.Late && _clock - f.At < Holds2;
     /// <summary>Only a ship that can be sent away and may be called dying is asked about. Not from three quarters of the hull on, as elsewhere (order 87): of 13 dying ships between 75 and 80 of 100 that the forecast gave up none lived that stayed and 2 that were sent away (records/dying-build-32.txt), and the battle stood still for an Edict with half a minute to live and "Retreat takes more than 2 min" (the critic).</summary>
@@ -55,16 +57,16 @@ public partial class SpaceCommand
             if (_foreseen.GetValueOrDefault(id).Late || Gone1(id)) _hopes1.Remove(id); else if (!_hopes1.TryAdd(id, _clock) && _clock - _hopes1[id] >= Hopes) { _givenUp.Remove(id); _hopes1.Remove(id); _canAgain.Add(id); _hoped[id] = _clock; }
         }
         int at = _lastCall == null ? -1 : _news.FindIndex(n => n.Text == _lastCall); string says = LastCallSays(); if (says == null) { if (at >= 0) _news.RemoveAt(at); _lastCall = null; return; }
-        int ship = _givenUp.Keys.OrderByDescending(i => _log.Ships[i].Length).ThenBy(i => i).First(); _lastCall = says; if (at >= 0) _news[at] = (ship, says, at < _news.Count ? _news[at].At : _clock, true); else { if (Reads < 0) _news.RemoveAll(n => n.Ship == ship && !Pinned(n.Text) && n.Text.Contains("hull left")); /* "Your Edict has three quarters of its hull left" stood right over it */ Put(ship, says, true); }
+        int ship = _givenUp.Keys.Where(i => !Unsaid(i)).OrderByDescending(i => _log.Ships[i].Length).ThenBy(i => i).First(); _lastCall = says; if (at >= 0) _news[at] = (ship, says, at < _news.Count ? _news[at].At : _clock, true); else { if (Reads < 0) _news.RemoveAll(n => n.Ship == ship && !Pinned(n.Text) && n.Text.Contains("hull left")); /* "Your Edict has three quarters of its hull left" stood right over it */ Put(ship, says, true); }
     }
 
     string LastCallSays()
     {
-        int[] all = [.. _givenUp.Keys.OrderByDescending(i => _log.Ships[i].Length).ThenBy(i => i)]; if (all.Length == 0) return null;
+        int[] all = [.. _givenUp.Keys.Where(i => !Unsaid(i)).OrderByDescending(i => _log.Ships[i].Length).ThenBy(i => i)]; if (all.Length == 0) return null;
         return $"Your {Which(all[0])} will not last." + (all.Length == 1 ? "" : $" Nor will your {string.Join(" and your ", all[1..].Select(Which))}."); // no key and no way out: sent away 13 of 100 such ships lived, left alone 11, and the battle was won as often. "Press 2, then R" was a button that does nothing
     }
     /// <summary>And at the ship itself, for whoever watches the fight and not the corner (its critic); null: it is not about this ship.</summary>
-    string ShipCall(int ship) => _givenUp.ContainsKey(ship) ? $"{Which(ship)} will not last" : null; // its name, because in a fight two lie side by side
+    string ShipCall(int ship) => _givenUp.ContainsKey(ship) && !Unsaid(ship) ? $"{Which(ship)} will not last" : null; // its name, because in a fight two lie side by side
     /// <summary>The same in its row of the list; null: it is not about this ship.</summary>
-    string RowCall(int ship) => _givenUp.ContainsKey(ship) ? "Will not last" : null;
+    string RowCall(int ship) => _givenUp.ContainsKey(ship) && (!Unsaid(ship) || _flagAsked && !AsksRest) ? "Will not last" : null;
 }
